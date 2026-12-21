@@ -1,0 +1,122 @@
+// Turns stop-by-stop predictions into continuously moving trains.
+import { Path } from './network.js';
+const DWELL = 22; // seconds, when the feed gives one time per stop
+
+// distance fraction for a run with smooth start and stop
+export function runCurve(u, T) {
+  if (u <= 0) return 0; if (u >= 1) return 1;
+  const a = Math.min(0.42, 22 / Math.max(30, T)), v = 1 / (1 - a);
+  if (u < a) return (v * u * u) / (2 * a);
+  if (u > 1 - a) return 1 - (v * (1 - u) * (1 - u)) / (2 * a);
+  return v * (u - a / 2);
+}
+
+export class Train {
+  constructor(net, id) { this.net = net; this.id = id; this.err = 0; this.dist = null; this.pos = [0, 0, 0]; this.ahead = [0, 0, 0]; }
+  // u: { route, dir:'N'|'S', stops:[{id,arr,dep,track}], cur:{stop,status,ts}|null, assigned, source, trainId, ts }
+  update(u, now) {
+    const old = this.path ? { path: this.path, dist: this.dist } : null;
+    Object.assign(this, u);
+    const up = u.stops.map((s) => s.id);
+    const key = up.join();
+    if (key !== this.key) {
+      // stops this train was already seen serving beat the inferred ones
+      let prev = [];
+      if (this.path && this.route === u.route) {
+        const i = this.path.ids.indexOf(up[0]);
+        if (i > 0) prev = this.path.ids.slice(Math.max(0, i - 3), i);
+      }
+      if (!prev.length) prev = this.net.before(u.route, u.dir, up);
+      this.path = new Path(this.net, [...prev, ...up], u.dir);
+      this.first = this.path.ids.indexOf(up[0]);
+      this.key = key;
+    }
+    // time marks per path stop: [arrive, depart]
+    const P = this.path, f = this.first, n = P.ids.length;
+    const T = (this.times = new Array(n));
+    for (let i = f; i < n; i++) {
+      const s = u.stops[i - f]; let a = s.arr || s.dep, d = s.dep || s.arr;
+      if (d - a < 5) d = i === n - 1 ? a : a + Math.min(DWELL, (u.stops[i - f + 1]?.arr - a) * 0.35 || DWELL);
+      T[i] = [a, d];
+    }
+    for (let i = f - 1; i >= 0; i--) { const t = T[i + 1][0] - Math.max(25, P.hopRt[i] ?? 90); T[i] = [t - DWELL, t]; }
+    this.origin = f === 0;
+    const c = u.cur; this.hold = null;
+    if (c && c.stop) {
+      const i = P.ids.indexOf(c.stop);
+      if (i >= 0 && c.status === 1) { this.hold = i; if (T[i][1] < now + 4 && i < n - 1) this.holdUntil = now + 20; else this.holdUntil = T[i][1]; }
+    }
+    if (old && old.dist != null) {
+      // keep the drawn train where it was, then let the correction fade
+      const j = P.ids.findIndex((x) => old.path.ids.includes(x));
+      if (j >= 0) {
+        const was = old.dist - old.path.at[old.path.ids.indexOf(P.ids[j])] + P.at[j];
+        const e = was - this.target(now);
+        this.err = Math.abs(e) > 2500 ? 0 : e; this.dist = Math.abs(e) > 2500 ? null : was;
+      } else { this.err = 0; this.dist = null; }
+    }
+  }
+  target(t) {
+    const P = this.path, T = this.times, n = T.length;
+    if (this.hold != null && t < this.holdUntil) return P.at[this.hold];
+    if (t <= T[0][1]) return P.at[0];
+    for (let i = 0; i < n - 1; i++) {
+      if (t < T[i][1]) return P.at[i];
+      if (t < T[i + 1][0]) {
+        const span = T[i + 1][0] - T[i][1];
+        return P.at[i] + (P.at[i + 1] - P.at[i]) * runCurve((t - T[i][1]) / span, span);
+      }
+    }
+    return P.at[n - 1];
+  }
+  step(t) {
+    const dt = this._t == null ? 0 : Math.max(0, Math.min(1, t - this._t)); this._t = t;
+    const k = Math.exp(-dt / 9); this.err *= k;
+    let d = this.target(t) + this.err;
+    if (this.dist != null) {
+      const max = 26 * Math.max(dt, 0.001) * 1.6; // never faster than about 90 mph while catching up
+      if (d < this.dist) d = this.dist - Math.min(this.dist - d, 0.4 * dt); // trains do not run backwards: wait instead
+      else if (d - this.dist > max && d - this.dist < 3000) d = this.dist + max;
+    }
+    this.speed = this.dist == null || !dt ? this.speed || 0 : (d - this.dist) / dt;
+    this.dist = d;
+    this.path.point(d, this.pos); this.path.point(d + 12, this.ahead);
+    this.heading = Math.atan2(this.ahead[1] - this.pos[1], this.ahead[0] - this.pos[0]);
+    return this.pos;
+  }
+  // index of the next stop on the path (or the one it stands at)
+  where(t) {
+    const T = this.times, P = this.path;
+    if (this.hold != null && t < this.holdUntil) return { i: this.hold, at: true };
+    for (let i = 0; i < T.length; i++) { if (t < T[i][0]) return { i, at: false }; if (t < T[i][1]) return { i, at: true }; }
+    return { i: P.ids.length - 1, at: true };
+  }
+  remaining(t) {
+    const w = this.where(t), out = [];
+    for (let i = w.i; i < this.path.ids.length; i++) out.push({ id: this.path.ids[i], arr: this.times[i][0], dep: this.times[i][1], track: this.stops[i - this.first]?.track, at: i === w.i && w.at });
+    return out;
+  }
+  get last() { return this.stops[this.stops.length - 1].id; }
+}
+
+// feed entities -> updates; trips not yet assigned to a physical train are kept only as predictions
+export function readSubwayFeed(feed, net) {
+  const cur = new Map(); for (const v of feed.vehicles) cur.set(v.trip?.tripId, v);
+  const out = [];
+  for (const t of feed.trips) {
+    const id = t.trip?.tripId; if (!id || !t.stops.length) continue;
+    let route = t.trip.routeId || id.split('_')[1]?.split('.')[0]; if (route === 'SS') route = 'SI';
+    const stops = [];
+    for (const s of t.stops) {
+      if (s.rel === 1 || !s.stop) continue;
+      const p = net.stops[s.stop] ? s.stop : s.stop.replace(/[NS]$/, '');
+      if (net.stops[p] && (s.arr || s.dep)) stops.push({ id: p, arr: s.arr || 0, dep: s.dep || 0, track: s.actualTrack || s.track });
+    }
+    if (!stops.length) continue;
+    const raw = t.stops[0].stop; const dir = /[NS]$/.test(raw) ? raw.slice(-1) : t.trip.dir === 1 ? 'N' : 'S';
+    const v = cur.get(id);
+    out.push({ id: `${id}|${t.trip.startDate || ''}`, tripId: id, trainId: t.trip.trainId, route, dir, stops, assigned: t.trip.assigned !== false && (t.trip.assigned || !!v),
+      cur: v ? { stop: (v.stop || '').replace(/[NS]$/, ''), status: v.status ?? 2, ts: v.ts } : null, ts: feed.ts, source: 'live' });
+  }
+  return out;
+}

@@ -1,0 +1,287 @@
+// Close-up shader ("hero" level). Real geometry with real openings, so the glass is a second, see-through pass.
+// Extra inputs: aX = ambient occlusion, movement kind, two parameters
+//   iE = trains: doors right, doors left, wheel angle, metres travelled ; buses: doors, bend at the joint, wheel angle, metres travelled
+import * as THREE from 'three';
+import { M } from './material.js';
+import { DIGIT0 } from './signs.js';
+
+export const H = {
+  PLASTIC: 30, GLOSS: 31, CAST: 32, TREAD: 33, SEAT: 34, FLOOR: 35, LINER: 36, LAMPIN: 37, POLE: 38, PERSON: 39, FACE: 40, LENS: 41, LENSR: 42, LENSA: 43, ADS: 44, SPRING: 45,
+  TYRE: 46, RIM: 47, LEDMAP: 48, SCREEN: 49, RUBBER: 50, WOOD: 51, MIRROR: 52, OPGLASS: 54, SKIN: 55, FOLD: 56, STEP: 58, DOOR: 59, PARTITION: 60,
+};
+export const KIND = { NONE: 0, LEAF: 1, WHEEL: 2, PERSON: 3, SWING: 4, FOLD: 5, DRIVER: 6 };
+
+const VERT = /* glsl */`
+precision highp float;
+attribute vec4 aCol, aUv, aX; attribute vec4 iA, iB, iC, iD, iE;
+uniform mat4 uVP; uniform vec3 uEye, uSunDir; uniform vec4 uDim; uniform float uBus;
+varying vec3 vN, vV, vL; varying vec4 vCol, vUv, vX;
+flat varying int vMat; flat varying vec4 vC, vD, vE, vF; flat varying vec3 vSL;
+float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+void main() {
+  float sp = uBus > 0.5 ? 0.0 : iB.z, cp = sqrt(1.0 - sp * sp), c = iB.x, s = iB.y;
+  mat3 R = mat3(c * cp, s * cp, sp,  -s, c, 0.0,  -c * sp, -s * sp, cp);
+  vec3 p = position, n = normal; int k = int(aX.y + 0.5); float hide = 0.0;
+  if (k == 1) { float o = p.y < 0.0 ? iE.x : iE.y; p.x += sign(p.x - aX.z) * o * aX.w * 0.955; }
+  else if (k == 2) { mat2 r = rot(-iE.z); p.xz = r * (p.xz - aX.zw) + aX.zw; n.xz = r * n.xz; }
+  else if (k == 3) { hide = step(0.62, h1(aX.z * 7.13 + mod(floor(iD.z), 977.0) * 0.317 + iD.w * 3.0)); }
+  else if (k == 4) { mat2 r = rot(aX.w * iE.x * 1.45); vec2 h = vec2(aX.z, -(uDim.x - 0.05)); p.xy = r * (p.xy - h) + h; n.xy = r * n.xy; }
+  else if (k == 5) { float t = aX.z, d = p.x; mat2 r = rot(iE.y * t); vec2 mid = d > 0.0 ? rot(iE.y) * vec2(d, 0.0) : vec2(d, 0.0); p.xy = mid + r * vec2(0.0, p.y); n.xy = r * n.xy; }
+  else if (k == 6) { hide = 1.0 - mod(floor(iB.w + 0.5), 2.0); }
+  vec3 w = R * (p * iA.w) + iA.xyz;
+  vN = R * n; vV = uEye - w; vL = p; vCol = vec4(aCol.rgb, 1.0); vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vX = aX; vC = iC; vD = iD; vE = iE; vF = vec4(R[0], iB.w); vSL = uSunDir * R;
+  gl_Position = hide > 0.5 ? vec4(2.0, 2.0, 2.0, 0.0) : uVP * vec4(w, 1.0);
+}`;
+
+const FRAG = /* glsl */`
+precision highp float; precision highp int; precision highp sampler2DArray;
+varying vec3 vN, vV, vL; varying vec4 vCol, vUv, vX;
+flat varying int vMat; flat varying vec4 vC, vD, vE, vF; flat varying vec3 vSL;
+uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime;
+uniform vec4 uDim;    // half width, floor, height, half length
+uniform vec4 uIn;     // interior: half width, floor, ceiling, -
+uniform vec2 uXin;    // interior from..to
+uniform vec4 uHoles[16]; uniform int uHoleN; // openings in the side walls: x0 x1 z0 z1, for sunlight on the floor
+uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uSideLed, uBus, uLen, uXoff, uBelly, uDoorTop; uniform int uFace;
+uniform sampler2DArray uBullets, uText; uniform sampler2D uNoise;
+const float PI = 3.14159265;
+vec3 lin(vec3 c) { return c * (c * (c * 0.305306 + 0.682171) + 0.012522878); }
+float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+float sdRR(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+float bit(float b) { return step(0.5, mod(floor((vF.w + 0.01) / b), 2.0)); }
+float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
+vec3 Sun, Sky, Gnd; float Night, Tun;
+// The street around: sky, a row of house fronts, asphalt. ro blurs it. In tunnels: darkness with lamps going by.
+vec3 envMap(vec3 r, float ro) {
+  if (Tun > 0.5) {
+    float side = max(abs(dot(r, vec3(-vF.y, vF.x, 0.0))), 0.08), along = dot(r, vF.xyz) / side * 1.3 + vL.x + vE.w, f = abs(fract(along / 12.0) - 0.5) * 12.0, up = r.z / side;
+    float lamp = smoothstep(0.55 + ro * 4.0, 0.0, f) * smoothstep(0.35 + ro, 0.0, abs(up - 0.75)) / (1.0 + ro * 5.0);
+    return vec3(0.034, 0.031, 0.028) * (0.6 + 0.5 * r.z) + vec3(1.0, 0.86, 0.62) * lamp * 0.9;
+  }
+  float az = atan(r.y, r.x) * 3.1830989 + 10.0, id = floor(az), f = fract(az), b = 0.04 + ro * 1.3;
+  float a0 = h1(id), a1 = h1(mod(id + 1.0, 20.0)), q = smoothstep(1.0 - min(b, 1.0), 1.0, f), tone = mix(a0, a1, q);
+  float top = 0.10 + 0.55 * tone * tone, isB = smoothstep(top + b * 0.35 + 0.005, top - b * 0.35 - 0.005, r.z);
+  vec3 sky = Sky * (0.40 + 0.34 * clamp(r.z, 0.0, 1.0)) + Sun * 0.085 + Sky * 0.16 * smoothstep(0.35, 0.75, texture2D(uNoise, r.xy / (0.35 + max(r.z, 0.0)) * 0.11).g) * (1.0 - Night);
+  vec3 wall = mix(vec3(0.30, 0.19, 0.14), vec3(0.36, 0.35, 0.33), fract(tone * 7.7)) * (Sky * 0.42 + Sun * 0.16 * (0.35 + 0.65 * max(0.0, dot(normalize(vec3(-r.xy, 0.001)), uSunDir))));
+  float wx = smoothstep(0.20, 0.36, abs(fract(f * 5.0) - 0.5)), wz = smoothstep(0.17, 0.33, abs(fract(r.z * 26.0) - 0.5)), win = (1.0 - wx) * (1.0 - wz) * (1.0 - smoothstep(0.05, 0.3, ro)) * (0.45 + 0.55 * Night);
+  wall = mix(wall, wall * 0.35 + Night * vec3(1.0, 0.72, 0.38) * step(0.62, h1(floor(f * 5.0) + id * 9.0 + floor(r.z * 26.0) * 31.0)) * 0.55, win);
+  vec3 c = mix(sky, wall, isB);
+  vec3 low = Gnd * 0.17 + Sun * 0.035 + Night * vec3(0.05, 0.04, 0.028);
+  c += Night * vec3(1.0, 0.75, 0.42) * 0.5 * smoothstep(0.10 + ro * 0.4, 0.0, length(vec2(abs(f - 0.5), (r.z - 0.22) * 2.0))) / (1.0 + ro * 6.0);
+  return mix(low, c, smoothstep(-0.02 - ro * 0.5, 0.02 + ro * 0.5, r.z));
+}
+vec3 busPaint(vec3 p, vec3 n) {
+  vec3 blue = lin(vec3(0.055, 0.255, 0.60)), lblue = lin(vec3(0.36, 0.70, 0.90)), yel = lin(vec3(0.985, 0.72, 0.09)), wht = lin(vec3(0.93, 0.94, 0.94));
+  float x = p.x + uXoff, liv = vD.w, newLiv = 1.0 - mod(liv, 2.0), sbs = step(1.5, liv);
+  float t = clamp((uLen * 0.16 - x) / (uLen * 0.66), 0.0, 1.0), h = p.z - 0.32, e = max(fwidth(h), 0.0015);
+  float hy = pow(t, 2.3) * 3.4 - 0.02, hb = hy + 0.05 + 0.75 * t * (1.0 - 0.35 * t);
+  vec3 a = mix(blue, lblue, smoothstep(e, -e, h - hb)); a = mix(a, yel, smoothstep(e, -e, h - hy)); a = mix(a, yel, step(0.8, -n.x)); a = mix(a, blue, step(0.6, n.x));
+  float side = step(abs(n.x), 0.5);
+  vec3 b = mix(wht, lin(vec3(0.0, 0.225, 0.62)), side * smoothstep(e, -e, abs(p.z - (uIn.y > 1.1 ? 1.62 : 1.03)) - 0.15));
+  vec3 c = mix(b, a, newLiv);
+  float wv = 0.95 + 0.33 * sin(x * 0.55 + 0.6), wv2 = 0.62 + 0.30 * sin(x * 0.42 + 2.2); vec3 sb = lin(vec3(0.33, 0.70, 0.90));
+  sb = mix(sb, wht, smoothstep(e, -e, abs(p.z - wv) - 0.055 - 0.05 * sin(x * 0.8))); sb = mix(sb, lin(vec3(0.10, 0.36, 0.72)), smoothstep(e, -e, p.z - wv2));
+  return mix(c, sb, sbs * smoothstep(e, -e, p.z - 1.36) * side);
+}
+// Paint scheme of the cab end, p = (left/right, height above the floor). Returns colour, a = metal
+vec4 facePaint(vec2 p, out float ro, out float groove) {
+  float hw = uDim.x, a = abs(p.x), aa = fwidth(p.y) + fwidth(p.x) + 1e-5; ro = 0.28; groove = 0.0;
+  vec3 blk = vec3(0.0055), silver = lin(vec3(0.70, 0.72, 0.735));
+  float door = max(line(a - 0.37, 0.006) * step(p.y, 1.94), line(p.y - 1.94, 0.006) * step(a, 0.37));
+  if (uFace == 6) { // R211
+    vec2 q = vec2(p.x / (hw * 0.905), (p.y - 1.50) / 0.93); float d = pow(pow(abs(q.x), 2.7) + pow(abs(q.y), 2.5), 0.385) - 1.0;
+    float gl = min(sdSeg(vec2(a, p.y), vec2(0.0, 0.545), vec2(hw - 0.70, 0.545)), min(sdSeg(vec2(a, p.y), vec2(hw - 0.70, 0.545), vec2(hw - 0.34, 0.40)), sdSeg(vec2(a, p.y), vec2(hw - 0.34, 0.40), vec2(hw - 0.10, -0.02)))) - 0.024;
+    vec3 c = lin(vec3(0.075, 0.27, 0.62)); c = mix(c, lin(vec3(0.97, 0.72, 0.10)), smoothstep(aa, -aa, gl)); float k = smoothstep(aa, -aa, d * 0.9); c = mix(c, blk, k); ro = mix(0.22, 0.06, k);
+    groove = max(max(line(d * 0.9, 0.006), line(a - 0.39, 0.005) * step(p.y, 1.96)), line(p.y - 0.06, 0.005)); float s = smoothstep(0.06 + aa, 0.06 - aa, p.y); return vec4(mix(c, silver, s), s * 0.8);
+  }
+  if (uFace >= 1 && uFace <= 3) { // NTT: black glass-like mask, silver below
+    float r = uFace == 3 ? 0.09 : 0.21, d = sdRR(p - vec2(0.0, 1.80), vec2(hw - 0.075, 1.08), r), k = smoothstep(aa, -aa, d); if (p.y > 1.9) k = 1.0;
+    vec3 c = mix(silver, blk, k); float met = (1.0 - k) * 0.75; ro = mix(0.34, 0.10, k);
+    groove = max(max(line(d, 0.006) * step(p.y, 1.9), door), line(p.y - 0.02, 0.004)); if (uFace == 2) groove = max(groove, line(p.y - 1.965, 0.006)); return vec4(c, met);
+  }
+  if (uFace == 0) { // R62: grey fibreglass around a steel door
+    float wn = sdRR(vec2(a - (0.44 + hw - 0.17) * 0.5, p.y - 1.36), vec2((hw - 0.61) * 0.5 + 0.055, 0.47), 0.13), k = smoothstep(aa, -aa, wn), s = smoothstep(0.37 + aa, 0.37 - aa, a) * step(p.y, 1.94);
+    groove = max(door, line(wn, 0.005)); ro = mix(mix(0.36, 0.12, k), 0.36, s); return vec4(mix(mix(lin(vec3(0.655, 0.68, 0.69)), blk, k), silver, s), s * 0.85);
+  }
+  bool r68 = uFace == 5; float z0 = r68 ? 0.84 : 0.80, z1 = r68 ? 1.90 : 1.98, d = sdRR(p - vec2(0.0, (z0 + z1) * 0.5), vec2(hw - (r68 ? 0.12 : 0.09), (z1 - z0) * 0.5), 0.05), k = smoothstep(aa, -aa, d);
+  if (r68) k *= smoothstep(0.37 - aa, 0.37 + aa, a);
+  vec3 c = mix(silver * 0.95, blk, k); float met = (1.0 - k) * 0.85; ro = mix(0.36, 0.14, k);
+  if (uFace == 7) { float s = smoothstep(aa, -aa, abs(p.y - 0.66) - 0.08) * step(0.37, a); c = mix(c, lin(vec3(0.05, 0.25, 0.58)), s); met *= 1.0 - s; }
+  groove = max(door, line(d, 0.005)); return vec4(c, met);
+}
+void main() {
+  int m = vMat; Tun = bit(8.0); Night = mix(uNight, 1.0, Tun); Sun = uSun * (1.0 - Tun); Sky = mix(uSky, vec3(0.05, 0.05, 0.055), Tun); Gnd = mix(uGround, vec3(0.05, 0.045, 0.04), Tun);
+  vec3 V = normalize(vV), ng = normalize(cross(dFdx(vV), dFdy(vV))); if (dot(ng, V) < 0.0) ng = -ng;
+  vec3 n = normalize(vN); if (dot(n, ng) < 0.0) n = -n;
+  vec2 uv = vUv.xy, hs = vUv.zw; int kind = int(vX.y + 0.5);
+  if (kind == 1 && abs(vL.x - vX.z) > vX.w + 0.004) discard;           // leaf inside its pocket
+  #ifdef GLASS
+    vec4 nz = texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * 0.35);
+    vec3 nb = normalize(n + (vec3(nz.g, nz.b, nz.r) - 0.5) * 0.012);
+    vec3 R = reflect(-V, nb); float c0 = max(dot(nb, V), 0.0), F = 0.07 + 0.93 * pow(1.0 - c0, 5.0);
+    float dirt = 0.035 + 0.10 * smoothstep(0.45, 0.9, nz.g) + 0.05 * smoothstep(0.75, 0.95, texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * vec2(1.7, 0.2)).b);
+    if (hs.x > 0.0) dirt += smoothstep(0.10, 0.0, -sdRR(uv, hs, 0.07)) * 0.10;
+    vec3 lit = (Sun * max(dot(n, uSunDir), 0.0) + Sky) / PI + Night * 0.05;
+    vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * 0.55 + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
+    float tint = vCol.r, al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
+    c += vec3(0.010, 0.013, 0.012) * (1.0 - tint);
+    c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * 0.05 * (0.75 + 0.25 * sin(uTime * 5.0));
+    gl_FragColor = vec4(c, clamp(al, 0.0, 1.0));
+    #include <colorspace_fragment>
+    return;
+  #else
+  vec3 col = lin(vCol.rgb), emit = vec3(0.0); float metal = 0.0, ro = 0.55, aniso = 0.0, spec = 0.04, ao = vX.x, dirtK = 0.35, groove = 0.0;
+  vec4 nzA = texture2D(uNoise, vec2(vL.x + vL.y * 0.7, vL.z) * 0.23), nzB = texture2D(uNoise, vec2((vL.x + vL.y) * 0.9, vL.z * 0.13)), nzC = texture2D(uNoise, vec2((vL.x + vL.y) * 0.35, vL.z * 5.0));
+  vec3 fwd = vF.xyz, up = vec3(0.0, 0.0, 1.0);
+  bool inside = abs(vL.y) < uIn.x + 0.022 && vL.z > uIn.y - 0.012 && vL.z < uIn.z + 0.012 && vL.x > uXin.x && vL.x < uXin.y;
+  float lampOn = mix(0.55, 1.0, Night), ends = max(bit(1.0), bit(2.0));
+  float side = step(0.7, abs(dot(n, vec3(-fwd.y, fwd.x, 0.0))));
+  if (m == ${M.STEEL} || m == ${M.RSTEEL} || m == ${M.FLUTE} || m == ${H.DOOR}) {
+    metal = 1.0; ro = 0.30 + 0.10 * nzA.g; aniso = 1.0; spec = 0.0;
+    float pan = floor((vL.x + 40.0) / 2.21 + 0.5), ph = h1(pan + floor((vL.z - uIn.y) / 0.70) * 13.0); col *= 0.93 + 0.12 * ph + 0.07 * (nzC.r - 0.5);
+    if (m == ${M.STEEL} && !inside) { float sx = (fract((vL.x + 40.0) / 2.21 + 0.5) - 0.5) * 2.21; groove = line(sx, 0.0025) * side; }
+    vec2 w = vec2(texture2D(uNoise, vec2(vL.x * 0.11, vL.z * 0.21) + ph).g, texture2D(uNoise, vec2(vL.x * 0.13 + 0.5, vL.z * 0.17) + ph).g) - 0.5; // oil canning of thin sheet
+    n = normalize(n + (fwd * w.x + up * w.y) * (m == ${H.DOOR} ? 0.022 : 0.045));
+    if (m == ${M.FLUTE}) { float f = vL.z / 0.052, wf = fwidth(f), k = 1.0 - smoothstep(0.25, 0.7, wf), a = f * 2.0 * PI; n = normalize(n + up * 0.75 * sin(a) * k); ao *= 1.0 - k * 0.42 * smoothstep(0.35, 1.0, cos(a)); dirtK = 0.5; }
+  }
+  else if (m == ${H.FACE}) { vec4 f = facePaint(vec2(vL.y, vL.z - uIn.y), ro, groove); col = f.rgb; metal = f.a; aniso = f.a * 0.6; spec = 0.05; n = normalize(n + (vec3(nzA.g, nzA.r, nzA.b) - 0.5) * 0.012); dirtK = 0.3; ro += 0.08 * nzA.g; }
+  else if (m == ${H.SKIN}) { float roofy = smoothstep(uIn.y + 2.0, uIn.y + 2.2, vL.z); metal = 0.85 * (1.0 - roofy * 0.55); aniso = 0.7; ro = mix(0.34, 0.6, roofy); col *= 1.0 - 0.25 * roofy; }
+  else if (m == ${M.ROOF}) { ro = 0.62; metal = 0.25; float f = vL.x / 0.45, w = fwidth(f); groove = (1.0 - smoothstep(0.0, 0.06 + w, abs(fract(f) - 0.5))) * 0.6; col *= mix(1.0, 0.55 + 0.6 * nzA.g, 0.7); dirtK = 0.0; }
+  else if (m == ${M.PAINT} || m == ${H.PLASTIC}) { ro = 0.5; }
+  else if (m == ${H.GLOSS} || m == ${M.RPAINT}) { ro = 0.16; spec = 0.05; if (m == ${M.RPAINT} && sdRR(uv, hs, min(hs.x, hs.y) * 0.45) > 0.0) discard; }
+  else if (m == ${M.BUS}) { col = busPaint(vL, abs(vCol.r - 1.0) < 0.01 ? vec3(1.0, 0.0, 0.0) : abs(vCol.g - 1.0) < 0.01 ? vec3(-1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)); ro = 0.17; spec = 0.05; n = normalize(n + (fwd * (nzA.g - 0.5) + up * (texture2D(uNoise, vL.xz * 0.12).g - 0.5)) * 0.03); dirtK = 0.55;
+    float sx = (fract((vL.x + 40.0) / 1.42) - 0.5) * 1.42; groove = max(line(sx, 0.0025) * step(vL.z, uIn.y + 0.75), line(vL.z - uIn.y - 0.75, 0.0025)) * side; }
+  else if (m == ${H.CAST}) { ro = 0.72; col = mix(col, lin(vec3(0.27, 0.215, 0.165)), 0.18 + 0.55 * smoothstep(0.35, 0.8, nzA.g)); dirtK = 0.0; }
+  else if (m == ${H.TREAD}) { metal = 1.0; ro = 0.22; aniso = 0.5; dirtK = 0.0; }
+  else if (m == ${H.WOOD}) { ro = 0.8; col *= 0.7 + 0.5 * nzC.r; dirtK = 0.0; }
+  else if (m == ${H.SPRING}) { float q = uv.x / 0.04, k = cos(q * 2.0 * PI); n = normalize(n + (hs.x > 0.5 ? up : fwd) * sin(q * 2.0 * PI) * 0.9); col *= 0.35 + 0.65 * smoothstep(-0.7, 0.4, k); ro = 0.6; dirtK = 0.0; }
+  else if (m == ${H.RUBBER}) { ro = 0.62; spec = 0.035; dirtK = 0.5; }
+  else if (m == ${H.FOLD}) { ro = 0.7; spec = 0.03; }
+  else if (m == ${H.TYRE}) { ro = 0.78; spec = 0.03; float r = hs.y; col = vec3(0.012) * (0.8 + 0.7 * nzA.g); float tr = step(hs.x - 0.006, r); col *= 1.0 - 0.6 * tr * step(0.5, fract(uv.x * 14.0)); groove = max(line(r - hs.x * 0.86, 0.003), line(r - hs.x * 0.72, 0.002)) * (1.0 - tr); dirtK = 0.25; }
+  else if (m == ${H.RIM}) { metal = 0.9; ro = 0.32; dirtK = 0.3; }
+  else if (m == ${H.MIRROR}) { metal = 1.0; ro = 0.02; col = vec3(0.85); dirtK = 0.0; }
+  else if (m == ${H.OPGLASS}) { ro = 0.04; spec = 0.06; col = vec3(0.008); dirtK = 0.1; }
+  else if (m == ${H.STEP}) { ro = 0.45; metal = 0.6; col = lin(vec3(0.6)) * (0.6 + 0.4 * step(0.5, fract((vL.x + vL.y) / 0.03))); }
+  else if (m == ${H.SEAT}) { // uv.x = seat number along the bench, uv.y 0 front edge .. 1 top; hs.x = alternate colours, hs.y = second colour
+    float sx = fract(uv.x), id = floor(uv.x); col = mix(uSeatA, uSeatB, hs.x > 0.5 ? step(0.5, fract(id * 0.5 + hs.y * 0.5)) : step(0.5, hs.y));
+    float e = min(sx, 1.0 - sx); ao *= 0.45 + 0.55 * smoothstep(0.0, 0.10, e); n = normalize(n + fwd * (sx - 0.5) * -0.55 * smoothstep(0.5, 0.1, e)); ro = 0.36; spec = 0.045; dirtK = 0.0; }
+  else if (m == ${H.FLOOR}) { float sp = texture2D(uNoise, vL.xy * 2.3).a; col = mix(col, vec3(0.35), step(0.86, sp) * 0.5); col *= 0.75 + 0.4 * texture2D(uNoise, vL.xy * 0.4).g; ro = 0.30; dirtK = 0.0; }
+  else if (m == ${H.LINER}) { ro = 0.38; dirtK = 0.0; float sx = fract(vL.x / 1.105) - 0.5; groove = line(sx * 1.105, 0.0025) * 0.6; }
+  else if (m == ${H.PARTITION}) { ro = 0.4; dirtK = 0.0; vec2 g = fract(uv * 28.0) - 0.5; float w = fwidth(uv.x * 28.0); col *= 1.0 - 0.75 * mix(1.0 - smoothstep(0.26, 0.34, length(g)), 0.28, smoothstep(0.3, 0.8, w)); metal = 0.7; }
+  else if (m == ${H.POLE}) { metal = 1.0; ro = 0.14; dirtK = 0.0; }
+  else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0; }
+  else if (m == ${H.ADS}) { float id = floor(uv.x), q = fract(uv.x); float a = h1(id * 3.1 + mod(vD.z, 97.0)), b = h1(id * 7.7 + 2.0 + mod(vD.z, 97.0)); vec3 c1 = 0.5 + 0.5 * cos(6.2831 * (a + vec3(0.0, 0.33, 0.67))), c2 = mix(vec3(0.95), c1.zxy * 0.35, step(0.5, b));
+    col = mix(c1 * 0.75, c2, step(0.55 * b + 0.2, q)); float tx = step(0.5, fract(uv.y * 5.0)) * step(0.45, texture2D(uNoise, vec2(uv.x * 0.9, floor(uv.y * 5.0) * 0.37)).r); col = mix(col, mix(vec3(0.95), vec3(0.03), step(0.5, dot(col, vec3(0.33)))), tx * 0.8 * step(0.1, q) * step(q, 0.9) * step(uv.y, 0.85)); col = lin(col); ro = 0.25; col *= 1.0 - 0.8 * step(0.97, abs(q - 0.5) * 2.0); dirtK = 0.0; }
+  else if (m == ${H.LEDMAP}) { float q = uv.x * 20.0, on = step(abs(fract(q) - 0.5), 0.16) * step(abs(uv.y), 0.35); col = vec3(0.012); emit = mix(vec3(1.0, 0.35, 0.05), vec3(0.2, 1.0, 0.25), step(uv.x, 0.4)) * on * 1.1; ro = 0.1; dirtK = 0.0; }
+  else if (m == ${H.SCREEN}) { vec2 g = uv; float hd = step(0.72, g.y), tx = step(0.55, texture2D(uNoise, vec2(g.x * 0.35, floor(g.y * 9.0) * 0.31)).r) * step(0.35, fract(g.y * 9.0)) * step(0.08, g.x) * step(g.x, 0.8); emit = mix(mix(vec3(0.03, 0.05, 0.10), vec3(0.8), tx * 0.8), vC.rgb, hd) * 0.8; col = vec3(0.01); ro = 0.08; dirtK = 0.0; }
+  else if (m == ${H.PERSON}) { float id = floor(vX.z + 0.5) + mod(floor(vD.z), 977.0) * 0.37 + vD.w * 5.0, a = h1(id * 1.7), b = h1(id * 2.9), part = floor(vCol.r * 255.0 + 0.5);
+    if (part < 0.5) col = mix(lin(vec3(0.94, 0.77, 0.65)), lin(vec3(0.33, 0.20, 0.14)), pow(a, 0.8));
+    else if (part < 1.5) { vec3 pal = b < 0.18 ? vec3(0.09, 0.10, 0.13) : b < 0.34 ? vec3(0.17, 0.22, 0.34) : b < 0.46 ? vec3(0.52, 0.14, 0.13) : b < 0.58 ? vec3(0.30, 0.34, 0.26) : b < 0.70 ? vec3(0.62, 0.60, 0.55) : b < 0.82 ? vec3(0.42, 0.33, 0.24) : b < 0.91 ? vec3(0.75, 0.52, 0.16) : vec3(0.20, 0.42, 0.48); col = lin(pal); if (kind == 6) col = lin(vec3(0.16, 0.21, 0.33)); }
+    else if (part < 2.5) col = lin(mix(vec3(0.11, 0.13, 0.19), vec3(0.25, 0.25, 0.25), step(0.5, h1(id * 5.3))));
+    else if (part < 3.5) col = lin(a > 0.35 ? vec3(0.07, 0.055, 0.05) : mix(vec3(0.33, 0.21, 0.12), vec3(0.62, 0.60, 0.58), step(0.8, b)));
+    else col = vec3(0.03); ro = 0.75; dirtK = 0.0; }
+  else if (m == ${H.LENS} || m == ${H.LENSR} || m == ${H.LENSA}) { // uv = position on the disc / bar, hs = half size
+    vec2 q = uv / hs; float r = length(q), bar = step(1.6, hs.x / hs.y); if (bar > 0.5) r = abs(q.y);
+    float on = m == ${H.LENS} ? bit(1.0) : m == ${H.LENSR} ? bit(2.0) : 0.25 * Night; vec2 cell = bar > 0.5 ? vec2(fract(uv.x / 0.022) - 0.5, uv.y / 0.022) : fract(uv / 0.018) - 0.5; float bead = 1.0 - smoothstep(0.15, 0.55, length(cell));
+    vec3 hue = m == ${H.LENS} ? vec3(1.0, 0.975, 0.92) : m == ${H.LENSR} ? vec3(1.0, 0.035, 0.02) : vec3(1.0, 0.36, 0.03); n = normalize(n + (vec3(-fwd.y, fwd.x, 0.0) * cell.x + up * cell.y) * 0.25);
+    col = m == ${H.LENS} ? vec3(0.42) * (0.35 + 0.65 * bead) : hue * 0.20 * (0.4 + 0.6 * bead) + 0.004; emit = hue * on * (m == ${H.LENS} ? (2.6 * pow(max(1.0 - r, 0.0), 1.2) + 0.55) * (0.45 + 0.65 * bead) + 1.6 * smoothstep(0.34, 0.2, r) : 1.7 * (0.45 + 0.8 * bead)); ro = 0.05; spec = 0.06; dirtK = 0.1; }
+  else if (m == ${M.AMBER}) { col = vec3(0.7, 0.24, 0.02); emit = vec3(1.0, 0.40, 0.03) * (uBus < 0.5 ? 1.8 * (vL.y < 0.0 ? step(0.02, vE.x) : step(0.02, vE.y)) : 0.3 * Night); ro = 0.15; dirtK = 0.2; }
+  else if (m == ${M.BULLET}) {
+    vec2 q = uv / hs * 0.5 + 0.5; col = vec3(0.004); ro = 0.10; dirtK = 0.0; const float D = 40.0;
+    vec2 g = fract(q * D) - 0.5; float fw = fwidth(q.x * D), dt = mix(1.0 - smoothstep(0.30, 0.46, length(g)), 0.52, smoothstep(0.25, 0.8, fw)); vec2 qq = uLed > 0.5 ? (floor(q * D) + 0.5) / D : q; qq = (qq - 0.5) * 1.12 + 0.5;
+    vec4 b = textureLod(uBullets, vec3(qq, vD.x), uLed > 0.5 ? 1.0 : 0.0); if (qq.x < 0.0 || qq.x > 1.0 || qq.y < 0.0 || qq.y > 1.0) b.a = 0.0;
+    if (uLed > 0.5) { b.a = smoothstep(0.4, 0.6, b.a) * ends; col += vec3(0.012) * dt; emit = b.rgb * b.a * dt * 2.1; }
+    else { float pap = 0.93 + 0.10 * (nzC.r - 0.5); b.a = smoothstep(0.35, 0.65, b.a); col = mix(vec3(0.010), b.rgb * pap, b.a); emit = b.rgb * b.a * mix(0.22, 0.62, Night) * (1.0 - 0.45 * abs(q.y - 0.5)); ro = 0.4; }
+  }
+  else if (m == ${M.SIDESIGN}) {
+    float bw = hs.y * 2.0, xx = uv.x + hs.x; col = vec3(0.004); ro = 0.10; dirtK = 0.0; vec3 e = vec3(0.0); float a = 0.0, dt = 1.0; bool led = uSideLed > 0.5;
+    if (xx < bw) { vec2 q = vec2(xx / bw, uv.y / bw + 0.5), qq = q; if (led) { vec2 g = fract(q * 24.0) - 0.5; dt = mix(1.0 - smoothstep(0.3, 0.46, length(g)), 0.52, smoothstep(0.25, 0.8, fwidth(q.x * 24.0))); qq = (floor(q * 24.0) + 0.5) / 24.0; } vec4 b = texture(uBullets, vec3((qq - 0.5) * 1.15 + 0.5, vD.x)); if (max(abs(q.x - 0.5), abs(q.y - 0.5)) > 0.43) b.a = 0.0; e = b.rgb; a = smoothstep(0.35, 0.65, b.a); }
+    else { vec2 q = vec2((xx - bw) / (hs.x * 2.0 - bw), (uv.y / bw) * 1.35 + 0.5); vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = led ? (floor(q * N) + 0.5) / N : q; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vD.y), 0.0).r;
+      if (led) dt = mix(1.0 - smoothstep(0.32, 0.5, length(g)), 0.55, smoothstep(0.3, 0.8, w)); else t = smoothstep(0.42, 0.62, t); e = led ? uSign : vec3(0.85); a = t; }
+    if (uSideLed > 1.5) dt = 0.6;
+    if (led) { col += 0.010 * dt; emit = e * a * dt * 1.9; } else { col = mix(vec3(0.010), e, a); emit = e * a * mix(0.10, 0.55, Night); ro = 0.4; }
+  }
+  else if (m == ${M.DEST}) {
+    vec2 q = uv / hs * 0.5 + 0.5; q.y = (q.y - 0.5) * 1.12 + 0.5; vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = (floor(q * N) + 0.5) / N; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vCol.r > 0.25 ? vD.x : vD.y), 0.0).r;
+    if (uBus < 0.5) t *= ends;
+    vec2 ga = g * vec2(hs.x / 256.0 / (hs.y / 24.0), 1.0); float dt = mix(1.0 - smoothstep(0.28, 0.44, length(ga)), 0.5, smoothstep(0.3, 0.8, w)); col = vec3(0.004) + 0.008 * dt; emit = (uBus > 0.5 ? vec3(1.0, 0.47, 0.03) : uSign) * t * dt * 2.6; ro = 0.08; dirtK = 0.0;
+  }
+  else if (m == ${M.DECAL}) { vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vCol.g > 0.5 ? lin(vec3(vCol.b)) : b.rgb; ro = 0.3; }
+  else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
+  else if (m == ${M.NUMBER}) { if (vD.z < 0.5) discard; float i = floor(uv.x), dv = pow(10.0, hs.x - 1.0 - i); if (vD.z < dv) discard; float dg = floor(mod(floor(vD.z / dv + 0.001), 10.0)); vec4 b = texture(uBullets, vec3((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y, ${DIGIT0}.0 + dg)); if (b.a < 0.5) discard; if (uBus > 0.5 && hs.y > 0.5) col = mix(vec3(0.02), vec3(0.9), 1.0 - mod(vD.w, 2.0)); }
+  else if (m == ${M.DOORLED}) { col = vec3(0.5); float o = vL.y < 0.0 ? vE.x : vE.y; emit = mix(vec3(0.75, 0.85, 1.0) * (0.10 + 0.4 * Night), vec3(0.25, 1.0, 0.35) * 1.3, step(0.02, o)); dirtK = 0.0; }
+  else if (m == ${M.GRILLE}) { float f = (vCol.b > 0.5 ? vL.y : vL.z) / 0.045, w = fwidth(f), k = 1.0 - smoothstep(0.3, 0.8, w); col = vec3(0.03) * mix(1.0, 0.15 + 1.5 * step(0.5, fract(f)), k); ro = 0.5; dirtK = 0.2; }
+
+  // ---- dirt: brake dust from below, streaks under edges, grime in the grooves
+  float zr = vL.z - uBelly; float low = exp(-max(zr, 0.0) * 2.6) * (0.35 + 0.8 * nzA.g), streak = smoothstep(0.62, 0.95, nzB.b) * 0.30 * smoothstep(-0.2, 0.4, zr);
+  float dirt = inside ? 0.0 : clamp((low + streak + 0.12 * nzA.g) * dirtK, 0.0, 0.85);
+  col = mix(col, lin(vec3(0.30, 0.265, 0.225)), dirt); metal *= 1.0 - dirt * 0.8; ro = mix(ro, 0.85, dirt); col *= 1.0 - 0.75 * groove; metal *= 1.0 - 0.6 * groove; ao *= 1.0 - 0.45 * groove;
+
+  // ---- sunlight: hidden under the car body, inside, and in the shade of the door recess
+  float sv = smoothstep(0.08, 0.35, ao); vec3 L = vSL; float lz = max(L.z, 0.02);
+  if (vL.z < uBelly - 0.005) { float y2 = vL.y + L.y / lz * (uBelly - vL.z), x2 = vL.x + L.x / lz * (uBelly - vL.z); sv *= smoothstep(-0.03, 0.05, max(abs(y2) - uDim.x, abs(x2 + uXoff) - uLen * 0.5)); ao *= mix(0.35, 1.0, smoothstep(0.0, 1.0, abs(vL.y) / uDim.x)); }
+  else if (inside) {
+    float s = L.y > 0.0 ? 1.0 : -1.0, t = (s * (uDim.x - 0.03) - vL.y) / (abs(L.y) < 1e-3 ? s * 1e-3 : L.y); vec2 hit = vec2(vL.x + L.x * t, vL.z + L.z * t); sv = 0.0;
+    if (Sun.r > 0.2) for (int i = 0; i < 16; i++) { if (i >= uHoleN) break; vec4 h = uHoles[i]; vec2 a = smoothstep(vec2(-0.012), vec2(0.012), hit - h.xz) * smoothstep(vec2(-0.012), vec2(0.012), h.yw - hit); sv = max(sv, a.x * a.y); }
+    sv *= 0.62;
+  } else if (kind == 1) { float dep = 0.055 * lz / max(abs(L.y), 0.05); sv *= smoothstep(0.0, 0.01, uDoorTop - vL.z - dep) * smoothstep(0.0, 0.01, vX.w - sign(L.x) * (vL.x - vX.z) - 0.055 * abs(L.x) / max(abs(L.y), 0.05)); }
+  float ndl = max(dot(n, uSunDir), 0.0) * sv;
+  float tl = 0.45 + 0.3 * n.z + 0.35 * smoothstep(3.5, 0.0, abs(fract((vL.x + vE.w) / 12.0) - 0.5) * 12.0);
+  vec3 dif = Sun * ndl + mix(Gnd, Sky, 0.5 + 0.5 * n.z) * ao + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z) * ao + Tun * vec3(0.55, 0.47, 0.36) * tl * ao;
+  vec3 c;
+  if (inside) { // lit by the ceiling strips, plus some daylight through the windows
+    float hz = (vL.z - uIn.y) / (uIn.z - uIn.y), a = abs(vL.y); vec3 toLamp = normalize(vec3(0.0, sign(vL.y + 1e-4) * uIn.x * 0.5 - vL.y, max(uIn.z - vL.z, 0.05))); vec3 nl = vec3(dot(n, fwd), dot(n, vec3(-fwd.y, fwd.x, 0.0)), n.z);
+    float e = 0.42 + 0.72 * max(dot(nl, toLamp), 0.0); e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (m == ${H.LINER} && hz > 0.93) e *= 1.35;
+    vec3 day = Sky * (0.14 + 0.18 * max(-sign(vL.y) * nl.y, 0.0)) * (1.0 - Tun);
+    vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * 2.05 * e * ao + day * ao + Sun * ndl);
+    vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
+    vec3 refl = vec3(1.0, 0.96, 0.9) * lampOn * mix(0.16, 0.50 + 1.4 * smoothstep(0.75, 0.95, R.z), smoothstep(-0.3, 0.8, R.z)) * (1.0 - 0.6 * ro);
+    c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit;
+  } else {
+    vec3 R = reflect(-V, n), h = normalize(uSunDir + V); float nv = max(dot(n, V), 0.0), nh = max(dot(n, h), 1e-3); vec3 e;
+    if (aniso > 0.01) { vec3 B = normalize(cross(n, fwd) + 1e-5); e = vec3(0.0); // brushed along the car: reflections smear up and down
+      #ifdef LITE
+      for (int i = 0; i < 2; i++) { float t = (float(i) - 0.5) * 0.45 * aniso + (nzC.r - 0.5) * 0.16; e += envMap(reflect(-V, normalize(n + B * t)), ro * 0.8); } e *= 0.5;
+      #else
+      for (int i = 0; i < 4; i++) { float t = (float(i) - 1.5) * 0.30 * aniso + (nzC.r - 0.5) * 0.16; e += envMap(reflect(-V, normalize(n + B * t)), ro * 0.55); } e *= 0.25;
+      #endif
+    } else e = envMap(R, ro);
+    float occ = ao * mix(1.0, ao, 0.5); vec3 F0 = mix(vec3(spec), col * 1.12, metal), F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
+    vec3 B2 = normalize(cross(n, fwd) + 1e-5); float ax = mix(ro * ro + 0.02, 0.085, aniso), ay = mix(ro * ro + 0.02, 0.34, aniso), th = dot(h, fwd) / ax, bh = dot(h, B2) / ay;
+    float D = exp(-(th * th + bh * bh) / (nh * nh)) / (4.0 * PI * ax * ay * 0.6 + 0.02); if (aniso < 0.01) { float q = (1.0 - nh * nh) / (nh * nh * ax * ax); D = exp(-min(q, 40.0)) / (2.4 * PI * ax * ax + 0.02); }
+    c = col * dif / PI * (1.0 - metal * 0.72) + e * F * occ * 1.45 + Sun * ndl * F0 * min(D, 14.0) * 0.55 + emit;
+  }
+  float rim = pow(1.0 - max(dot(n, V), 0.0), 2.0); c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * (0.012 + rim * 0.12) * (0.75 + 0.25 * sin(uTime * 5.0));
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+  #endif
+}`;
+
+// tileable noise: r fine, g cloudy, b streaky, a speckles
+let noise;
+export function noiseTexture() {
+  if (noise) return noise;
+  const N = 256, d = new Uint8Array(N * N * 4); let s = 12345; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const layer = (px, py) => { // value noise, px x py cells, resampled to N x N
+    const g = new Float32Array(px * py), o = new Float32Array(N * N), sm = (t) => t * t * (3 - 2 * t); for (let i = 0; i < g.length; i++) g[i] = rnd();
+    const ix = Array.from({ length: N }, (_, x) => { const u = (x / N) * px, i = Math.floor(u); return [i, (i + 1) % px, sm(u - i)]; });
+    for (let y = 0; y < N; y++) { const v = (y / N) * py, j = Math.floor(v), b = sm(v - j), r0 = j * px, r1 = ((j + 1) % py) * px; for (let x = 0; x < N; x++) { const [i, k, a] = ix[x]; o[y * N + x] = (g[r0 + i] * (1 - a) + g[r0 + k] * a) * (1 - b) + (g[r1 + i] * (1 - a) + g[r1 + k] * a) * b; } }
+    return o; };
+  const f1 = layer(8, 128), f2 = layer(16, 256), c1 = layer(5, 5), c2 = layer(11, 11), c3 = layer(29, 29), c4 = layer(71, 71), b1 = layer(64, 6), b2 = layer(128, 9);
+  for (let i = 0; i < N * N; i++) { const o = i * 4; d[o] = 255 * (f1[i] * 0.5 + f2[i] * 0.5); d[o + 1] = 255 * (c1[i] * 0.42 + c2[i] * 0.28 + c3[i] * 0.18 + c4[i] * 0.12); d[o + 2] = 255 * (b1[i] * 0.6 + b2[i] * 0.4); d[o + 3] = 255 * rnd(); }
+  noise = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.generateMipmaps = true; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.anisotropy = 4; noise.needsUpdate = true;
+  return noise;
+}
+// base = classUniforms() of the same class ; h = { dim, inn, xin, holes, belly, doorTop, face, sideLed }
+export function heroUniforms(base, h) {
+  const holes = Array.from({ length: 16 }, (_, i) => new THREE.Vector4(...(h.holes[i] ?? [0, 0, 0, 0])));
+  return { ...base, uDim: { value: new THREE.Vector4(...h.dim) }, uIn: { value: new THREE.Vector4(...h.inn, 0) }, uXin: { value: new THREE.Vector2(...h.xin) }, uHoles: { value: holes }, uHoleN: { value: Math.min(16, h.holes.length) },
+    uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uNoise: { value: noiseTexture() } };
+}
+export function heroMaterial(uniforms, glass, lite = false) { // lite = fewer reflection samples, for phones
+  const o = { uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(glass && { GLASS: 1 }), ...(lite && { LITE: 1 }) }, side: THREE.DoubleSide };
+  if (glass) Object.assign(o, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+  return new THREE.ShaderMaterial(o);
+}

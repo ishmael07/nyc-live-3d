@@ -1,0 +1,31 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { PbfWriter } from 'pbf';
+import { Network, Path } from '../src/live/network.js'; import { Train, runCurve, readSubwayFeed } from '../src/live/trains.js';
+import { Timetable, serviceDay } from '../src/live/timetable.js'; import { decodeFeed } from '../src/live/gtfsrt.js';
+const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
+const net = new Network(J('subway.json')), tt = new Timetable(J('timetable.json'), net);
+test('run curve is monotonic and continuous', () => { let p = 0; for (let u = 0; u <= 1.0001; u += 0.001) { const v = runCurve(u, 90); assert.ok(v >= p - 1e-9 && v - p < 0.003); p = v; } assert.equal(runCurve(1, 90), 1); });
+test('service day handles both offsets', () => {
+  assert.equal(serviceDay(Date.UTC(2026, 11, 21, 21)).zero, Date.UTC(2026, 11, 21, 5) / 1000); // EST
+  assert.equal(serviceDay(Date.UTC(2027, 3, 21, 21)).zero, Date.UTC(2027, 3, 21, 4) / 1000);  // EDT
+  assert.equal(serviceDay(Date.UTC(2026, 11, 22, 3)).date, '20261221'); });
+test('timetable gives a plausible number of trains', () => {
+  const rush = tt.running(Date.UTC(2026, 11, 21, 22, 30) / 1000).length, night = tt.running(Date.UTC(2026, 11, 22, 8) / 1000).length;
+  console.log('rush', rush, 'night', night); assert.ok(rush > 350 && rush < 750); assert.ok(night > 40 && night < 200); });
+test('every timetable train moves smoothly on a connected path', () => {
+  const now = Date.UTC(2026, 11, 21, 22, 30) / 1000; let worst = 0, jumps = 0;
+  for (const u of tt.running(now)) { const t = new Train(net, u.id); t.update(u, now); assert.ok(!t.path.broken, u.route);
+    const { f } = t.path; for (let i = 3; i < f.length; i += 3) { const d = Math.hypot(f[i] - f[i - 3], f[i + 1] - f[i - 2]); if (d > 60) jumps++; if (Math.abs(f[i + 2] - f[i - 1]) > 0.12 * d + 0.4) worst++; }
+    let p = null; for (let s = 0; s < 60; s++) { const q = [...t.step(now + s)]; if (p) assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 45); p = q; } }
+  console.log({ jumps, steep: worst }); });
+test('all pattern hops have geometry', () => { for (const [r, d, , s] of net.patterns) assert.ok(!new Path(net, s, d).broken, r); });
+test('GTFS-realtime with NYCT extension decodes', () => {
+  const w = new PbfWriter();
+  w.writeMessage(1, (_, p) => { p.writeStringField(1, '1.0'); p.writeVarintField(3, 1797890000); }, null);
+  w.writeMessage(2, (_, p) => { p.writeStringField(1, 'a'); p.writeMessage(3, (_2, q) => {
+    q.writeMessage(1, (_3, r) => { r.writeStringField(1, '090000_1..S03R'); r.writeStringField(5, '1'); r.writeMessage(1001, (_4, x) => { x.writeStringField(1, '01 1500 242/SFT'); x.writeBooleanField(2, true); x.writeVarintField(3, 3); }, null); }, null);
+    for (const [s, t] of [['127S', 1797890060], ['128S', 1797890150]]) q.writeMessage(2, (_3, r) => { r.writeMessage(2, (_4, x) => x.writeVarintField(2, t), null); r.writeStringField(4, s); r.writeMessage(1001, (_4, x) => x.writeStringField(2, '1'), null); }, null); }, null); }, null);
+  const f = decodeFeed(w.finish()); assert.equal(f.ts, 1797890000);
+  const [u] = readSubwayFeed(f, net); assert.equal(u.dir, 'S'); assert.equal(u.assigned, true); assert.equal(u.stops[0].id, '127'); assert.equal(u.stops[0].track, '1');
+  const t = new Train(net, u.id); t.update(u, 1797890000); assert.equal(t.path.ids[t.first - 1], '126');
+  t.step(1797890000); const w0 = t.where(1797890000); assert.equal(t.path.ids[w0.i], '127'); });

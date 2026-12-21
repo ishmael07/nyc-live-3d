@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vehicle test page</title>
+<style>body{margin:0;font:13px/1.35 system-ui,sans-serif;background:#cfd6dc;color:#1a1d20}nav{padding:10px 14px;background:#fff;position:sticky;top:0;z-index:2}nav a{margin-right:14px}
+#grid{display:grid;gap:10px;padding:10px;grid-template-columns:repeat(auto-fill,minmax(var(--w,420px),1fr))}figure{margin:0;background:#e6eaed;border-radius:8px;overflow:hidden}figure img{width:100%;display:block}figcaption{padding:6px 10px}
+#stage{width:100vw;height:calc(100vh - 42px);display:block}#info{position:fixed;left:10px;bottom:10px;background:#000a;color:#fff;padding:6px 10px;border-radius:6px;white-space:pre}</style></head>
+<body><nav><b>Vehicles</b> <a href="?mode=lineup">line-up</a><a href="?mode=lineup&view=side">side</a><a href="?mode=lineup&view=rear">rear</a><a href="?mode=lineup&night=1">night</a><a href="?mode=scene">scene</a><a href="?mode=stress">stress</a><a href="?mode=turn">turntable</a></nav>
+<div id="root"></div><script type="module" src="/src/vehicles/dev.js"></script></body></html>

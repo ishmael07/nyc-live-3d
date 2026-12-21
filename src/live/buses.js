@@ -1,0 +1,80 @@
+// Live buses: GPS fixes every ~30 s, drawn as continuous motion along the route's real street geometry.
+import { toLocal } from '../geo.js';
+const D2R = Math.PI / 180;
+export class Buses {
+  constructor(json, base) { this.routes = json.routes; this.order = json.order; this.map = new Map(); this.base = base; this.shapes = new Map(); }
+  clear() { this.map.clear(); }
+  route(id) { return this.routes[id] || { n: id, l: '', d: '', c: '#1d59b3', t: '#ffffff' }; }
+  file(id) { return `${this.base}data/bus/${id.replace('+', '_SBS')}.json`; }
+  loadShape(id) {
+    if (this.shapes.has(id)) return this.shapes.get(id);
+    const e = { list: null }; this.shapes.set(id, e);
+    e.ready = fetch(this.file(id)).then((r) => (r.ok ? r.json() : [])).then((v) => {
+      e.list = v.map((q) => {
+        const f = [], ll = []; let X = 0, Y = 0;
+        for (let i = 0; i < q.p.length; i += 2) { X += q.p[i]; Y += q.p[i + 1]; const c = [X / 1e5, Y / 1e5]; ll.push(c); f.push(...toLocal(...c)); }
+        const d = [0]; for (let i = 2; i < f.length; i += 2) d.push(d[d.length - 1] + Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]));
+        return { d: q.d, h: q.h, s: q.s, f, len: d, ll };
+      }); return e.list;
+    }).catch(() => (e.list = []));
+    return e;
+  }
+  apply(vehicles, ts) {
+    const seen = new Set();
+    for (const v of vehicles) {
+      const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
+      seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
+      let b = this.map.get(id);
+      if (!b) this.map.set(id, (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, ft: v.ts || ts, speed: 0 }));
+      const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
+      if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
+      else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
+      if (b.route !== v.trip?.routeId) b.sh = null;
+      b.fx = x; b.fy = y; b.ft = t; b.route = v.trip?.routeId || ''; b.tripId = v.trip?.tripId; b.dir = v.trip?.dirId; b.nextStop = v.stop; b.occ = v.occupancy; b.fresh = true;
+      // MTA bearings are counter-clockwise from east
+      if (v.bearing != null) b.fh = v.bearing * D2R;
+      if (!b.init) { b.h = b.hr = b.fh || 0; b.init = true; }
+    }
+    for (const id of this.map.keys()) if (!seen.has(id)) this.map.delete(id);
+  }
+  snap(b, list) {
+    let best = null, bd = 32 * 32;
+    for (const s of list) {
+      const f = s.f;
+      for (let i = 0; i < f.length - 2; i += 2) {
+        const ax = f[i], ay = f[i + 1], dx = f[i + 2] - ax, dy = f[i + 3] - ay, L = dx * dx + dy * dy || 1;
+        let u = ((b.fx - ax) * dx + (b.fy - ay) * dy) / L; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const q = (b.fx - ax - dx * u) ** 2 + (b.fy - ay - dy * u) ** 2; if (q >= bd) continue;
+        let dh = 0; if (b.fh != null) dh = Math.cos(Math.atan2(dy, dx) - b.fh); if (b.fh != null && dh < 0.3) continue;
+        bd = q; best = { s, at: s.len[i / 2] + u * Math.sqrt(L) };
+      }
+    }
+    return best;
+  }
+  at(s, d, o) {
+    const L = s.len; let lo = 0, hi = L.length - 2; d = d < 0 ? 0 : d > L[L.length - 1] ? L[L.length - 1] : d;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L[m] <= d) lo = m; else hi = m - 1; }
+    const u = (d - L[lo]) / (L[lo + 1] - L[lo] || 1), i = lo * 2; o[0] = s.f[i] + (s.f[i + 2] - s.f[i]) * u; o[1] = s.f[i + 1] + (s.f[i + 3] - s.f[i + 1]) * u; return o;
+  }
+  step(b, now, dt, detailed) {
+    const age = Math.min(35, Math.max(0, now - b.ft)); let tx, ty, th = null, thr = null;
+    if (detailed && b.route) {
+      const e = this.loadShape(b.route);
+      if (e.list?.length && (b.fresh || !b.sh)) { const s = this.snap(b, e.list); b.sh = s; b.fresh = false; }
+      if (b.sh) {
+        const d = b.sh.at + b.speed * age * 0.85, s = b.sh.s, max = s.len[s.len.length - 1];
+        if (b.sd == null || b.ss !== s || Math.abs(d - b.sd) > 600) b.sd = d; else b.sd += Math.max(-0.5 * dt, Math.min((d - b.sd) * Math.min(1, dt / 3), 18 * dt));
+        b.ss = s; const p = this.at(s, b.sd, (b._p ||= [0, 0])), q = this.at(s, Math.min(max, b.sd + 5), (b._q ||= [0, 0])), r = this.at(s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
+        th = Math.atan2(q[1] - p[1], q[0] - p[0]); thr = Math.atan2(p[1] - r[1], p[0] - r[0]);
+        tx = p[0] + Math.sin(th) * 3.2; ty = p[1] - Math.cos(th) * 3.2; // right-hand lane
+        const k = b.on ? Math.min(1, dt * 5) : 1; b.on = true; b.x += (tx - b.x) * k; b.y += (ty - b.y) * k;
+      }
+    }
+    if (th == null) {
+      b.on = false; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const far = Math.hypot(tx - b.x, ty - b.y) > 900, k = far ? 1 : Math.min(1, dt / 4);
+      b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
+    }
+    const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;
+    b.h = turn(b.h, th, Math.min(1, dt * 4)); b.hr = turn(b.hr ?? b.h, thr ?? th, Math.min(1, dt * 3));
+  }
+}

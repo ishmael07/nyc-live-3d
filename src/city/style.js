@@ -1,0 +1,153 @@
+// MapLibre style for the 2D ground of the city. Colours come from env (see ../env.js): day, golden hour, night.
+import { Protocol } from 'pmtiles';
+import { MERC_PER_M } from '../geo.js';
+
+export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>';
+let registered = false;
+/** Call once with the maplibre-gl module before creating the map. */
+export function registerProtocol(maplibregl) { if (!registered) { maplibregl.addProtocol('pmtiles', new Protocol({ metadata: true }).tile); registered = true; } }
+
+// ------------------------------------------------------------------ colour
+const P = {
+  suburb: '#979a86',   ground: '#c3beb3', campus: '#c0beac', industrial: '#b3aea5', park: '#86a064', cemetery: '#90a576', golf: '#8cad62', wood: '#5f7f49', wetland: '#8b986c', scrub: '#7d9159', grass: '#8ea968', garden: '#87a162', sand: '#d9cda8', dirt: '#b3a184', rock: '#a7a196', yard: '#94a273',
+  playground: '#a7907f', pitch: '#79a25a', court: '#5c8a80', ballfield: '#8ca663', track: '#a8644f', plaza: '#cdc7bb', parking: '#918f8c', pier: '#b0a593',
+  water: '#48697c', fresh: '#5a7d85', pool: '#5fb6c6', sidewalk: '#cbc6bc', path: '#d6d0c3', bike: '#7fa07a', asphalt: '#77777a', minor: '#7d7d7f', highway: '#87868a', service: '#8c8a88', bridge: '#a8a49c', bridgeroad: '#7a7a7d',
+  mark: '#e8e6df', yellow: '#dcb64c', rail: '#5b5650', railbed: '#9b9288', runway: '#6f7073', apron: '#a3a19c',
+};
+const NIGHT = { water: '#0a1826', fresh: '#0c1b26', pool: '#1f6f7f', mark: '#7d7c78', yellow: '#7d6530', asphalt: '#26262b', minor: '#232328', highway: '#2c2b30', service: '#222226', bridgeroad: '#29282d' };
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+// New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter (real date unless setGroundSeason is called)
+const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
+let winter = (() => { const d = new Date(), y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })();
+export function setGroundSeason(w) { winter = w === 'summer' ? 0 : w === 'winter' ? 1 : +w; }
+const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(',')},${+a.toFixed(3)})`;
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function tint(k, env, a) {
+  let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
+  c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
+  const n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * 0.15 + 7, c[1] * 0.155 + 9, c[2] * 0.19 + 14];
+  return css(lerp(c, n, env.night), a);
+}
+const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
+
+// ------------------------------------------------------------------ expressions
+const PX = (z) => (512 * 2 ** z * MERC_PER_M); // css pixels per metre
+const mpp = (z) => 1 / PX(z);
+/** true width in metres (expression or number) with a minimum pixel width per zoom */
+const metres = (w, min = { 8: 0.5, 11: 0.7, 13: 1, 15: 1.2 }) => {
+  const at = (z, m) => ['max', m, ['*', w, PX(z)]]; const s = Object.entries(min).flatMap(([z, m]) => [+z, at(+z, m)]);
+  return ['interpolate', ['exponential', 2], ['zoom'], ...s, 22, ['*', w, PX(22)]];
+};
+const W = ['get', 'w'], is = (p, ...v) => (v.length > 1 ? ['in', ['get', p], ['literal', v]] : ['==', ['get', p], v[0]]), all = (...a) => ['all', ...a], not = (a) => ['!', a];
+const MAJOR = is('c', 'primary', 'secondary', 'tertiary', 'trunk', 'motorway'), HWY = is('c', 'motorway', 'trunk'), SERVICE = is('c', 'service', 'unknown', 'track');
+const STREET = is('c', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street');
+const TUN = is('s', 't'), BR = is('s', 'b'), SURF = not(['has', 's']), TOP = ['>=', ['coalesce', ['get', 'l'], 0], 0];
+const LAND = ['yard', 'park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'sand', 'dirt', 'rock', 'playground', 'track', 'plaza', 'parking', 'campus', 'industrial', 'pier'];
+const landColor = (e) => ['case', is('s', 'court'), tint('court', e), is('s', 'ballfield'), tint('ballfield', e), ['match', ['get', 'k'], ...LAND.flatMap((k) => [k, tint(k, e)]), 'pitch', tint('pitch', e), tint('ground', e)]];
+const roadColor = (e) => ['case', HWY, tint('highway', e), MAJOR, tint('asphalt', e), SERVICE, tint('service', e), is('c', 'pedestrian'), tint('plaza', e), tint('minor', e)];
+
+// every environment dependent paint property lives here, so buildStyle and applyEnv cannot drift apart
+const label = (e, a = 1) => css(lerp([255, 255, 255], [226, 230, 240], e.night), a);
+const halo = (e, a = 0.75) => css(lerp([44, 48, 54], [6, 9, 16], e.night), a);
+const glow = (e, a) => css([255, 186, 108], a * e.night);
+const PAINT = {
+  background: (e) => ({ 'background-color': ['interpolate', ['linear'], ['zoom'], 11, tint('suburb', e), 13.5, tint('ground', e)] }),
+  land: (e) => ({ 'fill-color': landColor(e) }), pier: (e) => ({ 'fill-color': tint('pier', e) }),
+  water: (e) => ({ 'fill-color': ['match', ['get', 'k'], 'salt', tint('water', e), 'pool', tint('pool', e), tint('fresh', e)] }),
+  'water-edge': (e) => ({ 'line-color': css(lerp([52, 62, 66], [4, 8, 14], e.night), 0.5) }), stream: (e) => ({ 'line-color': tint('fresh', e) }),
+  aeroway: (e) => ({ 'fill-color': ['match', ['get', 'k'], 'apron_a', tint('apron', e), tint('runway', e)] }), 'aeroway-line': (e) => ({ 'line-color': tint('runway', e) }),
+  'far-water': (e) => ({ 'fill-color': tint('water', e) }),
+  // synthetic aerial view (every roof, yard and tree), cross-faded with the 3D city; at night dimmed and covered with the lights
+  aerial: (e) => ({ 'raster-brightness-max': +(1 - 0.83 * e.night - 0.1 * e.golden * (1 - e.night)).toFixed(3), 'raster-saturation': +(0.06 - 0.45 * e.night - 0.3 * winter * (1 - e.night)).toFixed(3), 'raster-contrast': +(0.06 * (1 - e.night)).toFixed(3) }),
+  lights: (e) => ({ 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12.6, +(0.85 * e.night).toFixed(3), 14.9, 0] }),
+  tunnel: (e) => ({ 'line-color': tint('minor', e, 0.22) }),
+  sidewalk: (e) => ({ 'line-color': tint('sidewalk', e) }), 'sidewalk-path': (e) => ({ 'line-color': tint('sidewalk', e) }), path: (e) => ({ 'line-color': tint('path', e) }), bike: (e) => ({ 'line-color': tint('bike', e) }),
+  'road-service': (e) => ({ 'line-color': roadColor(e) }), 'road-kerb': (e) => ({ 'line-color': css(lerp([92, 90, 88], [16, 16, 20], e.night), 0.55) }), road: (e) => ({ 'line-color': roadColor(e) }), 'road-major': (e) => ({ 'line-color': roadColor(e) }),
+  railbed: (e) => ({ 'line-color': tint('railbed', e) }), rail: (e) => ({ 'line-color': tint('rail', e) }),
+  'bridge-area': (e) => ({ 'fill-color': tint('bridge', e) }), 'bridge-shade': (e) => ({ 'line-color': css([18, 24, 32], 0.34 * (1 - e.night * 0.5)) }), 'bridge-deck': (e) => ({ 'line-color': tint('bridge', e) }), 'bridge-road': (e) => ({ 'line-color': tint('bridgeroad', e) }), 'bridge-rail': (e) => ({ 'line-color': tint('rail', e) }),
+  crosswalk: (e) => ({ 'line-color': tint('mark', e) }), 'mark-center': (e) => ({ 'line-color': tint('yellow', e) }), 'mark-center2': (e) => ({ 'line-color': tint('yellow', e) }), 'mark-lane': (e) => ({ 'line-color': tint('mark', e, 0.85) }), 'runway-mark': (e) => ({ 'line-color': tint('mark', e, 0.8) }),
+  'glow-wide': (e) => ({ 'line-color': glow(e, 0.13) }), 'glow-core': (e) => ({ 'line-color': glow(e, 0.3) }),
+  'label-street': (e) => ({ 'text-color': label(e), 'text-halo-color': halo(e, 0.8) }), 'label-water': (e) => ({ 'text-color': css(lerp([226, 238, 244], [120, 150, 176], e.night)), 'text-halo-color': halo(e, 0.35) }), 'label-waterline': (e) => ({ 'text-color': css(lerp([226, 238, 244], [120, 150, 176], e.night)), 'text-halo-color': halo(e, 0.35) }),
+  'label-park': (e) => ({ 'text-color': css(lerp([232, 246, 214], [150, 184, 140], e.night)), 'text-halo-color': halo(e, 0.7) }), 'label-poi': (e) => ({ 'text-color': css(lerp([255, 250, 238], [236, 226, 206], e.night)), 'text-halo-color': halo(e, 0.8) }),
+  'label-ref': (e) => ({ 'text-color': label(e), 'text-halo-color': css(lerp([42, 74, 130], [28, 48, 92], e.night), 1) }),
+  'label-hood': (e) => ({ 'text-color': label(e), 'text-halo-color': halo(e, 0.7) }), 'label-town': (e) => ({ 'text-color': label(e, 0.85), 'text-halo-color': halo(e, 0.6) }), 'label-boro': (e) => ({ 'text-color': label(e), 'text-halo-color': halo(e, 0.65) }),
+};
+const sky = (e) => { const f = lin(e.fogColor), s = lerp(lerp([112, 164, 214], [128, 150, 188], e.golden * 0.8), [7, 11, 26], e.night); return { 'sky-color': css(s), 'horizon-color': css(f), 'fog-color': css(f), 'sky-horizon-blend': 0.65, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 1, 'atmosphere-blend': 0 }; };
+
+/** opts: { baseUrl } folder that holds data/ and fonts/ (default: the page). */
+export function buildStyle(env, opts = {}) {
+  const root = new URL(opts.baseUrl || './', document.baseURI).href;
+  const L = (id, type, layer, o = {}) => ({ id, type, source: 'city', 'source-layer': layer, ...(o.filter && { filter: o.filter }), ...(o.min && { minzoom: o.min }), ...(o.max && { maxzoom: o.max }), layout: o.layout || {}, paint: { ...(o.paint || {}), ...PAINT[id](env) } });
+  const round = { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['+', ['*', 10, ['coalesce', ['get', 'l'], 0]], ['coalesce', ['get', 'w'], 0]] }, butt = { 'line-cap': 'butt', 'line-join': 'round' };
+  const text = (field, size, font, more = {}) => ({ 'text-field': field, 'text-size': size, 'text-font': [font], ...more }), up = ['upcase', ['get', 'name']], nm = ['get', 'name'];
+  const point = (id, k, layout, o = {}) => L(id, 'symbol', 'label', { filter: is('k', k), layout: { 'symbol-sort-key': ['coalesce', ['get', 'r'], 50], 'text-padding': 6, ...layout }, paint: { 'text-halo-width': 1.3, 'text-halo-blur': 0.6, ...(o.paint || {}) }, ...o, });
+  return {
+    version: 8, name: 'NYC', glyphs: root + 'fonts/{fontstack}/{range}.pbf', center: [-73.985, 40.748], zoom: 14, sky: sky(env),
+    sources: {
+      city: { type: 'vector', url: 'pmtiles://' + root + 'data/map/basemap.pmtiles', attribution: ATTRIBUTION },
+      aerial: { type: 'raster', url: 'pmtiles://' + root + 'data/map/aerial.pmtiles', tileSize: 512 }, lights: { type: 'raster', url: 'pmtiles://' + root + 'data/map/lights.pmtiles', tileSize: 512 },
+      far: { type: 'geojson', data: root + 'data/map/far.json', maxzoom: 10 },
+    },
+    layers: [
+      { id: 'background', type: 'background', paint: PAINT.background(env) },
+      { id: 'aerial', type: 'raster', source: 'aerial', maxzoom: 16.8, paint: { 'raster-fade-duration': 200, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 15, 1, 16.7, 0], ...PAINT.aerial(env) } },
+      L('land', 'fill', 'land', { filter: not(is('k', 'pier')), layout: { 'fill-sort-key': ['coalesce', ['get', 'o'], 0] }, paint: { 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.6, 0, 14.6, 1] } }),
+      { id: 'far-water', type: 'fill', source: 'far', paint: PAINT['far-water'](env) },
+      L('water', 'fill', 'water'),
+      L('water-edge', 'line', 'water', { min: 12, filter: is('k', 'salt', 'fresh'), paint: { 'line-width': metres(3, { 12: 0.5, 15: 0.8 }), 'line-blur': 1 } }),
+      L('stream', 'line', 'waterline', { filter: is('k', 'stream'), min: 13, paint: { 'line-width': metres(4) } }),
+      { id: 'water-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } },
+      L('pier', 'fill', 'land', { filter: is('k', 'pier') }),
+      L('aeroway', 'fill', 'aeroway', { filter: is('k', 'apron_a', 'runway_a', 'taxiway_a', 'helipad_a') }),
+      L('aeroway-line', 'line', 'aeroway', { filter: is('k', 'runway', 'taxiway'), layout: butt, paint: { 'line-width': metres(['match', ['get', 'k'], 'runway', 50, 21]) } }),
+      L('runway-mark', 'line', 'aeroway', { filter: is('k', 'runway'), min: 13, layout: butt, paint: { 'line-width': metres(1.4), 'line-dasharray': [24, 18] } }),
+      L('tunnel', 'line', 'road', { filter: all(TUN, MAJOR), min: 13, layout: butt, paint: { 'line-width': metres(W), 'line-dasharray': [1.2, 0.5] } }),
+      L('sidewalk', 'line', 'road', { filter: all(STREET, SURF, not(is('link', true))), min: 13.5, layout: round, paint: { 'line-width': metres(['+', W, 8.4]), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 1] } }),
+      L('sidewalk-path', 'line', 'path', { filter: is('k', 'sidewalk', 'steps'), min: 15, layout: round, paint: { 'line-width': metres(3.4) } }),
+      L('path', 'line', 'path', { filter: is('k', 'path'), min: 14, layout: round, paint: { 'line-width': metres(2.6, { 14: 0.5, 16: 1 }) } }),
+      L('bike', 'line', 'path', { filter: is('k', 'bike'), min: 13, layout: round, paint: { 'line-width': metres(3) } }),
+      L('road-service', 'line', 'road', { filter: all(any2(SERVICE, is('c', 'pedestrian')), SURF), min: 14, layout: round, paint: { 'line-width': metres(W, { 14: 0.6, 16: 1 }) } }),
+      L('road-kerb', 'line', 'road', { filter: all(not(SERVICE), not(is('c', 'pedestrian')), SURF), min: 15, layout: round, paint: { 'line-width': metres(['+', W, 0.7]) } }),
+      L('road', 'line', 'road', { filter: all(not(SERVICE), not(is('c', 'pedestrian')), not(MAJOR), SURF), min: 12.8, layout: round, paint: { 'line-width': metres(W, { 12: 0.4, 14: 0.9 }), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.8, 0, 14.2, 1] } }),
+      L('road-major', 'line', 'road', { filter: all(MAJOR, SURF), layout: round, paint: { 'line-width': metres(W, { 8: 0.5, 11: 0.8, 13: 1.6 }), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, ['case', HWY, 0.55, 0], 12.4, ['case', HWY, 0.7, 0.12], 13.8, 1] } }),
+      L('mark-lane', 'line', 'road', { filter: all(['>=', ['coalesce', ['get', 'ln'], 0], 2], not(is('link', true)), any2(is('one', true), HWY), not(TUN)), min: 16.3, layout: butt, paint: { 'line-width': metres(0.16, { 16: 0.5 }), 'line-dasharray': [18, 42] } }),
+      L('mark-center', 'line', 'road', { filter: all(['>=', ['coalesce', W, 0], 9.4], not(['has', 'one']), not(HWY), not(is('link', true)), SURF, STREET), min: 16.3, layout: butt, paint: { 'line-width': metres(0.14, { 16: 0.45 }), 'line-offset': metres(0.16, { 16: 0.3 }) } }),
+      L('mark-center2', 'line', 'road', { filter: all(['>=', ['coalesce', W, 0], 9.4], not(['has', 'one']), not(HWY), not(is('link', true)), SURF, STREET), min: 17, layout: butt, paint: { 'line-width': metres(0.14, { 16: 0.45 }), 'line-offset': metres(-0.16, { 16: -0.3 }) } }),
+      L('crosswalk', 'line', 'path', { filter: is('k', 'crosswalk'), min: 16.3, layout: butt, paint: { 'line-width': metres(2.9), 'line-dasharray': [0.19, 0.23], 'line-opacity': 0.85 } }),
+      L('railbed', 'line', 'rail', { filter: all(not(TUN), TOP), min: 13, layout: butt, paint: { 'line-width': metres(4.4) } }),
+      L('rail', 'line', 'rail', { filter: all(not(TUN), not(BR), TOP), min: 12, layout: butt, paint: { 'line-width': metres(2.4, { 12: 0.4, 15: 1 }), 'line-dasharray': [0.35, 0.3] } }),
+      L('bridge-area', 'fill', 'bridge', { min: 13 }),
+      L('bridge-shade', 'line', 'road', { filter: BR, min: 13, layout: butt, paint: { 'line-width': metres(['+', W, 7]), 'line-blur': metres(4), 'line-translate': [2, 3], 'line-translate-anchor': 'map' } }),
+      L('bridge-deck', 'line', 'road', { filter: BR, min: 11, layout: butt, paint: { 'line-width': metres(['+', W, 2.4], { 11: 1.2, 13: 2 }) } }),
+      L('bridge-road', 'line', 'road', { filter: BR, min: 11, layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-width': metres(W, { 11: 0.8, 13: 1.4 }) } }),
+      L('bridge-rail', 'line', 'rail', { filter: BR, min: 12, layout: butt, paint: { 'line-width': metres(2.4, { 12: 0.4, 15: 1 }), 'line-dasharray': [0.35, 0.3] } }),
+      L('glow-wide', 'line', 'road', { filter: all(not(SERVICE), not(TUN)), min: 13, layout: round, paint: { 'line-width': metres(['*', W, 2.6], { 9: 2, 13: 4 }), 'line-blur': metres(['*', W, 1.6], { 9: 1.5, 13: 3 }) } }),
+      L('glow-core', 'line', 'road', { filter: all(MAJOR, not(TUN)), min: 12.5, layout: round, paint: { 'line-width': metres(['*', W, 0.8], { 9: 0.7, 13: 1.6 }), 'line-blur': metres(['*', W, 0.6], { 9: 0.4, 13: 1 }) } }),
+      { id: 'lights', type: 'raster', source: 'lights', maxzoom: 15, layout: { visibility: env.night > 0.02 ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200, ...PAINT.lights(env) } },
+      // street names lie on the asphalt: below the 3D layer, so buildings and trains cover them
+      L('label-street', 'symbol', 'road', { filter: all(['has', 'name'], not(HWY), not(SERVICE), not(is('link', true))), min: 15.1, layout: text(nm, ['interpolate', ['linear'], ['zoom'], 14, 9.5, 17, 12.5, 19, 16], 'Inter Medium', { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-max-angle': 32, 'text-padding': 4, 'text-letter-spacing': 0.02, 'symbol-sort-key': ['match', ['get', 'c'], 'primary', 0, 'secondary', 1, 'tertiary', 2, 3] }), paint: { 'text-halo-width': 1.2, 'text-halo-blur': 0.4 } }),
+      { id: 'labels-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } },
+      L('label-ref', 'symbol', 'road', { filter: all(HWY, ['has', 'ref']), min: 11, layout: text(['get', 'ref'], 9.5, 'Inter Bold', { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport' }), paint: { 'text-halo-width': 2.4 } }),
+      L('label-waterline', 'symbol', 'waterline', { filter: all(['has', 'name'], is('k', 'name')), min: 12, layout: text(nm, 12, 'Inter Italic', { 'symbol-placement': 'line', 'symbol-spacing': 500, 'text-letter-spacing': 0.08 }), paint: { 'text-halo-width': 0.8 } }),
+      point('label-poi', 'poi', text(nm, ['interpolate', ['linear'], ['zoom'], 14, 10, 17, 12], 'Inter Medium', { 'text-max-width': 8, 'text-padding': 16 }), { min: 14.8, max: 18.5 }),
+      point('label-park', 'park', text(nm, ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 12.5], 'Inter Medium', { 'text-max-width': 8 })),
+      point('label-water', 'water', text(nm, ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 14], 'Inter Italic', { 'text-letter-spacing': 0.1, 'text-max-width': 7 }), { paint: { 'text-halo-width': 0.8 } }),
+      point('label-town', 'town', text(nm, ['interpolate', ['linear'], ['zoom'], 9, 10.5, 14, 14], 'Inter Medium'), { max: 15 }),
+      point('label-hood', 'hood', text(up, ['interpolate', ['linear'], ['zoom'], 12, 9.5, 15, 12.5], 'Inter Bold', { 'text-letter-spacing': 0.12, 'text-max-width': 8 }), { min: 12, max: 16.2 }),
+      point('label-boro', 'boro', text(up, ['interpolate', ['linear'], ['zoom'], 9, 12, 12.5, 20], 'Inter Bold', { 'text-letter-spacing': 0.22 }), { max: 13 }),
+    ],
+  };
+  function any2(...a) { return ['any', ...a]; }
+}
+
+let lastKey = '';
+/** Re-tint the map for the current env. Cheap to call often: it does nothing while the light has not visibly changed. */
+export function applyEnv(map, env, force = false) {
+  const key = [env.night, env.golden].map((v) => v.toFixed(2)).join() + env.fogColor.getHexString();
+  if (!force && key === lastKey && map.__cityEnv === key) return;
+  lastKey = map.__cityEnv = key;
+  for (const id in PAINT) { if (!map.getLayer(id)) continue; const p = PAINT[id](env); for (const k in p) map.setPaintProperty(id, k, p[k], { validate: false }); }
+  const lit = env.night > 0.02 ? 'visible' : 'none'; // hidden by day so that its tiles are not downloaded
+  if (map.getLayer('lights') && map.getLayoutProperty('lights', 'visibility') !== lit) map.setLayoutProperty('lights', 'visibility', lit);
+  map.setSky(sky(env));
+}

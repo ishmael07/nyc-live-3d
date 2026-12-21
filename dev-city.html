@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>city dev</title>
+<style>html,body,#map{margin:0;height:100%;width:100%}</style><link rel="stylesheet" href="/node_modules/maplibre-gl/dist/maplibre-gl.css"><div id="map"></div>
+<script type="module">
+import * as maplibregl from 'maplibre-gl';
+import mlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { env, updateEnv } from './src/env.js';
+import { createSceneLayer } from './src/scene.js';
+import { buildStyle, applyEnv, registerProtocol, setGroundSeason } from './src/city/style.js';
+import { createBuildings } from './src/city/buildings.js';
+const q = new URLSearchParams(location.search), T = { day: '2026-07-10T17:30:00Z', golden: '2026-07-10T23:35:00Z', night: '2026-07-11T03:00:00Z', winter: '2026-12-21T17:00:00Z' };
+let date = new Date(T[q.get('t') || 'day'] || q.get('t')); updateEnv(date);
+registerProtocol(maplibregl); if (q.get('s') !== 'auto') setGroundSeason(q.get('s') || 'summer'); maplibregl.setWorkerUrl(mlWorker);
+const map = new maplibregl.Map({ container: 'map', style: buildStyle(env), center: (q.get('c') || '-73.985,40.75').split(',').map(Number), zoom: +(q.get('z') || 15), pitch: +(q.get('p') || 55), bearing: +(q.get('b') || 0), maxPitch: 80, canvasContextAttributes: { antialias: true }, attributionControl: { compact: true } });
+window.map = map; window.errs = []; map.on('error', (e) => { console.error('MAPERR', e.error?.message || e); });
+map.on('load', () => {
+  const s = createSceneLayer({ env }); map.addLayer(s.layer, 'labels-anchor');
+  const b = window.b = createBuildings({ map, env, quality: q.get('q') || 'high', season: q.get('s') || 'summer' }); s.addModule(b);
+  if (q.get('o')) b.setOpacity(+q.get('o'));
+  window.setTime = (t) => { date = new Date(T[t] || t); updateEnv(date); applyEnv(map, env); map.triggerRepaint(); };
+  window.ready = true;
+});
+</script>

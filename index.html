@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>NYC Transit Live 3D</title>
+<meta name="description" content="Every subway train and bus in New York, moving live on a 3D map of the city.">
+<meta name="theme-color" content="#0c0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="NYC Live 3D">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="/src/ui/app.css">
+</head>
+<body>
+<div id="map" aria-label="3D map of New York City"></div>
+<div id="boot"><div class="sign"><b>NYC Transit Live 3D</b><span id="bootmsg">Loading the city</span><i></i></div></div>
+<aside id="panel" aria-label="Search and details">
+  <button id="grip" aria-label="Expand or collapse the panel"></button>
+  <form id="search" role="search" autocomplete="off">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    <input id="q" type="search" placeholder="Station, line, bus or place" aria-label="Search for a station, line, bus, bus stop or place" enterkeyhint="search">
+    <button type="button" id="clear" aria-label="Clear search" hidden>✕</button>
+  </form>
+  <div id="card"><header id="head"></header><div id="hero" hidden></div><div id="body"></div></div>
+  <footer id="status" role="status"></footer>
+</aside>
+<nav id="tools" aria-label="Map controls">
+  <button id="t-loc" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="5"/></svg></button>
+  <button id="t-north" aria-label="Face north"><svg viewBox="0 0 24 24" id="needle"><path d="m12 3 4 9H8z" class="n"/><path d="m12 21-4-9h8z"/></svg></button>
+  <button id="t-view" aria-label="View options" aria-expanded="false" aria-controls="view"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+</nav>
+<div id="view" role="dialog" aria-label="View options" hidden>
+  <div class="seg" id="v-tilt"><button data-v="3d">3D</button><button data-v="2d">Flat</button></div>
+  <label><span>See underground</span><input type="checkbox" role="switch" id="v-ug"></label>
+  <label><span>Buses</span><input type="checkbox" role="switch" id="v-bus"></label>
+  <p>Light</p>
+  <div class="seg" id="v-light"><button data-v="auto">Now</button><button data-v="day">Day</button><button data-v="golden">Sunset</button><button data-v="night">Night</button></div>
+</div>
+<div id="fade"></div>
+<div id="ride" role="region" aria-label="Ride view" hidden></div>
+<div id="toast" role="alert" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

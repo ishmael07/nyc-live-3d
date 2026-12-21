@@ -1,0 +1,59 @@
+// One MapLibre custom layer hosting a single three.js scene in the local metre frame (see geo.js, Z is up).
+// Modules register with addModule({ group, update(ctx) }) ; ctx is described below.
+import * as THREE from 'three';
+import { MERC_PER_M, OX, OY } from './geo.js';
+
+export function createSceneLayer({ id = 'scene3d', env }) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.Camera();
+  const modules = [];
+  let renderer, map, last = performance.now();
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
+  hemi.position.set(0, 0, 1);
+  scene.add(sun, hemi, sun.target);
+  const local = new THREE.Matrix4();
+  const layer = {
+    id, type: 'custom', renderingMode: '3d',
+    onAdd(m, gl) {
+      map = m;
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
+      renderer.autoClear = false;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    },
+    render(gl, args) {
+      const now = performance.now();
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      const m = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
+      local.set(MERC_PER_M, 0, 0, OX, 0, -MERC_PER_M, 0, OY, 0, 0, MERC_PER_M, 0, 0, 0, 0, 1);
+      camera.projectionMatrix.copy(m.multiply(local));
+      const o = api.override; // ride view: own camera (near things are not clipped); below ground it also covers the map
+      if (o) { camera.projectionMatrix.copy(o.matrix); renderer.resetState(); if (o.clear) renderer.setClearColor(new THREE.Color(...o.clear), 1); renderer.clear(!!o.clear, true, true); }
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      // real camera position in the local frame, for view-dependent effects
+      const eye = eyeFromProjection(camera.projectionMatrixInverse);
+      sun.position.copy(env.sunDir).multiplyScalar(1000);
+      sun.color.copy(env.sunColor); sun.intensity = env.sunIntensity;
+      hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity;
+      const ctx = { map, zoom: o ? o.zoom : map.getZoom(), tunnel: !!o?.clear, dt, now: Date.now(), env, eye, camera, renderer };
+      for (const mod of modules) mod.update?.(ctx);
+      renderer.resetState();
+      renderer.render(scene, camera);
+    },
+  };
+  const api = { override: null, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  return api;
+}
+
+const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
+function eyeFromProjection(inv) {
+  // intersect two view rays -> camera position
+  a.set(-0.7, -0.7, -0.9).applyMatrix4(inv); b.set(-0.7, -0.7, 0.9).applyMatrix4(inv);
+  c.set(0.7, 0.7, -0.9).applyMatrix4(inv); d.set(0.7, 0.7, 0.9).applyMatrix4(inv);
+  const u = b.clone().sub(a).normalize(), v = d.clone().sub(c).normalize(), w = a.clone().sub(c);
+  const uv = u.dot(v), den = 1 - uv * uv;
+  if (den < 1e-9) return a.clone();
+  const t = (uv * v.dot(w) - u.dot(w)) / den;
+  return a.clone().addScaledVector(u, t);
+}
