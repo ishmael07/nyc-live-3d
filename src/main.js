@@ -14,6 +14,7 @@ import { Buses } from './live/buses.js';
 import { Timetable, nyParts } from './live/timetable.js';
 import { createMarkers } from './live/markers.js';
 import { createStructure } from './live/structure.js';
+import { createEntrances } from './live/entrances.js';
 import { createTunnel } from './live/tunnel.js';
 import { createRide } from './live/ride.js';
 import { GOOGLE_KEY } from './config.js';
@@ -39,7 +40,7 @@ async function boot() {
     return new Date(Date.now() + (h - (+p.hour + +p.minute / 60)) * 3600000);
   };
   updateEnv(lightDate());
-  const [subway, busJson, places, structure, linesGeo] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson')]);
+  const [subway, busJson, places, structure, linesGeo, looks] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json')]);
   const net = new Network(subway), bus = new Buses(busJson, BASE);
   const busStops = busJson.stops; for (const s of busStops) { const [x, y] = toLocal(s[2], s[3]); s[5] = x; s[6] = y; }
   const stopIx = new Map(busStops.map((s, i) => [s[0], i]));
@@ -97,7 +98,7 @@ async function boot() {
   // ------------------------------------------------------------------ 3D scene
   const sc = createSceneLayer({ env });
   const buildings = createBuildings({ map, env, quality, dataUrl: `${BASE}data/map/` });
-  const struct = createStructure({ data: structure, net, env });
+  const struct = createStructure({ data: structure, net, env }), entrances = createEntrances({ data: looks, net, env, plates: struct.plates, low: quality === 'low' });
   const vehicles = createVehicles({ map, env, quality });
   const atlas = buildAtlas(net, bus), markers = createMarkers(atlas);
   let ug = false, brq = null, showBuses = localStorage.getItem('buses') !== '0', lastT = 0, focus = null;
@@ -142,7 +143,7 @@ async function boot() {
     }
     // doors: open on arrival, close before departure
     const w = tr.where(now), want = w.at && tr.speed < 0.15 && tr.times[w.i][1] - now > 4 ? 1 : 0; tr.door = (tr.door || 0) + Math.max(-dt / 2.2, Math.min(dt / 1.8, want - (tr.door || 0)));
-    d.doors = tr.door; d.doorSide = w.at ? net.platformSide(tr.path.ids[w.i], tr.dir) : 'R'; d.speed = tr.speed; d.inTunnel = ride.inTunnel; d.dest = net.stops[tr.last].n;
+    d.doors = tr.door; d.doorSide = w.at ? net.platformSide(tr.path.ids[w.i], tr.dir) : 'R'; d.speed = tr.speed; d.inTunnel = ride.inTunnel; d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
     d.state = d.cars[0].ug > 0.5 ? 'underground' : d.cars[0].z > 4 ? 'elevated' : 'surface'; return d;
   }
   function busDraw(b) {
@@ -156,8 +157,8 @@ async function boot() {
     else applyEnv(map, env);
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views
-  const cityVisible = () => { const t = !!ride?.inTunnel, r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); };
-  const tunnel = createTunnel(net, env);
+  const cityVisible = () => { const t = !!ride?.inTunnel, r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); };
+  const tunnel = createTunnel(net, env, looks.look, looks.routes);
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
     onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },
@@ -179,7 +180,7 @@ async function boot() {
   hud.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (!ride.active) return; const id = ride.active.id; dip(() => { if (m === 'exit') ride.stop(); else if (ride.active) { ride.start({ id, mode: m }); hudText(); } }); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && ride.active) { e.stopImmediatePropagation(); dip(() => ride.stop()); } }, true);
   sc.addModule({ group: tunnel.group });
-  [buildings, struct, actors, vehicles, markers].forEach((m) => sc.addModule(m.group ? m : { ...m, group: m.group }));
+  [buildings, struct, entrances, actors, vehicles, markers].forEach((m) => sc.addModule(m.group ? m : { ...m, group: m.group }));
 
   // ------------------------------------------------------------------ map layers
   const W = ['interpolate', ['exponential', 1.35], ['zoom'], 9, 1.3, 11, 2.2, 13, 3.6, 15, 5, 17, 7, 20, 14];

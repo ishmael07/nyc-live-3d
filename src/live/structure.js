@@ -58,7 +58,8 @@ export function createStructure({ data, net, env }) {
     quad(P(x, y, w0, z1), P(x, y, w1, z1), P(X, Y, w1, z1), P(X, Y, w0, z1), [0, 0, 1], k);
     for (const [w, s] of [[w0, -1], [w1, 1]]) quad(P(x, y, w, z0), P(X, Y, w, z0), P(X, Y, w, z1), P(x, y, w, z1), [nx * s, ny * s, 0], k);
   };
-  const done = new Set();
+  const done = new Set(), plates = [], mids = new Map(), GR = [0.24, 0.42, 0.36], CR = [0.80, 0.78, 0.68];
+  const post = (x, y, z0, z1, r, k) => { for (const [a, b, n] of [[[-r, -r], [r, -r], [0, -1, 0]], [[r, -r], [r, r], [1, 0, 0]], [[r, r], [-r, r], [0, 1, 0]], [[-r, r], [-r, -r], [-1, 0, 0]]]) quad([x + a[0], y + a[1], z0], [x + b[0], y + b[1], z0], [x + b[0], y + b[1], z1], [x + a[0], y + a[1], z1], n, k); };
   for (const id in net.stops) for (const dir of 'NS') {
     const s = net.stops[id]; if (s.z < 0 || done.has(id + dir)) continue;
     const nxt = net.next[dir].get(id)?.[0]; if (!nxt) continue; done.add(id + dir);
@@ -67,15 +68,31 @@ export function createStructure({ data, net, env }) {
     const a = [x - dx * H, y - dy * H], b = [x + dx * H, y + dy * H];
     const isl = net.platformSide(id, dir) === 'L', W = (p, q) => (isl ? [-Math.min(q, 4.2), -p] : [p, q]); // island platforms sit between the two directions
     G = platG; slab(...a, ...b, ...W(1.75, 5.2), z - 0.9, z + 1.05, [0.78, 0.77, 0.73]); slab(...a, ...b, ...W(1.72, 2.2), z + 1.04, z + 1.08, [0.95, 0.76, 0.16]);           // platform with yellow edge
-    if (!isl) slab(...a, ...b, 5.1, 5.25, z + 1.05, z + 2.4, [0.42, 0.5, 0.47]); // windscreen
-    G = roofG; slab(x - dx * H * 0.55, y - dy * H * 0.55, x + dx * H * 0.55, y + dy * H * 0.55, ...W(2.3, 5.5), z + 4.3, z + 4.5, [0.36, 0.45, 0.42]); // canopy
+    const at = (o, w) => [x + dx * o + dy * w, y + dy * o - dx * w], sgn = isl ? -1 : 1, hd = Math.atan2(dy, dx), C0 = H * 0.55;
+    if (!isl) { // windscreen: green below, pale panes above, posts between; name signs hang on it
+      slab(...at(-C0, 0), ...at(C0, 0), 5.1, 5.22, z + 1.05, z + 2.15, GR); slab(...at(-C0, 0), ...at(C0, 0), 5.12, 5.20, z + 2.15, z + 3.55, CR); slab(...at(-C0, 0), ...at(C0, 0), 5.08, 5.24, z + 3.55, z + 3.70, GR);
+      for (const q of [-1, 1]) { const u = at(q * C0, 0), w = at(q * H, 0); slab(...(q < 0 ? [...w, ...u] : [...u, ...w]), 5.12, 5.17, z + 2.05, z + 2.12, GR); slab(...(q < 0 ? [...w, ...u] : [...u, ...w]), 5.12, 5.17, z + 1.55, z + 1.60, GR); for (let o = C0; o <= H; o += 2.4) { const r = at(q * o, 5.15); post(r[0], r[1], z + 1.05, z + 2.12, 0.035, GR); } }
+      for (let o = -C0; o <= C0 + 0.1; o += (2 * C0) / Math.round((2 * C0) / 3)) { const r = at(o, 5.14); post(r[0], r[1], z + 1.05, z + 4.3, 0.09, GR); }
+      for (let o = -C0 + 8; o < C0; o += 18) { const r = at(o, 5.04); plates.push({ id, x: r[0], y: r[1], z: z + 2.75, h: hd }); }
+    } else for (let o = -C0 + 8; o < C0; o += 18) { const r = at(o, -3.4); plates.push({ id, x: r[0], y: r[1], z: z + 3.2, h: hd }); }
+    for (let o = -C0 + 3; o <= C0 - 2; o += 6) { const r = at(o, sgn * 3.3); post(r[0], r[1], z + 1.05, z + 4.4, 0.10, GR); }
+    for (let o = -H + 6; o <= H; o += 12) if (Math.abs(o) > C0) { const r = at(o, sgn * 4.7); post(r[0], r[1], z + 1.05, z + 5.0, 0.05, [0.35, 0.38, 0.38]); post(r[0], r[1], z + 5.0, z + 5.22, 0.17, [0.95, 0.93, 0.85]); } // platform lamps
+    G = roofG; const c0 = at(-C0, 0), c1 = at(C0, 0); slab(...c0, ...c1, ...W(1.9, 5.5), z + 4.42, z + 4.54, [0.40, 0.45, 0.43]); slab(...c0, ...c1, ...W(1.86, 1.96), z + 4.22, z + 4.56, GR); // canopy with its fascia
+    if (s.st === 'e' && z > 5) { const m = mids.get(id) || mids.set(id, []).get(id); m.push([x, y, dx, dy, isl]); }
+  }
+  // the station house hangs below the tracks of an elevated station
+  G = platG; for (const m of mids.values()) {
+    const [x, y, dx, dy] = m[0], q = m[1] || m[0], cx = (x + q[0]) / 2, cy = (y + q[1]) / 2, w = Math.min(8, Math.abs((q[0] - x) * dy - (q[1] - y) * dx) / 2 + 3.2), A = [cx - dx * 9, cy - dy * 9, cx + dx * 9, cy + dy * 9], z0 = TOP - DEPTH - 2.75, z1 = TOP - DEPTH + 0.02;
+    slab(...A, -w, w, z0 - 0.18, z0, [0.40, 0.42, 0.42]); slab(...A, -w + 0.1, w - 0.1, z0, z0 + 1.0, GR); slab(...A, -w + 0.16, w - 0.16, z0 + 1.0, z0 + 1.95, [0.70, 0.76, 0.76]); slab(...A, -w + 0.1, w - 0.1, z0 + 1.95, z1, GR);
+    for (const e of [-1, 1]) { const X = cx + dx * 9 * e, Y = cy + dy * 9 * e, nx = dy, ny = -dx, P = (o, z) => [X + nx * o, Y + ny * o, z]; quad(P(-w, z0 - 0.18), P(w, z0 - 0.18), P(w, z1), P(-w, z1), [dx * e, dy * e, 0], GR); }
+    for (let o = -9; o <= 9; o += 2.25) for (const e of [-1, 1]) post(cx + dx * o + dy * e * (w - 0.08), cy + dy * o - dx * e * (w - 0.08), z0, z1, 0.06, GR);
   }
   const solid = (g, o) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); q.setIndex(g.i); const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
   let ug = 0, want = 0, riding = false;
   return {
-    group, setRide(v) { riding = v; }, setUnderground(on) { want = on ? 1 : 0; },
+    group, plates, setRide(v) { riding = v; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {
       ug += (want - ug) * Math.min(1, dt * 5);
       deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !riding; plat.visible = zoom > 14 && !riding;

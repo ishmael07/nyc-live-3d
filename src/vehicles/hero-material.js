@@ -76,7 +76,7 @@ vec3 envMap(vec3 r, float ro) {
 vec3 envSoft(vec3 r, float ro) {
   if (Tun > 0.5) { // walls and lamps of the tunnel or station, smeared
     float along = dot(r, vF.xyz) * 1.6 / max(abs(dot(r, vec3(-vF.y, vF.x, 0.0))), 0.45) + vL.x + vE.w, f = abs(fract(along / 12.0) - 0.5) * 12.0;
-    return vec3(0.19, 0.174, 0.150) * smoothstep(-0.9, 0.9, r.z) + vec3(1.0, 0.86, 0.62) * 0.16 * smoothstep(4.5, 0.0, f) * smoothstep(-0.5, 0.7, r.z);
+    float st = 1.0 + 1.5 * bit(64.0); return st * vec3(0.19, 0.174, 0.150) * smoothstep(-0.9, 0.9, r.z) + vec3(1.0, 0.86, 0.62) * 0.16 * smoothstep(4.5, 0.0, f) * smoothstep(-0.5, 0.7, r.z);
   }
   float b = 0.10 + ro * 0.75, st = textureLod(uNoise, vec2(atan(r.y, r.x) * 0.3183099, 0.37), 3.0).g - 0.5, up = r.z;
   vec3 sky = Sky * (0.46 + 0.30 * clamp(up, 0.0, 1.0)) + Sun * 0.10, hor = sky * vec3(0.60, 0.565, 0.53), low = Gnd * 0.20 + Sun * 0.045 + Night * vec3(0.05, 0.04, 0.028);
@@ -219,7 +219,7 @@ void main() {
   } else if (kind == 1) { float dep = 0.055 * lz / max(abs(L.y), 0.05); sv *= smoothstep(0.0, 0.01, uDoorTop - vL.z - dep) * smoothstep(0.0, 0.01, vX.w - sign(L.x) * (vL.x - vX.z) - 0.055 * abs(L.x) / max(abs(L.y), 0.05)); }
   float ndl = max(dot(n, uSunDir), 0.0) * sv;
   float tl = 0.45 + 0.3 * n.z + 0.35 * smoothstep(3.5, 0.0, abs(fract((vL.x + vE.w) / 12.0) - 0.5) * 12.0);
-  vec3 dif = Sun * ndl + mix(Gnd, Sky, 0.5 + 0.5 * n.z) * ao + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z) * ao + Tun * vec3(0.55, 0.47, 0.36) * tl * ao;
+  vec3 dif = Sun * ndl + mix(Gnd, Sky, 0.5 + 0.5 * n.z) * ao + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z) * ao + Tun * vec3(0.55, 0.49, 0.40) * tl * ao * (1.0 + 1.5 * bit(64.0)); // 64 = standing in a lit station
   vec3 c;
   if (inside) { // lit by the ceiling strips, plus some daylight through the windows
     float hz = (vL.z - uIn.y) / (uIn.z - uIn.y), a = abs(vL.y); vec3 toLamp = normalize(vec3(0.0, sign(vL.y + 1e-4) * uIn.x * 0.5 - vL.y, max(uIn.z - vL.z, 0.05))); vec3 nl = vec3(dot(n, fwd), dot(n, vec3(-fwd.y, fwd.x, 0.0)), n.z);

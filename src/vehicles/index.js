@@ -218,7 +218,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     if (!visible(mid.x - eye.x, mid.y - eye.y, mid.z - eye.z, span * 2.2)) return;
     const k = trainBodies(t.cls); if (!k) return;
     const st = stateOf(t.id); trainInfo(t, st, cl.name, n); ease(st, t.doors, t.speed, f.x, f.y, f.heading, f.heading);
-    const pat = st.pat, col = color(t.color), layer = routeLayer(t.route), hi = (highlight !== null && t.id === highlight ? 4 : 0) + (t.inTunnel ? 8 : 0), r = k.r * S, lampsOn = t.headlightsOn !== false;
+    const pat = st.pat, col = color(t.color), layer = routeLayer(t.route), hi = (highlight !== null && t.id === highlight ? 4 : 0) + (t.inTunnel ? (t.inStation ? 72 : 8) : 0), r = k.r * S, lampsOn = t.headlightsOn !== false;
     for (let i = 0; i < n; i++) {
       const a = cars[i], x = a.x - eye.x, y = a.y - eye.y, z = a.z - eye.z; if (!visible(x, y, z, r)) continue;
       const p = pat[i], ug = t.inTunnel ? 0 : a.ug ?? (t.state === 'underground' ? 1 : 0), ppm = pxPerM(x, y, z), px = ppm * cl.body * S;

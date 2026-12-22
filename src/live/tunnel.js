@@ -1,11 +1,12 @@
 // The underground: two-track tunnel, tiled stations with name signs, built around the viewer from the real line geometry.
 import * as THREE from 'three';
+import { drawWall, columnColor } from './walls.js';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const HALF = 82; // half platform length, metres
 const tex = (w, h, draw, rx = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = rx ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 8; return t; };
 const noise = (g, w, h, n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${Math.random() < 0.6 ? '0,0,0' : '255,240,220'},${Math.random() * a})`; const s = 1 + Math.random() * 5; g.fillRect(Math.random() * w, Math.random() * h, s, s * (1 + Math.random() * 4)); } };
 
-export function createTunnel(net, env) {
+export function createTunnel(net, env, looks = {}, routes = {}) {
   const group = new THREE.Group(); group.visible = false;
   const conc = (pipes) => tex(512, 256, (g, w, h) => {
     g.fillStyle = '#6d6760'; g.fillRect(0, 0, w, h); noise(g, w, h, 2600, 0.12);
@@ -22,25 +23,20 @@ export function createTunnel(net, env) {
   });
   const floor = tex(256, 256, (g, w, h) => { g.fillStyle = '#8d8a84'; g.fillRect(0, 0, w, h); noise(g, w, h, 1400, 0.1); g.strokeStyle = 'rgba(0,0,0,.16)'; g.strokeRect(0, 0, w, h); for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(30,28,26,.5)'; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 0, 7); g.fill(); } });
   const steel = tex(64, 256, (g, w, h) => { g.fillStyle = '#5c7a68'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, 10, h); g.fillRect(54, 0, 10, h); g.fillStyle = 'rgba(0,0,0,.4)'; for (let y = 8; y < h; y += 16) for (const x of [18, 46]) { g.beginPath(); g.arc(x, y, 1.7, 0, 7); g.fill(); } noise(g, w, h, 300, 0.12); });
+  const column = tex(64, 256, (g, w, h) => { g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, 9, h); g.fillRect(55, 0, 9, h); g.fillStyle = 'rgba(0,0,0,.30)'; for (let y = 8; y < h; y += 16) for (const x of [18, 44]) { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); } noise(g, w, h, 160, 0.12); });
   const signs = new Map();
   function stationTex(id) {
     if (signs.has(id)) return signs.get(id);
     const s = net.stops[id], col = net.route(s.r[0]).c, name = s.n.replace(/-/g, '–');
-    const wall = tex(2048, 512, (g, w, h) => { // 12 m x 3 m of tile
-      g.fillStyle = '#e8e6df'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(90,90,85,.38)'; g.lineWidth = 1;
-      for (let y = 0, r = 0; y < h; y += 13, r++) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = r % 2 ? 13 : 0; x < w; x += 26) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 13); g.stroke(); if (Math.random() < 0.06) { g.fillStyle = `rgba(60,50,40,${Math.random() * 0.13})`; g.fillRect(x, y, 26, 13); } } }
-      g.fillStyle = col; g.fillRect(0, 78, w, 52); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 74, w, 4); g.fillRect(0, 130, w, 4); g.fillStyle = 'rgba(255,255,255,.18)'; for (let x = 0; x < w; x += 13) g.fillRect(x, 78, 1, 52);
-      g.font = `700 76px ${FONT}`; const tw = Math.min(1500, g.measureText(name).width + 90), x0 = w / 2 - tw / 2; g.fillStyle = '#20242a'; g.fillRect(x0 - 10, 176, tw + 20, 132); g.fillStyle = col; g.fillRect(x0, 186, tw, 112); g.fillStyle = '#20242a'; g.fillRect(x0 + 8, 194, tw - 16, 96);
-      g.fillStyle = '#f5f3ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, w / 2, 245, tw - 60); g.fillStyle = 'rgba(40,35,30,.3)'; g.fillRect(0, h - 26, w, 26);
-    });
+    const lk = looks[id], wall = tex(2048, 640, (g, w, h) => drawWall(g, w, h, lk, s.n, col)); wall.anisotropy = 8;
     const sign = tex(1024, 160, (g, w, h) => { // hanging sign, 4 m x .62 m
-      g.fillStyle = '#0c0c0d'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 14, w, 5); const rs = s.r.filter((r) => !/X$/.test(r)).slice(0, 6); let x = 62;
+      g.fillStyle = '#0c0c0d'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 14, w, 5); const rs = (routes[id]?.[0] || s.r.filter((r) => !/X$/.test(r))).slice(0, 6); let x = 62;
       for (const r of rs) { const q = net.route(r); g.fillStyle = q.c; g.beginPath(); g.arc(x, 92, 44, 0, 7); g.fill(); g.fillStyle = q.t; g.font = `700 58px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q.n === 'SIR' ? 'S' : q.n, x, 96); x += 98; }
       g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `700 66px ${FONT}`; g.fillText(name, x - 24, 95, w - x);
     }, false);
     const plate = tex(256, 128, (g, w, h) => { g.fillStyle = '#0c0c0d'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 10, w, 3); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 40px ${FONT}`; const p = name.split('–'); p.length > 1 ? (g.fillText(p[0], w / 2, 48, w - 16), g.fillText(p.slice(1).join('–'), w / 2, 92, w - 16)) : g.fillText(name, w / 2, 70, w - 16); }, false);
     const M = (map, side) => new THREE.MeshBasicMaterial({ map, vertexColors: true, side });
-    const r = { wall: M(wall, THREE.DoubleSide), sign: M(sign, THREE.FrontSide), plate: M(plate, THREE.FrontSide) }; signs.set(id, r); return r;
+    const r = { wall: M(wall, THREE.DoubleSide), sign: M(sign, THREE.FrontSide), plate: M(plate, THREE.FrontSide), col: new THREE.MeshBasicMaterial({ map: column, color: columnColor(lk), vertexColors: true, side: THREE.DoubleSide }) }; signs.set(id, r); return r;
   }
   const mk = (map) => new THREE.MeshBasicMaterial({ ...(map && { map }), vertexColors: true, side: THREE.DoubleSide });
   const mats = { concrete: mk(concrete), ceil: mk(ceil), bed: mk(bed), floor: mk(floor), steel: mk(steel), flat: mk() };
@@ -108,7 +104,7 @@ export function createTunnel(net, env) {
       const f = { ...near(s), ...at(s) }, st = f.st, U = f.kind === 'u', c = st >= 0 ? 0.95 : pool(s), far = -f.g, odd = Math.round(s / 4.5) % 2;
       if (U && !f.isl) for (let t = 1; t <= f.n; t++) box(mats.steel, f, (-f.g * (t - 0.5)) / f.n, -0.2, 4.6, 0.14, 0.14, c);
       if (st < 0) continue; const T = stationTex(path.ids[st]), ls = f.isl ? [far / 2] : f.n ? [4.3, far - 4.3] : [4.3], roof = U || Math.abs(s - path.at[st]) < 52;
-      for (const l of ls) { if (roof) box(U ? mats.steel : open.steel, f, l, 1.06, U ? 4.7 : 4.45, U ? 0.16 : 0.09, U ? 0.16 : 0.09, 1); if (odd && roof) for (const o of [-0.19, 0.19]) board(T.plate, f, l + o, 2.2, 2.75, 1.05, false); }
+      for (const l of ls) { if (roof) box(U ? T.col : open.steel, f, l, 1.06, U ? 4.7 : 4.45, U ? 0.16 : 0.09, U ? 0.16 : 0.09, 1); if (odd && roof) for (const o of [-0.19, 0.19]) board(T.plate, f, l + o, 2.2, 2.75, 1.05, false); }
     }
     for (let s = Math.ceil(s0 / 5) * 5; s < s1; s += 5) { const f = { ...near(s), ...at(s) }; if (f.st < 0) continue; const U = f.kind === 'u'; if (!U && Math.abs(s - path.at[f.st]) > 50) continue; for (const l of f.isl ? [-2.9, -f.g + 2.9] : f.n ? [2.6, 5.4, -f.g - 2.6, -f.g - 5.4] : [2.6, 5.4]) lamp(mats.flat, f, l, U ? 4.55 : 4.3, U ? 1.9 : 0.8, 0.12, [1.6, 1.6, 1.5]); }
     for (let s = Math.floor(s0 / 15) * 15 + 7.5; s < s1; s += 15) { const f = { ...near(s), ...at(s) }; if (f.st >= 0 || f.kind !== 'u') continue; for (const l of [2.25, -f.g - 2.25]) { const ax = -f.ry * 0.6, ay = f.rx * 0.6, p = P(f, l, 3.1), q = P(f, l, 3.24), c = [1.5, 1.35, 1]; quad(mats.flat, [p[0] - ax, p[1] - ay, p[2]], [p[0] + ax, p[1] + ay, p[2]], [q[0] + ax, q[1] + ay, q[2]], [q[0] - ax, q[1] - ay, q[2]], [0, 0, 0, 0, 0, 0, 0, 0], [c, c, c, c]); } }

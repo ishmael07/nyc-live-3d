@@ -139,7 +139,7 @@ void main() {
   #endif
   vec3 R = reflect(-V, n);
   float ndl = max(dot(n, uSunDir), 0.0);
-  vec3 hemi = mix(uGround, uSky, 0.5 + 0.5 * n.z), light = mix((uSun * ndl + hemi) / PI + uNight * vec3(0.15, 0.135, 0.11) * (0.7 + 0.3 * n.z), vec3(0.135, 0.115, 0.088) * (0.75 + 0.25 * n.z), TUN); // + street lighting
+  vec3 hemi = mix(uGround, uSky, 0.5 + 0.5 * n.z), light = mix((uSun * ndl + hemi) / PI + uNight * vec3(0.15, 0.135, 0.11) * (0.7 + 0.3 * n.z), vec3(0.135, 0.118, 0.095) * (0.75 + 0.25 * n.z) * (1.0 + 1.5 * bit(64.0)), TUN); // + street lighting
   #ifdef GHOST
     light = mix(light, vec3(0.42, 0.46, 0.54) * (0.55 + 0.45 * max(dot(n, V), 0.0)), ug);
   #endif
@@ -175,7 +175,7 @@ void main() {
     c = col * light;
     if (steel > 0.0) { // brushed stainless: half diffuse, half blurred reflection
       vec3 rb = normalize(R + n * 0.55);
-      vec3 e = mix(envCol(rb), mix(mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, rb.z)), vec3(0.075, 0.068, 0.058), TUN), smoothstep(0.5, 0.0, abs(rb.z))); e = mix(e, vec3(dot(e, vec3(0.30, 0.55, 0.15))), 0.62); vec3 st = col * (light * 0.32 + e * 0.92) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.08 * col;
+      vec3 e = mix(envCol(rb), mix(mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, rb.z)), vec3(0.075, 0.068, 0.058) * (1.0 + 1.5 * bit(64.0)), TUN), smoothstep(0.5, 0.0, abs(rb.z))); e = mix(e, vec3(dot(e, vec3(0.30, 0.55, 0.15))), 0.62); vec3 st = col * (light * 0.32 + e * 0.92) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.08 * col;
       #ifdef GHOST
         st = mix(st, col * light * 1.35, ug);
       #endif

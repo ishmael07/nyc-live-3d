@@ -5,6 +5,7 @@ Every New York City subway train and bus, moving on a 3D map of the city, in the
 - **Trains** come from the MTA's GTFS-realtime feeds, refreshed every 15 s. The feed gives arrival times, not GPS, so each train is placed between stations from its predicted times and runs on real track geometry (tunnel, street level or elevated).
 - **Buses** are GPS positions from MTA Bus Time, refreshed every 31 s and snapped to their route.
 - **Vehicles** are modelled per type: R62, R62A, R142, R142A, R143, R160, R179, R188, R211, R46, R68 and more, and 15 bus models. A bus's model comes from its fleet number. The subway feed does not name the cars, so trains get their line's usual equipment.
+- **Stations**: about 2,100 street entrances at their real positions, platform walls in the real style of each system (IND stations in their recorded tile colours; the mosaic colours of most IRT and BMT stations are approximations).
 - **City**: buildings, streets, parks and water from OpenStreetMap via Overture Maps, lit by the real position of the sun.
 - If the live subway feed can't be reached, the app shows the regular timetable and says so.
 
@@ -40,7 +41,7 @@ Put the address it prints into `BUS_RELAY` in `src/config.js` and push. With `np
 | `relay/` | the bus feed relay |
 | `scripts/` | builds everything in `public/data` |
 
-Data: MTA real-time and static feeds; MTA station list from data.ny.gov; © OpenStreetMap contributors; Overture Maps Foundation. Not affiliated with the MTA.
+Data: MTA real-time and static feeds; MTA station list and street entrances from data.ny.gov; IND wall colours after the list "IND Station Tile Colors" on nycsubway.org; © OpenStreetMap contributors; Overture Maps Foundation. Not affiliated with the MTA.
 
 ## Real city and Street View (optional Google key)
 
