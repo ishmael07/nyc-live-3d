@@ -1,8 +1,9 @@
 // Subway cars, built from measurements: 1 unit = 1 metre, x forward, y left, z up from the rail head, origin = middle of the car.
-import { Builder, Face, halfSection, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
+import { Builder, Face, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
 import { M } from './ids.js';
 import { carClass } from './fleet.js';
 import { layerOf } from './ids.js';
+import { FRONT } from './fronts.js';
 
 const K = { black: rgb('#0b0c0e'), dark: rgb('#1b1d20'), under: rgb('#26282b'), rail: rgb('#8f9499'), rubber: rgb('#0a0a0a'), white: rgb('#e9ecee'), grey: rgb('#9aa0a5'), blue: rgb('#1c4fa3'), blue2: rgb('#0d3f94'), gold: rgb('#f5b81f'), steelDark: rgb('#8b9196'), line: rgb('#33373b'), red: rgb('#c8202c') };
 const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mono ?? 0];
@@ -37,7 +38,7 @@ const glass = (r = 0.16, outside = 1) => [0.5, r, outside]; // r = 2 x corner ra
 // R68 / R68A  stainless body, fibreglass bonnets [W:R68]; headlights one above the other, roll signs, recessed front door [F2]; orange/yellow seats in an
 //             L-pattern, no wood pattern [UN]. Ribbed lower side: [m]
 // couplings   sprung barriers between the cars instead of folding gates from the R44 on; folding gates on the ends of older classes [F5]
-const NTT = { led: 1, flute: [], bead: 0.70, steel: '#c9cdd0', roof: '#7d8286', win: [0.86, 1.68], seatA: '#5f7fa8', seatB: '#5f7fa8', sign: '#ff7a14', face: 'ntt', lean: 0.30, plan: 0.10, sideSign: 'over', truck: '#26282b', floorCol: '#2b2d31', walls: '#d5d6d2' };
+const NTT = { led: 1, flute: [], bead: 0.70, steel: '#c9cdd0', roof: '#7d8286', win: [0.86, 1.68], seatA: '#5f7fa8', seatB: '#5f7fa8', sign: '#ff7a14', face: 'ntt', lean: 0.30, plan: 0.10, sideSign: 'window', one: 1.26, truck: '#26282b', floorCol: '#2b2d31', walls: '#d5d6d2' };
 const ORANGE = { seatA: '#d2602a', seatB: '#e2a23c', alt: 1 };
 const LOOK = {
   R62: { led: 0, flute: [[-0.16, 0.74]], steel: '#c4c8ca', roof: '#878b8d', win: [0.84, 1.76], ...ORANGE, sign: '#ffffff', face: 'r62', lean: 0.05, plan: 0.05, sideSign: 'window', sill: '#4a4d50', truck: '#26282b', floorCol: '#3c3a37', walls: '#cfc8b8' },
@@ -45,7 +46,7 @@ const LOOK = {
   R143: { ...NTT, bullet: 0.46, seatA: '#7389b5', seatB: '#7389b5', lean: 0.26, lamps: 'v', loop: 1, flagLow: 1 },
   R160: { ...NTT, bullet: 0.46, seatA: '#6f86bb', seatB: '#6f86bb', sign: '#ff6a10', lean: 0.26, lamps: 'v', loop: 1 },
   R179: { ...NTT, bullet: 0.50, seatA: '#4a6da6', seatB: '#4a6da6', sign: '#ff8a1c', lean: 0.12, plan: 0.07, lamps: 'v2', wideSign: 1, loop: 1 },
-  R211: { led: 1, flute: [], steel: '#ccd0d3', roof: '#71767b', win: [0.80, 1.70], seatA: '#1f55a5', seatB: '#f0b41e', sign: '#ffffff', face: 'r211', lean: 0.34, plan: 0.14, sideSign: 'over', wideSign: 1, stripe: 'r211', doorLed: 1, bullet: 0.52, truck: '#2a2c2f', floorCol: '#33363c', walls: '#e4e6e6', yellow: 1, gold: 1 },
+  R211: { led: 1, flute: [], steel: '#ccd0d3', roof: '#71767b', win: [0.80, 1.70], seatA: '#1f55a5', seatB: '#f0b41e', sign: '#ffffff', face: 'r211', lean: 0.34, plan: 0.14, sideSign: 'window', one: 1.0, wideSign: 1, stripe: 'r211', doorLed: 1, bullet: 0.52, truck: '#2a2c2f', floorCol: '#33363c', walls: '#e4e6e6', yellow: 1, gold: 1 },
   R46: { led: 0, sideLed: 2, flute: [[-0.16, 0.30]], steel: '#bcc1c4', roof: '#7b8083', win: [0.78, 1.78], ...ORANGE, sign: '#e6ecc4', face: 'r46', lean: 0.16, plan: 0.08, sideSign: 'window', bullet: 0.52, ell: 1, sill: '#8b9196', truck: '#26282b', floorCol: '#45403a', walls: '#cdb48c' },
   R68: { led: 0, flute: [[-0.16, 0.52]], steel: '#b3b7b9', roof: '#74797c', win: [0.80, 1.76], ...ORANGE, sign: '#ffffff', face: 'r68', lean: 0.10, plan: 0.06, sideSign: 'window', bullet: 0.52, ell: 1, sill: '#8b9196', truck: '#26282b', floorCol: '#403d39', walls: '#d3cbb9' },
 };
@@ -57,15 +58,22 @@ export const lookOf = (cls) => LOOK[carClass(cls).name];
 
 export function trainLook(cls) {
   const c = carClass(cls), l = LOOK[c.name];
-  return { box: [c.w / 2 - 0.12, c.floor, c.floor + 2.12, c.body / 2 - 0.15], seatA: l.seatA, seatB: l.seatB, sign: l.sign, led: l.led, bus: 0, len: c.body };
+  return { box: [c.w / 2 - 0.12, c.floor, c.floor + 2.12, c.body / 2 - 0.15], seatA: l.seatA, seatB: l.seatB, sign: l.sign, led: l.led, bus: 0, len: c.body, face: FRONT[c.name].face };
 }
 
 export const solid = (holes, x0, x1, z) => { // stretches of wall at height z that no opening interrupts
   let r = [[x0, x1]]; for (const h of holes) if (z > h.z0 && z < h.z1) r = r.flatMap(([a, e]) => (h.x1 <= a || h.x0 >= e ? [[a, e]] : [[a, h.x0], [h.x1, e]].filter(([p, q]) => q - p > 0.01))); return r;
 };
+// half cross-section: upright side, a round shoulder, then a shallow arch over the middle
+function trainSection(w, h, zb, zw, r = 0.40) {
+  const hw = w / 2, pts = [[hw, zb], [hw, zw]], ya = hw - r * 0.92, za = zw + (h - zw) * 0.70;
+  for (let k = 1; k <= 5; k++) { const a = (k / 5) * 1.32; pts.push([ya + (hw - ya) * Math.cos(a), zw + (za - zw) * (Math.sin(a) / Math.sin(1.32))]); }
+  const [y0, z0] = pts[pts.length - 1]; for (let k = 1; k <= 3; k++) { const y = y0 * (1 - k / 3); pts.push([y, z0 + (h - z0) * (1 - (y / y0) ** 2)]); } pts[pts.length - 1] = [0, h];
+  return pts;
+}
 // where the doors, windows and signs are; shared by the normal and the close-up model
 export function carLayout(c, L, cab) {
-  const hx = c.body / 2, hw = c.w / 2, fl = c.floor, zb = fl - 0.2, zw = fl + 1.98, sec = halfSection(c.w, c.h, zb, zw);
+  const hx = c.body / 2, hw = c.w / 2, fl = c.floor, zb = fl - 0.2, zw = fl + 1.98, sec = trainSection(c.w, c.h, zb, zw);
   const xf = cab ? hx - L.lean - L.plan - 0.16 : hx - 0.06, xr = -hx + 0.06;
   const doorX = c.doors === 3 ? [-5.05, 0, 5.05] : c.body > 20 ? [-8.62, -2.9, 2.9, 8.62] : [-6.63, -2.21, 2.21, 6.63];
   const dw = c.doorW, dz0 = fl - 0.02, dz1 = fl + 1.9, [w0, w1] = L.win, gaps = [], holes = [];
@@ -75,8 +83,8 @@ export function carLayout(c, L, cab) {
   let signAt = null;
   const post = c.body > 20 ? 0.20 : 0.13, mar = c.body > 20 ? 0.24 : c.doors === 3 ? 0.30 : 0.22, gSign = Math.floor((gaps.length - 0.5) / 2);
   gaps.forEach(([a, e], k) => {
-    const mid = (a + e) / 2, l = win(a + mar, mid - post / 2); win(mid + post / 2, e - mar);
-    if (k === gSign) signAt = L.sideSign === 'window' ? { x0: l.x0 + 0.06, x1: l.x1 - 0.06, z0: l.z1 - 0.27, z1: l.z1 - 0.05 } : { x0: mid - (L.wideSign ? 0.85 : 0.66), x1: mid + (L.wideSign ? 0.85 : 0.66), z0: fl + 1.72, z1: fl + 1.90 };
+    const mid = (a + e) / 2, w1 = L.one ? Math.min(L.one, e - a - 0.5) : 0, l = w1 ? win(mid - w1 / 2, mid + w1 / 2) : win(a + mar, mid - post / 2); if (w1) l.bar = l.z1 - 0.34; else win(mid + post / 2, e - mar);
+    if (k === gSign) signAt = L.sideSign === 'window' ? L.one ? { x0: l.x0 + 0.04, x1: l.x1 - 0.04, z0: l.z1 - 0.30, z1: l.z1 - 0.045 } : { x0: l.x0 + 0.06, x1: l.x1 - 0.06, z0: l.z1 - 0.27, z1: l.z1 - 0.05 } : { x0: mid - (L.wideSign ? 0.85 : 0.66), x1: mid + (L.wideSign ? 0.85 : 0.66), z0: fl + 1.72, z1: fl + 1.90 };
   });
   const endGap = hx - doorX[doorX.length - 1] - dw / 2;
   win(xr + 0.42, doorX[0] - dw / 2 - 0.30);
@@ -89,7 +97,7 @@ export function buildCar(cls, cab) {
   const { hx, hw, fl, zb, zw, sec, xf, xr, doorX, dw, holes, signAt } = carLayout(c, L, cab);
   // ---- walls in horizontal bands: ribbed or smooth, coloured stripes
   let cuts = [zb, zw]; for (const [a, e] of L.flute) cuts.push(fl + a, fl + e);
-  const stripes = L.stripe === 'r211' ? [[0.42, 0.68, K.blue], [0.36, 0.42, K.gold]] : L.stripe === 'r44' ? [[0.40, 0.62, K.blue2]] : [];
+  const stripes = L.stripe === 'r44' ? [[0.40, 0.62, K.blue2]] : [];
   for (const s of stripes) cuts.push(fl + s[0], fl + s[1]);
   cuts = [...new Set(cuts.map((z) => +z.toFixed(4)))].sort((a, e) => a - e);
   const bands = [];
@@ -118,13 +126,14 @@ export function buildCar(cls, cab) {
       } else {
         const yi = hw - 0.022;
         b.reveal(s, hw, yi, h.x0, h.x1, h.z0, h.z1, K.steelDark, M.STEEL);
-        b.panel(s, yi, h.x0, h.x1, h.z0, h.z1, glass(0.2), M.GLASS);
+        b.panel(s, yi, h.x0, h.x1, h.z0, h.z1, glass(0.2), M.GLASS); if (h.bar) b.panel(s, hw - 0.008, h.x0, h.x1, h.bar - 0.035, h.bar, S, M.STEEL);
       }
     }
     const inWin = L.sideSign === 'window', ys = inWin ? hw - 0.012 : hw + 0.012;
     if (!inWin) b.panel(s, hw + 0.006, signAt.x0 - 0.03, signAt.x1 + 0.03, signAt.z0 - 0.03, signAt.z1 + 0.03, K.black, M.PAINT);
     else if (c.name === 'R68' || c.name === 'R62') b.panel(s, ys, signAt.x0 - 0.06, signAt.x1 + 0.06, signAt.z0 - 0.05, signAt.z0, S, M.STEEL); // metal strip below the roll sign
     b.panel(s, ys, signAt.x0, signAt.x1, signAt.z0, signAt.z1, K.black, M.SIDESIGN);
+    sidePaint(b, c, L, s, { hw, fl, zb, zw, xf, xr, doorX, dw }, cab, K.blue, M.PAINT);
     // car number, MTA logo and flag
     const nx = doorX[doorX.length - 1] - dw / 2 - 0.1, h = 0.10;
     sideDigits(b, s, hw + 0.004, s > 0 ? nx - 0.02 : nx - 0.30, fl + 0.70, h, 4, L.stripe === 'r211' ? K.black : K.black);
@@ -149,7 +158,7 @@ export function buildCar(cls, cab) {
   const wr = 0.43, wb = 1.04, gauge = 0.7175;
   for (const tx of [-tc, tc]) {
     for (const s of [1, -1]) {
-      for (const d of [-1, 1]) b.wheel(tx + d * wb, s * (gauge + 0.065), wr, wr, 0.13, s, 14, K.rail, K.dark, wr * 0.55, M.PAINT);
+      for (const d of [-1, 1]) b.wheel(tx + d * wb, s * (gauge + 0.065), wr, wr, 0.13, s, 14, rgb('#3d3a37'), K.dark, wr * 0.55, M.PAINT);
       const y0 = s > 0 ? 0.86 : -1.04, y1 = s > 0 ? 1.04 : -0.86;
       b.box(tx - 1.42, tx + 1.42, y0, y1, 0.40, 0.58, rgb(L.truck), M.PAINT);
       b.box(tx - 0.34, tx + 0.34, y0, y1 + s * 0.02, 0.26, 0.86, K.dark, M.PAINT);
@@ -185,112 +194,49 @@ function blindEnd(b, c, L, sec, zb, dir, xe, S) {
 }
 
 const easeLean = (z, z0, z1, p) => Math.pow(Math.max(0, Math.min(1, (z - z0) / (z1 - z0))), p);
-function cabEnd(b, c, L, sec, zb, xe, S) {
-  const fl = c.floor, hw = c.w / 2, X = c.body / 2, H = c.h, A = c.div === 'A', kind = L.face;
-  const bend = kind === 'ntt' ? 1.7 : kind === 'r211' ? 1.5 : 2.2, z0 = fl + 0.55;
-  const f = new Face(b, { f: (y, z) => X - L.lean * easeLean(z, z0, H, bend) - L.plan * Math.pow(Math.min(1, Math.abs(y) / hw), 4), dir: 1, sec, zb, zt: H });
-  const w = (z) => halfWidthAt(sec, z) * 0.985;
-  // front coupler, anticlimber and trip gear: the same idea on all of them
-  const under = () => {
-    b.box(X - 0.12, X + 0.10, -hw * 0.80, hw * 0.80, fl - 0.24, fl - 0.10, kind === 'r211' ? K.dark : K.steelDark, kind === 'r211' ? M.PAINT : M.STEEL);
-    for (const z of [fl - 0.21, fl - 0.17, fl - 0.13]) b.quad([X + 0.105, -hw * 0.8, z], [X + 0.105, hw * 0.8, z], [X + 0.105, hw * 0.8, z + 0.014], [X + 0.105, -hw * 0.8, z + 0.014], [1, 0, 0], K.black, M.PAINT);
-    b.box(X - 0.9, X + 0.14, -0.17, 0.17, 0.52, 0.84, K.under, M.PAINT); b.box(X + 0.14, X + 0.24, -0.20, 0.20, 0.56, 0.80, K.steelDark, M.STEEL);
-    for (const s of [1, -1]) b.box(X - 0.5, X - 0.2, s > 0 ? 0.55 : -0.9, s > 0 ? 0.9 : -0.55, 0.22, fl - 0.3, K.under, M.PAINT);
-  };
-  const lamp = (y, z, r, mat, off = 0.022) => f.patch(y - r, y + r, z - r, z + r, off, [1, 0, 0], mat);
-  const doorLines = (y, za, zc, col) => { for (const s of [1, -1]) f.patch(s * y - 0.008, s * y + 0.008, za, zc, 0.014, col, M.PAINT, 1, 4); f.patch(-y, y, zc - 0.008, zc + 0.008, 0.014, col, M.PAINT); };
-  const rail = (y, za, zc) => b.box(...(() => { const p = f.P(y, (za + zc) / 2, 0.05); return [p[0] - 0.012, p[0] + 0.012]; })(), y - 0.012, y + 0.012, za, zc, K.rail, M.STEEL);
-  const dHalf = 0.37;
-
-  if (kind === 'ntt') {
-    const bon = L.bonnet ? rgb(L.bonnet) : K.black, boxy = c.name === 'R179';
-    f.skin(8, 12, (y, z) => ({ col: z > fl + 1.98 ? bon : S, mat: z > fl + 1.98 ? M.PAINT : M.STEEL })).wrap(xe, (z) => (z > fl + 1.98 ? { col: S, mat: M.STEEL } : { col: S, mat: M.STEEL }));
-    // black mask with both windows and the storm door
-    const zl = fl + (A ? 0.74 : 0.70), zt = fl + 2.0, e = A ? 0.07 : 0.09, m = (z) => w(z) - e, rows = [[zl, -(m(zl) - 0.22), m(zl) - 0.22], [zl + 0.07, -(m(zl) - 0.05), m(zl) - 0.05], [zl + 0.16, -m(zl), m(zl)]];
-    for (let k = 1; k <= 6; k++) { const z = zl + 0.16 + ((zt - zl - 0.16) * k) / 6; rows.push([z, -m(z), m(z)]); }
-    f.shape(rows, 0.010, K.black, M.PAINT, 10);
-    const top = [], tc = L.bonnet ? bon : K.black; for (let k = 0; k <= 4; k++) { const z = zt + ((H - 0.03 - zt) * k) / 4; const q = Math.max(0.02, w(z) - 0.06); top.push([z, -q, q]); } f.shape(top, 0.011, tc, M.PAINT, 8);
-    // storm door
-    doorLines(dHalf, fl - 0.02, fl + 1.93, K.steelDark);
-    f.patch(-0.25, 0.25, fl + 0.90, fl + 1.72, 0.018, glass(boxy ? 0.10 : 0.18, 0), M.WINDSHIELD, 1, 3);
-    f.patch(0.27, 0.31, fl + 0.72, fl + 0.88, 0.03, K.rail, M.RSTEEL);
-    const wo = hw - (A ? 0.20 : 0.21), wi = 0.45, wz0 = fl + (A ? 0.92 : 0.88), wz1 = fl + 1.80;
-    for (const s of [1, -1]) f.patch(Math.min(s * wi, s * wo), Math.max(s * wi, s * wo), wz0, wz1, 0.018, glass(boxy ? 0.10 : 0.2, 0), M.WINDSHIELD, 3, 4);
-    // route bullet: window on the operator's left, upper corner
-    const bs = L.bullet / 2, by = (wi + wo) / 2, bz = wz1 - bs - 0.04;
-    f.patch(by - bs - 0.025, by + bs + 0.025, bz - bs - 0.025, bz + bs + 0.025, L.recess ? 0.019 : 0.024, K.black, M.RPAINT, 2, 2); f.patch(by - bs, by + bs, bz - bs, bz + bs, L.recess ? 0.022 : 0.030, K.black, M.BULLET, 2, 2);
-    // lamps
-    for (const s of [1, -1]) {
-      const lx = hw - (A ? 0.30 : 0.34);
-      if (L.lamps) { const k = L.lamps === 'v' ? 0.085 : 0.05; f.patch(s * lx - 0.22, s * lx + 0.20, fl + 0.10, fl + 0.44, 0.012, K.dark, M.RPAINT); lamp(s * (lx + 0.09), fl + 0.27 + k, 0.08, M.HEAD); lamp(s * (lx - 0.10), fl + 0.27 - k, 0.08, M.HEAD); f.patch(s * lx - 0.18, s * lx + 0.16, fl + 0.48, fl + 0.53, 0.022, [0.6, 0, 0], M.TAIL); }
-      else { f.patch(s * lx - 0.21, s * lx + 0.21, fl + 0.08, fl + 0.32, 0.012, K.dark, M.RPAINT); lamp(s * lx - 0.10, fl + 0.20, 0.082, M.HEAD); lamp(s * lx + 0.10, fl + 0.20, 0.082, M.HEAD); f.patch(s * lx - 0.10, s * lx + 0.10, fl + 0.38, fl + 0.44, 0.02, [0.6, 0, 0], M.TAIL); }
-      const mz = fl + 1.96, my = w(mz) - 0.20; lamp(s * my, mz, 0.05, M.TAIL, 0.026);
-      rail(s * (dHalf + 0.055), fl + 0.1, fl + 0.68);
-    }
-    f.digits(-(hw * 0.5) - 0.13, fl + 0.55, 0.10, 4, 0.016, K.black);
-    f.patch(hw * 0.5 - 0.10, hw * 0.5 + 0.10, fl + 0.46, fl + 0.66, 0.016, decal('mta'), M.DECAL);
-    f.patch(-0.09, 0.09, fl + 0.46, fl + 0.64, 0.02, decal('flag'), M.DECAL);
-  } else if (kind === 'r62') {
-    const fg = rgb('#aab0b3');
-    f.skin(8, 12, () => ({ col: fg, mat: M.PAINT })).wrap(xe, (z) => (z > fl + 1.98 ? { col: fg, mat: M.PAINT } : { col: S, mat: M.STEEL }));
-    const wo = hw - 0.17, wi = 0.44, wz0 = fl + 0.94, wz1 = fl + 1.78;
-    for (const s of [1, -1]) { f.patch(Math.min(s * (wi - 0.03), s * (wo + 0.05)), Math.max(s * (wi - 0.03), s * (wo + 0.05)), wz0 - 0.05, wz1 + 0.05, 0.008, K.black, M.RPAINT, 2, 2); f.patch(Math.min(s * wi, s * wo), Math.max(s * wi, s * wo), wz0, wz1, 0.014, glass(0.14, 0), M.WINDSHIELD, 2, 2); }
-    f.patch(-dHalf, dHalf, fl - 0.05, fl + 1.92, 0.008, S, M.STEEL, 2, 3); doorLines(dHalf, fl - 0.04, fl + 1.92, K.line);
-    f.patch(-0.23, 0.23, fl + 0.94, fl + 1.72, 0.016, glass(0.16, 0), M.WINDSHIELD);
-    f.patch(0.24, 0.30, fl + 0.70, fl + 0.86, 0.03, K.steelDark, M.RSTEEL);
-    const bs = 0.23, by = (wi + wo) / 2, bz = wz1 - bs - 0.03; f.patch(by - bs - 0.03, by + bs + 0.03, bz - bs - 0.03, bz + bs + 0.03, 0.018, K.black, M.RPAINT); f.patch(by - bs, by + bs, bz - bs, bz + bs, 0.024, K.black, M.BULLET);
-    for (const s of [1, -1]) {
-      const lx = hw - 0.33; f.patch(s * lx - 0.23, s * lx + 0.23, fl + 0.10, fl + 0.34, 0.010, K.steelDark, M.RSTEEL); lamp(s * lx - 0.11, fl + 0.22, 0.09, M.HEAD); lamp(s * lx + 0.11, fl + 0.22, 0.09, M.HEAD);
-      lamp(s * lx, fl + 0.46, 0.055, M.TAIL); lamp(s * (hw - 0.34), fl + 1.96, 0.05, M.TAIL); rail(s * (dHalf + 0.055), fl + 0.05, fl + 0.85);
-    }
-    f.digits(-0.14, fl + 0.50, 0.11, 4, 0.02, K.black); f.patch(hw * 0.55 - 0.09, hw * 0.55 + 0.09, fl + 0.62, fl + 0.80, 0.014, decal('mta'), M.DECAL);
-    f.patch(-hw * 0.55 - 0.10, -hw * 0.55 + 0.10, fl + 0.60, fl + 0.80, 0.014, decal('flag'), M.DECAL);
-    f.patch(-0.30, 0.30, fl + 2.02, fl + 2.10, 0.012, K.line, M.RPAINT);
-  } else if (kind === 'r46' || kind === 'r68') {
-    const r68 = kind === 'r68', fg = r68 ? S : rgb('#a9afb3');
-    f.skin(8, 12, () => ({ col: fg, mat: r68 ? M.STEEL : M.STEEL })).wrap(xe, () => ({ col: S, mat: M.STEEL }));
-    const zl = fl + (r68 ? 0.84 : 0.80), zt = fl + (r68 ? 1.90 : 1.98), e = r68 ? 0.12 : 0.08, rows = []; for (let k = 0; k <= 6; k++) { const z = zl + ((zt - zl) * k) / 6, q = w(z) - e; rows.push([z, -q, q]); }
-    f.shape(rows, 0.009, K.black, M.PAINT, 10);
-    const wo = hw - 0.20, wi = 0.46, wz0 = zl + 0.06, wz1 = zt - 0.07;
-    for (const s of [1, -1]) f.patch(Math.min(s * wi, s * wo), Math.max(s * wi, s * wo), wz0, wz1, 0.016, glass(0.12, 0), M.WINDSHIELD, 2, 3);
-    if (r68) { f.patch(-dHalf, dHalf, fl - 0.04, fl + 1.92, 0.012, S, M.STEEL, 2, 3); doorLines(dHalf, fl - 0.04, fl + 1.92, K.line); } else { f.patch(-dHalf, dHalf, fl - 0.04, zl, 0.012, S, M.STEEL); doorLines(dHalf, fl - 0.04, fl + 1.94, K.steelDark); }
-    f.patch(-0.24, 0.24, fl + 0.92, fl + 1.74, 0.020, glass(0.14, 0), M.WINDSHIELD, 1, 2); f.patch(0.27, 0.32, fl + 0.66, fl + 0.82, 0.03, K.rail, M.RSTEEL);
-    const bs = L.bullet / 2, by = (wi + wo) / 2, bz = wz1 - bs - 0.02; f.patch(by - bs - 0.04, by + bs + 0.04, bz - bs - 0.03, bz + bs + 0.03, 0.020, K.black, M.RPAINT, 1, 2); f.patch(by - bs, by + bs, bz - bs, bz + bs, 0.028, K.black, M.BULLET, 1, 2);
-    if (c.name === 'R44') { f.patch(-w(fl + 0.6) + 0.06, w(fl + 0.6) - 0.06, fl + 0.58, fl + 0.74, 0.010, K.blue2, M.PAINT, 6, 1); }
-    for (const s of [1, -1]) {
-      const lx = hw - 0.36;
-      if (r68) { f.patch(s * lx - 0.12, s * lx + 0.12, fl + 0.06, fl + 0.52, 0.012, K.dark, M.RPAINT); lamp(s * lx, fl + 0.18, 0.09, M.HEAD); lamp(s * lx, fl + 0.40, 0.09, M.HEAD); lamp(s * lx, fl + 0.64, 0.055, M.TAIL); }
-      else { f.patch(s * lx - 0.24, s * lx + 0.24, fl + 0.12, fl + 0.36, 0.012, K.dark, M.RPAINT); lamp(s * lx - 0.11, fl + 0.24, 0.09, M.HEAD); lamp(s * lx + 0.11, fl + 0.24, 0.09, M.HEAD); lamp(s * lx, fl + 0.47, 0.05, M.TAIL); }
-      lamp(s * (w(fl + 1.98) - 0.18), fl + 2.02, 0.055, M.TAIL); rail(s * (dHalf + 0.06), fl + 0.05, fl + 0.72);
-    }
-    f.digits(-hw * 0.5 - 0.14, fl + (r68 ? 0.66 : 0.42), 0.11, 4, 0.02, K.black); f.patch(hw * 0.5 - 0.1, hw * 0.5 + 0.1, fl + (r68 ? 0.60 : 0.36), fl + (r68 ? 0.80 : 0.56), 0.02, decal('mta'), M.DECAL);
-  } else { // R211: blue frame with gold edges around a black glass front
-    f.skin(9, 12, () => ({ col: K.blue, mat: M.PAINT })).wrap(xe, () => ({ col: K.blue, mat: M.PAINT }));
-    const mrows = [[0.60, 0.62], [0.66, 0.80], [0.76, 0.95], [0.95, 1.06], [1.20, 1.13], [1.45, 1.15], [1.70, 1.12], [1.90, 1.05], [2.08, 0.93], [2.24, 0.72], [2.36, 0.46]].map(([z, y]) => [Math.min(fl + z, H - 0.02), -Math.min(y * hw / 1.32, w(fl + z) - 0.10), Math.min(y * hw / 1.32, w(fl + z) - 0.10)]);
-    f.shape(mrows, 0.010, K.black, M.PAINT, 10);
-    // gold line along the lower edge of the glass and down to the corners
-    for (const s of [1, -1]) f.shape([[fl + 0.10, s * (hw - 0.16), s * (hw - 0.10)], [fl + 0.35, s * (hw - 0.30), s * (hw - 0.22)], [fl + 0.52, s * (hw - 0.52), s * (hw - 0.42)], [fl + 0.60, s * (hw - 0.80), s * (hw - 0.68)]], 0.014, K.gold, M.PAINT, 1);
-    f.patch(-(hw - 0.68), hw - 0.68, fl + 0.545, fl + 0.60, 0.014, K.gold, M.PAINT, 4, 1);
-    f.shape([[fl - 0.20, -(hw - 0.12), hw - 0.12], [fl + 0.06, -(hw - 0.14), hw - 0.14]], 0.012, S, M.STEEL, 10);
-    doorLines(dHalf + 0.02, fl - 0.02, fl + 1.95, K.line);
-    f.patch(-0.27, 0.27, fl + 0.78, fl + 1.80, 0.018, glass(0.14, 0), M.WINDSHIELD, 1, 4);
-    for (const s of [1, -1]) f.patch(Math.min(s * 0.45, s * (hw - 0.33)), Math.max(s * 0.45, s * (hw - 0.33)), fl + 0.84, fl + 1.80, 0.018, glass(0.24, 0), M.WINDSHIELD, 3, 4);
-    const bs = L.bullet / 2, by = (0.45 + hw - 0.33) / 2, bz = fl + 1.80 - bs; f.patch(by - bs - 0.03, by + bs + 0.03, bz - bs - 0.03, bz + bs + 0.03, 0.024, K.black, M.RPAINT, 2, 2); f.patch(by - bs, by + bs, bz - bs, bz + bs, 0.031, K.black, M.BULLET, 2, 2);
-    f.patch(-0.36, 0.36, fl + 1.98, fl + 2.11, 0.026, K.black, M.DEST, 2, 1);
-    for (const s of [1, -1]) { // LED strips
-      const lx = hw - 0.42; f.patch(s * lx - 0.25, s * lx + 0.25, fl + 0.14, fl + 0.34, 0.016, K.black, M.RPAINT, 2, 1);
-      f.patch(s * lx - 0.21, s * lx + 0.21, fl + 0.255, fl + 0.305, 0.024, [0.5, 0, 0], M.HEAD, 2, 1); f.patch(s * lx - 0.21, s * lx + 0.21, fl + 0.175, fl + 0.215, 0.024, [0.5, 0, 0], M.TAIL, 2, 1);
-      const mz = fl + 2.10; lamp(s * Math.min(0.80, w(mz) - 0.12), mz, 0.045, M.TAIL, 0.024);
-    }
-    f.digits(-hw * 0.5 - 0.13, fl + 0.40, 0.10, 4, 0.02, K.white); f.patch(hw * 0.42 - 0.09, hw * 0.42 + 0.09, fl + 0.36, fl + 0.54, 0.02, decal('mta'), M.DECAL); f.patch(-0.09, 0.09, fl + 0.34, fl + 0.52, 0.024, decal('flag'), M.DECAL);
-    // blue sweeps back over the first part of the side, with a gold edge
-    for (const s of [1, -1]) for (let k = 0; k < 6; k++) {
-      const za = zb + ((fl + 1.98 - zb) * k) / 6, zc = zb + ((fl + 1.98 - zb) * (k + 1)) / 6, e = (z) => xe - 0.03 - 0.55 * Math.pow(1 - (z - zb) / 2.18, 1.6), y = s * (hw + 0.003), y2 = s * (hw + 0.004);
-      const clear = za > fl + 0.85 && za < fl + 1.62; if (clear) continue; // cab window
-      b.quad([e(za), y, za], [xe, y, za], [xe, y, zc], [e(zc), y, zc], [0, s, 0], K.blue, M.PAINT); b.quad([e(za) - 0.05, y2, za], [e(za), y2, za], [e(zc), y2, zc], [e(zc) - 0.05, y2, zc], [0, s, 0], K.gold, M.PAINT);
-    }
-  }
-  under();
+function cabEnd(b, c, L, sec, zb, xe, S) { // the same measurements as the close-up model, laid on as flat patches
+  const fl = c.floor, hw = c.w / 2, X = c.body / 2, H = c.h, kind = L.face, F = FRONT[c.name], bend = kind === 'ntt' ? 1.7 : kind === 'r211' ? 1.5 : 2.2, big = F.face === 6, full = F.step === 'full';
+  const f = new Face(b, { f: (y, z) => X - L.lean * easeLean(z, fl + 0.55, H, bend) - L.plan * Math.pow(Math.min(1, Math.abs(y) / hw), 4), dir: 1, sec, zb, zt: H });
+  const lamp = (y, z, r, mat, off = 0.022, col = [1, 0, 0]) => f.patch(y - r, y + r, fl + z - r, fl + z + r, off, col, mat);
+  f.skin(8, 12, () => ({ col: S, mat: M.FRONT })).wrap(xe, () => ({ col: rimCol(F.face, S), mat: M.PAINT }));
+  if (F.face <= 3 && F.face > 0 || big) rim(b, f, sec, fl, H, rimCol(F.face, S), M.PAINT);
+  f.patch(-F.door[0], F.door[0], fl + F.door[1], fl + F.door[2], 0.014, glass(0.14, 0), M.WINDSHIELD, 1, 3);
+  for (const [y0, y1, z0, z1] of F.win) f.patch(y0, y1, fl + z0, fl + z1, 0.014, glass(0.18, 0), M.WINDSHIELD, 3, 3);
+  if (F.roll) { const [y, z, s] = F.roll, w = F.win[1]; if (!big) f.patch(w[0] > 0 ? w[0] : -w[1], w[0] > 0 ? w[1] : -w[0], fl + w[2], fl + w[3], 0.017, K.black, M.RPAINT, 3, 3); f.patch(y - s, y + s, fl + z - s, fl + z + s, 0.022, K.black, M.BULLET, 3, 3); }
+  if (F.led) { const [z, s] = F.led; f.patch(-s - 0.03, s + 0.03, fl + z - s - 0.03, fl + z + s + 0.03, 0.012, K.dark, M.RPAINT, 2, 1); f.patch(-s, s, fl + z - s, fl + z + s, 0.018, [0, 0, 1], M.BULLET, 2, 2); }
+  if (F.dest) { const [z, y, h] = F.dest; f.patch(-y - 0.03, y + 0.03, fl + z - h - 0.02, fl + z + h + 0.02, 0.012, K.black, M.RPAINT, 3, 1); f.patch(-y, y, fl + z - h, fl + z + h, 0.018, K.black, M.DEST, 3, 1); }
+  for (const [y, z, r, k] of F.lamps) { lamp(y, z, r + 0.02, M.RDISC, 0.014, k === 'w' ? K.steelDark : K.grey); lamp(y, z, r, k === 'w' ? M.HEAD : M.TAIL, 0.022, [1, k === 'd' ? 1 : 0, 0]); }
+  if (big) for (const s of [1, -1]) for (let k = 0; k < 6; k++) { const q = (k - 2.5) * 0.085; lamp(s * (1.0 - 0.625 * q), 0.42 - 0.78 * q, 0.032, M.HEAD); lamp(s * (1.06 - 0.625 * q), 0.372 - 0.78 * q, 0.016, M.TAIL); }
+  if (F.flag) { const [y, z, w] = F.flag; f.patch(y - w, y + w, fl + z - w, fl + z + w, 0.020, decal('flag'), M.DECAL, 2, 1); }
+  if (F.logo) { const [y, z, r] = F.logo; f.patch(y - r, y + r, fl + z - r, fl + z + r, 0.018, K.white, M.RDISC, 2, 2); f.patch(y - r * 0.68, y + r * 0.12, fl + z - r * 0.02, fl + z + r * 0.78, 0.024, decal('mta'), M.DECAL); }
+  if (F.num) { const [y, z, h] = F.num; f.digits(y, fl + z, h, 3, 0.020, K.white); }
+  // bumper, coupler and trip gear
+  const aw = full ? hw * 0.965 : 0.60, bc = c.name === 'R44' ? K.gold : full ? K.dark : K.steelDark;
+  for (let i = 0; i < 6; i++) { const y0 = -aw + (2 * aw * i) / 6, y1 = -aw + (2 * aw * (i + 1)) / 6, P = (y, o) => f.f(y, fl) + o; for (const z of [fl - 0.225, fl - 0.161, fl - 0.097]) { b.quad([P(y0, 0.10), y0, z], [P(y1, 0.10), y1, z], [P(y1, 0.10), y1, z + 0.044], [P(y0, 0.10), y0, z + 0.044], [1, 0, 0], bc, full ? M.PAINT : M.STEEL); b.quad([P(y0, -0.02), y0, z + 0.044], [P(y1, -0.02), y1, z + 0.044], [P(y1, 0.10), y1, z + 0.044], [P(y0, 0.10), y0, z + 0.044], [0, 0, 1], bc, full ? M.PAINT : M.STEEL); } }
+  b.box(X - 0.9, X + 0.14, -0.17, 0.17, 0.52, 0.84, K.under, M.PAINT); b.box(X + 0.14, X + 0.24, -0.20, 0.20, 0.56, 0.80, K.steelDark, M.STEEL);
+  for (const s of [1, -1]) b.box(X - 0.5, X - 0.2, s > 0 ? 0.55 : -0.9, s > 0 ? 0.9 : -0.55, 0.22, fl - 0.3, K.under, M.PAINT);
+  // straps across the door
+  for (const z of [0.62, 0.92, 1.24]) for (const s of [1, -1]) { const o = 0.012, q = [[s * 0.50, fl + z - o], [0, fl + z - 0.31 - o], [0, fl + z - 0.31 + o], [s * 0.50, fl + z + o]]; b.quad(...q.map((p) => f.P(p[0], p[1], 0.03)), [1, 0, 0], K.line, M.PAINT); }
   if (L.roofBox) b.box(X - 2.0, X - 1.1, -0.35, 0.35, H - 0.05, H + 0.09, K.grey, M.PAINT, 'z');
+}
+export const rimCol = (face, S) => (face === 6 ? [0.90, 0.92, 0.94] : face === 0 ? [0.69, 0.70, 0.71] : face === 5 ? [0.60, 0.61, 0.62] : face === 7 ? [0.76, 0.76, 0.73] : [0.77, 0.785, 0.80]);
+// light edge that follows the outline of the front from the lower corners over the roof
+export function rim(b, f, sec, fl, H, col, mat, off = 0.012, wd = 0.062) {
+  const pts = sec.filter((p) => p[1] > fl + 0.1); pts.unshift([sec[0][0], fl + 0.75], [sec[0][0], fl + 1.4]); const P = [...pts, ...pts.slice(0, -1).reverse().map(([y, z]) => [-y, z])], cy = 0, cz = fl + 1.25;
+  const O = P.map(([y, z]) => [y * 0.985, Math.min(z, H - 0.004)]), I = O.map(([y, z], i) => { const a = O[Math.max(0, i - 1)], e = O[Math.min(O.length - 1, i + 1)], dy = e[0] - a[0], dz = e[1] - a[1], l = Math.hypot(dy, dz) || 1; let n = [-dz / l, dy / l]; if (n[0] * (cy - y) + n[1] * (cz - z) < 0) n = [-n[0], -n[1]]; return [y + n[0] * wd, z + n[1] * wd]; });
+  for (let i = 0; i + 1 < O.length; i++) b.quad(f.P(...O[i], off), f.P(...O[i + 1], off), f.P(...I[i + 1], off), f.P(...I[i], off), [f.dir, 0, 0], col, mat, null, [O[i], O[i + 1], I[i + 1], I[i]].map((p) => f.N(p[0], p[1])));
+}
+// paint on the sides that belongs to one class
+export function sidePaint(b, c, L, s, { hw, fl, zb, zw, xf, xr, doorX, dw }, cab, blue, mat) {
+  const y = s * (hw + 0.003), Q = (xa, xb, xc, xd, z0, z1, col, m = mat, o = 0) => b.quad([xa, y + s * o, z0], [xb, y + s * o, z0], [xc, y + s * o, z1], [xd, y + s * o, z1], [0, s, 0], col, m);
+  if (L.stripe === 'r211') {
+    const wh = [0.90, 0.92, 0.94]; Q(xr, xr + 0.10, xr + 0.10, xr, zb, zw, wh); if (!cab) Q(xf - 0.10, xf, xf, xf - 0.10, zb, zw, wh); if (!cab) return;
+    const d = doorX[doorX.length - 1], x1 = d + dw / 2 + 0.03, x0 = d - dw / 2 - 0.03, g = 0.045, n = 5; Q(xf - 0.07, xf, xf, xf - 0.07, zb, zw, wh);
+    // yellow line ahead of the first door, blue from there to behind the door
+    for (let k = 0; k < n; k++) { const e = (t) => x1 + 0.10 + 0.17 * (1 - t) * (1 - t), r = (t) => x0 - 0.24 - 0.10 * t * t, a = k / n, q = (k + 1) / n, z = (t) => zb + (zw - zb) * t; Q(x1, e(a), e(q), x1, z(a), z(q), blue); Q(e(a), e(a) + g, e(q) + g, e(q), z(a), z(q), [0.96, 0.72, 0.12]); Q(r(a), x0, x0, r(q), z(a), z(q), blue); }
+    Q(x0, x1, x1, x0, fl + 1.96, zw, blue);
+  } else if (/^R(142|142A|188)$/.test(c.name)) { // dark red bar at the waist, ahead of and behind the first door
+    if (!cab) return; const d = doorX[doorX.length - 1], red = [0.50, 0.28, 0.31]; Q(d + dw / 2 + 0.06, xf - 0.5, xf - 0.5, d + dw / 2 + 0.06, fl + 0.62, fl + 0.76, red, mat, 0.004); Q(d - dw / 2 - 0.50, d - dw / 2 - 0.06, d - dw / 2 - 0.06, d - dw / 2 - 0.50, fl + 0.62, fl + 0.76, red, mat, 0.004);
+  }
 }
 export const trainLength = (cls) => carClass(cls).len;

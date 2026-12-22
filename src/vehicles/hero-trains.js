@@ -1,11 +1,12 @@
 // Close-up subway cars: same measurements as trains.js, but with real openings, door leaves, a furnished interior, trucks and end equipment.
 import { Face, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
-import { HB, skinCut, faceWindow, lampOn } from './hero-geom.js';
+import { HB, rrect, skinCut, faceWindow, lampOn } from './hero-geom.js';
 import { M } from './ids.js';
 import { H, KIND } from './ids.js';
 import { carClass } from './fleet.js';
+import { FRONT } from './fronts.js';
 import { layerOf } from './ids.js';
-import { lookOf, carLayout, solid } from './trains.js';
+import { lookOf, carLayout, solid, rim, rimCol, sidePaint } from './trains.js';
 
 const C = { black: rgb('#0c0d0f'), dark: rgb('#1c1e21'), under: rgb('#2a2c2f'), rubber: rgb('#0b0b0b'), steel: rgb('#c6cacd'), steelDark: rgb('#8b9196'), rail: rgb('#c3c7ca'), yellow: rgb('#f2b91d'), white: rgb('#eceeee'), blue: rgb('#1a4c9c'), blue2: rgb('#0d3f94'), gold: rgb('#f5b81f'), wood: rgb('#7a5c3e'), hose: rgb('#101112'), cab: rgb('#565a5d'), chain: rgb('#a9aeb2') };
 const decal = (key) => [layerOf(key) / 255, 0, 0];
@@ -17,7 +18,7 @@ export function buildHeroCar(cls, cab) {
   const pole = L.yellow ? C.yellow : C.rail, pMat = L.yellow ? H.GLOSS : H.POLE, X = { c, L, b, g, cab, ...y, S, W, hi, zc, xc, xb, pole, pMat };
   // ---------------------------------------------------------------- outer walls
   const fz = L.flute[0], cuts = [zb, zw]; if (fz) cuts.push(fl + fz[0], fl + fz[1]);
-  const stripes = L.stripe === 'r211' ? [[0.42, 0.68, C.blue], [0.36, 0.42, C.gold]] : L.stripe === 'r44' ? [[0.40, 0.62, C.blue2]] : []; for (const s of stripes) cuts.push(fl + s[0], fl + s[1]);
+  const stripes = L.stripe === 'r44' ? [[0.40, 0.62, C.blue2]] : []; for (const s of stripes) cuts.push(fl + s[0], fl + s[1]);
   const Z = [...new Set(cuts.map((z) => +z.toFixed(4)))].sort((p, q) => p - q), bands = [];
   for (let k = 0; k + 1 < Z.length; k++) { const m = (Z[k] + Z[k + 1]) / 2 - fl, st = stripes.find((s) => m > s[0] && m < s[1]); bands.push({ z0: Z[k], z1: Z[k + 1], mat: st ? H.GLOSS : fz && m > fz[0] && m < fz[1] ? M.FLUTE : M.STEEL, col: st ? st[2] : S }); }
   const wins = holes.filter((h) => !h.door);
@@ -35,9 +36,10 @@ export function buildHeroCar(cls, cab) {
       if (!h.cab && h.x1 - h.x0 > 0.7 && !L.stripe && L.led === 0) b.set(1).panel(s, hw - 0.010, h.x0 + 0.02, h.x1 - 0.02, h.z1 - 0.36, h.z1 - 0.335, C.rubber, H.RUBBER); // upper sash of the older cars
     }
     for (const h of holes) if (h.door) doorway(X, s, h);
+    b.set(1); sidePaint(b, c, L, s, y, cab, C.blue, H.GLOSS); for (const h of wins) if (h.bar) b.box(h.x0, h.x1, Math.min(s * (hw - 0.02), s * (hw + 0.004)), Math.max(s * (hw - 0.02), s * (hw + 0.004)), h.bar - 0.035, h.bar, S, M.STEEL);
     // signs, numbers, logo
     const q = y.signAt, inWin = L.sideSign === 'window', ys = inWin ? hw - 0.030 : hw + 0.012; b.set(1);
-    if (inWin) { b.box(q.x0 - 0.03, q.x1 + 0.03, Math.min(s * (ys - 0.10), s * (ys - 0.004)), Math.max(s * (ys - 0.10), s * (ys - 0.004)), q.z0 - 0.02, q.z1 + 0.02, C.dark, M.PAINT); b.panel(s, ys - 0.002, q.x0 - 0.02, q.x1 + 0.02, q.z0 - 0.045, q.z0 - 0.005, C.steelDark, M.STEEL); }
+    if (inWin) { b.box(q.x0 - 0.03, q.x1 + 0.03, Math.min(s * (ys - 0.10), s * (ys - 0.004)), Math.max(s * (ys - 0.10), s * (ys - 0.004)), q.z0 - 0.02, q.z1 + 0.02, C.dark, M.PAINT); if (!L.one) b.panel(s, ys - 0.002, q.x0 - 0.02, q.x1 + 0.02, q.z0 - 0.045, q.z0 - 0.005, C.steelDark, M.STEEL); }
     else { const F = (k, yy) => [[q.x0 - k, s * yy, q.z0 - k], [q.x1 + k, s * yy, q.z0 - k], [q.x1 + k, s * yy, q.z1 + k], [q.x0 - k, s * yy, q.z1 + k]]; b.strip(F(0.035, hw), F(0.028, hw + 0.016), C.black, H.GLOSS); b.strip(F(0.028, hw + 0.016), F(0, hw + 0.011), C.black, H.GLOSS); }
     b.panel(s, ys, q.x0, q.x1, q.z0, q.z1, C.black, M.SIDESIGN);
     const nx = lastDoor - dw - 0.1; sideDigits(b, s, hw + 0.004, s > 0 ? nx - 0.02 : nx - 0.30, fl + (L.bead || L.seam ? 0.56 : 0.72), 0.10, 4, C.black);
@@ -54,7 +56,7 @@ export function buildHeroCar(cls, cab) {
   end(X, -1, false); end(X, 1, cab);
   // ---------------------------------------------------------------- numbers for the shader
   const lg = dw * 0.25, sun = [...holes.filter((h) => h.door).flatMap((h) => [-1, 1].map((d) => { const m = (h.x0 + h.x1) / 2 + d * dw * 0.25; return [m - lg * 0.62, m + lg * 0.62, fl + 0.82, fl + 1.66]; })), ...wins.filter((h) => !h.cab).map((h) => [h.x0, h.x1, h.z0, h.z1])];
-  const face = { r62: 0, ntt: c.name === 'R142' ? 2 : c.name === 'R179' ? 3 : 1, r46: c.name === 'R44' ? 7 : 4, r68: 5, r211: 6 }[L.face];
+  const face = FRONT[cls]?.face ?? FRONT[c.name].face;
   return { solid: b, glass: g, tris: b.tris + g.tris, info: { dim: [hw, fl, c.h, hx], inn: [hi, fl, zc], xin: [xb - 0.01, xc + 0.012], holes: sun, belly: zb, doorTop: dz1, face, sideLed: L.sideLed ?? (L.led ? 1 : 0) } };
 }
 // half-round moulding along the side
@@ -63,8 +65,8 @@ function bar(b, s, hw, x0, x1, z, r, d, col, mat = M.STEEL) {
   for (let i = 0; i < 4; i++) b.quad([x0, s * (hw + P[i][0]), z + P[i][1]], [x1, s * (hw + P[i][0]), z + P[i][1]], [x1, s * (hw + P[i + 1][0]), z + P[i + 1][1]], [x0, s * (hw + P[i + 1][0]), z + P[i + 1][1]], [0, s, 0], col, mat, null, [N[i], N[i], N[i + 1], N[i + 1]]);
 }
 
-function doorway({ b, g, c, L, S, W, hw, hi, fl, dw, dz1, pole, pMat }, s, h) {
-  const mid = (h.x0 + h.x1) / 2, lw = dw / 2, yo = hw - 0.045, yi = hw - 0.072, dc = S.map((v) => v * 0.97);
+function doorway({ cab, doorX, b, g, c, L, S, W, hw, hi, fl, dw, dz1, pole, pMat }, s, h) {
+  const lastX = doorX[doorX.length - 1], mid = (h.x0 + h.x1) / 2, lw = dw / 2, yo = hw - 0.045, yi = hw - 0.072, dc = L.stripe === 'r211' && cab && h.x1 > lastX ? S.map((v, i) => v * [0.60, 0.62, 0.92][i]) : S.map((v) => v * 0.97);
   // jambs, header, sill
   b.set(0.75).reveal(s, hw, yo + 0.004, h.x0, h.x1, h.z0, h.z1, S, M.STEEL); b.set(0.7).reveal(s, yi - 0.002, hi, h.x0, h.x1, h.z0, h.z1, W, H.LINER);
   b.set(1); b.box(h.x0 - 0.02, h.x1 + 0.02, Math.min(s * (hw + 0.035), s * (hi - 0.02)), Math.max(s * (hw + 0.035), s * (hi - 0.02)), fl - 0.055, fl - 0.004, rgb(L.sill ?? '#9aa0a4'), H.STEP);
@@ -89,7 +91,7 @@ function doorway({ b, g, c, L, S, W, hw, hi, fl, dw, dz1, pole, pMat }, s, h) {
 }
 
 function interior(X) {
-  const { b, g, c, L, S, W, hw, hi, fl, zc, xb, xc, xf, xr, holes, doorX, dw, dz1, gaps, pole, pMat, cab } = X, A = c.div === 'A', zs = fl + 1.94, fc = rgb(L.floorCol), A1 = rgb(L.seatA), seatT = { n: 0 };
+  const { b, g, c, L, S, W, hw, hx, hi, fl, zc, xb, xc, xf, xr, holes, doorX, dw, dz1, gaps, pole, pMat, cab } = X, A = c.div === 'A', zs = fl + 1.94, fc = rgb(L.floorCol), A1 = rgb(L.seatA), seatT = { n: 0 };
   b.set(1); const fx = 12; for (let i = 0; i < fx; i++) { const p = xb + ((xc - xb) * i) / fx, q = xb + ((xc - xb) * (i + 1)) / fx; for (const [y0, y1, a0, a1] of [[-hi, -hi + 0.5, 0.35, 1], [-hi + 0.5, hi - 0.5, 1, 1], [hi - 0.5, hi, 1, 0.35]]) { const u = b.x.length; b.quad([p, y0, fl], [q, y0, fl], [q, y1, fl], [p, y1, fl], [0, 0, 1], fc, H.FLOOR); for (let k = u; k < b.x.length; k += 4) b.x[k] = Math.abs(b.p[(k / 4) * 3 + 1] - y0) < 1e-6 ? a0 : a1; } }
   b.set(0.95);
   for (const s of [1, -1]) {
@@ -136,7 +138,7 @@ function interior(X) {
     for (const s of [1, -1]) Q(s * 0.40 - 0.006, s * 0.40 + 0.006, fl, fl + 1.95, C.dark, M.PAINT, x - d * 0.004); b.box(Math.min(x - d * 0.05, x), Math.max(x - d * 0.05, x), 0.28, 0.32, fl + 0.88, fl + 1.02, C.rail, H.POLE);
     if (back) { // the cab side of the same wall, unlit
       b.set(0.10); const xx = x + 0.03; for (const [y0, y1, z0, z1] of [[-hi, -0.24, fl, zc], [0.24, hi, fl, zc], [-0.24, 0.24, fl, wz], [-0.24, 0.24, wt, zc]]) b.quad([xx, y0, z0], [xx, y1, z0], [xx, y1, z1], [xx, y0, z1], [1, 0, 0], C.cab, M.PAINT);
-      b.set(0.12); for (const s of [1, -1]) b.wall(s, hi, xx, xf, [{ z0: fl, z1: zc + 0.1, mat: M.PAINT, col: C.cab }], holes); b.set(0.08).quad([xx, -hi, fl], [xf + 0.3, -hi, fl], [xf + 0.3, hi, fl], [xx, hi, fl], [0, 0, 1], C.dark, M.PAINT); b.quad([xx, -hi, zc], [xf + 0.12, -hi * 0.8, zc], [xf + 0.12, hi * 0.8, zc], [xx, hi, zc], [0, 0, -1], C.cab, M.PAINT);
+      b.set(0.12); for (const s of [1, -1]) b.wall(s, hi, xx, xf, [{ z0: fl, z1: zc + 0.1, mat: M.PAINT, col: C.cab }], holes); b.set(0.08).quad([xx, -hi, fl], [hx - 0.06 - L.plan, -hi, fl], [hx - 0.06 - L.plan, hi, fl], [xx, hi, fl], [0, 0, 1], C.dark, M.PAINT); b.quad([xx, -hi, zc], [xf + 0.12, -hi * 0.8, zc], [xf + 0.12, hi * 0.8, zc], [xx, hi, zc], [0, 0, -1], C.cab, M.PAINT);
       const py = -hi * 0.60; b.set(0.22); b.bbox(xf - 0.24, xf + 0.02, -hi + 0.03, -0.42, fl + 0.55, fl + 0.88, C.dark, M.PAINT, 0.03); // desk
       b.set(0.45).box(xf - 0.20, xf - 0.08, py - 0.16, py + 0.14, fl + 0.885, fl + 0.90, C.black, H.SCREEN); b.bbox(xc + 0.10, xc + 0.24, py - 0.2, py + 0.2, fl + 0.45, fl + 1.0, C.dark, M.PAINT, 0.04);
       b.person(Math.min(xc + 0.42, xf - 0.62), py, fl + 0.06, 0, 3, true, KIND.DRIVER);
@@ -199,22 +201,23 @@ function end(X, dir, cab) {
   const f = new Face(b, { f: cab ? (y, z) => Xe - L.lean * easeLean(z, fl + 0.55, Ht, bend) - L.plan * Math.pow(Math.min(1, Math.abs(y) / hw), 4) : (y) => Xe - dir * 0.05 * Math.pow(Math.abs(y) / hw, 4), dir, sec, zb, zt: Ht }), w = (z) => halfWidthAt(sec, z) * 0.985;
   const mat = cab ? H.FACE : H.SKIN, col = S, big = kind === 'r211', A = c.div === 'A';
   // openings
-  const dw = big ? 0.27 : 0.24, dz = big ? [0.78, 1.80] : kind === 'ntt' ? [0.90, 1.72] : [0.94, 1.72], H1 = [{ y0: -dw, y1: dw, z0: fl + dz[0], z1: fl + dz[1], r: 0.09, t: cab ? 0.34 : 0.75 }];
-  const wi = cab ? (big ? 0.45 : kind === 'r62' ? 0.44 : 0.45) : 0.52, wo = cab ? (big ? hw - 0.33 : kind === 'r62' ? hw - 0.17 : hw - 0.20) : hw - 0.22, wz = !cab ? [1.0, 1.68] : big ? [0.84, 1.80] : kind === 'ntt' ? [A ? 0.92 : 0.88, 1.80] : kind === 'r62' ? [0.94, 1.78] : kind === 'r68' ? [0.90, 1.83] : [0.86, 1.91];
-  if (!c.gangway || cab) for (const s of [1, -1]) H1.push({ y0: Math.min(s * wi, s * wo), y1: Math.max(s * wi, s * wo), z0: fl + wz[0], z1: fl + wz[1], r: big ? 0.12 : 0.08, t: cab ? 0.34 : 0.75 });
+  const FR = cab ? FRONT[c.name] : null, dw = cab ? FR.door[0] : 0.24, wi = 0.52, wo = hw - 0.22, H1 = [];
+  if (cab) { H1.push({ y0: -dw, y1: dw, z0: fl + FR.door[1], z1: fl + FR.door[2], r: FR.door[3], t: 0.34 }); for (const [y0, y1, z0, z1, r] of FR.win) H1.push({ y0, y1, z0: fl + z0, z1: fl + z1, r, t: 0.34 }); }
+  else { H1.push({ y0: -dw, y1: dw, z0: fl + 0.94, z1: fl + 1.72, r: 0.09, t: 0.75 }); if (!c.gangway) for (const s of [1, -1]) H1.push({ y0: Math.min(s * wi, s * wo), y1: Math.max(s * wi, s * wo), z0: fl + 1.0, z1: fl + 1.68, r: 0.08, t: 0.75 }); }
   if (c.gangway && !cab) H1[0] = { y0: -0.78, y1: 0.78, z0: fl - 0.02, z1: fl + 2.02, open: 1 };
-  const ys = [0, 0.12, dw, 0.37, wi, (wi * 2 + wo) / 3, (wi + 2 * wo) / 3, wo, (wo + hw) / 2, hw - 0.04, hw]; if (c.gangway && !cab) ys.push(0.78);
+  const ys = [0, 0.12, dw, 0.37, wi, (wi * 2 + wo) / 3, (wi + 2 * wo) / 3, wo, (wo + hw) / 2, hw - 0.04, hw]; if (cab) { ys.length = 0; ys.push(0, 0.12, dw, 0.37, 0.48, ...FR.win.flatMap((h) => [Math.abs(h[0]), Math.abs(h[1]), Math.abs(h[0] * 2 + h[1]) / 3, Math.abs(h[0] + 2 * h[1]) / 3]), (hw + 1.28) / 2, hw - 0.04, hw); } else if (c.gangway) ys.push(0.78);
   const zs = [zb, fl - 0.02, fl + 0.12, fl + 0.3, fl + 0.5, fl + 0.7, ...H1.flatMap((h) => [h.z0, h.z1]), fl + 1.15, fl + 1.4, fl + 1.6]; for (const p of sec) if (p[1] > fl + 1.9) zs.push(p[1]); zs.push(fl + 1.98, fl + 2.02);
   let zz = [...new Set(zs.map((z) => +Math.min(z, Ht).toFixed(3)))].sort((p, q) => p - q); zz = zz.filter((z, i) => i === 0 || z - zz[i - 1] > 0.012 || H1.some((h) => Math.abs(h.z0 - z) < 0.002 || Math.abs(h.z1 - z) < 0.002));
   for (const h of H1) { h.z0 = +h.z0.toFixed(3); h.z1 = +h.z1.toFixed(3); h.y0 = +h.y0.toFixed(4); h.y1 = +h.y1.toFixed(4); }
-  b.set(1); skinCut(f, ys, zz, H1, col, mat, xe);
+  const rc = cab ? rimCol(FR.face, S) : S; b.set(1); skinCut(f, ys, zz, H1, col, mat); f.wrap(xe, () => ({ col: rc, mat: cab ? H.GLOSS : mat })); if (cab && ((FR.face > 0 && FR.face <= 3) || big)) rim(b, f, sec, fl, Ht, rc, H.GLOSS);
   for (const h of H1) if (!h.open) faceWindow(f, g, h, h.r, h.t, col, mat);
   const n4 = (p, q) => [Math.min(p, q), Math.max(p, q)], box = (x0, x1, y0, y1, z0, z1, k, m, e = 0.01) => b.bbox(...n4(x0, x1), ...n4(y0, y1), z0, z1, k, m, e);
   const rail = (y, za, zc, off = 0.055, r = 0.013) => { const p = f.P(y, za, 0), q = f.P(y, zc, 0), P = f.P(y, za + 0.05, off), Q = f.P(y, zc - 0.05, off); b.tube([p, [P[0], y, za + 0.01], P, Q, [Q[0], y, zc - 0.01], q], r, 6, C.rail, H.POLE); };
   // shared end equipment: step plate, coupler, hoses
   b.set(1); const xs = Xe - dir * 0.10; b.quad([xs, -0.46, fl - 0.035], [Xe + dir * 0.13, -0.46, fl - 0.035], [Xe + dir * 0.13, 0.46, fl - 0.035], [xs, 0.46, fl - 0.035], [0, 0, 1], C.steelDark, H.STEP);
-  const aw = cab ? hw * 0.82 : 0.5, at = kind === 'r211' ? C.dark : C.steelDark, am = kind === 'r211' ? M.PAINT : M.STEEL;
-  for (let k = 0; k < 4; k++) { const z = fl - 0.235 + k * 0.048; ridge(b, f, aw, z, 0.026, dir, Xe, at, am); }
+  const full = FR?.step === 'full', aw = cab ? (full ? hw * 0.965 : 0.60) : 0.5, yellow = c.name === 'R44' && cab, at = yellow ? C.yellow : full ? rgb('#3a3d40') : rgb('#6c7175'), am = full || yellow ? M.PAINT : M.STEEL;
+  for (let k = 0; k < 3; k++) ridge(b, f, aw, fl - 0.225 + k * 0.064, 0.044, dir, Xe, at, am, full ? 0.09 : 0.11);
+  if (full) b.quad([f.f(aw, fl) + 0.02, -aw, fl - 0.028], [Xe + 0.085, 0, fl - 0.028], [f.f(aw, fl) + 0.02, aw, fl - 0.028], [xe, 0, fl - 0.028], [0, 0, 1], C.dark, M.PAINT);
   b.set(0.7); box(Xe - dir * 0.95, Xe + dir * 0.04, -0.12, 0.12, 0.56, 0.80, C.under, H.CAST, 0.02);
   if (cab) { // automatic coupler with its electric contacts box
     b.set(0.95); box(Xe + dir * 0.02, Xe + dir * 0.13, -0.20, 0.20, 0.54, 0.86, C.under, H.CAST, 0.025); b.quad([Xe + 0.134, -0.17, 0.57], [Xe + 0.134, 0.17, 0.57], [Xe + 0.134, 0.17, 0.83], [Xe + 0.134, -0.17, 0.83], [1, 0, 0], C.steelDark, H.TREAD);
@@ -233,40 +236,35 @@ function end(X, dir, cab) {
     b.set(1); for (const s of [1, -1]) { f.patch(s * 0.41 - 0.012, s * 0.41 + 0.012, fl, fl + 1.96, 0.006, C.steelDark, M.STEEL); rail(s * 0.47, fl + 0.55, fl + 1.35); } f.patch(-0.42, 0.42, fl + 1.95, fl + 1.98, 0.006, C.steelDark, M.STEEL); b.box(...n4(Xe, Xe + dir * 0.04), 0.27, 0.32, fl + 0.80, fl + 0.94, C.rail, H.POLE); return;
   }
   // ---------------------------------------------------------------- front of the train
-  const bs = (L.bullet ?? 0.46) / 2, wt = fl + wz[1], by = (wi + wo) / 2, bz = wt - bs - 0.045, bo = L.recess ? -0.012 : 0.006;
-  const bx = [[-bs - 0.03, -bs - 0.03], [bs + 0.03, -bs - 0.03], [bs + 0.03, bs + 0.03], [-bs - 0.03, bs + 0.03]], ring = (k, off) => bx.map(([p, q]) => f.P(by + p * k, bz + q * k, off)); b.set(0.8).strip(ring(1, -0.09), ring(1, bo + 0.004), C.black, H.GLOSS); b.strip(ring(1, bo + 0.004), ring(bs / (bs + 0.03), bo), C.black, H.GLOSS); b.set(1); f.patch(by - bs, by + bs, bz - bs, bz + bs, bo, C.black, M.BULLET, 3, 3);
-  if (big) { f.patch(-0.40, 0.40, fl + 1.965, fl + 2.125, 0.004, C.black, H.GLOSS, 2, 2); f.patch(-0.36, 0.36, fl + 1.98, fl + 2.11, 0.010, C.black, M.DEST, 2, 1); }
-  // lamps
-  const lens = (y, z, r, m = H.LENS) => { b.set(1); lampOn(f, y, z, r, m); }, bar2 = (y, z, a, e, m) => { f.patch(y - a - 0.015, y + a + 0.015, z - e - 0.012, z + e + 0.012, 0.006, C.black, H.GLOSS, 2, 1); const F = f.P; for (const q of [-0.5, 0.5]) b.quad(F.call(f, y + (q - 0.5) * a, z - e, 0.011), F.call(f, y + (q + 0.5) * a, z - e, 0.011), F.call(f, y + (q + 0.5) * a, z + e, 0.011), F.call(f, y + (q - 0.5) * a, z + e, 0.011), [1, 0, 0], [1, 0, 0], m, [[(q - 0.5) * a, -e, a, e], [(q + 0.5) * a, -e, a, e], [(q + 0.5) * a, e, a, e], [(q - 0.5) * a, e, a, e]]); };
-  for (const s of [1, -1]) {
-    b.set(1);
-    if (kind === 'ntt') {
-      const lx = hw - (A ? 0.32 : 0.35); if (L.lamps) { const k = L.lamps === 'v' ? 0.085 : 0.05; f.patch(s * lx - 0.23, s * lx + 0.23, fl + 0.08, fl + 0.46, 0.003, C.dark, M.RPAINT, 3, 3); lens(s * (lx + 0.10), fl + 0.27 + k, 0.080); lens(s * (lx - 0.105), fl + 0.27 - k, 0.080); bar2(s * lx, fl + 0.52, 0.15, 0.022, H.LENSR); }
-      else { f.patch(s * lx - 0.23, s * lx + 0.23, fl + 0.06, fl + 0.34, 0.003, C.dark, M.RPAINT, 3, 2); lens(s * lx - 0.105, fl + 0.20, 0.080); lens(s * lx + 0.105, fl + 0.20, 0.080); bar2(s * lx, fl + 0.41, 0.10, 0.026, H.LENSR); }
-      const mz = fl + 1.95; lens(s * (w(mz) - 0.18), mz, 0.040, H.LENSR); rail(s * 0.44, fl + 0.08, fl + 0.72);
-    } else if (kind === 'r62') { const lx = hw - 0.33; f.patch(s * lx - 0.24, s * lx + 0.24, fl + 0.08, fl + 0.36, 0.003, C.steelDark, M.RSTEEL, 3, 2); lens(s * lx - 0.115, fl + 0.22, 0.090); lens(s * lx + 0.115, fl + 0.22, 0.090); lens(s * lx, fl + 0.47, 0.050, H.LENSR); lens(s * (hw - 0.36), fl + 1.93, 0.045, H.LENSR); rail(s * 0.44, fl + 0.06, fl + 0.86); }
-    else if (kind === 'r68') { const lx = hw - 0.36; f.patch(s * lx - 0.13, s * lx + 0.13, fl + 0.05, fl + 0.54, 0.003, C.dark, M.RPAINT, 2, 3); lens(s * lx, fl + 0.18, 0.090); lens(s * lx, fl + 0.41, 0.090); lens(s * lx, fl + 0.64, 0.050, H.LENSR); lens(s * (w(fl + 2.0) - 0.2), fl + 2.0, 0.050, H.LENSR); rail(s * 0.44, fl + 0.06, fl + 0.74); }
-    else if (kind === 'r46') { const lx = hw - 0.38; f.patch(s * lx - 0.25, s * lx + 0.25, fl + 0.10, fl + 0.38, 0.003, C.dark, M.RPAINT, 3, 2); lens(s * lx - 0.115, fl + 0.24, 0.090); lens(s * lx + 0.115, fl + 0.24, 0.090); lens(s * lx, fl + 0.48, 0.045, H.LENSR); lens(s * (w(fl + 2.03) - 0.2), fl + 2.03, 0.050, H.LENSR); rail(s * 0.44, fl + 0.06, fl + 0.72); }
-    else { const lx = hw - 0.42; f.patch(s * lx - 0.26, s * lx + 0.26, fl + 0.13, fl + 0.36, 0.003, C.black, M.RPAINT, 3, 1); bar2(s * lx, fl + 0.29, 0.21, 0.030, H.LENS); bar2(s * lx, fl + 0.20, 0.21, 0.020, H.LENSR); const mz = fl + 2.10; lens(s * Math.min(0.80, w(mz) - 0.12), mz, 0.036, H.LENSR); rail(s * 0.45, fl + 0.10, fl + 0.72); }
-    // wipers: arm and blade
-    const k = s, p0 = f.P(k * (wi + 0.10), fl + wz[0] - 0.03, 0.02), p1 = f.P(k * (wi + 0.22), fl + wz[0] + 0.30, 0.018); b.set(1); b.tube([p0, p1], 0.009, 5, C.black, H.RUBBER); b.tube([f.P(k * (wi + 0.12), fl + wz[0] + 0.08, 0.008), f.P(k * (wi + 0.30), fl + wz[0] + 0.50, 0.008)], 0.007, 4, C.black, H.RUBBER); b.tube([f.P(k * (wi + 0.10), fl + wz[0] - 0.03, -0.01), p0], 0.02, 8, C.black, H.GLOSS, true);
-  }
-  // end door: handle, hinge side, chains or folding gates
-  b.set(1); b.box(f.P(0.31, fl + 0.8)[0], f.P(0.31, fl + 0.8)[0] + 0.035, 0.29, 0.325, fl + 0.72, fl + 0.88, C.rail, H.POLE);
-  const chain = (z, sag) => { const o = []; for (let k = 0; k <= 8; k++) { const t = k / 4 - 1, zz2 = fl + z - sag * (1 - t * t); o.push(f.P(t * 0.44, zz2, 0.07)); } b.tube(o, 0.010, 5, C.chain, H.SPRING); };
-  if (L.gates) for (const s of [1, -1]) { // gates folded against the front, beside the door
-    const O = (y, z) => f.P(s * y, fl + z, 0.045); for (const z of [0.10, 0.42, 0.74]) b.tube([O(0.50, z), O(0.74, z)], 0.011, 5, C.chain, H.POLE); for (let k = 0; k < 3; k++) { const y0 = 0.50 + k * 0.08; b.tube([O(y0, 0.10), O(y0 + 0.08, 0.74)], 0.009, 5, C.chain, H.POLE); b.tube([O(y0 + 0.08, 0.10), O(y0, 0.74)], 0.009, 5, C.chain, H.POLE); }
-  } chain(0.36, 0.05); chain(0.66, 0.05);
-  // number, logo, flag
-  const N = (y, z, k, h = 0.105) => f.digits(y, fl + z, h, 4, 0.004, k), D = (y, z, r, k) => f.patch(y - r, y + r, fl + z - r, fl + z + r, 0.004, decal(k), M.DECAL);
-  if (kind === 'ntt') { N(-(hw * 0.5) - 0.18, 0.56, C.black, 0.09); D(hw * 0.5 + 0.02, 0.60, 0.075, 'mta'); D(0, 0.55, 0.085, 'flag'); } else if (kind === 'r62') { N(-0.14, 0.52, C.black); D(hw * 0.55, 0.70, 0.085, 'mta'); D(-hw * 0.55, 0.70, 0.09, 'flag'); }
-  else if (big) { N(-hw * 0.5 - 0.10, 0.44, C.white, 0.085); D(hw * 0.44, 0.47, 0.07, 'mta'); D(0, 0.38, 0.085, 'flag'); } else { N(-hw * 0.5 - 0.14, kind === 'r68' ? 0.70 : 0.60, C.black); D(hw * 0.5, kind === 'r68' ? 0.74 : 0.64, 0.085, 'mta'); }
-  if (big) for (const s of [1, -1]) for (let k = 0; k < 12; k++) { // blue and gold swept over the side, from the bottom to the roof
-    const top = fl + 1.98, za = zb + ((top - zb) * k) / 12, zc2 = zb + ((top - zb) * (k + 1)) / 12, e = (z) => xe - 0.03 - 0.60 * Math.pow(Math.max(0, 1 - (z - zb) / 2.18), 1.6), y = s * (hw + 0.0035), zm = (za + zc2) / 2; if (zm > fl + 0.90 && zm < fl + 1.64) { b.quad([xe - 0.09, y, za], [xe, y, za], [xe, y, zc2], [xe - 0.09, y, zc2], [0, s, 0], C.blue, H.GLOSS); continue; }
-    b.quad([e(za), y, za], [xe, y, za], [xe, y, zc2], [e(zc2), y, zc2], [0, s, 0], C.blue, H.GLOSS); b.quad([e(za) - 0.05, y, za], [e(za), y, za], [e(zc2), y, zc2], [e(zc2) - 0.05, y, zc2], [0, s, 0], C.gold, H.GLOSS);
+  const lens = (y, z, r, k) => lampOn(f, y, z, r, k === 'w' ? H.LENS : H.LENSR, k === 'w' ? [0.30, 0.31, 0.32] : [0.62, 0.64, 0.66], k === 'd' ? 1 : 0);
+  if (FR.roll) { const [y, z, s] = FR.roll, o = big ? -0.006 : -0.016; b.set(1); f.patch(y - s, y + s, fl + z - s, fl + z + s, o, C.black, M.BULLET, 3, 3); if (!big) { const w0 = FR.win[1] ?? FR.win[0], y0 = Math.max(...FR.win.map((q) => q[0])); f.patch(y0 + 0.012, w0[1] > 0 ? w0[1] - 0.012 : -w0[0] - 0.012, fl + w0[2] + 0.012, fl + w0[3] - 0.012, -0.024, C.black, M.PAINT, 3, 3); } }
+  if (FR.led) { const [z, s] = FR.led; b.set(1); f.patch(-s - 0.035, s + 0.035, fl + z - s - 0.03, fl + z + s + 0.03, 0.004, [0.09, 0.09, 0.095], M.RPAINT, 2, 1); f.patch(-s, s, fl + z - s, fl + z + s, 0.010, [0, 0, 1], M.BULLET, 2, 2); }
+  if (FR.dest) { const [z, y, e] = FR.dest; f.patch(-y - 0.03, y + 0.03, fl + z - e - 0.025, fl + z + e + 0.025, 0.004, C.black, M.RPAINT, 3, 1); f.patch(-y, y, fl + z - e, fl + z + e, 0.010, C.black, M.DEST, 3, 1); }
+  for (const [y, z, r, k] of FR.lamps) lens(y, fl + z, r, k);
+  if (big) for (const s of [1, -1]) for (let k = 0; k < 6; k++) { const q = (k - 2.5) * 0.085; lampOn(f, s * (1.0 - 0.625 * q), fl + 0.42 - 0.78 * q, 0.026, H.LENS, [0.05, 0.05, 0.055]); lampOn(f, s * (1.055 - 0.625 * q), fl + 0.376 - 0.78 * q, 0.013, H.LENSR, [0.05, 0.05, 0.055]); }
+  const n8 = (o) => { b.set(1); if (FR.flag) { const [y, z, w2] = FR.flag; f.patch(y - w2, y + w2, fl + z - w2, fl + z + w2, o, decal('flag'), M.DECAL, 2, 1); } if (FR.logo) { const [y, z, r] = FR.logo; f.patch(y - r, y + r, fl + z - r, fl + z + r, o, [0.93, 0.94, 0.94], H.DISC, 2, 2); f.patch(y - r * 0.68, y + r * 0.12, fl + z - r * 0.02, fl + z + r * 0.78, o + 0.004, decal('mta'), M.DECAL); } if (FR.num) { const [y, z, h] = FR.num; f.digits(y, fl + z, h, 3, o, C.white); } }; n8(FR.roll || FR.led ? 0.005 : -0.014);
+  if (!FR.roll && !FR.led && !FR.dest) f.patch(FR.win[0][0] + 0.012, FR.win[0][1] - 0.012, fl + FR.win[0][2] + 0.012, fl + FR.win[0][3] - 0.012, -0.022, C.black, M.PAINT, 3, 3);
+  if (big) f.patch(-0.07, 0.07, fl + 0.20, fl + 0.34, 0.006, decal('mta'), M.DECAL);
+  // raised surround of the end door, hand rails and hinges
+  if (FR.frame) { const [q, z1] = FR.frame, pth = [[-q, 0.0], [-q, z1 - 0.09], [-q + 0.03, z1 - 0.025], [-q + 0.10, z1], [q - 0.10, z1], [q - 0.03, z1 - 0.025], [q, z1 - 0.09], [q, 0.0]]; b.tube(pth.flatMap(([y, z], i) => (i === 1 ? [[y, z * 0.35], [y, z * 0.7], [y, z]] : i === 7 ? [[y, z1 * 0.7], [y, z1 * 0.35], [y, z]] : [[y, z]])).map(([y, z]) => f.P(y, fl + z, 0.004)), 0.022, 6, S, M.PAINT); }
+  const hr = FR.frame ? FR.frame[0] + 0.035 : 0.47; for (const s of [1, -1]) { b.set(1); rail(s * hr, fl + 0.24, fl + 0.72, 0.045, 0.010); rail(s * hr, fl + 1.0, fl + 1.52, 0.045, 0.010); if (FR.step === 'full' && FR.led) rail(s * (hw - 0.10), fl + 0.95, fl + 1.75, 0.035, 0.010); }
+  // wiper in front of the operator, hanging from above
+  { const [y, z] = FR.wiper, w0 = FR.win[0], zt = Math.min(fl + z, Ht - 0.25); b.set(1); b.tube([f.P(y, zt, 0.012), f.P(y + 0.03, zt - 0.05, 0.03), f.P(y + 0.17, fl + (w0[2] + w0[3]) / 2 + 0.06, 0.014)], 0.010, 5, C.black, H.RUBBER); b.tube([f.P(y + 0.10, zt - 0.16, 0.007), f.P(y + 0.23, fl + w0[2] + 0.30, 0.007)], 0.008, 4, C.black, H.RUBBER); b.tube([f.P(y, zt, -0.01), f.P(y, zt, 0.02)], 0.022, 8, C.black, H.GLOSS, true); }
+  // rubber straps across the door, meeting in the middle
+  b.set(1); b.box(f.P(0.30, fl + 0.8)[0], f.P(0.30, fl + 0.8)[0] + 0.03, 0.29, 0.32, fl + 0.78, fl + 0.92, C.rail, H.POLE);
+  const strap = [0.62, 0.92, 1.24]; for (const z of strap) { const o = []; for (let k = -4; k <= 4; k++) { const q = k / 4; o.push(f.P(q * (hr - 0.02), fl + z - 0.30 * (1 - Math.abs(q)) - 0.03 * Math.sin(Math.PI * Math.abs(q)), 0.035 + 0.05 * (1 - q * q))); } b.tube(o, 0.011, 5, [0.17, 0.17, 0.175], H.RUBBER); }
+  b.tube([f.P(0, fl + strap[0] - 0.31, 0.085), f.P(0, fl + strap[2] - 0.29, 0.085)], 0.010, 5, [0.17, 0.17, 0.175], H.RUBBER);
+  if (FR.gates) for (const s of [1, -1]) { // folding gates tied back beside the door
+    const O = (y, z) => f.P(s * y, fl + z, 0.06); for (const z of [0.06, 0.46, 0.88]) b.tube([O(0.84, z), O(1.24, z)], 0.013, 5, C.steelDark, H.POLE); for (let k = 0; k < 5; k++) { const y0 = 0.84 + k * 0.10; b.tube([O(y0, 0.06), O(y0, 0.88)], 0.010, 5, C.steelDark, H.POLE); if (k < 4) { b.tube([O(y0, 0.10), O(y0 + 0.10, 0.46)], 0.007, 4, C.steelDark, H.POLE); b.tube([O(y0 + 0.10, 0.46), O(y0, 0.86)], 0.007, 4, C.steelDark, H.POLE); } }
   }
 }
-function ridge(b, f, aw, z, h, dir, X, col, mat) { // one rib of the anticlimber, following the curve of the front
-  const n = 8, P = (t, off) => { const y = t * aw; return [f.f(y, z) + dir * off, y]; };
-  for (let i = 0; i < n; i++) { const t0 = -1 + (2 * i) / n, t1 = -1 + (2 * (i + 1)) / n, a = P(t0, 0.10), c = P(t1, 0.10), e = P(t0, -0.06), g = P(t1, -0.06); b.quad([...a, z], [...c, z], [...c, z + h], [...a, z + h], [dir, 0, 0], col, mat); b.quad([...e, z + h], [...g, z + h], [...c, z + h], [...a, z + h], [0, 0, 1], col, mat); b.quad([...e, z], [...g, z], [...c, z], [...a, z], [0, 0, -1], col, mat); }
+function ridge(b, f, aw, z, h, dir, X, col, mat, out = 0.11) { // one rib of the anticlimber with a rounded nose, following the curve of the front
+  const n = 8, m = z + h / 2, Q = [[-0.03, z], [out - h * 0.3, z], [out, z + h * 0.3], [out, z + h * 0.7], [out - h * 0.3, z + h], [-0.03, z + h]], P = (t, [o, zz]) => { const y = t * aw; return [f.f(y, m) + dir * o, y, zz]; };
+  for (let i = 0; i < n; i++) { const t0 = -1 + (2 * i) / n, t1 = -1 + (2 * (i + 1)) / n; for (let k = 0; k < 5; k++) b.quad(P(t0, Q[k]), P(t1, Q[k]), P(t1, Q[k + 1]), P(t0, Q[k + 1]), k === 0 ? [0, 0, -1] : k === 4 ? [0, 0, 1] : [dir, 0, k - 2], col, mat); }
+  for (const t of [-1, 1]) { b.quad(P(t, Q[0]), P(t, Q[1]), P(t, Q[4]), P(t, Q[5]), [0, t, 0], col, mat); b.quad(P(t, Q[1]), P(t, Q[2]), P(t, Q[3]), P(t, Q[4]), [0, t, 0], col, mat); }
+}
+function pod(f, y, z, a, e, r, rim, fill, mat = H.GLOSS) { // lamp housing: raised rim around a dark plate
+  const { b } = f, O = (k, off) => rrect(y - a - k, y + a + k, z - e - k, z + e + k, Math.max(0.01, r + k), 3).map(([p, q]) => f.P(p, q, off));
+  b.strip(O(0.016, 0.001), O(0.010, 0.014), rim, mat); b.strip(O(0.010, 0.014), O(0, 0.013), rim, mat); b.strip(O(0, 0.013), O(-0.008, 0.003), fill, H.GLOSS);
+  const c = f.P(y, z, 0.003), I = O(-0.008, 0.003), n = I.length; for (let k = 0; k < n; k += 2) b.quad(c, I[k], I[(k + 1) % n], I[(k + 2) % n], [f.dir, 0, 0], fill, H.GLOSS);
 }

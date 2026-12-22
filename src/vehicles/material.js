@@ -3,6 +3,7 @@
 //   iC: line colour + share underground             iD: bullet layer, text layer, vehicle number, livery / seed
 import * as THREE from 'three';
 import { M, DIGIT0 } from './ids.js';
+import { FRONT_GLSL } from './fronts.js';
 
 export { M };
 const VERT = /* glsl */`
@@ -29,7 +30,7 @@ varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vLE; varying vec
 flat varying int vMat; flat varying vec4 vC; flat varying vec4 vD; flat varying float vFlags;
 uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime;
 uniform vec4 uBox;      // interior: half width, floor z, ceiling z, half length
-uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uBus, uLen, uXoff;
+uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uBus, uLen, uXoff; uniform int uFace;
 uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
@@ -42,6 +43,8 @@ vec3 envCol(vec3 r) { // sky, a dim skyline and the ground, as seen in shiny thi
   vec3 low = uGround * 0.20 + uSun * 0.035;
   return mix(mix(low, sky, smoothstep(-0.05, 0.28, r.z)), vec3(0.055, 0.049, 0.041), TUN);
 }
+float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
+${FRONT_GLSL}
 vec3 busPaint(vec3 p, vec3 n) {
   vec3 blue = lin(vec3(0.055, 0.255, 0.60)), lblue = lin(vec3(0.36, 0.70, 0.90)), yel = lin(vec3(0.985, 0.72, 0.09)), wht = lin(vec3(0.93, 0.94, 0.94));
   float x = p.x + uXoff, liv = vD.w;
@@ -76,6 +79,8 @@ void main() {
   float glow = 0.0; // for the baked far versions
   float ends = max(bit(1.0), bit(2.0));
   if (m == ${M.STEEL}) steel = 1.0;
+  else if (m == ${M.FRONT}) { float ro, gr; vec4 f = frontPaint(vec2(vL.y, vL.z - uBox.y), uBox.x, uFace, col, ro, gr); col = f.rgb * (1.0 - 0.7 * gr); steel = f.a * (1.0 - gr); gloss = ro < 0.2 ? 0.05 : 0.04; }
+  else if (m == ${M.RDISC}) { if (length(uv) > hs.x) discard; gloss = 0.08; }
   else if (m == ${M.ROOF}) { steel = 0.35; float f = vL.x / 0.45, w = fwidth(f); col *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.08 + w, abs(fract(f) - 0.5))) * (1.0 - smoothstep(0.2, 0.6, w)); }
   else if (m == ${M.FLUTE}) {
     steel = 1.0; float f = vL.z / 0.052, w = fwidth(f), k = 1.0 - smoothstep(0.15, 0.55, w), a = f * 2.0 * PI;
@@ -90,7 +95,7 @@ void main() {
     float d = sdRR(uv, hs, min(hs.x, hs.y) * vCol.r); if (d > 0.0) discard;
     float core = smoothstep(0.0, -min(hs.x, hs.y) * 0.7, d);
     if (m == ${M.HEAD}) { float on = bit(1.0); col = mix(vec3(0.02), vec3(0.42), core); emit = on * vec3(1.0, 0.97, 0.90) * (0.5 + 2.2 * core); }
-    else if (m == ${M.TAIL}) { col = vec3(0.22, 0.012, 0.012); emit = bit(2.0) * vec3(1.0, 0.03, 0.02) * (0.35 + 1.2 * core); }
+    else if (m == ${M.TAIL}) { col = vCol.g > 0.5 ? vec3(0.05, 0.055, 0.055) : vec3(0.22, 0.012, 0.012); emit = bit(2.0) * vec3(1.0, 0.03, 0.02) * (0.35 + 1.2 * core); }
     else { col = vec3(0.65, 0.22, 0.02); emit = col * night * 0.7; }
     gloss = 0.2;
   }
@@ -102,11 +107,12 @@ void main() {
     if (abs(qq.x - 0.5) > 0.5 / 1.12 || abs(qq.y - 0.5) > 0.5 / 1.12) b.a = 0.0;
     b.a *= mix(1.0, ends, uLed);
     col = mix(vec3(0.008), b.rgb, b.a * (1.0 - uLed)); emit = b.rgb * b.a * mix(0.55 * night, 1.25 * dots, uLed); gloss = 0.05;
+    if (vCol.b > 0.5) { vec4 o = texture(uBullets, vec3((qq - 0.5) * 1.22 + 0.5, vD.x)); col = vec3(0.008); emit = vec3(1.0, 0.05, 0.03) * max(step(0.5, b.a) * (1.0 - step(0.5, o.a)), step(0.5, b.a) * step(0.34, distance(b.rgb, vC.rgb))) * ends * 1.5; }
   }
   else if (m == ${M.SIDESIGN}) {
     float d = sdRR(uv, hs, 0.02); if (d > 0.0) discard;
     float bw = hs.y * 2.0, xx = uv.x + hs.x; col = vec3(0.008); vec3 e = vec3(0.0); float a = 0.0;
-    if (xx < bw) { vec2 q = vec2(xx / bw, uv.y / bw + 0.5); vec4 b = texture(uBullets, vec3((q - 0.5) * 1.15 + 0.5, vD.x)); if (max(abs(q.x - 0.5), abs(q.y - 0.5)) > 0.43) b.a = 0.0; e = b.rgb; a = b.a; }
+    if (xx < bw) { vec2 q = vec2(xx / bw, uv.y / bw + 0.5); vec4 b = texture(uBullets, vec3((q - 0.5) * 1.15 + 0.5, vD.x)); if (max(abs(q.x - 0.5), abs(q.y - 0.5)) > 0.43) b.a = 0.0; e = b.rgb; a = b.a; if (uLed > 0.5 && uSign.b < 0.5) { a *= step(0.34, distance(b.rgb, vC.rgb)); e = uSign; } }
     else { vec2 q = vec2((xx - bw) / (hs.x * 2.0 - bw), uv.y / bw + 0.5); q.y = (q.y - 0.5) * 1.35 + 0.5; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : texture(uText, vec3(q, vD.y)).r;
       vec2 g = fract(q * vec2(256.0, 24.0)) - 0.5; float w = fwidth(q.y * 24.0); t *= mix(1.0, mix(1.0 - smoothstep(0.35, 0.6, length(g)), 0.7, smoothstep(0.15, 0.5, w)), uLed); e = uSign; a = t; }
     col = mix(col, e, a * (1.0 - uLed)); emit = e * a * mix(0.6 * night, 1.2, uLed);
@@ -119,7 +125,7 @@ void main() {
   else if (m == ${M.DECAL}) { vec2 q = uv / hs * 0.5 + 0.5; vec4 b = texture(uBullets, vec3(q, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vCol.g > 0.5 ? lin(vec3(vCol.b)) : b.rgb; gloss = 0.1; }
   else if (m == ${M.NUMBER}) { // hs.x = number of digits
     if (vD.z < 0.5) discard; float i = floor(uv.x), dv = pow(10.0, hs.x - 1.0 - i); if (vD.z < dv) discard; float dg = floor(mod(floor(vD.z / dv + 0.001), 10.0));
-    vec2 q = vec2((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y); vec4 b = texture(uBullets, vec3(q, ${DIGIT0}.0 + dg)); if (b.a < 0.5) discard;
+    vec2 q = vec2((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y); vec4 b = textureLod(uBullets, vec3(q, ${DIGIT0}.0 + dg), max(0.0, log2(fwidth(uv.y) * 128.0) - 0.6)); if (b.a < 0.42) discard;
     if (uBus > 0.5 && hs.y > 0.5) { float nl = 1.0 - mod(vD.w, 2.0); col = mix(vec3(0.02), vec3(0.9), nl); }
   }
   else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
@@ -169,7 +175,7 @@ void main() {
     c = col * light;
     if (steel > 0.0) { // brushed stainless: half diffuse, half blurred reflection
       vec3 rb = normalize(R + n * 0.55);
-      vec3 st = col * (light * 0.62 + envCol(rb) * 1.05) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.16 * col;
+      vec3 e = mix(envCol(rb), mix(mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, rb.z)), vec3(0.075, 0.068, 0.058), TUN), smoothstep(0.5, 0.0, abs(rb.z))); e = mix(e, vec3(dot(e, vec3(0.30, 0.55, 0.15))), 0.62); vec3 st = col * (light * 0.32 + e * 0.92) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.08 * col;
       #ifdef GHOST
         st = mix(st, col * light * 1.35, ug);
       #endif
@@ -213,7 +219,7 @@ const col3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r
 // look: { box:[hw, floor, ceil, hl], seatA, seatB, sign, led, bus, len, xoff }
 export function classUniforms(shared, look) {
   return { ...shared, uBox: { value: new THREE.Vector4(...look.box) }, uSeatA: { value: col3(look.seatA) }, uSeatB: { value: col3(look.seatB) }, uSign: { value: col3(look.sign ?? '#ffffff') },
-    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null } };
+    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 } };
 }
 export function vehicleMaterial(uniforms, mode) {
   const ghost = mode === 'ghost', bake = mode === 'bake';
