@@ -1,15 +1,20 @@
 // MTA buses. Same frame as the trains (x forward, y left, z up), z = 0 is the road, origin = middle of the bus.
 // The paint (2016 blue / light blue / yellow, older white with blue stripe, Select Bus Service wrap) is done in the shader.
 import { Builder, Face, halfSection, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
-import { M } from './material.js';
+import { M } from './ids.js';
 import { busModel } from './fleet.js';
-import { layerOf } from './signs.js';
+import { layerOf } from './ids.js';
 
 const K = { black: rgb('#0c0d0f'), dark: rgb('#1c1e21'), tyre: rgb('#17181a'), hub: rgb('#9da2a6'), roof: rgb('#d9dcdd'), bumper: rgb('#202225'), grey: rgb('#8d9296'), white: rgb('#e8ebec') };
 const FRONT = [1, 0, 0], REAR = [0, 1, 0], SIDE = [0, 0, 0]; // paint zones for the shader
 const glass = (r = 0.12, outside = 0) => [0.5, r, outside];
 const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mono ?? 0];
 
+// Read through web search summaries only (December 2026), [m] = from general knowledge, worth checking against photos:
+//   livery since 2016: navy front and sides, light blue and yellow wave, yellow back; before: white with a blue stripe; SBS: light blue and white
+//   wrap below the windows (en.wikipedia.org, MTA Regional Bus Operations)
+//   Nova LFS: sloping front, windshield in one piece, lamps moved to the outer edges in 2008 (cptdb.ca wiki "Nova Bus LFS" and pages found with it)
+//   bike racks: see RACKS in fleet.js. Two-piece windshield of the Xcelsior, NG Orion and coaches, lamp shapes, roof units, exact curves of the wave: [m]
 // measurements per body; positions along x are given from the front bumper
 export const SHAPES = {
   xcelsior: { w: 2.59, h: 3.02, skirt: 0.32, sill: 1.16, top: 2.36, axles: [2.25, 9.45], doors: [[0.62, 1.68], [5.9, 7.15]], lean: 0.30, plan: 0.20, e: 0.42, ws: [0.98, 2.42], sign: [2.47, 2.80], pane: 1.42, r: 0.485, front: 'xc' },
@@ -139,7 +144,7 @@ function busFront(b, s, m, at, sec, xf) {
   f.shape(rows, 0.009, K.black, M.PAINT, 14);
   // windshield
   const g = (y0, y1, z0, z1, r) => f.patch(y0, y1, z0, z1, 0.016, glass(r), M.WINDSHIELD, 5, 5), q = hw - 0.09;
-  if (kind === 'lfs' || kind === 'coach') { g(-q, -0.012, w0, w1, 0.16); g(0.012, q, w0, w1, 0.16); } else if (kind === 'orion') { g(-q, -0.02, w0, w1, 0.10); g(0.02, q, w0, w1, 0.10); } else { g(-q, -0.03, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); g(0.03, q, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); }
+  if (kind === 'lfs') f.patch(-q, q, w0, w1, 0.016, glass(0.16), M.WINDSHIELD, 12, 5); else if (kind === 'coach') { g(-q, -0.012, w0, w1, 0.16); g(0.012, q, w0, w1, 0.16); } else if (kind === 'orion') { g(-q, -0.02, w0, w1, 0.10); g(0.02, q, w0, w1, 0.10); } else { g(-q, -0.03, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); g(0.03, q, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); }
   for (const t of [-0.55, 0.35]) f.shape([[w0 + 0.02, t * hw - 0.012, t * hw + 0.012], [w0 + 0.62, t * hw + 0.33, t * hw + 0.345]], 0.03, K.black, M.PAINT, 1); // wipers
   // destination sign
   const sw = Math.min(1.02, w(s1) - 0.16); f.patch(-sw, sw, s0, s1, 0.018, K.black, M.DEST, 10, 2);

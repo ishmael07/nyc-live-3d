@@ -1,10 +1,10 @@
 // Close-up buses: open windows and doors, furnished interior, wheels in real arches, lamps, mirrors, bellows. Measurements from buses.js.
 import { Face, halfSection, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
 import { HB, skinCut, faceWindow, lampOn } from './hero-geom.js';
-import { M } from './material.js';
-import { H, KIND } from './hero-material.js';
+import { M } from './ids.js';
+import { H, KIND } from './ids.js';
 import { busModel } from './fleet.js';
-import { layerOf } from './signs.js';
+import { layerOf } from './ids.js';
 import { SHAPES, ARTIC, articJoint } from './buses.js';
 
 const C = { black: rgb('#0b0c0e'), dark: rgb('#1c1e21'), under: rgb('#232528'), roof: rgb('#d9dcdd'), bumper: rgb('#1d1f22'), grey: rgb('#8d9296'), wall: rgb('#c9ccce'), wall2: rgb('#7f868c'), white: rgb('#e8ebec'), rim: rgb('#c2c6c9'), yellow: rgb('#f2c21d'), floor: rgb('#3a3d42'), fold: rgb('#4b4f53'), pad: rgb('#23262a') };
@@ -40,7 +40,7 @@ export function buildHeroBus(id, part = 'front') {
       const x = h.arch, y = side * hw, n = 18, arc = [], out = [], fix = (px, pz) => { const u = Math.max(Math.abs(px) / (archR + 0.02), pz / (archR + 0.03), 1e-3); return [px / u, pz / u]; }; for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI, c = Math.cos(t), e = Math.sin(t); arc.push([x + archR * c, za + archR * e]); const [ox, oz] = fix(c, e); out.push([x + ox, za + oz]); }
       arc.unshift([x + archR, s.skirt]); out.unshift([h.x1, s.skirt]); arc.push([x - archR, s.skirt]); out.push([h.x0, s.skirt]);
       const P = (o, yy, r = 1) => o.map(([px, pz]) => [x + (px - x) * r, yy, pz > s.skirt ? za + (pz - za) * r : pz]); b.set(1).strip(P(out, y), P(arc, y), SIDE, M.BUS, false); b.strip(P(arc, y + side * 0.004), P(arc, y + side * 0.004, 0.965), C.black, H.RUBBER, false); b.set(0.5).strip(P(arc, y, 0.965), P(arc, side * (hw - 0.44), 0.965), C.under, H.CAST, false); b.set(0.3).panel(side, hw - 0.44, x - archR, x + archR, s.skirt - 0.05, archTop, C.under, H.CAST);
-      const R = s.r, rear = x < 0 || (part === 'rear'), Y = (a) => side * (hw - 0.03 - a), rr = R * 0.60; b.set(0.9, KIND.WHEEL, x, R);
+      const R = s.r, rear = !hasFront || x !== ax[0], Y = (a) => side * (hw - 0.03 - a), rr = R * 0.60; b.set(0.9, rear ? KIND.WHEEL : KIND.STEER, x, R);
       b.lathe(x, R, [[R * 0.96, Y(0.30)], [R, Y(0.26)], [R, Y(0.03)], [R * 0.965, Y(0.006)], [R * 0.80, Y(0.0)], [rr + 0.01, Y(0.022)]], 28, C.black, H.TYRE, R);
       b.lathe(x, R, rear ? [[rr + 0.012, Y(0.018)], [rr - 0.01, Y(0.022)], [rr - 0.02, Y(0.12)], [0.15, Y(0.14)], [0.13, Y(0.02)], [0.08, Y(-0.01)], [0, Y(-0.015)]] : [[rr + 0.012, Y(0.018)], [rr - 0.01, Y(0.022)], [rr - 0.03, Y(0.06)], [0.17, Y(0.015)], [0.10, Y(0.01)], [0.085, Y(-0.02)], [0, Y(-0.03)]], 28, C.rim, H.RIM, R);
       for (let q = 0; q < 10; q++) { const t = (q / 10) * 2 * Math.PI, e = 0.135 + (rear ? 0.03 : 0), px = x + e * Math.cos(t), pz = R + e * Math.sin(t), y0 = Y(rear ? 0.14 : 0.03), y1 = Y(rear ? 0.10 : -0.005); b.box(px - 0.012, px + 0.012, Math.min(y0, y1), Math.max(y0, y1), pz - 0.012, pz + 0.012, C.grey, H.RIM); }
@@ -119,11 +119,11 @@ function inside_(b, o) {
 function front(b, g, s, m, at, sec, xf) {
   const hw = s.w / 2, X = at(0) - 0.03, kind = s.front, Ht = s.h, coach = !!s.floor, round = kind === 'lf' || kind === 'mci';
   const f = new Face(b, { f: (y, z) => X - s.lean * lean(z, 0.75, Ht, kind === 'lfs' ? 1.5 : 1.25) - s.plan * Math.pow(Math.min(1, Math.abs(y) / hw), kind === 'lfs' ? 2.6 : 3.4) - 0.04 * lean(1.2 - z, 0, 0.9, 1), dir: 1, sec, zb: s.skirt, zt: Ht }), w = (z) => halfWidthAt(sec, z) * 0.985;
-  const [w0, w1] = s.ws, [s0, s1] = s.sign, q = hw - 0.13, gap = kind === 'lfs' || kind === 'coach' ? 0.012 : 0.03, H1 = [{ y0: gap, y1: q, z0: w0, z1: w1 }, { y0: -q, y1: -gap, z0: w0, z1: w1 }], zA = w0 - 0.05, zB = Math.min(Ht - 0.08, s1 + 0.07);
+  const [w0, w1] = s.ws, [s0, s1] = s.sign, q = hw - 0.13, gap = kind === 'lfs' || kind === 'coach' ? 0.012 : 0.03, one = kind === 'lfs', H1 = one ? [{ y0: -q, y1: q, z0: w0, z1: w1 }] : [{ y0: gap, y1: q, z0: w0, z1: w1 }, { y0: -q, y1: -gap, z0: w0, z1: w1 }], zA = w0 - 0.05, zB = Math.min(Ht - 0.08, s1 + 0.07);
   const ys = [0, gap, 0.2, 0.42, 0.64, 0.84, 1.0, q, hw - 0.055, hw], zs = [s.skirt, 0.5, 0.7, 0.85, zA, w0, ...[0.2, 0.4, 0.6, 0.8].map((t) => w0 + (w1 - w0) * t), w1, s0, s1, zB]; for (const p of sec) if (p[1] > w1 - 0.3) zs.push(p[1]);
   let zz = [...new Set(zs.map((z) => +z.toFixed(3)))].sort((a, e) => a - e).filter((z) => z <= Ht); zz = zz.filter((z, i) => i === 0 || z - zz[i - 1] > 0.012 || z === w0 || z === w1); for (const h of H1) { h.y0 = +h.y0.toFixed(4); h.y1 = +h.y1.toFixed(4); }
   b.set(1); skinCut(f, ys, zz, H1, (y, z) => (z > zA && z < zB && Math.abs(y) < hw - 0.055 ? { col: C.black, mat: H.GLOSS } : { col: FRONT, mat: M.BUS }), () => ({ col: SIDE, mat: M.BUS }), xf);
-  for (const h of H1) faceWindow(f, g, h, round ? 0.18 : 0.07, 0.72, C.black, H.GLOSS, 0.012, 0.012);
+  for (const h of H1) faceWindow(f, g, h, round ? 0.18 : one ? 0.12 : 0.07, 0.72, C.black, H.GLOSS, 0.012, 0.012, one ? 12 : 4); // the Nova LFS has a windshield in one piece
   const PL = H.PLASTIC, tubeOn = (pts, off, r, col, mat) => b.tube(pts.map(([y, z]) => f.P(y, z, off)), r, 6, col, mat);
   for (const t of [-1, 1]) { const y0 = t < 0 ? -0.62 : 0.30, y1 = y0 + 0.38; tubeOn([[y0, w0 - 0.02], [(y0 + y1) / 2, w0 + 0.30], [y1 - 0.02, w0 + 0.50]], 0.025, 0.010, C.black, PL); tubeOn([[y1 - 0.30, w0 + 0.12], [y1 + 0.10, w0 + 0.74]], 0.010, 0.009, C.black, H.RUBBER); }
   const sw = Math.min(1.02, w(s1) - 0.16); f.patch(-sw, sw, s0, s1, 0.004, C.black, M.DEST, 10, 2);
@@ -139,6 +139,12 @@ function front(b, g, s, m, at, sec, xf) {
     small(t * 0.95 * (w(Ht - 0.12) - 0.08), Ht - 0.12, 0.05, 0.014, H.LENSA);
     const zm = coach ? 2.25 : 1.92, p = f.P(t * (hw - 0.12), coach ? 2.95 : 2.42), xm = p[0] + 0.30, ym = t * (hw + 0.17), arm = [p, [p[0] + 0.18, t * (hw + 0.02), p[2] + 0.05], [xm, ym, p[2] - 0.02], [xm, ym, zm + 0.18]]; b.tube(arm, 0.018, 7, C.black, PL); b.bbox(xm - 0.055, xm + 0.075, ym - 0.125, ym + 0.125, zm - 0.24, zm + 0.22, C.black, H.GLOSS, 0.03);
     for (const [za, zb] of [[-0.05, 0.20], [-0.215, -0.07]]) b.quad([xm - 0.059, ym - 0.10, zm + za], [xm - 0.059, ym + 0.10, zm + za], [xm - 0.059, ym + 0.10, zm + zb], [xm - 0.059, ym - 0.10, zm + zb], [-1, 0, 0], C.white, H.MIRROR);
+  }
+  if (!coach) { // bike rack for two, folded up against the front; shown on routes that have it
+    const x0 = X + 0.10, x1 = X + 0.24, z0 = s.skirt + 0.20, z1 = z0 + 0.74, R = 0.016, st = C.grey, t = (p) => b.tube(p, R, 6, st, H.POLE); b.set(1, KIND.RACK);
+    for (const y of [-0.62, -0.21, 0.21, 0.62]) t([[x0, y, z0], [x1 - 0.03, y, z0 + 0.05], [x1, y, z1]]); for (const [z, x] of [[z0, x0], [z1, x1], [z0 + 0.36, x1 - 0.02]]) t([[x, -0.66, z], [x, 0.66, z]]);
+    for (const y of [-0.42, 0.42]) { b.bbox(x1 - 0.015, x1 + 0.02, y - 0.055, y + 0.055, z0 + 0.10, z1 - 0.06, C.dark, H.PLASTIC, 0.01); b.tube([[x1 + 0.03, y - 0.10, z0 + 0.12], [x1 + 0.05, y - 0.10, z0 + 0.55], [x1 + 0.03, y - 0.02, z0 + 0.60]], 0.012, 6, C.yellow, H.GLOSS); }
+    for (const y of [-0.35, 0.35]) b.bbox(X - 0.02, x0 + 0.03, y - 0.03, y + 0.03, z0 - 0.05, z0 + 0.03, C.dark, H.CAST, 0.01); b.set(1);
   }
   for (const y of [-0.15, 0, 0.15]) small(y, Math.min(Ht - 0.07, s1 + 0.10), 0.03, 0.012, H.LENSA);
   f.patch(-0.13, 0.13, 0.70, 0.96, 0.004, decal('mta'), M.DECAL, 2, 2); f.digits(-0.62, w0 - 0.24, 0.12, 4, 0.004, C.black, 1);

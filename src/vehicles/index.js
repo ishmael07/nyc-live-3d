@@ -1,13 +1,16 @@
-// All trains and buses on the map: instanced, culled by hand, two levels of detail, a see-through pass for tunnels.
+// All trains and buses on the map: instanced, culled by hand, three levels of detail, a see-through pass for tunnels.
+// Nothing here blocks: meshes are built in a worker, shaders are compiled ahead, textures go up one per frame.
 import * as THREE from 'three';
 import { sharedUniforms, setEnv, classUniforms, vehicleMaterial } from './material.js';
+import { heroUniforms, heroMaterial, noiseTexture } from './hero-material.js';
 import { bulletTexture, TextAtlas, routeLayer, LINE_NAME } from './signs.js';
-import { buildCar, trainLook } from './trains.js';
-import { buildBus, busLook, articJoint, busShape } from './buses.js';
-import { bakeTrain, bakeBus, farTrain, farBus } from './far.js';
-import { CAR_CLASSES, carClass, consist, busModel, busModelFor, hash } from './fleet.js';
+import { trainLook } from './trains.js';
+import { busLook, articJoint, busShape } from './buses.js';
+import { bakeTrain, bakeBus, bakeMaterial, farTrain, farBus } from './far.js';
+import { carClass, consist, busModel, busModelFor, hasBikeRack } from './fleet.js';
 import { shadowTexture, carNumber, busText } from './showcase.js';
-import { heroTrain, heroBus, HERO_ATTR, Motion } from './hero.js';
+import { heroTrain, heroBus, HERO_ATTR } from './hero.js';
+import { requestModel, toGeometry } from './models.js';
 
 export { createShowcase } from './showcase.js';
 export * from './fleet.js';
@@ -20,9 +23,12 @@ export function vehicleScale(zoom) {
 export const MIN_ZOOM = 12.8;
 
 const ATTR = ['iA', 'iB', 'iC', 'iD'], BASE = ['position', 'normal', 'aCol', 'aUv'];
+// upload only the used part of an instance buffer, reusing one range object
+function steady(ib) { const r = { start: 0, count: 0 }; ib.updateRanges.push(r); ib.clearUpdateRanges = () => {}; ib.range = r; }
+function touch(ib, n) { ib.range.count = n; ib.needsUpdate = true; }
 class Bucket { // one draw call
   constructor(geo, mat, group, order) {
-    this.n = 0; this.cap = 0; this.max = 0;
+    this.n = 0; this.cap = 0;
     this.geo = new THREE.InstancedBufferGeometry(); this.geo.index = geo.index; for (const k of BASE) this.geo.setAttribute(k, geo.attributes[k]);
     this.tris = geo.index.count / 3;
     this.grow(16);
@@ -30,16 +36,12 @@ class Bucket { // one draw call
   }
   grow(cap) {
     const old = this.arr; this.arr = new Float32Array(cap * 16); if (old) this.arr.set(old); this.cap = cap;
-    const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, 16, 1); ib.setUsage(THREE.DynamicDrawUsage);
+    const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, 16, 1); ib.setUsage(THREE.DynamicDrawUsage); steady(ib);
     if (old) this.geo.dispose(); // free the old GPU buffers (shared ones are uploaded again)
     ATTR.forEach((k, i) => this.geo.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
   }
-  slot() { if (this.n === this.cap) this.grow(this.cap * 2); return this.n++ * 16; }
-  flush() {
-    const n = this.n; this.mesh.visible = n > 0; this.geo.instanceCount = n; this.n = 0; this.max = n;
-    if (n) { this.ib.clearUpdateRanges(); this.ib.addUpdateRange(0, n * 16); this.ib.needsUpdate = true; }
-    return n;
-  }
+  add(src) { if (this.n === this.cap) this.grow(this.cap * 2); this.arr.set(src, this.n++ * 16); }
+  flush() { const n = this.n; this.mesh.visible = n > 0; this.geo.instanceCount = n; this.n = 0; if (n) touch(this.ib, n * 16); return n; }
 }
 // near + far version of one body, each also as see-through copy
 class Body {
@@ -50,61 +52,127 @@ class Body {
 // close-up model: solid pass + glass pass sharing one instance buffer (20 floats)
 class HeroBody {
   constructor(h, group) {
-    this.n = 0; this.cap = 16; this.arr = new Float32Array(16 * 20); this.tris = h.tris; const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, 20, 1); ib.setUsage(THREE.DynamicDrawUsage);
+    this.n = 0; this.cap = 16; this.arr = new Float32Array(16 * 20); this.tris = h.tris; this.group = group; const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, 20, 1); ib.setUsage(THREE.DynamicDrawUsage); steady(ib);
     this.mesh = h.geo.map((g, i) => { HERO_ATTR.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); const m = new THREE.Mesh(g, h.mat[i]); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = i ? 5 : 2; group.add(m); return m; });
   }
-  add(src, o, e0, e1, e2, e3) { if (this.n === this.cap) return; const a = this.arr, k = this.n++ * 20; for (let i = 0; i < 16; i++) a[k + i] = src[o + i]; a[k + 16] = e0; a[k + 17] = e1; a[k + 18] = e2; a[k + 19] = e3; }
-  flush() { const n = this.n; this.n = 0; for (const m of this.mesh) { m.visible = n > 0; m.geometry.instanceCount = n; } if (n) { this.ib.clearUpdateRanges(); this.ib.addUpdateRange(0, n * 20); this.ib.needsUpdate = true; } return n; }
+  add(src, e0, e1, e2, e3) { if (this.n === this.cap) return; const a = this.arr, k = this.n++ * 20; a.set(src, k); a[k + 16] = e0; a[k + 17] = e1; a[k + 18] = e2; a[k + 19] = e3; }
+  flush() { const n = this.n; this.n = 0; for (let i = 0; i < 2; i++) { const m = this.mesh[i]; m.visible = n > 0; m.geometry.instanceCount = n; } if (n) touch(this.ib, n * 20); return n; }
+  dispose() { for (const m of this.mesh) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); } }
 }
-// hero: how many cars / buses at most get the close-up model, and within which distance (m)
-const QUALITY = { high: { near: 230, cap: 150, tex: 1024, text: 192, cars: 12, buses: 6, dist: 60 }, medium: { near: 280, cap: 90, tex: 1024, text: 128, cars: 8, buses: 4, dist: 50 }, low: { near: 360, cap: 45, tex: 512, text: 96, cars: 4, buses: 3, dist: 35, lite: true } };
+// what is remembered per train / bus between frames: level of detail and fade per car, and eased doors, wheels, joint and steering
+const CARS = 16, FAR = 0, NEAR = 1, HERO = 2, FADE = 0.28;
+class State {
+  constructor() {
+    this.lvl = new Int8Array(CARS).fill(-1); this.prv = new Int8Array(CARS); this.fade = new Float32Array(CARS).fill(1); this.seen = new Int32Array(CARS); this.pick = new Int32Array(CARS);
+    this.t = 0; this.door = -1; this.open = 0; this.d = 0; this.v = 0; this.x = 0; this.y = 0; this.h = 0; this.bend = 0; this.steer = 0; this.dest = undefined; this.route = undefined; this.txt = ''; this.num = 0; this.pat = null; this.n = 0; this.cls = undefined; this.info = null;
+  }
+}
+const wrap = (a) => a - 6.283185307 * Math.round(a / 6.283185307), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// cars / buses: how many at most get the close-up model, dist: within which distance (m), keep: close-up models held in memory
+const QUALITY = { high: { near: 230, cap: 150, tex: 1024, text: 192, cars: 12, buses: 6, dist: 60, keep: 16 }, medium: { near: 280, cap: 90, tex: 1024, text: 128, cars: 8, buses: 4, dist: 50, keep: 10 }, low: { near: 360, cap: 45, tex: 512, text: 96, cars: 4, buses: 3, dist: 35, keep: 6, lite: true } };
 
 export function createVehicles({ map, env, quality = 'high' } = {}) {
   let Q = QUALITY[quality] ?? QUALITY.high;
   const group = new THREE.Group(); group.name = 'vehicles'; group.matrixAutoUpdate = false;
   const text = new TextAtlas(Q.text), shared = sharedUniforms(text.texture, bulletTexture());
-  const classes = new Map(), busBodies = new Map(), buckets = [];
-  let trains = [], buses = [], highlight = null, builds = 0, nearPx = Q.near, renderer = null, W = 1;
-  const stats = { cars: 0, buses: 0, near: 0, far: 0, hero: 0, tris: 0, cpu: 0 };
+  const classes = new Map(), busBodies = new Map(), heroes = new Map(), buckets = [], heroList = [], states = new Map(), jobs = [];
+  let trains = [], buses = [], highlight = null, nearPx = Q.near, renderer = null, W = 1, frame = 1, dt = 0;
+  const stats = { cars: 0, buses: 0, near: 0, far: 0, hero: 0, tris: 0, cpu: 0, jobs: 0 };
+  const tmpI = new Float32Array(16), RW = 0.43, RB = 0.485;
 
-  // ---- close-up models: chosen by distance to the eye before anything is drawn
-  const heroes = new Map(), motion = new Motion(), chosen = new Set(), candT = [], candB = [], tmpI = new Float32Array(16), RW = 0.43, RB = 0.485;
-  function heroBody(key, make) {
-    const h = heroes.get(key); if (h) return h;
-    if (builds-- <= 0) return null;
-    const b = new HeroBody(make(), group); heroes.set(key, b); return b;
+  // ---- shaders are compiled in the background; until one is ready its level is not used
+  let warm = null, waited = 0; const can = { near: false, ghost: false, bake: false, hero: false };
+  function warmUp() {
+    const u = heroUniforms(classUniforms(shared, trainLook('R160')), { dim: [1, 1, 1, 1], inn: [1, 0, 1], xin: [0, 1], holes: [], belly: 0, doorTop: 1 }), g = new THREE.BufferGeometry(), mk = (m) => new THREE.Mesh(g, m);
+    warm = { near: [vehicleMaterial(u, 'normal')], ghost: [vehicleMaterial(u, 'ghost')], hero: [heroMaterial(u, false, Q.lite), heroMaterial(u, true, Q.lite)], bake: [bakeMaterial(shared)] };
+    let top = group; while (top.parent) top = top.parent; const cam = new THREE.Camera(), set = (list) => { const s = new THREE.Scene(); for (const m of list) s.add(mk(m)); renderer.compile(s, cam, top); };
+    const first = [() => set([...warm.near, ...warm.ghost]), () => { const rt = new THREE.WebGLRenderTarget(4, 4); renderer.setRenderTarget(rt); set(warm.bake); renderer.setRenderTarget(null); rt.dispose(); renderer.resetState(); }, () => set(warm.hero),
+      () => renderer.initTexture(shared.uBullets.value), () => renderer.initTexture(text.texture), () => renderer.initTexture(noiseTexture())]; for (const j of first) j.warm = true; jobs.unshift(...first);
   }
-  const gap2 = (x, y, z, c, s, hl) => { const dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, u = Math.max(0, Math.abs(dx * c + dy * s) - hl), v = -dx * s + dy * c; return u * u + v * v + dz * dz; };
-  function chooseHeroes() {
-    chosen.clear(); candT.length = candB.length = 0; const R = Q.dist * S, R2 = R * R;
-    if (S > 1.6) return; // vehicles are drawn enlarged: seen from far above
-    trains.forEach((t, ti) => { const cs = t.cars, n = cs?.length; if (!n) return; const m = cs[n >> 1], reach = R + n * 14 * S; if (Math.abs(m.x - eye.x) > reach || Math.abs(m.y - eye.y) > reach) return;
-      const hl = carClass(t.cls).body * S / 2; for (let i = 0; i < n; i++) { const a = cs[i]; if ((a.ug ?? 0) > 0.02 && !t.inTunnel) continue; const d = gap2(a.x, a.y, a.z, Math.cos(a.heading), Math.sin(a.heading), hl); if (d < R2 && visible(a.x - eye.x, a.y - eye.y, a.z - eye.z, hl + 2)) candT.push([d, ti * 32 + i]); } });
-    buses.forEach((b, i) => { if (Math.abs(b.x - eye.x) > R + 12 || Math.abs(b.y - eye.y) > R + 12) return; const d = gap2(b.x, b.y, b.z, Math.cos(b.heading), Math.sin(b.heading), 6 * S); if (d < R2 && !(b.ug > 0.02) && visible(b.x - eye.x, b.y - eye.y, b.z - eye.z, 11 * S)) candB.push([d, -1 - i]); });
-    candT.sort((p, q) => p[0] - q[0]); candB.sort((p, q) => p[0] - q[0]);
-    for (let i = 0; i < Math.min(Q.cars, candT.length); i++) chosen.add(candT[i][1]); for (let i = 0; i < Math.min(Q.buses, candB.length); i++) chosen.add(candB[i][1]);
-  }
+  function poll() { // a program counts as ready some frames after it was handed over, also where the browser cannot tell
+    if (!jobs.length || jobs[0].warm === undefined) waited++; if (waited < 10) return;
+    for (const k in can) if (!can[k]) { let ok = true; for (const m of warm[k]) { const p = renderer.properties.get(m).currentProgram; if (!p || !p.isReady()) { ok = false; break; } } can[k] = ok; } }
 
-  // ---- models are built the first time they are needed, at most one kind per frame
+  // ---- models: asked for the first time they are needed, finished in small steps
   function trainBodies(cls) {
-    const c = carClass(cls); let k = classes.get(c.name); if (k) return k;
-    if (builds-- <= 0) return null;
-    const look = trainLook(c.name), a = buildCar(c.name, true).geometry(), b = buildCar(c.name, false).geometry(), u = classUniforms(shared, look);
-    u.uBaked.value = bakeTrain(renderer, shared, look, c, a, b, Q.tex);
-    k = { c, A: new Body(a, farTrain(c, true), u, group), B: new Body(b, farTrain(c, false), u, group), r: c.body / 2 + 0.6 };
-    classes.set(c.name, k); buckets.push(k.A, k.B); return k;
+    const c = carClass(cls), name = c.name; let k = classes.get(name); if (k) return k.ready && can.near ? k : null;
+    classes.set(name, (k = { c, r: c.body / 2 + 0.6, ready: false, A: null, B: null }));
+    Promise.all([requestModel('car', name, 'cab'), requestModel('car', name, 'mid')]).then(([a, b]) => {
+      const ga = toGeometry(a.raw[0]), gb = toGeometry(b.raw[0]), look = trainLook(name), u = classUniforms(shared, look);
+      let bake = null; for (let step = 0; step < 5; step++) jobs.push(() => { if (!can.bake) return true; bake = bakeTrain(renderer, shared, look, c, ga, gb, Q.tex, step, bake); });
+      jobs.push(() => { u.uBaked.value = bake.texture; k.A = new Body(ga, farTrain(c, true), u, group); k.B = new Body(gb, farTrain(c, false), u, group); buckets.push(k.A, k.B); k.ready = true; });
+    }).catch(() => {});
+    return null;
   }
   function busBody(id) {
-    let k = busBodies.get(id); if (k) return k;
-    if (builds-- <= 0) return null;
-    const m = busModel(id), s = busShape(id), look = busLook(id), j = articJoint(id), half = m.len / 2;
-    const part = (p, x0, x1, xoff) => {
-      const g = buildBus(id, p).geometry(), u = classUniforms(shared, { ...look, xoff }); u.uBaked.value = bakeBus(renderer, shared, { ...look, xoff }, s, g, x0, x1, Q.tex);
-      const out = [0, 1, 2, 3].map((l) => new Body(g, farBus({ ...s, lean: p === 'rear' ? 0 : s.lean }, x0, x1, l), u, group)); // far body per paint scheme
-      buckets.push(...out); return out;
+    let k = busBodies.get(id); if (k) return k.ready && can.near ? k : null;
+    const m = busModel(id), s = busShape(id), look = busLook(id), j = articJoint(id), half = m.len / 2, artic = j !== null;
+    busBodies.set(id, (k = { m, j, half, front: null, rear: null, artic, r: half + 1, ready: false }));
+    const part = (p, raw, x0, x1, xoff) => {
+      const g = toGeometry(raw), l2 = { ...look, xoff }, u = classUniforms(shared, l2), out = []; let bake = null;
+      for (let step = 0; step < 5; step++) jobs.push(() => { if (!can.bake) return true; bake = bakeBus(renderer, shared, l2, s, g, x0, x1, Q.tex, step, bake); });
+      jobs.push(() => { u.uBaked.value = bake.texture; for (let l = 0; l < 4; l++) out.push(new Body(g, farBus({ ...s, lean: p === 'rear' ? 0 : s.lean }, x0, x1, l), u, group)); buckets.push(...out); k[p] = out; k.ready = !!k.front && (!artic || !!k.rear); }); // far body per paint scheme
     };
-    k = { m, j, half, front: part('front', j === null ? -half : j - 0.1, half, 0), rear: j === null ? null : part('rear', -half - j, 0.1, j), r: half + 1 };
-    busBodies.set(id, k); return k;
+    Promise.all([requestModel('bus', id, 'front'), artic ? requestModel('bus', id, 'rear') : null]).then(([a, b]) => { part('front', a.raw[0], artic ? j - 0.1 : -half, half, 0); if (b) part('rear', b.raw[0], -half - j, 0.1, j); }).catch(() => {});
+    return null;
+  }
+  function heroBody(bus, id, first) { // null until it is ready
+    let set = heroes.get(id); if (!set) heroes.set(id, (set = [null, null])); let h = set[first ? 0 : 1];
+    if (!h) {
+      h = set[first ? 0 : 1] = { body: null, used: frame, set, i: first ? 0 : 1 }; const part = bus ? (first ? 'front' : 'rear') : first ? 'cab' : 'mid';
+      requestModel(bus ? 'heroBus' : 'heroCar', id, part).then((m) => jobs.push(() => { h.body = new HeroBody(bus ? heroBus(shared, id, part, m, Q.lite) : heroTrain(shared, id, m, Q.lite), group); h.used = frame; heroList.push(h); })).catch(() => {});
+    }
+    h.used = frame; return can.hero ? h.body : null;
+  }
+  function forget() { // drop the close-up model that was not needed for the longest time
+    if (heroList.length <= Q.keep) return; let o = 0; for (let i = 1; i < heroList.length; i++) if (heroList[i].used < heroList[o].used) o = i;
+    const h = heroList[o]; if (frame - h.used < 600) return; heroList.splice(o, 1); h.set[h.i] = null; h.body.dispose();
+  }
+
+  // ---- memory per vehicle
+  const stateOf = (id) => { let q = states.get(id); if (!q) states.set(id, (q = new State())); return q; };
+  function prune() { for (const [k, v] of states) if (v.t < frame - 600) states.delete(k); }
+  function ease(st, doors, speed, x, y, h, rear) { // once per frame and vehicle
+    if (st.t === frame) return; const fresh = st.t !== frame - 1; st.t = frame; const want = doors > 0 ? Math.min(1, doors) : 0;
+    if (fresh || st.door < 0) { st.door = want; st.v = speed || 0; st.bend = clamp(wrap(h - rear), -0.9, 0.9); st.steer = 0; }
+    else {
+      const m = dt / 0.9; st.door += clamp(want - st.door, -m, m); const moved = ((x - st.x) * Math.cos(h) + (y - st.y) * Math.sin(h)) / S, v = typeof speed === 'number' ? speed : dt > 0 && Math.abs(moved) < 12 ? moved / dt : st.v, k = 1 - Math.exp(-dt * 5);
+      st.v += (v - st.v) * k; st.d += st.v * dt; if (Math.abs(st.d) > 6000) st.d %= 1200 * Math.PI; st.bend += (clamp(wrap(h - rear), -0.9, 0.9) - st.bend) * k;
+      if (st.v > 0.4 && dt > 0) st.steer += (clamp((6.5 * wrap(h - st.h)) / dt / Math.max(st.v, 2), -0.45, 0.45) - st.steer) * (1 - Math.exp(-dt * 3));
+    }
+    st.open = st.door * st.door * (3 - 2 * st.door); st.x = x; st.y = y; st.h = h;
+  }
+  function level(st, i, want) { // changes of the level of detail are faded, a new one starts only when the last is done
+    if (st.seen[i] !== frame - 1 || st.lvl[i] < 0) { st.lvl[i] = want; st.fade[i] = 1; }
+    else if (st.fade[i] < 1) st.fade[i] = Math.min(1, st.fade[i] + dt / FADE);
+    else if (st.lvl[i] !== want) { st.prv[i] = st.lvl[i]; st.lvl[i] = want; st.fade[i] = Math.min(0.9, dt / FADE); }
+    st.seen[i] = frame;
+  }
+
+  // ---- close-up models: the nearest to the eye, those already shown keep their place a little longer
+  const K = 12, best = { n: 0, max: 0, d: new Float64Array(K), s: new Array(K).fill(null), i: new Int32Array(K) };
+  function offer(d, st, i) {
+    if (st.lvl[i] === HERO) d *= 0.65; let n = best.n; if (n === best.max) { if (n === 0 || d >= best.d[n - 1]) return; n--; } else best.n++;
+    while (n > 0 && best.d[n - 1] > d) { best.d[n] = best.d[n - 1]; best.s[n] = best.s[n - 1]; best.i[n] = best.i[n - 1]; n--; } best.d[n] = d; best.s[n] = st; best.i[n] = i;
+  }
+  const settle = () => { for (let k = 0; k < best.n; k++) { best.s[k].pick[best.i[k]] = frame; best.s[k] = null; } best.n = 0; };
+  function gap2(x, y, z, h, hl) { const c = Math.cos(h), s = Math.sin(h), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, u = Math.max(0, Math.abs(dx * c + dy * s) - hl), v = -dx * s + dy * c; return u * u + v * v + dz * dz; }
+  function chooseHeroes() {
+    if (S > 1.6) return; const R = Q.dist * S, R2 = R * R, F = R * 3; // drawn enlarged = seen from far above: none ; F = load models ahead
+    best.max = Q.cars;
+    for (let t = 0; t < trains.length; t++) {
+      const tr = trains[t], cs = tr.cars, n = cs ? Math.min(CARS, cs.length) : 0; if (!n) continue; const m = cs[n >> 1], reach = F + n * 12 * S; if (Math.abs(m.x - eye.x) > reach || Math.abs(m.y - eye.y) > reach || Math.abs(m.z - eye.z) > F) continue;
+      const st = stateOf(tr.id), c = carClass(tr.cls), hl = (c.body * S) / 2; let near = false;
+      for (let i = 0; i < n; i++) { const a = cs[i]; if ((a.ug ?? 0) > 0.02 && !tr.inTunnel) continue; const d = gap2(a.x, a.y, a.z, a.heading, hl); if (d < F * F) near = true; if (d < (st.lvl[i] === HERO ? R2 * 1.4 : R2) && visible(a.x - eye.x, a.y - eye.y, a.z - eye.z, hl + 2)) offer(d, st, i); }
+      if (near) { heroBody(false, c.name, true); if (n > 2) heroBody(false, c.name, false); }
+    }
+    settle(); best.max = Q.buses;
+    for (let i = 0; i < buses.length; i++) {
+      const b = buses[i]; if (Math.abs(b.x - eye.x) > F || Math.abs(b.y - eye.y) > F || Math.abs((b.z || 0) - eye.z) > F || b.ug > 0.02) continue; const st = stateOf(b.id), q = info(b, st), d = gap2(b.x, b.y, b.z, b.heading, 6 * S);
+      heroBody(true, q.id, true); if (q.artic) heroBody(true, q.id, false);
+      if (d < (st.lvl[0] === HERO ? R2 * 1.4 : R2) && visible(b.x - eye.x, b.y - eye.y, b.z - eye.z, 11 * S)) offer(d, st, 0);
+    }
+    settle();
   }
 
   // ---- lamps seen from far away, and soft shadows on the ground
@@ -118,91 +186,90 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   }
 
   const VP = new THREE.Matrix4(), inv = new THREE.Matrix4(), T = new THREE.Matrix4(), eye = new THREE.Vector3(), pl = new Float64Array(20);
-  const colors = new Map(), numbers = new Map(), busInfo = new Map(), tc = new THREE.Color();
+  const colors = new Map(), tc = new THREE.Color();
   const color = (h) => { let c = colors.get(h); if (!c) { tc.set(h || '#888888'); c = [tc.r, tc.g, tc.b]; colors.set(h, c); } return c; };
-  const number = (t, i, n) => { let v = numbers.get(t.id); if (v === undefined) { if (numbers.size > 3000) numbers.clear(); v = carNumber(t.cls, t.id, n); numbers.set(t.id, v); } return v + i; };
-  function info(b) { // things about a bus that do not change
-    let k = busInfo.get(b.id);
-    if (k && k.dest === b.dest && k.route === b.route) return k;
-    const f = busModelFor(b.id, b.route), id = typeof b.model === 'string' ? b.model : b.model?.id ?? f.id;
-    const r = String(b.route ?? '').replace(/^.*_/, '');
-    k = { id: busModel(id).id, num: b.number ?? f.number ?? 0, liv: ((b.livery ?? f.livery) === 'old' ? 1 : 0) + (b.sbs ? 2 : 0), txt: busText(r, b.dest, b.sbs), short: r.replace('+', ''), dest: b.dest, route: b.route };
-    if (busInfo.size > 8000) busInfo.clear(); busInfo.set(b.id, k); return k;
+  function info(b, st) { // things about a bus that do not change
+    let k = st.info; if (k && k.dest === b.dest && k.route === b.route) return k;
+    const f = busModelFor(b.id, b.route), m = busModel(typeof b.model === 'string' ? b.model : b.model?.id ?? f.id), r = String(b.route ?? '').replace(/^.*_/, '');
+    return (st.info = { id: m.id, artic: !!m.artic, num: b.number ?? f.number ?? 0, liv: ((b.livery ?? f.livery) === 'old' ? 1 : 0) + (b.sbs ? 2 : 0), rack: hasBikeRack(b.route) ? 32 : 0, txt: busText(r, b.dest, b.sbs), short: r.replace('+', ''), dest: b.dest, route: b.route });
+  }
+  function trainInfo(t, st, name, n) {
+    if (st.dest !== t.dest || st.route !== t.route) { st.dest = t.dest; st.route = t.route; st.txt = t.dest ? String(t.dest).toUpperCase() : LINE_NAME[t.route]; }
+    if (st.cls !== name || st.n !== n) { st.cls = name; st.n = n; st.pat = consist(name, n); st.num = carNumber(name, t.id, n); }
   }
   const visible = (x, y, z, r) => { for (let k = 0; k < 20; k += 4) if (pl[k] * x + pl[k + 1] * y + pl[k + 2] * z + pl[k + 3] < -r) return false; return true; };
   let nearLeft = 0, pxK = 1, e3, e7, e11, e15, night = 0, S = 1;
   const pxPerM = (x, y, z) => pxK / Math.max(1e-6, e3 * x + e7 * y + e11 * z + e15);
-
-  function put(bucket, x, y, z, c, s, sp, flags, col, ug, d0, d1, d2, d3) {
-    const o = bucket.slot(), a = bucket.arr;
-    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = S; a[o + 4] = c; a[o + 5] = s; a[o + 6] = sp; a[o + 7] = flags;
-    a[o + 8] = col[0]; a[o + 9] = col[1]; a[o + 10] = col[2]; a[o + 11] = ug; a[o + 12] = d0; a[o + 13] = d1; a[o + 14] = d2; a[o + 15] = d3;
+  function fill(x, y, z, c, s, sp, col, ug, d0, d1, d2, d3) { const a = tmpI; a[0] = x; a[1] = y; a[2] = z; a[3] = S; a[4] = c; a[5] = s; a[6] = sp; a[8] = col[0]; a[9] = col[1]; a[10] = col[2]; a[11] = ug; a[12] = d0; a[13] = d1; a[14] = d2; a[15] = d3; }
+  // draws the vehicle filled in above at its level; while fading, the old level fills the holes of the new one (flags: +16 = the other half, fraction = share)
+  function emit(st, i, body, hero, fl, e0, e1, e2, e3x) {
+    const f = st.fade[i], part = f < 1 ? clamp(f, 0.02, 0.98) : 0;
+    one(st.lvl[i], body, hero, fl + part, e0, e1, e2, e3x); if (part) one(st.prv[i], body, hero, fl + 16 + part, e0, e1, e2, e3x);
   }
-  function fillI(x, y, z, c, s, sp, flags, col, ug, d0, d1, d2, d3) { const a = tmpI; a[0] = x; a[1] = y; a[2] = z; a[3] = S; a[4] = c; a[5] = s; a[6] = sp; a[7] = flags; a[8] = col[0]; a[9] = col[1]; a[10] = col[2]; a[11] = ug; a[12] = d0; a[13] = d1; a[14] = d2; a[15] = d3; }
+  function one(l, body, hero, fl, e0, e1, e2, e3x) {
+    tmpI[7] = fl; if (l === HERO) { if (hero) { hero.add(tmpI, e0, e1, e2, e3x); stats.hero++; return; } l = NEAR; }
+    body.get(l === NEAR ? 0 : 1, tmpI[11] > 0.02).add(tmpI);
+  }
+
   function drawTrain(t, ti) {
-    const cars = t.cars, n = cars?.length; if (!n) return;
+    const cars = t.cars, n = cars ? Math.min(CARS, cars.length) : 0; if (!n) return;
     // whole train first
-    const f = cars[0], l = cars[n - 1], k0 = carClass(t.cls), rad = k0.len * S;
-    const span = Math.hypot(f.x - l.x, f.y - l.y) / 2 + rad, mid = cars[n >> 1];
+    const f = cars[0], l = cars[n - 1], cl = carClass(t.cls), span = Math.hypot(f.x - l.x, f.y - l.y) / 2 + cl.len * S, mid = cars[n >> 1];
     if (!visible(mid.x - eye.x, mid.y - eye.y, mid.z - eye.z, span * 2.2)) return;
     const k = trainBodies(t.cls); if (!k) return;
-    const pat = consist(k.c.name, n), col = color(t.color), layer = routeLayer(t.route), hi = highlight !== null && t.id === highlight ? 4 : 0, r = k.r * S;
+    const st = stateOf(t.id); trainInfo(t, st, cl.name, n); ease(st, t.doors, t.speed, f.x, f.y, f.heading, f.heading);
+    const pat = st.pat, col = color(t.color), layer = routeLayer(t.route), hi = (highlight !== null && t.id === highlight ? 4 : 0) + (t.inTunnel ? 8 : 0), r = k.r * S, lampsOn = t.headlightsOn !== false;
     for (let i = 0; i < n; i++) {
       const a = cars[i], x = a.x - eye.x, y = a.y - eye.y, z = a.z - eye.z; if (!visible(x, y, z, r)) continue;
-      const p = pat[i], ug = t.inTunnel ? 0 : a.ug ?? (t.state === 'underground' ? 1 : 0), ppm = pxPerM(x, y, z), px = ppm * k.c.body * S;
-      let c = Math.cos(a.heading), s = Math.sin(a.heading), sp = Math.sin(a.pitch || 0);
-      const lod = px > nearPx && nearLeft > 0 ? 0 : 1; if (!lod) nearLeft--;
-      record(x, y, z, c, s, (k.c.body / 2) * S, (k.c.w / 2) * S, k.c.h * S, ti, i); stats.cars++;
-      let fl = hi + (t.inTunnel ? 8 : 0); const first = i === 0, last = i === n - 1;
-      if (first && t.headlightsOn !== false) fl += 1; if (last) fl += 2;
-      if (first && t.headlightsOn !== false) lamps(x, y, z, c, s, k.c.body / 2, 1.42, 0.85, ug, ppm, 0, t.inTunnel); if (last) lamps(x, y, z, -c, -s, k.c.body / 2, 1.6, 0.85, ug, ppm, 1, t.inTunnel);
-      if (ug < 0.5 && px > 12) blob.add(x, y, z, c, s, k.c.body * S, k.c.w * S, 0.55 * (1 - ug));
+      const p = pat[i], ug = t.inTunnel ? 0 : a.ug ?? (t.state === 'underground' ? 1 : 0), ppm = pxPerM(x, y, z), px = ppm * cl.body * S;
+      let c = Math.cos(a.heading), s = Math.sin(a.heading), sp = Math.sin(a.pitch || 0); const first = i === 0, last = i === n - 1;
+      const hero = st.pick[i] === frame || st.lvl[i] === HERO || (st.fade[i] < 1 && st.prv[i] === HERO) ? heroBody(false, cl.name, p.cab) : null;
+      let want = FAR; if (hero && st.pick[i] === frame) want = HERO; else if (px > nearPx * (st.lvl[i] >= NEAR ? 0.86 : 1) && nearLeft > 0) { want = NEAR; nearLeft--; }
+      level(st, i, want); const close = st.lvl[i] > FAR || st.fade[i] < 1;
+      record(x, y, z, c, s, (cl.body / 2) * S, (cl.w / 2) * S, cl.h * S, ti, i); stats.cars++;
+      if (first && lampsOn) lamps(x, y, z, c, s, cl.body / 2, 1.42, 0.85, ug, ppm, 0, t.inTunnel); if (last) lamps(x, y, z, -c, -s, cl.body / 2, 1.6, 0.85, ug, ppm, 1, t.inTunnel);
+      if (ug < 0.5 && px > 12) blob.add(x, y, z, c, s, cl.body * S, cl.w * S, 0.55 * (1 - ug));
       if (p.flip) { c = -c; s = -s; sp = -sp; }
-      const hero = chosen.has(ti * 32 + i) ? heroBody(k.c.name + (p.cab ? 'A' : 'B'), () => heroTrain(shared, k.c.name, p.cab, Q.lite)) : null;
-      if (hero) {
-        const f = p.flip ? -1 : 1, dist = motion.get(t.id, t.speed, cars[0].x, cars[0].y, Math.cos(cars[0].heading), Math.sin(cars[0].heading), S), open = Math.max(0, Math.min(1, t.doors || 0)), right = (t.doorSide !== 'L') === !p.flip;
-        fillI(x, y, z, c, s, sp, fl, col, 0, layer, text.get(t.dest ? String(t.dest).toUpperCase() : LINE_NAME[t.route]), number(t, i, n), 0); hero.add(tmpI, 0, right ? open : 0, right ? 0 : open, f * ((dist / RW) % 6.2831853), f * dist % 1200); if (!lod) nearLeft++; stats.hero++; continue;
-      }
-      const txt = lod ? 0 : text.get(t.dest ? String(t.dest).toUpperCase() : LINE_NAME[t.route]);
-      put((p.cab ? k.A : k.B).get(lod, ug > 0.02), x, y, z, c, s, sp, fl, col, ug, layer, txt, lod ? 0 : number(t, i, n), 0);
+      fill(x, y, z, c, s, sp, col, ug, layer, close ? text.get(st.txt) : 0, close ? st.num + i : 0, 0);
+      const right = (t.doorSide !== 'L') === !p.flip, m = p.flip ? -st.d : st.d;
+      emit(st, i, p.cab ? k.A : k.B, hero, hi + (first && lampsOn ? 1 : 0) + (last ? 2 : 0), right ? st.open : 0, right ? 0 : st.open, (m / RW) % 6.2831853, m % 1200);
     }
   }
   function drawBus(b, bi) {
-    const x = b.x - eye.x, y = b.y - eye.y, z = b.z - eye.z; if (!visible(x, y, z, 11 * S)) return;
-    const q = info(b), k = busBody(q.id); if (!k) return;
-    const c = Math.cos(b.heading), s = Math.sin(b.heading), ppm = pxPerM(x, y, z), px = ppm * k.m.len * S, lod = px > nearPx * 0.7 && nearLeft > 0 ? 0 : 1; if (!lod) nearLeft--;
-    const fl = (highlight !== null && b.id === highlight ? 4 : 0) + (b.headlightsOn === false ? 0 : 1), col = color(b.color), ug = b.ug || 0;
-    const t0 = lod ? 0 : text.get(q.short), t1 = lod ? 0 : text.get(q.txt); stats.buses++;
+    const x = b.x - eye.x, y = b.y - eye.y, z = (b.z || 0) - eye.z; if (!visible(x, y, z, 11 * S)) return;
+    const st = stateOf(b.id), q = info(b, st), k = busBody(q.id); if (!k) return;
+    ease(st, b.doors, b.speed, b.x, b.y, b.heading, b.headingRear ?? b.heading);
+    const c = Math.cos(b.heading), s = Math.sin(b.heading), ppm = pxPerM(x, y, z), px = ppm * k.m.len * S, ug = b.ug || 0, col = color(b.color);
+    const use = st.pick[0] === frame || st.lvl[0] === HERO || (st.fade[0] < 1 && st.prv[0] === HERO), hero = use ? heroBody(true, q.id, true) : null, heroR = use && k.artic ? heroBody(true, q.id, false) : null;
+    let want = FAR; if (hero && (heroR || !k.artic) && st.pick[0] === frame) want = HERO; else if (px > nearPx * (st.lvl[0] >= NEAR ? 0.6 : 0.7) && nearLeft > 0) { want = NEAR; nearLeft--; }
+    level(st, 0, want); const close = st.lvl[0] > FAR || st.fade[0] < 1, t0 = close ? text.get(q.short) : 0, t1 = close ? text.get(q.txt) : 0;
+    const fl = (highlight !== null && b.id === highlight ? 4 : 0) + (b.headlightsOn === false ? 0 : 1) + q.rack, ang = (st.d / RB) % 6.2831853, run = st.d % 1200; stats.buses++;
     record(x, y, z, c, s, k.half * S, 1.3 * S, 3.2 * S, -1 - bi, 0);
-    lamps(x, y, z, c, s, k.half, 0.8, 0.9, ug, ppm, 0);
-    const hero = chosen.has(-1 - bi) ? heroBody(q.id + 'F', () => heroBus(shared, q.id, 'front', Q.lite)) : null, heroR = hero && k.rear ? heroBody(q.id + 'R', () => heroBus(shared, q.id, 'rear', Q.lite)) : null;
-    if (hero && (heroR || !k.rear)) {
-      const dist = motion.get(b.id, b.speed, b.x, b.y, c, s, S), ang = (dist / RB) % 6.2831853, open = Math.max(0, Math.min(1, b.doors || 0)), h2 = b.headingRear ?? b.heading, bend = Math.atan2(Math.sin(b.heading - h2), Math.cos(b.heading - h2)), xj = x + c * k.j * S, yj = y + s * k.j * S, c2 = Math.cos(h2), s2 = Math.sin(h2), T0 = text.get(q.short), T1 = text.get(q.txt), sh = (cx, cy, ca, sa, len) => { if (px > 12) blob.add(cx, cy, z, ca, sa, len * S, 2.6 * S, 0.7); };
-      fillI(x, y, z, c, s, 0, fl + (k.rear ? 0 : 2), col, 0, T0, T1, q.num, q.liv); hero.add(tmpI, 0, open, bend, ang, dist % 1200);
-      if (heroR) { const lr = k.half + k.j, fr = k.half - k.j; fillI(xj, yj, z, c2, s2, 0, fl + 2, col, 0, T0, T1, q.num, q.liv); heroR.add(tmpI, 0, open, bend, ang, dist % 1200); lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1); sh(x + c * (k.half - fr / 2) * S, y + s * (k.half - fr / 2) * S, c, s, fr); sh(xj - c2 * lr * 0.5 * S, yj - s2 * lr * 0.5 * S, c2, s2, lr); }
-      else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1); sh(x, y, c, s, k.m.len); }
-      if (!lod) nearLeft++; stats.hero++; return;
-    }
-    put(k.front[q.liv].get(lod, ug > 0.02), x, y, z, c, s, 0, fl + (k.rear ? 0 : 2), col, ug, t0, t1, q.num, q.liv);
-    if (k.rear) {
-      const h2 = b.headingRear ?? b.heading, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
-      put(k.rear[q.liv].get(lod, ug > 0.02), xj, yj, z, c2, s2, 0, fl + 2, col, ug, t0, t1, q.num, q.liv);
-      lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1);
+    lamps(x, y, z, c, s, k.half, 0.8, 0.9, ug, ppm, 0, false);
+    fill(x, y, z, c, s, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2), st.open, st.steer, ang, run);
+    if (k.artic) {
+      const h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
+      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2, st.open, st.bend, ang, run);
+      lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1, false);
       if (px > 12) { const fr = k.half - k.j; blob.add(x + c * (k.half - fr / 2) * S, y + s * (k.half - fr / 2) * S, z, c, s, fr * S, 2.6 * S, 0.7); blob.add(xj - c2 * lr * 0.5 * S, yj - s2 * lr * 0.5 * S, z, c2, s2, lr * S, 2.6 * S, 0.7); }
-    } else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1); if (px > 12) blob.add(x, y, z, c, s, k.m.len * S, 2.6 * S, 0.7); }
+    } else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1, false); if (px > 12) blob.add(x, y, z, c, s, k.m.len * S, 2.6 * S, 0.7); }
   }
   // (c, s) points the way the lamp shines
   function lamps(x, y, z, c, s, half, h, side, ug, ppm, red, tunnel) {
     const dark = tunnel ? 1 : Math.max(night, ug * 0.8); if (dark < 0.12) return;
     const lx = x + c * (half + 0.1) * S, ly = y + s * (half + 0.1) * S, lz = z + h * S, d = -(lx * c + ly * s) / (Math.hypot(lx, ly, lz) || 1);
     if (d < 0.05) return; const a = dark * Math.min(1, d * 2.2) * (red ? 0.55 : 0.8), size = Math.max((red ? 0.42 : 0.75) * S, (red ? 2.2 : 3.2) / ppm);
-    if (ppm * side * S > 3) for (const q of [side, -side]) glow.add(lx - s * q * S, ly + c * q * S, lz, size, a, red, ug); else glow.add(lx, ly, lz, size * 1.15, a, red, ug);
+    if (ppm * side * S > 3) { const qx = s * side * S, qy = c * side * S; glow.add(lx - qx, ly + qy, lz, size, a, red, ug); glow.add(lx + qx, ly - qy, lz, size, a, red, ug); } else glow.add(lx, ly, lz, size * 1.15, a, red, ug);
   }
 
   function update(ctx) {
     renderer = ctx.renderer ?? renderer;
-    const t0 = performance.now(), on = ctx.zoom >= MIN_ZOOM; group.visible = on; recN = 0;
-    stats.cars = stats.buses = stats.hero = 0; if (!on) return;
+    const t0 = performance.now(), on = ctx.zoom >= MIN_ZOOM; group.visible = on; recN = 0; if (!warm) warmUp();
+    // unfinished work: one step per frame, more only while there is time. A step that returns true wants to be tried again.
+    if (!can.hero || !can.bake || !can.near || !can.ghost) poll();
+    for (let n = jobs.length; n > 0; n--) { const j = jobs.shift(); if (j() === true) { jobs.unshift(j); break; } if (performance.now() - t0 > 2.5) break; }
+    const tj = performance.now(); stats.jobs = tj - t0; stats.cars = stats.buses = stats.hero = 0; if (!on) { stats.cpu = 0; return; }
+    frame++; dt = clamp(ctx.dt || 0, 0, 0.25); if (frame % 300 === 0) { prune(); forget(); }
     S = vehicleScale(ctx.zoom); night = (ctx.env ?? env).night; setEnv(shared, ctx.env ?? env);
     eye.copy(ctx.eye); T.makeTranslation(eye.x, eye.y, eye.z); VP.multiplyMatrices(ctx.camera.projectionMatrix, T); inv.copy(VP).invert(); shared.uVP.value.copy(VP); shared.uEye.value.set(0, 0, 0);
     const m = VP.elements, cv = renderer.domElement; W = cv.width; e3 = m[3]; e7 = m[7]; e11 = m[11]; e15 = m[15]; pxK = Math.hypot(m[0], m[4], m[8]) * W / 2;
@@ -210,14 +277,14 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
       const s = k & 1 ? -1 : 1, r = k < 2 ? 0 : k < 4 ? 1 : 2, a = m[3] + s * m[r], b = m[7] + s * m[4 + r], c = m[11] + s * m[8 + r], d = m[15] + s * m[12 + r], l = Math.hypot(a, b, c) || 1;
       pl[k * 4] = a / l; pl[k * 4 + 1] = b / l; pl[k * 4 + 2] = c / l; pl[k * 4 + 3] = d / l;
     }
-    text.begin(); builds = 1; nearLeft = Q.cap; glow.begin(night); blob.begin(night);
-    motion.begin(ctx.dt); chooseHeroes();
+    text.begin(); nearLeft = Q.cap; glow.begin(night); blob.begin(night);
+    chooseHeroes();
     for (let i = 0; i < trains.length; i++) drawTrain(trains[i], i);
     for (let i = 0; i < buses.length; i++) drawBus(buses[i], i);
     stats.near = Q.cap - nearLeft; if (nearLeft <= 0) nearPx *= 1.08; else if (nearPx > Q.near && nearLeft > Q.cap * 0.3) nearPx = Math.max(Q.near, nearPx * 0.97);
-    let tris = 0, far = 0; for (const b of buckets) for (let k = 0; k < 4; k++) { const q = b.b[k]; if (!q) continue; const n = q.flush(); tris += n * q.tris; if (k & 1) far += n; }
-    for (const h of heroes.values()) tris += h.flush() * h.tris;
-    glow.flush(); blob.flush(); stats.far = far; stats.tris = tris; stats.cpu = performance.now() - t0;
+    let tris = 0, far = 0; for (let i = 0; i < buckets.length; i++) { const b = buckets[i].b; for (let k = 0; k < 4; k++) { const q = b[k]; if (!q) continue; const n = q.flush(); tris += n * q.tris; if (k & 1) far += n; } }
+    for (let i = 0; i < heroList.length; i++) { const h = heroList[i].body; tris += h.flush() * h.tris; }
+    glow.flush(); blob.flush(); stats.far = far; stats.tris = tris; stats.cpu = performance.now() - tj;
   }
 
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
@@ -250,8 +317,8 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
 function quadBatch(group, shader, order, extra) {
   const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...shader, ...extra }), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = order; group.add(mesh);
-  const o = { arr: null, cap: 0, n: 0, mat, grow(cap) { const old = o.arr; o.arr = new Float32Array(cap * 8); if (old) { o.arr.set(old); geo.dispose(); } o.cap = cap; o.ib = new THREE.InstancedInterleavedBuffer(o.arr, 8, 1).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('a', new THREE.InterleavedBufferAttribute(o.ib, 4, 0)); geo.setAttribute('b', new THREE.InterleavedBufferAttribute(o.ib, 4, 4)); },
-    slot() { if (o.n === o.cap) o.grow(o.cap * 2); return o.n++ * 8; }, flush() { mesh.visible = o.n > 0; geo.instanceCount = o.n; if (o.n) { o.ib.clearUpdateRanges(); o.ib.addUpdateRange(0, o.n * 8); o.ib.needsUpdate = true; } } };
+  const o = { arr: null, cap: 0, n: 0, mat, grow(cap) { const old = o.arr; o.arr = new Float32Array(cap * 8); if (old) { o.arr.set(old); geo.dispose(); } o.cap = cap; o.ib = new THREE.InstancedInterleavedBuffer(o.arr, 8, 1).setUsage(THREE.DynamicDrawUsage); steady(o.ib); geo.setAttribute('a', new THREE.InterleavedBufferAttribute(o.ib, 4, 0)); geo.setAttribute('b', new THREE.InterleavedBufferAttribute(o.ib, 4, 4)); },
+    slot() { if (o.n === o.cap) o.grow(o.cap * 2); return o.n++ * 8; }, flush() { mesh.visible = o.n > 0; geo.instanceCount = o.n; if (o.n) touch(o.ib, o.n * 8); } };
   o.grow(256); return o;
 }
 function spriteBatch(shared, group) {

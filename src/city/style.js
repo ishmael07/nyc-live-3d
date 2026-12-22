@@ -1,11 +1,11 @@
 // MapLibre style for the 2D ground of the city. Colours come from env (see ../env.js): day, golden hour, night.
-import { Protocol } from 'pmtiles';
+import { tileProtocol } from './source.js';
 import { MERC_PER_M } from '../geo.js';
 
 export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>';
 let registered = false;
 /** Call once with the maplibre-gl module before creating the map. */
-export function registerProtocol(maplibregl) { if (!registered) { maplibregl.addProtocol('pmtiles', new Protocol({ metadata: true }).tile); registered = true; } }
+export function registerProtocol(maplibregl) { if (!registered) { maplibregl.addProtocol('pmtiles', tileProtocol()); registered = true; } }
 
 // ------------------------------------------------------------------ colour
 const P = {
@@ -125,7 +125,7 @@ export function buildStyle(env, opts = {}) {
       L('glow-core', 'line', 'road', { filter: all(MAJOR, not(TUN)), min: 12.5, layout: round, paint: { 'line-width': metres(['*', W, 0.8], { 9: 0.7, 13: 1.6 }), 'line-blur': metres(['*', W, 0.6], { 9: 0.4, 13: 1 }) } }),
       { id: 'lights', type: 'raster', source: 'lights', maxzoom: 15, layout: { visibility: env.night > 0.02 ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200, ...PAINT.lights(env) } },
       // street names lie on the asphalt: below the 3D layer, so buildings and trains cover them
-      L('label-street', 'symbol', 'road', { filter: all(['has', 'name'], not(HWY), not(SERVICE), not(is('link', true))), min: 15.1, layout: text(nm, ['interpolate', ['linear'], ['zoom'], 14, 9.5, 17, 12.5, 19, 16], 'Inter Medium', { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-max-angle': 32, 'text-padding': 4, 'text-letter-spacing': 0.02, 'symbol-sort-key': ['match', ['get', 'c'], 'primary', 0, 'secondary', 1, 'tertiary', 2, 3] }), paint: { 'text-halo-width': 1.2, 'text-halo-blur': 0.4 } }),
+      L('label-street', 'symbol', 'road', { filter: all(['has', 'name'], not(HWY), not(SERVICE), not(is('link', true))), min: 15.1, max: 19.8, layout: text(nm, ['interpolate', ['linear'], ['zoom'], 14, 9.5, 17, 12.5, 19, 16], 'Inter Medium', { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-max-angle': 32, 'text-padding': 4, 'text-letter-spacing': 0.02, 'symbol-sort-key': ['match', ['get', 'c'], 'primary', 0, 'secondary', 1, 'tertiary', 2, 3] }), paint: { 'text-halo-width': 1.2, 'text-halo-blur': 0.4, 'text-opacity': ['interpolate', ['linear'], ['zoom'], 19.2, 1, 19.7, 0] } }), // no names smeared over the asphalt in the ride views
       { id: 'labels-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } },
       L('label-ref', 'symbol', 'road', { filter: all(HWY, ['has', 'ref']), min: 11, layout: text(['get', 'ref'], 9.5, 'Inter Bold', { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport' }), paint: { 'text-halo-width': 2.4 } }),
       L('label-waterline', 'symbol', 'waterline', { filter: all(['has', 'name'], is('k', 'name')), min: 12, layout: text(nm, 12, 'Inter Italic', { 'symbol-placement': 'line', 'symbol-spacing': 500, 'text-letter-spacing': 0.08 }), paint: { 'text-halo-width': 0.8 } }),

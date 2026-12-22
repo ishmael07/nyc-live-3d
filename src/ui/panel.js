@@ -56,7 +56,7 @@ export function createPanel(app) {
       const c = app.focusPoint(); const [x, y] = toLocal(...c.at);
       const lines = Object.keys(net.routes).filter((r) => !/X$/.test(r)).sort((a, b) => net.route(a).o - net.route(b).o);
       const cap = { GS: '42 St', FS: 'Franklin', H: 'Rockaway' };
-      return { head: '', body: `<h2>${c.me ? 'Closest to you' : 'Stations here'}<small>minutes</small></h2>${near(x, y, 4000, 4).map((s) => stationRow(s.id, s.d)).join('')}<h2>Lines</h2><div class="grid">${lines.map((r) => `<button ${go({ type: 'line', id: r })} aria-label="${cap[r] || label(r)} line">${bl(r, 34)}${cap[r] ? `<small>${cap[r]}</small>` : ''}</button>`).join('')}</div>${busNote()}` };
+      return { head: '', body: `<h2>${c.me ? 'Closest to you' : 'Stations here'}<small>minutes</small></h2>${near(x, y, 4000, 4).map((s) => stationRow(s.id, s.d)).join('')}<h2>Lines</h2><div class="grid">${lines.map((r) => `<button ${go({ type: 'line', id: r })} aria-label="${cap[r] || label(r)} line">${bl(r, 34)}${cap[r] ? `<small>${cap[r]}</small>` : ''}</button>`).join('')}</div>` };
     },
     results() {
       const f = (r) => r.type === 'line' ? `<button class="row" ${go({ type: 'line', id: r.id })}>${bl(r.id, 28)}<span class="g"><span class="t">${esc(r.name)}</span><span class="s">${esc(r.sub)}</span></span></button>`
@@ -67,16 +67,20 @@ export function createPanel(app) {
     },
     station({ id }) {
       const s = net.stops[id], ids = complex(id), arr = live.arrivals(ids, 200).filter((a) => a.t > now() - 20);
-      let h = ''; const dirs = { N: [], S: [] }; for (const a of arr) if (!a.last) dirs[a.trip.dir].push(a);
-      for (const d of 'NS') {
-        const name = s.dl?.[d] || (ids.map((i) => net.stops[i].h[d][0]).filter(Boolean)[0] ? `Toward ${[...new Set(ids.flatMap((i) => net.stops[i].h[d].slice(0, 1)))].slice(0, 2).join(' / ')}` : '');
-        if (!dirs[d].length && !name) continue;
-        h += `<h2>${esc(name || (d === 'N' ? 'Northbound' : 'Southbound'))}</h2>`;
-        h += dirs[d].slice(0, view.more ? 30 : 4).map((a) => { const on = live.trains.has(a.trip.id); return `<button class="row clk" ${on ? go({ type: 'train', id: a.trip.id }) : 'disabled'}>${bl(a.trip.route, 30)}<span class="g"><span class="t">${esc(net.stops[a.dest].n)}</span><span class="s">${clock(a.t)}${a.track ? `, track ${esc(a.track)}` : ''}${on ? (a.away ? `, ${a.away} stop${a.away > 1 ? 's' : ''} away` : ', next stop') : ', not departed yet'}</span></span>${mins(a.t)}</button>`; }).join('') || '<div class="note">No trains listed in this direction.</div>';
-        const pid = net.next[d].has(id) ? id : ids.find((i) => net.next[d].has(i)); if (pid) h += `<div class="acts"><button data-act="platform" data-s="${pid}" data-d="${d}">Stand on this platform</button></div>`;
+      // one group per platform sign, the way the MTA labels them ("Uptown & The Bronx", "Queens")
+      let h = ''; const groups = new Map();
+      for (const d of 'NS') for (const i of ids) {
+        const q = net.stops[i], name = q.dl ? q.dl[d] : q.h[d][0] && `Toward ${q.h[d][0]}`; if (!name || !net.next[d].has(i) && !q.h[d].length) continue;
+        const k = name; if (!groups.has(k)) groups.set(k, { name, at: [], list: [] }); groups.get(k).at.push([i, d]);
+      }
+      for (const a of arr) if (!a.last) for (const g of groups.values()) if (g.at.some(([i, d]) => i === a.stop && d === a.trip.dir)) { g.list.push(a); break; }
+      for (const g of groups.values()) {
+        h += `<h2 class="dir">${esc(g.name)}</h2>`;
+        h += g.list.slice(0, view.more ? 30 : 4).map((a) => { const on = live.trains.has(a.trip.id); return `<button class="row clk" ${on ? go({ type: 'train', id: a.trip.id }) : 'disabled'}>${bl(a.trip.route, 30)}<span class="g"><span class="t">${esc(net.stops[a.dest].n)}</span><span class="s">${clock(a.t)}${on ? (a.away ? `, ${a.away} stop${a.away > 1 ? 's' : ''} away` : ', next stop') : ', not departed yet'}</span></span>${mins(a.t)}</button>`; }).join('') || '<div class="note">No trains listed in this direction.</div>';
+        const p = g.at.find(([i, d]) => net.next[d].has(i)); if (p) h += `<div class="acts"><button data-act="platform" data-s="${p[0]}" data-d="${p[1]}">Stand on this platform</button></div>`;
       }
       const [x, y] = [s.x, s.y], bs = nearBus(x, y, 350, 4), al = live.activeAlerts(null, id);
-      const out = s.z > -2, c = net.route(s.r[0]).c;
+      const out = s.st ? s.st !== 'u' : s.z > -2, c = net.route(s.r[0]).c;
       return { head: `<div class="wall${out ? ' el' : ''}" style="--c:${c}"><button class="x" data-act="back" aria-label="Close">✕</button><h1${s.n.length > 20 ? ' class="long"' : ''}>${esc(s.n)}</h1></div><div class="buls sign2">${running(ids).map((r) => `<button ${go({ type: 'line', id: r })}>${bl(r, 28)}</button>`).join('')}${s.b ? `<span>${esc(s.b)}${s.ada ? ', accessible' : ''}</span>` : ''}</div>`,
         body: sched() + h + (arr.length > 8 && !view.more ? '<div class="acts"><button data-act="more">Show later trains</button></div>' : '') + (bs.length ? `<h2>Buses here</h2>${bs.map((b) => busStopRow(b.i, b.d)).join('')}` : '') + (al.length ? `<h2>Notices</h2>${alertsHTML(al)}` : '') };
     },
@@ -115,16 +119,12 @@ export function createPanel(app) {
     },
     area({ name, lng, lat }) { const [x, y] = toLocal(lng, lat); return { head: head(esc(name || 'This spot'), ''), body: sched() + areaHTML(x, y) }; },
   };
-  function busNote() {
-    if (live.status.bus !== 'off') return '';
-    return `<details class="busk"><summary>Turn on live buses</summary><div class="note">The MTA’s bus feed needs a free Bus Time key. <a href="https://register.developer.obanyc.com/" target="_blank" rel="noopener">Get one here</a>, then paste it below. It stays on this device.</div><form class="keyf" data-act="key"><input aria-label="Bus Time key" placeholder="Bus Time key" value="${esc(localStorage.getItem('buskey') || '')}"><button>Save</button></form></details>`;
-  }
+  const busNote = () => (live.status.bus === 'off' ? `<div class="note">${live.status.busReason === 'none' ? 'Live buses are not connected yet.' : 'The MTA’s bus feed can’t be reached right now.'}</div>` : '');
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   function set(k, node, html, fresh) { if (last[k] === html) return; last[k] = html; if (fresh) node.innerHTML = html; else morph(node, html); }
   let shown = null, grow = null;
   function render() {
     if (el.body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-    if (el.body.querySelector('.busk[open]') && !results && shown === view) return;
     const v = results && qv ? V.results() : V[view.type](view);
     const key = results && qv ? 'results' : view, fresh = key !== shown, wide = !mobile.matches && !calm.matches, h0 = fresh && wide ? el.panel.offsetHeight : 0; shown = key;
     set('head', el.head, v.head, fresh); set('body', el.body, v.body, fresh);
@@ -139,7 +139,7 @@ export function createPanel(app) {
     const s = live.status, n = now(), bits = []; const age = Math.max(0, Math.round(n - s.subwayTs));
     if (s.subway === 'live') bits.push(`<span><i class="d${age > 90 || s.failed.length ? ' w' : ''}"></i><b>${live.trains.size}</b> trains live, ${age} s old</span>`);
     else if (s.subway === 'schedule') bits.push(`<span><i class="d w"></i><b>${live.trains.size}</b> trains by timetable, not live</span>`); else bits.push('<span><i class="d w"></i>Connecting to the MTA</span>');
-    if (s.bus === 'live') bits.push(`<span><i class="d"></i><b>${bus.map.size.toLocaleString('en-US')}</b> buses live</span>`); else if (s.bus === 'off') bits.push('<span><i class="d b"></i>Buses offline</span>');
+    if (s.bus === 'live') bits.push(`<span><i class="d"></i><b>${bus.map.size.toLocaleString('en-US')}</b> buses live</span>`); else if (s.bus === 'off' && s.busReason !== 'none') bits.push('<span><i class="d b"></i>Buses offline</span>');
     set('status', el.status, bits.join(''));
   }
   function open(v, { push = true, fly = true } = {}) {
@@ -165,7 +165,7 @@ export function createPanel(app) {
     if (a === 'back') { app.follow(null); const p = stack.pop(); view = { type: 'home' }; open(p || { type: 'home' }, { push: false, fly: !!p && p.type !== 'home' }); }
     else if (a === 'follow') { app.follow(app.following ? null : view); render(); } else if (a === 'ride') app.ride({ id: view.id, mode: 'cab' }); else if (a === 'platform') { const q = e.target.closest('[data-s]').dataset; app.ride({ stop: { id: q.s, dir: q.d } }); } else if (a === 'more') { view.more = true; render(); } else if (a === 'dir') { view.dir = e.target.closest('[data-d]').dataset.d; render(); }
   });
-  el.panel.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.dataset.act === 'key') { const k = e.target.querySelector('input').value.trim(); k ? localStorage.setItem('buskey', k) : localStorage.removeItem('buskey'); document.activeElement.blur(); live.pollBus(); app.toast('Checking the bus feed'); } else el.body.querySelector('[data-go]')?.click(); });
+  el.panel.addEventListener('submit', (e) => { e.preventDefault(); el.body.querySelector('[data-go]')?.click(); });
   let deb; el.q.addEventListener('input', () => {
     const q = el.q.value.trim(); el.clear.hidden = !el.q.value; qv++; const my = qv; if (!q) { results = null; qv = 0; return render(); }
     results = search(q); render(); clearTimeout(deb);

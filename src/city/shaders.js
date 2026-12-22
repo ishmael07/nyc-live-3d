@@ -4,38 +4,43 @@ uniform vec3 uEye, uSun, uSunCol, uSky, uGround, uFog;
 uniform vec4 uFogK;      // start, 1/scale, ambient intensity, night
 uniform mat4 uShadowM;
 uniform vec4 uShadowK;   // centre x, centre y, radius, strength
-uniform highp sampler2DShadow uShadow;
+uniform highp sampler2DShadow uShadow, uShadow0;
+uniform mat4 uShadowM0; uniform vec4 uShadowK0; uniform float uShadowMix;
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y); }
 float haze(float d){ float t=max(0.,(d-uFogK.x)*uFogK.y); return 1.-exp(-t*sqrt(t)); }
-float shadowAt(vec3 w, float bias){
-  if(uShadowK.w<=0.) return 1.;
-  float e=max(abs(w.x-uShadowK.x),abs(w.y-uShadowK.y))/uShadowK.z; if(e>1.) return 1.;
-  vec3 s=(uShadowM*vec4(w,1.)).xyz*.5+.5; s.z-=bias; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return 1.;
+float shadowIn(highp sampler2DShadow S, mat4 M, vec4 K, vec3 w, float bias){
+  float e=max(abs(w.x-K.x),abs(w.y-K.y))/K.z; if(e>1.) return 1.;
+  vec3 s=(M*vec4(w,1.)).xyz*.5+.5; s.z-=bias; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return 1.;
 #ifdef HQ
   float r=1./2048.; float v=0.;
-  v+=texture(uShadow,s+vec3(-.6*r,-.9*r,0.)); v+=texture(uShadow,s+vec3(.9*r,-.6*r,0.)); v+=texture(uShadow,s+vec3(-.9*r,.6*r,0.)); v+=texture(uShadow,s+vec3(.6*r,.9*r,0.)); v*=.25;
+  v+=texture(S,s+vec3(-.6*r,-.9*r,0.)); v+=texture(S,s+vec3(.9*r,-.6*r,0.)); v+=texture(S,s+vec3(-.9*r,.6*r,0.)); v+=texture(S,s+vec3(.6*r,.9*r,0.)); v*=.25;
 #else
-  float v=texture(uShadow,s);
+  float v=texture(S,s);
 #endif
   return mix(v,1.,smoothstep(.85,1.,e));
+}
+float shadowAt(vec3 w, float bias){
+  if(uShadowK.w<=0.) return 1.;
+  float v=shadowIn(uShadow,uShadowM,uShadowK,w,bias); if(uShadowMix<1.) v=mix(shadowIn(uShadow0,uShadowM0,uShadowK0,w,bias),v,uShadowMix); // a new map is faded in
+  return v;
 }
 `;
 
 export const BUILD_VS = /* glsl */ `
 attribute vec4 position4; attribute vec2 wall; attribute vec4 nor; attribute vec4 look;
-varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle;
+varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying float vFade; flat varying vec2 vH;
 invariant gl_Position;
 void main(){
-  vec4 w=modelMatrix*vec4(position4.xyz,1.); vW=w.xyz; vTop=position4.w*modelMatrix[2][2];
-  vU=wall*.01; vN=nor.xyz/127.; vC=look.rgb/255.; vC*=vC; float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; vSeed=nor.w; vStyle=look.a;
+  vec4 w=vec4(mat3(modelMatrix)*position4.xyz+modelMatrix[3].xyz,1.); vFade=modelMatrix[0][3]; vW=w.xyz; vTop=position4.w*modelMatrix[2][2];
+  vU=wall*.01; vN=nor.xyz/127.; vH=floor(nor.xy/8.); vC=look.rgb/255.; vC*=vC; float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; vSeed=nor.w; vStyle=look.a;
   gl_Position=projectionMatrix*w;
 }`;
 
 export const DEPTH_FS = /* glsl */ `void main(){ gl_FragColor=vec4(1.); }`;
 
 export const BUILD_FS = /* glsl */ `
-varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle;
+varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying float vFade; flat varying vec2 vH;
 uniform float uOpacity;
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 void main(){
@@ -49,7 +54,7 @@ void main(){
   vec3 lamp=vec3(1.,.66,.36)*night*.3*exp(-max(vW.z,0.)/8.);
   vec3 alb=vC, emi=vec3(0.), col; float spec=0.;
   vec3 R=reflect(-V,N); float fres=pow(1.-max(dot(N,V),0.),4.);
-  vec3 skyc=mix(uFog,uSky,smoothstep(0.,.6,R.z))*mix(1.,.55,night); vec3 refl=R.z>0.?skyc:mix(skyc*.55,uGround*.28*(1.-night*.7),smoothstep(0.,-.25,R.z));
+  vec3 skyc=mix(uFog,uSky,smoothstep(0.,.6,R.z))*mix(1.,.55,night); vec3 refl=mix(mix(uGround*.28*(1.-night*.7),skyc*.5,smoothstep(-.3,.04,R.z)),skyc,smoothstep(-.02,.26,R.z));
   if(N.z>.6||st>=14.){
     if(st==15.){ float c=dot(vW.xy,vec2(N.y,-N.x)); alb*=.86+.2*h12(floor(vec2(vW.z*4.,c*1.5))+vSeed); }
     else { float n=vnoise(vW.xy*.35+vSeed)*.5+vnoise(vW.xy*2.1)*.25; alb*=mix(1.,.72+.42*n,smoothstep(2500.,500.,dist)); }
@@ -74,11 +79,23 @@ void main(){
     float nearK=1.-smoothstep(.06,.22,max(fu,fv));
     if(nb<1.) win=0.;
     if(st!=3.&&(id.y+y1)*fh>vTop-(st==6.?.15:.75)) win=0.; if(st==3.) win*=1.-smoothstep(vTop-.35,vTop-.3,z);
+    // --- up close: windows sit in the wall (parallax), with frames, blinds and a front door
+    float cl=1.-smoothstep(70.,110.,dist), reveal=0., frame=0., blind=0., door=0., dcell=0.; vec2 g2=f, ray=vec2(0.); float hw=h12(id*vec2(1.7,3.1)+vec2(vSeed*1.37+vH.x*7.,vH.y*13.+floor(vU.y*3.+.005)));
+    vec2 cell=vec2(len/max(nb,1.),fh); float aa=dist*.0011+.002;
+    if(cl>0.){
+      vec3 n0=normalize(vN); ray=vec2(dot(V,vec3(n0.y,-n0.x,0.)),-V.z)/max(abs(dot(V,N)),.14); // metres sideways / up per metre into the wall
+      if((st==1.||st==2.||st==6.)&&id.y==0.&&shop<.5&&nb>=2.&&id.x==floor(h12(vec2(vSeed,floor(len*3.+.005)))*min(nb,3.))){ dcell=1.; door=box(f.x,.3,.7,fu)*(1.-step(.68,f.y)); win*=step(.8,f.y)*0.; }
+      if(win>0.&&st!=3.){
+        g2=f+ray*(.17*cl)/cell; vec2 m=min(g2-vec2(x0,y0),vec2(x1,y1)-g2)*cell; float ed=min(m.x,m.y); reveal=(1.-smoothstep(-aa,aa,ed))*cl; frame=(1.-smoothstep(.065-aa,.065+aa,ed))*(1.-reveal)*cl;
+        blind=step(.4,fract(hw*29.))*step(y1-(y1-y0)*(.15+.7*fract(hw*17.)),g2.y)*cl;
+      }
+    }
     // --- wall material
     if(st==1.||st==2.){
-      float b=h12(floor(vec2(vU.x*3.+floor(z*9.)*.5,z*9.))); alb*=mix(1.,.86+.26*b,nearK);
+      float b=h12(floor(vec2(vU.x*3.+floor(z*9.)*.5,z*9.))); alb*=mix(1.,.86+.26*b,nearK*(1.-.75*cl));
+      float br=z/.0677, bk=1.-smoothstep(.25,.7,fwidth(br)); if(bk>0.){ vec2 q=vec2(vU.x/.205+.5*mod(floor(br),2.),br), qi=floor(q), qf=fract(q); float mort=max(step(qf.x,.05),step(qf.y,.15)); alb*=mix(1.,mix(.86+.28*h12(qi+vSeed),1.22,mort),bk); }
       alb*=.93+.12*vnoise(vec2(vU.x*.25+vSeed,z*.18));
-      float lint=box(f.x,x0-.05,x1+.05,.03)*(box(f.y,y1,y1+.075,.02)+box(f.y,y0-.05,y0,.02)); alb=mix(alb,mix(alb*1.25,vec3(.5,.46,.4),.45),lint*nearK*step(1.,nb));
+      vec2 lw=clamp(vec2(fu,fv),.003,.03); float lint=box(f.x,x0-.05,x1+.05,lw.x)*(box(f.y,y1,y1+.075,lw.y)+box(f.y,y0-.05,y0,lw.y))*(1.-door); alb=mix(alb,mix(alb*1.25,vec3(.5,.46,.4),.45),lint*nearK*step(1.,nb));
       float corn=smoothstep(vTop-1.05,vTop-.95,z)*(1.-smoothstep(vTop-.12,vTop,z)); alb=mix(alb,mod(vSeed,3.)<1.?vec3(.09,.075,.06):alb*1.28,corn*(st==1.?.75:.45));
     } else if(st==6.){ alb*=mix(1.,.9+.13*step(.18,fract(z*4.5)),nearK); }
     else if(st==9.||st==8.){ float pier=st==9.?box(f.x,x0,x1,min(fu,.3)):0.; alb=mix(alb,alb*.62,mix(pier,.5,far)*(1.-win)); }
@@ -86,39 +103,49 @@ void main(){
     else if(st==7.){ alb*=.9+.18*vnoise(vec2(vU.x*.3+vSeed,z*.3)); }
     if(z<4.&&st!=6.&&st!=3.&&shop<.5) alb=mix(alb,alb*1.12+.02,.6);
     // --- glass
-    float hw=h12(id*vec2(1.7,3.1)+vec2(vSeed*1.37+N.x*7.,N.y*13.+floor(vU.y*3.)));
     vec3 glass;
     if(st==3.){
       float pane=.88+.24*hw*(1.-far); vec3 tint=vC*pane; float spand=box(f.y,0.,.26,min(fv,.3))*(1.-far)+.26*far;
       glass=tint*(light*.55)+refl*(tint*1.5+.05)*(.5+.5*fres); glass*=1.-.38*spand; spec=1.;
       alb=vC*.8+.1;
     } else {
-      vec3 dark=vec3(.035,.042,.05)+step(.72,hw)*(1.-far)*vec3(.16,.15,.13);
+      vec3 dark=vec3(.035,.042,.05)+step(.72,hw)*(1.-far)*(1.-cl)*vec3(.16,.15,.13); dark=mix(dark,vec3(.36,.34,.29)*(.75+.5*fract(hw*41.)),blind);
       if(st==7.){ float mu=max(box(fract(f.x*4.),.9,1.1,.08),box(fract(f.y*4.),.9,1.1,.08))*nearK; dark=mix(dark,vec3(.1),mu); }
-      if(st==1.||st==2.||st==6.) dark=mix(dark,vec3(.3),box(f.y,(y0+y1)*.5-.018,(y0+y1)*.5+.018,.01)*nearK);
-      glass=dark*light+refl*(.13+.5*fres); spec=.45;
+      if(st==1.||st==2.||st==6.) dark=mix(dark,vec3(.3),box(g2.y,(y0+y1)*.5-.012,(y0+y1)*.5+.012,.004)*nearK);
+      glass=dark*light*(1.-.5*reveal)+refl*(.13+.5*fres); spec=.45;
+      if(cl>0.){ vec3 fr=mix(vec3(.42,.41,.38),vec3(.05,.05,.055),step(.45,fract(vSeed*.173))); glass=mix(glass,fr*light,frame); glass=mix(glass,alb*light*.42,reveal); spec*=1.-max(frame,reveal); }
     }
     spec*=win;
     col=mix(alb*(light+lamp),glass,win);
+    if(door>0.){ vec2 d=vec2((f.x-.5)*cell.x,z); vec3 dc=mix(vec3(.09,.05,.03),mix(vec3(.05,.07,.06),vec3(.12,.02,.02),step(.7,fract(vSeed*.37))),step(.45,fract(vSeed*.71))); float pn=max(step(abs(abs(d.x)-.2),.012)*step(.25,d.y),0.); dc*=1.-.45*pn; vec3 c2=dc*(light+lamp*1.5); c2=mix(c2,vec3(.04)*light+refl*.25+night*vec3(1.,.7,.4)*.5,step(1.95,z)); col=mix(col,c2,door*cl); }
     // --- lights on at night
     if(night>.02){
-      float pf=office?mix(.07,.7,step(.7,h12(vec2(id.y*3.7,vSeed*5.1+floor(vU.y))))):p; float lit=step(1.-pf,h12(id*vec2(5.3,2.9)+vSeed*.77+N.xy*19.+floor(vU.y)));
-      float avg=office?.24:p; vec2 k2=exp2(ceil(log2(max(vec2(fu,fv)*2.4,1.)))); float grain=h12(floor(vec2(cu,cv)/k2)*vec2(7.1,3.3)+vSeed+N.xy*5.); avg*=.12+1.9*grain*grain*grain; vec3 warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); if(office||fract(hw*13.)>.82) warm=mix(warm,vec3(.86,.9,1.),.4);
-      emi+=warm*win*mix(lit*(.35+.75*fract(hw*3.)),avg*(.55+1.5*smoothstep(4000.,22000.,dist)),far)*night*(st==3.?.5:.75);
+      float pf=office?mix(.07,.7,step(.7,h12(vec2(id.y*3.7,vSeed*5.1+floor(vU.y+.005))))):p; float lit=step(1.-pf,h12(id*vec2(5.3,2.9)+vSeed*.77+vH*19.+floor(vU.y+.005)));
+      float avg=office?.24:p; vec2 k2=exp2(ceil(log2(max(vec2(fu,fv)*2.4,1.)))); float grain=h12(floor(vec2(cu,cv)/k2)*vec2(7.1,3.3)+vSeed+vH*5.); avg*=.12+1.9*grain*grain*grain; vec3 warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); if(office||fract(hw*13.)>.82) warm=mix(warm,vec3(.86,.9,1.),.4);
+      emi+=warm*win*mix(lit*(.35+.75*fract(hw*3.)),avg*(.55+1.5*smoothstep(4000.,22000.,dist)),far)*night*(st==3.?.5:.75)*(1.-reveal)*(1.-.8*frame)*(1.-.35*blind);
     }
     // --- shop fronts
     if(shop>.5&&z<4.4&&nb>=1.){
       float sb=max(1.,floor(len/5.5)), su=vU.x/len*sb, sf=fract(su), sw=fwidth(su), hs=h12(vec2(floor(su),vSeed)); float gl=box(sf,.05,.95,sw)*box(z,.5,3.05,.08);
       vec3 sign=.12+.5*vec3(h12(vec2(hs,1.)),h12(vec2(hs,2.)),h12(vec2(hs,3.))); sign*=sign; float sg=box(sf,.04,.96,sw)*box(z,3.15,4.1,.06);
-      vec3 base=mix(alb*(light+lamp),vec3(.04,.045,.05)*light+refl*(.16+.5*fres),gl); col=mix(base,sign*(light+lamp*2.),sg);
-      emi=emi*step(4.4,z)+night*(gl*vec3(1.,.78,.5)*step(.3,hs)*.75+sg*sign*.9);
+float glow=1., lit2=step(.3,hs);
+      vec3 inside=vec3(.04,.045,.05)*light, fr=mix(vec3(.05,.05,.055),vec3(.36,.36,.35),step(.6,fract(hs*7.))); float fm=0., rv=0.;
+      if(cl>0.&&gl>0.){ // recessed shop window: posts, a glazed door and a dim interior a few metres deep
+        float sl=len/sb, x=sf*sl+ray.x*.22*cl, zz=z+ray.y*.22*cl, w=.9*sl, x0s=.05*sl, bays=max(2.,floor(w/1.35+.5)), bu=(x-x0s)/w*bays; rv=1.-step(x0s,x)*step(x,.95*sl)*step(zz,3.05)*step(.02,zz);
+        float px=abs(fract(bu+.5)-.5)*w/bays, dr=step(floor(bu),floor(hs*bays*.99))*step(floor(hs*bays*.99),floor(bu)); fm=max(1.-smoothstep(.035,.035+aa,px),max(step(2.55,zz)*step(zz,2.62),step(zz,.55)*(1.-dr)));
+        vec2 bp=vec2(x,zz)+ray*3.; float shelf=step(.12,fract(bp.y*1.6))*vnoise(vec2(bp.x*5.+vSeed,floor(bp.y*1.6)*7.)); vec3 goods=mix(vec3(.5,.42,.33),mix(vec3(.6,.25,.2),vec3(.25,.4,.5),h12(floor(vec2(bp.x*3.,bp.y*1.6)))),.45)*(.25+.9*shelf); goods=mix(goods,vec3(.3,.27,.24),step(bp.y,.15)); glow=mix(1.,.35+1.1*shelf,cl); inside=mix(inside,goods*(.05+.12*light),cl);
+        // lettering on the sign
+      }
+      if(cl>0.&&sg>0.){ float sl=len/sb, lx=(sf-.5)*sl, nL=4.+floor(hs*7.), cw=.3, li=floor(lx/cw+nL*.5); if(li>=0.&&li<nL&&nL*cw<sl*.86){ vec2 g=vec2(fract(lx/cw+nL*.5)/.78,(z-3.36)/.52); if(g.x<1.&&g.y>0.&&g.y<1.){ float a=h12(vec2(li+hs*91.,3.)), bar=min(min(g.x,1.-g.x)*.78*cw,1.); float on=step(g.x,.24)+step(.76,g.x)*step(.3,a)+step(g.y,.17)*step(.35,fract(a*7.))+step(.83,g.y)*step(.25,fract(a*13.))+step(abs(g.y-.5),.085)*step(.3,fract(a*23.)); sign=mix(sign,vec3(.85,.82,.72),min(on,1.)*cl); } } }
+      vec3 base=mix(alb*(light+lamp),mix(mix(inside+refl*(.16+.5*fres),fr*light,fm*cl),alb*light*.4,rv*cl),gl); col=mix(base,sign*(light+lamp*2.),sg);
+      emi=emi*step(4.4,z)+night*(gl*vec3(1.,.78,.5)*lit2*.75*glow*(1.-max(fm,rv)*cl)+sg*sign*.9);
     }
   }
   if(st==9.||st==8.||st==2.) emi+=night*vC*vec3(1.,.9,.74)*.55*smoothstep(225.,300.,vTop)*smoothstep(vTop-75.,vTop,vW.z);
   col+=spec*sh*uSunCol*pow(max(dot(R,uSun),0.),90.)*1.1;
   col*=1.+.12*(1.-night); col+=emi;
   col=mix(col,uFog,haze(dist));
-  float a=uOpacity; if(a<.999){ float rim=pow(1.-abs(dot(N,V)),2.); a=clamp(a*(.75+.9*rim+(N.z>.6?.25:0.)),0.,1.); }
+  float a=uOpacity*vFade; if(a<.999){ float rim=pow(1.-abs(dot(N,V)),2.); a=mix(clamp(a*(.75+.9*rim+(N.z>.6?.25:0.)),0.,1.),a,smoothstep(.3,1.,a)); }
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
@@ -129,6 +156,7 @@ varying vec3 vW; uniform sampler2D uWater; uniform vec4 uWaterB;
 void main(){
   float s=(1.-shadowAt(vW,.0004))*uShadowK.w, f=haze(distance(uEye,vW));
   vec2 t=vec2(vW.x-uWaterB.x,uWaterB.y-vW.y)/uWaterB.zw; if(t.x>0.&&t.y>0.&&t.x<1.&&t.y<1.) s*=1.-.72*smoothstep(-6.,22.,(texture2D(uWater,t).r-.502)*510.);   // water hardly shows shadows
+  float dn=distance(uEye,vW); if(dn<130.) s=max(0.,s+(vnoise(vW.xy*17.)*.45+vnoise(vW.xy*5.)*.25+vnoise(vW.xy*.7)*.3-.36)*.2*(1.-smoothstep(25.,130.,dn))); // worn pavement under your feet
   // premultiplied: shadow first, haze on top of it
   vec4 c=vec4(vec3(.05,.07,.12)*s,s); vec4 e=linearToOutputTexel(vec4(uFog,1.));
   gl_FragColor=vec4(c.rgb*(1.-f)+e.rgb*f, c.a*(1.-f)+f);
@@ -136,16 +164,23 @@ void main(){
 
 export const TREE_VS = /* glsl */ `
 attribute vec4 inst; attribute float part;
-varying vec3 vW; varying vec3 vN; varying float vPart; varying float vS;
-uniform float uGrow; uniform vec2 uSeason; // x: leafless share, y: autumn
+varying vec3 vW; varying vec3 vN; varying float vPart; varying float vS; varying float vNear;
+uniform float uGrow, uNearR; uniform vec2 uSeason; uniform vec3 uEye; // uSeason.x: leafless share, y: autumn
 void main(){
-  float s=inst.z*.01, a=inst.w*.35, c=cos(a), q=sin(a); vec3 p=position; 
+  float s=inst.z*.01*modelMatrix[2][2], a=inst.w*.35, c=cos(a), q=sin(a); vec3 p=position;
   p.xy=mat2(c,q,-q,c)*p.xy; p.xy*=1.+.25*sin(inst.w*1.7); p.z*=1.+.22*sin(inst.w*2.9);
-  vec3 o=(modelMatrix*vec4(inst.xy,0.,1.)).xyz; vW=o+p*s*uGrow; vN=normal; vN.xy=mat2(c,q,-q,c)*vN.xy; vPart=part; vS=inst.w;
-  gl_Position=projectionMatrix*vec4(vW,1.);
+  vec3 o=modelMatrix[3].xyz+vec3(inst.xy*modelMatrix[0][0],0.); vW=o+p*s*uGrow; vN=normal; vN.xy=mat2(c,q,-q,c)*vN.xy; vPart=part; vS=inst.w;
+  gl_Position=projectionMatrix*vec4(vW,1.); vNear=1.;
+#ifndef CAST
+  if(fract(inst.w*.137)<uSeason.x){ vNear=smoothstep(uNearR*.8,uNearR,distance(o.xy,uEye.xy)); if(vNear<=0.) gl_Position=vec4(2.,2.,2.,1.); } // real branches are drawn there instead
+#endif
 }`;
+export const TREE_DEPTH_FS = /* glsl */ `
+varying vec3 vW; varying float vPart; varying float vS; uniform vec2 uSeason;
+float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){ if(vPart>.5&&h12(floor(vW.xy*1.6)+floor(vW.z*1.6)*17.)<(fract(vS*.137)<uSeason.x?.72:.12)) discard; gl_FragColor=vec4(1.); }`;
 export const TREE_FS = /* glsl */ `
-varying vec3 vW; varying vec3 vN; varying float vPart; varying float vS;
+varying vec3 vW; varying vec3 vN; varying float vPart; varying float vS; varying float vNear;
 uniform float uOpacity; uniform vec2 uSeason;
 void main(){
   float dist=distance(uEye,vW), night=uFogK.w; vec3 N=normalize(vN); float r=fract(vS*.137);
@@ -153,9 +188,38 @@ void main(){
   if(r<uSeason.y) alb=mix(vec3(.36,.16,.04),vec3(.42,.28,.06),fract(vS*.31));
   if(bare) alb=mix(vec3(.2,.165,.135),vec3(.27,.23,.185),fract(vS*.31));
   if(vPart<.5) alb=vec3(.11,.085,.065);
-  else { float n=h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.); alb*=.7+.6*n; if(bare){ alb*=.75+.3*n; if(dist<900.&&n<.5) discard; } if(uOpacity<.99&&n>uOpacity*1.2) discard; }
-  float nl=bare?.5+.2*dot(N,uSun):max(dot(N,uSun)*.75+.25,0.); float sh=mix(.35,1.,shadowAt(vW+vec3(0.,0.,1.5),.0015));
+  else {
+    float n=h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.), k=1.-smoothstep(60.,220.,dist);
+    if(k>0.&&!bare){ // close up: soft clumps of leaves with a ragged outline instead of facets
+      vec2 a=vW.xy+vW.z*.7, b=vec2(vW.x-vW.y,vW.z*1.3); float m=vnoise(a*1.7)*.5+vnoise(b*4.3)*.3+vnoise(a*11.)*.2; alb*=mix(.7+.6*n,.35+1.25*m,k); N=normalize(N+k*.9*vec3(vnoise(a*3.1)-.5,vnoise(b*3.3)-.5,vnoise(a*2.7+9.)-.3));
+      float rim=abs(dot(normalize(vN),normalize(uEye-vW))); if(rim<k*.42*(vnoise(b*6.1)*.6+vnoise(a*13.)*.4)) discard;
+    } else alb*=.7+.6*n;
+    if(bare){ alb*=.75+.3*n; if(dist<900.&&n<mix(1.,.5,vNear)) discard; } if(uOpacity<.99&&n>uOpacity*1.2) discard;
+  }
+  float nl=bare?.5+.2*dot(N,uSun):max(dot(N,uSun)*.75+.25,0.); float sh=mix(.35,1.,shadowAt(vW+uSun*3.+vec3(0.,0.,1.5),.0015));
   vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.66,.36)*night*.16);
+  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
+  #include <colorspace_fragment>
+}`;
+
+export const TWIG_VS = /* glsl */ `
+attribute vec4 inst; attribute vec3 axis; attribute float side, rad;
+varying vec3 vW; varying vec3 vT; varying vec3 vV; varying float vSide; varying float vS;
+uniform float uGrow, uNearR; uniform vec3 uEye;
+void main(){
+  float s=inst.z*.01*uGrow, a=inst.w*.35, c=cos(a), q=sin(a); mat2 R=mat2(c,q,-q,c); vec3 p=position, d=axis;
+  vec3 k=vec3(vec2(1.+.25*sin(inst.w*1.7)),1.+.22*sin(inst.w*2.9)); p.xy=R*p.xy; p*=k; d.xy=R*d.xy; d=normalize(d*k);
+  vec3 o=vec3(inst.xy,0.), w=o+p*s; vV=uEye-w; float dist=length(vV); vV/=max(dist,.01); vT=normalize(cross(d,vV)+1e-5);
+  float r=max(rad*s,dist*.00042)*(1.-smoothstep(uNearR*.86,uNearR,distance(o.xy,uEye.xy))); // never thinner than a fraction of a pixel, thins out towards the edge of the circle
+  vW=w+vT*side*r; vSide=side; vS=inst.w; gl_Position=projectionMatrix*vec4(vW,1.);
+}`;
+export const TWIG_FS = /* glsl */ `
+varying vec3 vW; varying vec3 vT; varying vec3 vV; varying float vSide; varying float vS;
+void main(){
+  float night=uFogK.w, dist=distance(uEye,vW); vec3 N=normalize(vT*vSide+vV*sqrt(max(0.,1.-vSide*vSide)));
+  vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.)));
+  float sh=mix(.3,1.,shadowAt(vW+uSun*4.,.0015));
+  vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.66,.36)*night*.3*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;

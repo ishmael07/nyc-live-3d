@@ -12,6 +12,7 @@
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "earcut": "^3.2.5",
+    "fflate": "^0.8.4",
     "maplibre-gl": "^6.23.0",
     "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",

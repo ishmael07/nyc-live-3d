@@ -24,6 +24,9 @@ export function run(root, q, mode) {
     while (cars < 5500) { const r = routes[(rnd() * routes.length) | 0], p = pickClass(r, 't' + cars); trains.push(mk('t' + cars, r, p.cls, p.cars, (rnd() - 0.5) * 9000, (rnd() - 0.5) * 9000, 0, rnd() * 6.28, rnd() < 0.6 ? 1 : 0)); cars += p.cars; }
     const nums = [7512, 8600, 9512, 5820, 6050, 4970, 520, 1400, 2260, 700, 9700, 4120];
     for (let i = 0; i < 3500; i++) { const h = rnd() * 6.28; buses.push({ id: 'MTA NYCT_' + (nums[i % nums.length] + (i % 40)), route: 'M' + (i % 120), x: (rnd() - 0.5) * 9000, y: (rnd() - 0.5) * 9000, z: 0, heading: h, headingRear: h - 0.2, color: '#1c4fa3', dest: 'TEST', sbs: i % 9 === 0 }); }
+  } else if (mode === 'bench') { // 60 trains and 200 buses in view, all moving: JS time per frame
+    const cls = Object.keys(CAR_CLASSES), bm = Object.keys(BUS_MODELS); for (let i = 0; i < 60; i++) { const t = mk('t' + i, 'F', cls[i % cls.length], 10, 60 + (i % 3) * 30, (i - 30) * 9, 0, 0); t.go = 12; t.dest = 'CONEY ISLAND'; trains.push(t); }
+    for (let i = 0; i < 200; i++) buses.push({ id: 'b' + i, route: 'B' + (i % 40), model: bm[i % bm.length], livery: 'new', x: ((i % 20) - 10) * 24, y: (((i / 20) | 0) - 5) * 40 + 4.5, z: 0, heading: 0, headingRear: 0, color: '#1c4fa3', dest: 'BAY RIDGE', sbs: i % 9 === 0 });
   } else {
     const list = Object.keys(CAR_CLASSES), rt = { R62: '3', R62A: '1', R142: '2', R142A: '4', R188: '7', R143: 'L', R160: 'F', R179: 'C', R211A: 'A', R211T: 'G', R211S: 'SI', R46: 'N', R68: 'D', R68A: 'B', R44: 'SI' };
     list.forEach((c, i) => trains.push(mk('t' + c, rt[c], c, 4, 20 + i * 1.5, 40 - i * 6, 0, 0, q.has('ug') ? 1 : 0)));
@@ -36,10 +39,10 @@ export function run(root, q, mode) {
     sc.override = { matrix: new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), zoom: 21, clear: q.has('tunnel') ? [0.012, 0.012, 0.016] : null };
   }
   v.setTrains(trains); v.setBuses(buses);
-  sc.addModule({ update(ctx) { const s = vehicleScale(ctx.zoom); for (const t of trains) lay(t, s); } });
-  window.V = v; window.map = map; let n = 0, t0 = 0;
+  sc.addModule({ update(ctx) { const s = vehicleScale(ctx.zoom); if (mode === 'bench') { for (const t of trains) t.base[0] += (t.speed = 12) * ctx.dt; for (const b of buses) b.x += (b.speed = 8) * ctx.dt; } for (const t of trains) lay(t, s); } });
+  window.LOG = []; window.V = v; window.map = map; let n = 0, t0 = 0; const N0 = +(q.get('n') ?? 60);
   map.on('load', () => map.addLayer(sc.layer));
   map.on('error', (e) => console.log('map error', e.error?.message));
-  map.on('render', () => { if (!map.getLayer('scene3d')) return; n++; window.PEAK = Math.max(window.PEAK ?? 0, v.stats.cpu); if (n === 40) t0 = performance.now(); if (n > 40) { const s = v.stats; window.STATS = { ...s, peak: +window.PEAK.toFixed(1), cpu: +s.cpu.toFixed(2), frame: +((performance.now() - t0) / (n - 40)).toFixed(1) }; info.textContent = JSON.stringify(window.STATS); }
-    if (n < 55) map.triggerRepaint(); else { window.READY = true; if (q.has('live')) map.triggerRepaint(); } });
+  map.on('render', () => { if (!map.getLayer('scene3d')) return; n++; window.PEAK = Math.max(window.PEAK ?? 0, v.stats.cpu); window.LOG.push([v.stats.cpu, v.stats.jobs, v.stats.cars, v.stats.hero]); if (n === N0) t0 = performance.now(); if (n > N0) { const s = v.stats; window.STATS = { ...s, peak: +window.PEAK.toFixed(1), cpu: +s.cpu.toFixed(2), frame: +((performance.now() - t0) / (n - N0)).toFixed(1) }; info.textContent = JSON.stringify(window.STATS); }
+    if (n < N0 + (mode === 'bench' ? 160 : 15)) map.triggerRepaint(); else { window.READY = true; if (q.has('live')) map.triggerRepaint(); } });
 }

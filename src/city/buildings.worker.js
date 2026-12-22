@@ -1,19 +1,19 @@
 // Fetches, unpacks and meshes building tiles off the main thread. Tile format: see scripts/3_buildings.py.
-import { PMTiles } from 'pmtiles';
+import { openTiles } from './source.js';
 import { Mesh, addBuilding } from './mesh.js';
+import { buildLandmarks } from './landmarks.js';
 
 const files = new Map();
-const file = (url) => { let f = files.get(url); if (!f) files.set(url, (f = new PMTiles(url))); return f; };
-const cancelled = new Set();
+const file = (url) => { let f = files.get(url); if (!f) files.set(url, (f = openTiles(url))); return f; };
+const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer, m.idx.buffer];
 
 self.onmessage = async ({ data: m }) => {
-  if (m.cancel) { cancelled.add(m.cancel); return; }
+  if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
   try {
     const t = await file(m.url).getZxy(m.z, m.x, m.y);
-    if (cancelled.delete(m.id)) { self.postMessage({ id: m.id, cancelled: true }); return; }
     if (!t) { self.postMessage({ id: m.id, empty: true }); return; }
     const out = build(new Uint8Array(t.data), m);
-    const tr = []; if (out.mesh) tr.push(out.mesh.pos.buffer, out.mesh.wall.buffer, out.mesh.nor.buffer, out.mesh.look.buffer, out.mesh.idx.buffer); if (out.trees) tr.push(out.trees.buffer);
+    const tr = out.mesh ? buffers(out.mesh) : []; if (out.trees) tr.push(out.trees.buffer);
     self.postMessage({ id: m.id, ...out }, tr);
   } catch (e) { self.postMessage({ id: m.id, error: String(e) }); }
 };

@@ -1,6 +1,7 @@
 // Far versions: ~26 triangle boxes, textured with pictures of the detailed models taken once with the app's own renderer.
 import * as THREE from 'three';
 import { Builder } from './geom.js';
+import { toGeometry } from './models.js';
 import { M, classUniforms, vehicleMaterial } from './material.js';
 
 // atlas cells as fractions [u0, v0, u1, v1]
@@ -29,12 +30,12 @@ function box(b, d, cells, metal, bullet) {
 export function farTrain(c, cab) {
   const b = new Builder(), hx = c.body / 2, k = cab ? T.A : T.B;
   box(b, { x0: -hx, x1: hx, w: c.w, h: c.h, zw: c.floor + 1.98, lean: cab ? 0.3 : 0 }, { right: k, left: k, top: T.top, front: cab ? T.front : T.rear, rear: T.rear }, 1, cab ? [c.w * 0.33, c.floor + 1.42, 0.24] : null);
-  return b.geometry();
+  return toGeometry(b.raw());
 }
 export function farBus(s, x0, x1, livery) {
   const b = new Builder(), [v0, v1] = R5(livery), cell = (k) => [BUS[k][0], v0, BUS[k][1], v1], [t0, t1] = R5(4);
   box(b, { x0, x1, w: s.w, h: s.h, zw: s.h - 0.42, lean: s.lean }, { right: cell('right'), left: cell('left'), front: cell('front'), rear: cell('rear'), top: [0, t0, 0.4, t1] }, 0, null);
-  return b.geometry();
+  return toGeometry(b.raw());
 }
 
 // ---- taking the pictures
@@ -61,26 +62,29 @@ function target(W, H) {
   const rt = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 });
   return rt;
 }
-function session(renderer, rt, look, shared, fn) {
-  const mat = vehicleMaterial(classUniforms({ ...shared, uVP: { value: new THREE.Matrix4() } }, look), 'bake');
-  const ac = renderer.autoClear, cc = new THREE.Color(), ca = renderer.getClearAlpha(); renderer.getClearColor(cc);
+let bm = null; const cc = new THREE.Color();
+export function bakeMaterial(shared) { // one for all classes, so its shader is compiled only once
+  return bm ?? (bm = vehicleMaterial(classUniforms({ ...shared, uVP: { value: new THREE.Matrix4() } }, { box: [1, 0, 1, 1], seatA: '#fff', seatB: '#fff' }), 'bake'));
+}
+function session(renderer, rt, look, shared, clear, fn) {
+  const mat = bakeMaterial(shared), u = classUniforms(shared, look); for (const k in u) if (k !== 'uVP' && k !== 'uBaked') mat.uniforms[k] = u[k]; mat.uniformsNeedUpdate = true;
+  const ac = renderer.autoClear, ca = renderer.getClearAlpha(); renderer.getClearColor(cc);
   renderer.resetState(); renderer.autoClear = false; renderer.setClearColor(0x151515, 1);
-  rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); renderer.setRenderTarget(rt); renderer.clear();
+  rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); renderer.setRenderTarget(rt); if (clear) renderer.clear();
   fn(mat);
-  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.autoClear = ac; renderer.resetState(); mat.dispose();
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.autoClear = ac; renderer.resetState();
   return rt.texture;
 }
-export function bakeTrain(renderer, shared, look, c, geoA, geoB, S) {
-  const rt = target(S, S / 2), d = { x0: -c.body / 2, x1: c.body / 2, w: c.w, h: c.h };
-  return session(renderer, rt, look, shared, (mat) => {
-    const go = (geo, cell, view) => shoot(renderer, rt, geo, mat, cell, view, d, 0, S, S / 2);
-    go(geoA, T.A, 'right'); go(geoB, T.B, 'right'); go(geoB, T.top, 'top'); go(geoA, T.front, 'front'); go(geoB, T.rear, 'rear');
-  });
+export function bakeTrain(renderer, shared, look, c, geoA, geoB, S, step, rt) { // steps 0-4, one picture each. Returns the target to pass on
+  rt ??= target(S, S / 2); const d = { x0: -c.body / 2, x1: c.body / 2, w: c.w, h: c.h }, [geo, cell, view] = [[geoA, T.A, 'right'], [geoB, T.B, 'right'], [geoB, T.top, 'top'], [geoA, T.front, 'front'], [geoB, T.rear, 'rear']][step];
+  session(renderer, rt, look, shared, step === 0, (mat) => shoot(renderer, rt, geo, mat, cell, view, d, 0, S, S / 2));
+  return rt;
 }
-export function bakeBus(renderer, shared, look, s, geo, x0, x1, S) {
-  const rt = target(S, S / 2), d = { x0, x1, w: s.w, h: s.h };
-  return session(renderer, rt, look, shared, (mat) => {
-    for (let l = 0; l < 4; l++) for (const k of ['right', 'left', 'front', 'rear']) shoot(renderer, rt, geo, mat, [BUS[k][0], l / 5, BUS[k][1], (l + 1) / 5], k, d, l, S, S / 2);
-    shoot(renderer, rt, geo, mat, [0, 0.8, 0.4, 1], 'top', d, 0, S, S / 2);
+export function bakeBus(renderer, shared, look, s, geo, x0, x1, S, step, rt) { // steps 0-3: one paint scheme each, 4: roof. Returns the target to pass on
+  rt ??= target(S, S / 2); const d = { x0, x1, w: s.w, h: s.h };
+  session(renderer, rt, look, shared, step === 0, (mat) => {
+    if (step < 4) for (const k of ['right', 'left', 'front', 'rear']) shoot(renderer, rt, geo, mat, [BUS[k][0], step / 5, BUS[k][1], (step + 1) / 5], k, d, step, S, S / 2);
+    else shoot(renderer, rt, geo, mat, [0, 0.8, 0.4, 1], 'top', d, 0, S, S / 2);
   });
+  return rt;
 }

@@ -3,28 +3,8 @@
 //   text:    destination texts at LED resolution (256 x 24), filled on demand and recycled
 import * as THREE from 'three';
 
-const C = { ace: '#0039a6', bdfm: '#ff6319', g: '#6cbe45', jz: '#996633', l: '#a7a9ac', nqrw: '#fccc0a', 123: '#ee352e', 456: '#00933c', 7: '#b933ad', s: '#808183', si: '#0039a6' };
-// route id in the feed -> [letter, colour, text colour, diamond]
-export const ROUTES = {
-  1: ['1', C[123]], 2: ['2', C[123]], 3: ['3', C[123]], 4: ['4', C[456]], 5: ['5', C[456]], '5X': ['5', C[456], '#fff', 1], 6: ['6', C[456]], '6X': ['6', C[456], '#fff', 1],
-  7: ['7', C[7]], '7X': ['7', C[7], '#fff', 1], GS: ['S', C.s], FS: ['S', C.s], H: ['S', C.s], S: ['S', C.s],
-  A: ['A', C.ace], C: ['C', C.ace], E: ['E', C.ace], B: ['B', C.bdfm], D: ['D', C.bdfm], F: ['F', C.bdfm], FX: ['F', C.bdfm, '#fff', 1], M: ['M', C.bdfm],
-  G: ['G', C.g], J: ['J', C.jz], Z: ['Z', C.jz], L: ['L', C.l], N: ['N', C.nqrw, '#000'], Q: ['Q', C.nqrw, '#000'], R: ['R', C.nqrw, '#000'], W: ['W', C.nqrw, '#000'],
-  SI: ['SIR', C.si], SIR: ['SIR', C.si],
-};
-// what the side signs say when no destination is given
-export const LINE_NAME = {
-  1: '7 AV LOCAL', 2: '7 AV EXPRESS', 3: '7 AV EXPRESS', 4: 'LEXINGTON AV EXP', 5: 'LEXINGTON AV EXP', '5X': 'LEXINGTON AV EXP', 6: 'LEXINGTON AV LCL', '6X': 'PELHAM EXPRESS', 7: 'FLUSHING LOCAL', '7X': 'FLUSHING EXPRESS',
-  GS: '42 ST SHUTTLE', S: '42 ST SHUTTLE', FS: 'FRANKLIN AV SHUTTLE', H: 'ROCKAWAY PARK SHUTTLE', A: '8 AV EXPRESS', C: '8 AV LOCAL', E: '8 AV LOCAL', B: '6 AV EXPRESS', D: '6 AV EXPRESS',
-  F: '6 AV LOCAL', FX: '6 AV LOCAL', M: '6 AV LOCAL', G: 'BKLYN-QUEENS CROSSTOWN', J: 'NASSAU ST LOCAL', Z: 'NASSAU ST EXPRESS', L: '14 ST-CANARSIE LCL', N: 'BROADWAY EXPRESS', Q: 'BROADWAY EXPRESS',
-  R: 'BROADWAY LOCAL', W: 'BROADWAY LOCAL', SI: 'STATEN ISLAND RAILWAY', SIR: 'STATEN ISLAND RAILWAY',
-};
-const keys = Object.keys(ROUTES);
-const EXTRA = ['blank', 'mta', 'flag', 'chair', 'sbs', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'];
-const index = new Map([...keys, ...EXTRA].map((k, i) => [k, i]));
-export const BLANK = index.get('blank'), DIGIT0 = index.get('d0');
-export const layerOf = (k) => index.get(String(k)) ?? BLANK;
-export const routeLayer = (route) => index.get(String(route)) ?? BLANK;
+import { ROUTES, index } from './ids.js';
+export { ROUTES, LINE_NAME, BLANK, DIGIT0, layerOf, routeLayer } from './ids.js';
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
 function drawLayer(g, S, key) {
@@ -68,21 +48,23 @@ function drawLayer(g, S, key) {
   }
 }
 
-let bullets;
+let bullets, bulletsDone;
+export const bulletsReady = () => (bulletTexture(), bulletsDone);
 export function bulletTexture() {
   if (bullets) return bullets;
   const S = 128, n = index.size, data = new Uint8Array(S * S * 4 * n);
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  for (const [k, i] of index) {
-    drawLayer(g, S, k);
-    const src = g.getImageData(0, 0, S, S).data;
-    for (let y = 0; y < S; y++) data.set(src.subarray(y * S * 4, (y + 1) * S * 4), (i * S + (S - 1 - y)) * S * 4); // v up
-  }
   bullets = new THREE.DataArrayTexture(data, S, S, n);
   bullets.format = THREE.RGBAFormat; bullets.colorSpace = THREE.SRGBColorSpace;
   bullets.generateMipmaps = true; bullets.minFilter = THREE.LinearMipmapLinearFilter; bullets.magFilter = THREE.LinearFilter;
-  bullets.anisotropy = 4; bullets.needsUpdate = true;
+  bullets.anisotropy = 4;
+  const todo = [...index], tex = bullets; // drawn in slices of a few milliseconds
+  bulletsDone = new Promise((ok) => { const slice = () => {
+    const t0 = performance.now();
+    while (todo.length && performance.now() - t0 < 3) { const [k, i] = todo.shift(); drawLayer(g, S, k); const src = g.getImageData(0, 0, S, S).data; for (let y = 0; y < S; y++) data.set(src.subarray(y * S * 4, (y + 1) * S * 4), (i * S + (S - 1 - y)) * S * 4); } // v up
+    if (todo.length) setTimeout(slice, 4); else { tex.needsUpdate = true; ok(); }
+  }; slice(); });
   return bullets;
 }
 
@@ -100,7 +82,7 @@ export class TextAtlas {
     const cv = document.createElement('canvas'); cv.width = TW; cv.height = TH;
     this.g = cv.getContext('2d', { willReadFrequently: true });
   }
-  begin() { this.frame++; this.budget = 6; }
+  begin() { this.frame++; this.budget = 3; }
   get(text) {
     if (!text) return 0;
     let i = this.map.get(text);

@@ -114,6 +114,12 @@ def cluster(tr):
     while hi<len(tr)-1 and tr[hi+1][0]-tr[hi][0]<6.5: hi+=1
     return tr[lo:hi+1] if abs(tr[i0][0])<14 else None
 KIN=('tunnel','surface','bridge'); zshape={}
+# the MTA's own list says whether a station is underground, elevated or at ground level
+try: OFF={r['gtfs_stop_id']:{'Subway':0,'Elevated':2,'Viaduct':2}.get(r['structure'],1) for r in json.load(open(ROOT+'/.cache/stations.json')) if r['structure']!='Embankment'}
+except FileNotFoundError: OFF={}
+on_shape=collections.defaultdict(set)
+for (a_,b_,d_),c_ in edge_shape.items():
+    for s_ in c_: on_shape[s_].update((a_,b_))
 def shape_z(sh):
     # Viterbi over the whole line: a tunnel that merely passes under an elevated station must not win
     if sh in zshape: return zshape[sh]
@@ -124,6 +130,11 @@ def shape_z(sh):
         cnt=collections.Counter(q[1] for q in c)
         for j,k in enumerate(KIN): cost[i,j]=1.0-cnt[k]/len(c)*0.6 if cnt[k] else 2.5
         lev[i]=max([q[2] for q in c if q[1]=='bridge'] or [0])
+    for s in on_shape[sh]:
+        if s not in OFF: continue
+        q=l.project(Point(loc(float(stops[s]['stop_lon']),float(stops[s]['stop_lat'])))); hit=np.abs(ss-q)<70
+        for j in range(3):
+            if j!=OFF[s] and not (OFF[s]==1 and j==0): cost[hit,j]+=6
     SW=np.array([[0,8,14],[8,0,8],[14,8,0]],float); D=cost[0].copy(); B=[]
     for i in range(1,n):
         m=D[:,None]+SW; b=m.argmin(0); B.append(b); D=m[b,range(3)]+cost[i]

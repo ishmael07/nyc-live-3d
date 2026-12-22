@@ -1,13 +1,10 @@
 // One shader for every train and bus. Each vertex carries a material number (M.*), each instance 4 vec4:
-//   iA: position (relative to uCenter) + scale      iB: cos/sin heading, sin pitch, flags (1 headlights, 2 tail lights, 4 highlighted)
+//   iA: position (relative to uCenter) + scale      iB: cos/sin heading, sin pitch, flags (1 headlights, 2 tail lights, 4 highlighted, 8 in a tunnel, 16 other half while fading, 32 bike rack; fraction = faded in so far)
 //   iC: line colour + share underground             iD: bullet layer, text layer, vehicle number, livery / seed
 import * as THREE from 'three';
-import { DIGIT0 } from './signs.js';
+import { M, DIGIT0 } from './ids.js';
 
-export const M = {
-  PAINT: 0, STEEL: 1, FLUTE: 2, GLASS: 3, HEAD: 4, TAIL: 5, BULLET: 6, SIDESIGN: 7, RPAINT: 8, BUS: 9, DECAL: 10, NUMBER: 11, BAKED: 12, ARCH: 13,
-  DEST: 14, DOORLED: 15, AMBER: 16, BELLOWS: 17, GRILLE: 18, ROOF: 19, RSTEEL: 20, WINDSHIELD: 21, SBSTEXT: 22,
-};
+export { M };
 const VERT = /* glsl */`
 precision highp float;
 attribute vec4 aCol; attribute vec4 aUv;
@@ -37,7 +34,8 @@ uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 float sdRR(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float bit(float b) { return step(0.5, mod(floor(vFlags / b), 2.0)); }
+float bit(float b) { return step(0.5, mod(floor((vFlags + 0.005) / b), 2.0)); }
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float TUN = 0.0; // 1 = drawn from inside a tunnel (flag 8): lamps instead of sky and sun
 vec3 envCol(vec3 r) { // sky, a dim skyline and the ground, as seen in shiny things
   vec3 sky = uSky * (0.42 + 0.35 * clamp(r.z, 0.0, 1.0)) + uSun * 0.10;
@@ -66,7 +64,8 @@ vec3 busPaint(vec3 p, vec3 n) {
   return c;
 }
 void main() {
-  int m = vMat;
+  int m = vMat; float share = fract(vFlags + 0.005); // fading between two levels of detail
+  if (share > 0.015 && (ign(gl_FragCoord.xy) < share) == (bit(16.0) > 0.5)) discard;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN), V = normalize(vV), col = lin(vCol);
   float steel = 0.0, gloss = 0.06, night = uNight; vec3 emit = vec3(0.0);
   float ug = vC.a; TUN = bit(8.0); night = max(night, TUN); vec3 Sun = uSun * (1.0 - TUN);

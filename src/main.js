@@ -64,7 +64,7 @@ async function boot() {
   };
   const busDest = (b) => {
     const sh = b.sh?.s?.h || bus.loadShape(b.route).list?.find((s) => String(s.d) === String(b.dir))?.h || bus.route(b.route).l;
-    return (sh || '').replace(/^(select bus|limited|ltd)\s+/i, '').toLowerCase().replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
+    return (sh || '').replace(/^(select bus( service)?|sbs|limited|ltd)\s+/i, '').toLowerCase().replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
   };
 
   let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null;
@@ -121,9 +121,9 @@ async function boot() {
       }
       if (showBuses && !focus && zoom > 11.2 && !ctx.tunnel) for (const b of bus.map.values()) {
         const q0 = project(P, b.x, b.y, 0); const seen = q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4;
-        bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 14.2;
+        bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
         if (sc3) BL.push(busDraw(b)); if (riding) continue;
-        const s = near ? 15 : zoom > 13 ? 5 : 3.2; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
+        const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
       }
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
@@ -167,7 +167,7 @@ async function boot() {
   const hudText = () => {
     const a = ride.active; if (!a) return; let h;
     if (a.stop) { const s = net.stops[a.stop.id], n = live.arrivals([a.stop.id], 60).find((x) => x.trip.dir === a.stop.dir && !x.last && x.t > live.now() - 5); h = `<b>${esc(s.n)}</b><span>${n ? `Next: ${bulletSVG(net, n.trip.route, 20)} ${esc(net.stops[n.dest].n)}, ${n.t - live.now() < 30 ? 'arriving' : Math.max(1, Math.round((n.t - live.now()) / 60)) + ' min'}` : 'No train listed'}</span>`; }
-    else { const t = live.trains.get(a.id); if (!t) return ride.stop(); const w = t.where(live.now()), id = t.path.ids[w.i]; h = `<b>${bulletSVG(net, t.route, 26)} ${w.at ? 'At' : 'Next stop'} ${esc(net.stops[id].n)}</b><span>${Math.round(Math.max(0, t.speed) * 2.237)} mph, to ${esc(net.stops[t.last].n)}</span>`; }
+    else { const t = live.trains.get(a.id); if (!t) return ride.stop(); const w = t.where(live.now()), id = t.path.ids[w.i]; h = `<b>${bulletSVG(net, t.route, 26)} ${w.at ? (t.speed > 0.6 ? 'Arriving at' : 'At') : 'Next stop'} ${esc(net.stops[id].n)}</b><span>${Math.round(Math.max(0, t.speed) * 2.237)} mph, to ${esc(net.stops[t.last].n)}</span>`; }
     h = `<div>${h}</div><nav>${a.stop ? '' : ['cab', 'front', 'side'].map((m) => `<button data-m="${m}" aria-pressed="${a.mode === m}">${{ cab: 'Cab', front: 'Front', side: 'Trackside' }[m]}</button>`).join('')}<button data-m="exit">Exit</button></nav>`;
     if (hud.dataset.h !== h) { hud.dataset.h = h; hud.innerHTML = h; }
   };

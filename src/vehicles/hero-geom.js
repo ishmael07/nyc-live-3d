@@ -1,7 +1,6 @@
 // Mesh helpers for the close-up models: every vertex also carries aX = (ambient occlusion, movement kind, two parameters).
-import * as THREE from 'three';
 import { Builder, halfWidthAt } from './geom.js';
-import { H, KIND } from './hero-material.js';
+import { H, KIND } from './ids.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -16,7 +15,7 @@ export class HB extends Builder {
     this.x.push(this.ax[0], this.ax[1], this.ax[2], this.ax[3]); return super.vert(p, n, c, mat, u);
   }
   at(x, y, z, a, fn) { this.T = [x, y, z, Math.cos(a), Math.sin(a)]; fn(); this.T = null; return this; }
-  geometry() { const g = super.geometry(); g.setAttribute('aX', new THREE.BufferAttribute(new Float32Array(this.x), 4)); return g; }
+  raw() { const r = super.raw(); r.aX = new Float32Array(this.x); return r; }
   // strip between two outlines of equal length; closed = join the ends
   strip(A, B, col, mat, closed = true, nA = null, nB = null, uv = null) { const n = A.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n; this.quad(A[i], A[j], B[j], B[i], [0, 0, 1], col, mat, uv ? uv(i, j) : null, nA ? [nA[i], nA[j], (nB ?? nA)[j], (nB ?? nA)[i]] : null); } }
   // frame in a side wall: fills the corners of a rectangular hole and puts a rubber gasket in it
@@ -88,10 +87,10 @@ export function skinCut(f, ys, zs, holes, col, mat, wrap) {
   f.rows = zs; if (wrap !== undefined) f.wrap(wrap, typeof col === 'function' ? mat : () => ({ col, mat }));
 }
 const onFace = (f, pts, off) => pts.map(([y, z]) => f.P(y, z, off));
-export function faceWindow(f, g, h, r, tint, col, mat, depth = 0.02, t = 0.022) { // corner fill, gasket and pane
+export function faceWindow(f, g, h, r, tint, col, mat, depth = 0.02, t = 0.022, cols = 4) { // corner fill, gasket and pane
   const { b } = f, a = rrect(h.y0, h.y1, h.z0, h.z1, 0.0001), c = rrect(h.y0, h.y1, h.z0, h.z1, r), d = rrect(h.y0 + t, h.y1 - t, h.z0 + t, h.z1 - t, Math.max(0.01, r - t)), N = (o) => o.map(([y, z]) => f.N(y, z)), K = [0.045, 0.045, 0.05];
   b.strip(onFace(f, a, 0), onFace(f, c, 0), col, mat, true, N(a), N(c)); b.strip(onFace(f, rrect(h.y0 - 0.012, h.y1 + 0.012, h.z0 - 0.012, h.z1 + 0.012, r + 0.012), 0.004), onFace(f, c, 0.004), K, H.RUBBER, true, N(c)); b.strip(onFace(f, c, 0.004), onFace(f, d, -depth * 0.6), K, H.RUBBER);
-  const F = Object.create(f); F.b = g; F.patch(h.y0 + 0.004, h.y1 - 0.004, h.z0 + 0.004, h.z1 - 0.004, -depth * 0.55, [tint, 0, 0], 0, 4, 4);
+  const F = Object.create(f); F.b = g; F.patch(h.y0 + 0.004, h.y1 - 0.004, h.z0 + 0.004, h.z1 - 0.004, -depth * 0.55, [tint, 0, 0], 0, cols, 4);
 }
 export function disc(f, y, z, r, off, col, mat, n = 16, ry = r) { // lens lying on the face
   const { b } = f, c = f.P(y, z, off), e = (k) => { const a = (k / n) * 2 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * ry]; }, N = f.N(y, z);

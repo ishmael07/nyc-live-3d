@@ -1,8 +1,8 @@
 // Subway cars, built from measurements: 1 unit = 1 metre, x forward, y left, z up from the rail head, origin = middle of the car.
 import { Builder, Face, halfSection, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
-import { M } from './material.js';
+import { M } from './ids.js';
 import { carClass } from './fleet.js';
-import { layerOf } from './signs.js';
+import { layerOf } from './ids.js';
 
 const K = { black: rgb('#0b0c0e'), dark: rgb('#1b1d20'), under: rgb('#26282b'), rail: rgb('#8f9499'), rubber: rgb('#0a0a0a'), white: rgb('#e9ecee'), grey: rgb('#9aa0a5'), blue: rgb('#1c4fa3'), blue2: rgb('#0d3f94'), gold: rgb('#f5b81f'), steelDark: rgb('#8b9196'), line: rgb('#33373b'), red: rgb('#c8202c') };
 const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mono ?? 0];
@@ -40,7 +40,7 @@ const glass = (r = 0.16, outside = 1) => [0.5, r, outside]; // r = 2 x corner ra
 const NTT = { led: 1, flute: [], bead: 0.70, steel: '#c9cdd0', roof: '#7d8286', win: [0.86, 1.68], seatA: '#5f7fa8', seatB: '#5f7fa8', sign: '#ff7a14', face: 'ntt', lean: 0.30, plan: 0.10, sideSign: 'over', truck: '#26282b', floorCol: '#2b2d31', walls: '#d5d6d2' };
 const ORANGE = { seatA: '#d2602a', seatB: '#e2a23c', alt: 1 };
 const LOOK = {
-  R62: { led: 0, flute: [[-0.16, 0.74]], steel: '#c4c8ca', roof: '#878b8d', win: [0.84, 1.76], ...ORANGE, sign: '#ffffff', face: 'r62', lean: 0.05, plan: 0.05, sideSign: 'window', gates: 1, sill: '#4a4d50', truck: '#26282b', floorCol: '#3c3a37', walls: '#cfc8b8' },
+  R62: { led: 0, flute: [[-0.16, 0.74]], steel: '#c4c8ca', roof: '#878b8d', win: [0.84, 1.76], ...ORANGE, sign: '#ffffff', face: 'r62', lean: 0.05, plan: 0.05, sideSign: 'window', sill: '#4a4d50', truck: '#26282b', floorCol: '#3c3a37', walls: '#cfc8b8' },
   R142: { ...NTT, bullet: 0.40, recess: 1, seam: 1, bead: 0, truck: '#5d6165', lightBelow: 1 }, R142A: { ...NTT, bullet: 0.47 }, R188: { ...NTT, bullet: 0.47, roofBox: 1 },
   R143: { ...NTT, bullet: 0.46, seatA: '#7389b5', seatB: '#7389b5', lean: 0.26, lamps: 'v', loop: 1, flagLow: 1 },
   R160: { ...NTT, bullet: 0.46, seatA: '#6f86bb', seatB: '#6f86bb', sign: '#ff6a10', lean: 0.26, lamps: 'v', loop: 1 },

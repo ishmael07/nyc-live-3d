@@ -1,9 +1,8 @@
 // 3D New York: streams baked building tiles, draws them with procedural facades, real sun shadows and trees.
 //   const b = createBuildings({ map, env, quality: 'high' | 'low' });  sceneLayer.addModule(b);
 import * as THREE from 'three';
-import { toLocal, tileToLocal, OX, OY, MERC_PER_M } from '../geo.js';
-import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS } from './shaders.js';
-import { buildLandmarks } from './landmarks.js';
+import { OX, OY, MERC_PER_M } from '../geo.js';
+import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS, TREE_DEPTH_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { ZU } from './mesh.js';
 import { createWater } from './water.js';
 
@@ -14,17 +13,20 @@ const LEVELS = [
   { z: 15, extent: 16384, file: 'buildings-low.pmtiles', from: 13.9, full: 14.5 },
 ];
 const Q = {
-  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 90, trees: 1500, maxTrees: 9, workers: 2, hq: true },
-  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [900, 1900, 1.5]], max: [24, 10, 12], cache: 34, trees: 520, maxTrees: 4, workers: 1, hq: false },
+  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 1500, maxTrees: 9, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
+  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [900, 1900, 1.5]], max: [24, 10, 12], cache: 44, trees: 520, maxTrees: 4, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+const byDist = (a, b) => (a.want ? a.d * 0.85 : a.d) - (b.want ? b.d * 0.85 : b.d), byNeed = (a, b) => a.li - b.li || a.d - b.d, byAge = (a, b) => a.used - b.used;
+const FADE = 0.45, SHADOW_FADE = 0.35, OPACITY_MS = 350, SLICE = 1 << 18; // seconds, seconds, ms, bytes
+
 export function createBuildings({ map, env, quality = 'high', season = 'auto', water = true, dataUrl = base() }) {
-  let q = Q[quality] || Q.high;
+  const q = Q[quality] || Q.high;
   const group = new THREE.Group(); group.name = 'city';
-  const shadowScene = new THREE.Scene(); shadowScene.matrixWorldAutoUpdate = true;
-  let opacity = 1, visible = true, seeThrough = false;
+  const shadowScene = new THREE.Scene();
+  let opacity = 1, opFrom = 1, opTo = 1, opAt = -1e9, visible = true, seeThrough = false, gl = null;
 
   // ---------------------------------------------------------------- materials
   const shadowTarget = (n) => {
@@ -32,166 +34,266 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); t.depthTexture.compareFunction = THREE.LessEqualCompare;
     t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter; return t;
   };
-  let rt = shadowTarget(q.shadow);
+  let rt = shadowTarget(q.shadow), rtOld = shadowTarget(q.shadow); // two maps: a new one is cross-faded over the last one
   const U = {
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
-    uOpacity: { value: 1 }, uGrow: { value: 1 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
+    uOpacity: { value: 1 }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
-  const defines = q.hq ? { HQ: 1 } : {};
-  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: THREE.DoubleSide });
-  const pre = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: THREE.DoubleSide, colorWrite: false, transparent: true });
-  const shadowMat = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  const defines = q.hq ? { HQ: 1 } : {}, D2 = THREE.DoubleSide;
+  const solid = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
+  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
+  const pre = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
+  const shadowMat = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   const treeMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TREE_VS, fragmentShader: COMMON + TREE_FS });
+  const treeShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: '#define CAST\n' + TREE_VS, fragmentShader: TREE_DEPTH_FS, side: D2, colorWrite: false });
+  const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
   U.uWater.value.needsUpdate = true;
   fetch(dataUrl + 'water.json').then((r) => r.json()).then((m) => new THREE.TextureLoader().load(dataUrl + 'water.png', (t) => { t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; U.uWater.value = t; U.uWaterB.value.set(m.x0, m.y1, m.w, m.h); map.triggerRepaint(); })).catch(() => {});
   let waterLayer = null, wantWater = water; // added on the first frame, when the style is certainly there
+  const addWater = () => { if (!map.getLayer(waterLayer.id)) map.addLayer(waterLayer, 'water-anchor'); };
 
   // ground overlay: building shadows and distance haze on top of the 2D map
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: GROUND_VS, fragmentShader: COMMON + GROUND_FS, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  const ground = new THREE.Mesh(groundGeometry(), new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: GROUND_VS, fragmentShader: COMMON + GROUND_FS, depthTest: false, depthWrite: false, side: D2,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }));
   ground.position.z = 0.05; ground.frustumCulled = false; ground.renderOrder = -1000; group.add(ground);
 
   // ---------------------------------------------------------------- tiles
-  const tiles = new Map(); let nextId = 1, inflight = 0, shadowDirty = true, frame = 0;
-  const workers = Array.from({ length: q.workers }, () => new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }));
-  const pending = new Map();
-  workers.forEach((w) => { w.onmessage = ({ data }) => { inflight--; const t = pending.get(data.id); pending.delete(data.id); if (t) receive(t, data); map.triggerRepaint(); }; });
-
-  function geometry(m) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position4', new THREE.BufferAttribute(m.pos, 4)); g.setAttribute('wall', new THREE.BufferAttribute(m.wall, 2)); g.setAttribute('nor', new THREE.BufferAttribute(m.nor, 4)); g.setAttribute('look', new THREE.BufferAttribute(m.look, 4));
-    g.setIndex(new THREE.BufferAttribute(m.idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-    for (const k in g.attributes) g.attributes[k].onUpload(freeArray); g.index.onUpload(freeArray); // keep the data on the GPU only
-    return g;
-  }
-  function freeArray() { this.array = new this.array.constructor(0); }
-  function makeMeshes(m, cx, cy) {
-    const geo = geometry(m), o = { geo, meshes: [], top: m.top };
-    for (const [material, parent, order] of [[mat, group, 10], [pre, group, 9], [shadowMat, shadowScene, 0]]) {
-      const mesh = new THREE.Mesh(geo, material); mesh.position.set(cx, cy, 0); mesh.scale.set(m.unit, m.unit, ZU); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); parent.add(mesh); o.meshes.push(mesh);
-    }
-    return o;
-  }
-  const treeGeo = treeGeometry(q.hq), treeFar = q.hq ? treeGeometry(false) : null;
-  function receive(t, d) {
+  // `list` holds a record for every tile in range (loaded or not); `tiles` finds one by its number.
+  const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true;
+  const workers = []; const pending = new Map();
+  for (let i = 0; i < q.workers; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
+  workers[workers.length - 1].postMessage({ marks: true });
+  function onTile({ data }) {
+    if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
+    inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
     if (t.state === 'dead') return;
-    t.state = d.error ? 'error' : 'ready'; t.retry = d.error ? performance.now() + 4000 : 0;
-    if (d.cancelled) { t.state = 'idle'; return; }
-    if (d.mesh) { t.obj = makeMeshes(d.mesh, t.cx, t.cy); t.top = d.mesh.top; }
-    if (d.trees) {
-      const inst = new THREE.InstancedBufferAttribute(d.trees, 4); t.trees = [];
-      for (const src of treeFar ? [treeGeo, treeFar] : [treeGeo]) {
-        const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k of ['position', 'normal', 'part']) g.setAttribute(k, src.attributes[k]); g.setAttribute('inst', inst); g.instanceCount = d.trees.length / 4;
-        const m = new THREE.Mesh(g, treeMat); m.position.set(t.cx, t.cy, 0); m.scale.set(t.unit, t.unit, 1); m.frustumCulled = false; m.renderOrder = 5; m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; group.add(m); t.trees.push(m);
-      }
-    }
-    t.grow = 0; shadowDirty = true;
+    if (data.error) { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
+    t.trees = data.trees || null; if (data.mesh) { t.top = data.mesh.top; t.state = 'uploading'; queueUpload(t, data.mesh); } else finish(t, null);
   }
+  const repaint = () => { selStale = true; map.triggerRepaint(); };
+
+  // The worker's arrays are copied to the GPU in small slices spread over several frames, so a big tile never costs a frame.
+  const queue = [];
+  const PARTS = [['position4', 'pos', 4], ['wall', 'wall', 2], ['nor', 'nor', 4], ['look', 'look', 4], ['index', 'idx', 1]];
+  const queueUpload = (t, m) => queue.push({ t, m, bufs: [], part: 0, off: 0 });
+  function upload() {
+    if (!queue.length) return false;
+    const t0 = performance.now(); let bytes = 0; gl.bindVertexArray(null);
+    while (queue.length && bytes < q.upload && performance.now() - t0 < 2.2) {
+      const j = queue[0]; if (j.t.state === 'dead') { j.bufs.forEach((b) => gl.deleteBuffer(b)); queue.shift(); continue; }
+      const a = j.m[PARTS[j.part][1]], target = j.part === 4 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+      if (j.off === 0) { j.bufs.push(gl.createBuffer()); gl.bindBuffer(target, j.bufs[j.part]); gl.bufferData(target, a.byteLength, gl.STATIC_DRAW); } else gl.bindBuffer(target, j.bufs[j.part]);
+      const n = Math.min(SLICE / a.BYTES_PER_ELEMENT, a.length - j.off); gl.bufferSubData(target, j.off * a.BYTES_PER_ELEMENT, a, j.off, n); j.off += n; bytes += n * a.BYTES_PER_ELEMENT;
+      if (j.off >= a.length) { j.part++; j.off = 0; if (j.part === 5) { queue.shift(); finish(j.t, j); } }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); return true;
+  }
+  const glType = (a) => (a instanceof Int16Array ? gl.SHORT : a instanceof Uint16Array ? gl.UNSIGNED_SHORT : a instanceof Int8Array ? gl.BYTE : a instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE);
+  function finish(t, j) {
+    if (j) {
+      const g = new THREE.BufferGeometry();
+      PARTS.forEach(([name, key, n], i) => { const a = j.m[key], b = new THREE.GLBufferAttribute(j.bufs[i], glType(a), n, a.BYTES_PER_ELEMENT, a.length / n); if (i === 4) g.index = b; else g.setAttribute(name, b); });
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+      const o = t.obj = { geo: g, bufs: j.bufs, count: j.m.idx.length, h: -1, a: -1, body: null, pre: null, cast: null };
+      o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(g, shadowMat), shadowScene, 0);
+      j.m = null;
+    }
+    if (t.trees) {
+      const inst = new THREE.InstancedBufferAttribute(t.trees, 4); t.tm = [];
+      for (const src of [treeGeo, treeFar]) {
+        const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k of ['position', 'normal', 'part']) g.setAttribute(k, src.attributes[k]); g.setAttribute('inst', inst); g.instanceCount = t.trees.length / 4;
+        t.tm.push(add(new THREE.Mesh(g, treeMat), group, 5)); if (src === treeFar && q.hq) t.tm.push(add(new THREE.Mesh(g, treeShadow), shadowScene, 0));
+      }
+      for (const m of t.tm) place(m, t, 0, 0);
+      treesMoved = true;
+    }
+    t.state = 'ready'; t.fade = 0; shadowDirty = true; loaded++;
+  }
+  const add = (m, parent, order) => { m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; parent.add(m); return m; };
+  // matrix written by hand: scale + position, with the fade in the unused bottom row (read by the vertex shaders)
+  function place(m, t, sz, fade) { const e = m.matrix.elements; e[0] = e[5] = t.unit; e[10] = sz; e[12] = t.cx; e[13] = t.cy; e[3] = fade; m.matrixWorldNeedsUpdate = true; }
+  const treeGeo = treeGeometry(q.hq), treeFar = treeGeometry(false);
   function kill(t) {
-    t.state = 'dead'; tiles.delete(t.key);
-    if (t.obj) { t.obj.geo.dispose(); t.obj.meshes.forEach((m) => m.removeFromParent()); }
-    for (const m of t.trees || []) { for (const k of ['position', 'normal', 'part']) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); }
+    if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
+    if (t.obj) { t.obj.geo.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
+    if (t.tm) { for (const m of t.tm) { for (const k of ['position', 'normal', 'part']) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); } t.tm = t.trees = null; treesMoved = true; }
   }
-  const frustum = new THREE.Frustum(), bx = new THREE.Box3();
-  function select(ctx, focus, D) {
-    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix);
-    const ex = ctx.eye.x, ey = ctx.eye.y, wanted = [];
-    for (const t of tiles.values()) t.want = false;
-    LEVELS.forEach((L, li) => {
-      if (ctx.zoom < L.from) return;
-      const r = q.r[li], R = Array.isArray(r) ? clamp(D * r[2], r[0], r[1]) : r, n = 2 ** L.z, size = tileToLocal(L.z, 0, 0).size;
-      const X = (OX + focus[0] * MERC_PER_M) * n, Y = (OY - focus[1] * MERC_PER_M) * n, k = Math.ceil(R / size), list = [];
-      for (let x = Math.floor(X) - k; x <= Math.floor(X) + k; x++) for (let y = Math.floor(Y) - k; y <= Math.floor(Y) + k; y++) {
-        const f = tileToLocal(L.z, x, y), cx = f.x0 + size / 2, cy = f.y0 - size / 2;
-        const gap = Math.hypot(Math.max(0, Math.abs(cx - focus[0]) - size / 2), Math.max(0, Math.abs(cy - focus[1]) - size / 2)); if (gap > R) continue;
-        const key = `${li}/${x}/${y}`, t = tiles.get(key), m = 60;
-        bx.min.set(cx - size / 2 - m, cy - size / 2 - m, 0); bx.max.set(cx + size / 2 + m, cy + size / 2 + m, t?.top || (li === 0 ? 420 : li === 1 ? 56 : 22));
-        if (!frustum.intersectsBox(bx)) continue;
-        list.push({ key, li, x, y, cx, cy, size, d: Math.min(Math.hypot(cx - focus[0], cy - focus[1]), Math.hypot(cx - ex, cy - ey) * 1.1) });
+
+  const frustum = new THREE.Frustum(), bx = new THREE.Box3(), TOP = [420, 56, 22];
+  function inView(t, m) { const h = t.size / 2 + m; bx.min.set(t.cx - h, t.cy - h, -1); bx.max.set(t.cx + h, t.cy + h, t.top || TOP[t.li]); return frustum.intersectsBox(bx); }
+  function select(zoom, eye, fx, fy, D) {
+    for (let i = 0; i < list.length; i++) list[i].seen = false;
+    for (let li = 0; li < 3; li++) {
+      const L = LEVELS[li], c = cand[li]; c.length = 0; if (zoom < L.from) continue;
+      const r = q.r[li], R = li ? clamp(D * r[2], r[0], r[1]) : r, keep = R * 1.15, n = 2 ** L.z, size = 1 / n / MERC_PER_M, X = Math.floor((OX + fx * MERC_PER_M) * n), Y = Math.floor((OY - fy * MERC_PER_M) * n), k = Math.ceil(keep / size);
+      for (let x = X - k; x <= X + k; x++) for (let y = Y - k; y <= Y + k; y++) {
+        const cx = ((x + 0.5) / n - OX) / MERC_PER_M, cy = (OY - (y + 0.5) / n) / MERC_PER_M, gx = Math.max(0, Math.abs(cx - fx) - size / 2), gy = Math.max(0, Math.abs(cy - fy) - size / 2), gap = Math.sqrt(gx * gx + gy * gy);
+        if (gap > keep) continue;
+        const key = (li * 65536 + x) * 65536 + y; let t = tiles.get(key);
+        if (gap > R && !(t && t.near)) continue; // tiles enter at R but only leave at 1.15 R
+        if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, tm: null }; tiles.set(key, t); list.push(t); }
+        t.seen = true; const ex = cx - eye.x, ey = cy - eye.y; t.d = Math.min(Math.sqrt((cx - fx) ** 2 + (cy - fy) ** 2), Math.sqrt(ex * ex + ey * ey) * 1.1);
+        t.load = inView(t, 60 + size * 0.3); if (!t.load) continue; // a margin around the screen is loaded ahead
+        if (!inView(t, 60)) t.d = t.d * 1.5 + 300; c.push(t);
       }
-      list.sort((a, b) => a.d - b.d); wanted.push(...list.slice(0, q.max[li]));
-    });
-    for (const w of wanted) {
-      let t = tiles.get(w.key);
-      if (!t) { const L = LEVELS[w.li]; t = { key: w.key, li: w.li, x: w.x, y: w.y, cx: w.cx, cy: w.cy, size: w.size, unit: w.size / L.extent, state: 'idle', grow: 0, used: 0 }; tiles.set(w.key, t); }
-      t.want = true; t.d = w.d; t.used = frame;
+      c.sort(byDist); for (let i = 0; i < c.length; i++) c[i].rank = i;
     }
-    // nearest first, the skyline level always before the rest
-    const todo = [...tiles.values()].filter((t) => t.want && (t.state === 'idle' || (t.state === 'error' && performance.now() > t.retry))).sort((a, b) => a.li - b.li || a.d - b.d);
-    for (const t of todo) {
-      if (inflight >= q.workers * 3) break;
-      const L = LEVELS[t.li], id = nextId++; t.state = 'loading'; pending.set(id, t); inflight++;
+    todo.length = 0; const now = performance.now();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const t = list[i]; t.near = t.seen; t.want = t.seen && t.load && t.rank < q.max[t.li]; if (t.want) t.used = frame;
+      if (t.want && (t.state === 'idle' || (t.state === 'error' && now > t.retry))) todo.push(t); else if (!t.seen && t.state === 'idle') kill(t);
+    }
+    todo.sort(byNeed); // the skyline level always before the rest, then nearest first
+    for (let i = 0; i < todo.length && inflight < q.workers * 3; i++) {
+      const t = todo[i], L = LEVELS[t.li], id = nextId++; t.state = 'loading'; pending.set(id, t); inflight++;
       workers[id % workers.length].postMessage({ id, url: dataUrl + L.file, z: L.z, x: t.x, y: t.y, size: t.size, extent: L.extent, low: !q.hq });
     }
-    if (tiles.size > q.cache) { const old = [...tiles.values()].filter((t) => !t.want && t.state !== 'loading').sort((a, b) => a.used - b.used); for (let i = 0; i < old.length && tiles.size > q.cache; i++) kill(old[i]); }
+    if (loaded > q.cache) { old.length = 0; for (let i = 0; i < list.length; i++) { const t = list[i]; if (t.state === 'ready' && !t.want && !t.view) old.push(t); } old.sort(byAge); for (let i = 0; i < old.length && loaded > q.cache; i++) kill(old[i]); }
+    return todo.length > 0;
   }
 
-  // ---------------------------------------------------------------- landmarks (hand-made)
-  const marks = buildLandmarks().map((l) => ({ ...makeMeshes(l.mesh, l.x, l.y), far: l.far }));
+  // ---------------------------------------------------------------- bare trees close to the camera get real branches
+  const twigGeo = twigGeometry(), twigInst = new THREE.InstancedBufferAttribute(new Float32Array(q.twigs * 4), 4); twigInst.setUsage(THREE.DynamicDrawUsage); twigGeo.setAttribute('inst', twigInst); twigGeo.instanceCount = 0;
+  const twigs = add(new THREE.Mesh(twigGeo, twigMat), group, 5), tw = { x: 1e9, y: 0, r: 0 }, NEAR = q.hq ? 125 : 80;
+  function nearTrees(eye, dt) {
+    const k = U.uNearR, on = eye.z < 140 && U.uGrow.value > 0; twigs.visible = false;
+    if (!on) { k.value = 0; tw.x = 1e9; return false; }
+    if (treesMoved || (eye.x - tw.x) ** 2 + (eye.y - tw.y) ** 2 > 36) {
+      treesMoved = false; tw.x = eye.x; tw.y = eye.y; const a = twigInst.array; let r = NEAR, n;
+      for (;;) { // shrink the circle until the trees in it fit
+        n = 0; const rr = (r + 8) ** 2;
+        for (let i = 0; i < list.length && n <= q.twigs; i++) {
+          const t = list[i]; if (!t.trees || !t.tm || Math.abs(t.cx - eye.x) > t.size / 2 + r + 8 || Math.abs(t.cy - eye.y) > t.size / 2 + r + 8) continue;
+          const d = t.trees, ox = t.cx - eye.x, oy = t.cy - eye.y;
+          for (let p = 0; p < d.length; p += 4) { const x = ox + d[p] * t.unit, y = oy + d[p + 1] * t.unit; if (x * x + y * y > rr || (d[p + 3] * 0.137) % 1 >= U.uSeason.value.x) continue; if (n >= q.twigs) { n++; break; } a[n * 4] = x + eye.x; a[n * 4 + 1] = y + eye.y; a[n * 4 + 2] = d[p + 2]; a[n * 4 + 3] = d[p + 3]; n++; }
+        }
+        if (n <= q.twigs) break; r *= 0.8;
+      }
+      tw.r = r; twigGeo.instanceCount = n; twigInst.needsUpdate = true; if (k.value > r) k.value = r;
+    }
+    k.value = Math.min(tw.r, k.value + dt * 220); twigs.visible = visible && opacity > 0.4 && twigGeo.instanceCount > 0; return k.value < tw.r;
+  }
 
   // ---------------------------------------------------------------- shadows
   const sunCam = new THREE.Camera(), sState = { x: 0, y: 0, r: 0, dir: new THREE.Vector3(), t: 0 };
-  const lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(), view = new THREE.Matrix4(), proj = new THREE.Matrix4();
-  function shadows(ctx, focus, D) {
-    const s = sState, day = 1 - env.night, on = visible && ctx.zoom > 12.3;
-    U.uShadowK.value.w = on ? (0.3 + 0.28 * day) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
-    if (!on && s.r) return; // (one pass is always made so that the depth texture exists)
-    const R = clamp(D * 1.25, 420, q.hq ? 7000 : 4500), now = performance.now();
-    const moved = Math.hypot(focus[0] - s.x, focus[1] - s.y) > s.r * 0.22, zoomed = R / s.r > 1.3 || R / s.r < 0.7;
-    if (!(moved || zoomed || shadowDirty || s.dir.angleTo(env.sunDir) > 0.008) || now - s.t < (s.r ? 120 : 0)) return;
-    s.x = focus[0]; s.y = focus[1]; s.r = R * 1.15; s.dir.copy(env.sunDir); s.t = now; shadowDirty = false;
+  const lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(), lc = new THREE.Vector3(), view = new THREE.Matrix4(), proj = new THREE.Matrix4();
+  function castMap(g, target) { const prev = g.getRenderTarget(), dr = map.painter?.context?.depthRange?.current || gl.getParameter(gl.DEPTH_RANGE); g.resetState(); gl.depthRange(0, 1); g.setRenderTarget(target); g.clear(true, true, false); g.render(shadowScene, sunCam); g.setRenderTarget(prev); g.resetState(); gl.depthRange(dr[0], dr[1]); } // MapLibre narrows the depth range for 3D layers
+  function shadows(ctx, fx, fy, D, dt) {
+    const s = sState, day = 1 - env.night, on = visible && ctx.zoom > 12.3, K = U.uShadowK.value, mix = U.uShadowMix;
+    K.w = U.uShadowK0.value.w = on ? (0.3 + 0.28 * day) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
+    if (mix.value < 1) { mix.value = Math.min(1, mix.value + dt / SHADOW_FADE); if (mix.value < 1) return true; }
+    if (!on && s.r) return false; // (one pass is always made so that the depth texture exists)
+    const R = clamp(D * 1.25, 420, q.hq ? 7000 : 4500), now = performance.now(), first = !s.r;
+    const moved = Math.hypot(fx - s.x, fy - s.y) > s.r * 0.2, zoomed = R / s.r > 1.3 || R / s.r < 0.7;
+    if (!(moved || zoomed || shadowDirty || s.dir.angleTo(env.sunDir) > 0.008)) return false;
+    if (!first && !moved && now - s.t < 700) return true; // tiles arrive in bursts: collect them
+    if (!first) { const o = rtOld; rtOld = rt; rt = o; U.uShadow0.value = rtOld.depthTexture; U.uShadow.value = rt.depthTexture; U.uShadowM0.value.copy(U.uShadowM.value); U.uShadowK0.value.copy(K); mix.value = 0; }
+    s.x = fx; s.y = fy; s.r = R * 1.15; s.dir.copy(env.sunDir); s.t = now; shadowDirty = false;
     lz.copy(env.sunDir); lx.set(-lz.y, lz.x, 0).normalize(); ly.crossVectors(lz, lx);
     const r = s.r * 1.12, far = 2500 + r * 2.4;
-    view.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); const c = new THREE.Vector3(s.x, s.y, 0).applyMatrix4(view);
-    proj.set(1 / r, 0, 0, -c.x / r, 0, 1 / r, 0, -c.y / r, 0, 0, -1 / far, c.z / far, 0, 0, 0, 1);
-    sunCam.projectionMatrix.multiplyMatrices(proj, view); U.uShadowM.value.copy(sunCam.projectionMatrix); U.uShadowK.value.set(s.x, s.y, s.r, U.uShadowK.value.w);
-    const g = ctx.renderer, prev = g.getRenderTarget(), gl = g.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE); // MapLibre narrows the depth range for 3D layers
-    g.resetState(); gl.depthRange(0, 1); g.setRenderTarget(rt); g.clear(true, true, false); g.render(shadowScene, sunCam); g.setRenderTarget(prev); g.resetState(); gl.depthRange(dr[0], dr[1]);
+    view.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); lc.set(s.x, s.y, 0).applyMatrix4(view);
+    proj.set(1 / r, 0, 0, -lc.x / r, 0, 1 / r, 0, -lc.y / r, 0, 0, -1 / far, lc.z / far, 0, 0, 0, 1);
+    sunCam.projectionMatrix.multiplyMatrices(proj, view); U.uShadowM.value.copy(sunCam.projectionMatrix); K.x = s.x; K.y = s.y; K.z = s.r;
+    if (first) castMap(ctx.renderer, rtOld); castMap(ctx.renderer, rt);
+    return true;
   }
 
-  // ---------------------------------------------------------------- frame
-  let lastSel = 0; const selM = new THREE.Matrix4();
+  // ---------------------------------------------------------------- frame (allocates nothing)
+  let lastSel = 0, selStale = true, ready = false; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };
+  function start(ctx) {
+    ready = true; gl = ctx.renderer.getContext();
+    // compile every shader up front instead of at the moment it is first seen
+    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, treeMat, twigMat]) warm.add(new THREE.Mesh(g, m)); ctx.renderer.compile(warm, ctx.camera);
+    if (wantWater && map.getLayer('water-anchor')) { waterLayer = createWater({ env, dataUrl }); waterLayer.eye = [0, 0, 1e4]; setTimeout(addWater, 0); }
+  }
+  // height scale (tiles rise with the zoom) and alpha of one mesh group
+  function show(o, t, on, s, alpha, cast) {
+    const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
+    if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
+    o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
+  }
   function update(ctx) {
-    frame++;
-    if (wantWater && map.getLayer('water-anchor')) { wantWater = false; waterLayer = createWater({ env, dataUrl }); setTimeout(() => { if (!map.getLayer(waterLayer.id)) map.addLayer(waterLayer, 'water-anchor'); }, 0); }
-    const c = map.getCenter(), focus = toLocal(c.lng, c.lat), D = Math.hypot(ctx.eye.x - focus[0], ctx.eye.y - focus[1], ctx.eye.z), now = performance.now();
-    U.uEye.value.copy(ctx.eye); if (waterLayer) waterLayer.eye = [ctx.eye.x, ctx.eye.y, ctx.eye.z]; U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
+    const t0 = performance.now(); frame++; if (!ready) start(ctx);
+    const e = ctx.eye, zoom = ctx.zoom, dt = Math.min(ctx.dt, 0.066), c = map.transform?.center || map.getCenter();
+    const fx = ((180 + c.lng) / 360 - OX) / MERC_PER_M, fy = (OY - (0.5 - Math.log(Math.tan(Math.PI / 4 + (c.lat * Math.PI) / 360)) / (2 * Math.PI))) / MERC_PER_M, D = Math.sqrt((e.x - fx) ** 2 + (e.y - fy) ** 2 + e.z ** 2);
+    let busy = false;
+    if (opacity !== opTo) { const k = Math.min(1, (t0 - opAt) / OPACITY_MS); opacity = k >= 1 ? opTo : opFrom + (opTo - opFrom) * k * k * (3 - 2 * k); busy = true; }
+    U.uOpacity.value = opacity;
+    if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
+    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
     U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night);
-    ground.position.x = focus[0]; ground.position.y = focus[1]; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1);
-    if (now - lastSel > 90 && (!selM.equals(ctx.camera.projectionMatrix) || inflight < q.workers * 3)) { lastSel = now; selM.copy(ctx.camera.projectionMatrix); select(ctx, focus, D); }
-    let busy = pending.size > 0; const ghost = opacity < 0.995; let nTrees = 0;
-    U.uSeason.value.copy(seasonOf(season, ctx.now));
-    const order = [...tiles.values()].filter((t) => t.trees).sort((a, b) => a.d - b.d); for (const t of order) { const near = t.want && ctx.zoom > 14.6 && t.d - t.size * 0.7 < q.trees && nTrees < q.maxTrees && opacity > 0.4; const far = t.trees[1] && t.d > 620; t.trees[0].visible = visible && near && !far; if (t.trees[1]) t.trees[1].visible = visible && near && far; if (near) nTrees++; }
-    U.uGrow.value = smooth(14.6, 15.4, ctx.zoom);
-    const show = (o, on, s) => { const [a, p, sh] = o.meshes; const k = s * ZU; if (a.scale.z !== k) { for (const m of o.meshes) { m.scale.z = k; m.updateMatrix(); } } a.visible = on && s > 0.01 && opacity > 0.004; p.visible = a.visible && ghost; sh.visible = s > 0.01 && (on || o.cast); };
-    for (const t of tiles.values()) {
-      if (t.state !== 'ready' || !t.obj) continue;
-      if (t.want && t.grow < 1) { t.grow = Math.min(1, t.grow + ctx.dt / 0.7); busy = true; if (t.grow === 1) shadowDirty = true; }
-      const L = LEVELS[t.li], s = smooth(L.from, L.full, ctx.zoom); t.obj.cast = t.d < sState.r * 1.6 && ctx.zoom > L.from;
-      show(t.obj, visible && t.want, s * (1 - (1 - t.grow) ** 3));
+    ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible;
+    if (frame % 600 === 1) { const S = U.uSeason.value, was = S.x; S.copy(seasonOf(season, ctx.now)); if (S.x !== was) treesMoved = true; }
+    U.uGrow.value = smooth(14.6, 15.4, zoom);
+
+    if (upload()) busy = true;
+    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix);
+    const turned = !selM.equals(ctx.camera.projectionMatrix);
+    if ((turned || selStale) && visible) { if (t0 - lastSel > 90) { lastSel = t0; selM.copy(ctx.camera.projectionMatrix); selStale = select(zoom, e, fx, fy, D); } busy = true; }
+
+    const treesOn = visible && zoom > 14.6 && opacity > 0.4;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]; if (t.state !== 'ready') continue;
+      const L = LEVELS[t.li], goal = t.near && (t.want || !t.load) ? 1 : 0; t.view = inView(t, 60);
+      if (t.fade !== goal) { if (!t.view) t.fade = goal; else { t.fade = goal ? Math.min(1, t.fade + dt / FADE) : Math.max(0, t.fade - dt / FADE); busy = true; } } // nobody sees tiles off screen: no fade there
+      if (t.obj) show(t.obj, t, visible && t.view && t.fade > 0, smooth(L.from, L.full, zoom), t.fade * t.fade * (3 - 2 * t.fade), t.near && t.d < sState.r * 1.6);
+      if (t.tm) {
+        t.leafy = treesOn && t.near && t.rank < q.maxTrees + (t.leafy ? 2 : 0) && t.d - t.size * 0.7 < q.trees * (t.leafy ? 1.12 : 1); t.fine = t.d < (t.fine ? 700 : 580);
+        const g = t.leafy ? 1 : 0; if (t.grow !== g) { t.grow = !t.view ? g : g ? Math.min(1, t.grow + dt / 0.6) : Math.max(0, t.grow - dt / 0.6); const s = t.grow * t.grow * (3 - 2 * t.grow); for (let k = 0; k < t.tm.length; k++) place(t.tm[k], t, s, 1); if (t.view) busy = true; if (t.grow === g) shadowDirty = true; }
+        const v = t.view && t.grow > 0; t.tm[0].visible = v && t.fine; t.tm[1].visible = v && !t.fine; if (t.tm[2]) t.tm[2].visible = t.grow > 0 && t.d < sState.r * 1.3;
+      }
     }
-    for (const m of marks) show(m, visible && ctx.zoom > m.far, smooth(m.far, m.far + 0.6, ctx.zoom));
-    mat.transparent = ghost; mat.depthWrite = !ghost; U.uOpacity.value = opacity;
-    shadows(ctx, focus, D);
-    if (busy) map.triggerRepaint();
+    for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } show(m.obj, m, visible && zoom > m.far, smooth(m.far, m.far + 0.6, zoom), m.fade, zoom > m.far); }
+    if (nearTrees(e, dt)) busy = true;
+    if (shadows(ctx, fx, fy, D, dt)) busy = true;
+    if (busy || pending.size) map.triggerRepaint();
+    const ms = performance.now() - t0; js.n++; js.sum += ms; if (ms > js.max) js.max = ms;
   }
   const api = {
     group, update,
-    setOpacity(o) {
-      opacity = clamp(o, 0, 1); const see = opacity < 0.6; // see-through city: drop the blurry aerial texture earlier, a clean ground reads better
+    /** Eases to the new opacity in 350 ms (at once before the first frame, or with `now`). */
+    setOpacity(o, now = false) {
+      o = clamp(o, 0, 1); if (o !== opTo) { opFrom = opacity; opTo = o; opAt = performance.now(); } if (now || !ready) opacity = opFrom = opTo = o;
+      const see = o < 0.6; // see-through city: drop the blurry aerial texture earlier, a clean ground reads better
       if (see !== seeThrough && map.getLayer('aerial')) { seeThrough = see; map.setPaintProperty('aerial', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], ...(see ? [13, 1, 14.2, 0] : [15, 1, 16.7, 0])]); }
       map.triggerRepaint();
     },
-    setVisible(v) { visible = !!v; map.triggerRepaint(); },
-    setSeason(s) { season = s; map.triggerRepaint(); },
-    get loading() { return pending.size > 0 || [...tiles.values()].some((t) => t.want && t.state === 'idle'); },
-    stats: () => ({ tiles: tiles.size, visible: [...tiles.values()].filter((t) => t.want).length, pending: pending.size,
-      triangles: [...tiles.values()].reduce((n, t) => n + (t.obj?.meshes[0].visible ? t.obj.geo.index.count / 3 : 0) + (t.trees || []).reduce((k, m) => k + (m.visible ? (m.geometry.instanceCount * m.geometry.index.count) / 3 : 0), 0), 0) }),
-    dispose() { for (const t of [...tiles.values()]) kill(t); workers.forEach((w) => w.terminate()); rt.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
+    setVisible(v) { visible = !!v; selStale = true; map.triggerRepaint(); },
+    setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, Date.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
+    get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },
+    /** js: main-thread milliseconds spent in update() since the last call */
+    stats() {
+      let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += t.obj.count / 3; } for (const m of t.tm || []) if (m.visible && m.material === treeMat) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
+      const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri), twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
+    },
+    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
   };
   return api;
+}
+
+// a huge plane that is finely divided near its middle, so that positions stay exact at the viewer's feet
+function groundGeometry() { const g = new THREE.PlaneGeometry(2, 2, 16, 16), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXY(i, Math.sign(p.getX(i)) * p.getX(i) ** 4, Math.sign(p.getY(i)) * p.getY(i) ** 4); return g; }
+
+// A leafless street tree made of tapered strips that turn towards the viewer; `position` = point on the branch, `axis` = its direction, `side` = +-1, `rad` = radius.
+function twigGeometry() {
+  const pos = [], axis = [], side = [], rad = [], idx = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const strip = (a, b, r0, r1) => { const d = b.clone().sub(a).normalize(), i = side.length; for (const [p, r] of [[a, r0], [b, r1]]) for (const s of [-1, 1]) { pos.push(p.x, p.y, p.z); axis.push(d.x, d.y, d.z); side.push(s); rad.push(r); } idx.push(i, i + 1, i + 3, i, i + 3, i + 2); };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 0, 1);
+  const grow = (a, dir, len, r, lv) => {
+    const mid = a.clone().addScaledVector(dir, len * 0.5), bend = dir.clone().addScaledVector(up, 0.22).add(V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.35)).normalize(), end = mid.clone().addScaledVector(bend, len * 0.5);
+    strip(a, mid, r, r * 0.8); strip(mid, end, r * 0.8, lv === 3 ? 0.004 : r * 0.55); if (lv === 3) return;
+    const n = [7, 4, 3][lv], ph = rnd() * 6.3;
+    for (let k = 0; k < n; k++) {
+      const f = lv === 0 ? 0.5 + (0.5 * k) / (n - 1) : 0.35 + (0.65 * (k + 1)) / n, from = f < 0.5 ? a.clone().lerp(mid, f * 2) : mid.clone().lerp(end, f * 2 - 1), az = ph + k * 2.4, ax = f < 0.5 ? dir : bend;
+      const u = Math.abs(ax.z) < 0.9 ? V(0, 0, 1).cross(ax).normalize() : V(1, 0, 0), w = ax.clone().cross(u), sp = lv === 0 ? 0.95 - 0.35 * f : 0.75;
+      grow(from, ax.clone().addScaledVector(u, Math.cos(az) * sp).addScaledVector(w, Math.sin(az) * sp).normalize(), len * [0.62, 0.56, 0.6][lv] * (0.8 + 0.4 * rnd()), r * [0.5, 0.5, 0.5][lv], lv + 1);
+    }
+  };
+  grow(V(0, 0, -0.1), V(0, 0, 1), 6.4, 0.17, 0);
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('axis', new THREE.Float32BufferAttribute(axis, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1)); g.setAttribute('rad', new THREE.Float32BufferAttribute(rad, 1)); g.setIndex(idx); return g;
 }
 
 // share of bare trees / autumn colours for New York by date

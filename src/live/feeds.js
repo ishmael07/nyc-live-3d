@@ -93,22 +93,23 @@ export class Live extends EventTarget {
     return this.alerts.filter((a) => a.header && (!a.periods.length || a.periods.some(([s, e]) => s <= n && (!e || e >= n)))
       && a.informed.some((i) => (route && i.route === route) || (stop && i.stop === stop)));
   }
-  busUrl(u) { const k = localStorage.getItem('buskey'); return k ? `${u}?key=${encodeURIComponent(k)}` : u; }
   async pollBus() {
-    if (document.hidden || this._busBusy || this.busOff) return; this._busBusy = true;
+    if (!FEEDS.busVehicles) { this.status.bus = 'off'; this.status.busReason = 'none'; return; }
+    if (document.hidden || this._busBusy) return; this._busBusy = true;
     try {
-      const f = await grab(this.busUrl(FEEDS.busVehicles), 20000);
+      const f = await grab(FEEDS.busVehicles, 20000);
       this.status.bus = 'live'; this.status.busTs = f.ts; this.bus.apply(f.vehicles, f.ts, this.now());
-    } catch (e) {
-      if (this.now() - this.status.busTs > 180) { this.status.bus = 'off'; this.status.busReason = e.status === 401 || e.status === 403 ? 'key' : 'net'; this.bus.clear(); }
+    } catch {
+      if (this.now() - this.status.busTs > 180) { this.status.bus = 'off'; this.status.busReason = 'net'; this.bus.clear(); }
     }
     this._busBusy = false; this.emit('bus');
   }
   // per-stop bus predictions: a large file, so only while a bus stop or bus is open
   async loadBusTrips() {
+    if (!FEEDS.busTrips) { this.busTripsFailed = true; return; }
     if (this._btBusy || (this.busTrips && Date.now() - this.busTrips.at < POLL.busTrips)) return; this._btBusy = true;
     try {
-      const f = await grab(this.busUrl(FEEDS.busTrips), 30000); const byStop = new Map(), byTrip = new Map();
+      const f = await grab(FEEDS.busTrips, 30000); const byStop = new Map(), byTrip = new Map();
       for (const t of f.trips) {
         byTrip.set(t.trip?.tripId, t);
         for (const s of t.stops) { const at = s.arr || s.dep; if (at) { if (!byStop.has(s.stop)) byStop.set(s.stop, []); byStop.get(s.stop).push({ at, t }); } }

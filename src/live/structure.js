@@ -51,8 +51,8 @@ export function createStructure({ data, net, env }) {
   const tunM = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   const tun = new THREE.Mesh(ribbon(data.tracks.tunnel, -13.2, 1.5, [0]), tunM); tun.frustumCulled = false; tun.renderOrder = 5;
   // platforms along the track at every elevated or open-air station
-  const pp = [], pn = [], pi = [], pc = [];
-  const quad = (a, b, c, d, n, k) => { const s = pp.length / 3; for (const q of [a, b, c, d]) { pp.push(...q); pn.push(...n); pc.push(...k); } pi.push(s, s + 1, s + 2, s, s + 2, s + 3); };
+  const bag = () => ({ p: [], n: [], i: [], c: [] }), platG = bag(), roofG = bag(); let G = platG;
+  const quad = (a, b, c, d, n, k) => { const s = G.p.length / 3; for (const q of [a, b, c, d]) { G.p.push(...q); G.n.push(...n); G.c.push(...k); } G.i.push(s, s + 1, s + 2, s, s + 2, s + 3); };
   const slab = (x, y, X, Y, w0, w1, z0, z1, k) => {
     const L = Math.hypot(X - x, Y - y) || 1, nx = (Y - y) / L, ny = -(X - x) / L; const P = (px, py, w, z) => [px + nx * w, py + ny * w, z];
     quad(P(x, y, w0, z1), P(x, y, w1, z1), P(X, Y, w1, z1), P(X, Y, w0, z1), [0, 0, 1], k);
@@ -65,19 +65,22 @@ export function createStructure({ data, net, env }) {
     const e = net.edges.get(`${id}>${nxt}>${dir}`), f = e.f; const x = f[0], y = f[1], z = f[2]; let k = 1; while (k < e.d.length - 1 && e.d[k] < 40) k++;
     const L = Math.hypot(f[k * 3] - x, f[k * 3 + 1] - y) || 1, dx = (f[k * 3] - x) / L, dy = (f[k * 3 + 1] - y) / L, H = /^[1-7GS]/.test(s.r[0] || '') && s.r[0] !== 'G' ? 78 : s.r[0] === 'SI' ? 45 : 90;
     const a = [x - dx * H, y - dy * H], b = [x + dx * H, y + dy * H];
-    slab(...a, ...b, 1.75, 5.2, z - 0.9, z + 1.05, [0.78, 0.77, 0.73]); slab(...a, ...b, 1.72, 2.2, z + 1.04, z + 1.08, [0.95, 0.76, 0.16]);           // platform with yellow edge
-    slab(x - dx * H * 0.55, y - dy * H * 0.55, x + dx * H * 0.55, y + dy * H * 0.55, 2.3, 5.5, z + 4.3, z + 4.5, [0.36, 0.45, 0.42]);                    // canopy
-    slab(...a, ...b, 5.1, 5.25, z + 1.05, z + 2.4, [0.42, 0.5, 0.47]);                                                                                      // windscreen
+    const isl = net.platformSide(id, dir) === 'L', W = (p, q) => (isl ? [-Math.min(q, 4.2), -p] : [p, q]); // island platforms sit between the two directions
+    G = platG; slab(...a, ...b, ...W(1.75, 5.2), z - 0.9, z + 1.05, [0.78, 0.77, 0.73]); slab(...a, ...b, ...W(1.72, 2.2), z + 1.04, z + 1.08, [0.95, 0.76, 0.16]);           // platform with yellow edge
+    if (!isl) slab(...a, ...b, 5.1, 5.25, z + 1.05, z + 2.4, [0.42, 0.5, 0.47]); // windscreen
+    G = roofG; slab(x - dx * H * 0.55, y - dy * H * 0.55, x + dx * H * 0.55, y + dy * H * 0.55, ...W(2.3, 5.5), z + 4.3, z + 4.5, [0.36, 0.45, 0.42]); // canopy
   }
-  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(pn, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3)); pg.setIndex(pi);
-  const plat = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); plat.frustumCulled = false;
-  group.add(deck, cm, rails, tun, plat);
+  const solid = (g, o) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); q.setIndex(g.i); const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
+  const plat = solid(platG), roof = solid(roofG, { transparent: true });
+  group.add(deck, cm, rails, tun, plat, roof);
   let ug = 0, want = 0, riding = false;
   return {
     group, setRide(v) { riding = v; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {
       ug += (want - ug) * Math.min(1, dt * 5);
-      deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !riding; plat.visible = zoom > 14 && !riding; deck.position.z = riding ? -0.55 : 0;
+      deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !riding; plat.visible = zoom > 14 && !riding;
+      const ro = Math.max(0, Math.min(1, 18.4 - zoom)); roof.material.opacity = ro; roof.material.depthWrite = ro > 0.98; roof.visible = plat.visible && ro > 0.01; // platform roofs lift away as you zoom in on a train
+      deck.position.z = riding ? -0.55 : 0;
       tunM.opacity = ug * 0.55; tun.visible = ug > 0.02 && zoom > 13;
       const k = 1 - 0.72 * env.night; railM.color.setHex(0xb9c0c6).multiplyScalar(k); bedM.color.setHex(0x6d655c).multiplyScalar(k);
     },

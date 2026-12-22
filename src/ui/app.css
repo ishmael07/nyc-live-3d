@@ -51,7 +51,6 @@ h2{display:flex;justify-content:space-between}h2 small,.row .t small{font-weight
 .nx{display:flex;gap:5px 13px;margin-top:5px;overflow:hidden}.nx>span:not(.buls){display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;white-space:nowrap}.nx b{font-weight:500;color:#e8eaee}
 .row.st{padding:10px 16px}.row:disabled{cursor:default}.row.clk{border-top:1px solid #202328;padding:10px 16px}.clk .t{font-size:17px;font-weight:700;letter-spacing:-.01em}.clk .m{font-size:23px;line-height:1}
 .grid small{display:block;font-size:10.5px;color:var(--dim);margin-top:3px}
-.busk{border-top:1px solid var(--line)}.busk summary{padding:14px 16px;cursor:pointer;font-weight:500}
 /* station header: the platform wall. Underground: white tile, colour band, name tablet. Elevated: painted windscreen and enamel sign. */
 #head:has(.wall){padding:0}
 .wall{position:relative;min-height:124px;display:grid;place-items:center;padding:40px 44px 16px;overflow:hidden;background:
@@ -67,6 +66,7 @@ h2{display:flex;justify-content:space-between}h2 small,.row .t small{font-weight
 #view p{margin:12px 0 6px;color:var(--dim);font-size:13px}#view label{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer;font-weight:500}#v-tilt{margin-bottom:6px}
 .seg{display:flex;background:var(--sign2);border-radius:5px;padding:3px}.seg button{flex:1;height:36px;border-radius:4px;font-size:14px;font-weight:500;color:var(--dim)}.seg button[aria-pressed=true]{background:#fff;color:#000;font-weight:700}
 [role=switch]{appearance:none;width:44px;height:26px;border-radius:13px;background:#3a3e46;position:relative;cursor:pointer;margin:0;transition:background .15s}[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}[role=switch]:checked{background:#2f9e5b}[role=switch]:checked::after{transform:translateX(18px)}
+h2.dir{font-size:16px;color:#fff;padding:14px 16px 9px}
 /* destination signs */
 #head:has(.dsign){padding:0 0 12px}#head:has(.dsign) .sub{padding:0 16px;margin-top:10px}
 .dsign{position:relative;padding:12px 58px 12px 12px;background:linear-gradient(#8f959c,#c3c8cd 12%,#a9afb5 55%,#868c93)}
@@ -101,7 +101,6 @@ h2{display:flex;justify-content:space-between}h2 small,.row .t small{font-weight
 .riding #panel,.riding #tools,.riding .maplibregl-ctrl-bottom-right{visibility:hidden}.riding #map{cursor:grab;touch-action:none}
 #toast{position:fixed;z-index:9;left:50%;top:calc(18px + var(--safe-t));transform:translateX(-50%);background:var(--sign);border-left:4px solid var(--warn);padding:11px 16px;max-width:min(440px,90vw);box-shadow:0 8px 26px #0008}
 .maplibregl-ctrl-attrib{font-size:11px!important}.maplibregl-ctrl-bottom-right{right:70px}
-.keyf{display:flex;gap:8px;padding:0 16px 14px}.keyf input{flex:1;min-width:0;height:42px;padding:0 10px;font:inherit;background:var(--sign2);border:1px solid var(--line);color:#fff;border-radius:5px}.keyf button{padding:0 14px;border:1px solid #fff;border-radius:5px;font-weight:700}
 @media (max-width:760px){
   #view{top:calc(12px + var(--safe-t));bottom:auto;right:66px}.riding #view{visibility:hidden}
   #ride{flex-direction:column;align-items:stretch;gap:10px;width:calc(100vw - 20px)}#ride nav button{flex:1;padding:0 6px}

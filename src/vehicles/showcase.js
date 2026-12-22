@@ -1,11 +1,13 @@
 // Turntable view of one real-size car or bus for the info card. Own small renderer, draws only while visible.
 import * as THREE from 'three';
 import { M, sharedUniforms, setEnv, classUniforms, vehicleMaterial } from './material.js';
-import { bulletTexture, TextAtlas, routeLayer, ROUTES, LINE_NAME } from './signs.js';
-import { buildCar, trainLook } from './trains.js';
-import { buildBus, busLook, articJoint } from './buses.js';
-import { carClass, busModel, hash } from './fleet.js';
+import { bulletTexture, bulletsReady, TextAtlas, routeLayer, ROUTES, LINE_NAME } from './signs.js';
+import { trainLook } from './trains.js';
+import { busLook, articJoint } from './buses.js';
+import { carClass, busModel, hash, hasBikeRack } from './fleet.js';
 import { heroTrain, heroBus, HERO_ATTR } from './hero.js';
+import { noiseReady } from './hero-material.js';
+import { requestModel, toGeometry } from './models.js';
 
 const DAY = { sunDir: new THREE.Vector3(0.55, 0.45, 0.70).normalize(), sunColor: new THREE.Color('#fff3e2'), sunIntensity: 2.5, skyColor: new THREE.Color('#d6e6ff'), groundColor: new THREE.Color('#8c8578'), ambientIntensity: 1.5, night: 0 };
 const fract = (x) => x - Math.floor(x);
@@ -19,7 +21,8 @@ export const busText = (route, dest, sbs) => { const r = String(route ?? '').rep
 /**
  * createShowcase(canvas | container, { cls | busModel, route, dest, cab, night, autoRotate, number, livery, sbs, view:{az,el,zoom | eye,target,fov},
  *   hero = true (close-up model), doors 0..1, doorSide 'R'|'L', tunnel })
- * -> { setVehicle(opts), resize(), dispose(), render(), canvas }
+ * -> { setVehicle(opts), resize(), dispose(), render(), canvas, ready }
+ * The model is built and its shaders are compiled in the background; `ready` (also returned by setVehicle) resolves once it is shown.
  */
 export function createShowcase(target, opts = {}) {
   const own = !(target instanceof HTMLCanvasElement), canvas = own ? document.createElement('canvas') : target;
@@ -40,34 +43,45 @@ export function createShowcase(target, opts = {}) {
     const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(inst), 20, 1);
     h.geo.forEach((g, i) => { g.instanceCount = 1; HERO_ATTR.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); const mesh = new THREE.Mesh(g, h.mat[i]); mesh.frustumCulled = false; mesh.renderOrder = i; group.add(mesh); });
   }
-  function add(builder, look, a, b, c, d) {
-    const g = builder.geometry(); g.instanceCount = 1;
+  function add(raw, look, a, b, c, d) {
+    const g = toGeometry(raw); g.instanceCount = 1;
     const arr = new Float32Array([...a, ...b, ...c, ...d]), ib = new THREE.InstancedInterleavedBuffer(arr, 16, 1);
     ['iA', 'iB', 'iC', 'iD'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
     const mesh = new THREE.Mesh(g, vehicleMaterial(classUniforms(shared, look), 'normal')); mesh.frustumCulled = false; group.add(mesh);
   }
-  function setVehicle(n) {
-    o = { ...n }; clear(); text.begin();
-    const col = new THREE.Color(o.color ?? ROUTES[o.route]?.[1] ?? '#1c4fa3'), flags = (o.headlights === false ? 0 : 1) + (o.tail ? 2 : 0) + (o.tunnel ? 8 : 0), hero = o.hero !== false, open = o.doors ?? 0;
+  let turn = 0, ready = Promise.resolve(), size = [18, 3.7];
+  function setVehicle(n) { // the previous vehicle stays until the new one can be drawn
+    const mine = ++turn, hero = n.hero !== false, bus = !!n.busModel, id = bus ? busModel(n.busModel).id : carClass(n.cls).name, kind = hero ? (bus ? 'heroBus' : 'heroCar') : bus ? 'bus' : 'car';
+    return (ready = Promise.all([requestModel(kind, id, bus ? 'front' : n.cab !== false ? 'cab' : 'mid'), bus && busModel(id).artic ? requestModel(kind, id, 'rear') : null, bulletsReady(), noiseReady()]).then(([first, second]) => {
+      if (dead || mine !== turn) return; const old = [...group.children]; text.begin(); build({ ...n, busModel: bus ? id : undefined, cls: bus ? undefined : id }, first, second);
+      const fresh = group.children.filter((m) => !old.includes(m)); for (const m of fresh) m.visible = false;
+      return renderer.compileAsync(scene, cam).then(() => { if (dead) return; for (const m of old) if (m.parent) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } if (mine === turn) { for (const m of fresh) m.visible = true; fit(); render(); } });
+    }).catch((e) => { if (!dead) console.warn('showcase', e); }));
+  }
+  function build(n, first, second) {
+    o = n;
+    const col = new THREE.Color(o.color ?? ROUTES[o.route]?.[1] ?? '#1c4fa3'), flags = (o.headlights === false ? 0 : 1) + (o.tail ? 2 : 0) + (o.tunnel ? 8 : 0) + (o.busModel && hasBikeRack(o.route) ? 32 : 0), hero = o.hero !== false, open = o.doors ?? 0;
     if (o.busModel) {
       const m = busModel(o.busModel), look = busLook(o.busModel), liv = (o.livery === 'old' ? 1 : 0) + (o.sbs ? 2 : 0), bend = o.bend ?? 0;
       const d = [text.get(String(o.route ?? '').replace(/^.*_/, '')), text.get(busText(o.route, o.dest, o.sbs)), o.number ?? 0, liv], c = [col.r, col.g, col.b, 0];
       if (hero) {
-        addHero(heroBus(shared, o.busModel, 'front'), [0, 0, 0, 1, 1, 0, 0, flags | (m.artic ? 0 : 2), ...c, ...d, open, 0, 0, 0]);
-        if (m.artic) addHero(heroBus(shared, o.busModel, 'rear'), [articJoint(o.busModel), 0, 0, 1, Math.cos(bend), Math.sin(bend), 0, (flags & 8) | 2, ...c, ...d, open, -bend, 0, 0]);
-      } else { add(buildBus(o.busModel, 'front'), look, [0, 0, 0, 1], [1, 0, 0, flags | (m.artic ? 0 : 2)], c, d);
-      if (m.artic) add(buildBus(o.busModel, 'rear'), { ...look, xoff: articJoint(o.busModel) }, [articJoint(o.busModel), 0, 0, 1], [Math.cos(bend), Math.sin(bend), 0, 2], c, d); }
-      len = m.len; h = m.shape === 'coach' ? 3.6 : 3.2;
+        addHero(heroBus(shared, o.busModel, 'front', first), [0, 0, 0, 1, 1, 0, 0, flags | (m.artic ? 0 : 2), ...c, ...d, open, 0, 0, 0]);
+        if (m.artic) addHero(heroBus(shared, o.busModel, 'rear', second), [articJoint(o.busModel), 0, 0, 1, Math.cos(bend), Math.sin(bend), 0, (flags & 8) | 2, ...c, ...d, open, -bend, 0, 0]);
+      } else { add(first.raw[0], look, [0, 0, 0, 1], [1, 0, 0, flags | (m.artic ? 0 : 2)], c, d);
+      if (m.artic) add(second.raw[0], { ...look, xoff: articJoint(o.busModel) }, [articJoint(o.busModel), 0, 0, 1], [Math.cos(bend), Math.sin(bend), 0, 2], c, d); }
+      size = [m.len, m.shape === 'coach' ? 3.6 : 3.2];
     } else {
       const c = carClass(o.cls);
       const d = [routeLayer(o.route), text.get(o.dest ? String(o.dest).toUpperCase() : LINE_NAME[o.route]), o.number ?? carNumber(o.cls, o.route + 'x'), 0];
-      if (hero) addHero(heroTrain(shared, o.cls, o.cab !== false), [0, 0, 0, 1, 1, 0, 0, flags, col.r, col.g, col.b, 0, ...d, o.doorSide === 'L' ? 0 : open, o.doorSide === 'L' ? open : 0, 0.3, 0]);
-      else add(buildCar(o.cls, o.cab !== false), trainLook(o.cls), [0, 0, 0, 1], [1, 0, 0, flags], [col.r, col.g, col.b, 0], d);
-      len = c.body; h = c.h;
+      if (hero) addHero(heroTrain(shared, o.cls, first), [0, 0, 0, 1, 1, 0, 0, flags, col.r, col.g, col.b, 0, ...d, o.doorSide === 'L' ? 0 : open, o.doorSide === 'L' ? open : 0, 0.3, 0]);
+      else add(first.raw[0], trainLook(o.cls), [0, 0, 0, 1], [1, 0, 0, flags], [col.r, col.g, col.b, 0], d);
+      size = [c.body, c.h];
     }
+  }
+  function fit() {
+    [len, h] = size;
     shadow.scale.set(len * 1.12, 4.6, 1); shadow.position.z = 0.005;
     if (o.view) { az = o.view.az ?? az; el = o.view.el ?? el; zoom = o.view.zoom ?? zoom; }
-    render();
   }
   function resize() {
     const w = canvas.clientWidth || canvas.width || 320, hh = canvas.clientHeight || canvas.height || 160;
@@ -101,7 +115,7 @@ export function createShowcase(target, opts = {}) {
   resize(); if (opts.cls || opts.busModel) setVehicle(opts);
   if (opts.autoRotate !== false) raf = requestAnimationFrame(loop);
   return {
-    canvas, setVehicle, resize, render, tris: () => renderer.info.render.triangles,
+    canvas, setVehicle, resize, render, get ready() { return ready; }, tris: () => renderer.info.render.triangles,
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro?.disconnect(); clear(); shadow.geometry.dispose(); shadow.material.dispose(); shadowTex.dispose(); text.texture.dispose();
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);

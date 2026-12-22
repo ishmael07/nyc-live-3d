@@ -1,10 +1,10 @@
 // Close-up subway cars: same measurements as trains.js, but with real openings, door leaves, a furnished interior, trucks and end equipment.
 import { Face, halfWidthAt, roof, rgb, sideDigits } from './geom.js';
 import { HB, skinCut, faceWindow, lampOn } from './hero-geom.js';
-import { M } from './material.js';
-import { H, KIND } from './hero-material.js';
+import { M } from './ids.js';
+import { H, KIND } from './ids.js';
 import { carClass } from './fleet.js';
-import { layerOf } from './signs.js';
+import { layerOf } from './ids.js';
 import { lookOf, carLayout, solid } from './trains.js';
 
 const C = { black: rgb('#0c0d0f'), dark: rgb('#1c1e21'), under: rgb('#2a2c2f'), rubber: rgb('#0b0b0b'), steel: rgb('#c6cacd'), steelDark: rgb('#8b9196'), rail: rgb('#c3c7ca'), yellow: rgb('#f2b91d'), white: rgb('#eceeee'), blue: rgb('#1a4c9c'), blue2: rgb('#0d3f94'), gold: rgb('#f5b81f'), wood: rgb('#7a5c3e'), hose: rgb('#101112'), cab: rgb('#565a5d'), chain: rgb('#a9aeb2') };

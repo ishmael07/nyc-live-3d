@@ -16,6 +16,12 @@ map.on('load', () => {
   const s = createSceneLayer({ env }); map.addLayer(s.layer, 'labels-anchor');
   const b = window.b = createBuildings({ map, env, quality: q.get('q') || 'high', season: q.get('s') || 'summer' }); s.addModule(b);
   if (q.get('o')) b.setOpacity(+q.get('o'));
+  if (q.get('eye')) { // lng,lat,height,bearing,degrees below the horizon: stand in the street or on the elevated tracks
+    const [x, y, h, brg, dn] = q.get('eye').split(',').map(Number); map.setMaxPitch(95); map.setMaxZoom(25); map.setCenterClampedToGround?.(false); map.setVerticalFieldOfView?.(58); map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation([x, y], h, brg, 90 - (dn || 4)));
+  }
+  { // frame cost: everything three.js does in a frame, and the update of the city alone (b.stats().js)
+    const r = s.layer.render; window.ft = { n: 0, sum: 0, max: 0, list: [] }; s.layer.render = (...a) => { const t = performance.now(); r(...a); const d = performance.now() - t; ft.n++; ft.sum += d; ft.max = Math.max(ft.max, d); };
+  }
   window.setTime = (t) => { date = new Date(T[t] || t); updateEnv(date); applyEnv(map, env); map.triggerRepaint(); };
   window.ready = true;
 });

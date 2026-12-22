@@ -27,7 +27,7 @@ export const CAR_CLASSES = {
   R62: { ...A, name: 'R62', set: 'ABBBA', built: '1983–1985', builder: 'Kawasaki', numbers: [1301, 1625],
     desc: 'The first stainless steel trains of the numbered lines, still with printed roll signs.' },
   R62A: { ...A, name: 'R62A', set: 'ABBBA', built: '1984–1987', builder: 'Bombardier', numbers: [1651, 2475],
-    desc: 'Bombardier’s version of the R62: steel body, roll signs and orange-red seats.' },
+    desc: 'Bombardier’s version of the R62: steel body, roll signs and orange and yellow seats.' },
   R142: { ...A, name: 'R142', set: 'ABBBA', doorW: 1.37, built: '1999–2003', builder: 'Bombardier', numbers: [6301, 7180],
     desc: 'First “New Technology Train” of the numbered lines, with LED signs and recorded announcements.' },
   R142A: { ...A, name: 'R142A', set: 'ABBBA', doorW: 1.37, built: '1999–2005', builder: 'Kawasaki', numbers: [7591, 7810],
@@ -185,6 +185,10 @@ export function isSbs(routeId) {
   const r = String(routeId ?? '').toUpperCase().replace(/^.*_/, '').replace(/[- ]?SBS$/, '+');
   return SBS.has(r) || r.endsWith('+');
 }
+// Routes with a bike rack on the front of the bus: S53, S93, Q50, Bx23 (MTA press release on bicycle access ahead of the congestion zone),
+// Q44, M60 and S79 SBS (amNY "Ask the MTA", April 2024; MTA "Extending Transit's Reach"). Routes added since then are not in here.
+const RACKS = new Set(['S53', 'S93', 'Q50', 'BX23', 'Q44+', 'M60+', 'S79+']);
+export const hasBikeRack = (routeId) => RACKS.has(String(routeId ?? '').toUpperCase().replace(/^.*_/, '').replace(/[- ]?SBS$/, '+'));
 export const isExpress = (routeId) => /^(SIM|X\d|BXM|QM|BM)/i.test(String(routeId ?? '').replace(/^.*_/, ''));
 
 // "MTA NYCT_4785", "MTABC_8123", 4785 -> { id, model, year, livery, number, company, exact }

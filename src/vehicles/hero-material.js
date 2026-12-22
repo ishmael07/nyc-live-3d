@@ -1,15 +1,11 @@
 // Close-up shader ("hero" level). Real geometry with real openings, so the glass is a second, see-through pass.
 // Extra inputs: aX = ambient occlusion, movement kind, two parameters
-//   iE = trains: doors right, doors left, wheel angle, metres travelled ; buses: doors, bend at the joint, wheel angle, metres travelled
+//   iE = trains: doors right, doors left, wheel angle, metres travelled ; buses: doors, front wheels' angle (front part) or bend at the joint (rear part), wheel angle, metres travelled
 import * as THREE from 'three';
-import { M } from './material.js';
-import { DIGIT0 } from './signs.js';
+import { M, H, KIND, DIGIT0 } from './ids.js';
+import { requestModel } from './models.js';
 
-export const H = {
-  PLASTIC: 30, GLOSS: 31, CAST: 32, TREAD: 33, SEAT: 34, FLOOR: 35, LINER: 36, LAMPIN: 37, POLE: 38, PERSON: 39, FACE: 40, LENS: 41, LENSR: 42, LENSA: 43, ADS: 44, SPRING: 45,
-  TYRE: 46, RIM: 47, LEDMAP: 48, SCREEN: 49, RUBBER: 50, WOOD: 51, MIRROR: 52, OPGLASS: 54, SKIN: 55, FOLD: 56, STEP: 58, DOOR: 59, PARTITION: 60,
-};
-export const KIND = { NONE: 0, LEAF: 1, WHEEL: 2, PERSON: 3, SWING: 4, FOLD: 5, DRIVER: 6 };
+export { H, KIND };
 
 const VERT = /* glsl */`
 precision highp float;
@@ -28,7 +24,9 @@ void main() {
   else if (k == 3) { hide = step(0.62, h1(aX.z * 7.13 + mod(floor(iD.z), 977.0) * 0.317 + iD.w * 3.0)); }
   else if (k == 4) { mat2 r = rot(aX.w * iE.x * 1.45); vec2 h = vec2(aX.z, -(uDim.x - 0.05)); p.xy = r * (p.xy - h) + h; n.xy = r * n.xy; }
   else if (k == 5) { float t = aX.z, d = p.x; mat2 r = rot(iE.y * t); vec2 mid = d > 0.0 ? rot(iE.y) * vec2(d, 0.0) : vec2(d, 0.0); p.xy = mid + r * vec2(0.0, p.y); n.xy = r * n.xy; }
-  else if (k == 6) { hide = 1.0 - mod(floor(iB.w + 0.5), 2.0); }
+  else if (k == 6) { hide = 1.0 - mod(floor(iB.w + 0.01), 2.0); }
+  else if (k == 7) { mat2 r = rot(-iE.z), q = rot(iE.y); p.xz = r * (p.xz - aX.zw) + aX.zw; n.xz = r * n.xz; vec2 h = vec2(aX.z, sign(p.y) * (uDim.x - 0.16)); p.xy = q * (p.xy - h) + h; n.xy = q * n.xy; }
+  else if (k == 8) { hide = 1.0 - mod(floor((iB.w + 0.01) / 32.0), 2.0); }
   vec3 w = R * (p * iA.w) + iA.xyz;
   vN = R * n; vV = uEye - w; vL = p; vCol = vec4(aCol.rgb, 1.0); vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vX = aX; vC = iC; vD = iD; vE = iE; vF = vec4(R[0], iB.w); vSL = uSunDir * R;
   gl_Position = hide > 0.5 ? vec4(2.0, 2.0, 2.0, 0.0) : uVP * vec4(w, 1.0);
@@ -50,7 +48,8 @@ vec3 lin(vec3 c) { return c * (c * (c * 0.305306 + 0.682171) + 0.012522878); }
 float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float sdRR(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
-float bit(float b) { return step(0.5, mod(floor((vF.w + 0.01) / b), 2.0)); }
+float bit(float b) { return step(0.5, mod(floor((vF.w + 0.005) / b), 2.0)); }
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
 vec3 Sun, Sky, Gnd; float Night, Tun;
 // The street around: sky, a row of house fronts, asphalt. ro blurs it. In tunnels: darkness with lamps going by.
@@ -112,6 +111,7 @@ vec4 facePaint(vec2 p, out float ro, out float groove) {
   groove = max(door, line(d, 0.005)); return vec4(c, met);
 }
 void main() {
+  float share = fract(vF.w + 0.005); if (share > 0.015 && (ign(gl_FragCoord.xy) < share) == (bit(16.0) > 0.5)) discard; // fading between two levels of detail
   int m = vMat; Tun = bit(8.0); Night = mix(uNight, 1.0, Tun); Sun = uSun * (1.0 - Tun); Sky = mix(uSky, vec3(0.05, 0.05, 0.055), Tun); Gnd = mix(uGround, vec3(0.05, 0.045, 0.04), Tun);
   vec3 V = normalize(vV), ng = normalize(cross(dFdx(vV), dFdy(vV))); if (dot(ng, V) < 0.0) ng = -ng;
   vec3 n = normalize(vN); if (dot(n, ng) < 0.0) n = -n;
@@ -235,7 +235,7 @@ void main() {
     float hz = (vL.z - uIn.y) / (uIn.z - uIn.y), a = abs(vL.y); vec3 toLamp = normalize(vec3(0.0, sign(vL.y + 1e-4) * uIn.x * 0.5 - vL.y, max(uIn.z - vL.z, 0.05))); vec3 nl = vec3(dot(n, fwd), dot(n, vec3(-fwd.y, fwd.x, 0.0)), n.z);
     float e = 0.42 + 0.72 * max(dot(nl, toLamp), 0.0); e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (m == ${H.LINER} && hz > 0.93) e *= 1.35;
     vec3 day = Sky * (0.14 + 0.18 * max(-sign(vL.y) * nl.y, 0.0)) * (1.0 - Tun);
-    vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * 2.05 * e * ao + day * ao + Sun * ndl);
+    vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * (2.05 + 1.5 * uBus * Night) * e * ao + day * ao + Sun * ndl);
     vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
     vec3 refl = vec3(1.0, 0.96, 0.9) * lampOn * mix(0.16, 0.50 + 1.4 * smoothstep(0.75, 0.95, R.z), smoothstep(-0.3, 0.8, R.z)) * (1.0 - 0.6 * ro);
     c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit;
@@ -259,21 +259,15 @@ void main() {
   #endif
 }`;
 
-// tileable noise: r fine, g cloudy, b streaky, a speckles
-let noise;
+// tileable noise: r fine, g cloudy, b streaky, a speckles. Filled in by the worker a moment after the start
+let noise, noiseDone;
 export function noiseTexture() {
   if (noise) return noise;
-  const N = 256, d = new Uint8Array(N * N * 4); let s = 12345; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const layer = (px, py) => { // value noise, px x py cells, resampled to N x N
-    const g = new Float32Array(px * py), o = new Float32Array(N * N), sm = (t) => t * t * (3 - 2 * t); for (let i = 0; i < g.length; i++) g[i] = rnd();
-    const ix = Array.from({ length: N }, (_, x) => { const u = (x / N) * px, i = Math.floor(u); return [i, (i + 1) % px, sm(u - i)]; });
-    for (let y = 0; y < N; y++) { const v = (y / N) * py, j = Math.floor(v), b = sm(v - j), r0 = j * px, r1 = ((j + 1) % py) * px; for (let x = 0; x < N; x++) { const [i, k, a] = ix[x]; o[y * N + x] = (g[r0 + i] * (1 - a) + g[r0 + k] * a) * (1 - b) + (g[r1 + i] * (1 - a) + g[r1 + k] * a) * b; } }
-    return o; };
-  const f1 = layer(8, 128), f2 = layer(16, 256), c1 = layer(5, 5), c2 = layer(11, 11), c3 = layer(29, 29), c4 = layer(71, 71), b1 = layer(64, 6), b2 = layer(128, 9);
-  for (let i = 0; i < N * N; i++) { const o = i * 4; d[o] = 255 * (f1[i] * 0.5 + f2[i] * 0.5); d[o + 1] = 255 * (c1[i] * 0.42 + c2[i] * 0.28 + c3[i] * 0.18 + c4[i] * 0.12); d[o + 2] = 255 * (b1[i] * 0.6 + b2[i] * 0.4); d[o + 3] = 255 * rnd(); }
-  noise = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.generateMipmaps = true; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.anisotropy = 4; noise.needsUpdate = true;
+  const N = 256; noise = new THREE.DataTexture(new Uint8Array(N * N * 4).fill(128), N, N, THREE.RGBAFormat); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.generateMipmaps = true; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.magFilter = THREE.LinearFilter; noise.anisotropy = 4; noise.needsUpdate = true;
+  noiseDone = requestModel('noise').then((m) => { noise.image.data.set(m.raw[0].data); noise.needsUpdate = true; }).catch(() => {});
   return noise;
 }
+export const noiseReady = () => (noiseTexture(), noiseDone);
 // base = classUniforms() of the same class ; h = { dim, inn, xin, holes, belly, doorTop, face, sideLed }
 export function heroUniforms(base, h) {
   const holes = Array.from({ length: 16 }, (_, i) => new THREE.Vector4(...(h.holes[i] ?? [0, 0, 0, 0])));

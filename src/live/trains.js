@@ -41,24 +41,33 @@ export class Train {
     }
     for (let i = f - 1; i >= 0; i--) { const t = T[i + 1][0] - Math.max(25, P.hopRt[i] ?? 90); T[i] = [t - DWELL, t]; }
     this.origin = f === 0;
-    const c = u.cur; this.hold = null;
+    // What the train itself reports. "Stopped" is also what the feed says after it has left, until the next report,
+    // so the departure is worked back from the next predicted arrival and never earlier than a short stop.
+    const c = u.cur, run = (i) => (P.at[i + 1] - P.at[i]) / 19 + 14, now0 = u.source === 'live' ? now : -Infinity; let k = f;
     if (c && c.stop) {
       const i = P.ids.indexOf(c.stop);
-      if (i >= 0 && c.status === 1) { this.hold = i; if (T[i][1] < now + 4 && i < n - 1) this.holdUntil = now + 20; else this.holdUntil = T[i][1]; }
+      if (i >= 0 && c.status === 1 && i <= f) {
+        k = i; const nx = i < f ? f : f + 1, arr = c.ts && c.ts < now + 30 ? c.ts : T[i][0]; let dep = arr + DWELL;
+        if (nx < n) { let r = 0, m = 14; for (let j = i; j < nx; j++) { r += P.hopRt[j] ?? 90; m += (P.at[j + 1] - P.at[j]) / 19; } dep = Math.max(dep, T[nx][0] - Math.max(r * 0.9, m)); }
+        if (i === f && u.stops[0].dep) dep = Math.max(dep, u.stops[0].dep);
+        T[i] = [Math.min(arr, dep), dep];
+        for (let j = i + 1; j < f; j++) { const t = dep + ((T[f][0] - dep) * (P.at[j] - P.at[i])) / (P.at[f] - P.at[i] || 1); T[j] = [t, t]; } // passed without stopping
+      } else if (i === f && T[f][0] < now0 + 4) { const w = now0 + 4 - T[f][0]; T[f] = [T[f][0] + w, Math.max(T[f][1], T[f][0] + w + DWELL)]; } // still on its way: late
     }
+    // no stretch faster than a real train can run it
+    for (let i = k; i < n - 1; i++) { const need = T[i][1] + (T[i + 1][0] === T[i + 1][1] && i + 1 < f ? run(i) - 14 : run(i)), w = need - T[i + 1][0]; if (w > 0) { const dw = T[i + 1][1] - T[i + 1][0]; T[i + 1] = [need, Math.max(T[i + 1][1], need + Math.min(dw, DWELL))]; } }
     if (old && old.dist != null) {
       // keep the drawn train where it was, then let the correction fade
       const j = P.ids.findIndex((x) => old.path.ids.includes(x));
       if (j >= 0) {
         const was = old.dist - old.path.at[old.path.ids.indexOf(P.ids[j])] + P.at[j];
         const e = was - this.target(now);
-        this.err = Math.abs(e) > 2500 ? 0 : e; this.dist = Math.abs(e) > 2500 ? null : was;
+        this.err = Math.abs(e) > 1200 ? 0 : e; this.dist = Math.abs(e) > 1200 ? null : was;
       } else { this.err = 0; this.dist = null; }
     }
   }
   target(t) {
     const P = this.path, T = this.times, n = T.length;
-    if (this.hold != null && t < this.holdUntil) return P.at[this.hold];
     if (t <= T[0][1]) return P.at[0];
     for (let i = 0; i < n - 1; i++) {
       if (t < T[i][1]) return P.at[i];
@@ -71,12 +80,12 @@ export class Train {
   }
   step(t) {
     const dt = this._t == null ? 0 : Math.max(0, Math.min(1, t - this._t)); this._t = t;
-    const k = Math.exp(-dt / 9); this.err *= k;
+    const k = Math.exp(-dt / 14); this.err *= k;
     let d = this.target(t) + this.err;
     if (this.dist != null) {
-      const max = 26 * Math.max(dt, 0.001) * 1.6; // never faster than about 90 mph while catching up
+      const max = 27 * Math.max(dt, 0.001); // never faster than about 60 mph while catching up
       if (d < this.dist) d = this.dist - Math.min(this.dist - d, 0.4 * dt); // trains do not run backwards: wait instead
-      else if (d - this.dist > max && d - this.dist < 3000) d = this.dist + max;
+      else if (d - this.dist > max) d = this.dist + max;
     }
     this.speed = this.dist == null || !dt ? this.speed || 0 : (d - this.dist) / dt;
     this.dist = d;
@@ -87,7 +96,6 @@ export class Train {
   // index of the next stop on the path (or the one it stands at)
   where(t) {
     const T = this.times, P = this.path;
-    if (this.hold != null && t < this.holdUntil) return { i: this.hold, at: true };
     for (let i = 0; i < T.length; i++) { if (t < T[i][0]) return { i, at: false }; if (t < T[i][1]) return { i, at: true }; }
     return { i: P.ids.length - 1, at: true };
   }

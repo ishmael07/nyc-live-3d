@@ -1,9 +1,7 @@
 // Small mesh builder: quads with colour, material number and "size aware" uv (metres from the middle + half size).
-import * as THREE from 'three';
-import { M } from './material.js';
+import { M } from './ids.js';
 
-const tmp = new THREE.Color();
-export const rgb = (h) => { tmp.set(h); tmp.convertLinearToSRGB(); return [tmp.r, tmp.g, tmp.b]; };
+export const rgb = (h) => { const v = parseInt(h.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }; // '#rrggbb'
 const WHITE = [1, 1, 1];
 
 export class Builder {
@@ -72,14 +70,12 @@ export class Builder {
     this.quad([x0, a, z1], [x1, a, z1], [x1, b, z1], [x0, b, z1], [0, 0, -1], col, mat);
   }
   get tris() { return this.i.length / 3; }
-  geometry() {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n.map((x) => Math.round(Math.max(-1, Math.min(1, x)) * 127))), 3, true));
-    g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(this.c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255))), 4, true));
-    g.setAttribute('aUv', new THREE.BufferAttribute(new Float32Array(this.u), 4));
-    g.setIndex(new THREE.BufferAttribute(this.v > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1));
-    return g;
+  // plain arrays: can be sent from the worker without copying. toGeometry() in models.js makes the three.js object
+  raw() {
+    const { p, n, c, u, i } = this, N = new Int8Array(n.length), C = new Uint8Array(c.length);
+    for (let k = 0; k < n.length; k++) N[k] = Math.round(Math.max(-1, Math.min(1, n[k])) * 127);
+    for (let k = 0; k < c.length; k++) C[k] = Math.round(Math.max(0, Math.min(1, c[k])) * 255);
+    return { position: new Float32Array(p), normal: N, aCol: C, aUv: new Float32Array(u), index: this.v > 65535 ? new Uint32Array(i) : new Uint16Array(i) };
   }
 }
 
