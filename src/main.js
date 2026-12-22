@@ -288,7 +288,7 @@ async function boot() {
     else if (k === 'bus' && bus.routes[v]) panel.open({ type: 'busroute', id: v }); else if (k === 'stop' && stopById(v)) panel.open({ type: 'busstop', i: stopById(v).i }); else return false; return true;
   }
   if (phone) map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
-  map.once('style.load', () => { addLayers(); if (!showBuses) map.setLayoutProperty('busstops', 'visibility', 'none'); panel.snap(0); panel.open({ type: 'home' }); openHash(); });
+  map.once('style.load', () => { addLayers(); if (!showBuses) map.setLayoutProperty('busstops', 'visibility', 'none'); panel.snap(0); if (!openHash()) panel.open({ type: 'home' }); }); // read the link first: opening home clears it
   addEventListener('hashchange', openHash);
   const first = new Promise((r) => live.addEventListener('subway', r, { once: true })); live.start();
   await Promise.race([Promise.all([first, new Promise((r) => map.once('idle', r))]), new Promise((r) => setTimeout(r, 6500))]);
