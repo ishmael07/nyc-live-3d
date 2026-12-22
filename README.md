@@ -41,3 +41,14 @@ Put the address it prints into `BUS_RELAY` in `src/config.js` and push. With `np
 | `scripts/` | builds everything in `public/data` |
 
 Data: MTA real-time and static feeds; MTA station list from data.ny.gov; © OpenStreetMap contributors; Overture Maps Foundation. Not affiliated with the MTA.
+
+## Real city and Street View (optional Google key)
+
+"Real city" swaps the drawn city for Google's Photorealistic 3D Tiles, with the live trains, buses and stations on top. It appears once the site has a key:
+
+1. In the Google Cloud console, enable **Map Tiles API** and **Maps Embed API** and create an API key.
+2. Limit the key to the website `https://ishmael07.github.io/*` and to those two APIs. Browser keys are visible to visitors, so this step matters.
+3. Under Map Tiles API > Quotas, lower the daily 3D root tile requests (about 30 a day stays inside 1,000 a month).
+4. In this repository: Settings > Secrets and variables > Actions > Variables, add `GOOGLE_MAPS_KEY`, then run the "Deploy site" workflow.
+
+Without a key, "Street View here" opens Google Maps in a new tab.

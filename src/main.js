@@ -16,6 +16,7 @@ import { createMarkers } from './live/markers.js';
 import { createStructure } from './live/structure.js';
 import { createTunnel } from './live/tunnel.js';
 import { createRide } from './live/ride.js';
+import { GOOGLE_KEY } from './config.js';
 import { buildAtlas, drawBullet, bulletSVG } from './ui/bullets.js';
 import { buildSearch } from './ui/search.js';
 import { createPanel, isSBS, esc } from './ui/panel.js';
@@ -31,9 +32,10 @@ let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent =
 
 async function boot() {
   const lighting = { mode: params.get('light') || 'auto' };
+  let real = null; // the photographed city, while it is switched on
   const lightDate = () => {
-    if (lighting.mode === 'auto') return new Date();
-    const p = nyParts(Date.now()), h = { day: 13, night: 23, golden: 16.2 }[lighting.mode] ?? 13; // offsets inside New York's own day
+    const mode = real?.shown ? 'day' : lighting.mode; if (mode === 'auto') return new Date(); // Google's photos are taken by day
+    const p = nyParts(Date.now()), h = { day: 13, night: 23, golden: 16.2 }[mode] ?? 13; // offsets inside New York's own day
     return new Date(Date.now() + (h - (+p.hour + +p.minute / 60)) * 3600000);
   };
   updateEnv(lightDate());
@@ -153,16 +155,18 @@ async function boot() {
     if (ride.inTunnel) { env.night = 1; env.sunIntensity = 0.5; env.sunColor.set(0xfff1d8); env.sunDir.set(0.2, 0.3, 0.93); env.skyColor.set(0xf2ead8); env.groundColor.set(0x6a645c); env.ambientIntensity = 1.5; env.fogColor.set(0x0a0a0c); }
     else applyEnv(map, env);
   };
+  // our own city steps aside for the photographed one; the elevated tracks come back in the ride views
+  const cityVisible = () => { const t = !!ride?.inTunnel, r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); };
   const tunnel = createTunnel(net, env);
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
-    onTunnel(v) { buildings.setVisible(!v); struct.group.visible = !v; markers.group.visible = !v; relight(); },
-    onExit() { struct.setRide(false); for (const [id, v] of hidden) map.setLayoutProperty(id, 'visibility', v); hidden = []; hud.hidden = true; document.body.classList.remove('riding'); panel.snap(1); panel.render(); } });
+    onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },
+    onExit() { struct.setRide(false); cityVisible(); for (const [id, v] of hidden) map.setLayoutProperty(id, 'visibility', v); hidden = []; hud.hidden = true; document.body.classList.remove('riding'); panel.snap(1); panel.render(); } });
   const fade = $('fade'), dip = (fn) => { fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => fade.classList.remove('on'), 160); }, 190); };
   app.ride = (o) => dip(() => enter(o)); const enter = (o) => {
     app.following = null;
     if (!ride.active) { const order = map.getLayersOrder(), from = order.indexOf(sc.layer.id); hidden = order.filter((id, i) => i !== from && (i > from || map.getLayer(id).type === 'symbol' || /^(lines|busroute|stations)/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none'); }
-    struct.setRide(true); ride.start(o); hud.hidden = false; document.body.classList.add('riding'); hudText();
+    struct.setRide(true); ride.start(o); cityVisible(); hud.hidden = false; document.body.classList.add('riding'); hudText();
   };
   const hudText = () => {
     const a = ride.active; if (!a) return; let h;
@@ -214,10 +218,11 @@ async function boot() {
   function mark(at) { map.getSource('mark')?.setData({ type: 'FeatureCollection', features: at ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: at } }] : [] }); }
   function focusLine(id) { focus = id ? id.replace(/X$/, '') : null; dimLines(id && net.route(id).c); }
   // c: keep one colour, true: fade all, null: normal
+  let lineColor = null;
   function dimLines(c) {
-    if (!map.getLayer('lines')) return; const f = (on, off, dim) => (c === true ? dim : c ? ['case', ['==', ['get', 'c'], c], on, dim] : off);
-    map.setPaintProperty('lines', 'line-opacity', f(1, ['interpolate', ['linear'], ['zoom'], 14, 1, 16.5, 0.6], 0.16));
-    map.setPaintProperty('lines-case', 'line-opacity', f(0.85, ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, 0.25], 0));
+    if (!map.getLayer('lines')) return; const f = (on, off, dim) => (c === true ? dim : c ? ['case', ['==', ['get', 'c'], c], on, dim] : off); lineColor = c;
+    map.setPaintProperty('lines', 'line-opacity', f(1, ['interpolate', ['linear'], ['zoom'], 14, 1, 16.5, real?.shown ? 0.25 : 0.6], 0.16)); // lines lie on top of the photographed buildings
+    map.setPaintProperty('lines-case', 'line-opacity', f(0.85, ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, real?.shown ? 0 : 0.25], 0));
   }
   function focusBusRoute(id) {
     brq = id; if (id) dimLines(true); const src = map.getSource('busroute'); if (!src) return; if (!id) return src.setData({ type: 'FeatureCollection', features: [] });
@@ -269,10 +274,45 @@ async function boot() {
   const openView = (o) => { $('view').hidden = !o; $('t-view').setAttribute('aria-expanded', o); };
   $('t-view').onclick = () => openView($('view').hidden); map.on('mousedown', () => openView(false)); map.on('touchstart', () => openView(false));
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
-  $('v-ug').onchange = (e) => { ug = e.target.checked; buildings.setOpacity(ug ? 0.14 : 1); struct.setUnderground(ug); };
+  $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); buildings.setOpacity(ug ? 0.14 : 1); struct.setUnderground(ug); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
   pick('v-light', lighting.mode); $('v-light').onclick = (e) => { const v = e.target.dataset.v; if (v) { lighting.mode = v; pick('v-light', v); relight(); } };
   setInterval(() => { if (!document.hidden) relight(); }, 60000);
+  // ------------------------------------------------------------------ real city and Street View (Google)
+  let hiddenBase = [];
+  const showReal = (on) => dip(() => {
+    if (!real) return; real.shown = on; document.body.classList.toggle('real', on); $('credits').hidden = !on;
+    if (on) { const o = map.getLayersOrder(); hiddenBase = o.filter((id) => map.getLayer(id).type !== 'background' && (o.indexOf(id) < o.indexOf('photo') || map.getLayer(id).source === 'city' || /water/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hiddenBase) map.setLayoutProperty(id, 'visibility', 'none'); }
+    else { for (const [id, v] of hiddenBase) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hiddenBase = []; const r = real; real = null; r.dispose(); }
+    cityVisible(); dimLines(lineColor); relight(); map.triggerRepaint();
+  });
+  let realRun = 0;
+  $('v-real-row').hidden = !GOOGLE_KEY;
+  $('v-real').onchange = async (e) => {
+    const run = ++realRun; if (!e.target.checked) { if (real?.shown) showReal(false); else if (real) { real.dispose(); real = null; } $('toast').hidden = true; return; }
+    toast('Loading the photographed city', 60000);
+    const off = (m) => { if (run !== realRun) return; realRun++; $('v-real').checked = false; toast(m, 7000); if (real?.shown) showReal(false); else if (real) { const r = real; real = null; setTimeout(() => r.dispose()); } };
+    try {
+      const { createPhotoCity } = await import('./city/photo.js');
+      const p = await createPhotoCity({
+        map, sc, key: GOOGLE_KEY, baseUrl: BASE, low: quality === 'low',
+        onReady() { if (run !== realRun) return; $('toast').hidden = true; showReal(true); },
+        onError: (s) => off(s === 429 ? 'The photographed city has reached its limit for now. The regular map still works.' : 'The photographed city could not load. The regular map still works.'),
+        onCredits: (c) => ($('credits').lastElementChild.textContent = `City imagery: ${c}. Trains, buses and stations are not from Google.`),
+      });
+      if (run !== realRun) return p.dispose(); real = p; if (ug) p.setSee(0.35); map.addLayer(p.layer, 'lines-case');
+    } catch (err) { console.error(err); off('The photographed city could not load. The regular map still works.'); }
+  };
+  const closeStreet = () => { $('street').hidden = true; $('street').querySelector('iframe')?.remove(); };
+  $('v-street').onclick = () => {
+    const v = panel.view, o = app.following && app.object(app.following), c = map.getCenter(), at = v.type === 'station' ? [...net.stops[v.id].p] : v.type === 'busstop' ? [busStops[v.i][2], busStops[v.i][3]] : o ? toLngLat(...(o.pos || [o.x, o.y])) : [c.lng, c.lat];
+    const ll = `${at[1].toFixed(6)},${at[0].toFixed(6)}`, hd = Math.round((map.getBearing() + 360) % 360); openView(false);
+    if (!GOOGLE_KEY) return window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}&heading=${hd}`, '_blank', 'noopener');
+    const f = document.createElement('iframe'); f.title = 'Street View'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(GOOGLE_KEY)}&location=${ll}&heading=${hd}`;
+    closeStreet(); $('street').prepend(f); $('street').hidden = false; $('street-x').focus();
+  };
+  $('street-x').onclick = closeStreet; addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('street').hidden) { e.stopImmediatePropagation(); closeStreet(); } }, true);
+
   let watch; $('t-loc').onclick = () => {
     if (!navigator.geolocation) return toast('This browser can’t share a location'); toast('Finding you');
     if (watch != null) navigator.geolocation.clearWatch(watch); let first = true;
@@ -293,7 +333,7 @@ async function boot() {
   const first = new Promise((r) => live.addEventListener('subway', r, { once: true })); live.start();
   await Promise.race([Promise.all([first, new Promise((r) => map.once('idle', r))]), new Promise((r) => setTimeout(r, 6500))]);
   $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 700);
-  window.__app = { ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
+  window.__app = { get real() { return real; }, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
 }
 boot().catch((e) => { console.error(e); $('bootmsg').textContent = /webgl/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off' : `Could not start: ${e.message}. Reload to try again.`; });
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

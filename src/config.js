@@ -9,3 +9,6 @@ export const FEEDS = {
   subwayAlerts: 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts',
 };
 export const POLL = { subway: 15000, alerts: 120000, bus: 31000, busTrips: 45000 }; // MTA asks for no more than one full bus call per 30 s
+// Google Maps key for "Real city" (photographed 3D city) and Street View. It is visible to anyone who opens the site, as every
+// browser key is, so it must be limited to this website in the Google console. Set as the repository variable GOOGLE_MAPS_KEY.
+export const GOOGLE_KEY = import.meta.env?.VITE_GOOGLE_MAPS_KEY || '';

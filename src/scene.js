@@ -25,24 +25,31 @@ export function createSceneLayer({ id = 'scene3d', env }) {
       const now = performance.now();
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
-      const m = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
-      local.set(MERC_PER_M, 0, 0, OX, 0, -MERC_PER_M, 0, OY, 0, 0, MERC_PER_M, 0, 0, 0, 0, 1);
-      camera.projectionMatrix.copy(m.multiply(local));
-      const o = api.override; // ride view: own camera (near things are not clipped); below ground it also covers the map
-      if (o) { camera.projectionMatrix.copy(o.matrix); renderer.resetState(); if (o.clear) renderer.setClearColor(new THREE.Color(...o.clear), 1); renderer.clear(!!o.clear, true, true); }
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      // real camera position in the local frame, for view-dependent effects
-      const eye = eyeFromProjection(camera.projectionMatrixInverse);
+      const { eye, tunnel } = api.begin(args); begun = false;
       sun.position.copy(env.sunDir).multiplyScalar(1000);
       sun.color.copy(env.sunColor); sun.intensity = env.sunIntensity;
       hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity;
-      const ctx = { map, zoom: o ? o.zoom : map.getZoom(), tunnel: !!o?.clear, dt, now: Date.now(), env, eye, camera, renderer };
+      const ctx = { map, zoom: api.override ? api.override.zoom : map.getZoom(), tunnel, dt, now: Date.now(), env, eye, camera, renderer };
       for (const mod of modules) mod.update?.(ctx);
-      renderer.resetState();
-      renderer.render(scene, camera);
+      api.draw(scene);
     },
   };
-  const api = { override: null, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  let begun = false, eye;
+  // Sets the camera up once per frame, for whichever of our layers is drawn first (the photo city, else the main scene).
+  function begin(args) {
+    const o = api.override;
+    if (!begun) {
+      begun = true; const m = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
+      local.set(MERC_PER_M, 0, 0, OX, 0, -MERC_PER_M, 0, OY, 0, 0, MERC_PER_M, 0, 0, 0, 0, 1);
+      camera.projectionMatrix.copy(m.multiply(local));
+      // ride view: own camera (near things are not clipped); below ground it also covers the map
+      if (o) { camera.projectionMatrix.copy(o.matrix); renderer.resetState(); if (o.clear) renderer.setClearColor(new THREE.Color(...o.clear), 1); renderer.clear(!!o.clear, true, true); }
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      eye = eyeFromProjection(camera.projectionMatrixInverse); // real camera position in the local frame
+    }
+    return { camera, eye, tunnel: !!o?.clear };
+  }
+  const api = { override: null, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
   return api;
 }
 

@@ -31,11 +31,15 @@
 </nav>
 <div id="view" role="dialog" aria-label="View options" hidden>
   <div class="seg" id="v-tilt"><button data-v="3d">3D</button><button data-v="2d">Flat</button></div>
+  <label id="v-real-row" hidden><span>Real city</span><input type="checkbox" role="switch" id="v-real"></label>
   <label><span>See underground</span><input type="checkbox" role="switch" id="v-ug"></label>
   <label><span>Buses</span><input type="checkbox" role="switch" id="v-bus"></label>
+  <button id="v-street">Street View here</button>
   <p>Light</p>
   <div class="seg" id="v-light"><button data-v="auto">Now</button><button data-v="day">Day</button><button data-v="golden">Sunset</button><button data-v="night">Night</button></div>
 </div>
+<div id="credits" hidden><b translate="no">Google Maps</b><span></span></div>
+<div id="street" role="dialog" aria-label="Street View" hidden><button id="street-x" aria-label="Close Street View">✕</button></div>
 <div id="fade"></div>
 <div id="ride" role="region" aria-label="Ride view" hidden></div>
 <div id="toast" role="alert" hidden></div>
