@@ -14,7 +14,7 @@ const seaLevel = (x, y) => -32.66 + 2.2e-5 * x + 0.9e-5 * y; // sea level above 
 
 export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onError, onCredits }) {
   const T = await loadTerrain(`${baseUrl}data/map/`);
-  const U = { uT: { value: T.texture }, uTk: { value: T.uv }, uAnchor: { value: new THREE.Vector4() }, uEye: { value: new THREE.Vector3() }, uSee: { value: 1 } };
+  const U = { uT: { value: T.texture }, uTk: { value: T.uv }, uAnchor: { value: new THREE.Vector4() }, uEye: { value: new THREE.Vector3() }, uSee: { value: 1 }, uAim: { value: new THREE.Vector4() } };
   const scene = new THREE.Scene(); scene.matrixWorldAutoUpdate = false;
   const tiles = new TilesRenderer();
   const auth = new GoogleCloudAuthPlugin({ apiToken: key }); tiles.registerPlugin(auth);
@@ -22,21 +22,34 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
   auth.auth.fetch = async (u, o) => { if (auth.auth.sessionToken) return get(u, o); const w = new URL(u); w.searchParams.set('key', key); const r = await fetch(w, o); status = r.status; if (!r.ok) throw new Error(`Google answered ${r.status}`); const j = await r.json(); auth.auth.sessionToken = new URLSearchParams(JSON.stringify(j).match(/\?([^"]*session=[^"]*)/)?.[1] || '').get('session'); return j; };
   const draco = new DRACOLoader().setDecoderPath(`${baseUrl}draco/`);
   tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, metadata: false }));
-  tiles.errorTarget = low ? 30 : 18; // allowed blur in pixels
-  if (low) { tiles.lruCache.maxBytesSize = 160e6; tiles.lruCache.minBytesSize = 110e6; }
+  const sharp = low ? 30 : 18, mem = tiles.lruCache; let ease = 1, eased = 0; // sharp: allowed blur in pixels; ease: more blur while memory is short
+  tiles.errorTarget = sharp; tiles.loadAncestors = !low; // phones skip the coarse versions of a place and load what is on screen
+  if (low) { mem.maxBytesSize = 230e6; mem.minBytesSize = 170e6; }
+  // Street level needs many small pieces. If they do not fit in memory, ask for a slightly softer picture instead of none.
+  function fit(t) {
+    if (t - eased < 700) return; const s = tiles.stats;
+    if (s.refused > 0 && !s.downloading && !s.parsing && ease < 6) ease *= 1.35; else if (ease > 1 && !s.refused && mem.resourceTracker.getTotalBytes() < mem.maxBytesSize * 0.45) ease = Math.max(1, ease / 1.2); else return;
+    eased = t; tiles.errorTarget = sharp * ease;
+  }
   scene.add(tiles.group);
 
   const patch = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec3 uEye;\nvoid main() {`).replace('#include <project_vertex>', `
+    sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec3 uEye; varying vec3 vP;\nvoid main() {`).replace('#include <project_vertex>', `
       vec4 mvPosition = modelMatrix * vec4(transformed, 1.);
       vec2 dA = mvPosition.xy - uAnchor.xy;
       mvPosition.z += uAnchor.z - texture2D(uT, mvPosition.xy * uTk.xy + uTk.zw).r * 127.5 + dot(dA, dA) / 12742000.;
-      gl_Position = projectionMatrix * mvPosition;
+      vP = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
       vec4 back = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz - uEye) * ${PUSH.toFixed(1)}, 1.);
       if (gl_Position.w > .5) gl_Position.z = back.z / back.w * gl_Position.w;`);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uSee;\nvoid main() {
-      if (uSee < .99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uSee) discard;`);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uSee; uniform vec4 uAim; uniform vec3 uEye; varying vec3 vP;\nvoid main() {
+      float see = uSee;
+      if (uAim.w > 0. && vP.z > 4.) { // a building between you and the spot you look at gives way (uAim: that spot, and how much)
+        vec3 d = uAim.xyz - uEye; float l = length(d), t = dot(vP - uEye, d) / (l * l), r = l * mix(.42, .16, clamp(t, 0., 1.));
+        float hole = smoothstep(1., .7, length(vP - uEye - d * t) / r) * smoothstep(.98, .86, t) * smoothstep(4., 9., vP.z);
+        see *= 1. - uAim.w * hole;
+      }
+      if (see < .99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= see) discard;`);
   };
   const dress = (o) => {
     if (!o.material) return; const was = o.material, m = new THREE.MeshBasicMaterial({ map: was.map, side: was.side, vertexColors: was.vertexColors, color: was.color });
@@ -67,24 +80,26 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
     G.matrixAutoUpdate = false; G.matrix.copy(M.invert()).premultiply(new THREE.Matrix4().makeScale(s, s, s)).premultiply(new THREE.Matrix4().makeTranslation(x, y, 0));
     G.updateMatrixWorld(true); U.uAnchor.value.set(x, y, h, 0);
   }
-  let credits = '';
+  let credits = '', first = 0;
   const layer = {
     id: 'photo', type: 'custom', renderingMode: '3d',
     render(gl, args) {
       if (dead) return; const f = sc.begin(args), c = map.transform?.center || map.getCenter(), cv = map.getCanvas();
       if (f.tunnel) return;
       anchor(c.lng, c.lat); syncCamera(f.camera.projectionMatrix, f.eye); U.uEye.value.copy(f.eye);
-      tiles.setCamera(cam); tiles.setResolution(cam, cv.clientWidth, cv.clientHeight); tiles.update();
+      const [ax, ay] = toLocal(c.lng, c.lat), far = Math.hypot(f.eye.x - ax, f.eye.y - ay, f.eye.z); U.uAim.value.set(ax, ay, 2, Math.max(0, Math.min(1, (900 - far) / 300))); // only up close
+      tiles.setCamera(cam); tiles.setResolution(cam, cv.clientWidth, cv.clientHeight); tiles.update(); fit(performance.now());
       if (api.shown) sc.draw(scene);
       const left = tiles.stats.downloading + tiles.stats.parsing + tiles.stats.queued;
-      if (!ready && tiles.visibleTiles.size > 3 && tiles.loadProgress > 0.92) { ready = true; onReady(); }
-      if (left || !ready) map.triggerRepaint();
+      const some = tiles.visibleTiles.size > 3 || (tiles.visibleTiles.size > 0 && tiles.stats.loaded > 40); if (some) first ||= performance.now(); // shown once nearly complete, or after a few seconds with a coarser picture that then sharpens
+      if (!ready && some && (tiles.loadProgress > 0.92 || performance.now() - first > 5000)) { ready = true; onReady(); }
+      if (left || !ready || tiles.stats.refused) map.triggerRepaint();
       const list = tiles.getAttributions([]).filter((a) => a.type === 'string').map((a) => a.value).join('; ');
       if (list !== credits) onCredits((credits = list));
     },
   };
   const api = {
-    layer, shown: false, tiles, uniforms: U, get ready() { return ready; }, get stats() { return { ...tiles.stats, tiles: tiles.visibleTiles.size, progress: tiles.loadProgress, at: [...at], ground: U.uAnchor.value.z }; },
+    layer, shown: false, tiles, uniforms: U, get ready() { return ready; }, get stats() { return { ...tiles.stats, tiles: tiles.visibleTiles.size, progress: tiles.loadProgress, at: [...at], ground: U.uAnchor.value.z, ease, mb: Math.round(mem.resourceTracker.getTotalBytes() / 1e6) }; },
     setSee(v) { U.uSee.value = v; map.triggerRepaint(); },
     dispose() { dead = true; if (map.getLayer('photo')) map.removeLayer('photo'); tiles.dispose(); draco.dispose(); T.texture.dispose(); },
   };
