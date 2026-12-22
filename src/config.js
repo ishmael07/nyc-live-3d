@@ -1,6 +1,6 @@
 // The MTA's subway feeds can be read straight from a web page. Its bus feed answers without a key too, but lacks the
 // CORS header browsers insist on, so it goes through a tiny relay (relay/worker.js). Put the relay's address here:
-export const BUS_RELAY = '';
+export const BUS_RELAY = 'https://nyc-bus-relay.nyc-live-3d.workers.dev';
 const bus = import.meta.env?.DEV ? '/busfeed' : BUS_RELAY.replace(/\/$/, '');
 export const FEEDS = {
   busVehicles: bus && `${bus}/vehiclePositions`, busTrips: bus && `${bus}/tripUpdates`,
