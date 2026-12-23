@@ -1,7 +1,7 @@
 // On foot in the live city. Loaded only when somebody starts walking.
 import * as THREE from 'three';
 import './walk.css';
-import { toLocal, toLngLat } from '../geo.js';
+import { toLngLat } from '../geo.js';
 import { createView } from './view.js';
 import { createStreets } from './streets.js';
 import { createControls } from './controls.js';
@@ -9,6 +9,13 @@ import { createPlayer } from './player.js';
 import { createLamps } from './lamps.js';
 import { createProps } from './props.js';
 import { createTraffic } from './traffic.js';
+import { createWeather } from './weather.js';
+import { createDoors } from './doors.js';
+import { createMapStore } from './nav/map.js';
+import { createNav } from './nav/index.js';
+import { createHud } from './hud.js';
+import { createPhone, fare } from './phone.js';
+import { createTrail } from './trail.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
@@ -18,7 +25,7 @@ export async function createWalk(app) {
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
-    view, streets, me, ctl, inside: false, get active() { return on; },
+    view, streets, me, ctl, inside: false, place: { kind: 'street' }, get active() { return on; },
     enter({ x, y, heading = 1 }) {
       if (!on) {
         on = true; for (const h of handlers) map[h]?.disable(); map.stop(); saved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
@@ -34,16 +41,25 @@ export async function createWalk(app) {
     relight() { if (on) { if (walk.inside) view.under(1.5); else view.relight(); } },
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;
-      ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('back')) walk.exit(); if (!on) return;
+      ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
       me.walk(inp, dt, world, ctl.take('jump')); const cv = map.getCanvas(); me.camera(dt, world, cv.width / cv.height, time);
-      if (world === outdoors) streets.update(me.x, me.y); for (const p of parts) p.update(ctx);
+      if (world === outdoors) streets.update(me.x, me.y); for (const p of parts) p.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
   };
   const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
-  function pipe(renderer, scene, camera) { focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), 0); view.render(renderer, scene, camera, focus, walk.inside, time); }
+  // finding the way: minimap, directions, phone
+  const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
+  let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here
+  const hud = createHud({ root: el, app, ctl, me, nav, store, streets, place, low }), trail = createTrail({ nav, me, streets }); view.scene.add(trail.group); parts.push(trail);
+  async function drop(to) { const s = await store.spot([to.x, to.y]); return s ? { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x) } : { x: to.x, y: to.y, heading: 0 }; }
+  async function cab(to) { const d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3, s = await drop(to).catch(() => null); if (!s) return app.toast('No cab can get there right now'); app.dip(() => { walk.enter(s); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); }); }
+  const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
+  function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
+  Object.assign(walk, { nav, store, hud, phone, weather, doors, offers, cab, drop });
+  function pipe(renderer, scene, camera) { focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), 0); view.render(renderer, scene, camera, focus, walk.inside, time); if (snap) { snap = false; renderer.domElement.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `new-york-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/jpeg', 0.94); } }
   const doll = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.2, 6, 16).rotateX(Math.PI / 2).translate(0, 0, 0.87), new THREE.MeshStandardMaterial({ color: 0x884422 })); doll.castShadow = true; view.scene.add(doll); parts.push({ update() { doll.position.set(me.x, me.y, me.z); doll.visible = !me.first; } });
-  void toLocal; return walk;
+  return walk;
 }

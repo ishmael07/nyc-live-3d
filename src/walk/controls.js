@@ -26,7 +26,7 @@ export function createControls(root) {
     read(out, dt) {
       let x = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), y = (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0), run = has('ShiftLeft', 'ShiftRight'); if (!x && !y && stick) { x = st.mx; y = st.my; run = !!autorun; }
       const g = navigator.getGamepads?.()?.[0]; if (g) { const a = dead(g.axes[0]), b = dead(g.axes[1]); if (a || b) { x = a; y = -b; run ||= g.buttons[10]?.pressed || g.buttons[0]?.pressed; } st.dx += dead(g.axes[2] || 0) * 2.6 * dt; st.dy += dead(g.axes[3] || 0) * 1.8 * dt; ['jump0', 'back', 'use', 'hail', '', '', '', '', 'map', 'phone'].forEach((n, i) => { const d = !!g.buttons[i]?.pressed; if (d && !gp[i] && n && n !== 'jump0') press.add(n); gp[i] = d; }); }
-      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } out.x = x; out.y = y; out.run = run; out.dx = st.dx; out.dy = st.dy; out.zoom = st.zoom; st.dx = st.dy = st.zoom = 0; return out;
+      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } out.x = x; out.y = y; out.run = run; out.dx = st.dx * (st.look || 1); out.dy = st.dy * (st.look || 1) * (st.invert ? -1 : 1); out.zoom = st.zoom; st.dx = st.dy = st.zoom = 0; return out;
     },
     take(n) { return press.delete(n); }, tap(n) { press.add(n); },
   };
