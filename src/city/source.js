@@ -1,20 +1,38 @@
-// PMTiles over HTTP ranges with a few quiet retries: a dropped request on a phone must not leave a hole in the city.
-import { PMTiles, FetchSource, Protocol, EtagMismatch } from 'pmtiles';
+// Pieces of the big map files (PMTiles) over HTTP ranges, kept in our own cache.
+// The browser's cache is left out on purpose: after every publish GitHub tags the same file differently (even from one server to
+// the next), and a browser holding an older piece then gets the whole 39 MB file back instead of the few KB it asked for.
+import { PMTiles, Protocol } from 'pmtiles';
 import { decompressSync } from 'fflate';
 
-// GitHub's servers tag one and the same file "time-size" with times a few seconds apart; only the size tells whether it is another file.
-export const version = (etag) => etag?.replace(/^(W\/)?"[0-9a-f]+-([0-9a-f]+)"$/, '$2');
-class RetrySource extends FetchSource {
-  async getBytes(offset, length, signal, etag) {
+/* global __DATA__ */
+const DATA = typeof __DATA__ === 'undefined' ? { v: '', map: {} } : __DATA__; // filled in by vite.config.js: contents and size of each file
+/** Address of a file under data/ that changes when its contents do, so it can be kept for good. */
+export const dataUrl = (url) => (DATA.v ? `${url}?v=${DATA.v}` : url);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(`map-${DATA.v}`).catch(() => null));
+
+export class RangeSource {
+  constructor(url) { this.url = url; this.info = DATA.map[url.split('/').pop()]; this.full = this.info ? `${url}?v=${this.info.v}` : url; }
+  getKey() { return this.url; }
+  async getBytes(offset, length, signal) {
+    const c = await openStore(), key = `${this.full}${this.info ? '&' : '?'}r=${offset}-${length}`;
+    if (c) { const hit = await c.match(key).catch(() => null); if (hit) { const data = await hit.arrayBuffer(); if (data.byteLength) return { data }; } }
     for (let k = 0; ; k++) {
+      signal?.throwIfAborted();
       try {
-        const r = await super.getBytes(offset, length, signal); r.etag = version(r.etag); if (!etag || !r.etag || r.etag === etag) return r;
-        if (this.mustReload) throw new EtagMismatch('The map file changed on the server'); this.mustReload = true; // perhaps an old piece from the browser's cache
-      } catch (e) {
-        if (k >= 3 || signal?.aborted || !(e instanceof TypeError)) throw e; // TypeError = the network failed, not the archive
-        this.mustReload = true; await new Promise((r) => setTimeout(r, 200 * 3 ** k));
-      }
+        const data = await this.load(offset, length, signal, k); if (c) c.put(key, new Response(data.slice(0))).catch(() => {}); return { data };
+      } catch (e) { if (signal?.aborted || k >= 4) throw e; await pause(250 * 2.2 ** k * (0.7 + Math.random() * 0.6)); }
     }
+  }
+  async load(offset, length, signal, k) {
+    const ctl = new AbortController(), stop = () => ctl.abort(), late = setTimeout(stop, 12000 + 6000 * k); signal?.addEventListener('abort', stop, { once: true });
+    try {
+      const r = await fetch(this.full, { headers: { range: `bytes=${offset}-${offset + length - 1}` }, cache: 'no-store', signal: ctl.signal });
+      if (r.status !== 206) { ctl.abort(); throw new Error(`The server sent ${r.status} instead of a piece of the map`); }
+      const total = +(/\/(\d+)$/.exec(r.headers.get('content-range') || '')?.[1] || 0);
+      if (this.info && total && total !== this.info.size) { globalThis.dispatchEvent?.(new Event('newversion')); throw new Error('The map on the server is newer than this page'); }
+      const data = await r.arrayBuffer(); if (!data.byteLength || (total && data.byteLength !== Math.min(length, total - offset))) throw new Error('A piece of the map arrived incomplete'); return data;
+    } finally { clearTimeout(late); signal?.removeEventListener('abort', stop); }
   }
 }
 // Chromium's DecompressionStream now and then rejects a perfectly good tile, so fall back to a plain inflate.
@@ -22,7 +40,9 @@ async function inflate(buf, compression) {
   if (compression < 2) return buf;
   try { return await new Response(new Response(buf).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { return decompressSync(new Uint8Array(buf)).buffer; }
 }
-export const openTiles = (url) => new PMTiles(new RetrySource(url), undefined, inflate);
+export const openTiles = (url) => new PMTiles(new RangeSource(url), undefined, inflate);
+/** Forgets the pieces of earlier versions of the map. */
+export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== `map-${DATA.v}`) await caches.delete(k); };
 
 /** Handler for maplibregl.addProtocol('pmtiles', ...) */
 export function tileProtocol() {

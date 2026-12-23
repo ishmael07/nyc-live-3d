@@ -5,6 +5,8 @@ import { toLocal, toLngLat } from './geo.js';
 import { env, updateEnv } from './env.js';
 import { createSceneLayer } from './scene.js';
 import { buildStyle, applyEnv, registerProtocol } from './city/style.js';
+import { dataUrl, tidy } from './city/source.js';
+import { watchVersion } from './update.js';
 import { createBuildings } from './city/buildings.js';
 import { createVehicles, vehicleScale, createShowcase } from './vehicles/index.js';
 import { pickClass, CAR_CLASSES, busModelFor, busModel } from './vehicles/fleet.js';
@@ -27,11 +29,11 @@ import { createPanel, isSBS, esc } from './ui/panel.js';
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
 const params = new URLSearchParams(location.search);
 const $ = (i) => document.getElementById(i);
-const J = (f) => fetch(`${BASE}data/${f}`).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
+const J = (f) => fetch(dataUrl(`${BASE}data/${f}`)).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
 const phone = matchMedia('(max-width:760px)').matches;
 const quality = params.get('q') || (phone || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high');
 
-let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
+let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent = m; t.hidden = false; t.onclick = null; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
 async function boot() {
   const lighting = { mode: params.get('light') || 'auto' };
@@ -362,6 +364,7 @@ async function boot() {
     if ((built && (trainsIn || s > 5000) && s > 400) || s > 11000) r(); else setTimeout(tick, 80);
   }; tick(); });
   $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 700);
+  if (import.meta.env.PROD) { watchVersion(BASE, (go) => { toast('A newer version is ready. Tap here to load it', 20000); $('toast').onclick = go; }); setTimeout(tidy, 8000); }
   window.__app = { get real() { return real; }, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
 }
 boot().catch((e) => { console.error(e); $('bootmsg').textContent = /webgl/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off' : `Could not start: ${e.message}. Reload to try again.`; });

@@ -1,4 +1,5 @@
 // Live buses: GPS fixes every ~30 s, drawn as continuous motion along the route's real street geometry.
+import { dataUrl } from '../city/source.js';
 import { toLocal } from '../geo.js';
 const D2R = Math.PI / 180;
 export class Buses {
@@ -9,7 +10,7 @@ export class Buses {
   loadShape(id) {
     if (this.shapes.has(id)) return this.shapes.get(id);
     const e = { list: null }; this.shapes.set(id, e);
-    e.ready = fetch(this.file(id)).then((r) => (r.ok ? r.json() : [])).then((v) => {
+    e.ready = fetch(dataUrl(this.file(id))).then((r) => (r.ok ? r.json() : [])).then((v) => {
       e.list = v.map((q) => {
         const f = [], ll = []; let X = 0, Y = 0;
         for (let i = 0; i < q.p.length; i += 2) { X += q.p[i]; Y += q.p[i + 1]; const c = [X / 1e5, Y / 1e5]; ll.push(c); f.push(...toLocal(...c)); }
