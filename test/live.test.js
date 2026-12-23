@@ -29,3 +29,7 @@ test('GTFS-realtime with NYCT extension decodes', () => {
   const [u] = readSubwayFeed(f, net); assert.equal(u.dir, 'S'); assert.equal(u.assigned, true); assert.equal(u.stops[0].id, '127'); assert.equal(u.stops[0].track, '1');
   const t = new Train(net, u.id); t.update(u, 1797890000); assert.equal(t.path.ids[t.first - 1], '126');
   t.step(1797890000); const w0 = t.where(1797890000); assert.equal(t.path.ids[w0.i], '127'); });
+test('station layouts keep every track continuous and at its platform', () => {
+  const n2 = Object.assign(new Network(J('subway.json')), { layouts: J('platforms.json') }); let shifted = 0, worst = 0;
+  for (const [r, d, , s] of n2.patterns) { const p = new Path(n2, s, d); shifted += p.cs.filter((c) => c?.sh).length; let a = [...p.point(0, [0, 0, 0])]; for (let x = 5; x < p.len; x += 5) { const b = [...p.point(x, [0, 0, 0])]; worst = Math.max(worst, Math.hypot(b[0] - a[0], b[1] - a[1])); a = b; } assert.ok(worst < 12, `${r}${d} ${worst}`); p.cs.forEach((c) => c && assert.ok(Math.abs(c.sh) < 16, r + c.sh)); }
+  console.log('shifted stops', shifted, 'largest step per 5 m', worst.toFixed(1)); assert.ok(shifted > 200); });

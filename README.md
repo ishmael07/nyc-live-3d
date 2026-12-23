@@ -41,7 +41,7 @@ Put the address it prints into `BUS_RELAY` in `src/config.js` and push. With `np
 | `relay/` | the bus feed relay |
 | `scripts/` | builds everything in `public/data` |
 
-Data: MTA real-time and static feeds; MTA station list and street entrances from data.ny.gov; IND wall colours after the list "IND Station Tile Colors" on nycsubway.org; © OpenStreetMap contributors; Overture Maps Foundation. Not affiliated with the MTA.
+Data: MTA real-time and static feeds; MTA station list and street entrances from data.ny.gov; platform layouts, track counts and column and tile colours read from the station articles of the English Wikipedia (CC BY-SA 4.0); IND wall colours after the list "IND Station Tile Colors" on nycsubway.org; © OpenStreetMap contributors; Overture Maps Foundation. Not affiliated with the MTA.
 
 ## Real city and Street View (optional Google key)
 
@@ -53,3 +53,5 @@ Data: MTA real-time and static feeds; MTA station list and street entrances from
 4. In this repository: Settings > Secrets and variables > Actions > Variables, add `GOOGLE_MAPS_KEY`, then run the "Deploy site" workflow.
 
 Without a key, "Street View here" opens Google Maps in a new tab.
+
+Sound: every train, bus and station sound is synthesized in the browser (`src/audio/dsp.js`) from the vehicle's live speed; motor pitches and door chimes are approximations, not recordings. Announcements are generic text-to-speech voices ([Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0, built with `scripts/build_voice.py`), not the MTA's announcers. Waiting riders are scenery, and where no source gives a station's colours the palette is a guess (`guess` in `public/data/stations.json`).

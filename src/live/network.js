@@ -47,17 +47,43 @@ export class Network {
     return res;
   }
   // lateral distance from a point on the a>b track to the track of the other direction (null: none beside it, e.g. stacked)
-  oppositeGap(a, b, dir, x, y, rx, ry) {
+  oppositeGap(a, b, dir, x, y, rx, ry, over = 0) {
     const o = dir === 'N' ? 'S' : 'N'; let best = null;
     for (const e of [this.edges.get(`${b}>${a}>${o}`) || (this.hop(b, a, o) || [])[0]]) {
       if (!e) continue; const f = e.f;
       for (let i = 0; i < f.length - 3; i += 3) {
         const px = f[i] - x, py = f[i + 1] - y, qx = f[i + 3] - x, qy = f[i + 4] - y, u = px * ry - py * rx, v = qx * ry - qy * rx; // signed distance along the track
         if (u * v > 0) continue; const w = u / (u - v || 1), l = (px + (qx - px) * w) * rx + (py + (qy - py) * w) * ry;
-        if (l < 0 && l > -30 && (best === null || l > best)) best = l;
+        if (l < over && l > -30 && (best === null || l > best)) best = l;
       }
     }
     return best === null ? null : -best;
+  }
+  // Cross-section of an underground station whose layout is known (platforms.json): track centres and platform edges in metres,
+  // measured to the right from the middle, and where a local or an express train stands. null: not known.
+  cross(id) {
+    this._cs ||= new Map(); if (this._cs.has(id)) return this._cs.get(id); const p = this.layouts?.[id], s = this.stops[id], E = 1.62, W = 6, S = 4.6, G = 4.1; let c = null;
+    if (p && s && s.z < -1.2 && p.t) {
+      const lv = p.v ? 2 : 1, t = Math.max(1, Math.round(p.t / lv)), i = Math.min(2, p.i ? Math.max(1, Math.round(p.i / lv)) : 0), side = p.s && !(i === 2 && t >= 3), isl = (a, b) => ({ a, b, w: 0 }), even = (n) => Array.from({ length: n }, (_, k) => (k - (n - 1) / 2) * G);
+      if (i === 1 && !side) { const q = W / 2 + E; c = t > 1 ? { tr: [-q, q], pl: [isl(-W / 2, W / 2)], loc: 1, exp: 1 } : null; }
+      else if (i === 2) { const m = t >= 4 ? [-G / 2, G / 2] : t === 3 ? [0] : null, q = t >= 4 ? G / 2 + E : E; if (m) { const o = q + W + E, tr = [-o, ...m, o]; c = { tr, pl: [isl(-q - W, -q), isl(q, q + W)], loc: tr.length - 1, exp: tr.length - 2 }; } }
+      else if (i === 1) { const q = W / 2 + E, tr = t >= 4 ? [-q - G, -q, q, q + G] : [-q, q], o = tr[tr.length - 1]; c = { tr, pl: [isl(-W / 2, W / 2), { a: o + E, b: o + E + S, w: 1 }, { a: -o - E - S, b: -o - E, w: -1 }], loc: tr.length - 1, exp: t >= 4 ? 2 : 1 }; }
+      else if (side) { const tr = even(Math.min(5, t)), o = tr[tr.length - 1]; c = { tr, pl: [{ a: o + E, b: o + E + S, w: 1 }], loc: tr.length - 1, exp: tr.length - 1 }; if (!p.v && p.s > 1) c.pl.push({ a: -o - E - S, b: -o - E, w: -1 }); }
+      if (c) { c.one = !!p.v; for (const k of ['loc', 'exp']) { const x = c.tr[c[k]]; c[k + 'Side'] = c.pl.some((q) => Math.abs(q.a - x - E) < 0.1) && !(k === 'loc' && c.pl.some((q) => q.w === 0 && Math.abs(q.b - x + E) < 0.1) && !side) ? 'R' : 'L'; } }
+    }
+    this._cs.set(id, c); return c;
+  }
+  // does this hop run past stations that other trains stop at?
+  skips(a, b, dir) {
+    this._sk ||= new Map(); const k = `${a}>${b}>${dir}`; if (this._sk.has(k)) return this._sk.get(k); const e = this.edges.get(k); let r = false;
+    if (e) { const L = e.len * 1.12 + 60, go = (u, len, n) => { if (r || n > 9) return; for (const v of this.next[dir].get(u) || []) { const q = this.edges.get(`${u}>${v}>${dir}`); if (len + q.len > L) continue; if (v === b) { if (n > 0) r = true; } else go(v, len + q.len, n + 1); } }; go(a, 0, 0); }
+    this._sk.set(k, r); return r;
+  }
+  // spacing of the two directions' lines at a stop, as drawn in the source data (they may lie on top of each other)
+  gapAt(a, b, dir, end) {
+    this._gp ||= new Map(); const k = `${a}>${b}>${dir}>${end}`; if (this._gp.has(k)) return this._gp.get(k); const e = this.edges.get(`${a}>${b}>${dir}`); let g = null;
+    if (e) { const f = e.f; let i = end ? e.d.length - 1 : 1; if (end) while (i > 1 && e.d[i - 1] > e.len - 6) i--; else while (i < e.d.length - 1 && e.d[i] < 6) i++; const j = i * 3, dx = f[j] - f[j - 3], dy = f[j + 1] - f[j - 2], L = Math.hypot(dx, dy) || 1; g = this.oppositeGap(a, b, dir, (f[j] + f[j - 3]) / 2, (f[j + 1] + f[j - 2]) / 2, dy / L, -dx / L, 7); }
+    this._gp.set(k, g); return g;
   }
   // 'L' for an island platform between the two directions, 'R' otherwise
   platformSide(id, dir) {
@@ -87,6 +113,8 @@ export class Network {
 }
 
 // A polyline with stop marks, walked by distance.
+// half the length of a platform: ten 60 ft cars, ten 51 ft cars on the numbered lines, eight cars on the L
+export const halfOf = (id) => (/^[1-79]/.test(id) ? 80 : id[0] === 'L' ? 76 : 93);
 export class Path {
   constructor(net, stops, dir) {
     this.ids = [stops[0]]; this.at = [0]; const f = []; const d = []; let base = 0; this.hopRt = [];
@@ -102,8 +130,23 @@ export class Path {
       this.ids.push(stops[i]); this.at.push(base); this.hopRt.push(rt);
     }
     if (!d.length) { const s = net.stops[stops[0]]; f.push(s.x, s.y, s.z, s.x, s.y + 1, s.z); d.push(0, 1); base = 1; }
-    this.f = f; this.d = d; this.len = base; this._i = 0;
+    this.f = f; this.d = d; this.len = base; this._i = 0; this.net = net; this.dir = dir; this.spread();
   }
+  // In the source data the tracks of an underground station lie side by side whatever its platforms are like.
+  // Move this train's track to where it really runs past the platform, easing in and out of each station.
+  spread() {
+    const { net, ids, at, dir } = this; this.cs = ids.map(() => null); if (!net.layouts) return; let any = false;
+    ids.forEach((id, i) => { const c = net.cross(id); if (!c) return; const p = ids[i - 1], n = ids[i + 1], ex = (n && net.skips(id, n, dir)) || (p && net.skips(p, id, dir)), own = ex ? c.exp : c.loc, g = (n && net.gapAt(id, n, dir, 0)) ?? (p && net.gapAt(p, id, dir, 1)) ?? 4; this.cs[i] = { c, own, side: c[ex ? 'expSide' : 'locSide'], g, sh: c.one ? 0 : c.tr[own] - g / 2, half: halfOf(id) }; any = true; });
+    if (!any) return; const f = [], d = [], q = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], src = this.d.slice(); let k = 0;
+    for (let s = 0; k < src.length; ) { d.push(s); while (k < src.length && src[k] <= s + 1e-6) k++; if (k >= src.length) break; const w = this.weight(s) !== 0 || this.weight(Math.min(s + 9, this.len)) !== 0; s = w ? Math.min(src[k], s + 9) : src[k]; }
+    for (const s of d) { this.point(s, q); const o = this.weight(s); if (o) { this.point(s - 6, a); this.point(s + 6, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q[0] += ((b[1] - a[1]) / L) * o; q[1] -= ((b[0] - a[0]) / L) * o; } f.push(q[0], q[1], q[2]); }
+    if (d.length > 1) { this.f = f; this.d = d; this._i = 0; }
+  }
+  near(s) { const { at } = this; let i = 0; while (i < at.length - 1 && s > (at[i] + at[i + 1]) / 2) i++; return i; }
+  // how far into the station's own layout we are: 1 along the platform, 0 out in the tunnel
+  blend(s, i = this.near(s)) { const c = this.cs[i]; if (!c) return 0; const { at } = this, o = s - at[i], j = o < 0 ? i - 1 : i + 1, T = Math.max(12, Math.min(130, j >= 0 && j < at.length ? Math.abs(at[j] - at[i]) / 2 - c.half - 4 : 130)), u = Math.max(0, Math.min(1, (Math.abs(o) - c.half) / T)); return 1 - u * u * (3 - 2 * u); }
+  weight(s) { const i = this.near(s), c = this.cs[i]; return c && c.sh ? c.sh * this.blend(s, i) : 0; }
+  side(i) { return this.cs[i]?.side || this.net.platformSide(this.ids[i], this.dir); }
   // position at distance s (extrapolates straight past either end)
   point(s, out) {
     const { d, f } = this; const n = d.length;

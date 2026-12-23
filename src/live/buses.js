@@ -14,7 +14,7 @@ export class Buses {
         const f = [], ll = []; let X = 0, Y = 0;
         for (let i = 0; i < q.p.length; i += 2) { X += q.p[i]; Y += q.p[i + 1]; const c = [X / 1e5, Y / 1e5]; ll.push(c); f.push(...toLocal(...c)); }
         const d = [0]; for (let i = 2; i < f.length; i += 2) d.push(d[d.length - 1] + Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]));
-        return { d: q.d, h: q.h, s: q.s, f, len: d, ll };
+        return { d: q.d, h: q.h, s: q.s, f, len: d, ll, near: this.stopsOf?.(id) };
       }); return e.list;
     }).catch(() => (e.list = []));
     return e;
@@ -39,12 +39,12 @@ export class Buses {
   }
   snap(b, list) {
     let best = null, bd = 32 * 32;
-    for (const s of list) {
+    for (const s of list) { const own = s === b.ss ? 0.5 : 1; // stay on the same variant of the route when several fit
       const f = s.f;
       for (let i = 0; i < f.length - 2; i += 2) {
         const ax = f[i], ay = f[i + 1], dx = f[i + 2] - ax, dy = f[i + 3] - ay, L = dx * dx + dy * dy || 1;
         let u = ((b.fx - ax) * dx + (b.fy - ay) * dy) / L; u = u < 0 ? 0 : u > 1 ? 1 : u;
-        const q = (b.fx - ax - dx * u) ** 2 + (b.fy - ay - dy * u) ** 2; if (q >= bd) continue;
+        let q = (b.fx - ax - dx * u) ** 2 + (b.fy - ay - dy * u) ** 2; q *= own; if (q >= bd) continue;
         let dh = 0; if (b.fh != null) dh = Math.cos(Math.atan2(dy, dx) - b.fh); if (b.fh != null && dh < 0.3) continue;
         bd = q; best = { s, at: s.len[i / 2] + u * Math.sqrt(L) };
       }
@@ -56,22 +56,39 @@ export class Buses {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L[m] <= d) lo = m; else hi = m - 1; }
     const u = (d - L[lo]) / (L[lo + 1] - L[lo] || 1), i = lo * 2; o[0] = s.f[i] + (s.f[i + 2] - s.f[i]) * u; o[1] = s.f[i + 1] + (s.f[i + 3] - s.f[i + 1]) * u; return o;
   }
+  // where the stops of a route lie along one of its shapes, in metres
+  stopsOn(s) {
+    if (s.st) return s.st; const o = []; for (const q of s.near || []) { const h = this.along(s, q[0], q[1], 22); if (h != null) o.push(h); } o.sort((a, b) => a - b); return (s.st = o.filter((v, i) => !i || v - o[i - 1] > 25));
+  }
+  along(s, x, y, r, any) { let bd = r * r, at = null; const f = s.f; for (let i = 0; i < f.length - 2; i += 2) { const ax = f[i], ay = f[i + 1], dx = f[i + 2] - ax, dy = f[i + 3] - ay, L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)), ex = x - ax - dx * u, ey = y - ay - dy * u, q = ex * ex + ey * ey; if (q < bd && (any || dx * ey - dy * ex < 0)) { bd = q; at = s.len[i / 2] + u * Math.sqrt(L); } } return at; }
   step(b, now, dt, detailed) {
     const age = Math.min(35, Math.max(0, now - b.ft)); let tx, ty, th = null, thr = null;
     if (detailed && b.route) {
       const e = this.loadShape(b.route);
       if (e.list?.length && (b.fresh || !b.sh)) { const s = this.snap(b, e.list); b.sh = s; b.fresh = false; }
       if (b.sh) {
-        const d = b.sh.at + b.speed * age * 0.85, s = b.sh.s, max = s.len[s.len.length - 1];
-        if (b.sd == null || b.ss !== s || Math.abs(d - b.sd) > 600) b.sd = d; else b.sd += Math.max(-0.5 * dt, Math.min((d - b.sd) * Math.min(1, dt / 3), 18 * dt));
+        const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + b.speed * age * 0.9); let v = b.vis || 0;
+        if (b.sd != null && b.ss !== s) { const h = this.along(s, b.x, b.y, 60, true); b.sd = h; b.nx = null; } // a different variant of the route: carry on from the same spot
+        if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; }
+        else if (b.dwell > 0) { b.dwell -= dt; v = 0; if (d - b.sd > 160) b.dwell = 0; }
+        else {
+          // drive: hold the reported average speed, catch up or ease off, and pull in at the stops on the way unless running late
+          const e = d - b.sd; let to = Math.max(0, Math.min(16, b.speed * 1.25 + e / 7)); if (b.speed < 0.5 && e < 12) to = Math.min(to, Math.max(0, e / 3));
+          const st = this.stopsOn(s); if (b.nx == null || st[b.nx] < b.sd - 2) { let i = 0; while (i < st.length && st[i] < b.sd + 6) i++; b.nx = i; }
+          const gap = st[b.nx] - b.sd; if (gap < 90 && e < 110) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
+          v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
+        }
+        b.vis = v; b.sd = Math.min(max, b.sd + v * dt);
         b.ss = s; const p = this.at(s, b.sd, (b._p ||= [0, 0])), q = this.at(s, Math.min(max, b.sd + 5), (b._q ||= [0, 0])), r = this.at(s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
         th = Math.atan2(q[1] - p[1], q[0] - p[0]); thr = Math.atan2(p[1] - r[1], p[0] - r[0]);
         tx = p[0] + Math.sin(th) * 3.2; ty = p[1] - Math.cos(th) * 3.2; // right-hand lane
-        const k = b.on ? Math.min(1, dt * 5) : 1; b.on = true; b.x += (tx - b.x) * k; b.y += (ty - b.y) * k;
+        // whatever is left of a correction glides away instead of showing as a jump
+        const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > 3 + 24 * dt) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 400 || !b.shown) b.ox = b.oy = 0; }
+        const q9 = Math.exp(-dt / 2.2); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
     if (th == null) {
-      b.on = false; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const far = Math.hypot(tx - b.x, ty - b.y) > 900, k = far ? 1 : Math.min(1, dt / 4);
+      if (!detailed) b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const far = Math.hypot(tx - b.x, ty - b.y) > 900, k = far ? 1 : Math.min(1, dt / 4);
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
     const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;

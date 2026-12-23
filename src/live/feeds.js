@@ -24,7 +24,7 @@ export class Live extends EventTarget {
   now() { return Date.now() / 1000 + this.skew; }
   start() {
     this.pollSubway(); this.pollAlerts(); this.pollBus();
-    this.timers = [setInterval(() => this.pollSubway(), POLL.subway), setInterval(() => this.pollAlerts(), POLL.alerts), setInterval(() => this.pollBus(), POLL.bus)];
+    this._n = 0; this.timers = [setInterval(() => { if (this.close && !navigator.connection?.saveData || ++this._n % 3 !== 1) this.pollSubway(); }, POLL.subway / 1.5), setInterval(() => this.pollAlerts(), POLL.alerts), setInterval(() => this.pollBus(), POLL.bus)];
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.pollSubway(); this.pollBus(); } });
   }
   emit(n) { this.dispatchEvent(new Event(n)); }

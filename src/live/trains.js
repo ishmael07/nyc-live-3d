@@ -78,16 +78,16 @@ export class Train {
     }
     return P.at[n - 1];
   }
+  // The drawn train chases its timetable the way a real one would: it speeds up and brakes within what the motors and brakes can do,
+  // so a new prediction changes its speed gently instead of making it jump.
   step(t) {
-    const dt = this._t == null ? 0 : Math.max(0, Math.min(1, t - this._t)); this._t = t;
-    const k = Math.exp(-dt / 14); this.err *= k;
-    let d = this.target(t) + this.err;
-    if (this.dist != null) {
-      const max = 27 * Math.max(dt, 0.001); // never faster than about 60 mph while catching up
-      if (d < this.dist) d = this.dist - Math.min(this.dist - d, 0.4 * dt); // trains do not run backwards: wait instead
-      else if (d - this.dist > max) d = this.dist + max;
-    }
-    this.speed = this.dist == null || !dt ? this.speed || 0 : (d - this.dist) / dt;
+    const gap = this._t == null ? 0 : t - this._t, dt = Math.max(0, Math.min(0.5, gap)); if (!gap && this.dist != null) return this.pos; this._t = t;
+    this.err *= Math.exp(-dt / 14); let d = this.target(t) + this.err; const want = Math.max(0, Math.min(27, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4 - this.err / 14));
+    if (this.dist != null && gap < 3 && Math.abs(d - this.dist) < 400) {
+      const e = d - this.dist, v = this.speed || 0; let to = Math.max(0, Math.min(27, want + e / 3.5)); // catching up, never faster than about 60 mph
+      let nx = v + Math.max(-2.6 * dt, Math.min(1.35 * dt, to - v)); if (nx < 0.02 && want < 0.05) nx = 0; if (e > 0 && want < 0.05) nx = Math.min(nx, Math.sqrt(2 * 1.5 * e) + 0.02); // settles exactly at the stopping point
+      this.speed = nx; d = this.dist + nx * dt; if (e < -3 && want < 0.05 && nx === 0) d -= Math.min(0.3 * dt, -e - 3); // came to rest too far along: ease back
+    } else this.speed = want;
     this.dist = d;
     this.path.point(d, this.pos); this.path.point(d + 12, this.ahead);
     this.heading = Math.atan2(this.ahead[1] - this.pos[1], this.ahead[0] - this.pos[0]);

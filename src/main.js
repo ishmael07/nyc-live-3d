@@ -16,6 +16,7 @@ import { createMarkers } from './live/markers.js';
 import { createStructure } from './live/structure.js';
 import { createEntrances } from './live/entrances.js';
 import { createTunnel } from './live/tunnel.js';
+import { createSound } from './audio/sound.js';
 import { createRide } from './live/ride.js';
 import { GOOGLE_KEY } from './config.js';
 import { buildAtlas, drawBullet, bulletSVG } from './ui/bullets.js';
@@ -40,9 +41,10 @@ async function boot() {
     return new Date(Date.now() + (h - (+p.hour + +p.minute / 60)) * 3600000);
   };
   updateEnv(lightDate());
-  const [subway, busJson, places, structure, linesGeo, looks] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json')]);
-  const net = new Network(subway), bus = new Buses(busJson, BASE);
+  const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);
+  const net = Object.assign(new Network(subway), { layouts: plats }), bus = new Buses(busJson, BASE);
   const busStops = busJson.stops; for (const s of busStops) { const [x, y] = toLocal(s[2], s[3]); s[5] = x; s[6] = y; }
+  const routeStops = new Map(); for (const s of busStops) for (const r of s[4]) { const id = bus.order[r]; if (!routeStops.has(id)) routeStops.set(id, []); routeStops.get(id).push([s[5], s[6]]); } bus.stopsOf = (id) => routeStops.get(id);
   const stopIx = new Map(busStops.map((s, i) => [s[0], i]));
   const stopById = (id) => { const i = stopIx.get(String(id).replace(/^.*_/, '')); return i == null ? null : Object.assign([...busStops[i]], { i }); };
   $('bootmsg').textContent = 'Finding every train';
@@ -102,7 +104,7 @@ async function boot() {
   const vehicles = createVehicles({ map, env, quality });
   const atlas = buildAtlas(net, bus), markers = createMarkers(atlas);
   let ug = false, brq = null, showBuses = localStorage.getItem('buses') !== '0', lastT = 0, focus = null;
-  let frameNow = 0;
+  let frameNow = 0, sound = null;
   const TL = [], BL = [], tmp = [0, 0, 0], tmp2 = [0, 0, 0], hits = [];
   const v4 = new THREE.Vector4();
   const project = (P, x, y, z) => { v4.set(x, y, z, 1).applyMatrix4(P); return v4.w > 0 ? [v4.x / v4.w, v4.y / v4.w, v4.w] : null; };
@@ -130,6 +132,8 @@ async function boot() {
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
       }
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
+      { const o = !riding && app.following && zoom > 14.5 ? app.object(app.following) : null; buildings.setAim(o && (o.pos || [o.x, o.y, 0]), dt); }
+      sound?.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom);
     },
   };
   function trainDraw(tr, scale, now, dt) {
@@ -143,13 +147,13 @@ async function boot() {
     }
     // doors: open on arrival, close before departure
     const w = tr.where(now), want = w.at && tr.speed < 0.15 && tr.times[w.i][1] - now > 4 ? 1 : 0; tr.door = (tr.door || 0) + Math.max(-dt / 2.2, Math.min(dt / 1.8, want - (tr.door || 0)));
-    d.doors = tr.door; d.doorSide = w.at ? net.platformSide(tr.path.ids[w.i], tr.dir) : 'R'; d.speed = tr.speed; d.inTunnel = ride.inTunnel; d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
+    d.doors = tr.door; d.doorSide = w.at ? tr.path.side(w.i) : 'R'; d.speed = tr.speed; d.inTunnel = ride.inTunnel; d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
     d.state = d.cars[0].ug > 0.5 ? 'underground' : d.cars[0].z > 4 ? 'elevated' : 'surface'; return d;
   }
   function busDraw(b) {
     let d = b._d; const m = (b._m ||= busModelFor(b.id, b.route));
     if (!d || d.route !== b.route) d = b._d = { id: b.id, route: b.route, model: m.id, livery: m.livery, color: bus.route(b.route).c, sbs: isSBS(b.route), dest: busDest(b), x: 0, y: 0, z: 0, heading: 0, headingRear: 0 };
-    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.speed; d.doors = b.speed < 0.3 ? 1 : 0; return d;
+    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; d.doors = b.dwell > 1.2 ? 1 : 0; return d;
   }
   const relight = () => {
     updateEnv(lightDate());
@@ -158,7 +162,7 @@ async function boot() {
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views
   const cityVisible = () => { const t = !!ride?.inTunnel, r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); };
-  const tunnel = createTunnel(net, env, looks.look, looks.routes);
+  const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => x.trip.dir === d && !x.last && x.t > now - 15).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
     onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },
@@ -173,11 +177,11 @@ async function boot() {
     const a = ride.active; if (!a) return; let h;
     if (a.stop) { const s = net.stops[a.stop.id], n = live.arrivals([a.stop.id], 60).find((x) => x.trip.dir === a.stop.dir && !x.last && x.t > live.now() - 5); h = `<b>${esc(s.n)}</b><span>${n ? `Next: ${bulletSVG(net, n.trip.route, 20)} ${esc(net.stops[n.dest].n)}, ${n.t - live.now() < 30 ? 'arriving' : Math.max(1, Math.round((n.t - live.now()) / 60)) + ' min'}` : 'No train listed'}</span>`; }
     else { const t = live.trains.get(a.id); if (!t) return ride.stop(); const w = t.where(live.now()), id = t.path.ids[w.i]; h = `<b>${bulletSVG(net, t.route, 26)} ${w.at ? (t.speed > 0.6 ? 'Arriving at' : 'At') : 'Next stop'} ${esc(net.stops[id].n)}</b><span>${Math.round(Math.max(0, t.speed) * 2.237)} mph, to ${esc(net.stops[t.last].n)}</span>`; }
-    h = `<div>${h}</div><nav>${a.stop ? '' : ['cab', 'front', 'side'].map((m) => `<button data-m="${m}" aria-pressed="${a.mode === m}">${{ cab: 'Cab', front: 'Front', side: 'Trackside' }[m]}</button>`).join('')}<button data-m="exit">Exit</button></nav>`;
+    h = `<div>${h}</div><nav>${a.stop ? '' : ['cab', 'front', 'side'].map((m) => `<button data-m="${m}" aria-pressed="${a.mode === m}">${{ cab: 'Cab', front: 'Front', side: 'Trackside' }[m]}</button>`).join('')}<button class="snd" data-m="snd" aria-label="Sound" aria-pressed="${!!sound?.on}">${$('t-snd').innerHTML}</button><button data-m="exit">Exit</button></nav>`;
     if (hud.dataset.h !== h) { hud.dataset.h = h; hud.innerHTML = h; }
   };
   setInterval(hudText, 500);
-  hud.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (!ride.active) return; const id = ride.active.id; dip(() => { if (m === 'exit') ride.stop(); else if (ride.active) { ride.start({ id, mode: m }); hudText(); } }); });
+  hud.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (m === 'snd') return setSound(!sound.on); if (!ride.active) return; const id = ride.active.id; dip(() => { if (m === 'exit') ride.stop(); else if (ride.active) { ride.start({ id, mode: m }); hudText(); } }); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && ride.active) { e.stopImmediatePropagation(); dip(() => ride.stop()); } }, true);
   sc.addModule({ group: tunnel.group });
   [buildings, struct, entrances, actors, vehicles, markers].forEach((m) => sc.addModule(m.group ? m : { ...m, group: m.group }));
@@ -266,8 +270,16 @@ async function boot() {
     if (avg > 25 && pr > floor && !map.isMoving()) { pr = Math.max(floor, pr - 0.25); map.setPixelRatio(pr); }
   }
   // redraw continuously up close, gently when zoomed out: saves phone batteries
-  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; frameNow = live.now(); pace(t); ride.frame(frameNow); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
+  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active); frameNow = live.now(); pace(t); ride.frame(frameNow); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
+  // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
+  sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE }); app.sound = sound;
+  const setSound = async (v, quiet) => {
+    $('t-snd').setAttribute('aria-pressed', v); localStorage.setItem('sound', v ? '1' : '0');
+    try { await sound.set(v); if (v && !quiet) toast(app.following || ride.active ? 'Sound on' : 'Sound on. Zoom in or follow a train or bus to hear it'); } catch { $('t-snd').setAttribute('aria-pressed', false); toast('This browser cannot play the sound'); } hudText();
+  };
+  $('t-snd').onclick = () => setSound(!sound.on);
+  if (localStorage.getItem('sound') === '1') { $('t-snd').setAttribute('aria-pressed', true); addEventListener('pointerup', (e) => { if (!sound.on && !e.target.closest?.('#t-snd,.snd')) setSound(true, true); }, { once: true }); }
   $('t-north').onclick = () => map.easeTo({ bearing: 0, duration: 600 });
   map.on('rotate', () => ($('needle').style.transform = `rotate(${-map.getBearing()}deg)`)); $('needle').style.transform = `rotate(${-map.getBearing()}deg)`;
   const pick = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };

@@ -39,7 +39,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
-    uOpacity: { value: 1 }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   const defines = q.hq ? { HQ: 1 } : {}, D2 = THREE.DoubleSide;
   const solid = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
@@ -261,6 +261,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       if (see !== seeThrough && map.getLayer('aerial')) { seeThrough = see; map.setPaintProperty('aerial', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], ...(see ? [13, 1, 14.2, 0] : [15, 1, 16.7, 0])]); }
       map.triggerRepaint();
     },
+    /** The thing being followed (metres), or nothing: buildings in front of it open up. */
+    setAim(p, dt) { const a = U.uAim.value; if (p) { a.x = p[0]; a.y = p[1]; a.z = p[2] + 2; } a.w = Math.max(0, Math.min(1, a.w + (p ? dt : -dt) / 0.5)); },
     setVisible(v) { visible = !!v; selStale = true; map.triggerRepaint(); },
     setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, Date.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },

@@ -41,9 +41,13 @@ export const DEPTH_FS = /* glsl */ `void main(){ gl_FragColor=vec4(1.); }`;
 
 export const BUILD_FS = /* glsl */ `
 varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying float vFade; flat varying vec2 vH;
-uniform float uOpacity;
+uniform float uOpacity; uniform vec4 uAim;
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 void main(){
+  if(uAim.w>0.&&vW.z>3.){ // a building between you and the train or bus you follow gives way
+    vec3 d=uAim.xyz-uEye; float l=length(d), t=dot(vW-uEye,d)/(l*l), r=l*mix(.27,.10,clamp(t,0.,1.));
+    float hole=uAim.w*smoothstep(1.,.72,length(vW-uEye-d*t)/r)*smoothstep(.985,.9,t);
+    if(hole>.01&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<hole) discard; }
   float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
   vec3 V=uEye-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N;
   float night=uFogK.w, nl=max(dot(N,uSun),0.);

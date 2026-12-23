@@ -76,7 +76,10 @@ vec3 envMap(vec3 r, float ro) {
 vec3 envSoft(vec3 r, float ro) {
   if (Tun > 0.5) { // walls and lamps of the tunnel or station, smeared
     float along = dot(r, vF.xyz) * 1.6 / max(abs(dot(r, vec3(-vF.y, vF.x, 0.0))), 0.45) + vL.x + vE.w, f = abs(fract(along / 12.0) - 0.5) * 12.0;
-    float st = 1.0 + 1.5 * bit(64.0); return st * vec3(0.19, 0.174, 0.150) * smoothstep(-0.9, 0.9, r.z) + vec3(1.0, 0.86, 0.62) * 0.16 * smoothstep(4.5, 0.0, f) * smoothstep(-0.5, 0.7, r.z);
+    if (bit(64.0) > 0.5) { // a lit station: tiled wall above, platform below, columns going by, the long rows of tubes
+      float cm = smoothstep(1.0, 0.1, abs(fract(along / 4.572) - 0.5) * 4.572), z = r.z + 0.04; vec3 w = mix(vec3(0.20, 0.19, 0.175), vec3(0.62, 0.60, 0.54), smoothstep(-0.16, 0.10, z)); w = mix(w, vec3(0.30, 0.285, 0.26), smoothstep(0.28, 0.55, z)); w = mix(w, vec3(0.07, 0.066, 0.06), smoothstep(-0.25, -0.75, z));
+      w *= 1.0 - 0.42 * cm * smoothstep(-0.30, 0.0, z) * smoothstep(0.6, 0.3, z); return w * 0.86 + vec3(1.0, 0.97, 0.90) * 0.85 * smoothstep(0.17 + ro * 0.2, 0.0, abs(z - 0.52)); }
+    float st = 1.0; return st * vec3(0.19, 0.174, 0.150) * smoothstep(-0.9, 0.9, r.z) + vec3(1.0, 0.86, 0.62) * 0.16 * smoothstep(4.5, 0.0, f) * smoothstep(-0.5, 0.7, r.z);
   }
   float b = 0.10 + ro * 0.75, st = textureLod(uNoise, vec2(atan(r.y, r.x) * 0.3183099, 0.37), 3.0).g - 0.5, up = r.z;
   vec3 sky = Sky * (0.46 + 0.30 * clamp(up, 0.0, 1.0)) + Sun * 0.10, hor = sky * vec3(0.60, 0.565, 0.53), low = Gnd * 0.20 + Sun * 0.045 + Night * vec3(0.05, 0.04, 0.028);
