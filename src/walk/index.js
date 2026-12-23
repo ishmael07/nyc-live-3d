@@ -6,12 +6,15 @@ import { createView } from './view.js';
 import { createStreets } from './streets.js';
 import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
+import { createLamps } from './lamps.js';
+import { createProps } from './props.js';
+import { createTraffic } from './traffic.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
-  const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/`, env }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
+  const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
-  const outdoors = { height: streets.height, collide: (q, r) => streets.collide(q, r), clear: streets.clear, room: 0, top: null }; let world = outdoors;
+  const outdoors = { height: streets.height, collide: (q, r) => streets.collide(q, r, walk.traffic.near), clear: streets.clear, room: 0, top: null }; let world = outdoors;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
@@ -38,6 +41,8 @@ export async function createWalk(app) {
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
   };
+  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps;
+  const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
   function pipe(renderer, scene, camera) { focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), 0); view.render(renderer, scene, camera, focus, walk.inside, time); }
   const doll = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.2, 6, 16).rotateX(Math.PI / 2).translate(0, 0, 0.87), new THREE.MeshStandardMaterial({ color: 0x884422 })); doll.castShadow = true; view.scene.add(doll); parts.push({ update() { doll.position.set(me.x, me.y, me.z); doll.visible = !me.first; } });
   void toLocal; return walk;

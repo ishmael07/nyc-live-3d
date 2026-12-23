@@ -5,7 +5,7 @@ export const W = { // one set of uniforms for all materials
   uShadow: { value: null }, uShadow0: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowM0: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadowMix: { value: 1 },
   uLamp: { value: null }, uLampB: { value: new THREE.Vector4(0, 0, 0.005, 0) },   // light of street lamps and shop windows seen from above: corner, 1/size, strength
   uHaze: { value: new THREE.Vector4(0.6, 0.7, 0.8, 0) }, uHazeK: { value: new THREE.Vector4(60, 1 / 5200, 0, 0) }, // colour, start, 1/scale, -, -
-  uEyeW: { value: new THREE.Vector3() }, uWet: { value: 0 }, uSnow: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uCanyon: { value: 0.72 }, uSunW: { value: new THREE.Vector3(0, 0, 1) }, uDark: { value: 0 },
+  uEyeW: { value: new THREE.Vector3() }, uWet: { value: 0 }, uSnow: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uCanyon: { value: 0.8 }, uSunW: { value: new THREE.Vector3(0, 0, 1) }, uDark: { value: 0 },
 };
 export const HEAD = /* glsl */ `
 uniform highp sampler2DShadow uShadow, uShadow0; uniform mat4 uShadowM, uShadowM0; uniform vec4 uShadowK, uShadowK0, uLampB, uHaze, uHazeK; uniform float uShadowMix, uWet, uSnow, uUnder, uTime, uCanyon, uDark; uniform sampler2D uLamp; uniform vec3 uEyeW, uSunW;

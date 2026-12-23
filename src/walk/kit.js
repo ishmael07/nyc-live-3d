@@ -1,0 +1,49 @@
+// Small modelling kit: boxes, tubes and turned shapes collected into one geometry. Colour, roughness, metal and glow live in the vertices, so one material does for all.
+import * as THREE from 'three';
+import { shade } from './shade.js';
+
+const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+export class Kit {
+  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.u = []; this.i = []; this.m = new THREE.Matrix4(); this.set(0x888888); }
+  /** Colour for what follows; rough 0..1, metal 0..1, glow = how strongly it shines at night. */
+  set(color, rough = 0.6, metal = 0, glow = 0) { this.col = new THREE.Color(color); this.kk = [rough, metal, glow]; return this; }
+  at(x = 0, y = 0, z = 0, rz = 0, ry = 0, rx = 0) { this.m.makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'ZYX')).setPosition(x, y, z); return this; }
+  vert(x, y, z, nx, ny, nz, s = 0, t = 0) { v.set(x, y, z).applyMatrix4(this.m); nm.setFromMatrix4(this.m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z); this.c.push(this.col.r, this.col.g, this.col.b); this.k.push(...this.kk); this.u.push(s, t); return this.p.length / 3 - 1; }
+  quad(a, b, c, d, uv = [0, 0, 1, 1]) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const q = this.vert(...a, nx, ny, nz, uv[0], uv[1]); this.vert(...b, nx, ny, nz, uv[2], uv[1]); this.vert(...c, nx, ny, nz, uv[2], uv[3]); this.vert(...d, nx, ny, nz, uv[0], uv[3]); this.i.push(q, q + 1, q + 2, q, q + 2, q + 3); return this; }
+  /** Box given by its lowest and highest corner. `skip` holds letters of sides to leave out (b = bottom). */
+  box(x0, y0, z0, x1, y1, z1, skip = 'b') {
+    if (!skip.includes('t')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); if (!skip.includes('b')) this.quad([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0]);
+    this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]); this.quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]); this.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]); this.quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]); return this;
+  }
+  /** Turned shape around z: list of [radius, height]; a repeated point makes a hard edge. */
+  turn(L, seg = 12, a0 = 0, a1 = Math.PI * 2) {
+    for (let j = 0; j + 1 < L.length; j++) { const [r0, z0] = L[j], [r1, z1] = L[j + 1], l = Math.hypot(r1 - r0, z1 - z0); if (l < 1e-6) continue; const nr = (z1 - z0) / l, nz = -(r1 - r0) / l, b = this.p.length / 3;
+      for (let i = 0; i <= seg; i++) { const a = a0 + ((a1 - a0) * i) / seg, c = Math.cos(a), s = Math.sin(a); this.vert(c * r0, s * r0, z0, c * nr, s * nr, nz, i / seg, 0); this.vert(c * r1, s * r1, z1, c * nr, s * nr, nz, i / seg, 1); } for (let i = 0; i < seg; i++) { const q = b + i * 2; if (r0 > 1e-6) this.i.push(q, q + 2, q + 1); if (r1 > 1e-6) this.i.push(q + 1, q + 2, q + 3); } }
+    return this;
+  }
+  /** Tube through points, radius r (a number, or one per point). */
+  tube(P, r, seg = 8) {
+    const m = P.length, b = this.p.length / 3, d = new THREE.Vector3(), a = new THREE.Vector3(), e = new THREE.Vector3(), up = new THREE.Vector3();
+    for (let i = 0; i < m; i++) { const q = P[Math.max(0, i - 1)], w = P[Math.min(m - 1, i + 1)], R = Array.isArray(r) ? r[i] : r; d.set(w[0] - q[0], w[1] - q[1], w[2] - q[2]).normalize(); up.set(0, 0, 1); if (Math.abs(d.z) > 0.9) up.set(1, 0, 0); a.crossVectors(up, d).normalize(); e.crossVectors(d, a); for (let k = 0; k <= seg; k++) { const t = (k / seg) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), nx = a.x * c + e.x * s, ny = a.y * c + e.y * s, nz = a.z * c + e.z * s; this.vert(P[i][0] + nx * R, P[i][1] + ny * R, P[i][2] + nz * R, nx, ny, nz); } }
+    for (let i = 0; i + 1 < m; i++) for (let k = 0; k < seg; k++) { const q = b + i * (seg + 1) + k; this.i.push(q, q + 1, q + seg + 2, q, q + seg + 2, q + seg + 1); } return this;
+  }
+  done() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('kit', new THREE.Float32BufferAttribute(this.k, 3)); g.setIndex(this.i); g.computeBoundingSphere(); return g; }
+}
+/** The material for everything made with the kit. `glow` is a shared uniform: how much lamps are on. */
+export const GLOW = { value: 0 };
+export function kitMaterial(o = {}) {
+  const { extra, ...rest } = o, m = new THREE.MeshStandardMaterial({ vertexColors: true, ...rest });
+  m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit; uniform float uGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vKit.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow;'); extra?.(s); };
+  m.customProgramCacheKey = () => `kit${extra || ''}`; return shade(m, { wet: 0.5, up: true });
+}
+/** Keeps instances of many chunks in one InstancedMesh: add(key, rows), drop(key). Rebuilt at most once per frame. */
+export class Herd {
+  constructor(geo, mat, group, { cast = true, max = 64, order = 0 } = {}) { this.geo = geo; this.mat = mat; this.group = group; this.cast = cast; this.order = order; this.rows = new Map(); this.dirty = false; this.make(max); }
+  make(max) { this.mesh?.removeFromParent(); this.mesh?.dispose(); const m = (this.mesh = new THREE.InstancedMesh(this.geo, this.mat, max)); m.castShadow = this.cast; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.renderOrder = this.order; this.max = max; this.group.add(m); }
+  add(key, rows) { if (rows.length) { this.rows.set(key, rows); this.dirty = true; } }
+  drop(key) { if (this.rows.delete(key)) this.dirty = true; }
+  /** rows: [x, y, z, heading, scale, r, g, b] each */
+  flush() { if (!this.dirty) return false; this.dirty = false; let n = 0; for (const r of this.rows.values()) n += r.length; if (n > this.max) this.make(Math.ceil(n * 1.4)); const c = new THREE.Color(); let i = 0; this.list = []; for (const R of this.rows.values()) for (const r of R) { const k = r[4] ?? 1; M.makeRotationZ(r[3]).scale(S.set(k, k, k)).setPosition(r[0], r[1], r[2]); this.mesh.setMatrixAt(i, M); if (r.length > 5) this.mesh.setColorAt(i, c.setRGB(r[5], r[6], r[7])); this.list.push(r); i++; } this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; return true; }
+}
+const M = new THREE.Matrix4(), S = new THREE.Vector3();

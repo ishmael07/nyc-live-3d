@@ -126,7 +126,7 @@ async function boot() {
       for (const tr of live.trains.values()) {
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos, q = riding ? (Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) < 2500 ? [0, 0] : null) : project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue;
-        const under = p[2] < -3, far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
+        const under = p[2] < -3; if (under && walk?.active && !walk.inside) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
         if (sc3) TL.push(trainDraw(tr, scale, now, dt)); if (riding) continue;
         const lift = sc3 ? p[2] + 7 * scale + (under ? 3 : 0) : p[2];
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
