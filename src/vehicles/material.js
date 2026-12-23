@@ -28,7 +28,7 @@ const FRAG = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray;
 varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vLE; varying vec3 vCol; varying vec4 vUv;
 flat varying int vMat; flat varying vec4 vC; flat varying vec4 vD; flat varying float vFlags;
-uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime;
+uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime, uGhost;
 uniform vec4 uBox;      // interior: half width, floor z, ceiling z, half length
 uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uBus, uLen, uXoff; uniform int uFace;
 uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked;
@@ -194,7 +194,7 @@ void main() {
   float alpha = 1.0;
   #ifdef GHOST
     c = mix(c, c + vC.rgb * (0.05 + 0.26 * rim), ug);
-    alpha = mix(1.0, 0.86, ug);
+    alpha = mix(1.0, uGhost, ug);
   #endif
   gl_FragColor = vec4(c, alpha);
   #include <colorspace_fragment>
@@ -205,7 +205,7 @@ export function sharedUniforms(textTexture, bulletTex) {
   return {
     uVP: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() },
     uSunDir: { value: new THREE.Vector3(0.4, -0.5, 0.75) }, uSun: { value: new THREE.Color(2.4, 2.3, 2.2) }, uSky: { value: new THREE.Color(1, 1.1, 1.3) }, uGround: { value: new THREE.Color(0.35, 0.33, 0.3) },
-    uNight: { value: 0 }, uTime: { value: 0 }, uText: { value: textTexture }, uBullets: { value: bulletTex },
+    uNight: { value: 0 }, uTime: { value: 0 }, uGhost: { value: 0.86 }, uText: { value: textTexture }, uBullets: { value: bulletTex },
   };
 }
 export function setEnv(u, env) {
@@ -213,7 +213,7 @@ export function setEnv(u, env) {
   u.uSun.value.copy(env.sunColor).multiplyScalar(env.sunIntensity);
   u.uSky.value.copy(env.skyColor).multiplyScalar(env.ambientIntensity);
   u.uGround.value.copy(env.groundColor).multiplyScalar(env.ambientIntensity);
-  u.uNight.value = env.night; u.uTime.value = (performance.now() / 1000) % 1000;
+  u.uNight.value = env.night; u.uGhost.value = env.ghost ?? 0.86; u.uTime.value = (performance.now() / 1000) % 1000;
 }
 const col3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
 // look: { box:[hw, floor, ceil, hl], seatA, seatB, sign, led, bus, len, xoff }

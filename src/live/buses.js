@@ -88,7 +88,7 @@ export class Buses {
       if (b.sh) {
         const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + b.speed * age * 0.9); let v = b.vis || 0;
         if (b.sd != null && b.ss !== s) { const h = this.along(s, b.x, b.y, 60, true); b.sd = h; b.nx = null; } // a different variant of the route: carry on from the same spot
-        if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; }
+        if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; b.born = now; }
         else if (b.dwell > 0) { b.dwell -= dt; v = 0; if (d - b.sd > 160) b.dwell = 0; }
         else {
           // drive: hold the reported average speed, catch up or ease off, and pull in at the stops on the way unless running late
@@ -98,6 +98,7 @@ export class Buses {
           const bd = v > 2.5 || to > 3 ? this.bend(s, b.sd) : 0; if (bd > 0.35) to = Math.min(to, Math.max(3.4, 9.5 - bd * 5)); // slow for the corner
           const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 25) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm)); // and behind another bus
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
+          if (rm < 0 && now - b.born < 1.6) { b.sd = Math.max(0, b.sd + rm - 1); v = 0; b.shown = false; } // two buses that turn up on the same spot: the one behind takes its place in the queue
         }
         b.vis = v; b.sd = Math.min(max, b.sd + v * dt);
         b.ss = s; b.nx ??= this.stopsOn(s).filter((h) => h < b.sd + 6).length;
