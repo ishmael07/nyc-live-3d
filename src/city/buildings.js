@@ -26,7 +26,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const q = Q[quality] || Q.high;
   const group = new THREE.Group(); group.name = 'city';
   const shadowScene = new THREE.Scene();
-  let opacity = 1, opFrom = 1, opTo = 1, opAt = -1e9, visible = true, seeThrough = false, gl = null;
+  let opacity = 1, opFrom = 1, opTo = 1, opAt = -1e9, visible = true, overlay = true, seeThrough = false, gl = null;
 
   // ---------------------------------------------------------------- materials
   const shadowTarget = (n) => {
@@ -225,7 +225,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
     U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
     U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night);
-    ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible;
+    ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
     if (frame % 600 === 1) { const S = U.uSeason.value, was = S.x; S.copy(seasonOf(season, ctx.now)); if (S.x !== was) treesMoved = true; }
     U.uGrow.value = smooth(14.6, 15.4, zoom);
 
@@ -253,7 +253,9 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     const ms = performance.now() - t0; js.n++; js.sum += ms; if (ms > js.max) js.max = ms;
   }
   const api = {
-    group, update,
+    group, update, uniforms: U,
+    /** The shadow and haze sheet over the flat map (walk mode has its own ground). */
+    setOverlay(v) { overlay = v; },
     /** Eases to the new opacity in 350 ms (at once before the first frame, or with `now`). */
     setOpacity(o, now = false) {
       o = clamp(o, 0, 1); if (o !== opTo) { opFrom = opacity; opTo = o; opAt = performance.now(); } if (now || !ready) opacity = opFrom = opTo = o;

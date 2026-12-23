@@ -26,6 +26,7 @@
 </aside>
 <nav id="tools" aria-label="Map controls">
   <button id="t-snd" aria-label="Sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/><path class="off" d="m16 9.7 4.6 4.6m0-4.6L16 14.3"/></svg></button>
+  <button id="t-walk" aria-label="Walk around the city"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.2" r="1.9" fill="currentColor"/><path d="m8 21 3.2-6.2L9 12.2l1.4-4.7 3.2.3 2 3.4 3 1M9.6 12.6 7 11.8l.9-3.2 2.5-1.1M11.6 14.6l3 2.4.9 4"/></svg></button>
   <button id="t-loc" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="5"/></svg></button>
   <button id="t-north" aria-label="Face north"><svg viewBox="0 0 24 24" id="needle"><path d="m12 3 4 9H8z" class="n"/><path d="m12 21-4-9h8z"/></svg></button>
   <button id="t-view" aria-label="View options" aria-expanded="false" aria-controls="view"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
@@ -41,6 +42,7 @@
 </div>
 <div id="credits" hidden><b translate="no">Google Maps</b><span></span></div>
 <div id="street" role="dialog" aria-label="Street View" hidden><button id="street-x" aria-label="Close Street View">✕</button></div>
+<div id="walk" tabindex="-1" role="application" aria-label="Walking in the city" hidden></div>
 <div id="fade"></div>
 <div id="ride" role="region" aria-label="Ride view" hidden></div>
 <div id="toast" role="alert" hidden></div>

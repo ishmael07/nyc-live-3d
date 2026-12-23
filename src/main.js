@@ -75,7 +75,8 @@ async function boot() {
     return (sh || '').replace(/^(select bus( service)?|sbs|limited|ltd)\s+/i, '').toLowerCase().replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
   };
 
-  let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null;
+  let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null, walk = null; // walk: the on-foot mode, loaded when first used
+  const below = () => !!ride?.inTunnel || !!walk?.inside;
   const app = {
     net, bus, live, places, busStops, search, vehicles: vehiclesInfo, busDest, stopById, toast, following: null, me: null,
     focusPoint() { return this.me ? { at: this.me, me: true } : { at: map.getCenter().toArray() }; },
@@ -121,7 +122,7 @@ async function boot() {
       const now = frameNow || live.now(), t = performance.now(), dt = Math.min(1, (t - lastT) / 1000 || 0); lastT = t;
       const { zoom } = ctx, P = ctx.camera.projectionMatrix, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
       TL.length = BL.length = hits.length = 0; markers.begin(w, h);
-      const riding = ride.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
+      const riding = ride.active || !!walk?.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
       for (const tr of live.trains.values()) {
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos, q = riding ? (Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) < 2500 ? [0, 0] : null) : project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue;
@@ -153,14 +154,14 @@ async function boot() {
     for (let i = 0; i < n; i++) {
       const s = c0 - i * len, c = d.cars[i]; tr.path.point(s + b, tmp); tr.path.point(s - b, tmp2);
       c.x = (tmp[0] + tmp2[0]) / 2; c.y = (tmp[1] + tmp2[1]) / 2; c.z = (tmp[2] + tmp2[2]) / 2; const dx = tmp[0] - tmp2[0], dy = tmp[1] - tmp2[1];
-      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); c.ug = ride.inTunnel ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
+      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); c.ug = below() ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
       const k = Math.min(1, tr.speed / 14) * (ride.active ? 0.5 : 1); if (k > 0.02 && scale < 1.3) { const u = s / 21 + tr.id.length, y = k * (0.022 * Math.sin(u * 6.28) + 0.012 * Math.sin(u * 15.1 + i * 2)); c.x -= (dy / (2 * b)) * y; c.y += (dx / (2 * b)) * y; c.z += k * 0.011 * Math.sin(u * 11.3 + i); c.heading += k * 0.0016 * Math.sin(u * 9.7 + i * 1.7); } // cars rock on their springs
     }
-    const G = real?.shown && !ride.inTunnel ? real.ground : null;
+    const G = real?.shown && !below() ? real.ground : null;
     if (G) { for (let i = 0; i < n; i++) { const c = d.cars[i]; if (c.z < -3) { settle(tr, i, 0, dt); continue; } const h = G.rail(c.x, c.y, c.z, Math.cos(c.heading), Math.sin(c.heading)); settle(tr, i, h == null ? null : h - c.z, dt); } const g = tr._g; for (let i = 0; i < n; i++) d.cars[i].z += ((g[i - 1] ?? g[i]) + 2 * g[i] + (g[i + 1] ?? g[i])) / 4; }
     // doors: open on arrival, close before departure
     const w = tr.where(now), want = w.at && tr.speed < 0.15 && tr.times[w.i][1] - now > 4 ? 1 : 0; tr.door = (tr.door || 0) + Math.max(-dt / 2.2, Math.min(dt / 1.8, want - (tr.door || 0)));
-    d.doors = tr.door; d.doorSide = w.at ? tr.path.side(w.i) : 'R'; d.speed = tr.speed; d.inTunnel = ride.inTunnel; d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
+    d.doors = tr.door; d.doorSide = w.at ? tr.path.side(w.i) : 'R'; d.speed = tr.speed; d.inTunnel = below(); d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
     d.state = d.cars[0].ug > 0.5 ? 'underground' : d.cars[0].z > 4 ? 'elevated' : 'surface'; return d;
   }
   function busDraw(b) {
@@ -170,11 +171,12 @@ async function boot() {
   }
   const relight = () => {
     updateEnv(lightDate());
-    if (ride.inTunnel) { env.night = 1; env.sunIntensity = 0.5; env.sunColor.set(0xfff1d8); env.sunDir.set(0.2, 0.3, 0.93); env.skyColor.set(0xf2ead8); env.groundColor.set(0x6a645c); env.ambientIntensity = 1.5; env.fogColor.set(0x0a0a0c); }
+    if (below()) { env.night = 1; env.sunIntensity = 0.5; env.sunColor.set(0xfff1d8); env.sunDir.set(0.2, 0.3, 0.93); env.skyColor.set(0xf2ead8); env.groundColor.set(0x6a645c); env.ambientIntensity = 1.5; env.fogColor.set(0x0a0a0c); }
     else { if (real?.shown) env.ambientIntensity *= 1.3; applyEnv(map, env); if (real?.shown) map.setPaintProperty('background', 'background-color', '#33363a'); }
+    walk?.relight();
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views
-  const cityVisible = () => { const t = !!ride?.inTunnel, r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r; };
+  const cityVisible = () => { const t = below(), r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active; };
   const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => x.trip.dir === d && !x.last && x.t > now - 15).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
@@ -286,7 +288,7 @@ async function boot() {
     if (avg > 25 && pr > floor && !map.isMoving()) { pr = Math.max(floor, pr - 0.25); map.setPixelRatio(pr); }
   }
   // redraw continuously up close, gently when zoomed out: saves phone batteries
-  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active); frameNow = live.now(); pace(t); ride.frame(frameNow); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
+  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE }); app.sound = sound;
@@ -336,6 +338,15 @@ async function boot() {
       if (run !== realRun) return p.dispose(); real = p; p.follow = () => { const o = !ride.active && app.following && app.object(app.following); return o ? o.pos || [o.x, o.y, 0] : null; }; if (ug) p.setSee(0.35); map.addLayer(p.layer, 'lines-case');
     } catch (err) { console.error(err); off('The photographed city could not load. The regular map still works.'); }
   };
+  // ------------------------------------------------------------------ on foot
+  let walkLoading = null;
+  const startWalk = (at) => {
+    if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
+    toast('Getting ready to walk', 60000);
+    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), onExit: () => { panel.snap(1); panel.render(); } })).then((w) => (walk = w));
+    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; dip(() => walk.enter({ x: p[0], y: p[1], heading: ((90 - map.getBearing()) * Math.PI) / 180 })); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
+  };
+  $('t-walk').onclick = () => startWalk(); app.walk = startWalk;
   const closeStreet = () => { $('street').hidden = true; $('street').querySelector('iframe')?.remove(); };
   $('v-street').onclick = () => {
     const v = panel.view, o = app.following && app.object(app.following), c = map.getCenter(), at = v.type === 'station' ? [...net.stops[v.id].p] : v.type === 'busstop' ? [busStops[v.i][2], busStops[v.i][3]] : o ? toLngLat(...(o.pos || [o.x, o.y])) : [c.lng, c.lat];
@@ -372,7 +383,7 @@ async function boot() {
   }; tick(); });
   $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 700);
   if (import.meta.env.PROD) { watchVersion(BASE, (go) => { toast('A newer version is ready. Tap here to load it', 20000); $('toast').onclick = go; }); setTimeout(tidy, 8000); }
-  window.__app = { get real() { return real; }, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
+  window.__app = { get real() { return real; }, get walk() { return walk; }, startWalk, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
 }
 boot().catch((e) => { console.error(e); $('bootmsg').textContent = /webgl/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off' : `Could not start: ${e.message}. Reload to try again.`; });
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

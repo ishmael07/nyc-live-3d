@@ -31,7 +31,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
       hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity;
       const ctx = { map, zoom: api.override ? api.override.zoom : map.getZoom(), tunnel, dt, now: Date.now(), env, eye, camera, renderer };
       for (const mod of modules) mod.update?.(ctx);
-      api.draw(scene);
+      if (api.pipe) api.pipe(renderer, scene, camera, ctx); else api.draw(scene);
     },
   };
   let begun = false, eye;
@@ -43,13 +43,13 @@ export function createSceneLayer({ id = 'scene3d', env }) {
       local.set(MERC_PER_M, 0, 0, OX, 0, -MERC_PER_M, 0, OY, 0, 0, MERC_PER_M, 0, 0, 0, 0, 1);
       camera.projectionMatrix.copy(m.multiply(local));
       // ride view: own camera (near things are not clipped); below ground it also covers the map
-      if (o) { camera.projectionMatrix.copy(o.matrix); renderer.resetState(); if (o.clear) renderer.setClearColor(new THREE.Color(...o.clear), 1); renderer.clear(!!o.clear, true, true); }
+      if (o) { camera.projectionMatrix.copy(o.matrix); renderer.resetState(); if (o.clear) renderer.setClearColor(new THREE.Color(...o.clear), 1); if (!api.pipe) renderer.clear(!!o.clear, true, true); }
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       eye = eyeFromProjection(camera.projectionMatrixInverse); // real camera position in the local frame
     }
     return { camera, eye, tunnel: !!o?.clear };
   }
-  const api = { override: null, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  const api = { override: null, pipe: null /* walk mode draws the scene itself */, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
   return api;
 }
 

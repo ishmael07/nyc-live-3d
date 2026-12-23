@@ -1,0 +1,70 @@
+// Builds the ground around the player piece by piece, away from the frame loop.
+import { openTiles } from '../city/source.js';
+import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
+import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
+import { tileField, dress, chunkMesh, chunkTexture, paintMesh, sampler, solidMask, lanesOf, GN, TN, H } from './build.js';
+import { surfaces } from './surface.js';
+import { LEVELS, readBuildings } from './homes.js';
+
+let base = ''; const files = new Map(), tiles = new Map(), homes = new Map();
+const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
+const keep = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };
+const once = (m, k, n, fn) => { let v = m.get(k); if (v) { m.delete(k); m.set(k, v); return v; } v = fn(); m.set(k, v); v.catch(() => m.delete(k)); keep(m, n); return v; };
+
+function buildingsOf(li, tx, ty) {
+  return once(homes, `${li}/${tx}/${ty}`, 14, async () => {
+    const L = LEVELS[li], d = await file(L.file).getZxy(L.z, tx, ty); if (!d) return { list: [], trees: new Float32Array(0) };
+    return readBuildings(new Uint8Array(d.data), { ...tileToLocal(L.z, tx, ty), extent: L.extent });
+  });
+}
+// every building that touches the square, from all three levels of detail
+async function near(x0, y0, size) {
+  const jobs = [], out = [], trees = []; const m = 30;
+  LEVELS.forEach((L, li) => {
+    const n = 2 ** L.z, X = (x) => Math.floor((OX + x * MERC_PER_M) * n), Y = (y) => Math.floor((OY - y * MERC_PER_M) * n);
+    for (let a = X(x0 - m); a <= X(x0 + size + m); a++) for (let b = Y(y0 + size + m); b <= Y(y0 - m); b++) jobs.push(buildingsOf(li, a, b));
+  });
+  for (const j of await Promise.all(jobs)) { for (const h of j.list) if (h.x1 > x0 - 2 && h.x0 < x0 + size + 2 && h.y1 > y0 - 2 && h.y0 < y0 + size + 2) out.push(h); if (j.trees.length) trees.push(j.trees); }
+  return { list: out, trees };
+}
+const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
+  const d = await file('basemap.pmtiles').getZxy(Z, tx, ty), t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
+  const F = tileField(t), near2 = await near(t.x0, t.y0, SIZE), low = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  const mask = solidMask(low, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; };
+  return { t, F, low, trees: near2.trees, mask, solid, at: sampler(F.road), bins: dress(t, F, solid) };
+});
+
+async function chunk(i, j) {
+  const [tx, ty] = chunkTile(i, j), T = await field(tx, ty), cx = ((i % CH) + CH) % CH, cy = ((j % CH) + CH) % CH, [ox, oy] = chunkOrigin(i, j), b = T.bins.get(cy * CH + cx);
+  const mesh = chunkMesh(T.F, cx, cy), { tex, sdf } = chunkTexture(T.F, cx, cy), X = cx * CS, Y = cy * CS, shift = (a, st) => { const o = new Float32Array(a); for (let k = 0; k < o.length; k += st) { o[k] += T.t.x0; o[k + 1] += T.t.y0; } return o; };
+  // walls to bump into, and the fronts that face a street
+  const walls = [], fronts = [], x1 = ox + CS, y1 = oy + CS;
+  for (const h of T.low) {
+    if (h.x1 < ox - 1 || h.x0 > x1 + 1 || h.y1 < oy - 1 || h.y0 > y1 + 1) continue; let e = 0;
+    for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
+      if (h.hide[e] === 1) continue; const q = ((k + 1) % n) * 2, ax = r[k * 2], ay = r[k * 2 + 1], bx = r[q], by = r[q + 1]; if (Math.max(ax, bx) < ox - 1 || Math.min(ax, bx) > x1 + 1 || Math.max(ay, by) < oy - 1 || Math.min(ay, by) > y1 + 1) continue;
+      walls.push(ax, ay, bx, by); const l = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2; if (l < 4.5 || mx < ox || my < oy || mx >= x1 || my >= y1 || h.hide[e] === 2 || h.top < 5) continue;
+      const nx = (by - ay) / l, ny = -(bx - ax) / l, d = T.at(mx + nx - T.t.x0, my + ny - T.t.y0); if (d > 9 || T.solid(mx + nx * 2.2 - T.t.x0, my + ny * 2.2 - T.t.y0)) continue;
+      fronts.push(ax, ay, bx, by, h.top, h.style, h.shop, d, h.col[0], h.col[1], h.col[2]);
+    }
+  }
+  let ang = 0, best = 0; for (const e of T.F.net.edges) for (let k = 0; k + 3 < e.pts.length; k += 2) { const ax = e.pts[k], ay = e.pts[k + 1], dx = e.pts[k + 2] - ax, dy = e.pts[k + 3] - ay, l = Math.hypot(dx, dy), d = Math.max(0, Math.hypot(ax + dx / 2 - X - CS / 2, ay + dy / 2 - Y - CS / 2) - l / 2), w = l / (30 + d); if (w > best) { best = w; ang = Math.atan2(dy, dx); } }
+  const trees = []; for (const a of T.trees) for (let k = 0; k < a.length; k += 3) if (a[k] >= ox && a[k] < x1 && a[k + 1] >= oy && a[k + 1] < y1) trees.push(a[k], a[k + 1], a[k + 2]);
+  const solid = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) solid[q * GN + p] = T.mask[(cy * GN + q) * TN + cx * GN + p];
+  const kinds = { cars: 4, lamps: 4, hydrants: 4, bins: 4, mail: 4, boxes: 4, kiosks: 4, meters: 4, racks: 4, bags: 4, signals: 6, stops: 4, manholes: 4, steam: 4 }, props = {}; for (const k in kinds) props[k] = shift(b ? b[k] : [], kinds[k]);
+  const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
+  const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, paint, walls: new Float32Array(walls), fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, props, cross, signs, ang };
+  const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
+  return [out, tr];
+}
+// junctions and lanes of a whole tile, for the traffic
+async function graph(tx, ty) {
+  const { t, F } = await field(tx, ty), nodes = F.net.nodes.map((n) => ({ x: n.x + t.x0, y: n.y + t.y0, signal: n.signal, cross: n.cross, axis: n.axis, own: n.x >= 0 && n.y >= 0 && n.x < SIZE && n.y < SIZE }));
+  const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, stop: e.stop || [0, e.len], ga: o(e.a, 0).group, gb: o(e.b, 1).group }; });
+  return { tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
+}
+self.onmessage = async ({ data: m }) => {
+  if (m.base) { base = m.base; if (m.surfaces) { const s = surfaces(); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
+  try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
+};
