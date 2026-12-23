@@ -63,8 +63,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   // ---------------------------------------------------------------- tiles
   // `list` holds a record for every tile in range (loaded or not); `tiles` finds one by its number.
   const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true;
-  const workers = []; const pending = new Map();
-  for (let i = 0; i < q.workers; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
+  const workerN = q.hq ? Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)) : q.workers, workers = []; const pending = new Map();
+  for (let i = 0; i < workerN; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
   workers[workers.length - 1].postMessage({ marks: true });
   function onTile({ data }) {
     if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
@@ -147,7 +147,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       if (t.want && (t.state === 'idle' || (t.state === 'error' && now > t.retry))) todo.push(t); else if (!t.seen && t.state === 'idle') kill(t);
     }
     todo.sort(byNeed); // the skyline level always before the rest, then nearest first
-    for (let i = 0; i < todo.length && inflight < q.workers * 3; i++) {
+    for (let i = 0; i < todo.length && inflight < workerN * 3; i++) {
       const t = todo[i], L = LEVELS[t.li], id = nextId++; t.state = 'loading'; pending.set(id, t); inflight++;
       workers[id % workers.length].postMessage({ id, url: dataUrl + L.file, z: L.z, x: t.x, y: t.y, size: t.size, extent: L.extent, low: !q.hq });
     }
@@ -183,7 +183,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function castMap(g, target) { const prev = g.getRenderTarget(), dr = map.painter?.context?.depthRange?.current || gl.getParameter(gl.DEPTH_RANGE); g.resetState(); gl.depthRange(0, 1); g.setRenderTarget(target); g.clear(true, true, false); g.render(shadowScene, sunCam); g.setRenderTarget(prev); g.resetState(); gl.depthRange(dr[0], dr[1]); } // MapLibre narrows the depth range for 3D layers
   function shadows(ctx, fx, fy, D, dt) {
     const s = sState, day = 1 - env.night, on = visible && ctx.zoom > 12.3, K = U.uShadowK.value, mix = U.uShadowMix;
-    K.w = U.uShadowK0.value.w = on ? (0.3 + 0.28 * day) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
+    K.w = U.uShadowK0.value.w = on ? (0.08 + 0.5 * day) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
     if (mix.value < 1) { mix.value = Math.min(1, mix.value + dt / SHADOW_FADE); if (mix.value < 1) return true; }
     if (!on && s.r) return false; // (one pass is always made so that the depth texture exists)
     const R = clamp(D * 1.25, 420, q.hq ? 7000 : 4500), now = performance.now(), first = !s.r;

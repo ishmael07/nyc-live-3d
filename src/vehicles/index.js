@@ -246,7 +246,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const fl = (highlight !== null && b.id === highlight ? 4 : 0) + (b.headlightsOn === false ? 0 : 1) + q.rack, ang = (st.d / RB) % 6.2831853, run = st.d % 1200; stats.buses++;
     record(x, y, z, c, s, k.half * S, 1.3 * S, 3.2 * S, -1 - bi, 0);
     lamps(x, y, z, c, s, k.half, 0.8, 0.9, ug, ppm, 0, false);
-    fill(x, y, z, c, s, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2), st.open, st.steer, ang, run);
+    fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2), st.open, st.steer, ang, run);
     if (k.artic) {
       const h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
       fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2, st.open, st.bend, ang, run);
@@ -256,9 +256,9 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   }
   // (c, s) points the way the lamp shines
   function lamps(x, y, z, c, s, half, h, side, ug, ppm, red, tunnel) {
-    const dark = tunnel ? 1 : Math.max(night, ug * 0.8); if (dark < 0.12) return;
+    const dark = tunnel ? 1 : Math.max(night, ug * 0.8 * (env.ghost < 0.5 ? 0 : 1)) * (ug > 0.5 ? clamp(ppm * 1.6 - 0.15, 0, 1) : 1); if (dark < 0.12) return;
     const lx = x + c * (half + 0.1) * S, ly = y + s * (half + 0.1) * S, lz = z + h * S, d = -(lx * c + ly * s) / (Math.hypot(lx, ly, lz) || 1);
-    if (d < 0.05) return; const a = dark * Math.min(1, d * 2.2) * (red ? 0.55 : 0.8), size = Math.max((red ? 0.42 : 0.75) * S, (red ? 2.2 : 3.2) / ppm);
+    if (d < 0.05) return; const far = ug > 0.5 ? Math.hypot(lx, ly, lz) : 0; if (far > 300 && -lz / far < 0.2) return; const a = dark * Math.min(1, d * 2.2) * (red ? 0.55 : 0.8), size = Math.max((red ? 0.42 : 0.75) * S, (red ? 2.2 : 3.2) / ppm);
     if (ppm * side * S > 3) { const qx = s * side * S, qy = c * side * S; glow.add(lx - qx, ly + qy, lz, size, a, red, ug); glow.add(lx + qx, ly - qy, lz, size, a, red, ug); } else glow.add(lx, ly, lz, size * 1.15, a, red, ug);
   }
 
@@ -271,7 +271,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const tj = performance.now(); stats.jobs = tj - t0; stats.cars = stats.buses = stats.hero = 0; if (!on) { stats.cpu = 0; return; }
     frame++; dt = clamp(ctx.dt || 0, 0, 0.25); if (frame % 300 === 0) { prune(); forget(); }
     S = vehicleScale(ctx.zoom); night = (ctx.env ?? env).night; setEnv(shared, ctx.env ?? env);
-    eye.copy(ctx.eye); T.makeTranslation(eye.x, eye.y, eye.z); VP.multiplyMatrices(ctx.camera.projectionMatrix, T); inv.copy(VP).invert(); shared.uVP.value.copy(VP); shared.uEye.value.set(0, 0, 0);
+    eye.copy(ctx.eye); T.makeTranslation(eye.x, eye.y, eye.z); VP.multiplyMatrices(ctx.camera.projectionMatrix, T); inv.copy(VP).invert(); shared.uVP.value.copy(VP); shared.uEye.value.set(0, 0, 0); shared.uPlane.value = env.ghostOpen ? 0 : 0.5 - eye.z;
     const m = VP.elements, cv = renderer.domElement; W = cv.width; e3 = m[3]; e7 = m[7]; e11 = m[11]; e15 = m[15]; pxK = Math.hypot(m[0], m[4], m[8]) * W / 2;
     for (let k = 0; k < 5; k++) { // left right bottom top near
       const s = k & 1 ? -1 : 1, r = k < 2 ? 0 : k < 4 ? 1 : 2, a = m[3] + s * m[r], b = m[7] + s * m[4 + r], c = m[11] + s * m[8 + r], d = m[15] + s * m[12 + r], l = Math.hypot(a, b, c) || 1;
@@ -323,10 +323,10 @@ function quadBatch(group, shader, order, extra) {
 }
 function spriteBatch(shared, group) {
   const q = quadBatch(group, {
-    uniforms: { uVP: shared.uVP },
-    vertexShader: `attribute vec4 a, b; uniform mat4 uVP; varying vec2 u; varying vec4 c;
+    uniforms: { uVP: shared.uVP, uPlane: shared.uPlane },
+    vertexShader: `attribute vec4 a, b; uniform mat4 uVP; uniform float uPlane; varying vec2 u; varying vec4 c;
       void main() { u = position.xy; c = b; vec3 f = normalize(-a.xyz), r = normalize(cross(vec3(0.0, 0.0, 1.0), f) + vec3(1e-5, 0.0, 0.0)), t = cross(f, r); vec3 p = a.xyz + f * a.w * 0.6 + (r * u.x + t * u.y) * a.w * 1.5;
-        gl_Position = uVP * vec4(p, 1.0); if (b.z > 0.02) gl_Position.z = (gl_Position.z / gl_Position.w * 0.02 - 0.972) * gl_Position.w; }`,
+        gl_Position = uVP * vec4(p, 1.0); if (b.z > 0.02) { if (uPlane < -1.0 && p.z < uPlane) { vec4 g = uVP * vec4(p * (uPlane / p.z), 1.0); gl_Position.z = (g.z / g.w - 1e-5) * gl_Position.w; } else gl_Position.z = (gl_Position.z / gl_Position.w * 0.02 - 0.972) * gl_Position.w; } }`,
     fragmentShader: `varying vec2 u; varying vec4 c; void main() { float d = length(u); if (d > 1.0) discard; float k = pow(1.0 - d, 2.4) + 0.9 * smoothstep(0.30, 0.10, d); vec3 l = c.y > 0.5 ? vec3(1.0, 0.07, 0.04) : vec3(1.0, 0.93, 0.78); gl_FragColor = vec4(l * k * c.x, 1.0); }`,
   }, 8, { blending: THREE.AdditiveBlending });
   q.begin = () => { q.n = 0; };

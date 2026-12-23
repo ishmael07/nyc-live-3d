@@ -17,7 +17,7 @@ const seaLevel = (x, y) => -32.66 + 2.2e-5 * x + 0.9e-5 * y; // sea level above 
 
 export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, onReady, onError, onCredits }) {
   const T = await loadTerrain(`${baseUrl}data/map/`);
-  const U = { uT: { value: T.texture }, uTk: { value: T.uv }, uAnchor: { value: new THREE.Vector4() }, uEye: { value: new THREE.Vector3() }, uSee: { value: 1 }, uAim: { value: new THREE.Vector4() } };
+  const U = { uT: { value: T.texture }, uTk: { value: T.uv }, uAnchor: { value: new THREE.Vector4() }, uEye: { value: new THREE.Vector3() }, uSee: { value: 1 }, uHaze: { value: new THREE.Vector4(0.66, 0.75, 0.86, 1 / 9000) }, uAim: { value: new THREE.Vector4() } };
   const scene = new THREE.Scene(); scene.matrixWorldAutoUpdate = false;
   const tiles = new TilesRenderer();
   const auth = new GoogleCloudAuthPlugin({ apiToken: key }); tiles.registerPlugin(auth);
@@ -54,7 +54,10 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, 
       vP = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
       vec4 back = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz - uEye) * ${PUSH.toFixed(1)}, 1.);
       if (gl_Position.w > .5) gl_Position.z = back.z / back.w * gl_Position.w;`);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uSee; uniform vec4 uAim; uniform vec3 uEye; varying vec3 vP;\nvoid main() {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      { vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(.3, .59, .11)); // open up the deep blue shadows, then let the air take over with distance
+        c += (vec3(.40, .37, .33) - c * .35) * .22 * smoothstep(.42, .0, l); c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.06);
+        float d = length(vP - uEye) * uHaze.w, k = 1. - exp(-d * d * 1.6 - d * .28); gl_FragColor.rgb = mix(c, uHaze.rgb, clamp(k, 0., 1.)); }`).replace('void main() {', `uniform vec4 uHaze; uniform float uSee; uniform vec4 uAim; uniform vec3 uEye; varying vec3 vP;\nvoid main() {
       float see = uSee;
       if (uAim.w > 0. && vP.z > 8.) { // a building between you and the vehicle you follow gives way (uAim: where it is, and how much)
         vec3 d = uAim.xyz - uEye; float l = length(d), t = dot(vP - uEye, d) / (l * l), r = l * mix(.2, .045, clamp(t, 0., 1.));
@@ -107,7 +110,7 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, 
       const now = performance.now(), dt = Math.min(0.2, (now - lastT) / 1000 || 0.016); lastT = now; const [ax, ay] = toLocal(c.lng, c.lat), D = Math.hypot(f.eye.x - ax, f.eye.y - ay, f.eye.z);
       const o = api.follow?.(), A = U.uAim.value; if (o) { A.x = o[0]; A.y = o[1]; A.z = o[2] + 2; } A.w = Math.max(0, Math.min(1, A.w + (o && D < 900 ? dt : -dt) / 0.5));
       racing = f.eye.distanceTo(was) / dt > Math.max(60, D * 0.9); was.copy(f.eye);
-      tiles.errorFalloffDensity = 1 / Math.max(900, D * 2.2); // the horizon may stay soft
+      U.uHaze.value.w = 1 / Math.max(5200, D * 5); tiles.errorFalloffDensity = 1 / Math.max(900, D * 2.2); // the horizon may stay soft
       tiles.setCamera(cam); tiles.setResolution(cam, cv.clientWidth, cv.clientHeight); step(); fit(now);
       if (api.shown) { if (D < 1100) ground.refresh(sc.renderer, scene, o ? o[0] : ax, o ? o[1] : ay, version, now); sc.draw(scene); }
       const left = tiles.stats.downloading + tiles.stats.parsing + tiles.stats.queued;

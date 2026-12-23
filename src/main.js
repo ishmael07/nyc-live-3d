@@ -98,7 +98,10 @@ async function boot() {
   const fit = (pts) => { if (!pts.length) return; const b = new maplibregl.LngLatBounds(); pts.forEach((p) => b.extend(p)); map.fitBounds(b, { padding: { top: 50, right: 70, bottom: pad.bottom + 40, left: pad.left + 40 }, pitch: 0, bearing: 0, duration: 1600, maxZoom: 15 }); };
   // ground point that puts something at height z in the middle of the screen
   const aim = (o, pitch, bearing) => { const p = o.pos || [o.x, o.y, 0], k = (p[2] + 1.8) * Math.tan((Math.min(pitch, 78) * Math.PI) / 180), a = (bearing * Math.PI) / 180; return [p[0] + Math.sin(a) * k, p[1] + Math.cos(a) * k]; };
-  const flyTo = (o, v, z) => map.flyTo({ center: toLngLat(...aim(o, 64, map.getBearing())), zoom: map.getZoom() < 16 ? z : map.getZoom(), pitch: 64, padding: pad, duration: 1500, essential: true });
+  // Along the street, just beside the line of travel: the side nearest to how you already look. No house is then in the way.
+  const wrap = (a) => ((a % 360) + 540) % 360 - 180, course = (o) => 90 - ((o.heading ?? o.h ?? 0) * 180) / Math.PI;
+  const flyTo = (o, v, z) => { const now = map.getBearing(), k = v.type === 'train' ? 13 : 8, b = [k, -k, 180 - k, 180 + k].map((x) => now + wrap(course(o) + x - now)).sort((p, q) => Math.abs(p - now) - Math.abs(q - now))[0]; if (app.following) app.following.rel = b - course(o); flyAlong(o, b, z); };
+  const flyAlong = (o, bearing, z) => map.flyTo({ center: toLngLat(...aim(o, 64, bearing)), bearing, zoom: map.getZoom() < 16 ? z : map.getZoom(), pitch: 64, padding: pad, duration: 1500, essential: true });
 
   // ------------------------------------------------------------------ 3D scene
   const sc = createSceneLayer({ env });
@@ -118,11 +121,11 @@ async function boot() {
       const now = frameNow || live.now(), t = performance.now(), dt = Math.min(1, (t - lastT) / 1000 || 0); lastT = t;
       const { zoom } = ctx, P = ctx.camera.projectionMatrix, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
       TL.length = BL.length = hits.length = 0; markers.begin(w, h);
-      const riding = ride.active; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
+      const riding = ride.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
       for (const tr of live.trains.values()) {
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos, q = riding ? (Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) < 2500 ? [0, 0] : null) : project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue;
-        const under = p[2] < -3;
+        const under = p[2] < -3, far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
         if (sc3) TL.push(trainDraw(tr, scale, now, dt)); if (riding) continue;
         const lift = sc3 ? p[2] + 7 * scale + (under ? 3 : 0) : p[2];
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
@@ -131,14 +134,14 @@ async function boot() {
       if (showBuses && !focus && zoom > 11.2 && !ctx.tunnel) for (const b of bus.map.values()) {
         const q0 = project(P, b.x, b.y, 0); const seen = q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4;
         bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
-        if (sc3) BL.push(busDraw(b)); if (riding) continue;
+        if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
       }
-      env.ghost = real?.shown && !ug ? 0.3 : 0.86; // a faint trace under the photographed streets, not a train in the air
+      env.ghostOpen = ug || !!real?.shown; env.ghost = real?.shown && !ug ? 0.3 : 0.86; // a faint trace under the photographed streets, not a train in the air
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
       { const o = !riding && app.following && zoom > 14.5 ? app.object(app.following) : null; buildings.setAim(o && (o.pos || [o.x, o.y, 0]), dt); }
-      sound?.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom);
+      if (sound?.on) { const c = map.getCenter(); sound.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom, toLocal(c.lng, c.lat)); }
     },
   };
   // over Google's city: the height of the photographed street or rails, eased so nothing twitches
@@ -151,6 +154,7 @@ async function boot() {
       const s = c0 - i * len, c = d.cars[i]; tr.path.point(s + b, tmp); tr.path.point(s - b, tmp2);
       c.x = (tmp[0] + tmp2[0]) / 2; c.y = (tmp[1] + tmp2[1]) / 2; c.z = (tmp[2] + tmp2[2]) / 2; const dx = tmp[0] - tmp2[0], dy = tmp[1] - tmp2[1];
       c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); c.ug = ride.inTunnel ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
+      const k = Math.min(1, tr.speed / 14) * (ride.active ? 0.5 : 1); if (k > 0.02 && scale < 1.3) { const u = s / 21 + tr.id.length, y = k * (0.022 * Math.sin(u * 6.28) + 0.012 * Math.sin(u * 15.1 + i * 2)); c.x -= (dy / (2 * b)) * y; c.y += (dx / (2 * b)) * y; c.z += k * 0.011 * Math.sin(u * 11.3 + i); c.heading += k * 0.0016 * Math.sin(u * 9.7 + i * 1.7); } // cars rock on their springs
     }
     const G = real?.shown && !ride.inTunnel ? real.ground : null;
     if (G) { for (let i = 0; i < n; i++) { const c = d.cars[i]; if (c.z < -3) { settle(tr, i, 0, dt); continue; } const h = G.rail(c.x, c.y, c.z, Math.cos(c.heading), Math.sin(c.heading)); settle(tr, i, h == null ? null : h - c.z, dt); } const g = tr._g; for (let i = 0; i < n; i++) d.cars[i].z += ((g[i - 1] ?? g[i]) + 2 * g[i] + (g[i + 1] ?? g[i])) / 4; }
@@ -162,7 +166,7 @@ async function boot() {
   function busDraw(b) {
     let d = b._d; const m = (b._m ||= busModelFor(b.id, b.route)); b.ln ||= busModel(m.id).len + 1.6;
     if (!d || d.route !== b.route) d = b._d = { id: b.id, route: b.route, model: m.id, livery: m.livery, color: bus.route(b.route).c, sbs: isSBS(b.route), dest: busDest(b), x: 0, y: 0, z: 0, heading: 0, headingRear: 0 };
-    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; d.doors = b.dwell > 1.2 ? 1 : 0; d.z = real?.shown ? settle(b, 0, real.ground.street(b.x, b.y), Math.min(0.1, (performance.now() - (b._gt || 0)) / 1000)) : 0; b._gt = performance.now(); return d;
+    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; { const v = d.speed, t = performance.now(), k = Math.min(0.2, (t - (b._pt || t)) / 1000); if (k > 0.004) { const a = Math.max(-2, Math.min(2, (v - (b._pv ?? v)) / k)); b._pv = v; b._pt = t; d.pitch = (d.pitch || 0) + (a * 0.0035 - (d.pitch || 0)) * Math.min(1, k * 3.5); } b._pt ||= t; } d.doors = b.dwell > 1.2 ? 1 : 0; d.z = real?.shown ? settle(b, 0, real.ground.street(b.x, b.y), Math.min(0.1, (performance.now() - (b._gt || 0)) / 1000)) : 0; b._gt = performance.now(); return d;
   }
   const relight = () => {
     updateEnv(lightDate());
@@ -256,6 +260,7 @@ async function boot() {
     const b = map.getZoom() > 15 && map.queryRenderedFeatures(box(phone ? 10 : 5), { layers: ['busstops'] })[0]; if (b) return panel.open({ type: 'busstop', i: b.properties.i });
     if (map.getZoom() > 13.5 && panel.view.type === 'home') panel.open({ type: 'area', name: 'Around this spot', lng: e.lngLat.lng, lat: e.lngLat.lat }, { fly: false });
   });
+  map.on('rotatestart', (e) => { if (e.originalEvent && app.following) app.following.rel = null; });
   map.on('dragstart', (e) => { if (e.originalEvent && app.following) { app.following = null; panel.render(); } });
   // Following: the camera is locked to the vehicle and the remaining offset melts away, so there is no lag and no jitter.
   // The same lock runs inside zoom and rotate gestures, which keeps the vehicle centred while you pinch.
@@ -268,8 +273,10 @@ async function boot() {
       if (t - f.t0 < 1520) return; f.lock = true; f.t = t;
       const p = aim(o, map.getPitch(), map.getBearing()), c = toLocal(...map.getCenter().toArray()); f.dx = c[0] - p[0]; f.dy = c[1] - p[1];
     }
-    const k = Math.exp((-Math.min(100, t - f.t) / 1000) * 3.5); f.t = t; f.dx *= k; f.dy *= k;
-    if (!map.isMoving() || !map.isZooming() && !map.isRotating()) map.jumpTo({ center: locked(map.getPitch(), map.getBearing()) });
+    const k = Math.exp((-Math.min(100, t - f.t) / 1000) * 3.5); f.dt = Math.min(100, t - f.t) / 1000; f.t = t; f.dx *= k; f.dy *= k;
+    let b = map.getBearing(); // turns with it, unless you turned the view yourself
+    if (f.rel != null) { const off = wrap(course(o) + f.rel - b); f.turn = Math.abs(off) > (f.turn ? 1.5 : 28); const w = f.turn ? Math.max(-1, Math.min(1, off / 30)) * 26 : 0; f.w = (f.w || 0) + (w - (f.w || 0)) * (1 - k ** 0.6); if (Math.abs(f.w) > 0.02) b += f.w * f.dt; }
+    if (!map.isMoving() || !map.isZooming() && !map.isRotating()) map.jumpTo({ center: locked(map.getPitch(), b), bearing: b });
   }
   // Keeps motion fluid on slower devices: if frames take too long, draw fewer pixels.
   let pr = map.getPixelRatio(), prT = 0, prN = 0, prS = 0; const floor = Math.min(pr, 1);
@@ -285,12 +292,12 @@ async function boot() {
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE }); app.sound = sound;
   const setSound = async (v, quiet) => {
     $('t-snd').setAttribute('aria-pressed', v); localStorage.setItem('sound', v ? '1' : '0');
-    try { const ok = await sound.set(v); if (v && sound.on && !(ok && quiet)) toast(!ok ? 'Tap anywhere once to start the sound' : app.following || ride.active ? 'Sound on' : 'Sound on. Zoom in or follow a train or bus to hear it'); }
+    try { const ok = await sound.set(v); if (v && sound.on && !(ok && quiet)) toast(!ok ? 'Tap anywhere once to start the sound' : 'Sound on. You should hear two chimes; if not, check your volume'); }
     catch (e) { console.error(e); $('t-snd').setAttribute('aria-pressed', false); toast(`The sound could not start: ${e?.message || e}`, 9000); } hudText();
   };
   $('t-snd').onclick = () => setSound(!sound.on);
   if (localStorage.getItem('sound') === '1') { $('t-snd').setAttribute('aria-pressed', true); addEventListener('pointerup', (e) => { if (!sound.on && !e.target.closest?.('#t-snd,.snd')) setSound(true, true); }, { once: true }); }
-  $('t-north').onclick = () => map.easeTo({ bearing: 0, duration: 600 });
+  $('t-north').onclick = () => { if (app.following) app.following.rel = null; map.easeTo({ bearing: 0, duration: 600 }); };
   map.on('rotate', () => ($('needle').style.transform = `rotate(${-map.getBearing()}deg)`)); $('needle').style.transform = `rotate(${-map.getBearing()}deg)`;
   const pick = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };
   const tilt = () => pick('v-tilt', map.getPitch() > 15 ? '3d' : '2d'); map.on('pitchend', tilt); tilt();

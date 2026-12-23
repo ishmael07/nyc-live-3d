@@ -36,7 +36,8 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
       try { await Promise.race([ctx.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('audio thread did not answer')), 5000))]); } finally { URL.revokeObjectURL(url); }
     } catch (e) { console.warn('Sound runs on the page:', e?.message); own = await import('./dsp.js'); own.setRate(ctx.sampleRate); }
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = 0.004; lim.release.value = 0.18;
-    out = ctx.createGain(); out.gain.value = 0; out.connect(lim).connect(ctx.destination);
+    out = ctx.createGain(); out.gain.value = 0; const soft = ctx.createWaveShaper(), n = 1025, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, y = Math.abs(x); cv[i] = Math.sign(x) * (y < 0.6 ? y : 0.6 + 0.35 * Math.tanh((y - 0.6) / 0.35)); } soft.curve = cv; // rounds off peaks, never clips
+    out.connect(lim).connect(soft).connect(ctx.destination);
     // the ring of a tiled station or tunnel
     const rev = ctx.createConvolver(), R = ctx.sampleRate; rev.buffer = noise(2.4, (d) => { let l = 0; for (let i = 0; i < d.length; i++) { const t = i / R, k = 0.5 * Math.exp(-t * 1.6); l += ((Math.random() * 2 - 1) - l) * (0.12 + k); d[i] = l * Math.exp(-t * 2.7) * (t < 0.012 ? t / 0.012 : 1); } for (const [t, a] of [[0.019, 0.5], [0.031, -0.4], [0.047, 0.35], [0.071, -0.28]]) d[Math.floor((t + Math.random() * 0.004) * R)] += a; });
     veh = ctx.createGain(); veh.connect(out); wet = ctx.createGain(); wet.gain.value = 0; wet.connect(rev).connect(out);
@@ -81,8 +82,8 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   let bz = null;
   async function busSay(b) {
     if (bz?.id === b.id && bz.s === b.nextStop) return; const first = bz?.id !== b.id; bz = { id: b.id, s: b.nextStop }; if (first) hush(); if (!b.nextStop) return; streets ||= fetch(`${base}audio/voice/bus.json`).then((r) => r.json()).then((l) => new Set(l)).catch(() => new Set());
-    const S = await streets, s = stopById(b.nextStop); if (!s || bz.id !== b.id) return; const p = s[1].split('/').map((x) => slug(x.trim())).filter((x) => S.has(x)); if (!p.length) return; say('bus', ['b/next', `b/${p[0]}`, ...(p[1] ? ['b/at', `b/${p[1]}`] : [])]);
-    if (!first && Math.random() < 0.6) setTimeout(() => { if (V.has('b' + b.id) && bz.id === b.id) { V.get('b' + b.id).post({ ev: 'request' }); say('bus', [0.45, 'b/request']); } }, 5200);
+    const S = await streets, s = stopById(b.nextStop); if (!s || bz?.id !== b.id) return; const p = s[1].split('/').map((x) => slug(x.trim())).filter((x) => S.has(x)); if (!p.length) return; say('bus', ['b/next', `b/${p[0]}`, ...(p[1] ? ['b/at', `b/${p[1]}`] : [])]);
+    if (!first && Math.random() < 0.6) setTimeout(() => { if (V.has('b' + b.id) && bz?.id === b.id) { V.get('b' + b.id).post({ ev: 'request' }); say('bus', [0.45, 'b/request']); } }, 5200);
   }
 
   // ------------------------------------------------------------------ vehicles
@@ -94,19 +95,20 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   }
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
   // called with every drawn frame: eye = camera position in metres, bearing in degrees
-  function frame(now, eye, bearing, zoom) {
-    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03) return; lastT = c; const tunnel = ride.inTunnel, R = ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
-    // zoomed out you listen from closer to the ground than the camera really is
-    L.x = eye.x; L.y = eye.y; L.z = R ? eye.z : Math.min(eye.z, 320);
+  function frame(now, eye, bearing, zoom, look) {
+    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = ride.inTunnel, R = ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
+    // Up close you listen from the camera. From higher up you listen from just above the middle of the screen, so the map is never silent.
+    if (R || !look) { L.x = eye.x; L.y = eye.y; L.z = eye.z; } else { const D = Math.hypot(eye.x - look[0], eye.y - look[1], eye.z), k = Math.min(1, 48 / D); L.x = look[0] + (eye.x - look[0]) * k; L.y = look[1] + (eye.y - look[1]) * k; L.z = eye.z * k; }
+    const quiet = R ? 1 : clamp(1.25 - (15.5 - zoom) * 0.2, 0.35, 1);
     const f = app.following, fid = R?.id || (f?.type === 'train' && zoom > 15.5 ? f.id : null), bid = f?.type === 'bus' && zoom > 15.5 ? f.id : null, cand = [];
-    if (zoom > 14.4 || R) {
+    if (zoom > 12 || R) {
       for (const t of live.trains.values()) {
-        if (t.dist == null) continue; let dx = t.pos[0] - eye.x, dy = t.pos[1] - eye.y; if (Math.abs(dx) > 900 || Math.abs(dy) > 900) continue; const len = lenOf(t), ux = Math.cos(t.heading), uy = Math.sin(t.heading), al = clamp(-(dx * ux + dy * uy), -len / 2, len / 2); dx += ux * al; dy += uy * al; const z = t.pos[2] + 1 - L.z, d = Math.hypot(dx, dy, z), me = t.id === fid, under = t.pos[2] < -2, far = me && !R ? Math.min(d, 45) : d;
-        let g = 1 / (1 + Math.pow(far / 26, 1.55)); if (under && !tunnel) g *= 0.4; if (!under && tunnel) g *= 0.05; if (tunnel && !me) g /= 1 + (far / 70) ** 3; cand.push({ k: 't' + t.id, t, g: me ? Math.max(g, 0.5) : g, d: far, dx, dy, under, me });
+        if (t.dist == null) continue; let dx = t.pos[0] - L.x, dy = t.pos[1] - L.y; if (Math.abs(dx) > 900 || Math.abs(dy) > 900) continue; const len = lenOf(t), ux = Math.cos(t.heading), uy = Math.sin(t.heading), al = clamp(-(dx * ux + dy * uy), -len / 2, len / 2); dx += ux * al; dy += uy * al; const z = t.pos[2] + 1 - L.z, d = Math.hypot(dx, dy, z), me = t.id === fid, under = t.pos[2] < -2, far = me && !R ? Math.min(d, 45) : d;
+        let g = 1 / (1 + Math.pow(far / 26, 1.55)); if (under && !tunnel) g *= 0.55; g *= quiet; if (!under && tunnel) g *= 0.05; if (tunnel && !me) g /= 1 + (far / 70) ** 3; cand.push({ k: 't' + t.id, t, g: me ? Math.max(g, 0.5) : g, d: far, dx, dy, under, me });
       }
-      for (const b of bus.map.values()) { const dx = b.x - eye.x, dy = b.y - eye.y; if (Math.abs(dx) > 500 || Math.abs(dy) > 500 || !b.on && b.id !== bid) continue; const me = b.id === bid, d = Math.hypot(dx, dy, 1.5 - L.z), far = me ? Math.min(d, 28) : d, g = (tunnel ? 0.03 : 0.8) / (1 + Math.pow(far / 17, 1.6)); cand.push({ k: 'b' + b.id, b, g, d: far, dx, dy, me }); }
+      for (const b of bus.map.values()) { const dx = b.x - L.x, dy = b.y - L.y; if (Math.abs(dx) > 500 || Math.abs(dy) > 500) continue; const me = b.id === bid, d = Math.hypot(dx, dy, 1.5 - L.z), far = me ? Math.min(d, 28) : d, g = (tunnel ? 0.03 : 0.85 * quiet) / (1 + Math.pow(far / 17, 1.6)); cand.push({ k: 'b' + b.id, b, g, d: far, dx, dy, me }); }
     }
-    cand.sort((a, b) => b.g + (V.has(b.k) ? 0.01 : 0) - a.g - (V.has(a.k) ? 0.01 : 0)); let nt = 0, nb = 0; const keep = new Set();
+    cand.sort((a, b) => b.g + (V.has(b.k) ? 0.01 : 0) - a.g - (V.has(a.k) ? 0.01 : 0)); if (cand.length && cand[0].g < 0.2 && !tunnel) cand[0].g = Math.max(cand[0].g, Math.min(0.2, cand[0].g * 5)); let nt = 0, nb = 0; const keep = new Set();
     for (const o of cand) {
       if (o.g < 0.012 || (o.t ? nt >= (own ? 1 : 4) : nb >= (own ? 1 : 4))) continue; o.t ? nt++ : nb++; keep.add(o.k); let v = V.get(o.k); const hd = Math.hypot(o.dx, o.dy) || 1, pan = clamp(((o.dx * rx + o.dy * ry) / hd) * Math.min(1, hd / 14) * 0.85, -1, 1), dop = v?.d != null && !o.me ? clamp(1 - (o.d - v.d) / Math.max(dt, 0.02) / 343, 0.92, 1.08) : 1;
       if (o.t) {
@@ -116,7 +118,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
         const w = t.where(now), left = t.times[w.i][1] - now; if (w.at && w.i < t.path.ids.length - 1 && left < 6.2 && left > 3 && v.ch !== w.i) { v.ch = w.i; v.post({ ev: 'chime' }); }
         const dr = t.door || 0; if (dr > v.dr + 0.001 && !v.op) { v.op = 1; v.post({ ev: 'doors', dir: 1 }); } else if (dr < v.dr - 0.001 && v.op !== 0) { v.op = 0; v.post({ ev: 'doors', dir: -1 }); } v.dr = dr;
         const inside = o.me && R && R.mode === 'cab' ? 1 : 0; v.post({ set: { v: sp, a: clamp(v.a, -1.6, 1.6), curve: v.cv, el: t.pos[2] > 3 ? 1 : 0.15, inside, dop } });
-        v.set(Math.min(0.9, o.g * 1.25), inside ? 0 : pan, o.under && !tunnel ? 420 : clamp(17000 / (1 + o.d / 90), 900, 16000), tunnel ? 0.34 : 0);
+        v.set(Math.min(0.9, o.g * 1.25), inside ? 0 : pan, o.under && !tunnel ? 700 : clamp(17000 / (1 + o.d / 90), 900, 16000), tunnel ? 0.34 : 0);
       } else {
         const b = o.b; if (!v) { v = voice(o.k, 'nyc-bus', { power: busModel(b)?.power || 'Diesel' }); v.v = b.vis || 0; v.a = 0; v.mv = (b.vis || 0) > 0.4; } const sp = b.vis ?? b.speed ?? 0, k = 1 - Math.exp(-dt / 0.4); v.a += ((sp - v.v) / Math.max(dt, 0.02) - v.a) * k; v.v = sp;
         if (v.mv && sp < 0.15) { v.mv = false; v.post({ ev: 'stopped' }); setTimeout(() => v.post({ ev: 'doors' }), 1100); } else if (!v.mv && sp > 0.4) { v.mv = true; v.post({ ev: 'doors' }); }
@@ -126,11 +128,22 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     }
     for (const [k, v] of V) if (!keep.has(k)) { V.delete(k); v.end(); }
     // the space itself
-    const city = tunnel ? 0 : R ? 0.34 : clamp((zoom - 11.5) / 6, 0.05, 1) * 0.42; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
+    street(now, tunnel ? 0 : R ? 0.5 : 1);
+    const city = tunnel ? 0 : R ? 0.34 : 0.34 + clamp((zoom - 11.5) / 6, 0, 1) * 0.3; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
     const talk = fid && live.trains.get(fid); if (talk?.path) onboard(talk, now); else { if (brd) hush(); brd = null; } if (R?.stop) platform(R.stop, now); else { if (plt) hush(); plt = null; } if (bid && bus.map.get(bid)) busSay(bus.map.get(bid)); else { if (bz) hush(); bz = null; }
   }
+  // car horns some blocks away, now and then, as anywhere in the city
+  let hornT = 0; function street(now, k) {
+    if (now < hornT || !k) return; const first = !hornT; hornT = now + 5 + Math.random() * 14; if (first) return; const f = 330 + Math.random() * 130, n = Math.random() < 0.6 ? 1 : 2, far = Math.random(), t0 = ctx.currentTime + 0.05, lp = bq('lowpass', 2600 - far * 1700), g = ctx.createGain(), s = ctx.createGain(), p = ctx.createStereoPanner?.(); if (p) p.pan.value = Math.random() * 1.6 - 0.8;
+    s.gain.value = 0.5; g.gain.value = 0; let t = t0; for (let i = 0; i < n; i++) { const l = 0.12 + Math.random() * (n > 1 ? 0.16 : 0.5); g.gain.setTargetAtTime((0.05 - far * 0.032) * k, t, 0.012); g.gain.setTargetAtTime(0, t + l, 0.05); t += l + 0.13; }
+    for (const [m, a] of [[1, 0.6], [1.26, 0.5]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; v.gain.value = a; o.connect(v).connect(lp); o.start(t0); o.stop(t + 0.6); } lp.connect(g); (p ? g.connect(p) : g).connect(out); g.connect(s).connect(wet); setTimeout(() => { g.disconnect(); s.disconnect(); p?.disconnect(); }, 4000);
+  }
+  // a device can claim to play while its clock stands still (headphones gone, computer slept): start over
+  let seenT = -1, seenAt = 0;
+  setInterval(() => { if (!on || !ready || document.hidden || ctx.state !== 'running') { seenAt = 0; return; } const n = performance.now() / 1000; if (!seenAt || ctx.currentTime !== seenT) { seenT = ctx.currentTime; seenAt = n; } else if (n - seenAt > 2.5) { seenAt = 0; restart(); } }, 1000);
+  function restart() { const c = ctx; V.clear(); clips.clear(); q = []; playing = 0; ready = false; starting = null; ctx = null; lastT = 0; try { c.close(); } catch { /* already gone */ } if (on) set(true).catch(() => {}); }
   // the two notes of closing doors: tells the listener at once that sound works
-  function hello() { const c = ctx.currentTime + 0.05; [[554.4, 0], [440, 0.42]].forEach(([f, d]) => { for (const [k, a, l] of [[1, 0.13, 0.62], [2, 0.04, 0.35], [3.01, 0.022, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, c + d); g.gain.linearRampToValueAtTime(a, c + d + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, c + d + l * 4); o.connect(g).connect(out); o.start(c + d); o.stop(c + d + l * 4); } }); }
+  function hello() { const c = ctx.currentTime + 0.05; [[554.4, 0.15], [440, 0.57]].forEach(([f, d]) => { for (const [k, a, l] of [[1, 0.26, 0.62], [2, 0.08, 0.35], [3.01, 0.04, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, c + d); g.gain.linearRampToValueAtTime(a, c + d + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, c + d + l * 4); o.connect(g).connect(out); o.start(c + d); o.stop(c + d + l * 4); } }); }
   /** Returns true once it can be heard, false while the device still holds the sound back (the next tap starts it). */
   async function set(v) {
     on = v; if (v) { if (ctx) wake(); try { await (starting ||= build()); } catch (e) { on = false; starting = null; throw e; } if (!on) return false; wake(); const ok = await heard(3000); if (!on) return false; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1.7, ctx.currentTime, 0.1); if (ok) hello(); return ok; }

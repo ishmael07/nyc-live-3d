@@ -54,6 +54,21 @@ float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00
 float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
 vec3 Sun, Sky, Gnd; float Night, Tun;
 // The street around: sky, a row of house fronts, asphalt. ro blurs it. In tunnels: darkness with lamps going by.
+// The houses across the street as the sides of the vehicle see them: a row of fronts some 13 m away that slides by as it moves.
+// r = reflected ray, k = how far this holds (not for the ends of the vehicle)
+vec3 facing(vec3 r, float ro, vec3 sky, out float k) {
+  float sy = dot(r, vec3(-vF.y, vF.x, 0.0)); k = smoothstep(0.16, 0.42, abs(sy)) * (1.0 - Tun); if (k < 0.01) return sky;
+  float d = 13.0 / abs(sy), x = vL.x + vE.w + dot(r, vF.xyz) * d + (sy > 0.0 ? 400.0 : 0.0), z = vL.z + r.z * d, bx = 0.05 + ro * 1.6, bz = 0.10 + ro * d * 0.42;
+  float u = x / 7.4, id = floor(u), f = u - id, nx = id + (f > 0.5 ? 1.0 : -1.0), own = 0.5 + 0.5 * smoothstep(0.0, bx / 7.4 + 0.002, min(f, 1.0 - f)), a = mix(h1(mod(nx, 211.0)), h1(mod(id, 211.0)), own);
+  float top = 7.5 + 15.0 * a * a, wall = smoothstep(top + bz, top - bz, z), low = smoothstep(bz * 0.6, -bz * 0.6, z), car = smoothstep(1.35 + bz * 0.5, 1.15 - bz * 0.5, z) * smoothstep(0.42, 0.34 - bx * 0.05, abs(fract(x / 5.9) - 0.5)) * step(0.25, h1(mod(floor(x / 5.9), 97.0)));
+  float g = fract(a * 7.31), lightOn = 0.35 + 0.65 * max(0.0, dot(vec3(vF.y, -vF.x, 0.0) * sign(sy), uSunDir)); vec3 tone = g < 0.45 ? mix(vec3(0.34, 0.17, 0.12), vec3(0.42, 0.25, 0.18), a) : g < 0.75 ? vec3(0.50, 0.45, 0.37) : vec3(0.33, 0.34, 0.35);
+  vec3 w = tone * (Sky * 0.40 + Sun * 0.20 * lightOn + Night * vec3(0.09, 0.07, 0.045));
+  float wx = 1.0 - smoothstep(0.20, 0.27 + bx * 0.3, abs(fract(x / 2.1) - 0.5)), wz = 1.0 - smoothstep(0.24, 0.31 + bz * 0.25, abs(fract((z - 1.2) / 3.3) - 0.5)), win = wx * wz * step(3.9, z + bz) * (1.0 - smoothstep(0.10, 0.45, ro) * 0.7);
+  w = mix(w, sky * 0.16 + Night * vec3(1.0, 0.70, 0.36) * 0.75 * step(0.55, h1(mod(floor(x / 2.1) * 3.0 + floor((z - 1.2) / 3.3) * 17.0, 401.0))), win * 0.85);
+  w = mix(w, vec3(0.035) + sky * 0.10 + Night * vec3(1.0, 0.80, 0.52) * 0.35 * step(0.4, a), smoothstep(3.7 + bz * 0.4, 3.4 - bz * 0.4, z) * 0.7); // shop fronts
+  vec3 c = mix(sky, w, wall); c = mix(c, sky * (0.10 + 0.35 * h1(mod(floor(x / 5.9), 53.0))), car * 0.85);
+  return mix(c, Gnd * 0.15 + Sun * 0.035 + Night * vec3(0.05, 0.04, 0.028), low);
+}
 vec3 envMap(vec3 r, float ro) {
   if (Tun > 0.5) {
     float side = max(abs(dot(r, vec3(-vF.y, vF.x, 0.0))), 0.08), along = dot(r, vF.xyz) / side * 1.3 + vL.x + vE.w, f = abs(fract(along / 12.0) - 0.5) * 12.0, up = r.z / side;
@@ -68,6 +83,7 @@ vec3 envMap(vec3 r, float ro) {
   float wx = smoothstep(0.20, 0.36, abs(fract(f * 5.0) - 0.5)), wz = smoothstep(0.17, 0.33, abs(fract(r.z * 26.0) - 0.5)), win = (1.0 - wx) * (1.0 - wz) * (1.0 - smoothstep(0.05, 0.3, ro)) * (0.45 + 0.55 * Night);
   wall = mix(wall, wall * 0.35 + Night * vec3(1.0, 0.72, 0.38) * step(0.62, h1(floor(f * 5.0) + id * 9.0 + floor(r.z * 26.0) * 31.0)) * 0.55, win);
   vec3 c = mix(sky, wall, isB);
+  { float k; vec3 s = facing(r, ro, sky, k); c = mix(c, s, k); }
   vec3 low = Gnd * 0.17 + Sun * 0.035 + Night * vec3(0.05, 0.04, 0.028);
   c += Night * vec3(1.0, 0.75, 0.42) * 0.5 * smoothstep(0.10 + ro * 0.4, 0.0, length(vec2(abs(f - 0.5), (r.z - 0.22) * 2.0))) / (1.0 + ro * 6.0);
   return mix(low, c, smoothstep(-0.02 - ro * 0.5, 0.02 + ro * 0.5, r.z));
@@ -84,7 +100,8 @@ vec3 envSoft(vec3 r, float ro) {
   float b = 0.10 + ro * 0.75, st = textureLod(uNoise, vec2(atan(r.y, r.x) * 0.3183099, 0.37), 3.0).g - 0.5, up = r.z;
   vec3 sky = Sky * (0.46 + 0.30 * clamp(up, 0.0, 1.0)) + Sun * 0.10, hor = sky * vec3(0.60, 0.565, 0.53), low = Gnd * 0.20 + Sun * 0.045 + Night * vec3(0.05, 0.04, 0.028);
   vec3 c = mix(low, hor, smoothstep(-b, b * 0.6, up)); c = mix(c, sky, smoothstep(0.02 + st * 0.22, 0.24 + b * 0.8 + st * 0.22, up)); c += Night * vec3(1.0, 0.75, 0.42) * 0.07 * smoothstep(0.55, 0.0, abs(up - 0.2));
-  c *= 1.0 + st * 0.55; return mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))), 0.62);
+  { float k; vec3 s = facing(r, ro, sky, k); c = mix(c, s, k * 0.72); }
+  c *= 1.0 + st * 0.45; return mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))), 0.55);
 }
 vec3 busPaint(vec3 p, vec3 n) {
   vec3 blue = lin(vec3(0.055, 0.255, 0.60)), lblue = lin(vec3(0.36, 0.70, 0.90)), yel = lin(vec3(0.985, 0.72, 0.09)), wht = lin(vec3(0.93, 0.94, 0.94));
@@ -110,12 +127,12 @@ void main() {
   #ifdef GLASS
     vec4 nz = texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * 0.35);
     vec3 nb = normalize(n + (vec3(nz.g, nz.b, nz.r) - 0.5) * 0.012);
-    vec3 R = reflect(-V, nb); float c0 = max(dot(nb, V), 0.0), F = 0.10 + 0.90 * pow(1.0 - c0, 4.0);
+    vec3 R = reflect(-V, nb); float c0 = max(dot(nb, V), 0.0), F = mix(0.14, 0.075, uBus); F += (1.0 - F) * pow(1.0 - c0, 3.6);
     float dirt = 0.035 + 0.10 * smoothstep(0.45, 0.9, nz.g) + 0.05 * smoothstep(0.75, 0.95, texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * vec2(1.7, 0.2)).b);
     if (hs.x > 0.0) dirt += smoothstep(0.10, 0.0, -sdRR(uv, hs, 0.07)) * 0.10;
     vec3 lit = (Sun * max(dot(n, uSunDir), 0.0) + Sky) / PI + Night * 0.05;
-    vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * mix(0.55, 0.22, uBus) + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
-    float tint = vCol.r * mix(0.64, 1.0, Night); if (uBus < 0.5) tint *= vL.x > uXin.y - 0.05 ? 0.42 : 1.0; else if (abs(dot(n, vF.xyz)) < 0.6) tint *= mix(0.55, 0.85, Night); /* dark cab; tinted bus windows */ float al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
+    vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * mix(0.55, 0.12, uBus) + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
+    float tint = vCol.r * mix(0.64, 1.0, Night); if (uBus < 0.5) tint *= vL.x > uXin.y - 0.05 ? 0.42 : 1.0; else if (abs(dot(n, vF.xyz)) < 0.6) tint *= mix(0.40, 0.85, Night); /* dark cab; tinted bus windows */ float al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
     c += vec3(0.010, 0.013, 0.012) * (1.0 - tint);
     c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * 0.05 * (0.75 + 0.25 * sin(uTime * 5.0));
     gl_FragColor = vec4(c, clamp(al, 0.0, 1.0));
@@ -126,7 +143,7 @@ void main() {
   vec4 nzA = texture2D(uNoise, vec2(vL.x + vL.y * 0.7, vL.z) * 0.23), nzB = texture2D(uNoise, vec2((vL.x + vL.y) * 0.9, vL.z * 0.13)), nzC = texture2D(uNoise, vec2((vL.x + vL.y) * 0.35, vL.z * 5.0));
   vec3 fwd = vF.xyz, up = vec3(0.0, 0.0, 1.0);
   bool inside = abs(vL.y) < uIn.x + 0.022 && vL.z > uIn.y - 0.012 && vL.z < uIn.z + 0.012 && vL.x > uXin.x && vL.x < uXin.y;
-  float lampOn = mix(0.55, 1.0, Night), ends = max(bit(1.0), bit(2.0));
+  float lampOn = mix(0.34, 1.0, Night), ends = max(bit(1.0), bit(2.0));
   float side = step(0.7, abs(dot(n, vec3(-fwd.y, fwd.x, 0.0))));
   if (m == ${M.STEEL} || m == ${M.RSTEEL} || m == ${M.FLUTE} || m == ${H.DOOR}) {
     metal = 1.0; ro = 0.34 + 0.06 * nzA.g; aniso = 1.0; spec = 0.0;

@@ -40,7 +40,7 @@ export function farBus(s, x0, x1, livery) {
 
 // ---- taking the pictures
 const cam = new THREE.Camera(), scene = new THREE.Scene(), m4 = new THREE.Matrix4();
-function shoot(renderer, rt, geo, mat, cell, view, d, livery, W, H) {
+function shoot(renderer, rt, geo, mat, cell, view, d, livery, W, H, roof) {
   const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k of ['position', 'normal', 'aCol', 'aUv']) g.setAttribute(k, geo.attributes[k]); g.instanceCount = 1;
   const f = (...v) => new THREE.InstancedBufferAttribute(new Float32Array(v), 4);
   g.setAttribute('iA', f(0, 0, 0, 1)); g.setAttribute('iB', f(1, 0, 0, 0)); g.setAttribute('iC', f(0, 0, 0, 0)); g.setAttribute('iD', f(0, 0, 0, livery));
@@ -54,6 +54,7 @@ function shoot(renderer, rt, geo, mat, cell, view, d, livery, W, H) {
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; scene.add(mesh);
   const x = Math.round(cell[0] * W), y = Math.round(cell[1] * H), w = Math.round(cell[2] * W) - x, h = Math.round(cell[3] * H) - y;
   rt.viewport.set(x, y, w, h); rt.scissor.set(x, y, w, h); rt.scissorTest = true;
+  if (roof) { rt.scissor.set(x, y + Math.round(h * 0.62), w, h - Math.round(h * 0.62)); renderer.setRenderTarget(rt); renderer.setClearColor(0xa4a8ab, 1); renderer.clear(); rt.scissor.set(x, y, w, h); } // steel, not black, beside the rounded roof
   renderer.setRenderTarget(rt); renderer.render(scene, cam); scene.remove(mesh);
   // only the instance attributes are ours to free
   for (const k of ['position', 'normal', 'aCol', 'aUv']) g.deleteAttribute(k); g.index = null; g.dispose();
@@ -77,7 +78,7 @@ function session(renderer, rt, look, shared, clear, fn) {
 }
 export function bakeTrain(renderer, shared, look, c, geoA, geoB, S, step, rt) { // steps 0-4, one picture each. Returns the target to pass on
   rt ??= target(S, S / 2); const d = { x0: -c.body / 2, x1: c.body / 2, w: c.w, h: c.h }, [geo, cell, view] = [[geoA, T.A, 'right'], [geoB, T.B, 'right'], [geoB, T.top, 'top'], [geoA, T.front, 'front'], [geoB, T.rear, 'rear']][step];
-  session(renderer, rt, look, shared, step === 0, (mat) => shoot(renderer, rt, geo, mat, cell, view, d, 0, S, S / 2));
+  session(renderer, rt, look, shared, step === 0, (mat) => shoot(renderer, rt, geo, mat, cell, view, d, 0, S, S / 2, step > 2));
   return rt;
 }
 export function bakeBus(renderer, shared, look, s, geo, x0, x1, S, step, rt) { // steps 0-3: one paint scheme each, 4: roof. Returns the target to pass on

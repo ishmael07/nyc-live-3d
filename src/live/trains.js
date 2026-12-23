@@ -1,5 +1,6 @@
 // Turns stop-by-stop predictions into continuously moving trains.
 import { Path } from './network.js';
+import { travel } from './motion.js';
 const DWELL = 22; // seconds, when the feed gives one time per stop
 
 // distance fraction for a run with smooth start and stop
@@ -73,7 +74,7 @@ export class Train {
       if (t < T[i][1]) return P.at[i];
       if (t < T[i + 1][0]) {
         const span = T[i + 1][0] - T[i][1];
-        return P.at[i] + (P.at[i + 1] - P.at[i]) * runCurve((t - T[i][1]) / span, span);
+        return P.at[i] + travel(P, i, t - T[i][1], span);
       }
     }
     return P.at[n - 1];

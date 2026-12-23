@@ -10,7 +10,7 @@ const VERT = /* glsl */`
 precision highp float;
 attribute vec4 aCol; attribute vec4 aUv;
 attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;
-uniform mat4 uVP; uniform vec3 uEye;
+uniform mat4 uVP; uniform vec3 uEye; uniform float uPlane;
 varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vLE; varying vec3 vCol; varying vec4 vUv;
 flat varying int vMat; flat varying vec4 vC; flat varying vec4 vD; flat varying float vFlags;
 void main() {
@@ -21,7 +21,9 @@ void main() {
   vCol = aCol.rgb; vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vC = iC; vD = iD; vFlags = iB.w;
   gl_Position = uVP * vec4(w, 1.0);
   #ifdef GHOST
-    gl_Position.z = (gl_Position.z / max(gl_Position.w, 1e-4) * 0.02 - 0.97) * gl_Position.w; // in front of the ground, still sorted among themselves
+    if (uPlane < -1.0 && w.z < uPlane) { // seen through the pavement: as deep as the street above it, so houses in front hide it
+      vec4 g = uVP * vec4(w * (uPlane / w.z), 1.0); float d = g.z / max(g.w, 1e-4); gl_Position.z = (d + (gl_Position.z / max(gl_Position.w, 1e-4) - d) * 0.02) * gl_Position.w;
+    } else gl_Position.z = (gl_Position.z / max(gl_Position.w, 1e-4) * 0.02 - 0.97) * gl_Position.w; // in front of the ground, still sorted among themselves
   #endif
 }`;
 const FRAG = /* glsl */`
@@ -194,7 +196,8 @@ void main() {
   float alpha = 1.0;
   #ifdef GHOST
     c = mix(c, c + vC.rgb * (0.05 + 0.26 * rim), ug);
-    alpha = mix(1.0, uGhost, ug);
+    float far = length(vV), seen = max(smoothstep(0.08, 0.27, vV.z / far), smoothstep(420.0, 220.0, far)); if (ug * (1.0 - seen) > 0.97) discard; // seen along the ground, a train below it would hang in front of the houses
+    alpha = mix(1.0, uGhost * seen, ug);
   #endif
   gl_FragColor = vec4(c, alpha);
   #include <colorspace_fragment>
@@ -205,7 +208,7 @@ export function sharedUniforms(textTexture, bulletTex) {
   return {
     uVP: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() },
     uSunDir: { value: new THREE.Vector3(0.4, -0.5, 0.75) }, uSun: { value: new THREE.Color(2.4, 2.3, 2.2) }, uSky: { value: new THREE.Color(1, 1.1, 1.3) }, uGround: { value: new THREE.Color(0.35, 0.33, 0.3) },
-    uNight: { value: 0 }, uTime: { value: 0 }, uGhost: { value: 0.86 }, uText: { value: textTexture }, uBullets: { value: bulletTex },
+    uNight: { value: 0 }, uTime: { value: 0 }, uGhost: { value: 0.86 }, uPlane: { value: 0 }, uText: { value: textTexture }, uBullets: { value: bulletTex },
   };
 }
 export function setEnv(u, env) {
