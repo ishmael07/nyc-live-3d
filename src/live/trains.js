@@ -85,8 +85,9 @@ export class Train {
     this.err *= Math.exp(-dt / 14); let d = this.target(t) + this.err; const want = Math.max(0, Math.min(27, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4 - this.err / 14));
     if (this.dist != null && gap < 3 && Math.abs(d - this.dist) < 400) {
       const e = d - this.dist, v = this.speed || 0; let to = Math.max(0, Math.min(27, want + e / 3.5)); // catching up, never faster than about 60 mph
+      const at = this.path.at; let k = this._k || 0; if (k >= at.length || at[k] < this.dist - 1 || (k && at[k - 1] > this.dist)) { k = 0; while (k < at.length - 1 && at[k] < this.dist - 1) k++; this._k = k; } const room = at[k] - this.dist; if (room >= 0 && d <= at[k] + 0.5) to = Math.min(to, Math.sqrt(3 * room) + 0.02); // brakes for the platform it has not been cleared to leave
       let nx = v + Math.max(-2.6 * dt, Math.min(1.35 * dt, to - v)); if (nx < 0.02 && want < 0.05) nx = 0; if (e > 0 && want < 0.05) nx = Math.min(nx, Math.sqrt(2 * 1.5 * e) + 0.02); // settles exactly at the stopping point
-      this.speed = nx; d = this.dist + nx * dt; if (e < -3 && want < 0.05 && nx === 0) d -= Math.min(0.3 * dt, -e - 3); // came to rest too far along: ease back
+      this.speed = nx; d = this.dist + nx * dt; // ahead of its times it waits where it is: trains do not back up
     } else this.speed = want;
     this.dist = d;
     this.path.point(d, this.pos); this.path.point(d + 12, this.ahead);
