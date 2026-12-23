@@ -7,12 +7,15 @@ import * as THREE from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { TilesRenderer, WGS84_ELLIPSOID } from '3d-tiles-renderer';
 import { GoogleCloudAuthPlugin, GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
+import { createPhotoGround } from './photo-ground.js';
 import { MERC_PER_M, OX, OY, ORIGIN, toLocal } from '../geo.js';
 
-const RAD = Math.PI / 180, PUSH = 2.5; // metres the photo surface gives way, so wheels are not buried in a bumpy street
+const RAD = Math.PI / 180, PUSH = 0.7; // metres the photo surface gives way, so wheels are not buried in a bumpy street
+// sets a vertex of Google's round, hilly city down on our flat one
+const BEND = 'vec2 dA = mvPosition.xy - uAnchor.xy; mvPosition.z += uAnchor.z - texture2D(uT, mvPosition.xy * uTk.xy + uTk.zw).r * 127.5 + dot(dA, dA) / 12742000.;';
 const seaLevel = (x, y) => -32.66 + 2.2e-5 * x + 0.9e-5 * y; // sea level above Google's reference ellipsoid around New York
 
-export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onError, onCredits }) {
+export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, onReady, onError, onCredits }) {
   const T = await loadTerrain(`${baseUrl}data/map/`);
   const U = { uT: { value: T.texture }, uTk: { value: T.uv }, uAnchor: { value: new THREE.Vector4() }, uEye: { value: new THREE.Vector3() }, uSee: { value: 1 }, uAim: { value: new THREE.Vector4() } };
   const scene = new THREE.Scene(); scene.matrixWorldAutoUpdate = false;
@@ -20,16 +23,26 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
   const auth = new GoogleCloudAuthPlugin({ apiToken: key }); tiles.registerPlugin(auth);
   let status = 0; const get = auth.auth.fetch.bind(auth.auth); // remember why Google said no
   auth.auth.fetch = async (u, o) => { if (auth.auth.sessionToken) return get(u, o); const w = new URL(u); w.searchParams.set('key', key); const r = await fetch(w, o); status = r.status; if (!r.ok) throw new Error(`Google answered ${r.status}`); const j = await r.json(); auth.auth.sessionToken = new URLSearchParams(JSON.stringify(j).match(/\?([^"]*session=[^"]*)/)?.[1] || '').get('session'); return j; };
-  const draco = new DRACOLoader().setDecoderPath(`${baseUrl}draco/`);
+  const draco = new DRACOLoader().setDecoderPath(`${baseUrl}draco/`); draco.setWorkerLimit(Math.max(2, Math.min(low ? 3 : 8, (navigator.hardwareConcurrency || 4) - 1))); draco.preload();
   tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, metadata: false }));
   const sharp = low ? 30 : 18, mem = tiles.lruCache; let ease = 1, eased = 0; // sharp: allowed blur in pixels; ease: more blur while memory is short
-  tiles.errorTarget = sharp; tiles.loadAncestors = !low; // phones skip the coarse versions of a place and load what is on screen
+  tiles.errorTarget = sharp; tiles.downloadQueue.maxJobsPerOrigin = low ? 24 : 48; tiles.parseQueue.maxJobs = low ? 6 : 12;
+  // Google stores every place at some twenty sizes, from the whole globe down. Only pieces of the wanted size are fetched, in up to
+  // three passes: rough, good, sharp. Pieces just outside the view come along too (the camera turns), except the huge ones.
+  tiles.loadAncestors = false; tiles.loadSiblings = true; const PASS = [18, 4, 1]; let pass = 0, racing = false, share = 0;
+  const queue = tiles.queueTileForDownload.bind(tiles);
+  tiles.queueTileForDownload = (t) => { if (t.internal.hasRenderableContent && !t.traversal.inFrustum && (t.geometricError > 700 || !ready)) return; queue(t); };
+  // how much of the view is standing at the size wanted now
+  function covered() { let n = 0, ok = 0; const walk = (t) => { const v = t.traversal; if (!v || !v.used || !v.inFrustum || v.lastFrameVisited !== tiles.frameCount) return; if (v.isLeaf && !t.internal.hasUnrenderableContent) { n++; if (t.internal.loadingState === 4 || !t.internal.hasContent) ok++; return; } let any = false; for (const c of t.children) if (c.traversal?.used) { any = true; walk(c); } if (!any && t.internal.hasUnrenderableContent) n++; }; if (tiles.root) walk(tiles.root); return n ? ok / n : 0; }
+  // in view before out of view, the map of pieces before the pieces, near before far (the queue takes from the end)
+  const order = (a, b) => { const A = a.traversal, B = b.traversal; if (!A || !B) return A ? 1 : B ? -1 : 0; if (A.used !== B.used) return A.used ? 1 : -1; if (A.inFrustum !== B.inFrustum) return A.inFrustum ? 1 : -1; const u = a.internal.hasUnrenderableContent, v = b.internal.hasUnrenderableContent; if (u !== v) return u ? 1 : -1; return A.distanceFromCamera > B.distanceFromCamera ? -1 : A.distanceFromCamera < B.distanceFromCamera ? 1 : 0; };
+  tiles.downloadQueue.priorityCallback = tiles.parseQueue.priorityCallback = order;
   if (low) { mem.maxBytesSize = 230e6; mem.minBytesSize = 170e6; }
   // Street level needs many small pieces. If they do not fit in memory, ask for a slightly softer picture instead of none.
   function fit(t) {
     if (t - eased < 700) return; const s = tiles.stats;
     if (s.refused > 0 && !s.downloading && !s.parsing && ease < 6) ease *= 1.35; else if (ease > 1 && !s.refused && mem.resourceTracker.getTotalBytes() < mem.maxBytesSize * 0.45) ease = Math.max(1, ease / 1.2); else return;
-    eased = t; tiles.errorTarget = sharp * ease;
+    eased = t;
   }
   scene.add(tiles.group);
 
@@ -37,16 +50,15 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec3 uEye; varying vec3 vP;\nvoid main() {`).replace('#include <project_vertex>', `
       vec4 mvPosition = modelMatrix * vec4(transformed, 1.);
-      vec2 dA = mvPosition.xy - uAnchor.xy;
-      mvPosition.z += uAnchor.z - texture2D(uT, mvPosition.xy * uTk.xy + uTk.zw).r * 127.5 + dot(dA, dA) / 12742000.;
+      ${BEND}
       vP = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
       vec4 back = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz - uEye) * ${PUSH.toFixed(1)}, 1.);
       if (gl_Position.w > .5) gl_Position.z = back.z / back.w * gl_Position.w;`);
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uSee; uniform vec4 uAim; uniform vec3 uEye; varying vec3 vP;\nvoid main() {
       float see = uSee;
-      if (uAim.w > 0. && vP.z > 4.) { // a building between you and the spot you look at gives way (uAim: that spot, and how much)
-        vec3 d = uAim.xyz - uEye; float l = length(d), t = dot(vP - uEye, d) / (l * l), r = l * mix(.42, .16, clamp(t, 0., 1.));
-        float hole = smoothstep(1., .7, length(vP - uEye - d * t) / r) * smoothstep(.98, .86, t) * smoothstep(4., 9., vP.z);
+      if (uAim.w > 0. && vP.z > 8.) { // a building between you and the vehicle you follow gives way (uAim: where it is, and how much)
+        vec3 d = uAim.xyz - uEye; float l = length(d), t = dot(vP - uEye, d) / (l * l), r = l * mix(.2, .045, clamp(t, 0., 1.));
+        float hole = smoothstep(1., .7, length(vP - uEye - d * t) / r) * smoothstep(.98, .86, t) * smoothstep(8., 12., vP.z);
         see *= 1. - uAim.w * hole;
       }
       if (see < .99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= see) discard;`);
@@ -55,6 +67,7 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
     if (!o.material) return; const was = o.material, m = new THREE.MeshBasicMaterial({ map: was.map, side: was.side, vertexColors: was.vertexColors, color: was.color });
     m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'photo'; if (m.map) { m.map.anisotropy = low ? 2 : 8; m.map.needsUpdate = true; } o.material = m; o.frustumCulled = false; was.map = null; was.dispose();
   };
+  const ground = createPhotoGround(U, BEND); let version = 0; tiles.addEventListener('tile-visibility-change', () => version++);
   tiles.addEventListener('load-model', (e) => { e.scene.traverse(dress); map.triggerRepaint(); });
   let ready = false, dead = false, bad = 0;
   tiles.addEventListener('load-error', (e) => {
@@ -80,28 +93,36 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onReady, onE
     G.matrixAutoUpdate = false; G.matrix.copy(M.invert()).premultiply(new THREE.Matrix4().makeScale(s, s, s)).premultiply(new THREE.Matrix4().makeTranslation(x, y, 0));
     G.updateMatrixWorld(true); U.uAnchor.value.set(x, y, h, 0);
   }
-  let credits = '', first = 0;
+  function step() {
+    tiles.errorTarget = sharp * ease * PASS[pass]; tiles.errorFalloff = tiles.errorTarget * 2.2; tiles.update(); share = covered(); const idle = !(tiles.stats.downloading + tiles.stats.parsing + tiles.stats.queued);
+    if (racing && ready) pass = Math.min(pass, 1); else if (share > (ready ? 0.8 : 0.93) || (idle && share > 0.5)) { if (pass < 2) { pass++; share = 0; } } else if (ready && pass === 2 && share < 0.3) pass = 1; // flown somewhere new: rough first
+  }
+  let credits = '', first = 0, lastT = 0; const was = new THREE.Vector3();
   const layer = {
     id: 'photo', type: 'custom', renderingMode: '3d',
     render(gl, args) {
       if (dead) return; const f = sc.begin(args), c = map.transform?.center || map.getCenter(), cv = map.getCanvas();
       if (f.tunnel) return;
       anchor(c.lng, c.lat); syncCamera(f.camera.projectionMatrix, f.eye); U.uEye.value.copy(f.eye);
-      const [ax, ay] = toLocal(c.lng, c.lat), far = Math.hypot(f.eye.x - ax, f.eye.y - ay, f.eye.z); U.uAim.value.set(ax, ay, 2, Math.max(0, Math.min(1, (900 - far) / 300))); // only up close
-      tiles.setCamera(cam); tiles.setResolution(cam, cv.clientWidth, cv.clientHeight); tiles.update(); fit(performance.now());
-      if (api.shown) sc.draw(scene);
+      const now = performance.now(), dt = Math.min(0.2, (now - lastT) / 1000 || 0.016); lastT = now; const [ax, ay] = toLocal(c.lng, c.lat), D = Math.hypot(f.eye.x - ax, f.eye.y - ay, f.eye.z);
+      const o = api.follow?.(), A = U.uAim.value; if (o) { A.x = o[0]; A.y = o[1]; A.z = o[2] + 2; } A.w = Math.max(0, Math.min(1, A.w + (o && D < 900 ? dt : -dt) / 0.5));
+      racing = f.eye.distanceTo(was) / dt > Math.max(60, D * 0.9); was.copy(f.eye);
+      tiles.errorFalloffDensity = 1 / Math.max(900, D * 2.2); // the horizon may stay soft
+      tiles.setCamera(cam); tiles.setResolution(cam, cv.clientWidth, cv.clientHeight); step(); fit(now);
+      if (api.shown) { if (D < 1100) ground.refresh(sc.renderer, scene, o ? o[0] : ax, o ? o[1] : ay, version, now); sc.draw(scene); }
       const left = tiles.stats.downloading + tiles.stats.parsing + tiles.stats.queued;
-      const some = tiles.visibleTiles.size > 3 || (tiles.visibleTiles.size > 0 && tiles.stats.loaded > 40); if (some) first ||= performance.now(); // shown once nearly complete, or after a few seconds with a coarser picture that then sharpens
-      if (!ready && some && (tiles.loadProgress > 0.92 || performance.now() - first > 5000)) { ready = true; onReady(); }
+      if (!ready && share) { first ||= now; const p = pass + share; onProgress?.(Math.min(0.99, pass > 1 ? 1 : (pass * 0.45 + share * 0.45))); if (p >= 1.9 || (now - first > 9000 && tiles.visibleTiles.size > 3)) { ready = true; onReady(); } } // shown once the good pass stands; it sharpens on screen
       if (left || !ready || tiles.stats.refused) map.triggerRepaint();
       const list = tiles.getAttributions([]).filter((a) => a.type === 'string').map((a) => a.value).join('; ');
       if (list !== credits) onCredits((credits = list));
     },
   };
+  // Each look at the tree goes one size deeper, so on a slow device waiting for drawn frames would hold the loading back.
+  const pump = setInterval(() => { if (dead || (ready && !api.shown)) return; if (ready && tiles.stats.downloading + tiles.stats.parsing + tiles.stats.queued === 0) return; if (lastT && performance.now() - lastT < 4000) step(); }, 45);
   const api = {
-    layer, shown: false, tiles, uniforms: U, get ready() { return ready; }, get stats() { return { ...tiles.stats, tiles: tiles.visibleTiles.size, progress: tiles.loadProgress, at: [...at], ground: U.uAnchor.value.z, ease, mb: Math.round(mem.resourceTracker.getTotalBytes() / 1e6) }; },
+    layer, shown: false, follow: null, ground, tiles, uniforms: U, get ready() { return ready; }, get dead() { return dead; }, get stats() { return { ...tiles.stats, tiles: tiles.visibleTiles.size, progress: tiles.loadProgress, at: [...at], ground: U.uAnchor.value.z, ease, pass, share, mb: Math.round(mem.resourceTracker.getTotalBytes() / 1e6) }; },
     setSee(v) { U.uSee.value = v; map.triggerRepaint(); },
-    dispose() { dead = true; if (map.getLayer('photo')) map.removeLayer('photo'); tiles.dispose(); draco.dispose(); T.texture.dispose(); },
+    dispose() { dead = true; clearInterval(pump); ground.dispose(); if (map.getLayer('photo')) map.removeLayer('photo'); tiles.dispose(); draco.dispose(); T.texture.dispose(); },
   };
   return api;
 }

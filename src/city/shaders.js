@@ -45,7 +45,7 @@ uniform float uOpacity; uniform vec4 uAim;
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 void main(){
   if(uAim.w>0.&&vW.z>3.){ // a building between you and the train or bus you follow gives way
-    vec3 d=uAim.xyz-uEye; float l=length(d), t=dot(vW-uEye,d)/(l*l), r=l*mix(.27,.10,clamp(t,0.,1.));
+    vec3 d=uAim.xyz-uEye; float l=length(d), t=dot(vW-uEye,d)/(l*l), r=l*mix(.22,.045,clamp(t,0.,1.));
     float hole=uAim.w*smoothstep(1.,.72,length(vW-uEye-d*t)/r)*smoothstep(.985,.9,t);
     if(hole>.01&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<hole) discard; }
   float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);

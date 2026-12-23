@@ -14,7 +14,8 @@ export class Buses {
         const f = [], ll = []; let X = 0, Y = 0;
         for (let i = 0; i < q.p.length; i += 2) { X += q.p[i]; Y += q.p[i + 1]; const c = [X / 1e5, Y / 1e5]; ll.push(c); f.push(...toLocal(...c)); }
         const d = [0]; for (let i = 2; i < f.length; i += 2) d.push(d[d.length - 1] + Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]));
-        return { d: q.d, h: q.h, s: q.s, f, len: d, ll, near: this.stopsOf?.(id) };
+        const lane = new Float32Array(q.r?.length || 1).fill(3.2); if (q.r) { let v = 0; for (let i = 0; i < q.r.length; i++) lane[i] = (v += q.r[i]) / 10; } // baked by scripts/build_bus_lanes.py
+        return { lane, d: q.d, h: q.h, s: q.s, f, len: d, ll, near: this.stopsOf?.(id) };
       }); return e.list;
     }).catch(() => (e.list = []));
     return e;
@@ -56,6 +57,24 @@ export class Buses {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L[m] <= d) lo = m; else hi = m - 1; }
     const u = (d - L[lo]) / (L[lo + 1] - L[lo] || 1), i = lo * 2; o[0] = s.f[i] + (s.f[i + 2] - s.f[i]) * u; o[1] = s.f[i + 1] + (s.f[i + 3] - s.f[i + 1]) * u; return o;
   }
+  // a point of the bus's own wheel track: corners are rounded, the lane is the real one, and it swings to the kerb around a stop
+  wheel(b, s, d, o) {
+    const p = this.at(s, d - 4, (this._a ||= [0, 0])), q = this.at(s, d + 4, (this._b ||= [0, 0])), m = this.at(s, d, (this._c ||= [0, 0])); let dx = q[0] - p[0], dy = q[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const u = Math.max(0, Math.min(s.lane.length - 1.001, d / 25)), i = Math.floor(u); let r = s.lane.length > 1 ? s.lane[i] + (s.lane[i + 1] - s.lane[i]) * (u - i) : s.lane[0], k = 0;
+    const st = this.stopsOn(s); if (b.nx > 0) k = 1 - (d - st[b.nx - 1]) / 26; if (b.nx < st.length) k = Math.max(k, 1 - (st[b.nx] - d) / 34); k = Math.max(0, Math.min(1, k * 1.25)); r += 2 * k * k * (3 - 2 * k);
+    o[0] = (p[0] + q[0]) / 4 + m[0] / 2 + dy * r; o[1] = (p[1] + q[1]) / 4 + m[1] / 2 - dx * r; return o;
+  }
+  // how sharply the road bends just ahead (radians)
+  bend(s, d) { const A = this.at(s, d - 2, (this._a ||= [0, 0])), B = this.at(s, d + 4, (this._b ||= [0, 0])), C = this.at(s, d + 12, (this._c ||= [0, 0])), D = this.at(s, d + 18, (this._d ||= [0, 0])); const a = Math.atan2(B[1] - A[1], B[0] - A[0]), b = Math.atan2(D[1] - C[1], D[0] - C[0]); return Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); }
+  // free road up to the next bus in front, in metres
+  room(b, now) {
+    if (now - (this._gt || 0) > 0.4 || now < this._gt) { this._gt = now; const g = (this._grid = new Map()); for (const o of this.map.values()) { if (!o.on) continue; const k = Math.floor(o.x / 40) * 4099 + Math.floor(o.y / 40); const l = g.get(k); l ? l.push(o) : g.set(k, [o]); } }
+    let best = 99; const c = Math.cos(b.h), s = Math.sin(b.h), I = Math.floor(b.x / 40), J = Math.floor(b.y / 40);
+    for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const o of this._grid.get(i * 4099 + j) || []) {
+      if (o === b) continue; const dx = o.x - b.x, dy = o.y - b.y, f = dx * c + dy * s, l = Math.abs(dy * c - dx * s); if (l > 2.3 || Math.cos(o.h - b.h) < 0.7 || f < -0.5 || f > 45 || (f < 0.5 && o.id > b.id)) continue; if (f < best) best = f;
+    }
+    return best;
+  }
   // where the stops of a route lie along one of its shapes, in metres
   stopsOn(s) {
     if (s.st) return s.st; const o = []; for (const q of s.near || []) { const h = this.along(s, q[0], q[1], 22); if (h != null) o.push(h); } o.sort((a, b) => a - b); return (s.st = o.filter((v, i) => !i || v - o[i - 1] > 25));
@@ -76,15 +95,17 @@ export class Buses {
           const e = d - b.sd; let to = Math.max(0, Math.min(16, b.speed * 1.25 + e / 7)); if (b.speed < 0.5 && e < 12) to = Math.min(to, Math.max(0, e / 3));
           const st = this.stopsOn(s); if (b.nx == null || st[b.nx] < b.sd - 2) { let i = 0; while (i < st.length && st[i] < b.sd + 6) i++; b.nx = i; }
           const gap = st[b.nx] - b.sd; if (gap < 90 && e < 110) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
+          const bd = v > 2.5 || to > 3 ? this.bend(s, b.sd) : 0; if (bd > 0.35) to = Math.min(to, Math.max(3.4, 9.5 - bd * 5)); // slow for the corner
+          const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 25) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm)); // and behind another bus
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
         }
         b.vis = v; b.sd = Math.min(max, b.sd + v * dt);
-        b.ss = s; const p = this.at(s, b.sd, (b._p ||= [0, 0])), q = this.at(s, Math.min(max, b.sd + 5), (b._q ||= [0, 0])), r = this.at(s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
-        th = Math.atan2(q[1] - p[1], q[0] - p[0]); thr = Math.atan2(p[1] - r[1], p[0] - r[0]);
-        tx = p[0] + Math.sin(th) * 3.2; ty = p[1] - Math.cos(th) * 3.2; // right-hand lane
+        b.ss = s; b.nx ??= this.stopsOn(s).filter((h) => h < b.sd + 6).length;
+        const p = this.wheel(b, s, Math.min(max, b.sd + 3.1), (b._p ||= [0, 0])), q = this.wheel(b, s, Math.max(0, b.sd - 3.1), (b._q ||= [0, 0])), r = this.wheel(b, s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
+        th = Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5 ? Math.atan2(p[1] - q[1], p[0] - q[0]) : b.h; thr = Math.hypot(q[0] - r[0], q[1] - r[1]) > 0.5 ? Math.atan2(q[1] - r[1], q[0] - r[0]) : th; tx = (p[0] + q[0]) / 2; ty = (p[1] + q[1]) / 2;
         // whatever is left of a correction glides away instead of showing as a jump
-        const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > 3 + 24 * dt) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 400 || !b.shown) b.ox = b.oy = 0; }
-        const q9 = Math.exp(-dt / 2.2); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
+        const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > 3 + 24 * dt) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 140 || !b.shown) b.ox = b.oy = 0; }
+        const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (11 * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
     if (th == null) {
@@ -92,6 +113,6 @@ export class Buses {
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
     const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;
-    b.h = turn(b.h, th, Math.min(1, dt * 4)); b.hr = turn(b.hr ?? b.h, thr ?? th, Math.min(1, dt * 3));
+    b.h = turn(b.h, th, Math.min(1, dt * (b.on ? 9 : 4))); b.hr = turn(b.hr ?? b.h, thr ?? th, Math.min(1, dt * (b.on ? 8 : 3)));
   }
 }

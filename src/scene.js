@@ -49,7 +49,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     }
     return { camera, eye, tunnel: !!o?.clear };
   }
-  const api = { override: null, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  const api = { override: null, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
   return api;
 }
 

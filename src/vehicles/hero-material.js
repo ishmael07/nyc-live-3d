@@ -114,8 +114,8 @@ void main() {
     float dirt = 0.035 + 0.10 * smoothstep(0.45, 0.9, nz.g) + 0.05 * smoothstep(0.75, 0.95, texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * vec2(1.7, 0.2)).b);
     if (hs.x > 0.0) dirt += smoothstep(0.10, 0.0, -sdRR(uv, hs, 0.07)) * 0.10;
     vec3 lit = (Sun * max(dot(n, uSunDir), 0.0) + Sky) / PI + Night * 0.05;
-    vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * 0.55 + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
-    float tint = vCol.r * mix(0.64, 1.0, Night), al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
+    vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * mix(0.55, 0.22, uBus) + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
+    float tint = vCol.r * mix(0.64, 1.0, Night); if (uBus < 0.5) tint *= vL.x > uXin.y - 0.05 ? 0.42 : 1.0; else if (abs(dot(n, vF.xyz)) < 0.6) tint *= mix(0.55, 0.85, Night); /* dark cab; tinted bus windows */ float al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
     c += vec3(0.010, 0.013, 0.012) * (1.0 - tint);
     c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * 0.05 * (0.75 + 0.25 * sin(uTime * 5.0));
     gl_FragColor = vec4(c, clamp(al, 0.0, 1.0));
@@ -131,7 +131,13 @@ void main() {
   if (m == ${M.STEEL} || m == ${M.RSTEEL} || m == ${M.FLUTE} || m == ${H.DOOR}) {
     metal = 1.0; ro = 0.34 + 0.06 * nzA.g; aniso = 1.0; spec = 0.0;
     float pan = floor((vL.x + 40.0) / 2.21 + 0.5), ph = h1(pan + floor((vL.z - uIn.y) / 0.70) * 13.0); col *= 0.965 + 0.05 * ph + 0.11 * (nzC.r - 0.5) * (1.0 - smoothstep(0.004, 0.02, fwidth(vL.z)));
-    if (m == ${M.STEEL} && !inside) { float sx = (fract((vL.x + 40.0) / 2.21 + 0.5) - 0.5) * 2.21; groove = line(sx, 0.0025) * side; }
+    if (m == ${M.STEEL} && !inside) { float sx = (fract((vL.x + 40.0) / 2.21 + 0.5) - 0.5) * 2.21; groove = line(sx, 0.0025) * side;
+      float px = fwidth(vL.z) + fwidth(vL.x), near = 1.0 - smoothstep(0.004, 0.010, px); // spot welds along the seams
+      if (side > 0.5 && near > 0.0) { vec2 g = vec2(abs(sx) - 0.024, (fract(vL.z / 0.05) - 0.5) * 0.05); float dd = length(g); n = normalize(n + (fwd * sign(sx) * g.x + up * g.y) * 26.0 * smoothstep(0.0075, 0.003, dd) * near); col *= 1.0 - 0.10 * smoothstep(0.0075, 0.005, dd) * near; }
+      if (side > 0.5) for (int i = 0; i < 16; i++) { if (i >= uHoleN) break; vec4 h = uHoles[i]; vec2 c = 0.5 * (h.xz + h.yw), z = 0.5 * (h.yw - h.xz); if (z.x < 0.36 || h.z < uIn.y + 0.45) continue; // polished frame around each window
+        float d = sdRR(vL.xz - c, z + 0.062, 0.13); if (d > 0.012 || d < -0.075) continue; float in1 = smoothstep(px, -px, d), rise = smoothstep(-0.052, -0.004, d); vec2 dir = normalize(vL.xz - c); ro = mix(ro, 0.20, in1); aniso = mix(aniso, 0.0, in1); col *= 1.0 + 0.10 * in1;
+        n = normalize(n + (fwd * dir.x + up * dir.y) * (0.55 * smoothstep(0.35, 1.0, rise) - 0.35 * smoothstep(0.3, 0.0, rise)) * in1); groove = max(groove * (1.0 - in1), max(line(d, 0.0025), line(d + 0.055, 0.003) * 0.8)); }
+    }
     vec2 w = vec2(texture2D(uNoise, vec2(vL.x * 0.11, vL.z * 0.21) + ph).g, texture2D(uNoise, vec2(vL.x * 0.13 + 0.5, vL.z * 0.17) + ph).g) - 0.5; // oil canning of thin sheet
     n = normalize(n + (fwd * w.x + up * w.y) * (m == ${H.DOOR} ? 0.010 : 0.016));
     if (m == ${M.FLUTE}) { float f = vL.z / 0.052, wf = fwidth(f), k = 1.0 - smoothstep(0.25, 0.7, wf), a = f * 2.0 * PI; n = normalize(n + up * 0.75 * sin(a) * k); ao *= 1.0 - k * 0.42 * smoothstep(0.35, 1.0, cos(a)); dirtK = 0.5; }

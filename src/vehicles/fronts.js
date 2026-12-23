@@ -27,7 +27,7 @@ export const FRONT_GLSL = /* glsl */`
 float halfPlane(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return d.x * (p.y - a.y) - d.y * (p.x - a.x); } // positive on the left of a -> b
 vec4 frontPaint(vec2 p, float hw, int face, vec3 silver, out float ro, out float groove) {
   float a = abs(p.x), aa = fwidth(p.y) + fwidth(p.x) + 1e-5; ro = 0.34; groove = 0.0;
-  vec3 blk = vec3(0.0055), grey = lin(vec3(0.77, 0.785, 0.80)); // moulded front, painted silver
+  vec3 blk = vec3(0.0055), grey = lin(vec3(0.84, 0.85, 0.86)); // moulded front, painted silver
   #define IN(d) smoothstep(aa, -aa, d)
   if (face == 6) { // R211: blue, with a white edge that widens into the lower corners, slanted lamp bands
     vec3 c = lin(vec3(0.095, 0.245, 0.60)); ro = 0.20; vec2 q = vec2(a, p.y);
@@ -42,7 +42,7 @@ vec4 frontPaint(vec2 p, float hw, int face, vec3 silver, out float ro, out float
   }
   if (face == 1 || face == 3) { // R143, R160, R179: black shield around a steel door
     float fr = max(a - 0.475, p.y - 2.06), dr = max(a - 0.365, p.y - 1.965); vec2 q = p - vec2(0.0, 1.66);
-    float d = p.y > 1.9 ? a - (hw + 1.0) : sdRR(q, vec2(hw - 0.085, 1.36), 0.24), k = IN(max(d, -fr)), s = IN(dr);
+    float d = p.y > 1.9 ? a - (hw + 1.0) : sdRR(q, vec2(hw - 0.115 - 0.05 * smoothstep(1.2, 0.35, p.y), 1.36), 0.34), k = IN(max(d, -fr)), s = IN(dr);
     vec3 c = mix(grey, blk, k); c = mix(c, silver, s); ro = mix(mix(0.32, 0.09, k), 0.36, s);
     float ledge = line(p.y - 0.115 - 0.04 * smoothstep(hw - 0.35, hw - 0.1, a), 0.010) * step(0.52, a) * step(a, hw - 0.10);
     c *= 1.0 - 0.45 * step(0.52, a) * step(a, hw - 0.10) * smoothstep(0.11, 0.06, p.y) * (1.0 - s);

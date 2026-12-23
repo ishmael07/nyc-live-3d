@@ -1,5 +1,5 @@
 // Live sound: the nearest trains and buses, the space around you, and the announcements. Off until the listener asks for it.
-import dspUrl from './dsp.js?url';
+import dspSource from './dsp.js?raw';
 import { slug } from './slug.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
 const driveOf = (c) => (c === 'R142' ? 'onix' : /^R160/.test(c) ? 'r160' : /^R211/.test(c) ? 'r211' : isNew(c) ? 'mitrac' : 'dc');
@@ -8,15 +8,33 @@ const KIND = { 1: 'local', 2: 'express', 3: 'express', 4: 'express', 5: 'express
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busModel, stopById, base }) {
-  let ctx = null, on = false, ready = false, starting = null, out, veh, wet, amb, room, chain, streets = null; const V = new Map(), clips = new Map();
+  let ctx = null, own = null, on = false, ready = false, starting = null, out, veh, wet, amb, room, chain, streets = null; const V = new Map(), clips = new Map();
   const noise = (sec, f) => { const b = ctx.createBuffer(2, sec * ctx.sampleRate, ctx.sampleRate); for (let c = 0; c < 2; c++) f(b.getChannelData(c), c); return b; };
   const loop = (buf, dest) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g).connect(dest); s.start(0, Math.random() * 5); return g.gain; };
   const bq = (type, f, q = 0.7, gain = 0) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.gain.value = gain; return n; };
 
+  // Browsers may refuse to start the speakers, or stop them later (a phone call, other headphones): ask again, and again at the next tap.
+  function wake() { if (ctx && ctx.state !== 'running') try { ctx.resume()?.catch?.(() => {}); } catch { /* the next tap tries again */ } }
+  for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => { if (on) wake(); }, { capture: true, passive: true });
+  const heard = async (ms) => { for (let i = 0; i < ms / 50 && ctx.state !== 'running'; i++) await new Promise((y) => setTimeout(y, 50)); return ctx.state === 'running'; };
+  // one vehicle's synthesizer: on the audio thread, or on the page where there is none
+  function synth(type) {
+    if (!own) { const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [1] }); return { n, post: (m) => n.port.postMessage(m) }; }
+    const p = new own.TYPES[type](), n = ctx.createScriptProcessor(2048, 1, 1), part = new Float32Array(128); n.onaudioprocess = (e) => { const o = e.outputBuffer.getChannelData(0); for (let i = 0; i < o.length; i += 128) { p.process(null, [[part]]); o.set(part, i); } };
+    return { n, post: (m) => p.port.onmessage({ data: m }) };
+  }
+
   async function build() {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC || !window.AudioWorkletNode) throw new Error('no audio');
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('it has no Web Audio');
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
-    ctx = new AC({ latencyHint: 'interactive' }); ctx.resume(); await ctx.audioWorklet.addModule(dspUrl);
+    if (!ctx || ctx.state === 'closed') { try { ctx = new AC({ latencyHint: 'interactive' }); } catch { ctx = new AC(); } } wake();
+    // The synthesizer travels inside this file, so nothing separate can be blocked or go missing. No audio thread: it runs on the page.
+    own = null;
+    try {
+      if (!window.AudioWorkletNode || !ctx.audioWorklet) throw new Error('no audio thread');
+      const url = URL.createObjectURL(new Blob([dspSource], { type: 'text/javascript' }));
+      try { await Promise.race([ctx.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('audio thread did not answer')), 5000))]); } finally { URL.revokeObjectURL(url); }
+    } catch (e) { console.warn('Sound runs on the page:', e?.message); own = await import('./dsp.js'); own.setRate(ctx.sampleRate); }
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = 0.004; lim.release.value = 0.18;
     out = ctx.createGain(); out.gain.value = 0; out.connect(lim).connect(ctx.destination);
     // the ring of a tiled station or tunnel
@@ -69,9 +87,9 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
 
   // ------------------------------------------------------------------ vehicles
   function voice(key, type, init) {
-    const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [1] }), lp = bq('lowpass', 16000, 0.5), g = ctx.createGain(), p = ctx.createStereoPanner?.(), s = ctx.createGain(); g.gain.value = 0; s.gain.value = 0;
-    n.connect(lp).connect(g); (p ? g.connect(p) : g).connect(veh); g.connect(s).connect(wet); n.port.postMessage(init);
-    const v = { key, post: (m) => n.port.postMessage(m), set(gain, pan, cut, send, t) { const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { n.port.postMessage({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
+    const { n, post } = synth(type), lp = bq('lowpass', 16000, 0.5), g = ctx.createGain(), p = ctx.createStereoPanner?.(), s = ctx.createGain(); g.gain.value = 0; s.gain.value = 0;
+    n.connect(lp).connect(g); (p ? g.connect(p) : g).connect(veh); g.connect(s).connect(wet); post(init);
+    const v = { key, post, set(gain, pan, cut, send, t) { const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { post({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
     V.set(key, v); return v;
   }
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
@@ -90,7 +108,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     }
     cand.sort((a, b) => b.g + (V.has(b.k) ? 0.01 : 0) - a.g - (V.has(a.k) ? 0.01 : 0)); let nt = 0, nb = 0; const keep = new Set();
     for (const o of cand) {
-      if (o.g < 0.012 || (o.t ? nt >= 4 : nb >= 4)) continue; o.t ? nt++ : nb++; keep.add(o.k); let v = V.get(o.k); const hd = Math.hypot(o.dx, o.dy) || 1, pan = clamp(((o.dx * rx + o.dy * ry) / hd) * Math.min(1, hd / 14) * 0.85, -1, 1), dop = v?.d != null && !o.me ? clamp(1 - (o.d - v.d) / Math.max(dt, 0.02) / 343, 0.92, 1.08) : 1;
+      if (o.g < 0.012 || (o.t ? nt >= (own ? 1 : 4) : nb >= (own ? 1 : 4))) continue; o.t ? nt++ : nb++; keep.add(o.k); let v = V.get(o.k); const hd = Math.hypot(o.dx, o.dy) || 1, pan = clamp(((o.dx * rx + o.dy * ry) / hd) * Math.min(1, hd / 14) * 0.85, -1, 1), dop = v?.d != null && !o.me ? clamp(1 - (o.d - v.d) / Math.max(dt, 0.02) / 343, 0.92, 1.08) : 1;
       if (o.t) {
         const t = o.t; if (!v) { const cl = fleetOf(t).cls; v = voice(o.k, 'nyc-train', { drive: driveOf(cl), len: lenOf(t) / fleetOf(t).cars }); v.v = t.speed; v.a = 0; v.h = t.heading; v.nw = isNew(cl); v.cv = 0; v.dr = t.door || 0; v.mv = t.speed > 0.3; }
         const sp = Math.max(0, t.speed || 0), k = 1 - Math.exp(-dt / 0.35); v.a += ((sp - v.v) / Math.max(dt, 0.02) - v.a) * k; v.v = sp; const dh = Math.abs(Math.atan2(Math.sin(t.heading - v.h), Math.cos(t.heading - v.h))) / Math.max(dt, 0.02) / Math.max(sp, 1); v.h = t.heading; v.cv += (clamp((dh - 0.0035) / 0.007, 0, 1) - v.cv) * k;
@@ -111,10 +129,14 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     const city = tunnel ? 0 : R ? 0.34 : clamp((zoom - 11.5) / 6, 0.05, 1) * 0.42; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
     const talk = fid && live.trains.get(fid); if (talk?.path) onboard(talk, now); else { if (brd) hush(); brd = null; } if (R?.stop) platform(R.stop, now); else { if (plt) hush(); plt = null; } if (bid && bus.map.get(bid)) busSay(bus.map.get(bid)); else { if (bz) hush(); bz = null; }
   }
+  // the two notes of closing doors: tells the listener at once that sound works
+  function hello() { const c = ctx.currentTime + 0.05; [[554.4, 0], [440, 0.42]].forEach(([f, d]) => { for (const [k, a, l] of [[1, 0.13, 0.62], [2, 0.04, 0.35], [3.01, 0.022, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, c + d); g.gain.linearRampToValueAtTime(a, c + d + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, c + d + l * 4); o.connect(g).connect(out); o.start(c + d); o.stop(c + d + l * 4); } }); }
+  /** Returns true once it can be heard, false while the device still holds the sound back (the next tap starts it). */
   async function set(v) {
-    on = v; if (v) { try { await (starting ||= build()); } catch (e) { on = false; starting = null; throw e; } if (!on) return; await ctx.resume(); out.gain.setTargetAtTime(0.95, ctx.currentTime, 0.15); }
-    else if (ctx) { hush(); out.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { if (!on) { for (const x of V.values()) x.end(); V.clear(); ctx.suspend(); } }, 300); }
+    on = v; if (v) { if (ctx) wake(); try { await (starting ||= build()); } catch (e) { on = false; starting = null; throw e; } if (!on) return false; wake(); const ok = await heard(3000); if (!on) return false; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1.7, ctx.currentTime, 0.1); if (ok) hello(); return ok; }
+    if (ctx && ready) { hush(); out.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { if (!on) { for (const x of V.values()) x.end(); V.clear(); ctx.suspend(); } }, 300); }
+    return false;
   }
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); });
-  return { frame, set, get on() { return on; }, get debug() { return { state: ctx?.state, voices: [...V.keys()], queue: q.length, playing }; } };
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) wake(); });
+  return { frame, set, get on() { return on; }, get debug() { return { state: ctx?.state, thread: own ? 'page' : 'audio', voices: [...V.keys()], queue: q.length, playing }; } };
 }
