@@ -138,7 +138,7 @@ async function boot() {
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
       }
-      env.ghostOpen = ug || !!real?.shown; env.ghost = real?.shown && !ug ? 0.3 : 0.86; // a faint trace under the photographed streets, not a train in the air
+      env.ghostOpen = ug || !!real?.shown; env.ghost = real?.shown && !ug ? (app.following?.type === 'train' ? 0.3 : 0.07) : 0.86; // hardly a trace under the photographed streets unless you follow one
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
       { const o = !riding && app.following && zoom > 14.5 ? app.object(app.following) : null; buildings.setAim(o && (o.pos || [o.x, o.y, 0]), dt); }
       if (sound?.on) { const c = map.getCenter(); sound.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom, toLocal(c.lng, c.lat)); }
