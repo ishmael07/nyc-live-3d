@@ -34,7 +34,7 @@ export function signsOf(s, letters, out, ox, oy) {
   const push = (x, y, z, dx, dy, w, h, board, style, ink, lit, L, fill = 0.62) => { if (!L) { if (style < 3.5) out.push(x, y, z, 0, dx, dy, w, h, ...board, style, ...ink, lit, 0, 0, 0, 0); return; } const k = min((h * fill) / L.h, (w * 0.88) / L.w), uw = w / k / 512, uh = h / k / 64; out.push(x, y, z, 0, dx, dy, w, h, ...board, style, ...ink, lit, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh, ); };
   const r = R(), L = letters.get(s.text, face), long = s.text.length > 13, bw = s.w * (long || R() < 0.45 ? 0.98 : 0.72), y0 = s.y0 + 0.1, X = s.x + ox, Y = s.y + oy, lit = s.lit ? 1 : 0;
   if (s.fascia > 0.4) {
-    if (s.style === 0) push(X + nx * 0.05, Y + ny * 0.05, y0, s.tx, s.ty, s.w, hc, tint, R() < 0.5 ? 0 : 1, rgb(dim ? INK.light[floor(R() * 5)] : INK.dark[floor(R() * 5)]), lit, L, 0.56);
+    if (s.style === 0) push(X + nx * 0.05, Y + ny * 0.05, y0, s.tx, s.ty, s.w, hc, tint, s.goose ? 0.3 : R() < 0.5 ? 0 : 1, rgb(dim ? INK.light[floor(R() * 5)] : INK.dark[floor(R() * 5)]), lit, L, 0.56);
     else if (r < 0.3) { const pale = R() < 0.55, b = rgb(pale ? '#ece7da' : ['#8d1b1b', '#173f8a', '#0f5a3c', '#d9a21b', '#22242a'][floor(R() * 5)]); push(X + nx * 0.02, Y + ny * 0.02, y0, s.tx, s.ty, bw, hc, b, 2, rgb(pale ? ['#a3161a', '#16315f', '#12181c', '#0c4a35'][floor(R() * 4)] : '#fff8e8'), lit, L, 0.66); }
     else if (r < 0.68) push(X + nx * 0.02, Y + ny * 0.02, y0, s.tx, s.ty, s.w, hc, un(s.tint), 1, rgb(dim ? ['#f4efe2', '#d8b25a', '#ffffff', '#c9ced0'][floor(R() * 4)] : '#1b1b1c'), lit, L, 0.6); else push(X + nx * 0.06, Y + ny * 0.06, y0, s.tx, s.ty, s.w, hc, tint, 4, rgb(R() < 0.6 ? '#17181a' : '#caa24e'), lit, L, 0.62);
   }
