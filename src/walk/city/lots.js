@@ -1,7 +1,7 @@
 // What a house can only know from its neighbours: whether a one-storey store belongs to a housing estate, how much room there is beside a cottage, which garage in a back yard needs a driveway.
 // Runs once over the records of a tile, right after they are read. Pure; metres of the tile.
 import { TYPES } from './grammar.js';
-const { max, min, abs, hypot, floor } = Math, T = Object.fromEntries(TYPES.map((t, i) => [t, i])), GRID = 24;
+const { max, min, abs, hypot, floor, sin, cos } = Math, T = Object.fromEntries(TYPES.map((t, i) => [t, i])), GRID = 24;
 export function inside(ring, x, y) { let o = false; const n = ring.length; for (let i = 0, j = n - 2; i < n; j = i, i += 2) if (ring[i + 1] > y !== ring[j + 1] > y && x < ((ring[j] - ring[i]) * (y - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) o = !o; return o; }
 /** A side of the outline: its ends, length and the direction out of the house. */
 const side = (r, k) => { const n = r.length / 2, m = (k + 1) % n, ax = r[k * 2], ay = r[k * 2 + 1], bx = r[m * 2], by = r[m * 2 + 1], L = hypot(bx - ax, by - ay) || 1; return { ax, ay, bx, by, L, tx: (bx - ax) / L, ty: (by - ay) / L, nx: (by - ay) / L, ny: (ax - bx) / L }; };
@@ -19,6 +19,10 @@ export function relate(list) {
   const round = (q, r) => { const s = new Set(); for (let i = floor((q[0] - r) / GRID); i <= floor((q[2] + r) / GRID); i++) for (let j = floor((q[1] - r) / GRID); j <= floor((q[3] + r) / GRID); j++) for (const n of cells.get(key(i, j)) || []) { const p = boxes[n]; if (p[0] < q[2] + r && p[2] > q[0] - r && p[1] < q[3] + r && p[3] > q[1] - r) s.add(n); } return s; };
   // ---- houses that the old city was to keep by mistake stand again, and the walls beside them learn how low they are
   list.forEach((b, me) => { if (!(b.flags & 0x4000) || !wronglyKept(b)) return; b.flags &= ~0x4000; for (const n of round(boxes[me], 1)) { const q = list[n]; if (n === me) continue; for (const [e, s] of sides(q)) if (q.kinds[e] === 1 || q.kinds[e] === 2) for (const t of [0.12, 0.5, 0.88]) if (inside(b.rings[0], s.ax + s.tx * s.L * t + s.nx * 0.45, s.ay + s.ty * s.L * t + s.ny * 0.45)) { if (b.H < q.H - 0.4 && (q.kinds[e] === 1 || b.H < q.lows[e])) { q.kinds[e] = 2; q.lows[e] = b.H; } break; } } });
+  // ---- records know a neighbour by its main roof only; where its upper storeys stand right behind the wall, the wall is hidden as far up as they go
+  /** Height of house q over a point next to its edge. */
+  const over = (q, x, y) => { let z = q.H, top = q.H; if (q.solid?.tiers.length) { const c = cos(q.solid.ang), s = sin(q.solid.ang), dx = x - q.rings[0][0], dy = y - q.rings[0][1], u = dx * c + dy * s, v = dy * c - dx * s; for (const t of q.solid.tiers) { z += t.dz; if (t.polys.some((p) => inside(p[0].pts, u, v) && !p.slice(1).some((h) => inside(h.pts, u, v)))) top = z; } } return top; };
+  list.forEach((b, me) => { if (!b.rings.length || !b.kinds.includes(2)) return; let full = b.H; for (const t of b.solid?.tiers || []) full += t.dz; for (const [e, s] of sides(b)) if (b.kinds[e] === 2) { let z = 1e9; for (const t of [0.15, 0.5, 0.85]) { const x = s.ax + s.tx * s.L * t + s.nx * 0.7, y = s.ay + s.ty * s.L * t + s.ny * 0.7, n = at(x, y, me); z = min(z, n < 0 || list[n].flags & 0xc000 ? 0 : over(list[n], x, y)); } if (z > b.lows[e] + 0.5) { b.lows[e] = z; if (z > full - 0.6) b.kinds[e] = 1; } } });
   const estates = list.map((b, n) => (b.type === T.HSP ? n : -1)).filter((n) => n >= 0), garages = [];
   list.forEach((b, me) => {
     if (!b.rings.length || b.rings[0].length < 6) return; const q = boxes[me], small = COTTAGE.has(b.type);

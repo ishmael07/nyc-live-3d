@@ -17,7 +17,7 @@ export class Buf {
   done(T = this.a.constructor) { STORE[this.key] = this.a; const o = new T(this.n); o.set(this.a.subarray(0, this.n)); return o; }
 }
 /** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; dense = a side with a window in every column; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
-export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, dense: 64, keep: 128, door: 256, cornice: 4096, lit: 8192, stack: 16384 };
+export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, dense: 64, keep: 128, door: 256, cornice: 4096, lit: 8192, stack: 16384 }; // stack: not made of what the house is made of (chimney of a wooden house, driveway)
 
 const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */

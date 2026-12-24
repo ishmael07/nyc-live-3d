@@ -19,6 +19,10 @@ test('a housing estate has windows on every side, also above a low neighbour, an
   const bare = plan({ ...store, names: [], shops: 2 }, 0, 0, 46); assert.ok(!bare.shop, 'no name, no shop');
 });
 test('old row houses keep their party walls without windows', () => { let n = 0; for (let i = 0; i < 60; i++) { const h = plan(house({ bin: 1000100 + i, type: T('NGQ'), floors: 4, H: 14, kinds: [2, 3, 1, 0], lows: [6, 0, 0, 0], room: undefined }), 0, 0, 46); if (h.walls[0].face) n++; } assert.ok(n < 15, `${n} of 60`); });
+test('a wall behind the upper storeys of its neighbour is hidden, one above the low part is not', () => {
+  const tier = (x0, x1) => ({ ang: 0, parapet: 0, wings: [], objects: [], tiers: [{ dz: 15, parapet: 0, polys: [[{ pts: Float64Array.of(x0, 0, x0, -12, x1, -12, x1, 0), on: [-1, -1, -1, -1] }]] }] }), pair = (x0, x1) => { const a = house({ bin: 1000001, type: T('TNL'), H: 15, floors: 5, kinds: [2, 3, 0, 0], lows: [4, 0, 0, 0] }), b = house({ bin: 1000002, type: T('WBA'), H: 4, floors: 6, rings: [box(9.9, 20, 10, 12)], solid: tier(x0, x1) }); relate([a, b]); return a; };
+  assert.deepEqual([pair(0, 10).kinds[0], pair(0, 10).lows[0]], [1, 19]); assert.deepEqual([pair(0, 6).kinds[0], pair(0, 6).lows[0]], [2, 4]);
+});
 test('a cottage gets a pitched roof whose ridge is the height in the record, and keeps its door and windows below it', () => {
   let roofs = 0, porches = 0, garages = 0; for (let i = 0; i < 300; i++) for (const [H, floors] of [[4.6, 1], [5.4, 1], [6.6, 2], [8, 2]]) {
     const b = house({ bin: 5000000 + i, H, floors, rise: (i % 5) * 0.25, year: 1905 + (i % 8) * 10, room: [2.5, 3] }), p = pitched(b, 'FRM', 90); if (p !== b) { roofs++; const [x0, y0, x1, y1] = p.solid.wings[0].box; let ridge = 0; for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 20) for (let y = y0; y <= y1 + 0.01; y += (y1 - y0) / 20) ridge = Math.max(ridge, Math.min(...p.solid.wings[0].planes.map((q) => q[0] * x + q[1] * y + q[2]))); assert.ok(Math.abs(ridge - H) < 0.15, `ridge ${ridge} instead of ${H}`); }

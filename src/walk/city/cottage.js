@@ -3,7 +3,7 @@ import earcut from 'earcut';
 import { rnd } from './grammar.js';
 import { SLOT } from './parts.js';
 import { inside } from './lots.js';
-const { max, min, abs, hypot, round, sin, cos, tan, atan2, PI, floor } = Math, KEEP = 128;
+const { max, min, abs, hypot, round, sin, cos, tan, atan2, PI, floor } = Math, KEEP = 128, OTHER = 16384; // flags of the flat walls, see FAR in walls.js
 export const SMALL = /^(FRM|BRH|INF|RWB)$/;
 
 /** A likely pitched roof for a detached house whose roof nobody has measured: the height in the record is that of the ridge. Same rules as rules.pitched in scripts/solids. Gives the record back as it was where a flat roof is right. */
@@ -54,8 +54,8 @@ export function porch(M, h, w, p) {
 }
 /** Strip of concrete from a garage door to the street, in flags of three metres. */
 export function driveway(M, h, w, x, wide, from, len) {
-  const nx = w.ty, ny = -w.tx, z = 0.045, P = (u, v) => [w.ax + w.tx * u + nx * v, w.ay + w.ty * u + ny * v], a = x - wide / 2, b = x + wide / 2, A = P(a, from), B = P(b, from), C = P(b, from + len), D = P(a, from + len); M.use(1); M.poly([[...D, z], [...C, z], [...B, z], [...A, z]], SLOT.step, h.row);
-  for (const [p, q] of [[D, C], [C, B], [A, D]]) M.wall(p[0], p[1], q[0], q[1], -0.05, z, SLOT.step, h.row); M.use(0);
+  const nx = w.ty, ny = -w.tx, z = 0.045, P = (u, v) => [w.ax + w.tx * u + nx * v, w.ay + w.ty * u + ny * v], a = x - wide / 2, b = x + wide / 2, A = P(a, from), B = P(b, from), C = P(b, from + len), D = P(a, from + len); M.use(1); M.poly([[...D, z], [...C, z], [...B, z], [...A, z]], SLOT.step, h.row, KEEP | OTHER);
+  for (const [p, q] of [[D, C], [C, B], [A, D]]) M.wall(p[0], p[1], q[0], q[1], -0.05, z, SLOT.step, h.row, KEEP | OTHER); M.use(0);
 }
 /** The gable ends of a pitched roof: middle, direction out of the house, height of eave and ridge. Dormers: on the slope towards the street, where the upper storey lies under the roof. */
 export function ends(h) {
