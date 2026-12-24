@@ -63,7 +63,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
 
   // ---------------------------------------------------------------- tiles
   // `list` holds a record for every tile in range (loaded or not); `tiles` finds one by its number.
-  const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true;
+  const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true; let trees = true;
   const workerN = q.hq ? Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)) : q.workers, workers = []; const pending = new Map();
   for (let i = 0; i < workerN; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
   workers[workers.length - 1].postMessage({ marks: true });
@@ -160,7 +160,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const twigGeo = twigGeometry(), twigInst = new THREE.InstancedBufferAttribute(new Float32Array(q.twigs * 4), 4); twigInst.setUsage(THREE.DynamicDrawUsage); twigGeo.setAttribute('inst', twigInst); twigGeo.instanceCount = 0;
   const twigs = add(new THREE.Mesh(twigGeo, twigMat), group, 5), tw = { x: 1e9, y: 0, r: 0 }, NEAR = q.hq ? 125 : 80;
   function nearTrees(eye, dt) {
-    const k = U.uNearR, on = eye.z < 140 && U.uGrow.value > 0; twigs.visible = false;
+    const k = U.uNearR, on = trees && eye.z < 140 && U.uGrow.value > 0; twigs.visible = false;
     if (!on) { k.value = 0; tw.x = 1e9; return false; }
     if (treesMoved || (eye.x - tw.x) ** 2 + (eye.y - tw.y) ** 2 > 36) {
       treesMoved = false; tw.x = eye.x; tw.y = eye.y; const a = twigInst.array; let r = NEAR, n;
@@ -235,7 +235,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     const turned = !selM.equals(ctx.camera.projectionMatrix);
     if ((turned || selStale) && visible) { if (t0 - lastSel > 90) { lastSel = t0; selM.copy(ctx.camera.projectionMatrix); selStale = select(zoom, e, fx, fy, D); } busy = true; }
 
-    const treesOn = visible && zoom > 14.6 && opacity > 0.4;
+    const treesOn = trees && visible && zoom > 14.6 && opacity > 0.4;
     for (let i = 0; i < list.length; i++) {
       const t = list[i]; if (t.state !== 'ready') continue;
       const L = LEVELS[t.li], goal = t.near && (t.want || !t.load) ? 1 : 0; t.view = inView(t, 60);
@@ -257,6 +257,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     group, update, uniforms: U,
     /** The shadow and haze sheet over the flat map (walk mode has its own ground). */
     setOverlay(v) { overlay = v; },
+    /** Walk mode grows its own trees. */
+    setTrees(v) { trees = v; treesMoved = shadowDirty = true; map.triggerRepaint(); },
     /** Eases to the new opacity in 350 ms (at once before the first frame, or with `now`). */
     setOpacity(o, now = false) {
       o = clamp(o, 0, 1); if (o !== opTo) { opFrom = opacity; opTo = o; opAt = performance.now(); } if (now || !ready) opacity = opFrom = opTo = o;
