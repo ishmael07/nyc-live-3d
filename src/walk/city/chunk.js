@@ -5,7 +5,7 @@ import { DIM, FLAG, TRADES, rnd } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { plan, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
 import { roofs } from './roofs.js';
-const { max, min, round, floor, sqrt, hypot, atan2 } = Math;
+const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;
@@ -45,8 +45,14 @@ export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }
   if (near) return nearChunk(houses, out, low);
   const M = new FarMesh(), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }
+  gates(M, houses);
   const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { if (h.b.more & 1 && w.kind !== 1) solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
   return Object.assign(out, { bld, box, mesh: M.done(), cut: houses.map((h) => h.world()), walls: new Float32Array(solid), fronts: new Float32Array(fronts), tall: houses.reduce((a, h) => max(a, h.top), 0), verts: houses.map((h) => h.verts), bins: houses.map((h) => h.bin) });
+}
+/** The narrow way between two houses is shut with a plank door, a hand's width behind the fronts. */
+function gates(M, houses) {
+  const E = []; for (const h of houses) if (!h.build) for (const w of h.walls) if (w.kind === 3 && w.L > 1.5) E.push([w, h]);
+  for (const [w, h] of E) for (const [q, o] of E) { if (o === h) continue; const dx = q.ax - w.bx, dy = q.ay - w.by, u = dx * w.tx + dy * w.ty, v = dx * w.ty - dy * w.tx; if (u < 0.25 || u > 1.6 || abs(v) > 0.8 || w.tx * q.tx + w.ty * q.ty < 0.9) continue; const t = min(2.7, h.H * 0.8), i = 0.12, x0 = w.bx - w.ty * i, y0 = w.by + w.tx * i, x1 = q.ax - q.ty * i, y1 = q.ay + q.tx * i; M.wall(x0, y0, x1, y1, 0, t, SLOT.wood, h.row, FAR.keep); M.wall(x1, y1, x0, y0, 0, t, SLOT.wood, h.row, FAR.keep); }
 }
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
