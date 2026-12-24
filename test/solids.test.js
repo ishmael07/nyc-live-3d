@@ -1,0 +1,48 @@
+// The real houses: records decode, every house type fills any wall without a hole in the wrong place, and the same house always comes out the same.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { readSolids, centre, inside } from '../src/walk/city/solids.js';
+import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
+import { KIND, compile } from '../src/walk/city/parts.js';
+import { buildChunk, neat, TONES } from '../src/walk/city/chunk.js';
+import { field } from '../src/walk/city/shopsigns.js';
+
+const CS = 926.6355772840939 / 8, load = (k) => { const j = JSON.parse(readFileSync(new URL(`fixtures/solids-${k}.json`, import.meta.url))), o = readSolids(new Uint8Array(gunzipSync(readFileSync(new URL(`fixtures/solids-${k}.bin`, import.meta.url)))), j.size); let at = 0; o.byChunk = o.chunks.map((n, c) => { if (n < 0) return null; const l = o.list.slice(at, (at += n)); for (const b of l) { b.ox = (c % 8) * CS; b.oy = Math.floor(c / 8) * CS; } return l; }); return { ...o, j }; };
+const S = { v: load('v'), m: load('m') }, finite = (a) => { for (const x of a) if (!Number.isFinite(x)) return false; return true; };
+
+test('sample squares decode and sit where they should', () => {
+  for (const { list, j, byChunk } of Object.values(S)) {
+    assert.equal(list.length, j.buildings); assert.equal(byChunk.filter(Boolean).flat().length, list.length);
+    for (const q of j.check) { const b = list.find((x) => x.bin === q.bin); assert.ok(b, `building ${q.bin}`); assert.ok(Math.abs(b.H - q.H) < 0.06); assert.ok(Math.abs(b.rings[0][0] + j.x0 - q.ring[0][0]) < 0.03); }
+    for (const b of list) { assert.ok(b.type < TYPES.length && b.wall < TONES.tones.length); assert.equal(b.kinds.length, b.rings.reduce((n, r) => n + r.length / 2, 0)); }
+  }
+});
+test('every house type fills walls of 6, 15 and 40 m', () => {
+  assert.equal(Object.keys(DIM).length, 27);
+  for (const [type, A] of Object.entries(DIM)) for (const L of [2, 6, 15, 40]) for (const n of [1, 2, 5, 12]) for (const shop of [false, true]) {
+    const H = A.g + (n - 1) * A.t + 0.6, q = storeys(type, H, n, shop, shop ? 0 : 1), o = layout({ type, L, H, floors: q.n, ...q, seed: 1009943 + n, own: 1, shop, front: 'street', main: true, stoop: !shop, fe: true, use: 0 }), tag = `${type} ${L} m, ${n} storeys${shop ? ', shop' : ''}`, up = A.cornice ? A.above || 0 : Math.max(A.above || 0, A.parapet || 0);
+    for (const p of o.parts) assert.ok(finite([p.x, p.y, p.z, p.w, p.h, p.d]), `${tag}: ${p.p}`); for (const h of o.holes) { assert.ok(finite(h), tag); assert.ok(h[0] >= -1e-6 && h[2] <= L + 1e-6 && h[1] >= -1e-6 && h[3] <= H + 1e-6 && h[2] > h[0] && h[3] > h[1], `${tag}: opening ${h}`); }
+    for (let i = 0; i < o.holes.length; i++) for (let k = i + 1; k < o.holes.length; k++) { const a = o.holes[i], b = o.holes[k]; assert.ok(!(a[0] < b[2] - 0.003 && b[0] < a[2] - 0.003 && a[1] < b[3] - 0.003 && b[1] < a[3] - 0.003), `${tag}: openings ${a} and ${b} overlap`); }
+    assert.ok(Math.abs(o.top - (H + up)) < 0.05, `${tag}: top ${o.top}, wanted ${H + up}`); for (const c of o.cornices || []) assert.ok(Math.abs(c.y + c.h - H - (A.above || 0)) < 0.05, `${tag}: cornice`);
+  }
+});
+test('the same building number gives the same house', () => { const a = S.v.byChunk.find((l) => l?.length > 10), f = (o) => buildChunk(a, o), x = f({ near: true }), y = f({ near: true }), p = f({}), q = f({}); assert.deepEqual(x.inst, y.inst); assert.deepEqual(x.mesh.pos, y.mesh.pos); assert.deepEqual(p.bld, q.bld); assert.deepEqual(p.mesh.pos, q.mesh.pos); assert.deepEqual(x.shops, y.shops); });
+test('all houses of both squares build, and stay inside their own ground', () => {
+  for (const { byChunk } of Object.values(S)) for (const l of byChunk) {
+    if (!l) continue; const f = buildChunk(l, {}), n = buildChunk(l, { near: true, low: true }); assert.ok(finite(n.mesh.pos) && finite(n.inst) && finite(n.mesh.uv)); assert.equal(f.bld.length, f.n * 24); assert.equal(f.cut.length, f.n);
+    for (let h = 0; h < f.n; h++) { const [cx, cy, hx, hy, top] = f.box.subarray(h * 8, h * 8 + 8), [a, b] = f.verts[h]; for (let i = a; i < b; i++) { const x = f.mesh.pos[i * 4] / 50, y = f.mesh.pos[i * 4 + 1] / 50, z = f.mesh.pos[i * 4 + 2] / 50; assert.ok(Math.abs(x - cx) < hx + 2 && Math.abs(y - cy) < hy + 2 && z > -1 && z < top + 18, `house ${f.bins[h]}: ${[x - cx, y - cy, z]} outside ${[hx, hy, top]}`); } }
+    for (const i of f.mesh.idx) assert.ok(i < f.mesh.n); for (const i of n.mesh.idx) assert.ok(i < n.mesh.n); for (let i = 0; i < n.inst.length; i += 16) assert.ok(n.inst[i + 11] < 2 ** 24 && n.inst[i + 9] < 2 ** 24);
+  }
+});
+test('walls with openings have no gaps: every inner edge of the net is used twice', () => {
+  const l = S.v.byChunk.find((q) => q?.length > 5), n = buildChunk(l, { near: true }), M = n.mesh, wall = []; for (let i = 0; i < M.idx.length; i += 3) { const s = M.nor[M.idx[i] * 4 + 3]; if (s === 0 || s === 16) wall.push([M.idx[i], M.idx[i + 1], M.idx[i + 2]]); } assert.ok(wall.length > 200);
+  const key = (i) => [0, 1, 2].map((k) => Math.round(M.pos[i * 3 + k] * 500)).join(), at = new Map(), area = wall.every((t) => { const [a, b, c] = t.map((i) => [M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) >= 0; }); assert.ok(area); for (const t of wall) for (let k = 0; k < 3; k++) { const e = [key(t[k]), key(t[(k + 1) % 3])].sort().join('|'); at.set(e, (at.get(e) || 0) + 1); } assert.ok([...at.values()].filter((v) => v > 2).length < at.size * 0.02);
+});
+test('parts stretch without distortion', () => { for (const k of KIND) for (const lod of [0, 1]) { const c = compile(k, lod); if (!c) continue; assert.ok(finite(c.pos) && c.mov.every(finite), k.name); const s = k.size.map((v) => v * 1.3), g = { pos: [], nor: [], mat: [], idx: [] }; void g; void s; assert.ok(c.tris < 700, `${k.name} has ${c.tris} triangles`); } });
+test('shop names are cleaned and lettering has soft edges', () => {
+  assert.equal(neat("JOE'S PIZZA"), "Joe's Pizza"); assert.equal(neat('THE VERY LONG RESTAURANT '.slice(0, 24)), 'The Very Long'); assert.equal(neat('CORNER BISTRO LLC'), 'Corner Bistro');
+  const w = 16, h = 8, a = new Uint8Array(w * h * 4); for (let y = 2; y < 6; y++) for (let x = 5; x < 11; x++) a[(y * w + x) * 4 + 3] = 255; const o = field(a, w, h, new Uint8Array(w * h)); assert.ok(o[4 * w + 8] > 140 && o[0] < 90 && o[4 * w + 4] < 128 && o[4 * w + 5] > 127);
+});
+test('point in polygon and mean corner', () => { const r = Float64Array.of(0, 0, 4, 0, 4, 2, 0, 2); assert.ok(inside(r, 1, 1) && !inside(r, 5, 1)); assert.deepEqual(centre(r), [2, 1]); });

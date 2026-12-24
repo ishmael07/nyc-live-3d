@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><title>materials dev</title>
 <!-- Every tone of tones.json at 1, 5 and 30 m. ?tones=1-10,13 (default all) &d=1,5,30 &w=420&h=280 &q=high|low &alt=38 (sun height) &az=35 (sun to the side of the wall) &shade=1 (in the shadow) &off=1 (no files)
-     ?set=ground|roof|plain|bond shows the other surfaces, &wall=1 one tone on a wall of 60 m -->
+     ?set=ground|roof|plain|bond shows the other surfaces, &bench=1 gives the middle time of five drawings in window.ms -->
 <style>body{margin:0;background:#777;font:11px/1.2 sans-serif}canvas{display:block}#t div{position:absolute;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;padding:3px}</style><div id="t"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ const N1 = (v) => (Number.isInteger(v) ? v + '.' : String(v)), V3 = (c) => `vec3
 // how a tone becomes a call: the same rules facades uses
 const call = (t, seed = 7, top = 18) => { const [a, b, c] = t.c, l = N1(t.layer), s = N1(t.soot ?? 0.3), S = N1(seed);
   if (t.kind === 'brick') return `s=brickWall(p,${l},${V3(a)},${V3(b)},${V3(c)},${V3(t.joint)},${N1(+(Q.get('bond') ?? t.bond))},${s},${N1(top)},${S}); s.r*=${N1(t.rough ?? 1)};`;
-  if (t.kind === 'paintbrick') return `s=paintBrick(p,${l},${V3(a)},vec3(.26,.10,.07),1.,${N1(t.rough)},${s},${N1(top)},${S});`;
+  if (t.kind === 'paintbrick') return `s=paintBrick(p,${l},${V3(a)},vec3(.25,.115,.078),1.,${N1(t.rough)},${s},${N1(top)},${S});`;
   if (t.kind === 'siding') return t.layer === 11 ? `s=roofing(p,4.,${V3(a)},${S});` : `s=siding(p,${V3(a)},${s},${S});`;
   if (t.kind === 'stone') return `s=stoneWall(p,${l},${V3(a)},${V3(t.joint)},${V2(t.block)},${N1(t.jw)},${N1(t.vary)},${N1(t.relief)},${N1(t.rough)},${s},${S});`;
   if (t.layer === 11) return `s=roofing(p,${t.id === 45 ? '2.' : t.id === 46 ? '3.' : '0.'},${V3(a)},${S});`;
@@ -47,6 +47,7 @@ function draw() {
 window.stats = () => ({ gl: gl.getError(), k: MAT.uMatK.value.toArray(), a: MAT.uMatA.value.format, n: MAT.uMatN.value.format, size: MAT.uMatA.value.image.width, prog: r.info.programs.filter((p) => p.diagnostics).map((p) => JSON.stringify(p.diagnostics).slice(0, 1500)) });
 r.debug.onShaderError = (g, p, v, f) => { errs.push(g.getShaderInfoLog(f)?.slice(0, 1500)); };
 if (!Q.get('off')) loadMaterials({ renderer: r, base: './data/walk/', quality: Q.get('q') || 'high' });
+window.frame = () => { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); draw(); };  // for scripts, such as one that throws the context away
 let n = 0; const t0 = performance.now(); (function tick() { // as in the app: MapLibre leaves this flag on, the frame begins with a reset
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); const K = MAT.uMatK.value; n++; if ((K.x >= 1 && (K.y >= 1 || Q.get('part0') || performance.now() - t0 > 20000)) || Q.get('off')) { const t = performance.now(); draw(); gl.finish(); window.ms = Math.round(performance.now() - t); window.done = true; return; } if (performance.now() - t0 > 40000) { draw(); window.done = 'timeout'; return; } setTimeout(tick, 30); })();
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); const K = MAT.uMatK.value; n++; if ((K.x >= 1 && (K.y >= 1 || Q.get('part0') || performance.now() - t0 > 20000)) || Q.get('off')) { const t = performance.now(); draw(); gl.finish(); window.ms = Math.round(performance.now() - t); if (Q.get('bench')) { const px = new Uint8Array(4), run = () => { const a = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - a; }; run(); window.ms = Array.from({ length: 5 }, run).sort((x, y) => x - y)[2].toFixed(1); } window.done = true; return; } if (performance.now() - t0 > 40000) { draw(); window.done = 'timeout'; return; } setTimeout(tick, 30); })();
 </script>

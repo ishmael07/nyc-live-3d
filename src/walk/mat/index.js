@@ -26,7 +26,7 @@ async function load({ renderer, base, quality }) {
     wait.push({ p, i: 0, room, low: q === 'low' }, { p, i: 1, room, low: q === 'low' });
   };
   try { await part(0); } catch (e) { ld.dispose(); throw e; }
-  part(1).catch((e) => console.info('Some surface tiles are missing:', e?.message || e)).finally(() => ld.dispose());
+  part(1).catch((e) => { console.info('Some surface tiles are missing:', e?.message || e); wait.push({ room, end: true }); }).finally(() => ld.dispose());
   // a lost context takes the pictures with it: fetch them again (the files come out of the cache)
   renderer.domElement.addEventListener('webglcontextrestored', () => { wait.length = 0; up.fill(0); MAT.uMatK.value.set(0, 0, 0, 0); MAT.uMatA.value = plainA; MAT.uMatN.value = plainN; busy = null; loadMaterials({ renderer, base, quality }); }, { once: true });
   return true;
@@ -34,10 +34,12 @@ async function load({ renderer, base, quality }) {
 /** Waiting uploads, one texture a frame; then the relief fades in. Called by the view once per frame after resetState(). */
 export function flush(renderer) {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), K = MAT.uMatK.value; last = now; if (up[0] && K.x < 1) K.x = Math.min(1, K.x + dt * 2.5); if (up[1] && K.y < 1) K.y = Math.min(1, K.y + dt * 2.5);
-  const w = wait.shift(); if (!w) return; const slot = w.i ? MAT.uMatN : MAT.uMatA, r = w.room[w.i]; K.z = w.low ? 1 : 0;
+  const w = wait.shift(); if (!w) return; if (w.end) { w.room.forEach(free); return; } const slot = w.i ? MAT.uMatN : MAT.uMatA, r = w.room[w.i]; K.z = w.low ? 1 : 0;
   let t = r.tex; if (!t) {
     t = r.tex = new THREE.CompressedArrayTexture(r.mipmaps, r.mipmaps[0].width, r.mipmaps[0].height, LAYERS, r.format, r.type); t.colorSpace = w.i ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = Math.min(w.low ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   }
   for (const id of PARTS[w.p]) t.addLayerUpdate(id); t.needsUpdate = true; renderer.initTexture(t); slot.value = t; if (w.i) up[w.p] = 1;
-  if (w.p) { for (const m of r.mipmaps) m.data = new Uint8Array(0); t.source.dataReady = false; } // on the card now: give the memory back
+  if (w.p) free(r);
 }
+// all that will come is on the card: give the memory back
+function free(r) { if (!r?.tex) return; for (const m of r.mipmaps) m.data = new Uint8Array(0); r.tex.source.dataReady = false; }

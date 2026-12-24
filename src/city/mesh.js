@@ -89,11 +89,23 @@ export class Mesh {
     const R = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     for (let e = 0; e < 4; e++) { const [i, j] = R[e], [m, n] = R[(e + 1) % 4]; this.face([o(p, i, j), o(q, i, j), o(q, m, n), o(p, m, n)], c, style, Math.max(p[2], q[2])); }
   }
-  finish() {
-    return { n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4), own: this.own.slice(0, this.n * 2),
+  /** `size` in metres: also sorts the triangles into 16 x 16 cells, so that a part of the tile can be drawn alone. */
+  finish(size = 0) {
+    const cells = size ? this.sort(size) : null;
+    return { cells, n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4), own: this.own.slice(0, this.n * 2),
       idx: this.n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni) };
   }
+  /** at: where each cell starts in the index; box: x0, y0, x1, y1, top of what it holds, metres from the tile's middle; el, els: the inner points of its houses. */
+  sort(size) {
+    const G = CELLS, C = G * G, n = this.ni / 3, idx = this.idx, own = this.own, pos = this.pos, u = this.unit, of = new Uint8Array(n), at = new Uint32Array(C + 1), box = new Float32Array(C * 5), out = new Uint32Array(this.ni), g = (v) => Math.max(0, Math.min(G - 1, Math.floor(((v * u) / size + 0.5) * G)));
+    for (let t = 0; t < n; t++) { const a = idx[t * 3], has = own[a * 2] > -32768, c = g(has ? own[a * 2 + 1] : pos[a * 4 + 1]) * G + g(has ? own[a * 2] : pos[a * 4]); of[t] = c; at[c + 1] += 3; }
+    for (let c = 0; c < C; c++) { at[c + 1] += at[c]; box.set([1e9, 1e9, -1e9, -1e9, 0], c * 5); } const w = at.slice(0, C), els = [], el = new Uint32Array(C + 1);
+    for (let t = 0; t < n; t++) { const c = of[t], b = c * 5; for (let k = 0; k < 3; k++) { const a = idx[t * 3 + k], x = pos[a * 4] * u, y = pos[a * 4 + 1] * u, z = pos[a * 4 + 2] * ZU; out[w[c]++] = a; if (x < box[b]) box[b] = x; if (y < box[b + 1]) box[b + 1] = y; if (x > box[b + 2]) box[b + 2] = x; if (y > box[b + 3]) box[b + 3] = y; if (z > box[b + 4]) box[b + 4] = z; } }
+    for (let c = 0; c < C; c++) { let px = 1e9, py = 0; for (let i = at[c]; i < at[c + 1]; i += 3) { const a = out[i] * 2; if (own[a] !== px || own[a + 1] !== py) { px = own[a]; py = own[a + 1]; els.push(px, py); } } el[c + 1] = els.length / 2; }
+    this.idx = out; return { at, box, el, els: Int16Array.from(els) };
+  }
 }
+export const CELLS = 16; // a side
 
 /** The middle of the widest run on 7 lines across the outline: a point surely inside, also for L-shaped houses and rings (rings as flat x, y lists). */
 export function inner(R) {

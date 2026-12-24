@@ -13,7 +13,7 @@ self.onmessage = async ({ data: m }) => {
     const t = await file(m.url).getZxy(m.z, m.x, m.y);
     if (!t) { self.postMessage({ id: m.id, empty: true }); return; }
     const out = build(new Uint8Array(t.data), m);
-    const tr = out.mesh ? buffers(out.mesh) : []; if (out.trees) tr.push(out.trees.buffer);
+    const tr = out.mesh ? buffers(out.mesh) : []; if (out.trees) tr.push(out.trees.buffer); if (out.mesh) for (const k of ['at', 'box', 'el', 'els']) tr.push(out.mesh.cells[k].buffer);
     self.postMessage({ id: m.id, ...out }, tr);
   } catch (e) { self.postMessage({ id: m.id, error: String(e) }); }
 };
@@ -39,5 +39,5 @@ function build(d, { size, extent, low }) {
   }
   let trees = null;
   if (nt) { trees = new Int16Array(nt * 4); let X = 0, Y = 0; const h = extent / 2; for (let i = 0; i < nt; i++) { X += tx[i]; Y += ty[i]; trees[i * 4] = X - h; trees[i * 4 + 1] = Y - h; trees[i * 4 + 2] = ts[i]; trees[i * 4 + 3] = (i * 7919) & 255; } }
-  return { mesh: M.n ? M.finish() : null, trees };
+  return { mesh: M.n ? M.finish(size) : null, trees };
 }
