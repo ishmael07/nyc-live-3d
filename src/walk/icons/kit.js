@@ -7,10 +7,10 @@ import { GLSL_MAT, MAT, TONES } from '../mat/index.js';
 import { rgb } from '../mat/tones.js';
 
 // ---------------------------------------------------------------- surfaces: one row of numbers each, read by the shader
-const TX = 13, ROWS = 256, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
+const TX = 13, ROWS = 512, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
-export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13 };
+export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15 };
 /** A surface: kind stone, brick, paint, glass or decal. `win` describes window bays: see README of the shader below. Returns its number. */
 export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
@@ -22,7 +22,7 @@ export function surface(name, o) {
     const sp = lin(w.span ?? null) || c, fr = lin(w.frame || '#2b2c2c'), gl = lin(w.glass || '#5c6a70');
     put(5, [w.strip || 0, w.d1 || 0, w.n || 1, w.gap || 0]); put(6, [w.y0 ?? 0.8, w.h ?? 1.8, w.d ?? 0.2, w.w ?? 1.2]); put(7, [w.mx || 1, w.my || 1, w.fw ?? 0.06, w.bw ?? 0.04]);
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
-  } else put(5, [0, 0, 0, 0]);
+  } else put(5, [0, 0, 0, o.rust || 0]); // rust: how much of the paint has gone
   put(12, [...(o.flood || [0, 0, 0]), o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night; band: how dark the wall is beside the windows
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
 }
@@ -37,7 +37,6 @@ const DEC = 2048, cells = [], shelves = []; let decTex = null;
 export function decal(key, w, h, draw) {
   let c = cells.find((q) => q.key === key); if (c) return c.uv; let sh = null; for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h) && q.h < h * 1.6) sh = q; if (!sh) { const y = shelves.reduce((m, q) => Math.max(m, q.y + q.h + 4), 2); if (y + h <= DEC) shelves.push((sh = { x: 2, y, h })); else for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h)) sh = q; } if (!sh) throw new Error('decal sheet full');
   c = { key, x: sh.x, y: sh.y, w, h, draw, uv: [sh.x / DEC, 1 - (sh.y + h) / DEC, (sh.x + w) / DEC, 1 - sh.y / DEC] }; sh.x += w + 4; cells.push(c); if (decTex) paint(c); return c.uv;
-  if (x + w > DEC) { y += row + 4; x = 2; row = 0; } if (y + h > DEC) throw new Error('decal sheet full'); c = { key, x, y, w, h, row: Math.max(row, h), draw, uv: [x / DEC, 1 - (y + h) / DEC, (x + w) / DEC, 1 - y / DEC] }; cells.push(c); if (decTex) paint(c); return c.uv;
 }
 function paint(c) { const g = decTex.image.getContext('2d'); g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); decTex.needsUpdate = true; }
 function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = cv.height = DEC; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
@@ -79,7 +78,7 @@ export class Mason {
   in(x, y, z, a, f) { this.push(x, y, z, a); f(this); return this.pop(); }
   v(x, y, z, nx, ny, nz, u, v, bx = 0, by = 0) {
     const e = this.m.elements; this.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
-    this.n.push(Math.round((e[0] * nx + e[4] * ny + e[8] * nz) * 127), Math.round((e[1] * nx + e[5] * ny + e[9] * nz) * 127), Math.round((e[2] * nx + e[6] * ny + e[10] * nz) * 127), 0); this.u.push(u, v); this.s.push(this.sid, Math.round(this.ao * 255), this.seed, 0); this.b.push(bx, by); return this.p.length / 3 - 1;
+    this.n.push(Math.round((e[0] * nx + e[4] * ny + e[8] * nz) * 127), Math.round((e[1] * nx + e[5] * ny + e[9] * nz) * 127), Math.round((e[2] * nx + e[6] * ny + e[10] * nz) * 127), 0); this.u.push(u, v); this.s.push(this.sid & 255, Math.round(this.ao * 255), this.seed, this.sid >> 8); this.b.push(bx, by); return this.p.length / 3 - 1;
   }
   get tris() { return this.i.length / 3; }
   /** Four corners seen from outside: bottom left, bottom right, top right, top left. */
@@ -266,7 +265,7 @@ export function sculpt(blobs, { k = 0.08, n = 40 } = {}) {
 // ---------------------------------------------------------------- the material
 const VS = /* glsl */ `
 attribute vec4 aS; attribute vec2 aB; varying vec3 vWpos; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; flat varying ivec2 vS;
-void main(){ vP=uv; vB=aB; vAo=aS.y/255.; vS=ivec2(int(aS.x+.5),int(aS.z+.5)); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+void main(){ vP=uv; vB=aB; vAo=aS.y/255.; vS=ivec2(int(aS.x+.5)+256*int(aS.w+.5),int(aS.z+.5)); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 // Window rows (texels 5-11): strip width, depth of the strip, windows in it, gap | sill height, window height, depth of the glass, window width | panes across, panes up, frame, bar |
 // glass colour, reflection | spandrel colour, carving | frame colour, metal | share of blinds, share lit at night, brightness of the rooms, metal of the spandrel.
 const FS = /* glsl */ `
@@ -280,6 +279,7 @@ float band(float x, float a, float b, float w){ return clamp(aa(x-a,w)+aa(b-x,w)
 float per(float x, float P, float a, float b, float w){ w=max(w,1e-4); vec2 X=(x+vec2(.5,-.5)*w-a)/P, F=floor(X)*(b-a)+min(fract(X)*P,vec2(b-a)); return clamp((F.x-F.y)/w,0.,1.); }
 float rosette(vec2 q){ float r=length(q), a=atan(q.y,q.x), p=.62+.3*cos(a*6.); return smoothstep(p+.12,p-.12,r)*(.45+.55*smoothstep(.0,.55,r))*step(.16,r)+smoothstep(.2,.1,r)*.9; }
 // height of carved patterns, 0 deep .. 1 proud
+float gPx=0.;
 float carve(int t, vec2 p, vec2 k){
   if(t==1){ float x=fract(p.x/k.x)-.5; return 1.-smoothstep(.0,1.,1.-abs(x)*2.6)*.9; }
   if(t==2){ vec2 q=(fract(p/k)-.5)*2.; float e=max(abs(q.x),abs(q.y)); return max(smoothstep(.80,.86,e),rosette(q*1.35)*.75)+.12*smoothstep(.62,.66,e)*step(e,.8); }
@@ -294,9 +294,14 @@ float carve(int t, vec2 p, vec2 k){
   if(t==11){ vec2 q=p/k; float r=floor(q.y); vec2 f=vec2(fract(q.x+mod(r,2.)*.5)-.5,fract(q.y)); return 1.-smoothstep(.3,.62,length(vec2(f.x,f.y*.62)))*.9; }
   if(t==12){ float x=fract(p.y/k.y)-.5; return sqrt(max(0.,1.-x*x*4.)); }
   if(t==13) return fract((p.x+p.y*1.4)/k.x);
+  if(t==14){ // web of a riveted girder k.y high: angle irons along both edges and across it every k.x, with their rivets
+    float y=min(p.y,k.y-p.y), x=abs(fract(p.x/k.x)-.5)*k.x, a=max(smoothstep(.10,.09,y),smoothstep(.055,.045,x)*.85), r=1.-smoothstep(.006,.022,gPx); vec2 u=vec2((fract(p.x/.13)-.5)*.13,y-.05), v=vec2(x-.02,(fract(p.y/.13)-.5)*.13);
+    return .25+.4*a+.35*r*max(smoothstep(.024,.008,length(u)),y>.12?smoothstep(.024,.008,length(v)):0.); }
+  if(t==15){ // plate k.x wide with a row of rivets k.y apart along each edge
+    float x=(.5-abs(fract(p.x/k.x+.5)-.5))*k.x-.045, r=1.-smoothstep(.006,.022,gPx); return .5+.5*r*smoothstep(.024,.008,length(vec2(x,(fract(p.y/k.y)-.5)*k.y))); }
   return 0.; }
 vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
-  float f=min(k.y,k.z), fade=1.-smoothstep(.16,.5,px/f); if(t==0||fade<=0.) return vec3(0.,0.,.7); float e=max(f*.018,px*.6), h=carve(t,p,k.yz); vec2 g=vec2(carve(t,p+vec2(e,0.),k.yz),carve(t,p+vec2(0.,e),k.yz))-h; return vec3(-clamp(g/e*k.w,-1.6,1.6)*fade,mix(.7,h,fade)); }
+  float f=min(k.y,k.z), fade=1.-smoothstep(.16,.5,px/f); if(t==0||fade<=0.) return vec3(0.,0.,.7); gPx=px; float e=t>13?max(.004,px*.6):max(f*.018,px*.6), h=carve(t,p,k.yz); vec2 g=vec2(carve(t,p+vec2(e,0.),k.yz),carve(t,p+vec2(0.,e),k.yz))-h; return vec3(-clamp(g/e*k.w,-1.6,1.6)*fade,mix(.7,h,fade)); }
 float gGl=0.; vec3 gF0=vec3(0.);
 // what a pane mirrors: the sky above a rough skyline that sinks as one looks from higher up, sunlit fronts below it
 vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vWpos.z)); vec3 sky=uHaze.rgb*mix(vec3(1.02,1.02,1.),vec3(.40,.58,.84),smoothstep(0.,.8,e)); float k=1.;
@@ -313,6 +318,8 @@ void main(){
   Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { s=stoneWall(p,k1.w,k0.rgb,k1.rgb,k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
   Pix q=Pix(s.c,s.n,kind>=2?k3.y:s.r,k3.w,s.ao,1.,0.);
   if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
+  if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
+    float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ float a=dec.a; if(k3.x>5.){ if(a<.5) discard; } q.c=mix(q.c,dec.rgb*k1.rgb,a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
   if(vB.x>0.&&kind!=4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;

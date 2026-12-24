@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import table from '../../city/icons.json';
 import { setCut } from '../gfx/cut.js';
 import { Mason, material } from './kit.js';
+import { createElevated } from './elevated.js';
 
 const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
@@ -11,7 +12,7 @@ export const modelled = (list = table.list) => list.filter((e) => e.mode === 'mo
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(); let dead = false; void streets;
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false; void streets; group.add(lines.group);
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
@@ -22,7 +23,7 @@ export function createIcons({ quality, solids, streets }) {
   return {
     group,
     update(x, y) {
-      let made = false; for (const e of list) {
+      lines.update(x, y); let made = false; for (const e of list) {
         if (!e.model) { const at = e.at; if (at && Math.hypot(at[0] - x, at[1] - y) > REACH + 400) continue; const L = load(e.file); if (!L) continue; e.model = L.find((m) => m.bin === e.bin); if (!e.model) { e.model = { none: true }; continue; } e.box = box(e.model.rings); }
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
         if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; } continue; }
@@ -32,7 +33,7 @@ export function createIcons({ quality, solids, streets }) {
     },
     /** Points of interest for lamps and tests: models on screen now. */
     get on() { return list.filter((e) => e.state === 'on').map((e) => ({ bin: e.bin, name: e.name, lod: e.lod, tris: e.tris[e.lod] })); },
-    stats() { const L = list.filter((e) => e.state === 'on'); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0) }; },
-    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } group.clear(); },
+    stats() { const L = list.filter((e) => e.state === 'on'); const el = lines.stats(); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0), elevated: el.triangles, pieces: el.pieces }; },
+    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } lines.dispose(); group.clear(); },
   };
 }
