@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 
-const GALV = [0xa3a8aa, 0.42, 0.75], DARK = [0x17191a, 0.45, 0.2], STEEL = [0x8f9496, 0.28, 0.9], pick = (l, a, b, c) => [a, b, c][l], TAU = Math.PI * 2;
+const GALV = [0x9b9fa0, 0.6, 0.35], DARK = [0x17191a, 0.45, 0.2], STEEL = [0x8f9496, 0.28, 0.9], pick = (l, a, b, c) => [a, b, c][l], TAU = Math.PI * 2;
 const K = () => new Kit(), box = (k, x, y, z, w, d, h) => k.box(x - w / 2, y - d / 2, z, x + w / 2, y + d / 2, z + h, z > 0.03 ? '' : 'b');
 const curve = (P, n) => new THREE.CatmullRomCurve3(P.map((p) => new THREE.Vector3(...p))).getPoints(n).map((p) => [p.x, p.y, p.z]);
 const ring = (k, z, r, t, n) => { const P = []; for (let i = 0; i <= n; i++) P.push([Math.cos((i / n) * TAU) * r, Math.sin((i / n) * TAU) * r, z]); return k.tube(P, t, 4); };
@@ -22,7 +22,7 @@ export const FURN = {
   /** The usual lamp: 30 ft octagonal steel pole, 8 ft arm, flat LED head. */
   cobra(l) {
     const s = pick(l, 8, 8, 4), k = K().set(...GALV); k.turn([[0.2, 0], [0.2, 0.03], [0.165, 0.03], [0.155, 0.9], [0.17, 0.9], [0.17, 0.95], [0.115, 0.95], [0.062, 9.14], [0, 9.16]].slice(l === 2 ? 6 : 0), s);
-    if (l < 2) k.set(0x8c9193, 0.42, 0.75).box(0.15, -0.06, 0.35, 0.168, 0.06, 0.63); else k.turn([[0.165, 0], [0.16, 0.95]], s);
+    if (l < 2) k.set(0x868a8b, 0.62, 0.35).box(0.15, -0.06, 0.35, 0.168, 0.06, 0.63); else k.turn([[0.165, 0], [0.16, 0.95]], s);
     k.set(...GALV).tube(curve([[0, 0, 8.5], [0.5, 0, 8.86], [1.4, 0, 9.1], [2.44, 0, 9.14]], pick(l, 14, 7, 3)), 0.032, pick(l, 8, 6, 3)); if (l < 2) k.tube([[0, 0, 9.05], [0.55, 0, 8.92]], 0.018, 6);
     k.set(0x8f9496, 0.5, 0.4); box(k, 2.72, 0, 9.08, 0.66, 0.3, 0.07); if (l < 2) { box(k, 2.58, 0, 9.15, 0.3, 0.2, 0.05); k.set(0x4a4d50, 0.5, 0.3).turn([[0.045, 0], [0.045, 0]], 3).at(2.6, 0, 9.2).turn([[0.04, 0], [0.04, 0.07], [0, 0.08]], 8).at(); }
     k.set(0xfff0d6, 0.3, 0, 14).quad([2.5, 0.11, 9.076], [2.98, 0.11, 9.076], [2.98, -0.11, 9.076], [2.5, -0.11, 9.076]); return k.done();

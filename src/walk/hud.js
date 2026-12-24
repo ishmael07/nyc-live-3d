@@ -1,4 +1,5 @@
 // What lies over the picture while walking: minimap, directions, street name, what the E key does, touch buttons.
+import { parkAt } from './parks.js';
 import { view, drawTiles, drawPath, shorten } from './nav/map.js';
 import { toLocal } from '../geo.js';
 import { nyParts } from '../live/timetable.js';
@@ -34,7 +35,7 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
   function text() {
     const n = nav.now, key = n ? `${n.route || n.icon}|${n.big}|${n.small}|${n.eta ? Math.round(n.eta / 60) : ''}` : ''; if (key !== last) { last = key; banner.hidden = !n; if (n) banner.innerHTML = `<i>${n.route ? bulletSVG(net, n.route, 40) : icon(n.icon, 34)}</i><div><b>${esc(n.big)}</b><span>${esc(n.small || '')}</span></div>`; banner.classList.toggle('warn', !!n?.warn); }
     /* real New York time, also when another light is chosen: the trains are live */ time.textContent = clock(); const p = place(); let a = '', b = '';
-    if (p.kind === 'street') { a = streetAt(me.x, me.y); let d = 1500 ** 2; for (const h of hoods) { const e = (h[1] - me.x) ** 2 + (h[2] - me.y) ** 2; if (e < d) { d = e; b = h[0]; } } } else if (p.title) { a = p.title; b = p.sub || ''; }
+    if (p.kind === 'street') { a = streetAt(me.x, me.y); let d = 1500 ** 2; for (const h of hoods) { const e = (h[1] - me.x) ** 2 + (h[2] - me.y) ** 2; if (e < d) { d = e; b = h[0]; } } const park = parkAt(me.x, me.y); if (park && a) b = park; else if (park) a = park; } else if (p.title) { a = p.title; b = p.sub || ''; }
     const k = a + '|' + b; if (a && k !== street) { street = k; where.firstChild.textContent = a; where.lastChild.textContent = b; shown = 6; } where.classList.toggle('on', shown > 0);
   }
   function streetAt(x, y) { let best = '', bd = 26; for (const t of streets.tiles.values()) if (t) for (const e of t.edges) { if (!e.name) continue; const p = e.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay, L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)), d = Math.hypot(x - ax - dx * u, y - ay - dy * u) - (e.w || 8) / 2; if (d < bd) { bd = d; best = e.name; } } } return best ? shorten(best) : ''; }

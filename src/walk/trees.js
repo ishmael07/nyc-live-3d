@@ -13,7 +13,7 @@ const Z = 0.15, { max, min, sqrt, hypot, cos, sin, PI } = Math, clamp = (v, a, b
 export function season(m) { return m < 3.35 || m >= 11.15 ? 'bare' : m < 4.05 ? 'flower' : m < 9.9 ? 'leaf' : 'autumn'; }
 
 export function createTrees({ streets, quality }) {
-  const low = quality === 'low', group = new THREE.Group(), R = low ? [0, 17, 60, 230] : [19, 56, 125, 420], CAP = low ? [0, 4, 34, 260] : [6, 30, 130, 700], d0 = new Date(), kinds = new Map(), now = season(d0.getMonth() + d0.getDate() / 31);
+  const low = quality === 'low', group = new THREE.Group(), R = low ? [0, 17, 60, 230] : [19, 56, 125, 420], CAP = low ? [0, 4, 34, 620] : [6, 30, 130, 2200], d0 = new Date(), kinds = new Map(), now = season(d0.getMonth() + d0.getDate() / 31);
   const wind = 'float wa=uTime*1.35+instanceMatrix[3][0]*.31+instanceMatrix[3][1]*.23, wb=uTime*3.1+position.x*1.7+position.y*1.3+instanceMatrix[3][0]; float wk=max(0.,position.z-3.)*.0022; transformed.xy+=vec2(sin(wa)+.4*sin(wa*2.3+1.),cos(wa*.83)+.3*sin(wa*1.9))*wk*position.z*.12';
   function look(name) { // materials, shared by all levels of a species
     const S = SPECIES[name], ever = name === 'conifer', mode = ever ? 'leaf' : now === 'flower' && name !== 'pear' ? 'bare' : now, tint = TINT[name], c = mode === 'bare' || mode === 'flower' ? (mode === 'flower' ? [0xffffff, 0xf6f2ea] : [0xe8e0d6, 0xc0b6aa]).map((h) => new THREE.Color(h).multiplyScalar(mode === 'bare' ? 1.45 : 1)) : (mode === 'autumn' ? tint.slice(2) : tint).slice(0, 2).map((h) => new THREE.Color(h).multiplyScalar(1.9));
