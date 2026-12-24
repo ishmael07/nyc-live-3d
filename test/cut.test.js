@@ -8,6 +8,8 @@ import { OX, OY, MERC_PER_M } from '../src/geo.js';
 import { LEVELS, readBuildings } from '../src/walk/homes.js';
 import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
 import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
+import * as THREE from 'three';
+import { cut, strip, squares } from '../src/walk/gfx/split.js';
 
 const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
 const fakeGL = { initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }; // switches the mask on without a screen
@@ -46,4 +48,12 @@ test('every corner of a part carries the same point, landmarks carry none', () =
   const M = new Mesh(0.05), R = [[-20, -20, 20, -20, 20, -10, -10, -10, -10, 20, -20, 20]], p = inner(R); assert.ok(within(R, ...p)); M.ox = Math.round(p[0] / 0.05); M.oy = Math.round(p[1] / 0.05);
   addBuilding(M, { rings: R, base: 0, top: 30, style: 2, flags: 0, shape: 0, rh: 0, dir: 0, wall: [90, 80, 70], roof: [60, 60, 60], bits: null, low: false }); const g = M.finish(); assert.equal(g.own.length, g.n * 2); for (let i = 0; i < g.n; i++) assert.deepEqual([g.own[i * 2], g.own[i * 2 + 1]], [M.ox, M.oy]);
   const L = new Mesh(0.05); L.box(0, 0, 4, 4, 0, 0, 9, [1, 2, 3]); assert.ok(L.finish().own.every((v) => v === -32768));
+});
+test('cut into squares or strips, a big mesh still draws every triangle that matters', () => {
+  const g = new THREE.PlaneGeometry(900, 700, 90, 70), o = new THREE.Mesh(g), near = (x, y, z, hx, hy) => Math.abs(x - 120) < 60 + hx && Math.abs(y + 40) < 60 + hy, p = g.attributes.position;
+  const key = (i, x) => [x.getX(i), x.getX(i + 1), x.getX(i + 2)].sort((a, b) => a - b).join(), want = new Set(); for (let i = 0; i < g.index.count; i += 3) { let cx = 0, cy = 0; for (let k = 0; k < 3; k++) { const q = g.index.getX(i + k); cx += p.getX(q) / 3; cy += p.getY(q) / 3; } if (Math.abs(cx - 120) < 60 && Math.abs(cy + 40) < 60) want.add(key(i, g.index)); }
+  for (const [c, geo, most] of [[cut(g), 'geo', 1e9], [strip(g), 'geoC', 5]]) {
+    assert.ok(squares(c, o, c[geo], near, most) >= 1); const x = c[geo].index, got = new Set(); let n = 0; for (const q of c[geo].groups) { n += q.count; for (let i = q.start; i < q.start + q.count; i += 3) got.add(key(i, x)); } assert.ok(c[geo].groups.length <= most); assert.ok(n < g.index.count * 0.6, `draws ${n} of ${g.index.count}`); for (const k of want) assert.ok(got.has(k));
+  }
+  assert.equal(strip(new THREE.PlaneGeometry(1, 1, 4, 4)), null);
 });
