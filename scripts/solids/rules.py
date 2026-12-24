@@ -40,6 +40,7 @@ def base_type(c, y, n, w, boro, units, ha, lotarea, nb, hd, det, glass):
             if n >= 17: return 'PWT'
             if k in ('D', 'R', 'I') or n >= 7 or (c in ('C6', 'C8', 'C9') and w >= 18.3): return 'PWA'
             return 'TNL' if y < 1932 or n <= 4 else 'PWA'
+        if glass and n >= 12 and y < 2000: return 'GLS' if y >= 1965 else 'INT'
         if y < 1976: return 'HSP' if k == 'D' and lotarea > 80000 and nb >= 3 else 'WBA'
         if glass: return 'GLS'
         if y < 2000: return 'WBA' if n >= 7 else 'INF'
@@ -52,13 +53,20 @@ def base_type(c, y, n, w, boro, units, ha, lotarea, nb, hd, det, glass):
         if y < 2000: return 'GLS' if glass and n >= 20 else 'PMO'
         return 'GLS' if n >= 8 or glass else 'NYB'
     return ''
+def tall(ty, y, c):
+    """twelve storeys or more cannot be a row house, a garage or a town hall: the type a tower of that year has"""
+    y = y or 2000; flats = c[:1] in ('C', 'D', 'R', 'S') or c in ('RM', 'H8')
+    if ty == 'CHU' or ty in ('CIV', 'SCH') and y < 1946 or c == 'G1': return ty
+    if ty in ('CIV', 'SCH', 'none', 'INF', 'GAR', 'TAX', 'RWB', 'BRH', 'FRM') and y >= 1946: return 'GLS' if y >= 1995 or y >= 1976 and not flats else 'WBA' if flats else 'INT'
+    if ty in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'TNL', 'RWB', 'BRH', 'FRM'): return 'PWA' if flats and y < 1922 else 'PWT' if flats else 'LIM' if y < 1917 else 'SET'
+    return 'LIM' if ty in ('LFT', 'GAR', 'TAX') and y < 1917 else 'SET' if ty in ('LFT', 'GAR', 'TAX') else ty
 def report_type(lm, base, y, n, w, boro, iron):
     """a landmark report names the building: its words win over the lot's class code. None = the report does not help"""
     st, bt = lm[1].lower(), f'{lm[6]} {lm[7]}'.lower(); has = lambda *k: any(q in bt for q in k)
     if has('church', 'synagogue', 'chapel', 'meeting house', 'cathedral', 'temple') and not has('rectory', 'parsonage', 'house and', 'sunday', 'convent', 'mission', 'parish house'): return 'CHU'
     if has('garage', 'stable', 'carriage') and not has('free-standing', 'residence'): return 'GAR'
     if has('school', 'college', 'university', 'seminary') and not has('row house'): return 'SCH'
-    if has('library', 'museum', 'court', 'police', 'fire station', 'firehouse', 'armory', 'post office', 'theater', 'theatre', 'club', 'bathhouse', 'public bath', 'city hall', 'power house', 'substation', 'community', 'cultural') or bt.startswith('bank '): return 'CIV'
+    if has('library', 'museum', 'court', 'police', 'fire station', 'firehouse', 'armory', 'post office', 'club', 'bathhouse', 'public bath', 'city hall', 'power house', 'substation', 'community', 'cultural') or bt.startswith('bank ') or has('theater', 'theatre') and n < 7: return 'CIV'
     if iron and y < 1912 and n >= 3: return 'LFT'
     if has('loft', 'warehouse', 'factory', 'storehouse', 'counting', 'department store', 'workshop', 'manufactur'): return 'LFT' if y < 1904 else 'LFB' if n >= 4 else 'GAR' if has('factory', 'warehouse', 'workshop') else 'LFB'
     if has('taxpayer'): return 'TAX'
@@ -137,6 +145,13 @@ def pitched(rings, EL, H, brick, b):
     P = [(45, sl, e - k * bx[1]), (135, sl, e + k * bx[3])] if along else [(0, sl, e - k * bx[0]), (90, sl, e + k * bx[2])]
     if S[2] < (.35 if brick else .12): P += [(0, sl, e - k * bx[0]), (90, sl, e + k * bx[2])] if along else [(45, sl, e - k * bx[1]), (135, sl, e + k * bx[3])]      # hipped
     return a, e, [(bx, e, P)]
+def on_slope(o, wing):
+    """a chimney of roof_things moved from the flat roof onto a pitched one: it starts just under the tiles at its own place and ends above the ridge"""
+    kind, x, y, w, d, z0, z1 = o; bx, eave, P = wing; mx, my = (bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2; near = lambda v, m, r: m + max(-r, min(r, v - m))
+    if P[0][0] == 45: x, y = near(x, mx, (bx[2] - bx[0]) / 2 - w / 2 - .15), near(y, my, .9)      # beside the ridge, where the fireplaces' flues come out
+    else: x, y = near(x, mx, .9), near(y, my, (bx[3] - bx[1]) / 2 - d / 2 - .15)
+    at = lambda x, y: max(eave, min(math.tan(math.radians(s / 2)) * (math.cos(math.radians(a * 2)) * x + math.sin(math.radians(a * 2)) * y) + c for a, s, c in P))
+    return kind, x, y, w, d, min(at(x + i * w / 2, y + j * d / 2) for i in (-1, 1) for j in (-1, 1)) - .3, z1
 def roof_things(rings, EL, ty, n, H, y, tanks, cooling, b):
     """a likely roof where the lidar was not read: (angle in tenths of a degree, parapet, objects) in the frame of pack.flat. How often each thing stands on which kind of house is counted on 3,500 roofs of the Village and Midtown that were read"""
     name = TYPES[ty]; par = PAR.get(name, .6); R = rings[0]; a, turn = frame(R, EL); A = abs(area(R)); S = [seed(b, 40 + q) for q in range(12)]; out = []; want = []

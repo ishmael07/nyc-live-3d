@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { readSolids, centre, inside } from '../src/walk/city/solids.js';
 import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
 import { Face, NearMesh } from '../src/walk/city/walls.js';
+import { pickWalls } from '../src/walk/city/lod.js';
 import { KIND, compile } from '../src/walk/city/parts.js';
 import { buildChunk, neat, TONES } from '../src/walk/city/chunk.js';
 import { field } from '../src/walk/city/shopsigns.js';
@@ -30,6 +31,10 @@ test('every house type fills walls of 6, 15 and 40 m', () => {
   }
 });
 test('the same building number gives the same house', () => { const a = S.v.byChunk.find((l) => l?.length > 10), f = (o) => buildChunk(a, o), x = f({ near: true }), y = f({ near: true }), p = f({}), q = f({}); assert.deepEqual(x.inst, y.inst); assert.deepEqual(x.mesh.pos, y.mesh.pos); assert.deepEqual(p.bld, q.bld); assert.deepEqual(p.mesh.pos, q.mesh.pos); assert.deepEqual(x.shops, y.shops); });
+test('from afar a house has as many rows of windows as close by', () => {
+  let rows = 0, tall = 0, halls = 0; for (const { byChunk } of Object.values(S)) for (const l of byChunk) { if (!l) continue; const f = buildChunk(l, {}); for (let h = 0; h < f.n; h++) { const [a, b] = f.verts[h]; let most = 0, bays = 0; for (let i = a; i < b; i++) { const v = f.mesh.win[i * 4 + 2]; most = Math.max(most, v >> 8); bays = Math.max(bays, v & 255); } if (!bays) continue; rows++; assert.ok(most >= 1, `house ${f.bins[h]} has bays but no storeys`); if (f.box[h * 8 + 4] > 9) { tall++; if (most < 2) halls++; assert.ok(most <= f.box[h * 8 + 4] / 2, `house ${f.bins[h]}: ${most} storeys at ${f.box[h * 8 + 4]} m`); } } }
+  assert.ok(rows > 100 && tall > 50 && halls < tall * 0.05, `${rows} houses, ${tall} tall, ${halls} of them with one storey`);
+});
 test('all houses of both squares build, and stay inside their own ground', () => {
   for (const { byChunk } of Object.values(S)) for (const l of byChunk) {
     if (!l) continue; const f = buildChunk(l, {}), n = buildChunk(l, { near: true, low: true }); assert.ok(finite(n.mesh.pos) && finite(n.inst) && finite(n.mesh.uv)); assert.equal(f.bld.length, f.n * 24); assert.equal(f.cut.length, f.n);
@@ -40,6 +45,11 @@ test('all houses of both squares build, and stay inside their own ground', () =>
 test('walls with openings have no gaps: every inner edge of the net is used twice', () => {
   const l = S.v.byChunk.find((q) => q?.length > 5), n = buildChunk(l, { near: true }), M = n.mesh, wall = []; for (let i = 0; i < M.idx.length; i += 3) { const s = M.nor[M.idx[i] * 4 + 3]; if (s === 0 || s === 16) wall.push([M.idx[i], M.idx[i + 1], M.idx[i + 2]]); } assert.ok(wall.length > 200);
   const key = (i) => [0, 1, 2].map((k) => Math.round(M.pos[i * 3 + k] * 500)).join(), at = new Map(), area = wall.every((t) => { const [a, b, c] = t.map((i) => [M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) >= 0; }); assert.ok(area); for (const t of wall) for (let k = 0; k < 3; k++) { const e = [key(t[k]), key(t[(k + 1) % 3])].sort().join('|'); at.set(e, (at.get(e) || 0) + 1); } assert.ok([...at.values()].filter((v) => v > 2).length < at.size * 0.02);
+});
+test('walls are listed one by one, and only those that face the eye are drawn', () => {
+  const l = S.v.byChunk.find((q) => q?.length > 5), n = buildChunk(l, { near: true }), R = n.runs, full = n.mesh.idx; let at = 0; for (let i = 0; i < R.length; i += 8) { assert.equal(R[i], at); at += R[i + 1]; for (let k = R[i]; k < at; k++) assert.equal(n.mesh.bld[full[k] * 2], R[i + 2]); } assert.equal(at, full.length);
+  const mesh = () => { const m = { userData: {}, geometry: { index: { array: new full.constructor(full.length), clearUpdateRanges() {}, addUpdateRange() {} }, drawRange: { count: 0 }, setDrawRange(a, b) { this.drawRange = { count: b }; } } }; return m; }, M = [mesh(), mesh(), mesh()], c = { x: 0, y: 0, near: { runs: R, idx: full, on: () => true } };
+  const t = pickWalls(c, M, { x: 58, y: 58, z: 1.6 }, [1, 0], { x: 0.5, y: -0.5, z: 0.7071 }, false); assert.ok(t > 0 && t < full.length / 3); assert.ok(M[1].geometry.drawRange.count <= M[2].geometry.drawRange.count && M[2].geometry.drawRange.count <= M[0].geometry.drawRange.count);
 });
 test('near walls close up to their own top, whatever its height', () => {
   for (const zc of [22.7258, 9.0004, 5.4999]) { const M = new NearMesh(), F = new Face(M, { ax: 0, ay: 0, tx: 1, ty: 0 }, 0, 0); F.panel(0, 10, -0.2, null, [[0, 4, zc], [4, 10, zc]], [[1, 0, 3, 3], [5, 1, 6, 2.5]], 0); const m = M.done(); let a = 0; for (let i = 0; i < m.idx.length; i += 3) { const [p, q, r] = [0, 1, 2].map((k) => [m.pos[m.idx[i + k] * 3], m.pos[m.idx[i + k] * 3 + 2]]); a += ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / 2; } assert.ok(Math.abs(a - (10 * (zc + 0.2) - 6 - 1.5)) < 0.1, `area ${a} at ${zc}`); }

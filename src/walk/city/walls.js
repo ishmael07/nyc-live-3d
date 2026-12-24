@@ -85,14 +85,15 @@ export const parapetOf = (h, w) => (h.flat ? 0 : w.kind === 3 ? max(h.A.above ||
 export function dress(h, w) {
   const q = h.st, street = w.kind === 3, b = h.b; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5), shops: b.shops, front: street ? 'street' : 'side', main: w.main, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
 }
-const winOf = (o) => [round(o.first * 100), round(o.pitch * 100), o.nb, min(65535, round(o.unit * 100))];
+/** Rows of windows for the flat walls: where the first one stands, how far apart, how many in a row, on how many storeys below `top`. Bays and storeys share one number, the shader takes them apart (nf, nb). */
+export const winOf = (o, h, top, most = 255) => { const q = h.st, n = 2 + floor((top - 0.7 - (h.A.win?.sill ?? 0.9) - q.up - q.g) / q.t); return [round(o.first * 100), round(o.pitch * 100), min(255, o.nb) + 256 * max(1, min(most, n, 255) || 1), min(65535, round(o.unit * 100))]; };
 /** Far walls of one house: flat, the shader draws the windows. */
 export function farWalls(M, h) {
   const row = h.row, A = h.A, q = h.st;
   for (const w of h.walls) {
     const p = parapetOf(h, w), at = (s) => [w.ax + w.tx * s, w.ay + w.ty * s], street = w.kind === 3, slot = street ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side;
     for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p; if (w.kind === 1 || w.kind === 2) { M.wall(ax, ay, bx, by, -0.2, t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; } // down to the ground: a neighbour that is a little shorter than its record leaves no hole
-      const o = (w.o ||= dress(h, w)), win = winOf(o), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
+      const o = (w.o ||= dress(h, w)), win = winOf(o, h, z, q.n), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
       M.wall(ax, ay, bx, by, -0.2, zc, slot, row, f, win, a); if (t > zc + 0.01) M.wall(ax, ay, bx, by, zc, t, slot, row, f | FAR.keep, win, a); }
     if (street && w.o?.cornices) for (const c of w.o.cornices) { const [ax, ay] = at(c.x0), [bx, by] = at(c.x1), k = c.out, nx = w.ty, ny = -w.tx, keep = c.y > h.zc ? FAR.keep : 0, u = c.x0, S = SLOT.corn, y0 = c.y + c.h * 0.42, y1 = c.y + c.h; M.wall(ax + nx * 0.05, ay + ny * 0.05, bx + nx * 0.05, by + ny * 0.05, c.y, y0, S, row, keep, null, u); M.poly([[ax + nx * 0.05, ay + ny * 0.05, y0], [bx + nx * 0.05, by + ny * 0.05, y0], [bx + nx * k, by + ny * k, y0 + c.h * 0.3], [ax + nx * k, ay + ny * k, y0 + c.h * 0.3]], S, row, keep); M.wall(ax + nx * k, ay + ny * k, bx + nx * k, by + ny * k, y0 + c.h * 0.3, y1, S, row, keep, null, u); M.poly([[ax + nx * k, ay + ny * k, y1], [bx + nx * k, by + ny * k, y1], [bx, by, y1 + 0.03], [ax, ay, y1 + 0.03]], S, row, keep); for (const [x, y, s] of [[ax, ay, 1], [bx, by, 0]]) { const e = [[x, y, c.y], [x + nx * 0.05, y + ny * 0.05, c.y], [x + nx * k, y + ny * k, y0 + c.h * 0.3], [x + nx * k, y + ny * k, y1], [x, y, y1]]; M.poly(s ? e : e.reverse(), S, row, keep); } }
   }
@@ -101,9 +102,9 @@ const CORNICE = (o, h) => [[0, 0], [0.05, 0], [0.05, h * 0.05], [0.09, h * 0.07]
 const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0.95, h * 0.45], [o, h * 0.52], [o, h * 0.9], [o - 0.01, h], [0, h + 0.02]];
 /** Near walls of one house with everything that sticks out, and the list of its parts. add(part, face, wall) takes one part. */
 export function nearWalls(M, h, add) {
-  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [] };
+  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
-    if (w.kind === 1 || w.kind === 2) continue; const o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
+    if (w.kind === 1 || w.kind === 2) continue; const from = M.idx.n, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
     F.panel(0, w.L, -0.2, null, tops, o.holes, slot); w.o = o;
     if (A.curtain && street) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
@@ -113,6 +114,7 @@ export function nearWalls(M, h, add) {
     for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
     for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ w, ...o.doorAt });
     for (const q of o.parts) if (q.y < h.zc) add(q, F, w);
+    out.runs.push(from, M.idx.n - from, row, (w.ax + w.bx) / 2, (w.ay + w.by) / 2, w.L / 2, w.ty, -w.tx); // so that only walls which face the eye have to be drawn
   }
   return out;
 }
