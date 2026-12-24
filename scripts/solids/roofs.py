@@ -317,10 +317,13 @@ def ring_list(g): return [[np.round(np.array(i.coords)[:-1], 2).tolist() for i i
 def solve(R, P, city):
     g = shapely.make_valid(Polygon(R[0], R[1:])); bb = g.buffer(8).bounds; near = P.get(bb); gr = near[near[:, 3] == 2]
     # the ground in front of every outer wall: the caller knows which wall stands on the street
-    c = R[0]; d = np.roll(c, -1, 0) - c; L = np.hypot(d[:, 0], d[:, 1]); front = []
+    c = R[0]; d = np.roll(c, -1, 0) - c; L = np.hypot(d[:, 0], d[:, 1]); front = []; steps = {}
     for k in range(len(c)):
         if L[k] < 2.5: front.append(None); continue
         u = d[k] / L[k]; q = gr[:, :2] - c[k]; s = q @ u; w = q @ np.array([u[1], -u[0]]); m = (s > 0) & (s < L[k]) & (w > .4) & (w < 6); front.append(round(float(np.median(gr[m, 2])), 2) if m.sum() > 7 else None)
+        # steps in front of the door: how high the ground is in the first 2 m before the wall, one number (dm above the sidewalk) per half metre of wall, -99 without points
+        if front[-1] is None or L[k] > 60: continue
+        q = near[:, :3] - (*c[k], front[-1]); s = q[:, :2] @ u; w = q[:, :2] @ np.array([u[1], -u[0]]); m = (s > 0) & (s < L[k]) & (w > .35) & (w < 2.1) & (q[:, 2] > -2.5) & (q[:, 2] < 3.6); j = (s[m] * 2).astype(int); z = q[m, 2]; steps[k] = [round(float(np.percentile(z[j == e], 65)) * 10) if (j == e).sum() > 2 else -99 for e in range(int(L[k] * 2) + 1)]
     gz = float(np.percentile(gr[:, 2], 20)) if len(gr) > 5 else city; q = near[(near[:, 0] > g.bounds[0] - 1) & (near[:, 0] < g.bounds[2] + 1) & (near[:, 1] > g.bounds[1] - 1) & (near[:, 1] < g.bounds[3] + 1)]
     if len(q) < 30: return None
     m = model(g, q, gz)
@@ -329,7 +332,12 @@ def solve(R, P, city):
     if len(e) < 25: return None
     k = np.floor((e[:, 1] - e[:, 1].min()) / .5).astype(int) * 100000 + np.floor((e[:, 0] - e[:, 0].min()) / .5).astype(int); o = np.lexsort((e[:, 2], k)); e = e[o[np.r_[np.diff(k[o]) > 0, True]]]        # highest unsplit return per half metre
     ca, sa = math.cos(-m['ang']), math.sin(-m['ang']); x, y = e[:, 0] - m['c'][0], e[:, 1] - m['c'][1]; top = surface(m, x * ca - y * sa, x * sa + y * ca, True, True)
-    return dict(ang=m['ang'], c=m['c'], ground=gz, front=front, levels=[(round(float(h), 2), round(m['parapet'][i], 2), ring_list(p) if i else []) for i, (h, p) in enumerate(m['levels'])],
+    # a mast or spire: a thin column of returns well above everything the model has there
+    hi = q[(q[:, 3] != 7) & shapely.contains_xy(g, q[:, 0], q[:, 1])]; mast = None
+    if len(hi) and m['levels'][-1][0] - gz > 25:
+        x, y = hi[:, 0] - m['c'][0], hi[:, 1] - m['c'][1]; o = hi[:, 2] - surface(m, x * ca - y * sa, x * sa + y * ca, True, True)
+        if (o > 5).sum() > 2: k = np.flatnonzero(o > 5); a = k[hi[k, 2].argmax()]; r = np.hypot(hi[k, 0] - hi[a, 0], hi[k, 1] - hi[a, 1]) < 2; mast = [round(float(v), 2) for v in (np.median(hi[k[r], 0]), np.median(hi[k[r], 1]), hi[a, 2])] + [int(r.sum())]
+    return dict(mast=mast, ang=m['ang'], c=m['c'], ground=gz, front=front, steps=steps, levels=[(round(float(h), 2), round(m['parapet'][i], 2), ring_list(p) if i else []) for i, (h, p) in enumerate(m['levels'])],
         pitched=[dict(box=[round(v, 2) for v in p['g'].bounds], eave=round(p['lo'], 2), planes=[[float(v) for v in t] for t in p['planes']]) for p in m['pitched']], objects=[{k: (v if isinstance(v, str) else round(float(v), 2)) for k, v in o.items()} for o in m['objects']], err=err(e[:, 2], top), n=len(e), cover=round(m['cover'], 2), veg=round(m['veg'], 2), area=round(m['area'], 1))
 def tile(F, tx, ty, depth, T):
     I = np.array(F.of(tx, ty)); b = F.b
@@ -350,9 +358,10 @@ def main(a):
     from pyproj import Transformer
     depth = 10
     if a[0] == '--depth': depth = int(a[1]); a = a[2:]
+    # an address with * in front is read at full depth whatever --depth says
     F = footprints(); T = Transformer.from_crs(6318, 6347, always_xy=True); os.makedirs(DIR, exist_ok=True)
     for q in a:
-        tx, ty = map(int, q.split(',')); f = f'{DIR}{tx}_{ty}.pkl'; lock = f'{DIR}{tx}_{ty}.lock'
+        tx, ty = map(int, q.strip('*').split(',')); f = f'{DIR}{tx}_{ty}.pkl'; lock = f'{DIR}{tx}_{ty}.lock'
         if os.path.exists(f): continue
         try: fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, str(os.getpid()).encode()); os.close(fd)
         except FileExistsError:
@@ -360,7 +369,7 @@ def main(a):
             if pid and os.path.exists(f'/proc/{pid}'): continue
             open(lock, 'w').write(str(os.getpid()))
         try:
-            v = tile(F, tx, ty, depth, T)
+            v = tile(F, tx, ty, 10 if q[0] == '*' else depth, T)
             with open(f + '.t', 'wb') as o: pickle.dump(v, o, 4)
             os.replace(f + '.t', f)
         except Exception as e: log(q, 'FAILED', type(e).__name__, str(e)[:200])

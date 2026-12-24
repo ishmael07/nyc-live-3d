@@ -12,7 +12,7 @@ from pmtiles.writer import Writer
 from pmtiles.tile import zxy_to_tileid, TileType, Compression
 import fetch, pack, rules, tones_in as tn
 from tones_in import T, TYPES, ROWS
-ICONS = {int(r['bin']) for r in json.load(open(f'{ROOT}/src/city/icons.json'))['list']}; NOLIDAR = os.environ.get('NOLIDAR'); S = {}
+ICONS = {int(r['bin']) for r in json.load(open(f'{ROOT}/src/city/icons.json'))['list']}; NOLIDAR, ROOFS = os.environ.get('NOLIDAR'), os.environ.get('ROOFS', 'roofs'); S = {}
 
 # ------------------------------------------------------------------ the old city (buildings-low, buildings-tall): what stands there today
 OLD = [(12, 40000, 'buildings-tall.pmtiles'), (13, 32768, 'buildings-tall.pmtiles'), (15, 16384, 'buildings-low.pmtiles')]; _r, _o = {}, {}
@@ -59,7 +59,7 @@ def roofs(tx, ty):
     k = (tx, ty)
     if k not in _roof:
         if len(_roof) > 12: _roof.clear()
-        f = f'{OWN}roofs/{tx}_{ty}.pkl'; _roof[k] = pickle.load(open(f, 'rb')) if os.path.exists(f) and not NOLIDAR else {}
+        f = f'{OWN}{ROOFS}/{tx}_{ty}.pkl'; _roof[k] = pickle.load(open(f, 'rb')) if os.path.exists(f) and not NOLIDAR else {}
     return _roof[k]
 def fits(m, b, lot):
     """may this lidar roof be used? '' or the reason why not"""
@@ -141,7 +141,9 @@ def records(key):
             if ty == '': ty = 'TAX' if g_n < 3 else 'NGQ' if y and y < 1910 else 'BRH' if g_n < 5 else 'NYB'
             if ty == 'none' and r['area'] > 60 and Ht[i] > 4.5: ty = 'CIV' if c[:1] in 'QTUZ' else 'GAR'
             if lm: ty = rules.report_type(lm, ty, y, g_n, w, boro, 'iron' in f'{lm[2]} {lm[3]}'.lower().replace('iron-spot', '')) or ty
-        t = T[ty]; P[i] = dict(i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, Ht[i], rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn)
+        wing = None; n_ = Ht[i]
+        if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and rules.gable(c, y, g_n, int(touch[i]), boro, seed(int(r['bbl']) & 0xffffffff if touch[i] else bn, 21)): wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), ty in ('RWB', 'BRH', 'INF'), bn); n_ = wing[1]
+        t = T[ty]; P[i] = dict(wing=wing, i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, n_, rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn)
     # ---- runs: neighbours built together look alike
     up_ = list(range(n))
     def root(i):
@@ -169,13 +171,27 @@ def records(key):
         if not len(fronts): shops = 0
         use = rules.ground_use(q['c'], t, shops, food, ret, len(fronts), fc[i], q['n']); esc = L['escape'].get(bn, 0); flats = q['n'] >= 3 and ty in ('TOL', 'TNL', 'LFT'); s = seed(bn, 4)
         fe1 = bool(esc & 1) or flats and (bool(esc & 4) and not esc & 2 and s < .9 or bool(esc & 2) and s < .5 or not esc and s < .7); fe2 = bool(esc & 2) or flats and s > .45 and not esc & 3; rise = q['rise'] if q['rise'] < 3.4 else 1.5
-        stoop = rise >= .9 and ty in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'RWB', 'BRH', 'FRM', 'TNL', 'INF') and not shops and bool(d['ok']) and len(fronts) > 0; f = (use in (2, 3)) | fe1 << 1 | fe2 << 2 | (wall in range(41, 45)) << 3 | (vacant > 0) << 4 | stoop << 5 | (34 <= wall <= 39) << 6 | bool(lm and lm[8]) << 7 | src << 8 | q['ok'] << 10 | (sol[i] is not None) << 11 | q['hd'] << 12 | bool(l['lm']) << 13 | (keep[i] > 0) << 14
-        pitched = bool(sol[i] and sol[i].m['pitched']); rec = b''; h = max(1, round(H[i] * 10)); par = 0; objs = []
+        row = ty in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'RWB', 'BRH', 'FRM', 'TNL', 'INF') and not shops and len(fronts) > 0; place, seen, up2 = steps(sol[i].m if sol[i] else None, front[i] - e0, bool(d['ok']) and rise)
+        if row and seen and place and not d['ok'] and .5 < up2 < 2.4: rise = min(2.4, 1.3 * up2)
+        stoop = row and rise >= (.6 if place else .9) and (place > 0 or not seen and bool(d['ok'])); place = place if stoop else 0; f = (use in (2, 3)) | fe1 << 1 | fe2 << 2 | (wall in range(41, 45)) << 3 | (vacant > 0) << 4 | stoop << 5 | (34 <= wall <= 39) << 6 | bool(lm and lm[8]) << 7 | src << 8 | q['ok'] << 10 | (sol[i] is not None) << 11 | q['hd'] << 12 | bool(l['lm']) << 13 | (keep[i] > 0) << 14
+        pitched = bool(sol[i] and sol[i].m['pitched']); rec = b''; h = max(1, round(H[i] * 10))
         if sol[i] and not keep[i]: h, rec = pack.solid(sol[i])
-        no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old else 1) | int(keep[i]) << 1
-        out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else ''), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
+        elif not keep[i] and fc[i] != 5110:
+            ang, par, objs = rules.roof_things(R[i], EL[e], t, q['n'], float(Ht[i]), y, L['tanks'].get(bn, 0), L['cooling'].get(bn, []), bn)
+            if q['wing']: ang, e_, w_ = q['wing']; pitched = True; h = max(20, round(e_ * 10)); rec = pack.flat(ang, 0, [o for o in objs if o[0] == 'chimney'][:1], w_)
+            elif objs: rec = pack.flat(ang, par, objs)
+        no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old else 1) | int(keep[i]) << 1 | place << 3
+        out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else '', q['boro']), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
             kind=kind[e].tolist(), low=low[e].tolist(), solid=rec, names=food if use == 3 else [], more=m_, door=no, why=why[i], Ht=round(Ht[i], 1), city=round(float(r['h']), 1), old=(round(old[i].top, 1), round(old[i].step, 1), round(old[i].vol)) if i in old else None, vol=volume(sol[i], H[i], r['area']), area=float(r['area']), w=float(width[i]), src=src, cls=q['c']))
     return key, out
+def steps(m, e, rise):
+    """the lidar in the two metres before the entrance wall: (where the steps stand: 0 nowhere, 1 2 3 = first, middle, last third of the wall, could it see the ground at all, height reached)"""
+    v = np.array((m or {}).get('steps', {}).get(e, []))[:-1]
+    if len(v) < 6 or (v > -90).mean() < .7: return 0, False, 0
+    up = np.r_[False, (v >= 4) & (v <= max(16, 10 * rise + 5)), False]; a = np.flatnonzero(up[1:] & ~up[:-1]); z = np.flatnonzero(~up[1:] & up[:-1]); r = [(v[p:q].sum(), p, q) for p, q in zip(a, z) if 2 <= q - p <= 7]
+    if up.mean() > .6: return 0, False, 0                  # planters or a raised yard along the whole front
+    if not r: return 0, True, 0
+    _, p, q = max(r); return min(3, 1 + int((p + q) / 2 / len(v) * 3)), True, float(v[p:q].max()) / 10
 def volume(s, H, a): return round(sum(g.area * (z - (s.levels[k - 1][0] if k else 0)) for k, ((z, _, _), g) in enumerate(zip(s.levels, s.shapes)))) if s else round(float(H * a))
 def safe(k):
     try: return records(k)

@@ -16,6 +16,10 @@ class Solid:
         for z, p, P in m['levels'][1:]:
             P = [q for q in P if q]
             if P and z - g > s.levels[-1][0] + .25: s.levels.append((z - g, p, [[s.world(r) for r in q] for q in P]))
+        s.objects = list(m['objects'])
+        if m.get('mast'):
+            x, y, z, k = m['mast']; u, v = s.turned([(x, y)])
+            if z - g > s.levels[-1][0] + 4: w = min(2.4, .7 + k / 200); s.objects.append(dict(kind='unit', x=float(u[0]), y=float(v[0]), w=w, d=w, z0=s.levels[-1][0] + g - 1, top=z))      # a spire or antenna
         s.shapes = [polygon(R)] + [shapely.union_all([shapely.make_valid(shapely.Polygon(q[0], q[1:])) for q in P]) for _, _, P in s.levels[1:]]
     def world(s, r): r = np.asarray(r, float); return np.column_stack([s.c[0] + r[:, 0] * s.ca - r[:, 1] * s.sa, s.c[1] + r[:, 0] * s.sa + r[:, 1] * s.ca])
     def turned(s, p): d = np.asarray(p, float) - s.c; return d[:, 0] * s.ca + d[:, 1] * s.sa, -d[:, 0] * s.sa + d[:, 1] * s.ca
@@ -32,10 +36,9 @@ class Solid:
         """height of the main mass: the tower on a podium, but not the lift house on a tower"""
         return max(zip(s.levels, s.shapes), key=lambda q: q[0][0] * math.sqrt(max(1, q[1].area)))[0][0]
     def top(s): return max(s.levels[-1][0], max((float(max(w['eave'], w.get('hi', w['eave']))) - s.g for w in s.m['pitched']), default=0))
-def flat(H, R, parapet, objects):
-    """a plain box with things on its roof, by rule: the same record without tiers. objects: (kind, x, y, w, d, z0, top) in metres, x and y in the frame turned by the longest wall"""
-    d = np.roll(R[0], -1, 0) - R[0]; k = int(np.hypot(d[:, 0], d[:, 1]).argmax()); a = round(math.degrees(math.atan2(d[k, 1], d[k, 0])) * 10) % 900
-    return vi(a) + vi(round(parapet * 10)) + vi(0) + vi(0) + vi(len(objects)) + b''.join(vi(KINDS[o[0]]) + zz(round(o[1] * 5)) + zz(round(o[2] * 5)) + vi(max(1, round(o[3] * 5))) + vi(max(1, round(o[4] * 5))) + vi(max(0, round(o[5] * 10))) + vi(max(0, round(o[6] * 10))) for o in objects), math.radians(a / 10)
+def flat(ang, parapet, objects, wings=()):
+    """a plain box with things on its roof, by rule: the same record without tiers. objects: (kind, x, y, w, d, z0, top) in metres, in the frame of all solid records: turned by ang about the first corner. wings: (box, eave, planes (direction in 2 degrees, slope in half degrees, height at the first corner))"""
+    return vi(ang) + vi(round(parapet * 10)) + vi(0) + vi(len(wings)) + b''.join(vi(len(P)) + zs(round(v * 10) for v in q) + vi(round(e * 10)) + b''.join(vi(az) + vi(sl) + zz(round(c * 10)) for az, sl, c in P) for q, e, P in wings) + vi(len(objects)) + b''.join(vi(KINDS[o[0]]) + zz(round(o[1] * 5)) + zz(round(o[2] * 5)) + vi(max(1, round(o[3] * 5))) + vi(max(1, round(o[4] * 5))) + vi(max(0, round(o[5] * 10))) + vi(max(0, round(o[6] * 10))) for o in objects)
 def ring(L, link):
     """one ring in decimetres. Right-angled rings need one number per corner: the coordinate that changes"""
     c = np.round(L * 10).astype(int); keep = [k for k in range(len(c)) if (c[k] != c[k - 1]).any()]; c = c[keep]; L = L[keep]; n = len(c)
@@ -65,8 +68,8 @@ def solid(S):
         for A, C, E in w['planes']:
             m3 = np.linalg.solve(np.column_stack([L, np.ones(3)]), np.array([E, A * 10 + E, C * 10 + E]) - S.g); az = round(math.degrees(math.atan2(m3[1], m3[0])) % 360 / 2) % 180; sl = round(math.degrees(math.atan(math.hypot(m3[0], m3[1]))) * 2); k = math.tan(math.radians(sl / 2)); a2, b2 = k * math.cos(math.radians(az * 2)), k * math.sin(math.radians(az * 2)); mx_, my_ = (x0 + x1) / 2, (y0 + y1) / 2
             o += vi(az) + vi(sl) + zz(round((m3[0] * mx_ + m3[1] * my_ + m3[2] - a2 * mx_ - b2 * my_) * 10))       # rounded angles, exact height in the middle
-    o += vi(len(m['objects']))
-    for x in m['objects']: q = into(S.world([(x['x'], x['y'])]))[0]; sw = abs(math.sin(m['ang'] - t)) > .7; w_, d_ = (x['d'], x['w']) if sw else (x['w'], x['d']); o += vi(KINDS[x['kind']]) + zz(round(q[0] * 5)) + zz(round(q[1] * 5)) + vi(max(1, round(w_ * 5))) + vi(max(1, round(d_ * 5))) + vi(max(0, round((x.get('z0', x['top'] - 3) - S.g) * 10))) + vi(max(0, round((x['top'] - S.g) * 10)))
+    o += vi(len(S.objects))
+    for x in S.objects: q = into(S.world([(x['x'], x['y'])]))[0]; sw = abs(math.sin(m['ang'] - t)) > .7; w_, d_ = (x['d'], x['w']) if sw else (x['w'], x['d']); o += vi(KINDS[x['kind']]) + zz(round(q[0] * 5)) + zz(round(q[1] * 5)) + vi(max(1, round(w_ * 5))) + vi(max(1, round(d_ * 5))) + vi(max(0, round((x.get('z0', x['top'] - 3) - S.g) * 10))) + vi(max(0, round((x['top'] - S.g) * 10)))
     return H, o
 NAMES = 'head chunks type floors H gz g rise bays use wall trim corn roof year lo hi bin front nr rl dx dy kind low slen solid nn ni names more door'.split()
 def encode(B, x0, y0):

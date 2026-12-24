@@ -79,12 +79,13 @@ def report_type(lm, base, y, n, w, boro, iron):
 def storeys(ty, H, rise):
     """number of floors from the height"""
     g, t = STOREY[ty]; top = {'FED': .3, 'GRK': .3}.get(ty, .9 if H > 6 else .3); return max(1, 1 + round((H - rise * (ty in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'RWB', 'BRH', 'FRM')) - g - top) / t))
-def roof_kind(ty, y, s, pitched, named):
+def roof_kind(ty, y, s, pitched, named, boro=1):
     n = TYPES[ty]
     if n == 'FRM' or (n in ('BRH', 'RWB') and pitched): return 4 if s < .93 else 7
     if n in ('CHU',): return 7 if s < .6 else 4
     if n in ('CIV', 'LIM') and 'copper' in named: return 6
     if pitched and n in ROWN: return 7 if s < .3 else 4 if s < .5 else 0
+    if pitched and boro > 1: return 4
     if y >= 2009: return 3 if s < .7 else 1 if s < .9 else 8
     if n in ('WBA', 'HSP', 'INT', 'PMO', 'GLS', 'NYB', 'SCH'): return 1 if s < .5 else 3 if s < .78 else 0
     if n in ('SET', 'LIM', 'LFB', 'PWT', 'PWA'): return 0 if s < .45 else 1 if s < .62 else 2 if s < .85 else 3
@@ -109,3 +110,50 @@ def ground_use(c, ty, shops, food, retail, front, fc, n):
     if name == 'CIV' or k in ('P', 'Y'): return 8
     if k in ('O', 'L') or (k in ('D', 'R') and n >= 6): return 1
     return 0
+def gable(c, y, n, touch, boro, s):
+    """has the house a pitched roof? Shares counted on 1,791 houses in nine quarters of four boroughs that were read from the lidar"""
+    if boro == 1 or n > 3 or not c: return False
+    late = y >= 1946; t = min(2, touch)
+    if c in ('A0', 'A1', 'A2', 'A3', 'A6', 'A8', 'A9'): p = (1, 1, .5)[t] if late else (.8, .67, .25)[t]
+    elif c == 'A5': p = .83 if late else .25
+    elif c in ('B2', 'B3', 'B9'): p = (.96, .79, 0)[t] if late else (.66, .09, .03)[t]
+    elif c in ('B1', 'S1'): p = (.4, .15, 0)[t] if late else (.5, .1, 0)[t]
+    elif c == 'C0': p = .38 if late else (.34, .09, 0)[t]
+    else: p = 0
+    return s < p
+PAR = dict(FED=.2, GRK=.5, ITL=.5, NGQ=.6, RWB=.6, BRH=.4, FRM=0, INF=.6, TOL=.8, TNL=.8, PWA=1, PWT=.9, LIM=1, SET=.8, LFT=.7, LFB=.8, TAX=.8, GLS=1.1, WBA=.8, HSP=.9, PMO=.8, INT=.9)
+OLD_ = ('PWA', 'PWT', 'LIM', 'SET', 'LFT', 'LFB', 'HSP', 'TNL', 'TOL', 'WBA', 'SCH'); BIG = ('GLS', 'NYB', 'INT', 'PMO', 'WBA', 'HSP', 'SCH', 'CIV')
+def frame(R, EL):
+    """the frame of solid records: angle of the longest wall in tenths of a degree, and the turn into it about the first corner"""
+    k = int(EL[:len(R)].argmax()); d = R[(k + 1) % len(R)] - R[k]; a = round(math.degrees(math.atan2(d[1], d[0])) * 10) % 900; t = math.radians(a / 10); c, s = math.cos(t), math.sin(t); return a, lambda p: np.column_stack([(p[:, 0] - R[0, 0]) * c + (p[:, 1] - R[0, 1]) * s, -(p[:, 0] - R[0, 0]) * s + (p[:, 1] - R[0, 1]) * c])
+def grid(g, x0, y0, x1, y1, step=.6): X, Y = np.meshgrid(np.arange(x0 + step / 2, x1, max(step, (x1 - x0) / 24)), np.arange(y0 + step / 2, y1, max(step, (y1 - y0) / 24))); return X, Y, shapely.contains_xy(g, X, Y)
+def pitched(rings, EL, H, brick, b):
+    """a likely pitched roof on the main body of a small house. H is the ridge (the city's roof height is, by 603 houses that were read). -> (angle, eave height, wings) for pack.flat"""
+    a, turn = frame(rings[0], EL); L = turn(rings[0]); S = [seed(b, 70 + q) for q in range(4)]; bx = [*L.min(0), *L.max(0)]
+    if abs(area(L)) < .8 * (bx[2] - bx[0]) * (bx[3] - bx[1]):                # an L or a porch: cut the box where a corner is, as long as that loses less house than it saves air
+        X, Y, M = grid(polygon([L]), *bx, .4); score = lambda q: (np.where(M, 1., -1.6) * ((X > q[0]) & (X < q[2]) & (Y > q[1]) & (Y < q[3]))).sum()
+        for _ in range(2): c = [bx] + [[v if k == j else w for k, w in enumerate(bx)] for p in L for j, v in ((0, p[0]), (1, p[1]), (2, p[0]), (3, p[1]))]; bx = max((q for q in c if q[2] - q[0] > 3 and q[3] - q[1] > 3), key=score, default=bx)
+    w, d = bx[2] - bx[0], bx[3] - bx[1]; along = w >= d; along = along if S[0] < (.72 if max(w, d) > 1.4 * min(w, d) else .5) else not along; half = (d if along else w) / 2; sl = 21 + 18 * S[1]; rise = max(.9, min(.34 * H, math.tan(math.radians(sl)) * half)); sl = min(110, round(math.degrees(math.atan(rise / half)) * 2)); k = math.tan(math.radians(sl / 2)); e = H - k * half
+    P = [(45, sl, e - k * bx[1]), (135, sl, e + k * bx[3])] if along else [(0, sl, e - k * bx[0]), (90, sl, e + k * bx[2])]
+    if S[2] < (.35 if brick else .12): P += [(0, sl, e - k * bx[0]), (90, sl, e + k * bx[2])] if along else [(45, sl, e - k * bx[1]), (135, sl, e + k * bx[3])]      # hipped
+    return a, e, [(bx, e, P)]
+def roof_things(rings, EL, ty, n, H, y, tanks, cooling, b):
+    """a likely roof where the lidar was not read: (angle in tenths of a degree, parapet, objects) in the frame of pack.flat. How often each thing stands on which kind of house is counted on 3,500 roofs of the Village and Midtown that were read"""
+    name = TYPES[ty]; par = PAR.get(name, .6); R = rings[0]; a, turn = frame(R, EL); A = abs(area(R)); S = [seed(b, 40 + q) for q in range(12)]; out = []; want = []
+    if name in ('GAR', 'none') or A < 45: return a, par, out
+    p = (0 if n < 5 else .1 if n == 5 else .28 if n < 9 else .6) if name in OLD_ and y < 1970 else .35 if n >= 14 and name in BIG else 0; p *= 1 if b < 2000000 else .7; m = min(3, tanks) if tanks else (1 + (n > 13 and S[1] < .4)) if S[0] < p and A > 110 else 0
+    for q in range(m): w = 3.4 + .8 * S[2 + q]; z = H + 2 + 2.6 * S[3]; want.append(('tank', w, w, z, z + w * 1.05 + .6, q))
+    for x, y_, w, d_, g in cooling[:3]: u = turn(np.array([[x, y_]]))[0]; out.append(('unit', float(u[0]), float(u[1]), min(8., max(1.5, w)), min(8., max(1.5, d_)), H, H + 3))
+    p = 0 if n < 3 else .33 if name in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'TNL', 'RWB') else .55 if n < 7 else .8
+    if S[5] < p: want.append(('bulkhead', 2.6, 3.4 if A < 400 else 5.2, H, H + 2.7 + (1.6 if n > 6 else 0), 3))
+    if n > 11 and A > 700: want.append(('bulkhead', 7, 5, H, H + 4.5, 4))
+    old = y < 1965 and name not in ('GLS', 'NYB'); want += [('chimney', .8, 1.4, H, H + 1.1 + S[7], 5 + q) for q in range((1 + (S[6] < .3)) if old and n < 7 and S[8] < .55 else 0)]
+    if name in ('TAX', 'LFT', 'LFB', 'LIM', 'SET', 'GLS', 'NYB', 'CIV', 'INT', 'HSP', 'SCH'): want += [('unit', 2.4, 1.8, H, H + 1.5, 8 + q) for q in range(min(4, (S[9] < .45) + int(A / 700)))]
+    if not want: return a, par, out
+    L = turn(R); g = polygon([L] + [turn(r) for r in rings[1:]]); x0, y0 = L.min(0); x1, y1 = L.max(0); X, Y, M = grid(g, x0, y0, x1, y1); X, Y, M = X.ravel(), Y.ravel(), M.ravel(); D = np.where(M, shapely.distance(shapely.points(X, Y), g.boundary), 0)
+    for kind, w, d_, z0, z1, q in want:      # chimneys on a wall, all else at a place of its own well inside
+        r = max(w, d_) / 2; ok = (D > .3) & (D < 1.1) if kind == 'chimney' else D > r + (.5 if kind != 'bulkhead' else .15)
+        for o in out: ok &= (np.abs(X - o[1]) > (w + o[3]) / 2 + .3) | (np.abs(Y - o[2]) > (d_ + o[4]) / 2 + .3)
+        k = np.flatnonzero(ok)
+        if len(k): j = k[int(seed(b, 60 + q) * len(k))]; out.append((kind, float(X[j]), float(Y[j]), w, d_, z0, z1))
+    return a, par, out
