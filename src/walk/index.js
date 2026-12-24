@@ -15,7 +15,6 @@ import { createTraffic } from './traffic.js';
 import { createCycles } from './cycles.js';
 import { createBirds } from './birds.js';
 import { createBillboards } from './billboards.js';
-import { createShadeEye } from './shade-eye.js';
 import { createWeather } from './weather.js';
 import { createDoors } from './doors.js';
 import { createMapStore } from './nav/map.js';
@@ -61,7 +60,7 @@ export async function createWalk(app) {
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
-      if (settling) settle(); ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
+      if (settling) settle(); ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); carried(); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
@@ -72,9 +71,11 @@ export async function createWalk(app) {
   const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env }), icons = plain ? null : createIcons({ quality, solids, streets }); walk.solids = solids; walk.icons = icons; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
   const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
-  const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
+  const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards);
   // finding the way: minimap, directions, phone
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
+  const seat = [new THREE.Matrix4(), new THREE.Matrix4()], carry = new THREE.Matrix4(); let aboard = null;
+  function carried() { const S = ins.state, on2 = S && (S.kind === 'car' || S.kind === 'bus') ? S.tr || S.b : null; view.ride = !!on2; if (!on2) { aboard = null; view.carry = null; return; } const P = S.P; seat[0].makeRotationZ(P.h).setPosition(P.x, P.y, P.z || 0); view.carry = aboard === on2 ? carry.copy(seat[0]).invert().premultiply(seat[1]) : null; aboard = on2; seat[1].copy(seat[0]); }
   let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here
   const hud = createHud({ root: el, app, ctl, me, nav, store, streets, place, low }), trail = createTrail({ nav, me, streets }); view.scene.add(trail.group); parts.push(trail);
   async function drop(to) { const s = await store.spot([to.x, to.y]); return s ? { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x), spot: s } : { x: to.x, y: to.y, heading: 0 }; }
