@@ -29,8 +29,8 @@ export function squares(c, o, geo, test, most = 1e9) {
   while (G.length > most) { let k = 1, d = 1e9; for (let i = 1; i < G.length; i++) { const w = G[i].start - G[i - 1].start - G[i - 1].count; if (w < d) { d = w; k = i; } } G[k - 1].count = G[k].start + G[k].count - G[k - 1].start; G.splice(k, 1); }
   geo.groups = G; return G.length;
 }
-/** The test for a camera. */
-export const inView = (cam, behind) => { F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return (x, y, z, hx, hy, hz) => { B.min.set(x - hx, y - hy, z - hz); B.max.set(x + hx, y + hy, z + hz); return F.intersectsBox(B) && !behind?.(x, y, z, hx, hy, hz); }; };
+/** The test for a camera: in the picture, not behind the houses, and not a low thing lost in the distance. */
+export const inView = (cam, behind, far = 1500) => { const X = cam.position.x, Y = cam.position.y; F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return (x, y, z, hx, hy, hz) => { const d = Math.max(Math.abs(x - X) - hx, Math.abs(y - Y) - hy); if (d > far && (z + hz < 32 || d > far * 4)) return false; B.min.set(x - hx, y - hy, z - hz); B.max.set(x + hx, y + hy, z + hz); return F.intersectsBox(B) && !behind?.(x, y, z, hx, hy, hz); }; };
 /** The members of a big herd within `far` metres, in a mesh of its own. */
 export function around(o, s, eye, far) {
   const v = o.instanceMatrix.version; if (s.herd && s.v === v && s.n === o.count && Math.hypot(eye.x - s.x, eye.y - s.y) < far * 0.12) return s.herd; const a = o.instanceMatrix.array, e = o.matrixWorld.elements, X = eye.x - e[12], Y = eye.y - e[13], R = far * 1.15; let n = 0; const pick = []; for (let i = 0; i < o.count; i++) { const q = i * 16; if (Math.abs(a[q + 12] - X) < R && Math.abs(a[q + 13] - Y) < R) { pick.push(q); n++; } }

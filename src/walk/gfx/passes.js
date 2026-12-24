@@ -20,22 +20,28 @@ void main(){ vec3 P=at(vUv); float z=-P.z; if(z>380.){ gl_FragColor=pack(1.,1.,4
   float ct=1.; if(uSunVw.z>-2.&&z<70.){ float len=max(.32,z*.035), slope=.006+z*.0008+1.5*(min(abs(l.z),abs(r.z))+min(abs(d.z),abs(u.z))), nl=dot(N,uSunVw); if(nl>0.) for(int i=0;i<CT;i++){ float f=(float(i)+n2+.25)/float(CT); vec3 q=P+N*(.004+z*.0012)+uSunVw*len*f*f; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) break; float e=-q.z-textureLod(t,c,0.).r; if(e>slope&&e<.22+z*.01){ ct=smoothstep(.55,1.,f); break; } } }
   gl_FragColor=pack(clamp(vis/float(SL),0.,1.),ct,z); }`;
 export const BLURA = /* glsl */ `uniform sampler2D t; float dz(vec4 c){ return (c.b+c.a/255.)*400.; } void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c), w=1.; vec2 s=c.rg; for(int i=0;i<25;i++){ ivec2 o=ivec2(i%5-2,i/5-2); if(o==ivec2(0)) continue; vec4 q=texelFetch(t,clamp(p+o,ivec2(0),m),0); float k=max(0.,1.-abs(dz(q)-z)/(.05+z*.02)); s+=q.rg*k; w+=k; } gl_FragColor=vec4(s/w,c.ba); }`;
+/** Corners remembered from the frames before, looked up by depth: without this the grain of the search would dance on every edge. uE: 1 = start again. out: corners, contact, distance. */
+export const KEEP = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tH; uniform vec4 uK; uniform mat4 uRe; uniform float uE; float dz(vec4 c){ return (c.b+c.a/255.)*400.; }
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c); vec2 a=c.rg, lo=a, hi=a; if(uE<1.&&z<390.){ for(int i=0;i<9;i++){ vec2 q=texelFetch(t,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),m),0).rg; lo=min(lo,q); hi=max(hi,q); }
+    float nd=(uK.y+uK.x)/(uK.y-uK.x)-2.*uK.x*uK.y/((uK.y-uK.x)*z); vec4 w=uRe*vec4(vUv*2.-1.,nd,1.); vec2 u=w.xy/w.w*.5+.5; float wz=2.*uK.x*uK.y/(uK.y+uK.x-w.z/w.w*(uK.y-uK.x)); if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 f=u*vec2(m+1)-.5, b=floor(f), h=vec2(0.); f-=b; float s=0.;
+      for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), g=mix(1.-f,f,o); vec3 q=texelFetch(tH,clamp(ivec2(b+o),ivec2(0),m),0).rgb; float r=(g.x*g.y+.02)*step(abs(q.b-wz),.06+wz*.05); h+=q.rg*r; s+=r; } if(s>.01) a=mix(clamp(h/s,lo-.05,hi+.05),a,.10); } }
+  gl_FragColor=vec4(a,z,1.); }`;
 /** What puddles, wet asphalt and polished floors mirror, as far as it is in the picture. */
 export const SSR = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tG, tC; uniform vec4 uK, uS; uniform mat3 uV; ${IGN} ${OCT}
-void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.42) return; float z=textureLod(t,vUv,0.).r; if(z>160.) return; vec3 P=vec3((vUv*2.-1.)*uK.zw*z,-z), N=uV*octD(g.rg), V=normalize(P), R=reflect(V,N); if(R.z>.25) return;
-  float n=ign(gl_FragCoord.xy,uS.z), st=max(.12,z*.035), l=st*(n+.2), last=0.; for(int i=0;i<SS;i++){ vec3 q=P+N*.02*z*.1+R*l; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(q.z>-.1||c.x<0.||c.y<0.||c.x>1.||c.y>1.) return; float d=textureLod(t,c,0.).r, e=-q.z-d;
+void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.42) return; float z=textureLod(t,vUv,0.).r; if(z>160.) return; vec3 P=vec3((vUv*2.-1.)*uK.zw*z,-z), N=uV*octD(g.rg), V=normalize(P); float n=ign(gl_FragCoord.xy,uS.z), n2=ign(gl_FragCoord.yx+31.,uS.z), a2=g.b*g.b, f1=n*6.2831; vec3 T=normalize(cross(N,abs(N.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), B=cross(N,T), M=normalize(N+(T*cos(f1)+B*sin(f1))*a2*.75*sqrt(n2/(1.12-n2))), R=reflect(V,M); if(dot(R,N)<.01) R=reflect(V,N); if(R.z>.25) return; // every frame another facet of the rough water: past frames blend them, which draws lights out into long streaks
+  n=fract(n+.618); float st=max(.12,z*.035), l=st*(n+.2), last=0.; for(int i=0;i<SS;i++){ vec3 q=P+N*.02*z*.1+R*l; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(q.z>-.1||c.x<0.||c.y<0.||c.x>1.||c.y>1.) return; float d=textureLod(t,c,0.).r, e=-q.z-d;
     if(e>0.&&e<st*3.+d*.05&&d<1e4){ float a=last,b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 w=P+R*m; vec2 y=w.xy/(uK.zw*-w.z)*.5+.5; if(-w.z>textureLod(t,y,0.).r) b=m; else a=m; } vec3 w=P+R*b; c=w.xy/(uK.zw*-w.z)*.5+.5; vec2 m=smoothstep(0.,.08,min(c,1.-c)); gl_FragColor=vec4(min(texture2D(tC,c).rgb,vec3(20.)),m.x*m.y*smoothstep(.42,.25,g.b)*(1.-float(i)/float(SS)*.5)); return; }
     last=l; st*=1.22; l+=st; } }`;
-/** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on. */
-export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; ${OCT} ${GLSL_SKY}
-float dz(vec4 c){ return (c.b+c.a/255.)*400.; }
+/** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night). */
+export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen; ${OCT} ${GLSL_SKY}
+float dz(vec4 c){ return c.b; }
 void main(){ vec4 c=texture2D(tC,vUv); float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ gl_FragColor=vec4(c.rgb,1.); return; } float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=c.rgb;
 #ifdef AO
   vec2 ac=vec2(1.); { vec2 hs=uS.xy, f=vUv/hs-.5, i=floor(f); f-=i; float ws=1e-4; ac=vec2(0.); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); vec4 s=texelFetch(tA,ivec2(i+o),0); float w=b.x*b.y*max(1e-3,1.-abs(dz(s)-z)/(.08+z*.03)); ac+=s.rg*w; ws+=w; } ac=ws>1e-3?ac/ws:vec2(1.); }
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
   col*=ind*a3+(1.-ind)*ac.y;
 #ifdef MIRROR
-  if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.42){ vec4 s=texture2D(tS,vUv); if(s.a>0.){ vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb)*s.a*g.a*ao,col*.35); } } }
+  if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.42){ vec2 ts=1./vec2(textureSize(tS,0)); vec4 s=vec4(0.); for(int k=0;k<4;k++){ vec4 v=texture2D(tS,vUv+(vec2(k&1,k>>1)*2.-1.)*ts*mix(.4,1.1,g.b*2.4)); s+=vec4(v.rgb*v.a,v.a); } if(s.a>0.){ s.rgb/=s.a; s.a*=.25; vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb*uFog.w-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,octD(g.rg).z)))*s.a*g.a*ao,col*.35); } } }
 #endif
 #endif
   if(uFog.z>.5){ float L=length(D)*z, t=max(0.,(L-uFog.x)*uFog.y); vec3 v=normalize(D); col=mix(col,skyAt(normalize(vec3(v.xy,max(v.z,.02)+.02))),1.-exp(-t*sqrt(t)-t*.35)); }
@@ -47,15 +53,17 @@ export const EYE = `uniform sampler2D t, tO; uniform vec4 uK; float at(vec2 q){ 
 void main(){ float s=0., w=0., l=0.; for(int p=0;p<2;p++){ s=w=0.; for(int j=0;j<8;j++) for(int i=0;i<8;i++){ vec2 q=(vec2(float(i),float(j))+.5)/8.; float k=1.-.8*smoothstep(.1,.55,length((q-vec2(.5,.38))*vec2(.9,1.1))), v=at(q); if(p==1) v=clamp(v,l-2.5,l+1.); s+=k*v; w+=k; } l=s/w; }
   float want=clamp(uK.y/exp2(l),uK.z,uK.w); vec2 o=texture2D(tO,vec2(.5)).rg; bool now=uK.x>=1.||o.r<=0.; gl_FragColor=vec4(now?want:exp2(mix(log2(o.r),log2(want),uK.x)),now?l:mix(o.g,l,uK.x),0.,1.); }`;
 /** uP: bloom, sharpen, time, vignette; uQ: share of local light and dark evened out, saturation, contrast of the toe, goal of the eye; uD: focus distance, blur strength. */
-export const LAST = /* glsl */ `varying vec2 vUv; uniform sampler2D t,tB,tE,tL,tDepth; uniform vec2 uPx; uniform vec4 uP,uQ,uD,uK; uniform vec3 uWB; ${DEC}
+export const LAST = /* glsl */ `varying vec2 vUv; uniform sampler2D t,tB,tE,tL,tDepth,tM; uniform vec2 uPx; uniform vec4 uP,uQ,uD,uK; uniform vec3 uWB; ${DEC}
 vec3 curve(vec3 x){ const float P=1.,a=1.04,m=.22,l=.40; float l0=(P-m)*l/a, S0=m+l0, S1=m+a*l0, C2=a*P/(P-S1); vec3 w0=1.-smoothstep(0.,m,x), w2=step(m+l0,x), w1=1.-w0-w2, T=m*pow(x/m,vec3(uQ.z)), S=P-(P-S1)*exp(-(C2/P)*(x-S0)), L=m+a*(x-m); return T*w0+L*w1+S*w2; } // Uchimura 2017
 float lin(float d){ return uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); }
 void main(){ vec3 e=texture2D(t,vUv).rgb, a=texture2D(t,vUv+vec2(uPx.x,0.)).rgb, b=texture2D(t,vUv-vec2(uPx.x,0.)).rgb, c=texture2D(t,vUv+vec2(0.,uPx.y)).rgb, d=texture2D(t,vUv-vec2(0.,uPx.y)).rgb;
   vec3 mn=min(min(min(a,b),min(c,d)),e), mx=max(max(max(a,b),max(c,d)),e), w=sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.))*uP.y; e=clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,.998); // contrast-adaptive sharpening
   vec3 x=dec(e);
+  { vec2 mv=texture2D(tM,vUv).xy*.5; float L=length(mv/uPx); if(L>5.){ // what rushes by is smeared as on film: past frames cannot help there and it would look torn
+    vec2 st=mv*min(.34,26./L)*smoothstep(5.,11.,L); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uP.z*17.,vec2(.06711056,.00583715))))-.5, k=1.; vec3 s=x; for(int i=-3;i<=3;i++){ if(i==0) continue; vec2 q=vUv+st*(float(i)+j)/3.5; vec2 o=texture2D(tM,q).xy*.5-mv; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||length(o/uPx)>L*.4) continue; s+=dec(texture2D(t,q).rgb); k+=1.; } x=s/k; } }
   if(uD.y>0.){ float z=lin(texture2D(tDepth,vUv).r), r=clamp(abs(z-uD.x)/max(z,.3)*uD.y,0.,1.)*9.; if(r>.7){ vec3 s=x; float k=1.; for(int i=0;i<22;i++){ float g=float(i)*2.39996, q=sqrt((float(i)+.5)/22.)*r; vec3 y=dec(texture2D(t,vUv+vec2(cos(g),sin(g))*q*uPx*1.6).rgb); float m=1.+max(max(y.r,y.g),y.b); s+=y*m; k+=m; } x=s/k; } }
   vec2 ex=texture2D(tE,vec2(.5)).rg; vec3 loc=texture2D(tL,vUv).rgb; float ll=log2(max(dot(loc,vec3(.2126,.7152,.0722)),1e-5)); 
-  x=mix(x,texture2D(tB,vUv).rgb,uP.x); x*=ex.r*exp2(-uQ.x*clamp(ll-ex.g,-2.5,4.)); x*=uWB; vec2 q=vUv-.5; x*=1.-uP.w*dot(q,q);
+  x=mix(x,texture2D(tB,vUv).rgb,uP.x); x*=ex.r*exp2(-uQ.x*clamp(ll-ex.g,-2.5,uQ.w)); x*=uWB; vec2 q=vUv-.5; x*=1.-uP.w*dot(q,q);
   float top=max(x.r,max(x.g,x.b)); if(top>.5) x*=(.5+log(1.+(top-.5)*1.7)/1.7)/top; // sunny walls keep their colour and their joints
   x=curve(x); float l=dot(x,vec3(.2126,.7152,.0722)); x=max(mix(vec3(l),x,uQ.y),0.);
   x=mix(x*12.92,1.055*pow(x,vec3(1./2.4))-.055,step(.0031308,x)); float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+uP.z*61.,vec2(.06711056,.00583715)))); gl_FragColor=vec4(x+(g-.5)*.008,1.); }`;
