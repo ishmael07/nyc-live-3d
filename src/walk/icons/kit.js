@@ -16,7 +16,8 @@ export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
   const t = TONES.tones[o.tone ?? 0], c = lin(o.c ?? null) || t.c[0], c2 = o.c ? [c[0] * 0.8, c[1] * 0.78, c[2] * 0.76] : t.c[1] || c, kind = { stone: 0, brick: 1, paint: 2, glass: 3, decal: 4 }[o.kind || (t.kind === 'brick' ? 'brick' : t.kind === 'stone' ? 'stone' : t.kind === 'none' ? 'stone' : 'paint')];
   const joint = lin(o.joint ?? null) || (t.joint?.length ? t.joint : [0.27, 0.24, 0.19]), block = o.block || t.block || [0, 0], w = o.win, f = table, b = id * TX * 4, put = (k, a) => a.forEach((v, i) => (f[b + k * 4 + i] = v));
-  put(0, [...c, kind]); put(1, [...(kind === 1 ? c2 : joint), o.layer ?? t.layer ?? 3]); put(2, [block[0] || 1e3, block[1] || 1e3, block[0] ? o.jw ?? t.jw ?? 0.005 : 0, o.vary ?? t.vary ?? 0.04]); put(3, [o.relief ?? t.relief ?? 1, o.rough ?? t.rough ?? 1, o.soot ?? t.soot ?? 0.35, o.metal ?? (t.kind === 'metal' ? 1 : 0)]);
+  const sheet0 = kind > 1 && o.tone == null; // paint and metal without a tone of the city's list: the smooth tile, hardly any relief
+  put(0, [...c, kind]); put(1, [...(kind === 1 ? c2 : joint), o.layer ?? (sheet0 ? 4 : t.layer) ?? 3]); put(2, [block[0] || 1e3, block[1] || 1e3, block[0] ? o.jw ?? t.jw ?? 0.005 : 0, o.vary ?? t.vary ?? 0.04]); put(3, [o.relief ?? t.relief ?? (sheet0 ? 0.35 : 1), o.rough ?? t.rough ?? 1, o.soot ?? t.soot ?? 0.35, o.metal ?? (t.kind === 'metal' ? 1 : 0)]);
   const cv = o.carve || [0, 1, 1, 0]; put(4, [CARVE[cv[0]] ?? 0, cv[1], cv[2] ?? cv[1], cv[3] ?? 0.02]);
   if (w) {
     const sp = lin(w.span ?? null) || c, fr = lin(w.frame || '#2b2c2c'), gl = lin(w.glass || '#5c6a70');
