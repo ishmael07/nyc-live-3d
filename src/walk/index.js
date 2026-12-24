@@ -62,12 +62,12 @@ export async function createWalk(app) {
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
   };
-  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds;
+  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality, own: (x, y) => !!walk.solids?.has(x, y) }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds;
   const plain = new URLSearchParams(location.search).get('solids') === '0'; initCut({ cell: low ? 2 : 1 }); loadMaterials({ renderer: sc.renderer, base: `${base}data/walk/`, quality });
   const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env }), icons = plain ? null : createIcons({ quality, solids, streets }); walk.solids = solids; walk.icons = icons; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
   const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
-  const boards = createBillboards({ streets, lamps, low }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
+  const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
   // finding the way: minimap, directions, phone
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
   let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here

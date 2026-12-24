@@ -21,7 +21,9 @@ const make = {
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
 
-export function createProps({ streets, lamps, quality }) {
+export function createProps({ streets, lamps, quality, own = null }) { // own(x, y): the new houses stand here and bring their own shop light
+  const shops = new Map(); let shopT = 0;
+  function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
   const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, H = (k, geo, o) => (herds[k] = new Herd(geo, mat, group, o));
   H('head', make.head()); H('walkbox', make.walkbox()); H('boxes', make.boxes()); H('stops', make.stop()); H('post', make.signpost()); H('steam', make.stack());
   // furniture in three levels: fine near by, coarse down the block
@@ -71,10 +73,10 @@ export function createProps({ streets, lamps, quality }) {
     if (c.signs.length) { const m = nameplates(c.signs); signs.set(k, m); group.add(m); herds.post.add(k, c.signs.map((s) => [s[0], s[1], Z, 0, 1])); }
     // light on the ground
     const L = rows(P.lamps, 4, (a, i) => [a[i] + Math.cos(a[i + 2]) * 2.2, a[i + 1] + Math.sin(a[i + 2]) * 2.2, 20, LAMP[0], LAMP[1], LAMP[2], 0, 0]); for (let i = 0; i < P.kiosks.length; i += 4) L.push([P.kiosks[i], P.kiosks[i + 1], 6, 1.4, 1.8, 3, 0, 0]);
-    const F = c.fronts; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 7)); for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, tone = Math.abs(Math.sin(ax * 3.1 + q * 7.7)); L.push([ax + (bx - ax) * f + nx * 0.3, ay + (by - ay) * f + ny * 0.3, 9, 2.6 + tone, 2.2 + tone * 0.6, 1.4 + (1 - tone) * 1.2, nx, ny]); } }
-    lamps.add(k, L);
+    const F = c.fronts, G = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 7)); for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, tone = Math.abs(Math.sin(ax * 3.1 + q * 7.7)); G.push([ax + (bx - ax) * f + nx * 0.3, ay + (by - ay) * f + ny * 0.3, 9, 2.6 + tone, 2.2 + tone * 0.6, 1.4 + (1 - tone) * 1.2, nx, ny]); } }
+    lamps.add(k, L); if (G.length) { shops.set(k, { all: G, n: 0 }); shopT = 0; }
   });
-  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const h of Object.values(herds)) { h.drop(k); h.drop(`${k}w`); } for (const q of [...posts.keys()]) if (q.startsWith(`${k}|`)) posts.delete(q); stacks.delete(k); const m = signs.get(k); if (m) { m.geometry.dispose(); m.removeFromParent(); signs.delete(k); } lamps.drop(k); });
+  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const h of Object.values(herds)) { h.drop(k); h.drop(`${k}w`); } for (const q of [...posts.keys()]) if (q.startsWith(`${k}|`)) posts.delete(q); stacks.delete(k); const m = signs.get(k); if (m) { m.geometry.dispose(); m.removeFromParent(); signs.delete(k); } lamps.drop(k); if (shops.delete(k)) lamps.drop(`${k}s`); });
 
   // food carts at busy corners, and the fire department's connections on taller buildings: there is no list of these, so they follow the usual spots
   const menu = canvas(1024, 256, (g, w, h) => { g.fillStyle = '#c8141b'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd61f'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 104px ${FONT}`; g.fillText('HALAL FOOD', w / 2, 84, w - 60); g.fillStyle = '#fff'; g.font = `700 54px ${FONT}`; g.fillText('CHICKEN  •  GYRO  •  RICE  •  HOT DOGS', w / 2, 184, w - 60); }), menuM = new THREE.MeshStandardMaterial({ map: menu, roughness: 0.5 }), menuG = (() => { const k = new Kit(); k.quad([-0.915, 1.5, 1.94], [-0.915, -1.5, 1.94], [-0.915, -1.5, 2.27], [-0.915, 1.5, 2.27]); k.quad([0.662, -1.42, 1.3], [0.662, 1.42, 1.3], [0.662, 1.42, 1.98], [0.662, -1.42, 1.98]); return k.done(); })(); herds.menus = new Herd(menuG, shade(menuM, { wet: 0.2 }), group, { cast: false, max: 8 });
@@ -98,7 +100,7 @@ export function createProps({ streets, lamps, quality }) {
     group, herds, get signals() { return posts.size; },
     update(ctx) {
       let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y)) moved = true; if (moved) { ver = streets.version; relist(); stamp = -1; }
-      const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
+      if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
       const s = Math.floor(ctx.now / 500); if (s !== stamp && lens) { stamp = s; const T = ctx.now / 1000; let a = false, b = false; // twice a second is enough
         lights.forEach((l, i) => { const v = light(l.g, phase(l.n.x, l.n.y, T)); if (v === l.s) return; l.s = v; a = true; for (let q = 0; q < 3; q++) lens.setColorAt(i * 3 + q, C.setRGB(...(2 - q === v ? ON[v] : COL[2 - q]))); }); if (a) lens.instanceColor.needsUpdate = true;
         const cell = faces.geometry.attributes.cell; walkers.forEach((w, i) => { const [v] = ped(w.g, phase(w.n.x, w.n.y, T)), q = v === 0 ? 1 : v === 2 ? 0 : s & 1 ? 0 : 2; if (q !== w.s) { w.s = q; cell.array[i] = q; b = true; } }); if (b) cell.needsUpdate = true; }

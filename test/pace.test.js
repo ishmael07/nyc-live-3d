@@ -17,3 +17,8 @@ test('it recovers when frames are quick again, but does not flip back and forth'
 test('a fast device is left alone, and pauses do not count', () => {
   const [p, log, c] = make(); run(p, c, 900, 16.7, true); run(p, c, 200, 600, true); assert.deepEqual([log.ratio, log.scale, log.tired], [[], [], 0]);
 });
+
+test('on foot a large screen draws no more than the cap, and the map gets its sharpness back', () => {
+  const set = []; const p = createPace({ ratio: 2, setRatio: (v) => set.push(v), setScale: () => {}, cap: 2.1e6, size: () => [1440, 900] });
+  p.fit(true); assert.ok(set[0] * set[0] * 1440 * 900 <= 2.1e6 && set[0] > 1.25, `${set}`); p.fit(true); assert.equal(set.length, 1); p.fit(false); assert.equal(set[1], 2);
+});

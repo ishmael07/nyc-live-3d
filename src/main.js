@@ -281,8 +281,8 @@ async function boot() {
     if (f.rel != null) { const off = wrap(course(o) + f.rel - b); f.turn = Math.abs(off) > (f.turn ? 1.5 : 28); const w = f.turn ? Math.max(-1, Math.min(1, off / 30)) * 26 : 0; f.w = (f.w || 0) + (w - (f.w || 0)) * (1 - k ** 0.6); if (Math.abs(f.w) > 0.02) b += f.w * f.dt; }
     if (!map.isMoving() || !map.isZooming() && !map.isRotating()) map.jumpTo({ center: locked(map.getPitch(), b), bearing: b });
   }
-  const pacer = createPace({ ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'high') app.toast?.('Running slowly? Choose Low graphics in the phone, under Settings.'); } });
-  const pace = (t) => { if (!params.has('q')) pacer.frame(t, !!walk?.active); };
+  let onFoot = false; const pacer = createPace({ cap: quality === 'low' ? 1e6 : 2.1e6, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'high') app.toast?.('Running slowly? Choose Low graphics in the phone, under Settings.'); } });
+  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (!params.has('q')) pacer.frame(t, w); }; addEventListener('resize', () => pacer.fit(onFoot));
   // redraw continuously up close, gently when zoomed out: saves phone batteries
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
