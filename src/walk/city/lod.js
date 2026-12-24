@@ -9,6 +9,7 @@ const FAR = { slab: 0.75, dentil: 0.6, jack: 0.75, voussoir: 0.75, ac: 0.75, sle
 /** For meshes that only throw shadows: the picture leaves them out, the shadow maps draw them with their own depth material. */
 export const ghost = () => new THREE.MeshBasicMaterial({ visible: false });
 /** Distance from the ray through the eye towards the sun to a point (x, y, z from the eye): what is far from it cannot shade anything near. */
+const FILL = KIND.map((k) => /^(win|arch|door|shop|gate)/.test(k.name)); // what closes an opening: drawn as long as the wall has its openings
 const beside = (x, y, z, s) => { const p = x * s.x + y * s.y + z * s.z; return sqrt(max(0, x * x + y * y + z * z - p * p)); };
 /** The same for an upright line between two heights. */
 const besideLine = (x, y, z0, z1, s) => { const k = 1 - s.z * s.z, z = k > 1e-4 ? ((x * s.x + y * s.y) * s.z) / k : z0; return beside(x, y, max(z0, min(z1, z)), s); };
@@ -33,10 +34,10 @@ export function createParts({ mats, low, group }) {
     fill(chunks, eye, origin, look, level, { hide = null, reach, full, sun }) {
       for (const h of all) h.n = 0; let n = 0;
       for (const c of chunks) { const N = c.near; if (!N) continue; const dx = c.x - origin.x, dy = c.y - origin.y, G = N.groups, S = N.spans, I = N.inst, ex = eye.x - c.x, ey = eye.y - c.y; for (let g = 0, m = G.length; g < m; g += 8) {
-        const was = level(c, G[g + 6]); if (was <= 0) continue; const x = ex - G[g], y = ey - G[g + 1], z = eye.z - G[g + 2], r = G[g + 3], d = hypot(x, y, z); if (d - r > reach) continue; const rich = was > 1; // upper floors of a tall house are far away even at its foot
+        const was = level(c, G[g + 6]); if (was <= 0) continue; const x = ex - G[g], y = ey - G[g + 1], z = eye.z - G[g + 2], r = G[g + 3], d = hypot(x, y, z); const rich = was > 1; // upper floors of a tall house are far away even at its foot
         if (x * G[g + 4] + y * G[g + 5] < -r * 0.2 - 1.2 && d > r) continue; const flat = hypot(x, y); if (flat > 16 + r && -(x * look[0] + y * look[1]) < flat * 0.38 - r) continue; if (hide && hide(G[g] + c.x, G[g + 1] + c.y, G[g + 2], G[g + 4], G[g + 5])) continue;
         const lit = G[g + 4] * sun.x + G[g + 5] * sun.y > -0.02 ? beside(x, y, z, sun) - r : 1e9; // a wall in its own shade throws none that anybody sees
-        const e = g + 8 < m ? G[g + 15] : S.length / 3; for (let s = G[g + 7]; s < e; s++) { const k = S[s * 3]; if (d - r > reach * last[k]) continue; const from = S[s * 3 + 1], q = S[s * 3 + 2], plain = rich && d - r * 0.6 > full * close[k] ? 1 : 0, L = plain ? 1 : was; for (const lod of [0, 1]) {
+        const e = g + 8 < m ? G[g + 15] : S.length / 3; for (let s = G[g + 7]; s < e; s++) { const k = S[s * 3]; if (!FILL[k] && d - r > reach * last[k]) continue; const from = S[s * 3 + 1], q = S[s * 3 + 2], plain = rich && d - r * 0.6 > full * close[k] ? 1 : 0, L = plain ? 1 : was; for (const lod of [0, 1]) {
           if (lod === 0 ? L <= 1 : L >= 2) continue; const h = herds[k * 2 + lod]; if (!h) continue; put(h, I, from, q, dx, dy, c.row, plain); n += q; if (h.s0 && lit < NEAR0) put(h.s0, I, from, q, dx, dy, c.row, plain); if (h.s1 && (low ? lit < 1e8 : lit < NEAR1)) put(h.s1, I, from, q, dx, dy, c.row, plain);
         } }
       } }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readSolids, centre, inside } from '../src/walk/city/solids.js';
 import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
-import { Face, NearMesh } from '../src/walk/city/walls.js';
+import { Face, NearMesh, plan, dress, winOf } from '../src/walk/city/walls.js';
 import { pickWalls } from '../src/walk/city/lod.js';
 import { KIND, compile } from '../src/walk/city/parts.js';
 import { buildChunk, neat, TONES } from '../src/walk/city/chunk.js';
@@ -45,6 +45,12 @@ test('all houses of both squares build, and stay inside their own ground', () =>
 test('walls with openings have no gaps: every inner edge of the net is used twice', () => {
   const l = S.v.byChunk.find((q) => q?.length > 5), n = buildChunk(l, { near: true }), M = n.mesh, wall = []; for (let i = 0; i < M.idx.length; i += 3) { const s = M.nor[M.idx[i] * 4 + 3]; if (s === 0 || s === 16) wall.push([M.idx[i], M.idx[i + 1], M.idx[i + 2]]); } assert.ok(wall.length > 200);
   const key = (i) => [0, 1, 2].map((k) => Math.round(M.pos[i * 3 + k] * 500)).join(), at = new Map(), area = wall.every((t) => { const [a, b, c] = t.map((i) => [M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) >= 0; }); assert.ok(area); for (const t of wall) for (let k = 0; k < 3; k++) { const e = [key(t[k]), key(t[(k + 1) % 3])].sort().join('|'); at.set(e, (at.get(e) || 0) + 1); } assert.ok([...at.values()].filter((v) => v > 2).length < at.size * 0.02);
+});
+test('flat walls count the same storeys of windows as the real openings', () => {
+  let n = 0, off = 0; for (const k of ['v', 'm']) for (const b of S[k].list) { if (b.flags & 0xc000 || !(b.H > 4) || b.rings[0].length < 6) continue; const h = plan(b, 0, 0, 1e9); if (h.A.curtain) continue; for (const w of h.walls) { if (w.kind !== 3 || w.L < 4 || w.strips.length !== 1) continue; const o = dress(h, w), rows = new Set(o.parts.filter((p) => /^win/.test(p.p)).map((p) => Math.round((p.y - h.st.up - h.st.g) / h.st.t))).size + (o.shops.length || o.doorAt && o.nb < 2 ? 1 : 0), far = winOf(h, o, w.strips[0][2])[2] >> 8; if (!rows) continue; n++; if (Math.abs(rows - far) > 1) off++; } } assert.ok(n > 300 && off < n * 0.06, `${off} of ${n}`);
+});
+test('every opening is closed by a part that exists', () => {
+  const kinds = new Set(KIND.map((k) => k.name)); for (const k of ['v', 'm']) for (const b of S[k].list) { if (b.flags & 0xc000 || !(b.H > 1.5) || b.rings[0].length < 6) continue; const h = plan(b, 0, 0, 46); for (const w of h.walls) { if (w.kind === 1 || w.kind === 2) continue; const o = dress(h, w); for (const p of o.parts) assert.ok(kinds.has(p.p), `${h.type}: ${p.p}`); for (const [x0, y0, x1, y1] of o.holes) { if (y0 > h.zc) continue; const m = (x0 + x1) / 2; assert.ok(o.parts.some((p) => /^(win|door|shop|gate)/.test(p.p) && p.x - p.w / 2 < m + 0.05 && p.x + p.w / 2 > m - 0.05 && p.y < y1 && p.y + p.h > y0), `${h.type} ${b.bin}: open at ${x0},${y0}`); } } }
 });
 test('walls are listed one by one, and only those that face the eye are drawn', () => {
   const l = S.v.byChunk.find((q) => q?.length > 5), n = buildChunk(l, { near: true }), R = n.runs, full = n.mesh.idx; let at = 0; for (let i = 0; i < R.length; i += 8) { assert.equal(R[i], at); at += R[i + 1]; for (let k = R[i]; k < at; k++) assert.equal(n.mesh.bld[full[k] * 2], R[i + 2]); } assert.equal(at, full.length);
