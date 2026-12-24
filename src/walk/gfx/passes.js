@@ -32,8 +32,8 @@ void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.
   n=fract(n+.618); float st=max(.12,z*.035), l=st*(n+.2), last=0.; for(int i=0;i<SS;i++){ vec3 q=P+N*.02*z*.1+R*l; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(q.z>-.1||c.x<0.||c.y<0.||c.x>1.||c.y>1.) return; float d=textureLod(t,c,0.).r, e=-q.z-d;
     if(e>0.&&e<st*3.+d*.05&&d<1e4){ float a=last,b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 w=P+R*m; vec2 y=w.xy/(uK.zw*-w.z)*.5+.5; if(-w.z>textureLod(t,y,0.).r) b=m; else a=m; } vec3 w=P+R*b; c=w.xy/(uK.zw*-w.z)*.5+.5; vec2 m=smoothstep(0.,.08,min(c,1.-c)); gl_FragColor=vec4(min(texture2D(tC,c).rgb,vec3(9.)),m.x*m.y*smoothstep(.42,.25,g.b)*(1.-float(i)/float(SS)*.5)); return; }
     last=l; st*=1.22; l+=st; } }`;
-/** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night). */
-export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen; ${IGN} ${OCT} ${GLSL_SKY}
+/** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night; the dull street around them is mirrored as it is, or wet asphalt turns milky). */
+export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen; ${IGN} ${OCT} ${GLSL_SKY}
 float dz(vec4 c){ return c.b; }
 void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ gl_FragColor=vec4(c.rgb,1.); return; } float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=min(c.rgb,vec3(4e3));
 #ifdef AO
@@ -43,7 +43,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
 #ifdef MIRROR
   if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.42){ vec2 ts=1./vec2(textureSize(tS,0)); vec4 s=vec4(0.); float sw=0., ja=ign(gl_FragCoord.xy,uS.z)*6.2831, rr=mix(.4,3.2,smoothstep(.03,.36,g.b)), cv=0.;
     for(int k=0;k<8;k++){ float an=ja+float(k)*2.39996; vec4 v=texture2D(tS,vUv+vec2(cos(an),sin(an)*1.5)*sqrt((float(k)+.5)/8.)*ts*rr); float w=v.a/(1.+max(v.r,max(v.g,v.b))*uFog.w); s.rgb+=v.rgb*w; sw+=w; cv+=v.a; } // one hot point must not make a pattern: what is very bright counts less
-    s.a=cv*.125; if(sw>0.){ s.rgb/=sw; vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb*uFog.w-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,octD(g.rg).z)))*s.a*g.a*ao,col*.35); } } }
+    s.a=cv*.125; if(sw>0.){ s.rgb/=sw; float ex=max(texelFetch(tE,ivec2(0),0).r,1e-3); s.rgb=min(s.rgb*(1.+(uFog.w-1.)*smoothstep(.2,.9,max(s.r,max(s.g,s.b))*ex)),vec3(3./ex)); vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,octD(g.rg).z)))*s.a*g.a*ao,col*.35); } } }
 #endif
 #endif
   if(uFog.z>.5){ float L=length(D)*z, t=max(0.,(L-uFog.x)*uFog.y); vec3 v=normalize(D); col=mix(col,skyAt(normalize(vec3(v.xy,max(v.z,.02)+.02))),1.-exp(-t*sqrt(t)-t*.35)); }
