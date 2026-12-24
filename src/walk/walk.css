@@ -78,4 +78,5 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 @media (max-height:480px){.wk-phone{height:calc(100vh - 12px);bottom:0;border-radius:28px 28px 0 0;border-width:4px}.ph-clock{padding:4px 0 10px}.ph-clock b{font-size:38px}}
 @media (prefers-reduced-motion:reduce){.wk-phone,.wk-where{transition:none}}
 .wk-phone h2{color:#fff;border:0;padding:0;background:none}.wk-phone h2::before,.wk-phone h2::after{display:none}@media (max-width:760px){.wk-hud.touch .wk-time{display:none}}
-@media (max-width:980px){.wk-help span:last-child{display:none}}
+@media (max-width:1240px){.wk-help{left:auto;right:26px;transform:none;bottom:calc(98px + var(--safe-b))}}
+@media (max-width:980px){.wk-help{gap:12px}.wk-help span:nth-child(n+6){display:none}}
