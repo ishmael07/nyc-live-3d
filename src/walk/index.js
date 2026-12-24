@@ -23,13 +23,17 @@ import { createPhone, fare } from './phone.js';
 import { createTrail } from './trail.js';
 import { createInside } from './inside.js';
 import { createPeople } from './people/index.js';
+import { loadMaterials } from './mat/index.js';
+import { initCut, clearCut } from './gfx/cut.js';
+import { createSolids } from './city/index.js';
+import { createIcons } from './icons/index.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
   const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
   let settling = null;
-  const outdoors = { height: streets.height, collide: (q, r) => streets.collide(q, r, walk.traffic.near), clear: streets.clear, room: 0, top: null }; let ins = null;
+  const outdoors = { height: streets.height, collide: (q, r) => { const own = walk.solids?.near(q.x, q.y); return streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); }, clear: streets.clear, room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
@@ -38,12 +42,12 @@ export async function createWalk(app) {
       if (!on) {
         on = true; for (const h of handlers) map[h]?.disable(); map.stop(); saved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
         hidden = map.getLayersOrder().filter((id) => id !== sc.layer.id).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none');
-        map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); buildings.setTrees(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.snap(); sc.pipe = pipe;
+        map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); buildings.setTrees(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.enter(); view.snap(); sc.pipe = pipe;
       }
       if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); settling = spot && { x, y, heading, spot }; walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
     },
     exit() {
-      if (!on) return; on = false; walk.people.riders.on = false; env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
+      if (!on) return; on = false; walk.people.riders.on = false; view.leave(); clearCut(); env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
       buildings.setOverlay(true); buildings.setTrees(true); entrances.group.position.z = 0; el.hidden = true; document.body.classList.remove('walking'); app.relight(); app.cityVisible(); map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 58, bearing: 90 - (me.yaw * 180) / Math.PI, padding: saved.padding }); app.onExit?.();
     },
     relight() { if (on) { if (walk.inside) view.under(1.5); else view.relight(); } },
@@ -57,6 +61,8 @@ export async function createWalk(app) {
     },
   };
   const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds;
+  const plain = new URLSearchParams(location.search).get('solids') === '0'; initCut({ cell: low ? 2 : 1 }); loadMaterials({ renderer: sc.renderer, base: `${base}data/walk/`, quality });
+  const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env }), icons = plain ? null : createIcons({ quality, solids, streets }); walk.solids = solids; walk.icons = icons; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
   const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
   const boards = createBillboards({ streets, lamps, low }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
@@ -72,7 +78,7 @@ export async function createWalk(app) {
     for (let k = 3; k < 26; k += 0.5) { const px = x + nx * k, py = y + ny * k; if (streets.kerb(px, py) > 1.5 && !streets.blocked(px, py)) { me.place(px, py, 0.15, s.heading); return; } }
   }
   async function cab(to) { const d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3, s = await drop(to).catch(() => null); if (!s) return app.toast('No cab can get there right now'); app.dip(() => { walk.enter(s); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); }); }
-  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [streets.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
+  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
   Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });

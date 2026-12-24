@@ -1,5 +1,7 @@
 // How the walk mode is drawn: the city scene and the street scene into one HDR image, then contact shadows, glow, tone mapping and grading.
 import * as THREE from 'three';
+import { flush as flushMaterials } from './mat/index.js';
+import { flushCut } from './gfx/cut.js';
 import { W } from './shade.js';
 import { createSky, skyLight } from './sky.js';
 
@@ -64,7 +66,7 @@ export function createView({ env, quality, city }) {
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), buf = r.getDrawingBufferSize(new THREE.Vector2()), w = Math.round(buf.x * scale), h = Math.round(buf.y * scale); resize(w, h);
-      r.resetState(); gl.depthRange(0, 1);
+      r.resetState(); gl.depthRange(0, 1); flushMaterials(r); flushCut(r);
       const U = city.uniforms; for (const k of ['uShadow', 'uShadow0', 'uShadowMix']) W[k].value = U[k].value; for (const k of ['uShadowM', 'uShadowM0', 'uShadowK', 'uShadowK0']) W[k].value.copy(U[k].value);
       W.uUnder.value = inside ? 1 : 0; W.uTime.value = t % 3600; W.uEyeW.value.copy(cam.position); W.uHaze.value.set(env.fogColor.r, env.fogColor.g, env.fogColor.b, 1); W.uHazeK.value.set(60, 1 / Math.max(140, 5200 - 3600 * weather.rain - 3900 * weather.snow - 5000 * (weather.fog || 0)), 0, 0); env.haze = inside ? null : [W.uHazeK.value.x * (weather.fog > 0.3 ? 0.4 : 1), W.uHazeK.value.y]; if (weather.fog > 0.3) W.uHazeK.value.x *= 0.4; W.uSunW.value.copy(env.sunDir); W.uWet.value = inside ? 0 : weather.wet; W.uSnow.value = inside ? 0 : weather.white; W.uDark.value = env.night;
       // environment for reflections, made again when the light has changed
@@ -72,6 +74,7 @@ export function createView({ env, quality, city }) {
       sun.color.copy(env.sunColor); sun.intensity = inside ? 0 : env.sunIntensity; hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = inside ? env.ambientIntensity * 0.75 : env.ambientIntensity * 0.68; scene.environmentIntensity = inside ? 0.55 : 0.75;
       // the shadow box follows the player in whole texels, so that edges do not crawl
       const sh = sun.shadow, tx = (2 * S) / sh.mapSize.x; right.set(-env.sunDir.y, env.sunDir.x, 0).normalize(); upv.crossVectors(env.sunDir, right); const a = Math.round(focusAt.dot(right) / tx) * tx, b = Math.round(focusAt.dot(upv) / tx) * tx, c = focusAt.dot(env.sunDir); c3.set(0, 0, 0).addScaledVector(right, a).addScaledVector(upv, b).addScaledVector(env.sunDir, c); sun.target.position.copy(c3); sun.position.copy(c3).addScaledVector(env.sunDir, 130); sun.castShadow = !inside && env.sunIntensity > 0.02;
+      W.uSunE.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity); W.uSunV.value.copy(env.sunDir); for (const [i, ch] of ['r', 'g', 'b'].entries()) { const a0 = hemi.color[ch] * hemi.intensity, b0 = hemi.groundColor[ch] * hemi.intensity; W.uOpen.value[i].set((a0 + b0) / 2, 0, 0, (a0 - b0) / 2); }
       sky.dome.visible = !inside; sky.U.uT.value = t;
       const sm = r.shadowMap, was = [sm.enabled, sm.type, r.toneMapping, r.outputColorSpace]; r.toneMapping = THREE.NoToneMapping;
       r.setRenderTarget(rt); const f = env.fogColor; r.setClearColor(inside ? 0x050506 : new THREE.Color(f.r, f.g, f.b), 1); r.clear(true, true, true);
@@ -83,7 +86,7 @@ export function createView({ env, quality, city }) {
       const F = mFinal.uniforms, want = api.boost * (inside ? 0.86 : 0.92 + 1.5 * env.night * (1 - 0.1 * weather.cloud) + (1 - Math.min(1, env.sunIntensity / 2.5)) * (1 - env.night) * 0.35 + 0.5 * api.shade * (1 - env.night) * (1 - 0.6 * weather.cloud)); L.exposure += (want - L.exposure) * 0.08; F.uP.value.set(L.exposure, 0.11 + 0.10 * env.night, low ? 0 : 0.85, (t * 60) % 64); F.uQ.value.x = env.golden * 0.6 * (1 - env.night) - 0.2 * weather.cloud; F.uQ.value.y = inside ? 1.05 : 1.12; F.uPx.value.set(1 / w, 1 / h); F.tScene.value = rt.texture; F.tBloom.value = chain[0].texture; F.tDepth.value = rt.depthTexture; F.uD.value.set(api.focus || 3, api.blur, 0, 0);
       draw(r, mFinal, null); r.toneMapping = was[2]; r.outputColorSpace = was[3]; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
-    snap() { L.exposure = 0.8; }, dispose() { for (const t of [rt, ao, ao2, ...chain, envRT]) t?.dispose(); pmrem?.dispose(); size = [0, 0]; envKey = ''; rt = ao = ao2 = envRT = pmrem = null; chain = []; scene.environment = null; },
+    adopt(o) { return o; }, enter() {}, leave() {}, ride: false, solve() {}, info() { return null; }, snap() { L.exposure = 0.8; }, dispose() { for (const t of [rt, ao, ao2, ...chain, envRT]) t?.dispose(); pmrem?.dispose(); size = [0, 0]; envKey = ''; rt = ao = ao2 = envRT = pmrem = null; chain = []; scene.environment = null; },
   };
   // a room with rows of tubes: what metal and tiles reflect inside a station
   let room = null; function makeRoom() { const s = new THREE.Scene(), b = (w, d, h, x, y, z, c, k = 1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); }; b(20, 10, 5, 0, 0, 1, 0x3a3732); for (let i = -4; i <= 4; i++) for (const y of [-2.4, 2.4]) b(1.4, 0.12, 0.04, i * 2.1, y, 3.3, 0xfff4e0, 9); return s; }
