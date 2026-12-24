@@ -1,0 +1,24 @@
+// The real streets of the map with the people and the cars on them, without a browser: tiles come from public/data, the worker runs in this thread, canvases draw nothing.
+import { registerHooks } from 'node:module';
+import { readFileSync, openSync, readSync, fstatSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+registerHooks({
+  resolve: (s, c, next) => (s.endsWith('?worker') ? { url: 'data:text/javascript,export default class{postMessage(){}}', shortCircuit: true } : next(s, c)),
+  load: (u, c, next) => (u.endsWith('.json') ? { format: 'module', source: 'export default ' + readFileSync(fileURLToPath(u), 'utf8'), shortCircuit: true } : next(u, c)),
+});
+const root = new URL('../../', import.meta.url), grad = () => ({ addColorStop() {} }), pixels = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+const context = () => new Proxy({ measureText: () => ({ width: 10 }), createLinearGradient: grad, createRadialGradient: grad, getImageData: (x, y, w, h) => pixels(w, h), createImageData: pixels }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: context, style: {}, addEventListener() {} }), addEventListener() {} }; globalThis.window ||= globalThis; globalThis.addEventListener ||= () => {};
+const files = {}; globalThis.fetch = async (u, o) => { const f = fileURLToPath(String(u).split('?')[0]); files[f] ??= openSync(f); const m = /bytes=(\d+)-(\d+)/.exec(o.headers.range), total = fstatSync(files[f]).size, a = +m[1], b = Math.min(+m[2], total - 1), buf = Buffer.alloc(b - a + 1); readSync(files[f], buf, 0, buf.length, a); return new Response(buf, { status: 206, headers: { 'content-range': `bytes ${a}-${b}/${total}` } }); };
+let handler = null, loaded = null; const asked = new Map(); globalThis.self = { set onmessage(f) { handler = f; }, get onmessage() { return handler; }, postMessage(d) { const w = asked.get(d.id); if (w) { asked.delete(d.id); queueMicrotask(() => w.onmessage?.({ data: d })); } } };
+globalThis.Worker = class { postMessage(m) { loaded ||= import('../../src/walk/streets.worker.js'); loaded.then(() => { if (m.id != null) asked.set(m.id, this); handler({ data: m.base ? { base: m.base } : m }); }); } terminate() {} };
+
+const THREE = await import('three'), { toLocal } = await import('../../src/geo.js'), { createStreets } = await import('../../src/walk/streets.js'), { createTraffic } = await import('../../src/walk/traffic.js'), { createWalkers } = await import('../../src/walk/people/walkers.js'), { createScenes } = await import('../../src/walk/people/scenes.js'), { createCrowd } = await import('../../src/walk/people/crowd.js'), { heat } = await import('../../src/walk/people/places.js');
+/** A piece of the city around a point, ready to walk. step() lets a sixtieth of a second pass. */
+export async function city(lng, lat, { quality = 'high', yaw = 0, buses = () => [] } = {}) {
+  const [x, y] = toLocal(lng, lat), low = quality === 'low', streets = createStreets({ quality, base: new URL('public/data/map/', root).href }), me = { x, y, z: 0.15, heading: yaw, yaw, pitch: 0, speed: 0, first: false }, env = { night: 0, wet: 0 }, cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 3000); cam.up.set(0, 0, 1);
+  const traffic = createTraffic({ streets, quality, buses }), rnd = Math.random, make = () => ({ look: 0, set: 0, h: 1, wide: 1, ph: rnd(), move: 'stand', x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, r: rnd(), female: rnd() < 0.5, style: rnd() < 0.16 ? 'text' : 'walk' });
+  const walkers = createWalkers({ streets, me, make, traffic, low, env }), scenes = createScenes({ streets, me, make, low, hours: walkers.hours, env, ground: walkers.ground, heat }), crowd = createCrowd({ streets, me, walkers, low }); traffic.walkers = walkers.crossing;
+  for (let k = 0; k < 6000; k++) { streets.update(me.x, me.y); await new Promise((r) => setTimeout(r, 0)); if (k > 20 && streets.loading === 0 && streets.near >= 9) break; }
+  const W = { streets, me, env, traffic, walkers, scenes, crowd, now: 1.8e12, clock(h) { walkers.clock = traffic.clock = h; }, step(dt = 1 / 60) { W.now += dt * 1000; cam.position.set(me.x, me.y, 1.7); cam.lookAt(me.x + Math.cos(me.yaw), me.y + Math.sin(me.yaw), 1.7); cam.updateMatrixWorld(true); const ctx = { dt, now: W.now, t: W.now / 1000, player: me, camera: cam, eye: cam.position, env, weather: env }; scenes.update(ctx); walkers.still = scenes.list; walkers.update(ctx); crowd.update(dt); traffic.update(ctx); }, run(s, each) { for (let i = 0; i < s * 60; i++) { W.step(); each?.(i); } } }; return W;
+}
