@@ -358,7 +358,7 @@ void main(){
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
   int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; if(kind==5&&lace(vP,fw)<ignW(gl_FragCoord.xy)*.96+.02) discard;
   // the wall itself
-  Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { s=stoneWall(p,k1.w,k0.rgb,k1.rgb,k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
+  Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { bool pl=kind==0&&k1.w==14.; /* boards: the grain of the scan runs upright, theirs along x */ s=stoneWall(pl?p.yx+vec2(0.,1960.):p,k1.w,k0.rgb,k1.rgb,pl?k2.yx:k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(pl) s.n.xy=s.n.yx; if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
   Pix q=Pix(s.c,s.n,kind>=2?k3.y:s.r,k3.w,s.ao,1.,0.);
   if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
   if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
