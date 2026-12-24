@@ -1,10 +1,9 @@
 # Builds the real houses of the walk mode (public/data/map/solids-*.pmtiles) from the city's current records.
-# Started by hand only. The result is kept as a download of the run and never pushed: look at it first, then commit it.
+# Only the tiles outside Manhattan: Manhattan's roofs are measured from the 2017 lidar first (python scripts/solids/roofs.py for each of its 104 tiles, about five hours),
+# and without them `8_solids.py m` would turn all its setbacks into plain boxes. Started by hand only. The result is kept as a download of the run and never pushed: look at it first, then commit it.
 name: Bake buildings
 on:
-  workflow_dispatch:
-    inputs:
-      part: { description: 'm = tiles that touch Manhattan, x = all others', type: choice, options: [x, m], default: x }
+  workflow_dispatch: {}
 permissions: { contents: read }
 jobs:
   bake:
@@ -18,7 +17,7 @@ jobs:
       - uses: actions/cache@v4
         with: { path: .cache, key: 'city-records-${{ github.run_id }}', restore-keys: 'city-records-' }
       - run: python scripts/6_city_data.py && python scripts/solids/fetch.py
-      - run: python scripts/8_solids.py ${{ inputs.part }}
+      - run: python scripts/8_solids.py x
         env: { JOBS: '2' }
       - uses: actions/upload-artifact@v4
-        with: { name: 'solids-${{ inputs.part }}', path: 'public/data/map/solids*', retention-days: 14 }
+        with: { name: 'solids-x', path: 'public/data/map/solids-x*', retention-days: 14 }

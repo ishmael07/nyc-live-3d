@@ -91,7 +91,7 @@ export function dress(h, w) {
 }
 const PLAIN = { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 };
 /** What the flat walls need to know about their windows: first column, spacing, columns and storeys that fit under the roof line z, width of a unit. */
-export const winOf = (h, o, z) => { const q = h.st, W = h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), min(255, o.nb) + 256 * n, min(65535, round(o.unit * 100))]; };
+export const winOf = (h, o, z) => { const q = h.st, W = h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
 const TALL = /SET|LIM|INT|GLS|PMO|PWT|WBA|NYB|PWA|LFB|HSP/;
 /** Far walls of one house: flat, the shader draws the windows. */
 export function farWalls(M, h) {

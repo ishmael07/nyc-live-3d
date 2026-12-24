@@ -5,6 +5,7 @@ import { CS, chunkAt, chunkOrigin, tileAt } from './tile.js';
 import { GN, H, KERB } from './build.js';
 import { shade } from './shade.js';
 import { TEX } from './surface.js';
+import { cutVersion, lost } from './gfx/cut.js';
 
 const n1 = GN + 1;
 let glyphT = null; function glyphs() { // marks on the asphalt: bicycles, arrows, words
@@ -106,6 +107,11 @@ export function createStreets({ quality, base }) {
     if (g) { g[0] = ((b - a) * (1 - k) + (e - d) * k) / H; g[1] = ((d - a) * (1 - f) + (e - b) * f) / H; } return (a * (1 - f) + b * f) * (1 - k) + (d * (1 - f) + e * f) * k;
   }
   const blocked = (x, y) => { const c = get(x, y); if (!c) return false; const i = Math.min(GN - 1, Math.max(0, ((x - c.ox) / H) | 0)), j = Math.min(GN - 1, Math.max(0, ((y - c.oy) / H) | 0)); return c.solid[j * GN + i] > 0; };
+  /** A low thing of the old city that is folded away takes its walls along. */
+  let beat = 0, tidied = -1; function tidy() {
+    if (tidied === cutVersion) return; tidied = cutVersion;
+    for (const c of chunks.values()) if (c.loose?.length) { const all = (c.allWalls ||= c.walls), L = c.loose, o = []; let at = 0; for (let k = 0; k < L.length; k += 4) if (lost(L[k + 2], L[k + 3])) { o.push(...all.subarray(at, L[k])); at = L[k + 1]; } c.walls = at ? Float32Array.from([...o, ...all.subarray(at)]) : all; }
+  }
   /** Pushes a circle out of walls and posts. p = [x, y] is changed in place; returns true when something was touched. */
   function collide(p, r, extra) {
     let hit = false; const [ci, cj] = chunkAt(p[0], p[1]);
@@ -141,7 +147,8 @@ export function createStreets({ quality, base }) {
     get loading() { return pending.size + ready.length; }, get near() { let n = 0; const [i, j] = chunkAt(lx, ly); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (chunks.get(`${i + a},${j + b}`)?.ox) n++; return n; },
     ask, setRadius(r) { R = r; lx = 1e9; },
     update(x, y) {
-      if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(); if (chunks.has(`${c.i},${c.j}`)) build(c); } // one per frame
+      if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(); if (chunks.has(`${c.i},${c.j}`)) { build(c); tidied = -1; } } // one per frame
+      if (!(++beat % 20)) tidy();
       if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }
       want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { const key = `${i},${j}`; chunks.set(key, { i, j }); const id = nextId++; pending.set(id, { fail: () => { if (!chunks.get(key)?.ox) chunks.delete(key); lx = 1e9; } }); const [tx, ty] = tileAt(...chunkOrigin(i, j).map((v) => v + 5)); workers[(tx + ty) % workers.length].postMessage({ id, i, j }); }
