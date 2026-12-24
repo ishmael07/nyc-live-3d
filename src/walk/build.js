@@ -1,6 +1,7 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
 import { SIZE, CH, CS, N } from './tile.js';
+import { paving } from './pave.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
@@ -70,11 +71,11 @@ export function tileField(t, sv = null) {
   if (real) for (let i = 0; i < M; i++) { if (road[i] < 2.5) old[Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN))] = 1; road[i] = bare.length ? Math.min(road[i], real[i]) : real[i]; }
   const path = new Float32Array(M).fill(3); strips(t.paths.filter((p) => p.k !== 'crosswalk' && p.s !== 't' && !(p.l < 0)), (p) => (p.k === 'bike' ? 1.6 : p.k === 'steps' ? 1.4 : 1.5), 3, { a: path });
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
-  const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
-  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
+  const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), wood = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
+  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
-  return { road, path, tar, green, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
+  return { x0: t.x0, y0: t.y0, road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
 export function solidMask(list, x0, y0) {
@@ -297,20 +298,14 @@ export function chunkMesh(F, cx, cy) {
   const nv = pos.length / 3; return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water, shore, pond };
 }
 const F1 = new Float32Array(1), I1 = new Uint32Array(F1.buffer); export const half = (v) => { F1[0] = v; const b = I1[0], s = (b >>> 16) & 0x8000, e = ((b >>> 23) & 255) - 112; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) | ((b >>> 13) & 1023); };
-/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+) or sand (-), plaza paving (+) or asphalt (-). side, bytes: bearing of the street, wear of its asphalt. */
+/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+, up to 2 in the woods) or sand (-), plaza paving (+) or asphalt (-). side, bytes: see paving(). */
 export function chunkTexture(F, cx, cy) {
-  const n = GN + 1, o = new Uint16Array(n * n * 4), sdf = new Int8Array(n * n), side = new Uint8Array(n * n * 4), X = cx * CS, Y = cy * CS, best = new Float32Array(n * n).fill(1e9);
+  const n = GN + 1, o = new Uint16Array(n * n * 4), sdf = new Int8Array(n * n), X = cx * CS, Y = cy * CS;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q = (cy * GN + j) * TN + cx * GN + i, k = j * n + i, tar = Math.max(clamp(0.5 - F.tar[q] / 2.4, 0, 1), F.lot[q]);
-    sdf[k] = clamp(Math.round(F.road[q] * 10), -127, 127); o[k * 4] = half(F.road[q]); o[k * 4 + 1] = half(F.path[q]); o[k * 4 + 2] = half(F.green[q] * (1 - tar) - F.sand[q]); o[k * 4 + 3] = half(F.plaza[q] - tar); side[k * 4 + 1] = 200;
+    sdf[k] = clamp(Math.round(F.road[q] * 10), -127, 127); o[k * 4] = half(F.road[q]); o[k * 4 + 1] = half(F.path[q]); o[k * 4 + 2] = half(F.green[q] * (1 + F.wood[q]) * (1 - tar) - F.sand[q]); o[k * 4 + 3] = half(F.plaza[q] - tar);
   }
-  for (const e of F.net.edges) { const p = e.pts, w = Math.round(clamp(e.info ? e.info.rating : 8, 0, 10) * 25), R = e.w / 2 + 34; for (let k = 0; k + 3 < p.length; k += 2) { // the nearest street gives the paving its direction
-    const ax = p[k] - X, ay = p[k + 1] - Y, dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1], L2 = dx * dx + dy * dy; if (L2 < 0.01) continue; const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - R) / H)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + R) / H)), j0 = Math.max(0, Math.ceil((Math.min(ay, ay + dy) - R) / H)), j1 = Math.min(n - 1, Math.floor((Math.max(ay, ay + dy) + R) / H)); if (i0 > i1 || j0 > j1) continue; let th = Math.atan2(dy, dx); if (th < 0) th += Math.PI; const a = Math.round((th / Math.PI) * 256) & 255;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * H - ax, y = j * H - ay, t = clamp((x * dx + y * dy) / L2, 0, 1), d = Math.hypot(x - dx * t, y - dy * t) - e.w / 2, q = j * n + i; if (d < best[q]) { best[q] = d; side[q * 4] = a; side[q * 4 + 1] = w; } }
-  } }
-  for (const q of F.net.nodes) { if (q.out.length < 3) continue; const R = Math.max(...q.out.map((e) => e.e.w)) * 0.62 + 1.5, x = q.x - X, y = q.y - Y; if (x < -R - 6 || y < -R - 6 || x > CS + R + 6 || y > CS + R + 6) continue; // inside junctions there are no lanes to follow
-    for (let j = Math.max(0, Math.floor((y - R - 5) / H)); j <= Math.min(n - 1, (y + R + 5) / H); j++) for (let i = Math.max(0, Math.floor((x - R - 5) / H)); i <= Math.min(n - 1, (x + R + 5) / H); i++) { const v = clamp((R + 5 - Math.hypot(i * H - x, j * H - y)) / 5, 0, 1) * 255, k = (j * n + i) * 4 + 2; if (v > side[k]) side[k] = v; } }
-  return { tex: o, sdf, side };
+  return { tex: o, sdf, side: paving(F.net, X, Y, n, H, F.x0, F.y0) };
 }
 /** Quads for the road paint of a chunk: position (chunk metres), place inside the quad (metres) and colour. */
 export function paintMesh(list, ox, oy) {
