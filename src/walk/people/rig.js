@@ -178,3 +178,5 @@ export function lowest() { let m = 9; for (const [b, x, y] of SOLE) m = Math.min
 export const stride = (kind, o) => STEP[kind === 'run' ? 1 : 0] * (o?.size ?? 1);
 /** Where a bone is after the last solve: place of a point given in the rest pose. */
 export const where = (b, x, y, z) => pt(b, x, y, z);
+/** The bones as fk leaves them, for whoever works a body out in another way (src/walk/play/folk/tumble.js): rm a turn per bone, tr the place of its joint. */
+export const bones = { rm, tr, OFF };
