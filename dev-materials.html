@@ -47,6 +47,7 @@ function draw() {
 window.stats = () => ({ gl: gl.getError(), k: MAT.uMatK.value.toArray(), a: MAT.uMatA.value.format, n: MAT.uMatN.value.format, size: MAT.uMatA.value.image.width, prog: r.info.programs.filter((p) => p.diagnostics).map((p) => JSON.stringify(p.diagnostics).slice(0, 1500)) });
 r.debug.onShaderError = (g, p, v, f) => { errs.push(g.getShaderInfoLog(f)?.slice(0, 1500)); };
 if (!Q.get('off')) loadMaterials({ renderer: r, base: './data/walk/', quality: Q.get('q') || 'high' });
+window.frame = () => { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); draw(); };  // for scripts, such as one that throws the context away
 let n = 0; const t0 = performance.now(); (function tick() { // as in the app: MapLibre leaves this flag on, the frame begins with a reset
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); const K = MAT.uMatK.value; n++; if ((K.x >= 1 && (K.y >= 1 || Q.get('part0') || performance.now() - t0 > 20000)) || Q.get('off')) { const t = performance.now(); draw(); gl.finish(); window.ms = Math.round(performance.now() - t); if (Q.get('bench')) { const px = new Uint8Array(4), run = () => { const a = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - a; }; run(); window.ms = Array.from({ length: 5 }, run).sort((x, y) => x - y)[2].toFixed(1); } window.done = true; return; } if (performance.now() - t0 > 40000) { draw(); window.done = 'timeout'; return; } setTimeout(tick, 30); })();
 </script>
