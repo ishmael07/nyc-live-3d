@@ -49,7 +49,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L
 
 // ---------------------------------------------------------------- what all fragment shaders share
 const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; float gSh=1.;` + SUN + GLSL_MAT + GLSL_MIRROR + VARY + /* glsl */ `
-uniform float uNight, uMade;
+uniform float uNight, uMade, uFeast;
 vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u))/255.; return c*c; }
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
 void fade(){
@@ -114,6 +114,11 @@ vec3 room(vec2 q, vec2 wh, vec4 r, int cover, float on, vec3 v, vec3 N){
 #ifndef OUT2_OFF
   if(gOff<.5&&on>0.&&fract(h.w*9.)<.24&&wh.x<2.6){ vec2 e=q-vec2(wh.x*(.25+.5*h.y),0.); float a=atan(e.y-.10,e.x), l=length(e-vec2(0.,.12)), leaf=(.17+.20*h.x)*(.45+.55*abs(sin(a*(3.5+2.*h.y)+h.z*9.)))*smoothstep(-.4,.5,sin(a)); if(l<leaf||(abs(e.x)<.085-.1*abs(e.y-.07)&&e.y<.14)) return vec3(.02,.028,.012)*(E*.5+lamp*.9); } // a plant on the sill, dark against the light
 #endif
+  if(uFeast>.5&&gOff<.5&&wh.y>1.1&&wh.x>.7&&wh.x<2.8){ float k=fract(r.x*41.3+r.w*7.7), px=length(fwidth(q)), hs=by(vB.z,3); vec3 A=E*.35+lamp*near*.35;
+    if(k<.17){ if(cover!=2) cover=0; vec2 e=q+d.xy*(.15/-d.z)-vec2(wh.x*(.5+.24*(h.y-.5)),-.35); float H=min(wh.y,1.9)*.93+.35, u=e.y/H, w=(1.-u)*min(.34*H,wh.x*.46)*(.80+.20*abs(fract(u*6.5+.12*sin(e.x*23.))-.5)*2.); // a fir with its lights behind the glass
+      if(u>0.&&u<1.&&abs(e.x)<w){ vec2 g=e*8.5, i=floor(g); vec4 n=m_hs4(i+r.xy*60.,61.); float l=mix(step(.42,n.z)*smoothstep(.17,.07,length(fract(g)-.5-(n.xy-.5)*.55))*3.2,.16,smoothstep(.02,.07,px)); vec3 c3=h.w<.6?vec3(1.,.66,.30):n.w<.3?vec3(1.,.12,.06):n.w<.5?vec3(.12,.75,.22):n.w<.7?vec3(.16,.35,1.):vec3(1.,.62,.16);
+        return vec3(.035,.075,.035)*(.55+.9*m_vno(e*vec2(31.,24.),62.))*(A+.05*uNight)+c3*l*(.12+.75*uNight); } if(length(e-vec2(0.,H))<.055) return vec3(1.,.75,.36)*(.1+.9*uNight); }
+    if(fract(hs*77.1)<.09){ vec2 e=q-vec2(wh.x*.5,0.); float f=length((e-vec2(0.,.27))*vec2(1.7,1.)); if(abs(e.x)<.013+px*.5&&e.y<.23) return vec3(.6,.57,.5)*(E*.4+lamp*.5+.10*uNight); if(f<.036+px*.5) return vec3(1.,.62,.26)*(.2+1.9*uNight); } } // an electric candle in every window of the house
   if(cover==1){ float y=wh.y*(1.-mix(.22,.92,r.z*r.z)); if(c.y>y){ vec3 a=mix(vec3(.60,.56,.47),vec3(.72,.71,.68),step(.4,r.w)); return a*(D*.20+.52*lamp*near)*(.93+.07*step(.03,c.y-y)); } }
   if(cover==2){ float w=wh.x*mix(.16,.36,r.z), e=min(c.x,wh.x-c.x); if(e<w){ float f=sin(c.x*(70.+30.*r.w)+sin(c.y*2.+r.x*6.)*.7); vec3 a=mix(vec3(.66,.63,.57),mix(vec3(.36,.26,.20),vec3(.28,.33,.38),r.x),step(.72,r.w)); return a*(D*.17+.44*lamp*near)*(.8+.2*f)*(1.-.35*smoothstep(w*.7,w,e)); } }
   if(cover==3){ float y=wh.y*(1.-mix(.5,1.,step(.3,r.z))); if(c.y>y){ float px=fwidth(c.y), s=mix(smoothstep(.1,.45,abs(fract(c.y/.03)-.5)),.7,smoothstep(.006,.02,px)); return vec3(.66,.65,.61)*(D*.19+.44*lamp*near)*(.55+.45*s); } }
@@ -316,10 +321,12 @@ void main(){ vec3 N=normalize(vQ.x<-1.?cross(dFdx(vWpos),dFdy(vWpos)):vN), T=abs
   if(st>1.5&&st<2.5) glow=mix(.12,1.,uNight)*vD.w*1.5; else glow=a*uNight*vD.w*(st>.5?1.1:.25); if(st>.2&&st<.4) glow=uNight*(.05+.13*clamp(vQ.w/.5,0.,1.)); if(st>3.5){ m=1.; r=.3; } // .3: old lamps over the board light it from above
   lit(c,normalize(T*b.n.x*.3+vec3(0,0,1)*b.n.y*.3+N),r,m,ao,glow); }`;
 
+/** 1 from the first of December to the sixth of January in New York: firs and candles stand behind some windows. */
+export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
-  const U = { ...W, ...MAT, ...SKY, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uShop: { value: null }, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
+  const U = { ...W, ...MAT, ...SKY, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uShop: { value: null }, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
   const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
     U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, PART_FS, { side: THREE.DoubleSide }, F1), make(PART_VS, PART_FS, { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, SIGN_FS), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,

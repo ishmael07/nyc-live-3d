@@ -55,3 +55,7 @@ test('walls picked anew end up as if picked for the first time', () => {
   const n = block(), full = n.mesh.idx, mesh = () => ({ userData: {}, geometry: { index: new BufferAttribute(new full.constructor(full.length), 1), drawRange: { count: 0 }, setDrawRange(a, b) { this.drawRange = { count: b }; } } }), c = { x: 0, y: 0, near: { runs: n.runs, idx: full, on: () => true } }, sun = { x: 0.5, y: -0.5, z: 0.7071 }, A = [mesh(), mesh(), mesh()];
   for (const [x, y, a] of [[58, 58, 0], [58, 58, 0.4], [69, 56, 2], [44, 60, 3.1], [58, 58, 0]]) { const B = [mesh(), mesh(), mesh()], eye = { x, y, z: 1.7 }, look = [Math.cos(a), Math.sin(a), 0.38]; pickWalls(c, A, eye, look, sun, false); pickWalls(c, B, eye, look, sun, false); for (let k = 0; k < 3; k++) { const t = B[k].geometry.drawRange.count; assert.equal(A[k].geometry.drawRange.count, t); assert.deepEqual(A[k].geometry.index.array.subarray(0, t), B[k].geometry.index.array.subarray(0, t)); } }
 });
+test('firs stand behind the windows from the first of December to the sixth of January, by the clock of New York', async () => {
+  const { feast } = await import('../src/walk/city/material.js'), at = (s) => feast(new Date(s));
+  assert.equal(at('2026-12-24T20:00:00Z'), 1); assert.equal(at('2026-12-01T03:00:00Z'), 0, 'still November there'); assert.equal(at('2027-01-07T03:00:00Z'), 1, 'still the sixth there'); assert.equal(at('2027-01-08T12:00:00Z'), 0); assert.equal(at('2026-07-04T12:00:00Z'), 0);
+});
