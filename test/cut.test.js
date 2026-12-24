@@ -9,6 +9,7 @@ import { LEVELS, readBuildings } from '../src/walk/homes.js';
 import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
 import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
 import * as THREE from 'three';
+import { cityLooks } from '../src/walk/gfx/city.js';
 import { cut, strip, squares } from '../src/walk/gfx/split.js';
 
 const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
@@ -56,4 +57,15 @@ test('cut into squares or strips, a big mesh still draws every triangle that mat
     assert.ok(squares(c, o, c[geo], near, most) >= 1); const x = c[geo].index, got = new Set(); let n = 0; for (const q of c[geo].groups) { n += q.count; for (let i = q.start; i < q.start + q.count; i += 3) got.add(key(i, x)); } assert.ok(c[geo].groups.length <= most); assert.ok(n < g.index.count * 0.6, `draws ${n} of ${g.index.count}`); for (const k of want) assert.ok(got.has(k));
   }
   assert.equal(strip(new THREE.PlaneGeometry(1, 1, 4, 4)), null);
+});
+test('blank low things in a square the new layer knows go too, kept houses stay', () => {
+  initCut({ cell: 1 }); CUT.uCutP.value.set(0, 0); flushCut(fakeGL); const sq = (x, y, w = 10) => [Float32Array.from([x, y, x + w, y, x + w, y + w, x, y + w])], at = (x, y) => CUT.uCut.value.image.data[Math.floor(y) * 2048 + Math.floor(x)];
+  setCut('c', [sq(0, 0)], [0, 0, 100, 100], [sq(40, 40)]); assert.deepEqual([at(5, 5), at(45, 45), at(80, 80), at(120, 5)], [255, 0, 110, 0]); assert.ok(folded(5, 5) && !folded(80, 80) && !folded(45, 45));
+  setCut('icon', [sq(40, 40)]); assert.equal(at(45, 45), 255); setCut('icon', null); assert.equal(at(45, 45), 0); setCut('c', null); assert.deepEqual([at(5, 5), at(45, 45), at(80, 80)], [0, 0, 0]);
+});
+test('all corners of a house agree on whether it is a low one', async () => {
+  const O = await old(-1700, -1000, -1400, -700); assert.ok(O.length > 50); const M = new Mesh(0.02); let seen = 0; for (const [i, o] of O.entries()) addBuilding(M, { rings: o.rings.map((r) => Float32Array.from(r, (v, k) => v - o.p[k & 1])), base: 0, top: 5 + (i % 9), style: i % 10, flags: i % 8, shape: i % 6, rh: 3, dir: i % 4, wall: [90, 80, 70], roof: [60, 60, 60], bits: null, low: i % 2 > 0 }); const d = M.finish(); for (let i = 0; i < d.idx.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => d.look[d.idx[i + k] * 4 + 3] & 128); if (a) seen++; assert.ok(a === b && b === c); } assert.ok(seen > 500 && seen < d.idx.length / 3 - 500);
+});
+test('the mirror shows the whole old city: its shader asks no mask', () => {
+  const m = cityLooks({ uniforms: { uWords: { value: null } } }, false); assert.ok(!/cutAt|uCut/.test(m.cheap.vertexShader) && /cutAt\(own/.test(m.list[0].vertexShader)); for (const v of [m.cheap, m.list[0]]) assert.equal((v.vertexShader.match(/{/g) || []).length, (v.vertexShader.match(/}/g) || []).length); m.dispose();
 });

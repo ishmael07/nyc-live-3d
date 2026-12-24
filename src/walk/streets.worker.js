@@ -6,6 +6,7 @@ import { tileField, dress, chunkMesh, chunkTexture, paintMesh, sampler, solidMas
 import { readSurvey } from './survey.js';
 import { surfaces } from './surface.js';
 import { LEVELS, readBuildings } from './homes.js';
+import { inner } from '../city/mesh.js';
 
 let base = ''; const files = new Map(), tiles = new Map(), homes = new Map();
 const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
@@ -39,15 +40,16 @@ async function chunk(i, j) {
   const [tx, ty] = chunkTile(i, j), T = await field(tx, ty), cx = ((i % CH) + CH) % CH, cy = ((j % CH) + CH) % CH, [ox, oy] = chunkOrigin(i, j), b = T.bins.get(cy * CH + cx);
   const mesh = chunkMesh(T.F, cx, cy), { tex, sdf, side } = chunkTexture(T.F, cx, cy), X = cx * CS, Y = cy * CS, shift = (a, st) => { const o = new Float32Array(a); for (let k = 0; k < o.length; k += st) { o[k] += T.t.x0; o[k + 1] += T.t.y0; } return o; };
   // walls to bump into, and the fronts that face a street
-  const walls = [], fronts = [], x1 = ox + CS, y1 = oy + CS;
+  const walls = [], fronts = [], loose = [], x1 = ox + CS, y1 = oy + CS;
   for (const h of T.low) {
-    if (h.x1 < ox - 1 || h.x0 > x1 + 1 || h.y1 < oy - 1 || h.y0 > y1 + 1) continue; let e = 0;
+    if (h.x1 < ox - 1 || h.x0 > x1 + 1 || h.y1 < oy - 1 || h.y0 > y1 + 1) continue; let e = 0; const from = walls.length;
     for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
       if (h.hide[e] === 1) continue; const q = ((k + 1) % n) * 2, ax = r[k * 2], ay = r[k * 2 + 1], bx = r[q], by = r[q + 1]; if (Math.max(ax, bx) < ox - 1 || Math.min(ax, bx) > x1 + 1 || Math.max(ay, by) < oy - 1 || Math.min(ay, by) > y1 + 1) continue;
       walls.push(ax, ay, bx, by); const l = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2; if (l < 4.5 || mx < ox || my < oy || mx >= x1 || my >= y1 || h.hide[e] === 2 || h.top < 5) continue;
       const nx = (by - ay) / l, ny = -(bx - ax) / l, d = T.at(mx + nx - T.t.x0, my + ny - T.t.y0); if (d > 9 || T.solid(mx + nx * 2.2 - T.t.x0, my + ny * 2.2 - T.t.y0)) continue;
       fronts.push(ax, ay, bx, by, h.top, h.style, h.shop, d, h.col[0], h.col[1], h.col[2]);
     }
+    if (h.top < 9 && walls.length > from) loose.push(from, walls.length, ...inner(h.rings)); // walls of low things: they go when the thing itself is folded away
   }
   let ang = 0, best = 0; for (const e of T.F.net.edges) for (let k = 0; k + 3 < e.pts.length; k += 2) { const ax = e.pts[k], ay = e.pts[k + 1], dx = e.pts[k + 2] - ax, dy = e.pts[k + 3] - ay, l = Math.hypot(dx, dy), d = Math.max(0, Math.hypot(ax + dx / 2 - X - CS / 2, ay + dy / 2 - Y - CS / 2) - l / 2), w = l / (30 + d); if (w > best) { best = w; ang = Math.atan2(dy, dx); } }
   const trees = []; for (const a of T.trees) for (let k = 0; k < a.length; k += 3) if (a[k] >= ox && a[k] < x1 && a[k + 1] >= oy && a[k + 1] < y1) trees.push(a[k], a[k + 1], a[k + 2]);
@@ -56,7 +58,7 @@ async function chunk(i, j) {
   const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = shift(b ? b.trees : [], 4), poles = b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : [], ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
-  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, props, cross, signs, ang };
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, props, cross, signs, ang };
   const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.loc.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
   return [out, tr];
 }

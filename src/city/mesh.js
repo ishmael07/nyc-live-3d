@@ -12,7 +12,7 @@ export class Mesh {
   constructor(unit, cap = 4096) {
     this.unit = unit; this.n = 0; this.ni = 0; this.cap = cap; this.icap = cap * 2;
     this.pos = new Int16Array(cap * 4); this.wall = new Uint16Array(cap * 2); this.nor = new Int8Array(cap * 4); this.look = new Uint8Array(cap * 4); this.own = new Int16Array(cap * 2); this.ox = this.oy = -32768;
-    this.idx = new Uint32Array(this.icap); this.top = 0; this.seed = 0;
+    this.idx = new Uint32Array(this.icap); this.top = 0; this.seed = 0; this.small = 0; // 128: a house below nine metres
   }
   room(v, i) {
     if (this.n + v > this.cap) {
@@ -28,7 +28,7 @@ export class Mesh {
     this.pos[a] = Math.round(x / s); this.pos[a + 1] = Math.round(y / s); this.pos[a + 2] = Math.round(z / ZU); this.pos[a + 3] = Math.round(top / ZU);
     this.wall[i * 2] = Math.min(65535, u * 100); this.wall[i * 2 + 1] = Math.min(65535, len * 100);
     this.nor[a] = nx * 127; this.nor[a + 1] = ny * 127; this.nor[a + 2] = nz * 127; this.nor[a + 3] = this.seed;
-    this.look[a] = c[0]; this.look[a + 1] = c[1]; this.look[a + 2] = c[2]; this.look[a + 3] = style;
+    this.look[a] = c[0]; this.look[a + 1] = c[1]; this.look[a + 2] = c[2]; this.look[a + 3] = style | this.small;
     this.own[i * 2] = this.ox; this.own[i * 2 + 1] = this.oy; if (z > this.top) this.top = z;
     return i;
   }
@@ -122,6 +122,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /** One extruded building. rings in metres (outer ring counter-clockwise), bits: per-edge 0 wall, 1 hidden, 2 blank party wall. */
 export function addBuilding(M, { rings, base, top, style, flags, shape, rh, dir, wall, roof, bits, low }) {
+  M.small = top < 9 ? 128 : 0;
   const outer = rings[0], n = outer.length / 2, shop = flags & 1 ? SHOP : 0; let zr = top - rh;
   if (shape === 1 || shape === 2 || shape === 6) return pitched(M, outer, base, top, zr, style, shape, wall, roof);
   let slope = null;
