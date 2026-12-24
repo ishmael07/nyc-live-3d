@@ -24,7 +24,7 @@ const T = await import('./lib/town.mjs'), { createOpen } = await import('../src/
 const town = T.createTown(), S = town.streets, open = createOpen(town);
 test('nobody is put down where he cannot get away: famous buildings, a yard, a statue, a station', async () => {
   const me = { x: 0, y: 0, heading: 0, place(x, y, z, h) { Object.assign(this, { x, y, z, heading: h }); } }, A = createArrival({ me, streets: S, solids: town.solids, icons: town.icons, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} } });
-  for (const [name, lng, lat, exit] of [['Empire State Building', -73.9857, 40.7484], ['Statue of Liberty', -74.0445, 40.6892], ['a yard in the Village', -74.0008, 40.7337], ['Far Rockaway-Mott Av', -73.75417, 40.60467, true]]) {
+  for (const [name, lng, lat, exit] of [['Empire State Building', -73.9857, 40.7484], ['Statue of Liberty', -74.0445, 40.6892], ['a yard in the Village', -74.0008, 40.7337], ['Far Rockaway-Mott Av', -73.75417, 40.60467, true], ['a fence at Queens Plaza', -73.9385189, 40.7486628, true]]) {
     const [x, y] = T.geo.toLocal(lng, lat); let P = [x, y], shut = false; if (!exit) { const s = await town.store.spot([x, y]); assert.ok(s, name); P = [s.x + s.nx * 7.5, s.y + s.ny * 7.5]; }
     me.place(...P, 0.15, 0); town.tick(...P); A.begin({ x: P[0], y: P[1], heading: 1, to: exit ? null : [x, y], stay: !!exit }); assert.ok(A.waiting && A.hold !== undefined);
     for (let i = 0; A.waiting && i < 8000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(4); } await town.load(me.x, me.y); for (let i = 0; i < 6; i++) { town.tick(me.x, me.y); A.frame(0.5); } // and once more when everything stands
@@ -33,6 +33,7 @@ test('nobody is put down where he cannot get away: famous buildings, a yard, a s
 });
 test('the middle of a house is not open ground, the sidewalk in front of it stays as it is', async () => {
   const [x, y] = T.geo.toLocal(-73.9857, 40.7484); await town.load(x, y); assert.equal(T.escape(town, x, y).ok, false, 'inside the Empire State Building one is shut in'); const p = open.find(x, y, { stay: true, inside: true, how: 'walk' }); assert.ok(p && Math.hypot(p[0] - x, p[1] - y) > 10); assert.ok(T.escape(town, ...p).ok); assert.ok(S.kerb(...p) > 0.5, 'on the sidewalk');
+  for (let i = 0; i < 40; i++) { town.tick(x + 1100, y); await pause(4); } assert.ok(await town.load(x, y), 'who comes back from a kilometre away finds all walls again'); assert.equal(T.escape(town, x, y).ok, false);
   assert.deepEqual(open.find(...p, { stay: true, inside: true, how: 'walk' }), p); const s = open.sign(...p); assert.equal(open.sign(...p), s); assert.ok(await town.load(...p) && open.known(...p));
 });
 test('one does not walk onto the river, but can leave it', async () => {

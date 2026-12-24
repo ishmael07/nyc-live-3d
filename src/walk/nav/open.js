@@ -52,9 +52,9 @@ export function createOpen({ streets, solids, icons }) {
     /** The nearest place to x, y from which one can walk away. how: 'walk' looks for a sidewalk, 'here' takes the closest. stay: keep the place itself if one can stand there; inside: not if that is within a house. Returns [x, y], the same place when it is good, or null when there is none within 140 m. */
     find(x, y, { how = 'here', stay = how === 'here', inside = false } = {}) {
       for (const [c, n] of PASS) {
-        const some = draw(x, y, c, n); if (stay && !(inside && taken(x, y))) { // the piece of ground one stands on already
-          const i = cellX(x), j = cellY(y); let on = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (j + a) * N + i + b; if (kind[q]) on = max(on, box.good[part[q]] ? 2 : box.edge[part[q]] ? 1 : 0); }
-          if (on === 2 || (on && c > 0.5)) return [x, y]; if (on) continue; // it goes on beyond the picture (a big park with walls round it): look farther before saying that it is closed
+        const some = draw(x, y, c, n); if (stay && !(inside && taken(x, y))) { // the piece of ground one stands on already. Where a wall is touched, the walker's own collisions say on which side of it that is
+          const p = [x, y]; streets.collide(p, 0.32); solids?.collide(p, 0.32); icons?.collide(p, 0.32); const i = cellX(p[0]), j = cellY(p[1]); let on = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (j + a) * N + i + b; if (kind[q] && Math.hypot(X + (i + b + 0.5) * C - p[0], Y + (j + a + 0.5) * C - p[1]) < 0.64) on = max(on, box.good[part[q]] ? 2 : box.edge[part[q]] ? 1 : 0); }
+          if (on === 2 || (on && c > 0.5)) return Math.hypot(p[0] - x, p[1] - y) < 0.05 ? [x, y] : p; if (on) continue; // it goes on beyond the picture (a big park with walls round it): look farther before saying that it is closed
         }
         const p = some && best(x, y, how); if (p) return p;
       } return null;
