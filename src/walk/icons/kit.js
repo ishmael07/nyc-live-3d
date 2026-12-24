@@ -288,7 +288,8 @@ const VS = /* glsl */ `
 attribute vec4 aS; attribute vec2 aB; uniform float uTime; varying vec3 vWpos;
 #ifdef PIT
 uniform vec3 uEyeW, uRink; varying vec3 vPm; varying vec3 vEye;
-#endif varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
+#endif
+varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
 void main(){ vP=uv; vB=aB; float hi=mod(floor(aS.w+.5),2.), h2=mod(floor(aS.y+.5),2.); vOc=(aS.w-hi)/254.; vAo=(aS.y-h2)/254.; vS=ivec2(int(aS.x+.5)+256*int(hi+h2*2.+.5),int(aS.z+.5)); vec3 P=position, Nm=normal;
   if(aB.x<0.&&aB.x>-1.) P.xy-=Nm.xy*sign(dot(Nm.xy,vec2(-.45,.9)))*aB.x*(sin(uTime*2.6+aB.y*5.-uv.x*2.4)+.5*sin(uTime*4.3+aB.y*3.-uv.x*4.1))*.45; // a flag in the wind: aB.x says how far this corner may swing
   #ifdef PIT

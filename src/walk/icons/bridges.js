@@ -188,7 +188,7 @@ export function createBridges({ low = false } = {}) {
     around(x, y, r, o) { for (const e of list) { const s = walls(e, x, y, r); if (s) o.push(s); } return o; },
     /** Who walks up a path of a bridge stands on its deck and not on the street below. Takes the place of the street in `world` as long as that lasts. */
     raise(world) {
-      const { height, collide, clear, things } = world, none = { posts: [], boxes: [] };
+      const { height, collide, clear, things } = world, none = { posts: [], boxes: [], hang: [] };
       world.height = (x, y, z) => { on = null; for (const { b } of list) { if (!lane(b, x, y)) continue; const h = tread(b, q[0]) + 0.02; if (abs((z ?? 0) - h) > 1.3) continue; if (h > 0.6) on = b; return h; } return height(x, y, z); };
       world.collide = (p, r) => { if (!on) return collide(p, r); along(on, p[0], p[1], q); const [t, o] = q; if (!keep(on, q, r) || abs(q[1] - o) + abs(q[0] - t) < 1e-6) return false; place(on, q[0], q[1], p); return true; };
       world.clear = (...a) => (on ? 1 : clear(...a)); if (things) world.things = (...a) => (on ? none : things(...a));
