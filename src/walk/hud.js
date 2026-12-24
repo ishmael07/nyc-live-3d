@@ -32,7 +32,7 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
   }
   function text() {
     const n = nav.now, key = n ? `${n.route || n.icon}|${n.big}|${n.small}|${n.eta ? Math.round(n.eta / 60) : ''}` : ''; if (key !== last) { last = key; banner.hidden = !n; if (n) banner.innerHTML = `<i>${n.route ? bulletSVG(net, n.route, 40) : icon(n.icon, 34)}</i><div><b>${esc(n.big)}</b><span>${esc(n.small || '')}</span></div>`; banner.classList.toggle('warn', !!n?.warn); }
-    time.textContent = clock(app.lightNow?.() ?? Date.now()); const p = place(); let a = '', b = '';
+    /* real New York time, also when another light is chosen: the trains are live */ time.textContent = clock(); const p = place(); let a = '', b = '';
     if (p.kind === 'street') { a = streetAt(me.x, me.y); let d = 1500 ** 2; for (const h of hoods) { const e = (h[1] - me.x) ** 2 + (h[2] - me.y) ** 2; if (e < d) { d = e; b = h[0]; } } } else if (p.title) { a = p.title; b = p.sub || ''; }
     const k = a + '|' + b; if (a && k !== street) { street = k; where.firstChild.textContent = a; where.lastChild.textContent = b; shown = 6; } where.classList.toggle('on', shown > 0);
   }

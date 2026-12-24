@@ -1,5 +1,6 @@
 // 3D New York: streams baked building tiles, draws them with procedural facades, real sun shadows and trees.
 //   const b = createBuildings({ map, env, quality: 'high' | 'low' });  sceneLayer.addModule(b);
+import { wordTexture } from './words.js';
 import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS, TREE_DEPTH_FS, TWIG_VS, TWIG_FS } from './shaders.js';
@@ -39,7 +40,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
-    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   const defines = q.hq ? { HQ: 1 } : {}, D2 = THREE.DoubleSide;
   const solid = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });

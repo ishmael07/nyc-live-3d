@@ -24,7 +24,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
   // ---------------------------------------------------------------- you
   const bones = boneTexture(1), P = R.pose(), A = R.pose(), own = { mesh: null, look: -1, ph: 0, w: [1, 0, 0, 0, 0], head: 0, t: 0, lean: 0, h: 1 }, strideW = R.stride('walk'), strideR = R.stride('run'); let ownMat = null;
   async function dress(i) {
-    i = clamp(Math.round(i) || 0, 0, YOU.length - 1); if (own.look === i) return; own.look = i; const Y = YOU[i], g = geometry(await build(Y.look, low ? { body: 0.017, fine: 0.0068 } : { body: 0.0115, fine: 0.0043 })); if (own.look !== i) return g.dispose(); const c = crowdOf(g, 1); c.instanceCount = 1; c.attributes.aAnim.setXYZW(0, 0, 0, 0, 0); const h = Y.look.female ? 0.955 : 1; c.attributes.aBody.setXYZW(0, h, 1, 0, 0); own.h = h;
+    i = clamp(Math.round(i) || 0, 0, YOU.length - 1); if (own.look === i) return; own.look = i; const Y = YOU[i], g = geometry(await build(Y.look, low ? { body: 0.0125, fine: 0.006 } : { body: 0.0115, fine: 0.0043 })); if (own.look !== i) return g.dispose(); const c = crowdOf(g, 1); c.instanceCount = 1; c.attributes.aAnim.setXYZW(0, 0, 0, 0, 0); const h = Y.look.female ? 0.955 : 1; c.attributes.aBody.setXYZW(0, h, 1, 0, 0); own.h = h;
     const m = personMaterial(bones, colourTexture([Y.cols]), { fine: true }), o = new THREE.InstancedMesh(c, m.mat, 1); o.setMatrixAt(0, M.identity()); o.customDepthMaterial = m.depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (own.mesh) { group.remove(own.mesh); own.mesh.geometry.dispose(); own.mesh.material.dispose(); } own.mesh = o; ownMat = m; group.add(o);
   }
   const add = (Q, k) => { for (let i = 0; i < P.length; i++) P[i] += Q[i] * k; };

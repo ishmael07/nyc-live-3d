@@ -10,6 +10,7 @@ import { createLamps } from './lamps.js';
 import { createProps } from './props.js';
 import { createTraffic } from './traffic.js';
 import { createBillboards } from './billboards.js';
+import { createShadeEye } from './shade-eye.js';
 import { createWeather } from './weather.js';
 import { createDoors } from './doors.js';
 import { createMapStore } from './nav/map.js';
@@ -53,7 +54,7 @@ export async function createWalk(app) {
   };
   const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
-  const boards = createBillboards({ streets, lamps, low }); view.scene.add(boards.group); parts.push(boards);
+  const boards = createBillboards({ streets, lamps, low }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
   // finding the way: minimap, directions, phone
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
   let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here

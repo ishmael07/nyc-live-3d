@@ -41,7 +41,7 @@ export const DEPTH_FS = /* glsl */ `void main(){ gl_FragColor=vec4(1.); }`;
 
 export const BUILD_FS = /* glsl */ `
 varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying float vFade; flat varying vec2 vH;
-uniform float uOpacity; uniform vec4 uAim;
+uniform float uOpacity; uniform vec4 uAim; uniform sampler2D uWords;
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 void main(){
   if(uAim.w>0.&&vW.z>3.){ // a building between you and the train or bus you follow gives way
@@ -138,9 +138,8 @@ float glow=1., lit2=step(.3,hs);
         float sl=len/sb, x=sf*sl+ray.x*.22*cl, zz=z+ray.y*.22*cl, w=.9*sl, x0s=.05*sl, bays=max(2.,floor(w/1.35+.5)), bu=(x-x0s)/w*bays; rv=1.-step(x0s,x)*step(x,.95*sl)*step(zz,3.05)*step(.02,zz);
         float px=abs(fract(bu+.5)-.5)*w/bays, dr=step(floor(bu),floor(hs*bays*.99))*step(floor(hs*bays*.99),floor(bu)); fm=max(1.-smoothstep(.035,.035+aa,px),max(step(2.55,zz)*step(zz,2.62),step(zz,.55)*(1.-dr)));
         vec2 bp=vec2(x,zz)+ray*3.; float shelf=step(.12,fract(bp.y*1.6))*vnoise(vec2(bp.x*5.+vSeed,floor(bp.y*1.6)*7.)); vec3 goods=mix(vec3(.5,.42,.33),mix(vec3(.6,.25,.2),vec3(.25,.4,.5),h12(floor(vec2(bp.x*3.,bp.y*1.6)))),.45)*(.25+.9*shelf); goods=mix(goods,vec3(.3,.27,.24),step(bp.y,.15)); glow=mix(1.,.35+1.1*shelf,cl); inside=mix(inside,goods*(.05+.12*light),cl);
-        // lettering on the sign
       }
-      if(cl>0.&&sg>0.){ float sl=len/sb, lx=(sf-.5)*sl, nL=4.+floor(hs*7.), cw=.3, li=floor(lx/cw+nL*.5); if(li>=0.&&li<nL&&nL*cw<sl*.86){ vec2 g=vec2(fract(lx/cw+nL*.5)/.78,(z-3.36)/.52); if(g.x<1.&&g.y>0.&&g.y<1.){ float a=h12(vec2(li+hs*91.,3.)), bar=min(min(g.x,1.-g.x)*.78*cw,1.); float on=step(g.x,.24)+step(.76,g.x)*step(.3,a)+step(g.y,.17)*step(.35,fract(a*7.))+step(.83,g.y)*step(.25,fract(a*13.))+step(abs(g.y-.5),.085)*step(.3,fract(a*23.)); sign=mix(sign,vec3(.85,.82,.72),min(on,1.)*cl); } } }
+      if(cl>0.&&sg>0.){ float sl=len/sb, k=max(1.,4.16/(sl*.9)); vec2 g=vec2((sf-.5)*sl*k/4.16+.5,(z-3.625)*k/.52+.5); if(g.x>.004&&g.x<.996&&g.y>.03&&g.y<.97){ float n=floor(fract(hs*37.7)*32.); vec2 a=vec2(.5,.0625), t=(vec2(mod(n,2.),floor(n*.5))+vec2(g.x,1.-g.y))*a, m=vec2(k/4.16,-k/.52)*a; float on=textureGrad(uWords,t,vec2(dFdx(vU.x),dFdx(z))*m,vec2(dFdy(vU.x),dFdy(z))*m).r; sign=mix(sign,vec3(.88,.85,.76),on*cl); } }
       vec3 base=mix(alb*(light+lamp),mix(mix(inside+refl*(.16+.5*fres),fr*light,fm*cl),alb*light*.4,rv*cl),gl); col=mix(base,sign*(light+lamp*2.),sg);
       emi=emi*step(4.4,z)+night*(gl*vec3(1.,.78,.5)*lit2*.75*glow*(1.-max(fm,rv)*cl)+sg*sign*.9);
     }
