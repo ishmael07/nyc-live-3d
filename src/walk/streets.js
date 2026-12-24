@@ -1,5 +1,6 @@
 // The ground around the player: loads chunks from the worker, draws them, and answers "how high is it here, what blocks me".
 import * as THREE from 'three';
+import { MAT, GLSL_MAT } from './mat/index.js';
 import { CS, chunkAt, chunkOrigin, tileAt } from './tile.js';
 import { GN, H, KERB } from './build.js';
 import { shade } from './shade.js';
@@ -21,28 +22,31 @@ export function createStreets({ quality, base }) {
   const ready = [], surf = new THREE.DataArrayTexture(new Uint8Array(TEX * TEX * 16).fill(128), TEX, TEX, 4); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.generateMipmaps = true; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.anisotropy = low ? 4 : 8; surf.needsUpdate = true;
 
   // ---------------------------------------------------------------- materials
-  const G = { uSurf: { value: surf }, uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() }, uWinter: { value: 0 } };
+  const G = { uSurf: { value: surf }, uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() }, uWinter: { value: 0 }, ...MAT };
   const ground = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; attribute vec2 loc; varying float vKind; varying vec2 vP, vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind=kind; vP=position.xy; vL=loc;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray uSurf; uniform sampler2D uMap, uSide; uniform vec4 uOrg; uniform float uWinter; varying float vKind; varying vec2 vP, vL; vec3 gN; float gR, gM=0.;
+      ${GLSL_MAT}
+      uniform sampler2DArray uSurf; uniform sampler2D uMap, uSide; uniform vec4 uOrg; uniform float uWinter; varying float vKind; varying vec2 vP, vL; vec3 gN; float gR, gM=0.;
       float cells(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),r=g+vec2(hash2(i+g),hash2(i+g+37.))-f; float d=length(r); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }
       float gline(float d,float w,float px){ return clamp((w-abs(d))/max(px,1e-4)+.5,0.,1.)*min(1.,2.*w/max(px,1e-4)); }
-      vec4 surfAt(vec2 p, float k){ return texture(uSurf,vec3(p,k)); }`)
+      vec4 surfAt(vec2 p, float k){ return texture(uSurf,vec3(p,k)); }
+      // the scanned tiles once they are there, packed like the drawn ones: slope x, y, shade around .5, roughness
+      vec4 tileAt(vec2 P, float layer, float T, vec4 old){ if(uMatK.x<.5) return old; vec4 a,n; m_smp(P/T,dFdx(P)/T,dFdy(P)/T,layer,a,n); return vec4(n.xy*.5+.502,a.g*.5,n.z); }`)
       .replace('#include <map_fragment>', `
       { vec2 P=vP+uOrg.xy, uvM=(vP/${H.toFixed(6)}+.5)/${n1.toFixed(1)}; vec4 m=texture2D(uMap,uvM), sd=texture2D(uSide,uvM); float kd=m.r, pd=m.g, gr=max(0.,m.b), sa=max(0.,-m.b), pz=max(0.,m.a), tr=max(0.,-m.a), wear=clamp((9.6-sd.g*10.2)/5.,0.,1.), lanes=1.; { vec2 tq=uvM*97.-.5, f=fract(tq); ivec2 q=clamp(ivec2(floor(tq)),ivec2(0),ivec2(95)); lanes=1.-smoothstep(.1,.7,mix(mix(texelFetch(uSide,q,0).b,texelFetch(uSide,q+ivec2(1,0),0).b,f.x),mix(texelFetch(uSide,q+ivec2(0,1),0).b,texelFetch(uSide,q+ivec2(1,1),0).b,f.x),f.y)); }
         float dist=distance(vWpos,uEyeW), nr=1.-smoothstep(18.,60.,dist), px=max(length(dFdx(vP)),length(dFdy(vP))), th=sd.r*(255./256.)*3.14159265; vec2 dir=vec2(cos(th),sin(th)), nd=vec2(-dir.y,dir.x), Q=vec2(dot(P,dir),dot(P,nd));
         float b1=vno(P*.09), b2=vno(P*.63+7.), b3=vno(P*2.7+3.); vec3 c; vec4 t; gR=.9; vec2 tilt=vec2(0.);
         if(vKind<.5){ // roadway: grey old asphalt or black new one, seams along the lanes, patches and utility cuts square to the street
-          t=surfAt(P*1.15,0.); t.rg=mix(vec2(.502),t.rg,.62); vec4 t2=surfAt(P*.137+.37,0.); float v=t.b*.6+t2.b*.4, D=-kd; vec3 fresh=vec3(.040,.040,.043), old=vec3(.118,.115,.110); c=mix(fresh,old,clamp(.30+.62*wear+(b1-.5)*.35,0.,1.))*(.62+.76*v);
+          t=surfAt(P*1.15,0.); t.rg=mix(vec2(.502),t.rg,.62); if(uMatK.x>.5) t=mix(tileAt(P,9.,2.,t),tileAt(P*.93+.4,10.,2.,t),smoothstep(.35,.7,wear+(b2-.5)*.3)); vec4 t2=surfAt(P*.137+.37,0.); float v=t.b*.6+t2.b*.4, D=-kd; vec3 fresh=vec3(.040,.040,.043), old=vec3(.118,.115,.110); c=mix(fresh,old,clamp(.30+.62*wear+(b1-.5)*.35,0.,1.))*(.62+.76*v);
           float lane=D-1.15-2.3, trk=abs(abs(fract(lane/3.2)-.5)*3.2-.78); c*=1.+.10*(1.-smoothstep(.10,.42,trk))*lanes*smoothstep(2.4,3.2,D)-.13*lanes*(1.-smoothstep(.15,.5,abs(fract(lane/3.2)-.5)*3.2))*smoothstep(2.4,3.4,D)*(.5+b2); // polished wheel tracks, oil between them
           float seam=gline(fract(D/3.3+.03)*3.3-1.65+(vno(vec2(Q.x*.7,D*.3))-.5)*.05,.010,px); c=mix(c,vec3(.016),seam*lanes*(.35+.6*wear)*step(1.,D));
           vec2 pc=vec2(floor(Q.x/11.7),floor(D/3.3)); float ph=hash2(pc+13.), ph2=hash2(pc+57.); vec2 ps=vec2(1.6+4.4*ph2,mix(.8,2.7,hash2(pc+31.))), pq=vec2((fract(Q.x/11.7)-.5)*11.7+(ph2-.5)*3.,(fract(D/3.3)-.5)*3.3); float pe=max(abs(pq.x)-ps.x*.5,abs(pq.y)-ps.y*.5)+(b3-.5)*.05; float has=step(1.-(.08+.34*wear),ph)*step(.4,D)*step(.5,lanes);
           float in1=clamp(.5-pe/max(px,.01),0.,1.)*has; c=mix(c,(ph2>.5?fresh*1.05:old*1.08)*(.68+.62*v),in1*.85); c=mix(c,vec3(.017),gline(pe,.028,px)*has*.85);
           vec2 wv=vec2(vno(P*1.1+17.),vno(P*1.1+53.))-.5+(vec2(vno(P*4.7),vno(P*4.7+9.))-.5)*.28; float tc=floor(Q.x/6.3), tx=(fract(Q.x/6.3)-.5)*6.3+(hash2(vec2(tc,3.))-.5)*3.6+wv.x*.75, lc=floor(D/3.3), ly=(fract(D/3.3)-.5)*3.3+(hash2(vec2(lc,floor(Q.x/19.)))-.5)*1.5+wv.y*.6;
-          float ck1=gline(tx,.0045+.004*b3,px)*step(.93-.62*wear,hash2(vec2(tc,floor(D/9.)+5.)))*smoothstep(.35,.5,vno(vec2(tc*7.3,D*.31))), ck2=gline(ly,.0045+.004*b3,px)*step(.97-.55*wear,hash2(vec2(floor(Q.x/19.),lc+8.)))*smoothstep(.42,.56,vno(vec2(Q.x*.23,lc*5.1))); c=mix(c,vec3(.017),max(ck1,ck2)*.82*lanes*step(.5,D)); float am=smoothstep(.72,1.,wear+.12*b1)*smoothstep(.64,.80,vno(P*.31+71.))*nr; if(am>.01) c*=1.-.55*am*(1.-smoothstep(.006,.030+px,cells(P*5.5+(vec2(b3,b2)-.5)*.5)*.18));
+          float ck1=gline(tx,.0045+.004*b3,px)*step(.93-.62*wear,hash2(vec2(tc,floor(D/9.)+5.)))*smoothstep(.35,.5,vno(vec2(tc*7.3,D*.31))), ck2=gline(ly,.0045+.004*b3,px)*step(.97-.55*wear,hash2(vec2(floor(Q.x/19.),lc+8.)))*smoothstep(.42,.56,vno(vec2(Q.x*.23,lc*5.1))); c=mix(c,vec3(.017),max(ck1,ck2)*.82*lanes*step(.5,D)); float am=smoothstep(.72,1.,wear+.12*b1)*smoothstep(.64,.80,vno(P*.31+71.))*nr; if(am>.01&&px<.03){ float ce=cells(P*vec2(8.3,7.1)+(vec2(vno(P*6.),vno(P*6.+31.))-.5)*.9)*.13; c*=1.-.38*am*(1.-smoothstep(.0015,.0045+px,ce))*(1.-smoothstep(.006,.03,px)); }
           float gut=smoothstep(.55,.05,D+(b3-.5)*.12); c=mix(c,vec3(.115,.108,.096)*(.45+.75*b3),gut*.7); c*=1.-.35*smoothstep(.09,.0,D); gR=mix(t.a,.84,.4)-.06*(1.-wear); }
         else if(vKind<1.5){ // kerbstones: steel-faced concrete on the busy streets, else granite
           t=surfAt(vL*vec2(1.3,2.2)+.3,1.); float gran=step(.52,hash2(floor(Q.yy/60.)+3.)), len=mix(3.05,1.9,gran), sm=abs(fract(vL.x/len)-.5)*len-len*.5, face=smoothstep(.145,.125,vL.y); c=mix(vec3(.215,.210,.199),vec3(.255,.250,.243)*(.82+.3*hash2(floor(vL.xx/len))),gran)*(.62+.68*t.b)*(.84+.24*b2); c=mix(c,vec3(.10,.085,.075)*(.6+.8*vno(vL*vec2(1.7,9.))),(1.-gran)*face*.78); gM=(1.-gran)*face*.45; c=mix(c,vec3(.045),gline(sm,.0055,px)); float sc=smoothstep(.60,.78,vno(vL*vec2(2.1,11.)+9.)); c*=1.-.4*sc*face; c*=mix(.52,1.,smoothstep(-.01,.10,vL.y)); gR=mix(.72,.55,(1.-gran)*face); }
@@ -55,8 +59,9 @@ export function createStreets({ quality, base }) {
           float age=smoothstep(.35,.75,vno(P*.021+11.)); c=mix(vec3(.262,.252,.234),vec3(.176,.170,.159),clamp(age*.75+(fh-.5)*.42+(fh2>.94?-.6:0.),0.,1.))*(.60+.56*t.b+.24*t2.b)*(.88+.22*b1); tilt=(vec2(hash2(fi+5.),hash2(fi+8.))-.5)*.022;
           float jo=gline(je,.0048,px); if(ramp>.5) jo=0.; c*=1.-.66*jo; float edge=(1.-smoothstep(.0,.075,je-.006)); c*=1.+.05*edge*nr; // tooled margin
           float ca=fh2*3.14159, cd=dot(ff-.5,vec2(cos(ca),sin(ca)))*1.524+(fh-.5)*.5+(vno(P*2.3)-.5)*.34+(vno(P*9.)-.5)*.05; c=mix(c,vec3(.055),gline(cd,.0032,px)*step(.915,hash2(fi+23.))*nr*.85);
-          vec2 gc=floor(P*2.6), go=vec2(hash2(gc),hash2(gc+9.))-.5; float gum=smoothstep(.075,.055,length(fract(P*2.6)-.5-go*.7))*step(.70+.2*b1,hash2(gc+4.)); c*=1.-.42*gum*(1.-smoothstep(.02,.12,px)); float st=smoothstep(.62,.85,vno(P*.9+60.)*.6+b3*.25); c*=1.-.20*st;
-          c*=mix(.84,1.,smoothstep(.0,.9,kd)); gR=.66+.24*t.a; vec4 gT=t;
+          if(uMatK.x>.5&&ramp<.5){ float dk=smoothstep(.60,.66,vno(P*.013+31.)); Surf su=sidewalk(vec2(Q.x,kd-.16),7.,8.,dk*.8,1.); c=su.c*(.92+.16*b1)*(fh2>.955?.72:1.); t=vec4((dir*su.n.x+nd*su.n.y)*.5+.502,.5,su.r); c=mix(c,vec3(.045),gline(cd,.0026,px)*step(.93,hash2(fi+23.))*nr*.8); }
+          vec2 gc=floor(P*2.6), go=vec2(hash2(gc),hash2(gc+9.))-.5; float gum=smoothstep(.075,.055,length(fract(P*2.6)-.5-go*.7))*step(.70+.2*b1,hash2(gc+4.)); c*=1.-.42*gum*(1.-uMatK.x)*(1.-smoothstep(.02,.12,px)); float st=smoothstep(.62,.85,vno(P*.9+60.)*.6+b3*.25); c*=1.-.20*st;
+          c*=mix(.84,1.,smoothstep(.0,.9,kd)); gR=uMatK.x>.5&&ramp<.5?t.a:.66+.24*t.a; vec4 gT=t;
           float wp=smoothstep(.42,.58,pz+(b3-.5)*.05); if(wp>0.&&ramp<.5){ vec2 pv=Q/vec2(.61,.305); pv.x+=.5*mod(floor(pv.y),2.); vec2 pi=floor(pv), pf=fract(pv); float pj=min(min(pf.x,1.-pf.x)*.61,min(pf.y,1.-pf.y)*.305); vec3 cp=mix(vec3(.150,.146,.142),vec3(.215,.208,.199),hash2(pi+2.))*(.62+.5*t.b)*(.86+.25*b2); cp*=1.-.6*gline(pj,.0035,px); c=mix(c,cp,wp); gR=mix(gR,.70,wp); tilt*=1.-wp; }
           float wt=smoothstep(.42,.58,tr+(b3-.5)*.08); if(wt>0.){ vec4 u=surfAt(P*.5,0.); c=mix(c,vec3(.11,.108,.105)*(.45+1.1*u.b),wt); gT=mix(gT,u,wt); gR=mix(gR,.88,wt); }
           float wg=smoothstep(.42,.6,gr+(b3-.5)*.35)*smoothstep(-.12,.14,pd+(b3-.5)*.25)*smoothstep(.5,.75,kd); if(wg>0.){ vec4 u=surfAt(P*.9,2.), u2=surfAt(P*.23,2.); float lv=u.b*.7+u2.b*.4; vec3 fresh=mix(vec3(.055,.095,.022),vec3(.10,.145,.035),b2), dry=mix(vec3(.17,.15,.075),vec3(.12,.125,.05),b2), soil=vec3(.085,.062,.043); vec3 cg=mix(fresh,dry,uWinter*(.45+.5*b1)); cg=mix(cg,soil,smoothstep(.62,.85,vno(P*.4+20.))*.7); c=mix(c,cg*(.35+1.35*lv),wg); gT=mix(gT,u,wg); gR=mix(gR,1.,wg); tilt*=1.-wg; }
