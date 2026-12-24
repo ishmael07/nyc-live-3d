@@ -45,8 +45,8 @@ export function createPlay(deps) {
     /** Puts the player somewhere else, behind a dip to black. to: { x, y, heading } anywhere on a street. */
     move: (to, text) => new Promise((ok) => app.dip(() => { walk.enter({ stay: false, heading: 0, ...to }); if (text) app.toast(text); ok(); })),
     hooks: {
-      steer(inp, dt, jump) { if (play.busy) { inp.x = inp.y = 0; } for (const p of parts) if (p.move?.(inp, dt, jump)) return true; return me.mode === 'down'; },
-      camera(dt, world, aspect, t) { for (const p of parts) if (p.camera?.(dt, world, aspect, t)) return true; return false; },
+      steer(inp, dt, jump) { if (play.busy) { inp.x = inp.y = 0; } if (play.jobs?.first?.(inp, dt)) return true; for (const p of parts) if (p.move?.(inp, dt, jump)) return true; return me.mode === 'down'; },
+      camera(dt, world, aspect, t) { if (play.jobs?.film?.(dt, world, aspect, t)) return true; for (const p of parts) if (p.camera?.(dt, world, aspect, t)) return true; return false; },
       back() { if (play.ui.back()) return true; for (const p of parts) if (p.back?.()) return true; return false; },
       reset() { play.ui.close(); for (const p of parts) p.reset?.(); play.world = play.vehicle = null; play.cast.clear(); },
       prepare(r) { for (const p of parts) p.prepare?.(r); },
