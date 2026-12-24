@@ -52,3 +52,8 @@ test('the layer: far version first, near one when close, the old shape cut only 
   await go(x + 20, y - 40, 900); assert.equal(me()?.lod, 0); assert.ok(me().tris > 20000); assert.equal(carver.done.size, 0, 'carvings are not kept'); assert.equal(I.group.children.filter((m) => m.visible && m.name.startsWith(`icon ${hall.name}`)).length, 1);
   await go(x + 9000, y, 3); assert.equal(me(), undefined); assert.equal(RINGS.has(key), false); I.dispose(); assert.equal([...RINGS.keys()].filter((k) => String(k).startsWith('icon:')).length, 0);
 });
+test('the old house folds away as well when the new layer has a record of the building', async () => {
+  const { createIcons } = await import('../src/walk/icons/index.js'), { CUT, flushCut, folded } = await import('../src/walk/gfx/cut.js'), { inner } = await import('../src/city/mesh.js'), hall = all.find((m) => m.key === 'hall'), [x, y] = hall.at, p = inner(hall.rings[0]);
+  const record = { bin: hall.bin, rings: hall.rings[0].map((r) => Float32Array.from(r)) }, run = async (solids) => { const I = createIcons({ quality: 'high', solids, streets: null }); for (let i = 0; i < 400 && !I.on.some((q) => q.bin === hall.bin); i++) { I.update(x + 420, y); await new Promise((r) => setTimeout(r)); } flushCut({ initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }); CUT.uCutP.value.set(x, y); const is = folded(...p); I.dispose(); return is; };
+  assert.equal(await run(null), true); assert.equal(await run({ icons: new Map([[hall.bin, record]]) }), true); assert.equal(folded(...p), false);
+});
