@@ -1,0 +1,117 @@
+// From the record of one house to its walls: straight runs of the footprint, how high each piece goes, and the wall itself with real openings cut out.
+import { DIM, TYPES, rnd, storeys, layout } from './grammar.js';
+import { SLOT, KID } from './parts.js';
+import { turner } from './solids.js';
+const { max, min, abs, hypot, round, floor } = Math;
+
+/** Growing typed arrays: a chunk has up to a few hundred thousand numbers. */
+export class Buf { constructor(T, n = 4096) { this.a = new T(n); this.n = 0; } room(k) { if (this.n + k > this.a.length) { const b = new this.a.constructor(max(this.a.length * 2, this.n + k)); b.set(this.a); this.a = b; } return this.n; } push(...v) { this.room(v.length); for (const x of v) this.a[this.n++] = x; } done() { return this.a.slice(0, this.n); } }
+/** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
+export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, curtain: 64, keep: 128, door: 256, cornice: 4096, lit: 8192 };
+
+/** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
+export class FarMesh {
+  constructor() { this.pos = new Buf(Int16Array, 16384); this.nor = new Buf(Int8Array, 16384); this.uv = new Buf(Uint16Array, 8192); this.bld = new Buf(Uint16Array, 8192); this.win = new Buf(Uint16Array, 16384); this.idx = new Buf(Uint32Array, 24576); this.n = 0; }
+  corner(x, y, z, nx, ny, nz, slot, u, v, row, flags, w) { const c = (q) => max(0, min(65535, round(q * 100))); this.pos.push(round(x * 50), round(y * 50), round(z * 50), 0); this.nor.push(round(nx * 127), round(ny * 127), round(nz * 127), slot); this.uv.push(c(u), c(v)); this.bld.push(row, flags); if (w) this.win.push(w[0], w[1], w[2], w[3]); else this.win.push(0, 0, 0, 0); return this.n++; }
+  /** Upright piece from a to b, seen from its right-hand side; z0..z1 at a, y0..y1 at b. */
+  wall(ax, ay, bx, by, z0, z1, slot, row, flags = FAR.keep, w = null, u = 0, uL = 0, z1b = z1, z0b = z0) { const L = hypot(bx - ax, by - ay); if (L < 0.01 || (z1 <= z0 && z1b <= z0b)) return; const nx = (by - ay) / L, ny = (ax - bx) / L, U = uL || L, q = (x, y, z, s) => this.corner(x, y, z, nx, ny, 0, slot, s, z, row, flags, w), i = q(ax, ay, z0, u); q(bx, by, z0b, u + U); q(bx, by, z1b, u + U); q(ax, ay, z1, u); this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  /** Any flat piece; pts [[x, y, z], ...] anticlockwise from outside. Pattern runs in x, y unless it stands upright. */
+  poly(pts, slot, row, flags = FAR.keep, tri = null) { let nx = 0, ny = 0, nz = 0; const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); } const l = hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l; const up = abs(nz) > 0.35, i0 = this.n; for (const p of pts) this.corner(p[0], p[1], p[2], nx, ny, nz, slot, up ? p[0] + 300 : (-ny * p[0] + nx * p[1]) + 300, up ? p[1] + 300 : p[2], row, flags, null); if (tri) for (const t of tri) this.idx.push(i0 + t); else for (let i = 1; i + 1 < n; i++) this.idx.push(i0, i0 + i, i0 + i + 1); }
+  box(P, x0, x1, y0, y1, z0, z1, slot, row, top = slot, flags = FAR.keep) { const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => P(x, y)); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; this.wall(a[0], a[1], b[0], b[1], z0, z1, slot, row, flags); } this.poly(c.map((q) => [q[0], q[1], z1]), top, row, flags); }
+  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), win: this.win.done(), idx: this.n < 65536 ? new Uint16Array(this.idx.done()) : this.idx.done(), n: this.n }; }
+}
+/** Near mesh: full precision, 32 bytes a corner. */
+export class NearMesh {
+  constructor() { this.pos = new Buf(Float32Array, 24576); this.nor = new Buf(Int16Array, 32768); this.uv = new Buf(Float32Array, 16384); this.bld = new Buf(Uint16Array, 16384); this.idx = new Buf(Uint32Array, 49152); this.n = 0; }
+  corner(x, y, z, nx, ny, nz, slot, u, v, row, seed) { this.pos.push(x, y, z); this.nor.push(round(nx * 32767), round(ny * 32767), round(nz * 32767), slot); this.uv.push(u, v); this.bld.push(row, seed); return this.n++; }
+  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), idx: this.n < 65536 ? new Uint16Array(this.idx.done()) : this.idx.done(), n: this.n }; }
+}
+/** Draws in the plane of one wall: x along, y up, z out. */
+export class Face {
+  constructor(m, w, row, seed) { Object.assign(this, { m, row, seed, ax: w.ax, ay: w.ay, tx: w.tx, ty: w.ty, nx: w.ty, ny: -w.tx }); }
+  at(x, y, z, n, slot, u = x, v = y) { return this.m.corner(this.ax + this.tx * x + this.nx * z, this.ay + this.ty * x + this.ny * z, y, this.tx * n[0] + this.nx * n[2], this.ty * n[0] + this.ny * n[2], n[1], slot, u, v, this.row, this.seed); }
+  quad(a, b, c, d, slot, uv) { let n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])]; const l = hypot(...n); if (l < 1e-9) return; n = n.map((q) => q / l);
+    const m = abs(n[1]) > 0.7 ? (p) => [p[0], p[2]] : abs(n[0]) > 0.7 ? (p) => [p[2] + p[0], p[1]] : (p) => [p[0], p[1]], i = this.m.n; [a, b, c, d].forEach((p, k) => { const q = uv ? uv[k] : m(p); this.at(p[0], p[1], p[2], n, slot, q[0], q[1]); }); this.m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  box(x0, x1, y0, y1, z0, z1, slot, faces = 'flrtb', top = slot) { if (faces.includes('f')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], slot); if (faces.includes('l')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], slot); if (faces.includes('r')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], slot); if (faces.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], top); if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], slot); }
+  /** Moulding along the wall, closed at both ends. Profile [[z, y], ...] from bottom to top. */
+  run(x0, x1, prof, slot, y = 0, caps = 3) { for (let i = 0; i + 1 < prof.length; i++) { const [za, ya] = prof[i], [zb, yb] = prof[i + 1]; this.quad([x0, y + ya, za], [x1, y + ya, za], [x1, y + yb, zb], [x0, y + yb, zb], slot); if (abs(yb - ya) > 1e-4) for (const [x, s, c] of [[x0, 1, 1], [x1, 0, 2]]) if (caps & c) { const q = [[x, y + ya, 0], [x, y + ya, za], [x, y + yb, zb], [x, y + yb, 0]]; this.quad(...((yb > ya) === !!s ? q : q.reverse()), slot); } } }
+  /** The wall with its openings: bands from hole edge to hole edge, zipped so that every corner meets a corner. */
+  panel(x0, x1, y0, topAt, breaks, holes, slot) {
+    const E = 0.002, hs = holes.map(([a, b, c, d]) => [max(x0, a + E), max(y0, b <= y0 + 0.01 ? y0 : b + E), min(x1, c - E), d - E]).filter((h) => h[2] > h[0] && h[3] > h[1]), y1 = max(...breaks.map((s) => s[2])), ys = [...new Set([y0, y1, ...breaks.map((s) => s[2]), ...hs.flatMap((h) => [h[1], h[3]])].map((y) => round(y * 1000) / 1000))].filter((y) => y >= y0 && y <= y1).sort((a, b) => a - b), rows = [];
+    for (let j = 0; j + 1 < ys.length; j++) { const lo = ys[j], hi = ys[j + 1]; if (hi - lo < 0.0015) { rows.push([]); continue; } const m = (lo + hi) / 2, cut = hs.filter((h) => h[1] < m && h[3] > m).map((h) => [h[0], h[2]]); for (const s of breaks) if (s[2] < m) cut.push([s[0], s[1]]); cut.sort((a, b) => a[0] - b[0]); const sp = []; let x = x0; for (const [a, b] of cut) { if (a > x + 0.001) sp.push([x, a]); x = max(x, b); } if (x < x1 - 0.001) sp.push([x, x1]); rows.push(sp); }
+    const N = [0, 0, 1], chain = (j, a, b) => { const s = [a, b]; for (const r of [rows[j - 1], rows[j]]) if (r) for (const [p, q] of r) for (const x of [p, q]) if (x > a + 0.0005 && x < b - 0.0005) s.push(x); return [...new Set(s)].sort((p, q) => p - q); };
+    rows.forEach((r, j) => { for (const [a, b] of r) { const lo = chain(j, a, b), hi = chain(j + 1, a, b), I = lo.map((x) => this.at(x, ys[j], 0, N, slot)), K = hi.map((x) => this.at(x, ys[j + 1], 0, N, slot)); let i = 0, k = 0; while (i + 1 < I.length || k + 1 < K.length) { if (k + 1 >= K.length || (i + 1 < I.length && lo[i + 1] <= hi[k + 1])) { this.m.idx.push(I[i], I[i + 1], K[k]); i++; } else { this.m.idx.push(I[i], K[k + 1], K[k]); k++; } } } });
+  }
+}
+// ---------------------------------------------------------------- one house
+const SMALL = (b, area) => (b.H < 4.6 && area < 70 ? 'GAR' : b.use === 7 ? 'CHU' : b.use === 6 ? 'SCH' : b.use === 4 ? 'GAR' : b.H < 7.5 && b.shops ? 'TAX' : b.H < 13 ? (b.year && b.year < 1850 ? 'FED' : 'NGQ') : b.H < 25 ? (b.year > 1950 ? 'BRH' : 'TOL') : b.year > 1975 ? 'INT' : b.year > 1945 ? 'WBA' : 'PWA');
+const areaOf = (r) => { let a = 0; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return a / 2; };
+/** Records count storeys up to the top of the main mass: that is the level which gives the most usual storey height. */
+const main = (type, lev, n, g) => { if (n < 2 || lev.length < 2) return lev[lev.length - 1]; let best = lev[0], e = 1e9; for (const z of lev) { const d = abs(Math.log(max(0.5, (z - g) / (n - 1)) / DIM[type].t)); if (d < e - 0.01) { e = d; best = z; } } return best; };
+/** Everything about a house that does not depend on how near it is. Coordinates stay in metres from the tile's corner, moved by (ox, oy). */
+export function plan(b, ox, oy, zCut) {
+  const rings = b.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), area = areaOf(rings[0]), type = TYPES[b.type] && b.type ? TYPES[b.type] : SMALL(b, area), A = DIM[type], R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
+  const shop = (b.flags & 1) > 0 || b.shops > 0, stoop = b.rise > 0.25 && (b.flags & 32) > 0 || b.rise > 0.7, up = max(0, b.rise || (A.plinth ?? 0)), mass = main(type, lev, max(1, b.floors), shop ? A.shopH || 4 : b.g || A.g), q = storeys(type, mass, max(1, b.floors), shop && type !== 'HSP', shop ? 0 : up, b.g), walls = [], link = []; let e = 0;
+  rings.forEach((r, ri) => { // straight runs: neighbours of one kind that hardly bend count as one wall
+    const n = r.length / 2, P = (i) => [r[((i + n) % n) * 2], r[((i + n) % n) * 2 + 1]], dir = (i) => { const a = P(i), c = P(i + 1); return Math.atan2(c[1] - a[1], c[0] - a[0]); }, kind = (i) => b.kinds[e + ((i + n) % n)], low = (i) => b.lows[e + ((i + n) % n)], bend = (i) => { const d = dir(i) - dir(i - 1); return abs(Math.atan2(Math.sin(d), Math.cos(d))); }; let s = 0; while (s < n && bend(s) < 0.06 && kind(s) === kind(s - 1)) s++; if (s === n) s = 0;
+    for (let i = s; i < s + n;) { let j = i + 1; const a = P(i); while (j < s + n && kind(j) === kind(i) && abs(low(j) - low(i)) < 0.6) { const c = P(j + 1), l = hypot(c[0] - a[0], c[1] - a[1]); let ok = l > 0.1; for (let k = i + 1; k <= j && ok; k++) { const p = P(k); if (abs((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / l > 0.07) ok = false; } if (!ok) break; j++; }
+      const c = P(j), L = hypot(c[0] - a[0], c[1] - a[1]); if (L > 0.02) { const w = { ax: a[0], ay: a[1], bx: c[0], by: c[1], L, tx: (c[0] - a[0]) / L, ty: (c[1] - a[1]) / L, kind: kind(i), low: low(i), ring: ri, main: false, i: walls.length, tops: [] }; for (let k = i; k < j; k++) { const id = e + ((k + n) % n); link[id] = w; if (id === b.front) w.main = true; } walls.push(w); } i = j; } e += n; });
+  if (!walls.some((w) => w.main)) { const s = walls.filter((w) => w.kind === 3).sort((p, q) => q.L - p.L)[0]; if (s) s.main = true; }
+  if (S) { const T = turner(b); S.tiers.forEach((t, k) => { for (const poly of t.polys) for (const r of poly) for (let i = 0, n = r.pts.length / 2; i < n; i++) { const w = r.on[i] >= 0 ? link[r.on[i]] : null; if (!w) continue; const j = (i + 1) % n, s = [i, j].map((m) => { const [x, y] = T(r.pts[m * 2], r.pts[m * 2 + 1]); return (x - ox - w.ax) * w.tx + (y - oy - w.ay) * w.ty; }).sort((p, q) => p - q); w.tops.push([s[0] < 0.4 ? 0 : s[0], s[1] > w.L - 0.4 ? w.L : s[1], lev[k + 1]]); } }); }
+  for (const w of walls) { // pieces of one height
+    const cut = [0, w.L]; for (const [a, c] of w.tops) if (c - a > 0.5) cut.push(max(0, a), min(w.L, c)); cut.sort((p, q) => p - q); const st = []; for (let i = 0; i + 1 < cut.length; i++) { if (cut[i + 1] - cut[i] < 0.2) { if (st.length) st[st.length - 1][1] = cut[i + 1]; else cut[i + 1] = cut[i]; continue; } const m = (cut[i] + cut[i + 1]) / 2; let h = b.H; for (const [a, c, z] of w.tops) if (a < m && c > m) h = max(h, z); const l = st[st.length - 1]; if (l && abs(l[2] - h) < 0.05) l[1] = cut[i + 1]; else st.push([cut[i], cut[i + 1], h]); } w.strips = st; w.top = max(...st.map((s) => s[2]));
+  }
+  const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0); let zc = 1e9; if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }
+  const wings = S?.wings?.length > 0, par = wings || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
+  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, flat: wings, row: -1, build: b.use === 13, bad: false };
+}
+export const parapetOf = (h, w) => (h.flat ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
+/** The rules applied to one wall. */
+export function dress(h, w) {
+  const q = h.st, street = w.kind === 3, b = h.b; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5), shops: b.shops, front: street ? 'street' : 'side', main: w.main, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
+}
+const winOf = (o) => [round(o.first * 100), round(o.pitch * 100), o.nb, min(65535, round(o.unit * 100))];
+/** Far walls of one house: flat, the shader draws the windows. */
+export function farWalls(M, h) {
+  const row = h.row, A = h.A, q = h.st;
+  for (const w of h.walls) {
+    const p = parapetOf(h, w), at = (s) => [w.ax + w.tx * s, w.ay + w.ty * s], street = w.kind === 3, slot = street ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side;
+    for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p; if (w.kind === 1) { M.wall(ax, ay, bx, by, z - 1.2, t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; } if (w.kind === 2) { M.wall(ax, ay, bx, by, max(-0.2, min(w.low, z) - 0.4), t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; }
+      const o = (w.o ||= dress(h, w)), win = winOf(o), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
+      M.wall(ax, ay, bx, by, -0.2, zc, slot, row, f, win, a); if (t > zc + 0.01) M.wall(ax, ay, bx, by, zc, t, slot, row, f | FAR.keep, win, a); }
+    if (street && w.o?.cornices) for (const c of w.o.cornices) { const [ax, ay] = at(c.x0), [bx, by] = at(c.x1), k = c.out, nx = w.ty, ny = -w.tx, keep = c.y > h.zc ? FAR.keep : 0, u = c.x0, S = SLOT.corn, y0 = c.y + c.h * 0.42, y1 = c.y + c.h; M.wall(ax + nx * 0.05, ay + ny * 0.05, bx + nx * 0.05, by + ny * 0.05, c.y, y0, S, row, keep, null, u); M.poly([[ax + nx * 0.05, ay + ny * 0.05, y0], [bx + nx * 0.05, by + ny * 0.05, y0], [bx + nx * k, by + ny * k, y0 + c.h * 0.3], [ax + nx * k, ay + ny * k, y0 + c.h * 0.3]], S, row, keep); M.wall(ax + nx * k, ay + ny * k, bx + nx * k, by + ny * k, y0 + c.h * 0.3, y1, S, row, keep, null, u); M.poly([[ax + nx * k, ay + ny * k, y1], [bx + nx * k, by + ny * k, y1], [bx, by, y1 + 0.03], [ax, ay, y1 + 0.03]], S, row, keep); for (const [x, y, s] of [[ax, ay, 1], [bx, by, 0]]) { const e = [[x, y, c.y], [x + nx * 0.05, y + ny * 0.05, c.y], [x + nx * k, y + ny * k, y0 + c.h * 0.3], [x + nx * k, y + ny * k, y1], [x, y, y1]]; M.poly(s ? e : e.reverse(), S, row, keep); } }
+  }
+}
+const CORNICE = (o, h) => [[0, 0], [0.05, 0], [0.05, h * 0.05], [0.09, h * 0.07], [0.05, h * 0.1], [0.05, h * 0.4], [0.1, h * 0.43], [0.1, h * 0.53], [o * 0.72, h * 0.6], [o * 0.74, h * 0.7], [o * 0.82, h * 0.72], [o * 0.9, h * 0.8], [o, h * 0.86], [o, h * 0.97], [o - 0.02, h], [0, h + 0.03]];
+const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0.95, h * 0.45], [o, h * 0.52], [o, h * 0.9], [o - 0.01, h], [0, h + 0.02]];
+/** Near walls of one house with everything that sticks out, and the list of its parts. add(part, face, wall) takes one part. */
+export function nearWalls(M, h, add) {
+  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [] };
+  for (const w of h.walls) {
+    if (w.kind === 1 || w.kind === 2) continue; const o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
+    F.panel(0, w.L, -0.2, null, tops, o.holes, slot); w.o = o;
+    if (A.curtain && street) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
+    for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
+    for (const r of o.runs) F.run(max(-0.02, r.x), min(w.L + 0.02, r.x + r.w), r.kind === 'fascia' ? [[0, 0], [r.out * 0.4, 0.02], [r.out, 0.09], [r.out, r.h], [0, r.h + 0.02]] : BELT(r.out, r.h), r.kind === 'fascia' ? SLOT.corn : SLOT.trim, r.y);
+    for (const c of o.cornices || []) if (c.y < h.zc) F.run(c.x0 - (c.x0 < 0.01 ? 0.02 : 0), c.x1, CORNICE(c.out, c.h), SLOT.corn, c.y);
+    for (const s of o.stoops) { stoop(F, s, add, w); out.stoops.push({ ...s, w_: w }); }
+    for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
+    for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ w, ...o.doorAt });
+    for (const q of o.parts) if (q.y < h.zc) add(q, F, w);
+  }
+  return out;
+}
+function stoop(F, s, add, w) {
+  const go = max(0.2, min(0.28, (2.75 - s.platform) / s.steps)), run = go * (s.steps - 1), x0 = max(0, s.x - s.w / 2), x1 = min(w.L, s.x + s.w / 2), D = s.platform, r = s.rise / s.steps, S = SLOT.step, ck = s.cheek ? 0.24 : 0, a = x0 + ck, c = x1 - ck; s.depth = D + run; s.x0 = x0; s.x1 = x1;
+  F.quad([a, s.rise, D + 0.03], [c, s.rise, D + 0.03], [c, s.rise, 0], [a, s.rise, 0], S); F.quad([a, s.rise - 0.05, D + 0.03], [c, s.rise - 0.05, D + 0.03], [c, s.rise, D + 0.03], [a, s.rise, D + 0.03], S);
+  for (let i = 0; i < s.steps; i++) { const y1 = s.rise - i * r, y0 = y1 - r, z = D + i * go; F.quad([a, y0, z], [c, y0, z], [c, y1 - 0.05, z], [a, y1 - 0.05, z], S); if (i + 1 < s.steps) { F.quad([a, y0, z + go + 0.03], [c, y0, z + go + 0.03], [c, y0, z], [a, y0, z], S); F.quad([a, y0 - 0.05, z + go + 0.03], [c, y0 - 0.05, z + go + 0.03], [c, y0, z + go + 0.03], [a, y0, z + go + 0.03], S); } if (!ck) for (const [x, l] of [[a, 1], [c, 0]]) { const q = [[x, -0.02, z], [x, -0.02, z + go], [x, y0, z + go], [x, y0, z]]; if (i + 1 < s.steps) F.quad(...(l ? q : q.reverse()), S); } }
+  if (!ck) for (const [x, l] of [[a, 1], [c, 0]]) { const q = [[x, -0.02, 0], [x, -0.02, D], [x, s.rise, D], [x, s.rise, 0]]; F.quad(...(l ? q : q.reverse()), S); }
+  else for (const [p, q] of [[x0, a], [c, x1]]) { const k = 0.16, z1 = D + run + 0.1, Y = s.rise + k; for (const [x, l] of [[p, 1], [q, 0]]) { const u = [[x, -0.02, 0], [x, -0.02, D], [x, Y, D], [x, Y, 0]], v = [[x, -0.02, D], [x, -0.02, z1], [x, r + k, z1], [x, Y, D]]; F.quad(...(l ? u : u.reverse()), S); F.quad(...(l ? v : v.reverse()), S); } F.quad([p, -0.02, z1], [q, -0.02, z1], [q, r + k, z1], [p, r + k, z1], S); F.quad([p, Y, D], [q, Y, D], [q, Y, 0], [p, Y, 0], S); F.quad([p, r + k, z1], [q, r + k, z1], [q, Y, D], [p, Y, D], S); F.box(p - 0.03, q + 0.03, r + k, r + k + 0.62, z1 - 0.32, z1 + 0.03, S, 'flrkt'); F.quad([q + 0.03, r + k, z1 - 0.32], [p - 0.03, r + k, z1 - 0.32], [p - 0.03, r + k + 0.62, z1 - 0.32], [q + 0.03, r + k + 0.62, z1 - 0.32], S); }
+  if (s.rail) for (const x of [x0 + (ck ? 0.12 : 0.07), x1 - (ck ? 0.12 : 0.07)]) add({ p: 'rail', x, y: ck ? 0.14 : 0, z: 0, w: D, h: s.rise, d: ck ? max(0.4, run - 0.35) : run, c: 'iron', f: 0, s: 0.5 }, F, w);
+}
+function yard(F, f, add, w, h) { // paved strip in front of the house behind a low iron fence on a stone kerb
+  const { x0, x1, yard: Y } = f, S = SLOT.step, t = 0.13, k = 0.14, H = h.type === 'FRM' || h.type === 'INF' || h.type === 'BRH' ? 0.8 : 1.0; F.box(x0, x1, -0.02, k, Y - t, Y, S, 'flrt'); F.quad([x1, -0.02, Y - t], [x0, -0.02, Y - t], [x0, k, Y - t], [x1, k, Y - t], S); for (const x of [x0, x1 - t]) { F.quad([x, -0.02, 0], [x, -0.02, Y], [x, k, Y], [x, k, 0], S); F.quad([x + t, -0.02, Y], [x + t, -0.02, 0], [x + t, k, 0], [x + t, k, Y], S); F.quad([x, k, Y - t], [x + t, k, Y - t], [x + t, k, 0], [x, k, 0], S); }
+  const n = max(1, round((x1 - x0) / 1.3)), l = (x1 - x0 - 0.12) / n; for (let i = 0; i < n; i++) add({ p: 'fence', x: x0 + 0.06 + i * l, y: k, z: Y - t / 2, w: l, h: H, d: 0, c: 'iron', f: 0, s: 0.5 }, F, w); for (const x of [x0 + 0.06, x1 - 0.06]) add({ p: 'fence', x, y: k, z: 0, w: Y - t / 2, h: H, d: 0, c: 'iron', f: 0, s: 0.5, turn: 1 }, F, w);
+  const G = rnd(h.bin * 3 + w.i); for (let i = 0, m = floor((x1 - x0) / 1.1); i < m; i++) if (G() < 0.38) add({ p: 'planter', x: x0 + 0.6 + i * 1.1, y: 0, z: 0.25 + G() * max(0, Y - 0.95), w: 0.5 + G() * 0.35, h: 0.42 + G() * 0.2, d: 0.42, c: 'pot', f: 0, s: G() }, F, w);
+}
+export const partId = (n) => KID[n];
