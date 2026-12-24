@@ -67,9 +67,10 @@ vec3 skyAt(vec3 d){ vec2 s=normalize(uSunV.xy+1e-5), h=normalize(d.xy+1e-5); flo
 export function balance(e, k, out) {
   const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const q = (v) => Math.max(0.75, Math.min(1.4, (e[1] / v) ** k)); return out.set(q(e[0]), 1, q(e[2]));
 }
+const LAMPS = [1.17, 1, 0.74]; // a street with nothing but lamps
 /** The white of the picture. By day nearer to the sun than to the light around the eye, so that sunny stone is only a little warm and the shade clearly blue, as cameras keep it;
  *  by night the lamps, which the eye takes for nearly white: without that a whole street turns brown. */
-export function whiteOf(eye, sun, night, out, low = 0) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away
-  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.3 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.55 * day, out); if (!e) return out;
-  return out.set(out.x * q(sun[1] / sun[0], s) * (1 - 0.09 * night), 1, out.z * q(sun[1] / sun[2], s) * (1 + 0.2 * night));
+export function whiteOf(eye, sun, night, out, low = 0, town = LAMPS) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away; town: the colour of the lights around
+  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.25 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.7 * day, out); if (!e) return out;
+  return out.set(out.x * q(sun[1] / sun[0], s) * q(town[1] / town[0], 0.6 * night), 1, out.z * q(sun[1] / sun[2], s) * q(town[1] / town[2], 0.6 * night));
 }

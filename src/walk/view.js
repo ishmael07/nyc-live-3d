@@ -6,6 +6,7 @@ import { CUT, flushCut } from './gfx/cut.js';
 import { W, HEAD, OUT2, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
 import { skyOf, skyAt, whiteOf } from './gfx/atmo.js';
+import { TOWN } from './lamps.js';
 import { createAtlas } from './gfx/atlas.js';
 import { createCanyon } from './gfx/canyon.js';
 import { createCube } from './gfx/cube.js';
@@ -35,7 +36,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     join: pass(P.JOIN, { tC: TX(), tDepth: TX(), tA: TX(white), tG: TX(), tS: TX(black), tE: TX(black), tSky: sky.U.tSky, uEnvC: W.uEnvC, uK, uS, uFog: V4(), uEnvP: W.uEnvP, uF: V3(), uR: V3(), uU: V3(), uSunV: W.uSunV, uEye: W.uEyeW, uSheen: W.uSheen }, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { MIRROR: 1 } : {}) }),
     move: pass(MOVE, { tDepth: TX(), uRe: { value: new THREE.Matrix4() }, uReC: { value: new THREE.Matrix4() }, uCab: { value: new THREE.Matrix4() }, uHalf: V2(), uSize: V2() }), taa: pass(TAA, { tC: TX(), tM: TX(), tH: TX(), uIn: V2(), uOut: V2(), uJ: V2(), uE: { value: 1 } }),
     down: pass(P.DOWN, { t: TX(), uPx: V2(), uFirst: { value: 0 } }), up: pass(P.UP, { t: TX(), uPx: V2(), uK: { value: 1 } }, {}, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true }),
-    eye: pass(P.EYE, { t: TX(), tO: TX(), uK: V4(), uA: V3(3, 0, 0) }), last: pass(P.LAST, { t: TX(), tB: TX(black), tE: TX(), tL: TX(black), tDepth: TX(), tM: TX(black), uPx: V2(), uP: V4(), uQ: V4(), uD: V4(), uK, uWB: V3(1, 1, 1) }),
+    eye: pass(P.EYE, { t: TX(), tO: TX(), uK: V4(), uA: V4(3, 0, 0, 0.8) }), last: pass(P.LAST, { t: TX(), tB: TX(black), tE: TX(), tL: TX(black), tDepth: TX(), tM: TX(black), uPx: V2(), uP: V4(), uQ: V4(), uD: V4(), uK, uWB: V3(1, 1, 1) }),
   };
 
   // ---------------------------------------------------------------- light of the moment
@@ -51,7 +52,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
 
   // ---------------------------------------------------------------- materials of others
   const SHOW = { value: null }; // the opening of the eye: what gives light of its own keeps its brightness on the screen, whatever the sun does
-  const asShown = (f) => { const at = f.lastIndexOf('}'); return (/uniform\s+sampler2D\s+uShow/.test(f) ? f : 'uniform sampler2D uShow;\n' + f.slice(0, at) + '\n{ float e=texelFetch(uShow,ivec2(0),0).r; gl_FragColor.rgb*=.8/(e>0.?e:3.); }\n}' + f.slice(at + 1)); };
+  const asShown = (f) => { const at = f.lastIndexOf('}'); return (/uniform\s+sampler2D\s+uShow/.test(f) ? f : 'uniform sampler2D uShow;\n' + f.slice(0, at) + '\n{ vec3 e=texelFetch(uShow,ivec2(0),0).rgb; gl_FragColor.rgb*=e.r>0.?e.b/e.r:.27; }\n}' + f.slice(at + 1)); };
   const known = new WeakMap(), copies = new WeakMap(), ours = new WeakMap() /* copy: original */;
   /** Makes one material fit the walk mode: our light, and the second output if it is solid. */
   function fit(mt) {
@@ -132,10 +133,10 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       cam.projectionMatrix.copy(p0); cam.projectionMatrixInverse.copy(p0).invert(); cityCam.projectionMatrix.copy(c0); cityCam.projectionMatrixInverse.copy(c0).invert();
       mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); inv.copy(VP).invert(); const cab = api.carry && api.cabin; u.uHalf.value.set(cab ? cab.hw + 0.02 : 0, cab?.len || 14); if (api.carry) u.uReC.value.multiplyMatrices(prev, p0.multiplyMatrices(api.carry, inv)); if (cab) u.uCab.value.copy(cab.m).invert().multiply(inv); if (api.carry && !cab) u.uRe.value.copy(u.uReC.value); else u.uRe.value.multiplyMatrices(prev, inv); paint(r, m.move, RT.move); if (!fresh && (!api.ride || cab)) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || (api.ride && !api.carry) ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
       mark('glow'); let src = hist[0]; chain.forEach((c2, i) => { const u = m.down.uniforms; u.t.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; paint(r, m.down, c2); src = c2; });
-      const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : (0.25 - 0.193 * night) * (1 - weather.wet * (0.3 - 0.12 * night))), 0.3, inside ? 2.4 : (20 + 14 * env.golden) * (4 / (20 + 14 * env.golden)) ** night); u.uA.value.set(L.open * api.boost, inside ? 0 : 0.3 * (1 - night), inside ? 0 : 1 - night); paint(r, m.eye, ex[1]); ex.reverse(); }
+      const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : (0.42 - 0.36 * night) * (1 - weather.wet * (0.3 - 0.12 * night))), 0.3, inside ? 2.4 : 34 * (4 / 34) ** night); u.uA.value.set(L.open * api.boost, inside ? 0 : 0.25 * (1 - night), inside ? 0 : 1 - night, inside ? 0.8 : 0.8 + 0.25 * night); // after dark screens and lamps may burn a little paint(r, m.eye, ex[1]); ex.reverse(); }
       m.last.uniforms.tL.value = chain[chain.length - 1].texture;
       for (let i = chain.length - 1; i > 0; i--) { const u = m.up.uniforms; u.t.value = chain[i].texture; u.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); u.uK.value = 0.6; paint(r, m.up, chain[i - 1]); }
-      mark('last'); { const u = m.last.uniforms; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.tM.value = fresh || still ? black : RT.move.texture; const dim = inside ? 1 : night; u.uP.value.set(0.03 + 0.04 * dim, low ? 0.5 : 0.35, (t * 60) % 64, 0.3); if (inside) u.uQ.value.set(0.25, 1.15, 1.25, 0.5); else u.uQ.value.set(0.18 - 0.03 * night, 1.35 - 0.1 * night, 1.32 + 0.03 * night, 4 - 3.5 * night); u.uD.value.set(api.focus || 3, api.blur, 1.3 + 7 * dim, 0); if (inside || !L.s) WBT.set(1, 1, 1); else whiteOf(canyon.at.eye, L.s.sun, night, WBT, env.golden); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
+      mark('last'); { const u = m.last.uniforms; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.tM.value = fresh || still ? black : RT.move.texture; const dim = inside ? 1 : night; u.uP.value.set(0.03 + 0.04 * dim, low ? 0.5 : 0.35, (t * 60) % 64, 0.3); if (inside) u.uQ.value.set(0.25, 1.15, 1.25, 0.5); else u.uQ.value.set(0.18 - 0.03 * night, 1.35 - 0.1 * night, 1.35, 4 - 3.5 * night); u.uD.value.set(api.focus || 3, api.blur, 1.3 + 7 * dim, 0); if (inside || !L.s) WBT.set(1, 1, 1); else whiteOf(canyon.at.eye, L.s.sun, night, WBT, env.golden, TOWN); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
       if (!inside && (weather.rain > 0.02 || weather.snow > 0.02)) { airPx.value.set(1 / ow, 1 / oh, (2 * ty) / oh, 0); airDepth.value = rt.depthTexture; r.setRenderTarget(null); r.render(air, cam); count(r); }
       mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
