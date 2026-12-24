@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paving, setts, rating, bearings } from '../src/walk/pave.js';
 import { toLocal } from '../src/geo.js';
+import { paveFronts, TN, H as GH } from '../src/walk/build.js';
 
 // an avenue of 18 m from south to north, a street of 9 m crossing it at the origin
 function cross() {
@@ -21,3 +22,11 @@ test('granite blocks lie in Crosby Street and in Dumbo, not on Broadway or in th
   assert.ok(setts('Crosby Street', ...toLocal(-73.9964, 40.7245))); assert.ok(setts('Water Street', ...toLocal(-73.9893, 40.7033))); assert.ok(!setts('Broadway', ...toLocal(-73.9985, 40.7235))); assert.ok(!setts('Bond Street', ...toLocal(-73.9833, 40.6892))); assert.ok(!setts(undefined, 0, 0));
 });
 test('a block with a wobbly outline has one direction, a bend keeps its own', () => { const a = bearings([0, 0, 50, 0.4, 100, -0.3, 150, 0]); assert.ok(a.every((v) => v === a[0])); const b = bearings([0, 0, 50, 0, 80, 40]); assert.notEqual(b[0], b[1]); });
+// a street along x at y = 100: the kerb runs at y = 100, everything above is mapped as a yard, one house 9 m behind the kerb
+function plot(house) {
+  const road = new Float32Array(TN * TN), green = new Float32Array(TN * TN); for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { road[j * TN + i] = j * GH - 100; green[j * TN + i] = j * GH > 103.8 ? 1 : 0; }
+  const F = { road, green }, h = { rings: [[60, 109, 72, 109, 72, 121, 60, 121]], hide: [], base: 0, top: 8, shop: 0, x0: 60, y0: 109, x1: 72, y1: 121, ...house }; paveFronts(F, [h], 0, 0); return (x, y) => green[Math.round(y / GH) * TN + Math.round(x / GH)];
+}
+test('in front of a shop everything is sidewalk, the yard behind it stays green', () => { const g = plot({ shop: 1 }); for (const y of [104.5, 106, 108.4]) for (const x of [60.5, 66, 71.5]) assert.equal(g(x, y), 0); assert.equal(g(66, 124), 1); assert.equal(g(50, 106), 1); });
+test('a detached house keeps its front lawn, a tall one has none', () => { assert.equal(plot({})(66, 106), 1); assert.equal(plot({ top: 24 })(66, 106), 0); });
+test('the houses of a row have paved stoops or a small garden, always the same', () => { let paved = 0; for (let k = 0; k < 40; k++) { const o = { hide: [0, 1, 0, 1], top: 11, x0: 60 + k }, a = plot(o)(66, 106); assert.equal(a, plot(o)(66, 106)); if (!a) paved++; } assert.ok(paved > 16 && paved < 36, `${paved}`); });

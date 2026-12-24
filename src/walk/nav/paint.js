@@ -1,9 +1,9 @@
 // Paints map tiles as flat, dark pictures for the minimap and the phone. Works in a worker or on the page.
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-export const C = { ground: '#262b32', water: '#17384d', park: '#2b4a37', sand: '#5b5440', plaza: '#30363e', lot: '#2c3138', campus: '#2c3038', road: '#66707c', major: '#8a94a1', highway: '#b9955a', path: '#4d5964', rail: '#434a53', edge: '#1b1f25' };
-const GREEN = new Set(['park', 'grass', 'garden', 'golf', 'wood', 'scrub', 'wetland', 'cemetery', 'dirt', 'yard', 'rock', 'playground', 'track']), HOLD = new Set(['service', 'unknown']);
-const fill = (k) => (GREEN.has(k) ? C.park : k === 'sand' ? C.sand : k === 'pier' || k === 'plaza' ? C.plaza : k === 'pitch' ? '#33563f' : k === 'parking' ? C.lot : C.campus);
+export const C = { ground: '#262b32', water: '#17384d', park: '#2b4a37', sand: '#5b5440', plaza: '#30363e', lot: '#2c3138', yard: '#262e32', campus: '#2c3038', road: '#66707c', major: '#8a94a1', highway: '#b9955a', path: '#4d5964', rail: '#434a53', edge: '#1b1f25' };
+const GREEN = new Set(['park', 'grass', 'garden', 'golf', 'wood', 'scrub', 'wetland', 'cemetery', 'dirt', 'rock', 'playground', 'track']), HOLD = new Set(['service', 'unknown']);
+const fill = (k) => (GREEN.has(k) ? C.park : k === 'sand' ? C.sand : k === 'pier' || k === 'plaza' ? C.plaza : k === 'pitch' ? '#33563f' : k === 'parking' ? C.lot : k === 'yard' ? C.yard : C.campus);
 const KM = 926.4; // metres across a zoom 15 tile
 
 /** Draws a tile into a square of px pixels and returns the names on it: [{ k, name, r, x, y, a }] with x, y from 0 to 1. */

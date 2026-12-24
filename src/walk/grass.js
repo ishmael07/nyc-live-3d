@@ -39,7 +39,7 @@ export function createGrass({ low, streets, bare }) {
   return {
     group, mesh, fall,
     update({ player: p }) {
-      U.uMe.value.set(p.x, p.y); streets.G.uTurf.value.set(p.x, p.y, mesh.visible ? 1 : 0, R); const v = streets.loading; if (Math.hypot(p.x - sx, p.y - sy) < 2.5 && (v === ver || ++n % 10)) return; sx = p.x; sy = p.y; ver = v; let any = false; const step = (L + 6) / N;
+      if (p.z > 3.5) { if (mesh.visible) { mesh.visible = fall.visible = false; streets.G.uTurf.value.z = 0; sx = 1e9; } return; } U.uMe.value.set(p.x, p.y); /* from a roof or a platform nobody sees a blade */ streets.G.uTurf.value.set(p.x, p.y, mesh.visible ? 1 : 0, R); const v = streets.loading; if (Math.hypot(p.x - sx, p.y - sy) < 2.5 && (v === ver || ++n % 10)) return; sx = p.x; sy = p.y; ver = v; let any = false; const step = (L + 6) / N;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const t = streets.turf(sx + (i + 0.5 - N / 2) * step, sy + (j + 0.5 - N / 2) * step); const q = (j * N + i) * 2; data[q] = Math.max(0, Math.min(255, 128 + t * 128)); data[q + 1] = t > -0.6 ? woods(sx + (i + 0.5 - N / 2) * step, sy + (j + 0.5 - N / 2) * step) : 0; any ||= t > -0.6; } // 128 = the edge; the second number: how much it is woods
       mask.needsUpdate = true; U.uAt.value.x = sx; U.uAt.value.y = sy; mesh.visible = any; fall.visible = any && bare.value > 0.05;
     },
