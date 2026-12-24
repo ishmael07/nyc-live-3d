@@ -4,20 +4,23 @@ import { parseTones, rgb } from '../mat/tones.js';
 import { DIM, FLAG, TRADES, rnd, ironWin } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { inside } from './lots.js';
-import { plan, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
+import { plan, rules, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
 import { roofs } from './roofs.js';
 import { SMALL, ends } from './cottage.js';
+import { settle, neat, trade, hourOf, festive } from './tenants.js';
+import { known } from './names.js';
 import { chunkAt } from '../tile.js';
+export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;
 const hex = (s) => pack(rgb(s)), pick = (R, list) => { let r = R() * list.reduce((a, q) => a + q[1], 0); for (const [v, p] of list) if ((r -= p) <= 0) return v; return list[0][0]; };
 const SASH = [['#e6e4dc', 40], ['#cfc8b8', 10], ['#1b1c1d', 24], ['#33291f', 8], ['#22332b', 6], ['#8d9294', 7], ['#5a3a2c', 5]], TOWER = [['#a9adae', 34], ['#3a3630', 26], ['#1c1d1f', 28], ['#6b6258', 12]], DOORS = [['#15181a', 26], ['#1e3328', 14], ['#4c1c1a', 13], ['#1d2a44', 11], ['#5a3420', 22], ['#7a1d18', 6], ['#28434a', 5], ['#d8d2c2', 3]];
-const CLOTH = [['#1c4a34', 22], ['#5c1622', 18], ['#17294f', 16], ['#17181a', 18], ['#8e1f1c', 10], ['#b9a988', 8], ['#30584f', 5], ['#c9682a', 3]], FRONT = [['#15171a', 26], ['#1d3a2c', 13], ['#1c2b46', 12], ['#5a1f1e', 9], ['#e3dfd3', 10], ['#5e3a22', 10], ['#a7aaab', 12], ['#3b3f42', 8]], IRON = [['#17191a', 55], ['#1c2f27', 20], ['#38393a', 13], ['#3b2620', 12]];
+const CLOTH = [['#1c4a34', 22], ['#5c1622', 18], ['#17294f', 16], ['#17181a', 18], ['#8e1f1c', 10], ['#b9a988', 8], ['#30584f', 5], ['#c9682a', 3]], IRON = [['#17191a', 55], ['#1c2f27', 20], ['#38393a', 13], ['#3b2620', 12]];
 // cottages: boards and vinyl in the colours of the outer boroughs, white trim, painted shutters, shingles
 const BOARDS = [['#e9e8e2', 24], ['#e6dcc0', 10], ['#c3c6c6', 11], ['#cdbb9b', 10], ['#e5d79c', 5], ['#a3b09a', 6], ['#a9bcc9', 8], ['#64788a', 4], ['#8d9396', 6], ['#7d3128', 3], ['#6a5240', 4], ['#3f5546', 2], ['#9c8d7c', 5], ['#c0ccb4', 3]], SHUT = [['#17191b', 34], ['#1d3a2c', 22], ['#22304e', 14], ['#5a1f1e', 14], ['#e8e6df', 8], ['#4a3626', 8]], SHINGLE = [['#4a4a4c', 28], ['#6d6a66', 18], ['#5a4637', 18], ['#7b6a56', 10], ['#3d4a40', 7], ['#6b3b30', 7], ['#2f3032', 12]], BRICKS = [[1, 40], [2, 25], [4, 10], [6, 15], [17, 10]], WHITE = { c: [rgb('#e6e4dc')], layer: 4, kind: 'paint', soot: 0.12 };
-const STEEL = hex('#4f4d4a'), BIN = ['#26282a', '#24507a', '#2f5a3a'].map(hex), VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
+const GATE = hex('#8d9090'), AC = ['#a9a391', '#8f8b80', '#b5b0a2', '#6d665b'].map(hex), RIBBON = hex('#9c1420'), STEEL = hex('#4f4d4a'), BIN = ['#26282a', '#24507a', '#2f5a3a'].map(hex);
 
 /** Colours and measures of one house as whole numbers, read back by the vertex shader. */
 export function state(h, out, at) {
@@ -35,43 +38,19 @@ export function state(h, out, at) {
   for (let i = 0; i < 24; i++) out[at + i] >>>= 0;
   void joint; return { seed };
 }
-// ---------------------------------------------------------------- shops: what they sell and what stands over the door
-const WORD = [['restaurant', /RESTAURANT|KITCHEN|GRILL|TRATTORIA|BISTRO|SUSHI|RAMEN|THAI|TACO|BURGER|PIZZ|NOODLE|CUISINE|DINER|STEAK|BBQ|CHICKEN|HOUSE|OSTERIA|CURRY|WOK/], ['cafe', /CAFE|COFFEE|TEA|ESPRESSO|JUICE|BAGEL/], ['bakery', /BAKER|PATISS|CAKE|DONUT|COOKIE|CREAM|GELAT|SWEET|CHOCOL/], ['bar', /\bBAR\b|TAVERN|PUB|LOUNGE|WINE|BREW|SALOON|CLUB|ALE/], ['deli', /DELI|GROCER|MARKET|GOURMET|FOOD|SANDWICH|SUBS/]];
-const SELL = [
-  ['deli', ['Deli Grocery', 'Gourmet Deli', 'Corner Market', 'Fruit & Vegetables', 'Convenience', '# Deli', '% Deli', 'Fresh Farm', 'Super Deli', 'Cold Beer & Soda', '% Food Market', 'Mini Market', 'Green Grocer', 'Butcher', 'Fish Market', 'Smoke Shop']],
-  ['clothes', ['Boutique', 'Vintage', 'Menswear', 'Shoes', 'Denim', 'Hats', 'Tailor', '% & Daughters', 'Lingerie', 'Kids', 'Sportswear', 'Leather Goods', 'Fabrics', '% Shoes', 'Uniforms', 'Thrift Shop', 'Jewelers', 'Watches']],
-  ['books', ['Books', 'Records', 'Stationery', 'Used Books', 'Comics', '% Books', 'Newsstand', 'Printing', 'Toys & Games', 'Cards & Gifts', 'Art Supplies', 'Music Lessons']],
-  ['salon', ['Barber Shop', 'Nails', 'Hair Salon', 'Beauty', 'Threading', '% Barbers', 'Nails & Spa', 'Unisex Salon', 'Braids', 'Cuts on #', 'Skin Care', 'Tattoo', 'Tanning']],
-  ['pharmacy', ['Pharmacy', 'Optical', 'Drugs', 'Eyewear', '% Pharmacy', 'Vitamins', 'Chemists', 'Dental', 'Surgical Supplies', 'Family Rx']],
-  ['hardware', ['Hardware', 'Locksmith', 'Paint', 'Housewares', 'Lighting', 'Bicycles', '% Hardware', 'Plumbing Supply', 'Glass & Mirrors', 'Lumber', 'Electronics', 'Phone Repair', 'Tiles', '99 Cents']],
-  ['flowers', ['Flowers', 'Florist', 'Plants', '% Florist', 'Garden Shop', 'Bloom', 'Pet Shop']],
-  ['laundry', ['Dry Cleaners', 'Laundromat', 'Shoe Repair', 'Alterations', 'French Cleaners', 'Wash & Fold', '% Cleaners', 'Hand Laundry', 'Suds']],
-  ['gallery', ['Gallery', 'Antiques', 'Frames', 'Furniture', 'Rugs', 'Gallery #', 'Upholstery', 'Mattresses', 'Ceramics', 'Photo Studio', 'Pianos']],
-  ['bakery', ['Bakery', 'Ice Cream', 'Chocolates', '% Bakery', 'Donuts', 'Bagels', 'Pastry Shop', 'Cakes', 'Frozen Yogurt']],
-  ['bar', ['Wine & Spirits', 'Tavern', 'Wines', '% Liquors', 'Ale House', 'Pub', 'Cocktails', 'Discount Liquors']],
-  ['office', ['Realty', 'Tax Services', 'Travel', 'Insurance', 'Law Office', '% Realty', 'Car Service', 'Check Cashing', 'Driving School', 'Clinic', 'Tutoring']],
-], USUAL = [20, 16, 7, 14, 7, 9, 5, 10, 8, 3, 4, 6], FOOD = ['Restaurant', 'Kitchen', 'Café', 'Pizza', '% Kitchen', 'Diner', 'Noodles', 'Grill', 'Tacos', 'Coffee Shop', 'Luncheonette', 'Pizzeria %', 'Dumplings', 'Trattoria', 'Bistro'];
-const FAMILY = ['Rossi', 'Kim', 'Lopez', 'Singh', 'Chen', 'Murphy', 'Costa', 'Petrov', 'Ahmed', 'Nguyen', 'Morales', 'Levy', 'Santos', 'Russo', 'Rivera', 'Haddad', 'Novak', 'Park', 'Greco', 'Diaz', 'Weiss', 'Conti', 'Reyes', 'Doyle', 'Zhang', 'Ortiz', 'Katz', 'Marino'];
 // lettering on bare walls, painted when the street in front was still full of horses
 const EARLY = ['Weiss', 'Levy', 'Rossi', 'Murphy', 'Katz', 'Doyle', 'Conti', 'Greco', 'Marino', 'Novak', 'Fischer', 'Brandt', 'Kelly', 'Schultz', 'Olsen', 'Hoffman', 'Lenz', 'Barlow'];
 const OLD = [['Storage', 'Warehouse'], ['Furniture', '& Carpets'], ['Coats & Suits', ''], ['Paper Boxes', ''], ['Pianos', 'Tuned & Rented'], ['Fine Cigars', '5 Cents'], ['Furs', 'Bought & Sold'], ['Boarding', 'Stables'], ['Hats & Caps', 'Wholesale'], ['Coal & Ice', ''], ['Bakers', 'Since 1889'], ['Printers', '& Binders'], ['Trunks & Bags', ''], ['Hardware', 'Tools & Paints']];
-/** Records keep 24 letters; a last word that was cut off is left out. */
-export function neat(name) { let s = name.trim().replace(/\s+/g, ' '); if (name.length >= 24 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' ')); s = s.replace(/[\s,&\-/'.(#]+$/, '').replace(/ (LLC|INC|CORP|LTD|CO)\.?$/i, ''); return s.split(' ').map((w) => (VALUE.test(w) && w.length < 4 && /NYC|BBQ|II/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ').replace(/(['’&-])([a-z])(?=[a-z]{2})/g, (_, a, c) => a + c.toUpperCase()); }
-/** What a shop sells and is called. used: the shops of the neighbourhood that have a name already, [x, y, text, kind]; no two next to each other sell the same, no name comes twice in sight. odd: chunks lie like the fields of a chessboard and know nothing of each other, so each colour has its own half of the names. */
-export function trade(s, i, h, used = [], x = 0, y = 0, odd = -1) {
-  const R = rnd(h.bin * 41 + i * 13 + round(s.w * 10)), n = h.b.names[i], food = h.b.use === 3, done = (t) => { used.push([x, y, t.text, t.kind]); return t; }; if (s.shut === 2) return { text: '', kind: 'empty' };
-  if (n) { const U = n.toUpperCase(), k = WORD.find(([, r]) => r.test(U)); return done({ text: neat(n), kind: k ? k[0] : R() < 0.7 ? 'restaurant' : 'cafe', real: true }); }
-  const no = h.b.num > 0 && h.b.num < 100000 ? h.b.num : 0, fill = (t) => t.replace('%', FAMILY[floor(R() * FAMILY.length)]).replace('#', no), draw = (l) => { const n = floor(R() * l.length), t = l[odd < 0 || (n & 1) === odd ? n : n + 1 < l.length ? n + 1 : n - 1]; return !no && t.includes('#') ? l[max(0, odd)] : fill(t); };
-  let best = null, low = 1e9; for (let k = 0; k < 12 && low > 0; k++) { const f = food && i === 0, [kind, list] = f ? [R() < 0.2 ? 'cafe' : 'restaurant', FOOD] : pick(R, SELL.map((v, j) => [v, USUAL[j]])), text = draw(list); let bad = 0; for (const u of used) { const d = hypot(u[0] - x, u[1] - y); if (d < 90 && u[2] === text) bad += 4; if (!f && d < 14 && u[3] === kind) bad++; } if (bad < low) { low = bad; best = { text, kind }; } }
-  return done(best);
-}
 // ---------------------------------------------------------------- the chunk
-const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 'fe' ? h.fire : c === 'door' ? h.door : c === 'pipe' ? h.pipe : c === 'pot' ? h.pot : c === 'cloth' ? h.cloth : c === 'steel' ? STEEL : c === 'white' ? h.white : c === 'shut' ? h.shutter : c === 'garage' ? h.garage : c === 'bin' ? BIN[0] : c === 'bin1' ? BIN[1] : c === 'bin2' ? BIN[2] : 0);
+const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 'fe' ? h.fire : c === 'door' ? h.door : c === 'pipe' ? h.pipe : c === 'pot' ? h.pot : c === 'cloth' ? h.cloth : c === 'steel' ? STEEL : c === 'white' ? h.white : c === 'shut' ? h.shutter : c === 'garage' ? h.garage : c === 'bin' ? BIN[0] : c === 'bin1' ? BIN[1] : c === 'bin2' ? BIN[2] : /^ac\d/.test(c) ? AC[+c[2]] : c === 'ribbon' ? RIBBON : 0);
+/** What the registers say about the shops of a house and the sidewalk before it goes into its record, once. */
+function meet(b, q) { if (!q) return; b.asked = true; b.quarter = q.quarter; b.grand = q.grand; b.kerb = q.depth; if (!q.fronts) return; b.tenants = { names: q.names, vacant: q.vacant }; b.shops = q.fronts; b.flags = (b.flags | 1) & ~16; b.names = q.names.map((n) => n.text); }
 /** list: records that belong to this chunk, each with ox, oy = where the chunk's corner lies in the record's own metres. opt: { near, low, X, Y world place of the chunk's corner } */
-export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {}) {
-  const houses = [], icons = [], keep = []; for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.row = houses.length; h.world = world; houses.push(h); }
+export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night, now = new Date() } = {}) {
+  const [ci, cj] = chunkAt(X + 1, Y + 1), who = known(ci, cj), feast = near && festive(now), month = now.getMonth(), winter = month > 9 || month < 4;
+  const houses = [], icons = [], keep = []; for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; if (who && !b.asked) meet(b, who(b)); const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.festive = feast; h.winter = winter; h.row = houses.length; h.world = world; houses.push(h); }
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons, keep }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }
-  if (near) { const [ci, cj] = chunkAt(X + 1, Y + 1); return nearChunk(houses, out, low, (ci + cj) & 1); }
+  if (near) return nearChunk(houses, out, low, (ci + cj) & 1, hourOf(night, now));
   const M = new FarMesh(low), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }
   gates(M, houses);
   const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
@@ -84,18 +63,18 @@ function gates(M, houses) {
 }
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
-function nearChunk(houses, out, low, odd) {
+function nearChunk(houses, out, low, odd, hour) {
   const M = new NearMesh(), recs = [], groups = new Map(), shops = [], doors = [], lights = [], boxes = [], runs = [], used = []; let gid = 0;
-  for (const h of houses) if (!h.build && h.shop) for (const w of h.walls) if (w.face === 'street') h.b.names.forEach((t) => used.push([(w.ax + w.bx) / 2, (w.ay + w.by) / 2, neat(t), ''])); // the real names first: nobody next door may borrow one
+  for (const h of houses) if (!h.build && h.shop) for (const w of h.walls) if (w.face === 'street') h.b.names.forEach((t) => used.push([(w.ax + w.bx) / 2, (w.ay + w.by) / 2, h.b.tenants ? t : neat(t), ''])); // the real names first: nobody next door may borrow one
+  for (const h of houses) if (!h.build) settle(h, rules, used, odd, hour);
   for (const h of houses) {
     if (h.build) continue; let cur = null; const add = (q, F, w) => {
       const id = KID[q.p]; if (id === undefined) return; const key = `${h.row}|${w.i}|${floor(max(0, q.x) / 14)}|${floor(q.y / 13)}`; let g = groups.get(key); if (!g) groups.set(key, (g = { id: gid++, row: h.row, nx: w.ty, ny: -w.tx, b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] })); const x = w.ax + w.tx * q.x + w.ty * q.z, y = w.ay + w.ty * q.x - w.tx * q.z, z = q.y; for (const [i, v, r] of [[0, x, q.w], [1, y, q.w], [2, z, q.h]]) { g.b[i] = min(g.b[i], v - r); g.b[i + 3] = max(g.b[i + 3], v + r); }
-      const t = q.turn, dx = t ? w.ty : w.tx, dy = t ? -w.tx : w.ty; const rec = { g: g.id, id, v: [x, y, z, q.s ?? 0.5, dx, dy, q.w, q.h, q.d, q.tint ?? COLOUR(h, q.c), h.row, q.f || 0, q.x, w.L, q.y, 0], q }; if (cur) cur.push(rec); recs.push(rec); };
+      const t = q.turn, dx = t ? w.ty * t : w.tx, dy = t ? -w.tx * t : w.ty; const rec = { g: g.id, id, v: [x, y, z, q.s ?? 0.5, dx, dy, q.w, q.h, q.d, q.tint ?? COLOUR(h, q.c), h.row, q.f || 0, q.x, w.L, q.y, 0], q }; if (cur) cur.push(rec); recs.push(rec); };
     const O = nearWalls(M, h, add); runs.push(...O.runs); cur = null; attics(h, add); const old = paintedWall(h); if (old) shops.push(old);
-    O.shops.forEach((s, i) => { const W = s.wall, m = s.x + s.w / 2, t = trade(s, i, h, used, W.ax + W.tx * m, W.ay + W.ty * m, odd), // shops first learn their trade, so that glass, awnings and signs agree
-      R = rnd(floor(s.seed * 1e9)), F = hex(pick(R, FRONT)), C = hex(pick(R, CLOTH)), tr = max(0, TRADES.indexOf(t.kind)), lit = R() < 0.82 && t.kind !== 'empty' && !s.shut; s.trade = t; s.tint = F; s.cloth = C; s.lit = lit; const w = s.w_ ?? s; void w; for (const q of s.o_.parts) { if (q.s !== s.seed) continue; q.tr = [tr, F, C, lit]; } });
-    for (const r of recs) if (r.q.tr && r.v[10] === h.row) { const [tr, F, C, lit] = r.q.tr, c = r.q.c; if (c === 'shop') { r.v[9] = F; r.v[11] += FLAG.trade * tr + (lit ? FLAG.lit : 0); } else if (c === 'cloth') r.v[9] = C; else if (c === 'gate') r.v[9] = hex('#8d9090'); }
-    for (const s of O.shops) { const w = s.wall, cx = s.x + s.w / 2; shops.push({ x: w.ax + w.tx * cx, y: w.ay + w.ty * cx, tx: w.tx, ty: w.ty, w: s.w, h: s.h, y0: s.y, fascia: s.fascia, style: s.style, shut: s.shut, seed: s.seed, awning: s.awning, blade: s.blade || 0, bladeX: s.blade ? s.bladeX - cx : 0, goose: s.goose ? 1 : 0, text: s.trade.text, kind: s.trade.kind, real: !!s.trade.real, tint: s.tint, cloth: s.cloth, lit: s.lit, row: h.row, u: cx, L: w.L }); }
+    for (const s of O.shops) for (const q of s.o_.parts) if (q.s === s.seed) q.tr = s.t; // glass, awnings and signs agree on who lives there
+    for (const r of recs) if (r.q.tr && r.v[10] === h.row) { const t = r.q.tr, c = r.q.c; if (c === 'shop') { r.v[9] = t.front; r.v[11] += FLAG.trade * t.room + (t.lit ? FLAG.lit : 0); } else if (c === 'cloth') r.v[9] = t.cloth; else if (c === 'gate') r.v[9] = GATE; }
+    for (const s of O.shops) { const w = s.wall, cx = s.x + s.w / 2; shops.push({ x: w.ax + w.tx * cx, y: w.ay + w.ty * cx, tx: w.tx, ty: w.ty, w: s.w, h: s.h, y0: s.y, fascia: s.fascia, style: s.style, shut: s.shut, seed: s.seed, awning: s.awning, blade: s.blade || 0, bladeX: s.blade ? s.bladeX - cx : 0, goose: s.goose ? 1 : 0, text: s.t.text, kind: s.t.kind, real: !!s.t.real, tint: s.t.front, cloth: s.t.cloth, lit: s.t.lit, board: s.t.board, face: s.t.face, back: s.t.back, ink: s.t.ink, tall: s.t.tall, row: h.row, u: cx, L: w.L }); }
     const no = h.b.num, words = no >= 100000 ? `${floor((no - 100000) / 100)}-${String(no % 100).padStart(2, '0')}` : no ? `${no}` : ''; if (words) for (const d of O.doors.slice(0, 1)) { const w = d.w, z = -0.3 + 0.045, y = d.y + max(2.2, d.h - 0.32); doors.push({ x: w.ax + w.tx * d.x + w.ty * z, y: w.ay + w.ty * d.x - w.tx * z, z: y, tx: w.tx, ty: w.ty, text: words }); }
     for (const l of O.lights) lights.push(...l); for (const s of O.stoops) { const w = s.w_, d = s.depth, c = (s.x0 + s.x1) / 2; if (s.rise > 0.3) boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), s.x1 - s.x0, d); } for (const p of O.porches) { const w = p.w_, c = (p.x0 + p.x1) / 2; boxes.push(w.ax + w.tx * c + (w.ty * p.D) / 2, w.ay + w.ty * c - (w.tx * p.D) / 2, atan2(w.ty, w.tx), p.x1 - p.x0, p.D); } for (const f of O.fences) { const w = f.w_, c = (f.x0 + f.x1) / 2, d = f.yard; boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), f.x1 - f.x0, d); }
   }

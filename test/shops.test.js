@@ -1,0 +1,61 @@
+// Which shops stand in which house: the file of names, the words on the signs, who gets which front, the hours, December, and stoops that leave room to walk.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { PMTiles } from 'pmtiles';
+import { KINDS, QUARTERS, LOOK, LIKELY, namesOf, open } from '../src/walk/city/trades.js';
+import { readNames, writeNames, sumOf, setTile } from '../src/walk/city/names.js';
+import { hourOf, festive } from '../src/walk/city/tenants.js';
+import { TYPES, TRADES } from '../src/walk/city/grammar.js';
+import { relate } from '../src/walk/city/lots.js';
+import { plan, dress } from '../src/walk/city/walls.js';
+import { buildChunk } from '../src/walk/city/chunk.js';
+import { readSolids } from '../src/walk/city/solids.js';
+import { chunkAt, chunkTile, SIZE } from '../src/walk/tile.js';
+import { sign, kindOf, ADULT, INSIDE, person } from '../scripts/shops/trade.mjs';
+
+const T = (t) => TYPES.indexOf(t), box = (x, y, w, d) => Float64Array.of(x, y + d, x, y, x + w, y, x + w, y + d);
+const house = (o) => ({ bin: 4000001, type: T('TNL'), floors: 5, H: 17, gz: 5, g: 0, rise: 0, bays: 0, shops: 2, use: 0, wall: 1, trim: 13, corn: 20, roof: 0, year: 1900, flags: 1, front: 1, rings: [box(20, 20, 7.6, 22)], kinds: [0, 3, 0, 0], lows: [0, 0, 0, 0], names: [], solid: null, more: 0, num: 12, ox: 0, oy: 0, ...o });
+const noon = new Date('2026-06-10T16:30:00Z'), night = new Date('2026-06-11T06:30:00Z'), xmas = new Date('2026-12-24T17:00:00Z');
+const file = new URL('../public/data/walk/shops.pmtiles', import.meta.url).pathname;
+
+test('every trade knows how it looks and what it may be called', () => {
+  for (const k of KINDS) { assert.ok(LOOK[k], k); assert.ok(TRADES.includes(LOOK[k].room), `${k}: ${LOOK[k].room}`); } assert.equal(new Set(KINDS).size, KINDS.length); assert.ok(KINDS.length < 128, 'seven bits in the file');
+  for (const q of QUARTERS) { const n = new Set(); for (const k of Object.keys(LIKELY[q])) { assert.ok(KINDS.includes(k), `${q}: ${k}`); const l = namesOf(q, k); assert.ok(l.length, `${q}: no name for ${k}`); for (const t of l) { assert.ok(t.length <= 28, t); n.add(t); } } assert.ok(n.size >= 60, `${q}: only ${n.size} names`); }
+});
+test('names written to the file come back the same', () => {
+  const t = { sum: 4000000123, quarter: [0, 3, 8, 1], depth: [40, 0, 255, 31], shops: [[1, { fronts: 3, vacant: 1, names: [{ text: 'Café Élan', kind: 'cafe', all: false, x: 1, y: 0 }, { text: 'Joe’s Pizza', kind: 'fast', all: false, x: 0, y: 1 }] }], [3, { fronts: 1, vacant: 0, names: [{ text: 'Grand Store', kind: 'fashion', all: true, x: 0, y: 0 }] }]] };
+  const r = readNames(writeNames(t)); assert.equal(r.sum, t.sum); assert.deepEqual([...r.quarter], t.quarter); assert.deepEqual([...r.depth], t.depth); assert.deepEqual([...r.shops], t.shops); const none = readNames(writeNames({ sum: 1, quarter: [0], depth: [0], shops: [] })); assert.equal(none.shops.size, 0);
+});
+test('signs carry names, not companies, branches, persons or practices', () => {
+  assert.equal(sign('MAGNOLIA BAKERY', true), 'Magnolia Bakery'); assert.doesNotMatch(sign('Prince Street Pizza LLC') || '', /LLC/); assert.ok(!/Soho/i.test(sign('Blue Bottle Coffee - SoHo') || '')); assert.ok(INSIDE.test('ARAMARK AT 55 WATER ST') && INSIDE.test('NYSE CAFE')); assert.ok(ADULT.test('XXX Video')); assert.ok(!ADULT.test('Essex Street Market')); assert.ok(person('John Smith') || person('Maria Rodriguez'));
+  assert.equal(kindOf(null, 'dental_clinic').plain, 'Dental'); assert.equal(kindOf(null, 'legal_service').plain, 'Law Office'); assert.equal(kindOf(null, 'thai_restaurant').kind, 'restaurant'); assert.equal(kindOf(null, 'zoo'), null);
+});
+const put = (b, info) => { const [i, j] = chunkAt(1, 1), [tx, ty] = chunkTile(i, j); setTile(tx, ty, { n: 1, sum: b.sum, quarter: Uint8Array.of(QUARTERS.indexOf(info.quarter || 'village')), depth: Uint8Array.of((info.depth ?? 5) * 10), shops: new Map(info.fronts ? [[0, info]] : []) }); return () => setTile(tx, ty, null); };
+test('a house has the shops that are in the lists, each once and at its place', () => {
+  const b = house({ shops: 0, flags: 0 }); relate([b]); assert.equal(b.at, 0); assert.equal(b.sum, sumOf([b])); const undo = put(b, { fronts: 2, vacant: 0, names: [{ text: 'East Side Books', kind: 'books', x: 0.9, y: 0 }, { text: 'West Side Shoes', kind: 'shoes', x: 0.1, y: 0 }] });
+  const far = buildChunk([b], { now: noon }), c = buildChunk([b], { near: true, now: noon }), again = buildChunk([b], { near: true, now: noon }); undo(); assert.ok(far.mesh.n); const s = c.shops.filter((q) => !q.wall && q.text); assert.deepEqual(s.map((q) => q.text).sort(), ['East Side Books', 'West Side Shoes']); assert.ok(s.every((q) => q.real)); const at = (t) => s.find((q) => q.text === t).x; assert.ok(at('East Side Books') > at('West Side Shoes')); assert.deepEqual(c.shops, again.shops);
+});
+test('an empty front has no name and no light, and a house without shops in the lists gets none', () => {
+  const b = house({}); relate([b]); let undo = put(b, { fronts: 2, vacant: 1, names: [{ text: 'Corner Books', kind: 'books', x: 0, y: 0 }] }); const c = buildChunk([b], { near: true, now: noon }); undo(); const s = c.shops.filter((q) => !q.wall); assert.equal(s.length, 2); const e = s.find((q) => !q.text); assert.ok(e && !e.lit && e.shut === 2);
+});
+test('shops shut by night and not by day; a light picture at night counts as day', () => {
+  assert.ok(open('cafe', 12, 0.5)); assert.ok(!open('fashion', 3, 0.5)); assert.equal(hourOf(undefined, noon), 12.5); assert.equal(hourOf(undefined, night), 2.5); assert.equal(hourOf(0, night), 13); assert.ok(hourOf(1, noon) > 18);
+  const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down');
+});
+test('December: wreaths and lights from the first to the sixth of January', () => {
+  for (const [d, y] of [['2026-11-30T17:00:00Z', 0], ['2026-12-01T06:00:00Z', 1], ['2026-12-24T17:00:00Z', 1], ['2027-01-06T17:00:00Z', 1], ['2027-01-07T17:00:00Z', 0], ['2026-06-10T16:00:00Z', 0]]) assert.equal(festive(new Date(d)), !!y, d);
+  const L = Array.from({ length: 24 }, (_, i) => house({ type: T('ITL'), bin: 4000300 + i * 11, floors: 4, H: 14, shops: 0, flags: 0, rise: 1.6, rings: [box(20 + i * 7.4, 20, 7, 16)] })), n = (now) => buildChunk(L, { near: true, now }).inst.length / 16; assert.ok(n(xmas) > n(noon) - 40, 'decoration'); assert.deepEqual(buildChunk(L, { near: true, now: noon }).inst, buildChunk(L, { near: true, now: noon }).inst);
+});
+test('stoops leave 2.2 m of the sidewalk, on narrow ones they turn along the wall', () => {
+  let n = 0, turned = 0; for (const kerb of [3.2, 3.8, 4.5, 6]) for (let i = 0; i < 40; i++) { const b = house({ type: T('ITL'), bin: 4100000 + i * 17, floors: 4, H: 14, shops: 0, flags: 0, rise: 1.2 + (i % 5) * 0.22, rings: [box(20, 20, 6.6, 16)] }); b.kerb = kerb; const h = plan(b, 0, 0, 46), w = h.walls.find((q) => q.main); buildChunk([b], { near: true, now: noon }); const o = dress(h, w); if (!o.stoops[0]) continue; n++; const c = buildChunk([b], { near: true, now: noon }).boxes; for (let k = 0; k < c.length; k += 5) assert.ok(c[k + 4] <= Math.max(kerb - 2.2, 0.85) + 0.45, `kerb at ${kerb} m, steps ${c[k + 4].toFixed(2)} m deep`); if (c[3] > 3.4) turned++; }
+  assert.ok(n > 60, `${n} stoops`); assert.ok(turned > 5, `${turned} turned`);
+});
+test('the file of shops belongs to these houses', { skip: !fs.existsSync(file) }, async () => {
+  const openFile = (p) => { const fd = fs.openSync(p); return new PMTiles({ getKey: () => p, getBytes: async (o, l) => { const b = Buffer.alloc(l), n = fs.readSync(fd, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + n) }; } }, undefined, async (b, c) => { if (c < 2) return b; const u = gunzipSync(Buffer.from(b)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); }); }, read = async (f, x, y) => { const r = await f.getZxy(15, x, y); if (!r) return null; let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = new Uint8Array(gunzipSync(u)); return u; };
+  assert.ok(fs.statSync(file).size < 6e6, `${fs.statSync(file).size} bytes`); const names = openFile(file), solids = ['m', 'x'].map((k) => openFile(new URL(`../public/data/map/solids-${k}.pmtiles`, import.meta.url).pathname)); const { toLocal } = await import('../src/geo.js'), { tileAt } = await import('../src/walk/tile.js'); let shops = 0;
+  for (const [lng, lat] of [[-74.0047, 40.7348], [-73.9772, 40.7585], [-73.8912, 40.7466], [-73.9762, 40.6716]]) { const [x, y] = tileAt(...toLocal(lng, lat)); let u = null; for (const f of solids) u ||= await read(f, x, y); const { list } = readSolids(u, SIZE), t = readNames(await read(names, x, y)); assert.equal(t.n, list.length); assert.equal(t.sum, sumOf(list)); assert.equal(t.depth.length, list.length); for (const [id, s] of t.shops) { assert.ok(id < list.length); assert.ok(s.fronts >= 1 && s.names.length + s.vacant <= Math.max(s.fronts, 1) + 0.5, `${s.names.length}+${s.vacant} of ${s.fronts}`); shops += s.names.length; for (const q of s.names) { assert.ok(q.text && q.text.length <= 30, q.text); assert.ok(!ADULT.test(q.text) && !/ARAMARK|SODEXO|CAFETERIA/i.test(q.text), q.text); } } }
+  assert.ok(shops > 800, `${shops} real names in four squares`);
+});
+
