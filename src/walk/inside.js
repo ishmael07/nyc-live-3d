@@ -39,11 +39,11 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     collide(q, r) { const h = S.hall, p = { l: q[0] - h.X, s: q[1] - h.Y }, s0 = p.s; let hit = false; for (let k = 0; k < 2; k++) for (const b of h.boxes) hit = out4(p, b[0], b[1], b[2], b[3], Math.min(r, 0.27)) || hit;
       if (Math.abs(s0) < 0.95 && Math.abs(p.s - s0) > 1e-5) { const d = h.gates.reduce((a, g) => (Math.abs(g - p.l) < Math.abs(a) ? g - p.l : a), 9); if (Math.abs(d) < 0.56) p.l += Math.sign(d) * Math.min(Math.abs(d), 0.022); } // walked into the front of a turnstile: over to the way through beside it
       p.s = clamp(p.s, h.S0 - 4.4, h.S1 + 4.4); q[0] = p.l + h.X; q[1] = p.s + h.Y; return hit; },
-    clear(ax, ay, bx, by) { const h = S.hall; let f = 1; for (const b of h.boxes) if (!b[4]) f = Math.min(f, cut(ax - h.X, ay - h.Y, bx - h.X, by - h.Y, b[0], b[1], b[2], b[3])); return f; },
+    clear(ax, ay, bx, by) { const h = S.hall, s = ay - h.Y, t = by - h.Y, lo = h.S0 + 0.35, hi = h.S1 - 0.35; let f = 1; if (s > lo && t < lo) f = (s - lo) / (s - t); else if (s < hi && t > hi) f = (hi - s) / (t - s); /* who is in the hall is seen from the hall, not through the beam over its door */ for (const b of h.boxes) if (!b[4]) f = Math.min(f, cut(ax - h.X, ay - h.Y, bx - h.X, by - h.Y, b[0], b[1], b[2], b[3])); return f; },
   };
   function hall(id, { at = 'street', x, y, door, from, dir } = {}) {
     leave(); const h = hallOf(id), s = net.stops[id]; h.X = x ?? s.x; h.Y = y ?? s.y; h.group.position.set(h.X, h.Y, HALL_Z); h.group.visible = true; S = { kind: 'hall', hall: h, id, door, side: 1 }; tunnel.hide(); struct.setRide(false); walk.hall = true; setIn(true);
-    let l = 0, q = h.S0 + 0.9, a = Math.PI / 2; if (at === 'platform') { const d = h.downs.find((k) => k.both || k.dir === dir) || h.downs[0]; l = d.l; q = h.S1 - 0.9; a = -Math.PI / 2; } else if (at === 'way') { const w = h.ways.find((k) => k.id === from) || h.ways[0]; if (w) { l = w.trigger - w.sd * 1.6; q = w.s; a = w.sd > 0 ? Math.PI : 0; } }
+    let l = 0, q = h.S0 + 3.1, a = Math.PI / 2; if (at === 'platform') { const d = h.downs.find((k) => k.both || k.dir === dir) || h.downs[0]; l = d.l; q = h.S1 - 3.1; a = -Math.PI / 2; } else if (at === 'way') { const w = h.ways.find((k) => k.id === from) || h.ways[0]; if (w) { l = w.trigger - w.sd * 1.6; q = w.s; a = w.sd > 0 ? Math.PI : 0; } }
     S.side = Math.sign(q) || 1; me.place(h.X + l, h.Y + q, HALL_Z + h.floor, a); walk.place = { kind: 'station', id, title: nice(s.n), sub: 'Station hall' };
   }
   function inHall() {
