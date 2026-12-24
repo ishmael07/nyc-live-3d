@@ -9,7 +9,7 @@ export const KINDS = {
   moped: { name: 'moped', axle: [-0.66, 0.62], r: 0.215, mass: 190, legs: 0, burst: 0, push: 0, motor: 620, watt: 5200, cut: 17.5, drag: 0.36, roll: 0.016, lean: 0.56, brake: 6.6, len: 1.85, w: 0.68, gear: 0, hop: 0 },
 };
 /** A new one. h: heading in radians. */
-export function cycle(kind, x, y, h, o = {}) { return { kind, x, y, z: 0.15, h, v: 0, vz: 0, lean: 0.12, tip: 0, steer: 0, turn: Math.PI * 1.5, roll: 0, up: 0, down: 1, hop: 0, air: 0, grounded: true, slip: 0, side: 0, kick: 0, breath: 1, brake: 0, pedal: 0, bell: 0, jolt: 0, fallen: 0, len: KINDS[kind].len, w: KINDS[kind].w, owned: false, ...o }; }
+export function cycle(kind, x, y, h, o = {}) { return { kind, x, y, z: 0.15, h, v: 0, vz: 0, lean: 0, tip: 0, steer: 0, turn: Math.PI * 1.5, roll: 0, up: 0, down: 1, hop: 0, air: 0, grounded: true, slip: 0, side: 0, kick: 0, breath: 1, brake: 0, pedal: 0, bell: 0, jolt: 0, fallen: 0, len: KINDS[kind].len, w: KINDS[kind].w, owned: false, ...o }; }
 /** What the ground does to a tyre: grip (1 = dry asphalt) and how much it holds back. */
 export function ground(what, wet = 0, white = 0) { const g = what === 'grass' ? [0.62, 4.2] : what === 'stone' ? [0.8, 1.5] : what === 'steel' ? [0.5, 1] : [0.92, 1]; return { grip: g[0] * (1 - 0.42 * clamp(wet, 0, 1)) * (1 - 0.6 * clamp(white, 0, 1)), roll: g[1] + 2.5 * clamp(white, 0, 1) }; }
 /** One step. i: { x: -1 left .. 1 right, y: -1 brake or back .. 1 go, run: out of the saddle, hop: pressed now, slam: rear brake held }. world: { height(x, y, z), collide(q, r) -> hit, ground: see ground() }.
@@ -22,7 +22,7 @@ export function ride(b, i, dt, world, out = {}) {
   let F = 0; if (wants && b.grounded) {
     if (K.push) F += go * Math.min(K.push * (stand ? 1.25 : 1), ((stand ? K.burst * fresh : K.legs * (i.run ? 1.4 : 1)) + 25) / Math.max(av, 0.6)) * (0.72 + 0.28 * Math.abs(Math.sin(b.turn))); // the dead points of the pedal stroke can be felt
     if (K.motor && av < K.cut + 0.6 && (K.push || b.kind !== 'scooter' || av > 1.1)) F += go * Math.min(K.motor, K.watt / Math.max(av, 0.8)) * clamp((K.cut + 0.6 - av) / 1.2, 0, 1) * (K.push ? clamp(av / 0.8, 0.25, 1) : 1); }
-  if (b.kind === 'scooter') { if (b.kick <= 0 && wants && av < 1.9 && b.grounded) b.kick = 1e-3; if (b.kick > 0) { b.kick += dt / 0.62; if (b.kick > 0.3 && b.kick < 0.72) F += 210; if (b.kick >= 1) b.kick = 0; } } else b.kick = 0;
+  if (b.kind === 'scooter') { if (b.kick <= 0 && wants && av < 1.9 && b.grounded) b.kick = 1e-3; if (b.kick > 0) { b.kick += dt / 0.62; if (b.kick > 0.3 && b.kick < 0.72) F += 340; if (b.kick >= 1) b.kick = 0; } } else b.kick = 0;
   const slope = world.height && b.grounded ? clamp(b.grade || 0, -0.2, 0.2) : 0; let a = F / K.mass - Math.sign(v) * ((K.drag * v * v) / K.mass + (av > 0.05 ? K.roll * T.roll * G : 0)) - G * slope;
   const most = K.brake * Math.min(1, T.grip / 0.92), want = Math.max(stop * (v > 0.05 ? 1 : 0), slam ? 0.75 : 0) * most; b.brake += ((want > 0.1 ? 1 : 0) - b.brake) * damp(12, dt); if (b.grounded && want > 0 && v > 0) a -= want; if (!wants && !stop && av < 0.35 && Math.abs(slope) < 0.03) a -= v * 4;
   const was = b.v; b.v = v + a * dt; if (v > 0 && b.v < 0 && !wants) b.v = 0; if (stop > 0.3 && v <= 0.05 && b.grounded) b.v = Math.max(-0.9, v - 1.6 * dt); // stopped: walk it back

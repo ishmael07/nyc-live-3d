@@ -9,7 +9,9 @@ export function guess(st, hour) { const office = st.y < 2900 && st.y > -4600 && 
 
 /** Looks for a straight piece of kerb with room for a station. W: { kerb(x, y, g), clear(x, y, r): nothing stands within r metres, parks(x, y): do cars park here (1), or not (0) } g: [gx, gy] points at the sidewalk.
  *  st: { x, y } and, for a crossing, `a`: the ways along the street (radians) and `w`: its width; without them the kerb closest to the place. Returns { x, y, h, n, road }: the middle of the row of docks, h towards the sidewalk, how many docks, on the roadway or on the sidewalk; or null. */
-export function site(st, W, { most = 19, least = 7 } = {}) {
+export function site(st, W, o) { const it = search(st, W, o); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+/** The same in small steps, so that no picture has to wait for it. */
+export function* search(st, W, { most = 19, least = 7 } = {}) {
   const g = [0, 0], edge = (x, y, nx, ny, from, to) => { let was = W.kerb(x + nx * from, y + ny * from); if (was > -0.2) return null; for (let e = from + 0.25; e <= to; e += 0.25) { const k = W.kerb(x + nx * e, y + ny * e); if (was < 0 && k >= 0) return e - 0.25 * (k / (k - was || 1)); was = k; } return null; }; let best = null;
   const test = (ux, uy, nx, ny, x, y, from, to, cost) => { // (x, y) lies on the middle of the street, u along it, n across
     for (const n of [most, Math.round((most + least) / 2), least]) {
@@ -21,8 +23,8 @@ export function site(st, W, { most = 19, least = 7 } = {}) {
       } if (best && best.n === n && best.score < cost + 6) break;
     }
   };
-  if (st.a) { const w = st.w || 12; st.a.forEach((a, i) => { const ux = Math.cos(a), uy = Math.sin(a); for (const d of [26, 32, 40, 50, 60]) for (const sd of [1, -1]) { if (best && best.score < i * 2 + d * 0.12) return; test(ux, uy, -uy * sd, ux * sd, st.x + ux * d, st.y + uy * d, Math.max(1, w / 2 - 4), w / 2 + 6, i * 2 + d * 0.12 + (sd > 0 ? 0 : 0.5)); } }); }
-  else { const k = W.kerb(st.x, st.y, g), l = Math.hypot(...g); if (l < 0.05 || Math.abs(k) > 16) return null; const nx = g[0] / l, ny = g[1] / l, x = st.x - nx * (k + 3), y = st.y - ny * (k + 3); for (const t of [0, 3, -3, 6, -6, 10, -10, 15, -15]) { if (best && best.score < Math.abs(t)) break; test(-ny, nx, nx, ny, x - ny * t, y + nx * t, 0.5, 7, Math.abs(t)); } }
+  if (st.a) { const w = st.w || 12; for (let i = 0; i < st.a.length; i++) { const a = st.a[i]; const ux = Math.cos(a), uy = Math.sin(a); for (const d of [26, 32, 40, 50, 60]) for (const sd of [1, -1]) { if (best && best.score < i * 2 + d * 0.12) break; test(ux, uy, -uy * sd, ux * sd, st.x + ux * d, st.y + uy * d, Math.max(1, w / 2 - 4), w / 2 + 6, i * 2 + d * 0.12 + (sd > 0 ? 0 : 0.5)); yield; } } }
+  else { const k = W.kerb(st.x, st.y, g), l = Math.hypot(...g); if (l < 0.05 || Math.abs(k) > 16) return null; const nx = g[0] / l, ny = g[1] / l, x = st.x - nx * (k + 3), y = st.y - ny * (k + 3); for (const t of [0, 3, -3, 6, -6, 10, -10, 15, -15]) { if (best && best.score < Math.abs(t)) break; test(-ny, nx, nx, ny, x - ny * t, y + nx * t, 0.5, 7, Math.abs(t)); yield; } }
   return best;
 }
 /** The places of a station: dock i of n. o: post x, y; bike x, y, h. */
