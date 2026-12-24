@@ -1,13 +1,13 @@
 // The ground as people need it, many times in every frame: how far the kerb is, what stands in the way, where a path or a square is.
 // One record per square of the map, found by number; walls and posts are sorted into cells of four metres. Nothing here makes garbage once a square is known.
 import * as THREE from 'three';
-import { CS, chunkOrigin } from '../tile.js';
+import { CS, chunkOrigin, tileAt } from '../tile.js';
 import { GN, H } from '../build.js';
 import { lost, cutVersion } from '../gfx/cut.js';
 
 const [X0, Y0] = chunkOrigin(0, 0), C = 29, CELL = CS / C, FAT = 0.62, n1 = GN + 1, half = THREE.DataUtils.fromHalfFloat, key = (i, j) => (i & 1023) * 1024 + (j & 1023);
 export function createGround(streets) {
-  const map = new Map(), add = (c) => { api.version++; map.set(key(c.i, c.j), { c, ox: c.ox, oy: c.oy, walls: null, posts: -1, cut: -1, head: new Int32Array(C * C + 1), items: null, spots: null }); }; let last = null;
+  const map = new Map(), add = (c) => { api.version++; map.set(key(c.i, c.j), { c, ox: c.ox, oy: c.oy, walls: null, posts: -1, cut: -1, free: null, head: new Int32Array(C * C + 1), items: null, spots: null }); }; let last = null;
   streets.on.add.push(add); streets.on.drop.push((c) => { const k = key(c.i, c.j), r = map.get(k); if (r?.c !== c) return; map.delete(k); if (last === r) last = null; api.version++; });
   const find = (x, y) => { if (last && x >= last.ox && y >= last.oy && x < last.ox + CS && y < last.oy + CS) return last; const r = map.get(key(Math.floor((x - X0) / CS), Math.floor((y - Y0) / CS))); if (!r || x < r.ox - 1 || x > r.ox + CS + 1 || y < r.oy - 1 || y > r.oy + CS + 1) return null; return (last = r); };
   const cap = (v) => (v < 0 ? 0 : v >= C ? C - 1 : v);
@@ -45,11 +45,22 @@ export function createGround(streets) {
       const r = find(x + c, y + s); if (!r) return 0; const q = cell(r, x + c, y + s), P = r.c.posts; let best = reach, out = 0;
       for (let n = r.head[q], end = r.head[q + 1]; n < end; n++) { const k = r.items[n]; if (k >= 0) continue; const o = -k - 1, dx = P[o] - x, dy = P[o + 1] - y, f = dx * c + dy * s; if (f < 0 || f > best) continue; const l = -dx * s + dy * c, w = P[o + 2] + 0.34 - Math.abs(l); if (w > 0) { best = f; out = l > 0 ? -w : w; } } return out;
     },
+    /** Streets without cars, as at the Stock Exchange or Stone Street: paved ground with no street of the map's network next to it. One mark per point of the grid, 1 where people may walk from wall to wall; null while the network is still loading. */
+    calm(r) {
+      if (r.free) return r.free; const E = []; for (let a = 0; a < 4; a++) { const g = streets.tiles?.get(tileAt(r.ox + (a & 1) * CS, r.oy + (a >> 1) * CS).join('/')); if (!g) return null; if (!E.includes(g)) E.push(g); }
+      const D = r.c.map.image.data, F = new Uint8Array(n1 * n1), near = new Uint8Array(n1 * n1), hard = (q) => half(D[q * 4 + 3]) > 0.5; let any = false;
+      for (const g of E) for (const e of g.edges) { const w = e.w / 2 + 2.4, P = e.pts; for (let k = 0; k + 3 < P.length; k += 2) { const ax = P[k] - r.ox, ay = P[k + 1] - r.oy, dx = P[k + 2] - P[k], dy = P[k + 3] - P[k + 1]; if (Math.max(ax, ax + dx) < -w || Math.min(ax, ax + dx) > CS + w || Math.max(ay, ay + dy) < -w || Math.min(ay, ay + dy) > CS + w) continue; const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / H)), R = Math.ceil(w / H); for (let m = 0; m <= n; m++) { const x = (ax + (dx * m) / n) / H, y = (ay + (dy * m) / n) / H, i0 = Math.max(0, Math.ceil(x - R)), i1 = Math.min(GN, Math.floor(x + R)); for (let j = Math.max(0, Math.ceil(y - R)); j <= Math.min(GN, Math.floor(y + R)); j++) for (let i = i0; i <= i1; i++) if ((i - x) ** 2 + (j - y) ** 2 < (w / H) ** 2) near[j * n1 + i] = 1; } } }
+      const wall = (i, j) => r.c.solid[Math.min(GN - 1, j) * GN + Math.min(GN - 1, i)] > 0; for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) { const q = j * n1 + i; if (hard(q) && !near[q] && !wall(i, j)) { F[q] = 1; any = true; } }
+      if (any) for (let k = 2; k < 8; k++) for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) { const q = j * n1 + i; if (F[q] || near[q] || wall(i, j) || half(D[q * 4 + 2]) > 0.4) continue; const m = k - 1; if ((i && F[q - 1] === m) || (i < GN && F[q + 1] === m) || (j && F[q - n1] === m) || (j < GN && F[q + n1] === m)) F[q] = k; } // from the paving out to the houses, over what is left of the old kerbs
+      for (let q = 0; q < F.length; q++) if (F[q]) F[q] = 1; return (r.free = F);
+    },
+    /** Is this a street without cars? */
+    lane(x, y) { const r = find(x, y); if (!r?.free) return false; const i = Math.round((x - r.ox) / H), j = Math.round((y - r.oy) / H); return i >= 0 && j >= 0 && i <= GN && j <= GN && r.free[j * n1 + i] > 0; },
     /** The places in a square of the map where people stroll away from the streets, 3.6 m apart: path[], open[] as x, y pairs; park when much of it is green. */
     spots(r) {
-      if (r.spots) return r.spots; const path = [], open = []; let green = 0, all = 0; const D = r.c.map.image.data, S = r.c.sdf, F = (i, j, ch) => half(D[(j * n1 + i) * 4 + ch]), park = (i, j) => { let n = 0; for (const [a, b] of [[-9, 0], [9, 0], [0, -9], [0, 9]]) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p <= GN && q <= GN && F(p, q, 2) > 0.5) n++; } return n > 1; };
-      for (let j = 1; j < GN; j += 3) for (let i = 1; i < GN; i += 3) { all++; if (F(i, j, 2) > 0.5) green++; const k = S[j * n1 + i] / 10; if (k < 1 || r.c.solid[Math.min(GN - 1, j) * GN + Math.min(GN - 1, i)] || r.c.wet?.[j * GN + i]) continue; const a = F(i, j, 3), x = r.ox + i * H, y = r.oy + j * H; if (a > 0.5) open.push(x, y); else if (k > 7 && (F(i, j, 1) < 0.1 || (a < -0.5 && park(i, j)))) path.push(x, y); }
-      return (r.spots = { path, open, park: green > all * 0.22 });
+      if (r.spots) return r.spots; const free = api.calm(r), path = [], open = []; let green = 0, all = 0; const D = r.c.map.image.data, S = r.c.sdf, F = (i, j, ch) => half(D[(j * n1 + i) * 4 + ch]), park = (i, j) => { let n = 0; for (const [a, b] of [[-9, 0], [9, 0], [0, -9], [0, 9]]) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p <= GN && q <= GN && F(p, q, 2) > 0.5) n++; } return n > 1; };
+      for (let j = 1; j < GN; j += 3) for (let i = 1; i < GN; i += 3) { all++; if (F(i, j, 2) > 0.5) green++; const k = S[j * n1 + i] / 10; if (free?.[j * n1 + i] && !r.c.solid[Math.min(GN - 1, j) * GN + Math.min(GN - 1, i)] && free[j * n1 + i - 1] && free[j * n1 + i + 1] && free[(j - 1) * n1 + i] && free[(j + 1) * n1 + i]) { open.push(r.ox + i * H, r.oy + j * H); continue; } if (k < 1 || r.c.solid[Math.min(GN - 1, j) * GN + Math.min(GN - 1, i)] || r.c.wet?.[j * GN + i]) continue; const a = F(i, j, 3), x = r.ox + i * H, y = r.oy + j * H; if (a > 0.5) open.push(x, y); else if (k > 7 && (F(i, j, 1) < 0.1 || (a < -0.5 && park(i, j)))) path.push(x, y); }
+      const o = { path, open, park: green > all * 0.22 }; if (free) r.spots = o; return o;
     },
     *all() { yield* map.values(); },
   };
