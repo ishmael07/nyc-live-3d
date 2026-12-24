@@ -1,7 +1,7 @@
 // Numbers shared by the model builders (which also run in a worker, so nothing here may need three.js) and the shaders.
 export const M = {
   PAINT: 0, STEEL: 1, FLUTE: 2, GLASS: 3, HEAD: 4, TAIL: 5, BULLET: 6, SIDESIGN: 7, RPAINT: 8, BUS: 9, DECAL: 10, NUMBER: 11, BAKED: 12, ARCH: 13,
-  DEST: 14, DOORLED: 15, AMBER: 16, BELLOWS: 17, GRILLE: 18, ROOF: 19, RSTEEL: 20, WINDSHIELD: 21, SBSTEXT: 22, FRONT: 23, RDISC: 24,
+  DEST: 14, DOORLED: 15, AMBER: 16, BELLOWS: 17, GRILLE: 18, ROOF: 19, RSTEEL: 20, WINDSHIELD: 21, SBSTEXT: 22, FRONT: 23, RDISC: 24, POSTER: 25,
 };
 // close-up materials
 export const H = {

@@ -5,7 +5,7 @@ import { M } from './ids.js';
 import { H, KIND } from './ids.js';
 import { busModel } from './fleet.js';
 import { layerOf } from './ids.js';
-import { SHAPES, ARTIC, articJoint } from './buses.js';
+import { SHAPES, ARTIC, articJoint, posterPlace, sbsAt } from './buses.js';
 
 const C = { black: rgb('#0b0c0e'), dark: rgb('#1c1e21'), under: rgb('#232528'), roof: rgb('#d9dcdd'), bumper: rgb('#1d1f22'), grey: rgb('#8d9296'), wall: rgb('#c9ccce'), wall2: rgb('#7f868c'), white: rgb('#e8ebec'), rim: rgb('#c2c6c9'), yellow: rgb('#f2c21d'), floor: rgb('#3a3d42'), fold: rgb('#4b4f53'), pad: rgb('#23262a'), stop: rgb('#c8202a'), cab: rgb('#373c42'), cab2: rgb('#4c5259'), steel: rgb('#b4b8bb') };
 const FRONT = [1, 0, 0], REAR = [0, 1, 0], SIDE = [0, 0, 0];
@@ -59,11 +59,12 @@ export function buildHeroBus(id, part = 'front') {
     }
     // reflectors, side turn lamps, access flaps, texts
     b.set(1); for (const q of [0.25, 0.55, 0.85]) { const x = xr + (xf - xr) * q; if (!ax.some((a) => Math.abs(a - x) < archR + 0.12) && !dh.some((d) => x > d.x0 - 0.1 && x < d.x1 + 0.1)) b.box(x - 0.055, x + 0.055, side > 0 ? hw : -hw - 0.012, side > 0 ? hw + 0.012 : -hw, s.skirt + 0.30, s.skirt + 0.345, C.yellow, M.AMBER); }
+    const ad = posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront); if (ad) { const [p, q, za, zb] = ad; b.set(1).box(p, q, side > 0 ? hw : -hw - 0.016, side > 0 ? hw + 0.016 : -hw, za, zb, C.grey, H.GLOSS); b.panel(side, hw + 0.0175, p, q, za, zb, C.white, M.POSTER); }
     if (hasRear) { b.panel(side, hw + 0.004, xr + 0.05, xr + 1.0, s.skirt + 0.30, s.skirt + 0.66, [0, 0, 0], M.GRILLE); }
     if (hasFront) {
       const xl = right ? (drs[0]?.x0 ?? xf) - 0.45 : xf - 0.55, zl = coach ? 1.55 : band0 - 0.36, free = !ax.some((a) => Math.abs(a - xl) < archR + 0.16); b.panel(side, hw + 0.004, xl - 0.15, xl + 0.15, free ? zl - 0.02 : band1 + 0.03, free ? zl + 0.28 : band1 + 0.33 > s.h - 0.42 ? s.h - 0.43 : band1 + 0.33, decal('mta'), M.DECAL);
       if (right && drs[0]) { const x1 = drs[0].x0 - 0.12; b.panel(side, hw - 0.022, x1 - 1.22, x1, s.top - 0.27, s.top - 0.05, C.black, M.DEST); b.box(x1 - 1.25, x1 + 0.03, -(hw - 0.026), -(hw - 0.12), s.top - 0.30, s.top - 0.02, C.black, H.PLASTIC); }
-      sideDigits(b, side, hw + 0.004, xf - (right ? 2.9 : 0.9), band1 + 0.05, 0.13, 4, C.black, 1); const xs = at(4.6 * k); b.panel(side, hw + 0.004, xs - 0.18, xs + 0.18, band0 - 0.42, band0 - 0.06, decal('sbs'), M.SBSTEXT);
+      sideDigits(b, side, hw + 0.004, xf - (right ? 2.9 : 0.9), band1 + 0.05, 0.13, 4, C.black, 1); const xs = sbsAt(side, k, at); b.panel(side, hw + 0.004, xs - 0.18, xs + 0.18, band0 - 0.42, band0 - 0.06, decal('sbs'), M.SBSTEXT);
     }
   }
   // ---------------------------------------------------------------- roof, bottom, joint

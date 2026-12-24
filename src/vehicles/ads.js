@@ -26,9 +26,18 @@ const ART = [
   (g) => { fill(g, '#c7492e'); word(g, 'POETRY', 26, 40, 22, '#ffd9c9', 700); lines(g, ['The doors fold shut.', 'A stranger lifts his eyes,', 'and we are all, for one stop,', 'from the same town.'], 26, 88, 31, '#fff', 400, S, 1.22); word(g, 'Written for this line', 26, 232, 18, '#ffd9c9', 500); },
 ];
 let tex = null;
+/** The same picture for the simpler models: empty (and then not drawn) until a close-up one has asked for it. */
+export const ADS_U = { value: null };
+/** The poster on the flank of a bus, q = 0..1 from its lower left corner as one reads it. Notices for riders stay inside: only these eight go on the street, which one follows from the number of the bus. */
+export const POSTER_GLSL = /* glsl */`
+vec4 poster(vec2 q, float side, float no) {
+  float r = fract(sin((mod(no, 977.0) + side * 41.0) * 91.3458) * 47453.5453) * 7.999, i = r < 4.0 ? (r < 1.0 ? 1.0 : r < 2.0 ? 2.0 : r < 3.0 ? 3.0 : 5.0) : (r < 5.0 ? 6.0 : r < 6.0 ? 7.0 : r < 7.0 ? 10.0 : 14.0);
+  vec2 a = vec2(q.x, 1.0 - q.y), k = vec2(0.980, 0.945), t = (a - 0.5) / k + 0.5, sc = vec2(0.25) / k; vec4 b = textureGrad(uAds, (vec2(mod(i, 4.0), floor(i / 4.0)) + clamp(t, 0.006, 0.994)) * 0.25, dFdx(a) * sc, dFdy(a) * sc);
+  float e = max(abs(t.x - 0.5), abs(t.y - 0.5)); return vec4(mix(b.rgb * b.rgb, vec3(0.34), smoothstep(0.497, 0.503, e)), b.a); }
+`;
 export function adsTexture() {
   if (tex) return tex; if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = W * 4; c.height = H * 4; const g = c.getContext('2d'); ART.forEach((draw, i) => { g.save(); g.translate((i % 4) * W, Math.floor(i / 4) * H); g.beginPath(); g.rect(0, 0, W, H); g.clip(); draw(g); g.restore(); });
-  tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; return tex;
+  tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; ADS_U.value = tex; return tex;
 }
 export const ADS = ART.length;

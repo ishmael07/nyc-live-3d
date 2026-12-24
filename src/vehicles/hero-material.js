@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { M, H, KIND, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
 import { requestModel } from './models.js';
-import { adsTexture } from './ads.js';
+import { adsTexture, POSTER_GLSL } from './ads.js';
+import { TAME_GLSL } from './material.js';
 
 export { H, KIND };
 
@@ -135,7 +136,7 @@ vec3 busPaint(vec3 p, vec3 n) {
   sb = mix(sb, wht, smoothstep(e, -e, abs(p.z - wv) - 0.055 - 0.05 * sin(x * 0.8))); sb = mix(sb, lin(vec3(0.10, 0.36, 0.72)), smoothstep(e, -e, p.z - wv2));
   return mix(c, sb, sbs * smoothstep(e, -e, p.z - 1.36) * side);
 }
-${FRONT_GLSL}
+${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}
 #ifdef GLASS
 #ifndef LITE
 uniform vec4 uFolk[48]; uniform int uFolkN; // the places: where, seated
@@ -198,7 +199,8 @@ void main() {
   vec3 col = lin(vCol.rgb), emit = vec3(0.0); float metal = 0.0, ro = 0.55, aniso = 0.0, spec = 0.04, ao = vX.x, dirtK = 0.35, groove = 0.0;
   vec4 nzA = texture2D(uNoise, vec2(vL.x + vL.y * 0.7, vL.z) * 0.23), nzB = texture2D(uNoise, vec2((vL.x + vL.y) * 0.9, vL.z * 0.13)), nzC = texture2D(uNoise, vec2((vL.x + vL.y) * 0.35, vL.z * 5.0));
   vec3 fwd = vF.xyz, up = vec3(0.0, 0.0, 1.0);
-  bool inside = abs(vL.y) < uIn.x + 0.022 && vL.z > uIn.y - 0.012 && vL.z < uIn.z + 0.012 && vL.x > uXin.x && vL.x < uIn.w && !(m == ${M.BUS});
+  bool inside = abs(vL.y) < uIn.x + 0.022 && vL.z > uIn.y - 0.012 && vL.z < uIn.z + 0.012 && vL.x > uXin.x && vL.x < uIn.w && !(m == ${M.BUS} || (uBus > 0.5 && (m == ${H.CAST} || kind == ${KIND.WHEEL} || kind == ${KIND.STEER}))); // wheels and their arches reach into the box of the cabin, its light does not reach them
+  if (uBus > 0.5 && inside && (m == ${H.LINER} || m == ${H.PLASTIC}) && abs(vL.y) > uIn.x - 0.005 && vL.z < 1.12 && sign(vL.y) * dot(V, vec3(-fwd.y, fwd.x, 0.0)) > 0.0) { inside = false; col = vec3(0.018); } // the back of the lining, seen through the arch of a wheel
   float lampOn = mix(0.34, 1.0, Night) * (uBus > 0.5 ? mix(1.0, 0.14, smoothstep(uXin.y - 1.3, uXin.y + 0.5, vL.x)) : 1.0), ends = max(bit(1.0), bit(2.0));
   float side = step(0.7, abs(dot(n, vec3(-fwd.y, fwd.x, 0.0))));
   if (m == ${M.STEEL} || m == ${M.RSTEEL} || m == ${M.FLUTE} || m == ${H.DOOR}) {
@@ -297,6 +299,7 @@ void main() {
   }
   else if (m == ${H.DISC}) { float d = length(uv) - hs.x; if (d > 0.0) discard; vec2 q = uv / hs.x; float tx = step(-0.62, q.x) * step(q.x, 0.55 - 0.35 * step(q.y, -0.33)) * step(0.35, fract(q.x * 7.0 + 0.2)) * (step(abs(q.y + 0.20), 0.07) + step(abs(q.y + 0.45), 0.07)); col = mix(vCol.rgb, lin(vec3(0.12, 0.2, 0.42)), min(tx, 1.0) * 0.75); ro = 0.3; }
   else if (m == ${M.DECAL}) { vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vCol.g > 0.5 ? lin(vec3(vCol.b)) : b.rgb; ro = 0.3; }
+  else if (m == ${M.POSTER}) { col = poster(uv / hs * 0.5 + 0.5, step(0.0, vL.y) + 2.0 * step(vL.x, 0.0), vD.z).rgb; ro = 0.30; dirtK = 0.35; }
   else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
   else if (m == ${M.NUMBER}) { if (vD.z < 0.5) discard; float i = floor(uv.x), dv = pow(10.0, hs.x - 1.0 - i); if (vD.z < dv) discard; float dg = floor(mod(floor(vD.z / dv + 0.001), 10.0)); vec4 b = textureLod(uBullets, vec3((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y, ${DIGIT0}.0 + dg), max(0.0, log2(fwidth(uv.y) * 128.0) - 0.6)); if (b.a < 0.42) discard; if (uBus > 0.5 && hs.y > 0.5) col = mix(vec3(0.02), vec3(0.9), 1.0 - mod(vD.w, 2.0)); }
   else if (m == ${M.DOORLED}) { col = vec3(0.5); float o = vL.y < 0.0 ? vE.x : vE.y; emit = mix(vec3(0.75, 0.85, 1.0) * (0.10 + 0.4 * Night), vec3(0.25, 1.0, 0.35) * 1.3, step(0.02, o)); dirtK = 0.0; }
@@ -327,7 +330,8 @@ void main() {
   if (inside) { // lit by the ceiling strips, plus some daylight through the windows
     float hz = (vL.z - uIn.y) / (uIn.z - uIn.y), a = abs(vL.y); vec3 toLamp = normalize(vec3(0.0, sign(vL.y + 1e-4) * uIn.x * 0.5 - vL.y, max(uIn.z - vL.z, 0.05))); vec3 nl = vec3(dot(n, fwd), dot(n, vec3(-fwd.y, fwd.x, 0.0)), n.z);
     float e = 0.42 + 0.72 * max(dot(nl, toLamp), 0.0);
-    if (uBus > 0.5) { e = 0.34 + 0.08 * nl.z + 0.30 * exp(-7.0 * abs(a - uIn.x + 0.34)) * step(0.9, hz); for (int i = 0; i < 2; i++) { vec2 D = vec2((i == 0 ? 0.34 - uIn.x : uIn.x - 0.34) - vL.y, uIn.z + 0.02 - vL.z); float l = length(D); e += 0.66 * max(dot(nl.yz, D / l) + 0.06, 0.0) / (l + 0.30); } } // two long rows of tubes: their light fades with the distance e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (uBus < 0.5 && m == ${H.LINER} && hz > 0.93) e *= 1.35;
+    if (uBus > 0.5) { e = 0.34 + 0.08 * nl.z + 0.30 * exp(-7.0 * abs(a - uIn.x + 0.34)) * step(0.9, hz); for (int i = 0; i < 2; i++) { vec2 D = vec2((i == 0 ? 0.34 - uIn.x : uIn.x - 0.34) - vL.y, uIn.z + 0.02 - vL.z); float l = length(D); e += 0.66 * max(dot(nl.yz, D / l) + 0.06, 0.0) / (l + 0.30); } } /* two long rows of tubes: their light fades with the distance */
+    else { e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (m == ${H.LINER} && hz > 0.93) e *= 1.35; }
     if (uBus > 0.5 && vL.x > uXin.y) Sky = mix(Sky, Sky * 2.6, 1.0 - Night); vec3 day = Sky * (0.14 + 0.18 * max(-sign(vL.y) * nl.y, 0.0)) * (1.0 - Tun);
     vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * (2.05 + 1.5 * uBus * Night) * e * ao + day * ao + Sun * ndl);
     vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
@@ -339,6 +343,9 @@ void main() {
       for (int i = 0; i < 2; i++) { float t = (float(i) - 0.5) * 0.62 * aniso + (nzC.r - 0.5) * 0.12; e += envSoft(reflect(-V, normalize(n + B * t)), ro); } e *= 0.5;
       if (bit(64.0) > 0.5) e += vec3(1.0, 0.97, 0.90) * (0.34 * exp(-pow((R.z - 0.42) / 0.60, 2.0)) + 0.10 * smoothstep(0.2, -0.6, R.z)) * (0.62 + 0.5 * tl) * smoothstep(0.0, 0.5, vL.z - uBelly + 0.25);
     } else if (ro > 0.13) e = envSoft(R, ro); else e = mix(envSoft(R, ro), envMap(R, ro + 0.03), 0.45);
+    #ifdef WALK
+      if (uUnder < 0.5 && Tun < 0.5 && (metal < 0.5 || m == ${H.RIM})) e = mix(tame(e, dot(amb, vec3(0.3, 0.6, 0.1)) * 0.318), e, m == ${H.RIM} ? 0.35 : metal * 2.0);
+    #endif
     float occ = ao * mix(1.0, ao, 0.5); vec3 F0 = mix(vec3(spec), col, metal), F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
     vec3 B2 = normalize(cross(n, gr) + 1e-5); float ax = mix(ro * ro + 0.02, 0.085, aniso), ay = mix(ro * ro + 0.02, 0.34, aniso), th = dot(h, gr) / ax, bh = dot(h, B2) / ay;
     float D = exp(-(th * th + bh * bh) / (nh * nh)) / (4.0 * PI * ax * ay * 0.6 + 0.02); if (aniso < 0.01) { float q = (1.0 - nh * nh) / (nh * nh * ax * ax); D = exp(-min(q, 40.0)) / (2.4 * PI * ax * ax + 0.02); }
