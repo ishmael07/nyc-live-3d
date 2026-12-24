@@ -224,7 +224,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     U.uOpacity.value = opacity;
     if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
     U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
-    U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night);
+    if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity, env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night); // on foot the weather sets how far one sees
     ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
     if (frame % 600 === 1) { const S = U.uSeason.value, was = S.x; S.copy(seasonOf(season, ctx.now)); if (S.x !== was) treesMoved = true; }
     U.uGrow.value = smooth(14.6, 15.4, zoom);

@@ -120,7 +120,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     let set = heroes.get(id); if (!set) heroes.set(id, (set = [null, null])); let h = set[first ? 0 : 1];
     if (!h) {
       h = set[first ? 0 : 1] = { body: null, used: frame, set, i: first ? 0 : 1 }; const part = bus ? (first ? 'front' : 'rear') : first ? 'cab' : 'mid';
-      requestModel(bus ? 'heroBus' : 'heroCar', id, part).then((m) => jobs.push(() => { h.body = new HeroBody(bus ? heroBus(shared, id, part, m, Q.lite) : heroTrain(shared, id, m, Q.lite), group); h.used = frame; heroList.push(h); })).catch(() => {});
+      requestModel(bus ? 'heroBus' : 'heroCar', id, part).then((m) => jobs.push(() => { h.body = new HeroBody(bus ? heroBus(shared, id, part, m, Q.lite) : heroTrain(shared, id, m, Q.lite), group); h.body.folk = m.info.folk; h.used = frame; heroList.push(h); })).catch(() => {});
     }
     h.used = frame; return can.hero ? h.body : null;
   }
@@ -211,6 +211,8 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     body.get(l === NEAR ? 0 : 1, tmpI[11] > 0.02).add(tmpI);
   }
 
+  // on foot the walk mode puts its own people on the seats of close vehicles; the simple ones are left out then (flag 128)
+  let folk = null; const aboard = (st, i, hero, key, driver) => { const a = tmpI; if (!folk || !hero || st.lvl[i] !== HERO || st.fade[i] < 1 || S > 1.01 || a[0] * a[0] + a[1] * a[1] > folk.r * folk.r || Math.abs(a[2]) > 7) return 0; folk.fill(key, hero.folk, a[0] + eye.x, a[1] + eye.y, a[2] + eye.z, a[4], a[5], a[6], driver); return 128; };
   function drawTrain(t, ti) {
     const cars = t.cars, n = cars ? Math.min(CARS, cars.length) : 0; if (!n) return;
     // whole train first
@@ -232,7 +234,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
       if (p.flip) { c = -c; s = -s; sp = -sp; }
       fill(x, y, z, c, s, sp, col, ug, layer, close ? text.get(st.txt) : 0, close ? st.num + i : 0, 0);
       const right = (t.doorSide !== 'L') === !p.flip, m = p.flip ? -st.d : st.d;
-      emit(st, i, p.cab ? k.A : k.B, hero, hi + (first && lampsOn ? 1 : 0) + (last ? 2 : 0), right ? st.open : 0, right ? 0 : st.open, (m / RW) % 6.2831853, m % 1200);
+      emit(st, i, p.cab ? k.A : k.B, hero, hi + (first && lampsOn ? 1 : 0) + (last ? 2 : 0) + aboard(st, i, hero, `${t.id}/${i}`, first), right ? st.open : 0, right ? 0 : st.open, (m / RW) % 6.2831853, m % 1200);
     }
   }
   function drawBus(b, bi) {
@@ -246,10 +248,10 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const fl = (highlight !== null && b.id === highlight ? 4 : 0) + (b.headlightsOn === false ? 0 : 1) + q.rack, ang = (st.d / RB) % 6.2831853, run = st.d % 1200; stats.buses++;
     record(x, y, z, c, s, k.half * S, 1.3 * S, 3.2 * S, -1 - bi, 0);
     lamps(x, y, z, c, s, k.half, 0.8, 0.9, ug, ppm, 0, false);
-    fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2), st.open, st.steer, ang, run);
+    fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2) + aboard(st, 0, hero, `${b.id}/f`, true), st.open, st.steer, ang, run);
     if (k.artic) {
       const h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
-      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2, st.open, st.bend, ang, run);
+      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2 + aboard(st, 0, heroR, `${b.id}/r`, false), st.open, st.bend, ang, run);
       lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1, false);
       if (px > 12) { const fr = k.half - k.j; blob.add(x + c * (k.half - fr / 2) * S, y + s * (k.half - fr / 2) * S, z, c, s, fr * S, 2.6 * S, 0.7); blob.add(xj - c2 * lr * 0.5 * S, yj - s2 * lr * 0.5 * S, z, c2, s2, lr * S, 2.6 * S, 0.7); }
     } else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1, false); if (px > 12) blob.add(x, y, z, c, s, k.m.len * S, 2.6 * S, 0.7); }
@@ -307,6 +309,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const id = recId[best * 2]; return id < 0 ? { kind: 'bus', id: buses[-1 - id]?.id, carIndex: 0 } : { kind: 'train', id: trains[id]?.id, carIndex: recId[best * 2 + 1] };
   }
   return {
+    /** folk: { r, fill(key, places, x, y, z, cos, sin, sinPitch, driver) } or null */ setFolk(f) { folk = f; },
     group, update, pick, stats,
     setTrains(l) { trains = l ?? []; }, setBuses(l) { buses = l ?? []; }, setHighlight(id) { highlight = id ?? null; },
     setQuality(q) { const n = QUALITY[q]; if (n) { Q = { ...n, tex: Q.tex, text: Q.text, lite: Q.lite }; nearPx = Q.near; } },

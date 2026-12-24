@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { N } from './rig.js';
 import { shade } from '../shade.js';
 
-export const COLS = 8, WIDTH = N * 3;
+export const COLS = 9, WIDTH = N * 3;
 export const boneTexture = (rows, data = new Float32Array(WIDTH * rows * 4)) => { const t = new THREE.DataTexture(data, WIDTH, rows, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
 /** One row per outfit: skin, hair, top, bottom, shoe, sole, extra, shirt. The fourth number tells the shader what kind it is. */
-export const colourTexture = (rows) => { const d = new Float32Array(COLS * rows.length * 4), c = new THREE.Color(); rows.forEach((r, i) => r.forEach((q, j) => { c.set(q[0]); d.set([c.r, c.g, c.b, q[1] || 0], (i * COLS + j) * 4); })); const t = new THREE.DataTexture(d, COLS, rows.length, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+export const colourTexture = (rows) => { const d = new Float32Array(COLS * rows.length * 4), c = new THREE.Color(); rows.forEach((r, i) => [...r.slice(0, 8), ['#0a0b0d', 9]].forEach((q, j) => { c.set(q[0]); d.set([c.r, c.g, c.b, q[1] || 0], (i * COLS + j) * 4); })); const t = new THREE.DataTexture(d, COLS, rows.length, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
 
 const MOVE = /* glsl */ `
-attribute vec4 aBone, aWeight; attribute float aMat, aAo; attribute vec4 aAnim; attribute vec4 aBody; // aAnim: row a, row b, blend, outfit. aBody: height, width, -, -
+attribute vec4 aBone, aWeight; attribute float aMat, aAo; attribute vec4 aAnim; attribute vec4 aBody; // aAnim: row a, row b, blend, outfit. aBody: height, width, phone in hand, -
 uniform highp sampler2D uBones, uCols; mat4 boneRow(float b,float r){ int i=int(b+.5)*3,j=int(r+.5); return transpose(mat4(texelFetch(uBones,ivec2(i,j),0),texelFetch(uBones,ivec2(i+1,j),0),texelFetch(uBones,ivec2(i+2,j),0),vec4(0.,0.,0.,1.))); }
 mat4 pose4(float r){ return boneRow(aBone.x,r)*aWeight.x+boneRow(aBone.y,r)*aWeight.y+boneRow(aBone.z,r)*aWeight.z+boneRow(aBone.w,r)*aWeight.w; }
 mat4 poseNow(){ mat4 m=pose4(aAnim.x); if(aAnim.z>.004) m=m*(1.-aAnim.z)+pose4(aAnim.y)*aAnim.z; return m; }
@@ -41,13 +41,13 @@ uniform float uNoHead; vec3 paint(){ vec3 c=vCol.rgb,p=vRest; if(uNoHead>.5&&p.z
     else c*=.96+.08*n3(p*900.)*d;
     if((m==2)&&k>5.5){ float zip=smoothstep(.0035,.0022,abs(p.y))*step(.03,p.x); c=mix(c,vec3(.05),zip*.7); }
     if(m==2&&k>3.5&&k<4.5){ float s=abs(p.y-.022-(1.18-p.z)*0.); float bt=0.; for(int i=0;i<4;i++){ bt=max(bt,smoothstep(.0125,.0105,length(vec2(p.y+.006,p.z-(.80+float(i)*.115))))); } if(p.x>.05){ c*=1.-.45*smoothstep(.0035,.001,abs(p.y-.026)); c=mix(c,vec3(.012),bt); gRough=mix(gRough,.35,bt); } }
-    if(m==5) gRough=.7; gSheen=leather?0.:.18; }
+    if(m==5) gRough=.7; if(m==8) gRough=.12; gSheen=leather?0.:.18; }
   return c; }`;
 
 /** bones: a bone texture, cols: a colour texture. Returns { mat, depth } */
 export function personMaterial(bones, cols, { fine = true } = {}) {
   const U = { uBones: { value: bones }, uCols: { value: cols }, uNoHead: { value: 0 } }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
-  const move = (v) => v.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'mat4 pM=poseNow(); vec3 transformed=bodySize((pM*vec4(position,1.)).xyz);');
+  const move = (v) => v.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'mat4 pM=poseNow(); vec3 transformed=bodySize((pM*vec4(position,1.)).xyz); if(aMat>7.5&&aBody.z<.5) transformed=vec3(0.,0.,1.);');
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = move(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vRest; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mat3(poseNow())*normal);').replace('#include <fog_vertex>', '#include <fog_vertex>\n vRest=position; vMat=aMat; vAo=aAo; { int o=int(aAnim.w+.5); vCol=texelFetch(uCols,ivec2(int(aMat+.5),o),0); vHairCol=texelFetch(uCols,ivec2(1,o),0).rgb; vSeed=float(o)*.137+.31; }');

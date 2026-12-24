@@ -22,10 +22,10 @@ void main() {
   vec3 p = position, n = normal; int k = int(aX.y + 0.5); float hide = 0.0;
   if (k == 1) { float o = p.y < 0.0 ? iE.x : iE.y; p.x += sign(p.x - aX.z) * o * aX.w * 0.955; }
   else if (k == 2) { mat2 r = rot(-iE.z); p.xz = r * (p.xz - aX.zw) + aX.zw; n.xz = r * n.xz; }
-  else if (k == 3) { hide = step(0.62, h1(aX.z * 7.13 + mod(floor(iD.z), 977.0) * 0.317 + iD.w * 3.0)); }
+  else if (k == 3) { hide = max(step(0.62, h1(aX.z * 7.13 + mod(floor(iD.z), 977.0) * 0.317 + iD.w * 3.0)), mod(floor((iB.w + 0.01) / 128.0), 2.0)); }
   else if (k == 4) { mat2 r = rot(aX.w * iE.x * 1.45); vec2 h = vec2(aX.z, -(uDim.x - 0.05)); p.xy = r * (p.xy - h) + h; n.xy = r * n.xy; }
   else if (k == 5) { float t = aX.z, d = p.x; mat2 r = rot(iE.y * t); vec2 mid = d > 0.0 ? rot(iE.y) * vec2(d, 0.0) : vec2(d, 0.0); p.xy = mid + r * vec2(0.0, p.y); n.xy = r * n.xy; }
-  else if (k == 6) { hide = 1.0 - mod(floor(iB.w + 0.01), 2.0); }
+  else if (k == 6) { hide = max(1.0 - mod(floor(iB.w + 0.01), 2.0), mod(floor((iB.w + 0.01) / 128.0), 2.0)); }
   else if (k == 7) { mat2 r = rot(-iE.z), q = rot(iE.y); p.xz = r * (p.xz - aX.zw) + aX.zw; n.xz = r * n.xz; vec2 h = vec2(aX.z, sign(p.y) * (uDim.x - 0.16)); p.xy = q * (p.xy - h) + h; n.xy = q * n.xy; }
   else if (k == 8) { hide = 1.0 - mod(floor((iB.w + 0.01) / 32.0), 2.0); }
   vec3 w = R * (p * iA.w) + iA.xyz;

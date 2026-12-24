@@ -93,7 +93,7 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     }
     for (let s = Math.ceil(s0 / 5) * 5; s < s1; s += 5) { const f = { ...near(s), ...at(s) }; if (true) continue; const U = false; if (!U && Math.abs(s - path.at[f.st]) > 50) continue; for (const l of f.isl ? [-2.9, -f.g + 2.9] : f.n ? [2.6, 5.4, -f.g - 2.6, -f.g - 5.4] : [2.6, 5.4]) lamp(open.flat, f, l, U ? 4.55 : 4.3, U ? 1.9 : 0.8, 0.12, [1.6, 1.6, 1.5]); }
     path.at.forEach((c, i) => { for (let o = -60; o <= 60; o += 30) { const s = c + o; if (s < s0 || s >= s1) continue; const f = { ...near(s), ...at(s) }; if (true) continue; const T = stationTex(path.ids[i]); for (const l of f.isl ? [-f.g / 2] : f.n ? [4.1, -f.g - 4.1] : [4.1]) board(T.sign, f, l, 3.35, 3.97, Math.min(4, f.isl ? f.g - 4 : 4), true); } });
-    const group = new THREE.Group(), shown = new Set(); group.position.set(...O);
+    const group = new THREE.Group(), shown = new Set(), folk = []; group.position.set(...O); const crowd = (o) => { for (const p of o.meshes.folk) folk.push({ ...p, x: p.x + O[0], y: p.y + O[1], z: p.z + O[2] }); };
     // the stretches below ground
     const sec = (f) => {
       const i = path.near(f.s), q = path.cs[i], raw = f.g, st = f.st; let tr, pl = [], lo, hi; const w = q ? path.blend(f.s, i) : 0;
@@ -103,11 +103,11 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
       lo = Math.min(...tr) - 2.35; hi = Math.max(...tr) + 2.35; for (const p of pl) { if (p.w > 0) hi = p.b; if (p.w < 0) lo = p.a; } const d = Math.min(...path.at.map((x, k) => Math.abs(f.s - x) - (path.cs[k]?.half || HALF)));
       return Object.assign(f, { tr, pl, lo, hi, st, glow: Math.max(0, 1 - Math.max(0, d) / 22) });
     };
-    if (F.some((f) => f.kind !== 'u' && f.st >= 0)) { const o = stations.buildOpen(path, dir, F.map((f) => sec({ ...f, st: f.kind === 'u' ? -1 : f.st })), at); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); }
-    for (let i = 0; i < F.length; ) { if (F[i].kind !== 'u') { i++; continue; } let j = i; while (j < F.length && F[j].kind === 'u') j++; const run = F.slice(i, Math.min(F.length, j + 1)).map(sec); if (run.length > 1) { const o = stations.build(path, dir, run, at); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); } i = j; }
+    if (F.some((f) => f.kind !== 'u' && f.st >= 0)) { const o = stations.buildOpen(path, dir, F.map((f) => sec({ ...f, st: f.kind === 'u' ? -1 : f.st })), at); crowd(o); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); }
+    for (let i = 0; i < F.length; ) { if (F[i].kind !== 'u') { i++; continue; } let j = i; while (j < F.length && F[j].kind === 'u') j++; const run = F.slice(i, Math.min(F.length, j + 1)).map(sec); if (run.length > 1) { const o = stations.build(path, dir, run, at); crowd(o); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); } i = j; }
     for (const [m, q] of buf) { const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute(q.u, 2)); e.setAttribute('color', new THREE.Float32BufferAttribute(q.c, 3)); e.setIndex(q.i); const mesh = new THREE.Mesh(e, m); mesh.frustumCulled = false; group.add(mesh); }
     const secs = F.map((f) => { const q = f.kind === 'u' ? f : sec({ ...f }); return { s: q.s, tr: q.tr, pl: q.pl, lo: q.lo, hi: q.hi, st: q.st, open: f.kind !== 'u' }; });
-    return { group, shown, secs };
+    return { group, shown, secs, folk };
   }
   let tick = 0; const drop = (c) => { const q = chunks.get(c); group.remove(q.group); for (const m of q.group.children) m.geometry.dispose(); chunks.delete(c); };
   return {
@@ -124,6 +124,8 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
       for (const c of want.slice(0, first ? 4 : 1)) { const q = build(path, dir, c * CH, (c + 1) * CH); chunks.set(c, q); group.add(q.group); } if (want.length) { shown = new Set(); for (const q of chunks.values()) for (const id of q.shown) shown.add(id); }
     },
     stations,
+    /** Where people wait on the platforms that are built, stretch by stretch. */
+    get folk() { return [...chunks.values()].map((c) => c.folk); },
     /** The cross-section at distance s of the path that is shown: tracks, platforms, walls, measured to the right of our own track. */
     section(s) { const c = chunks.get(Math.floor(s / CH)); if (!c) return null; const l = c.secs; return l[Math.max(0, Math.min(l.length - 1, Math.round((s - l[0].s) / 2.5)))]; },
     hide() { if (group.visible) { group.visible = false; } },

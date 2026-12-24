@@ -14,7 +14,7 @@ function loft(keys) { const n = keys.length, K = keys.map((q) => [q[0], q[1], q[
 const sa = sin(ARM), ca = cos(ARM), armT = (x, y, z) => (y - SH[1]) * sa - (z - SH[2]) * ca, armN = (x, y, z) => (y - SH[1]) * ca + (z - SH[2]) * sa; // along the arm; outward from it
 
 // ---------------------------------------------------------------- the parts of a person
-export const MAT = { skin: 0, hair: 1, top: 2, bottom: 3, shoe: 4, sole: 5, extra: 6, shirt: 7 };
+export const MAT = { skin: 0, hair: 1, top: 2, bottom: 3, shoe: 4, sole: 5, extra: 6, shirt: 7, phone: 8 };
 /** look: { female, top, bottom, shoes, hair, bag, scarf, wide } → list of parts { mat, sdf(x, y, z), box, skin(x, y, z, w), detail } */
 export function parts(look) {
   const F = !!look.female, g = look.wide || 0, out = [], S = (keys) => loft(keys), sh = F ? 0.935 : 1, mirror = (f) => (x, y, z) => f(x, abs(y), z);
@@ -94,6 +94,8 @@ export function parts(look) {
   const sole = (x, y, z) => { const h = so === 'sneaker' ? 0.030 + 0.008 * ss(0.0, -0.08, x) : boot ? 0.030 : 0.016, heel = so === 'dress' ? 0.012 * ss(0.01, -0.005, x) : 0; const bow = 0.012 * ss(0.12, 0.2, x); return smax(foot(x, y, z, 0.005), abs(z - bow * 0.5 - (h + heel) / 2) - (h + heel - bow * 0.3) / 2, 0.006); };
   const footSkin = (x, y, z, w) => { const s = y > 0 ? 0 : 4, t = ss(0.095, 0.135, x), a = ss(0.10, 0.17, z); w[B.shinL + s] = a; w[B.footL + s] = (1 - a) * (1 - t); w[B.toeL + s] = (1 - a) * t; };
   for (const s of [1, -1]) { const y0 = s > 0 ? 0.03 : -0.18, y1 = s > 0 ? 0.18 : -0.03; out.push({ mat: MAT.shoe, sdf: upper, box: [-0.105, y0, 0.0, 0.215, y1, boot ? 0.25 : 0.13], skin: footSkin, fine: 1.6 }, { mat: MAT.sole, sdf: sole, box: [-0.105, y0, -0.012, 0.215, y1, 0.055], skin: footSkin, fine: 1.8 }); }
+  // ---- a phone in the right hand, drawn only while it is used
+  out.push({ mat: MAT.phone, sdf: (x, y, z) => { const a = -y, t = armT(x, a, z) - A1; return bx(x - SH[0] - 0.004, armN(x, a, z) + 0.024, t - 0.088, 0.037, 0.0052, 0.076, 0.004); }, box: [-0.06, -hp(A1 + 0.18) - 0.02, hz(A1 + 0.18) - 0.01, 0.05, -hp(A1) + 0.06, hz(A1) + 0.02], skin: (x, y, z, w) => { w[B.handR] = 1; }, fine: 1.1 });
   // ---- bags
   if (look.bag === 'backpack') { const deep = 0.112 + q; const f = (x, y, z) => { let d = bx(x + deep + 0.075 + (z - 1.2) * 0.04, y, z - 1.21, 0.068, 0.138, 0.205, 0.050); d = smin(d, bx(x + deep + 0.142, y, z - 1.13, 0.030, 0.105, 0.095, 0.028), 0.014); if (abs(d) < 0.02) d += 0.003 * ss(0.004, 0.001, abs(z - 1.33 + (x + deep) * 0.2)) - 0.0025 * ridge(x * 14, y * 12, z * 14); const a = abs(y) - 0.088, n = bodyD(x, y, z); if (z > 1.10 && z < 1.50) d = min(d, smax(n - 0.012, max(abs(a + (1.46 - z) * -0.06) - 0.022, 1.12 - z, -x - 0.14), 0.006)); return d; }; out.push({ mat: MAT.extra, sdf: f, box: [-0.34, -0.17, 0.98, 0.17, 0.17, 1.52], skin: (x, y, z, w) => { w[B.chest] = ss(1.0, 1.3, z); w[B.spine] = 1 - w[B.chest]; }, fine: 2.6 }); }
   if (look.bag === 'tote') { const f = (x, y, z) => { let d = bx(x + 0.012, y + 0.262 + q, z - 0.93, 0.155, 0.040 + 0.022 * ss(1.02, 0.84, z), 0.135, 0.028) - (abs(y + 0.262) < 0.1 ? 0.004 * noise(x * 14, y * 9, z * 14) : 0); const r = abs(hypot((x + 0.012) / 0.085, (z - 1.06) / 0.40) - 1) * 0.085; d = min(d, max(hypot(max(0, r - 0.004), max(0, abs(y + 0.225 + q + (z - 1.0) * -0.10) - 0.012)) - 0.004, 1.05 - z)); return d; }; out.push({ mat: MAT.extra, sdf: f, box: [-0.20, -0.40, 0.76, 0.18, -0.12, 1.48], skin: (x, y, z, w) => { const c = ss(1.0, 1.4, z); w[B.chest] = c; w[B.pelvis] = 1 - c; }, fine: 2.6 }); }

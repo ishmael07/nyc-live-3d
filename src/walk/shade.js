@@ -30,7 +30,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
     f = f.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       { vec3 wn=inverseTransformDirection(normal,viewMatrix); float cn=uUnder>.5?1.:uCanyon;
         #if defined(RE_IndirectDiffuse)
-          irradiance*=cn; if(uUnder<.5) irradiance+=lampAt(vWpos)*(.45+.55*max(wn.z,0.))*exp(-max(vWpos.z-3.,0.)*.12);
+          irradiance*=cn; if(uUnder<.5) irradiance+=(lampAt(vWpos)+vec3(.05,.048,.055)*uDark)*(.7+.3*max(wn.z,0.))*exp(-max(vWpos.z-3.,0.)*.12);
         #endif
         #if defined(RE_IndirectSpecular)
           radiance*=mix(1.,.55,1.-cn); if(uUnder<.5) radiance+=lampAt(vWpos)*.12;

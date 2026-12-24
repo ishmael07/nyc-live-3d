@@ -47,7 +47,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   function inHall() {
     const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; app.toast(`Tapped in. ${FARE}`); } }
     if (s < h.S0 - 2.2) return go(() => toStreet(S.door)); if (s > h.S1 + 2.2) { const d = h.downs.reduce((a, b) => (Math.abs(b.l - l) < Math.abs(a.l - l) ? b : a)); return go(() => platform(S.id, d.dir)); }
-    for (const w of h.ways) if (l * w.sd > w.trigger * w.sd && Math.abs(s - w.s) < 1.3) { const { X, Y } = h, from = S.id, door = S.door; return go(() => hall(w.id, { at: 'way', from, x: X, y: Y, door })); }
+    for (const w of h.ways) if (l * w.sd > w.trigger * w.sd && Math.abs(s - w.s) < 1.3) { const { X, Y } = h, from = S.id; return go(() => hall(w.id, { at: 'way', from, x: X, y: Y })); }
   }
 
   // ---------------------------------------------------------------- platforms
@@ -132,13 +132,15 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
 
   // ---------------------------------------------------------------- the street again
   function foot(d) { const c = Math.cos(d.h), s = Math.sin(d.h), k = d.k === 0 ? 4 : d.k === 3 ? 1.5 : d.k === 1 ? 2.7 : 1.4; return { x: d.x - c * k, y: d.y - s * k, heading: d.h + Math.PI }; }
-  function exitDoor(id) { const s = net.stops[id], l = nav.trip?.legs.slice(nav.trip.i).find((q) => q.kind === 'walk' && q.exit), same = l && net.stops[l.station]?.c === s.c, tx = same ? l.from?.[0] ?? me.x : me.x, ty = same ? l.from?.[1] ?? me.y : me.y; return doors.of(s.c).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0]; }
+  function exitDoor(id) { const s = net.stops[id], l = nav.trip?.legs.slice(nav.trip.i).find((q) => q.kind === 'walk' && q.exit), same = l && net.stops[l.station]?.c === s.c, at = (same && l.from) || [s.x, s.y], tx = at[0], ty = at[1]; return doors.of(s.c).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0]; }
   function toStreet(d, at) { const id = S?.id, l = nav.trip?.legs[nav.trip.i], e = id && (l?.exit || !d) ? exitDoor(id) : d; leave(); S = null; paid = false; setIn(false); walk.place = street; const p = at || (e ? foot(e) : { x: me.x, y: me.y, heading: me.yaw }); me.place(p.x, p.y, 0.15, p.heading); walk.streets.update(me.x, me.y); }
   function leave() { me.seat = null; if (S?.hall) S.hall.group.visible = false; if (S && S.kind !== 'hall') tunnel.hide(); struct.setRide(false); walk.hall = false; walk.riding = null; gates = []; cars = []; if (S) S.out = null; }
 
   // ---------------------------------------------------------------- every frame
   const api = {
     get world() { return !S ? outdoors : S.kind === 'hall' ? hallWorld : S.kind === 'plat' ? platWorld : vehWorld; }, get state() { return S; }, get gates() { return gates; }, hall, platform, board, boardBus, toStreet, go,
+    /** For the people on the platform: track coordinates, the stairs, and a line to walk along. */
+    track: { frame, place, stairs(s) { const sec = tunnel.section(s), p = sec?.pl.length && stripOf(S, sec); return p ? stairOf(p, S.open) : null; }, walk(s, side) { const sec = tunnel.section(s), p = sec?.pl.length && stripOf(S, sec); return p ? clamp((p.w > 0 ? p.a + 1.25 : p.w < 0 ? p.b - 1.25 : midOf(p)) + side * 0.6, p.a + 0.7, p.b - 0.7) : 0; } },
     /** Before the player moves: vehicles carry whoever is inside. */
     before(dt, now) {
       if (!S) return; if (S.kind === 'plat') { S.tick -= dt; const near = []; gates = []; cars = []; for (const tr of live.trains.values()) { if (!tr._d || !tr.pos || tr.asleep(now) || Math.hypot(tr.pos[0] - me.x, tr.pos[1] - me.y) > 170 || Math.abs(tr.pos[2] - S.z) > 2.5) continue; near.push(tr); }

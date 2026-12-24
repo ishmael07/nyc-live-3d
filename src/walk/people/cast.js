@@ -14,9 +14,9 @@ export const crowd = (month) => (month >= 4 && month <= 8 ? WARM : month === 3 |
 /** The people you can be. */
 export const YOU = [
   { name: 'Jacket', look: M('jacket', 'jeans', 'sneaker', 'swept', { open: 1 }), cols: [['#c08a68', 2], ['#1d120c'], ['#26282d', 0], ['#33465f', 1], ['#dcdcd8'], ['#eeeeea'], ['#333333'], ['#cfd0ce']] },
-  { name: 'Camel coat', look: F('coat', 'leggings', 'boot', 'long', { scarf: 1 }), cols: [['#d6a283', 1], ['#3c2316'], ['#a37f55', 4], ['#1b1c20'], ['#1d1513', 3], ['#121010'], ['#7c2f33'], ['#e2ded6']] },
+  { name: 'Coat', look: F('coat', 'leggings', 'boot', 'long', { scarf: 1 }), cols: [['#d6a283', 1], ['#3c2316'], ['#a37f55', 4], ['#1b1c20'], ['#1d1513', 3], ['#121010'], ['#7c2f33'], ['#e2ded6']] },
   { name: 'Hoodie', look: M('hoodie', 'jeans', 'sneaker', 'curly', { bag: 'backpack' }), cols: [['#6b3f28', 0], ['#0c0908'], ['#5f6a5c', 1], ['#1c212b', 1], ['#9c2b2b'], ['#e8e8e4'], ['#1a1b1e'], ['#cccccc']] },
   { name: 'Puffer', look: F('puffer', 'jeans', 'sneaker', 'bun'), cols: [['#8a5a3c', 1], ['#120c0a'], ['#23304a', 6], ['#25344a', 1], ['#e2e2de'], ['#f0f0ee'], ['#333333'], ['#cccccc']] },
-  { name: 'Suit coat', look: M('coat', 'slacks', 'dress', 'crop', { scarf: 1 }), cols: [['#dcae90', 4], ['#4a2f1c'], ['#20293a', 4], ['#24262b'], ['#141212', 3], ['#0c0b0b'], ['#6e7478'], ['#e6e4df']] },
+  { name: 'Suit', look: M('coat', 'slacks', 'dress', 'crop', { scarf: 1 }), cols: [['#dcae90', 4], ['#4a2f1c'], ['#20293a', 4], ['#24262b'], ['#141212', 3], ['#0c0b0b'], ['#6e7478'], ['#e6e4df']] },
   { name: 'T-shirt', look: F('tee', 'shorts', 'sneaker', 'tail', { neckline: 1 }), cols: [['#b57d5a', 1], ['#24160e'], ['#c7492e', 0], ['#25344a', 1], ['#e2e2de'], ['#f2f2f0'], ['#333333'], ['#cccccc']] },
 ];

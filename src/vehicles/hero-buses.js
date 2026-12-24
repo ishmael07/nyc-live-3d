@@ -82,7 +82,7 @@ export function buildHeroBus(id, part = 'front') {
   }
   inside_(b, { m, s, k, hw, hi, fl, zc, coach, xi, xEnd, xf, xr, ax, drs, hasFront, hasRear, archR, doorTop, at });
   if (hasFront) front(b, g, s, m, at, sec, xf); if (hasRear) rear(b, g, s, m, at, sec, xr, L);
-  return { solid: b, glass: g, tris: b.tris + g.tris, info: { dim: [hw, fl, s.h, L / 2], inn: [hi, fl, zc], xin: [xEnd - 0.01, hasFront ? at(1.9) : xi + 0.01], holes: sun, belly: s.skirt + 0.015, doorTop, face: 0, sideLed: 1 } };
+  return { solid: b, glass: g, tris: b.tris + g.tris, info: { folk: b.folk || [], dim: [hw, fl, s.h, L / 2], inn: [hi, fl, zc], xin: [xEnd - 0.01, hasFront ? at(1.9) : xi + 0.01], holes: sun, belly: s.skirt + 0.015, doorTop, face: 0, sideLed: 1 } };
 }
 
 const PROF = [[0.0, 0.40], [0.43, 0.40], [0.455, 0.43], [0.43, 0.46], [0.08, 0.44], [0.03, 0.56], [-0.05, 0.98], [-0.075, 1.0], [-0.10, 0.98], [-0.04, 0.42]];

@@ -57,7 +57,7 @@ export function buildHeroCar(cls, cab) {
   // ---------------------------------------------------------------- numbers for the shader
   const lg = dw * 0.25, sun = [...holes.filter((h) => h.door).flatMap((h) => [-1, 1].map((d) => { const m = (h.x0 + h.x1) / 2 + d * dw * 0.25; return [m - lg * 0.62, m + lg * 0.62, fl + 0.82, fl + 1.66]; })), ...wins.filter((h) => !h.cab).map((h) => [h.x0, h.x1, h.z0, h.z1])];
   const face = FRONT[cls]?.face ?? FRONT[c.name].face;
-  return { solid: b, glass: g, tris: b.tris + g.tris, info: { dim: [hw, fl, c.h, hx], inn: [hi, fl, zc], xin: [xb - 0.01, xc + 0.012], holes: sun, belly: zb, doorTop: dz1, face, sideLed: L.sideLed ?? (L.led ? 1 : 0) } };
+  return { solid: b, glass: g, tris: b.tris + g.tris, info: { folk: b.folk || [], dim: [hw, fl, c.h, hx], inn: [hi, fl, zc], xin: [xb - 0.01, xc + 0.012], holes: sun, belly: zb, doorTop: dz1, face, sideLed: L.sideLed ?? (L.led ? 1 : 0) } };
 }
 // half-round moulding along the side
 function bar(b, s, hw, x0, x1, z, r, d, col, mat = M.STEEL) {

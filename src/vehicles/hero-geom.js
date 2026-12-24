@@ -61,7 +61,7 @@ export class HB extends Builder {
   }
   // seated or standing person; forward = local +x
   person(x, y, z, a, id, seated, kind = KIND.PERSON) {
-    const old = this.ax, P = H.PERSON, c = (k) => [k / 255, 0, 0]; this.set(1, kind, id, 0); const k = 0.94 + 0.10 * ((id * 0.37) % 1), h = seated ? 0.46 : 0.88 * k, tl = 0.52 * k, w = 0.17 + 0.03 * ((id * 0.61) % 1);
+    (this.folk ||= []).push([x, y, z, a, id, seated ? 1 : 0, kind === KIND.DRIVER ? 1 : 0]); const old = this.ax, P = H.PERSON, c = (k) => [k / 255, 0, 0]; this.set(1, kind, id, 0); const k = 0.94 + 0.10 * ((id * 0.37) % 1), h = seated ? 0.46 : 0.88 * k, tl = 0.52 * k, w = 0.17 + 0.03 * ((id * 0.61) % 1);
     this.at(x, y, z, a, () => {
       const lean = seated ? -0.04 : 0; this.tube([[0, 0, h - 0.05], [0.01, 0, h + 0.14], [lean * 0.5 + 0.02, 0, h + tl * 0.68], [lean, 0, h + tl * 0.88], [lean, 0, h + tl * 0.97], [lean, 0, h + tl + 0.05]], [[w * 0.92, 0.125], [w * 0.88, 0.115], [w * 1.04, 0.125], [w * 1.06, 0.105], [w * 0.72, 0.08], [0.062, 0.062]], 8, c(1), P);
       const hz = h + tl + 0.18; this.tube([[lean, 0, hz - 0.15], [lean + 0.01, 0, hz - 0.05]], 0.052, 6, c(0), P); this.ball([lean + 0.018, 0, hz], 0.092, 0.075, 0.118, 9, 7, c(0), P); this.ball([lean - 0.010, 0, hz + 0.022], 0.106, 0.086, 0.110, 9, 4, c(3), P, 0, 0.46); this.ball([lean - 0.026, 0, hz - 0.002], 0.080, 0.084, 0.112 + (id % 3 ? 0 : 0.05), 9, 5, c(3), P);
