@@ -112,7 +112,7 @@ export function createStreets({ quality, base }) {
   /** A low thing of the old city that is folded away takes its walls along. */
   let beat = 0, tidied = -1; function tidy() {
     if (tidied === cutVersion) return; tidied = cutVersion;
-    for (const c of chunks.values()) if (c.loose?.length) { const all = (c.allWalls ||= c.walls), L = c.loose, o = []; let at = 0; for (let k = 0; k < L.length; k += 4) if (lost(L[k + 2], L[k + 3])) { o.push(...all.subarray(at, L[k])); at = L[k + 1]; } c.walls = at ? Float32Array.from([...o, ...all.subarray(at)]) : all; }
+    for (const c of chunks.values()) if (c.loose?.length) { const all = (c.allWalls ||= c.walls), L = c.loose, o = []; let at = 0; for (let k = 0; k < L.length; k += 4) if (lost(L[k + 2], L[k + 3])) { o.push(...all.subarray(at, L[k])); at = L[k + 1]; } c.walls = at ? Float32Array.from([...o, ...all.subarray(at)]) : all; c.high = c.tall - (all.length - c.walls.length); }
   }
   /** Pushes a circle out of walls and posts. p = [x, y] is changed in place; returns true when something was touched. */
   function collide(p, r, extra) {
@@ -132,10 +132,10 @@ export function createStreets({ quality, base }) {
     }
     return hit;
   }
-  /** How far a straight line gets before a wall stops it (0..1). */
+  /** How far one can look along a straight line before the wall of a house stops it (0..1). Railings and shores do not. */
   function clear(ax, ay, bx, by) {
     let best = 1; const c0 = chunkAt(Math.min(ax, bx) - 1, Math.min(ay, by) - 1), c1 = chunkAt(Math.max(ax, bx) + 1, Math.max(ay, by) + 1), ux = bx - ax, uy = by - ay;
-    for (let i = c0[0]; i <= c1[0]; i++) for (let j = c0[1]; j <= c1[1]; j++) { const c = chunks.get(`${i},${j}`); if (!c?.ox) continue; const L = c.walls; for (let k = 0; k < L.length; k += 4) { const px = L[k] - ax, py = L[k + 1] - ay, vx = L[k + 2] - L[k], vy = L[k + 3] - L[k + 1], den = ux * vy - uy * vx; if (Math.abs(den) < 1e-9) continue; const f = (px * vy - py * vx) / den, h = (px * uy - py * ux) / den; if (f >= 0 && f < best && h >= -0.01 && h <= 1.01) best = f; } }
+    for (let i = c0[0]; i <= c1[0]; i++) for (let j = c0[1]; j <= c1[1]; j++) { const c = chunks.get(`${i},${j}`); if (!c?.ox) continue; const L = c.walls, n = c.high ?? c.tall; for (let k = 0; k < n; k += 4) { const px = L[k] - ax, py = L[k + 1] - ay, vx = L[k + 2] - L[k], vy = L[k + 3] - L[k + 1], den = ux * vy - uy * vx; if (Math.abs(den) < 1e-9) continue; const f = (px * vy - py * vx) / den, h = (px * uy - py * ux) / den; if (f >= 0 && f < best && h >= -0.01 && h <= 1.01) best = f; } }
     return best;
   }
   const ask = (msg, ok, i = 0) => new Promise((done, fail) => { const id = nextId++; pending.set(id, { done, fail, ...ok }); workers[i % workers.length].postMessage({ id, ...msg }); });

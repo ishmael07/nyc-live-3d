@@ -51,7 +51,7 @@ async function chunk(i, j) {
   const [tx, ty] = chunkTile(i, j), T = await field(tx, ty), cx = ((i % CH) + CH) % CH, cy = ((j % CH) + CH) % CH, [ox, oy] = chunkOrigin(i, j), b = T.bins.get(cy * CH + cx);
   const mesh = chunkMesh(T.F, cx, cy), { tex, sdf, side } = chunkTexture(T.F, cx, cy), X = cx * CS, Y = cy * CS, shift = (a, st) => { const o = new Float32Array(a); for (let k = 0; k < o.length; k += st) { o[k] += T.t.x0; o[k + 1] += T.t.y0; } return o; };
   // walls to bump into, and the fronts that face a street
-  const walls = [], fronts = [], loose = [], x1 = ox + CS, y1 = oy + CS;
+  const walls = [], fronts = [], loose = [], x1 = ox + CS, y1 = oy + CS; let tall = -1; // up to here house walls, after that edges of the water and railings, which one can look over
   for (const h of T.low) {
     if (h.x1 < ox - 1 || h.x0 > x1 + 1 || h.y1 < oy - 1 || h.y0 > y1 + 1) continue; let e = 0; const from = walls.length;
     for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
@@ -65,7 +65,7 @@ async function chunk(i, j) {
   // the edge of the quay stops you too, and where people stroll it has a railing
   let wet = null, rails = null; if (mesh.water) {
     const S = mesh.shore, F = T.F, path = sampler(F.path), plaza = sampler(F.plaza), green = sampler(F.green), fine = (x, y) => path(x, y) < 2.6 || plaza(x, y) > 0.2 || green(x, y) > 0.4, R = railing(S, (x, y, nx, ny) => { for (const k of [1, 3, 6, 10]) if (fine(x + X + nx * k, y + Y + ny * k)) return true; return false; });
-    for (let k = 0; k < S.length; k += 5) walls.push(S[k] + ox, S[k + 1] + oy, S[k + 2] + ox, S[k + 3] + oy); rails = new Float32Array(R); for (let k = 0; k < rails.length; k += 4) { rails[k] += ox; rails[k + 1] += oy; const c = Math.cos(rails[k + 2]) * rails[k + 3] / 2, d = Math.sin(rails[k + 2]) * rails[k + 3] / 2; walls.push(rails[k] - c, rails[k + 1] - d, rails[k] + c, rails[k + 1] + d); }
+    tall = walls.length; for (let k = 0; k < S.length; k += 5) walls.push(S[k] + ox, S[k + 1] + oy, S[k + 2] + ox, S[k + 3] + oy); rails = new Float32Array(R); for (let k = 0; k < rails.length; k += 4) { rails[k] += ox; rails[k + 1] += oy; const c = Math.cos(rails[k + 2]) * rails[k + 3] / 2, d = Math.sin(rails[k + 2]) * rails[k + 3] / 2; walls.push(rails[k] - c, rails[k + 1] - d, rails[k] + c, rails[k + 1] + d); }
     wet = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) wet[q * GN + p] = F.wet[(cy * GN + q) * TN + cx * GN + p] > 0.5 ? 1 : 0;
   }
   const pond = mesh.pond || null; delete mesh.pond; delete mesh.shore;
@@ -79,7 +79,7 @@ async function chunk(i, j) {
   const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = shift(b ? b.trees : [], 4), poles = b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : [], ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
-  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
   const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.loc.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
   return [out, tr];
 }

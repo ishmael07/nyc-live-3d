@@ -22,7 +22,7 @@ export function createMotion() {
   function put(geo, bend, w) { // M = where it is, B = where it was
     if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
     for (let r = 0; r < 3; r++) { const c = eye.getComponent(r); A[`aM${r}`].array.set([e[r], e[r + 4], e[r + 8], e[r + 12] - c], i * 4); A[`aD${r}`].array.set([d[r], d[r + 4], d[r + 8], d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z], i * 4); }
-    const p = bend ? 0.4 : 0.03; A.aLo.array.set([b.min.x - p, b.min.y - p, b.min.z + (bend ? 0.004 : 0)], i * 3); A.aHi.array.set([b.max.x + p, b.max.y + p, b.max.z + (bend ? 0.15 : p)], i * 3); A.aW.array[i] = w;
+    const p = bend ? 0.4 : 0.03; A.aLo.array.set([b.min.x - p, b.min.y - p, b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0)], i * 3); A.aHi.array.set([b.max.x + p, b.max.y + p, b.max.z + (bend ? 0.15 : p)], i * 3); A.aW.array[i] = w;
   }
   const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y; return x * x + y * y < REACH * REACH && x * look.x + y * look.y > -4 - size; };
   /** In a moving train the riders sit in rows and pass the place of their neighbour within a frame or two. So what is on board is looked for where the car has carried it: P = its place a frame ago if it did not stir. */
@@ -35,7 +35,8 @@ export function createMotion() {
     const q = pool.pop() || { m: new Float64Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
     if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
   }
-  return {
+  const api = {
+    /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
     begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); for (const c of old.values()) if (Array.isArray(c)) pool.push(...c); else pool.push(c); old.clear(); [old, now] = [now, old]; },
     /** Every solid thing one can see comes by here. */
@@ -58,4 +59,5 @@ export function createMotion() {
     },
     get count() { return n; }, dispose() { g.dispose(); cube.dispose(); mat.dispose(); },
   };
+  return api;
 }
