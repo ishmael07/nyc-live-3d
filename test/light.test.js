@@ -1,0 +1,23 @@
+// The light between the houses and the table of the sky, as numbers.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { skyOf, skyAt } from '../src/walk/gfx/atmo.js';
+import { raster, solve, lightAt, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
+
+const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
+test('the sky is finite and plausible from deep night to noon', () => {
+  let last = 0; for (const c of [0, 0.25, 0.9]) for (let a = -18; a <= 74; a += 2) { const s = skyOf(a, c); assert.ok(s.data.every((v) => Number.isFinite(v) && v >= 0 && v < 60), `alt ${a}`); for (const v of [...s.sun, ...s.E]) assert.ok(Number.isFinite(v) && v >= 0); if (c === 0 && a > -16) { assert.ok(lum(s.E) >= last * 0.97, `brighter with the sun: ${a}`); last = lum(s.E); } else last = 0; }
+  const d = skyOf(30, 0), ratio = d.E[2] / d.E[0]; assert.ok(ratio > 1.1 && ratio < 1.6, `clear sky light is a little blue: ${ratio.toFixed(2)}`); assert.ok(lum(d.sun) * 0.5 > lum(d.E) * 2.2, 'the sun is the main light'); const g = skyOf(30, 1); assert.ok(Math.abs(g.E[2] / g.E[0] - 1.08) < 0.05 && lum(g.sun) < 0.2, 'grey under clouds');
+  assert.ok(lum(skyOf(-15, 0).E) < 0.09 && lum(skyOf(-15, 0).E) > 0.01);
+});
+test('open ground sees the whole sky', () => {
+  const sky = skyOf(40, 0), sun = [0.5, -0.58, 0.643], R = raster([], -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 }), up = lightAt(S.data, N / 2, N / 2, 0, 0, 0, 1);
+  // a plain white sky must come out exactly: even part 1/4 of the sum over the sphere, level ground half of the upper sphere's light
+  const W = solve(R, { sun, sunE: [0, 0, 0], skyE: [Math.PI, Math.PI, Math.PI], skyL: () => [1, 1, 1], x0: -SPAN / 2, y0: -SPAN / 2, ground: [0, 0, 0] }), o = ((N / 2) * N + N / 2) * 4; assert.ok(Math.abs(W.data[o] - Math.PI / 2) < Math.PI / 2 * 0.02, `even part ${W.data[o]}`); assert.ok(Math.abs(lightAt(W.data, N / 2, N / 2, 0, 0, 0, 1)[1] - Math.PI) < Math.PI * 0.06);
+  assert.ok(Math.abs(lum(up) - lum(sky.E)) < lum(sky.E) * 0.25, `${lum(up)} against ${lum(sky.E)}`);
+});
+test('a street between houses is darker at the ground than higher up, and warmer opposite a sunny wall', () => {
+  const sky = skyOf(35, 0), sun = [0, -0.819, 0.574], list = [box(-250, 10, 250, 60, 20), box(-250, -60, 250, -10, 20)], R = raster(list, -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 });
+  const i = N / 2, j = N / 2, low = lum(lightAt(S.data, i, j, 0, 0, 0, 1)), high = lum(lightAt(S.data, i, j, 3, 0, 0, 1)); assert.ok(low < high * 0.9, `${low.toFixed(3)} at the ground, ${high.toFixed(3)} at 14 m`);
+  const toSunny = lightAt(S.data, i, j, 2, 0, 1, 0), away = lightAt(S.data, i, j, 2, 0, -1, 0); assert.ok(lum(toSunny) > lum(away), 'the sunny wall gives light back'); assert.ok(toSunny[0] / toSunny[2] > away[0] / away[2], 'and it is warmer'); assert.equal(STEP * N, SPAN);
+});
