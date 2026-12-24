@@ -45,21 +45,42 @@ export function bag(P) { set(P, B.armR, -10, 6, 0); set(P, B.foreR, 0, -72, 24);
 export function air(P = pose()) { legs(P, 1, 38, 58, -14, 0); legs(P, -1, 8, 34, -18, 0); set(P, B.pelvis, 0, 4, 0); set(P, B.spine, 0, 5, 0); set(P, B.chest, 0, 4, 0); set(P, B.neck, 0, -3, 0); set(P, B.head, 0, -4, 0); arms(P, 1, 14, 42, 24); arms(P, -1, -8, 46, 26); P.fill(0, N * 3); return P; }
 
 const rm = new Float64Array(N * 9), tr = new Float64Array(N * 3), L = new Float64Array(9);
-/** Forward kinematics. out: 12 numbers per bone (three rows of a 3x4 matrix that takes the rest pose to this one). ground: put the lowest foot at height 0. */
-export function solve(P, out, at = 0, ground = true) {
+/** Forward kinematics into rm (a turn per bone) and tr (where each joint is). */
+export function fk(P) {
   for (let b = 0; b < N; b++) {
     const ax = P[b * 3], ay = P[b * 3 + 1], az = P[b * 3 + 2], cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az), r = b * 9, p = PARENT[b], o = OFF[b];
     L[0] = cz * cy; L[1] = cz * sy * sx - sz * cx; L[2] = cz * sy * cx + sz * sx; L[3] = sz * cy; L[4] = sz * sy * sx + cz * cx; L[5] = sz * sy * cx - cz * sx; L[6] = -sy; L[7] = cy * sx; L[8] = cy * cx;
     if (p < 0) { for (let i = 0; i < 9; i++) rm[r + i] = L[i]; for (let i = 0; i < 3; i++) tr[i] = o[i] + (i < 2 ? P[N * 3 + i] : 0); continue; }
     const q = p * 9; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) rm[r + i * 3 + j] = rm[q + i * 3] * L[j] + rm[q + i * 3 + 1] * L[3 + j] + rm[q + i * 3 + 2] * L[6 + j]; tr[b * 3 + i] = tr[p * 3 + i] + rm[q + i * 3] * o[0] + rm[q + i * 3 + 1] * o[1] + rm[q + i * 3 + 2] * o[2]; }
   }
-  let dz = P[N * 3 + 2]; if (ground) dz -= lowest();
+}
+/** out: 12 numbers per bone (three rows of a 3x4 matrix that takes the rest pose to this one), lifted by dz. */
+export function emit(out, at = 0, dz = 0) {
   for (let b = 0; b < N; b++) { const r = b * 9, j = JOINT[b], k = at + b * 12; for (let i = 0; i < 3; i++) { out[k + i * 4] = rm[r + i * 3]; out[k + i * 4 + 1] = rm[r + i * 3 + 1]; out[k + i * 4 + 2] = rm[r + i * 3 + 2]; out[k + i * 4 + 3] = tr[b * 3 + i] - (rm[r + i * 3] * j[0] + rm[r + i * 3 + 1] * j[1] + rm[r + i * 3 + 2] * j[2]) + (i === 2 ? dz : 0); } }
   return dz;
 }
+/** Both in one go. ground: put the lowest foot at height 0. */
+export function solve(P, out, at = 0, ground = true) { fk(P); return emit(out, at, P[N * 3 + 2] - (ground ? lowest() : 0)); }
+/** Where a joint is after fk. */
+export const joint = (b, o = [0, 0, 0]) => { o[0] = tr[b * 3]; o[1] = tr[b * 3 + 1]; o[2] = tr[b * 3 + 2]; return o; };
+const turnTo = (b, ux, uy, uz, vx, vy, vz) => { // turns bone b by the shortest way that takes direction u to v
+  const l = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1, c = (ux * vx + uy * vy + uz * vz) / l, x = (uy * vz - uz * vy) / l, y = (uz * vx - ux * vz) / l, z = (ux * vy - uy * vx) / l, k = 1 / (1 + Math.max(-0.999, c)), m = [c + k * x * x, k * x * y - z, k * x * z + y, k * x * y + z, c + k * y * y, k * y * z - x, k * x * z - y, k * y * z + x, c + k * z * z], r = b * 9;
+  for (let j = 0; j < 3; j++) { const a = rm[r + j], d = rm[r + 3 + j], e = rm[r + 6 + j]; for (let i = 0; i < 3; i++) rm[r + i * 3 + j] = m[i * 3] * a + m[i * 3 + 1] * d + m[i * 3 + 2] * e; }
+};
+/** Two-bone reach: moves the joint at the end of a leg or an arm (root, root + 1, end = root + 2) to a point. bend: 1 knee forward, -1 elbow back; yaw turns that direction. Returns how much the target was out of reach. */
+export function reach(root, x, y, z, bend = 1, yaw = 0) {
+  const h = root * 3, k = h + 3, a = h + 6, hx = tr[h], hy = tr[h + 1], hz = tr[h + 2], kx = tr[k] - hx, ky = tr[k + 1] - hy, kz = tr[k + 2] - hz, ax = tr[a] - tr[k], ay = tr[a + 1] - tr[k + 1], az = tr[a + 2] - tr[k + 2], la = Math.hypot(kx, ky, kz), lb = Math.hypot(ax, ay, az);
+  let dx = x - hx, dy = y - hy, dz = z - hz; const far = Math.hypot(dx, dy, dz) || 1e-6, d = Math.max(Math.abs(la - lb) + 0.03, Math.min((la + lb) * 0.9985, far)); dx /= far; dy /= far; dz /= far;
+  const r = root * 9; let px = rm[r] * bend, py = rm[r + 3] * bend, pz = rm[r + 6] * bend; if (yaw) { const c = Math.cos(yaw), s = Math.sin(yaw), u = px; px = u * c - py * s; py = u * s + py * c; } const q = px * dx + py * dy + pz * dz; px -= dx * q; py -= dy * q; pz -= dz * q; const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+  const c = (la * la + d * d - lb * lb) / (2 * la * d), s = Math.sqrt(Math.max(0, 1 - c * c)), nx = (dx * c + px * s) * la, ny = (dy * c + py * s) * la, nz = (dz * c + pz * s) * la, ex = dx * d, ey = dy * d, ez = dz * d;
+  turnTo(root, kx, ky, kz, nx, ny, nz); turnTo(root + 1, ax, ay, az, ex - nx, ey - ny, ez - nz); tr[k] = hx + nx; tr[k + 1] = hy + ny; tr[k + 2] = hz + nz;
+  const mx = hx + ex - tr[a], my = hy + ey - tr[a + 1], mz = hz + ez - tr[a + 2]; for (let b = root + 2; b < N && b <= root + (root > 10 ? 3 : 2); b++) { tr[b * 3] += mx; tr[b * 3 + 1] += my; tr[b * 3 + 2] += mz; } return far - d;
+}
+/** Turns a foot on the spot around the ball of the foot (the joint after it). */
+export function spin(b, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw); for (const r of [b * 9, b * 9 + 9]) for (let j = 0; j < 3; j++) { const u = rm[r + j], v = rm[r + 3 + j]; rm[r + j] = u * c - v * s; rm[r + 3 + j] = u * s + v * c; } const t = b * 3, x = tr[t + 3] - tr[t], y = tr[t + 4] - tr[t + 1]; tr[t + 3] = tr[t] + x * c - y * s; tr[t + 4] = tr[t + 1] + x * s + y * c; }
 const pt = (b, x, y, z) => { const r = b * 9, j = JOINT[b]; return [0, 1, 2].map((i) => tr[b * 3 + i] + rm[r + i * 3] * (x - j[0]) + rm[r + i * 3 + 1] * (y - j[1]) + rm[r + i * 3 + 2] * (z - j[2])); };
 const SOLE = [[B.footL, -0.075, 0.1], [B.footL, 0.115, 0.108], [B.toeL, 0.19, 0.11], [B.footR, -0.075, -0.1], [B.footR, 0.115, -0.108], [B.toeR, 0.19, -0.11]];
-function lowest() { let m = 9; for (const [b, x, y] of SOLE) m = Math.min(m, pt(b, x, y, 0)[2]); return m; }
+export function lowest() { let m = 9; for (const [b, x, y] of SOLE) m = Math.min(m, pt(b, x, y, 0)[2]); return m; }
 /** How far one full cycle carries the body, so that a planted foot does not slide. */
 export function stride(kind, o) { const P = pose(), out = new Float32Array(N * 12), f = (p) => { gait(kind, p, P, o); solve(P, out); return pt(B.footL, 0.06, 0.1, 0)[0]; }, a = kind === 'run' ? 0.06 : 0.12, b = kind === 'run' ? 0.28 : 0.42; return (f(a) - f(b)) / (b - a); }
 /** Where a bone is after the last solve: place of a point given in the rest pose. */

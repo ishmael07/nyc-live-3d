@@ -11,14 +11,14 @@ export function createPlayer({ cam }) {
     shake(v) { shake = Math.max(shake, v); },
     /** world: { height(x, y, z), collide(q, r) } */
     walk(i, dt, world, jump) {
-      const c = Math.cos(p.yaw), s = Math.sin(p.yaw), top = i.run ? RUN : WALK, m = Math.hypot(i.x, i.y), tx = (c * i.y + s * i.x) * top, ty = (s * i.y - c * i.x) * top, k = damp(p.grounded ? (m ? 9 : 12) : 1.5, dt);
+      const c = Math.cos(p.yaw), s = Math.sin(p.yaw), top = i.run ? RUN : WALK, m = Math.hypot(i.x, i.y), tx = (c * i.y + s * i.x) * top, ty = (s * i.y - c * i.x) * top, k = damp(p.grounded ? (m ? (i.run ? 4.6 : 6.5) : 8.5) : 1.2, dt); // a body has weight
       p.vx = lerp(p.vx, tx, k); p.vy = lerp(p.vy, ty, k); if (!m && Math.hypot(p.vx, p.vy) < 0.05) p.vx = p.vy = 0;
       if (jump && p.grounded) { p.vz = 3.55; p.grounded = false; p.air = 0; }
       const ox = p.x, oy = p.y, d = Math.hypot(p.vx, p.vy) * dt, n = Math.max(1, Math.ceil(d / 0.18)); q[0] = p.x; q[1] = p.y; for (let j = 0; j < n; j++) { q[0] += (p.vx * dt) / n; q[1] += (p.vy * dt) / n; world.collide(q, 0.32); } p.x = q[0]; p.y = q[1];
       const real = Math.hypot(p.x - ox, p.y - oy) / Math.max(dt, 1e-4); p.moved = Math.hypot(p.x - ox, p.y - oy); if (real < Math.hypot(p.vx, p.vy) * 0.8) { p.vx = lerp(p.vx, (p.x - ox) / dt, 0.5); p.vy = lerp(p.vy, (p.y - oy) / dt, 0.5); }
       p.speed = lerp(p.speed, Math.min(real, top * 1.05), damp(14, dt)); const h = world.height(p.x, p.y, p.z);
       if (p.grounded) { if (p.z - h > 0.45) { p.grounded = false; p.vz = 0; p.air = 0; } else p.z = lerp(p.z, h, damp(18, dt)); } else { p.air += dt; p.vz -= 11.5 * dt; p.z += p.vz * dt; if (p.z <= h && p.vz < 0) { p.z = h; p.grounded = true; p.landT = 0; } } p.landT += dt;
-      const look = p.first || p.aim; if (look) p.heading = p.yaw; else if (m > 0.05) { const e = wrap(Math.atan2(ty, tx) - p.heading); p.turn = e; p.heading = wrap(p.heading + clamp(e, -11 * dt, 11 * dt)); } else p.turn = 0;
+      const look = p.first || p.aim; if (look) p.heading = p.yaw; else if (m > 0.05) { const e = wrap(Math.atan2(ty, tx) - p.heading); p.turn = e; const r = (p.speed > 3.2 ? 6.5 : 9) * dt; p.heading = wrap(p.heading + clamp(e * damp(13, dt), -r, r)); } else p.turn = 0;
       p.mode = !p.grounded ? 'jump' : p.speed > 3.2 ? 'run' : p.speed > 0.25 ? 'walk' : 'idle';
     },
     look(i) { p.yaw = wrap(p.yaw - i.dx); p.pitch = clamp(p.pitch - i.dy, -1.15, 1.2); if (i.zoom && !p.first) p.dist = clamp(p.dist * (i.zoom > 0 ? 1.12 : 0.89), 1.3, 9); },
