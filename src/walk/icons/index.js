@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import table from '../../city/icons.json';
 import { setCut } from '../gfx/cut.js';
-import { Mason, material } from './kit.js';
+import { Mason, material, carver } from './kit.js';
 import { createElevated } from './elevated.js';
 
 const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js') };
@@ -16,7 +16,12 @@ export function createIcons({ quality, solids, streets }) {
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
-    const M = new Mason({ near: k === 0, low }); e.model.build(M); const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
+    const M = new Mason({ near: k === 0, low }), t = performance.now();
+    if (k === 0 && !e.jobs) { // the near one: first learn what has to be carved, then carve for a few milliseconds a frame, then build all of it
+      carver.jobs = e.jobs = []; try { e.model.build(M); } finally { carver.jobs = null; } e.keys = e.jobs.map((q) => q[0]); if (e.jobs.length) return;
+    } else if (k === 0 && e.jobs.length) { while (e.jobs.length && performance.now() - t < 5) if (carver.step(e.jobs[0])) e.jobs.shift(); return; } else e.model.build(M);
+    if (k === 0) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; }
+    const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
   }
   const show = (e, k) => { e.meshes.forEach((m, i) => { if (m) m.visible = i === k; }); e.lod = k; };
   function off(e) { if (e.state !== 'on') return; e.state = 'off'; show(e, -1); setCut('icon:' + e.bin, null); }
