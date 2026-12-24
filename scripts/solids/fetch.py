@@ -39,6 +39,7 @@ def door(a):
     if not m: return 0, ''
     n = int(m[1]); q = m[2]; return (100000 + n * 100 + int(q) if q and len(q) == 2 and n < 1000 else n if n < 100000 else 0), street(m[3])
 NOISE = re.compile(r"\b(INC|LLC|L\.L\.C|CORP|CORPORATION|LTD|CO|INCORPORATED|NYC|NEW YORK|RESTAURANT GROUP)\b\.?")
+ADULT = re.compile(r"GENTLEM[AE]N|CABARET|STRIP CLUB|FLASH ?DANCERS|HUSTLER|MUSEUM OF SEX|HOOTERS|PLATINUM DOLLS")  # not on the signs of this city
 def shop_name(s):
     """a sign's words from an inspection record: no company form, no notes in brackets"""
     s = re.sub(r'\(.*?\)|\(.*$|#\s*\d+|@.*$| - .*$|\bSTORE \d+', ' ', (s or '').upper().replace('&AMP;', '&').replace('`', "'")); s = re.sub(r'\s+', ' ', re.sub(r'[^A-Z0-9&\'./+!\- \u00c0-\u00ff]', ' ', NOISE.sub(' ', s))).strip(" ,.-/&'")
@@ -62,7 +63,7 @@ def lists():
         if r.get('bin') and r.get('reporting_year') in ('2024', '2025'): S[ident(r['bin'])][r['reporting_year']][(r.get('property_number'), r.get('property_street'), r.get('unit'), len(S[ident(r['bin'])][r['reporting_year']]) if not r.get('unit') else 0)] = r.get('vacant_on_12_31') == 'YES'
     L['shops'] = {b: (len(v), sum(v.values())) for b, y in S.items() for v in [y.get('2025') or y['2024']]}; N_ = collections.defaultdict(dict)
     for r in rows('food'):
-        n = shop_name(r.get('dba'))
+        n = '' if ADULT.search((r.get('dba') or '').upper()) else shop_name(r.get('dba'))
         if n and r.get('bin'): N_[ident(r['bin'])].setdefault(n, int(num(r.get('camis'))))
     L['food'] = {b: sorted(v, key=lambda n: -v[n]) for b, v in N_.items() if b % 1000000}; K = collections.defaultdict(dict)
     for r in rows('tanks'):
