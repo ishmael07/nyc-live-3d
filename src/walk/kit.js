@@ -46,4 +46,17 @@ export class Herd {
   /** rows: [x, y, z, heading, scale, r, g, b] each */
   flush() { if (!this.dirty) return false; this.dirty = false; let n = 0; for (const r of this.rows.values()) n += r.length; if (n > this.max) this.make(Math.ceil(n * 1.4)); const c = new THREE.Color(); let i = 0; this.list = []; for (const R of this.rows.values()) for (const r of R) { const k = r[4] ?? 1; M.makeRotationZ(r[3]).scale(S.set(k, k, k)).setPosition(r[0], r[1], r[2]); this.mesh.setMatrixAt(i, M); if (r.length > 5) this.mesh.setColorAt(i, c.setRGB(r[5], r[6], r[7])); this.list.push(r); i++; } this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; return true; }
 }
+/** A Herd with levels: geo is a list from fine to coarse, `far` the distance where each ends. The nearest pieces get the fine model, those past the last distance are left out. */
+export class Flock {
+  constructor(geos, mat, group, { far = [14, 45, 170], cast = [true, true, false], max = 32, order = 0 } = {}) { this.far = far; this.rows = new Map(); this.dirty = false; this.x = this.y = 1e9; this.parts = geos.map((g, i) => new Herd(g, mat, group, { cast: cast[i], max, order })); }
+  add(key, rows) { if (rows.length) { this.rows.set(key, rows); this.dirty = true; } }
+  drop(key) { if (this.rows.delete(key)) this.dirty = true; }
+  get mesh() { return this.parts[0].mesh; }
+  get counts() { return this.parts.map((p) => p.mesh.count); }
+  flush(x, y) {
+    const was = this.dirty; if (!was && Math.hypot(x - this.x, y - this.y) < 4) return false; this.dirty = false; this.x = x; this.y = y; const out = this.parts.map(() => []);
+    for (const R of this.rows.values()) for (const r of R) { const d = Math.hypot(r[0] - x, r[1] - y); for (let i = 0; i < out.length; i++) if (d < this.far[i]) { out[i].push(r); break; } }
+    this.parts.forEach((p, i) => { p.rows.clear(); if (out[i].length) p.rows.set(0, out[i]); p.dirty = true; p.flush(); }); return was;
+  }
+}
 const M = new THREE.Matrix4(), S = new THREE.Vector3();

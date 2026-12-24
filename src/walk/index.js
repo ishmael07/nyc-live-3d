@@ -8,6 +8,7 @@ import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
 import { createLamps } from './lamps.js';
 import { createProps } from './props.js';
+import { createSheds } from './sheds.js';
 import { createTrees } from './trees.js';
 import { createSigns } from './signs.js';
 import { createTraffic } from './traffic.js';
@@ -55,7 +56,7 @@ export async function createWalk(app) {
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
   };
-  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps;
+  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds;
   const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
   const boards = createBillboards({ streets, lamps, low }); view.scene.add(boards.group); parts.push(boards, createShadeEye({ streets, me, env, view }));
@@ -71,7 +72,7 @@ export async function createWalk(app) {
     for (let k = 3; k < 26; k += 0.5) { const px = x + nx * k, py = y + ny * k; if (streets.kerb(px, py) > 1.5 && !streets.blocked(px, py)) { me.place(px, py, 0.15, s.heading); return; } }
   }
   async function cab(to) { const d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3, s = await drop(to).catch(() => null); if (!s) return app.toast('No cab can get there right now'); app.dip(() => { walk.enter(s); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); }); }
-  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [streets.group, trees.group, signs.group, props.group, traffic.group, boards.group];
+  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [streets.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
   Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });
