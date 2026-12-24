@@ -11,14 +11,15 @@ export const W = { // one set of uniforms for all materials
   uEnvC: tex(), uEnvP: v4(0, 0, 3, 6), uSunE: v3(), uSunV: v3(0, 0, 1), // what windows mirror, where it was taken and its mip levels; sunlight, its direction
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
-  uEyeW: v3(), uWet: { value: 0 }, uSnow: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
+  // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
+  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uSnow: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
 W.uUnderG = W.uUnder;
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
 uniform highp sampler2DShadow uCsm; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCov, uVolB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
-uniform vec3 uSunE, uSunV, uEyeW, uSunW; uniform float uWet, uSnow, uUnder, uTime, uDark;
+uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uWet, uSheen, uSnow, uUnder, uTime, uDark;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
@@ -32,7 +33,7 @@ float sunVis(vec3 w, vec3 n){
   return 1.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 float gCov=0.; // how much of the sky above is hidden by something low, set by volE
-float covered(vec3 w, vec3 n){ if(uCov.w<.5||w.z>24.) return 0.; vec2 q=(w.xy+n.xy*.55-uCov.xy)/uCov.z; float e=max(abs(q.x),abs(q.y)); if(e>.97) return 0.; float z=(74.6-w.z-max(n.z,0.)*.1)/80., a=ignW(gl_FragCoord.yx+17.)*6.2831, s=0.; for(int k=0;k<6;k++){ float f=sqrt((float(k)+.5)/6.)*1.7; a+=2.39996; s+=texture(uCsm,vec3(vec2(.75,.5)+(clamp(q+vec2(cos(a),sin(a))*f/uCov.z,-.99,.99)*.5+.5)*.25,z)); } return (1.-s/6.)*smoothstep(.97,.75,e); }
+float covered(vec3 w, vec3 n){ if(uCov.w<.5||w.z>24.) return 0.; vec2 q=(w.xy+n.xy*.55-uCov.xy)/uCov.z; float e=max(abs(q.x),abs(q.y)); if(e>.97) return 0.; float z=(74.6-w.z-max(n.z,0.)*.1)/80., a=ignW(gl_FragCoord.yx+17.)*6.2831, s=0.; int K=uCsmZ.z<3.5?3:6; for(int k=0;k<K;k++){ float f=sqrt((float(k)+.5)/float(K))*1.7; a+=2.39996; s+=texture(uCsm,vec3(vec2(.75,.5)+(clamp(q+vec2(cos(a),sin(a))*f/uCov.z,-.99,.99)*.5+.5)*.25,z)); } return (1.-s/float(K))*smoothstep(.97,.75,e); }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground
 vec3 volE(vec3 p, vec3 n){
   gCov=uUnder>.5?0.:covered(p,n); vec4 b=vec4(n.xy,n.z*(1.-.9*gCov),1.-.5*gCov); vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); if(uUnder>.5) return o; o*=mix(.42,1.,smoothstep(0.,90.,p.z));
@@ -45,7 +46,7 @@ vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))
 float lampIn(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z, q=min(t,1.-t); return smoothstep(0.,.08,min(q.x,q.y)); }
 vec3 lampAt(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z; if(uLampB.w<=0.||t.x<0.||t.y<0.||t.x>1.||t.y>1.) return vec3(0.); vec2 q=min(t,1.-t); vec3 c=texture2D(uLamp,t).rgb; return mix(vec3(dot(c,vec3(.34,.52,.14))),c,.62)*uLampB.w*smoothstep(0.,.08,min(q.x,q.y)); }
 // the same light with a direction: it comes from above and from the side where the picture gets brighter
-vec3 lampE(vec3 w, vec3 n){ if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec3 c=lampAt(w+vec3(n.xy*.5,0.)), away=uLampB.w*(vec3(1.,.8,.58)*.2*(1.-lampIn(w))*exp(-max(w.z,0.)*.12)+vec3(1.,.86,.72)*.045*(.75+.25*n.z)*exp(-max(w.z,0.)*.012)); // the glow of a city that never sleeps
+vec3 lampE(vec3 w, vec3 n){ if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec3 c=lampAt(w+vec3(n.xy*.5,0.)), away=uLampB.w*(vec3(1.,.8,.58)*.2*(1.-lampIn(w))*exp(-max(w.z,0.)*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-max(w.z,0.)*.012)); // the glow of a city that never sleeps
    float l=dot(c,vec3(.33)); if(l<.0015) return c+away; float gx=dot(lampAt(w+vec3(2.4,0.,0.))-lampAt(w-vec3(2.4,0.,0.)),vec3(.33)), gy=dot(lampAt(w+vec3(0.,2.4,0.))-lampAt(w-vec3(0.,2.4,0.)),vec3(.33)); vec3 d=vec3(gx,gy,0.)/(l+.02)*1.1; float h=max(5.-w.z,-3.)*.2; d.z=h; d=normalize(d+vec3(0.,0.,1e-3));
   return c*(.30+.95*max(dot(n,d),0.))*exp(-max(w.z-5.,0.)*.16)+away; }
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
@@ -77,7 +78,7 @@ export const shaded = (m) => mats.has(m);
 export function shade(m, { wet = 0.6, up = false } = {}) {
   if (mats.has(m)) return m; mats.add(m); const thin = !!m.alphaToCoverage; m.alphaToCoverage = false; const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m), had = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile');
   m.onBeforeCompile = (s, r) => {
-    if (had) prev.call(m, s, r); Object.assign(s.uniforms, W);
+    if (had) prev.call(m, s, r); Object.assign(s.uniforms, W); if (s.fragmentShader.includes('uCsmR')) return; // a copy of a material that has it all
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpos;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wq=vec4(transformed,1.);\n#ifdef USE_BATCHING\n wq=batchingMatrix*wq;\n#endif\n#ifdef USE_INSTANCING\n wq=instanceMatrix*wq;\n#endif\n vWpos=(modelMatrix*wq).xyz; }');
     let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <lights_fragment_begin>', LIGHTS);
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
@@ -85,7 +86,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
           irradiance=volE(vWpos,wn)+lampE(vWpos,wn);
         #endif
         #if defined(RE_IndirectSpecular)
-          radiance+=(envL(vWpos,reflect(-wv,wn),material.roughness)+lampAt(vWpos)*.10)${thin ? '*.2' : ''};
+          radiance+=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampAt(vWpos)*.10)${thin ? '*.2' : ''};
           #ifdef USE_CLEARCOAT
             clearcoatRadiance+=envL(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness);
           #endif
