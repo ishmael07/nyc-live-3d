@@ -69,6 +69,6 @@ export function balance(e, k, out) {
 }
 /** The white of the picture. By day between the shade around the eye and the sun, so that shade stays a little cool and sunny walls a little warm, as cameras keep it;
  *  by night the lamps, which the eye takes for nearly white: without that a whole street turns brown. */
-export function whiteOf(eye, sun, night, out) {
-  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null; balance(e, 0.6 * (1 - night), out); return out.set(out.x * (1 - 0.09 * night), 1, out.z * (1 + 0.2 * night));
+export function whiteOf(eye, sun, night, out, low = 0) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away
+  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null; balance(e, 0.6 * (1 - night) * (1 - 0.6 * low), out); return out.set(out.x * (1 - 0.09 * night), 1, out.z * (1 + 0.2 * night));
 }
