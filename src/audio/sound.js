@@ -1,5 +1,6 @@
 // Live sound: the nearest trains and buses, the space around you, and the announcements. Off until the listener asks for it.
 import dspSource from './dsp.js?raw';
+import gameSource from './game-dsp.js?raw';
 import { slug } from './slug.js';
 import { createStreet } from './street.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
@@ -9,7 +10,7 @@ const KIND = { 1: 'local', 2: 'express', 3: 'express', 4: 'express', 5: 'express
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busModel, stopById, base, few = false }) {
-  let ctx = null, own = null, on = false, ready = false, starting = null, out, veh, wet, amb, room, chain, streets = null, afoot = null, cardT = ''; const V = new Map(), clips = new Map();
+  let ctx = null, own = null, on = false, ready = false, starting = null, out, world, shut, final, bus2 = null, veh, wet, amb, room, chain, streets = null, afoot = null, cardT = ''; const V = new Map(), clips = new Map();
   const noise = (sec, f) => { const b = ctx.createBuffer(2, sec * ctx.sampleRate, ctx.sampleRate); for (let c = 0; c < 2; c++) f(b.getChannelData(c), c); return b; };
   const loop = (buf, dest) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g).connect(dest); s.start(0, Math.random() * 5); return g.gain; };
   const bq = (type, f, q = 0.7, gain = 0) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.gain.value = gain; return n; };
@@ -19,9 +20,9 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => { if (on) wake(); }, { capture: true, passive: true });
   const heard = async (ms) => { for (let i = 0; i < ms / 50 && ctx.state !== 'running'; i++) await new Promise((y) => setTimeout(y, 50)); return ctx.state === 'running'; };
   // one vehicle's synthesizer: on the audio thread, or on the page where there is none
-  function synth(type) {
-    if (!own) { const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [1] }); return { n, post: (m) => n.port.postMessage(m) }; }
-    const p = new own.TYPES[type](), n = ctx.createScriptProcessor(2048, 1, 1), part = new Float32Array(128); n.onaudioprocess = (e) => { const o = e.outputBuffer.getChannelData(0); for (let i = 0; i < o.length; i += 128) { p.process(null, [[part]]); o.set(part, i); } };
+  function synth(type, chs = 1) {
+    if (!own) { const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [chs] }); return { n, post: (m) => n.port.postMessage(m) }; }
+    const p = new own.TYPES[type](), n = ctx.createScriptProcessor(2048, 1, chs), part = Array.from({ length: chs }, () => new Float32Array(128)); n.onaudioprocess = (e) => { for (let i = 0; i < 2048; i += 128) { p.process(null, [part]); for (let c = 0; c < chs; c++) e.outputBuffer.getChannelData(c).set(part[c], i); } };
     return { n, post: (m) => p.port.onmessage({ data: m }) };
   }
 
@@ -33,21 +34,25 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     own = null;
     try {
       if (!window.AudioWorkletNode || !ctx.audioWorklet) throw new Error('no audio thread');
-      const url = URL.createObjectURL(new Blob([dspSource], { type: 'text/javascript' }));
-      try { await Promise.race([ctx.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('audio thread did not answer')), 5000))]); } finally { URL.revokeObjectURL(url); }
-    } catch (e) { console.warn('Sound runs on the page:', e?.message); own = await import('./dsp.js'); own.setRate(ctx.sampleRate); }
+      for (const src of [dspSource, gameSource]) { // the second borrows its tools from the first
+        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        try { await Promise.race([ctx.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('audio thread did not answer')), 5000))]); } finally { URL.revokeObjectURL(url); }
+      }
+    } catch (e) { console.warn('Sound runs on the page:', e?.message); const a = await import('./dsp.js'), b = await import('./game-dsp.js'); a.setRate(ctx.sampleRate); own = { TYPES: { ...a.TYPES, ...b.GAME } }; }
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = 0.004; lim.release.value = 0.18;
     out = ctx.createGain(); out.gain.value = 0; const soft = ctx.createWaveShaper(), n = 1025, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, y = Math.abs(x); cv[i] = Math.sign(x) * (y < 0.6 ? y : 0.6 + 0.35 * Math.tanh((y - 0.6) / 0.35)); } soft.curve = cv; // rounds off peaks, never clips
-    out.connect(lim).connect(soft).connect(ctx.destination);
+    // The city goes through one hand, the game (game.js) through another; the last limiter holds both together.
+    final = ctx.createDynamicsCompressor(); final.threshold.value = -4; final.knee.value = 3; final.ratio.value = 20; final.attack.value = 0.002; final.release.value = 0.12; out.connect(lim).connect(final).connect(soft).connect(ctx.destination);
+    world = ctx.createGain(); shut = bq('lowpass', 20000, 0.5); world.connect(shut).connect(out); // everything outside: closed windows take its top away
     // the ring of a tiled station or tunnel
     const rev = ctx.createConvolver(), R = ctx.sampleRate; rev.buffer = noise(2.4, (d) => { let l = 0; for (let i = 0; i < d.length; i++) { const t = i / R, k = 0.5 * Math.exp(-t * 1.6); l += ((Math.random() * 2 - 1) - l) * (0.12 + k); d[i] = l * Math.exp(-t * 2.7) * (t < 0.012 ? t / 0.012 : 1); } for (const [t, a] of [[0.019, 0.5], [0.031, -0.4], [0.047, 0.35], [0.071, -0.28]]) d[Math.floor((t + Math.random() * 0.004) * R)] += a; });
-    veh = ctx.createGain(); veh.connect(out); wet = ctx.createGain(); wet.gain.value = 0; wet.connect(rev).connect(out);
+    veh = ctx.createGain(); veh.connect(world); wet = ctx.createGain(); wet.gain.value = 0; wet.connect(rev).connect(world);
     // city: distant traffic, soft and uneven. Underground: fans and the building's hum
     const pinkish = (lp, wob) => (d) => { let a = 0, b = 0; const n = d.length, p = Math.random() * 6; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; a += (w - a) * lp; b += (a - b) * lp * 2; const u = i / n; d[i] = b * (1 + wob * Math.sin(u * 6.2832 * 2 + p) + wob * 0.6 * Math.sin(u * 6.2832 * 5 + p * 2)) * 2.4; } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[n - 4000 + i] = d[n - 4000 + i] * (1 - k) + d[i] * k; } };
-    const hp = bq('highpass', 70); hp.connect(out); amb = loop(noise(9, pinkish(0.05, 0.4)), hp); room = loop(noise(7, pinkish(0.03, 0.12)), out);
+    const hp = bq('highpass', 70); hp.connect(world); amb = loop(noise(9, pinkish(0.05, 0.4)), hp); room = loop(noise(7, pinkish(0.03, 0.12)), out);
     // speakers: inside a new car, a conductor's microphone, on the platform, on a bus
     const pa = (lo, hi, drive, dry, send) => { const i = bq('highpass', lo), l = bq('lowpass', hi), e = bq('peaking', 1900, 0.9, 5), g = ctx.createGain(), s = ctx.createGain(); let n = i; if (drive) { const w = ctx.createWaveShaper(); w.curve = Float32Array.from({ length: 1025 }, (_, k) => Math.tanh((k / 512 - 1) * drive) / Math.tanh(drive)); i.connect(w); n = w; } n.connect(e).connect(l).connect(g); g.gain.value = dry; s.gain.value = send; g.connect(out); l.connect(s).connect(wet); return i; };
-    chain = { car: pa(240, 6500, 0, 1.0, 0.05), mic: pa(420, 3000, 3.2, 0.66, 0.06), platform: pa(330, 4200, 1.4, 0.62, 0.45), bus: pa(260, 5600, 0, 0.85, 0.02) }; ready = true;
+    chain = { car: pa(240, 6500, 0, 1.0, 0.05), mic: pa(420, 3000, 3.2, 0.66, 0.06), platform: pa(330, 4200, 1.4, 0.62, 0.45), bus: pa(260, 5600, 0, 0.85, 0.02) }; bus2 = { ctx, out, world, final, wet, synth, few: !!own || few }; ready = true;
   }
 
   // ------------------------------------------------------------------ announcements
@@ -128,9 +133,9 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
       }
       v.d = o.d;
     }
-    for (const [k, v] of V) if (k[0] !== 'c' && !keep.has(k)) { V.delete(k); v.end(); }
+    for (const [k, v] of V) if (k[0] !== 'c' && k !== 'y' && !keep.has(k)) { V.delete(k); v.end(); }
     // the space itself
-    if (foot) { afoot ||= createStreet({ ctx, out, wet, voice, V, few: !!own || few }); if (foot.tapped && foot.tapped !== cardT) afoot.tap(); cardT = foot.tapped; Object.assign(foot, { eye, rx, ry, aboard: !!aboard }); afoot.frame(foot, clamp(dt, 0, 0.1)); } else afoot?.quiet();
+    if (foot) { afoot ||= createStreet({ ctx, out: world, wet, voice, V, few: !!own || few, synth }); if (foot.tapped && foot.tapped !== cardT) afoot.tap(); cardT = foot.tapped; if (api.floor) foot.floor = api.floor; Object.assign(foot, { eye, rx, ry, aboard: !!aboard, more: api.more, cycles: api.cycles, riding: api.riding }); afoot.frame(foot, clamp(dt, 0, 0.1)); } else afoot?.quiet();
     street(now, tunnel ? 0 : R ? 0.5 : 1);
     const city = tunnel ? 0 : aboard ? 0.14 : foot ? 0.44 : R ? 0.34 : 0.34 + clamp((zoom - 11.5) / 6, 0, 1) * 0.3; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
     const talk = fid && live.trains.get(fid); if (talk?.path) onboard(talk, now); else { if (brd) hush(); brd = null; } if (R?.stop) platform(R.stop, now); else { if (plt) hush(); plt = null; } if (bid && bus.map.get(bid)) busSay(bus.map.get(bid)); else { if (bz) hush(); bz = null; }
@@ -139,12 +144,12 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   let hornT = 0; function street(now, k) {
     if (now < hornT || !k) return; const first = !hornT; hornT = now + 5 + Math.random() * 14; if (first) return; const f = 330 + Math.random() * 130, n = Math.random() < 0.6 ? 1 : 2, far = Math.random(), t0 = ctx.currentTime + 0.05, lp = bq('lowpass', 2600 - far * 1700), g = ctx.createGain(), s = ctx.createGain(), p = ctx.createStereoPanner?.(); if (p) p.pan.value = Math.random() * 1.6 - 0.8;
     s.gain.value = 0.5; g.gain.value = 0; let t = t0; for (let i = 0; i < n; i++) { const l = 0.12 + Math.random() * (n > 1 ? 0.16 : 0.5); g.gain.setTargetAtTime((0.05 - far * 0.032) * k, t, 0.012); g.gain.setTargetAtTime(0, t + l, 0.05); t += l + 0.13; }
-    for (const [m, a] of [[1, 0.6], [1.26, 0.5]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; v.gain.value = a; o.connect(v).connect(lp); o.start(t0); o.stop(t + 0.6); } lp.connect(g); (p ? g.connect(p) : g).connect(out); g.connect(s).connect(wet); setTimeout(() => { g.disconnect(); s.disconnect(); p?.disconnect(); }, 4000);
+    for (const [m, a] of [[1, 0.6], [1.26, 0.5]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; v.gain.value = a; o.connect(v).connect(lp); o.start(t0); o.stop(t + 0.6); } lp.connect(g); (p ? g.connect(p) : g).connect(world); g.connect(s).connect(wet); setTimeout(() => { g.disconnect(); s.disconnect(); p?.disconnect(); }, 4000);
   }
   // a device can claim to play while its clock stands still (headphones gone, computer slept): start over
   let seenT = -1, seenAt = 0;
   setInterval(() => { if (!on || !ready || document.hidden || ctx.state !== 'running') { seenAt = 0; return; } const n = performance.now() / 1000; if (!seenAt || ctx.currentTime !== seenT) { seenT = ctx.currentTime; seenAt = n; } else if (n - seenAt > 2.5) { seenAt = 0; restart(); } }, 1000);
-  function restart() { const c = ctx; V.clear(); clips.clear(); afoot?.dispose(); afoot = null; q = []; playing = 0; ready = false; starting = null; ctx = null; lastT = 0; try { c.close(); } catch { /* already gone */ } if (on) set(true).catch(() => {}); }
+  function restart() { const c = ctx; bus2 = null; V.clear(); clips.clear(); afoot?.dispose(); afoot = null; q = []; playing = 0; ready = false; starting = null; ctx = null; lastT = 0; try { c.close(); } catch { /* already gone */ } if (on) set(true).catch(() => {}); }
   // the two notes of closing doors: tells the listener at once that sound works
   function hello() { const c = ctx.currentTime + 0.05; [[554.4, 0.15], [440, 0.57]].forEach(([f, d]) => { for (const [k, a, l] of [[1, 0.26, 0.62], [2, 0.08, 0.35], [3.01, 0.04, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, c + d); g.gain.linearRampToValueAtTime(a, c + d + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, c + d + l * 4); o.connect(g).connect(out); o.start(c + d); o.stop(c + d + l * 4); } }); }
   /** Returns true once it can be heard, false while the device still holds the sound back (the next tap starts it). */
@@ -154,5 +159,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     return false;
   }
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) wake(); });
-  return { frame, set, get on() { return on; }, get debug() { return { state: ctx?.state, thread: own ? 'page' : 'audio', voices: [...V.keys()], queue: q.length, playing }; } };
+  /** For the game: the open bus once it can be heard, else null (a new one after the device has started over). close(): how much of the street comes through, 0..1, and how bright: a car with its windows up, a shop with its door shut. more, cycles: cars besides those of the traffic, and bicycles; riding: the listener sits in a car. */
+  const api = { more: null, cycles: null, riding: false, get game() { return on && ready && ctx?.state === 'running' ? bus2 : null; }, close(k, cut) { if (!ready || (api.k === k && api.c === cut && api.w === world)) return; api.k = k; api.c = cut; api.w = world; const c = ctx.currentTime; world.gain.setTargetAtTime(k, c, 0.12); shut.frequency.setTargetAtTime(cut, c, 0.12); } };
+  return { frame, set, api, get on() { return on; }, get debug() { return { state: ctx?.state, thread: own ? 'page' : 'audio', voices: [...V.keys()], queue: q.length, playing }; } };
 }
