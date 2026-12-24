@@ -55,7 +55,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   function stairOf(p, open) { const w = open ? Math.min(1.9, p.b - p.a - 2.3) : Math.min(2, p.b - p.a - 2.8); return w < (open ? 0.9 : 1.1) ? null : { w, x: open ? (p.w > 0 ? p.b - w / 2 - 0.06 : p.w < 0 ? p.a + w / 2 + 0.06 : midOf(p)) : p.w > 0 ? p.b - w / 2 : p.w < 0 ? p.a + w / 2 : midOf(p) }; }
   function gateAt(x, y, deep) { for (const g of gates) { const c = Math.cos(g.h), s = Math.sin(g.h), dx = x - g.x, dy = y - g.y, u = dx * c + dy * s, v = (-dx * s + dy * c) * g.sg; if (Math.abs(u - g.u) < g.half - (deep ? 0 : 0.18) && v < g.hw + 0.62 && v > g.hw - 1.2) return { g, u, v, c, s }; } return null; }
   const platWorld = {
-    get room() { return 2.6; }, get top() { return S.open ? null : S.z + 4.35; },
+    get room() { return 2.6; }, get top() { return S.open ? null : S.z + (S.up ? 6.6 : 4.35); },
     onStair(q) { if (S.open) return null; const sec = tunnel.section(q.s), p = sec && stripOf(S, sec), t = p && stairOf(p, false), a = q.s - S.at; return t && Math.abs(q.l - t.x) < t.w / 2 + 0.05 && Math.abs(a) > 23.9 && Math.abs(a) < 30.6 ? Math.abs(a) - 24 : null; },
     height(x, y) { frame(S.path, x, y, S.s, F); const k = this.onStair(F); return F.z + S.floor + (k != null && S.up ? Math.max(0, k + 0.25) * STAIR : 0); },
     collide(q, r) {
@@ -123,7 +123,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   function board(tr, i, u, v = 0) {
     const from = S, P = pose(tr, i); let q = toCar(P, me.x, me.y); if (u != null) q = [u, v]; if (S?.kind !== 'plat') leave(); S = { kind: 'car', tr, i, P, u: q[0], v: q[1], path: tr.path, s: from?.s ?? tr.dist, openSide: 0, lane: u == null }; const [x, y] = fromCar(P, q[0], q[1]); me.x = x; me.y = y; if (u != null) me.z = P.z + P.room.fl;
     const s = () => net.stops[tr.path.ids[tr.where(live.now()).i]]; walk.hall = false;
-    walk.place = { kind: 'train', train: tr, get id() { return tr.path.ids[tr.where(live.now()).i]; }, get title() { return `${net.route(tr.route).n} to ${nice(net.stops[tr.last].n)}`; }, get sub() { const w = tr.where(live.now()); return `${w.at || (tr.speed < 0.2 && Math.abs(tr.dist - tr.path.at[w.i]) < 4) ? 'At' : 'Next stop'}: ${nice(s().n)}`; } };
+    walk.place = { kind: 'train', train: tr, get id() { return tr.path.ids[tr.where(live.now()).i]; }, get title() { return `${net.route(tr.route).n} to ${nice(net.stops[tr.last].n)}`; }, get sub() { const w = tr.where(live.now()); return `${w.at || (tr.speed < 0.2 && Math.abs(tr.dist - tr.path.at[w.i]) < 4) ? (tr.speed > 0.6 ? 'Arriving at' : 'At') : 'Next stop'}: ${nice(s().n)}`; } };
   }
   function off(force) { // out of the car onto the platform it stands at
     const { tr } = S, w = tr.where(live.now()), i = force ? tr.path.near(tr.dist) : w.i, q = frame(tr.path, me.x, me.y, S.s, {}); me.seat = null; const sec = setPlat(tr.path, i, tr.dir, clamp(q.s, tr.path.at[i] - 78, tr.path.at[i] + 78), q.l), p = S.strip; if (force || !sec) { const k = place(S.path, S.s, p ? midOf(p) : 3.4); me.place(k.x, k.y, k.z + S.floor, k.h); }

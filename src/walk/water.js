@@ -43,7 +43,7 @@ void main(){
   m=mix(m,far,smoothstep(.35,.8,R.z)*.6);
   float sun=sunVis(vWpos+vec3(0.,0.,.3),up); vec3 E=volE(vWpos+vec3(0.,0.,1.),up)+lampE(vWpos,up)*.6, deep=mix(vec3(.030,.040,.026),vec3(.016,.030,.030),open); // the green-brown of the tidal rivers
   vec3 H=normalize(V+uSunV); float nh=max(dot(N,H),0.), a=max(rough*rough,.006), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), nl=max(dot(N,uSunV),0.), vh=max(dot(V,H),0.), G=.5/mix(2.*nl*nv,nl+nv,a);
-  vec3 body=deep*(E+uSunE*max(uSunV.z,0.)*sun)*.3183*(1.4+3.*max(0.,g.x*uSunV.x+g.y*uSunV.y)), spark=uSunE*nl*sun*min(D*G,30.)*(.02+.98*pow(1.-vh,5.));
+  vec3 body=deep*(E+uSunE*max(uSunV.z,0.)*sun)*.3183*(1.4+3.*max(0.,g.x*uSunV.x+g.y*uSunV.y)), spark=uSunE*nl*sun*min(D*G,30.)*(.02+.98*pow(max(1.-vh,0.),5.));
   gl_FragColor=vec4(body*(1.-F)+m*F+spark,0.);
   #ifdef TWO
     gB=vec4(octN(up),rough,0.);
@@ -55,7 +55,7 @@ export function createWater({ low, base, sky }) {
   const defines = {}; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
   const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(new THREE.RingGeometry(0.01, 15000, 48, 1), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; let dead = false;
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
-  const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
+  const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   return {
     group, mat,
     add(c) { if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); c.pond = null; },

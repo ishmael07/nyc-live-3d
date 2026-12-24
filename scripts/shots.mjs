@@ -16,7 +16,7 @@ async function main() {
   const q = arg('q', 'high'), light = arg('light', 'day'), [w, h] = arg('size', '1000x600').split('x').map(Number), out = arg('out', 'shots'), only = arg('only', '').split?.(',').filter(Boolean) ?? [], names = Object.keys(CAMERAS).filter((n) => !only.length || only.includes(n)); mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: h } }), errs = []; p.setDefaultTimeout(60000);
   p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver|swiftshader/i.test(m.text())) errs.push(m.text().slice(0, 600)); }); p.on('pageerror', (e) => errs.push('PAGE ' + e.message));
-  const report = { q, light, size: [w, h], cameras: {} }; await p.goto(`http://localhost:${arg('port', 5199)}/?q=${q}&light=${light}`); await p.waitForFunction(() => window.__app?.startWalk);
+  const report = { q, light, size: [w, h], cameras: {} }; await p.goto(`http://localhost:${arg('port', 5199)}/?q=${q}&light=${light}&pace=0`); await p.waitForFunction(() => window.__app?.startWalk);
   for (const n of names) {
     const [what, a, c, deg, pitch = 0.06] = CAMERAS[n], t0 = Date.now(); await p.evaluate(async ([a, c, deg, pitch, radius]) => {
       const g = await import('/src/geo.js'), xy = Math.abs(a) < 181 && Math.abs(c) < 91 ? g.toLocal(a, c) : [a, c], app = window.__app; if (!app.walk?.active) await app.startWalk(xy); const k = app.walk, me = k.me; k.streets.setRadius(radius); await new Promise((r) => setTimeout(r, 300)); me.first = true; const go = () => { me.place(xy[0], xy[1], 0.15, (deg * Math.PI) / 180); me.pitch = pitch; }; go();

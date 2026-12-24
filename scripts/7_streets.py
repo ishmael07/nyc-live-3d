@@ -137,7 +137,7 @@ u8 = lambda a: bytes(np.clip(np.asarray(a, dtype=np.int64), 0, 255).astype(np.ui
 ROT = math.radians(29); V = dict(N=(0, 1), S=(0, -1), E=(1, 0), W=(-1, 0)); LONG = dict(North='N', South='S', East='E', West='W')
 def rot(v): return (v[0] * math.cos(ROT) + v[1] * math.sin(ROT), -v[0] * math.sin(ROT) + v[1] * math.cos(ROT))   # "north" on a sign order is uptown
 def hit(tree, box): return tree.query(box)
-def notches(ring, ramps):
+def notches(ring, ramps, hole=False):
     """Cuts pedestrian ramps into a closed kerb ring: [(x, y, flag)], flag 1 = corner of a ramp, which is not a kerb. Ramps: (x, y, width)."""
     line = shapely.LineString(ring); L = line.length
     if L < 14 or not len(ramps): return [(x, y, 0) for x, y in ring[:-1]], []
@@ -153,7 +153,7 @@ def notches(ring, ramps):
     take.sort(); out, i, used = [], 0, []
     for s, h, q, a, b, c in take:
         while i < len(cum) - 1 and cum[i] < s - h: out.append((*ring[i], 0)); i += 1
-        ux, uy = (b.x - a.x) / c, (b.y - a.y) / c; nx, ny = (uy, -ux) if ccw else (-uy, ux); f, d = .45, 1.25     # away from the road
+        ux, uy = (b.x - a.x) / c, (b.y - a.y) / c; nx, ny = (uy, -ux) if ccw != hole else (-uy, ux); f, d = .45, 1.25     # away from the road
         out += [(a.x, a.y, 0), (a.x + ux * f + nx * d, a.y + uy * f + ny * d, 1), (b.x - ux * f + nx * d, b.y - uy * f + ny * d, 1), (b.x, b.y, 0)]; used.append((q, (a.x + b.x) / 2, (a.y + b.y) / 2))
         while i < len(cum) - 1 and cum[i] <= s + h: i += 1
     out += [(*ring[k], 0) for k in range(i, len(ring) - 1)]; return out, used
@@ -175,8 +175,8 @@ def tile(key):
     i = hit(T['road'], far); road = shapely.union_all(shapely.make_valid(shapely.set_precision(S['road'][i], .01)), grid_size=.01) if len(i) else shapely.Polygon(); road = shapely.make_valid(shapely.simplify(shapely.buffer(shapely.buffer(road, .06, join_style='mitre'), -.06, join_style='mitre'), .05)); near = shapely.make_valid(shapely.clip_by_rect(road, *wide.bounds)); shapely.prepare(road)
     rp = [k for k in (T['ramp'].query(wide) if T['ramp'] else [])]; ramps = [(*S['ramp'][k], S['rampw'][k]) for k in rp]
     kinds, rc, rl, X, Y, F, PT = [], [], [], [], [], [], []
-    def ring(c, cut=False):
-        pts, used = notches(c, ramps) if cut else ([(x, y, 0) for x, y in c[:-1]], [])
+    def ring(c, cut=False, hole=False):
+        pts, used = notches(c, ramps, hole) if cut else ([(x, y, 0) for x, y in c[:-1]], [])
         n = 0; last = None
         for x, y, f in pts:
             v = (int(round((x - x0) / U)), int(round((y - y0) / U)))
@@ -186,7 +186,7 @@ def tile(key):
         for k, a, b in used:
             if x0 <= a < x0 + SIZE and y0 <= b < y0 + SIZE: PT.append((3, a, b, int(S['rampt'][rp[k]]) + 2 * int(round(ramps[k][2] * 20))))
     def add(g, kind, cut=False):
-        for p in polys(g): kinds.append(kind); rc.append(1 + len(p.interiors)); ring(shapely.get_coordinates(p.exterior), cut); [ring(shapely.get_coordinates(h), cut) for h in p.interiors]
+        for p in polys(g): kinds.append(kind); rc.append(1 + len(p.interiors)); ring(shapely.get_coordinates(p.exterior), cut); [ring(shapely.get_coordinates(h), cut, True) for h in p.interiors]
     add(near, 0, True)
     for name, kind in (('paint', 2), ('plaza', 4)):
         i = hit(T[name], wide) if T[name] else []

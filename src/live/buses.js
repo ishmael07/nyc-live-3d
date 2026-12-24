@@ -111,7 +111,7 @@ export class Buses {
       }
     }
     if (th == null) {
-      if (!detailed) b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const far = Math.hypot(tx - b.x, ty - b.y) > 900, k = far ? 1 : Math.min(1, dt / 4);
+      if (!detailed) b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const gone = Math.hypot(tx - b.x, ty - b.y), k = gone > (detailed ? 150 : 900) ? 1 : Math.min(1, dt / 4, detailed ? (14 * dt) / (gone || 1) : 1); // seen from the street no bus is faster than a bus
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
     const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;
