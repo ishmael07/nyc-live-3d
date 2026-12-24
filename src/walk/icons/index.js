@@ -7,7 +7,7 @@ import { createElevated } from './elevated.js';
 import { createBridges } from './bridges.js';
 import { slice as cutWalls, press, sight } from './slice.js';
 
-const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js') };
+const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js'), plaza: () => import('./plaza.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
 /** Pits, flower beds and glass pavilions of the models ("closed" in the table: boxes in the frame of the model) are closed ground for the people of the crowd, like a house. */
 export function fence(c, H, list = table.list) {
