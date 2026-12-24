@@ -25,7 +25,7 @@
   {"bin": 1028637, "name": "The Dakota", "mode": "model", "file": "museums", "at": [308.9, 4067.3]},
   {"bin": 1083810, "name": "Metropolitan Museum of Art", "mode": "model", "file": "museums", "at": [1460.9, 4354.4]},
   {"bin": 1046946, "name": "Guggenheim Museum", "mode": "model", "file": "museums", "at": [1763.8, 4798]},
-  {"bin": 3398156, "name": "Barclays Center", "mode": "old"},
+  {"bin": 3398156, "name": "Barclays Center", "mode": "model", "file": "barclays", "at": [331.4, -6332.2]},
   {"bin": 2114490, "name": "Yankee Stadium", "mode": "old"},
   {"bin": 4536844, "name": "Citi Field", "mode": "old"},
   {"bin": 1085630, "name": "MetLife Building", "mode": "model", "file": "midtown", "at": [309, 1553.5]},
