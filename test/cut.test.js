@@ -10,7 +10,7 @@ import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
 import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
 import * as THREE from 'three';
 import { cityLooks } from '../src/walk/gfx/city.js';
-import { cut, strip, squares, coarse } from '../src/walk/gfx/split.js';
+import { cut, strip, squares, coarse, inView } from '../src/walk/gfx/split.js';
 
 const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
 const fakeGL = { initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }; // switches the mask on without a screen
@@ -57,6 +57,12 @@ test('cut into squares or strips, a big mesh still draws every triangle that mat
     assert.ok(squares(c, o, c[geo], near, most) >= 1); const x = c[geo].index, got = new Set(); let n = 0; for (const q of c[geo].groups) { n += q.count; for (let i = q.start; i < q.start + q.count; i += 3) got.add(key(i, x)); } assert.ok(c[geo].groups.length <= most); assert.ok(n < g.index.count * 0.6, `draws ${n} of ${g.index.count}`); for (const k of want) assert.ok(got.has(k));
   }
   assert.equal(strip(new THREE.PlaneGeometry(1, 1, 4, 4)), null);
+});
+test('the old city is drawn in a few long runs, and far away only what stands tall', () => {
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, p = [], ix = []; for (let h = 0; h < 4000; h++) { const x = (R() - 0.5) * 3000, y = (R() - 0.5) * 3000, H = R() < 0.06 ? 40 + R() * 150 : 8 + R() * 22, n = 12 + Math.floor(R() * 60); for (let i = 0; i < n; i++) { const b = p.length / 3; p.push(x + R() * 14, y + R() * 14, R() * H, x + R() * 14, y + R() * 14, R() * H, x + R() * 14, y + R() * 14, H); ix.push(b, b + 1, b + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const c = cut(g), o = new THREE.Object3D(), cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 9000); cam.up.set(0, 0, 1); assert.equal(c.cells.reduce((q, e) => q + e.count, 0), ix.length);
+  for (let k = 0; k < 8; k++) { cam.position.set(k * 90 - 300, 200 - k * 60, 1.7); cam.lookAt(cam.position.x + Math.cos(k), cam.position.y + Math.sin(k), 2); cam.updateMatrixWorld(true); const t = inView(cam, null, 1400), need = c.cells.filter(({ b }) => t((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, (b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2)); assert.ok(squares(c, o, c.geo, t) <= 8); const G = c.geo.groups; for (const q of need) assert.ok(G.some((w) => w.start <= q.start && w.start + w.count >= q.start + q.count), 'a square one sees is drawn'); assert.ok(G.reduce((q, w) => q + w.count, 0) < need.reduce((q, w) => q + w.count, 0) * 2.2); }
+  cam.position.set(0, 0, 1.7); cam.lookAt(1, 0, 2); cam.updateMatrixWorld(true); const t = inView(cam, null, 700); assert.ok(t(600, 0, 5, 20, 20, 5)); assert.ok(!t(1420, 0, 25, 20, 20, 25), '50 m tall, 1.4 km away'); assert.ok(t(1420, 0, 40, 20, 20, 40), '80 m tall'); assert.ok(!t(2900, 0, 150, 20, 20, 150), 'beyond four times the limit');
 });
 test('blank low things in a square the new layer knows go too, kept houses stay', () => {
   initCut({ cell: 1 }); CUT.uCutP.value.set(0, 0); flushCut(fakeGL); const sq = (x, y, w = 10) => [Float32Array.from([x, y, x + w, y, x + w, y + w, x, y + w])], at = (x, y) => CUT.uCut.value.image.data[Math.floor(y) * 2048 + Math.floor(x)];
