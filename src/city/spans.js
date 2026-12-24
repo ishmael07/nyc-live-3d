@@ -35,12 +35,33 @@ const BB = {
   /** The promenade; at the towers it widens and goes round the middle pier. */
   walks: [[-704, -13.5, -2.35, 2.35], [-15, -8.7, -7.3, 7.3], [-9.6, 9.6, 2.85, 7.3], [-9.6, 9.6, -7.3, -2.85], [8.7, 15, -7.3, 7.3], [13.5, 472.8, -2.35, 2.35], [471.3, 477.6, -7.3, 7.3], [476.7, 495.9, 2.85, 7.3], [476.7, 495.9, -7.3, -2.85], [495, 501.3, -7.3, 7.3], [499.8, 1104, -2.35, 2.35]],
 };
-export const BRIDGES = [MB, BB];
+// ---------------------------------------------------------------- Queensboro Bridge (1909), a cantilever: arm 143, spans 360 + 192 + 301 m, arm 140 m; towers 107 m to the tips of their spires, 40 m of air over the river
+const QB = {
+  key: 'queensboro', a: [1760.27, 2102.01], b: [2499.97, 1677.77], L: 853, side: [143, 140], from: -374, to: 1795, half: 15, stops: [0, 361, 552, 853], ends: [-143, 993],
+  deck: curve([[-374, 0.16], [-340, 3], [-262, 11.9], [-143, 26.5], [-60, 34], [0, 36.8], [180, 38.4], [361, 38.4], [853, 38.4], [993, 34], [1200, 25.5], [1469, 14], [1577, 9.6], [1664, 6], [1760, 1.9], [1795, 0.16]]),
+  /** How far the upper roadway lies above the lower one. */
+  up: curve([[-374, 0], [-262, 0], [-170, 6.4], [1040, 6.4], [1260, 0], [1795, 0]]), path: 0, anchor: [],
+  /** The paths outside the trusses: cyclists on the north side, walkers on the south side. */
+  walks: [[-374, 1795, 10.1, 14.5], [-374, 1795, -14.5, -10.1]],
+};
+// ---------------------------------------------------------------- Williamsburg Bridge (1903): spans 182 + 487 + 182 m, of which only the middle one hangs; towers 94.5 m, trusses 12.2 m deep, 41 m of air over the river
+const WB = {
+  key: 'williamsburg', a: [436.9, -2850.34], b: [888.99, -3031.72], L: 487.1, side: [181.8, 181.8], from: -838, to: 1236, half: 22.6,
+  deck: curve([[-838, 0.16], [-800, 2.5], [-766, 5.6], [-691, 9.6], [-615, 13], [-537, 16.4], [-386, 23], [-309, 26.4], [-234, 29.8], [-181.8, 32], [0, 36.9], [243.5, 39.4], [487, 36.9], [668.9, 32], [778, 27], [883, 21.6], [1025, 13.8], [1168, 6], [1205, 2.7], [1236, 0.16]]),
+  /** How far the footways lie above the roadways: over the tracks on the Manhattan ramp, over the inner roadways on the bridge, beside the roadway in Brooklyn. */
+  up: curve([[-838, 0], [-720, 0], [-612, 5.6], [712, 5.6], [880, 0], [1236, 0]]), path: 1,
+  cable: cable(487.1, 181.8, 92, 51.6, 33.4, true), cables: [-11.15, -9.25, 9.25, 11.15], anchor: [[-229, -181.8], [668.9, 716.5]],
+  walks: [[-838, -330, -2.6, 2.6], [-335.5, -329.5, -8.8, 8.8], [-331, 700, 3.9, 8.8], [-331, 700, -8.8, -3.9], [699, 705, 3.9, 22.4], [699, 705, -22.4, -3.9], [704, 1236, 18.6, 22.4], [704, 1236, -22.4, -18.6]],
+  // the tracks run in the middle; in Brooklyn they stay up and go over into the line on Broadway
+  rails: { from: -606, to: 1118, down: 22, el: true, z: 0.35, o: (o) => (o > 0.8 ? 2 : -2) },
+};
+export const BRIDGES = [MB, BB, QB, WB];
 /** Height of the path one walks on. */
 export const tread = (b, t) => b.deck(t) + (b.path ? b.up(t) : 0);
-/** Keeps a walker of radius r on the paths of a bridge. at: [t, o], changed in place; false when there is no path at t. */
+/** Keeps a walker of radius r on the paths of a bridge: moves at = [t, o] to the nearest place on one of them, so that the end of a platform stops him like a wall. False beyond the ends of the bridge. */
 export function keep(b, at, r = 0) {
-  let best = null, far = 1e9; for (const w of b.walks) { if (at[0] < w[0] || at[0] > w[1]) continue; const o = max(w[2] + r, min(w[3] - r, at[1])), d = abs(o - at[1]); if (d < far) { far = d; best = o; } } if (best == null) return false; at[1] = best; return true;
+  const [t, o] = at; if (t < b.from || t > b.to) return false; let best = 1e9;
+  for (const w of b.walks) { const T = max(w[0], min(w[1], t)), O = max(w[2] + r, min(w[3] - r, o)), d = hypot(T - t, O - o); if (d < best) { best = d; at[0] = T; at[1] = O; } } return true;
 }
 for (const b of BRIDGES) { const l = hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]); b.u = [(b.b[0] - b.a[0]) / l, (b.b[1] - b.a[1]) / l]; b.turn = Math.atan2(b.u[1], b.u[0]); }
 /** City -> frame of the bridge: [t, o]. */
@@ -52,7 +73,7 @@ const q = [0, 0], smooth = (x) => { const s = max(0, min(1, x)); return s * s * 
 /** Lifts a point of a train on to the real height of the bridge it crosses. p: x, y, z in the city, changed in place. Off while the map is seen from above, where bridges lie at the height of the streets. */
 export const LIFT = { on: false, at(p) {
   for (const b of BRIDGES) { const r = b.rails; if (!r) continue; along(b, p[0], p[1], q); const [t, o] = q; if (t < r.from - r.down || t > r.to + r.down || abs(o) > 16 || p[2] < -9) continue;
-    const k = t < r.from ? smooth(1 - (r.from - t) / r.down) : t > r.to ? smooth(1 - (t - r.to) / r.down) : 1, w = o + (r.o(o) - o) * k, z = b.deck(t) + r.z; p[2] = z * k - 9 * (1 - k); place(b, t, w, q); p[0] = q[0]; p[1] = q[1]; return true; }
+    const k = t < r.from ? smooth(1 - (r.from - t) / r.down) : t > r.to ? smooth(1 - (t - r.to) / r.down) : 1, w = o + (r.o(o) - o) * k, z = b.deck(t) + r.z; p[2] = z * k + (r.el && t > 0 ? p[2] : -9) * (1 - k); place(b, t, w, q); p[0] = q[0]; p[1] = q[1]; return true; }
   return false;
 } };
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */

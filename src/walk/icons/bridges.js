@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { BRIDGES, along, place, tread, keep, LIFT } from '../../city/spans.js';
 import { piecesB, towerB, lampsB } from './brooklyn.js';
+import { piecesQ, towerQ, lampsQ, BENTS_Q } from './queensboro.js';
+import { piecesW, towerW, BENTS_W } from './williamsburg.js';
 import { lamps } from './lamps.js';
 import { surface, rect } from './kit.js';
 import { Smith, Strip, piece } from './steel.js';
@@ -147,13 +149,17 @@ function shine(b, { gap, every, reach, tone, more = [] }) {
   for (let i = 1; i < n; i++) { const t = lerp(end[0], end[1], i / n); for (const e of BOTH) L.push(t, e * (out + 0.5), b.cable(t) + 0.7, 1.3, ...tone, 2.6); }
   for (let t = b.from + 25; t < b.to - 20; t += every) for (const e of BOTH) if (min(abs(t), abs(t - b.L)) > 12) L.push(t, e * reach, up(t) + 8.2, 1.7, 1, 0.8, 0.55, 3.2); return [...L, ...more];
 }
-const KINDS = { manhattan: { pieces: piecesM, tower: towerM, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -25, z, 25)]), lamps: (b) => shine(b, { gap: 11.2, every: 38, reach: 13.4, tone: [0.82, 0.92, 1], more: [0, b.L].flatMap((t) => COL.flatMap((o) => [t, o, 100.4, 1.6, 1, 0.86, 0.62, 1.6])) }) }, brooklyn: { pieces: piecesB, tower: towerB, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -18, z, 18)]), lamps: (b) => shine(b, { gap: 9, every: 42, reach: 12.2, tone: [1, 0.96, 0.88], more: lampsB(b, b.from, b.to).flatMap(([t, e]) => [t, e * 1.87, tread(b, t) + 3.2, 1.2, 1, 0.84, 0.6, 3]) }) } };
+/** Lamps over the footways of the Williamsburg Bridge. */
+const walkLamps = (b) => { const L = []; for (const [a, z, o0, o1] of b.walks) if (z - a > 20) for (let t = a + 9; t < z; t += 18) L.push(t, (o0 + o1) / 2, tread(b, t) + 3.1, 0.9, 1, 0.84, 0.6, 2); return L; };
+/** Where the towers stand. */
+const stops = (b) => b.stops || [0, b.L];
+const KINDS = { manhattan: { pieces: piecesM, tower: towerM, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -25, z, 25)]), lamps: (b) => shine(b, { gap: 11.2, every: 38, reach: 13.4, tone: [0.82, 0.92, 1], more: [0, b.L].flatMap((t) => COL.flatMap((o) => [t, o, 100.4, 1.6, 1, 0.86, 0.62, 1.6])) }) }, brooklyn: { pieces: piecesB, tower: towerB, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -18, z, 18)]), lamps: (b) => shine(b, { gap: 9, every: 42, reach: 12.2, tone: [1, 0.96, 0.88], more: lampsB(b, b.from, b.to).flatMap(([t, e]) => [t, e * 1.87, tread(b, t) + 3.2, 1.2, 1, 0.84, 0.6, 3]) }) }, queensboro: { pieces: piecesQ, tower: towerQ, fold: () => [[rect(-262, -15, -140, 15)]], lamps: lampsQ }, williamsburg: { pieces: piecesW, tower: towerW, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -24, z, 24)]), lamps: (b) => shine(b, { gap: 12.2, every: 36, reach: 17.4, tone: [1, 0.95, 0.86], more: walkLamps(b) }) } };
 
 // ---------------------------------------------------------------- around the walker
 export function createBridges({ low = false } = {}) {
   const group = new THREE.Group(), WIN = low ? 95 : 175, TOWER = low ? 170 : 520, list = BRIDGES.filter((b) => KINDS[b.key]).map((b) => ({ b, kind: KINDS[b.key], far: new Strip(KINDS[b.key].pieces(b, false), { near: false, low }), near: null, view: null, win: [1, 0], solid: null })), q = [0, 0]; let frame = 0, on = null; group.name = 'bridges'; LIFT.on = true;
   const stand = (e, m, t = 0) => { place(e.b, t, 0, q); m.position.set(q[0], q[1], 0); m.rotation.z = e.b.turn; group.add(m); return m; };
-  const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), [a, b] = [0, e.b.L].map((t) => stand(e, piece(g, low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`), t)); a.visible = b.visible = false; return { m: [a, b], g, tris: g.index.count / 3 }; };
+  const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), m = stops(e.b).map((t) => stand(e, piece(g, low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
   function range(m, [a, b]) { m.geometry.setDrawRange(a, b - a); m.visible = b > a; }
   /** The far model leaves a gap in which the near one stands. */
   function windowed(e, t, near) {
@@ -172,7 +178,7 @@ export function createBridges({ low = false } = {}) {
         if (d < WIN + 260 && !e.near) e.near = new Strip(e.kind.pieces(b, true), { near: true, low });
         if (e.near && !e.view.n && !busy) { busy = true; if (e.near.step(low ? 5 : 4)) { const N = e.near; e.view.n = stand(e, piece(N.geo, low, `bridge ${b.key} near`)); e.view.n.userData.cast = 0b1111; e.view.n.visible = false; const idx = []; N.pieces.forEach((p, i) => { if (p[3]) for (let k = N.cuts[i][2]; k < N.cuts[i][3]; k++) idx.push(N.solid[1][k]); }); place(b, 0, 0, q); e.solid = slice(N.solid[0], idx, [q[0], q[1], b.turn]); N.solid = null; api.walls++; setCut('bridge:' + b.key, e.kind.fold(b).map((r) => r.map((ring) => { const w = new Float32Array(ring.length); for (let i = 0; i < ring.length; i += 2) { place(b, ring[i], ring[i + 1], q); w[i] = q[0]; w[i + 1] = q[1]; } return w; }))); } }
         windowed(e, t, !!e.view.n && d < WIN * (e.view.n.visible ? 1.1 : 1));
-        for (let k = 0; k < 2; k++) { const dt = hypot(t - k * b.L, o), nearT = dt < TOWER * (e.towers[0]?.m[k].visible ? 1.06 : 1); if (nearT && !e.towers[0] && !busy) { busy = true; e.towers[0] = tower(e, true); } const n = nearT && !!e.towers[0]; if (e.towers[0]) e.towers[0].m[k].visible = n; e.towers[1].m[k].visible = !n; }
+        for (let k = 0; k < e.towers[1].m.length; k++) { const dt = hypot(t - stops(b)[k], o), nearT = dt < TOWER * (e.towers[0]?.m[k].visible ? 1.06 : 1); if (nearT && !e.towers[0] && !busy) { busy = true; e.towers[0] = tower(e, true); } const n = nearT && !!e.towers[0]; if (e.towers[0]) e.towers[0].m[k].visible = n; e.towers[1].m[k].visible = !n; }
       }
     },
     collide(p, r) { let hit = false; for (const e of list) { const s = walls(e, p[0], p[1], r); if (s && press(s.body, p, r)) hit = true; } return hit; },
@@ -182,7 +188,7 @@ export function createBridges({ low = false } = {}) {
     raise(world) {
       const { height, collide, clear, things } = world, none = { posts: [], boxes: [] };
       world.height = (x, y, z) => { on = null; for (const { b } of list) { if (!lane(b, x, y)) continue; const h = tread(b, q[0]) + 0.02; if (abs((z ?? 0) - h) > 1.3) continue; if (h > 0.6) on = b; return h; } return height(x, y, z); };
-      world.collide = (p, r) => { if (!on) return collide(p, r); along(on, p[0], p[1], q); const o = q[1]; if (!keep(on, q, r) || abs(q[1] - o) < 1e-6) return false; place(on, q[0], q[1], p); return true; };
+      world.collide = (p, r) => { if (!on) return collide(p, r); along(on, p[0], p[1], q); const [t, o] = q; if (!keep(on, q, r) || abs(q[1] - o) + abs(q[0] - t) < 1e-6) return false; place(on, q[0], q[1], p); return true; };
       world.clear = (...a) => (on ? 1 : clear(...a)); if (things) world.things = (...a) => (on ? none : things(...a));
     },
     get aloft() { return !!on; },
@@ -193,4 +199,4 @@ export function createBridges({ low = false } = {}) {
 }
 /** For the tests: the pieces of one bridge without a page round them. */
 export const model = (key, near = true, low = false) => { const b = BRIDGES.find((q) => q.key === key), s = new Strip(KINDS[key].pieces(b, near), { near, low }), M = new Smith({ near, low }); while (!s.step(50)); KINDS[key].tower(M, b); return { b, deck: s, tower: M.done() }; };
-export const BENTS = { manhattan: BENTS_M };
+export const BENTS = { manhattan: BENTS_M, queensboro: BENTS_Q, williamsburg: BENTS_W.map((t) => [t, []]) };
