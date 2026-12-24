@@ -7,7 +7,7 @@ import { W, HEAD, OUT2 } from '../shade.js';
 import { createLamps } from '../lamps.js';
 import { createSolids } from './index.js';
 
-export const SPOTS = { v1: [-1815.7, -927.9, 25], v2: [-1686, -905, 147], v3: [-1950, -955, -65], v4: [-1480, -640, 151], m1: [-583, 1877, -29], m2: [-492, 1876, -109], m3: [-103.4, 1789.5, 151], m4: [-790, 1536, -29], types: [4000, 4000, 0] };
+export const SPOTS = { v1: [-1815.7, -927.9, 25], v2: [-1668.8, -902.7, 147], v3: [-1950, -955, -65], v4: [-1480, -640, 151], m1: [-583, 1877, -29], m2: [-492, 1876, -109], m3: [-103.4, 1789.5, 151], m4: [-790, 1536, -29], types: [4000, 4000, 0] };
 const DATES = { day: '2026-07-10T17:30:00Z', morning: '2026-07-10T13:30:00Z', golden: '2026-07-10T23:15:00Z', dusk: '2026-07-11T00:40:00Z', night: '2026-07-11T03:00:00Z' };
 export async function start(el) {
   const Q = new URLSearchParams(location.search), num = (k, d) => +(Q.get(k) ?? d), quality = Q.get('q') || 'high', low = quality === 'low', r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }), errs = (window.errs = []); r.setPixelRatio(1); r.setSize(innerWidth, innerHeight); el.append(r.domElement); r.autoClear = false;
