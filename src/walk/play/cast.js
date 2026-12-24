@@ -1,0 +1,29 @@
+// People with a part to play: shopkeepers, drivers who get out, officers, whoever gives you a job. They look and move like everybody else (src/walk/people), only that somebody tells them what to do.
+const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+export function createCast({ people, streets, me, ui }) {
+  const list = [], q = [0, 0]; people.others.push(list);
+  function step(p, dt) {
+    const g = p.goal; if (!g) { p.speed = 0; return; } const tx = g.of ? g.of.x : g.x, ty = g.of ? g.of.y : g.y, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy); if (d <= g.near) { p.speed = 0; p.move = p.rest; if (!g.of) { p.goal = null; if (g.face != null) p.turnTo = g.face; g.done?.(true); } return; }
+    // round what stands in the way: straight on, or a little to one side for as long as that is blocked
+    const v = g.run ? 4.2 : 1.35, a0 = Math.atan2(dy, dx); if (g.bend) { g.hold -= dt; if (g.hold <= 0) g.bend = 0; } const a = a0 + (g.bend || 0), e = wrap(a - p.heading); p.heading = wrap(p.heading + Math.max(-7 * dt, Math.min(7 * dt, e))); const s = v * Math.max(0.15, Math.cos(e)) * dt; q[0] = p.x + Math.cos(p.heading) * s; q[1] = p.y + Math.sin(p.heading) * s; const wx = q[0], wy = q[1]; if (p.street) streets.collide(q, 0.26);
+    if (Math.hypot(q[0] - wx, q[1] - wy) > s * 0.5 && !g.bend) { g.side = -(g.side || (p.r < 0.5 ? 1 : -1)); g.bend = g.side * 1.1; g.hold = 0.9; } const moved = Math.hypot(q[0] - p.x, q[1] - p.y); g.t += dt; if (moved < s * 0.2) g.stuck = (g.stuck || 0) + dt; else g.stuck = 0; p.x = q[0]; p.y = q[1]; if (p.street) p.z = streets.height(p.x, p.y, p.z); p.speed += (moved / Math.max(dt, 1e-3) - p.speed) * Math.min(1, dt * 8); p.move = g.run ? 'run' : p.style;
+    if (g.stuck > 3 && !g.of) { p.goal = null; p.speed = 0; p.move = p.rest; g.done?.(false); }
+  }
+  return {
+    list,
+    /** A person. o: { x, y, z, heading, move: what they do while they stand ('stand', 'talk', 'work', 'sit' ... see KINDS in people/index.js), seed: always the same person, look(l): which looks fit, name, street: false inside a room }
+     * Afterwards: p.goal = p.go(x, y, { run, near, face }) -> Promise<arrived>, p.follow(thing, { run, near }), p.stop(), p.turn(angle or thing), p.say(text), p.remove(). Everything else (x, y, z, heading, move, speed, pitch) may be set directly. */
+    add(o) {
+      const p = people.make(o.seed, o.look); Object.assign(p, { v: 0, gone: 0, leave: false, on: true, seed: o.seed ?? p.r, rest: o.move || 'stand', street: true, z: 0.15, goal: null, turnTo: null, name: '' }, o, { look: p.look, seed: o.seed ?? p.r }); p.move = p.rest;
+      p.go = (x, y, g = {}) => new Promise((done) => { p.goal?.done?.(false); p.goal = { x, y, near: 0.25, t: 0, ...g, done }; }); p.follow = (of, g = {}) => { p.goal = { of, near: 1.6, t: 0, ...g }; }; p.stop = () => { const g = p.goal; p.goal = null; p.move = p.rest; p.speed = 0; g?.done?.(false); };
+      p.turn = (to) => { p.turnTo = typeof to === 'number' ? to : Math.atan2(to.y - p.y, to.x - p.x); }; p.say = (text, ms) => ui.say(p.name, text, ms, p); p.remove = () => { p.leave = true; }; list.push(p); return p;
+    },
+    update(dt) {
+      let n = 0; for (const p of list) {
+        if (p.leave && (p.gone >= 1 || Math.hypot(p.x - me.x, p.y - me.y) > 60)) { p.dead = true; p.goal?.done?.(false); continue; } list[n++] = p; p.d = Math.hypot(p.x - me.x, p.y - me.y); if (p.held) continue; if (p.goal) step(p, dt); else if (p.turnTo != null) { const e = wrap(p.turnTo - p.heading), k = 5 * dt; if (Math.abs(e) < k) { p.heading = p.turnTo; p.turnTo = null; } else p.heading = wrap(p.heading + Math.sign(e) * k); }
+      } list.length = n;
+    },
+    near(x, y, r = 2, ok = null) { let b = null, bd = r; for (const p of list) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd && !p.leave && (!ok || ok(p))) { bd = d; b = p; } } return b; },
+    clear() { for (const p of list) { p.dead = true; p.goal?.done?.(false); } list.length = 0; },
+  };
+}

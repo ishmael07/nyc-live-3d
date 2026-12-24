@@ -83,3 +83,4 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 .wk-phone h2{color:#fff;border:0;padding:0;background:none}.wk-phone h2::before,.wk-phone h2::after{display:none}@media (max-width:760px){.wk-hud.touch .wk-time{display:none}}
 @media (max-width:1240px){.wk-help{left:auto;right:26px;transform:none;bottom:calc(98px + var(--safe-b));display:grid;grid-template-columns:repeat(4,auto);gap:8px 16px;justify-items:start}}
 @media (max-width:760px){.wk-help{grid-template-columns:repeat(2,auto)}}
+.ph-apps button{position:relative}.ph-apps u{position:absolute;top:-5px;right:4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#f2463a;color:#fff;font-size:12px;font-weight:700;line-height:20px;text-decoration:none;text-align:center}
