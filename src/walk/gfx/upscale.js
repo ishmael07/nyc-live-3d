@@ -43,7 +43,7 @@ void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),iv
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 s=enc(texelFetch(tC,clamp(p+ivec2(i,j),ivec2(0),hi),0).rgb); vec2 o=base+vec2(i,j); float dd=dot(o,o), w=lz(clamp(dd*k2,0.,1.)); up+=vec4(s*w,w); float b=exp(dd*cb); ctr+=s*b; var+=s*s*b; bw+=b; if(i==0||j==0){ lo=min(lo,s); hi3=max(hi3,s); } }
   ctr/=bw; var=sqrt(abs(var/bw-ctr*ctr)); up.rgb=clamp(up.rgb/up.w,lo-.06,hi3+.06); up.w/=3.;
   float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*10.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
-  bool off=pv.x<0.||pv.y<0.||pv.x>1.||pv.y>1.; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?.35*(1.-m.w):0.; h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1),bu,same); bu=mix(bu,min(bu,.12),m.w);
+  bool off=pv.x<0.||pv.y<0.||pv.x>1.||pv.y>1.; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?.65*(1.-m.w):0.; h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w);
   float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),1.); }`;
 /** Evenly spread numbers for the little shifts. */
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };

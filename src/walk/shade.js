@@ -12,14 +12,14 @@ export const W = { // one set of uniforms for all materials
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
-  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
+  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
 W.uUnderG = W.uUnder;
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
 uniform highp sampler2DShadow uCsm; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCov, uVolB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
-uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uWet, uSheen, uSnow, uRain, uUnder, uTime, uDark;
+uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
@@ -32,15 +32,15 @@ float sunVis(vec3 w, vec3 n){
     for(int k=0;k<5;k++){ float f=sqrt((float(k)+.5)/5.); a+=2.39996; s+=texture(uCsm,vec3(t+vec2(cos(a),sin(a))*f*rad,z)); } return s*.2; }
   return 1.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
-float gCov=0.; // how much of the sky above is hidden by something low, set by volE
-float covered(vec3 w, vec3 n){ if(uCov.w<.5||w.z>24.) return 0.; vec2 q=(w.xy+n.xy*.55-uCov.xy)/uCov.z; float e=max(abs(q.x),abs(q.y)); if(e>.97) return 0.; float z=(74.6-w.z-max(n.z,0.)*.1)/80., a=ignW(gl_FragCoord.yx+17.)*6.2831, s=0.; int K=uCsmZ.z<3.5?3:6; for(int k=0;k<K;k++){ float f=sqrt((float(k)+.5)/float(K))*1.7; a+=2.39996; s+=texture(uCsm,vec3(vec2(.75,.5)+(clamp(q+vec2(cos(a),sin(a))*f/uCov.z,-.99,.99)*.5+.5)*.25,z)); } return (1.-s/float(K))*smoothstep(.97,.75,e); }
+vec2 gRk; float gCov=0.; // how much of the sky above is hidden by something low, set by volE; only what looks up needs a gap of half a metre, so the beams right under a deck count as covered
+float covered(vec3 w, vec3 n){ if(uCov.w<.5||w.z>24.) return 0.; vec2 q=(w.xy+n.xy*.55-uCov.xy)/uCov.z; float e=max(abs(q.x),abs(q.y)); if(e>.97) return 0.; float z=(75.05-w.z-n.z*(n.z>0.?.55:.75))/80., a=ignW(gl_FragCoord.yx+17.)*6.2831, s=0.; int K=uCsmZ.z<3.5?3:6; for(int k=0;k<K;k++){ float f=sqrt((float(k)+.5)/float(K))*1.7; a+=2.39996; s+=texture(uCsm,vec3(vec2(.75,.5)+(clamp(q+vec2(cos(a),sin(a))*f/uCov.z,-.99,.99)*.5+.5)*.25,z)); } return (1.-s/float(K))*smoothstep(.97,.75,e); }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground
 vec3 volE(vec3 p, vec3 n){
-  gCov=uUnder>.5?0.:covered(p,n); vec4 b=vec4(n.xy,n.z>0.?n.z*(1.-.9*gCov):n.z,1.-.5*gCov); vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); if(uUnder>.5) return o; o*=mix(.42,1.,smoothstep(0.,90.,p.z));
+  gCov=uUnder>.5?0.:covered(p,n); vec4 b=vec4(n.xy,n.z*(1.-(n.z>0.?.9:.45)*gCov),1.-.6*gCov); vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); if(uUnder>.5) return o; o*=mix(.42,1.,smoothstep(0.,90.,p.z));
   vec2 t=(p.xy+n.xy*2.2-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; if(in1<=0.) return o;
   float k=clamp(log2(1.+max(p.z+n.z*.6,0.)*.5),0.,4.99); vec3 r; for(int c=0;c<3;c++){ vec4 s=texture(uVol,vec3(t,(float(c)*6.+k+.5)/18.)); r[c]=max(dot(s.yzwx,b),.15*s.x); } return mix(o,r,in1); }
 // mirror light from the captured cube, moved to where the ray really meets the street walls
-vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } return textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb*(1.-.8*gCov*mix(.7,1.,smoothstep(-.4,.4,R.z))); }
+vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } return textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }
 vec2 envAB(float NV, float r){ vec4 a=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(a.x*a.x,exp2(-9.28*NV))*a.x+a.y; return vec2(-1.04,1.04)*k+a.zw; }
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 float lampIn(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z, q=min(t,1.-t); return smoothstep(0.,.08,min(q.x,q.y)); }
@@ -52,7 +52,7 @@ vec3 lampE(vec3 w, vec3 n){ if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec3 c=
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
-  vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV); float nl=max(dot(n,uSunV),0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), a=max(rough*rough,.002), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
+  vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV); float nl=max(dot(n,uSunV),0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), rs=max(rough,uVeil), a=max(rs*rs,.002), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
   vec3 f0=mix(vec3(.04),alb,metal), dif=alb*(1.-metal), F=f0+(1.-f0)*pow(1.-vh,5.), sun=nl>0.?uSunE*nl*sunVis(vWpos,n):vec3(0.); vec2 ab=envAB(nv,rough);
   vec3 E=volE(vWpos,n)+lampE(vWpos,n), ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y))*ao, dir=sun*(dif*.31831+F*min(D*G,40.)), c=ind+dir+alb*glow;
   #ifdef HAZE
@@ -70,8 +70,9 @@ export function second(f, ind = 0.5) {
   return OUT2 + f.slice(0, at).replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => `${m}\n#ifdef TWO\n gB=vec4(.5,.5,1.,0.);\n#endif\n`) + `\n#ifdef TWO\n gl_FragColor.a=${ind.toFixed(2)};\n#endif\n}` + f.slice(at + 1);
 }
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition )', 'normalize( ( viewMatrix * vec4( uEyeW - vWpos, 0. ) ).xyz )') // the map's camera has its place baked in: only world positions tell where the eye is
-  .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\n directLight.color=uSunE*sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix));\n#endif');
-if (!LIGHTS.includes('uSunE*sunVis') || !LIGHTS.includes('uEyeW')) console.error('walk mode: three.js changed its light code, shade() needs a look');
+  .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\n directLight.color=uSunE*sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix));\n#ifdef STANDARD\n gRk.x=material.roughness; material.roughness=max(gRk.x,uVeil);\n#ifdef USE_CLEARCOAT\n gRk.y=material.clearcoatRoughness; material.clearcoatRoughness=max(gRk.y,uVeil);\n#endif\n#endif\n#endif')
+  .replace(/(NUM_DIR_LIGHTS > 0 \) && defined\( RE_Direct \)[\s\S]*?RE_Direct\( [^;]*;)/, '$1\n#if UNROLLED_LOOP_INDEX == 0 && defined( STANDARD )\n material.roughness=gRk.x;\n#ifdef USE_CLEARCOAT\n material.clearcoatRoughness=gRk.y;\n#endif\n#endif'); // behind clouds there is no small bright disc to be mirrored
+if (!LIGHTS.includes('uSunE*sunVis') || !LIGHTS.includes('material.roughness=gRk.x') || !LIGHTS.includes('uEyeW')) console.error('walk mode: three.js changed its light code, shade() needs a look');
 const mats = new WeakSet();
 export const shaded = (m) => mats.has(m);
 /** `wet`: how much rain darkens and polishes it (0 for things under a roof), `up`: takes snow on top. */
@@ -81,14 +82,15 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
     if (had) prev.call(m, s, r); Object.assign(s.uniforms, W); if (s.fragmentShader.includes('uCsmR')) return; // a copy of a material that has it all
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpos;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wq=vec4(transformed,1.);\n#ifdef USE_BATCHING\n wq=batchingMatrix*wq;\n#endif\n#ifdef USE_INSTANCING\n wq=instanceMatrix*wq;\n#endif\n vWpos=(modelMatrix*wq).xyz; }');
     let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <lights_fragment_begin>', LIGHTS);
+    // three.js has put the plain light of the sky into irradiance and radiance already: ours takes its place, or all things get a milky shine
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
         #if defined(RE_IndirectDiffuse)
           irradiance=volE(vWpos,wn)+lampE(vWpos,wn);
         #endif
         #if defined(RE_IndirectSpecular)
-          radiance+=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampAt(vWpos)*.10)${thin ? '*.2' : ''};
+          radiance=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampAt(vWpos)*.10)${thin ? '*.2' : ''};
           #ifdef USE_CLEARCOAT
-            clearcoatRadiance+=envL(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness);
+            clearcoatRadiance=envL(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness);
           #endif
         #endif
       }`);
