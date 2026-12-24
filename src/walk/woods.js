@@ -20,5 +20,12 @@ export function plant(land, have, free, size, x0 = 0, y0 = 0) {
       const r = rnd(i, j, 3), K = wild ? WOOD : PARK; out.push(x, y, K[Math.floor(rnd(i, j, 4) * K.length)], wild ? 5 + r * r * 21 : 9 + r * 21); put(x, y);
     }
   }
+  // undergrowth in clumps, thick in the woods, a few beds in the rest of a park; 40: bare stems, 41: evergreen. The last number is its size in tenths
+  const wave = (x, y) => Math.sin(x / 9.1 + 2.1 * Math.sin(y / 13.7)) + Math.sin(y / 7.3 + 1.7 * Math.sin(x / 17.9)) + 0.6 * Math.sin((x + y) / 3.7), step = 2.6, n = Math.ceil(size / step) + 1, I0 = Math.floor(x0 / step), J0 = Math.floor(y0 / step);
+  for (let j = J0; j <= J0 + n; j++) for (let i = I0; i <= I0 + n; i++) {
+    const X = (i + 0.1 + 0.8 * rnd(i, j, 11)) * step, Y = (j + 0.1 + 0.8 * rnd(i, j, 12)) * step, x = X - x0, y = Y - y0, w = wave(X, Y); if (w < 0.75 || x < 0 || y < 0 || x >= size || y >= size || rnd(i, j, 13) < 0.3) continue;
+    const wild = woods.some((B) => inside(B, x, y)); if (!wild && (w < 2.05 || !parks.some((B) => inside(B, x, y)) || open.some((B) => inside(B, x, y))) || !free(x, y)) continue; let hit = false; const l = cells.get(key(x, y)); if (l) for (let q = 0; q < l.length && !hit; q += 2) hit = Math.hypot(l[q] - x, l[q + 1] - y) < 0.9; if (hit) continue;
+    out.push(x, y, Math.sin(X / 31 + 2 * Math.sin(Y / 23)) > 0.45 ? 41 : 40, 6 + rnd(i, j, 14) * 7);
+  }
   return out;
 }

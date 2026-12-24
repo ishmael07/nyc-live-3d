@@ -1,0 +1,17 @@
+// Map pipeline, step 10: how green the ground is, for the far ground of the walk mode. Reads basemap.pmtiles, writes public/data/map/green.png:
+// the same square as water.png (54 m per point). Red = share of parks, lawns, cemeteries and woods, green = how densely trees stand.
+//   node scripts/10_greens.mjs
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { PMTiles } from 'pmtiles'; import { decodeTile, SIZE, Z, tileAt } from '../src/walk/tile.js';
+const DIR = new URL('../public/data/map/', import.meta.url), W = JSON.parse(fs.readFileSync(new URL('water.json', DIR))), N = 1024, S = 8, M = N * S, STEP = W.w / M, KINDS = { park: 1, cemetery: 1, wetland: 5, grass: 5, garden: 5, golf: 5, pitch: 5, playground: 4, plaza: 4, rock: 4, scrub: 3, wood: 3 };
+const fd = fs.openSync(new URL('basemap.pmtiles', DIR)), pm = new PMTiles({ getKey: () => 'b', getBytes: async (o, l) => { const b = Buffer.alloc(l), n = fs.readSync(fd, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + n) }; } }, undefined, async (b, c) => { if (c < 2) return b; const u = zlib.gunzipSync(Buffer.from(b)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); });
+const fine = new Uint8Array(M * M), [ax, ay] = tileAt(W.x0 + 1, W.y1 - 1), [bx, by] = tileAt(W.x0 + W.w - 1, W.y1 - W.h + 1); let seen = 0;
+for (let tx = ax; tx <= bx; tx++) for (let ty = ay; ty <= by; ty++) {
+  const d = await pm.getZxy(Z, tx, ty); if (!d) continue; seen++; const t = decodeTile(d.data, tx, ty); // rows count from the north
+  const j0 = Math.max(0, Math.ceil((W.y1 - t.y0 - SIZE) / STEP - 0.5)), j1 = Math.min(M - 1, Math.floor((W.y1 - t.y0) / STEP - 0.5)), lo = Math.max(0, Math.ceil((t.x0 - W.x0) / STEP - 0.5)), hi = Math.min(M - 1, Math.floor((t.x0 + SIZE - W.x0) / STEP - 0.5));
+  for (const g of t.land) { const v = KINDS[g.k]; if (!v || !g.rings || (g.k === 'pitch' && g.s === 'court')) continue;
+    for (let j = j0; j <= j1; j++) { const y = W.y1 - (j + 0.5) * STEP - t.y0, X = []; for (const r of g.rings) for (let i = 0, n = r.length / 2, k = n - 1; i < n; k = i++) if (r[i * 2 + 1] > y !== r[k * 2 + 1] > y) X.push(((r[k * 2] - r[i * 2]) * (y - r[i * 2 + 1])) / (r[k * 2 + 1] - r[i * 2 + 1]) + r[i * 2]); if (!X.length) continue; X.sort((a, b) => a - b);
+      for (let q = 0; q + 1 < X.length; q += 2) for (let i = Math.max(lo, Math.ceil((X[q] + t.x0 - W.x0) / STEP - 0.5)), e = Math.min(hi, Math.floor((X[q + 1] + t.x0 - W.x0) / STEP - 0.5)); i <= e; i++) fine[j * M + i] |= v; } }
+}
+const row = N * 3 + 1, out = Buffer.alloc(row * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let g = 0, w = 0, v; for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) { v = fine[(j * S + b) * M + i * S + a]; g += v & 1; w += v & 2 ? 1 : v & 4 ? 0 : (v & 1) * 0.5; } out[j * row + 1 + i * 3] = Math.round((g / 64) * 7) * 36; out[j * row + 2 + i * 3] = Math.round((w / 64) * 7) * 36; }
+const crc = (b) => { const s = Buffer.alloc(4); s.writeUInt32BE(zlib.crc32(b)); return s; }, part = (k, d) => { const b = Buffer.concat([Buffer.from(k), d]), l = Buffer.alloc(4); l.writeUInt32BE(d.length); return Buffer.concat([l, b, crc(b)]); }, head = Buffer.alloc(13); head.writeUInt32BE(N, 0); head.writeUInt32BE(N, 4); head.set([8, 2, 0, 0, 0], 8);
+fs.writeFileSync(new URL('green.png', DIR), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', zlib.deflateSync(out, { level: 9 })), part('IEND', Buffer.alloc(0))])); console.log('tiles', seen);

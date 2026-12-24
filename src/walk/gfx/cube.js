@@ -1,10 +1,11 @@
 // What windows, cars and puddles mirror: a small panorama of sky, houses and street taken where you stand, one side per frame.
 import * as THREE from 'three';
 import { W, HEAD } from '../shade.js';
+import { FAR, GLSL_FAR } from '../far.js';
 
 export function createCube({ low, sky, city, looks }) {
   const S = low ? 128 : 256, make = () => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), two = [make(), make()], eyes = new THREE.CubeCamera(0.5, 6000, two[0]), at = new THREE.Vector4(1e9, 0, 6, Math.log2(S) - 1), done = new THREE.Vector4(1e9, 0, 0, 0);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShaderMaterial({ uniforms: W, vertexShader: 'varying vec3 vWpos; void main(){ vWpos=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }', fragmentShader: HEAD + 'void main(){ gl_FragColor=vec4(vec3(.15,.148,.145)*(uSunE*max(uSunV.z,0.)*sunVis(vWpos,vec3(0.,0.,1.))+volE(vWpos,vec3(0.,0.,1.))+lampE(vWpos,vec3(0.,0.,1.)))*.3183,1.); }' })), ground = new THREE.Scene(); plate.frustumCulled = false; ground.add(plate);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShaderMaterial({ uniforms: { ...W, ...FAR }, vertexShader: 'varying vec3 vWpos; void main(){ vWpos=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }', fragmentShader: HEAD + GLSL_FAR + 'void main(){ vec3 g=mix(vec3(.15,.148,.145),vec3(.72,.75,.80),uSnow*.45); if(uShoreB.z>1.){ g=mix(farTone(vWpos.xy,.6).rgb,vec3(.035,.045,.045),smoothstep(-4.,4.,farWater(vWpos.xy))); } gl_FragColor=vec4(g*(uSunE*max(uSunV.z,0.)*sunVis(vWpos,vec3(0.,0.,1.))+volE(vWpos,vec3(0.,0.,1.))+lampE(vWpos,vec3(0.,0.,1.)))*.3183,1.); }' })), ground = new THREE.Scene(); plate.frustumCulled = false; ground.add(plate);
   let side = -1, key = '', back = 1, room = null, coords = false;
   // a room with rows of tubes: what metal and tiles reflect inside a station
   function makeRoom() { const s = new THREE.Scene(), b = (w, d, h, x, y, z, c, k = 1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); }; b(20, 10, 5, 0, 0, 1, 0x3a3732); for (let i = -4; i <= 4; i++) for (const y of [-2.4, 2.4]) b(1.4, 0.12, 0.04, i * 2.1, y, 3.3, 0xfff4e0, 9); return s; }
