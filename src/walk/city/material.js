@@ -50,7 +50,7 @@ vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&25
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
 void fade(){
 #ifdef FADE
-  if(vF.x>0.||vF.y<1.){ float d=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(d<vF.x||d>=vF.y) discard; }
+  if(vF.x>0.||vF.y<1.){ float d=ignW(gl_FragCoord.xy); if(d<vF.x||d>=vF.y) discard; }
 #endif
 }
 void frame(out vec3 N, out vec3 T, out vec3 B){ N=normalize(vN); T=abs(N.z)<.75?normalize(vec3(-N.y,N.x,0.)):vec3(1.,0.,0.); B=cross(N,T); }

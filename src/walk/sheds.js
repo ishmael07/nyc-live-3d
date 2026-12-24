@@ -31,8 +31,8 @@ export function createSheds({ streets, lamps, quality }) {
   streets.on.add.push((c) => {
     if (!c.sheds?.length) return; const key = `${c.i},${c.j}`, k = new Kit(), S = c.sheds, light = []; let n = 0;
     for (let i = 0; i < S.length; i += 4) { const [ax, ay, bx, by] = S.subarray(i, i + 4), P = plan(ax, ay, bx, by, (x, y) => streets.kerb(x, y)); if (!P) continue; build(k, ax, ay, P, c.ox, c.oy, fine); n++; for (const [x, y] of P.posts) c.posts.push(x, y, 0.07); for (let q = 0; q < P.n; q += 2) { const t = ((q + 1) * P.L) / P.n; light.push([ax + P.ux * t + P.nx * P.depth * 0.5, ay + P.uy * t + P.ny * P.depth * 0.5, 7, 2.6, 2.2, 1.6, 0, 0]); } }
-    if (!n) return; const g = k.done(); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.position.set(c.ox, c.oy, 0); m.castShadow = m.receiveShadow = true; group.add(m); made.set(key, { m, n }); count += n; if (light.length) lamps?.add(`${key}s`, light);
+    if (!n) return; const g = k.done(); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.position.set(c.ox, c.oy, 0); m.castShadow = m.receiveShadow = true; group.add(m); made.set(key, { m, n }); count += n; if (light.length) lamps?.add(`shed${key}`, light);
   });
-  streets.on.drop.push((c) => { const key = `${c.i},${c.j}`, o = made.get(key); if (!o) return; made.delete(key); count -= o.n; o.m.removeFromParent(); o.m.geometry.dispose(); lamps?.drop(`${key}s`); });
+  streets.on.drop.push((c) => { const key = `${c.i},${c.j}`, o = made.get(key); if (!o) return; made.delete(key); count -= o.n; o.m.removeFromParent(); o.m.geometry.dispose(); lamps?.drop(`shed${key}`); });
   return { group, get count() { return count; }, get triangles() { let t = 0; for (const o of made.values()) t += o.m.geometry.index.count / 3; return t; }, update() {}, dispose() { for (const o of made.values()) o.m.geometry.dispose(); mat.dispose(); } };
 }

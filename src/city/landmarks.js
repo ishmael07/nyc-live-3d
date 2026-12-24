@@ -125,7 +125,7 @@ export function buildLandmarks() {
     for (const [a, b, e, f] of [[-35, 35, -20, 50], [0, 60, 40, 130], [-55, 10, 280, 325], [15, 65, 230, 295], [-38, -12, 115, 150]]) for (let la = a; la < b; la += 12) for (let lo = e; lo < f; lo += 12) if (Math.sin(la * 1.3 + lo * 0.7) > -0.55) M.face([S(la * r, lo * r), S(la * r, (lo + 12) * r), S((la + 12) * r, (lo + 12) * r), S((la + 12) * r, lo * r)], c, 0, 99);
     M.cone(0, 0, 3.4, 0.7, 0, 7, c, 3); for (const t of [0.5, 1.1, 2.3]) for (let k = 0; k < 24; k++) { const g = (a) => { const x = Math.cos(a) * (R + 3), y = Math.sin(a) * (R + 3); return [x, y * Math.cos(t), z + y * Math.sin(t)]; }; M.bar(g((k * Math.PI) / 12), g(((k + 1) * Math.PI) / 12), 0.25, c); }
   });
-  add(-74.00216, 40.7538, 13.5, (M) => { // Vessel
+  add(-74.00216, 40.7538, 13.5, (M) => { M.ox = M.oy = 0; // Vessel: folds away on foot, like a house, while its model stands (src/walk/icons)
     const c = [168, 96, 60], N = 6, r = (i) => 8 + i * 2.05, P = (i, k, f = 1) => [Math.cos((k * 2 * Math.PI) / N) * r(i) * f, Math.sin((k * 2 * Math.PI) / N) * r(i) * f];
     for (let i = 0; i <= 8; i++) for (let k = 0; k < N; k++) { const z = i * 5.5 + 0.5, a = P(i, k), b = P(i, k + 1), d = P(i, k + 1, 0.78), e = P(i, k, 0.78); M.face([[...a, z], [...b, z], [...d, z], [...e, z]], c, 0, 99); M.bar([...a, z + 0.4], [...b, z + 0.4], 0.3, c, 1.3); M.bar([...e, z + 0.4], [...d, z + 0.4], 0.3, c, 1.3);
       if (i < 8) for (const f of [1, 0.8]) { const m = [(P(i + 1, k, f)[0] + P(i + 1, k + 1, f)[0]) / 2, (P(i + 1, k, f)[1] + P(i + 1, k + 1, f)[1]) / 2]; M.bar([...P(i, k, f), z], [...m, z + 5.5], 1.4, c, 0.8); M.bar([...P(i, k + 1, f), z], [...m, z + 5.5], 1.4, c, 0.8); } }

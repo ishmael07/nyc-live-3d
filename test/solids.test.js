@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { readSolids, centre, inside } from '../src/walk/city/solids.js';
+import { readSolids, centre, inside, turner } from '../src/walk/city/solids.js';
 import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
 import { Face, NearMesh, plan, dress, winOf } from '../src/walk/city/walls.js';
 import { pickWalls } from '../src/walk/city/lod.js';
@@ -66,3 +66,11 @@ test('shop names are cleaned and lettering has soft edges', () => {
   const w = 16, h = 8, a = new Uint8Array(w * h * 4); for (let y = 2; y < 6; y++) for (let x = 5; x < 11; x++) a[(y * w + x) * 4 + 3] = 255; const o = field(a, w, h, new Uint8Array(w * h)); assert.ok(o[4 * w + 8] > 140 && o[0] < 90 && o[4 * w + 4] < 128 && o[4 * w + 5] > 127);
 });
 test('point in polygon and mean corner', () => { const r = Float64Array.of(0, 0, 4, 0, 4, 2, 0, 2); assert.ok(inside(r, 1, 1) && !inside(r, 5, 1)); assert.deepEqual(centre(r), [2, 1]); });
+test('upper storeys look outwards: outlines run left, holes right, and sides on the front know their wall', () => {
+  const area = (r) => { let a = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return a / 2; }; let rings = 0, sides = 0, off = 0;
+  for (const { list } of Object.values(S)) for (const b of list) {
+    b.rings.forEach((r, k) => assert.ok(area(r) > 0 === (k === 0), `footprint of ${b.bin}`)); if (!b.solid) continue; const T = turner(b), E = []; for (const r of b.rings) for (let i = 0, n = r.length; i < n; i += 2) E.push([r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n]]);
+    for (const t of b.solid.tiers) for (const p of t.polys) p.forEach((r, k) => { rings++; assert.ok(area(r.pts) > 0 === (k === 0), `level of ${b.bin}`); const n = r.on.length; for (let i = 0; i < n; i++) { if (r.on[i] < 0) continue; sides++; const [ax, ay, bx, by] = E[r.on[i]], l = Math.hypot(bx - ax, by - ay) || 1, j = (i + 1) % n, d = (q) => { const [x, y] = T(r.pts[q * 2], r.pts[q * 2 + 1]); return Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / l; }; if (Math.max(d(i), d(j)) > 0.5) off++; } });
+  }
+  assert.ok(rings > 300 && sides > 300, `${rings} rings, ${sides} sides`); assert.ok(off < sides * 0.02, `${off} of ${sides} sides away from their wall`);
+});
