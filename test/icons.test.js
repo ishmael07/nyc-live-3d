@@ -59,3 +59,7 @@ test('the old house folds away as well when the new layer has a record of the bu
   const record = { bin: hall.bin, rings: hall.rings[0].map((r) => Float32Array.from(r)) }, run = async (solids) => { const I = createIcons({ quality: 'high', solids, streets: null }); for (let i = 0; i < 400 && !I.on.some((q) => q.bin === hall.bin); i++) { I.update(x + 420, y); await new Promise((r) => setTimeout(r)); } flushCut({ initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }); CUT.uCutP.value.set(x, y); const is = folded(...p); I.dispose(); return is; };
   assert.equal(await run(null), true); assert.equal(await run({ icons: new Map([[hall.bin, record]]) }), true); assert.equal(folded(...p), false);
 });
+test('weak devices get the same buildings with fewer triangles', async () => {
+  const { Mason, carver } = await import('../src/walk/icons/kit.js'), count = (m, low) => { carver.low = low; const M = new Mason({ near: true, low }); try { m.build(M); } finally { carver.low = false; } return M.done().index.count / 3; };
+  let sum = 0; for (const key of ['library', 'central', 'arch', 'met', 'chrysler', 'hall', 'dakota', 'flatiron']) { const m = all.find((q) => q.key === key), n = count(m, true); sum += n; assert.ok(n < 19000 && n < count(m, false) * 0.8, `${key}: ${n}`); } assert.ok(sum / 8 < 15000, `${sum / 8} in the middle`);
+});

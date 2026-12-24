@@ -12,7 +12,7 @@ export const modelled = (list = table.list) => list.filter((e) => e.mode === 'mo
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; void streets; group.add(lines.group);
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; void streets; group.add(lines.group);
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
