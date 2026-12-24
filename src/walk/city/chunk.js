@@ -7,6 +7,7 @@ import { inside } from './lots.js';
 import { plan, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
 import { roofs } from './roofs.js';
 import { SMALL, ends } from './cottage.js';
+import { chunkAt } from '../tile.js';
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
@@ -54,11 +55,11 @@ const FAMILY = ['Rossi', 'Kim', 'Lopez', 'Singh', 'Chen', 'Murphy', 'Costa', 'Pe
 const OLD = [['Storage', 'Warehouse'], ['Furniture', '& Carpets'], ['Coats & Suits', ''], ['Paper Boxes', ''], ['Pianos', 'Tuned & Rented'], ['Fine Cigars', '5 Cents'], ['Furs', 'Bought & Sold'], ['Boarding', 'Stables'], ['Hats & Caps', 'Wholesale'], ['Coal & Ice', ''], ['Bakers', 'Since 1889'], ['Printers', '& Binders'], ['Trunks & Bags', ''], ['Hardware', 'Tools & Paints']];
 /** Records keep 24 letters; a last word that was cut off is left out. */
 export function neat(name) { let s = name.trim().replace(/\s+/g, ' '); if (name.length >= 24 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' ')); s = s.replace(/[\s,&\-/'.(#]+$/, '').replace(/ (LLC|INC|CORP|LTD|CO)\.?$/i, ''); return s.split(' ').map((w) => (VALUE.test(w) && w.length < 4 && /NYC|BBQ|II/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ').replace(/(['’&-])([a-z])(?=[a-z]{2})/g, (_, a, c) => a + c.toUpperCase()); }
-/** What a shop sells and is called. used: the shops of the neighbourhood that have a name already, [x, y, text, kind]; no two next to each other sell the same, no name comes twice in sight. */
-export function trade(s, i, h, used = [], x = 0, y = 0) {
+/** What a shop sells and is called. used: the shops of the neighbourhood that have a name already, [x, y, text, kind]; no two next to each other sell the same, no name comes twice in sight. odd: chunks lie like the fields of a chessboard and know nothing of each other, so each colour has its own half of the names. */
+export function trade(s, i, h, used = [], x = 0, y = 0, odd = -1) {
   const R = rnd(h.bin * 41 + i * 13 + round(s.w * 10)), n = h.b.names[i], food = h.b.use === 3, done = (t) => { used.push([x, y, t.text, t.kind]); return t; }; if (s.shut === 2) return { text: '', kind: 'empty' };
   if (n) { const U = n.toUpperCase(), k = WORD.find(([, r]) => r.test(U)); return done({ text: neat(n), kind: k ? k[0] : R() < 0.7 ? 'restaurant' : 'cafe', real: true }); }
-  const no = h.b.num > 0 && h.b.num < 100000 ? h.b.num : 0, fill = (t) => t.replace('%', FAMILY[floor(R() * FAMILY.length)]).replace('#', no), draw = (l) => { const t = l[floor(R() * l.length)]; return !no && t.includes('#') ? l[0] : fill(t); };
+  const no = h.b.num > 0 && h.b.num < 100000 ? h.b.num : 0, fill = (t) => t.replace('%', FAMILY[floor(R() * FAMILY.length)]).replace('#', no), draw = (l) => { const n = floor(R() * l.length), t = l[odd < 0 || (n & 1) === odd ? n : n + 1 < l.length ? n + 1 : n - 1]; return !no && t.includes('#') ? l[max(0, odd)] : fill(t); };
   let best = null, low = 1e9; for (let k = 0; k < 12 && low > 0; k++) { const f = food && i === 0, [kind, list] = f ? [R() < 0.2 ? 'cafe' : 'restaurant', FOOD] : pick(R, SELL.map((v, j) => [v, USUAL[j]])), text = draw(list); let bad = 0; for (const u of used) { const d = hypot(u[0] - x, u[1] - y); if (d < 90 && u[2] === text) bad += 4; if (!f && d < 14 && u[3] === kind) bad++; } if (bad < low) { low = bad; best = { text, kind }; } }
   return done(best);
 }
@@ -68,7 +69,7 @@ const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 
 export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {}) {
   const houses = [], icons = [], keep = []; for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.row = houses.length; h.world = world; houses.push(h); }
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons, keep }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }
-  if (near) return nearChunk(houses, out, low);
+  if (near) { const [ci, cj] = chunkAt(X + 1, Y + 1); return nearChunk(houses, out, low, (ci + cj) & 1); }
   const M = new FarMesh(low), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }
   gates(M, houses);
   const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
@@ -81,7 +82,7 @@ function gates(M, houses) {
 }
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
-function nearChunk(houses, out, low) {
+function nearChunk(houses, out, low, odd) {
   const M = new NearMesh(), recs = [], groups = new Map(), shops = [], doors = [], lights = [], boxes = [], runs = [], used = []; let gid = 0;
   for (const h of houses) if (!h.build && h.shop) for (const w of h.walls) if (w.face === 'street') h.b.names.forEach((t) => used.push([(w.ax + w.bx) / 2, (w.ay + w.by) / 2, neat(t), ''])); // the real names first: nobody next door may borrow one
   for (const h of houses) {
@@ -89,7 +90,7 @@ function nearChunk(houses, out, low) {
       const id = KID[q.p]; if (id === undefined) return; const key = `${h.row}|${w.i}|${floor(max(0, q.x) / 14)}|${floor(q.y / 13)}`; let g = groups.get(key); if (!g) groups.set(key, (g = { id: gid++, row: h.row, nx: w.ty, ny: -w.tx, b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] })); const x = w.ax + w.tx * q.x + w.ty * q.z, y = w.ay + w.ty * q.x - w.tx * q.z, z = q.y; for (const [i, v, r] of [[0, x, q.w], [1, y, q.w], [2, z, q.h]]) { g.b[i] = min(g.b[i], v - r); g.b[i + 3] = max(g.b[i + 3], v + r); }
       const t = q.turn, dx = t ? w.ty : w.tx, dy = t ? -w.tx : w.ty; const rec = { g: g.id, id, v: [x, y, z, q.s ?? 0.5, dx, dy, q.w, q.h, q.d, q.tint ?? COLOUR(h, q.c), h.row, q.f || 0, q.x, w.L, q.y, 0], q }; if (cur) cur.push(rec); recs.push(rec); };
     const O = nearWalls(M, h, add); runs.push(...O.runs); cur = null; attics(h, add); const old = paintedWall(h); if (old) shops.push(old);
-    O.shops.forEach((s, i) => { const W = s.wall, m = s.x + s.w / 2, t = trade(s, i, h, used, W.ax + W.tx * m, W.ay + W.ty * m), // shops first learn their trade, so that glass, awnings and signs agree
+    O.shops.forEach((s, i) => { const W = s.wall, m = s.x + s.w / 2, t = trade(s, i, h, used, W.ax + W.tx * m, W.ay + W.ty * m, odd), // shops first learn their trade, so that glass, awnings and signs agree
       R = rnd(floor(s.seed * 1e9)), F = hex(pick(R, FRONT)), C = hex(pick(R, CLOTH)), tr = max(0, TRADES.indexOf(t.kind)), lit = R() < 0.82 && t.kind !== 'empty' && !s.shut; s.trade = t; s.tint = F; s.cloth = C; s.lit = lit; const w = s.w_ ?? s; void w; for (const q of s.o_.parts) { if (q.s !== s.seed) continue; q.tr = [tr, F, C, lit]; } });
     for (const r of recs) if (r.q.tr && r.v[10] === h.row) { const [tr, F, C, lit] = r.q.tr, c = r.q.c; if (c === 'shop') { r.v[9] = F; r.v[11] += FLAG.trade * tr + (lit ? FLAG.lit : 0); } else if (c === 'cloth') r.v[9] = C; else if (c === 'gate') r.v[9] = hex('#8d9090'); }
     for (const s of O.shops) { const w = s.wall, cx = s.x + s.w / 2; shops.push({ x: w.ax + w.tx * cx, y: w.ay + w.ty * cx, tx: w.tx, ty: w.ty, w: s.w, h: s.h, y0: s.y, fascia: s.fascia, style: s.style, shut: s.shut, seed: s.seed, awning: s.awning, blade: s.blade || 0, bladeX: s.blade ? s.bladeX - cx : 0, goose: s.goose ? 1 : 0, text: s.trade.text, kind: s.trade.kind, real: !!s.trade.real, tint: s.tint, cloth: s.cloth, lit: s.lit, row: h.row, u: cx, L: w.L }); }

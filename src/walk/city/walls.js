@@ -17,7 +17,7 @@ export class Buf {
   done(T = this.a.constructor) { STORE[this.key] = this.a; const o = new T(this.n); o.set(this.a.subarray(0, this.n)); return o; }
 }
 /** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; dense = a side with a window in every column; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
-export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, dense: 64, keep: 128, door: 256, cornice: 4096, lit: 8192 };
+export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, dense: 64, keep: 128, door: 256, cornice: 4096, lit: 8192, stack: 16384 };
 
 const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
@@ -71,7 +71,7 @@ const IRON = new Set([18, 19, 31]); // colours of painted cast iron
 const NEAR_TOP = 13; // higher up a wall over a neighbour's roof is always drawn flat
 /** Everything about a house that does not depend on how near it is. Coordinates stay in metres from the tile's corner, moved by (ox, oy). */
 export function plan(b0, ox, oy, zCut) {
-  const rings = b0.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), area = areaOf(rings[0]), type = TYPES[b0.type] && b0.type ? TYPES[b0.type] : SMALL(b0, area), b = pitched(b0, type, area), A = DIM[type], R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
+  const rings = b0.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), area = areaOf(rings[0]), type = b0.estate && b0.floors < 2 && TYPES[b0.type] === 'RWB' ? 'TAX' : TYPES[b0.type] && b0.type ? TYPES[b0.type] : SMALL(b0, area), b = pitched(b0, type, area), A = DIM[type], R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
   const shop = type !== 'HSP' && (b.estate ? b.names.length > 0 : (b.flags & 1) > 0 || b.shops > 0), stoop = b.rise > 0.25 && (b.flags & 32) > 0 || (b.rise > 0.7 && /CHU|CIV|SCH/.test(type)), up = COTTAGE.test(type) ? min(max(0, b.rise || (A.plinth ?? 0)), max(0.3, b.H - (max(1, b.floors) - 1) * 2.4 - 2.4)) : max(0, b.rise || (A.plinth ?? 0)), mass = main(type, lev, max(1, b.floors), shop ? A.shopH || 4 : b.g || A.g), q = storeys(type, mass, max(1, b.floors), shop && type !== 'HSP', shop ? 0 : up, b.g), walls = [], link = []; let e = 0;
   rings.forEach((r, ri) => { // straight runs: neighbours of one kind that hardly bend count as one wall
     const n = r.length / 2, P = (i) => [r[((i + n) % n) * 2], r[((i + n) % n) * 2 + 1]], dir = (i) => { const a = P(i), c = P(i + 1); return Math.atan2(c[1] - a[1], c[0] - a[0]); }, kind = (i) => b.kinds[e + ((i + n) % n)], low = (i) => b.lows[e + ((i + n) % n)], bend = (i) => { const d = dir(i) - dir(i - 1); return abs(Math.atan2(Math.sin(d), Math.cos(d))); }; let s = 0; while (s < n && bend(s) < 0.06 && kind(s) === kind(s - 1)) s++; if (s === n) s = 0;

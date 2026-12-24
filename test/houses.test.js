@@ -33,5 +33,6 @@ test('a garage behind the house gets a driveway beside it, and the house then ha
 test('shops next to each other have other names and sell other things', () => {
   let same = 0, alike = 0, all = 0; for (let block = 0; block < 40; block++) { const used = []; let last = null; for (let i = 0; i < 12; i++) { const h = { bin: 1000000 + block * 100 + (i >> 1), b: { names: [], num: 200 + i, use: 0 } }, t = trade({ w: 6 }, i & 1, h, used, i * 7, 0); all++; if (used.slice(0, -1).some((u) => u[2] === t.text)) same++; if (last && last.kind === t.kind) alike++; last = t; } }
   assert.equal(same, 0); assert.ok(alike < all * 0.02, `${alike} of ${all} next to their own kind`);
+  const two = [new Set(), new Set()]; for (let i = 0; i < 4000; i++) two[i & 1].add(trade({ w: 6 }, 0, { bin: 1000 + i, b: { names: [], num: 7, use: i % 5 ? 0 : 3 } }, [], 0, 0, i & 1).text); for (const t of two[0]) assert.ok(!two[1].has(t), `${t} on both sides of the edge of a chunk`); assert.ok(two[0].size > 150 && two[1].size > 150);
   assert.equal(trade({ w: 6 }, 0, { bin: 1, b: { names: ['JOES PIZZA'], num: 5 } }).text, 'Joes Pizza');
 });
