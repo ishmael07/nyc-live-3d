@@ -14,11 +14,11 @@ export function calm(c, glass, high) {
   let r = (c & 255) ** 2, g = ((c >>> 8) & 255) ** 2, b = ((c >>> 16) & 255) ** 2; const l = 0.3 * r + 0.59 * g + 0.11 * b, cold = max(g, b) - r; if (!high || cold <= l * 0.06) return c; const k = glass ? 0.75 : 0.12, w = glass ? 0 : 0.05;
   r = l + (r - l) * k + l * w; g = l + (g - l) * k; b = l + (b - l) * k - l * w; const q = (v) => b8(Math.sqrt(max(0, v))); return ((c & 0xff000000) | q(r) | (q(g) << 8) | (q(b) << 16)) >>> 0;
 }
-/** Fills words 20 to 23 of the house at o: pier width and depth, height of the spandrel, round column, floor where they begin | belt every n floors, its height and depth | cornice height, depth, spacing of the brackets, how far it stands over the roof | - */
+/** Fills words 20 to 23 of the house at o: pier width and depth, height of the spandrel, round column, floor where they begin | belt every n floors, its height and depth | cornice height, depth, spacing of the brackets, how far it stands over the roof | colour of the fire escapes, if the worker gives one, and whether they stand close together */
 export function relief(W, o) {
-  const T = typeAt(W, o), high = (W[o + 8] & 65535) / 50 > 20, kind = W[o] >>> 24; for (let i = 0; i < 3; i++) W[o + i] = calm(W[o + i], kind === 7, high); W[o + 20] = W[o + 21] = W[o + 22] = W[o + 23] = 0; if (!T) return;
+  const T = typeAt(W, o), high = (W[o + 8] & 65535) / 50 > 20, kind = W[o] >>> 24; for (let i = 0; i < 3; i++) W[o + i] = calm(W[o + i], kind === 7, high); W[o + 20] = W[o + 21] = W[o + 22] = 0; W[o + 23] &= 0xffffff; if (!T) return;
   const A = DIM[T.type], p = T.iron ? { w: 0.27, out: 0.2 } : A.curtain ? { w: A.curtain.mull, out: A.curtain.out } : A.pier || { w: 0, out: 0 }, t = (W[o + 9] >>> 16) / 1000, B = A.band, K = A.cornice;
   W[o + 20] = (b8(p.w * 100) | (b8(p.out * 200) << 8) | (b8(A.spand && !T.iron ? min(1.3, t - A.win.h - 0.1) * 50 : 0) << 16) | ((T.iron ? 1 : 0) << 24) | (max(1, min(A.baseF || 1, (W[o + 10] & 255) - 1)) << 25)) >>> 0;
-  if (B) W[o + 21] = (B.every | (b8(B.h * 200) << 8) | (b8(B.out * 200) << 16)) >>> 0;
+  if (A.fe?.every) W[o + 23] |= 1 << 24; if (B) W[o + 21] = (B.every | (b8(B.h * 200) << 8) | (b8(B.out * 200) << 16)) >>> 0;
   if (K) W[o + 22] = (b8(K.h * 100) | (b8(K.out * 100) << 8) | (b8((K.bracket ? K.rep : K.dent ? 0.42 : 0) * 100) << 16) | (b8((A.above || 0) * 100) << 24)) >>> 0;
 }
