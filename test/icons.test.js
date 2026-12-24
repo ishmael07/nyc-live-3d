@@ -63,3 +63,7 @@ test('weak devices get the same buildings with fewer triangles', async () => {
   const { Mason, carver } = await import('../src/walk/icons/kit.js'), count = (m, low) => { carver.low = low; const M = new Mason({ near: true, low }); try { m.build(M); } finally { carver.low = false; } return M.done().index.count / 3; };
   let sum = 0; for (const key of ['library', 'central', 'arch', 'met', 'chrysler', 'hall', 'dakota', 'flatiron']) { const m = all.find((q) => q.key === key), n = count(m, true); sum += n; assert.ok(n < 19000 && n < count(m, false) * 0.8, `${key}: ${n}`); } assert.ok(sum / 8 < 15000, `${sum / 8} in the middle`);
 });
+test('all drawings fit on one sheet, whatever the order, and none lies on another', async () => {
+  const { Mason, sheetUse, drawings } = await import('../src/walk/icons/kit.js'); for (const m of [...all].reverse()) for (const near of [false, true]) m.build(new Mason({ near }));
+  assert.ok(sheetUse() < 0.95, `${sheetUse()}`); for (const a of drawings) { assert.ok(a.x >= 0 && a.x + a.w <= 2048 && a.y + a.h <= 2048, a.key); for (const b of drawings) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.key} on ${b.key}`); }
+});

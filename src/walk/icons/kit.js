@@ -29,16 +29,21 @@ export function surface(name, o) {
 }
 const tex = new THREE.DataTexture(table, TX, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.unpackAlignment = 8;
 /** How full the sheet of drawings is: pixels used of its height. */
-export const sheetUse = () => shelves.reduce((m, q) => Math.max(m, q.y + q.h), 0) / DEC;
+export const sheetUse = () => (sky.reduce((m, q) => Math.max(m, q[1]), 0) + DEC - Math.min(...foot)) / DEC;
 export const surfaceSpec = (id) => specs[id];
 
 // ---------------------------------------------------------------- decals: inscriptions, clock faces, sign letters; drawn once on a canvas
-const DEC = 2048, cells = [], shelves = []; let decTex = null;
+const DEC = 2048, cells = [], sky = [[0, 0, DEC]], foot = [DEC, DEC]; let decTex = null; // sky: [x, how far down it is taken, width], from left to right; foot: long inscriptions pile up from the bottom in two columns
 /** Reserves a strip of the sheet; draw(ctx, w, h) paints white on nothing (light = letters) or any colour. Returns [u0, v0, u1, v1]. */
 export function decal(key, w, h, draw) {
-  let c = cells.find((q) => q.key === key); if (c) return c.uv; let sh = null; for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h) && q.h < h * 1.6) sh = q; if (!sh) { const y = shelves.reduce((m, q) => Math.max(m, q.y + q.h + 4), 2); if (y + h <= DEC) shelves.push((sh = { x: 2, y, h })); else for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h)) sh = q; } if (!sh) throw new Error('decal sheet full');
-  c = { key, x: sh.x, y: sh.y, w, h, draw, uv: [sh.x / DEC, 1 - (sh.y + h) / DEC, (sh.x + w) / DEC, 1 - sh.y / DEC] }; sh.x += w + 4; cells.push(c); if (decTex) paint(c); return c.uv;
+  let c = cells.find((q) => q.key === key); if (c) return c.uv; const W = w + 4, H = h + 4; let x = -1, y = 1e9; // 4 pixels of air, so that small copies of the sheet do not run together
+  const long = w > 900 && W <= DEC / 2, half = foot[0] >= foot[1] ? 0 : 1; if (long) { x = (half * DEC) / 2; y = foot[half] - H; } else for (let i = 0; i < sky.length; i++) { let t = 0, l = W; for (let k = i; l > 0 && k < sky.length; k++) { t = Math.max(t, sky[k][1]); l -= sky[k][2]; } if (l <= 0 && t < y) { y = t; x = sky[i][0]; } } // the place where it lies highest
+  if (long ? y < Math.max(...sky.map((q) => q[1])) : y + H > Math.min(...foot)) { console.error(`famous buildings: no room for the drawing "${key}"`); return [0, 0, 0, 0]; }
+  if (long) foot[half] = y; else { const L = sky.flatMap((q) => { const o = [], e = q[0] + q[2]; if (q[0] < x) o.push([q[0], q[1], Math.min(e, x) - q[0]]); if (e > x + W) { const a = Math.max(q[0], x + W); o.push([a, q[1], e - a]); } return o; }); L.push([x, y + H, W]); sky.splice(0, sky.length, ...L.sort((a, b) => a[0] - b[0])); }
+  x += 2; y += 2; c = { key, x, y, w, h, draw, uv: [x / DEC, 1 - (y + h) / DEC, (x + w) / DEC, 1 - y / DEC] }; cells.push(c); if (decTex) paint(c); return c.uv;
 }
+/** Places taken so far, for the tests. */
+export const drawings = cells;
 function paint(c) { const g = decTex.image.getContext('2d'); g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); decTex.needsUpdate = true; }
 function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = cv.height = DEC; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
 /** Eight turned posts side by side, shaded as if round. */
