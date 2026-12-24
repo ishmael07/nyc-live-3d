@@ -1,4 +1,6 @@
 import { createPace } from './pace.js';
+import { createBack } from './back.js';
+import { createStay, watchGraphics } from './stay.js';
 import * as maplibregl from 'maplibre-gl';
 import mlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import * as THREE from 'three';
@@ -32,12 +34,16 @@ const params = new URLSearchParams(location.search);
 const $ = (i) => document.getElementById(i);
 const J = (f) => fetch(dataUrl(`${BASE}data/${f}`)).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
 const phone = matchMedia('(max-width:760px)').matches;
-const quality = params.get('q') || (phone || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high');
+const hand = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 760; // a phone, also when it is held sideways
+const quality = params.get('q') || (phone || hand || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high');
 
 let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent = m; t.hidden = false; t.onclick = null; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
 async function boot() {
-  const lighting = { mode: params.get('light') || 'auto' };
+  let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
+  const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.kind } : null) });
+  addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
+  const lighting = { mode: stay.kept?.light || params.get('light') || 'auto' };
   let real = null; // the photographed city, while it is switched on
   const lightDate = () => {
     const mode = real?.shown ? 'day' : lighting.mode; if (mode === 'auto') return new Date(); // Google's photos are taken by day
@@ -76,7 +82,7 @@ async function boot() {
     return (sh || '').replace(/^(select bus( service)?|sbs|limited|ltd)\s+/i, '').toLowerCase().replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
   };
 
-  let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null, walk = null; // walk: the on-foot mode, loaded when first used
+  let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null;
   const below = () => !!ride?.inTunnel || !!walk?.inside;
   const app = {
     net, bus, live, places, busStops, search, vehicles: vehiclesInfo, busDest, stopById, toast, following: null, me: null,
@@ -133,14 +139,14 @@ async function boot() {
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
         const m = project(P, p[0], p[1], lift); if (m) hits.push([m[0], m[1], 'train', tr.id, mk + 8]);
       }
-      if (showBuses && !focus && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.map.values()) {
+      if ((walk?.active || (showBuses && !focus)) && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.map.values()) {
         const q0 = project(P, b.x, b.y, 0); const mine = b === walk?.riding, seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || (walk?.active && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) < 60);
         if (!mine) bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
         if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
       }
-      env.ghostOpen = ug || !!real?.shown; env.ghost = real?.shown && !ug ? (app.following?.type === 'train' ? 0.3 : 0.07) : 0.86; // hardly a trace under the photographed streets unless you follow one
+      env.ghostOpen = (ug && !walk?.active) || !!real?.shown; env.ghost = real?.shown && !ug ? (app.following?.type === 'train' ? 0.3 : 0.07) : 0.86; // hardly a trace under the photographed streets unless you follow one
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
       { const o = !riding && app.following && zoom > 14.5 ? app.object(app.following) : null; buildings.setAim(o && (o.pos || [o.x, o.y, 0]), dt); }
       if (sound?.on) { const c = map.getCenter(); if (walk?.active) sound.frame(now, ctx.eye, 90 - (walk.me.yaw * 180) / Math.PI, 18, null, walk.ear); else sound.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom, toLocal(c.lng, c.lat)); }
@@ -176,15 +182,15 @@ async function boot() {
     else { if (real?.shown) env.ambientIntensity *= 1.3; applyEnv(map, env); if (real?.shown) map.setPaintProperty('background', 'background-color', '#33363a'); }
     walk?.relight();
   };
-  // our own city steps aside for the photographed one; the elevated tracks come back in the ride views
-  const cityVisible = () => { const t = below(), r = !!real?.shown; buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active; };
+  // our own city steps aside for the photographed one; the elevated tracks come back in the ride views. Nobody on foot sees through the street.
+  const cityVisible = () => { const t = below(), r = !!real?.shown, see = ug && !walk?.active; struct.setUnderground(see); buildings.setOpacity(see ? 0.14 : 1); buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active; };
   const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => x.trip.dir === d && !x.last && x.t > now - 15).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
     onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },
     onExit() { struct.setRide(false); cityVisible(); for (const [id, v] of hidden) map.setLayoutProperty(id, 'visibility', v); hidden = []; hud.hidden = true; document.body.classList.remove('riding'); panel.snap(1); panel.render(); } });
   const fade = $('fade'), dip = (fn) => { fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => fade.classList.remove('on'), 160); }, 190); };
-  app.ride = (o) => dip(() => enter(o)); const enter = (o) => {
+  app.ride = (o) => { noWalk(); dip(() => enter(o)); }; const enter = (o) => {
     app.following = null;
     if (!ride.active) { const order = map.getLayersOrder(), from = order.indexOf(sc.layer.id); hidden = order.filter((id, i) => i !== from && (i > from || map.getLayer(id).type === 'symbol' || /^(lines|busroute|stations)/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none'); }
     struct.setRide(true); ride.start(o); cityVisible(); hud.hidden = false; document.body.classList.add('riding'); hudText();
@@ -281,10 +287,12 @@ async function boot() {
     if (f.rel != null) { const off = wrap(course(o) + f.rel - b); f.turn = Math.abs(off) > (f.turn ? 1.5 : 28); const w = f.turn ? Math.max(-1, Math.min(1, off / 30)) * 26 : 0; f.w = (f.w || 0) + (w - (f.w || 0)) * (1 - k ** 0.6); if (Math.abs(f.w) > 0.02) b += f.w * f.dt; }
     if (!map.isMoving() || !map.isZooming() && !map.isRotating()) map.jumpTo({ center: locked(map.getPitch(), b), bearing: b });
   }
-  let onFoot = false; const pacer = createPace({ cap: quality === 'low' ? 1e6 : 2.1e6, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'high') app.toast?.('Running slowly? Choose Low graphics in the phone, under Settings.'); } });
-  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (!params.has('q')) pacer.frame(t, w); }; addEventListener('resize', () => pacer.fit(onFoot));
+  const graphics = watchGraphics(map, { keep: stay.keep, reload: () => location.reload(), ask() { toast('The 3D graphics stopped. Tap here to load the city again', 1e9); $('toast').onclick = () => location.reload(); } });
+  let onFoot = false; const pacer = createPace({ cap: quality === 'low' ? 1e6 : 2.1e6, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'high') app.toast?.('Running slowly? Choose Smooth in the phone, under Settings.'); } });
+  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0') pacer.frame(t, w); }; addEventListener('resize', () => pacer.fit(onFoot));
+  const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
-  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
+  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE, few: quality === 'low' }); app.sound = sound;
@@ -303,7 +311,7 @@ async function boot() {
   const openView = (o) => { $('view').hidden = !o; if (o && GOOGLE_KEY) { import('./city/photo.js'); warmGoogle(); } $('t-view').setAttribute('aria-expanded', o); };
   $('t-view').onclick = () => openView($('view').hidden); map.on('mousedown', () => openView(false)); map.on('touchstart', () => openView(false));
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
-  $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); buildings.setOpacity(ug ? 0.14 : 1); struct.setUnderground(ug); };
+  $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
   pick('v-light', lighting.mode); $('v-light').onclick = (e) => { const v = e.target.dataset.v; if (v) { lighting.mode = v; pick('v-light', v); relight(); } };
   setInterval(() => { if (!document.hidden) relight(); }, 60000);
@@ -318,7 +326,7 @@ async function boot() {
   let realRun = 0;
   $('v-real-row').hidden = !GOOGLE_KEY;
   $('v-real').onchange = async (e) => {
-    const run = ++realRun; if (!e.target.checked) { if (real?.shown) showReal(false); else if (real) { real.dispose(); real = null; } $('toast').hidden = true; return; }
+    if (e.target.checked) noWalk(); const run = ++realRun; if (!e.target.checked) { if (real?.shown) showReal(false); else if (real) { real.dispose(); real = null; } $('toast').hidden = true; return; }
     if (real?.dead) { real.dispose(); real = null; } if (real?.ready) { clearTimeout(restT); map.setLayoutProperty('photo', 'visibility', 'visible'); return showReal(true); }
     toast('Loading Google’s 3D city', 60000);
     const off = (m) => { if (run !== realRun) return; realRun++; $('v-real').checked = false; toast(m, 7000); if (real?.shown) showReal(false); else if (real) { const r = real; real = null; setTimeout(() => r.dispose()); } };
@@ -336,21 +344,22 @@ async function boot() {
   };
   // ------------------------------------------------------------------ on foot
   let walkLoading = null;
+  function noWalk() { if (wanted && !walk?.active) $('toast').hidden = true; wanted = false; }
   const startWalk = (at) => {
     if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
-    toast('Getting ready to walk', 60000);
-    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), onExit: () => { panel.snap(1); panel.render(); } })).then((w) => (walk = w));
-    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
+    wanted = true; toast('Getting ready to walk', 60000);
+    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), graphics: (v) => { const u = new URL(location.href); u.searchParams.set('q', v); stay.keep(); try { history.replaceState(history.state, '', u); location.reload(); } catch { location.href = u; } }, onExit: () => { wanted = false; panel.snap(1); panel.render(); } })).then((w) => { const enter = w.enter; w.enter = (to) => { if (wanted || w.active) enter(to); }; return (walk = w); });
+    return walkLoading.then(() => { if (!wanted || walk.active) return walk; const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at && !at[3]) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; wanted = false; toast('Walking could not start on this device'); });
   };
   $('t-walk').onclick = () => startWalk(); app.walk = startWalk;
-  { let at = null; try { at = JSON.parse(sessionStorage.getItem('walk-at')); sessionStorage.removeItem('walk-at'); } catch { /* no storage */ } if (Array.isArray(at) && at.every(Number.isFinite)) map.once('idle', () => startWalk(at)); } // back to the same corner after a change of graphics
+  if (stay.kept) { const { at, sky } = stay.kept; wanted = true; map.once('idle', () => { if (wanted) startWalk(at).then((w) => sky && w?.weather.set(sky)); }); } else back.sync(); // back to the same corner after the page had to load again
   const closeStreet = () => { $('street').hidden = true; $('street').querySelector('iframe')?.remove(); };
   $('v-street').onclick = () => {
     const v = panel.view, o = app.following && app.object(app.following), c = map.getCenter(), at = v.type === 'station' ? [...net.stops[v.id].p] : v.type === 'busstop' ? [busStops[v.i][2], busStops[v.i][3]] : o ? toLngLat(...(o.pos || [o.x, o.y])) : [c.lng, c.lat];
     const ll = `${at[1].toFixed(6)},${at[0].toFixed(6)}`, hd = Math.round((map.getBearing() + 360) % 360); openView(false);
     if (!GOOGLE_KEY) return window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}&heading=${hd}`, '_blank', 'noopener');
     const f = document.createElement('iframe'); f.title = 'Street View'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(GOOGLE_KEY)}&location=${ll}&heading=${hd}`;
-    closeStreet(); $('street').prepend(f); $('street').hidden = false; $('street-x').focus();
+    closeStreet(); $('street').prepend(f); $('street').hidden = false; $('street-x').focus(); noWalk();
   };
   $('street-x').onclick = closeStreet; addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('street').hidden) { e.stopImmediatePropagation(); closeStreet(); } }, true);
 
