@@ -20,9 +20,9 @@ export function createTown({ quality = 'high', log = false } = {}) {
   const collide = (q, r = 0.32) => { const a = streets.collide(q, r), b = solids.collide(q, r), c = icons.collide(q, r); return a || b || c; };
   return { streets, solids, icons, store, load, tick, collide, warn };
 }
-/** Walks away from a place in all directions with the player's own steps, until a street or a point far away is reached: { ok, area }. */
+/** Walks away from a place with the player's own steps, always on from the point farthest out, until it is `far` metres away: { ok, area }. A roadway on the way proves nothing, it can run through a building (the ramps round Grand Central). */
 export function escape(town, x0, y0, far = 110, cell = 0.3) {
-  const { streets: S, collide } = town, key = (x, y) => Math.round((x - x0) / cell) * 100003 + Math.round((y - y0) / cell), p = [x0, y0]; collide(p); const seen = new Set([key(...p)]), Q = [[p[0], p[1], -1]], D = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
-  for (let h = 0; h < Q.length && h < 400000; h++) { const [x, y] = Q[h]; if (Math.hypot(x - x0, y - y0) > far || (S.kerb(x, y) < -1.2 && !S.blocked(x, y))) return { ok: true, area: Q.length * cell * cell, x, y }; if (!S.get(x, y)) continue; for (const [u, v] of D) { p[0] = x; p[1] = y; for (let n = 0; n < 2; n++) { p[0] += u * 0.17; p[1] += v * 0.17; collide(p); } const k = key(p[0], p[1]); if (seen.has(k)) continue; seen.add(k); Q.push([p[0], p[1], h]); } }
-  return { ok: false, area: Q.length * cell * cell };
+  const { streets: S, collide } = town, key = (x, y) => Math.round((x - x0) / cell) * 100003 + Math.round((y - y0) / cell), p = [x0, y0]; collide(p); const seen = new Set([key(...p)]), B = [[[p[0], p[1]]]], D = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
+  for (let h = 0; h < 700000; h++) { while (B.length && !B.at(-1)?.length) B.pop(); if (!B.length) break; const [x, y] = B.at(-1).pop(); if (Math.hypot(x - x0, y - y0) > far) return { ok: true, area: seen.size * cell * cell, x, y }; if (!S.get(x, y)) continue; for (const [u, v] of D) { p[0] = x; p[1] = y; for (let n = 0; n < 2; n++) { p[0] += u * 0.17; p[1] += v * 0.17; collide(p); S.bank(p, 0.32); } const k = key(p[0], p[1]); if (seen.has(k)) continue; seen.add(k); const d = Math.hypot(p[0] - x0, p[1] - y0) | 0; while (B.length <= d) B.push([]); B[d].push([p[0], p[1]]); } }
+  return { ok: false, area: seen.size * cell * cell };
 }

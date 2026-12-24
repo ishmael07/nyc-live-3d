@@ -9,7 +9,7 @@ export const offline = () => globalThis.navigator?.onLine === false;
 
 export function createArrival({ me, streets, solids, icons, app, root }) {
   const open = createOpen({ streets, solids, icons }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'position:absolute;inset:0;background:#000;pointer-events:none;opacity:0;visibility:hidden'); root.prepend(veil);
-  let L = null, look = true, wait = 0, moving = false, told = -1e9, off = 0;
+  let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0;
   const cover = (on) => { clearTimeout(off); veil.style.transition = on ? 'none' : 'opacity .35s'; veil.style.opacity = on ? 1 : 0; if (on) veil.style.visibility = 'visible'; else off = setTimeout(() => (veil.style.visibility = 'hidden'), 400); };
   /** Puts the visitor somewhere else. Someone who would see the jump gets a short fade over it. */
   function move(p, heading, seen) {
@@ -33,10 +33,10 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
         }
         const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y]; let p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
         if (!gone && L.stay && streets.kerb(p[0], p[1]) < -1.5) { const q = open.find(p[0], p[1], { how: 'walk' }); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 15) p = q; } // stairs or a bus door in the middle of the roadway: over to the sidewalk
-        const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; move(p, turn); look = true; cover(false); return;
+        const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; fresh = !open.known(x, y, 30); move(p, turn); look = true; cover(false); return;
       }
-      if (open.changed(me.x, me.y)) look = true; if (!look || !streets.known(me.x, me.y, 20)) return; look = false; // new walls: still free?
-      move(place(me.x, me.y, { how: 'walk', stay: true }), null, true);
+      const all = fresh && open.known(me.x, me.y, 30); if (open.changed(me.x, me.y) || all) look = true; if (!look || !streets.known(me.x, me.y, 20)) return; look = false; const inside = fresh; if (all) fresh = false; // new walls: still free? And until the first time that everything stands: is this the inside of a house after all?
+      move(place(me.x, me.y, { how: 'walk', stay: true, inside }), null, true);
     },
     dispose() { clearTimeout(off); veil.remove(); },
   };
