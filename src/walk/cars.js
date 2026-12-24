@@ -109,7 +109,7 @@ let decal = null; function decals() {
 const PAINTER = /* glsl */ `
 varying vec3 vKit, vCp, vCn, vCe; varying vec2 vCu; varying vec4 vDrive; varying float vWhat; flat varying vec2 vCs; varying vec3 vWdir; uniform float uGlow; uniform sampler2D uDecal; uniform vec4 uC[8];
 // uC: 0 xf xb W H | 1 front axle, rear axle, r, floor | 2 door edges, belt at the middle | 3 cabin xA xB xC xD | 4 Wb Wr dlo below, dlo above | 5 front lamp | 6 rear lamp | 7 grille half width, z0, z1, style (+ 8 van, 16 truck, 32 clad, 64 cab)
-float gR=.5,gM=0.,gCoat=0.; vec3 gE=vec3(0.);
+float gR=.5,gM=0.,gCoat=0.,gFilm=0.; vec3 gE=vec3(0.); // gFilm: how dull the dust makes the clear coat
 float ln(float d,float w,float px){ return clamp((w-abs(d))/max(px,1e-4)+.5,0.,1.)*min(1.,2.4*w/max(px,1e-4)); }
 float fill(float d,float px){ return clamp(.5-d/max(px,1e-4),0.,1.); }
 float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -138,7 +138,15 @@ vec3 paintCar(vec3 paint){
   vec3 p=vCp,n=vCn,c=paint; float a=abs(p.y),part=floor(vKit.z+.5),px=max(length(dFdx(p)),length(dFdy(p))); float ks=uC[7].w; bool slide=ks>511.5; ks=mod(ks,512.); bool bed=ks>255.5; ks=mod(ks,256.); bool cop=ks>127.5; ks=mod(ks,128.); bool cab=ks>63.5; ks=mod(ks,64.); bool clad=ks>31.5; ks=mod(ks,32.); bool truck_=ks>15.5; ks=mod(ks,16.); bool van=ks>7.5; ks=mod(ks,8.);
   float xf=uC[0].x,xb=uC[0].y,W=uC[0].z,flo=uC[1].w,r=uC[1].z,seed=vCs.x; vec3 V=normalize(p-vCe); float black=0.;
   if(part<.5){ gR=vKit.x; gM=vKit.y; if(vWhat<.5){ if(vCu.x>.5){ gR=.32; gCoat=1.; } else c=vColor.rgb; } else if(vWhat>2.5&&vWhat<3.5){ if(abs(n.x)>.7){ vec4 s=texture2D(uDecal,vec2(.5+clamp(n.x>0.?.5+p.y/.7:.5-p.y/.7,0.,1.)*.5,1.-(72.+60.*(1.-clamp((p.z-(uC[0].w+.03))/.145,0.,1.)))/256.)); c=s.rgb; gE=s.rgb*vDrive.w*(.30+1.3*uGlow); } else c=vec3(.75,.7,.55); } else if(vWhat>1.5&&vWhat<2.5){ c=vColor.rgb; gE=vec3(1.,.03,.02)*(vDrive.z*uGlow*.9+vDrive.y*3.); } else c=vColor.rgb; return c; }
-  gR=.36; gM=.0; gCoat=1.; float flake=hs(floor(p.yz*900.)+floor(p.xx*900.)); c*=1.+(flake-.5)*.10*smoothstep(.0012,.0003,px);
+#ifdef USE_CLEARCOAT
+  gR=.46;
+#else
+  gR=.34;
+#endif
+  gM=.0; gCoat=1.; float flake=hs(floor(p.yz*900.)+floor(p.xx*900.)); c*=1.+(flake-.5)*.10*smoothstep(.0012,.0003,px);
+  // nobody has just polished it: a film of dust on what looks up, spray from the road on the sills and behind the wheels, more on some cars than on others
+  float dirty=mix(.25,1.,fract(vCs.y*.6180+.13)), zd=p.z-flo, sp=.5+.5*sin(p.x*2.3+vCs.y)*sin(p.x*5.1+p.z*3.), back_=max(smoothstep(.75,.0,abs(p.x-uC[1].x+r+.25)),smoothstep(.75,.0,abs(p.x-uC[1].y+r+.25)))*smoothstep(.62,.05,zd);
+  gFilm=dirty*clamp(.35*smoothstep(.35,.95,n.z)+(.55+.35*sp)*smoothstep(.55,.02,zd)+.55*back_,0.,1.); c=mix(c,dot(c,vec3(.3,.6,.1))*.35+vec3(.105,.098,.088),gFilm*.42);
   if(part<1.5){
     float zr=p.z-flo,ra=r+.062,dF=length(vec2(p.x-uC[1].x,p.z-r)),dR=length(vec2(p.x-uC[1].y,p.z-r)); bool side=abs(n.y)>.62&&abs(n.z)<.7; float top=smoothstep(.62,.8,n.z);
     black=fill(zr-(clad?.115:.045),px); if(clad) black=max(black,fill(min(dF,dR)-ra-.045,px)*step(.3,abs(n.y)));
@@ -164,7 +172,7 @@ vec3 paintCar(vec3 paint){
       if(!truck_){ float zp=van?.42+flo*0.:uC[2].w*0.+(clad||ks>1.5?L.z-.21:L.z-.20); vec2 pq=vec2((.155-p.y+(van?.45:0.)*0.)/.31,(p.z-zp)/.155); float rec=fill(max(abs(p.y)-.25,abs(p.z-zp-.085)-.105),px); c*=1.-.35*rec*(van?0.:1.); if(pq.x>0.&&pq.x<1.&&pq.y>0.&&pq.y<1.&&n.x<-.6){ c=plate(pq,seed*8.).rgb*(1.+uGlow*.4*vDrive.z); gR=.45; gM=0.; gCoat=0.; gap=0.; black=0.; } }
     }
     if(!clad&&ks<1.5&&!van&&n.z>.5&&p.x<uC[3].y+.1) gap=max(gap,max(ln(a-W+.20,.003,px)*step(p.x,uC[3].y-.02),ln(p.x-uC[3].y+.03,.003,px)*step(a,W-.20))); // boot lid
-    c*=1.-.93*gap; gCoat*=1.-gap; c=mix(c,vec3(.022,.022,.024),black); gR=mix(gR,.62,black); gCoat*=1.-black; c=mix(c,c*.72+vec3(.02,.018,.015),.30*smoothstep(.30,0.,zr)*(1.-black)); // road dirt low down
+    c*=1.-.93*gap; gCoat*=1.-gap; c=mix(c,vec3(.022,.022,.024),black); gR=mix(gR,.62,black); gCoat*=1.-black; 
     if(bed&&p.x<uC[3].y-.06&&n.z>.55&&a<W-.085&&p.x>xb+.07){ gR=.82; gCoat=0.; c=vec3(.014)*(1.-.6*gap); }
     return c; }
   // ---- the cabin: roof, pillars, glass
@@ -178,7 +186,7 @@ vec3 paintCar(vec3 paint){
   return c; }`;
 /** One material per kind of car, because sizes and wheels differ. Instance attribute drive = roll angle, brake, lamps on (somebody drives), for hire + 2 * number of the car. */
 export function carMaterial(t, { fine = true } = {}) {
-  const T = TYPES[t], S = SPEC[T.spec], belt = curve(S.belt), H = max(...S.roof.map((q) => q[1])), m = new (fine ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ vertexColors: true, envMapIntensity: 1.15 }), v4 = (...a) => new THREE.Vector4(...a); if (fine) { m.clearcoat = 1; m.clearcoatRoughness = 0.035; }
+  const T = TYPES[t], S = SPEC[T.spec], belt = curve(S.belt), H = max(...S.roof.map((q) => q[1])), m = new (fine ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ vertexColors: true, envMapIntensity: 1 }), v4 = (...a) => new THREE.Vector4(...a); if (fine) { m.clearcoat = 1; m.clearcoatRoughness = 0.085; }
   const uC = { value: [v4(S.xf, S.xb, S.W, H), v4(S.ax[0], S.ax[1], S.r, S.floor), v4(S.door[0], S.door[1], S.door[2], belt((S.door[0] + S.door[2]) / 2)), v4(...S.cab), v4(S.Wb, S.Wr, S.dlo[0], S.dlo[1]), v4(...S.lampF), v4(...S.lampR), v4(S.grille[0], S.grille[1], S.grille[2], S.grille[3] + (S.van ? 8 : 0) + (S.truck ? 16 : 0) + (S.clad ? 32 : 0) + (T.taxi ? 64 : 0) + (T.police ? 128 : 0) + (S.bed ? 256 : 0) + (S.slide ? 512 : 0))] };
   m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = GLOW; s.uniforms.uC = uC; s.uniforms.uDecal = { value: decals() };
@@ -191,7 +199,7 @@ export function carMaterial(t, { fine = true } = {}) {
           vWdir=normalize(instanceMatrix[0].xyz); vCe=transpose(mat3(instanceMatrix))*(cameraPosition-instanceMatrix[3].xyz);
         #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + PAINTER).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb=paintCar(vColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${fine ? '\n material.clearcoat*=gCoat;' : ''}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gE;');
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${fine ? '\n material.clearcoat*=gCoat*(1.-.35*gFilm); material.clearcoatRoughness=mix(material.clearcoatRoughness,.42,gFilm);' : ''}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gE;');
   };
   m.customProgramCacheKey = () => `car|${fine}`; return shade(m, { wet: 0.4, up: true });
 }

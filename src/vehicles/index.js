@@ -107,7 +107,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   function busBody(id) {
     let k = busBodies.get(id); if (k) return k.ready && can.near ? k : null;
     const m = busModel(id), s = busShape(id), look = busLook(id), j = articJoint(id), half = m.len / 2, artic = j !== null;
-    busBodies.set(id, (k = { m, j, half, front: null, rear: null, artic, r: half + 1, ready: false }));
+    busBodies.set(id, (k = { m, s, j, half, front: null, rear: null, artic, r: half + 1, ready: false }));
     const part = (p, raw, x0, x1, xoff) => {
       const g = toGeometry(raw), l2 = { ...look, xoff }, u = classUniforms(shared, l2), out = []; let bake = null;
       for (let step = 0; step < 5; step++) jobs.push(() => { if (!can.bake) return true; bake = bakeBus(renderer, shared, l2, s, g, x0, x1, Q.tex, step, bake); });
@@ -264,6 +264,15 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     if (ppm * side * S > 3) { const qx = s * side * S, qy = c * side * S; glow.add(lx - qx, ly + qy, lz, size, a, red, ug); glow.add(lx + qx, ly - qy, lz, size, a, red, ug); } else glow.add(lx, ly, lz, size * 1.15, a, red, ug);
   }
 
+  /** What throws shadows on foot: add(x, y, z, cos, sin, slope, half length, half width, belly, roof, how far down its shoulders are round, both axles) for every car of a train and every bus within r of the eye. */
+  group.userData.hulls = (e, r, add) => {
+    if (S > 1.01) return; const near = (x, y) => (x - e.x) ** 2 + (y - e.y) ** 2 < r * r;
+    for (const t of trains) { if (t.inTunnel || !t.cars) continue; const cl = carClass(t.cls), hl = cl.body / 2; for (const a of t.cars) if (near(a.x, a.y) && !((a.ug ?? (t.state === 'underground' ? 1 : 0)) > 0.02)) add(a.x, a.y, a.z, Math.cos(a.heading), Math.sin(a.heading), Math.sin(a.pitch || 0), hl, cl.w / 2, 0.9, cl.h, 0.8, hl * 0.7, -hl * 0.7); }
+    for (const b of buses) { if (!near(b.x, b.y) || b.ug > 0.02) continue; const st = stateOf(b.id), k = busBody(info(b, st).id); if (!k) continue; const c = Math.cos(b.heading), s = Math.sin(b.heading), z = b.z || 0, q = k.s, w = q.w / 2, L = k.m.len / 2;
+      if (!k.artic) { add(b.x, b.y, z, c, s, 0, L, w, q.skirt, q.h, 0.45, L - q.axles[0], L - q.axles[1]); continue; }
+      const f = (k.half - k.j) / 2, h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), l = (k.half + k.j) / 2, m = k.half - f; add(b.x + c * m, b.y + s * m, z, c, s, 0, f, w, q.skirt, q.h, 0.45, f - 2.25, f - 8.75); add(b.x + c * k.j - c2 * l, b.y + s * k.j - s2 * l, z, c2, s2, 0, l, w, q.skirt, q.h, 0.45, 3 - l, 3 - l); }
+  };
+
   function update(ctx) {
     renderer = ctx.renderer ?? renderer;
     const t0 = performance.now(), on = ctx.zoom >= MIN_ZOOM; group.visible = on; recN = 0; if (!warm) warmUp();
@@ -336,12 +345,33 @@ function spriteBatch(shared, group) {
   q.add = (x, y, z, size, alpha, red, ug) => { const o = q.slot(), a = q.arr; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = size; a[o + 4] = alpha; a[o + 5] = red; a[o + 6] = ug; };
   return q;
 }
-function shadowBatch(shared, group) {
+export function shadowBatch(shared, group) { // what lies dark under a train or a bus
   const u = { uVP: shared.uVP, uMap: { value: shadowTexture() }, uDark: { value: 0.5 } };
   const q = quadBatch(group, {
     uniforms: u,
-    vertexShader: `attribute vec4 a, b; uniform mat4 uVP; varying vec2 u; varying float k; void main() { u = position.xy * 0.5 + 0.5; k = b.w; vec2 p = position.xy * vec2(a.w * 0.56, b.z * 0.88); gl_Position = uVP * vec4(a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04), 1.0); }`,
-    fragmentShader: `uniform sampler2D uMap; uniform float uDark; varying vec2 u; varying float k; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(uMap, u).a * k * uDark); }`,
+    vertexShader: `attribute vec4 a, b; uniform mat4 uVP; varying vec2 u; varying float k;
+      #ifdef WALK
+        uniform vec3 uEyeW; varying vec3 vWpos; flat varying vec2 vH;
+      #endif
+      void main() { u = position.xy * 0.5 + 0.5; k = b.w; vec2 p = position.xy * vec2(a.w * 0.56, b.z * 0.88);
+        #ifdef WALK
+          vH = vec2(a.w, b.z) * 0.5; p = position.xy * (vH + 1.4); u = p; vWpos = uEyeW + a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04);
+        #endif
+        gl_Position = uVP * vec4(a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04), 1.0); }`,
+    fragmentShader: `uniform sampler2D uMap;
+      #ifdef WALK
+        flat varying vec2 vH;
+      #else
+        uniform float uDark;
+      #endif
+      varying vec2 u; varying float k;
+      /*WALK*/
+      void main() {
+        #ifdef WALK // under the belly hardly any light arrives, beside the skirt half the sky is missing; the sun has shadows of its own
+          vec2 q = abs(u) - vH + 0.08; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), o = d < 0.0 ? mix(0.55, 0.94, smoothstep(0.0, -0.5, d)) : 0.55 * exp(-d * 2.6) * smoothstep(1.4, 0.9, d) * mix(1.0, 0.35, sunVis(vWpos, vec3(0.0, 0.0, 1.0)) * step(0.02, uSunE.r));
+          gl_FragColor = vec4(0.0, 0.0, 0.0, o * min(1.0, k * 1.5)); return;
+        #endif
+        gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(uMap, u).a * k * uDark); }`,
   }, 1);
   q.begin = (night) => { q.n = 0; u.uDark.value = 0.75 - 0.3 * night; };
   q.add = (x, y, z, c, s, len, wid, alpha) => { const o = q.slot(), a = q.arr; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = len; a[o + 4] = c; a[o + 5] = s; a[o + 6] = wid; a[o + 7] = alpha; };

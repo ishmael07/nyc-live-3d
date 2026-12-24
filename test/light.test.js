@@ -1,7 +1,7 @@
 // The light between the houses and the table of the sky, as numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyOf, skyAt, balance } from '../src/walk/gfx/atmo.js';
+import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 import * as THREE from 'three';
 import { shade } from '../src/walk/shade.js';
@@ -31,6 +31,11 @@ test('what stands behind a row of houses is known to be hidden, what looks over 
 test('the colours never tip over, however little light was measured', () => {
   const out = { v: null, set(...v) { this.v = v; return this; } }; for (const e of [null, [0, 0, 0], [0, 1, 0], [1e-9, 1e-9, 1e-9], [0.02, 9, 0.02], [3, 4, 6]]) { const { v } = balance(e, 0.6, out); assert.ok(v[1] === 1 && v.every((q) => q >= 0.75 && q <= 1.4), `${e}: ${v}`); }
   assert.deepEqual(balance([0, 0, 0], 0.6, out).v, [1, 1, 1]); const c = balance([3, 4, 6], 0.6, out).v; assert.ok(c[0] > 1 && c[2] < 1, 'blue shade gets warmer');
+});
+test('the white of the picture keeps shade cool, sun warm and a street full of lamps from turning brown', () => {
+  const v = new THREE.Vector3(), eye = [0.105, 0.109, 0.13], day = skyOf(24, 0.25), w = whiteOf(eye, day.sun, 0, v).clone(), rb = (c) => (c[0] * w.x) / (c[2] * w.z); // measured in a shaded street in SoHo
+  assert.ok(rb(eye) > 0.7 && rb(eye) < 0.97, `shade ${rb(eye).toFixed(2)}`); assert.ok(rb(day.sun) > 1.2 && rb(day.sun) < 1.6, `sun ${rb(day.sun).toFixed(2)}`); assert.deepEqual(whiteOf(null, day.sun, 0, v).toArray(), [1, 1, 1]);
+  whiteOf(eye, [0, 0, 0], 1, v); assert.ok((5.2 * v.x) / (2.1 * v.z) < 2 && v.x / v.z > 0.7, 'lamps are nearly white, white screens hardly blue'); assert.ok(v.y === 1);
 });
 test('shade() finds its places in the shaders of three.js, and a second time changes nothing', () => {
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1 }); assert.equal(shade(m), m); const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(s, {});

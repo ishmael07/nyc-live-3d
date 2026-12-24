@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { flush as flushMaterials } from './mat/index.js';
 import { CUT, flushCut } from './gfx/cut.js';
-import { W, shade, shaded, second } from './shade.js';
+import { W, HEAD, OUT2, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
-import { skyOf, skyAt, balance } from './gfx/atmo.js';
+import { skyOf, skyAt, whiteOf } from './gfx/atmo.js';
 import { createAtlas } from './gfx/atlas.js';
 import { createCanyon } from './gfx/canyon.js';
 import { createCube } from './gfx/cube.js';
@@ -13,6 +13,8 @@ import { cityLooks } from './gfx/city.js';
 import * as P from './gfx/passes.js';
 import { MOVE, TAA, halton } from './gfx/upscale.js';
 import { createMotion } from './gfx/motion.js';
+import { createWear } from './gfx/wear.js';
+import { createHulls } from './gfx/hulls.js';
 import { createTimer } from './gfx/timer.js';
 import { big, cut, squares, inView, around } from './gfx/split.js';
 
@@ -24,13 +26,13 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   const low = quality === 'low', Q = TIER[low ? 'low' : 'high'], scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.12, 16000); cam.up.set(0, 0, 1);
   // these two only serve materials that are not ours; ours read the uniforms in shade.js
   const sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); hemi.position.set(0, 0, 1); for (const l of [sun, hemi]) l.layers.enableAll(); scene.add(sun, sun.target, hemi);
-  const sky = createSky(low), atlas = createAtlas({ low, scene, city }), canyon = createCanyon({ base }), looks = cityLooks(city, low), cube = createCube({ low, sky, city, looks }), motion = createMotion(), eyes = new Map(); scene.add(sky.dome); if (low) sky.dome.material.defines.OUT2_OFF = 1;
+  const sky = createSky(low), atlas = createAtlas({ low, scene, city }), canyon = createCanyon({ base }), looks = cityLooks(city, low), cube = createCube({ low, sky, city, looks }), motion = createMotion(), eyes = new Map(), hulls = createHulls(scene); scene.add(sky.dome); if (low) sky.dome.material.defines.OUT2_OFF = 1;
   const H = THREE.HalfFloatType, LINEAR = THREE.LinearFilter, NEAR = THREE.NearestFilter, target = (w, h, o) => new THREE.WebGLRenderTarget(w, h, { type: H, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false, minFilter: LINEAR, magFilter: LINEAR, ...o });
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const quad = new THREE.Mesh(tri), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad); const dot = (r, g, b, a) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; }, white = dot(255, 255, 255, 255), black = dot(0, 0, 0, 0);
   const uK = V4(), uS = V4(), m = {
     lin: pass(P.LIN, { tDepth: TX(), uK }), ao: Q.ao && pass(P.GTAO, { t: TX(), uK, uS, uSunVw: V3() }, Q.ao), blur: pass(P.BLURA, { t: TX() }), keep: Q.ao && pass(P.KEEP, { t: TX(), tH: TX(), uK, uRe: { value: new THREE.Matrix4() }, uE: { value: 1 } }), ssr: Q.ssr && pass(P.SSR, { t: TX(), tG: TX(), tC: TX(), uK, uS, uV: { value: new THREE.Matrix3() } }, { SS: Q.ssr }),
-    join: pass(P.JOIN, { tC: TX(), tDepth: TX(), tA: TX(white), tG: TX(), tS: TX(black), tSky: sky.U.tSky, uEnvC: W.uEnvC, uK, uS, uFog: V4(), uEnvP: W.uEnvP, uF: V3(), uR: V3(), uU: V3(), uSunV: W.uSunV, uEye: W.uEyeW, uSheen: W.uSheen }, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { MIRROR: 1 } : {}) }),
+    join: pass(P.JOIN, { tC: TX(), tDepth: TX(), tA: TX(white), tG: TX(), tS: TX(black), tE: TX(black), tSky: sky.U.tSky, uEnvC: W.uEnvC, uK, uS, uFog: V4(), uEnvP: W.uEnvP, uF: V3(), uR: V3(), uU: V3(), uSunV: W.uSunV, uEye: W.uEyeW, uSheen: W.uSheen }, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { MIRROR: 1 } : {}) }),
     move: pass(MOVE, { tDepth: TX(), uRe: { value: new THREE.Matrix4() }, uReC: { value: new THREE.Matrix4() }, uCab: { value: new THREE.Matrix4() }, uHalf: V2(), uSize: V2() }), taa: pass(TAA, { tC: TX(), tM: TX(), tH: TX(), uIn: V2(), uOut: V2(), uJ: V2(), uE: { value: 1 } }),
     down: pass(P.DOWN, { t: TX(), uPx: V2(), uFirst: { value: 0 } }), up: pass(P.UP, { t: TX(), uPx: V2(), uK: { value: 1 } }, {}, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true }),
     eye: pass(P.EYE, { t: TX(), tO: TX(), uK: V4() }), last: pass(P.LAST, { t: TX(), tB: TX(black), tE: TX(), tL: TX(black), tDepth: TX(), tM: TX(black), uPx: V2(), uP: V4(), uQ: V4(), uD: V4(), uK, uWB: V3(1, 1, 1) }),
@@ -50,14 +52,15 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   // ---------------------------------------------------------------- materials of others
   const SHOW = { value: null }; // the opening of the eye: what gives light of its own keeps its brightness on the screen, whatever the sun does
   const asShown = (f) => { const at = f.lastIndexOf('}'); return (/uniform\s+sampler2D\s+uShow/.test(f) ? f : 'uniform sampler2D uShow;\n' + f.slice(0, at) + '\n{ float e=texelFetch(uShow,ivec2(0),0).r; gl_FragColor.rgb*=.8/(e>0.?e:3.); }\n}' + f.slice(at + 1)); };
-  const known = new WeakMap(), copies = new WeakMap(), ours = new WeakMap() /* copy: original */, touched = new Map();
+  const known = new WeakMap(), copies = new WeakMap(), ours = new WeakMap() /* copy: original */;
   /** Makes one material fit the walk mode: our light, and the second output if it is solid. */
   function fit(mt) {
     const solid = !mt.transparent; if (known.get(mt) === solid) return; mt.alphaToCoverage = false; // one sample per pixel: the past frames smooth the edges
     const first = !known.has(mt); known.set(mt, solid); const off = low || !solid; if (off) (mt.defines ||= {}).OUT2_OFF = 1; else if (mt.defines) delete mt.defines.OUT2_OFF;
     if (first && mt.isMeshStandardMaterial) shade(mt); else if (first && !shaded(mt)) {
-      const prev = mt.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(mt, 'onBeforeCompile'), had = Object.prototype.hasOwnProperty.call(mt, 'customProgramCacheKey'), key = mt.customProgramCacheKey, u = mt.uniforms, glow = !(u && (u.uSun || u.uSunDir || u.uSunE || u.uVol || u.uSunV)); // knows no light: lamps, screens, arrows
-      mt.onBeforeCompile = (s, r) => { if (own) prev.call(mt, s, r); if (glow) { s.uniforms.uShow = SHOW; s.fragmentShader = asShown(s.fragmentShader); } s.fragmentShader = second(s.fragmentShader); }; mt.customProgramCacheKey = () => `two|${glow}|${had ? key.call(mt) : own ? prev.toString() : ''}`;
+      const prev = mt.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(mt, 'onBeforeCompile'), had = Object.prototype.hasOwnProperty.call(mt, 'customProgramCacheKey'), key = mt.customProgramCacheKey, u = mt.uniforms, lit = !!u && mt.fragmentShader.includes('ifdef WALK') /* trains and buses, which know this light: see hero-material.js */, glow = !lit && !(u && (u.uSun || u.uSunDir || u.uSunE || u.uVol || u.uSunV)); // knows no light: lamps, screens, arrows
+      if (lit) (mt.defines ||= {}).WALK = 1;
+      mt.onBeforeCompile = (s, r) => { if (own) prev.call(mt, s, r); if (lit) { s.uniforms = { ...s.uniforms, ...W }; s.fragmentShader = OUT2 + s.fragmentShader.replace('/*WALK*/', HEAD); } if (glow) { s.uniforms.uShow = SHOW; s.fragmentShader = asShown(s.fragmentShader); } s.fragmentShader = second(s.fragmentShader); }; mt.customProgramCacheKey = () => `two|${glow}|${lit}|${had ? key.call(mt) : own ? prev.toString() : ''}`;
     } mt.needsUpdate = true;
   }
   /** Things the map shows as well keep their own material; on foot they wear a copy that shares every value. */
@@ -67,7 +70,8 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     let c = copies.get(mt); if (!c) { const u = mt.uniforms; if (u) mt.uniforms = {}; c = mt.clone(); if (u) c.uniforms = mt.uniforms = u; for (const k of ['color', 'emissive', 'specular']) if (mt[k]) c[k] = mt[k]; for (const k of ['onBeforeCompile', 'customProgramCacheKey']) if (Object.prototype.hasOwnProperty.call(mt, k)) c[k] = mt[k]; copies.set(mt, c); ours.set(c, mt); mt.addEventListener('dispose', () => c.dispose()); }
     c.opacity = mt.opacity; c.visible = mt.visible; c.transparent = mt.transparent; if (mt.map !== c.map) { c.map = mt.map; c.needsUpdate = true; } if (mt.emissiveIntensity !== undefined) c.emissiveIntensity = mt.emissiveIntensity; fit(c); return c;
   }
-  const own = (o) => { if (!o.material) return; if (Array.isArray(o.material)) { for (const q of o.material) fit(q); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); };
+  const wear = createWear(plainOf, copyOf);
+  const own = (o) => { if (!o.material || o === hulls.mesh) return; if (Array.isArray(o.material)) { for (const q of o.material) fit(q); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); };
   // big things of the whole city: a stand-in in our scene draws the part that matters, the thing itself sits out this picture
   const stands = new Map(), stage = new THREE.Group(), out = []; stage.matrixAutoUpdate = false; scene.add(stage); let seen = null;
   function standIn(o, kind) {
@@ -75,11 +79,12 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     if (kind === 1) { const c = cut(o.geometry); if (!s.mesh || s.c !== c) { s.c = c; q = new THREE.Mesh(c.geo, [m]); q.frustumCulled = q.matrixAutoUpdate = false; q.renderOrder = o.renderOrder; } else { q = s.mesh; q.material[0] = m; } if (!q.matrix.equals(o.matrixWorld)) { q.matrix.copy(o.matrixWorld); q.matrixWorld.copy(o.matrixWorld); } q.visible = squares(c, q, c.geo, seen) > 0; q.userData.cells = c; } else { q = around(o, s, cam.position, 420); q.material = m; q.visible = q.count > 0; }
     q.userData.cast = m.transparent || kind === 2 ? 0 : low ? 2 : 6; q.layers.mask = m.transparent ? 2 : 1; if (s.mesh !== q) { s.mesh?.removeFromParent(); s.mesh = q; stage.add(q); } s.at = frame; o.visible = false; out.push(o);
   }
-  const shared = (o) => { if (!o.material || o.material === looks.list) return; const b = big(o); if (b) return standIn(o, b); let t = touched.get(o); if (!t || o.material !== t.now) { if (!t) touched.set(o, (t = { mask: o.layers.mask })); t.was = Array.isArray(o.material) ? o.material.map(plainOf) : plainOf(o.material); } if (Array.isArray(t.was)) { t.now = o.material = t.was.map(copyOf); return; } t.now = o.material = copyOf(t.was); o.layers.mask = t.now.transparent ? 2 : 1; const v = t.now.uniforms?.uVP; if (v && !eyes.has(v)) eyes.set(v, v.value.clone()); motion.see(o); }; // eyes: programs that bring their own camera (trains, buses)
+  const shared = (o) => { if (o.userData.hulls) { hulls.begin(); o.userData.hulls(cam.position, 130, hulls.add); hulls.end(); return; } if (!o.material || o.material === looks.list) return; const b = big(o); if (b) return standIn(o, b); const m = wear.put(o, frame), v = m.uniforms?.uVP; if (Array.isArray(m)) return; if (v && !eyes.has(v)) eyes.set(v, v.value.clone()); motion.see(o); }; // eyes: programs that bring their own camera (trains, buses)
   const lights = (o) => { if (o.isLight) o.layers.enableAll(); };
+  const gone = (q) => { q.mesh?.removeFromParent(); q.herd?.dispose(); };
   let on = false, cityScene = null;
   function enter() { if (on) return; on = true; city.walk(looks); atlas.reset(); cube.reset(); fresh = true; }
-  function leave() { if (!on) return; on = false; for (const [o, t] of touched) { if (o.material === t.now) o.material = t.was; o.layers.mask = t.mask; } touched.clear(); for (const q of stands.values()) { q.mesh?.removeFromParent(); q.herd?.dispose(); } stands.clear(); city.walk(null); }
+  function leave() { if (!on) return; on = false; wear.clear(); for (const q of stands.values()) gone(q); stands.clear(); city.walk(null); }
 
   // ---------------------------------------------------------------- pictures
   let rt = null, all = [], size = [0, 0, 0, 0], hist = [], chain = [], frame = 0, fresh = true, scale = 1, lastT = 0; const ex = [target(1, 1), target(1, 1)], RT = {}, prev = new THREE.Matrix4(), VP = new THREE.Matrix4(), JM = new THREE.Matrix4(), inv = new THREE.Matrix4(), p0 = new THREE.Matrix4(), c0 = new THREE.Matrix4(), stats = { triangles: 0, draws: 0 };
@@ -95,7 +100,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   const air = new THREE.Scene(), airPx = { value: new THREE.Vector4() }, airDepth = { value: null }; // rain and snow: drawn over the finished picture
   const WBT = new THREE.Vector3(1, 1, 1), buf = new THREE.Vector2(), vp4 = new THREE.Vector4(), grey = new THREE.Color();
   const api = {
-    scene, cam, sky, weather, relight, under, W, air, airPx, airDepth, hidden: false, focus: 0, blur: 0, boost: 1, ride: false, carry: null /* in a train or a bus: how it moved since the last picture, now to before, so that the past frames of its inside still fit */, cabin: null /* { m: where it stands, hw: half its width, len: half its length }: then what one sees through its windows keeps its own past */, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { city, motion, ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
+    scene, cam, sky, weather, relight, under, W, air, airPx, airDepth, hidden: false, focus: 0, blur: 0, boost: 1, ride: false, carry: null /* in a train or a bus: how it moved since the last picture, now to before, so that the past frames of its inside still fit */, cabin: null /* { m: where it stands, hw: half its width, len: half its length }: then what one sees through its windows keeps its own past */, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { city, motion, wear, hulls, stands, ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), dt = Math.max(0, Math.min(0.25, t - lastT)); lastT = t; buf.set(gl.drawingBufferWidth, gl.drawingBufferHeight); r.getViewport(vp4); if (vp4.z !== buf.x || vp4.w !== buf.y) r.setViewport(0, 0, buf.x, buf.y); /* the canvas belongs to the map: nobody tells three when a window or a turned phone changes it */ const s = Q.scale * (0.4 + 0.6 * scale), ow = buf.x, oh = buf.y, w = Math.max(2, Math.round(ow * s) & ~1), h = Math.max(2, Math.round(oh * s) & ~1); if (resize(w, h, ow, oh)) r.initRenderTarget(RT.over); frame++; stats.triangles = stats.draws = 0; if (!on) enter();
@@ -103,7 +108,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       W.uUnder.value = inside ? 1 : 0; W.uTime.value = t % 3600; W.uEyeW.value.copy(cam.position); W.uHaze.value.set(env.fogColor.r, env.fogColor.g, env.fogColor.b, 1); const fog = weather.fog || 0; W.uHazeK.value.set(fog > 0.3 ? 24 : 60, 1 / Math.max(140, 6200 - 4300 * weather.rain - 4800 * weather.snow - 6000 * fog), 0, 0); env.haze = inside ? null : [W.uHazeK.value.x, W.uHazeK.value.y]; W.uSunW.value.copy(env.sunDir); W.uWet.value = inside ? 0 : weather.wet; W.uRain.value = inside ? 0 : weather.rain; W.uSnow.value = inside ? 0 : weather.white; W.uSheen.value = inside ? 1 : 1 - weather.wet * (0.4 - (low ? 2.6 : 0.4) * env.night); W.uDark.value = env.night;
       const was = [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear]; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = false; r.autoClear = false; sky.dome.visible = !inside; sky.U.uT.value = t;
       sun.color.setRGB(...W.uSunE.value); sun.position.copy(env.sunDir).multiplyScalar(100); hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity * (inside ? 0.75 : 1);
-      motion.begin(cam, dt, fresh || (api.ride && !api.cabin), api.carry && api.cabin ? { cab: api.cabin, carry: api.carry } : null); eyes.clear(); seen = inView(cam, inside ? null : canyon.behind, low ? 700 : 1400); if (citys !== cityScene) { cityScene = citys; citys.traverse(lights); } citys.traverseVisible(shared); for (const [o, q] of stands) if (q.at !== frame && q.mesh) q.mesh.visible = false; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; scene.traverseVisible(own); cam.updateMatrixWorld();
+      motion.begin(cam, dt, fresh || (api.ride && !api.cabin), api.carry && api.cabin ? { cab: api.cabin, carry: api.carry } : null); eyes.clear(); seen = inView(cam, inside ? null : canyon.behind, low ? 700 : 1400); if (citys !== cityScene) { cityScene = citys; citys.traverse(lights); } citys.traverseVisible(shared); for (const [o, q] of stands) if (q.at !== frame && q.mesh) { q.mesh.visible = false; if (frame - q.at > 900) { gone(q); stands.delete(o); } } if (frame % 120 === 0) wear.sweep(frame); scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; scene.traverseVisible(own); cam.updateMatrixWorld();
       // light: shadows, the air between the houses, the panorama
       mark('shadow'); atlas.init(r); if (!inside) { canyon.want(cam.position.x, cam.position.y, sunKey, W.uSunV.value.toArray(), W.uSunE.value.toArray(), L.s); atlas.update(r, cam, W.uSunV.value, frame); }
       mark('mirror'); cube.first(); cube.wide = !!api.wide; cube.update(r, cam.position, `${sunKey}|${canyon.at.version > 0}|${cube.wide}`, inside, fresh);
@@ -118,16 +123,16 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
         if (mir) { const u = m.ssr.uniforms; u.t.value = RT.lin.texture; u.tG.value = rt.textures[1]; u.tC.value = rt.textures[0]; u.uV.value.setFromMatrix4(cam.matrixWorldInverse); paint(r, m.ssr, RT.ssr); }
         join.tG.value = rt.textures[1]; join.tS.value = RT.ssr.texture;
       }
-      mark('join'); { const e = cam.matrixWorld.elements; join.tC.value = rt.textures[0]; join.tDepth.value = rt.depthTexture; join.uR.value.set(e[0], e[1], e[2]); join.uU.value.set(e[4], e[5], e[6]); join.uF.value.set(-e[8], -e[9], -e[10]); join.uFog.value.set(W.uHazeK.value.x, W.uHazeK.value.y, inside ? 0 : 1, mir ? 1 + (inside ? 0 : 2.4 * env.night) : 0); paint(r, m.join, RT.lit); }
+      mark('join'); { const e = cam.matrixWorld.elements; join.tC.value = rt.textures[0]; join.tE.value = ex[0].texture; join.tDepth.value = rt.depthTexture; join.uR.value.set(e[0], e[1], e[2]); join.uU.value.set(e[4], e[5], e[6]); join.uF.value.set(-e[8], -e[9], -e[10]); join.uFog.value.set(W.uHazeK.value.x, W.uHazeK.value.y, inside ? 0 : 1, mir ? 1 + (inside ? 0 : 2.4 * env.night) : 0); paint(r, m.join, RT.lit); }
       // paint on the road, glass, rain, glows
       mark('glass'); r.setRenderTarget(RT.over); cam.layers.set(1); cityCam.layers.set(1); r.render(citys, cityCam); count(r); r.render(scene, cam); count(r); cam.layers.set(0); cityCam.layers.set(0); scene.matrixWorldAutoUpdate = true; for (const [v, m0] of eyes) v.value.copy(m0);
       cam.projectionMatrix.copy(p0); cam.projectionMatrixInverse.copy(p0).invert(); cityCam.projectionMatrix.copy(c0); cityCam.projectionMatrixInverse.copy(c0).invert();
       mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); inv.copy(VP).invert(); const cab = api.carry && api.cabin; u.uHalf.value.set(cab ? cab.hw + 0.02 : 0, cab?.len || 14); if (api.carry) u.uReC.value.multiplyMatrices(prev, p0.multiplyMatrices(api.carry, inv)); if (cab) u.uCab.value.copy(cab.m).invert().multiply(inv); if (api.carry && !cab) u.uRe.value.copy(u.uReC.value); else u.uRe.value.multiplyMatrices(prev, inv); paint(r, m.move, RT.move); if (!fresh && (!api.ride || cab)) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || (api.ride && !api.carry) ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
       mark('glow'); let src = hist[0]; chain.forEach((c2, i) => { const u = m.down.uniforms; u.t.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; paint(r, m.down, c2); src = c2; });
-      const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : (0.21 - 0.13 * night) * (1 - 0.3 * weather.wet * (1 - night))), 0.3, inside ? 2.4 : 14 - 10 * night); paint(r, m.eye, ex[1]); ex.reverse(); }
+      const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : (0.21 - 0.137 * night) * (1 - weather.wet * (0.3 - 0.12 * night))), 0.3, inside ? 2.4 : (20 + 14 * env.golden) * (4 / (20 + 14 * env.golden)) ** night); paint(r, m.eye, ex[1]); ex.reverse(); }
       m.last.uniforms.tL.value = chain[chain.length - 1].texture;
       for (let i = chain.length - 1; i > 0; i--) { const u = m.up.uniforms; u.t.value = chain[i].texture; u.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); u.uK.value = 0.6; paint(r, m.up, chain[i - 1]); }
-      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.tM.value = fresh || still ? black : RT.move.texture; u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 4 - 3.5 * (inside ? 1 : night)); u.uD.value.set(api.focus || 3, api.blur, 0, 0); balance(e, k, WBT); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
+      mark('last'); { const u = m.last.uniforms; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.tM.value = fresh || still ? black : RT.move.texture; u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 4 - 3.5 * (inside ? 1 : night)); u.uD.value.set(api.focus || 3, api.blur, 0, 0); if (inside || !L.s) WBT.set(1, 1, 1); else whiteOf(canyon.at.eye, L.s.sun, night, WBT, env.golden); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
       if (!inside && (weather.rain > 0.02 || weather.snow > 0.02)) { airPx.value.set(1 / ow, 1 / oh, (2 * ty) / oh, 0); airDepth.value = rt.depthTexture; r.setRenderTarget(null); r.render(air, cam); count(r); }
       mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
@@ -138,7 +143,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     /** Works out the light around a place ahead of time. */
     solve(x, y) { if (L.s) canyon.want(x, y, sunKey, W.uSunV.value.toArray(), W.uSunE.value.toArray(), L.s); },
     info() { let mb = 0; for (const q of [...all, atlas.target]) mb += (q.width * q.height * (q.textures.reduce((a, x) => a + (x.type === THREE.UnsignedByteType || x.type === THREE.UnsignedInt101111Type || (x.type === THREE.FloatType && x.format === THREE.RedFormat) ? (x.format === THREE.RedFormat && x.type === THREE.UnsignedByteType ? 1 : 4) : 8), 0) + (q.depthTexture && q !== RT.lit ? 4 : 0))) / 1048576; return { triangles: stats.triangles, draws: stats.draws, moving: stats.moving, shadowTriangles: atlas.tris, shadowDraws: atlas.calls, maps: atlas.maps.map((q) => [q.r, Math.round(q.tris), q.calls]), targetsMB: Math.round(mb), light: canyon.at.ms, size: [...size], gpu: clock ? { ...clock.ms } : null }; },
-    snap() { fresh = true; }, dispose() { leave(); drop(); for (const t of ex) t.dispose(); atlas.dispose(); canyon.dispose(); cube.dispose(); motion.dispose(); sky.dispose(); looks.dispose(); L.s = null; },
+    snap() { fresh = true; }, dispose() { leave(); drop(); for (const t of ex) t.dispose(); atlas.dispose(); canyon.dispose(); cube.dispose(); motion.dispose(); hulls.dispose(); sky.dispose(); looks.dispose(); L.s = null; },
   };
   return api;
 }

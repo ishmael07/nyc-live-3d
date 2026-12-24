@@ -67,3 +67,8 @@ vec3 skyAt(vec3 d){ vec2 s=normalize(uSunV.xy+1e-5), h=normalize(d.xy+1e-5); flo
 export function balance(e, k, out) {
   const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const q = (v) => Math.max(0.75, Math.min(1.4, (e[1] / v) ** k)); return out.set(q(e[0]), 1, q(e[2]));
 }
+/** The white of the picture. By day between the shade around the eye and the sun, so that shade stays a little cool and sunny walls a little warm, as cameras keep it;
+ *  by night the lamps, which the eye takes for nearly white: without that a whole street turns brown. */
+export function whiteOf(eye, sun, night, out, low = 0) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away
+  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null; balance(e, 0.6 * (1 - night) * (1 - 0.6 * low), out); return out.set(out.x * (1 - 0.09 * night), 1, out.z * (1 + 0.2 * night));
+}

@@ -1,6 +1,7 @@
 // One shader for every train and bus. Each vertex carries a material number (M.*), each instance 4 vec4:
 //   iA: position (relative to uCenter) + scale      iB: cos/sin heading, sin pitch, flags (1 headlights, 2 tail lights, 4 highlighted, 8 in a tunnel, 16 other half while fading, 32 bike rack; fraction = faded in so far)
 //   iC: line colour + share underground             iD: bullet layer, text layer, vehicle number, livery / seed
+// WALK = on foot, see hero-material.js
 import * as THREE from 'three';
 import { M, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
@@ -13,10 +14,16 @@ attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;
 uniform mat4 uVP; uniform vec3 uEye; uniform float uPlane;
 varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vLE; varying vec3 vCol; varying vec4 vUv;
 flat varying int vMat; flat varying vec4 vC; flat varying vec4 vD; flat varying float vFlags;
+#ifdef WALK
+uniform vec3 uEyeW; varying vec3 vWpos;
+#endif
 void main() {
   float sp = iB.z, cp = sqrt(1.0 - sp * sp), c = iB.x, s = iB.y;
   mat3 R = mat3(c * cp, s * cp, sp,  -s, c, 0.0,  -c * sp, -s * sp, cp); // columns: forward, left, up
   vec3 w = R * (position * iA.w) + iA.xyz;
+  #ifdef WALK
+    vWpos = w + uEyeW;
+  #endif
   vN = R * normal; vV = uEye - w; vL = position; vLE = (uEye - iA.xyz) * R / iA.w;
   vCol = aCol.rgb; vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vC = iC; vD = iD; vFlags = iB.w;
   gl_Position = uVP * vec4(w, 1.0);
@@ -30,7 +37,11 @@ const FRAG = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray;
 varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vLE; varying vec3 vCol; varying vec4 vUv;
 flat varying int vMat; flat varying vec4 vC; flat varying vec4 vD; flat varying float vFlags;
-uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime, uGhost;
+uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uGhost;
+#ifndef WALK
+uniform float uTime;
+#endif
+/*WALK*/
 uniform vec4 uBox;      // interior: half width, floor z, ceiling z, half length
 uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uBus, uLen, uXoff; uniform int uFace;
 uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked;
@@ -41,9 +52,18 @@ float bit(float b) { return step(0.5, mod(floor((vFlags + 0.005) / b), 2.0)); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float TUN = 0.0; // 1 = drawn from inside a tunnel (flag 8): lamps instead of sky and sun
 vec3 envCol(vec3 r) { // sky, a dim skyline and the ground, as seen in shiny things
+  #ifdef WALK
+    if (uUnder < 0.5 && TUN < 0.5) return envL(vWpos, r, 0.3);
+  #endif
   vec3 sky = uSky * (0.42 + 0.35 * clamp(r.z, 0.0, 1.0)) + uSun * 0.10;
   vec3 low = uGround * 0.20 + uSun * 0.035;
   return mix(mix(low, sky, smoothstep(-0.05, 0.28, r.z)), vec3(0.055, 0.049, 0.041), TUN);
+}
+vec3 softCol(vec3 r) { // the same, blurred
+  #ifdef WALK
+    if (uUnder < 0.5) return envL(vWpos, r, 0.6);
+  #endif
+  return mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, r.z));
 }
 float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
 ${FRONT_GLSL}
@@ -142,6 +162,9 @@ void main() {
   vec3 R = reflect(-V, n);
   float ndl = max(dot(n, uSunDir), 0.0);
   vec3 hemi = mix(uGround, uSky, 0.5 + 0.5 * n.z), light = mix((uSun * ndl + hemi) / PI + uNight * vec3(0.15, 0.135, 0.11) * (0.7 + 0.3 * n.z), vec3(0.135, 0.118, 0.095) * (0.75 + 0.25 * n.z) * (1.0 + 1.5 * bit(64.0)), TUN); // + street lighting
+  #ifdef WALK
+    if (uUnder < 0.5 && TUN < 0.5) { if (ndl > 0.0) Sun *= sunVis(vWpos, n); light = (Sun * ndl + volE(vWpos, n) + lampE(vWpos, n)) / PI; }
+  #endif
   #ifdef GHOST
     light = mix(light, vec3(0.42, 0.46, 0.54) * (0.55 + 0.45 * max(dot(n, V), 0.0)), ug);
   #endif
@@ -177,7 +200,7 @@ void main() {
     c = col * light;
     if (steel > 0.0) { // brushed stainless: half diffuse, half blurred reflection
       vec3 rb = normalize(R + n * 0.55);
-      vec3 e = mix(envCol(rb), mix(mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, rb.z)), vec3(0.075, 0.068, 0.058) * (1.0 + 1.5 * bit(64.0)), TUN), smoothstep(0.5, 0.0, abs(rb.z))); e = mix(e, vec3(dot(e, vec3(0.30, 0.55, 0.15))), 0.62); vec3 st = col * (light * 0.32 + e * 0.92) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.08 * col;
+      vec3 e = mix(envCol(rb), mix(softCol(rb), vec3(0.075, 0.068, 0.058) * (1.0 + 1.5 * bit(64.0)), TUN), smoothstep(0.5, 0.0, abs(rb.z))); e = mix(e, vec3(dot(e, vec3(0.30, 0.55, 0.15))), 0.62); vec3 st = col * (light * 0.32 + e * 0.92) + Sun * pow(max(dot(rb, uSunDir), 0.0), 14.0) * 0.08 * col;
       #ifdef GHOST
         st = mix(st, col * light * 1.35, ug);
       #endif
@@ -201,6 +224,12 @@ void main() {
   #endif
   gl_FragColor = vec4(c, alpha);
   #include <colorspace_fragment>
+  #if defined(WALK) && !defined(GHOST)
+    { vec3 lu = vec3(0.3, 0.6, 0.1); gl_FragColor.a = clamp(1.0 - dot(max(col, 0.0) * Sun * ndl / PI + emit, lu) / max(dot(c, lu), 1e-4), 0.0, 1.0); }
+    #ifdef TWO
+      gB = vec4(0.5, 0.5, 1.0, 0.0);
+    #endif
+  #endif
 }`;
 
 // uniforms shared by reference between all materials
