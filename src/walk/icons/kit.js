@@ -5,9 +5,10 @@ import earcut from 'earcut';
 import { W, HEAD, OUT2 } from '../shade.js';
 import { GLSL_MAT, MAT, TONES } from '../mat/index.js';
 import { rgb } from '../mat/tones.js';
+import { bakeFlood } from './flood.js';
 
 // ---------------------------------------------------------------- surfaces: one row of numbers each, read by the shader
-const TX = 13, ROWS = 512, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
+const TX = 14, ROWS = 512, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
 export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15 };
@@ -25,10 +26,13 @@ export function surface(name, o) {
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
   } else put(5, kind === 4 ? [0, ...(o.glow || [0, 0]), 0] : [0, 0, 0, o.rust || 0]); // glow of a picture at night and by day; rust: how much of the paint has gone
   if (o.lace) for (let i = 0; i < 9; i++) f[b + 24 + i] = o.lace[i] || 0;
-  put(12, [...(o.flood || [0, 0, 0]), o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night; band: how dark the wall is beside the windows
+  const fl = o.flood || [0, 0, 0]; put(12, [fl[0], fl[1], fl[2], o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night, height of a second row of lamps on the roof; band: how dark the wall is beside the windows
+  put(13, [...(lin(o.tint ?? null) || (fl[0] > 0 && fl[0] < 2 && fl[1] < 50 ? WARM : [1, 1, 1])), fl[3] || 0]); // tint: the colour of that light. Lamps in the street are warm unless told otherwise
+  if (kind === 4 && o.behind) { put(6, [...lin(o.behind[0]), 1]); put(7, [o.behind[1] || 0, 0, 0, 0]); } // what shows through a cut out drawing, and how much it glows at night: far away both are drawn as one
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
 }
 const tex = new THREE.DataTexture(table, TX, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.unpackAlignment = 8;
+const WARM = [1.18, 0.86, 0.5]; // 3000 K
 /** How full the sheet of drawings is: pixels used of its height. */
 export const sheetUse = () => (sky.reduce((m, q) => Math.max(m, q[1]), 0) + DEC - Math.min(...foot)) / DEC;
 export const surfaceSpec = (id) => specs[id];
@@ -255,6 +259,9 @@ export class Mason {
   figure(g) { const b = this.p.length / 3; for (let i = 0; i < g.p.length; i += 3) this.v(g.p[i], g.p[i + 1], g.p[i + 2], g.n[i], g.n[i + 1], g.n[i + 2], g.p[i], g.p[i + 2]); for (const k of g.i) this.i.push(b + k); return this; }
 
   done() {
+    { const S = this.s, spec = (v) => S[v * 4] + 256 * S[v * 4 + 3], K = (id, k) => table[id * TX * 4 + k]; // floodlight: see flood.js
+      let any = false; const lit = new Set(); for (let v = 0; v < S.length / 4; v++) { const id = spec(v), f = K(id, 48); if (f > 0 && f <= 2) { any = true; lit.add(id); } }
+      const oc = any && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) S[v * 4 + 3] += 2 * (oc ? oc[v] : 127); }
     const g = new THREE.BufferGeometry(), nv = this.p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n), 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('aS', new THREE.BufferAttribute(Uint8Array.from(this.s), 4)); g.setAttribute('aB', new THREE.Float32BufferAttribute(this.b, 2));
     g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
@@ -278,12 +285,12 @@ function* carve3(blobs, { k = 0.08, n = 40 } = {}) {
 
 // ---------------------------------------------------------------- the material
 const VS = /* glsl */ `
-attribute vec4 aS; attribute vec2 aB; varying vec3 vWpos; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; flat varying ivec2 vS;
-void main(){ vP=uv; vB=aB; vAo=aS.y/255.; vS=ivec2(int(aS.x+.5)+256*int(aS.w+.5),int(aS.z+.5)); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+attribute vec4 aS; attribute vec2 aB; varying vec3 vWpos; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
+void main(){ vP=uv; vB=aB; vAo=aS.y/255.; float hi=mod(floor(aS.w+.5),2.); vOc=(aS.w-hi)/254.; vS=ivec2(int(aS.x+.5)+256*int(hi+.5),int(aS.z+.5)); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 // Window rows (texels 5-11): strip width, depth of the strip, windows in it, gap | sill height, window height, depth of the glass, window width | panes across, panes up, frame, bar |
 // glass colour, reflection | spandrel colour, carving | frame colour, metal | share of blinds, share lit at night, brightness of the rooms, metal of the spandrel.
 const FS = /* glsl */ `
-uniform sampler2D uSurf, uDecal; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; flat varying ivec2 vS;
+uniform sampler2D uSurf, uDecal; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
 #define T(k) texelFetch(uSurf,ivec2(k,vS.x),0)
 struct Pix { vec3 c; vec3 n; float r; float m; float ao; float s; float g; };
 Pix pmix(Pix a, Pix b, float t){ return Pix(mix(a.c,b.c,t),mix(a.n,b.n,t),mix(a.r,b.r,t),mix(a.m,b.m,t),mix(a.ao,b.ao,t),mix(a.s,b.s,t),mix(a.g,b.g,t)); }
@@ -339,7 +346,7 @@ void main(){
   if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish
-    float a=dec.a, tx=max(length(dFdx(vP)),length(dFdy(vP)))*2048.; if(k3.x>5.&&a<mix(.5,ignW(gl_FragCoord.xy)*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
+    float a=dec.a, tx=max(length(dFdx(vP)),length(dFdy(vP)))*2048.; vec4 bh=T(6); float ig=ignW(gl_FragCoord.xy); bool one=bh.w>.5&&ig<smoothstep(1.3,2.6,tx); if(k3.x>5.&&!one&&a<mix(.5,ig*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); if(one){ q.c=mix(bh.rgb,q.c,a); q.g+=T(7).x*uDark*(1.-a); } q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
   if(vB.x>0.&&kind<4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
@@ -368,12 +375,15 @@ void main(){
         vec3 wob=vec3((m_vno(g*1.1+wi*3.,5.)-.5)*.022+(h1-.5)*.012,(m_vno(g*.9+wi*5.,6.)-.5)*.022+(h2-.5)*.012,1.); wob.xy*=1.-far;
         gGl=cS*bS*cW*bW*open; gF0=k8.rgb/max(max(k8.r,k8.g),max(k8.b,.01))*k8.w; Pix gl=Pix(in3,normalize(wob),.045+.12*far,0.,.86,sW,lit*2.6*kB.z+max(kB.z-1.,0.)*.15), fm=Pix(kA.rgb,vec3(0.,0.,1.),.5,kA.w,.9,sW,0.); gl=pmix(fm,gl,open); gl=pmix(rv,gl,bW); st=pmix(st,gl,cW); }
       Pix jm=Pix(q.c*.98,vec3(sign(sl.x),0.,.03),q.r,q.m,.7,1.,0.); st=pmix(jm,st,bS); st.s*=mix(1.,day,step(.001,d1+d2)); q=pmix(q,st,cS); } }
-  if(kF.x>0.){ // above 2 the thing glows by itself (lamps, crowns, signs); below, floodlights stand at the foot of the wall every 7 m and shine up: undersides and relief catch the light, ledges stay dark, the pools melt together higher up
-    vec3 L=normalize(vec3(N.xy*.55,-.8)), w=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float hz=clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.), pool=.5+.5*cos(dot(vWpos.xy,Tg.xy)*.9);
-    q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.3,hz)*(kF.x>2.?1.:q.ao*vAo*clamp(dot(w,L)*1.7-.2,.04,1.3)*mix(1.,.4+.85*pool,smoothstep(7.,0.,vWpos.z-kF.y)*step(.3,length(N.xy)))); }
+  vec3 gF=vec3(0.); if(kF.x>0.){ // above 2 the thing glows by itself (lamps, crowns, signs); below, floodlights stand at the foot of the wall every 7 m and shine up: undersides and relief catch the light, ledges stay dark, the pools melt together higher up
+    vec3 L=normalize(vec3(N.xy*.55,-.8)), w=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); vec4 kT=T(13); float z=vWpos.z, h=max(z-kF.y,0.), hz=clamp(h/max(kF.z-kF.y,1.),0.,1.), pool=.5+.5*cos(dot(vWpos.xy,Tg.xy)*.9), on=uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,z)*(1.-smoothstep(kF.z-1.,kF.z+6.,z)*step(kF.x,2.));
+    if(kF.x>2.) q.g+=kF.x*on*mix(1.,.3,hz);
+    else { float far=kF.y>45.?3.:1., up=mix(.34,.12,hz)+1.05*exp(-h/(9.*far))+.35*exp(-h/(26.*far)), roof=kT.w>0.?smoothstep(kT.w-2.,kT.w+2.,z)*(.18+.95*exp(-max(z-kT.w,0.)/16.)):0.; // strong at the foot, darker in the middle, bright again where lamps stand on the roof
+      gF=kF.x*on*q.ao*vAo*mix(.13,1.,vOc*vOc)*clamp(dot(w,L)*1.7-.2,.03,1.3)*(up*mix(1.,.4+.85*pool,smoothstep(9.,0.,h)*step(.3,length(N.xy)))*kT.rgb+roof*mix(kT.rgb,vec3(.92,.98,1.08),.75)); } }
   if(kind==3){ q.c=k0.rgb; q.m=k3.w; q.r=k3.y; q.n=vec3(0.,0.,1.); }
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);
+  gl_FragColor.rgb+=q.c*gF*(1.-hazeAt(distance(vWpos,uEyeW)));
   if(gGl>.002&&uUnder<.5){ float f=1.-max(dot(wn,V),0.); gl_FragColor.rgb+=gGl*(1.-sn)*(gF0+(1.-gF0)*f*f*f*f*f)*mirror(reflect(-V,wn),.03); }
   else if(q.m>.3&&uUnder<.5){ vec3 R=reflect(-V,wn); gl_FragColor.rgb+=q.m*q.c*q.ao*vAo*(mirror(R,.05+q.r*.6)-envL(vWpos,R,q.r)*.9)*.85; }
 }`;
