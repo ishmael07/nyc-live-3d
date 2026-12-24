@@ -13,7 +13,7 @@ export function createMapStore({ base, low }) {
     if (tiles.size > KEEP) { const old = [...tiles].filter((q) => q[1].bmp).sort((a, b) => a[1].used - b[1].used).slice(0, tiles.size - KEEP); for (const [q, o] of old) { o.bmp.close?.(); tiles.delete(q); } }
     return null;
   }
-  const api = { version: 0, tile, route: (from, to) => ask({ do: 'route', from, to }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), dispose() { w.terminate(); } }; return api;
+  const api = { version: 0, tile, route: (from, to) => ask({ do: 'route', from, to }).then((d) => d.r), drive: (from, to, h) => ask({ do: 'drive', from, to, h }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), dispose() { w.terminate(); } }; return api;
 }
 /** view: centre x, y in metres, mpp metres per CSS pixel, rot: map turned so that this heading is up; cx, cy: where the centre goes on screen. */
 export function view(v) {
