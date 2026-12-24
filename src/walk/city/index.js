@@ -7,6 +7,7 @@ import { createParts, want, pickWalls, ghost } from './lod.js';
 import { createLetters, signsOf, numberOf, drawInteriors } from './shopsigns.js';
 import { inside } from './solids.js';
 import { cross } from '../icons/slice.js';
+import { createWork } from '../work.js';
 import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url';
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
 const KERB = 0.15, { max, min, abs, hypot, floor, round } = Math;
@@ -14,10 +15,9 @@ const KERB = 0.15, { max, min, abs, hypot, floor, round } = Math;
 /** sample: only for the test page, "file@x0@y0,..." instead of the city's own files. */
 export function createSolids({ quality, base, renderer, streets, lamps, env, sample = '' }) {
   const low = quality === 'low', R = low ? 3 : 4, D = low ? { full: 12, simple: 45, ask: 66, sign: 40 } : { full: 30, simple: 90, ask: 130, sign: 75 }, group = new THREE.Group(), mats = createMaterials({ low }), stage = new THREE.Group(), parts = createParts({ mats, low, group: stage }); group.name = 'solids'; stage.name = 'solid parts'; group.add(stage);
-  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), chunks = new Map(), asked = new Map(), come = [], icons = new Map(), none = new Map(); worker.postMessage({ base: new URL(base, location.href).href, sample, low });
+  const worker = createWork(() => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })), chunks = new Map(), asked = new Map(), come = [], icons = new Map(), none = new Map(); worker.postMessage({ base: new URL(base, location.href).href, sample, low });
   const none3 = ghost(), noon = { x: 0, y: 0, z: 1 }; let id = 0, at = [1e9, 0], ready = false, panels = [], shown = { x: 1e9, y: 0, a: 9, o: '' }, dirty = 0, look = [1, 0], letters = null, goods = null, fonts = false, dead = false, bytes = 0, pics = 0, blind = 0, view = null; // view: where the camera of the last picture looked
   worker.onmessage = ({ data: m }) => { const k = `${m.i},${m.j}${m.near ? 'n' : ''}`; if (asked.get(k)?.id !== m.id) return; asked.delete(k); if (m.error) { console.warn(`Houses of chunk ${k}: ${m.error}`); none.set(k, performance.now() + 15000); return; } if (m.none) { none.set(k, Infinity); return; } come.push(m); };
-  worker.onerror = (e) => console.warn('House builder:', e.message);
   const attr = (g, n, a, s, norm = false) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)), mesh = (g, m, dark, cast, x, y) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, KERB); o.castShadow = true; o.customDepthMaterial = dark; o.userData.cast = cast; o.matrixAutoUpdate = false; o.updateMatrix(); o.onBeforeRender = (r, q, cam) => { if (cam.isPerspectiveCamera && cam.aspect !== 1 && !cam.userData.probe) view = Math.atan2(-cam.matrixWorld.elements[9], -cam.matrixWorld.elements[8]); }; group.add(o); return o; };
   /** Is a point within r of the walls of this chunk? Its houses may reach far into the next ones. */
   const walled = (c, x, y, r) => { if (!c.wb) { const b = (c.wb = [1e9, 1e9, -1e9, -1e9]), B = c.walls; for (let k = 0; k < B.length; k += 5) { const h = B[k + 3] / 2 + 0.3; b[0] = min(b[0], B[k] - h); b[1] = min(b[1], B[k + 1] - h); b[2] = max(b[2], B[k] + h); b[3] = max(b[3], B[k + 1] + h); } } return x > c.x + c.wb[0] - r && y > c.y + c.wb[1] - r && x < c.x + c.wb[2] + r && y < c.y + c.wb[3] + r; };
@@ -65,6 +65,10 @@ export function createSolids({ quality, base, renderer, streets, lamps, env, sam
       const a = view; if (a !== null) look = [Math.cos(a), Math.sin(a)]; const turned = a === null ? 0 : abs(Math.atan2(Math.sin(a - shown.a), Math.cos(a - shown.a))), far = hypot(x - shown.x, y - shown.y); blind += dt; const word = letters?.waiting ? letters.update() + 1 : 0;
       if (far > 2 || turned > 0.3 || dirty === 2 || (dirty && blind > 0.1) || word === 1 || (word && blind > 0.5)) { const [ox, oy] = chunkOrigin(ci, cj); stage.position.set(ox, oy, KERB); stage.updateMatrix(); const list = [...chunks.values()].filter((c) => c.near); parts.fill(list, { x: eye.x, y: eye.y, z: eye.z - KERB }, stage.position, a === null ? [0, 0] : look, levelOf, { hide: panels.length ? hide : null, reach: D.simple * 1.15, full: D.full, sun: env?.sunDir ?? noon }); for (const c of list) c.near.tris = pickWalls(c, c.walls3, { x: eye.x, y: eye.y, z: eye.z - KERB }, a === null ? [0, 0] : look, env?.sunDir ?? noon, low); signs(x, y); shown = { x, y, a: a ?? 0 }; dirty = 0; blind = 0; }
     },
+    /** Is everything that stands within r metres there: the walls of the houses, close by also their stoops and fences? */
+    known(x, y, r) { const [i0, j0] = chunkAt(x - r, y - r), [i1, j1] = chunkAt(x + r, y + r); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = `${i},${j}`, c = chunks.get(k); if (!c) { if (none.get(k) !== Infinity) return false; } else if (c.n && !c.near && none.get(`${k}n`) !== Infinity && gap(c, x, y) < min(r, 25)) return false; } return true; },
+    /** All chunks whose walls reach into the square of r metres round a place. */
+    around(x, y, r, o = []) { o.length = 0; for (const c of chunks.values()) if (walled(c, x, y, r)) o.push(c); return o; },
     setPanels(list) { panels = list || []; dirty = 1; },
     near(x, y) { const o = [], add = (c, B) => { for (let i = 0; i < B.length; i += 5) { const X = c.x + B[i], Y = c.y + B[i + 1]; if (hypot(X - x, Y - y) < 12 + max(B[i + 3], B[i + 4]) / 2) o.push({ x: X, y: Y, h: B[i + 2], l: B[i + 3], w: B[i + 4] }); } }; const [ci, cj] = chunkAt(x, y); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = chunks.get(`${i},${j}`); if (!c || gap(c, x, y) > 30) continue; if (c.near) add(c, c.near.boxes); } return o; },
     /** Pushes a circle out of the walls of these houses, like streets.collide. */

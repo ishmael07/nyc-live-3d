@@ -14,10 +14,11 @@ const plainA = grey(188, 188, 188, 255, true), plainN = grey(128, 128, 204, 255,
 export const MAT = { uMatA: { value: plainA }, uMatN: { value: plainN }, uMatK: { value: new THREE.Vector4(0, 0, 0, 0) } };
 export const TONES = parseTones(raw);
 
-const wait = [], up = [0, 0]; let last = 0, busy = null;
-/** Fetches the tiles; never throws, the grey stays when they are missing. Resolves true when the first part waits for its upload. */
-export function loadMaterials(o) { return (busy ||= load(o).catch((e) => { console.info('Surface tiles are missing, walls stay plain:', e?.message || e); return false; })); }
+const wait = [], up = [0, 0], TRIES = 6, pause = (n) => 5000 * 1.7 ** n; let last = 0, busy = null, round = 0;
+/** Fetches the tiles; never throws, the grey stays when they are missing, and they are asked for again some more times. Resolves true when the first part waits for its upload. */
+export function loadMaterials(o, n = 0) { return (busy ||= load(o).catch((e) => { console.info('Surface tiles are missing, walls stay plain:', e?.message || e); busy = null; if (n < TRIES) setTimeout(() => loadMaterials(o, n + 1), pause(n)); return false; })); }
 async function load({ renderer, base, quality }) {
+  const mine = ++round;
   const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js'), q = quality === 'low' ? 'low' : 'high', mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (/^(blob|data):/.test(u) ? u : dataUrl(u)));
   const ld = new KTX2Loader(mgr).setTranscoderPath(`${base}basis/`).setWorkerLimit(2).detectSupport(renderer), room = [null, null];
   const get = async (k, part) => { const t = await ld.loadAsync(`${base}mat/${k}${part}.${q}.ktx2`); return { format: t.format, type: t.type, mipmaps: t.mipmaps, layers: t.image.depth }; };
@@ -26,7 +27,7 @@ async function load({ renderer, base, quality }) {
     wait.push({ p, i: 0, room, low: q === 'low' }, { p, i: 1, room, low: q === 'low' });
   };
   try { await part(0); } catch (e) { ld.dispose(); throw e; }
-  part(1).catch((e) => { console.info('Some surface tiles are missing:', e?.message || e); wait.push({ room, end: true }); }).finally(() => ld.dispose());
+  const rest = (n) => part(1).then(() => ld.dispose(), (e) => { if (mine !== round) return ld.dispose(); console.info('Some surface tiles are missing:', e?.message || e); if (n < TRIES) return setTimeout(rest, pause(n), n + 1); wait.push({ room, end: true }); ld.dispose(); }); rest(0);
   // a lost context takes the pictures with it: fetch them again (the files come out of the cache)
   renderer.domElement.addEventListener('webglcontextrestored', () => { wait.length = 0; up.fill(0); MAT.uMatK.value.set(0, 0, 0, 0); MAT.uMatA.value = plainA; MAT.uMatN.value = plainN; busy = null; loadMaterials({ renderer, base, quality }); }, { once: true });
   return true;

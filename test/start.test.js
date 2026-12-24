@@ -1,0 +1,52 @@
+// Getting onto the street and staying there when the network is weak: open ground, the bank of the river, workers and files that fail to load.
+import './lib/hook.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { PMTiles } from 'pmtiles';
+import { readFileSync } from 'node:fs';
+import { createWork } from '../src/walk/work.js';
+import { Forgetful } from '../src/city/source.js';
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('a worker whose script does not load is made again and hears all it has missed', async () => {
+  const made = [], news = []; const was = globalThis.dispatchEvent; globalThis.dispatchEvent = (e) => news.push(e.type);
+  const make = () => { const w = { got: [], dead: false, postMessage(m) { this.got.push(m); }, terminate() { this.dead = true; } }; made.push(w); return w; }, heard = [], w = createWork(make, { wait: 10 }); w.onmessage = ({ data }) => heard.push(data);
+  w.postMessage('base'); w.postMessage(1); made[0].onerror({}); assert.ok(made[0].dead); w.postMessage(2); await pause(40); assert.equal(made.length, 2); assert.deepEqual(made[1].got, ['base', 1, 2]); assert.deepEqual(news, ['newversion'], 'the page looks whether it has been published again');
+  made[1].onerror({}); await pause(60); assert.deepEqual(made[2].got, ['base', 1, 2]); made[2].onmessage({ data: 'one' }); w.postMessage(3); assert.deepEqual(heard, ['one']); assert.deepEqual(made[2].got, ['base', 1, 2, 3]);
+  const warn = console.warn; console.warn = () => {}; made[2].onerror({ message: 'later' }); console.warn = warn; await pause(40); assert.equal(made.length, 3, 'a mistake inside a running worker does not start it again'); w.terminate(); assert.ok(made[2].dead); globalThis.dispatchEvent = was;
+});
+test('a map file whose first piece fails is asked for again', async () => {
+  const file = readFileSync(new URL('../public/data/map/basemap.pmtiles', import.meta.url)); let broken = 2, asked = 0;
+  const source = { getKey: () => 'x', async getBytes(o, l) { asked++; if (broken-- > 0) throw new Error('offline'); return { data: file.buffer.slice(file.byteOffset + o, file.byteOffset + o + l) }; } }, t = new PMTiles(source, new Forgetful());
+  await assert.rejects(t.getHeader()); await assert.rejects(t.getZxy(15, 9649, 12315)); assert.ok(await t.getZxy(15, 9649, 12315)); const n = asked; await t.getHeader(); assert.equal(asked, n, 'a good answer is kept');
+});
+
+const T = await import('./lib/town.mjs'), { createOpen } = await import('../src/walk/nav/open.js'), { createArrival } = await import('../src/walk/nav/arrive.js'); test.after(() => T.close());
+const town = T.createTown(), S = town.streets, open = createOpen(town);
+test('nobody is put down where he cannot get away: famous buildings, a yard, a statue, a station', async () => {
+  const me = { x: 0, y: 0, heading: 0, place(x, y, z, h) { Object.assign(this, { x, y, z, heading: h }); } }, A = createArrival({ me, streets: S, solids: town.solids, icons: town.icons, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} } });
+  for (const [name, lng, lat, exit] of [['Empire State Building', -73.9857, 40.7484], ['Statue of Liberty', -74.0445, 40.6892], ['a yard in the Village', -74.0008, 40.7337], ['Far Rockaway-Mott Av', -73.75417, 40.60467, true], ['a fence at Queens Plaza', -73.9385189, 40.7486628, true], ['W 4 St, stairs in the roadway', -74.000511, 40.732338, true]]) {
+    const [x, y] = T.geo.toLocal(lng, lat); let P = [x, y], shut = false; if (!exit) { const s = await town.store.spot([x, y]); assert.ok(s, name); P = [s.x + s.nx * 7.5, s.y + s.ny * 7.5]; }
+    me.place(...P, 0.15, 0); town.tick(...P); A.begin({ x: P[0], y: P[1], heading: 1, to: exit ? null : [x, y], stay: !!exit }); assert.ok(A.waiting && A.hold !== undefined);
+    for (let i = 0; A.waiting && i < 8000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(4); } await town.load(me.x, me.y); for (let i = 0; i < 6; i++) { town.tick(me.x, me.y); A.frame(0.5); } // and once more when everything stands
+    shut = !T.escape(town, me.x, me.y).ok; assert.ok(!shut, `${name}: shut in at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}`); assert.ok(!open.taken(me.x, me.y), `${name}: inside a house`); assert.ok(S.dry(me.x, me.y) > 0.3, `${name}: in the water`); assert.ok(S.kerb(me.x, me.y) > -1.5, `${name}: in the roadway`); assert.ok(Math.hypot(me.x - P[0], me.y - P[1]) < 60, name); if (!exit) assert.ok(Math.cos(me.heading - Math.atan2(y - me.y, x - me.x)) > 0.99, `${name}: looks at it`);
+  }
+});
+test('with a weak network the whole street stands in the end', async () => {
+  process.env.FLAKY = '3'; const weak = T.createTown(), [x, y] = T.geo.toLocal(-73.9973, 40.7309); delete process.env.FLAKY; assert.ok(await weak.load(x, y, 90000)); const sum = (t) => [t.streets.around(x, y, 60).reduce((n, c) => n + c.walls.length + c.posts.length, 0), t.solids.around(x, y, 60).reduce((n, c) => n + c.walls.length, 0)];
+  await town.load(x, y); assert.deepEqual(sum(weak), sum(town), 'the same walls as with a good one'); const s = await weak.store.spot([x, y]); assert.ok(s, 'the way finder answers too');
+});
+test('the middle of a house is not open ground, the sidewalk in front of it stays as it is', async () => {
+  const [x, y] = T.geo.toLocal(-73.9857, 40.7484); await town.load(x, y); assert.equal(T.escape(town, x, y).ok, false, 'inside the Empire State Building one is shut in'); const p = open.find(x, y, { stay: true, inside: true, how: 'walk' }); assert.ok(p && Math.hypot(p[0] - x, p[1] - y) > 10); assert.ok(T.escape(town, ...p).ok); assert.ok(S.kerb(...p) > 0.5, 'on the sidewalk');
+  for (let i = 0; i < 40; i++) { town.tick(x + 1100, y); await pause(4); } assert.ok(await town.load(x, y), 'who comes back from a kilometre away finds all walls again'); assert.equal(T.escape(town, x, y).ok, false);
+  assert.deepEqual(open.find(...p, { stay: true, inside: true, how: 'walk' }), p); open.changed(...p); assert.ok(!open.changed(...p)); for (let k = 0; k < 60; k++) assert.ok(!open.changed(p[0] + k, p[1]), 'walking up to houses that stand already is no change'); assert.ok(await town.load(...p) && open.known(...p));
+});
+test('one does not walk onto the river, but can leave it', async () => {
+  const [x, y] = T.geo.toLocal(-73.9905, 40.7045); await town.load(x, y); let wet = 0, met = 0; for (let k = 0; k < 24; k++) { // from a street in Dumbo in all directions, running for 200 m
+    const s = open.find(x, y, { how: 'walk' }), p = [...s], a = (k / 24) * 2 * Math.PI; S.bank(p, 0.32); for (let i = 0; i < 1200; i++) { p[0] += Math.cos(a) * 0.17; p[1] += Math.sin(a) * 0.17; town.collide(p, 0.32); S.bank(p, 0.32); const d = S.dry(p[0], p[1]); if (d < 0.5) met++; if (d < 0) wet++; }
+  } assert.equal(wet, 0); assert.ok(met > 0, 'some of them came to the water');
+  let q = null; for (let r = 0; r < 150 && !q; r += 3) for (let a = 0; a < 6.28 && !q; a += 0.2) { const u = x + r * Math.cos(a), v = y + r * Math.sin(a); if (S.get(u, v) && S.dry(u, v) < -0.55) q = [u, v]; } assert.ok(q); const land = S.shore(...q); for (let i = 0; i < 3000 && S.dry(...q) < 0.3; i++) { const l = Math.hypot(land[0] - q[0], land[1] - q[1]); q[0] += ((land[0] - q[0]) / l) * 0.17; q[1] += ((land[1] - q[1]) / l) * 0.17; S.bank(q, 0.32); } assert.ok(S.dry(...q) >= 0.3, 'back on land');
+});
+test('a wish that is given up is not carried out, and a slow street is spoken of', async () => {
+  const said = [], me = { x: 0, y: 0, heading: 0, place(x, y) { this.x = x; this.y = y; } }, none = { known: () => false, around: () => [], get: () => null, dry: () => -9, shore: () => null, height: () => 0 }, was = performance.now; let now = 1000; performance.now = () => now;
+  try { const A = createArrival({ me, streets: none, app: { dip() {}, toast: (t) => said.push(t) }, root: { prepend() {} } }); A.begin({ x: 5, y: 5, heading: 0 }); assert.ok(A.hold, 'no walking where there is no ground'); for (let i = 0; i < 90; i++) { now += 100; A.frame(0.1); } assert.equal(said.length, 1); assert.match(said[0], /still loading/); A.end(); for (let i = 0; i < 300; i++) { now += 100; A.frame(0.1); } assert.equal(said.length, 1); assert.ok(!A.waiting && !A.hold); } finally { performance.now = was; }
+});

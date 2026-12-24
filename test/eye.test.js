@@ -1,0 +1,40 @@
+// The camera behind the player: a walk along a made-up street full of the things that used to get in front of it.
+import './lib/hook.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict';
+const { createEye } = await import('../src/walk/eye.js'), { cross } = await import('../src/walk/icons/slice.js');
+const DT = 1 / 60, { hypot, cos, sin, abs, max, min, PI } = Math;
+/** A street along x: house fronts at y = 4 and y = -14, a passage at x = 20..21.6, parked cars at the kerb (y = 0), posts and trees between. */
+function town() {
+  const walls = [[-30, 4, 20, 4], [20, 4, 20, 9], [20, 9, 21.6, 9], [21.6, 9, 21.6, 4], [21.6, 4, 70, 4], [-30, -14, 70, -14]], posts = [], boxes = [], hang = [{ x: 45, y: 2, h: 0, l: 10, w: 4.6, lo: 2.66, hi: 4.2 }];
+  for (let k = 0; k < 12; k++) { boxes.push({ x: -20 + k * 5.6, y: -0.9, h: k % 3 ? 0 : 0.03, l: 4.8, w: 1.85, top: k === 7 ? 2.57 : [1.52, 1.76, 1.86][k % 3] }); posts.push(-17.2 + k * 5.6, 0.7, k % 2 ? 0.2 : 0.3, 4); } for (let x = 40; x <= 50; x += 2.5) posts.push(x, 0.5, 0.07, 4);
+  const bus = { x: -80, y: -5, h: 0, l: 12.4, w: 2.6, top: 3.2, v: 11 }, cab = { x: 60, y: -5.4, h: PI, l: 4.7, w: 1.87, top: 1.9, v: 13 }, now = { posts, hang, boxes: [] };
+  return { walls, posts, boxes, hang, bus, cab, world: { height: (x, y) => (y > 0.1 ? 0.15 : 0), clear: (ax, ay, bx, by) => { let f = 1; for (const w of walls) f = min(f, cross(ax, ay, bx - ax, by - ay, ...w)); return f; }, things: () => { now.boxes = [...boxes, { ...bus, x: bus.x + 2.4, l: bus.l + 5 }, cab]; return now; } }, step(dt) { bus.x += bus.v * dt; cab.x -= cab.v * dt; if (bus.x > 90) bus.x = -80; if (cab.x < -60) cab.x = 80; } };
+}
+const inBox = (b, x, y, e = 0) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y = y - b.y; return abs(X * c + Y * s) < b.l / 2 + e && abs(Y * c - X * s) < b.w / 2 + e; };
+/** Runs the camera along a path: pose(t) -> [x, y, yaw, pitch]. */
+function film(pose, T, seconds, look = () => {}) {
+  const E = createEye(), r = { step: 0, forced: 0, inWall: 0, inCar: 0, post: 9, touch: 0, dist: [], frames: 0, worst: null }; let last = null;
+  for (let t = 0; t < seconds; t += DT) {
+    T.step(DT); const [x, y, yaw, pitch] = pose(t), z = T.world.height(x, y), e = E.update(DT, T.world, { x, y, z, h: 1.55, lagX: 0, lagY: 0, yaw, pitch, D: 3.75 }); r.frames++; r.dist.push(e.dist);
+    const d = last ? hypot(e.x - last[0], e.y - last[1], e.z - last[2]) : 0, hard = T.world.clear(x, y, e.x - (e.x - x) * 0, e.y) < 1 || e.dist < (last?.[3] ?? 9) - 0.2; if (d > 0.35 && !hard) { if (d > r.step) r.worst = [t, x, y, yaw, d]; r.step = max(r.step, d); } if (d > 0.35 && hard) r.forced++; last = [e.x, e.y, e.z, e.dist];
+    if (T.world.clear(x, y, e.x, e.y) < 1) r.inWall++; for (const b of [...T.boxes, T.bus, T.cab]) if (e.z < b.top + 0.05 && inBox(b, e.x, e.y)) r.inCar++; let near = 9; for (let k = 0; k < T.posts.length; k += 4) near = min(near, hypot(T.posts[k] - e.x, T.posts[k + 1] - e.y) - T.posts[k + 2]); r.post = min(r.post, near); if (near < 0.05) r.touch++; look(e, t, x, y);
+  } return r;
+}
+test('walking along parked cars, posts and trees: no jumps, never inside anything', () => {
+  for (const [name, y, off] of [['looking ahead', 1.6, 0], ['looking at the houses', 1.4, PI / 2], ['aslant', 1.8, 0.9], ['aslant the other way', 1.8, -0.7], ['at the road', 1.2, -PI / 2]]) for (const v of [1.75, 5.4]) {
+    const T = town(), r = film((t) => [-25 + ((v * t) % 80), y, off, -0.1], T, 78 / v); if (process.env.SHOW) console.log(name, v, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'dist', min(...r.dist).toFixed(2), (r.dist.reduce((a, b) => a + b) / r.frames).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
+    assert.equal(r.inWall, 0, `${name} ${v}: lens behind a wall`); assert.equal(r.inCar, 0, `${name} ${v}: lens in a car`); assert.ok(r.step === 0, `${name} ${v}: a jump of ${r.step.toFixed(2)} m`); assert.ok(r.forced <= 2, `${name} ${v}: ${r.forced} jumps at walls`); assert.ok(v < 2 ? r.post > 0.1 : r.touch < 4, `${name} ${v}: ${r.post.toFixed(2)} m from a post`); // running past one: a picture or two at most
+  }
+});
+test('turning round on the spot between a car and a house', () => {
+  for (const [x, y] of [[-8, 1.2], [3, 2.4], [20.8, 6.5], [45, 1.5], [19.2, 1.1]]) for (const w of [1.2, 4]) { const T = town(), r = film((t) => [x, y, t * w, -0.1 - 0.15 * sin(t)], T, 14); if (process.env.SHOW) console.log('turn', x, y, w, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'dist', min(...r.dist).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
+    assert.equal(r.inWall, 0, `${x} ${y}: lens behind a wall`); assert.equal(r.inCar, 0, `${x} ${y}: lens in a car`); assert.ok(r.step === 0, `${x} ${y} ${w}: a jump of ${r.step.toFixed(2)} m`); assert.ok(w < 2 ? r.post > 0.05 : r.touch < r.frames * 0.04, `${x} ${y} ${w}: ${r.post.toFixed(2)} m from a post, ${r.touch} pictures`); }
+});
+test('with the back to a parked car the lens looks over its roof at the player', () => {
+  const T = town(); let e; film(() => [-20 + 5.6, 1.1, PI / 2, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.z > 1.76 + 0.25, `lens ${e.z.toFixed(2)} m high`); assert.ok(e.dist > 3, 'it does not push into the back');
+  const near = -0.9 + 0.925, f = (near - 1.1) / (e.y - 1.1), z = 1.4 + (e.z - 1.4) * f; assert.ok(z > 1.76, `head and shoulders in sight over the roof (${z.toFixed(2)})`); assert.ok(e.dz < -0.12, 'it looks down a little');
+});
+test('a thin post does not shorten the distance, a wall does', () => {
+  const T = town(); T.walls.length = 0; T.boxes.length = 0; T.hang.length = 0; T.posts.splice(0, 99, -3.2, 0.05, 0.1, 4); let e; const r = film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(min(...r.dist.slice(150)) > 3.6); const side = abs((-3.2 - e.x) * sin(0) - (0.05 - e.y)); assert.ok(hypot(e.x + 3.2, e.y - 0.05) > 0.4, `slides aside (${side.toFixed(2)})`);
+  T.walls.push([-2, -5, -2, 5]); film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.x > -1.85 && e.x < -1, `in front of the wall: ${e.x.toFixed(2)}`);
+});

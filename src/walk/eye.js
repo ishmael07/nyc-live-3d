@@ -1,0 +1,93 @@
+// The view from behind the player's shoulder. The lens keeps out of everything that stands in the city, and moves softly while it does:
+// walls pull it in (feelers left and right of the line of sight notice a corner before it gets there), it slides sideways past posts, trees and columns,
+// rises over the roofs of cars and looks down at the player from there, and dips under hanging signs and scaffolds.
+import { CS } from './tile.js';
+import { cross } from './icons/slice.js';
+import { plan } from './sheds.js';
+
+const { min, max, abs, hypot, cos, sin, sign } = Math, clamp = (x, a, b) => max(a, min(b, x)), soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export const LOW = 2.1; // what is lower than this is looked over; higher things are walls
+const LENS = 0.22, OVER = 0.95, AIM = 1.25, RISE = 1.4, SLIDE = 1.15, FAN = [[0, 1], [0.06, 1], [-0.06, 1], [0.16, 0.8], [-0.16, 0.8], [0.32, 0.45], [-0.32, 0.45], [0.62, 0.2], [-0.62, 0.2]]; // m: room round the lens; above a roof; height of the player that should stay in sight; the most it rises and slides. Feelers: angle, weight
+
+/** Where the line a -> b enters and leaves a turned box (grown by e): writes o[0], o[1] in 0..1 and returns true when it crosses it. */
+function through(b, e, ax, ay, bx, by, o) {
+  const c = cos(b.h), s = sin(b.h), X = ax - b.x, Y = ay - b.y, u = X * c + Y * s, v = Y * c - X * s, dx = bx - ax, dy = by - ay, p = dx * c + dy * s, q = dy * c - dx * s; let t0 = 0, t1 = 1;
+  for (let k = 0; k < 2; k++) { const a = k ? v : u, d = k ? q : p, h = (k ? b.w : b.l) / 2 + e; if (abs(d) < 1e-9) { if (abs(a) >= h) return false; continue; } const m = (-h - a) / d, n = (h - a) / d; t0 = max(t0, min(m, n)); t1 = min(t1, max(m, n)); if (t0 >= t1) return false; }
+  o[0] = t0; o[1] = t1; return true;
+}
+/** How far a point lies outside a box, 0 inside. */
+const beside = (b, x, y) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y = y - b.y; return hypot(max(0, abs(X * c + Y * s) - b.l / 2), max(0, abs(Y * c - X * s) - b.w / 2)); };
+/** Moves v[0] (its speed in v[1]) towards a goal without a jolt; tau: about the time it takes, seconds. */
+function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
+
+export function createEye() {
+  const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
+  const reset = (v = 1.6) => { d[0] = v; side[0] = 0.5; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
+  return {
+    R, reset,
+    /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance). world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
+    update(dt, world, o) {
+      const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = world.things?.(o.x, o.y, o.D) || none, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = world.clear(ax, ay, bx, by, o.z + o.h); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
+      // the shoulder: beside the player, nearer to him where a wall is close
+      const room = max(0, wall(o.x, o.y, o.x + s * 0.9, o.y - c * 0.9) * 0.9 - 0.24); ease(side, min(d[0] < 1.5 ? 0.28 : 0.55, room), 0.22, dt); if (side[0] > room) side[0] = room; const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
+      const Z = min(o.z + o.h + 0.16 * (1 - side[0] / 0.55) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
+      // walls: the feelers in the middle are the lens itself, the others only warn
+      const L = o.D * cp + LENS; let hard = o.D, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), f = max(0, (wall(X, Y, X + bx * L, Y + by * L) * L - LENS) / max(cp, 0.2)); if (k === 1) hard = min(hard, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
+      let near = 1; for (const b of boxes) if (!b.plate && b.top - ground <= LOW && b.top - ground > 1.2) near = min(near, 0.84 + 0.16 * soft(0, 1, beside(b, X - c * o.D * cp, Y - s * o.D * cp))); // over a car it comes a little closer, so that less of the roof is in the picture
+      goal = min(goal, hard, o.D * near);
+      let hurry = false; for (let k = 0; k < posts.length; k += 4) { // a post that sweeps right through the lens, with no room to slide: let it pass in front, or step in front of it
+        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const gap = abs(px * s - py * c - slip[0]) - r; if (gap > 0.3) continue;
+        const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < min(hard, o.D * 1.25) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, hard) - goal) * (1 - soft(0.08, 0.3, gap)); hurry = true;
+      }
+      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, goal < d[0] || hurry ? 0.14 : 0.55, dt); else d[1] = 0; if (d[0] > hard) { d[0] = hard; d[1] = 0; } d[0] = max(0.06, d[0]);
+      const far = d[0] * cp, zc = Z - sp * d[0];
+      // posts, trees, columns: aside, to where they are not in front of the lens
+      let lo = -9, hi = 9; for (let k = 0; k < posts.length; k += 4) {
+        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2]; if (u < 0.12 || u > far + 0.9 || posts[k + 3] < min(zc, Z) + 0.1) continue; const v = px * s - py * c, ahead = far - u, w = (ahead > 0 ? 1 - soft(1.1, 2.4, ahead) : 1 - soft(0.1, 0.8, -ahead)) * soft(0.12, 0.4, u); if (w <= 0) continue;
+        const need = (r + 0.34) * w, q = far / max(u, 0.3); if (v > (slip[0] * u) / max(far, 0.3)) hi = min(hi, (v - need) * q); else lo = max(lo, (v + need) * q);
+      }
+      let aside = lo > hi ? clamp(slip[0], hi, lo) : clamp(0, lo, hi); aside = clamp(aside, -SLIDE, SLIDE); const bx = X - c * far, by = Y - s * far; if (abs(aside) > 0.02 || abs(slip[0]) > 0.02) {
+        const reach = (g, e) => { const x = bx - c * e, y = by - s * e; return max(0, wall(x, y, x + s * g * 1.5, y - c * g * 1.5) * 1.5 - LENS); }, g = sign(slip[0] || aside), q = reach(g, 0), h = sign(aside); aside = h * min(abs(aside), h === g ? q : reach(h, 0), far + 0.6 < hard * cp ? reach(h, 0.6) : 9); ease(slip, aside, 0.2, dt); // room at the lens, and a little behind it, where it may go next
+        if (abs(slip[0]) > q && sign(slip[0]) === g) { slip[0] = g * (abs(slip[0]) < q + LENS * 0.7 ? max(q, abs(slip[0]) - dt * 6) : q); slip[1] = 0; }
+      } else { slip[0] = aside; slip[1] = 0; }
+      const x = bx + s * slip[0], y = by - c * slip[0];
+      // roofs below and things that hang above: over the one, under the other
+      let base = world.height(x, y, o.z) + 0.26, over = -9, under = ceil - 0.18; const aim = ground + AIM; for (const b of boxes) {
+        const t = b.top; if (t - ground > LOW) continue; const q = beside(b, x, y), v = abs(b.v || 0); if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : OVER * min(1, (t - ground) / 1.4)) - 1.2 * max(0, q - v * 0.22)); if (q < 0.1) base = max(base, t + 0.17);
+        if (!b.plate && through(b, 0.1, X, Y, x, y, cut) && cut[1] > 0.1) over = max(over, aim + (t + 0.1 - aim) / max(cut[0], 0.24));
+      }
+      for (const b of hang) { const q = beside(b, x, y); if (q < 0.9 && zc < b.hi + 0.3) under = min(under, b.lo - 0.2 + q * 1.1); if (through(b, 0.1, X, Y, x, y, cut) && zc < b.hi + 1) under = min(under, max(b.lo - 0.12, aim + 0.2 + (b.lo - 0.1 - aim - 0.2) / max(cut[1], 0.2))); }
+      let to = max(base, over); to = to > zc ? min(to - zc, max(ceil < 1e8 ? 0.45 : RISE, base - zc)) : 0; to = min(to, under - zc); ease(up, to, to > up[0] ? 0.2 : 0.5, dt); let z = zc + up[0]; const most = dt * 14; if (z < base) z = zLast == null ? base : min(base, max(z, zLast + most)); if (z > ceil - 0.14) z = ceil - 0.14; up[0] = z - zc; zLast = z;
+      // it goes on looking at the same place some metres ahead of the player
+      const A = 3, tx = X + c * cp * A - x, ty = Y + s * cp * A - y, tz = Z + sp * A - z, tl = hypot(tx, ty, tz) || 1; R.x = x; R.y = y; R.z = z; R.dx = tx / tl; R.dy = ty / tl; R.dz = tz / tl; R.gap = hypot(x - o.x, y - o.y, z - o.z - o.h - 0.05); R.dist = d[0]; return R;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- what stands on the street
+const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
+/** The same for the street, from the lists the walker bumps into. Walls and posts near the player are looked up again when he has moved or something has arrived. */
+export function createSight({ streets, solids, icons, traffic }) {
+  const out = { posts: [], boxes: [], hang: [] }, blocks = [], houses = [], models = [], decks = new WeakMap(), still = []; let W = new Float32Array(4096), n = 0, at = [1e9, 0], when = 0;
+  const wall = (ax, ay, bx, by, x, y, r) => { const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); if (hypot(ax + dx * t - x, ay + dy * t - y) > r) return; if (n + 4 > W.length) { const o = W; W = new Float32Array(o.length * 2); W.set(o); } W[n++] = ax; W[n++] = ay; W[n++] = bx; W[n++] = by; };
+  const deck = (c) => { let l = decks.get(c); if (!l) { l = []; const S = c.sheds || []; for (let k = 0; k < S.length; k += 4) { const P = plan(S[k], S[k + 1], S[k + 2], S[k + 3], (x, y) => streets.kerb(x, y)); if (P) l.push({ x: S[k] + P.ux * P.L / 2 + P.nx * P.depth / 2, y: S[k + 1] + P.uy * P.L / 2 + P.ny * P.depth / 2, h: Math.atan2(P.uy, P.ux), l: P.L, w: P.depth + 0.7, lo: 2.66, hi: 4.2 }); } decks.set(c, l); } return l; }; // sidewalk sheds: the planks and what hangs under them
+  function look(x, y, r) {
+    at = [x, y]; when = performance.now(); n = 0; out.posts.length = out.hang.length = still.length = 0;
+    for (const c of streets.around(x, y, r, blocks)) if (c) {
+      const L = c.walls, m = c.high ?? c.tall, P = c.posts; for (let k = 0; k < m; k += 4) wall(L[k], L[k + 1], L[k + 2], L[k + 3], x, y, r);
+      for (let k = 0, i = 0; k < P.length; k += 3, i++) { const R = P[k + 2], top = c.tops[i] ?? 4; if (hypot(P[k] - x, P[k + 1] - y) > r) continue; if (R > 0.75 || top < LOW) still.push({ x: P[k], y: P[k + 1], h: 0, l: R * 2, w: R * 2, top, v: 0 }); else out.posts.push(P[k], P[k + 1], R, top); }
+      for (const q of deck(c)) if (beside(q, x, y) < r) out.hang.push(q);
+    }
+    if (solids) { for (const c of solids.around(x, y, r, houses)) { const B = c.walls; for (let k = 0; k < B.length; k += 5) { const h = B[k + 3] / 2, tx = cos(B[k + 2]), ty = sin(B[k + 2]), u = c.x + B[k] + ty * 0.15, v = c.y + B[k + 1] - tx * 0.15; wall(u - tx * h, v - ty * h, u + tx * h, v + ty * h, x, y, r); } } for (const b of solids.near(x, y)) still.push({ ...b, top: 1.5, v: 0 }); }
+    if (icons) for (const m of icons.around(x, y, r, models)) { const { seg, grid } = m.view; for (let i = Math.floor((x - r) / 6); i <= Math.floor((x + r) / 6); i++) for (let j = Math.floor((y - r) / 6); j <= Math.floor((y + r) / 6); j++) for (const k of grid.get(`${i},${j}`) || []) wall(seg[k], seg[k + 1], seg[k + 2], seg[k + 3], x, y, r); }
+    blocks.length = houses.length = models.length = 0;
+  }
+  return {
+    clear(ax, ay, bx, by) { let f = 1; const ux = bx - ax, uy = by - ay; for (let k = 0; k < n; k += 4) f = min(f, cross(ax, ay, ux, uy, W[k], W[k + 1], W[k + 2], W[k + 3])); return f; },
+    things(x, y, D = 4) {
+      if (hypot(x - at[0], y - at[1]) > 1.5 || performance.now() - when > 700) look(x, y, min(CS / 2, D * 1.1 + 3.5)); const B = out.boxes; B.length = 0; for (const b of still) B.push(b);
+      for (const q of traffic()) if (q.w > 0.8) { q.top ??= TOP.get(q.l) ?? 1.8; const v = q.v || 0; if (q.top > LOW && v > 1) B.push({ x: q.x + cos(q.h) * v * 0.22, y: q.y + sin(q.h) * v * 0.22, h: q.h, l: q.l + v * 0.45, w: q.w, top: q.top, v }); else B.push(q); } return out; // a bus that comes along counts a little before it is there
+    },
+    get walls() { return n / 4; },
+  };
+}

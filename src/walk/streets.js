@@ -7,6 +7,7 @@ import { shade } from './shade.js';
 import { TEX } from './surface.js';
 import { cutVersion, lost, folded, setCut } from './gfx/cut.js';
 import { lines } from '../live/structure.js';
+import { createWork } from './work.js';
 
 const n1 = GN + 1;
 let glyphT = null; function glyphs() { // marks on the asphalt: bicycles, arrows, words
@@ -19,7 +20,7 @@ let glyphT = null; function glyphs() { // marks on the asphalt: bicycles, arrows
 }
 export function createStreets({ quality, base }) {
   const low = quality === 'low', group = new THREE.Group(), chunks = new Map(), tiles = new Map(), pending = new Map(), on = { add: [], drop: [] }; let nextId = 1, R = low ? 210 : 330, homeTiles = new Set();
-  const workers = Array.from({ length: low ? 1 : 2 }, () => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' }));
+  const workers = Array.from({ length: low ? 1 : 2 }, () => createWork(() => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' })));
   workers.forEach((w, i) => { w.postMessage({ base, surfaces: i === 0 }); w.onmessage = ({ data: m }) => { if (m.surfaces) { surf.image.data.set(m.surfaces); surf.needsUpdate = true; return; } const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
   const ready = [], surf = new THREE.DataArrayTexture(new Uint8Array(TEX * TEX * 16).fill(128), TEX, TEX, 4); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.generateMipmaps = true; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.anisotropy = low ? 4 : 8; surf.needsUpdate = true;
 
@@ -99,8 +100,8 @@ export function createStreets({ quality, base }) {
     const look = (c.look = coat()), { ground, paint: paintM } = look; look.mine.uMap.value = tex; look.mine.uSide.value = side; look.mine.uOrg.value.set(((c.ox % 4096) + 4096) % 4096, ((c.oy % 4096) + 4096) % 4096, Math.cos(c.ang), Math.sin(c.ang));
     c.body = new THREE.Mesh(g, ground); c.body.position.set(c.ox, c.oy, 0); c.body.receiveShadow = true; c.body.renderOrder = 2; group.add(c.body); c.mesh = null;
     if (c.paint) { const q = c.paint, p = new THREE.BufferGeometry(), k = new Float32Array((q.pos.length / 2) * 3); for (let i = 0; i < q.pos.length / 2; i++) { k[i * 3] = q.pos[i * 2]; k[i * 3 + 1] = q.pos[i * 2 + 1]; k[i * 3 + 2] = 0.006; } p.setAttribute('position', new THREE.BufferAttribute(k, 3)); p.setAttribute('normal', new THREE.BufferAttribute(new Int8Array((k.length / 3) * 4).map((v, i) => (i % 4 === 2 ? 127 : 0)), 4, true)); p.setAttribute('ink', new THREE.BufferAttribute(q.col, 1)); p.setAttribute('loc', new THREE.BufferAttribute(q.uv, 2)); p.setIndex(new THREE.BufferAttribute(q.idx, 1)); p.boundingSphere = g.boundingSphere; c.lines = new THREE.Mesh(p, paintM); c.lines.position.copy(c.body.position); c.lines.receiveShadow = true; c.lines.renderOrder = 3; group.add(c.lines); c.paint = null; }
-    c.posts = []; // round things you walk around: [x, y, radius]
-    for (const [k, st, r] of [['lamps', 4, 0.2], ['hydrants', 4, 0.22], ['bins', 4, 0.34], ['mail', 4, 0.38], ['signals', 6, 0.17], ['kiosks', 4, 0.5], ['boxes', 4, 0.4], ['meters', 4, 0.16], ['racks', 4, 0.3], ['benches', 4, 0.5], ['alarms', 4, 0.2], ['stands', 4, 1.0], ['shelters', 4, 0.35]]) for (let i = 0; i < c.props[k].length; i += st) c.posts.push(c.props[k][i], c.props[k][i + 1], r); for (const p of c.poles) if (p.on < 2 || p.on > 3) c.posts.push(p.x, p.y, 0.05); if (c.survey) for (let i = 0; i < c.wood.length; i += 4) c.posts.push(c.wood[i], c.wood[i + 1], 0.05 + c.wood[i + 3] * 0.0127); for (let i = 0; i < c.trees.length; i += 3) c.posts.push(c.trees[i], c.trees[i + 1], 0.05 + c.trees[i + 2] * 0.0127);
+    c.posts = []; c.tops = []; // round things you walk around: [x, y, radius], and how high they are (4 m where nothing is said): the camera looks over the low ones
+    for (const [k, st, r, top] of [['lamps', 4, 0.2, 9], ['hydrants', 4, 0.22, 0.95], ['bins', 4, 0.34, 1.2], ['mail', 4, 0.38, 1.5], ['signals', 6, 0.17, 4], ['kiosks', 4, 0.5, 3], ['boxes', 4, 0.4, 1.4], ['meters', 4, 0.16, 1.6], ['racks', 4, 0.3, 1.05], ['benches', 4, 0.5, 1.05], ['alarms', 4, 0.2, 2], ['stands', 4, 1.0, 2.8], ['shelters', 4, 0.35, 2.6]]) for (let i = 0; i < c.props[k].length; i += st) { c.posts.push(c.props[k][i], c.props[k][i + 1], r); c.tops.push(top); } for (const p of c.poles) if (p.on < 2 || p.on > 3) c.posts.push(p.x, p.y, 0.05); if (c.survey) for (let i = 0; i < c.wood.length; i += 4) c.posts.push(c.wood[i], c.wood[i + 1], 0.05 + c.wood[i + 3] * 0.0127); for (let i = 0; i < c.trees.length; i += 3) c.posts.push(c.trees[i], c.trees[i + 1], 0.05 + c.trees[i + 2] * 0.0127);
     const P = lines.now?.columns; if (P) for (let i = 0; i < P.length; i += 2) if (P[i] >= c.ox && P[i] < c.ox + CS && P[i + 1] >= c.oy && P[i + 1] < c.oy + CS) c.posts.push(P[i], P[i + 1], 0.44); // the elevated lines stand on these
     chunks.set(`${c.i},${c.j}`, c); for (const f of on.add) f(c);
   }
@@ -136,17 +137,30 @@ export function createStreets({ quality, base }) {
     }
     return hit;
   }
+  /** Metres from the open water, positive on ground one can stand on: land, or the roadway of a bridge. */
+  function dry(x, y, g) {
+    const c = get(x, y); if (!c) return -9; if (!c.brim) return 9; const u = Math.max(0, Math.min(GN - 0.001, (x - c.ox) / H)), v = Math.max(0, Math.min(GN - 0.001, (y - c.oy) / H)), i = u | 0, j = v | 0, f = u - i, k = v - j, S = c.brim, q = j * n1 + i, a = S[q], b = S[q + 1], d = S[q + n1], e = S[q + n1 + 1]; if (!(a | b | d | e)) return 9;
+    const land = (0.5 - ((a * (1 - f) + b * f) * (1 - k) + (d * (1 - f) + e * f) * k) / 255) * H, road = -kerb(x, y, g); if (road >= land) { if (g) { g[0] *= -1; g[1] *= -1; } return road; } if (g) { g[0] = ((a - b) * (1 - k) + (d - e) * k) / 255; g[1] = ((a - d) * (1 - f) + (b - e) * f) / 255; } return land;
+  }
+  const last = [1e9, 0], slope = [0, 0];
+  /** Nobody walks onto open water, or onto ground that is not loaded yet: pushes a point back from the bank. Who stands out there already (just put down) can walk to the land. */
+  function bank(p, r) {
+    let d = dry(p[0], p[1], slope); if (d < r && d > -H / 2) for (let k = 0; k < 3 && d < r; k++) { const l = Math.hypot(slope[0], slope[1]); if (l < 1e-3) break; p[0] += (slope[0] / l) * (r - d); p[1] += (slope[1] / l) * (r - d); d = dry(p[0], p[1], slope); }
+    if (d >= Math.min(r, 0.1)) { last[0] = p[0]; last[1] = p[1]; return false; } if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 1) return false; p[0] = last[0]; p[1] = last[1]; return true;
+  }
   /** How far one can look along a straight line before the wall of a house stops it (0..1). Railings and shores do not. */
   function clear(ax, ay, bx, by) {
     let best = 1; const c0 = chunkAt(Math.min(ax, bx) - 1, Math.min(ay, by) - 1), c1 = chunkAt(Math.max(ax, bx) + 1, Math.max(ay, by) + 1), ux = bx - ax, uy = by - ay;
     for (let i = c0[0]; i <= c1[0]; i++) for (let j = c0[1]; j <= c1[1]; j++) { const c = chunks.get(`${i},${j}`); if (!c?.ox) continue; const L = c.walls, n = c.high ?? c.tall; for (let k = 0; k < n; k += 4) { const px = L[k] - ax, py = L[k + 1] - ay, vx = L[k + 2] - L[k], vy = L[k + 3] - L[k + 1], den = ux * vy - uy * vx; if (Math.abs(den) < 1e-9) continue; const f = (px * vy - py * vx) / den, h = (px * uy - py * ux) / den; if (f >= 0 && f < best && h >= -0.01 && h <= 1.01) best = f; } }
     return best;
   }
+  /** The blocks that touch the square of r metres round a place; `null` for each that is not there yet. */
+  function around(x, y, r, o = []) { o.length = 0; const [i0, j0] = chunkAt(x - r, y - r), [i1, j1] = chunkAt(x + r, y + r); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = chunks.get(`${i},${j}`); o.push(c?.ox ? c : null); } return o; }
   const ask = (msg, ok, i = 0) => new Promise((done, fail) => { const id = nextId++; pending.set(id, { done, fail, ...ok }); workers[i % workers.length].postMessage({ id, ...msg }); });
   function wantTile(tx, ty) { const k = `${tx}/${ty}`; if (tiles.has(k)) return; tiles.set(k, null); ask({ graph: [tx, ty] }, {}, tx + ty).then((g) => { if (tiles.has(k)) { tiles.set(k, g); api.version++; } }, () => tiles.delete(k)); }
   let lx = 1e9, ly = 0;
   const api = {
-    group, chunks, tiles, version: 0, on, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, H, get, G, get reach() { return R; },
+    group, chunks, tiles, version: 0, on, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, dry, bank, around, H, get, G, get reach() { return R; },
     /** In the river? */
     wet(x, y) { const c = get(x, y); return !!c?.wet && c.wet[Math.min(GN - 1, Math.max(0, ((y - c.oy) / H) | 0)) * GN + Math.min(GN - 1, Math.max(0, ((x - c.ox) / H) | 0))] > 0; },
     /** The nearest place on dry land, as far as it is loaded. */
@@ -157,9 +171,11 @@ export function createStreets({ quality, base }) {
     turf(x, y) { const c = get(x, y); if (!c?.map) return -1; const d = c.map.image.data, u = Math.min(GN - 0.001, Math.max(0, (x - c.ox) / H)), v = Math.min(GN - 0.001, Math.max(0, (y - c.oy) / H)), i = u | 0, j = v | 0, f = u - i, k = v - j, q = (j * n1 + i) * 4, s = (o) => { const F = THREE.DataUtils.fromHalfFloat; return (F(d[q + o]) * (1 - f) + F(d[q + 4 + o]) * f) * (1 - k) + (F(d[q + n1 * 4 + o]) * (1 - f) + F(d[q + n1 * 4 + 4 + o]) * f) * k; }; const g = s(2); return g < 0.3 ? -1 : Math.min((g - 0.5) * H, s(1), s(0) - 0.35); },
     height: (x, y) => { const d = kerb(x, y); if (d > -0.4 && d < 1.7) { const R = get(x, y)?.ramps; if (R) for (let k = 0; k < R.length; k += 6) { const dx = x - R[k], dy = y - R[k + 1]; if (Math.abs(dx) > 2.6 || Math.abs(dy) > 2.6) continue; const c = Math.cos(R[k + 2]), s = Math.sin(R[k + 2]), u = dx * c + dy * s, v = Math.abs(-dx * s + dy * c) - R[k + 3], dp = R[k + 4]; if (u < 0 || u > dp || v > R[k + 5]) continue; return Math.max(0.012 + (KERB - 0.012) * u / dp, v > 0 ? KERB * v / R[k + 5] : 0); } } return d > 0.1 ? KERB : d < -0.1 ? 0 : KERB * (d + 0.1) * 5; }, // down the ramps at the corners
     get loading() { return pending.size + ready.length; }, get near() { let n = 0; const [i, j] = chunkAt(lx, ly); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (chunks.get(`${i + a},${j + b}`)?.ox) n++; return n; },
+    /** Is everything that stands within r metres there, with the old walls gone where new ones stand? */
+    known(x, y, r) { tidy(); return around(x, y, r).every(Boolean); },
     ask, setRadius(r) { R = r; lx = 1e9; },
     update(x, y) {
-      if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(); if (chunks.has(`${c.i},${c.j}`)) { build(c); tidied = -1; } } // one per frame
+      if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(), had = chunks.get(`${c.i},${c.j}`); if (had && !had.ox) { build(c); tidied = -1; } } // one per frame; walking away and back asks twice, the second answer is not needed
       if (!(++beat % 20)) tidy();
       if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }

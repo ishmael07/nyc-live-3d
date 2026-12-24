@@ -7,7 +7,8 @@ import { buildChunk, buffers, TONES } from './chunk.js';
 import { DIM, TYPES, rnd } from './grammar.js';
 
 let base = '', sample = '', low = false, files = null; const tiles = new Map();
-async function list() { const r = await fetch(`${base}solids.json`, { cache: 'no-cache' }); if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) return []; const j = await r.json(); return j.files.map((f) => ({ ...f, tiles: openTiles(new URL(f.url, base).href) })); }
+/** Which files hold the houses. An answer that is not the list (a server in trouble, the sign-in page of a hotel) is a failure: the next chunk asks again. */
+async function list() { const r = await fetch(`${base}solids.json`, { cache: 'no-cache' }); if (r.status === 404) return []; if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) throw new Error(`The list of houses did not arrive (${r.status})`); const j = await r.json(); return j.files.map((f) => ({ ...f, tiles: openTiles(new URL(f.url, base).href) })); }
 /** Tile -> 64 lists of houses, or null where there are no records. */
 async function load(tx, ty) {
   for (const f of await (files ||= list().catch((e) => { files = null; throw e; }))) { const [a, b, c, d] = f.z15 || [0, 0, 1e9, 1e9]; if (tx < a || tx > c || ty < b || ty > d) continue; const r = await f.tiles.getZxy(15, tx, ty); if (!r) continue; let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); const { chunks, list: all } = readSolids(u, SIZE); let at = 0; return chunks.map((n, k) => { if (n < 0) return null; const l = all.slice(at, (at += n)); for (const b of l) { b.ox = (k % CH) * CS; b.oy = Math.floor(k / CH) * CS; } return l; }); }

@@ -14,7 +14,7 @@ const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o
 
 export function createIcons({ quality, solids, streets }) {
   const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group);
-  const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
+  const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => setTimeout(() => files.delete(f), 12000)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
     const M = new Mason({ near: k === 0, low }), t = performance.now();
@@ -26,13 +26,19 @@ export function createIcons({ quality, solids, streets }) {
     if (k === 0 && !e.solid) { e.solid = cutWalls(g.attributes.position.array, g.index.array, e.model.at); const S = e.solid.body.seg, B = (e.around = [1e9, 1e9, -1e9, -1e9]); for (let i = 0; i < S.length; i += 2) { B[0] = Math.min(B[0], S[i]); B[1] = Math.min(B[1], S[i + 1]); B[2] = Math.max(B[2], S[i]); B[3] = Math.max(B[3], S[i + 1]); } api.walls++; streets?.retidy(); }
   }
   const show = (e, k) => { e.meshes.forEach((m, i) => { if (m) m.visible = i === k; }); e.lod = k; };
-  function off(e) { if (e.state !== 'on') return; e.state = 'off'; e.solid = null; show(e, -1); setCut('icon:' + e.bin, null); }
+  function off(e) { if (e.state !== 'on') return; e.state = 'off'; show(e, -1); setCut('icon:' + e.bin, null); }
   const inside = (R, x, y) => { let on = false; for (const q of R) for (let a = 0, n = q.length / 2, b = n - 1; a < n; b = a++) if (q[a * 2 + 1] > y !== q[b * 2 + 1] > y && x < ((q[b * 2] - q[a * 2]) * (y - q[a * 2 + 1])) / (q[b * 2 + 1] - q[a * 2 + 1]) + q[a * 2]) on = !on; return on; };
   const reach = (e, x, y, r) => e.solid && x > e.around[0] - r && y > e.around[1] - r && x < e.around[2] + r && y < e.around[3] + r;
   const api = {
     group, walls: 0,
     /** May the old walls round this point go? Not while they stand for a model that has none of its own yet. */
     own(x, y) { for (const e of list) if (e.state === 'on' && !e.solid && e.cut.some((r) => inside(r, x, y))) return false; return true; },
+    /** Is every famous building within r metres there, with walls of its own? */
+    known(x, y, r) { for (const e of list) { if (e.model?.none || e.solid || e.broken?.[0]) continue; if (e.box ? Math.hypot(Math.max(e.box[0] - x, 0, x - e.box[2]), Math.max(e.box[1] - y, 0, y - e.box[3])) < r : e.at && Math.hypot(e.at[0] - x, e.at[1] - y) < r + 160) return false; } return true; },
+    /** Their walls near a place: lists of ax, ay, bx, by. */
+    around(x, y, r, o = []) { o.length = 0; for (const e of list) if (reach(e, x, y, r)) o.push(e.solid); return o; },
+    /** Inside the outline of one of them? */
+    has(x, y) { for (const e of list) if (e.box && x > e.box[0] && y > e.box[1] && x < e.box[2] && y < e.box[3] && e.model.rings.some((r) => inside(r, x, y))) return true; return false; },
     collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return hit; },
     clear(ax, ay, bx, by) { let f = 1; for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
     update(x, y) {
@@ -40,7 +46,7 @@ export function createIcons({ quality, solids, streets }) {
       lines.update(x, y); let made = false; for (const e of list) {
         if (!e.model) { const at = e.at; if (at && Math.hypot(at[0] - x, at[1] - y) > REACH + 400) continue; const L = load(e.file); if (!L) continue; e.model = L.find((m) => m.bin === e.bin); if (!e.model) { e.model = { none: true }; continue; } e.box = box(e.model.rings); }
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
-        if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; } continue; }
+        if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; if (!k) e.solid = null; } continue; } // its walls go with the near model, not before: who comes back meanwhile finds both
         const want = dist < near * (e.lod === 0 ? 1.12 : 1) ? 0 : 1; if (!e.meshes[want] && !made && !e.broken?.[want]) { try { make(e, want); } catch (q) { console.error(`${e.name}:`, q); (e.broken ||= [])[want] = true; } made = true; } const k = e.meshes[want] ? want : e.meshes[1 - want] ? 1 - want : -1; if (k < 0) continue;
         if (e.state !== 'on') { e.state = 'on'; const rec = solids?.icons?.get(e.bin)?.rings, own = [...e.model.rings, ...(e.model.fold || [])].map((r) => r.map((o) => Float32Array.from(o))); e.cut = rec ? [...own, rec] : own; setCut('icon:' + e.bin, e.cut); /* `fold`: parts of the old shape that lie beside the true outline. A record holds the rings of one building, the mask wants a list of buildings */ } if (k !== e.lod) show(e, k);
       }

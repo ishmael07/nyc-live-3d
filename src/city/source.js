@@ -1,7 +1,7 @@
 // Pieces of the big map files (PMTiles) over HTTP ranges, kept in our own cache.
 // The browser's cache is left out on purpose: after every publish GitHub tags the same file differently (even from one server to
 // the next), and a browser holding an older piece then gets the whole 39 MB file back instead of the few KB it asked for.
-import { PMTiles, Protocol } from 'pmtiles';
+import { PMTiles, Protocol, SharedPromiseCache } from 'pmtiles';
 import { decompressSync } from 'fflate';
 
 /* global __DATA__ */
@@ -10,6 +10,11 @@ const DATA = typeof __DATA__ === 'undefined' ? { v: '', map: {} } : __DATA__; //
 export const dataUrl = (url) => (DATA.v ? `${url}?v=${DATA.v}` : url);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(`map-${DATA.v}`).catch(() => null));
+
+// A file on the server that has changed means that the site has been published again. src/update.js listens on the page; a worker has to call over to it.
+const LINE = 'nyc-live-3d', page = typeof document !== 'undefined'; let line = null; const phone = () => { try { line ||= new BroadcastChannel(LINE); } catch { /* none here */ } return line; };
+const newer = () => { if (page) globalThis.dispatchEvent?.(new Event('newversion')); else phone()?.postMessage('newversion'); };
+if (page && phone()) { line.onmessage = ({ data }) => { if (data === 'newversion') newer(); }; line.unref?.(); }
 
 export class RangeSource {
   constructor(url) { this.url = url; this.info = DATA.map[url.split('/').pop()]; this.full = this.info ? `${url}?v=${this.info.v}` : url; }
@@ -30,7 +35,7 @@ export class RangeSource {
       const r = await fetch(this.full, { headers: { range: `bytes=${offset}-${offset + length - 1}` }, cache: 'no-store', signal: ctl.signal });
       if (r.status !== 206) { ctl.abort(); throw new Error(`The server sent ${r.status} instead of a piece of the map`); }
       const total = +(/\/(\d+)$/.exec(r.headers.get('content-range') || '')?.[1] || 0);
-      if (this.info && total && total !== this.info.size) { globalThis.dispatchEvent?.(new Event('newversion')); throw new Error('The map on the server is newer than this page'); }
+      if (this.info && total && total !== this.info.size) { newer(); throw new Error('The map on the server is newer than this page'); }
       const data = await r.arrayBuffer(); if (!data.byteLength || (total && data.byteLength !== Math.min(length, total - offset))) throw new Error('A piece of the map arrived incomplete'); return data;
     } finally { clearTimeout(late); signal?.removeEventListener('abort', stop); }
   }
@@ -40,7 +45,12 @@ async function inflate(buf, compression) {
   if (compression < 2) return buf;
   try { return await new Response(new Response(buf).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { return decompressSync(new Uint8Array(buf)).buffer; }
 }
-export const openTiles = (url) => new PMTiles(new RangeSource(url), undefined, inflate);
+/** The library keeps the answer to a file's first piece for good, a failure too: this one forgets failures, so that the next question tries again. */
+export class Forgetful extends SharedPromiseCache {
+  getHeader(s) { const p = super.getHeader(s); p.catch(() => this.cache.delete(s.getKey())); return p; }
+  getDirectory(s, offset, length, header) { const p = super.getDirectory(s, offset, length, header); p.catch(() => this.cache.delete(`${s.getKey()}|${header.etag || ''}|${offset}|${length}`)); return p; }
+}
+export const openTiles = (url) => new PMTiles(new RangeSource(url), new Forgetful(), inflate);
 /** Forgets the pieces of earlier versions of the map. */
 export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== `map-${DATA.v}`) await caches.delete(k); };
 
