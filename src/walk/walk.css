@@ -22,7 +22,7 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 .wk-where{position:absolute;right:max(26px,env(safe-area-inset-right));bottom:calc(26px + var(--safe-b));text-align:right;text-shadow:0 1px 6px #000c,0 0 2px #000a;opacity:0;transition:opacity .8s}
 .wk-where.on{opacity:1;transition-duration:.25s}.wk-where b{display:block;font-size:24px;line-height:1.2;font-weight:700}.wk-where span{font-size:16px;color:#e8ebef}
 .phone .wk-where,.phone .wk-help{opacity:0}.phone .wk-top{visibility:hidden}
-.wk-act{position:absolute;left:50%;bottom:calc(64px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:11px;padding:9px 18px 9px 10px;border-radius:13px;background:#101216e6;font-size:17px;font-weight:600;white-space:nowrap;box-shadow:0 4px 18px #0006}
+.wk-act{position:absolute;left:50%;bottom:calc(118px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:11px;padding:9px 18px 9px 10px;border-radius:13px;background:#101216e6;font-size:17px;font-weight:600;white-space:nowrap;box-shadow:0 4px 18px #0006}
 .wk-act[hidden]{display:none}
 .wk-hud kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:#fff;color:#111;font:700 14px/1 inherit;font-family:inherit}
 .wk-help{position:absolute;left:50%;bottom:calc(22px + var(--safe-b));transform:translateX(-50%);display:flex;gap:18px;white-space:nowrap;text-shadow:0 1px 4px #000c;transition:opacity 1s 5s}

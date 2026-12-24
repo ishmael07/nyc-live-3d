@@ -113,10 +113,16 @@ export class Network {
 }
 
 // A polyline with stop marks, walked by distance.
+// What the feed's track name means where a station has local and express tracks: 2 and 3 are the express tracks of the numbered lines, 3 and 4 of the lettered ones.
+export function isFast(net, id, track) {
+  if (!track || !/^[1-6A-Z]/.test(id)) return undefined; const c = net.cross(id), n = /^[A-Z]?\d?(\d)$/.exec(track)?.[1]; if (!c || !n || c.exp === c.loc || c.tr.length < 4) return undefined; return /^\d/.test(id) ? n === '2' || n === '3' : n === '3' || n === '4';
+}
 // half the length of a platform: ten 60 ft cars, ten 51 ft cars on the numbered lines, eight cars on the L
 export const halfOf = (id) => (/^[1-79]/.test(id) ? 80 : id[0] === 'L' ? 76 : 93);
 export class Path {
-  constructor(net, stops, dir) {
+  // fast: for each stop true or false when the feed says that the train uses the express or the local track, otherwise undefined
+  constructor(net, stops, dir, fast) {
+    this.fast = fast || null;
     this.ids = [stops[0]]; this.at = [0]; const f = []; const d = []; let base = 0; this.hopRt = [];
     for (let i = 1; i < stops.length; i++) {
       const hops = net.hop(stops[i - 1], stops[i], dir);
@@ -136,7 +142,7 @@ export class Path {
   // Move this train's track to where it really runs past the platform, easing in and out of each station.
   spread() {
     const { net, ids, at, dir } = this; this.cs = ids.map(() => null); if (!net.layouts) return; let any = false;
-    ids.forEach((id, i) => { const c = net.cross(id); if (!c) return; const p = ids[i - 1], n = ids[i + 1], ex = (n && net.skips(id, n, dir)) || (p && net.skips(p, id, dir)), own = ex ? c.exp : c.loc, g = (n && net.gapAt(id, n, dir, 0)) ?? (p && net.gapAt(p, id, dir, 1)) ?? 4; this.cs[i] = { c, own, side: c[ex ? 'expSide' : 'locSide'], g, sh: c.one ? 0 : c.tr[own] - g / 2, half: halfOf(id) }; any = true; });
+    ids.forEach((id, i) => { const c = net.cross(id); if (!c) return; const p = ids[i - 1], n = ids[i + 1], ex = this.fast?.[id] ?? ((n && net.skips(id, n, dir)) || (p && net.skips(p, id, dir))), own = ex ? c.exp : c.loc, g = (n && net.gapAt(id, n, dir, 0)) ?? (p && net.gapAt(p, id, dir, 1)) ?? 4; this.cs[i] = { c, own, side: c[ex ? 'expSide' : 'locSide'], g, sh: c.one ? 0 : c.tr[own] - g / 2, half: halfOf(id) }; any = true; });
     if (!any) return; const f = [], d = [], q = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], src = this.d.slice(); let k = 0;
     for (let s = 0; k < src.length; ) { d.push(s); while (k < src.length && src[k] <= s + 1e-6) k++; if (k >= src.length) break; const w = this.weight(s) !== 0 || this.weight(Math.min(s + 9, this.len)) !== 0; s = w ? Math.min(src[k], s + 9) : src[k]; }
     for (const s of d) { this.point(s, q); const o = this.weight(s); if (o) { this.point(s - 6, a); this.point(s + 6, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q[0] += ((b[1] - a[1]) / L) * o; q[1] -= ((b[0] - a[0]) / L) * o; } f.push(q[0], q[1], q[2]); }

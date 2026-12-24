@@ -106,7 +106,8 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     if (F.some((f) => f.kind !== 'u' && f.st >= 0)) { const o = stations.buildOpen(path, dir, F.map((f) => sec({ ...f, st: f.kind === 'u' ? -1 : f.st })), at); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); }
     for (let i = 0; i < F.length; ) { if (F[i].kind !== 'u') { i++; continue; } let j = i; while (j < F.length && F[j].kind === 'u') j++; const run = F.slice(i, Math.min(F.length, j + 1)).map(sec); if (run.length > 1) { const o = stations.build(path, dir, run, at); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); } i = j; }
     for (const [m, q] of buf) { const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute(q.u, 2)); e.setAttribute('color', new THREE.Float32BufferAttribute(q.c, 3)); e.setIndex(q.i); const mesh = new THREE.Mesh(e, m); mesh.frustumCulled = false; group.add(mesh); }
-    return { group, shown };
+    const secs = F.map((f) => { const q = f.kind === 'u' ? f : sec({ ...f }); return { s: q.s, tr: q.tr, pl: q.pl, lo: q.lo, hi: q.hi, st: q.st, open: f.kind !== 'u' }; });
+    return { group, shown, secs };
   }
   let tick = 0; const drop = (c) => { const q = chunks.get(c); group.remove(q.group); for (const m of q.group.children) m.geometry.dispose(); chunks.delete(c); };
   return {
@@ -117,11 +118,14 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     show(path, dir, s, back = 90, ahead = 330) {
       const d = 1 - 0.8 * env.night; for (const k in open) open[k].color.setRGB(d, d * (1 - 0.05 * env.golden), d * (1 - 0.14 * env.golden + 0.12 * env.night));
       const day = 1 - env.night, g = env.golden; uni.uSun.value.copy(env.sunDir).normalize(); uni.uSunC.value.set(1.15, 1.08 - 0.22 * g, 0.98 - 0.45 * g).multiplyScalar(day); uni.uSky.value.set(0.66, 0.74 - 0.03 * g, 0.86 - 0.12 * g).multiplyScalar(0.06 + 0.94 * day); uni.uLamp.value = env.night;
-      group.visible = true; const k = path.ids.join() + dir; if (k !== key) { key = k; for (const c of [...chunks.keys()]) drop(c); memo.clear(); }
+      group.visible = true; const k = path.ids.join() + dir + path.cs.map((c) => c?.own ?? '').join(); if (k !== key) { key = k; for (const c of [...chunks.keys()]) drop(c); memo.clear(); }
       const a = Math.floor((s - back) / CH), b = Math.floor((s + ahead) / CH), m = Math.floor(s / CH), want = []; for (const c of [...chunks.keys()]) if (c < a - 1 || c > b + 1) drop(c);
       for (let c = a; c <= b; c++) if (!chunks.has(c)) want.push(c); want.sort((x, y) => Math.abs(x - m) - Math.abs(y - m)); const first = !chunks.size; // a little per frame, so nothing stutters
       for (const c of want.slice(0, first ? 4 : 1)) { const q = build(path, dir, c * CH, (c + 1) * CH); chunks.set(c, q); group.add(q.group); } if (want.length) { shown = new Set(); for (const q of chunks.values()) for (const id of q.shown) shown.add(id); }
     },
+    stations,
+    /** The cross-section at distance s of the path that is shown: tracks, platforms, walls, measured to the right of our own track. */
+    section(s) { const c = chunks.get(Math.floor(s / CH)); if (!c) return null; const l = c.secs; return l[Math.max(0, Math.min(l.length - 1, Math.round((s - l[0].s) / 2.5)))]; },
     hide() { if (group.visible) { group.visible = false; } },
   };
 }

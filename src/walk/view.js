@@ -60,7 +60,7 @@ export function createView({ env, quality, city }) {
   function under(light) { env.night = 1; env.sunIntensity = 0; env.sunColor.set(0xfff1d8); env.sunDir.set(0.2, 0.3, 0.93).normalize(); env.skyColor.set(0xf2ead8); env.groundColor.set(0x8a847a); env.ambientIntensity = light; env.fogColor.set(0x0a0a0c); }
   const right = new THREE.Vector3(), upv = new THREE.Vector3(), c3 = new THREE.Vector3();
   const api = {
-    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, get rt() { return rt; }, setScale(s) { scale = s; }, light: L,
+    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, get rt() { return rt; }, setScale(s) { scale = s; }, light: L,
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), buf = r.getDrawingBufferSize(new THREE.Vector2()), w = Math.round(buf.x * scale), h = Math.round(buf.y * scale); resize(w, h);
@@ -80,7 +80,7 @@ export function createView({ env, quality, city }) {
       if (!low) { mAO.uniforms.tDepth.value = rt.depthTexture; mAO.uniforms.uPx.value.set(1 / w, 1 / h); draw(r, mAO, ao); mBlur.uniforms.t.value = ao.texture; mBlur.uniforms.uPx.value.set(2 / w, 2 / h); draw(r, mBlur, ao2); mFinal.uniforms.tAO.value = ao2.texture; }
       let src = rt; chain.forEach((c2, i) => { mDown.uniforms.t.value = src.texture; mDown.uniforms.uPx.value.set(1 / src.width, 1 / src.height); mDown.uniforms.uFirst.value = i ? 0 : 1; draw(r, mDown, c2); src = c2; });
       for (let i = chain.length - 1; i > 0; i--) { mUp.uniforms.t.value = chain[i].texture; mUp.uniforms.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); mUp.uniforms.uK.value = 0.85; draw(r, mUp, chain[i - 1]); }
-      const F = mFinal.uniforms, want = inside ? 0.86 : 0.92 + 1.5 * env.night * (1 - 0.1 * weather.cloud) + (1 - Math.min(1, env.sunIntensity / 2.5)) * (1 - env.night) * 0.35; L.exposure += (want - L.exposure) * 0.08; F.uP.value.set(L.exposure, 0.11 + 0.10 * env.night, low ? 0 : 0.85, (t * 60) % 64); F.uQ.value.x = env.golden * 0.6 * (1 - env.night) - 0.2 * weather.cloud; F.uQ.value.y = inside ? 1.05 : 1.12; F.uPx.value.set(1 / w, 1 / h); F.tScene.value = rt.texture; F.tBloom.value = chain[0].texture; F.tDepth.value = rt.depthTexture; F.uD.value.set(api.focus || 3, api.blur, 0, 0);
+      const F = mFinal.uniforms, want = api.boost * (inside ? 0.86 : 0.92 + 1.5 * env.night * (1 - 0.1 * weather.cloud) + (1 - Math.min(1, env.sunIntensity / 2.5)) * (1 - env.night) * 0.35); L.exposure += (want - L.exposure) * 0.08; F.uP.value.set(L.exposure, 0.11 + 0.10 * env.night, low ? 0 : 0.85, (t * 60) % 64); F.uQ.value.x = env.golden * 0.6 * (1 - env.night) - 0.2 * weather.cloud; F.uQ.value.y = inside ? 1.05 : 1.12; F.uPx.value.set(1 / w, 1 / h); F.tScene.value = rt.texture; F.tBloom.value = chain[0].texture; F.tDepth.value = rt.depthTexture; F.uD.value.set(api.focus || 3, api.blur, 0, 0);
       draw(r, mFinal, null); r.toneMapping = was[2]; r.outputColorSpace = was[3]; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
     snap() { L.exposure = 0.8; }, dispose() { for (const t of [rt, ao, ao2, ...chain, envRT]) t?.dispose(); pmrem?.dispose(); size = [0, 0]; envKey = ''; rt = ao = ao2 = envRT = pmrem = null; chain = []; scene.environment = null; },

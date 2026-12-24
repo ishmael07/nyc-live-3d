@@ -126,15 +126,15 @@ async function boot() {
       for (const tr of live.trains.values()) {
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos, q = riding ? (Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) < 2500 ? [0, 0] : null) : project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue;
-        const under = p[2] < -3; if (under && walk?.active && !walk.inside) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
+        const under = p[2] < -3; if (walk?.active && tr.asleep(now)) continue; if (under && walk?.active && (!walk.inside || walk.hall)) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
         if (sc3) TL.push(trainDraw(tr, scale, now, dt)); if (riding) continue;
         const lift = sc3 ? p[2] + 7 * scale + (under ? 3 : 0) : p[2];
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
         const m = project(P, p[0], p[1], lift); if (m) hits.push([m[0], m[1], 'train', tr.id, mk + 8]);
       }
-      if (showBuses && !focus && zoom > 11.2 && !ctx.tunnel) for (const b of bus.map.values()) {
-        const q0 = project(P, b.x, b.y, 0); const seen = q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4;
-        bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
+      if (showBuses && !focus && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.map.values()) {
+        const q0 = project(P, b.x, b.y, 0); const mine = b === walk?.riding, seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || (walk?.active && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) < 60);
+        if (!mine) bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
         if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
@@ -343,10 +343,11 @@ async function boot() {
   const startWalk = (at) => {
     if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
     toast('Getting ready to walk', 60000);
-    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), onExit: () => { panel.snap(1); panel.render(); } })).then((w) => (walk = w));
-    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; dip(() => walk.enter({ x: p[0], y: p[1], heading: ((90 - map.getBearing()) * Math.PI) / 180 })); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
+    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), onExit: () => { panel.snap(1); panel.render(); } })).then((w) => (walk = w));
+    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; dip(() => walk.enter({ x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 })); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
   };
   $('t-walk').onclick = () => startWalk(); app.walk = startWalk;
+  { let at = null; try { at = JSON.parse(sessionStorage.getItem('walk-at')); sessionStorage.removeItem('walk-at'); } catch { /* no storage */ } if (Array.isArray(at) && at.every(Number.isFinite)) map.once('idle', () => startWalk(at)); } // back to the same corner after a change of graphics
   const closeStreet = () => { $('street').hidden = true; $('street').querySelector('iframe')?.remove(); };
   $('v-street').onclick = () => {
     const v = panel.view, o = app.following && app.object(app.following), c = map.getCenter(), at = v.type === 'station' ? [...net.stops[v.id].p] : v.type === 'busstop' ? [busStops[v.i][2], busStops[v.i][3]] : o ? toLngLat(...(o.pos || [o.x, o.y])) : [c.lng, c.lat];

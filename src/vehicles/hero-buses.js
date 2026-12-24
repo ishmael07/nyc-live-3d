@@ -160,3 +160,12 @@ function rear(b, g, s, m, at, sec, xr, L) {
   for (const t of [1, -1]) { const y = t * (hw - 0.17); lampOn(f, y, 1.36, 0.066, H.LENSR); lampOn(f, y, 1.18, 0.066, H.LENSR); lampOn(f, y, 1.00, 0.066, H.LENSA); lampOn(f, y, 0.82, 0.05, H.OPGLASS); small(t * (hw - 0.42), Ht - 0.42, 0.08, 0.02, H.LENSR); } small(0, Ht - 0.24, 0.16, 0.014, H.LENSR);
   f.digits(0.42, s.skirt + 0.10, 0.13, 4, 0.070, C.white); f.patch(-1.12, -0.90, Ht - 0.98, Ht - 0.76, 0.004, decal('mta'), M.DECAL); f.patch(-0.50, -0.18, s.skirt + 0.07, s.skirt + 0.21, 0.068, [0.93, 0.80, 0.35], H.PLASTIC);
 }
+
+/** Where one can walk and sit in the front part of a bus, in its own metres (x forward from the middle, y to the left). */
+export function busRoom(id) {
+  const m = busModel(id), s = SHAPES[m.shape], L = m.len, k = m.artic ? L / 18.6 : 1, hw = s.w / 2, coach = !!s.floor, at = (d) => L / 2 - d, ax = (m.artic ? ARTIC.axles.map((a) => a * k) : s.axles), jf = m.artic ? (ARTIC.joint - ARTIC.half) * k : L, axles = ax.filter((a) => a < jf).map(at);
+  const drs = (m.artic ? ARTIC.doors.map((d) => d.map((v) => v * k)) : s.doors).filter((d) => d[0] < jf).map(([a, c]) => ({ x0: at(c), x1: at(a) })), hi = hw - 0.075, fl = coach ? 1.5 : 0.40, zc = coach ? 3.33 : s.h - 0.42, xr = at(m.artic ? jf : L - 0.30), xEnd = m.artic ? xr + 0.01 : xr + (coach ? 0.9 : 1.15), xDrv = at(1.95), archR = s.r + 0.10;
+  const step = !coach && !m.artic ? 0.36 : 0, xs = step ? Math.max(...axles.filter((x) => x < 0)) + archR + 0.75 : xEnd, seats = [], rows = []; let first = xEnd;
+  for (const side of [1, -1]) { const dh = side < 0 ? drs : []; let n = side > 0 ? 7 : 40; for (let x = xEnd + 0.55; x < xDrv - 1.0; x += coach ? 0.80 : 0.76) { if (dh.some((d) => x > d.x0 - 0.75 && x < d.x1 + 0.35)) continue; if (!coach && !(step && x < xs) && axles.some((a) => Math.abs(a - x - 0.2) < archR + 0.25)) continue; first = Math.max(first, x + 0.5); rows.push([side, x - 0.1, x + 0.48]); n++; if (n % 2 === 0) seats.push({ u: x + 0.13, v: side * (hi - 0.68), z: step && x < xs ? fl + step : fl, h: 0 }); } }
+  return { hw, hi, fl, zc, step, xs, x0: xEnd + 0.3, x1: at(1.2), drs, rows, seats, axles, arch: archR, driver: at(1.72) - 0.42, len: L, coach };
+}

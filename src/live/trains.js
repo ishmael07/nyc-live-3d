@@ -1,5 +1,5 @@
 // Turns stop-by-stop predictions into continuously moving trains.
-import { Path } from './network.js';
+import { Path, isFast } from './network.js';
 import { travel } from './motion.js';
 const DWELL = 22; // seconds, when the feed gives one time per stop
 
@@ -19,7 +19,8 @@ export class Train {
     const old = this.path ? { path: this.path, dist: this.dist } : null;
     Object.assign(this, u);
     const up = u.stops.map((s) => s.id);
-    const key = up.join();
+    const fast = {}; for (const q of u.stops) { const f = isFast(this.net, q.id, q.track); if (f !== undefined) fast[q.id] = f; }
+    const key = up.map((id) => id + (fast[id] === undefined ? '' : fast[id] ? '+' : '-')).join();
     if (key !== this.key) {
       // stops this train was already seen serving beat the inferred ones
       let prev = [];
@@ -28,7 +29,7 @@ export class Train {
         if (i > 0) prev = this.path.ids.slice(Math.max(0, i - 3), i);
       }
       if (!prev.length) prev = this.net.before(u.route, u.dir, up);
-      this.path = new Path(this.net, [...prev, ...up], u.dir);
+      this.path = new Path(this.net, [...prev, ...up], u.dir, fast);
       this.first = this.path.ids.indexOf(up[0]);
       this.key = key;
     }
@@ -95,6 +96,8 @@ export class Train {
     this.heading = Math.atan2(this.ahead[1] - this.pos[1], this.ahead[0] - this.pos[0]);
     return this.pos;
   }
+  // still waiting for its trip to begin, somewhere out of sight
+  asleep(t) { return this.dist != null && this.dist <= this.path.at[0] + 1 && this.times[0][1] - t > (this.origin ? 240 : 30); }
   // index of the next stop on the path (or the one it stands at)
   where(t) {
     const T = this.times, P = this.path;
