@@ -18,9 +18,10 @@ export function createMotion() {
   const state = new WeakMap(), M = new THREE.Matrix4(), D = new THREE.Matrix4(), B = new THREE.Matrix4(), box = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
   let old = new Map(), now = new Map(), pool = [], n = 0, frame = 0, step = 0.5, reset = true; const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
+  // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
     if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
-    for (let r = 0; r < 3; r++) { A[`aM${r}`].array.set([e[r], e[r + 4], e[r + 8], e[r + 12]], i * 4); A[`aD${r}`].array.set([d[r], d[r + 4], d[r + 8], d[r + 12]], i * 4); }
+    for (let r = 0; r < 3; r++) { const c = eye.getComponent(r); A[`aM${r}`].array.set([e[r], e[r + 4], e[r + 8], e[r + 12] - c], i * 4); A[`aD${r}`].array.set([d[r], d[r + 4], d[r + 8], d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z], i * 4); }
     const p = bend ? 0.4 : 0.03; A.aLo.array.set([b.min.x - p, b.min.y - p, b.min.z + (bend ? 0.004 : 0)], i * 3); A.aHi.array.set([b.max.x + p, b.max.y + p, b.max.z + (bend ? 0.15 : p)], i * 3); A.aW.array[i] = w;
   }
   const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y; return x * x + y * y < REACH * REACH && x * look.x + y * look.y > -4 - size; };
@@ -28,7 +29,7 @@ export function createMotion() {
   function piece(o, geo, size, id, bend, w) {
     const e = M.elements; if (!near(e, size)) return; const x = e[12], y = e[13], z = e[14]; let hit = null;
     if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = old.get(key(x + i * 3, y + j * 3)); if (c) for (const q of c) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
-    const q = pool.pop() || { m: new Float32Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(x, y); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
+    const q = pool.pop() || { m: new Float64Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(x, y); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
     if (!hit || reset) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
   }
   return {
@@ -44,13 +45,13 @@ export function createMotion() {
         const ia = geo.attributes.iA, a = ia.data.array, st = ia.data.stride, c = eye; if (!geo.instanceCount) return; if (!geo.boundingSphere) geo.computeBoundingSphere(); const size = geo.boundingSphere.radius || 1;
         for (let i = 0; i < geo.instanceCount; i++) { const k = i * st, s = a[k + 3], C = a[k + 4], S = a[k + 5], p = a[k + 6], q = Math.sqrt(Math.max(0, 1 - p * p)); M.set(C * q * s, -S * s, -C * p * s, a[k] + c.x, S * q * s, C * s, -S * p * s, a[k + 1] + c.y, p * s, 0, q * s, a[k + 2] + c.z, 0, 0, 0, 1); piece(o, geo, size, undefined, false, Math.max(w0, 0.15)); }
       } else {
-        const e = o.matrixWorld.elements; let s = state.get(o); if (!s) { state.set(o, { m: Float32Array.from(e), at: frame }); return; } let moved = w0 > 0; for (let i = 0; i < 16 && !moved; i++) if (Math.abs(s.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) moved = true; if (!moved) { s.at = frame; return; }
+        const e = o.matrixWorld.elements; let s = state.get(o); if (!s) { state.set(o, { m: Float64Array.from(e), at: frame }); return; } let moved = w0 > 0; for (let i = 0; i < 16 && !moved; i++) if (Math.abs(s.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) moved = true; if (!moved) { s.at = frame; return; }
         const hop = Math.abs(s.m[12] - e[12]) + Math.abs(s.m[13] - e[13]) + Math.abs(s.m[14] - e[14]); if (frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
       }
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */
     draw(r, target, depth, vp, prev, w, h) {
-      g.instanceCount = n; if (!n) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; u.uVP.value.copy(vp); u.uInv.value.copy(vp).invert(); u.uPrev.value.copy(prev); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
+      g.instanceCount = n; if (!n) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; D.makeTranslation(eye); u.uVP.value.multiplyMatrices(vp, D); u.uInv.value.copy(u.uVP.value).invert(); u.uPrev.value.multiplyMatrices(prev, D); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
     },
     get count() { return n; }, dispose() { g.dispose(); cube.dispose(); mat.dispose(); },
   };

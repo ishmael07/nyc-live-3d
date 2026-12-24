@@ -10,7 +10,7 @@ import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
 import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
 import * as THREE from 'three';
 import { cityLooks } from '../src/walk/gfx/city.js';
-import { cut, strip, squares } from '../src/walk/gfx/split.js';
+import { cut, strip, squares, coarse } from '../src/walk/gfx/split.js';
 
 const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
 const fakeGL = { initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }; // switches the mask on without a screen
@@ -68,4 +68,8 @@ test('all corners of a house agree on whether it is a low one', async () => {
 });
 test('the mirror shows the whole old city: its shader asks no mask', () => {
   const m = cityLooks({ uniforms: { uWords: { value: null } } }, false); assert.ok(!/cutAt|uCut/.test(m.cheap.vertexShader) && /cutAt\(own/.test(m.list[0].vertexShader)); for (const v of [m.cheap, m.list[0]]) assert.equal((v.vertexShader.match(/{/g) || []).length, (v.vertexShader.match(/}/g) || []).length); m.dispose();
+});
+test('the coarse body for shadows is far lighter and hardly smaller', () => {
+  const g = new THREE.SphereGeometry(0.5, 160, 120), c = coarse(g, 0.05), box = (q) => { const p = q.attributes.position, b = new THREE.Box3(), v = new THREE.Vector3(); for (let i = 0; i < q.index.count; i++) b.expandByPoint(v.fromBufferAttribute(p, q.index.getX(i))); return b; }, a = box(g), b = box(c);
+  assert.ok(c.index.count < g.index.count * 0.2, `${c.index.count} of ${g.index.count}`); assert.equal(c.attributes.position, g.attributes.position); for (const k of ['x', 'y', 'z']) assert.ok(b.max[k] > a.max[k] - 0.05 && b.min[k] < a.min[k] + 0.05); assert.equal(coarse(g, 0.05), c);
 });
