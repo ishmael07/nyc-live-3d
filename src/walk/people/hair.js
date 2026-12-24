@@ -60,7 +60,7 @@ export function hairParts(look, F, H, tier, wear) {
   if (hat === 'hijab') return { solid, loose };
   const O = strands(), r = rng(7717);
   if (S) {
-    const T = (x, y, z) => S.thick(x, y, z) * (rim ? ss(16, -30, z - rim(x)) * 0.75 + 0.1 : 1), body = far ? 0.92 : name === 'afro' ? 0.84 : S.fall ? 0.56 : 0.54;
+    const T = (x, y, z) => S.thick(x, y, z) * (rim ? ss(16, -30, z - rim(x)) * 0.75 + 0.1 : 1), body = far ? 0.92 : name === 'afro' ? 0.84 : S.fall ? 0.56 : share < 0.4 ? 0.74 : 0.54; // passers-by have fewer strands, so the hull fills more of the cut
     // ---- the hull: grows out of the skin over a centimetre, so its edge is never seen
     // the hull of an afro is flattened to 0.4: a steep field looks further away than it is, and the mesher would skip blocks and leave holes
     let hull = (x, y, z) => { const d = H(x, y, z, false); if (d > 90 || d < -12) return d; const e = line1 ? mix(line0(x, y, z), line1(x, y, z), ss(1, 16, d)) - max(0, d) * 0.95 : line0(x, y, z) - max(0, d) * 0.5; return smax(d - (T(x, y, z) * body * ss(S.shell ? -4 : 3, S.shell ? 22 : 24, e) - 2), -8 - e, 6) * (S.shell ? 0.4 : 1); }; const G = [];
@@ -72,7 +72,7 @@ export function hairParts(look, F, H, tier, wear) {
     // ---- the bundles
     const n = Math.round((S.n || 0) * (far ? 0 : share < 1 ? share * 0.9 : 1)), wide = share < 1 && !far ? 1.35 : 1, K = far ? 0 : Math.max(2, Math.round((S.k || 0) * (share < 1 ? 0.7 : 1))), long = !!S.fall, HH = (x, y, z) => { let d = H(x, y, z, false); if (long) { const q = (hypot((x + 2) / 27, (abs(y) - 70) / 17, (z + 4) / 38) - 1) * 17, h = 10 - abs(d - q); d = h > 0 ? min(d, q) - (h * h) / 40 : min(d, q); } return long && wear && z < -60 ? min(d, wear(x, y, z)) : d; };
     if (n) roots((x, y, z) => H(x, y, z, false), n, (u) => {
-      const e = line0(u[0], u[1], u[2]), q = r(), q2 = r(), q3 = r(), crown = S.fall && abs(u[1] - 10) < 13 && u[2] > 72; if (S.fall && !crown && q2 * 7 % 1 > 0.55) return; if (e < (S.shell ? -1 : -1.5) + 2.5 * q || (rim && u[2] > rim(u[0]) + 6)) return; const edge = ss(0, 16, e), [n0] = slope((x, y, z) => H(x, y, z, false), u), L = S.len(u) * (0.75 + 0.5 * q2) * (long ? 1 : mix(u[0] < -30 ? 0.3 : 0.5, 1, edge)), layer = S.shell ? 0.83 + 0.11 * q3 * q3 + 0.05 * q3 : mix(0.52, 1.06, Math.sqrt(q3)), P = [], Nn = [], st = L / K; let p = u.slice(), N = n0, d0 = null;
+      const e = line0(u[0], u[1], u[2]), q = r(), q2 = r(), q3 = r(), crown = S.fall && abs(u[1] - 10) < 13 && u[2] > 72; if (S.fall && !crown && q2 * 7 % 1 > 0.55) return; if (e < (S.shell ? -1 : -1.5) + 2.5 * q || (rim && u[2] > rim(u[0]) + 6)) return; const edge = ss(0, 16, e), [n0] = slope((x, y, z) => H(x, y, z, false), u), L = S.len(u) * (0.75 + 0.5 * q2) * (long ? 1 : mix(u[0] < -30 ? 0.3 : 0.5, 1, edge)), layer = S.shell ? 0.83 + 0.11 * q3 * q3 + 0.05 * q3 : mix(share < 0.4 ? 0.66 : 0.52, share < 0.4 ? 0.98 : 1.06, Math.sqrt(q3)), P = [], Nn = [], st = L / K; let p = u.slice(), N = n0, d0 = null;
       if (S.shell) { const t1 = T(...u) * layer; let h = 4; for (let k = 0; k < 7; k++) h += (t1 * ss(-4, 22, mix(e, line1(u[0] + n0[0] * h, u[1] + n0[1] * h, u[2] + n0[2] * h), ss(1, 16, h)) - 0.95 * h) + 2 - h) * 0.6; // on the hull, not floating beside it
         p = [u[0] + n0[0] * h, u[1] + n0[1] * h, u[2] + n0[2] * h]; } else p = [u[0] + n0[0] * 0.3, u[1] + n0[1] * 0.3, u[2] + n0[2] * 0.3];
       const ph = q * 6.283, sd = q2 > 0.5 ? 1 : -1; for (let i = 0; i <= K; i++) {
