@@ -26,7 +26,7 @@ export function surface(name, o) {
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
   } else put(5, kind === 4 ? [0, ...(o.glow || [0, 0]), 0] : [0, 0, 0, o.rust || 0]); // glow of a picture at night and by day; rust: how much of the paint has gone
   if (o.lace) for (let i = 0; i < 9; i++) f[b + 24 + i] = o.lace[i] || 0;
-  const fl = o.flood || [0, 0, 0]; put(12, [fl[0], fl[1], fl[2], o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night, height of a second row of lamps on the roof; band: how dark the wall is beside the windows
+  const fl = o.flood || [0, 0, 0]; put(12, [fl[0], fl[1], fl[2], o.band || (w?.shop ? -1 : 0)]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night, height of a second row of lamps on the roof; band: how dark the wall is beside the windows, -1 a shop window with goods in it
   put(13, [...(lin(o.tint ?? null) || (fl[0] > 0 && fl[0] < 2 && fl[1] < 50 ? WARM : [1, 1, 1])), fl[3] || 0]); // tint: the colour of that light. Lamps in the street are warm unless told otherwise
   if (kind === 4 && o.behind) { put(6, [...lin(o.behind[0]), 1]); put(7, [o.behind[1] || 0, 0, 0, 0]); } // what shows through a cut out drawing, and how much it glows at night: far away both are drawn as one
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
@@ -388,8 +388,18 @@ void main(){
         vec3 rc=mix(vec3(.62,.57,.5),vec3(.5,.52,.54),h4), in3=rc*.055*mix(.55,1.45,h1)*mix(.6,1.3,smoothstep(y0,y0+h,yl)); float drop=h2<kB.x?mix(.15,1.,h1*h1):0., bl=aa(g.y/h-(1.-drop),fw.y/h);
         #ifndef PLAIN
         if(px<.09){ // a room behind the pane, met by the ray
-          vec3 rd=vec3(-vt.xy,max(vt.z,.05)); vec3 ro=vec3(p2.x+(h1-.5)*.6,yl,0.), lo3=vec3(-.7-h1*1.4,.05,-.01), hi3=vec3(w+.7+h3*1.4,min(H-.25,y0+h+.35),3.2+h4*2.5), tt=(mix(lo3,hi3,step(0.,rd))-ro)/(abs(rd)+1e-4)*sign(rd+1e-6); tt=max(tt,0.); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=ro+rd*tm; float fall=exp(-hp.z*.55); vec3 rm=tm==tt.y?(rd.y>0.?rc*1.1:vec3(.2,.16,.12)):tm==tt.z?rc*.8:rc*.9;
-          if(tm==tt.y&&rd.y>0.) rm+=lit*2.2*band(fract(hp.x*.55),.3,.7,.06)*band(fract(hp.z*.45),.25,.75,.06); if(tm==tt.z) rm*=.75+.5*m_hsh(floor(hp.xy*vec2(1.6,1.1)),h1*9.); in3=mix(rm*(.03+.12*fall)*kB.z,in3,smoothstep(.05,.09,px)); }
+          vec3 rd=vec3(-vt.xy,max(vt.z,.05)); vec3 ro=vec3(p2.x+(h1-.5)*.6,yl,0.), lo3=vec3(-.7-h1*1.4,.05,-.01), hi3=vec3(w+.7+h3*1.4,min(H-.25,y0+h+.35),3.2+h4*2.5); bool shop=kF.w<-.5; vec2 sw=vec2(0.);
+          if(shop){ sw=vec2(floor(dot(vWpos.xy,Tg.xy)-p.x+.5),r1+id*7.); h4=m_hsh(sw,21.); rc=h4<.4?vec3(.66,.60,.50):h4<.6?vec3(.20,.24,.29):h4<.8?vec3(.34,.13,.11):vec3(.17,.25,.21); ro.x=p2.x; lo3=vec3(-.12,.06,-.01); hi3=vec3(w+.12,h-.02,1.9); }
+          vec3 tt=(mix(lo3,hi3,step(0.,rd))-ro)/(abs(rd)+1e-4)*sign(rd+1e-6); tt=max(tt,0.); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=ro+rd*tm; float fall=exp(-hp.z*.55); vec3 rm=tm==tt.y?(rd.y>0.?rc*1.1:vec3(.2,.16,.12)):tm==tt.z?rc*.8:rc*.9;
+          if(tm==tt.y&&rd.y>0.) rm+=lit*2.2*band(fract(hp.x*.55),.3,.7,.06)*band(fract(hp.z*.45),.25,.75,.06); if(tm==tt.z) rm*=.75+.5*m_hsh(floor(hp.xy*vec2(1.6,1.1)),h1*9.); vec3 inn=rm*(.03+.12*fall)*kB.z;
+          if(shop){ // spots under the ceiling, and in front of the wall what is for sale: coats on figures, bags on stands
+            float dd=hi3.y-hp.y, sa=abs(fract(hp.x/1.15)-.5)*1.15, zg=.85/rd.z; float spot=.28+1.5*smoothstep(dd*.42+.12,dd*.12,abs(sa-.575))/(.7+dd*.8); rm=tm==tt.y?(rd.y>0.?vec3(.22)+6.*step(length(vec2(sa-.575,hp.z-.9)),.055):vec3(.30,.22,.15)*(1.-.6*smoothstep(.42,.12,length(vec2(sa,hp.z-.85))))*spot):rc*spot;
+            if(zg<tm){ vec2 g3=(ro+rd*zg).xy, q=vec2((fract(g3.x/1.15)-.5)*1.15,g3.y-.08); vec2 ci=sw+vec2(floor(g3.x/1.15)*3.,5.); float hA=m_hsh(ci,31.), hB=m_hsh(ci,32.), a=abs(q.x), y=q.y, wd=0.; vec3 oc=hB<.25?vec3(.42,.07,.06):hB<.5?vec3(.07,.11,.25):hB<.75?vec3(.55,.42,.27):vec3(.06,.06,.065);
+              if(hA<.5){ if(y>.5&&y<1.44) wd=mix(mix(.215,.145,smoothstep(.5,1.02,y)),.205,smoothstep(1.02,1.34,y))*smoothstep(1.5,1.36,y); else if(y<=.5&&abs(a-.08)<.05){ wd=.14; oc=vec3(.05); } if(a>=wd&&(length(vec2(a,(y-1.63)*.78))<.09||(a<.045&&y>1.36&&y<1.6))){ wd=.1; oc=vec3(.70,.66,.60); } }
+              else if(hA<.88){ float ph=.4+.55*hB; if(y<ph){ wd=.23; if(a<wd) oc=vec3(.72,.70,.66); } else if(y<ph+.25) wd=.17; else if(abs(length(vec2(a,y-ph-.24))-.085)<.012) wd=.2; }
+              if(a<wd&&y>0.) rm=oc*(.35+.75*sqrt(max(0.,1.-a*a/(wd*wd)*.8)))*(.65+.45*clamp(y/1.6,0.,1.)); }
+            inn=rm*.075*kB.z*mix(1.,.34,uDark); }
+          in3=mix(inn,shop?rc*.05*kB.z*mix(1.,.34,uDark):in3,smoothstep(.05,.09,px)); }
         #endif
         vec3 blc=mix(vec3(.62,.58,.5),vec3(.44,.45,.45),h3)*(.93+.07*sin(g.y*125.)*(1.-smoothstep(.006,.02,fw.y))); in3=mix(in3,blc*.34,bl*step(.001,drop));
         vec3 warm=mix(vec3(1.,.70,.40),vec3(.92,.95,1.),step(.45,h4)); in3=mix(in3,in3*warm*2.2+warm*.03,lit); in3*=mix(vec3(1.),k8.rgb*1.6,.7);
