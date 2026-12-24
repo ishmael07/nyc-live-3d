@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, MAT } from '../src/walk/people/shape.js';
-import { crowd, colours, faceOf, ALL, YOU } from '../src/walk/people/cast.js';
+import { crowd, colours, wardrobe, faceOf, ALL, YOU } from '../src/walk/people/cast.js';
 import { createMotion } from '../src/walk/people/motion.js';
 import { face, lids, EYE } from '../src/walk/people/head.js';
+import { sheet, relief, LAYER, LAYERS } from '../src/walk/people/cloth.js';
 import * as R from '../src/walk/people/rig.js';
 
 const rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -22,8 +23,8 @@ test('close up there are eyeballs, strands of hair and lashes, within the budget
 test('the lids lie on the ball of the eye and close', () => {
   for (const F of [false, true]) { const f = face(F); for (let y = 24; y < 42; y += 3) { const [up, lo] = lids(y); assert.ok(up > lo + 3, `open at ${y}`); assert.ok(f(EYE.x + 20, y, 0) > 0, 'air in front'); } assert.ok(f(0, 0, 0) < -40, 'inside the skull'); assert.ok(f(200, 0, 0) > 50); }
 });
-test('ten looks for every month, the first six already mixed, cuts fit the people', () => {
-  for (let m = 0; m < 12; m++) for (let k = 0; k < 6; k++) { const L = crowd(m, rng(k * 77 + 5)); assert.equal(L.length, 10); const six = L.slice(0, 6); assert.ok(six.some((l) => l.female) && six.some((l) => !l.female)); assert.ok(new Set(six.map((l) => l.hair || l.hat)).size >= 5); }
+test('sixteen looks for every month, the first six already mixed, cuts fit the people', () => {
+  for (let m = 0; m < 12; m++) for (let k = 0; k < 6; k++) { const L = crowd(m, rng(k * 77 + 5)); assert.equal(L.length, 16); assert.equal(new Set(L.map((l) => JSON.stringify(l))).size, 16, 'no look twice'); const six = L.slice(0, 6); assert.ok(six.some((l) => l.female) && six.some((l) => !l.female)); assert.ok(new Set(six.map((l) => l.hair || l.hat)).size >= 5); }
   const r = rng(4242), tones = new Set(), faces = new Set(); for (const l of ALL()) for (let k = 0; k < 12; k++) { const c = colours(l, r); assert.equal(c.length, 8); assert.equal(c.face.length, 20); assert.ok(c.face.every(Number.isFinite)); for (const [col] of c) assert.match(col, /^#[0-9a-f]{6}$/); tones.add(c[0][0]); faces.add(c.face.map((v) => v.toFixed(1)).join()); if (l.female) assert.equal(c.face[10], 0, 'no beard'); if (l.skin) assert.ok(c.face[10] >= 0); }
   assert.equal(tones.size, 8, 'all tones of skin'); assert.ok(faces.size > ALL().length * 11, 'nobody twice'); for (const y of YOU) assert.equal(y.cols.face.length, 20); assert.equal(faceOf(YOU[0].look, 2, r).length, 20);
 });
@@ -36,4 +37,15 @@ test('eyes jump, lids fall, hands close with effort', () => {
 test('arms swing against the legs, elbows bend forward only, hands stay clear of the body', () => {
   const J = [0, 0, 0], at = (b) => { R.joint(b, J); return [...J]; }; for (const [kind, reach] of [['walk', 0.2], ['run', 0.3]]) { let far = 0; for (let i = 0; i < 32; i++) { const P = R.gait(kind, i / 32); R.fk(P); const hand = at(R.B.handL), foot = at(R.B.footL), other = at(R.B.handR), e = P[R.B.foreL * 3 + 1]; assert.ok(e < 0, 'elbow'); assert.ok(hand[1] > 0.09 && other[1] < -0.09, `${kind}: hand at ${hand[1].toFixed(2)}`); far = Math.max(far, Math.abs(hand[0] - other[0])); if (Math.abs(foot[0]) > 0.25 && kind === 'walk') assert.ok(foot[0] * (hand[0] - 0.05) < 0.02, 'arm and leg of one side go opposite ways'); } assert.ok(far > reach, `${kind}: ${far}`); }
   const P = R.still(3, R.pose()); assert.equal(P.length, R.N * 3 + 5);
+});
+test('from 25 m on somebody is about 600 triangles, with the same height, cloth and bones', () => {
+  for (const l of ALL()) { const m = build(l, { body: 0.075, fine: 0.045, plain: 1 }), t = m.idx.length / 3, name = `${l.top} ${l.hair || l.hat}, far away`; whole(m, name); assert.ok(t > 400 && t < 760, `${name}: ${t} triangles`); const has = new Set(m.mat); for (const k of [MAT.skin, MAT.top, MAT.bottom, MAT.shoe]) assert.ok(has.has(k), `${name}: material ${k}`); if (l.hair && l.hair !== 'bald') assert.ok(has.has(MAT.hair), `${name}: hair`); if (l.hat || l.scarf || l.bag) assert.ok(has.has(MAT.extra), `${name}: hat, scarf or bag`); assert.ok(!has.has(MAT.phone), `${name}: no phone`); }
+});
+test('the sheet of cloth: every layer has folds, no seam at the back, and is quick to paint', () => {
+  const n = 64, d = sheet(n), at = (L, y, x, c) => d[(L * n * n + y * n + x) * 4 + c]; assert.equal(d.length, n * n * 4 * LAYERS); assert.equal(Object.keys(LAYER).length, LAYERS);
+  for (let L = 0; L < LAYERS; L++) { let s = 0, dark = 255, jump = 0, step = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { s += Math.abs(at(L, y, x, 0) - 128) + Math.abs(at(L, y, x, 1) - 128); dark = Math.min(dark, at(L, y, x, 3)); const e = Math.abs(at(L, y, x, 2) - at(L, y, (x + 1) % n, 2)); if (x === n - 1) jump += e / n; else step = Math.max(step, e); } assert.ok(s / n / n > 1.5, `layer ${L} is flat`); assert.ok(dark < 245, `layer ${L} has no shade in its folds`); assert.ok(jump <= step, `layer ${L}: a seam where it closes`); const h = relief(L); assert.ok(Number.isFinite(h(0.5, 0.5)) && Math.abs(h(0.3, 0.4)) < 0.05); }
+});
+test('a wardrobe: sets of colours of one look differ, a winter is mostly dark', () => {
+  const lum = (h) => [1, 3, 5].reduce((s, i, k) => s + parseInt(h.slice(i, i + 2), 16) * [0.25, 0.65, 0.1][k], 0); let dark = 0, all = 0; const r = rng(99); for (const l of crowd(0, rng(3))) { const W = wardrobe(l, 14, r); assert.equal(W.length, 14); assert.ok(new Set(W.map((c) => c.map((q) => q[0]).join())).size === 14, 'no set twice'); for (const c of W) { assert.equal(c.length, 8); assert.match(c.bag[0], /^#[0-9a-f]{6}$/); assert.equal(c.face.length, 20); all++; if (lum(c[2][0]) < 80) dark++; } }
+  assert.ok(dark / all > 0.6, `${dark} of ${all} tops are dark`);
 });
