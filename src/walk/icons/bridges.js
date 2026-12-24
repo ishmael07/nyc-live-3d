@@ -1,7 +1,8 @@
 // The great bridges of the East River as one meets them on foot: towers, trusses, cables, anchorages and the viaducts that carry them over the streets.
 // Their numbers stand in src/city/spans.js. Everything is built in the frame of the bridge (x along it, y across, z up) the first time somebody comes near; far away a light model with the same outline stands in.
 import * as THREE from 'three';
-import { BRIDGES, along, place, tread, keep, LIFT } from '../../city/spans.js';
+import { BRIDGES, along, place, tread, keep, LIFT, necklaces } from '../../city/spans.js';
+import { toLocal } from '../../geo.js';
 import { piecesB, towerB, lampsB } from './brooklyn.js';
 import { piecesQ, towerQ, lampsQ, BENTS_Q } from './queensboro.js';
 import { piecesW, towerW, BENTS_W } from './williamsburg.js';
@@ -157,7 +158,7 @@ const KINDS = { manhattan: { pieces: piecesM, tower: towerM, fold: (b) => b.anch
 
 // ---------------------------------------------------------------- around the walker
 export function createBridges({ low = false } = {}) {
-  const group = new THREE.Group(), WIN = low ? 95 : 175, TOWER = low ? 170 : 520, list = BRIDGES.filter((b) => KINDS[b.key]).map((b) => ({ b, kind: KINDS[b.key], far: new Strip(KINDS[b.key].pieces(b, false), { near: false, low }), near: null, view: null, win: [1, 0], solid: null })), q = [0, 0]; let frame = 0, on = null; group.name = 'bridges'; LIFT.on = true;
+  const group = new THREE.Group(), WIN = low ? 95 : 175, TOWER = low ? 170 : 520, list = BRIDGES.filter((b) => KINDS[b.key]).map((b) => ({ b, kind: KINDS[b.key], far: new Strip(KINDS[b.key].pieces(b, false), { near: false, low }), near: null, view: null, win: [1, 0], solid: null })), q = [0, 0]; let frame = 0, on = null; group.name = 'bridges'; LIFT.on = true; group.add(lamps(necklaces(toLocal), 'lamps of the other great bridges'));
   const stand = (e, m, t = 0) => { place(e.b, t, 0, q); m.position.set(q[0], q[1], 0); m.rotation.z = e.b.turn; group.add(m); return m; };
   const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), m = stops(e.b).map((t) => stand(e, piece(g, low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
   function range(m, [a, b]) { m.geometry.setDrawRange(a, b - a); m.visible = b > a; }

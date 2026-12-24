@@ -78,3 +78,12 @@ export const LIFT = { on: false, at(p) {
 } };
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */
 export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro|George Washington|Verrazz?ano-Narrows|Bronx-Whitestone|Throgs Neck|Robert F\. Kennedy|Triborough|Kosciuszko) Bridge/;
+/** The lamps along the cables of the other suspension bridges of the city, whose shapes stand in landmarks.js: x, y, z in the city, size of the halo, colour, strength (see src/walk/icons/lamps.js). Each: tower, tower, height of the towers above the deck, height of the deck, side spans, cable from the middle, lowest point of the cable. */
+export function necklaces(toLocal) {
+  const N = [], G = (() => { const c = toLocal(-73.9527, 40.85177), d = toLocal(-73.9466, 40.85048), k = hypot(d[0] - c[0], d[1] - c[1]), u = [(d[0] - c[0]) / k, (d[1] - c[1]) / k]; return [[c[0] - u[0] * 548, c[1] - u[1] * 548], [c[0] + u[0] * 519, c[1] + u[1] * 519]]; })();
+  for (const [A, B, H, up, side, o, low] of [[...G, 122, 62, [186, 198], 17, 6], [toLocal(-74.05251, 40.60406), toLocal(-74.03838, 40.60862), 144, 67, [370, 370], 15.8, 6], [toLocal(-73.82793, 40.79921), toLocal(-73.83157, 40.80489), 76, 39, [224, 224], 11.5, 3], [toLocal(-73.79365, 40.80275), toLocal(-73.7936, 40.79781), 68, 42, [169, 169], 14, 3], [toLocal(-73.92795, 40.78131), toLocal(-73.92544, 40.77803), 56, 40, [214, 214], 15, 3]]) {
+    const L = hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, put = (t, q, z, ...c) => N.push(A[0] + ux * t - uy * q, A[1] + uy * t + ux * q, z + up, ...c), at = (t) => (t >= 0 && t <= L ? low + (H - low) * ((2 * t) / L - 1) ** 2 : H * (1 - (t < 0 ? -t / side[0] : (t - L) / side[1])) ** 1.55);
+    const n = Math.round((L + side[0] + side[1]) / 18); for (let i = 1; i < n; i++) { const t = -side[0] + ((L + side[0] + side[1]) * i) / n; for (const e of [-1, 1]) put(t, e * o, at(t) + 1, 1.6, 1, 0.95, 0.86, 3); if (i % 2) put(t, 0, 9, 2, 1, 0.8, 0.55, 2.6); } for (const t of [0, L]) for (const e of [-1, 1]) put(t, e * o, H + 5, 2.4, 1, 0.16, 0.08, 3.4);
+  }
+  return N;
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { city } from './fixtures/street.mjs';
-import { BRIDGES, along, place, tread, keep, LIFT } from '../src/city/spans.js';
+import { BRIDGES, along, place, tread, keep, LIFT, necklaces } from '../src/city/spans.js';
 import { toLngLat, toLocal } from '../src/geo.js';
 
 const get = (key) => BRIDGES.find((b) => b.key === key), SEA = 3, near = (a, b, d, m) => assert.ok(Math.abs(a - b) <= d, `${m}: ${a} instead of ${b}`); // heights count from the street, the published ones from high water
@@ -43,3 +43,4 @@ test('the other great bridges hang as high as published once one is on foot', as
   const { buildLandmarks } = await import('../src/city/landmarks.js'); const L = buildLandmarks(), top = {}; for (const l of L) { const m = l.mesh, at = toLngLat(l.x, l.y), a = Array.isArray(at) ? at : [at.lng, at.lat]; let high = -1e9, foot = 1e9, deck = -1e9; for (let i = 0; i < m.pos.length / 4; i++) { const k = m.own[i * 2] + 32766, z = m.pos[i * 4 + 2] * 0.02; if (k < 0 || k > 3) continue; const h = k % 2 === 0 || z > 0.01 ? z + m.own[i * 2 + 1] / 10 : z; high = Math.max(high, h); if (k === 1) foot = Math.min(foot, h); if (k === 2) deck = Math.max(deck, h); } if (high > 0) { top[a[0].toFixed(4)] = [high, foot, deck]; assert.ok(l.size > 200, 'the box round it is as large as the bridge'); } }
   for (const [at, high, deck] of [['-73.9527', 184, 62], ['-74.0454', 211, 67], ['-73.8298', 115, 39], ['-73.7936', 110, 42], ['-73.9267', 96, 40], ['-73.9288', 87, 27]]) { const q = top[at]; assert.ok(q, at); near(q[0], high + 1.75, 2, `${at}: top of the towers`); near(q[1], 0, 0.01, `${at}: the towers stand on the ground`); if (high !== 87) near(q[2], deck - 0.35, 0.5, `${at}: deck`); }
 });
+test('the lamps of the other bridges hang on their cables', () => { const N = necklaces(toLocal); assert.ok(N.length % 8 === 0 && N.length > 8 * 500 && N.length < 8 * 1400 && N.every(Number.isFinite), `${N.length / 8}`); let top = 0; for (let i = 2; i < N.length; i += 8) { top = Math.max(top, N[i]); assert.ok(N[i] > 38, `${N[i]}`); } near(top, 216, 1, 'the red light on the Verrazzano'); });
