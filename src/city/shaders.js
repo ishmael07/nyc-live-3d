@@ -36,7 +36,7 @@ void main(){
   vec4 w=vec4(mat3(modelMatrix)*position4.xyz+modelMatrix[3].xyz,1.); vFade=modelMatrix[0][3]; vW=w.xyz; vTop=position4.w*modelMatrix[2][2];
   vU=wall*.01; vN=nor.xyz/127.; vH=floor(nor.xy/8.); vC=look.rgb/255.; vC*=vC; float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; vSeed=nor.w; float small=step(128.,look.a); vStyle=look.a-128.*small;
   gl_Position=projectionMatrix*w;
-  float cut=own.x>-32700.?cutAt(own*modelMatrix[0][0]+modelMatrix[3].xy):0.; if(cut>mix(.8,.3,small)) gl_Position=vec4(2.,2.,2.,1.); // the new layer draws this building: every corner to one point outside the picture
+  float cut=own.x>-32700.?cutAt(own*modelMatrix[0][0]+modelMatrix[3].xy):own.x>-32767.5&&uCutK.z>.5?1.:0.; /* -32767: a great bridge, which has a model of its own on foot, near and far */ if(cut>mix(.8,.3,small)) gl_Position=vec4(2.,2.,2.,1.); // the new layer draws this building: every corner to one point outside the picture
 }`;
 
 export const DEPTH_FS = /* glsl */ `void main(){ gl_FragColor=vec4(1.); }`;

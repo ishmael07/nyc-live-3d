@@ -4,6 +4,7 @@ import table from '../../city/icons.json';
 import { setCut } from '../gfx/cut.js';
 import { Mason, material, carver } from './kit.js';
 import { createElevated } from './elevated.js';
+import { createBridges } from './bridges.js';
 import { slice as cutWalls, press, sight } from './slice.js';
 
 const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js') };
@@ -13,7 +14,7 @@ export const modelled = (list = table.list) => list.filter((e) => e.mode === 'mo
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group);
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }), spans = createBridges({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group, spans.group);
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => setTimeout(() => files.delete(f), 12000)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
@@ -36,14 +37,16 @@ export function createIcons({ quality, solids, streets }) {
     /** Is every famous building within r metres there, with walls of its own? */
     known(x, y, r) { for (const e of list) { if (e.model?.none || e.solid || e.broken?.[0]) continue; if (e.box ? Math.hypot(Math.max(e.box[0] - x, 0, x - e.box[2]), Math.max(e.box[1] - y, 0, y - e.box[3])) < r : e.at && Math.hypot(e.at[0] - x, e.at[1] - y) < r + 160) return false; } return true; },
     /** Their walls near a place: lists of ax, ay, bx, by. */
-    around(x, y, r, o = []) { o.length = 0; for (const e of list) if (reach(e, x, y, r)) o.push(e.solid); return o; },
+    around(x, y, r, o = []) { o.length = 0; for (const e of list) if (reach(e, x, y, r)) o.push(e.solid); return spans.around(x, y, r, o); },
     /** Inside the outline of one of them? */
     has(x, y) { for (const e of list) if (e.box && x > e.box[0] && y > e.box[1] && x < e.box[2] && y < e.box[3] && e.model.rings.some((r) => inside(r, x, y))) return true; return false; },
-    collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return hit; },
-    clear(ax, ay, bx, by) { let f = 1; for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
+    collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return spans.collide(p, r) || hit; },
+    /** The paths of the great bridges lead up from the street: see bridges.js. */
+    raise: spans.raise, spans,
+    clear(ax, ay, bx, by) { let f = spans.clear(ax, ay, bx, by); for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
     update(x, y) {
       const now = performance.now(); slice = Math.max(5, Math.min(60, (now - seen) * 0.3)); seen = now; // carving takes up to a third of a frame, so that a slow machine is not made to wait for ever
-      lines.update(x, y); let made = false; for (const e of list) {
+      lines.update(x, y); { const n = spans.walls; spans.update(x, y); if (spans.walls !== n) { api.walls++; streets?.retidy(); } } let made = false; for (const e of list) {
         if (!e.model) { const at = e.at; if (at && Math.hypot(at[0] - x, at[1] - y) > REACH + 400) continue; const L = load(e.file); if (!L) continue; e.model = L.find((m) => m.bin === e.bin); if (!e.model) { e.model = { none: true }; continue; } e.box = box(e.model.rings); }
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
         if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; if (!k) e.solid = null; } continue; } // its walls go with the near model, not before: who comes back meanwhile finds both
@@ -53,8 +56,8 @@ export function createIcons({ quality, solids, streets }) {
     },
     /** Points of interest for lamps and tests: models on screen now. */
     get on() { return list.filter((e) => e.state === 'on').map((e) => ({ bin: e.bin, name: e.name, lod: e.lod, tris: e.tris[e.lod] })); },
-    stats() { const L = list.filter((e) => e.state === 'on'); const el = lines.stats(); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0), elevated: el.triangles, pieces: el.pieces }; },
-    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } lines.dispose(); group.clear(); },
+    stats() { const L = list.filter((e) => e.state === 'on'); const el = lines.stats(); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0), elevated: el.triangles, pieces: el.pieces, bridges: spans.stats() }; },
+    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } lines.dispose(); spans.dispose(); group.clear(); },
   };
   return api;
 }

@@ -11,10 +11,10 @@ const TX = 13, ROWS = 512, table = new Float32Array(TX * ROWS * 4), names = new 
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
 export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15 };
-/** A surface: kind stone, brick, paint, glass or decal. `win` describes window bays: see README of the shader below. Returns its number. */
+/** A surface: kind stone, brick, paint, glass, decal or lace (steel one can see through: `lace` holds [cell width, height, bar, rim | posts every, post, rails every, rail | height of the sheet]). `win` describes window bays: see README of the shader below. Returns its number. */
 export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
-  const t = TONES.tones[o.tone ?? 0], c = lin(o.c ?? null) || t.c[0], c2 = o.c ? [c[0] * 0.8, c[1] * 0.78, c[2] * 0.76] : t.c[1] || c, kind = { stone: 0, brick: 1, paint: 2, glass: 3, decal: 4 }[o.kind || (t.kind === 'brick' ? 'brick' : t.kind === 'stone' ? 'stone' : t.kind === 'none' ? 'stone' : 'paint')];
+  const t = TONES.tones[o.tone ?? 0], c = lin(o.c ?? null) || t.c[0], c2 = o.c ? [c[0] * 0.8, c[1] * 0.78, c[2] * 0.76] : t.c[1] || c, kind = { stone: 0, brick: 1, paint: 2, glass: 3, decal: 4, lace: 5 }[o.kind || (t.kind === 'brick' ? 'brick' : t.kind === 'stone' ? 'stone' : t.kind === 'none' ? 'stone' : 'paint')];
   const joint = lin(o.joint ?? null) || (t.joint?.length ? t.joint : [0.27, 0.24, 0.19]), block = o.block || t.block || [0, 0], w = o.win, f = table, b = id * TX * 4, put = (k, a) => a.forEach((v, i) => (f[b + k * 4 + i] = v));
   const sheet0 = kind > 1 && o.tone == null; // paint and metal without a tone of the city's list: the smooth tile, hardly any relief
   put(0, [...c, kind]); put(1, [...(kind === 1 ? c2 : joint), o.layer ?? (sheet0 ? 4 : t.layer) ?? 3]); put(2, [block[0] || 1e3, block[1] || 1e3, block[0] ? o.jw ?? t.jw ?? 0.005 : 0, o.vary ?? t.vary ?? 0.04]); put(3, [o.relief ?? t.relief ?? (sheet0 ? 0.35 : 1), o.rough ?? t.rough ?? 1, o.soot ?? t.soot ?? 0.35, o.metal ?? (t.kind === 'metal' ? 1 : 0)]);
@@ -24,6 +24,7 @@ export function surface(name, o) {
     put(5, [w.strip || 0, w.d1 || 0, w.n || 1, w.gap || 0]); put(6, [w.y0 ?? 0.8, w.h ?? 1.8, w.d ?? 0.2, w.w ?? 1.2]); put(7, [w.mx || 1, w.my || 1, w.fw ?? 0.06, w.bw ?? 0.04]);
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
   } else put(5, kind === 4 ? [0, ...(o.glow || [0, 0]), 0] : [0, 0, 0, o.rust || 0]); // glow of a picture at night and by day; rust: how much of the paint has gone
+  if (o.lace) for (let i = 0; i < 9; i++) f[b + 24 + i] = o.lace[i] || 0;
   put(12, [...(o.flood || [0, 0, 0]), o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night; band: how dark the wall is beside the windows
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
 }
@@ -315,6 +316,10 @@ float carve(int t, vec2 p, vec2 k){
   return 0.; }
 vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
   float f=min(k.y,k.z), fade=1.-smoothstep(.16,.5,px/f); if(t==0||fade<=0.) return vec3(0.,0.,.7); gPx=px; float e=t>13?max(.004,px*.6):max(f*.018,px*.6), h=carve(t,p,k.yz); vec2 g=vec2(carve(t,p+vec2(e,0.),k.yz),carve(t,p+vec2(0.,e),k.yz))-h; return vec3(-clamp(g/e*k.w,-1.6,1.6)*fade,mix(.7,h,fade)); }
+// steel one can see through: crossed lacing, posts, rails and a rim. A bar thinner than a pixel shows in as many frames as it covers, so ropes and trusses neither flicker nor grow fat far away
+float lace(vec2 p, vec2 fw){ vec4 a=T(6), b=T(7); float o=1., h=T(8).x;
+  if(a.x>0.){ float l=length(a.xy), P=a.x*a.y/l; vec2 s=vec2(p.y*a.x-p.x*a.y,p.y*a.x+p.x*a.y)/l, w=(abs(dFdx(s))+abs(dFdy(s)))*.8; o*=(1.-per(s.x+a.z*.5,P,0.,a.z,w.x))*(1.-per(s.y+a.z*.5,P,0.,a.z,w.y)); }
+  if(b.y>0.) o*=1.-per(p.x+b.y*.5,b.x,0.,b.y,fw.x); if(b.w>0.) o*=1.-per(p.y+b.w*.5,b.z,0.,b.w,fw.y); if(a.w>0.) o*=band(p.y,a.w,h-a.w,fw.y); return 1.-o; }
 float gGl=0.; vec3 gF0=vec3(0.);
 // what a pane mirrors: the sky above a rough skyline that sinks as one looks from higher up, sunlit fronts below it
 vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vWpos.z)); vec3 sky=uHaze.rgb*mix(vec3(1.02,1.02,1.),vec3(.40,.58,.84),smoothstep(0.,.8,e)); float k=1.;
@@ -326,7 +331,7 @@ vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vW
 void main(){
   vec4 k0=T(0),k1=T(1),k2=T(2),k3=T(3),k4=T(4),k5=T(5),kF=T(12); vec3 N=normalize(vN); float sd=float(vS.y)*7.+1.;
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
-  int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz;
+  int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; if(kind==5&&lace(vP,fw)<ignW(gl_FragCoord.xy)*.96+.02) discard;
   // the wall itself
   Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { s=stoneWall(p,k1.w,k0.rgb,k1.rgb,k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
   Pix q=Pix(s.c,s.n,kind>=2?k3.y:s.r,k3.w,s.ao,1.,0.);
@@ -335,7 +340,7 @@ void main(){
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish
     float a=dec.a, tx=max(length(dFdx(vP)),length(dFdy(vP)))*2048.; if(k3.x>5.&&a<mix(.5,ignW(gl_FragCoord.xy)*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
-  if(vB.x>0.&&kind!=4){ // windows: piers in front, spandrels behind them, glass behind those
+  if(vB.x>0.&&kind<4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
     if(kF.w>0.){ float yb=p.y-floor(p.y/H)*H, bb=mix(band(yb,y0-.08,y0+h+.08,fw.y),(h+.16)/H,smoothstep(.3,.9,fw.y/H)); q.c=mix(q.c,q.c*(1.-kF.w),bb); }
