@@ -2,7 +2,7 @@
 import { tileProtocol } from './source.js';
 import { MERC_PER_M } from '../geo.js';
 
-export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>, <a href="https://opendata.cityofnewyork.us" target="_blank">NYC Open Data</a>';
+export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>, <a href="https://opendata.cityofnewyork.us" target="_blank">NYC Open Data</a>, roofs: <a href="https://coast.noaa.gov/digitalcoast/" target="_blank">NYC lidar 2017, NOAA Digital Coast</a>';
 let registered = false;
 /** Call once with the maplibre-gl module before creating the map. */
 export function registerProtocol(maplibregl) { if (!registered) { maplibregl.addProtocol('pmtiles', tileProtocol()); registered = true; } }
