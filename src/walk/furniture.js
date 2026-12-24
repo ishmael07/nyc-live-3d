@@ -64,7 +64,7 @@ export const FURN = {
   /** United States mailbox, opening away from the traffic. */
   mail(l) {
     const k = K().set(0x1f3c78, 0.38, 0.1), n = pick(l, 12, 7, 4), w = 0.25, d = 0.26; k.box(-w, -d, 0.14, w, d, 0.98, 't'); for (const x of [-0.2, 0.2]) for (const y of [-0.21, 0.21]) k.box(x - 0.025, y - 0.025, 0, x + 0.025, y + 0.025, 0.15);
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI, P = (t, s) => [Math.cos(t) * w, s * d, 0.98 + Math.sin(t) * 0.27]; k.quad(P(a, -1), P(a, 1), P(b, 1), P(b, -1)); k.quad([0, d, 0.98], P(b, 1), P(a, 1), [0, d, 0.98]); k.quad([0, -d, 0.98], P(a, -1), P(b, -1), [0, -d, 0.98]); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI, P = (t, s) => [Math.cos(t) * w, s * d, 0.98 + Math.sin(t) * 0.27]; k.quad(P(a, -1), P(a, 1), P(b, 1), P(b, -1)); if (i) { k.quad(P(0, 1), P(b, 1), P(a, 1), P(0, 1)); k.quad(P(0, -1), P(a, -1), P(b, -1), P(0, -1)); } } // the end's fan starts in a corner: a point in the middle of the seam let light through
     if (l < 2) { k.set(0x101f45, 0.5, 0.2).box(-0.262, -0.2, 1.0, -0.22, 0.2, 1.06, '').set(0x9aa3b2, 0.35, 0.7).box(-0.275, -0.14, 1.07, -0.24, 0.14, 1.09, ''); k.set(0xe8e9ea, 0.5); for (const s of [1, -1]) k.box(-0.19, s * 0.262 - 0.001, 0.66, 0.19, s * 0.262 + 0.001, 0.74, ''); k.set(0xb9232c, 0.5); for (const s of [1, -1]) k.box(-0.19, s * 0.262 - 0.001, 0.62, 0.19, s * 0.262 + 0.001, 0.64, ''); } return k.done();
   },
   /** LinkNYC kiosk, 9 ft 6 in; the screens are drawn by props.js. */
