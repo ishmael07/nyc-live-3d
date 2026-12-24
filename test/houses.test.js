@@ -44,3 +44,6 @@ test('nobody walks through a raised porch', () => {
   let n = 0; for (let i = 0; i < 40 && n < 6; i++) { const b = house({ bin: 5000100 + i, room: [3, 3], H: 8.5, rise: 0.6 }), h = plan(b, 0, 0, 46), o = dress(h, h.walls.find((w) => w.main)); if (!o.porch || o.porch.x1 - o.porch.x0 < 6) continue; n++; const c = buildChunk([b], { near: true }).boxes; let wide = 0; for (let k = 0; k < c.length; k += 5) if (c[k + 3] > 6 && c[k + 1] < 20) wide++; assert.ok(wide > 0, `${b.bin}: the porch does not stop you`); }
   assert.ok(n >= 3);
 });
+test('the number of the house hangs beside its door', () => {
+  const m = buildChunk([house({})], { near: true }); assert.ok(m, 'a chunk'); const d = (m.near || m).doors; assert.ok(d?.length, 'a door with a number'); for (const q of d) { for (const k of ['x', 'y', 'z', 'tx', 'ty']) assert.ok(Number.isFinite(q[k]), k); assert.equal(q.text, '12'); }
+});

@@ -62,7 +62,7 @@ export async function createWalk(app) {
     },
     relight() { if (on) { if (walk.inside) view.under(2.5); else view.relight(); } },
     frame(now, t) {
-      if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;
+      if (!on) return; const dt = lastT ? Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
       const street = !ins.state; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
       ins.before(dt, now); const jump = ctl.take('jump') && !hold; if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
@@ -93,7 +93,7 @@ export async function createWalk(app) {
   /** Starts on the nearest sidewalk, looking along the street, as close to `heading` as the street allows. The street is loaded while the map is still on the screen. */
   async function begin(to) {
     const n = ++wish, READY = 'Getting ready to walk'; let free = false; const wanted = () => { const a = away(); free ||= !a; return n === wish && !on && !(a && free); }; app.toast(READY, 60000); // `free`: the photographed city may take a moment to leave
-    let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('Walking')); return; } if (!wanted()) return hush(READY); if (!s) return app.toast(NONE);
+    let s; try { s = await drop(to); } catch { if (wanted()) { app.gaveUp(); app.toast(trouble('Walking')); } return; } if (!wanted()) return hush(READY); if (!s) { app.gaveUp(); return app.toast(NONE); }
     const a = Math.atan2(s.spot.nx, -s.spot.ny), heading = Math.cos(a - to.heading) >= 0 ? a : a + Math.PI, t0 = performance.now(); while (wanted() && !streets.known(s.x, s.y, 30) && performance.now() - t0 < 8000) { streets.update(s.x, s.y); await new Promise((r) => setTimeout(r, 40)); }
     if (!wanted()) return hush(READY); app.dip(() => { hush(READY); if (wanted()) walk.enter({ ...s, heading }); });
   }
@@ -101,8 +101,6 @@ export async function createWalk(app) {
     const n = ++wish, wanted = () => n === wish && on, d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3; let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('The cab')); return; } if (!wanted()) return; if (!s) return app.toast('There is no street there to walk on');
     app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); });
   }
-  // A new version of the site reloads the page (src/update.js): back to the same corner afterwards.
-  const mark = (on2) => { try { if (on2) sessionStorage.setItem('walk-at', JSON.stringify([me.x, me.y, me.yaw].map((v) => +v.toFixed(2)))); else sessionStorage.removeItem('walk-at'); } catch { /* no storage */ } }; addEventListener('pagehide', () => { if (on) mark(true); }); addEventListener('pageshow', (e) => { if (e.persisted) mark(false); });
   ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, water.group, grass.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }

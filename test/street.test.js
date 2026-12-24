@@ -41,3 +41,6 @@ test('a bus that jumps to its place on the route lands on no car', () => {
   for (let k = 0; k < 5; k++) { bus.on = true; at({ x: me.x + 90, y: me.y - 90 - k * 20, h: 1.25 }); W.run(0.1); const o = traffic.cars.find((q) => Math.hypot(q.x - bus.x, q.y - bus.y) > 30 && Math.hypot(q.x - me.x, q.y - me.y) < 150); if (!o) continue; n++; at(o); W.run(0.1); assert.ok(!traffic.cars.some((q) => cut(bus, 12, 2.4, q, q.len, q.w)), 'the place is free'); }
   bus.on = false; assert.ok(n > 2, 'there were cars to land on');
 });
+test('two pictures at the same moment do nobody any harm', () => {
+  W.step(0); W.run(0.2); for (const p of walkers.list) assert.ok(Number.isFinite(p.x + p.y + p.z + p.heading + p.speed)); for (const c of traffic.cars) assert.ok(Number.isFinite(c.x + c.y + c.h + c.v));
+});

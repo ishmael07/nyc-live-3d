@@ -50,3 +50,8 @@ test('a wish that is given up is not carried out, and a slow street is spoken of
   const said = [], me = { x: 0, y: 0, heading: 0, place(x, y) { this.x = x; this.y = y; } }, none = { known: () => false, around: () => [], get: () => null, dry: () => -9, shore: () => null, height: () => 0 }, was = performance.now; let now = 1000; performance.now = () => now;
   try { const A = createArrival({ me, streets: none, app: { dip() {}, toast: (t) => said.push(t) }, root: { prepend() {} } }); A.begin({ x: 5, y: 5, heading: 0 }); assert.ok(A.hold, 'no walking where there is no ground'); for (let i = 0; i < 90; i++) { now += 100; A.frame(0.1); } assert.equal(said.length, 1); assert.match(said[0], /still loading/); A.end(); for (let i = 0; i < 300; i++) { now += 100; A.frame(0.1); } assert.equal(said.length, 1); assert.ok(!A.waiting && !A.hold); } finally { performance.now = was; }
 });
+test('the street runs on milliseconds, the page on seconds: the lights change; nothing but stay.js keeps the corner', async () => {
+  const walk = readFileSync(new URL('../src/walk/index.js', import.meta.url), 'utf8'), { Live } = await import('../src/live/feeds.js'), { light, phase } = await import('../src/walk/signals.js');
+  const code = /ctx\.now = ([^;]+);/.exec(walk)[1], ms = new Function('now', `return ${code}`), page = Live.prototype.now.call({ skew: 0 }); assert.ok(Math.abs(ms(page) - Date.now()) < 5000, 'ctx.now is a time in milliseconds');
+  const seen = new Set(); for (let s = 0; s < 90; s++) seen.add(light(0, phase(0, 0, ms(page + s) / 1000))); assert.ok(seen.size >= 3, 'green, amber and red within one cycle'); assert.ok(!walk.includes('walk-at'));
+});

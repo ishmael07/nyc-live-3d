@@ -18,7 +18,7 @@ vec4 farTone(vec2 p, float winter){ vec2 g=texture2D(uGreen,farAt(p)).rg; float 
 let asked = null;
 /** Loads the two pictures once; resolves with what the main thread reads itself: tree(x, y) 0..1. */
 function maps(base) {
-  return (asked ||= fetch(`${base}water.json`).then((r) => r.json()).then(async (m) => {
+  return (asked ||= fetch(`${base}water.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (m) => {
     const T = new THREE.TextureLoader(), get = (f) => new Promise((ok, no) => T.load(base + f, ok, undefined, no)), [s, g] = await Promise.all([get('water.png'), get('green.png')]), N = g.image.width, c = document.createElement('canvas'); c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g.image, 0, 0); const d = x.getImageData(0, 0, N, N).data, rg = new Uint8Array(N * N * 2); for (let i = 0; i < N * N; i++) { rg[i * 2] = d[i * 4]; rg[i * 2 + 1] = d[i * 4 + 1]; } g.dispose();
     s.flipY = false; s.generateMipmaps = false; s.minFilter = THREE.LinearFilter; s.colorSpace = THREE.NoColorSpace; s.format = THREE.RedFormat; s.needsUpdate = true; // one byte per point
@@ -51,7 +51,7 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
     }` });
   const mesh = new THREE.Mesh(new THREE.RingGeometry(0.01, 12000, 40, 1), mat); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
-  maps(base).then((m) => { if (dead || !m) return; know = m; mesh.visible = true; });
+  const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
   return {
     mesh, get ready() { return !!know; },
     /** Trees beyond the loaded streets, or null while the map is still coming. */

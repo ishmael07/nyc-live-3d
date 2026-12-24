@@ -1,6 +1,6 @@
 // People: your own figure, everybody who walks the sidewalks, and those who sit or stand in stations and vehicles.
 import * as THREE from 'three';
-import Builder from './people.worker.js?worker';
+import { createWork } from '../work.js';
 import * as R from './rig.js';
 import { personMaterial, geometry, crowdOf, boneTexture, colourTexture, WIDTH } from './skin.js';
 import { crowd, colours, YOU } from './cast.js';
@@ -29,7 +29,7 @@ const LIVE = 16, ROW = WIDTH * 4; // the last rows belong to the people closest 
 function bake() { const d = new Float32Array((rows + LIVE) * ROW), P = R.pose(); for (const [k, n, f, whole] of KINDS) for (let i = 0; i < n; i++) { const at = (T[k].at + i) * WIDTH * 4; if (whole) f(i / n, P, d, at); else { f(i / n, P); R.solve(P, d, at, true); } } return boneTexture(rows + LIVE, d); }
 
 export function createPeople({ streets, me, quality, view, traffic, prefs, env, stand, tunnel, vehicles, inside }) {
-  const low = quality === 'low', group = new THREE.Group(), worker = new Builder(), wait = new Map(); let id = 0; worker.onmessage = ({ data }) => { wait.get(data.id)?.(data.m); wait.delete(data.id); };
+  const low = quality === 'low', group = new THREE.Group(), worker = createWork(() => new Worker(new URL('./people.worker.js', import.meta.url), { type: 'module' })), wait = new Map(); let id = 0; worker.onmessage = ({ data }) => { wait.get(data.id)?.(data.m); wait.delete(data.id); };
   const build = (look, size) => new Promise((ok) => { wait.set(++id, ok); worker.postMessage({ id, look, size }); }), M = new THREE.Matrix4(), rnd = rng((Date.now() % 1e9) + 7);
   // ---------------------------------------------------------------- you
   const bones = boneTexture(1), own = { mesh: null, look: -1, h: 1, move: createMotion({ seed: 0.4 }), frame: null }, car = { P: null, x: 0, y: 0, h: 0, v: 0, a: 0, b: 0 }, body = {}, strideW = R.stride('walk'), strideR = R.stride('run'); let ownMat = null;

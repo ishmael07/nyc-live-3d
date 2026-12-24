@@ -29,7 +29,9 @@ export const PARK = {
 /** The three levels, the nearest first; plain: the phone starts with the middle one. */
 export const parkLevels = (name, plain) => (plain ? [1, 2, 2] : [0, 1, 2]).map((l) => PARK[name](l));
 
-/** Round obstacles along the foot of the rocks in a piece of ground: [x, y, radius, ...] in metres of the chunk. pos, kind: attributes of its mesh. */
-export function rockPosts(pos, kind) {
-  const out = [], seen = new Set(); for (let i = kind.length - 1; i >= 0 && kind[i] === 9; i--) { const z = pos[i * 3 + 2]; if (z < 0.62 || z > 1.5) continue; const x = pos[i * 3], y = pos[i * 3 + 1], k = Math.round(x / 0.9) * 512 + Math.round(y / 0.9); if (seen.has(k)) continue; seen.add(k); out.push(x, y, 0.55); } return out;
+/** Round obstacles along the foot of the rocks in a piece of ground: [x, y, radius, ...] in metres of the chunk. They stand where the rock is knee-high, on every edge of the mesh that
+ *  passes this height, so that the ring has no gap however steep the flank is. pos, kind, idx: attributes and index of its mesh; kind 9 is rock. */
+export function rockPosts(pos, kind, idx, z = 0.62) {
+  const out = [], seen = new Set(), edge = (a, b) => { const p = pos[a * 3 + 2] - z, q = pos[b * 3 + 2] - z; if (p > 0 === q > 0) return; const f = p / (p - q), x = pos[a * 3] + (pos[b * 3] - pos[a * 3]) * f, y = pos[a * 3 + 1] + (pos[b * 3 + 1] - pos[a * 3 + 1]) * f, k = Math.round(x / 0.6) * 1024 + Math.round(y / 0.6); if (seen.has(k)) return; seen.add(k); out.push(x, y, 0.55); };
+  for (let i = 0; i < idx.length; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (kind[a] !== 9 || kind[b] !== 9 || kind[c] !== 9) continue; edge(a, b); edge(b, c); edge(c, a); } return out;
 }
