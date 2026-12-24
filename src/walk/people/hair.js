@@ -101,7 +101,7 @@ function beards(O, H, share, r, only) {
     const a = (r() * 2 - 1) * 1.72, z = -12 - 112 * r(), q = r(); let d = 60; const c = cos(a), s = sin(a), cx = 14; for (let k = 0; k < 8; k++) d -= H0(cx + c * d, s * d, z) * 0.9; const x = cx + c * d, y = s * d, ay = abs(y); if (d < 20 || x < 3 + 6 * hash(i, 3, 1) + 0.42 * max(0, -52 - z)) continue;
     const tache = z > -64 && z < -52 && ay < 27 && x > 60, mouth = hypot(ay / 28.5, (z + 74) / 13.5) < 1, chin = z < -82 || (z < -88 && ay < 30), cheek = z < BL(ay, x) && (ay > 28 || chin) && z > -116 - 8 * hash(i, 5, 2); if (mouth || (!tache && !cheek)) continue; const [N] = slope(H0, [x, y, z]); if (N[2] < -0.93) continue;
     const long = !tache && r() < 0.42, l = tache ? 9 : long ? 13 + 13 * r() * ss(-50, -100, z) : 5.5 + 2 * r(), w = tache ? [0.1, y > 0 ? 0.8 : -0.8, -0.55] : [0.16, -y * 0.004, -1], g = dot(w, N), D = unit([w[0] - N[0] * g + N[0] * 0.35, w[1] - N[1] * g + N[1] * 0.35, w[2] - N[2] * g + N[2] * 0.35]), P = [], K = long ? 4 : 2; for (let k = 0; k <= K; k++) { const t = k / K; P.push([x + D[0] * l * t - N[0] * (0.4 + l * 0.14 * t * t), y + D[1] * l * t - N[1] * (0.4 + l * 0.14 * t * t), z + D[2] * l * t - N[2] * (0.4 + l * 0.14 * t * t)]); }
-    O.add(P, P.map(() => N), (long ? 5.5 : 4.2) * wide, q, 5, { worn: tache ? 3 : long ? 2 : 1, ao0: 0.5, ao1: long ? 0.95 : 0.8, taper: 0.6, roll: (r() - 0.5) * 0.8 });
+    O.add(P, P.map(() => N), (long ? 5.5 : 4.2) * wide, q, Math.round(5 * wide), { worn: tache ? 3 : long ? 2 : 1, ao0: 0.5, ao1: long ? 0.95 : 0.8, taper: 0.6, roll: (r() - 0.5) * 0.8 });
   } void only;
 }
 /** Plaits: ropes of three strands. 1: close to the skull from the forehead to the nape, 2: many thin ones that hang to the shoulders. */
