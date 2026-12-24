@@ -5,7 +5,7 @@ const IRON = [0x171b19, 0.55, 0.35], WOOD = [0x54493d, 0x4a3f35, 0x5c5144, 0x504
 export const PARK = {
   /** Looks along +x; 2.36 m wide, so that a row of them has no gaps. */
   bench(l) {
-    const k = new Kit(), Y = l < 2 ? [-1.14, -0.39, 0.39, 1.14] : [-1.14, 1.14], slat = (i, x0, z0, x1, z1, t) => { k.set(WOOD[i & 3], 0.82); if (l > 1) k.col.multiplyScalar(0.62); /* the gaps between the slats */ const dx = x1 - x0, dz = z1 - z0, q = Math.hypot(dx, dz), nx = (-dz / q) * t, nz = (dx / q) * t, a = [x0, z0], b = [x1, z1], c = [x1 + nx, z1 + nz], d = [x0 + nx, z0 + nz], y0 = -1.175, y1 = 1.175; for (const [p, r] of l < 2 ? [[a, b], [b, c], [c, d], [d, a]] : [[c, d], [a, b]]) k.quad([p[0], y0, p[1]], [p[0], y1, p[1]], [r[0], y1, r[1]], [r[0], y0, r[1]]); if (!l) for (const y of [y0, y1]) { const P = y < 0 ? [a, b, c, d] : [d, c, b, a]; k.quad(...P.map((p) => [p[0], y, p[1]])); } };
+    const k = new Kit(), Y = l < 2 ? [-1.14, -0.34, 0.34, 1.14] : [-1.14, 1.14], slat = (i, x0, z0, x1, z1, t) => { k.set(WOOD[i & 3], 0.82); if (l > 1) k.col.multiplyScalar(0.62); /* the gaps between the slats */ const dx = x1 - x0, dz = z1 - z0, q = Math.hypot(dx, dz), nx = (-dz / q) * t, nz = (dx / q) * t, a = [x0, z0], b = [x1, z1], c = [x1 + nx, z1 + nz], d = [x0 + nx, z0 + nz], y0 = -1.175, y1 = 1.175; for (const [p, r] of l < 2 ? [[a, b], [b, c], [c, d], [d, a]] : [[c, d], [a, b]]) k.quad([p[0], y0, p[1]], [p[0], y1, p[1]], [r[0], y1, r[1]], [r[0], y0, r[1]]); if (!l) for (const y of [y0, y1]) { const P = y < 0 ? [a, b, c, d] : [d, c, b, a]; k.quad(...P.map((p) => [p[0], y, p[1]])); } };
     const seat = l < 2 ? 5 : 1, back = l < 2 ? 4 : 1; for (let i = 0; i < seat; i++) { const w = 0.46 / seat, x = -0.17 + i * w; slat(i, x, 0.405 + i * 0.4 * w * 0.12, x + w * 0.86, 0.405 + (i + 1) * 0.4 * w * 0.12, 0.034); } // front edge a little higher
     for (let i = 0; i < back; i++) { const h = 0.40 / back, z = 0.50 + i * h; slat(i + 1, -0.215 - (z - 0.5) * 0.22, z, -0.215 - (z + h * 0.84 - 0.5) * 0.22, z + h * 0.84, 0.032); }
     k.set(...IRON); for (const y of Y) {
@@ -26,7 +26,8 @@ export const PARK = {
     k.turn(l < 2 ? [[0.17, 3.735], [0.175, 3.76], [0.13, 3.82], [0.06, 3.86], [0.025, 3.875], [0.03, 3.92], [0, 3.98]] : [[0.17, 3.74], [0, 3.92]], s); return k.done();
   },
 };
-export const parkLevels = (name) => [0, 1, 2].map((l) => PARK[name](l));
+/** The three levels, the nearest first; plain: the phone starts with the middle one. */
+export const parkLevels = (name, plain) => (plain ? [1, 2, 2] : [0, 1, 2]).map((l) => PARK[name](l));
 
 /** Round obstacles along the foot of the rocks in a piece of ground: [x, y, radius, ...] in metres of the chunk. pos, kind: attributes of its mesh. */
 export function rockPosts(pos, kind) {
