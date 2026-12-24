@@ -22,9 +22,11 @@ vec3 room(vec2 g, vec2 cell, vec3 d, float seed, out float w){
   float k=.55; if(t==s.y){ c=d.y>0.?vec3(.72):vec3(.3,.22,.15); k=d.y>0.?.5:.8; } if(t==s.z){ k=.5; vec2 q=floor(h.xy*vec2(1.1,1.4)+seed*9.); float f=hash2(q); if(h.y<1.5) c=mix(c,vec3(.12,.1,.09)+f*.25,step(.45,f)); }
   w=k*(1./(1.+h.z*h.z*.22))*smoothstep(0.,.25,min(min(h.x,cell.x-h.x)+.15,min(h.y,cell.y-h.y)+.15)); return c; }
 #ifndef CHEAP
+// Lit floors stand together, so a tower never fades to an even glow: blocks of rooms that stay about two pixels high at any distance, on average 1. f = pixel in cells
+float clumps(vec2 id, float seed, vec2 f){ float l=log2(max(max(f.y*2.2,f.x*.55),1.)), s=exp2(floor(l)); vec2 q=id/vec2(4.,1.)/s; float a=nlh(floor(q)+vec2(seed*31.,s)+.5), b=nlh(floor(q*.5)+vec2(seed*31.,s*2.)+.5); a=mix(a,b,fract(l)); return a*a*a*a*4.2+.12; }
 // The lamps of an office house for a pixel that may cover many windows: single ones close by, then groups of rooms, then whole floors as fine lines, at last the glow of the house. k = how far each step has taken over. x how bright, y tone
-vec2 offices(vec2 id, float seed, float share, vec3 k){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), w=3.+floor(nlh(vec2(f,9.1))*6.), all=step(a,share*.28), some=(1.-all)*step(nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)),share*.55); vec2 b=burns(id,seed,share); // the same dice as in burns()
-  float group=all*.80+some*.52+(1.-all-some)*share*.05, fl=all*.80+(1.-all)*share*.32, t=nlh(vec2(seed*61.,7.)), whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)));
+vec2 offices(vec2 id, float seed, float share, vec3 k, vec2 px){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), w=3.+floor(nlh(vec2(f,9.1))*6.), all=step(a,share*.28), some=(1.-all)*step(nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)),share*.55); vec2 b=burns(id,seed,share); // the same dice as in burns()
+  float group=all*.80+some*.52+(1.-all-some)*share*.05, fl=all*.80+(1.-all)*share*.32, t=nlh(vec2(seed*61.,7.)), whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)))*clumps(id,seed,px);
   return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(b.y,t*t*.95,.6+.35*max(k.y,k.z))); }
 #endif
 void main(){
@@ -79,8 +81,8 @@ void main(){
     vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
     float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=.08+.42*own*own; vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
 #ifndef CHEAP
-    if(office<.5){ float p=.13+.24*own; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5))),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
-    if(office>.5){ vec2 bn=offices(id,fract(vSeed*.0137),share,ks);
+    if(office<.5){ float p=.13+.24*own; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
+    if(office>.5){ vec2 bn=offices(id,fract(vSeed*.0137),share,ks,vec2(fu,fv));
 #else
     if(office>.5){ vec2 bn=burns(id,fract(vSeed*.0137),share);
 #endif
