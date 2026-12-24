@@ -3,8 +3,8 @@ import { dataUrl } from '../city/source.js';
 import { toLocal } from '../geo.js';
 const D2R = Math.PI / 180;
 export class Buses {
-  constructor(json, base) { this.routes = json.routes; this.order = json.order; this.map = new Map(); this.base = base; this.shapes = new Map(); }
-  clear() { this.map.clear(); }
+  constructor(json, base) { this.routes = json.routes; this.order = json.order; this.map = new Map(); this.list = []; /* the same buses in a row: to go through them in every picture without leaving garbage behind */ this.base = base; this.shapes = new Map(); }
+  clear() { this.map.clear(); this.list.length = 0; }
   route(id) { return this.routes[id] || { n: id, l: '', d: '', c: '#1d59b3', t: '#ffffff' }; }
   file(id) { return `${this.base}data/bus/${id.replace('+', '_SBS')}.json`; }
   loadShape(id) {
@@ -27,7 +27,7 @@ export class Buses {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, ft: v.ts || ts, speed: 0 }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
@@ -37,7 +37,7 @@ export class Buses {
       if (v.bearing != null) b.fh = v.bearing * D2R;
       if (!b.init) { b.h = b.hr = b.fh || 0; b.init = true; }
     }
-    for (const id of this.map.keys()) if (!seen.has(id)) this.map.delete(id);
+    for (const id of this.map.keys()) if (!seen.has(id)) this.map.delete(id); this.list.length = 0; for (const b of this.map.values()) this.list.push(b);
   }
   snap(b, list) {
     let best = null, bd = 32 * 32;
