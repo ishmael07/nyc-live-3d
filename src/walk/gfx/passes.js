@@ -22,9 +22,10 @@ void main(){ vec3 P=at(vUv); float z=-P.z; if(z>380.){ gl_FragColor=pack(1.,1.,4
 export const BLURA = /* glsl */ `uniform sampler2D t; float dz(vec4 c){ return (c.b+c.a/255.)*400.; } void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c), w=1.; vec2 s=c.rg; for(int i=0;i<25;i++){ ivec2 o=ivec2(i%5-2,i/5-2); if(o==ivec2(0)) continue; vec4 q=texelFetch(t,clamp(p+o,ivec2(0),m),0); float k=max(0.,1.-abs(dz(q)-z)/(.05+z*.02)); s+=q.rg*k; w+=k; } gl_FragColor=vec4(s/w,c.ba); }`;
 /** What puddles, wet asphalt and polished floors mirror, as far as it is in the picture. */
 export const SSR = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tG, tC; uniform vec4 uK, uS; uniform mat3 uV; ${IGN} ${OCT}
-void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.42) return; float z=textureLod(t,vUv,0.).r; if(z>160.) return; vec3 P=vec3((vUv*2.-1.)*uK.zw*z,-z), N=uV*octD(g.rg), V=normalize(P), R=reflect(V,N); if(R.z>.25) return;
+void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.5) return; float z=textureLod(t,vUv,0.).r; if(z>160.) return; vec3 P=vec3((vUv*2.-1.)*uK.zw*z,-z), N=uV*octD(g.rg), V=normalize(P); vec3 up=uV*vec3(0.,0.,1.); N=normalize(N+(V-up*dot(V,up))*(ign(gl_FragCoord.xy+37.,uS.z)-.5)*g.b*.55); vec3 R=reflect(V,N); if(R.z>.25) return; // a rough wet street smears lights towards the eye: another tilt in every frame, the past frames add them up
+
   float n=ign(gl_FragCoord.xy,uS.z), st=max(.12,z*.035), l=st*(n+.2), last=0.; for(int i=0;i<SS;i++){ vec3 q=P+N*.02*z*.1+R*l; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(q.z>-.1||c.x<0.||c.y<0.||c.x>1.||c.y>1.) return; float d=textureLod(t,c,0.).r, e=-q.z-d;
-    if(e>0.&&e<st*3.+d*.05&&d<1e4){ float a=last,b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 w=P+R*m; vec2 y=w.xy/(uK.zw*-w.z)*.5+.5; if(-w.z>textureLod(t,y,0.).r) b=m; else a=m; } vec3 w=P+R*b; c=w.xy/(uK.zw*-w.z)*.5+.5; vec2 m=smoothstep(0.,.08,min(c,1.-c)); gl_FragColor=vec4(min(texture2D(tC,c).rgb,vec3(20.)),m.x*m.y*smoothstep(.42,.25,g.b)*(1.-float(i)/float(SS)*.5)); return; }
+    if(e>0.&&e<st*3.+d*.05&&d<1e4){ float a=last,b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 w=P+R*m; vec2 y=w.xy/(uK.zw*-w.z)*.5+.5; if(-w.z>textureLod(t,y,0.).r) b=m; else a=m; } vec3 w=P+R*b; c=w.xy/(uK.zw*-w.z)*.5+.5; vec2 m=smoothstep(0.,.08,min(c,1.-c)); gl_FragColor=vec4(min(texture2D(tC,c).rgb,vec3(20.)),m.x*m.y*smoothstep(.5,.3,g.b)*(1.-float(i)/float(SS)*.5)); return; }
     last=l; st*=1.22; l+=st; } }`;
 /** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on. */
 export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; ${OCT} ${GLSL_SKY}
@@ -35,7 +36,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float d=texture2D(tDepth,vUv).r; vec2 q=v
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
   col*=ind*a3+(1.-ind)*ac.y;
 #ifdef MIRROR
-  if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.42){ vec4 s=texture2D(tS,vUv); if(s.a>0.){ vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb)*s.a*g.a*ao,col*.35); } } }
+  if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.5){ vec4 s=texture2D(tS,vUv); if(s.a>0.){ vec3 p=uEye+D*z, R=reflect(normalize(D),octD(g.rg)), e=R; if(uFog.z>.5){ vec3 dd=p-uEnvP.xyz; float r=max(length(dd.xy)*1.25,34.), b=dot(dd,R), c1=dot(dd,dd)-r*r, tt=-b+sqrt(max(b*b-c1,0.)); e=dd+R*tt; } col=max(col+(s.rgb-textureLod(uEnvC,e,sqrt(g.b)*uEnvP.w).rgb)*s.a*g.a*ao,col*.35); } } }
 #endif
 #endif
   if(uFog.z>.5){ float L=length(D)*z, t=max(0.,(L-uFog.x)*uFog.y); vec3 v=normalize(D); col=mix(col,skyAt(normalize(vec3(v.xy,max(v.z,.02)+.02))),1.-exp(-t*sqrt(t)-t*.35)); }

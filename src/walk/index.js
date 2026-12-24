@@ -73,7 +73,7 @@ export async function createWalk(app) {
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
   const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards);
   // finding the way: minimap, directions, phone
-  const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
+  const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); parts.push(weather);
   const seat = [new THREE.Matrix4(), new THREE.Matrix4()], carry = new THREE.Matrix4(); let aboard = null;
   function carried() { const S = ins.state, on2 = S && (S.kind === 'car' || S.kind === 'bus') ? S.tr || S.b : null; view.ride = !!on2; if (!on2) { aboard = null; view.carry = null; return; } const P = S.P; seat[0].makeRotationZ(P.h).setPosition(P.x, P.y, P.z || 0); view.carry = aboard === on2 ? carry.copy(seat[0]).invert().premultiply(seat[1]) : null; aboard = on2; seat[1].copy(seat[0]); }
   let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here
