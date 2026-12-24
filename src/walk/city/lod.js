@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { KIND, compile } from './parts.js';
 const { max, min, hypot, sqrt } = Math;
 // how far (share of the full radius) the rich form of a part is worth its triangles
-const CLOSE = { fe: 0.5, feLast: 0.5, gooseneck: 0.6, balcony: 0.6, rail: 0.7, fence: 0.7, bracket: 0.65, voussoir: 0.5, arch: 0.6, hood: 0.6, planter: 0.6, ac: 0.75, column: 0.5, jack: 0.6, slab: 0.65, door1: 0.7, door2: 0.7, portal: 0.7, awning: 0.8, lantern: 0.7, goose: 0.7 }, close = KIND.map((k) => CLOSE[k.name] ?? (/^win/.test(k.name) ? 0.72 : 0.9));
+const CLOSE = { fe: 0.5, feLast: 0.5, gooseneck: 0.6, balcony: 0.6, rail: 0.7, fence: 0.7, bracket: 0.65, voussoir: 0.5, arch: 0.6, hood: 0.6, planter: 0.6, ac: 0.75, column: 0.5, jack: 0.6, slab: 0.65, door1: 0.7, door2: 0.7, portal: 0.7, awning: 0.8, lantern: 0.7, goose: 0.7, shutter: 0.6, baluster: 0.6, gateHome: 0.7, attic: 0.7, post: 0.7, bin: 0.7 }, close = KIND.map((k) => CLOSE[k.name] ?? (/^win/.test(k.name) ? 0.72 : 0.9));
 // and how far (share of the whole reach) small things are drawn at all
-const FAR = { slab: 0.75, dentil: 0.6, jack: 0.75, voussoir: 0.75, ac: 0.75, sleeve: 0.5, intercom: 0.4, pipe: 0.5, hatch: 0.5, planter: 0.7, goose: 0.6, gooseneck: 0.75, bracket: 0.8, hood: 0.85, grille: 0.8, bar: 0.9 }, last = KIND.map((k) => FAR[k.name] ?? 1);
+const FAR = { slab: 0.75, dentil: 0.6, jack: 0.75, voussoir: 0.75, ac: 0.75, sleeve: 0.5, intercom: 0.4, pipe: 0.5, hatch: 0.5, planter: 0.7, goose: 0.6, gooseneck: 0.75, bracket: 0.8, hood: 0.85, grille: 0.8, bar: 0.9, shutter: 0.9, baluster: 0.8, bin: 0.6 }, last = KIND.map((k) => FAR[k.name] ?? 1);
 /** For meshes that only throw shadows: the picture leaves them out, the shadow maps draw them with their own depth material. */
 export const ghost = () => new THREE.MeshBasicMaterial({ visible: false });
 /** Distance from the ray through the eye towards the sun to a point (x, y, z from the eye): what is far from it cannot shade anything near. */
@@ -23,9 +23,11 @@ export function createParts({ mats, low, group }) {
     const m = new THREE.Mesh(g, seen ? mats.part[lod] : none); m.frustumCulled = false; m.visible = false; m.castShadow = cast > 0; m.customDepthMaterial = mats.partDark[lod]; m.userData.cast = cast; m.name = `${k.name}${lod}${seen ? '' : ' shadow'}`; group.add(m); bytes += c.pos.byteLength * 4 + c.nor.byteLength + c.idx.byteLength; const h = { m, g, tris: c.tris, cap: 0, n: 0, buf: null, a: null }; all.push(h); return h;
   }
   for (const k of KIND) for (const lod of [0, 1]) {
+    if (lod && /^win[1-9]$/.test(k.name)) { herds.push(herds[1]); continue; } // from afar all windows have the same shape: one draw for the lot
     const c = compile(k, lod); if (!c) { herds.push(null); continue; } const h = herd(k, c, lod, !low && lod ? k.cast & 4 : 0, true), wide = k.cast & (low ? 6 : 2);
     h.s0 = k.cast & 1 && (!lod || k.cast & 4) ? herd(k, c, lod, 1, false) : null; h.s1 = wide ? herd(k, c, lod, wide, false) : null; herds.push(h);
   }
+  if (!/^win0$/.test(KIND[0].name)) throw Error('windows come first');
   const room = (h, n) => { if (n <= h.cap) return; const cap = max(16, n, Math.ceil(h.cap * 1.5)), a = new Float32Array(cap * 16); if (h.a) a.set(h.a); h.cap = cap; h.a = a; h.buf = new THREE.InstancedInterleavedBuffer(a, 16); h.buf.setUsage(THREE.DynamicDrawUsage); h.g.dispose(); ['iA', 'iB', 'iC', 'iD'].forEach((s, i) => h.g.setAttribute(s, new THREE.InterleavedBufferAttribute(h.buf, 4, i * 4))); };
   const put = (h, I, from, q, dx, dy, row, plain) => { room(h, h.n + q); const a = h.a; a.set(I.subarray(from * 16, (from + q) * 16), h.n * 16); for (let i = h.n; i < h.n + q; i++) { a[i * 16] += dx; a[i * 16 + 1] += dy; a[i * 16 + 10] += row; a[i * 16 + 15] = plain; } h.n += q; };
   return {
@@ -43,7 +45,7 @@ export function createParts({ mats, low, group }) {
       } }
       for (const h of all) { h.m.visible = h.n > 0; h.g.instanceCount = h.n; if (h.n) { h.buf.clearUpdateRanges(); h.buf.addUpdateRange(0, h.n * 16); h.buf.needsUpdate = true; } } return n;
     },
-    count() { let t = 0, d = 0, n = 0; for (const h of herds) if (h?.n) { t += h.n * h.tris; d++; n += h.n; } return { triangles: t, draws: d, instances: n }; },
+    count() { let t = 0, d = 0, n = 0; for (const h of new Set(herds)) if (h?.n) { t += h.n * h.tris; d++; n += h.n; } return { triangles: t, draws: d, instances: n }; },
     dispose() { for (const h of all) { h.g.dispose(); h.m.removeFromParent(); } none.dispose(); },
   };
 }

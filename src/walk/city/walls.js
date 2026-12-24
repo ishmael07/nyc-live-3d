@@ -1,7 +1,8 @@
 // From the record of one house to its walls: straight runs of the footprint, how high each piece goes, and the wall itself with real openings cut out.
-import { DIM, TYPES, rnd, storeys, layout } from './grammar.js';
+import { DIM, TYPES, rnd, storeys, layout, columns, ironW } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { turner } from './solids.js';
+import { SMALL as COTTAGE, pitched, wishes, porch, driveway } from './cottage.js';
 const { max, min, abs, hypot, round, floor } = Math;
 
 /** Growing typed arrays: a chunk has up to a few hundred thousand numbers. The store is kept for the next chunk, only the finished part is copied out. */
@@ -15,8 +16,8 @@ export class Buf {
   p6(i) { if (this.n + 6 > this.a.length) this.room(6); const a = this.a, n = this.n; a[n] = i; a[n + 1] = i + 1; a[n + 2] = i + 2; a[n + 3] = i; a[n + 4] = i + 2; a[n + 5] = i + 3; this.n = n + 6; }
   done(T = this.a.constructor) { STORE[this.key] = this.a; const o = new T(this.n); o.set(this.a.subarray(0, this.n)); return o; }
 }
-/** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
-export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, curtain: 64, keep: 128, door: 256, cornice: 4096, lit: 8192 };
+/** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; dense = a side with a window in every column; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
+export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, dense: 64, keep: 128, door: 256, cornice: 4096, lit: 8192 };
 
 const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
@@ -63,10 +64,15 @@ const SMALL = (b, area) => (b.H < 4.6 && area < 70 ? 'GAR' : b.use === 7 ? 'CHU'
 const areaOf = (r) => { let a = 0; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return a / 2; };
 /** Records count storeys up to the top of the main mass: that is the level which gives the most usual storey height. */
 const main = (type, lev, n, g) => { if (n < 2 || lev.length < 2) return lev[lev.length - 1]; let best = lev[0], e = 1e9; for (const z of lev) { const d = abs(Math.log(max(0.5, (z - g) / (n - 1)) / DIM[type].t)); if (d < e - 0.01) { e = d; best = z; } } return best; };
+/** Which sides of a house have windows. A wall over a lower neighbour is a party wall without any for old row houses, but estates, apartment houses and offices have theirs there too: share of houses of a type that do. */
+const OVER = { HSP: 1, GLS: 1, INT: 0.85, PMO: 0.8, NYB: 0.8, WBA: 0.85, PWT: 0.8, PWA: 0.75, SET: 0.75, LIM: 0.65, LFB: 0.7, SCH: 0.9, LFT: 0.4, TNL: 0.45, TOL: 0.15, CIV: 0.3, FRM: 0.6, BRH: 0.35, INF: 0.3, GAR: 0.15, CHU: 0.4 }, ROUND = /HSP|WBA|NYB|SCH|INT|GLS|PMO/, REAR = /PWA|PWT|SET|LIM|LFB|TNL/;
+const faceOf = (type, w, main, over) => { if (w.kind === 3) return 'street'; if (w.kind === 1 || (w.kind === 2 && !over)) return null; if (ROUND.test(type)) return 'round'; return REAR.test(type) || (main && w.kind === 0 && w.tx * main.tx + w.ty * main.ty < -0.7) ? 'rear' : 'side'; };
+const IRON = new Set([18, 19, 31]); // colours of painted cast iron
+const NEAR_TOP = 13; // higher up a wall over a neighbour's roof is always drawn flat
 /** Everything about a house that does not depend on how near it is. Coordinates stay in metres from the tile's corner, moved by (ox, oy). */
-export function plan(b, ox, oy, zCut) {
-  const rings = b.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), area = areaOf(rings[0]), type = TYPES[b.type] && b.type ? TYPES[b.type] : SMALL(b, area), A = DIM[type], R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
-  const shop = (b.flags & 1) > 0 || b.shops > 0, stoop = b.rise > 0.25 && (b.flags & 32) > 0 || (b.rise > 0.7 && /CHU|CIV|SCH/.test(type)), up = max(0, b.rise || (A.plinth ?? 0)), mass = main(type, lev, max(1, b.floors), shop ? A.shopH || 4 : b.g || A.g), q = storeys(type, mass, max(1, b.floors), shop && type !== 'HSP', shop ? 0 : up, b.g), walls = [], link = []; let e = 0;
+export function plan(b0, ox, oy, zCut) {
+  const rings = b0.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), area = areaOf(rings[0]), type = TYPES[b0.type] && b0.type ? TYPES[b0.type] : SMALL(b0, area), b = pitched(b0, type, area), A = DIM[type], R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
+  const shop = type !== 'HSP' && (b.estate ? b.names.length > 0 : (b.flags & 1) > 0 || b.shops > 0), stoop = b.rise > 0.25 && (b.flags & 32) > 0 || (b.rise > 0.7 && /CHU|CIV|SCH/.test(type)), up = COTTAGE.test(type) ? min(max(0, b.rise || (A.plinth ?? 0)), max(0.3, b.H - (max(1, b.floors) - 1) * 2.4 - 2.4)) : max(0, b.rise || (A.plinth ?? 0)), mass = main(type, lev, max(1, b.floors), shop ? A.shopH || 4 : b.g || A.g), q = storeys(type, mass, max(1, b.floors), shop && type !== 'HSP', shop ? 0 : up, b.g), walls = [], link = []; let e = 0;
   rings.forEach((r, ri) => { // straight runs: neighbours of one kind that hardly bend count as one wall
     const n = r.length / 2, P = (i) => [r[((i + n) % n) * 2], r[((i + n) % n) * 2 + 1]], dir = (i) => { const a = P(i), c = P(i + 1); return Math.atan2(c[1] - a[1], c[0] - a[0]); }, kind = (i) => b.kinds[e + ((i + n) % n)], low = (i) => b.lows[e + ((i + n) % n)], bend = (i) => { const d = dir(i) - dir(i - 1); return abs(Math.atan2(Math.sin(d), Math.cos(d))); }; let s = 0; while (s < n && bend(s) < 0.06 && kind(s) === kind(s - 1)) s++; if (s === n) s = 0;
     for (let i = s; i < s + n;) { let j = i + 1; const a = P(i); while (j < s + n && kind(j) === kind(i) && abs(low(j) - low(i)) < 0.6) { const c = P(j + 1), l = hypot(c[0] - a[0], c[1] - a[1]); let ok = l > 0.1; for (let k = i + 1; k <= j && ok; k++) { const p = P(k); if (abs((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / l > 0.07) ok = false; } if (!ok) break; j++; }
@@ -76,34 +82,38 @@ export function plan(b, ox, oy, zCut) {
   for (const w of walls) { // pieces of one height
     const cut = [0, w.L]; for (const [a, c] of w.tops) if (c - a > 0.5) cut.push(max(0, a), min(w.L, c)); cut.sort((p, q) => p - q); const st = []; for (let i = 0; i + 1 < cut.length; i++) { if (cut[i + 1] - cut[i] < 0.2) { if (st.length) st[st.length - 1][1] = cut[i + 1]; else cut[i + 1] = cut[i]; continue; } const m = (cut[i] + cut[i + 1]) / 2; let h = b.H; for (const [a, c, z] of w.tops) if (a < m && c > m) h = max(h, z); const l = st[st.length - 1]; if (l && abs(l[2] - h) < 0.05) l[1] = cut[i + 1]; else st.push([cut[i], cut[i + 1], h]); } w.strips = st; w.top = max(...st.map((s) => s[2]));
   }
-  const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0); let zc = 1e9; if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }
+  const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0), front = walls.find((w) => w.main), over = rnd(b.bin * 59 + 5)() < (OVER[type] ?? 0.07), yard = type === 'GAR' && !!b.yard; let zc = 1e9;
+  for (const w of walls) { // where its windows begin: on the first floor that clears the neighbour's roof
+    w.face = yard && w.main ? 'street' : faceOf(type, w, front, over); w.from = 0; if (w.kind !== 2 || !w.face) continue; let i = 0; while (i < 200 && (i ? fy(i) : -1) < w.low + 0.7) i++; w.from = fy(i); if (w.L < 3.4 || w.top - w.from < 2.6) { w.face = null; w.from = 0; } else w.real = w.from < NEAR_TOP; } if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }
   const wings = S?.wings?.length > 0, eaves = steep(S, lev), par = (wings && !S.tiers.length) || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
-  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, eaves, flat: wings, row: -1, build: b.use === 13, bad: false };
+  const h = { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop, yard, stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, eaves, flat: wings, row: -1, build: b.use === 13, bad: false }; h.wish = wishes(h); if (type === 'LFT' && IRON.has(b.wall) && front) { const sp = columns(A, front.L, { bays: b.bays }).sp; if (sp > 1.3) h.iron0 = ironW(sp); } return h;
 }
 /** The level a sloped roof stands on: the one next to its eave. */
 export const levelOf = (lev, eave) => lev.reduce((a, z) => (z <= eave + 1 && abs(z - eave) < abs(a - eave) ? z : a), lev[0]);
 /** Heights where a real pitched roof begins: no parapet there. A gentle slope lies behind the parapet. */
-const steep = (S, lev) => (S?.wings || []).filter((q) => { const m = max(...q.planes.map((p) => hypot(p[0], p[1]))), [x0, y0, x1, y1] = q.box, up = min(...q.planes.map((p) => max(p[0] * x0, p[0] * x1) + max(p[1] * y0, p[1] * y1) + p[2])); return m > 0.2 && up - q.eave > 1; }).map((q) => levelOf(lev, q.eave));
-export const parapetOf = (h, w, z = w.top) => (h.eaves.some((e) => abs(e - z) < 0.7) ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
+const steep = (S, lev) => (S?.wings || []).filter((q) => { const m = max(...q.planes.map((p) => hypot(p[0], p[1]))), [x0, y0, x1, y1] = q.box, up = min(...q.planes.map((p) => max(p[0] * x0, p[0] * x1) + max(p[1] * y0, p[1] * y1) + p[2])); return m > (q.made ? 0.1 : 0.2) && up - q.eave > (q.made ? 0.5 : 1); }).map((q) => levelOf(lev, q.eave));
+export const parapetOf = (h, w, z = w.top) => (h.eaves.some((e) => abs(e - z) < 0.7) ? 0 : h.yard ? 0.1 : COTTAGE.test(h.type) ? max(0.12, h.A.above || 0, h.A.parapet || 0) : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
 /** The rules applied to one wall. */
 export function dress(h, w) {
-  const q = h.st, street = w.kind === 3, b = h.b; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5), shops: b.shops, front: street ? 'street' : 'side', main: w.main, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
+  const q = h.st, street = w.face === 'street', b = h.b, k = w.main ? h.wish : null; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, z0: w.from || 0, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5 && !b.estate), shops: b.estate ? min(b.names.length, max(1, b.shops)) : b.shops, noShop: b.estate && !(h.shop && w.main), shopMax: b.estate ? 8 : 0, front: w.face || 'side', main: w.main, porch: k?.porch, garage: k?.garage, hood: k?.hood, iron: !!h.iron0, shut: street && h.wish?.shut, yard: h.yard, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.face === 'rear' && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
 }
 const PLAIN = { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 };
+const w0 = (h) => ({ ...h.A.win, h: min(2.9, h.st.t - 1.05), sill: 0.42 });
 /** What the flat walls need to know about their windows: first column, spacing, columns and storeys that fit under the roof line z, width of a unit. */
-export const winOf = (h, o, z) => { const q = h.st, W = h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
-const TALL = /SET|LIM|INT|GLS|PMO|PWT|WBA|NYB|PWA|LFB|HSP/;
+export const winOf = (h, o, z) => { const q = h.st, W = h.iron0 && w0(h) || h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
+/** A piece of wall without any window; the shader gives it what party walls have: streaks, a coat of cement or tar, the outline of a house that is gone. Needs the roof of the neighbour, its own length and top. */
+const bare = (w, t) => [round(max(0.01, w.low || 0) * 100), min(65535, round(w.L * 100)), 0, min(65535, round(t * 100))];
 /** Far walls of one house: flat, the shader draws the windows. */
 export function farWalls(M, h) {
   const row = h.row, A = h.A, q = h.st;
   for (const w of h.walls) {
-    const p = parapetOf(h, w), at = (s) => [w.ax + w.tx * s, w.ay + w.ty * s], street = w.kind === 3, slot = street ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side;
-    for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p; if (w.kind === 1 || w.kind === 2) {
-        // a tall house has windows over the roof of a much lower neighbour, a small one hardly ever
-        let i = 1; const fy = (k) => q.up + q.g + (k - 1) * q.t; while (fy(i) < w.low + 0.8) i++; if (w.kind === 2 && TALL.test(h.type) && c - a > 5 && z - fy(i) > 7 && h.bin % 100 < 72) { const o = (w.o ||= dress(h, w)); M.wall(ax, ay, bx, by, -0.2, fy(i), SLOT.side, row, FAR.keep | FAR.blank, null, a); M.wall(ax, ay, bx, by, fy(i), t, SLOT.side, row, FAR.keep | FAR.side, winOf(h, o, z), a); continue; }
-        M.wall(ax, ay, bx, by, -0.2, t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; } // down to the ground: a neighbour that is a little shorter than its record leaves no hole
-      const o = (w.o ||= dress(h, w)), win = winOf(h, o, z), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
-      M.wall(ax, ay, bx, by, -0.2, zc, slot, row, f, win, a); if (t > zc + 0.01) M.wall(ax, ay, bx, by, zc, t, slot, row, f | FAR.keep, win, a); }
+    const p = parapetOf(h, w), at = (s) => [w.ax + w.tx * s, w.ay + w.ty * s], street = w.face === 'street', free = street || w.face === 'round', slot = free ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side, o = w.face ? (w.o ||= dress(h, w)) : null;
+    for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p, from = w.from || -0.2, open = o && (!w.from || z - from > 2);
+      if (!open || w.from) { M.wall(ax, ay, bx, by, -0.2, open ? from : t, SLOT.side, row, FAR.keep | FAR.blank, open ? null : bare(w, t), a); if (!open) continue; } // down to the ground: a neighbour that is a little shorter than its record leaves no hole
+      const blank = w.L < 1.6 || (!free && A.curtain && w.L < 3), win = blank ? null : winOf(h, o, z), gr = w.from ? 0 : o.shop ? 1 : street && A.ground === 'garage' ? 2 : free && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, always = w.from && !w.real, zc = always ? from : min(t, h.zc), se = o.shopEnd && c > o.shopEnd + 0.5 ? max(a, o.shopEnd) : c;
+      const f = (free ? 0 : FAR.side) | (w.face === 'rear' ? FAR.dense : 0) | (blank ? FAR.blank : 0) | ((street ? h.fe : h.feRear && w.face === 'rear' && !w.from) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door;
+      const part = (u, v, g) => { const [x0, y0] = at(u), [x1, y1] = at(v); if (zc > from + 0.01) M.wall(x0, y0, x1, y1, from, zc, slot, row, f | g * FAR.ground, win, u); if (t > zc + 0.01) M.wall(x0, y0, x1, y1, max(from, zc), t, slot, row, f | g * FAR.ground | FAR.keep, win, u); }; part(a, se, gr); if (se < c) part(se, c, 0); }
+    if (o?.porch) porch(M, h, w, o.porch); if (o?.drive && h.bin >= 2e6 && h.b.room && max(...h.b.room) > 0.6) driveway(M, h, w, o.drive.x, o.drive.wide, 0, 4.4); if (h.yard && street && h.b.drive > 0.8) driveway(M, h, w, w.L / 2, h.b.driveW, 0, h.b.drive);
     if (street && w.o?.cornices) for (const c of w.o.cornices) { const [ax, ay] = at(c.x0), [bx, by] = at(c.x1), k = c.out, nx = w.ty, ny = -w.tx, keep = c.y > h.zc ? FAR.keep : 0, u = c.x0, S = SLOT.corn, y0 = c.y + c.h * 0.42, y1 = c.y + c.h; M.wall(ax + nx * 0.05, ay + ny * 0.05, bx + nx * 0.05, by + ny * 0.05, c.y, y0, S, row, keep, null, u); M.poly([[ax + nx * 0.05, ay + ny * 0.05, y0], [bx + nx * 0.05, by + ny * 0.05, y0], [bx + nx * k, by + ny * k, y0 + c.h * 0.3], [ax + nx * k, ay + ny * k, y0 + c.h * 0.3]], S, row, keep); M.wall(ax + nx * k, ay + ny * k, bx + nx * k, by + ny * k, y0 + c.h * 0.3, y1, S, row, keep, null, u); M.poly([[ax + nx * k, ay + ny * k, y1], [bx + nx * k, by + ny * k, y1], [bx, by, y1 + 0.03], [ax, ay, y1 + 0.03]], S, row, keep); for (const [x, y, s] of [[ax, ay, 1], [bx, by, 0]]) { const e = [[x, y, c.y], [x + nx * 0.05, y + ny * 0.05, c.y], [x + nx * k, y + ny * k, y0 + c.h * 0.3], [x + nx * k, y + ny * k, y1], [x, y, y1]]; M.poly(s ? e : e.reverse(), S, row, keep); } }
   }
 }
@@ -113,9 +123,9 @@ const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0
 export function nearWalls(M, h, add) {
   const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
-    if (w.kind === 1 || w.kind === 2) continue; const from = M.idx.n, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
-    F.panel(0, w.L, -0.2, null, tops, o.holes, slot); w.o = o;
-    if (A.curtain && street) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
+    if (!w.face || (w.from && !w.real)) continue; const from = M.idx.n, y0 = w.from || -0.2, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.face === 'street', free = street || w.face === 'round', p = parapetOf(h, w), slot = free ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, w.from && z - w.from <= 2 ? y0 : min(h.zc, z + p)]);
+    F.panel(0, w.L, y0, null, tops, o.holes, slot); w.o = o; if (h.siding) boards(F, h, w, tops);
+    if (A.curtain && free) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
     for (const r of o.runs) F.run(max(-0.02, r.x), min(w.L + 0.02, r.x + r.w), r.kind === 'fascia' ? [[0, 0], [r.out * 0.4, 0.02], [r.out, 0.09], [r.out, r.h], [0, r.h + 0.02]] : BELT(r.out, r.h), r.kind === 'fascia' ? SLOT.corn : SLOT.trim, r.y);
     for (const c of o.cornices || []) if (c.y < h.zc) F.run(c.x0 - (c.x0 < 0.01 ? 0.02 : 0), c.x1, CORNICE(c.out, c.h), SLOT.corn, c.y);
@@ -127,17 +137,23 @@ export function nearWalls(M, h, add) {
   }
   return out;
 }
+/** Wooden houses: a board on every corner, one along the foot of the siding and one under the eave. */
+function boards(F, h, w, tops) { const y0 = max(w.from || 0, h.zone || 0), t = 0.022, S = SLOT.trim; for (const [a, c, z] of tops) { if (z - y0 < 1) continue; if (a < 0.02) F.box(0, 0.1, y0, z, 0, t, S, 'fr'); if (c > w.L - 0.02) F.box(w.L - 0.1, w.L, y0, z, 0, t, S, 'fl'); if (!w.from && y0 > 0.1) for (const [p, q] of gaps(a + 0.1, c - 0.1, w.o, y0)) F.box(p, q, y0 - 0.02, y0 + 0.13, 0, t + 0.006, S, 'ftb'); if (z < h.zc) F.box(a + 0.1, c - 0.1, z - 0.2, z, 0, t, S, 'fb'); } }
+/** A stretch of wall without the openings that the height y runs through. */
+const gaps = (a, c, o, y) => { let l = [[a, c]]; for (const [x0, y0, x1, y1] of o.holes) if (y0 < y + 0.1 && y1 > y) l = l.flatMap(([p, q]) => (x1 < p || x0 > q ? [[p, q]] : [[p, x0], [x1, q]].filter(([u, v]) => v - u > 0.05))); return l; };
 function stoop(F, s, add, w) {
   const go = max(0.2, min(0.28, (2.75 - s.platform) / s.steps)), run = go * (s.steps - 1), x0 = max(0, s.x - s.w / 2), x1 = min(w.L, s.x + s.w / 2), D = s.platform, r = s.rise / s.steps, S = SLOT.step, ck = s.cheek ? 0.24 : 0, a = x0 + ck, c = x1 - ck; s.depth = D + run; s.x0 = x0; s.x1 = x1;
-  F.quad([a, s.rise, D + 0.03], [c, s.rise, D + 0.03], [c, s.rise, 0], [a, s.rise, 0], S); F.quad([a, s.rise - 0.05, D + 0.03], [c, s.rise - 0.05, D + 0.03], [c, s.rise, D + 0.03], [a, s.rise, D + 0.03], S);
-  for (let i = 0; i < s.steps; i++) { const y1 = s.rise - i * r, y0 = y1 - r, z = D + i * go; F.quad([a, y0, z], [c, y0, z], [c, y1 - 0.05, z], [a, y1 - 0.05, z], S); if (i + 1 < s.steps) { F.quad([a, y0, z + go + 0.03], [c, y0, z + go + 0.03], [c, y0, z], [a, y0, z], S); F.quad([a, y0 - 0.05, z + go + 0.03], [c, y0 - 0.05, z + go + 0.03], [c, y0, z + go + 0.03], [a, y0, z + go + 0.03], S); } if (!ck) for (const [x, l] of [[a, 1], [c, 0]]) { const q = [[x, -0.02, z], [x, -0.02, z + go], [x, y0, z + go], [x, y0, z]]; if (i + 1 < s.steps) F.quad(...(l ? q : q.reverse()), S); } }
+  const lip = (q) => F.quad(...q, S, q.map((p) => [p[0] + 1000, p[1]])); // the shader lays snow over these edges
+  F.quad([a, s.rise, D + 0.03], [c, s.rise, D + 0.03], [c, s.rise, 0], [a, s.rise, 0], S); lip([[a, s.rise - 0.05, D + 0.03], [c, s.rise - 0.05, D + 0.03], [c, s.rise, D + 0.03], [a, s.rise, D + 0.03]]);
+  for (let i = 0; i < s.steps; i++) { const y1 = s.rise - i * r, y0 = y1 - r, z = D + i * go; F.quad([a, y0, z], [c, y0, z], [c, y1 - 0.05, z], [a, y1 - 0.05, z], S); if (i + 1 < s.steps) { F.quad([a, y0, z + go + 0.03], [c, y0, z + go + 0.03], [c, y0, z], [a, y0, z], S); lip([[a, y0 - 0.05, z + go + 0.03], [c, y0 - 0.05, z + go + 0.03], [c, y0, z + go + 0.03], [a, y0, z + go + 0.03]]); } if (!ck) for (const [x, l] of [[a, 1], [c, 0]]) { const q = [[x, -0.02, z], [x, -0.02, z + go], [x, y0, z + go], [x, y0, z]]; if (i + 1 < s.steps) F.quad(...(l ? q : q.reverse()), S); } }
   if (!ck) for (const [x, l] of [[a, 1], [c, 0]]) { const q = [[x, -0.02, 0], [x, -0.02, D], [x, s.rise, D], [x, s.rise, 0]]; F.quad(...(l ? q : q.reverse()), S); }
   else for (const [p, q] of [[x0, a], [c, x1]]) { const k = 0.16, z1 = D + run + 0.1, Y = s.rise + k; for (const [x, l] of [[p, 1], [q, 0]]) { const u = [[x, -0.02, 0], [x, -0.02, D], [x, Y, D], [x, Y, 0]], v = [[x, -0.02, D], [x, -0.02, z1], [x, r + k, z1], [x, Y, D]]; F.quad(...(l ? u : u.reverse()), S); F.quad(...(l ? v : v.reverse()), S); } F.quad([p, -0.02, z1], [q, -0.02, z1], [q, r + k, z1], [p, r + k, z1], S); F.quad([p, Y, D], [q, Y, D], [q, Y, 0], [p, Y, 0], S); F.quad([p, r + k, z1], [q, r + k, z1], [q, Y, D], [p, Y, D], S); F.box(p - 0.03, q + 0.03, r + k, r + k + 0.62, z1 - 0.32, z1 + 0.03, S, 'flrkt'); F.quad([q + 0.03, r + k, z1 - 0.32], [p - 0.03, r + k, z1 - 0.32], [p - 0.03, r + k + 0.62, z1 - 0.32], [q + 0.03, r + k + 0.62, z1 - 0.32], S); }
-  if (s.rail) for (const x of [x0 + (ck ? 0.12 : 0.07), x1 - (ck ? 0.12 : 0.07)]) add({ p: 'rail', x, y: ck ? 0.14 : 0, z: 0, w: D, h: s.rise, d: ck ? max(0.4, run - 0.35) : run, c: 'iron', f: 0, s: 0.5 }, F, w);
+  if (s.rail) for (const x of [x0 + (ck ? 0.12 : 0.07), x1 - (ck ? 0.12 : 0.07)]) add({ p: 'rail', x, y: ck ? 0.14 : 0, z: s.porch ? D - 0.18 : 0, w: s.porch ? 0.18 : D, h: s.rise, d: ck ? max(0.4, run - 0.35) : run, c: 'iron', f: 0, s: 0.5 }, F, w);
 }
 function yard(F, f, add, w, h) { // paved strip in front of the house behind a low iron fence on a stone kerb
   const { x0, x1, yard: Y } = f, S = SLOT.step, t = 0.13, k = 0.14, H = h.type === 'FRM' || h.type === 'INF' || h.type === 'BRH' ? 0.8 : 1.0; F.box(x0, x1, -0.02, k, Y - t, Y, S, 'flrt'); F.quad([x1, -0.02, Y - t], [x0, -0.02, Y - t], [x0, k, Y - t], [x1, k, Y - t], S); for (const x of [x0, x1 - t]) { F.quad([x, -0.02, 0], [x, -0.02, Y], [x, k, Y], [x, k, 0], S); F.quad([x + t, -0.02, Y], [x + t, -0.02, 0], [x + t, k, 0], [x + t, k, Y], S); F.quad([x, k, Y - t], [x + t, k, Y - t], [x + t, k, 0], [x, k, 0], S); }
-  const n = max(1, round((x1 - x0) / 1.3)), l = (x1 - x0 - 0.12) / n; for (let i = 0; i < n; i++) add({ p: 'fence', x: x0 + 0.06 + i * l, y: k, z: Y - t / 2, w: l, h: H, d: 0, c: 'iron', f: 0, s: 0.5 }, F, w); for (const x of [x0 + 0.06, x1 - 0.06]) add({ p: 'fence', x, y: k, z: 0, w: Y - t / 2, h: H, d: 0, c: 'iron', f: 0, s: 0.5, turn: 1 }, F, w);
-  const G = rnd(h.bin * 3 + w.i); for (let i = 0, m = floor((x1 - x0) / 1.1); i < m; i++) if (G() < 0.38) add({ p: 'planter', x: x0 + 0.6 + i * 1.1, y: 0, z: 0.25 + G() * max(0, Y - 0.95), w: 0.5 + G() * 0.35, h: 0.42 + G() * 0.2, d: 0.42, c: 'pot', f: 0, s: G() }, F, w);
+  const n = max(1, round((x1 - x0) / 1.3)), l = (x1 - x0 - 0.12) / n; const [p, c] = h.wish?.picket < 0.45 ? ['baluster', 'white'] : ['fence', 'iron']; for (let i = 0; i < n; i++) add({ p, x: x0 + 0.06 + i * l, y: k, z: Y - t / 2, w: l, h: H, d: 0, c, f: 0, s: 0.5 }, F, w); for (const x of [x0 + 0.06, x1 - 0.06]) add({ p, x, y: k, z: 0, w: Y - t / 2, h: H, d: 0, c, f: 0, s: 0.5, turn: 1 }, F, w);
+  const G = rnd(h.bin * 3 + w.i); if (G() < 0.55) for (let i = 0, k = 1 + floor(G() * 3), l = G() < 0.5; i < k; i++) { const x = l ? x0 + 0.42 + i * 0.62 : x1 - 0.42 - i * 0.62; if (x > x0 + 0.3 && x < x1 - 0.3) add({ p: 'bin', x, y: 0, z: 0.36 + 0.06 * G(), w: 0.5, h: 0.8 + 0.12 * G(), d: 0.5, c: ['bin', 'bin1', 'bin2'][floor(G() * 3)], f: 0, s: G() }, F, w); }
+  for (let i = 0, m = floor((x1 - x0) / 1.1); i < m; i++) if (G() < 0.38) add({ p: 'planter', x: x0 + 0.6 + i * 1.1, y: 0, z: 0.25 + G() * max(0, Y - 0.95), w: 0.5 + G() * 0.35, h: 0.42 + G() * 0.2, d: 0.42, c: 'pot', f: 0, s: G() }, F, w);
 }
 export const partId = (n) => KID[n];

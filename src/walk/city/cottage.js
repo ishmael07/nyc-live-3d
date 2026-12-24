@@ -1,0 +1,73 @@
+// The small houses of the outer boroughs: pitched roofs with eaves and gutters, front porches, dormers, garages and driveways. Everything a drawing by the storey rules alone would leave out.
+import earcut from 'earcut';
+import { rnd } from './grammar.js';
+import { SLOT } from './parts.js';
+import { inside } from './lots.js';
+const { max, min, abs, hypot, round, sin, cos, tan, atan2, PI, floor } = Math, KEEP = 128;
+export const SMALL = /^(FRM|BRH|INF|RWB)$/;
+
+/** A likely pitched roof for a detached house whose roof nobody has measured: the height in the record is that of the ridge. Same rules as rules.pitched in scripts/solids. Gives the record back as it was where a flat roof is right. */
+export function pitched(b, type, area) {
+  const shed = type === 'GAR' && b.yard; if (!(shed || /^(FRM|BRH|INF)$/.test(type)) || b.flags & 0x800 || b.solid?.wings?.length || b.solid?.tiers?.length || b.floors > 3 || b.shops || b.kinds.some((k) => k === 1)) return b; if (shed ? b.H < 2.5 || area < 12 : b.H < 3.7 || area < 38 || area > 330 || !b.room || min(...b.room) < 0.35) return b;
+  const R = rnd(b.bin * 57 + 11), q = R(); if (q > (shed ? 0.7 : type === 'FRM' ? 0.97 : type === 'BRH' ? 0.85 : 0.6)) return b;
+  const r = b.rings[0], n = r.length / 2; let k = 0, best = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = hypot(r[j * 2] - r[i * 2], r[j * 2 + 1] - r[i * 2 + 1]); if (l > best) { best = l; k = i; } }
+  const m = (k + 1) % n, ang = (atan2(r[m * 2 + 1] - r[k * 2 + 1], r[m * 2] - r[k * 2]) + 2 * PI) % (PI / 2), c = cos(ang), s = sin(ang), L = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { const dx = r[i] - r[0], dy = r[i + 1] - r[1]; L[i] = dx * c + dy * s; L[i + 1] = dy * c - dx * s; }
+  let bx = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < L.length; i += 2) { bx[0] = min(bx[0], L[i]); bx[1] = min(bx[1], L[i + 1]); bx[2] = max(bx[2], L[i]); bx[3] = max(bx[3], L[i + 1]); }
+  if (area < 0.8 * (bx[2] - bx[0]) * (bx[3] - bx[1])) { // an L or a porch: cut the box where a corner is, as long as that loses less house than it saves air
+    const P = [], N = 18; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = bx[0] + ((bx[2] - bx[0]) * (i + 0.5)) / N, y = bx[1] + ((bx[3] - bx[1]) * (j + 0.5)) / N; P.push([x, y, inside(L, x, y) ? 1 : -1.6]); } const score = (v) => { let a = 0; for (const p of P) if (p[0] > v[0] && p[0] < v[2] && p[1] > v[1] && p[1] < v[3]) a += p[2]; return a; };
+    for (let t = 0; t < 2; t++) { let top = score(bx), to = bx; for (let i = 0; i < L.length; i += 2) for (const [j, v] of [[0, L[i]], [1, L[i + 1]], [2, L[i]], [3, L[i + 1]]]) { const v4 = [...bx]; v4[j] = v; if (v4[2] - v4[0] < 3 || v4[3] - v4[1] < 3) continue; const a = score(v4); if (a > top + 1e-6) { top = a; to = v4; } } bx = to; } }
+  const w = bx[2] - bx[0], d = bx[3] - bx[1]; if (min(w, d) > 13.5) return b; let along = w >= d; if (R() > (max(w, d) > 1.4 * min(w, d) ? 0.72 : 0.5)) along = !along; const half = (along ? d : w) / 2, steep = type === 'FRM' && b.year < 1940 ? 33 + 10 * R() : 22 + 13 * R(), rise = max(shed ? 0.5 : 0.9, min((shed ? 0.26 : 0.36) * b.H, tan((steep * PI) / 180) * half)), g = rise / half, e = b.H - rise; if (e < (shed ? 1.9 : 2.3)) return b;
+  const planes = along ? [[0, g, e - g * bx[1]], [0, -g, e + g * bx[3]]] : [[g, 0, e - g * bx[0]], [-g, 0, e + g * bx[2]]]; if (R() < 0.14 && half <= min(w, d) / 2 + 0.01) planes.push(...(along ? [[g, 0, e - g * bx[0]], [-g, 0, e + g * bx[2]]] : [[0, g, e - g * bx[1]], [0, -g, e + g * bx[3]]])); // hipped
+  const turn = b.solid ? (o) => { const a = b.solid.ang - ang; return [o.x * cos(a) - o.y * sin(a), o.x * sin(a) + o.y * cos(a)]; } : null, near = (v, mid, z) => mid + max(-z, min(z, v - mid)), objects = []; for (const o of (b.solid?.objects || []).filter((o) => o.kind === 2).slice(0, 1)) { let [x, y] = turn(o); if (along) { x = near(x, (bx[0] + bx[2]) / 2, w / 2 - 0.6); y = near(y, (bx[1] + bx[3]) / 2, 0.8); } else { x = near(x, (bx[0] + bx[2]) / 2, 0.8); y = near(y, (bx[1] + bx[3]) / 2, d / 2 - 0.6); } objects.push({ ...o, x, y, z0: b.H - g * 1.6, top: b.H + 0.9 }); }
+  if (!objects.length && !shed && R() < (b.year < 1960 ? 0.72 : 0.35)) { const t = R() < 0.5 ? 0.32 : 0.68, o = along ? [bx[0] + w * t, (bx[1] + bx[3]) / 2 + 0.5] : [(bx[0] + bx[2]) / 2 + 0.5, bx[1] + d * t]; objects.push({ kind: 2, x: o[0], y: o[1], w: 0.75, d: 0.6, z0: b.H - g * 1.6, top: b.H + 0.75 + R() * 0.4 }); }
+  return { ...b, H: e, roof: b.roof === 7 ? 7 : 4, solid: { ang, parapet: 0, tiers: [], wings: [{ box: bx, eave: e, planes, made: true }], objects } };
+}
+/** What this cottage has in front of it, as wishes for the layout: a porch over its whole width, a small roof over the door, a garage in the ground storey, shutters. */
+export function wishes(h) {
+  const { b, type } = h, R = rnd(b.bin * 23 + 41), main = h.walls.find((w) => w.main), y = b.year || 1925; if (!SMALL.test(type) || !main || !b.room || h.shop) return null; const L = main.L, r = R(), frm = type === 'FRM', D = R(), craft = frm && y > 1908 && y < 1935 && R() < 0.4, gable = R() < 0.6, g = R(), shut = R(), picket = R();
+  const full = frm ? (y < 1942 ? 0.6 : 0.2) : type === 'RWB' ? 0.1 : 0.05, small = frm ? 0.24 : type === 'INF' ? 0.3 : type === 'BRH' ? 0.3 : 0.1; let kind = r < full && L > 4.4 ? 'full' : r < full + small ? 'portico' : null; if (h.top < h.st.up + 2.85 || main.kind !== 3) kind = null;
+  const garage = !b.yardGarage && kind !== 'full' && y >= 1932 && y < 2020 && L > 6.3 && h.st.g + h.st.up > 2.75 && main.kind === 3 && g < (type === 'INF' ? 0.6 : type === 'BRH' ? 0.45 : y > 1955 ? 0.4 : 0.12);
+  const hood = !kind && !frm && y > 1915 && R() < 0.36;
+  return { hood, porch: kind && { kind, depth: kind === 'full' ? 1.6 + D * 0.4 : 1.2, posts, gable, craft, brick: craft || y > 1945 }, garage, shut: shut < (frm ? 0.42 : type === 'BRH' ? 0.25 : 0.1) && y < 1985, picket };
+}
+/** Outline moved outwards, every side by its own measure. */
+export function grow(poly, off) {
+  const n = poly.length, E = poly.map((p, i) => { const q = poly[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = (p[0] - q[0]) / l; return [nx, ny, nx * p[0] + ny * p[1] + off[i]]; });
+  return poly.map((p, i) => { const a = E[(i + n - 1) % n], b = E[i], d = a[0] * b[1] - a[1] * b[0]; if (abs(d) < 0.05) { const o = max(off[(i + n - 1) % n], off[i]); return [p[0] + b[0] * o, p[1] + b[1] * o]; } return [(a[2] * b[1] - b[2] * a[1]) / d, (a[0] * b[2] - b[0] * a[2]) / d]; });
+}
+/** One slope with its overhang: tiles on top, boards below, a fascia round the outer edges and a gutter where the water runs off. outer(i) = this edge is not shared with the next slope. */
+export function slope(M, row, poly, at, P, outer, k) {
+  const T = 0.17, up = poly.map(([x, y]) => [...P(x, y), at(x, y)]), t = earcut(poly.flat()); if (!t.length) return; for (let q = 0; q < t.length; q += 3) { const [a, b, c] = [poly[t[q]], poly[t[q + 1]], poly[t[q + 2]]]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [t[q], t[q + 2]] = [t[q + 2], t[q]]; }
+  M.poly(up, SLOT.roof, row, KEEP, t); M.use(1); M.poly([...up].reverse().map((p) => [p[0], p[1], p[2] - T]), SLOT.trim, row, KEEP, t.map((i) => up.length - 1 - i).reverse()); // the boards one sees from the sidewalk
+  poly.forEach((a, i) => { const j = (i + 1) % poly.length, b = poly[j], u = up[i], v = up[j], l = hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.12 || !outer(a, b)) return; M.wall(u[0], u[1], v[0], v[1], u[2] - T, u[2], SLOT.trim, row, KEEP, null, 0, 0, v[2], v[2] - T); if (M.low || abs(u[2] - v[2]) > 0.08 || l < 1) return;
+    const nx = (v[1] - u[1]) / l, ny = (u[0] - v[0]) / l, G = 0.12, z = u[2] - 0.02, p = [u[0] + nx * G, u[1] + ny * G], q = [v[0] + nx * G, v[1] + ny * G]; M.wall(p[0], p[1], q[0], q[1], z - 0.11, z, SLOT.trim, row); M.poly([[u[0], u[1], z - 0.13], [p[0], p[1], z - 0.11], [q[0], q[1], z - 0.11], [v[0], v[1], z - 0.13]].reverse(), SLOT.trim, row); M.wall(u[0], u[1], p[0], p[1], z - 0.12, z, SLOT.trim, row); M.wall(q[0], q[1], v[0], v[1], z - 0.12, z, SLOT.trim, row); }); M.use(0);
+}
+/** Porch: floor on a skirt, posts, a beam and the roof, in metres of the wall it stands at. Near and far are the same: it is little enough. */
+export function porch(M, h, w, p) {
+  const row = h.row, nx = w.ty, ny = -w.tx, P = (x, z) => [w.ax + w.tx * x + nx * z, w.ay + w.ty * x + ny * z], Q = (x, y, z) => [...P(x, z), y], { x0, x1, D, up, yF, yR, yT } = p, box = (a, b, y0, y1, z0, z1, s) => M.box((u, v) => P(u, v), a, b, z1, z0, y0, y1, s, row), o = 0.28, S = SLOT; M.use(1);
+  if (up > 0.12) { const f = up - 0.02; M.poly([Q(x0, f, D), Q(x1, f, D), Q(x1, f, 0), Q(x0, f, 0)], S.step, row); const a = P(x0, D), b = P(x1, D), c = P(x0, 0), d = P(x1, 0), k = p.brick ? S.wall : S.wood; M.wall(a[0], a[1], b[0], b[1], -0.1, f - 0.12, k, row, KEEP, null, x0); M.wall(c[0], c[1], a[0], a[1], -0.1, f - 0.12, k, row); M.wall(b[0], b[1], d[0], d[1], -0.1, f - 0.12, k, row); M.wall(a[0], a[1], b[0], b[1], f - 0.12, f, S.trim, row); M.wall(c[0], c[1], a[0], a[1], f - 0.12, f, S.trim, row); M.wall(b[0], b[1], d[0], d[1], f - 0.12, f, S.trim, row); }
+  for (const x of p.posts) { const t = p.craft ? 0.09 : 0.07; if (p.craft) box(x - 0.2, x + 0.2, up - 0.02, up + 0.95, D - 0.42, D - 0.02, S.wall); box(x - t, x + t, p.craft ? up + 0.95 : up - 0.02, yF, D - 0.22 - t, D - 0.22 + t, S.trim); if (!p.craft && !M.low) { box(x - t - 0.025, x + t + 0.025, yF - 0.1, yF, D - 0.24 - t, D - 0.2 + t, S.trim); } }
+  box(x0, x1, yF, yR - 0.06, D - 0.32, D - 0.12, S.trim); const L = [x0 - o, x1 + o], Z = D + o * 0.8;
+  if (p.gable) { const m = (x0 + x1) / 2, r = min(yT, yR + (x1 - x0) * 0.32), y = yR - 0.03; for (const [a, b] of [[L[0], m], [m, L[1]]]) { const ya = a === m ? r : y, yb = b === m ? r : y; M.poly([Q(a, ya, Z), Q(b, yb, Z), Q(b, yb, 0), Q(a, ya, 0)], S.roof, row); M.poly([Q(a, ya - 0.12, 0), Q(b, yb - 0.12, 0), Q(b, yb - 0.12, Z), Q(a, ya - 0.12, Z)], S.trim, row); M.poly([Q(a, ya - 0.12, Z), Q(b, yb - 0.12, Z), Q(b, yb, Z), Q(a, ya, Z)], S.trim, row); } M.poly([Q(x0, yR - 0.06, D - 0.12), Q(x1, yR - 0.06, D - 0.12), Q(m, r - 0.12, D - 0.12)], S.trim, row); for (const [x, s] of [[x0, 1], [x1, 0]]) { const e = [Q(x, yF, 0), Q(x, yF, D - 0.2), Q(x, yR - 0.05, D - 0.2), Q(x, yR - 0.05, 0)]; M.poly(s ? e : e.reverse(), S.trim, row); } }
+  else { M.poly([Q(L[0], yR, Z), Q(L[1], yR, Z), Q(L[1], yT, 0), Q(L[0], yT, 0)], S.roof, row); M.poly([Q(L[0], yR - 0.14, 0), Q(L[1], yR - 0.14, 0), Q(L[1], yR - 0.14, Z), Q(L[0], yR - 0.14, Z)], S.trim, row); M.poly([Q(L[0], yR - 0.14, Z), Q(L[1], yR - 0.14, Z), Q(L[1], yR, Z), Q(L[0], yR, Z)], S.trim, row); for (const [x, s] of [[L[0], 1], [L[1], 0]]) { const e = [Q(x, yR - 0.14, 0), Q(x, yR - 0.14, Z), Q(x, yR, Z), Q(x, yT, 0)]; M.poly(s ? e : e.reverse(), S.trim, row); } }
+  M.use(0);
+}
+/** Strip of concrete from a garage door to the street, in flags of three metres. */
+export function driveway(M, h, w, x, wide, from, len) {
+  const nx = w.ty, ny = -w.tx, z = 0.045, P = (u, v) => [w.ax + w.tx * u + nx * v, w.ay + w.ty * u + ny * v], a = x - wide / 2, b = x + wide / 2, A = P(a, from), B = P(b, from), C = P(b, from + len), D = P(a, from + len); M.use(1); M.poly([[...D, z], [...C, z], [...B, z], [...A, z]], SLOT.step, h.row);
+  for (const [p, q] of [[D, C], [C, B], [A, D]]) M.wall(p[0], p[1], q[0], q[1], -0.05, z, SLOT.step, h.row); M.use(0);
+}
+/** The gable ends of a pitched roof: middle, direction out of the house, height of eave and ridge. Dormers: on the slope towards the street, where the upper storey lies under the roof. */
+export function ends(h) {
+  const S = h.b.solid, o = { gables: [], dormers: [] }; if (!S || !S.wings.length || !SMALL.test(h.type)) return o; const w = S.wings.reduce((a, q) => ((q.box[2] - q.box[0]) * (q.box[3] - q.box[1]) > (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) ? q : a)), [x0, y0, x1, y1] = w.box, p = w.planes; if (p.length < 2 || !w.box.every(Number.isFinite)) return o; const c = cos(S.ang), s = sin(S.ang), X0 = h.b.rings[0][0] - h.b.ox, Y0 = h.b.rings[0][1] - h.b.oy, P = (x, y) => [X0 + x * c - y * s, Y0 + x * s + y * c], V = (x, y) => [x * c - y * s, x * s + y * c];
+  const g = hypot(p[0][0], p[0][1]), along = abs(p[0][0]) < abs(p[0][1]), half = (along ? y1 - y0 : x1 - x0) / 2, rise = g * half; if (p.length === 2) for (const q of [-1, 1]) o.gables.push({ at: along ? P(q < 0 ? x0 : x1, (y0 + y1) / 2) : P((x0 + x1) / 2, q < 0 ? y0 : y1), n: along ? V(q, 0) : V(0, q), eave: w.eave, rise, half });
+  const main = h.walls.find((q) => q.main); if (!main || g < 0.38 || rise < 1.9 || h.st.n < 2 || h.top > h.st.up + h.st.g + 1.7) return o;
+  for (const q of p.slice(0, 2)) { const d = V(-q[0] / g, -q[1] / g); if (d[0] * main.ty - d[1] * main.tx < 0.9) continue; const l = along ? x1 - x0 : y1 - y0, n = l > 8 ? 2 : 1; for (let i = 0; i < n; i++) { const u = (along ? x0 : y0) + (l * (i + 0.5)) / n, v = 0.75, k = along ? [u, q[1] > 0 ? y0 + v : y1 - v] : [q[0] > 0 ? x0 + v : x1 - v, u]; o.dormers.push({ at: P(...k), n: d, z: w.eave + g * v, g, top: w.eave + rise }); } } return o;
+}
+/** A dormer: its front with room for a window, two cheeks and a little gable roof that runs back into the slope. */
+export function dormer(M, h, d) {
+  const [nx, ny] = d.n, tx = -ny, ty = nx, W = 0.78, H = min(1.45, d.top - d.z - 0.75), r = 0.42, P = (u, v, y) => [d.at[0] + tx * u - nx * v, d.at[1] + ty * u - ny * v, d.z + y], back = (y) => y / d.g, row = h.row, S = SLOT, o = 0.14, t = H + r, slot = h.siding ? S.wall : S.wood; if (H < 0.9) return; void slot;
+  M.poly([P(-W, 0, -0.1), P(W, 0, -0.1), P(W, 0, H), P(0, 0, t), P(-W, 0, H)], S.trim, row); M.poly([P(-W, back(H), H), P(-W, 0, -0.05), P(-W, 0, H)], h.siding ? S.wall : S.trim, row, KEEP | 2); M.poly([P(W, 0, H), P(W, 0, -0.05), P(W, back(H), H)], h.siding ? S.wall : S.trim, row, KEEP | 2);
+  M.poly([P(-W - o, -o, H - 0.08), P(0, -o, t + 0.03), P(0, back(t), t + 0.03), P(-W - o, back(H), H - 0.08)].reverse(), S.roof, row); M.poly([P(0, -o, t + 0.03), P(W + o, -o, H - 0.08), P(W + o, back(H), H - 0.08), P(0, back(t), t + 0.03)].reverse(), S.roof, row);
+}
+export const posts = (x0, x1, gaps) => { const o = [x0 + 0.14, x1 - 0.14, ...gaps.flat()].filter((x) => x > x0 + 0.1 && x < x1 - 0.1).sort((a, b) => a - b), q = []; for (const x of o) if (!q.length || x - q[q.length - 1] > 0.5) q.push(x); const all = []; for (let i = 0; i < q.length; i++) { all.push(q[i]); const g = q[i + 1] - q[i], n = floor(g / 2.7); if (gaps.some(([a, b]) => q[i] >= a - 0.3 && q[i + 1] <= b + 0.3)) continue; for (let k = 1; k <= n; k++) all.push(q[i] + (g * k) / (n + 1)); } return all.map((x) => round(x * 100) / 100); };

@@ -4,6 +4,7 @@ import { SLOT } from './parts.js';
 import { FAR, parapetOf, levelOf, winOf } from './walls.js';
 import { layout } from './grammar.js';
 import { turner, inside } from './solids.js';
+import { SMALL, slope, grow, ends, dormer } from './cottage.js';
 const { max, min, abs, hypot, round, sin, cos, PI, sqrt } = Math;
 
 /** Flat roof with holes. */
@@ -28,6 +29,7 @@ export function roofs(M, h, ox, oy) {
           const o = layout({ type: h.type, L, H: z1, z0, floors: h.st.n, ...h.st, seed: h.bin, own: 100 + k * 40 + i, shop: false, front: face ? 'street' : 'side', main: false, noCornice: true, zMax: 0 }); M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, face ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side, row, FAR.keep | (face ? 0 : FAR.side) | 4 * FAR.ground, winOf(h, o, z1)); } }); } });
     const c = cos(S.ang), s = sin(S.ang), r = b.rings[0], foot = []; for (let i = 0; i < r.length; i += 2) { const dx = r[i] - r[0], dy = r[i + 1] - r[1]; foot.push([dx * c + dy * s, dy * c - dx * s]); }
     for (const w of S.wings) wing(M, h, w, foot, (x, y) => { const [p, q] = T(x, y); return [p - ox, q - oy]; });
+    if (S.wings.length) for (const d of ends(h).dormers) dormer(M, h, d);
     for (const o of S.objects) object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out);
   } else plainRoof(M, h, out);
   return out;
@@ -38,10 +40,14 @@ const cut = (poly, a, b, c) => { const o = []; for (let i = 0; i < poly.length; 
 function wing(M, h, w, foot, P) {
   const [x0, y0, x1, y1] = w.box; if (!w.planes.length || x1 - x0 < 0.5 || y1 - y0 < 0.5) return; let yard = 0; if (h.rings.length > 1) for (let i = 0; i < 49; i++) { const g = P(x0 + ((x1 - x0) * ((i % 7) + 0.5)) / 7, y0 + ((y1 - y0) * ((i / 7 | 0) + 0.5)) / 7); if (h.rings.slice(1).some((q) => inside(q, g[0], g[1]))) yard++; } if (yard > 6) return;
   const base = cut(cut(cut(cut(foot, 1, 0, -x0), -1, 0, x1), 0, 1, -y0), 0, -1, y1), base0 = levelOf(h.lev, w.eave), E = min(w.eave, base0 + 1), at = (p, x, y) => p[0] * x + p[1] * y + p[2]; if (base.length < 3) return;
+  // a cottage has eaves: its roof hangs over by a foot wherever no neighbour is in the way
+  const hang = (SMALL.test(h.type) || h.yard) && max(...w.planes.map((p) => hypot(p[0], p[1]))) > 0.12 ? (h.yard ? 0.2 : 0.36) : 0; let wide = null; if (hang) { const f = foot.flat(); wide = grow(base, base.map((a, i) => { const b = base[(i + 1) % base.length], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, m = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * 0.4, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * 0.4]; if (inside(f, ...m)) return 0; const g = P(...m); return h.walls.some((q) => (q.kind === 1 || q.kind === 2) && abs((g[0] - q.ax) * q.ty - (g[1] - q.ay) * q.tx) < 0.6 && (g[0] - q.ax) * q.tx + (g[1] - q.ay) * q.ty > 0 && (g[0] - q.ax) * q.tx + (g[1] - q.ay) * q.ty < q.L) ? 0.04 : hang; })); }
+  const low = (p, m) => w.planes.some((q) => q !== p && abs(at(q, ...m) - at(p, ...m)) < 0.02);
+  if (hang) w.planes.forEach((p) => { let poly = wide; for (const q of w.planes) if (q !== p && poly.length > 2) poly = cut(poly, q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (poly.length < 3 || poly.some(([x, y]) => !(at(p, x, y) < base0 + 14))) return; const g = hypot(p[0], p[1]); slope(M, h.row, poly, (x, y) => at(p, x, y) + 0.015, P, (a, b) => !low(p, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), g); });
   w.planes.forEach((p, i) => {
     let poly = cut(base, p[0], p[1], p[2] - E); w.planes.forEach((q, j) => { if (j !== i && poly.length > 2) poly = cut(poly, q[0] - p[0], q[1] - p[1], q[2] - p[2]); }); if (poly.length < 3) return;
     const up = poly.map(([x, y]) => { const g = P(x, y); return [g[0], g[1], at(p, x, y)]; }); if (up.some((q) => !(q[2] < base0 + 14))) return; const t = earcut(poly.flat()); if (!t.length) return;
-    for (let k = 0; k < t.length; k += 3) { const [a, b, c] = [poly[t[k]], poly[t[k + 1]], poly[t[k + 2]]]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [t[k], t[k + 2]] = [t[k + 2], t[k]]; } M.poly(up, SLOT.roof, h.row, 0, t);
+    for (let k = 0; k < t.length; k += 3) { const [a, b, c] = [poly[t[k]], poly[t[k + 1]], poly[t[k + 2]]]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [t[k], t[k + 2]] = [t[k + 2], t[k]]; } if (!hang) M.poly(up, SLOT.roof, h.row, 0, t);
     for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], u = up[k], v = up[(k + 1) % poly.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, z = at(p, mx, my); if (max(u[2], v[2]) < E + 0.05 || hypot(a[0] - b[0], a[1] - b[1]) < 0.05 || w.planes.some((q, j) => j !== i && abs(at(q, mx, my) - z) < 0.02)) continue; M.wall(u[0], u[1], v[0], v[1], min(E, base0) - 0.1, u[2], SLOT.wall, h.row, FAR.keep | FAR.blank, null, 0, 0, v[2]); }
   });
 }
