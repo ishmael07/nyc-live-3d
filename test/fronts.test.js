@@ -4,6 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DIM, ironWin } from '../src/walk/city/grammar.js';
 import { typeAt, calm, relief } from '../src/walk/city/relief.js';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { readSolids } from '../src/walk/city/solids.js';
+import { buildChunk } from '../src/walk/city/chunk.js';
+import { createParts, pickWalls } from '../src/walk/city/lod.js';
+import { Group, BufferAttribute } from 'three';
 import { CROWNS, CROWN, GLSL_CROWN } from '../src/walk/gfx/crowns.js';
 const { createMaterials } = await import('../src/walk/city/material.js'); // after the hook that reads .json files
 
@@ -36,4 +42,16 @@ test('crowns stand in the city and light only the top of a tower', () => {
 test('the shadow of a pier reaches the sun term of the shared light', () => {
   const m = createMaterials({ low: false }); for (const k of ['far', 'near']) { assert.match(m[k].fragmentShader, /sunVis\(vWpos,n\)\*gSh/, k); assert.match(m[k].fragmentShader, /mirrorRow/); } m.dispose();
   const src = new Uint32Array(48); src.set(house(DIM.SET).subarray(0, 24), 24); const q = createMaterials({ low: true }), at = q.rows(2); q.write(at, src); const W = q.U.uBld.value.image.data; assert.equal(W[(at + 1) * 32 + 20] & 255, 62); assert.equal(W[at * 32 + 20], 0); q.dispose();
+});
+// the houses of one square of the Village, as the worker hands them out
+const block = () => { const j = JSON.parse(readFileSync(new URL('fixtures/solids-v.json', import.meta.url))), o = readSolids(new Uint8Array(gunzipSync(readFileSync(new URL('fixtures/solids-v.bin', import.meta.url)))), j.size), CS = 926.6355772840939 / 8; let at = 0, best = null; o.chunks.forEach((n, c) => { if (n < 0) return; const l = o.list.slice(at, (at += n)); for (const b of l) { b.ox = (c % 8) * CS; b.oy = Math.floor(c / 8) * CS; } if (!best || l.length > best.length) best = l; }); return buildChunk(best, { near: true }); };
+test('a list of parts made in slices is the same as one made at once, and only what differs is sent', () => {
+  const mats = createMaterials({ low: false }), n = block(), c = { x: 0, y: 0, row: 3, near: n }, o = { x: 0, y: 0 }, P = [0, 1].map(() => createParts({ mats, low: false, group: new Group() })), go = (p, eye, look, slices) => { let k = 0; p.begin([c], eye, o, look, () => 2, { reach: 100, full: 30, sun: { x: 0.5, y: -0.5, z: 0.7071 } }); if (!slices) p.step(); else while (!p.step(0)) { assert.ok(p.busy); k++; } const sent = p.show(); assert.ok(!p.busy); return slices ? k : sent; };
+  const same = () => P[0].herds.forEach((h, i) => { const q = P[1].herds[i]; if (!h) return; for (const [a, b] of [[h, q], [h.s0, q.s0], [h.s1, q.s1]]) if (a) { assert.equal(a.n, b.n); if (a.n) assert.deepEqual(a.a.subarray(0, a.n * 16), b.a.subarray(0, b.n * 16)); } });
+  assert.ok(go(P[0], { x: 58, y: 58, z: 1.7 }, [1, 0, 0.38], false) > 1000); assert.ok(go(P[1], { x: 58, y: 58, z: 1.7 }, [1, 0, 0.38], true) >= 1, 'more than one slice'); same(); assert.ok(P[0].count().instances > 50);
+  assert.equal(go(P[0], { x: 58, y: 58, z: 1.7 }, [1, 0, 0.38], false), 0, 'nothing new, nothing sent'); go(P[0], { x: 70, y: 66, z: 1.7 }, [-1, 0, 0.1], false); go(P[1], { x: 70, y: 66, z: 1.7 }, [-1, 0, 0.1], true); same(); for (const p of P) p.dispose(); mats.dispose();
+});
+test('walls picked anew end up as if picked for the first time', () => {
+  const n = block(), full = n.mesh.idx, mesh = () => ({ userData: {}, geometry: { index: new BufferAttribute(new full.constructor(full.length), 1), drawRange: { count: 0 }, setDrawRange(a, b) { this.drawRange = { count: b }; } } }), c = { x: 0, y: 0, near: { runs: n.runs, idx: full, on: () => true } }, sun = { x: 0.5, y: -0.5, z: 0.7071 }, A = [mesh(), mesh(), mesh()];
+  for (const [x, y, a] of [[58, 58, 0], [58, 58, 0.4], [69, 56, 2], [44, 60, 3.1], [58, 58, 0]]) { const B = [mesh(), mesh(), mesh()], eye = { x, y, z: 1.7 }, look = [Math.cos(a), Math.sin(a), 0.38]; pickWalls(c, A, eye, look, sun, false); pickWalls(c, B, eye, look, sun, false); for (let k = 0; k < 3; k++) { const t = B[k].geometry.drawRange.count; assert.equal(A[k].geometry.drawRange.count, t); assert.deepEqual(A[k].geometry.index.array.subarray(0, t), B[k].geometry.index.array.subarray(0, t)); } }
 });
