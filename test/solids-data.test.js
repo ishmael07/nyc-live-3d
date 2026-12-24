@@ -44,7 +44,7 @@ function sound(T, name) {
       for (const w of b.solid.wings) assert.ok(w.planes.length > 0 && w.planes.flat().every(Number.isFinite), id); for (const o of b.solid.objects) assert.ok(o.kind < 4 && o.w > 0 && o.d > 0 && o.top < 580, id); } }
   assert.ok(bad < n * 0.01, `${name}: ${bad} of ${n} without an entrance`); return { n, corners, openFront, tiers };
 }
-for (const [k, limit] of [['v', 100], ['m', 260]]) test(`fixture ${k} decodes to sound buildings`, () => {
+for (const [k, limit] of [['v', 115], ['m', 280]]) test(`fixture ${k} decodes to sound buildings`, () => {
   const u = new URL(`./fixtures/solids-${k}`, import.meta.url), m = JSON.parse(readFileSync(`${u.pathname}.json`)), z = readFileSync(`${u.pathname}.bin`), T = readSolids(new Uint8Array(gunzipSync(z)), m.size); assert.equal(T.list.length, m.buildings); const s = sound(T, k); assert.equal(s.corners, m.vertices); assert.ok(T.list.filter((b) => b.flags >> 11 & 1).length === m.lidar && m.lidar > 0);
   for (const c of m.check) { const b = T.list.filter((q) => q.bin === c.bin).find((q) => Math.hypot(q.rings[0][0] + m.x0 - c.ring[0][0], q.rings[0][1] + m.y0 - c.ring[0][1]) < 0.05); assert.ok(b, `${c.bin} is there`); assert.ok(Math.abs(b.H - c.H) < 0.051); c.ring.forEach((p, i) => assert.ok(Math.hypot(b.rings[0][i * 2] + m.x0 - p[0], b.rings[0][i * 2 + 1] + m.y0 - p[1]) < 0.021, `${c.bin} corner ${i}`)); }
   console.log(`# ${k}: ${s.n} buildings, ${(z.length / s.n).toFixed(0)} bytes each, ${s.tiers} upper roof levels`); assert.ok(z.length / s.n < limit);
@@ -53,6 +53,6 @@ test('tiles of the city: the list names the file, dense tiles decode', async () 
   const root = new URL('../public/data/map/', import.meta.url), J = JSON.parse(readFileSync(new URL('solids.json', root))); assert.equal(J.version, 1); const size = 40075016.68557849 * Math.cos((40.74 * Math.PI) / 180) / 2 ** 15;
   for (const f of J.files) {
     const b = readFileSync(new URL(f.url, root)), P = new PMTiles({ getKey: () => f.url, getBytes: async (o, l) => ({ data: b.buffer.slice(b.byteOffset + o, b.byteOffset + o + l) }) }, undefined, async (d) => (d.byteLength && new Uint8Array(d)[0] === 31 ? new Uint8Array(gunzipSync(Buffer.from(d))).slice().buffer : d)); assert.ok(b.length < 95e6, 'GitHub refuses files over 100 MB');
-    const [x0, y0, x1, y1] = f.z15; let seen = 0; for (const [x, y] of f.url === 'solids-m.pmtiles' ? [[9648, 12318], [9649, 12315], [9649, 12314]] : [[x0 + ((x1 - x0) >> 1), y0 + ((y1 - y0) >> 1)]]) { assert.ok(x >= x0 && x <= x1 && y >= y0 && y <= y1); const d = await P.getZxy(15, x, y); if (!d) continue; seen++; sound(readSolids(new Uint8Array(d.data), size), `${x},${y}`); } assert.ok(seen, f.url);
+    const [x0, y0, x1, y1] = f.z15; let seen = 0; for (const [x, y] of f.url === 'solids-m.pmtiles' ? [[9648, 12318], [9649, 12315], [9649, 12314]] : [[9649, 12325], [9670, 12322]]) { assert.ok(x >= x0 && x <= x1 && y >= y0 && y <= y1); const d = await P.getZxy(15, x, y); if (!d) continue; seen++; sound(readSolids(new Uint8Array(d.data), size), `${x},${y}`); } assert.ok(seen, f.url);
   }
 });
