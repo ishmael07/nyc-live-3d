@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><title>materials dev</title>
+<!-- Every tone of tones.json at 1, 5 and 30 m. ?tones=1-10,13 (default all) &d=1,5,30 &w=420&h=280 &q=high|low &alt=38 (sun height) &az=35 (sun to the side of the wall) &shade=1 (in the shadow) &off=1 (no files)
+     ?set=ground|roof|plain|bond shows the other surfaces, &wall=1 one tone on a wall of 60 m -->
+<style>body{margin:0;background:#777;font:11px/1.2 sans-serif}canvas{display:block}#t div{position:absolute;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;padding:3px}</style><div id="t"></div>
+<script type="module">
+import * as THREE from 'three';
+import { MAT, GLSL_MAT, TONES, LAYER, loadMaterials, flush } from './src/walk/mat/index.js';
+import { W, HEAD, OUT2 } from './src/walk/shade.js';
+import { skyLight } from './src/walk/sky.js';
+const Q = new URLSearchParams(location.search), num = (k, d) => +(Q.get(k) ?? d), errs = (window.errs = []), CW = num('w', 420), CH = num('h', 280), dist = (Q.get('d') || '1,5,30').split(',').map(Number);
+const list = (s) => s.split(',').flatMap((x) => { const [a, b] = x.split('-').map(Number); return b == null ? [a] : Array.from({ length: b - a + 1 }, (_, i) => a + i); });
+const N1 = (v) => (Number.isInteger(v) ? v + '.' : String(v)), V3 = (c) => `vec3(${[...c].map((v) => N1(+v.toFixed(5))).join()})`, V2 = (c) => `vec2(${c.map(N1).join()})`;
+// how a tone becomes a call: the same rules facades uses
+const call = (t, seed = 7, top = 18) => { const [a, b, c] = t.c, l = N1(t.layer), s = N1(t.soot ?? 0.3), S = N1(seed);
+  if (t.kind === 'brick') return `s=brickWall(p,${l},${V3(a)},${V3(b)},${V3(c)},${V3(t.joint)},${N1(+(Q.get('bond') ?? t.bond))},${s},${N1(top)},${S}); s.r*=${N1(t.rough ?? 1)};`;
+  if (t.kind === 'paintbrick') return `s=paintBrick(p,${l},${V3(a)},vec3(.26,.10,.07),1.,${N1(t.rough)},${s},${N1(top)},${S});`;
+  if (t.kind === 'siding') return t.layer === 11 ? `s=roofing(p,4.,${V3(a)},${S});` : `s=siding(p,${V3(a)},${s},${S});`;
+  if (t.kind === 'stone') return `s=stoneWall(p,${l},${V3(a)},${V3(t.joint)},${V2(t.block)},${N1(t.jw)},${N1(t.vary)},${N1(t.relief)},${N1(t.rough)},${s},${S});`;
+  if (t.layer === 11) return `s=roofing(p,${t.id === 45 ? '2.' : t.id === 46 ? '3.' : '0.'},${V3(a)},${S});`;
+  return `s=plain(p,${l},${V3(a)},${N1(t.relief ?? 0.4)},${N1(t.rough ?? 0.5)});`; };
+let rows = [];
+const set = Q.get('set'), tid = (i) => TONES.tones[i];
+if (set === 'ground') rows = [['sidewalk', 's=sidewalk(p,7.,8.,0.,1.);', 1], ['sidewalk, dark', 's=sidewalk(p,7.,8.,1.,.5);', 1], ...[0, 0.35, 0.7, 1].map((w) => [`asphalt ${w}`, `s=asphalt(p,${N1(w)},3.);`, 1]), ['grass', 's=plain(p,17.,vec3(.075,.115,.035),1.,1.);', 1]];
+else if (set === 'roof') rows = ['felt', 'gravel', 'silver', 'white', 'shingle', 'clay tile', 'copper', 'slate', 'green'].map((n, i) => [n, `s=roofing(p,${i}.,${V3([[.05, .049, .047], [.32, .29, .25], [.40, .41, .41], [.62, .62, .59], [.09, .083, .076], [.36, .13, .07], [.23, .37, .30], [.075, .08, .088], [.12, .16, .05]][i])},3.);`, 1]);
+else if (set === 'plain') rows = [['steel, black', 's=plain(p,13.,vec3(.012,.013,.014),.5,.55);'], ['steel, green', 's=plain(p,13.,vec3(.03,.075,.05),.5,.55);'], ['wood', 's=plain(p,14.,vec3(.16,.075,.035),1.,.8);'], ['wood, painted', 's=plain(p,14.,vec3(.02,.035,.06),.4,.5);'], ['plane bark', 's=plain(p,15.,vec3(.33,.31,.24),1.,1.);'], ['furrowed bark', 's=plain(p,16.,vec3(.13,.105,.08),1.,1.);'], ['smooth', 's=plain(p,4.,vec3(.6),1.,1.);']];
+else if (set === 'bond') rows = [0, 1, 2].map((b) => [`bond ${b}`, call(tid(1)).replace(/,1\.,0\.5,/, `,${b}.,0.5,`)]);
+else rows = (Q.get('tones') ? list(Q.get('tones')) : TONES.tones.map((t) => t.id)).map((i) => [`${i} ${tid(i).name}`, call(tid(i))]);
+const cols = dist.length, w = CW * cols, h = CH * rows.length, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(w, h); r.outputColorSpace = THREE.LinearSRGBColorSpace; document.body.prepend(r.domElement); const gl = r.getContext(); r.autoClear = false;
+rows.forEach(([n], i) => dist.forEach((d, j) => { const e = document.createElement('div'); e.style.cssText = `left:${j * CW}px;top:${i * CH}px`; e.textContent = `${n}, ${d} m`; document.getElementById('t').append(e); }));
+// the light of the walk mode
+const alt = num('alt', 38), az = num('az', 35), sk = skyLight(alt, 0.25), A = (alt * Math.PI) / 180, Z = (az * Math.PI) / 180, sunV = new THREE.Vector3(Math.sin(Z) * Math.cos(A), -Math.cos(Z) * Math.cos(A), Math.sin(A));
+const sky = sk.zen.map((v, i) => (v * 0.5 + sk.hor[i] * 0.5) * (2.1 + 1.1 * Math.min(1, alt / 20))), gr = sk.hor.map((v, i) => v * [0.52, 0.5, 0.46][i] + sk.power * 0.034), dark = num('shade', 0);
+W.uSunV.value.copy(sunV); W.uSunW.value.copy(sunV); W.uSunE.value.set(...sk.sun).multiplyScalar(dark ? 0 : sk.power); for (let i = 0; i < 3; i++) { const a = sky[i] * 0.68, b = gr[i] * 0.68; W.uOpen.value[i].set((a + b) / 2, 0, 0, (a - b) / 2); } W.uHazeK.value.set(1e6, 1e-9, 0, 0);
+const film = `vec3 film(vec3 x){ x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*x; vec3 a=x*(x+.0245786)-.000090537, b=x*(.983729*x+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }`, expo = (dark ? 1.42 : 0.92) * 1.55;
+const mat = (body, flat) => new THREE.ShaderMaterial({ defines: { OUT2_OFF: 1 }, uniforms: { ...W, ...MAT }, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }',
+  fragmentShader: OUT2 + HEAD + GLSL_MAT + film + `void main(){ vec2 p=${flat ? 'vWpos.xy' : 'vec2(vWpos.x+30.,vWpos.z)'}; Surf s; ${body} vec3 n=${flat ? 's.n' : 'vec3(s.n.x,-s.n.z,s.n.y)'}; lit(s.c,n,s.r,0.,s.ao,0.); vec3 c=film(gl_FragColor.rgb*${expo.toFixed(3)}); float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.12); gl_FragColor=vec4(mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c)),1.); }` });
+const wallG = new THREE.PlaneGeometry(60, 18).rotateX(Math.PI / 2).translate(0, 0, 9), flatG = new THREE.PlaneGeometry(200, 200), S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(num('fov', 62), CW / CH, 0.05, 400); cam.up.set(0, 0, 1);
+const slab = new THREE.Mesh(flatG, mat('s=sidewalk(p,7.,8.,0.,1.);', true)); S.add(slab); const mats = rows.map(([, b, f]) => mat(b, f));
+function draw() {
+  r.setClearColor(new THREE.Color(...sk.hor.map((v) => Math.min(1, v ** (1 / 2.2))))); r.setScissorTest(false); r.clear(); r.setScissorTest(true);
+  rows.forEach(([, , f], i) => dist.forEach((d, j) => {
+    const y = h - (i + 1) * CH; r.setViewport(j * CW, y, CW, CH); r.setScissor(j * CW, y, CW, CH); const m = new THREE.Mesh(f ? flatG : wallG, mats[i]); slab.visible = !f; S.add(m); const yaw = num('yaw', d > 20 ? 28 : 20) * Math.PI / 180;
+    if (f) { cam.position.set(0.3, 0, 1.65); const dn = d <= 1 ? 62 : d <= 5 ? 24 : 6; const D = dn * Math.PI / 180; cam.lookAt(0.3 + Math.cos(D) * Math.sin(yaw), Math.cos(D) * Math.cos(yaw), 1.65 - Math.sin(D)); }
+    else { cam.position.set(num('x', -4), -d, 1.65); cam.lookAt(num('x', -4) + Math.sin(yaw) * d, 0, 1.65 + (d > 20 ? 5 : d > 3 ? 0.8 : 0)); }
+    W.uEyeW.value.copy(cam.position); cam.updateMatrixWorld(); r.render(S, cam); S.remove(m);
+  })); }
+window.stats = () => ({ gl: gl.getError(), k: MAT.uMatK.value.toArray(), a: MAT.uMatA.value.format, n: MAT.uMatN.value.format, size: MAT.uMatA.value.image.width, prog: r.info.programs.filter((p) => p.diagnostics).map((p) => JSON.stringify(p.diagnostics).slice(0, 1500)) });
+r.debug.onShaderError = (g, p, v, f) => { errs.push(g.getShaderInfoLog(f)?.slice(0, 1500)); };
+if (!Q.get('off')) loadMaterials({ renderer: r, base: './data/walk/', quality: Q.get('q') || 'high' });
+let n = 0; const t0 = performance.now(); (function tick() { // as in the app: MapLibre leaves this flag on, the frame begins with a reset
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); r.resetState(); flush(r); const K = MAT.uMatK.value; n++; if ((K.x >= 1 && (K.y >= 1 || Q.get('part0') || performance.now() - t0 > 20000)) || Q.get('off')) { const t = performance.now(); draw(); gl.finish(); window.ms = Math.round(performance.now() - t); window.done = true; return; } if (performance.now() - t0 > 40000) { draw(); window.done = 'timeout'; return; } setTimeout(tick, 30); })();
+</script>
