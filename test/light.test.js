@@ -67,6 +67,7 @@ test('the film: sunny concrete stays below white, white cloth keeps its folds, s
 });
 test('the light of a low sun is golden, not a burning band, and the shade beside it is blue', () => {
   const T = skyOf(4, 0.1); for (const el of [0.03, 0.08, 0.2]) { const c = skyAt(T, [Math.cos(el), 0, Math.sin(el)], [1, 0]); assert.ok(c[0] / c[2] < 8 && c[2] > 0.02, `${el}: ${c.map((v) => v.toFixed(2))}`); } assert.ok(T.E[2] / T.E[0] > 1.2, 'blue from above'); assert.ok(T.sun[0] / T.sun[2] > 2.5, 'gold from the sun');
+  let last = 9; for (let a = 0; a >= -16; a--) { const S = skyOf(a, 0.1), c = lum(skyAt(S, [Math.cos(0.05), 0, Math.sin(0.05)], [1, 0])); assert.ok(c < last, `the glow over the place where the sun went down fades: ${a}`); last = c; } const B = skyAt(skyOf(-4, 0.1), [0, Math.cos(0.8), Math.sin(0.8)], [1, 0]); assert.ok(B[0] / B[1] < 0.9 && B[2] / B[1] > 1.6, 'the blue hour is blue, not purple');
 });
 test('shadow maps: the moving sun never makes one frame draw them all; after dark lamps take the place of the finest map', () => {
   const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshStandardMaterial()), scene = new THREE.Scene(); box.castShadow = true; box.position.set(3, 1, 1); box.updateMatrixWorld(true); scene.add(box);
