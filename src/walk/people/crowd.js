@@ -18,8 +18,8 @@ const extra = (s) => { s.vertexShader = s.vertexShader.replace('#include <common
 const COAT = [0x1b1d22, 0x23262d, 0x2f3b52, 0x5a5d63, 0x8a7456, 0x6b2a2e, 0x39533f, 0xb9b3a6, 0x3e4652, 0x14161a, 0x7d4a2a, 0xc2c7cd, 0xb0433a, 0x2c5a72].map((c) => new THREE.Color(c));
 
 export function createCrowd({ streets, me, walkers, low }) {
-  const MAX = low ? 46 : 170, R = low ? 112 : 175, list = [], cand = [], pose = [0, 0, 0], M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color(); let nc = 0, sum = 0, want = 0, beat = 0, ax = 1e9, ay = 0, first = true;
-  const geo = figure(), gait = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('gait', gait); const mesh = new THREE.InstancedMesh(geo, kitMaterial({ extra }), MAX); mesh.setColorAt(0, C.set(0xffffff)); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false; mesh.userData.reactive = true;
+  const MAX = low ? 46 : 170, R = low ? 112 : 175, list = [], cand = [], pose = [0, 0, 0], M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color(); let nc = 0, sum = 0, want = 0, beat = 0, odd = 0, wait = 0, ax = 1e9, ay = 0, first = true;
+  const geo = figure(), gait = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('gait', gait); const mesh = new THREE.InstancedMesh(geo, kitMaterial({ extra }), MAX); mesh.setColorAt(0, C.set(0xffffff)); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false;
   /** The sidewalks between the end of the real crowd and the end of sight, those ahead first. */
   function survey(r0) {
     nc = 0; sum = 0; ax = me.x; ay = me.y; const by = walkers.hours(); let fresh = 0; for (const [k, g] of streets.tiles) { if (!g?.long) continue; for (const i of g.long) {
@@ -33,8 +33,9 @@ export function createCrowd({ streets, me, walkers, low }) {
   }
   return {
     group: mesh, list, get want() { return want; },
-    update(dt) {
-      const r0 = Math.max(40, walkers.total.reach - 6); if (streets.near < 1) { mesh.visible = false; return; } if (beat++ % 50 === 0 || (first && beat % 8 === 0) || Math.hypot(me.x - ax, me.y - ay) > 25) survey(r0); if (nc && first && want && beat > 24) first = false;
+    update(step) { // every second frame is enough so far away, and the pass that follows moving things keeps its places for those close by
+      wait += step; if (odd++ & 1) return; const dt = wait; wait = 0;
+      const r0 = Math.max(40, walkers.total.reach - 6); if (streets.near < 1) { mesh.visible = false; return; } if (beat++ % 25 === 0 || (first && beat % 8 === 0) || Math.hypot(me.x - ax, me.y - ay) > 25) survey(r0); if (nc && first && want && beat > 12) first = false;
       if (nc) for (let k = first ? 200 : 8; k > 0; k--) { let p = null; for (const q of list) if (!q.on) { p = q; break; } if (!p && list.length < MAX) list.push((p = { on: false })); if (!p) break; let on = 0; for (const q of list) if (q.on) on++; if (on >= want) break; spawn(p, r0); }
       const fx = Math.cos(me.yaw), fy = Math.sin(me.yaw); let n = 0, i = 0; for (const p of list) {
         if (!p.on) continue; p.s += p.d * p.v * dt; if ((beat + i++) % 5 === 0 || p.x === null) { walkers.at(p.e, p.o, p.s); p.x = walkers.pose[0]; p.y = walkers.pose[1]; p.a = walkers.pose[2]; p.vx = Math.cos(p.a) * p.d * p.v; p.vy = Math.sin(p.a) * p.d * p.v; } else { p.x += p.vx * dt; p.y += p.vy * dt; } const x = p.x, y = p.y, dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy), ok = p.s > 3 && p.s < p.e.len - 3 && d > r0 && d < R + 6 && streets.tiles.get(p.k) === p.g; p.gone = ok ? Math.max(0, p.gone - dt * 1.4) : Math.min(1, p.gone + dt * 2.2); if (p.gone >= 1) { p.on = false; continue; } p.ph = (p.ph + (p.v * dt) / 1.38) % 1; if (dx * fx + dy * fy < d * 0.3) { if (d > 60 && Math.random() < dt * 0.5) p.on = false; continue; } // out of sight: it may go and come up again ahead

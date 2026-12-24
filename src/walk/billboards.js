@@ -35,7 +35,7 @@ export function arrange(F) {
 }
 
 const GAIN = 5; // how strongly the screens light the street
-const SHEEN = 1.1; // and how bright they stand in it when it is wet
+const SHEEN = 2.8; // and how bright they stand in it when it is wet
 const LOOK = /* glsl */ `uniform sampler2D map; uniform vec4 uR[${RECTS.length}]; uniform float uTime; float hs(float a){ return fract(sin(a*91.7)*4375.5); }
 vec3 pic(int i,vec2 u,vec2 dx,vec2 dy){ vec4 r=uR[i]; return textureGrad(map,r.xy+clamp(u,.004,.996)*r.zw,dx*r.zw,dy*r.zw).rgb; }
 /** Which two pictures, and how far the change from one to the other has come: x new, y old, z 0..1. */
@@ -92,7 +92,7 @@ export function createBillboards({ streets, lamps, low, solids = null }) {
           float W=b0[i].w, s=dot(vP.xy+d*k-b0[i].xy,t)/W+.5+(n-.5)*.05*k*m/W, e=(.012+.22*rough*m)*k/W; float a=smoothstep(-e,e,s)*smoothstep(-e,e,1.-s); if(a<=0.) continue;
           float z0=b0[i].z-b1[i].z*.5-vP.z, z1=z0+b1[i].z; a*=.5*(cum((z1/k-m)/rough)-cum((z0/k-m)/rough)); vec3 q=turn(b2[i]); vec2 u=vec2(mix(b3[i].x,b3[i].y,clamp(s,.04,.96)),1.-clamp((m*k-z0)/b1[i].z,.12,.88)); vec4 r0=uR[int(q.x+.5)], r1=uR[int(q.y+.5)];
           sum+=mix(textureLod(map,r1.xy+u*r1.zw,4.4).rgb,textureLod(map,r0.xy+u*r0.zw,4.4).rgb,q.z)*a*w*smoothstep(-.04,-.2,dn); }
-        float f=1.-m/sqrt(1.+m*m); f*=f*f; sum*=(.03+.8*f)*uK*(.72+.56*n)*(.8+.4*n2)*smoothstep(120.,60.,L); gl_FragColor=vec4(min(sum,vec3(3.)),1.); }` });
+        float f=1.-m/sqrt(1.+m*m); f*=f*f; sum*=(.05+.8*f)*uK*(.72+.56*n)*(.8+.4*n2)*smoothstep(120.,60.,L); gl_FragColor=vec4(min(sum,vec3(3.)),1.); }` });
   const floors = new Map(), cone = new THREE.Vector3(); let pick = 0;
   function mirror(ctx) {
     const wet = ctx.wet ?? W.uWet.value, on = mesh?.visible && wet > 0.2 && W.uSnow.value < 0.6 && W.uUnder.value < 0.5, P = ctx.player; const k = on ? Math.min(1, (wet - 0.2) / 0.5) * (0.12 + 0.88 * W.uDark.value) * (1 - W.uSnow.value) * SHEEN : 0; wetM.uniforms.uK.value = k;
