@@ -4,34 +4,49 @@ import { SLOT, KID } from './parts.js';
 import { turner } from './solids.js';
 const { max, min, abs, hypot, round, floor } = Math;
 
-/** Growing typed arrays: a chunk has up to a few hundred thousand numbers. */
-export class Buf { constructor(T, n = 4096) { this.a = new T(n); this.n = 0; } room(k) { if (this.n + k > this.a.length) { const b = new this.a.constructor(max(this.a.length * 2, this.n + k)); b.set(this.a); this.a = b; } return this.n; } push(...v) { this.room(v.length); for (const x of v) this.a[this.n++] = x; } done() { return this.a.slice(0, this.n); } }
+/** Growing typed arrays: a chunk has up to a few hundred thousand numbers. The store is kept for the next chunk, only the finished part is copied out. */
+const STORE = {};
+export class Buf {
+  constructor(T, n, key) { this.key = key; this.a = STORE[key] || new T(n); this.n = 0; }
+  room(k) { const b = new this.a.constructor(max(this.a.length * 2, this.n + k)); b.set(this.a); this.a = b; }
+  p2(x, y) { if (this.n + 2 > this.a.length) this.room(2); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; this.n = n + 2; }
+  p3(x, y, z) { if (this.n + 3 > this.a.length) this.room(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
+  p4(x, y, z, w) { if (this.n + 4 > this.a.length) this.room(4); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; a[n + 3] = w; this.n = n + 4; }
+  p6(i) { if (this.n + 6 > this.a.length) this.room(6); const a = this.a, n = this.n; a[n] = i; a[n + 1] = i + 1; a[n + 2] = i + 2; a[n + 3] = i; a[n + 4] = i + 2; a[n + 5] = i + 3; this.n = n + 6; }
+  done(T = this.a.constructor) { STORE[this.key] = this.a; const o = new T(this.n); o.set(this.a.subarray(0, this.n)); return o; }
+}
 /** Far wall flags (16 bit). kind of front 0 street 1 side 2 blank; ground 0 rooms 1 shops 2 garage 3 lobby 4 none. */
 export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, curtain: 64, keep: 128, door: 256, cornice: 4096, lit: 8192 };
 
+const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
 export class FarMesh {
-  constructor() { this.pos = new Buf(Int16Array, 16384); this.nor = new Buf(Int8Array, 16384); this.uv = new Buf(Uint16Array, 8192); this.bld = new Buf(Uint16Array, 8192); this.win = new Buf(Uint16Array, 16384); this.idx = new Buf(Uint32Array, 24576); this.n = 0; }
-  corner(x, y, z, nx, ny, nz, slot, u, v, row, flags, w) { const c = (q) => max(0, min(65535, round(q * 100))); this.pos.push(round(x * 50), round(y * 50), round(z * 50), 0); this.nor.push(round(nx * 127), round(ny * 127), round(nz * 127), slot); this.uv.push(c(u), c(v)); this.bld.push(row, flags); if (w) this.win.push(w[0], w[1], w[2], w[3]); else this.win.push(0, 0, 0, 0); return this.n++; }
+  constructor() { this.pos = new Buf(Int16Array, 65536, 'fp'); this.nor = new Buf(Int8Array, 65536, 'fn'); this.uv = new Buf(Uint16Array, 32768, 'fu'); this.bld = new Buf(Uint16Array, 32768, 'fb'); this.win = new Buf(Uint16Array, 65536, 'fw'); this.idx = new Buf(Uint32Array, 98304, 'fi'); this.sets = [this.idx, new Buf(Uint32Array, 32768, 'fj'), new Buf(Uint32Array, 32768, 'fk')]; this.n = 0; }
+  /** 0 what is always drawn, 1 small things for the neighbourhood, 2 what only shows from above the roofs. */
+  use(k) { this.idx = this.sets[k]; }
+  order() { const T = this.n < 65536 ? Uint16Array : Uint32Array, S = this.sets.map((b) => b.done(T)), idx = new T(S[0].length + S[1].length + S[2].length); idx.set(S[0]); idx.set(S[1], S[0].length); idx.set(S[2], S[0].length + S[1].length); return { idx, parts: [S[0].length, S[0].length + S[1].length, idx.length] }; }
+  corner(x, y, z, nx, ny, nz, slot, u, v, row, flags, w) { this.pos.p4(round(x * 50), round(y * 50), round(z * 50), 0); this.nor.p4(round(nx * 127), round(ny * 127), round(nz * 127), slot); this.uv.p2(cm(u), cm(v)); this.bld.p2(row, flags); if (w) this.win.p4(w[0], w[1], w[2], w[3]); else this.win.p4(0, 0, 0, 0); return this.n++; }
   /** Upright piece from a to b, seen from its right-hand side; z0..z1 at a, y0..y1 at b. */
-  wall(ax, ay, bx, by, z0, z1, slot, row, flags = FAR.keep, w = null, u = 0, uL = 0, z1b = z1, z0b = z0) { const L = hypot(bx - ax, by - ay); if (L < 0.01 || (z1 <= z0 && z1b <= z0b)) return; const nx = (by - ay) / L, ny = (ax - bx) / L, U = uL || L, q = (x, y, z, s) => this.corner(x, y, z, nx, ny, 0, slot, s, z, row, flags, w), i = q(ax, ay, z0, u); q(bx, by, z0b, u + U); q(bx, by, z1b, u + U); q(ax, ay, z1, u); this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  wall(ax, ay, bx, by, z0, z1, slot, row, flags = FAR.keep, w = null, u = 0, uL = 0, z1b = z1, z0b = z0) { const L = hypot(bx - ax, by - ay); if (L < 0.01 || (z1 <= z0 && z1b <= z0b)) return; const nx = (by - ay) / L, ny = (ax - bx) / L, U = uL || L, q = (x, y, z, s) => this.corner(x, y, z, nx, ny, 0, slot, s, z, row, flags, w), i = q(ax, ay, z0, u); q(bx, by, z0b, u + U); q(bx, by, z1b, u + U); q(ax, ay, z1, u); this.idx.p6(i); }
   /** Any flat piece; pts [[x, y, z], ...] anticlockwise from outside. Pattern runs in x, y unless it stands upright. */
-  poly(pts, slot, row, flags = FAR.keep, tri = null) { let nx = 0, ny = 0, nz = 0; const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); } const l = hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l; const up = abs(nz) > 0.35, i0 = this.n; for (const p of pts) this.corner(p[0], p[1], p[2], nx, ny, nz, slot, up ? p[0] + 300 : (-ny * p[0] + nx * p[1]) + 300, up ? p[1] + 300 : p[2], row, flags, null); if (tri) for (const t of tri) this.idx.push(i0 + t); else for (let i = 1; i + 1 < n; i++) this.idx.push(i0, i0 + i, i0 + i + 1); }
+  poly(pts, slot, row, flags = FAR.keep, tri = null) { let nx = 0, ny = 0, nz = 0; const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); } const l = hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l; const up = abs(nz) > 0.35, i0 = this.n; for (const p of pts) this.corner(p[0], p[1], p[2], nx, ny, nz, slot, up ? p[0] + 300 : (-ny * p[0] + nx * p[1]) + 300, up ? p[1] + 300 : p[2], row, flags, null); if (tri) for (let t = 0; t < tri.length; t += 3) this.idx.p3(i0 + tri[t], i0 + tri[t + 1], i0 + tri[t + 2]); else for (let i = 1; i + 1 < n; i++) this.idx.p3(i0, i0 + i, i0 + i + 1); }
   box(P, x0, x1, y0, y1, z0, z1, slot, row, top = slot, flags = FAR.keep) { const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => P(x, y)); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; this.wall(a[0], a[1], b[0], b[1], z0, z1, slot, row, flags); } this.poly(c.map((q) => [q[0], q[1], z1]), top, row, flags); }
-  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), win: this.win.done(), idx: this.n < 65536 ? new Uint16Array(this.idx.done()) : this.idx.done(), n: this.n }; }
+  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), win: this.win.done(), ...this.order(), n: this.n }; }
 }
 /** Near mesh: full precision, 32 bytes a corner. */
 export class NearMesh {
-  constructor() { this.pos = new Buf(Float32Array, 24576); this.nor = new Buf(Int16Array, 32768); this.uv = new Buf(Float32Array, 16384); this.bld = new Buf(Uint16Array, 16384); this.idx = new Buf(Uint32Array, 49152); this.n = 0; }
-  corner(x, y, z, nx, ny, nz, slot, u, v, row, seed) { this.pos.push(x, y, z); this.nor.push(round(nx * 32767), round(ny * 32767), round(nz * 32767), slot); this.uv.push(u, v); this.bld.push(row, seed); return this.n++; }
-  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), idx: this.n < 65536 ? new Uint16Array(this.idx.done()) : this.idx.done(), n: this.n }; }
+  constructor() { this.pos = new Buf(Float32Array, 98304, 'np'); this.nor = new Buf(Int16Array, 131072, 'nn'); this.uv = new Buf(Float32Array, 65536, 'nu'); this.bld = new Buf(Uint16Array, 65536, 'nb'); this.idx = new Buf(Uint32Array, 196608, 'ni'); this.n = 0; }
+  corner(x, y, z, nx, ny, nz, slot, u, v, row, seed) { this.pos.p3(x, y, z); this.nor.p4(round(nx * 32767), round(ny * 32767), round(nz * 32767), slot); this.uv.p2(u, v); this.bld.p2(row, seed); return this.n++; }
+  done() { return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), bld: this.bld.done(), idx: this.idx.done(this.n < 65536 ? Uint16Array : Uint32Array), n: this.n }; }
 }
 /** Draws in the plane of one wall: x along, y up, z out. */
 export class Face {
   constructor(m, w, row, seed) { Object.assign(this, { m, row, seed, ax: w.ax, ay: w.ay, tx: w.tx, ty: w.ty, nx: w.ty, ny: -w.tx }); }
   at(x, y, z, n, slot, u = x, v = y) { return this.m.corner(this.ax + this.tx * x + this.nx * z, this.ay + this.ty * x + this.ny * z, y, this.tx * n[0] + this.nx * n[2], this.ty * n[0] + this.ny * n[2], n[1], slot, u, v, this.row, this.seed); }
-  quad(a, b, c, d, slot, uv) { let n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])]; const l = hypot(...n); if (l < 1e-9) return; n = n.map((q) => q / l);
-    const m = abs(n[1]) > 0.7 ? (p) => [p[0], p[2]] : abs(n[0]) > 0.7 ? (p) => [p[2] + p[0], p[1]] : (p) => [p[0], p[1]], i = this.m.n; [a, b, c, d].forEach((p, k) => { const q = uv ? uv[k] : m(p); this.at(p[0], p[1], p[2], n, slot, q[0], q[1]); }); this.m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  quad(a, b, c, d, slot, uv) {
+    let nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), nz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]); const l = Math.sqrt(nx * nx + ny * ny + nz * nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l;
+    const k = abs(ny) > 0.7 ? 0 : abs(nx) > 0.7 ? 1 : 2, i = this.m.n, gx = this.tx * nx + this.nx * nz, gy = this.ty * nx + this.ny * nz; for (let q = 0; q < 4; q++) { const p = q === 0 ? a : q === 1 ? b : q === 2 ? c : d; this.m.corner(this.ax + this.tx * p[0] + this.nx * p[2], this.ay + this.ty * p[0] + this.ny * p[2], p[1], gx, gy, ny, slot, uv ? uv[q][0] : k === 1 ? p[2] + p[0] : p[0], uv ? uv[q][1] : k === 0 ? p[2] : p[1], this.row, this.seed); } this.m.idx.p6(i);
+  }
   box(x0, x1, y0, y1, z0, z1, slot, faces = 'flrtb', top = slot) { if (faces.includes('f')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], slot); if (faces.includes('l')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], slot); if (faces.includes('r')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], slot); if (faces.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], top); if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], slot); }
   /** Moulding along the wall, closed at both ends. Profile [[z, y], ...] from bottom to top. */
   run(x0, x1, prof, slot, y = 0, caps = 3) { for (let i = 0; i + 1 < prof.length; i++) { const [za, ya] = prof[i], [zb, yb] = prof[i + 1]; this.quad([x0, y + ya, za], [x1, y + ya, za], [x1, y + yb, zb], [x0, y + yb, zb], slot); if (abs(yb - ya) > 1e-4) for (const [x, s, c] of [[x0, 1, 1], [x1, 0, 2]]) if (caps & c) { const q = [[x, y + ya, 0], [x, y + ya, za], [x, y + yb, zb], [x, y + yb, 0]]; this.quad(...((yb > ya) === !!s ? q : q.reverse()), slot); } } }
@@ -40,7 +55,7 @@ export class Face {
     const E = 0.002, hs = holes.map(([a, b, c, d]) => [max(x0, a + E), max(y0, b <= y0 + 0.01 ? y0 : b + E), min(x1, c - E), d - E]).filter((h) => h[2] > h[0] && h[3] > h[1]), y1 = max(...breaks.map((s) => s[2])), ys = [...new Set([y0, y1, ...breaks.map((s) => s[2]), ...hs.flatMap((h) => [h[1], h[3]])].map((y) => round(y * 1000) / 1000))].filter((y) => y >= y0 && y <= y1).sort((a, b) => a - b), rows = [];
     for (let j = 0; j + 1 < ys.length; j++) { const lo = ys[j], hi = ys[j + 1]; if (hi - lo < 0.0015) { rows.push([]); continue; } const m = (lo + hi) / 2, cut = hs.filter((h) => h[1] < m && h[3] > m).map((h) => [h[0], h[2]]); for (const s of breaks) if (s[2] < m) cut.push([s[0], s[1]]); cut.sort((a, b) => a[0] - b[0]); const sp = []; let x = x0; for (const [a, b] of cut) { if (a > x + 0.001) sp.push([x, a]); x = max(x, b); } if (x < x1 - 0.001) sp.push([x, x1]); rows.push(sp); }
     const N = [0, 0, 1], chain = (j, a, b) => { const s = [a, b]; for (const r of [rows[j - 1], rows[j]]) if (r) for (const [p, q] of r) for (const x of [p, q]) if (x > a + 0.0005 && x < b - 0.0005) s.push(x); return [...new Set(s)].sort((p, q) => p - q); };
-    rows.forEach((r, j) => { for (const [a, b] of r) { const lo = chain(j, a, b), hi = chain(j + 1, a, b), I = lo.map((x) => this.at(x, ys[j], 0, N, slot)), K = hi.map((x) => this.at(x, ys[j + 1], 0, N, slot)); let i = 0, k = 0; while (i + 1 < I.length || k + 1 < K.length) { if (k + 1 >= K.length || (i + 1 < I.length && lo[i + 1] <= hi[k + 1])) { this.m.idx.push(I[i], I[i + 1], K[k]); i++; } else { this.m.idx.push(I[i], K[k + 1], K[k]); k++; } } } });
+    rows.forEach((r, j) => { for (const [a, b] of r) { const lo = chain(j, a, b), hi = chain(j + 1, a, b), I = lo.map((x) => this.at(x, ys[j], 0, N, slot)), K = hi.map((x) => this.at(x, ys[j + 1], 0, N, slot)); let i = 0, k = 0; while (i + 1 < I.length || k + 1 < K.length) { if (k + 1 >= K.length || (i + 1 < I.length && lo[i + 1] <= hi[k + 1])) { this.m.idx.p3(I[i], I[i + 1], K[k]); i++; } else { this.m.idx.p3(I[i], K[k + 1], K[k]); k++; } } } });
   }
 }
 // ---------------------------------------------------------------- one house

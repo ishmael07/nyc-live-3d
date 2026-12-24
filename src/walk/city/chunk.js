@@ -12,7 +12,7 @@ export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 
 const hex = (s) => pack(rgb(s)), pick = (R, list) => { let r = R() * list.reduce((a, q) => a + q[1], 0); for (const [v, p] of list) if ((r -= p) <= 0) return v; return list[0][0]; };
 const SASH = [['#e6e4dc', 40], ['#cfc8b8', 10], ['#1b1c1d', 24], ['#33291f', 8], ['#22332b', 6], ['#8d9294', 7], ['#5a3a2c', 5]], TOWER = [['#a9adae', 34], ['#3a3630', 26], ['#1c1d1f', 28], ['#6b6258', 12]], DOORS = [['#15181a', 26], ['#1e3328', 14], ['#4c1c1a', 13], ['#1d2a44', 11], ['#5a3420', 22], ['#7a1d18', 6], ['#28434a', 5], ['#d8d2c2', 3]];
 const CLOTH = [['#1c4a34', 22], ['#5c1622', 18], ['#17294f', 16], ['#17181a', 18], ['#8e1f1c', 10], ['#b9a988', 8], ['#30584f', 5], ['#c9682a', 3]], FRONT = [['#15171a', 26], ['#1d3a2c', 13], ['#1c2b46', 12], ['#5a1f1e', 9], ['#e3dfd3', 10], ['#5e3a22', 10], ['#a7aaab', 12], ['#3b3f42', 8]], IRON = [['#17191a', 55], ['#1c2f27', 20], ['#38393a', 13], ['#3b2620', 12]];
-const STEEL = hex('#55585a'), VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
+const STEEL = hex('#4f4d4a'), VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
 
 /** Colours and measures of one house as whole numbers, read back by the vertex shader. */
 export function state(h, out, at) {
@@ -51,7 +51,7 @@ export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
 function nearChunk(houses, out, low) {
-  const M = new NearMesh(), recs = [], groups = new Map(), shops = [], lights = [], boxes = []; let gid = 0;
+  const M = new NearMesh(), recs = [], groups = new Map(), shops = [], doors = [], lights = [], boxes = []; let gid = 0;
   for (const h of houses) {
     if (h.build) continue; let cur = null; const add = (q, F, w) => {
       const id = KID[q.p]; if (id === undefined) return; const key = `${h.row}|${w.i}|${floor(max(0, q.x) / 14)}|${floor(q.y / 13)}`; let g = groups.get(key); if (!g) groups.set(key, (g = { id: gid++, row: h.row, nx: w.ty, ny: -w.tx, b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] })); const x = w.ax + w.tx * q.x + w.ty * q.z, y = w.ay + w.ty * q.x - w.tx * q.z, z = q.y; for (const [i, v, r] of [[0, x, q.w], [1, y, q.w], [2, z, q.h]]) { g.b[i] = min(g.b[i], v - r); g.b[i + 3] = max(g.b[i + 3], v + r); }
@@ -62,10 +62,11 @@ function nearChunk(houses, out, low) {
     O.shops.forEach((s, i) => { const t = trade(s, i, h), R = rnd(floor(s.seed * 1e9)), F = hex(pick(R, FRONT)), C = hex(pick(R, CLOTH)), tr = max(0, TRADES.indexOf(t.kind)), lit = R() < 0.82 && t.kind !== 'empty' && !s.shut; s.trade = t; s.tint = F; s.cloth = C; s.lit = lit; const w = s.w_ ?? s; void w; for (const q of s.o_.parts) { if (q.s !== s.seed) continue; q.tr = [tr, F, C, lit]; } });
     for (const r of recs) if (r.q.tr && r.v[10] === h.row) { const [tr, F, C, lit] = r.q.tr, c = r.q.c; if (c === 'shop') { r.v[9] = F; r.v[11] += FLAG.trade * tr + (lit ? FLAG.lit : 0); } else if (c === 'cloth') r.v[9] = C; else if (c === 'gate') r.v[9] = hex('#8d9090'); }
     for (const s of O.shops) { const w = s.wall, cx = s.x + s.w / 2; shops.push({ x: w.ax + w.tx * cx, y: w.ay + w.ty * cx, tx: w.tx, ty: w.ty, w: s.w, h: s.h, y0: s.y, fascia: s.fascia, style: s.style, shut: s.shut, seed: s.seed, awning: s.awning, blade: s.blade ? 1 : 0, goose: s.goose ? 1 : 0, text: s.trade.text, kind: s.trade.kind, real: !!s.trade.real, tint: s.tint, cloth: s.cloth, lit: s.lit, row: h.row, u: cx, L: w.L }); }
+    const no = h.b.num, words = no >= 100000 ? `${floor((no - 100000) / 100)}-${String(no % 100).padStart(2, '0')}` : no ? `${no}` : ''; if (words) for (const d of O.doors.slice(0, 1)) { const w = d.w, z = -0.3 + 0.045, y = d.y + max(2.2, d.h - 0.32); doors.push({ x: w.ax + w.tx * d.x + w.ty * z, y: w.ay + w.ty * d.x - w.tx * z, z: y, tx: w.tx, ty: w.ty, text: words }); }
     for (const l of O.lights) lights.push(...l); for (const s of O.stoops) { const w = s.w_, d = s.depth, c = (s.x0 + s.x1) / 2; if (s.rise > 0.3) boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), s.x1 - s.x0, d); } for (const f of O.fences) { const w = f.w_, c = (f.x0 + f.x1) / 2, d = f.yard; boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), f.x1 - f.x0, d); }
   }
   recs.sort((a, b) => a.g - b.g || a.id - b.id); const inst = new Float32Array(recs.length * 16), G = [], S = []; let g = -1, k = -1; const list = [...groups.values()]; recs.forEach((r, i) => { inst.set(r.v, i * 16); if (r.g !== g) { g = r.g; k = -1; const q = list[g], c = q.b; G.push((c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2, hypot(c[3] - c[0], c[4] - c[1], c[5] - c[2]) / 2, q.nx, q.ny, q.row, S.length / 3); } if (r.id !== k) { k = r.id; S.push(k, i, 1); } else S[S.length - 1]++; });
-  return Object.assign(out, { near: true, mesh: M.done(), inst, groups: new Float32Array(G), spans: new Uint32Array(S), shops, lights: new Float32Array(lights), boxes: new Float32Array(boxes) });
+  return Object.assign(out, { near: true, mesh: M.done(), inst, groups: new Float32Array(G), spans: new Uint32Array(S), shops, doors, lights: new Float32Array(lights), boxes: new Float32Array(boxes) });
 }
 export const buffers = (o) => { const s = new Set(), walk = (v) => { if (ArrayBuffer.isView(v)) s.add(v.buffer); else if (Array.isArray(v)) { if (typeof v[0] === 'object') v.forEach(walk); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(o); return [...s]; };
 export { DIM };
