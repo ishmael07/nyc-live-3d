@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { skyOf, skyAt } from '../src/walk/gfx/atmo.js';
-import { raster, solve, lightAt, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
+import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
 test('the sky is finite and plausible from deep night to noon', () => {
@@ -20,4 +20,8 @@ test('a street between houses is darker at the ground than higher up, and warmer
   const sky = skyOf(35, 0), sun = [0, -0.819, 0.574], list = [box(-250, 10, 250, 60, 20), box(-250, -60, 250, -10, 20)], R = raster(list, -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 });
   const i = N / 2, j = N / 2, low = lum(lightAt(S.data, i, j, 0, 0, 0, 1)), high = lum(lightAt(S.data, i, j, 3, 0, 0, 1)); assert.ok(low < high * 0.9, `${low.toFixed(3)} at the ground, ${high.toFixed(3)} at 14 m`);
   const toSunny = lightAt(S.data, i, j, 2, 0, 1, 0), away = lightAt(S.data, i, j, 2, 0, -1, 0); assert.ok(lum(toSunny) > lum(away), 'the sunny wall gives light back'); assert.ok(toSunny[0] / toSunny[2] > away[0] / away[2], 'and it is warmer'); assert.equal(STEP * N, SPAN);
+});
+test('what stands behind a row of houses is known to be hidden, what looks over it is not', () => {
+  const n = 288, cell = 2, top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 152; i < 158; i++) top[j * n + i] = 200; // a wall 20 m high, 16 to 28 m east of the eye
+  const H = horizon({ top, n, cell, hx: -288, hy: -288 }, 0, 0, 1.7); assert.ok(behind(H, 300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 300, 0, 300, 20, 20, 300)); assert.ok(!behind(H, -300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 30, 0, 10, 10, 10, 10)); assert.ok(!behind(H, 40, 280, 10, 60, 20, 10));
 });

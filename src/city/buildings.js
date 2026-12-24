@@ -4,9 +4,9 @@ import { wordTexture } from './words.js';
 import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS, TREE_DEPTH_FS, TWIG_VS, TWIG_FS } from './shaders.js';
-import { ZU } from './mesh.js';
+import { ZU, CELLS } from './mesh.js';
 import { createWater } from './water.js';
-import { CUT, cutVersion } from '../walk/gfx/cut.js';
+import { CUT, cutVersion, folded } from '../walk/gfx/cut.js';
 
 const base = () => new URL('data/map/', document.baseURI).href;
 const LEVELS = [
@@ -99,8 +99,9 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       const g = new THREE.BufferGeometry();
       PARTS.forEach(([name, key, n], i) => { const a = j.m[key], b = new THREE.GLBufferAttribute(j.bufs[i], glType(a), n, a.BYTES_PER_ELEMENT, a.length / n); if (i === LAST) g.index = b; else g.setAttribute(name, b); });
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-      const o = t.obj = { geo: g, bufs: j.bufs, count: j.m.idx.length, h: -1, a: -1, body: null, pre: null, cast: null };
-      o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(g, shadowMat), shadowScene, 0);
+      const gc = new THREE.BufferGeometry(); gc.index = g.index; for (const k in g.attributes) gc.setAttribute(k, g.attributes[k]); gc.boundingSphere = g.boundingSphere; // the same buffers, but with its own list of cells to draw
+      const o = t.obj = { geo: g, geoC: gc, bufs: j.bufs, count: j.m.idx.length, cells: j.m.cells, open: null, cutAt: -1, h: -1, a: -1, body: null, pre: null, cast: null };
+      o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(gc, looks ? looks.castList : shadowMat), shadowScene, 0);
       j.m = null;
     }
     if (t.trees) {
@@ -112,7 +113,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       for (const m of t.tm) place(m, t, 0, 0);
       treesMoved = true;
     }
-    t.state = 'ready'; t.fade = 0; shadowDirty = true; loaded++;
+    t.state = 'ready'; t.fade = 0; shadowDirty = true; castVersion++; loaded++;
   }
   const add = (m, parent, order) => { m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; parent.add(m); return m; };
   // matrix written by hand: scale + position, with the fade in the unused bottom row (read by the vertex shaders)
@@ -120,7 +121,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const treeGeo = treeGeometry(q.hq), treeFar = treeGeometry(false);
   function kill(t) {
     if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
-    if (t.obj) { t.obj.geo.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
+    if (t.obj) { castVersion++; t.obj.geo.dispose(); t.obj.geoC.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
     if (t.tm) { for (const m of t.tm) { for (const k of ['position', 'normal', 'part']) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); } t.tm = t.trees = null; treesMoved = true; }
   }
 
@@ -138,7 +139,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
         if (gap > R && !(t && t.near)) continue; // tiles enter at R but only leave at 1.15 R
         if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, tm: null }; tiles.set(key, t); list.push(t); }
         t.seen = true; const ex = cx - eye.x, ey = cy - eye.y; t.d = Math.min(Math.sqrt((cx - fx) ** 2 + (cy - fy) ** 2), Math.sqrt(ex * ex + ey * ey) * 1.1);
-        t.load = inView(t, 60 + size * 0.3); if (!t.load) continue; // a margin around the screen is loaded ahead
+        t.load = (looks && gap < 500) || inView(t, 60 + size * 0.3); if (!t.load) continue; // a margin around the screen is loaded ahead
         if (!inView(t, 60)) t.d = t.d * 1.5 + 300; c.push(t);
       }
       c.sort(byDist); for (let i = 0; i < c.length; i++) c[i].rank = i;
@@ -161,7 +162,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const twigGeo = twigGeometry(), twigInst = new THREE.InstancedBufferAttribute(new Float32Array(q.twigs * 4), 4); twigInst.setUsage(THREE.DynamicDrawUsage); twigGeo.setAttribute('inst', twigInst); twigGeo.instanceCount = 0;
   const twigs = add(new THREE.Mesh(twigGeo, twigMat), group, 5), tw = { x: 1e9, y: 0, r: 0 }, NEAR = q.hq ? 125 : 80;
   function nearTrees(eye, dt) {
-    const k = U.uNearR, on = trees && eye.z < 140 && U.uGrow.value > 0; twigs.visible = false;
+    const k = U.uNearR, on = trees && !looks && eye.z < 140 && U.uGrow.value > 0; twigs.visible = false;
     if (!on) { k.value = 0; tw.x = 1e9; return false; }
     if (treesMoved || (eye.x - tw.x) ** 2 + (eye.y - tw.y) ** 2 > 36) {
       treesMoved = false; tw.x = eye.x; tw.y = eye.y; const a = twigInst.array; let r = NEAR, n;
@@ -213,10 +214,38 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   }
   // height scale (tiles rise with the zoom) and alpha of one mesh group
   function show(o, t, on, s, alpha, cast) {
+    if (looks) { // on foot: no fading, only the cells one can see
+      const k = ZU * (s > 0.5 ? 1 : s); if (o.h !== k || o.a !== 1) { o.h = k; o.a = 1; place(o.body, t, k, 1); place(o.pre, t, k, 1); place(o.cast, t, k, 1); } o.pre.visible = o.cast.visible = false; o.on = s > 0.01 && (cast || on); o.body.material = looks.list; o.body.visible = on && s > 0.01 && pick(o, t, o.geo, eyeTest) > 0; return;
+    }
     const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
     if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
     o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
   }
+  // ---------------------------------------------------------------- on foot: cells instead of whole tiles
+  let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
+  const eyeTest = (x, y, z, hx, hy, hz) => { bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
+  /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
+  function pick(o, t, g, test) {
+    const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
+    if (o.cutAt !== cutVersion) { // leave out cells whose houses are all drawn by the new layer
+      o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
+    }
+    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = 0; i < CELLS * CELLS; i++) {
+      const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
+      if (a - end < 900) { const q = G[n - 1]; tri += (a - end + m) / 3; q.count = a + m - q.start; } else { const q = (pool[n] ||= { start: 0, count: 0, materialIndex: 0 }); q.start = a; q.count = m; G[n++] = q; tri += m / 3; } end = a + m;
+    }
+    G.length = n; g.groups = G; return tri;
+  }
+  const none = [];
+  function eachCast(test, mats) {
+    let n = 0; const one = (t) => { const o = t.obj; if (!o || t.state !== 'ready') return; o.cast.visible = false; if (!o.on) return; const k = pick(o, t, o.geoC, test); if (k) { o.cast.visible = true; o.cast.material = mats; n += k; } };
+    for (let i = 0; i < list.length; i++) one(list[i]); for (let i = 0; i < marks.length; i++) one(marks[i]); return n;
+  }
+  /** Which houses throw a shadow into a box of light (test as in pick); returns the number of triangles. */
+  const cast = (test) => (looks ? eachCast(test, looks.castList) : 0);
+  /** The houses around `at` in front of a camera, for the panorama that windows mirror. */
+  const mirror = (cam, at, mat) => { if (!looks) return 0; mirrorF.setFromProjectionMatrix(mirrorM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return eachCast((x, y, z, hx, hy, hz) => { const dx = Math.max(0, Math.abs(x - at.x) - hx), dy = Math.max(0, Math.abs(y - at.y) - hy); if (dx * dx + dy * dy > 420 * 420) return false; bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return mirrorF.intersectsBox(bx); }, [mat]); };
+  const mirrorM = new THREE.Matrix4(), mirrorF = new THREE.Frustum();
   function update(ctx) {
     const t0 = performance.now(); frame++; if (!ready) start(ctx); if (cutSeen !== cutVersion) { cutSeen = cutVersion; shadowDirty = true; }
     const e = ctx.eye, zoom = ctx.zoom, dt = Math.min(ctx.dt, 0.066), c = map.transform?.center || map.getCenter();
@@ -241,7 +270,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       const t = list[i]; if (t.state !== 'ready') continue;
       const L = LEVELS[t.li], goal = t.near && (t.want || !t.load) ? 1 : 0; t.view = inView(t, 60);
       if (t.fade !== goal) { if (!t.view) t.fade = goal; else { t.fade = goal ? Math.min(1, t.fade + dt / FADE) : Math.max(0, t.fade - dt / FADE); busy = true; } } // nobody sees tiles off screen: no fade there
-      if (t.obj) show(t.obj, t, visible && t.view && t.fade > 0, smooth(L.from, L.full, zoom), t.fade * t.fade * (3 - 2 * t.fade), t.near && t.d < sState.r * 1.6);
+      if (t.obj) show(t.obj, t, visible && t.view && t.fade > 0, smooth(L.from, L.full, zoom), t.fade * t.fade * (3 - 2 * t.fade), t.near && (looks || t.d < sState.r * 1.6));
       if (t.tm) {
         t.leafy = treesOn && t.near && t.rank < q.maxTrees + (t.leafy ? 2 : 0) && t.d - t.size * 0.7 < q.trees * (t.leafy ? 1.12 : 1); t.fine = t.d < (t.fine ? 700 : 580);
         const g = t.leafy ? 1 : 0; if (t.grow !== g) { t.grow = !t.view ? g : g ? Math.min(1, t.grow + dt / 0.6) : Math.max(0, t.grow - dt / 0.6); const s = t.grow * t.grow * (3 - 2 * t.grow); for (let k = 0; k < t.tm.length; k++) place(t.tm[k], t, s, 1); if (t.view) busy = true; if (t.grow === g) shadowDirty = true; }
@@ -250,12 +279,17 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     }
     for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } show(m.obj, m, visible && zoom > m.far, smooth(m.far, m.far + 0.6, zoom), m.fade, zoom > m.far); }
     if (nearTrees(e, dt)) busy = true;
-    if (shadows(ctx, fx, fy, D, dt)) busy = true;
+    if (!looks && shadows(ctx, fx, fy, D, dt)) busy = true;
     if (busy || pending.size) map.triggerRepaint();
     const ms = performance.now() - t0; js.n++; js.sum += ms; if (ms > js.max) js.max = ms;
   }
   const api = {
-    group, update, uniforms: U,
+    group, update, uniforms: U, shadowScene, cast, mirror, get castVersion() { return castVersion + cutVersion * 1e4; },
+    /** On foot: `l` = { solid, cast } holds the materials of the walk mode, which the map must never see; null gives the map its own back. */
+    walk(l) {
+      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowMat; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
+      if (!looks) shadowDirty = true; map.triggerRepaint();
+    },
     /** The shadow and haze sheet over the flat map (walk mode has its own ground). */
     setOverlay(v) { overlay = v; },
     /** Walk mode grows its own trees. */
