@@ -33,6 +33,6 @@
   {"bin": 1083860, "name": "International Building", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
   {"bin": 1075692, "name": "British Empire Building", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
   {"bin": 1082656, "name": "La Maison Francaise", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
-  {"bin": 1090167, "name": "Rockefeller Plaza", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
+  {"bin": 1090167, "name": "Rockefeller Plaza", "mode": "model", "file": "rock", "at": [201.35, 2035.75], "turn": 1.07468, "closed": [[-17.1, 68.1, 22.3, 94.5], [-1.5, 9.6, 5, 56.9], [-28.1, 65, -20.6, 95], [26, 65, 33.4, 95], [0.4, 97, 4.8, 101.4]]},
   {"bin": 1090166, "name": "Rockefeller Plaza, southern pavilion", "mode": "part", "of": 1090167}
 ] }

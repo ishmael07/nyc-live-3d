@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
 const { Mason, sunHead, grow, rect } = await import('../src/walk/icons/kit.js');
-const { modelled } = await import('../src/walk/icons/index.js');
+const { modelled, fence } = await import('../src/walk/icons/index.js');
 const table = JSON.parse(readFileSync(new URL('../src/city/icons.json', import.meta.url), 'utf8')).list;
 const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums', 'liberty', 'rock']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
 const all = Object.values(FILES).flat(), built = new Map(), report = process.env.ICONS_REPORT;
@@ -74,4 +74,9 @@ test('floodlight from below: a wall shines, the wall just above a ledge lies in 
   const wall = (z0, z1) => quad([-10, 0, z0], [10, 0, z0], [10, 0, z1], [-10, 0, z1], [0, -1, 0]); wall(0, 9.5); wall(10.2, 11); wall(20, 22); quad([-13, -3, 10], [-13, 0, 10], [13, 0, 10], [13, -3, 10], [0, 0, -1]); quad([-13, -3, 10], [13, -3, 10], [13, 0, 10], [-13, 0, 10], [0, 0, 1]);
   const o = bakeFlood(p, n, i, () => true, () => true, { low: false }), at = (q) => [0, 1, 2, 3].reduce((s, k) => s + o[q * 4 + k], 0) / 4; for (const v of o) assert.ok(v >= 0 && v <= 127);
   assert.ok(at(0) > 80, `open wall ${at(0)}`); assert.ok(at(1) < 45, `above the ledge ${at(1)}`); assert.ok(at(2) > at(1) + 25, `far above it ${at(2)}`);
+});
+test('nobody of the crowd walks over the sunken plaza', async () => {
+  const { pitOf } = await import('../src/walk/icons/rock.js'), e = table.find((q) => q.closed), H = 1.2, n = 96, [ox, oy] = [e.at[0] - 110, e.at[1] - 10], c = { solid: new Uint8Array(n * n), ox, oy }, C = Math.cos(e.turn), S = Math.sin(e.turn); assert.ok(fence(c, H, table) > 500);
+  const shut = (x, y) => c.solid[Math.floor((e.at[1] + x * S + y * C - oy) / H) * n + Math.floor((e.at[0] + x * C - y * S - ox) / H)] === 1, [a, b, d, f] = pitOf.rect; for (let k = 0; k <= 20; k++) for (let l = 0; l <= 20; l++) assert.ok(shut(a + ((d - a) * k) / 20, b + ((f - b) * l) / 20), `${k} ${l}`);
+  assert.ok(!shut(1.75, 63.5) && !shut(-4.5, 30) && !shut(8, 30), 'the gardens and the steps before the plaza stay open');
 });

@@ -9,12 +9,18 @@ import { slice as cutWalls, press, sight } from './slice.js';
 
 const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
+/** Pits, flower beds and glass pavilions of the models ("closed" in the table: boxes in the frame of the model) are closed ground for the people of the crowd, like a house. */
+export function fence(c, H, list = table.list) {
+  const n = Math.round(Math.sqrt(c.solid.length)); let k = 0;
+  for (const e of list) if (e.closed && Math.hypot(e.at[0] - c.ox - n * H / 2, e.at[1] - c.oy - n * H / 2) < 260) { const C = Math.cos(e.turn), S = Math.sin(e.turn); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = c.ox + (i + 0.5) * H - e.at[0], Y = c.oy + (j + 0.5) * H - e.at[1], x = X * C + Y * S, y = Y * C - X * S; for (const r of e.closed) if (x > r[0] - 0.6 && x < r[2] + 0.6 && y > r[1] - 0.6 && y < r[3] + 0.6) { c.solid[j * n + i] = 1; k++; break; } } }
+  return k;
+}
 /** Entries that have a model, checked once. */
 export const modelled = (list = table.list) => list.filter((e) => e.mode === 'model');
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }), spans = createBridges({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group, spans.group);
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }), spans = createBridges({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group, spans.group); streets?.on?.add.push((c) => { if (c.solid) fence(c, streets.H); });
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => setTimeout(() => files.delete(f), 12000)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
