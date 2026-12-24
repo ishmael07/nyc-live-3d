@@ -47,11 +47,17 @@ const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   return { t, F, low, ...forest(t, F, near2.trees, solid), mask, solid, at: sampler(F.road), bins: dress(t, F, solid) };
 });
 
+/** Up to 36 points spread over the inside of an outline. */
+function spread(R) {
+  const o = [], r = R[0]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); y0 = Math.min(y0, r[i + 1]); y1 = Math.max(y1, r[i + 1]); }
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) { const x = x0 + ((i + 0.5) / 6) * (x1 - x0), y = y0 + ((j + 0.5) / 6) * (y1 - y0); let on = false; for (const q of R) for (let a = 0, n = q.length / 2, b = n - 1; a < n; b = a++) if (q[a * 2 + 1] > y !== q[b * 2 + 1] > y && x < ((q[b * 2] - q[a * 2]) * (y - q[a * 2 + 1])) / (q[b * 2 + 1] - q[a * 2 + 1]) + q[a * 2]) on = !on; if (on) o.push(x, y); }
+  return o;
+}
 async function chunk(i, j) {
   const [tx, ty] = chunkTile(i, j), T = await field(tx, ty), cx = ((i % CH) + CH) % CH, cy = ((j % CH) + CH) % CH, [ox, oy] = chunkOrigin(i, j), b = T.bins.get(cy * CH + cx);
   const mesh = chunkMesh(T.F, cx, cy), { tex, sdf, side } = chunkTexture(T.F, cx, cy), X = cx * CS, Y = cy * CS, shift = (a, st) => { const o = new Float32Array(a); for (let k = 0; k < o.length; k += st) { o[k] += T.t.x0; o[k + 1] += T.t.y0; } return o; };
   // walls to bump into, and the fronts that face a street
-  const walls = [], fronts = [], loose = [], x1 = ox + CS, y1 = oy + CS; let tall = -1; // up to here house walls, after that edges of the water and railings, which one can look over
+  const walls = [], fronts = [], loose = [], big = [], x1 = ox + CS, y1 = oy + CS; let tall = -1; // up to here house walls, after that edges of the water and railings, which one can look over
   for (const h of T.low) {
     if (h.x1 < ox - 1 || h.x0 > x1 + 1 || h.y1 < oy - 1 || h.y0 > y1 + 1) continue; let e = 0; const from = walls.length;
     for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
@@ -60,7 +66,7 @@ async function chunk(i, j) {
       const nx = (by - ay) / l, ny = -(bx - ax) / l, d = T.at(mx + nx - T.t.x0, my + ny - T.t.y0); if (d > 9 || T.solid(mx + nx * 2.2 - T.t.x0, my + ny * 2.2 - T.t.y0)) continue;
       fronts.push(ax, ay, bx, by, h.top, h.style, h.shop, d, h.col[0], h.col[1], h.col[2]);
     }
-    if (h.top < 9 && walls.length > from) loose.push(from, walls.length, ...inner(h.rings)); // walls of low things: they go when the thing itself is folded away
+    if (walls.length > from) { const p = inner(h.rings); loose.push(from, walls.length, p[0], p[1], h.top < 9 ? 1 : 0); if (h.x1 - h.x0 > 18 && h.y1 - h.y0 > 18 && p[0] >= ox && p[0] < x1 && p[1] >= oy && p[1] < y1) big.push([p[0], p[1], spread(h.rings)]); } // the walls of a thing go when the thing itself is folded away
   }
   // the edge of the quay stops you too, and where people stroll it has a railing
   let wet = null, rails = null; if (mesh.water) {
@@ -79,7 +85,7 @@ async function chunk(i, j) {
   const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = shift(b ? b.trees : [], 4), poles = b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : [], ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
-  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
   const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.loc.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
   return [out, tr];
 }

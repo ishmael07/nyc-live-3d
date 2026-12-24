@@ -5,7 +5,8 @@ import { CS, chunkAt, chunkOrigin, tileAt } from './tile.js';
 import { GN, H, KERB } from './build.js';
 import { shade } from './shade.js';
 import { TEX } from './surface.js';
-import { cutVersion, lost } from './gfx/cut.js';
+import { cutVersion, lost, folded, setCut } from './gfx/cut.js';
+import { lines } from '../live/structure.js';
 
 const n1 = GN + 1;
 let glyphT = null; function glyphs() { // marks on the asphalt: bicycles, arrows, words
@@ -100,19 +101,22 @@ export function createStreets({ quality, base }) {
     if (c.paint) { const q = c.paint, p = new THREE.BufferGeometry(), k = new Float32Array((q.pos.length / 2) * 3); for (let i = 0; i < q.pos.length / 2; i++) { k[i * 3] = q.pos[i * 2]; k[i * 3 + 1] = q.pos[i * 2 + 1]; k[i * 3 + 2] = 0.006; } p.setAttribute('position', new THREE.BufferAttribute(k, 3)); p.setAttribute('normal', new THREE.BufferAttribute(new Int8Array((k.length / 3) * 4).map((v, i) => (i % 4 === 2 ? 127 : 0)), 4, true)); p.setAttribute('ink', new THREE.BufferAttribute(q.col, 1)); p.setAttribute('loc', new THREE.BufferAttribute(q.uv, 2)); p.setIndex(new THREE.BufferAttribute(q.idx, 1)); p.boundingSphere = g.boundingSphere; c.lines = new THREE.Mesh(p, paintM); c.lines.position.copy(c.body.position); c.lines.receiveShadow = true; c.lines.renderOrder = 3; group.add(c.lines); c.paint = null; }
     c.posts = []; // round things you walk around: [x, y, radius]
     for (const [k, st, r] of [['lamps', 4, 0.2], ['hydrants', 4, 0.22], ['bins', 4, 0.34], ['mail', 4, 0.38], ['signals', 6, 0.17], ['kiosks', 4, 0.5], ['boxes', 4, 0.4], ['meters', 4, 0.16], ['racks', 4, 0.3], ['benches', 4, 0.5], ['alarms', 4, 0.2], ['stands', 4, 1.0], ['shelters', 4, 0.35]]) for (let i = 0; i < c.props[k].length; i += st) c.posts.push(c.props[k][i], c.props[k][i + 1], r); for (const p of c.poles) if (p.on < 2 || p.on > 3) c.posts.push(p.x, p.y, 0.05); if (c.survey) for (let i = 0; i < c.wood.length; i += 4) c.posts.push(c.wood[i], c.wood[i + 1], 0.05 + c.wood[i + 3] * 0.0127); for (let i = 0; i < c.trees.length; i += 3) c.posts.push(c.trees[i], c.trees[i + 1], 0.05 + c.trees[i + 2] * 0.0127);
+    const P = lines.now?.columns; if (P) for (let i = 0; i < P.length; i += 2) if (P[i] >= c.ox && P[i] < c.ox + CS && P[i + 1] >= c.oy && P[i + 1] < c.oy + CS) c.posts.push(P[i], P[i + 1], 0.44); // the elevated lines stand on these
     chunks.set(`${c.i},${c.j}`, c); for (const f of on.add) f(c);
   }
-  function drop(k, c) { chunks.delete(k); if (!c.ox) return; for (const f of on.drop) f(c); group.remove(c.body); c.body.geometry.dispose(); c.map.dispose(); c.sideMap.dispose(); pool.push(c.look); if (c.lines) { group.remove(c.lines); c.lines.geometry.dispose(); } }
+  function drop(k, c) { chunks.delete(k); if (!c.ox) return; for (const f of on.drop) f(c); for (const b of c.big || []) if (b[3]) setCut(b[3], null); group.remove(c.body); c.body.geometry.dispose(); c.map.dispose(); c.sideMap.dispose(); pool.push(c.look); if (c.lines) { group.remove(c.lines); c.lines.geometry.dispose(); } }
   const get = (x, y) => { const [i, j] = chunkAt(x, y), c = chunks.get(`${i},${j}`); return c?.ox ? c : null; };
   function kerb(x, y, g) { // metres from the kerb, positive on the sidewalk
     const c = get(x, y); if (!c) { if (g) g[0] = g[1] = 0; return 3; } const u = Math.max(0, Math.min(GN - 0.001, (x - c.ox) / H)), v = Math.max(0, Math.min(GN - 0.001, (y - c.oy) / H)), i = u | 0, j = v | 0, f = u - i, k = v - j, S = c.sdf, q = j * n1 + i, a = S[q] / 10, b = S[q + 1] / 10, d = S[q + n1] / 10, e = S[q + n1 + 1] / 10;
     if (g) { g[0] = ((b - a) * (1 - k) + (e - d) * k) / H; g[1] = ((d - a) * (1 - f) + (e - b) * f) / H; } return (a * (1 - f) + b * f) * (1 - k) + (d * (1 - f) + e * f) * k;
   }
   const blocked = (x, y) => { const c = get(x, y); if (!c) return false; const i = Math.min(GN - 1, Math.max(0, ((x - c.ox) / H) | 0)), j = Math.min(GN - 1, Math.max(0, ((y - c.oy) / H) | 0)); return c.solid[j * GN + i] > 0; };
-  /** A low thing of the old city that is folded away takes its walls along. */
+  /** What is folded away of the old city takes its walls along: low things nobody knows, and houses whose new shape has walls of its own (`own(x, y)`: false where a famous building is not ready yet). */
+  const gone = (x, y, small) => (small && lost(x, y)) || (folded(x, y) && api.own(x, y));
   let beat = 0, tidied = -1; function tidy() {
     if (tidied === cutVersion) return; tidied = cutVersion;
-    for (const c of chunks.values()) if (c.loose?.length) { const all = (c.allWalls ||= c.walls), L = c.loose, o = []; let at = 0; for (let k = 0; k < L.length; k += 4) if (lost(L[k + 2], L[k + 3])) { o.push(...all.subarray(at, L[k])); at = L[k + 1]; } c.walls = at ? Float32Array.from([...o, ...all.subarray(at)]) : all; c.high = c.tall - (all.length - c.walls.length); }
+    for (const c of chunks.values()) for (const b of c.big || []) if (!b[3] && !folded(b[0], b[1])) { let n = 0; for (let k = 0; k < b[2].length; k += 2) if (folded(b[2][k], b[2][k + 1])) n++; if (n > b[2].length * 0.375) { const [x, y] = b; b[3] = `old:${x},${y}`; setCut(b[3], [[[x - 0.4, y - 0.4, x + 0.4, y - 0.4, x + 0.4, y + 0.4, x - 0.4, y + 0.4]]]); } } // one old block under several new houses, its middle in a yard between them: it goes too
+    for (const c of chunks.values()) if (c.loose?.length) { const all = (c.allWalls ||= c.walls), L = c.loose, o = []; let at = 0; for (let k = 0; k < L.length; k += 5) if (gone(L[k + 2], L[k + 3], L[k + 4])) { o.push(...all.subarray(at, L[k])); at = L[k + 1]; } c.walls = at ? Float32Array.from([...o, ...all.subarray(at)]) : all; c.high = c.tall - (all.length - c.walls.length); }
   }
   /** Pushes a circle out of walls and posts. p = [x, y] is changed in place; returns true when something was touched. */
   function collide(p, r, extra) {
@@ -142,7 +146,7 @@ export function createStreets({ quality, base }) {
   function wantTile(tx, ty) { const k = `${tx}/${ty}`; if (tiles.has(k)) return; tiles.set(k, null); ask({ graph: [tx, ty] }, {}, tx + ty).then((g) => { if (tiles.has(k)) { tiles.set(k, g); api.version++; } }, () => tiles.delete(k)); }
   let lx = 1e9, ly = 0;
   const api = {
-    group, chunks, tiles, version: 0, on, kerb, blocked, collide, clear, H, get, G, get reach() { return R; },
+    group, chunks, tiles, version: 0, on, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, H, get, G, get reach() { return R; },
     /** In the river? */
     wet(x, y) { const c = get(x, y); return !!c?.wet && c.wet[Math.min(GN - 1, Math.max(0, ((y - c.oy) / H) | 0)) * GN + Math.min(GN - 1, Math.max(0, ((x - c.ox) / H) | 0))] > 0; },
     /** The nearest place on dry land, as far as it is loaded. */

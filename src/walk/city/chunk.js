@@ -46,7 +46,7 @@ export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {
   if (near) return nearChunk(houses, out, low);
   const M = new FarMesh(low), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }
   gates(M, houses);
-  const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { if (h.b.more & 1 && w.kind !== 1) solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
+  const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
   return Object.assign(out, { bld, box, mesh: M.done(), cut: houses.map((h) => h.world()), walls: new Float32Array(solid), fronts: new Float32Array(fronts), tall: houses.reduce((a, h) => max(a, h.top), 0), verts: houses.map((h) => h.verts), bins: houses.map((h) => h.bin) });
 }
 /** The narrow way between two houses is shut with a plank door, a hand's width behind the fronts. */

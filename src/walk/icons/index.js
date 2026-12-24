@@ -4,6 +4,7 @@ import table from '../../city/icons.json';
 import { setCut } from '../gfx/cut.js';
 import { Mason, material, carver } from './kit.js';
 import { createElevated } from './elevated.js';
+import { slice as cutWalls, press, sight } from './slice.js';
 
 const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
@@ -12,7 +13,7 @@ export const modelled = (list = table.list) => list.filter((e) => e.mode === 'mo
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; void streets; group.add(lines.group);
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group);
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
@@ -22,11 +23,18 @@ export function createIcons({ quality, solids, streets }) {
     } else if (k === 0 && e.jobs.length) { while (e.jobs.length && performance.now() - t < slice) if (carver.step(e.jobs[0])) e.jobs.shift(); return; } else e.model.build(M);
     if (k === 0) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; }
     const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
+    if (k === 0 && !e.solid) { e.solid = cutWalls(g.attributes.position.array, g.index.array, e.model.at); const S = e.solid.body.seg, B = (e.around = [1e9, 1e9, -1e9, -1e9]); for (let i = 0; i < S.length; i += 2) { B[0] = Math.min(B[0], S[i]); B[1] = Math.min(B[1], S[i + 1]); B[2] = Math.max(B[2], S[i]); B[3] = Math.max(B[3], S[i + 1]); } api.walls++; streets?.retidy(); }
   }
   const show = (e, k) => { e.meshes.forEach((m, i) => { if (m) m.visible = i === k; }); e.lod = k; };
-  function off(e) { if (e.state !== 'on') return; e.state = 'off'; show(e, -1); setCut('icon:' + e.bin, null); }
-  return {
-    group,
+  function off(e) { if (e.state !== 'on') return; e.state = 'off'; e.solid = null; show(e, -1); setCut('icon:' + e.bin, null); }
+  const inside = (R, x, y) => { let on = false; for (const q of R) for (let a = 0, n = q.length / 2, b = n - 1; a < n; b = a++) if (q[a * 2 + 1] > y !== q[b * 2 + 1] > y && x < ((q[b * 2] - q[a * 2]) * (y - q[a * 2 + 1])) / (q[b * 2 + 1] - q[a * 2 + 1]) + q[a * 2]) on = !on; return on; };
+  const reach = (e, x, y, r) => e.solid && x > e.around[0] - r && y > e.around[1] - r && x < e.around[2] + r && y < e.around[3] + r;
+  const api = {
+    group, walls: 0,
+    /** May the old walls round this point go? Not while they stand for a model that has none of its own yet. */
+    own(x, y) { for (const e of list) if (e.state === 'on' && !e.solid && e.cut.some((r) => inside(r, x, y))) return false; return true; },
+    collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return hit; },
+    clear(ax, ay, bx, by) { let f = 1; for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
     update(x, y) {
       const now = performance.now(); slice = Math.max(5, Math.min(60, (now - seen) * 0.3)); seen = now; // carving takes up to a third of a frame, so that a slow machine is not made to wait for ever
       lines.update(x, y); let made = false; for (const e of list) {
@@ -34,7 +42,7 @@ export function createIcons({ quality, solids, streets }) {
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
         if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; } continue; }
         const want = dist < near * (e.lod === 0 ? 1.12 : 1) ? 0 : 1; if (!e.meshes[want] && !made && !e.broken?.[want]) { try { make(e, want); } catch (q) { console.error(`${e.name}:`, q); (e.broken ||= [])[want] = true; } made = true; } const k = e.meshes[want] ? want : e.meshes[1 - want] ? 1 - want : -1; if (k < 0) continue;
-        if (e.state !== 'on') { e.state = 'on'; const rec = solids?.icons?.get(e.bin)?.rings, own = [...e.model.rings, ...(e.model.fold || [])].map((r) => r.map((o) => Float32Array.from(o))); setCut('icon:' + e.bin, rec ? [...own, rec] : own); /* `fold`: parts of the old shape that lie beside the true outline. A record holds the rings of one building, the mask wants a list of buildings */ } if (k !== e.lod) show(e, k);
+        if (e.state !== 'on') { e.state = 'on'; const rec = solids?.icons?.get(e.bin)?.rings, own = [...e.model.rings, ...(e.model.fold || [])].map((r) => r.map((o) => Float32Array.from(o))); e.cut = rec ? [...own, rec] : own; setCut('icon:' + e.bin, e.cut); /* `fold`: parts of the old shape that lie beside the true outline. A record holds the rings of one building, the mask wants a list of buildings */ } if (k !== e.lod) show(e, k);
       }
     },
     /** Points of interest for lamps and tests: models on screen now. */
@@ -42,4 +50,5 @@ export function createIcons({ quality, solids, streets }) {
     stats() { const L = list.filter((e) => e.state === 'on'); const el = lines.stats(); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0), elevated: el.triangles, pieces: el.pieces }; },
     dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } lines.dispose(); group.clear(); },
   };
+  return api;
 }
