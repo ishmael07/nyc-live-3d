@@ -17,6 +17,7 @@ import { createHud } from './hud.js';
 import { createPhone, fare } from './phone.js';
 import { createTrail } from './trail.js';
 import { createInside } from './inside.js';
+import { createPeople } from './people/index.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
@@ -33,7 +34,7 @@ export async function createWalk(app) {
         hidden = map.getLayersOrder().filter((id) => id !== sc.layer.id).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.snap(); sc.pipe = pipe;
       }
-      ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
+      ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
     },
     exit() {
       if (!on) return; on = false; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
@@ -62,6 +63,6 @@ export async function createWalk(app) {
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
   Object.assign(walk, { nav, store, hud, phone, weather, doors, offers, cab, drop });
   function pipe(renderer, scene, camera) { focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), Math.max(0, me.z - 0.15)); view.render(renderer, scene, camera, focus, walk.inside, time); if (snap) { snap = false; renderer.domElement.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `new-york-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/jpeg', 0.94); } }
-  const doll = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.2, 6, 16).rotateX(Math.PI / 2).translate(0, 0, 0.87), new THREE.MeshStandardMaterial({ color: 0x884422 })); doll.castShadow = true; view.scene.add(doll); parts.push({ update() { doll.position.set(me.x, me.y, me.z); doll.visible = !me.first; } });
+  const people = createPeople({ streets, me, quality, view, traffic, env, prefs: phone.prefs, stand: () => phone.on && !me.first && me.mode === 'idle' }); view.scene.add(people.group); parts.push(people); walk.people = people; traffic.walkers = people.walkers.crossing;
   return walk;
 }

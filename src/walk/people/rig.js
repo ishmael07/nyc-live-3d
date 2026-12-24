@@ -1,0 +1,66 @@
+// The skeleton of a person and how it moves. x forward, y left, z up, metres, for somebody 1.78 m tall. The rest pose has the arms a little out.
+// Walking and running follow joint curves of the human gait; the hips are then set so that the lowest foot touches the ground.
+export const ARM = Math.PI / 8, SH = [-0.012, 0.172, 1.392], HIP = [0, 0.092, 0.93], KNEE = [0.006, 0.098, 0.5], ANK = [-0.012, 0.102, 0.085], TOE = [0.115, 0.108, 0.03], UP = 0.285, FORE = 0.255;
+const along = (l) => [SH[0], SH[1] + Math.sin(ARM) * l, SH[2] - Math.cos(ARM) * l], mir = (p) => [p[0], -p[1], p[2]];
+// name, parent, joint
+export const B = { pelvis: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, toeL: 14, thighR: 15, shinR: 16, footR: 17, toeR: 18 };
+export const JOINT = [[0, 0, 0.98], [-0.005, 0, 1.08], [-0.01, 0, 1.24], [-0.028, 0, 1.49], [-0.012, 0, 1.575], SH, along(UP), along(UP + FORE), mir(SH), mir(along(UP)), mir(along(UP + FORE)), HIP, KNEE, ANK, TOE, mir(HIP), mir(KNEE), mir(ANK), mir(TOE)];
+export const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 13, 0, 15, 16, 17], N = JOINT.length, D = Math.PI / 180;
+const OFF = JOINT.map((j, i) => (PARENT[i] < 0 ? j : j.map((v, k) => v - JOINT[PARENT[i]][k])));
+
+/** A pose: three angles per bone (about x, y, z; applied z, y, x) in radians, then the shift of the hips. */
+export const pose = () => new Float32Array(N * 3 + 3);
+const mix = (a, b, k, out) => { for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * k; return out; };
+export { mix };
+// periodic curve through [phase, value] keys
+const curve = (keys) => { const n = keys.length; return (p) => { p -= Math.floor(p); let i = n - 1; while (i > 0 && keys[i][0] > p) i--; if (keys[0][0] > p) i = n - 1; const at = (k) => { const q = keys[((k % n) + n) % n], w = Math.floor(k / n); return [q[0] + w, q[1]]; }, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2); if (p < b[0]) p += 1; if (keys[0][0] > p - 1 && i === n - 1 && p < b[0]) p += 1; const h = c[0] - b[0], t = (p - b[0]) / h, m0 = ((c[1] - a[1]) / (c[0] - a[0])) * h, m1 = ((d[1] - b[1]) / (d[0] - b[0])) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * b[1] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[1] + (t3 - t2) * m1; }; };
+const W = { hip: curve([[0, 27], [0.12, 22], [0.3, 5], [0.5, -12], [0.6, -8], [0.72, 14], [0.86, 29], [0.95, 29]]), knee: curve([[0, 4], [0.08, 13], [0.16, 17], [0.3, 8], [0.4, 5], [0.5, 10], [0.6, 36], [0.7, 60], [0.8, 48], [0.9, 16], [0.97, 3]]), ank: curve([[0, 1], [0.07, -6], [0.16, 0], [0.3, 6], [0.44, 10], [0.54, 0], [0.62, -17], [0.72, -7], [0.82, 1], [0.93, 2]]), toe: curve([[0, 0], [0.38, 0], [0.5, 14], [0.6, 30], [0.68, 6], [0.76, 0]]) };
+const R = { hip: curve([[0, 38], [0.12, 22], [0.34, -21], [0.45, -18], [0.6, 22], [0.76, 54], [0.9, 49]]), knee: curve([[0, 16], [0.12, 40], [0.24, 28], [0.34, 15], [0.46, 48], [0.6, 98], [0.74, 82], [0.88, 34]]), ank: curve([[0, 4], [0.14, 20], [0.26, 6], [0.36, -24], [0.5, -10], [0.7, 0], [0.88, 4]]), toe: curve([[0, 0], [0.2, 0], [0.32, 28], [0.4, 8], [0.5, 0]]) };
+const set = (P, b, x, y, z) => { P[b * 3] = x * D; P[b * 3 + 1] = y * D; P[b * 3 + 2] = z * D; };
+function arms(P, side, fwd, elbow, out = 5, twist = 0) { const s = side > 0 ? 1 : -1, a = side > 0 ? B.armL : B.armR; set(P, a, -s * (22.5 - out), -fwd, twist * s); set(P, a + 1, 0, -elbow, 0); set(P, a + 2, 0, -4, 0); }
+const legs = (P, side, hip, knee, ank, toe, out = 0) => { const a = side > 0 ? B.thighL : B.thighR; set(P, a, side * out, -hip, 0); set(P, a + 1, 0, knee, 0); set(P, a + 2, -side * out, -ank, side * 5); set(P, a + 3, 0, -toe, 0); };
+export function gait(kind, ph, P = pose(), o = {}) {
+  const G = kind === 'run' ? R : W, run = kind === 'run', q = o.size ?? 1, sway = o.sway ?? 1; for (const [s, p] of [[1, ph], [-1, ph + 0.5]]) legs(P, s, G.hip(p) * q, G.knee(p) * (0.5 + 0.5 * q), G.ank(p), G.toe(p), run ? 0 : -1.5);
+  const c = Math.cos(ph * 2 * Math.PI), s1 = Math.sin(ph * 2 * Math.PI), yaw = (run ? 9 : 6) * c * q, tilt = (run ? 5 : 4.5) * s1 * sway, lean = run ? 9 : 2.5;
+  set(P, B.pelvis, tilt, run ? 7 : 2, -yaw); set(P, B.spine, -tilt * 0.8, lean * 0.4, yaw * 0.9); set(P, B.chest, -tilt * 0.35, lean * 0.4, yaw * 0.95); set(P, B.neck, 0, -lean * 0.35, -yaw * 0.5); set(P, B.head, tilt * 0.15, -lean * 0.4, -yaw * 0.35);
+  const sw = (k) => Math.cos((ph + k) * 2 * Math.PI - 0.25); for (const [s, k] of [[1, 0.5], [-1, 0]]) { const f = sw(k); if (run) arms(P, s, 4 + 40 * f, 92 + 16 * f, 9, 14); else arms(P, s, 2 + 21 * f * q, 16 + 11 * Math.max(0, f + 0.2) * q, 6 + (o.arm || 0)); }
+  P[N * 3] = 0; P[N * 3 + 1] = (run ? 0.012 : 0.022) * s1 * sway; P[N * 3 + 2] = run ? 0.05 * (0.5 - 0.5 * Math.cos(4 * Math.PI * (ph - 0.18))) : 0; return P;
+}
+export function still(t, P = pose(), o = {}) { // standing, the weight moving slowly from one leg to the other
+  const w = Math.PI / 15, k = Math.sin(t * w * 2 + (o.seed || 0)) * 0.7 + Math.sin(t * w + (o.seed || 0) * 2) * 0.3, br = Math.sin(t * w * 7), u = (o.lean ?? 1) * k;
+  legs(P, 1, 2 + 5 * Math.max(0, -u), 3 + 9 * Math.max(0, -u), 1 + 4 * Math.max(0, -u), 0, 3); legs(P, -1, 1 + 5 * Math.max(0, u), 3 + 9 * Math.max(0, u), 1 + 4 * Math.max(0, u), 0, 3); set(P, B.pelvis, 2.6 * u, 1, 2 * k); set(P, B.spine, -2.2 * u, 0.5 - 0.5 * br, 0); set(P, B.chest, -1.2 * u, -0.6 * br, -2 * k); set(P, B.neck, 0.4 * u, 2, 0); set(P, B.head, 0.6 * u, 1 + 0.6 * br, (o.look ?? 9) * Math.sin(t * w + 1 + (o.seed || 0)) + 3 * Math.sin(t * w * 3));
+  arms(P, 1, 3 + 0.8 * br, 14, 7); arms(P, -1, 2 + 0.8 * br, 17, 7); P[N * 3] = 0; P[N * 3 + 1] = 0.018 * u; P[N * 3 + 2] = 0; return P;
+}
+/** One hand holds a phone and the eyes are on it. */
+export function phone(P, k = 1) { const mixTo = (b, x, y, z) => { const v = [x, y, z]; for (let i = 0; i < 3; i++) P[b * 3 + i] += (v[i] * D - P[b * 3 + i]) * k; }; mixTo(B.armR, 20, -34, 14); mixTo(B.foreR, 0, -88, 26); mixTo(B.handR, -10, 6, 0); mixTo(B.neck, 0, 12, 0); mixTo(B.head, 0, 16, -4); return P; }
+/** Arms in the pockets of a coat. */
+export function pockets(P) { arms(P, 1, -9, 40, 15, -18); arms(P, -1, -9, 40, 15, -18); return P; }
+export function sit(t, P = pose(), o = {}) { const w = Math.PI / 15, br = Math.sin(t * w * 7 + (o.seed || 0)); legs(P, 1, 86, 88, 2, 0, 5); legs(P, -1, 86, 86, 0, 0, 5); set(P, B.pelvis, 0, -8, 0); set(P, B.spine, 0, 6, 0); set(P, B.chest, 0, 6 - 0.6 * br, 0); set(P, B.neck, 0, 4, 0); set(P, B.head, 0, 0, 7 * Math.sin(t * w + (o.seed || 0)) + 3 * Math.sin(t * w * 2)); arms(P, 1, 24, 52, 7, -16); arms(P, -1, 24, 54, 7, -16); P[N * 3] = 0; P[N * 3 + 1] = 0; P[N * 3 + 2] = 0; return P; }
+/** Holding on to a pole or a bar overhead. */
+export function hold(P) { set(P, B.armR, 10, -118, 0); set(P, B.foreR, 0, -48, 0); set(P, B.handR, 0, -10, 0); return P; }
+/** A phone held out for a picture. */
+export function selfie(P) { set(P, B.armL, -8, -74, 22); set(P, B.foreL, 0, -14, 0); set(P, B.handL, 0, -8, 0); return P; }
+/** A bag on the right shoulder: that arm stays close. */
+export function bag(P) { set(P, B.armR, -10, 6, 0); set(P, B.foreR, 0, -72, 24); return P; }
+export function air(P = pose()) { legs(P, 1, 38, 58, -14, 0); legs(P, -1, 8, 34, -18, 0); set(P, B.pelvis, 0, 4, 0); set(P, B.spine, 0, 5, 0); set(P, B.chest, 0, 4, 0); set(P, B.neck, 0, -3, 0); set(P, B.head, 0, -4, 0); arms(P, 1, 14, 42, 24); arms(P, -1, -8, 46, 26); P.fill(0, N * 3); return P; }
+
+const rm = new Float64Array(N * 9), tr = new Float64Array(N * 3), L = new Float64Array(9);
+/** Forward kinematics. out: 12 numbers per bone (three rows of a 3x4 matrix that takes the rest pose to this one). ground: put the lowest foot at height 0. */
+export function solve(P, out, at = 0, ground = true) {
+  for (let b = 0; b < N; b++) {
+    const ax = P[b * 3], ay = P[b * 3 + 1], az = P[b * 3 + 2], cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az), r = b * 9, p = PARENT[b], o = OFF[b];
+    L[0] = cz * cy; L[1] = cz * sy * sx - sz * cx; L[2] = cz * sy * cx + sz * sx; L[3] = sz * cy; L[4] = sz * sy * sx + cz * cx; L[5] = sz * sy * cx - cz * sx; L[6] = -sy; L[7] = cy * sx; L[8] = cy * cx;
+    if (p < 0) { for (let i = 0; i < 9; i++) rm[r + i] = L[i]; for (let i = 0; i < 3; i++) tr[i] = o[i] + (i < 2 ? P[N * 3 + i] : 0); continue; }
+    const q = p * 9; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) rm[r + i * 3 + j] = rm[q + i * 3] * L[j] + rm[q + i * 3 + 1] * L[3 + j] + rm[q + i * 3 + 2] * L[6 + j]; tr[b * 3 + i] = tr[p * 3 + i] + rm[q + i * 3] * o[0] + rm[q + i * 3 + 1] * o[1] + rm[q + i * 3 + 2] * o[2]; }
+  }
+  let dz = P[N * 3 + 2]; if (ground) dz -= lowest();
+  for (let b = 0; b < N; b++) { const r = b * 9, j = JOINT[b], k = at + b * 12; for (let i = 0; i < 3; i++) { out[k + i * 4] = rm[r + i * 3]; out[k + i * 4 + 1] = rm[r + i * 3 + 1]; out[k + i * 4 + 2] = rm[r + i * 3 + 2]; out[k + i * 4 + 3] = tr[b * 3 + i] - (rm[r + i * 3] * j[0] + rm[r + i * 3 + 1] * j[1] + rm[r + i * 3 + 2] * j[2]) + (i === 2 ? dz : 0); } }
+  return dz;
+}
+const pt = (b, x, y, z) => { const r = b * 9, j = JOINT[b]; return [0, 1, 2].map((i) => tr[b * 3 + i] + rm[r + i * 3] * (x - j[0]) + rm[r + i * 3 + 1] * (y - j[1]) + rm[r + i * 3 + 2] * (z - j[2])); };
+const SOLE = [[B.footL, -0.075, 0.1], [B.footL, 0.115, 0.108], [B.toeL, 0.19, 0.11], [B.footR, -0.075, -0.1], [B.footR, 0.115, -0.108], [B.toeR, 0.19, -0.11]];
+function lowest() { let m = 9; for (const [b, x, y] of SOLE) m = Math.min(m, pt(b, x, y, 0)[2]); return m; }
+/** How far one full cycle carries the body, so that a planted foot does not slide. */
+export function stride(kind, o) { const P = pose(), out = new Float32Array(N * 12), f = (p) => { gait(kind, p, P, o); solve(P, out); return pt(B.footL, 0.06, 0.1, 0)[0]; }, a = kind === 'run' ? 0.06 : 0.12, b = kind === 'run' ? 0.28 : 0.42; return (f(a) - f(b)) / (b - a); }
+/** Where a bone is after the last solve: place of a point given in the rest pose. */
+export const where = (b, x, y, z) => pt(b, x, y, z);

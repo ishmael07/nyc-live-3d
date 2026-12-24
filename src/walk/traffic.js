@@ -59,6 +59,7 @@ export function createTraffic({ streets, quality, buses }) {
     const cs = Math.cos(c.h), sn = Math.sin(c.h), ahead = (x, y, w, v, r) => { const dx = x - c.x, dy = y - c.y, f = dx * cs + dy * sn; if (f < 0 || f > 32) return; const o = Math.abs(-dx * sn + dy * cs); if (o < w) see(f - half - r, v); };
     if (P.z < 1) { ahead(P.x, P.y, 1.55, 0, 0.9); if (gap < 7 && c.v < 1.2 && Math.hypot(P.x - c.x, P.y - c.y) < 8) { c.wait += dt; } else c.wait = 0; }
     for (const b of extra) ahead(b.x, b.y, 2.3, b.v, 6.4); if (c.turn) for (const o of cars) if (o !== c && !o.gone && Math.abs(o.x - c.x) + Math.abs(o.y - c.y) < 14 && (o.turn ? o.id < c.id : o.v < 1)) ahead(o.x, o.y, 1.5, o.v, o.len / 2);
+    for (const w of api.walkers) ahead(w.x, w.y, c.turn ? 1.9 : 1.6, 0, 0.8);
     if (c.halt != null) { see(c.halt.d - 0, 0); }
     // the usual car-following rule: free road, desired gap, comfortable brakes
     const want = 2 + Math.max(0, c.v * 1.15 + (c.v * (c.v - lead)) / 5.2), a = clamp(2.1 * (1 - (c.v / v0) ** 4 - (want / Math.max(0.15, gap)) ** 2), -7.5, 2.1); const was = c.v; c.v = Math.max(0, c.v + a * dt); if (c.v < 0.06 && gap < 2.4) c.v = 0; c.brake += ((a < -0.7 || c.v < 0.15 ? 1 : 0) - c.brake) * Math.min(1, dt * 10); const ds = ((was + c.v) / 2) * dt; c.roll = (c.roll + ds / WHEEL[c.t]) % TAU; c.off *= Math.exp(-dt * 1.4);
@@ -70,7 +71,7 @@ export function createTraffic({ streets, quality, buses }) {
   const put = (o, d2, cnt) => { const f = d2 < (low ? 500 : 1500) && cnt[o.t][0] < 40 ? 0 : 1, m = sets[o.t][f], i = cnt[o.t][f]; if (i >= m.instanceMatrix.count) return; cnt[o.t][f]++; M.makeRotationZ(o.h).setPosition(o.x, o.y, o.z); m.setMatrixAt(i, M); m.setColorAt(i, o.col); const D = m.geometry.attributes.drive.array; D[i * 4] = o.roll; D[i * 4 + 1] = o.brake; D[i * 4 + 2] = o.on; D[i * 4 + 3] = o.hire; };
   const cnt = TYPES.map(() => [0, 0]);
   const api = {
-    group, cars, get near() { return near; },
+    group, cars, walkers: [], get near() { return near; },
     update(ctx) {
       const P = ctx.player, now = ctx.now / 1000, dt = Math.min(0.1, ctx.dt), nearBus = []; for (const b of buses()) if (Math.hypot(b.x - P.x, b.y - P.y) < R) nearBus.push({ x: b.x, y: b.y, h: b.h, v: b.vis ?? b.speed ?? 0, l: 12.4, w: 2.6 });
       if (streets.near >= 1) { let n = 0; while (cars.length < N * api.density && n++ < (first ? 60 : 2)) { const c = spawn(P.x, P.y, first); if (c) { c.id = id++; cars.push(c); } } if (cars.length > N * 0.5) first = false; }
