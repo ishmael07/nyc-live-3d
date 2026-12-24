@@ -9,10 +9,10 @@ export function typeAt(W, o) {
   const c = (W[o + 14] >>> 26) & 3, w = W[o + 11]; if (c) return { type: GLASS[c], iron: false }; const t = KEY.get(`${w & 255},${(w >>> 8) & 255},${(w >>> 16) & 255},${w >>> 24}`); if (t) return { type: t, iron: false };
   return (w >>> 24) === b8(DIM.LFT.win.reveal * 200) && ((w >>> 16) & 255) === 42 ? { type: 'LFT', iron: true } : null; // ironWin(): glass from column to column
 }
-/** Colour of a wall as New York has it: masonry is never green or blue. Copper and painted fronts keep their colour on low houses only; glass may be a little blue. */
+/** Colour of a wall as New York has it: masonry is never green or blue. Copper and painted fronts keep their colour on low houses only; glass may be a little blue. Pale stone and paint are never cleaner than the air lets them be: over 0.42 only half counts, or the sun burns them white and their relief is gone. */
 export function calm(c, glass, high) {
-  let r = (c & 255) ** 2, g = ((c >>> 8) & 255) ** 2, b = ((c >>> 16) & 255) ** 2; const l = 0.3 * r + 0.59 * g + 0.11 * b, cold = max(g, b) - r; if (!high || cold <= l * 0.06) return c; const k = glass ? 0.75 : 0.12, w = glass ? 0 : 0.05;
-  r = l + (r - l) * k + l * w; g = l + (g - l) * k; b = l + (b - l) * k - l * w; const q = (v) => b8(Math.sqrt(max(0, v))); return ((c & 0xff000000) | q(r) | (q(g) << 8) | (q(b) << 16)) >>> 0;
+  let r = (c & 255) ** 2, g = ((c >>> 8) & 255) ** 2, b = ((c >>> 16) & 255) ** 2; const l = 0.3 * r + 0.59 * g + 0.11 * b, cold = max(g, b) - r, L = l / 65025, dim = L > 0.42 && !glass ? (0.42 + (L - 0.42) * 0.5) / L : 1; if ((!high || cold <= l * 0.06) && dim === 1) return c;
+  if (dim < 1) { r *= dim; g *= dim; b *= dim; } const l1 = l * dim, cools = high && cold > l * 0.06; if (cools) { const k = glass ? 0.75 : 0.12, w = glass ? 0 : 0.05; r = l1 + (r - l1) * k + l1 * w; g = l1 + (g - l1) * k; b = l1 + (b - l1) * k - l1 * w; } const q = (v) => b8(Math.sqrt(max(0, v))); return ((c & 0xff000000) | q(r) | (q(g) << 8) | (q(b) << 16)) >>> 0;
 }
 /** Fills words 20 to 23 of the house at o: pier width and depth, height of the spandrel, round column, floor where they begin | belt every n floors, its height and depth | cornice height, depth, spacing of the brackets, how far it stands over the roof | colour of the fire escapes, if the worker gives one, and whether they stand close together */
 export function relief(W, o) {

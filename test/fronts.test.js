@@ -32,6 +32,7 @@ test('no tall wall of masonry is green or blue', () => {
   const rgb = (c) => [c & 255, (c >>> 8) & 255, (c >>> 16) & 255], copper = 0x96a586, brick = 0x50628d, slate = 0x8c7f6d;
   assert.equal(calm(copper, false, false), copper, 'low houses keep their paint'); assert.equal(calm(brick, false, true), brick);
   for (const c of [copper, slate]) { const [r, g, b] = rgb(calm(c, false, true)); assert.ok(Math.max(g, b) - r <= 6, `${r} ${g} ${b}`); } assert.equal(calm((copper | 0x03000000) >>> 0, false, true) >>> 24, 3, 'the kind of wall stays');
+  { const white = 0xd2d9d9, low = calm(white, false, false), lin = (c) => rgb(c).reduce((q, v, i) => q + (v / 255) ** 2 * [0.3, 0.59, 0.11][i], 0); assert.ok(lin(low) < 0.57 && lin(low) > 0.5, `pale stone ${lin(low)}`); assert.equal(calm(white, true, false), white, 'glass keeps its tint'); assert.ok(lin(calm(0xabbbcb, false, true)) < lin(low), 'cream stays darker than white'); }
   const [r, , b] = rgb(calm(0x382a1b, true, true)); assert.ok(b > r + 8, 'blue glass stays blue');
 });
 test('crowns stand in the city and light only the top of a tower', () => {
