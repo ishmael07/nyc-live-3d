@@ -140,7 +140,7 @@ export function lanesOf(e) {
   const inner = e.w - sum(L) - sum(R), extra = bus ? (e.one ? 1 : 2) : 0, want = i && i.lanes ? i.lanes - extra : 0; let n = want > 0 ? want : Math.round(inner / 3.35); if (e.one) { n = Math.max(1, Math.min(n, Math.floor(inner / 2.65))); if (inner / n > 5.2) n = Math.round(inner / 3.6); } else { n = Math.max(1, Math.min(Math.round(n / 2), Math.floor(inner / 2 / 2.5))); if (inner / 2 / n > 5.2) n = Math.round(inner / 2 / 3.6); }
   const w = e.one ? inner / n : inner / 2 / n, strips = [...L]; for (let k = 0; k < (e.one ? n : 2 * n); k++) strips.push({ kind: 'lane', w, dir: e.one || k >= n ? 1 : -1 }); strips.push(...R.reverse()); let o = e.w / 2; for (const q of strips) { q.a = o; q.o = o - q.w / 2; o -= q.w; q.b = o; }
   const drive = strips.filter((q) => q.kind === 'lane' || q.kind === 'bus'), mid = strips.filter((q) => q.kind === 'lane'), parkL = strips.find((q) => q.kind === 'park' && q.o > 0), parkR = strips.find((q) => q.kind === 'park' && q.o < 0);
-  return (e.plan = { park: parkL || parkR ? PK : 0, parkL, parkR, inner, w, n, strips, left: mid[0].a, right: mid[mid.length - 1].b, lanes: drive.map((q) => ({ o: q.o, dir: q.dir, bus: q.kind === 'bus' })) });
+  return (e.plan = { park: parkL || parkR ? PK : 0, parkL, parkR, inner, w, n, strips, left: mid[0].a, right: mid[mid.length - 1].b, lanes: drive.map((q) => ({ o: q.o, dir: q.dir, bus: q.kind === 'bus', w: q.w })), bikes: strips.filter((q) => q.kind === 'bike').map((q) => ({ o: q.o, dir: q.dir, w: q.w })) });
 }
 
 // ------------------------------------------------------------------ street dressing: paint and furniture, sorted into chunks

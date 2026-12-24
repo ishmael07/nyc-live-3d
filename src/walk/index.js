@@ -12,6 +12,8 @@ import { createSheds } from './sheds.js';
 import { createTrees } from './trees.js';
 import { createSigns } from './signs.js';
 import { createTraffic } from './traffic.js';
+import { createCycles } from './cycles.js';
+import { createBirds } from './birds.js';
 import { createBillboards } from './billboards.js';
 import { createShadeEye } from './shade-eye.js';
 import { createWeather } from './weather.js';
@@ -83,6 +85,6 @@ export async function createWalk(app) {
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
   Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });
   function pipe(renderer, scene, camera) { if (!walk.inside) trees.prepare(renderer); walk.people.place(); focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), Math.max(0, me.z - 0.15)); view.render(renderer, scene, camera, focus, walk.inside, time); if (snap) { snap = false; renderer.domElement.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `new-york-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/jpeg', 0.94); } }
-  const people = createPeople({ streets, me, quality, view, traffic, env, prefs: phone.prefs, tunnel: app.tunnel, vehicles: app.vehicles, inside: ins, stand: () => phone.on && !me.first && me.mode === 'idle' }); view.scene.add(people.group); parts.push(people); walk.people = people; app.dress = people.dress; traffic.walkers = people.walkers.crossing;
+  const people = createPeople({ streets, me, quality, view, traffic, env, prefs: phone.prefs, tunnel: app.tunnel, vehicles: app.vehicles, inside: ins, stand: () => phone.on && !me.first && me.mode === 'idle' }); view.scene.add(people.group); parts.push(people); walk.people = people; app.dress = people.dress; traffic.walkers = people.walkers.crossing; const cycles = createCycles({ streets, traffic, people, quality, env }); view.scene.add(cycles.group); parts.push(cycles); walk.cycles = cycles; const birds = createBirds({ streets, me, people, traffic, quality, env }); view.scene.add(birds.group); parts.push(birds); walk.birds = birds; outside.push(cycles.group, birds.group);
   return walk;
 }

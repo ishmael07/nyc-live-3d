@@ -49,6 +49,14 @@ export function work(P, t) {
   const w = Math.PI / 15, a = Math.sin(t * w * 17), b = Math.sin(t * w * 11 + 1), c = Math.sin(t * w * 5); set(P, B.armR, 10, -26 - 9 * a, 4 + 6 * b); set(P, B.foreR, 0, -58 + 10 * a, 20 + 14 * b); set(P, B.handR, -8, 10 * a, 0); set(P, B.armL, -10, -24 - 7 * b, -4 + 6 * c); set(P, B.foreL, 0, -56 + 9 * b, -18 - 12 * a); set(P, B.handL, 8, 8 * b, 0);
   P[B.spine * 3 + 1] += 5 * D; P[B.neck * 3 + 1] += 11 * D; P[B.head * 3 + 1] += (13 + 4 * c) * D; P[B.head * 3 + 2] += 12 * c * D; return P;
 }
+/** On a bicycle; the origin is the ground between the wheels, x forward. ph: turn of the crank, 0 = left pedal on top. down: waiting with the left foot on the asphalt. Writes the finished bones. */
+export const BIKE = { seat: [-0.27, 0.97], crank: [-0.06, 0.29, 0.17], grip: [0.27, 0.29, 1.06], pedal: 0.125 };
+export function ride(ph, P, out, at = 0, down = false) {
+  const lift = down ? 0.02 : 0.075, w = ph * 2 * Math.PI, c = Math.cos(w); P.fill(0); for (const [s, q] of [[1, w], [-1, w + Math.PI]]) legs(P, s, 58 + 20 * Math.cos(q), 74, 74 - 58 - 20 * Math.cos(q) - 9 - 7 * Math.sin(q + 0.8), 0, 4);
+  set(P, B.pelvis, down ? 3 : 1.4 * c, 15, 0); set(P, B.spine, down ? -2 : -1.2 * c, 11, 0); set(P, B.chest, 0, 7, 0); set(P, B.neck, 0, -9, 0); set(P, B.head, 0, -17, down ? 14 : 0); for (const s of [1, -1]) { arms(P, s, 56, 42, 13); set(P, s > 0 ? B.foreL : B.foreR, 0, -42, -s * 36); set(P, s > 0 ? B.handL : B.handR, 0, -4, -s * 40); }
+  P[N * 3] = BIKE.seat[0] + (down ? 0.1 : 0.02); P[N * 3 + 1] = down ? 0.07 : 0; fk(P); for (const [s, root, q] of [[1, B.thighL, w], [-1, B.thighR, w + Math.PI]]) { if (down && s > 0) reach(root, -0.1, 0.33, 0.135 - lift, 1, 0.15); else reach(root, BIKE.crank[0] + Math.sin(q) * BIKE.crank[2] - 0.115, s * BIKE.pedal, BIKE.crank[1] + Math.cos(q) * BIKE.crank[2] + 0.122 - lift, 1); }
+  for (const s of [1, -1]) reach(s > 0 ? B.armL : B.armR, BIKE.grip[0] - 0.085, s * BIKE.grip[1], BIKE.grip[2] + 0.03 - lift, -1, -s * 0.7); return emit(out, at, lift);
+}
 /** Holding on to a pole or a bar overhead. */
 export function hold(P) { set(P, B.armR, 10, -118, 0); set(P, B.foreR, 0, -48, 0); set(P, B.handR, 0, -10, 0); return P; }
 /** A phone held out for a picture. */
