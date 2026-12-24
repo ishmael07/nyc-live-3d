@@ -36,3 +36,8 @@ test('a bus is steered past the parked cars and held behind what stands before i
   bus.on = true; bus.h = Math.atan2(s, c); let u = 4, hits = 0, seen = 0; bus.x = ax + c * u - s * o; bus.y = ay + s * u + c * o; W.run(26, () => { bus.vis = Math.min(5, (bus.vis || 0) + 0.02); bus.ox *= Math.exp(-1 / 60 / 2.2); bus.oy *= Math.exp(-1 / 60 / 2.2); u = Math.min(l - 8, u + bus.vis / 60); bus.x = ax + c * u - s * o + bus.ox; bus.y = ay + s * u + c * o + bus.oy; if (Math.hypot(bus.x - me.x, bus.y - me.y) < 180) seen++; for (const p of [...traffic.parked.values()].flat()) if (!p.off && Math.abs(p.x - bus.x) < 9 && Math.abs(p.y - bus.y) < 9 && Math.hypot(bus.x - me.x, bus.y - me.y) < 180 && cut(bus, 12.4, 2.55, p, p.l, p.w)) hits++; });
   bus.on = false; assert.ok(u > 18 && seen > 300, `it gets ahead: ${u}`); assert.equal(hits, 0, 'it never drives through a parked car'); assert.ok(Math.hypot(bus.ox, bus.oy) > 0.5, 'because it keeps to the left of them');
 });
+test('a bus that jumps to its place on the route lands on no car', () => {
+  let n = 0; const at = (o) => { bus.x = o.x; bus.y = o.y; bus.h = o.h; bus.vis = bus.ox = bus.oy = 0; };
+  for (let k = 0; k < 5; k++) { bus.on = true; at({ x: me.x + 90, y: me.y - 90 - k * 20, h: 1.25 }); W.run(0.1); const o = traffic.cars.find((q) => Math.hypot(q.x - bus.x, q.y - bus.y) > 30 && Math.hypot(q.x - me.x, q.y - me.y) < 150); if (!o) continue; n++; at(o); W.run(0.1); assert.ok(!traffic.cars.some((q) => cut(bus, 12, 2.4, q, q.len, q.w)), 'the place is free'); }
+  bus.on = false; assert.ok(n > 2, 'there were cars to land on');
+});
