@@ -1,6 +1,8 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
 import { SIZE, CH, CS, N } from './tile.js';
+import { furnish, rocksOf, rockMesh } from './parkland.js';
+import { paving } from './pave.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
@@ -60,9 +62,20 @@ export function pave(green, road, n = TN, h = H) {
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
 /** A small bridge in a park, as over the Lake: one walks across at ground level. The great bridges are high up and not meant. */
 const footbridge = (p) => { if (p.s !== 'b' || p.k === 'bike' || (p.l || 1) > 1) return false; let n = 0; const q = p.pts; for (let i = 0; i + 1 < q.length; i += 2) { if (q[i] < 1 || q[i + 1] < 1 || q[i] > SIZE - 1 || q[i + 1] > SIZE - 1) return false; if (i) n += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); } return n < 90; };
+const crosses = (P, Q) => { const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) { const a = P[i], b = P[i + 1], c = Q[k], d = Q[k + 1]; if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true; } return false; };
+/** The survey file cuts the kerb ramps of the blocks out into the roadway, where they stood as wedges with their plates under the asphalt. Folds them over the kerb line into the sidewalk; ramps that already lie there stay as they are. */
+export function mendRamps(sv) {
+  for (const g of sv.polys) if (g.kind === POLY.road) g.rings.forEach((r, ri) => {
+    const p = r.p, n = r.notch.length; let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1]; const s = (area > 0) === (ri === 0) ? 1 : -1, all = []; // s: on which side of the ring the block lies
+    for (let i = 0; i < n; i++) { const d = (i + 1) % n, c = (i + 2) % n, b = (i + 3) % n; if (r.notch[i] || !r.notch[d] || !r.notch[c] || r.notch[b]) continue; const ax = p[i * 2], ay = p[i * 2 + 1], ux = p[b * 2] - ax, uy = p[b * 2 + 1] - ay, l = Math.hypot(ux, uy) || 1, nx = (s * uy) / l, ny = (-s * ux) / l, deep = (p[d * 2] - ax) * nx + (p[d * 2 + 1] - ay) * ny; if (Math.abs(deep) < 0.05) continue;
+      const set = (k, by) => { p[k * 2] += nx * by; p[k * 2 + 1] += ny * by; }; if (deep < 0) { set(d, -2 * deep); set(c, -2 * deep); } all.push({ at: () => [i, d, c, b].map((k) => [p[k * 2], p[k * 2 + 1]]), x: ax + ux / 2, y: ay + uy / 2, deep: Math.abs(deep), less() { if (this.deep > 1) { const by = Math.min(0.2, this.deep - 0.95); set(d, -by); set(c, -by); this.deep -= by; return; } const wx = p[c * 2] - p[d * 2], wy = p[c * 2 + 1] - p[d * 2 + 1], w = Math.hypot(wx, wy); if (w < 0.95) return; const k = Math.min(0.09, (w - 0.9) / 2 / w); p[d * 2] += wx * k; p[d * 2 + 1] += wy * k; p[c * 2] -= wx * k; p[c * 2 + 1] -= wy * k; }, mended: deep < 0 }); }
+    for (let pass = 0; pass < 7; pass++) for (let i = 0; i < all.length; i++) for (let k = 0; k < i; k++) { const A = all[i], B = all[k]; if (Math.hypot(A.x - B.x, A.y - B.y) < 7 && (A.mended || B.mended) && crosses(A.at(), B.at())) { A.less(); B.less(); } } // two ramps at one sharp corner: first shorter, though never shorter than their plate, then narrower, so that they do not meet
+  });
+  return sv;
+}
 export function tileField(t, sv = null) {
   const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5)); // motorway viaducts stay out of the way of the streets below
-  const o = sv && outline(sv), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
+  const o = sv && outline(mendRamps(sv)), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
     let n = 0, k = 0; const p = r.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], m = Math.max(1, Math.round(Math.hypot(dx, dy) / 8)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; if (x < 0 || y < 0 || x > SIZE || y > SIZE) continue; n++; if (S0(x, y) < 1.5) k++; } } return n ? k / n : 1; };
   const bare = real ? streets.filter((r) => { const c = covered(r); return c < 0.35 && !(r.s === 'b' && c > 0.08); }) : streets;
   const a = new Float32Array(M).fill(BAND), b = new Float32Array(M).fill(BAND), dir = new Float32Array(M); strips(bare, (r) => r.w / 2, BAND, { a, b, dir });
@@ -70,11 +83,11 @@ export function tileField(t, sv = null) {
   if (real) for (let i = 0; i < M; i++) { if (road[i] < 2.5) old[Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN))] = 1; road[i] = bare.length ? Math.min(road[i], real[i]) : real[i]; }
   const path = new Float32Array(M).fill(3); strips(t.paths.filter((p) => p.k !== 'crosswalk' && p.s !== 't' && !(p.l < 0)), (p) => (p.k === 'bike' ? 1.6 : p.k === 'steps' ? 1.4 : 1.5), 3, { a: path });
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
-  const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
-  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
+  const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), wood = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
+  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
-  return { road, path, tar, green, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
+  return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
 export function solidMask(list, x0, y0) {
@@ -164,6 +177,7 @@ export function dress(t, F, solid) {
   const mark = (x, y, c, s, l, w, col) => { const b = bin(x, y); if (b) b.paint.push(x, y, c, s, l, w, col); };
   // slides a point to the given distance from the kerb (positive = on the sidewalk); null when there is no such place near by
   const toKerb = (x, y, want, far = 4) => { let X = x, Y = y; for (let k = 0; k < 7; k++) { const d = at(X, Y, g), m = Math.hypot(g[0], g[1]); if (m < 0.3) return null; X += ((want - d) * g[0]) / (m * m); Y += ((want - d) * g[1]) / (m * m); } if (Math.abs(at(X, Y, g) - want) > 0.25 || Math.hypot(X - x, Y - y) > far || solid(X, Y)) return null; return [X, Y, Math.atan2(-g[1], -g[0])]; }; // heading looks at the road
+  const green = sampler(F.green), parkSide = (p) => { for (const k of [2.5, 4, 6]) if (green(p[0] - Math.cos(p[2]) * k, p[1] - Math.sin(p[2]) * k) > 0.8) return true; return false; }; // a drive in a park has the lamps of the park
   // crossings drawn in the map data, found by where they meet a street
   const found = new Map(); const add = (e, c) => { if (!found.has(e)) found.set(e, []); found.get(e).push(c); };
   const wet = sv ? sv.points.filter((q) => q.kind === PT.hydrant).map((q) => toKerb(q.x, q.y, 0.6, 9) || [q.x, q.y, 0]) : [], hydrant = (x, y) => { for (const q of wet) if (Math.abs(q[0] - x) < 5.6 && Math.abs(q[1] - y) < 5.6 && Math.hypot(q[0] - x, q[1] - y) < 5.6) return true; return false; }; // nobody parks at a hydrant
@@ -211,7 +225,7 @@ export function dress(t, F, solid) {
     const near = sv ? lampsOf(sv) : null, spot = (s, sd, want, far) => { along(e, s, q3); const o = sd * (half + want); return toKerb(q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, want, far); }, busy = e.rank >= 2, taken = [[], []];
     for (const sd of [1, -1]) {
       const T = taken[sd > 0 ? 0 : 1], free = (s, r) => T.every(([a, b]) => Math.abs(a - s) > b + r), take = (s, r) => T.push([s, r]);
-      for (let s = stop[0] + 7 + (sd > 0 ? 0 : 17), k = 0; s < stop[1] - 5; s += 34, k++) { const p = spot(s, sd, 0.55); if (p && !(near && near(p[0], p[1], 15))) { put('lamps', p[0], p[1], p[2], busy ? 1 : 0); take(s, 1.2); } }
+      for (let s = stop[0] + 7 + (sd > 0 ? 0 : 17), k = 0; s < stop[1] - 5; s += 34, k++) { const p = spot(s, sd, 0.55); if (p && !(near && near(p[0], p[1], 15))) { put('lamps', p[0], p[1], p[2], parkSide(p) ? 2 : busy ? 1 : 0); take(s, 1.2); } }
       const h = stop[0] + 12 + hash(seed, sd, 1) * 30; if (!sv && h < stop[1] - 6) { const p = spot(h, sd, 0.7); if (p) { put('hydrants', p[0], p[1], p[2], hash(seed, sd, 2)); take(h, 3.6); } }
       for (const s of [stop[0] + 1.5, stop[1] - 1.5]) if (!sv && hash(seed, sd, s * 3) < (busy ? 0.8 : 0.35)) { const p = spot(s, sd, 0.9); if (p) { put('bins', p[0], p[1], p[2], hash(seed, s, 3)); take(s, 1); } }
       if (busy && hash(seed, sd, 5) < 0.3) { const s = stop[1] - 4.2, p = spot(s, sd, 0.8); if (p) { put('mail', p[0], p[1], p[2], 0); take(s, 1); } }
@@ -240,6 +254,9 @@ export function dress(t, F, solid) {
     }
     if (!sv && names.length > 1) for (const k of [0, 1]) { const o = n.out.find((q) => q.group === 0), w = o.e.w / 2 + 0.7, p = corner(o.th + (k ? Math.PI : 0), w, 5.5 + (n.out.find((q) => q.group === 1)?.e.w || 9) / 2); if (p) { const b = bin(p[0], p[1]); if (b) b.signs.push(p[0], p[1], names[0].th, names[1].th, names[0].name, names[1].name); } }
   }
+  // benches and lamps along the walks of the parks, clear of trees and poles
+  const full = new Map(), slot = (x, y) => Math.floor(x / 8) * 512 + Math.floor(y / 8); for (const q of sv ? [...sv.trees, ...sv.poles, ...sv.points] : []) { const k = slot(q.x, q.y), l = full.get(k); if (l) l.push(q.x, q.y); else full.set(k, [q.x, q.y]); }
+  furnish(t, { at, path: sampler(F.path), green, plaza: sampler(F.plaza), wet: sampler(F.wet), solid, taken(x, y, r) { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = full.get(slot(x + a * 2, y + b * 2)); if (l) for (let i = 0; i < l.length; i += 2) if (Math.abs(l[i] - x) < r && Math.abs(l[i + 1] - y) < r) return true; } return false; } }, put);
   return bins;
 }
 
@@ -254,8 +271,14 @@ function items(sv, put, toKerb, bin, wet, at) {
 
 // ------------------------------------------------------------------ chunk geometry
 const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) if (F.wet[(cy * GN + j) * TN + cx * GN + i] > 0) return true; return false; };
-/** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls. Positions relative to the chunk's south-west corner. */
+/** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls, rocks. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {
+  const m = plainMesh(F, cx, cy); if (!F.rocks?.length) return m; const road = sampler(F.road), path = sampler(F.path), tar = sampler(F.tar), hard = sampler(F.plaza), up = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const r = rockMesh(F.rocks, cx * CS, cy * CS, CS, F.x0, F.y0, (x, y) => up(0.8, 3, road(x, y)) * up(0.15, 1.8, path(x, y)) * up(0.4, 2, tar(x, y)) * (1 - up(0.2, 0.6, hard(x, y))), KERB); if (!r) return m; // schist outcrops: kind 9
+  const n = m.pos.length / 3, k = r.pos.length / 3, join = (T, a, b) => { const o = new T(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+  m.pos = join(Float32Array, m.pos, r.pos); m.nor = join(Int8Array, m.nor, r.nor); m.kind = join(Uint8Array, m.kind, new Uint8Array(k).fill(9)); m.loc = join(Float32Array, m.loc, new Float32Array(k * 2)); m.idx = join(n + k < 65536 ? Uint16Array : Uint32Array, m.idx, r.idx.map((v) => v + n)); return m;
+}
+function plainMesh(F, cx, cy) {
   if (F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy)) return chunkGround(F.geo, F.sv, cx, cy, KERB);
   const pos = [], nor = [], kind = [], idx = [], shore = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
   const lvl = new Float32Array((GN + 1) * (GN + 1)), at = (i, j) => (J0 + j) * TN + I0 + i; let water = false;
@@ -297,20 +320,14 @@ export function chunkMesh(F, cx, cy) {
   const nv = pos.length / 3; return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water, shore, pond };
 }
 const F1 = new Float32Array(1), I1 = new Uint32Array(F1.buffer); export const half = (v) => { F1[0] = v; const b = I1[0], s = (b >>> 16) & 0x8000, e = ((b >>> 23) & 255) - 112; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) | ((b >>> 13) & 1023); };
-/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+) or sand (-), plaza paving (+) or asphalt (-). side, bytes: bearing of the street, wear of its asphalt. */
+/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+, up to 2 in the woods) or sand (-), plaza paving (+) or asphalt (-). side, bytes: see paving(). */
 export function chunkTexture(F, cx, cy) {
-  const n = GN + 1, o = new Uint16Array(n * n * 4), sdf = new Int8Array(n * n), side = new Uint8Array(n * n * 4), X = cx * CS, Y = cy * CS, best = new Float32Array(n * n).fill(1e9);
+  const n = GN + 1, o = new Uint16Array(n * n * 4), sdf = new Int8Array(n * n), X = cx * CS, Y = cy * CS;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q = (cy * GN + j) * TN + cx * GN + i, k = j * n + i, tar = Math.max(clamp(0.5 - F.tar[q] / 2.4, 0, 1), F.lot[q]);
-    sdf[k] = clamp(Math.round(F.road[q] * 10), -127, 127); o[k * 4] = half(F.road[q]); o[k * 4 + 1] = half(F.path[q]); o[k * 4 + 2] = half(F.green[q] * (1 - tar) - F.sand[q]); o[k * 4 + 3] = half(F.plaza[q] - tar); side[k * 4 + 1] = 200;
+    sdf[k] = clamp(Math.round(F.road[q] * 10), -127, 127); o[k * 4] = half(F.road[q]); o[k * 4 + 1] = half(F.path[q]); o[k * 4 + 2] = half(F.green[q] * (1 + F.wood[q]) * (1 - tar) - F.sand[q]); o[k * 4 + 3] = half(F.plaza[q] - tar);
   }
-  for (const e of F.net.edges) { const p = e.pts, w = Math.round(clamp(e.info ? e.info.rating : 8, 0, 10) * 25), R = e.w / 2 + 34; for (let k = 0; k + 3 < p.length; k += 2) { // the nearest street gives the paving its direction
-    const ax = p[k] - X, ay = p[k + 1] - Y, dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1], L2 = dx * dx + dy * dy; if (L2 < 0.01) continue; const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - R) / H)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + R) / H)), j0 = Math.max(0, Math.ceil((Math.min(ay, ay + dy) - R) / H)), j1 = Math.min(n - 1, Math.floor((Math.max(ay, ay + dy) + R) / H)); if (i0 > i1 || j0 > j1) continue; let th = Math.atan2(dy, dx); if (th < 0) th += Math.PI; const a = Math.round((th / Math.PI) * 256) & 255;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * H - ax, y = j * H - ay, t = clamp((x * dx + y * dy) / L2, 0, 1), d = Math.hypot(x - dx * t, y - dy * t) - e.w / 2, q = j * n + i; if (d < best[q]) { best[q] = d; side[q * 4] = a; side[q * 4 + 1] = w; } }
-  } }
-  for (const q of F.net.nodes) { if (q.out.length < 3) continue; const R = Math.max(...q.out.map((e) => e.e.w)) * 0.62 + 1.5, x = q.x - X, y = q.y - Y; if (x < -R - 6 || y < -R - 6 || x > CS + R + 6 || y > CS + R + 6) continue; // inside junctions there are no lanes to follow
-    for (let j = Math.max(0, Math.floor((y - R - 5) / H)); j <= Math.min(n - 1, (y + R + 5) / H); j++) for (let i = Math.max(0, Math.floor((x - R - 5) / H)); i <= Math.min(n - 1, (x + R + 5) / H); i++) { const v = clamp((R + 5 - Math.hypot(i * H - x, j * H - y)) / 5, 0, 1) * 255, k = (j * n + i) * 4 + 2; if (v > side[k]) side[k] = v; } }
-  return { tex: o, sdf, side };
+  return { tex: o, sdf, side: paving(F.net, X, Y, n, H, F.x0, F.y0) };
 }
 /** Quads for the road paint of a chunk: position (chunk metres), place inside the quad (metres) and colour. */
 export function paintMesh(list, ox, oy) {
