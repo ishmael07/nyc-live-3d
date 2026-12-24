@@ -1,6 +1,6 @@
 // Who stands behind which shop front: real names where they are known (names.js), else what is likely in that street (trades.js), and what follows from the trade: board, awning, lamp, shutter.
 import { DIM, rnd, TRADES, frontsOf, slim } from './grammar.js';
-import { LOOK, LIKELY, FAMILY, CANTEEN, namesOf, chain, open } from './trades.js';
+import { LOOK, LIKELY, FAMILY, CANTEEN, PANE, namesOf, chain, open } from './trades.js';
 const { max, min, round, floor, sqrt, hypot, abs } = Math, VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
 const from = (R, l) => l[floor(R() * l.length)], hex = (s) => { const v = parseInt(s.slice(1), 16), f = (c) => { c = (c & 255) / 255; return round(sqrt(c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * 255); }; return f(v >> 16) | (f(v >> 8) << 8) | (f(v) << 16); };
 /** Records keep 24 letters; a last word that was cut off is left out. */
@@ -30,7 +30,8 @@ export function dressed(t, h, s, hour, seed) {
   const shut = s.shut === 2 || t.kind === 'empty' ? 2 : open(t.kind, hour, seed) ? 0 : R() < (GATE[Q] ?? 0.6) * (BARE[t.kind] ?? 1) * (C ? 0.7 : 1) ? 1 : 0, busy = open(t.kind, hour, seed), P = from(R, L.paint), X = from(R, L.box || L.paint), style = L.tall || office || h.type === 'TAX' && R() < 0.8 || R() > L.wood * (PLAINER[Q] ?? 1) ? 1 : 0;
   const back = C ? C[1] : board === 'l' ? X[0] : P[0], ink = C ? C[2] : board === 'l' ? X[1] : P[1], cloth = board === 'w' ? (C ? C[1] : L.cloth ? from(R, L.cloth) : P[0]) : L.cloth ? from(R, L.cloth) : from(R, ['#1c4a34', '#5c1622', '#17294f', '#17181a', '#8e1f1c']);
   const awning = office || h.b.grand || Q === 'luxury' && R() > 0.12 ? 0 : board === 'w' ? 2 : R() < L.awn * (C ? 0.25 : 1) * (chic ? 0.4 : 1) ? 1 : 0, blade = Q !== 'luxury' && R() < L.blade * (awning === 2 ? 0.2 : 1) * (Q === 'village' || Q === 'brownstone' ? 1.25 : 0.8), front = style === 0 ? (C || board === 'p' ? back : from(R, L.paint)[0]) : board === 'p' && !C ? back : from(R, GLASS);
-  return { ...t, shut, style, awning, blade, goose: board === 'p' && !awning && R() < L.goose * 1.4, board: board === 'w' && !awning ? 'r' : board, face: C ? C[4] : from(R, L.face), front: hex(front), back: hex(back), ink: hex(ink), cloth: hex(cloth), room: max(0, TRADES.indexOf(L.room)), tall: !!L.tall || Q === 'luxury', lit: shut === 2 ? false : busy ? R() < 0.95 : shut ? false : hour + (hour < 6 ? 24 : 0) < (LATE[t.kind] || 21.5) || R() < 0.22 };
+  const N = PANE[t.kind], plain = { luxury: 0, soho: 0.15, village: 0.45, midtown: 0.45, downtown: 0.4, brownstone: 0.45 }[Q] ?? 0.75, words = !N || !t.text || shut === 2 || shut === 1 || R() > plain * (C ? 0.6 : 1) ? '' : h.festive && R() < 0.3 ? 'Happy Holidays' : N[floor(R() * (N.length - 1))], neon = !!N && !shut && busy && R() < N[N.length - 1] * plain * 0.8;
+  return { ...t, words, neon, shut, style, awning, blade, goose: board === 'p' && !awning && R() < L.goose * 1.4, board: board === 'w' && !awning ? 'r' : board, face: C ? C[4] : from(R, L.face), front: hex(front), back: hex(back), ink: hex(ink), cloth: hex(cloth), room: max(0, TRADES.indexOf(L.room)), tall: !!L.tall || Q === 'luxury', lit: shut === 2 ? false : busy ? R() < 0.95 : shut ? false : hour + (hour < 6 ? 24 : 0) < (LATE[t.kind] || 21.5) || R() < 0.22 };
 }
 /** Gives every front of a house its tenant before the walls are drawn; the walls keep the lists. at(b, w): what layout() will be told about that wall. */
 export function settle(h, at, used, odd, hour) {

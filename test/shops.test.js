@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { PMTiles } from 'pmtiles';
-import { KINDS, QUARTERS, LOOK, LIKELY, namesOf, open } from '../src/walk/city/trades.js';
+import { KINDS, QUARTERS, LOOK, LIKELY, PANE, namesOf, open } from '../src/walk/city/trades.js';
 import { readNames, writeNames, sumOf, setTile } from '../src/walk/city/names.js';
 import { hourOf, festive } from '../src/walk/city/tenants.js';
 import { TYPES, TRADES } from '../src/walk/city/grammar.js';
@@ -43,6 +43,11 @@ test('an empty front has no name and no light, and a house without shops in the 
 test('shops shut by night and not by day; a light picture at night counts as day', () => {
   assert.ok(open('cafe', 12, 0.5)); assert.ok(!open('fashion', 3, 0.5)); assert.equal(hourOf(undefined, noon), 12.5); assert.equal(hourOf(undefined, night), 2.5); assert.equal(hourOf(0, night), 13); assert.ok(hourOf(1, noon) > 18);
   const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down');
+});
+test('words on the panes belong to the trade and lie on a pane, and nobody is open behind a shutter', () => {
+  for (const [k, v] of Object.entries(PANE)) { assert.ok(KINDS.includes(k), k); assert.equal(typeof v[v.length - 1], 'number'); assert.ok(v.length > 1 && v.slice(0, -1).every((t) => t.length < 28), k); }
+  const L = Array.from({ length: 40 }, (_, i) => house({ bin: 4000900 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), S = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall), day = S(noon), some = day.filter((s) => s.words); assert.ok(some.length > 5 && some.length < day.length, `${some.length} of ${day.length}`);
+  for (const s of day) { if (s.words) assert.ok(PANE[s.kind].includes(s.words), `${s.kind}: ${s.words}`); if (s.pw) assert.ok(Math.abs(s.pane) + s.pw / 2 <= s.w / 2 + 0.3, 'beside the front'); } assert.ok(S(night).every((s) => s.shut !== 1 || (!s.neon && !s.words)));
 });
 test('December: wreaths and lights from the first to the sixth of January', () => {
   for (const [d, y] of [['2026-11-30T17:00:00Z', 0], ['2026-12-01T06:00:00Z', 1], ['2026-12-24T17:00:00Z', 1], ['2027-01-06T17:00:00Z', 1], ['2027-01-07T17:00:00Z', 0], ['2026-06-10T16:00:00Z', 0]]) assert.equal(festive(new Date(d)), !!y, d);
