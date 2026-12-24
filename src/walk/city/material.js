@@ -30,7 +30,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF
 #endif
   put(position); }`;
 const PART_VS = VERT + /* glsl */ `attribute vec3 aMw, aMh, aMd; attribute vec4 aNor, iA, iB, iC, iD; uniform float uFine;
-void main(){ int slot=int(aNor.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
+void main(){ int slot=int(aNor.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); if(iD.w>.5) L=min(L,1.); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
 #ifdef DEPTH
   if(uFine>.5?L<=1.5:(L<=.5||L>1.5)){ gone(); return; }
 #else

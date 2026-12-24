@@ -38,7 +38,8 @@ export const FLAG = { cover: 16, screen: 64, always: 128, trade: 256, width: 409
 export const TRADES = ['restaurant', 'cafe', 'bar', 'deli', 'clothes', 'books', 'salon', 'pharmacy', 'hardware', 'flowers', 'laundry', 'gallery', 'bakery', 'lobby', 'office', 'empty'];
 /** One rhythm of storeys for the whole building, so that all its walls and setbacks line up. top = its highest roof. */
 export function storeys(type, top, floors, shop, base, ground) {
-  const A = DIM[type], n = max(1, round(floors)), g0 = ground || (shop ? A.shopH || 4 : A.g), up = shop ? 0 : base, fr = A.cornice ? max(0, A.cornice.h * 0.95 - (A.above || 0)) : 0;
+  const A = DIM[type]; let n = max(1, round(floors)); const g0 = ground || (shop ? A.shopH || 4 : A.g), k = (top - g0) / A.t; if (!/CHU|GAR|WHS|CIV|SCH/.test(type) && k > (n - 1) * 1.7 + 1.2) n = 1 + round(k); // a record that counts far too few storeys
+  const up = shop ? 0 : base, fr = A.cornice ? max(0, A.cornice.h * 0.95 - (A.above || 0)) : 0;
   let t = n > 1 ? (top - up - g0 - fr) / (n - 1) : A.t, g = g0; if (n > 1 && (t < A.t * 0.86 || t > A.t * 1.22)) { const c = max(A.t * 0.86, min(A.t * 1.22, t)); g = max(shop ? 3.5 : 2.6, min(g0 * 1.5, g0 + (t - c) * (n - 1))); t = max(2.4, min(5.6, (top - up - g - fr) / (n - 1))); } if (n === 1) g = max(2.4, top - up);
   return { t, g, up, n };
 }
