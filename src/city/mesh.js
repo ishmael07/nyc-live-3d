@@ -1,6 +1,7 @@
 // Mesh builder shared by the tile worker and the hand-made landmarks.
-// Vertex layout (20 bytes): position Int16x4 (x, y, z, top) in tile units, wall Uint16x2 (u, length in cm),
-// normal Int8x4 (nx, ny, nz, seed), look Uint8x4 (r, g, b, style | shop << 5 | blank << 6)
+// Vertex layout (24 bytes): position Int16x4 (x, y, z, top) in tile units, wall Uint16x2 (u, length in cm),
+// normal Int8x4 (nx, ny, nz, seed), look Uint8x4 (r, g, b, style | shop << 5 | blank << 6),
+// own Int16x2: a point that surely lies inside the building's outline, in tile units; -32768 = belongs to no footprint (see src/walk/gfx/cut.js)
 import earcut from 'earcut';
 
 export const ZU = 0.02; // metres per z unit
@@ -10,14 +11,14 @@ export const SHOP = 32, BLANK = 64;
 export class Mesh {
   constructor(unit, cap = 4096) {
     this.unit = unit; this.n = 0; this.ni = 0; this.cap = cap; this.icap = cap * 2;
-    this.pos = new Int16Array(cap * 4); this.wall = new Uint16Array(cap * 2); this.nor = new Int8Array(cap * 4); this.look = new Uint8Array(cap * 4);
+    this.pos = new Int16Array(cap * 4); this.wall = new Uint16Array(cap * 2); this.nor = new Int8Array(cap * 4); this.look = new Uint8Array(cap * 4); this.own = new Int16Array(cap * 2); this.ox = this.oy = -32768;
     this.idx = new Uint32Array(this.icap); this.top = 0; this.seed = 0;
   }
   room(v, i) {
     if (this.n + v > this.cap) {
       while (this.n + v > this.cap) this.cap *= 2;
       const g = (a, C, k) => { const b = new C(this.cap * k); b.set(a); return b; };
-      this.pos = g(this.pos, Int16Array, 4); this.wall = g(this.wall, Uint16Array, 2); this.nor = g(this.nor, Int8Array, 4); this.look = g(this.look, Uint8Array, 4);
+      this.pos = g(this.pos, Int16Array, 4); this.wall = g(this.wall, Uint16Array, 2); this.nor = g(this.nor, Int8Array, 4); this.look = g(this.look, Uint8Array, 4); this.own = g(this.own, Int16Array, 2);
     }
     if (this.ni + i > this.icap) { while (this.ni + i > this.icap) this.icap *= 2; const b = new Uint32Array(this.icap); b.set(this.idx); this.idx = b; }
   }
@@ -28,7 +29,7 @@ export class Mesh {
     this.wall[i * 2] = Math.min(65535, u * 100); this.wall[i * 2 + 1] = Math.min(65535, len * 100);
     this.nor[a] = nx * 127; this.nor[a + 1] = ny * 127; this.nor[a + 2] = nz * 127; this.nor[a + 3] = this.seed;
     this.look[a] = c[0]; this.look[a + 1] = c[1]; this.look[a + 2] = c[2]; this.look[a + 3] = style;
-    if (z > this.top) this.top = z;
+    this.own[i * 2] = this.ox; this.own[i * 2 + 1] = this.oy; if (z > this.top) this.top = z;
     return i;
   }
   tri(a, b, c) { this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
@@ -89,9 +90,19 @@ export class Mesh {
     for (let e = 0; e < 4; e++) { const [i, j] = R[e], [m, n] = R[(e + 1) % 4]; this.face([o(p, i, j), o(q, i, j), o(q, m, n), o(p, m, n)], c, style, Math.max(p[2], q[2])); }
   }
   finish() {
-    return { n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4),
+    return { n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4), own: this.own.slice(0, this.n * 2),
       idx: this.n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni) };
   }
+}
+
+/** The middle of the widest run on 7 lines across the outline: a point surely inside, also for L-shaped houses and rings (rings as flat x, y lists). */
+export function inner(R) {
+  const r = R[0]; let y0 = 1e9, y1 = -1e9, w = 0, px = r[0], py = r[1]; for (let i = 1; i < r.length; i += 2) { y0 = Math.min(y0, r[i]); y1 = Math.max(y1, r[i]); }
+  for (let k = 1; k < 8; k++) {
+    const y = y0 + ((y1 - y0) * k) / 8 + 1e-4, X = []; for (const q of R) for (let i = 0, n = q.length / 2, j = n - 1; i < n; j = i++) if (q[i * 2 + 1] > y !== q[j * 2 + 1] > y) X.push(((q[j * 2] - q[i * 2]) * (y - q[i * 2 + 1])) / (q[j * 2 + 1] - q[i * 2 + 1]) + q[i * 2]);
+    X.sort((a, b) => a - b); for (let i = 0; i + 1 < X.length; i += 2) if (X[i + 1] - X[i] > w) { w = X[i + 1] - X[i]; px = (X[i] + X[i + 1]) / 2; py = y; }
+  }
+  return [px, py];
 }
 
 const PARAPET = 0.7;

@@ -6,6 +6,7 @@ import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS, TREE_DEPTH_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { ZU } from './mesh.js';
 import { createWater } from './water.js';
+import { CUT, cutVersion } from '../walk/gfx/cut.js';
 
 const base = () => new URL('data/map/', document.baseURI).href;
 const LEVELS = [
@@ -40,13 +41,13 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
-    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
   };
   const defines = q.hq ? { HQ: 1 } : {}, D2 = THREE.DoubleSide;
   const solid = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
   const glassy = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
-  const pre = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
-  const shadowMat = new THREE.ShaderMaterial({ vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
+  const shadowMat = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   const treeMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TREE_VS, fragmentShader: COMMON + TREE_FS });
   const treeShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: '#define CAST\n' + TREE_VS, fragmentShader: TREE_DEPTH_FS, side: D2, colorWrite: false });
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
@@ -78,17 +79,17 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
 
   // The worker's arrays are copied to the GPU in small slices spread over several frames, so a big tile never costs a frame.
   const queue = [];
-  const PARTS = [['position4', 'pos', 4], ['wall', 'wall', 2], ['nor', 'nor', 4], ['look', 'look', 4], ['index', 'idx', 1]];
+  const PARTS = [['position4', 'pos', 4], ['wall', 'wall', 2], ['nor', 'nor', 4], ['look', 'look', 4], ['own', 'own', 2], ['index', 'idx', 1]], LAST = PARTS.length - 1;
   const queueUpload = (t, m) => queue.push({ t, m, bufs: [], part: 0, off: 0 });
   function upload() {
     if (!queue.length) return false;
     const t0 = performance.now(); let bytes = 0; gl.bindVertexArray(null);
     while (queue.length && bytes < q.upload && performance.now() - t0 < 2.2) {
       const j = queue[0]; if (j.t.state === 'dead') { j.bufs.forEach((b) => gl.deleteBuffer(b)); queue.shift(); continue; }
-      const a = j.m[PARTS[j.part][1]], target = j.part === 4 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+      const a = j.m[PARTS[j.part][1]], target = j.part === LAST ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
       if (j.off === 0) { j.bufs.push(gl.createBuffer()); gl.bindBuffer(target, j.bufs[j.part]); gl.bufferData(target, a.byteLength, gl.STATIC_DRAW); } else gl.bindBuffer(target, j.bufs[j.part]);
       const n = Math.min(SLICE / a.BYTES_PER_ELEMENT, a.length - j.off); gl.bufferSubData(target, j.off * a.BYTES_PER_ELEMENT, a, j.off, n); j.off += n; bytes += n * a.BYTES_PER_ELEMENT;
-      if (j.off >= a.length) { j.part++; j.off = 0; if (j.part === 5) { queue.shift(); finish(j.t, j); } }
+      if (j.off >= a.length) { j.part++; j.off = 0; if (j.part > LAST) { queue.shift(); finish(j.t, j); } }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); return true;
   }
@@ -96,7 +97,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function finish(t, j) {
     if (j) {
       const g = new THREE.BufferGeometry();
-      PARTS.forEach(([name, key, n], i) => { const a = j.m[key], b = new THREE.GLBufferAttribute(j.bufs[i], glType(a), n, a.BYTES_PER_ELEMENT, a.length / n); if (i === 4) g.index = b; else g.setAttribute(name, b); });
+      PARTS.forEach(([name, key, n], i) => { const a = j.m[key], b = new THREE.GLBufferAttribute(j.bufs[i], glType(a), n, a.BYTES_PER_ELEMENT, a.length / n); if (i === LAST) g.index = b; else g.setAttribute(name, b); });
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
       const o = t.obj = { geo: g, bufs: j.bufs, count: j.m.idx.length, h: -1, a: -1, body: null, pre: null, cast: null };
       o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(g, shadowMat), shadowScene, 0);
@@ -203,7 +204,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   }
 
   // ---------------------------------------------------------------- frame (allocates nothing)
-  let lastSel = 0, selStale = true, ready = false; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };
+  let lastSel = 0, selStale = true, ready = false, cutSeen = 0; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };
   function start(ctx) {
     ready = true; gl = ctx.renderer.getContext();
     // compile every shader up front instead of at the moment it is first seen
@@ -217,7 +218,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
   }
   function update(ctx) {
-    const t0 = performance.now(); frame++; if (!ready) start(ctx);
+    const t0 = performance.now(); frame++; if (!ready) start(ctx); if (cutSeen !== cutVersion) { cutSeen = cutVersion; shadowDirty = true; }
     const e = ctx.eye, zoom = ctx.zoom, dt = Math.min(ctx.dt, 0.066), c = map.transform?.center || map.getCenter();
     const fx = ((180 + c.lng) / 360 - OX) / MERC_PER_M, fy = (OY - (0.5 - Math.log(Math.tan(Math.PI / 4 + (c.lat * Math.PI) / 360)) / (2 * Math.PI))) / MERC_PER_M, D = Math.sqrt((e.x - fx) ** 2 + (e.y - fy) ** 2 + e.z ** 2);
     let busy = false;
