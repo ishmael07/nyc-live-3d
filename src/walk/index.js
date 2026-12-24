@@ -52,6 +52,11 @@ export async function createWalk(app) {
       if (!on) return; on = false; walk.people.riders.on = false; view.leave(); clearCut(); env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
       buildings.setOverlay(true); buildings.setTrees(true); entrances.group.position.z = 0; el.hidden = true; document.body.classList.remove('walking'); app.relight(); app.cityVisible(); map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 58, bearing: 90 - (me.yaw * 180) / Math.PI, padding: saved.padding }); app.onExit?.();
     },
+    /** What can be heard from here: for audio/sound.js. */
+    get ear() {
+      const S = ins.state, k = S?.kind, w = view.weather, f = walk.people?.own.move.feet || [], g = S ? 0 : streets.kerb(me.x, me.y); let up = 0; if (!S) for (const b of walk.birds.list) if (b.st === 3 && b.d < 16) up++;
+      return { below: walk.inside, train: k === 'car' ? S.tr : null, bus: k === 'bus' ? S.b : null, stop: k === 'plat' ? { id: S.id, dir: S.dir } : null, tapped: k === 'hall' && ins.paid ? S.id : '', floor: k === 'car' || k === 'bus' ? 'floor' : S ? 'tile' : g < 0 ? 'road' : streets.lawn(me.x, me.y) ? 'grass' : 'stone', feet: f.map((q) => q.on), speed: me.seat ? 0 : me.speed, grounded: me.grounded, player: me, walkers: S ? [] : walk.people.walkers.list, cars: S && k !== 'bus' ? [] : walk.traffic.cars, rain: w.rain || 0, wet: w.wet || 0, wings: up };
+    },
     relight() { if (on) { if (walk.inside) view.under(2.5); else view.relight(); } },
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;

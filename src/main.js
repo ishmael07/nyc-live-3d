@@ -143,7 +143,7 @@ async function boot() {
       env.ghostOpen = ug || !!real?.shown; env.ghost = real?.shown && !ug ? (app.following?.type === 'train' ? 0.3 : 0.07) : 0.86; // hardly a trace under the photographed streets unless you follow one
       markers.end(); vehicles.setHighlight(zoom < 16.6 && app.hl != null ? app.hl : null); vehicles.setTrains(TL); vehicles.setBuses(BL);
       { const o = !riding && app.following && zoom > 14.5 ? app.object(app.following) : null; buildings.setAim(o && (o.pos || [o.x, o.y, 0]), dt); }
-      if (sound?.on) { const c = map.getCenter(); sound.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom, toLocal(c.lng, c.lat)); }
+      if (sound?.on) { const c = map.getCenter(); if (walk?.active) sound.frame(now, ctx.eye, 90 - (walk.me.yaw * 180) / Math.PI, 18, null, walk.ear); else sound.frame(now, ctx.eye, riding ? ride.bearing : map.getBearing(), zoom, toLocal(c.lng, c.lat)); }
     },
   };
   // over Google's city: the height of the photographed street or rails, eased so nothing twitches
@@ -287,7 +287,7 @@ async function boot() {
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
-  sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE }); app.sound = sound;
+  sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE, few: quality === 'low' }); app.sound = sound;
   const setSound = async (v, quiet) => {
     $('t-snd').setAttribute('aria-pressed', v); localStorage.setItem('sound', v ? '1' : '0');
     try { const ok = await sound.set(v); if (v && sound.on && !(ok && quiet)) toast(!ok ? 'Tap anywhere once to start the sound' : 'Sound on. You should hear two chimes; if not, check your volume'); }
