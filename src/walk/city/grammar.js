@@ -52,7 +52,9 @@ export function columns(A, L, { side = false, bays = 0 } = {}) {
 export function layout(b) {
   const A = DIM[b.type], B = rnd(b.seed * 7919 + 17), R = rnd(b.seed * 31 + (b.own | 0) * 977 + 5), out = { holes: [], parts: [], bands: [], runs: [], shops: [], stoops: [], fences: [], lights: [] };
   const put = (p, x, y, z, w, h, d, c, f = 0, s = R()) => out.parts.push({ p, x, y, z, w, h, d, c, f, s });
-  const street = !b.front || b.front === 'street', side = !street, { t, g, up } = b, n = b.floors, z0 = b.z0 || 0, L = b.L, zMax = b.zMax ?? 1e9, FY = (i) => up + (i ? g + (i - 1) * t : 0), top = b.H, ab = street ? A.above || 0 : 0;
+  const street = !b.front || b.front === 'street', side = !street, { t, g, up } = b, n = b.floors, z0 = b.z0 || 0, L = b.L, zMax = b.zMax ?? 1e9, FY = (i) => up + (i ? g + (i - 1) * t : 0), top = b.H, ab = street ? A.above || 0 : 0, strips = b.strips || [[0, L, top]];
+  /** Height of the roof line over a piece of the wall: the lowest of the strips it touches. */
+  const roof = (a, z) => { let h = top; for (const s of strips) if (s[0] < z - 0.05 && s[1] > a + 0.05) h = min(h, s[2]); return h; };
   // what this house has of its own: drawn in a fixed order, so every wall of it agrees
   const own = { arch: B() < (A.arch || 0), grille: B() < 0.6, green: B() < 0.13, shade: B(), sash: B(), canopy: B() < (A.canopy || 0), fence: B() < (A.fence || 0), lantern: B() < 0.6, pipe: B() < 0.3, ac: 0.55 + B() * 0.9, corn: B() }; out.own = own;
   const shop = street && !z0 && (b.shop || A.ground === 'shop' && b.use !== 0) && !A.noShop, garage = !z0 && street && A.ground === 'garage' && !shop;
@@ -61,11 +63,11 @@ export function layout(b) {
   const steps = b.stoop && A.stoop && street && b.main && !z0 && !shop, flat = !shop && up > 0.05;
   // ---- curtain walls: the glass itself is drawn by the wall, here only the metal that stands out of it
   if (A.curtain && !side) {
-    const K = A.curtain, k = max(1, round(L / K.l)), l = L / k, yb = z0 > 0 ? z0 : g, y1 = min(top, zMax); out.curtain = { l, y0: yb }; if (y1 > yb) for (let y = yb; y < y1 - 0.5; y += 12) for (let i = 0; i <= k; i++) put('bar', i * l, y, 0, K.mull, min(12, y1 - y), K.out, 'sash');
+    const K = A.curtain, k = max(1, round(L / K.l)), l = L / k, yb = z0 > 0 ? z0 : g; out.curtain = { l, y0: yb }; for (let i = 0; i <= k; i++) { const y1 = min(roof(i * l - 0.1, i * l + 0.1), zMax); for (let y = yb; y < y1 - 0.5; y += 12) put('bar', i * l, y, 0, K.mull, min(12, y1 - y), K.out, 'sash'); }
     if (!z0) { const m = max(1, round(L / 3)), q = L / m, h = min(g - 0.5, 5.4), mid = m >> 1, dw = 256 * 13 + 4096 * min(255, round(L * 10)), id = R(); if (shop) shops(); else { out.holes.push([0.15, 0, L - 0.15, h]); for (let i = 0; i < m; i++) put(i === mid && b.main ? 'shopDoor' : 'shopGlass', i * q + q / 2, 0, 0, q, h, i * q + q / 2, 'sash', dw + 1, id); if (b.main && own.canopy) put('marquee', mid * q + q / 2, 3.1, 0, q * 1.15, 0.35, 2.2, 'sash'); } }
     return finish();
   }
-  const W = A.win, S = A.sill, T = A.lintel; let fe = null;
+  const W = A.win || { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 }, S = A.sill, T = A.lintel; let fe = null;
   if (b.fe && !z0 && n >= 3 && !(b.type === 'GAR')) { fe = []; for (let u = 0; u < C.U; u++) { const c = cols.filter((q) => q.u === u); if (c.length < 2) continue; const F = A.fe || { span: 2 }, grp = max(1, round(C.uL / (F.every || (C.uL > 13 ? 11 : 99)))); for (let k = 0; k < grp; k++) { const m = max(0, min(c.length - F.span, round(((k + 0.5) * c.length) / grp - F.span / 2))), x0 = c[m].x - W.w / 2 - 0.35, x1 = c[m + F.span - 1].x + W.w / 2 + 0.35; if (x0 > -0.2 && x1 < L + 0.2 && x1 - x0 > 2 && x1 - x0 < 7.5) fe.push([x0, x1]); } } }
   const covers = (f0) => { const r = R(); let q = r < 0.34 ? 1 : r < 0.6 ? 2 : r < 0.72 ? 3 : 0; if (f0 && q === 0 && R() < 0.6) q = 1; return q * FLAG.cover; };
   function window(c, f, y, w, h, arch) {
@@ -78,12 +80,12 @@ export function layout(b) {
     else if (own.green && street && f > 0 && f < 4 && R() < 0.6 && !in1 && w < 1.6) put('planter', c.x, y, 0, w * 0.96, 0.2, 0.22, 'pot');
   }
   for (let f = 0; f < last; f++) {
-    const y0 = FY(f), hs = f ? t : g, tp = f === last - 1 && last > 2; if (y0 < z0 - 0.4) continue; if (y0 + W.sill + 0.9 > top + (street ? 0.2 : -0.1) || y0 + W.sill > zMax - 1) break; if (f === 0 && (shop || garage)) continue;
+    const y0 = FY(f), hs = f ? t : g, tp = f === last - 1 && last > 2; if (y0 < z0 - 0.4) continue; if (y0 + W.sill + 0.9 > top + (street ? 0.2 : -0.1) || y0 + W.sill > zMax - 0.5) break; if (f === 0 && (shop || garage)) continue;
     for (const c of cols) {
       if (f === 0 && doorX.includes(c)) { const D = A.doorway || {}, w = min(D.w || 1.1, L * 0.5), h = min(hs - 0.35, D.h || 2.7), rv = 0.32; out.holes.push([c.x - w / 2, y0, c.x + w / 2, y0 + h]); put(D.double && w > 1.35 ? 'door2' : 'door1', c.x, y0, 0, w, h, rv, 'door'); if (D.surround) put('portal', c.x, y0, 0, w, h, D.surround, 'trim'); else put('slab', c.x, y0 + h, 0, w + 0.3, 0.2, 0.05, 'trim');
         const cw = steps ? A.stoop.w : w + 0.5; if (up > 0.08) out.stoops.push({ x: c.x, w: min(cw, L), rise: up, platform: steps ? A.stoop.platform : 0.45, steps: max(1, round(up / 0.185)), cheek: steps && up > 1 && /ITL|NGQ|TOL|CIV|CHU/.test(b.type), rail: steps && up > 0.5 });
         if (own.lantern && A.res) { put('lantern', c.x + (b.doorEnd ? -1 : 1) * (w / 2 + (D.surround || 0) + 0.22), y0 + min(2.1, h - 0.5), 0, 0.2, 0.42, 0.24, 'iron'); out.lights.push([c.x, y0 + 2.2, 0.5]); } out.doorAt = { x: c.x, y: y0, w, h, surround: D.surround || 0 }; if (own.canopy && w > 1.6) put('canopy', c.x, 0, 0, w + 0.7, 2.75, 4.1, 'cloth'); continue; }
-      if (side && c.i % 2 && cols.length > 2) continue; const w0 = A.rhythm ? A.rhythm[c.i % A.rhythm.length] : 0, w = min(side ? min(W.w, 1) : w0 || (f === 0 && A.win0?.w) || W.w, max(0.5, L - 0.5)), y = y0 + (f === 0 && A.win0?.sill !== undefined && !side ? A.win0.sill : W.sill), head = max(0.3, T && T.kind !== 'jack' ? T.h : 0.3); let h = min(hs - (y - y0) - head, f === 0 && A.win0 && !side ? A.win0.h : tp && A.winTop ? A.winTop.h : W.h); h = min(h, top - y - 0.25); if (h < 0.5) continue;
+      if (side && c.i % 2 && cols.length > 2) continue; const w0 = A.rhythm ? A.rhythm[c.i % A.rhythm.length] : 0, w = min(side ? min(W.w, 1) : w0 || (f === 0 && A.win0?.w) || W.w, max(0.5, L - 0.5)), y = y0 + (f === 0 && A.win0?.sill !== undefined && !side ? A.win0.sill : W.sill), head = max(0.3, T && T.kind !== 'jack' ? T.h : 0.3); let h = min(hs - (y - y0) - head, f === 0 && A.win0 && !side ? A.win0.h : tp && A.winTop ? A.winTop.h : W.h); h = min(h, roof(c.x - w / 2, c.x + w / 2) - y - 0.25); if (h < 0.5) continue;
       window(c, f, y, w, h, own.arch && street && w < 2.4 && h > 1.4 && (b.type === 'CHU' || b.type === 'CIV' || (b.type === 'TOL' ? f === 0 || tp : b.type === 'LFT' || f === 0)));
       if (A.balcony && c.i % A.balcony === 1 && f && street && c.x > 1.7 && c.x < L - 1.7) put('balcony', c.x, y0 - 0.02, 0, 3.2, 1.05, 1.4, 'iron');
     }
@@ -91,8 +93,8 @@ export function layout(b) {
     if (A.band && f && f % A.band.every === 0 && street) out.runs.push({ kind: 'belt', x: 0, w: L, y: y0 - 0.12, h: A.band.h, out: A.band.out });
   }
   if (fe) for (const [a, z] of fe) put('gooseneck', z - 0.35, FY(last - 1) + W.sill - 0.12, 0, 0.45, top + ab * 0.6 - FY(last - 1) - W.sill + 0.5, 0.5, 'fe');
-  if (A.pier && street) { const y = max(z0, FY(max(1, A.baseF ? min(A.baseF, n - 1) : 1)) + 0.1), h = min(zMax, top + (A.parapet || 0) * 0.4) - y, q = A.pier; if (h > 1) for (let i = 0; i <= cols.length; i++) { const x = i === 0 ? 0 : i === cols.length ? L - q.w : (cols[i - 1].x + cols[i].x) / 2 - q.w / 2; out.bands.push([x, y, q.w, h, q.out, 0]); } }
-  if (A.spand && street) for (const c of cols) for (let f = max(1, A.baseF || 1); f < n; f++) { const q = min(1.3, t - W.h - 0.1), y = FY(f) + W.sill - q; if (y > z0 && y + q < min(zMax, top)) out.bands.push([c.x - W.w / 2, y, W.w, q, 0.02, 8]); }
+  if (A.pier && street) { const y = max(z0, FY(max(1, A.baseF ? min(A.baseF, n - 1) : 1)) + 0.1), q = A.pier; for (let i = 0; i <= cols.length; i++) { const x = i === 0 ? 0 : i === cols.length ? L - q.w : (cols[i - 1].x + cols[i].x) / 2 - q.w / 2, h = min(zMax, roof(x, x + q.w) + (A.parapet || 0) * 0.4) - y; if (h > 1) out.bands.push([x, y, q.w, h, q.out, 0]); } }
+  if (A.spand && street) for (const c of cols) for (let f = max(1, A.baseF || 1); f < n; f++) { const q = min(1.3, t - W.h - 0.1), y = FY(f) + W.sill - q; if (y > z0 && y + q < min(zMax, roof(c.x - W.w / 2, c.x + W.w / 2))) out.bands.push([c.x - W.w / 2, y, W.w, q, 0.02, 8]); }
   if (!shop && !garage && !z0 && up > 0.85 && b.main && street) for (const c of cols) if (!doorX.includes(c)) { const h = min(1.0, up - 0.35), w = min(W.w, 1); out.holes.push([c.x - w / 2, 0.15, c.x + w / 2, 0.15 + h]); put('win0', c.x, 0.15, 0, w, h, W.reveal, 'sash', covers(true)); if (own.grille) put('grille', c.x, 0.17, 0, w + 0.06, h, 0.05, 'iron'); }
   if (shop) shops(); if (garage) { const k = max(1, round(L / 4.6)), l = L / k; for (let i = 0; i < k; i++) { const w = min(l - 0.7, 3.6), h = min(3.3, g - 0.7); if (w < 1.8) { out.holes.push([i * l + l / 2 - 0.55, 0, i * l + l / 2 + 0.55, 2.3]); put('door1', i * l + l / 2, 0, 0, 1.1, 2.3, 0.2, 'door'); continue; } out.holes.push([i * l + l / 2 - w / 2, 0, i * l + l / 2 + w / 2, h]); put('gate', i * l + l / 2, 0, 0, w, h, 0.2, 'gate', 0); put('slab', i * l + l / 2, h, 0, w + 0.4, 0.25, 0.05, 'trim'); } }
   if (own.fence && doorX.length && !shop && b.main && L < 40) { const D = doorX[0], hw = max(0.7, (steps ? A.stoop.w : (A.doorway?.w || 1.1)) / 2 + 0.12); for (const [a, z] of [[0.06, D.x - hw], [D.x + hw, L - 0.06]]) if (z - a > 0.7) out.fences.push({ x0: a, x1: z, yard: A.yard || 1.3 }); }
@@ -115,7 +117,7 @@ export function layout(b) {
   }
   function finish() {
     if (A.baseF && !side && n > 1 && !z0 && !A.curtain) out.runs.push({ kind: 'belt', x: 0, w: L, y: out.zone, h: 0.24, out: 0.13 }); if (A.base && street && flat && !z0) out.runs.push({ kind: 'belt', x: 0, w: L, y: up - 0.1, h: 0.16, out: 0.07 });
-    if (A.cornice && street && !b.noCornice) { const K = A.cornice, y = top + ab - K.h; out.cornice = { y, h: K.h, out: K.out }; if (K.bracket) { const k = max(2, round(L / K.rep)); for (let i = 0; i <= k; i++) put('bracket', min(L - 0.08, max(0.08, (i * L) / k)), y + K.h * 0.12, 0.03, K.bracket, K.h * 0.5, K.out * 0.8, 'corn', FLAG.always * 0); } if (K.dent) { const k = max(1, round(L / 0.84)); for (let i = 0; i < k; i++) put('dentil', ((i + 0.5) * L) / k, y + K.h * 0.44, 0.04, L / k, 0.09, 0.08, 'corn'); } }
+    if (A.cornice && street && !b.noCornice) { const K = A.cornice; out.cornices = []; for (const [x0, x1, h] of strips) { if (x1 - x0 < 1.2) continue; const y = h + ab - K.h, l = x1 - x0; out.cornices.push({ x0, x1, y, h: K.h, out: K.out }); if (y > zMax) continue; if (K.bracket) { const k = max(2, round(l / K.rep)); for (let i = 0; i <= k; i++) put('bracket', x0 + min(l - 0.08, max(0.08, (i * l) / k)), y + K.h * 0.12, 0.03, K.bracket, K.h * 0.5, K.out * 0.8, 'corn'); } if (K.dent) { const k = max(1, round(l / 0.84)); for (let i = 0; i < k; i++) put('dentil', x0 + ((i + 0.5) * l) / k, y + K.h * 0.44, 0.04, l / k, 0.09, 0.08, 'corn'); } } }
     out.top = top + max(ab, street ? A.parapet || 0 : A.above ? 0.55 : A.parapet || 0.5); return out;
   }
 }
