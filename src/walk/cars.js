@@ -174,11 +174,12 @@ export function carMaterial(b, { fine = true, low = false } = {}) {
       .replace('#include <normal_fragment_maps>', '#ifdef NEAR\n if(dot(gN,gN)>1e-6){ normal=normalize(normal+mat3(viewMatrix)*around(gN)); nonPerturbedNormal=normal; }\n#endif')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${fine ? '\n material.clearcoat*=gCoat*(1.-.35*gFilm); material.clearcoatRoughness=mix(material.clearcoatRoughness,.42,gFilm);' : ''}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gE;')
       // lacquer in the shade never shows more than a few times the light that is there: a lit shop or a yellow sky across the street must not turn a grey car into foil
-      .replace('#include <lights_fragment_end>', `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, q, m=here*3.2;
-        #define TAME(c) { q=dot(c,vec3(.3,.6,.1)); c=mix(vec3(q),c,.82)*(m*(1.-exp(-q/m))/max(q,1e-5)); }
-        TAME(radiance)
+      .replace('#include <lights_fragment_end>', `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, q, m=here*2.3;
+        #define TAME(c,k) { q=dot(c,vec3(.3,.6,.1)); c=mix(vec3(q),c,k)*(m*(1.-exp(-q/m))/max(q,1e-5)); }
+        TAME(radiance,.5)
+        irradiance=mix(vec3(dot(irradiance,vec3(.3,.6,.1))),irradiance,.62); // and sunny brick across the way must not turn a white van tan
         #ifdef USE_CLEARCOAT
-          TAME(clearcoatRadiance)
+          TAME(clearcoatRadiance,.6)
         #endif
       }
       #include <lights_fragment_end>`);
