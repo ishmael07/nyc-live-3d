@@ -1,6 +1,6 @@
 // Cars that drive the real streets: lanes, one-way rules, lights, queues, and brakes for people. Parked ones line the kerbs.
 import * as THREE from 'three';
-import { TYPES, PAINTS, YELLOW, GREENCAB, WHEEL, carMaterial } from './cars.js';
+import { TYPES, PAINTS, WHITE, BLACK, YELLOW, GREENCAB, WHEEL, carMaterial } from './cars.js';
 import { light, phase } from './signals.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -14,8 +14,10 @@ export function createTraffic({ streets, quality, buses }) {
   const beamT = new THREE.CanvasTexture(hc); beamT.colorSpace = THREE.SRGBColorSpace; const beamM = new THREE.MeshBasicMaterial({ map: beamT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }), beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 5.2).translate(6.3, 0, 0), beamM, N + 4); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 6; group.add(beams);
   const M = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1);
 
-  const pickType = (r) => (r < 0.24 ? 0 : r < 0.48 ? 1 : r < 0.62 ? 6 : r < 0.78 ? 2 : r < 0.84 ? 3 : r < 0.95 ? 4 : 5), paintOf = (t, r) => (t === 2 || t === 3 ? (r > 0.93 ? GREENCAB : YELLOW) : t === 4 || t === 5 ? (r < 0.7 ? PAINTS[6] : PAINTS[Math.floor(r * 15)]) : PAINTS[Math.floor(r * 15) % 15]);
-  streets.on.add.push((c) => { const a = c.props.cars, L = []; for (let i = 0; i < a.length; i += 4) { const s = a[i + 3], r2 = (s * 97.31) % 1; let t = s < 0.36 ? 0 : s < 0.68 ? 1 : s < 0.90 ? 6 : 4; L.push({ x: a[i], y: a[i + 1], h: a[i + 2], t, col: paintOf(t, r2), roll: s * 9, brake: 0, on: 0, hire: 0, no: Math.floor(s * 5231) % 8, z: 0 }); } if (L.length) { parked.set(`${c.i},${c.j}`, L); still = null; } });
+  // 0 sedan 1 suv 2 cab (suv) 3 cab (sedan) 4 van 5 box truck 6 big suv 7 cab (minivan) 8 police 9 pickup 10 minivan. Shares counted on Midtown street photos; moving, then parked.
+  const MOVE = [[0, 0.16], [1, 0.19], [6, 0.15], [7, 0.085], [2, 0.07], [3, 0.045], [4, 0.13], [5, 0.06], [9, 0.04], [10, 0.05], [8, 0.02]], PARK = [[0, 0.24], [1, 0.32], [6, 0.18], [4, 0.13], [9, 0.05], [10, 0.05], [7, 0.01], [8, 0.02]], among = (L, r) => { for (const [t, w] of L) if ((r -= w) < 0) return t; return L[0][0]; };
+  const pickType = (r) => among(MOVE, r), paintOf = (t, r) => (t === 2 || t === 3 || t === 7 ? (r > 0.93 ? GREENCAB : YELLOW) : t === 8 ? WHITE : t === 4 || t === 5 ? (r < 0.7 ? WHITE : PAINTS[Math.floor(r * 97) % PAINTS.length]) : (t === 6 || t === 0) && r < 0.3 ? BLACK : PAINTS[Math.floor(r * 997) % PAINTS.length]);
+  streets.on.add.push((c) => { const a = c.props.cars, L = []; for (let i = 0; i < a.length; i += 4) { const s = a[i + 3], r2 = (s * 97.31) % 1; const t = among(PARK, s); L.push({ x: a[i], y: a[i + 1], h: a[i + 2], t, col: paintOf(t, r2), roll: s * 9, brake: 0, on: 0, hire: 0, no: Math.floor(s * 5231) % 8, z: 0 }); } if (L.length) { parked.set(`${c.i},${c.j}`, L); still = null; } });
   streets.on.drop.push((c) => { parked.delete(`${c.i},${c.j}`); still = null; });
   let still = null, sx = 1e9, sy = 0;
 
