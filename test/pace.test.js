@@ -22,3 +22,12 @@ test('on foot a large screen draws no more than the cap, and the map gets its sh
   const set = []; const p = createPace({ ratio: 2, setRatio: (v) => set.push(v), setScale: () => {}, cap: 2.1e6, size: () => [1440, 900] });
   p.fit(true); assert.ok(set[0] * set[0] * 1440 * 900 <= 2.1e6 && set[0] > 1.25, `${set}`); p.fit(true); assert.equal(set.length, 1); p.fit(false); assert.equal(set[1], 2);
 });
+test('a slow moment on foot leaves the map as sharp as before, and the walk gets its own sharpness back', () => {
+  const [cap, size] = [2.1e6, () => [1440, 900]], p = createPace({ ratio: 2, setRatio: () => {}, setScale: () => {}, cap, size }), c = { t: 1000 };
+  p.fit(true); const foot = p.ratio; run(p, c, 91, 28, true); assert.ok(p.ratio < foot && p.ratio >= 1, `${p.ratio}`);
+  p.fit(false); assert.equal(p.ratio, 2); p.fit(true); assert.ok(p.ratio < foot); run(p, c, 90 * 40, 12, true); assert.equal(p.ratio, foot); assert.equal(p.scale, 1);
+});
+test('the map gets its sharpness back as well once it runs smoothly, and tries less often when that was too much', () => {
+  const [p, log, c] = make(); run(p, c, 91, 30, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 9, 12, false); assert.equal(p.ratio, 2);
+  run(p, c, 90, 30, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 10, 12, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 8, 12, false); assert.equal(p.ratio, 2); assert.equal(log.scale.length, 0);
+});
