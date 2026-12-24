@@ -13,7 +13,7 @@ const N1 = (v) => (Number.isInteger(v) ? v + '.' : String(v)), V3 = (c) => `vec3
 // how a tone becomes a call: the same rules facades uses
 const call = (t, seed = 7, top = 18) => { const [a, b, c] = t.c, l = N1(t.layer), s = N1(t.soot ?? 0.3), S = N1(seed);
   if (t.kind === 'brick') return `s=brickWall(p,${l},${V3(a)},${V3(b)},${V3(c)},${V3(t.joint)},${N1(+(Q.get('bond') ?? t.bond))},${s},${N1(top)},${S}); s.r*=${N1(t.rough ?? 1)};`;
-  if (t.kind === 'paintbrick') return `s=paintBrick(p,${l},${V3(a)},vec3(.26,.10,.07),1.,${N1(t.rough)},${s},${N1(top)},${S});`;
+  if (t.kind === 'paintbrick') return `s=paintBrick(p,${l},${V3(a)},vec3(.25,.115,.078),1.,${N1(t.rough)},${s},${N1(top)},${S});`;
   if (t.kind === 'siding') return t.layer === 11 ? `s=roofing(p,4.,${V3(a)},${S});` : `s=siding(p,${V3(a)},${s},${S});`;
   if (t.kind === 'stone') return `s=stoneWall(p,${l},${V3(a)},${V3(t.joint)},${V2(t.block)},${N1(t.jw)},${N1(t.vary)},${N1(t.relief)},${N1(t.rough)},${s},${S});`;
   if (t.layer === 11) return `s=roofing(p,${t.id === 45 ? '2.' : t.id === 46 ? '3.' : '0.'},${V3(a)},${S});`;

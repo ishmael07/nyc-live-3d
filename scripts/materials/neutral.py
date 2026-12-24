@@ -3,9 +3,16 @@ import os, numpy as np
 from tex import *
 def rd(p): return np.asarray(Image.open(p).convert('RGB'), np.float32) / 255
 def scan(d, name):
-    """One Poly Haven set as linear planes: 0-2 colour, 3-4 normal (GL), 5 roughness, 6 occlusion, 7 height."""
+    """One scan as linear planes: 0-2 colour, 3-4 normal (GL), 5 roughness, 6 occlusion, 7 height."""
+    if not os.path.exists(os.path.join(d, f'{name}__diff_1k.jpg')):  # ambientCG sets come as PNG, half the size
+        g = lambda k: rd(os.path.join(d, f'{name}_1K-PNG_{k}.png')); a, n = lin(g('Color') * 255), g('NormalGL') * 2 - 1; return np.concatenate([a, n[..., :2], g('Roughness')[..., :1], np.ones(a.shape[:2] + (1,), np.float32), g('Displacement')[..., :1]], -1).astype(np.float32)
     f = lambda k: os.path.join(d, f'{name}__{k}_1k.jpg'); a = lin(rd(f('diff')) * 255); n = rd(f('nor_gl')) * 2 - 1; n = n[..., :2] / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
     m = rd(f('arm')) if os.path.exists(f('arm')) else None; ro, oc = (m[..., 1], m[..., 0]) if m is not None else (np.full(a.shape[:2], .9, np.float32), np.ones(a.shape[:2], np.float32)); h = rd(f('disp'))[..., 0] if os.path.exists(f('disp')) else blur(a.mean(-1), 1.); return np.concatenate([a, n, ro[..., None], oc[..., None], h[..., None]], -1).astype(np.float32)
+def square(s, seed=5):
+    """A tall scan to a square one that still wraps: its lower end is changed over into what lay below, along a ragged line."""
+    n = s.shape[1]
+    if s.shape[0] <= n: return s
+    k = n // 5; t = np.arange(n)[:, None] / k + spectral(n, seed, n / 200, n / 16, .8) * .12; w = ss(.35, .65, t)[..., None]; o = s[:n].copy(); o[:k] = (s[:n] * w + s[n:2 * n] * (1 - w))[:k]; return o
 def size(s, n):
     """Resamples to n x n with wrap: box filter down, bicubic up."""
     k = s.shape[0]
@@ -18,6 +25,7 @@ def flat(s, r, k=1., planes=(0, 1, 2)):
     s = s.copy()
     for q in planes: m = blur(s[..., q], r); s[..., q] *= (m.mean() / np.maximum(m, 1e-3)) ** k
     return s
+def level(s, r): s = s.copy(); s[..., 3] -= blur(s[..., 3], r); s[..., 4] -= blur(s[..., 4], r); return s  # takes out the bend of the trunk or slab the scan came from
 def turn(s, k, fx, fy):  # quarter turns and mirror images, normals turned along (y of a GL normal points up the picture)
     s = np.rot90(s, k); x, y = s[..., 3].copy(), s[..., 4].copy(); s = s.copy()
     for _ in range(k % 4): x, y = -y, x
