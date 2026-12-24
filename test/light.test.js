@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 import * as THREE from 'three';
-import { shade } from '../src/walk/shade.js';
+import { shade, W as shared } from '../src/walk/shade.js';
 import { createMotion } from '../src/walk/gfx/motion.js';
+import { createAtlas } from '../src/walk/gfx/atlas.js';
+import { LAST } from '../src/walk/gfx/passes.js';
 
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
 test('the sky is finite and plausible from deep night to noon', () => {
@@ -52,4 +54,23 @@ test('riders of a fast train are not taken for their neighbours', () => {
       mv.begin(cam, 0.03, f === 0, board && f ? { cab: { m: at, hw: 1.5, len: 80 }, carry } : null); mv.see(o); n = mv.count;
     } return n; };
   assert.equal(run(true), 1); assert.ok(run(false) > 1);
+});
+test('the film: sunny concrete stays below white, white cloth keeps its folds, shade is dark but not black', () => {
+  // the curve as the shader has it, read from its own text
+  const n = (re) => +(LAST.match(re) || [])[1], P = n(/float P=([\d.]+)/), a = n(/,a=([\d.]+),m=/), m = n(/,m=([\d.]+)/), l = n(/,l=([\d.]+);/), k = n(/\(top-\.5\)\*([\d.]+)\)/), c = 1.32; assert.ok([P, a, m, l, k].every((v) => v > 0), 'the curve is found');
+  const step = (x) => { const t = Math.max(0, Math.min(1, x / m)); return t * t * (3 - 2 * t); }, l0 = ((P - m) * l) / a, S0 = m + l0, S1 = m + a * l0, C2 = (a * P) / (P - S1), film = (v) => { const x = v > 0.5 ? 0.5 + Math.log(1 + (v - 0.5) * k) / k : v, w0 = 1 - step(x), w2 = x >= S0 ? 1 : 0, y = m * (x / m) ** c * w0 + (m + a * (x - m)) * (1 - w0 - w2) + (P - (P - S1) * Math.exp((-C2 / P) * (x - S0))) * w2; return y > 0.0031308 ? 1.055 * y ** (1 / 2.4) - 0.055 : y * 12.92; };
+  const T = skyOf(24, 0.12), sy = T.sun[1], open = 6 / (sy * (0.5 * Math.sin(0.42) + 0.3 * Math.cos(0.42)) + T.E[1]), lit = (alb) => ((alb * (sy * Math.sin(0.42) + T.E[1] * 0.8)) / Math.PI) * open, shade = (alb) => ((alb * T.E[1] * 0.45) / Math.PI) * open;
+  assert.ok(film(lit(0.33)) > 0.68 && film(lit(0.33)) < 0.86, `sunny pavement ${film(lit(0.33)).toFixed(2)}`); assert.ok(film(lit(0.7)) < 0.975, `white cloth ${film(lit(0.7)).toFixed(3)}`); assert.ok(film(lit(0.7)) - film(lit(0.55)) > 0.015, 'and light greys are still told apart');
+  assert.ok(film(shade(0.33)) > 0.2 && film(shade(0.33)) < 0.5, `pavement in the shade ${film(shade(0.33)).toFixed(2)}`); assert.ok(film(shade(0.04)) < 0.12, `black cloth in the shade ${film(shade(0.04)).toFixed(2)}`); let last = -1; for (let v = 0; v < 40; v += 0.01) { const y = film(v); assert.ok(y >= last && y <= 1.0001); last = y; }
+});
+test('the light of a low sun is golden, not a burning band, and the shade beside it is blue', () => {
+  const T = skyOf(4, 0.1); for (const el of [0.03, 0.08, 0.2]) { const c = skyAt(T, [Math.cos(el), 0, Math.sin(el)], [1, 0]); assert.ok(c[0] / c[2] < 8 && c[2] > 0.02, `${el}: ${c.map((v) => v.toFixed(2))}`); } assert.ok(T.E[2] / T.E[0] > 1.2, 'blue from above'); assert.ok(T.sun[0] / T.sun[2] > 2.5, 'gold from the sun');
+});
+test('shadow maps: the moving sun never makes one frame draw them all; after dark lamps take the place of the finest map', () => {
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshStandardMaterial()), scene = new THREE.Scene(); box.castShadow = true; box.position.set(3, 1, 1); box.updateMatrixWorld(true); scene.add(box);
+  let drawn = 0; const r = { setRenderTarget() {}, clear() {}, render() { drawn++; }, info: { render: { triangles: 12, calls: 1 } }, properties: { get: () => ({}) }, getContext: () => ({}) }, A = createAtlas({ low: false, scene, city: { cast: () => 0, castVersion: 0, shadowScene: new THREE.Scene() } });
+  const eye = new THREE.PerspectiveCamera(); eye.position.set(0, 0, 1.7); eye.up.set(0, 0, 1); eye.lookAt(10, 0, 1.7); eye.updateMatrixWorld(true); shared.uSunE.value.set(3, 3, 2); shared.uLn.value = 0; const sun = (f) => new THREE.Vector3(0.6, -0.6 + f * 1e-5, 0.45).normalize();
+  for (let f = 1; f < 12; f++) A.update(r, eye, sun(f), f); let most = 0; for (let f = 12; f < 44; f++) { A.update(r, eye, sun(f), f); most = Math.max(most, A.maps.filter((m) => m.frame === f).length); } assert.ok(most <= 3 && A.maps[0].frame === 43, `${most} maps in one frame`); assert.equal(shared.uLt.value, 0);
+  shared.uSunE.value.set(0.05, 0.05, 0.08); shared.uLn.value = 2; shared.uLs.value[0].set(2, 0, 8.9, 20); shared.uLs.value[1].set(80, 0, 8.9, 20); shared.uLc.value[0].set(4, 4, 3, 1); shared.uLc.value[1].set(4, 4, 3, 1); drawn = 0; A.update(r, eye, sun(0), 44); A.update(r, eye, sun(0), 45);
+  assert.ok(shared.uLt.value > 0 && A.spots[0].frame >= 44); assert.ok(A.spots[0].calls === 1, 'the box stands under the first lamp'); assert.equal(A.spots[1].calls, 0, 'and not under the second'); assert.ok(shared.uCsmS.value[0].z < 0.001, 'nothing asks the finest map of the sun'); shared.uLn.value = 0; shared.uSunE.value.set(3, 3, 2); A.update(r, eye, sun(0), 46); assert.ok(shared.uLt.value === 0 && A.maps[0].frame === 46); A.dispose();
 });

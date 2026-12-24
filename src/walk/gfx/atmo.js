@@ -3,7 +3,7 @@
 // The same table feeds the dome, the haze, the reflections and the light between the houses, so they always agree.
 // Units: relative to SUN0 (light of the sun above the air), z is up, metres become km inside.
 const RG = 6360, RT = 6460, PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
-export function atmosphere({ haze = 12 /* 1 = 0.005 optical depth */, ground = [0.16, 0.155, 0.15], sun0 = 5.4 } = {}) {
+export function atmosphere({ haze = 7.5 /* 1 = 0.005 optical depth; the dry, clean air of a northwest wind in winter: a deep sky and little light in the shade */, ground = [0.16, 0.155, 0.15], sun0 = 5.4 } = {}) {
   const BR = [8.84e-3, 13.558e-3, 26.5e-3] /* scattering of air at 612, 549 and 465 nm, the middles of the sRGB primaries */, BMs = 3.996e-3 * haze, BMa = 0.444e-3 * haze, BO = [2.1e-3, 1.88e-3, 0.2e-3], HR = 8, HM = 1.2, S0 = [1.05 * sun0, sun0, 0.93 * sun0];
   const med = (h) => { const r = Math.exp(-h / HR), m = Math.exp(-h / HM), o = Math.max(0, 1 - Math.abs(h - 25) / 15); return [r, m, o]; };
   const ext = (d) => [0, 1, 2].map((i) => BR[i] * d[0] + (BMs + BMa) * d[1] + BO[i] * d[2]);
@@ -34,7 +34,7 @@ export function atmosphere({ haze = 12 /* 1 = 0.005 optical depth */, ground = [
 export const SKY_W = 64, SKY_H = 48; // across: angle to the sun 0..180 degrees; up: signed root of the sine of the height
 const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; };
 // The eye (and a camera) opens up as the day ends. Street lamps and lit windows are drawn as bright as they look at night, so dusk is lifted to meet them: brightness wanted for the light of the open sky by height of the sun.
-const DUSK = [[-18, 0.012], [-12, 0.018], [-9, 0.032], [-6, 0.062], [-4, 0.10], [-2, 0.155], [0, 0.21], [3, 0.25], [6, 0.27], [9, 0.29]], want = (alt) => { let i = 0; while (i < DUSK.length - 2 && DUSK[i + 1][0] < alt) i++; const [a, u] = DUSK[i], [b, v] = DUSK[i + 1]; return mix(u, v, clamp((alt - a) / (b - a), 0, 1)); };
+const DUSK = [[-18, 0.012], [-12, 0.018], [-9, 0.032], [-6, 0.062], [-4, 0.10], [-2, 0.155], [0, 0.21], [3, 0.25], [6, 0.265], [9, 0.275]], want = (alt) => { let i = 0; while (i < DUSK.length - 2 && DUSK[i + 1][0] < alt) i++; const [a, u] = DUSK[i], [b, v] = DUSK[i + 1]; return mix(u, v, clamp((alt - a) / (b - a), 0, 1)); };
 let AIR = null; const kept = new Map();
 /** The clear sky for a height of the sun in degrees, before clouds. */
 function clear(alt) {
@@ -52,7 +52,7 @@ export function skyOf(alt, cloud = 0) {
   const e0 = lum(A.E), gain = alt > 9 ? 1.12 : (want(alt) / Math.max(e0, 1e-6)) * mix(1, 0.75, dark), sg = alt > 9 ? 1 : Math.min(gain / 1.12, 1.7), moon = step(-3, -8, alt) * (1 - 0.9 * k), sun = A.sun.map((v, c) => v * sg * (1 - 0.97 * k) + [0.050, 0.062, 0.095][c] * moon);
   // the clear sky keeps its colours but is a little livelier than the bare numbers, as in a photograph
   const E = [0, 0, 0], total = (lum(A.E) * gain + lum(A.sun) * sg * smu) * 0.36, grey = [total * 0.97, total, total * 1.05], Lz = (9 / (7 * PI)), glow = step(1, -7, alt), town = [0.034, 0.027, 0.026], up = [0.0030, 0.0042, 0.0085], last = 1 - 0.9 * step(-8, -16, alt), red = Math.exp(-(((alt - 0.5) / 5.5) ** 2)) * (1 - 0.8 * k); // red: the warm band of a low sun, which this simple air makes too pale
-  for (let j = SKY_H >> 1; j < SKY_H; j++) { const el = elOf(j), oc = (1 + 2 * el) / 3, low = (1 - el) ** 5; for (let i = 0; i < SKY_W; i++) { const o = j * SKY_W + i, s = o * 3, az = 0.5 + 0.5 * Math.cos((PI * i) / (SKY_W - 1)), w1 = red * (1 - el) ** 7 * (0.4 + 0.6 * az), w2 = red * Math.exp(-(((el - 0.3) / 0.22) ** 2)) * (0.25 + 0.75 * az) * 0.6; for (let c = 0; c < 3; c++) data[o * 4 + c] = mix(A.d[s + c] * gain * last * mix(1, [1.62, 0.84, 0.38][c], w1) * mix(1, [1.26, 0.88, 0.98][c], w2), grey[c] * Lz * oc, k) + glow * mix(up[c], town[c], clamp(low + 0.55 * k, 0, 1)) * (1 + 0.9 * k); data[o * 4 + 3] = 1; } }
+  for (let j = SKY_H >> 1; j < SKY_H; j++) { const el = elOf(j), oc = (1 + 2 * el) / 3, low = (1 - el) ** 5; for (let i = 0; i < SKY_W; i++) { const o = j * SKY_W + i, s = o * 3, az = 0.5 + 0.5 * Math.cos((PI * i) / (SKY_W - 1)), w1 = red * (1 - el) ** 7 * (0.4 + 0.6 * az), w2 = red * Math.exp(-(((el - 0.3) / 0.22) ** 2)) * (0.25 + 0.75 * az) * 0.6; for (let c = 0; c < 3; c++) data[o * 4 + c] = mix(A.d[s + c] * gain * last * mix(1, [1.20, 0.95, 0.72][c], w1) * mix(1, [1.12, 0.93, 1.0][c], w2), grey[c] * Lz * oc, k) + glow * mix(up[c], town[c], clamp(low + 0.55 * k, 0, 1)) * (1 + 0.9 * k); data[o * 4 + 3] = 1; } }
   for (let j = 0; j < 24; j++) { const el = (j + 0.5) / 24, v = (Math.sqrt(el) * 0.5 + 0.5) * (SKY_H - 1), a = Math.min(SKY_H - 2, v | 0), f = v - a; for (let i = 0; i < SKY_W; i++) { const w = (el * 2 * PI) / (24 * SKY_W); for (let c = 0; c < 3; c++) E[c] += w * mix(data[(a * SKY_W + i) * 4 + c], data[((a + 1) * SKY_W + i) * 4 + c], f); } }
   // below the horizon: the lit ground, fading in from the haze
   for (let j = 0; j < SKY_H >> 1; j++) { const f = Math.min(1, -elOf(j) / 0.18), h = (SKY_H >> 1) * SKY_W; for (let i = 0; i < SKY_W; i++) for (let c = 0; c < 4; c++) data[(j * SKY_W + i) * 4 + c] = c === 3 ? 1 : mix(data[(h + i) * 4 + c], (([0.16, 0.155, 0.15][c] * (E[c] + sun[c] * smu)) / PI) * 0.55, f); }
@@ -67,8 +67,9 @@ vec3 skyAt(vec3 d){ vec2 s=normalize(uSunV.xy+1e-5), h=normalize(d.xy+1e-5); flo
 export function balance(e, k, out) {
   const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const q = (v) => Math.max(0.75, Math.min(1.4, (e[1] / v) ** k)); return out.set(q(e[0]), 1, q(e[2]));
 }
-/** The white of the picture. By day between the shade around the eye and the sun, so that shade stays a little cool and sunny walls a little warm, as cameras keep it;
+/** The white of the picture. By day nearer to the sun than to the light around the eye, so that sunny stone is only a little warm and the shade clearly blue, as cameras keep it;
  *  by night the lamps, which the eye takes for nearly white: without that a whole street turns brown. */
 export function whiteOf(eye, sun, night, out, low = 0) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away
-  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null; balance(e, 0.6 * (1 - night) * (1 - 0.6 * low), out); return out.set(out.x * (1 - 0.09 * night), 1, out.z * (1 + 0.2 * night));
+  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.3 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.55 * day, out); if (!e) return out;
+  return out.set(out.x * q(sun[1] / sun[0], s) * (1 - 0.09 * night), 1, out.z * q(sun[1] / sun[2], s) * (1 + 0.2 * night));
 }

@@ -2,7 +2,7 @@
 // a box around each one says where every point in it was a frame ago. Nobody has to report anything: a thing is found again by its place and size (or by userData.ids).
 import * as THREE from 'three';
 
-const MAX = 320, REACH = 110;
+const MAX = 320, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
 void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
@@ -13,16 +13,18 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetc
 export function createMotion() {
   const g = new THREE.InstancedBufferGeometry(), cube = new THREE.BoxGeometry(1, 1, 1); g.index = cube.index; g.setAttribute('position', cube.attributes.position); g.instanceCount = 0;
   const A = {}; for (const [k, n] of [['aM0', 4], ['aM1', 4], ['aM2', 4], ['aD0', 4], ['aD1', 4], ['aD2', 4], ['aLo', 3], ['aHi', 3], ['aW', 1]]) { A[k] = new THREE.InstancedBufferAttribute(new Float32Array(MAX * n), n).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, A[k]); }
+  const rowsM = [A.aM0.array, A.aM1.array, A.aM2.array], rowsD = [A.aD0.array, A.aD1.array, A.aD2.array];
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDepth: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uSize: { value: new THREE.Vector2() } } });
   const mesh = new THREE.Mesh(g, mat), scene = new THREE.Scene(), eyeless = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh);
   const state = new WeakMap(), M = new THREE.Matrix4(), D = new THREE.Matrix4(), B = new THREE.Matrix4(), box = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
-  let old = new Map(), now = new Map(), pool = [], n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
+  // pieces of one patch of ground hang together in a chain (next), so that no frame has to make lists
+  let old = new Map(), now = new Map(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
     if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
-    for (let r = 0; r < 3; r++) { const c = eye.getComponent(r); A[`aM${r}`].array.set([e[r], e[r + 4], e[r + 8], e[r + 12] - c], i * 4); A[`aD${r}`].array.set([d[r], d[r + 4], d[r + 8], d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z], i * 4); }
-    const p = bend ? 0.4 : 0.03; A.aLo.array.set([b.min.x - p, b.min.y - p, b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0)], i * 3); A.aHi.array.set([b.max.x + p, b.max.y + p, b.max.z + (bend ? 0.15 : p)], i * 3); A.aW.array[i] = w;
+    for (let r = 0, k = i * 4; r < 3; r++) { const c = eye.getComponent(r), a = rowsM[r], q = rowsD[r]; a[k] = e[r]; a[k + 1] = e[r + 4]; a[k + 2] = e[r + 8]; a[k + 3] = e[r + 12] - c; q[k] = d[r]; q[k + 1] = d[r + 4]; q[k + 2] = d[r + 8]; q[k + 3] = d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z; }
+    const p = bend ? 0.4 : 0.03, lo = A.aLo.array, hi = A.aHi.array, k = i * 3; lo[k] = b.min.x - p; lo[k + 1] = b.min.y - p; lo[k + 2] = b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0); hi[k] = b.max.x + p; hi[k + 1] = b.max.y + p; hi[k + 2] = b.max.z + (bend ? 0.15 : p); A.aW.array[i] = w;
   }
   const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y; return x * x + y * y < REACH * REACH && x * look.x + y * look.y > -4 - size; };
   /** In a moving train the riders sit in rows and pass the place of their neighbour within a frame or two. So what is on board is looked for where the car has carried it: P = its place a frame ago if it did not stir. */
@@ -31,17 +33,17 @@ export function createMotion() {
   /** One piece: finds it among the pieces of the last frame. */
   function piece(o, geo, size, id, bend, w) {
     const e = M.elements; if (!near(e, size)) return; const on = aboard(), was = on ? P.elements : e, x = was[12], y = was[13], z = was[14]; let hit = null;
-    if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = old.get(key(x + i * 3, y + j * 3)); if (c) for (const q of c) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
-    const q = pool.pop() || { m: new Float64Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
+    if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { for (let q = old.get(key(x + i * 3, y + j * 3)); q; q = q.next) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
+    const q = pool || { m: new Float64Array(16), size: 0, next: null, all: null }; pool = pool && pool.all; q.all = chain; chain = q; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); q.next = id !== undefined ? null : now.get(k) || null; now.set(k, q);
     if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
   }
   const api = {
     /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
-    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); for (const c of old.values()) if (Array.isArray(c)) pool.push(...c); else pool.push(c); old.clear(); [old, now] = [now, old]; },
+    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; },
     /** Every solid thing one can see comes by here. */
     see(o) {
-      const geo = o.geometry; if (!geo || o.material.transparent || o.material.colorWrite === false) return; const u = o.userData, w0 = u.reactive ? 0.6 : 0;
+      const geo = o.geometry, u = o.userData; if (u.still || !geo || o.material.transparent || o.material.colorWrite === false) return; const w0 = u.reactive ? 0.6 : 0;
       if (o.isInstancedMesh) {
         if (!o.count || o.count > 400) return; let s = state.get(o); if (!s) state.set(o, (s = { ver: -1, at: -9 })); const v = o.instanceMatrix.version; if (v === s.ver) return; const again = frame - s.at < 2; s.ver = v; s.at = frame; if (!again && !u.ids) return;
         if (!geo.boundingSphere) geo.computeBoundingSphere(); const size = geo.boundingSphere?.radius || 1, bend = !!o.customDepthMaterial, a = o.instanceMatrix.array, world = o.matrixWorld; for (let i = 0; i < o.count; i++) { M.fromArray(a, i * 16).premultiply(world); piece(o, geo, size, u.ids?.[i], bend, Math.max(w0, bend ? 0.35 : 0)); }
