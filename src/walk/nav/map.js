@@ -1,8 +1,9 @@
 // The map store and one function that draws any map view: minimap or phone.
 import { OX, OY, MERC_PER_M, tileToLocal } from '../../geo.js';
 import { paintTile } from './paint.js';
+import { createWork } from '../work.js';
 export function createMapStore({ base, low }) {
-  const w = new Worker(new URL('./nav.worker.js', import.meta.url), { type: 'module' }), wait = new Map(), tiles = new Map(); let n = 0, clock = 0; w.postMessage({ base });
+  const w = createWork(() => new Worker(new URL('./nav.worker.js', import.meta.url), { type: 'module' })), wait = new Map(), tiles = new Map(); let n = 0, clock = 0; w.postMessage({ base });
   w.onmessage = ({ data: d }) => { const p = wait.get(d.id); if (!p) return; wait.delete(d.id); d.error ? p[1](new Error(d.error)) : p[0](d); };
   const ask = (q) => new Promise((a, b) => { const id = ++n; wait.set(id, [a, b]); w.postMessage({ ...q, id }); }), PX = low ? 768 : 1024, KEEP = low ? 40 : 90;
   function tile(z, x, y, load = true) {

@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { W } from '../shade.js';
 import { N, LV, SPAN, horizon, behind } from './volume.js';
+import { createWork } from '../work.js';
 
 export function createCanyon({ base }) {
   const half = new Uint16Array(N * N * LV * 3 * 4), tex = new THREE.Data3DTexture(half, N, N, LV * 3); tex.format = THREE.RGBAFormat; tex.type = THREE.HalfFloatType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; W.uVol.value = tex; W.uVolB.value.set(0, 0, 1 / SPAN, 0);
   let map = null, H = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
-  function start() { w = new Worker(new URL('./volume.worker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { busy = false; if (data.id !== job) return; if (data.error) { retry = performance.now() + 4000; at.x = 1e9; return; } got = data; }; }
+  function start() { w = createWork(() => new Worker(new URL('./volume.worker.js', import.meta.url), { type: 'module' })); w.onmessage = ({ data }) => { busy = false; if (data.id !== job) return; if (data.error) { retry = performance.now() + 4000; at.x = 1e9; return; } got = data; }; }
   return {
     at,
     /** key changes with the light, x and y with the player. */
