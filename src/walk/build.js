@@ -182,7 +182,7 @@ export function lanesOf(e) {
 }
 
 // ------------------------------------------------------------------ street dressing: paint and furniture, sorted into chunks
-const PAINT = { white: 0, yellow: 1, box: 2, green: 3, red: 4, hatch: 5 }; export const GLYPH = { bike: 10, ahead: 11, left: 12, right: 13, bus: 14, only: 15, stop: 16 };
+const PAINT = { white: 0, yellow: 1, box: 2, green: 3, red: 4, hatch: 5, collar: 6, stone: 7 }; export const GLYPH = { bike: 10, ahead: 11, left: 12, right: 13, bus: 14, only: 15, stop: 16 };
 export function dress(t, F, solid) {
   const sv = F.sv;
   const { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
@@ -252,7 +252,7 @@ export function dress(t, F, solid) {
         const flip = pk.dir < 0 ? Math.PI : 0; put('cars', x, y, q3[2] + flip + (r - 0.5) * 0.03, hash(seed, s * 3, sd + 9));
       }
     }
-    for (let s = stop[0] + 9; s < stop[1] - 6; s += 23 + hash(seed, s, 4) * 20) { along(e, s, q3); const o = (La.left + La.right) / 2 + (hash(seed, s, 12) - 0.5) * (La.inner - 1.6); put('manholes', q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, 0, hash(seed, s, 13)); }
+    for (let s = stop[0] + 9; s < stop[1] - 6; s += 23 + hash(seed, s, 4) * 20) { along(e, s, q3); const o = (La.left + La.right) / 2 + (hash(seed, s, 12) - 0.5) * (La.inner - 1.6); const x = q3[0] - Math.sin(q3[2]) * o, y = q3[1] + Math.cos(q3[2]) * o; put('manholes', x, y, 0, hash(seed, s, 13)); if (hash(seed, s, 14) < 0.7) { const w = 1.25 + 0.5 * hash(seed, s, 15); mark(x, y, Math.cos(q3[2]), Math.sin(q3[2]), w, w, hash(seed, s, 16) < 0.3 ? PAINT.stone : PAINT.collar); } } // the frame was set anew: a collar of young asphalt or concrete
     if (busy && e.w > 13 && hash(seed, 3, 21) < 0.16 && inManhattan(t.x0 + e.pts[0], t.y0 + e.pts[1])) { along(e, (stop[0] + stop[1]) / 2, q3); const o = La.inner * 0.22; put('steam', q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, q3[2], hash(seed, 1, 22)); }
   }
   // ---- signals, stop signs and street names at the junctions
