@@ -29,6 +29,9 @@ class Solid:
             for w in s.m['pitched']:
                 b = w['box']; i = (u >= b[0] - .4) & (v >= b[1] - .4) & (u <= b[2] + .4) & (v <= b[3] + .4); q = np.maximum(w['eave'], np.min([a * u + b_ * v + c for a, b_, c in w['planes']], 0)) - s.g; z[i] = np.maximum(z[i], q[i])
         return z
+    def cut(s, k):
+        """take off level k and all above it, with what stands there"""
+        z = s.levels[k][0]; s.levels, s.shapes = s.levels[:k], s.shapes[:k]; s.objects = [o for o in s.objects if o.get('z0', o['top'] - 6) - s.g < z - 1.5]
     def spire(s): x, y, z = s.m['mast'][:3]; u, v = s.turned([(x, y)]); w = min(2.4, .35 + s.m['mast'][3] / 250); s.objects.append(dict(kind='unit', x=float(u[0]), y=float(v[0]), w=w, d=w, z0=s.levels[-1][0] + s.g - 1, top=z))
     def main(s):
         """height of the main mass: the tower on a podium, but not the lift house on a tower"""
