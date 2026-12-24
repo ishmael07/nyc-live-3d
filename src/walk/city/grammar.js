@@ -36,8 +36,8 @@ const { max, min, round, floor } = Math;
 /** What the shader needs to know about a pane or a shop bay, packed in one number below 2^24. */
 export const FLAG = { cover: 16, screen: 64, always: 128, trade: 256, width: 4096, lit: 1 << 20, paper: 1 << 21, arch: 1 << 22, bare: 1 << 23 };
 export const TRADES = ['restaurant', 'cafe', 'bar', 'deli', 'clothes', 'books', 'salon', 'pharmacy', 'hardware', 'flowers', 'laundry', 'gallery', 'bakery', 'lobby', 'office', 'empty'];
-/** Glass between two iron columns. */
-export const ironW = (sp) => min(2.4, sp - 0.46);
+/** Window of a cast-iron front: glass from column to column. w its width, t height of a storey. */
+export const ironW = (sp) => min(2.4, sp - 0.46), ironWin = (A, w, t) => ({ ...A.win, w, h: min(2.9, t - 1.05), sill: 0.42 });
 /** One rhythm of storeys for the whole building, so that all its walls and setbacks line up. top = its highest roof. */
 export function storeys(type, top, floors, shop, base, ground) {
   const A = DIM[type]; let n = max(1, round(floors)); const g0 = ground || (shop ? A.shopH || 4 : A.g), k = (top - g0) / A.t; if (!/CHU|GAR|WHS|CIV|SCH/.test(type) && k > (n - 1) * 1.7 + 1.2) n = 1 + round(k); // a record that counts far too few storeys
@@ -72,7 +72,7 @@ export function layout(b) {
     if (!z0) { const m = max(1, round(L / 3)), q = L / m, h = min(g - 0.5, 5.4), mid = m >> 1, dw = 256 * 13 + 4096 * min(255, round(L * 10)) + FLAG.lit, id = R(); if (shop) shops(); else { out.holes.push([0.15, 0, L - 0.15, h]); for (let i = 0; i < m; i++) put(i === mid && b.main ? 'shopDoor' : 'shopGlass', i * q + q / 2, 0, 0, q, h, i * q + q / 2, 'sash', dw + 1, id); for (let i = 1; i < m; i += 2) out.lights.push([i * q, 3, 0.6]); if (b.main && own.canopy) put('marquee', mid * q + q / 2, 3.1, 0, q * 1.15, 0.35, 2.2, 'sash'); } }
     return finish();
   }
-  const iron = b.iron && !side && C.sp > 1.3, W = iron ? { ...A.win, w: ironW(C.sp), h: min(2.9, t - 1.05), sill: 0.42 } : A.win || { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 }, S = A.sill, T = A.lintel; let fe = null;
+  const iron = b.iron && !side && C.sp > 1.3, W = iron ? ironWin(A, ironW(C.sp), t) : A.win || { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 }, S = A.sill, T = A.lintel; let fe = null;
   if (b.fe && !z0 && n >= 3 && !(b.type === 'GAR')) { fe = []; for (let u = 0; u < C.U; u++) { const c = cols.filter((q) => q.u === u); if (c.length < 2) continue; const F = A.fe || { span: 2 }, grp = max(1, round(C.uL / (F.every || (C.uL > 13 ? 11 : 99)))); for (let k = 0; k < grp; k++) { const m = max(0, min(c.length - F.span, round(((k + 0.5) * c.length) / grp - F.span / 2))), x0 = c[m].x - W.w / 2 - 0.35, x1 = c[m + F.span - 1].x + W.w / 2 + 0.35; if (x0 > -0.2 && x1 < L + 0.2 && x1 - x0 > 2 && x1 - x0 < 7.5) fe.push([x0, x1]); } } }
   /** A window leaves a pier to its neighbours and to the corners of the wall. */
   const slim = (c, w) => iron ? min(w, 2 * min(c.x, L - c.x) - 0.3) : min(w, C.nb > 1 ? C.sp - 0.28 : 99, C.U > 1 && (c.i === 0 || c.i === c.nb - 1) ? 2 * C.first - 0.3 : 99, 2 * min(c.x, L - c.x) - 0.24);

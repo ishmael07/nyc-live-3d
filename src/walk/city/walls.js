@@ -1,5 +1,5 @@
 // From the record of one house to its walls: straight runs of the footprint, how high each piece goes, and the wall itself with real openings cut out.
-import { DIM, TYPES, rnd, storeys, layout, columns, ironW } from './grammar.js';
+import { DIM, TYPES, rnd, storeys, layout, columns, ironW, ironWin } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { turner } from './solids.js';
 import { SMALL as COTTAGE, pitched, wishes, porch, driveway } from './cottage.js';
@@ -98,9 +98,8 @@ export function dress(h, w) {
   const q = h.st, street = w.face === 'street', b = h.b, k = w.main ? h.wish : null; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, z0: w.from || 0, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5 && !b.estate), shops: b.estate ? min(b.names.length, max(1, b.shops)) : b.shops, noShop: b.estate && !(h.shop && w.main), shopMax: b.estate ? 8 : 0, front: w.face || 'side', main: w.main, porch: k?.porch, garage: k?.garage, hood: k?.hood, iron: !!h.iron0, shut: street && h.wish?.shut, yard: h.yard, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.face === 'rear' && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
 }
 const PLAIN = { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 };
-const w0 = (h) => ({ ...h.A.win, h: min(2.9, h.st.t - 1.05), sill: 0.42 });
 /** What the flat walls need to know about their windows: first column, spacing, columns and storeys that fit under the roof line z, width of a unit. */
-export const winOf = (h, o, z) => { const q = h.st, W = h.iron0 && w0(h) || h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
+export const winOf = (h, o, z) => { const q = h.st, W = h.iron0 ? ironWin(h.A, h.iron0, q.t) : h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
 /** Where the window sills of a wall are, for the dirt below them: first column in steps of 10 cm (6 bits), spacing in centimetres (10 bits), and the shift of the pattern that makes the first column exact. Rows of several houses in one wall go without. */
 const sills = (o, w) => { const few = w.face === 'side' && o.nb > 2, l = o.nb > 1 ? round(o.pitch * (few ? 200 : 100)) : 0, a = max(1, round(o.first * 10)); return o.unit < w.L - 0.1 || a > 63 || l > 1023 || o.first < 0.1 ? [0, 0] : [a + l * 64, a / 10 - o.first]; };
 /** A piece of wall without any window; the shader gives it what party walls have: streaks, a coat of cement or tar, the outline of a house that is gone. Needs the roof of the neighbour, its own length and top. */
