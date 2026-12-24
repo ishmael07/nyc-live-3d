@@ -34,6 +34,6 @@ test('the colours never tip over, however little light was measured', () => {
 test('shade() finds its places in the shaders of three.js, and a second time changes nothing', () => {
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1 }); assert.equal(shade(m), m); const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(s, {});
   const f = s.fragmentShader, at = (q) => { const i = f.indexOf(q); assert.ok(i >= 0, `missing: ${q}`); return i; };
-  assert.ok(at('material.roughness=max(gRk.x,uVeil)') < at('material.roughness=gRk.x;')); assert.ok(at('directLight.color=uSunE*sunVis') < at('irradiance=volE(vWpos,wn)')); at('gB=vec4(octN('); assert.ok(s.vertexShader.includes('vWpos=(modelMatrix*wq).xyz')); for (const k of ['uCsm', 'uVol', 'uEnvC', 'uSheen', 'uVeil']) assert.ok(s.uniforms[k], k);
+  assert.ok(at('material.roughness=max(gRk.x,uVeil)') < at('material.roughness=gRk.x;')); assert.ok(at('directLight.color=uSunE*sunVis') < at('irradiance=volE(vWpos,wn)')); at('gB=vec4(octN('); assert.ok(s.vertexShader.includes('vWpos=(modelMatrix*wq).xyz')); assert.ok(at('radiance=(envL(') > 0 && !f.includes('radiance+=')); for (const k of ['uCsm', 'uVol', 'uEnvC', 'uSheen', 'uVeil']) assert.ok(s.uniforms[k], k);
   const again = f.length; m.onBeforeCompile(s, {}); assert.equal(s.fragmentShader.length, again);
 });
