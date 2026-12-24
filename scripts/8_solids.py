@@ -113,6 +113,12 @@ def records(key):
         elif sol[i] is None and o and h <= 0: keep[i] = 3
         elif sol[i] is None and o and (o.step > 3 or o.top > h + 6): keep[i] = 2
         if H[i] <= 0: H[i] = Ht[i] = 3.5 if r['area'] < 60 else 6.
+    # a strip as high as the tower next door on the edge of a low house is that tower's wall, a metre or two off its footprint (some 200 houses)
+    for i in range(n):
+        s, h = sol[i], float(b[i]['h'])
+        if s is None or h < 3 or s.levels[-1][0] < 1.35 * h + 4: continue
+        k = next((k for k in range(1, len(s.levels)) if s.levels[k][0] > 1.35 * h + 4 and s.shapes[k].area < .5 * s.shapes[0].area), 0)
+        if k and max((float(b[j]['h']) for j in tree.query(G[i], predicate='dwithin', distance=3) if j != i), default=0) > s.levels[k][0] - 8: s.cut(k); Ht[i] = s.main()
     # spires and antennas: a real one stands clear of its own walls and of every taller neighbour (whose wall would look the same from above), with returns all the way up
     for i in np.flatnonzero(home):
         k = sol[i] and sol[i].m.get('mast')

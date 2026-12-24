@@ -134,6 +134,8 @@ void main() {
     vec3 lit = (Sun * max(dot(n, uSunDir), 0.0) + Sky) / PI + Night * 0.05;
     vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * mix(0.55, 0.12, uBus) + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
     float tint = vCol.r * mix(0.64, 1.0, Night); if (uBus < 0.5) tint *= vL.x > uXin.y - 0.05 ? 0.42 : 1.0; else if (abs(dot(n, vF.xyz)) < 0.6) tint *= mix(0.40, 0.85, Night); /* dark cab; tinted bus windows */ float al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
+    if (dot(vN, V) < 0.0) { // seen from a seat: the pane mirrors a little of the cabin, and the street outside stays clear
+      float f = 0.035 + 0.75 * pow(1.0 - c0, 5.0); tint = pow(tint, 0.35); dirt *= 0.3; c = (Sky * 0.05 + vec3(1.0, 0.96, 0.9) * mix(0.10, 0.34, Night) * (0.35 + 0.65 * smoothstep(-0.1, 0.7, R.z))) * f + vec3(0.55) * lit * dirt * 0.10; al = 1.0 - (1.0 - f) * tint * (1.0 - dirt * 0.8); }
     c += vec3(0.010, 0.013, 0.012) * (1.0 - tint);
     c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * 0.05 * (0.75 + 0.25 * sin(uTime * 5.0));
     gl_FragColor = vec4(c, clamp(al, 0.0, 1.0));

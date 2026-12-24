@@ -32,7 +32,7 @@ POSSIBILITY OF SUCH DAMAGE.
 SPDX-License-Identifier: BSD-3-Clause
 */
 /** Where was this pixel in the last frame? From the depth and both cameras; things that move by themselves are drawn over it (motion.js). z = edge in front of something, w = distrust of the past. */
-export const MOVE = /* glsl */ `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uRe; uniform vec2 uSize; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2(i,j),ivec2(0),m),0).r); vec2 s=vUv*2.-1.; vec4 q=uRe*vec4(s,n*2.-1.,1.); vec2 v=s-q.xy/q.w; gl_FragColor=vec4(v,(c-n)>.02*(1.-n)?1.:0.,0.); }`;
+export const MOVE = /* glsl */ `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uRe, uRide, uCab; uniform vec3 uLo, uHi; uniform vec2 uSize; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2(i,j),ivec2(0),m),0).r); vec2 s=vUv*2.-1.; vec4 e=vec4(s,n*2.-1.,1.), q=uRe*e; if(uHi.x>uLo.x){ vec4 l=uCab*e; l/=l.w; if(all(greaterThan(l.xyz,uLo))&&all(lessThan(l.xyz,uHi))) q=uRide*e; } vec2 v=s-q.xy/q.w; gl_FragColor=vec4(v,(c-n)>.02*(1.-n)?1.:0.,0.); }`;
 export const TAA = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tM, tH; uniform vec2 uIn, uOut, uJ; uniform float uE; // uE: 1 = start again
 vec3 enc(vec3 c){ c=max(c,0.); return sqrt(c/(1.+max(c.r,max(c.g,c.b)))); }
 float lz(float b){ float y=b-1., y2=y*y, t=.75*y+y2; return t*y2; }
