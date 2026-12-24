@@ -1,7 +1,7 @@
 {"version":1,
 "types":["none","FED","GRK","ITL","NGQ","TOL","TNL","LFT","LFB","LIM","SET","PWA","PWT","WBA","HSP","INT","PMO","GLS","NYB","RWB","BRH","FRM","INF","GAR","TAX","CIV","CHU","SCH"],
 "tones":[
-  {"id":0,"name":"unknown","kind":"none","layer":0,"c":["#8b6352","#7c5849","#986c5a"],"joint":"#8e867c"},
+  {"id":0,"name":"unknown","kind":"none","layer":0,"c":["#8b6352","#7c5849","#986c5a"],"joint":"#8e867c","rough":0.9},
   {"id":1,"name":"red brick, common","kind":"brick","layer":0,"c":["#8d6250","#7c5243","#986d5a"],"joint":"#8e867c","bond":1,"soot":0.5},
   {"id":2,"name":"red brick, dark and weathered","kind":"brick","layer":1,"c":["#715246","#5f443c","#805d50"],"joint":"#6e6960","bond":1,"soot":0.7},
   {"id":3,"name":"brown brick","kind":"brick","layer":1,"c":["#856e59","#604b3e","#998169"],"joint":"#6e6960","bond":1,"soot":0.5},
