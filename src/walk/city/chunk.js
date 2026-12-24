@@ -57,14 +57,14 @@ function gates(M, houses) {
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
 function nearChunk(houses, out, low) {
-  const M = new NearMesh(), recs = [], groups = new Map(), shops = [], doors = [], lights = [], boxes = []; let gid = 0;
+  const M = new NearMesh(), recs = [], groups = new Map(), shops = [], doors = [], lights = [], boxes = [], runs = []; let gid = 0;
   for (const h of houses) {
     if (h.build) continue; let cur = null; const add = (q, F, w) => {
       const id = KID[q.p]; if (id === undefined) return; const key = `${h.row}|${w.i}|${floor(max(0, q.x) / 14)}|${floor(q.y / 13)}`; let g = groups.get(key); if (!g) groups.set(key, (g = { id: gid++, row: h.row, nx: w.ty, ny: -w.tx, b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] })); const x = w.ax + w.tx * q.x + w.ty * q.z, y = w.ay + w.ty * q.x - w.tx * q.z, z = q.y; for (const [i, v, r] of [[0, x, q.w], [1, y, q.w], [2, z, q.h]]) { g.b[i] = min(g.b[i], v - r); g.b[i + 3] = max(g.b[i + 3], v + r); }
       const t = q.turn, dx = t ? w.ty : w.tx, dy = t ? -w.tx : w.ty; const rec = { g: g.id, id, v: [x, y, z, q.s ?? 0.5, dx, dy, q.w, q.h, q.d, q.tint ?? COLOUR(h, q.c), h.row, q.f || 0, q.x, w.L, q.y, 0], q }; if (cur) cur.push(rec); recs.push(rec); };
     for (const w of h.walls) if (w.kind === 0 || w.kind === 3) { // shops first learn their trade, so that glass, awnings and signs agree
       w.o = null; }
-    const O = nearWalls(M, h, add); cur = null; const mine = recs.length; void mine;
+    const O = nearWalls(M, h, add); runs.push(...O.runs); cur = null; const mine = recs.length; void mine;
     O.shops.forEach((s, i) => { const t = trade(s, i, h), R = rnd(floor(s.seed * 1e9)), F = hex(pick(R, FRONT)), C = hex(pick(R, CLOTH)), tr = max(0, TRADES.indexOf(t.kind)), lit = R() < 0.82 && t.kind !== 'empty' && !s.shut; s.trade = t; s.tint = F; s.cloth = C; s.lit = lit; const w = s.w_ ?? s; void w; for (const q of s.o_.parts) { if (q.s !== s.seed) continue; q.tr = [tr, F, C, lit]; } });
     for (const r of recs) if (r.q.tr && r.v[10] === h.row) { const [tr, F, C, lit] = r.q.tr, c = r.q.c; if (c === 'shop') { r.v[9] = F; r.v[11] += FLAG.trade * tr + (lit ? FLAG.lit : 0); } else if (c === 'cloth') r.v[9] = C; else if (c === 'gate') r.v[9] = hex('#8d9090'); }
     for (const s of O.shops) { const w = s.wall, cx = s.x + s.w / 2; shops.push({ x: w.ax + w.tx * cx, y: w.ay + w.ty * cx, tx: w.tx, ty: w.ty, w: s.w, h: s.h, y0: s.y, fascia: s.fascia, style: s.style, shut: s.shut, seed: s.seed, awning: s.awning, blade: s.blade ? 1 : 0, goose: s.goose ? 1 : 0, text: s.trade.text, kind: s.trade.kind, real: !!s.trade.real, tint: s.tint, cloth: s.cloth, lit: s.lit, row: h.row, u: cx, L: w.L }); }
@@ -72,7 +72,7 @@ function nearChunk(houses, out, low) {
     for (const l of O.lights) lights.push(...l); for (const s of O.stoops) { const w = s.w_, d = s.depth, c = (s.x0 + s.x1) / 2; if (s.rise > 0.3) boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), s.x1 - s.x0, d); } for (const f of O.fences) { const w = f.w_, c = (f.x0 + f.x1) / 2, d = f.yard; boxes.push(w.ax + w.tx * c + (w.ty * d) / 2, w.ay + w.ty * c - (w.tx * d) / 2, atan2(w.ty, w.tx), f.x1 - f.x0, d); }
   }
   recs.sort((a, b) => a.g - b.g || a.id - b.id); const inst = new Float32Array(recs.length * 16), G = [], S = []; let g = -1, k = -1; const list = [...groups.values()]; recs.forEach((r, i) => { inst.set(r.v, i * 16); if (r.g !== g) { g = r.g; k = -1; const q = list[g], c = q.b; G.push((c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2, hypot(c[3] - c[0], c[4] - c[1], c[5] - c[2]) / 2, q.nx, q.ny, q.row, S.length / 3); } if (r.id !== k) { k = r.id; S.push(k, i, 1); } else S[S.length - 1]++; });
-  return Object.assign(out, { near: true, mesh: M.done(), inst, groups: new Float32Array(G), spans: new Uint32Array(S), shops, doors, lights: new Float32Array(lights), boxes: new Float32Array(boxes) });
+  return Object.assign(out, { near: true, mesh: M.done(), inst, groups: new Float32Array(G), spans: new Uint32Array(S), shops, doors, lights: new Float32Array(lights), boxes: new Float32Array(boxes), runs: new Float32Array(runs) });
 }
 export const buffers = (o) => { const s = new Set(), walk = (v) => { if (ArrayBuffer.isView(v)) s.add(v.buffer); else if (Array.isArray(v)) { if (typeof v[0] === 'object') v.forEach(walk); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(o); return [...s]; };
 export { DIM };

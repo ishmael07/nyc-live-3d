@@ -101,9 +101,9 @@ const CORNICE = (o, h) => [[0, 0], [0.05, 0], [0.05, h * 0.05], [0.09, h * 0.07]
 const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0.95, h * 0.45], [o, h * 0.52], [o, h * 0.9], [o - 0.01, h], [0, h + 0.02]];
 /** Near walls of one house with everything that sticks out, and the list of its parts. add(part, face, wall) takes one part. */
 export function nearWalls(M, h, add) {
-  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [] };
+  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
-    if (w.kind === 1 || w.kind === 2) continue; const o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
+    if (w.kind === 1 || w.kind === 2) continue; const from = M.idx.n, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
     F.panel(0, w.L, -0.2, null, tops, o.holes, slot); w.o = o;
     if (A.curtain && street) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
@@ -113,6 +113,7 @@ export function nearWalls(M, h, add) {
     for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
     for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ w, ...o.doorAt });
     for (const q of o.parts) if (q.y < h.zc) add(q, F, w);
+    out.runs.push(from, M.idx.n - from, row, (w.ax + w.bx) / 2, (w.ay + w.by) / 2, w.L / 2, w.ty, -w.tx); // so that only walls which face the eye have to be drawn
   }
   return out;
 }
