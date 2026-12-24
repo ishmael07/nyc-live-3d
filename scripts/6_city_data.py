@@ -32,6 +32,7 @@ SETS = {
     'newsstands': ('w9zq-xm8b', None, None, 50000),
     'shelters': ('t4f2-8md7', None, None, 50000),
     'seats': ('esmy-s8q5', None, None, 50000),
+    'alarms': ('v57i-gtxb', None, None, 50000),
     'transport': ('dwer-xbgx', None, None, 10000),
     'plaza': ('ue2e-9jm2', None, None, 10000),
     'bike': ('mzxg-pwib', None, "status='Current'", 20000),

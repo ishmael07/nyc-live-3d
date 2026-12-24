@@ -53,7 +53,7 @@ def points0(name, keep):
     P, A = [], []
     for r in rows(name):
         if not keep(r): continue
-        g = r.get('the_geom') or r.get('location') or r.get('point') or r.get('location1') or {}
+        g = next((r[k] for k in ('the_geom', 'location', 'point', 'location1') if isinstance(r.get(k), dict)), {})
         c = g.get('coordinates') or [r.get('longitude') or r.get('long') or g.get('longitude'), r.get('latitude') or r.get('lat') or g.get('latitude')]
         try: x, y = float(c[0]), float(c[1])
         except (TypeError, ValueError): continue
@@ -69,7 +69,7 @@ def species(s):
     for i, k in enumerate(SPECIES):
         if i and s.startswith(k) and (not best or len(k) > len(SPECIES[best])): best = i
     return best
-KIND = dict(hydrant=1, basin=2, ramp=3, meter=4, rack=5, basket=6, link=7, newsstand=8, shelter=9, bench=10)
+KIND = dict(hydrant=1, basin=2, ramp=3, meter=4, rack=5, basket=6, link=7, newsstand=8, shelter=9, bench=10, alarm=11)
 def rack(r): t = (r.get('racktype') or '').lower(); return 1 if 'small' in t else 2 if 'corral' in t else 3 if 'wave' in t else 4 if t.startswith('u') else 0
 def basket(r): t = (r.get('baskettype') or '').lower(); return 1 if 'better' in t else 2 if 'compactor' in t or 'bigbelly' in t else 3 if 'bid' in t or 'high' in t else 4 if 'psr' in t or 'recycl' in t else 0
 SUP = dict(DR=1, LP=2, TS=3, PS=3, MAST=3, SNP=4, BIDPOLE=5, BUSPOLE=6, ELCOL=7, WP=8, VAB=1, POLE=1)
@@ -101,7 +101,7 @@ def load():
     def add(name, kind, extra=lambda r: 0, keep=lambda r: True):
         p, a = points(name, keep); P.append(p); K.append(np.full(len(p), KIND[kind])); E.append(np.array([min(255, max(0, int(extra(r)))) for r in a], int)); log(name, len(p))
     add('hydrants', 'hydrant'); add('basins', 'basin'); add('meters', 'meter', keep=lambda r: r.get('status') == 'Active'); add('racks', 'rack', rack); add('baskets', 'basket', basket); add('newsstands', 'newsstand'); add('shelters', 'shelter')
-    add('kiosks', 'link', lambda r: '5G' in (r.get('planned_kiosk_type') or ''), lambda r: 'live' in (r.get('link_installation_status') or '').lower()); add('seats', 'bench', lambda r: 'backless' in (r.get('asset_subtype') or '').lower())
+    add('kiosks', 'link', lambda r: '5G' in (r.get('planned_kiosk_type') or ''), lambda r: 'live' in (r.get('link_installation_status') or '').lower()); add('seats', 'bench', lambda r: 'backless' in (r.get('asset_subtype') or '').lower()); add('alarms', 'alarm', lambda r: 'BARS' in (r.get('box_type') or ''))
     S['pt'], S['ptk'], S['pte'] = np.concatenate(P), np.concatenate(K).astype(int), np.concatenate(E).astype(int)
     S['ramp'], ra = points('ramps'); S['rampw'] = np.array([min(3.2, max(.9, num(r.get('ramp_width') or r.get('lnd_width'), 48) * .0254)) for r in ra]); S['rampt'] = np.array([(r.get('dws_conditions') or '') not in ('Missing', '') for r in ra])
     S['tree'], ta = points('trees', KEEP['trees']); S['treea'] = np.array([(species(r.get('genusspecies')), min(255, max(1, num(r.get('dbh'), 6)))) for r in ta], int).reshape(-1, 2); log('trees', len(ta))
@@ -158,7 +158,7 @@ def notches(ring, ramps):
         while i < len(cum) - 1 and cum[i] <= s + h: i += 1
     out += [(*ring[k], 0) for k in range(i, len(ring) - 1)]; return out, used
 def polys(g): g = shapely.get_parts(g) if g.geom_type != 'Polygon' else [g]; return [p for p in g if p.geom_type == 'Polygon' and p.area > .4]
-TILES = f"{IN}tiles-{os.environ.get('TILEV', '1')}/"   # finished tiles of the whole city: a stopped run goes on where it was. Use another TILEV after changing what a tile holds
+TILES = f"{IN}tiles-{os.environ.get('TILEV', '2')}/"   # finished tiles of the whole city: a stopped run goes on where it was. Use another TILEV after changing what a tile holds
 def safe(key):
     f = f'{TILES}{key[0]}_{key[1]}.pkl'
     if BOX is None and os.path.exists(f): return pickle.load(open(f, 'rb'))

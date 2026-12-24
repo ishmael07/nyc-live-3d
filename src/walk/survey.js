@@ -3,7 +3,7 @@
 import earcut from 'earcut';
 import { SIZE, CS } from './tile.js';
 
-export const EDGE = 14, PT = { hydrant: 1, basin: 2, ramp: 3, meter: 4, rack: 5, basket: 6, link: 7, newsstand: 8, shelter: 9, bench: 10 }, POLY = { road: 0, paint: 2, grate: 3, plaza: 4, exit: 5 };
+export const EDGE = 14, PT = { hydrant: 1, basin: 2, ramp: 3, meter: 4, rack: 5, basket: 6, link: 7, newsstand: 8, shelter: 9, bench: 10, alarm: 11 }, POLY = { road: 0, paint: 2, grate: 3, plaza: 4, exit: 5 };
 const { abs, min, max, hypot, floor, ceil } = Math, U = SIZE / 32768;
 
 export function readSurvey(d) {

@@ -148,7 +148,7 @@ const PAINT = { white: 0, yellow: 1, box: 2, green: 3, red: 4, hatch: 5 }; expor
 export function dress(t, F, solid) {
   const sv = F.sv;
   const { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
-  const bin = (x, y) => { if (!(x >= 0 && y >= 0 && x < SIZE && y < SIZE)) return null; const k = Math.floor(y / CS) * CH + Math.floor(x / CS); let b = bins.get(k); if (!b) bins.set(k, (b = { paint: [], cross: [], cars: [], lamps: [], hydrants: [], bins: [], mail: [], meters: [], racks: [], signals: [], signs: [], stops: [], manholes: [], steam: [], kiosks: [], sheds: [], boxes: [], bags: [], stands: [], shelters: [], benches: [], drains: [], poles: [], trees: [] })); return b; };
+  const bin = (x, y) => { if (!(x >= 0 && y >= 0 && x < SIZE && y < SIZE)) return null; const k = Math.floor(y / CS) * CH + Math.floor(x / CS); let b = bins.get(k); if (!b) bins.set(k, (b = { paint: [], cross: [], cars: [], lamps: [], hydrants: [], bins: [], mail: [], meters: [], racks: [], signals: [], signs: [], stops: [], manholes: [], steam: [], kiosks: [], sheds: [], boxes: [], bags: [], stands: [], shelters: [], benches: [], alarms: [], drains: [], poles: [], trees: [] })); return b; };
   const put = (k, x, y, ...v) => { const b = bin(x, y); if (b) b[k].push(x, y, ...v); };
   // rectangle centred at x, y, `l` long in direction c, s and `w` wide
   const mark = (x, y, c, s, l, w, col) => { const b = bin(x, y); if (b) b.paint.push(x, y, c, s, l, w, col); };
@@ -236,7 +236,7 @@ export function dress(t, F, solid) {
 let lampCache = null; function lampsOf(sv) { if (lampCache?.sv !== sv) { const L = sv.poles.filter((p) => p.on === 2); lampCache = { sv, f: (x, y, r) => L.some((p) => Math.abs(p.x - x) < r && Math.abs(p.y - y) < r) }; } return lampCache.f; }
 /** Things that stand where the city's lists say, moved to where they belong at the kerb. */
 function items(sv, put, toKerb, bin, wet, at) {
-  const K = { [PT.meter]: ['meters', 0.5, 5], [PT.rack]: ['racks', 0.65, 6], [PT.basket]: ['bins', 0.75, 15], [PT.link]: ['kiosks', 1.1, 6], [PT.newsstand]: ['stands', 1.7, 9], [PT.shelter]: ['shelters', 1.3, 8], [PT.bench]: ['benches', 0.95, 6] };
+  const K = { [PT.meter]: ['meters', 0.5, 5], [PT.rack]: ['racks', 0.65, 6], [PT.basket]: ['bins', 0.75, 15], [PT.link]: ['kiosks', 1.1, 6], [PT.newsstand]: ['stands', 1.7, 9], [PT.shelter]: ['shelters', 1.3, 8], [PT.bench]: ['benches', 0.95, 6], [PT.alarm]: ['alarms', 0.6, 9] };
   wet.forEach((p, i) => put('hydrants', p[0], p[1], p[2], hash(i, Math.round(p[0]), 2)));
   for (const q of sv.points) { if (q.kind === PT.basin) { const p = toKerb(q.x, q.y, -0.3, 5); if (p) put('drains', p[0], p[1], p[2], 0); continue; } const k = K[q.kind]; if (!k) continue; if (q.kind === PT.rack && q.e === 2) { const g = [0, 0]; if (at(q.x, q.y, g) < -0.6) put('racks', q.x, q.y, Math.atan2(-g[1], -g[0]), 2); continue; } const p = toKerb(q.x, q.y, k[1], k[2]); if (p) put(k[0], p[0], p[1], p[2], q.e); }
   for (const p of sv.poles) { const b = bin(p.x, p.y); if (!b) continue; b.poles.push(p); if (p.on === 2) { const g = [0, 0]; at(p.x, p.y, g); put('lamps', p.x, p.y, Math.atan2(-g[1], -g[0]), 1); } } for (const q of sv.trees) put('trees', q.x, q.y, q.kind, q.dbh); for (const q of sv.sheds) { const b = bin((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); if (b) b.sheds.push(...q); }

@@ -6,7 +6,7 @@ import { FURN, levels } from '../src/walk/furniture.js';
 import { plan, build } from '../src/walk/sheds.js';
 import { Kit, Flock } from '../src/walk/kit.js';
 
-const SIZE = { cobra: 9.3, bishop: 7.95, hydrant: 0.77, basket: 0.95, better: 0.98, belly: 1.26, mail: 1.26, link: 2.9, shelter: 2.72, newsstand: 2.56, hoop: 0.89, meter: 1.67, standpipe: 0.87, bench: 0.9, benchlow: 0.5, drain: 0.16 };
+const SIZE = { cobra: 9.3, bishop: 7.95, hydrant: 0.77, basket: 0.95, better: 0.98, belly: 1.26, mail: 1.26, link: 2.9, shelter: 2.72, newsstand: 2.56, hoop: 0.89, meter: 1.67, standpipe: 0.87, bench: 0.9, benchlow: 0.5, drain: 0.16, alarm: 1.55, cart: 2.85 };
 test('furniture has its published height, no broken numbers, and gets cheaper with distance', () => {
   for (const [name, h] of Object.entries(SIZE)) {
     const g = levels(name), tris = g.map((q) => q.index.count / 3); assert.ok(tris[0] >= tris[1] && tris[1] >= tris[2], `${name} ${tris}`); assert.ok(tris[0] < 4200 && tris[2] < 420, `${name} ${tris}`);
