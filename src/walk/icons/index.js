@@ -14,7 +14,7 @@ const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o
 
 export function createIcons({ quality, solids, streets }) {
   const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; carver.low = low; group.add(lines.group);
-  const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
+  const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => setTimeout(() => files.delete(f), 12000)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
     const M = new Mason({ near: k === 0, low }), t = performance.now();
@@ -33,6 +33,12 @@ export function createIcons({ quality, solids, streets }) {
     group, walls: 0,
     /** May the old walls round this point go? Not while they stand for a model that has none of its own yet. */
     own(x, y) { for (const e of list) if (e.state === 'on' && !e.solid && e.cut.some((r) => inside(r, x, y))) return false; return true; },
+    /** Is every famous building within r metres there, with walls of its own? */
+    known(x, y, r) { for (const e of list) { if (e.model?.none || e.solid || e.broken?.[0]) continue; if (e.box ? Math.hypot(Math.max(e.box[0] - x, 0, x - e.box[2]), Math.max(e.box[1] - y, 0, y - e.box[3])) < r : e.at && Math.hypot(e.at[0] - x, e.at[1] - y) < r + 160) return false; } return true; },
+    /** Their walls near a place: lists of ax, ay, bx, by. */
+    around(x, y, r, o = []) { o.length = 0; for (const e of list) if (reach(e, x, y, r)) o.push(e.solid); return o; },
+    /** Inside the outline of one of them? */
+    has(x, y) { for (const e of list) if (e.box && x > e.box[0] && y > e.box[1] && x < e.box[2] && y < e.box[3] && e.model.rings.some((r) => inside(r, x, y))) return true; return false; },
     collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return hit; },
     clear(ax, ay, bx, by) { let f = 1; for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
     update(x, y) {

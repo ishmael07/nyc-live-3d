@@ -40,8 +40,10 @@ function forest(t, F, mapped, solid) {
   const more = plant(t.land, here, (x, y) => grass(x, y) > 0.9 && at(x, y) > 2.2 && path(x, y) > 1 && tar(x, y) > 1.2 && wet(x, y) < 0.02 && hard(x, y) < 0.05 && !near(x, y), SIZE, t.x0, t.y0); for (let k = 0; k < more.length; k += 4) grown.push(more[k] + t.x0, more[k + 1] + t.y0, more[k + 2], more[k + 3]);
   return { listed, grown };
 }
+// The survey of the kerbs makes the street the real one. If it cannot be read, the block is asked for again; only after some tries it is drawn from the plain map, and not kept for long.
+const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`; try { const d = await file('streets.pmtiles').getZxy(Z, tx, ty); tries.delete(k); return d; } catch (e) { const n = (tries.get(k) || 0) + 1; tries.set(k, n); if (n < 4) throw e; setTimeout(() => tiles.delete(k), 60000); return null; } }
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
-  const [d, sd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), file('streets.pmtiles').getZxy(Z, tx, ty).catch(() => null)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
+  const [d, sd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
   const F = tileField(t, sv), near2 = await near(t.x0, t.y0, SIZE), low = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(low, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; };
   return { t, F, low, ...forest(t, F, near2.trees, solid), mask, solid, at: sampler(F.road), bins: dress(t, F, solid) };
@@ -69,9 +71,10 @@ async function chunk(i, j) {
     if (walls.length > from) { const p = inner(h.rings); loose.push(from, walls.length, p[0], p[1], h.top < 9 ? 1 : 0); if (h.x1 - h.x0 > 18 && h.y1 - h.y0 > 18 && p[0] >= ox && p[0] < x1 && p[1] >= oy && p[1] < y1) big.push([p[0], p[1], spread(h.rings)]); } // the walls of a thing go when the thing itself is folded away
   }
   // the edge of the quay stops you too, and where people stroll it has a railing
-  let wet = null, rails = null; if (mesh.water) {
+  let wet = null, brim = null, rails = null; if (mesh.water) {
     const S = mesh.shore, F = T.F, path = sampler(F.path), plaza = sampler(F.plaza), green = sampler(F.green), fine = (x, y) => path(x, y) < 2.6 || plaza(x, y) > 0.2 || green(x, y) > 0.4, R = railing(S, (x, y, nx, ny) => { for (const k of [1, 3, 6, 10]) if (fine(x + X + nx * k, y + Y + ny * k)) return true; return false; });
     tall = walls.length; for (let k = 0; k < S.length; k += 5) walls.push(S[k] + ox, S[k + 1] + oy, S[k + 2] + ox, S[k + 3] + oy); rails = new Float32Array(R); for (let k = 0; k < rails.length; k += 4) { rails[k] += ox; rails[k + 1] += oy; const c = Math.cos(rails[k + 2]) * rails[k + 3] / 2, d = Math.sin(rails[k + 2]) * rails[k + 3] / 2; walls.push(rails[k] - c, rails[k + 1] - d, rails[k] + c, rails[k + 1] + d); }
+    brim = new Uint8Array((GN + 1) * (GN + 1)); for (let q = 0; q <= GN; q++) for (let p = 0; p <= GN; p++) brim[q * (GN + 1) + p] = Math.round(Math.min(1, F.wet[(cy * GN + q) * TN + cx * GN + p]) * 255); // how much of the water covers each point: tells how far the bank is
     wet = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) wet[q * GN + p] = F.wet[(cy * GN + q) * TN + cx * GN + p] > 0.5 ? 1 : 0;
   }
   const pond = mesh.pond || null; delete mesh.pond; delete mesh.shore;
@@ -85,7 +88,7 @@ async function chunk(i, j) {
   const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = shift(b ? b.trees : [], 4), poles = b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : [], ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
-  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
   const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.loc.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
   return [out, tr];
 }
