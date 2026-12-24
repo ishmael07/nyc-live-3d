@@ -31,7 +31,8 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
         const ms = now - L.t; if (!settled(open, streets, L.x, L.y, ms)) {
           if (ms > DARK && L.dark) { L.dark = false; cover(false); } if (ms > SLOW && now - told > AGAIN) { told = now; app.toast(offline() ? 'No connection. The street appears as soon as you are online again.' : 'The street is still loading. The connection is slow.', 9000); } return;
         }
-        const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y], p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
+        const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y]; let p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
+        if (!gone && L.stay && streets.kerb(p[0], p[1]) < -1.5) { const q = open.find(p[0], p[1], { how: 'walk' }); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 15) p = q; } // stairs or a bus door in the middle of the roadway: over to the sidewalk
         const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; move(p, turn); last = NaN; cover(false); return;
       }
       const s = open.sign(me.x, me.y); if (s === last) return; last = s; if (!streets.known(me.x, me.y, 20)) return; // walls have come or gone: still free?
