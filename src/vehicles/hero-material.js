@@ -320,10 +320,18 @@ void main() {
   } else if (kind == 1) { float dep = 0.055 * lz / max(abs(L.y), 0.05); sv *= smoothstep(0.0, 0.01, uDoorTop - vL.z - dep) * smoothstep(0.0, 0.01, vX.w - sign(L.x) * (vL.x - vX.z) - 0.055 * abs(L.x) / max(abs(L.y), 0.05)); }
   float ndl = max(dot(n, uSunDir), 0.0) * sv;
   float tl = 0.45 + 0.3 * n.z + 0.35 * smoothstep(3.5, 0.0, abs(fract((vL.x + vE.w) / 12.0) - 0.5) * 12.0);
-  vec3 amb = mix(Gnd, Sky, 0.5 + 0.5 * n.z) + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z);
+  vec3 amb = mix(Gnd, Sky, 0.5 + 0.5 * n.z) + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z), ambR = inside ? amb : vec3(0.0);
   #ifdef WALK
-    if (uUnder < 0.5 && Tun < 0.5) { // inside, light comes in at the nearer window; the sun is asked for where its ray enters
-      vec3 wn = inside ? vec3(-fwd.y, fwd.x, 0.0) * sign(vL.y + 1e-4) : n; if (ndl > 0.0) ndl *= sunVis(vWpos + uSunDir * away, inside ? uSunDir : n); vec3 wp = inside ? vWpos + wn * (uDim.x + 0.3 - abs(vL.y)) : vWpos; amb = volE(wp, wn) + lampE(wp, wn); Sky = amb; }
+    if (uUnder < 0.5 && Tun < 0.5) { // the sun is asked for where its ray enters
+      if (ndl > 0.0) ndl *= sunVis(vWpos + uSunDir * away, inside ? uSunDir : n);
+      if (inside) { // light comes in at the windows of both sides. It is measured once for the whole car: point by point the edges of the map of roofs and trees would lie on the ceiling
+        vec3 lf = vec3(-fwd.y, fwd.x, 0.0), mid = vWpos - fwd * vL.x - lf * vL.y; mid.z += uIn.y + 1.4 - vL.z;
+        #ifdef LITE
+          amb = volE(mid + up * 2.4, up) * 0.55 + lampAt(mid) * 0.6 + uTown * 0.7; ambR = amb;
+        #else
+          amb = volE(mid + lf * (uDim.x + 0.3), lf) + lampAt(mid + lf * 2.4) * 0.6 + uTown * 0.7; ambR = volE(mid - lf * (uDim.x + 0.3), -lf) + lampAt(mid - lf * 2.4) * 0.6 + uTown * 0.7;
+        #endif
+      } else { amb = volE(vWpos, n) + lampE(vWpos, n); Sky = amb; } }
   #endif
   vec3 dif = Sun * ndl + amb * ao + Tun * vec3(0.55, 0.49, 0.40) * tl * ao * (1.0 + 1.5 * bit(64.0)); // 64 = standing in a lit station
   vec3 c, sunny = vec3(0.0); // sunny: the share of the sun, which corners do not darken
@@ -332,7 +340,7 @@ void main() {
     float e = 0.42 + 0.72 * max(dot(nl, toLamp), 0.0);
     if (uBus > 0.5) { e = 0.34 + 0.08 * nl.z + 0.30 * exp(-7.0 * abs(a - uIn.x + 0.34)) * step(0.9, hz); for (int i = 0; i < 2; i++) { vec2 D = vec2((i == 0 ? 0.34 - uIn.x : uIn.x - 0.34) - vL.y, uIn.z + 0.02 - vL.z); float l = length(D); e += 0.66 * max(dot(nl.yz, D / l) + 0.06, 0.0) / (l + 0.30); } } /* two long rows of tubes: their light fades with the distance */
     else { e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (m == ${H.LINER} && hz > 0.93) e *= 1.35; }
-    if (uBus > 0.5 && vL.x > uXin.y) Sky = mix(Sky, Sky * 2.6, 1.0 - Night); vec3 day = Sky * (0.14 + 0.18 * max(-sign(vL.y) * nl.y, 0.0)) * (1.0 - Tun);
+    float yy = vL.y / uIn.x; vec3 day = ((amb * (0.5 + 0.36 * yy) + ambR * (0.5 - 0.36 * yy)) * 0.15 + (amb * max(nl.y, 0.0) + ambR * max(-nl.y, 0.0)) * 0.15) * (1.0 - Tun); if (uBus > 0.5 && vL.x > uXin.y) day *= mix(2.6, 1.0, Night);
     vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * (2.05 + 1.5 * uBus * Night) * e * ao + day * ao + Sun * ndl);
     vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
     vec3 refl = vec3(1.0, 0.96, 0.9) * lampOn * mix(0.16, 0.50 + 1.4 * smoothstep(0.75, 0.95, R.z), smoothstep(-0.3, 0.8, R.z)) * (1.0 - 0.6 * ro);
