@@ -13,6 +13,19 @@ export function raster(list, x0, y0, n, cell) {
   }
   return { h, id, nx, ny, col: Float32Array.from(col), n, cell, x0, y0 };
 }
+/** What the houses hide from an eye in the street: for each of `n` directions the steepest view up to a roof, and how far off that roof is. Tall houses count as less than they are, because many step back. */
+export const RAYS = 720;
+export function horizon({ top, n, cell, hx, hy }, ex, ey, ez, up = new Float32Array(RAYS), off = new Float32Array(RAYS)) {
+  const gx = (ex - hx) / cell, gy = (ey - hy) / cell; for (let a = 0; a < RAYS; a++) {
+    const p = ((a + 0.5) / RAYS) * 2 * Math.PI, ux = Math.cos(p) / cell, uy = Math.sin(p) / cell; let m = 0, f = 1e9; for (let t = cell * 1.5; ; t += cell * (0.8 + t * 0.004)) { const x = (gx + ux * t) | 0, y = (gy + uy * t) | 0; if (x < 0 || y < 0 || x >= n || y >= n) break; let h = top[y * n + x] / 10; if (!h) continue; if (h > 24) h = 24 + (h - 24) * 0.5; const k = (h - ez) / (t + cell); if (k > m) { m = k; f = t + cell; } }
+    up[a] = m; off[a] = f;
+  } return { up, off, x: ex, y: ey, z: ez };
+}
+/** Is a box (middle and half size) wholly behind that? */
+export function behind(H, x, y, z, hx, hy, hz) {
+  const dx = x - H.x, dy = y - H.y, R = Math.hypot(hx, hy), D = Math.hypot(dx, dy); if (D <= R * 1.02) return false; const d = Math.hypot(Math.max(0, Math.abs(dx) - hx), Math.max(0, Math.abs(dy) - hy)); if (d < 12) return false; const k = (z + hz - H.z) / d, c = (Math.atan2(dy, dx) / (2 * Math.PI)) * RAYS, w = (Math.asin(R / D) / (2 * Math.PI)) * RAYS;
+  for (let i = Math.floor(c - w), e = Math.ceil(c + w); i <= e; i++) { const a = ((i % RAYS) + RAYS) % RAYS; if (H.up[a] < 0.03 || H.up[a] <= k * 1.02 || H.off[a] > d) return false; } return true;
+}
 /** Height under which a point lies in the shadow of a building. */
 export function sunShade(R, sun) {
   const { h, n, cell } = R, S = new Float32Array(n * n), l = Math.hypot(sun[0], sun[1]) || 1e-6, dx = sun[0] / l, dy = sun[1] / l, tan = Math.max(sun[2] / l, 0); let top = 0; for (const v of h) if (v > top) top = v; const far = Math.min(520, top / Math.max(tan, 0.02));
@@ -34,10 +47,10 @@ export function solve(R, { sun, sunE, skyL, skyE, x0, y0, ground = [0.17, 0.165,
       const o7 = q * 7, ux = dv[o7], uy = dv[o7 + 1], sl = dv[o7 + 2], w = dv[o7 + 3]; let L0 = dv[o7 + 4], L1 = dv[o7 + 5], L2 = dv[o7 + 6], hit = -1, hz = 0, gnd = false, t = cell * 0.8; rays++;
       for (; t < 190; t += cell * (1 + t * 0.006)) { const zz = z + t * sl, x = (gx + (ux * t) / cell) | 0, y = (gy + (uy * t) / cell) | 0; if (x < 0 || y < 0 || x >= n || y >= n) break; const o = y * n + x; if (zz <= 0) { gnd = true; hit = o; break; } if (h[o] > zz) { hit = o; hz = zz; break; } if (sl > 0 && zz > 330) break; }
       if (hit >= 0) {
-        if (gnd || (sl < 0 && hz <= 0.01)) { const lit = S[hit] < 0.3 ? Math.max(0, sun[2]) : 0; L0 = ground[0] * (sunE[0] * lit + skyE[0] * 0.45) * PI1; L1 = ground[1] * (sunE[1] * lit + skyE[1] * 0.45) * PI1; L2 = ground[2] * (sunE[2] * lit + skyE[2] * 0.45) * PI1; }
+        if (gnd || (sl < 0 && hz <= 0.01)) { const lit = S[hit] < 0.3 ? Math.max(0, sun[2]) : 0; L0 = ground[0] * (sunE[0] * lit + skyE[0] * 0.6) * PI1; L1 = ground[1] * (sunE[1] * lit + skyE[1] * 0.6) * PI1; L2 = ground[2] * (sunE[2] * lit + skyE[2] * 0.6) * PI1; }
         else {
           let ax = nx[hit] / 127, ay = ny[hit] / 127; if (!ax && !ay) { ax = -ux; ay = -uy; } const back = t - cell * 1.6, xb = (gx + (ux * back) / cell) | 0, yb = (gy + (uy * back) / cell) | 0, sh = S[Math.max(0, yb) * n + Math.max(0, xb)]; let c = ax * sun[0] + ay * sun[1]; c = c > 0 && hz > sh ? c : 0;
-          const p = id[hit] * 3, amb = 0.22 + 0.2 * Math.min(1, hz / Math.max(8, h[hit])); L0 = col[p] * (sunE[0] * c + skyE[0] * amb) * PI1; L1 = col[p + 1] * (sunE[1] * c + skyE[1] * amb) * PI1; L2 = col[p + 2] * (sunE[2] * c + skyE[2] * amb) * PI1;
+          const p = id[hit] * 3, amb = 0.34 + 0.24 * Math.min(1, hz / Math.max(8, h[hit])); L0 = col[p] * (sunE[0] * c + skyE[0] * amb) * PI1; L1 = col[p + 1] * (sunE[1] * c + skyE[1] * amb) * PI1; L2 = col[p + 2] * (sunE[2] * c + skyE[2] * amb) * PI1;
         }
       }
       const a = 0.25 * w, il = 1 / Math.sqrt(1 + sl * sl), b = 0.5 * w * il, bx = b * ux, by = b * uy, bz = b * sl; A[0] += L0 * a; A[1] += L0 * bx; A[2] += L0 * by; A[3] += L0 * bz; A[4] += L1 * a; A[5] += L1 * bx; A[6] += L1 * by; A[7] += L1 * bz; A[8] += L2 * a; A[9] += L2 * bx; A[10] += L2 * by; A[11] += L2 * bz;

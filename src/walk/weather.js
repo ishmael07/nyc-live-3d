@@ -15,7 +15,7 @@ export function createWeather({ view, low, relight }) {
     group, get kind() { return kind; }, get fog() { return now[5]; }, set(k) { if (KINDS[k]) kind = k; },
     update({ dt, eye, env }, inside) {
       const g = KINDS[kind], r = [0.6, 0.6, 0.6, 0.12, 0.08, 0.5]; for (let i = 0; i < 6; i++) now[i] += (g[i] - now[i]) * (1 - Math.exp(-dt * r[i])); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog] = now; if (Math.abs(lit - now[0]) > 0.04) { lit = now[0]; relight(); }
-      t = (t + dt) % 600; at.uEye.value.copy(eye); at.uT.value = t; const b = 0.35 + 0.65 * (1 - env.night); at.uCol.value.setRGB(0.80 * b, 0.86 * b, 0.95 * b); rain.material.uniforms.uK.value = now[1]; snow.material.uniforms.uK.value = now[2]; rain.visible = !inside && now[1] > 0.02; snow.visible = !inside && now[2] > 0.02;
+      t = (t + dt) % 600; at.uEye.value.copy(eye); at.uT.value = t; const b = 0.8 - 0.42 * env.night; at.uCol.value.setRGB(0.92 * b, 0.96 * b, b); rain.material.uniforms.uK.value = now[1]; snow.material.uniforms.uK.value = now[2]; rain.visible = !inside && now[1] > 0.02; snow.visible = !inside && now[2] > 0.02;
     },
   };
 }

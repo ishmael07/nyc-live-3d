@@ -15,6 +15,7 @@ self.onmessage = async ({ data: m }) => {
   try {
     const t0 = performance.now(), side = 576, cell = 2, x0 = m.x - side / 2, y0 = m.y - side / 2, key = `${m.x},${m.y}`; if (at !== key) { R = raster(await houses(m.base, x0, y0, side), x0, y0, side / cell, cell); at = key; }
     const t1 = performance.now(), vx = m.x - SPAN / 2, vy = m.y - SPAN / 2, S = solve(R, { sun: m.sun, sunE: m.sunE, skyE: m.sky.E, skyL: (d) => skyAt(m.sky, d, m.sun), x0: vx, y0: vy }), out = new Uint16Array(S.data.length); for (let i = 0; i < out.length; i++) out[i] = half(S.data[i]);
-    self.postMessage({ id: m.id, x: m.x, y: m.y, vx, vy, data: out, eye: lightAt(S.data, N / 2, N / 2, 1, 0, 0, 0), ms: [t1 - t0, performance.now() - t1] }, [out.buffer]);
+    const top = new Uint16Array(R.h.length); for (let i = 0; i < top.length; i++) top[i] = R.h[i] * 10;
+    self.postMessage({ id: m.id, x: m.x, y: m.y, vx, vy, data: out, top, n: R.n, cell: R.cell, hx: R.x0, hy: R.y0, eye: lightAt(S.data, N / 2, N / 2, 1, 0, 0, 0), ms: [t1 - t0, performance.now() - t1] }, [out.buffer, top.buffer]);
   } catch (e) { at = ''; self.postMessage({ id: m.id, error: String(e) }); }
 };

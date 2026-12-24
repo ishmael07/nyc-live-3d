@@ -5,7 +5,7 @@ import { DIM, FLAG, TRADES, rnd } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { plan, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
 import { roofs } from './roofs.js';
-const { max, min, round, floor, sqrt, hypot, atan2 } = Math;
+const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;
@@ -24,7 +24,7 @@ export function state(h, out, at) {
   out[at + 4] = pack(T.c[0], 1, w) | (T.layer << 24); out[at + 5] = pack(C.c[0]) | ((b8((C.rough ?? 0.7) * 63) | (C.kind === 'metal' ? 64 : 0) | (C.kind === 'stone' ? 128 : 0)) << 24); out[at + 6] = sash | (seed << 24); out[at + 7] = pack(base.c[0], 1, w) | (base.layer << 24);
   const win = A.win || { w: 1.5, h: 2, sill: 0.7, reveal: 0.1 }, bk = W.block || [0.9, 0.45], y1 = q.up + q.g; out[at + 8] = (min(65535, round(h.top * 50)) | (min(65535, round((h.zone || 0) * 50)) << 16)) >>> 0; out[at + 9] = (min(65535, round(y1 * 1000 / 2)) | (min(65535, round(q.t * 1000)) << 16)) >>> 0; out[at + 10] = (b8(q.n) | (b8(bk[0] * 50) << 8) | (b8(bk[1] * 50) << 16) | (b8((W.jw || 0) * 5000) << 24)) >>> 0; out[at + 11] = (b8(win.w * 50) | (b8(win.h * 50) << 8) | (b8(win.sill * 100) << 16) | (b8((win.reveal || 0.1) * 200) << 24)) >>> 0;
   const life = /home|0/.test('' + b.use) ? 0.34 : 0.22, lit = b8((/INT|GLS|PMO|LIM|SET/.test(h.type) ? 0.42 : life + 0.12 * R()) * 255), rt = [tone(47).c[0], [0.32, 0.29, 0.25], tone(45).c[0], tone(46).c[0], [0.09, 0.083, 0.076], [0.36, 0.13, 0.07], [0.23, 0.37, 0.30], [0.075, 0.08, 0.088], [0.12, 0.16, 0.05]][b.roof] || tone(47).c[0], lint = !A.lintel ? 0 : { slab: 1, hood: 2, jack: 3 }[A.lintel.kind] || 0;
-  out[at + 12] = h.door | (lit << 24); out[at + 13] = pack(rt, 0.9 + R() * 0.2) | (b.roof << 24); out[at + 14] = ((A.sash ?? 0) | (lint << 4) | ((A.sill ? 1 : 0) << 6) | ((A.rhythm ? 1 : 0) << 7) | (b8((W.relief ?? 1) * 200) << 8) | (b8((W.vary ?? 0.05) * 1000) << 16) | ((A.spand ? 1 : 0) << 24) | ((A.pier ? 1 : 0) << 25) | (({ fins: 1, grid: 2, sheet: 3 })[A.curtain?.kind] || 0) << 26) >>> 0; out[at + 15] = (b8((A.curtain?.l || A.bay || 2) * 40) | (b8((A.curtain?.sill || 0.9) * 100) << 8) | (b8(W.kind === 'glass' ? (W.refl ?? 0.1) * 255 : 20) << 16) | (b8(q.up * 50) << 24)) >>> 0;
+  out[at + 12] = h.door | (lit << 24); out[at + 13] = pack(rt, 0.9 + R() * 0.2) | (b.roof << 24); out[at + 14] = ((A.sash ?? 0) | (lint << 4) | ((A.sill ? 1 : 0) << 6) | ((A.rhythm ? 1 : 0) << 7) | (b8((W.relief ?? 1) * 200) << 8) | (b8((W.vary ?? 0.05) * 1000) << 16) | ((A.spand ? 1 : 0) << 24) | ((A.pier ? 1 : 0) << 25) | (({ INT: 1, PMO: 2, GLS: 3 })[h.type] || 0) << 26) >>> 0; out[at + 15] = (b8((A.curtain?.l || A.bay || 2) * 40) | (b8((A.curtain?.span || 0.9) * 100) << 8) | (b8(W.kind === 'glass' ? (W.refl ?? 0.1) * 255 : 20) << 16) | (b8(q.up * 50) << 24)) >>> 0;
   for (let i = 0; i < 24; i++) out[at + i] >>>= 0;
   void joint; return { seed };
 }
@@ -45,8 +45,14 @@ export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }
   if (near) return nearChunk(houses, out, low);
   const M = new FarMesh(), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }
+  gates(M, houses);
   const solid = [], fronts = []; for (const h of houses) for (const w of h.walls) { if (h.b.more & 1 && w.kind !== 1) solid.push((w.ax + w.bx) / 2 - w.ty * 0.15, (w.ay + w.by) / 2 + w.tx * 0.15, atan2(w.ty, w.tx), w.L, 0.3); if (w.kind === 3 && !h.build) for (const [a, c, z] of w.strips) fronts.push(w.ax + w.tx * a, w.ay + w.ty * a, w.ax + w.tx * c, w.ay + w.ty * c, z); }
   return Object.assign(out, { bld, box, mesh: M.done(), cut: houses.map((h) => h.world()), walls: new Float32Array(solid), fronts: new Float32Array(fronts), tall: houses.reduce((a, h) => max(a, h.top), 0), verts: houses.map((h) => h.verts), bins: houses.map((h) => h.bin) });
+}
+/** The narrow way between two houses is shut with a plank door, a hand's width behind the fronts. */
+function gates(M, houses) {
+  const E = []; for (const h of houses) if (!h.build) for (const w of h.walls) if (w.kind === 3 && w.L > 1.5) E.push([w, h]);
+  for (const [w, h] of E) for (const [q, o] of E) { if (o === h) continue; const dx = q.ax - w.bx, dy = q.ay - w.by, u = dx * w.tx + dy * w.ty, v = dx * w.ty - dy * w.tx; if (u < 0.25 || u > 1.6 || abs(v) > 0.8 || w.tx * q.tx + w.ty * q.ty < 0.9) continue; const t = min(2.7, h.H * 0.8), i = 0.12, x0 = w.bx - w.ty * i, y0 = w.by + w.tx * i, x1 = q.ax - q.ty * i, y1 = q.ay + q.tx * i; M.wall(x0, y0, x1, y1, 0, t, SLOT.wood, h.row, FAR.keep); M.wall(x1, y1, x0, y0, 0, t, SLOT.wood, h.row, FAR.keep); }
 }
 /** Building site: a green plywood fence of eight feet round the lot. */
 function site(M, h) { for (const w of h.walls) { M.wall(w.ax, w.ay, w.bx, w.by, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); M.wall(w.bx, w.by, w.ax, w.ay, 0, 2.44, SLOT.leaf, h.row, FAR.keep, null, 0); } }
