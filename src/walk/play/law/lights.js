@@ -6,7 +6,9 @@ import { LAMPS } from './bodies.js';
 const TAU = Math.PI * 2, { hypot, cos, sin, min, max, abs, atan2 } = Math, clamp = (x, a, b) => max(a, min(b, x)), wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
 const TONE = [[1, 0.045, 0.03], [0.06, 0.16, 1], [0.9, 0.95, 1], [1, 0.5, 0.06]];
 /** How bright a lamp is right now: the halves take turns with three quick flashes each, the white one joins in now and then. */
-export function blink(t, half) { const u = (t * 1.18) % 1, on = (a) => { const q = (u - a + 1) % 1; return q < 0.40 && (q % 0.135) < 0.075 ? 1 : 0; }; return half === 0 ? on(0) : half === 1 ? on(0.5) : on(0) * ((t * 0.59) % 1 < 0.5 ? 1 : 0) * 0.8; }
+export function blink(t, half) { const u = (t * 1.18) % 1, on = (a) => { const q = (u - a + 1) % 1; return q < 0.40 ? ((q % 0.135) < 0.075 ? 1 : 0.3) : 0; }; return half === 0 ? on(0) : half === 1 ? on(0.5) : on(0) * ((t * 0.59) % 1 < 0.5 ? 1 : 0) * 0.8; }
+/** What the same lamps throw on the street and the walls: such large areas only swell and fade, red and blue in turn, less than three times a second. */
+export const swell = (t, half) => { const u = (((t * 1.18 + half * 0.5) % 1) + 1) % 1; return u < 0.5 ? sin(u * TAU) ** 2 : 0; };
 /** A turn-taking of the lamps that is easier on the eye, for whoever has asked for less motion: slow and never quite dark. */
 export const calmBlink = (t, half) => 0.45 + 0.35 * sin(t * 2.4 + half * 2.1);
 
@@ -47,7 +49,7 @@ export function createLights(G) {
       if (at.on > 0 && heli) { const f = cos(at.h), s = sin(at.h); put(at.x - f * 6.6, at.y - s * 6.6, at.z + 2.2, 3.4, TONE[0], (at.phase % 1.2) < 0.1 ? 5 : 0.4, cam); if (at.lit > 0.05) put(W.uSpot.value.x, W.uSpot.value.y, W.uSpot.value.z, 7, TONE[2], 3.2 * at.lit * night, cam); put(at.x - s * 1.1, at.y + f * 1.1, at.z, 1.2, TONE[0], 1.4, cam); put(at.x + s * 1.1, at.y - f * 1.1, at.z, 1.2, [0.1, 1, 0.25], 1.4, cam); }
       glow.count = n; glow.visible = n > 0; if (n) { glow.instanceMatrix.needsUpdate = true; glow.instanceColor.needsUpdate = true; }
       // the nearest ones light up asphalt and walls
-      const B = W.uBeac.value, K = W.uBeacC.value; for (let i = 0; i < 3; i++) { const q = i < (low ? 1 : 3) ? best[i] : null; if (!q || night < 0.08 || q[0] > 120) { B[i].w = 0; continue; } const c = q[1], L = LAMPS[c.t], a = how(t + c.flash, 0), b = how(t + c.flash, 1), k = (a + b) * night, l = L[a >= b ? 0 : 1], co = cos(c.h), si = sin(c.h); B[i].set(c.x + co * l[0] - si * l[1] * 2.2, c.y + si * l[0] + co * l[1] * 2.2, l[2] + 0.35 + (c.z || 0), k > 0.02 ? 1 : 1e-4); const o = TONE[l[3]], g = 9 * k * clamp(1.4 - q[0] / 90, 0, 1); K[i].set(o[0] * g, o[1] * g, o[2] * g); }
+      const B = W.uBeac.value, K = W.uBeacC.value; for (let i = 0; i < 3; i++) { const q = i < (low ? 1 : 3) ? best[i] : null; if (!q || night < 0.08 || q[0] > 120) { B[i].w = 0; continue; } const c = q[1], L = LAMPS[c.t], wave = slow ? calmBlink : swell, a = wave(t + c.flash, 0), b = wave(t + c.flash, 1), k = (a + b) * night, l = L[a >= b ? 0 : 1], co = cos(c.h), si = sin(c.h); B[i].set(c.x + co * l[0] - si * l[1] * 2.2, c.y + si * l[0] + co * l[1] * 2.2, l[2] + 0.35 + (c.z || 0), k > 0.02 ? 1 : 1e-4); const o = TONE[l[3]], g = 9 * k * clamp(1.4 - q[0] / 90, 0, 1); K[i].set(o[0] * g, o[1] * g, o[2] * g); }
     },
     clear() { glow.count = 0; glow.visible = false; for (const b of W.uBeac.value) b.w = 0; W.uSpot.value.w = 0; at.on = 0; at.lit = 0; if (heli) heli.g.visible = heli.beam.visible = false; },
   };

@@ -106,7 +106,7 @@ export function createRoads({ streets, traffic, rnd = Math.random, now = () => D
   }
   return {
     near, find, extend, lay, way, pose, along, flip, bot, yieldTo, get bots() { return bots; },
-    update(dt) { asked = 0; for (const b of bots.slice()) if (!b.dead && !b.car.off) drive(b, dt); bots = bots.filter((b) => !b.dead && !b.car.off); if (bots.length > 1) bots.push(bots.shift()); /* the next one asks for its way first */ },
+    update(dt) { asked = 0; for (const b of bots.slice()) if (!b.dead && !b.car.off && !b.off) drive(b, dt); bots = bots.filter((b) => !b.dead && !b.car.off); if (bots.length > 1) bots.push(bots.shift()); /* the next one asks for its way first */ },
     clear() { bots = []; for (const [c, k] of calmed) { c.fast = k.fast; c.rush = false; } calmed.clear(); },
   };
 }
