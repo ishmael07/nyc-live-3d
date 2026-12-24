@@ -9,7 +9,7 @@ import { LEVELS, readBuildings } from '../src/walk/homes.js';
 import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
 import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
 import * as THREE from 'three';
-import { cut, strip, squares } from '../src/walk/gfx/split.js';
+import { cut, strip, squares, coarse } from '../src/walk/gfx/split.js';
 
 const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
 const fakeGL = { initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }; // switches the mask on without a screen
@@ -56,4 +56,8 @@ test('cut into squares or strips, a big mesh still draws every triangle that mat
     assert.ok(squares(c, o, c[geo], near, most) >= 1); const x = c[geo].index, got = new Set(); let n = 0; for (const q of c[geo].groups) { n += q.count; for (let i = q.start; i < q.start + q.count; i += 3) got.add(key(i, x)); } assert.ok(c[geo].groups.length <= most); assert.ok(n < g.index.count * 0.6, `draws ${n} of ${g.index.count}`); for (const k of want) assert.ok(got.has(k));
   }
   assert.equal(strip(new THREE.PlaneGeometry(1, 1, 4, 4)), null);
+});
+test('the coarse body for shadows is far lighter and hardly smaller', () => {
+  const g = new THREE.SphereGeometry(0.5, 160, 120), c = coarse(g, 0.05), box = (q) => { const p = q.attributes.position, b = new THREE.Box3(), v = new THREE.Vector3(); for (let i = 0; i < q.index.count; i++) b.expandByPoint(v.fromBufferAttribute(p, q.index.getX(i))); return b; }, a = box(g), b = box(c);
+  assert.ok(c.index.count < g.index.count * 0.2, `${c.index.count} of ${g.index.count}`); assert.equal(c.attributes.position, g.attributes.position); for (const k of ['x', 'y', 'z']) assert.ok(b.max[k] > a.max[k] - 0.05 && b.min[k] < a.min[k] + 0.05); assert.equal(coarse(g, 0.05), c);
 });

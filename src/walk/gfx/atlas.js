@@ -2,7 +2,7 @@
 // Every map draws only what can throw a shadow into it, and the far ones are kept until you have moved.
 import * as THREE from 'three';
 import { W } from '../shade.js';
-import { squares, strip } from './split.js';
+import { squares, strip, coarse } from './split.js';
 
 const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both sides; how far ahead of the eye the middle of each map lies
 const noop = () => {};
@@ -24,12 +24,18 @@ export function createAtlas({ low, scene, city }) {
     const e = RM.elements, X = p.x * e[0] + p.y * e[4] + p.z * e[8], Y = p.x * e[1] + p.y * e[5] + p.z * e[9], q = m.r + r + pad; if (Math.abs(X - m.x) > q || Math.abs(Y - m.y) > q) return false;
     const f = m.finer; if (!f) return true; const k = f.r * 0.89 - r - m.r * m.drift - pad; return Math.abs(X - f.x) > k || Math.abs(Y - f.y) > k;
   };
+  // People and cars have far more triangles than their shadow can show. One new body per frame, so that nothing stops.
+  const CELL = low ? [0.03, 0.1, 0.3, 0, 0.3] : [0.018, 0.05, 0.14, 0.3, 0.3]; let built = -1;
+  function lean(o, g, i, t) {
+    if (o.userData.shadowGeometry) return o.userData.shadowGeometry; const a = g.attributes; if (!g.index || g.index.count < 12000 || !(a.aBone || a.drive) || !(a.position.array instanceof Float32Array) || a.position.itemSize !== 3) return g;
+    const c = (t.lean ||= []); if (c[i]?.of === g) return c[i].geo; if (built === frameNo) return g; built = frameNo; c[i] = { of: g, geo: coarse(g, CELL[i]) }; return c[i].geo;
+  }
   /** Only the pieces of a herd that matter for this map. */
   function part(o, t, i, m, touch = reach) {
-    let s = t.sub[i]; const src = o.instanceMatrix, g0 = o.geometry, g = o.userData.shadowGeometry || g0, pad = m.r * 0.06, X = o.customDepthMaterial ? t.extra : []; let ver = src.version; if (src.version !== t.ver) { t.hot = frameNo - t.when < 3 ? frameNo : t.hot; t.when = frameNo; t.ver = src.version; } for (const k of X) ver += g0.attributes[k].version; if (s && s.v === ver && s.a === src && s.n === o.count && Math.abs(s.x - m.x) < pad && Math.abs(s.y - m.y) < pad && s.d.dot(lz) > 0.99999) return s.mesh;
-    if (!s || s.mesh.instanceMatrix.count < o.count) {
+    let s = t.sub[i]; const src = o.instanceMatrix, g0 = o.geometry, g = lean(o, g0, i, t), pad = m.r * 0.06, X = o.customDepthMaterial ? t.extra : []; let ver = src.version; if (src.version !== t.ver) { t.hot = frameNo - t.when < 3 ? frameNo : t.hot; t.when = frameNo; t.ver = src.version; } for (const k of X) ver += g0.attributes[k].version; if (s && s.v === ver && s.g === g && s.a === src && s.n === o.count && Math.abs(s.x - m.x) < pad && Math.abs(s.y - m.y) < pad && s.d.dot(lz) > 0.99999) return s.mesh;
+    if (!s || s.mesh.instanceMatrix.count < o.count || s.g !== g) {
       s?.mesh.dispose(); let geo = g; if (X.length) { geo = new THREE.BufferGeometry(); geo.setIndex(g.index); for (const k in g0.attributes) { const a = X.includes(k) ? g0.attributes[k] : g.attributes[k] || g0.attributes[k]; geo.setAttribute(k, X.includes(k) ? new THREE.InstancedBufferAttribute(new a.array.constructor(src.count * a.itemSize), a.itemSize, a.normalized).setUsage(THREE.DynamicDrawUsage) : a); } }
-      const mesh = new THREE.InstancedMesh(geo, plain, src.count); mesh.frustumCulled = false; mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s = t.sub[i] = { mesh, d: new THREE.Vector3() };
+      const mesh = new THREE.InstancedMesh(geo, plain, src.count); mesh.frustumCulled = false; mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s = t.sub[i] = { mesh, g, d: new THREE.Vector3() };
     }
     if (!g.boundingSphere) g.computeBoundingSphere(); const A = src.array, B = s.mesh.instanceMatrix.array, e = o.matrixWorld.elements, flat = e[0] === 1 && e[5] === 1 && e[10] === 1 && e[1] === 0 && !e[12] && !e[13] && !e[14], more = X.length ? 0.5 : 0; let n = 0;
     for (let k = 0; k < o.count; k++) { const q = k * 16; M.fromArray(A, q); if (!flat) M.premultiply(o.matrixWorld); S.copy(g.boundingSphere).applyMatrix4(M); if (!(S.radius > 0) || !touch(S.center, S.radius + more, m, pad)) continue; for (let j = 0; j < 16; j++) B[n * 16 + j] = A[q + j]; for (const x of X) { const a = g0.attributes[x], b = s.mesh.geometry.attributes[x], z = a.itemSize; for (let j = 0; j < z; j++) b.array[n * z + j] = a.array[k * z + j]; } n++; }
