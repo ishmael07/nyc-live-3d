@@ -35,7 +35,7 @@ void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.
 /** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night). */
 export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen; ${IGN} ${OCT} ${GLSL_SKY}
 float dz(vec4 c){ return c.b; }
-void main(){ vec4 c=texture2D(tC,vUv); float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ gl_FragColor=vec4(c.rgb,1.); return; } float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=c.rgb;
+void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ gl_FragColor=vec4(c.rgb,1.); return; } float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=c.rgb;
 #ifdef AO
   vec2 ac=vec2(1.); { vec2 hs=uS.xy, f=vUv/hs-.5, i=floor(f); f-=i; float ws=1e-4; ac=vec2(0.); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); vec4 s=texelFetch(tA,ivec2(i+o),0); float w=b.x*b.y*max(1e-3,1.-abs(dz(s)-z)/(.08+z*.03)); ac+=s.rg*w; ws+=w; } ac=mix(vec2(1.),ac/ws,smoothstep(.02,.4,ws)); } // a twig that the small picture missed is taken as free, else it would flicker between its own corners and those of the wall behind
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
@@ -47,7 +47,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float d=texture2D(tDepth,vUv).r; vec2 q=v
 #endif
 #endif
   if(uFog.z>.5){ float L=length(D)*z, t=max(0.,(L-uFog.x)*uFog.y); vec3 v=normalize(D); col=mix(col,skyAt(normalize(vec3(v.xy,max(v.z,.02)+.02))),1.-exp(-t*sqrt(t)-t*.35)); }
-  gl_FragColor=vec4(col,1.); }`;
+  gl_FragColor=vec4(col,1.+leaf); }`;
 export const DOWN = `varying vec2 vUv; uniform sampler2D t; uniform vec2 uPx; uniform float uFirst; ${DEC} vec3 g(vec2 o){ vec3 c=texture2D(t,vUv+o*uPx).rgb; return uFirst>.5?min(dec(c),vec3(60.)):c; } void main(){ vec3 o=(g(vec2(-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+g(vec2(1.))+g(vec2(0.))*2.)/6.; gl_FragColor=vec4(o,1.); }`;
 export const UP = `varying vec2 vUv; uniform sampler2D t; uniform vec2 uPx; uniform float uK; void main(){ vec3 s=texture2D(t,vUv).rgb*4.; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?-1.:1.,i==0||i==2?-1.:1.); s+=texture2D(t,vUv+o*uPx).rgb*2.; } s+=texture2D(t,vUv+vec2(1.6,0.)*uPx).rgb+texture2D(t,vUv-vec2(1.6,0.)*uPx).rgb+texture2D(t,vUv+vec2(0.,1.6)*uPx).rgb+texture2D(t,vUv-vec2(0.,1.6)*uPx).rgb; gl_FragColor=vec4(s/16.*uK,uK); }`;
 /** The eye: how bright the picture is, mostly its lower middle; what is far brighter or darker than the rest counts only a little. uK: speed (1 = at once), goal, smallest and largest opening. r = opening, g = brightness (log2). */
