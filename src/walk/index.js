@@ -33,7 +33,7 @@ export async function createWalk(app) {
   const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
   let settling = null;
-  const outdoors = { height: streets.height, collide: (q, r) => { const own = walk.solids?.near(q.x, q.y); return streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); }, clear: streets.clear, room: 0, top: null }; let ins = null;
+  const outdoors = { height: streets.height, collide: (q, r) => { walk.people?.bump(q, r); const own = walk.solids?.near(q[0], q[1]); return streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); }, clear: streets.clear, room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {

@@ -9,6 +9,15 @@ const curve = (P, n) => new THREE.CatmullRomCurve3(P.map((p) => new THREE.Vector
 const ring = (k, z, r, t, n) => { const P = []; for (let i = 0; i <= n; i++) P.push([Math.cos((i / n) * TAU) * r, Math.sin((i / n) * TAU) * r, z]); return k.tube(P, t, 4); };
 const slats = (k, y0, y1, x, z, w, n, c) => { k.set(...c); for (let i = 0; i < n; i++) box(k, x + (i - (n - 1) / 2) * (w / n), (y0 + y1) / 2, z, (w / n) * 0.72, y1 - y0, 0.035); };
 
+/** One tied rubbish sack: heavy at the bottom, pleats running up to the knot, a limp tuft on top. lean = how far the top hangs over toward `dir`. */
+function sack(k, x, y, z, r, lean, dir, seed, seg, rings) {
+  const at = (u, a) => { // u 0 bottom .. 1 end of the tuft
+    const neck = 0.86, t = Math.min(1, u / neck), body = u < 0.09 ? 0.72 + (u / 0.09) * 0.2 : Math.pow(Math.max(0, 1 - Math.pow((t - 0.3) / 0.72, 2)), 0.62) * 1.02, up = u > neck ? (u - neck) / (1 - neck) : 0, ro = r * (u > neck ? 0.1 + 0.34 * up : Math.max(0.1, body)), pl = Math.min(1, Math.max(0, (t - 0.45) / 0.4));
+    const lump = 0.075 * Math.sin(a * 2 + seed) * Math.sin(t * 4 + seed * 2) + 0.055 * Math.sin(a * 3 - seed * 1.7 + t * 5) + 0.035 * Math.sin(a * 5 + seed * 3.1 - t * 9), pleat = (0.10 * pl + 0.22 * up) * Math.sin(a * 9 + 2.2 * Math.sin(a * 2 + seed)) + 0.02 * pl * Math.sin(a * 17 + seed), R2 = ro * (1 + lump * (1 - 0.6 * pl) + pleat), h = r * (u < 0.09 ? u * 0.5 : 0.045 + 1.34 * Math.pow((t - 0.105) / 0.895, 0.92)) + up * r * 0.42, d = lean * r * t * t + up * lean * r * 0.9;
+    return [x + Math.cos(a) * R2 + Math.cos(dir) * d, y + Math.sin(a) * R2 + Math.sin(dir) * d, z + h - up * up * r * 0.16]; };
+  const b = k.p.length / 3, e = 0.012; for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const u = Math.min(1, Math.pow(i / rings, 0.92)), a = (j / seg) * TAU, p = at(u, a), q = at(Math.min(1, u + e), a), o = at(Math.max(0, u - e), a), s = at(u, a + 0.05), w = at(u, a - 0.05), ux = s[0] - w[0], uy = s[1] - w[1], uz = s[2] - w[2], vx = q[0] - o[0], vy = q[1] - o[1], vz = q[2] - o[2]; k.vert(...p, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const q = b + i * (seg + 1) + j; k.i.push(q, q + 1, q + seg + 2, q, q + seg + 2, q + seg + 1); }
+}
 export const FURN = {
   /** The usual lamp: 30 ft octagonal steel pole, 8 ft arm, flat LED head. */
   cobra(l) {
@@ -84,6 +93,13 @@ export const FURN = {
   bench(l) { const k = K(), S = [0x9ea3a5, 0.3, 0.85]; for (const y of [-1, 0, 1]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0, y * 0.98, 0, 0.42, 0.05, 0.04); box(k, 0.12, y * 0.98, 0.04, 0.05, 0.05, 0.4); box(k, -0.14, y * 0.98, 0.04, 0.05, 0.05, 0.82); } slats(k, -1.05, 1.05, 0, 0.42, 0.44, pick(l, 8, 4, 1), S); if (l < 2) for (let i = 0; i < pick(l, 5, 3); i++) { k.set(...S); box(k, -0.2 - i * 0.012, 0, 0.52 + i * pick(l, 0.075, 0.13), 0.02, 2.1, pick(l, 0.055, 0.1)); } else { k.set(...S); box(k, -0.22, 0, 0.5, 0.02, 2.1, 0.36); } if (!l) for (const y of [-0.35, 0.35]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0.02, y, 0.46, 0.4, 0.03, 0.16); } return k.done(); },
   /** The same without a back. */
   benchlow(l) { const k = K(); for (const y of [-1, 0, 1]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0, y * 0.98, 0, 0.42, 0.05, 0.04); for (const x of [-0.13, 0.13]) box(k, x, y * 0.98, 0.04, 0.05, 0.05, 0.38); } slats(k, -1.05, 1.05, 0, 0.42, 0.44, pick(l, 8, 4, 1), [0x9ea3a5, 0.3, 0.85]); return k.done(); },
+  /** Refuse put out in the evening: tied sacks leaning on each other, and for `paper` a bundle of flattened boxes with twine. */
+  refuse(l, paper) {
+    const k = K(), seg = pick(l, 20, 11, 6), rings = pick(l, 15, 9, 5), BLACK = [0x101114, 0.24, 0], GREY = [0x3a4045, 0.2, 0];
+    const L = paper ? [[0.05, -0.55, 0, 0.37, 0.3, 2.2], [-0.08, -1.2, 0, 0.33, -0.2, -1.4], [0.0, -0.9, 0.4, 0.3, 0.35, 0.4]] : [[0.02, -0.86, 0, 0.4, 0.25, -1.2], [0.1, -0.02, 0, 0.42, 0.2, 0.4], [-0.02, 0.8, 0, 0.38, 0.3, 1.5], [-0.5, 0.36, 0, 0.35, 0.35, 2.9], [0.03, 0.4, 0.44, 0.35, 0.4, 2], [0.04, -0.45, 0.45, 0.33, 0.35, -0.6]];
+    L.forEach(([x, y, z, r, lean, dir], q) => sack(k.set(...(q % 5 === 3 ? GREY : BLACK)), x, y, z, r, lean, dir, q * 7.3 + (paper ? 31 : 0), seg, rings));
+    if (paper) { let q = 9; const R = () => (q = (q * 16807) % 2147483647) / 2147483647, n = pick(l, 11, 5, 1), h = 0.46 / n; for (let i = 0; i < n; i++) { const w = 0.62 + R() * 0.2, d = 0.86 + R() * 0.3, x = (R() - 0.5) * 0.06, y = 0.42 + (R() - 0.5) * 0.08; k.set([0x9b7a52, 0x8a6a45, 0xa88860, 0x7e6243][Math.floor(R() * 4)], 0.92).at(x, y, i * h, (R() - 0.5) * 0.16).box(-w / 2, -d / 2, 0, w / 2, d / 2, h * 0.86); } k.at(); if (l < 2) { k.set(0xe8e4d8, 0.8); box(k, 0, 0.42, 0, 0.86, 0.012, 0.475); box(k, 0, 0.42, 0, 0.012, 1.16, 0.475); } } return k.done();
+  },
   /** Fire alarm box: the red iron pillar. old = with the pull handle under a little roof, otherwise two call buttons. */
   alarm(l, old) {
     const k = K().set(0xa31a17, 0.42, 0.15), n = pick(l, 8, 8, 4); k.turn([[0.2, 0], [0.2, 0.1], [0.15, 0.13], [0.11, 0.2], [0.085, 0.34], [0.07, 0.95], [0.12, 1.02], [0.12, 1.06]], n); if (l < 2) k.turn([[0.11, 0.33], [0.115, 0.37], [0.085, 0.4]], n);

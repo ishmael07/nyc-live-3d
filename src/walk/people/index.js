@@ -7,15 +7,16 @@ import { crowd, colours, YOU } from './cast.js';
 import { createWalkers } from './walkers.js';
 import { createRiders } from './riders.js';
 import { createMotion } from './motion.js';
+import { createScenes } from './scenes.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 export { YOU };
 // ---------------------------------------------------------------- the table of motions for the crowd: every row is one pose of all bones
 const GAIT = 32, REST = 60, T = {}, KINDS = [
   ['walk', GAIT, (p, P) => R.gait('walk', p, P)], ['stroll', GAIT, (p, P) => R.gait('walk', p, P, { sway: 1.45, arm: 2, size: 0.94 })], ['text', GAIT, (p, P) => R.phone(R.gait('walk', p, P, { size: 0.84 }))], ['pocket', GAIT, (p, P) => R.pockets(R.gait('walk', p, P, { size: 0.92 }))], ['bag', GAIT, (p, P) => R.bag(R.gait('walk', p, P, { sway: 1.35 }))], ['run', GAIT, (p, P) => R.gait('run', p, P)],
-  ['stand', REST, (p, P) => R.still(p * 30, P)], ['read', REST, (p, P) => R.phone(R.still(p * 30, P, { look: 2 }))], ['cold', REST, (p, P) => R.pockets(R.still(p * 30, P, { look: 24 }))], ['hold', REST, (p, P) => R.hold(R.still(p * 30, P, { lean: 0.5 }))], ['sit', REST, (p, P) => R.sit(p * 30, P)], ['sitread', REST, (p, P) => { R.sit(p * 30, P); return R.phone(P); }],
+  ['stand', REST, (p, P) => R.still(p * 30, P)], ['read', REST, (p, P) => R.phone(R.still(p * 30, P, { look: 2 }))], ['cold', REST, (p, P) => R.pockets(R.still(p * 30, P, { look: 24 }))], ['hold', REST, (p, P) => R.hold(R.still(p * 30, P, { lean: 0.5 }))], ['sit', REST, (p, P) => R.sit(p * 30, P)], ['talk', REST, (p, P) => R.talk(R.still(p * 30, P, { look: 3 }), p * 30)], ['listen', REST, (p, P) => R.listen(R.still(p * 30, P, { look: 3 }), p * 30)], ['work', REST, (p, P) => R.work(R.still(p * 30, P, { look: 0, lean: 0.4 }), p * 30)], ['sitread', REST, (p, P) => { R.sit(p * 30, P); return R.phone(P); }],
 ];
-let rows = 0; for (const [k, n] of KINDS) { T[k] = { at: rows, n }; rows += n; }
+let rows = 0; for (const [k, n] of KINDS) { T[k] = { at: rows, n, sit: k.startsWith('sit') }; rows += n; }
 const SIT = 0.46; // how far the hips come down on a seat
 const LIVE = 16, ROW = WIDTH * 4; // the last rows belong to the people closest to you, who are worked out anew in every frame
 function bake() { const d = new Float32Array((rows + LIVE) * ROW), P = R.pose(); for (const [k, n, f] of KINDS) for (let i = 0; i < n; i++) { f(i / n, P); R.solve(P, d, (T[k].at + i) * WIDTH * 4, true); } return boneTexture(rows + LIVE, d); }
@@ -47,7 +48,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
   (async () => { await dress(prefs.me); for (let q = LOD.length - 1; q >= 0; q--) for (let i = 0; i < LOOKS.length; i++) { const g = crowdOf(geometry(await build(LOOKS[i], LOD[q][0])), CAP[q]); g.instanceCount = 0; const o = new THREE.InstancedMesh(g, mats.mat, CAP[q]); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.customDepthMaterial = mats.depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; group.add(o); sets[i][q] = o; ready++; } })();
   /** A new person: what they look like is fixed, where they are and what they do changes. */
   const make = (s = rnd()) => { const r = rng(Math.floor(s * 2e9) + 11); r(); const look = Math.floor(r() * LOOKS.length), L = LOOKS[look], h = (L.female ? 0.90 : 0.965) + r() * 0.09; return { look, set: look * SETS + Math.floor(r() * SETS), h, wide: 0.97 + r() * 0.07, ph: r(), move: 'stand', x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, r: r(), female: !!L.female, style: L.bag === 'tote' ? 'bag' : r() < 0.16 ? 'text' : r() < 0.3 && L.top !== 'tee' ? 'pocket' : L.female ? 'stroll' : 'walk' }; };
-  const walkers = createWalkers({ streets, me, make, traffic, low, env }) , riders = createRiders({ make, me, low, tunnel, vehicles, inside, moves: T }), cnt = LOOKS.map(() => LOD.map(() => 0)), FR = new THREE.Frustum(), VP = new THREE.Matrix4(), SP = new THREE.Sphere(), E = new THREE.Euler(0, 0, 0, 'ZYX');
+  const walkers = createWalkers({ streets, me, make, traffic, low, env }), scenes = createScenes({ streets, me, make, low, hours: walkers.hours, env }), riders = createRiders({ make, me, low, tunnel, vehicles, inside, moves: T }), cnt = LOOKS.map(() => LOD.map(() => 0)), FR = new THREE.Frustum(), VP = new THREE.Matrix4(), SP = new THREE.Sphere(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   /** People in the lens, or right between the camera and the player, step out of the picture within a sixth of a second and come back the same way. Nobody stays half see-through. */
   const blocks = (p) => { const c = last.camera.position, dx = me.x - c.x, dy = me.y - c.y, L = Math.hypot(dx, dy), ax = p.x - c.x, ay = p.y - c.y, d = Math.hypot(ax, ay), k = p.hid ? 1.18 : 1; if (Math.abs(p.z - me.z) > 1.5) return false; if (d < 0.78 * k) return true; if (me.first || L < 1) return false; const t = (ax * dx + ay * dy) / L, side = Math.abs(ax * dy - ay * dx) / L; return t > -0.2 && t < Math.min(L - 0.7, 1.9 * k) && side < (0.24 + 0.16 * t) * k; };
   const inWay = (p, dt) => { p.hid = blocks(p); const g = p.gone || 0; return (p.gone = p.hid ? Math.min(1, g + dt * 6) : Math.max(0, g - dt * 6)); };
@@ -65,14 +66,16 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
   }
   let last = null, still = false;
   const api = {
-    group, walkers, riders, make, moves: T, SIT, dress, YOU, get ready() { return ready; }, own,
+    group, walkers, riders, scenes, make, moves: T, SIT, dress, YOU, get ready() { return ready; }, own,
     update(ctx, inside) {
-      last = ctx; still = inside; pose(ctx.dt); if (!inside) walkers.update(ctx); riders.update(ctx.dt); },
+      last = ctx; still = inside; pose(ctx.dt); if (!inside) { scenes.update(ctx); walkers.still = scenes.list; walkers.update(ctx); } riders.update(ctx.dt); },
+    /** You do not walk through people: both give way, who stands or sits stays put. q = [x, y] of the player, changed in place. */
+    bump(q, r) { for (const [L, own] of [[walkers.list, 0.45], [scenes.list, 0]]) for (const p of L) { const dx = q[0] - p.x, dy = q[1] - p.y; if (Math.abs(dx) > 0.7 || Math.abs(dy) > 0.7 || p.fixed || Math.abs(me.z - p.z) > 1) continue; const d = Math.hypot(dx, dy) || 0.01, over = r + 0.2 - d; if (over <= 0) continue; q[0] += (dx / d) * over * (1 - own); q[1] += (dy / d) * over * (1 - own); if (own) { p.x -= (dx / d) * over * own; p.y -= (dy / d) * over * own; } } },
     /** Fills the crowd's instances; called when everything that moves has been placed. */
     place() {
       if (!last) return; const ctx = last, inside = still, dt = ctx.dt; for (const c of cnt) c.fill(0); VP.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse); FR.setFromProjectionMatrix(VP); const e = ctx.eye;
       const draw = (p) => { const d = Math.hypot(p.x - e.x, p.y - e.y); if (d > (low ? 90 : 150) || (d < 0.5 && !me.selfie)) return; SP.center.set(p.x, p.y, p.z + 0.9); SP.radius = d < 14 ? 3.5 : 1.3; if (FR.intersectsSphere(SP)) { if (d < REACH && !p.f && !p.pitch) near.push([d, p]); else put(p, dt, d); } else { p.live = null; const t = T[p.move]; if (t.n === GAIT) p.ph = (p.ph + (p.speed * dt) / (strideW * p.h)) % 1; } };
-      if (!inside) for (const p of walkers.list) { p.street = true; draw(p); } for (const p of riders.gather()) draw(p);
+      if (!inside) for (const p of walkers.list) { p.street = true; draw(p); } if (!inside) for (const p of scenes.list) draw(p); for (const p of riders.gather()) draw(p);
       near.sort((a, b) => a[0] - b[0]); near.forEach(([d, p], i) => put(p, dt, d, i < MAX ? i : -1)); liveRows = Math.min(MAX, near.length); near.length = 0; if (liveRows) { if (sent) for (let i = 0; i < liveRows; i++) moves.addUpdateRange((rows + i) * ROW, ROW); moves.needsUpdate = true; }
       sets.forEach((s, i) => s.forEach((o, q) => { if (!o) return; const n = cnt[i][q]; o.count = n; o.geometry.instanceCount = n; o.visible = n > 0; if (!n) return; o.instanceMatrix.needsUpdate = true; o.geometry.attributes.aAnim.needsUpdate = o.geometry.attributes.aBody.needsUpdate = true; }));
     },
