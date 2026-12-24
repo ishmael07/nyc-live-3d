@@ -35,8 +35,8 @@ vec4 mirrorRow(vec3 w, vec3 R, vec3 N, vec3 T, float rn, float d, float tall, fl
   float ps=px*sl, x=s-c*l, m=floor(l/(r3>.7?1.6:2.4)), bw=l/m, fh=3.3+.6*r2, gl=step(.72,r3)*step(24.,tall), fx=fract(x/bw), fy=fract(h.z/fh), aw=ps/bw, ah=px/fh; // brick, stone or, among towers, glass
   float win=mix(bx(fx,.27,.73,min(aw,1.))*bx(fy,.24,.78,min(ah,1.)),bx(fx,.05,.95,min(aw,1.))*bx(fy,.30,.97,min(ah,1.)),gl), far=smoothstep(.5,1.2,max(aw,ah)); win=mix(win,mix(.25,.62,gl),far)*step(3.6,h.z);
   vec3 a=mix(vec3(.21,.105,.075),vec3(.37,.31,.24),smoothstep(.3,.7,r2)); a=mix(a,mix(vec3(.13,.07,.05),vec3(.30,.29,.28),step(.5,r2)),step(.78,r)); a=mix(a,vec3(.10,.105,.11),gl); a*=1.-.22*step(.0,.05-abs(top-.9-h.z)); a*=.88+.24*r3;
-  float nl=max(dot(-N,uSunV),0.); vec3 L=E+uSunE*nl*.75*smoothstep(-5.,5.,h.z-(H*.72-d*uSunV.z/max(nl,.06))); vec2 id=vec2(floor(x/bw)+c*31.,floor(h.z/fh)); float on=mix(step(hash2(id+key),.32),.32,far)*night;
-  vec3 col=mix(a*L,mix(vec3(.05),vec3(.17,.20,.235),gl)*E*1.6+on*vec3(1.,.70,.38)*.75,win)*.3183; return vec4(col,cov); }
+  float nl=max(dot(-N,uSunV),0.); vec3 L=E+uSunE*nl*.75*smoothstep(-5.,5.,h.z-(H*.72-d*uSunV.z/max(nl,.06))); vec2 id=vec2(floor(x/bw)+c*31.,floor(h.z/fh)); float hw=hash2(id+key), on=mix(step(hw,.30)*(.25+hw*hw*9.),.16,far)*night;
+  vec3 col=mix(a*L,mix(vec3(.05),vec3(.17,.20,.235),gl)*E*1.6+on*mix(vec3(1.,.66,.34),vec3(.95,.9,.8),step(.6,r3))*.6,win)*.3183; return vec4(col,cov); }
 /** What the pane at w, facing N, mirrors along R. H = height of its house: tall houses stand among tall ones. made = how sure it is that houses stand there at all. */
 vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){
   vec3 c=mirrorSky(w,R); if(uUnder>.5||made<=0.) return c; vec3 T=vec3(-N.y,N.x,0.), E=volE(w,-N)*.8; float rn=max(dot(R,N),.03);
