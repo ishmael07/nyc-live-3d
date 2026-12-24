@@ -1,0 +1,49 @@
+// The old city has to fold away exactly where the new buildings stand.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { open, readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+import { PMTiles } from 'pmtiles';
+import { OX, OY, MERC_PER_M } from '../src/geo.js';
+import { LEVELS, readBuildings } from '../src/walk/homes.js';
+import { inner, Mesh, addBuilding } from '../src/city/mesh.js';
+import { CUT, initCut, setCut, clearCut, flushCut, folded } from '../src/walk/gfx/cut.js';
+
+const DIR = new URL('../public/data/map/', import.meta.url), FIX = new URL('./fixtures/', import.meta.url), files = {};
+const fakeGL = { initTexture() {}, getContext: () => null, properties: { get: () => ({}) }, resetState() {} }; // switches the mask on without a screen
+async function source(name) { return (files[name] ||= await (async () => { const h = await open(new URL(name, DIR)); return new PMTiles({ getKey: () => name, async getBytes(o, l) { const b = Buffer.alloc(l); await h.read(b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + l) }; } }); })()); }
+/** All parts of the old city whose inner point lies in a box, from its three levels. */
+async function old(x0, y0, x1, y1) {
+  const out = []; for (const L of LEVELS) { const n = 2 ** L.z, s = 1 / n / MERC_PER_M, X = (v) => Math.floor((OX + v * MERC_PER_M) * n), Y = (v) => Math.floor((OY - v * MERC_PER_M) * n);
+    for (let a = X(x0); a <= X(x1); a++) for (let b = Y(y1); b <= Y(y0); b++) { const t = await (await source(L.file)).getZxy(L.z, a, b); if (!t) continue; let d = new Uint8Array(t.data); if (d[0] === 31 && d[1] === 139) d = new Uint8Array(gunzipSync(d));
+      const cx = (a / n - OX) / MERC_PER_M, cy = (OY - b / n) / MERC_PER_M, unit = s / L.extent; for (const o of readBuildings(d, { x0: cx, y0: cy, size: s, extent: L.extent }).list) { const p = inner(o.rings), mx = cx + s / 2, my = cy - s / 2, q = [mx + Math.round((p[0] - mx) / unit) * unit, my + Math.round((p[1] - my) / unit) * unit]; if (q[0] >= x0 && q[0] < x1 && q[1] >= y0 && q[1] < y1) out.push({ ...o, p: q }); } } } return out;
+}
+/** Outlines and flags of a solids tile (plan 3.2, blocks 0-22). */
+async function solids(k) {
+  const d = new Uint8Array(await readFile(new URL(`solids-${k}.bin`, FIX))), j = JSON.parse(await readFile(new URL(`solids-${k}.json`, FIX), 'utf8')), raw = d[0] === 31 && d[1] === 139 ? new Uint8Array(gunzipSync(d)) : d; let p = 0; const B = [];
+  while (p < raw.length && B.length < 23) { let l = 0, s = 0, b; do { b = raw[p++]; l |= (b & 127) << s; s += 7; } while (b & 128); B.push(raw.subarray(p, p + l)); p += l; }
+  const nums = (a, z) => { const o = []; let i = 0, t = 0; while (i < a.length) { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); r >>>= 0; o.push(z ? (t += (r >>> 1) ^ -(r & 1)) : r); } return o; };
+  const n = nums(B[0])[1], nr = nums(B[19]), rl = nums(B[20]), X = nums(B[21], 1), Y = nums(B[22], 1), U = j.size / 32768, list = []; let r = 0, v = 0;
+  for (let i = 0; i < n; i++) { const rings = []; for (let q = 0; q < nr[i]; q++) { const a = new Float32Array(rl[r++] * 2); for (let e = 0; e < a.length; e += 2, v++) { a[e] = j.x0 + X[v] * U; a[e + 1] = j.y0 + Y[v] * U; } rings.push(a); } list.push({ rings, keep: !!(B[16][i] & 64) }); }
+  return { ...j, list };
+}
+const within = (R, x, y) => { let c = false; for (const r of R) for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) if (r[i * 2 + 1] > y !== r[j * 2 + 1] > y && x < ((r[j * 2] - r[i * 2]) * (y - r[i * 2 + 1])) / (r[j * 2 + 1] - r[i * 2 + 1]) + r[i * 2]) c = !c; return c; };
+
+for (const [k, box] of [['v', [-2024, -1280, -1350, -612]], ['m', [-843, 1336, 0, 2227]]]) for (const cell of [1, 2]) test(`old parts fold where a new building stands: ${k}, ${cell} m cells`, async () => {
+  const S = await solids(k), O = await old(...box), drawn = S.list.filter((b) => !b.keep), kept = S.list.filter((b) => b.keep), find = (L, p) => L.some((b) => within(b.rings, ...p)); initCut({ cell }); CUT.uCutP.value.set((box[0] + box[2]) / 2, (box[1] + box[3]) / 2); setCut('t', drawn.map((b) => b.rings)); flushCut(fakeGL);
+  let on = 0, hit = 0, off = 0, wrong = 0, away = 0; for (const o of O) { if (find(drawn, o.p)) { on++; if (folded(...o.p)) hit++; } else if (find(kept, o.p)) { if (folded(...o.p)) wrong++; } else { off++; if (folded(...o.p)) away++; } }
+  console.log(`  ${k} ${cell} m: ${O.length} old parts, ${on} on a new building, ${hit} fold; ${off} on none, ${away} of them fold; kept buildings hit: ${wrong}`);
+  assert.ok(on > 300); assert.ok(hit / on >= 0.995, `${hit} of ${on}`); assert.ok(wrong <= on * 0.003, `${wrong} kept buildings folded`);
+  CUT.uCutP.value.x += 2048; assert.equal(O.filter((o) => folded(...o.p)).length, 0, 'nothing folds far from the player'); CUT.uCutP.value.x -= 2048;
+  clearCut(); assert.equal(O.filter((o) => folded(...o.p)).length, 0, 'the map view shows everything'); flushCut(fakeGL); assert.equal(O.filter((o) => find(drawn, o.p) && folded(...o.p)).length, hit, 'back again on the second visit');
+  setCut('t', null); assert.equal(O.filter((o) => folded(...o.p)).length, 0, 'given back');
+});
+test('cells shared by two keys stay until both are gone', () => {
+  initCut({ cell: 1 }); CUT.uCutP.value.set(0, 0); flushCut(fakeGL); const sq = (x) => [[Float32Array.from([x, 0, x + 10, 0, x + 10, 10, x, 10])]]; setCut('a', sq(0)); setCut('b', sq(5)); assert.ok(folded(7.5, 5) && folded(2, 5) && folded(12, 5));
+  setCut('a', null); assert.ok(folded(7.5, 5) && !folded(2, 5)); setCut('b', sq(20)); assert.ok(!folded(7.5, 5) && folded(25, 5)); setCut('b', null); assert.ok(!folded(25, 5));
+});
+test('every corner of a part carries the same point, landmarks carry none', () => {
+  const M = new Mesh(0.05), R = [[-20, -20, 20, -20, 20, -10, -10, -10, -10, 20, -20, 20]], p = inner(R); assert.ok(within(R, ...p)); M.ox = Math.round(p[0] / 0.05); M.oy = Math.round(p[1] / 0.05);
+  addBuilding(M, { rings: R, base: 0, top: 30, style: 2, flags: 0, shape: 0, rh: 0, dir: 0, wall: [90, 80, 70], roof: [60, 60, 60], bits: null, low: false }); const g = M.finish(); assert.equal(g.own.length, g.n * 2); for (let i = 0; i < g.n; i++) assert.deepEqual([g.own[i * 2], g.own[i * 2 + 1]], [M.ox, M.oy]);
+  const L = new Mesh(0.05); L.box(0, 0, 4, 4, 0, 0, 9, [1, 2, 3]); assert.ok(L.finish().own.every((v) => v === -32768));
+});
