@@ -34,13 +34,13 @@ void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.
     if(e>0.&&e<st*3.+d*.05&&d<1e4){ float a=last,b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 w=P+R*m; vec2 y=w.xy/(uK.zw*-w.z)*.5+.5; if(-w.z>textureLod(t,y,0.).r) b=m; else a=m; } vec3 w=P+R*b; c=w.xy/(uK.zw*-w.z)*.5+.5; vec2 m=smoothstep(0.,.08,min(c,1.-c)); gl_FragColor=vec4(min(texture2D(tC,c).rgb,vec3(9.)),m.x*m.y*smoothstep(.42,.25,g.b)*(1.-float(i)/float(SS)*.5)); return; }
     last=l; st*=1.22; l+=st; } }`;
 /** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night; the dull street around them is mirrored as it is, or wet asphalt turns milky). */
-export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen; ${IGN} ${OCT} ${GLSL_SKY}
+export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uSheen, uDark; ${IGN} ${OCT} ${GLSL_SKY}
 float dz(vec4 c){ return c.b; }
 void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ gl_FragColor=vec4(c.rgb,1.); return; } float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=min(c.rgb,vec3(4e3));
 #ifdef AO
   vec2 ac=vec2(1.); { vec2 hs=uS.xy, f=vUv/hs-.5, i=floor(f); f-=i; float ws=1e-4; ac=vec2(0.); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); vec4 s=texelFetch(tA,ivec2(i+o),0); float w=b.x*b.y*max(1e-3,1.-abs(dz(s)-z)/(.08+z*.03)); ac+=s.rg*w; ws+=w; } ac=mix(vec2(1.),ac/ws,smoothstep(.02,.4,ws)); } // a twig that the small picture missed is taken as free, else it would flicker between its own corners and those of the wall behind
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
-  col*=ind*a3+(1.-ind)*ac.y;
+  col*=ind*a3+(1.-ind)*min(ac.y,mix(1.,ao,.6*uDark)); // after dark the direct light comes from wide screens and many lamps: under a shoe or a car little of it is left
 #ifdef MIRROR
   if(uFog.w>0.){ vec4 g=texture2D(tG,vUv); if(g.a>.025&&g.b<.42){ vec2 ts=1./vec2(textureSize(tS,0)); vec4 s=vec4(0.); float sw=0., ja=ign(gl_FragCoord.xy,uS.z)*6.2831, rr=mix(.4,3.2,smoothstep(.03,.36,g.b)), cv=0.;
     for(int k=0;k<8;k++){ float an=ja+float(k)*2.39996; vec4 v=texture2D(tS,vUv+vec2(cos(an),sin(an)*1.5)*sqrt((float(k)+.5)/8.)*ts*rr); float w=v.a/(1.+max(v.r,max(v.g,v.b))*uFog.w); s.rgb+=v.rgb*w; sw+=w; cv+=v.a; } // one hot point must not make a pattern: what is very bright counts less
@@ -71,6 +71,7 @@ void main(){ vec3 e=texture2D(t,vUv).rgb, a=texture2D(t,vUv+vec2(uPx.x,0.)).rgb,
   // a white sky must not lay a veil over the street: the glow is capped
   x=mix(x,min(texture2D(tB,vUv).rgb,vec3(uD.z/max(ex.r,1e-3))),uP.x); x*=ex.r*exp2(-uQ.x*clamp(ll-ex.g,-2.5,uQ.w)); x*=uWB; vec2 q=vUv-.5; x*=1.-uP.w*dot(q,q);
   float top=max(x.r,max(x.g,x.b)); if(top>.5) x*=(.5+log(1.+(top-.5)*1.25)/1.25)/top; // sunny walls keep their colour and their joints
+  if(top>1.) x=mix(x,vec3(max(x.r,max(x.g,x.b))),.85-.85/(1.+(top-1.)*.2)); // what is far too bright for the film turns white, as the sky beside a low sun does, instead of burning yellow
   x=curve(x); float l=dot(x,vec3(.2126,.7152,.0722)); 
   float hi=max(x.r,max(x.g,x.b)), lo=min(x.r,min(x.g,x.b)), sa=(hi-lo)/max(hi,1e-4), hu=(x.g-lo)/max(hi-lo,1e-4), skin=step(hi,x.r)*step(x.b,lo)*smoothstep(.12,.3,hu)*(1.-smoothstep(.5,.7,hu))*smoothstep(.2,.4,sa);
   x=max(mix(vec3(l),x,1.+(uQ.y-1.)*(1.-.65*sa)*(1.-.6*skin)),0.); // dull colours gain most, faces and what is strong already little
