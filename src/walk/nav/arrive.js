@@ -9,11 +9,11 @@ export const offline = () => globalThis.navigator?.onLine === false;
 
 export function createArrival({ me, streets, solids, icons, app, root }) {
   const open = createOpen({ streets, solids, icons }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'position:absolute;inset:0;background:#000;pointer-events:none;opacity:0;visibility:hidden'); root.prepend(veil);
-  let L = null, last = NaN, wait = 0, moving = false, told = -1e9, off = 0;
+  let L = null, look = true, wait = 0, moving = false, told = -1e9, off = 0;
   const cover = (on) => { clearTimeout(off); veil.style.transition = on ? 'none' : 'opacity .35s'; veil.style.opacity = on ? 1 : 0; if (on) veil.style.visibility = 'visible'; else off = setTimeout(() => (veil.style.visibility = 'hidden'), 400); };
   /** Puts the visitor somewhere else. Someone who would see the jump gets a short fade over it. */
   function move(p, heading, seen) {
-    if (!p || Math.hypot(p[0] - me.x, p[1] - me.y) < 0.02) { if (heading != null) me.heading = me.yaw = heading; return; } const go = () => { moving = false; last = NaN; me.place(p[0], p[1], streets.height(p[0], p[1]), heading ?? me.heading); };
+    if (!p || Math.hypot(p[0] - me.x, p[1] - me.y) < 0.02) { if (heading != null) me.heading = me.yaw = heading; return; } const go = () => { moving = false; look = true; me.place(p[0], p[1], streets.height(p[0], p[1]), heading ?? me.heading); };
     if (!seen) return go(); const at = L; moving = true; app.dip(() => { if (moving && L === at) go(); });
   }
   const place = (x, y, how) => { const p = open.find(x, y, how); if (p) return p; const s = streets.dry(x, y) < 0.3 && streets.shore(x, y); return s ? open.find(s[0], s[1], { how: 'walk' }) || s : null; };
@@ -22,8 +22,8 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
     /** The ground is not there yet: nobody can walk on it. */
     get hold() { return !!L && !streets.get(me.x, me.y); },
     /** to: what one has come to see (looks there from wherever one ends up). stay: this very place is meant, if one can stand there. */
-    begin({ x, y, heading, to = null, stay = true }) { L = { x, y, heading, to, stay, t: performance.now(), dark: true }; wait = 0; told = -1e9; last = NaN; moving = false; cover(true); },
-    end() { L = null; moving = false; last = NaN; cover(false); },
+    begin({ x, y, heading, to = null, stay = true }) { L = { x, y, heading, to, stay, t: performance.now(), dark: true }; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
+    end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
       if (moving || (wait -= dt) > 0) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
@@ -33,9 +33,9 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
         }
         const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y]; let p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
         if (!gone && L.stay && streets.kerb(p[0], p[1]) < -1.5) { const q = open.find(p[0], p[1], { how: 'walk' }); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 15) p = q; } // stairs or a bus door in the middle of the roadway: over to the sidewalk
-        const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; move(p, turn); last = NaN; cover(false); return;
+        const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; move(p, turn); look = true; cover(false); return;
       }
-      const s = open.sign(me.x, me.y); if (s === last) return; last = s; if (!streets.known(me.x, me.y, 20)) return; // walls have come or gone: still free?
+      if (open.changed(me.x, me.y)) look = true; if (!look || !streets.known(me.x, me.y, 20)) return; look = false; // new walls: still free?
       move(place(me.x, me.y, { how: 'walk', stay: true }), null, true);
     },
     dispose() { clearTimeout(off); veil.remove(); },

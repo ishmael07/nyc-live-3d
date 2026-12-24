@@ -31,10 +31,14 @@ test('nobody is put down where he cannot get away: famous buildings, a yard, a s
     shut = !T.escape(town, me.x, me.y).ok; assert.ok(!shut, `${name}: shut in at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}`); assert.ok(!open.taken(me.x, me.y), `${name}: inside a house`); assert.ok(S.dry(me.x, me.y) > 0.3, `${name}: in the water`); assert.ok(S.kerb(me.x, me.y) > -1.5, `${name}: in the roadway`); assert.ok(Math.hypot(me.x - P[0], me.y - P[1]) < 60, name); if (!exit) assert.ok(Math.cos(me.heading - Math.atan2(y - me.y, x - me.x)) > 0.99, `${name}: looks at it`);
   }
 });
+test('with a weak network the whole street stands in the end', async () => {
+  process.env.FLAKY = '3'; const weak = T.createTown(), [x, y] = T.geo.toLocal(-73.9973, 40.7309); delete process.env.FLAKY; assert.ok(await weak.load(x, y, 90000)); const sum = (t) => [t.streets.around(x, y, 60).reduce((n, c) => n + c.walls.length + c.posts.length, 0), t.solids.around(x, y, 60).reduce((n, c) => n + c.walls.length, 0)];
+  await town.load(x, y); assert.deepEqual(sum(weak), sum(town), 'the same walls as with a good one'); const s = await weak.store.spot([x, y]); assert.ok(s, 'the way finder answers too');
+});
 test('the middle of a house is not open ground, the sidewalk in front of it stays as it is', async () => {
   const [x, y] = T.geo.toLocal(-73.9857, 40.7484); await town.load(x, y); assert.equal(T.escape(town, x, y).ok, false, 'inside the Empire State Building one is shut in'); const p = open.find(x, y, { stay: true, inside: true, how: 'walk' }); assert.ok(p && Math.hypot(p[0] - x, p[1] - y) > 10); assert.ok(T.escape(town, ...p).ok); assert.ok(S.kerb(...p) > 0.5, 'on the sidewalk');
   for (let i = 0; i < 40; i++) { town.tick(x + 1100, y); await pause(4); } assert.ok(await town.load(x, y), 'who comes back from a kilometre away finds all walls again'); assert.equal(T.escape(town, x, y).ok, false);
-  assert.deepEqual(open.find(...p, { stay: true, inside: true, how: 'walk' }), p); const s = open.sign(...p); assert.equal(open.sign(...p), s); assert.ok(await town.load(...p) && open.known(...p));
+  assert.deepEqual(open.find(...p, { stay: true, inside: true, how: 'walk' }), p); open.changed(...p); assert.ok(!open.changed(...p)); for (let k = 0; k < 60; k++) assert.ok(!open.changed(p[0] + k, p[1]), 'walking up to houses that stand already is no change'); assert.ok(await town.load(...p) && open.known(...p));
 });
 test('one does not walk onto the river, but can leave it', async () => {
   const [x, y] = T.geo.toLocal(-73.9905, 40.7045); await town.load(x, y); let wet = 0, met = 0; for (let k = 0; k < 24; k++) { // from a street in Dumbo in all directions, running for 200 m

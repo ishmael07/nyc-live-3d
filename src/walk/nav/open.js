@@ -5,10 +5,11 @@ import { CS } from '../tile.js';
 
 const { max } = Math, BODY = 0.33, PASS = [[0.3, 303], [0.6, 467]]; // a walker's radius, a little more than the collisions use (0.32); size and number of the cells: 45 m around the place, and 140 m when nothing is found
 const SHUT = 0, ROAD = 1, EDGE = 2, WALK = 3, OPEN = 4, n1 = GN + 1; // what a cell is: closed, roadway, kerb, sidewalk, other open ground
+const LOOK = [[45, true], [120, false]]; // m: walls that come up within the first may shut somebody in, those within the second are only remembered
 const COST = { walk: [0, 24, 7, 0, 5], here: [0, 6, 2, 0, 0] };
 
 export function createOpen({ streets, solids, icons }) {
-  let kind = null, part = null, queue = null, X = 0, Y = 0, C = 0.3, N = 303; const blocks = [], houses = [], models = [], box = { n: 0, road: [], size: [], edge: [] };
+  let kind = null, part = null, queue = null, X = 0, Y = 0, C = 0.3, N = 303; const blocks = [], houses = [], models = [], close = [], marks = new WeakMap(), box = { n: 0, road: [], size: [], edge: [] };
   const cellX = (x) => Math.floor((x - X) / C), cellY = (y) => Math.floor((y - Y) / C);
   function disc(x, y, r) { const i0 = Math.max(0, cellX(x - r)), i1 = Math.min(N - 1, cellX(x + r)), j0 = Math.max(0, cellY(y - r)), j1 = Math.min(N - 1, cellY(y + r)), q = r * r; for (let j = j0; j <= j1; j++) { const dy = Y + (j + 0.5) * C - y; for (let i = i0; i <= i1; i++) { const dx = X + (i + 0.5) * C - x; if (dx * dx + dy * dy < q) kind[j * N + i] = SHUT; } } }
   function line(ax, ay, bx, by) { // a wall: discs close together along the part of it that lies in the picture
@@ -59,8 +60,15 @@ export function createOpen({ streets, solids, icons }) {
         const p = some && best(x, y, how); if (p) return p;
       } return null;
     },
-    /** A number that changes when walls near x, y come or go. */
-    sign(x, y, r = 45) { streets.known(x, y, r); let s = 0; for (const b of streets.around(x, y, r, blocks)) if (b) s += 1 + b.walls.length * 7; if (solids) for (const h of solids.around(x, y, r, houses)) s += 1000003 + (h.near ? 500009 : 0) + h.walls.length; if (icons) s += icons.around(x, y, r, models).length * 90000049; blocks.length = houses.length = models.length = 0; return s; },
+    /** Have walls come up close to x, y since the last look? What stood already farther off and only comes nearer on the way does not count: it was walked up to. */
+    changed(x, y) {
+      let on = false; streets.known(x, y, 45); const see = (o, n, judge) => { const was = marks.get(o) ?? 0; if (n > was && judge) on = true; if (n !== was) marks.set(o, n); };
+      for (const [r, judge] of LOOK) {
+        for (const b of streets.around(x, y, r, blocks)) if (b) see(b, b.walls.length + b.posts.length + 1, judge);
+        if (solids) for (const h of solids.around(x, y, r, houses)) { see(h, h.walls.length + 1, judge); if (h.near && (!judge || solids.around(x, y, 20, close).includes(h))) see(h.near, h.near.boxes.length + 1, judge); } // stoops and fences come later than the walls, but still well before one is there
+        if (icons) for (const m of icons.around(x, y, r, models)) see(m, 1, judge);
+      } blocks.length = houses.length = models.length = close.length = 0; return on;
+    },
     /** Do all walls near x, y stand? */
     known: (x, y, r = 45) => streets.known(x, y, r) && (solids?.known(x, y, r) ?? true) && (icons?.known(x, y, r) ?? true),
     taken,
