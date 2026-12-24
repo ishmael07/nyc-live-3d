@@ -53,6 +53,17 @@ export const rect = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
 export const ngon = (x, y, r, n, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * TAU; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; }).flat();
 export const arcPts = (x, y, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, i / n); return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
 
+/** World ring in the frame `at` = [x, y, angle]. */
+export function toFrame(ring, [x, y, a]) { const c = Math.cos(a), s = Math.sin(a), o = []; for (let i = 0; i < ring.length; i += 2) { const u = ring[i] - x, v = ring[i + 1] - y; o.push(u * c + v * s, v * c - u * s); } return o; }
+/** Rounds the corners of a ring. r: one radius or a list. Gives the straight sides, the arcs (arc k sits at corner k, side k runs from corner k to k + 1) and the whole outline. */
+export function fillet(ring, r, seg = 6) {
+  const n = ring.length / 2, P = (i) => [ring[((i + n) % n) * 2], ring[((i + n) % n) * 2 + 1]], arcs = [], sides = [], flat = [];
+  for (let i = 0; i < n; i++) { const R = Array.isArray(r) ? r[i] : r, p = P(i), a = P(i - 1), b = P(i + 1), d0 = unit([a[0] - p[0], a[1] - p[1], 0]), d1 = unit([b[0] - p[0], b[1] - p[1], 0]); if (!R) { arcs.push([p]); continue; } const half = Math.acos(d0[0] * d1[0] + d0[1] * d1[1]) / 2, t = R / Math.tan(half), m = unit([d0[0] + d1[0], d0[1] + d1[1], 0]), c = [p[0] + (m[0] * R) / Math.sin(half), p[1] + (m[1] * R) / Math.sin(half)], s = [p[0] + d0[0] * t, p[1] + d0[1] * t], e = [p[0] + d1[0] * t, p[1] + d1[1] * t], a0 = Math.atan2(s[1] - c[1], s[0] - c[0]); let a1 = Math.atan2(e[1] - c[1], e[0] - c[0]); while (a1 < a0) a1 += TAU; if (a1 - a0 > Math.PI) a1 -= TAU; const N = Array.isArray(seg) ? seg[i] : seg; arcs.push(arcPts(c[0], c[1], R, a0, a1, N)); }
+  for (let i = 0; i < n; i++) sides.push([arcs[i][arcs[i].length - 1], arcs[(i + 1) % n][0]]); for (const a of arcs) for (const q of a) flat.push(...q); return { arcs, sides, ring: flat };
+}
+/** Point where two lines meet, each given by two points. */
+export function meet(a, b, c, d) { const x = [b[0] - a[0], b[1] - a[1]], y = [d[0] - c[0], d[1] - c[1]], k = x[0] * y[1] - x[1] * y[0], t = ((c[0] - a[0]) * y[1] - (c[1] - a[1]) * y[0]) / k; return [a[0] + x[0] * t, a[1] + x[1] * t]; }
+
 export class Mason {
   constructor({ near = true, low = false } = {}) { this.near = near; this.low = low; this.p = []; this.n = []; this.u = []; this.s = []; this.b = []; this.i = []; this.sid = 0; this.ao = 1; this.m = new THREE.Matrix4(); this.st = []; this.e = this.m.elements; this.seed = 0; }
   use(id, ao = 1) { this.sid = id; this.ao = ao; return this; }
