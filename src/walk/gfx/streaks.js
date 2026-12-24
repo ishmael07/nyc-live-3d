@@ -1,0 +1,50 @@
+// Lights on wet ground: every lamp, headlight, traffic light and screen drawn out towards the viewer into a long broken streak, as rough wet asphalt does it.
+// The ground is drawn once more, only with that shine. The length and the width of a streak are not made up: they follow from how far the small slopes of the wet surface would have to lean to send that light into the eye.
+// In standing water the streak goes out: there the sharp mirror image of the picture itself (gfx/passes.js) takes over.
+import * as THREE from 'three';
+import { W } from '../shade.js';
+import { SCREEN, fillScreen } from '../billboards.js';
+
+/** How much of a light arrives at the eye from a wet spot: the numbers the shader works with, for the tests. alpha: roughness; all in metres, ground at height 0. */
+export function sheen(eye, L, x, y, alpha = 0.1) { const n = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); }, E = n([eye[0] - x, eye[1] - y, eye[2]]), D = [L[0] - x, L[1] - y, L[2]], d2 = D[0] ** 2 + D[1] ** 2 + D[2] ** 2, l = n(D), hx = E[0] + l[0], hy = E[1] + l[1], hz = E[2] + l[2], s = (hx * hx + hy * hy) / (hz * hz * alpha * alpha); return 1 / (1 + s) ** 2 / d2 / Math.max(E[2], 0.03); }
+
+/** Slots for the first n of a list. What already has a place keeps it, so that nothing jumps; the new fades in, the old out (s.w). */
+export function hold(list, S, key, n) { for (const s of S) s.on = false; let q = 0; for (const o of list) { if (q >= n) break; const s = S.find((p) => p[key] === o) || S.find((p) => !p.on && p.w <= 0 && !list.slice(0, n).includes(p[key])); q++; if (!s) continue; if (s[key] !== o) { s[key] = o; s.w = 0; } s.on = true; } }
+
+export function createStreaks({ walk, lights, boards, low }) {
+  const NP = low ? 10 : 26, NB = low ? 3 : 8, group = new THREE.Group(), floors = new Map(), V = (n) => Array.from({ length: n }, () => new THREE.Vector4());
+  const slots = Array.from({ length: NP }, () => ({ l: null, w: 0, on: false })), pans = Array.from({ length: NB }, () => ({ b: null, w: 0, on: false }));
+  const U = { uK: { value: 0 }, uN: { value: 0 }, uM: { value: 0 }, lP: { value: V(NP) }, lC: { value: V(NP) }, lD: { value: V(NP) }, b0: { value: V(NB) }, b1: { value: V(NB) }, b2: { value: V(NB) }, b3: { value: V(NB) }, b4: { value: V(NB) }, uEyeW: W.uEyeW, uWet: W.uWet, uRain: W.uRain, uTime: W.uTime, ...boards.uniforms };
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10, uniforms: U, vertexShader: 'attribute float kind; varying vec3 vP; varying vec2 vL; varying float vKind; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vL=position.xy; vKind=kind; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `${SCREEN}
+      uniform vec3 uEyeW; uniform float uK,uWet,uRain; uniform int uN,uM; uniform vec4 lP[${NP}],lC[${NP}],lD[${NP}],b0[${NB}],b1[${NB}],b2[${NB}],b3[${NB}],b4[${NB}]; varying vec3 vP; varying vec2 vL; varying float vKind;
+      float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+      float cdf(float x){ return .5+.5*x/sqrt(1.+x*x); }
+      void main(){
+        vec3 E=uEyeW-vP; float L=length(E), D=length(E.xy); if(E.z<.05||D>150.) discard; E/=L; vec2 g=mod(vP.xy,512.); bool road=vKind<.5; float px=L*.0016/max(E.z,.03); // how long a pixel is on the ground
+        float dip=vno(vL*.31+80.)+(road?0.:-.05), pud=uWet*smoothstep(.46,.60,dip)*step(.5,abs(vKind-1.)); // the same dips as in streets.js
+        // the film of water is not even: it leans a little one way here and the other way there. What is too small to see makes the surface rougher instead
+        vec2 a1=vec2(vno(g*1.1)-.5,vno(g*1.1+37.)-.5), a2=vec2(vno(g*5.3+11.)-.5,vno(g*5.3+71.)-.5), a3=vec2(vno(g*23.)-.5,vno(g*23.+19.)-.5); float k2=1.-smoothstep(.05,.20,px), k3=1.-smoothstep(.012,.05,px), al=(road?.085:.13)+.02*(1.-k2)+.015*(1.-k3)+.03*uRain; vec2 lean=a1*.05+a2*.12*k2+a3*.16*k3; float film=mix(.30,1.25,smoothstep(.30,.66,vno(g*.83+5.)*.6+vno(g*3.1)*.4)); if(!road) film*=.55;
+        vec3 sum=vec3(0.); float a=al*al;
+        for(int i=0;i<uN;i++){ vec3 l=lP[i].xyz-vP; float d2=dot(l,l); l*=inversesqrt(d2); vec3 h=E+l; vec2 s=h.xy/h.z+lean; float e=1.+dot(s,s)/a, k=1./(e*e); if(k<.0004) continue; if(lD[i].z>0.) k*=.05+.95*pow(max(-dot(l.xy,lD[i].xy)/max(length(l.xy),.01),0.),lD[i].z); sum+=lC[i].rgb*(k*lC[i].w/(d2+6.)); }
+        float cs=max(E.z,.035), F=.02+.98*pow(1.-cs,5.); sum*=F/(a*cs)*1.1;
+        // a screen is not a point but a wall: how much of it lies in the spread of directions this spot can send to the eye
+        vec3 S=vec3(0.); vec3 n=normalize(vec3(-lean,1.)), r=reflect(-E,n); r.z=max(r.z,.02); float rl=length(r.xy); vec2 rd=r.xy/max(rl,1e-3); float m=r.z/max(rl,1e-3);
+        for(int i=0;i<uM;i++){ vec2 t=b1[i].xy, nn=vec2(t.y,-t.x); float dn=dot(rd,nn); if(dn>-.03) continue; float k=dot(b0[i].xy-vP.xy,nn)/dn; if(k<.5) continue; float w=b0[i].w, hh=b1[i].z, sd=(2.2*al*m+.02)*k/w, s=dot(vP.xy+rd*k-b0[i].xy,t)/w, q=cdf((s+.5)/sd)-cdf((s-.5)/sd); if(q<.01) continue;
+          float z0=b0[i].z-hh*.5-vP.z, sv=2.2*al*k, c=m*k; q*=cdf((z0+hh-c)/sv)-cdf((z0-c)/sv); if(q<.01) continue; vec2 u=vec2(clamp(s+.5,.06,.94),1.-clamp((c-z0)/hh,.1,.9)); S+=blur(b2[i],b3[i],b4[i],u)*(q*b1[i].w*smoothstep(-.03,-.2,dn)); }
+        sum+=S*F*1.5; float cap=road?1.6:.5, y=max(sum.r,max(sum.g,sum.b)); sum*=film*(1.-.82*pud)*uK*smoothstep(150.,70.,D); y=max(sum.r,max(sum.g,sum.b)); sum*=cap/(cap+y); gl_FragColor=vec4(sum,1.); }` });
+  const best = [], C = new THREE.Vector3(); let pick = 0, live = 0, liveB = 0;
+  const near = (q, l) => { const ex = W.uEyeW.value.x, ey = W.uEyeW.value.y, dx = l.x - ex, dy = l.y - ey, t = Math.max(0, Math.min(1, ((q.x - ex) * dx + (q.y - ey) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - ex - dx * t, q.y - ey - dy * t); };
+  /** Before a piece of street is drawn: only the lights whose way to the eye crosses it. */
+  function before() { const c = this.userData; let n = 0, b = 0; for (const s of slots) if (s.l && s.w > 0) { const l = s.l; if (near(c, l) > 92) continue; U.lP.value[n].set(l.x, l.y, l.z, 0); U.lC.value[n].set(l.r, l.g, l.b, l.k * l.lm * s.w * 9); U.lD.value[n++].set(l.dx, l.dy, l.sharp, 0); }
+    for (const s of pans) if (s.b && s.w > 0 && near(c, s.b) < 92 + s.b.w * 0.6) fillScreen(s.b, s.w, U, b++); U.uN.value = n; U.uM.value = b; m.uniformsNeedUpdate = true; this.visible = true; }
+  return {
+    group, slots, pans, update(ctx, fx, fy, wide, dark) {
+      const { streets } = walk, P = ctx.player, wet = W.uWet.value, k = W.uUnder.value > 0.5 ? 0 : Math.max(0, Math.min(1, (wet - 0.15) / 0.5)) * (0.05 + 0.95 * dark) * (1 - 0.85 * W.uSnow.value); U.uK.value = k; const on = k > 0.004;
+      if (on && (pick -= ctx.dt) < 0) { pick = 0.2; best.length = 0; for (const L of [lights.still, lights.moving]) for (const l of L) if (l.lm > 0) { const d = l.d ?? 1; let f = 1; if (l.sharp) f = 0.05 + Math.max(0, -((l.x - P.x) * l.dx + (l.y - P.y) * l.dy) / (d || 1)) ** l.sharp; l.w = (l.k * l.lm * f) / (d * d + 120); best.push(l); } best.sort((p, q) => q.w - p.w); if (best.length > NP * 3) best.length = NP * 3; hold(best, slots, 'l', NP); hold(boards.shine(P.x, P.y, fx, fy), pans, 'b', NB); }
+      for (const S of [slots, pans]) for (const s of S) s.w = Math.max(0, Math.min(1, s.w + (s.on && on ? ctx.dt : -ctx.dt) * 3));
+      for (const [c, f] of floors) if (!on || streets.chunks.get(`${c.i},${c.j}`) !== c || !c.body) { f.removeFromParent(); floors.delete(c); }
+      if (on) for (const c of streets.chunks.values()) { if (!c.body || c.ox == null) continue; let f = floors.get(c); const D = Math.hypot(c.ox + 58 - P.x, c.oy + 58 - P.y); if (!f && D < 200) { f = new THREE.Mesh(c.body.geometry, m); f.position.copy(c.body.position); f.renderOrder = 5; f.userData = { x: c.ox + 58, y: c.oy + 58 }; f.onBeforeRender = before; f.updateMatrixWorld(); group.add(f); floors.set(c, f); } if (f) f.visible = D < 200; }
+    }, dispose() { m.dispose(); },
+  };
+}
