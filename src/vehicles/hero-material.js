@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { M, H, KIND, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
 import { requestModel } from './models.js';
+import { adsTexture } from './ads.js';
 
 export { H, KIND };
 
@@ -43,7 +44,7 @@ uniform vec4 uIn;     // interior: half width, floor, ceiling, -
 uniform vec2 uXin;    // interior from..to
 uniform vec4 uHoles[16]; uniform int uHoleN; // openings in the side walls: x0 x1 z0 z1, for sunlight on the floor
 uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uSideLed, uBus, uLen, uXoff, uBelly, uDoorTop; uniform int uFace;
-uniform sampler2DArray uBullets, uText; uniform sampler2D uNoise;
+uniform sampler2DArray uBullets, uText; uniform sampler2D uNoise, uAds;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306 + 0.682171) + 0.012522878); }
 float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
@@ -185,8 +186,9 @@ void main() {
   else if (m == ${H.PARTITION}) { ro = 0.4; dirtK = 0.0; vec2 g = fract(uv * 28.0) - 0.5; float w = fwidth(uv.x * 28.0); col *= 1.0 - 0.75 * mix(1.0 - smoothstep(0.26, 0.34, length(g)), 0.28, smoothstep(0.3, 0.8, w)); metal = 0.7; }
   else if (m == ${H.POLE}) { metal = 1.0; ro = 0.14; dirtK = 0.0; }
   else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0; }
-  else if (m == ${H.ADS}) { float id = floor(uv.x), q = fract(uv.x); float a = h1(id * 3.1 + mod(vD.z, 97.0)), b = h1(id * 7.7 + 2.0 + mod(vD.z, 97.0)); vec3 c1 = 0.5 + 0.5 * cos(6.2831 * (a + vec3(0.0, 0.33, 0.67))), c2 = mix(vec3(0.95), c1.zxy * 0.35, step(0.5, b));
-    col = mix(c1 * 0.75, c2, step(0.55 * b + 0.2, q)); float tx = step(0.5, fract(uv.y * 5.0)) * step(0.45, texture2D(uNoise, vec2(uv.x * 0.9, floor(uv.y * 5.0) * 0.37)).r); col = mix(col, mix(vec3(0.95), vec3(0.03), step(0.5, dot(col, vec3(0.33)))), tx * 0.8 * step(0.1, q) * step(q, 0.9) * step(uv.y, 0.85)); col = lin(col); ro = 0.25; col *= 1.0 - 0.8 * step(0.97, abs(q - 0.5) * 2.0); dirtK = 0.0; }
+  else if (m == ${H.ADS}) { // car cards in their metal rail, read from the seats across
+    vec2 gx = dFdx(uv), gy = dFdy(uv); float id = floor(uv.x), q = fract(uv.x), no = floor(h1(id * 3.1 + mod(vD.z, 97.0)) * 15.999), sg = vL.y < 0.0 ? -1.0 : 1.0; vec2 a = vec2(sg < 0.0 ? 1.0 - q : q, 1.0 - uv.y), k = vec2(0.985, 0.94), t = (a - 0.5) / k + 0.5, sc = vec2(0.25) / k;
+    col = lin(textureGrad(uAds, (vec2(mod(no, 4.0), floor(no / 4.0)) + clamp(t, 0.006, 0.994)) * 0.25, gx * sc, gy * sc).rgb); float edge = max(abs(t.x - 0.5), abs(t.y - 0.5)); col = mix(col, vec3(0.30), smoothstep(0.498, 0.503, edge)); ro = 0.25; dirtK = 0.0; }
   else if (m == ${H.LEDMAP}) { float q = uv.x * 20.0, on = step(abs(fract(q) - 0.5), 0.16) * step(abs(uv.y), 0.35); col = vec3(0.012); emit = mix(vec3(1.0, 0.35, 0.05), vec3(0.2, 1.0, 0.25), step(uv.x, 0.4)) * on * 1.1; ro = 0.1; dirtK = 0.0; }
   else if (m == ${H.SCREEN}) { vec2 g = uv; float hd = step(0.72, g.y), tx = step(0.55, texture2D(uNoise, vec2(g.x * 0.35, floor(g.y * 9.0) * 0.31)).r) * step(0.35, fract(g.y * 9.0)) * step(0.08, g.x) * step(g.x, 0.8); emit = mix(mix(vec3(0.03, 0.05, 0.10), vec3(0.8), tx * 0.8), vC.rgb, hd) * 0.8; col = vec3(0.01); ro = 0.08; dirtK = 0.0; }
   else if (m == ${H.PERSON}) { float id = floor(vX.z + 0.5) + mod(floor(vD.z), 977.0) * 0.37 + vD.w * 5.0, a = h1(id * 1.7), b = h1(id * 2.9), part = floor(vCol.r * 255.0 + 0.5);
@@ -259,6 +261,7 @@ void main() {
     vec3 R = reflect(-V, n), h = normalize(uSunDir + V), gr = abs(dot(n, fwd)) > 0.75 ? vec3(-fwd.y, fwd.x, 0.0) : fwd; /* direction of the grain */ float nv = max(dot(n, V), 0.0), nh = max(dot(n, h), 1e-3); vec3 e;
     if (aniso > 0.01) { vec3 B = normalize(cross(n, gr) + 1e-5); e = vec3(0.0); // brushed along the car: reflections smear up and down
       for (int i = 0; i < 2; i++) { float t = (float(i) - 0.5) * 0.62 * aniso + (nzC.r - 0.5) * 0.12; e += envSoft(reflect(-V, normalize(n + B * t)), ro); } e *= 0.5;
+      if (bit(64.0) > 0.5) e += vec3(1.0, 0.97, 0.90) * (0.34 * exp(-pow((R.z - 0.42) / 0.60, 2.0)) + 0.10 * smoothstep(0.2, -0.6, R.z)) * (0.62 + 0.5 * tl) * smoothstep(0.0, 0.5, vL.z - uBelly + 0.25);
     } else if (ro > 0.13) e = envSoft(R, ro); else e = mix(envSoft(R, ro), envMap(R, ro + 0.03), 0.45);
     float occ = ao * mix(1.0, ao, 0.5); vec3 F0 = mix(vec3(spec), col, metal), F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
     vec3 B2 = normalize(cross(n, gr) + 1e-5); float ax = mix(ro * ro + 0.02, 0.085, aniso), ay = mix(ro * ro + 0.02, 0.34, aniso), th = dot(h, gr) / ax, bh = dot(h, B2) / ay;
@@ -284,7 +287,7 @@ export const noiseReady = () => (noiseTexture(), noiseDone);
 export function heroUniforms(base, h) {
   const holes = Array.from({ length: 16 }, (_, i) => new THREE.Vector4(...(h.holes[i] ?? [0, 0, 0, 0])));
   return { ...base, uDim: { value: new THREE.Vector4(...h.dim) }, uIn: { value: new THREE.Vector4(...h.inn, 0) }, uXin: { value: new THREE.Vector2(...h.xin) }, uHoles: { value: holes }, uHoleN: { value: Math.min(16, h.holes.length) },
-    uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uNoise: { value: noiseTexture() } };
+    uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uNoise: { value: noiseTexture() }, uAds: { value: adsTexture() } };
 }
 export function heroMaterial(uniforms, glass, lite = false) { // lite = fewer reflection samples, for phones
   const o = { uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(glass && { GLASS: 1 }), ...(lite && { LITE: 1 }) }, side: THREE.DoubleSide };
