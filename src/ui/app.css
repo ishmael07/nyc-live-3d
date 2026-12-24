@@ -96,7 +96,7 @@ h2.dir{font-size:16px;color:#fff;padding:14px 16px 9px}
 #tools svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#tools .n{fill:#ee352e;stroke:#ee352e}
 #tools button[aria-expanded=true]{background:#fff}#tools button[aria-expanded=true] svg{stroke:#000}
 #t-snd[aria-pressed=false] .on,#t-snd[aria-pressed=true] .off,#ride [aria-pressed=false] .on,#ride [aria-pressed=true] .off{display:none}#ride nav .snd{padding:0;width:42px;display:grid;place-items:center}#ride .snd svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#ride{position:fixed;z-index:6;left:50%;bottom:calc(18px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:22px;background:var(--sign);padding:16px 18px 13px;border-radius:5px;box-shadow:0 8px 30px #000a;max-width:calc(100vw - 20px)}
+#ride{position:fixed;z-index:6;left:50%;bottom:calc(18px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:22px;background:var(--sign);padding:16px 18px 13px;border-radius:5px;box-shadow:0 8px 30px #000a;width:max-content;max-width:calc(100vw - 20px)}
 #ride[hidden]{display:none}#ride::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:#fff}
 #ride b{display:block;font-size:19px;letter-spacing:-.01em}#ride span{color:var(--dim);font-size:14px}#ride nav{display:flex;gap:6px}#ride nav button{height:40px;padding:0 13px;border:1px solid #5a5f68;border-radius:5px;font-weight:700}#ride nav button[aria-pressed=true]{background:#fff;color:#000}
 .riding #panel,.riding #tools,.riding .maplibregl-ctrl-bottom-right{visibility:hidden}.riding #map{cursor:grab;touch-action:none}
@@ -113,6 +113,11 @@ h2.dir{font-size:16px;color:#fff;padding:14px 16px 9px}
   #panel{padding-bottom:0}#search{order:1}#status{order:2}#card{order:3}
   #tools{top:calc(12px + var(--safe-t));right:12px;bottom:auto}#tools button{width:44px;height:44px}
   .maplibregl-ctrl-bottom-right{bottom:auto!important;top:calc(4px + var(--safe-t));right:auto!important;left:0}
+}
+/* a phone lying on its side: one low line, and the map's credits above the picture instead of behind the sign */
+@media (max-height:480px) and (min-width:761px){
+  #ride{padding:14px 12px 9px;gap:16px;bottom:calc(8px + var(--safe-b))}#ride div{min-width:0}#ride b{font-size:17px}#ride b,#ride span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ride div>span{display:block}#ride nav{flex:none}
+  .riding .maplibregl-ctrl-bottom-right{bottom:auto;top:calc(4px + var(--safe-t));right:4px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
