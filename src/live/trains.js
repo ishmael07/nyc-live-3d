@@ -81,11 +81,11 @@ export class Train {
     return P.at[n - 1];
   }
   // The drawn train chases its timetable the way a real one would: it speeds up and brakes within what the motors and brakes can do,
-  // so a new prediction changes its speed gently instead of making it jump.
+  // so a new prediction changes its speed gently instead of making it jump. One that nobody has looked at for more than a second is simply put where it belongs.
   step(t) {
-    const gap = this._t == null ? 0 : t - this._t, dt = Math.max(0, Math.min(0.5, gap)); if (!gap && this.dist != null) return this.pos; this._t = t;
-    this.err *= Math.exp(-dt / 14); let d = this.target(t) + this.err; const want = Math.max(0, Math.min(27, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4 - this.err / 14));
-    if (this.dist != null && gap < 3 && Math.abs(d - this.dist) < 400) {
+    const gap = this._t == null ? 0 : t - this._t, dt = Math.max(0, Math.min(1.2, gap)); if (!gap && this.dist != null) return this.pos; this._t = t;
+    this.err *= Math.exp(-Math.max(0, Math.min(60, gap)) / 14); let d = this.target(t) + this.err; const want = Math.max(0, Math.min(27, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4 - this.err / 14));
+    if (this.dist != null && gap < 1.2 && Math.abs(d - this.dist) < 400) {
       const e = d - this.dist, v = this.speed || 0; let to = Math.max(0, Math.min(27, want + e / 3.5)); // catching up, never faster than about 60 mph
       const at = this.path.at; let k = this._k || 0; if (k >= at.length || at[k] < this.dist - 1 || (k && at[k - 1] > this.dist)) { k = 0; while (k < at.length - 1 && at[k] < this.dist - 1) k++; this._k = k; } const room = at[k] - this.dist; if (room >= 0 && d <= at[k] + 0.5) to = Math.min(to, Math.sqrt(3 * room) + 0.02); // brakes for the platform it has not been cleared to leave
       let nx = v + Math.max(-2.6 * dt, Math.min(1.35 * dt, to - v)); if (nx < 0.02 && want < 0.05) nx = 0; if (e > 0 && want < 0.05) nx = Math.min(nx, Math.sqrt(2 * 1.5 * e) + 0.02); // settles exactly at the stopping point

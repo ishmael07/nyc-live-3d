@@ -122,7 +122,7 @@ async function boot() {
   let frameNow = 0, sound = null;
   const TL = [], BL = [], tmp = [0, 0, 0], tmp2 = [0, 0, 0], hits = [];
   const v4 = new THREE.Vector4();
-  const project = (P, x, y, z) => { v4.set(x, y, z, 1).applyMatrix4(P); return v4.w > 0 ? [v4.x / v4.w, v4.y / v4.w, v4.w] : null; };
+  const seenAt = [0, 0, 0], project = (P, x, y, z) => { v4.set(x, y, z, 1).applyMatrix4(P); if (v4.w <= 0) return null; seenAt[0] = v4.x / v4.w; seenAt[1] = v4.y / v4.w; seenAt[2] = v4.w; return seenAt; }; let turn = 0; // always the same three numbers: use them before the next call
   const actors = {
     group: new THREE.Group(),
     update(ctx) {
@@ -130,18 +130,21 @@ async function boot() {
       const { zoom } = ctx, P = ctx.camera.projectionMatrix, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
       TL.length = BL.length = hits.length = 0; markers.begin(w, h);
       const riding = ride.active || !!walk?.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
+      const EX = ctx.eye.x, EY = ctx.eye.y, tracked = app.following && app.object(app.following); let k = 0; turn = (turn + 1) % 120; // on foot only what is near moves in every picture, the rest of the city takes turns
       for (const tr of live.trains.values()) {
+        if (riding && k++ % 120 !== turn && tr.dist != null && tr !== tracked) { const p = tr.pos, dx = p[0] - EX, dy = p[1] - EY; if (dx * dx + dy * dy > 6.25e6 || (p[2] < -3 && walk?.active && !walk.inside)) continue; }
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
-        const p = tr.pos, q = riding ? (Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) < 2500 ? [0, 0] : null) : project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue;
+        const p = tr.pos; if (riding) { if (Math.hypot(p[0] - EX, p[1] - EY) > 2500) continue; } else { const q = project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue; }
         const under = p[2] < -3; if (walk?.active && tr.asleep(now)) continue; if (under && walk?.active && (!walk.inside || walk.hall)) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
         if (sc3) TL.push(trainDraw(tr, scale, now, dt)); if (riding) continue;
         const lift = sc3 ? p[2] + 7 * scale + (under ? 3 : 0) : p[2];
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
         const m = project(P, p[0], p[1], lift); if (m) hits.push([m[0], m[1], 'train', tr.id, mk + 8]);
       }
-      if ((walk?.active || (showBuses && !focus)) && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.map.values()) {
-        const q0 = project(P, b.x, b.y, 0); const mine = b === walk?.riding, seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || (walk?.active && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) < 60);
-        if (!mine) bus.step(b, now, dt, seen && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
+      if ((walk?.active || (showBuses && !focus)) && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.list) {
+        const mine = b === walk?.riding; let bdt = dt, by = 1e9; if (walk?.active) { const dx = b.x - EX, dy = b.y - EY; by = dx * dx + dy * dy; if (!mine && by > 8.1e5 && b !== tracked) { if (k++ % 120 === turn) { bus.step(b, now, Math.min(8, (t - (b.tk || t)) / 1000), false); b.tk = t; } continue; } bdt = Math.min(1, (t - (b.tk || t)) / 1000); b.tk = t; } // no bus further than 900 m is drawn or asks for its route
+        const q0 = project(P, b.x, b.y, 0), seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || by < 3600;
+        if (!mine) bus.step(b, now, bdt, (seen || by < 62500) && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
         if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
