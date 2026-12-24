@@ -1,5 +1,6 @@
 // What everything in the walk mode shares: sun with real shadows, the light between the houses, mirror light, street lamps, wet and snowy weather.
 import * as THREE from 'three';
+import { RM, RM_HEAD, RM_TAIL } from './play/rooms/light.js';
 
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) }), tex = () => ({ value: null });
 export const W = { // one set of uniforms for all materials
@@ -14,7 +15,7 @@ export const W = { // one set of uniforms for all materials
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
   uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
-W.uUnderG = W.uUnder;
+W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
@@ -24,6 +25,7 @@ varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 float ignW(vec2 p){ return fract(52.9829189*fract(dot(p+uCsmZ.w*5.588238,vec2(.06711056,.00583715)))); }
+${RM_HEAD}
 // sun: the first map that holds the point; the borders are dithered, so nobody sees where one map ends
 float sunVis(vec3 w, vec3 n){
   if(uUnder>.5) return 0.; float r1=ignW(gl_FragCoord.xy); int C=int(uCsmZ.z);
@@ -56,6 +58,7 @@ vec2 burns(vec2 id, float seed, float share){ float f=id.y+floor(seed*97.)*64.+.
   return vec2(all*step(r,.94)*(.7+.3*r)+some*step(r,.86)*(.4+.6*r)+(1.-all-some)*step(r,share*.10)*.5,mix(nlh(vec2(floor(g*71.),f)),.45+.5*nlh(vec2(seed*61.,7.)),max(all,.5))); }
 // the lamps in a mirror: a dull surface shows a little of those above it, wet ground and polished paint those that lie where the ray goes, drawn out along it
 vec3 lampR(vec3 w, vec3 R, float rough){ if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec3 c=lampAt(w)*.10; float k=1.-smoothstep(.22,.5,rough); if(k<=0.) return c; vec2 h=normalize(R.xy+1e-5); vec3 f=lampAt(w+vec3(h*4.,0.))*.02+lampAt(w+vec3(h*13.,0.))*.04+lampAt(w+vec3(h*32.,0.))*.035; return mix(c,max(mix(vec3(dot(f,vec3(.33))),f,1.7),0.),k); }
+${RM_TAIL}
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
