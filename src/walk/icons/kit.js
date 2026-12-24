@@ -23,7 +23,7 @@ export function surface(name, o) {
     const sp = lin(w.span ?? null) || c, fr = lin(w.frame || '#2b2c2c'), gl = lin(w.glass || '#5c6a70');
     put(5, [w.strip || 0, w.d1 || 0, w.n || 1, w.gap || 0]); put(6, [w.y0 ?? 0.8, w.h ?? 1.8, w.d ?? 0.2, w.w ?? 1.2]); put(7, [w.mx || 1, w.my || 1, w.fw ?? 0.06, w.bw ?? 0.04]);
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
-  } else put(5, [0, 0, 0, o.rust || 0]); // rust: how much of the paint has gone
+  } else put(5, kind === 4 ? [0, ...(o.glow || [0, 0]), 0] : [0, 0, 0, o.rust || 0]); // glow of a picture at night and by day; rust: how much of the paint has gone
   put(12, [...(o.flood || [0, 0, 0]), o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night; band: how dark the wall is beside the windows
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
 }
