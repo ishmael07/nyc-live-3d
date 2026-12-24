@@ -80,7 +80,7 @@ export function layout(b) {
     if (T && !side) { if (arch) put('voussoir', c.x, y + h, 0, w, w / 2, 0.06, 'trim'); else put(T.kind, c.x, y + h, 0, T.kind === 'jack' ? w : w + 2 * (T.ext ?? 0.15), T.h, T.out, 'trim'); }
     if (f === 0 && !z0 && own.grille && street && /TOL|TNL|NGQ|ITL|GRK|PWA|RWB|BRH|TAX/.test(b.type) && w < 1.8) put('grille', c.x, y + 0.02, 0, w + 0.06, min(h, 2.1), 0.05, 'iron');
     else if (R() < (A.rhythm && w < 1.3 ? 0 : (A.ac || 0) * own.ac * (side ? 0.8 : 1)) * (in1 ? 0.4 : 1)) { if (A.sleeve) put('sleeve', c.x - (w > 2 ? w / 2 - 0.4 : 0), y - 0.55, 0, 0.66, 0.42, 0.03, 'metal'); else if (kind < 5 || kind === 6 || kind === 7) put('ac', c.x + (kind === 6 ? w / 4 : 0), y, 0, 0.44 + 0.14 * R(), 0.34 + 0.08 * R(), 0.26 + 0.14 * R(), 'ac'); }
-    else if (own.green && street && f > 0 && f < 4 && R() < 0.6 && !in1 && w < 1.6) put('planter', c.x, y, 0, w * 0.96, 0.2, 0.22, 'pot');
+    else if (own.green && street && f > 0 && f < 4 && R() < 0.34 && !in1 && w < 1.6) put('planter', c.x, y, 0, w * 0.96, 0.2, 0.22, 'pot');
   }
   for (let f = 0; f < last; f++) {
     const y0 = FY(f), hs = f ? t : g, tp = f === last - 1 && last > 2; if (y0 < z0 - 0.4) continue; if (y0 + W.sill + 0.9 > top + (street ? 0.2 : -0.1) || y0 + W.sill > zMax - 0.5) break; if (f === 0 && (shop || garage)) continue;

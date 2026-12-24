@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { KIND, compile } from './parts.js';
 const { max, hypot } = Math;
+// how far (share of the full radius) the rich form of a part is worth its triangles
+const CLOSE = { fe: 0.5, feLast: 0.5, gooseneck: 0.6, balcony: 0.6, rail: 0.7, fence: 0.7, bracket: 0.65, voussoir: 0.65, arch: 0.75, hood: 0.75, planter: 0.6, ac: 0.75, column: 0.75 }, close = KIND.map((k) => CLOSE[k.name] ?? 0.9);
 
 /** One buffer of parts per kind and level; filled anew whenever the player has moved a little. */
 export function createParts({ mats, low, group }) {
@@ -17,9 +19,9 @@ export function createParts({ mats, low, group }) {
     fill(chunks, eye, origin, look, level, { hide = null, reach, full }) {
       for (const h of herds) if (h) h.n = 0; let n = 0;
       for (const c of chunks) { const N = c.near; if (!N) continue; const dx = c.x - origin.x, dy = c.y - origin.y, G = N.groups, S = N.spans, I = N.inst, ex = eye.x - c.x, ey = eye.y - c.y; for (let g = 0, m = G.length; g < m; g += 8) {
-        let L = level(c, G[g + 6]); if (L <= 0) continue; const x = ex - G[g], y = ey - G[g + 1], z = eye.z - G[g + 2], r = G[g + 3], d = hypot(x, y, z); if (d - r > reach) continue; const plain = L > 1 && d - r > full ? 1 : 0; if (plain) L = 1; // upper floors of a tall house are far away even at its foot
+        const was = level(c, G[g + 6]); let L = was; if (L <= 0) continue; const x = ex - G[g], y = ey - G[g + 1], z = eye.z - G[g + 2], r = G[g + 3], d = hypot(x, y, z); if (d - r > reach) continue; const rich = L > 1; // upper floors of a tall house are far away even at its foot
         if (x * G[g + 4] + y * G[g + 5] < -r * 0.2 - 1.2 && d > r) continue; const flat = hypot(x, y); if (flat > 16 + r && -(x * look[0] + y * look[1]) < flat * 0.28 - r) continue; if (hide && hide(G[g] + c.x, G[g + 1] + c.y, G[g + 2], G[g + 4], G[g + 5])) continue;
-        const e = g + 8 < m ? G[g + 15] : S.length / 3; for (let s = G[g + 7]; s < e; s++) { const k = S[s * 3], from = S[s * 3 + 1], q = S[s * 3 + 2]; for (const lod of [0, 1]) { if (lod === 0 ? L <= 1 : L >= 2) continue; const h = herds[k * 2 + lod]; if (!h) continue; room(h, h.n + q); const a = h.a; a.set(I.subarray(from * 16, (from + q) * 16), h.n * 16); for (let i = h.n; i < h.n + q; i++) { a[i * 16] += dx; a[i * 16 + 1] += dy; a[i * 16 + 10] += c.row; a[i * 16 + 15] = plain; } h.n += q; n += q; } }
+        const e = g + 8 < m ? G[g + 15] : S.length / 3; for (let s = G[g + 7]; s < e; s++) { const k = S[s * 3], from = S[s * 3 + 1], q = S[s * 3 + 2], plain = rich && d - r > full * close[k] ? 1 : 0; L = plain ? 1 : was; for (const lod of [0, 1]) { if (lod === 0 ? L <= 1 : L >= 2) continue; const h = herds[k * 2 + lod]; if (!h) continue; room(h, h.n + q); const a = h.a; a.set(I.subarray(from * 16, (from + q) * 16), h.n * 16); for (let i = h.n; i < h.n + q; i++) { a[i * 16] += dx; a[i * 16 + 1] += dy; a[i * 16 + 10] += c.row; a[i * 16 + 15] = plain; } h.n += q; n += q; } }
       } }
       for (const h of herds) if (h) { h.m.visible = h.n > 0; h.g.instanceCount = h.n; if (h.n) { h.buf.clearUpdateRanges(); h.buf.addUpdateRange(0, h.n * 16); h.buf.needsUpdate = true; } } return n;
     },

@@ -5,7 +5,7 @@ import { flush as flushMaterials } from './mat/index.js';
 import { CUT, flushCut } from './gfx/cut.js';
 import { W, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
-import { skyOf, skyAt } from './gfx/atmo.js';
+import { skyOf, skyAt, balance } from './gfx/atmo.js';
 import { createAtlas } from './gfx/atlas.js';
 import { createCanyon } from './gfx/canyon.js';
 import { createCube } from './gfx/cube.js';
@@ -90,9 +90,9 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   }
   const paint = (r, mat, t) => { quad.material = mat; r.setRenderTarget(t); r.render(qs, qc); }, count = (r) => { stats.triangles += r.info.render.triangles; stats.draws += r.info.render.calls; };
   let clock = null; const perf = /[?&]perf=1/.test(globalThis.location?.search || ''), mark = (k) => { if (clock) clock.mark(k); };
-  const buf = new THREE.Vector2(), grey = new THREE.Color();
+  const WBT = new THREE.Vector3(1, 1, 1), buf = new THREE.Vector2(), grey = new THREE.Color();
   const api = {
-    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, shade: 0, ride: false, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
+    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, ride: false, carry: null /* in a train or a bus: how it moved since the last picture, now to before, so that the past frames of its inside still fit */, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), dt = Math.max(0, Math.min(0.25, t - lastT)); lastT = t; r.getDrawingBufferSize(buf); const s = Q.scale * (0.4 + 0.6 * scale), ow = buf.x, oh = buf.y, w = Math.max(2, Math.round(ow * s) & ~1), h = Math.max(2, Math.round(oh * s) & ~1); if (resize(w, h, ow, oh)) r.initRenderTarget(RT.over); frame++; stats.triangles = stats.draws = 0; if (!on) enter();
@@ -119,12 +119,12 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       // paint on the road, glass, rain, glows
       mark('glass'); r.setRenderTarget(RT.over); cam.layers.set(1); cityCam.layers.set(1); r.render(citys, cityCam); count(r); r.render(scene, cam); count(r); cam.layers.set(0); cityCam.layers.set(0); scene.matrixWorldAutoUpdate = true; for (const [v, m0] of eyes) v.value.copy(m0);
       cam.projectionMatrix.copy(p0); cam.projectionMatrixInverse.copy(p0).invert(); cityCam.projectionMatrix.copy(c0); cityCam.projectionMatrixInverse.copy(c0).invert();
-      mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); u.uRe.value.multiplyMatrices(prev, inv.copy(VP).invert()); paint(r, m.move, RT.move); if (!fresh && !api.ride) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || api.ride ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
+      mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); u.uRe.value.multiplyMatrices(prev, api.carry ? p0.multiplyMatrices(api.carry, inv.copy(VP).invert()) : inv.copy(VP).invert()); paint(r, m.move, RT.move); if (!fresh && !api.ride) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || (api.ride && !api.carry) ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
       mark('glow'); let src = hist[0]; chain.forEach((c2, i) => { const u = m.down.uniforms; u.t.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; paint(r, m.down, c2); src = c2; });
       const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : 0.21 - 0.13 * night), 0.3, inside ? 2.4 : 10 - 6 * night); paint(r, m.eye, ex[1]); ex.reverse(); }
       m.last.uniforms.tL.value = chain[chain.length - 1].texture;
       for (let i = chain.length - 1; i > 0; i--) { const u = m.up.uniforms; u.t.value = chain[i].texture; u.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); u.uK.value = 0.6; paint(r, m.up, chain[i - 1]); }
-      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); if (k) u.uWB.value.set((e[1] / Math.max(e[0], 1e-3)) ** k, 1, (e[1] / Math.max(e[2], 1e-3)) ** k); else u.uWB.value.set(1, 1, 1); paint(r, m.last, null); }
+      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); balance(e, k, WBT); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
       mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
     /** Fits a group at once instead of in the next frame. shared: the map shows it too. */

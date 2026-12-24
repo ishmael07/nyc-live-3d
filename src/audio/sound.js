@@ -1,14 +1,15 @@
 // Live sound: the nearest trains and buses, the space around you, and the announcements. Off until the listener asks for it.
 import dspSource from './dsp.js?raw';
 import { slug } from './slug.js';
+import { createStreet } from './street.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
 const driveOf = (c) => (c === 'R142' ? 'onix' : /^R160/.test(c) ? 'r160' : /^R211/.test(c) ? 'r211' : isNew(c) ? 'mitrac' : 'dc');
 const isNew = (c) => NEW.has(c) || /^(R142|R143|R160|R179|R188|R211)/.test(c);
 const KIND = { 1: 'local', 2: 'express', 3: 'express', 4: 'express', 5: 'express', 6: 'local', '6X': 'express', '7X': 'express', A: 'express', C: 'local', B: 'express', D: 'express' };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
-export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busModel, stopById, base }) {
-  let ctx = null, own = null, on = false, ready = false, starting = null, out, veh, wet, amb, room, chain, streets = null; const V = new Map(), clips = new Map();
+export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busModel, stopById, base, few = false }) {
+  let ctx = null, own = null, on = false, ready = false, starting = null, out, veh, wet, amb, room, chain, streets = null, afoot = null, cardT = ''; const V = new Map(), clips = new Map();
   const noise = (sec, f) => { const b = ctx.createBuffer(2, sec * ctx.sampleRate, ctx.sampleRate); for (let c = 0; c < 2; c++) f(b.getChannelData(c), c); return b; };
   const loop = (buf, dest) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g).connect(dest); s.start(0, Math.random() * 5); return g.gain; };
   const bq = (type, f, q = 0.7, gain = 0) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.gain.value = gain; return n; };
@@ -95,20 +96,21 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   }
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
   // called with every drawn frame: eye = camera position in metres, bearing in degrees
-  function frame(now, eye, bearing, zoom, look) {
-    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = ride.inTunnel, R = ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
+  // foot: for someone who walks through the city (walk/index.js, ear): what is around them, and the station, train or bus they are in
+  function frame(now, eye, bearing, zoom, look, foot = null) {
+    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = foot ? foot.below : ride.inTunnel, aboard = foot && (foot.train || foot.bus), R = foot ? (aboard || foot.stop || foot.below ? { mode: 'cab', id: foot.train?.id, stop: foot.stop } : null) : ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
     // Up close you listen from the camera. From higher up you listen from just above the middle of the screen, so the map is never silent.
     if (R || !look) { L.x = eye.x; L.y = eye.y; L.z = eye.z; } else { const D = Math.hypot(eye.x - look[0], eye.y - look[1], eye.z), k = Math.min(1, 48 / D); L.x = look[0] + (eye.x - look[0]) * k; L.y = look[1] + (eye.y - look[1]) * k; L.z = eye.z * k; }
     const quiet = R ? 1 : clamp(1.25 - (15.5 - zoom) * 0.2, 0.35, 1);
-    const f = app.following, fid = R?.id || (f?.type === 'train' && zoom > 15.5 ? f.id : null), bid = f?.type === 'bus' && zoom > 15.5 ? f.id : null, cand = [];
+    const f = app.following, fid = R?.id || (!foot && f?.type === 'train' && zoom > 15.5 ? f.id : null), bid = foot ? foot.bus?.id : f?.type === 'bus' && zoom > 15.5 ? f.id : null, cand = [];
     if (zoom > 12 || R) {
       for (const t of live.trains.values()) {
         if (t.dist == null) continue; let dx = t.pos[0] - L.x, dy = t.pos[1] - L.y; if (Math.abs(dx) > 900 || Math.abs(dy) > 900) continue; const len = lenOf(t), ux = Math.cos(t.heading), uy = Math.sin(t.heading), al = clamp(-(dx * ux + dy * uy), -len / 2, len / 2); dx += ux * al; dy += uy * al; const z = t.pos[2] + 1 - L.z, d = Math.hypot(dx, dy, z), me = t.id === fid, under = t.pos[2] < -2, far = me && !R ? Math.min(d, 45) : d;
-        let g = 1 / (1 + Math.pow(far / 26, 1.55)); if (under && !tunnel) g *= 0.55; g *= quiet; if (!under && tunnel) g *= 0.05; if (tunnel && !me) g /= 1 + (far / 70) ** 3; cand.push({ k: 't' + t.id, t, g: me ? Math.max(g, 0.5) : g, d: far, dx, dy, under, me });
+        let g = 1 / (1 + Math.pow(far / 26, 1.55)); if (under && !tunnel) g *= foot ? 0.3 : 0.55; g *= quiet; if (!under && tunnel) g *= 0.05; if (tunnel && !me) g /= 1 + (far / 70) ** 3; cand.push({ k: 't' + t.id, t, g: me ? Math.max(g, 0.5) : g, d: far, dx, dy, under, me });
       }
       for (const b of bus.map.values()) { const dx = b.x - L.x, dy = b.y - L.y; if (Math.abs(dx) > 500 || Math.abs(dy) > 500) continue; const me = b.id === bid, d = Math.hypot(dx, dy, 1.5 - L.z), far = me ? Math.min(d, 28) : d, g = (tunnel ? 0.03 : 0.85 * quiet) / (1 + Math.pow(far / 17, 1.6)); cand.push({ k: 'b' + b.id, b, g, d: far, dx, dy, me }); }
     }
-    cand.sort((a, b) => b.g + (V.has(b.k) ? 0.01 : 0) - a.g - (V.has(a.k) ? 0.01 : 0)); if (cand.length && cand[0].g < 0.2 && !tunnel) cand[0].g = Math.max(cand[0].g, Math.min(0.2, cand[0].g * 5)); let nt = 0, nb = 0; const keep = new Set();
+    cand.sort((a, b) => b.g + (V.has(b.k) ? 0.01 : 0) - a.g - (V.has(a.k) ? 0.01 : 0)); if (cand.length && cand[0].g < 0.2 && !tunnel && !foot) cand[0].g = Math.max(cand[0].g, Math.min(0.2, cand[0].g * 5)); let nt = 0, nb = 0; const keep = new Set();
     for (const o of cand) {
       if (o.g < 0.012 || (o.t ? nt >= (own ? 1 : 4) : nb >= (own ? 1 : 4))) continue; o.t ? nt++ : nb++; keep.add(o.k); let v = V.get(o.k); const hd = Math.hypot(o.dx, o.dy) || 1, pan = clamp(((o.dx * rx + o.dy * ry) / hd) * Math.min(1, hd / 14) * 0.85, -1, 1), dop = v?.d != null && !o.me ? clamp(1 - (o.d - v.d) / Math.max(dt, 0.02) / 343, 0.92, 1.08) : 1;
       if (o.t) {
@@ -118,18 +120,19 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
         const w = t.where(now), left = t.times[w.i][1] - now; if (w.at && w.i < t.path.ids.length - 1 && left < 6.2 && left > 3 && v.ch !== w.i) { v.ch = w.i; v.post({ ev: 'chime' }); }
         const dr = t.door || 0; if (dr > v.dr + 0.001 && !v.op) { v.op = 1; v.post({ ev: 'doors', dir: 1 }); } else if (dr < v.dr - 0.001 && v.op !== 0) { v.op = 0; v.post({ ev: 'doors', dir: -1 }); } v.dr = dr;
         const inside = o.me && R && R.mode === 'cab' ? 1 : 0; v.post({ set: { v: sp, a: clamp(v.a, -1.6, 1.6), curve: v.cv, el: t.pos[2] > 3 ? 1 : 0.15, inside, dop } });
-        v.set(Math.min(0.9, o.g * 1.25), inside ? 0 : pan, o.under && !tunnel ? 700 : clamp(17000 / (1 + o.d / 90), 900, 16000), tunnel ? 0.34 : 0);
+        v.set(Math.min(0.9, o.g * 1.25), inside ? 0 : pan, o.under && !tunnel ? (foot ? 320 : 700) : clamp(17000 / (1 + o.d / 90), 900, 16000), tunnel ? 0.34 : 0);
       } else {
         const b = o.b; if (!v) { v = voice(o.k, 'nyc-bus', { power: busModel(b)?.power || 'Diesel' }); v.v = b.vis || 0; v.a = 0; v.mv = (b.vis || 0) > 0.4; } const sp = b.vis ?? b.speed ?? 0, k = 1 - Math.exp(-dt / 0.4); v.a += ((sp - v.v) / Math.max(dt, 0.02) - v.a) * k; v.v = sp;
         if (v.mv && sp < 0.15) { v.mv = false; v.post({ ev: 'stopped' }); setTimeout(() => v.post({ ev: 'doors' }), 1100); } else if (!v.mv && sp > 0.4) { v.mv = true; v.post({ ev: 'doors' }); }
-        v.post({ set: { v: sp, a: clamp(v.a, -2, 2), dop } }); v.set(o.g * 0.8, pan, clamp(15000 / (1 + o.d / 60), 800, 15000), 0);
+        v.post({ set: { v: sp, a: clamp(v.a, -2, 2), dop } }); v.set(o.g * 0.8, foot && o.me ? pan * 0.3 : pan, foot && o.me ? 2400 : clamp(15000 / (1 + o.d / 60), 800, 15000), 0);
       }
       v.d = o.d;
     }
-    for (const [k, v] of V) if (!keep.has(k)) { V.delete(k); v.end(); }
+    for (const [k, v] of V) if (k[0] !== 'c' && !keep.has(k)) { V.delete(k); v.end(); }
     // the space itself
+    if (foot) { afoot ||= createStreet({ ctx, out, wet, voice, V, few: !!own || few }); if (foot.tapped && foot.tapped !== cardT) afoot.tap(); cardT = foot.tapped; Object.assign(foot, { eye, rx, ry, aboard: !!aboard }); afoot.frame(foot, clamp(dt, 0, 0.1)); } else afoot?.quiet();
     street(now, tunnel ? 0 : R ? 0.5 : 1);
-    const city = tunnel ? 0 : R ? 0.34 : 0.34 + clamp((zoom - 11.5) / 6, 0, 1) * 0.3; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
+    const city = tunnel ? 0 : aboard ? 0.14 : foot ? 0.44 : R ? 0.34 : 0.34 + clamp((zoom - 11.5) / 6, 0, 1) * 0.3; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
     const talk = fid && live.trains.get(fid); if (talk?.path) onboard(talk, now); else { if (brd) hush(); brd = null; } if (R?.stop) platform(R.stop, now); else { if (plt) hush(); plt = null; } if (bid && bus.map.get(bid)) busSay(bus.map.get(bid)); else { if (bz) hush(); bz = null; }
   }
   // car horns some blocks away, now and then, as anywhere in the city
@@ -141,7 +144,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   // a device can claim to play while its clock stands still (headphones gone, computer slept): start over
   let seenT = -1, seenAt = 0;
   setInterval(() => { if (!on || !ready || document.hidden || ctx.state !== 'running') { seenAt = 0; return; } const n = performance.now() / 1000; if (!seenAt || ctx.currentTime !== seenT) { seenT = ctx.currentTime; seenAt = n; } else if (n - seenAt > 2.5) { seenAt = 0; restart(); } }, 1000);
-  function restart() { const c = ctx; V.clear(); clips.clear(); q = []; playing = 0; ready = false; starting = null; ctx = null; lastT = 0; try { c.close(); } catch { /* already gone */ } if (on) set(true).catch(() => {}); }
+  function restart() { const c = ctx; V.clear(); clips.clear(); afoot?.dispose(); afoot = null; q = []; playing = 0; ready = false; starting = null; ctx = null; lastT = 0; try { c.close(); } catch { /* already gone */ } if (on) set(true).catch(() => {}); }
   // the two notes of closing doors: tells the listener at once that sound works
   function hello() { const c = ctx.currentTime + 0.05; [[554.4, 0.15], [440, 0.57]].forEach(([f, d]) => { for (const [k, a, l] of [[1, 0.26, 0.62], [2, 0.08, 0.35], [3.01, 0.04, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, c + d); g.gain.linearRampToValueAtTime(a, c + d + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, c + d + l * 4); o.connect(g).connect(out); o.start(c + d); o.stop(c + d + l * 4); } }); }
   /** Returns true once it can be heard, false while the device still holds the sound back (the next tap starts it). */
