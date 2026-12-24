@@ -1,3 +1,4 @@
+import { createPace } from './pace.js';
 import * as maplibregl from 'maplibre-gl';
 import mlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import * as THREE from 'three';
@@ -280,13 +281,8 @@ async function boot() {
     if (f.rel != null) { const off = wrap(course(o) + f.rel - b); f.turn = Math.abs(off) > (f.turn ? 1.5 : 28); const w = f.turn ? Math.max(-1, Math.min(1, off / 30)) * 26 : 0; f.w = (f.w || 0) + (w - (f.w || 0)) * (1 - k ** 0.6); if (Math.abs(f.w) > 0.02) b += f.w * f.dt; }
     if (!map.isMoving() || !map.isZooming() && !map.isRotating()) map.jumpTo({ center: locked(map.getPitch(), b), bearing: b });
   }
-  // Keeps motion fluid on slower devices: if frames take too long, draw fewer pixels.
-  let pr = map.getPixelRatio(), prT = 0, prN = 0, prS = 0; const floor = Math.min(pr, 1);
-  function pace(t) {
-    const d = t - prT; prT = t; if (d > 250 || params.has('q')) { prN = prS = 0; return; } prN++; prS += d;
-    if (prN < 90) return; const avg = prS / prN; prN = prS = 0;
-    if (avg > 25 && pr > floor && !map.isMoving()) { pr = Math.max(floor, pr - 0.25); map.setPixelRatio(pr); }
-  }
+  const pacer = createPace({ ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'high') app.toast?.('Running slowly? Choose Low graphics in the phone, under Settings.'); } });
+  const pace = (t) => { if (!params.has('q')) pacer.frame(t, !!walk?.active); };
   // redraw continuously up close, gently when zoomed out: saves phone batteries
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
@@ -344,7 +340,7 @@ async function boot() {
     if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
     toast('Getting ready to walk', 60000);
     walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), onExit: () => { panel.snap(1); panel.render(); } })).then((w) => (walk = w));
-    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; dip(() => walk.enter({ x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 })); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
+    return walkLoading.then(() => { const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; toast('Walking could not start on this device'); });
   };
   $('t-walk').onclick = () => startWalk(); app.walk = startWalk;
   { let at = null; try { at = JSON.parse(sessionStorage.getItem('walk-at')); sessionStorage.removeItem('walk-at'); } catch { /* no storage */ } if (Array.isArray(at) && at.every(Number.isFinite)) map.once('idle', () => startWalk(at)); } // back to the same corner after a change of graphics

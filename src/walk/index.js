@@ -25,18 +25,19 @@ export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
   const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
+  let settling = null;
   const outdoors = { height: streets.height, collide: (q, r) => streets.collide(q, r, walk.traffic.near), clear: streets.clear, room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
     view, streets, me, ctl, inside: false, hall: false, riding: null, place: { kind: 'street' }, get active() { return on; },
-    enter({ x, y, heading = 1 }) {
+    enter({ x, y, heading = 1, spot = null }) {
       if (!on) {
         on = true; for (const h of handlers) map[h]?.disable(); map.stop(); saved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
         hidden = map.getLayersOrder().filter((id) => id !== sc.layer.id).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.snap(); sc.pipe = pipe;
       }
-      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
+      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); settling = spot && { x, y, heading, spot }; walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
     },
     exit() {
       if (!on) return; on = false; walk.people.riders.on = false; env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
@@ -46,7 +47,7 @@ export async function createWalk(app) {
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
-      ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
+      if (settling) settle(); ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
@@ -59,12 +60,18 @@ export async function createWalk(app) {
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); view.scene.add(weather.group); parts.push(weather);
   let snap = false, actT = 0, best = null; const offers = []; // offers: functions that say what the E key could do here
   const hud = createHud({ root: el, app, ctl, me, nav, store, streets, place, low }), trail = createTrail({ nav, me, streets }); view.scene.add(trail.group); parts.push(trail);
-  async function drop(to) { const s = await store.spot([to.x, to.y]); return s ? { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x) } : { x: to.x, y: to.y, heading: 0 }; }
+  async function drop(to) { const s = await store.spot([to.x, to.y]); return s ? { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x), spot: s } : { x: to.x, y: to.y, heading: 0 }; }
+  /** Starts on the nearest sidewalk, looking along the street, as close to `heading` as the street allows. */
+  async function begin(to) { const s = await drop(to).catch(() => null); if (!s?.spot) return walk.enter(to); const a = Math.atan2(s.spot.nx, -s.spot.ny), h = Math.cos(a - to.heading) >= 0 ? a : a + Math.PI; app.dip(() => walk.enter({ ...s, heading: h })); }
+  function settle() { // streets differ in width: once this one is there, step from the middle of it onto the pavement
+    const s = settling; if (Math.hypot(me.x - s.x, me.y - s.y) > 0.6 || walk.inside) { settling = null; return; } if (!streets.get(s.x, s.y)) return; settling = null; const { x, y, nx, ny } = s.spot;
+    for (let k = 3; k < 26; k += 0.5) { const px = x + nx * k, py = y + ny * k; if (streets.kerb(px, py) > 1.5 && !streets.blocked(px, py)) { me.place(px, py, 0.15, s.heading); return; } }
+  }
   async function cab(to) { const d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3, s = await drop(to).catch(() => null); if (!s) return app.toast('No cab can get there right now'); app.dip(() => { walk.enter(s); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); }); }
   ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [streets.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
-  Object.assign(walk, { nav, store, hud, phone, weather, doors, offers, cab, drop });
+  Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });
   function pipe(renderer, scene, camera) { walk.people.place(); focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), Math.max(0, me.z - 0.15)); view.render(renderer, scene, camera, focus, walk.inside, time); if (snap) { snap = false; renderer.domElement.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `new-york-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/jpeg', 0.94); } }
   const people = createPeople({ streets, me, quality, view, traffic, env, prefs: phone.prefs, tunnel: app.tunnel, vehicles: app.vehicles, inside: ins, stand: () => phone.on && !me.first && me.mode === 'idle' }); view.scene.add(people.group); parts.push(people); walk.people = people; app.dress = people.dress; traffic.walkers = people.walkers.crossing;
   return walk;

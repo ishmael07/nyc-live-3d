@@ -9,17 +9,17 @@ export const boneTexture = (rows, data = new Float32Array(WIDTH * rows * 4)) => 
 export const colourTexture = (rows) => { const d = new Float32Array(COLS * rows.length * 4), c = new THREE.Color(); rows.forEach((r, i) => [...r.slice(0, 8), ['#0a0b0d', 9]].forEach((q, j) => { c.set(q[0]); d.set([c.r, c.g, c.b, q[1] || 0], (i * COLS + j) * 4); })); const t = new THREE.DataTexture(d, COLS, rows.length, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
 
 const MOVE = /* glsl */ `
-attribute vec4 aBone, aWeight; attribute float aMat, aAo; attribute vec4 aAnim; attribute vec4 aBody; // aAnim: row a, row b, blend, outfit. aBody: height, width, phone in hand, -
+attribute vec4 aBone, aWeight; attribute float aMat, aAo; attribute vec4 aAnim; attribute vec4 aBody; // aAnim: row a, row b, blend, outfit. aBody: height, width, phone in hand, how far faded out
 uniform highp sampler2D uBones, uCols; mat4 boneRow(float b,float r){ int i=int(b+.5)*3,j=int(r+.5); return transpose(mat4(texelFetch(uBones,ivec2(i,j),0),texelFetch(uBones,ivec2(i+1,j),0),texelFetch(uBones,ivec2(i+2,j),0),vec4(0.,0.,0.,1.))); }
 mat4 pose4(float r){ return boneRow(aBone.x,r)*aWeight.x+boneRow(aBone.y,r)*aWeight.y+boneRow(aBone.z,r)*aWeight.z+boneRow(aBone.w,r)*aWeight.w; }
 mat4 poseNow(){ mat4 m=pose4(aAnim.x); if(aAnim.z>.004) m=m*(1.-aAnim.z)+pose4(aAnim.y)*aAnim.z; return m; }
 vec3 bodySize(vec3 p){ return p*vec3(aBody.y,aBody.y,1.)*aBody.x; }`;
 const FACE = /* glsl */ `
-varying vec3 vRest; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed;
+varying vec3 vRest; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed; flat varying float vGone;
 float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.;
-uniform float uNoHead; vec3 paint(){ vec3 c=vCol.rgb,p=vRest; if(uNoHead>.5&&p.z>1.44) discard; float k=vCol.a; int m=int(vMat+.5); float px=max(length(dFdx(p)),length(dFdy(p)));
+uniform float uNoHead; vec3 paint(){ if(vGone>.01&&fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))<vGone) discard; vec3 c=vCol.rgb,p=vRest; if(uNoHead>.5&&p.z>1.44) discard; float k=vCol.a; int m=int(vMat+.5); float px=max(length(dFdx(p)),length(dFdy(p)));
   if(m==0){ gRough=.56; gSkin=1.; float lum=dot(c,vec3(.3,.6,.1)); vec3 q=p-vec3(-.002,0.,1.652); float ay=abs(q.y); c*=.94+.12*n3(p*38.);
     if(q.z>-.125&&q.x>.0){ // the face
       float female=step(.5,mod(k,2.)); vec3 red=c*vec3(1.16,.80,.76); c=mix(c,red,.55*exp(-(pow((ay-.043)/.020,2.)+pow((q.z+.036)/.019,2.)))+.5*exp(-(pow(ay/.013,2.)+pow((q.z+.034)/.016,2.))));
@@ -49,8 +49,8 @@ export function personMaterial(bones, cols, { fine = true } = {}) {
   const U = { uBones: { value: bones }, uCols: { value: cols }, uNoHead: { value: 0 } }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
   const move = (v) => v.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'mat4 pM=poseNow(); vec3 transformed=bodySize((pM*vec4(position,1.)).xyz); if(aMat>7.5&&aBody.z<.5) transformed=vec3(0.,0.,1.);');
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U); s.vertexShader = move(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vRest; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed;')
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mat3(poseNow())*normal);').replace('#include <fog_vertex>', '#include <fog_vertex>\n vRest=position; vMat=aMat; vAo=aAo; { int o=int(aAnim.w+.5); vCol=texelFetch(uCols,ivec2(int(aMat+.5),o),0); vHairCol=texelFetch(uCols,ivec2(1,o),0).rgb; vSeed=float(o)*.137+.31; }');
+    Object.assign(s.uniforms, U); s.vertexShader = move(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vRest; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed; flat varying float vGone;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mat3(poseNow())*normal);').replace('#include <fog_vertex>', '#include <fog_vertex>\n vRest=position; vMat=aMat; vAo=aAo; { int o=int(aAnim.w+.5); vCol=texelFetch(uCols,ivec2(int(aMat+.5),o),0); vHairCol=texelFetch(uCols,ivec2(1,o),0).rgb; vSeed=float(o)*.137+.31; vGone=aBody.w; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FACE}`).replace('#include <color_fragment>', 'diffuseColor.rgb=paint();').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', fine ? `#include <normal_fragment_maps>
         { float px=max(length(dFdx(vRest)),length(dFdy(vRest))); int m=int(vMat+.5); float amp=m==1?.55:m==0?.05:.10,fr=m==1?1.:m==0?1500.:950.; vec3 q=m==1?vec3(vRest.x*90.,vRest.y*520.,vRest.z*60.):vRest*fr; float on=smoothstep(m==1?.0022:.0009,m==1?.0006:.0002,px)*(1.-gEye);
@@ -68,4 +68,4 @@ export function geometry(m) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3, true)); g.setAttribute('aMat', new THREE.BufferAttribute(m.mat, 1)); g.setAttribute('aAo', new THREE.BufferAttribute(m.ao, 1, true)); g.setAttribute('aBone', new THREE.BufferAttribute(m.bones, 4)); g.setAttribute('aWeight', new THREE.BufferAttribute(m.weights, 4, true)); g.setIndex(new THREE.BufferAttribute(m.idx, 1)); return g;
 }
 /** The same mesh for another crowd, with its own instance attributes. */
-export function crowdOf(g, n) { const c = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); c.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); c.setAttribute('aBody', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(1), 4)); return c; }
+export function crowdOf(g, n) { const c = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); c.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); c.setAttribute('aBody', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 < 2 ? 1 : 0)), 4)); return c; }
