@@ -1,5 +1,5 @@
 // Scenes: a few shots cut like in a film, black bars, one line after the other. E or a tap: next line. Escape: the rest of it.
-import { TAU, wrap, clamp } from './ground.js';
+import { TAU, wrap, clamp, dist } from './ground.js';
 const lerp = (a, b, k) => a + (b - a) * k, soft = (x) => x * x * (3 - 2 * x), HEAD = 1.58;
 /** How long a line stays when nobody presses anything, seconds. */
 export const reading = (text) => 1.5 + text.length * 0.056;
@@ -25,20 +25,22 @@ export function createScene({ play, root }) {
     else { const r = 2.5 + L * 0.35 - k * 0.2; set(mx + px * r - ux * 0.5, my + py * r - uy * 0.5, (za + zb) / 2 + 0.02, mx, my, (za + zb) / 2 - 0.22); fov = 37; }
     eye.z += sway; at.x += sway * 0.6; return fov;
   }
+  /** Passers-by between the lens and the people it shows step out of the picture (people/index.js asks for everybody close). */
+  const inShot = (p) => { if (!S || p === S.with || S.talkers?.includes(p) || p.cast) return false; const dx = at.x - eye.x, dy = at.y - eye.y, L = Math.hypot(dx, dy) || 1, ax = p.x - eye.x, ay = p.y - eye.y, t = (ax * dx + ay * dy) / L; if (Math.hypot(ax, ay) < 1.1) return true; if (dist(p, me) < 0.85 || (S.with && dist(p, S.with) < 0.85)) return true; return L < 14 && t > 0 && t < L + 0.2 && Math.abs(ax * dy - ay * dx) / L < 0.3 + 0.24 * Math.min(t, 4); };
   /** The side of the two people on which there is more room for the camera. */
   function sideOf() { const B = S.with; if (!B) return 1; const mx = (me.x + B.x) / 2, my = (me.y + B.y) / 2, dx = B.x - me.x, dy = B.y - me.y, L = Math.hypot(dx, dy) || 1, f = (s) => clear(mx, my, mx - (dy / L) * s * 6, my + (dx / L) * s * 6); return f(1) + 0.05 >= f(-1) ? 1 : -1; }
   function next() {
     S.i++; const l = S.lines[S.i]; if (!l) return end(); const [who, text, shot] = l; S.t = 0; S.len = l[3] || reading(text || '') ; S.was = S.shot; S.shot = shot || S.shots?.[S.i] || shotFor(S.i, S.lines.length, who, S.was); seed = S.i * 1.7; if (S.shot !== S.was) W.view?.snap?.();
     const p = who && who !== 'you' ? S.people?.(who) : null; for (const q of S.talkers || []) { if (q.move === 'talk') q.move = 'listen'; } if (p && !p.pose) { p.move = 'talk'; } S.hands?.(who === 'you' ? 'talk' : ''); if (text) play.ui.say(S.name ? S.name(who) : who, text, (S.len + 0.4) * 1000, p || me); else play.ui.hush(); l[4]?.();
   }
-  function end() { const s = S; if (!s) return; S = null; if (bars) { bars.classList.remove('on'); setTimeout(() => { if (!S) bars.hidden = true; }, 420); root.classList.remove('pj-scene'); } if (play.ctl?.st.grab === grab) play.ctl.st.grab = null; play.ui.hush(); s.hands?.(''); for (const q of s.talkers || []) if (!q.pose && (q.move === 'talk' || q.move === 'listen')) q.move = q.rest || 'stand'; W.view?.snap?.(); s.ok(true); }
+  function end() { const s = S; if (!s) return; S = null; me.lens = null; if (bars) { bars.classList.remove('on'); setTimeout(() => { if (!S) bars.hidden = true; }, 420); root.classList.remove('pj-scene'); } if (play.ctl?.st.grab === grab) play.ctl.st.grab = null; play.ui.hush(); s.hands?.(''); for (const q of s.talkers || []) if (!q.pose && (q.move === 'talk' || q.move === 'listen')) q.move = q.rest || 'stand'; W.view?.snap?.(); s.ok(true); }
   const grab = (e) => { if (!S) return false; if (e.repeat) return true; if (e.code === 'Escape') end(); else if (/^(KeyE|KeyF|Space|Enter)$/.test(e.code) && S.t > 0.25) next(); return true; };
   bars?.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target.closest('button')) end(); else if (S && S.t > 0.25) next(); });
   return {
     get on() { return !!S; }, get shot() { return S?.shot; }, skip: () => end(), next: () => S && next(),
     /** lines: [[who, text, shot, seconds, fn], ...]; with: whoever one talks to; talkers: everybody whose arms move; at: what fixed shots are measured from. -> Promise when it is over. */
     play(o) {
-      if (S) end(); return new Promise((ok) => { S = { i: -1, t: 0, shot: '', ...o, lines: o.lines.slice(), ok }; side = sideOf(); if (S.with) { const a = Math.atan2(S.with.y - me.y, S.with.x - me.x); if (!play.vehicle) { me.heading = a; } if (S.with.turn && !S.with.fixed) S.with.turn(me); for (const q of S.talkers || []) if (q !== S.with && q.turn && !q.fixed) q.turn(me); } me.vx = me.vy = 0; if (bars) { bars.hidden = false; void bars.offsetWidth; bars.classList.add('on'); root.classList.add('pj-scene'); } if (play.ctl) play.ctl.st.grab = grab; next(); });
+      if (S) end(); return new Promise((ok) => { S = { i: -1, t: 0, shot: '', ...o, lines: o.lines.slice(), ok }; side = sideOf(); if (S.with) { const a = Math.atan2(S.with.y - me.y, S.with.x - me.x); if (!play.vehicle) { me.heading = a; } if (S.with.turn && !S.with.fixed) S.with.turn(me); for (const q of S.talkers || []) if (q !== S.with && q.turn && !q.fixed) q.turn(me); } me.vx = me.vy = 0; if (bars) { bars.hidden = false; void bars.offsetWidth; bars.classList.add('on'); root.classList.add('pj-scene'); } if (play.ctl) play.ctl.st.grab = grab; me.lens = inShot; next(); });
     },
     update(dt) { if (!S) return; S.t += dt; if (S.t > S.len) next(); },
     move() { if (!S) return false; if (!play.vehicle) { me.vx = me.vy = 0; me.speed = 0; if (me.mode !== 'sit' && me.mode !== 'down') me.mode = 'idle'; } return true; },

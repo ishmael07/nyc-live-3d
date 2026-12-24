@@ -21,15 +21,15 @@ export const JOBS = [...STORY, ...WORK, ...RACE];
 
 export function createJobs(play) {
   const me = play.me, W = play.walk, S = play.store, dom = typeof document !== 'undefined', root = dom ? W.phone?.el?.parentElement || null : null, D = S.data.jobs, scene = createScene({ play, root }), screen = root && createScreen(root), props = dom ? createProps(play.group) : null, boat = createBoat(play), band = createBand(() => !!play.app.sound?.()?.on), J = createContext(play, { scene, boat, props, screen }), marks = createMarks(play.group), leash = createLeash(play, J);
-  D.done ||= {}; D.mail ||= {}; let aims = [], slowT = 0, goalT = 0, hinted = null, first = 0, asked = false, near = null, idle = null, beatOn = 0, was = {}, bump = 0, mapped = 0; J.leash = leash.set;
+  D.done ||= {}; D.mail ||= {}; let aims = [], slowT = 0, goalT = 0, first = 0, asked = false, near = null, idle = null, beatOn = 0, was = {}, bump = 0, mapped = 0; J.leash = leash.set;
   const by = (id) => JOBS.find((j) => j.id === id), can = (j) => (j.need || []).every(J.can), done = (id) => !!D.done[id], after = (j) => (j.after || []).every((id) => done(id) || !can(by(id))), next = () => STORY.find((j) => !done(j.id) && can(j) && after(j)) || null;
   // ---------------------------------------------------------------- what the engine reports
   const store = () => S.touch(), light = (j) => { const a = play.app, w = W.weather; was = {}; if (j.light && a.lightMode && a.lightMode() !== j.light) { was.light = a.lightMode(); a.lightMode(j.light); } if (j.sky && w?.set && w.kind !== j.sky) { was.sky = w.kind; w.set(j.sky); } }, dark = () => { if (was.light) play.app.lightMode(was.light); if (was.sky) W.weather.set(was.sky); was = {}; };
   const engine = createEngine(J, { on: {
-    start(R) { play.emit('job', { id: R.job.id, state: 'start' }); light(R.job); if (R.job.kind !== 'story' || R.job.n > 1) play.ui.card(R.job.title, R.job.kind === 'story' ? `Chapter ${R.job.n}` : '', '', 3000); }, step(j) { play.emit('job', { id: j.id, state: 'step' }); aims = engine.aim(); hinted = null; goalT = 0; }, save(R) { D.run = { id: R.job.id, ...R.saved, stat: { ...J.stat } }; store(); },
+    start(R) { play.emit('job', { id: R.job.id, state: 'start' }); light(R.job); if (R.job.kind !== 'story' || R.job.n > 1) play.ui.card(R.job.title, R.job.kind === 'story' ? `Chapter ${R.job.n}` : '', '', 3000); }, step(j) { play.emit('job', { id: j.id, state: 'step' }); aims = engine.aim(); goalT = 0; }, save(R) { D.run = { id: R.job.id, ...R.saved, stat: { ...J.stat } }; store(); },
     end() { dark(); aims = []; band.stop(); play.ui.goal(null); clearMap(); }, quit(R) { delete D.run; store(); play.emit('job', { id: R.job.id, state: 'lost', quit: true }); play.ui.note(`${R.job.title}: left for later.`); },
-    won(R, { pay, tip, stars }) {
-      const j = R.job, n = stars.filter((s) => s[1]).length, o = (D.done[j.id] ||= { n: 0, stars: 0 }), t = Math.round(J.stat.t), best = j.best?.(J); o.n++; o.stars = Math.max(o.stars, n); if (best && (!o.best || best < o.best)) o.best = best; o.at = Date.now(); delete D.run; S.add('jobs'); store(); if (pay > 0) S.earn(pay, j.title); void t; void tip;
+    won(R, { pay, stars }) {
+      const j = R.job, n = stars.filter((s) => s[1]).length, o = (D.done[j.id] ||= { n: 0, stars: 0 }), best = j.best?.(J); o.n++; o.stars = Math.max(o.stars, n); if (best && (!o.best || best < o.best)) o.best = best; o.at = Date.now(); delete D.run; S.add('jobs'); store(); if (pay > 0) S.earn(pay, j.title);
       play.ui.card(j.title, `${j.sum?.(J) || (pay > 0 ? play.ui.dollars?.(pay) || `$${pay / 100}` : 'Done')}   ${'★'.repeat(n)}${'☆'.repeat(Math.max(0, 3 - n))}`, 'won', 5600); play.sound('won'); play.emit('job', { id: j.id, state: 'won', pay, stars: n }); later(5, () => { const m = stars.find((s) => !s[1]); if (m && j.kind !== 'story') play.ui.note(`Next time: ${m[0].toLowerCase()}.`, { title: j.title }); mail.check(); });
     },
     lost(R, why, at) { const j = R.job; play.ui.card('Not this time', why, 'lost', 4200); play.sound('lost'); play.emit('job', { id: j.id, state: 'lost', why }); later(J.quick ? 0 : 2.6, () => { if (engine.job) return; play.ui.ask({ who: j.title, text: why, options: [{ text: at.i ? 'Again, from the last checkpoint' : 'Again', value: 1 }, { text: 'Leave it', value: 0 }] }).then((v) => (v ? retry(j, at) : (delete D.run, store()))); }); },
@@ -39,13 +39,13 @@ export function createJobs(play) {
   const wait = []; const later = (s, f) => wait.push([s, f]);
   // ---------------------------------------------------------------- the list
   const away = (j) => { const p = j.at && J.local(typeof j.at === 'function' ? j.at(J) : j.at); return p ? dist(p, me) : 0; }, mi = (d) => (d < 160 ? 'here' : `${(d / 1609.34).toFixed(1)} mi`);
-  function list() { const n = next(); return JOBS.filter((j) => can(j) && (j.kind === 'story' ? j === n || done(j.id) : done('c1') || S.flag('free') || D.done[j.id] || !n || n.id !== 'c1' || true)).map((j) => ({ id: j.id, kind: j.kind, title: j.title, text: j.text, who: j.who, worth: j.worth || '', n: j.n, done: D.done[j.id] || null, away: safe(() => away(j)), next: j === n, job: j })); }
+  function list() { const n = next(); return JOBS.filter((j) => can(j) && (j.kind !== 'story' || j === n || done(j.id))).map((j) => ({ id: j.id, kind: j.kind, title: j.title, text: j.text, who: j.who, worth: j.worth || '', n: j.n, done: D.done[j.id] || null, away: safe(() => away(j)), next: j === n, job: j })); }
   const safe = (f) => { try { return f(); } catch { return 0; } };
   async function start(id) {
     const j = by(id); if (!j || !can(j) || asked) return false; asked = true; const saved = D.run?.id === id && !engine.job ? D.run : null; let ok = false;
     try { if (engine.job) engine.quit(); if (W.phone?.on) W.phone.close(); play.ui.close(); if (!J.street && !play.world) play.ui.note('First back to the street.'); ok = saved ? await retry(j, saved) : await engine.start(j); } finally { asked = false; } if (!ok) play.ui.note('Nobody here needs that right now. Try again a few streets on.', { title: j.title }); return ok;
   }
-  const row = (q) => ({ id: q.id, name: q.kind === 'story' ? `${q.n}. ${q.title}` : q.title, note: q.text, icon: art(q), tag: q.done && q.kind !== 'story' ? `${'★'.repeat(q.done.stars)} ${q.worth}` : q.away > 200 ? `${q.worth ? `${q.worth}, ` : ''}${mi(q.away)}` : q.worth || 'Go' });
+  const row = (q) => ({ id: q.id, name: q.kind === 'story' ? `${q.n}. ${q.title}` : q.title, note: `${q.text}${q.worth && q.worth.length > 9 ? ` Pay: ${q.worth}.` : ''}${q.done ? ` ${'★'.repeat(q.done.stars)}${'☆'.repeat(Math.max(0, 3 - q.done.stars))}` : ''}`, icon: art(q), tag: q.worth && q.worth.length <= 9 ? q.worth : q.away > 200 ? mi(q.away) : 'Go' });
   function open() { if (!root) return; const now = engine.job, L = list(), items = [...(now ? [{ id: '-', name: `Leave: ${now.title}`, note: 'It starts again from the beginning next time.', tag: 'Stop' }] : D.run && by(D.run.id) ? [{ id: D.run.id, name: `Go on: ${by(D.run.id).title}`, note: 'From the last checkpoint.', icon: art(by(D.run.id)), tag: 'Go' }] : []), ...L.filter((q) => q.next).map(row), ...L.filter((q) => q.kind !== 'story').map(row)]; play.ui.shop({ title: 'What there is to do', sub: 'Old chapters are in the app Jobs on the phone.', items, buy(q) { play.ui.close(); if (q.id === '-') engine.quit(); else start(q.id); return ''; } }); }
   // ---------------------------------------------------------------- the city tells
   const mine = (c) => c && (c === play.vehicle || c === me || c === 'you');
@@ -82,6 +82,6 @@ export function createJobs(play) {
     },
     reset() { J.moved(); boat.reset(); leash.reset(); if (J.roofed) roof.leave(J, true); idle = null; J.hold = false; }, prepare() {},
   };
-  void hinted; return api;
+  return api;
 }
 const NONE = [], cap = (s) => s[0].toUpperCase() + s.slice(1);
