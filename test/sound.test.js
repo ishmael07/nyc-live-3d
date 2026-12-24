@@ -12,3 +12,12 @@ test('every subway station has its spoken name', async () => {
   const s = JSON.parse(fs.readFileSync(new URL('../public/data/subway.json', import.meta.url))).stops, slug = (await import('../src/audio/slug.js')).slug;
   for (const id in s) for (const g of 'tc') assert.ok(fs.existsSync(new URL(`../public/audio/voice/${g}/${slug(s[id].n)}.mp3`, import.meta.url)), g + ' ' + s[id].n);
 });
+test('a car going by: louder with speed, a hiss in the wet, never clipped', () => {
+  const run = (v, wet) => { const p = new reg['nyc-car'](), b = new Float32Array(128); let s = 0, pk = 0, n = 0; p.port.onmessage({ data: { big: 0, cyl: 4 } }); for (let i = 0; i < 700; i++) { p.port.onmessage({ data: { set: { v, a: 0, dop: 1, wet } } }); p.process(null, [[b]]); if (i > 200) for (const x of b) { s += x * x; n++; pk = Math.max(pk, Math.abs(x)); assert.ok(Number.isFinite(x)); } } return { rms: Math.sqrt(s / n), pk }; };
+  const a = run(0, 0), b = run(6, 0), c = run(13, 0), d = run(13, 1); assert.ok(a.rms > 0.002 && b.rms > a.rms && c.rms > b.rms * 1.3 && d.rms > c.rms && d.pk <= 1, JSON.stringify([a, b, c, d]));
+});
+test('steps, talk, wings and rain are clean loops and hits', async () => {
+  const { footfall, FLOORS, babble, wings, rain } = await import('../src/audio/foley.js'), ok = (d) => { let pk = 0; for (const x of d) { assert.ok(Number.isFinite(x)); pk = Math.max(pk, Math.abs(x)); } return pk; };
+  for (const k in FLOORS) for (let i = 1; i < 6; i++) { const d = footfall(k, 44100, i), pk = ok(d); assert.ok(pk > 0.8 && pk <= 0.91 && Math.abs(d[d.length - 1]) < 0.01, `${k} ${pk}`); }
+  const t = Date.now(), [l, r] = babble(22050, 16, 9); assert.ok(ok(l) <= 0.85 && ok(r) <= 0.85 && Math.abs(l[0] - l[l.length - 1]) < 0.2); console.log('talk', Date.now() - t, 'ms'); assert.ok(ok(wings(44100)) <= 0.91); assert.ok(ok(rain(44100, 8)) <= 1.2);
+});

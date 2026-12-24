@@ -5,7 +5,7 @@ import { flush as flushMaterials } from './mat/index.js';
 import { CUT, flushCut } from './gfx/cut.js';
 import { W, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
-import { skyOf, skyAt } from './gfx/atmo.js';
+import { skyOf, skyAt, balance } from './gfx/atmo.js';
 import { createAtlas } from './gfx/atlas.js';
 import { createCanyon } from './gfx/canyon.js';
 import { createCube } from './gfx/cube.js';
@@ -14,6 +14,7 @@ import * as P from './gfx/passes.js';
 import { MOVE, TAA, halton } from './gfx/upscale.js';
 import { createMotion } from './gfx/motion.js';
 import { createTimer } from './gfx/timer.js';
+import { big, cut, squares, inView, around } from './gfx/split.js';
 
 const TIER = { high: { scale: 0.67, ao: { AO: 1, SL: 2, ST: 4, CT: 10 }, ssr: 18, bloom: 6 }, low: { scale: 0.67, ao: null, ssr: 0, bloom: 4 } };
 const V2 = () => ({ value: new THREE.Vector2() }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), TX = (t = null) => ({ value: t });
@@ -65,11 +66,18 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     c.opacity = mt.opacity; c.visible = mt.visible; c.transparent = mt.transparent; if (mt.map !== c.map) { c.map = mt.map; c.needsUpdate = true; } if (mt.emissiveIntensity !== undefined) c.emissiveIntensity = mt.emissiveIntensity; fit(c); return c;
   }
   const own = (o) => { if (!o.material) return; if (Array.isArray(o.material)) { for (const q of o.material) fit(q); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); };
-  const shared = (o) => { if (!o.material || o.material === looks.list) return; let t = touched.get(o); if (!t || o.material !== t.now) { if (!t) touched.set(o, (t = { mask: o.layers.mask })); t.was = o.material; } if (Array.isArray(t.was)) { t.now = o.material = t.was.map(copyOf); return; } t.now = o.material = copyOf(t.was); o.layers.mask = t.now.transparent ? 2 : 1; const v = t.now.uniforms?.uVP; if (v && !eyes.has(v)) eyes.set(v, v.value.clone()); motion.see(o); }; // eyes: programs that bring their own camera (trains, buses)
+  // big things of the whole city: a stand-in in our scene draws the part that matters, the thing itself sits out this picture
+  const stands = new Map(), stage = new THREE.Group(), out = []; stage.matrixAutoUpdate = false; scene.add(stage); let seen = null;
+  function standIn(o, kind) {
+    let s = stands.get(o); if (!s) stands.set(o, (s = { mesh: null })); const m = copyOf(o.material); let q; if (m.transparent && !m.opacity) { o.visible = false; out.push(o); return; }
+    if (kind === 1) { const c = cut(o.geometry); if (!s.mesh || s.c !== c) { s.c = c; q = new THREE.Mesh(c.geo, [m]); q.frustumCulled = q.matrixAutoUpdate = false; q.renderOrder = o.renderOrder; } else { q = s.mesh; q.material[0] = m; } if (!q.matrix.equals(o.matrixWorld)) { q.matrix.copy(o.matrixWorld); q.matrixWorld.copy(o.matrixWorld); } q.visible = squares(c, q, c.geo, seen) > 0; q.userData.cells = c; } else { q = around(o, s, cam.position, 420); q.material = m; q.visible = q.count > 0; }
+    q.userData.cast = m.transparent || kind === 2 ? 0 : low ? 2 : 6; q.layers.mask = m.transparent ? 2 : 1; if (s.mesh !== q) { s.mesh?.removeFromParent(); s.mesh = q; stage.add(q); } s.at = frame; o.visible = false; out.push(o);
+  }
+  const shared = (o) => { if (!o.material || o.material === looks.list) return; const b = big(o); if (b) return standIn(o, b); let t = touched.get(o); if (!t || o.material !== t.now) { if (!t) touched.set(o, (t = { mask: o.layers.mask })); t.was = o.material; } if (Array.isArray(t.was)) { t.now = o.material = t.was.map(copyOf); return; } t.now = o.material = copyOf(t.was); o.layers.mask = t.now.transparent ? 2 : 1; const v = t.now.uniforms?.uVP; if (v && !eyes.has(v)) eyes.set(v, v.value.clone()); motion.see(o); }; // eyes: programs that bring their own camera (trains, buses)
   const lights = (o) => { if (o.isLight) o.layers.enableAll(); };
   let on = false, cityScene = null;
   function enter() { if (on) return; on = true; city.walk(looks); atlas.reset(); cube.reset(); fresh = true; }
-  function leave() { if (!on) return; on = false; for (const [o, t] of touched) { if (o.material === t.now) o.material = t.was; o.layers.mask = t.mask; } touched.clear(); city.walk(null); }
+  function leave() { if (!on) return; on = false; for (const [o, t] of touched) { if (o.material === t.now) o.material = t.was; o.layers.mask = t.mask; } touched.clear(); for (const q of stands.values()) { q.mesh?.removeFromParent(); q.herd?.dispose(); } stands.clear(); city.walk(null); }
 
   // ---------------------------------------------------------------- pictures
   let rt = null, all = [], size = [0, 0, 0, 0], hist = [], chain = [], frame = 0, fresh = true, scale = 1, lastT = 0; const ex = [target(1, 1), target(1, 1)], RT = {}, prev = new THREE.Matrix4(), VP = new THREE.Matrix4(), JM = new THREE.Matrix4(), inv = new THREE.Matrix4(), p0 = new THREE.Matrix4(), c0 = new THREE.Matrix4(), stats = { triangles: 0, draws: 0 };
@@ -82,9 +90,9 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   }
   const paint = (r, mat, t) => { quad.material = mat; r.setRenderTarget(t); r.render(qs, qc); }, count = (r) => { stats.triangles += r.info.render.triangles; stats.draws += r.info.render.calls; };
   let clock = null; const perf = /[?&]perf=1/.test(globalThis.location?.search || ''), mark = (k) => { if (clock) clock.mark(k); };
-  const buf = new THREE.Vector2(), grey = new THREE.Color();
+  const WBT = new THREE.Vector3(1, 1, 1), buf = new THREE.Vector2(), grey = new THREE.Color();
   const api = {
-    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, shade: 0, ride: false, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
+    scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, ride: false, carry: null /* in a train or a bus: how it moved since the last picture, now to before, so that the past frames of its inside still fit */, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), dt = Math.max(0, Math.min(0.25, t - lastT)); lastT = t; r.getDrawingBufferSize(buf); const s = Q.scale * (0.4 + 0.6 * scale), ow = buf.x, oh = buf.y, w = Math.max(2, Math.round(ow * s) & ~1), h = Math.max(2, Math.round(oh * s) & ~1); if (resize(w, h, ow, oh)) r.initRenderTarget(RT.over); frame++; stats.triangles = stats.draws = 0; if (!on) enter();
@@ -92,7 +100,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       W.uUnder.value = inside ? 1 : 0; W.uTime.value = t % 3600; W.uEyeW.value.copy(cam.position); W.uHaze.value.set(env.fogColor.r, env.fogColor.g, env.fogColor.b, 1); const fog = weather.fog || 0; W.uHazeK.value.set(fog > 0.3 ? 24 : 60, 1 / Math.max(140, 6200 - 4300 * weather.rain - 4800 * weather.snow - 6000 * fog), 0, 0); env.haze = inside ? null : [W.uHazeK.value.x, W.uHazeK.value.y]; W.uSunW.value.copy(env.sunDir); W.uWet.value = inside ? 0 : weather.wet; W.uSnow.value = inside ? 0 : weather.white; W.uDark.value = env.night;
       const was = [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear]; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = false; r.autoClear = false; sky.dome.visible = !inside; sky.U.uT.value = t;
       sun.color.setRGB(...W.uSunE.value); sun.position.copy(env.sunDir).multiplyScalar(100); hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity * (inside ? 0.75 : 1);
-      motion.begin(cam, dt, fresh || api.ride); eyes.clear(); if (citys !== cityScene) { cityScene = citys; citys.traverse(lights); } citys.traverseVisible(shared); scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; scene.traverseVisible(own); cam.updateMatrixWorld();
+      motion.begin(cam, dt, fresh || api.ride); eyes.clear(); seen = inView(cam, inside ? null : canyon.behind); if (citys !== cityScene) { cityScene = citys; citys.traverse(lights); } citys.traverseVisible(shared); for (const [o, q] of stands) if (q.at !== frame && q.mesh) q.mesh.visible = false; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; scene.traverseVisible(own); cam.updateMatrixWorld();
       // light: shadows, the air between the houses, the panorama
       mark('shadow'); atlas.init(r); if (!inside) { canyon.want(cam.position.x, cam.position.y, sunKey, W.uSunV.value.toArray(), W.uSunE.value.toArray(), L.s); atlas.update(r, cam, W.uSunV.value, frame); }
       mark('mirror'); cube.first(); cube.update(r, cam.position, `${sunKey}|${canyon.at.version > 0}`, inside, fresh);
@@ -111,13 +119,13 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       // paint on the road, glass, rain, glows
       mark('glass'); r.setRenderTarget(RT.over); cam.layers.set(1); cityCam.layers.set(1); r.render(citys, cityCam); count(r); r.render(scene, cam); count(r); cam.layers.set(0); cityCam.layers.set(0); scene.matrixWorldAutoUpdate = true; for (const [v, m0] of eyes) v.value.copy(m0);
       cam.projectionMatrix.copy(p0); cam.projectionMatrixInverse.copy(p0).invert(); cityCam.projectionMatrix.copy(c0); cityCam.projectionMatrixInverse.copy(c0).invert();
-      mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); u.uRe.value.multiplyMatrices(prev, inv.copy(VP).invert()); paint(r, m.move, RT.move); if (!fresh && !api.ride) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || api.ride ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
+      mark('past'); { const u = m.move.uniforms; u.tDepth.value = rt.depthTexture; u.uSize.value.set(w, h); u.uRe.value.multiplyMatrices(prev, api.carry ? p0.multiplyMatrices(api.carry, inv.copy(VP).invert()) : inv.copy(VP).invert()); paint(r, m.move, RT.move); if (!fresh && !api.ride) stats.moving = motion.draw(r, RT.move, rt.depthTexture, VP, prev, w, h); const v = m.taa.uniforms; v.tC.value = RT.lit.texture; v.tM.value = RT.move.texture; v.tH.value = hist[0].texture; v.uIn.value.set(w, h); v.uOut.value.set(ow, oh); v.uJ.value.set(jx, jy); v.uE.value = fresh || still || (api.ride && !api.carry) ? 1 : 0; paint(r, m.taa, hist[1]); hist.reverse(); prev.copy(VP); }
       mark('glow'); let src = hist[0]; chain.forEach((c2, i) => { const u = m.down.uniforms; u.t.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; paint(r, m.down, c2); src = c2; });
       const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : 0.21 - 0.13 * night), 0.3, inside ? 2.4 : 10 - 6 * night); paint(r, m.eye, ex[1]); ex.reverse(); }
       m.last.uniforms.tL.value = chain[chain.length - 1].texture;
       for (let i = chain.length - 1; i > 0; i--) { const u = m.up.uniforms; u.t.value = chain[i].texture; u.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); u.uK.value = 0.6; paint(r, m.up, chain[i - 1]); }
-      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.08, 1.12, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); if (k) u.uWB.value.set((e[1] / Math.max(e[0], 1e-3)) ** k, 1, (e[1] / Math.max(e[2], 1e-3)) ** k); else u.uWB.value.set(1, 1, 1); paint(r, m.last, null); }
-      mark(); fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
+      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); balance(e, k, WBT); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
+      mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
     /** Fits a group at once instead of in the next frame. shared: the map shows it too. */
     adopt(o, { shared: s = false } = {}) { o.traverse(s ? (on ? shared : () => {}) : own); return o; }, enter, leave,

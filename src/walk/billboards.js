@@ -23,7 +23,7 @@ const ART = [
 function disc(g, x, y, r, c) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } function ring(g, x, y, r, c, w) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); } function grad(g, a, b) { const q = g.createLinearGradient(0, 0, 0, P); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, P, P); }
 function word(g, t, x, y, s, c, w = 800, f = FONT) { g.fillStyle = c; g.font = `${w} ${s}px ${f}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y, 470); }
 
-export function createBillboards({ streets, lamps, low }) {
+export function createBillboards({ streets, lamps, low, solids = null }) {
   const group = new THREE.Group(), MAX = 420, tiles = new Map(), light = ART.map(([c]) => new THREE.Color(c)); let tex = null, mesh = null, dirty = false;
   function begin() { // drawn the first time somebody comes near
     const c = document.createElement('canvas'); c.width = P * 4; c.height = P * 3; const g = c.getContext('2d'); ART.forEach(([bg, draw], i) => { g.save(); g.translate((i % 4) * P, Math.floor(i / 4) * P); g.beginPath(); g.rect(0, 0, P, P); g.clip(); g.fillStyle = bg; g.fillRect(0, 0, P, P); draw(g); g.restore(); }); tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.flipY = false;
@@ -36,13 +36,19 @@ export function createBillboards({ streets, lamps, low }) {
           float t=max(0.,(vD-uHazeK.x)*uHazeK.y); c=mix(c,uHaze.rgb,1.-exp(-t*sqrt(t)-t*.35)); gl_FragColor=vec4(c,1.); }` });
     mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; group.add(mesh);
   }
-  streets.on.add.push((c) => {
-    const F = c.fronts, L = [], G = []; for (let i = 0; i < F.length; i += 11) {
-      const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], top = F[i + 4], l = Math.hypot(bx - ax, by - ay); if (l < 7 || top < 13 || near((ax + bx) / 2, (ay + by) / 2) > REACH) continue; const nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 15)), h = Math.atan2(-ny, -nx) - Math.PI / 2;
-      for (let k = 0; k < n; k++) { const s = Math.abs(Math.sin(ax * 1.7 + ay * 2.3 + k * 4.1)), f = (k + 0.5) / n, w = (l / n) * (0.8 + 0.14 * s), x = ax + (bx - ax) * f + nx * 0.42, y = ay + (by - ay) * f + ny * 0.42; let z = 5.6 + s * 1.4, j = 0; const lim = Math.min(top - 1, 24 + s * 26); while (z + 4 < lim && j < 4) { const r = Math.abs(Math.sin(s * 40 + j * 7.7)), H = Math.min(lim - z, Math.max(4, w * (0.42 + r * 0.75))); if (r > 0.12) L.push([x, y, z + H / 2, h + Math.PI, w, H, s * 97 + j * 13.7 + k]); z += H + 0.5; j++; } const q = light[Math.floor(s * 11.9)]; G.push([x + nx * 2, y + ny * 2, 30, 2.4 + q.r * 5, 2.4 + q.g * 5, 2.6 + q.b * 5, nx, ny]); }
+  // The boards hang on the new houses where these stand (no higher than the wall behind them), else on the old fronts.
+  function hang(key, F) {
+    const L = [], G = [], P = []; for (let i = 0; i < F.length; i += 11) {
+      const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay); if (l < 7 || near((ax + bx) / 2, (ay + by) / 2) > REACH) continue; const nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 15)), h = Math.atan2(-ny, -nx) - Math.PI / 2;
+      for (let k = 0; k < n; k++) { const s = Math.abs(Math.sin(ax * 1.7 + ay * 2.3 + k * 4.1)), f = (k + 0.5) / n, w = (l / n) * (0.8 + 0.14 * s), mx = ax + (bx - ax) * f, my = ay + (by - ay) * f, ex = ((bx - ax) / l) * (w / 2), ey = ((by - ay) / l) * (w / 2), top = Math.min(...[-0.9, 0, 0.9].map((q) => solids?.top(mx + ex * q - ex * 0.1, my + ey * q - ey * 0.1, mx + ex * q + ex * 0.1, my + ey * q + ey * 0.1) ?? F[i + 4])); if (top < 13) continue; const x = mx + nx * 0.42, y = my + ny * 0.42;
+        let z = 5.6 + s * 1.4, j = 0; const lim = Math.min(top - 1, 24 + s * 26), z0 = z; while (z + 4 < lim && j < 4) { const r = Math.abs(Math.sin(s * 40 + j * 7.7)), H = Math.min(lim - z, Math.max(4, w * (0.42 + r * 0.75))); if (r > 0.12) L.push([x, y, z + H / 2, h + Math.PI, w, H, s * 97 + j * 13.7 + k]); z += H + 0.5; j++; } if (j) P.push([mx - ex, my - ey, mx + ex, my + ey, z0, z]); const q = light[Math.floor(s * 11.9)]; G.push([x + nx * 2, y + ny * 2, 30, 2.4 + q.r * 5, 2.4 + q.g * 5, 2.6 + q.b * 5, nx, ny]); }
     }
-    const key = `${c.i},${c.j}`; if (L.length) { tiles.set(key, L); lamps.add(`b${key}`, G); dirty = true; }
-  });
-  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; if (tiles.delete(k)) { lamps.drop(`b${k}`); dirty = true; } });
-  return { group, tiles, update() { if (!dirty) return; dirty = false; if (!mesh) begin(); const g = mesh.geometry, a = g.attributes.aP, b = g.attributes.aQ; let n = 0; for (const L of tiles.values()) for (const p of L) if (n < MAX) { a.setXYZW(n, p[0], p[1], p[2], p[3]); b.setXYZW(n++, p[4], p[5], p[6], 0); } g.instanceCount = n; mesh.visible = n > 0; a.needsUpdate = b.needsUpdate = true; void low; } };
+    if (L.length) { tiles.set(key, L); lamps.add(`b${key}`, G); backs.set(key, P); } else if (tiles.delete(key)) { lamps.drop(`b${key}`); backs.delete(key); } dirty = true;
+  }
+  const fronts = new Map(), backs = new Map(); let seen = '', wait = 0;
+  streets.on.add.push((c) => { const F = c.fronts; for (let i = 0; i < F.length; i += 11) if (near(F[i], F[i + 1]) < REACH + 60) { const key = `${c.i},${c.j}`; fronts.set(key, F); hang(key, F); return; } });
+  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; fronts.delete(k); if (tiles.delete(k)) { lamps.drop(`b${k}`); backs.delete(k); dirty = true; } });
+  // new houses have arrived or gone: hang the boards again
+  function watch(dt) { if (!solids || !fronts.size || (wait -= dt) > 0) return; wait = 0.7; const now = [...solids.chunks.keys()].join(' '); if (now === seen) return; seen = now; for (const [k, F] of fronts) hang(k, F); }
+  return { group, tiles, update(ctx) { watch(ctx?.dt ?? 0.016); if (!dirty) return; dirty = false; solids?.setPanels([...backs.values()].flat()); if (!tiles.size && !mesh) return; if (!mesh) begin(); const g = mesh.geometry, a = g.attributes.aP, b = g.attributes.aQ; let n = 0; for (const L of tiles.values()) for (const p of L) if (n < MAX) { a.setXYZW(n, p[0], p[1], p[2], p[3]); b.setXYZW(n++, p[4], p[5], p[6], 0); } g.instanceCount = n; mesh.visible = n > 0; a.needsUpdate = b.needsUpdate = true; void low; } };
 }

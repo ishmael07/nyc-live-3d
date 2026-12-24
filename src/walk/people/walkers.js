@@ -57,10 +57,10 @@ export function createWalkers({ streets, me, make, traffic, low, env }) {
     const face = halt ? dir : mv > 0.15 ? Math.atan2(w.y - oy, w.x - ox) : w.heading, dh = wrap(face - w.heading); w.heading = wrap(w.heading + clamp(dh * Math.min(1, dt * 6), -3.6 * dt, 3.6 * dt)); w.z += (streets.height(w.x, w.y) - w.z) * Math.min(1, dt * 14); w.move = w.speed > 0.18 ? w.style : w.style === 'text' ? 'read' : w.style === 'pocket' ? 'cold' : 'stand'; return true;
   }
   const api = {
-    list, density: 1, crossing: [],
+    list, density: 1, crossing: [], still: [] /* people who stay where they are: scenes.js */, hours,
     update(ctx) {
       const dt = Math.min(0.1, ctx.dt), now = ctx.now / 1000, n = Math.round(N * api.density * hours() * (ctx.env?.wet > 0.4 ? 0.6 : 1)); if (streets.near < 1) return; let k = 0; while (list.length < n && k++ < (first ? 40 : 1)) { const w = spawn(me.x, me.y); if (w) list.push(w); } if (list.length > n * 0.6) first = false; void slow;
-      for (const w of list) { w.d = Math.hypot(w.x - me.x, w.y - me.y); w.close = []; } for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j]; if (Math.abs(a.x - b.x) < 3.6 && Math.abs(a.y - b.y) < 3.6) { a.close.push(b); b.close.push(a); } }
+      for (const w of list) { w.d = Math.hypot(w.x - me.x, w.y - me.y); w.close = []; } for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j]; if (Math.abs(a.x - b.x) < 3.6 && Math.abs(a.y - b.y) < 3.6) { a.close.push(b); b.close.push(a); } } for (const p of api.still) for (const w of list) if (Math.abs(p.x - w.x) < 3.6 && Math.abs(p.y - w.y) < 3.6) w.close.push(p);
       for (let i = list.length - 1; i >= 0; i--) { const w = list[i]; if (w.d > FAR * 1.35 || !step(w, dt, now) || (list.length > n + 3 && w.d > 40 && !seen(w.x, w.y))) list.splice(i, 1); } api.crossing.length = 0; for (const w of list) if (w.cross) api.crossing.push(w);
     },
     reset() { list.length = 0; first = true; },

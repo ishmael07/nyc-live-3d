@@ -49,6 +49,14 @@ function cover(polys, out, value = 1) {
   }
 }
 
+/** Lawns on the map often reach over the sidewalk. Along a city street the first 3.8 m from the kerb are paved; only roads inside a park, green on both sides, keep grass at the kerb. */
+export function pave(green, road, n = TN, h = H) {
+  const C = 8, m = Math.ceil(n / C), sum = new Float32Array((m + 1) * (m + 1)), r = Math.max(1, Math.round(24 / (C * h)));
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const g = Math.min(1, green[Math.min(n - 1, j * C + 4) * n + Math.min(n - 1, i * C + 4)]); sum[(j + 1) * (m + 1) + i + 1] = g + sum[j * (m + 1) + i + 1] + sum[(j + 1) * (m + 1) + i] - sum[j * (m + 1) + i]; }
+  const share = (i, j) => { const a = Math.max(0, i - r), b = Math.min(m, i + r + 1), c = Math.max(0, j - r), d = Math.min(m, j + r + 1); return (sum[d * (m + 1) + b] - sum[c * (m + 1) + b] - sum[d * (m + 1) + a] + sum[c * (m + 1) + a]) / ((b - a) * (d - c)); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (green[q] > 0 && road[q] < 4.2 && share(i >> 3, j >> 3) < 0.7) green[q] *= Math.max(0, Math.min(1, (road[q] - 3.8) / 0.4)); }
+}
+
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
 export function tileField(t, sv = null) {
   const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5)); // motorway viaducts stay out of the way of the streets below
@@ -61,7 +69,7 @@ export function tileField(t, sv = null) {
   const path = new Float32Array(M).fill(3); strips(t.paths.filter((p) => p.k !== 'crosswalk' && p.s !== 't' && !(p.l < 0)), (p) => (p.k === 'bike' ? 1.6 : p.k === 'steps' ? 1.4 : 1.5), 3, { a: path });
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
   const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
-  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); cover(L('sand'), sand); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
+  cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (wet[i] > 0) hasWater = true; }
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
   return { road, path, tar, green, sand, plaza, lot, wet, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
@@ -140,7 +148,7 @@ export function lanesOf(e) {
   const inner = e.w - sum(L) - sum(R), extra = bus ? (e.one ? 1 : 2) : 0, want = i && i.lanes ? i.lanes - extra : 0; let n = want > 0 ? want : Math.round(inner / 3.35); if (e.one) { n = Math.max(1, Math.min(n, Math.floor(inner / 2.65))); if (inner / n > 5.2) n = Math.round(inner / 3.6); } else { n = Math.max(1, Math.min(Math.round(n / 2), Math.floor(inner / 2 / 2.5))); if (inner / 2 / n > 5.2) n = Math.round(inner / 2 / 3.6); }
   const w = e.one ? inner / n : inner / 2 / n, strips = [...L]; for (let k = 0; k < (e.one ? n : 2 * n); k++) strips.push({ kind: 'lane', w, dir: e.one || k >= n ? 1 : -1 }); strips.push(...R.reverse()); let o = e.w / 2; for (const q of strips) { q.a = o; q.o = o - q.w / 2; o -= q.w; q.b = o; }
   const drive = strips.filter((q) => q.kind === 'lane' || q.kind === 'bus'), mid = strips.filter((q) => q.kind === 'lane'), parkL = strips.find((q) => q.kind === 'park' && q.o > 0), parkR = strips.find((q) => q.kind === 'park' && q.o < 0);
-  return (e.plan = { park: parkL || parkR ? PK : 0, parkL, parkR, inner, w, n, strips, left: mid[0].a, right: mid[mid.length - 1].b, lanes: drive.map((q) => ({ o: q.o, dir: q.dir, bus: q.kind === 'bus' })) });
+  return (e.plan = { park: parkL || parkR ? PK : 0, parkL, parkR, inner, w, n, strips, left: mid[0].a, right: mid[mid.length - 1].b, lanes: drive.map((q) => ({ o: q.o, dir: q.dir, bus: q.kind === 'bus', w: q.w })), bikes: strips.filter((q) => q.kind === 'bike').map((q) => ({ o: q.o, dir: q.dir, w: q.w })) });
 }
 
 // ------------------------------------------------------------------ street dressing: paint and furniture, sorted into chunks

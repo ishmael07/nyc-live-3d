@@ -10,7 +10,7 @@ const STAND = 0, WALK = 1, RUN = 2, AIR = 3, SIT = 4;
 const HOLD = { walk: [0.055, 0.585], run: [0.03, 0.31] };
 
 /** What the arms are doing on top of the walk; every one of them fades in and out. */
-const OVER = { phone: (P) => R.phone(P), pocket: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P), selfie: (P) => R.selfie(P) }, STYLE = { text: 'phone', read: 'phone', sitread: 'phone', pocket: 'pocket', cold: 'pocket', bag: 'bag', hold: 'hold', phone: 'phone', selfie: 'selfie' };
+const OVER = { phone: (P) => R.phone(P), pocket: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P), selfie: (P) => R.selfie(P), talk: (P, t) => R.talk(P, t), listen: (P, t) => R.listen(P, t), work: (P, t) => R.work(P, t) }, STYLE = { talk: 'talk', listen: 'listen', work: 'work', text: 'phone', read: 'phone', sitread: 'phone', pocket: 'pocket', cold: 'pocket', bag: 'bag', hold: 'hold', phone: 'phone', selfie: 'selfie' };
 
 /** A damped spring: pull(target, dt) returns where it is; kick(v) knocks it. */
 const spring = (k, c) => { let x = 0, v = 0; return { kick(a) { v += a; }, set(a) { x = a; v = 0; }, get v() { return v; }, pull(to, dt) { for (let n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; n > 0; n--) { v += ((to - x) * k - v * c) * h; x += v * h; } return x; } }; };
@@ -60,7 +60,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1 } = {}) {
       if (W[STAND] > 0.5) { const e = effort * W[STAND]; P[B.spine * 3 + 1] += e * 0.14; P[B.chest * 3 + 1] += e * 0.08; P[B.neck * 3 + 1] -= e * 0.14; }
       // ---- waiting
       idle = !moving && !jump && !sit && !s.busy && !s.first && !STYLE[s.style] ? idle + dt : 0; if (!act && idle > 5 + (Math.sin(t * 3.7 + seed) + 1) * 3) act = { ...ACTS[Math.floor((Math.sin(t * 91.7 + seed * 7) * 0.5 + 0.5) * 3.999)], u: 0 }; if (act) { if (idle) act.u += dt; else act.u = Math.max(act.u, act.T); const live = act.u < act.T; actK += ((live ? 1 : 0) - actK) * damp(live ? 4 : 8, dt); act.f(ease(clamp(actK, 0, 1)), clamp(act.u / act.T, 0, 1)); if (!live && actK < 0.02) { act = null; actK = 0; idle = Math.min(idle, 1); } }
-      { const now = STYLE[s.style]; if (now && !(now in arm)) arm[now] = started ? 0 : 1; for (const k in arm) { arm[k] += ((k === now ? 1 : 0) - arm[k]) * damp(k === now ? 7 : 9, dt); if (arm[k] < 0.004 && k !== now) { delete arm[k]; continue; } Q.set(P); OVER[k](Q); const w = ease(clamp(arm[k], 0, 1)); for (let i = 0; i < P.length; i++) P[i] += (Q[i] - P[i]) * w; } }
+      { const now = STYLE[s.style]; if (now && !(now in arm)) arm[now] = started ? 0 : 1; for (const k in arm) { arm[k] += ((k === now ? 1 : 0) - arm[k]) * damp(k === now ? 7 : 9, dt); if (arm[k] < 0.004 && k !== now) { delete arm[k]; continue; } Q.set(P); OVER[k](Q, t); const w = ease(clamp(arm[k], 0, 1)); for (let i = 0; i < P.length; i++) P[i] += (Q[i] - P[i]) * w; } }
       // ---- the eyes lead, the chest follows
       const ly = lookY.pull(s.first ? 0 : clamp(s.look || 0, -1.25, 1.25), dt), cy = chestY.pull(s.first ? 0 : clamp(s.look || 0, -1.25, 1.25) * (moving ? 0.08 : 0.2), dt), lp = lookP.pull(clamp(s.pitch || 0, -0.6, 0.6), dt); P[B.chest * 3 + 2] += cy; P[B.neck * 3 + 2] += (ly - cy) * 0.42; P[B.head * 3 + 2] += (ly - cy) * 0.5; P[B.neck * 3 + 1] -= lp * 0.35; P[B.head * 3 + 1] -= lp * 0.45;
 

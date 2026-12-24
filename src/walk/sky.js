@@ -12,7 +12,7 @@ void main(){
   #ifdef TWO
     gB=vec4(.5,.5,1.,0.);
   #endif
-  vec3 d=normalize(vD), c=skyAt(d); float mu=dot(d,uSunV), cl=0.;
+  vec3 d=normalize(vD), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,1.2),0.); float mu=dot(d,uSunV), cl=0.;
   #ifdef DISC
   if(uC.z>0.&&d.z>.04){ vec3 q=d*170., i=floor(q); float r=h2(i.xy+i.z*37.); if(r>.9955) c+=vec3(.8,.88,1.)*uC.z*smoothstep(.16,.0,length(fract(q)-.5))*(r-.9955)*22.*smoothstep(.04,.4,d.z); }
   #endif

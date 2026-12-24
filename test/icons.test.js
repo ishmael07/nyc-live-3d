@@ -1,0 +1,47 @@
+// The famous buildings: does every model fit its place, its height and the triangle budget? Vite reads .json as a module, plain node needs a small hook for that.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+
+registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
+const { Mason, sunHead, grow, rect } = await import('../src/walk/icons/kit.js');
+const { modelled } = await import('../src/walk/icons/index.js');
+const table = JSON.parse(readFileSync(new URL('../src/city/icons.json', import.meta.url), 'utf8')).list;
+const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
+const all = Object.values(FILES).flat(), built = new Map(), report = process.env.ICONS_REPORT;
+for (const m of all) { const o = {}; for (const near of [true, false]) { const t = performance.now(), M = new Mason({ near }); m.build(M); const g = M.done(); o[near ? 'near' : 'far'] = { g, tris: g.index.count / 3, ms: performance.now() - t }; } built.set(m.key, o); }
+const inside = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+const away = (r, x, y) => { let d = 1e9, at = null; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const ax = r[j], ay = r[j + 1], bx = r[i] - ax, by = r[i + 1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1))); const l = Math.hypot(x - ax - bx * t, y - ay - by * t); if (l < d) { d = l; at = [ax + bx * t, ay + by * t]; } } return at; };
+/** How far the farthest vertex stands outside the building's plan and its declared yard, in metres, and where in its own frame. */
+function over(m, g) { const p = g.attributes.position.array, [ox, oy, a] = m.at, c = Math.cos(a), s = Math.sin(a), R = m.rings.map((q) => q[0]), seen = new Set(); let w = [0]; for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], k = `${Math.round(x * 5)},${Math.round(y * 5)}`; if (seen.has(k)) continue; seen.add(k); if (m.yard?.some(([x0, y0, x1, y1]) => x > x0 - 0.01 && x < x1 + 0.01 && y > y0 - 0.01 && y < y1 + 0.01)) continue; const X = ox + x * c - y * s, Y = oy + x * s + y * c; if (R.some((r) => inside(r, X, Y))) continue; const d = Math.min(...R.map((r) => { const q = away(r, X, Y), u = X - q[0], v = Y - q[1]; return Math.max(Math.abs(u * c + v * s), Math.abs(v * c - u * s)); })); // measured along the building's own axes: a cornice of 3 m may reach 3 m on both sides of a corner
+    if (d > w[0]) w = [d, x, y, p[i + 2]].map((v) => +v.toFixed(1)); } return w; }
+
+test('icons.json: numbers are unique, every entry drawn as a model has one', () => {
+  assert.equal(new Set(table.map((e) => e.bin)).size, table.length); assert.equal(new Set(all.map((m) => m.bin)).size, all.length);
+  for (const e of table) assert.ok(['old', 'model'].includes(e.mode), e.name);
+  for (const e of modelled(table)) { const m = FILES[e.file]?.find((q) => q.bin === e.bin); assert.ok(m, `${e.name}: no model in ${e.file}`); assert.ok(Math.hypot(e.at[0] - m.at[0], e.at[1] - m.at[1]) < 150, `${e.name}: 'at' is ${e.at}, model stands at ${m.at}`); }
+});
+test('triangles: 25,000 near and 2,000 far', () => { if (report) for (const m of all) { const b = built.get(m.key); console.log(m.key.padEnd(12), b.near.tris, `${b.near.ms.toFixed(0)} ms`, b.far.tris, `${b.far.ms.toFixed(0)} ms`, 'over', over(m, b.near.g).join(' '), 'top', b.near.g.boundingBox.max.z.toFixed(1), m.top); }
+  for (const m of all) { const b = built.get(m.key); assert.ok(b.near.tris <= 25000, `${m.key} near ${b.near.tris}`); assert.ok(b.far.tris <= 2000, `${m.key} far ${b.far.tris}`); } });
+test('models stand inside their plan + 3 m and reach their known height', () => { for (const m of all) for (const k of ['near', 'far']) { const g = built.get(m.key)[k].g, d = over(m, g); assert.ok(d[0] <= 3, `${m.key} ${k}: ${d}`); assert.ok(Math.abs(g.boundingBox.max.z - m.top) <= 2, `${m.key} ${k}: ${g.boundingBox.max.z} instead of ${m.top}`); assert.ok(g.boundingBox.min.z > -0.5, `${m.key} ${k} below the ground`); } });
+test('numbers are finite and faces look the way their normals say', () => { for (const m of all) { const { g } = built.get(m.key).near, p = g.attributes.position.array, q = g.attributes.normal.array, I = g.index.array; for (const v of p) assert.ok(Number.isFinite(v), m.key); const S = g.attributes.normal.itemSize; let bad = 0; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l < 1e-7) continue; const e = (I[i] * S), d = (n[0] * q[e] + n[1] * q[e + 1] + n[2] * q[e + 2]) / l; if (d < 0) bad++; } if (report) console.log(m.key, 'faces turned away', bad); assert.ok(bad / (I.length / 3) < 0.02, `${m.key}: ${bad} of ${I.length / 3} faces are turned away`); } });
+test('the shade of the recesses reaches the light function', () => { assert.match(sunHead(), /gSun\*sunVis\(vWpos/); });
+test('rings grow outwards', () => { const r = grow(rect(0, 0, 10, 6), 1); assert.deepEqual(r.map((v) => Math.round(v * 100) / 100), [-1, -1, 11, -1, 11, 7, -1, 7]); });
+
+// ---------------------------------------------------------------- the elevated lines
+const J = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url)));
+const { createStructure, squares } = await import('../src/live/structure.js');
+test('polygons are cut along the squares without losing area', () => {
+  const P = [[-30, -20, 1], [150, 10, 1], [90, 170, 1]], area = (Q) => { let s = 0; Q.forEach((a, i) => { const b = Q[(i + 1) % Q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2; }; let sum = 0;
+  squares(P, (k, Q) => { sum += area(Q); const [i, j] = k.split(',').map(Number); for (const q of Q) assert.ok(q[0] >= i * 64 - 1e-6 && q[0] <= (i + 1) * 64 + 1e-6 && q[1] >= j * 64 - 1e-6 && q[1] <= (j + 1) * 64 + 1e-6); }); assert.ok(Math.abs(sum - area(P)) < 1e-6 * area(P));
+});
+test('elevated lines: built near the walker, posts where they were, the map untouched afterwards', async () => {
+  const { Network } = await import('../src/live/network.js'), { createElevated, sort } = await import('../src/walk/icons/elevated.js'), { lines } = await import('../src/live/structure.js'), data = J('structure'), net = new Network(J('subway')), was = globalThis.fetch; globalThis.fetch = async () => ({ json: async () => J('stations') });
+  const st = createStructure({ data, net, env: { night: 0 } }), [deck, posts, , , plat, roof] = st.group.children, before = [deck.geometry, deck.geometry.index.count, plat.geometry.index, roof.geometry.index, posts.instanceMatrix.array.slice()], sum = () => st.group.children.length;
+  const s = Object.values(net.stops).find((q) => q.n === '82 St-Jackson Hts'), E = createElevated({}); E.update(s.x, s.y); await new Promise((f) => setTimeout(f, 20)); for (let i = 0; i < 60; i++) { E.update(s.x, s.y); st.update({ zoom: 18, dt: 0.016 }); } globalThis.fetch = was;
+  const q = E.stats(); assert.ok(q.pieces > 8 && q.triangles < 45000, JSON.stringify(q)); assert.notEqual(deck.geometry, before[0]); assert.ok(plat.geometry.drawRange.count < before[2].count);
+  for (const m of E.group.children) for (const v of m.geometry.attributes.position.array) assert.ok(Number.isFinite(v), m.name);
+  const G = sort(lines.now); let n = 0, hidden = 0; for (const l of G.posts.values()) n += l.length; assert.equal(n, data.columns.length / 2); for (let i = 0; i < n; i++) if (posts.instanceMatrix.array[i * 16] === 0) { hidden++; assert.ok(Math.hypot(data.columns[i * 2] - s.x, data.columns[i * 2 + 1] - s.y) < 250 + 91); } assert.ok(hidden > 20, `${hidden} posts replaced`);
+  for (let i = 0; i < 5; i++) st.update({ zoom: 15, dt: 0.016 }); assert.equal(deck.geometry, before[0]); assert.equal(deck.geometry.index.count, before[1]); assert.equal(plat.geometry.index, before[2]); assert.equal(roof.geometry.index, before[3]); assert.deepEqual(posts.instanceMatrix.array, before[4]); assert.equal(sum(), 6); assert.equal(plat.geometry.drawRange.count, Infinity);
+});
