@@ -24,8 +24,8 @@ vec3 room(vec2 g, vec2 cell, vec3 d, float seed, out float w){
 #ifndef CHEAP
 // The lamps of an office house for a pixel that may cover many windows: single ones close by, then groups of rooms, then whole floors as fine lines, at last the glow of the house. k = how far each step has taken over. x how bright, y tone
 vec2 offices(vec2 id, float seed, float share, vec3 k){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), w=3.+floor(nlh(vec2(f,9.1))*6.), all=step(a,share*.28), some=(1.-all)*step(nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)),share*.55); vec2 b=burns(id,seed,share); // the same dice as in burns()
-  float group=all*.80+some*.52+(1.-all-some)*share*.05, fl=all*.80+(1.-all)*share*.32, whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)));
-  return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(b.y,.2+.6*nlh(vec2(seed*61.,7.)),max(k.y,k.z)*.7)); }
+  float group=all*.80+some*.52+(1.-all-some)*share*.05, fl=all*.80+(1.-all)*share*.32, t=nlh(vec2(seed*61.,7.)), whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)));
+  return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(b.y,t*t*.95,.6+.35*max(k.y,k.z))); }
 #endif
 void main(){
   float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
@@ -84,7 +84,7 @@ void main(){
 #else
     if(office>.5){ vec2 bn=burns(id,fract(vSeed*.0137),share);
 #endif
- lit=lit*glz+bn.x*(1.-glz); warm=mix(vec3(1.,.78,.50),vec3(.80,.92,1.),bn.y); } else if(fract(hw*13.)>.82) warm=mix(warm,vec3(.9,.95,1.),.5); vec3 day=E+sunc*.35, rf;
+ lit=lit*glz+bn.x*(1.-glz); warm=mix(vec3(1.,.74,.43),vec3(.80,.92,1.),bn.y); } else if(fract(hw*13.)>.82) warm=mix(warm,vec3(.9,.95,1.),.5); vec3 day=E+sunc*.35, rf;
 #ifdef CHEAP
     rf=volE(vW+vec3(0.,0.,40.),vec3(0.,0.,1.))*.12;
 #else

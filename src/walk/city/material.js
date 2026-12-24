@@ -97,7 +97,7 @@ Surf party(vec2 p, float low, float L, float t, float seed){
 float gF0=.04;
 vec3 across(vec3 w, vec3 R, vec3 N){ return mirrored(w,R,N,float(vC.x&65535u)/50.,uNight,uMade); }
 float gOff=0., gCool=0.; // an office behind the pane, and the tone of its lamps
-float burn(vec2 id, vec4 r, float seed){ float k=by(vD.x,3); if(mod(k,2.)<.5) return step(1.-k/255.,r.y); vec2 b=burns(id,seed,k/255.); gOff=1.; gCool=b.y; return b.x; }
+float burn(vec2 id, vec4 r, float seed){ float k=by(vD.x,3); if(mod(k,2.)<.5) return step(1.-k/255.,r.y); vec2 b=burns(id,seed,k/255.); float t=nlh(vec2(seed*61.,7.)); gOff=1.; gCool=mix(b.y,t*t*.95,.6); return b.x; } // every office house has a tone of its own, more of them warm than cool
 // The room behind a window is the same whether the house is drawn near or far: its numbers come from where the window stands. s = its middle along the wall, z = its foot (a place in the city would not do: the two forms of a wall do not have quite the same direction)
 vec4 roomOf(float s, float z, vec3 N){ return m_hs4(vec2(floor(s*1.25+.37)+floor(N.x*3.+.5)*257.+by(vB.z,3)*7.,floor(z*.77+.31)+floor(N.y*3.+.5)*131.),31.); }
 vec2 lampAt(float s, float z){ return vec2(floor(s/3.+.37),floor((z+.5)*1000./float(vC.y>>16u))); }
@@ -108,7 +108,7 @@ vec3 gDay=vec3(0.); // sunshine on the pane, for blinds and curtains right behin
 // The lamp of a room at home: a colour from amber to kitchen white, sometimes a television. h = numbers of the room
 vec3 lampOf(vec4 h, float dim){ vec3 c=h.x<.30?vec3(1.,.50,.19):h.x<.60?vec3(1.,.61,.29):h.x<.80?vec3(1.,.73,.44):h.x<.93?vec3(1.,.88,.68):vec3(.30,.48,1.)*(.55+.55*vno(vec2(uTime*2.7+h.y*90.,h.z*50.))); return c*(.55+.75*dim); }
 vec3 room(vec2 q, vec2 wh, vec4 r, int cover, float on, vec3 v, vec3 N){
-  vec3 d=-v; d.z=min(d.z,-.04); vec3 E=volE(vWpos,N), D=E+gDay*3.; vec4 h=fract(r*vec4(7.13,13.7,11.3,17.9)); bool tv=h.x>=.93; vec3 lamp=mix(lampOf(h,r.z),mix(vec3(1.,.82,.58),vec3(.86,.95,1.),gCool)*(.95+.2*r.z),gOff)*on; vec2 c=q+d.xy*(.09/-d.z);
+  vec3 d=-v; d.z=min(d.z,-.04); vec3 E=volE(vWpos,N), D=E+gDay*3.; vec4 h=fract(r*vec4(7.13,13.7,11.3,17.9)); bool tv=h.x>=.93; vec3 lamp=mix(lampOf(h,r.z),mix(vec3(1.,.78,.50),vec3(.86,.95,1.),gCool)*(.95+.2*r.z),gOff)*on; vec2 c=q+d.xy*(.09/-d.z);
   // where it stands: on a table, on the floor beside a chair, or under the ceiling
   vec3 L=vec3(wh.x*(.08+.84*h.y),h.z<.42?.15+.5*h.w:h.z<.56?.95:max(wh.y+.35,1.7)-.16,-.55-1.5*h.w); float near=1.,gl=0.; if(gOff<.5&&on>0.){ vec2 e=c-L.xy; near=.30+1.25/(1.+dot(e,e)*(1.2+1.8/(.3-L.z))); }
 #ifndef OUT2_OFF
