@@ -2,7 +2,7 @@
 import { openTiles } from '../city/source.js';
 import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
 import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
-import { tileField, dress, chunkMesh, chunkTexture, paintMesh, sampler, solidMask, lanesOf, GN, TN, H } from './build.js';
+import { tileField, dress, chunkMesh, chunkTexture, paintMesh, sampler, solidMask, lanesOf, paveFronts, GN, TN, H } from './build.js';
 import { readSurvey } from './survey.js';
 import { surfaces } from './surface.js';
 import { LEVELS, readBuildings } from './homes.js';
@@ -45,7 +45,7 @@ const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   const [d, sd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
   const F = tileField(t, sv), near2 = await near(t.x0, t.y0, SIZE), low = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
-  const mask = solidMask(low, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; };
+  const mask = solidMask(low, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, low, t.x0, t.y0, solid);
   return { t, F, low, ...forest(t, F, near2.trees, solid), mask, solid, at: sampler(F.road), bins: dress(t, F, solid) };
 });
 

@@ -59,6 +59,21 @@ export function pave(green, road, n = TN, h = H) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (green[q] > 0 && road[q] < 4.2 && share(i >> 3, j >> 3) < 0.7) green[q] *= Math.max(0, Math.min(1, (road[q] - 3.8) / 0.4)); }
 }
 
+/** The map's yards reach right up to the houses. In front of a shop, a tall house or one that stands close to the kerb everything is sidewalk; most stoops of a row have paving too, some a small garden. Detached houses keep their lawn. Homes in local metres, x0, y0 = corner of the tile. */
+export function paveFronts(F, homes, x0, y0, solid = () => false) {
+  const { green } = F, at = sampler(F.road), end = (TN - 1) * H; let done = 0;
+  const clear = (x, y) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = 0; done++; } } };
+  for (const h of homes) {
+    const row = h.hide.includes(1) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; if (keep) continue; const reach = h.shop ? 24 : tall ? 13 : row ? 10 : 6.2; let e = 0;
+    for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
+      if (h.hide[e] === 1) continue; const q = ((k + 1) % n) * 2, ax = r[k * 2] - x0, ay = r[k * 2 + 1] - y0, dx = r[q] - x0 - ax, dy = r[q + 1] - y0 - ay, l = Math.hypot(dx, dy); if (l < 1.2) continue; const ux = dx / l, uy = dy / l, mx = ax + dx / 2, my = ay + dy / 2; if (mx < -30 || my < -30 || mx > end + 30 || my > end + 30) continue;
+      const d = at(clamp(mx + uy, 0, end), clamp(my - ux, 0, end)); if (d > reach || at(clamp(mx + uy * 4, 0, end), clamp(my - ux * 4, 0, end)) > d - 1.5) continue; // only walls that look at the street
+      for (let s = -1.4; s <= l + 1.4; s += H * 0.8) for (let o = -0.4; o < d + 2; o += H * 0.8) { const x = ax + ux * s + uy * o, y = ay + uy * s - ux * o; if (o > 0.8 && (solid(x, y) || at(clamp(x, 0, end), clamp(y, 0, end)) < 3)) break; clear(x, y); }
+    }
+  }
+  return done;
+}
+
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
 /** A small bridge in a park, as over the Lake: one walks across at ground level. The great bridges are high up and not meant. */
 const footbridge = (p) => { if (p.s !== 'b' || p.k === 'bike' || (p.l || 1) > 1) return false; let n = 0; const q = p.pts; for (let i = 0; i + 1 < q.length; i += 2) { if (q[i] < 1 || q[i + 1] < 1 || q[i] > SIZE - 1 || q[i + 1] > SIZE - 1) return false; if (i) n += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); } return n < 90; };
