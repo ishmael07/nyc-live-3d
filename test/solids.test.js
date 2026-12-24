@@ -31,6 +31,10 @@ test('every house type fills walls of 6, 15 and 40 m', () => {
   }
 });
 test('the same building number gives the same house', () => { const a = S.v.byChunk.find((l) => l?.length > 10), f = (o) => buildChunk(a, o), x = f({ near: true }), y = f({ near: true }), p = f({}), q = f({}); assert.deepEqual(x.inst, y.inst); assert.deepEqual(x.mesh.pos, y.mesh.pos); assert.deepEqual(p.bld, q.bld); assert.deepEqual(p.mesh.pos, q.mesh.pos); assert.deepEqual(x.shops, y.shops); });
+test('from afar a house has as many rows of windows as close by', () => {
+  let rows = 0, tall = 0, halls = 0; for (const { byChunk } of Object.values(S)) for (const l of byChunk) { if (!l) continue; const f = buildChunk(l, {}); for (let h = 0; h < f.n; h++) { const [a, b] = f.verts[h]; let most = 0, bays = 0; for (let i = a; i < b; i++) { const v = f.mesh.win[i * 4 + 2]; most = Math.max(most, v >> 8); bays = Math.max(bays, v & 255); } if (!bays) continue; rows++; assert.ok(most >= 1, `house ${f.bins[h]} has bays but no storeys`); if (f.box[h * 8 + 4] > 9) { tall++; if (most < 2) halls++; assert.ok(most <= f.box[h * 8 + 4] / 2, `house ${f.bins[h]}: ${most} storeys at ${f.box[h * 8 + 4]} m`); } } }
+  assert.ok(rows > 100 && tall > 50 && halls < tall * 0.05, `${rows} houses, ${tall} tall, ${halls} of them with one storey`);
+});
 test('all houses of both squares build, and stay inside their own ground', () => {
   for (const { byChunk } of Object.values(S)) for (const l of byChunk) {
     if (!l) continue; const f = buildChunk(l, {}), n = buildChunk(l, { near: true, low: true }); assert.ok(finite(n.mesh.pos) && finite(n.inst) && finite(n.mesh.uv)); assert.equal(f.bld.length, f.n * 24); assert.equal(f.cut.length, f.n);

@@ -1,7 +1,7 @@
 // What stands above the walls: roof surfaces, parapets, setbacks, sloped roofs, water tanks, stair houses, chimneys. Always drawn, near or far.
 import earcut from 'earcut';
 import { SLOT } from './parts.js';
-import { FAR, parapetOf } from './walls.js';
+import { FAR, parapetOf, winOf } from './walls.js';
 import { layout } from './grammar.js';
 import { turner, inside } from './solids.js';
 const { max, min, abs, hypot, round, sin, cos, PI, sqrt } = Math;
@@ -24,7 +24,7 @@ export function roofs(M, h, ox, oy) {
       const z0 = h.lev[k], z1 = h.lev[k + 1], p = min(1.6, t.parapet > 0.1 ? t.parapet : big ? 0.9 : 0.3); for (const poly of t.polys) {
         const rs = poly.map((r) => local(h, r.pts, T, ox, oy)); if (abs(rs[0].length) < 6) continue; cap(M, rs, z1, row); rs.forEach((r, ri) => { const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = [r[i * 2], r[i * 2 + 1]], c = [r[j * 2], r[j * 2 + 1]], L = hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue; const on = poly[ri].on[i] >= 0; rim(M, a, c, z1, on ? max(p, parapetOf(h, { kind: 3 })) : p, row, SLOT.side, p, p); if (on) continue;
           const small = z1 - z0 < 2.6 || L < 2.2, face = big && !small; if (small) { M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, big ? SLOT.wall : SLOT.side, row, FAR.keep | FAR.blank); continue; }
-          const o = layout({ type: h.type, L, H: z1, z0, floors: h.st.n, ...h.st, seed: h.bin, own: 100 + k * 40 + i, shop: false, front: face ? 'street' : 'side', main: false, noCornice: true, zMax: 0 }); M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, face ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side, row, FAR.keep | (face ? 0 : FAR.side) | 4 * FAR.ground, [round(o.first * 100), round(o.pitch * 100), o.nb, min(65535, round(o.unit * 100))]); } }); } });
+          const o = layout({ type: h.type, L, H: z1, z0, floors: h.st.n, ...h.st, seed: h.bin, own: 100 + k * 40 + i, shop: false, front: face ? 'street' : 'side', main: false, noCornice: true, zMax: 0 }); M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, face ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side, row, FAR.keep | (face ? 0 : FAR.side) | 4 * FAR.ground, winOf(o, h, z1)); } }); } });
     const c = cos(S.ang), s = sin(S.ang), r = b.rings[0], foot = []; for (let i = 0; i < r.length; i += 2) { const dx = r[i] - r[0], dy = r[i + 1] - r[1]; foot.push([dx * c + dy * s, dy * c - dx * s]); }
     for (const w of S.wings) wing(M, h, w, foot, (x, y) => { const [p, q] = T(x, y); return [p - ox, q - oy]; });
     for (const o of S.objects) object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out);
