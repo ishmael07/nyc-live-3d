@@ -20,7 +20,7 @@
   {"bin": 1078981, "name": "New York Stock Exchange", "mode": "model", "file": "downtown", "at": [-2617.7, -3692.2]},
   {"bin": 1088469, "name": "One World Trade Center", "mode": "model", "file": "downtown", "at": [-2797.8, -3004.9]},
   {"bin": 1089309, "name": "Oculus", "mode": "model", "file": "downtown", "at": [-2649.2, -3168.5]},
-  {"bin": 1090391, "name": "Vessel", "mode": "model", "file": "midtown", "at": [-1868.9, 1535.8]},
+  {"bin": 1090391, "name": "Vessel", "mode": "old", "file": "midtown", "at": [-1868.9, 1535.8]},
   {"bin": 1090967, "name": "Vessel, lift tower", "mode": "part", "of": 1090391},
   {"bin": 1028637, "name": "The Dakota", "mode": "model", "file": "museums", "at": [308.9, 4067.3]},
   {"bin": 1083810, "name": "Metropolitan Museum of Art", "mode": "model", "file": "museums", "at": [1460.9, 4354.4]},
