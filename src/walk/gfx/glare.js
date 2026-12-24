@@ -8,10 +8,16 @@ import { createStreaks, hold } from './streaks.js';
 const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
-const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
+const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, wide: 0, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
+const BALL = make(-544.25, 1822.38, 107.15, 0, 0, 0, [0.86, 0.93, 1], 3.4, 0.9, 0); // the ball on One Times Square
 /** Lamps every 34 m along streets that are not built yet, on both sides in turn: [x, y] pairs. */
 export function lampsAlong(edges, gap = 34) {
   const o = []; for (const e of edges) { if (e.bridge || e.rank < 1 || e.len < 24) continue; const p = e.pts; let left = gap * 0.5, k = 0; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy); if (l < 1e-3) continue; let u = left; for (; u < l; u += gap, k++) { const s = (k & 1 ? 1 : -1) * Math.max(1.5, e.w / 2 - 2.2); o.push(p[i] + (dx * u) / l - (dy * s) / l, p[i + 1] + (dy * u) / l + (dx * s) / l); } left = u - l; } } return o;
+}
+/** The lit windows of a row of fronts (eleven numbers each, see streets.js), one for about every five metres. wide: how far a window reaches to both sides of its middle. */
+export function panes(F) {
+  const o = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], dx = F[i + 2] - ax, dy = F[i + 3] - ay, l = Math.hypot(dx, dy), n = Math.round(l / 5) || 1; if (l < 1.5) continue;
+    for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, t = Math.abs(Math.sin(ax * 3.1 + q * 7.7)), m = make(ax + dx * f, ay + dy * f, 1.8, dy / l, -dx / l, 0.7, [1, 0.72 + 0.16 * t, 0.42 + 0.34 * (1 - t)], 0, 1, 0.3); m.wide = (l / n) * 0.4; o.push(m); } } return o;
 }
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
@@ -23,6 +29,9 @@ export function createLights({ walk, low }) {
     for (const [n, out, up, c, size] of [['lamps', 2.74, 9.05, LED, 1.15], ['crooks', 1.25, 6.6, OLD, 1.1], ['parklamps', 0, 3.35, WARM, 0.85]]) if (H[n]) for (const [k, L] of H[n].rows) if (L.length && Math.hypot(L[0][0] - P.x, L[0][1] - P.y) < NEAR + 170) for (const l of heads(n + k, L, out, up, c, size)) add(l, R, 0);
     for (const c of streets.chunks.values()) { const S = c.props?.signals; if (!S?.length) continue; const nodes = streets.tiles.get(c.tile)?.nodes, k = `s${c.i},${c.j}`; let q = rows.get(k); if (!nodes) continue; if (q?.from !== nodes) { q = { from: nodes, list: [] }; rows.set(k, q); for (let i = 0; i < S.length; i += 6) { const [x, y, th, g, id, type] = S.subarray(i, i + 6), cs = Math.cos(th), sn = Math.sin(th), n = nodes[id]; if (!n) continue; for (const [a, b, z] of type === 1 ? [[0.32, 0, 3.5], [0.22, -5.25, 5.51], [0.22, -2.9, 5.47]] : [[0.32, 0, 3.5]]) { const l = make(x + cs * a - sn * b, y + sn * a + cs * b, z, cs, sn, 1.6, SIGN[2], 0.62, 0.85, 0.3); l.sig = n; l.group = g; l.z0 = z; q.list.push(l); } } } q.at = tick;
       for (const l of q.list) { const v = light(l.group, phase(l.sig.x, l.sig.y, now)), s = SIGN[v]; l.r = s[0]; l.g = s[1]; l.b = s[2]; l.z = l.z0 + 0.36 * (v - 1); add(l, R, 0); } }
+    add(BALL, 900, 0);
+    // the lit windows of shops: no halo, but on a wet sidewalk each lays its warm patch
+    for (const c of streets.chunks.values()) { const F = c.fronts, k = `w${c.i},${c.j}`; if (!F?.length) continue; let q = rows.get(k); if (q?.from !== F) rows.set(k, (q = { from: F, list: panes(F) })); q.at = tick; for (const l of q.list) add(l, 70, 0); }
     // beyond the streets that stand there: dots where the lamps of the map's streets would be. Houses hide them like anything else
     let n = low ? 70 : 230; for (const [k, t] of streets.tiles) { if (!t) continue; let q = far.get(k); if (q?.from !== t) far.set(k, (q = { from: t, list: null })); if (!q.list) { const p = lampsAlong(t.edges); q.list = []; for (let i = 0; i < p.length; i += 2) q.list.push(make(p[i], p[i + 1], 9.1, 0, 0, 0, LED, 1.1, 0.9, 0)); break; } for (const l of q.list) { const dx = l.x - P.x, dy = l.y - P.y, a = dx * fx + dy * fy; if (a > FAR) continue; const d = Math.hypot(dx, dy); if (d < R || a < d * Math.max(0.94, wide)) continue; l.d = d; dots.push(l); } }
     dots.sort((p, q) => p.d - q.d); for (const l of dots) if (n-- > 0) seen.push(l); dots.length = 0;
@@ -57,7 +66,7 @@ export function createGlare({ walk, view, boards, low }) {
       if (inside) return; const cam = ctx.camera, P = ctx.player; cam.getWorldDirection(dir); const l = Math.hypot(dir.x, dir.y) || 1, fx = dir.x / l, fy = dir.y / l, half = Math.atan(1 / cam.projectionMatrix.elements[0]), wide = Math.abs(dir.z) > 0.7 ? -1 : Math.cos(Math.min(Math.PI, half * 1.15 + 0.12)), dark = Math.max(0, Math.min(1, (ctx.env.night - 0.15) / 0.35)), w = view.weather, air = Math.min(1, 0.8 * (w.rain || 0) + 0.8 * (w.snow || 0) + (w.fog || 0));
       lights.update(ctx, fx, fy, wide); U.uHalo.value = 1 + 1.5 * air; U.uAir.value = air; n = 0; const lampK = dark * 0.95, carK = Math.max(dark, 0.5 * (w.rain || 0), 0.4 * (w.fog || 0)) * 0.9, sigK = 0.16 + 0.5 * dark;
       if (dark > 0.02) hold(boards.shine(P.x, P.y, fx, fy), cards, 'b', CARDS); for (const s of cards) { const b = s.b; s.w = Math.max(0, Math.min(1, s.w + (s.on && dark > 0.02 ? ctx.dt : -ctx.dt) * 2)); if (!b || s.w <= 0 || n >= MAX) continue; const i = n++ * 4, [p, c, d] = A; p.array[i] = b.x + b.nx * 1.5; p.array[i + 1] = b.y + b.ny * 1.5; p.array[i + 2] = b.z; p.array[i + 3] = b.R; c.array[i] = b.cr; c.array[i + 1] = b.cg; c.array[i + 2] = b.cb; d.array[i] = b.H * 0.95; d.array[i + 1] = 0; d.array[i + 2] = -1; d.array[i + 3] = (0.085 + 0.13 * air) * dark * s.w; }
-      if (carK > 0.02) for (const q of lights.moving) put(q, carK); for (const q of lights.still) { const k = q.sig ? sigK : lampK; if (k > 0.02) put(q, k); }
+      if (carK > 0.02) for (const q of lights.moving) put(q, carK); for (const q of lights.still) { const k = !q.size ? 0 : q.sig ? sigK : lampK; if (k > 0.02) put(q, k); }
       g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } streaks.update(ctx, fx, fy, wide, dark);
     }, dispose() { g.dispose(); m.dispose(); streaks.dispose(); },
   };

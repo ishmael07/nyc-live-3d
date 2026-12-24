@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
-const { lampsAlong, createLights } = await import('../src/walk/gfx/glare.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+const { lampsAlong, createLights, panes } = await import('../src/walk/gfx/glare.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
 
 test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
   const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
@@ -24,4 +24,7 @@ test('the lights of the street: heads of lamps where the furniture has them, bot
 });
 test('who sits on the red steps sits on one, looks down the square and leaves room for others', () => {
   const S = seats(), a = MODELS[0].at[2]; assert.ok(S.length > 40 && S.length < 160, `${S.length}`); for (const p of S) { assert.ok(p.z > 0.15 && p.z <= 0.15 + STEPS.n * STEPS.rise + 1e-9); assert.ok(Math.cos(p.heading - (a - Math.PI / 2)) > 0.6); for (const q of S) if (q !== p) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 0.45, 'nobody in another\'s lap'); }
+});
+test('the shops of a front lay one warm patch for every five metres on the wet sidewalk, a front without a shop none', () => {
+  const F = Float32Array.from([0, 0, 15, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0]), P = panes(F); assert.deepEqual(P.map((p) => p.x.toFixed(1)), ['2.5', '7.5', '12.5']); for (const p of P) { assert.ok(p.dy === -1 && p.size === 0 && p.wide > 1.5 && p.r > p.b); }
 });
