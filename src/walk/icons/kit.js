@@ -355,7 +355,9 @@ void main(){
         vec3 wob=vec3((m_vno(g*1.1+wi*3.,5.)-.5)*.022+(h1-.5)*.012,(m_vno(g*.9+wi*5.,6.)-.5)*.022+(h2-.5)*.012,1.); wob.xy*=1.-far;
         gGl=cS*bS*cW*bW*open; gF0=k8.rgb/max(max(k8.r,k8.g),max(k8.b,.01))*k8.w; Pix gl=Pix(in3,normalize(wob),.045+.12*far,0.,.86,sW,lit*2.6*kB.z+max(kB.z-1.,0.)*.15), fm=Pix(kA.rgb,vec3(0.,0.,1.),.5,kA.w,.9,sW,0.); gl=pmix(fm,gl,open); gl=pmix(rv,gl,bW); st=pmix(st,gl,cW); }
       Pix jm=Pix(q.c*.98,vec3(sign(sl.x),0.,.03),q.r,q.m,.7,1.,0.); st=pmix(jm,st,bS); st.s*=mix(1.,day,step(.001,d1+d2)); q=pmix(q,st,cS); } }
-  if(kF.x>0.) q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.35,clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.));
+  if(kF.x>0.){ // above 2 the thing glows by itself (lamps, crowns, signs); below, floodlights stand at the foot of the wall every 7 m and shine up: undersides and relief catch the light, ledges stay dark, the pools melt together higher up
+    vec3 L=normalize(vec3(N.xy,-.55)), w=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float hz=clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.), pool=.5+.5*cos(dot(vWpos.xy,Tg.xy)*.9);
+    q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.3,hz)*(kF.x>2.?1.:clamp(dot(w,L)*1.3-.1,.06,1.25)*mix(1.,.45+.75*pool,smoothstep(7.,0.,vWpos.z-kF.y)*step(.3,length(N.xy)))); }
   if(kind==3){ q.c=k0.rgb; q.m=k3.w; q.r=k3.y; q.n=vec3(0.,0.,1.); }
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);

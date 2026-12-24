@@ -103,23 +103,29 @@ export function createStructure({ data, net, env }) {
   group.add(deck, cm, rails, tun, plat, roof);
   let ug = 0, want = 0, riding = false;
   // Near the walker the slab, the plain posts and the stations step aside for built ones. `gone` is told every frame; when nobody tells it any more (the map, a ride), everything is back as before.
-  let beat = 0, sign = '', cells = null, cutG = null; const hid = new Set(), whole = { plat: plat.geometry.index, roof: roof.geometry.index };
+  // The big meshes are never touched (the walk mode sorts their buffers into squares, once): what is left of them near the walker stands in three small meshes of their own.
+  const plain = [deck, plat, roof].map((m) => m.material), roofM = roof.material; // the map's own materials: on foot the meshes wear copies, which follow these
+  const MOST = 11900 * 3, FAR = 2500; // corners in one small mesh; beyond FAR the lines are lost in the haze between the houses
+  let beat = 0, sign = '', cells = null, near = null; const hid = new Set();
+  const few = (mat, g) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(MOST), 1)); q.index.count = 0; const m = new THREE.Mesh(q, mat); m.frustumCulled = m.visible = false; group.add(m); return m; };
   function split() { // the slab in squares, made when first needed
     const p = [], n = [], c = [], I = new Map(), put = (P, N, C) => squares(P, (k, R) => { const b = p.length / 3; for (const q of R) { p.push(...q); n.push(...N); c.push(...C); } const l = I.get(k) || I.set(k, []).get(k); for (let i = 2; i < R.length; i++) l.push(b, b + i - 1, b + i); });
     const V = (i) => pos.slice(i * 3, i * 3 + 3); for (let i = 0; i < idx.length; i += 3) put([V(idx[i]), V(idx[i + 1]), V(idx[i + 2])], nor.slice(idx[i] * 3, idx[i] * 3 + 3), col.slice(idx[i] * 3, idx[i] * 3 + 3));
-    cutG = new THREE.BufferGeometry(); cutG.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); cutG.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); cutG.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); let t = 0; for (const l of I.values()) t += l.length; cutG.setIndex(new THREE.BufferAttribute(new Uint32Array(t), 1)); cells = I;
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); cells = [...I].map(([k, v]) => ({ k, v, x: (parseInt(k) + 0.5) * CELL, y: (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL }));
+    near = [q, plat.geometry, roof.geometry].map((g, k) => few(plain[k], g));
   }
-  const spare = {}; function without(m, name, k, L) { // the same triangles but for some stations, in one buffer that is used again and again
-    const q = m.geometry, A = whole[name].array; if (!L.length) { q.setIndex(whole[name]); q.setDrawRange(0, Infinity); return; } const I = (spare[name] ||= new THREE.BufferAttribute(new A.constructor(A.length), 1)), o = I.array; let n = 0, at = 0;
-    for (const r of L.map((s) => [s.from[k], s.to[k]]).sort((a, b) => a[0] - b[0])) { o.set(A.subarray(at, r[0]), n); n += r[0] - at; at = r[1]; } o.set(A.subarray(at), n); n += A.length - at; I.needsUpdate = true; q.setIndex(I); q.setDrawRange(0, n);
+  /** Fills a small mesh with pieces, the nearest first, as many as fit. */
+  function fill(m, L) {
+    const I = m.geometry.index; let n = 0; for (const v of L) { if (n + v.length > MOST) break; I.array.set(v, n); n += v.length; } I.array.fill(0, n, Math.max(n, m.n || 0)); m.n = n; I.count = n; I.needsUpdate = true;
   }
-  const FAR = 2500; // beyond this the slab is lost in the haze between the houses
   function hide(set, L, x, y) {
     const key = set ? [...set].join(' ') + '|' + L.map((s) => s.key).join(' ') : ''; if (key === sign) return; sign = key;
-    if (!set) deck.geometry = g; else { if (!cutG) split(); const o = cutG.index; let n = 0; for (const [k, v] of cells) if (!set.has(k) && Math.hypot((parseInt(k) + 0.5) * CELL - x, (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL - y) < FAR) { o.array.set(v, n); n += v.length; } o.needsUpdate = true; cutG.setDrawRange(0, n); deck.geometry = cutG; }
+    if (set) {
+      if (!near) split(); const by = (A) => A.map((q) => [Math.hypot(q.x - x, q.y - y), q]).filter((q) => q[0] < FAR).sort((a, b) => a[0] - b[0]).map((q) => q[1]); fill(near[0], by(cells.filter((q) => !set.has(q.k))).map((q) => q.v));
+      const no = new Set(L), left = by([...stations, ...houses].filter((q) => !no.has(q))); [plat, roof].forEach((m, k) => fill(near[k + 1], left.map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
+    }
     const E = cm.instanceMatrix, now = new Set(); if (set) for (let i = 0; i < C.length; i += 2) if (set.has(`${Math.floor(C[i] / CELL)},${Math.floor(C[i + 1] / CELL)}`)) now.add(i / 2);
     const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = E.array[i * 16 + 10] = v; E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
-    without(plat, 'plat', 0, set ? L : []); without(roof, 'roof', 1, set ? L : []);
   }
   lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, get riding() { return riding; }, gone(set, L, x, y) { if (riding) return; beat = 3; hide(set, L, x, y); } };
   return {
@@ -128,7 +134,8 @@ export function createStructure({ data, net, env }) {
       if (beat > 0 && !--beat) hide(null, []);
       ug += (want - ug) * Math.min(1, dt * 5);
       deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !riding; rails.children[0].visible = !(beat > 0 && sign); plat.visible = zoom > 14 && !riding;
-      const ro = beat > 0 ? 1 : Math.max(0, Math.min(1, 18.4 - zoom)); if (roof.material.transparent !== (beat <= 0)) { roof.material.transparent = beat <= 0; roof.material.needsUpdate = true; } roof.material.opacity = ro; roof.material.depthWrite = ro > 0.98; roof.visible = plat.visible && ro > 0.01; // platform roofs lift away as you zoom in on a train
+      const built = beat > 0 && !!sign;
+      const ro = beat > 0 ? 1 : Math.max(0, Math.min(1, 18.4 - zoom)); if (roofM.transparent !== (beat <= 0)) { roofM.transparent = beat <= 0; roofM.needsUpdate = true; } roofM.opacity = ro; roofM.depthWrite = ro > 0.98; roof.visible = plat.visible && ro > 0.01; if (near) for (const m of near) m.visible = built; if (built) deck.visible = plat.visible = roof.visible = false; // platform roofs lift away as you zoom in on a train
       deck.position.z = riding ? -0.55 : 0;
       tunM.opacity = ug * 0.55; tun.visible = ug > 0.02 && zoom > 13;
       const k = 1 - 0.72 * env.night; railM.color.setHex(0xb9c0c6).multiplyScalar(k); bedM.color.setHex(0x6d655c).multiplyScalar(k);

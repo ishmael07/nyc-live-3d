@@ -16,7 +16,8 @@ void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
 const FAR_VS = VERT + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld; flat varying vec4 vW;
 void main(){ int slot=int(aNor.w+.5), fl=int(aBld.y+.5), row=int(aBld.x+.5); float L=level(row); vF=vec2((fl&128)!=0?0.:min(L,1.),1.);
 #ifdef DEPTH
-  if((fl&128)==0&&L>.5){ gone(); return; }
+  // under real walls the flat ones stand back a little and only stop the light that would fall through the openings
+  if((fl&128)==0&&L>.5){ put(position*.02-aNor.xyz/127.*.45); return; }
 #else
   if(vF.x>=.999){ gone(); return; } house(row,slot,fl,0); vN=aNor.xyz/127.; vP=vec4(aUV*.01,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01);
 #endif
@@ -71,8 +72,8 @@ Surf solid(int slot, vec2 p, vec3 tint){
 vec3 across(vec3 w, vec3 R, vec3 N){
   vec3 sky=envL(w,R,.04); if(uUnder>.5||uMade<=0.) return sky; vec3 T=vec3(-N.y,N.x,0.); float rn=max(dot(R,N),.03), k=19./rn; vec3 h=w+R*k; float s=dot(h,T), px=fwidth(s)+.02, pz=fwidth(h.z)+.02, c=floor(s/7.6), r=m_hsh(vec2(c,floor(dot(w.xy,N.xy)/40.)),5.); float top=10.+13.*r+4.*m_hsh(vec2(floor(c/3.),1.),6.);
   float cov=smoothstep(-pz,pz,top-h.z)*smoothstep(900.,120.,k); if(cov<=0.) return sky; vec2 q=vec2(fract(s/7.6)*3.,h.z/3.2), f=abs(fract(q)-.5); float win=smoothstep(.24+px,.24-px,f.x)*smoothstep(.3+pz*.4,.3-pz*.4,f.y)*step(3.4,h.z), far=smoothstep(.5,1.6,px); win=mix(win,.24,far);
-  vec3 a=mix(vec3(.24,.10,.065),vec3(.40,.31,.22),smoothstep(.35,.8,m_hsh(vec2(c,2.),7.))); a=mix(a,vec3(.13,.07,.05),step(.8,r)); vec3 E=volE(w,-N)*.8+uSunE*max(dot(-N,uSunV),0.)*.75*smoothstep(-6.,14.,h.z-top+16.); vec2 id=floor(q); float on=step(m_hsh(id+c*3.,9.),.34)*uNight;
-  vec3 col=mix(a,vec3(.035,.04,.045),win)*E*.3183+win*on*vec3(1.,.66,.33)*.5; if(h.z<3.4){ float x=fract(s/2.53), m=smoothstep(.015,.05+px,x)*smoothstep(.985,.95-px,x)*smoothstep(.4,.55,h.z)*smoothstep(2.9,2.75,h.z)*step(.35,r); col=mix(col,vec3(.9,.66,.42)*(.25+1.1*m_vno(vec2(s*1.9,h.z*2.4),c))*(.04+.36*uNight),m*.85); } return mix(sky,col,cov*uMade); }
+  vec3 a=mix(vec3(.21,.105,.075),vec3(.37,.31,.24),smoothstep(.3,.75,m_hsh(vec2(c,2.),7.))); a=mix(a,vec3(.13,.07,.05),step(.8,r)); vec3 E=volE(w,-N)*.8+uSunE*max(dot(-N,uSunV),0.)*.75*smoothstep(-6.,14.,h.z-top+16.); vec2 id=floor(q); float on=step(m_hsh(id+c*3.,9.),.34)*uNight;
+  vec3 col=mix(a,vec3(.035,.04,.045),win)*E*.3183+win*on*vec3(1.,.66,.33)*.26; if(h.z<3.4){ float x=fract(s/2.53), m=smoothstep(.015,.05+px,x)*smoothstep(.985,.95-px,x)*smoothstep(.4,.55,h.z)*smoothstep(2.9,2.75,h.z)*step(.35,r); col=mix(col,vec3(.9,.66,.42)*(.45+.7*m_vno(vec2(s*.9,h.z*1.3),c))*(.04+.2*uNight),m*.85); } return mix(sky,col,cov*uMade); }
 // light that comes back from behind a pane. q from its lower left corner in metres, r four numbers of its own, cover 0 none 1 shade 2 curtains 3 slats
 vec3 room(vec2 q, vec2 wh, vec4 r, int cover, float on, vec3 v, vec3 N){
   vec3 d=-v; d.z=min(d.z,-.04); vec3 E=volE(vWpos,N), lamp=mix(vec3(1.,.60,.28),vec3(1.,.78,.54),r.w)*(.55+.9*r.z)*on; vec2 c=q+d.xy*(.09/-d.z);
@@ -134,10 +135,10 @@ vec3 shop(vec2 q, float W, int tr, float on, float r, vec3 v, vec3 N){
   if(t==t3.y){ if(d.y>0.){ if(set<3||set==5){ vec2 g=(fract(p.xz/vec2(1.5,1.7))-.5)*vec2(1.5,1.7); float c=length(g); return (vec3(.16,.11,.08)*L+vec3(1.,.74,.42)*(smoothstep(.07,.05,c)*4.+.10*exp(-c*5.))*L.x)*1.; } vec2 g=abs(fract(p.xz/vec2(1.9,1.6))-.5); float l=smoothstep(.05,.035,length(g*vec2(1.9,1.6)))*1.+step(g.x,.3)*step(g.y,.03)*step(.6,r); return vec3(.5)*L+min(l,1.)*vec3(1.,.90,.72)*5.*L.x; } vec2 g=abs(fract(p.xz/.6)-.5); vec3 f=mix(vec3(.27,.17,.10),vec3(.42,.40,.37),step(.5,r))*(.85+.15*step(max(g.x,g.y),.48)); return f*(L*.8+E*.2*exp(p.z*.8)); }
   return calm(a.rgb)*L*(t==t3.z?.85:.62)*(.62+.5*p.y/H)*(.8+.2*smoothstep(0.,.5,min(h.y,H-h.y))); }
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
-  if(slot==20){ int set=SET[(fl>>8)&15]; float on=mix(1.,float((fl>>20)&1),uNight), F=.04+.9*pow(1.-max(dot(N,V),.03),5.); F=min(F,.38); vec3 E=volE(vWpos,vec3(0.,0.,1.)), L=vec3(1.,.84,.64)*mix(.15,.62,uNight)*on; vec4 a=card(set,0,vec2(p.x*1.5+sd*3.,vL.y),vec2(3.6,1.9),sd), b=card(set,2,vec2(p.x*2.2+sd*5.,vL.y),vec2(6.,3.1),sd*.7); vec3 c=a.a>.5?calm(a.rgb)*(L*.6+E*.05):calm(b.rgb)*(L*.45+E*.012); lit((c*(1.-F)+(E*.035+vec3(.01))*F)*1e-3,N,.08,0.,0.,1e3); return; }
+  if(slot==20){ int set=SET[(fl>>8)&15]; float on=mix(1.,max(.11,float((fl>>20)&1)),uNight), F=.04+.9*pow(1.-max(dot(N,V),.03),5.); F=min(F,.38); vec3 E=volE(vWpos,vec3(0.,0.,1.)), L=vec3(1.,.84,.64)*mix(.15,.62,uNight)*on; vec4 a=card(set,0,vec2(p.x*1.5+sd*3.,vL.y),vec2(3.6,1.9),sd), b=card(set,2,vec2(p.x*2.2+sd*5.,vL.y),vec2(6.,3.1),sd*.7); vec3 c=a.a>.5?calm(a.rgb)*(L*.6+E*.05):calm(b.rgb)*(L*.45+E*.012); lit((c*(1.-F)+(E*.035+vec3(.01))*F)*1e-3,N,.08,0.,0.,1e3); return; }
   if(slot==3||slot==13){ vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); vec4 r=m_hs4(vec2(floor(sd*65535.),float(vI.z)),31.);
     if(slot==13){ float W=float((fl>>12)&255)*.1; int tr=(fl>>8)&15; if((fl&(1<<21))!=0){ float w=m_vno(p*vec2(1.6,2.3),sd*99.); lit(mix(vec3(.50,.40,.27),vec3(.42,.33,.22),w)*(.9+.1*step(.02,abs(fract(p.x/.9)-.5))),N,.6,0.,.7,0.); return; }
-      vec2 q=vec2(vP.w+vL.x,vL.y); pane(shop(q,max(W,1.5),tr,mix(1.,float((fl>>20)&1),uNight),sd,v,N),tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),q,0.),N,vec3(.97),1.9); return; }
+      vec2 q=vec2(vP.w+vL.x,vL.y); pane(shop(q,max(W,1.5),tr,mix(1.,max(.11,float((fl>>20)&1)),uNight),sd,v,N),tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),q,0.),N,vec3(.97),1.9); return; }
     vec2 wh=vL.zw, q=vec2(vL.x+wh.x*.5,vL.y); int cv=(fl>>4)&3, ty=fl&15; float on=step(1.-by(vD.x,3)/255.,r.y)*uNight; float k=ty==6?2.:ty==7?3.:1.; if(k>1.){ float c=floor(q.x/wh.x*k); r=m_hs4(vec2(floor(sd*65535.)+c,float(vI.z)),31.); q.x-=c*wh.x/k; wh.x/=k; }
 #ifdef COARSE
     { vec2 a=q, e=min(a,wh-a), aw=fwidth(q); float n=ty==1?2.:ty==2||ty==3?3.:ty==8?5.:1., mr=ty==4||ty>7?9.:abs(a.y-wh.y*.5); float g=smoothstep(.05,.05+aw.x,e.x)*smoothstep(.05,.05+aw.y,e.y)*smoothstep(.02,.02+aw.y,mr); if((fl&(1<<22))!=0) g=1.; if(n>1.) g*=1.-(1.-smoothstep(.012,.012+aw.x,abs(fract(a.x/wh.x*n+.5)-.5)*wh.x/n))*clamp(.03/aw.x-.4,0.,1.)*(ty==3?step(wh.y*.5,a.y):1.); if(g<.5){ lit(tint,N,.45,0.,.8,0.); return; } }
@@ -155,12 +156,12 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); in
 const SIGN_VS = /* glsl */ `precision highp float; attribute vec4 iA, iB, iC, iD, iE; varying vec3 vWpos, vN; varying vec4 vQ; flat varying vec4 vC, vD, vE;
 void main(){ vec3 T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), q=position*vec3(iB.zw,1.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y; vN=N; vQ=vec4(uv,position.x*iB.z,position.y*iB.w); vC=iC; vD=iD; vE=iE; vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`;
 const SIGN_FS = OUT2 + 'precision highp float; precision highp int;' + HEAD + GLSL_MAT + /* glsl */ `uniform sampler2D uSign; uniform float uNight; uniform vec2 uCell; varying vec3 vN; varying vec4 vQ; flat varying vec4 vC, vD, vE; // vC board colour, style; vD letter colour, lit; vE place in the picture
-void main(){ vec3 N=normalize(vN), T=normalize(vec3(-N.y,N.x,0.)); vec2 g=vE.xy+vQ.xy*vE.zw, cc=vE.xy+vE.zw*.5, lo=cc-uCell*.49, hi=cc+uCell*.49; bool on=vE.z>0.&&all(greaterThan(g,lo))&&all(lessThan(g,hi)); float s=on?texture2D(uSign,g).r:0., w=max(fwidth(s),.012), a=smoothstep(.5-w,.5+w,s), st=vC.w; vec3 board=vC.rgb, ink=vD.rgb; vec2 e=vec2(dFdx(s),dFdy(s));
-  Surf b=plain(vQ.zw+7.,st>1.5&&st<2.5?4.:14.,board,.45,.5); vec3 n=vec3(0,0,1); float glow=0., ao=1.; vec3 c=b.c;
+void main(){ vec3 N=normalize(vQ.x<-1.?cross(dFdx(vWpos),dFdy(vWpos)):vN), T=abs(N.z)>.9?vec3(1,0,0):normalize(vec3(-N.y,N.x,0.)); vec2 g=vE.xy+vQ.xy*vE.zw, cc=vE.xy+vE.zw*.5, lo=cc-uCell*.49, hi=cc+uCell*.49; bool on=vE.z>0.&&all(greaterThan(g,lo))&&all(lessThan(g,hi)); float s=on?texture2D(uSign,g).r:0., w=max(fwidth(s),.012), a=smoothstep(.5-w,.5+w,s), st=vC.w; vec3 board=vC.rgb, ink=vD.rgb; vec2 e=vec2(dFdx(s),dFdy(s));
+  Surf b=plain(vQ.zw+7.,st>1.5&&st<2.5?4.:14.,board,.58,.5); vec3 n=vec3(0,0,1); float glow=0., ao=1.; vec3 c=b.c;
   float sh=on?texture2D(uSign,clamp(g+vec2(-.0016,.0024),lo,hi)).r:0.; if(st<1.5) c*=1.-.45*smoothstep(.42,.55,sh)*(1.-a);
   if(a<=0.&&st>3.5) discard; if(st>3.5&&a<.5) discard;
   c=mix(c,ink,a); float r=mix(b.r,.38,a), m=0.; if(st>.5&&st<1.5){ float bv=smoothstep(.5,.62,s)*(1.-smoothstep(.62,.7,s)); ao=1.-.25*bv*a; }
-  if(st>1.5&&st<2.5) glow=mix(.12,1.,uNight)*vD.w*1.5; else glow=a*uNight*vD.w*(st>.5?1.1:.25); if(st>3.5){ m=1.; r=.3; }
+  if(st>1.5&&st<2.5) glow=mix(.12,1.,uNight)*vD.w*1.5; else glow=a*uNight*vD.w*(st>.5?1.1:.25); if(st>.2&&st<.4) glow=uNight*(.05+.13*clamp(vQ.w/.5,0.,1.)); if(st>3.5){ m=1.; r=.3; } // .3: old lamps over the board light it from above
   lit(c,normalize(T*b.n.x*.3+vec3(0,0,1)*b.n.y*.3+N),r,m,ao,glow); }`;
 
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */

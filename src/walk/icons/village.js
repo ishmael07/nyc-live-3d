@@ -3,7 +3,7 @@
 import { surface, sculpt, decal, letters, grow, rect, lerp, toFrame, fillet, meet } from './kit.js';
 
 const TAUH = Math.PI;
-const MARBLE = { tone: 31, c: '#cdc7bb', layer: 3, block: [1.5, 0.62], jw: 0.005, vary: 0.05, relief: 0.8, rough: 0.9, soot: 0.5 };
+const MARBLE = { tone: 31, c: '#cdc7bb', layer: 3, block: [1.5, 0.62], jw: 0.005, vary: 0.05, relief: 0.8, rough: 0.9, soot: 0.5, flood: [0.5, 0, 26] };
 
 // ---------------------------------------------------------------- Washington Square Arch, 1892: 23 m high, opening 9.1 m wide and 14.3 m high
 const washington = (hat) => [ // a cloaked man of stone, 3.6 m: boots, coat, cape, head

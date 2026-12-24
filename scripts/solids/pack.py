@@ -17,9 +17,6 @@ class Solid:
             P = [q for q in P if q]
             if P and z - g > s.levels[-1][0] + .25: s.levels.append((z - g, p, [[s.world(r) for r in q] for q in P]))
         s.objects = list(m['objects'])
-        if m.get('mast'):
-            x, y, z, k = m['mast']; u, v = s.turned([(x, y)])
-            if z - g > s.levels[-1][0] + 4: w = min(2.4, .7 + k / 200); s.objects.append(dict(kind='unit', x=float(u[0]), y=float(v[0]), w=w, d=w, z0=s.levels[-1][0] + g - 1, top=z))      # a spire or antenna
         s.shapes = [polygon(R)] + [shapely.union_all([shapely.make_valid(shapely.Polygon(q[0], q[1:])) for q in P]) for _, _, P in s.levels[1:]]
     def world(s, r): r = np.asarray(r, float); return np.column_stack([s.c[0] + r[:, 0] * s.ca - r[:, 1] * s.sa, s.c[1] + r[:, 0] * s.sa + r[:, 1] * s.ca])
     def turned(s, p): d = np.asarray(p, float) - s.c; return d[:, 0] * s.ca + d[:, 1] * s.sa, -d[:, 0] * s.sa + d[:, 1] * s.ca
@@ -32,6 +29,10 @@ class Solid:
             for w in s.m['pitched']:
                 b = w['box']; i = (u >= b[0] - .4) & (v >= b[1] - .4) & (u <= b[2] + .4) & (v <= b[3] + .4); q = np.maximum(w['eave'], np.min([a * u + b_ * v + c for a, b_, c in w['planes']], 0)) - s.g; z[i] = np.maximum(z[i], q[i])
         return z
+    def cut(s, k):
+        """take off level k and all above it, with what stands there"""
+        z = s.levels[k][0]; s.levels, s.shapes = s.levels[:k], s.shapes[:k]; s.objects = [o for o in s.objects if o.get('z0', o['top'] - 6) - s.g < z - 1.5]
+    def spire(s): x, y, z = s.m['mast'][:3]; u, v = s.turned([(x, y)]); w = min(2.4, .35 + s.m['mast'][3] / 250); s.objects.append(dict(kind='unit', x=float(u[0]), y=float(v[0]), w=w, d=w, z0=s.levels[-1][0] + s.g - 1, top=z))
     def main(s):
         """height of the main mass: the tower on a podium, but not the lift house on a tower"""
         return max(zip(s.levels, s.shapes), key=lambda q: q[0][0] * math.sqrt(max(1, q[1].area)))[0][0]

@@ -21,7 +21,7 @@ export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, curtain: 64, keep: 
 const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
 export class FarMesh {
-  constructor() { this.pos = new Buf(Int16Array, 65536, 'fp'); this.nor = new Buf(Int8Array, 65536, 'fn'); this.uv = new Buf(Uint16Array, 32768, 'fu'); this.bld = new Buf(Uint16Array, 32768, 'fb'); this.win = new Buf(Uint16Array, 65536, 'fw'); this.idx = new Buf(Uint32Array, 98304, 'fi'); this.sets = [this.idx, new Buf(Uint32Array, 32768, 'fj'), new Buf(Uint32Array, 32768, 'fk')]; this.n = 0; }
+  constructor(low = false) { this.low = low; this.pos = new Buf(Int16Array, 65536, 'fp'); this.nor = new Buf(Int8Array, 65536, 'fn'); this.uv = new Buf(Uint16Array, 32768, 'fu'); this.bld = new Buf(Uint16Array, 32768, 'fb'); this.win = new Buf(Uint16Array, 65536, 'fw'); this.idx = new Buf(Uint32Array, 98304, 'fi'); this.sets = [this.idx, new Buf(Uint32Array, 32768, 'fj'), new Buf(Uint32Array, 32768, 'fk')]; this.n = 0; }
   /** 0 what is always drawn, 1 small things for the neighbourhood, 2 what only shows from above the roofs. */
   use(k) { this.idx = this.sets[k]; }
   order() { const T = this.n < 65536 ? Uint16Array : Uint32Array, S = this.sets.map((b) => b.done(T)), idx = new T(S[0].length + S[1].length + S[2].length); idx.set(S[0]); idx.set(S[1], S[0].length); idx.set(S[2], S[0].length + S[1].length); return { idx, parts: [S[0].length, S[0].length + S[1].length, idx.length] }; }
@@ -77,22 +77,32 @@ export function plan(b, ox, oy, zCut) {
     const cut = [0, w.L]; for (const [a, c] of w.tops) if (c - a > 0.5) cut.push(max(0, a), min(w.L, c)); cut.sort((p, q) => p - q); const st = []; for (let i = 0; i + 1 < cut.length; i++) { if (cut[i + 1] - cut[i] < 0.2) { if (st.length) st[st.length - 1][1] = cut[i + 1]; else cut[i + 1] = cut[i]; continue; } const m = (cut[i] + cut[i + 1]) / 2; let h = b.H; for (const [a, c, z] of w.tops) if (a < m && c > m) h = max(h, z); const l = st[st.length - 1]; if (l && abs(l[2] - h) < 0.05) l[1] = cut[i + 1]; else st.push([cut[i], cut[i + 1], h]); } w.strips = st; w.top = max(...st.map((s) => s[2]));
   }
   const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0); let zc = 1e9; if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }
-  const wings = S?.wings?.length > 0, par = wings || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
-  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, flat: wings, row: -1, build: b.use === 13, bad: false };
+  const wings = S?.wings?.length > 0, eaves = steep(S, lev), par = (wings && !S.tiers.length) || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
+  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, eaves, flat: wings, row: -1, build: b.use === 13, bad: false };
 }
-export const parapetOf = (h, w) => (h.flat ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
+/** The level a sloped roof stands on: the one next to its eave. */
+export const levelOf = (lev, eave) => lev.reduce((a, z) => (z <= eave + 1 && abs(z - eave) < abs(a - eave) ? z : a), lev[0]);
+/** Heights where a real pitched roof begins: no parapet there. A gentle slope lies behind the parapet. */
+const steep = (S, lev) => (S?.wings || []).filter((q) => { const m = max(...q.planes.map((p) => hypot(p[0], p[1]))), [x0, y0, x1, y1] = q.box, up = min(...q.planes.map((p) => max(p[0] * x0, p[0] * x1) + max(p[1] * y0, p[1] * y1) + p[2])); return m > 0.2 && up - q.eave > 1; }).map((q) => levelOf(lev, q.eave));
+export const parapetOf = (h, w, z = w.top) => (h.eaves.some((e) => abs(e - z) < 0.7) ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
 /** The rules applied to one wall. */
 export function dress(h, w) {
   const q = h.st, street = w.kind === 3, b = h.b; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5), shops: b.shops, front: street ? 'street' : 'side', main: w.main, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
 }
-const winOf = (o) => [round(o.first * 100), round(o.pitch * 100), o.nb, min(65535, round(o.unit * 100))];
+const PLAIN = { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 };
+/** What the flat walls need to know about their windows: first column, spacing, columns and storeys that fit under the roof line z, width of a unit. */
+export const winOf = (h, o, z) => { const q = h.st, W = h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), min(255, o.nb) + 256 * n, min(65535, round(o.unit * 100))]; };
+const TALL = /SET|LIM|INT|GLS|PMO|PWT|WBA|NYB|PWA|LFB|HSP/;
 /** Far walls of one house: flat, the shader draws the windows. */
 export function farWalls(M, h) {
   const row = h.row, A = h.A, q = h.st;
   for (const w of h.walls) {
     const p = parapetOf(h, w), at = (s) => [w.ax + w.tx * s, w.ay + w.ty * s], street = w.kind === 3, slot = street ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side;
-    for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p; if (w.kind === 1 || w.kind === 2) { M.wall(ax, ay, bx, by, -0.2, t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; } // down to the ground: a neighbour that is a little shorter than its record leaves no hole
-      const o = (w.o ||= dress(h, w)), win = winOf(o), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
+    for (const [a, c, z] of w.strips) { const [ax, ay] = at(a), [bx, by] = at(c), t = z + p; if (w.kind === 1 || w.kind === 2) {
+        // a tall house has windows over the roof of a much lower neighbour, a small one hardly ever
+        let i = 1; const fy = (k) => q.up + q.g + (k - 1) * q.t; while (fy(i) < w.low + 0.8) i++; if (w.kind === 2 && TALL.test(h.type) && c - a > 5 && z - fy(i) > 7 && h.bin % 100 < 72) { const o = (w.o ||= dress(h, w)); M.wall(ax, ay, bx, by, -0.2, fy(i), SLOT.side, row, FAR.keep | FAR.blank, null, a); M.wall(ax, ay, bx, by, fy(i), t, SLOT.side, row, FAR.keep | FAR.side, winOf(h, o, z), a); continue; }
+        M.wall(ax, ay, bx, by, -0.2, t, SLOT.side, row, FAR.keep | FAR.blank, null, a); continue; } // down to the ground: a neighbour that is a little shorter than its record leaves no hole
+      const o = (w.o ||= dress(h, w)), win = winOf(h, o, z), blank = w.L < 1.6 || (!street && A.curtain && w.L < 3), gr = o.shop ? 1 : street && A.ground === 'garage' ? 2 : street && A.curtain ? 3 : 0, d = o.doorAt && !o.shop ? 1 + min(6, o.cols.findIndex((k) => abs(k.x - o.doorAt.x) < 0.2)) : 0, f = (street ? 0 : FAR.side) | (blank ? FAR.blank : 0) | gr * FAR.ground | ((street ? h.fe : h.feRear) && q.n >= 3 && !blank ? FAR.fire : 0) | d * FAR.door, zc = min(t, h.zc);
       M.wall(ax, ay, bx, by, -0.2, zc, slot, row, f, win, a); if (t > zc + 0.01) M.wall(ax, ay, bx, by, zc, t, slot, row, f | FAR.keep, win, a); }
     if (street && w.o?.cornices) for (const c of w.o.cornices) { const [ax, ay] = at(c.x0), [bx, by] = at(c.x1), k = c.out, nx = w.ty, ny = -w.tx, keep = c.y > h.zc ? FAR.keep : 0, u = c.x0, S = SLOT.corn, y0 = c.y + c.h * 0.42, y1 = c.y + c.h; M.wall(ax + nx * 0.05, ay + ny * 0.05, bx + nx * 0.05, by + ny * 0.05, c.y, y0, S, row, keep, null, u); M.poly([[ax + nx * 0.05, ay + ny * 0.05, y0], [bx + nx * 0.05, by + ny * 0.05, y0], [bx + nx * k, by + ny * k, y0 + c.h * 0.3], [ax + nx * k, ay + ny * k, y0 + c.h * 0.3]], S, row, keep); M.wall(ax + nx * k, ay + ny * k, bx + nx * k, by + ny * k, y0 + c.h * 0.3, y1, S, row, keep, null, u); M.poly([[ax + nx * k, ay + ny * k, y1], [bx + nx * k, by + ny * k, y1], [bx, by, y1 + 0.03], [ax, ay, y1 + 0.03]], S, row, keep); for (const [x, y, s] of [[ax, ay, 1], [bx, by, 0]]) { const e = [[x, y, c.y], [x + nx * 0.05, y + ny * 0.05, c.y], [x + nx * k, y + ny * k, y0 + c.h * 0.3], [x + nx * k, y + ny * k, y1], [x, y, y1]]; M.poly(s ? e : e.reverse(), S, row, keep); } }
   }
@@ -101,9 +111,9 @@ const CORNICE = (o, h) => [[0, 0], [0.05, 0], [0.05, h * 0.05], [0.09, h * 0.07]
 const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0.95, h * 0.45], [o, h * 0.52], [o, h * 0.9], [o - 0.01, h], [0, h + 0.02]];
 /** Near walls of one house with everything that sticks out, and the list of its parts. add(part, face, wall) takes one part. */
 export function nearWalls(M, h, add) {
-  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [] };
+  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
-    if (w.kind === 1 || w.kind === 2) continue; const o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
+    if (w.kind === 1 || w.kind === 2) continue; const from = M.idx.n, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.kind === 3, p = parapetOf(h, w), slot = street ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, min(h.zc, z + p)]);
     F.panel(0, w.L, -0.2, null, tops, o.holes, slot); w.o = o;
     if (A.curtain && street) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
@@ -113,6 +123,7 @@ export function nearWalls(M, h, add) {
     for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
     for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ w, ...o.doorAt });
     for (const q of o.parts) if (q.y < h.zc) add(q, F, w);
+    out.runs.push(from, M.idx.n - from, row, (w.ax + w.bx) / 2, (w.ay + w.by) / 2, w.L / 2, w.ty, -w.tx); // so that only walls which face the eye have to be drawn
   }
   return out;
 }
