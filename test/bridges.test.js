@@ -44,3 +44,6 @@ test('the other great bridges hang as high as published once one is on foot', as
   for (const [at, high, deck] of [['-73.9527', 184, 62], ['-74.0454', 211, 67], ['-73.8298', 115, 39], ['-73.7936', 110, 42], ['-73.9267', 96, 40], ['-73.9288', 87, 27]]) { const q = top[at]; assert.ok(q, at); near(q[0], high + 1.75, 2, `${at}: top of the towers`); near(q[1], 0, 0.01, `${at}: the towers stand on the ground`); if (high !== 87) near(q[2], deck - 0.35, 0.5, `${at}: deck`); }
 });
 test('the lamps of the other bridges hang on their cables', () => { const N = necklaces(toLocal); assert.ok(N.length % 8 === 0 && N.length > 8 * 500 && N.length < 8 * 1400 && N.every(Number.isFinite), `${N.length / 8}`); let top = 0; for (let i = 2; i < N.length; i += 8) { top = Math.max(top, N[i]); assert.ok(N[i] > 38, `${N[i]}`); } near(top, 216, 1, 'the red light on the Verrazzano'); });
+test('the decks of the great bridges are known to whoever draws the ground below them', async () => {
+  const { overhead, BRIDGES: B, place: at } = await import('../src/city/spans.js'); for (const b of B) { const mid = at(b, b.L / 2, 0), side = at(b, b.L / 2, b.half + 9), end = at(b, b.to + 5, 0); assert.ok(overhead(...mid) > 36, b.key); assert.equal(overhead(...side), 0); assert.ok(overhead(...side, 12) > 36); assert.equal(overhead(...end), 0); }
+});

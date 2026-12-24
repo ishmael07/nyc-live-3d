@@ -21,7 +21,7 @@ function stuff() {
     granite: surface('rf granite', { tone: 14, kind: 'stone', c: '#6e665d', joint: '#48423b', block: [1.6, 0.8], jw: 0.005, rough: 0.5, relief: 0.25, soot: 0.15 }), text: surface('rf letters', { kind: 'decal', c: '#d5b160', metal: 0.8, rough: 0.35, glow: [0.35, 0] }), carved: surface('rf carved letters', { kind: 'decal', c: '#5d5444', rough: 0.9 }),
   };
 }
-const SERIF = '600 90px "Optima", "Gill Sans", "Trebuchet MS", sans-serif', word = (M, id, t, x, y, z, w, h) => M.use(id).picture(x - w / 2, y, z, w, h, decal('rf ' + t, min(1016, round((w / h) * 60)), 60, letters(t, SERIF, '#ffffff', 5)));
+const SERIF = '600 90px "Optima", "Gill Sans", "Trebuchet MS", sans-serif', word = (M, id, t, x, y, z, w, h) => M.use(id).picture(x - w / 2, y, z, w, h, decal('rf ' + t, min(1016, round((w / h) * 46)), 46, letters(t, SERIF, '#ffffff', 4)));
 /** One storey block after another: walls with their run of windows, a plain band under the edge, the roof with its parapet. */
 function tier(M, S, r, a, b, { id = S.wall, p = 2.95, H = 3.6, skip = [], band = 2.0, roof = S.roof } = {}) {
   for (let i = 0; i < r.length / 2; i++) { if (skip.includes(i)) continue; const q = side(r, i), l = hypot(q[2] - q[0], q[3] - q[1]), st = id === S.low ? S.stone : S.high; M.use(l < 3 ? st : id).wall(...q, a, b - band, { n: l < 3 ? 0 : max(1, round((l - 0.8) / p)), storey: H, fit: true, margin: 0.4 }); M.use(st).wall(...q, b - band, b); } M.use(id === S.low ? S.plain : S.high).terrace(r, b, { roof, inner: S.high, h: 1.3, cope: 0.05 });

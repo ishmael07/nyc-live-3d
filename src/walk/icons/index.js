@@ -7,7 +7,7 @@ import { createElevated } from './elevated.js';
 import { createBridges } from './bridges.js';
 import { slice as cutWalls, press, sight } from './slice.js';
 
-const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js'), plaza: () => import('./plaza.js'), barclays: () => import('./barclays.js') };
+const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js'), plaza: () => import('./plaza.js'), barclays: () => import('./barclays.js'), ballparks: () => import('./ballparks.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
 /** Pits, flower beds and glass pavilions of the models ("closed" in the table: boxes in the frame of the model) are closed ground for the people of the crowd, like a house. */
 export function fence(c, H, list = table.list) {
@@ -49,7 +49,7 @@ export function createIcons({ quality, solids, streets }) {
     has(x, y) { for (const e of list) if (e.box && x > e.box[0] && y > e.box[1] && x < e.box[2] && y < e.box[3] && e.model.rings.some((r) => inside(r, x, y))) return true; return false; },
     collide(p, r) { let hit = false; for (const e of list) if (reach(e, p[0], p[1], r) && press(e.solid.body, p, r)) hit = true; return spans.collide(p, r) || hit; },
     /** The paths of the great bridges lead up from the street: see bridges.js. */
-    raise: spans.raise, spans,
+    raise: spans.raise, get aloft() { return spans.aloft; }, spans,
     clear(ax, ay, bx, by) { let f = spans.clear(ax, ay, bx, by); for (const e of list) if (reach(e, ax, ay, 12)) f = Math.min(f, sight(e.solid.view, ax, ay, bx, by)); return f; },
     update(x, y) {
       const now = performance.now(); slice = Math.max(5, Math.min(60, (now - seen) * 0.3)); seen = now; // carving takes up to a third of a frame, so that a slow machine is not made to wait for ever

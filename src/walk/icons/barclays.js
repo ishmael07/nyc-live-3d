@@ -1,8 +1,9 @@
 // Barclays Center in Brooklyn, 2012 (SHoP, Ellerbe Becket): bands of rusted steel panels wound round a glass bowl. Over the plaza at Flatbush and Atlantic Avenue the lower band
 // swings out into a roof 9 m up with a hole to the sky, 36 by 17 m, lined with a screen. Own frame: x along the front (south-west to the right), y into the house, z up.
 import { surface, decal, letters, TAU } from './kit.js';
+import { skin, ease } from './loft.js';
 
-const { cos, sin, max, min, hypot, floor, round, atan2 } = Math, AT = [331.4, -6332.2, -2.3022];
+const { cos, sin, max, min, hypot, atan2 } = Math, AT = [331.4, -6332.2, -2.3022];
 const PLAN = [[-34, 1], [-83, 103], [-77, 115], [-59, 138], [-42, 152], [-13, 162], [24, 158], [38, 139], [64, 86], [33, 1]], CX = -6, CY = 88; // a pear with round corners: narrow towards the plaza
 /** The plan with its corners cut round, as n points of equal distance: x, y and the way out. */
 function round3(n) {
@@ -10,13 +11,6 @@ function round3(n) {
   P = P.reverse(); let L = 0; const d = P.map((a, i) => { const b = P[(i + 1) % P.length], l = hypot(b[0] - a[0], b[1] - a[1]); L += l; return l; }), o = []; for (let i = 0, k = 0, s = 0; i < n; i++) { const t = (i / n) * L; while (s + d[k] < t) s += d[k++]; const a = P[k], b = P[(k + 1) % P.length], u = (t - s) / d[k]; o.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, t]); }
   return { L, P: o.map(([x, y, t], i) => { const a = o[(i + n - 1) % n], b = o[(i + 1) % n], l = hypot(b[0] - a[0], b[1] - a[1]); return [x, y, t, (b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }) };
 }
-/** Skin over closed loops: at(i, k) = point i of loop k, from below upwards. Bays of w metres carry the pattern of the surface. */
-function skin(M, n, m, at, L, w = 0, h = 0, flip = false) {
-  const p = []; for (let k = 0; k <= m; k++) for (let i = 0; i <= n; i++) p.push(at(i % n, k)); const q = (i, k) => p[max(0, min(m, k)) * (n + 1) + ((i % n) + n) % n], W = w ? L / round(L / w) : 0, id = [], s = flip ? -1 : 1, run = []; for (let i = 0; i <= n; i++) { let t = 0; run.push(0); for (let k = 1; k <= m; k++) { const a = q(i, k - 1), b = q(i, k); t += hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); run.push(t); } }
-  const top = max(...run), H = h && w ? top / round(top / h) : 0; for (let k = 0; k <= m; k++) for (let i = 0; i <= n; i++) { const a = q(i - 1, k), b = q(i + 1, k), c = q(i, k - 1), d = q(i, k + 1), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = (hypot(...N) || 1) * s, o = q(i, k); id.push(M.v(...o, N[0] / l, N[1] / l, N[2] / l, (i / n) * L, run[i * (m + 1) + k] * (H ? top / (run[i * (m + 1) + m] || top) : 1), W, H)); }
-  for (let k = 0; k < m; k++) for (let i = 0; i < n; i++) { const a = id[k * (n + 1) + i], b = id[k * (n + 1) + i + 1], c = id[(k + 1) * (n + 1) + i + 1], d = id[(k + 1) * (n + 1) + i]; flip ? M.i.push(a, c, b, a, d, c) : M.i.push(a, b, c, a, c, d); }
-}
-const mix = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t), ease = (P, s) => { const t = s * (P.length - 1), i = min(P.length - 2, floor(t)); return mix(P[i], P[i + 1], t - i); };
 
 function barclays(M) {
   const n = M.near, lo = M.low, N = n ? (lo ? 60 : 108) : 30, rust = { tone: 14, kind: 'stone', c: '#6a4029', joint: '#2c1a11', layer: 14, relief: 1, rough: 0.82, soot: 0.25, vary: 0.4, tint: '#ffcf9c' };

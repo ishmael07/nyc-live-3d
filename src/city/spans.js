@@ -76,6 +76,8 @@ export const LIFT = { on: false, at(p) {
     const k = t < r.from ? smooth(1 - (r.from - t) / r.down) : t > r.to ? smooth(1 - (t - r.to) / r.down) : 1, w = o + (r.o(o) - o) * k, z = b.deck(t) + r.z; p[2] = z * k + (r.el && t > 0 ? p[2] : -9) * (1 - k); place(b, t, w, q); p[0] = q[0]; p[1] = q[1]; return true; }
   return false;
 } };
+/** How high the roadway of a great bridge hangs over a place (up to `m` metres beside it as well), 0 where none does. */
+export const overhead = (x, y, m = 0) => { for (const b of BRIDGES) { along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < b.half + m) return b.deck(q[0]); } return 0; };
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */
 export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro|George Washington|Verrazz?ano-Narrows|Bronx-Whitestone|Throgs Neck|Robert F\. Kennedy|Triborough|Kosciuszko) Bridge/;
 /** The lamps along the cables of the other suspension bridges of the city, whose shapes stand in landmarks.js: x, y, z in the city, size of the halo, colour, strength (see src/walk/icons/lamps.js). Each: tower, tower, height of the towers above the deck, height of the deck, side spans, cable from the middle, lowest point of the cable. */
