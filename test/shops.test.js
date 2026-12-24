@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { PMTiles } from 'pmtiles';
-import { KINDS, QUARTERS, LOOK, LIKELY, PANE, namesOf, open } from '../src/walk/city/trades.js';
+import { KINDS, QUARTERS, LOOK, LIKELY, PANE, CHALK, namesOf, open } from '../src/walk/city/trades.js';
 import { readNames, writeNames, sumOf, setTile } from '../src/walk/city/names.js';
 import { hourOf, festive } from '../src/walk/city/tenants.js';
 import { TYPES, TRADES } from '../src/walk/city/grammar.js';
@@ -48,6 +48,11 @@ test('words on the panes belong to the trade and lie on a pane, and nobody is op
   for (const [k, v] of Object.entries(PANE)) { assert.ok(KINDS.includes(k), k); assert.equal(typeof v[v.length - 1], 'number'); assert.ok(v.length > 1 && v.slice(0, -1).every((t) => t.length < 28), k); }
   const L = Array.from({ length: 40 }, (_, i) => house({ bin: 4000900 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), S = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall), day = S(noon), some = day.filter((s) => s.words); assert.ok(some.length > 5 && some.length < day.length, `${some.length} of ${day.length}`);
   for (const s of day) { if (s.words) assert.ok(PANE[s.kind].includes(s.words), `${s.kind}: ${s.words}`); if (s.pw) assert.ok(Math.abs(s.pane) + s.pw / 2 <= s.w / 2 + 0.3, 'beside the front'); } assert.ok(S(night).every((s) => s.shut !== 1 || (!s.neon && !s.words)));
+});
+test('fruit, flowers, firs and boards stand under the window: beside the door, open shops only, 2.2 m stay free', () => {
+  for (const k of Object.keys(CHALK)) assert.ok(KINDS.includes(k), k); const kinds = ['grocery', 'flowers', 'deli', 'cafe', 'bar'], day = new Date('2026-12-20T17:00:00Z'); const at = (now, depth) => { let n = 0; for (let i = 0; i < 40; i++) { const b = house({ bin: 4200000 + i * 13, rings: [box(20, 20, 7.6, 22)] }); relate([b]); const undo = put(b, { depth, fronts: 1, vacant: 0, names: [{ text: `Name ${i}`, kind: kinds[i % 5], x: 0.5, y: 0 }] }), c = buildChunk([b], { near: true, now }); undo(); const s = c.shops.find((q) => !q.wall && q.text);
+    for (let k = 0; k < c.boxes.length; k += 5) { n++; const [x, y, , w, d] = c.boxes.slice(k, k + 5), out = 20 - (y - d / 2); assert.ok(out <= depth - 2.15, `${out} of ${depth} m`); assert.ok(x - w / 2 > 19.9 && x + w / 2 < 27.7); } if (s.chalk) assert.ok(CHALK[s.kind].includes(s.chalk)); } return n; };
+  assert.ok(at(day, 4.6) > 20, 'nothing before the shops'); assert.equal(at(day, 3), 0); assert.ok(at(night, 4.6) < 6, 'only what is open all night');
 });
 test('December: wreaths and lights from the first to the sixth of January', () => {
   for (const [d, y] of [['2026-11-30T17:00:00Z', 0], ['2026-12-01T06:00:00Z', 1], ['2026-12-24T17:00:00Z', 1], ['2027-01-06T17:00:00Z', 1], ['2027-01-07T17:00:00Z', 0], ['2026-06-10T16:00:00Z', 0]]) assert.equal(festive(new Date(d)), !!y, d);
