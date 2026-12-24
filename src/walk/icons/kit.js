@@ -29,16 +29,21 @@ export function surface(name, o) {
 }
 const tex = new THREE.DataTexture(table, TX, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.unpackAlignment = 8;
 /** How full the sheet of drawings is: pixels used of its height. */
-export const sheetUse = () => shelves.reduce((m, q) => Math.max(m, q.y + q.h), 0) / DEC;
+export const sheetUse = () => (sky.reduce((m, q) => Math.max(m, q[1]), 0) + DEC - Math.min(...foot)) / DEC;
 export const surfaceSpec = (id) => specs[id];
 
 // ---------------------------------------------------------------- decals: inscriptions, clock faces, sign letters; drawn once on a canvas
-const DEC = 2048, cells = [], shelves = []; let decTex = null;
+const DEC = 2048, cells = [], sky = [[0, 0, DEC]], foot = [DEC, DEC]; let decTex = null; // sky: [x, how far down it is taken, width], from left to right; foot: long inscriptions pile up from the bottom in two columns
 /** Reserves a strip of the sheet; draw(ctx, w, h) paints white on nothing (light = letters) or any colour. Returns [u0, v0, u1, v1]. */
 export function decal(key, w, h, draw) {
-  let c = cells.find((q) => q.key === key); if (c) return c.uv; let sh = null; for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h) && q.h < h * 1.6) sh = q; if (!sh) { const y = shelves.reduce((m, q) => Math.max(m, q.y + q.h + 4), 2); if (y + h <= DEC) shelves.push((sh = { x: 2, y, h })); else for (const q of shelves) if (q.h >= h && q.x + w + 2 <= DEC && (!sh || q.h < sh.h)) sh = q; } if (!sh) throw new Error('decal sheet full');
-  c = { key, x: sh.x, y: sh.y, w, h, draw, uv: [sh.x / DEC, 1 - (sh.y + h) / DEC, (sh.x + w) / DEC, 1 - sh.y / DEC] }; sh.x += w + 4; cells.push(c); if (decTex) paint(c); return c.uv;
+  let c = cells.find((q) => q.key === key); if (c) return c.uv; const W = w + 4, H = h + 4; let x = -1, y = 1e9; // 4 pixels of air, so that small copies of the sheet do not run together
+  const long = w > 900 && W <= DEC / 2, half = foot[0] >= foot[1] ? 0 : 1; if (long) { x = (half * DEC) / 2; y = foot[half] - H; } else for (let i = 0; i < sky.length; i++) { let t = 0, l = W; for (let k = i; l > 0 && k < sky.length; k++) { t = Math.max(t, sky[k][1]); l -= sky[k][2]; } if (l <= 0 && t < y) { y = t; x = sky[i][0]; } } // the place where it lies highest
+  if (long ? y < Math.max(...sky.map((q) => q[1])) : y + H > Math.min(...foot)) { console.error(`famous buildings: no room for the drawing "${key}"`); return [0, 0, 0, 0]; }
+  if (long) foot[half] = y; else { const L = sky.flatMap((q) => { const o = [], e = q[0] + q[2]; if (q[0] < x) o.push([q[0], q[1], Math.min(e, x) - q[0]]); if (e > x + W) { const a = Math.max(q[0], x + W); o.push([a, q[1], e - a]); } return o; }); L.push([x, y + H, W]); sky.splice(0, sky.length, ...L.sort((a, b) => a[0] - b[0])); }
+  x += 2; y += 2; c = { key, x, y, w, h, draw, uv: [x / DEC, 1 - (y + h) / DEC, (x + w) / DEC, 1 - y / DEC] }; cells.push(c); if (decTex) paint(c); return c.uv;
 }
+/** Places taken so far, for the tests. */
+export const drawings = cells;
 function paint(c) { const g = decTex.image.getContext('2d'); g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); decTex.needsUpdate = true; }
 function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = cv.height = DEC; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
 /** Eight turned posts side by side, shaded as if round. */
@@ -118,6 +123,7 @@ export class Mason {
   /** Moulding: profile [[out, height], ...] from bottom to top, carried along a path with the outside on its right. */
   sweep(path, prof, { closed = false, caps = true, z = 0, vz = false } = {}) {
     if (!this.near && prof.length > 3) { const m = Math.max(...prof.map((q) => q[0])), i = prof.findIndex((q) => q[0] === m), j = prof.length - 1 - [...prof].reverse().findIndex((q) => q[0] === m); prof = [prof[0], prof[i], prof[j], prof[prof.length - 1]].filter((q, k, a) => !k || Math.hypot(q[0] - a[k - 1][0], q[1] - a[k - 1][1]) > 0.03); caps = false; }
+    else if (this.low && prof.length > 3) prof = prof.filter((q, i) => !i || i === prof.length - 1 || Math.hypot(q[0] - prof[i - 1][0], q[1] - prof[i - 1][1]) > 0.07);
     const P = Array.isArray(path[0]) ? path : Array.from({ length: path.length / 2 }, (_, i) => [path[i * 2], path[i * 2 + 1]]), n = P.length, E = [], D = [], ec = closed ? n : n - 1; let run = 0; const U = [0];
     for (let i = 0; i < ec; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6; E.push([(b[1] - a[1]) / l, -(b[0] - a[0]) / l]); run += l; U.push(run); }
     for (let i = 0; i < n; i++) { const a = E[closed ? (i + ec - 1) % ec : Math.max(0, i - 1)], b = E[Math.min(i, ec - 1)], mx = a[0] + b[0], my = a[1] + b[1], k = Math.max(0.3, (mx * mx + my * my) / 2); D.push([mx / k, my / k, a[0] * b[0] + a[1] * b[1]]); }
@@ -141,14 +147,14 @@ export class Mason {
   prism(ring, z0, z1, opt, roof) { this.walls(ring, z0, z1, opt); if (roof !== false) { const s = this.sid; if (roof != null) this.sid = roof; this.cap(ring, z1); this.sid = s; } return this; }
   /** Turned shape: [radius, height] from bottom to top; a repeated point makes a hard edge. sx, sy squash it. */
   turn(L, seg = 16, { a0 = 0, a1 = TAU, x = 0, y = 0, z = 0, smooth = false, sx = 1, sy = 1 } = {}) {
-    let vv = 0; const slope = L.map((_, j) => { const k = Math.min(j, L.length - 2), a = L[k], b = L[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }), at = (j, s) => { if (!smooth) return slope[s]; const a = slope[Math.max(0, j - 1)], b = slope[Math.min(j, L.length - 2)]; return a[0] * b[0] + a[1] * b[1] < 0.5 ? slope[s] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+    if (this.low && seg > 8) seg = Math.max(8, Math.round(seg * 0.6)); let vv = 0; const slope = L.map((_, j) => { const k = Math.min(j, L.length - 2), a = L[k], b = L[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }), at = (j, s) => { if (!smooth) return slope[s]; const a = slope[Math.max(0, j - 1)], b = slope[Math.min(j, L.length - 2)]; return a[0] * b[0] + a[1] * b[1] < 0.5 ? slope[s] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
     for (let j = 0; j + 1 < L.length; j++) { const [r0, z0] = L[j], [r1, z1] = L[j + 1], l = Math.hypot(r1 - r0, z1 - z0); if (l < 1e-6) continue; const n0 = at(j, j), n1 = at(j + 1, j), b = this.p.length / 3, r = Math.max(r0, r1);
       for (let i = 0; i <= seg; i++) { const a = lerp(a0, a1, i / seg), c = Math.cos(a), s = Math.sin(a), u = a * r; const N0 = unit([(c * n0[0]) / sx, (s * n0[0]) / sy, n0[1]]), N1 = unit([(c * n1[0]) / sx, (s * n1[0]) / sy, n1[1]]); this.v(x + c * r0 * sx, y + s * r0 * sy, z + z0, ...N0, u, vv); this.v(x + c * r1 * sx, y + s * r1 * sy, z + z1, ...N1, u, vv + l); } vv += l;
       for (let i = 0; i < seg; i++) { const q = b + i * 2; if (r0 > 1e-6) this.i.push(q, q + 2, q + 1); if (r1 > 1e-6) this.i.push(q + 1, q + 2, q + 3); } } return this;
   }
   /** Bar or pipe through points. */
   tube(P, r, seg = 6) {
-    const m = P.length, b = this.p.length / 3, d = new THREE.Vector3(), a = new THREE.Vector3(), e = new THREE.Vector3(), up = new THREE.Vector3(); let len = 0;
+    if (this.low) seg = Math.max(3, seg - 2); const m = P.length, b = this.p.length / 3, d = new THREE.Vector3(), a = new THREE.Vector3(), e = new THREE.Vector3(), up = new THREE.Vector3(); let len = 0;
     for (let i = 0; i < m; i++) { const q = P[Math.max(0, i - 1)], w = P[Math.min(m - 1, i + 1)], R = Array.isArray(r) ? r[i] : r; if (i) len += Math.hypot(...sub(P[i], P[i - 1])); d.set(...sub(w, q)).normalize(); up.set(0, 0, 1); if (Math.abs(d.z) > 0.9) up.set(1, 0, 0); a.crossVectors(up, d).normalize(); e.crossVectors(d, a); for (let k = 0; k <= seg; k++) { const t = (k / seg) * TAU, c = Math.cos(t), s = Math.sin(t), n = [a.x * c + e.x * s, a.y * c + e.y * s, a.z * c + e.z * s]; this.v(P[i][0] + n[0] * R, P[i][1] + n[1] * R, P[i][2] + n[2] * R, ...n, t * R, len); } }
     for (let i = 0; i + 1 < m; i++) for (let k = 0; k < seg; k++) { const q = b + i * (seg + 1) + k; this.i.push(q, q + 1, q + seg + 2, q, q + seg + 2, q + seg + 1); } return this;
   }
@@ -166,7 +172,7 @@ export class Mason {
   /** Wall from a to b with openings. Each opening: outline fields plus d (depth of the reveal), fill (surface behind, or null for a passage), rs (surface of the reveal), B (pane size for a glass fill). */
   pierced(ax, ay, bx, by, z0, z1, ops, { d = 0.4, rs, back = false, seg = 12 } = {}) {
     if (!this.near) { const flat = ops.filter((o) => o.fill != null && !o.skip); if (flat.length) { const l = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / l, uy = (by - ay) / l, was = this.sid; ops = ops.filter((o) => !flat.includes(o)); if (!ops.length) this.wall(ax, ay, bx, by, z0, z1); for (const o of flat) { this.sid = o.fill; this.plate((t, z, k) => [ax + ux * t - uy * k, ay + uy * t + ux * k, z], Mason.outline(o, 5), -0.12, [uy, -ux, 0], o); } this.sid = was; if (!ops.length) return this; } } // far away the openings are flat panes on a plain wall
-    const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, N = [dy, -dx, 0], In = (t, z, k) => [ax + dx * t - dy * k, ay + dy * t + dx * k, z], s0 = this.sid, base = [], holes = [];
+    if (this.low) seg = Math.min(seg, ops.some((o) => o.w > 5) ? 16 : 8); const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, N = [dy, -dx, 0], In = (t, z, k) => [ax + dx * t - dy * k, ay + dy * t + dx * k, z], s0 = this.sid, base = [], holes = [];
     for (const o of ops) { const q = Mason.outline(o, o.seg || seg); if (o.z0 <= z0 + 1e-4) base.push([o, q]); else holes.push(q); } base.sort((a, b) => a[0].x - b[0].x);
     const ring = [[0, z0]]; for (const [, q] of base) { ring.push(q[0]); for (let i = q.length - 1; i >= 1; i--) ring.push(q[i]); } ring.push([L, z0], [L, z1], [0, z1]);
     const f = ring.flat(), h = []; for (const q of holes) { h.push(f.length / 2); for (const p of [...q].reverse()) f.push(...p); } const T = earcut(f, h.length ? h : null), b = this.p.length / 3;
@@ -182,7 +188,7 @@ export class Mason {
   plate(In, q, D, N, o) { const f = q.flat(), T = earcut(f), b = this.p.length / 3, B = o.B || [0, 0]; for (let i = 0; i < f.length; i += 2) this.v(...In(f[i], f[i + 1], D), ...N, f[i] - (o.x - o.w / 2), f[i + 1] - o.z0, ...B); for (let i = 0; i < T.length; i += 3) this.face3(b + T[i], b + T[i + 1], b + T[i + 2], N); }
   /** Raised band that follows an opening: archivolt, window frame. w = width, out = projection; open = not along the floor. */
   surround(ax, ay, bx, by, o, w, out, { open = true, seg = 12, inn = 0 } = {}) {
-    if (!this.near) { if (w < 0.45) return this; seg = Math.min(seg, 6); }
+    if (!this.near) { if (w < 0.45) return this; seg = Math.min(seg, 6); } else if (this.low) seg = Math.min(seg, o.w > 5 ? 16 : 8);
     const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, N = [dy, -dx, 0], at = (t, z, k) => [ax + dx * t + N[0] * k, ay + dy * t + N[1] * k, z], A = Mason.outline(o, seg, -inn), C = Mason.outline(o, seg, w), n = A.length, s = open ? 1 : 0; let run = 0;
     for (let i = s; i < n; i++) { const j = (i + 1) % n, a = A[i], b = A[j], c = C[i], d = C[j], l = Math.hypot(d[0] - c[0], d[1] - c[1]); if (l < 1e-5 && Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-5) continue;
       this.quad(at(...c, out), at(...d, out), at(...b, out), at(...a, out), { n: N, uv: [[run, 0], [run + l, 0], [run + l, w], [run, w]] }); if (this.near) this.quad(at(...c, 0), at(...d, 0), at(...d, out), at(...c, out), { uv: [[run, 0], [run + l, 0], [run + l, out], [run, out]] }); if (inn >= 0 && this.near) this.quad(at(...a, out), at(...b, out), at(...b, 0), at(...a, 0), { uv: [[run, 0], [run + l, 0], [run + l, out], [run, out]] }); run += l; } return this;
@@ -190,9 +196,10 @@ export class Mason {
 
   // ---- classical parts
   /** Column from z0 to z1. order: tuscan, ionic, corinthian. fl: surface for the fluted shaft. */
-  column(x, y, z0, z1, r, { fine = true, ...o } = {}) { const was = this.near; this.near = was && fine; this.half = was && !fine; this.pillar(x, y, z0, z1, r, o); this.near = was; this.half = false; return this; }
+  column(x, y, z0, z1, r, { fine = !this.low, ...o } = {}) { const was = this.near; this.near = was && fine; this.half = was && !fine; this.pillar(x, y, z0, z1, r, o); this.near = was; this.half = false; return this; }
   pillar(x, y, z0, z1, r, o = {}) { if (!this.near && !this.half) { const s = this.sid, c = o.order === 'ionic' ? r * 1.1 : r * 2.2; this.push(x, y, 0, o.a || 0); if (o.fl != null) this.sid = o.fl; this.turn([[r, z0], [r * 0.86, z1 - c]], 6, { smooth: true }); this.sid = s; this.turn([[r * 0.86, z1 - c], [r * 1.5, z1]], 4, { a0: Math.PI / 4, a1: Math.PI / 4 + TAU }); return this.pop(); } return this.shaft(x, y, z0, z1, r, o); }
   shaft(x, y, z0, z1, r, { order = 'corinthian', fl, seg = this.near ? 16 : 8, plinth = true, taper = 0.85, a = 0, front = false } = {}) { // front: only the half towards -y, for columns that grow out of a wall
+    if (this.low) seg = Math.min(seg, 8);
     const hf = front ? { a0: Math.PI, a1: TAU } : {}; if (front) seg = Math.ceil(seg / 2);
     const s = this.sid; this.push(x, y, z0, a); const H = z1 - z0, cap = order === 'corinthian' ? r * 2.3 : order === 'ionic' ? r * 1.1 : r * 0.8, bh = r; if (plinth) this.box(-r * 1.38, -r * 1.38, 0, r * 1.38, r * 1.38, r * 0.34);
     if (this.near) this.turn([[r * 1.36, r * 0.34], [r * 1.38, r * 0.5], [r * 1.24, r * 0.62], [r * 1.09, r * 0.74], [r * 1.19, r * 0.88], [r * 1.06, bh]], seg, { smooth: true, ...hf }); else this.turn([[r * 1.35, r * 0.34], [r * 1.08, bh]], seg, hf);
@@ -214,12 +221,12 @@ export class Mason {
   }
   /** Flat pilaster on a wall facing -y: middle x, wall plane y. */
   pilaster(x, y, z0, z1, w, out, { cap = w * 0.9, fl, base = w * 0.4 } = {}) { const s = this.sid; const ring = (g) => [[x - w / 2 - g, y], [x - w / 2 - g, y - out - g], [x + w / 2 + g, y - out - g], [x + w / 2 + g, y]]; if (!this.near) { if (fl != null) this.sid = fl; for (let i = 0; i < 3; i++) this.wall(...ring(0)[i], ...ring(0)[i + 1], z0, z1); this.sid = s; return this; } const run = (P, a, b) => { for (let i = 0; i < 3; i++) this.wall(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], a, b); };
-    if (base > 0) this.sweep(ring(0), [[w * 0.12, z0], [w * 0.12, z0 + base * 0.45], [w * 0.05, z0 + base * 0.8], [0, z0 + base]], { caps: false }); if (fl != null) this.sid = fl; run(ring(0), z0 + base, z1 - cap); this.sid = s; this.sweep(ring(0), [[0, z1 - cap], [w * 0.05, z1 - cap * 0.95], [w * 0.05, z1 - cap * 0.5], [w * 0.2, z1 - cap * 0.18], [w * 0.2, z1]], { caps: false }); return this; }
+    if (this.low) { if (fl != null) this.sid = fl; run(ring(0), z0, z1 - cap * 0.5); this.sid = s; run(ring(w * 0.12), z1 - cap * 0.5, z1); return this; } if (base > 0) this.sweep(ring(0), [[w * 0.12, z0], [w * 0.12, z0 + base * 0.45], [w * 0.05, z0 + base * 0.8], [0, z0 + base]], { caps: false }); if (fl != null) this.sid = fl; run(ring(0), z0 + base, z1 - cap); this.sid = s; this.sweep(ring(0), [[0, z1 - cap], [w * 0.05, z1 - cap * 0.95], [w * 0.05, z1 - cap * 0.5], [w * 0.2, z1 - cap * 0.18], [w * 0.2, z1]], { caps: false }); return this; }
   /** Row of blocks under a cornice along a path: dentils, modillions. */
-  blocks(ax, ay, bx, by, z0, z1, out, w, pitch, off = 0) { if (!this.near) return this; const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / pitch)), dx = (bx - ax) / L, dy = (by - ay) / L, a = Math.atan2(dy, dx); this.push(ax, ay, 0, a); for (let i = 0; i < n; i++) { const t = ((i + 0.5) * L) / n; this.box(t - w / 2, -off - out, z0, t + w / 2, -off, z1, 'tn'); } return this.pop(); }
+  blocks(ax, ay, bx, by, z0, z1, out, w, pitch, off = 0) { if (!this.near) return this; if (this.low) { pitch *= 1.8; w *= 1.6; } const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / pitch)), dx = (bx - ax) / L, dy = (by - ay) / L, a = Math.atan2(dy, dx); this.push(ax, ay, 0, a); for (let i = 0; i < n; i++) { const t = ((i + 0.5) * L) / n; this.box(t - w / 2, -off - out, z0, t + w / 2, -off, z1, 'tn'); } return this.pop(); }
   /** Railing of turned stone posts. */
   balustrade(ax, ay, bx, by, z, h, { pitch = 0.42, t = 0.3, solid = false, cut = false } = {}) {
-    const L = Math.hypot(bx - ax, by - ay); this.push(ax, ay, z, Math.atan2(by - ay, bx - ax)); if (!this.near) { this.box(0, -t / 2, 0, L, t / 2, h, 'bew'); return this.pop(); } this.box(0, -t / 2, 0, L, t / 2, h * 0.16); this.box(0, -t / 2 - 0.03, h * 0.84, L, t / 2 + 0.03, h, ''); if (solid) this.box(0, -t * 0.25, h * 0.16, L, t * 0.25, h * 0.84, 'bt'); else if (cut) { // high up a picture of eight posts with holes between them is enough, front and back
+    cut ||= this.low;     const L = Math.hypot(bx - ax, by - ay); this.push(ax, ay, z, Math.atan2(by - ay, bx - ax)); if (!this.near) { this.box(0, -t / 2, 0, L, t / 2, h, 'bew'); return this.pop(); } this.box(0, -t / 2, 0, L, t / 2, h * 0.16); this.box(0, -t / 2 - 0.03, h * 0.84, L, t / 2 + 0.03, h, ''); if (solid) this.box(0, -t * 0.25, h * 0.16, L, t * 0.25, h * 0.84, 'bt'); else if (cut) { // high up a picture of eight posts with holes between them is enough, front and back
       const o = specs[this.sid], s = this.sid, uv = decal('kit posts', 512, 104, posts), m = Math.max(1, Math.round(L / pitch / 8)), w = L / m; this.sid = surface(o.name + ' posts', { kind: 'decal', c: o.c, joint: o.c, relief: 6, rough: 0.9, layer: o.layer }); for (let i = 0; i < m; i++) { this.picture(i * w, -t * 0.3, h * 0.16, w, h * 0.68, uv); this.quad([(i + 1) * w, t * 0.3, h * 0.16], [i * w, t * 0.3, h * 0.16], [i * w, t * 0.3, h * 0.84], [(i + 1) * w, t * 0.3, h * 0.84], { uv: [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]] }); } this.sid = s; } else { const n = Math.max(2, Math.round(L / pitch)), H = h * 0.68, r = t * 0.32; for (let i = 0; i < n; i++) this.turn([[r * 0.7, 0], [r * 1.1, H * 0.36], [r * 0.5, H * 0.85]], 4, { x: ((i + 0.5) * L) / n, z: h * 0.16, smooth: true }); } return this.pop();
   }
   /** Horizontal moulding round a closed ring; a profile that starts where the last one of this ring ended is joined to it, so no gap stays open. */
@@ -254,9 +261,9 @@ export class Mason {
 
 // ---------------------------------------------------------------- carved figures: a soft union of rods and eggs, turned into a mesh (surface nets)
 /** blobs: ['rod', ax, ay, az, bx, by, bz, ra, rb] | ['egg', x, y, z, rx, ry, rz, turnZ, turnY] ; a minus sign in front of the word cuts away. k = softness, n = cells along the longest side. */
-export function sculpt(blobs, o = {}) { const key = JSON.stringify([blobs, o]), g = carver.done.get(key); if (g) return g; if (!carver.jobs) { const c = carve3(blobs, o); let r; while (!(r = c.next()).done); return r.value; } if (!carver.jobs.some((q) => q[0] === key)) carver.jobs.push([key, blobs, o]); return { p: [], n: [], i: [] }; }
+export function sculpt(blobs, o = {}) { if (carver.low) o = { ...o, n: Math.max(9, Math.round((o.n ?? 40) * 0.6)) }; const key = JSON.stringify([blobs, o]), g = carver.done.get(key); if (g) return g; if (!carver.jobs) { const c = carve3(blobs, o); let r; while (!(r = c.next()).done); return r.value; } if (!carver.jobs.some((q) => q[0] === key)) carver.jobs.push([key, blobs, o]); return { p: [], n: [], i: [] }; }
 /** Carving takes most of the time of a model. index.js builds once with a list in `jobs` to learn what has to be carved, does that piece by piece over some frames, and then builds for good. */
-export const carver = { jobs: null, done: new Map(), step(q) { q[3] ||= carve3(q[1], q[2]); const r = q[3].next(); if (r.done) this.done.set(q[0], r.value); return !!r.done; } };
+export const carver = { low: false, jobs: null, done: new Map(), step(q) { q[3] ||= carve3(q[1], q[2]); const r = q[3].next(); if (r.done) this.done.set(q[0], r.value); return !!r.done; } };
 function* carve3(blobs, { k = 0.08, n = 40 } = {}) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], B = blobs.map((b) => { const t = b[0].replace('-', ''), cut = b[0][0] === '-', R = t === 'rod' ? Math.max(b[7], b[8]) : Math.max(b[4], b[5], b[6]); const P = t === 'rod' ? [[b[1], b[2], b[3]], [b[4], b[5], b[6]]] : [[b[1], b[2], b[3]]]; if (!cut) for (const p of P) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - R); hi[i] = Math.max(hi[i], p[i] + R); } if (t === 'rod') { const d = [b[4] - b[1], b[5] - b[2], b[6] - b[3]]; return { t, cut, a: P[0], d, l: d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-9, r: b[7], q: b[8] - b[7] }; } const a = b[7] || 0, e = b[8] || 0; return { t, cut, a: P[0], r: [b[4], b[5], b[6]], m: Math.min(b[4], b[5], b[6]), c: Math.cos(a), s: Math.sin(a), ce: Math.cos(e), se: Math.sin(e) }; });
   const h = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / n; for (let i = 0; i < 3; i++) { lo[i] -= h * 1.6; hi[i] += h * 1.6; } const N = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / h) + 1);
