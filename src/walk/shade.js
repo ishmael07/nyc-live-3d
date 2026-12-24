@@ -32,19 +32,20 @@ float sunVis(vec3 w, vec3 n){
     for(int k=0;k<5;k++){ float f=sqrt((float(k)+.5)/5.); a+=2.39996; s+=texture(uCsm,vec3(t+vec2(cos(a),sin(a))*f*rad,z)); } return s*.2; }
   return 1.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
+vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point, which is also what a dull surface mirrors
 vec2 gRk; float gCov=0.; // how much of the sky above is hidden by something low, set by volE; only what looks up needs a gap of half a metre, so the beams right under a deck count as covered
 float covered(vec3 w, vec3 n){ if(uCov.w<.5||w.z>24.) return 0.; vec2 q=(w.xy+n.xy*.55-uCov.xy)/uCov.z; float e=max(abs(q.x),abs(q.y)); if(e>.97) return 0.; float z=(75.05-w.z-n.z*(n.z>0.?.55:.75))/80., a=ignW(gl_FragCoord.yx+17.)*6.2831, s=0.; int K=uCsmZ.z<3.5?3:6; for(int k=0;k<K;k++){ float f=sqrt((float(k)+.5)/float(K))*1.7; a+=2.39996; s+=texture(uCsm,vec3(vec2(.75,.5)+(clamp(q+vec2(cos(a),sin(a))*f/uCov.z,-.99,.99)*.5+.5)*.25,z)); } return (1.-s/float(K))*smoothstep(.97,.75,e); }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground
 vec3 volE(vec3 p, vec3 n){
-  gCov=uUnder>.5?0.:covered(p,n); vec4 b=vec4(n.xy,n.z*(1.-(n.z>0.?.9:.45)*gCov),1.-.6*gCov); vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); if(uUnder>.5) return o; o*=mix(.42,1.,smoothstep(0.,90.,p.z));
+  gVk=0.; gCov=uUnder>.5?0.:covered(p,n); vec4 b=vec4(n.xy,n.z*(1.-(n.z>0.?.9:.45)*gCov),1.-.6*gCov); vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); if(uUnder>.5) return o; o*=mix(.42,1.,smoothstep(0.,90.,p.z));
   vec2 t=(p.xy+n.xy*2.2-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; if(in1<=0.) return o;
-  float k=clamp(log2(1.+max(p.z+n.z*.6,0.)*.5),0.,4.99); vec3 r; for(int c=0;c<3;c++){ vec4 s=texture(uVol,vec3(t,(float(c)*6.+k+.5)/18.)); r[c]=max(dot(s.yzwx,b),.15*s.x); } return mix(o,r,in1); }
-// mirror light from the captured cube, moved to where the ray really meets the street walls
-vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } return textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }
+  float k=clamp(log2(1.+max(p.z+n.z*.6,0.)*.5),0.,4.99); vec3 r; for(int c=0;c<3;c++){ vec4 s=texture(uVol,vec3(t,(float(c)*6.+k+.5)/18.)); gV[c]=s; r[c]=max(dot(s.yzwx,b),.15*s.x); } gVk=in1; return mix(o,r,in1); }
+// mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
+vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } vec3 c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }
 vec2 envAB(float NV, float r){ vec4 a=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(a.x*a.x,exp2(-9.28*NV))*a.x+a.y; return vec2(-1.04,1.04)*k+a.zw; }
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 float lampIn(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z, q=min(t,1.-t); return smoothstep(0.,.08,min(q.x,q.y)); }
-vec3 lampAt(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z; if(uLampB.w<=0.||t.x<0.||t.y<0.||t.x>1.||t.y>1.) return vec3(0.); vec2 q=min(t,1.-t); vec3 c=texture2D(uLamp,t).rgb; return mix(vec3(dot(c,vec3(.34,.52,.14))),c,.62)*uLampB.w*smoothstep(0.,.08,min(q.x,q.y)); }
+vec3 lampAt(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z; if(uLampB.w<=0.||t.x<0.||t.y<0.||t.x>1.||t.y>1.) return vec3(0.); vec2 q=min(t,1.-t); vec3 c=texture2D(uLamp,t).rgb; return mix(vec3(dot(c,vec3(.34,.52,.14))),c,.9)*uLampB.w*smoothstep(0.,.08,min(q.x,q.y)); }
 // the same light with a direction: it comes from above and from the side where the picture gets brighter
 vec3 lampE(vec3 w, vec3 n){ if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec3 c=lampAt(w+vec3(n.xy*.5,0.)), away=uLampB.w*(vec3(1.,.8,.58)*.2*(1.-lampIn(w))*exp(-max(w.z,0.)*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-max(w.z,0.)*.012)); // the glow of a city that never sleeps
    float l=dot(c,vec3(.33)); if(l<.0015) return c+away; float gx=dot(lampAt(w+vec3(2.4,0.,0.))-lampAt(w-vec3(2.4,0.,0.)),vec3(.33)), gy=dot(lampAt(w+vec3(0.,2.4,0.))-lampAt(w-vec3(0.,2.4,0.)),vec3(.33)); vec3 d=vec3(gx,gy,0.)/(l+.02)*1.1; float h=max(5.-w.z,-3.)*.2; d.z=h; d=normalize(d+vec3(0.,0.,1e-3));
@@ -98,6 +99,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
     if (wet) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*.45,uWet*${wet.toFixed(2)}); diffuseColor.rgb*=1.-.35*uWet*${wet.toFixed(2)};`);
     if (up) f = f.replace('#include <lights_physical_fragment>', `{ vec3 wn=inverseTransformDirection(normal,viewMatrix); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),sn); roughnessFactor=mix(roughnessFactor,.85,sn); }\n#include <lights_physical_fragment>`);
     f = f.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      gl_FragColor.rgb=min(gl_FragColor.rgb,vec3(4e3)); // the sun in a polished bonnet is brighter than the picture can hold: it must not turn into "no number"
       #ifdef OPAQUE
       { vec3 iq=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular, lu=vec3(.3,.6,.1); gl_FragColor.a=clamp(dot(iq,lu)/max(dot(outgoingLight,lu),1e-4),0.,1.)${thin ? '+2.' : ''}; // + 2 marks leaves and twigs for the pass that lays the frames over each other
         #ifdef TWO

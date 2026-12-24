@@ -27,7 +27,11 @@ void main(){
 #else
   float sh=dot(N,uSunV)>0.?sunVis(vW,N):0.;
 #endif
-  vec3 alb=vC, emi=vec3(0.), dir, ind, E=volE(vW,Ng)+lampE(vW,Ng); float rough=.86, win=0., bump=0., fr=0., rv=0., door=0.; vec2 cell=vec2(2.,3.3), g=vec2(0.), id=vec2(0.), rel=vec2(0.); float hw=0., blind=0., office=0., glz=0., cl=1.-smoothstep(90.,150.,dist);
+  vec3 alb=vC;
+#ifdef CHEAP
+  alb=mix(dot(vC,vec3(.3,.59,.11))*vec3(1.09,1.,.88),vC,.45); // the map's colours are redder than the houses are: mirrored on cars and wet ground, all of them together would tint a street
+#endif
+  vec3 emi=vec3(0.), dir, ind, E=volE(vW,Ng)+lampE(vW,Ng); float rough=.86, win=0., bump=0., fr=0., rv=0., door=0.; vec2 cell=vec2(2.,3.3), g=vec2(0.), id=vec2(0.), rel=vec2(0.); float hw=0., blind=0., office=0., glz=0., cl=1.-smoothstep(90.,150.,dist);
   if(N.z>.6||st>=14.){ float n=vno(vW.xy*.35+vSeed)*.5+vno(vW.xy*2.1)*.25; alb*=mix(1.,.72+.42*n,smoothstep(2500.,500.,dist)); if(st==15.) alb*=.86+.2*hash2(floor(vec2(vW.z*4.,dot(vW.xy,vec2(N.y,-N.x))*1.5))+vSeed); }
   else {
     float bay=2.,fh=3.3,x0=.26,x1=.74,y0=.26,y1=.78;
