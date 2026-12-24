@@ -1,5 +1,6 @@
 // Close-up shader ("hero" level). Real geometry with real openings, so the glass is a second, see-through pass.
 // Extra inputs: aX = ambient occlusion, movement kind, two parameters
+// WALK = on foot: view.js puts the light of the walk mode (walk/shade.js) in at the mark; sun shadows, the light between the houses and the mirrored street then come from there
 //   iE = trains: doors right, doors left, wheel angle, metres travelled ; buses: doors, front wheels' angle (front part) or bend at the joint (rear part), wheel angle, metres travelled
 import * as THREE from 'three';
 import { M, H, KIND, DIGIT0 } from './ids.js';
@@ -15,6 +16,9 @@ attribute vec4 aCol, aUv, aX; attribute vec4 iA, iB, iC, iD, iE;
 uniform mat4 uVP; uniform vec3 uEye, uSunDir; uniform vec4 uDim; uniform float uBus;
 varying vec3 vN, vV, vL; varying vec4 vCol, vUv, vX;
 flat varying int vMat; flat varying vec4 vC, vD, vE, vF; flat varying vec3 vSL;
+#ifdef WALK
+uniform vec3 uEyeW; varying vec3 vWpos;
+#endif
 float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 void main() {
@@ -30,6 +34,9 @@ void main() {
   else if (k == 7) { mat2 r = rot(-iE.z), q = rot(iE.y); p.xz = r * (p.xz - aX.zw) + aX.zw; n.xz = r * n.xz; vec2 h = vec2(aX.z, sign(p.y) * (uDim.x - 0.16)); p.xy = q * (p.xy - h) + h; n.xy = q * n.xy; }
   else if (k == 8) { hide = 1.0 - mod(floor((iB.w + 0.01) / 32.0), 2.0); }
   vec3 w = R * (p * iA.w) + iA.xyz;
+  #ifdef WALK
+    vWpos = w + uEyeW;
+  #endif
   vN = R * n; vV = uEye - w; vL = p; vCol = vec4(aCol.rgb, 1.0); vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vX = aX; vC = iC; vD = iD; vE = iE; vF = vec4(R[0], iB.w); vSL = uSunDir * R;
   gl_Position = hide > 0.5 ? vec4(2.0, 2.0, 2.0, 0.0) : uVP * vec4(w, 1.0);
 }`;
@@ -38,7 +45,11 @@ const FRAG = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray;
 varying vec3 vN, vV, vL; varying vec4 vCol, vUv, vX;
 flat varying int vMat; flat varying vec4 vC, vD, vE, vF; flat varying vec3 vSL;
-uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight, uTime;
+uniform vec3 uSunDir, uSun, uSky, uGround; uniform float uNight;
+#ifndef WALK
+uniform float uTime;
+#endif
+/*WALK*/
 uniform vec4 uDim;    // half width, floor, height, half length
 uniform vec4 uIn;     // interior: half width, floor, ceiling, -
 uniform vec2 uXin;    // interior from..to
@@ -76,6 +87,9 @@ vec3 envMap(vec3 r, float ro) {
     float lamp = smoothstep(0.55 + ro * 4.0, 0.0, f) * smoothstep(0.35 + ro, 0.0, abs(up - 0.75)) / (1.0 + ro * 5.0);
     return vec3(0.034, 0.031, 0.028) * (0.6 + 0.5 * r.z) + vec3(1.0, 0.86, 0.62) * lamp * 0.9;
   }
+  #ifdef WALK
+    if (uUnder < 0.5) return envL(vWpos, r, max(ro, 0.02));
+  #endif
   float az = atan(r.y, r.x) * 3.1830989 + 10.0, id = floor(az), f = fract(az), b = 0.04 + ro * 1.3;
   float a0 = h1(id), a1 = h1(mod(id + 1.0, 20.0)), q = smoothstep(1.0 - min(b, 1.0), 1.0, f), tone = mix(a0, a1, q);
   float top = 0.10 + 0.55 * tone * tone, isB = smoothstep(top + b * 0.35 + 0.005, top - b * 0.35 - 0.005, r.z);
@@ -98,6 +112,9 @@ vec3 envSoft(vec3 r, float ro) {
       w *= 1.0 - 0.42 * cm * smoothstep(-0.30, 0.0, z) * smoothstep(0.6, 0.3, z); return w * 0.86 + vec3(1.0, 0.97, 0.90) * 0.85 * smoothstep(0.17 + ro * 0.2, 0.0, abs(z - 0.52)); }
     float st = 1.0; return st * vec3(0.19, 0.174, 0.150) * smoothstep(-0.9, 0.9, r.z) + vec3(1.0, 0.86, 0.62) * 0.16 * smoothstep(4.5, 0.0, f) * smoothstep(-0.5, 0.7, r.z);
   }
+  #ifdef WALK
+    if (uUnder < 0.5) return envL(vWpos, r, max(ro, 0.05));
+  #endif
   float b = 0.10 + ro * 0.75, st = textureLod(uNoise, vec2(atan(r.y, r.x) * 0.3183099, 0.37), 3.0).g - 0.5, up = r.z;
   vec3 sky = Sky * (0.46 + 0.30 * clamp(up, 0.0, 1.0)) + Sun * 0.10, hor = sky * vec3(0.60, 0.565, 0.53), low = Gnd * 0.20 + Sun * 0.045 + Night * vec3(0.05, 0.04, 0.028);
   vec3 c = mix(low, hor, smoothstep(-b, b * 0.6, up)); c = mix(c, sky, smoothstep(0.02 + st * 0.22, 0.24 + b * 0.8 + st * 0.22, up)); c += Night * vec3(1.0, 0.75, 0.42) * 0.07 * smoothstep(0.55, 0.0, abs(up - 0.2));
@@ -132,6 +149,9 @@ void main() {
     float dirt = 0.035 + 0.10 * smoothstep(0.45, 0.9, nz.g) + 0.05 * smoothstep(0.75, 0.95, texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * vec2(1.7, 0.2)).b);
     if (hs.x > 0.0) dirt += smoothstep(0.10, 0.0, -sdRR(uv, hs, 0.07)) * 0.10;
     vec3 lit = (Sun * max(dot(n, uSunDir), 0.0) + Sky) / PI + Night * 0.05;
+    #ifdef WALK
+      if (uUnder < 0.5 && Tun < 0.5) { Sun *= sunVis(vWpos, dot(n, uSunDir) > 0.0 ? n : -n); lit = (Sun * max(dot(n, uSunDir), 0.0) + volE(vWpos, n) + lampE(vWpos, n)) / PI; }
+    #endif
     vec3 c = envMap(R, 0.0) * F + vec3(0.55) * lit * dirt * mix(0.55, 0.12, uBus) + Sun * pow(max(dot(R, uSunDir), 0.0), 900.0) * 12.0 * F;
     float tint = vCol.r * mix(0.64, 1.0, Night); if (uBus < 0.5) tint *= vL.x > uXin.y - 0.05 ? 0.42 : 1.0; else if (abs(dot(n, vF.xyz)) < 0.6) tint *= mix(0.40, 0.85, Night); /* dark cab; tinted bus windows */ float al = 1.0 - (1.0 - F) * tint * (1.0 - dirt * 0.8);
     if (dot(vN, V) < 0.0) { // seen from a seat: the pane mirrors a little of the cabin, and the street outside stays clear
@@ -240,17 +260,22 @@ void main() {
   col = mix(col, lin(vec3(0.30, 0.265, 0.225)), dirt); metal *= 1.0 - dirt * 0.8; ro = mix(ro, 0.85, dirt); col *= 1.0 - 0.75 * groove; metal *= 1.0 - 0.6 * groove; ao *= 1.0 - 0.45 * groove;
 
   // ---- sunlight: hidden under the car body, inside, and in the shade of the door recess
-  float sv = smoothstep(0.08, 0.35, ao); vec3 L = vSL; float lz = max(L.z, 0.02);
+  float away = 0.0, sv = smoothstep(0.08, 0.35, ao); vec3 L = vSL; float lz = max(L.z, 0.02);
   if (vL.z < uBelly - 0.005) { float y2 = vL.y + L.y / lz * (uBelly - vL.z), x2 = vL.x + L.x / lz * (uBelly - vL.z); sv *= smoothstep(-0.03, 0.05, max(abs(y2) - uDim.x, abs(x2 + uXoff) - uLen * 0.5)); ao *= mix(0.35, 1.0, smoothstep(0.0, 1.0, abs(vL.y) / uDim.x)); }
   else if (inside) {
-    float s = L.y > 0.0 ? 1.0 : -1.0, t = (s * (uDim.x - 0.03) - vL.y) / (abs(L.y) < 1e-3 ? s * 1e-3 : L.y); vec2 hit = vec2(vL.x + L.x * t, vL.z + L.z * t); sv = 0.0;
+    float s = L.y > 0.0 ? 1.0 : -1.0, t = (s * (uDim.x - 0.03) - vL.y) / (abs(L.y) < 1e-3 ? s * 1e-3 : L.y); vec2 hit = vec2(vL.x + L.x * t, vL.z + L.z * t); sv = 0.0; away = t + 0.3;
     if (Sun.r > 0.2) for (int i = 0; i < 16; i++) { if (i >= uHoleN) break; vec4 h = uHoles[i]; vec2 a = smoothstep(vec2(-0.012), vec2(0.012), hit - h.xz) * smoothstep(vec2(-0.012), vec2(0.012), h.yw - hit); sv = max(sv, a.x * a.y); }
     sv *= 0.62;
   } else if (kind == 1) { float dep = 0.055 * lz / max(abs(L.y), 0.05); sv *= smoothstep(0.0, 0.01, uDoorTop - vL.z - dep) * smoothstep(0.0, 0.01, vX.w - sign(L.x) * (vL.x - vX.z) - 0.055 * abs(L.x) / max(abs(L.y), 0.05)); }
   float ndl = max(dot(n, uSunDir), 0.0) * sv;
   float tl = 0.45 + 0.3 * n.z + 0.35 * smoothstep(3.5, 0.0, abs(fract((vL.x + vE.w) / 12.0) - 0.5) * 12.0);
-  vec3 dif = Sun * ndl + mix(Gnd, Sky, 0.5 + 0.5 * n.z) * ao + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z) * ao + Tun * vec3(0.55, 0.49, 0.40) * tl * ao * (1.0 + 1.5 * bit(64.0)); // 64 = standing in a lit station
-  vec3 c;
+  vec3 amb = mix(Gnd, Sky, 0.5 + 0.5 * n.z) + Night * (1.0 - Tun) * vec3(0.50, 0.44, 0.34) * (0.6 + 0.4 * n.z);
+  #ifdef WALK
+    if (uUnder < 0.5 && Tun < 0.5) { // inside, light comes in at the nearer window; the sun is asked for where its ray enters
+      vec3 wn = inside ? vec3(-fwd.y, fwd.x, 0.0) * sign(vL.y + 1e-4) : n; if (ndl > 0.0) ndl *= sunVis(vWpos + uSunDir * away, inside ? uSunDir : n); amb = volE(vWpos, wn) + lampE(vWpos, wn); Sky = amb; }
+  #endif
+  vec3 dif = Sun * ndl + amb * ao + Tun * vec3(0.55, 0.49, 0.40) * tl * ao * (1.0 + 1.5 * bit(64.0)); // 64 = standing in a lit station
+  vec3 c, sunny = vec3(0.0); // sunny: the share of the sun, which corners do not darken
   if (inside) { // lit by the ceiling strips, plus some daylight through the windows
     float hz = (vL.z - uIn.y) / (uIn.z - uIn.y), a = abs(vL.y); vec3 toLamp = normalize(vec3(0.0, sign(vL.y + 1e-4) * uIn.x * 0.5 - vL.y, max(uIn.z - vL.z, 0.05))); vec3 nl = vec3(dot(n, fwd), dot(n, vec3(-fwd.y, fwd.x, 0.0)), n.z);
     float e = 0.42 + 0.72 * max(dot(nl, toLamp), 0.0); e *= mix(0.55, 1.0, smoothstep(0.0, 0.35, hz)) * mix(0.75, 1.0, smoothstep(0.0, 0.12, uIn.x - a + step(0.5, hz) * 0.12)); if (m == ${H.LINER} && hz > 0.93) e *= 1.35;
@@ -258,7 +283,7 @@ void main() {
     vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * (2.05 + 1.5 * uBus * Night) * e * ao + day * ao + Sun * ndl);
     vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
     vec3 refl = vec3(1.0, 0.96, 0.9) * lampOn * mix(0.16, 0.50 + 1.4 * smoothstep(0.75, 0.95, R.z), smoothstep(-0.3, 0.8, R.z)) * (1.0 - 0.6 * ro);
-    c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit;
+    sunny = col * Sun * ndl / PI * (1.0 - metal * 0.8) + emit; c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit;
   } else {
     vec3 R = reflect(-V, n), h = normalize(uSunDir + V), gr = abs(dot(n, fwd)) > 0.75 ? vec3(-fwd.y, fwd.x, 0.0) : fwd; /* direction of the grain */ float nv = max(dot(n, V), 0.0), nh = max(dot(n, h), 1e-3); vec3 e;
     if (aniso > 0.01) { vec3 B = normalize(cross(n, gr) + 1e-5); e = vec3(0.0); // brushed along the car: reflections smear up and down
@@ -268,11 +293,18 @@ void main() {
     float occ = ao * mix(1.0, ao, 0.5); vec3 F0 = mix(vec3(spec), col, metal), F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
     vec3 B2 = normalize(cross(n, gr) + 1e-5); float ax = mix(ro * ro + 0.02, 0.085, aniso), ay = mix(ro * ro + 0.02, 0.34, aniso), th = dot(h, gr) / ax, bh = dot(h, B2) / ay;
     float D = exp(-(th * th + bh * bh) / (nh * nh)) / (4.0 * PI * ax * ay * 0.6 + 0.02); if (aniso < 0.01) { float q = (1.0 - nh * nh) / (nh * nh * ax * ax); D = exp(-min(q, 40.0)) / (2.4 * PI * ax * ax + 0.02); }
-    c = col * dif / PI * (1.0 - metal * 0.80) + e * F * occ * mix(1.0 + 0.35 * uBus, 1.02, metal) + Sun * ndl * F0 * min(D, 14.0) * 0.55 + emit;
+    vec3 glint = Sun * ndl * F0 * min(D, 14.0) * 0.55; sunny = col * Sun * ndl / PI * (1.0 - metal * 0.80) + glint + emit;
+    c = col * dif / PI * (1.0 - metal * 0.80) + e * F * occ * mix(1.0 + 0.35 * uBus, 1.02, metal) + glint + emit;
   }
   float rim = pow(1.0 - max(dot(n, V), 0.0), 2.0); c += bit(4.0) * mix(vC.rgb, vec3(1.0), 0.2) * (0.012 + rim * 0.12) * (0.75 + 0.25 * sin(uTime * 5.0));
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
+  #ifdef WALK
+    vec3 lu = vec3(0.3, 0.6, 0.1); gl_FragColor.a = clamp(1.0 - dot(sunny, lu) / max(dot(c, lu), 1e-4), 0.0, 1.0);
+    #ifdef TWO
+      gB = vec4(0.5, 0.5, 1.0, 0.0);
+    #endif
+  #endif
   #endif
 }`;
 
