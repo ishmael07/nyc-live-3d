@@ -59,19 +59,21 @@ export function square(c, open, hot, { kerb, blocked, lane }) {
 }
 
 export function createScenes({ streets, me, make, low, hours, env, ground, heat }) {
-  const all = new Map(), list = [], MAX = low ? 14 : 72, FAR = low ? 48 : 95; let t = 0, next = 0, rain = false; stage.still = list;
-  streets.on.add.push((c) => all.set(`${c.i},${c.j}`, { c, people: null })); streets.on.drop.push((c) => all.delete(`${c.i},${c.j}`));
+  const all = new Map(), list = [], MAX = low ? 14 : 72, FAR = low ? 48 : 95, more = [], byD = (a, b) => a.d - b.d, clamp = (x, a, b) => Math.max(a, Math.min(b, x)); let t = 0, next = 0, rain = false, damp = 0; stage.still = list;
+  streets.on.add.push((c) => all.set(`${c.i},${c.j}`, { c, people: null })); streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const p of all.get(k)?.people || []) { p.leave = true; p.d = 1e9; } all.delete(k); });
   /** Who stands in one square of the map. False while the ground is not known yet. */
   function fill(s) {
     const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: streets.blocked, lane: ground.lane }) : [])]) {
       let p = null; for (let k = 0; k < 6; k++) { p = make((q.seed + k * 0.1371) % 1); if (!L.some((o) => o.set === p.set && Math.abs(o.x - q.x) < 25 && Math.abs(o.y - q.y) < 25)) break; } // nobody has a double next to him
-      Object.assign(p, { ...q, top: 0, v: 0, speed: 0, busy: q.move, ox: q.x, oy: q.y, luck: hash(q.x, q.y, 71), open: 0 }); if (!q.seat && !q.small) p.z = streets.height?.(q.x, q.y) ?? q.z; if (q.small) p.h = Math.min(p.h, 0.92); p.ph = q.seed; if (q.move === 'cold' && p.style !== 'pocket' && !p.female) p.move = p.busy = 'stand'; L.push(p); } s.people = L; return true;
+      Object.assign(p, { ...q, top: 0, v: 0, speed: 0, busy: q.move, ox: q.x, oy: q.y, luck: hash(q.x, q.y, 71), open: 0, on: false, leave: false, gone: 1 }); if (!q.seat && !q.small) p.z = streets.height?.(q.x, q.y) ?? q.z; if (q.small) p.h = Math.min(p.h, 0.92); p.ph = q.seed; if (q.move === 'cold' && p.style !== 'pocket' && !p.female) p.move = p.busy = 'stand'; L.push(p); } s.people = L; return true;
   }
   return {
     list, get all() { return all; },
     update(ctx) {
-      t += Math.min(0.1, ctx.dt); const now = performance.now(); if (now >= next) { // who is there: looked at again a few times a second
-        next = now + 300; list.length = 0; const W = ctx.weather || ctx.env || {}; rain = W.rain > 0.25; const bad = rain || W.snow > 0.3, crowd = hours() * (bad ? 0.55 : 1); for (const s of all.values()) { if (Math.hypot(s.c.ox + 58 - me.x, s.c.oy + 58 - me.y) > FAR + 82) continue; if (!s.people) { if (fill(s)) break; continue; } for (const p of s.people) { if (p.need > crowd + 0.25 || (bad && p.fair)) continue; p.d = Math.hypot(p.x - me.x, p.y - me.y); if (p.d < FAR) list.push(p); } } list.sort((a, b) => a.d - b.d); if (list.length > MAX) list.length = MAX;
+      const dt = Math.min(0.1, ctx.dt), W = ctx.weather || ctx.env || {}; t += dt; rain = W.rain > 0.25; damp += clamp((rain || W.snow > 0.3 ? 1 : 0) - damp, -dt / 20, dt / 20); if (streets.near < 1) damp = Math.round(damp); const now = performance.now(); if (now >= next) { // who is there: looked at again a few times a second
+        let todo = null, far = 1e9; const crowd = hours() * (1 - 0.45 * damp); more.length = 0; for (const s of all.values()) { const D = Math.hypot(s.c.ox + 58 - me.x, s.c.oy + 58 - me.y); if (!s.people) { if (D < FAR + 82 && D < far && !(s.wait > now)) { far = D; todo = s; } continue; } for (const p of s.people) { p.d = Math.hypot(p.x - me.x, p.y - me.y); if (p.d < FAR && p.need <= crowd + 0.25 && !(p.fair && damp > p.luck * 0.9 + 0.05)) more.push(p); else if (p.on) p.leave = true; } }
+        if (todo && !fill(todo)) todo.wait = now + 500; next = now + (todo ? 40 : 300); more.sort(byD); for (let i = 0; i < more.length; i++) { const p = more[i]; if (i >= MAX) { p.leave = true; continue; } p.leave = false; if (!p.on) { p.on = true; p.gone = 1; list.push(p); } } // they come and go dot by dot, like everybody in the street
+        let n = 0; for (const p of list) { if (p.leave && (p.gone >= 1 || p.d > FAR || Math.cos(Math.atan2(p.y - me.y, p.x - me.x) - me.yaw) < 0.3)) { p.on = false; continue; } list[n++] = p; } list.length = n;
       }
       const back = Math.min(1, ctx.dt * 1.1); for (const p of list) if (p.x !== p.ox || p.y !== p.oy) { if (Math.hypot(me.x - p.ox, me.y - p.oy) > 0.95) { p.x += (p.ox - p.x) * back; p.y += (p.oy - p.y) * back; if (Math.abs(p.x - p.ox) + Math.abs(p.y - p.oy) < 0.004) { p.x = p.ox; p.y = p.oy; } } } // whoever made room for you comes back
       for (const p of list) if (p.talk) { const k = Math.floor(t / (4.6 + p.seed * 0) + hash(p.of, p.talk.length)) % p.of; p.move = k === p.turn ? 'talk' : 'listen'; }
