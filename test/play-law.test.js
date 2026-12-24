@@ -34,3 +34,16 @@ test('the precinct houses and hospitals are the real ones', () => {
   assert.equal(PRECINCTS.length, 78); assert.ok(HOSPITAL.length > 40); for (const p of [...PRECINCTS, ...HOSPITAL]) { assert.ok(p.lng > -74.26 && p.lng < -73.69 && p.lat > 40.49 && p.lat < 40.92, p.name); assert.ok(/\d/.test(p.address), p.address); }
   const at = (kind, lng, lat) => nearest(kind, ...toLocal(lng, lat)).name; assert.equal(at('police', -73.9857, 40.7484), 'Midtown South Precinct'); assert.equal(at('police', -73.985, 40.7625), 'Midtown North Precinct'); assert.equal(at('hospital', -73.9857, 40.7484), 'NYU Langone Tisch Hospital'); assert.equal(at('police', -73.98, 40.575), '60th Precinct'); assert.equal(at('hospital', -73.98, 40.575), 'South Brooklyn Health');
 });
+
+// ---------------------------------------------------------------- the real streets around Herald Square, with their traffic
+const { city } = await import('./fixtures/street.mjs'), { createRoads } = await import('../src/walk/play/law/road.js');
+const W = await city(-73.9857, 40.7484, { yaw: 1.1 }), { me, traffic, streets } = W, M = 1 / 60; W.clock(14); W.run(4);
+const place = (R, rnd, x0, y0, d) => { for (let t = 0; t < 900; t++) { const a = rnd() * 6.28, x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d, q = R.near(x, y, null, 20)[0]; if (q && q.dist < 6 && !traffic.cars.some((c) => Math.hypot(c.x - x, c.y - y) < 9)) return traffic.roads.at(q.e, q.d, 0, q.u).slice(); } };
+test('a way from any car to any other, against no one-way street unless it must', () => {
+  const rnd = dice(5), R = createRoads({ streets, traffic }), C = traffic.cars; let n = 0, ok = 0; for (let i = 0; i < 120; i++) { const a = C[Math.floor(rnd() * C.length)], b = C[Math.floor(rnd() * C.length)]; if (a === b) continue; n++; const F = R.near(a.x, a.y, a.h, 40)[0], T = R.near(b.x, b.y, null, 40), L = R.find(F, T); if (!L) continue; ok++; for (const q of L.slice(1)) assert.ok(q.e.ways[q.d > 0 ? 0 : 1].length, 'wrong way'); const w = R.lay(L, { at: a }); for (let k = 1; k < w.n; k++) assert.ok(Math.hypot(w.X[k] - w.X[k - 1], w.Y[k] - w.Y[k - 1]) < 9, 'a hole in the way'); } assert.ok(ok / n > 0.9, `${ok} of ${n}`);
+});
+test('a car with a siren gets through the traffic, on the road, without driving through anybody', () => {
+  const rnd = dice(7), R = createRoads({ streets, traffic, rnd }), took = []; let inside = 0, off = 0, frames = 0; for (let k = 0; k < 6; k++) { const c = traffic.make(8, ...place(R, rnd, me.x, me.y, 110 + 40 * rnd())); traffic.extra.push(c); let there = 0, T = 0; const b = R.bot(c, { to: { x: me.x, y: me.y }, v: 16, siren: true, gap: 6, done: (h) => { there = h; } });
+    while (T < 70 && !there) { R.yieldTo([Object.assign(c, { stuck: b.idle > 1.2 })], M); R.update(M); W.step(); T += M; frames++; if (streets.kerb(c.x, c.y) > -0.5) off++; if (traffic.cars.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < 1.5)) inside++; } took.push(there ? T : 99); traffic.extra.splice(traffic.extra.indexOf(c), 1); b.stop(); }
+  assert.ok(took.filter((t) => t < 45).length >= 5, took.map((t) => t.toFixed(0)).join(' ')); assert.ok(off / frames < 0.01, `${off} frames on the sidewalk`); assert.ok(inside / frames < 0.03, `${inside} of ${frames} frames inside another car`); R.clear(); assert.ok(traffic.cars.every((c) => c.fast >= 0.8 && !c.rush));
+});

@@ -1,4 +1,5 @@
 // Bodies and clothes as smooth blended solids (signed distances), turned into meshes. Metres in the rest pose of rig.js.
+import { dutyHat } from '../play/law/uniform.js';
 import { ARM, SH, UP, FORE, HIP, KNEE, ANK, B } from './rig.js';
 import { face, HX, HZ, EYE } from './head.js';
 import { hairParts, hairline } from './hair.js';
@@ -53,6 +54,7 @@ export function parts(look, tier = TIER[0]) {
   }
   if (look.hat) { const kind = look.hat, onHead = (x, y, z, w) => { w[B.head] = 1; }, skull = (x, y, z) => ell(x + 0.016, y, z - 0.034, 0.096, 0.076, 0.083);
     if (kind === 'beanie') out.push({ mat: MAT.extra, seed: THING.beanie, box: [-0.135, -0.11, 1.66, 0.11, 0.11, 1.81], fine: 1.5, skin: onHead, sdf: (X, Y, Z) => { const x = X - HX, z = Z - HZ, rim = 0.028 + x * 0.16; let d = skull(x, Y, z - 0.004) - 0.0135 - 0.010 * ss(0.05, 0.12, z); d -= 0.0065 * ss(rim + 0.050, rim + 0.045, z); if (abs(d) < 0.01) d -= 0.0014 * sin(Math.atan2(Y, x + 0.016) * 46) * ss(rim + 0.09, rim + 0.04, z) + 0.0018 * noise(x * 22, Y * 22, z * 26); return smax(d, rim - z, 0.007); } }); // knitted, turned up once
+    if (look.form) dutyHat(out, look, { HX, HZ, skull, ell, smin, smax, mat: MAT.extra, seed: THING.cap, skin: onHead, fine: tier.head[0] < 0.006 }); else // police and firefighters
     if (kind === 'cap') { const rimZ = (x) => 0.031 + (x - 0.03) * 0.10, crown = (x, y, z) => { const a = Math.atan2(y, x + 0.012), top = ell(x + 0.013, y, z - 0.030, 0.098, 0.0800, 0.089), front = ell(x - 0.002, y, z - 0.050, 0.089, 0.070, 0.071); let d = smin(top, front, 0.02) - 0.003; if (abs(d) < 0.01) d += 0.0011 * ss(0.10, 0.02, abs(sin(a * 3)) * hypot(x + 0.012, y) * 12); return d; }; // six panels, a button, a curved peak
       out.push({ mat: MAT.extra, seed: THING.cap, box: [-0.135, -0.11, 1.66, 0.115, 0.11, 1.80], fine: 1.35, skin: onHead, sdf: (X, Y, Z) => { const x = X - HX, z = Z - HZ, d = smax(crown(x, Y, z), rimZ(x) - z, 0.004); return min(d, ell(x + 0.010, Y, z - 0.1235, 0.0075, 0.0075, 0.004)); } });
       const n = tier.head[0] < 0.006 ? 22 : 12, m = tier.head[0] < 0.006 ? 6 : 4, pos = [], nor = [], idx = [], at = (u, v) => { const a = u * 1.12, c = cos(a), s1 = sin(a), r0 = [0.0865 * c - 0.002, 0.0765 * s1], out1 = 0.074 * Math.pow(max(0, cos(u * 1.5708)), 0.6), k = v * out1, x = r0[0] + k * (0.30 + 0.70 * c), y = r0[1] + k * 0.42 * s1; return [HX + x, y, HZ + rimZ(r0[0]) + 0.003 - k * 0.20 - y * y * 3.4 * (0.35 + 0.65 * v) + 0.012 * s1 * s1 * (1 - v)]; };

@@ -185,3 +185,4 @@ export function carMaterial(b, { fine = true, low = false } = {}) {
   };
   m.customProgramCacheKey = () => `car|${fine}`; return shade(m, { wet: 0.4, up: true });
 }
+export { SPEC, body, wheels, kindOf, lump }; // for whoever builds one more kind on the same frames (play/law/bodies.js)

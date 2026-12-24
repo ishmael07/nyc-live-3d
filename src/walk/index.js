@@ -66,7 +66,7 @@ export async function createWalk(app) {
     },
     relight() { if (on) { if (walk.inside) view.under(2.5); else view.relight(); } },
     frame(now, t) {
-      if (!on) return; const dt = lastT ? Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
+      if (!on) return; const dt = lastT ? Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) * (walk.pace ?? 1) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else if (!play.hooks.back()) walk.exit(); } if (!on) return;
       const street = !ins.state; boards3.near.value = !street && !me.first ? 2.6 : 0; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
       ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) me.walk(inp, dt, ground, jump); ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
