@@ -1,6 +1,7 @@
 // What a house can only know from its neighbours: whether a one-storey store belongs to a housing estate, how much room there is beside a cottage, which garage in a back yard needs a driveway.
 // Runs once over the records of a tile, right after they are read. Pure; metres of the tile.
 import { TYPES } from './grammar.js';
+import { sumOf } from './names.js';
 const { max, min, abs, hypot, floor, sin, cos } = Math, T = Object.fromEntries(TYPES.map((t, i) => [t, i])), GRID = 24;
 export function inside(ring, x, y) { let o = false; const n = ring.length; for (let i = 0, j = n - 2; i < n; j = i, i += 2) if (ring[i + 1] > y !== ring[j + 1] > y && x < ((ring[j] - ring[i]) * (y - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) o = !o; return o; }
 /** A side of the outline: its ends, length and the direction out of the house. */
@@ -12,6 +13,7 @@ const COTTAGE = new Set([T.FRM, T.BRH, T.INF, T.RWB]), TOWER = new Set([T.INT, T
 const wronglyKept = (b) => ((b.more >> 1) & 3) === 2 && !TOWER.has(b.type) && b.floors <= 8 && b.year > 1700 && b.year < 2005 && b.H > b.floors * 2.4 && b.H < b.floors * 6 + 1.5;
 
 export function relate(list) {
+  const sum = sumOf(list); list.forEach((b, n) => { b.at = n; b.sum = sum; }); // by these two the names of the shops find their house (names.js)
   const cells = new Map(), key = (i, j) => i * 4096 + j, boxes = list.map((b) => { const q = [1e9, 1e9, -1e9, -1e9], r = b.rings[0] || []; for (let i = 0; i < r.length; i += 2) { q[0] = min(q[0], r[i]); q[1] = min(q[1], r[i + 1]); q[2] = max(q[2], r[i]); q[3] = max(q[3], r[i + 1]); } return q; });
   boxes.forEach((q, n) => { if (q[2] < q[0]) return; for (let i = floor(q[0] / GRID); i <= floor(q[2] / GRID); i++) for (let j = floor(q[1] / GRID); j <= floor(q[3] / GRID); j++) { const k = key(i, j), c = cells.get(k); if (c) c.push(n); else cells.set(k, [n]); } });
   /** The house a point lies in, without the one that asks. */

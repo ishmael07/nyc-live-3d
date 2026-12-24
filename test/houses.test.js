@@ -45,5 +45,5 @@ test('nobody walks through a raised porch', () => {
   assert.ok(n >= 3);
 });
 test('the number of the house hangs beside its door', () => {
-  const m = buildChunk([house({})], { near: true }); assert.ok(m, 'a chunk'); const d = (m.near || m).doors; assert.ok(d?.length, 'a door with a number'); for (const q of d) { for (const k of ['x', 'y', 'z', 'tx', 'ty']) assert.ok(Number.isFinite(q[k]), k); assert.equal(q.text, '12'); }
+  const m = buildChunk([house({})], { near: true }); assert.ok(m, 'a chunk'); const d = m.doors; assert.ok(d?.length, 'a door with a number'); for (const q of d) { for (const k of ['x', 'y', 'z', 'tx', 'ty']) assert.ok(Number.isFinite(q[k]), k); assert.equal(q.text, '12'); }
 });
