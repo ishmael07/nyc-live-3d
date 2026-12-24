@@ -91,7 +91,7 @@ vec3 eyeAt(vec3 v,vec2 e,vec2 yz,float aa,vec3 eyeV,float side){
   float id=vFD.x; vec3 A=id<.55?mix(vec3(.052,.022,.009),vec3(.135,.058,.020),fract(id*1.82)):id<.72?mix(vec3(.17,.10,.035),vec3(.12,.12,.045),(id-.55)*5.9):id<.86?vec3(.085,.135,.075):vec3(.10,.165,.215), B=A*1.9+vec3(.03,.018,.006);
   float th=atan(d.y,d.x),fib=n3(vec3(cos(th)*7.,sin(th)*7.,r*.35+vI.x))*.6+n3(vec3(cos(th)*19.,sin(th)*19.,r*.6))*.5; vec3 iris=mix(A,B,smoothstep(3.9,2.4,r)*.55+.5*smoothstep(.45,.9,fib))*(.55+.75*fib); iris*=1.-.75*smoothstep(4.6,5.9,r); iris*=.75+.9*smoothstep(-.2,1.,dot(normalize(d+1e-4),vec2(0.,-1.)))*smoothstep(1.5,5.,r); // light falls through and brightens the far side
   float pu=mix(1.45,2.5,uDark); iris=mix(vec3(.004),iris,smoothstep(pu-aa,pu+.25+aa,r));
-  float cor=smoothstep(9.,14.5,abs(yz.x-31.)); vec3 w=mix(vec3(.60,.555,.52),vec3(.56,.38,.33),cor*.75); if(aa<.35){ float vn=n3(vec3(yz*vec2(.35,1.5)+vI.x*9.,2.)); w=mix(w,vec3(.50,.20,.17),.30*smoothstep(.62,.80,vn)*cor); }
+  float cor=smoothstep(9.,14.5,abs(yz.x-31.)); vec3 w=mix(vec3(.49,.45,.42),vec3(.40,.26,.225),cor*.8); if(aa<.35){ float vn=n3(vec3(yz*vec2(.35,1.5)+vI.x*9.,2.)); w=mix(w,vec3(.50,.20,.17),.30*smoothstep(.62,.80,vn)*cor); }
   vec3 c=mix(iris,w,smoothstep(5.45-aa,6.15+aa,r)); float up=e.x-yz.y,lo=yz.y-e.y; c*=mix(.20,1.,smoothstep(-.2,3.6,up))*mix(.55,1.,smoothstep(0.,1.5,lo)); // the lid and its lashes throw a shadow on the ball
   if(r<6.4) gG+=vec3(0.,d.x*side,d.y)*-.055*smoothstep(6.4,5.2,r); return c; }
 
