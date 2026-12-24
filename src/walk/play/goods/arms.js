@@ -7,7 +7,7 @@ const { B, N, D, grab, SH, ARM, UP, FORE, JOINT } = R, { sin, cos, max, min, PI 
 const PALM = (s, away = 0.078, inn = 0.02) => { const l = UP + FORE + away; return [SH[0], s * (SH[1] + sA * l - cA * inn), SH[2] - cA * l - sA * inn]; }, MOUTH = [0.093, 0, 1.578], CHEST = JOINT[B.chest];
 const TIPS = [PALM(-1), PALM(1)], WRIST = [PALM(-1, 0, 0), PALM(1, 0, 0)], INN = [PALM(-1, 0.078, 0.12), PALM(1, 0.078, 0.12)];
 /** What the hands do now. kind: how the right hand holds (see WAY), e: 0 at rest .. 1 at the mouth, edge: where the thing ends that is bitten or drunk from, full: 1 .. 0, left: '' | 'umbrella' | 'tray' | 'both', first: seen through your own eyes. kr, kl: how far each arm has taken this up, 0 hangs down .. 1. */
-export const H = { on: false, kind: '', e: 0, edge: 0.1, r: 0.02, full: 1, left: '', first: false, tip: 0.13, shiver: 0, wave: 0, dig: 0, side: 0, wide: 0, straw: false, hangs: false, r2: 0.02, kr: 1, kl: 1 };
+export const H = { on: false, kind: '', e: 0, edge: 0.1, r: 0.02, full: 1, left: '', first: false, tip: 0.13, shiver: 0, wave: 0, dig: 0, side: 0, wide: 0, straw: false, hangs: false, r2: 0.02, kr: 1, kl: 1, lift: 0 };
 /** Where the origin of the thing is while it is carried, how it lies (turn about z, up, roll) and how far the fist is closed. fp: the same through your own eyes. */
 export const WAY = {
   cup: { at: [0.27, -0.255, 1.13], fp: [0.42, -0.17, 1.4], yaw: 0, up: 0, fist: 0.62, arm: [[-8, -14, 2], [0, -88, 2], [0, -4, 0]] },
