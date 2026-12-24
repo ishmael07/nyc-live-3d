@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { city } from './fixtures/street.mjs';
 import { crowded, heat } from '../src/walk/people/places.js';
-import { brolly, createGear, stage } from '../src/walk/people/gear.js';
+import { AT, brolly, createGear, stage } from '../src/walk/people/gear.js';
 import { toLocal } from '../src/geo.js';
+import * as R from '../src/walk/people/rig.js';
+import { KINDS } from '../src/walk/people/moves.js';
 
 const W = await city(-74.0107, 40.7069), { me, walkers, scenes, streets, env } = W, near = (L, r) => L.filter((p) => Math.hypot(p.x - me.x, p.y - me.y) < r).length;
 test('Wall Street and Broad Street are full at lunch, from wall to wall', () => {
@@ -18,3 +20,7 @@ test('rain: half the people have an umbrella, many hurry, and all of it ends wit
   assert.ok(stage.fresh); gear.draw(); assert.ok(gear.count[0] >= up * 0.7, `${gear.count[0]} drawn`); gear.draw(); assert.equal(gear.count[0], 0, 'underground there are none'); env.rain = env.wet = 0; W.run(5); assert.equal(walkers.list.filter((p) => p.open > 0.05).length, 0, 'folded again'); assert.ok(brolly().index.count / 3 < 140);
 });
 test('snow: short steps', () => { env.snow = 1; W.run(4); assert.ok(walkers.list.filter((p) => p.style === 'shuffle').length > walkers.list.length * 0.15); env.snow = 0; W.run(3); assert.equal(walkers.list.filter((p) => p.style === 'shuffle').length, 0); });
+test('the hand is where the umbrella, the cup and the bag are drawn', () => {
+  const P = R.pose(), out = new Float32Array(R.N * 12 + 8), fist = () => R.where(R.B.handR, 0.005, -0.407, 0.824); for (const [name, at, slack] of [['umbrella', AT.umbrella, 0.035], ['shelter', AT.umbrella, 0.025], ['cup', AT.cup, 0.035], ['cupstand', AT.cup, 0.025], ['shop', AT.shop, 0.06], ['shopstand', AT.shop, 0.02]]) { const K = KINDS.find((k) => k[0] === name); for (let i = 0; i < 16; i++) { P.fill(0); K[2](i / 16, P); const dz = R.solve(P, out), f = fist(), d = Math.hypot(f[0] - at[0], f[1] - at[1], f[2] + dz - at[2]); assert.ok(d < slack, `${name} at ${i}/16: ${(d * 100).toFixed(1)} cm away`); } }
+});
+test('the crowd far away fills the streets without cars as well', () => { W.run(6); const L = W.crowd.list.filter((p) => p.on), free = L.filter((p) => p.r); assert.ok(free.length > 20, `${free.length} of ${L.length}`); assert.ok(free.filter((p) => walkers.ground.blocked(p.x, p.y)).length <= free.length * 0.1, 'not in houses'); });
