@@ -1,0 +1,57 @@
+// The ground as people need it, many times in every frame: how far the kerb is, what stands in the way, where a path or a square is.
+// One record per square of the map, found by number; walls and posts are sorted into cells of four metres. Nothing here makes garbage once a square is known.
+import * as THREE from 'three';
+import { CS, chunkOrigin } from '../tile.js';
+import { GN, H } from '../build.js';
+import { lost, cutVersion } from '../gfx/cut.js';
+
+const [X0, Y0] = chunkOrigin(0, 0), C = 29, CELL = CS / C, FAT = 0.62, n1 = GN + 1, half = THREE.DataUtils.fromHalfFloat, key = (i, j) => (i & 1023) * 1024 + (j & 1023);
+export function createGround(streets) {
+  const map = new Map(), add = (c) => { api.version++; map.set(key(c.i, c.j), { c, ox: c.ox, oy: c.oy, walls: null, posts: -1, cut: -1, head: new Int32Array(C * C + 1), items: null, spots: null }); }; let last = null;
+  streets.on.add.push(add); streets.on.drop.push((c) => { const k = key(c.i, c.j), r = map.get(k); if (r?.c !== c) return; map.delete(k); if (last === r) last = null; api.version++; });
+  const find = (x, y) => { if (last && x >= last.ox && y >= last.oy && x < last.ox + CS && y < last.oy + CS) return last; const r = map.get(key(Math.floor((x - X0) / CS), Math.floor((y - Y0) / CS))); if (!r || x < r.ox - 1 || x > r.ox + CS + 1 || y < r.oy - 1 || y > r.oy + CS + 1) return null; return (last = r); };
+  const cap = (v) => (v < 0 ? 0 : v >= C ? C - 1 : v);
+  /** Walls and posts of a square into cells: first how many, then which. Again whenever houses were folded away or a cart was put up. */
+  function sort(r) {
+    const W = r.c.allWalls || r.c.walls, P = r.c.posts || [], L = r.c.loose || []; r.walls = W; r.cut = cutVersion; r.posts = P.length; const skip = new Uint8Array(W.length / 4 + 1); for (let k = 0; k < L.length; k += 5) if (L[k + 4] && lost(L[k + 2], L[k + 3])) skip.fill(1, L[k] / 4, L[k + 1] / 4); // houses with a new shape keep their old outline here, kiosks that are gone do not
+    const n = r.head.fill(0), put = (k, x0, y0, x1, y1, pass) => { const a = cap(Math.floor((x0 - FAT - r.ox) / CELL)), b = cap(Math.floor((x1 + FAT - r.ox) / CELL)), c = cap(Math.floor((y0 - FAT - r.oy) / CELL)), d = cap(Math.floor((y1 + FAT - r.oy) / CELL)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const q = j * C + i; if (pass) r.items[--n[q]] = k; else n[q]++; } };
+    const all = (pass) => { for (let k = 0; k < W.length; k += 4) if (!skip[k / 4]) put(k, Math.min(W[k], W[k + 2]), Math.min(W[k + 1], W[k + 3]), Math.max(W[k], W[k + 2]), Math.max(W[k + 1], W[k + 3]), pass); for (let k = 0; k < P.length; k += 3) put(-k - 1, P[k] - P[k + 2], P[k + 1] - P[k + 2], P[k] + P[k + 2], P[k + 1] + P[k + 2], pass); };
+    all(false); let s = 0; for (let q = 0; q <= C * C; q++) { s += n[q]; n[q] = s; } r.items = new Int32Array(s); all(true); // counted down to the start of each cell
+  }
+  const cell = (r, x, y) => { if (r.walls !== (r.c.allWalls || r.c.walls) || r.cut !== cutVersion || r.posts !== (r.c.posts?.length || 0)) sort(r); return cap(Math.floor((y - r.oy) / CELL)) * C + cap(Math.floor((x - r.ox) / CELL)); };
+  /** One value of the map of a square, at the nearest point: 1 metres to the edge of a path (below 0: on it), 2 grass (+) or sand (-), 3 paving (+) or asphalt (-). */
+  const value = (r, x, y, ch) => { const i = Math.round((x - r.ox) / H), j = Math.round((y - r.oy) / H); return half(r.c.map.image.data[((j < 0 ? 0 : j > GN ? GN : j) * n1 + (i < 0 ? 0 : i > GN ? GN : i)) * 4 + ch]); };
+  const api = {
+    version: 0, find, value,
+    /** Metres from the kerb, positive on the sidewalk; g gets the way up. Unknown ground counts as sidewalk. */
+    kerb(x, y, g) {
+      const r = find(x, y); if (!r) { if (g) g[0] = g[1] = 0; return 3; } let u = (x - r.ox) / H, v = (y - r.oy) / H; u = u < 0 ? 0 : u > GN - 0.001 ? GN - 0.001 : u; v = v < 0 ? 0 : v > GN - 0.001 ? GN - 0.001 : v; const i = u | 0, j = v | 0, f = u - i, k = v - j, S = r.c.sdf, q = j * n1 + i, a = S[q] / 10, b = S[q + 1] / 10, d = S[q + n1] / 10, e = S[q + n1 + 1] / 10;
+      if (g) { g[0] = ((b - a) * (1 - k) + (e - d) * k) / H; g[1] = ((d - a) * (1 - f) + (e - b) * f) / H; } return (a * (1 - f) + b * f) * (1 - k) + (d * (1 - f) + e * f) * k;
+    },
+    blocked(x, y) { const r = find(x, y); if (!r) return false; const i = ((x - r.ox) / H) | 0, j = ((y - r.oy) / H) | 0; return r.c.solid[(j < 0 ? 0 : j >= GN ? GN - 1 : j) * GN + (i < 0 ? 0 : i >= GN ? GN - 1 : i)] > 0; },
+    /** What one walks on away from the streets: 1 a path, 2 a square, 3 a drive in a park, 0 none of them. */
+    kind(x, y) { const r = find(x, y); if (!r || api.blocked(x, y)) return 0; const a = value(r, x, y, 3); if (a > 0.5) return 2; if (value(r, x, y, 1) < 0.1) return 1; return a < -0.5 ? 3 : 0; },
+    /** Pushes a circle out of walls and posts; p is changed in place. True when something was touched. */
+    push(p, rad) {
+      const r = find(p[0], p[1]); if (!r) return false; const q = cell(r, p[0], p[1]), W = r.walls, P = r.c.posts; let hit = false;
+      for (let it = 0; it < 2; it++) { let moved = false; for (let n = r.head[q], end = r.head[q + 1]; n < end; n++) { const k = r.items[n];
+        if (k < 0) { const o = -k - 1, dx = p[0] - P[o], dy = p[1] - P[o + 1], R = P[o + 2] + rad, d2 = dx * dx + dy * dy; if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), f = (R - d) / d; p[0] += dx * f; p[1] += dy * f; moved = true; } }
+        else { const ax = W[k], ay = W[k + 1], dx = W[k + 2] - ax, dy = W[k + 3] - ay; let t = ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = p[0] - ax - dx * t, ey = p[1] - ay - dy * t, d2 = ex * ex + ey * ey; if (d2 < rad * rad && d2 > 1e-6) { const d = Math.sqrt(d2), f = (rad - d) / d; p[0] += ex * f; p[1] += ey * f; moved = true; } } }
+        if (!moved) break; hit = true; }
+      return hit;
+    },
+    /** The next post in the way within `reach` metres: how far aside one has to step to pass it (left positive), 0 when the way is free. c, s: direction. */
+    post(x, y, c, s, reach = 2) {
+      const r = find(x + c, y + s); if (!r) return 0; const q = cell(r, x + c, y + s), P = r.c.posts; let best = reach, out = 0;
+      for (let n = r.head[q], end = r.head[q + 1]; n < end; n++) { const k = r.items[n]; if (k >= 0) continue; const o = -k - 1, dx = P[o] - x, dy = P[o + 1] - y, f = dx * c + dy * s; if (f < 0 || f > best) continue; const l = -dx * s + dy * c, w = P[o + 2] + 0.34 - Math.abs(l); if (w > 0) { best = f; out = l > 0 ? -w : w; } } return out;
+    },
+    /** The places in a square of the map where people stroll away from the streets, 3.6 m apart: path[], open[] as x, y pairs; park when much of it is green. */
+    spots(r) {
+      if (r.spots) return r.spots; const path = [], open = []; let green = 0, all = 0; const D = r.c.map.image.data, S = r.c.sdf, F = (i, j, ch) => half(D[(j * n1 + i) * 4 + ch]), park = (i, j) => { let n = 0; for (const [a, b] of [[-9, 0], [9, 0], [0, -9], [0, 9]]) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p <= GN && q <= GN && F(p, q, 2) > 0.5) n++; } return n > 1; };
+      for (let j = 1; j < GN; j += 3) for (let i = 1; i < GN; i += 3) { all++; if (F(i, j, 2) > 0.5) green++; const k = S[j * n1 + i] / 10; if (k < 1 || r.c.solid[Math.min(GN - 1, j) * GN + Math.min(GN - 1, i)] || r.c.wet?.[j * GN + i]) continue; const a = F(i, j, 3), x = r.ox + i * H, y = r.oy + j * H; if (a > 0.5) open.push(x, y); else if (k > 7 && (F(i, j, 1) < 0.1 || (a < -0.5 && park(i, j)))) path.push(x, y); }
+      return (r.spots = { path, open, park: green > all * 0.22 });
+    },
+    *all() { yield* map.values(); },
+  };
+  for (const c of streets.chunks?.values?.() || []) if (c.ox) add(c); return api;
+}
