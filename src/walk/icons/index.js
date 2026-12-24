@@ -7,7 +7,7 @@ import { createElevated } from './elevated.js';
 import { createBridges } from './bridges.js';
 import { slice as cutWalls, press, sight } from './slice.js';
 
-const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js') };
+const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
 /** Entries that have a model, checked once. */
 export const modelled = (list = table.list) => list.filter((e) => e.mode === 'model');
@@ -23,9 +23,10 @@ export function createIcons({ quality, solids, streets }) {
       carver.jobs = e.jobs = []; try { e.model.build(M); } finally { carver.jobs = null; } e.keys = e.jobs.map((q) => q[0]); if (e.jobs.length) return;
     } else if (k === 0 && e.jobs.length) { while (e.jobs.length && performance.now() - t < slice) if (carver.step(e.jobs[0])) e.jobs.shift(); return; } else e.model.build(M);
     if (k === 0) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; }
-    const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
+    const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; if (e.model.more) for (const q of e.model.more({ low, near: !k, Mason })) m.add(q); group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
     if (k === 0 && !e.solid) { e.solid = cutWalls(g.attributes.position.array, g.index.array, e.model.at); const S = e.solid.body.seg, B = (e.around = [1e9, 1e9, -1e9, -1e9]); for (let i = 0; i < S.length; i += 2) { B[0] = Math.min(B[0], S[i]); B[1] = Math.min(B[1], S[i + 1]); B[2] = Math.max(B[2], S[i]); B[3] = Math.max(B[3], S[i + 1]); } api.walls++; streets?.retidy(); }
   }
+  const drop = (m) => m.traverse((q) => q.geometry?.dispose());
   const show = (e, k) => { e.meshes.forEach((m, i) => { if (m) m.visible = i === k; }); e.lod = k; };
   function off(e) { if (e.state !== 'on') return; e.state = 'off'; show(e, -1); setCut('icon:' + e.bin, null); }
   const inside = (R, x, y) => { let on = false; for (const q of R) for (let a = 0, n = q.length / 2, b = n - 1; a < n; b = a++) if (q[a * 2 + 1] > y !== q[b * 2 + 1] > y && x < ((q[b * 2] - q[a * 2]) * (y - q[a * 2 + 1])) / (q[b * 2 + 1] - q[a * 2 + 1]) + q[a * 2]) on = !on; return on; };
@@ -49,7 +50,7 @@ export function createIcons({ quality, solids, streets }) {
       lines.update(x, y); { const n = spans.walls; spans.update(x, y); if (spans.walls !== n) { api.walls++; streets?.retidy(); } } let made = false; for (const e of list) {
         if (!e.model) { const at = e.at; if (at && Math.hypot(at[0] - x, at[1] - y) > REACH + 400) continue; const L = load(e.file); if (!L) continue; e.model = L.find((m) => m.bin === e.bin); if (!e.model) { e.model = { none: true }; continue; } e.box = box(e.model.rings); }
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
-        if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); e.meshes[k].geometry.dispose(); e.meshes[k] = null; if (!k) e.solid = null; } continue; } // its walls go with the near model, not before: who comes back meanwhile finds both
+        if (far > REACH + (e.state === 'on' ? 25 : 0)) { off(e); if (far > REACH + 500) for (let k = 0; k < 2; k++) if (e.meshes[k]) { e.meshes[k].removeFromParent(); drop(e.meshes[k]); e.meshes[k] = null; if (!k) e.solid = null; } continue; } // its walls go with the near model, not before: who comes back meanwhile finds both
         const want = dist < near * (e.lod === 0 ? 1.12 : 1) ? 0 : 1; if (!e.meshes[want] && !made && !e.broken?.[want]) { try { make(e, want); } catch (q) { console.error(`${e.name}:`, q); (e.broken ||= [])[want] = true; } made = true; } const k = e.meshes[want] ? want : e.meshes[1 - want] ? 1 - want : -1; if (k < 0) continue;
         if (e.state !== 'on') { e.state = 'on'; const rec = solids?.icons?.get(e.bin)?.rings, own = [...e.model.rings, ...(e.model.fold || [])].map((r) => r.map((o) => Float32Array.from(o))); e.cut = rec ? [...own, rec] : own; setCut('icon:' + e.bin, e.cut); /* `fold`: parts of the old shape that lie beside the true outline. A record holds the rings of one building, the mask wants a list of buildings */ } if (k !== e.lod) show(e, k);
       }
@@ -57,7 +58,7 @@ export function createIcons({ quality, solids, streets }) {
     /** Points of interest for lamps and tests: models on screen now. */
     get on() { return list.filter((e) => e.state === 'on').map((e) => ({ bin: e.bin, name: e.name, lod: e.lod, tris: e.tris[e.lod] })); },
     stats() { const L = list.filter((e) => e.state === 'on'); const el = lines.stats(); return { models: L.length, triangles: L.reduce((s, e) => s + (e.tris[e.lod] || 0), 0), elevated: el.triangles, pieces: el.pieces, bridges: spans.stats() }; },
-    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) m?.geometry.dispose(); e.meshes = [null, null]; } lines.dispose(); spans.dispose(); group.clear(); },
+    dispose() { dead = true; for (const e of list) { off(e); for (const m of e.meshes) if (m) drop(m); e.meshes = [null, null]; } lines.dispose(); spans.dispose(); group.clear(); },
   };
   return api;
 }

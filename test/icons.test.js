@@ -8,7 +8,7 @@ registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 
 const { Mason, sunHead, grow, rect } = await import('../src/walk/icons/kit.js');
 const { modelled } = await import('../src/walk/icons/index.js');
 const table = JSON.parse(readFileSync(new URL('../src/city/icons.json', import.meta.url), 'utf8')).list;
-const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums', 'liberty']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
+const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums', 'liberty', 'rock']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
 const all = Object.values(FILES).flat(), built = new Map(), report = process.env.ICONS_REPORT;
 for (const m of all) { const o = {}; for (const near of [true, false]) { const t = performance.now(), M = new Mason({ near }); m.build(M); const g = M.done(); o[near ? 'near' : 'far'] = { g, tris: g.index.count / 3, ms: performance.now() - t }; } built.set(m.key, o); }
 const inside = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };

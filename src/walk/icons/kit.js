@@ -8,7 +8,7 @@ import { rgb } from '../mat/tones.js';
 import { bakeFlood } from './flood.js';
 
 // ---------------------------------------------------------------- surfaces: one row of numbers each, read by the shader
-const TX = 14, ROWS = 512, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
+const TX = 14, ROWS = 1024, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
 export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15 };
@@ -261,7 +261,7 @@ export class Mason {
   done() {
     { const S = this.s, spec = (v) => S[v * 4] + 256 * S[v * 4 + 3], K = (id, k) => table[id * TX * 4 + k]; // floodlight: see flood.js
       let any = false; const lit = new Set(); for (let v = 0; v < S.length / 4; v++) { const id = spec(v), f = K(id, 48); if (f > 0 && f <= 2) { any = true; lit.add(id); } }
-      const oc = any && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) S[v * 4 + 3] += 2 * (oc ? oc[v] : 127); }
+      const oc = any && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) { const hi = S[v * 4 + 3]; S[v * 4 + 1] = (S[v * 4 + 1] & 254) | (hi >> 1); S[v * 4 + 3] = (hi & 1) + 2 * (oc ? oc[v] : 127); } }
     const g = new THREE.BufferGeometry(), nv = this.p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n), 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('aS', new THREE.BufferAttribute(Uint8Array.from(this.s), 4)); g.setAttribute('aB', new THREE.Float32BufferAttribute(this.b, 2));
     g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
@@ -285,11 +285,24 @@ function* carve3(blobs, { k = 0.08, n = 40 } = {}) {
 
 // ---------------------------------------------------------------- the material
 const VS = /* glsl */ `
-attribute vec4 aS; attribute vec2 aB; varying vec3 vWpos; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
-void main(){ vP=uv; vB=aB; vAo=aS.y/255.; float hi=mod(floor(aS.w+.5),2.); vOc=(aS.w-hi)/254.; vS=ivec2(int(aS.x+.5)+256*int(hi+.5),int(aS.z+.5)); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+attribute vec4 aS; attribute vec2 aB; uniform float uTime; varying vec3 vWpos;
+#ifdef PIT
+uniform vec3 uEyeW, uRink; varying vec3 vPm; varying vec3 vEye;
+#endif varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
+void main(){ vP=uv; vB=aB; float hi=mod(floor(aS.w+.5),2.), h2=mod(floor(aS.y+.5),2.); vOc=(aS.w-hi)/254.; vAo=(aS.y-h2)/254.; vS=ivec2(int(aS.x+.5)+256*int(hi+h2*2.+.5),int(aS.z+.5)); vec3 P=position, Nm=normal;
+  if(aB.x<0.&&aB.x>-1.) P.xy-=Nm.xy*sign(dot(Nm.xy,vec2(-.45,.9)))*aB.x*(sin(uTime*2.6+aB.y*5.-uv.x*2.4)+.5*sin(uTime*4.3+aB.y*3.-uv.x*4.1))*.45; // a flag in the wind: aB.x says how far this corner may swing
+  #ifdef PIT
+  if(aB.x<-1.5){ float id=-aB.x-2., h=fract(sin(id*12.99+4.1)*43758.5), l=fract(id*.618+.13), rx=16.6*(.45+.53*l), ry=7.6*(.35+.62*l), v=(1.5+1.9*h)*1.4/(rx+ry), q=uTime*v+id*2.399, a=atan(ry*cos(q),-rx*sin(q)), st=sin(uTime*(2.4+h)+id*3.); // SKATE: every skater on an oval of its own, leaning into the bend, pushing off to the sides
+    P.x+=st*sign(P.y)*.24*max(0.,1.-P.z/.9); P.y=P.y+sign(P.y)*max(0.,-st*sign(P.y))*.12*max(0.,1.-P.z/.9)+P.z*(.05+.05*h); P.x+=P.z*P.z*.05; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a)); P.xy=r*P.xy+uRink.xy+vec2(cos(q)*rx,sin(q)*ry); P.z+=uRink.z; Nm.xy=r*Nm.xy; }
+  vPm=P; vEye=(inverse(modelMatrix)*vec4(uEyeW,1.)).xyz;
+  #endif
+  vN=mat3(modelMatrix)*Nm; vec4 w=modelMatrix*vec4(P,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 // Window rows (texels 5-11): strip width, depth of the strip, windows in it, gap | sill height, window height, depth of the glass, window width | panes across, panes up, frame, bar |
 // glass colour, reflection | spandrel colour, carving | frame colour, metal | share of blinds, share lit at night, brightness of the rooms, metal of the spandrel.
 const FS = /* glsl */ `
+#ifdef PIT
+uniform mat4 projectionMatrix; uniform vec4 uPit; varying vec3 vPm; varying vec3 vEye;
+#endif
 uniform sampler2D uSurf, uDecal; varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
 #define T(k) texelFetch(uSurf,ivec2(k,vS.x),0)
 struct Pix { vec3 c; vec3 n; float r; float m; float ao; float s; float g; };
@@ -336,6 +349,10 @@ vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vW
   #endif
   return mix(uHaze.rgb*mix(vec3(.23,.21,.19),vec3(.40,.35,.29),k)*smoothstep(-1.2,.1,e),sky,smoothstep(hz-bl,hz+bl,e)); }
 void main(){
+  #ifdef PIT
+  // a pit in ground that has no hole: what lies below the street shows only through the opening, and is written just in front of the ground there, deeper things a little less so
+  gl_FragDepth=gl_FragCoord.z; if(vPm.z<-.001){ vec3 d=vPm-vEye; float k=-vEye.z/d.z; vec2 o=vEye.xy+d.xy*k; if(vEye.z<=0.||any(lessThan(o,uPit.xy))||any(greaterThan(o,uPit.zw))) discard; float l=length(d)*(1.-k); vec4 c=projectionMatrix*viewMatrix*vec4(uEyeW+(vWpos-uEyeW)*k*mix(.988,.998,l/(l+30.)),1.); gl_FragDepth=c.z/c.w*.5+.5; }
+  #endif
   vec4 k0=T(0),k1=T(1),k2=T(2),k3=T(3),k4=T(4),k5=T(5),kF=T(12); vec3 N=normalize(vN); float sd=float(vS.y)*7.+1.;
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
   int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; if(kind==5&&lace(vP,fw)<ignW(gl_FragCoord.xy)*.96+.02) discard;
@@ -389,6 +406,8 @@ void main(){
 }`;
 /** HEAD with one more factor for the sun: the shade of a window's own recess. */
 export function sunHead(head = HEAD) { const i = head.indexOf('void lit('); if (i < 0) return `float gSun=1.;\n${head}`; return `float gSun=1.;\n${head.slice(0, i)}${head.slice(i).replace(/sunVis\(vWpos,\s*(\w+)\)/, 'gSun*sunVis(vWpos,$1)')}`; }
+/** The same material for a place below the street: rect = the opening in the frame of the model, whose z = 0 is the ground; rink: middle and height of the ice for the skaters. */
+export function sunken({ low = false, rect: r, rink = [0, 0, 0] }) { const a = material({ low }), m = new THREE.ShaderMaterial({ name: 'icons, sunken', defines: { ...a.defines, PIT: 1 }, uniforms: { ...a.uniforms, uPit: { value: new THREE.Vector4(...r) }, uRink: { value: new THREE.Vector3(...rink) } }, vertexShader: a.vertexShader, fragmentShader: a.fragmentShader, toneMapped: false }); m.onBeforeRender = a.onBeforeRender; return m; }
 let made = null;
 export function material({ low = false } = {}) {
   if (made) return made; const D = {}; if (low) D.PLAIN = 1;
