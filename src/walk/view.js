@@ -41,7 +41,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   function open(up, down) { up.forEach((e, i) => W.uOpen.value[i].set((e + down[i]) / 2, 0, 0, (e - down[i]) / 2)); }
   function relight() { // writes into env as well, so that trains, buses and water get the same light
     const alt = env.altDeg, a = Math.max(alt, 2.5) * (Math.PI / 180), s = env.sunDir, h = Math.hypot(s.x, s.y) || 1; if (alt > -2) s.set((s.x / h) * Math.cos(a), (s.y / h) * Math.cos(a), Math.sin(a));
-    const T = (L.s = skyOf(alt, weather.cloud)), up = Math.max(0, s.z), G = T.sun.map((v, i) => [0.17, 0.165, 0.16][i] * (v * up + T.E[i])); sky.set(T, weather.cloud); W.uSunE.value.fromArray(T.sun); W.uSunV.value.copy(s); open(T.E, G); sunKey = `${alt.toFixed(1)}|${weather.cloud.toFixed(2)}`;
+    const T = (L.s = skyOf(alt, weather.cloud)), up = Math.max(0, s.z), G = T.sun.map((v, i) => [0.17, 0.165, 0.16][i] * (v * up + T.E[i])); sky.set(T, weather.cloud); W.uSunE.value.fromArray(T.sun); { const c = Math.max(0, Math.min(1, (weather.cloud - 0.55) / 0.4)); W.uVeil.value = 0.85 * c * c * (3 - 2 * c); } W.uSunV.value.copy(s); open(T.E, G); sunKey = `${alt.toFixed(1)}|${weather.cloud.toFixed(2)}`;
     const hz = [0, 0, 0]; for (let i = 0; i < 12; i++) { const c = skyAt(T, [Math.cos(i * 0.5236), Math.sin(i * 0.5236), 0.05], [s.x, s.y]); for (let k = 0; k < 3; k++) hz[k] += Math.min(c[k], 2) / 12; }
     env.sunColor.setRGB(...T.sun); env.sunIntensity = 1; env.skyColor.setRGB(...T.E.map((v) => v * 0.65)); env.groundColor.setRGB(...G.map((v) => v * 0.8)); env.ambientIntensity = 1; env.fogColor.setRGB(...hz); env.night = Math.max(0, Math.min(1, (3 - alt) / 8));
   }
