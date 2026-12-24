@@ -38,7 +38,7 @@ export function signsOf(s, letters, out, ox, oy) {
     else if (r < 0.3) { const pale = R() < 0.55, b = rgb(pale ? '#ece7da' : ['#8d1b1b', '#173f8a', '#0f5a3c', '#d9a21b', '#22242a'][floor(R() * 5)]); push(X + nx * 0.02, Y + ny * 0.02, y0, s.tx, s.ty, bw, hc, b, 2, rgb(pale ? ['#a3161a', '#16315f', '#12181c', '#0c4a35'][floor(R() * 4)] : '#fff8e8'), lit, L, 0.66); }
     else if (r < 0.68) push(X + nx * 0.02, Y + ny * 0.02, y0, s.tx, s.ty, s.w, hc, un(s.tint), 1, rgb(dim ? ['#f4efe2', '#d8b25a', '#ffffff', '#c9ced0'][floor(R() * 4)] : '#1b1b1c'), lit, L, 0.6); else push(X + nx * 0.06, Y + ny * 0.06, y0, s.tx, s.ty, s.w, hc, tint, 4, rgb(R() < 0.6 ? '#17181a' : '#caa24e'), lit, L, 0.62);
   }
-  if (s.awning) { const k = letters.get(s.text, 0); if (k) push(X + nx * 1.234, Y + ny * 1.234, s.h - 0.65, s.tx, s.ty, min(s.w * 0.9, 4.2), 0.2, [0, 0, 0], 5, [0.75, 0.72, 0.62], 0, k, 0.62); }
+  if (s.awning) { const k = letters.get(s.text, 0); if (k) push(X + nx * 1.234, Y + ny * 1.234, s.h - 0.785, s.tx, s.ty, min(s.w * 0.9, 4.2), 0.18, [0, 0, 0], 5, [0.75, 0.72, 0.62], 0, k, 0.62); }
   if (s.blade) { const bx = X + s.tx * s.bladeX, by = Y + s.ty * s.bladeX, w = s.blade - 0.28, z = s.h + 0.24, t = R() < 0.5 ? tint : rgb('#17181a'), ink = rgb((t[0] + t[1] + t[2]) / 3 < 0.2 ? '#f1e6c8' : '#1b1b1c'), m = 0.26 + w / 2, k = 0.048 - 0.09; /* two boards back to back in the iron frame, only their faces come out of it */ for (const d of [1, -1]) push(bx + nx * m + s.tx * k * d, by + ny * m + s.ty * k * d, z, nx * -d, ny * -d, w, 0.46, t, 0, ink, lit * 0.4, L, 0.42); }
 }
 /** Faded lettering on a bare brick wall, one to three rows one above the other. The box stands in the wall, only its face comes out. */

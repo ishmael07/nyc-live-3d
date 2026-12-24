@@ -63,7 +63,7 @@ void main(){
   if(win>.001){
     vec3 tint=st==3.?mix(vec3(.55,.62,.63),vC*1.6,.6):vec3(.9,.95,.93); float hp=hash2(id*vec2(5.3,2.9)+vSeed*.77+vH*19.); vec3 T=vec3(-Ng.y,Ng.x,0.);
     vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
-    float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12; vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); if(office>.5||fract(hw*13.)>.82) warm=mix(warm,vec3(.9,.95,1.),.5); vec3 day=E+sunc*.35, rf;
+    float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12; vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); if(office>.5){ vec2 bn=burns(id,fract(vSeed*.0137),.46); lit=lit*glz+bn.x*(1.-glz); warm=mix(vec3(1.,.83,.60),vec3(.88,.95,1.),bn.y); } else if(fract(hw*13.)>.82) warm=mix(warm,vec3(.9,.95,1.),.5); vec3 day=E+sunc*.35, rf;
 #ifdef CHEAP
     rf=volE(vW+vec3(0.,0.,40.),vec3(0.,0.,1.))*.12;
 #else
