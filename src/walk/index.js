@@ -9,6 +9,8 @@ import { createPlayer } from './player.js';
 import { createLamps } from './lamps.js';
 import { createProps } from './props.js';
 import { createSheds } from './sheds.js';
+import { createWater } from './water.js';
+import { createGrass } from './grass.js';
 import { createTrees } from './trees.js';
 import { createSigns } from './signs.js';
 import { createTraffic } from './traffic.js';
@@ -33,7 +35,7 @@ export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
   const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
-  let settling = null;
+  let settling = null, landed = true;
   const outdoors = { height: streets.height, collide: (q, r) => { walk.people?.bump(q, r); const own = walk.solids?.near(q[0], q[1]); return streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); }, clear: streets.clear, room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
@@ -45,7 +47,7 @@ export async function createWalk(app) {
         hidden = map.getLayersOrder().filter((id) => id !== sc.layer.id).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); buildings.setTrees(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.enter(); view.snap(); sc.pipe = pipe;
       }
-      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); settling = spot && { x, y, heading, spot }; walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
+      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); settling = spot && { x, y, heading, spot }; landed = false; walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); lastT = 0;
     },
     exit() {
       if (!on) return; on = false; walk.people.riders.on = false; view.leave(); clearCut(); env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
@@ -60,7 +62,8 @@ export async function createWalk(app) {
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now;
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
-      if (settling) settle(); ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
+      if (settling) settle(); else if (!landed && !walk.inside && streets.get(me.x, me.y)?.ox && streets.loading === 0) { landed = true; const p = streets.wet(me.x, me.y) && streets.shore(me.x, me.y); if (p) me.place(p[0], p[1], 0.15, me.heading); }
+      ins.before(dt, now); const jump = ctl.take('jump'); if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
@@ -69,8 +72,10 @@ export async function createWalk(app) {
   const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality, own: (x, y) => !!walk.solids?.has(x, y) }); view.scene.add(props.group); parts.push(props); walk.props = props; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds;
   const plain = new URLSearchParams(location.search).get('solids') === '0'; initCut({ cell: low ? 2 : 1 }); loadMaterials({ renderer: sc.renderer, base: `${base}data/walk/`, quality });
   const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env }), icons = plain ? null : createIcons({ quality, solids, streets }); walk.solids = solids; walk.icons = icons; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
-  const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
+  const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; streets.setSeason({ bare: 0.62, autumn: 0.3 }[trees.season] || 0); const signs = createSigns({ streets, quality }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.map.values() }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
+  let tick = 0; const water = createWater({ low, base, sky: view.sky.U.tSky }); view.scene.add(water.group); parts.push({ group: water.group, update: () => { water.update(ctx, streets.reach); if (!(++tick % 20)) { view.wide = false; for (const c of streets.chunks.values()) if (c.wet) { view.wide = true; break; } } } }); walk.water = water; streets.on.add.push(water.add); streets.on.drop.push(water.drop);
+  const grass = createGrass({ low, streets, bare: streets.G.uWinter }); view.scene.add(grass.group); parts.push(grass); walk.grass = grass;
   const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards);
   // finding the way: minimap, directions, phone
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); parts.push(weather);
@@ -86,7 +91,7 @@ export async function createWalk(app) {
     for (let k = 3; k < 26; k += 0.5) { const px = x + nx * k, py = y + ny * k; if (streets.kerb(px, py) > 1.5 && !streets.blocked(px, py)) { me.place(px, py, 0.15, s.heading); return; } }
   }
   async function cab(to) { const d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3, s = await drop(to).catch(() => null); if (!s) return app.toast('No cab can get there right now'); app.dip(() => { walk.enter(s); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); }); }
-  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
+  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, water.group, grass.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   function acts(dt) { if ((actT -= dt) <= 0) { actT = 0.12; best = null; for (const f of offers) { const o = f(); if (o && (!best || (o.d || 0) < (best.d || 0))) best = o; } hud.prompt(best); } if (ctl.take('use') && best) { const o = best; best = null; actT = 0.4; hud.prompt(null); o.run(); } }
   Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });

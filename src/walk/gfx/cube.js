@@ -11,9 +11,10 @@ export function createCube({ low, sky, city, looks }) {
   function face(r, i, target, inside) {
     const cam = eyes.children[i]; target.texture.generateMipmaps = i === 5; r.setRenderTarget(target, i); r.clear(true, true, false);
     if (inside) { r.render(room ||= makeRoom(), cam); return; } r.render(sky.probe, cam); r.render(ground, cam);
-    if (city.mirror(cam, at, looks.cheap)) r.render(city.shadowScene, cam);
+    if (city.mirror(cam, at, looks.cheap, api.wide)) r.render(city.shadowScene, cam);
   }
-  return {
+  const api = {
+    wide: false, // by the water: the skyline on the other side too
     get texture() { return two[1 - back].texture; }, at: done,
     /** `now`: all six sides at once (a new place). */
     update(r, eye, k, inside, now) {
@@ -25,4 +26,5 @@ export function createCube({ low, sky, city, looks }) {
     },
     first() { W.uEnvC.value = two[1 - back].texture; }, reset() { key = ''; }, dispose() { for (const t of two) t.dispose(); done.x = 1e9; side = -1; key = ''; coords = false; },
   };
+  return api;
 }

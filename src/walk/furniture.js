@@ -91,6 +91,11 @@ export const FURN = {
   standpipe(l) { const n = pick(l, 14, 8, 5), k = K().set(0xa8231b, 0.4, 0.15).turn([[0.075, 0], [0.075, 0.7], [0, 0.76]], n); for (const s of [-1, 1]) { k.set(0xa8231b, 0.4, 0.15).tube(curve([[0, 0, 0.66], [0.05, s * 0.05, 0.78], [0.16, s * 0.12, 0.8]], pick(l, 6, 3, 1)), 0.055, n).set(0xb58a3c, 0.25, 0.9).at(0.16, s * 0.12, 0.8, s * 0.6, Math.PI / 2).turn([[0.064, 0], [0.064, 0.09], [0, 0.095]], n).at(); } if (l < 2) k.set(0xb58a3c, 0.25, 0.9).turn([[0.13, 0], [0.13, 0.02], [0, 0.021]], n); return k.done(); },
   /** CityBench, with a back. */
   bench(l) { const k = K(), S = [0x9ea3a5, 0.3, 0.85]; for (const y of [-1, 0, 1]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0, y * 0.98, 0, 0.42, 0.05, 0.04); box(k, 0.12, y * 0.98, 0.04, 0.05, 0.05, 0.4); box(k, -0.14, y * 0.98, 0.04, 0.05, 0.05, 0.82); } slats(k, -1.05, 1.05, 0, 0.42, 0.44, pick(l, 8, 4, 1), S); if (l < 2) for (let i = 0; i < pick(l, 5, 3); i++) { k.set(...S); box(k, -0.2 - i * 0.012, 0, 0.52 + i * pick(l, 0.075, 0.13), 0.02, 2.1, pick(l, 0.055, 0.1)); } else { k.set(...S); box(k, -0.22, 0, 0.5, 0.02, 2.1, 0.36); } if (!l) for (const y of [-0.35, 0.35]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0.02, y, 0.46, 0.4, 0.03, 0.16); } return k.done(); },
+  /** Railing of a promenade, one panel: posts, a round handrail, thin bars. Runs along x. */
+  railing(l) {
+    const k = K(), C = [0x1c2124, 0.5, 0.3], h = 1.05, w = 2.1; k.set(...C); for (const x of l < 2 ? [-w / 2] : []) { box(k, x, 0, 0, 0.055, 0.055, h); if (l < 1) box(k, x, 0, 0, 0.16, 0.16, 0.015); }
+    k.tube([[-w / 2 - 0.01, 0, h + 0.02], [w / 2 + 0.01, 0, h + 0.02]], 0.03, pick(l, 8, 5, 3)); box(k, 0, 0, 0.1, w, 0.03, 0.035); box(k, 0, 0, h - 0.13, w, 0.03, 0.035); const n = pick(l, 15, 8, 0); for (let i = 0; i < n; i++) box(k, -w / 2 + ((i + 0.5) * w) / n, 0, 0.12, 0.014, 0.014, h - 0.24); return k.done();
+  },
   /** The same without a back. */
   benchlow(l) { const k = K(); for (const y of [-1, 0, 1]) { k.set(0x6e7375, 0.35, 0.85); box(k, 0, y * 0.98, 0, 0.42, 0.05, 0.04); for (const x of [-0.13, 0.13]) box(k, x, y * 0.98, 0.04, 0.05, 0.05, 0.38); } slats(k, -1.05, 1.05, 0, 0.42, 0.44, pick(l, 8, 4, 1), [0x9ea3a5, 0.3, 0.85]); return k.done(); },
   /** Refuse put out in the evening: tied sacks leaning on each other, and for `paper` a bundle of flattened boxes with twine. */

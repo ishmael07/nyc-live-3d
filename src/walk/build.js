@@ -4,7 +4,7 @@ import { SIZE, CH, CS, N } from './tile.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
-const BAND = 14, FILLET = 4.2, WATERBED = -2.6;
+const BAND = 14, FILLET = 4.2, WATERBED = -2.6, POND = -0.28;
 const STREET = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street']);
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, living_street: 0 };
 const GREEN = new Set(['park', 'grass', 'garden', 'golf', 'wood', 'scrub', 'wetland', 'cemetery', 'dirt', 'yard', 'rock']);
@@ -58,6 +58,8 @@ export function pave(green, road, n = TN, h = H) {
 }
 
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
+/** A small bridge in a park, as over the Lake: one walks across at ground level. The great bridges are high up and not meant. */
+const footbridge = (p) => { if (p.s !== 'b' || p.k === 'bike' || (p.l || 1) > 1) return false; let n = 0; const q = p.pts; for (let i = 0; i + 1 < q.length; i += 2) { if (q[i] < 1 || q[i + 1] < 1 || q[i] > SIZE - 1 || q[i + 1] > SIZE - 1) return false; if (i) n += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); } return n < 90; };
 export function tileField(t, sv = null) {
   const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5)); // motorway viaducts stay out of the way of the streets below
   const o = sv && outline(sv), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
@@ -70,9 +72,9 @@ export function tileField(t, sv = null) {
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
   const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
   cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
-  if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (wet[i] > 0) hasWater = true; }
+  if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
-  return { road, path, tar, green, sand, plaza, lot, wet, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
+  return { road, path, tar, green, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
 export function solidMask(list, x0, y0) {
@@ -255,7 +257,7 @@ const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) 
 /** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {
   if (F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy)) return chunkGround(F.geo, F.sv, cx, cy, KERB);
-  const pos = [], nor = [], kind = [], idx = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
+  const pos = [], nor = [], kind = [], idx = [], shore = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
   const lvl = new Float32Array((GN + 1) * (GN + 1)), at = (i, j) => (J0 + j) * TN + I0 + i; let water = false;
   if (F.hasWater) for (let j = 0; j <= GN && !water; j++) for (let i = 0; i <= GN; i++) if (F.wet[at(i, j)] > 0) { water = true; break; }
   const fill = (z, k, onEdge) => { // marching squares over lvl > 0
@@ -278,15 +280,21 @@ export function chunkMesh(F, cx, cy) {
   for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) { const q = at(i, j); lvl[j * (GN + 1) + i] = water ? Math.min(F.road[q], (0.5 - F.wet[q]) * H) : F.road[q]; }
   const g0 = [0, 0], g1 = [0, 0];
   fill(KERB, 2, (ax, ay, bx, by) => {
-    const mx = (ax + bx) / 2, my = (ay + by) / 2, shore = water && F.wet[at(clamp(Math.round(mx / H), 0, GN), clamp(Math.round(my / H), 0, GN))] > 0.02 && F.road[at(clamp(Math.round(mx / H), 0, GN), clamp(Math.round(my / H), 0, GN))] > 1.4;
-    if (shore) { const l = Math.hypot(bx - ax, by - ay) || 1, nx = (by - ay) / l, ny = -(bx - ax) / l, a = V(ax, ay, WATERBED, nx, ny, 0, 3); V(bx, by, WATERBED, nx, ny, 0, 3); V(bx, by, KERB, nx, ny, 0, 3); V(ax, ay, KERB, nx, ny, 0, 3); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); return; }
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, ci = clamp(Math.floor(mx / H), 0, GN - 1), cj = clamp(Math.floor(my / H), 0, GN - 1), top = (A) => Math.max(A[at(ci, cj)], A[at(ci + 1, cj)], A[at(ci, cj + 1)], A[at(ci + 1, cj + 1)]), edge = water && top(F.wet) > 0.4 && F.road[at(clamp(Math.round(mx / H), 0, GN), clamp(Math.round(my / H), 0, GN))] > 1.4;
+    if (edge) { const lake = F.lake && top(F.lake) > 0.02; shore.push(ax, ay, bx, by, lake ? 1 : 0);
+      if (lake) { grad(F.wet, ax, ay, g0); grad(F.wet, bx, by, g1); const o = 0.9, a = V(ax, ay, KERB, 0, 0, 1, 2); V(ax + g0[0] * o, ay + g0[1] * o, POND - 0.35, 0, 0, 1, 2); V(bx + g1[0] * o, by + g1[1] * o, POND - 0.35, 0, 0, 1, 2); V(bx, by, KERB, 0, 0, 1, 2); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); return; } // a pond has a bank of earth and grass
+      const l = Math.hypot(bx - ax, by - ay) || 1, nx = (by - ay) / l, ny = -(bx - ax) / l, a = V(ax, ay, WATERBED, nx, ny, 0, 3); V(bx, by, WATERBED, nx, ny, 0, 3); V(bx, by, KERB, nx, ny, 0, 3); V(ax, ay, KERB, nx, ny, 0, 3); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); return; }
     grad(F.road, ax, ay, g0); grad(F.road, bx, by, g1); const w = 0.17, z = KERB + 0.004, b = 0.02;
     const a = V(ax, ay, -0.02, -g0[0], -g0[1], 0.1, 1); V(bx, by, -0.02, -g1[0], -g1[1], 0.1, 1); V(bx + g1[0] * b, by + g1[1] * b, z - 0.015, -g1[0] * 0.8, -g1[1] * 0.8, 0.6, 1); V(ax + g0[0] * b, ay + g0[1] * b, z - 0.015, -g0[0] * 0.8, -g0[1] * 0.8, 0.6, 1); V(bx + g1[0] * (b + 0.02), by + g1[1] * (b + 0.02), z, 0, 0, 1, 1); V(ax + g0[0] * (b + 0.02), ay + g0[1] * (b + 0.02), z, 0, 0, 1, 1); V(bx + g1[0] * w, by + g1[1] * w, z, 0, 0, 1, 1); V(ax + g0[0] * w, ay + g0[1] * w, z, 0, 0, 1, 1);
     for (const q of [0, 2, 4]) { const [i, j, k, l] = q === 0 ? [0, 1, 2, 3] : q === 2 ? [3, 2, 4, 5] : [5, 4, 6, 7]; idx.push(a + i, a + j, a + k, a + i, a + k, a + l); }
   });
   let anyRoad = false; for (let j = 0; j <= GN && !anyRoad; j += 2) for (let i = 0; i <= GN; i += 2) if (F.road[at(i, j)] < 1.5) { anyRoad = true; break; }
   if (anyRoad) { if (water) { for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) lvl[j * (GN + 1) + i] = 0.35 - F.road[at(i, j)]; fill(0, 0); } else { const n = 6, a = pos.length / 3; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) V((i / n) * CS, (j / n) * CS, 0, 0, 0, 1, 0); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = a + j * (n + 1) + i; idx.push(q, q + 1, q + n + 2, q, q + n + 2, q + n + 1); } } }
-  const nv = pos.length / 3; return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water };
+  let pond = null; if (water && F.lake) { // its water: up to one cell under the bank
+    let any = false; for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) { let v = -1; for (let a = -1; a <= 1 && v < 0; a++) for (let b = -1; b <= 1; b++) { const u = I0 + i + a, w = J0 + j + b; if (u >= 0 && w >= 0 && u < TN && w < TN && F.lake[w * TN + u] > 0.02) { v = 1; any = true; break; } } lvl[j * (GN + 1) + i] = v; }
+    if (any) { const v0 = pos.length / 3, i0 = idx.length; fill(POND, 8); const ix = idx.splice(i0).map((v) => v - v0); pond = { pos: new Float32Array(pos.splice(v0 * 3)), idx: new Uint32Array(ix) }; nor.splice(v0 * 4); kind.splice(v0); }
+  }
+  const nv = pos.length / 3; return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water, shore, pond };
 }
 const F1 = new Float32Array(1), I1 = new Uint32Array(F1.buffer); export const half = (v) => { F1[0] = v; const b = I1[0], s = (b >>> 16) & 0x8000, e = ((b >>> 23) & 255) - 112; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) | ((b >>> 13) & 1023); };
 /** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+) or sand (-), plaza paving (+) or asphalt (-). side, bytes: bearing of the street, wear of its asphalt. */

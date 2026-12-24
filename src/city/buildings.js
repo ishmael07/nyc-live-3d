@@ -244,7 +244,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   /** Which houses throw a shadow into a box of light (test as in pick); returns the number of triangles. */
   const cast = (test) => (looks ? eachCast(test, looks.castList) : 0);
   /** The houses around `at` in front of a camera, for the panorama that windows mirror. */
-  const mirror = (cam, at, mat) => { if (!looks) return 0; mirrorF.setFromProjectionMatrix(mirrorM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return eachCast((x, y, z, hx, hy, hz) => { const dx = Math.max(0, Math.abs(x - at.x) - hx), dy = Math.max(0, Math.abs(y - at.y) - hy); if (dx * dx + dy * dy > 420 * 420) return false; bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return mirrorF.intersectsBox(bx); }, [mat]); };
+  const mirror = (cam, at, mat, wide = false) => { if (!looks) return 0; mirrorF.setFromProjectionMatrix(mirrorM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return eachCast((x, y, z, hx, hy, hz) => { const dx = Math.max(0, Math.abs(x - at.x) - hx), dy = Math.max(0, Math.abs(y - at.y) - hy); const d2 = dx * dx + dy * dy; if (d2 > 420 * 420 && !(wide && d2 < 4500 * 4500 && z + hz > Math.sqrt(d2) * 0.022)) return false; bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return mirrorF.intersectsBox(bx); }, [mat]); };
   const mirrorM = new THREE.Matrix4(), mirrorF = new THREE.Frustum();
   function update(ctx) {
     const t0 = performance.now(); frame++; if (!ready) start(ctx); if (cutSeen !== cutVersion) { cutSeen = cutVersion; shadowDirty = true; }

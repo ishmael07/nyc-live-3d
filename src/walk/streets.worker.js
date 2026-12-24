@@ -8,6 +8,7 @@ import { surfaces } from './surface.js';
 import { LEVELS, readBuildings } from './homes.js';
 import { inner } from '../city/mesh.js';
 import { plant } from './woods.js';
+import { railing } from './rail.js';
 
 let base = ''; const files = new Map(), tiles = new Map(), homes = new Map();
 const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
@@ -61,14 +62,24 @@ async function chunk(i, j) {
     }
     if (h.top < 9 && walls.length > from) loose.push(from, walls.length, ...inner(h.rings)); // walls of low things: they go when the thing itself is folded away
   }
+  // the edge of the quay stops you too, and where people stroll it has a railing
+  let wet = null, rails = null; if (mesh.water) {
+    const S = mesh.shore, F = T.F, path = sampler(F.path), plaza = sampler(F.plaza), green = sampler(F.green), fine = (x, y) => path(x, y) < 2.6 || plaza(x, y) > 0.2 || green(x, y) > 0.4, R = railing(S, (x, y, nx, ny) => { for (const k of [1, 3, 6, 10]) if (fine(x + X + nx * k, y + Y + ny * k)) return true; return false; });
+    for (let k = 0; k < S.length; k += 5) walls.push(S[k] + ox, S[k + 1] + oy, S[k + 2] + ox, S[k + 3] + oy); rails = new Float32Array(R); for (let k = 0; k < rails.length; k += 4) { rails[k] += ox; rails[k + 1] += oy; const c = Math.cos(rails[k + 2]) * rails[k + 3] / 2, d = Math.sin(rails[k + 2]) * rails[k + 3] / 2; walls.push(rails[k] - c, rails[k + 1] - d, rails[k] + c, rails[k + 1] + d); }
+    wet = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) wet[q * GN + p] = F.wet[(cy * GN + q) * TN + cx * GN + p] > 0.5 ? 1 : 0;
+  }
+  const pond = mesh.pond || null; delete mesh.pond; delete mesh.shore;
   let ang = 0, best = 0; for (const e of T.F.net.edges) for (let k = 0; k + 3 < e.pts.length; k += 2) { const ax = e.pts[k], ay = e.pts[k + 1], dx = e.pts[k + 2] - ax, dy = e.pts[k + 3] - ay, l = Math.hypot(dx, dy), d = Math.max(0, Math.hypot(ax + dx / 2 - X - CS / 2, ay + dy / 2 - Y - CS / 2) - l / 2), w = l / (30 + d); if (w > best) { best = w; ang = Math.atan2(dy, dx); } }
   const trees = [], G = T.grown; for (let k = 0; k < G.length; k += 4) if (G[k] >= ox && G[k] < x1 && G[k + 1] >= oy && G[k + 1] < y1) trees.push(G[k], G[k + 1], G[k + 3]);
   const solid = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) solid[q * GN + p] = T.mask[(cy * GN + q) * TN + cx * GN + p];
   const kinds = { cars: 4, lamps: 4, hydrants: 4, bins: 4, mail: 4, boxes: 4, kiosks: 4, meters: 4, racks: 4, bags: 4, signals: 6, stops: 4, manholes: 4, steam: 4, drains: 4, stands: 4, shelters: 4, benches: 4, alarms: 4 }, props = {}; for (const k in kinds) props[k] = shift(b ? b[k] : [], kinds[k]);
+  if (rails?.length) { // benches that look out over the water, every fifth panel
+    const B = []; for (let k = 8; k < rails.length; k += 20) { const a = rails[k + 2], x = rails[k] - Math.sin(a) * 3.4, y = rails[k + 1] + Math.cos(a) * 3.4, u = x - T.t.x0, v = y - T.t.y0; if (T.at(u, v) < 2.5 || T.solid(u, v) || x < ox || y < oy || x >= x1 || y >= y1) continue; let ok = true; for (let q = 0; q < trees.length; q += 3) if (Math.hypot(trees[q] - x, trees[q + 1] - y) < 1.7) ok = false; if (ok) B.push(x, y, a - Math.PI / 2, 0); } props.benches = Float32Array.from([...props.benches, ...B]);
+  }
   const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = shift(b ? b.trees : [], 4), poles = b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : [], ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
-  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, props, cross, signs, ang };
+  const paint = b && b.paint.length ? paintMesh(b.paint, X, Y) : null, out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, paint, walls: new Float32Array(walls), loose, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, rails, pond, props, cross, signs, ang };
   const tr = [mesh.pos.buffer, mesh.nor.buffer, mesh.kind.buffer, mesh.loc.buffer, mesh.idx.buffer, tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (paint) tr.push(paint.pos.buffer, paint.uv.buffer, paint.col.buffer, paint.idx.buffer);
   return [out, tr];
 }
