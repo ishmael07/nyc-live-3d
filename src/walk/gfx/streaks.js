@@ -24,20 +24,20 @@ export function createStreaks({ walk, lights, boards, low }) {
         vec3 E=uEyeW-vP; float L=length(E), D=length(E.xy); if(E.z<.05||D>150.) discard; E/=L; vec2 g=mod(vP.xy,512.); bool road=vKind<.5; float px=L*.0016/max(E.z,.03); // how long a pixel is on the ground
         float dip=vno(vL*.31+80.)+(road?0.:-.05), pud=uWet*smoothstep(.46,.60,dip)*step(.5,abs(vKind-1.)); // the same dips as in streets.js
         // the film of water is not even: it leans a little one way here and the other way there. What is too small to see makes the surface rougher instead
-        vec2 a1=vec2(vno(g*1.1)-.5,vno(g*1.1+37.)-.5), a2=vec2(vno(g*5.3+11.)-.5,vno(g*5.3+71.)-.5), a3=vec2(vno(g*23.)-.5,vno(g*23.+19.)-.5); float k2=1.-smoothstep(.05,.20,px), k3=1.-smoothstep(.012,.05,px), al=(road?.085:.13)+.02*(1.-k2)+.015*(1.-k3)+.03*uRain; vec2 lean=a1*.05+a2*.12*k2+a3*.16*k3; float film=mix(.30,1.25,smoothstep(.30,.66,vno(g*.83+5.)*.6+vno(g*3.1)*.4)); if(!road) film*=.55;
+        vec2 a1=vec2(vno(g*1.1)-.5,vno(g*1.1+37.)-.5), a2=vec2(vno(g*5.3+11.)-.5,vno(g*5.3+71.)-.5), a3=vec2(vno(g*23.)-.5,vno(g*23.+19.)-.5); float k2=1.-smoothstep(.05,.20,px), k3=1.-smoothstep(.012,.05,px), al=(road?.075:.115)+.02*(1.-k2)+.015*(1.-k3)+.03*uRain; vec2 lean=a1*.06+a2*.09*k2+a3*.10*k3; float film=mix(.30,1.25,smoothstep(.30,.66,vno(g*.83+5.)*.6+vno(g*3.1)*.4)); if(!road) film*=.55;
         vec3 sum=vec3(0.); float a=al*al;
         for(int i=0;i<uN;i++){ vec3 l=lP[i].xyz-vP; float d2=dot(l,l); l*=inversesqrt(d2); vec3 h=E+l; vec2 s=h.xy/h.z+lean; float e=1.+dot(s,s)/a, k=1./(e*e); if(k<.0004) continue; if(lD[i].z>0.) k*=.05+.95*pow(max(-dot(l.xy,lD[i].xy)/max(length(l.xy),.01),0.),lD[i].z); sum+=lC[i].rgb*(k*lC[i].w/(d2+6.)); }
-        float cs=max(E.z,.035), F=.02+.98*pow(1.-cs,5.); sum*=F/(a*cs)*1.1;
+        float cs=max(E.z,.035), F=.02+.98*pow(1.-cs,5.); sum*=F/(a*cs)*1.8;
         // a screen is not a point but a wall: how much of it lies in the spread of directions this spot can send to the eye
         vec3 S=vec3(0.); vec3 n=normalize(vec3(-lean,1.)), r=reflect(-E,n); r.z=max(r.z,.02); float rl=length(r.xy); vec2 rd=r.xy/max(rl,1e-3); float m=r.z/max(rl,1e-3);
         for(int i=0;i<uM;i++){ vec2 t=b1[i].xy, nn=vec2(t.y,-t.x); float dn=dot(rd,nn); if(dn>-.03) continue; float k=dot(b0[i].xy-vP.xy,nn)/dn; if(k<.5) continue; float w=b0[i].w, hh=b1[i].z, sd=(2.2*al*m+.02)*k/w, s=dot(vP.xy+rd*k-b0[i].xy,t)/w, q=cdf((s+.5)/sd)-cdf((s-.5)/sd); if(q<.01) continue;
           float z0=b0[i].z-hh*.5-vP.z, sv=2.2*al*k, c=m*k; q*=cdf((z0+hh-c)/sv)-cdf((z0-c)/sv); if(q<.01) continue; vec2 u=vec2(clamp(s+.5,.06,.94),1.-clamp((c-z0)/hh,.1,.9)); S+=blur(b2[i],b3[i],b4[i],u)*(q*b1[i].w*smoothstep(-.03,-.2,dn)); }
-        sum+=S*F*1.5; float cap=road?1.6:.5, y=max(sum.r,max(sum.g,sum.b)); sum*=film*(1.-.82*pud)*uK*smoothstep(150.,70.,D); y=max(sum.r,max(sum.g,sum.b)); sum*=cap/(cap+y); gl_FragColor=vec4(sum,1.); }` });
-  const best = [], C = new THREE.Vector3(); let pick = 0, live = 0, liveB = 0;
+        sum+=S*F*5.; float cap=road?1.6:.5, y=max(sum.r,max(sum.g,sum.b)); sum*=film*(1.-.82*pud)*uK*smoothstep(150.,70.,D); y=max(sum.r,max(sum.g,sum.b)); sum*=cap/(cap+y); gl_FragColor=vec4(sum,1.); }` });
+  const best = []; let pick = 0;
   const near = (q, l) => { const ex = W.uEyeW.value.x, ey = W.uEyeW.value.y, dx = l.x - ex, dy = l.y - ey, t = Math.max(0, Math.min(1, ((q.x - ex) * dx + (q.y - ey) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - ex - dx * t, q.y - ey - dy * t); };
   /** Before a piece of street is drawn: only the lights whose way to the eye crosses it. */
   function before() { const c = this.userData; let n = 0, b = 0; for (const s of slots) if (s.l && s.w > 0) { const l = s.l; if (near(c, l) > 92) continue; U.lP.value[n].set(l.x, l.y, l.z, 0); U.lC.value[n].set(l.r, l.g, l.b, l.k * l.lm * s.w * 9); U.lD.value[n++].set(l.dx, l.dy, l.sharp, 0); }
-    for (const s of pans) if (s.b && s.w > 0 && near(c, s.b) < 92 + s.b.w * 0.6) fillScreen(s.b, s.w, U, b++); U.uN.value = n; U.uM.value = b; m.uniformsNeedUpdate = true; this.visible = true; }
+    for (const s of pans) if (s.b && s.w > 0 && near(c, s.b) < 92 + s.b.w * 0.6) fillScreen(s.b, s.w, U, b++); U.uN.value = n; U.uM.value = b; m.uniformsNeedUpdate = true; }
   return {
     group, slots, pans, update(ctx, fx, fy, wide, dark) {
       const { streets } = walk, P = ctx.player, wet = W.uWet.value, k = W.uUnder.value > 0.5 ? 0 : Math.max(0, Math.min(1, (wet - 0.15) / 0.5)) * (0.05 + 0.95 * dark) * (1 - 0.85 * W.uSnow.value); U.uK.value = k; const on = k > 0.004;

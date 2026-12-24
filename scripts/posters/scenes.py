@@ -156,7 +156,7 @@ def queens():
     for x in np.arange(-60, 60, 5): box(.35, .35, 5, iron, (x, 17, 2.5), r=0); box(.3, 3, .5, iron, (x, 17, 4.9), r=0)
     box(140, 2.6, .5, iron, (0, 17, 5.3), r=0); car = mat('#8a8f98', .3, .9); win = mat('#fff0c0', glow=5)
     for i in range(6): box(5.4, 1.5, 1.7, car, (-12 + i * 5.6, 17, 6.6), r=.12); [box(.8, 1.52, .62, win, (-12 + i * 5.6 - 1.9 + k * .95, 17, 6.85), r=0) for k in range(5)]
-    world('#1c0c34', '#a8482a', .55); lamp((0, 160, 60), (0, 20, 0), 60000, 20, '#ffb060'); return {'S': lambda: camera((0, -26, 4), (0, 30, 15), 32), 'V': lambda: camera((0, -26, 4), (0, 30, 24), 30), 'H': lambda: camera((-2, -26, 4), (3, 30, 13), 34)}
+    world('#1c0c34', '#a8482a', .55); lamp((0, 160, 60), (0, 20, 0), 60000, 20, '#ffb060'); return {'S': lambda: camera((0, -26, 4), (0, 30, 15), 32), 'V': lambda: camera((0, -26, 4), (0, 30, 24), 30), 'H': lambda: camera((-2, -26, 4), (3, 30, 13), 34), 'W': lambda: camera((0, -26, 4), (0, 30, 18), 20)}
 def sea(m, size=60, wave=.5, chop=1.1, at=(0, 0, 0), seed=1, res=11, wind=9):
     o = mesh([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)], m, at); q = o.modifiers.new('o', 'OCEAN'); q.geometry_mode = 'GENERATE'; q.repeat_x = q.repeat_y = 4; q.resolution = q.viewport_resolution = res; q.spatial_size = size; q.wave_scale = wave; q.choppiness = chop; q.random_seed = seed; q.wind_velocity = wind; q.size = 1; q.time = 2.3; o.data.materials.clear(); o.data.materials.append(m); mod(o, 'SMOOTH', iterations=0); o.location = (at[0] - size * 1.5, at[1] - size * .5, at[2]); return o
 def sky(el, rot=PI, strength=.12, disc=True, alt=0):
@@ -179,7 +179,7 @@ def kite():
     for i in range(40):
         x, y = R(-22, 22), R(-4, 42); s = R(1.4, 3.6)
         for _ in range(6): ball(s * R(.4, .75), cl, (x + R(-1.2, 1.2) * s, y + R(-.6, .6) * s, -1.9 + R(-.3, .35) * s), 30, (1.25, 1, .8), lambda d: 1 + .16 * noise.noise(d * 2.3 + Vector((x, y, 0))) + .07 * noise.noise(d * 6))
-    rope([(-3.4 - k * .9, -.9 - k * .5, 2.4 - .25 * k + .3 * math.sin(k * 1.4)) for k in range(12)], .018, mat('#ffffff', glow=.8)); world('#0a7f98', '#b8f0ea', 1.0); lamp((-14, -8, 16), (0, 6, 0), 9000, 3, '#fff0d8'); lamp((16, 26, 8), (0, 6, 0), 3000, 5, '#ff9a8a'); return {'S': lambda: camera((3.4, -11, 4.6), (0, 0, 2.9), 48), 'H': lambda: camera((3.6, -11, 4.3), (2.2, 0, 3.3), 46)}
+    rope([(-3.4 - k * .9, -.9 - k * .5, 2.4 - .25 * k + .3 * math.sin(k * 1.4)) for k in range(12)], .018, mat('#ffffff', glow=.8)); world('#0a7f98', '#b8f0ea', 1.0); lamp((-14, -8, 16), (0, 6, 0), 9000, 3, '#fff0d8'); lamp((16, 26, 8), (0, 6, 0), 3000, 5, '#ff9a8a'); return {'S': lambda: camera((3.4, -11, 4.6), (0, 0, 2.9), 48), 'H': lambda: camera((3.6, -11, 4.3), (2.2, 0, 3.3), 46), 'W': lambda: camera((3.6, -11, 4.2), (4.2, 0, 3.1), 24)}
 def orbitel():
     for i in range(7): ring(1.5 + i * .55, .035 + .012 * i, mat(['#4aa8ff', '#2a62ff', '#9ad8ff'][i % 3], .1, 1 if i % 2 else 0, glow=0 if i % 2 else 5), (0, 0, 0), (.95 + i * .11, .28 * math.sin(i * 1.7), i * .5), n=160)
     ball(1.0, mat('#dff0ff', .0, glass=1, ior=1.45), n=96); ball(.55, mat('#2a7bff', glow=5), n=48)
@@ -263,7 +263,7 @@ def paper():
     planet((4.4, 2, 1.9), .8, ['#ff5a80', '#ff8aa4', '#ffb4c4'], (.2, -.3, 0)); planet((-3.6, 1, -1.6), .55, ['#3a78d8', '#6aa4f0', '#a4ccff'], (0, .4, 0)); planet((6.6, 4, -1.4), 1.2, ['#2aa890', '#5accb4', '#a4ead8', '#5accb4'], (.3, .3, 0)); planet((-5.6, 3, 1.8), .7, ['#ffd24a', '#ffe48a'], (0, 0, 0))
     for x, y, z, s in ((-3.2, -1, 1.4, 1), (3.0, -1.4, -1.7, 1.1), (6.4, 1, .6, .9), (-6.2, 1, -.6, 1.1), (1.2, 2, 2.9, .9)): [ball(.42 * s, P('#ffffff'), (x + k * .42 * s, y, z + (.16 if k == 1 else 0) * s), 32, (1, .25, 1)) for k in range(3)]
     for i in range(46): x, z = R(-10, 10), R(-4, 4); mesh([(math.cos(a) * (.16 if k % 2 else .06), 0, math.sin(a) * (.16 if k % 2 else .06)) for k in range(10) for a in [k / 10 * TAU]], [tuple(range(10))], P('#fff2b0'), (x, 4.6, z), smooth=False)
-    rk = P('#ffffff'); turned(soft([(.0, 0), (.16, .02), (.2, .3), (.14, .62), (0, .85)], 4), rk, (-1.6, -2.4, 1.1), (.0, .9, 0)); grid(2, 2, lambda u, v: ((u - .5) * 60, 5, (v - .5) * 40), P('#8fd8ee')); lamp((-7, -9, 9), (0, 0, 0), 2600, 1.2, '#fff4e0'); world('#dff4ff', power=.65); return {'H': lambda: camera((0, -13, 0), (1.9, 0, 0), 46), 'S': lambda: camera((0, -13, 0), (0, 0, .1), 52), 'W': lambda: camera((0, -13, 0), (0, 0, .3), 32)}
+    rk = P('#ffffff'); turned(soft([(.0, 0), (.16, .02), (.2, .3), (.14, .62), (0, .85)], 4), rk, (-1.6, -2.4, 1.1), (.0, .9, 0)); grid(2, 2, lambda u, v: ((u - .5) * 60, 5, (v - .5) * 40), P('#8fd8ee')); lamp((-7, -9, 9), (0, 0, 0), 2600, 1.2, '#fff4e0'); world('#dff4ff', power=.65); return {'H': lambda: camera((0, -13, 0), (1.9, 0, 0), 46), 'S': lambda: camera((0, -13, 0), (0, 0, .1), 52), 'W': lambda: camera((0, -13, 0), (0, 0, .25), 25)}
 def wildtrack():
     def hill(y, base, amp, c, seed, fogc, k): 
         m = mat(c, .95); L = m.node_tree.links; e = node(m, 'ShaderNodeEmission'); e.inputs[0].default_value = hexc(fogc); e.inputs[1].default_value = 1.0; mx = node(m, 'ShaderNodeMixShader'); mx.inputs[0].default_value = k; L.new(m.node_tree.nodes['Principled BSDF'].outputs[0], mx.inputs[1]); L.new(e.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], m.node_tree.nodes['Material Output'].inputs[0]); f = lambda x, d: base + amp * (1 - abs(noise.fractal(Vector((x / 26 + seed, d * .06 + seed, 0)), 1, 2, 7)) * 1.7) + amp * .3 * noise.noise(Vector((x / 9, seed, d * .1)))
@@ -310,7 +310,7 @@ def golong():
     figure('runA', (.35, 0, 0), 0, 1); figure('runB', (-1.35, 1.2, 0), 0, 1.04); st = mat('#1a2a4a', .8)
     for i in range(14): box(60, 1, .5, st, (0, 16 + i, .3 + i * .5), r=.02)
     for i in range(420): ball(R(.14, .2), mat(random.choice(['#ffd23a', '#ff5a4a', '#ffffff', '#3a8aff', '#ff9ac0']), .8), (R(-22, 22), 16 + int(R(0, 14)), 0), 8).location.z = 1.1 + R(0, 7)
-    world('#e8f23c', '#fff6a0', .8); lamp((-6, -6, 8), (0, 0, 1), 1400, .8, '#fff6e0'); lamp((5, 5, 4), (0, 0, 1), 900, 1, '#ffe08a'); return {'H': lambda: camera((3.6, -4.4, .8), (.1, .4, 1.05), 44, 2.2), 'S': lambda: camera((3.2, -3.4, .7), (.3, 0, 1.0), 46, 2.2)}
+    world('#e8f23c', '#fff6a0', .8); lamp((-6, -6, 8), (0, 0, 1), 1400, .8, '#fff6e0'); lamp((5, 5, 4), (0, 0, 1), 900, 1, '#ffe08a'); return {'H': lambda: camera((3.6, -4.4, .8), (.1, .4, 1.05), 44, 2.2), 'W': lambda: camera((3.9, -5.2, .9), (.9, .4, 1.12), 23, 2.2), 'S': lambda: camera((3.2, -3.4, .7), (.3, 0, 1.0), 46, 2.2)}
 def zest():
     f = lambda k: (lambda x, y: (lambda r, a: (lambda seg, vein: [np.where(r > .97, c[0], np.where(r > .9, c[1], np.where((seg < .055 + .02 / (r + .05)) | (r < .05), c[2], c[3] * (.82 + .25 * vein)))) for c in k])(np.abs((a / TAU * 10) % 1 - .5) * -1 + .5, np.sin(a * 60 + r * 9) * np.sin(r * 34) * .5 + .5))(np.hypot(x - .5, y - .5) * 2, np.arctan2(y - .5, x - .5)))
     P = drawn('or', 768, 768, f(((1, 1, .98, 1), (.45, .9, .86, .48), (.02, .62, .55, .03)))); m = mat('#ff9a1a', .12, sss=.3, coat=.8); picture(m, P); rind = mat('#ff7a0a', .4, sss=.15, bump=(26, .5))

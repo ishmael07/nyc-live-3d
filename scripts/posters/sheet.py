@@ -11,6 +11,10 @@ P = {
  'starfall.W': ('#fff2c4', 1, [('STARFALL', 'mono', 190, 60, 250, 'l', 6), ('ONLY IN CINEMAS', 'osw', 46, 1990, 90, 'r', 10)]),
  'halcyon.W': ('#ffffff', 2, [('Halcyon', 'pac', 170, 1010, 170, 'm', 0), ('ISLANDS    DIRECT FROM NEW YORK', 'mont', 38, 1010, 452, 'm', 8)]),
  'flow.W': ('#ffffff', 3, [('see it move', 'syne', 210, 1024, 250, 'm', -4)]),
+ 'queens.W': ('#ffffff', 4, [('Midnight in Queens', 'dm', 190, 1024, 150, 'm', 0), ('A NEW MUSICAL', 'osw', 54, 1024, 290, 'm', 22)]),
+ 'kite.W': ('#0b4a58', 1, [('KITE AIR', 'montb', 150, 1540, 110, 'm', 4), ('anywhere from $89', 'mont', 54, 1540, 214, 'm', 0)]),
+ 'golong.W': ('#e8f23c', 1, [('GO LONG', 'anton', 220, 1420, 210, 'm', 6), ('the marathon is only the start', 'pop', 44, 1420, 366, 'm', 0)]),
+ 'paper.W': ('#ffffff', 1, [('PAPER', 'bung', 150, 380, 250, 'm', 0), ('PLANET', 'bung', 150, 1640, 250, 'm', 0)]),
  'noctis.V': ('#ffd9a0', 1, [('NOCTIS', 'corm', 128, 256, 180, 'm', 16), ('eau de parfum', 'corm', 46, 256, 268, 'm', 4)]),
  'pomo.V': ('#ffffff', 1, [('POMO', 'anton', 218, 256, 180, 'm', 4), ('THE TOMATO SODA', 'osw', 46, 256, 330, 'm', 8)]),
  'juniper.V': ('#ffffff', 1, [('Juniper', 'abril', 122, 256, 120, 'm', 0), ('BITTER LEMON. NO SUGAR.', 'osw', 34, 256, 960, 'm', 6)]),
@@ -34,30 +38,21 @@ P = {
  'larkspur.H': ('#1d1f4a', 1, [('larkspur', 'out', 104, 800, 220, 'm', -3), ('the phone that puts itself away', 'outl', 29, 800, 300, 'm', 0)]),
  'pip.H': ('#7a1640', 1, [('Pip & Crumb', 'pac', 96, 700, 96, 'm', 0)]),
  'cacao.H': ('#ffdcae', 1, [('Cacao', 'abril', 110, 800, 130, 'm', 0), ('No. 7', 'abril', 78, 800, 226, 'm', 0), ('dark, salted, slow', 'corm', 40, 800, 452, 'm', 2)]),
- 'meridian.H': ('#ffffff', 5, [('MERIDIAN ONE', 'outl', 62, 990, 84, 'r', 6), ('All electric. All yours.', 'outl', 30, 990, 140, 'r', 0)]),
- 'queens.H': ('#ffffff', 4, [('Midnight in Queens', 'dm', 104, 512, 74, 'm', 0), ('A NEW MUSICAL', 'osw', 38, 512, 466, 'm', 14)]),
  'kite.H': ('#0b4a58', 1, [('KITE AIR', 'montb', 92, 780, 96, 'm', 2), ('anywhere from $89', 'mont', 34, 780, 168, 'm', 0)]),
  'wren.H': ('#ffffff', 1, [('WREN', 'arch', 118, 830, 150, 'm', 0), ('the e-bike that folds', 'pop', 25, 840, 236, 'm', 0)]),
  'nightshift.H': ('#ffffff', 1, [('NIGHT', 'anton', 150, 790, 170, 'm', 4), ('SHIFT', 'anton', 150, 790, 330, 'm', 4), ('A NEW SERIES. EVERY SUNDAY.', 'osw', 27, 790, 446, 'm', 4)]),
  'paper.H': ('#ffffff', 1, [('PAPER', 'bung', 78, 850, 196, 'm', 0), ('PLANET', 'bung', 78, 850, 276, 'm', 0), ('FOR SMALL ASTRONAUTS', 'osw', 26, 850, 344, 'm', 5)]),
  'copper.H': ('#ffffff', 1, [('Copper', 'dm', 118, 230, 170, 'm', 0), ('& Kin', 'dm', 118, 230, 276, 'm', 0), ('denim, made slowly', 'corm', 40, 230, 372, 'm', 1)]),
- 'golong.H': ('#101820', 1, [('GO', 'anton', 128, 36, 92, 'l', 3), ('LONG', 'anton', 128, 36, 216, 'l', 3)]),
  'oka.H': ('#1a2350', 1, [('oka', 'syne', 210, 800, 190, 'm', -6), ('eyewear for tall cities', 'pop', 32, 800, 318, 'm', 0)]),
  'pizza.H': ('#fff4d8', 1, [('BIG', 'anton', 196, 770, 150, 'm', 4), ('SLICE', 'anton', 196, 770, 344, 'm', 4), ('OPEN TILL FOUR', 'osw', 36, 770, 470, 'm', 8)]),
- 'halcyon.H': ('#ffffff', 2, [('Halcyon', 'pac', 112, 450, 96, 'm', 0), ('ISLANDS', 'mont', 30, 450, 186, 'm', 22)]),
  'pomo.H': ('#ffffff', 1, [('POMO', 'anton', 178, 812, 170, 'm', 4), ('THE TOMATO SODA', 'osw', 40, 812, 292, 'm', 8)]),
  'wildtrack.H': ('#fff4dc', 1, [('WILDTRACK', 'right', 84, 740, 90, 'm', 4), ('boots for every weather', 'pop', 28, 740, 160, 'm', 0)]),
  'noctis.S': ('#ffd9a0', 1, [('NOCTIS', 'corm', 92, 256, 66, 'm', 14), ('eau de parfum', 'corm', 38, 256, 470, 'm', 4)]),
  'pomo.S': ('#ffffff', 1, [('POMO', 'anton', 136, 256, 84, 'm', 4)]),
  'terrane.S': ('#f2dcb8', 1, [('TERRANE', 'corm', 64, 256, 474, 'm', 14)]),
- 'overtone.S': ('#ffffff', 1, [('OVERTONE', 'montb', 72, 256, 452, 'm', 0)]),
- 'larkspur.S': ('#1d1f4a', 1, [('larkspur', 'out', 92, 256, 446, 'm', -3)]),
  'scoop.S': ('#ffffff', 1, [('SCOOP CITY', 'bung', 66, 256, 56, 'm', 0)]),
  'pip.S': ('#7a1640', 1, [('Pip & Crumb', 'pac', 80, 256, 76, 'm', 0)]),
- 'cacao.S': ('#ffdcae', 1, [('Cacao No. 7', 'abril', 74, 256, 66, 'm', 0), ('dark, salted, slow', 'corm', 36, 256, 474, 'm', 2)]),
  'starfall.S': ('#fff2c4', 1, [('STARFALL', 'mono', 84, 256, 400, 'm', 2), ('ONLY IN CINEMAS', 'osw', 28, 256, 474, 'm', 8)]),
- 'queens.S': ('#ffffff', 4, [('Midnight', 'dm', 92, 256, 60, 'm', 0), ('in Queens', 'dm', 60, 256, 130, 'm', 0), ('A NEW MUSICAL', 'osw', 30, 256, 484, 'm', 10)]),
- 'kite.S': ('#0b4a58', 1, [('KITE AIR', 'montb', 82, 256, 74, 'm', 2), ('anywhere from $89', 'mont', 30, 256, 466, 'm', 0)]),
  'orbitel.S': ('#ffffff', 1, [('ORBITEL', 'grot', 88, 256, 62, 'm', 0), ('signal everywhere', 'pop', 30, 256, 474, 'm', 0)]),
  'louder.S': ('#ffffff', 4, [('LOUDER', 'montb', 100, 256, 440, 'm', 0), ('THE NEW ALBUM', 'osw', 28, 256, 494, 'm', 9)]),
  'hudson.S': ('#ffffff', 3, [('hudson', 'out', 110, 256, 100, 'm', -4), ('the bank by the river', 'outl', 34, 256, 440, 'm', 0)]),
@@ -67,9 +62,6 @@ P = {
  'salt.S': ('#ffffff', 2, [('SALT', 'syne', 134, 310, 330, 'm', -2), ('swim', 'pac', 58, 410, 440, 'm', 0)]),
  'wren.S': ('#ffffff', 1, [('WREN', 'arch', 106, 256, 76, 'm', 0), ('the e-bike that folds', 'pop', 30, 256, 468, 'm', 0)]),
  'harbor.S': ('#ffffff', 2, [('The Glass Harbor', 'play', 58, 256, 56, 'm', 0), ('ON STAGE NOW', 'osw', 30, 256, 484, 'm', 10)]),
- 'zest.S': ('#ffffff', 1, [('ZEST', 'anton', 128, 256, 430, 'm', 5)]),
- 'golong.S': ('#101820', 1, [('GO LONG', 'anton', 112, 256, 76, 'm', 3)]),
- 'paper.S': ('#ffffff', 1, [('PAPER PLANET', 'bung', 52, 256, 452, 'm', 0)]),
  'bloomwell.S': ('#ffffff', 1, [('Bloomwell', 'playb', 80, 256, 448, 'm', -2)]),
 }
 NEWS = [('#ff8a1a', 'vt', ['CITY FERRY ADDS NIGHT BOATS ON THE EAST RIVER', 'SNOW BY THURSDAY, THEN SUN', 'THE BALL GETS A NEW COAT OF LIGHT', 'HAWK SEEN ON A LAMP POST AT 45 ST']), ('#ff3a2a', 'osw', ['MERIDIAN 214.60 +2.1%', 'ORBITEL 88.12 +0.4%', 'HUDSON BANK 41.07 -0.6%', 'POMO 19.85 +3.2%', 'KITE AIR 12.40 +0.9%', 'NOCTIS 130.02 +0.2%', 'COPPER & KIN 27.44 +1.7%', 'OKA 54.90 +4.0%']), ('#ffffff', 'grot', ['WELCOME TO TIMES SQUARE', 'CROSS AT THE LIGHTS', 'TICKETS FOR TONIGHT AT THE RED STEPS', 'BROADWAY IS OPEN', 'MIND THE CYCLISTS', 'LOOK UP']), ('#5ad8ff', 'vt', ['36 F  CLOUDS LATER', 'N Q R W 1 2 3 7 S  GOOD SERVICE', 'CURTAIN UP AT 7:00 AND 8:00', 'SUNSET 4:31 PM', 'HIGH TIDE AT THE BATTERY 9:12 PM', 'ICE RINK OPEN TILL MIDNIGHT'])]
@@ -92,7 +84,7 @@ def room(w, h, y0=0):
             if free[y:y + h, x:x + w].all(): free[y:y + h, x:x + w] = False; return x, y
     raise SystemExit('the sheet is full')
 for key in sorted(P, key=lambda k: order[k[-1]]):
-    col, move, T = P[key]; name, s = key.split('.'); w, h = SHAPE[s]; x, y = room(w, h, 6 if s == 'W' else 0); f = f'{IN}/{key}.png'
+    col, move, T = P[key]; name, s = key.split('.'); w, h = SHAPE[s]; x, y = room(w, h, 5 if s == 'W' else 0); f = f'{IN}/{key}.png'
     if not os.path.exists(f): print('missing', key, file=sys.stderr); f = None
     im = grade(Image.open(f).convert('RGB').resize((w * C, h * C), Image.LANCZOS)) if f else Image.new('RGB', (w * C, h * C), '#345'); m = Image.new('L', (w * C * 2, h * C * 2), 0); g = ImageDraw.Draw(m)
     for t in T:
