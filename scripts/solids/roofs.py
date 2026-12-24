@@ -20,7 +20,7 @@ def axis(g):                               # main wall direction, 0..90 degrees,
     e = np.concatenate(e); l = np.hypot(e[:, 0], e[:, 1]); a = np.arctan2(e[:, 1], e[:, 0]) * 4; return math.atan2((np.sin(a) * l * l).sum(), (np.cos(a) * l * l).sum()) / 4
 def polys(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and p.area > .5] if not g.is_empty else []
 def inside(g, nx, ny, x0, y0, c=C):        # raster mask of a polygon in the turned frame
-    X, Y = np.meshgrid(x0 + (np.arange(nx) + .5) * c, y0 + (np.arange(ny) + .5) * c); return shapely.contains_xy(g, X, Y)
+    X, Y = np.meshgrid(x0 + (np.arange(nx) + .5) * c, y0 + (np.arange(ny) + .5) * c); shapely.prepare(g); return shapely.contains_xy(g, X, Y)
 def dejog(c, t):                           # rectilinear ring as alternating x / y lines: take out the shortest step until every edge is t or longer
     c = np.asarray(c)[:-1]; n = len(c); v = [(c[k][1] if abs(c[k][1] - c[(k + 1) % n][1]) < 1e-6 else c[k][0]) for k in range(n)]; first_h = abs(c[0][1] - c[1][1]) < 1e-6
     while len(v) > 4:
@@ -33,12 +33,13 @@ def dejog(c, t):                           # rectilinear ring as alternating x /
     n = len(v); h = [first_h ^ bool(k & 1) for k in range(n)]
     return [((v[(k - 1) % n], v[k]) if h[k] else (v[k], v[(k - 1) % n])) for k in range(n)]
 def outline(m, x0, y0, tol=.55, t=1.25):   # mask -> clean polygon; the frame is turned to the walls, so steps are axis aligned
-    r = []
-    for j in range(m.shape[0]):
-        d = np.diff(np.concatenate([[0], m[j].astype(np.int8), [0]])); a, b = np.where(d == 1)[0], np.where(d == -1)[0]
-        for u, v in zip(a, b): r.append(shapely.box(x0 + u * C, y0 + j * C, x0 + v * C, y0 + (j + 1) * C))
+    r = []; open_ = {}                     # runs of cells, those that repeat in the next row in one box
+    for j, row in enumerate(np.pad(m, ((0, 1), (1, 1))).astype(np.int8)):
+        d = np.diff(row); now = set(zip(np.flatnonzero(d == 1).tolist(), np.flatnonzero(d == -1).tolist()))
+        for k in [k for k in open_ if k not in now]: r.append((k[0], open_.pop(k), k[1], j))
+        for k in now: open_.setdefault(k, j)
     if not r: return Polygon()
-    raw = shapely.union_all(r, grid_size=.01); g = raw.buffer(.45, join_style='mitre').buffer(-.9, join_style='mitre').buffer(.45, join_style='mitre'); g = shapely.set_precision(g, .01).simplify(.005); out = []
+    r = np.array(r) * C + (x0, y0, x0, y0); raw = shapely.union_all(shapely.box(*r.T), grid_size=.01); g = raw.buffer(.45, join_style='mitre').buffer(-.9, join_style='mitre').buffer(.45, join_style='mitre'); g = shapely.set_precision(g, .01).simplify(.005); out = []
     for p in polys(g):
         if p.area < 4: continue
         try: q = shapely.make_valid(Polygon(dejog(p.exterior.coords, t), [dejog(i.coords, t) for i in p.interiors if Polygon(i).area > 4]))
@@ -255,8 +256,8 @@ def hug(p, outer, d=.9):                   # grow the tier to the outer edge whe
 def surface(m, u, v, parapet=False, objects=False):
     z = np.full(len(u), m['levels'][0][0], float)
     for q, (h, g) in enumerate(m['levels']):
-        i = shapely.contains_xy(g, u, v) if q else np.ones(len(u), bool); z[i] = h
-        if parapet and m['parapet'][q] > .25: j = i & ~shapely.contains_xy(g.buffer(-.35, join_style='mitre'), u, v); z[j] = h + m['parapet'][q]
+        shapely.prepare(g); i = shapely.contains_xy(g, u, v) if q else np.ones(len(u), bool); z[i] = h
+        if parapet and m['parapet'][q] > .25: rim = g.buffer(-.35, join_style='mitre'); shapely.prepare(rim); j = i & ~shapely.contains_xy(rim, u, v); z[j] = h + m['parapet'][q]
     for p in m['pitched']: i = shapely.contains_xy(p['g'], u, v); z[i] = np.maximum(z[i], np.maximum(p['lo'], np.min([a[0] * u[i] + a[1] * v[i] + a[2] for a in p['planes']], 0)))
     if objects:
         for o in m['objects']:
@@ -314,8 +315,8 @@ class Grid:
 # ------------------------------------------------------------------ one building, one tile
 def err(z, t): r = np.abs(z - t); return [round(float(v), 3) for v in (np.median(r), (r < .5).mean(), (r < 1).mean())]
 def ring_list(g): return [[np.round(np.array(i.coords)[:-1], 2).tolist() for i in [p.exterior, *(h for h in p.interiors if Polygon(h).area > 3)]] for p in polys(g) if p.area > 2]
-def solve(R, P, city):
-    g = shapely.make_valid(Polygon(R[0], R[1:])); bb = g.buffer(8).bounds; near = P.get(bb); gr = near[near[:, 3] == 2]
+def solve(R, P, city, grid=0):
+    g = shapely.make_valid(Polygon(R[0], R[1:])); g = shapely.make_valid(shapely.set_precision(g, grid)) if grid else g; bb = g.buffer(8).bounds; near = P.get(bb); gr = near[near[:, 3] == 2]; shapely.prepare(g); out = near[near[:, 2] < (np.median(gr[:, 2]) if len(gr) else city) + 12, :3]; out = out[~shapely.contains_xy(g, out[:, 0], out[:, 1])]
     # the ground in front of every outer wall: the caller knows which wall stands on the street
     c = R[0]; d = np.roll(c, -1, 0) - c; L = np.hypot(d[:, 0], d[:, 1]); front = []; steps = {}
     for k in range(len(c)):
@@ -323,12 +324,12 @@ def solve(R, P, city):
         u = d[k] / L[k]; q = gr[:, :2] - c[k]; s = q @ u; w = q @ np.array([u[1], -u[0]]); m = (s > 0) & (s < L[k]) & (w > .4) & (w < 6); front.append(round(float(np.median(gr[m, 2])), 2) if m.sum() > 7 else None)
         # steps in front of the door: how high the ground is in the first 2 m before the wall, one number (dm above the sidewalk) per half metre of wall, -99 without points
         if front[-1] is None or L[k] > 60: continue
-        q = near[:, :3] - (*c[k], front[-1]); s = q[:, :2] @ u; w = q[:, :2] @ np.array([u[1], -u[0]]); m = (s > 0) & (s < L[k]) & (w > .35) & (w < 2.1) & (q[:, 2] > -2.5) & (q[:, 2] < 3.6); j = (s[m] * 2).astype(int); z = q[m, 2]; steps[k] = [round(float(np.percentile(z[j == e], 65)) * 10) if (j == e).sum() > 2 else -99 for e in range(int(L[k] * 2) + 1)]
+        q = out - (*c[k], front[-1]); s = q[:, :2] @ u; w = q[:, :2] @ np.array([u[1], -u[0]]); m = (s > 0) & (s < L[k]) & (w > .35) & (w < 2.1) & (q[:, 2] > -2.5) & (q[:, 2] < 3.6); j = (s[m] * 2).astype(int); z = q[m, 2]; steps[k] = [round(float(np.percentile(z[j == e], 65)) * 10) if (j == e).sum() > 2 else -99 for e in range(int(L[k] * 2) + 1)]
     gz = float(np.percentile(gr[:, 2], 20)) if len(gr) > 5 else city; q = near[(near[:, 0] > g.bounds[0] - 1) & (near[:, 0] < g.bounds[2] + 1) & (near[:, 1] > g.bounds[1] - 1) & (near[:, 1] < g.bounds[3] + 1)]
     if len(q) < 30: return None
     m = model(g, q, gz)
     if m is None: return None
-    e = q[(q[:, 4] <= 1) & (q[:, 5] <= 1) & shapely.contains_xy(g.buffer(-.15), q[:, 0], q[:, 1])]
+    rim = g.buffer(-.15); shapely.prepare(rim); shapely.prepare(g); e = q[(q[:, 4] <= 1) & (q[:, 5] <= 1) & shapely.contains_xy(rim, q[:, 0], q[:, 1])]
     if len(e) < 25: return None
     k = np.floor((e[:, 1] - e[:, 1].min()) / .5).astype(int) * 100000 + np.floor((e[:, 0] - e[:, 0].min()) / .5).astype(int); o = np.lexsort((e[:, 2], k)); e = e[o[np.r_[np.diff(k[o]) > 0, True]]]        # highest unsplit return per half metre
     ca, sa = math.cos(-m['ang']), math.sin(-m['ang']); x, y = e[:, 0] - m['c'][0], e[:, 1] - m['c'][1]; top = surface(m, x * ca - y * sa, x * sa + y * ca, True, True)
@@ -336,7 +337,7 @@ def solve(R, P, city):
     hi = q[(q[:, 3] != 7) & shapely.contains_xy(g, q[:, 0], q[:, 1])]; mast = None
     if len(hi) and m['levels'][-1][0] - gz > 25:
         x, y = hi[:, 0] - m['c'][0], hi[:, 1] - m['c'][1]; o = hi[:, 2] - surface(m, x * ca - y * sa, x * sa + y * ca, True, True)
-        if (o > 5).sum() > 2: k = np.flatnonzero(o > 5); a = k[hi[k, 2].argmax()]; r = np.hypot(hi[k, 0] - hi[a, 0], hi[k, 1] - hi[a, 1]) < 2; mast = [round(float(v), 2) for v in (np.median(hi[k[r], 0]), np.median(hi[k[r], 1]), hi[a, 2])] + [int(r.sum())]
+        if (o > 5).sum() > 2: k = np.flatnonzero(o > 5); a = k[hi[k, 2].argmax()]; r = np.hypot(hi[k, 0] - hi[a, 0], hi[k, 1] - hi[a, 1]) < 2; mast = [round(float(v), 2) for v in (np.median(hi[k[r], 0]), np.median(hi[k[r], 1]), hi[a, 2])] + [int(r.sum())]; t = hi[a, 2] - m['levels'][-1][0]; mast.append(round(len(set(((hi[a, 2] - hi[k[r], 2]) // 1.5).tolist())) / max(1, math.ceil(t / 1.5)), 2))      # share of its height with returns
     return dict(mast=mast, ang=m['ang'], c=m['c'], ground=gz, front=front, steps=steps, levels=[(round(float(h), 2), round(m['parapet'][i], 2), ring_list(p) if i else []) for i, (h, p) in enumerate(m['levels'])],
         pitched=[dict(box=[round(v, 2) for v in p['g'].bounds], eave=round(p['lo'], 2), planes=[[float(v) for v in t] for t in p['planes']]) for p in m['pitched']], objects=[{k: (v if isinstance(v, str) else round(float(v), 2)) for k, v in o.items()} for o in m['objects']], err=err(e[:, 2], top), n=len(e), cover=round(m['cover'], 2), veg=round(m['veg'], 2), area=round(m['area'], 1))
 def tile(F, tx, ty, depth, T):
@@ -348,10 +349,10 @@ def tile(F, tx, ty, depth, T):
     for i in I:
         if b['area'][i] < 14: continue
         key = (int(b['bin'][i]), round(float(b['cx'][i]) * 10), round(float(b['cy'][i]) * 10))
-        try: m = solve(F.rings(i), G, float(b['gz'][i]))
-        except Exception as e:
-            m = None; bad += 1
-            if bad < 4: log('   no model for', key, type(e).__name__, str(e)[:80])
+        for grid in (0, .02, .1):                  # geometry that trips over itself usually works on a coarser grid
+            try: m = solve(F.rings(i), G, float(b['gz'][i]), grid); break
+            except Exception as e: m = None; why = f'{type(e).__name__} {str(e)[:80]}'
+        else: bad += 1; bad < 4 and log('   no model for', key, why)
         if m: out[key] = m
     log(f'{tx},{ty}: {len(out)} of {len(I)} buildings, {n / 1e6:.1f} M points, read {t2 - t1:.0f} s, model {time.time() - t2:.0f} s, {bad} failed'); return out
 def main(a):
