@@ -74,7 +74,7 @@ export function layout(b) {
   const slim = (c, w) => min(w, C.nb > 1 ? C.sp - 0.28 : 99, C.U > 1 && (c.i === 0 || c.i === c.nb - 1) ? 2 * C.first - 0.3 : 99, 2 * min(c.x, L - c.x) - 0.24);
   const covers = (f0) => { const r = R(); let q = r < 0.34 ? 1 : r < 0.6 ? 2 : r < 0.72 ? 3 : 0; if (f0 && q === 0 && R() < 0.6) q = 1; return q * FLAG.cover; };
   function window(c, f, y, w, h, arch) {
-    const kind = A.rhythm && w < 2.1 ? (w > 1.3 ? 6 : 0) : side && A.sash > 4 ? 0 : A.sash, fl = kind + covers(f === 0) + (R() < 0.35 && !A.rhythm && f > 0 && A.sash < 4 ? FLAG.screen : 0), in1 = fe && fe.some(([a, z]) => c.x > a && c.x < z), hr = arch ? w / 2 : 0; h -= hr;
+    const kind = A.rhythm && w < 2.1 ? (w > 1.3 ? 6 : 0) : side && A.sash > 4 ? 0 : A.sash || 0, fl = kind + covers(f === 0) + (R() < 0.35 && !A.rhythm && f > 0 && A.sash < 4 ? FLAG.screen : 0), in1 = fe && fe.some(([a, z]) => c.x > a && c.x < z), hr = arch ? w / 2 : 0; h -= hr;
     out.holes.push([c.x - w / 2, y, c.x + w / 2, y + h + hr]); put('win' + kind, c.x, y, 0, w, h, W.reveal, 'sash', fl); if (arch) put('arch', c.x, y + h, 0, w, w / 2, W.reveal, 'sash', fl | FLAG.arch);
     if (S) put('slab', c.x, y - S.h, 0, w + 2 * S.ext * (side ? 0.5 : 1), S.h, side ? 0.04 : S.out, 'trim');
     if (T && !side) { if (arch) put('voussoir', c.x, y + h, 0, w, w / 2, 0.06, 'trim'); else put(T.kind, c.x, y + h, 0, T.kind === 'jack' ? w : w + 2 * (T.ext ?? 0.15), T.h, T.out, 'trim'); }

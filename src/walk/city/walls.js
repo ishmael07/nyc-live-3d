@@ -21,7 +21,7 @@ export const FAR = { side: 1, blank: 2, ground: 4, fire: 32, curtain: 64, keep: 
 const cm = (q) => { q = round(q * 100); return q < 0 ? 0 : q > 65535 ? 65535 : q; };
 /** Far mesh: 28 bytes a corner, place in 2 cm steps from the chunk's corner. */
 export class FarMesh {
-  constructor() { this.pos = new Buf(Int16Array, 65536, 'fp'); this.nor = new Buf(Int8Array, 65536, 'fn'); this.uv = new Buf(Uint16Array, 32768, 'fu'); this.bld = new Buf(Uint16Array, 32768, 'fb'); this.win = new Buf(Uint16Array, 65536, 'fw'); this.idx = new Buf(Uint32Array, 98304, 'fi'); this.sets = [this.idx, new Buf(Uint32Array, 32768, 'fj'), new Buf(Uint32Array, 32768, 'fk')]; this.n = 0; }
+  constructor(low = false) { this.low = low; this.pos = new Buf(Int16Array, 65536, 'fp'); this.nor = new Buf(Int8Array, 65536, 'fn'); this.uv = new Buf(Uint16Array, 32768, 'fu'); this.bld = new Buf(Uint16Array, 32768, 'fb'); this.win = new Buf(Uint16Array, 65536, 'fw'); this.idx = new Buf(Uint32Array, 98304, 'fi'); this.sets = [this.idx, new Buf(Uint32Array, 32768, 'fj'), new Buf(Uint32Array, 32768, 'fk')]; this.n = 0; }
   /** 0 what is always drawn, 1 small things for the neighbourhood, 2 what only shows from above the roofs. */
   use(k) { this.idx = this.sets[k]; }
   order() { const T = this.n < 65536 ? Uint16Array : Uint32Array, S = this.sets.map((b) => b.done(T)), idx = new T(S[0].length + S[1].length + S[2].length); idx.set(S[0]); idx.set(S[1], S[0].length); idx.set(S[2], S[0].length + S[1].length); return { idx, parts: [S[0].length, S[0].length + S[1].length, idx.length] }; }
