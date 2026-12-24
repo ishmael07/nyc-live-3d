@@ -1,4 +1,5 @@
 // Newspaper boxes at the corners, and the lit posters in bus shelters and kiosks. Every paper and every advertisement is made up.
+import { tag } from './tags.js';
 import * as THREE from 'three';
 import { Kit, GLOW } from './kit.js';
 import { shade } from './shade.js';
@@ -25,7 +26,7 @@ function drawFronts(W) {
     g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const L = name.split(' '); if (L.length > 1 && i !== 4) { const n = L.length, z = n > 2 ? 40 : 54; L.forEach((t, k) => { g.font = `${font === SERIF ? 700 : 900} ${t.length < 4 ? z * 0.62 : z}px ${font}`; g.fillText(t, 128, 196 + k * z * 0.92, 222); }); } else { g.font = `900 ${i === 4 ? 46 : 76}px ${font}`; g.fillText(name, 128, 222, 226); } g.font = `600 19px ${SANS}`; g.fillText(sub, 128, 322, 220);
     // stickers, pens, scratches, the dirt that splashes up
     for (let k = 0; k < 3 + R() * 3; k++) { g.save(); g.translate(30 + R() * 196, 170 + R() * 190); g.rotate((R() - 0.5) * 0.9); const w = 18 + R() * 32, h = 14 + R() * 24; g.fillStyle = ['#efece4', '#1d1d1f', '#d8432f', '#f0c52a', '#3f8fc4', '#e9e6dd'][floor(R() * 6)]; g.globalAlpha = 0.92; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = R() < 0.5 ? '#333' : '#fff'; g.globalAlpha = 0.7; g.fillRect(-w * 0.35, -h * 0.2, w * 0.7, h * 0.16); g.fillRect(-w * 0.35, h * 0.1, w * 0.45, h * 0.1); g.restore(); }
-    g.lineCap = g.lineJoin = 'round'; for (let k = 0; k < 2; k++) { let x = 24 + R() * 110, y = 200 + R() * 130; g.strokeStyle = ['rgba(20,20,24,.85)', 'rgba(235,235,232,.85)', 'rgba(150,30,60,.8)'][floor(R() * 3)]; g.lineWidth = 3 + R() * 2.5; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += 9 + R() * 14; g.quadraticCurveTo(x - 14 + R() * 10, y - 34 + R() * 60, x, y - 12 + R() * 24); } g.stroke(); }
+    for (let k = 0; k < 2; k++) tag(g, 22 + R() * 80, 236 + R() * 110, 24 + R() * 22, R, { color: ['rgba(20,20,24,.85)', 'rgba(235,235,232,.85)', 'rgba(140,40,45,.8)'][floor(R() * 3)], pen: 2.6 + R() * 2.2 });
     g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; for (let k = 0; k < 26; k++) { const x = R() * 256, y = 150 + R() * 230; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 40, y + (R() - 0.5) * 18); g.stroke(); } const d = g.createLinearGradient(0, 250, 0, 384); d.addColorStop(0, 'rgba(48,42,34,0)'); d.addColorStop(1, 'rgba(48,42,34,.55)'); g.fillStyle = d; g.fillRect(0, 250, 256, 134); g.restore();
   });
   return c;

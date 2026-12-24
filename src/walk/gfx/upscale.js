@@ -45,7 +45,9 @@ void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),iv
   ctr/=bw; var=sqrt(abs(var/bw-ctr*ctr)); up.rgb=clamp(up.rgb/up.w,lo-.06,hi3+.06); up.w/=3.;
   float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*10.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
   leaf=max(leaf,texture2D(tH,clamp(pv,0.,1.)).a*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf; // twigs flicker between themselves and the sky behind: one frame knows little, so the past counts for more
-  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?.65*(1.-m.w):.25*leaf; h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7)));
-  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),leaf); }`;
+  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?.65*(1.-m.w):.25*leaf;
+  if(len<.02&&leaf<.01){ vec2 e=1.5/uOut; float z=min(min(texture2D(tH,pv+vec2(e.x,0.)).a,texture2D(tH,pv-vec2(e.x,0.)).a),min(min(texture2D(tH,pv+vec2(0.,e.y)).a,texture2D(tH,pv-vec2(0.,e.y)).a),texture2D(tH,pv).a)); if(z<-.01) still=0.; } // somebody stood here a moment ago (marked below): do not hold on to him
+  h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7)));
+  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),leaf>.01?leaf:len>.25?-1.:0.); }`;
 /** Evenly spread numbers for the little shifts. */
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
