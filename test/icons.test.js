@@ -45,3 +45,10 @@ test('elevated lines: built near the walker, posts where they were, the map unto
   const G = sort(lines.now); let n = 0, hidden = 0; for (const l of G.posts.values()) n += l.length; assert.equal(n, data.columns.length / 2); for (let i = 0; i < n; i++) if (posts.instanceMatrix.array[i * 16] === 0) { hidden++; assert.ok(Math.hypot(data.columns[i * 2] - s.x, data.columns[i * 2 + 1] - s.y) < 250 + 91); } assert.ok(hidden > 20, `${hidden} posts replaced`);
   for (let i = 0; i < 5; i++) st.update({ zoom: 15, dt: 0.016 }); assert.equal(deck.geometry, before[0]); assert.equal(deck.geometry.index.count, before[1]); assert.equal(plat.geometry.index, before[2]); assert.equal(roof.geometry.index, before[3]); assert.deepEqual(posts.instanceMatrix.array, before[4]); assert.equal(sum(), 6); assert.equal(plat.geometry.drawRange.count, Infinity);
 });
+test('the layer: far version first, near one when close, the old shape cut only while a model stands there', async () => {
+  const { createIcons } = await import('../src/walk/icons/index.js'), { RINGS } = await import('../src/walk/gfx/cut.js'), { carver } = await import('../src/walk/icons/kit.js'), hall = all.find((m) => m.key === 'hall'), key = `icon:${hall.bin}`, I = createIcons({ quality: 'high', solids: null, streets: null }), [x, y] = hall.at;
+  const go = async (x, y, n) => { for (let i = 0; i < n; i++) { I.update(x, y); await new Promise((r) => setTimeout(r)); } }, me = () => I.on.find((q) => q.bin === hall.bin);
+  assert.equal(RINGS.has(key), false); await go(x + 420, y, 400); assert.equal(me()?.lod, 1); assert.ok(RINGS.has(key));
+  await go(x + 20, y - 40, 900); assert.equal(me()?.lod, 0); assert.ok(me().tris > 20000); assert.equal(carver.done.size, 0, 'carvings are not kept'); assert.equal(I.group.children.filter((m) => m.visible && m.name.startsWith(`icon ${hall.name}`)).length, 1);
+  await go(x + 9000, y, 3); assert.equal(me(), undefined); assert.equal(RINGS.has(key), false); I.dispose(); assert.equal([...RINGS.keys()].filter((k) => String(k).startsWith('icon:')).length, 0);
+});
