@@ -1,6 +1,7 @@
 // What people take along: dogs on a leash, pushchairs. Both are walked by the pedestrians of walkers.js (w.with) and drawn as instances.
 import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
+import { createGear } from './gear.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** A dog of 60 cm, x forward, standing on the ground. uv.x tells the shader what a point belongs to: 0 body, 1 head, 2 tail, 4 .. 7 legs (uv.y = height of the joint they swing on). */
@@ -32,8 +33,9 @@ export function createCompany({ low, height }) {
   const many = (g, m, cast) => { const o = new THREE.InstancedMesh(g, m, MAX); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, C.set(0xffffff)); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.visible = false; group.add(o); return o; };
   const G = dog(low), gait = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); G.setAttribute('gait', gait); const dogs = many(G, kitMaterial({ extra, side: THREE.DoubleSide }), true), dark = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dark.onBeforeCompile = extra; dogs.customDepthMaterial = dark; dogs.userData.reactive = true;
   const chairs = many(pushchair(low), kitMaterial(), true), leash = many(new THREE.CylinderGeometry(0.0045, 0.0045, 1, 4, 1).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x14100e, roughness: 0.8 }), false);
+  const gear = createGear({ low }); group.add(gear.group);
   return {
-    group, MAX, begin(dt) { nd = np = 0; time += dt; },
+    group, gear, MAX, begin(dt) { nd = np = 0; time += dt; },
     /** The thing itself keeps up with its owner; it has a place of its own, so that others walk around it. */
     move(p, dt) {
       const w = p.with, c = Math.cos(p.heading), s = Math.sin(p.heading); if (w.kind === 'chair') { w.x = p.x + c * 0.8; w.y = p.y + s * 0.8; w.heading = p.heading; w.speed = p.speed; w.z = height(w.x, w.y); return; }
@@ -45,7 +47,7 @@ export function createCompany({ low, height }) {
       if (nd >= MAX) return; const k = w.size; M.makeRotationZ(w.heading).scale(S.set(k, k * w.fat, k)).setPosition(w.x, w.y, w.z); dogs.setMatrixAt(nd, M); dogs.setColorAt(nd, C.set(COATS[Math.floor(p.r * 131) % COATS.length])); gait.setXYZ(nd, w.ph, Math.min(0.62, w.speed * 0.42), time + p.r * 50);
       const c = Math.cos(w.heading), s = Math.sin(w.heading), h = Math.cos(p.heading), g = Math.sin(p.heading), ax = w.x + c * 0.26 * k, ay = w.y + s * 0.26 * k, az = w.z + 0.47 * k, bx = p.x + h * 0.27 + g * 0.24, by = p.y + g * 0.27 - h * 0.24, bz = p.z + 0.93 * p.h; Z.set(bx - ax, by - ay, bz - az); const l = Z.length() || 1; Z.divideScalar(l); X.crossVectors(UP, Z); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Y.crossVectors(Z, X); M.makeBasis(X, Y, Z.multiplyScalar(l)).setPosition((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); leash.setMatrixAt(nd, M); leash.setColorAt(nd++, C.set(0xffffff));
     },
-    end() { for (const [o, n] of [[dogs, nd], [leash, nd], [chairs, np]]) { o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; } } if (nd) gait.needsUpdate = true; },
+    end() { for (const [o, n] of [[dogs, nd], [leash, nd], [chairs, np]]) { o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; } } if (nd) gait.needsUpdate = true; gear.draw(); },
   };
 }
 /** Something to take along for a person r (0..1). */
