@@ -8,7 +8,7 @@ import { plan, rules, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './wall
 import { roofs } from './roofs.js';
 import { SMALL, ends } from './cottage.js';
 import { settle, neat, trade, hourOf, festive } from './tenants.js';
-import { known } from './names.js';
+import { known, clock } from './names.js';
 import { chunkAt } from '../tile.js';
 export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
@@ -46,7 +46,7 @@ const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 
 /** What the registers say about the shops of a house and the sidewalk before it goes into its record, once. */
 function meet(b, q) { if (!q) return; b.asked = true; b.quarter = q.quarter; b.grand = q.grand; b.kerb = q.depth; if (!q.fronts) return; b.tenants = { names: q.names, vacant: q.vacant }; b.shops = q.fronts; b.flags = (b.flags | 1) & ~16; b.names = q.names.map((n) => n.text); }
 /** list: records that belong to this chunk, each with ox, oy = where the chunk's corner lies in the record's own metres. opt: { near, low, X, Y world place of the chunk's corner } */
-export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night, now = new Date() } = {}) {
+export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night = clock.night, now = new Date() } = {}) {
   const [ci, cj] = chunkAt(X + 1, Y + 1), who = known(ci, cj), feast = near && festive(now), month = now.getMonth(), winter = month > 9 || month < 4;
   const houses = [], icons = [], keep = []; for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; if (who && !b.asked) meet(b, who(b)); const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.festive = feast; h.winter = winter; h.row = houses.length; h.world = world; houses.push(h); }
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons, keep }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }

@@ -16,7 +16,7 @@ import { QUARTERS, KIND_ID } from '../src/walk/city/trades.js';
 import { sumOf, writeNames } from '../src/walk/city/names.js';
 import { sign, kindOf, same, key, person, byWords, ADULT, INSIDE, RARE } from './shops/trade.mjs';
 
-const HERE = new URL('../', import.meta.url).pathname, FROM = process.argv.slice(2).length ? process.argv.slice(2) : [`${HERE}.cache/nyc`], OUT = `${HERE}public/data/walk/shops.pmtiles`, { max, min, round, floor, hypot } = Math, t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(4), ...a);
+const HERE = new URL('../', import.meta.url).pathname, FROM = process.argv.slice(2).length ? process.argv.slice(2) : [`${HERE}.cache/nyc`], OUT = process.env.OUT || `${HERE}public/data/walk/shops.pmtiles`, { max, min, round, floor, hypot } = Math, t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(4), ...a);
 const open = (f) => { const fd = fs.openSync(`${HERE}public/data/map/${f}`); return new PMTiles({ getKey: () => f, getBytes: async (o, l) => { const b = Buffer.alloc(l), n = fs.readSync(fd, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + n) }; } }, undefined, async (b, c) => { if (c < 2) return b; const u = zlib.gunzipSync(Buffer.from(b)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); }); };
 const path = (f) => FROM.map((d) => `${d}/${f}`).find((p) => fs.existsSync(p)); async function* rows(f) { const p = path(`${f}.jsonl.gz`); if (!p) throw new Error(`${f}.jsonl.gz is not in ${FROM}`); for await (const l of readline.createInterface({ input: fs.createReadStream(p).pipe(zlib.createGunzip()) })) if (l) yield JSON.parse(l); }
 
