@@ -1,13 +1,13 @@
 // The view from behind the player's shoulder. The lens keeps out of everything that stands in the city, and moves softly while it does:
-// walls pull it in (feelers left and right of the line of sight notice a corner before it gets there), it slides sideways past posts, trees and columns,
-// rises over the roofs of cars and looks down at the player from there, and dips under hanging signs and scaffolds.
+// it looks over the shoulder with the freer view, walls pull it in (feelers left and right of the line of sight notice a corner before it gets there),
+// it slides sideways past posts, trees, columns and bins, stays in front of a parked car or, where there is no room, looks just over its roof, and dips under hanging signs and scaffolds.
 import { CS } from './tile.js';
 import { cross } from './icons/slice.js';
 import { plan } from './sheds.js';
 
 const { min, max, abs, hypot, cos, sin, sign } = Math, clamp = (x, a, b) => max(a, min(b, x)), soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const LOW = 2.1; // what is lower than this is looked over; higher things are walls
-const LENS = 0.22, OVER = 0.95, AIM = 1.25, RISE = 1.4, SLIDE = 1.15, FAN = [[0, 1], [0.06, 1], [-0.06, 1], [0.16, 0.8], [-0.16, 0.8], [0.32, 0.45], [-0.32, 0.45], [0.62, 0.2], [-0.62, 0.2]]; // m: room round the lens; above a roof; height of the player that should stay in sight; the most it rises and slides. Feelers: angle, weight
+const LENS = 0.22, SHOULDER = 0.55, OVER = 0.95, ROOF = 0.45, NEAR = 2.1, AIM = 1.25, RISE = 1.4, SLIDE = 1.15, FAN = [[0, 1], [0.06, 1], [-0.06, 1], [0.16, 0.8], [-0.16, 0.8], [0.32, 0.45], [-0.32, 0.45], [0.62, 0.2], [-0.62, 0.2]]; // m: room round the lens; beside the player; above the roof of a passing and of a parked car; how far back it stands over a roof; height of the player that should stay in sight; the most it rises and slides. Feelers: angle, weight
 
 /** Where the line a -> b enters and leaves a turned box (grown by e): writes o[0], o[1] in 0..1 and returns true when it crosses it. */
 function through(b, e, ax, ay, bx, by, o) {
@@ -21,30 +21,36 @@ const beside = (b, x, y) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y =
 function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
 
 export function createEye() {
-  const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
-  const reset = (v = 1.6) => { d[0] = v; side[0] = 0.5; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
+  const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null, hand = 0, held = 0, wish = 0, px0 = null, py0 = 0, pace = 0; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
+  const reset = (v = 1.6) => { d[0] = v; hand = 0; px0 = null; pace = 0; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
   return {
     R, reset,
     /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance). world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
     update(dt, world, o) {
       const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = world.things?.(o.x, o.y, o.D) || none, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = world.clear(ax, ay, bx, by, o.z + o.h); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
-      // the shoulder: beside the player, nearer to him where a wall is close
-      const room = max(0, wall(o.x, o.y, o.x + s * 0.9, o.y - c * 0.9) * 0.9 - 0.24); ease(side, min(d[0] < 1.5 ? 0.28 : 0.55, room), 0.22, dt); if (side[0] > room) side[0] = room; const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
-      const Z = min(o.z + o.h + 0.16 * (1 - side[0] / 0.55) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
+      // the shoulder with the freer view: it changes over only when the other one has been clearly better for a moment. Nearer to the player where a wall is close
+      if (px0 != null && dt > 0) { const v = hypot(o.x - px0, o.y - py0) / dt; if (v < 12) pace += (v - pace) * min(1, dt * 6); } px0 = o.x; py0 = o.y;
+      const room = (h) => max(0, wall(o.x, o.y, o.x + s * h * 0.9, o.y - c * h * 0.9) * 0.9 - 0.24), rr = room(1), rl = room(-1), back = o.D * cp, load = (h, r) => {
+        const x = o.x + s * h * SHOULDER, y = o.y - c * h * SHOULDER, lx = x - c * back, ly = y - s * back; let k = 1.4 * (1 - min(1, r / 0.6)) + 1.2 * (1 - wall(x, y, lx, ly));
+        for (const b of boxes) if (!b.plate && b.top - ground > 0.9 && b.top - ground <= LOW) { k += 0.7 * max(0, 1 - beside(b, x - c * back * 0.5, y - s * back * 0.5) / 1.3) + 0.5 * max(0, 1 - beside(b, lx, ly) / 1.3); if (through(b, 0.2, x, y, lx, ly, cut)) k += 0.5; } return k; };
+      const kr = load(1, rr), kl = load(-1, rl); if (!hand) { hand = kl + 0.2 < kr ? -1 : 1; side[0] = hand * min(0.5, hand > 0 ? rr : rl); side[1] = 0; held = 0; } held += dt; wish = pace < 3.2 && (hand > 0 ? kl + 0.35 < kr : kr + 0.2 < kl) ? wish + dt : 0; if (wish > 0.3 && held > 1.6) { hand = -hand; held = wish = 0; }
+      ease(side, clamp(hand * (d[0] < 1.5 ? 0.28 : SHOULDER), -rl, rr), held < 1.2 ? 0.45 : 0.22, dt); side[0] = clamp(side[0], -rl, rr); const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
+      const Z = min(o.z + o.h + 0.16 * (1 - min(1, abs(side[0]) / SHOULDER)) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
       // walls: the feelers in the middle are the lens itself, the others only warn
       const L = o.D * cp + LENS; let hard = o.D, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), f = max(0, (wall(X, Y, X + bx * L, Y + by * L) * L - LENS) / max(cp, 0.2)); if (k === 1) hard = min(hard, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
-      let near = 1; for (const b of boxes) if (!b.plate && b.top - ground <= LOW && b.top - ground > 1.2) near = min(near, 0.84 + 0.16 * soft(0, 1, beside(b, X - c * o.D * cp, Y - s * o.D * cp))); // over a car it comes a little closer, so that less of the roof is in the picture
-      goal = min(goal, hard, o.D * near);
+      const walls = min(goal, hard); for (const b of boxes) { const h = b.top - ground; if (b.plate || h > LOW || h < 0.9) continue; // a parked car behind: in front of it where there is room for the lens, otherwise close over its roof; for a runner things go by too fast for that
+        if (abs(b.v || 0) > 1 || pace > 3.2) { goal = min(goal, o.D * (0.84 + 0.16 * soft(0, 1, beside(b, X - c * back, Y - s * back)))); continue; } if (!through(b, LENS + 0.12, X, Y, X - c * L, Y - s * L, cut)) continue; const f = (cut[0] * L) / max(cp, 0.2); goal = min(goal, f > 1.5 ? f : NEAR); }
+      goal = min(goal, hard);
       let hurry = false; for (let k = 0; k < posts.length; k += 4) { // a post that sweeps right through the lens, with no room to slide: let it pass in front, or step in front of it
-        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const gap = abs(px * s - py * c - slip[0]) - r; if (gap > 0.3) continue;
-        const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < min(hard, o.D * 1.25) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, hard) - goal) * (1 - soft(0.08, 0.3, gap)); hurry = true;
+        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const gap = abs(px * s - py * c - slip[0]) - r; if (gap > 0.5) continue;
+        const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < min(hard, o.D * 1.25) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, hard) - goal) * (1 - soft(0.1, 0.5, gap)); hurry = true;
       }
-      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, goal < d[0] || hurry ? 0.14 : 0.55, dt); else d[1] = 0; if (d[0] > hard) { d[0] = hard; d[1] = 0; } d[0] = max(0.06, d[0]);
+      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, hurry || (goal < d[0] && walls < d[0]) ? 0.14 : goal < d[0] ? 0.32 : 0.55, dt); else d[1] = 0; if (d[0] > hard) { d[0] = hard; d[1] = 0; } d[0] = max(0.06, d[0]);
       const far = d[0] * cp, zc = Z - sp * d[0];
       // posts, trees, columns: aside, to where they are not in front of the lens
       let lo = -9, hi = 9; for (let k = 0; k < posts.length; k += 4) {
-        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2]; if (u < 0.12 || u > far + 0.9 || posts[k + 3] < min(zc, Z) + 0.1) continue; const v = px * s - py * c, ahead = far - u, w = (ahead > 0 ? 1 - soft(1.1, 2.4, ahead) : 1 - soft(0.1, 0.8, -ahead)) * soft(0.12, 0.4, u); if (w <= 0) continue;
-        const need = (r + 0.34) * w, q = far / max(u, 0.3); if (v > (slip[0] * u) / max(far, 0.3)) hi = min(hi, (v - need) * q); else lo = max(lo, (v + need) * q);
+        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], low = posts[k + 3] < min(zc, Z) + 0.1; if (u < 0.12 || u > far + 0.9 || (low && (pace > 3.2 || posts[k + 3] < ground + 0.35 + (zc - ground - 0.35) * min(1, u / far)))) continue; const v = px * s - py * c, ahead = far - u, w = low ? 0.9 * soft(0.4, 0.9, u) * soft(-0.3, 0.3, ahead) : (ahead > 0 ? 1 - soft(1.1, 2.4, ahead) : 1 - soft(0.1, 0.8, -ahead)) * soft(0.12, 0.4, u); if (w <= 0) continue; // low: a bin that would hide the legs
+        const need = (r + 0.34) * w, q = far / max(u, 0.3), e = low ? side[0] : 0; if (v > (slip[0] * u) / max(far, 0.3) - e * (1 - u / max(far, 0.3))) hi = min(hi, (v - need + e) * q - e); else lo = max(lo, (v + need + e) * q - e); // e: for a bin the line runs to the player's feet, not over the shoulder
       }
       let aside = lo > hi ? clamp(slip[0], hi, lo) : clamp(0, lo, hi); aside = clamp(aside, -SLIDE, SLIDE); const bx = X - c * far, by = Y - s * far; if (abs(aside) > 0.02 || abs(slip[0]) > 0.02) {
         const reach = (g, e) => { const x = bx - c * e, y = by - s * e; return max(0, wall(x, y, x + s * g * 1.5, y - c * g * 1.5) * 1.5 - LENS); }, g = sign(slip[0] || aside), q = reach(g, 0), h = sign(aside); aside = h * min(abs(aside), h === g ? q : reach(h, 0), far + 0.6 < hard * cp ? reach(h, 0.6) : 9); ease(slip, aside, 0.2, dt); // room at the lens, and a little behind it, where it may go next
@@ -53,7 +59,7 @@ export function createEye() {
       const x = bx + s * slip[0], y = by - c * slip[0];
       // roofs below and things that hang above: over the one, under the other
       let base = world.height(x, y, o.z) + 0.26, over = -9, under = ceil - 0.18; const aim = ground + AIM; for (const b of boxes) {
-        const t = b.top; if (t - ground > LOW) continue; const q = beside(b, x, y), v = abs(b.v || 0); if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : OVER * min(1, (t - ground) / 1.4)) - 1.2 * max(0, q - v * 0.22)); if (q < 0.1) base = max(base, t + 0.17);
+        const t = b.top; if (t - ground > LOW) continue; const q = beside(b, x, y), v = abs(b.v || 0), fast = v > 1 || pace > 3.2; if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : fast ? OVER * min(1, (t - ground) / 1.4) : ROOF) - (fast ? 1.2 : 1.8) * max(0, q - v * 0.22)); if (q < 0.1) base = max(base, t + 0.17);
         if (!b.plate && through(b, 0.1, X, Y, x, y, cut) && cut[1] > 0.1) over = max(over, aim + (t + 0.1 - aim) / max(cut[0], 0.24));
       }
       for (const b of hang) { const q = beside(b, x, y); if (q < 0.9 && zc < b.hi + 0.3) under = min(under, b.lo - 0.2 + q * 1.1); if (through(b, 0.1, X, Y, x, y, cut) && zc < b.hi + 1) under = min(under, max(b.lo - 0.12, aim + 0.2 + (b.lo - 0.1 - aim - 0.2) / max(cut[1], 0.2))); }

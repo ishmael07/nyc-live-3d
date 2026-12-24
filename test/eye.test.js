@@ -22,17 +22,26 @@ function film(pose, T, seconds, look = () => {}) {
 }
 test('walking along parked cars, posts and trees: no jumps, never inside anything', () => {
   for (const [name, y, off] of [['looking ahead', 1.6, 0], ['looking at the houses', 1.4, PI / 2], ['aslant', 1.8, 0.9], ['aslant the other way', 1.8, -0.7], ['at the road', 1.2, -PI / 2]]) for (const v of [1.75, 5.4]) {
-    const T = town(), r = film((t) => [-25 + ((v * t) % 80), y, off, -0.1], T, 78 / v); if (process.env.SHOW) console.log(name, v, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'dist', min(...r.dist).toFixed(2), (r.dist.reduce((a, b) => a + b) / r.frames).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
+    const T = town(), r = film((t) => [-25 + ((v * t) % 80), y, off, -0.1], T, 78 / v); if (process.env.SHOW) console.log(name, v, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'touch', r.touch, 'dist', min(...r.dist).toFixed(2), (r.dist.reduce((a, b) => a + b) / r.frames).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
     assert.equal(r.inWall, 0, `${name} ${v}: lens behind a wall`); assert.equal(r.inCar, 0, `${name} ${v}: lens in a car`); assert.ok(r.step === 0, `${name} ${v}: a jump of ${r.step.toFixed(2)} m`); assert.ok(r.forced <= 2, `${name} ${v}: ${r.forced} jumps at walls`); assert.ok(v < 2 ? r.post > 0.1 : r.touch < 4, `${name} ${v}: ${r.post.toFixed(2)} m from a post`); // running past one: a picture or two at most
   }
 });
 test('turning round on the spot between a car and a house', () => {
-  for (const [x, y] of [[-8, 1.2], [3, 2.4], [20.8, 6.5], [45, 1.5], [19.2, 1.1]]) for (const w of [1.2, 4]) { const T = town(), r = film((t) => [x, y, t * w, -0.1 - 0.15 * sin(t)], T, 14); if (process.env.SHOW) console.log('turn', x, y, w, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'dist', min(...r.dist).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
+  for (const [x, y] of [[-8, 1.2], [3, 2.4], [20.8, 6.5], [45, 1.5], [19.2, 1.1]]) for (const w of [1.2, 4]) { const T = town(), r = film((t) => [x, y, t * w, -0.1 - 0.15 * sin(t)], T, 14); if (process.env.SHOW) console.log('turn', x, y, w, 'step', r.step.toFixed(3), 'forced', r.forced, 'wall', r.inWall, 'car', r.inCar, 'post', r.post.toFixed(2), 'touch', r.touch, 'dist', min(...r.dist).toFixed(2), r.worst?.map((q) => +q.toFixed(2)));
     assert.equal(r.inWall, 0, `${x} ${y}: lens behind a wall`); assert.equal(r.inCar, 0, `${x} ${y}: lens in a car`); assert.ok(r.step === 0, `${x} ${y} ${w}: a jump of ${r.step.toFixed(2)} m`); assert.ok(w < 2 ? r.post > 0.05 : r.touch < r.frames * 0.04, `${x} ${y} ${w}: ${r.post.toFixed(2)} m from a post, ${r.touch} pictures`); }
 });
-test('with the back to a parked car the lens looks over its roof at the player', () => {
-  const T = town(); let e; film(() => [-20 + 5.6, 1.1, PI / 2, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.z > 1.76 + 0.25, `lens ${e.z.toFixed(2)} m high`); assert.ok(e.dist > 3, 'it does not push into the back');
-  const near = -0.9 + 0.925, f = (near - 1.1) / (e.y - 1.1), z = 1.4 + (e.z - 1.4) * f; assert.ok(z > 1.76, `head and shoulders in sight over the roof (${z.toFixed(2)})`); assert.ok(e.dz < -0.12, 'it looks down a little');
+test('with the back to a parked car the lens stays close and looks just over its roof', () => {
+  const T = town(); let e; film(() => [-20 + 5.6, 1.1, PI / 2, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.z > 1.76 + 0.2 && e.z < 1.76 + 0.75, `lens ${e.z.toFixed(2)} m high`); assert.ok(e.dist > 1.7 && e.dist < 2.4, `not into the back and not behind the whole roof: ${e.dist.toFixed(2)}`);
+  const near = -0.9 + 0.925, f = (near - 1.1) / (e.y - 1.1), z = 1.5 + (e.z - 1.5) * f; assert.ok(z > 1.76, `head and shoulders in sight over the roof (${z.toFixed(2)})`);
+  film(() => [-20 + 5.6, 2.6, PI / 2, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.y > 0.1 && e.dist > 1.7, `with room it stands on the sidewalk, in front of the car: y ${e.y.toFixed(2)}`); assert.ok(e.z < 2.3, 'and at the height of the eyes');
+});
+test('it looks over the shoulder on the free side and does not change over all the time', () => {
+  const T = town(); T.walls.length = T.posts.length = T.hang.length = 0; let e, turns = 0, was = 0; const side = (q, x, y, yaw) => (q.x - x) * sin(yaw) - (q.y - y) * cos(yaw);
+  film(() => [-20, 0.9, 0, -0.1], T, 4, (q) => (e = { ...q })); assert.ok(side(e, -20, 0.9, 0) < -0.3, 'cars on the right: over the left shoulder'); film(() => [-20, 0.9, PI, -0.1], T, 4, (q) => (e = { ...q })); assert.ok(side(e, -20, 0.9, PI) > 0.3, 'cars on the left: over the right one');
+  film((t) => [-25 + 1.6 * t, 1.2 + 0.5 * sin(t), 0.25 * sin(t * 0.7), -0.1], T, 40, (q, t, x, y) => { const h = Math.sign(side(q, x, y, 0.25 * sin(t * 0.7))); if (was && h !== was) turns++; was = h; }); assert.ok(turns < 5, `${turns} changes in 40 s`);
+});
+test('a bin does not stand in front of the legs', () => {
+  const T = town(); T.walls.length = T.boxes.length = T.hang.length = 0; T.posts.splice(0, 999, -1.1, 0.0, 0.3, 1.1); let e; film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); const f = 1.1 / (0 - e.x), y = e.y * f; assert.ok(abs(y - 0) > 0.42, `the line of sight passes ${abs(y).toFixed(2)} m beside it`);
 });
 test('a thin post does not shorten the distance, a wall does', () => {
   const T = town(); T.walls.length = 0; T.boxes.length = 0; T.hang.length = 0; T.posts.splice(0, 99, -3.2, 0.05, 0.1, 4); let e; const r = film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(min(...r.dist.slice(150)) > 3.6); const side = abs((-3.2 - e.x) * sin(0) - (0.05 - e.y)); assert.ok(hypot(e.x + 3.2, e.y - 0.05) > 0.4, `slides aside (${side.toFixed(2)})`);

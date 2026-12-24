@@ -64,7 +64,7 @@ export function createPhone({ root, app, ctl, me, nav, store, weather, place, ca
     },
     cab() {
       scr.className = 'ph-screen list'; scr.innerHTML = `<header>${back}<h2>Cab</h2></header><div class="ph-body"><p>Pick a place and a yellow cab takes you there.</p><button class="big wide" data-go>Choose on the map</button><h4>Popular</h4><div class="ph-pop"></div></div>`; const top = places.filter((p) => p[1] === 'landmark').slice(0, 14), pop = scr.querySelector('.ph-pop');
-      pop.innerHTML = top.map((p, i) => { const [x, y] = toLocal(p[2], p[3]), d = Math.hypot(x - me.x, y - me.y) * 1.3; return `<button data-p="${i}"><b>${esc(p[0])}</b><span>${miles(d)}, about $${fare(d)}</span></button>`; }).join('');
+      pop.innerHTML = top.map((p, i) => { const [x, y] = toLocal(p[2], p[3]), d = Math.hypot(x - me.x, y - me.y) * 1.3; return `<button data-p="${i}"><b>${esc(p[0])}</b><span>${miles(d)}, about $${fare(d).toFixed(2)}</span></button>`; }).join('');
       scr.querySelector('.ph-body').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { const p = top[+b.dataset.p], [x, y] = toLocal(p[2], p[3]); close(); cab({ x, y, name: p[0] }); } else open('maps').focus(); }; return {};
     },
     camera() {

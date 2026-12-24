@@ -36,7 +36,9 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     room: 2.7, get top() { const h = S.hall, s = me.y - h.Y; return HALL_Z + (s < h.S0 || s > h.S1 ? h.floor + 2.3 + this.climb(s) : h.H); },
     climb(s) { const h = S.hall; return s < h.S0 ? (h.S0 - s) * STAIR * (h.rise ? -1 : 1) : s > h.S1 ? (s - h.S1) * STAIR * (h.rise ? 1 : -1) : 0; },
     height(x, y) { return HALL_Z + S.hall.floor + this.climb(y - S.hall.Y); },
-    collide(q, r) { const h = S.hall, p = { l: q[0] - h.X, s: q[1] - h.Y }; let hit = false; for (let k = 0; k < 2; k++) for (const b of h.boxes) hit = out4(p, b[0], b[1], b[2], b[3], Math.min(r, 0.27)) || hit; p.s = clamp(p.s, h.S0 - 4.4, h.S1 + 4.4); q[0] = p.l + h.X; q[1] = p.s + h.Y; return hit; },
+    collide(q, r) { const h = S.hall, p = { l: q[0] - h.X, s: q[1] - h.Y }, s0 = p.s; let hit = false; for (let k = 0; k < 2; k++) for (const b of h.boxes) hit = out4(p, b[0], b[1], b[2], b[3], Math.min(r, 0.27)) || hit;
+      if (Math.abs(s0) < 0.95 && Math.abs(p.s - s0) > 1e-5) { const d = h.gates.reduce((a, g) => (Math.abs(g - p.l) < Math.abs(a) ? g - p.l : a), 9); if (Math.abs(d) < 0.56) p.l += Math.sign(d) * Math.min(Math.abs(d), 0.022); } // walked into the front of a turnstile: over to the way through beside it
+      p.s = clamp(p.s, h.S0 - 4.4, h.S1 + 4.4); q[0] = p.l + h.X; q[1] = p.s + h.Y; return hit; },
     clear(ax, ay, bx, by) { const h = S.hall; let f = 1; for (const b of h.boxes) if (!b[4]) f = Math.min(f, cut(ax - h.X, ay - h.Y, bx - h.X, by - h.Y, b[0], b[1], b[2], b[3])); return f; },
   };
   function hall(id, { at = 'street', x, y, door, from, dir } = {}) {
@@ -80,7 +82,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   const seen = { of: null, a: 0, l: 0, o: { posts: [], boxes: [], hang: [] } }; platWorld.things = (x, y) => {
     frame(S.path, x, y, S.s, F); const a = F.s - S.at, o = seen.o, L = S.lay, p = S.strip; if (seen.of === S && seen.p === p && Math.abs(seen.a - a) < 1) return o; seen.of = S; seen.p = p; seen.a = a; o.posts.length = o.boxes.length = o.hang.length = 0; if (!p) return o;
     for (let k = Math.ceil((a - 8) / L.step); k * L.step < a + 8; k++) if (Math.abs(k * L.step) < L.len) for (const q of L.cols(p)) { const w = place(S.path, S.at + k * L.step, q); o.posts.push(w.x, w.y, L.r, w.z + 4.4); if (k & 1 && !S.open) o.boxes.push({ x: w.x, y: w.y, h: w.h, l: 1, w: L.r * 2 + 0.06, top: w.z + 2.72, plate: true }); }
-    const m = midOf(p); for (const [list, wide, lo, hi] of S.open ? [[[-35, 0, 35], 4, 3.2, 3.8], [[-16, 16, 46], 1.8, 3.1, 3.7]] : [[[-62, -33, 0, 33, 62], Math.min(4, p.b - p.a - 1.2), 3.3, 3.95], [[-45, -15, 15, 45], 1.8, 3.16, 3.7]]) for (const q of list) if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } return o;
+    const m = midOf(p); for (const [list, wide, lo, hi] of S.open ? [[[-35, 0, 35], 4, 3.4, 4], [[-9, 9, 46], 1.8, 3.36, 3.9]] : [[[-62, -33, 0, 33, 62], Math.min(4, p.b - p.a - 1.2), 3.5, 4.15], [[-45, -15, 15, 45], 1.8, 3.4, 3.93]]) for (const q of list) if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } return o;
   };
   function setPlat(path, i, dir, s, l) {
     path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };

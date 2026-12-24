@@ -9,10 +9,13 @@ const SAY = { left: 'Turn left', right: 'Turn right', 'slight-left': 'Bear left'
 
 /** doors: street entrances { x, y, h, k, id }. place(): where the player is: { kind: 'street' | 'station' | 'train' | 'bus', id, train } */
 export function createNav({ net, live, store, doors, me, place }) {
-  let trip = null, tick = 0, off = 0, said = '', busy = 0, guess = null; const routeOf = (l) => net.route(l.route), same = (a, b) => net.stops[a]?.c === net.stops[b]?.c;
+  let trip = null, tick = 0, off = 0, said = '', busy = 0, guess = null; const routeOf = (l) => net.route(l.live || l.route), same = (a, b) => net.stops[a]?.c === net.stops[b]?.c;
   const trips = () => { const l = live.upcoming?.length > 60 ? live.upcoming : null; if (l) return l; const now = live.now(); if (!guess || now - guess.at > 1200) guess = { at: now, l: patternTrips(net, now) }; return guess.l; };
   const line = (l) => { const o = []; for (let i = 1; i < l.stops.length; i++) { const h = net.hop(l.stops[i - 1], l.stops[i], l.dir); if (!h) { const s = net.stops[l.stops[i]]; if (s) o.push(s.x, s.y); continue; } for (const e of h) for (let k = 0; k < e.f.length; k += 3) o.push(e.f[k], e.f[k + 1]); } return o; };
-  const walkLeg = async (l) => { const r = await store.route(l.from, l.to).catch(() => null); if (r) { l.route = r; l.dur += (r.len - l.len) / 1.35; l.len = r.len; } else l.route = { pts: [...l.from, ...l.to], at: [0, l.len], len: l.len, steps: [{ kind: 'start', name: '', at: 0, x: l.from[0], y: l.from[1] }, { kind: 'arrive', name: '', at: l.len, x: l.to[0], y: l.to[1] }] }; return l; };
+  const walkLeg = async (l) => { // a station has several entrances: the shortest way really is measured along the streets, not guessed
+    const d = l.enter || l.exit, end = l.enter ? l.from : l.to; let r = null; if (d) { const near = doors.filter((q) => q.id === d.id).map((q) => [q === d ? -1 : Math.hypot(q.x - end[0], q.y - end[1]), q]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((q) => q[1]);
+      for (const [i, w] of (await Promise.all(near.map((q) => store.route(l.enter ? end : [q.x, q.y], l.enter ? [q.x, q.y] : end).catch(() => null)))).entries()) if (w && (!r || w.len < r.len - 5)) { r = w; const q = near[i]; if (l.enter) { l.enter = q; l.to = [q.x, q.y]; } else { l.exit = q; l.from = [q.x, q.y]; } } } else r = await store.route(l.from, l.to).catch(() => null);
+    if (r) { l.route = r; l.dur += (r.len - l.len) / 1.35; l.len = r.len; } else l.route = { pts: [...l.from, ...l.to], at: [0, l.len], len: l.len, steps: [{ kind: 'start', name: '', at: 0, x: l.from[0], y: l.from[1] }, { kind: 'arrive', name: '', at: l.len, x: l.to[0], y: l.to[1] }] }; return l; };
   const sum = (o) => { o.end = o.start; for (const l of o.legs) { if (l.kind === 'ride') o.end = Math.max(o.end, l.arr); else o.end += l.dur; } o.dur = o.end - o.start; o.walk = o.legs.reduce((s, l) => s + (l.kind === 'walk' ? l.len : 0), 0); o.mode = o.legs.some((l) => l.kind === 'ride') ? 'subway' : 'walk'; return o; };
   /** What a trip to { x, y, name } could look like. */
   async function options(to, from = [me.x, me.y]) {
@@ -46,15 +49,18 @@ export function createNav({ net, live, store, doors, me, place }) {
     if (l.kind === 'change') return { icon: 'change', big: 'Change trains', small: `at ${net.stops[l.to].n}` };
     const s0 = net.stops[l.from], s1 = net.stops[l.to], head = net.stops[l.head]?.n || '';
     if (p.kind === 'train') {
+      l.live = p.train.route;
       const t = p.train, ids = t.path.ids, w = t.where(now), i = ids.findIndex((id, k) => k >= w.i && same(id, l.to)); if (i < 0) return { icon: 'change', big: 'Wrong train', small: `Get off and take the ${routeOf(l).n} to ${s1.n}`, warn: true };
-      const left = i - w.i + (w.at ? 0 : 1); if (!left) return t.speed < 0.3 ? { icon: 'out', big: 'Get off here', small: s1.n, near: true } : { icon: 'out', big: `Arriving at ${s1.n}`, small: 'Get off here' }; return { route: l.route, big: left <= 1 ? 'Get off at the next stop' : `${left} stops to go`, small: `Get off at ${s1.n}`, eta: Math.max(0, t.times[i][0] - now) };
+      const left = i - w.i + (w.at ? 0 : 1); if (!left) return t.speed < 0.3 ? { icon: 'out', big: 'Get off here', small: s1.n, near: true } : { icon: 'out', big: `Arriving at ${s1.n}`, small: 'Get off here' }; return { route: t.route ?? l.route, big: left <= 1 ? 'Get off at the next stop' : `${left} stops to go`, small: `Get off at ${s1.n}`, eta: Math.max(0, t.times[i][0] - now) };
     }
-    const u = next(l), wait = u ? Math.max(0, u.t - now) : 0;
-    if (p.kind === 'station') return { route: l.route, big: `${routeOf(l).n} to ${u?.head || head}`, small: u ? (wait < 40 ? 'Arriving now' : `In ${mins(wait)}`) : 'Next train not listed yet', platform: l.dir };
-    return { icon: 'down', big: `Enter ${s0.n}`, small: `Take the ${routeOf(l).n} to ${head}` };
+    const u = next(l), wait = u ? Math.max(0, u.t - now) : 0; l.live = u?.route; // the train that comes now can be another one than planned
+    if (p.kind === 'station') return { route: u?.route || l.route, big: `${routeOf(l).n} to ${u?.head || head}`, small: u ? (u.here ? 'Get on, it is here' : wait < 40 ? 'Arriving now' : `In ${mins(wait)}`) : 'Next train not listed yet', platform: l.dir };
+    return { icon: 'down', big: `Enter ${s0.n}`, small: `Take the ${routeOf(l).n} to ${u?.head || head}` };
   }
   // the next train that does what this leg needs, even if the planned one is gone
-  function next(l) { const now = live.now(); let b = null; for (const u of live.upcoming || []) { if (u.dir !== l.dir) continue; const s = u.stops, a = s.findIndex((q) => q.id === l.from); if (a < 0 || !s.some((q, i) => i > a && q.id === l.to)) continue; const t = s[a].dep || s[a].arr; if (t < now - 5) continue; if (!b || t < b.t) b = { t, u, route: u.route, head: net.stops[s[s.length - 1].id]?.n }; } if (b) l.route = b.route; return b; }
+  function next(l) { const now = live.now(); let b = null; for (const u of live.upcoming || []) { if (u.dir !== l.dir) continue; const s = u.stops, a = s.findIndex((q) => q.id === l.from); if (a < 0 || !s.some((q, i) => i > a && q.id === l.to)) continue; const t = s[a].dep || s[a].arr; const here = Math.abs(t - now) < 90 && stands(u.id, l.from, now); if (t < now - 5 && !here) continue; if (!b || t < b.t) b = { t, u, here, route: u.route, head: net.stops[s[s.length - 1].id]?.n }; } return b; }
+  // a train whose time has passed can still stand there with its doors open
+  const stands = (id, stop, now) => { const T = live.trains?.get?.(id), w = T?.where?.(now); return !!w?.at && same(T.path?.ids[w.i], stop); };
   function advance() { // has this part of the trip been done?
     const l = leg(), p = place(); if (!l) return; const go = () => { trip.i++; trip.prog = 0; off = 0; api.version++; };
     if (l.kind === 'walk' && trip.legs[trip.i + 1] && p.kind === 'station' && same(p.id, l.station)) go();

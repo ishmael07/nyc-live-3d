@@ -18,3 +18,19 @@ test('the trip planner takes sensible trains', () => {
     assert.ok((p.end - now) / 60 < most, `${Math.round((p.end - now) / 60)} min`); assert.ok(p.legs.some((l) => l.kind === 'ride')); let t = now; for (const l of p.legs) if (l.kind === 'ride') { assert.ok(l.dep >= t && l.arr > l.dep); t = l.arr; }
   }
 });
+const { createNav } = await import('../src/walk/nav/index.js'), { openAreas } = await import('../src/walk/hud.js');
+test('directions go to the nearest entrance along the streets, and stay with the train that is there', async () => {
+  const now = 1.8e9;
+  const store = { async route(a, b) { const long = Math.hypot(a[0] - b[0], a[1] - b[1]); return { pts: [...a, ...b], at: [0, long], len: long, steps: [{ kind: 'start', at: 0, x: a[0], y: a[1], name: '' }, { kind: 'arrive', at: long, x: b[0], y: b[1], name: '' }] }; } };
+  const trip = (id, r, a, b) => ({ id, route: r, dir: 'S', stops: [{ id: a, arr: 0, dep: 0 }, { id: b, arr: 0, dep: 0 }] }), upcoming = []; for (let i = 0; i < 70; i++) { const t = trip(`t${i}`, i % 2 ? 'R' : 'N', 'R17', 'R20'); t.stops[0].arr = t.stops[0].dep = now + 300 + i * 240; t.stops[1].arr = t.stops[1].dep = now + 580 + i * 240; upcoming.push(t); }
+  const S0 = net.stops.R17, S1 = net.stops.R20, d = [{ x: S0.x, y: S0.y + 150, id: 'R17' }, { x: S0.x + 180, y: S0.y, id: 'R17' }, { x: S1.x, y: S1.y, id: 'R20' }], me = { x: S0.x, y: S0.y }; let time = now, at = { kind: 'street' }, trains = new Map(); // d[0] looks nearer, but along the streets it is farther
+  const nav = createNav({ net, me, doors: d, place: () => at, live: { now: () => time, upcoming, trains }, store: { async route(a, b) { const r = await store.route(a, b); if (Math.hypot(b[0] - d[0].x, b[1] - d[0].y) < 1) r.len = r.at[1] = 400; return r; } } });
+  const o = (await nav.options({ x: S1.x, y: S1.y - 60, name: 'x' })).find((q) => q.mode === 'subway'); assert.ok(o); assert.deepEqual([o.legs[0].to[0], o.legs[0].enter.x], [d[1].x, d[1].x], 'the entrance with the shorter way'); nav.start(o); assert.equal(o.legs[1].route, 'N');
+  at = { kind: 'station', id: 'R17' }; const tell = () => { nav.update(1); return nav.now; }; assert.equal(tell().route, 'N'); // its time has passed, but it stands there with open doors
+  time = now + 315; trains.set('t0', { path: { ids: ['R17', 'R20'] }, where: () => ({ i: 0, at: true }) }); assert.equal(tell().route, 'N'); assert.match(nav.now.small, /it is here/); trains.set('t0', { path: { ids: ['R17', 'R20'] }, where: () => ({ i: 1, at: false }) }); assert.equal(tell().route, 'R', 'gone: the next one');
+  at = { kind: 'train', train: { route: 'W', path: { ids: ['R17', 'R20'] }, times: [[0, 0], [time + 200, 0]], where: () => ({ i: 1, at: false }), speed: 9 } }; assert.equal(tell().route, 'W', 'on board: the line one sits in'); assert.equal(nav.trip.legs[1].route, 'N', 'the plan itself stays as it was');
+});
+test('every part of the city has the name people use for it', () => {
+  const at = openAreas(J('areas')), seen = []; for (const [name, lng, lat] of [['Times Square', -73.9855, 40.7575], ['Upper West Side', -73.9754, 40.7830], ['Harlem', -73.9465, 40.8116], ['Hudson Yards', -74.0010, 40.7540], ['Central Park', -73.9680, 40.7790], ['Liberty Island', -74.0445, 40.6892], ['Astoria', -73.9200, 40.7640], ['Park Slope', -73.9800, 40.6710], ['Washington Heights', -73.9390, 40.8420], ['SoHo', -74.0010, 40.7235], ['Coney Island', -73.9820, 40.5760]]) assert.equal(at(...toLocal(lng, lat)), name);
+  for (const s of Object.values(net.stops)) { const n = at(s.x, s.y); if (!n) seen.push(s.n); assert.ok(!/Community|District [0-9]|^(Manhattan|Brooklyn|Queens)$/.test(n), n); } assert.ok(seen.length < 4, `without a name: ${seen.join(', ')}`);
+});

@@ -32,6 +32,7 @@ import { loadMaterials } from './mat/index.js';
 import { initCut, clearCut } from './gfx/cut.js';
 import { createSolids } from './city/index.js';
 import { createIcons } from './icons/index.js';
+import { viewOf } from './nav/views.js'; import { signs as boards3 } from '../live/station.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
@@ -43,16 +44,16 @@ export async function createWalk(app) {
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
     view, streets, me, ctl, inside: false, hall: false, riding: null, place: { kind: 'street' }, get active() { return on; },
-    enter({ x, y, heading = 1, to = null, stay = true }) {
+    enter({ x, y, heading = 1, to = null, stay = true, up }) {
       if (!on) {
         on = true; for (const h of handlers) map[h]?.disable(); map.stop(); saved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
         hidden = map.getLayersOrder().filter((id) => id !== sc.layer.id).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }); buildings.setOverlay(false); buildings.setTrees(false); entrances.group.position.z = 0.15; el.hidden = false; document.body.classList.add('walking'); ctl.set(true); app.relight(); app.cityVisible(); view.enter(); view.snap(); sc.pipe = pipe;
       }
-      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } me.place(x, y, 0.15, heading); walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); arrival.begin({ x, y, heading, to, stay }); lastT = 0;
+      if (walk.people) walk.people.riders.on = true; ins.reset(); if (walk.inside) { walk.inside = false; app.cityVisible(); app.relight(); } if (nav.trip) { if (Math.hypot(x - me.x, y - me.y) > 250) nav.stop(); else setTimeout(() => nav.replan(), 1500); } me.place(x, y, 0.15, heading); walk.people?.walkers.reset(); seen = [1e9, 0]; streets.update(x, y); arrival.begin({ x, y, heading, to, stay, up }); lastT = 0;
     },
     exit() {
-      wish++; if (!on) return; on = false; arrival.end(); walk.people.riders.on = false; view.leave(); clearCut(); env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
+      wish++; if (!on) return; on = false; boards3.near.value = 0; arrival.end(); walk.people.riders.on = false; view.leave(); clearCut(); env.haze = null; ins.reset(); walk.inside = false; ctl.set(false); sc.pipe = null; sc.override = null; for (const h of handlers) map[h]?.enable(); for (const [id, v] of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hidden = [];
       buildings.setOverlay(true); buildings.setTrees(true); entrances.group.position.z = 0; el.hidden = true; document.body.classList.remove('walking'); app.relight(); app.cityVisible(); map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 58, bearing: 90 - (me.yaw * 180) / Math.PI, padding: saved.padding }); app.onExit?.();
     },
     /** What can be heard from here: for audio/sound.js. */
@@ -64,7 +65,7 @@ export async function createWalk(app) {
     frame(now, t) {
       if (!on) return; const dt = lastT ? Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else walk.exit(); } if (!on) return;
-      const street = !ins.state; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
+      const street = !ins.state; boards3.near.value = !street && !me.first ? 2.6 : 0; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
       ins.before(dt, now); const jump = ctl.take('jump') && !hold; if (!ins.sit(inp)) me.walk(inp, dt, ins.world, jump); ins.after(now); const cv = map.getCanvas(); me.camera(dt, ins.world, cv.width / cv.height, time); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
@@ -88,18 +89,18 @@ export async function createWalk(app) {
   const hud = createHud({ root: el, app, ctl, me, nav, store, streets, place, low }), trail = createTrail({ nav, me, streets }); view.scene.add(trail.group); parts.push(trail);
   const arrival = (walk.arrival = createArrival({ me, streets, solids, icons, app, root: el })), toastEl = document.getElementById('toast'), hush = (t) => { if (toastEl && toastEl.textContent === t) toastEl.hidden = true; }, late = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(no, ms, new Error('no answer')))]);
   /** The nearest street, on the side of the place asked for. Null where there is none; fails when the map does not answer. */
-  async function drop(to) { const s = await late(store.spot([to.x, to.y]), 20000); return s && { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x), stay: false, spot: s }; }
+  async function drop(to, r = 30) { const v = viewOf(to.x, to.y, r); if (v) return v; const s = await late(store.spot([to.x, to.y]), 20000); return s && { x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: Math.atan2(to.y - s.y, to.x - s.x), stay: false, spot: s }; }
   const NONE = 'There is no street here to walk on', trouble = (what) => (offline() ? `No connection. ${what} needs the internet.` : `The map did not answer. ${what} did not work, please try again.`), away = () => ['riding', 'real'].some((c) => document.body.classList.contains(c));
   /** Starts on the nearest sidewalk, looking along the street, as close to `heading` as the street allows. The street is loaded while the map is still on the screen. */
   async function begin(to) {
     const n = ++wish, READY = 'Getting ready to walk'; let free = false; const wanted = () => { const a = away(); free ||= !a; return n === wish && !on && !(a && free); }; app.toast(READY, 60000); // `free`: the photographed city may take a moment to leave
-    let s; try { s = await drop(to); } catch { if (wanted()) { app.gaveUp(); app.toast(trouble('Walking')); } return; } if (!wanted()) return hush(READY); if (!s) { app.gaveUp(); return app.toast(NONE); }
-    const a = Math.atan2(s.spot.nx, -s.spot.ny), heading = Math.cos(a - to.heading) >= 0 ? a : a + Math.PI, t0 = performance.now(); while (wanted() && !streets.known(s.x, s.y, 30) && performance.now() - t0 < 8000) { streets.update(s.x, s.y); await new Promise((r) => setTimeout(r, 40)); }
-    if (!wanted()) return hush(READY); app.dip(() => { hush(READY); if (wanted()) walk.enter({ ...s, heading }); });
+    let s; try { s = await drop(to, 70); } catch { if (wanted()) { app.gaveUp(); app.toast(trouble('Walking')); } return; } if (!wanted()) return hush(READY); if (!s) { app.gaveUp(); return app.toast(NONE); }
+    const a = s.look ? s.heading : Math.atan2(s.spot.nx, -s.spot.ny), heading = s.look || Math.cos(a - to.heading) >= 0 ? a : a + Math.PI, t0 = performance.now(); while (wanted() && !streets.known(s.x, s.y, 30) && performance.now() - t0 < 8000) { streets.update(s.x, s.y); await new Promise((r) => setTimeout(r, 40)); }
+    if (!wanted()) return hush(READY); app.dip(() => { hush(READY); if (wanted()) walk.enter({ ...s, heading, to: s.look }); });
   }
   async function cab(to) {
     const n = ++wish, wanted = () => n === wish && on, d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3; let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('The cab')); return; } if (!wanted()) return; if (!s) return app.toast('There is no street there to walk on');
-    app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); });
+    app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: s.look || [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); });
   }
   ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(ins.offer); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, water.group, grass.group, trees.group, signs.group, sheds.group, props.group, traffic.group, boards.group];
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });

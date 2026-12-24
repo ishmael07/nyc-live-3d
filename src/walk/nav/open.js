@@ -1,7 +1,7 @@
 // Where somebody can be put down: the ground round a place as a grid, with everything drawn in that stops a walker. Only the part of it from which one can walk away counts,
 // so nobody ends up inside a house, in a closed yard, between a fence and a wall or out on the water.
 import { H, GN } from '../build.js';
-import { CS } from '../tile.js';
+import { CS } from '../tile.js'; import { cross } from '../icons/slice.js';
 
 const { max } = Math, BODY = 0.33, PASS = [[0.3, 303], [0.6, 467]]; // a walker's radius, a little more than the collisions use (0.32); size and number of the cells: 45 m around the place, and 140 m when nothing is found
 const SHUT = 0, ROAD = 1, EDGE = 2, WALK = 3, OPEN = 4, n1 = GN + 1; // what a cell is: closed, roadway, kerb, sidewalk, other open ground
@@ -78,6 +78,14 @@ export function createOpen({ streets, solids, icons }) {
         if (solids) for (const h of solids.around(x, y, r, houses)) { see(h, h.walls.length + 1, judge); if (h.near && (!judge || solids.around(x, y, 20, close).includes(h))) see(h.near, h.near.boxes.length + 1, judge); } // stoops and fences come later than the walls, but still well before one is there
         if (icons) for (const m of icons.around(x, y, r, models)) see(m, 1, judge);
       } blocks.length = houses.length = models.length = close.length = 0; return on;
+    },
+    /** How far one can look from x, y before a wall comes: a function of the direction, up to R metres. */
+    sees(x, y, R = 50) {
+      const S = []; const add = (ax, ay, bx, by) => { if (Math.min(ax, bx) < x + R && Math.max(ax, bx) > x - R && Math.min(ay, by) < y + R && Math.max(ay, by) > y - R) S.push(ax, ay, bx, by); };
+      for (const b of streets.around(x, y, R, blocks)) if (b) { const L = b.walls, n = b.high ?? b.tall ?? L.length; for (let k = 0; k < n; k += 4) add(L[k], L[k + 1], L[k + 2], L[k + 3]); }
+      if (solids) for (const h of solids.around(x, y, R, houses)) { const B = h.walls; for (let k = 0; k < B.length; k += 5) { const a = Math.cos(B[k + 2]), s = Math.sin(B[k + 2]), l = B[k + 3] / 2, u = h.x + B[k], v = h.y + B[k + 1]; add(u - a * l, v - s * l, u + a * l, v + s * l); } }
+      if (icons) for (const m of icons.around(x, y, R, models)) { const q = m.view?.seg || m.body.seg; for (let k = 0; k < q.length; k += 4) add(q[k], q[k + 1], q[k + 2], q[k + 3]); }
+      blocks.length = houses.length = models.length = 0; return (a) => { const ux = Math.cos(a) * R, uy = Math.sin(a) * R; let f = 1; for (let k = 0; k < S.length; k += 4) f = Math.min(f, cross(x, y, ux, uy, S[k], S[k + 1], S[k + 2], S[k + 3])); return f * R; };
     },
     /** Do all walls near x, y stand? */
     known: (x, y, r = 45) => streets.known(x, y, r) && (solids?.known(x, y, r) ?? true) && (icons?.known(x, y, r) ?? true),

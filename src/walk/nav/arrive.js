@@ -16,13 +16,15 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
     if (!p || Math.hypot(p[0] - me.x, p[1] - me.y) < 0.02) { if (heading != null) me.heading = me.yaw = heading; return; } const go = () => { moving = false; look = true; me.place(p[0], p[1], streets.height(p[0], p[1]), heading ?? me.heading); };
     if (!seen) return go(); const at = L; moving = true; app.dip(() => { if (moving && L === at) go(); });
   }
+  /** Looks where it is meant to, unless there is a wall right in front of the nose: then to the side with the long view. */
+  const aim = (p, a) => { const far = open.sees(p[0], p[1]); if (Math.min(far(a), far(a - 0.1), far(a + 0.1)) >= 12) return a; let b = a, most = -1; for (let k = -36; k <= 36; k++) { const q = a + (k * Math.PI) / 36, d = Math.min(far(q), far(q - 0.12), far(q + 0.12), 45) * (1 - Math.abs(k) / 100); if (d > most) { most = d; b = q; } } return b; };
   const place = (x, y, how) => { const p = open.find(x, y, how); if (p) return p; const s = streets.dry(x, y) < 0.3 && streets.shore(x, y); return s ? open.find(s[0], s[1], { how: 'walk' }) || s : null; };
   return {
     open, get waiting() { return !!L; },
     /** The ground is not there yet: nobody can walk on it. */
     get hold() { return !!L && !streets.get(me.x, me.y); },
     /** to: what one has come to see (looks there from wherever one ends up). stay: this very place is meant, if one can stand there. */
-    begin({ x, y, heading, to = null, stay = true }) { L = { x, y, heading, to, stay, t: performance.now(), dark: true }; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
+    begin({ x, y, heading, to = null, stay = true, up }) { L = { x, y, heading, to, stay, up, t: performance.now(), dark: true }; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
     end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
@@ -33,7 +35,7 @@ export function createArrival({ me, streets, solids, icons, app, root }) {
         }
         const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y]; let p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
         if (!gone && L.stay && streets.kerb(p[0], p[1]) < -1.5) { const q = open.find(p[0], p[1], { how: 'walk' }); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 15) p = q; } // stairs or a bus door in the middle of the roadway: over to the sidewalk
-        const turn = gone ? null : to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading; L = null; fresh = !open.known(x, y, 30); move(p, turn); look = true; cover(false); return;
+        const up = L.up, turn = gone ? null : L.stay && !to ? heading : aim(p, to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading); L = null; fresh = !open.known(x, y, 30); move(p, turn); if (up != null && !gone) me.pitch = up; look = true; cover(false); return;
       }
       const all = fresh && open.known(me.x, me.y, 30); if (open.changed(me.x, me.y) || all) look = true; if (!look || !streets.known(me.x, me.y, 20)) return; look = false; const inside = fresh; if (all) fresh = false; // new walls: still free? And until the first time that everything stands: is this the inside of a house after all?
       move(place(me.x, me.y, { how: 'walk', stay: true, inside }), null, true);
