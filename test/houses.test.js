@@ -40,3 +40,7 @@ test('shops next to each other have other names and sell other things', () => {
   const two = [new Set(), new Set()]; for (let i = 0; i < 4000; i++) two[i & 1].add(trade({ w: 6 }, 0, { bin: 1000 + i, b: { names: [], num: 7, use: i % 5 ? 0 : 3 } }, [], 0, 0, i & 1).text); for (const t of two[0]) assert.ok(!two[1].has(t), `${t} on both sides of the edge of a chunk`); assert.ok(two[0].size > 150 && two[1].size > 150);
   assert.equal(trade({ w: 6 }, 0, { bin: 1, b: { names: ['JOES PIZZA'], num: 5 } }).text, 'Joes Pizza');
 });
+test('nobody walks through a raised porch', () => {
+  let n = 0; for (let i = 0; i < 40 && n < 6; i++) { const b = house({ bin: 5000100 + i, room: [3, 3], H: 8.5, rise: 0.6 }), h = plan(b, 0, 0, 46), o = dress(h, h.walls.find((w) => w.main)); if (!o.porch || o.porch.x1 - o.porch.x0 < 6) continue; n++; const c = buildChunk([b], { near: true }).boxes; let wide = 0; for (let k = 0; k < c.length; k += 5) if (c[k + 3] > 6 && c[k + 1] < 20) wide++; assert.ok(wide > 0, `${b.bin}: the porch does not stop you`); }
+  assert.ok(n >= 3);
+});

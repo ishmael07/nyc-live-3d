@@ -42,8 +42,8 @@ export class NearMesh {
 }
 /** Draws in the plane of one wall: x along, y up, z out. */
 export class Face {
-  constructor(m, w, row, seed) { Object.assign(this, { m, row, seed, ax: w.ax, ay: w.ay, tx: w.tx, ty: w.ty, nx: w.ty, ny: -w.tx }); }
-  at(x, y, z, n, slot, u = x, v = y) { return this.m.corner(this.ax + this.tx * x + this.nx * z, this.ay + this.ty * x + this.ny * z, y, this.tx * n[0] + this.nx * n[2], this.ty * n[0] + this.ny * n[2], n[1], slot, u, v, this.row, this.seed); }
+  constructor(m, w, row, seed) { Object.assign(this, { m, row, seed, du: 0, ax: w.ax, ay: w.ay, tx: w.tx, ty: w.ty, nx: w.ty, ny: -w.tx }); }
+  at(x, y, z, n, slot, u = x, v = y) { return this.m.corner(this.ax + this.tx * x + this.nx * z, this.ay + this.ty * x + this.ny * z, y, this.tx * n[0] + this.nx * n[2], this.ty * n[0] + this.ny * n[2], n[1], slot, u + this.du, v, this.row, this.seed); }
   quad(a, b, c, d, slot, uv) {
     let nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), nz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]); const l = Math.sqrt(nx * nx + ny * ny + nz * nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l;
     const k = abs(ny) > 0.7 ? 0 : abs(nx) > 0.7 ? 1 : 2, i = this.m.n, gx = this.tx * nx + this.nx * nz, gy = this.ty * nx + this.ny * nz; for (let q = 0; q < 4; q++) { const p = q === 0 ? a : q === 1 ? b : q === 2 ? c : d; this.m.corner(this.ax + this.tx * p[0] + this.nx * p[2], this.ay + this.ty * p[0] + this.ny * p[2], p[1], gx, gy, ny, slot, uv ? uv[q][0] : k === 1 ? p[2] + p[0] : p[0], uv ? uv[q][1] : k === 0 ? p[2] : p[1], this.row, this.seed); } this.m.idx.p6(i);
@@ -101,6 +101,8 @@ const PLAIN = { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 };
 const w0 = (h) => ({ ...h.A.win, h: min(2.9, h.st.t - 1.05), sill: 0.42 });
 /** What the flat walls need to know about their windows: first column, spacing, columns and storeys that fit under the roof line z, width of a unit. */
 export const winOf = (h, o, z) => { const q = h.st, W = h.iron0 && w0(h) || h.A.win || PLAIN; let n = 0; while (n < min(255, q.n) && z - 0.25 - (q.up + (n ? q.g + (n - 1) * q.t : 0) + W.sill) > max(0.5, W.h * 0.7)) n++; return [round(o.first * 100), round(o.pitch * 100), n ? min(255, o.nb) + 256 * n : 0, min(65535, round(o.unit * 100))]; };
+/** Where the window sills of a wall are, for the dirt below them: first column in steps of 10 cm (6 bits), spacing in centimetres (10 bits), and the shift of the pattern that makes the first column exact. Rows of several houses in one wall go without. */
+const sills = (o, w) => { const few = w.face === 'side' && o.nb > 2, l = o.nb > 1 ? round(o.pitch * (few ? 200 : 100)) : 0, a = max(1, round(o.first * 10)); return o.unit < w.L - 0.1 || a > 63 || l > 1023 || o.first < 0.1 ? [0, 0] : [a + l * 64, a / 10 - o.first]; };
 /** A piece of wall without any window; the shader gives it what party walls have: streaks, a coat of cement or tar, the outline of a house that is gone. Needs the roof of the neighbour, its own length and top. */
 const bare = (w, t) => [round(max(0.01, w.low || 0) * 100), min(65535, round(w.L * 100)), 0, min(65535, round(t * 100))];
 /** Far walls of one house: flat, the shader draws the windows. */
@@ -121,15 +123,15 @@ const CORNICE = (o, h) => [[0, 0], [0.05, 0], [0.05, h * 0.05], [0.09, h * 0.07]
 const BELT = (o, h) => [[0, 0], [o * 0.45, h * 0.1], [o * 0.6, h * 0.35], [o * 0.95, h * 0.45], [o, h * 0.52], [o, h * 0.9], [o - 0.01, h], [0, h + 0.02]];
 /** Near walls of one house with everything that sticks out, and the list of its parts. add(part, face, wall) takes one part. */
 export function nearWalls(M, h, add) {
-  const row = h.row, A = h.A, out = { stoops: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
+  const row = h.row, A = h.A, out = { stoops: [], porches: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
-    if (!w.face || (w.from && !w.real)) continue; const from = M.idx.n, y0 = w.from || -0.2, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, (h.bin * 13 + w.i * 71) & 65535), street = w.face === 'street', free = street || w.face === 'round', p = parapetOf(h, w), slot = free ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, w.from && z - w.from <= 2 ? y0 : min(h.zc, z + p)]);
-    F.panel(0, w.L, y0, null, tops, o.holes, slot); w.o = o; if (h.siding) boards(F, h, w, tops);
+    if (!w.face || (w.from && !w.real)) continue; const from = M.idx.n, y0 = w.from || -0.2, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, 0), street = w.face === 'street', free = street || w.face === 'round', p = parapetOf(h, w), slot = free ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, w.from && z - w.from <= 2 ? y0 : min(h.zc, z + p)]);
+    const run = sills(o, w); F.seed = run[0]; F.du = run[1]; F.panel(0, w.L, y0, null, tops, o.holes, slot); F.seed = F.du = 0; w.o = o; if (h.siding) boards(F, h, w, tops);
     if (A.curtain && free) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
     for (const r of o.runs) F.run(max(-0.02, r.x), min(w.L + 0.02, r.x + r.w), r.kind === 'fascia' ? [[0, 0], [r.out * 0.4, 0.02], [r.out, 0.09], [r.out, r.h], [0, r.h + 0.02]] : BELT(r.out, r.h), r.kind === 'fascia' ? SLOT.corn : SLOT.trim, r.y);
     for (const c of o.cornices || []) if (c.y < h.zc) F.run(c.x0 - (c.x0 < 0.01 ? 0.02 : 0), c.x1, CORNICE(c.out, c.h), SLOT.corn, c.y);
-    for (const s of o.stoops) { stoop(F, s, add, w); out.stoops.push({ ...s, w_: w }); }
+    for (const s of o.stoops) { stoop(F, s, add, w); out.stoops.push({ ...s, w_: w }); } if (o.porch?.up > 0.3) out.porches.push({ ...o.porch, w_: w });
     for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
     for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ w, ...o.doorAt });
     for (const q of o.parts) if (q.y < h.zc) add(q, F, w);

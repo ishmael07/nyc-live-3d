@@ -77,6 +77,9 @@ void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow, float e
     if(uSnow>.01&&up<.5){ float s=uSnow*.10*smoothstep(.55,.85,m_vno(vec2(dot(vWpos.xy,vec2(-N.y,N.x))*6.,vWpos.z*9.),65.)); c=mix(c,vec3(.80,.83,.88),s); } }
   lit(c,n,r,m,ao,glow); }
 void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow){ lay(c,n,N,r,m,ao,glow,0.); }
+// Dirt that the rain washes from a window sill down the wall: a run from either end of the sill, a thin veil between them. x from the middle of the window, d below the sill, w width of the window
+float drip(float x, float d, float w, vec2 id){ if(d<0.||d>1.7) return 0.; vec4 h=m_hs4(id,51.); float e=abs(x)-w*.5-.05, l=x<0.?h.x:h.y, r=.3+1.35*l*l, n=m_vno(vec2(x*38.,d*1.1+h.z*20.),52.), px=fwidth(x);
+  return max(smoothstep(.06+px,.0,abs(e+(n-.5)*.035))*smoothstep(r,r*.1,d)*step(.22,l),.5*step(e,0.)*smoothstep(.8,.0,d)*smoothstep(.3,.8,m_vno(vec2(x*17.,d*.7+h.w*20.),53.))); }
 // a party wall above a lower neighbour: plain brick, or a coat of cement or tar as high as a house stood there before, with soot from its flues. low = roof of the neighbour, L = length, t = top of this piece
 Surf party(vec2 p, float low, float L, float t, float seed){
   Surf s=solid(16,p,vec3(0.)); vec4 h=m_hs4(vec2(L*7.,low*7.),seed+41.), g=m_hs4(vec2(L*5.,seed),43.); float px=length(fwidth(p)), y=p.y-low, H=t-low, rag=(m_rag(p*vec2(1.1,.8),44.)-.5); if(H<1.2) return s;
@@ -139,7 +142,11 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; vec3
   if(slot==15){ vec2 aw=fwidth(p); float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002; if(p.y>=y1-.01){ int ck=int((vD.z>>26u)&3u); float l=by(vD.w,0)/40., sl=ck==3?0.:by(vD.w,1)/100., f=floor((p.y-y1)/t), i=floor(p.x/l); vec2 q=vec2(p.x-i*l,p.y-y1-f*t-sl), wh=vec2(l,t-sl), e=min(q,wh-q); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); vec4 r=m_hs4(vec2(i,f)+vec2(by(vB.z,3)*3.,17.),21.);
       if(min(e.x-.035,e.y-.04)>0.) pane(room(q,wh,r,r.x<.25?3:0,step(1.-by(vD.x,3)/255.,r.y)*uNight,v,N),tilt(N,T,B,r,q,0.),N,int(vA.x>>24u)==7?sq(vA.x)*11.+.4:vec3(.85),1.2);
       else { Surf s=solid(ck==2?0:6,p,q.y<-.04&&ck==1?sq(vA.x)*1.6+.01:sq(vB.z)); if(ck==1&&q.y<-.04) s.r=.12; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,ck!=2&&q.y>-.04?.7:0.,s.ao,0.); } return; } slot=0; }
-  float lip=p.x>900.?1.:0.; p.x-=lip*1000.; Surf s=solid(slot,p,vec3(.33)); float H=float(vC.x&65535u)/50.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
+  float lip=p.x>900.?1.:0.; p.x-=lip*1000.; Surf s=solid(slot,p,vec3(.33)); float H=float(vC.x&65535u)/50.; 
+#ifdef FADE
+  if((slot==0||slot==16)&&vI.w>0){ float a=float(vI.w&63)*.1, l=float(vI.w>>6)*.01, t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, sl=by(vC.w,2)/100., f=floor((p.y-y1)/t), fy=y1+f*t+sl, i=l<.05?0.:floor((p.x-a)/l+.5); if(p.y>fy){ f+=1.; fy+=t; } if(f>-.5&&f<by(vC.z,0)-1.5&&fy+1.2<H) s.c*=1.-(.13+.6*by(vA.z,3)/255.)*drip(p.x-a-i*l,fy-p.y,by(vC.w,0)/50.,vec2(i+by(vB.z,3)*7.,f)); }
+#endif
+  lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
 const PART_FS = FRAG + /* glsl */ `uniform sampler2D uShop;
 // the inside of a shop: a box with pictures of its goods on the back wall and halfway in
 const int SET[16]=int[16](0,1,2,3,4,5,6,3,7,8,7,9,1,10,10,9);
@@ -177,7 +184,11 @@ const SIGN_FS = OUT2 + 'precision highp float; precision highp int;' + HEAD + GL
 void main(){ vec3 N=normalize(vQ.x<-1.?cross(dFdx(vWpos),dFdy(vWpos)):vN), T=abs(N.z)>.9?vec3(1,0,0):normalize(vec3(-N.y,N.x,0.)); vec2 g=vE.xy+vQ.xy*vE.zw, cc=vE.xy+vE.zw*.5, lo=cc-uCell*.49, hi=cc+uCell*.49; bool on=vE.z>0.&&all(greaterThan(g,lo))&&all(lessThan(g,hi)); float s=on?texture2D(uSign,g).r:0., w=max(fwidth(s),.012), a=smoothstep(.5-w,.5+w,s), st=vC.w; vec3 board=vC.rgb, ink=vD.rgb; vec2 e=vec2(dFdx(s),dFdy(s));
   Surf b=plain(vQ.zw+7.,st>1.5&&st<2.5?4.:14.,board,.58,.5); vec3 n=vec3(0,0,1); float glow=0., ao=1.; vec3 c=b.c;
   float sh=on?texture2D(uSign,clamp(g+vec2(-.0016,.0024),lo,hi)).r:0.; if(st<1.5) c*=1.-.45*smoothstep(.42,.55,sh)*(1.-a);
-  if(a<=0.&&st>3.5) discard; if(st>5.5){ float px=length(fwidth(vQ.zw)), wear=m_rag(vQ.zw*vec2(2.1,1.6)+vC.r*50.,71.)*.62+m_vno(vec2(vQ.z*7.,vQ.w*.8),72.)*.38, br=step(.16,fract(vWpos.z/.0677333))*step(.05,fract((dot(vWpos.xy,T.xy)+step(1.,mod(floor(vWpos.z/.0677333),2.))*.1016)/.2032)); if(a*mix(1.,.45+.55*br,smoothstep(.03,.01,px))<.12+.62*wear+.5*(ignW(gl_FragCoord.xy)-.5)*(1.-.5*a)) discard; lit(ink*(.62+.3*wear),N,.9,0.,.9,0.); return; } if(st>3.5&&a<.5) discard;
+  if(a<=0.&&st>3.5) discard; if(st>5.5){ float far=length(uEyeW.xy-vWpos.xy);
+#ifdef OUT2_OFF
+    far*=1.9;
+#endif
+    a*=1.-smoothstep(58.,72.,far); float px=length(fwidth(vQ.zw)), wear=m_rag(vQ.zw*vec2(2.1,1.6)+vC.r*50.,71.)*.62+m_vno(vec2(vQ.z*7.,vQ.w*.8),72.)*.38, br=step(.16,fract(vWpos.z/.0677333))*step(.05,fract((dot(vWpos.xy,T.xy)+step(1.,mod(floor(vWpos.z/.0677333),2.))*.1016)/.2032)); if(a*mix(1.,.45+.55*br,smoothstep(.03,.01,px))<.12+.62*wear+.5*(ignW(gl_FragCoord.xy)-.5)*(1.-.5*a)) discard; lit(ink*(.62+.3*wear),N,.9,0.,.9,0.); return; } if(st>3.5&&a<.5) discard;
   c=mix(c,ink,a); float r=mix(b.r,.38,a), m=0.; if(st>.5&&st<1.5){ float bv=smoothstep(.5,.62,s)*(1.-smoothstep(.62,.7,s)); ao=1.-.25*bv*a; }
   if(st>1.5&&st<2.5) glow=mix(.12,1.,uNight)*vD.w*1.5; else glow=a*uNight*vD.w*(st>.5?1.1:.25); if(st>.2&&st<.4) glow=uNight*(.05+.13*clamp(vQ.w/.5,0.,1.)); if(st>3.5){ m=1.; r=.3; } // .3: old lamps over the board light it from above
   lit(c,normalize(T*b.n.x*.3+vec3(0,0,1)*b.n.y*.3+N),r,m,ao,glow); }`;
