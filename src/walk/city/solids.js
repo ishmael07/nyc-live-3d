@@ -1,5 +1,7 @@
 // The building records of one zoom-15 tile, as scripts/8_solids.py writes them: rings, height, storeys, type, materials, shops and roof shape per house.
 // Pure: bytes (already unzipped) in, plain numbers out. Metres from the tile's south-west corner; z above the building's own ground.
+import { relate, inside } from './lots.js';
+export { inside };
 export function readSolids(d, size) {
   let p = 0; const U = size / 32768, vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r >>> 0; };
   const block = () => { if (p >= d.length) return new Uint8Array(0); const l = vi(), a = d.subarray(p, p + l); p += l; return a; };
@@ -12,7 +14,7 @@ export function readSolids(d, size) {
     const b = { bin: bin[i] | (bin[n + i] << 8) | (bin[2 * n + i] << 16), type: type[i], floors: floors[i], H: H[i] / 10, gz: gz[i] / 10, g: g[i] / 20, rise: rise[i] / 10, bays: bays[i], shops: use[i] >> 4, use: use[i] & 15, wall: wall[i], trim: trim[i], corn: corn[i], roof: roof[i], year: year[i] ? 1800 + year[i] : 0, flags: lo[i] | (hi[i] << 8), front: front[i] - 1, rings, kinds, lows, names: Array.from({ length: nn[i] || 0 }, () => names[ni[w++]] || ''), solid: null, more: more[i] || 0, num: num[i] || 0 };
     if (len[i]) { b.solid = solid(body.subarray(s, s + len[i])); s += len[i]; } list.push(b);
   }
-  return { chunks, list };
+  return { chunks, list: relate(list) };
 }
 function solid(d) { // the shape above the footprint: stepped levels, sloped roofs, things on the roof
   let p = 0; const vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r >>> 0; }, zz = () => { const r = vi(); return (r >>> 1) ^ -(r & 1); }, many = (n, f) => Array.from({ length: n }, f), ang = (vi() * Math.PI) / 1800, parapet = vi() / 10;
@@ -32,6 +34,5 @@ function facing(r, hole) {
 }
 /** Shape records are turned by `ang` about the first corner of the footprint; this turns a point back. */
 export const turner = (b) => { const c = Math.cos(b.solid.ang), s = Math.sin(b.solid.ang), x0 = b.rings[0][0], y0 = b.rings[0][1]; return (x, y) => [x0 + x * c - y * s, y0 + x * s + y * c]; };
-export function inside(ring, x, y) { let o = false; const n = ring.length; for (let i = 0, j = n - 2; i < n; j = i, i += 2) if (ring[i + 1] > y !== ring[j + 1] > y && x < ((ring[j] - ring[i]) * (y - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) o = !o; return o; }
 /** Mean of the corners: it decides which chunk owns a building. */
 export function centre(ring) { let x = 0, y = 0; for (let i = 0; i < ring.length; i += 2) { x += ring[i]; y += ring[i + 1]; } return [(x * 2) / ring.length, (y * 2) / ring.length]; }

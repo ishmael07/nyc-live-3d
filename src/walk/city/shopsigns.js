@@ -30,7 +30,7 @@ export function createLetters({ low, U, renderer = null }) {
 }
 /** Boards and letters of one shop as records of 20 numbers: place, direction and size, board colour and style, letter colour and light, place in the picture. */
 export function signsOf(s, letters, out, ox, oy) {
-  if (!s.text || s.shut === 2) return; const R = rnd(floor(s.seed * 1e6) + 11), un = (t) => [0, 8, 16].map((k) => (((t >> k) & 255) / 255) ** 2), nx = s.ty, ny = -s.tx, tint = un(s.tint), dim = tint[0] * 0.3 + tint[1] * 0.6 + tint[2] * 0.1 < 0.18, face = floor(R() * FACES.length), hc = min(0.72, s.fascia - 0.14), [cw, ch] = letters.size;
+  if (s.wall) return painted(s, letters, out, ox, oy); if (!s.text || s.shut === 2) return; const R = rnd(floor(s.seed * 1e6) + 11), un = (t) => [0, 8, 16].map((k) => (((t >> k) & 255) / 255) ** 2), nx = s.ty, ny = -s.tx, tint = un(s.tint), dim = tint[0] * 0.3 + tint[1] * 0.6 + tint[2] * 0.1 < 0.18, face = floor(R() * FACES.length), hc = min(0.72, s.fascia - 0.14), [cw, ch] = letters.size;
   const push = (x, y, z, dx, dy, w, h, board, style, ink, lit, L, fill = 0.62) => { if (!L) { if (style < 3.5) out.push(x, y, z, 0, dx, dy, w, h, ...board, style, ...ink, lit, 0, 0, 0, 0); return; } const k = min((h * fill) / L.h, (w * 0.88) / L.w), uw = w / k / 512, uh = h / k / 64; out.push(x, y, z, 0, dx, dy, w, h, ...board, style, ...ink, lit, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh, ); };
   const r = R(), L = letters.get(s.text, face), long = s.text.length > 13, bw = s.w * (long || R() < 0.45 ? 0.98 : 0.72), y0 = s.y0 + 0.1, X = s.x + ox, Y = s.y + oy, lit = s.lit ? 1 : 0;
   if (s.fascia > 0.4) {
@@ -40,6 +40,11 @@ export function signsOf(s, letters, out, ox, oy) {
   }
   if (s.awning) { const k = letters.get(s.text, 0); if (k) push(X + nx * 1.234, Y + ny * 1.234, s.h - 0.65, s.tx, s.ty, min(s.w * 0.9, 4.2), 0.2, [0, 0, 0], 5, [0.75, 0.72, 0.62], 0, k, 0.62); }
   if (s.blade) { const bx = X + s.tx * s.bladeX, by = Y + s.ty * s.bladeX, w = s.blade - 0.28, z = s.h + 0.24, t = R() < 0.5 ? tint : rgb('#17181a'), ink = rgb((t[0] + t[1] + t[2]) / 3 < 0.2 ? '#f1e6c8' : '#1b1b1c'), m = 0.26 + w / 2, k = 0.048 - 0.09; /* two boards back to back in the iron frame, only their faces come out of it */ for (const d of [1, -1]) push(bx + nx * m + s.tx * k * d, by + ny * m + s.ty * k * d, z, nx * -d, ny * -d, w, 0.46, t, 0, ink, lit * 0.4, L, 0.42); }
+}
+/** Faded lettering on a bare brick wall, one to three rows one above the other. The box stands in the wall, only its face comes out. */
+function painted(s, letters, out, ox, oy) {
+  const R = rnd(floor(s.seed * 1e6) + 5), [cw, ch] = letters.size, ink = rgb(R() < 0.7 ? '#d9d2bf' : '#cfc6a8'), n = s.rows.length, H = min(s.w * 0.2, (s.top - s.y0) / n, 1.9), x = s.x + ox - s.ty * 0.078, y = s.y + oy + s.tx * 0.078; // three faces of the old sign painters
+  s.rows.forEach((t, i) => { const L = letters.get(t, i ? 5 : 4); if (!L) return; const h = H * (i ? 0.82 : 1), k = min((h * 0.8) / L.h, (s.w * 0.96) / L.w), uw = s.w / k / 512, uh = h / k / 64; out.push(x, y, s.y0 + (n - 1 - i) * H, 0, s.tx, s.ty, s.w, h, s.seed, 0, 0, 6, ...ink, 0, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh); });
 }
 /** House number in gold leaf on the glass over the door. */
 export function numberOf(s, letters, out, ox, oy) { const L = letters.get(s.text, 1); if (!L) return; const [cw, ch] = letters.size, h = 0.2, w = 0.62, k = min((h * 0.72) / L.h, (w * 0.95) / L.w), uw = w / k / 512, uh = h / k / 64; out.push(s.x + ox, s.y + oy, s.z, 0, s.tx, s.ty, w, h, 0, 0, 0, 5, 0.72, 0.52, 0.2, 0, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh); }
