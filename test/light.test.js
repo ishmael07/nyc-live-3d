@@ -1,6 +1,8 @@
 // The light between the houses and the table of the sky, as numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 import * as THREE from 'three';
@@ -74,3 +76,4 @@ test('shadow maps: the moving sun never makes one frame draw them all; after dar
   shared.uSunE.value.set(0.05, 0.05, 0.08); shared.uLn.value = 2; shared.uLs.value[0].set(2, 0, 8.9, 20); shared.uLs.value[1].set(80, 0, 8.9, 20); shared.uLc.value[0].set(4, 4, 3, 1); shared.uLc.value[1].set(4, 4, 3, 1); drawn = 0; A.update(r, eye, sun(0), 44); A.update(r, eye, sun(0), 45);
   assert.ok(shared.uLt.value > 0 && A.spots[0].frame >= 44); assert.ok(A.spots[0].calls === 1, 'the box stands under the first lamp'); assert.equal(A.spots[1].calls, 0, 'and not under the second'); assert.ok(shared.uCsmS.value[0].z < 0.001, 'nothing asks the finest map of the sun'); shared.uLn.value = 0; shared.uSunE.value.set(3, 3, 2); A.update(r, eye, sun(0), 46); assert.ok(shared.uLt.value === 0 && A.maps[0].frame === 46); A.dispose();
 });
+test('the part that draws the walk mode can be read', () => { execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../src/walk/view.js', import.meta.url))], { stdio: 'pipe' }); }); // no other test loads it: a comment in the wrong place would only show in the browser
