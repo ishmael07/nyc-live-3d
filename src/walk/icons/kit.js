@@ -333,7 +333,8 @@ void main(){
   if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
   if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
-  if(kind==4){ float a=dec.a; if(k3.x>5.){ if(a<.5) discard; } q.c=mix(q.c,dec.rgb*k1.rgb,a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
+  if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish
+    float a=dec.a, tx=max(length(dFdx(vP)),length(dFdy(vP)))*2048.; if(k3.x>5.&&a<mix(.5,ignW(gl_FragCoord.xy)*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
   if(vB.x>0.&&kind!=4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
@@ -363,8 +364,8 @@ void main(){
         gGl=cS*bS*cW*bW*open; gF0=k8.rgb/max(max(k8.r,k8.g),max(k8.b,.01))*k8.w; Pix gl=Pix(in3,normalize(wob),.045+.12*far,0.,.86,sW,lit*2.6*kB.z+max(kB.z-1.,0.)*.15), fm=Pix(kA.rgb,vec3(0.,0.,1.),.5,kA.w,.9,sW,0.); gl=pmix(fm,gl,open); gl=pmix(rv,gl,bW); st=pmix(st,gl,cW); }
       Pix jm=Pix(q.c*.98,vec3(sign(sl.x),0.,.03),q.r,q.m,.7,1.,0.); st=pmix(jm,st,bS); st.s*=mix(1.,day,step(.001,d1+d2)); q=pmix(q,st,cS); } }
   if(kF.x>0.){ // above 2 the thing glows by itself (lamps, crowns, signs); below, floodlights stand at the foot of the wall every 7 m and shine up: undersides and relief catch the light, ledges stay dark, the pools melt together higher up
-    vec3 L=normalize(vec3(N.xy,-.55)), w=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float hz=clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.), pool=.5+.5*cos(dot(vWpos.xy,Tg.xy)*.9);
-    q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.3,hz)*(kF.x>2.?1.:clamp(dot(w,L)*1.3-.1,.06,1.25)*mix(1.,.45+.75*pool,smoothstep(7.,0.,vWpos.z-kF.y)*step(.3,length(N.xy)))); }
+    vec3 L=normalize(vec3(N.xy*.55,-.8)), w=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float hz=clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.), pool=.5+.5*cos(dot(vWpos.xy,Tg.xy)*.9);
+    q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.3,hz)*(kF.x>2.?1.:q.ao*vAo*clamp(dot(w,L)*1.7-.2,.04,1.3)*mix(1.,.4+.85*pool,smoothstep(7.,0.,vWpos.z-kF.y)*step(.3,length(N.xy)))); }
   if(kind==3){ q.c=k0.rgb; q.m=k3.w; q.r=k3.y; q.n=vec3(0.,0.,1.); }
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);

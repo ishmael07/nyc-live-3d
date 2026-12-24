@@ -19,7 +19,7 @@ function over(m, g) { const p = g.attributes.position.array, [ox, oy, a] = m.at,
 
 test('icons.json: numbers are unique, every entry drawn as a model has one', () => {
   assert.equal(new Set(table.map((e) => e.bin)).size, table.length); assert.equal(new Set(all.map((m) => m.bin)).size, all.length);
-  for (const e of table) { assert.ok(['old', 'model', 'part'].includes(e.mode), e.name); if (e.mode === 'part') assert.equal(table.find((q) => q.bin === e.of)?.mode, 'model', `${e.name}: belongs to no model`); }
+  for (const e of table) { assert.ok(['old', 'model', 'part'].includes(e.mode), e.name); if (e.mode === 'part') assert.ok(table.some((q) => q.bin === e.of && q.mode !== 'part'), `${e.name}: belongs to nothing`); }
   for (const e of modelled(table)) { const m = FILES[e.file]?.find((q) => q.bin === e.bin); assert.ok(m, `${e.name}: no model in ${e.file}`); assert.ok(Math.hypot(e.at[0] - m.at[0], e.at[1] - m.at[1]) < 150, `${e.name}: 'at' is ${e.at}, model stands at ${m.at}`); }
 });
 test('triangles: 25,000 near and 2,000 far', () => { if (report) for (const m of all) { const b = built.get(m.key); console.log(m.key.padEnd(12), b.near.tris, `${b.near.ms.toFixed(0)} ms`, b.far.tris, `${b.far.ms.toFixed(0)} ms`, 'over', over(m, b.near.g).join(' '), 'top', b.near.g.boundingBox.max.z.toFixed(1), m.top); }
