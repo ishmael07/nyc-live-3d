@@ -29,7 +29,7 @@ export class Train {
         if (i > 0) prev = this.path.ids.slice(Math.max(0, i - 3), i);
       }
       if (!prev.length) prev = this.net.before(u.route, u.dir, up);
-      this.path = new Path(this.net, [...prev, ...up], u.dir, fast);
+      this.path = new Path(this.net, [...prev, ...up], u.dir, { ...this.path?.fast, ...fast }); // the track it came in on still counts after the feed has dropped that stop
       this.first = this.path.ids.indexOf(up[0]);
       this.key = key;
     }
