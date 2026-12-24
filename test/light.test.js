@@ -1,7 +1,7 @@
 // The light between the houses and the table of the sky, as numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyOf, skyAt } from '../src/walk/gfx/atmo.js';
+import { skyOf, skyAt, balance } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
@@ -24,4 +24,8 @@ test('a street between houses is darker at the ground than higher up, and warmer
 test('what stands behind a row of houses is known to be hidden, what looks over it is not', () => {
   const n = 288, cell = 2, top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 152; i < 158; i++) top[j * n + i] = 200; // a wall 20 m high, 16 to 28 m east of the eye
   const H = horizon({ top, n, cell, hx: -288, hy: -288 }, 0, 0, 1.7); assert.ok(behind(H, 300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 300, 0, 300, 20, 20, 300)); assert.ok(!behind(H, -300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 30, 0, 10, 10, 10, 10)); assert.ok(!behind(H, 40, 280, 10, 60, 20, 10));
+});
+test('the colours never tip over, however little light was measured', () => {
+  const out = { v: null, set(...v) { this.v = v; return this; } }; for (const e of [null, [0, 0, 0], [0, 1, 0], [1e-9, 1e-9, 1e-9], [0.02, 9, 0.02], [3, 4, 6]]) { const { v } = balance(e, 0.6, out); assert.ok(v[1] === 1 && v.every((q) => q >= 0.75 && q <= 1.4), `${e}: ${v}`); }
+  assert.deepEqual(balance([0, 0, 0], 0.6, out).v, [1, 1, 1]); const c = balance([3, 4, 6], 0.6, out).v; assert.ok(c[0] > 1 && c[2] < 1, 'blue shade gets warmer');
 });

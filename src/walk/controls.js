@@ -1,9 +1,9 @@
 // Keyboard, mouse, gamepad and touch, reduced to: where to go, where to look, and a few named buttons.
 export function createControls(root) {
   const keys = new Set(), press = new Set(), st = { mx: 0, my: 0, run: false, dx: 0, dy: 0, zoom: 0, touch: matchMedia('(pointer:coarse)').matches, locked: false }; let on = false, stick = null, look = null, autorun = 0;
-  const MAP = { KeyE: 'use', KeyF: 'use', Enter: 'use', Space: 'jump', KeyV: 'view', KeyC: 'view', KeyM: 'map', KeyP: 'phone', KeyT: 'phone', KeyH: 'hail', Escape: 'back', KeyR: 'radio' };
+  const MAP = { KeyE: 'use', KeyF: 'use', Enter: 'use', Space: 'jump', KeyV: 'view', KeyN: 'sound', KeyC: 'view', KeyM: 'map', KeyP: 'phone', KeyT: 'phone', KeyH: 'hail', Escape: 'back', KeyR: 'radio' };
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
-  const kd = (e) => { if (!on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Key[WASDEFVCMPTHR]|Arrow|Space|Shift|Escape|Enter)/.test(e.code)) { if (e.code !== 'Enter' || document.activeElement === document.body || document.activeElement === root) e.preventDefault(); e.stopImmediatePropagation(); } if (!e.repeat) { keys.add(e.code); if (MAP[e.code]) press.add(MAP[e.code]); } };
+  const kd = (e) => { if (!on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Key[WASDEFVCMPTHRN]|Arrow|Space|Shift|Escape|Enter)/.test(e.code)) { if (e.code !== 'Enter' || document.activeElement === document.body || document.activeElement === root) e.preventDefault(); e.stopImmediatePropagation(); } if (!e.repeat) { keys.add(e.code); if (MAP[e.code]) press.add(MAP[e.code]); } };
   const ku = (e) => { keys.delete(e.code); }, blur = () => { keys.clear(); stick = look = null; st.mx = st.my = 0; };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('blur', blur);
   const pad = document.createElement('div'); pad.className = 'wk-stick'; pad.innerHTML = '<i></i>'; pad.hidden = true; root.append(pad); const nub = pad.firstChild;

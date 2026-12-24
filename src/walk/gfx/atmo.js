@@ -63,3 +63,7 @@ export function skyAt(T, d, s) { const l = Math.hypot(d[0], d[1]) || 1e-6, m = M
 export const GLSL_SKY = /* glsl */ `
 vec3 skyAt(vec3 d){ vec2 s=normalize(uSunV.xy+1e-5), h=normalize(d.xy+1e-5); float el=d.z; return texture2D(tSky,vec2(acos(clamp(dot(s,h),-1.,1.))/3.14159265*(63./64.)+.5/64.,(sign(el)*sqrt(abs(el))*.5+.5)*(47./48.)+.5/48.)).rgb; }
 `;
+/** How the eye takes the colour out of the light around it. Where hardly any light was measured (walled in, or not worked out yet) it changes nothing, and it never goes far. */
+export function balance(e, k, out) {
+  const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const q = (v) => Math.max(0.75, Math.min(1.4, (e[1] / v) ** k)); return out.set(q(e[0]), 1, q(e[2]));
+}

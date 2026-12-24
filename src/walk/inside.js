@@ -139,7 +139,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
 
   // ---------------------------------------------------------------- every frame
   const api = {
-    get world() { return !S ? outdoors : S.kind === 'hall' ? hallWorld : S.kind === 'plat' ? platWorld : vehWorld; }, get state() { return S; }, get gates() { return gates; }, hall, platform, board, boardBus, toStreet, go,
+    get world() { return !S ? outdoors : S.kind === 'hall' ? hallWorld : S.kind === 'plat' ? platWorld : vehWorld; }, get state() { return S; }, get paid() { return paid; }, get gates() { return gates; }, hall, platform, board, boardBus, toStreet, go,
     /** For the people on the platform: track coordinates, the stairs, and a line to walk along. */
     track: { frame, place, stairs(s) { const sec = tunnel.section(s), p = sec?.pl.length && stripOf(S, sec); return p ? stairOf(p, S.open) : null; }, walk(s, side) { const sec = tunnel.section(s), p = sec?.pl.length && stripOf(S, sec); return p ? clamp((p.w > 0 ? p.a + 1.25 : p.w < 0 ? p.b - 1.25 : midOf(p)) + side * 0.6, p.a + 0.7, p.b - 0.7) : 0; } },
     /** Before the player moves: vehicles carry whoever is inside. */

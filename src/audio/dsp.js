@@ -111,5 +111,26 @@ class Bus extends Base {
     if (this.beeps.length) this.beeps = this.beeps.filter((z) => this.t - z.t < 1); return true;
   }
 }
-export const TYPES = { 'nyc-train': Train, 'nyc-bus': Bus };
+// A car going by is mostly tyres: a broad roar around 900 Hz that grows with speed, a hiss when the street is wet. The engine shows when it pulls away.
+const AUTO = [126, 74, 50, 37, 29, 24];
+class Car extends Base {
+  constructor() {
+    super(); this.q = { v: 0, a: 0, dop: 1, wet: 0 }; this.s = { ...this.q }; this.big = 0; this.cyl = 4; this.rpm = 720; this.g = 0; this.p = Math.random() * 4; this.n = 0; this.f = Array.from({ length: 6 }, () => new Svf()); this.t = 0; this.cy = [1, 0.93, 1.05, 0.96, 1.02, 0.94];
+    this.port.onmessage = ({ data: m }) => { if (m.set) Object.assign(this.q, m.set); if (m.big != null) this.big = m.big; if (m.cyl) this.cyl = m.cyl; if (m.ev === 'end') this.dead = true; };
+  }
+  process(_, [[out]]) {
+    if (this.dead) return false; const N = out.length, dt = N / SR, s = this.s, sm = 1 - Math.exp(-dt / 0.07); for (const k in s) s[k] += (this.q[k] - s[k]) * sm;
+    const v = Math.max(0, s.v), pull = cl(s.a / 1.8, 0, 1), F = this.f, big = this.big; while (this.g < 5 && v * AUTO[this.g] > 2300 + pull * 900) this.g++; while (this.g > 0 && v * AUTO[this.g] < 1150) this.g--;
+    const want = Math.max(big ? 640 : 720, v * AUTO[this.g] * (big ? 0.62 : 1)) + (v < 3 ? pull * 700 : 0); this.rpm += (want - this.rpm) * (1 - Math.exp(-dt / 0.18)); const f0 = (this.rpm / 60) * (this.cyl / 2) * s.dop, load = 0.16 + 0.84 * pull, roll = Math.pow(v / 13, 1.5);
+    F[0].set(120 + this.rpm * 0.07, 0.8); F[1].set((620 + v * 26) * s.dop, 0.75); F[2].set(210 + v * 9, 0.8); F[3].set(3400, 0.6); F[4].set(1500, 0.8); F[5].set(5200, 0.6);
+    for (let i = 0; i < N; i++) {
+      const w = Math.random() * 2 - 1; this.n = 0.965 * this.n + w * 0.18; this.p += f0 / SR; if (this.p >= this.cyl) this.p -= this.cyl; const c = this.p | 0, u = this.p - c, e = Math.exp(-u * 5) * this.cy[c]; F[0].run(e - 0.2 + this.n * 0.06);
+      let y = (F[0].lp * 0.34 + F[0].bp * 0.16) * (big ? 1.7 : 1) * (0.14 + 0.5 * load); if (big) y += F[4].run(w * e * e) * 0.18 * (0.35 + 0.65 * load);
+      y += F[1].run(this.n * 0.7 + w * 0.3) * roll * 0.62 + F[2].run(this.n) * roll * 0.34; F[3].run(w); y += F[3].bp * roll * (0.05 + 0.28 * s.wet); if (s.wet > 0.05) { F[5].run(w); y += F[5].bp * roll * s.wet * 0.22; }
+      out[i] = Math.tanh(y);
+    }
+    return true;
+  }
+}
+export const TYPES = { 'nyc-train': Train, 'nyc-bus': Bus, 'nyc-car': Car };
 if (globalThis.registerProcessor) for (const k in TYPES) registerProcessor(k, TYPES[k]);
