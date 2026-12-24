@@ -96,7 +96,8 @@ async function chunk(i, j) {
 async function graph(tx, ty) {
   const { t, F, listed, grown } = await field(tx, ty), nodes = F.net.nodes.map((n) => ({ x: n.x + t.x0, y: n.y + t.y0, signal: n.signal, cross: n.cross, axis: n.axis, own: n.x >= 0 && n.y >= 0 && n.x < SIZE && n.y < SIZE }));
   const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, bikes: L.bikes, stop: e.stop || [0, e.len], ga: o(e.a, 0).group, gb: o(e.b, 1).group }; });
-  return { trees: Float32Array.from([...listed, ...grown]), tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
+  const trees = Float32Array.from([...listed, ...grown]), at = sampler(F.road); for (let k = 0; k < trees.length; k += 4) if (trees[k + 2] < 40 && at(trees[k] - t.x0, trees[k + 1] - t.y0) < 3.6) trees[k + 2] += 64; // 64: stands at the kerb, where the city prunes the crown (trees.js)
+  return { trees, tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
 }
 self.onmessage = async ({ data: m }) => {
   if (m.base) { base = m.base; if (m.surfaces) { const s = surfaces(); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
