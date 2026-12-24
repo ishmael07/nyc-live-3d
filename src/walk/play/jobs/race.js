@@ -20,7 +20,7 @@ async function course(J, C, by) {
 function others(J, names, pts, v) {
   const T = track(pts), L = []; J.after.push(() => { for (const o of L) { o.bot?.stop?.(); if (o.car) o.car.owned = false; } });
   return { L, place() { const a = T.at(6, {}); names.forEach((name, i) => { const side = (i % 2 ? 1 : -1) * 1.7, back = 5 + i * 5, c = J.can('bot') ? J.play.drive.spawn(TYPE[['hatch', 'old', 'sedan'][i % 3]], a.x - Math.cos(a.h) * back - Math.sin(a.h) * side, a.y - Math.sin(a.h) * back + Math.cos(a.h) * side, a.h, { col: [0xb3202a, 0x1f4d8f, 0xd9d2c0][i % 3] }) : null; L.push({ name, car: c, s: -back, v: v * (0.93 + 0.05 * i), done: 0 }); }); },
-    go() { for (const o of L) if (o.car) o.bot = J.play.drive.bot(o.car, { path: pts, v: o.v * 1.12, calm: false, done() { o.done ||= J.data.time; } }); },
+    go() { for (const o of L) if (o.car) o.bot = J.play.drive.bot(o.car, { path: { pts }, v: o.v * 1.12, calm: false, done() { o.done ||= J.data.time; } }); },
     run(dt, share) { for (const o of L) { if (o.done) continue; if (o.car && !o.car.dead) { const g = nearest(T, o.car, o.s); o.s = Math.max(o.s, g); } else o.s += o.v * clamp(1 + (share * T.len - o.s) / 900, 0.86, 1.12) * dt; if (o.s >= T.len - 6) o.done = J.data.time; } }, ahead: (s) => L.filter((o) => o.done || o.s > s).length };
 }
 function nearest(T, p, from) { let b = from, bd = 1e9; const o = {}; for (let s = Math.max(0, from - 10); s < Math.min(T.len, from + 90); s += 5) { T.at(s, o); const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd) { bd = d; b = s; } } return b; }

@@ -43,7 +43,7 @@ export function createContext(play, { scene, boat, props = null, screen = null }
     get camera() { return !!W.phone?.on && W.phone.app === 'camera'; }, openCamera() { W.phone?.open('camera'); }, closeCamera() { if (J.camera) W.phone.close(); }, snap() { W.phone?.el?.querySelector?.('[data-snap]')?.click(); if (!W.phone?.el) play.emit('photo', {}); },
     station(id) { const s = play.app.net.stops[id], d = J.door(id, me); return { id, name: s.n, x: d.x, y: d.y, z: 0.15, r: s.r }; }, door(id, p = me) { const s = play.app.net.stops[id]; let b = null, bd = 1e9; for (const q of W.doors?.of?.(s.c) || []) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; b = q; } } return b ? { x: b.x, y: b.y } : { x: s.x, y: s.y }; }, same(a, b) { const S = play.app.net.stops; return a === b || (!!S[a] && !!S[b] && S[a].c === S[b].c); },
     /** The police want something from the player, for the story. */
-    wanted(level) { const L = play.law; if (!L?.crime) return; for (let i = 0; i < 8 && (L.level || 0) < level; i++) L.crime('police', me); },
+    wanted(level) { const L = play.law; if (!L?.crime) return; for (let i = 0; i < 2 && (L.level || 0) < Math.min(level, 2); i++) if (L.heat?.crime) L.heat.crime('police', { x: me.x, y: me.y }, { cop: true }); else L.crime('police', me); }, // the story says an officer saw it
     take: (k) => play.ctl.take(k), pulse: (n, s) => screen?.pulse(n, s), meter: (v, name, bad) => screen?.meter(v, name, bad),
     /** A hint, once in a lifetime. */
     tip(k) { if (tips[k] || play.store.flag?.(`tip-${k}`)) return; tips[k] = 1; play.store.flag?.(`tip-${k}`, 1); const t = TIPS[k]?.(!!play.ctl?.st?.touch); if (t) play.ui.note(t, { ms: 9000 }); },
