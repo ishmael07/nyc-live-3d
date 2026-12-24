@@ -5,6 +5,7 @@ import { skyOf, skyAt, balance } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
 import * as THREE from 'three';
 import { shade } from '../src/walk/shade.js';
+import { createMotion } from '../src/walk/gfx/motion.js';
 
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
 test('the sky is finite and plausible from deep night to noon', () => {
@@ -36,4 +37,14 @@ test('shade() finds its places in the shaders of three.js, and a second time cha
   const f = s.fragmentShader, at = (q) => { const i = f.indexOf(q); assert.ok(i >= 0, `missing: ${q}`); return i; };
   assert.ok(at('material.roughness=max(gRk.x,uVeil)') < at('material.roughness=gRk.x;')); assert.ok(at('directLight.color=uSunE*sunVis') < at('irradiance=volE(vWpos,wn)')); at('gB=vec4(octN('); assert.ok(s.vertexShader.includes('vWpos=(modelMatrix*wq).xyz')); assert.ok(at('radiance=(envL(') > 0 && !f.includes('radiance+=')); for (const k of ['uCsm', 'uVol', 'uEnvC', 'uSheen', 'uVeil']) assert.ok(s.uniforms[k], k);
   const again = f.length; m.onBeforeCompile(s, {}); assert.equal(s.fragmentShader.length, again);
+});
+test('riders of a fast train are not taken for their neighbours', () => {
+  const rows = 24, run = (board) => {
+    const mv = createMotion(), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 500), o = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.4, 1), new THREE.MeshStandardMaterial(), rows), at = new THREE.Matrix4(), M = new THREE.Matrix4(), carry = new THREE.Matrix4(); cam.up.set(0, 0, 1); let n = 0;
+    for (let f = 0; f < 4; f++) {
+      const X = 9000 + f * 10.2; at.makeRotationZ(0.3).setPosition(X, 4000 + f * 3.1, 2); for (let i = 0; i < rows; i++) o.setMatrixAt(i, M.makeTranslation(i * 0.6 - 6, i % 2 ? 1 : -1, 0.8 + (i === 3 && f === 3 ? 0.1 : 0)).premultiply(at)); o.instanceMatrix.needsUpdate = true; o.updateMatrixWorld();
+      cam.position.setFromMatrixPosition(at).add(new THREE.Vector3(0, 0, 1.6)); cam.lookAt(cam.position.x + 5, cam.position.y + 1.5, 3.6); cam.updateMatrixWorld(); carry.makeTranslation(-10.2, -3.1, 0);
+      mv.begin(cam, 0.03, f === 0, board && f ? { cab: { m: at, hw: 1.5, len: 80 }, carry } : null); mv.see(o); n = mv.count;
+    } return n; };
+  assert.equal(run(true), 1); assert.ok(run(false) > 1);
 });

@@ -16,7 +16,7 @@ export function createMotion() {
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDepth: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uSize: { value: new THREE.Vector2() } } });
   const mesh = new THREE.Mesh(g, mat), scene = new THREE.Scene(), eyeless = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh);
   const state = new WeakMap(), M = new THREE.Matrix4(), D = new THREE.Matrix4(), B = new THREE.Matrix4(), box = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
-  let old = new Map(), now = new Map(), pool = [], n = 0, frame = 0, step = 0.5, reset = true; const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
+  let old = new Map(), now = new Map(), pool = [], n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
@@ -25,16 +25,19 @@ export function createMotion() {
     const p = bend ? 0.4 : 0.03; A.aLo.array.set([b.min.x - p, b.min.y - p, b.min.z + (bend ? 0.004 : 0)], i * 3); A.aHi.array.set([b.max.x + p, b.max.y + p, b.max.z + (bend ? 0.15 : p)], i * 3); A.aW.array[i] = w;
   }
   const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y; return x * x + y * y < REACH * REACH && x * look.x + y * look.y > -4 - size; };
+  /** In a moving train the riders sit in rows and pass the place of their neighbour within a frame or two. So what is on board is looked for where the car has carried it: P = its place a frame ago if it did not stir. */
+  function aboard() { if (!ride) return false; const e = M.elements, c = C.elements, x = e[12], y = e[13], z = e[14], u = c[0] * x + c[4] * y + c[8] * z + c[12], v = c[1] * x + c[5] * y + c[9] * z + c[13], h = c[2] * x + c[6] * y + c[10] * z + c[14]; if (Math.abs(v) > ride.cab.hw + 0.5 || Math.abs(u) > (ride.cab.len || 14) + 1 || h < -1.5 || h > 5) return false; P.multiplyMatrices(ride.carry, M); return true; }
+  const still = (a, b) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > (i > 11 ? 3e-3 : 1e-3)) return false; return true; };
   /** One piece: finds it among the pieces of the last frame. */
   function piece(o, geo, size, id, bend, w) {
-    const e = M.elements; if (!near(e, size)) return; const x = e[12], y = e[13], z = e[14]; let hit = null;
+    const e = M.elements; if (!near(e, size)) return; const on = aboard(), was = on ? P.elements : e, x = was[12], y = was[13], z = was[14]; let hit = null;
     if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = old.get(key(x + i * 3, y + j * 3)); if (c) for (const q of c) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
-    const q = pool.pop() || { m: new Float64Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(x, y); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
-    if (!hit || reset) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
+    const q = pool.pop() || { m: new Float64Array(16), size: 0 }; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); if (id !== undefined) now.set(k, q); else { const c = now.get(k); if (c) c.push(q); else now.set(k, [q]); }
+    if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
   }
   return {
-    /** Start of a frame. */
-    begin(cam, dt, fresh) { frame++; reset = fresh; step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); for (const c of old.values()) if (Array.isArray(c)) pool.push(...c); else pool.push(c); old.clear(); [old, now] = [now, old]; },
+    /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
+    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); for (const c of old.values()) if (Array.isArray(c)) pool.push(...c); else pool.push(c); old.clear(); [old, now] = [now, old]; },
     /** Every solid thing one can see comes by here. */
     see(o) {
       const geo = o.geometry; if (!geo || o.material.transparent || o.material.colorWrite === false) return; const u = o.userData, w0 = u.reactive ? 0.6 : 0;
@@ -46,7 +49,7 @@ export function createMotion() {
         for (let i = 0; i < geo.instanceCount; i++) { const k = i * st, s = a[k + 3], C = a[k + 4], S = a[k + 5], p = a[k + 6], q = Math.sqrt(Math.max(0, 1 - p * p)); M.set(C * q * s, -S * s, -C * p * s, a[k] + c.x, S * q * s, C * s, -S * p * s, a[k + 1] + c.y, p * s, 0, q * s, a[k + 2] + c.z, 0, 0, 0, 1); piece(o, geo, size, undefined, false, Math.max(w0, 0.15)); }
       } else {
         const e = o.matrixWorld.elements; let s = state.get(o); if (!s) { state.set(o, { m: Float64Array.from(e), at: frame }); return; } let moved = w0 > 0; for (let i = 0; i < 16 && !moved; i++) if (Math.abs(s.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) moved = true; if (!moved) { s.at = frame; return; }
-        const hop = Math.abs(s.m[12] - e[12]) + Math.abs(s.m[13] - e[13]) + Math.abs(s.m[14] - e[14]); if (frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
+        M.copy(o.matrixWorld); const on = aboard(), was = on ? P.elements : e, hop = Math.abs(s.m[12] - was[12]) + Math.abs(s.m[13] - was[13]) + Math.abs(s.m[14] - was[14]); if (!(on && still(s.m, was)) && frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
       }
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */
