@@ -12,14 +12,14 @@ export const modelled = (list = table.list) => list.filter((e) => e.mode === 'mo
 const box = (rings) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o] of rings) for (let i = 0; i < o.length; i += 2) { a = Math.min(a, o[i]); c = Math.max(c, o[i]); b = Math.min(b, o[i + 1]); d = Math.max(d, o[i + 1]); } return [a, b, c, d]; };
 
 export function createIcons({ quality, solids, streets }) {
-  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false; void streets; group.add(lines.group);
+  const low = quality === 'low', group = new THREE.Group(), near = low ? 90 : 150, list = modelled().map((e) => ({ ...e, state: 'off', lod: -1, meshes: [null, null], tris: [0, 0] })), files = new Map(), lines = createElevated({ low }); let dead = false, seen = 0, slice = 5; void streets; group.add(lines.group);
   const load = (f) => { if (!files.has(f)) { files.set(f, null); FILES[f]?.().then((m) => { if (!dead) files.set(f, m.MODELS); }).catch(() => files.delete(f)); } return files.get(f); };
   /** Builds one level of one model: at most one per frame. */
   function make(e, k) {
     const M = new Mason({ near: k === 0, low }), t = performance.now();
     if (k === 0 && !e.jobs) { // the near one: first learn what has to be carved, then carve for a few milliseconds a frame, then build all of it
       carver.jobs = e.jobs = []; try { e.model.build(M); } finally { carver.jobs = null; } e.keys = e.jobs.map((q) => q[0]); if (e.jobs.length) return;
-    } else if (k === 0 && e.jobs.length) { while (e.jobs.length && performance.now() - t < 5) if (carver.step(e.jobs[0])) e.jobs.shift(); return; } else e.model.build(M);
+    } else if (k === 0 && e.jobs.length) { while (e.jobs.length && performance.now() - t < slice) if (carver.step(e.jobs[0])) e.jobs.shift(); return; } else e.model.build(M);
     if (k === 0) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; }
     const g = M.done(), m = new THREE.Mesh(g, material({ low })); m.position.set(e.model.at[0], e.model.at[1], KERB); m.rotation.z = e.model.at[2]; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.visible = false; m.name = `icon ${e.name} ${k ? 'far' : 'near'}`; group.add(m); e.meshes[k] = m; e.tris[k] = g.index.count / 3;
   }
@@ -28,6 +28,7 @@ export function createIcons({ quality, solids, streets }) {
   return {
     group,
     update(x, y) {
+      const now = performance.now(); slice = Math.max(5, Math.min(60, (now - seen) * 0.3)); seen = now; // carving takes up to a third of a frame, so that a slow machine is not made to wait for ever
       lines.update(x, y); let made = false; for (const e of list) {
         if (!e.model) { const at = e.at; if (at && Math.hypot(at[0] - x, at[1] - y) > REACH + 400) continue; const L = load(e.file); if (!L) continue; e.model = L.find((m) => m.bin === e.bin); if (!e.model) { e.model = { none: true }; continue; } e.box = box(e.model.rings); }
         if (e.model.none) continue; const [a, b, c, d] = e.box, dist = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)), far = Math.max(Math.abs(x - (a + c) / 2) + (c - a) / 2, Math.abs(y - (b + d) / 2) + (d - b) / 2);
