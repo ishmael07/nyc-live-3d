@@ -77,10 +77,14 @@ export function plan(b, ox, oy, zCut) {
     const cut = [0, w.L]; for (const [a, c] of w.tops) if (c - a > 0.5) cut.push(max(0, a), min(w.L, c)); cut.sort((p, q) => p - q); const st = []; for (let i = 0; i + 1 < cut.length; i++) { if (cut[i + 1] - cut[i] < 0.2) { if (st.length) st[st.length - 1][1] = cut[i + 1]; else cut[i + 1] = cut[i]; continue; } const m = (cut[i] + cut[i + 1]) / 2; let h = b.H; for (const [a, c, z] of w.tops) if (a < m && c > m) h = max(h, z); const l = st[st.length - 1]; if (l && abs(l[2] - h) < 0.05) l[1] = cut[i + 1]; else st.push([cut[i], cut[i + 1], h]); } w.strips = st; w.top = max(...st.map((s) => s[2]));
   }
   const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0); let zc = 1e9; if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }
-  const wings = S?.wings?.length > 0, par = wings || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
-  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, flat: wings, row: -1, build: b.use === 13, bad: false };
+  const wings = S?.wings?.length > 0, eaves = steep(S, lev), par = (wings && !S.tiers.length) || /BRH|FRM|RWB/.test(type) && b.roof >= 4 ? 0 : S?.parapet > 0.15 ? min(2.2, S.parapet) : 0;
+  return { b, bin: b.bin, type, A, rings, area, walls, lev, top, H: b.H, shop: shop && type !== 'HSP', stoop, st: q, zc, R, fe: (b.flags & 2) > 0, feRear: (b.flags & 4) > 0, par, eaves, flat: wings, row: -1, build: b.use === 13, bad: false };
 }
-export const parapetOf = (h, w) => (h.flat ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
+/** The level a sloped roof stands on: the one next to its eave. */
+export const levelOf = (lev, eave) => lev.reduce((a, z) => (z <= eave + 1 && abs(z - eave) < abs(a - eave) ? z : a), lev[0]);
+/** Heights where a real pitched roof begins: no parapet there. A gentle slope lies behind the parapet. */
+const steep = (S, lev) => (S?.wings || []).filter((q) => { const m = max(...q.planes.map((p) => hypot(p[0], p[1]))), [x0, y0, x1, y1] = q.box, up = min(...q.planes.map((p) => max(p[0] * x0, p[0] * x1) + max(p[1] * y0, p[1] * y1) + p[2])); return m > 0.2 && up - q.eave > 1; }).map((q) => levelOf(lev, q.eave));
+export const parapetOf = (h, w, z = w.top) => (h.eaves.some((e) => abs(e - z) < 0.7) ? 0 : w.kind === 3 ? max(h.A.above || 0, h.A.parapet || 0, h.par && !h.A.cornice ? h.par : 0, 0.12) : h.par ? min(h.par, 1.2) : 0.5);
 /** The rules applied to one wall. */
 export function dress(h, w) {
   const q = h.st, street = w.kind === 3, b = h.b; return layout({ type: h.type, L: w.L, H: w.top, strips: w.strips, floors: q.n, ...q, seed: h.bin, own: w.i, shop: h.shop && street && (w.main || w.L > 5), shops: b.shops, front: street ? 'street' : 'side', main: w.main, doorEnd: h.R0 ??= rnd(h.bin * 7 + 3)() < 0.5, doorAt: (b.more >> 3) & 3, fe: street ? h.fe : h.feRear && w.kind === 0 && w.L > 4, stoop: h.stoop, bays: b.bays, vacant: (b.flags & 16) > 0, use: b.use, zMax: h.zc });
