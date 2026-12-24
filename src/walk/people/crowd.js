@@ -15,7 +15,7 @@ export function figure() {
 const extra = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gait; varying float vGone;').replace('#include <begin_vertex>', `#include <begin_vertex>
     { float id=uv.x, a=sin(gait.x*6.2831853)*(id<.5?0.:id<1.5?.46:id<2.5?-.46:id<3.5?-.34:.34)*gait.y, l=max(0.,uv.y-transformed.z); transformed.x+=l*sin(a); transformed.z+=l*(1.-cos(a)); transformed.z+=.022*abs(cos(gait.x*6.2831853)); vGone=gait.z; }`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGone;').replace('void main() {', 'void main() { if(vGone>.001&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<vGone) discard;'); };
-const COAT = [0x1b1d22, 0x23262d, 0x2f3b52, 0x5a5d63, 0x8a7456, 0x6b2a2e, 0x39533f, 0xb9b3a6, 0x3e4652, 0x14161a, 0x7d4a2a, 0xc2c7cd, 0xb0433a, 0x2c5a72];
+const COAT = [0x1b1d22, 0x23262d, 0x2f3b52, 0x5a5d63, 0x8a7456, 0x6b2a2e, 0x39533f, 0xb9b3a6, 0x3e4652, 0x14161a, 0x7d4a2a, 0xc2c7cd, 0xb0433a, 0x2c5a72].map((c) => new THREE.Color(c));
 
 export function createCrowd({ streets, me, walkers, low }) {
   const MAX = low ? 46 : 170, R = low ? 112 : 175, list = [], cand = [], pose = [0, 0, 0], M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color(); let nc = 0, sum = 0, want = 0, beat = 0, ax = 1e9, ay = 0, first = true;
@@ -38,7 +38,7 @@ export function createCrowd({ streets, me, walkers, low }) {
       if (nc) for (let k = first ? 200 : 8; k > 0; k--) { let p = null; for (const q of list) if (!q.on) { p = q; break; } if (!p && list.length < MAX) list.push((p = { on: false })); if (!p) break; let on = 0; for (const q of list) if (q.on) on++; if (on >= want) break; spawn(p, r0); }
       const fx = Math.cos(me.yaw), fy = Math.sin(me.yaw); let n = 0, i = 0; for (const p of list) {
         if (!p.on) continue; p.s += p.d * p.v * dt; if ((beat + i++) % 5 === 0 || p.x === null) { walkers.at(p.e, p.o, p.s); p.x = walkers.pose[0]; p.y = walkers.pose[1]; p.a = walkers.pose[2]; p.vx = Math.cos(p.a) * p.d * p.v; p.vy = Math.sin(p.a) * p.d * p.v; } else { p.x += p.vx * dt; p.y += p.vy * dt; } const x = p.x, y = p.y, dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy), ok = p.s > 3 && p.s < p.e.len - 3 && d > r0 && d < R + 6 && streets.tiles.get(p.k) === p.g; p.gone = ok ? Math.max(0, p.gone - dt * 1.4) : Math.min(1, p.gone + dt * 2.2); if (p.gone >= 1) { p.on = false; continue; } p.ph = (p.ph + (p.v * dt) / 1.38) % 1; if (dx * fx + dy * fy < d * 0.3) { if (d > 60 && Math.random() < dt * 0.5) p.on = false; continue; } // out of sight: it may go and come up again ahead
-        M.makeRotationZ(p.a + (p.d < 0 ? Math.PI : 0)).scale(S.set(1, 1, p.h)).setPosition(x, y, 0.15); mesh.setMatrixAt(n, M); mesh.setColorAt(n, C.set(p.col)); gait.setXYZ(n++, p.ph, 1, p.gone);
+        M.makeRotationZ(p.a + (p.d < 0 ? Math.PI : 0)).scale(S.set(1, 1, p.h)).setPosition(x, y, 0.15); mesh.setMatrixAt(n, M); mesh.setColorAt(n, p.col); gait.setXYZ(n++, p.ph, 1, p.gone);
       } mesh.count = n; mesh.visible = n > 0; if (n) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; gait.needsUpdate = true; }
     },
     reset() { for (const p of list) p.on = false; first = true; beat = 0; nc = 0; }, dispose() { geo.dispose(); mesh.material.dispose(); },
