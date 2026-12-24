@@ -16,7 +16,7 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -q numpy scipy shapely pmtiles pyproj 'laspy[lazrs]'
       - uses: actions/cache@v4
-        with: { path: .cache, key: city-records-${{ github.run_id }}, restore-keys: city-records- }
+        with: { path: .cache, key: 'city-records-${{ github.run_id }}', restore-keys: 'city-records-' }
       - run: python scripts/6_city_data.py && python scripts/solids/fetch.py
       - run: python scripts/8_solids.py ${{ inputs.part }}
         env: { JOBS: '2' }
