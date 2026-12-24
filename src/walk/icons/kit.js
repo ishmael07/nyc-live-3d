@@ -11,7 +11,7 @@ import { bakeFlood } from './flood.js';
 const TX = 14, ROWS = 1024, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
-export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15 };
+export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15, needles: 16 };
 /** A surface: kind stone, brick, paint, glass, decal or lace (steel one can see through: `lace` holds [cell width, height, bar, rim | posts every, post, rails every, rail | height of the sheet]). `win` describes window bays: see README of the shader below. Returns its number. */
 export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
@@ -360,7 +360,10 @@ void main(){
   // the wall itself
   Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { bool pl=kind==0&&k1.w==14.; /* boards: the grain of the scan runs upright, theirs along x */ s=stoneWall(pl?p.yx+vec2(0.,1960.):p,k1.w,k0.rgb,k1.rgb,pl?k2.yx:k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(pl) s.n.xy=s.n.yx; if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
   Pix q=Pix(s.c,s.n,kind>=2?k3.y:s.r,k3.w,s.ao,1.,0.);
-  if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
+  if(cv==16){ // bough of a fir: twigs that slant towards its tip, ragged with needles. vP: along and across in units of its half width, vB.y: 0 at its rim, 1 in the middle
+    float f=abs(fract((p.x-abs(p.y)*.8)/k4.y)-.5)*2., fz=m_vno(p*19.,3.)*.6+m_vno(p*43.,5.)*.4, th=mix(.02,1.15,smoothstep(0.,.62,vB.y))+(fz-.5)*.75+smoothstep(.09,.04,abs(p.y)), far=smoothstep(.05,.22,px/k4.y); if(mix(step(f,th),clamp(th,0.,1.),far)<=ignW(gl_FragCoord.xy)*far*.96+.02) discard;
+    float up=1.-smoothstep(.1,1.,f), rim=1.-vB.y; q.c*=mix(.5,1.25,up*(1.-far)+.55*far)*mix(.62,1.5,rim*rim)*(.8+.4*fz); q.n=normalize(vec3(q.n.xy+vec2(0.,(fz-.5)*.9),q.n.z)); q.ao*=mix(.45,1.,up*.6+rim*.4); }
+  else if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
   if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish

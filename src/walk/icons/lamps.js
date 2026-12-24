@@ -10,11 +10,11 @@ function material() {
     vertexShader: `attribute vec4 aL; attribute vec4 aC; uniform vec3 uEyeW; uniform vec4 uHazeK; uniform float uDark, uRain; varying vec2 vQ; varying vec3 vC; varying float vK;
       void main(){ vec3 c=(modelMatrix*vec4(aL.xyz,1.)).xyz; float d=distance(c,uEyeW), t=max(0.,(d-uHazeK.x)*uHazeK.y)*.5, clear=exp(-t*sqrt(t)-t*.35); vec4 m=viewMatrix*vec4(c,1.); m.xyz*=1.-min(.5,.9/max(d,1.));
         float px=max(-m.z,.1)*2./(projectionMatrix[1][1]*540.), R=max(aL.w*(1.+uRain),px*1.7); vK=clamp(aL.w*.24/R,.02,1.); // vK: how much of the sprite the lamp itself fills
-        vC=aC.rgb*aC.a*uDark*clear*mix(.55,1.,smoothstep(1600.,60.,d)); vQ=position.xy; gl_Position=uDark<.02?vec4(2.,2.,2.,1.):projectionMatrix*(m+vec4(position.xy*R,0.,0.)); }`,
+        float on=aC.a<0.?max(uDark,.42):uDark; vC=aC.rgb*abs(aC.a)*on*clear*mix(.55,1.,smoothstep(1600.,60.,d)); vQ=position.xy; gl_Position=on<.02?vec4(2.,2.,2.,1.):projectionMatrix*(m+vec4(position.xy*R,0.,0.)); }`,
     fragmentShader: `varying vec2 vQ; varying vec3 vC; varying float vK; void main(){ float r=length(vQ); if(r>1.) discard; float e=1.-r, far=smoothstep(.16,.05,vK), ball=smoothstep(vK,vK*.55,r)*6.+e*e*e*.22/(.35+r*3.), pt=exp(-r*r*4.5)*2.2; gl_FragColor=vec4(vC*mix(ball,pt,far)*smoothstep(1.,.85,r),1.); }`,
   }));
 }
-/** list: x, y, z, size of the halo in metres, red, green, blue, strength for every lamp. */
+/** list: x, y, z, size of the halo in metres, red, green, blue, strength for every lamp. A strength below 0: it burns by day as well. */
 export function lamps(list, name) {
   const n = list.length / 8, g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4), c = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { a[i * 4 + k] = list[i * 8 + k]; c[i * 4 + k] = list[i * 8 + 4 + k]; }
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aL', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = n;
