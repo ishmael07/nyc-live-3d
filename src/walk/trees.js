@@ -39,7 +39,7 @@ export function createTrees({ streets, quality }) {
     if (m.twigs) { const t = new THREE.DataTexture(m.twigs.data, m.twigs.w, m.twigs.h); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = low ? 4 : 8; t.needsUpdate = true; kinds.set(name, look(name, t)); return; }
     const T = m.tree, lod = +rest[0]; kinds.get(name).levels.set(rest, { wood: T.wood.i.length ? solid(T.wood) : null, fine: solid(T.fine), K: kinds.get(name), lod, reach: T.reach, up: T.up, max: 0, n: 0, m: new Float32Array(64) }); }
   function level(name, lod, v) { // v: 0, 1 street trees, 2 grown free
-    const K = kinds.get(name), S = ALL[name], ever = S.ever; if (!K) { ask(`${name}|t`, { name, season: ever ? 'leaf' : now === 'flower' && name !== 'pear' ? 'bare' : now === 'autumn' ? 'leaf' : now, size: low ? 256 : 512 }); return null; }
+    const K = kinds.get(name), S = ALL[name], ever = S.ever; if (!K) { ask(`${name}|t`, { name, season: ever ? 'leaf' : now === 'flower' && name !== 'pear' ? 'bare' : now === 'autumn' ? 'leaf' : now, size: low && !ever ? 256 : 512 }); return null; }
     const key = `${lod}${v}`, L = K.levels.get(key); if (!L) ask(`${name}|${key}`, { name, lod, seed: 3 + v * 11, street: v < 2, leafy: K.leafy }); return L || null;
   }
   function look(name, map) { // materials, shared by all levels of a species
