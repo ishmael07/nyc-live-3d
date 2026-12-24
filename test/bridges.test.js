@@ -47,3 +47,8 @@ test('the lamps of the other bridges hang on their cables', () => { const N = ne
 test('the decks of the great bridges are known to whoever draws the ground below them', async () => {
   const { overhead, BRIDGES: B, place: at } = await import('../src/city/spans.js'); for (const b of B) { const mid = at(b, b.L / 2, 0), side = at(b, b.L / 2, b.half + 9), end = at(b, b.to + 5, 0); assert.ok(overhead(...mid) > 36, b.key); assert.equal(overhead(...side), 0); assert.ok(overhead(...side, 12) > 36); assert.equal(overhead(...end), 0); }
 });
+test('only what runs high up is taken off the ground: the viaduct before Grand Central with its ramp, not the side streets of Park Avenue', async () => {
+  const { raised } = await import('../src/city/spans.js'), way = (name, w, s, ...pts) => ({ name, w, s, l: s ? 1 : undefined, pts });
+  assert.ok(raised(way('Park Avenue', 11, 'b', 148, 1262, 200, 1358))); assert.ok(raised(way('Park Avenue', 11, undefined, 23, 1218, 48, 1262), 100, 0)); assert.ok(raised(way('Brooklyn Bridge', 9, 'b', 0, 0, 9, 9))); // points count from the corner of the tile
+  assert.ok(!raised(way('Park Avenue', 11, undefined, 128, 1203, 165, 1271))); assert.ok(!raised(way('Park Avenue', 9, undefined, 146, 1282, 109, 1214))); assert.ok(!raised(way('East 42nd Street', 16, undefined, 135, 1240, 136, 1241))); assert.ok(!raised(way('Pedestrian Bridge', 3, 'b', 0, 0, 9, 9)));
+});
