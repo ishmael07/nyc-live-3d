@@ -101,6 +101,8 @@ if (!depths) { const A = open('basemap.pmtiles'), B = open('streets.pmtiles'); d
   o += T.n; if (++k % 100 === 0) say('sidewalks', k, 'of', tiles.length); } try { fs.writeFileSync(cache, depths); } catch { /* only a cache */ } }
 
 // ---------------------------------------------------------------- one list of names per house
+// the lists put one shop into two houses side by side now and then: it stays where the better word for it is
+{ const by = new Map(); let n = 0; for (const T of tiles) for (const h of T.house) for (const e of h.cand) if (!e.plain) put(by, key(e.text) || e.text.toUpperCase().replace(/[^A-Z0-9]/g, ''), [h, e]); for (const L of by.values()) { if (L.length < 2 || L.every((q) => q[0] === L[0][0])) continue; L.sort((a, b) => b[1].w - a[1].w); const stay = []; for (const [h, e] of L) { const o = stay.find(([g, q]) => g !== h && (q.kind === e.kind || q.text.toUpperCase() === e.text.toUpperCase()) && Math.hypot(g.x - h.x, g.y - h.y) < 70); if (!o) { stay.push([h, e]); continue; } e.out = true; n++; if (o[1].src[0] !== e.src[0]) o[1].w += 0.2; } } for (const T of tiles) for (const h of T.house) h.cand = h.cand.filter((e) => !e.out); say('twice in houses side by side', n); }
 const SURE = new Set(['food', 'stores', 'liquor']), stat = { houses: 0, names: 0, vacant: 0, fronts: 0, added: 0, kinds: {}, quarters: {} }, out = []; let from = 0;
 for (const T of tiles) {
   const Q = new Uint8Array(T.n), D = depths.subarray(from, from + T.n), S = []; from += T.n; let box = null;
