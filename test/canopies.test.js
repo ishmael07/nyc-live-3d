@@ -21,3 +21,7 @@ test('the gaze takes in what the camera sees, what is close by, and nothing behi
   assert.ok(g.has(110, 20) && g.has(110, 70) && g.has(-10, 20)); assert.ok(!g.has(-60, 20) && !g.has(20, 120) && !g.has(20, -90));
   g.from(cam); assert.equal(g.v, v); cam.lookAt(10, 120, 1.7); cam.updateMatrixWorld(true); g.from(cam); assert.equal(g.v, v + 1); assert.ok(g.has(20, 120) && !g.has(110, 20)); cam.lookAt(11, 20, 40); cam.updateMatrixWorld(true); g.from(cam); assert.ok(g.has(-300, 20)); // straight up: all around
 });
+test('the roofs stand where they do in the city: the domes over the stairs at Union Square', () => {
+  const at = L.filter((q) => q[2] === 2).map((q) => { const n = q[4].length / 2; return [q[4].reduce((s, v, i) => s + (i & 1 ? 0 : v), 0) / n / 10, q[4].reduce((s, v, i) => s + (i & 1 ? v : 0), 0) / n / 10]; });
+  assert.ok(at.some(([x, y]) => Math.hypot(x + 867, y + 522) < 8)); // seen there hanging in the air before it had posts
+});
