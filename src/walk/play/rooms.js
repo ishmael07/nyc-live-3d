@@ -7,6 +7,7 @@ import { RM } from './rooms/light.js';
 import { nearest, planOf, into, out, hoursOf, KERB } from './rooms/doors.js';
 import { push, clearTo } from './rooms/path.js';
 import { createCrew } from './rooms/crew.js';
+import { createPlaces } from './rooms/places.js';
 import * as S from './rooms/stock.js';
 const { hypot, min, max, abs, cos, sin, atan2, PI } = Math, lerp = (a, b, k) => a + (b - a) * k, lin = (v) => { const x = v / 255; return x * x; }, rgb = (c) => [lin(c >> 16), lin((c >> 8) & 255), lin(c & 255)], clock = (h) => { const m = Math.round((h % 1) * 60), a = Math.floor(((h % 24) + 24) % 24); return `${a % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${a < 12 ? 'am' : 'pm'}`; };
 export const REACH = 2.1;
@@ -23,28 +24,28 @@ export function createRooms(play) {
   const { walk, me, low, app } = play, view = walk.view, store = play.store, chunks = () => walk.solids?.chunks || new Map(), world = view?.scene;
   const work = createWork(() => new Worker(new URL('./rooms/worker.js', import.meta.url), { type: 'module' })); let look = null, lib = null, seq = 0, want = null, A = null, scanT = 0, idle = 0, way = null, wayT = 0, pushT = 0, best = null, hinted = false, lightT = 0, hidden = false, wet = 0;
   const M = new THREE.Matrix4(), T1 = new THREE.Matrix4(), T2 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q2 = [0, 0], L3 = [0, 0, 0];
-  const api = { room: null, home: null };
+  const api = { room: null, get home() { return places.home; } };
 
   // ---------------------------------------------------------------- making and throwing away
   const ready = () => { lib ||= import('./rooms/look.js').then((m) => { look = m.createLook({ low }); api.look = look; }).catch(() => { lib = null; }); return !!look; };
-  function ask(d, more = {}) { if (want?.d === d) return; ready(); const id = ++seq; want = { d, id, more }; work.postMessage({ id, o: { ...planOf(d, { low }), rain: view.weather.wet > 0.3 ? 0.6 : 0, ...more } }); }
+  function ask(d, more = {}) { if (want?.d === d) return want; ready(); const id = ++seq; want = { d, id, more }; work.postMessage({ id, o: { ...(more.plan?.whole ? null : planOf(d, { low })), rain: view.weather.wet > 0.3 ? 0.6 : 0, ...more.plan } }); return want; }
   work.onmessage = ({ data }) => { if (!want || data.id !== want.id) return; const w = want; if (!data.r) { console.warn('A room could not be furnished:', data.error); want = null; w.d.bad = true; return; } w.r = data.r; };
   function make(d, r, more) { // from the arrays of the worker to meshes in their place
-    const o = { d, r, W: r.W, D: r.D, H: r.H, F: r.F, lo: (r.niche || r.F) - 0.02, z: d.z, group: new THREE.Group(), leaves: [], open: 0, shown: 0, inside: false, fast: !!more.fast, more }; o.M = new THREE.Matrix4().set(d.tx, -d.ty, 0, d.ox, d.ty, d.tx, 0, d.oy, 0, 0, 1, d.z, 0, 0, 0, 1);
+    const o = { d, r, W: r.W, D: r.D, H: r.H, F: r.F, lo: (r.niche || r.F) - 0.02, z: d.z, group: new THREE.Group(), leaves: [], open: 0, shown: 0, inside: false, fast: !!more.fast, more, floor: more.floor, wall: more.wall, free: more.free, span: more.span, outside: !!more.outside, exit: more.exit }; o.M = new THREE.Matrix4().set(d.tx, -d.ty, 0, d.ox, d.ty, d.tx, 0, d.oy, 0, 0, 1, d.z, 0, 0, 0, 1);
     const put = (a, m, M0) => { const q = look.mesh(a, m); q.matrix.copy(M0); q.matrixWorldNeedsUpdate = true; o.group.add(q); return q; }; put(r.solid, look.solid, o.M); if (r.glass) put(r.glass, look.glass, o.M); for (const l of r.leaves) o.leaves.push({ ...l, m: [put(l.solid, look.solid, o.M), put(l.glass, look.glass, o.M)] });
     o.group.matrixAutoUpdate = false; o.group.name = 'room'; world.add(o.group); o.door = { x: r.door, w: d.bays ? 0.96 : d.dw || 1.1, y0: -9 }; o.level = r.level; o.turn = atan2(d.ty, d.tx);
     o.room = { kind: d.kind, trade: d.trade, name: d.name || S.ROLE[d.trade] || '', x: d.ox + d.tx * r.door - d.ty * 2, y: d.oy + d.ty * r.door + d.tx * 2 }; o.things = r.boxes.map((b) => { const p = out(d, b.x, b.y); return { x: p[0], y: p[1], h: b.h + o.turn, l: b.l, w: b.w, top: d.z + b.top, v: 0 }; }); o.near = { posts: [], boxes: [], hang: [] };
-    const h = hoursOf(d.trade, d.shop?.kind || 'shop', d.seed); look.own(S.sheetOf(d.trade, d.name || 'Shop', [clock(h[0]), clock(h[1])], d.seed, more.tint)); if (more.crew !== false) o.crew = createCrew(play, d, r, { trade: d.trade, layout: more.layout || planOf(d, { low }).layout, low, seed: d.seed, night: W.uDark.value > 0.5, home: d.kind === 'home' || d.kind === 'roof' }); uniforms(o); return o;
+    const h = hoursOf(d.trade, d.shop?.kind || 'shop', d.seed); look.own(S.sheetOf(d.trade, d.name || 'Shop', [clock(h[0]), clock(h[1])], d.seed, more.tint)); if (more.crew !== false) o.crew = createCrew(play, d, r, { trade: d.trade, layout: more.layout || planOf(d, { low }).layout, low, seed: d.seed, night: W.uDark.value > 0.5, home: d.kind === 'home', stay: more.stay }); uniforms(o); return o;
   }
-  function drop() { if (!A) return; if (A.inside) quit(A); A.crew?.remove(); for (const m of A.group.children) m.geometry.dispose(); A.group.removeFromParent(); A = null; RM.uRmS.value.y = 0; api.room = null; hide(false); }
+  function drop() { places.live = null; if (!A) return; if (A.inside) quit(A); A.crew?.remove(); for (const m of A.group.children) m.geometry.dispose(); A.group.removeFromParent(); A = null; RM.uRmS.value.y = 0; api.room = null; hide(false); }
   function uniforms(o) {
-    const d = o.d, r = o.r, b = d.bays?.[0]; RM.uRmO.value.set(d.ox, d.oy, d.tx, d.ty); RM.uRmZ.value.set(d.z, r.W, r.D, r.H); RM.uRmS.value.set(r.F, 0, r.door, d.h || r.H); const w = r.win; RM.uRmW.value.set(w ? w[0] : -9, w ? w[1] : -8, w ? w[2] : -9, w ? w[3] : -8);
-    RM.uRmP.value.set(b ? b[1] - b[0] : 99, d.P || 0.03, d.T || 0, 1); if (b) RM.uRmG.value.set(r.door - 0.488, r.door + 0.488, 0.62, 2.17); else if (d.dw) RM.uRmG.value.set(r.door - d.dw / 2 - 0.02, r.door + d.dw / 2 + 0.02, max(0.03, r.niche - 0.14), d.dh + 0.03); else RM.uRmG.value.set(0, -1, 9, 0);
+    const d = o.d, r = o.r, b = d.bays?.[0]; RM.uRmO.value.set(d.ox, d.oy, d.tx, d.ty); RM.uRmZ.value.set(d.z, r.W, r.D, r.H); RM.uRmS.value.set(r.F, 0, r.door, d.h || r.H); const w = r.win; RM.uRmW.value.set(w ? w[0] : -9, w ? w[1] : -8, w ? w[2] : -9, w ? w[3] : -8); look.U.uRoom.value.z = o.more.air || 0; if (o.outside) RM.uRmZ.value.set(d.z, -9, -9, -9);
+    RM.uRmP.value.set(b ? b[1] - b[0] : 99, d.P || 0.03, d.T || 0, 1); if (b) RM.uRmG.value.set(r.door - 0.488, r.door + 0.488, 0.62, 2.17); else if (d.dw) RM.uRmG.value.set(r.door - d.dw / 2 - 0.02, r.door + d.dw / 2 + 0.02, max(0.03, r.niche - 0.14), d.dh + 0.03); else RM.uRmG.value.set(0, -1, 9, 0); if (o.more.holes) { RM.uRmP.value.w = 2; RM.uRmG.value.fromArray(o.more.holes); }
     for (let i = 0; i < 6; i++) { const l = r.lamps[i]; if (l) RM.uRmL.value[i].set(l.x, l.y, l.z, l.p); else RM.uRmL.value[i].set(0, 0, 0, 0); } RM.uRmF.value.fromArray(rgb(r.floor)); RM.uRmB.value.fromArray(rgb(r.wall));
   }
   /** Lamps by day are weak against the street, at night they are all there is. */
   function light(o) {
-    const d = o.d, dark = W.uDark.value, k = o.level * lerp(0.46, 0.27, dark) * (o.dim ?? 1), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); RM.uRmD.value.set(e[0], e[1], e[2]); if (look) { look.U.uRoom.value.x = k * 4; look.U.uRoom.value.y = o.d.kind === 'roof' ? 0 : wet; }
+    const d = o.d, dark = W.uDark.value, k = o.level * (o.more.air === 1 ? 0.3 * dark : lerp(0.46, 0.27, dark)), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); RM.uRmD.value.set(e[0], e[1], e[2]); if (look) { look.U.uRoom.value.x = k * 4; look.U.uRoom.value.y = o.outside || o.d.kind === 'home' ? 0 : wet; }
   }
   const r2 = (o) => o.r.W / 2;
 
@@ -68,6 +69,14 @@ export function createRooms(play) {
   /** Goes through a door: opens when the room behind it is furnished, at the latest after a moment. */
   api.enter = (d) => { if (!d || d.kind === 'shut' || way || A?.inside) return false; if (A?.d !== d) ask(d, { fast: true }); way = { to: 'in', d, P: null, t: 0 }; return true; };
   api.leave = () => { const o = A; if (!o || way) return false; if (o.exit) { o.exit(); return true; } if (me.seat?.room) rise(); way = { to: 'out', d: o.d, t: 0, P: [out(o.d, o.door.x, o.lo + 0.35), out(o.d, o.door.x, -0.95)] }; chime(o); return true; };
+  /** A room no door of the street leads to: an elevator, stairs or a key take one there, behind a dip to black. at(o) says where one stands then, in the metres of the room. -> the room, or null */
+  const stage = (d, more, at) => new Promise((ok) => {
+    want = null; const w = ask(d, { ...more, fast: true }), t0 = performance.now(); w.staged = true; const step = () => { if (want !== w || !walk.active) return ok(null); if (!w.r || !look?.ready) { if (performance.now() - t0 < 15000) return setTimeout(step, 50); want = null; return ok(null); }
+      app.dip(() => { if (want !== w || !walk.active) return ok(null); want = null; way = null; drop(); const o = (A = make(w.d, w.r, w.more)); o.shown = 1; const s = at(o), p = out(d, s.x, s.y); o.inside = true; places.live = o; play.world = ground; me.place(p[0], p[1], d.z, o.turn + s.a); me.mode = 'idle'; api.room = o.room; uniforms(o); RM.uRmS.value.y = 1; light(o); play.emit('room-in', { room: o.room }); ok(o); }); }; step();
+  });
+  /** Back to the sidewalk, behind the same dip. */
+  const street2 = (x, y, h) => new Promise((ok) => app.dip(() => { if (!walk.active) return ok(); drop(); want = null; me.place(x, y, outdoors().height(x, y, KERB), h); ok(); }));
+  const places = createPlaces(play, { stage, street: street2, low, chunks });
   api.near = (r = 6) => nearest(chunks(), me.x, me.y, r, (d) => d.kind !== 'shut')?.door || null;
   function through(inp, dt) { // his own feet carry him along the way; the walls stay walls
     const w = way, o = A; w.t += dt; if (w.to === 'in' && !w.P) { inp.x = inp.y = 0; if (o?.d === w.d && o.shown > 0.2) { const p = into(w.d, me.x, me.y); w.P = [...(p[1] > -0.5 || abs(p[0] - o.door.x) > 0.35 ? [out(w.d, o.door.x, -0.75)] : []), out(w.d, o.door.x, o.lo + 0.35), out(w.d, o.door.x, o.lo + 1.05)]; w.t = 0; w.i = 0; play.world = ground; chime(o); } else if (w.t > 6 || w.d.bad) { way = null; play.ui.note('The door sticks. Try again.'); } return; }
@@ -94,6 +103,7 @@ export function createRooms(play) {
     if (A !== o) return; o.bought = o.bought || store.cash < was; c?.say(store.cash < was ? S.bye(Math.random()) : S.nobuy(Math.random())); setTimeout(() => A === o && c?.back(), 1500);
   }
   function use(o, m) { // a thing in the room
+    if (places.TEXT[m.kind]) return places.use(o, m);
     if (m.kind === 'counter') return serve(o); if (m.kind === 'host') { const s = o.crew?.seats.find((q) => !q.who); if (s) { o.crew.say('Right this way.'); sit(s); } else o.crew?.say('Twenty minutes. I know. I know.'); return; }
     if (m.kind === 'washer') { if (!store.pay(475, 'One load of laundry')) return play.ui.note('$4.75, and it eats quarters only.'); play.sound('coin', o.room); play.ui.note('Twenty-eight minutes. Somebody will move your things if you are late.', { title: 'Washer six' }); return; }
     if (m.kind === 'cat') { play.sound('purr', o.room, 0.5); store.heal(1); play.ui.note(['It allows this.', 'It has seen better pets.', 'It looks through you, at a price tag.', 'It pushes a pen off the counter.'][Math.floor(Math.random() * 4)], { title: 'The cat' }); return; }
@@ -102,10 +112,11 @@ export function createRooms(play) {
   const TEXT = { counter: (o) => (S.eats(o.d.trade) ? 'Order' : 'Talk to the clerk'), host: () => 'A table, please', washer: () => 'Start a wash, $4.75', cat: () => 'Pet the cat', door: (o, m) => (m.sign === 'rest' ? 'Restroom' : 'Try the door') };
   function offer() {
     if (way || play.vehicle || play.tied) return null; const o = A; if (o?.inside) {
-      if (o.offers) { const q = o.offers(); if (q) return q; } const p = into(o.d, me.x, me.y); if (me.seat?.room) return S.eats(o.d.trade) ? { text: 'Order', d: 0.3, run: () => serve(o) } : null; let b = null, bd = 1.35; for (const m of o.r.marks) { const D = hypot(m.x - p[0], m.y - p[1]) * (m.kind === 'counter' ? 0.8 : 1.15); if (D < bd && TEXT[m.kind]) { bd = D; b = { text: TEXT[m.kind](o, m), d: D, run: () => use(o, m) }; } }
+      if (places.scope) return places.offer();
+      if (o.offers) { const q = o.offers(); if (q) return q; } const p = into(o.d, me.x, me.y); if (me.seat?.room) return S.eats(o.d.trade) ? { text: 'Order', d: 0.3, run: () => serve(o) } : null; let b = null, bd = 1.35; for (const m of o.r.marks) { const D = hypot(m.x - p[0], m.y - p[1]) * (m.kind === 'counter' ? 0.8 : 1.15); const say = TEXT[m.kind] || places.TEXT[m.kind]; if (D < bd && say) { bd = D; b = { text: say(o, m), d: D, run: () => use(o, m) }; } }
       if (!o.exit) { const D = hypot(p[0] - o.door.x, p[1] - o.lo - 0.4); if (D < min(bd, 1.1)) return { text: 'Back out to the street', d: D, run: api.leave }; } if (o.crew) for (const s of o.crew.seats) { const D = hypot(s.x - p[0], s.y - p[1]); if (!s.who && D < min(bd, 0.95)) { bd = D; b = { text: 'Sit down', d: D + 0.2, run: () => sit(s) }; } } return b;
     }
-    if (!best || best.d > REACH) return null; const d = best.door; if (d.kind === 'shut') { const h = hoursOf(d.trade, d.trade, d.seed); return { text: `${d.name}: closed`, d: best.d + 0.6, run: () => play.ui.note(`Open ${clock(h[0])} to ${clock(h[1])}. Somebody has drawn a sad face under it.`, { title: d.name }) }; } return { text: d.kind === 'lobby' ? 'Go in' : `Go in: ${d.name || 'the shop'}`, d: best.d, run: () => api.enter(d) };
+    const q = places.offer(); if (q && !(best && best.d < Math.min(REACH, q.d))) return q; if (!best || best.d > REACH) return null; const d = best.door; if (d.kind === 'shut') { const h = hoursOf(d.trade, d.trade, d.seed); return { text: `${d.name}: closed`, d: best.d + 0.6, run: () => play.ui.note(`Open ${clock(h[0])} to ${clock(h[1])}. Somebody has drawn a sad face under it.`, { title: d.name }) }; } return { text: d.kind === 'lobby' ? 'Go in' : `Go in: ${d.name || 'the shop'}`, d: best.d, run: () => api.enter(d) };
   }
 
   // ---------------------------------------------------------------- what need not be drawn
@@ -126,9 +137,9 @@ export function createRooms(play) {
   // ---------------------------------------------------------------- every frame
   api.update = (dt, inside) => {
     if (city) { city.visible = true; city = null; } if (inside) { if (A) drop(); want = null; best = null; return; } idle += dt; if (look && !look.ready) look.work(A || want ? 5 : 2); else if (!look && idle > 4) ready(); wet = lerp(wet, min(1, view.weather.wet * 1.2), min(1, dt));
-    if (want?.r && look?.ready && (!A || !A.inside)) { const w = want; want = null; if (A) drop(); A = make(w.d, w.r, w.more); if (w.arrive) w.arrive(A); }
-    if ((scanT -= dt) <= 0 && !A?.inside && !way) { scanT = 0.25; const slow = !play.vehicle && me.speed < 3.4; best = play.vehicle ? null : nearest(chunks(), me.x, me.y, low ? 4 : 7); if (best && best.d < REACH + 1) { const k = nearest(chunks(), me.x, me.y, 4, (d) => d.kind !== 'shut'); if (k && k.d < best.d + 0.4) best = k; } const d = best?.door; if (d && slow && d.kind !== 'shut' && d !== A?.d && !d.bad && (d.kind === 'shop' || best.d < 3.5) && !(A && !low && dist(A) < best.d + 1.5)) ask(d); else if (A && !want && dist(A) > (low ? 9 : 16)) drop(); }
-    const o = A; if (!o) return; if ((lightT -= dt) <= 0) { lightT = 0.25; light(o); } o.shown = min(1, o.shown + dt * (o.fast ? 6 : 2.5)); RM.uRmS.value.y = o.shown; const busy = !!way || (o.crew?.passing || 0) > 0, k = o.open; o.open = o.leaves.length ? max(0, min(1, k + dt * (busy ? 2.6 : -1.5))) : way ? 1 : 0;
+    if (want?.r && !want.staged && look?.ready && (!A || !A.inside)) { const w = want; want = null; if (A) drop(); A = make(w.d, w.r, w.more); if (w.arrive) w.arrive(A); }
+    if ((scanT -= dt) <= 0 && !A?.inside && !way && !want?.staged) { scanT = 0.25; const slow = !play.vehicle && me.speed < 3.4; best = play.vehicle ? null : nearest(chunks(), me.x, me.y, low ? 4 : 7); if (best && best.d < REACH + 1) { const k = nearest(chunks(), me.x, me.y, 4, (d) => d.kind !== 'shut'); if (k && k.d < best.d + 0.4) best = k; } const d = best?.door; if (d && slow && d.kind !== 'shut' && d !== A?.d && !d.bad && (d.kind === 'shop' || best.d < 3.5) && !(A && !low && dist(A) < best.d + 1.5)) ask(d); else if (A && !want && dist(A) > (low ? 9 : 16)) drop(); }
+    places.update(dt); const o = A; if (!o) return; if ((lightT -= dt) <= 0) { lightT = 0.25; light(o); } o.shown = min(1, o.shown + dt * (o.fast ? 6 : 2.5)); RM.uRmS.value.y = o.shown; const busy = !!way || (o.crew?.passing || 0) > 0, k = o.open; o.open = o.leaves.length ? max(0, min(1, k + dt * (busy ? 2.6 : -1.5))) : way ? 1 : 0;
     if (o.open !== k || !o.set) { o.set = true; const a = o.open * o.open * (3 - 2 * o.open) * 1.62; for (const l of o.leaves) { T1.makeTranslation(l.x, l.y, 0); T2.makeRotationZ(l.s < 0 ? -a : a); M.copy(o.M).multiply(T1).multiply(T2).multiply(T1.makeTranslation(-l.x, -l.y, 0)); for (const m of l.m) { m.matrix.copy(M); m.matrixWorldNeedsUpdate = true; } } }
     o.crew?.update(dt, o.inside); o.update?.(dt); feet(o);
   };
@@ -137,6 +148,6 @@ export function createRooms(play) {
   let shoe = null; function feet(o) { if (!shoe) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(255,255,255,.62)'); q.addColorStop(0.55, 'rgba(255,255,255,.3)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); shoe = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 24); shoe.frustumCulled = false; shoe.renderOrder = 3; }
     if (shoe.parent !== o.group) o.group.add(shoe); let n = 0; const one = (p, z) => { if (n < 24) shoe.setMatrixAt(n++, M.makeRotationZ(p.heading).scale(v3.set(0.85, 0.72, 1)).setPosition(p.x, p.y, z + 0.014)); }; if (o.inside && !me.first && !me.seat) one(me, o.z); if (o.crew) for (const p of o.crew.list) if (!p.seat && into(o.d, p.x, p.y)[1] > 0.7) one(p, o.z); shoe.count = n; shoe.visible = n > 0; if (n) shoe.instanceMatrix.needsUpdate = true; }
 
-  api.offer = offer; api.reset = () => { way = null; want = null; best = null; if (me.seat?.room) { me.seat = null; me.mode = 'idle'; } drop(); view.air.visible = true; if (city) { city.visible = true; city = null; } }; api.back = () => { if (me.seat?.room) { rise(); return true; } return false; };
+  api.camera = () => places.camera(); api.places = places; api.offer = offer; api.reset = () => { places.reset(); way = null; want = null; best = null; if (me.seat?.room) { me.seat = null; me.mode = 'idle'; } drop(); view.air.visible = true; if (city) { city.visible = true; city = null; } }; api.back = () => { if (places.back()) return true; if (me.seat?.room) { rise(); return true; } return false; };
   Object.defineProperties(api, { now: { get: () => A }, wait: { get: () => want }, busy: { get: () => !!way } }); void KERB; void q2; return api;
 }

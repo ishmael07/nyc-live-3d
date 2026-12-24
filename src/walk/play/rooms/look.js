@@ -6,7 +6,7 @@ import { paint, paintOwn, SHEET, OWN } from './pictures.js';
 
 const VS = /* glsl */ `attribute vec4 aCol, aMat, aLit; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vC, vL; varying vec3 vM; flat varying int vP;
 void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=mat3(modelMatrix)*normal; vU=uv; vC=vec4(aCol.rgb*aCol.rgb,aCol.a); vM=aMat.xyz; vP=int(aMat.w*255.+.5); vL=vec4(aLit.xy*aLit.xy*4.,aLit.zw*aLit.zw); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
-const COMMON = /* glsl */ `precision highp float; precision highp int; ${HEAD} varying vec3 vN; varying vec2 vU; varying vec4 vC, vL; varying vec3 vM; flat varying int vP; uniform sampler2D uPic, uOwn; uniform vec4 uRoom; // glow, how wet it is under the door, time, -`;
+const COMMON = /* glsl */ `precision highp float; precision highp int; ${HEAD} varying vec3 vN; varying vec2 vU; varying vec4 vC, vL; varying vec3 vM; flat varying int vP; uniform sampler2D uPic, uOwn; uniform vec4 uRoom; // glow, how wet it is under the door, 1 under the open sky, -`;
 const FS = OUT2 + COMMON + GLSL_MAT + /* glsl */ `
 float lineAt(float x, float w, float px){ return 1.-smoothstep(w*.5-px*.5,w*.5+px,abs(x)); }
 // tiles of size s with joints of j metres; returns how much joint, id = which tile, e = place in it from its middle
@@ -45,8 +45,8 @@ void main(){
   else if(P==32){ c*=.86+.2*m_vno(p*330.,44.); r=1.; }
   bool floorish=N.z>.9&&q.z<.03; if(floorish){ float wk=uRoom.y*smoothstep(3.4,.7,length(q.xy-vec2(uRmS.z,uRmP.x>90.?0.:.76)))*smoothstep(.35,.62,m_vno(q.xy*2.7,51.)*.6+m_vno(q.xy*9.,52.)*.4); r=mix(r,.07,wk); c*=1.-.3*wk; n=normalize(mix(n,vec3(0.,0.,1.),wk*.8)); c*=.93+.09*m_vno(q.xy*1.1,53.); }
   n=normalize(n); N=normalize(T*n.x+B*n.y+N*n.z); float nv=max(dot(N,V),1e-3); vec2 ab=envAB(nv,r); float open=.35+.65*vL.w; ao*=open;
-  vec3 E=uRmC*vL.x+uRmA*vL.y+uRmD*vL.z, f0=mix(vec3(.04),c,m), dif=c*(1.-m); float so=clamp(vL.w*1.25,0.,1.); vec3 R=reflect(-V,N), spec=rmEnv(vWpos,R,r)*(f0*ab.x+ab.y)*mix(so,1.,.35); float nl=dot(N,uSunV); vec3 dir=vec3(0.);
-  if(nl>0.){ float s=rmSun(q,vWpos); if(s>0.) dir=uSunE*nl*s*(dif*.31831+(f0*ab.x+ab.y)*.05); }
+  vec3 E=uRmC*vL.x+uRmA*vL.y+uRmD*vL.z, f0=mix(vec3(.04),c,m), dif=c*(1.-m); bool air=uRoom.z>0.; if(air) E+=volE0(vWpos,N)*uRoom.z*(.4+.6*vL.w); float so=clamp(vL.w*1.25,0.,1.); vec3 R=reflect(-V,N), spec=(air?envL0(vWpos,R,r)*uRoom.z:rmEnv(vWpos,R,r))*(f0*ab.x+ab.y)*mix(so,1.,.35); float nl=dot(N,uSunV); vec3 dir=vec3(0.);
+  if(nl>0.){ float s=air?(uRoom.z>.9?sunVis0(vWpos,N):0.):rmSun(q,vWpos); if(s>0.) dir=uSunE*nl*s*(dif*.31831+(f0*ab.x+ab.y)*.05); }
   vec3 ind=dif*E*.31831+spec, o=ind+dir+c*g*uRoom.x;
   gl_FragColor=vec4(min(o,vec3(4e3)),clamp(dot(ind,vec3(.3,.6,.1))/max(dot(o,vec3(.3,.6,.1)),1e-4),0.,1.));
   #ifdef TWO
@@ -56,7 +56,7 @@ void main(){
 // Glass: what it mirrors lies over what one sees through it. A pane of the front mirrors the street to those outside and the room to those inside.
 const GS = OUT2 + COMMON + /* glsl */ `
 void main(){ if(hash2(gl_FragCoord.xy+17.)>=uRmS.y*1.001) discard; vec3 V=normalize(uEyeW-vWpos), N=normalize(vN); if(dot(N,V)<0.) N=-N; vec3 q=rmAt(vWpos); bool front=vP==9; float nv=max(dot(N,V),.02), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,N), c; float dirt=front?.012+.02*vno(q.xz*vec2(2.1,1.4)):.0;
-  if(front&&rmDir(N).y<0.){ c=envL0(vWpos,R,.03); vec3 H=normalize(V+uSunV); c+=uSunE*sunVis0(vWpos+N*.3,N)*pow(max(dot(N,H),0.),1800.)*120.*(1.-uVeil); } else c=rmEnv(vWpos,R,.03);
+  if(uRoom.z>0.) c=envL0(vWpos,R,.03); else if(front&&rmDir(N).y<0.){ c=envL0(vWpos,R,.03); vec3 H=normalize(V+uSunV); c+=uSunE*sunVis0(vWpos+N*.3,N)*pow(max(dot(N,H),0.),1800.)*120.*(1.-uVeil); } else c=rmEnv(vWpos,R,.03);
   vec3 E=uRmC*vL.x+uRmA*vL.y+uRmD*vL.z; float a=clamp(F+vC.a*(1.-nv*.5)+dirt,0.,.96); gl_FragColor=vec4(c*F+vC.rgb*E*.31831*(vC.a+dirt),a); }`;
 
 /** Pictures, materials and meshes of the room that is shown. Only one exists at a time; the sheet of goods is painted once, a few pictures a frame. */

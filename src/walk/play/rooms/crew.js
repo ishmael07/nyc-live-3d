@@ -4,7 +4,7 @@ import { out } from './doors.js';
 import * as S from './stock.js';
 const SIT = 0.46; // how far the hips of a sitting body come down (people/index.js)
 /** play, the door's place d, the built room r. low: fewer of them. */
-export function createCrew(play, d, r, { trade, layout, low = false, seed = 0.5, night = false, home = false, z = d.z }) {
+export function createCrew(play, d, r, { trade, layout, low = false, seed = 0.5, night = false, home = false, stay = false, z = d.z }) {
   let s = (seed * 1e6) | 0 || 1; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, turn = Math.atan2(d.ty, d.tx), list = [], spots = (k) => r.spots.filter((q) => q.kind === k), grid = r.grid, line = spots('line').sort((a, b) => a.n - b.n), seats = spots('sit').map((q) => ({ ...q, who: null })), looks = spots('look'), out0 = [], eats = S.eats(trade); let come = 6 + rnd() * 10, serveT = 5, calls = 0, live = true;
   const place = (q, u, v) => { const p = out(d, u, v); q.x = p[0]; q.y = p[1]; };
   function add(spot, move, o = {}) { const p = play.cast.add({ heading: turn + (spot.a ?? 0), move, seed: rnd(), street: false, z: z + (spot.kind === 'sit' ? (spot.z || SIT) - SIT : 0), ...o }); place(p, spot.x, spot.y); p.spot = spot; p.u = spot.x; p.v = spot.y; list.push(p); return p; }
@@ -29,8 +29,8 @@ export function createCrew(play, d, r, { trade, layout, low = false, seed = 0.5,
     update(dt, inside) {
       for (let i = out0.length - 1; i >= 0; i--) if ((out0[i][0] -= dt) < 0) out0.splice(i, 1)[0][1](); if (home) return; for (const p of list) if (p.sport) p.speed = p.sport;
       if ((serveT -= dt) < 0) { serveT = 9 + rnd() * 12; const p = list.find((q) => q.place === 0 && q.move === 'stand' && !q.goal); if (p) { p.place = -1; const w = seats.find((q) => !q.who && q.z < 0.6), stay = eats && w && rnd() < 0.4; if (stay) { w.who = p; send(p, w.x, w.y + (w.chair ? 0 : 0), null).then((ok) => { if (!ok) return void go(p); place(p, w.x, w.y); p.u = w.x; p.v = w.y; p.spot = w; p.seat = true; p.z = z + (w.z || SIT) - SIT; p.heading = turn + w.a; p.rest = p.move = 'sit'; after(40 + rnd() * 60, () => go(p)); }); } else go(p); } for (const q of list) if (q.place > 0 && !list.some((o) => o.place === q.place - 1)) { q.place--; const t = line[q.place]; q.spot = t; send(q, t.x, t.y, t.a, 'stand'); } }
-      for (const p of list) if (p.browse > 0 && !p.goal && (p.browse -= dt) <= 0) { p.browse = 5 + rnd() * 10; const L = looks.filter(free); if (rnd() < 0.2 || !L.length) go(p); else { const q = L[Math.floor(rnd() * L.length)]; p.spot = q; send(p, q.x, q.y, q.a, ['stand', 'read', 'text'][Math.floor(rnd() * 3)]); } }
-      if ((come -= dt) < 0) { come = (night ? 22 : 11) + rnd() * 16; enter(); }
+      for (const p of list) if (p.browse > 0 && !p.goal && (p.browse -= dt) <= 0) { p.browse = 5 + rnd() * 10; const L = looks.filter(free); if (stay && !L.length) continue; if (!stay && (rnd() < 0.2 || !L.length)) go(p); else { const q = L[Math.floor(rnd() * L.length)]; p.spot = q; send(p, q.x, q.y, q.a, ['stand', 'read', 'text'][Math.floor(rnd() * 3)]); } }
+      if (!stay && (come -= dt) < 0) { come = (night ? 22 : 11) + rnd() * 16; enter(); }
     },
     /** They make room for the player. q = [x, y] in the world. */
     bump(q, r0) { for (const p of list) { const dx = q[0] - p.x, dy = q[1] - p.y, D = Math.hypot(dx, dy) || 0.01, o = r0 + 0.2 - D; if (o <= 0 || p.seat || p.v < 0) continue; q[0] += (dx / D) * o * 0.8; q[1] += (dy / D) * o * 0.8; } },

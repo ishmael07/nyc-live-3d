@@ -141,6 +141,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); in
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*cn,0.); }`;
 const NEAR_FS = FRAG + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; vec3 V=normalize(uEyeW-vWpos);
+  if(uRmP.w>1.5&&rmFront(vWpos,false)) discard; // the wall before the windows of one's own flat: play/rooms
   if(slot==15){ vec2 aw=fwidth(p); float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002; if(p.y>=y1-.01){ int ck=int((vD.z>>26u)&3u); float l=by(vD.w,0)/40., sl=ck==3?0.:by(vD.w,1)/100., f=floor((p.y-y1)/t), i=floor(p.x/l); vec2 q=vec2(p.x-i*l,p.y-y1-f*t-sl), wh=vec2(l,t-sl), e=min(q,wh-q); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); vec4 r=m_hs4(vec2(i,f+1.)+vec2(by(vB.z,3)*3.,17.),21.);
       if(min(e.x-.035,e.y-.04)>0.) pane(room(q,wh,r,r.x<.25?3:0,burn(vec2(i,f+1.),r,by(vB.z,3))*uNight,v,N),tilt(N,T,B,r,q,0.),N,int(vA.x>>24u)==7?sq(vA.x)*11.+.4:vec3(.85),1.2);
       else { Surf s=solid(ck==2?0:6,p,q.y<-.04&&ck==1?sq(vA.x)*1.6+.01:sq(vB.z)); if(ck==1&&q.y<-.04) s.r=.12; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,ck!=2&&q.y>-.04?.7:0.,s.ao,0.); } return; } slot=0; }

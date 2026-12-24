@@ -4,6 +4,7 @@ import { pics } from './pictures.js';
 import { light } from './bake.js';
 import { LAYOUT, helpers, wet } from './layouts.js';
 import { HOUSES } from './houses.js';
+import { HIGH } from './high.js';
 import { gridOf, pathOf } from './path.js';
 import * as F from './pieces.js';
 const { min, max, round, floor, abs, PI } = Math, { C } = F;
@@ -77,11 +78,11 @@ function reach(k, own) {
 }
 /** o: { layout, W, D, H, seed, low, rain, ... the front: h, P, sill, T, bays, door, niche, paint ... and what a layout asks for }. Returns arrays ready for the graphics card and everything the game needs to know. */
 export function build(o) {
-  const own = HOUSES[o.layout], S = { ...(own ? own.style(o) : STYLE[o.layout] || STYLE.gifts), ...o.style }, k = helpers(Object.assign(new Room({ W: o.W, D: o.D, H: o.H, seed: o.seed, low: o.low, pics }), { F: o.F ?? 0.18, door: o.door ?? o.W / 2, sill: o.sill || 0, budget: o.low ? 13000 : 38000 }));
+  const own = HOUSES[o.layout] || HIGH[o.layout], S = { ...(own ? own.style(o) : STYLE[o.layout] || STYLE.gifts), ...o.style }, k = helpers(Object.assign(new Room({ W: o.W, D: o.D, H: o.H, seed: o.seed, low: o.low, pics }), { F: o.F ?? 0.18, door: o.door ?? o.W / 2, sill: o.sill || 0, budget: o.low ? 13000 : 38000 }));
   k.ledges = []; for (const [a, b, d] of o.bays || []) { if (d) continue; const l = k.ledges[k.ledges.length - 1]; if (l && abs(l[1] - a) < 0.02) l[1] = b; else k.ledges.push([a, b]); } if (own?.open || o.ledge === false) k.ledges = [];
   k.far = k.door < k.W / 2 ? 'right' : 'left'; k.near = k.far === 'left' ? 'right' : 'left'; if (!own?.bare) { shell(k, o, S); top(k, S); } (own ? own.fill : LAYOUT[o.layout === 'grocery' && o.W < 4.8 ? 'deli' : o.layout] || LAYOUT.gifts)(k, o); if (!own) extras(k, o, S); const grid = reach(k, own);
   if (o.bays && !own?.bare) panes(k, o); const L2 = o.bays || o.dw ? leaves(k, o) : [];
   k.win = o.win || (o.bays ? [o.P, o.W - o.P, o.sill, o.h - 0.06, 0.15] : null); if (!k.lamps.length) k.lamp(k.W / 2, k.D / 2, k.H - 0.1, 1);
-  const L = light(k, [k, k.g, ...L2.flatMap((q) => [q.m, q.g])], { low: o.low }), solid = k.done(), glass = k.g.done(), turn = L2.map((q, i) => { const m = q.m.done(), g = q.g.done(); m.lit = L.lit[2 + i * 2]; g.lit = L.lit[3 + i * 2]; return { x: q.x, y: q.y, s: q.s, solid: m, glass: g }; }); solid.lit = L.lit[0]; glass.lit = L.lit[1]; for (const a of [solid.pos, glass.pos]) for (let i = 0; i < a.length; i += 3) { a[i] = max(-0.04, min(k.W + 0.04, a[i])); a[i + 1] = min(k.D + 0.04, a[i + 1]); } // nothing pokes through a wall
+  const L = light(k, [k, k.g, ...L2.flatMap((q) => [q.m, q.g])], { low: o.low, open: !!o.open }), solid = k.done(), glass = k.g.done(), turn = L2.map((q, i) => { const m = q.m.done(), g = q.g.done(); m.lit = L.lit[2 + i * 2]; g.lit = L.lit[3 + i * 2]; return { x: q.x, y: q.y, s: q.s, solid: m, glass: g }; }); solid.lit = L.lit[0]; glass.lit = L.lit[1]; if (!o.open) for (const a of [solid.pos, glass.pos]) for (let i = 0; i < a.length; i += 3) { a[i] = max(-0.04, min(k.W + 0.04, a[i])); a[i + 1] = min(k.D + 0.04, a[i + 1]); } // nothing pokes through a wall
   return { grid, solid, glass: glass.n ? glass : null, leaves: turn, boxes: k.boxes, spots: k.spots, marks: k.marks, lamps: L.few, movers: k.movers, W: k.W, D: k.D, H: k.H, F: k.F, door: k.door, niche: o.niche || k.F, win: k.win, light: S.light, level: S.level, floor: S.floor[0], wall: S.wall[0], tris: k.tris + k.g.tris, places: L.places };
 }

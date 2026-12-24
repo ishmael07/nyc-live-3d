@@ -2,7 +2,7 @@
 const { cos, sin, abs, max, min, floor, ceil, hypot } = Math;
 /** Pushes a circle out of the walls and the boxes. q = [x, y] is changed. door: { x, w, y0 }: an opening in the front, through which y may go down to y0. */
 export function push(q, r, room, boxes, z = 0, door = null) {
-  const W = room.W, D = room.D, F = room.lo ?? room.F; q[1] = min(q[1], D - r); if (q[1] < F + r) { if (door && abs(q[0] - door.x) < door.w / 2 + 0.05) { const m = max(0.02, door.w / 2 - r); q[0] = min(max(q[0], door.x - m), door.x + m); q[1] = max(q[1], door.y0); } else q[1] = F + r; } q[0] = min(max(q[0], r), W - r);
+  const W = room.W, D = room.D, F = room.lo ?? room.F; if (!room.free) { q[1] = min(q[1], D - r); if (q[1] < F + r) { if (door && abs(q[0] - door.x) < door.w / 2 + 0.05) { const m = max(0.02, door.w / 2 - r); q[0] = min(max(q[0], door.x - m), door.x + m); q[1] = max(q[1], door.y0); } else q[1] = F + r; } q[0] = min(max(q[0], r), W - r); } // `free`: no walls, only what stands about
   for (let k = 0; k < 2; k++) for (const b of boxes) { if (b.top < z + 0.12) continue; const c = b.c ?? (b.c = cos(b.h)), s = b.s ?? (b.s = sin(b.h)), dx = q[0] - b.x, dy = q[1] - b.y; if (dx * dx + dy * dy > (b.l + b.w + r * 2) ** 2) continue; const u = dx * c + dy * s, v = -dx * s + dy * c, ex = b.l / 2, ey = b.w / 2, nu = max(-ex, min(ex, u)), nv = max(-ey, min(ey, v)), pu = u - nu, pv = v - nv, d = hypot(pu, pv); if (d >= r) continue; let gu, gv; if (d > 1e-5) { const f = r / d; gu = nu + pu * f; gv = nv + pv * f; } else { const a = ex + r - abs(u), e = ey + r - abs(v); if (a < e) { gu = u < 0 ? -ex - r : ex + r; gv = v; } else { gu = u; gv = v < 0 ? -ey - r : ey + r; } } q[0] = b.x + gu * c - gv * s; q[1] = b.y + gu * s + gv * c; }
   return q;
 }
