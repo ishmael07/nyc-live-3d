@@ -9,3 +9,5 @@ export function skin(M, n, m, at, L, w = 0, h = 0, flip = false) {
 const mix = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t);
 /** The point at the share s of a list of points. */
 export const ease = (P, s) => { const t = s * (P.length - 1), i = min(P.length - 2, floor(t)); return mix(P[i], P[i + 1], t - i); };
+/** A drawing laid round a drum: from angle a to b (counter-clockwise, as one reads it from outside), out at r, between the heights z0 and z1. uv: its place on the sheet (kit.js, decal). */
+export function wrap(M, uv, r, a, b, z0, z1, m) { for (let i = 0; i < m; i++) { const f = i / m, g = (i + 1) / m, p = a + (b - a) * f, q = a + (b - a) * g, u = uv[0] + (uv[2] - uv[0]) * f, v = uv[0] + (uv[2] - uv[0]) * g, P = (t, z) => [Math.cos(t) * r, Math.sin(t) * r, z]; M.quad(P(p, z0), P(q, z0), P(q, z1), P(p, z1), { uv: [[u, uv[1]], [v, uv[1]], [v, uv[3]], [u, uv[3]]] }); } }
