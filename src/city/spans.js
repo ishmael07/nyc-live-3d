@@ -77,4 +77,4 @@ export const LIFT = { on: false, at(p) {
   return false;
 } };
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */
-export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro) Bridge/;
+export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro|George Washington|Verrazz?ano-Narrows|Bronx-Whitestone|Throgs Neck|Robert F\. Kennedy|Triborough|Kosciuszko) Bridge/;
