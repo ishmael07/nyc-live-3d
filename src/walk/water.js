@@ -35,11 +35,12 @@ void main(){
   float nv=max(dot(N,V),.04), sg=sqrt(sg2), F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5)); // rough water mirrors less at a flat angle (Bruneton 2010)
   vec3 R=reflect(-V,N); R.z=abs(R.z)+sg*.55; R=normalize(R); vec3 up=vec3(0.,0.,1.), far=skyAt(R), m;
 #ifndef FEW
-  m=vec3(0.); float j0=ignW(gl_FragCoord.xy); for(int i=0;i<4;i++){ vec3 r=normalize(vec3(R.xy,R.z*(.12+(float(i)+j0)*.42)+.006)); m+=textureLod(uEnvC,r,mix(sqrt(rough)*.75,.28,uDark)*uEnvP.w).rgb; } m*=.25; // lights stand in the water as long streaks
+  // lights stand in the water as long streaks; at night lamps and windows are far brighter than a screen shows them
+  m=vec3(0.); float j0=ignW(gl_FragCoord.xy), lod=mix(sqrt(rough)*.75*uEnvP.w,.6,uDark); for(int i=0;i<4;i++){ vec3 r=normalize(vec3(R.xy+g.yx*.05*uDark,R.z*(.08+(float(i)+j0)*.36)+.004)), c=textureLod(uEnvC,r,lod).rgb; if(uDark>.05) c+=max(c-skyAt(r)*1.4,0.)*7.*uDark; m+=c; } m*=.25;
 #else
   m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb;
 #endif
-  m+=max(m-far*1.15,0.)*5.*uDark; m=mix(m,far,smoothstep(.35,.8,R.z)*.6); // at night lamps and windows are far brighter than a screen shows them
+  m=mix(m,far,smoothstep(.35,.8,R.z)*.6);
   float sun=sunVis(vWpos+vec3(0.,0.,.3),up); vec3 E=volE(vWpos+vec3(0.,0.,1.),up)+lampE(vWpos,up)*.6, deep=mix(vec3(.030,.040,.026),vec3(.016,.030,.030),open); // the green-brown of the tidal rivers
   vec3 H=normalize(V+uSunV); float nh=max(dot(N,H),0.), a=max(rough*rough,.006), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), nl=max(dot(N,uSunV),0.), vh=max(dot(V,H),0.), G=.5/mix(2.*nl*nv,nl+nv,a);
   vec3 body=deep*(E+uSunE*max(uSunV.z,0.)*sun)*.3183*(1.4+3.*max(0.,g.x*uSunV.x+g.y*uSunV.y)), spark=uSunE*nl*sun*min(D*G,30.)*(.02+.98*pow(1.-vh,5.));

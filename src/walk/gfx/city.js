@@ -6,7 +6,7 @@ import { W, OUT2, HEAD } from '../shade.js';
 import { CUT, GLSL_CUT } from './cut.js';
 
 const VS = BUILD_VS.replace(/\bvW\b/g, 'vWpos');
-const WHOLE = VS.replace(GLSL_CUT, '').replace(/\n[^\n]*cutAt\([^\n]*/, ''); // for the mirror: also the houses that the new layer draws
+const WHOLE = VS.replace(GLSL_CUT, '').replace(/\n[^\n]*cutAt\([^\n]*/, '').replace('projectionMatrix*w', 'projectionMatrix*viewMatrix*w'); // for the mirror: also the houses that the new layer draws, and a camera of its own (the map's has the view inside its projection)
 const FS = /* glsl */ `
 #define vW vWpos
 varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying vec2 vH;

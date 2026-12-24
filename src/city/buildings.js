@@ -225,26 +225,26 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
   const eyeTest = (x, y, z, hx, hy, hz) => { bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
   /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
-  function pick(o, t, g, test) {
+  function pick(o, t, g, test, whole) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
     if (o.cutAt !== cutVersion) { // leave out cells whose houses are all drawn by the new layer
       o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
     }
     const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = 0; i < CELLS * CELLS; i++) {
-      const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
+      const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !whole && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
       if (a - end < 900) { const q = G[n - 1]; tri += (a - end + m) / 3; q.count = a + m - q.start; } else { const q = (pool[n] ||= { start: 0, count: 0, materialIndex: 0 }); q.start = a; q.count = m; G[n++] = q; tri += m / 3; } end = a + m;
     }
     G.length = n; g.groups = G; return tri;
   }
   const none = [];
-  function eachCast(test, mats) {
-    let n = 0; const one = (t) => { const o = t.obj; if (!o || t.state !== 'ready') return; o.cast.visible = false; if (!o.on) return; const k = pick(o, t, o.geoC, test); if (k) { o.cast.visible = true; o.cast.material = mats; n += k; } };
+  function eachCast(test, mats, whole = false) {
+    let n = 0; const one = (t) => { const o = t.obj; if (!o || t.state !== 'ready') return; o.cast.visible = false; if (!o.on) return; const k = pick(o, t, o.geoC, test, whole); if (k) { o.cast.visible = true; o.cast.material = mats; n += k; } };
     for (let i = 0; i < list.length; i++) one(list[i]); for (let i = 0; i < marks.length; i++) one(marks[i]); return n;
   }
   /** Which houses throw a shadow into a box of light (test as in pick); returns the number of triangles. */
   const cast = (test) => (looks ? eachCast(test, looks.castList) : 0);
   /** The houses around `at` in front of a camera, for the panorama that windows mirror. */
-  const mirror = (cam, at, mat, wide = false) => { if (!looks) return 0; mirrorF.setFromProjectionMatrix(mirrorM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return eachCast((x, y, z, hx, hy, hz) => { const dx = Math.max(0, Math.abs(x - at.x) - hx), dy = Math.max(0, Math.abs(y - at.y) - hy); const d2 = dx * dx + dy * dy; if (d2 > 420 * 420 && !(wide && d2 < 4500 * 4500 && z + hz > Math.sqrt(d2) * 0.022)) return false; bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return mirrorF.intersectsBox(bx); }, [mat]); };
+  const mirror = (cam, at, mat, wide = false) => { if (!looks) return 0; mirrorF.setFromProjectionMatrix(mirrorM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return eachCast((x, y, z, hx, hy, hz) => { const dx = Math.max(0, Math.abs(x - at.x) - hx), dy = Math.max(0, Math.abs(y - at.y) - hy); const d2 = dx * dx + dy * dy; if (d2 > 420 * 420 && !(wide && d2 < 4500 * 4500 && z + hz > Math.sqrt(d2) * 0.022)) return false; bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return mirrorF.intersectsBox(bx); }, [mat], true); };
   const mirrorM = new THREE.Matrix4(), mirrorF = new THREE.Frustum();
   function update(ctx) {
     const t0 = performance.now(); frame++; if (!ready) start(ctx); if (cutSeen !== cutVersion) { cutSeen = cutVersion; shadowDirty = true; }
