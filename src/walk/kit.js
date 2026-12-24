@@ -37,14 +37,30 @@ export function kitMaterial(o = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit; uniform float uGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vKit.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow;'); extra?.(s); };
   m.customProgramCacheKey = () => `kit${extra || ''}`; return shade(m, { wet: 0.5, up: true });
 }
-/** Keeps instances of many chunks in one InstancedMesh: add(key, rows), drop(key). Rebuilt at most once per frame. */
+/** What the camera can see, as a wedge on the ground a little wider than the picture. `v` counts up when the view has turned or moved so far that lists filled from it are out of date; what stands close by is always in, for its shadow. */
+export function createGaze({ near = 34, turn = 0.2, step = 4 } = {}) {
+  const G = { v: 0, x: 0, y: 0, c: 1, s: 0, ch: 0, sh: 1, all: true, half: 0, yaw: 0 }, d = new THREE.Vector3();
+  G.from = (cam) => {
+    cam.getWorldDirection(d); const flat = Math.hypot(d.x, d.y), yaw = Math.atan2(d.y, d.x), t = Math.tan((cam.fov * Math.PI) / 360), low = flat - Math.abs(d.z) * t, half = Math.atan2(t * cam.aspect, Math.max(low, 1e-3)), all = low < 0.12, x = cam.position.x, y = cam.position.y;
+    if (G.v && all === G.all && (all || (Math.abs(Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw))) < turn && Math.abs(half - G.half) < 0.06)) && Math.hypot(x - G.x, y - G.y) < step) return G;
+    const H = Math.min(3, half + turn + 0.07); G.v++; G.all = all; G.yaw = yaw; G.half = half; G.x = x; G.y = y; G.c = Math.cos(yaw); G.s = Math.sin(yaw); G.ch = Math.cos(H); G.sh = Math.sin(H); return G;
+  };
+  /** Is something of radius r at (x, y) in the wedge? */
+  G.has = (x, y, r = 2) => { if (G.all) return true; const a = x - G.x, b = y - G.y; if (a * a + b * b < near * near) return true; return Math.abs(a * G.s - b * G.c) * G.ch - (a * G.c + b * G.s + step) * G.sh < r; };
+  return G;
+}
+/** Keeps instances of many chunks in one InstancedMesh: add(key, rows), drop(key). Rebuilt at most once per frame. With a gaze only what the camera can see is drawn. */
 export class Herd {
   constructor(geo, mat, group, { cast = true, max = 64, order = 0 } = {}) { this.geo = geo; this.mat = mat; this.group = group; this.cast = cast; this.order = order; this.rows = new Map(); this.dirty = false; this.make(max); }
-  make(max) { this.mesh?.removeFromParent(); this.mesh?.dispose(); const m = (this.mesh = new THREE.InstancedMesh(this.geo, this.mat, max)); m.castShadow = this.cast; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.renderOrder = this.order; this.max = max; this.group.add(m); }
+  make(max) { this.mesh?.removeFromParent(); this.mesh?.dispose(); const m = (this.mesh = new THREE.InstancedMesh(this.geo, this.mat, max)); m.castShadow = this.cast; m.receiveShadow = true; m.frustumCulled = false; m.visible = false; m.userData.still = true; m.count = 0; m.renderOrder = this.order; this.max = max; this.group.add(m); }
   add(key, rows) { if (rows.length) { this.rows.set(key, rows); this.dirty = true; } }
   drop(key) { if (this.rows.delete(key)) this.dirty = true; }
-  /** rows: [x, y, z, heading, scale, r, g, b] each */
-  flush() { if (!this.dirty) return false; this.dirty = false; let n = 0; for (const r of this.rows.values()) n += r.length; if (n > this.max) this.make(Math.ceil(n * 1.4)); const c = new THREE.Color(); let i = 0; this.list = []; for (const R of this.rows.values()) for (const r of R) { const k = r[4] ?? 1; M.makeRotationZ(r[3]).scale(S.set(k, k, k)).setPosition(r[0], r[1], r[2]); this.mesh.setMatrixAt(i, M); if (r.length > 5) this.mesh.setColorAt(i, c.setRGB(r[5], r[6], r[7])); this.list.push(r); i++; } this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; return true; }
+  /** rows: [x, y, z, heading, scale, r, g, b, scale upwards] each */
+  flush(x, y, gaze) {
+    const was = this.dirty; if (!was && (!gaze || gaze.v === this.gv)) return false; this.dirty = false; this.gv = gaze?.v; let n = 0; for (const r of this.rows.values()) n += r.length; if (n > this.max) this.make(Math.ceil(n * 1.4)); let i = 0;
+    for (const R of this.rows.values()) for (const r of R) { if (gaze && !gaze.has(r[0], r[1])) continue; const k = r[4] ?? 1; M.makeRotationZ(r[3]).scale(S.set(k, k, r[8] ?? k)).setPosition(r[0], r[1], r[2]); this.mesh.setMatrixAt(i, M); if (r[5] !== undefined) this.mesh.setColorAt(i, C.setRGB(r[5], r[6], r[7])); i++; }
+    this.mesh.count = i; this.mesh.visible = i > 0; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; return was;
+  }
 }
 /** A Herd with levels: geo is a list from fine to coarse, `far` the distance where each ends. The nearest pieces get the fine model, those past the last distance are left out. */
 export class Flock {
@@ -53,10 +69,10 @@ export class Flock {
   drop(key) { if (this.rows.delete(key)) this.dirty = true; }
   get mesh() { return this.parts[0].mesh; }
   get counts() { return this.parts.map((p) => p.mesh.count); }
-  flush(x, y) {
-    const was = this.dirty; if (!was && Math.hypot(x - this.x, y - this.y) < 4) return false; this.dirty = false; this.x = x; this.y = y; const out = this.parts.map(() => []);
-    for (const R of this.rows.values()) for (const r of R) { const d = Math.hypot(r[0] - x, r[1] - y); for (let i = 0; i < out.length; i++) if (d < this.far[i]) { out[i].push(r); break; } }
+  flush(x, y, gaze) {
+    const was = this.dirty; if (!was && Math.hypot(x - this.x, y - this.y) < 4 && (!gaze || gaze.v === this.gv)) return false; this.dirty = false; this.gv = gaze?.v; if (was || Math.hypot(x - this.x, y - this.y) >= 4) { this.x = x; this.y = y; } const out = this.parts.map(() => []);
+    for (const R of this.rows.values()) for (const r of R) { const d = Math.hypot(r[0] - this.x, r[1] - this.y); for (let i = 0; i < out.length; i++) if (d < this.far[i]) { if (!gaze || gaze.has(r[0], r[1])) out[i].push(r); break; } }
     this.parts.forEach((p, i) => { p.rows.clear(); if (out[i].length) p.rows.set(0, out[i]); p.dirty = true; p.flush(); }); return was;
   }
 }
-const M = new THREE.Matrix4(), S = new THREE.Vector3();
+const M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color();

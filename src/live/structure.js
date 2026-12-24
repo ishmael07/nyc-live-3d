@@ -105,7 +105,7 @@ export function createStructure({ data, net, env }) {
   // Near the walker the slab, the plain posts and the stations step aside for built ones. `gone` is told every frame; when nobody tells it any more (the map, a ride), everything is back as before.
   // The big meshes are never touched (the walk mode sorts their buffers into squares, once): what is left of them near the walker stands in three small meshes of their own.
   const plain = [deck, plat, roof].map((m) => m.material), roofM = roof.material; // the map's own materials: on foot the meshes wear copies, which follow these
-  const MOST = 11900 * 3, FAR = 2500; // corners in one small mesh; beyond FAR the lines are lost in the haze between the houses
+  const MOST = 11900 * 3, FAR = 1100, ROOF = 600; // corners in one small mesh; beyond FAR the lines are lost in the haze between the houses
   let beat = 0, sign = '', cells = null, near = null; const hid = new Set();
   const few = (mat, g) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(MOST), 1)); q.index.count = 0; const m = new THREE.Mesh(q, mat); m.frustumCulled = m.visible = false; group.add(m); return m; };
   function split() { // the slab in squares, made when first needed
@@ -119,10 +119,10 @@ export function createStructure({ data, net, env }) {
     const I = m.geometry.index; let n = 0; for (const v of L) { if (n + v.length > MOST) break; I.array.set(v, n); n += v.length; } I.array.fill(0, n, Math.max(n, m.n || 0)); m.n = n; I.count = n; I.needsUpdate = true;
   }
   function hide(set, L, x, y) {
-    const key = set ? [...set].join(' ') + '|' + L.map((s) => s.key).join(' ') : ''; if (key === sign) return; sign = key;
+    const key = set ? [...set].join(' ') + '|' + L.map((s) => s.key).join(' ') + `|${Math.round(x / 160)},${Math.round(y / 160)}` : ''; if (key === sign) return; sign = key;
     if (set) {
-      if (!near) split(); const by = (A) => A.map((q) => [Math.hypot(q.x - x, q.y - y), q]).filter((q) => q[0] < FAR).sort((a, b) => a[0] - b[0]).map((q) => q[1]); fill(near[0], by(cells.filter((q) => !set.has(q.k))).map((q) => q.v));
-      const no = new Set(L), left = by([...stations, ...houses].filter((q) => !no.has(q))); [plat, roof].forEach((m, k) => fill(near[k + 1], left.map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
+      if (!near) split(); const by = (A, far = FAR) => A.map((q) => [Math.hypot(q.x - x, q.y - y), q]).filter((q) => q[0] < far).sort((a, b) => a[0] - b[0]).map((q) => q[1]); fill(near[0], by(cells.filter((q) => !set.has(q.k))).map((q) => q.v));
+      const no = new Set(L), left = [...stations, ...houses].filter((q) => !no.has(q)); [plat, roof].forEach((m, k) => fill(near[k + 1], by(left, k ? ROOF : FAR).map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
     }
     const E = cm.instanceMatrix, now = new Set(); if (set) for (let i = 0; i < C.length; i += 2) if (set.has(`${Math.floor(C[i] / CELL)},${Math.floor(C[i + 1] / CELL)}`)) now.add(i / 2);
     const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = E.array[i * 16 + 10] = v; E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;

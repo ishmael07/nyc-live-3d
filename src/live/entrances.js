@@ -20,12 +20,13 @@ function models() {
   const stair = mergeGeometries([...pad(-a - 2.2, a + 0.9, -w - 1.0, w + 1.0, w + 0.17), ...kerb, ...rail(-a, w + 0.085, a, w + 0.085), ...rail(-a, -w - 0.085, a, -w - 0.085), ...rail(a, -w - 0.085, a, w + 0.085), ...lampPost(-a, w + 0.085), ...lampPost(-a, -w - 0.085), box(a - 0.03, a + 0.05, -0.90, -0.84, 1.1, 2.02), box(a - 0.03, a + 0.05, 0.84, 0.90, 1.1, 2.02), box(a - 0.03, a + 0.05, -0.90, 0.90, 1.98, 2.04), box(a - 0.02, a + 0.04, -0.84, 0.84, 1.40, 1.98, DARK), box(-a + 0.3, a - 0.2, w - 0.07, w - 0.03, 0.86, 0.90, '#9aa0a4')]);
   const f = 1.15, g = 1.25, H = 3.05, lift = mergeGeometries([...pad(-f - 2.2, f + 0.8, -g - 0.8, g + 0.8),box(-f, f, -g, g, 0, 0.18, DARK), ...[-f, f].flatMap((x) => [-g, g].map((y) => box(x - 0.09, x + 0.09, y - 0.09, y + 0.09, 0, H))), ...[1.05, 2.25].flatMap((z) => [box(-f, f, -g - 0.05, -g + 0.05, z, z + 0.09), box(-f, f, g - 0.05, g + 0.05, z, z + 0.09), box(f - 0.05, f + 0.05, -g, g, z, z + 0.09)]), box(-f + 0.04, f - 0.04, -g + 0.04, g - 0.04, 0.18, 2.3, '#5f7d86'), box(-f - 0.02, -f + 0.05, -0.55, 0.55, 0.18, 2.15, '#a9afb3'), box(-f - 0.03, -f + 0.06, -0.012, 0.012, 0.18, 2.15, DARK), box(-f - 0.06, f + 0.06, -g - 0.06, g + 0.06, 2.34, H, GREEN), box(-f - 0.16, f + 0.16, -g - 0.16, g + 0.16, H, H + 0.13), box(-f * 0.7, f * 0.7, -g * 0.7, g * 0.7, H + 0.13, H + 0.42)]);
   const post = mergeGeometries([...lampPost(-1.15, 0), ...lampPost(1.15, 0), box(-1.1, 1.1, -0.04, 0.04, 1.72, 2.26, DARK)]);
-  const up = [], n = 30, rise = 0.185, go = 0.30; for (let i = 0; i < n; i++) up.push(box(i * go, i * go + go + 0.03, -w, w, i * rise + 0.02, i * rise + rise, i % 2 ? '#7d8285' : '#74797c'));
+  const up = [], n = 30, rise = 0.185, go = 0.30, steps = []; for (let i = 0; i < n; i++) steps.push(box(i * go, i * go + go + 0.03, -w, w, i * rise + 0.02, i * rise + rise, i % 2 ? '#7d8285' : '#74797c'));
   const E = n * go, Z = n * rise, slope = (y0, y1, z0, z1, c) => { const g2 = new THREE.BufferGeometry(), P = [[0, y0, z0], [E, y0, z0 + Z], [E, y0, z1 + Z], [0, y0, z1], [0, y1, z0], [E, y1, z0 + Z], [E, y1, z1 + Z], [0, y1, z1]], F = [[0, 1, 2, 3], [5, 4, 7, 6], [3, 2, 6, 7], [4, 5, 1, 0], [4, 0, 3, 7], [1, 5, 6, 2]], v = []; for (const q of F) for (const k of [0, 1, 2, 0, 2, 3]) v.push(...P[q[k]]); g2.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g2.computeVertexNormals(); return paint(g2, c); };
   up.push(slope(-w - 0.10, -w, -0.10, 1.15, '#2d5b4b'), slope(w, w + 0.10, -0.10, 1.15, '#2d5b4b'), slope(-w - 0.09, -w - 0.03, 2.35, 2.55, GREEN), slope(w + 0.03, w + 0.09, 2.35, 2.55, GREEN), slope(-w - 0.28, w + 0.28, 2.55, 2.64, '#5b6a64'), slope(-w, w, -0.22, -0.02, '#2b4b40'));
   for (let x = 0; x <= E; x += E / 5) for (const y of [-w - 0.06, w + 0.06]) { const z = (x / E) * Z; up.push(box(x - 0.05, x + 0.05, y - 0.05, y + 0.05, Math.max(0, z - 0.2), z + 2.55)); } for (const x of [E * 0.62, E]) for (const y of [-w - 0.02, w + 0.02]) up.push(box(x - 0.08, x + 0.08, y - 0.08, y + 0.08, 0, (x / E) * Z));
   up.push(box(-0.10, 0.02, -w - 0.12, w + 0.12, 2.40, 3.0, DARK), box(E, E + 2.2, -w - 0.1, w + 0.1, Z - 0.16, Z, '#5b6a64'));
-  const m = { 0: { solid: stair, globes: globes([[-a, w + 0.085], [-a, -w - 0.085]]), sign: [[a - 0.03, 0, 1.69, 1.66, 0.55, -1], [a + 0.05, 0, 1.69, 1.66, 0.55, 1]] }, 1: { solid: lift, sign: [[-f - 0.07, 0, 2.69, 2.2, 0.60, -1], [f + 0.07, 0, 2.69, 2.2, 0.60, 1], [0, g + 0.07, 2.69, 2.0, 0.60, 2], [0, -g - 0.07, 2.69, 2.0, 0.60, -2]] }, 2: { solid: post, globes: globes([[-1.15, 0], [1.15, 0]]), sign: [[0, 0.045, 1.99, 2.1, 0.52, 2], [0, -0.045, 1.99, 2.1, 0.52, -2]] }, 3: { solid: mergeGeometries(up), sign: [[-0.105, 0, 2.70, 1.9, 0.58, -1]] } };
+  const m = { 0: { solid: stair, globes: globes([[-a, w + 0.085], [-a, -w - 0.085]]), sign: [[a - 0.03, 0, 1.69, 1.66, 0.55, -1], [a + 0.05, 0, 1.69, 1.66, 0.55, 1]] }, 1: { solid: lift, sign: [[-f - 0.07, 0, 2.69, 2.2, 0.60, -1], [f + 0.07, 0, 2.69, 2.2, 0.60, 1], [0, g + 0.07, 2.69, 2.0, 0.60, 2], [0, -g - 0.07, 2.69, 2.0, 0.60, -2]] }, 2: { solid: post, globes: globes([[-1.15, 0], [1.15, 0]]), sign: [[0, 0.045, 1.99, 2.1, 0.52, 2], [0, -0.045, 1.99, 2.1, 0.52, -2]] }, 3: { solid: mergeGeometries([...up, ...steps]), sign: [[-0.105, 0, 2.70, 1.9, 0.58, -1]] } };
+  m[3].far = mergeGeometries([...up, slope(-w, w, 0, 0.1, '#777c7f')]); // from afar the flight is one slope
   return m;
 }
 const PIT = { // looks into a box with steps: x runs down the stairs
@@ -46,8 +47,8 @@ export function createEntrances({ data, net, env, plates = [], low }) {
   const group = new THREE.Group(), M = models(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
   const top = new THREE.MeshBasicMaterial({ vertexColors: false, color: 0xffffff }), bot = new THREE.MeshBasicMaterial({ color: 0xffffff }), signM = [];
   const pitM = new THREE.ShaderMaterial({ ...PIT, vertexShader: 'uniform vec3 uEye;' + PIT.vertexShader, uniforms: { uEye: { value: new THREE.Vector3() }, night: { value: 0 }, day: { value: new THREE.Color(1, 1, 1) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const I = (g, m, n = MAXN) => { const q = new THREE.InstancedMesh(g, m, n); q.count = 0; q.frustumCulled = false; group.add(q); return q; };
-  const inst = {}; for (const k in M) { inst[k] = { solid: I(M[k].solid, mat), g: M[k].globes && [I(M[k].globes[0], top), I(M[k].globes[1], bot)] }; }
+  const I = (g, m, n = MAXN) => { const q = new THREE.InstancedMesh(g, m, n); q.count = 0; q.frustumCulled = q.visible = false; q.userData.still = true; group.add(q); return q; };
+  const inst = {}; for (const k in M) { inst[k] = { solid: I(M[k].solid, mat), far: M[k].far && I(M[k].far, mat), g: M[k].globes && [I(M[k].globes[0], top), I(M[k].globes[1], bot)] }; }
   const hole = I(new THREE.PlaneGeometry(L, W).translate(0, 0, 0.012), pitM);
   const grid = new Map(), S = 400, put = (o) => { const k = `${Math.floor(o.x / S)},${Math.floor(o.y / S)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); };
   for (const [x, y, h, k, i] of data.entrances) put({ x, y, h, k: k % 10, exit: k > 9, id: data.ids[i] }); for (const p of plates) put({ ...p, k: 'p' });
@@ -59,16 +60,20 @@ export function createEntrances({ data, net, env, plates = [], low }) {
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map }); signM.push(m); t = { m, used: performance.now() }; tex.set(key, t); return t;
   }
   let at = null, signs = [], shown = 0; const mx = new THREE.Matrix4(), rot = new THREE.Matrix4(), dummy = new THREE.Color(), GREENC = new THREE.Color('#1b8a4b'), REDC = new THREE.Color('#c8372c');
-  function fill(cx, cy, R) {
-    const near = []; for (let i = Math.floor((cx - R) / S); i <= Math.floor((cx + R) / S); i++) for (let j = Math.floor((cy - R) / S); j <= Math.floor((cy + R) / S); j++) for (const o of grid.get(`${i},${j}`) || []) { const d = Math.hypot(o.x - cx, o.y - cy); if (d < R) near.push([d, o]); }
-    near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, MAXN); const n = { 0: 0, 1: 0, 2: 0, 3: 0 }, by = new Map(); let nh = 0;
-    for (const [, o] of near) {
-      const key = o.k === 'p' ? o.id : o.id + '|s', add = by.get(key) || by.set(key, []).get(key);
-      if (o.k === 'p') { add.push([[[0, 0.03, 0, 2.2, 0.62, 2], [0, -0.03, 0, 2.2, 0.62, -2]], o]); continue; }
-      mx.makeRotationZ(o.h); mx.setPosition(o.x, o.y, 0); const k = inst[o.k], i = n[o.k]++; k.solid.setMatrixAt(i, mx); if (k.g) { k.g[0].setMatrixAt(i, mx); k.g[1].setMatrixAt(i, mx); k.g[0].setColorAt(i, o.exit ? REDC : GREENC); }
-      if (o.k === 0) hole.setMatrixAt(nh++, mx); add.push([M[o.k].sign, o]);
+  let near = [], foot = null, seen = -1;
+  /** Writes the models of what is in the list: all of it on the map, on foot only what the camera can see; from afar the plain flight of stairs, and beyond `solid` only the lamps. */
+  function place(solid = 1e9, gaze = null) {
+    const n = { 0: 0, 1: 0, 2: 0, 3: 0 }, f = { 3: 0 }; let nh = 0; seen = gaze ? gaze.v : -1; shown = 0;
+    for (const [d, o] of near) {
+      if (o.k === 'p' || (gaze && !gaze.has(o.x, o.y, 6))) continue; mx.makeRotationZ(o.h); mx.setPosition(o.x, o.y, 0); const k = inst[o.k]; if (d < solid) { shown++; if (k.far && d > (gaze ? 45 : 150)) k.far.setMatrixAt(f[o.k]++, mx); else k.solid.setMatrixAt(n[o.k]++, mx); if (o.k === 0) hole.setMatrixAt(nh++, mx); }
+      if (k.g) { const i = (k.lit = (k.lit || 0) + 1) - 1; k.g[0].setMatrixAt(i, mx); k.g[1].setMatrixAt(i, mx); k.g[0].setColorAt(i, o.exit ? REDC : GREENC); }
     }
-    for (const k in inst) { const q = inst[k]; for (const m of [q.solid, ...(q.g || [])]) { m.count = n[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } } hole.count = nh; hole.instanceMatrix.needsUpdate = true;
+    const put = (m, c) => { if (!m) return; m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }; for (const k in inst) { const q = inst[k]; put(q.solid, n[k]); put(q.far, f[k]); for (const m of q.g || []) put(m, q.lit || 0); q.lit = 0; } put(hole, nh);
+  }
+  function fill(cx, cy, R, lamps = R) {
+    near = []; for (let i = Math.floor((cx - lamps) / S); i <= Math.floor((cx + lamps) / S); i++) for (let j = Math.floor((cy - lamps) / S); j <= Math.floor((cy + lamps) / S); j++) for (const o of grid.get(`${i},${j}`) || []) { const d = Math.hypot(o.x - cx, o.y - cy); if (d < (o.k === 0 || o.k === 2 ? lamps : R)) near.push([d, o]); }
+    near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, MAXN); const by = new Map();
+    for (const [d, o] of near) { if (d > R) continue; const key = o.k === 'p' ? o.id : o.id + '|s', add = by.get(key) || by.set(key, []).get(key); add.push(o.k === 'p' ? [[[0, 0.03, 0, 2.2, 0.62, 2], [0, -0.03, 0, 2.2, 0.62, -2]], o] : [M[o.k].sign, o]); }
     for (const m of signs) { m.geometry.dispose(); group.remove(m); } signs = [];
     for (const [id, l] of by) {
       const p = [], u = [], x = []; for (const [list, o] of l) { const z0 = o.k === 'p' ? o.z : 0; const c = Math.cos(o.h), s = Math.sin(o.h);
@@ -77,14 +82,15 @@ export function createEntrances({ data, net, env, plates = [], low }) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(x); const m = new THREE.Mesh(g, sign(id).m); m.frustumCulled = false; group.add(m); signs.push(m);
     }
     if (tex.size > 90) for (const [k, t] of tex) if (!by.has(k)) { t.m.map.dispose(); t.m.dispose(); signM.splice(signM.indexOf(t.m), 1); tex.delete(k); }
-    shown = near.length;
   }
   let on = true;
   return {
     group, get shown() { return shown; }, setVisible(v) { on = v; },
+    /** On foot: only what is near the walker and in sight. Null: back to the map. */
+    look(x, y, gaze) { if (!gaze !== !foot) at = null; foot = gaze ? { x, y, gaze } : null; },
     update({ zoom, eye, map }) {
-      const vis = on && zoom > 15.4; group.visible = vis; if (!vis) return; const R = low ? 380 : 620, q = map.getCenter(), [x, y] = toLocal(q.lng, q.lat);
-      if (!at || Math.hypot(at[0] - x, at[1] - y) > 90) { at = [x, y]; fill(x, y, R); }
+      const vis = on && zoom > 15.4; group.visible = vis; if (!vis) return; const q = map.getCenter(), [x, y] = foot ? [foot.x, foot.y] : toLocal(q.lng, q.lat);
+      if (foot) { const R = low ? 120 : 190, moved = !at || Math.hypot(at[0] - x, at[1] - y) > 15; if (moved) { at = [x, y]; fill(x, y, R, env.night > 0.3 ? 400 : R); } if (moved || seen !== foot.gaze.v) place(R, foot.gaze); } else if (!at || Math.hypot(at[0] - x, at[1] - y) > 90) { at = [x, y]; fill(x, y, low ? 380 : 620); place(); }
       pitM.uniforms.uEye.value.copy(eye); pitM.uniforms.night.value = env.night; const d = 1 - 0.86 * env.night; pitM.uniforms.day.value.setRGB(d, d, d);
       top.color.setRGB(1, 1, 1).multiplyScalar(0.75 + 0.85 * env.night); bot.color.setHex(0xfff4dc).multiplyScalar(0.85 + 0.5 * env.night); dummy.setScalar(0.85 - 0.25 * env.night); for (const m of signM) m.color.copy(dummy);
     },
