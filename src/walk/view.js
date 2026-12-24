@@ -1,7 +1,7 @@
 // How the walk mode is drawn: the city scene and the street scene into one HDR image, then contact shadows, glow, tone mapping and grading.
 import * as THREE from 'three';
 import { flush as flushMaterials } from './mat/index.js';
-import { flushCut } from './gfx/cut.js';
+import { CUT, flushCut } from './gfx/cut.js';
 import { W } from './shade.js';
 import { createSky, skyLight } from './sky.js';
 
@@ -66,7 +66,7 @@ export function createView({ env, quality, city }) {
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
     render(r, citys, cityCam, focusAt, inside, t) {
       const gl = r.getContext(), dr = gl.getParameter(gl.DEPTH_RANGE), buf = r.getDrawingBufferSize(new THREE.Vector2()), w = Math.round(buf.x * scale), h = Math.round(buf.y * scale); resize(w, h);
-      r.resetState(); gl.depthRange(0, 1); flushMaterials(r); flushCut(r);
+      r.resetState(); gl.depthRange(0, 1); flushMaterials(r); CUT.uCutP.value.set(cam.position.x, cam.position.y); flushCut(r);
       const U = city.uniforms; for (const k of ['uShadow', 'uShadow0', 'uShadowMix']) W[k].value = U[k].value; for (const k of ['uShadowM', 'uShadowM0', 'uShadowK', 'uShadowK0']) W[k].value.copy(U[k].value);
       W.uUnder.value = inside ? 1 : 0; W.uTime.value = t % 3600; W.uEyeW.value.copy(cam.position); W.uHaze.value.set(env.fogColor.r, env.fogColor.g, env.fogColor.b, 1); W.uHazeK.value.set(60, 1 / Math.max(140, 5200 - 3600 * weather.rain - 3900 * weather.snow - 5000 * (weather.fog || 0)), 0, 0); env.haze = inside ? null : [W.uHazeK.value.x * (weather.fog > 0.3 ? 0.4 : 1), W.uHazeK.value.y]; if (weather.fog > 0.3) W.uHazeK.value.x *= 0.4; W.uSunW.value.copy(env.sunDir); W.uWet.value = inside ? 0 : weather.wet; W.uSnow.value = inside ? 0 : weather.white; W.uDark.value = env.night;
       // environment for reflections, made again when the light has changed

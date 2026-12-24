@@ -1,11 +1,11 @@
 // Fetches, unpacks and meshes building tiles off the main thread. Tile format: see scripts/3_buildings.py.
 import { openTiles } from './source.js';
-import { Mesh, addBuilding } from './mesh.js';
+import { Mesh, addBuilding, inner } from './mesh.js';
 import { buildLandmarks } from './landmarks.js';
 
 const files = new Map();
 const file = (url) => { let f = files.get(url); if (!f) files.set(url, (f = openTiles(url))); return f; };
-const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer, m.idx.buffer];
+const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer, m.own.buffer, m.idx.buffer];
 
 self.onmessage = async ({ data: m }) => {
   if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
@@ -34,7 +34,7 @@ function build(d, { size, extent, low }) {
     let eb = null;
     if (flags[i] & 2) { eb = new Uint8Array((cnt + 3) >> 2); for (let e = 0; e < cnt; e++, bi++) eb[e >> 2] |= ((bits[bi >> 2] >> ((bi & 3) * 2)) & 3) << ((e & 3) * 2); }
     let rh = 0, dir = 0; if (shape[i]) { rh = ex[ei++] / 10; dir = ex[ei++]; }
-    M.seed = ((i * 37 + wc[i] * 11 + (x & 63)) & 255) - 128;
+    M.seed = ((i * 37 + wc[i] * 11 + (x & 63)) & 255) - 128; const own = inner(rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit);
     addBuilding(M, { rings, base: base[i] / 10, top: top[i] / 10, style: sty[i], flags: flags[i], shape: shape[i], rh, dir, wall: col(wc[i]), roof: col(rc[i]), bits: eb, low });
   }
   let trees = null;
