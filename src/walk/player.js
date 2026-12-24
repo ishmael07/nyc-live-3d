@@ -4,8 +4,8 @@ const TAU = Math.PI * 2, wrap = (a) => ((a % TAU) + TAU * 1.5) % TAU - Math.PI, 
 export const WALK = 1.75, RUN = 5.4;
 
 export function createPlayer({ cam }) {
-  const p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, mode: 'idle', grounded: true, yaw: 0, pitch: -0.12, first: false, dist: 3.1, turn: 0, seat: null, lookAt: null, air: 0, landT: 9, step: 0, moved: 0, selfie: false };
-  const q = [0, 0], pivot = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), want = new THREE.Vector3(); let pz = null, camD = 3, side = 0.45, fov = 62, bob = 0, shake = 0;
+  const p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, mode: 'idle', grounded: true, yaw: 0, pitch: -0.12, first: false, dist: 3.75, turn: 0, seat: null, lookAt: null, air: 0, landT: 9, step: 0, moved: 0, selfie: false };
+  const q = [0, 0], pivot = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), want = new THREE.Vector3(); let pz = null, camD = 3, side = 0.45, fov = 62, bob = 0, shake = 0, lagX = 0, lagY = 0, dip = 0; // the camera trails a moving body a little and catches up when it stops
   return Object.assign(p, {
     place(x, y, z, heading) { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.heading = p.yaw = heading; p.pitch = -0.1; pz = null; p.grounded = true; camD = 1.2; },
     shake(v) { shake = Math.max(shake, v); },
@@ -29,7 +29,7 @@ export function createPlayer({ cam }) {
       if (p.selfie) { const h = p.seat ? 1.15 : 1.62; pivot.set(p.x, p.y, pz + h); eye.copy(pivot).addScaledVector(dir.set(Math.cos(p.heading + 0.32), Math.sin(p.heading + 0.32), 0.06), 0.78); want.copy(pivot); want.x -= Math.sin(p.heading) * -0.14; want.y += Math.cos(p.heading) * -0.14; want.z += 0.02; cam.position.copy(eye); cam.lookAt(want); fov = aspect < 0.8 ? 68 : 52; }
       else if (p.first) { const a = p.speed > 0.3 && p.grounded ? 1 : 0, h = p.seat ? 1.22 : 1.64; eye.set(p.x + c * 0.1, p.y + s * 0.1, pz + h + Math.sin(bob * 4.2) * 0.018 * a); cam.position.copy(eye); cam.lookAt(eye.x + dir.x, eye.y + dir.y, eye.z + dir.z); }
       else {
-        const h = p.seat ? 1.28 : 1.52, D = (world.room || p.dist) * (run ? 1.12 : 1); side = lerp(side, D < 1.6 ? 0.28 : 0.42, damp(5, dt)); pivot.set(p.x + s * side, p.y - c * side, pz + h); const w0 = world.clear(p.x, p.y, pivot.x, pivot.y, pz + h); if (w0 < 1) { pivot.x = p.x + (pivot.x - p.x) * w0 * 0.6; pivot.y = p.y + (pivot.y - p.y) * w0 * 0.6; }
+        const h = p.seat ? 1.28 : 1.55, D = (world.room || p.dist) * (run ? 1.1 : 1); side = lerp(side, D < 1.6 ? 0.28 : 0.55, damp(5, dt)); { const own = p.seat ? 0 : 0.12, kl = damp(4.2, dt); lagX = lerp(lagX, clamp(p.vx * own, -0.5, 0.5), kl); lagY = lerp(lagY, clamp(p.vy * own, -0.5, 0.5), kl); dip = lerp(dip, p.grounded && p.landT < 0.16 ? 0.09 : 0, damp(16, dt)); } const fx = p.x - lagX, fy = p.y - lagY, sway = p.grounded ? clamp((p.speed - 1) / 4.4, 0, 1) : 0; pivot.set(fx + s * side, fy - c * side, pz + h - dip + Math.abs(Math.sin(bob * 1.75)) * 0.022 * sway); const w0 = world.clear(p.x, p.y, pivot.x, pivot.y, pz + h); if (w0 < 1) { pivot.x = p.x + (pivot.x - p.x) * w0 * 0.6; pivot.y = p.y + (pivot.y - p.y) * w0 * 0.6; }
         want.copy(pivot).addScaledVector(dir, -D); let f = world.clear(pivot.x, pivot.y, want.x - c * 0.25, want.y - s * 0.25, pz + h); f = Math.max(0, f * D - 0.22) / D; const floor = world.height(want.x, want.y, p.z) + 0.22; if (want.z < floor && dir.z > 0.01) f = Math.min(f, Math.max(0.12, (pivot.z - floor) / (dir.z * D))); if (world.top != null && want.z > world.top - 0.15) f = Math.min(f, Math.max(0.1, (world.top - 0.15 - pivot.z) / (-dir.z * D)));
         const goalD = f * D; camD = goalD < camD ? lerp(camD, goalD, damp(26, dt)) : lerp(camD, goalD, damp(4.5, dt)); eye.copy(pivot).addScaledVector(dir, -Math.max(0.35, camD)); cam.position.copy(eye); cam.lookAt(eye.x + dir.x, eye.y + dir.y, eye.z + dir.z);
       }
