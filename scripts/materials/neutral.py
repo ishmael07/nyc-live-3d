@@ -41,7 +41,7 @@ def quilt(s, n, patch, seed, bad=None, spin=False, soft=3., rag=.35):
         for i in range(g):
             for rep in range(1 if bad is None else 3): P.append(((i + .5 + (r.random() - .5) * .8) * step, (j + .5 + (r.random() - .5) * .8) * step, int(r.integers(H)), int(r.integers(H)), int(r.integers(len(S)))))
     def dist(p):
-        cx, cy, ox, oy, k = p; dx = np.abs((x + w1 - cx + n / 2) % n - n / 2); dy = np.abs((y + w2 - cy + n / 2) % n - n / 2); d = np.hypot(dx, dy); jj, ii = (y.astype(int) + oy) % H, (x.astype(int) + ox) % H
+        cx, cy, ox, oy, k = p; dx = np.abs((x + w1 - cx + n / 2) % n - n / 2); dy = np.abs((y + w2 - cy + n / 2) % n - n / 2); d = np.hypot(dx, dy); jj, ii = ((y.astype(int) - int(cy) + n // 2) % n + oy) % H, ((x.astype(int) - int(cx) + n // 2) % n + ox) % H  # counted from the middle of the piece, so it runs on over the edge of the tile
         if bad is not None: d = d + B[k][jj, ii] * patch * 2
         return d, jj, ii
     for p in P: best = np.minimum(best, dist(p)[0])

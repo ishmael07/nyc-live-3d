@@ -7,7 +7,11 @@ uint m_uh(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68
 // same on every GPU, unlike sin()
 float m_hsh(vec2 p, float k) { ivec2 i = ivec2(floor(p)); return float(m_uh(uint(i.x) * 73856093u ^ m_uh(uint(i.y) * 19349663u ^ uint(int(k)) * 83492791u)) >> 8) / 16777215.; }
 vec4 m_hs4(vec2 p, float k) { ivec2 i = ivec2(floor(p)); uint h = m_uh(uint(i.x) * 73856093u ^ m_uh(uint(i.y) * 19349663u ^ uint(int(k)) * 83492791u)), g = m_uh(h ^ 0x9e3779b9u); return vec4(h & 65535u, h >> 16, g & 65535u, g >> 16) / 65535.; }
-float m_vno(vec2 p, float k) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(m_hsh(i, k), m_hsh(i + vec2(1, 0), k), f.x), mix(m_hsh(i + vec2(0, 1), k), m_hsh(i + 1., k), f.x), f.y); }
+// soft noise 0..1. All four corners at once with a short hash: walls ask for it a dozen times per pixel
+float m_vno(vec2 p, float k) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); ivec2 c = ivec2(i); uvec2 x = uvec2(c.x, c.x + 1) * 73856093u, y = uvec2(c.y, c.y + 1) * 19349663u; uvec4 h = (uvec4(x, x) + uvec4(y.xx, y.yy)) ^ (uint(int(k)) * 83492791u); h ^= h >> 15; h *= 0x7feb352du; h ^= h >> 14; h *= 0x846ca68bu;
+  vec4 v = vec4(h >> 8) / 16777215.; vec2 w = mix(v.xz, v.yw, f.x); return mix(w.x, w.y, f.y); }
+// fine breaking edges for rust, peeling paint and stains: three steps on turned grids, so that no spot shows square corners
+float m_rag(vec2 p, float k) { return m_vno(mat2(.80, .60, -.60, .80) * p, k) * .5 + m_vno(mat2(.28, .96, -.96, .28) * p * 2.7, k + 1.) * .3 + m_vno(mat2(.96, -.28, .28, .96) * p * 7.1, k + 2.) * .2; }
 float m_up(float layer) { return (layer > 3.5 && layer < 6.5) || layer > 9.5 ? uMatK.y : uMatK.x; }
 // one look into the tiles. a.rgb = factor round 1, a.a = mask or height; n.xy = normal, z = roughness, w = occlusion. Neutral while the files are on their way.
 void m_smp(vec2 uv, vec2 dx, vec2 dy, float layer, out vec4 a, out vec4 n) {
@@ -39,13 +43,13 @@ Surf m_brick(vec2 p, float layer, vec3 c0, vec3 c1, vec3 c2, vec3 mortar, float 
   float rp = smoothstep(.63, .66, m_vno(p * vec2(.31, .47), seed + 13.) * .8 + m_vno(p * vec2(2.3, 3.1), seed + 14.) * .2); vec3 mo = mortar * mix(vec3(.92 + .16 * h2.w), vec3(1. + .16 * v), rp), c = a.rgb * grain * mix(mo, b, a.a);  // some patches were pointed anew
   float big = m_vno(p * vec2(.22, .3), seed + 4.) * .55 + m_vno(p * vec2(.7, .8), seed + 5.) * .3 + m_vno(p * vec2(2.6, 2.1), seed + 6.) * .15, st = m_vno(p * vec2(3.2, .22), seed + 7.) * .6 + m_vno(p * vec2(8.3, .31), seed + 8.) * .4;
   float so = soot * smoothstep(.34, .84, big * .62 + .42 * smoothstep(top * .25, top, p.y) + st * .22 + (h2.w - .5) * .16 * seen); c = mix(c, vec3(.030, .027, .025), so * mix(.50, .72, a.a));  // soot sits brick by brick, joints stay a little lighter
-  c = mix(c, vec3(.44, .38, .33), smoothstep(.62, .80, big * .5 + st * .5) * (1. - so) * .16 * (.5 + a.a)); c = mix(c, vec3(.05, .043, .036), smoothstep(.8, 0., p.y + big * .5) * .36);
+  c = mix(c, vec3(.44, .38, .33), smoothstep(.56, .86, big * .72 + st * .28) * (1. - so) * .13 * (.5 + a.a)); c = mix(c, vec3(.05, .043, .036), smoothstep(.8, 0., p.y + big * .5) * .36);
   face = a.a; return Surf(c, m_nrm(n.xy), clamp(n.z + so * .05, .05, 1.), n.w); }
 // p = metres along the wall and up. c0 main, c1 second, c2 third brick colour, mortar, bond 0 running, 1 common (every sixth course headers), 2 flemish; soot 0..1, top = wall height, seed = building.
 Surf brickWall(vec2 p, float layer, vec3 c0, vec3 c1, vec3 c2, vec3 mortar, float bond, float soot, float top, float seed) { float f; return m_brick(p, layer, c0, c1, c2, mortar, bond, soot, top, seed, 1., f); }
-// brick under paint: the relief stays, single bricks hardly differ, the paint fills the joints and comes off in a few places, first at the edges of the bricks
+// brick under paint: the relief stays, single bricks hardly differ, the paint fills the joints; on some buildings it comes off, first at the edges of the bricks
 Surf paintBrick(vec2 p, float layer, vec3 col, vec3 under, float bond, float rough, float soot, float top, float seed) {
-  float f; Surf s = m_brick(p, layer, vec3(1.), vec3(.97), vec3(1.03), vec3(.93), bond, soot * .7, top, seed, .12, f); s.c = col * mix(vec3(dot(s.c, vec3(.333))), s.c, .5); float w = m_vno(p * vec2(.9, 1.1), seed + 31.) * .62 + m_vno(p * vec2(19., 31.), seed + 32.) * .24 + m_vno(p * 90., seed + 33.) * .14 + f * (1. - f) * .18, k = smoothstep(.755, .775, w);
+  float f; Surf s = m_brick(p, layer, vec3(1.), vec3(.97), vec3(1.03), vec3(.93), bond, soot * .7, top, seed, .12, f); s.c = col * mix(vec3(dot(s.c, vec3(.333))), s.c, .5); float px = length(fwidth(p)), w = m_vno(p * vec2(.7, .9), seed + 31.) * .58 + m_rag(p * vec2(15., 23.), seed + 32.) * .42 + f * (1. - f) * .18, hz = min(px * 5., .05), off = mix(.79, .95, m_hsh(vec2(seed, 5.), 34.)), k = smoothstep(off - hz, off + .02 + hz, w);
   s.c = mix(s.c, under * (.7 + .5 * f), k * .9); s.n = normalize(vec3(s.n.xy * .8, s.n.z)); s.r = mix(rough, .92, k); return s; }
 
 // ashlar or render: blocks bk metres with joints of jw metres; jw = 0 gives plain stucco. rough scales the scan's roughness, relief its normals.
@@ -66,7 +70,7 @@ Surf stoneWall(vec2 p, float layer, vec3 col, vec3 joint, vec2 bk, float jw, flo
 Surf plain(vec2 p, float layer, vec3 col, float relief, float rough) {
   vec2 q = vec2(p.x, -p.y), fw = fwidth(p); bool iron = layer > 12.5 && layer < 13.5; q /= layer > 12.5 && layer < 16.5 ? 1. : 2.; vec2 dx = dFdx(q), dy = dFdy(q); float px = max(fw.x, fw.y); vec4 a, n; if (iron || layer > 16.5 || layer < 5.) m_free(q, dx, dy, layer, 5., a, n); else m_smp(q, dx, dy, layer, a, n);
   vec3 g = a.rgb; m_fine(q, dx, dy, layer, 3.1, px, iron ? .4 : relief, g, n); vec3 c = col * (1. + (g - 1.) * relief); float r = n.z * rough;
-  if (iron) { float d = m_vno(p * vec2(1.7, 1.1), 3.), e = m_vno(p * vec2(9., 5.), 4.) * .5 + m_vno(p * 47., 5.) * .3 + m_vno(p * 160., 6.) * .2, w = d * .55 + e * .45, k = smoothstep(.735, .755, w); c *= .95 + .10 * d; c = mix(c, c * vec3(1.02, .84, .70), smoothstep(.64, .745, w) * .45); c = mix(c, vec3(.13, .055, .026) * (.6 + .8 * e), k * .9); r = mix(rough * (.72 + .4 * n.z), .92, k); n.xy *= 1.4; }
+  if (iron) { float d = m_vno(p * vec2(1.7, 1.1), 3.), e = m_rag(p * vec2(13., 9.), 4.), w = d * .5 + e * .5 - .16 * (1. - smoothstep(.42, .72, m_vno(p * .17, 8.))), hz = min(px * 6., .05), k = smoothstep(.775 - hz, .795 + hz, w); c *= .95 + .10 * d; c = mix(c, c * vec3(1.02, .84, .70), smoothstep(.65, .79, w) * .35); c = mix(c, vec3(.13, .055, .026) * (.6 + .8 * e), k * .9); r = mix(rough * (.72 + .4 * n.z), .92, k); n.xy *= 1.4; }
   return Surf(c, m_nrm(n.xy * relief), clamp(r, .05, 1.), n.w); }
 
 // clapboard or vinyl siding: boards of four inches, each hanging over the next
@@ -104,14 +108,14 @@ float m_crack(vec2 P, float s, float seed) { vec2 w = vec2(m_vno(P * 2.3, seed),
 
 // five-foot flags. P = metres in the street's own frame. LB / LW = layers of the brushed and the worn finish. pig = dark pigmented concrete 0..1
 Surf sidewalk(vec2 P, float LB, float LW, float pig, float gumK) {
-  const float F = 1.524; vec2 g = P / F, id = floor(g), f = g - id; float px = length(fwidth(P)), age = m_hsh(vec2(floor(id.x / 5.), 0.), 1.) * .85 + m_hsh(id, 2.) * .15, W = step(.66, age);  // slabs are poured in runs, so age changes by run and only now and then by flag
+  const float F = 1.524; vec2 g = P / F, id = floor(g), f = g - id; float px = length(fwidth(P)), age = m_hsh(vec2(floor(id.x / 5.), floor(id.y / 6. + m_hsh(vec2(floor(id.x / 5.), 9.), 1.))), 1.) * .85 + m_hsh(id, 2.) * .15, W = step(.66, age);  // slabs are poured in runs, so age changes by run and only now and then by flag
   vec4 h = m_hs4(id, 4.), h2 = m_hs4(id, 5.); vec2 fl = vec2(h.x > .5 ? -1. : 1., h.y > .5 ? -1. : 1.), uv = f * fl + h.zw, dx = dFdx(P) / F * fl, dy = dFdy(P) / F * fl; vec4 a, n; float L = mix(LB, LW, W); m_smp(uv, dx, dy, L, a, n); vec3 gr = vec3(1.); m_fine(uv, dx, dy, L, 3.9, px, .8, gr, n); n.xy *= vec2(fl.x, -fl.y);  // gradients from P, not uv: uv jumps at every joint. The picture's up is south here
   float e = (min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * F + (m_vno(P * 9., 0.) - .5) * .005 + (m_vno(P * 60., 0.) - .5) * .003) * 1000., bd = (1. - W) * (1. - smoothstep(48., 54., e)); n.xy *= 1. - .8 * bd;
-  vec3 c = mix(vec3(.290, .276, .250), vec3(.252, .237, .211), W) * (1. - .42 * pig) * a.rgb * gr; float w = (h2.x - .5) * .035; c *= (.92 + (h2.y - .5) * .17) * vec3(1. + w, 1., 1. - w) * (.94 - .20 * smoothstep(.35, .80, m_vno(P * .55, 11.) * .5 + m_vno(P * 1.9, 12.) * .3 + m_vno(P * 6.7, 18.) * .2)) * (1. + .05 * bd);
+  vec3 c = mix(vec3(.290, .276, .250), vec3(.252, .237, .211), W) * (1. - .42 * pig) * a.rgb * gr; float w = (h2.x - .5) * .035; c *= (.92 + (h2.y - .5) * .17) * vec3(1. + w, 1., 1. - w) * (.93 - .15 * smoothstep(.35, .80, m_vno(P * .55, 11.) * .5 + m_vno(P * 1.9, 12.) * .3 + m_vno(P * 6.7, 18.) * .2)) * (1. + .05 * bd);
   c = mix(c, vec3(.089, .073, .055), smoothstep(50., 46., e) * smoothstep(40., 50., e) * .16 * (1. - W)); vec3 dirt = vec3(.070, .060, .048); float j = (1. - smoothstep(1.5, 7.5 + px * 700., e)) * clamp(5. / (px * 1000.), .1, 1.) * (.6 + .4 * m_vno(P * 14., 17.)); c = mix(c, dirt, min(1., j * .85 + (1. - smoothstep(0., 60., e)) * .22 * m_vno(P * 5., 13.)));
   if (h2.z < .10 + .10 * W && px < .03) { float d = m_crack(P, 1.9, 40.), k = (1. - smoothstep(.0008, .0026 + px, d)) * clamp(.004 / px, .0, 1.); c = mix(c, dirt * .55, k * .9); n.w *= 1. - .5 * k; }  // one flag in seven is broken
   if (px < .012 && uMatK.z < .5) { const float G = .42; vec2 gi = floor(P / G), gf = P / G - gi; for (float k = 0.; k < 2.; k++) { vec4 u = m_hs4(gi, 20. + k); if (u.x > gumK * (.16 + .55 * smoothstep(.3, .8, m_vno(P * .18, 14.)))) continue; vec4 v = m_hs4(gi, 24. + k); float r = .0075 + .013 * pow(u.y, 1.5); vec2 d = gf - .15 - .7 * u.zw; float th = atan(d.y, d.x), m = length(d) * G / (r * (1. + .14 * sin(2. * th + 6. * v.x) + .08 * sin(3. * th + 5. * v.y))), gm = (1. - smoothstep(.8, 1.08 + px / r * .6, m)) * min(1., r / px * .9); c = mix(c, vec3(.062, .056, .050) * (.78 + .5 * v.z), gm * .75); n.xy *= 1. - .7 * gm; n.z *= 1. - .25 * gm; } }
-  c *= 1. - .16 * smoothstep(.62, .76, m_vno(P * 1.3 + 40., 15.) * .58 + m_vno(P * 5., 16.) * .26 + m_vno(P * 23., 19.) * .16); return Surf(c, m_nrm(n.xy), clamp(n.z, .05, 1.), n.w * (1. - .45 * j)); }
+  c *= 1. - .11 * smoothstep(.62, .80, m_vno(P * 1.3 + 40., 15.) * .58 + m_vno(P * 5., 16.) * .26 + m_vno(P * 23., 19.) * .16); return Surf(c, m_nrm(n.xy), clamp(n.z, .05, 1.), n.w * (1. - .45 * j)); }
 
 // roadway. wear 0 fresh and black, 1 grey with bare stones, cracks and strips of sealing tar
 Surf asphalt(vec2 P, float wear, float seed) {

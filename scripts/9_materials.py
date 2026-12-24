@@ -24,7 +24,7 @@ LAYER = {
     0: lambda: bricks(name='factory_brick', courses=16, joint=10, depth=5.),
     1: lambda: bricks(name='brick_wall_10', courses=23, joint=9.5, depth=4., seed=9, gain=.62, even=.35),
     2: lambda: bricks(name='red_brick', courses=20, joint=8.5, depth=2.6, seed=17, jit=.35, relief=1.2, inset=.05, sat=.35),
-    3: lambda: grains('concrete_floor', .9, sat=.5, lo=.45, seed=31),
+    3: lambda: grains('concrete_floor', .9, sat=.5, gain=.85, lo=.66, seed=31),
     7: lambda: grains('brushed_concrete_03', .68, patch=.3, stain=.05, sat=.4, gain=.8, tile=1.524, seed=71),
     8: lambda: grains('gravel_embedded_concrete', 1.05, patch=.3, sat=.8, tile=1.524, seed=81),
     4: lambda: grains('beige_wall_001', 1.5, patch=.4, sat=.3, seed=41),
