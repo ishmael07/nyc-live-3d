@@ -1,5 +1,6 @@
 // How one person moves, frame by frame: the gait curves of rig.js plus what makes a body look alive. Feet stay where they were
-// put down, standing people turn by stepping, kerbs and stairs bend the legs, and speeding up, braking, landing and tiring show.
+// put down, standing people turn by stepping, kerbs and stairs bend the legs, and speeding up, braking, landing and tiring show. Eyes, lids,
+// the mouth and the fingers go along in the two texels after the bones (see skin.js).
 import * as R from './rig.js';
 
 const { B, N, D } = R, TAU = Math.PI * 2;
@@ -24,13 +25,19 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1 } = {}) {
   const foot = (side) => ({ side, leg: side > 0 ? B.thighL : B.thighR, on: false, ox: 0, oy: 0, lx: 0, ly: 0, lz: 0, g: 0, yaw: 0, dyaw: 0, step: 0, T: 0.34, fx: 0, fy: 0, fyaw: 0, aim: 0, x: 0, y: 0, z: 0 }), feet = [foot(1), foot(-1)];
   const nod = spring(70, 13), roll = spring(60, 12), sink = spring(150, 17), lookY = spring(55, 13), lookP = spring(55, 13), chestY = spring(26, 9);
   let ph = 0, running = false, moving = false, t = seed * 17, breath = seed, effort = 0, pel = 0, base = null, v0 = 0, acc = 0, h0 = null, spin = 0, wasAir = false, fall = 0, slope = 0, over = 0, idle = 0, act = null, actK = 0, started = false, lastZ = 0;
+  // nobody walks like the next one: how far the arms go, how much the elbows give, how the shoulders are carried
+  const own = (k) => { const x = Math.sin(seed * 91.17 + k * 47.3) * 9631.7; return (x - Math.floor(x)) * 2 - 1; }, WAY = { arm: own(1) * 2.5 + 1, swing: 1 + own(2) * 0.22, bias: own(3) * 0.14, slouch: own(4) * 0.05, turnout: own(5) * 0.03, open: own(6) * 0.08 };
+  // the eyes: where they rest, when they jump next, lids that fall when they jump far
+  const eye = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5, shut: 0, smile: 0 }; let turnK = 0, rand = Math.abs(Math.sin(seed * 12.9898 + 1) * 43758.5453) % 1; const dice = () => (rand = (rand * 9301.37 + 0.49297) % 1), L3 = N * 3 + 3, R3 = N * 3 + 4;
 
   // things people do while they wait
   const ACTS = [
     { T: 4.2, f(k, u) { P[B.neck * 3 + 2] += k * 0.55 * Math.sin(u * TAU); P[B.head * 3 + 2] += k * 0.55 * Math.sin(u * TAU); P[B.chest * 3 + 2] += k * 0.22 * Math.sin(u * TAU - 0.4); } }, // a look around
-    { T: 8.5, f(k) { to(B.armL, -13.5, 9, 18, k); to(B.foreL, 0, -40, 0, k); to(B.armR, 13.5, 9, -18, k); to(B.foreR, 0, -40, 0, k); } }, // hands in the pockets
-    { T: 2.6, f(k) { to(B.armL, 12, -38, -8, k); to(B.foreL, 0, -92, -46, k); to(B.handL, 24, 0, 0, k); to(B.neck, 0, 14, 10, k); to(B.head, 0, 16, 9, k); } }, // what time is it
+    { T: 8.5, f(k) { to(B.armL, -13.5, 9, 18, k); to(B.foreL, 0, -40, 0, k); to(B.armR, 13.5, 9, -18, k); to(B.foreR, 0, -40, 0, k); P[L3] += (0.5 - P[L3]) * k; P[R3] += (0.5 - P[R3]) * k; } }, // hands in the pockets
+    { T: 2.6, f(k) { to(B.armL, 12, -38, -8, k); to(B.foreL, 0, -92, -46, k); to(B.handL, 24, 0, 0, k); to(B.neck, 0, 14, 10, k); to(B.head, 0, 16, 9, k); P[L3] += (0.55 - P[L3]) * k; } }, // what time is it
     { T: 3.4, f(k, u) { const w = Math.sin(u * TAU * 1.5); P[B.neck * 3] += k * 0.16 * w; P[B.neck * 3 + 1] += k * 0.12 * Math.abs(w); P[B.head * 3] += k * 0.16 * w; P[B.chest * 3 + 1] -= k * 0.05; } }, // loosens the neck
+    { T: 3.2, f(k, u) { const w = Math.sin(u * TAU * 2) * 0.5 + 0.5; to(B.armL, 4, -16, -26, k); to(B.foreL, 0, -78 - 5 * w, -34, k); to(B.armR, -4, -18, 26, k); to(B.foreR, 0, -80 + 5 * w, 34, k); to(B.handL, -8 + 6 * w, 8, 0, k); to(B.handR, 8 - 6 * w, 8, 0, k); P[L3] += (0.35 - P[L3]) * k; P[R3] += (0.45 - P[R3]) * k; P[B.neck * 3 + 1] += k * 0.08; } }, // rubs the hands
+    { T: 2.8, f(k, u) { const w = Math.sin(u * TAU); P[B.chest * 3 + 1] -= k * 0.09; P[B.spine * 3 + 1] -= k * 0.05; P[B.armL * 3] -= k * (0.10 + 0.05 * w); P[B.armR * 3] += k * (0.10 + 0.05 * w); P[B.armL * 3 + 1] += k * 0.2; P[B.armR * 3 + 1] += k * 0.2; P[B.neck * 3 + 1] += k * 0.05; P[L3] += (0.6 - P[L3]) * k; P[R3] += (0.6 - P[R3]) * k; } }, // straightens up, shoulders back
   ];
   const to = (b, x, y, z, k) => { const V = [x * D, y * D, z * D]; for (let i = 0; i < 3; i++) P[b * 3 + i] += (V[i] - P[b * 3 + i]) * k; }, add = (Q, k) => { for (let i = 0; i < P.length; i++) P[i] += Q[i] * k; };
   const holds = (f, kind) => { let p = (ph + (f.side > 0 ? 0 : 0.5)) % 1; const [a, b] = HOLD[kind]; return p > a && p < b; };
@@ -48,21 +55,27 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1 } = {}) {
       const was = moving; moving = !jump && !sit && (moving ? v > 0.12 : v > 0.3); running = moving && (running ? v > 2.15 : v > 2.6);
       if (moving && !was) { const [L, r] = feet, back = (f) => (f.x - s.x) * c + (f.y - s.y) * q; if (started) ph = back(L) < back(r) ? 0.56 : 0.06; for (const f of feet) f.step = 0; } // the foot behind goes first
       const want = [0, 0, 0, 0, 0]; want[sit ? SIT : jump ? AIR : running ? RUN : moving ? WALK : STAND] = 1; let sum = 0; for (let i = 0; i < 5; i++) { W[i] += (want[i] - W[i]) * damp(i === AIR ? 13 : i === RUN || (i === WALK && W[RUN] > 0.05) ? 6.5 : 8.5, dt); sum += W[i]; } for (let i = 0; i < 5; i++) W[i] /= sum;
-      const mw = W[RUN] / Math.max(1e-3, W[WALK] + W[RUN]), size = clamp(0.28 + v * 0.53, 0.42, 1.22), len = strideWalk * size * (1 - mw) + strideRun * clamp(0.42 + v * 0.125, 0.6, 1.16) * mw; ph = (ph + (s.speed * dt) / (len * me.h)) % 1;
+      const mw = W[RUN] / Math.max(1e-3, W[WALK] + W[RUN]), go = W[WALK] + W[RUN], size = clamp(0.28 + v * 0.53, 0.42, 1.22), len = strideWalk * size * (1 - mw) + strideRun * clamp(0.42 + v * 0.125, 0.6, 1.16) * mw; ph = (ph + (s.speed * dt) / (len * me.h)) % 1;
       // ---- the pose
-      P.fill(0); if (W[STAND] > 0.003) add(R.still(t, A, { seed, look: 5 }), W[STAND]); if (W[WALK] > 0.003) add(R.gait('walk', ph, A, { size, sway }), W[WALK]); if (W[RUN] > 0.003) add(R.gait('run', ph, A, { size: clamp(0.42 + v * 0.125, 0.6, 1.12) }), W[RUN]); if (W[AIR] > 0.003) add(R.air(A), W[AIR]); if (W[SIT] > 0.003) add(R.sit(t, A, { seed }), W[SIT]);
+      P.fill(0); if (W[STAND] > 0.003) add(R.still(t, A, { seed, look: 5 }), W[STAND]); if (W[WALK] > 0.003) add(R.gait('walk', ph, A, { size, sway, arm: WAY.arm }), W[WALK]); if (W[RUN] > 0.003) add(R.gait('run', ph, A, { size: clamp(0.42 + v * 0.125, 0.6, 1.12) }), W[RUN]); if (W[AIR] > 0.003) add(R.air(A), W[AIR]); if (W[SIT] > 0.003) add(R.sit(t, A, { seed }), W[SIT]);
+      { const f = 1 + (WAY.swing - 1) * go, rest = 0.03; for (const [k, m] of [[B.armL, 1 + WAY.bias], [B.armR, 1 - WAY.bias]]) P[k * 3 + 1] = (P[k * 3 + 1] + rest) * (1 + (f * m - 1) * W[WALK]) - rest; P[B.chest * 3 + 1] += WAY.slouch; P[B.neck * 3 + 1] += WAY.slouch * 0.6; P[B.head * 3 + 1] -= WAY.slouch * 1.4; P[L3] += WAY.open * (W[STAND] + W[WALK]); P[R3] += WAY.open * (W[STAND] + W[WALK]); }
       // ---- weight: leaning into a start, back when braking, into a bend
       const a = (v - v0) / Math.max(dt, 1e-3); v0 = v; acc += (clamp(a, -9, 9) - acc) * damp(9, dt); const w = h0 == null ? 0 : wrap(s.heading - h0) / Math.max(dt, 1e-3); h0 = s.heading; spin += (clamp(w, -9, 9) - spin) * damp(9, dt);
       const push = s.slide || [0, 0], tip = nod.pull(jump ? 0 : clamp(acc * 0.026 + push[0] * 0.05, -0.17, 0.2) + clamp(slope * 0.34, -0.1, 0.2) * W[WALK] + slope * 0.2 * W[RUN], dt), bend = roll.pull(clamp(-spin * v * 0.02 - push[1] * 0.05, -0.24, 0.24), dt);
       P[B.pelvis * 3 + 1] += tip * 0.3; P[B.spine * 3 + 1] += tip * 0.4; P[B.chest * 3 + 1] += tip * 0.3; P[B.neck * 3 + 1] -= tip * 0.45; P[B.pelvis * 3] += bend * 0.5; P[B.spine * 3] += bend * 0.35; P[B.chest * 3] += bend * 0.25; P[B.head * 3] -= bend * 0.5;
+      turnK += (clamp(spin * 0.16, -0.5, 0.5) - turnK) * damp(7, dt); P[B.spine * 3 + 2] += turnK * 0.12; P[B.chest * 3 + 2] += turnK * 0.22; P[B.neck * 3 + 2] += turnK * 0.4 * (s.first ? 0 : 1); P[B.head * 3 + 2] += turnK * 0.45 * (s.first ? 0 : 1); // into a turn the head goes first, then the shoulders
       // ---- breath, deeper after a run
       effort += ((v > 3 ? 1 : v > 1 ? 0.12 : 0) - effort) * damp(v > 3 ? 0.16 : 0.07, dt); breath += dt * (0.24 + 0.5 * effort) * TAU; { const b = Math.sin(breath) * (0.006 + 0.036 * effort) * (1 - 0.6 * W[RUN]); P[B.chest * 3 + 1] -= b; P[B.neck * 3 + 1] += b * 0.8; P[B.armL * 3] += b * 0.5; P[B.armR * 3] -= b * 0.5; }
       if (W[STAND] > 0.5) { const e = effort * W[STAND]; P[B.spine * 3 + 1] += e * 0.14; P[B.chest * 3 + 1] += e * 0.08; P[B.neck * 3 + 1] -= e * 0.14; }
       // ---- waiting
-      idle = !moving && !jump && !sit && !s.busy && !s.first && !STYLE[s.style] ? idle + dt : 0; if (!act && idle > 5 + (Math.sin(t * 3.7 + seed) + 1) * 3) act = { ...ACTS[Math.floor((Math.sin(t * 91.7 + seed * 7) * 0.5 + 0.5) * 3.999)], u: 0 }; if (act) { if (idle) act.u += dt; else act.u = Math.max(act.u, act.T); const live = act.u < act.T; actK += ((live ? 1 : 0) - actK) * damp(live ? 4 : 8, dt); act.f(ease(clamp(actK, 0, 1)), clamp(act.u / act.T, 0, 1)); if (!live && actK < 0.02) { act = null; actK = 0; idle = Math.min(idle, 1); } }
+      idle = !moving && !jump && !sit && !s.busy && !s.first && !STYLE[s.style] ? idle + dt : 0; if (!act && idle > 5 + (Math.sin(t * 3.7 + seed) + 1) * 3) act = { ...ACTS[Math.floor((Math.sin(t * 91.7 + seed * 7) * 0.5 + 0.5) * (ACTS.length - 0.001))], u: 0 }; if (act) { if (idle) act.u += dt; else act.u = Math.max(act.u, act.T); const live = act.u < act.T; actK += ((live ? 1 : 0) - actK) * damp(live ? 4 : 8, dt); act.f(ease(clamp(actK, 0, 1)), clamp(act.u / act.T, 0, 1)); if (!live && actK < 0.02) { act = null; actK = 0; idle = Math.min(idle, 1); } }
       { const now = STYLE[s.style]; if (now && !(now in arm)) arm[now] = started ? 0 : 1; for (const k in arm) { arm[k] += ((k === now ? 1 : 0) - arm[k]) * damp(k === now ? 7 : 9, dt); if (arm[k] < 0.004 && k !== now) { delete arm[k]; continue; } Q.set(P); OVER[k](Q, t); const w = ease(clamp(arm[k], 0, 1)); for (let i = 0; i < P.length; i++) P[i] += (Q[i] - P[i]) * w; } }
       // ---- the eyes lead, the chest follows
       const ly = lookY.pull(s.first ? 0 : clamp(s.look || 0, -1.25, 1.25), dt), cy = chestY.pull(s.first ? 0 : clamp(s.look || 0, -1.25, 1.25) * (moving ? 0.08 : 0.2), dt), lp = lookP.pull(clamp(s.pitch || 0, -0.6, 0.6), dt); P[B.chest * 3 + 2] += cy; P[B.neck * 3 + 2] += (ly - cy) * 0.42; P[B.head * 3 + 2] += (ly - cy) * 0.5; P[B.neck * 3 + 1] -= lp * 0.35; P[B.head * 3 + 1] -= lp * 0.45;
+      // ---- eyes that jump ahead of the head and rest, lids that fall when they jump, hands that close with effort
+      { const far = clamp(s.look || 0, -1.25, 1.25) - ly + turnK * 0.5, up = clamp(s.pitch || 0, -0.6, 0.6) - lp, down = STYLE[s.style] === 'phone' ? -0.3 : s.style === 'work' ? -0.28 : 0; eye.next -= dt; if (eye.next < 0) { eye.next = 0.5 + dice() * (s.look ? 2.6 : 1.9); const k = down ? 0.3 : 1; eye.tx = (dice() - 0.5) * (moving ? 0.3 : 0.5) * k; eye.ty = (dice() - 0.6) * 0.16 * k; if (dice() < 0.3) eye.shut = 1; }
+        const x = clamp(eye.tx * (s.look ? 0.25 : 1) + far, -0.5, 0.5), y = clamp(eye.ty + up + down, -0.38, 0.3), jump2 = Math.hypot(x - eye.x, y - eye.y); if (jump2 > 0.42) eye.shut = 1; const k = damp(38, dt); eye.x += (x - eye.x) * k; eye.y += (y - eye.y) * k; eye.shut -= dt / 0.17;
+        const glad = s.style === 'selfie' ? 0.9 : s.style === 'talk' ? 0.25 + 0.5 * Math.max(0, Math.sin(t * 5.3) * Math.sin(t * 1.7)) : s.style === 'listen' ? 0.3 + 0.25 * Math.sin(t * 0.6) : s.look && !s.pitch ? 0.35 : 0.06 + WAY.bias * 0.4 - effort * 0.25; eye.smile += (glad - eye.smile) * damp(4, dt); }
 
       // ---------------------------------------------------------------- feet on the ground
       R.fk(P); const flat = P[N * 3 + 2] - R.lowest() * (1 - W[AIR]), G = s.ground, plant = !jump && !sit;
@@ -93,7 +106,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1 } = {}) {
         R.joint(f.leg + 2, K); const k = 1 - W[SIT], cy2 = Math.cos(f.dyaw), sy2 = Math.sin(f.dyaw), rx = K[0] - f.bx, ry = K[1] - f.by, mx = (c * f.ox + q * f.oy) / S, my = (-q * f.ox + c * f.oy) / S, x = f.bx + mx + rx * cy2 - ry * sy2, y = f.by + my + rx * sy2 + ry * cy2, z = K[2] + flat + (f.g / me.h) * (1 - W[AIR]) + f.lift - dz;
         const far = R.reach(f.leg, K[0] + (x - K[0]) * k, K[1] + (y - K[1]) * k, K[2] + (z - K[2]) * k, 1, f.dyaw * 0.6 * k); if (f.on && far > 0.002) over = Math.max(over, Math.min(0.12, far)); if (Math.abs(f.dyaw) > 0.005) R.spin(f.leg + 2, f.dyaw * k);
       }
-      started = true; lastZ = s.z; R.emit(out, at, dz); return dz;
+      started = true; lastZ = s.z; R.emit(out, at, dz); R.hands(P, out, at); const m = at + N * 12; if (m + 8 <= out.length) { out[m] = Math.sin(Math.PI * clamp(eye.shut, 0, 1)); out[m + 1] = eye.x; out[m + 2] = eye.y; out[m + 3] = clamp(eye.smile, -0.3, 1); } return dz;
     },
   };
   return me;
