@@ -39,12 +39,12 @@ export const TRADES = ['restaurant', 'cafe', 'bar', 'deli', 'clothes', 'books', 
 /** One rhythm of storeys for the whole building, so that all its walls and setbacks line up. top = its highest roof. */
 export function storeys(type, top, floors, shop, base, ground) {
   const A = DIM[type], n = max(1, round(floors)), g0 = ground || (shop ? A.shopH || 4 : A.g), up = shop ? 0 : base, fr = A.cornice ? max(0, A.cornice.h * 0.95 - (A.above || 0)) : 0;
-  let t = n > 1 ? (top - up - g0 - fr) / (n - 1) : A.t, g = g0; if (n > 1 && (t < A.t * 0.86 || t > A.t * 1.22)) { const c = max(A.t * 0.86, min(A.t * 1.22, t)); g = max(2.6, min(g0 * 1.5, g0 + (t - c) * (n - 1))); t = max(2.4, min(5.6, (top - up - g - fr) / (n - 1))); } if (n === 1) g = max(2.4, top - up);
+  let t = n > 1 ? (top - up - g0 - fr) / (n - 1) : A.t, g = g0; if (n > 1 && (t < A.t * 0.86 || t > A.t * 1.22)) { const c = max(A.t * 0.86, min(A.t * 1.22, t)); g = max(shop ? 3.5 : 2.6, min(g0 * 1.5, g0 + (t - c) * (n - 1))); t = max(2.4, min(5.6, (top - up - g - fr) / (n - 1))); } if (n === 1) g = max(2.4, top - up);
   return { t, g, up, n };
 }
 /** Window columns of a wall: units of one house width in long rows, equal spacing inside each. */
 export function columns(A, L, { side = false, bays = 0 } = {}) {
-  const e = min(A.edge || A.bay * 0.45, L * 0.32), U = A.unit && L > A.unit * 1.5 && !side ? round(L / A.unit) : 1, uL = L / U, nb = bays && U === 1 && L / bays > 1.15 ? bays : max(1, round((uL - 2 * e) / A.bay) + 1), sp = nb > 1 ? (uL - 2 * e) / (nb - 1) : 0, cols = [];
+  const e = min(A.edge || A.bay * 0.45, L * 0.32), U = A.unit && L > A.unit * 1.5 && !side ? round(L / A.unit) : 1, uL = L / U, n0 = max(1, round((uL - 2 * e) / A.bay) + 1), nb = bays && U === 1 && L / bays > 1.15 ? bays : n0 > 1 && (uL - 2 * e) / (n0 - 1) < A.bay * 0.72 ? n0 - 1 : n0, sp = nb > 1 ? (uL - 2 * e) / (nb - 1) : 0, cols = [];
   for (let u = 0; u < U; u++) for (let i = 0; i < nb; i++) cols.push({ x: u * uL + (nb > 1 ? e + i * sp : uL / 2), u, i, nb });
   return { cols, U, uL, nb, sp, first: nb > 1 ? e : uL / 2 };
 }
@@ -59,7 +59,7 @@ export function layout(b) {
   const own = { arch: B() < (A.arch || 0), grille: B() < 0.6, green: B() < 0.13, shade: B(), sash: B(), canopy: B() < (A.canopy || 0), fence: B() < (A.fence || 0), lantern: B() < 0.6, pipe: B() < 0.3, ac: 0.55 + B() * 0.9, corn: B() }; out.own = own;
   const shop = street && !z0 && (b.shop || A.ground === 'shop' && b.use !== 0) && !A.noShop, garage = !z0 && street && A.ground === 'garage' && !shop;
   const C = columns(A.curtain ? { edge: 1, bay: 2.4 } : A, L, { side, bays: b.main ? b.bays : 0 }), cols = C.cols; Object.assign(out, { t, g, up, shop, cols, first: C.first, pitch: C.sp, nb: C.nb, unit: C.uL, zone: A.baseF && !side && n > 1 ? FY(min(A.baseF, n - 1)) - 0.12 : 0 });
-  const doorX = !street || z0 || !b.main || shop ? [] : cols.filter((c) => (A.door === 'centre' || A.curtain ? c.i === floor((c.nb - 1) / 2) : c.i === (b.doorEnd ? c.nb - 1 : 0))), last = max(1, round(n));
+  const doorX = !street || z0 || !b.main || shop ? [] : cols.filter((c) => (b.doorAt ? c === cols[b.doorAt === 1 ? 0 : b.doorAt === 2 ? (cols.length - 1) >> 1 : cols.length - 1] : A.door === 'centre' || A.curtain ? c.i === floor((c.nb - 1) / 2) : c.i === (b.doorEnd ? c.nb - 1 : 0))), last = max(1, round(n));
   const steps = b.stoop && A.stoop && street && b.main && !z0 && !shop, flat = !shop && up > 0.05;
   // ---- curtain walls: the glass itself is drawn by the wall, here only the metal that stands out of it
   if (A.curtain && !side) {
@@ -69,6 +69,8 @@ export function layout(b) {
   }
   const W = A.win || { w: 1.2, h: 1.6, sill: 0.9, reveal: 0.1 }, S = A.sill, T = A.lintel; let fe = null;
   if (b.fe && !z0 && n >= 3 && !(b.type === 'GAR')) { fe = []; for (let u = 0; u < C.U; u++) { const c = cols.filter((q) => q.u === u); if (c.length < 2) continue; const F = A.fe || { span: 2 }, grp = max(1, round(C.uL / (F.every || (C.uL > 13 ? 11 : 99)))); for (let k = 0; k < grp; k++) { const m = max(0, min(c.length - F.span, round(((k + 0.5) * c.length) / grp - F.span / 2))), x0 = c[m].x - W.w / 2 - 0.35, x1 = c[m + F.span - 1].x + W.w / 2 + 0.35; if (x0 > -0.2 && x1 < L + 0.2 && x1 - x0 > 2 && x1 - x0 < 7.5) fe.push([x0, x1]); } } }
+  /** A window leaves a pier to its neighbours and to the corners of the wall. */
+  const slim = (c, w) => min(w, C.nb > 1 ? C.sp - 0.28 : 99, C.U > 1 && (c.i === 0 || c.i === c.nb - 1) ? 2 * C.first - 0.3 : 99, 2 * min(c.x, L - c.x) - 0.24);
   const covers = (f0) => { const r = R(); let q = r < 0.34 ? 1 : r < 0.6 ? 2 : r < 0.72 ? 3 : 0; if (f0 && q === 0 && R() < 0.6) q = 1; return q * FLAG.cover; };
   function window(c, f, y, w, h, arch) {
     const kind = A.rhythm && w < 2.1 ? (w > 1.3 ? 6 : 0) : side && A.sash > 4 ? 0 : A.sash, fl = kind + covers(f === 0) + (R() < 0.35 && !A.rhythm && f > 0 && A.sash < 4 ? FLAG.screen : 0), in1 = fe && fe.some(([a, z]) => c.x > a && c.x < z), hr = arch ? w / 2 : 0; h -= hr;
@@ -82,10 +84,10 @@ export function layout(b) {
   for (let f = 0; f < last; f++) {
     const y0 = FY(f), hs = f ? t : g, tp = f === last - 1 && last > 2; if (y0 < z0 - 0.4) continue; if (y0 + W.sill + 0.9 > top + (street ? 0.2 : -0.1) || y0 + W.sill > zMax - 0.5) break; if (f === 0 && (shop || garage)) continue;
     for (const c of cols) {
-      if (f === 0 && doorX.includes(c)) { const D = A.doorway || {}, w = min(D.w || 1.1, L * 0.5), h = min(hs - 0.35, D.h || 2.7), rv = 0.32; out.holes.push([c.x - w / 2, y0, c.x + w / 2, y0 + h]); put(D.double && w > 1.35 ? 'door2' : 'door1', c.x, y0, 0, w, h, rv, 'door'); if (D.surround) put('portal', c.x, y0, 0, w, h, D.surround, 'trim'); else put('slab', c.x, y0 + h, 0, w + 0.3, 0.2, 0.05, 'trim');
+      if (f === 0 && doorX.includes(c)) { const D = A.doorway || {}, w = max(0.8, slim(c, D.w || 1.1)), h = min(hs - 0.35, D.h || 2.7), rv = 0.32; out.holes.push([c.x - w / 2, y0, c.x + w / 2, y0 + h]); put(D.double && w > 1.35 ? 'door2' : 'door1', c.x, y0, 0, w, h, rv, 'door'); if (D.surround) put('portal', c.x, y0, 0, w, h, D.surround, 'trim'); else put('slab', c.x, y0 + h, 0, w + 0.3, 0.2, 0.05, 'trim');
         const cw = steps ? A.stoop.w : w + 0.5; if (up > 0.08) out.stoops.push({ x: c.x, w: min(cw, L), rise: up, platform: steps ? A.stoop.platform : 0.45, steps: max(1, round(up / 0.185)), cheek: steps && up > 1 && /ITL|NGQ|TOL|CIV|CHU/.test(b.type), rail: steps && up > 0.5 });
         if (own.lantern && A.res) { put('lantern', c.x + (b.doorEnd ? -1 : 1) * (w / 2 + (D.surround || 0) + 0.22), y0 + min(2.1, h - 0.5), 0, 0.2, 0.42, 0.24, 'iron'); out.lights.push([c.x, y0 + 2.2, 0.5]); } out.doorAt = { x: c.x, y: y0, w, h, surround: D.surround || 0 }; if (own.canopy && w > 1.6) put('canopy', c.x, 0, 0, w + 0.7, 2.75, 4.1, 'cloth'); continue; }
-      if (side && c.i % 2 && cols.length > 2) continue; const w0 = A.rhythm ? A.rhythm[c.i % A.rhythm.length] : 0, w = min(side ? min(W.w, 1) : w0 || (f === 0 && A.win0?.w) || W.w, max(0.5, L - 0.5)), y = y0 + (f === 0 && A.win0?.sill !== undefined && !side ? A.win0.sill : W.sill), head = max(0.3, T && T.kind !== 'jack' ? T.h : 0.3); let h = min(hs - (y - y0) - head, f === 0 && A.win0 && !side ? A.win0.h : tp && A.winTop ? A.winTop.h : W.h); h = min(h, roof(c.x - w / 2, c.x + w / 2) - y - 0.25); if (h < 0.5) continue;
+      if (side && c.i % 2 && cols.length > 2) continue; const w0 = A.rhythm ? A.rhythm[c.i % A.rhythm.length] : 0, w = slim(c, side ? min(W.w, 1) : w0 || (f === 0 && A.win0?.w) || W.w), y = y0 + (f === 0 && A.win0?.sill !== undefined && !side ? A.win0.sill : W.sill), head = max(0.3, T && T.kind !== 'jack' ? T.h : 0.3); let h = min(hs - (y - y0) - head, f === 0 && A.win0 && !side ? A.win0.h : tp && A.winTop ? A.winTop.h : W.h); h = min(h, roof(c.x - w / 2, c.x + w / 2) - y - 0.25); if (h < 0.5 || w < 0.4) continue;
       window(c, f, y, w, h, own.arch && street && w < 2.4 && h > 1.4 && (b.type === 'CHU' || b.type === 'CIV' || (b.type === 'TOL' ? f === 0 || tp : b.type === 'LFT' || f === 0)));
       if (A.balcony && c.i % A.balcony === 1 && f && street && c.x > 1.7 && c.x < L - 1.7) put('balcony', c.x, y0 - 0.02, 0, 3.2, 1.05, 1.4, 'iron');
     }
@@ -95,7 +97,7 @@ export function layout(b) {
   if (fe) for (const [a, z] of fe) put('gooseneck', z - 0.35, FY(last - 1) + W.sill - 0.12, 0, 0.45, top + ab * 0.6 - FY(last - 1) - W.sill + 0.5, 0.5, 'fe');
   if (A.pier && street) { const y = max(z0, FY(max(1, A.baseF ? min(A.baseF, n - 1) : 1)) + 0.1), q = A.pier; for (let i = 0; i <= cols.length; i++) { const x = i === 0 ? 0 : i === cols.length ? L - q.w : (cols[i - 1].x + cols[i].x) / 2 - q.w / 2, h = min(zMax, roof(x, x + q.w) + (A.parapet || 0) * 0.4) - y; if (h > 1) out.bands.push([x, y, q.w, h, q.out, 0]); } }
   if (A.spand && street) for (const c of cols) for (let f = max(1, A.baseF || 1); f < n; f++) { const q = min(1.3, t - W.h - 0.1), y = FY(f) + W.sill - q; if (y > z0 && y + q < min(zMax, roof(c.x - W.w / 2, c.x + W.w / 2))) out.bands.push([c.x - W.w / 2, y, W.w, q, 0.02, 8]); }
-  if (!shop && !garage && !z0 && up > 0.85 && b.main && street) for (const c of cols) if (!doorX.includes(c)) { const h = min(1.0, up - 0.35), w = min(W.w, 1); out.holes.push([c.x - w / 2, 0.15, c.x + w / 2, 0.15 + h]); put('win0', c.x, 0.15, 0, w, h, W.reveal, 'sash', covers(true)); if (own.grille) put('grille', c.x, 0.17, 0, w + 0.06, h, 0.05, 'iron'); }
+  if (!shop && !garage && !z0 && up > 0.85 && b.main && street) for (const c of cols) if (!doorX.includes(c)) { const h = min(1.0, up - 0.35), w = slim(c, min(W.w, 1)); if (w < 0.4) continue; out.holes.push([c.x - w / 2, 0.15, c.x + w / 2, 0.15 + h]); put('win0', c.x, 0.15, 0, w, h, W.reveal, 'sash', covers(true)); if (own.grille) put('grille', c.x, 0.17, 0, w + 0.06, h, 0.05, 'iron'); }
   if (shop) shops(); if (garage) { const k = max(1, round(L / 4.6)), l = L / k; for (let i = 0; i < k; i++) { const w = min(l - 0.7, 3.6), h = min(3.3, g - 0.7); if (w < 1.8) { out.holes.push([i * l + l / 2 - 0.55, 0, i * l + l / 2 + 0.55, 2.3]); put('door1', i * l + l / 2, 0, 0, 1.1, 2.3, 0.2, 'door'); continue; } out.holes.push([i * l + l / 2 - w / 2, 0, i * l + l / 2 + w / 2, h]); put('gate', i * l + l / 2, 0, 0, w, h, 0.2, 'gate', 0); put('slab', i * l + l / 2, h, 0, w + 0.4, 0.25, 0.05, 'trim'); } }
   if (own.fence && doorX.length && !shop && b.main && L < 40) { const D = doorX[0], hw = max(0.7, (steps ? A.stoop.w : (A.doorway?.w || 1.1)) / 2 + 0.12); for (const [a, z] of [[0.06, D.x - hw], [D.x + hw, L - 0.06]]) if (z - a > 0.7) out.fences.push({ x0: a, x1: z, yard: A.yard || 1.3 }); }
   if (own.pipe && street && !z0 && /TOL|TNL|NGQ|ITL|GRK|FED|RWB/.test(b.type) && !shop) put('pipe', L - 0.12, 0, 0, 0.1, min(top - 0.4, zMax), 0.1, 'pipe');

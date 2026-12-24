@@ -12,7 +12,7 @@ export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 
 const hex = (s) => pack(rgb(s)), pick = (R, list) => { let r = R() * list.reduce((a, q) => a + q[1], 0); for (const [v, p] of list) if ((r -= p) <= 0) return v; return list[0][0]; };
 const SASH = [['#e6e4dc', 40], ['#cfc8b8', 10], ['#1b1c1d', 24], ['#33291f', 8], ['#22332b', 6], ['#8d9294', 7], ['#5a3a2c', 5]], TOWER = [['#a9adae', 34], ['#3a3630', 26], ['#1c1d1f', 28], ['#6b6258', 12]], DOORS = [['#15181a', 26], ['#1e3328', 14], ['#4c1c1a', 13], ['#1d2a44', 11], ['#5a3420', 22], ['#7a1d18', 6], ['#28434a', 5], ['#d8d2c2', 3]];
 const CLOTH = [['#1c4a34', 22], ['#5c1622', 18], ['#17294f', 16], ['#17181a', 18], ['#8e1f1c', 10], ['#b9a988', 8], ['#30584f', 5], ['#c9682a', 3]], FRONT = [['#15171a', 26], ['#1d3a2c', 13], ['#1c2b46', 12], ['#5a1f1e', 9], ['#e3dfd3', 10], ['#5e3a22', 10], ['#a7aaab', 12], ['#3b3f42', 8]], IRON = [['#17191a', 55], ['#1c2f27', 20], ['#38393a', 13], ['#3b2620', 12]];
-const VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
+const STEEL = hex('#55585a'), VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
 
 /** Colours and measures of one house as whole numbers, read back by the vertex shader. */
 export function state(h, out, at) {
@@ -38,7 +38,7 @@ function trade(s, i, h) {
   if (food && i === 0) return { text: ['Restaurant', 'Kitchen', 'Café', 'Pizza'][floor(R() * 4)], kind: 'restaurant' }; const [k, t] = pick(R, SELL.map((v, j) => [v, USUAL[j]])); return { text: t[floor(R() * t.length)], kind: k };
 }
 // ---------------------------------------------------------------- the chunk
-const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 'fe' ? h.fire : c === 'door' ? h.door : c === 'pipe' ? h.pipe : c === 'pot' ? h.pot : c === 'cloth' ? h.cloth : 0);
+const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 'fe' ? h.fire : c === 'door' ? h.door : c === 'pipe' ? h.pipe : c === 'pot' ? h.pot : c === 'cloth' ? h.cloth : c === 'steel' ? STEEL : 0);
 /** list: records that belong to this chunk, each with ox, oy = where the chunk's corner lies in the record's own metres. opt: { near, low, X, Y world place of the chunk's corner } */
 export function buildChunk(list, { near = false, low = false, X = 0, Y = 0 } = {}) {
   const houses = [], icons = []; for (const b of list) { if (b.flags & 0x8000) continue; const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.row = houses.length; h.world = world; houses.push(h); }

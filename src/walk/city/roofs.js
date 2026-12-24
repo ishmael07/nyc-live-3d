@@ -25,16 +25,24 @@ export function roofs(M, h, ox, oy) {
         const rs = poly.map((r) => local(h, r.pts, T, ox, oy)); if (abs(rs[0].length) < 6) continue; cap(M, rs, z1, row); rs.forEach((r, ri) => { const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = [r[i * 2], r[i * 2 + 1]], c = [r[j * 2], r[j * 2 + 1]], L = hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue; const on = poly[ri].on[i] >= 0; rim(M, a, c, z1, on ? max(p, parapetOf(h, { kind: 3 })) : p, row, SLOT.side, p, p); if (on) continue;
           const small = z1 - z0 < 2.6 || L < 2.2, face = big && !small; if (small) { M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, big ? SLOT.wall : SLOT.side, row, FAR.keep | FAR.blank); continue; }
           const o = layout({ type: h.type, L, H: z1, z0, floors: h.st.n, ...h.st, seed: h.bin, own: 100 + k * 40 + i, shop: false, front: face ? 'street' : 'side', main: false, noCornice: true, zMax: 0 }); M.wall(a[0], a[1], c[0], c[1], z0, z1 + p, face ? (A.curtain ? SLOT.curtain : SLOT.front) : SLOT.side, row, FAR.keep | (face ? 0 : FAR.side) | 4 * FAR.ground, [round(o.first * 100), round(o.pitch * 100), o.nb, min(65535, round(o.unit * 100))]); } }); } });
-    for (const w of S.wings) wing(M, h, w, (x, y) => { const [p, q] = T(x, y); return [p - ox, q - oy]; });
+    const c = cos(S.ang), s = sin(S.ang), r = b.rings[0], foot = []; for (let i = 0; i < r.length; i += 2) { const dx = r[i] - r[0], dy = r[i + 1] - r[1]; foot.push([dx * c + dy * s, dy * c - dx * s]); }
+    for (const w of S.wings) wing(M, h, w, foot, (x, y) => { const [p, q] = T(x, y); return [p - ox, q - oy]; });
     for (const o of S.objects) object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out);
   } else plainRoof(M, h, out);
   return out;
 }
-/** Sloped roof: every plane cut where the next one takes over, and the wall under a gable. */
-function wing(M, h, w, P) {
-  const [x0, y0, x1, y1] = w.box, S = SLOT.roof; if (!w.planes.length) return; const base = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut = (poly, a, b, c) => { const o = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], u = a * p[0] + b * p[1] + c, v = a * q[0] + b * q[1] + c; if (u >= -1e-6) o.push(p); if ((u > 1e-6 && v < -1e-6) || (u < -1e-6 && v > 1e-6)) { const t = u / (u - v); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return o; };
-  const E = min(w.eave, h.H + 1), all = [...w.planes]; all.forEach((p, i) => { let poly = cut(base, p[0], p[1], p[2] - E); all.forEach((q, j) => { if (j !== i && poly.length > 2) poly = cut(poly, q[0] - p[0], q[1] - p[1], q[2] - p[2]); }); if (poly.length < 3) return; const up = poly.map(([x, y]) => { const g = P(x, y); return [g[0], g[1], p[0] * x + p[1] * y + p[2]]; }); if (up.some((q) => !(q[2] < h.H + 14))) return; M.poly(up, S, h.row);
-    for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], on = [[0, x0], [0, x1], [1, y0], [1, y1]].some(([d, v]) => abs(a[d] - v) < 1e-3 && abs(b[d] - v) < 1e-3); if (!on) continue; const u = up[k], v = up[(k + 1) % poly.length]; if (max(u[2], v[2]) > E + 0.05) M.wall(u[0], u[1], v[0], v[1], min(E, h.H) - 0.1, u[2], SLOT.wall, h.row, FAR.keep | FAR.blank, null, 0, 0, v[2]); } });
+/** The part of a polygon where a x + b y + c >= 0. */
+const cut = (poly, a, b, c) => { const o = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], u = a * p[0] + b * p[1] + c, v = a * q[0] + b * q[1] + c; if (u >= -1e-6) o.push(p); if ((u > 1e-6 && v < -1e-6) || (u < -1e-6 && v > 1e-6)) { const t = u / (u - v); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return o; };
+/** Sloped roof: the footprint, cut where the next slope takes over, and the wall under a gable. */
+function wing(M, h, w, foot, P) {
+  const [x0, y0, x1, y1] = w.box; if (!w.planes.length || x1 - x0 < 0.5 || y1 - y0 < 0.5) return; let yard = 0; if (h.rings.length > 1) for (let i = 0; i < 49; i++) { const g = P(x0 + ((x1 - x0) * ((i % 7) + 0.5)) / 7, y0 + ((y1 - y0) * ((i / 7 | 0) + 0.5)) / 7); if (h.rings.slice(1).some((q) => inside(q, g[0], g[1]))) yard++; } if (yard > 6) return;
+  const base = cut(cut(cut(cut(foot, 1, 0, -x0), -1, 0, x1), 0, 1, -y0), 0, -1, y1), E = min(w.eave, h.H + 1), at = (p, x, y) => p[0] * x + p[1] * y + p[2]; if (base.length < 3) return;
+  w.planes.forEach((p, i) => {
+    let poly = cut(base, p[0], p[1], p[2] - E); w.planes.forEach((q, j) => { if (j !== i && poly.length > 2) poly = cut(poly, q[0] - p[0], q[1] - p[1], q[2] - p[2]); }); if (poly.length < 3) return;
+    const up = poly.map(([x, y]) => { const g = P(x, y); return [g[0], g[1], at(p, x, y)]; }); if (up.some((q) => !(q[2] < h.H + 14))) return; const t = earcut(poly.flat()); if (!t.length) return;
+    for (let k = 0; k < t.length; k += 3) { const [a, b, c] = [poly[t[k]], poly[t[k + 1]], poly[t[k + 2]]]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [t[k], t[k + 2]] = [t[k + 2], t[k]]; } M.poly(up, SLOT.roof, h.row, 0, t);
+    for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], u = up[k], v = up[(k + 1) % poly.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, z = at(p, mx, my); if (max(u[2], v[2]) < E + 0.05 || hypot(a[0] - b[0], a[1] - b[1]) < 0.05 || w.planes.some((q, j) => j !== i && abs(at(q, mx, my) - z) < 0.02)) continue; M.wall(u[0], u[1], v[0], v[1], min(E, h.H) - 0.1, u[2], SLOT.wall, h.row, FAR.keep | FAR.blank, null, 0, 0, v[2]); }
+  });
 }
 const ring12 = (P, r, n = 12) => Array.from({ length: n }, (_, k) => P(cos((k / n) * 2 * PI) * r, sin((k / n) * 2 * PI) * r));
 function tank(M, h, P, r, z0, zb, zt) { // wooden barrel with a pointed lid on four steel legs

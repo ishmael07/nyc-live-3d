@@ -34,7 +34,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L
 #ifdef DEPTH
   if(uFine>.5?L<=1.5:(L<=.5||L>1.5)){ gone(); return; }
 #else
-  if(vF.y<=.001||vF.x>=.999){ gone(); return; } house(row,slot,fl,int(iC.y+.5));
+  if(vF.y<=.001||vF.x>=.999){ gone(); return; } house(row,slot==13&&abs(aNor.x)>90.?20:slot,fl,int(iC.y+.5));
 #endif
   vec3 q=position+aMw*iB.z+aMh*iB.w+aMd*iC.x, T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y;
 #ifndef DEPTH
@@ -125,14 +125,16 @@ const PART_FS = FRAG + /* glsl */ `uniform sampler2D uShop;
 // the inside of a shop: a box with pictures of its goods on the back wall and halfway in
 const int SET[16]=int[16](0,1,2,3,4,5,6,3,7,8,7,9,1,9,9,9);
 vec4 card(int set, int k, vec2 h, vec2 size, float off){ int i=set*3+k; vec2 g=vec2(float(i&3),float(7-(i>>2))), u=vec2(clamp(fract(h.x/size.x+off),.004,.996),clamp(h.y/size.y,.006,.994)), S=vec2(.25,.125); return textureGrad(uShop,(g+u)*S,dFdx(h)/size*S,dFdy(h)/size*S); }
+vec3 calm(vec3 c){ return mix(vec3(dot(c,vec3(.3,.59,.11))),c,.72)*.92; }
 vec3 shop(vec2 q, float W, int tr, float on, float r, vec3 v, vec3 N){
   vec3 d=-v; d.z=min(d.z,-.05); const float H=3.1; float D=4.2+2.*r; vec3 E=volE(vWpos,N), L=vec3(1.,.84,.64)*mix(.42,.62,uNight)*on+E*.03; vec3 o=vec3(q,0.); int set=SET[tr&15];
-  float z=-.7, t=z/d.z; vec2 h=o.xy+d.xy*t; vec4 a=card(set,0,h,vec2(3.6,1.9),r); if(h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<1.88&&a.a>.5) return a.rgb*(L*.7+E*.13);
-  z=-2.3-r; t=z/d.z; h=o.xy+d.xy*t; a=card(set,1,h,vec2(6.,H),r*3.7); if(h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<H-.05&&a.a>.5) return a.rgb*(L*.9+E*.03);
+  float z=-.7, t=z/d.z; vec2 h=o.xy+d.xy*t; vec4 a=card(set,0,h,vec2(3.6,1.9),r); if(h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<1.88&&a.a>.5) return calm(a.rgb)*(L*.7+E*.13);
+  z=-2.3-r; t=z/d.z; h=o.xy+d.xy*t; a=card(set,1,h,vec2(6.,H),r*3.7); if(h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<H-.05&&a.a>.5) return calm(a.rgb)*(L*.75+E*.03);
   vec3 lo=vec3(0.,0.,-D), hi=vec3(W,H,0.), t3=(mix(lo,hi,step(0.,d))-o)/d; t=min(t3.x,min(t3.y,t3.z)); vec3 p=o+d*t; h=t==t3.z?p.xy:t==t3.y?p.xz:p.zy; a=card(set,2,h,vec2(6.,H),r*2.3);
   if(t==t3.y){ if(d.y>0.){ vec2 g=abs(fract(p.xz/vec2(1.9,1.6))-.5); float l=smoothstep(.05,.035,length(g*vec2(1.9,1.6)))*1.+step(g.x,.3)*step(g.y,.03)*step(.6,r); return vec3(.55)*L+min(l,1.)*vec3(1.,.90,.72)*2.6*on; } vec2 g=abs(fract(p.xz/.6)-.5); vec3 f=mix(vec3(.27,.17,.10),vec3(.42,.40,.37),step(.5,r))*(.85+.15*step(max(g.x,g.y),.48)); return f*(L*.8+E*.2*exp(p.z*.8)); }
-  return a.rgb*L*(t==t3.z?1.1:.8)*(.72+.45*p.y/H); }
+  return calm(a.rgb)*L*(t==t3.z?.85:.62)*(.62+.5*p.y/H)*(.8+.2*smoothstep(0.,.5,min(h.y,H-h.y))); }
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
+  if(slot==20){ float tr=float((fl>>20)&1); vec3 R=reflect(-V,N); float F=.04+.9*pow(1.-max(dot(N,V),.03),5.); lit(((volE(vWpos,vec3(0.,0.,1.))*.05+vec3(1.,.82,.6)*.16*tr*(.4+.6*uNight))*mix(vec3(.75,.72,.66),vec3(.35,.33,.31),smoothstep(.2,1.6,vL.y))*(1.-F)+volE(vWpos,N)*.10*F)*1e-3,N,.08,0.,0.,1e3); return; }
   if(slot==3||slot==13){ vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); vec4 r=m_hs4(vec2(floor(sd*65535.),float(vI.z)),31.);
     if(slot==13){ float W=float((fl>>12)&255)*.1; int tr=(fl>>8)&15; if((fl&(1<<21))!=0){ float w=m_vno(p*vec2(1.6,2.3),sd*99.); lit(mix(vec3(.50,.40,.27),vec3(.42,.33,.22),w)*(.9+.1*step(.02,abs(fract(p.x/.9)-.5))),N,.6,0.,.7,0.); return; }
       vec2 q=vec2(vP.w+vL.x,vL.y); pane(shop(q,max(W,1.5),tr,(fl&(1<<20))!=0?1.:0.,sd,v,N),tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),q,0.),N,vec3(.97)); return; }
