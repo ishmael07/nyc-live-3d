@@ -29,7 +29,7 @@ export const ARTIC = { joint: 10.9, half: 0.42, axles: [2.25, 8.75, 15.35], door
 export function busLook(id) {
   const m = busModel(id), s = SHAPES[m.shape];
   const coach = !!s.floor;
-  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: coach ? '#3a4f86' : '#2f63a8', seatB: coach ? '#324575' : '#5f7fb0', led: 1, bus: 1, len: m.len, xoff: 0 };
+  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: coach ? '#2a3552' : '#34475f', seatB: coach ? '#33477a' : '#1d3768', led: 1, bus: 1, len: m.len, xoff: 0 };
 }
 // joint position of an articulated bus relative to its middle (negative = behind)
 export const articJoint = (id) => { const m = busModel(id); return m.artic ? m.len / 2 - ARTIC.joint * (m.len / 18.6) : null; };

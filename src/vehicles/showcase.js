@@ -5,7 +5,7 @@ import { bulletTexture, bulletsReady, TextAtlas, routeLayer, ROUTES, LINE_NAME }
 import { trainLook } from './trains.js';
 import { busLook, articJoint } from './buses.js';
 import { carClass, busModel, hash, hasBikeRack } from './fleet.js';
-import { heroTrain, heroBus, HERO_ATTR } from './hero.js';
+import { heroTrain, heroBus, HERO_ATTR, HERO_N } from './hero.js';
 import { noiseReady } from './hero-material.js';
 import { requestModel, toGeometry } from './models.js';
 
@@ -40,7 +40,7 @@ export function createShowcase(target, opts = {}) {
 
   function clear() { for (const m of [...group.children]) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } }
   function addHero(h, inst) {
-    const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(inst), 20, 1);
+    const all = new Float32Array(HERO_N); all.set(inst); const ib = new THREE.InstancedInterleavedBuffer(all, HERO_N, 1);
     h.geo.forEach((g, i) => { g.instanceCount = 1; HERO_ATTR.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); const mesh = new THREE.Mesh(g, h.mat[i]); mesh.frustumCulled = false; mesh.renderOrder = i; group.add(mesh); });
   }
   function add(raw, look, a, b, c, d) {

@@ -9,8 +9,9 @@ import { busLook, articJoint, busShape } from './buses.js';
 import { bakeTrain, bakeBus, bakeMaterial, farTrain, farBus } from './far.js';
 import { carClass, consist, busModel, busModelFor, hasBikeRack } from './fleet.js';
 import { shadowTexture, carNumber, busText } from './showcase.js';
-import { heroTrain, heroBus, HERO_ATTR } from './hero.js';
+import { heroTrain, heroBus, HERO_ATTR, HERO_N } from './hero.js';
 import { requestModel, toGeometry } from './models.js';
+import { taken } from './ids.js';
 
 export { createShowcase } from './showcase.js';
 export * from './fleet.js';
@@ -49,14 +50,15 @@ class Body {
   get(lod, ghost) { const k = lod + (ghost ? 2 : 0); return this.b[k] ?? (this.b[k] = new Bucket(this.g[lod], this.mat(ghost), this.group, ghost ? 6 : 2)); }
   mat(ghost) { const k = ghost ? 'mg' : 'mn'; return this[k] ?? (this[k] = vehicleMaterial(this.u, ghost ? 'ghost' : 'normal')); }
 }
-// close-up model: solid pass + glass pass sharing one instance buffer (20 floats)
+// close-up model: solid pass + glass pass sharing one instance buffer. The simple people inside are the last part of the solid mesh, left out where nobody needs them
 class HeroBody {
   constructor(h, group) {
-    this.n = 0; this.cap = 16; this.arr = new Float32Array(16 * 20); this.tris = h.tris; this.group = group; const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, 20, 1); ib.setUsage(THREE.DynamicDrawUsage); steady(ib);
+    this.n = 0; this.cap = 16; this.arr = new Float32Array(16 * HERO_N); this.all = h.geo[0].index.count; this.shell = h.shell ?? this.all; this.simple = false; this.pane = h.geo[1].index.count; this.group = group; const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.arr, HERO_N, 1); ib.setUsage(THREE.DynamicDrawUsage); steady(ib);
     this.mesh = h.geo.map((g, i) => { HERO_ATTR.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); const m = new THREE.Mesh(g, h.mat[i]); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = i ? 5 : 2; group.add(m); return m; });
   }
-  add(src, e0, e1, e2, e3) { if (this.n === this.cap) return; const a = this.arr, k = this.n++ * 20; a.set(src, k); a[k + 16] = e0; a[k + 17] = e1; a[k + 18] = e2; a[k + 19] = e3; }
-  flush() { const n = this.n; this.n = 0; for (let i = 0; i < 2; i++) { const m = this.mesh[i]; m.visible = n > 0; m.geometry.instanceCount = n; } if (n) touch(this.ib, n * 20); return n; }
+  add(src, more) { if (this.n === this.cap) return; const k = this.n++ * HERO_N; this.arr.set(src, k); this.arr.set(more, k + 16); if (!(Math.floor(src[7] / 128) & 1)) this.simple = true; }
+  get tris() { return ((this.simple ? this.all : this.shell) + this.pane) / 3; }
+  flush() { const n = this.n; this.n = 0; for (let i = 0; i < 2; i++) { const m = this.mesh[i]; m.visible = n > 0; m.geometry.instanceCount = n; } if (n) { this.mesh[0].geometry.setDrawRange(0, this.simple ? this.all : this.shell); touch(this.ib, n * HERO_N); } return n; }
   dispose() { for (const m of this.mesh) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); } }
 }
 // what is remembered per train / bus between frames: level of detail and fade per car, and eased doors, wheels, joint and steering
@@ -64,7 +66,7 @@ const CARS = 16, FAR = 0, NEAR = 1, HERO = 2, FADE = 0.28;
 class State {
   constructor() {
     this.lvl = new Int8Array(CARS).fill(-1); this.prv = new Int8Array(CARS); this.fade = new Float32Array(CARS).fill(1); this.seen = new Int32Array(CARS); this.pick = new Int32Array(CARS);
-    this.t = 0; this.door = -1; this.open = 0; this.d = 0; this.v = 0; this.x = 0; this.y = 0; this.h = 0; this.bend = 0; this.steer = 0; this.dest = undefined; this.route = undefined; this.txt = ''; this.num = 0; this.pat = null; this.n = 0; this.cls = undefined; this.info = null;
+    this.t = 0; this.door = -1; this.open = 0; this.d = 0; this.v = 0; this.x = 0; this.y = 0; this.h = 0; this.bend = 0; this.steer = 0; this.dest = undefined; this.route = undefined; this.txt = ''; this.num = 0; this.pat = null; this.n = 0; this.cls = undefined; this.info = null; this.sit = new Float32Array(CARS * 2).fill(-1);
   }
 }
 const wrap = (a) => a - 6.283185307 * Math.round(a / 6.283185307), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -78,7 +80,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   const classes = new Map(), busBodies = new Map(), heroes = new Map(), buckets = [], heroList = [], states = new Map(), jobs = [];
   let trains = [], buses = [], highlight = null, nearPx = Q.near, renderer = null, W = 1, frame = 1, dt = 0;
   const stats = { cars: 0, buses: 0, near: 0, far: 0, hero: 0, tris: 0, cpu: 0, jobs: 0 };
-  const tmpI = new Float32Array(16), RW = 0.43, RB = 0.485;
+  const tmpI = new Float32Array(16), tmpE = new Float32Array(8) /* iE and iF, see hero-material.js */, RW = 0.43, RB = 0.485;
 
   // ---- shaders are compiled in the background; until one is ready its level is not used
   let warm = null, waited = 0; const can = { near: false, ghost: false, bake: false, hero: false };
@@ -158,19 +160,20 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   const settle = () => { for (let k = 0; k < best.n; k++) { best.s[k].pick[best.i[k]] = frame; best.s[k] = null; } best.n = 0; };
   function gap2(x, y, z, h, hl) { const c = Math.cos(h), s = Math.sin(h), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, u = Math.max(0, Math.abs(dx * c + dy * s) - hl), v = -dx * s + dy * c; return u * u + v * v + dz * dz; }
   function chooseHeroes() {
-    if (S > 1.6) return; const R = Q.dist * S, R2 = R * R, F = R * 3; // drawn enlarged = seen from far above: none ; F = load models ahead
+    if (S > 1.6) return; // drawn enlarged = seen from far above: none
+    const foot = folk ? 0 : 1, R = foot ? Q.dist * S : folk.r, come = R * R * (foot ? 1 : 0.85), stay = R * R * (foot ? 1.4 : 1), F = Q.dist * S * 3; // F = load models ahead. On foot: as far as the walk mode puts its people in (measured to the middle), so that the simple ones, half of the triangles, are not needed at all
     best.max = Q.cars;
     for (let t = 0; t < trains.length; t++) {
       const tr = trains[t], cs = tr.cars, n = cs ? Math.min(CARS, cs.length) : 0; if (!n) continue; const m = cs[n >> 1], reach = F + n * 12 * S; if (Math.abs(m.x - eye.x) > reach || Math.abs(m.y - eye.y) > reach || Math.abs(m.z - eye.z) > F) continue;
       const st = stateOf(tr.id), c = carClass(tr.cls), hl = (c.body * S) / 2; let near = false;
-      for (let i = 0; i < n; i++) { const a = cs[i]; if ((a.ug ?? 0) > 0.02 && !tr.inTunnel) continue; const d = gap2(a.x, a.y, a.z, a.heading, hl); if (d < F * F) near = true; if (d < (st.lvl[i] === HERO ? R2 * 1.4 : R2) && visible(a.x - eye.x, a.y - eye.y, a.z - eye.z, hl + 2)) offer(d, st, i); }
+      for (let i = 0; i < n; i++) { const a = cs[i]; if ((a.ug ?? 0) > 0.02 && !tr.inTunnel) continue; const d = gap2(a.x, a.y, a.z, a.heading, hl * foot); if (d < F * F) near = true; if (d < (st.lvl[i] === HERO ? stay : come) && visible(a.x - eye.x, a.y - eye.y, a.z - eye.z, hl + 2)) offer(d, st, i); }
       if (near) { heroBody(false, c.name, true); if (n > 2) heroBody(false, c.name, false); }
     }
     settle(); best.max = Q.buses;
     for (let i = 0; i < buses.length; i++) {
-      const b = buses[i]; if (Math.abs(b.x - eye.x) > F || Math.abs(b.y - eye.y) > F || Math.abs((b.z || 0) - eye.z) > F || b.ug > 0.02) continue; const st = stateOf(b.id), q = info(b, st), d = gap2(b.x, b.y, b.z, b.heading, 6 * S);
+      const b = buses[i]; if (Math.abs(b.x - eye.x) > F || Math.abs(b.y - eye.y) > F || Math.abs((b.z || 0) - eye.z) > F || b.ug > 0.02) continue; const st = stateOf(b.id), q = info(b, st), d = gap2(b.x, b.y, b.z, b.heading, 6 * S * foot);
       heroBody(true, q.id, true); if (q.artic) heroBody(true, q.id, false);
-      if (d < (st.lvl[0] === HERO ? R2 * 1.4 : R2) && visible(b.x - eye.x, b.y - eye.y, b.z - eye.z, 11 * S)) offer(d, st, 0);
+      if (d < (st.lvl[0] === HERO ? stay : come) && visible(b.x - eye.x, b.y - eye.y, b.z - eye.z, 11 * S)) offer(d, st, 0);
     }
     settle();
   }
@@ -203,16 +206,24 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
   function fill(x, y, z, c, s, sp, col, ug, d0, d1, d2, d3) { const a = tmpI; a[0] = x; a[1] = y; a[2] = z; a[3] = S; a[4] = c; a[5] = s; a[6] = sp; a[8] = col[0]; a[9] = col[1]; a[10] = col[2]; a[11] = ug; a[12] = d0; a[13] = d1; a[14] = d2; a[15] = d3; }
   // draws the vehicle filled in above at its level; while fading, the old level fills the holes of the new one (flags: +16 = the other half, fraction = share)
   function emit(st, i, body, hero, fl, e0, e1, e2, e3x) {
+    tmpE[0] = e0; tmpE[1] = e1; tmpE[2] = e2; tmpE[3] = e3x;
     const f = st.fade[i], part = f < 1 ? clamp(f, 0.02, 0.98) : 0;
-    one(st.lvl[i], body, hero, fl + part, e0, e1, e2, e3x); if (part) one(st.prv[i], body, hero, fl + 16 + part, e0, e1, e2, e3x);
+    one(st.lvl[i], body, hero, fl + part); if (part) one(st.prv[i], body, hero, fl + 16 + part);
   }
-  function one(l, body, hero, fl, e0, e1, e2, e3x) {
-    tmpI[7] = fl; if (l === HERO) { if (hero) { hero.add(tmpI, e0, e1, e2, e3x); stats.hero++; return; } l = NEAR; }
+  function one(l, body, hero, fl) {
+    tmpI[7] = fl; if (l === HERO) { if (hero) { hero.add(tmpI, tmpE); stats.hero++; return; } l = NEAR; }
     body.get(l === NEAR ? 0 : 1, tmpI[11] > 0.02).add(tmpI);
   }
 
   // on foot the walk mode puts its own people on the seats of close vehicles; the simple ones are left out then (flag 128)
-  let folk = null; const aboard = (st, i, hero, key, driver) => { const a = tmpI; if (!folk || !hero || st.lvl[i] !== HERO || st.fade[i] < 1 || S > 1.01 || a[0] * a[0] + a[1] * a[1] > folk.r * folk.r || Math.abs(a[2]) > 7) return 0; folk.fill(key, hero.folk, a[0] + eye.x, a[1] + eye.y, a[2] + eye.z, a[4], a[5], a[6], driver); return 128; };
+  let folk = null, clock = '', clockAt = -1e9;
+  function aboard(st, i, hero, key, driver, bus) {
+    const a = tmpI; tmpE[4] = tmpE[5] = tmpE[6] = tmpE[7] = 0; if (!folk || !hero || st.lvl[i] !== HERO || st.fade[i] < 1 || S > 1.01 || a[0] * a[0] + a[1] * a[1] > folk.r * folk.r || Math.abs(a[2]) > 7) return 0;
+    const j = i * 2 + (bus === 2 ? 2 : 0); if (st.sit[j] < 0) { let p = 0, q = 0; hero.folk.forEach((f, k) => { if (f[6] ? driver : taken(key, k)) { if (k < 24) p += 2 ** k; else if (k < 48) q += 2 ** (k - 24); } }); st.sit[j] = p; st.sit[j + 1] = q; } tmpE[4] = st.sit[j]; tmpE[5] = st.sit[j + 1]; // for what the windows mirror
+    folk.fill(key, hero.folk, a[0] + eye.x, a[1] + eye.y, a[2] + eye.z, a[4], a[5], a[6], driver); return 128;
+  }
+  // the sign inside a bus: somebody has rung, or the time
+  function inSign(b) { const t = performance.now(); if (t - clockAt > 5000) { clockAt = t; clock = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); } tmpE[6] = text.get(b.bell ? 'STOP REQUESTED' : clock); }
   function drawTrain(t, ti) {
     const cars = t.cars, n = cars ? Math.min(CARS, cars.length) : 0; if (!n) return;
     // whole train first
@@ -234,7 +245,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
       if (p.flip) { c = -c; s = -s; sp = -sp; }
       fill(x, y, z, c, s, sp, col, ug, layer, close ? text.get(st.txt) : 0, close ? st.num + i : 0, 0);
       const right = (t.doorSide !== 'L') === !p.flip, m = p.flip ? -st.d : st.d;
-      emit(st, i, p.cab ? k.A : k.B, hero, hi + (first && lampsOn ? 1 : 0) + (last ? 2 : 0) + aboard(st, i, hero, `${t.id}/${i}`, first), right ? st.open : 0, right ? 0 : st.open, (m / RW) % 6.2831853, m % 1200);
+      emit(st, i, p.cab ? k.A : k.B, hero, hi + (first && lampsOn ? 1 : 0) + (last ? 2 : 0) + aboard(st, i, hero, `${t.id}/${i}`, first, 0), right ? st.open : 0, right ? 0 : st.open, (m / RW) % 6.2831853, m % 1200);
     }
   }
   function drawBus(b, bi) {
@@ -248,10 +259,10 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const fl = (highlight !== null && b.id === highlight ? 4 : 0) + (b.headlightsOn === false ? 0 : 1) + q.rack, ang = (st.d / RB) % 6.2831853, run = st.d % 1200; stats.buses++;
     record(x, y, z, c, s, k.half * S, 1.3 * S, 3.2 * S, -1 - bi, 0);
     lamps(x, y, z, c, s, k.half, 0.8, 0.9, ug, ppm, 0, false);
-    fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2) + aboard(st, 0, hero, `${b.id}/f`, true), st.open, st.steer, ang, run);
+    fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); const guests = aboard(st, 0, hero, `${b.id}/f`, true, 1); if (guests) inSign(b); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2) + guests, st.open, st.steer, ang, run);
     if (k.artic) {
       const h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
-      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2 + aboard(st, 0, heroR, `${b.id}/r`, false), st.open, st.bend, ang, run);
+      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2 + aboard(st, 0, heroR, `${b.id}/r`, false, 2), st.open, st.bend, ang, run);
       lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1, false);
       if (px > 12) { const fr = k.half - k.j; blob.add(x + c * (k.half - fr / 2) * S, y + s * (k.half - fr / 2) * S, z, c, s, fr * S, 2.6 * S, 0.7); blob.add(xj - c2 * lr * 0.5 * S, yj - s2 * lr * 0.5 * S, z, c2, s2, lr * S, 2.6 * S, 0.7); }
     } else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1, false); if (px > 12) blob.add(x, y, z, c, s, k.m.len * S, 2.6 * S, 0.7); }
@@ -294,7 +305,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     for (let i = 0; i < buses.length; i++) drawBus(buses[i], i);
     stats.near = Q.cap - nearLeft; if (nearLeft <= 0) nearPx *= 1.08; else if (nearPx > Q.near && nearLeft > Q.cap * 0.3) nearPx = Math.max(Q.near, nearPx * 0.97);
     let tris = 0, far = 0; for (let i = 0; i < buckets.length; i++) { const b = buckets[i].b; for (let k = 0; k < 4; k++) { const q = b[k]; if (!q) continue; const n = q.flush(); tris += n * q.tris; if (k & 1) far += n; } }
-    for (let i = 0; i < heroList.length; i++) { const h = heroList[i].body; tris += h.flush() * h.tris; }
+    for (let i = 0; i < heroList.length; i++) { const h = heroList[i].body, one = h.tris; tris += h.flush() * one; h.simple = false; }
     glow.flush(); blob.flush(); stats.far = far; stats.tris = tris; stats.cpu = performance.now() - tj;
   }
 

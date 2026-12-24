@@ -21,3 +21,8 @@ test('the row of buses is the same as the list of buses; one that is seldom step
   for (const S of [A, B]) S.apply(feed(0), 1000); let k = 0; for (let t = 0; t < 56; t += 1 / 30, k++) { if (k % 900 === 0) for (const S of [A, B]) S.apply(feed(t), 1000 + t); for (const b of A.list) A.step(b, 1000 + t, 1 / 30, false); if (k % 120 === 0) for (const b of B.list) B.step(b, 1000 + t, 4, false); }
   assert.deepEqual(A.list, [...A.map.values()]); for (let i = 0; i < 3; i++) assert.ok(Math.abs(A.list[i].x - B.list[i].x) < 45, `${A.list[i].x} ${B.list[i].x}`); A.apply(feed(60).slice(1), 1060); assert.equal(A.list.length, 2); A.clear(); assert.equal(A.list.length, 0);
 });
+test('the sign inside a bus says that it will stop, until it stands at the stop', () => {
+  const B = new Buses({ routes: {}, order: [] }, ''), f = [], len = []; for (let i = 0; i < 60; i++) { f.push(i * 25, 0); len.push(i * 25); } const s = { f, len, lane: new Float32Array([0]), near: [[300, -4], [700, -4]] }; B.loadShape = () => ({ list: [s] });
+  const at = (x) => { const [lng, lat] = toLngLat(x, 0); return { lng, lat }; }; let stops = 0, rung = 0, was = 0, k = 0; for (let t = 0; t < 130; t += 1 / 30, k++) { if (k % 900 === 0) B.apply([{ vehicleId: 'a', ...at(40 + t * 6), ts: 1000 + t, trip: { routeId: 'M1' } }], 1000 + t); const b = B.list[0]; B.step(b, 1000 + t, 1 / 30, true); if (b.dwell > 0 && was <= 0) { stops++; assert.ok(rung > 1, `rang ${rung} s before the stop`); rung = 0; } if (b.bell) rung += 1 / 30; was = b.dwell; if (b.dwell > 0 && b.dwell < 5) assert.equal(b.bell, false); }
+  assert.ok(stops >= 1, `${stops} stops`);
+});
