@@ -35,5 +35,5 @@ test('eyes jump, lids fall, hands close with effort', () => {
 });
 test('arms swing against the legs, elbows bend forward only, hands stay clear of the body', () => {
   const J = [0, 0, 0], at = (b) => { R.joint(b, J); return [...J]; }; for (const [kind, reach] of [['walk', 0.2], ['run', 0.3]]) { let far = 0; for (let i = 0; i < 32; i++) { const P = R.gait(kind, i / 32); R.fk(P); const hand = at(R.B.handL), foot = at(R.B.footL), other = at(R.B.handR), e = P[R.B.foreL * 3 + 1]; assert.ok(e < 0, 'elbow'); assert.ok(hand[1] > 0.09 && other[1] < -0.09, `${kind}: hand at ${hand[1].toFixed(2)}`); far = Math.max(far, Math.abs(hand[0] - other[0])); if (Math.abs(foot[0]) > 0.25 && kind === 'walk') assert.ok(foot[0] * (hand[0] - 0.05) < 0.02, 'arm and leg of one side go opposite ways'); } assert.ok(far > reach, `${kind}: ${far}`); }
-  const P = R.still(3, R.pose()); assert.equal(P.length, R.N * 3 + 5);
+  const P = R.still(3, R.pose()); assert.equal(P.length, R.SIZE);
 });
