@@ -20,7 +20,19 @@ float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float locks(vec3 p,float f,float g){ vec3 q=p-vec3(-.018,0.,1.686); float a=smoothstep(.5,.8,abs(q.y)/max(length(q),.001)),low=smoothstep(.015,-.03,q.z); // strands run front to back over the top and fall down the sides; the ways are mixed as shades, never as places
   float t=a<1.&&low<1.?n3(vec3(q.y*f+q.x*f*.10,q.x*g,q.z*g*.6)):0.,d=a>0.&&low<1.?n3(vec3((q.x*.86+q.z*.5)*f,(q.z*.86-q.x*.5)*g,7.)):0.,v=low>0.?n3(vec3(atan(q.y,q.x+.01)*.085*f,q.z*g*.8,3.)):0.; return mix(mix(t,d,a),v,low); }
-float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.;
+// Creases of cloth: they gather where the body bends (elbows, knees, armpits), at cuffs, on the waist, and stack up over the shoes. 0 = smooth, about 1 = deep
+varying float vBend;
+float ridge(float n){ n=1.-min(abs(2.*n-1.)*1.7,1.); return n*n*(3.-2.*n); }
+float creases(vec3 p,int m,float k){ float s=p.y<0.?-1.:1.,a=abs(p.y),wob=n3(p*vec3(7.,7.,6.)+s*5.);
+  if(m==3){ float knee=exp(-pow((p.z-.50)/.075,2.)),ank=smoothstep(.27,.12,p.z),hip=smoothstep(.72,.88,p.z)*smoothstep(1.04,.96,p.z),back=smoothstep(.03,-.03,p.x);
+    float w=.16+knee*(.35+.65*back)+.85*ank+.70*hip*smoothstep(.18,.05,a)+vBend*.9,z=(p.z-a*.9*hip)*mix(17.,30.,ank)+wob*2.6; return w*(.72*ridge(n3(vec3(p.x*8.+s*3.,p.y*8.,z)))+.38*ridge(n3(vec3(p.x*13.+s*9.,p.y*13.,z*2.1+4.)))); }
+  vec3 d=vec3(p.x+.012,a-.172,p.z-1.392); float t=dot(d.yz,vec2(.3827,-.9239)),q=dot(d.yz,vec2(.9239,.3827)),arm=smoothstep(.110,.080,length(vec2(d.x,q)))*smoothstep(-.02,.05,t),el=exp(-pow((t-.285)/.080,2.)),wr=smoothstep(.38,.50,t),pit=exp(-pow(length(vec2(a-.145,p.z-1.26))/.11,2.));
+  float wa=.17+.50*el+.65*wr+.35*exp(-pow((t-.07)/.06,2.))*smoothstep(.03,-.05,q)+vBend*.8,wt=.15+.38*smoothstep(1.18,1.0,p.z)+.65*pit, f=0., side=a*smoothstep(.02,.12,a);
+  if(arm>0.) { float z=t*23.+wob*2.6+d.x*s*12.; f+=arm*wa*(.72*ridge(n3(vec3(d.x*9.+s*4.,q*9.,z)))+.38*ridge(n3(vec3(d.x*14.,q*14.+s*5.,z*2.1)))); } if(arm<1.) { float z=p.z*9.+side*9.+n3(p*vec3(7.,7.,6.)+3.)*1.6,here=.25+.75*smoothstep(.38,.66,n3(p*vec3(6.5,6.5,5.)+17.)); f+=(1.-arm)*wt*here*(.80*ridge(n3(vec3(p.x*6.,p.y*6.,z)))+.30*ridge(n3(vec3(p.x*11.,p.y*11.,z*2.2+3.)))); }
+  return f*(k>3.5&&k<4.5?.62:1.); }
+float seams(vec3 p,int m,float k){ float a=abs(p.y); vec3 d=vec3(p.x+.012,a-.172,p.z-1.392); float t=dot(d.yz,vec2(.3827,-.9239)),q=dot(d.yz,vec2(.9239,.3827)),arm=step(length(vec2(d.x,q)),.115),l=9.; // distance to the nearest seam, metres
+  if(m==3) return min(abs(p.x+.004)+step(a,.11),abs(p.z-.106)); float hole=abs(a-.160-(p.z-1.35)*.10)+step(p.z,1.25)+step(1.455,p.z); if(arm>.5&&t>.06) l=min(abs(t-.500),hole); else { l=min(hole,abs(p.x+.014)+step(a,.10)+step(1.25,p.z)); if(p.x>.03&&p.z<1.13) l=min(l,k>3.5&&k<4.5?max(abs(p.z-1.0),abs(a-.105)-.062):max(abs(a-.118+(p.z-1.03)*.30),abs(p.z-1.03)-.066)); } return l; }
+float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.,gFold=0.,gSeam=0.;
 uniform float uNoHead; vec3 paint(){ if(vGone>.01&&fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))<vGone) discard; vec3 c=vCol.rgb,p=vRest; if(uNoHead>.5&&p.z>1.44) discard; float k=vCol.a; int m=int(vMat+.5); float px=max(length(dFdx(p)),length(dFdy(p)));
   if(m==0){ gRough=.56; gSkin=1.; float lum=dot(c,vec3(.3,.6,.1)); vec3 q=p-vec3(-.002,0.,1.652); float ay=abs(q.y); c*=.94+.12*n3(p*38.);
     if(q.z>-.125&&q.x>.0){ // the face
@@ -35,7 +47,7 @@ uniform float uNoHead; vec3 paint(){ if(vGone>.01&&fract(52.9829*fract(dot(floor
     }
   } else if(m==1){ float s=locks(p,820.,24.),s2=locks(p+.31,210.,13.),far=smoothstep(.0011,.0030,px); s=mix(s,.5,far); if(vShell>.01){ float reach=s*.72+s2*.5; if(reach<.36+vShell*.62||far>.8) discard; }
     c*=(.34+.62*s+.42*s2)*(.82+.42*vShell); gRough=.50+.18*s; gSheen=.0; }
-  else { bool leather=k>2.5&&k<3.5; float fold=n3(p*vec3(9.,9.,14.)); c*=.90+.18*fold; gRough=leather?.42:.86;
+  else { bool leather=k>2.5&&k<3.5; float fold=n3(p*vec3(9.,9.,14.)); c*=.90+.18*fold; if((m==2||m==3||m==7)&&px<.014){ float on=smoothstep(.014,.005,px); gFold=creases(p,m,k)*on; c*=1.-.34*min(gFold,1.); if(px<.004){ gSeam=smoothstep(.0028,.0010,seams(p,m,k))*smoothstep(.004,.0015,px); c*=1.-.42*gSeam; } } gRough=leather?.42:.86;
     float d=smoothstep(.0016,.0004,px);
     if(m==3&&k>.5&&k<1.5){ float tw=sin((p.z*1.6+atan(p.y-sign(p.y)*.098,p.x)*.09)*2600.)*.5+.5; c*=1.+(tw-.5)*.35*d; float worn=smoothstep(.62,.42,abs(p.z-.72)*1.7)*smoothstep(.02,.07,p.x); c=mix(c,c*1.55+vec3(.012,.014,.018),worn*.55); float sd=abs(p.x+.004); c*=1.-.30*smoothstep(.004,.0015,sd)*step(.11,abs(p.y)); }
     else if(m==2&&k>.5&&k<1.5){ float r=sin(atan(p.y,p.x)*230.)*sin(p.z*1500.); c*=1.+r*.09*d; }
@@ -44,6 +56,7 @@ uniform float uNoHead; vec3 paint(){ if(vGone>.01&&fract(52.9829*fract(dot(floor
     else c*=.96+.08*n3(p*900.)*d;
     if((m==2)&&k>5.5){ float zip=smoothstep(.0035,.0022,abs(p.y))*step(.03,p.x); c=mix(c,vec3(.05),zip*.7); }
     if(m==2&&k>3.5&&k<4.5){ float s=abs(p.y-.022-(1.18-p.z)*0.); float bt=0.; for(int i=0;i<4;i++){ bt=max(bt,smoothstep(.0125,.0105,length(vec2(p.y+.006,p.z-(.80+float(i)*.115))))); } if(p.x>.05){ c*=1.-.45*smoothstep(.0035,.001,abs(p.y-.026)); c=mix(c,vec3(.012),bt); gRough=mix(gRough,.35,bt); } }
+    if(m==4&&!leather){ float a=abs(p.y)-.106; vec2 l=vec2(p.x-.075,a); float on=smoothstep(.0035,.0012,px)*step(.055,p.z), lace=step(abs(l.x),.042)*smoothstep(.021,.018,abs(l.y)+abs(l.x)*.10), bar=smoothstep(.30,.42,abs(fract(l.x*70.+abs(l.y)*9.)-.5)); c*=1.-on*lace*(.55-.45*bar); c*=1.-on*.4*smoothstep(.0022,.0008,abs(abs(l.y)+abs(l.x)*.10-.022))*step(abs(l.x),.046); c*=1.-.35*smoothstep(.0022,.0008,abs(p.x-.135-a*a*6.))*smoothstep(.0035,.0012,px); }
     if(m==5) gRough=.7; if(m==8) gRough=.12; gSheen=leather?0.:.18; }
   return c; }`;
 
@@ -52,11 +65,11 @@ export function personMaterial(bones, cols, { fine = true } = {}) {
   const U = { uBones: { value: bones }, uCols: { value: cols }, uNoHead: { value: 0 } }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
   const move = (v) => v.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'mat4 pM=poseNow(); vec3 transformed=bodySize((pM*vec4(position,1.)).xyz); if(aMat>7.5&&aBody.z<.5) transformed=vec3(0.,0.,1.);');
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U); s.vertexShader = move(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vShell; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed; flat varying float vGone;')
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mat3(poseNow())*normal);').replace('#include <fog_vertex>', '#include <fog_vertex>\n vRest=position-normalize(normal)*aShell*.0065; vShell=aShell; vMat=aMat; vAo=aAo; { int o=int(aAnim.w+.5); vCol=texelFetch(uCols,ivec2(int(aMat+.5),o),0); vHairCol=texelFetch(uCols,ivec2(1,o),0).rgb; vSeed=float(o)*.137+.31; vGone=aBody.w; }');
+    Object.assign(s.uniforms, U); s.vertexShader = move(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vShell; flat varying vec4 vCol; flat varying float vMat; varying float vAo; flat varying vec3 vHairCol; flat varying float vSeed; flat varying float vGone; varying float vBend;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mat3(poseNow())*normal);').replace('#include <fog_vertex>', '#include <fog_vertex>\n vRest=position-normalize(normal)*aShell*.0065; vBend=clamp((1.-length(mat3(pM)*normalize(normal)))*4.,0.,1.); vShell=aShell; vMat=aMat; vAo=aAo; { int o=int(aAnim.w+.5); vCol=texelFetch(uCols,ivec2(int(aMat+.5),o),0); vHairCol=texelFetch(uCols,ivec2(1,o),0).rgb; vSeed=float(o)*.137+.31; vGone=aBody.w; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FACE}`).replace('#include <color_fragment>', 'diffuseColor.rgb=paint();').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', fine ? `#include <normal_fragment_maps>
-        { float px=max(length(dFdx(vRest)),length(dFdy(vRest))); int m=int(vMat+.5); float amp=m==1?.42:m==0?.05:.10,fr=m==1?1.:m==0?1500.:950.; vec3 q=vRest*fr; float on=smoothstep(m==1?.0022:.0009,m==1?.0006:.0002,px)*(1.-gEye);
+        { float px=max(length(dFdx(vRest)),length(dFdy(vRest))); int m=int(vMat+.5); float amp=m==1?.42:m==0?.05:.10,fr=m==1?1.:m==0?1500.:950.; vec3 q=vRest*fr; { float ht=-.0135*gFold; vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(ht),dFdy(ht)); vec3 g=(r1*dh.x+r2*dh.y)*sign(dt)/max(abs(dt),1e-9); float gl=length(g); if(gl>1e-4) normal=normalize(normal-g*min(1.,1.1/gl)); } float on=smoothstep(m==1?.0022:.0009,m==1?.0006:.0002,px)*(1.-gEye);
           if(on>.01&&m==1){ float a=locks(vRest,640.,24.); vec3 g=vec3(locks(vRest+vec3(.0008,0.,0.),640.,24.)-a,locks(vRest+vec3(0.,.0008,0.),640.,24.)-a,locks(vRest+vec3(0.,0.,.0008),640.,24.)-a); normal=normalize(normal-mat3(viewMatrix)*g*amp*on*1.3); } else if(on>.01){ float a=n3(q); vec3 g=vec3(n3(q+vec3(.5,0.,0.))-a,n3(q+vec3(0.,.5,0.))-a,n3(q+vec3(0.,0.,.5))-a); normal=normalize(normal-mat3(viewMatrix)*g*amp*on*2.); } }` : '#include <normal_fragment_maps>')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { reflectedLight.indirectDiffuse*=gSkin>.01?pow(vec3(vAo),vec3(.45,.72,.80)):vec3(vAo); reflectedLight.indirectSpecular*=vAo*vAo; reflectedLight.directDiffuse*=mix(1.,vAo,.35); reflectedLight.directSpecular*=vAo;
