@@ -7,7 +7,7 @@ import { GLSL_MAT, MAT, TONES } from '../mat/index.js';
 import { rgb } from '../mat/tones.js';
 
 // ---------------------------------------------------------------- surfaces: one row of numbers each, read by the shader
-const TX = 12, ROWS = 256, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
+const TX = 13, ROWS = 256, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
 export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11 };
@@ -23,6 +23,7 @@ export function surface(name, o) {
     put(5, [w.strip || 0, w.d1 || 0, w.n || 1, w.gap || 0]); put(6, [w.y0 ?? 0.8, w.h ?? 1.8, w.d ?? 0.2, w.w ?? 1.2]); put(7, [w.mx || 1, w.my || 1, w.fw ?? 0.06, w.bw ?? 0.04]);
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
   } else put(5, [0, 0, 0, 0]);
+  put(12, [...(o.flood || [0, 0, 0]), o.band || 0]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night; band: how dark the wall is beside the windows
   specs[id] = { name, ...o }; tex.needsUpdate = true; return id;
 }
 const tex = new THREE.DataTexture(table, TX, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.unpackAlignment = 8;
@@ -175,7 +176,8 @@ export class Mason {
 
   // ---- classical parts
   /** Column from z0 to z1. order: tuscan, ionic, corinthian. fl: surface for the fluted shaft. */
-  column(x, y, z0, z1, r, { order = 'corinthian', fl, seg = this.near ? 20 : 8, plinth = true, taper = 0.85, a = 0 } = {}) {
+  column(x, y, z0, z1, r, { fine = true, ...o } = {}) { const was = this.near; this.near = was && fine; this.pillar(x, y, z0, z1, r, o); this.near = was; return this; }
+  pillar(x, y, z0, z1, r, { order = 'corinthian', fl, seg = this.near ? 20 : 8, plinth = true, taper = 0.85, a = 0 } = {}) {
     const s = this.sid; this.push(x, y, z0, a); const H = z1 - z0, cap = order === 'corinthian' ? r * 2.3 : order === 'ionic' ? r * 1.1 : r * 0.8, bh = r; if (plinth) this.box(-r * 1.38, -r * 1.38, 0, r * 1.38, r * 1.38, r * 0.34);
     if (this.near) this.turn([[r * 1.36, r * 0.34], [r * 1.38, r * 0.46], [r * 1.34, r * 0.58], [r * 1.22, r * 0.62], [r * 1.1, r * 0.72], [r * 1.13, r * 0.8], [r * 1.2, r * 0.86], [r * 1.18, r * 0.96], [r * 1.06, bh]], seg, { smooth: true }); else this.turn([[r * 1.35, r * 0.34], [r * 1.08, bh]], seg);
     if (fl != null) this.sid = fl; const zc = H - cap, rt = r * taper; this.turn(this.near ? [[r, bh], [r * 0.995, bh + (zc - bh) * 0.33], [r * lerp(1, taper, 0.45), bh + (zc - bh) * 0.7], [rt, zc]] : [[r, bh], [rt, zc]], seg, { smooth: true }); this.sid = s;
@@ -205,6 +207,20 @@ export class Mason {
   }
   /** Horizontal moulding round a closed ring; a profile that starts where the last one of this ring ended is joined to it, so no gap stays open. */
   course(ring, prof, id) { if (id !== undefined) this.use(id); const l = this.last; if (l && l[0] === ring && Math.abs(l[2] - prof[0][1]) < 0.03 && Math.abs(l[1] - prof[0][0]) > 0.004) prof = [[l[1], prof[0][1] - 1e-4], ...prof]; const e = prof[prof.length - 1]; this.last = [ring, e[0], e[1]]; return this.sweep(ring, prof, { closed: true }); }
+  /** Roof of a tier behind a low wall: coping, inner faces, floor. z = top of the wall. */
+  terrace(ring, z, { h = 1.1, t = 0.4, roof, inner, cope = 0.06 } = {}) {
+    const s = this.sid, q = grow(ring, -t), n = q.length / 2; this.sweep(ring, [[0, z - 0.02], [cope, z], [cope, z + 0.12], [-t, z + 0.14]], { closed: true }); if (inner != null) this.sid = inner; for (let i = 0; i < n; i++) { const j = (i + 1) % n; this.wall(q[j * 2], q[j * 2 + 1], q[i * 2], q[i * 2 + 1], z - h, z + 0.14); } if (roof != null) this.sid = roof; this.cap(q, z - h); this.sid = s; return this;
+  }
+  /** Triangular gable facing -y: middle x, wall plane y, foot z, half width, rise; a raking moulding round it, roof running back by `back`. */
+  gable(x, y, z, w, h, { out = 0.5, t = 0.55, back = 0, roof, fill } = {}) {
+    const s = this.sid; if (fill != null) this.sid = fill; this.tri([x - w, y, z], [x + w, y, z], [x, y, z + h]); this.sid = s; const l = Math.hypot(w, h), nx = h / l, nz = w / l; // the two slopes
+    for (const q of [-1, 1]) { const A = [x + q * w, z], B = [x, z + h], o = (p, k) => [p[0] + q * nx * k, p[1] + nz * k], T = (p, yy) => [p[0], yy, p[1]], F = (a, b, c, d) => (q < 0 ? this.quad(a, b, c, d) : this.quad(b, a, d, c)), a1 = o(A, t), b1 = [x, z + h + t / nz], a0 = [A[0] - q * nx * 0, A[1]], in0 = o(A, -t * 0.4), in1 = [x, z + h - (t * 0.4) / nz]; void a0; F(T(in0, y - out * 0.5), T(in1, y - out * 0.5), T(o(A, t * 0.35), y - out * 0.5), T(o(A, t * 0.35), y - out * 0.5)); F(T(in0, y - out * 0.55), T(in1, y - out * 0.55), T([x, z + h + (t * 0.35) / nz], y - out * 0.55), T(o(A, t * 0.35), y - out * 0.55)); F(T(o(A, t * 0.35), y - out), T([x, z + h + (t * 0.35) / nz], y - out), T(b1, y - out), T(a1, y - out)); F(T(in0, y), T(in1, y), T(in1, y - out * 0.55), T(in0, y - out * 0.55)); F(T(o(A, t * 0.35), y - out * 0.55), T([x, z + h + (t * 0.35) / nz], y - out * 0.55), T([x, z + h + (t * 0.35) / nz], y - out), T(o(A, t * 0.35), y - out)); if (roof != null && back) this.sid = roof; F(T(a1, y - out), T(b1, y - out), T(b1, y + back), T(a1, y + back)); this.sid = s; }
+    return this;
+  }
+  /** Stairs that go down towards -y: x range, y and z of the top edge, number of steps, depth and height of one. */
+  steps(x0, x1, y, z, n, dy = 0.34, dz = 0.16) { for (let i = 0; i < n; i++) { const a = y - i * dy, h = z - i * dz; this.quad([x0, a - dy, h - dz], [x1, a - dy, h - dz], [x1, a, h - dz], [x0, a, h - dz]).quad([x0, a, h - dz], [x1, a, h - dz], [x1, a, h], [x0, a, h]); } return this; }
+  /** Upright metal strips on a wall from a to b at the distances `at`. */
+  fins(ax, ay, bx, by, z0, z1, at, w = 0.12, out = 0.1) { const L = Math.hypot(bx - ax, by - ay); this.push(ax, ay, 0, Math.atan2(by - ay, bx - ax)); for (const t of at) if (t > 0 && t < L) this.box(t - w / 2, -out, z0, t + w / 2, 0, z1, 'bn'); return this.pop(); }
   /** Flat picture from the decal sheet on a wall: lower left corner, along +x of the frame, facing -y. */
   picture(x, y, z, w, h, uv) { return this.quad([x, y, z], [x + w, y, z], [x + w, y, z + h], [x, y, z + h], { uv: [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]] }); }
 
@@ -264,13 +280,13 @@ vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
   float f=min(k.y,k.z), fade=1.-smoothstep(.16,.5,px/f); if(t==0||fade<=0.) return vec3(0.,0.,.7); float e=max(f*.018,px*.6), h=carve(t,p,k.yz); vec2 g=vec2(carve(t,p+vec2(e,0.),k.yz),carve(t,p+vec2(0.,e),k.yz))-h; return vec3(-clamp(g/e*k.w,-1.6,1.6)*fade,mix(.7,h,fade)); }
 float gGl=0.; vec3 gF0=vec3(0.);
 // what a pane mirrors: the sky above a rough skyline that sinks as one looks from higher up, sunlit fronts below it
-vec3 mirror(vec3 R){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vWpos.z)); vec3 sky=uHaze.rgb*mix(vec3(1.02,1.02,1.),vec3(.40,.58,.84),smoothstep(0.,.8,e)); float k=1.;
+vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vWpos.z)); vec3 sky=uHaze.rgb*mix(vec3(1.02,1.02,1.),vec3(.40,.58,.84),smoothstep(0.,.8,e)); float k=1.;
   #ifndef PLAIN
   float a=atan(R.y,R.x)*7.; vec2 b=vec2(floor(a),floor(vWpos.z*.03)); k=hash2(b+3.); hz*=mix(.62+.6*k,.62+.6*hash2(b+vec2(4.,3.)),smoothstep(.9,1.,fract(a)));
   #endif
-  return mix(uHaze.rgb*mix(vec3(.23,.21,.19),vec3(.40,.35,.29),k)*smoothstep(-1.2,.1,e),sky,smoothstep(hz-.03,hz+.03,e)); }
+  return mix(uHaze.rgb*mix(vec3(.23,.21,.19),vec3(.40,.35,.29),k)*smoothstep(-1.2,.1,e),sky,smoothstep(hz-bl,hz+bl,e)); }
 void main(){
-  vec4 k0=T(0),k1=T(1),k2=T(2),k3=T(3),k4=T(4),k5=T(5); vec3 N=normalize(vN); float sd=float(vS.y)*7.+1.;
+  vec4 k0=T(0),k1=T(1),k2=T(2),k3=T(3),k4=T(4),k5=T(5),kF=T(12); vec3 N=normalize(vN); float sd=float(vS.y)*7.+1.;
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
   int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz;
   // the wall itself
@@ -279,13 +295,14 @@ void main(){
   if(cv>0){ vec3 b=bump(cv,p,k4,px); q.n=normalize(vec3(q.n.xy+b.xy,q.n.z)); q.ao*=mix(.42,1.,smoothstep(0.,.75,b.z)); q.c*=mix(.72,1.04,smoothstep(0.,.8,b.z)); }
   if(kind==4){ float a=dec.a; if(k3.x>5.){ if(a<.5) discard; } q.c=mix(q.c,dec.rgb*k1.rgb,a); q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
   if(vB.x>0.&&kind!=4){ // windows: piers in front, spandrels behind them, glass behind those
-    vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=k5.x>0.?min(k5.x,P):nw*w+(nw-1.)*gap, d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=k5.x>0.?(ws-(nw-1.)*gap)/nw:w; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
+    vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
+    if(kF.w>0.){ float yb=p.y-floor(p.y/H)*H, bb=mix(band(yb,y0-.08,y0+h+.08,fw.y),(h+.16)/H,smoothstep(.3,.9,fw.y/H)); q.c=mix(q.c,q.c*(1.-kF.w),bb); }
     float id=floor(p.x/P), row=floor(p.y/H), xl=p.x-id*P, fx=smoothstep(.2,.6,fw.x/ws), cS=per(p.x,P,a1,b1,fw.x);
     if(cS>0.){
       vec2 p1=vec2(xl,p.y)-sl*d1; float bS=mix(band(p1.x,a1,b1,fw.x),clamp(1.-abs(sl.x)*d1/ws,0.,1.),fx), q1=p1.x+ls.x*d1, sS=d1>0.?mix(band(q1,a1,b1,max(fw.x,.012+.02*d1)),clamp(1.-abs(ls.x)*d1/ws,0.,1.),fx):1.;
       vec3 spc=k9.rgb; Pix st=Pix(d1>0.||k9.w>0.||kB.w>0.?spc:q.c,d1>0.?vec3(0.,0.,1.):q.n,kB.w>0.?.42:q.r,kB.w,1.-.45*exp(-min(p1.x-a1,b1-p1.x)/max(d1*1.3,.02))*step(.01,d1),sS,0.); if(d1>0.&&kB.w<=0.) st.c*=mix(vec3(1.),s.c/max(k0.rgb,vec3(.02)),.8);
-      float r1=floor(p1.y/H), yl=p1.y-r1*H; int sc=int(k9.w+.5); if(sc>0){ vec3 b=bump(sc,vec2(p1.x-a1,yl-y0-h),vec4(k9.w,ws/max(1.,floor(ws/max(H-h,.2)+.5)),H-h,.05),px); st.n=normalize(vec3(b.xy,1.)); st.ao*=mix(.45,1.,b.z); st.c*=mix(.7,1.05,b.z); }
+      float r1=floor(p1.y/H), yl=p1.y-r1*H; int sc=int(k9.w+.5); if(sc>0){ vec3 b=bump(sc,vec2(p1.x-a1,yl-y0-h),vec4(k9.w,ws/max(1.,floor(ws/max(H-h,.2)+.5)),H-h,.03),px); st.n=normalize(vec3(b.xy,1.)); st.ao*=mix(.45,1.,b.z); st.c*=mix(.7,1.05,b.z); }
       float xs=p1.x-a1, j=clamp(floor((xs+gap*.5)/ip),0.,nw-1.), x2=xs-j*ip, fi=smoothstep(.3,.9,fw.x/ip), fy=smoothstep(.3,.9,fw.y/H), cW=mix(band(x2,0.,w,fw.x),w*nw/ws,fi)*mix(band(yl,y0,y0+h,fw.y),h/H,fy);
       if(cW>0.){
         vec2 p2=vec2(x2,yl)-sl*d2, q2=p2+ls*d2; float far=max(fi,fy), bW=mix(band(p2.x,0.,w,fw.x)*band(p2.y,y0,y0+h,fw.y),clamp(1.-abs(sl.x)*d2/w,0.,1.)*clamp(1.-abs(sl.y)*d2/h,0.,1.),far);
@@ -305,10 +322,12 @@ void main(){
         vec3 wob=vec3((m_vno(g*1.1+wi*3.,5.)-.5)*.022+(h1-.5)*.012,(m_vno(g*.9+wi*5.,6.)-.5)*.022+(h2-.5)*.012,1.); wob.xy*=1.-far;
         gGl=cS*bS*cW*bW*open; gF0=k8.rgb/max(max(k8.r,k8.g),max(k8.b,.01))*k8.w; Pix gl=Pix(in3,normalize(wob),.045+.12*far,0.,.86,sW,lit*2.6*kB.z+max(kB.z-1.,0.)*.45), fm=Pix(kA.rgb,vec3(0.,0.,1.),.5,kA.w,.9,sW,0.); gl=pmix(fm,gl,open); gl=pmix(rv,gl,bW); st=pmix(st,gl,cW); }
       Pix jm=Pix(q.c*.98,vec3(sign(sl.x),0.,.03),q.r,q.m,.7,1.,0.); st=pmix(jm,st,bS); st.s*=mix(1.,day,step(.001,d1+d2)); q=pmix(q,st,cS); } }
+  if(kF.x>0.) q.g+=kF.x*uDark*(1.-gGl)*smoothstep(kF.y-.5,kF.y+.5,vWpos.z)*mix(1.,.35,clamp((vWpos.z-kF.y)/max(kF.z-kF.y,1.),0.,1.));
   if(kind==3){ q.c=k0.rgb; q.m=k3.w; q.r=k3.y; q.n=vec3(0.,0.,1.); }
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);
-  if(gGl>.002&&uUnder<.5){ float f=1.-max(dot(wn,V),0.); gl_FragColor.rgb+=gGl*(1.-sn)*(gF0+(1.-gF0)*f*f*f*f*f)*mirror(reflect(-V,wn)); }
+  if(gGl>.002&&uUnder<.5){ float f=1.-max(dot(wn,V),0.); gl_FragColor.rgb+=gGl*(1.-sn)*(gF0+(1.-gF0)*f*f*f*f*f)*mirror(reflect(-V,wn),.03); }
+  else if(q.m>.3&&uUnder<.5){ vec3 R=reflect(-V,wn); gl_FragColor.rgb+=q.m*q.c*q.ao*vAo*(mirror(R,.05+q.r*.6)-envL(vWpos,R,q.r)*.9)*.85; }
 }`;
 /** HEAD with one more factor for the sun: the shade of a window's own recess. */
 export function sunHead(head = HEAD) { const i = head.indexOf('void lit('); if (i < 0) return `float gSun=1.;\n${head}`; return `float gSun=1.;\n${head.slice(0, i)}${head.slice(i).replace(/sunVis\(vWpos,\s*(\w+)\)/, 'gSun*sunVis(vWpos,$1)')}`; }
