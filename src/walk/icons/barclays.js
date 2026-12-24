@@ -3,7 +3,7 @@
 import { surface, decal, letters, TAU } from './kit.js';
 
 const { cos, sin, max, min, hypot, floor, round, atan2 } = Math, AT = [331.4, -6332.2, -2.3022];
-const PLAN = [[-34, 1], [-86, 104], [-80, 116], [-60, 139], [-42, 152], [-13, 162], [26, 158], [46, 140], [66, 88], [34, 1]], CX = -6, CY = 88; // a pear with round corners: narrow towards the plaza
+const PLAN = [[-34, 1], [-83, 103], [-77, 115], [-59, 138], [-42, 152], [-13, 162], [24, 158], [38, 139], [64, 86], [33, 1]], CX = -6, CY = 88; // a pear with round corners: narrow towards the plaza
 /** The plan with its corners cut round, as n points of equal distance: x, y and the way out. */
 function round3(n) {
   let P = PLAN; for (let k = 0; k < 3; k++) P = P.flatMap((a, i) => { const b = P[(i + 1) % P.length], t = k ? 0.25 : 0.2; return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [b[0] - (b[0] - a[0]) * t, b[1] - (b[1] - a[1]) * t]]; });
