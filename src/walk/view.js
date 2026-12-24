@@ -5,7 +5,7 @@ import { flush as flushMaterials } from './mat/index.js';
 import { CUT, flushCut } from './gfx/cut.js';
 import { W, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
-import { skyOf, skyAt } from './gfx/atmo.js';
+import { skyOf, skyAt, balance } from './gfx/atmo.js';
 import { createAtlas } from './gfx/atlas.js';
 import { createCanyon } from './gfx/canyon.js';
 import { createCube } from './gfx/cube.js';
@@ -90,7 +90,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   }
   const paint = (r, mat, t) => { quad.material = mat; r.setRenderTarget(t); r.render(qs, qc); }, count = (r) => { stats.triangles += r.info.render.triangles; stats.draws += r.info.render.calls; };
   let clock = null; const perf = /[?&]perf=1/.test(globalThis.location?.search || ''), mark = (k) => { if (clock) clock.mark(k); };
-  const buf = new THREE.Vector2(), grey = new THREE.Color();
+  const WBT = new THREE.Vector3(1, 1, 1), buf = new THREE.Vector2(), grey = new THREE.Color();
   const api = {
     scene, cam, sky, weather, relight, under, W, hidden: false, focus: 0, blur: 0, boost: 1, ride: false, carry: null /* in a train or a bus: how it moved since the last picture, now to before, so that the past frames of its inside still fit */, light: L, get rt() { return rt; }, get tier() { return low ? 'low' : 'high'; }, off: {}, get parts() { return { ex, atlas, canyon, cube, motion, RT, hist, chain, m, looks }; }, setScale(s) { scale = s; },
     /** Everything into the canvas. `cityCam` is the camera of the map scene (same view, world coordinates baked in). */
@@ -124,7 +124,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       const night = inside ? 0 : env.night; { const u = m.eye.uniforms; u.t.value = chain[Math.min(3, chain.length - 1)].texture; u.tO.value = ex[0].texture; u.uK.value.set(fresh ? 1 : 1 - Math.exp(-dt * 1.8), api.boost * (inside ? 0.18 : 0.21 - 0.13 * night), 0.3, inside ? 2.4 : 10 - 6 * night); paint(r, m.eye, ex[1]); ex.reverse(); }
       m.last.uniforms.tL.value = chain[chain.length - 1].texture;
       for (let i = chain.length - 1; i > 0; i--) { const u = m.up.uniforms; u.t.value = chain[i].texture; u.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); u.uK.value = 0.6; paint(r, m.up, chain[i - 1]); }
-      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); if (k) u.uWB.value.set((e[1] / Math.max(e[0], 1e-3)) ** k, 1, (e[1] / Math.max(e[2], 1e-3)) ** k); else u.uWB.value.set(1, 1, 1); paint(r, m.last, null); }
+      mark('last'); { const u = m.last.uniforms, e = canyon.at.eye, k = e && !inside ? 0.6 * (1 - night) : 0; u.t.value = hist[0].texture; u.tB.value = chain[0].texture; u.tE.value = ex[0].texture; u.tDepth.value = rt.depthTexture; u.uPx.value.set(1 / ow, 1 / oh); u.uP.value.set(0.045 + 0.035 * night, 0.35, (t * 60) % 64, 0.35); u.uQ.value.set(0.3, 1.1, 1.2, 0); u.uD.value.set(api.focus || 3, api.blur, 0, 0); balance(e, k, WBT); u.uWB.value.lerp(WBT, fresh ? 1 : 1 - Math.exp(-dt * 1.5)); paint(r, m.last, null); }
       mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
     /** Fits a group at once instead of in the next frame. shared: the map shows it too. */
