@@ -14,6 +14,9 @@ import { gridOf, pathOf, push, clearTo } from '../src/walk/play/rooms/path.js';
 import { TRADE, canEnter, tradeOf, wares, menu, sheetOf, greet } from '../src/walk/play/rooms/stock.js';
 import { lay, LIST, OWNS, SHEET, OWN, pics } from '../src/walk/play/rooms/pictures.js';
 import { W } from '../src/walk/shade.js';
+import { raster, placeOf, blocked, hold, sight, heightAt, ringPush, ringClear } from '../src/walk/play/rooms/roof.js';
+import { DECKS, FLATS_TO_RENT, flatAt } from '../src/walk/play/rooms/places.js';
+import { FLATS } from '../src/walk/play/rooms/houses.js';
 
 const front = (Wd, seed = 0.5) => { const m = Math.max(2, Math.round(Wd / 1.9)), q = Wd / m, dr = Wd < 5 ? Math.floor(seed * (m - 1)) : m >> 1; return { bays: Array.from({ length: m }, (_, i) => [i * q, (i + 1) * q, i === dr]), door: (dr + 0.5) * q }; };
 const shop = (layout, Wd, D, o = {}) => ({ layout, W: Wd, D, H: 3.6, h: 3.05, P: 0.032, sill: 0.32, T: 0, niche: 0.76, seed: 0.5, low: true, rain: 0, ...front(Wd, o.seed), ...o });
@@ -47,3 +50,21 @@ test('real blocks: every open shop has a door that opens, at its place, with roo
 });
 test('the depth of a lot is measured to its back wall and round a yard', () => { const r = [[0, 0, 10, 0, 10, 20, 0, 20]]; assert.ok(Math.abs(depthOf(r, 5, 0, 1, 0, 6) - 20) < 0.01); assert.ok(Math.abs(depthOf([...r, [3, 8, 3, 12, 7, 12, 7, 8]], 5, 0, 1, 0, 6) - 8) < 0.01); });
 test('a room that is off changes nothing: the shared light knows the switch', () => { assert.equal(W.uRmS.value.y, 0); for (const k of ['uRmO', 'uRmZ', 'uRmW', 'uRmP', 'uRmG', 'uRmL', 'uRmC', 'uRmD']) assert.ok(W[k], k); });
+
+test('lobbies, flats, roofs and decks can be furnished, and everything in them can be reached', () => {
+  const see = (o, kinds, from) => { const r = build(o), g = { n: r.grid.n, m: r.grid.m, a: r.grid.a }, what = `${o.layout} ${o.flat || o.edge || o.W}`; assert.ok(r.solid.pos.every(Number.isFinite), what); assert.ok(r.tris < (o.low ? 20000 : 32000), `${what}: ${r.tris}`); for (const k of kinds) { const m = r.marks.find((q) => q.kind === k); assert.ok(m, `${what}: no ${k}`); assert.ok(pathOf(g, from(r), [m.x, m.y]), `${what}: no way to ${k}`); } return r; };
+  for (const [Wd, office, low] of [[2.9, false, true], [5.2, false, false], [6.4, false, false], [4.2, true, true], [8.4, true, false]]) see({ layout: 'lobby', W: Wd, D: 7, H: office ? 4 : 3.1, h: office ? 3.4 : 3.1, P: 0.032, sill: 0, T: 0, niche: office ? 0.76 : 0.3, F: office ? 0.18 : 0.38, seed: 0.3, low, office, top: 60, ...(office ? front(Wd) : { bays: null, door: Wd / 2, dw: 1.2, dh: 2.2 }) }, ['lift', 'desk'], (r) => [r.door, r.F + 1.1]);
+  for (const [id, F] of Object.entries(FLATS)) for (const low of [true, false]) see({ layout: 'home', flat: id, W: F.W, D: F.D, H: F.H, F: 0.25, door: F.W - 0.9, seed: 0.37, low, finds: 5, win: [0.7, 2, 0.6, 2.3, 0.2] }, ['out', 'bed', 'kitchen', 'wardrobe', 'tv', 'shelf'], (r) => { const m = r.marks.find((q) => q.kind === 'out'); return [m.x, m.y]; });
+  for (const free of [1.5, 2.6, 4]) see({ layout: 'roof', open: true, W: 12, D: 12, H: 3, F: 0, door: 6, seed: 0.4, low: false, free, far: 9 }, ['stairs'], () => [6, 4]);
+  for (const D of DECKS) { const m = D.mid || [0, 0], mv = (L) => L?.map((p) => [p[0] - m[0], p[1] - m[1]]), r = see({ layout: 'deck', open: true, W: D.size[0], D: D.size[1], H: 4, F: 0, door: D.size[0] / 2, seed: 0.41, low: false, out: mv(D.out), core: mv(D.core), hole: mv(D.hole), skip: D.skip, lift: D.lift && [D.lift[0] - m[0], D.lift[1] - m[1], D.lift[2]], edge: D.edge, lean: D.lean, top: D.top }, ['down', 'viewer'], (q) => { const k = q.marks.find((n) => n.kind === 'down'); return [k.x, k.y]; });
+    const ring = { out: mv(D.out), core: mv(D.core) }; for (const s of r.spots) { const q = [s.x - D.size[0] / 2, s.y - D.size[1] / 2], a = ringPush(ring, [...q], 0.2); assert.ok(Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.5, `${D.name}: somebody stands beside the deck at ${q}`); } for (let i = 0; i < 300; i++) { const q = ringPush(ring, [(Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60], 0.3); assert.ok(ringClear(ring, q[0], q[1], q[0], q[1]) === 1, `${D.name}: ${q}`); } }
+});
+test('the roof is the one that is drawn: one stands on it, not in a tank, and does not fall off', () => {
+  let n = 0, none = 0; load('m').forEach((l, c) => { if (!l || c % 6) return; const X = (c % 8) * CS, Y = Math.floor(c / 8) * CS, now = new Date('2026-06-10T16:30:00Z'), far = buildChunk(l, { now, X, Y }), M = far.mesh; if (!M) return;
+    for (let i = 0; i < far.n; i++) { const b = far.box, k = i * 8, top = b[k + 4]; if (top < 21 || !far.cut[i]) continue; const R = raster({ pos: M.pos, idx: M.idx, bld: M.bld }, i, [b[k], b[k + 1], b[k + 2], b[k + 3]], { to: M.parts[0], cell: 0.5 }), P = placeOf(R, top); n++; if (!P) { none++; continue; } assert.ok(!blocked(R, P.x, P.y, P.z), `house ${i}`); assert.ok(P.z > top * 0.5 && P.z < top + 1, `${P.z} of ${top}`);
+      let at = [P.x, P.y], z = P.z; for (let s = 0; s < 260; s++) { const a = Math.floor(s / 20) * 1.7, q = [at[0] + Math.cos(a) * 0.12, at[1] + Math.sin(a) * 0.12]; hold(R, q, at, z); const h = heightAt(R, q[0], q[1]); assert.ok(Number.isFinite(h), 'off the roof'); assert.ok(Math.abs(h - z) < 0.95, 'a wall'); at = q; z = h; } } }); assert.ok(n > 30 && none < n * 0.08, `${none} of ${n} roofs without a place`);
+  const R = { x0: 0, y0: 0, n: 20, m: 20, cell: 0.5, h: new Float32Array(400).fill(10) }; for (let j = 0; j < 20; j++) R.h[j * 20 + 12] = 12; assert.ok(sight(R, 1, 5, 9, 5, 11.5) < 0.75); assert.equal(sight(R, 1, 5, 5, 5, 11.5), 1); assert.ok(sight(R, 1, 5, 9, 5, 12.5) === 1);
+});
+test('a flat lies behind the real front of its house, on its floor', () => {
+  for (const F of FLATS_TO_RENT) { const S = FLATS[F.id], h = { x: 100, y: 50, tx: 1, ty: 0, z: 0.4, row: 0, top: F.top[0] + 4, c: { cut: [[[96, 50, 104, 50, 104, 66, 96, 66]]] } }, d = flatAt(h, F, S.W, S.H); assert.ok(Math.abs(d.ox + S.W / 2 - 100) < 0.7, `${F.id}: ${d.ox}`); assert.equal(d.oy, 50); assert.ok(d.z > 2 && d.z + S.H < h.top, `${F.id} at ${d.z}`); assert.ok(F.rent > 0 && F.name && FLATS[F.id]); }
+});

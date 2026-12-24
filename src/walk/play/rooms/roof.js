@@ -29,7 +29,7 @@ export function sight(R, ax, ay, bx, by, z) { const L = hypot(bx - ax, by - ay),
 /** P: { out: [[x, y] ...] anticlockwise, core: [[x, y] ...] or null }. Pushes q inside the one and out of the other. */
 export function ringPush(P, q, r = 0.3) {
   const side = (L, sign) => { let best = -1e9, bx = 0, by = 0; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy) || 1, nx = dy / l, ny = -dx / l, d = (q[0] - a[0]) * nx + (q[1] - a[1]) * ny; if (sign > 0) { if (d > -r) { q[0] -= nx * (d + r); q[1] -= ny * (d + r); } } else if (d > best) { best = d; bx = nx; by = ny; } } if (sign < 0 && best < r) { q[0] += bx * (r - best); q[1] += by * (r - best); } };
-  for (let k = 0; k < 2; k++) { if (P.core) side(P.core, -1); side(P.out, 1); } return q;
+  for (let k = 0; k < 40; k++) { const x = q[0], y = q[1]; if (P.core) side(P.core, -1); side(P.out, 1); if (abs(q[0] - x) + abs(q[1] - y) < 1e-3) break; } return q; // a sharp corner takes a few turns
 }
 const within = (L, x, y) => { let d = -1e9; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy) || 1; d = max(d, ((x - a[0]) * dy - (y - a[1]) * dx) / l); } return d; };
 /** How far from a to b before the edge or the core is in the way. */

@@ -27,7 +27,7 @@ vec3 rmDir(vec3 v){ return vec3(dot(v.xy,uRmO.zw),dot(v.xy,vec2(-uRmO.w,uRmO.z))
 // 0 on the street, 1 in the room, between them in the doorway
 float rmK(vec3 w){ if(uRmS.y<=0.) return 0.; vec3 q=rmAt(w); return q.x>-.05&&q.x<uRmZ.y+.05&&q.z>-.15&&q.z<uRmZ.w+.1&&q.y<uRmZ.z+.05?smoothstep(.18,1.,q.y):0.; }
 // the glass and the door leaf of the city's own front, which make place for the real ones
-bool rmFront(vec3 w, bool glass){ if(uRmS.y<=0.) return false; vec3 q=rmAt(w); if(uRmP.w>1.5) return q.x>-.05&&q.x<uRmZ.y+.05&&q.y>-.9&&q.y<uRmZ.z&&q.z>.01&&q.z<uRmZ.w; if(q.x<-.02||q.x>uRmZ.y+.02||q.y<.02||q.y>.95||q.z<-.05||q.z>uRmS.w+.03) return false; if(!(glass?q.y>.05:q.x>uRmG.x&&q.x<uRmG.y&&q.y>uRmG.z&&q.z<uRmG.w)) return false; return hash2(gl_FragCoord.xy+17.)<uRmS.y*1.001; }
+bool rmFront(vec3 w, bool glass){ if(uRmS.y<=0.) return false; vec3 q=rmAt(w); if(uRmP.w>1.5) return q.x>-.05&&q.x<uRmZ.y+.05&&q.y>-.32&&q.y<uRmZ.z&&q.z>.01&&q.z<uRmZ.w; if(q.x<-.02||q.x>uRmZ.y+.02||q.y<.02||q.y>.95||q.z<-.05||q.z>uRmS.w+.03) return false; if(!(glass?q.y>.05:q.x>uRmG.x&&q.x<uRmG.y&&q.y>uRmG.z&&q.z<uRmG.w)) return false; return hash2(gl_FragCoord.xy+17.)<uRmS.y*1.001; }
 vec3 rmE(vec3 q, vec3 n){ vec3 e=uRmC*(.34+.08*n.z)+uRmA*.10; for(int i=0;i<6;i++){ vec4 L=uRmL[i]; if(L.w<=0.) continue; vec3 d=L.xyz-q; float r=dot(d,d); e+=uRmC*L.w*(max(dot(n,d)*inversesqrt(r+1e-4),0.)*.85+.15)/(r+.35)*.6; }
   vec3 c=vec3((uRmW.x+uRmW.y)*.5,.1,(uRmW.z+uRmW.w)*.5)-q; float A=(uRmW.y-uRmW.x)*(uRmW.w-uRmW.z), r=dot(c,c); return e+uRmD*min(.02+A*max(dot(n,c)*inversesqrt(r)*.8+.2,0.)*clamp(-c.y*inversesqrt(r),0.,1.)/(3.1416*r+A),1.); }
 // how much of the sun comes through the panes to q: posts, sill and transom are cut out, the street's own shadows are asked just outside
