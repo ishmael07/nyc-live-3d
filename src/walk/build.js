@@ -1,6 +1,7 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
 import { SIZE, CH, CS, N } from './tile.js';
+import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { paving } from './pave.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
 
@@ -75,7 +76,7 @@ export function tileField(t, sv = null) {
   cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
-  return { x0: t.x0, y0: t.y0, road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
+  return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
 export function solidMask(list, x0, y0) {
@@ -165,6 +166,7 @@ export function dress(t, F, solid) {
   const mark = (x, y, c, s, l, w, col) => { const b = bin(x, y); if (b) b.paint.push(x, y, c, s, l, w, col); };
   // slides a point to the given distance from the kerb (positive = on the sidewalk); null when there is no such place near by
   const toKerb = (x, y, want, far = 4) => { let X = x, Y = y; for (let k = 0; k < 7; k++) { const d = at(X, Y, g), m = Math.hypot(g[0], g[1]); if (m < 0.3) return null; X += ((want - d) * g[0]) / (m * m); Y += ((want - d) * g[1]) / (m * m); } if (Math.abs(at(X, Y, g) - want) > 0.25 || Math.hypot(X - x, Y - y) > far || solid(X, Y)) return null; return [X, Y, Math.atan2(-g[1], -g[0])]; }; // heading looks at the road
+  const green = sampler(F.green), parkSide = (p) => { for (const k of [2.5, 4, 6]) if (green(p[0] - Math.cos(p[2]) * k, p[1] - Math.sin(p[2]) * k) > 0.8) return true; return false; }; // a drive in a park has the lamps of the park
   // crossings drawn in the map data, found by where they meet a street
   const found = new Map(); const add = (e, c) => { if (!found.has(e)) found.set(e, []); found.get(e).push(c); };
   const wet = sv ? sv.points.filter((q) => q.kind === PT.hydrant).map((q) => toKerb(q.x, q.y, 0.6, 9) || [q.x, q.y, 0]) : [], hydrant = (x, y) => { for (const q of wet) if (Math.abs(q[0] - x) < 5.6 && Math.abs(q[1] - y) < 5.6 && Math.hypot(q[0] - x, q[1] - y) < 5.6) return true; return false; }; // nobody parks at a hydrant
@@ -212,7 +214,7 @@ export function dress(t, F, solid) {
     const near = sv ? lampsOf(sv) : null, spot = (s, sd, want, far) => { along(e, s, q3); const o = sd * (half + want); return toKerb(q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, want, far); }, busy = e.rank >= 2, taken = [[], []];
     for (const sd of [1, -1]) {
       const T = taken[sd > 0 ? 0 : 1], free = (s, r) => T.every(([a, b]) => Math.abs(a - s) > b + r), take = (s, r) => T.push([s, r]);
-      for (let s = stop[0] + 7 + (sd > 0 ? 0 : 17), k = 0; s < stop[1] - 5; s += 34, k++) { const p = spot(s, sd, 0.55); if (p && !(near && near(p[0], p[1], 15))) { put('lamps', p[0], p[1], p[2], busy ? 1 : 0); take(s, 1.2); } }
+      for (let s = stop[0] + 7 + (sd > 0 ? 0 : 17), k = 0; s < stop[1] - 5; s += 34, k++) { const p = spot(s, sd, 0.55); if (p && !(near && near(p[0], p[1], 15))) { put('lamps', p[0], p[1], p[2], parkSide(p) ? 2 : busy ? 1 : 0); take(s, 1.2); } }
       const h = stop[0] + 12 + hash(seed, sd, 1) * 30; if (!sv && h < stop[1] - 6) { const p = spot(h, sd, 0.7); if (p) { put('hydrants', p[0], p[1], p[2], hash(seed, sd, 2)); take(h, 3.6); } }
       for (const s of [stop[0] + 1.5, stop[1] - 1.5]) if (!sv && hash(seed, sd, s * 3) < (busy ? 0.8 : 0.35)) { const p = spot(s, sd, 0.9); if (p) { put('bins', p[0], p[1], p[2], hash(seed, s, 3)); take(s, 1); } }
       if (busy && hash(seed, sd, 5) < 0.3) { const s = stop[1] - 4.2, p = spot(s, sd, 0.8); if (p) { put('mail', p[0], p[1], p[2], 0); take(s, 1); } }
@@ -241,6 +243,9 @@ export function dress(t, F, solid) {
     }
     if (!sv && names.length > 1) for (const k of [0, 1]) { const o = n.out.find((q) => q.group === 0), w = o.e.w / 2 + 0.7, p = corner(o.th + (k ? Math.PI : 0), w, 5.5 + (n.out.find((q) => q.group === 1)?.e.w || 9) / 2); if (p) { const b = bin(p[0], p[1]); if (b) b.signs.push(p[0], p[1], names[0].th, names[1].th, names[0].name, names[1].name); } }
   }
+  // benches and lamps along the walks of the parks, clear of trees and poles
+  const full = new Map(), slot = (x, y) => Math.floor(x / 8) * 512 + Math.floor(y / 8); for (const q of sv ? [...sv.trees, ...sv.poles, ...sv.points] : []) { const k = slot(q.x, q.y), l = full.get(k); if (l) l.push(q.x, q.y); else full.set(k, [q.x, q.y]); }
+  furnish(t, { at, path: sampler(F.path), green, plaza: sampler(F.plaza), wet: sampler(F.wet), solid, taken(x, y, r) { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = full.get(slot(x + a * 2, y + b * 2)); if (l) for (let i = 0; i < l.length; i += 2) if (Math.abs(l[i] - x) < r && Math.abs(l[i + 1] - y) < r) return true; } return false; } }, put);
   return bins;
 }
 
@@ -255,8 +260,14 @@ function items(sv, put, toKerb, bin, wet, at) {
 
 // ------------------------------------------------------------------ chunk geometry
 const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) if (F.wet[(cy * GN + j) * TN + cx * GN + i] > 0) return true; return false; };
-/** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls. Positions relative to the chunk's south-west corner. */
+/** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls, rocks. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {
+  const m = plainMesh(F, cx, cy); if (!F.rocks?.length) return m; const road = sampler(F.road), path = sampler(F.path), tar = sampler(F.tar), hard = sampler(F.plaza), up = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const r = rockMesh(F.rocks, cx * CS, cy * CS, CS, F.x0, F.y0, (x, y) => up(0.8, 3, road(x, y)) * up(0.15, 1.8, path(x, y)) * up(0.4, 2, tar(x, y)) * (1 - up(0.2, 0.6, hard(x, y))), KERB); if (!r) return m; // schist outcrops: kind 9
+  const n = m.pos.length / 3, k = r.pos.length / 3, join = (T, a, b) => { const o = new T(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+  m.pos = join(Float32Array, m.pos, r.pos); m.nor = join(Int8Array, m.nor, r.nor); m.kind = join(Uint8Array, m.kind, new Uint8Array(k).fill(9)); m.loc = join(Float32Array, m.loc, new Float32Array(k * 2)); m.idx = join(n + k < 65536 ? Uint16Array : Uint32Array, m.idx, r.idx.map((v) => v + n)); return m;
+}
+function plainMesh(F, cx, cy) {
   if (F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy)) return chunkGround(F.geo, F.sv, cx, cy, KERB);
   const pos = [], nor = [], kind = [], idx = [], shore = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
   const lvl = new Float32Array((GN + 1) * (GN + 1)), at = (i, j) => (J0 + j) * TN + I0 + i; let water = false;
