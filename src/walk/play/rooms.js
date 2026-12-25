@@ -48,7 +48,7 @@ export function createRooms(play) {
   }
   /** Lamps by day are weak against the street, at night they are all there is. A lit shop or hall at night: as bright as the pictures behind the glass of its neighbours (city/front/glass.js), 1 = 4 lux; one that is dark, a flat and a roof are nobody's window. */
   function light(o) {
-    const d = o.d, dark = W.uDark.value, k = o.level * (o.more.air === 1 ? 0.3 * dark : lerp(0.46, d.lit ? 8 * d.lit : 0.27, dark)), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); RM.uRmD.value.set(e[0], e[1], e[2]); if (look) { look.U.uRoom.value.x = k * (d.lit ? lerp(4, 1.5, dark) : 4); look.U.uRoom.value.y = o.outside || o.d.kind === 'home' ? 0 : wet; }
+    const d = o.d, dark = W.uDark.value, k = o.level * (o.more.air === 1 ? 0.3 * dark : lerp(0.46, d.lit ? 8 * d.lit : 0.27, dark)), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); { const im = W.uVol.value?.image, s = im?.sun ? im.sun(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.4, d.ty, -d.tx) * 0.8 : 0, E = W.uSunE.value, F = RM.uRmF.value; /* the sun on the floor lights the room */ RM.uRmD.value.set(e[0] + E.x * s * F.x, e[1] + E.y * s * F.y, e[2] + E.z * s * F.z); } if (look) { look.U.uRoom.value.x = k * (d.lit ? lerp(4, 1.5, dark) : 4); look.U.uRoom.value.y = o.outside || o.d.kind === 'home' ? 0 : wet; }
   }
   const r2 = (o) => o.r.W / 2;
 

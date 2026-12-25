@@ -151,8 +151,8 @@ export function dims(t, no = 0) {
   const k = t * 256 + (no & 255); let q = sized.get(k); if (q) return q; const M = rowOf(t, no), T = TYPES[t]; q = M ? { len: M.size[0], w: M.size[1], h: M.size[2], r: M.r } : { len: T.len, w: T.w, h: BODIES[T.body].size[2], r: WHEEL[t] ?? 0.34 }; sized.set(k, q); return q;
 }
 // what New York drives: grey 30, black 25, white 20, blue 12, red 5 in a hundred, a few others
-const GREY = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074], TINT = [...GREY, ...GREY, 0x0b0c0d, 0x0b0c0d, 0x0b0c0d, 0x101113, 0x15161a, 0x15161a, 0x0b0c0d, 0x101113, 0x0b0c0d, 0x15161a, 0xd4d6d6, 0xe3e4e3, 0xecece9, 0xe3e4e3, 0xecece9, 0xd4d6d6, 0xe3e4e3, 0xecece9, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x16294a, 0x55141a, 0x7c1a1c, 0x2c3b34, 0x6a5e4f, 0x3d4a4c];
-export const PAINTS = TINT.map((c) => new THREE.Color(c)), WHITE = new THREE.Color(0xecece9), BLACK = new THREE.Color(0x0b0c0d), YELLOW = new THREE.Color(0xf5ad05), GREENCAB = new THREE.Color(0x7fb539);
+const GREY = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074], TINT = [...GREY, ...GREY, 0x0b0c0d, 0x0b0c0d, 0x0b0c0d, 0x101113, 0x15161a, 0x15161a, 0x0b0c0d, 0x101113, 0x0b0c0d, 0x15161a, 0xd4d6d6, 0xe3e4e3, 0xdcdcd9, 0xe3e4e3, 0xdcdcd9, 0xd4d6d6, 0xe3e4e3, 0xdcdcd9, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x16294a, 0x55141a, 0x7c1a1c, 0x2c3b34, 0x6a5e4f, 0x3d4a4c];
+export const PAINTS = TINT.map((c) => new THREE.Color(c)), WHITE = new THREE.Color(0xdcdcd9), BLACK = new THREE.Color(0x0b0c0d), YELLOW = new THREE.Color(0xf5ad05), GREENCAB = new THREE.Color(0x7fb539);
 
 /** Which drawings one car wears, packed for the shader: head lamp + 8 * tail lamp + 64 * grille. no: the number of the car, 0..255. */
 export function looks(t, no) { const T = TYPES[t], S = SPEC[BODIES[T.body].spec], f = (L, k) => L[Math.floor((((no * k + 0.17) % 1) + 1) % 1 * L.length)]; return T.taxi || T.police ? S.fl[0] + 8 * S.rl[0] + 64 * (S.gr[1] ?? S.gr[0]) : f(S.fl, 0.618034) + 8 * f(S.rl, 0.754878) + 64 * f(S.gr, 0.56984); }

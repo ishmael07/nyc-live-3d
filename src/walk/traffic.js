@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TYPES, BODIES, PAINTS, WHITE, BLACK, YELLOW, GREENCAB, dims, carMaterial, looks } from './cars.js';
 import { createFleet, send } from './cars/fleet.js';
 import { lampsOf } from './cars/kinds.js';
+import { W } from './shade.js';
 import { light, phase, untilGreen } from './signals.js';
 import { heat, core, share, hourOf } from './people/places.js';
 
@@ -172,7 +173,7 @@ export function createTraffic({ streets, quality, buses }) {
     if (T.own[i] !== o) { T.own[i] = o; o.col.toArray(T.m.instanceColor.array, i * 3); if (i < at[2]) at[2] = i; at[3] = i; }
     const k = i * 4, on = o.hire + 2 * o.no, pk = o.look + (o.sig && wink ? 2048 * (o.sig === 2 ? 3 : o.sig > 0 ? 1 : 2) : 0); if (D[k] !== Math.fround(o.roll) || D[k + 1] !== Math.fround(o.brake) || D[k + 2] !== o.on || D[k + 3] !== on || Q[k + 3] !== pk || Q[k] !== Math.fround(o.steer) || Q[k + 1] !== Math.fround(o.dip) || Q[k + 2] !== Math.fround(o.lean)) { D[k] = o.roll; D[k + 1] = o.brake; D[k + 2] = o.on; D[k + 3] = on; Q[k] = o.steer; Q[k + 1] = o.dip; Q[k + 2] = o.lean; Q[k + 3] = pk; if (i < at[4]) at[4] = i; at[5] = i; }
   };
-  const blob = (o, l, w, b) => { if (b >= blobs.instanceMatrix.count) return b; M.makeRotationZ(o.h).scale(S.set(l, w, 1)).setPosition(o.x, o.y, 0.012); blobs.setMatrixAt(b, M); return b + 1; };
+  const blob = (o, l, w, b) => { const f = W.uFld.value[1]; /* the soft shade of gfx/field.js has them already */ if (b >= blobs.instanceMatrix.count || (f.w > 0.5 && Math.max(Math.abs(o.x - f.x), Math.abs(o.y - f.y)) * f.z < 0.93)) return b; M.makeRotationZ(o.h).scale(S.set(l, w, 1)).setPosition(o.x, o.y, 0.012); blobs.setMatrixAt(b, M); return b + 1; };
   const api = {
     group, fleet: real, cars, walkers: [], cycles: [], buses: nearBus, parked, roads: { get: G, prep, at, stopAt, startAt }, clock: null /* set an hour here to see the street at that time */, get want() { return want; }, get near() { return near; },
     update(ctx) {

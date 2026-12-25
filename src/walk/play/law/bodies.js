@@ -17,7 +17,7 @@ SPEC.engine = { ...SPEC.cabover, ax: [2.42, -2.35] };
 function ambulance(fine) {
   const S = SPEC.ambu, k = new Kit(), zero = (f, kind = 0) => kindOf(k, f, kind, 0); body(k, S, fine); wheels(k, S, fine, 2, [S.ax[0]]); wheels(k, S, fine, 2, [S.ax[1]], S.W + 0.06);
   const X0 = -3.42, X1 = 0.78, W = 1.14, Z0 = 0.98, Z1 = 2.92; zero(() => {
-    k.set(0xe6e7e5, 0.34).box(X0, -W, Z0, X1, W, Z1, ''); for (const s of [1, -1]) { k.set(0xe6e7e5, 0.34).box(X0, s > 0 ? W - 0.05 : -W, 0.5, -2.25, s > 0 ? W : -W + 0.05, Z0, ''); k.box(-1.25, s > 0 ? W - 0.05 : -W, 0.42, X1, s > 0 ? W : -W + 0.05, Z0, ''); } // the box and its skirts, open over the wheels
+    k.set(0xdcdddb, 0.34).box(X0, -W, Z0, X1, W, Z1, ''); for (const s of [1, -1]) { k.set(0xdcdddb, 0.34).box(X0, s > 0 ? W - 0.05 : -W, 0.5, -2.25, s > 0 ? W : -W + 0.05, Z0, ''); k.box(-1.25, s > 0 ? W - 0.05 : -W, 0.42, X1, s > 0 ? W : -W + 0.05, Z0, ''); } // the box and its skirts, open over the wheels
     k.set(BLACK, 0.7).box(X0 - 0.22, -W + 0.06, 0.46, X0, W - 0.06, 0.60, ''); k.set(STEEL, 0.4, 0.7).box(X0 - 0.2, -W + 0.1, 0.6, X0, W - 0.1, 0.615, '');
     for (const s of [1, -1]) { const y = s * (W + 0.004), n = [0, s], u = [-s, 0], at = (x, z) => [x, y, z], band = (a, b, z0, z1, c, r = 0.35) => { k.set(c, r); const A = at(s > 0 ? b : a, z0), B = at(s > 0 ? a : b, z0), C = at(s > 0 ? a : b, z1), D = at(s > 0 ? b : a, z1); k.quad(A, B, C, D); }; band(X0, X1, 1.24, 1.56, RED); band(X0, X1, 1.60, 1.64, REFL, 0.25); if (fine === null) continue; band(X0, X1, 1.17, 1.20, REFL, 0.25);
       const T = 0.27, L = wide('AMBULANCE', T); k.set(RED, 0.4); word(k, 'AMBULANCE', [s > 0 ? -1.32 + L / 2 : -1.32 - L / 2, y, 2.33], u, n, T);
