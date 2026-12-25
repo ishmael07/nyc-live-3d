@@ -7,6 +7,7 @@ import { createMaterials } from './material.js';
 import { createParts, want, pickWalls, ghost } from './lod.js';
 import { loadSkin, flushSkin } from './skin/index.js';
 import { waysOf, dressNear } from './skin/ways.js';
+import { strike } from './skin/hours.js';
 import { createLetters, signsOf, numberOf, drawInteriors } from './shopsigns.js';
 import { inside } from './solids.js';
 import { cross } from '../icons/slice.js';
@@ -58,7 +59,7 @@ export function createSolids({ quality, base, renderer, streets, lamps, env, sam
   const api = {
     group, icons, herds: () => parts.herds, get loading() { return asked.size + come.length; }, get ready() { return ready; }, chunks, mats, letters: () => letters,
     update(x, y, eye, dt) {
-      if (dead) return; tick++; const [ci, cj] = chunkAt(x, y), night = env ? env.night ?? 0 : 0; mats.U.uNight.value = night; mats.U.uMade.value = 1; followSky(group); if (!goods) { goods = drawInteriors({ low, U: mats.U }); pics += goods.bytes; } if (!letters && fonts) { letters = createLetters({ low, U: mats.U, renderer }); pics += letters.bytes; }
+      if (dead) return; tick++; const [ci, cj] = chunkAt(x, y), night = env ? env.night ?? 0 : 0; mats.U.uNight.value = night; mats.U.uMade.value = 1; if (env) strike(env); followSky(group); if (!goods) { goods = drawInteriors({ low, U: mats.U }); pics += goods.bytes; } if (!letters && fonts) { letters = createLetters({ low, U: mats.U, renderer }); pics += letters.bytes; }
       if (ci !== at[0] || cj !== at[1]) { at = [ci, cj]; for (const c of [...chunks.values()]) if (!wanted(c.i, c.j, R + 1)) drop(c); for (const [k, q] of asked) if (!wanted(q.i, q.j, R + 1)) asked.delete(k); for (let k = come.length - 1; k >= 0; k--) if (!wanted(come[k].i, come[k].j, R + 1)) come.splice(k, 1); if (none.size > 400) none.clear(); }
       // ask for what is missing, the nearest first; near walls count a little less than ground that is still empty
       let missing = 0; if (asked.size < 3) { const list = [], now = performance.now(), skip = (k) => asked.has(k) || (none.get(k) || 0) > now || come.some((m) => `${m.i},${m.j}${m.near ? 'n' : ''}` === k); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) { const k = `${i},${j}`, c = chunks.get(k), [ox, oy] = c ? [c.x, c.y] : chunkOrigin(i, j), d = gap({ x: ox, y: oy }, x, y); if (!c) { if (!skip(k)) list.push([d, i, j, 0, k]); } else if (c.n && !c.near && d < D.ask && !skip(`${k}n`)) list.push([d + 60, i, j, 1, `${k}n`]); } list.sort((a, b) => a[0] - b[0]); missing = list.length; for (const [, i, j, near, k] of list) { if (asked.size >= 3) break; asked.set(k, { id: ++id, i, j }); worker.postMessage({ id, i, j, near, night }); } }

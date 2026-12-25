@@ -1,7 +1,7 @@
 // The skin of the houses: carved stone, traces of water, soot and rust, repairs, tags, ivy and what stands in the windows, as one array of pictures (scripts/build_skin.py). Nothing of it shows until the file is there.
 import * as THREE from 'three';
 import { loadPicture } from '../../assets/index.js';
-export { GLSL_SKIN, GLSL_TRIM, GLSL_WALLS } from './glsl.js';
+export { GLSL_SKIN, GLSL_TRIM, GLSL_WALLS, GLSL_ROOF } from './glsl.js';
 
 /** Order of the pictures in the file. */
 export const LAYER = { runs: 0, curtain: 1, ends: 2, patches: 3, flakes: 4, tags: 5, panels: 6, bands: 7, pieces: 8, cards: 9, ivy: 10 };

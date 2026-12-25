@@ -15,32 +15,41 @@ const beside = (x, y, z, s) => { const p = x * s.x + y * s.y + z * s.z; return s
 const besideLine = (x, y, z0, z1, s) => { const k = 1 - s.z * s.z, z = k > 1e-4 ? ((x * s.x + y * s.y) * s.z) / k : z0; return beside(x, y, max(z0, min(z1, z)), s); };
 const NEAR0 = 21, NEAR1 = 70; // metres around the eye that the first and second shadow map can show
 
-/** One buffer of parts per kind and level. The list is made anew in small slices beside the one that is drawn, whenever the player has moved or turned a little, and takes its place when it is whole. Each has up to two smaller twins for the shadow maps. */
+/** The bodies of all parts, cut into pieces of twelve triangles, as one picture of numbers: four of its dots hold one corner (place and slot of the material, then how it moves with the width, the height and the depth of a part, each with a number of the normal). So one draw can show any mixture of parts. first, many: where the pieces of kind * 2 + level begin and how many there are */
+export const PIECE = 12; let book = null;
+export function pieces() {
+  if (book) return book; const C = KIND.flatMap((k) => [compile(k, 0), compile(k, 1)]), first = new Int32Array(C.length), many = new Int32Array(C.length), K = PIECE * 3; let n = 0; C.forEach((c, i) => { if (!c) return; first[i] = n; n += many[i] = Math.ceil(c.tris / PIECE); });
+  const W = 1024, rows = Math.ceil((n * K * 4) / W), a = new Float32Array(W * rows * 4); C.forEach((c, i) => { if (!c) return; for (let v = 0, e = many[i] * K; v < e; v++) { const q = c.idx[min(v, c.idx.length - 1)], o = (first[i] * K + v) * 16; for (let k = 0; k < 3; k++) { a[o + k] = c.pos[q * 3 + k]; for (let m = 0; m < 3; m++) a[o + 4 + m * 4 + k] = c.mov[m][q * 3 + k]; a[o + 7 + k * 4] = c.nor[q * 4 + k]; } a[o + 3] = c.nor[q * 4 + 3]; } }); // a piece that is not full ends in triangles without any size
+  const tex = new THREE.DataTexture(a, W, rows, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; return (book = { tex, first, many, tris: C.map((c) => c?.tris || 0), n });
+}
+/** The parts of the houses near by: a list per kind and level, and one draw for all kinds of a level (and one or two more for the shadow maps). The lists are made anew in small slices beside those that are drawn, whenever the player has moved or turned a little, and take their place when they are whole. */
 export function createParts({ mats, low, group }) {
-  const herds = [], all = [], none = ghost(); let bytes = 0; const box = new THREE.Sphere(new THREE.Vector3(), 260);
-  function herd(k, c, lod, cast, seen) {
-    const g = new THREE.InstancedBufferGeometry(), at = (n, a, s, norm = false) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); at('position', c.pos, 3); at('aMw', c.mov[0], 3); at('aMh', c.mov[1], 3); at('aMd', c.mov[2], 3); at('aNor', c.nor, 4); g.setIndex(new THREE.BufferAttribute(c.idx, 1)); g.boundingSphere = box; g.instanceCount = 0;
-    const m = new THREE.Mesh(g, seen ? mats.part[lod] : none); m.frustumCulled = false; m.visible = false; m.castShadow = cast > 0; m.customDepthMaterial = mats.partDark[lod]; m.userData.cast = cast; m.name = `${k.name}${lod}${seen ? '' : ' shadow'}`; group.add(m); bytes += c.pos.byteLength * 4 + c.nor.byteLength + c.idx.byteLength; const h = { m, g, tris: c.tris, cap: 0, n: 0, k: 0, buf: null, a: null, b: new Float32Array(64) }; // a, n: what is drawn; b, k: what is being collected
-     all.push(h); return h;
-  }
-  for (const k of KIND) for (const lod of [0, 1]) {
-    if (lod && /^win[1-9]$/.test(k.name)) { herds.push(herds[1]); continue; } // from afar all windows have the same shape: one draw for the lot
-    const c = compile(k, lod); if (!c) { herds.push(null); continue; } const h = herd(k, c, lod, !low && lod ? k.cast & 4 : 0, true), wide = k.cast & (low ? 6 : 2);
-    h.s0 = k.cast & 1 && (!lod || k.cast & 4) ? herd(k, c, lod, 1, false) : null; h.s1 = wide ? herd(k, c, lod, wide, false) : null; herds.push(h);
-  }
+  const herds = [], all = [], none = ghost(), B = pieces(), box = new THREE.Sphere(new THREE.Vector3(), 260), draws = new Map(), ones = new THREE.BufferAttribute(new Float32Array(PIECE * 9).map((_, i) => (i % 3 ? 0 : i / 3)), 3); const lines = new Uint8Array(257); let rec = new Float32Array(0), tex = null; mats.U.uPiece.value = B.tex;
+  /** One draw: every herd of a level that throws its shadow into the same maps. */
+  const draw = (lod, cast, seen) => { const key = `${lod}|${cast}|${seen}`; let d = draws.get(key); if (d) return d; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', ones); g.boundingSphere = box; g.instanceCount = 0; const m = new THREE.Mesh(g, seen ? mats.part[lod] : none); m.frustumCulled = false; m.visible = false; m.castShadow = cast > 0; m.customDepthMaterial = mats.partDark[lod]; m.userData.cast = cast; m.name = `house parts ${lod}${seen ? '' : ` shadow ${cast}`}`; group.add(m); draws.set(key, (d = { m, g, seen, list: [], a: new Uint32Array(0), at: null, n: 0 })); return d; };
+  const herd = (i, lod, cast, seen) => { const h = { i, tris: B.tris[i], at: 0, cap: 0, n: 0, k: 0, a: null, b: new Float32Array(64) }; draw(lod, cast, seen).list.push(h); all.push(h); return h; }; // a, n: what is drawn; b, k: what is being collected; at: its first record in the picture of all records
+  KIND.forEach((k, kind) => { for (const lod of [0, 1]) {
+    if (lod && /^win[1-9]$/.test(k.name)) { herds.push(herds[1]); continue; } // from afar all windows have the same shape
+    const i = kind * 2 + lod; if (!B.many[i]) { herds.push(null); continue; } const h = herd(i, lod, !low && lod ? k.cast & 4 : 0, true), wide = k.cast & (low ? 6 : 2);
+    h.s0 = k.cast & 1 && (!lod || k.cast & 4) ? herd(i, lod, 1, false) : null; h.s1 = wide ? herd(i, lod, wide, false) : null; herds.push(h);
+  } });
   if (!/^win0$/.test(KIND[0].name)) throw Error('windows come first');
   const room = (h, n) => { const b = new Float32Array(max(n, Math.ceil(h.b.length / 16 * 1.5)) * 16); b.set(h.b.subarray(0, h.k * 16)); h.b = b; };
   const put = (h, I, from, q, dx, dy, row, plain) => { if ((h.k + q) * 16 > h.b.length) room(h, h.k + q); const b = h.b; let o = h.k * 16; for (let i = from * 16, e = i + q * 16; i < e; i += 16, o += 16) { b[o] = I[i] + dx; b[o + 1] = I[i + 1] + dy; for (let j = 2; j < 15; j++) b[o + j] = I[i + j]; b[o + 10] += row; b[o + 15] = plain; } h.k += q; };
-  /** The collected list becomes the drawn one; only what differs goes to the graphics card. */
-  const swap = (h) => {
-    const n = h.k, e = n * 16, b = h.b; h.n = n; h.m.visible = n > 0; h.g.instanceCount = n; if (!n) return 0;
-    if (n > h.cap) { h.cap = b.length / 16; h.a = b.slice(); h.buf = new THREE.InstancedInterleavedBuffer(h.a, 16); h.buf.setUsage(THREE.DynamicDrawUsage); h.g.dispose(); ['iA', 'iB', 'iC', 'iD'].forEach((s, i) => h.g.setAttribute(s, new THREE.InterleavedBufferAttribute(h.buf, 4, i * 4))); return e; }
-    const a = h.a; let i = 0, j = e; while (i < e && a[i] === b[i]) i++; if (i === e) return 0; while (a[j - 1] === b[j - 1]) j--; a.set(b.subarray(i, j), i);
-    if (h.buf.updateRanges.length > 3) { h.buf.clearUpdateRanges(); h.buf.addUpdateRange(0, a.length); } else h.buf.addUpdateRange(i, j - i); h.buf.needsUpdate = true; return j - i;
+  /** Makes room for more records: every herd gets its place in a new picture, four dots a record, 256 records a line. */
+  const lay = () => { let at = 0, more = 0; for (const h of all) more += h.k > h.cap ? Math.ceil(h.k * 1.3) + 4 : h.cap; for (const h of all) { h.at = at; h.cap = more > 65535 ? h.k : h.k > h.cap ? Math.ceil(h.k * 1.3) + 4 : h.cap; at += h.cap; } const rows = max(4, Math.ceil(at / 256)); rec = new Float32Array(rows * 4096); tex?.dispose(); tex = new THREE.DataTexture(rec, 1024, rows, THREE.RGBAFormat, THREE.FloatType); tex.onUpdate = () => lines.fill(0); lines.fill(1); mats.U.uRec.value = tex; for (const h of all) { h.a = rec.subarray(h.at * 16, (h.at + h.cap) * 16); h.n = 0; } };
+  /** The collected lists become the drawn ones. Returns how many numbers are new. */
+  const swap = () => {
+    let sent = 0; const anew = all.some((h) => h.k > h.cap); if (anew) lay();
+    for (const h of all) { const n = h.k, e = n * 16, a = h.a, b = h.b; let i = 0, j = e; if (h.n === n) while (i < e && a[i] === b[i]) i++; if (i < e) { if (h.n === n) while (a[j - 1] === b[j - 1]) j--; a.set(b.subarray(i, j), i); sent += j - i; lines.fill(1, (h.at * 16 + i) >> 12, ((h.at * 16 + j - 1) >> 12) + 1); } h.moved = h.n !== n; h.n = n; }
+    if (sent || anew) { let n = 0; const m = rec.length / 4096; for (let i = 0; i < m; i++) n += lines[i]; tex.clearUpdateRanges(); if (n < m * 0.6) for (let i = 0; i < m; i++) if (lines[i]) tex.addUpdateRange(i * 4096, 4096); tex.needsUpdate = true; } // only the lines of the picture that differ from what the graphics card has: a list may be replaced before it was ever drawn
+    for (const d of draws.values()) { if (!anew && !d.list.some((h) => h.moved)) continue; let n = 0, k = 0; for (const h of d.list) n += h.n * B.many[h.i]; if (n > d.a.length) { d.g.dispose(); d.a = new Uint32Array(Math.ceil(n * 1.3) + 16); d.at = new THREE.InstancedBufferAttribute(d.a, 1); d.at.setUsage(THREE.DynamicDrawUsage); d.g.setAttribute('iP', d.at); }
+      const a = d.a; for (const h of d.list) for (let i = 0, p0 = B.first[h.i], p1 = p0 + B.many[h.i]; i < h.n; i++) for (let p = p0; p < p1; p++) a[k++] = ((p << 16) | (h.at + i)) >>> 0; d.n = n; d.g.instanceCount = n; d.m.visible = n > 0; if (n) { d.at.clearUpdateRanges(); d.at.addUpdateRange(0, n); d.at.needsUpdate = true; } }
+    return sent;
   };
   let job = null; const now = () => performance.now();
   return {
-    herds, get bytes() { return bytes + all.reduce((a, h) => a + h.cap * 64 + h.b.length * 4, 0); }, get busy() { return !!job; },
+    herds, get bytes() { let n = B.tex.image.data.byteLength + rec.byteLength; for (const d of draws.values()) n += d.a.byteLength; return n; }, get busy() { return !!job; },
     /** Starts a new list. chunks near the player; origin = where the group will stand; look = [x, y, k] of the view, for what lies behind: k = cosine of half its width; hide(x, y, z, nx, ny) = covered by a board; sun = direction to it. */
     begin(chunks, eye, origin, look, level, { hide = null, reach, full, sun }) { for (const h of all) h.k = 0; job = { chunks, eye, ox: origin.x, oy: origin.y, lx: look[0], ly: look[1], lk: look[2] ?? 0.38, level, hide, reach, full, sx: sun.x, sy: sun.y, sun, c: 0, g: 0 }; },
     /** Goes on with the list until the clock shows `end`; true when it is whole. */
@@ -58,10 +67,10 @@ export function createParts({ mats, low, group }) {
       return true;
     },
     /** Draws the finished list from now on. Returns how many numbers went to the graphics card. */
-    show() { let n = 0; if (job) for (const h of all) n += swap(h); job = null; return n; },
+    show() { const n = job ? swap() : 0; job = null; return n; },
     stop() { job = null; },
-    count() { let t = 0, d = 0, n = 0; for (const h of new Set(herds)) if (h?.n) { t += h.n * h.tris; d++; n += h.n; } return { triangles: t, draws: d, instances: n }; },
-    dispose() { for (const h of all) { h.g.dispose(); h.m.removeFromParent(); } none.dispose(); },
+    count() { let t = 0, d = 0, n = 0; for (const h of new Set(herds)) if (h?.n) { t += h.n * h.tris; n += h.n; } for (const q of draws.values()) if (q.seen && q.n) d++; return { triangles: t, draws: d, instances: n }; },
+    dispose() { for (const d of draws.values()) { d.g.dispose(); d.m.removeFromParent(); } tex?.dispose(); B.tex.dispose(); none.dispose(); },
   };
 }
 /** Picks the near walls of a chunk that face the eye, and of these the ones the sun can reach for the two finest shadow maps. meshes = [drawn, first map, second map]. */
