@@ -28,6 +28,7 @@ const SIT = 0.46; // how far the hips come down on a seat
 const LIVE = 16, ROW = WIDTH * 4; // the last rows belong to the people closest to you, who are worked out anew in every frame
 function bake() { const d = new Float32Array((rows + LIVE) * ROW), P = R.pose(); for (const [k, n, f, whole] of KINDS) for (let i = 0; i < n; i++) { const at = (T[k].at + i) * WIDTH * 4; if (whole) f(i / n, P, d, at); else { f(i / n, P); R.solve(P, d, at, true); } } return boneTexture(rows + LIVE, d); }
 
+const SELF = ['me'];
 export function createPeople({ streets, me, quality, view, traffic, prefs, env, stand, tunnel, vehicles, inside }) {
   const low = quality === 'low', group = new THREE.Group(), worker = createWork(() => new Worker(new URL('./people.worker.js', import.meta.url), { type: 'module' })), wait = new Map(); let id = 0, last = null, still = false; worker.onmessage = ({ data }) => { wait.get(data.id)?.(data.m); wait.delete(data.id); };
   const build = (look, size) => new Promise((ok) => { wait.set(++id, ok); worker.postMessage({ id, look, size }); }), M = new THREE.Matrix4(), rnd = rng((Date.now() % 1e9) + 7), cloth = clothTexture(low ? 256 : 512, (n) => new Promise((ok) => { wait.set(++id, ok); worker.postMessage({ id, cloth: n }); }));
@@ -60,6 +61,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
     own.move.update(dt, body, bones.image.data, 0); bones.needsUpdate = true; portrait(last?.t || 0); if (!own.body) return; const q = me.selfie && own.fine ? own.fine : own.body, o = q.o, b = o.geometry.attributes.aBody; if (own.mesh !== o) { own.mesh.visible = false; own.mesh = o; } if (b.getZ(0) !== +phone) { b.setZ(0, +phone); b.needsUpdate = true; }
     // in first person one sees oneself only when looking down; the shadow stays
     const only = me.first && !me.selfie; if (!only || me.pitch < -0.32) own.bare = true; else if (me.pitch > -0.26) own.bare = false; o.material = own.bare ? q.m.mat : UNSEEN; o.visible = !me.camNear || me.selfie; q.m.U.uNoHead.value = only ? 1 : 0; M.makeRotationZ(me.heading).setPosition(me.x, me.y, me.z); o.setMatrixAt(0, M); o.instanceMatrix.needsUpdate = true;
+    o.userData.ids = me.seat ? SELF : undefined; // in a fast car: known by name, not looked for near its last place
   }
   // ---------------------------------------------------------------- everybody else
   const month = new Date().getMonth(), LOOKS = crowd(month).slice(0, low ? 8 : 16), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), moves = bake(), mats = personMaterial(moves, colourTexture(table), { fine: !low, cloth });

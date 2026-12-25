@@ -101,13 +101,15 @@ export function createDrive(play) {
   function carryOn(n) { let some = 0; for (const B of bots) if (B.waved) some++; if (some > 3) return false; n.on = 1; const on = () => { if (n === car || n.kept || n.gone) return; if (hypot(n.x - me.x, n.y - me.y) > 90) { sim.remove(n); return; } const a = n.h; bot(n, { to: { x: n.x + cos(a) * 260, y: n.y + sin(a) * 260 }, v: 10, calm: true, done: (ok) => ok && on() }).waved = true; }; on(); return true; }
   /** A car of the traffic that has slept through its green light and blocks a bot: from here on its driver looks for himself. */
   env.wave = (q) => { if (T().cars.includes(q)) carryOn(sim.free(q)); };
-  function runBots(dt) { out.now = play.now || 0; for (const B of bots) { const c = B.car; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
+  let ran = false; // the car one is driven in moves before the camera is placed, or the view trails behind by a frame
+  function carry(dt) { out.now = play.now || 0; for (const B of bots) if (B.car === play.vehicle && B.car !== car && !B.car.gone && B.brain) { ran = true; sim.move(B.car, B.brain.think(dt), dt, out); return; } }
+  function runBots(dt) { const did = ran; ran = false; out.now = play.now || 0; for (const B of bots) { const c = B.car; if (did && c === play.vehicle) continue; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
 
   // ================================================================ the wheel in the player's hands
   function move(i, dt, jump) {
     if (!seat.on) { if (ctl.take('hail') && outside() && !play.busy && me.mode !== 'down' && me.grounded) cab.hail(); return false; }
     look.dx = i.dx; look.dy = i.dy; look.zoom = i.zoom; const bk = ctl.held('back'); if (play.vehicle) { if (bk && !wasBack) me.first = !me.first; look.back = bk || ctl.held('behind'); } wasBack = bk; ctl.take('hail'); ctl.take('shove'); i.x0 = i.x;
-    if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); seat.step(dt); return true; }
+    if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); carry(dt); seat.step(dt); return true; }
     const c = car; if (!c) { seat.step(dt); return true; } if (seat.busy) { inp.gas = inp.steer = 0; inp.brake = 1; inp.hand = true; if (hypot(c.b.vx, c.b.vy) > 0.02) sim.move(c, { ...inp, brake: 0.9 }, dt); setHorn(false); seat.step(dt); return true; }
     // ---- keys, stick, thumbs
     const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, !touch && ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, !touch && ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1); inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; }
