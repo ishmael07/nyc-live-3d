@@ -36,8 +36,8 @@ float sunVis(vec3 w, vec3 n){ if(uRmS.y>0.){ vec3 q=rmAt(w); if(rmK(w)>.02) retu
 vec3 volE(vec3 p, vec3 n){ float k=rmK(p); if(k<=0.) return volE0(p,n); vec3 e=rmE(rmAt(p),rmDir(n)); if(k<1.) e=mix(volE0(p,n),e,k); gVk=0.; gCov=0.; return e; }
 // what a shiny thing mirrors in the room: its walls, its lamps, and the bright window
 vec3 rmEnv(vec3 w, vec3 R, float rough){ vec3 q=clamp(rmAt(w),vec3(.01),uRmZ.yzw-.01), r=rmDir(R); r+=vec3(1e-4); vec3 t3=(mix(vec3(0.),uRmZ.yzw,step(0.,r))-q)/r; float t=min(t3.x,min(t3.y,t3.z)), b=.03+rough*(.25+t*.55); vec3 h=q+r*t, L=uRmC+uRmA*.2, c=L*uRmB*.30+uRmD*uRmB*.03;
-  if(t==t3.z) c=r.z>0.?L*vec3(.85)*.22:L*uRmF*.30+uRmD*uRmF*.05;
-  if(r.z>0.) for(int i=0;i<6;i++){ vec4 l=uRmL[i]; if(l.w<=0.) continue; vec3 d=normalize(l.xyz-q); float a=max(dot(d,normalize(r)),0.), s=max(rough*rough,.012); c+=uRmC*l.w*exp((a-1.)/s*.7)*.10/(s*4.+.06); }
+  vec3 zc=r.z>0.?L*vec3(.85)*.22:L*uRmF*.30+uRmD*uRmF*.05; float nz=normalize(r).z; c=mix(t==t3.z?zc:c,mix(c,zc,nz*nz),smoothstep(.12,.5,rough)); // the rougher, the less of an edge between wall and ceiling
+  for(int i=0;i<6;i++){ vec4 l=uRmL[i]; if(l.w<=0.) continue; vec3 d=normalize(l.xyz-q); float a=max(dot(d,normalize(r)),0.), s=max(rough*rough,.012); c+=uRmC*l.w*exp((a-1.)/s*.7)*.10/(s*4.+.06); }
   float wx=smoothstep(uRmW.x-b,uRmW.x+b,h.x)*smoothstep(uRmW.y+b,uRmW.y-b,h.x)*smoothstep(uRmW.z-b,uRmW.z+b,h.z)*smoothstep(uRmW.w+b,uRmW.w-b,h.z); if(r.y<0.&&t==t3.y) c=mix(c,envL0(w,R,rough),wx); return c; }
 vec3 envL(vec3 p, vec3 R, float rough){ float k=rmK(p); if(k<=0.) return envL0(p,R,rough); vec3 c=rmEnv(p,R,rough); return k<1.?mix(envL0(p,R,rough),c,k):c; }
 vec3 lampE(vec3 w, vec3 n){ float k=rmK(w); return k>=1.?vec3(0.):lampE0(w,n)*(1.-k); }
