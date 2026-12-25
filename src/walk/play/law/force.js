@@ -16,7 +16,7 @@ export function createForce(G) {
 
   // ---------------------------------------------------------------- officers on foot
   function addCop(x, y, h, o = {}) {
-    if (cops.length >= MAXC) return null; const p = play.cast.add({ x, y, z: o.z ?? streets.height(x, y), heading: h, look: onDuty('police', o.female ?? rnd() < 0.3), seed: rnd(), name: `Officer ${pick(OFFICERS, rnd)}`, move: 'stand', street: o.street ?? true, under: !!o.under }); p.duty = 'police';
+    if (cops.length >= MAXC) return null; const p = play.cast.add({ x, y, z: o.z ?? streets.height(x, y), heading: h, look: onDuty('police', o.female ?? rnd() < 0.3), seed: rnd(), name: `Officer ${pick(OFFICERS, rnd)}`, move: 'stand', street: o.street ?? true, under: !!o.under }); p.duty = 'police'; p.police = true;
     const c = { p, role: 'beat', unit: null, state: 'idle', t: 0, d: hypot(me.x - x, me.y - y), sees: false, eye: rnd() * 0.2, reel: 0, wait: 2 + rnd() * 6, lead: null, door: { x, y }, ...o }; cops.push(c); return c;
   }
   const looks = (x, y, h, reach, wide) => { const dx = me.x - x, dy = me.y - y, d = hypot(dx, dy); if (d > reach || (d > 5.5 && abs(wrap(atan2(dy, dx) - h)) > wide)) return false; return streets.clear(x, y, me.x, me.y) > 0.55; };

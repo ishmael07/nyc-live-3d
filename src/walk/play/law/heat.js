@@ -11,6 +11,7 @@ export const CRIMES = {
   speed: { w: 1, cop: true, minor: true, fine: 9000, name: 'speeding' },
   red: { w: 1, cop: true, minor: true, fine: 13800, name: 'running a red light' },
   fare: { w: 1, cop: true, minor: true, fine: 10000, name: 'fare evasion' },
+  cab: { w: 1, call: 0.6, minor: true, fine: 12500, name: 'skipping out on a cab fare' },
   police: { w: 1.3, min: 2, cop: true, fine: 30000, name: 'laying hands on an officer' },
   ram: { w: 0.8, min: 2, cop: true, fine: 25000, name: 'ramming a police car' },
   flee: { w: 1, min: 2, cop: true, fine: 12000, name: 'running from the police' },

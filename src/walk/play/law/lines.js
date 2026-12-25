@@ -18,6 +18,7 @@ export const LINES = {
 export const WHY = {
   speed: ['You know how fast that was? I had to hold on to my coffee.', 'Twenty-five. That is the limit. Two, five. You did more like both of them together.', 'Where is the fire? I would know, they are two blocks over.'],
   red: ['That light was red. They have been red like that since 1920.', 'Red means stop. It is not a suggestion with a color.'],
+  cab: ['You owe a man for a ride. He told me about it for four minutes.', 'A cab is not a bus with feelings. You pay for it.'],
   fare: ['Nice jump. That is a hundred dollars.', 'The turnstile is not a hurdle. This is not the Olympics.'],
   shove: ['People are complaining. You keep running into them. On purpose.', 'It is a sidewalk, not a football field.'],
   fight: ['Everybody has a bad day. You are not supposed to hand it out.', 'Hands to yourself. Did nobody tell you?'],

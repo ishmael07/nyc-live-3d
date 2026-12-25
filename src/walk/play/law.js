@@ -24,7 +24,7 @@ export function createLaw(play, rnd = Math.random) {
   const { me, walk, ui, store, low, cast } = play, { streets, traffic } = walk; if (!streets || !traffic) return { level: 0, crime() { return null; }, calm() {} };
   let night = 0, now = 0, t = 0, grip = 0, held = 0, doorT = 0, freeT = 0, talking = false, talkT = 0, excused = false, seq = null, shown = '', starKey = '', shoves = 0, shoveT = -99, starT = 0, quiet = false, under = null, orderT = 0, line = null, camT = -99, fastT = 0, paidT = -99, tookT = 0, warned = false; const done = {}, calls = new Map(), tickets = new Map(), marks = {}, sirens = [], blinkers = [], W = [];
   const say = (who, text, at) => ui.say(who, text, 0, at), P = (c) => c?.p || c, inside = () => !!walk.ins?.state || !!play.world || !!play.rooms?.room, vkey = () => { const V = play.vehicle; if (!V) return null; const c = play.drive?.car; return c ? `${c.t}/${c.no}` : V.kind || 'car'; };
-  const look = { car: null, worn: null }, looks = () => { look.car = vkey(); look.worn = store.data?.worn ?? null; return look; };
+  const look = { car: null, worn: null }, seenIn = {}, looks = () => { look.car = vkey(); const w = store.data?.worn; if (!w || typeof w !== 'object') look.worn = w || null; else if (w.coat !== seenIn.coat || w.hat !== seenIn.hat || w.eyes !== seenIn.eyes || look.worn == null) { seenIn.coat = w.coat; seenIn.hat = w.hat; seenIn.eyes = w.eyes; look.worn = `${w.coat || ''}|${w.hat || ''}|${w.eyes || ''}`; } return look; }; // the same coat, hat and glasses are the same person
   const heat = createHeat({ rnd, tell }), roads = createRoads({ streets, traffic, rnd, now: () => now }), G = { play, streets, traffic, roads, heat, me, low, rnd, night: () => night, hidden: inside, look: looks, talk, over: () => !!seq, pilot, eye };
   /** Who holds the wheel: in a chase the physics of the driving part, if it is there (such a car can miss a bend like you), else and for everything that needs an exact place our own way of following the road. */
   function pilot(car, plan) {
@@ -51,7 +51,7 @@ export function createLaw(play, rnd = Math.random) {
   }
   /** Something against the law has happened. at: { x, y, who: whom it hurt, speed: how hard }. Gives back 'seen' (by an officer), 'call' (somebody is on the phone) or null. */
   function crime(kind, at = me) {
-    const C = CRIMES[kind]; if (!C || seq || t - (done[kind] ?? -9) < 0.4) return null; const who = at.who || null, x = at.x ?? me.x, y = at.y ?? me.y; done[kind] = t; if ((kind === 'shove' || kind === 'fight') && (who?.duty === 'police' || who?.police)) { done.police = t; kind = 'police'; }
+    const C = CRIMES[kind]; if (!C || seq || t - (done[kind] ?? -9) < 0.4) return null; const who = at.who || null, x = at.x ?? me.x, y = at.y ?? me.y; done[kind] = t; if (kind === 'fare' && who) kind = 'cab'; if ((kind === 'shove' || kind === 'fight' || kind === 'hit') && (who?.duty === 'police' || who?.police)) { done.police = t; kind = 'police'; }
     if (kind === 'crash' && at.speed != null && at.speed < 6) return null; if (kind === 'hit' && at.speed != null && at.speed < 2) return null; if (kind === 'shove') { if (t - shoveT > 40) shoves = 0; shoveT = t; if (++shoves < 2) return null; } // everybody bumps into somebody once
     const c = who?.duty === 'police' ? who : watched(x, y), L = looks(); return heat.crime(kind, { x, y, car: L.car, worn: L.worn }, { people: CRIMES[kind].cop ? [] : witnesses(x, y, who), cop: !!c });
   }
@@ -149,7 +149,7 @@ export function createLaw(play, rnd = Math.random) {
   const law = {
     /** 0..5: how much they want you. */ get level() { return heat.level; }, get state() { return heat.state; }, get heat() { return heat; }, /** Have they somebody in sight? */ get seen() { return force.seen; },
     crime, /** Everything is forgotten. */ calm() { peace(); }, /** Somebody lies on the ground and needs help. */ ambulance: (who, at) => help.ambulance(who, at || who), leap,
-    /** The helicopter, while it is there: { x, y, z }. */ get heli() { return lights.heli.on > 0 ? lights.heli : null; }, sirens, /** They have you (or you have given up). */ bust: (o) => finish('busted', o), get over() { return !!seq; }, /** 0..1: how firmly they hold you. */ get grip() { return grip; }, force, roads, help, lights,
+    /** The helicopter, while it is there: { x, y, z }. */ get heli() { return lights.heli.on > 0 ? lights.heli : null; }, sirens, /** They have you (or you have given up). */ bust: (o) => finish('busted', o), get over() { return !!seq; }, /** What they would describe you by: { car, worn }. */ look: looks, /** 0..1: how firmly they hold you. */ get grip() { return grip; }, force, roads, help, lights,
     update(dt, in_, ctx) { try { update(dt, in_, ctx); trouble = 0; } catch (e) { if (!trouble++) console.error('law', e); if (trouble === 40) law.reset(); } },
     /** While they have you, your feet do little; while it is over, nothing. */
     move(inp, dt, jump) { if (seq) { inp.x = inp.y = 0; return true; } if (grip > 0 && held) { if (jump) { grip = max(0, grip - PULL); if (grip <= 0) loose(); } inp.x *= 0.3; inp.y *= 0.3; inp.run = false; } return false; },
