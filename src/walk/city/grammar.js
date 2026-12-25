@@ -143,7 +143,7 @@ export function layout(b) {
   }
   /** Lobby of an office tower: glass from x0 to x1, a swing door in the middle, revolving doors two panes beside it, the number of the house over it. */
   function lobby(x0, x1) {
-    const w = x1 - x0, m = max(1, round(w / (x0 ? 2.4 : 3))), q = w / m, h = min(g - 0.5, 5.4), mid = m >> 1, X = x0 + mid * q + q / 2, dw = roomBits(ROOM.lobby) + FLAG.width * min(WIDE, round(w * 10)) + FLAG.lit, dx = doorBits(b.main ? X - x0 : null, w), id = R(), e = x0 ? 0 : 0.15, roofed = own.canopy && !(b.kerb && b.kerb < 3.2); out.holes.push([x0 + e, 0, x1 - e, h]);
+    const w = x1 - x0, m = max(1, round(w / (x0 ? 2.4 : 3))), q = w / m, h = min(g - 0.5, 5.1) /* the room one enters has its ceiling at 5.2 */, mid = m >> 1, X = x0 + mid * q + q / 2, dw = roomBits(ROOM.lobby) + FLAG.width * min(WIDE, round(w * 10)) + FLAG.lit, dx = doorBits(b.main ? X - x0 : null, w), id = R(), e = x0 ? 0 : 0.15, roofed = own.canopy && !(b.kerb && b.kerb < 3.2); out.holes.push([x0 + e, 0, x1 - e, h]);
     for (let i = 0; i < m; i++) put(!b.main ? 'shopGlass' : i === mid ? 'shopDoor' : q > 2.2 && (i === mid + 2 || m > 4 && i === mid - 2) ? 'doorTurn' : 'shopGlass', x0 + i * q + q / 2, 0, 0, q, h, i * q + q / 2, 'sash', dw + 1 + (dx || (i === mid && b.main ? HERE : 0)), id);
     for (let i = m > 1 ? 1 : 0.5; i < m; i += 2) out.lights.push([x0 + i * q, 3, 0.6]); if (!b.main) return; if (roofed) put('marquee', X, 3.1, 0, q * 1.15, 0.35, 2.2, 'sash'); if (x0) put('portal', (x0 + x1) / 2, 0, 0, w - 0.02, h, 0.24, 'trim'); out.doorAt = { x: X, y: 0, w: q, h, surround: 0, big: roofed ? [3.125, 2.2, 0.3] : [2.5, -0.75, 0.48] };
   }
