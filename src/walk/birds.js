@@ -33,6 +33,7 @@ export function haunts(c, kerb) {
   const out = [], P = c.props, g = [0, 0], add = (x, y, r, n, R) => { if (kerb(x, y, g) > 0.9) out.push([x, y, 3 + Math.floor(r * n), R]); };
   for (const t of c.carts || []) { const q = hash(t[0], t[1], 31); if (q < 0.85) add(t[0] - Math.cos(t[3]) * 1.9 - Math.sin(t[3]) * 1.6, t[1] - Math.sin(t[3]) * 1.9 + Math.cos(t[3]) * 1.6, q, 9, 1.7); }
   for (const [k, p, n, d] of [['benches', 0.4, 12, 1.8], ['bins', 0.3, 6, 1.0], ['bags', 0.25, 6, 1.1], ['shelters', 0.3, 5, 1.6]]) { const A = P[k] || []; for (let i = 0; i < A.length; i += 4) { const q = hash(A[i], A[i + 1], 32); if (q < p) add(A[i] + Math.cos(A[i + 2]) * d, A[i + 1] + Math.sin(A[i + 2]) * d, (q / p) % 1, n, 1.5); } }
+  const F = c.piers || []; for (let i = 0; i < F.length; i += 3) { const q = hash(F[i], F[i + 1], 33); if (q < 0.3) { const a = q * 60; add(F[i] + Math.cos(a) * 1.7, F[i + 1] + Math.sin(a) * 1.7, q / 0.3, 9, 1.5); } } /* they sleep on the girders of the raised highways and walk about at the foot of the piers */
   return out.slice(0, 5);
 }
 export function createBirds({ streets, me, people, traffic, quality, env, hours }) {
