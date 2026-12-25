@@ -139,8 +139,8 @@ def print_(c, img=None, rough=.45, gloss=0, fade=0, dirt=.3, foot=0, size=None, 
 _a = {}
 def art(img, W, H):
     k = (img if isinstance(img, str) else id(img), W, H)
-    if k not in _a: a = img(W, H) if callable(img) else img; a = np.asarray(a.convert('RGBA') if isinstance(a, Image.Image) else a, np.float32); _a[k] = a / 255 if a.max() > 1.01 else a
-    return _a[k]
+    if k not in _a: a = img(W, H) if callable(img) else img; a = np.asarray(a.convert('RGBA') if isinstance(a, Image.Image) else a, np.float32); _a[k] = (a / 255 if a.max() > 1.01 else a, img)  # the function is kept too, or its id would be given to another one
+    return _a[k][0]
 def sample(a, x, y):
     h, w = a.shape[:2]; x, y = np.clip(x - .5, 0, w - 1.001), np.clip(y - .5, 0, h - 1.001); i, j = x.astype(int), y.astype(int); f, g = (x - i)[:, None], (y - j)[:, None]; i1, j1 = np.minimum(i + 1, w - 1), np.minimum(j + 1, h - 1); return (a[j, i] * (1 - f) + a[j, i1] * f) * (1 - g) + (a[j1, i] * (1 - f) + a[j1, i1] * f) * g
 def scratch(c, n, seed=0, len_=.25, wide=.0012):

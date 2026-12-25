@@ -4,7 +4,7 @@ A thing: name x y heading [size, tint #rrggbb, seed, wear 0..1, dust 0..1, z].""
 import argparse, math, os, sys
 import numpy as np
 from PIL import Image
-import ray, bake, paint, street  # noqa: F401 (street fills the list of things)
+import ray, bake, paint, street, kerb, stand, wheels, works, trade  # noqa: F401 (the last ones fill the list of things)
 from shape import move
 def grunge(n=512, seed=3):
     """The small picture that repeats over everything and makes copies differ: blotches, specks, fine grain, streaks; each spread evenly over 0..1."""

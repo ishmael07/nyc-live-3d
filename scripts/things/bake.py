@@ -1,7 +1,7 @@
 """From shapes to one picture: every patch is lit (how open, how sharp its edges), painted, turned into colour + normal/roughness/metal, and laid into the atlas."""
 import hashlib, inspect, math, os, pickle, sys, time
 import numpy as np
-from scipy.ndimage import distance_transform_edt, zoom
+from scipy.ndimage import distance_transform_edt, uniform_filter, zoom
 import ray, paint
 from shape import Thing, unit
 PAD = 4; PAGE = (4096, 2048); THINGS = {}; BAND = 120000
@@ -25,8 +25,8 @@ def lay(c, tree, decals, ground):
     if c.fine:
         fu, fP, fN = (np.concatenate([f[i] for f in c.fine]) for i in range(3)); Q, m2 = ray.raster(fu.astype(np.float32) * k + PAD, np.concatenate([fP, fN], -1), w, h)
         if not m2.all(): iy, ix = distance_transform_edt(~m2, return_distances=False, return_indices=True); Q = Q[iy, ix]
-        T = unit(O[..., 6:9] - N0 * (O[..., 6:9] * N0).sum(-1, keepdims=True)); B = unit(O[..., 9:12] - N0 * (O[..., 9:12] * N0).sum(-1, keepdims=True)); Nf = unit(Q[..., 3:6]); fine = np.stack([(Nf * T).sum(-1), (Nf * B).sum(-1), np.maximum(.15, (Nf * N0).sum(-1))], -1).astype(np.float32); P, N = Q[..., :3], Nf
-    else: P, N = O[..., :3], N0
+        T = unit(O[..., 6:9] - N0 * (O[..., 6:9] * N0).sum(-1, keepdims=True)); B = unit(O[..., 9:12] - N0 * (O[..., 9:12] * N0).sum(-1, keepdims=True)); Nf = unit(Q[..., 3:6]); dn = (Nf * N0).sum(-1); g = paint.step(.05, .45, dn); fine = np.stack([(Nf * T).sum(-1) * g, (Nf * B).sum(-1) * g, np.maximum(.15, dn) * g + 1 - g], -1).astype(np.float32); fine = np.stack([uniform_filter(fine[..., i], 3, mode='nearest') for i in range(3)], -1)  # where a fold hides behind another one the plain surface is kept
+    P, N = O[..., :3], N0
     # light that reaches it and corners that stick out, on every third texel
     q = 3 if W * H > 3000 else 1; Pq, Nq = P[::q, ::q].reshape(-1, 3), N[::q, ::q].reshape(-1, 3); shp = P[::q, ::q].shape[:2]; big = lambda a: np.clip(a if q == 1 else zoom(a, (h / shp[0], w / shp[1]), order=1, grid_mode=True, mode='nearest')[:h, :w], 0, 1)
     ao = big(tree.open(Pq, Nq, 28, c.args.get('reach', .35), .0015, 1, 0 if ground else None).reshape(shp)); eg = c.args.get('edge', .010)
@@ -52,7 +52,6 @@ def lay(c, tree, decals, ground):
     if c.mat == 'shade': cav[:] = 1
     return b(np.concatenate([paint.srgb(np.clip(col * cav, 0, 1)), a4[..., None]], -1)), b(np.stack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.clip(rough, .03, 1), mo], -1))
 def blur(a, r):
-    from scipy.ndimage import uniform_filter
     return uniform_filter(uniform_filter(a, 2 * r + 1, mode='nearest'), 2 * r + 1, mode='nearest')
 
 def bake(name, force=False, quiet=False):
@@ -61,7 +60,7 @@ def bake(name, force=False, quiet=False):
     if not force and os.path.exists(f):
         d = pickle.load(open(f, 'rb'))
         if d['tag'] == tag: return d
-    t0 = time.time(); charts, L = build(name); g = L.get(-1) or L[0]; solid = [F for F, (l, _) in zip(L[0].F, L[0].layers) if l == 'solid']; P = np.concatenate(L[0].P) if L[0].P else np.zeros((3, 3)); tree = ray.Tree(P, np.concatenate(solid) if solid else np.zeros((0, 3), int)); tiles = {}
+    t0 = time.time(); paint._a.clear(); charts, L = build(name); g = L.get(-1) or L[0]; solid = [F for F, (l, _) in zip(L[0].F, L[0].layers) if l == 'solid']; P = np.concatenate(L[0].P) if L[0].P else np.zeros((3, 3)); tree = ray.Tree(P, np.concatenate(solid) if solid else np.zeros((0, 3), int)); tiles = {}
     for k, c in charts.items():
         if c.uv: tiles[k] = lay(c, tree, L[0].decals, fn.ground)
         elif c.fine: raise SystemExit(f'{k} has a fine shape only')

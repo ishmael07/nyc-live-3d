@@ -25,8 +25,8 @@ export class Pool {
   }
   /** Only what may change in every frame: colour and light. */
   tone(i, r, g, b, glow) { const X = this.more.image.data, e = i * 8; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 6] = glow; this.more.needsUpdate = true; }
-  add(kind, copies) {
-    const ids = copies.map((c) => this.put(this.slot(), c.kind || kind, c)); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, r = 0, far = 0, cast = 0; for (const i of ids) { const k = this.kind[i], A = this.at, q = i * 4; x0 = min(x0, A[q]); x1 = max(x1, A[q]); y0 = min(y0, A[q + 1]); y1 = max(y1, A[q + 1]); z0 = min(z0, A[q + 2]); z1 = max(z1, A[q + 2]); r = max(r, A[q + 3]); far = max(far, k?.far[2] || 0); cast |= k?.cast || 0; }
+  add(kind, copies, reach = 0) {
+    const ids = copies.map((c) => this.put(this.slot(), c.kind || kind, c)); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, r = 0, far = reach, cast = 0; for (const i of ids) { const k = this.kind[i], A = this.at, q = i * 4; x0 = min(x0, A[q]); x1 = max(x1, A[q]); y0 = min(y0, A[q + 1]); y1 = max(y1, A[q + 1]); z0 = min(z0, A[q + 2]); z1 = max(z1, A[q + 2]); r = max(r, A[q + 3]); far = max(far, k?.far[2] || 0); cast |= k?.cast || 0; }
     const b = { ids, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, r: hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + r, far, cast }; this.blocks.add(b); return b;
   }
   drop(b) { if (!this.blocks.delete(b)) return; for (const i of b.ids) { this.kind[i] = null; this.free.push(i); } this.v++; }
@@ -55,7 +55,7 @@ export function look(pool, list, e, eye, { scale = 1, from = 0, bits = 0, fade =
     if (bits && !(b.cast & bits)) continue; const bd = hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) - b.r; if (bd > b.far * scale * (1 + BAND)) continue; const all = b.r > 2 && !out(b.x, b.y, b.z, -b.r); if (!all && out(b.x, b.y, b.z, b.r + sure)) continue;
     for (const i of b.ids) {
       const k = pool.kind[i]; if (!k || (bits && !(k.cast & bits)) || (!bits && pool.hid[i])) continue; const q = i * 4, x = A[q], y = A[q + 1], z = A[q + 2]; if (!all && out(x, y, z, A[q + 3] + sure)) continue; const d = hypot(x - eye.x, y - eye.y, z - eye.z), F = k.far;
-      if (scale !== 1) d < 0 || (LV.F = LV.F || [0, 0, 0], LV.F[0] = F[0] * scale, LV.F[1] = F[1] * scale, LV.F[2] = F[2] * scale); levelsAt(d, scale !== 1 ? LV.F : F, max(from, k.from), LV); if (!LV.length) continue; copies++;
+      levelsAt(d / scale, F, max(from, k.from), LV); if (!LV.length) continue; copies++;
       for (let j = 0; j < LV.length; j += 3) { const part = k.lv[LV[j]]; if (!part) continue; const t = fade ? LV[j + 1] : 1, m = t >= 1 && !LV[j + 2] ? 0 : min(62, max(0, Math.floor(t * 63))); if (!fade && LV.length > 3 && (LV[4] > 0.5 ? j === 0 : j > 0)) continue; const u = min(BUCKETS - 1, d / 3 | 0); code[n] = (i + (m || (fade && LV.length > 3) ? (m + 1) * 2 ** FADE : 0) + (LV[j + 2] && fade ? 2 ** 30 : 0)) >>> 0; piece[n] = part; place[n] = u; head[u + 1]++; most = max(most, u); tris += part.tris; n++; }
     }
   }

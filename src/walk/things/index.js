@@ -48,7 +48,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   }
   const main = (camera) => camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1;
   function start(model, files) {
-    K = kinds(model, 1); meshes = model.lods.map((g, y) => {
+    K = kinds(model, low ? 0.5 : 1); meshes = model.lods.map((g, y) => {
       const m = new Batch(g, thingMaterial(y, files, pool, !low), pool, y, ORDER[y]); m.name = `things ${LAYERS[y]}`; m.onBeforeRender = (r, s, camera) => m.show(main(camera) ? forEye(camera) : forOther(camera));
       if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } group.add(m); return m;
     }); for (const s of sorts) for (const k of s.rows.keys()) s.dirty.add(k); state = 'here';
@@ -59,6 +59,8 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     pool, sorts, ready, get state() { return state; }, get meshes() { return meshes; }, get list() { return eyeList; }, get share() { return share; }, kindOf,
     /** o: lean, turn (radians), size, shift, tone, wear: how much copies differ; of: shapes to choose from. */
     sort(name, o = {}) { const s = new Sort(name, o); sorts.push(s); return s; },
+    /** Copies that change from one moment to the next, the lamps of the signals for one: set(list) puts them all, at(i, copy) puts one anew. A copy without a kind is not drawn. */
+    live(reach = 420) { let block = null; const make = (c) => ({ ...c, kind: kindOf(c.kind) }); return { set(list) { if (block) pool.drop(block); block = K && list.length ? pool.add(null, list.map(make), reach) : null; }, at(i, c) { if (block) pool.put(block.ids[i], kindOf(c.kind), c); } }; },
     set hide(f) { hide = f; },
     /** Once per frame, before drawing. → something came or went */
     update(x, y) {
