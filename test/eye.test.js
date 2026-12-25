@@ -15,7 +15,7 @@ const inBox = (b, x, y, e = 0) => { const c = cos(b.h), s = sin(b.h), X = x - b.
 function film(pose, T, seconds, look = () => {}) {
   const E = createEye(), r = { step: 0, forced: 0, inWall: 0, inCar: 0, post: 9, touch: 0, dist: [], frames: 0, worst: null }; let last = null;
   for (let t = 0; t < seconds; t += DT) {
-    T.step(DT); const [x, y, yaw, pitch] = pose(t), z = T.world.height(x, y), e = E.update(DT, T.world, { x, y, z, h: 1.55, lagX: 0, lagY: 0, yaw, pitch, D: 3.75 }); r.frames++; r.dist.push(e.dist);
+    T.step(DT); const [x, y, yaw, pitch] = pose(t), z = T.world.height(x, y), e = E.update(DT, T.world, { x, y, z, h: 1.55, lagX: 0, lagY: 0, yaw, pitch, D: +(process.env.D || 4.15) }); r.frames++; r.dist.push(e.dist);
     const d = last ? hypot(e.x - last[0], e.y - last[1], e.z - last[2]) : 0, hard = T.world.clear(x, y, e.x - (e.x - x) * 0, e.y) < 1 || e.dist < (last?.[3] ?? 9) - 0.2; if (d > 0.35 && !hard) { if (d > r.step) r.worst = [t, x, y, yaw, d]; r.step = max(r.step, d); } if (d > 0.35 && hard) r.forced++; last = [e.x, e.y, e.z, e.dist];
     if (T.world.clear(x, y, e.x, e.y) < 1) r.inWall++; for (const b of [...T.boxes, T.bus, T.cab]) if (e.z < b.top + 0.05 && inBox(b, e.x, e.y)) r.inCar++; let near = 9; for (let k = 0; k < T.posts.length; k += 4) near = min(near, hypot(T.posts[k] - e.x, T.posts[k + 1] - e.y) - T.posts[k + 2]); r.post = min(r.post, near); if (near < 0.05) r.touch++; look(e, t, x, y);
   } return r;
