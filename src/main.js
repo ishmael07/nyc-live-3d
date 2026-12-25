@@ -43,7 +43,7 @@ let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent =
 
 async function boot() {
   let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
-  const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.kind } : null) });
+  const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.choice } : null) });
   addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
   const lighting = { get mode() { return daytime.light; }, set mode(v) { daytime.light = v; } }; { const v = stay.kept?.light || params.get('light'); if (v) lighting.mode = v; } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
   let real = null; // the photographed city, while it is switched on
