@@ -7,11 +7,12 @@ import { KIND, KID, SLOT, Geo, compile } from '../src/walk/city/parts.js';
 import { DIM, TYPES, TRADES, layout, frontsOf } from '../src/walk/city/grammar.js';
 import { taste, stoopOf, doorway, fittings, services, driveIn } from '../src/walk/city/front/doors.js';
 import { ROOMS, ROOM, LAYERS, FILES, FIRST, FLIP, TABLE, BILLS, OPEN, WIDE, doorBits, roomBits, doorAt, roomAt } from '../src/walk/city/front/rooms.js';
+import FIRE from '../src/walk/city/front/firehouses.json' with { type: 'json' };
 import { LOOK, KINDS } from '../src/walk/city/trades.js';
 import { lineOf, tongueAt, areaAt, TUBES, GONE } from '../src/walk/city/front/words.js';
 const { join } = await import('../src/walk/city/front/glass.js');
 
-const NEW = 'tread pale tube cast newel post1 grate doorLeaf doorLeaf2 doorSteel doorSteel2 doorPlank doorIron doorTurn bells eye alarm meter ebox vent tap bollard hedge canopy door1 door2'.split(' ');
+const NEW = 'tread pale tube cast newel post1 grate doorLeaf doorLeaf2 doorSteel doorSteel2 doorPlank doorIron doorTurn gateFire bells eye alarm meter ebox vent tap bollard hedge canopy door1 door2'.split(' ');
 const list = () => { const parts = []; return [parts, (p, x, y, z, w, h, d, c, f = 0, s = 0) => parts.push({ p, x, y, z, w, h, d, c, f, s })]; };
 const wall = (type, o = {}) => ({ type, L: 7.6, H: 16, floors: 4, t: DIM[type].t, g: DIM[type].g, up: 0, z0: 0, seed: 4000001, own: 0, main: true, front: 'street', kerb: 5, row: 0, ...o });
 
@@ -36,6 +37,10 @@ test('lofts and offices have a way up between their shops, and the great ones a 
 });
 test('revolving doors stand beside the swing door of an office lobby, not in it', () => {
   const o = layout(wall('INT', { L: 45, H: 120, floors: 30 })), at = (n) => o.parts.filter((p) => p.p === n), [d] = at('shopDoor'); assert.equal(at('shopDoor').length, 1); assert.equal(at('doorTurn').length, 2); for (const r of at('doorTurn')) assert.ok(Math.abs(r.x - d.x) > d.w * 1.6, 'the lobby one can enter takes the panes beside its door'); assert.equal(layout(wall('GLS', { L: 9, H: 60, floors: 18 })).parts.filter((p) => p.p === 'doorTurn').length, 0);
+});
+test('fire houses are where the city says, with red doors under the names of their companies', () => {
+  const bins = Object.keys(FIRE); assert.ok(bins.length > 200 && bins.every((b) => /^[1-5]\d{6}$/.test(b))); assert.equal(FIRE[1000867], 'Engine 4  Ladder 15'); assert.ok(Object.values(FIRE).every((t) => /^((Engine|Ladder|Squad|Rescue) \d+( {2}|$))*$/.test(t)));
+  for (const [L, n] of [[5.2, 1], [7.6, 1], [12.4, 2], [20, 3]]) for (const doorEnd of [false, true]) { const o = layout(wall('NGQ', { L, H: 13, floors: 3, g: 4.8, engine: 'Engine 4  Ladder 15', noShop: true, doorEnd })), G = o.parts.filter((p) => p.p === 'gateFire'), D = o.parts.filter((p) => /^door[12]$/.test(p.p)); assert.equal(G.length, n, `${L} m`); assert.equal(D.length, L > 6.2 ? 1 : 0); const all = [...G, ...D].sort((a, b) => a.x - b.x); all.forEach((p, i) => { assert.ok(p.x - p.w / 2 > 0.1 && p.x + p.w / 2 < L - 0.1, 'beside the house'); if (i) assert.ok(all[i - 1].x + all[i - 1].w / 2 < p.x - p.w / 2 - 0.2, 'two doors in one place'); }); assert.ok(G.every((p) => p.h > 3.5 && p.h < 4.8)); assert.equal(o.shops.length, 0); assert.equal(o.marks.length, 1); assert.ok(o.marks[0].y > G[0].h && o.marks[0].y < 4.8 && o.marks[0].w < L); }
 });
 test('a garage has posts at its gate, a shop its alarm and camera above the sign', () => {
   const [a, put] = list(); driveIn(put, 5, 3, 3.3, 0.3, () => 0.1); assert.deepEqual(a.filter((p) => p.p === 'bollard').map((p) => +p.x.toFixed(2)), [3.37, 6.63]); assert.ok(a.some((p) => p.p === 'goose') && a.some((p) => p.p === 'ebox'));
