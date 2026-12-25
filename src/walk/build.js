@@ -1,5 +1,6 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
+import { judge } from './facts.js';
 import { SIZE, CH, CS, N } from './tile.js';
 import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
@@ -153,7 +154,7 @@ export function junctions(t, streets, at = null, sv = null) {
     for (const o of n.out) { const d = Math.abs(turn((o.th - n.axis) * 2)) / 2; o.group = d > 0.6 ? 1 : 0; }
     const cross = n.ways > 2 && n.out.some((o) => o.group) && n.out.some((o) => !o.group);
     n.cross = cross; const names = new Set(n.out.map((o) => o.e.name).filter(Boolean)); n.signal = cross && names.size > 1 && (n.out.some((o) => o.e.rank >= 2) || inManhattan(t.x0 + n.x, t.y0 + n.y)) && big.e.rank < 5;
-    if (evidence && cross) { let lit = 0, stop = 0; const R = 9 + Math.max(...n.out.map((o) => o.e.w)) * 0.75; for (const p of evidence) if (Math.abs(p[0] - n.x) < R && Math.abs(p[1] - n.y) < R) { if (p[2]) lit++; if (p[3]) stop++; } if (lit || stop || evidence.length > 8) n.signal = lit > 0 && names.size > 1; n.stops = stop > 0; } // lights hang where the city hangs signs on them
+    if (evidence && cross) { let lit = 0, stop = 0; const R = 9 + Math.max(...n.out.map((o) => o.e.w)) * 0.75; for (const p of evidence) if (Math.abs(p[0] - n.x) < R && Math.abs(p[1] - n.y) < R) { if (p[2]) lit++; if (p[3]) stop++; } if (lit || stop || evidence.length > 8) n.signal = lit > 0 && names.size > 1; n.stops = stop > 0; } judge(t, n); // lights hang where the city hangs signs on them, and where its lists say so
     for (const o of n.out) { let s = 0; if (n.ways > 2) for (const q of n.out) { const f = Math.abs(turn(q.th - o.th)); if (q === o || f < 0.4 || f > 2.75) continue; s = Math.max(s, (q.e.w / 2 + (o.e.w / 2) * Math.abs(Math.cos(f))) / Math.sin(f)); } o.set = Math.min(s, 28); }
   }
   return { nodes: [...nodes.values()], edges };
@@ -253,7 +254,7 @@ export function dress(t, F, solid) {
       else if (q.kind === 'gap') line(q.o, A, B, q.w, PAINT.hatch);
     }
     for (let k = 0; k + 1 < Q.length; k++) { const a = Q[k], b = Q[k + 1], o = a.b, pair = a.kind + '-' + b.kind; if (a.dir !== b.dir && a.kind !== 'gap' && b.kind !== 'gap') { if (!quiet) { line(o + 0.1, A, B, 0.1, PAINT.yellow); line(o - 0.1, A, B, 0.1, PAINT.yellow); } } else if (pair === 'lane-lane') dash(o); else if (pair.includes('bike') || pair.includes('bus') || pair.includes('gap')) line(o, A, B, pair.includes('bus') ? 0.2 : 0.11, PAINT.white); else if (pair.includes('park') && (e.rank >= 2 || e.info?.lanes > 1)) line(o, A + 3, B - 3, 0.1, PAINT.white); }
-    const drive = Q.filter((q) => q.kind === 'lane' || q.kind === 'bus' || q.kind === 'bike'), bar = (dir, s, n) => { const D = drive.filter((q) => q.dir === dir); if (!D.length || !n.cross || (!n.signal && !n.stops && sv)) return; const a = D[0].a, b = D[D.length - 1].b; along(e, s, q3); const o = (a + b) / 2; const nb = Math.max(1, Math.round(Math.abs(a - b) / 3.2)), wide = hash(seed, 91) < 0.3 ? 0.6 : 0.31; for (let i = 0; i < nb; i++) { const v = b + 0.17 + ((Math.abs(a - b) - 0.34) * (i + 0.5)) / nb; mark(q3[0] - Math.sin(q3[2]) * v, q3[1] + Math.cos(q3[2]) * v, Math.cos(q3[2]), Math.sin(q3[2]), wide, (Math.abs(a - b) - 0.34) / nb + 0.01, PAINT.white, soft + 0.12 * hash(seed, i, 92)); } if (n.signal && dir > 0 ? e.rank >= 2 : e.rank >= 2) { const M = D.filter((q) => q.kind === 'lane'); if (M.length > 2) { glyph(M[0].o, s - 7 * dir, dir, dir > 0 ? GLYPH.left : GLYPH.right, 2.4, 1.1); } } };
+    const drive = Q.filter((q) => q.kind === 'lane' || q.kind === 'bus' || q.kind === 'bike'), bar = (dir, s, n) => { const D = drive.filter((q) => q.dir === dir); if (!D.length || !n.cross || (!n.signal && !(ends[dir > 0 ? 1 : 0]?.halt ?? n.stops) && sv)) return; const a = D[0].a, b = D[D.length - 1].b; along(e, s, q3); const o = (a + b) / 2; const nb = Math.max(1, Math.round(Math.abs(a - b) / 3.2)), wide = hash(seed, 91) < 0.3 ? 0.6 : 0.31; for (let i = 0; i < nb; i++) { const v = b + 0.17 + ((Math.abs(a - b) - 0.34) * (i + 0.5)) / nb; mark(q3[0] - Math.sin(q3[2]) * v, q3[1] + Math.cos(q3[2]) * v, Math.cos(q3[2]), Math.sin(q3[2]), wide, (Math.abs(a - b) - 0.34) / nb + 0.01, PAINT.white, soft + 0.12 * hash(seed, i, 92)); } if (n.signal && dir > 0 ? e.rank >= 2 : e.rank >= 2) { const M = D.filter((q) => q.kind === 'lane'); if (M.length > 2) { glyph(M[0].o, s - 7 * dir, dir, dir > 0 ? GLYPH.left : GLYPH.right, 2.4, 1.1); } } };
     bar(1, stop[1], e.b); if (!e.one) bar(-1, stop[0], e.a);
     if (e.rank > 4) continue;
     // ---- furniture on both kerbs

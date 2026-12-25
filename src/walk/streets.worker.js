@@ -12,6 +12,7 @@ import { railing } from './rail.js';
 import { works, porches } from './ground/pieces.js';
 import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
+import { readFacts, lay } from './facts.js';
 import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, sides, onFlight } from './ground/pits.js';
 
@@ -48,11 +49,11 @@ function forest(t, F, mapped, solid) {
 // The survey of the kerbs makes the street the real one. If it cannot be read, the block is asked for again; only after some tries it is drawn from the plain map, and not kept for long.
 const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`; try { const d = await file('streets.pmtiles').getZxy(Z, tx, ty); tries.delete(k); return d; } catch (e) { const n = (tries.get(k) || 0) + 1; tries.set(k, n); if (n < 4) throw e; setTimeout(() => tiles.delete(k), 60000); return null; } }
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
-  const [d, sd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
-  const F = tileField(t, sv), near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  const [d, sd, fd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty), file('facts.pmtiles').getZxy(Z, tx, ty).catch(() => null)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
+  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv), near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
   const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
-  const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: works(t, F, bins, { low }) };
+  const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };
 });
 
 /** Up to 36 points spread over the inside of an outline. */
@@ -103,14 +104,15 @@ async function chunk(i, j) {
     const holes = holesOf(stairs, ox, oy), [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
     if (over) { over = pierce(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], holes); delete over.ends; if (!over.idx.length) over = null; }
   }
-  const out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, over, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
+  const f = T.facts.get(cy * CH + cx), bumps = shift(f?.bumps || [], 6), facts = f?.rows || [], extra = shift(f?.posts || [], 4); if (f) for (let k = 0; k < facts.length; k += 6) if (!f.done) { facts[k + 1] += T.t.x0; facts[k + 2] += T.t.y0; } if (f) f.done = true; if (f?.walls.length) { const [u, v] = [T.t.x0, T.t.y0]; if (tall < 0) tall = walls.length; for (let k = 0; k < f.walls.length; k += 4) walls.push(f.walls[k] + u, f.walls[k + 1] + v, f.walls[k + 2] + u, f.walls[k + 3] + v); }
+  const out = { bumps, facts, extra, i, j, tile: `${tx}/${ty}`, ox, oy, mesh, over, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
   const tr = [...['pos', 'nor', 'kind', 'loc', 'tag', 'ext', 'idx'].map((k) => mesh[k].buffer), tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (over) tr.push(over.pos.buffer, over.loc.buffer, over.tag.buffer, over.idx.buffer);
   return [out, tr];
 }
 // junctions and lanes of a whole tile, for the traffic
 async function graph(tx, ty) {
-  const { t, F, listed, grown } = await field(tx, ty), nodes = F.net.nodes.map((n) => ({ x: n.x + t.x0, y: n.y + t.y0, signal: n.signal, cross: n.cross, axis: n.axis, own: n.x >= 0 && n.y >= 0 && n.x < SIZE && n.y < SIZE }));
-  const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, bikes: L.bikes, stop: e.stop || [0, e.len], ga: o(e.a, 0).group, gb: o(e.b, 1).group }; });
+  const { t, F, listed, grown } = await field(tx, ty), nodes = F.net.nodes.map((n) => ({ x: n.x + t.x0, y: n.y + t.y0, signal: n.signal, cross: n.cross, axis: n.axis, plan: n.plan, button: n.button, own: n.x >= 0 && n.y >= 0 && n.x < SIZE && n.y < SIZE }));
+  const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, bikes: L.bikes, stop: e.stop || [0, e.len], ga: o(e.a, 0).halt ?? o(e.a, 0).group, gb: o(e.b, 1).halt ?? o(e.b, 1).group }; });
   const trees = Float32Array.from([...listed, ...grown]), at = sampler(F.road); for (let k = 0; k < trees.length; k += 4) if (trees[k + 2] < 40 && at(trees[k] - t.x0, trees[k + 1] - t.y0) < 3.6) trees[k + 2] += 64; // 64: stands at the kerb, where the city prunes the crown (trees.js)
   return { trees, tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
 }
