@@ -79,6 +79,7 @@ def make(name, check=True):
             if g.mat == 'scarf': skip |= beneath(L)
     if shut:                                                                       # wide things under a closed jacket: gone down to its hem (or to the height shut, where legs go on), with all that hangs from the arms
         lead = np.array(p.bones)[p.BI[np.arange(len(p.P)), p.BW.argmax(1)]]; low = min(float(x[1][:, 2].min()) for x in L.parts if x[0] == 'coat'); low = low if shut is True else max(low, shut); arm = np.isin(lead, [f'{a} {b}' for a in 'LR' for b in ('UpperArm', 'Forearm')]); hand = np.char.find(lead, 'Hand') + np.char.find(lead, 'Finger') > -2; body = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']); neck = p.J[p.at['Neck']][2] - .03; z = L.X[:, 2]; skip |= body & (((z > low + .015) & (z < neck) | arm) & ~hand)[p.F].any(1) & ~hand[p.F].any(1)
+        if q['tags'].get('hat') == 'hijab': skip |= ~body & (L.X[p.F].mean(1)[:, 2] < p.J[p.at['Neck']][2] + .008)      # a headscarf ends inside the collar
     if q['tags'].get('hood') == 1:                                                 # long hair ends inside a hood that hangs down, it does not come out under it
         for x in L.parts:
             if x[0] in ('hood', 'coathood'): ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 98) - .03) & (mid[:, 1] > ny - .02)
@@ -115,7 +116,8 @@ look('m-afro-down', 'Male_Adult_18', 'puffer', wear='jeans sneaker short', tags=
 look('m-puffer-olive', 'Male_Adult_01', 'pufferolive', knitcap('#1d1f24', seed=9), wear='jeans sneaker short', legs='Male_Adult_12')
 # ------------------------------------------------------------------ women
 look('f-belted-camel', 'Female_Adult_13', 'belted', wrapped(chunky('#c8bda8'), 'knit', seed=3), carry('#3a2117', 'leather'), mitts('#2a1d15'), wear='jeans boot short')
-look('f-long-black', 'Business_Female_01', 'flong', wrapped(tweedy('#6d1f2c', '#a34152', CHECK2), seed=5), knitcap('#1d1e21', stitch=.0055, brow=.046), mitts('#151413'), wear='slacks dress bob', legs='Business_Female_04', dye=lambda p: dye.wipe(p, 'head', (.130, .655, .222, .822), .05, '#1a130e'))      # her striped hair slide shows under every hat
+# her striped hair slide shows under every hat
+look('f-long-black', 'Business_Female_01', 'flong', wrapped(tweedy('#6d1f2c', '#a34152', CHECK2), seed=5), knitcap('#1d1e21', stitch=.0055, brow=.046), mitts('#151413'), wear='slacks dress bob', legs='Business_Female_04', dye=lambda p: dye.wipe(p, 'head', (.130, .655, .222, .822), .05, '#1a130e'))
 look('f-wrap-grey', 'Business_Female_03', 'fwrap', feltberet('#1a1a1d'), carry('#17161a', 'leather', size=(.155, .055, .125)), mitts('#17161a'), wear='jeans boot bob', legs='Female_Adult_14', dye=lambda p: dye.trousers(p, '#1b1c20'))
 look('f-trench', 'Business_Female_04', 'trench', tucked(tweedy('#8f8674', '#c9bfa8', CHECK3), seed=4), sling('#4a2a1a'), wear='slacks dress bun')
 look('f-puffer-orange', 'Female_Adult_01', 'fpuffer', knitcap('#c9c0b0', pom=('#d8d2c6', '#f2eee6', .040), tall=.022, stitch=.0075), mitts('#c9c0b0', 'knit'), wear='jeans sneaker tail', dye=dye.tail)
@@ -139,7 +141,8 @@ look('w-subway', 'Construction_Male_03', 'parkablack', hivis('#d8571a', '#d2d62e
 # ------------------------------------------------------------------ on duty: play/law/uniform.js asks for the first five by name
 NAVY = lambda p: dye.trousers(p, '#141a27')
 look('police-m', 'Police_Male_06', 'bomberpolice', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), mitts('#121213'), wear='slacks boot short', dye=NAVY, tags=dict(duty='police'), tint=dict(coat=[], hat=[]))
-look('police-f', 'Medical_Female_02', 'fparkapolice', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), mitts('#121213'), wear='slacks boot tail', legs='Female_Adult_14', dye=NAVY, shut=1.0, tags=dict(duty='police'), tint=dict(coat=[], hat=[]))      # shut: the stethoscope of the library's doctor
+# shut: the stethoscope of the library's doctor
+look('police-f', 'Medical_Female_02', 'fparkapolice', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), mitts('#121213'), wear='slacks boot tail', legs='Female_Adult_14', dye=NAVY, shut=1.0, tags=dict(duty='police'), tint=dict(coat=[], hat=[]))
 look('medic-m', 'Police_Male_07', 'parkamedic', knitcap('#141b2c', seed=3), mitts('#20304e', 'nylon'), wear='slacks boot short', dye=NAVY, tags=dict(duty='medic'), tint=dict(coat=[], hat=[]))
 look('medic-f', 'Medical_Female_01', 'fparkamedic', mitts('#20304e', 'nylon'), wear='slacks boot bun', legs='Female_Adult_14', dye=NAVY, shut=1.0, tags=dict(duty='medic'), tint=dict(coat=[]))
 look('fire-m', 'Fire_Male_06', wear='slacks boot short', dye=lambda p: dye.wipe(p, 'helmet', (.76, .72, .96, .97), .10, '#3a2a18', flat=True), tags=dict(duty='fire', top='coat', hat='helmet', gloves=True))
