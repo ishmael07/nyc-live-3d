@@ -49,6 +49,8 @@ const MOODS = {
 };
 /** The mood that goes with what somebody does, if nobody says another. */
 const BY_STYLE = { selfie: 'happy', pose: 'happy', clap: 'happy', cheer: 'happy', dance: 'happy', laugh: 'happy', wave: 'friendly', talk: 'friendly', listen: 'friendly', give: 'friendly', scold: 'annoyed', shout: 'angry', shove: 'angry', punch: 'angry', guard: 'angry', preach: 'busy', gasp: 'surprised', cover: 'afraid', cower: 'afraid', duckaside: 'afraid', sore: 'pain', hurt: 'pain', rub: 'pain', fold: 'pain', reel: 'pain', work: 'busy', phone: 'neutral', hurry: 'busy', shuffle: 'busy' };
+/** Names of motions that are the same to a face. */
+const LIKE = { callstand: 'call', sittalk: 'talk', sitlisten: 'listen' };
 /** What the mouth does in some recordings, by the share of the clip that is over: from, to, how wide, how far the eyes shut, how often a second it goes open and shut (0: it stays open). */
 const YAWN = [0.24, 0.7, 0.95, 0.9, 0], COUGH = [0.16, 0.62, 0.4, 0.35, 2.4], LOUD = [0.03, 0.96, 0.55, 0.3, 4.4], CHEER = [0.08, 0.9, 0.6, 0, 0.9], CLIPS = { idle_yawn_01: YAWN, sit_chair_idle_yawn: [0.1, 0.72, 0.95, 0.9, 0], idle_cough_01: COUGH, sit_chair_idle_cough: COUGH, gestic_laugh_loud: LOUD, gestic_laugh_low: [0.05, 0.93, 0.28, 0.12, 4], cheer_01: CHEER, cheer_03: CHEER, cheer_04: CHEER, cheer_05: CHEER };
 
@@ -58,7 +60,7 @@ const YAWN = [0.24, 0.7, 0.95, 0.9, 0], COUGH = [0.16, 0.62, 0.4, 0.35, 2.4], LO
  * phone: he looks at a screen }; out from m on: sixteen numbers. Then `speaking` says whether he talks now, `beat` how hard he stresses a word, for the head and the hands.
  */
 export function createFace({ dice = Math.random, bias = 0, seed = 0 } = {}) {
-  let words = null, T = null, t = 0, own = null, ownT = 0, pause = dice() * 1.5, line = floor(dice() * TALK.length), i0 = 0, hit = 0, x = 0, y = 0, tx = 0, ty = 0, gx = 99, gy = 0, had = false, next = 0.4, shut = 0, blink = 0, away = 0, smile = 0, up = 0, inner = 0, lid = 0, open = 0, raise = 0, raiseT = 0, drift = seed * 9, W0 = 0, W1 = 0, W2 = 0, K0 = 0, K1 = 0, K2 = 0, mouth = 0;
+  let words = null, T = null, t = 0, own = null, ownT = 0, pause = dice() * 1.5, line = floor(dice() * TALK.length), i0 = 0, hit = 0, x = 0, y = 0, tx = 0, ty = 0, gx = 99, gy = 0, had = false, next = 0.4, shut = 0, blink = 0, away = 0, smile = 0, up = 0, inner = 0, lid = 0, open = 0, raise = 0, raiseT = 0, drift = seed * 9, W0 = 0, W1 = 0, W2 = 0, to0 = 0, lead = 0, K0 = 0, K1 = 0, K2 = 0, mouth = 0;
   /** Puts the shapes of the track at t into K0 .. K2 and W0 .. W2, the strongest three. What a fourth one would add is taken off all of them, so that none ever pops up. */
   function lips(tr, at, loud) {
     while (i0 < tr.n && tr.at[i0] + tr.len[i0] + 0.09 < at) i0++; let a = 0, b = 0, c = 0, d = 0, ka = 0, kb = 0, kc = 0, closed = 0;
@@ -68,7 +70,7 @@ export function createFace({ dice = Math.random, bias = 0, seed = 0 } = {}) {
   const me = {
     speaking: false, beat: 0, get mouth() { return mouth; },
     update(dt, s, c, out, m) {
-      const style = s.style || '', M = MOODS[s.mood] || MOODS[BY_STYLE[style]] || MOODS.neutral; W0 = W1 = W2 = 0; drift += dt;
+      const style = LIKE[s.style] || s.style || '', M = MOODS[s.mood] || MOODS[BY_STYLE[style]] || MOODS.neutral; W0 = W1 = W2 = 0; drift += dt;
       // ---- words: given ones, or small talk of the crowd
       if (s.words !== words) { words = s.words || null; T = null; if (words) { T = words.track ||= track(words.text, words.dur); t = clamp((performance.now() - words.t0) / 1000, 0, 1e4); if (t < 0.4) t = 0; i0 = hit = 0; } }
       let on = false, tr = null, at = 0; if (T) { t += dt; if (t < T.T) { on = true; tr = T; at = t; } else if (own) own = null; }
@@ -81,12 +83,12 @@ export function createFace({ dice = Math.random, bias = 0, seed = 0 } = {}) {
       // ---- moods: the brows and the corners of the mouth take their time
       const q = damp(style === 'gasp' || s.mood === 'surprised' ? 14 : 4.5, dt), calm = 0.05 * sin(drift * 0.37 + seed) + 0.04 * sin(drift * 0.83); smile += (clamp(M[0] + bias * 0.09 + (c.glad || 0) + (on ? -0.35 * max(0, M[0]) : calm) - 0.2 * c.effort, -0.8, 1) - smile) * q; inner += (clamp(M[2] + calm * 0.8 + (c.phone ? -0.08 : 0) + (raise * 0.35), -1, 1) - inner) * q; lid += (clamp(M[3] - 0.5 * press - (c.phone ? 0.06 : 0), -1, 1) - lid) * q; up += (clamp(M[1] + raise, 0, 1) - up) * damp(raiseT > 0 ? 16 : 7, dt);
       // ---- the eyes jump and rest, and stay on a thing while the head moves under them: somebody who speaks looks away while he thinks and comes back at the end, somebody who listens stays with the other face
-      const face = s.look != null && s.look !== 0; if (gx > 9) next = 0; if ((next -= dt) < 0 || (face !== had && (next = 0.3 + dice(), true))) {
+      const face = s.look != null && s.look !== 0; if (gx > 9) next = 0; if (!face && abs(wrap(c.to - to0)) > 0.3) { lead = 0.8; next = 0; } to0 = c.to + clamp(wrap(to0 - c.to), -0.3, 0.3); lead -= dt; /* he turns to something else: the eyes are there first */ if ((next -= dt) < 0 || (face !== had && (next = 0.3 + dice(), true))) {
         had = face; if (on && face) { away = away ? 0 : dice() < 0.45 ? 1 : 0; next = away ? 0.5 + dice() * 1.1 : 0.9 + dice() * 1.8; } else { away = 0; next = (face ? 0.5 : 0.35) + dice() * (face ? 2.2 : c.phone ? 0.8 : 1.9); }
         if (away) { tx = (dice() < 0.5 ? -1 : 1) * (0.16 + 0.16 * dice()); ty = dice() < 0.55 ? -0.08 - 0.12 * dice() : 0.06 + 0.1 * dice(); } else if (face) { tx = (dice() - 0.5) * 0.07; ty = (dice() - 0.55) * 0.06; } else { const k = c.phone ? 0.3 : 1; tx = (dice() - 0.5) * (c.moving ? 0.3 : 0.5) * k; ty = (dice() - 0.6) * 0.16 * k; }
-        gx = c.yaw + tx; gy = clamp(c.tilt, -0.35, 0.2) + ty; if (!c.phone && dice() < (on ? 0.2 : 0.06)) blink = max(blink, 1e-3); // (every body in the shader blinks by itself every four seconds)
+        gx = (lead > 0 ? c.to : c.yaw) + tx; gy = clamp(c.tilt, -0.35, 0.2) + ty; if (!c.phone && dice() < (on ? 0.2 : 0.06)) blink = max(blink, 1e-3); // (every body in the shader blinks by itself every four seconds)
       }
-      let ex, ey; if (c.phone) { ex = tx; ey = ty - 0.3; } else if (style === 'work' || style === 'lock') { ex = tx; ey = ty - 0.26; } else if (face) { ex = wrap(c.to + tx - c.yaw); ey = c.up + ty - c.tilt; } else { ex = wrap(gx - c.yaw); ey = gy - c.tilt; if (abs(ex) > 0.42 || abs(ey) > 0.34) next = min(next, 0.06); }
+      let ex, ey; if (c.phone) { ex = tx; ey = ty - 0.3; } else if (style === 'work' || style === 'lock') { ex = tx; ey = ty - 0.26; } else if (face) { ex = wrap(c.to + tx - c.yaw); ey = c.up + ty - c.tilt; } else { ex = wrap(gx - c.yaw); ey = gy - c.tilt; if (lead <= 0 && (abs(ex) > 0.42 || abs(ey) > 0.34)) next = min(next, 0.06); }
       ex = clamp(ex, -0.5, 0.5); ey = clamp(ey, -0.4, 0.3); if (hypot(ex - x, ey - y) > 0.36) blink = max(blink, 1e-3); const k = damp(42, dt); x += (ex - x) * k; y += (ey - y) * k;
       if (blink > 0) { blink += dt / 0.19; if (blink >= 1) blink = 0; } shut = blink > 0 ? (blink < 0.35 ? sin((blink / 0.35) * PI * 0.5) : cos(((blink - 0.35) / 0.65) * PI * 0.5)) : 0;
       if (m + 16 > out.length) return; out[m] = max(shut, press); out[m + 1] = x; out[m + 2] = y; out[m + 3] = smile;

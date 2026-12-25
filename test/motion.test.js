@@ -98,6 +98,34 @@ test('things are where the hands are: cups and umbrellas upright, bags hang, a p
   for (const k in HAS_PHONE) assert.ok(ARMS[k] && t.T[k], k);
 });
 
+test('sitting down and getting up as recorded: he turns his back to the seat first, nothing jumps, planted feet stay, he ends where the seat is', () => both(() => {
+  const go = (x, y, h, down, walk = 0) => {
+    const m = createMotion({ seed: 0.3, build }), soles = SOLE(), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: down ? null : true }, dt = 1 / 60, r = { jump: 0, slide: 0, planted: 0, T: 0 }; let last = null, feet = null, on = [false, false], end = 0; const hips = [];
+    for (let t = 0; t < 5; t += dt) {
+      if (t > 1 && !end) { s.seat = down ? true : null; s.x += x; s.y += y; s.heading += h; end = t; } if (walk && t > 1.1) { s.speed = Math.min(walk, s.speed + 4 * dt); s.x += Math.cos(s.heading) * s.speed * dt; s.y += Math.sin(s.heading) * s.speed * dt; } m.update(dt, s, out);
+      const w = Array.from({ length: 19 }, (_, b) => world(s, at(b))), f = soles.map(([b, u, v]) => world(s, at(b, [u, v, 0]))); if (last && t > 0.1) w.forEach((p, b) => { const v = Math.hypot(p[0] - last[b][0], p[1] - last[b][1], p[2] - last[b][2]) / dt; if (v > r.jump) { r.jump = v; r.bone = b; r.at = t; } });
+      if (feet) for (let i = 0; i < 2; i++) if (m.feet[i].on && on[i] && t > 0.1) { r.slide += Math.min(...[0, 1, 2].map((j) => Math.hypot(f[i * 3 + j][0] - feet[i * 3 + j][0], f[i * 3 + j][1] - feet[i * 3 + j][1]))); r.planted += dt; } on = m.feet.map((q) => q.on); last = w; feet = f; hips.push(w[0]); if (Math.abs(w[0][2] - hips[0][2]) < 0.25) r.T = t - 1;
+    } r.rate = r.slide / r.planted; r.hips = hips.at(-1); r.from = hips[0]; r.s = s; return r;
+  };
+  for (const [name, x, y, h, down, walk] of [['a bench behind him', -0.42, 0, 0, 1], ['a bench he stands in front of', 0.55, 0.1, Math.PI, 1], ['a seat to his right', 0.1, -0.5, Math.PI / 2, 1], ['gets up', 0.42, 0, 0, 0], ['gets up and walks off', 0.42, 0, 0, 0, 1.5]]) {
+    const r = go(x, y, h, down, walk), low = r.from[2] - r.hips[2]; assert.ok(r.jump < 8, `${build}, ${name}: joint ${r.bone} moves at ${r.jump.toFixed(1)} m/s after ${r.at.toFixed(2)} s`); assert.ok(r.rate < 0.02, `${build}, ${name}: feet slide ${r.rate.toFixed(3)} m/s`);
+    if (down) { assert.ok(low > 0.38 && low < 0.52, `${build}, ${name}: hips ${low.toFixed(2)} m lower`); assert.ok(Math.hypot(r.hips[0] - r.s.x, r.hips[1] - r.s.y) < 0.12, `${build}, ${name}: sits ${Math.hypot(r.hips[0] - r.s.x, r.hips[1] - r.s.y).toFixed(2)} m from the seat`); } else assert.ok(low < -0.38, `${build}, ${name}: stays down`);
+    assert.ok(r.T > 0.3 && r.T < 2.4, `${build}, ${name}: takes ${r.T.toFixed(1)} s`);
+  }
+}));
+test('everything people do can follow everything else, standing, walking and sitting: no joint is torn round', async () => {
+  await import('../src/walk/play/folk/poses.js'); const styles = [...Object.keys(ARMS), 'wait', ''], dt = 1 / 60; both(() => {
+    let r = 0.42; const dice = () => (r = (r * 9301.37 + 0.49297) % 1); for (const mode of ['stand', 'walk', 'sit']) {
+      const m = createMotion({ seed: 0.61, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: mode === 'sit' || null, style: '', near: 1 }, old = new Float32Array(ROW); let most = 0, who = ''; for (let n = 0; n < 110; n++) {
+        const was = s.style; s.style = styles[Math.floor(dice() * styles.length)]; if (mode === 'sit' && /^(guard|punch|shove|block|reel|fold|duckaside|hail|hurry|shuffle|push|leash|lock)$/.test(s.style)) s.style = 'sit'; if (mode === 'walk') s.speed = 1.3; for (let t = 0; t < 0.9 + dice(); t += dt) { s.x += s.speed * dt; m.update(dt, s, out); assert.ok(out.every(Number.isFinite), s.style); if (n || t > 0.1) for (const b of [B.pelvis, B.chest, B.head, B.armL, B.armR]) { let d = 0; for (let i = 0; i < 12; i += 4) for (let j = 0; j < 3; j++) d += out[b * 12 + i + j] * old[b * 12 + i + j]; const a = Math.acos(Math.min(1, Math.max(-1, (d - 1) / 2))) * 57.3; if (a > most) { most = a; who = `${was || 'nothing'} -> ${s.style || 'nothing'}, bone ${b} after ${t.toFixed(2)} s`; } } old.set(out); }
+      } assert.ok(most < 26, `${build} ${mode}: ${most.toFixed(0)} degrees in one frame, ${who}`);
+    } });
+});
+test('whoever waits at the kerb looks up and down the street, whoever is hurt limps', () => both(() => {
+  const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', style: 'wait', near: 1 }; let left = 0, right = 0; const head = () => Math.atan2(out[B.head * 12 + 4], out[B.head * 12]); for (let t = 0; t < 40; t += 1 / 30) { m.update(1 / 30, s, out); left = Math.max(left, head()); right = Math.min(right, head()); } assert.ok(left > 0.6 && right < -0.6, `${left.toFixed(2)} ${right.toFixed(2)}`);
+  const lop = (style) => { const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 1.1, mode: 'walk', style, near: 0 }, H = [[], []]; for (let t = 0; t < 14; t += 1 / 60) { s.x += 1.1 / 60; m.update(1 / 60, s, out); if (t > 4) H[Math.floor(m.phase * 2)].push(at(B.chest)[0]); } const [a, b] = H.map((h) => h.reduce((x, y) => x + y, 0) / h.length); return { lean: (a + b) / 2, odd: Math.abs(a - b) }; }, ill = lop('hurt'), well = lop(''); assert.ok(ill.odd > well.odd + 0.003 || ill.lean > well.lean + 0.02, `hurt: ${JSON.stringify(ill)} well: ${JSON.stringify(well)}`);
+}));
+
 test('words become shapes of the mouth: lips close for p, b and m, about fourteen letters a second, never longer than there is time', () => {
   const T = track('Maybe the best pizza in Brooklyn, my friend. PUSH!'), of = (t) => [...track(t).id]; assert.ok(T.T > 2 && T.T < 5.5, `${T.T.toFixed(1)} s`); assert.ok(T.n / T.T > 6 && T.n / T.T < 16, `${(T.n / T.T).toFixed(1)} shapes a second`); assert.equal(T.loud, 1);
   assert.equal(of('mom')[0], 1); assert.equal(of('mom').at(-1), 1); assert.deepEqual(of('time'), [4, 10, 12, 1]); assert.deepEqual(of('fish'), [2, 12, 6]); assert.deepEqual(of('you'), [12, 14]); assert.ok(of('42').length > 4); assert.ok(of('\u4f60\u597d').length >= 4); assert.equal(track('').n, 0); assert.ok(track('One very long sentence that has to be over soon, whatever it says.', 3.2).T < 3.4); for (let i = 1; i < T.n; i++) assert.ok(T.at[i] > T.at[i - 1]);

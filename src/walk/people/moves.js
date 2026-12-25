@@ -48,8 +48,8 @@ export function phone(P, t, gait, ph, a = 1) { const k = min(1, max(0, (a - 0.35
 export const call = (P) => { set(P, B.armR, 16, -34, 30); set(P, B.foreR, 0, -138, 34); set(P, B.handR, -8, 4, 0); R.shape(P, -1, 'phone'); grab(P, -1, 0.02, -0.165, 1.565, 1); P[B.head * 3] += 5 * D; return P; };
 
 /** Arms by name, and which name every motion has. */
-export const OVER = { phone, pocket: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P), selfie: (P) => R.selfie(P), talk: (P, t) => R.talk(P, t), listen: (P, t) => R.listen(P, t), work: (P, t) => R.work(P, t), umbrella, smoke, hail, guide, gaze, guitar, lock, photo, pose, hunch, push, leash, rail, shuffle, cup, shop, call };
-export const ARMS = { talk: 'talk', listen: 'listen', work: 'work', text: 'phone', read: 'phone', sitread: 'phone', phone: 'phone', pocket: 'pocket', cold: 'pocket', bag: 'bag', hold: 'hold', selfie: 'selfie', umbrella: 'umbrella', shelter: 'umbrella', smoke: 'smoke', hail: 'hail', guide: 'guide', gaze: 'gaze', guitar: 'guitar', lock: 'lock', photo: 'photo', pose: 'pose', hurry: 'hunch', push: 'push', leash: 'leash', rail: 'rail', shuffle: 'shuffle', cup: 'cup', cupstand: 'cup', shop: 'shop', shopstand: 'shop', call: 'call', callstand: 'call' };
+export const OVER = { phone, pocket: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P), selfie: (P) => R.selfie(P), talk: (P, t) => R.talk(P, t), listen: (P, t) => R.listen(P, t), work: (P, t) => R.work(P, t), umbrella, smoke, hail, guide, gaze, guitar, lock, photo, pose, hunch, push, leash, rail, shuffle, cup, shop, call, sittalk: (P, t) => { P[B.head * 3 + 1] += 3 * D * sin(t * W * 23); return P; }, sitlisten: (P, t) => { P[B.head * 3 + 1] += 3 * D * max(0, sin(t * W * 17)) * max(0, sin(t * W * 3)); return P; } };
+export const ARMS = { talk: 'talk', listen: 'listen', work: 'work', text: 'phone', read: 'phone', sitread: 'phone', phone: 'phone', pocket: 'pocket', cold: 'pocket', bag: 'bag', hold: 'hold', selfie: 'selfie', umbrella: 'umbrella', shelter: 'umbrella', smoke: 'smoke', hail: 'hail', guide: 'guide', gaze: 'gaze', guitar: 'guitar', lock: 'lock', photo: 'photo', pose: 'pose', hurry: 'hunch', push: 'push', leash: 'leash', rail: 'rail', shuffle: 'shuffle', cup: 'cup', cupstand: 'cup', shop: 'shop', shopstand: 'shop', call: 'call', callstand: 'call', sittalk: 'sittalk', sitlisten: 'sitlisten' };
 
 /** The table for people farther away: name, rows, how a row is made (p: 0 .. 1 of the cycle or of 30 s), and true if that writes finished bones. */
 export const GAIT = 32, REST = 60, KINDS = [
@@ -58,8 +58,10 @@ export const GAIT = 32, REST = 60, KINDS = [
   ['ride', GAIT, (p, P, d, at) => R.ride(p, P, d, at), true], ['foot', 1, (p, P, d, at) => R.ride(0.75, P, d, at, true), true], ['photo', REST, (p, P) => photo(R.still(p * 30, P, { look: 1, lean: 0.5 }))], ['push', GAIT, (p, P) => push(R.gait('walk', p, P))], ['leash', GAIT, (p, P) => leash(R.gait('walk', p, P))],
   ['umbrella', GAIT, (p, P) => umbrella(R.gait('walk', p, P), 0, 1, p)], ['shelter', REST, (p, P) => umbrella(R.still(p * 30, P), p * 30)], ['cup', GAIT, (p, P) => cup(R.gait('walk', p, P), 0, 1, p)], ['cupstand', REST, (p, P) => cup(R.still(p * 30, P))], ['shop', GAIT, (p, P) => shop(R.gait('walk', p, P), 0, 1, p)], ['shopstand', REST, (p, P) => shop(R.still(p * 30, P))], ['shuffle', GAIT, (p, P) => shuffle(R.gait('walk', p, P, { arm: 1, wide: 1.4 }))], ['hurry', GAIT, (p, P) => hunch(R.gait('walk', p, P, { arm: 0 }))], ['smoke', REST, (p, P) => smoke(R.still(p * 30, P, { look: 12 }), p * 30)], ['hail', REST, (p, P) => hail(R.still(p * 30, P, { look: 3, lean: 0.6 }), p * 30)], ['guide', REST, (p, P) => guide(R.still(p * 30, P, { look: 3 }), p * 30)], ['gaze', REST, (p, P) => gaze(R.still(p * 30, P, { look: 3 }), p * 30)], ['guitar', REST, (p, P) => guitar(R.still(p * 30, P, { look: 3, lean: 0.6 }), p * 30)], ['lock', REST, (p, P) => lock(R.still(p * 30, P, { look: 0, lean: 0.2 }), p * 30)], ['pose', REST, (p, P) => pose(R.still(p * 30, P, { look: 2 }), p * 30)], ['rail', REST, (p, P) => rail(R.still(p * 30, P, { lean: 0.5 }))], ['call', GAIT, (p, P) => call(R.gait('walk', p, P))], ['callstand', REST, (p, P) => call(R.still(p * 30, P, { look: 14 }))],
 ], HAS_PHONE = { text: 1, read: 1, sitread: 1, photo: 1, call: 1, callstand: 1 };
+/** What looks like something else from ten metres away and needs no rows of its own: at the kerb, and two on a bench who talk. */
+export const SAME = { wait: 'stand', sittalk: 'sit', sitlisten: 'sit' };
 /** The motions by name: at (first row), n (rows), sit; the number of rows in all. */
-export function table() { const T = {}; let at = 0; for (const [k, n] of KINDS) { T[k] = { at, n, sit: k.startsWith('sit') }; at += n; } return { T, rows: at }; }
+export function table() { const T = {}; let at = 0; for (const [k, n] of KINDS) { T[k] = { at, n, sit: k.startsWith('sit') }; at += n; } for (const k in SAME) T[k] = T[SAME[k]]; return { T, rows: at }; }
 /** Row i of one of the KINDS for one body ('m' or 'f'), whole, into out from number at on. The table of the women stands behind that of the men: T[k].at + rows. */
 export function row(kind, i, P, out, at, build) { const [, n, f, whole] = kind; R.use(build); if (whole) f(i / n, P, out, at); else { f(i / n, P); R.solve(P, out, at, true, build); } }
 /** A table that does not know a motion yet draws the nearest thing to it; people close by are worked out by their name in any case. */
@@ -139,17 +141,17 @@ class Lot {
  * 1 or -1: a phone at his right ear, the long way and the short way of it.
  */
 export function createPoses({ low = false, live = low ? 5 : 16 } = {}) {
-  C.load(); C.grips.both = !low; const T = {}, lots = [], LOTS = { m: {}, f: {} }; let rows = 0, have = 0, next = 0, quick = null;
+  C.load(); C.grips.both = !low; const T = {}, lots = [], LOTS = { m: {}, f: {} }; let rows = 0, have = 0, next = 0, quick = null, last = 0;
   for (const [i, build] of ['m', 'f'].entries()) for (const kind of KINDS) {
     const [k, n0, , whole] = kind, q = ROWS[k], gait = n0 === GAIT, n = n0 === 1 ? 1 : gait ? (low ? 20 : GAIT) : low ? min(q?.n || 30, k === 'talk' ? 40 : 26) : q?.n || n0, many = q ? min((q.way || q.clip).length, low ? q.few || 1 : 9) : 1, L = (LOTS[build][k] = []); if (!i) T[k] = { at: rows, n, sit: k.startsWith('sit'), s: 30, gait, many };
     for (let v = 0; v < many; v++) { const l = new Lot(T[k], kind, build, v, n); l.at = rows; rows += n; L.push(l); lots.push(l); } void whole;
-  }
+  } for (const k in SAME) { T[k] = T[SAME[k]]; LOTS.m[k] = LOTS.m[SAME[k]]; LOTS.f[k] = LOTS.f[SAME[k]]; }
   lots.sort((a, b) => a.v - b.v); const data = new Float32Array((rows + live) * R.ROW), fresh = [], add = (l, i, n) => { const o = fresh[fresh.length - 1]; if (o && o[0] + o[1] === l.at + i) o[1] += n; else fresh.push([l.at + i, n]); }, one = (l) => { const i = l.i; l.row(data, 0); face(data, (l.at + i) * R.ROW + R.FACE, l.kind[0], i); add(l, i, 1); if (l.i >= l.n) l.done = true; };
   for (const b of ['m', 'f']) for (const k of ['stand', 'sit']) one(LOTS[b][k][0]); // something to draw from the first moment on
   const todo = (l) => l.i < l.n, me = {
     T, rows, data, fresh, get left() { let n = 0; for (const l of lots) n += l.n - l.i; return n; },
     step(ms = 2) {
-      if (have !== C.recorded.have) { have = C.recorded.have; for (const l of lots) l.found(); next = 0; } const end = performance.now() + ms; let some = false;
+      if (have !== C.recorded.have) { have = C.recorded.have; for (const l of lots) l.found(); next = 0; } const now = performance.now(), end = now + ms; let some = false; C.tidy(last ? min(1, (now - last) / 1000) : 0); last = now;
       do { if (!quick || !todo(quick)) { quick = null; for (const l of lots) if (l.wanted && todo(l)) { quick = l; break; } if (!quick) { while (next < lots.length && !todo(lots[next])) next++; if (next >= lots.length) return some; quick = lots[next]; } } one(quick); some = true; } while (performance.now() < end); return some;
     },
     place(p, dt) {
