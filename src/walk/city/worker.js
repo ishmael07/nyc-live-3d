@@ -6,7 +6,7 @@ import { readSolids, centre } from './solids.js';
 import { buildChunk, buffers, TONES } from './chunk.js';
 import { DIM, TYPES, rnd } from './grammar.js';
 
-let base = '', sample = '', low = false, files = null; const tiles = new Map();
+let base = '', sample = '', low = false, files = null, portals = null; const tiles = new Map();
 /** Which files hold the houses. An answer that is not the list (a server in trouble, the sign-in page of a hotel) is a failure: the next chunk asks again. */
 async function list() { const r = await fetch(`${base}solids.json`, { cache: 'no-cache' }); if (r.status === 404) return []; if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) throw new Error(`The list of houses did not arrive (${r.status})`); const j = await r.json(); return j.files.map((f) => ({ ...f, tiles: openTiles(new URL(f.url, base).href) })); }
 /** Tile -> 64 lists of houses, or null where there are no records. */
@@ -30,8 +30,8 @@ function row(x0, y0) {
 }
 const tile = (tx, ty) => { const k = `${tx}/${ty}`; let p = tiles.get(k); if (p) { tiles.delete(k); tiles.set(k, p); return p; } p = load(tx, ty); p.catch(() => tiles.delete(k)); tiles.set(k, p); if (tiles.size > 12) tiles.delete(tiles.keys().next().value); return p; };
 self.onmessage = async ({ data: m }) => {
-  if (m.base !== undefined) { base = m.base; sample = m.sample || ''; low = m.low; return; } const { id, i, j, near } = m;
+  if (m.base !== undefined) { base = m.base; sample = m.sample || ''; low = m.low; portals = m.portals || null; return; } const { id, i, j, near } = m;
   try {
-    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j), t = performance.now(), o = buildChunk(l, { near, low, X, Y }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
+    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j), t = performance.now(), o = buildChunk(l, { near, low, X, Y, portals }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
   } catch (e) { self.postMessage({ id, i, j, near, error: String(e?.message || e) }); }
 };

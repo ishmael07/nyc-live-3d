@@ -129,13 +129,20 @@ void main(){ gl_FragColor=vec4(.1,.1,.1,1.); }
 
 /** The letters: the big sign on the closed end above, the sign across the way in below it. */
 const PATH = { D17: 1, D18: 1, D19: 1 }; // stations next to one of the PATH trains
+const WORD = '#f4f3ee', word = (g, t, x, y, px, max) => { g.font = `700 ${px}px ${FONT}`; g.fillStyle = WORD; g.fillText(t, x, y, max); };
+const dot = (g, r, x, y, R) => { g.fillStyle = r.c; g.beginPath(); if (r.x) { g.moveTo(x, y - R * 1.12); g.lineTo(x + R * 1.12, y); g.lineTo(x, y + R * 1.12); g.lineTo(x - R * 1.12, y); } else g.arc(x, y, R, 0, 7); g.fill(); g.fillStyle = r.t; g.font = `700 ${R * 1.32}px ${FONT}`; g.textAlign = 'center'; g.fillText(r.n, x, y + R * 0.47); g.textAlign = 'left'; };
 export function drawSigns(g, w, h, { name, routes, exit, more }) {
-  const white = '#f4f3ee', H = h * 0.75; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic'; const word = (t, x, y, px, max, bold = 700) => { g.font = `${bold} ${px}px ${FONT}`; g.fillStyle = white; g.fillText(t, x, y, max); };
-  const dot = (r, x, y, R) => { g.fillStyle = r.c; g.beginPath(); if (r.x) { g.moveTo(x, y - R * 1.12); g.lineTo(x + R * 1.12, y); g.lineTo(x, y + R * 1.12); g.lineTo(x - R * 1.12, y); } else g.arc(x, y, R, 0, 7); g.fill(); g.fillStyle = r.t; g.font = `700 ${R * 1.32}px ${FONT}`; g.textAlign = 'center'; g.fillText(r.n, x, y + R * 0.47); g.textAlign = 'left'; };
-  g.fillStyle = white; g.fillRect(w * 0.012, H * 0.035, w * 0.976, H * 0.012); const x = w * 0.035, many = routes.length > 6, R = w * (many ? 0.062 : 0.095), step = R * 2.3; g.font = `700 100px ${FONT}`; const big = Math.min(w * 0.122, (w * 93) / g.measureText(name).width); word(name, x, H * 0.075 + big * 0.86, big, w * 0.93); let y = H * 0.245 + w * 0.028; if (more) { word(more, x, H * 0.33, w * 0.066, w * 0.93); y = H * 0.36 + w * 0.012; }
-  y += R; let cx = x + R; for (const r of routes) { if (cx + R > w * 0.98) { cx = x + R; y += R * 2.25; } dot(r, cx, y, R); cx += step; } if (exit) word('PATH to NJ', x, H * 0.945, w * 0.058, w * 0.9);
-  const y0 = H + h * 0.015, h2 = h - y0, R2 = h2 * 0.27, n = Math.min(routes.length, 8); g.fillStyle = white; g.fillRect(0, y0 + h2 * 0.07, w, h2 * 0.022); word(name, w * 0.02, y0 + h2 * (more ? 0.52 : 0.69), h2 * (more ? 0.42 : 0.48), w * 0.94 - n * R2 * 2.3); if (more) word(more, w * 0.02, y0 + h2 * 0.85, h2 * 0.29, w * 0.6); for (let i = 0; i < n; i++) dot(routes[i], w - R2 * 1.4 - (n - 1 - i) * R2 * 2.3, y0 + h2 * 0.57, R2);
+  const H = h * 0.75; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
+  g.fillStyle = WORD; g.fillRect(w * 0.012, H * 0.035, w * 0.976, H * 0.012); const x = w * 0.035, many = routes.length > 6, R = w * (many ? 0.062 : 0.095), step = R * 2.3; g.font = `700 100px ${FONT}`; const big = Math.min(w * 0.122, (w * 93) / g.measureText(name).width); word(g, name, x, H * 0.075 + big * 0.86, big, w * 0.93); let y = H * 0.245 + w * 0.028; if (more) { word(g, more, x, H * 0.33, w * 0.066, w * 0.93); y = H * 0.36 + w * 0.012; }
+  y += R; let cx = x + R; for (const r of routes) { if (cx + R > w * 0.98) { cx = x + R; y += R * 2.25; } dot(g, r, cx, y, R); cx += step; } if (exit) word(g, 'PATH to NJ', x, H * 0.945, w * 0.058, w * 0.9);
+  drawBand(g, w, H + h * 0.015, h * 0.985 - H, { name, routes, more });
 }
+/** The band across an entrance: the name on the left, the lines on the right. y0, h: where on the picture. */
+export function drawBand(g, w, y0, h, { name, routes, more }) {
+  const R = h * 0.27, n = Math.min(routes.length, 8), max = w * 0.94 - n * R * 2.3; g.fillStyle = '#000'; g.fillRect(0, y0, w, h); g.textBaseline = 'alphabetic'; g.fillStyle = WORD; g.fillRect(0, y0 + h * 0.07, w, h * 0.022); word(g, name, w * 0.02, y0 + h * (more ? 0.52 : 0.69), h * (more ? 0.42 : 0.48), max); if (more) word(g, more, w * 0.02, y0 + h * 0.85, h * 0.29, w * 0.6); for (let i = 0; i < n; i++) dot(g, routes[i], w - R * 1.4 - (n - 1 - i) * R * 2.3, y0 + h * 0.57, R);
+}
+/** What the signs of an entrance say. */
+export const signText = (f, net, data) => { const s = net.stops[f.id]; return { plain: longName(s.n), name: /Station$/.test(longName(s.n)) ? longName(s.n) : `${longName(s.n)} Station`, exit: !!PATH[f.id], more: f.exit ? 'Exit only' : f.way || '', routes: (data.routes?.[f.id]?.[1] || s.r.filter((r) => !/X$/.test(r))).slice(0, 14).map((r) => { const q = net.route(r); return { n: q.n === 'SIR' ? 'S' : q.n, c: q.c, t: q.t, x: /X$/.test(r) }; }) }; };
 
 const linear = (hex) => new THREE.Color(hex);
 /** list: all flights (ground/pits.js). near(x, y, r): those in reach. update(): builds what stands near the walker, one at a time, and lets go of what lies behind. */
@@ -145,8 +152,7 @@ export function createStairs({ list, net, data, low = false, ads = null }) {
   const around = (x, y, r) => { const o = [], a = Math.floor((x - r) / C), b = Math.floor((x + r) / C), c = Math.floor((y - r) / C), d = Math.floor((y + r) / C); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const f of cells.get(`${i},${j}`) || []) { const q = Math.hypot(f.x - x, f.y - y); if (q < r) o.push([q, f]); } return o.sort((p, q) => p[0] - q[0]); };
   const blank = new THREE.DataTexture(new Uint8Array([20, 22, 26, 255]), 1, 1); blank.needsUpdate = true;
   function signOf(f) {
-    const w = low ? 384 : 768, h = Math.round(w * 0.8), c = document.createElement('canvas'); c.width = w; c.height = h; const s = net.stops[f.id], routes = (data.routes?.[f.id]?.[1] || s.r.filter((r) => !/X$/.test(r))).slice(0, 14).map((r) => { const q = net.route(r); return { n: q.n === 'SIR' ? 'S' : q.n, c: q.c, t: q.t, x: /X$/.test(r) }; });
-    drawSigns(c.getContext('2d'), w, h, { name: `${longName(s.n)} Station`, routes, exit: !!PATH[f.id], more: f.exit ? 'Exit only' : f.way || '' }); const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 8; return t;
+    const w = low ? 384 : 768, h = Math.round(w * 0.8), c = document.createElement('canvas'); c.width = w; c.height = h; drawSigns(c.getContext('2d'), w, h, signText(f, net, data)); const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 8; return t;
   }
   function make(f) {
     const m = measure(f), look = data.look?.[f.id], ad = f.ad ? adOf(f) : null, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uDir: { value: new THREE.Vector2(f.c, f.s) }, uHole: { value: new THREE.Vector4(f.a, f.end, f.half, f.first) }, uPit: { value: new THREE.Vector4(m.ft, m.deep, m.top, m.far) }, uRest: { value: new THREE.Vector4(f.turn * TREAD, f.rest, SIDE[0], m.turn) }, uBand: { value: linear(look?.b || '#2f5a4e') }, uGlow: GLOW, uSign: { value: signOf(f) }, uAd: { value: ad?.map || blank }, uAdAt: { value: new THREE.Vector4(...(ad?.at || [0, 0, 1, 1])) } } });

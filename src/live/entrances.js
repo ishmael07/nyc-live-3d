@@ -29,6 +29,8 @@ function models() {
   for (let x = 0; x <= E; x += E / 5) for (const y of [-w - 0.06, w + 0.06]) { const z = (x / E) * Z; up.push(box(x - 0.05, x + 0.05, y - 0.05, y + 0.05, Math.max(0, z - 0.2), z + 2.55)); } for (const x of [E * 0.62, E]) for (const y of [-w - 0.02, w + 0.02]) up.push(box(x - 0.08, x + 0.08, y - 0.08, y + 0.08, 0, (x / E) * Z));
   up.push(box(-0.10, 0.02, -w - 0.12, w + 0.12, 2.40, 3.0, DARK), box(E, E + 2.2, -w - 0.1, w + 0.1, Z - 0.16, Z, '#5b6a64'));
   const front = [a + 0.065, 0, 0.88, 1.54, 0.46, 1], m = { 0: { solid: lamps0, globes: globes([[-a, v], [-a, -v]]), sign: [front] }, g: { solid: gate, sign: [front, [-a - 0.05, 0, 2.38, 1.6, 0.34, -1], [-a + 0.05, 0, 2.38, 1.6, 0.34, 1]] }, pad: { solid: ground }, ad: { solid: column }, 1: { solid: lift, sign: [[-f - 0.07, 0, 2.69, 2.2, 0.60, -1], [f + 0.07, 0, 2.69, 2.2, 0.60, 1], [0, g + 0.07, 2.69, 2.0, 0.60, 2], [0, -g - 0.07, 2.69, 2.0, 0.60, -2]] }, 2: { solid: post, globes: globes([[-1.15, 0], [1.15, 0]]), sign: [[0, 0.045, 1.99, 2.1, 0.52, 2], [0, -0.045, 1.99, 2.1, 0.52, -2]] }, 3: { solid: mergeGeometries([...up, ...steps]), sign: [[-0.105, 0, 2.70, 1.9, 0.58, -1]] } };
+  // in the front of a house (3 m wide, the others are stretched): a dark frame, a sill, a flat canopy; the passage is the quad of GATE
+  const o = 1.68, T = 3.1; m.w = { solid: mergeGeometries([box(-0.26, 0.04, 1.5, o, 0, T), box(-0.26, 0.04, -o, -1.5, 0, T), box(-0.24, 0.04, -1.5, 1.5, 2.42, T), box(-0.34, 0.04, -o - 0.05, o + 0.05, T, T + 0.07), box(-0.3, 0, -1.5, 1.5, 0, 0.02, '#4b4a47'), box(-0.31, -0.24, -1.5, 1.5, 2.48, 2.92, '#0d0e10')].map((g) => (g.attributes.color.array[1] > 0.05 ? paint(g, DARK) : g))), sign: [[-0.315, 0, 2.7, 1.44, 0.43, -1]] };
   m[3].far = mergeGeometries([...up, slope(-w, w, 0, 0.1, '#777c7f')]); // from afar the flight is one slope
   return m;
 }
@@ -46,15 +48,27 @@ const PIT = { // looks into a box with steps: x runs down the stairs
       #include <colorspace_fragment>
     }` };
 
+const GATE = { // looks through the opening in the wall of a house: tiled walls, a flight of stairs, a row of tubes on the ceiling. x runs into the house
+  vertexShader: PIT.vertexShader,
+  fragmentShader: `precision highp float; varying vec3 p, e; uniform float night; uniform vec3 day;
+    void main(){ vec3 d = normalize(p - e), o = p; d.x = max(d.x, 1e-4); float s = .67, w = 1.5, t = ((d.y > 0. ? w : -w) - o.y)/(abs(d.y) < 1e-5 ? 1e-5 : d.y), a = (9. - o.x)/d.x, q = d.z + s*d.x, k = 0.; if (a < t) t = a;
+      if (d.z < 0.) { a = -o.z/d.z; if (a < t && o.x + d.x*a < .6) { t = a; k = 1.; } } else { a = (2.8 - o.z)/d.z; if (a < t && o.x + d.x*a < 2.3) { t = a; k = 2.; } }
+      if (q < 0.) { a = (s*(.6 - o.x) - o.z)/q; if (a > 0. && a < t && o.x + d.x*a > .6) { t = a; k = 1.; } } else { a = (2.8 + s*(2.3 - o.x) - o.z)/q; if (a < t && o.x + d.x*a > 2.3) { t = a; k = 2.; } }
+      vec3 h = o + d*t, c = vec3(.72,.70,.64); if (k == 1.) c = h.x < .6 ? vec3(.22) : mix(vec3(.16), vec3(.36), smoothstep(.1,.3,fract((h.x - .6)/.27))); else if (k == 2.) c = vec3(.45); else { vec2 g = fract(vec2(h.x/.15, h.z/.076)); c *= 1. - .12*(step(g.x,.05) + step(g.y,.08)); }
+      vec3 l = day*.9*exp(-max(h.x,0.)*.55) + vec3(1.,.95,.85)*(.16 + .75*night)*(k == 2. ? .6 : 1.); if (k == 2. && abs(h.y) < .08 && fract(h.x/1.9) < .7) l = vec3(2.4);
+      gl_FragColor = vec4(c*l, 1.);
+      #include <colorspace_fragment>
+    }` };
+
 export function createEntrances({ data, net, env, plates = [], low }) {
   const group = new THREE.Group(), M = models(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
   const top = new THREE.MeshBasicMaterial({ vertexColors: false, color: 0xffffff }), bot = new THREE.MeshBasicMaterial({ color: 0xffffff }), signM = [];
   const pitM = new THREE.ShaderMaterial({ ...PIT, vertexShader: 'uniform vec3 uEye;' + PIT.vertexShader, uniforms: { uEye: { value: new THREE.Vector3() }, night: { value: 0 }, day: { value: new THREE.Color(1, 1, 1) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const I = (g, m, n = MAXN) => { const q = new THREE.InstancedMesh(g, m, n); q.count = 0; q.frustumCulled = q.visible = false; q.userData.still = true; group.add(q); return q; };
   const inst = {}; for (const k in M) { inst[k] = { solid: I(M[k].solid, mat), far: M[k].far && I(M[k].far, mat), g: M[k].globes && [I(M[k].globes[0], top), I(M[k].globes[1], bot)] }; }
-  const hole = I(new THREE.PlaneGeometry(L, W).translate(0, 0, 0.012), pitM);
+  const hole = I(new THREE.PlaneGeometry(L, W).translate(0, 0, 0.012), pitM), gateM = new THREE.ShaderMaterial({ ...GATE, vertexShader: pitM.vertexShader, uniforms: pitM.uniforms }), gate = I(new THREE.PlaneGeometry(2.42, 3).rotateY(-Math.PI / 2).translate(-0.12, 0, 1.21), gateM);
   const grid = new Map(), S = 400, put = (o) => { const k = `${Math.floor(o.x / S)},${Math.floor(o.y / S)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); };
-  for (const [x, y, h, k, i, l, w] of data.entrances) { const f = flight([x, y, h, k, data.ids[i], l, w]); put({ x, y, h, k: k % 10, m: f?.gate ? 'g' : k % 10, f, exit: k > 9, id: data.ids[i] }); } for (const p of plates) put({ ...p, k: 'p', m: 'p' });
+  for (const [x, y, h, k, i, l, w] of data.entrances) { const f = flight([x, y, h, k, data.ids[i], l, w]); put({ x, y, h, k: k % 10, m: f?.gate ? 'g' : k % 10 === 2 && w > 0 ? 'w' : k % 10, w: k % 10 === 2 && w > 0 ? w : 0, f, exit: k > 9, id: data.ids[i] }); } for (const p of plates) put({ ...p, k: 'p', m: 'p' });
   const tex = new Map(); // station name signs, made when needed
   function sign(key) {
     const [id, street] = key.split('|'); let t = tex.get(key); if (t) { t.used = performance.now(); return t; }
@@ -66,12 +80,12 @@ export function createEntrances({ data, net, env, plates = [], low }) {
   let near = [], foot = null, seen = -1, reals = -1;
   /** Writes the models of what is in the list: all of it on the map, on foot only what the camera can see; from afar the plain flight of stairs, and beyond `solid` only the lamps. */
   function place(solid = 1e9, gaze = null) {
-    const n = { 0: 0, 1: 0, 2: 0, 3: 0, g: 0, pad: 0, ad: 0 }, f = { 3: 0 }; let nh = 0; seen = gaze ? gaze.v : -1; shown = 0;
+    const n = { 0: 0, 1: 0, 2: 0, 3: 0, g: 0, w: 0, pad: 0, ad: 0 }, f = { 3: 0 }; let nh = 0, ng = 0; seen = gaze ? gaze.v : -1; shown = 0;
     for (const [d, o] of near) {
-      if (o.k === 'p' || (gaze && (!gaze.has(o.x, o.y, 6) || foot?.real?.(o)))) continue; mx.makeRotationZ(o.h); if (o.f) { mx.setPosition(o.x + o.f.c * -o.f.L / 2, o.y + o.f.s * -o.f.L / 2, 0); if (o.f.ad && d < solid) { mv.makeTranslation(0, o.f.ad * (o.f.W / 2 + AD[2]), 0).premultiply(mx); inst.ad.solid.setMatrixAt(n.ad++, mv); } mx.scale(size.set(o.f.L / 4.86, o.f.W / 2.09, 1)); } mx.setPosition(o.x, o.y, 0); const k = inst[o.m]; if (d < solid) { shown++; if (k.far && d > (gaze ? 45 : 150)) k.far.setMatrixAt(f[o.k]++, mx); else k.solid.setMatrixAt(n[o.m]++, mx); if (o.k === 0) { hole.setMatrixAt(nh++, mx); if (!gaze) inst.pad.solid.setMatrixAt(n.pad++, mx); } } else if (gaze && o.k === 0) hole.setMatrixAt(nh++, mx);
+      if (o.k === 'p' || (gaze && (!gaze.has(o.x, o.y, 6) || foot?.real?.(o)))) continue; mx.makeRotationZ(o.h); if (o.f) { mx.setPosition(o.x + o.f.c * -o.f.L / 2, o.y + o.f.s * -o.f.L / 2, 0); if (o.f.ad && d < solid) { mv.makeTranslation(0, o.f.ad * (o.f.W / 2 + AD[2]), 0).premultiply(mx); inst.ad.solid.setMatrixAt(n.ad++, mv); } mx.scale(size.set(o.f.L / 4.86, o.f.W / 2.09, 1)); } if (o.w) mx.scale(size.set(1, o.w / 3, 1)); mx.setPosition(o.x, o.y, 0); const k = inst[o.m]; if (o.w && d < solid) gate.setMatrixAt(ng++, mx); if (d < solid) { shown++; if (k.far && d > (gaze ? 45 : 150)) k.far.setMatrixAt(f[o.k]++, mx); else k.solid.setMatrixAt(n[o.m]++, mx); if (o.k === 0) { hole.setMatrixAt(nh++, mx); if (!gaze) inst.pad.solid.setMatrixAt(n.pad++, mx); } } else if (gaze && o.k === 0) hole.setMatrixAt(nh++, mx);
       if (k.g) { const i = (k.lit = (k.lit || 0) + 1) - 1; k.g[0].setMatrixAt(i, mx); k.g[1].setMatrixAt(i, mx); k.g[0].setColorAt(i, o.exit ? REDC : GREENC); }
     }
-    const put = (m, c) => { if (!m) return; m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }; for (const k in inst) { const q = inst[k]; put(q.solid, n[k]); put(q.far, f[k]); for (const m of q.g || []) put(m, q.lit || 0); q.lit = 0; } put(hole, nh);
+    const put = (m, c) => { if (!m) return; m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }; for (const k in inst) { const q = inst[k]; put(q.solid, n[k]); put(q.far, f[k]); for (const m of q.g || []) put(m, q.lit || 0); q.lit = 0; } put(hole, nh); put(gate, ng);
   }
   function fill(cx, cy, R, lamps = R) {
     near = []; for (let i = Math.floor((cx - lamps) / S); i <= Math.floor((cx + lamps) / S); i++) for (let j = Math.floor((cy - lamps) / S); j <= Math.floor((cy + lamps) / S); j++) for (const o of grid.get(`${i},${j}`) || []) { const d = Math.hypot(o.x - cx, o.y - cy); if (d < (o.k === 0 || o.k === 2 ? lamps : R)) near.push([d, o]); }
