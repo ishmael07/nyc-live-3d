@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paving, setts, rating, bearings } from '../src/walk/pave.js';
 import { toLocal } from '../src/geo.js';
-import { paveFronts, TN, H as GH } from '../src/walk/build.js';
+import { pave, paveFronts, TN, H as GH } from '../src/walk/build.js';
 
 // an avenue of 18 m from south to north, a street of 9 m crossing it at the origin
 function cross() {
@@ -30,4 +30,9 @@ function plot(house) {
 test('in front of a shop everything is sidewalk, the yard behind it stays green', () => { const g = plot({ shop: 1 }); for (const y of [104.5, 106, 108.4]) for (const x of [60.5, 66, 71.5]) assert.equal(g(x, y), 0); assert.equal(g(66, 124), 1); assert.equal(g(50, 106), 1); });
 test('a detached house keeps its front lawn, a tall one has none', () => { assert.equal(plot({})(66, 106), 1); assert.equal(plot({ top: 24 })(66, 106), 0); });
 test('the houses of a row have paved stoops or a small garden, always the same', () => { let paved = 0; for (let k = 0; k < 40; k++) { const o = { hide: [0, 1, 0, 1], top: 11, x0: 60 + k }, a = plot(o)(66, 106); assert.equal(a, plot(o)(66, 106)); if (!a) paved++; } assert.ok(paved > 16 && paved < 36, `${paved}`); });
-test('the small garden of a row house ends in a straight line before the sidewalk', () => { let n = 0; for (let k = 0; k < 40; k++) { const g = plot({ hide: [0, 1, 0, 1], top: 11, x0: 60 + k }); if (!g(66, 106.6)) continue; n++; for (let x = 61; x <= 71; x += GH) { assert.equal(g(x, 105), 0); assert.ok(g(x, 107) > 0.9); } } assert.ok(n > 3); });
+test('the small garden of a row house ends in a straight line before the sidewalk', () => { let n = 0; for (let k = 0; k < 40; k++) { const g = plot({ hide: [0, 1, 0, 1], top: 11, x0: 60 + k }); if (!g(66, 106.6)) continue; n++; for (let x = 61; x <= 71; x += GH) { assert.ok(g(x, 105) < 0.2); assert.ok(g(x, 107) > 0.8); assert.ok(Math.abs(g(x, 106) - g(66, 106)) < 0.02); } } assert.ok(n > 3); });
+test('the edge of a lawn along a slanting street is straight, not a row of waves', () => { // the ground asks between the points of the grid
+  const M = 97, c = Math.cos(0.5), d = Math.sin(0.5), road = new Float32Array(M * M), green = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { road[j * M + i] = (j - 40) * GH * c - (i - 40) * GH * d; green[j * M + i] = road[j * M + i] > 0 && road[j * M + i] < 14 ? 1 : 0; }
+  pave(green, road, M, GH); const at = (x, y) => { const i = Math.floor(x / GH), j = Math.floor(y / GH), a = x / GH - i, b = y / GH - j, G = (p, q) => green[q * M + p]; return (G(i, j) * (1 - a) + G(i + 1, j) * a) * (1 - b) + (G(i, j + 1) * (1 - a) + G(i + 1, j + 1) * a) * b; };
+  let lo = 99, hi = 0; for (let u = -12; u < 12; u += 0.3) for (let o = 1; o < 7; o += 0.02) if (at(40 * GH + u * c - o * d, 40 * GH + u * d + o * c) >= 0.5) { lo = Math.min(lo, o); hi = Math.max(hi, o); break; } assert.ok(lo > 3.7 && hi < 4.3 && hi - lo < 0.2, `${lo} ${hi}`);
+});

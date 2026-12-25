@@ -60,13 +60,13 @@ export function pave(green, road, n = TN, h = H) {
   const C = 8, m = Math.ceil(n / C), sum = new Float32Array((m + 1) * (m + 1)), r = Math.max(1, Math.round(24 / (C * h)));
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const g = Math.min(1, green[Math.min(n - 1, j * C + 4) * n + Math.min(n - 1, i * C + 4)]); sum[(j + 1) * (m + 1) + i + 1] = g + sum[j * (m + 1) + i + 1] + sum[(j + 1) * (m + 1) + i] - sum[j * (m + 1) + i]; }
   const share = (i, j) => { const a = Math.max(0, i - r), b = Math.min(m, i + r + 1), c = Math.max(0, j - r), d = Math.min(m, j + r + 1); return (sum[d * (m + 1) + b] - sum[c * (m + 1) + b] - sum[d * (m + 1) + a] + sum[c * (m + 1) + a]) / ((b - a) * (d - c)); };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (green[q] > 0 && road[q] < 4.2 && share(i >> 3, j >> 3) < 0.7) green[q] *= Math.max(0, Math.min(1, (road[q] - 3.8) / 0.4)); }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (green[q] > 0 && road[q] < 4 + 0.85 * h && share(i >> 3, j >> 3) < 0.7) green[q] *= Math.max(0, Math.min(1, (road[q] - 4) / (1.7 * h) + 0.5)); /* almost two cells wide: a narrower edge comes out of the grid in waves */ }
 }
 
 /** The map's yards reach right up to the houses. In front of a shop, a tall house or one that stands close to the kerb everything is sidewalk; most stoops of a row have paving too, some a small garden. Detached houses keep their lawn. Homes in local metres, x0, y0 = corner of the tile. */
 export function paveFronts(F, homes, x0, y0, solid = () => false) {
   const { green, road } = F, at = sampler(F.road), end = (TN - 1) * H, g = [0, 0]; let done = 0;
-  const clear = (x, y, line) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = line === undefined ? 0 : Math.min(green[q * TN + p], clamp((road[q * TN + p] - line) / 0.5 + 0.5, 0, 1)); done++; } } };
+  const clear = (x, y, line) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = line === undefined ? 0 : Math.min(green[q * TN + p], clamp((road[q * TN + p] - line) / (1.7 * H) + 0.5, 0, 1)); done++; } } };
   for (const h of homes) {
     // a row house: one side is hidden by its neighbour, wholly (1) or in part (2)
     const row = (h.hide.includes(1) || h.hide.includes(2)) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; const reach = h.shop ? 24 : tall ? 13 : row ? 15 : 6.2, W = []; let e = 0, line = 1e9;
@@ -75,6 +75,7 @@ export function paveFronts(F, homes, x0, y0, solid = () => false) {
       const d = at(clamp(mx + uy, 0, end), clamp(my - ux, 0, end)); if (d > reach || at(clamp(mx + uy * 4, 0, end), clamp(my - ux * 4, 0, end)) > d - 1.5) continue; // only walls that look at the street
       W.push([ax, ay, ux, uy, l, d, mx, my]); line = Math.min(line, d - 2.3);
     }
+    if (line < 5.2) line = 4; // where pave() ends the lawns: neighbours in one line
     // everything is paved straight towards the kerb, so that a round bay leaves no bulges; the gardens of a row all end in one line, a little more than three metres before the houses
     for (const [ax, ay, ux, uy, l, d, mx, my] of W) {
       at(clamp(mx, 0, end), clamp(my, 0, end), g); const gl = Math.hypot(g[0], g[1]), vx = gl > 0.3 ? -g[0] / gl : uy, vy = gl > 0.3 ? -g[1] / gl : -ux;
