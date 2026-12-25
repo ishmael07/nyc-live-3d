@@ -47,7 +47,7 @@ vec3 beacE(vec3 w, vec3 n){ vec3 s=vec3(0.); if(uBeac[0].w>0.) for(int i=0;i<3;i
   if(uSpot.w>0.){ vec3 d=uSpot.xyz-w; float l=length(d), c=dot(d,-uSpotD.xyz)/l; s+=vec3(.93,.97,1.)*uSpot.w*smoothstep(uSpotD.w,mix(uSpotD.w,1.,.45),c)*max(dot(n,d)/l,0.); } return s; }
 // the light of a shop by its number 0..1 and its trade (-1: unknown): shopTone() in lamps.js. What is seen behind the glass and what falls on the sidewalk have the same colour
 vec3 shopTone(float r, int room){ int b=room<0?0:1<<room; float k=fract(r*91.7+.17), m=.55+.9*fract(r*47.3+.61); if((b&12327)!=0){ k*=.4; m*=.75; } else if((b&17800)!=0){ k=.6+.4*k; m*=1.2; } return vec3(1.36-.46*k,1.,.5+.62*k)*m; }
-// The walls of houses do without what follows: their shaders ask for light at twenty places, and every one of them would carry all of it (compiling took twice as long). No shop window shines on its own wall, and what falls on the house next door is in the picture. FADE: only the materials of houses have it
+// The walls of houses do without what follows: their shaders ask for light at twenty places, and every one of them would carry all of it (a tenth to a fifth more to compile, and loops that find nothing for every pixel of a wall). No shop window shines on its own wall, and what falls on the house next door is in the picture. FADE: only the materials of houses have it
 #if defined(FADE) || defined(HOUSE)
 #define WALLS
 #else

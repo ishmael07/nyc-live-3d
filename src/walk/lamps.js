@@ -53,8 +53,16 @@ const MOOD = [1, 1, 1, -1, 0, 1, 0, -1, -1, 0, -1, 0, 1, 1, -1, 0];
 export const SHOP = 11; // how bright the windows are for the street before them
 /** A shop front as a light: middle of the pane on the wall, direction along it and width as in the list of the houses. A sign that is a box of light throws its own colour down with it. */
 export function frontOf(s, ox = 0, oy = 0) {
-  const c = shopTone(s.seed, s.room ?? -1), top = Math.max(1.8, Math.min(s.awning ? 2.5 : 3.1, (s.h || 3.4) - 0.5)); if (s.board === 'l' && s.back >= 0 && !s.awning) for (let i = 0; i < 3; i++) c[i] = c[i] * 0.9 + 0.8 * (((s.back >> (16 - 8 * i)) & 255) / 255) ** 2;
+  const c = shopTone(s.seed, s.room ?? -1), top = Math.max(1.8, Math.min(s.awning ? 2.5 : 3.1, (s.h || 3.4) - 0.5)); if (s.kind === 'theatre') for (let i = 0; i < 3; i++) c[i] *= 3.2 - 0.5 * i; /* rows of warm bulbs under the marquee: 200 lux on the sidewalk */ if (s.board === 'l' && s.back >= 0 && !s.awning) for (let i = 0; i < 3; i++) c[i] = c[i] * 0.9 + 0.8 * (((s.back >> (16 - 8 * i)) & 255) / 255) ** 2;
   return [ox + s.x, oy + s.y, 9, c[0] * SHOP, c[1] * SHOP, c[2] * SHOP, s.ty, -s.tx, 0, 0, 0, 0, Math.max(0.7, s.w / 2 - 0.25), PANE[0], top];
+}
+/** A case with a lit picture on both sides, as kiosks and bus shelters have them: two small fronts back to back. a: where one of them looks, half: half its width, z0 and z1: its edges above the road, k: 1 = 200 cd/m2, c: its colour. */
+export const lightBox = (x, y, a, { half = 0.35, z0 = 1.38, z1 = 2.88, off = 0.16, k = 1, c = [0.88, 1, 1.16] } = {}) => [a, a + Math.PI].map((t) => { const nx = Math.cos(t), ny = Math.sin(t); return [x + nx * off, y + ny * off, 9, c[0] * 33 * k, c[1] * 33 * k, c[2] * 33 * k, nx, ny, 0, 0, 0, 0, half, z0, z1]; });
+/** What shines at the street entrances of the subway: the milk-glass globes on their posts, and out of the stairs the cool light of the tubes below. list: { x, y, h, k } as in doors.js, h points down the stairs; kinds and sizes as in live/entrances.js. */
+export function entranceLights(list) {
+  const o = [], BALL = [1.1, 1.35, 1.05]; for (const { x, y, h, k } of list) { const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + c * a - s * b, y + s * a + c * b];
+    if (k === 0) { for (const b of [0.96, -0.96]) o.push([...at(-2.35, b), 6, ...BALL, 0, 0]); o.push([...at(-2.1, 0), 9, 5.2, 5.6, 5.4, -c, -s, 0, 0, 0, 0, 0.8, 0.15, 1.1]); } // the mouth of the stairs as a low bright opening
+    else if (k === 1) o.push([...at(0, 0), 6, 2.2, 2.4, 2.4, 0, 0]); else if (k === 2 && h) for (const a of [1.15, -1.15]) o.push([...at(a, 0), 6, ...BALL, 0, 0]); else if (k === 3) o.push([...at(1.2, 0), 7, 2, 1.95, 1.7, 0, 0]); } return o;
 }
 /** Shop windows used to come as one point for every five metres, 0.3 m before the wall: points in a row with the same number are one long pane. And the lanterns of the parks stand lower and closer to their post than their record says. */
 export function fit(L) {

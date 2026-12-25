@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, PANE, SHOP } from '../src/walk/lamps.js';
+import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP } from '../src/walk/lamps.js';
 import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
 import { W } from '../src/walk/shade.js';
 
@@ -57,4 +57,9 @@ test('a wall of screens shines in the colours it shows at that moment, and in it
 });
 test('who is awake: homes fill in the evening and empty after midnight, offices the other way round', () => {
   const [h22, o22] = awake(22), [h3, o3] = awake(3), [h18, o18] = awake(18); assert.ok(h22 > 0.85 && h3 < 0.2 && h18 > 0.8); assert.ok(o18 === 1 && o22 < 0.55 && o3 < 0.25); let was = awake(0); for (let h = 0; h <= 48; h += 0.05) { const a = awake(h); assert.ok(a.every((v, i) => v > 0.1 && v <= 1 && Math.abs(v - was[i]) < 0.03), `${h} ${a}`); was = a; } assert.deepEqual(awake(24), awake(0));
+});
+test('kiosks light the sidewalk on both sides, a theatre its whole entrance, and light comes out of the stairs of the subway', () => {
+  const lux = (L, x, y) => L.reduce((s, l) => s + share(l, x, y) * Y(l) * LUX, 0), K = lightBox(0, 0, Math.PI / 2); assert.equal(K.length, 2); assert.ok(Math.abs(lux(K, 0, 1.2) - lux(K, 0, -1.2)) < 0.01, 'both sides alike'); assert.ok(lux(K, 0, 1.2) > 8 && lux(K, 0, 1.2) < 40, `${lux(K, 0, 1.2).toFixed(0)} lux 1.2 m before it`); assert.ok(lux(K, 0, 6) < 2 && lux(K, 1.5, 0) < 2, 'a small light');
+  const shop = { x: 0, y: 9, tx: 1, ty: 0, w: 9, h: 4, seed: 0.3 }, T = [frontOf({ ...shop, kind: 'theatre' })], S = [frontOf(shop)]; assert.ok(lux(T, 0, 7.8) > 130 && lux(T, 0, 7.8) < 400, `${lux(T, 0, 7.8).toFixed(0)} lux under the marquee`); assert.ok(lux(T, 0, 7.8) > 2 * lux(S, 0, 7.8) && lux(T, 0, 1) < 20);
+  const E = entranceLights([{ x: 0, y: 0, h: 0, k: 0 }, { x: 90, y: 0, h: 0, k: 2 }]); assert.ok(E.every((l) => l[0] < 0 && Math.abs(l[1]) < 1.2), 'at the head of the stairs, none where nobody knows an entrance'); assert.ok(lux(E, -3.6, 0) > 12 && lux(E, -3.6, 0) < 60, `${lux(E, -3.6, 0).toFixed(0)} lux before the stairs`); assert.ok(lux(E, 6, 0) < 1);
 });
