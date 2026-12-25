@@ -1,4 +1,3 @@
-// Builds the meshes of people and paints the sheet of cloth away from the main thread.
-import { build } from './shape.js';
-import { sheet } from './cloth.js';
-onmessage = ({ data: { id, look, size, cloth } }) => { if (cloth) { const m = sheet(cloth); return postMessage({ id, m }, [m.buffer]); } const m = build(look, size); postMessage({ id, m }, [m.pos.buffer, m.nor.buffer, m.mat.buffer, m.idx.buffer, m.bones.buffer, m.weights.buffer, m.ao.buffer, m.shell.buffer, m.hair.buffer, m.tan.buffer]); };
+// Fetches the bodies of people and gets them ready for the graphics card away from the picture: unpacks them, works out how the normals turn when a face moves, and rounds the finest bodies.
+import { run } from './body.prep.js';
+onmessage = async ({ data }) => { try { const [m, own] = await run(data); postMessage({ id: data.id, m }, own); } catch (e) { postMessage({ id: data.id, no: String(e?.message || e) }); } };

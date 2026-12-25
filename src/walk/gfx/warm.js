@@ -1,0 +1,44 @@
+// Graphics programs take their time to build: on some laptops a second each, and there are dozens. They are asked for all at once and built beside the page;
+// what wears a program that is not ready yet sits these pictures out instead of holding the whole city up.
+const LATE = 9000; // ms: then it is drawn, ready or not
+
+/** Which program a thing needs besides its material: three builds one for each of these. */
+export const kind = (o) => { const g = o.geometry, a = g?.attributes || {}; return (o.isInstancedMesh ? 1 : 0) | (o.isSkinnedMesh ? 2 : 0) | (o.isBatchedMesh ? 4 : 0) | (o.instanceColor || o._colorsTexture ? 8 : 0) | (a.tangent ? 16 : 0) | (g?.morphAttributes?.position ? 32 : 0) | (o.morphTexture ? 64 : 0) | (a.color?.itemSize === 4 ? 128 : 0) | (o.isPoints ? 256 : 0); };
+
+export function createWarm({ now = () => performance.now() } = {}) {
+  const seen = new WeakMap(), fine = new WeakMap(), waiting = new Set(), held = [], out = [], list = []; let able = null, core = null, asked = 0, one = [null];
+  /** Does this renderer tell when a program is ready? Without that everything is as it always was: built at the first use. */
+  const can = (r) => (able ??= !!r.extensions?.has('KHR_parallel_shader_compile'));
+  /** Asks for the programs of a list of { o, m, e }. No picture is touched by this: three only has to believe that it draws into one of ours. */
+  function ask(r, scene, cam, L, linear = true) {
+    const was = r.outputColorSpace, tone = r.toneMapping, target = r.getRenderTarget?.() || null; r.toneMapping = 0; if (linear && !target) r.outputColorSpace = 'srgb-linear';
+    while (L.length) { // one material can be worn by two kinds of things: one of them at a time, so that it is known which program is whose
+      const mine = new Set(), go = [], rest = []; for (const q of L) if (mine.has(q.m)) rest.push(q); else { mine.add(q.m); go.push(q); } L = rest;
+      const things = go.map((q) => (Array.isArray(q.o.material) ? Object.create(q.o, { material: { value: q.m } }) : q.o)); r.compile({ traverse: (f) => things.forEach(f), traverseVisible() {} }, cam, scene);
+      for (const q of go) { const p = r.properties.get(q.m).currentProgram; q.e.p = p; q.e.t = now(); if (!p || p.isReady()) q.e.ok = true; else waiting.add(q.e); asked++; }
+    }
+    r.outputColorSpace = was; r.toneMapping = tone;
+  }
+  const settle = () => { for (const e of waiting) if (e.p.isReady() || now() - e.t > LATE) { e.ok = true; waiting.delete(e); } };
+  const api = {
+    /** The programs that make the picture itself. Nothing can be shown before they are there. passes: [mesh that wears it, material, straight to the screen?] */
+    passes(r, scene, cam, mesh, mats, last) { if (core || !can(r)) return; core = []; const was = mesh.material; for (const m of mats) { const e = { p: null, ok: false, t: 0 }; core.push(e); mesh.material = m; ask(r, scene, cam, [{ o: mesh, m, e }], m !== last); } mesh.material = was; },
+    /** Every thing of a scene, before a picture: is its program there? */
+    see(o) {
+      const m = o.material; if (!able || !m || fine.get(o) === m) return; const k = kind(o); let all = true; const L = Array.isArray(m) ? m : ((one[0] = m), one);
+      for (const q of L) { let a = seen.get(q); if (!a) seen.set(q, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0 })); list.push({ o, m: q, e }); all = false; } else if (!e.ok) all = false; }
+      if (all) fine.set(o, m); else held.push(o);
+    },
+    /** After all of a scene were seen: asks for what is new, and takes out of this picture what is not ready. */
+    hold(r, scene, cam) {
+      if (!can(r)) return 0; if (list.length) ask(r, scene, cam, list.splice(0)); if (waiting.size) settle(); let n = 0;
+      for (const o of held) { const m = o.material, k = kind(o); if ((Array.isArray(m) ? m : [m]).every((q) => seen.get(q)?.get(k)?.ok)) continue; o.userData.warm = o.layers.mask; o.layers.mask = 0; out.push(o); n++; } held.length = 0; return (api.left = n);
+    },
+    release() { for (const o of out) { o.layers.mask = o.userData.warm; delete o.userData.warm; } out.length = 0; },
+    begin(r) { can(r); held.length = list.length = 0; },
+    get ready() { if (able === false || !core) return able === false; if (waiting.size) settle(); return core.every((e) => e.ok); },
+    /** How much of what was asked for is there, 0 to 1. */
+    get share() { return asked ? 1 - waiting.size / asked : 0; }, get asked() { return asked; }, left: 0,
+  };
+  return api;
+}

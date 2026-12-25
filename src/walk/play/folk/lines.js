@@ -928,7 +928,7 @@ retired|I've got shoes older than you!`,
   call911: `
 |Somebody's down! Call an ambulance!
 |I've got them on the line, they're sending an ambulance.
-|Don't move him! Nobody move him! ...Are you a him?`,
+|Don't touch anything! Nobody move! ...Not you, sir, you can keep walking.`,
   // the player on the ground
   youfell: `
 |Whoa, you all right there?

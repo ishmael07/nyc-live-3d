@@ -5,6 +5,7 @@ import { light } from './bake.js';
 import { LAYOUT, helpers, wet } from './layouts.js';
 import { HOUSES } from './houses.js';
 import { HIGH } from './high.js';
+import { islands } from './islands.js';
 import { gridOf, pathOf } from './path.js';
 import * as F from './pieces.js';
 const { min, max, round, floor, abs, PI } = Math, { C } = F;
@@ -72,7 +73,7 @@ function leaves(k, o) {
 }
 /** Everything somebody should walk to can be reached from the door; a place behind a shelf is given up, a till that is hard to get at is served from the nearest free spot. */
 function reach(k, own) {
-  for (const s of k.spots) if (s.kind === 'staff') { s.x = max(0.28, min(k.W - 0.28, s.x)); s.y = max(k.F + 0.3, min(k.D - 0.28, s.y)); } const g = gridOf(k), at = own?.from ? own.from(k) : [k.door, k.F + 1.1], ok = (s) => pathOf(g, at, [s.x, s.y]), n = g.n, seen = []; const open = (x, y) => x > 0 && y > 0 && x < k.W && y < k.D && g.a[floor(y / 0.2) * n + floor(x / 0.2)]; k.spots = k.spots.filter((s) => { if (s.kind === 'staff' || s.kind === 'sport') return true; if (s.x < 0.15 || s.x > k.W - 0.15 || s.y < k.F || s.y > k.D - 0.15 || !ok(s)) return false; if (s.kind === 'sit' || open(s.x, s.y)) return true; for (const r of [0.2, 0.4, 0.6]) for (let a = 0; a < 6.2; a += 0.52) if (open(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r)) { s.x += Math.cos(a) * r; s.y += Math.sin(a) * r; return true; } return false; });
+  for (const s of k.spots) if (s.kind === 'staff') { s.x = max(0.28, min(k.W - 0.28, s.x)); s.y = max(k.F + 0.3, min(k.D - 0.28, s.y)); } const g = gridOf(k), at = own?.from ? own.from(k) : [k.door, k.F + 1.1], ok = (s) => pathOf(g, at, [s.x, s.y]), n = g.n, seen = []; const open = (x, y) => x > 0 && y > 0 && x < k.W && y < k.D && g.a[floor(y / 0.2) * n + floor(x / 0.2)]; k.spots = k.spots.filter((s) => { if (s.kind === 'staff' || s.kind === 'sport') return true; if (s.kind !== 'sit' && s.y < k.F + 1.8 && Math.abs(s.x - k.door) < 0.85) return false; if (s.x < 0.15 || s.x > k.W - 0.15 || s.y < k.F || s.y > k.D - 0.15 || !ok(s)) return false; if (s.kind === 'sit' || open(s.x, s.y)) return true; for (const r of [0.2, 0.4, 0.6]) for (let a = 0; a < 6.2; a += 0.52) if (open(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r)) { s.x += Math.cos(a) * r; s.y += Math.sin(a) * r; return true; } return false; });
   k.spots.filter((s) => s.kind === 'line').sort((a, b) => a.n - b.n).forEach((s, i) => { s.n = i; }); for (const m of k.marks) { if (m.kind === 'door' || ok(m)) continue; let b = null, bd = 9; for (let i = 0; i < g.a.length; i++) if (g.a[i]) { const x = ((i % n) + 0.5) * 0.2, y = (floor(i / n) + 0.5) * 0.2, d = Math.hypot(x - m.x, y - m.y); if (d < bd && ok({ x, y })) { bd = d; b = [x, y]; } } if (b) [m.x, m.y] = b; seen.push(m); }
   if (!own && !k.marks.some((m) => m.kind === 'counter')) k.mark('counter', k.door, min(k.D - 0.8, k.F + 2.4)); return { n: g.n, m: g.m, a: g.a };
 }
@@ -80,7 +81,7 @@ function reach(k, own) {
 export function build(o) {
   const own = HOUSES[o.layout] || HIGH[o.layout], S = { ...(own ? own.style(o) : STYLE[o.layout] || STYLE.gifts), ...o.style }, k = helpers(Object.assign(new Room({ W: o.W, D: o.D, H: o.H, seed: o.seed, low: o.low, pics }), { F: o.F ?? 0.18, door: o.door ?? o.W / 2, sill: o.sill || 0, budget: o.low ? 13000 : 38000 }));
   k.ledges = []; for (const [a, b, d] of o.bays || []) { if (d) continue; const l = k.ledges[k.ledges.length - 1]; if (l && abs(l[1] - a) < 0.02) l[1] = b; else k.ledges.push([a, b]); } if (own?.open || o.ledge === false) k.ledges = [];
-  k.far = k.door < k.W / 2 ? 'right' : 'left'; k.near = k.far === 'left' ? 'right' : 'left'; if (!own?.bare) { shell(k, o, S); top(k, S); } (own ? own.fill : LAYOUT[o.layout === 'grocery' && o.W < 4.8 ? 'deli' : o.layout] || LAYOUT.gifts)(k, o); if (!own) extras(k, o, S); const grid = reach(k, own);
+  k.far = k.door < k.W / 2 ? 'right' : 'left'; k.near = k.far === 'left' ? 'right' : 'left'; if (!own?.bare) { shell(k, o, S); top(k, S); } (own ? own.fill : LAYOUT[o.layout === 'grocery' && o.W < 4.8 ? 'deli' : o.layout] || LAYOUT.gifts)(k, o); if (!own) { extras(k, o, S); k.wallC = S.wall[0]; islands(k, o.layout); } const grid = reach(k, own);
   if (o.bays && !own?.bare) panes(k, o); const L2 = o.bays || o.dw ? leaves(k, o) : [];
   k.win = o.win || (o.bays ? [o.P, o.W - o.P, o.sill, o.h - 0.06, 0.15] : null); if (!k.lamps.length) k.lamp(k.W / 2, k.D / 2, k.H - 0.1, 1);
   const L = light(k, [k, k.g, ...L2.flatMap((q) => [q.m, q.g])], { low: o.low, open: !!o.open }), solid = k.done(), glass = k.g.done(), turn = L2.map((q, i) => { const m = q.m.done(), g = q.g.done(); m.lit = L.lit[2 + i * 2]; g.lit = L.lit[3 + i * 2]; return { x: q.x, y: q.y, s: q.s, solid: m, glass: g }; }); solid.lit = L.lit[0]; glass.lit = L.lit[1]; if (!o.open) for (const a of [solid.pos, glass.pos]) for (let i = 0; i < a.length; i += 3) { a[i] = max(-0.04, min(k.W + 0.04, a[i])); a[i + 1] = min(k.D + 0.04, a[i + 1]); } // nothing pokes through a wall
