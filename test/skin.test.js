@@ -1,0 +1,60 @@
+// What the walls add to the rules of the city: walls that know their windows, styles, known houses, roofs, lamps by the hour, and one draw for all parts.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { readSolids } from '../src/walk/city/solids.js';
+import { buildChunk } from '../src/walk/city/chunk.js';
+import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
+import { FarMesh, FAR } from '../src/walk/city/walls.js';
+import { SLOT, KIND, compile } from '../src/walk/city/parts.js';
+import { pieces, PIECE } from '../src/walk/city/lod.js';
+import { waysOf, dressNear } from '../src/walk/city/skin/ways.js';
+import { MADE, KNOWN, amend } from '../src/walk/city/skin/known.js';
+import { HOURS, hourOf, shares, strike } from '../src/walk/city/skin/hours.js';
+import { tank, own, drum, crate, skylight, tower, fan } from '../src/walk/city/skin/rooftop.js';
+import { thin } from '../src/walk/city/roofs.js';
+import { createMaterials } from '../src/walk/city/material.js';
+import { env, updateEnv } from '../src/env.js';
+
+const finite = (a) => a.every(Number.isFinite), CS = 926.6355772840939 / 8;
+const S = Object.fromEntries(['v', 'm'].map((k) => { const j = JSON.parse(readFileSync(new URL(`fixtures/solids-${k}.json`, import.meta.url))), o = readSolids(new Uint8Array(gunzipSync(readFileSync(new URL(`fixtures/solids-${k}.bin`, import.meta.url)))), j.size), by = []; let at = 0; o.chunks.forEach((n, c) => { if (n < 0) return; const l = o.list.slice(at, (at += n)); for (const b of l) { b.ox = (c % 8) * CS; b.oy = Math.floor(c / 8) * CS; } if (l.length) by.push(l); }); return [k, by]; }));
+
+test('every flat wall knows how long and how high it is, and the real walls of the same house find it again', () => {
+  let walls = 0, met = 0, all = 0; for (const by of Object.values(S)) for (const l of by.slice(0, 14)) {
+    const f = buildChunk(l, {}), W = waysOf(f.mesh), { nor, uv, bld, win } = f.mesh; assert.equal(W.way.length, f.mesh.n * 2);
+    for (let i = 0; i < f.mesh.n; i++) { const s = nor[i * 4 + 3]; if (s < 14 || s > 16 || nor[i * 4 + 2]) continue; walls++; assert.ok(uv[i * 2] <= W.way[i * 2] + 1, `a place ${uv[i * 2]} cm along a wall of ${W.way[i * 2]} cm`); assert.ok(uv[i * 2 + 1] <= W.way[i * 2 + 1] * 2 + 3, 'below its top'); }
+    const n = buildChunk(l, { near: true }), before = n.runs.length / 8; if (!before) continue; const D = dressNear(n.mesh, n.runs, W.walls); all += before; met += D.met; assert.equal(D.win.length, n.mesh.n * 4); assert.ok(finite([...n.mesh.uv])); void bld; void win;
+  }
+  assert.ok(walls > 3000 && all > 200, `${walls} corners, ${all} walls`); assert.ok(met > all * 0.9, `${met} of ${all} real walls found their flat form`);
+});
+test('the style of a house comes out the same each time and stays in its bits', () => {
+  const l = S.v[0], f = buildChunk(l, {}), rows = f.n, go = () => { const m = createMaterials({ low: false }), at = m.rows(rows); m.write(at, f.bld, f.bins); const W = m.U.uBld.value.image.data.slice(at * 32, (at + rows) * 32); m.dispose(); return W; }, A = go(), B = go(); assert.deepEqual(A, B); let styled = 0;
+  for (let h = 0; h < rows; h++) { const w = A.subarray(h * 32, h * 32 + 32); if (w[24] || w[25] || w[26]) styled++; assert.equal(w[24] >>> 30, 0); const head = w[24] & 15, kind = (w[27] >>> 16) & 15; assert.ok(head <= 4 && kind <= 6 && ((w[24] >>> 15) & 31) <= 16 && ((w[24] >>> 20) & 15) <= 8, `house ${f.bins[h]}`); } assert.ok(styled > rows * 0.8, `${styled} of ${rows}`);
+});
+test('houses that everybody knows: numbers of the city, types that exist, and fronts that fill any wall', () => {
+  const L = Object.entries(KNOWN); assert.ok(L.length >= 60, `${L.length} houses`); for (const [bin, k] of L) { assert.match(bin, /^[1-5]\d{6}$/); if (k.type) assert.ok(TYPES.includes(k.type) && DIM[k.type], `${bin}: ${k.type}`); for (const c of [...(k.c || []), k.tc, k.cc, k.sash].filter((q) => q !== undefined)) assert.ok(Array.isArray(c) ? c.every((v) => v >= 0 && v < 256) : Number.isInteger(c) || typeof c === 'string', `${bin}: colour ${c}`); }
+  assert.equal(Object.keys(DIM).length, 27, 'the special fronts are not among the usual ones'); const b = { bin: +L[0][0], type: 3, wall: 1 }, o = { bin: 1, type: 3, wall: 1 }; amend(b); assert.deepEqual(amend({ ...o }), o); if (L[0][1].type) assert.equal(TYPES[b.type], L[0][1].type);
+  for (const type of Object.keys(MADE)) { const A = DIM[type]; assert.ok(A.curtain.l > 1 && A.curtain.mull < A.curtain.l && (A.curtain.span < A.t) === !/blind|slab/.test(type), type); // the two without windows have panels higher than a storey
+    for (const l of [6, 15, 40]) for (const n of [5, 30]) { const H = A.g + (n - 1) * A.t + 0.6, q = storeys(type, H, n, false, 0), p = layout({ type, L: l, H, floors: q.n, ...q, seed: 7, own: 1, shop: false, front: 'street', main: true, stoop: false, fe: false, use: 0 }); for (const w of p.parts) assert.ok(finite([w.x, w.y, w.z, w.w, w.h, w.d]), type); } }
+});
+test('the picture of all parts gives back every corner of every part', () => {
+  const B = pieces(), a = B.tex.image.data, W = B.tex.image.width; let n = 0; assert.equal(pieces(), B, 'made once'); assert.ok(B.n < 65536 / 8);
+  KIND.forEach((k, i) => { for (const lod of [0, 1]) { const c = compile(k, lod), q = i * 2 + lod; if (!c) { assert.equal(B.many[q], 0); continue; } assert.equal(B.tris[q], c.tris); assert.equal(B.many[q], Math.ceil(c.tris / PIECE)); for (let v = 0; v < c.idx.length; v += 7) { const vn = B.first[q] * PIECE * 3 + v, o = ((vn >> 8) * W + (vn & 255) * 4) * 4, s = c.idx[v]; for (let j = 0; j < 3; j++) { assert.ok(Math.abs(a[o + j] - c.pos[s * 3 + j]) < 1e-5 && Math.abs(a[o + 4 + j] - c.mov[0][s * 3 + j]) < 1e-5 && Math.abs(a[o + 12 + j] - c.mov[2][s * 3 + j]) < 1e-5, k.name); assert.equal(a[o + 7 + j * 4], c.nor[s * 4 + j]); } assert.equal(a[o + 3], c.nor[s * 4 + 3]); n++; } } }); assert.ok(n > 2000);
+});
+test('clocks: the hour is read from the sun, offices empty in the evening and homes light up', () => {
+  for (const [m, d, off] of [[0, 15, 5], [2, 20, 4], [5, 21, 4], [8, 1, 4], [11, 24, 5]]) for (let h = 0; h < 24; h++) { updateEnv(new Date(Date.UTC(2026, m, d, h + off, 0))); const e = Math.abs(hourOf(env) - h); assert.ok(Math.min(e, 24 - e) < 0.5, `${h} h in month ${m + 1}: ${hourOf(env)}`); }
+  const at = (h) => shares(h); assert.ok(at(21)[0] > 2 * at(1)[0] && at(17)[1] > 1.5 * at(21)[1] && at(20)[0] > at(17)[0]); for (let h = 0; h < 24; h += 0.1) { const [a, b] = at(h), [c, d] = at((h + 0.1) % 24); assert.ok(a > 0.1 && b > 0.3 && Math.abs(a - c) < 0.05 && Math.abs(b - d) < 0.07); }
+  updateEnv(new Date(Date.UTC(2026, 11, 25, 1, 0))); strike(env); assert.ok(Math.abs(HOURS.uShare.value.x - 1.3) < 0.1, `eight in the evening: ${HOURS.uShare.value.x}`);
+});
+test('water tanks stand on the roof below them, on legs, in the shape they are built in', () => {
+  for (const low of [false, true]) for (const [r, base, top] of [[2.2, 60, 63.2], [2.2, 60, 68], [1.5, 20, 24.5], [2.9, 100, 104], [2.2, 55, 71]]) { const M = new FarMesh(low), P = (x, y) => [50 + x, 50 + y], z = tank(M, 0, P, r, base, top, own(1000000, 3)), m = M.done(); let foot = 1e9, tip = -1e9, legs = 1e9, barrel = 1e9; for (let i = 0; i < m.n; i++) { const h = m.pos[i * 4 + 2] / 50, s = m.nor[i * 4 + 3]; foot = Math.min(foot, h); tip = Math.max(tip, h); if (s === SLOT.iron) legs = Math.min(legs, h); if (s === SLOT.wood) barrel = Math.min(barrel, h); assert.equal(m.win[i * 4 + 2], 0, 'no windows in a tank'); }
+    assert.ok(Math.abs(tip - z) < 0.05 && z >= top - 0.05, 'as high as measured, or higher'); assert.ok(Math.abs(legs - base) < 0.1, `legs begin at ${legs}, the roof is at ${base}`); assert.ok(barrel > base + 0.5, 'the barrel stands free'); assert.ok(z - barrel > r * 1.6, 'taller than a pot'); assert.ok(m.parts[0] / 3 < 90, `${m.parts[0] / 3} triangles always`); }
+  for (const l of S.m.slice(0, 12)) for (const b of l) if (b.solid) for (const o of b.solid.objects) assert.ok(o.kind >= 0 && o.kind < 4); assert.notEqual(own(1, 2), own(2, 1)); assert.equal(own(1015862, 4), own(1015862, 4));
+});
+test('machines, skylights and fans are closed bodies that look outwards', () => {
+  const P = (x, y) => [20 + x * 0.8 - y * 0.6, 20 + x * 0.6 + y * 0.8]; for (const [name, make] of [['crate', (M) => crate(M, P, -1, 1, -2, 2, 10, 11.5, 1, 0, 77)], ['skylight', (M) => skylight(M, 0, P, 1, 2, 10, 11.4, 5)], ['tower', (M) => tower(M, 0, P, 2, 3, 10, 13, 9)], ['fan', (M) => fan(M, 0, P, 0.5, 10, 11, 2)], ['drum', (M) => drum(M, P, 12, 1, 10, 1, 12, SLOT.metal, 0, FAR.keep)]]) { const M = new FarMesh(false); make(M); const m = M.done(); assert.ok(m.idx.length > 0, name); for (let i = 0; i < m.idx.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => m.idx[i + k]), p = (q) => [0, 1, 2].map((k) => m.pos[q * 4 + k] / 50), A = p(a), B = p(b), C = p(c), u = B.map((v, k) => v - A[k]), w = C.map((v, k) => v - A[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], t = [0, 1, 2].map((k) => m.nor[a * 4 + k] + m.nor[b * 4 + k] + m.nor[c * 4 + k]); if (Math.hypot(...n) < 1e-3) continue; assert.ok(n[0] * t[0] + n[1] * t[1] + n[2] * t[2] > 0, `${name}: triangle ${i / 3} looks inwards`); } }
+});
+test('small steps of an outline go, corners and fronts stay', () => {
+  const ring = { pts: Float64Array.of(0, 0, 10, 0, 10, 4, 10.1, 4.05, 10, 4.1, 10, 8, 0, 8), on: [3, -1, -1, -1, -1, -1, -1] }, o = thin(ring, 0.3); assert.equal(o.on.length, 4); assert.equal(o.on[0], 3); let a = 0; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; a += o.pts[i * 2] * o.pts[j * 2 + 1] - o.pts[j * 2] * o.pts[i * 2 + 1]; } assert.ok(Math.abs(a / 2 - 80) < 0.5); assert.equal(thin(ring, 0.0001), ring);
+});
