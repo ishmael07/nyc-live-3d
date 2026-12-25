@@ -22,7 +22,7 @@ const front = (Wd, seed = 0.5) => { const m = Math.max(2, Math.round(Wd / 1.9)),
 const shop = (layout, Wd, D, o = {}) => ({ layout, W: Wd, D, H: 3.6, h: 3.05, P: 0.032, sill: 0.32, T: 0, niche: 0.76, seed: 0.5, low: true, rain: 0, ...front(Wd, o.seed), ...o });
 
 test('every trade has a layout, wares with prices, a menu and something to say', () => {
-  for (const k of KINDS) { if (!canEnter(k)) continue; const [l] = TRADE[k]; assert.ok(STYLE[l] || HOUSES[l], `${k}: ${l}`); } assert.equal(tradeOf('restaurant', 'Joe’s Pizza'), 'pizza'); assert.ok(TRADE[tradeOf('fast', '', 0.2)]);
+  for (const k of KINDS) { if (!canEnter(k)) continue; const [l] = TRADE[k]; assert.ok(STYLE[l] || HOUSES[l], `${k}: ${l}`); } assert.equal(tradeOf('restaurant', 'Joe’s Pizza'), 'pizza'); for (const [k, n, t] of [['deli', 'Corner Pharmacy', 'pharmacy'], ['restaurant', 'Big Burger', 'fast'], ['deli', 'Sunny Grocery', 'deli'], ['books', 'The Coffee Table Books', 'books'], ['fast', 'Snail Bar', 'fast']]) assert.equal(tradeOf(k, n, 0.6), t, n); assert.ok(TRADE[tradeOf('fast', '', 0.2)]);
   for (const k of Object.keys(TRADE)) { const L = wares(k, 0.37); assert.deepEqual(L, wares(k, 0.37)); for (const w of L) { assert.ok(Number.isInteger(w.price) && w.price >= 0 && w.price < 40000, `${k} ${w.name}`); assert.ok(w.name.length < 40); } assert.equal(menu(k, 0.3).length, 3); assert.ok(greet(TRADE[k][0], 0.4)); assert.ok(sheetOf(k, 'Name', ['8 am', '9 pm'], 0.2).menu); }
 });
 test('the pictures of the goods fit on their sheet and do not overlap', () => {
@@ -35,6 +35,9 @@ test('every shop can be furnished, wide and narrow: finite corners, a budget, on
     const room = { ...r, lo: r.niche }, g = { n: r.grid.n, m: r.grid.m, a: r.grid.a }, at = [r.door, r.niche + 0.6], till = r.marks.filter((m) => m.kind === 'counter'); assert.equal(till.length, 1, `${what}: ${till.length} counters`); assert.ok(pathOf(g, at, [till[0].x, till[0].y]), `${what}: no way to the counter`); assert.ok(r.boxes.every((b) => Math.hypot(b.x - r.door, b.y - 1.3) > 0.25), `${what}: something stands in the door`);
     for (const s of r.spots) assert.ok(s.x > 0 && s.x < w && s.y > 0 && s.y < d, `${what}: ${s.kind} outside`); const q = [r.door, r.niche + 0.6]; push(q, 0.27, room, r.boxes); assert.ok(Math.hypot(q[0] - r.door, q[1] - r.niche - 0.6) < 0.45, `${what}: no room to stand behind the door`);
   }
+});
+test('a wide shop is not empty in the middle, and nobody waits in the doorway', () => {
+  for (const l of ['pizza', 'coffee', 'diner', 'bar', 'bakery', 'nails', 'phone', 'office', 'fast', 'jewelry', 'gallery']) { const r = build(shop(l, 13.5, 11, { low: false })), n = r.boxes.filter((b) => b.x > 3.5 && b.x < 10 && b.y > 2.5 && b.y < 9.5).length; assert.ok(n >= 4, `${l}: ${n} things in the middle`); assert.ok(r.tris < 50000, `${l}: ${r.tris}`); for (const [W, D] of [[7.5, 4], [4, 6]]) for (const s of build(shop(l, W, D)).spots) if (s.kind === 'line' || s.kind === 'look') assert.ok(Math.abs(s.x - build(shop(l, W, D)).door) > 0.8 || s.y > 1.7, `${l}: somebody stands in the door`); }
 });
 test('walls hold, the door lets through, and the eye stays inside', () => {
   const room = { W: 5, D: 8, F: 0.18, lo: 0.74 }, box = [{ x: 2, y: 4, h: 0.3, l: 1, w: 0.6, top: 1 }]; for (let i = 0; i < 400; i++) { const q = [Math.random() * 7 - 1, Math.random() * 10 - 1]; push(q, 0.3, room, []); assert.ok(q[0] >= 0.299 && q[0] <= 4.701 && q[1] >= 1.03 && q[1] <= 7.71); }

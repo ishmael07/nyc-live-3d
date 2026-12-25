@@ -33,7 +33,7 @@ void main(){
   else if(P==16){ Surf t=stoneWall(p,6.,c,c,vec2(1.),0.,.05,.7,1.,.12,5.); c=t.c; n=vec3(t.n.xy*.3,1.); float w=m_vno(p*.7,23.); r=clamp(r*(.6+.8*w),.12,.9); }
   else if(P==17){ float a=m_vno(p*240.,24.)*.5+m_vno(p*vec2(37.,51.),25.)*.3+m_vno(p*2.3,26.)*.2; c*=.62+.72*a; r=1.; }
   else if(P==18){ float a=m_rag(p*1.7+m_vno(p*2.1,27.)*1.4,28.), v=smoothstep(.10,.0,abs(a-.5))*.7+smoothstep(.03,.0,abs(m_rag(p*3.1+4.,29.)-.52))*.5; bool dark=dot(c,vec3(.33))<.12; c=mix(c*(.9+.2*a),dark?vec3(.35):c*vec3(.52,.53,.56),v*(dark?.35:.4)); r*=.7+.4*a; }
-  else if(P==20){ vec2 u=p/.0254*.5, f=fract(u)-.5; float o=(1.-smoothstep(.15,.2+px*20.,length(f)))*clamp(1.3-px*45.,0.,1.); c=mix(c*(.95+.08*m_vno(p*3.,30.)),c*.25,o); }
+  else if(P==20){ vec2 u=p/.0254, f=fract(u)-.5; float o=(1.-smoothstep(.09,.13+px*40.,length(f)))*clamp(1.25-px*70.,0.,1.); c=mix(c*(.95+.08*m_vno(p*3.,30.)),c*.25,o); }
   else if(P==21){ float y=p.y/.1, f=fract(y), d=min(f,1.-f)*.1; float j=1.-smoothstep(.004,.008+aw.y,d); c*=1.-.62*j*clamp(.01/aw.y,0.,1.); c*=.93+.1*m_vno(vec2(floor(y)*3.,p.x*.7),31.); }
   else if(P==22){ r=.02; m=1.; c=vec3(.86,.9,.9)*(1.-.12*smoothstep(.55,.8,m_vno(p*3.,32.))); }
   else if(P==23){ float a=m_rag(p*46.,33.), b=m_vno(p*17.,34.); c*=mix(1.,.55+.9*a,.25+par); c*=.85+.3*b; r=clamp(r*(.8+.4*a),.2,1.); n=vec3(vec2(m_rag(p*46.+vec2(.4,0.),33.)-a,m_rag(p*46.+vec2(0.,.4),33.)-a)*1.4*clamp(1.2-px*40.,0.,1.),1.); }
