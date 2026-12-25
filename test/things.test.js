@@ -8,7 +8,7 @@ import { geometryOf } from '../src/walk/assets/index.js';
 import { FADE, List, Pool, levelsAt, look } from '../src/walk/things/batch.js';
 import { copyVertex } from '../src/walk/things/material.js';
 import { kinds } from '../src/walk/things/index.js';
-import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
+import { dress, dressing, due, floorOf, frontsOf, heap, learn, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
 import { hang, tipped } from '../src/walk/things/plates.js';
 import { aloft, blade, hosted, parse, spell } from '../src/walk/things/poles.js';
@@ -109,6 +109,29 @@ test('the signs of a corner are put together: posts, plates one above the other,
     streets.tiles.set('t', { edges: [{ name: 'Broadway', pts: [0, -100, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }] }); await run(12); P = list(); assert.equal(P.length, 7); const [p, b] = wide(30); assert.ok(Math.abs(Math.cos(p[3] - b[3])) < 1e-3, 'the blades cross');
     streets.on.drop.forEach((f) => f(c)); await run(2); assert.equal(list().length, 0, 'and all go with their block'); S.dispose();
   } finally { [globalThis.document, globalThis.FontFace] = had; }
+});
+// what the houses say once they are there: a shop in every front of the made-up street, and a stand under the first two windows of each
+const said = (c, n = 1e9) => { const o = []; for (let i = 0; i < c.fronts.length && o.length < n; i += 11) { const [ax, ay, bx, by] = c.fronts.slice(i, i + 4), l = Math.hypot(bx - ax, by - ay); o.push({ x: (ax + bx) / 2, y: (ay + by) / 2 + 0.6 * Math.sign(ay), nx: (by - ay) / l, ny: (ax - bx) / l }); } return o; };
+const plainBlock = (i, more) => { const c = block(i, more); for (let k = 6; k < c.fronts.length; k += 11) c.fronts[k] = 0; return c; }, WALL = /^(planter|crate|board)/;
+test('the houses say which fronts are shops, and things at the wall make room for what a shop puts out itself', () => {
+  let less = 0, more = 0, wall = 0; for (let i = 0; i < 14; i++) {
+    const c = plainBlock(i), a = dress(c, W, floorOf(c)), S = said(c), n = c.fronts.length / 11; assert.equal(learn(c, S.map((s) => ({ ...s, ny: -s.ny }))), 0, 'a shop on the other side of the wall is another one'); assert.equal(learn(c, S), n); assert.equal(learn(c, S), 0, 'only once'); assert.ok(frontsOf(c).every((f) => f.shop));
+    const b = dress(c, W, floorOf(c)), all = [...b.rows, ...b.day], at = all.filter((r) => WALL.test(r[9].kind) && Math.abs(r[1]) > 9.2); less += a.day.length; more += b.day.length; wall += at.length;
+    const d = dress(c, W, floorOf(c), { taken: (x, y) => Math.abs(y) > 9.2 }); assert.equal([...d.rows, ...d.day].filter((r) => WALL.test(r[9].kind) && Math.abs(r[1]) > 9.2).length, 0); assert.ok(d.rows.length + d.day.length >= all.length - at.length - 3, 'the others stay');
+  } assert.ok(more > less + 40 && wall > 20, `${less} things of shops before, ${more} after, ${wall} at the wall`);
+});
+test('a block is done again when its houses come, and only then', async () => {
+  const pen = new Proxy({ measureText: (t) => ({ width: t.length * 3 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true }), had = globalThis.document;
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => pen, style: {} }) };
+  try {
+    const { createProps } = await import('../src/walk/props.js'), { createGaze } = await import('../src/walk/kit.js'), none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); none.setAttribute('kind', new THREE.Float32BufferAttribute([], 1)); none.setIndex([]);
+    const c = plainBlock(4, { posts: [], tops: [], body: { geometry: none }, ang: 0, tile: 't', poles: [] }), streets = { on: { add: [], drop: [] }, tiles: new Map(), chunks: new Map([['0', c]]), version: 1, ...W }; let H = null, asked = 0; const lit = new THREE.Texture();
+    const lamps = { add() {}, drop() {}, update() {} }, P = createProps({ streets, lamps, quality: 'high', houses: () => H, load: () => Promise.resolve([M.high, { a: lit, n: lit, g: lit }]) }), ctx = { dt: 0.3, now: 0, t: 0, player: { x: 50, y: 0 }, gaze: createGaze(), env: { night: 0, skyColor: new THREE.Color(1, 1, 1), sunIntensity: 3 } };
+    const run = () => { for (let i = 0; i < 60; i++) { ctx.now += 300; ctx.t += 0.3; P.update(ctx); } assert.equal(P.left, 0); return { stay: P.herds.stay.rows.get('4,4') || [], day: P.herds.day.rows.get('4,4') || [] }; }; P.at(12, 3); streets.on.add.forEach((f) => f(c)); await P.things.ready; const a = run(); assert.ok(a.stay.length > 15);
+    H = { shops: () => (asked++, said(c)), near: (x, y) => said(c).filter((s) => Math.hypot(s.x - x, s.y - y) < 12).map((s) => ({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5, h: 0, l: 4, w: 0.9 })) }; const b = run(), n = c.posts.length; assert.ok(b.day.length > a.day.length + 3, `${a.day.length} ${b.day.length}`); assert.ok(asked > 3);
+    for (const r of [...b.stay, ...b.day]) if (WALL.test(r[9].kind)) assert.ok(!H.near(r[0], r[1]).some((q) => Math.abs(r[0] - q.x) < q.l / 2 && Math.abs(r[1] - q.y) < q.w / 2), `${r[9].kind} stands in a stand`);
+    const d = run(); assert.equal(d.stay, b.stay, 'nothing new, nothing done'); assert.equal(c.posts.length, n); streets.on.drop.forEach((f) => f(c)); P.dispose();
+  } finally { globalThis.document = had; }
 });
 test('nothing is put onto small carts and fir stands', () => {
   const c = block(2, { stalls: [[33, 7.25, 0.15, -Math.PI / 2, 1]], firs: [[70, 7.25, 0.15, -Math.PI / 2, 1]] }), F = floorOf(c), D = dress(c, W, F), N = rubbish(c, W, F, { hour: 23, day: 3 }); assert.ok(!F.free(33.9, 7.2, 0.1) && !F.free(72.6, 7.2, 0.1) && F.free(38, 7.2, 0.1));

@@ -8,7 +8,7 @@ import { drawFirBoard, feast, firBoard } from './season.js';
 import { shade } from './shade.js';
 import { rockPosts } from './parks-set.js';
 import { createThings } from './things/index.js';
-import { dressing, floorOf, room, rubbing } from './things/rules.js';
+import { dressing, floorOf, learn, room, rubbing } from './things/rules.js';
 
 const noise = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 const FONT = 'Inter, "Helvetica Neue", Arial, sans-serif', Z = 0.15;
@@ -24,7 +24,7 @@ export const LISTS = {
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
 
-export function createProps({ streets, lamps, quality, renderer = null, own = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; load: another source of the models (test pages)
+export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
   const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), S1 = new Map();
@@ -97,7 +97,13 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   const open = (r) => { const [a, b] = r[9].open || [8, 20], h = clock.hour; return a < b ? h >= a && h < b : h >= a || h < b; };
   /** What the rules add to a block: what always stands there, what stands there in the day, what was put out for the lorry. */
   const jobs = new Map(); // block -> the work that is left there, done in small bites: a block costs more than one frame has
-  function* dressUp(k, c) { const F = floorOf(c); yield; const D = yield* dressing(c, streets, F, { low, banners: !herds.feast0.rows.has(k) && !herds.feast1.rows.has(k) }); for (const t of c.stalls || []) D.day.push(t); S1.set(k, { c, day: D.day, F: F.list }); put(c, 'stay', k, D.rows, D.posts); yield; yield* hourly(k); }
+  const taken = (x, y, m, yard) => (houses?.()?.near(x, y) || []).some((b) => { if (yard && b.l > 2.7 && b.w > 1) return false; const s = Math.sin(b.h), q = Math.cos(b.h), dx = x - b.x, dy = y - b.y; return Math.abs(dx * q + dy * s) < b.l / 2 + m && Math.abs(dy * q - dx * s) < b.w / 2 + m; });
+  /** Four times a second one block near the player asks the houses, which come later than the street: which of its fronts are shops, and what stands before them. When they know more than before, the rules go over the block again. */
+  let askT = 0, turn = 0; function ask(x, y) {
+    const H = houses?.(); if (!H) return; const L = []; for (const [k, q] of S1) if (!jobs.has(k) && Math.hypot(q.c.ox + 58 - x, q.c.oy + 58 - y) < 170) L.push(k); if (!L.length) return; const k = L[turn++ % L.length], { c } = S1.get(k), F = c.fronts, shops = H.shops(c.ox + 58, c.oy + 58, 90); let n = shops.length; for (let i = 0; i < F.length; i += 44) n += H.near(F[i], F[i + 1]).length;
+    if (n <= (c.told || 0)) return; c.told = n; learn(c, shops); jobs.set(k, dressUp(k, c));
+  }
+  function* dressUp(k, c) { const F = floorOf(c); yield; const D = yield* dressing(c, streets, F, { low, banners: !herds.feast0.rows.has(k) && !herds.feast1.rows.has(k), taken }); for (const t of c.stalls || []) D.day.push(t); S1.set(k, { c, day: D.day, F: F.list }); put(c, 'stay', k, D.rows, D.posts); yield; yield* hourly(k); }
   function* hourly(k) { const q = S1.get(k); if (!q) return; const { c } = q, day2 = q.day.filter(open), B = yield* rubbing(c, streets, room(q.F.slice()), clock); yield; put(c, 'day', k, day2, day2.filter((r) => r[9].room).map((r) => [r[0], r[1], r[9].room, r[9].top || 1])); put(c, 'bags', k, B.rows, B.posts); }
   const STALLS = [null, null, null, ['hotdog', [9, 21], 0.6], ['hotdog', [9, 21], 0.6], ['coffee', [5, 15], 0.8], ['coffee', [5, 15], 0.8], ['nuts', [11, 21], 0.6], ['fruit', [8, 20], 0.9], ['fruit', [8, 20], 0.9]]; // null: the big cart, which play/goods.js sells from; [model, hours, room it takes]
   function vendors(k, c) {
@@ -136,6 +142,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
+      if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
       if (jobs.size) { const t0 = performance.now(); do { const [k, g] = jobs.entries().next().value; if (g.next().done) jobs.delete(k); } while (jobs.size && performance.now() - t0 < BITE); }
       let pn = 0; if (stacks.size) { for (const a of stacks.values()) for (let i = 0; i < a.length && pn < 16; i += 4, pn++) if (puffN !== stacks.size) for (let q = 0; q < PUFF; q++) puffA.array.set([a[i], a[i + 1], 2.45, (q + 0.37 * pn) / PUFF], (pn * PUFF + q) * 4); if (puffN !== stacks.size) { puffN = stacks.size; puffA.needsUpdate = true; } } puffs.visible = pn > 0; puffG.instanceCount = pn * PUFF; puffM.uniforms.uT.value = ctx.t; const e = ctx.env; puffM.uniforms.uC.value.setRGB(0.5, 0.5, 0.52).multiply(e.skyColor).addScalar(0.02 + 0.3 * GLOW.value * 0.4 + e.sunIntensity * 0.12);
     },
