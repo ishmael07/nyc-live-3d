@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
-import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
+import { createSolver, lightAt, read, horizon, behind, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS } from '../src/walk/gfx/volume.js';
+import { fromRecords, fromOutlines, front } from '../src/walk/gfx/outlines.js';
 import { slabsOf, createField } from '../src/walk/gfx/field.js';
 import * as THREE from 'three';
 import { shade, W as shared } from '../src/walk/shade.js';
@@ -12,22 +13,47 @@ import { createMotion } from '../src/walk/gfx/motion.js';
 import { createAtlas } from '../src/walk/gfx/atlas.js';
 import { LAST } from '../src/walk/gfx/passes.js';
 
-const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
+const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, BRICK = [0.26, 0.15, 0.11], box = (x0, y0, x1, y1, top, col = [0.33, 0.29, 0.25]) => ({ x0, y0, x1, y1, top, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
+/** The light between the houses of `list` around a place, by the sky of `alt` degrees. */
+const solved = async (list, sun, sky, x = 0, y = 0, o = {}, S = createSolver()) => S.solve(x, y, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), key: 'a', ...o }, async (a, b, c, d) => list.filter((h) => h.x1 > a && h.y1 > b && h.x0 < c && h.y0 < d));
+/** Light on a surface at a place, from the fine grid or the wide one, between their points as the shader reads it. */
+const lightOn = (S, x, y, z, n, fine = true) => {
+  const g = fine ? S.fine : S.wide, lv = fine ? NLV : LV, first = fine ? PARTS * LV : 0, h = fine ? 0.8 : 2.2, u = (x + n[0] * h) / g.step - g.I - 0.5, v = (y + n[1] * h) / g.step - g.J - 0.5, w = Math.min(lv - 1.001, fine ? Math.log2(1 + z) : Math.log2(1 + z / 2) / Math.log2(2.2)), F = new Float32Array(16), i = Math.floor(u), j = Math.floor(v), k = Math.floor(w);
+  for (let q = 0; q < 8; q++) { const a = q & 1, b = (q >> 1) & 1, c = q >> 2, s = (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j) * (c ? w - k : 1 - w + k); for (let p = 0; p < PARTS; p++) for (let e = 0; e < 4; e++) F[p * 4 + e] += s * S.data[(((first + p * lv + k + c) * N + j + b) * N + i + a) * 4 + e]; } return read(F, 0, ...n);
+};
 test('the sky is finite and plausible from deep night to noon', () => {
   let last = 0; for (const c of [0, 0.25, 0.9]) for (let a = -18; a <= 74; a += 2) { const s = skyOf(a, c); assert.ok(s.data.every((v) => Number.isFinite(v) && v >= 0 && v < 60), `alt ${a}`); for (const v of [...s.sun, ...s.E]) assert.ok(Number.isFinite(v) && v >= 0); if (c === 0 && a > -16) { assert.ok(lum(s.E) >= last * 0.97, `brighter with the sun: ${a}`); last = lum(s.E); } else last = 0; }
   const d = skyOf(30, 0), ratio = d.E[2] / d.E[0]; assert.ok(ratio > 1.1 && ratio < 1.6, `clear sky light is a little blue: ${ratio.toFixed(2)}`); assert.ok(lum(d.sun) * 0.5 > lum(d.E) * 2.2, 'the sun is the main light'); const g = skyOf(30, 1); assert.ok(Math.abs(g.E[2] / g.E[0] - 1.08) < 0.05 && lum(g.sun) < 0.2, 'grey under clouds');
   assert.ok(lum(skyOf(-15, 0).E) < 0.09 && lum(skyOf(-15, 0).E) > 0.01);
 });
-test('open ground sees the whole sky', () => {
-  const sky = skyOf(40, 0), sun = [0.5, -0.58, 0.643], R = raster([], -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 }), up = lightAt(S.data, N / 2, N / 2, 0, 0, 0, 1);
-  // a plain white sky must come out exactly: even part 1/4 of the sum over the sphere, level ground half of the upper sphere's light
-  const W = solve(R, { sun, sunE: [0, 0, 0], skyE: [Math.PI, Math.PI, Math.PI], skyL: () => [1, 1, 1], x0: -SPAN / 2, y0: -SPAN / 2, ground: [0, 0, 0] }), o = ((N / 2) * N + N / 2) * 4; assert.ok(Math.abs(W.data[o] - Math.PI / 2) < Math.PI / 2 * 0.02, `even part ${W.data[o]}`); assert.ok(Math.abs(lightAt(W.data, N / 2, N / 2, 0, 0, 0, 1)[1] - Math.PI) < Math.PI * 0.06);
-  assert.ok(Math.abs(lum(up) - lum(sky.E)) < lum(sky.E) * 0.25, `${lum(up)} against ${lum(sky.E)}`);
+test('open ground sees the whole sky', async () => {
+  const sky = skyOf(40, 0), sun = [0.5, -0.58, 0.643], S = await solved([], sun, sky), up = lightAt(S.data, N / 2, N / 2, 0, 0, 0, 1); assert.ok(Math.abs(lum(up) - lum(sky.E)) < lum(sky.E) * 0.1, `${lum(up)} against ${lum(sky.E)}`);
+  // a plain white sky must come out exactly: even part 1/4 of the sum over the sphere, level ground half of the upper sphere's light, a wall half of that
+  const W = await solved([], sun, { sun: [0, 0, 0], E: [Math.PI, Math.PI, Math.PI] }, 0, 0, { skyL: () => [1, 1, 1], ground: [0, 0, 0], key: 'white' }); for (const [n, e] of [[[0, 0, 0], Math.PI / 2], [[0, 0, 1], Math.PI], [[1, 0, 0], Math.PI / 2], [[0, -1, 0], Math.PI / 2]]) for (const c of lightAt(W.data, N / 2, N / 2, 0, ...n)) assert.ok(Math.abs(c - e) < e * 0.04, `${n}: ${c} for ${e}`);
 });
-test('a street between houses is darker at the ground than higher up, and warmer opposite a sunny wall', () => {
-  const sky = skyOf(35, 0), sun = [0, -0.819, 0.574], list = [box(-250, 10, 250, 60, 20), box(-250, -60, 250, -10, 20)], R = raster(list, -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 });
-  const i = N / 2, j = N / 2, low = lum(lightAt(S.data, i, j, 0, 0, 0, 1)), high = lum(lightAt(S.data, i, j, 3, 0, 0, 1)); assert.ok(low < high * 0.9, `${low.toFixed(3)} at the ground, ${high.toFixed(3)} at 14 m`);
-  const toSunny = lightAt(S.data, i, j, 2, 0, 1, 0), away = lightAt(S.data, i, j, 2, 0, -1, 0); assert.ok(lum(toSunny) > lum(away), 'the sunny wall gives light back'); assert.ok(toSunny[0] / toSunny[2] > away[0] / away[2], 'and it is warmer'); assert.equal(STEP * N, SPAN);
+test('a street between houses is darker at the ground than higher up, and warmer opposite a sunny wall', async () => {
+  const sky = skyOf(35, 0), sun = [0, -0.819, 0.574], S = await solved([box(-250, 10, 250, 60, 20), box(-250, -60, 250, -10, 20)], sun, sky);
+  const i = N / 2, j = N / 2, low = lum(lightAt(S.data, i, j, 0, 0, 0, 1)), high = lum(lightAt(S.data, i, j, 4, 0, 0, 1)); assert.ok(low < high * 0.9, `${low.toFixed(3)} at the ground, ${high.toFixed(3)} at ${zOf(4).toFixed(0)} m`);
+  const toSunny = lightAt(S.data, i, j, 1, 0, 1, 0), away = lightAt(S.data, i, j, 1, 0, -1, 0); assert.ok(lum(toSunny) > lum(away), 'the sunny wall gives light back'); assert.ok(toSunny[0] / toSunny[2] > away[0] / away[2], 'and it is warmer'); assert.equal(STEP * N, SPAN);
+});
+test('the light between houses is that of traced paths', async () => {
+  // a street 18 m wide with brick houses of 14 m on both sides in blocks of 80 m, sun 26 degrees high from the south: light on nine surfaces without the direct sun, traced with 100,000 paths of five bounces
+  const list = []; for (let i = -4; i < 4; i++) for (const y of [9, -49, 67, -107]) list.push(box(i * 98 + 9, y, i * 98 + 89, y + 40, 14, BRICK));
+  const a = (26 * Math.PI) / 180, b = (200 * Math.PI) / 180, sun = [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)], sky = skyOf(26, 0.12), S = await solved(list, sun, sky, 47, 0, { ground: [0.17, 0.165, 0.16] });
+  let sum = 0, warm = 0; const T = [['middle of the road', [47, 0, 0], [0, 0, 1], 0.274, 0.91], ['by the north wall', [47, 8, 0], [0, 0, 1], 0.326, 1.18], ['by the south wall', [47, -8, 0], [0, 0, 1], 0.171, 0.8], ['north wall', [47, 9, 5], [0, -1, 0], 0.262, 0.97], ['south wall', [47, -9, 5], [0, 1, 0], 0.218, 1.15], ['somebody seen from the north', [47, 0, 1.4], [0, 1, 0], 0.256, 1.76], ['from the south', [47, 0, 1.4], [0, -1, 0], 0.087, 1.04], ['from the east', [47, 0, 1.4], [1, 0, 0], 0.175, 1.09]];
+  for (const [name, p, n, e, w] of T) { const v = lightOn(S, ...p, n), q = lum(v) / e; assert.ok(q > 0.78 && q < 1.28, `${name}: ${lum(v).toFixed(3)} for ${e}`); sum += Math.abs(Math.log2(q)); warm += Math.abs(Math.log2(v[0] / v[2] / w)); } assert.ok(sum / T.length < 0.2, `off by ${(sum / T.length).toFixed(2)} stops`); assert.ok(warm / T.length < 0.2, `warmth off by ${(warm / T.length).toFixed(2)} stops`);
+});
+test('walking on asks only for new strips, and gives the light that a fresh look around gives', async () => {
+  const list = []; for (let i = -6; i < 7; i++) for (let j = -6; j < 7; j++) list.push(box(i * 60 + 8, j * 60 + 9, i * 60 + 52, j * 60 + 51, 9 + ((i * 7 + j * 13 + 90) % 5) * 5, BRICK)); const sun = [-0.6, -0.66, 0.45], sky = skyOf(27, 0.1), S = createSolver(), t = [{}, {}, {}];
+  await solved(list, sun, sky, 0, 0, {}, S); await S.solve(9, 3, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), key: 'a' }, async () => assert.fail('no new houses are needed for nine metres'), t[1]); assert.ok(!t[1].wide && t[1].fine > 0 && t[1].fine < N * N * NLV * 0.25, `${t[1].fine} new points`);
+  let asked = 0; await S.solve(70, -34, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), key: 'a' }, async (a, b, c, d) => { asked += (c - a) * (d - b); return list.filter((h) => h.x1 > a && h.y1 > b && h.x0 < c && h.y0 < d); }, t[2]); assert.ok(asked < 512 * 512 * 0.25, 'only the new strips of the map'); assert.ok(t[2].wide < N * N * LV * 0.5);
+  const A = S.data.slice(), F = await solved(list, sun, sky, 70, -34); let worst = 0, sum = 0, n = 0; for (let k = 0; k < A.length; k += 4) { const s = Math.floor(k / (N * N * 4)); if ((s >= LV && s < PARTS * LV) || s >= PARTS * LV + NLV) continue; // the even part of the brightness, both grids
+    const e = Math.abs(A[k] - F.data[k]); worst = Math.max(worst, e); sum += e / Math.max(F.data[k], 0.05); n++; } assert.ok(sum / n < 0.03, `off by ${((100 * sum) / n).toFixed(1)} % on average, at most ${worst.toFixed(3)}`);
+});
+test('houses for the light: every step of a tower, the walls darker for soot and panes', () => {
+  const tones = { types: ['ROW', 'GLS'], tones: [{ soot: 0.5, c: [[0.4, 0.3, 0.2]] }, { soot: 0.5, c: [[0.4, 0.3, 0.2]] }] }, ring = Float32Array.from([0, 0, 20, 0, 20, 30, 0, 30]), b = { H: 12, wall: 0, type: 0, shops: 1, flags: 0, rings: [ring], corner: 0, solid: null };
+  const [p] = fromRecords([b], 100, 200, tones); assert.deepEqual([p.x0, p.y0, p.x1, p.y1, p.top, p.shop], [100, 200, 120, 230, 12, true]); assert.ok(p.col[0] < 0.4 && p.col[0] > 0.2 && p.col[0] > p.col[2]); const g = front({ wall: 1, type: 1 }, tones); assert.ok(g[0] < 0.15 && g[2] / g[0] > p.col[2] / p.col[0], 'a glass tower gives back little, and less warm');
+  const old = fromOutlines([{ rings: [ring], base: 0, top: 9, style: 1, col: [150, 120, 100], shop: false, x0: 0, y0: 0, x1: 20, y1: 30 }, { rings: [ring], base: 12, top: 40, style: 1, col: [150, 120, 100], x0: 0, y0: 0, x1: 20, y1: 30 }]); assert.equal(old.length, 1, 'what stands on another house is left out'); assert.ok(old[0].col.every((v) => v > 0.05 && v < 0.5));
 });
 test('the boxes that stand in for things around: a table is hollow, a post is full, and one that hangs overhead is none', () => {
   const g = (...q) => { const P = []; for (const [x0, y0, z0, x1, y1, z1] of q) { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed().attributes.position.array; P.push(...b); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return m; };

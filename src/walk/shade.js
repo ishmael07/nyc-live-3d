@@ -14,7 +14,7 @@ export const W = { // one set of uniforms for all materials
   uFld: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()) },
   // uCov: the same picture also holds a small map seen straight from above (centre x, y, half size, on): what is under a shed, an awning or a tree gets less sky
   // light between the houses: 3D texture, its corner, 1/size and strength | the sky without houses, per colour a0 and the slope toward x, y, z
-  uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+  uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uVolC: v4(0, 0, 1 / 64, 0), uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uEnvC: tex(), uEnvP: v4(0, 0, 3, 6), uSunE: v3(), uSunV: v3(0, 0, 1), // what windows mirror, where it was taken and its mip levels; sunlight, its direction
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   // the few lights that throw shadows (lamps.js picks them, gfx/atlas.js draws their maps): place, reach | colour, faded in | direction of its road (z = 1) or of the wall, half width of the wall | how many, size of a map in the atlas
@@ -30,7 +30,7 @@ export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
-uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
+uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uVolC, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }

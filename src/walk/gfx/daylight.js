@@ -19,7 +19,12 @@ float sunVis(vec3 w, vec3 n){
     s/=float(k); return A>0.?s*N/A:s; }
   return 1.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
-vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point, which is also what a dull surface mirrors
+vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
+// the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
+vec4 gL[4]; void volAt(vec3 t, float at, float st, float w){ for(int c=0;c<4;c++) gL[c]+=w*texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/44.)); }
+// light on a surface that looks along n; b: n and 1, less what is hidden
+vec3 volR(vec4 b, vec3 n){ vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
+  return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+dot(g.yzwx,b)*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
 vec2 gRk; float gCov=0., gOc=0.; // set by volE: how much of the light that falls on this surface is taken by what hangs over it and stands beside it; only by what stands beside it
 // one of the three pictures of gfx/field.js: toward what hides (x, y), share of the light of a level place that it hides, height of the ground under it (or of the thing overhead)
 vec4 fldAt(int i, vec2 p, float d){ vec4 f=uFld[i]; if(f.w<.5) return vec4(-1.); vec2 q=(p-f.xy)*f.z, a=abs(q); if(max(a.x,a.y)>.97-d) return vec4(-1.); vec4 o=uFld[i+3], c=textureLod(uBlk,o.xy+(q*.5+.5)*o.zw,0.); if(c.a<.002) return vec4(0.); float F=1.-exp(-c.a); return vec4(c.xy*F/c.a,F,c.b/c.a); }
@@ -34,6 +39,9 @@ vec3 volE(vec3 p, vec3 n){
     gOc=G; gCov=1.-(1.-F)*(1.-G); }
   vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),.1*b.w*vec3(uOpen[0].x,uOpen[1].x,uOpen[2].x))*dn; if(uUnder>.5) return max(o,0.); o*=mix(.42,1.,smoothstep(0.,90.,p.z));
   vec2 t=(p.xy+n.xy*2.2-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; if(in1<=0.) return o;
-  float k=clamp(log2(1.+max(p.z+n.z*.6,0.)*.5),0.,4.99); vec3 r; for(int c=0;c<3;c++){ vec4 s=texture(uVol,vec3(t,(float(c)*6.+k+.5)/18.)); gV[c]=s; r[c]=max(dot(s.yzwx,b),.15*s.x); } gVk=in1; return mix(o,r,in1); }
+  // the fine grid close by, the wide one farther off
+  vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); float near=uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z); for(int c=0;c<4;c++) gL[c]=vec4(0.);
+  if(near<1.) volAt(vec3(t,clamp(log2(1.+max(p.z+n.z*.6,0.)*.5)*.87914,0.,5.)),0.,6.,1.-near); if(near>0.) volAt(vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)),24.,5.,near);
+  gVk=in1; return mix(o,volR(b,n)*dn,in1); }
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
 vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } vec3 c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
