@@ -329,7 +329,7 @@ def info(name, c, q, I):
         s = g.shells(2e-3); L = {}
         for k in np.unique(s): a = g.cut(s == k); L.setdefault((int(a.lamp[0]), a.C[:, 0].mean() > 0, abs(a.C[:, 0].mean()) > 1.5), []).append((a.P.reshape(-1, 3).mean(0), a.area.sum()))
         o['beacon'] = [[*r3(np.average([p for p, _ in v], 0, [w for _, w in v]) + [.03 * (1 if f else -1) if far else 0, 0, .02]), t % 4, t // 4, round(float(np.clip(1.1 * sum(w for _, w in v) ** .3 * 1.4, .45, 1.2)), 2)] for (t, f, far), v in L.items()]
-    s = q.cut(np.isin(q.part.astype(int), [0, 1, 11]) & m); T, i, _ = Bvh(s.P).hit(np.array([[x, 0, 3.] for x in np.arange(-.6, .25, .1)]), np.tile([0, 0, -1.], (9, 1)), 3); top = float(np.median(3 - T))
+    s = q.cut(np.isin(q.part.astype(int), [0, 1, 11]) & ~q.off); T, i, _ = Bvh(s.P).hit(np.array([[x, 0, 3.] for x in np.arange(-.6, .25, .1)]), np.tile([0, 0, -1.], (9, 1)), 3); top = float(np.median(3 - T))
     if (i >= 0).all() and top > o['size'][2] + .08: o['size'][2] = round(top, 3)  # a roof in black belongs to its height, too
     o['size'][1] = c.get('wide', o['size'][1]); o.update(c.get('info', {})); return o
 def dial_of(q, I, J):

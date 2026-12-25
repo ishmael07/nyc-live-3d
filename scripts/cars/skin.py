@@ -56,7 +56,7 @@ def photograph(q, lit, charts, src, size, PART, rear='red', dark=(9, 9, 10)):
         n = norm(mix(q.N)); n[(n @ d[0]) > 0] *= -1; return [v.astype(np.float32) for v in (col, sh, rough, n)] + [le, flat, gl, ok]
     for c in charts:
         if c.kind == 'wheel': continue
-        o, d = c.rays(); col, sh, rough, n, le, flat, gl, ok = (np.concatenate(v) for v in zip(*[look(c, o[k:k + 90000], d[k:k + 90000]) for k in range(0, len(o), 90000)])); del o, d  # in pieces: a whole view at once takes a gigabyte
+        o, d = c.rays(); col, sh, rough, n, le, flat, gl, ok = (np.concatenate(v) for v in zip(*[look(c, o[k:k + 24000], d[k:k + 24000]) for k in range(0, len(o), 24000)])); del o, d  # in pieces: a whole view at once takes a gigabyte
         keep = lambda A: A.reshape(c.h, 2, c.w, 2, -1).sum((1, 3)); w = keep(ok.astype(float)[:, None]); c.seen = w[..., 0] > 0; r = max(3, int(.075 * c.s) | 1); nn = uniform_filter(uniform_filter(keep(n * ok[:, None]), (r, r, 0)), (r, r, 0)); c.slope = norm(nn); c.panes = keep((gl * 1.)[:, None])[..., 0] / 4  # soft slopes: a few hundred corners cannot carry every crease
         c.lay(src[0], np.c_[col, sh * 255], ok); c.lay(src[1], np.c_[np.repeat(rough[:, None], 3, 1), le * 255.], ok); c.lay(src[2], np.c_[np.repeat(flat[:, None] * 255., 3, 1), gl * 255.], ok)
 def wheel_view(q, c, src, size, hub):

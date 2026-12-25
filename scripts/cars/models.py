@@ -37,6 +37,9 @@ def shade_of(rect, k):
     """A part of the picture darker: black seats instead of grey ones."""
     def g(d, m, o): n = d.shape[0]; a = d[int(rect[1] * n):int(rect[3] * n), int(rect[0] * n):int(rect[2] * n)]; f = a[..., :3].astype(float); y = f.mean(-1, keepdims=True); hot = (f.max(-1) - f.min(-1) > 90)[..., None]; a[..., :3] = np.where(hot, f, (y + (f - y) * .3) * k + 4)
     return g
+def side_marks(q, I, c):
+    """The small lamps at the edges of the wheel arches: amber in front, red behind, as cars sold here have them."""
+    u, C = q.UV.mean(1) % 1, q.P.mean(1); m = (q.part.astype(int) == 1) & (q.wheel == 0) & (u[:, 0] > .5375) & (u[:, 0] < .5595) & (u[:, 1] > .142) & (u[:, 1] < .181) & (np.abs(C[:, 1]) > .8) & (C[:, 2] < .75); q.UV[m & (C[:, 0] > 1)] = (.5262, .1477); q.UV[m & (C[:, 0] < -1)] = (.5525, .160); print('  marks at the sides', int(m.sum())); return q
 def shells_of(q):
     """Number of the piece of every triangle, and the boxes of all pieces."""
     s = q.shells(); n = s.max() + 1; lo, hi = np.full((n, 3), 9.), np.full((n, 3), -9.)
@@ -259,6 +262,7 @@ CAR = {
         slots={'Bodywork_Mat': 'paint', 'M_Interior_Lincoln': 0, 'M_Glass': 'glass'}, atlas=['T_Interior_Lincoln'], gone=[(.015, .75, .075, .85)],
         logos=[(.030, .855, .068, .935), (.266, .485, .312, .524)], decals=[(.488, .602, .568, .624), (.620, .265, .706, .283)], drop=[(2.37, -.03, .58, 2.42, .03, .72)], roof=(-.05, 1.47)),
     'charger': dict(
+        dress=side_marks,
         whole='parked/SM_ChargerParked', bones='cars/SK_Charger2020', lights='cars/SM_Lights_Charger2020', plates=('cars/SK_Charger2020', 'M_LicencePlate_DodgeCharger'), doors=D4(['cars/SM_DoorFL', 'cars/SM_DoorFR', 'cars/SM_DoorRL', 'cars/SM_DoorRR'], ['Door_FL', 'Door_FR', 'Door_RL', 'Door_RR']),
         slots={'Bodywork_Mat': 'paint', 'M_Interior': 0, 'M_Glass_Ext': 'glass'}, atlas=['T_ChargerParked_Interior'], gone=[(.74, .31, .84, .365)],
         logos=[(.205, .600, .362, .624), (.57, .945, .72, .99), (.0095, .0, .0215, .73), (.0225, .262, .029, .30)]),
