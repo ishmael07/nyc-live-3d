@@ -1,4 +1,5 @@
 import { createPace } from './pace.js';
+import { CAP, createRoom, sharpness } from './ultra.js';
 import { createBack } from './back.js';
 import { createStay, watchGraphics } from './stay.js';
 import * as maplibregl from 'maplibre-gl';
@@ -63,7 +64,7 @@ async function boot() {
   registerProtocol(maplibregl);
   const map = new maplibregl.Map({
     container: 'map', style: buildStyle(env, { baseUrl: BASE, quality }), center: [-73.9855, 40.7485], zoom: phone ? 14.2 : 14.8, pitch: 58, bearing: -24,
-    minZoom: 9, maxZoom: 23, maxPitch: 80, maxBounds: [[-74.75, 40.25], [-73.2, 41.15]], attributionControl: { compact: true }, canvasContextAttributes: { antialias: quality === 'high' }, pixelRatio: Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.75), fadeDuration: 150,
+    minZoom: 9, maxZoom: 23, maxPitch: 80, maxBounds: [[-74.75, 40.25], [-73.2, 41.15]], attributionControl: { compact: true }, canvasContextAttributes: { antialias: quality !== 'low' }, pixelRatio: sharpness(quality, devicePixelRatio, innerWidth, innerHeight), fadeDuration: 150,
   });
   map.touchZoomRotate.enableRotation(); map.dragRotate.enable();
   const live = new Live({ net, bus, loadTimetable: async () => new Timetable(await J('timetable.json'), net) });
@@ -298,8 +299,11 @@ async function boot() {
   const graphics = watchGraphics(map, { keep: stay.keep, reload: () => location.reload(), ask() { toast('The 3D graphics stopped. Tap here to load the city again', 1e9); $('toast').onclick = () => location.reload(); } });
   /** Another graphics setting: the page loads again at the same corner. */
   const setGraphics = (v) => { try { localStorage.setItem('graphics', v); } catch { /* only for this visit */ } const u = new URL(location.href); u.searchParams.set('q', v); stay.keep(); try { history.replaceState(history.state, '', u); location.reload(); } catch { location.href = u; } };
-  let onFoot = false; const pacer = createPace({ cap: quality === 'low' ? 1e6 : 2.1e6, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality !== 'high') return; if (params.get('q')) return toast('Running slowly? Choose Smooth in the phone, under Settings.'); toast('Switching to the smoother picture. You can change it back in the phone, under Settings.', 6000); setTimeout(() => setGraphics('low'), 2200); } });
-  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0') pacer.frame(t, w); }; addEventListener('resize', () => pacer.fit(onFoot));
+  // Ultra: asked about once, only when the card was measured to have room; one that is too slow for it goes back by itself and is not asked again
+  const chance = createRoom({ store: localStorage, gauge: (n) => walk?.view.gauge(n), then: () => { const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight; return Math.min(CAP.ultra, w * h * sharpness('ultra', devicePixelRatio, w, h) ** 2); }, name: () => walk?.view.card || '', ask: () => { toast('This computer has room for a finer picture. Tap here for Ultra.', 12000); $('toast').onclick = () => setGraphics('ultra'); } });
+  let gone = false; const stepBack = () => { if (gone) return; gone = true; chance.never(); toast('Ultra is too much for this computer right now. Going back to the Laptop picture.', 6000); setTimeout(() => setGraphics('high'), 2200); };
+  let onFoot = false; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => { if (quality === 'ultra' && v < 0.75) return stepBack(); walk?.view.setScale(v); }, busy: () => map.isMoving(), tired: () => { if (quality === 'low') return; if (quality === 'ultra') return stepBack(); if (params.get('q')) return toast('Running slowly? In the phone, under Settings, choose the picture "Phone".'); toast('Switching to the smoother picture. You can change it back in the phone, under Settings.', 6000); setTimeout(() => setGraphics('low'), 2200); } });
+  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0') { pacer.frame(t, w); if (quality === 'high') chance.frame(t, w, pacer.scale < 1); } }; addEventListener('resize', () => pacer.fit(onFoot));
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);

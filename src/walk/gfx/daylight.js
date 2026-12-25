@@ -1,4 +1,15 @@
+import { TUBE_AT, TUBE_GLSL } from './tube.js';
 // Light by day, as every material of the walk mode reads it: the sun with its shadows, the light between the houses, and what a surface mirrors. GLSL, part of HEAD in shade.js, which also declares the uniforms.
+/** Where the panorama shows what a ray from p along R meets. uEnvS: across the street, metres from the place of the panorama to the walls that way and the other way (0: no street, then a round place); uEnvH: how high those walls are. */
+export const ENVBOX = /* glsl */ `vec3 envBox(vec3 p, vec3 R){ vec3 d=p-uEnvP.xyz; if(uEnvS.z>0.){ float c=dot(R.xy,uEnvS.xy), o=dot(d.xy,uEnvS.xy), t=c>0.?(uEnvS.z-o)/max(c,1e-3):(uEnvS.w+o)/max(-c,1e-3), h=p.z+R.z*t; if(t<0.) return R; if(h<0.) t=max(p.z,0.)/max(-R.z,1e-3); else t*=exp2(8.*smoothstep(.8,1.3,h/max(c>0.?uEnvH.x:uEnvH.y,1.))); /* over the roofs it goes on into the sky: bit by bit, or a line is drawn across the wet road */ return d+R*min(t,2000.); }
+  float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
+export const ENVAT = ENVBOX + '\nvec3 envAt(vec3 p, vec3 R){ return uFog.z<.5?R:envBox(p,R); }';
+/** The street around (x, y), from distances and slopes of roofs all around (horizon() in volume.js). S: as uEnvS, H: as uEnvH. */
+export function streetBox(up, off, z, S, H) {
+  const n = up.length, m = n / 2, reach = (a) => { let d = 0, s = 0, e = 0; for (let k = -8; k <= 8; k += 2) { const i = (a + (k * n) / 360 + n) % n | 0, u = up[i] > 0 && off[i] < 90; d += (u ? off[i] : 90) * Math.cos((k * Math.PI) / 180); if (u) { s += up[i] * off[i]; e++; } } return [d / 9, e ? s / e : 0]; };
+  let best = 70, at = -1; for (let a = 0; a < m; a += 4) { const [d1] = reach(a), [d2] = reach(a + m), v = d1 + d2; if (v < best) { best = v; at = a; } } if (at < 0) { S.set(1, 0, 0, 0); return; }
+  const g = ((at + 0.5) / n) * 2 * Math.PI, [d1, h1] = reach(at), [d2, h2] = reach(at + m); S.set(Math.cos(g), Math.sin(g), d1, d2); H.set(z + h1, z + h2);
+}
 export const DAY = /* glsl */ `// the blocks of map i around the place q of it (-1..1): the highest thing that can throw a shadow there, the highest of what stands low beside it, the lowest point (gfx/blocks.js)
 vec3 blkAt(int i, vec2 q, vec2 j){ int B=textureSize(uBlk,0).y>>1, n=i==3?B>>1:B; return texelFetch(uBlk,ivec2(i&1,i>>1)*B+clamp(ivec2(floor((q*.5+.5)*float(n)+j)),ivec2(0),ivec2(n-1)),0).rgb; }
 vec3 csmT(int i){ return i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,.5); }
@@ -12,7 +23,7 @@ float sunOut(vec3 w, vec3 n){
     vec3 b=blkAt(i,q,j)-w.z; float hi=b.x, far=0., eps=.012+abs(w.z)*.0012; int m=i;
     if(i<G){ vec4 g=uCsmS[G]; vec2 q2=(p.xy-g.xy)/g.z; if(max(abs(q2.x),abs(q2.y))<.97){ vec3 f=blkAt(G,q2,j)-w.z; if(f.z>.4+rise*(f.x*wide+g.w*2.5)) return 0.; if(f.x*wide>.1&&f.x>hi*.8){ far=f.x; if(f.x<hi*1.3) hi=max(b.y,f.y); m=C>3&&far*wide<.5?1:G; } } }
     bool near=hi>eps; if(far<=0.){ if(!near) return 1.; if(b.z>.05+rise*(hi*wide+c.w*2.5)&&hi*wide<c.z*10./float(textureSize(uBlk,0).y)) return 0.; }
-    vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; vec2 u=vec2(cos(r1*6.2831),sin(r1*6.2831)); float s=1., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*max(hi,0.)/up, zc=z, A=0., N=0.; int K=C>3?(far>0.||R>c.w*2.2?8:5):(far>0.?4:5); R*=.5*T.z/c.z;
+    vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; vec2 u=vec2(cos(r1*6.2831),sin(r1*6.2831)); float s=1., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*max(hi,0.)/up, zc=z, A=0., N=0.; int K=C>3?(far>0.||R>c.w*2.2?8:5):(far>0.?4:5); if(textureSize(uBlk,0).y>600) K*=2; R*=.5*T.z/c.z;
     // where the far thing covers the near one, the map does not know the near one: then the places beside it that the far one leaves free tell. The more of the sun is gone, the wider the near one is asked for, so that its edge fades into the far shade
     if(far>0.){ vec4 g=uCsmS[m]; vec3 T2=csmT(m); vec2 t2=T2.xy+((p.xy-g.xy)/g.z*.5+.5)*T2.z; float R2=max(far*wide,g.w)*.5*T2.z/g.z, cut=(near?sqrt(max(hi,.5)*far):.3*far)/up, zf=p.z*uCsmZ.x+uCsmO[m]+uCsmZ.x*cut; zc+=uCsmZ.x*cut;
       s=0.; for(int k=0;k<K;k++){ u=mat2(-.737369,.67549,-.67549,-.737369)*u; s+=texture(uCsm,vec3(t2+u*sqrt((float(k)+.5)/float(K))*R2,zf)); } s/=float(K); if(s<=0.||(!near&&(s>=1.||texture(uCsm,vec3(t,zc))>.5))) return s;
@@ -22,14 +33,16 @@ float sunOut(vec3 w, vec3 n){
   return 1.; }
 // Aboard a bus or a train above ground: uCabW = its ceiling over the road or the rail (0: not aboard), half width, half length. The windows of both sides reach from 1.35 to .35 m below the ceiling: the sun gets in where its ray meets one
 bool aboard(vec3 w, out vec3 q){ q=(uCab*vec4(w,1.)).xyz; return abs(q.y)<uCabW.y&&abs(q.x)<uCabW.z&&q.z>.2&&q.z<uCabW.x+.15; }
-float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uCabW.x>0.&&aboard(w,q)){ vec3 l=mat3(uCab)*uSunV; float s=l.y>0.?1.:-1., t=(s*uCabW.y-q.y)/(abs(l.y)<.02?s*.02:l.y), z=q.z+l.z*t-uCabW.x; k=smoothstep(-1.37,-1.33,z)*smoothstep(-.33,-.37,z)*.62; w+=uSunV*(t+.3); n=vec3(0.); } return k>0.?k*sunOut(w,n):0.; }
+uniform vec4 uTu[6], uTuK, uTuC; float tubeSun(vec3 w);
+float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uTuK.w>1.) k=tubeSun(w); if(uCabW.x>0.&&aboard(w,q)){ vec3 l=mat3(uCab)*uSunV; float s=l.y>0.?1.:-1., t=(s*uCabW.y-q.y)/(abs(l.y)<.02?s*.02:l.y), z=q.z+l.z*t-uCabW.x; k*=smoothstep(-1.37,-1.33,z)*smoothstep(-.33,-.37,z)*.62; w+=uSunV*(t+.3); n=vec3(0.); } return k>0.?k*sunOut(w,n):0.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
-vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
+vec4 gV[3]; float gVk=0., gTu=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
-vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); for(int c=0;c<4;c++) gL[c]*=uVolC.w; vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; } // a phone does without the last four
+vec4 gL[4], gG; vec2 gK; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); for(int c=0;c<4;c++) gL[c]*=uVolC.w; vec4 Y=gL[0], C=gL[1]; vec2 g=vec2(gL[2].w,gL[3].w), y=Y.xw, w=C.xw; float l=1e-3*(dot(y,y)+dot(w,w))+1e-12, a=dot(y,y)+l, b=dot(y,w), d=dot(w,w)+l; if(uCsmZ.z<3.5) gK=g.x*vec2(Y.x,C.x)/(Y.x*Y.x+C.x*C.x+1e-12); else { vec2 q=vec2(dot(y,g),dot(w,g)); gK=clamp(vec2(q.x*d-q.y*b,q.y*a-q.x*b)/(a*d-b*b),-1.,1.); }
+  gG=vec4(g.x,gK.x*Y.yz+gK.y*C.yz,uCsmZ.z<3.5?gK.x*Y.w+gK.y*C.w:g.y); /* tied() in volume.js: the green goes with the other two */ gV[0]=gL[0]+.405*gL[1]-.59*gG; gV[1]=gL[0]-.095*gL[1]+.41*gG; gV[2]=gL[0]-.595*gL[1]-.59*gG; } // a phone does without the last four
 // light on a surface that looks along n; b: n and 1, less what is hidden
-vec3 volR(vec4 b, vec3 n){ vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
-  return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+dot(g.yzwx,b)*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
+vec3 volR(vec4 b, vec3 n){ vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
+  return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+(dot(gG.yzwx,b)+dot(gK.x*gL[2].xyz+gK.y*gL[3].xyz,q))*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
 vec2 gRk; float gCov=0., gOc=0.; // set by volE: how much of the light that falls on this surface is taken by what hangs over it and stands beside it; only by what stands beside it
 // one of the three pictures of gfx/field.js: toward what hides (x, y), share of the light of a level place that it hides, height of the ground under it (or of the thing overhead)
 vec4 fldAt(int i, vec2 p, float d){ vec4 f=uFld[i]; if(f.w<.5) return vec4(-1.); vec2 q=(p-f.xy)*f.z, a=abs(q); if(max(a.x,a.y)>.97-d) return vec4(-1.); vec4 o=uFld[i+3], c=textureLod(uBlk,o.xy+(q*.5+.5)*o.zw,0.); if(c.a<.002) return vec4(0.); float F=1.-exp(-c.a); return vec4(c.xy*F/c.a,F,c.b/c.a); }
@@ -54,7 +67,9 @@ vec3 cabDay(vec3 q, vec3 n, float in1){
   vec3 m=mat3(uCab)*n, y=vec3(uCab[0][1],uCab[1][1],uCab[2][1]), E; vec2 s=vec2(1.,-1.), d=max(uCabW.y-s*q.y,.12), u=(uCabW.x-1.35-q.z)/d, v=(uCabW.x-.35-q.z)/d, a=inversesqrt(1.+u*u), b=inversesqrt(1.+v*v), h=clamp(.5*(u+v),-2.,2.), w=inversesqrt(1.+h*h), k=.225*max(m.y*s*(v*b-u*a)+m.z*(a-b),0.)+.055; // both sides at once
   for(int c=0;c<3;c++){ E[c]=dot(max(gV[c].x+(dot(gV[c].yzw,y)*s+gV[c].w*h)*w,0.),k); gV[c]=vec4(E[c],0.,0.,0.); } gVk=1.; gCov=.6; return E; }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground, less what people, cars, posts, awnings and trees around keep away
-vec3 volE(vec3 p, vec3 n){
+${TUBE_AT}
+${TUBE_GLSL}
+vec3 volO(vec3 p, vec3 n){
   gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.; vec3 qc; bool cab=uCabW.x>0.&&aboard(p,qc);
   if(uUnder<.5&&!cab){ float F=0., G=0., r1=ignW(gl_FragCoord.yx+17.); vec4 c=fldAt(2,p.xy+n.xy*.3,0.); if(c.z>0.){ float on=smoothstep(c.w,c.w-.7,p.z); hide(b,c,n,on,F); dn-=c.z*on*(.22-.22*n.z); }
     vec2 g=abs((p.xy-uFld[0].xy)*uFld[0].z); vec4 s=fldAt(uFld[0].w>.5&&max(g.x,g.y)<.96-.12*r1?0:1,p.xy,.12*r1); if(s.z>0.){ float h=p.z-s.w, on=n.z>.3?smoothstep(.44,.18,abs(h)):smoothstep(1.9,.7,abs(h)); if(on>0.){ hide(b,s,n,on*(1.-F),G); dn*=1.-s.z*smoothstep(1.1,.1,abs(h))*(.5-.5*n.z); } }
@@ -64,6 +79,9 @@ vec3 volE(vec3 p, vec3 n){
   // the fine grid close by, the wide one farther off. In the ring between them each point asks one of the two, now this, now that: the frames that are laid over each other mix them
   vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); bool fine=!cab&&uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z)>ignW(gl_FragCoord.xy+23.);
   volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+(cab?0.:n.z*.6),0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.); if(cab) return cabDay(qc,n,in1);
-  gVk=in1; return mix(o,volR(b,n)*dn,in1)+gleam(p,n)*(1.-gCov); }
+  gVk=in1; return mix(o,volR(b,n)*dn+.2*gCov*vec3(gV[0].x,gV[1].x,gV[2].x),in1)+gleam(p,n)*(1.-gCov); } // cars and people are not black: a fifth of what falls on them they give back
+vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
+uniform vec4 uEnvS; uniform vec2 uEnvH;
+${ENVBOX}
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
-vec3 envL(vec3 p, vec3 R, float rough){ float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); vec3 c=vec3(0.); if(m<1.){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
+vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=uUnder<.5?envBox(p,R):R; c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
