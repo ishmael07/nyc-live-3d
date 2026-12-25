@@ -249,7 +249,8 @@ D4 = lambda a, b: {1: (a[0], b[0]), 2: (a[1], b[1]), 3: (a[2], b[2]), 4: (a[3], 
 CAR = {
     # a yellow cab of the old kind; livery cars and civilians, too
     'crown': dict(
-        chrome=1,
+        chrome=1, bowls=((.385, .91, .585, .765), ((.62, .675, .088), (.475, .672, .082), (.79, .69, .07)), .735),  # behind the covers of its headlamps there was only a black wall
+       
         whole='parked/SM_FordCrown_parked', bones='cars/SK_Ford_Crown', lights='cars/SM_Lights_Ford_Crown', plates=('cars/SK_Ford_Crown', 'M_Lincoln_License1'), scale=(1, 1.09, 1),
         doors=D4(['cars/SM_Ford_CrownDoor_Front_L', 'cars/SM_Ford_CrownDoor_Front_R', 'cars/SM_Ford_CrownDoor_Rear_L', 'cars/SM_Ford_CrownDoor_Rear_R'], ['Door_Front_Left', 'Door_Front_Right', 'Door_Rear_Left', 'Door_Rear_Right']),
         slots={'Bodywork_Mat': 'paint', 'M_Details': 0, 'M_Glass_Ext': 'glass'}, atlas=['T_FordCrownParked_Details'], tyre=[(0, .82, .475, .995)], gone=[(.105, .455, .19, .525)],
