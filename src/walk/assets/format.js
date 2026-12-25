@@ -1,0 +1,30 @@
+// Model files as scripts/assets/model.py writes them, unpacked into plain arrays. No three.js here: it runs in a worker.
+import { gunzipSync } from 'fflate';
+
+const KIND = { q16: [Uint16Array, 2], u16: [Uint16Array, 2], i8n: [Int8Array, 1], u8n: [Uint8Array, 1], u8: [Uint8Array, 1], u32: [Uint32Array, 4] };
+/** Undoes the differences between neighbours: n rows of k numbers of `w` bytes, stored column by column, low bytes first. */
+function spread(b, at, n, k, w, out) {
+  for (let c = 0; c < k; c++) {
+    const lo = at + c * n * w, hi = lo + n; let v = 0;
+    if (w === 1) for (let i = 0; i < n; i++) { const z = b[lo + i]; out[i * k + c] = v = (v + ((z >>> 1) ^ -(z & 1))) | 0; }
+    else if (w === 2) for (let i = 0; i < n; i++) { const z = b[lo + i] | (b[hi + i] << 8); out[i * k + c] = v = (v + ((z >>> 1) ^ -(z & 1))) | 0; }
+    else for (let i = 0; i < n; i++) { const z = (b[lo + i] | (b[hi + i] << 8) | (b[hi + n + i] << 16) | (b[hi + 2 * n + i] << 24)) >>> 0; out[i * k + c] = v = (v + ((z >>> 1) ^ -(z & 1))) | 0; }
+  }
+  return out;
+}
+/** bytes (packed or not) → { info, lods: [{ n, m, parts: [[name, first triangle, how many]], index, at: { name: { a, k, unit } } }] }; unit: whole numbers that stand for 0..1 or -1..1 */
+export function unpack(bytes) {
+  let b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b);
+  if (String.fromCharCode(...b.subarray(0, 4)) !== 'MDL1') throw new Error('not a model file'); const n = new DataView(b.buffer, b.byteOffset).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))), B = b.subarray(8 + n);
+  return { info: head.info, lods: head.lods.map((l) => {
+    const at = {}, wide = l.index.t === 'u32', [I, w] = KIND[l.index.t], index = spread(B, l.index.i, l.m * 3, 1, w, new I(l.m * 3));
+    for (const q of l.at) {
+      if (q.t === 'f32') { at[q.a] = { a: new Float32Array(B.slice(q.i, q.i + l.n * q.k * 4).buffer), k: q.k, unit: false }; continue; }
+      const [T, s] = KIND[q.t], a = spread(B, q.i, l.n, q.k, s, new T(l.n * q.k)); if (q.t !== 'q16') { at[q.a] = { a, k: q.k, unit: q.t.endsWith('n') }; continue; }
+      const f = new Float32Array(a.length); for (let c = 0; c < q.k; c++) { const o = q.o[c], m = q.s[c]; for (let i = c; i < a.length; i += q.k) f[i] = o + a[i] * m; } at[q.a] = { a: f, k: q.k, unit: false };
+    }
+    return { n: l.n, m: l.m, parts: l.parts, index, wide, at };
+  }) };
+}
+/** Everything that can be handed over without a copy. */
+export const buffers = (m) => m.lods.flatMap((l) => [l.index.buffer, ...Object.values(l.at).map((q) => q.a.buffer)]);
