@@ -32,11 +32,17 @@ export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false 
   const TUBE = [0.021, 0.05, 0.08][lod], BAND = [0.0018, 0.004, 0.02][lod], lop = 1 + 0.16 * R(), f1 = R() * 6.28, f2 = R() * 6.28; // no crown is round
   const norm = (v) => { const l = hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], frame = (d) => { const a = norm(abs(d[2]) > 0.9 ? cross([1, 0, 0], d) : cross([0, 0, 1], d)); return [a, cross(d, a)]; };
   const crown = (x, y, z) => { const t = (z / H - cb) / (1 - cb), a = Math.atan2(y, x); return t < 0 ? 0.3 : t > 1 ? 0 : S.prof(t) * S.cr * lop * (0.93 + 0.13 * sin(a + f1) + 0.09 * sin(2 * a + f2) + 0.05 * sin(5 * a + f1 * 3)); };
+  // the stem widens into its roots: height, share of the radius, how deep the hollows between the roots are
+  const FOOT = [[[-0.1, 2.25, 0.3], [0.015, 1.78, 0.27], [0.09, 1.38, 0.2], [0.21, 1.14, 0.1]], [[-0.1, 2.1, 0.28], [0.05, 1.5, 0.2], [0.18, 1.14, 0.08]], [[-0.1, 1.7, 0], [0.12, 1.16, 0]]][lod];
   function tube(P, r, foot) {
-    const n = P.length, s = r[0] > 0.1 ? [13, 7, 5][lod] : r[0] > 0.05 ? [7, 5, 3][lod] : [5, 3, 3][lod], b = wood.p.length / 3, turns = max(1, round(6.283 * r[0])), k1 = turns / (6.283 * r[0]); let L = 0; // turns: how often the metre-wide picture of the bark goes round
+    const n = P.length, s = r[0] > 0.1 ? [foot ? 18 : 13, foot ? 9 : 7, 5][lod] : r[0] > 0.05 ? [7, 5, 3][lod] : [5, 3, 3][lod], b = wood.p.length / 3, turns = max(1, round(6.283 * r[0])), k1 = turns / (6.283 * r[0]); let L = 0; // turns: how often the metre-wide picture of the bark goes round
     for (let i = 0; i < n; i++) {
       const A = P[max(0, i - 1)], B = P[min(n - 1, i + 1)], [a, e] = frame(norm([B[0] - A[0], B[1] - A[1], B[2] - A[2]])); if (i) L += hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
-      for (let k = 0; k <= s; k++) { const t = (k / s) * 6.28318, c = cos(t), d = sin(t), x = a[0] * c + e[0] * d, y = a[1] * c + e[1] * d, z = a[2] * c + e[2] * d, q = r[i] * (foot && i < 3 ? 1 + [0.24, 0.16, 0.05][i] * sin(t * 4 + f1) + [0.12, 0.08, 0.03][i] * sin(t * 7 + f2) : 1); wood.p.push(P[i][0] + x * q, P[i][1] + y * q, P[i][2] + z * q); wood.n.push(x, y, z); wood.u.push((k / s) * turns, L * k1); }
+      const F = foot && i < FOOT.length ? FOOT[i][2] : 0, up = F ? (r[max(0, i - 1)] - r[i + 1]) / (P[i + 1][2] - P[max(0, i - 1)][2]) : 0;
+      for (let k = 0; k <= s; k++) {
+        const t = (k / s) * 6.28318, c = cos(t), d = sin(t), x = a[0] * c + e[0] * d, y = a[1] * c + e[1] * d, z = a[2] * c + e[2] * d, w = 4 * t + f1 + 0.5 * sin(t + f2), q = r[i] * (1 + F * sin(w) + F * 0.5 * sin(t * 7 + f2)); wood.p.push(P[i][0] + x * q, P[i][1] + y * q, P[i][2] + z * q); wood.u.push((k / s) * turns, L * k1);
+        if (!F) wood.n.push(x, y, z); else { const g = F * (4 * cos(w) + 3.5 * cos(t * 7 + f2)) * 0.7, tx = e[0] * c - a[0] * d, ty = e[1] * c - a[1] * d; wood.n.push(...norm([x - tx * g, y - ty * g, up])); } // hollows and ridges take the light
+      }
     }
     for (let i = 0; i + 1 < n; i++) for (let k = 0; k < s; k++) { const m = b + i * (s + 1) + k; wood.i.push(m, m + 1, m + s + 2, m, m + s + 2, m + s + 1); }
   }
@@ -52,8 +58,8 @@ export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false 
   const inside = (p) => p[2] < H * 1.02 && hypot(p[0], p[1]) < crown(p[0], p[1], p[2]) * 1.12 + 0.35;
   // the stem
   const r0 = S.dbh / 2, one = S.lead > 0.8, top = max(H * S.lead, H * cb * (one ? 1 : 1.42)), n0 = lod === 2 ? 6 : 11, stem = path([0, 0, 0.32], norm([(R() - 0.5) * 0.1, (R() - 0.5) * 0.1, 1]), top - 0.32, n0, one ? 0.03 : 0.055, 0.05), rs = stem.map((_, i) => lerp(r0, one ? 0.02 : r0 * 0.5, pow(i / n0, 0.85)));
-  stem.unshift([0, 0, -0.1], [0, 0, 0.1]); rs.unshift(r0 * 1.42, r0 * 1.16); if (r0 < TUBE) band(stem, rs); else tube(stem, rs, H > 4);
-  const free = stem.slice(2), stemAt = (z) => at(free, cl((z - 0.32) / (top - 0.32), 0, 0.999)), rAt = (z) => rs[2 + min(n0, round(cl((z - 0.32) / (top - 0.32), 0, 1) * n0))];
+  stem.unshift(...FOOT.map((f) => [0, 0, f[0]])); rs.unshift(...FOOT.map((f) => r0 * f[1])); if (r0 < TUBE) band(stem, rs); else tube(stem, rs, H > 4);
+  const free = stem.slice(FOOT.length), stemAt = (z) => at(free, cl((z - 0.32) / (top - 0.32), 0, 0.999)), rAt = (z) => rs[FOOT.length + min(n0, round(cl((z - 0.32) / (top - 0.32), 0, 1) * n0))];
   function limb(a, dir, len, r, lv) {
     if (lv === 3 || len < S.card * 0.8) { ends.push([a, dir]); return; }
     const n = lv === 1 ? (lod === 2 ? 4 : 7) : lod ? 3 : 4, P = path(a, dir, len, n, S.curl * (lv === 1 ? 0.5 : 0.7), S.lift * (lv === 1 ? 1 : 0.6)), tip = girth(0.5), rr = P.map((_, i) => lerp(r, tip, pow(i / n, 0.9))); thick(P, rr);
