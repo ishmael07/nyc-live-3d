@@ -44,7 +44,7 @@ vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s
 #define textureGrad fineG
 #endif
 `;
-/** What every opaque material writes besides its colour. gB: normal, roughness, reflectivity. gC: a = 0: the colour of its paint as sqrt (black: nobody said), for the light that comes back from what stands around (gfx/rays.js);
+/** What every opaque material writes besides its colour. gB: normal, roughness, reflectivity. gC: a < .5: the colour of its paint as sqrt (black: nobody said), for the light that comes back from what stands around (gfx/rays.js); a: how much of the panorama things close by have taken from it already;
  *  a = 1: what it shows of the panorama already, as sqrt(c / (1 + c)), so that a real mirror image can take its place. Goes in front of HEAD. */
 export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\nlayout(location=2) out highp vec4 gC;\n#define main() main1(); void/**/main(){ gC=vec4(0.); main1(); } void main1()\n#endif\n'; // whoever says nothing about the third output has said "nothing": a program that leaves it out draws nothing at all in some browsers
 export const HEAD = /* glsl */ `
@@ -92,7 +92,7 @@ void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
   #endif
   vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c,clamp(dot(ind,lu)/max(dot(ind+dir,lu),1e-4),0.,1.)*seen());
   #ifdef TWO
-    gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y); if(gC.a<.5) gC=vec4(sqrt(clamp(dif,0.,1.)),0.);
+    gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y+(ignW(gl_FragCoord.xy+5.)-.5)*.0039); /* eight bits show as rings where a mirror image takes the place of a bright sky: grain hides them */ if(gC.a<.5) gC=vec4(sqrt(clamp(dif,0.,1.)),.48*gCov);
   #endif
 }
 //lit
@@ -142,9 +142,9 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
       #ifdef OPAQUE
       { vec3 iq=reflectedLight.indirectDiffuse-min(gLd*material.diffuseContribution*.31831,reflectedLight.indirectDiffuse)+reflectedLight.indirectSpecular, lu=vec3(.3,.6,.1); gl_FragColor.a=clamp(dot(iq,lu)/max(dot(outgoingLight,lu),1e-4),0.,1.)*seen()${thin ? '+2.' : ''}; // + 2 marks leaves and twigs for the pass that lays the frames over each other
         #ifdef TWO
-          vec2 ab=envAB(max(dot(normal,geometryViewDir),1e-3),material.roughness); gB=vec4(octN(inverseTransformDirection(normal,viewMatrix)),material.roughness,mix(.04,1.,metalnessFactor)*ab.x+ab.y); gC=vec4(sqrt(clamp(material.diffuseContribution,0.,1.)),0.);
+          vec2 ab=envAB(max(dot(normal,geometryViewDir),1e-3),material.roughness); gB=vec4(octN(inverseTransformDirection(normal,viewMatrix)),material.roughness,mix(.04,1.,metalnessFactor)*ab.x+ab.y+(ignW(gl_FragCoord.xy+5.)-.5)*.0039); gC=vec4(sqrt(clamp(material.diffuseContribution,0.,1.)),.48*gCov);
           #ifdef USE_CLEARCOAT
-            if(material.clearcoat>.3){ vec2 cb=envAB(max(dot(geometryClearcoatNormal,geometryViewDir),1e-3),material.clearcoatRoughness); gB=vec4(octN(inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness,material.clearcoat*(.04*cb.x+cb.y)); vec3 q=max(clearcoatRadiance,0.); gC=vec4(sqrt(q/(1.+max(q.r,max(q.g,q.b)))),1.); } // lacquer: its mirror image counts, not the paint under it
+            if(material.clearcoat>.3){ vec2 cb=envAB(max(dot(geometryClearcoatNormal,geometryViewDir),1e-3),material.clearcoatRoughness); gB=vec4(octN(inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness,material.clearcoat*(.04*cb.x+cb.y)+(ignW(gl_FragCoord.xy+5.)-.5)*.0039); vec3 q=max(clearcoatRadiance,0.); gC=vec4(sqrt(q/(1.+max(q.r,max(q.g,q.b)))),1.); } // lacquer: its mirror image counts, not the paint under it
           #endif
         #endif
       }
