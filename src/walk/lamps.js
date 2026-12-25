@@ -69,6 +69,9 @@ export function fit(L) {
   } flush(); return out;
 }
 
+/** How many rooms burn at an hour of the night (New York, 0 to 24), as a share of the fullest evening: [homes, offices]. People come home at six, most are up at nine and few at three; offices empty from six on and keep what cleaners and late workers need. */
+export const awake = (hour) => [HOMES, OFFICES].map((C) => { const h = ((hour % 24) + 24) % 24; let i = 1; while (C[i][0] < h) i++; const [a, p] = C[i - 1], [b, q] = C[i]; return p + ((q - p) * (h - a)) / (b - a); });
+const HOMES = [[0, 0.55], [1, 0.34], [2.5, 0.16], [4.5, 0.12], [6, 0.36], [7.5, 0.7], [9, 0.5], [16, 0.5], [18, 0.88], [20, 1], [22, 0.93], [23, 0.78], [24, 0.55]], OFFICES = [[0, 0.34], [2, 0.22], [5, 0.2], [7, 0.6], [9, 1], [18, 1], [19.5, 0.78], [21, 0.55], [23, 0.4], [24, 0.34]];
 const MOOD3 = [1, 1, 1];
 /** What a column of screens shows at this moment, against its mean: a factor for each colour. l.pics: for each screen its area, its number and the mean colours of its two pictures (billboards.js); they take turns exactly as turn() draws them there. */
 export function mood(l, time, o = [1, 1, 1]) {

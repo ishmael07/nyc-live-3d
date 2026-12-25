@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, PANE, SHOP } from '../src/walk/lamps.js';
+import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, PANE, SHOP } from '../src/walk/lamps.js';
 import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
 import { W } from '../src/walk/shade.js';
 
@@ -54,4 +54,7 @@ test('the shaders draw with the same numbers as the picture', () => { for (const
 test('a wall of screens shines in the colours it shows at that moment, and in its mean over time', () => {
   const l = [0, 0, 46, 3, 3, 3, 1, 0, 8]; l.pics = [[60, 0.31, { r: 1, g: 0.1, b: 0.1 }, { r: 0.1, g: 0.2, b: 1 }]]; const red = [], sum = [0, 0, 0]; let jump = 0, was = null; for (let i = 0; i < 6000; i++) { const m = mood(l, i / 30); red.push(m[0] / m[2]); for (let c = 0; c < 3; c++) sum[c] += m[c] / 6000; if (was) jump = Math.max(jump, Math.abs(m[0] - was)); was = m[0]; }
   assert.ok(Math.max(...red) > 2.5 && Math.min(...red) < 0.5, 'now red, now blue'); assert.ok(sum.every((v) => Math.abs(v - 1) < 0.12), `${sum}`); assert.ok(jump < 0.12, 'one picture melts into the other');
+});
+test('who is awake: homes fill in the evening and empty after midnight, offices the other way round', () => {
+  const [h22, o22] = awake(22), [h3, o3] = awake(3), [h18, o18] = awake(18); assert.ok(h22 > 0.85 && h3 < 0.2 && h18 > 0.8); assert.ok(o18 === 1 && o22 < 0.55 && o3 < 0.25); let was = awake(0); for (let h = 0; h <= 48; h += 0.05) { const a = awake(h); assert.ok(a.every((v, i) => v > 0.1 && v <= 1 && Math.abs(v - was[i]) < 0.03), `${h} ${a}`); was = a; } assert.deepEqual(awake(24), awake(0));
 });
