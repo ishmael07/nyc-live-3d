@@ -9,9 +9,13 @@ def out(a): a = np.clip(a, 0, 1); return (np.where(a <= .0031308, a * 12.92, 1.0
 def lum(a): return a[..., 0] * .2126 + a[..., 1] * .7152 + a[..., 2] * .0722
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def mats_of(p, part): return [m for m in range(len(p.mats)) if p.part(m) == part and (p.M == m).any()]
-def region(p, m, names, z=(-1, 3), size=2048, grow=3):
-    """Which pixels of the picture belong to triangles of these bones between two heights."""
-    lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; f = p.F[(p.M == m) & (np.isin(lead, [p.at[n] for n in names])[p.F].sum(1) >= 2)]; h = p.P[f][:, :, 2].mean(1); f = f[(h > z[0]) & (h < z[1])]; a = p.picture(m, 'color', size); im = Image.new('L', (a.shape[1], a.shape[0])); d = ImageDraw.Draw(im)
+def isles(p, m, top=.30):
+    """Triangles of a material that belong to shoes: pieces of the net that end below this height."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; hi = np.full(c.max() + 1, -9.0); np.maximum.at(hi, c[f.ravel()], p.P[f.ravel(), 2]); return hi[c[f[:, 0]]] < top
+def region(p, m, names, z=(-1, 3), size=2048, grow=3, shoes=None):
+    """Which pixels of the picture belong to triangles of these bones between two heights. shoes: only them (True) or all but them (False)."""
+    lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; F = p.F[p.M == m]; k = np.isin(lead, [p.at[n] for n in names])[F].sum(1) >= 2; k &= True if shoes is None else isles(p, m) == shoes; f = F[k]; h = p.P[f][:, :, 2].mean(1); f = f[(h > z[0]) & (h < z[1])]; a = p.picture(m, 'color', size); im = Image.new('L', (a.shape[1], a.shape[0])); d = ImageDraw.Draw(im)
     for t in p.UV[f] * [1, -1] * [a.shape[1], a.shape[0]] + [0, a.shape[0]]: d.polygon([tuple(q) for q in t], fill=255)
     k = np.asarray(im, np.float32) / 255; return nd.gaussian_filter(nd.maximum_filter(k, grow * 2 + 1), 1.0)
 def skin_like(p, a, tol=(.16, .30)):
@@ -23,17 +27,17 @@ def recolor(a, k, color, keep=.0, contrast=1.0, mid=None, low=.12):
 def trousers(p, color, contrast=.9, keep=.0, shoes=False, z=1.0):
     """Trousers (not bare legs) in another colour."""
     for m in mats_of(p, 'body'):
-        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, LEGS + ['Pelvis'] + (FEET if shoes else []), (-1, z), c.shape[1]); k *= 1 - skin_like(p, a); c[..., :3] = out(recolor(a, k, color, keep, contrast))
+        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, LEGS + ['Pelvis'] + FEET, (-1, z), c.shape[1], shoes=None if shoes else False); k *= 1 - skin_like(p, a); c[..., :3] = out(recolor(a, k, color, keep, contrast))
     return p
-def tights(p, color='#141416', sheer=.10):
-    """Thick tights on bare legs."""
+def tights(p, color='#141416', sheer=.10, feet=False):
+    """Thick tights on bare legs (feet: socks in open shoes as well)."""
     for m in mats_of(p, 'body'):
-        c = p.own(m); a = lin_(c[..., :3]); k = nd.gaussian_filter(region(p, m, LEGS, (.0, 1.0), c.shape[1]) * smooth(.3, .7, skin_like(p, a, (.22, .42))), 1.5); r = np.random.default_rng(3).normal(0, .05, a.shape[:2])[..., None]; n = lin_(hexa(color) * 255) * (1 + r) * (.55 + .45 * np.clip(lum(a) / max(1e-4, float(np.median(lum(a)[k > .5])) if (k > .5).any() else .2), .4, 1.6))[..., None] + a * sheer * .25; c[..., :3] = out(a + (n - a) * np.clip(k * 1.05, 0, 1)[..., None])
+        c = p.own(m); a = lin_(c[..., :3]); k = nd.gaussian_filter(region(p, m, LEGS + FEET * feet, (-1 if feet else .0, 1.0), c.shape[1]) * (smooth(.3, .7, skin_like(p, a, (.22, .42))) if not feet else smooth(.15, .4, skin_like(p, a, (.34, .75)) + (lum(a) > .06) * (a[..., 0] > a[..., 2] * 1.35) * 1.0)), 1.5); r = np.random.default_rng(3).normal(0, .05, a.shape[:2])[..., None]; n = lin_(hexa(color) * 255) * (1 + r) * (.55 + .45 * np.clip(lum(a) / max(1e-4, float(np.median(lum(a)[k > .5])) if (k > .5).any() else .2), .4, 1.6))[..., None] + a * sheer * .25; c[..., :3] = out(a + (n - a) * np.clip(k * 1.05, 0, 1)[..., None])
     return p
-def shoes(p, color, contrast=.8, sole=None, z=(-1, .16)):
+def shoes(p, color, contrast=.8, sole=None, z=(-1, .5)):
     """Shoes in another colour; the lowest 2.5 cm may have one of their own."""
     for m in mats_of(p, 'body'):
-        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, FEET, z, c.shape[1]) * (1 - skin_like(p, a)); a = recolor(a, k, color, 0, contrast)
+        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, FEET + LEGS, z, c.shape[1], shoes=True) * (1 - skin_like(p, a)); a = recolor(a, k, color, 0, contrast)
         if sole: a = recolor(a, region(p, m, FEET, (-1, .024), c.shape[1], 1), sole, 0, .5)
         c[..., :3] = out(a)
     return p
@@ -60,6 +64,16 @@ def skin_(p, color, even=.15):
         k = nd.gaussian_filter(smooth(.10, .5, skin_like(p, a, (.24, .50))), 2) if m != h else 1 - ((y > .585) & ((x < .205) | (x < .345) & (y > .855))).astype(np.float32)
         l = lum(a) / lum(f); n = a * g; n = n * np.clip(l, .2, 3)[..., None] ** (even * .5); c[..., :3] = out(a + (n - a) * k[..., None])
     return p
-def wipe(p, name, box, level, paint, seed=0):
+def wipe(p, name, box, level, paint, seed=0, flat=False):
     """Letters away: what is brighter than level inside the box (x0, y0, x1, y1) of the picture of this material gets the colour paint."""
-    m = next(i for i, n in enumerate(p.mats) if n.endswith(name)); c = p.own(m); h, w = c.shape[:2]; s = (slice(int(box[1] * h), int(box[3] * h)), slice(int(box[0] * w), int(box[2] * w))); a = lin_(c[s][..., :3]); sat = a.max(-1) - a.min(-1); k = nd.gaussian_filter(nd.binary_dilation((lum(a) > level) | (sat > level * 1.2), iterations=5).astype(np.float32), 2.0)[..., None]; r = nd.gaussian_filter(np.random.default_rng(seed).normal(0, 1, a.shape[:2]), 2)[..., None]; q = lin_(hexa(paint) * 255) * (1 + r * .35); c[s][..., :3] = 0; z = np.array(c[s]); z[..., :3] = out(a * (1 - k) + q * k); c[s] = z; return p
+    m = next(i for i, n in enumerate(p.mats) if n.endswith(name)); c = p.own(m); h, w = c.shape[:2]; s = (slice(int(box[1] * h), int(box[3] * h)), slice(int(box[0] * w), int(box[2] * w))); a = lin_(c[s][..., :3]); sat = a.max(-1) - a.min(-1); k = nd.gaussian_filter(nd.binary_dilation((lum(a) > level) | (sat > level * 1.2), iterations=5).astype(np.float32), 2.0)[..., None]; r = nd.gaussian_filter(np.random.default_rng(seed).normal(0, 1, a.shape[:2]), 2)[..., None]; q = lin_(hexa(paint) * 255) * (1 + r * .35); z = np.array(c[s]); z[..., :3] = out(a * (1 - k) + q * k); c[s] = z
+    if flat: n = p.own(m, 'normal'); t = n.shape[0]; s = (slice(int(box[1] * t), int(box[3] * t)), slice(int(box[0] * t), int(box[2] * t))); z = np.array(n[s]); b = nd.gaussian_filter(z[..., :3].astype(np.float32), (t / 60, t / 60, 0)); z[..., :3] = b.clip(0, 255).astype(np.uint8); n[s] = z      # they are stamped into it as well
+    return p
+def swap(p, rules, z=(.7, 1.75)):
+    """Several colours for one piece of clothing: rules = [(which(a, light, saturation) -> 0 .. 1, colour, contrast)], a: the linear picture; the trunk and arms only."""
+    names = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [f'{a} {b}' for a in 'LR' for b in ('Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh')]
+    for m in mats_of(p, 'body'):
+        c = p.own(m); a = lin_(c[..., :3]); w = region(p, m, names, z, c.shape[1]) * (1 - skin_like(p, a)); l = lum(a); sat = (a.max(-1) - a.min(-1)) / np.maximum(a.max(-1), 1e-4); n = a
+        for which, color, contrast in rules: n = recolor(n, w * nd.gaussian_filter(np.asarray(which(a, l, sat), np.float32), 1.2), color, 0, contrast)
+        c[..., :3] = out(n)
+    return p

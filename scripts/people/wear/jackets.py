@@ -248,14 +248,19 @@ def flong():
     """Long narrow black coat of a woman, one row of buttons."""
     d = Dummy(Person('Female_Adult_13'), h=.008); top = 1.15; o = outside(d, room=[(1.0, .014), (1.10, .013), (1.30, .013), (1.40, .008), (1.5, .007)], flare=[(.3, .06), (.8, .08), (.95, .14), (1.04, .04), (1.10, -.14), (1.18, -.20), (1.24, -.08)], flank=[(.3, .06), (.8, .08), (.95, .16), (1.04, .04), (1.10, -.20), (1.18, -.36), (1.24, -.28)], sleeve=LADY); P, inf = fronts(d, o, top=top, over=.036, hem=.40, gorge=True, cuff=.030); P += revers(o, P, inf, lapel=((.0, .0), (.08, .044), (.17, .076), (.24, .092), (.29, .096)), notch=(.060, .2), collar=((0, .054), (.08, .057), (.14, .069), (.19, .086), (.25, .098)))
     return d, Hung(P, d, {'': dict(WOOL, mass=.66, bend=1.8e-4), **PARTS}, stack=STACK, over=lapped(['frontL', 'lapelL'], ['collar'], inf), ties=held(inf, (top - .012, top - .125, top - .235)))
-@flong.painter
-def _(w):
+def flong_paint(w, dark, light, lining, button_, fleck=.30):
     top = 1.15
-    for i, c in enumerate(w.cloth): wool(c, '#131316', '#2c2c31', seed=i, fleck=.30); sew(c, w.shared)
+    for i, c in enumerate(w.cloth): wool(c, dark, light, seed=i, fleck=fleck); sew(c, w.shared)
     for s, n in ((1, 'frontL'), (-1, 'frontR')): flap(w[n], w.at(n, s * .130, .915), .145, .050, turn=-9 * s); edge_stitch(w[n], 'front' + n[-1]); seam(w[n], [w.at(n, s * a, z) for a, z in ((.120, 1.30), (.098, 1.22), (.090, 1.10), (.098, .98), (.105, .93))], deep=.0006)
     b = w['back']; [seam(b, [w.at('back', s * x, z, .4) for x, z in ((.105, 1.30), (.080, 1.18), (.070, 1.06), (.085, .92), (.10, .70), (.11, .45))], deep=.0006) for s in (1, -1)]; [edge_stitch(w['lapel' + k], 'edge' + k) for k in 'LR']; edge_stitch(w['collar'], 'edge')
     for z in (top - .012, top - .125, top - .235): q = w.at('frontL', 0, z); buttonhole(w['frontL'], q + [-.010, 0], .030); w.button('frontL', q + [.002, 0], r=.0130, high=.0042)
-    vent(b, .40); cuff_buttons(w, '#0e0e10', 2); [finish_shade(c, .2, .12, .40) for c in w.cloth]; satin(w['lining'], '#1a1518'); w['lining'].shade *= .55; horn(w['button'], '#121214'); return w.done(inner=dict(hem=.36, cuff=.07, front=.10), long_=dict(leg1=.58))
+    vent(b, .40); cuff_buttons(w, button_, 2); [finish_shade(c, .2, .12, .40) for c in w.cloth]; satin(w['lining'], lining); w['lining'].shade *= .55; horn(w['button'], button_); return w.done(inner=dict(hem=.36, cuff=.07, front=.10), long_=dict(leg1=.58))
+@flong.painter
+def _(w): return flong_paint(w, '#131316', '#2c2c31', '#1a1518', '#121214')
+@variant('flonggrey', 'flong')
+def _(w): return flong_paint(w, '#24262b', '#50545c', '#2b2226', '#17171a', .45)
+@variant('flonggreen', 'flong')
+def _(w): return flong_paint(w, '#17473a', '#2f7560', '#1c2a26', '#2a1a14', .28)
 @variant('fwrap', 'belted')
 def _(w):
     for i, c in enumerate([*w.cloth, w['knot']]): herringbone(c, '#4c4e53', '#8f9196', .0095, .0029, seed=i); c.name != 'knot' and sew(c, w.shared)
@@ -277,11 +282,54 @@ def fquilt():
 def _(w): return barn_paint(w, '#1b2233', '#4a3020', x=.115, hip=.915, snap_z=(1.375, 1.255, 1.135, 1.015, .895))
 @variant('fquiltolive', 'fquilt')
 def _(w): return barn_paint(w, '#4a4d3a', '#2c2a22', x=.115, hip=.915, snap_z=(1.375, 1.255, 1.135, 1.015, .895))
-@variant('overcamel', 'overcoat')
-def _(w):
+def overcoat_plain(w, dark, light, lining, button_, fleck=.30):
     top = 1.13
-    for i, c in enumerate(w.cloth): wool(c, '#8a6540', '#bd9466', seed=i, fleck=.30); sew(c, w.shared)
+    for i, c in enumerate(w.cloth): wool(c, dark, light, seed=i, fleck=fleck); sew(c, w.shared)
     for s, n in ((1, 'frontL'), (-1, 'frontR')): flap(w[n], w.at(n, s * .150, .905), .165, .058, turn=-5 * s); edge_stitch(w[n], 'front' + n[-1])
     welt(w['frontL'], w.at('frontL', .105, 1.285), .10, .024, turn=12); [edge_stitch(w['lapel' + k], 'edge' + k) for k in 'LR']; edge_stitch(w['collar'], 'edge')
     for z in (top - .012, top - .135, top - .255): q = w.at('frontL', 0, z); buttonhole(w['frontL'], q + [-.010, 0], .030); w.button('frontL', q + [.002, 0], r=.0135, high=.0042)
-    vent(w['back']); cuff_buttons(w, '#3a2617'); [finish_shade(c, .2, .16, .56) for c in w.cloth]; satin(w['lining'], '#5d4530'); w['lining'].shade *= .55; horn(w['button'], '#3a2617'); return w.done(inner=dict(hem=.30, cuff=.07, front=.09), long_={})
+    vent(w['back']); cuff_buttons(w, button_); [finish_shade(c, .2, .16, .56) for c in w.cloth]; satin(w['lining'], lining); w['lining'].shade *= .55; horn(w['button'], button_); return w.done(inner=dict(hem=.30, cuff=.07, front=.09), long_={})
+@variant('overcamel', 'overcoat')
+def _(w): return overcoat_plain(w, '#8a6540', '#bd9466', '#5d4530', '#3a2617')
+@variant('overblack', 'overcoat')
+def _(w): return overcoat_plain(w, '#101114', '#2a2b30', '#1c1a1e', '#141416')
+
+# ------------------------------------------------------------------ colours of single people, clothes of people on duty
+@variant('beltedbeige', 'belted')
+def _(w): return belted_paint(w, '#94836a', '#cdbfa6', '#8d7d66', '#54402c')
+@variant('barnbrown', 'barn')
+def _(w): return barn_paint(w, '#47352a', '#241811')
+@variant('fpuffernut', 'fpuffer')
+def _(w): return down_paint(w, '#a85a1a', (.062, .024), (.062, .022), (.035, 0), .135, 1.05, 1.485, pockets=.13)
+@variant('fparkanavy', 'fparka')
+def _(w): return parka_paint(w, '#141b2b', '#263147', 1.055, 1.24, .895, .120, (1.40, 1.31, 1.21, 1.11, 1.01, .91, .81), snap='#3a3d44', lining='#171b26')
+@variant('pufferolive', 'puffer')
+def _(w): return puffer_paint(w, '#3a3f2d', '#2a2d22', '#2f3028')
+@variant('puffernavy', 'puffer')
+def _(w): return puffer_paint(w, '#18233c', '#1d2230', '#23252b')
+@variant('bomberpolice', 'bomber')
+def _(w):
+    """Dark blue jacket of the police: POLICE on the back and small on the chest, nothing else."""
+    from more import letters
+    def cloth(c, i): nylon(c, '#111726', i, .8, .56); c.name == 'back' and letters(c, 'POLICE', (0, 1.315), .058); c.name == 'frontL' and letters(c, 'POLICE', (.105, 1.335), .0165, back=False)
+    return bomber_paint(w, cloth, '#0d111c', '#1a2133', zips='#3a3c41')
+@variant('parkamedic', 'parka')
+def _(w):
+    """Dark blue coat of an ambulance crew with bands that throw light back."""
+    from more import letters, tape
+    def cloth(c, i):
+        nylon(c, '#141c30', i, .8, .60); z = c.X3[..., 2]
+        if c.name == 'collar': return
+        for h in ((1.175,) if c.name[:6] != 'sleeve' else (1.235, 1.06)): tape(c, z - h, .050, edge='#c3d42c')
+        if c.name in ('frontL', 'frontR', 'back'): tape(c, z - .845, .050, edge='#c3d42c')
+        c.name == 'back' and letters(c, 'EMT', (0, 1.315), .085); c.name == 'frontR' and letters(c, 'EMT', (-.105, 1.375), .020, back=False)
+    return parka_paint(w, '#141c30', '#24304a', 1.06, 1.29, .915, .135, (1.46, 1.36, 1.25, 1.14, 1.03, .92, .82), cloth=cloth, snap='#2b2c2f', tab=False)
+@variant('santa', 'parka')
+def _(w):
+    """Red cloth with white pile at the hem, the cuffs, down the front and round the neck."""
+    white = lambda c: pile(c, '#ddd8cc', '#fbf9f3', .0080, 5, 1.7)
+    for i, c in enumerate(w.cloth): fleece(c, '#8f1420', i); sew(c, w.shared - ZIPS, dark=.16)
+    for c, l, L in edges(w, ('hem',)): band(c, L, .085, white, .003)
+    for c, l, L in edges(w, ('cuff',)): band(c, L, .075, white, .003)
+    for c, l, L in edges(w, ('zip',)): c.name != 'collar' and band(c, L, .050 if c.name == 'frontL' else .012, white, .003)
+    c = w['collar']; c.height[:] = 0; white(c); [finish_shade(c, .2, .04, .74) for c in w.cloth]; satin(w['lining'], '#5d1018'); w['lining'].shade *= .55; metal(w['snap'], '#1c1c1e'); return w.done(thick=.008, inner=dict(hem=.24, cuff=.06, collartop=.12), sink=.004)

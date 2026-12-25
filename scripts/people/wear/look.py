@@ -24,6 +24,18 @@ def skirt(W, X, at, sleeve, top=1.02, full=.88, wide=.13, leg0=1.0, leg1=.62, mo
     for n, q in (('L', s), ('R', 1 - s)): S[:, at[n + ' Thigh']] = l * q * (1 - c); S[:, at[n + ' Calf']] = l * q * c
     return W * (1 - k)[:, None] + S * k[:, None]
 
+def deepen(m, by=(.005, .014), z=(1.02, .85)):
+    """The lining of a coat is a coarser net than its outside; where a skirt turns in a stride it would come through. It goes deeper in, more so below the hips; its edge stays at the rim."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    n = len(m.P); e = np.concatenate([m.F[:, :2], m.F[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; lo, hi = np.full((c.max() + 1, 3), 9.0), np.full((c.max() + 1, 3), -9.0); np.minimum.at(lo, c, m.P); np.maximum.at(hi, c, m.P); big = (hi - lo).max(1)[c] > .10      # not the buttons
+    T = cKDTree(m.P); d, j = T.query(m.P, k=24, distance_upper_bound=.020); ok = np.isfinite(d); j = np.where(ok, j, 0); opp = ok & ((m.N[j] * m.N[:, None]).sum(-1) < -.90) & (j < np.arange(n)[:, None]) & big[j]; inner = opp.any(1) & big      # the outside comes first in the net
+    if not inner.any(): return m
+    edge = T.query(m.P[inner], k=8, distance_upper_bound=1e-4); near = (np.isfinite(edge[0]) & ~np.append(inner, False)[np.where(np.isfinite(edge[0]), edge[1], n)]).any(1); X = m.P[inner]; far = cKDTree(X[near]).query(X)[0] if near.any() else np.full(len(X), 1.0); m.P = m.P.copy(); m.P[inner] = X + m.N[inner] * ((by[0] + (by[1] - by[0]) * smooth(*z, X[:, 2])) * smooth(.003, .04, far))[:, None]; m.inner = inner; return m
+def lap(m, at, share=1.0):
+    """How much of the thighs' turn the front of a long coat follows: with less than all of it the coat lies on the lap of somebody who sits."""
+    if share >= 1: return m
+    ids = [at[f'{a} {b}'] for a in 'LR' for b in ('Thigh', 'Calf')]; k = share + (1 - share) * smooth(-.06, .06, m.P[:, 1]); w = m.W[:, ids]; m.W = m.W.copy(); m.W[:, ids] = w * k[:, None]; m.W[:, at['Pelvis']] += w.sum(1) * (1 - k); return m
+
 class Look:
     def __init__(s, name, person, stand=None):
         s.name = name; s.p = p = person if isinstance(person, Person) else Person(person); s.A = pose(p, **(stand or STAND)); s.X, s.N = skin(p.P, p.BI, p.BW, s.A, p.N); s.parts = []; s.pics = {}; s.small = {}; s.keep = np.ones(len(p.F), bool); s.skipmat = {}; s.deep = None

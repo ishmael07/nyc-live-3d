@@ -98,13 +98,14 @@ def belted():
 def knotted(c, pleat=.013):
     """A knot in a belt, seen from the front: the cloth runs over it on the slant, in soft pleats, darker where it goes under."""
     m, r = (c.lo + c.hi) / 2, (c.hi - c.lo) / 2; u, v = (c.U - m[0]) / r[0], (c.V - m[1]) / r[1]; q = (c.U - m[0]) * .86 + (c.V - m[1]) * .5; w = q / pleat + .35 * np.sin(v * 2.2); f = np.abs(w - np.round(w)) * 2; c.height += .0016 * f ** .7; c.shade *= (.70 + .30 * smooth(0, .5, f)) * smooth(1.15, .7, np.maximum(np.abs(u), np.abs(v))); c.color *= (.78 + .22 * smooth(1.05, .75, np.maximum(np.abs(u), np.abs(v))))[..., None]
-@belted.painter
-def _(w):
-    for i, c in enumerate([*w.cloth, w['knot']]): wool(c, '#8f6a44', '#c39a6c', seed=i, fleck=.30); c.name != 'knot' and sew(c, w.shared)
+def belted_paint(w, dark, light, lining, button_, fleck=.30):
+    for i, c in enumerate([*w.cloth, w['knot']]): wool(c, dark, light, seed=i, fleck=fleck); c.name != 'knot' and sew(c, w.shared)
     for s, n in ((1, 'frontL'), (-1, 'frontR')): welt(w[n], w.at(n, s * .135, .945), .030, .165, turn=-14 * s); edge_stitch(w[n], 'front' + n[-1])
     [edge_stitch(w['lapel' + k], 'edge' + k) for k in 'LR']; edge_stitch(w['collar'], 'edge'); [edge_stitch(w[n], e, .005) for n, e in (('belt', 'beltlow'), ('belt', 'belthigh'), ('tailA', 'tailAlow'), ('tailB', 'tailBlow'), ('tailA', 'tailAleft'), ('tailB', 'tailBright'), ('tailA', 'tailAright'), ('tailB', 'tailBleft'))]
     [edge_stitch(w[n], e, .030) for n, e in (('sleeveL', 'cuffL'), ('sleeveR', 'cuffR'))]; q = w.at('frontL', -.012, 1.10); buttonhole(w['frontL'], q + [-.012, 0], .032); w.button('frontL', q, r=.0145, high=.0045); knotted(w['knot']); m = w.o.flat('belt', (.004, -.3, 1.055)); w.props.append(lambda r, o: lump(r, o, w['knot'], 'belt', m, (.026, .027, .015), n=(14, 5), turn=-12, power=.62))
-    vent(w['back'], .38); [finish_shade(c, .2, .10, .44) for c in w.cloth]; satin(w['lining'], '#6b4f36'); w['lining'].shade *= .55; horn(w['button'], '#3a2617'); return w.done(inner=dict(hem=.34, cuff=.07, front=.12, belt=0), long_=dict(leg1=.58))
+    vent(w['back'], .38); [finish_shade(c, .2, .10, .44) for c in w.cloth]; satin(w['lining'], lining); w['lining'].shade *= .55; horn(w['button'], button_); return w.done(inner=dict(hem=.34, cuff=.07, front=.12, belt=0), long_=dict(leg1=.58))
+@belted.painter
+def _(w): return belted_paint(w, '#8f6a44', '#c39a6c', '#6b4f36', '#3a2617')
 
 # ------------------------------------------------------------------ down
 def rolls(pitch, first, fat=1.20, wide=1.05, press=110, draw=.96, ends=()):
@@ -147,11 +148,12 @@ def all_quilted(w, pitch, first, arm=None, collar=None, hem=.024, cuff=.022, zip
             if l[:3] == 'hem' and hem: gather(c, near(c, L, .08)[0], hem, i)
             if l[:4] == 'cuff' and cuff: gather(c, near(c, L, .08)[0], cuff, i)
             if l in ('zip', 'zipc', 'zipc2') and zip_: zipper(c, L, teeth=teeth)
-@puffer.painter
-def _(w):
-    nylon_shell(w, '#16171a'); all_quilted(w, .066, .024, (.066, .022), (.036, 0))
+def puffer_paint(w, color, lining, slider):
+    nylon_shell(w, color); all_quilted(w, .066, .024, (.066, .022), (.036, 0))
     for s, n in ((1, 'frontL'), (-1, 'frontR')): zip_pocket(w[n], w.at(n, s * .150, 1.10), w.at(n, s * .165, .945))
-    [finish_shade(c, .15) for c in w.cloth]; nylon(w['lining'], '#202126'); w['lining'].shade *= .6; w['pull'].color[:] = hexa('#2c2d30'); w['pull'].rough[:] = .4; pull(w, 'collar', w.at('collar', .004, 1.55) + [0, 0]); return w.done(thick=.010, inner=dict(hem=.06, cuff=.05, collartop=.10), sink=.003)
+    [finish_shade(c, .15) for c in w.cloth]; nylon(w['lining'], lining); w['lining'].shade *= .6; w['pull'].color[:] = hexa(slider); w['pull'].rough[:] = .4; pull(w, 'collar', w.at('collar', .004, 1.55) + [0, 0]); return w.done(thick=.010, inner=dict(hem=.06, cuff=.05, collartop=.10), sink=.003)
+@puffer.painter
+def _(w): return puffer_paint(w, '#16171a', '#202126', '#2c2d30')
 
 # ------------------------------------------------------------------ double-breasted
 WIDE = dict(lapel=((.0, .0), (.07, .058), (.15, .102), (.22, .126), (.27, .134)), notch=(.080, .18), collar=((0, .068), (.08, .073), (.14, .090), (.19, .114), (.25, .125)))
@@ -206,6 +208,7 @@ def trench():
     return double(Dummy(Person('Female_Adult_13'), h=.008), WAIST, 1.17, .52, over=.070, x=.050, rows=(0, -.11), sleeve=LADY, belted_=1.055, ends=True, cloth=dict(mass=.42, warp=5000, weft=5000, shear=1200, bend=1.5e-4))
 @trench.painter
 def _(w):
+    from extras import plaid
     for i, c in enumerate(w.cloth): twill(c, '#a58a63', '#cdb58d', .0021, seed=i, depth=.8); sew(c, w.shared, dark=.12)
     f = w['frontR']; g = w['frontL']; patch(g, [w.at('frontL', x, z) for x, z in ((.045, 1.40), (.10, 1.47), (.165, 1.40), (.150, 1.30), (.085, 1.265), (.050, 1.30))], thick=.0018); [stitch(g, [w.at('frontL', x, z) for x, z in ((.150 - k, 1.302 + k), (.085, 1.268 + k), (.052, 1.302 + k))]) for k in (.006,)]
     b = w['back']; L = [w.at('back', x, z, .4) for x, z in ((-.17, 1.30), (-.09, 1.245), (0, 1.23), (.09, 1.245), (.17, 1.30))]; e, _ = near(b, L, .03); top_ = nd.gaussian_filter((b.V > np.interp(b.U, [q[0] for q in L], [q[1] for q in L])).astype(np.float32), 1); b.height += .0018 * top_; b.shade *= 1 - .45 * np.exp(-(e / .004) ** 2) * (1 - top_); stitch(b, [q + [0, .006] for q in L])
