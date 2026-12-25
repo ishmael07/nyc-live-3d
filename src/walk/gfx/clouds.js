@@ -52,7 +52,7 @@ vec4 ray(vec2 uv, float k){ vec3 d=hemi(uv); float b=6360.*d.z, t0=-b+sqrt(b*b+1
       float h=(q.z-uLay.x)/uLay.y, od=0., s=.03, l=0.; for(int k=0;k<LS;k++){ l+=s; od+=field(q+uSun*(l-s*.5),k<LS/2?-1.:0.)*s; s*=GROW; } od*=thick;
       float o1=field(q+vec3(0.,0.,.09*uUp),0.)*.13*thick, o2=field(q+vec3(0.,0.,.26),0.)*.208*thick, low=mix(.26,.16,uCl.y), st=exp(-.5*(v+was)*thick*dt), w=T*(1.-st), fold=1.-in1*mix(.6,.2,uCl.y); // folds that reach into the cloud are darker
       S+=w*mix(1.,fold,.7)*(dot(ph*exp(-od*vec3(1.,.42,.16)),vec3(1.,.8,mix(.45,.7,uCl.y)))+(1.-uCl.y)*.085/(1.+.12*od)); // the last part has been thrown about so often that it comes out at the base from everywhere
-      if(uUp>0.){ A+=w*fold*(low+(1.-low)*exp(-(o1+o2)*.55))*mix(.62,1.,h); G+=w*exp(-h*uLay.y*4.); } else { A+=w*fold*mix(low,1.,h*h); G+=w*mix(1.,fold,.65)*exp(-h*uLay.y*2.-o1*.22)*(1.-.5*exp(-o2*.12)); } T*=st; /* by night what hangs lowest shines most, and thick parts throw back more than thin ones */ if(T<.01){ T=0.; break; } }
+      if(uUp>0.){ A+=w*fold*(low+(1.-low)*exp(-(o1+o2)*.55))*mix(.62,1.,h); G+=w*exp(-h*uLay.y*4.); } else { A+=w*fold*mix(low,1.,h*h); G+=w*mix(1.,fold,.65)*(.28+.72*exp(-h*uLay.y*1.25-o1*.09))*(1.-.5*exp(-o2*.12)); } T*=st; /* by night what hangs lowest shines most, and thick parts throw back more than thin ones */ if(T<.01){ T=0.; break; } }
     was=slow?v:0.; t+=dt; }
   if(uUp<0.){ vec2 r=d.xy*min(t0,30.)-uMid, m=vec2(-2.2,-5.4); r-=m*clamp(dot(r,m)/dot(m,m),0.,1.); G*=.45+.55*exp(-dot(r,r)/14.); } // the clouds over Manhattan, from Midtown down to the Battery, glow twice as bright as those over the other boroughs
   return vec4(min(vec3(S*mix(.32,.4,uCl.y),A,G),1.),1.-T); }
@@ -84,7 +84,7 @@ export const GLSL_CLOUDS = GLSL_CLOUD_AT + /* glsl */ `uniform vec4 uCi; uniform
 float hgC(float m, float g){ return (1.-g*g)/pow(max(1.+g*g-2.*g*m,1e-4),1.5); }
 vec3 cloudy(vec3 d, vec3 c){ gThru=1.; if(d.z<=.004||uClK.w<=0.) return c; vec3 c0=c; float mu=dot(d,uSunV), edge=smoothstep(.004,.05,d.z);
   if(uCi.x>0.){ vec2 p=d.xy*roofK(d.z,9.)+uCi.yz; float g=texture2D(tCi,p*vec2(.011,.014)+.37).g, f=texture2D(tCi,p*.043).r, h=texture2D(tCi,p.yx*.17+.2).g; float t=smoothstep(.36,.80,g)*(.12+f*f*1.25)*(.7+.6*h)*uCi.x; t=1.-exp(-t*1.1/max(d.z,.22)); t*=edge*.8*uClK.w; c=mix(c,uClI*(.06+.018*hgC(mu,.72)+.014*hgC(mu,.2))+uClT*.55,t*.82); gThru*=1.-t*.55; }
-  vec4 q=clAt(d); q.rgb*=q.rgb/max(q.a,.02); q.a*=edge; vec3 k=uClS*q.r*2.5+mix(uClT,c0*uClW.y,uClW.x)*q.g+uClG*q.b; k*=mix(vec3(.88,.98,1.14),vec3(1.),max(uClW.x,smoothstep(.03,.3,q.r))); float air=1.-exp(-roofK(d.z,uClL.x)*uCi.w); gThru*=1.-q.a; return c*(1.-q.a)+mix(k*edge,c0*q.a,air); }
+  vec4 q=clAt(d); q.rgb*=q.rgb/max(q.a,.02); q.b=mix(q.b,q.a,.12); /* the light of the city also finds its way up inside: no cloud over it is darker than the sky */ q.a*=edge; vec3 k=uClS*q.r*2.5+mix(uClT,c0*uClW.y,uClW.x)*q.g+uClG*q.b; k*=mix(vec3(.88,.98,1.14),vec3(1.),max(uClW.x,smoothstep(.03,.3,q.r))); float air=1.-exp(-roofK(d.z,uClL.x)*uCi.w); gThru*=1.-q.a; return c*(1.-q.a)+mix(k*edge,c0*q.a,air); }
 `;
 /** For the light in shade.js: how much of the average sun reaches w. By day the slot of the picture of the lamps (uLampM) is free, so this needs no texture unit of its own; whoever uses this text declares it. S: where the picture lies, how much brighter a gap is than the average, strength. */
 export const GLSL_CLOUD_SUN = /* glsl */ `uniform vec4 uCloudS;

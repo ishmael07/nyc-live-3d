@@ -60,7 +60,7 @@ export function skyOf(alt, cloud = 0, o = {}) {
   for (let i = 0; i < SKY_W; i++) {
     const a = turn(i), u = (Math.abs(wrap(a - az)) / PI) * (W0 - 1), p = Math.min(W0 - 2, u | 0), f = u - p, um = Q ? (Math.abs(wrap(a - M.az)) / PI) * (W0 - 1) : 0, pm = Math.min(W0 - 2, um | 0), fm = um - pm, tk = tz ? 1 + tz.k * (0.5 + 0.5 * Math.cos(a - tz.az)) ** 3 : 1;
     for (let j = 0; j < H0; j++) {
-      const el = EL[j], q = (j * W0 + p) * 3, qm = (j * W0 + pm) * 3, oc = (1 + 2 * el) / 3, low = (1 - el) ** 5, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(UP), lum(TOWN), tw) * mix(1, tk, 0.35 + 0.65 * low), to = (half + j * SKY_W + i) * 4, r = [0, 0, 0]; let l = 0;
+      const el = EL[j], q = (j * W0 + p) * 3, qm = (j * W0 + pm) * 3, oc = (1 + 2 * el) / 3, low = (1 - el) ** 5, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(UP), lum(TOWN), tw) * mix(1, tk, 0.35 + 0.65 * low) * (1 + 1.1 * k * low) /* lit air below a lit deck: the last degrees over the roofs are the brightest */, to = (half + j * SKY_W + i) * 4, r = [0, 0, 0]; let l = 0;
       for (let c = 0; c < 3; c++) r[c] = (R[q + c] * (1 - f) + R[q + 3 + c] * f) * S; l = lum(r); if (hold) { const h = 1 / (1 + l * hold); r[0] *= h; r[1] *= h; r[2] *= h; l *= h; }
       for (let c = 0; c < 3; c++) data[to + c] = mix(mix(r[c], l, pale) + (Q ? (Q[qm + c] * (1 - fm) + Q[qm + 3 + c] * fm) * mfit : 0), grey[c] * Lz * oc, k) + glow * mix(mix(UP[c], TOWN[c] * mix(1, tk, 0.8), tw), LID[c] * tl, k); data[to + 3] = 1;
     }
