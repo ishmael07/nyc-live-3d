@@ -1,4 +1,5 @@
 // The material of a person: moved by bones from a texture, coloured per outfit, with a face, skin, eyes, hair and cloth drawn from the place on the body.
+import { DUTY_GLSL } from '../play/law/uniform.js';
 import * as THREE from 'three';
 import { N, ARM, SH, UP, FORE } from './rig.js';
 import { shade, W } from '../shade.js';
@@ -147,6 +148,7 @@ void garment(vec3 p,int m,float k,float px,inout vec3 c){
     if(r>.02){ vec3 d=vec3(p.x+.012,a-.172,p.z-1.392); float l=dot(d.yz,vec2(.3827,-.9239)),o=dot(d.yz,vec2(.9239,.3827)),an=atan(o,d.x); t=clothAt(an,1.-l/${SLEEVE.high.toFixed(2)},k>4.5&&k<5.5?8.:k>3.5&&k<4.5||k>8.5?7.:6.,px,${SLEEVE.round.toFixed(2)}); vec2 q=(t.xy-.5)*3.*r; g+=vec3(-sin(an),cos(an)*vec2(s*.9239,.3827))*q.x-vec3(0.,s*.3827,-.9239)*q.y; ao*=mix(1.,t.w,r); } }
   gG+=g*deep; c*=1.-(1.-ao)*min(deep*.85,1.); }
 float line(float d,float w,float px){ return smoothstep(w+max(px*.5,.0003),w-max(px*.5,.0003),abs(d)); }
+${DUTY_GLSL}
 vec3 paint(){ { float ig=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584)))); if(vI.y>.01&&ig<vI.y||vI.y<-.01&&ig>=-vI.y) discard; } vec3 c=vCol.rgb,p=vP.xyz; if(uNoHead>.5&&p.z>1.44) discard; float k=vCol.a; int m=int(vHC.w+.5); float px=max(length(dFdx(p)),length(dFdy(p)));
   if(m==0) skin(c,p,px);
   else if(m==9){ vec3 q=(p-vec3(-.002,0.,1.652))*1000.; float sd=q.y<0.?-1.:1.,y=abs(q.y); vec3 v=vec3(q.x-60.5,y-32.,q.z)/12.; vec2 e=lids(y); e.x=mix(e.x,e.y+.9,vI.z); c=eyeAt(v,e,vec2(y,q.z),px*700.,vT.xyz,sd); gRough=.05; gEye=1.; gSpec=1.; }
@@ -183,6 +185,7 @@ vec3 paint(){ { float ig=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06
     else if(m==4){ if(leather){ gRough=.50; gSpec=.55; gSheen=0.; vec4 g=n3d(p*260.); gG+=g.yzw*.05*smoothstep(.0014,.0005,px); float cr=exp(-pow((p.x-.098)/.014,2.))*step(.03,p.z); gG+=vec3(1.,0.,0.)*cr*.5*sin(p.x*620.)*smoothstep(.003,.001,px); c*=1.-.25*cr*(.5+.5*sin(p.x*620.)); c*=1.-.45*line(p.z-.034-.5*max(0.,p.x-.13)*0.,.0016,px); c=mix(c,c*1.7+.004,.35*n3(p*14.)*smoothstep(.10,.16,p.x)); }
       float a=abs(p.y)-.106; vec2 l=vec2(p.x-.062,a); float on=smoothstep(.0075,.0020,px)*step(.050,p.z),half_=.020-.05*max(0.,l.x),tongue=step(abs(l.x),.047)*step(abs(a),half_); if(!leather||p.z>.09){ float bar=abs(fract(l.x*62.+.5)-.5),lace=smoothstep(.34,.24,bar)*step(abs(a),half_+.004); vec3 lc=dot(c,vec3(.33))>.25?c*.92:mix(c*1.9+.02,vec3(.55),step(.45,fract(vI.x*9.1))); c=mix(c,mix(c*.42,leather?c*2.2+.01:lc,lace),tongue*on); if(lace*tongue>0.) gG+=vec3(1.,0.,0.)*sin(l.x*62.*6.2832)*.5*on; c*=1.-on*.55*line(abs(a)-half_-.005,.0011,px)*step(abs(l.x),.050); } // laces over the tongue
       if(!leather){ c*=1.-.35*line(p.x-.140-a*a*6.,.0011,px)*smoothstep(.0055,.0016,px); c*=1.-.28*line(p.z-.062-.32*(p.x+.02)*step(p.x,.05),.0011,px)*step(p.x,.06)*step(-.06,p.x); float f=fract(vI.x*2.3); if(f<.55&&abs(a)>.024&&p.x>-.02&&p.x<.075){ float st=abs(p.z-.052-(p.x-.02)*.38); c=mix(c,dot(c,vec3(.33))>.25?vec3(.03,.035,.05)+c*.1:vec3(.6),line(st,f<.3?.0042:.0065,px)*smoothstep(.006,.002,px)*step(.30,f*0.+.3)); } c=mix(c,c*.55+.02,smoothstep(-.078,-.084,p.x+.1*(p.z-.06))*step(.05,p.z)); } }
+    if(k>6.15&&k<6.55) duty(p,m,k,px,c); // police, paramedics, firefighters: play/law/uniform.js
     if(m==5){ gRough=.75; gSheen=0.; if(px<.003){ c*=1.-.35*step(.55,fract(p.x*95.))*smoothstep(.013,.006,p.z)*smoothstep(.003,.0012,px); c*=1.-.35*line(p.z-.026,.0009,px); } c*=mix(vec3(.62,.60,.56),vec3(1.),smoothstep(.0,.022,p.z)); }
     }
   return c; }`;

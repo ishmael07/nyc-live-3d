@@ -47,7 +47,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     S.side = Math.sign(q) || 1; me.place(h.X + l, h.Y + q, HALL_Z + h.floor, a); walk.place = { kind: 'station', id, title: nice(s.n), sub: 'Station hall' };
   }
   function inHall() {
-    const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; app.toast(`Tapped in. ${FARE}`); } }
+    const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; if (!(me.z > HALL_Z + h.floor + 0.22 && walk.play?.law?.leap?.())) app.toast(`Tapped in. ${FARE}`); } }
     if (s < h.S0 - 2.2) return go(() => toStreet(S.door)); if (s > h.S1 + 2.2) { const d = h.downs.reduce((a, b) => (Math.abs(b.l - l) < Math.abs(a.l - l) ? b : a)); return go(() => platform(S.id, d.dir)); }
     for (const w of h.ways) if (l * w.sd > w.trigger * w.sd && Math.abs(s - w.s) < 1.3) { const { X, Y } = h, from = S.id; return go(() => hall(w.id, { at: 'way', from, x: X, y: Y })); }
   }

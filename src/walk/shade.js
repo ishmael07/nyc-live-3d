@@ -13,6 +13,7 @@ export const W = { // one set of uniforms for all materials
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   // the few lights that throw shadows (lamps.js picks them, gfx/atlas.js draws their maps): place, reach | colour, faded in | direction of its road (z = 1) or of the wall, half width of the wall | how many, size of a map in the atlas
   uLs: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 9, 20)) }, uLc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uLd: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1, 0, 0, 0)) }, uLn: { value: 0 }, uLt: { value: 0.25 },
+  uBeac: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uBeacC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uSpot: v4(0, 0, 0, 0), uSpotD: v4(0, 0, -1, 1), // blinking lamps of up to three police cars and the searchlight of a helicopter: place and strength, colour | direction and edge (play/law/lights.js)
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
   uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
@@ -65,8 +66,12 @@ float lampVis(int i, vec3 w, vec3 n, float size){ vec3 p=w+n*.03-uLs[i].xyz; flo
     float z=dz*(1.-f), s=texture(uCsm,vec3(c,.5+.5*(LFN.x-LFN.y/z))); if(h) hard+=s; else soft+=s; }
   return mix(wide?soft/6.:min(hard*.5,soft*.25),1.,smoothstep(.85,.97,e)); }
 vec3 gLd=vec3(0.); // the part of lampE that comes straight from one of those lights: corners do not darken it, what stands in its way does
+uniform vec4 uBeac[3], uSpot, uSpotD; uniform vec3 uBeacC[3];
+// lamps that blink on a car, and a searchlight from above
+vec3 beacE(vec3 w, vec3 n){ vec3 s=vec3(0.); if(uBeac[0].w>0.) for(int i=0;i<3;i++){ if(uBeac[i].w<=0.) break; vec3 d=uBeac[i].xyz-w; float q=dot(d,d); if(q<1600.) s+=uBeacC[i]*(max(dot(n,d)*inversesqrt(q+.01),0.)*.85+.15)*(1.-q/1600.)/(5.+q); }
+  if(uSpot.w>0.){ vec3 d=uSpot.xyz-w; float l=length(d), c=dot(d,-uSpotD.xyz)/l; s+=vec3(.93,.97,1.)*uSpot.w*smoothstep(uSpotD.w,mix(uSpotD.w,1.,.45),c)*max(dot(n,d)/l,0.); } return s; }
 // the same light with a direction: it comes from above and from the side where the picture gets brighter
-vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec4 c4=lampA(w+vec3(n.xy*.5,0.)); vec3 c=c4.rgb, away=uLampB.w*(vec3(1.,.88,.72)*.13*(1.-lampIn(w))*exp(-max(w.z,0.)*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-max(w.z,0.)*.012)); // the glow of a city that never sleeps
+vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5||uLampB.w<=0.) return vec3(0.); vec4 c4=lampA(w+vec3(n.xy*.5,0.)); vec3 c=c4.rgb, away=beacE(w,n)+uLampB.w*(vec3(1.,.88,.72)*.13*(1.-lampIn(w))*exp(-max(w.z,0.)*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-max(w.z,0.)*.012)); // the glow of a city that never sleeps
   for(int i=0;i<4;i++){ if(float(i)>=uLn) break; vec4 a=uLd[i], s=uLs[i]; float k=uLc[i].w; if(k<=0.) continue; vec2 d=w.xy+n.xy*.5-s.xy; bool wide=a.w>0.; float P=wide?wallAt(d,s,a):poolAt(d,s,a); if(P<.004) continue;
     vec3 col=uLc[i].rgb*uLampB.w*k, to=s.xyz-w; c=max(c-col*P,0.); float g, h=s.z-w.z; if(h<=.3&&!wide){ away+=col*P*.04; continue; } // above the lamp head it is dark
     if(wide){ vec2 T=vec2(-a.y,a.x); vec3 t2=to; t2.xy+=T*clamp(-dot(to.xy,T),-a.w,a.w); t2.z=max(t2.z,2.5); g=P*(.16+1.05*max(dot(n,normalize(t2))*.85+.15,0.))*exp(-max(w.z-8.,0.)*.04); }

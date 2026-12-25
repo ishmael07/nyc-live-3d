@@ -1,5 +1,6 @@
 // Who is out on the streets: meshes (body and clothes) and, for each, sets of colours. The season decides what people wear.
 // A colour that stands twice in a list is worn twice as often: a New York winter is black, charcoal, navy, camel and olive, with now and then something bright.
+import { uniform } from '../play/law/uniform.js';
 const SKIN = ['#dcbfae', '#cfab96', '#c0967e', '#ab8069', '#8e6752', '#715040', '#573c2e', '#412d24'], HAIR = ['#0d0b0a', '#15110f', '#241b16', '#382a22', '#4c3b30', '#6e5b48', '#93836b', '#6f6c68', '#9c9995'];
 const DENIM = ['#2c3b52', '#25344a', '#1f2a3b', '#46597a', '#1c212b', '#15171b', '#15171b', '#5d7390'], DARK = ['#16171a', '#16171a', '#1d1f23', '#24262b', '#2b2c30', '#35302b', '#232836', '#3b3a36'];
 const COAT = ['#141518', '#141518', '#17181b', '#1c2230', '#2c2f35', '#3a3c41', '#8d6d49', '#a07b52', '#4a4038', '#6a675f', '#232a22', '#43232a'], PUFF = ['#0f1012', '#0f1012', '#121316', '#15171b', '#191f2c', '#1d2638', '#2c3027', '#3a4031', '#34363b', '#54483a', '#4a2024', '#a89f8e'], PARKA = ['#121315', '#17181b', '#1b202b', '#343829', '#40442f', '#2c2e32', '#5a4d38'], JACK = ['#141518', '#1a1b1f', '#1d2330', '#26282d', '#34363b', '#3d4133', '#4c3a2a', '#2f3f55', '#6b5a43'];
@@ -22,7 +23,7 @@ export function colours(l, r) {
   const rows = [[SKIN[s], k], [hair], top, low === 'jeans' || (low === 'shorts' && r() < 0.4) ? [pick(DENIM, r), 1] : low === 'leggings' ? [r() < 0.8 ? '#121315' : '#2a2c31', 2] : low === 'sweat' ? [pick(HOOD.slice(0, 6), r), 4] : [r() < 0.7 ? pick(DARK, r) : pick(TROU, r)], l.shoes === 'sneaker' ? [pick(SHOE, r)] : [l.shoes === 'dress' ? BOOT[Math.floor(r() * 4)] : pick(BOOT, r), 3], [l.shoes === 'sneaker' ? (r() < 0.75 ? '#dcdbd5' : '#1a1a1b') : '#0e0d0d'],
     [l.hat === 'hijab' ? pick(VEIL, r) : l.scarf ? pick(SCARF, r) : l.hat === 'cap' ? pick(CAP, r) : l.phones ? '#131314' : pick(KNIT, r)], [pick(low === 'skirt' ? ['#16171a'] : l.hood ? HOOD : ['#e2e0da', '#c9ced6', '#17181b', '#17181b', '#2a2d33', '#4c2529', '#8f8778'], r)]];
   rows.bag = l.bag === 'tote' ? [pick(BAG, r), r() < 0.35 ? 1 : 0] : [pick(PACK, r), 1];
-  rows.face = faceOf(l, s, r, { beard: k === 4 ? 3 : k === 2 ? 1 + Math.floor(r() * 2) : 0, age: old ? 0.6 + r() * 0.4 : undefined }); return rows;
+  rows.face = faceOf(l, s, r, { beard: k === 4 ? 3 : k === 2 ? 1 + Math.floor(r() * 2) : 0, age: old ? 0.6 + r() * 0.4 : undefined }); return l.duty ? uniform(l, rows) : rows;
 }
 const apart = (a, b) => { const v = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), p = v(a), q = v(b); return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); };
 /** n sets of colours for one look, as unlike each other as the season allows. */
