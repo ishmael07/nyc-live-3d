@@ -1,6 +1,6 @@
 // The plain shapes the street had before its models: they stand in for whatever things.*.mdl does not hold or when the files cannot be read. Loaded only then.
 import * as THREE from 'three';
-import { Kit } from '../kit.js';
+import { Herd, Kit, kitMaterial } from '../kit.js';
 import { levels } from '../furniture.js';
 import { TINTS, boxShape } from '../newsbox.js';
 import { firStand, ornament } from '../season.js';
@@ -34,4 +34,9 @@ export function oldLights(group) {
   const g = new THREE.PlaneGeometry(0.24, 0.24).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), mat = new THREE.MeshBasicMaterial(), M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color(); let m = null;
   const at = (i, c) => { const k = c.kind === 'lens' ? 1 : c.kind === 'hand' || c.kind === 'walk' ? c.k || 1 : 0; M.makeRotationZ(c.h).scale(S.setScalar(k)).setPosition(c.x, c.y, c.z); m.setMatrixAt(i, M); m.setColorAt(i, C.setRGB(c.r ?? 1, c.g ?? 1, c.b ?? 1)); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; };
   return { set(list) { if (!m || m.instanceMatrix.count < list.length) { m?.removeFromParent(); m?.dispose(); m = new THREE.InstancedMesh(g, mat, Math.max(60, list.length * 2)); m.frustumCulled = false; group.add(m); } m.count = list.length; list.forEach((c, i) => at(i, c)); }, at };
+}
+/** The posts of the street signs: a U of steel and a tube, one metre high; the ninth number of a row says how high they get. */
+export function oldPosts(group) {
+  const steel = kitMaterial(), k = new Kit().set(0x8b9092, 0.55, 0.45); k.box(-0.012, -0.022, 0, -0.008, 0.022, 1, 'b').box(-0.012, -0.024, 0, 0.018, -0.02, 1, 'b').box(-0.012, 0.02, 0, 0.018, 0.024, 1, 'b').box(0.015, -0.04, 0, 0.019, -0.02, 1, 'b').box(0.015, 0.02, 0, 0.019, 0.04, 1, 'b');
+  return { rail: new Herd(k.done(), steel, group), round: new Herd(new Kit().set(0x868c8e, 0.5, 0.5).turn([[0.038, 0], [0.038, 1], [0, 1.004]], 10).done(), steel, group) };
 }

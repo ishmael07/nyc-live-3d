@@ -6,7 +6,7 @@ from bake import thing
 from shape import pi, tau, move, soft, curve, rect, rrect, ring, unit
 from street import sticker, cartonbox, bottle, cup, bolts, tapes, marks, label
 from PIL import Image, ImageDraw
-S = lambda t, p, r=.008: soft(p, r, t.q(2, 1, 1))
+S = lambda t, p, r=.008: p if t.L > 0 and r < .013 else soft(p, r, t.q(2, 1, 1)) # small roundings are in the picture
 def show(t, key, x, y, z, h, w, hh, img, tip=0, two=False, **k):
     """A picture standing at x, y, z (foot), looking along h degrees."""
     t.use('print_', img=img, **{'rough': .3, 'den': 130, **k})
@@ -34,10 +34,10 @@ def fried(c, **k):
     paint.steel(c, '#1b1917'); c.rough[:] = .42; a = c.fbm(.10, 4, seed=3); d, _, i = c.cells(.022, seed=5); m = paint.step(.0, .25, a); col = np.where((c.s / c.w < .45)[:, None], paint.C('#c8822e'), np.where((c.s / c.w < .72)[:, None], paint.C('#6e3a1c'), paint.C('#d9c48a'))) * (.55 + .8 * i)[:, None]; c.mix(m, col, .5, 0, .010 * (1 - np.clip(d / .012, 0, 1)))
 def _halal(W, H): return pics.menu(W, H, 'HALAL FOOD  GYRO  CHICKEN & RICE', pics=0, items=('CHICKEN', 'LAMB', 'FISH', 'FALAFEL', 'COLD DRINKS'), back='#f3c70f', ink='#c3121a')
 def _dishes(W, H): return pics.menu(W, H, 'CHICKEN & LAMB OVER RICE', pics=7, back='#b9141b', ink='#ffd61f', items=('CHICKEN OVER RICE', 'LAMB OVER RICE', 'MIX PLATTER', 'GYRO', 'FALAFEL', 'FISH & FRIES', 'PHILLY'))
-@thing(den=110, far=(13, 48, 220), cast=7, uses='show parasol sauce gas _halal _dishes')
+@thing(den=95, far=(13, 48, 220), cast=23, uses='show parasol sauce gas _halal _dishes')
 def halal(t):
     """Cart with a hot plate, 2.9 by 1.35 m; the cook stands inside at x -.12 on a floor of .27, people buy at x -1.3."""
-    Y, xa, xb = 1.42, -.64, .60; t.use('quilt'); t.box('body', xa, -Y, .24, xb, Y, .94, .008, ''); t.use('inox', bright=.8, rough=.25, dirt=.8, den=60); t.box('floor', xa, -Y, .22, xb, Y, .26, 0, 'b'); t.box('deck', xa + .30, -Y, .90, xb, Y, .94, 0, 't') if 0 else None
+    Y, xa, xb = 1.42, -.64, .60; t.use('quilt'); t.box('body', xa, -Y, .24, xb, Y, .94, .008, ''); t.use('inox', bright=.8, rough=.25, dirt=.8, den=60); t.box('floor', xa, -Y, .22, xb, Y, .26, 0, 'b')
     t.use('inox', bright=.85, rough=.22, dirt=.6, den=90); t.box('counter', -.82, -Y + .02, .945, -.60, Y - .02, .975, .006, 'tb'); t.use('fried', den=120); t.box('plate', -.60, -.95, .945, -.36, .55, .965, .002, 't'); t.use('inox', dirt=.7, den=90); t.box('pans', -.60, .57, .945, -.36, 1.38, .985, .004, 't')
     # posts, roof, its sign on all sides
     t.use('inox', bright=.75, dirt=.7); [t.box('post', x - .02, y - .02, .94, x + .02, y + .02, 2.10, .003, '') for x in (xa + .02, xb - .02) for y in (-Y + .02, Y - .02)]; t.use('alu', bright=.8, den=45, dirt=1.2); t.box('roof', -.92, -Y - .06, 2.08, .68, Y + .06, 2.40, .01, 'tb')
@@ -50,18 +50,18 @@ def halal(t):
     for y in (-.92, .92):
         for x in (-.47, .43):
             if t.L > 1 and x > 0: continue
-            with t.at(x, y, .20, 0, 0, 0) if 0 else t.at(x, y, .20, 0, 90): t.lathe('@cartw', S(t, [(.05, -.06), (.17, -.06), (.20, -.03), (.20, .03), (.17, .06), (.05, .06), (0, .05)], .01), t.q(14, 8, 6), sharp=40)
+            with t.at(x, y, .20, 0, 90): t.lathe('@cartw', S(t, [(.05, -.06), (.17, -.06), (.20, -.03), (.20, .03), (.17, .06), (.05, .06), (0, .05)], .01) if t.L < 2 else [(.20, -.06), (.20, .06), (0, .06)], t.q(14, 8, 6), sharp=40)
     if t.L > 1: parasol(t, -1.02, 1.0, 1.0, 2.85, .95, ('#f1c81c', '#c3161c')); return
     t.use('glass', layer='clear', scratches=1, alpha=.12, dirt=1.6, foot=0, den=70)
     with t.at(-.61, -.2, .98): t.card('pane', 1.5, .42, False)
-    parasol(t, -1.02, 1.0, .02, 2.85, .95, ('#f1c81c', '#c3161c')); t.use('steel', color='#4a4a48', den=100); t.lathe('base', [(0, .09), (.20, .07), (.22, 0)][::-1], t.q(12, 7)) if 0 else t.box('base', -1.2, .82, 0, -.84, 1.18, .06, .006, 't')
+    parasol(t, -1.02, 1.0, .02, 2.85, .95, ('#f1c81c', '#c3161c')); t.use('steel', color='#4a4a48', den=100); t.box('base', -1.2, .82, 0, -.84, 1.18, .06, .006, 't')
     [sauce(t, -.72, -1.15 + i * .085, .975, c) for i, c in enumerate(('#c3161c', '#efece2', '#efece2', '#2c7d3a'))]; t.use('inox', dirt=.4, den=160); t.box('napkin', -.80, -.62, .975, -.68, -.42, 1.09, .008, 'tb'); gas(t, .15, -Y - .20); gas(t, -.20, -Y - .22, 0, '#b9c2c6'); t.use('plastic', color='#b3201f', den=90, dirt=1); t.box('cooler', -.35, Y + .06, 0, .25, Y + .44, .38, .02, 't'); t.use('plastic', color='#e5e4de', den=90); t.box('coolerl', -.37, Y + .04, .38, .27, Y + .46, .45, .015, 'tb')
     if t.L < 1:
         t.use('inox', bright=.9, den=170)
         for i in range(3):
             with t.at(-.48, .74 + i * .22, .985): t.lathe('@pan', [(.085, 0), (.095, .10), (.085, .10), (.075, .02), (0, .02)], 14)
         t.use('carton', color='#e9e6da', den=120); t.box('trays', -.80, .85, .975, -.62, 1.10, 1.16, .003, 'tb'); show(t, 'price', -.645, .95, 1.02, 180, .55, .36, lambda W, H: pics.menu(W, H, 'OPEN LATE', pics=2, seed=4, back='#17181a', ink='#ffe14a'), den=130, tip=-6)
-@thing(den=115, far=(11, 42, 200), cast=7, uses='show parasol sauce gas _dogs')
+@thing(den=99, far=(11, 42, 200), cast=23, uses='show parasol sauce gas _dogs')
 def hotdog(t):
     """Cart of steel with lids over hot water, 1.9 by .85 m, two umbrellas, pictures all round; the seller stands on the side of the road."""
     Y, X = .95, .40; t.use('quilt', p=.09); t.box('body', -X, -Y, .34, X, Y, .92, .010, ''); t.use('inox', bright=.85, rough=.22, dirt=.7); t.box('top', -X - .06, -Y - .05, .92, X + .06, Y + .05, .96, .008, 'tb'); show(t, 'pics', -X - .012, 0, .36, 180, 1.84, .54, _dogs, dirt=1, den=125); show(t, 'pics', X + .012, 0, .36, 0, 1.84, .54, _dogs, dirt=1, den=125)
@@ -71,14 +71,14 @@ def hotdog(t):
     t.box('case', -.30, .30, .96, .30, .84, 1.36, .006, 'tb' if t.L < 2 else 't'); show(t, 'pretz', -.304, .57, 1.0, 180, .48, .32, _pretzels, den=170, rough=.12, glow=1); show(t, 'pretz', .304, .57, 1.0, 0, .48, .32, _pretzels, den=170, rough=.12, glow=1)
     parasol(t, 0, -.62, .96, 2.72, 1.05, ('#e9b81a', '#1d4e9a')); t.L < 2 and parasol(t, 0, .92, .96, 2.55, .95, ('#1d4e9a', '#e9b81a')); t.use('rubber', color='#19191a', dirt=1.5)
     for s in (-1, 1):
-        with t.at(0, s * (Y - .20), .29, 0, 90): t.lathe('wheel', S(t, [(.06, -.05), (.25, -.05), (.29, -.02), (.29, .02), (.25, .05), (.06, .05), (0, .04)], .01), n, sharp=40)
+        with t.at(0, s * (Y - .20), .29, 0, 90): t.lathe('wheel', S(t, [(.06, -.05), (.25, -.05), (.29, -.02), (.29, .02), (.25, .05), (.06, .05), (0, .04)], .01) if t.L < 2 else [(.28, -.05), (.28, .05), (0, .05)], n, sharp=40)
     if t.L > 1: return
     t.use('galv', bright=.8, wear=.2); t.tube('push', [(-.32, Y + .02, .86), (-.32, Y + .26, .92), (.32, Y + .26, .92), (.32, Y + .02, .86)], .016, t.q(7, 4), True); [t.tube('stilt', [(x, -Y + .08, .36), (x, -Y + .08, .0)], .018, t.q(7, 4)) for x in (-.3, .3)]; gas(t, .12, Y + .14, .28)
     r = random.Random(3)
     for i in range(t.q(9, 5)):
         c = r.choice(['#c3161c', '#1d4e9a', '#2c7d3a', '#e8702a', '#e9e7de'])
         with t.at(-.40 + .02 * (i % 2), -.88 + i * (.10 if t.L < 1 else .18), .96): t.use('plastic', color=c, rough=.25, den=170, dirt=.2); t.lathe(f'@can{c[1:]}', [(.028, 0), (.033, .008), (.033, .112), (.027, .122), (0, .120)], t.q(9, 5))
-    t.use('steel', color='#5a5a58'); t.box('step', .55, -.45, 0, .85, -.10, .28, .004, 't') if 0 else None; [sauce(t, .30, -.30 + i * .08, .96, c) for i, c in enumerate(('#c3161c', '#e8b01a'))]
+    t.use('steel', color='#5a5a58'); [sauce(t, .30, -.30 + i * .08, .96, c) for i, c in enumerate(('#c3161c', '#e8b01a'))]
 def _dogs(W, H): return pics.menu(W, H, 'HOT DOGS  PRETZELS  COLD DRINKS', pics=5, items=('HOT DOG', 'SAUSAGE', 'KNISH', 'PRETZEL', 'SHISH KEBAB'), back='#1d4e9a', ink='#ffe14a', seed=1)
 def _pretzels(W, H):
     im, d, w, h = pics.canvas(W, H, '#4a2f14'); r = random.Random(2)
@@ -88,7 +88,7 @@ def _pretzels(W, H):
             for c, q in (('#5a2f10', 1.0), ('#a8641f', .72), ('#d08a34', .3)): [d.arc([x + a * s * .5 - s * .55, y - s * .5, x + a * s * .5 + s * .55, y + s * .6], 0, 360, fill=c, width=max(1, int(s * .34 * q))) for a in (-1, 1)]
             [d.point((x + r.uniform(-s, s), y + r.uniform(-s * .5, s * .6)), fill='#ffffff') for _ in range(26)]
     return pics.done(im, W, H)
-@thing(den=105, far=(12, 45, 210), cast=7, uses='show gas _donuts')
+@thing(den=88, far=(12, 45, 210), cast=23, uses='show gas _donuts')
 def coffee(t):
     """The silver box that stands at the same corner every morning: a window of doughnuts to the walk, a door behind; 2.3 by 1.35 m."""
     Y, xa, xb, H = 1.15, -.68, .62, 2.28; t.use('quilt', p=.10); t.box('body', xa, -Y, .30, xb, Y, 1.02, .015, ''); t.use('inox', bright=.8, rough=.24, dirt=.9, dents=.5, den=80); t.box('roof', xa - .03, -Y - .03, 1.98, xb + .03, Y + .03, H, .05, 'tb'); [t.box('wall', xa + .05, s * (Y - .02) - .015, 1.02, xb, s * (Y - .02) + .015, 1.98, .003, '') for s in (-1, 1)]; t.box('backw', xb - .03, -Y + .03, 1.02, xb, Y - .03, 1.98, .003, ''); [t.box('stile', xa, y - .06, 1.02, xa + .06, y + .06, 1.98, .004, '') for y in (-Y + .06, Y - .06)]
@@ -96,14 +96,14 @@ def coffee(t):
     show(t, 'donuts', xa + .20, -.38, 1.03, 180, 1.30, .74, _donuts, den=135, glow=1, rough=.2); t.use('lamp', color='#fff2dc', glow=1, den=50); t.box('tube', -.3, -.9, 1.945, -.24, .9, 1.975, 0, 'b'); show(t, 'inside', xb - .05, .62, 1.05, 180, .95, .85, lambda W, H2: pics.packets(W, H2, 3, 9, '#7c8082'), den=80, glow=0)
     t.use('enamel', color='#c9ccca', gloss=.4, wear=.2, den=80); t.decal('groove', xb, 0, 1.25, .80, 1.45, on='backw', wide=.006); t.decal('fill', xb, .3, 1.2, .03, .12, on='backw', col='#1c1d1f', r=.004); t.use('rubber', color='#19191a', dirt=1.5)
     for s in (-1, 1):
-        with t.at(0, s * (Y - .12), .26, 0, 0, 90): t.lathe('wheel', S(t, [(.06, -.07), (.22, -.07), (.26, -.04), (.26, .04), (.22, .07), (.06, .07), (0, .05)], .01), t.q(16, 9, 6), sharp=40)
+        with t.at(0, s * (Y - .12), .26, 0, 0, 90): t.lathe('wheel', S(t, [(.06, -.07), (.22, -.07), (.26, -.04), (.26, .04), (.22, .07), (.06, .07), (0, .05)], .01) if t.L < 2 else [(.25, -.07), (.25, .07), (0, .07)], t.q(16, 9, 6), sharp=40)
     if t.L > 1: return
     t.use('glass', layer='clear', scratches=1, alpha=.10, dirt=1, foot=0, den=70)
     with t.at(xa + .03, -.40, 1.03): t.card('pane', 1.42, .93, False)
     t.use('enamel', color='#1d1e20', wear=.4); t.tube('hitch', [(0, Y, .34), (0, Y + .40, .34), (0, Y + .46, .30)], .035, t.q(8, 5), True); gas(t, -.25, Y + .20); t.use('cloth', color='#b9202a', color2='#efece2', stripe=.12, den=70); m = 1; t.sheet('awning', np.array([[(xa - .03, -.95, 1.96), (xa - .03, .95, 1.96)], [(xa - .52, -.95, 1.80), (xa - .52, .95, 1.80)]]), 1.9, .52, two=True); t.sheet('awnhem', np.array([[(xa - .52, -.95, 1.80), (xa - .52, .95, 1.80)], [(xa - .525, -.95, 1.69), (xa - .525, .95, 1.69)]]), 1.9, .11, two=True)
     for i in range(t.q(6, 3)):
-        with t.at(xa - .10, .32 + i * .11, 1.03): cup(t, 2 + i % 2 if 0 else i % 2, i % 3 > 0)
-    t.use('plastic', color='#e9e7de', den=150); t.lathe('tip', [(.045, 1.03), (.05, 1.15), (.044, 1.15), (.04, 1.05), (0, 1.05)], t.q(10, 6)) if 0 else None
+        with t.at(xa - .10, .32 + i * .11, 1.03): cup(t, i % 2, i % 3 > 0)
+    t.use('plastic', color='#e9e7de', den=150)
 def _donuts(W, H):
     im, d, w, h = pics.canvas(W, H, '#d9c9a8'); r = random.Random(5); C = [('#6a3416', '#3a1a0c'), ('#e8a8b8', '#c98a5a'), ('#d99a4a', '#a8642a'), ('#f2ead8', '#c98a4a'), ('#c9853a', '#8a5420')]
     for j in range(3):
@@ -114,16 +114,16 @@ def _donuts(W, H):
             else: [d.ellipse([u, v, u + s * .10, v + s * .07], fill='#f4e8c8') for u, v in ((x + r.uniform(-.7, .7) * s, y + r.uniform(-.35, .25) * s) for _ in range(9))]
         d.rectangle([w * .02, y + h * .135, w * .98, y + h * .165], fill='#efe9da'); [pics.fit(d, f'{1 + (i + j) % 3}.{(25, 50, 75)[i % 3]}', w * (.10 + .2 * i), y + h * .15, w * .08, h * .03, 'roadb', '#b9202a') for i in range(5)]
     return pics.done(im, W, H)
-@thing(den=130, far=(9, 36, 170), cast=3, uses='show parasol _nuts gas')
+@thing(den=107, far=(9, 36, 170), cast=23, uses='show parasol _nuts gas')
 def nuts(t):
     """Small cart with a copper pan and paper bags of hot nuts, 1.25 by .7 m."""
     Y, X = .62, .34; t.use('quilt', p=.08); t.box('body', -X, -Y, .30, X, Y, .90, .01, ''); t.use('inox', dirt=.7); t.box('top', -X - .03, -Y - .03, .90, X + .03, Y + .03, .93, .006, 'tb'); show(t, 'sign', -X - .008, 0, .34, 180, 1.18, .52, _nuts, dirt=.8, den=135); show(t, 'sign', X + .008, 0, .34, 0, 1.18, .52, _nuts, dirt=.8, den=135)
-    show(t, 'bags', -X + .10, .20, .93, 180, .74, .34, _bags, den=190, tip=-10); t.use('brass', color='#b5673a', den=170); t.lathe('pan', [(.20, .93), (.235, 1.05), (.225, 1.055), (.19, .95), (0, .95)], t.q(18, 10, 6)) if 0 else None
+    show(t, 'bags', -X + .10, .20, .93, 180, .74, .34, _bags, den=190, tip=-10); t.use('brass', color='#b5673a', den=170)
     with t.at(.02, -.32, 0): t.use('brass', color='#b5673a', den=170); t.lathe('pan', [(.19, .93), (.225, 1.05), (.215, 1.055), (.18, .97)], t.q(18, 10, 6)); t.use('nutty', den=220); t.lathe('heap', [(.18, .985), (.10, 1.015), (0, 1.03)], t.q(14, 8, 5), sharp=80)
     parasol(t, .05, .45, .93, 2.5, .95, ('#c3161c', '#efece2')); t.use('rubber', color='#19191a', dirt=1.5)
     for s in (-1, 1):
-        with t.at(0, s * (Y - .10), .24, 0, 90): t.lathe('wheel', [(.05, -.035), (.20, -.035), (.24, 0), (.20, .035), (.05, .035), (0, .03)], t.q(14, 8, 6), sharp=40)
-    if t.L < 2: t.use('galv', bright=.8, wear=.2); t.tube('push', [(-.25, Y + .02, .84), (-.25, Y + .22, .90), (.25, Y + .22, .90), (.25, Y + .02, .84)], .014, t.q(7, 4), True); [t.tube('stilt', [(x, -Y + .05, .32), (x, -Y + .05, .0)], .016, t.q(7, 4)) for x in (-.25, .25)]; t.use('lamp', color='#ffe2b0', glow=1, den=90); t.lathe('bulb', [(0, 1.70), (.03, 1.72), (.03, 1.77), (.012, 1.80)], t.q(8, 5)) if 0 else None
+        with t.at(0, s * (Y - .10), .24, 0, 90): t.lathe('wheel', [(.05, -.035), (.20, -.035), (.24, 0), (.20, .035), (.05, .035), (0, .03)] if t.L < 2 else [(.23, -.03), (.23, .03), (0, .03)], t.q(14, 8, 6), sharp=40)
+    if t.L < 2: t.use('galv', bright=.8, wear=.2); t.tube('push', [(-.25, Y + .02, .84), (-.25, Y + .22, .90), (.25, Y + .22, .90), (.25, Y + .02, .84)], .014, t.q(7, 4), True); [t.tube('stilt', [(x, -Y + .05, .32), (x, -Y + .05, .0)], .016, t.q(7, 4)) for x in (-.25, .25)]; t.use('lamp', color='#ffe2b0', glow=1, den=90)
 @paint.mat
 def nutty(c, **k): d, _, i = c.cells(.016, seed=2); q = np.clip(1 - d / .009, 0, 1); c.col[:] = np.array(paint.C('#7a4218')) * (.4 + 1.1 * i * q + .3 * q)[:, None]; c.rough[:] = .3; c.metal[:] = 0; c.hgt += .008 * np.sqrt(q)
 def _nuts(W, H): return pics.menu(W, H, 'HONEY ROASTED NUTS', pics=4, items=('PEANUTS', 'CASHEWS', 'ALMONDS', 'PECANS'), back='#c3161c', ink='#ffe14a', seed=2)
@@ -132,7 +132,7 @@ def _bags(W, H):
     for j in range(2):
         for i in range(8): x, y = w * (.01 + .124 * i), h * (.02 + .5 * j); d.polygon([(x, y + h * .46), (x + w * .02, y + h * .08), (x + w * .10, y + h * .08), (x + w * .118, y + h * .46)], fill='#f6f3ea'); [d.ellipse([u, v, u + w * .017, v + h * .05], fill=r.choice(['#7a4218', '#a8642a', '#5a2f12'])) for u, v in ((x + w * .025 + r.uniform(0, .05) * w, y + h * r.uniform(.03, .10)) for _ in range(12))]; d.rectangle([x + w * .03, y + h * .26, x + w * .09, y + h * .36], fill='#c3161c')
     return pics.done(im, W, H)
-@thing(den=120, far=(11, 42, 200), cast=7, uses='show parasol crates_')
+@thing(den=112, far=(11, 42, 200), cast=23, uses='show parasol crates_')
 def fruit(t):
     """Fruit stand, 2.5 by 1.25 m: crates in steps under two umbrellas, prices on cardboard; its front looks at the walk."""
     Y = 1.25; t.use('cloth', color='#2a6a3c', den=60); t.box('skirt', -.60, -Y, .06, .58, Y, .55, .004, '') ; W = .485
@@ -142,7 +142,7 @@ def fruit(t):
     if t.L > 1: return
     P = [('ORANGES', '4 for $2'), ('APPLES', '3 for $2'), ('BANANAS', '5 for $1'), ('GRAPES', '$3 lb'), ('MANGO', '2 for $3'), ('BERRIES', '$2'), ('AVOCADO', '2 for $3'), ('LEMONS', '5 for $2')]
     for k in range(t.q(8, 5)): j, i = k % 3, (k * 2 + k // 3) % 5; x, z = ((-.42, .56), (-.02, .74), (.36, .95))[j]; show(t, f'price{k % 5}', x + .10, -Y + .25 + i * .5, z + .13, 180, .20, .15, lambda W2, H, q=k % 5: pics.price(W2, H, *P[q], back=['#f4d02a', '#f4f1e6', '#f29a2a', '#f4d02a', '#c9e86a'][q]), den=220, tip=-12, rough=.8, two=True)
-    t.use('plastic', color='#d9dcda', den=110); t.lathe('scale', [(.02, 1.52), (.15, 1.54), (.16, 1.57), (.15, 1.575), (.02, 1.55)], t.q(12, 7)) if 0 else None; t.use('film', color='#c22a2a', rough=.4, den=90); [t.box('bags', .42, y - .05, 1.30, .46, y + .05, 1.62, .01, 'tb') for y in (-.9, .95)]
+    t.use('plastic', color='#d9dcda', den=110); t.use('film', color='#c22a2a', rough=.4, den=90); [t.box('bags', .42, y - .05, 1.30, .46, y + .05, 1.62, .01, 'tb') for y in (-.9, .95)]
     show(t, 'fruits', .592, 0, .30, 0, 2.3, .6, lambda W2, H: paint.words(['FRESH FRUIT  &  VEGETABLES'], W2, H, (42, 106, 60), (244, 236, 180), 'roadb', .1), den=70, dirt=1.4)
 def crates_(t, x, y, z, a, k):
     """A crate of one kind of fruit, tipped to the buyer; the heap is a bent sheet with the picture of the fruit."""
@@ -176,7 +176,7 @@ def table(t, i):
     """Folding table, 1.83 by .76 m, its wares to the walk (-x), more of them on a grid behind."""
     Y, X = .915, .38; t.use('cloth', color=['#24262c', '#4a1f24', '#1f3550'][i], den=75); t.box('cloth', -X - .02, -Y - .02, .30, X + .02, Y + .02, .745, .012, 't'); F = [cloths, books, cases][i]
     with t.at(0, 0, .752, 0, -4 if i == 1 else 0):
-        t.use('print_', rough=[.95, .4, .3][i], den=165, dirt=.2, img=lambda W, H: F(W, H, 1)); m = t.q(18, 9, 1); G = np.array([[(-.34 + .68 * v, -.88 + 1.76 * u, (.02 + (.055 if i == 0 else .012) * abs(math.sin(u * pi * 9)) ** .6 * abs(math.sin(v * pi * 3)) ** .6) if t.L < 2 else .05) for u in np.linspace(0, 1, m * (2 if i == 0 and t.L < 1 else 1) + 1)] for v in np.linspace(0, 1, t.q(7, 4, 2))]); t.sheet('wares', G[::-1], 1.76, .68)
+        t.use('print_', rough=[.95, .4, .3][i], den=140, dirt=.2, img=lambda W, H: F(W, H, 1)); m = t.q(18, 9, 1); G = np.array([[(-.34 + .68 * v, -.88 + 1.76 * u, (.02 + (.055 if i == 0 else .012) * abs(math.sin(u * pi * 9)) ** .6 * abs(math.sin(v * pi * 3)) ** .6) if t.L < 2 else .05) for u in np.linspace(0, 1, m * (2 if i == 0 and t.L < 1 else 1) + 1)] for v in np.linspace(0, 1, t.q(7, 4, 2))]); t.sheet('wares', G[::-1], 1.76, .68)
     t.use('galv', bright=.6, wear=.2, den=100); t.L < 2 and [t.tube('leg', [(x, y, 0), (x, y, .74)], .013, t.q(6, 4)) for x in (-.30, .30) for y in (-.75, .75)]
     if i != 1:
         z1 = 1.72; t.use('wire', layer='cut', kind='square', nx=18, ny=9, thick=.005, color='#c9ccce', metal=1, den=110)
@@ -186,7 +186,7 @@ def table(t, i):
     else:
         for k in range(t.q(3, 3, 1)): show(t, f'pic{k}', X - .16, -.6 + k * .6, .76, 180, .50, .64, lambda W, H, q=k: _print(W, H, q), den=130, tip=-14, rough=.5, two=True)
     if t.L > 1: return
-    cartonbox(t, 'boxu', .42, .32, .28, 2, damp=.4) if 0 else None; t.use('print_', rough=.7, den=170, img=lambda W, H: pics.price(W, H, ['HATS GLOVES', 'BOOKS', 'CASES'][i], ['2 for $15', '$5 each', '$10'][i], '#f4f1e6'))
+    t.use('print_', rough=.7, den=170, img=lambda W, H: pics.price(W, H, ['HATS GLOVES', 'BOOKS', 'CASES'][i], ['2 for $15', '$5 each', '$10'][i], '#f4f1e6'))
     with t.at(-X - .024, .5, .46, 180): t.card('price', .36, .24, False)
     if i == 0:
         for k in range(3):   # hats on stands
@@ -204,10 +204,10 @@ def _print(W, H, q):
     d.polygon([(w * .46, h * .84), (w * .46, h * .3), (w * .50, h * .12), (w * .54, h * .3), (w * .54, h * .84)], fill=b); pics.fit(d, ['uptown', 'NOCTURNE', 'the bridge'][q], w / 2, h * .92, w * .7, h * .07, ['corm', 'mont', 'pac'][q], '#22262a'); return pics.done(im, W, H)
 def _tb(i):
     def d(t): table(t, i)
-    d.__name__ = f'table{i}'; return thing(den=130, far=(9, 34, 170), cast=3, uses='table cloths books cases show _shades _print')(d)
+    d.__name__ = f'table{i}'; return thing(den=114, far=(9, 34, 170), cast=23, uses='table cloths books cases show _shades _print')(d)
 for _i in range(3): globals()[f'table{_i}'] = _tb(_i)
 # ---------------------------------------------------------------- goods
-@thing(den=110, far=(9, 34, 150), cast=3)
+@thing(den=90, far=(9, 34, 150), cast=3)
 def pallet(t):
     """A pallet with what came this morning, wound in film: cartons in four layers, one of them open."""
     t.use('timber', along='y', color='#a8854f', grey=.5, dirt=1.4); t.L < 2 and [t.box('slat', x, -.60, .118, x + .10, .60, .135, .002, 'tb') for x in np.linspace(-.50, .40, 7)]; t.use('timber', along='x', color='#a8854f', grey=.5, dirt=1.4); [t.box('run', -.50, y - .02, .015, .50, y + .02, .118, .002, 'b' if t.L < 2 else '') for y in (-.56, 0, .56)]; t.L < 2 and [t.box('low', -.5, y - .05, 0, .5, y + .05, .016, .001, '') for y in (-.55, 0, .55)]
@@ -242,7 +242,7 @@ def truck(t):
             with t.at(.20, 0, .035 + k * .30, [1, -4, 6][k]): cartonbox(t, f'c{k}', .36, .44, .295, k, ['#b48a5c', '#d9d2bd', '#a97f52'][k], damp=.1)
     t.use('rubber', color='#19191a', dirt=1.3)
     for s in (-1, 1):
-        with t.at(-.07, s * .25, .125, 0, 0, 90): t.lathe('wheel', S(t, [(.03, -.03), (.10, -.035), (.125, -.012), (.125, .012), (.10, .035), (.03, .03), (0, .025)], .006), t.q(14, 8, 6), sharp=40)
+        with t.at(-.07, s * .25, .125, 0, 0, 90): t.lathe('wheel', S(t, [(.03, -.03), (.10, -.035), (.125, -.012), (.125, .012), (.10, .035), (.03, .03), (0, .025)], .006) if t.L < 2 else [(.12, -.03), (.12, .03), (0, .03)], t.q(14, 8, 6), sharp=40)
 def sandwich(t, i):
     """Board that folds: 60 by 100 cm, pictures on both sides (looks along x and -x)."""
     from PIL import Image
@@ -252,7 +252,7 @@ def sandwich(t, i):
             t.use('timber', along='z', color='#6a4a2c', grey=.1, dirt=1, den=150) if i < 2 else t.use('plastic', color='#e2e0d8', dirt=1.2, den=130); t.L < 2 and [t.box('leg', -.028, y - .021, 0, 0, y + .021, h, .003, 't') for y in (-w / 2 + .02, w / 2 - .02)]; t.L < 2 and t.box('head', -.028, -w / 2, h - .05, .0, w / 2, h, .003, 't'); t.L < 2 and t.box('foot', -.028, -w / 2, .13, .0, w / 2, .17, .003, 't')
             t.use('print_', rough=.75 if i < 2 else .35, den=195, dirt=.6, img=lambda W, H, q=i: pics.chalk(W, H, q) if q < 2 else pics.menu(W, H, 'LUNCH $12', pics=2, items=('BOWL', 'SOUP'), back='#f2efe4', ink='#1f6a4a', seed=5))
             with t.at(-.010 if t.L < 2 else 0, 0, .16): t.card('face', w - .07 if t.L < 2 else w, h - .20, False)
-            if t.L < 2: t.use('shade', color='#1a1714'); t.at and t.card('back', w - .06, h - .2, False, -.014, 0, .16) if 0 else None
+            if t.L < 2: t.use('shade', color='#1a1714')
     if t.L < 1: t.use('galv', bright=.6, den=150); [t.tube('chain', [(-.15, y, .42), (.0, y, .39), (.15, y, .42)], .003, 4) for y in (-.27, .27)]
 def _bd(i):
     def d(t): sandwich(t, i)

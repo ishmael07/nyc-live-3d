@@ -10,17 +10,17 @@ SIDE = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])  # a
 def pull(t, key, line, y0, y1, r=.004, caps='tb', **k):
     """A body from its outline seen from the side, (x, z)."""
     with t.at(SIDE): t.prism(key, line, -y1, -y0, r, caps, **k)
-S = lambda t, p, r=.008: soft(p, r, t.q(2, 1, 1))
+S = lambda t, p, r=.008: p if t.L > 0 and r < .013 else soft(p, r, t.q(2, 1, 1)) # small roundings are in the picture
 # ---------------------------------------------------------------- bins
 @paint.mat
 def staves(c, color='#26483a', n=4, inner='#0d0f0f', **k):
     """Upright flat bars with dark between them, painted for where they are too fine to be built."""
     u = (c.s / c.w * n) % 1; m = paint.step(.30, .36, np.abs(u - .5)); paint.enamel(c, color, wear=.25, dirt=1); c.mix(m, paint.C(inner), .8, 0, -.008); c.wear *= 1 - m
-@thing(den=250, far=(9, 34, 140), cast=3, uses='S', tint=1)
+@thing(den=224, far=(9, 34, 140), cast=3, uses='S', tint=1)
 def better(t):
     """The new basket: a cone of flat green bars on a concrete foot, a ring for a lid; 94 cm."""
-    n = t.q(26, 14, 8); t.use('stone', color='#8a867d', dirt=1.2); t.lathe('foot', S(t, [(.262, 0), (.272, .012), (.272, .062), (.262, .075), (.23, .078)]), n); t.use('plastic', color='#101212', rough=.6, dirt=1, tint=0, den=80); t.lathe('liner', [(.236, .075), (.286, .845)], t.q(20, 12, 0))
-    G = dict(color='#26483a', gloss=.42, wear=.34, rust=1, tint=1)
+    n = t.q(26, 14, 8); t.use('stone', color='#8a867d', dirt=1.2); t.lathe('foot', S(t, [(.262, 0), (.272, .012), (.272, .062), (.262, .075), (.23, .078)]) if t.L < 2 else [(.265, 0), (.27, .075), (.23, .078)], n); t.use('plastic', color='#101212', rough=.6, dirt=1, tint=0, den=80); t.lathe('liner', [(.236, .075), (.286, .845)], t.q(20, 12, 0))
+    G = dict(color='#26483a', gloss=.42, wear=.27, rust=.75, tint=1)
     if t.L < 1:
         t.use('enamel', **G); m = 26
         for i in range(m):
@@ -87,12 +87,12 @@ def cityseat(t, back):
         if abs(y) > 1 or t.L < 2:
             if abs(y) > 1: t.box('leg', .10, y - .022, .012, .145, y + .022, .43, .004, ''); t.box('leg', -.16, y - .022, .012, -.115, y + .022, .43, .004, ''); t.box('shoe', -.20, y - .032, 0, .19, y + .032, .014, .003, 't'); t.bolt(.17, y, .014, (0, 0, 1), .009, .010); t.bolt(-.18, y, .014, (0, 0, 1), .009, .010)
             if t.L < 2: t.tube('arm', soft([(.17, y, .44), (.17, y, .60), (-.13, y, .60), (-.16, y, .45)], .05, t.q(3, 1)), .011, t.q(6, 4), squash=1)
-    if back: t.L < 2 and t.box('plate', .0, -.10, .0, .0, -.10, .0) if 0 else None
+    if back: None
 @thing(den=190, far=(8, 32, 140), cast=3, uses='cityseat')
 def bench(t): cityseat(t, True)
 @thing(den=190, far=(8, 32, 140), cast=3, uses='cityseat')
 def benchlow(t): cityseat(t, False)
-@thing(den=165, far=(9, 36, 200), cast=3)
+@thing(den=145, far=(9, 36, 200), cast=3)
 def parkbench(t):
     """Bench of the parks since the fair of 1939: slats of hard wood, hoops of steel as arm rests; 2.36 m, looks along +x."""
     t.use('timber', along='y', color='#5b4630', grey=.45, paint='#33483a', peel=.75, dirt=1, tint=1); L = 1.175; q = t.q(1, 1, 0)
@@ -117,7 +117,7 @@ def guard(t):
                 t.use('grille', layer='cut', tint=1)
                 with t.at(*(p + q) / 2, .05, h): t.card('grille', l / m, .37, False)
                 t.use('enamel', color='#1a1d1b', gloss=.36, wear=.35, rust=1, tint=1)
-        if t.L < 2: [t.box('rail', *((0, 0, 0, 0, 0, 0))) if 0 else t.sweep('rail', [(*a, z), (*b, z)], rect(.012, .026), caps=False) for z in (.08, .40)]
+        if t.L < 2: [t.sweep('rail', [(*a, z), (*b, z)], rect(.012, .026), caps=False) for z in (.08, .40)]
     panel((X, Y), (-X, Y), 0); panel((-X, Y), (-X, -Y), 0); panel((-X, -Y), (X, -Y), 0)
     for x, y in ((X, Y), (-X, Y), (-X, 0), (-X, -Y), (X, -Y)):
         t.box('post', x - .014, y - .014, 0, x + .014, y + .014, .445, .003, '')
@@ -156,7 +156,7 @@ def bollard(t):
     """Heavy steel post before the doors of towers, 95 cm."""
     n = t.q(18, 10, 6); t.use('inox', dirt=1, foot=.25, rough=.28); t.lathe('body', S(t, [(.108, 0), (.108, .90), (.100, .935), (.07, .952), (0, .956)], .012) if t.L < 2 else [(.108, 0), (.105, .92), (0, .95)], n, sharp=60); t.L < 2 and t.lathe('ring', S(t, [(.135, 0), (.135, .012), (.110, .022)], .004), n); t.decal('groove', .1, 0, .82, 9, .05, on='body', wide=.004, deep=9)
 # ---------------------------------------------------------------- the kiosk with the screens
-@thing(den=135, far=(12, 45, 200), cast=7, uses='_tablet')
+@thing(den=114, far=(12, 45, 200), cast=7, uses='_tablet')
 def link(t):
     """Kiosk of the free telephones, 2.9 m by 88 by 28 cm. The screens (69 by 150 cm from 1.23 m up) are panes of their own at x +-.148; tablet and buttons on the narrow side at -y."""
     t.use('inox', bright=.62, rough=.36, dirt=1.1, foot=.3); t.box('foot', -.16, -.47, 0, .16, .47, .05, .006, 't'); D, W = .137, .44; t.use('alu', bright=.8, rough=.38, dirt=.8)
@@ -175,7 +175,7 @@ def _route(W, H):
     for k, c in enumerate(('#c8232c', '#1b4f9c', '#2c7d4a')): P = [(w * (.12 + .28 * k), h * .2)]; [P.append((P[-1][0] + w * r.uniform(-.06, .09), P[-1][1] + h * .1)) for _ in range(5)]; d.line(P, fill=c, width=int(w * .014)); [d.ellipse([x - w * .012, y - w * .012, x + w * .012, y + w * .012], fill='#ffffff', outline=c, width=3) for x, y in P]
     for j in range(16): [d.rectangle([w * (.08 + .22 * i), h * (.76 + .0135 * j), w * (.08 + .22 * i + r.uniform(.08, .16)), h * (.767 + .0135 * j)], fill='#3a3c40') for i in range(4)]
     return pics.done(im, W, H)
-@thing(den=105, far=(13, 46, 230), cast=7, uses='_route')
+@thing(den=92, far=(13, 46, 230), cast=31, uses='_route')
 def shelter(t):
     """Bus shelter, 4.27 by 1.52 by 2.72 m: glass at the back and at one end (+y), a lit case with two posters at the other (panes of their own at y -2.1315 and -1.9985), a bench for four."""
     L, D, H, xb = 4.27, 1.52, 2.72, -.41; t.use('inox', bright=.66, rough=.33, dirt=1, foot=.3)
@@ -188,7 +188,7 @@ def shelter(t):
     t.use('lamp', color='#fff4e2', glow=1, den=40); t.box('tube', -.04, -1.75, H - .128, .04, 1.75, H - .108, 0, 'b'); t.decal('text', D / 2, .3, H - .095, 2.0, .10, lines=['BUS   free wifi inside'], ink='#22262a', font_='road', worn=.1, on='rim0')
     # the case
     t.use('enamel', color='#2a2d30', gloss=.42, wear=.22, base=('#8c8f90', .5, 1), dirt=1.2, foot=.3, den=78); t.box('case', -.60, -2.128, .16, .64, -2.002, 2.44, .012, 'tb' if t.L < 2 else 't'); t.L < 2 and [t.box('caseleg', x - .05, -2.10, 0, x + .05, -2.03, .17, .004, '') for x in (-.42, .46)]
-    t.use('shade', color='#0a0b0c', rough=.2); [t.card('dark', 1.08, 2.06, False, 0, 0, 0) for _ in ()]
+    t.use('shade', color='#0a0b0c', rough=.2)
     # panes, scratched by everybody who waited here
     t.use('glass', layer='clear', scratches=2.2, alpha=.10, dirt=1.1, foot=.0, den=85)
     for y0, y1 in ((-1.25, .37), (.47, 2.0)):
@@ -198,7 +198,6 @@ def shelter(t):
         t.use('enamel', color='#d7dad9', gloss=.4, wear=.1, den=60)
         with t.at(xb + .012, 1.60, 1.05): t.plate('map', rect(.56, .96, 0, .48), .008, back=None)
         t.decal('sign', xb + .016, 1.60, 1.53, .53, .92, img=_route, on='map', worn=.12, peel=0, rough=.15)
-    t.decal('sign', 0, -.3, 1.4, .001, .001, img=lambda W, H: sticker(W, H, 1), on='none')
     # the bench
     t.use('inox', bright=.8, rough=.30, dirt=.9, along='y')
     if t.L < 2:
@@ -235,13 +234,13 @@ def _word(i): return ['NEWS', 'THE POST', 'HOMES', 'JOBS', 'after dark', 'LA ESQ
 def _news(i):
     def d(t): newsbox(t, i)
     d.__name__ = f'news{i}'; return thing(den=115, far=(7, 28, 140), cast=3, uses='newsbox _word _nameplate _window')(d)
-@thing(den=95, far=(12, 45, 210), cast=7)
+@thing(den=82, far=(12, 45, 210), cast=31)
 def newsstand(t):
     """Stand for papers and sweets, 3.05 by 1.52 by 2.74 m: glass and steel to the road, open to the sidewalk (-x) above a counter; the man stands inside at x .16."""
     W, D, H = 3.05, 1.52, 2.74; t.use('stone', color='#8d887e', den=55); t.box('foot', -D / 2, -W / 2, 0, D / 2, W / 2, .18, .006, 't'); t.use('enamel', color='#33383b', gloss=.4, wear=.25, base=('#8c8f90', .5, 1), dirt=1.1, foot=.4, den=50)
     for x in (-D / 2 + .05, D / 2 - .05):
         for y in (-W / 2 + .05, W / 2 - .05): t.box('post', x - .05, y - .05, .18, x + .05, y + .05, H - .30, .005, '')
-    t.box('back', D / 2 - .07, -W / 2 + .1, .18, D / 2 - .02, W / 2 - .1, H - .30, .003, 'b' if 0 else ''); [t.box('side', -D / 2 + .1, s * (W / 2 - .045) - .02, .18, D / 2 - .1, s * (W / 2 - .045) + .02, H - .30, .003, '') for s in (-1, 1)]
+    t.box('back', D / 2 - .07, -W / 2 + .1, .18, D / 2 - .02, W / 2 - .1, H - .30, .003, ''); [t.box('side', -D / 2 + .1, s * (W / 2 - .045) - .02, .18, D / 2 - .1, s * (W / 2 - .045) + .02, H - .30, .003, '') for s in (-1, 1)]
     t.use('print_', rough=.12, img=lambda w, h: pics.covers(w, h, 5, 3, 7, back='#17181a'), den=90, dirt=.6)
     with t.at(D / 2 - .018, 0, .42): t.plate('case', rect(2.5, 1.45, 0, .725), .006, back=None, edge=False)
     # what the walls are lined with inside

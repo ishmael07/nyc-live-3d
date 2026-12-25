@@ -46,10 +46,10 @@ def heap(t, R, z, high, seed, n, big=()):
 def heaped(c, seed=0, **k):
     d = 1 / c.px; r = np.hypot(c.P[:, 0], c.P[:, 1]); W = int(.62 * d); a = paint.lin(paint.sample(paint.art(lambda w, h: paint.litter(w, h, seed + 9, 170, .05, .62), W, W), (c.P[:, 0] + .31) * d, (c.P[:, 1] + .31) * d)[:, :3]); f = c.fbm(.05, 4, seed=2); c.col[:] = a * (.62 + .25 * f)[:, None]; c.rough[:] = .6 + .2 * f; c.hgt += .004 * f + .01 * paint.lum(a)
 
-@thing(den=330, far=(9, 34, 140), cast=3, tint='wire')
+@thing(den=275, far=(9, 34, 140), cast=3, tint='wire')
 def basket(t):
     """Green wire basket: 61 cm across the rim, 79 cm high."""
-    H, R0, R1 = .79, .232, .300; rad = lambda z: R0 + (R1 - R0) * z / H; t.use('wire', layer='cut', nx=2, ny=9, thick=.0046, color='#1f4636', den=640, ao=1, tint=1); n = t.q(4, 2, 1)
+    H, R0, R1 = .79, .232, .300; rad = lambda z: R0 + (R1 - R0) * z / H; t.use('wire', layer='cut', nx=2, ny=9, thick=.0046, color='#1f4636', den=560, ao=1, tint=1); n = t.q(4, 2, 1)
     for i in range(8): t.lathe('net', [(rad(.075), .075), (rad(H - .012), H - .012)], n, i * 45, i * 45 + 45)
     t.use('enamel', color='#1f4636', gloss=.4, wear=.45, rust=1, tint=1, den=420); hoop(t, 'rim', R1, H - .006, .0085, t.q(32, 16, 8), t.q(8, 5, 3))
     if t.L < 2:
@@ -76,7 +76,7 @@ def sticker(W, H, i=0):
     else: d.polygon([(w * .5, h * .15), (w * .85, h * .85), (w * .15, h * .85)], fill=fg); d.text((w / 2, h * .62), '!', font=paint.font('anton', h * .4), fill=bg, anchor='mm')
     return im.resize((W, H))
 
-@thing(den=420, far=(8, 32, 150), cast=3)
+@thing(den=385, far=(8, 32, 150), cast=3)
 def hydrant(t):
     """Black barrel, silver bonnet and caps; 90 cm to the nut on top."""
     n = t.q(20, 10, 6); k = t.q(2, 1, 1); BLACK = dict(color='#141513', gloss=.34, wear=.42, thick=1.3, rust=1, old=('#8b8d8a', '#7c2a20')); SILVER = dict(color='#a7aaa8', gloss=.44, wear=.32, thick=1.2, rust=1, old=('#1a1a19',), flake=.65); t.use('enamel', **BLACK); S = lambda p, r: soft(p, r, k)
@@ -96,7 +96,7 @@ def hydrant(t):
         t.use('galv', bright=.55, wear=.7, dull=.9, den=500)
         for a, z, s in ((0, .52, 1), (90, .50, -1), (-90, .50, 1)):
             with t.at(0, 0, 0, a): chain(t, curve([(.150, .055 * s, z - .035), (.150, .085 * s, z - .13), (.122, .075 * s, z - .10), (.104, .045 * s, z - .03)], 14), .015, .0036)
-    t.decal('text', 0, 0, .32, .14, .05, lines=['N Y C'], ink=None, raise_=.0022, on='barrel', d=(0, 0, 1) if 0 else (1, 0, 0)); t.decal('text', 0, 0, .27, .08, .03, lines=['1998'], ink=None, raise_=.0018, on='barrel'); t.decal('sign', -.1, 0, .36, .07, .05, d=(-1, 0, 0), img=lambda W, H: sticker(W, H, 5), on='barrel', turn=-12, seed=2)
+    t.decal('text', 0, 0, .32, .14, .05, lines=['N Y C'], ink=None, raise_=.0022, on='barrel', d=(1, 0, 0)); t.decal('text', 0, 0, .27, .08, .03, lines=['1998'], ink=None, raise_=.0018, on='barrel'); t.decal('sign', -.1, 0, .36, .07, .05, d=(-1, 0, 0), img=lambda W, H: sticker(W, H, 5), on='barrel', turn=-12, seed=2)
 def chain(t, path, l, r):
     """Links along a line, each turned a quarter against the one before."""
     p = np.asarray(path, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; m = int(d[-1] / (l * 1.45)); q = np.stack([np.interp(np.linspace(0, d[-1], m + 1), d, p[:, i]) for i in range(3)], 1)
@@ -128,9 +128,9 @@ def postbox(t, color, relay):
         t.decal('sign', -D / 2, 0, H - .085, .15, .10, d=(-1, 0, 0), worn=.25, img=lambda w, h: paint.words([('COLLECTION TIMES', 1, 'roadb', (20, 40, 90)), ('Mon - Fri   10:00  5:00', 1, 'roadl', (25, 25, 25)), ('Saturday   10:00  4:00', 1, 'roadl', (25, 25, 25)), ('Sunday   none', 1, 'roadl', (25, 25, 25))], w, h, back=(240, 240, 236)))
         for s in (-1, 1): t.decal('text', 0, s * W / 2, H - .16, .34, .085, d=(0, s, 0), lines=['U.S. MAIL'], ink='#e9ebec', font_='roadb', worn=.12); t.decal('fill', 0, s * W / 2, H - .225, .34, .010, d=(0, s, 0), col='#b5383a', rough=.4)
     else: t.decal('groove', -D / 2, 0, Z + .48, .44, .84, d=(-1, 0, 0), wide=.004, r=.012); t.decal('fill', -D / 2, .17, Z + .50, .035, .07, d=(-1, 0, 0), col='#8c8f90', rough=.4, metal=1, r=.01); t.decal('fill', -D / 2, .17, Z + .505, .009, .02, d=(-1, 0, 0), col='#0a0a0a', r=.004); t.decal('rivets', -D / 2, -.205, Z + .48, .014, .80, d=(-1, 0, 0), nx=1, ny=6)
-@thing(den=255, far=(10, 40, 160), cast=7, uses='postbox vault')
+@thing(den=228, far=(10, 40, 160), cast=7, uses='postbox vault')
 def mail(t): postbox(t, '#20457c', False)
-@thing(den=185, far=(10, 40, 160), cast=7, uses='postbox vault')
+@thing(den=168, far=(10, 40, 160), cast=7, uses='postbox vault')
 def relay(t): postbox(t, '#4c5338', True)
 
 # ---------------------------------------------------------------- rubbish put out at the curb
@@ -186,7 +186,7 @@ def box0(t): cartonbox(t, 'c', .50, .36, .34, 0)
 def box1(t): cartonbox(t, 'c', .42, .32, .24, 3, '#c2a377')
 @thing(den=230, far=(6, 24, 110), cast=3, uses='cartonbox tapes marks label')
 def box2(t): cartonbox(t, 'c', .60, .40, .20, 4, '#e0ddd2')
-@thing(den=150, far=(6, 24, 110), cast=3, uses='marks tapes')
+@thing(den=130, far=(6, 24, 110), cast=3, uses='marks tapes')
 def bundle(t):
     """Boxes pressed flat and tied with string, standing on edge."""
     r = np.random.default_rng(5); n = t.q(9, 4, 1); x = -.13
@@ -198,7 +198,7 @@ def bundle(t):
     t.use('cloth', color='#d8d2bf', den=300)
     for y in (-.26, .22): t.tube('string', soft([(x + .012, y, .0), (x + .012, y + .01, .70), (-.14, y + .02, .74), (-.15, y + .01, .0)], .05, 3), .0028, 4)
     t.decal('sign', x, .02, .36, .8, .42, img=lambda W, H: marks(W, H, 5), worn=.35, peel=0, thick=0, rough=.85, on='b0'); t.decal('groove', x, .0, .34, .003, .8, wide=.004, depth=.002, r=0, on='b0'); t.decal('dent', x, -.3, .55, .3, .3, depth=.012, on='b0')
-@thing(den=140, far=(7, 30, 130), cast=3)
+@thing(den=100, far=(7, 30, 130), cast=3)
 def mattress(t):
     """An old mattress in a plastic cover, leaning on whatever is behind it (-x)."""
     m, n = t.q(9, 4, 2), t.q(13, 6, 3); r = np.random.default_rng(3); L = 1.90; H = .99; u, w = np.linspace(0, 1, n), np.linspace(0, 1, m); U, Wv = np.meshgrid(u, w); bend = .10 * np.sin(U * pi) * (1 - Wv); f = lambda s: np.stack([s * (.115 * (np.clip(1 - (2 * U - 1) ** 10, 0, 1) * np.clip(1 - (2 * Wv - 1) ** 10, 0, 1)) ** .5 + .004) + bend - .16 * (1 - Wv) ** 1.3, (U - .5) * L * (1 - .02 * np.sin(Wv * 3)), (1 - Wv) * H * (1 - .05 * np.sin(U * pi))], -1)
@@ -251,7 +251,7 @@ def polebase(t, W0, W1, H, n=8):
     """Cast foot with eight sides, a door and its bolts; the ground plate below."""
     o = lambda w: [(w / 2 / math.cos(pi / 8) * math.cos(a), w / 2 / math.cos(pi / 8) * math.sin(a)) for a in (np.arange(8) + .5) / 8 * tau]; t.lathe('foot', soft([(W0 / 2 * 1.10, 0), (W0 / 2 * 1.10, .035), (W0 / 2, .05), (W0 / 2 * .96, H * .55), (W1 / 2 * 1.15, H * .86), (W1 / 2 * 1.12, H * .93), (W1 / 2, H)], .02, t.q(2, 1, 1)) if t.L < 2 else [(W0 / 2, 0), (W0 / 2 * .96, H * .55), (W1 / 2, H)], t.q(24, 12, 6), sharp=30)
     t.decal('groove', W0 / 2 * .97, 0, H * .36, W0 * .52, H * .44, wide=.004, on='foot'); t.decal('rivets', W0 / 2 * .97, 0, H * .36, W0 * .44, H * .40, nx=2, ny=2, r=.008, on='foot'); [t.bolt(W0 / 2 * 1.02 * math.cos(a), W0 / 2 * 1.02 * math.sin(a), .036, (0, 0, 1), .013, .018) for a in (.785, 2.356, 3.927, 5.498)]
-@thing(den=118, far=(16, 70, 420), cast=15, tall=1)
+@thing(den=102, far=(16, 70, 420), cast=15, tall=1)
 def lamp(t):
     """The usual lamp of the avenues: eight sided steel pole, 9.1 m, a bent arm, flat LED head at x 2.74."""
     t.use('galv', bright=.95, wear=.18, dull=.9, dirt=1, tint=1); polebase(t, .40, .24, .56); R = lambda z: .104 - .046 * z / 9.14; n = 8
@@ -259,17 +259,17 @@ def lamp(t):
     A = curve([(.05, 0, 8.78), (.7, 0, 9.02), (1.6, 0, 9.13), (2.46, 0, 9.12)], t.q(9, 4, 2)); t.tube('arm', A, np.linspace(.040, .028, len(A)), t.q(8, 5, 3)); t.tube('stay', [(.05, 0, 9.0), (1.0, 0, 9.085)], .014, t.q(5, 3, 0)); 
     for z in (8.76, 9.02): t.lathe('clamp', [(R(z) * 1.08, z - .05), (R(z) * 1.25, z - .045), (R(z) * 1.25, z + .045), (R(z) * 1.08, z + .05)], t.q(10, 6, 0))
     t.use('alu', bright=.85, dirt=1.4, den=200); o = [(2.40, -.05), (2.52, -.155), (2.98, -.165), (3.08, -.10), (3.08, .10), (2.98, .165), (2.52, .155), (2.40, .05)]; t.prism('head', o, 9.065, 9.155, .014, 'tb' if t.L < 2 else 't')
-    if t.L < 2: t.lathe('eye', [(.042, 9.15), (.042, 9.20), (.030, 9.215), (0, 9.215)], t.q(10, 6)); [t.box('rib', x, -.12, 9.15, x + .012, .12, 9.172, .002, 't') for x in np.arange(2.60, 2.94, .045)][:0]
+    if t.L < 2: t.lathe('eye', [(.042, 9.15), (.042, 9.20), (.030, 9.215), (0, 9.215)], t.q(10, 6)); t.L < 1 and [t.box('rib', x, -.12, 9.15, x + .012, .12, 9.172, .002, 't') for x in np.arange(2.60, 2.94, .045)]
     t.use('lamp', color='#f3ecd8', glow=1, den=170); t.prism('led', [(2.56, -.12), (2.96, -.125), (2.96, .125), (2.56, .12)], 9.055, 9.066, 0, 'b', sides=False); t.decal('slots', 2.76, 0, 9.055, .38, .22, d=(0, 0, -1), up=(1, 0, 0), nx=6, ny=8, share=.72, r=.3, col='#fffaf0', depth=0, on='led')
-@thing(den=130, far=(14, 60, 420), cast=15, tall=1)
+@thing(den=115, far=(14, 60, 420), cast=15, tall=1)
 def crook(t):
     """Bishop's crook, black, with the bell shaped lantern at x 1.25."""
     n = t.q(24, 12, 6); t.use('enamel', color='#161918', gloss=.30, wear=.22, thick=1, rust=1, dirt=.8); S = lambda p, r: soft(p, r, t.q(2, 1, 1)); full = [(.265, 0), (.265, .05), (.225, .075), (.215, .16), (.228, .185), (.205, .23), (.190, .62), (.205, .66), (.205, .69), (.150, .74), (.128, .92), (.142, .95), (.142, .98), (.105, 1.02)]
     t.lathe('foot', S(full, .012) if t.L < 2 else [(.26, 0), (.21, .2), (.2, .68), (.11, 1.02)], n, sharp=50); t.decal('leaves', 0, 0, .42, 9, .34, n=8, depth=.010, on='foot', deep=9); t.decal('flute', 0, 0, .83, 9, .16, n=16, depth=.005, on='foot', deep=9)
     R = lambda z: .098 - .042 * (z - 1) / 4.6; t.lathe('shaft', [(R(z), z) for z in np.linspace(1.0, 5.62, t.q(3, 2, 2))], n, sharp=60); t.decal('flute', 0, 0, 3.3, 9, 4.7, n=16, depth=.0045, z0=1.05, z1=5.5, on='shaft', deep=9); dirtypole(t, 'shaft', R, 9, 6, 1.1, 2.1)
     if t.L < 2:
-        for z, r in ((2.9, .098), (4.6, .085), (5.60, .088)): t.lathe('ring', S([(R(z) * .95, z - .05), (r, z - .035), (r * .9, z - .012), (r * 1.08, z), (r * .9, z + .012), (r, z + .035), (R(z) * .95, z + .05)], .006), n)
-    c = lambda a: (.60 - .62 * math.cos(math.radians(a)), 0, 5.86 + .74 * math.sin(math.radians(a))); P = np.array([(0, 0, 5.6)] + [c(a) for a in np.linspace(0, 180, t.q(17, 8, 5))] + [(1.25, 0, 5.74)][:0]); P[1:, 0] = (P[1:, 0] + .02) * 1.25 / 1.24; t.tube('arc', P, np.linspace(.052, .030, len(P)), t.q(10, 6, 4))
+        for z, r in ((2.9, .098), (4.6, .085), (5.60, .088)): t.lathe('ring', S([(R(z) * .95, z - .05), (r, z - .035), (r * .9, z - .012), (r * 1.08, z), (r * .9, z + .012), (r, z + .035), (R(z) * .95, z + .05)], .006) if t.L < 1 else [(R(z) * .95, z - .05), (r, z - .02), (r, z + .02), (R(z) * .95, z + .05)], n)
+    c = lambda a: (.60 - .62 * math.cos(math.radians(a)), 0, 5.86 + .74 * math.sin(math.radians(a))); P = np.array([(0, 0, 5.6)] + [c(a) for a in np.linspace(0, 180, t.q(17, 8, 5))]); P[1:, 0] = (P[1:, 0] + .02) * 1.25 / 1.24; t.tube('arc', P, np.linspace(.052, .030, len(P)), t.q(10, 6, 4))
     if t.L < 2:  # the scrolls inside the crook
         spir = lambda x, z, r, a0, turn, m: [(x + r * (1 - .78 * q) * math.cos(a0 + turn * q), 0, z + r * (1 - .78 * q) * math.sin(a0 + turn * q)) for q in np.linspace(0, 1, m)]
         t.tube('scroll', spir(.40, 5.94, .36, 3.3, -7.6, t.q(26, 13)), np.linspace(.024, .010, t.q(26, 13)), t.q(7, 4)); t.tube('scroll2', spir(-.13, 5.66, .13, -.2, 7.4, t.q(18, 9)), np.linspace(.016, .007, t.q(18, 9)), t.q(6, 4)); t.tube('scroll2', spir(.86, 6.22, .17, .9, -7.2, t.q(18, 9)), np.linspace(.016, .007, t.q(18, 9)), t.q(6, 4)); t.lathe('ball', [(0, 5.72), (.03, 5.75), (0, 5.78)], 0)
@@ -304,9 +304,9 @@ def signalpole(t, arm):
             t.use('rubber', dirt=.4); t.tube('cable', curve([(.03, -.1, 5.66), (.05, -1.6, 5.70), (.05, -2.8, 5.76), (.05, -4.2, 5.79), (.05, -5.2, 5.84)], 12), .009, 3)
 @thing(den=118, far=(16, 70, 380), cast=15, tall=1, uses='signalpole pushbutton polebase dirtypole paper')
 def signal0(t): signalpole(t, 0)
-@thing(den=107, far=(16, 70, 380), cast=15, tall=1, uses='signalpole pushbutton polebase dirtypole paper')
+@thing(den=95, far=(16, 70, 380), cast=15, tall=1, uses='signalpole pushbutton polebase dirtypole paper')
 def signal1(t): signalpole(t, 1)
-@thing(den=225, far=(26, 90, 420), cast=7, ground=False)
+@thing(den=197, far=(26, 90, 420), cast=7, ground=False)
 def head(t):
     """Three lights in yellow boxes, middle at 0, looking along +x; the lit lamp is a thing of its own."""
     Y = dict(color='#c98a0a', gloss=.40, wear=.16, dirt=.7, foot=0, fade=.25, base=('#3b3a36', .6, 0))
@@ -314,12 +314,11 @@ def head(t):
         z = .36 * (1 - i); t.use('enamel', **Y)
         if t.L > 1: continue
         t.box('box', -.105, -.168, z - .175, .078, .168, z + .175, .022, 'tb', r0=.022); t.box('door', .072, -.160, z - .168, .094, .160, z + .168, .010, '')
-        t.plate(f'face', rrect(.32, .336, .02, t.q(3, 1)), .0, holes=[], back=None) if False else None
         with t.at(.094, 0, z, 0, 90): t.lathe('visor', [(.152, 0), (.156, .10), (.150, .20)], t.q(18, 9), 38, 322); t.use('shade', color='#0a0a0a', rough=.7); t.lathe('vin', [(.149, .199), (.151, 0)], t.q(18, 9), 38, 322); t.lathe('plate', [(.24, .001), (.148, .001)][::1], t.q(4, 4), 45, 405, sharp=1) if t.L < 1 else None
         with t.at(.094, 0, z, 0, 90): t.use('plastic', color=['#4a1310', '#5a4410', '#123f2c'][i], rough=.18, scuff=0, dirt=.5, foot=0); t.lathe(f'lens{i}', [(.150, .002), (.10, .014), (0, .022)], t.q(16, 8), sharp=80)
         if t.L < 1: t.use('enamel', **Y); t.box('hinge', .06, .165, z + .08, .10, .180, z + .13, .003, 'tb'); t.box('hinge', .06, .165, z - .13, .10, .180, z - .08, .003, 'tb'); t.use('galv', den=500); t.bolt(.088, -.172, z + .1, (0, -1, 0), .010, .016); t.bolt(.088, -.172, z - .1, (0, -1, 0), .010, .016)
     if t.L < 2: t.use('enamel', **Y); t.lathe('top', [(.034, .53), (.034, .565), (.022, .575), (0, .575)], t.q(10, 6)); t.lathe('top', [(0, -.575), (.022, -.575), (.034, -.565), (.034, -.53)], t.q(10, 6))
-    else: t.box('boxf', -.105, -.168, -.535, .09, .168, .535, 0, 'tb'); t.use('shade', color='#0a0a0a'); [t.prism('eye', [(0, 0)], 0, 0) if 0 else t.card('eyef', .28, .28, False, .092, 0, .36 * (1 - i) - .14) for i in range(3)]
+    else: t.box('boxf', -.105, -.168, -.535, .09, .168, .535, 0, 'tb'); t.use('shade', color='#0a0a0a'); [t.card('eyef', .28, .28, False, .092, 0, .36 * (1 - i) - .14) for i in range(3)]
 @thing(den=185, far=(26, 90, 420), cast=3, ground=False)
 def walkbox(t):
     """Housing of the walk signal; its face is at x .104."""

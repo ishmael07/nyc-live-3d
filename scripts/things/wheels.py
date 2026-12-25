@@ -5,7 +5,7 @@ import paint, pics
 from bake import thing
 from shape import pi, tau, move, soft, curve, rect, rrect, ring, unit
 from street import sticker, chain
-S = lambda t, p, r=.008: soft(p, r, t.q(2, 1, 1))
+S = lambda t, p, r=.008: p if t.L > 0 and r < .013 else soft(p, r, t.q(2, 1, 1)) # small roundings are in the picture
 arc = lambda x, z, r, a, b, n, y=0: [(x + r * math.cos(q), y, z + r * math.sin(q)) for q in np.radians(np.linspace(a, b, n))]
 # ---------------------------------------------------------------- wheels
 @paint.mat
@@ -60,7 +60,7 @@ def train(t, B, R, r=.092, y=.045, crank=35, one=True, col='#8d9194', chainrust=
     with t.at(B[0], y, B[1], 0, 0, -90): t.lathe('@ring', [(r * .55, -.002), (r, -.002), (r, .002), (r * .55, .002)], t.q(20, 10), sharp=60); 0
     for i in range(t.q(5, 3)):
         a = math.radians(i * 72 + 20 if t.L < 1 else i * 120); t.tube('@spider', [(B[0], y, B[1]), (B[0] + r * .82 * math.cos(a), y, B[1] + r * .82 * math.sin(a))], .007, 4, squash=.4)
-    c = math.radians(crank); t.use('alu', bright=.8, den=220, wear=.5) if 0 else t.use('alu', bright=.8, den=220)
+    c = math.radians(crank); t.use('alu', bright=.8, den=220)
     for s in (-1, 1): q = (B[0] + s * .165 * math.cos(c), s * .075, B[1] + s * .165 * math.sin(c)); t.tube('@crank', [(B[0], s * .062, B[1]), q], .0095, t.q(6, 4), True, squash=.7); t.use('rubber', color='#141415', den=220); t.box('@pedal', q[0] - .045, s * .085 - (0 if s > 0 else .085), q[2] - .011, q[0] + .045, s * .085 + (.085 if s > 0 else 0), q[2] + .011, .004, 'tb'); t.use('alu', bright=.8, den=220)
     t.use('chainy', den=300, layer='cut'); a, b = np.array([B[0], B[1]]), np.array([R[0], R[1]]); rr = .036; u = unit(b - a); v = np.array([-u[1], u[0]])
     for s in (-1, 1): p, q = a + v * s * r, b + v * s * rr; h = .0045; e = v * h; t.quad('chain', [(p[0] - e[0], y, p[1] - e[1]), (q[0] - e[0], y, q[1] - e[1]), (q[0] + e[0], y, q[1] + e[1]), (p[0] + e[0], y, p[1] + e[1])]) if hasattr(t, 'quad') else t.sheet('chain', np.array([[(*(p + e),), (*(q + e),)], [(*(p - e),), (*(q - e),)]])[:, :, [0, 0, 1]] * [1, 0, 1] + [0, y, 0], float(np.linalg.norm(q - p)), h * 2)
@@ -87,7 +87,7 @@ def wires(t, x, z, w=.36, d=.26, h=.24):
 def ulock(t, x, z, y=0, h=.20, a=0):
     """A bow lock hanging round a tube."""
     if t.L > 1: return
-    with t.at(x, y, z, a): t.use('rubber', color='#141416', den=200, dirt=.6); t.tube('@lock', [(0, -.05, -h * .4)] + arc(0, 0, .05, 180, 0, t.q(7, 4))[:0] + [(0, -.05, h * .35), (0, -.035, h * .48), (0, 0, h * .54), (0, .035, h * .48), (0, .05, h * .35), (0, .05, -h * .4)], .009, t.q(6, 4)); t.box('@lockb', -.017, -.075, -h * .4 - .034, .017, .075, -h * .4, .006, 'tb')
+    with t.at(x, y, z, a): t.use('rubber', color='#141416', den=200, dirt=.6); t.tube('@lock', [(0, -.05, -h * .4)] + [(0, -.05, h * .35), (0, -.035, h * .48), (0, 0, h * .54), (0, .035, h * .48), (0, .05, h * .35), (0, .05, -h * .4)], .009, t.q(6, 4)); t.box('@lockb', -.017, -.075, -h * .4 - .034, .017, .075, -h * .4, .006, 'tb')
 def heavychain(t, x, z, seat=.04):
     """Chain in a cloth sleeve, wound round the frame, its padlock hanging down."""
     if t.L > 1: return
@@ -135,7 +135,7 @@ def bike1(t):
 def bike2(t):
     """Mountain bike with fat tyres that has never seen a mountain; a shop's bag over the saddle against the rain."""
     R, F, r = -.50, .59, .345; B, top, H, H0, h = frameof(t, R, F, r, .72, dict(color='#cfd0cc', gloss=.36, wear=.6, rust=.8, tint=1, dirt=1.6, foot=.7), w=.040, low=-.06); wheel(t, R, r, .028); wheel(t, F, r, .028); train(t, (B[0], B[2]), (R, r), r=.085, crank=80); t.use('enamel', color='#17181a', gloss=.4, wear=.4, den=220); t.tube('stem', [H + h * .02, H - h * .05, H - h * .05 + (.08, 0, .025)], .015, t.q(7, 4, 3), True); x = H[0] - h[0] * .05 + .08; z = H[2] + .073; bars(t, x, z, 'flat', .31); saddle(t, top[0] - .07, top[2] + .20, wide=.08); cables(t, x, z, H); mechs(t, B, R, r)
-    t.use('enamel', color='#17181a', gloss=.4, wear=.4, den=220); t.tube('post2', [top, top + unit(top - B) * .19], .0135, t.q(7, 4, 3)); t.use('film', color='#e8e6e0', rough=.3, den=170, dirt=.8); t.lathe('bag', [(.045, top[2] + .135), (.105, top[2] + .165), (.115, top[2] + .20), (.08, top[2] + .235), (0, top[2] + .242)], t.q(12, 7, 0)) if 0 else None; ulock(t, top[0] + .05, .50, .03, .24, 20)
+    t.use('enamel', color='#17181a', gloss=.4, wear=.4, den=220); t.tube('post2', [top, top + unit(top - B) * .19], .0135, t.q(7, 4, 3)); t.use('film', color='#e8e6e0', rough=.3, den=170, dirt=.8); ulock(t, top[0] + .05, .50, .03, .24, 20)
 @thing(**W1, uses=U)
 def bike3(t):
     """Low step bike with guards, a wire basket and swept bars."""
@@ -144,8 +144,8 @@ def bike3(t):
 @paint.mat
 def insulated(c, color='#17181b', stripe='#c9d0d2', word='', **k):
     """Bag for hot food: coated cloth, seams, a band that shines in lamps, a zip, spots of sauce."""
-    paint.cloth(c, color, None, 0, 's', .62) if 0 else paint.plastic(c, color, .55, 1.2, 0, .6, .3); u = c.fbm(.10, 4, seed=4); c.hgt += .004 * u; e = np.minimum(np.minimum(c.s, c.w - c.s), np.minimum(c.t, c.h - c.t)); c.hgt += .003 * paint.step(.012, .006, e); m = paint.step(.024, .021, np.abs(c.t - c.h * .30)); c.mix(m, paint.C(stripe), .35, .3); z = paint.step(.006, .004, np.abs(c.t - c.h * .10)); c.mix(z, paint.C('#0b0b0c'), .5, .2, -.002); g = c.fbm(.16, 5, seed=9); c.mix(paint.step(.5, .9, g) * .35, paint.C('#8a8478'), .8)
-@thing(den=190, far=(6, 24, 130), cast=3, uses=U)
+    paint.plastic(c, color, .55, 1.2, 0, .6, .3); u = c.fbm(.10, 4, seed=4); c.hgt += .004 * u; e = np.minimum(np.minimum(c.s, c.w - c.s), np.minimum(c.t, c.h - c.t)); c.hgt += .003 * paint.step(.012, .006, e); m = paint.step(.024, .021, np.abs(c.t - c.h * .30)); c.mix(m, paint.C(stripe), .35, .3); z = paint.step(.006, .004, np.abs(c.t - c.h * .10)); c.mix(z, paint.C('#0b0b0c'), .5, .2, -.002); g = c.fbm(.16, 5, seed=9); c.mix(paint.step(.5, .9, g) * .35, paint.C('#8a8478'), .8)
+@thing(den=170, far=(6, 24, 130), cast=3, uses=U)
 def ebike(t):
     """Bike of a courier: fat tyres, battery wound in tape, mitts on the bars, the big box for the food behind."""
     R, F, r = -.53, .61, .335; B, top, H, H0, h = frameof(t, R, F, r, .70, dict(color='#3a3d41', gloss=.5, wear=.6, rust=.6, dirt=1.6, foot=.7, tint=1), w=.046, low=-.10); wheel(t, R, r, .046, '#17181a'); wheel(t, F, r, .046, '#17181a'); t.use('plastic', color='#151617', den=150, dirt=1.4); guardof(t, R, r, .046, 40, 165); guardof(t, F, r, .046, 45, 150, 'mudf'); train(t, (B[0], B[2]), (R, r), r=.08, crank=-20)
@@ -157,7 +157,7 @@ def ebike(t):
     for s in (-1, 1):   # the mitts
         with t.at(x - .02, s * .215, z, s * 12): t.sheet('mitt', _mitt(t), .42, .26, close=True)
     t.use('insulated', den=190, tint=0); X0, X1, z0, z1 = R - .27, R + .19, r * 2 + .115, r * 2 + .575; t.box('box', X0, -.225, z0, X1, .225, z1, .02, 't', share=True); [t.decal('text', (X0 + X1) / 2, s * .225, z0 + .20, .30, .085, d=(0, s, 0), lines=['FAST & HOT'], ink='#e9e7de', font_='anton', worn=.3, on='box') for s in (-1, 1)]; t.decal('sign', X0, 0, z0 + .30, .20, .16, d=(-1, 0, 0), img=lambda W, H2: sticker(W, H2, 6), on='box', worn=.3); t.decal('groove', (X0 + X1) / 2, 0, z1, .40, .40, d=(0, 0, 1), on='box', wide=.004)
-    if t.L < 1: t.use('glass', layer='solid', color='#0b0d10', alpha=1) if 0 else t.use('plastic', color='#0c0d10', rough=.12, grain=0, den=260); t.box('phone', x - .02, -.038, z + .03, x - .008, .038, z + .175, .003, 'tb'); t.use('lamp', color='#5a0d0a', den=200); t.box('tail', R - .30, -.03, z0 - .06, R - .285, .03, z0 - .02, .003, 'tb'); t.use('lamp', color='#c9ccc8', den=200); t.box('front', H0[0] + .06, -.03, H0[2] + .05, H0[0] + .10, .03, H0[2] + .10, .006, 'tb')
+    if t.L < 1: t.use('plastic', color='#0c0d10', rough=.12, grain=0, den=260); t.box('phone', x - .02, -.038, z + .03, x - .008, .038, z + .175, .003, 'tb'); t.use('lamp', color='#5a0d0a', den=200); t.box('tail', R - .30, -.03, z0 - .06, R - .285, .03, z0 - .02, .003, 'tb'); t.use('lamp', color='#c9ccc8', den=200); t.box('front', H0[0] + .06, -.03, H0[2] + .05, H0[0] + .10, .03, H0[2] + .10, .006, 'tb')
     heavychain(t, top[0] + .04, .50)
 def _mitt(t):
     """A padded cover for a hand: a soft bag, wide toward the rider."""
@@ -170,7 +170,7 @@ def loft(t, key, secs, m, w, h, n=2.6):
     G = []
     for s in secs: e = 2 / (s[4] if len(s) > 4 else n); f = lambda v: math.copysign(abs(v) ** e, v); G.append([(s[0], f(math.cos(a)) * s[3], (s[1] + s[2]) / 2 + f(math.sin(a)) * (s[2] - s[1]) / 2) for a in np.linspace(0, tau, m + 1)])
     G = np.array([[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[:1]] + G + [[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[-1:]]); t.sheet(key, G, w, h, close=True)
-@thing(den=170, far=(8, 30, 140), cast=3, uses='loft wheel arc')
+@thing(den=146, far=(8, 30, 140), cast=3, uses='loft wheel arc')
 def moped(t):
     """Step-through moped with a crate, plate gone, both flanks scraped."""
     R, F, r = -.62, .62, .235; m = t.q(14, 9, 6); P = dict(color='#d3d2cc', gloss=.28, wear=.55, rust=.5, base=('#2a2b2d', .6, 0), dirt=1.2, foot=.4, tint=1)
@@ -207,7 +207,7 @@ def dock(t):
     P = .355; t.use('galv', bright=.55, dull=.4, wear=.2, dirt=1.6, foot=0); t.box('plate', -.34, -P, 0, .36, P, .03, .003, 't'); t.L < 2 and t.box('ramp', -.62, -.05, 0, -.30, .05, .045, .006, 't'); t.decal('slots', .30, 0, .03, .05, .6, d=(0, 0, 1), nx=1, ny=6, share=.4, on='plate'); t.use('plastic', color='#8b9094', den=170, scuff=.9, dirt=1.1)
     with t.at(np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])): t.prism('body', soft([(-.12, .03), (.26, .03), (.17, .74), (.09, .81), (-.02, .79), (-.03, .52)], .02, t.q(3, 1, 0)), -.085, .085, .008, 'tb', share=True)
     t.use('plastic', color='#141518', den=190); t.L < 2 and t.box('mouth', -.125, -.03, .40, -.03, .03, .66, .006, ''); t.decal('fill', .115, 0, .79, .03, .05, d=(.66, 0, .75), r=.004, col='#2ecc5a', rough=.3, on='body', deep=.04); t.decal('text', .22, 0, .42, .09, .06, lines=['2417'], ink='#2a2d30', on='body', deep=.06)
-@thing(den=100, far=(9, 36, 180), cast=3, uses='_map')
+@thing(den=83, far=(9, 36, 180), cast=3, uses='_map')
 def dockpost(t):
     """Where one pays for a shared bike: a pillar with a screen, the sun panel on its mast, a board with a map."""
     t.use('galv', bright=.55, dull=.4, wear=.2, dirt=1.6); t.box('plate', -.34, -.62, 0, .36, .62, .03, .003, 't'); t.use('plastic', color='#8b9094', scuff=.8, dirt=1); t.box('pillar', -.13, -.42, .03, .13, .02, 1.52, .015, 't', share=True); t.decal('fill', .13, -.2, 1.44, .40, .13, col='#1b4fa3', on='pillar'); t.decal('fill', -.13, -.2, 1.44, .40, .13, d=(-1, 0, 0), col='#1b4fa3', on='pillar')

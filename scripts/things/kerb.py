@@ -67,13 +67,13 @@ def stop(t):
     """Stop sign, 76 cm, its lower edge 2.1 m up."""
     t.use('galv', bright=.9, wear=.2, dull=.9, dirt=1, den=150); rail(t, 2.93); o = octagon(.76)
     with t.at(.002, 0, 2.52, 0, 1.2):
-        t.use('print_', img=_stop, rough=.34, dirt=.55, fade=.10); t.plate('face', o, .003, back=None); t.use('alu', bright=.86, dirt=1.4, den=130, rough=.5); t.plate('back', o, .003, back='own', edge=False) if 0 else None
+        t.use('print_', img=_stop, rough=.34, dirt=.55, fade=.10); t.plate('face', o, .003, back=None); t.use('alu', bright=.86, dirt=1.4, den=130, rough=.5)
         with t.at(0, 0, 0, 180): t.plate('rear', o, .003, back=None, edge=False); t.decal('sign', .0, .16, .08, .10, .10, img=lambda W, H: sticker(W, H, 9), on='rear', turn=12, seed=3); t.decal('sign', 0, -.18, -.10, .13, .08, img=lambda W, H: sticker(W, H, 16), on='rear', turn=-7, seed=5); t.decal('text', 0, .2, -.2, .11, .04, lines=['N.Y.C. D.O.T.', '4 19'], ink='#33322f', on='rear')
         for z in (.26, -.26): t.use('galv', den=600); t.bolt(.0015, 0, z, (1, 0, 0), .009, .006)
         t.decal('dent', 0, .30, -.12, .16, .2, on='face', depth=.006); t.decal('scratches', 0, .1, -.1, .5, .4, n=10, on='face', col='#d8c7c4'); t.decal('sign', 0, -.24, -.20, .07, .07, img=lambda W, H: sticker(W, H, 25), on='face', turn=20, seed=8, worn=.4)
 # ---------------------------------------------------------------- cabinets and call boxes
 def warning(W, H): return paint.words([('WARNING', 1.2, 'roadb', (20, 20, 20)), ('TRAFFIC SIGNAL EQUIPMENT', .7, 'road', (30, 30, 30)), ('tampering is a crime', .6, 'roadl', (30, 30, 30))], W, H, back=(236, 196, 40))
-@thing(den=150, far=(9, 36, 150), cast=7, uses='warning')
+@thing(den=128, far=(9, 36, 150), cast=7, uses='warning')
 def cabinet(t):
     """Control box of a crossing, 1.36 m, its door at +x."""
     W, D, H = .62, .43, 1.36; t.use('stone', color='#98938a', dirt=1.3); t.box('foot', -.265, -.36, 0, .265, .36, .12, .014, 't'); t.use('alu', bright=.80, rough=.5, dirt=1.35, foot=.45, tint=1); t.box('body', -D / 2, -W / 2, .12, D / 2, W / 2, H, .008, 't' if t.L > 1 else '')
@@ -92,7 +92,7 @@ def cabinetp(t):
     if t.L > 1: return
     t.box('door', x1, -W / 2 + .015, z0 + .02, x1 + .014, W / 2 - .015, z1 - .02, .005, ''); t.box('drip', x0 - .005, -W / 2 - .012, z1, x1 + .03, W / 2 + .012, z1 + .014, .004, 't'); X = x1 + .014
     t.decal('sign', X, 0, 1.80, .19, .09, img=warning, on='door', worn=.2); t.decal('fill', X, .13, 1.62, .024, .024, r=.012, col='#4c4a44', metal=1, on='door'); t.decal('sign', X, -.05, 1.60, .10, .08, img=lambda W, H: sticker(W, H, 12), on='door', turn=9); t.decal('sign', X, .06, 1.45, .08, .08, img=lambda W, H: sticker(W, H, 27), on='door', turn=-14, seed=4); t.decal('slots', X, -.06, 1.40, .14, .06, ny=3, share=.4, on='door')
-    t.use('galv', bright=.8, dirt=1); [t.box('strap', -.13, -.12, z, x0 + .01, .12, z + .04, .003, '') for z in (1.42, 1.82)][:0]; [t.tube('strap', [(.125 * math.cos(a), .125 * math.sin(a), z) for a in np.linspace(.75, tau - .75, t.q(14, 8))], .010, 4, squash=1.6) for z in (1.44, 1.84)]
+    t.use('galv', bright=.8, dirt=1); [t.tube('strap', [(.125 * math.cos(a), .125 * math.sin(a), z) for a in np.linspace(.75, tau - .75, t.q(14, 8))], .010, 4, squash=1.6) for z in (1.44, 1.84)]
     t.tube('pipe', soft([(.24, .07, z0), (.24, .07, 1.16), (.135, .04, 1.08), (.135, .04, .1)], .06, t.q(3, 1)), .017, t.q(8, 5)); t.tube('pipe', [(.24, -.07, z1), (.24, -.07, 2.12), (.10, -.03, 2.22)], .017, t.q(8, 5))
 @thing(den=190, far=(7, 28, 110), cast=3)
 def hydpost(t):
@@ -101,7 +101,7 @@ def hydpost(t):
 def fluted(n, r0, r1, flat=.5): return [((r0 if i % 2 else r1) * math.cos(i / n / 2 * tau), (r0 if i % 2 else r1) * math.sin(i / n / 2 * tau)) for i in range(n * 2)]
 def _ers(W, H): return paint.words([('EMERGENCY', 1, 'roadb', (170, 24, 26)), ('FIRE   POLICE', 1.1, 'roadb', (30, 30, 34)), ('push button', .8, 'roadl', (30, 30, 34)), ('wait for answer', .8, 'roadl', (30, 30, 34))], W, H, back=(236, 236, 230))
 RED = dict(color='#8f1712', gloss=.36, wear=.34, thick=1.1, rust=1, old=('#c4c2ba', '#5f1210'))
-@thing(den=190, far=(8, 32, 140), cast=3, uses='_ers')
+@thing(den=174, far=(8, 32, 140), cast=3, uses='_ers')
 def alarm(t):
     """Red call box with two buttons on an iron post, 1.55 m; its face looks at the sidewalk (-x)."""
     n = t.q(16, 8, 5); t.use('enamel', tint=1, **RED); S = lambda p, r=.006: soft(p, r, t.q(2, 1, 1)); t.lathe('foot', S([(.185, 0), (.185, .035), (.150, .06), (.140, .10), (.115, .16), (.120, .19), (.092, .24)]) if t.L < 2 else [(.18, 0), (.1, .2)], n, sharp=50); t.lathe('shaft', [(.082, .23), (.062, .95)] if t.L < 2 else [(.1, .2), (.062, .98)], n, sharp=60); t.decal('flute', 0, 0, .6, 9, .74, n=10, depth=.005, on='shaft', deep=9)
@@ -111,21 +111,21 @@ def alarm(t):
     with t.at(-.10, 0, 0, 180):
         t.use('inox', dirt=.9, foot=0, rough=.3)
         if t.L < 2: t.box('plate', 0, -.135, 1.085, .006, .135, 1.465, .003, '')
-        t.decal('sign', .006, 0, 1.405, .20, .085, img=_ers, on='plate', worn=.2, d=(-1, 0, 0) if 0 else (1, 0, 0)); t.decal('slots', .006, 0, 1.31, .10, .055, nx=7, ny=5, share=.5, r=1, on='plate'); t.decal('groove', .006, 0, 1.275, .262, .372, wide=.002, on='plate')
+        t.decal('sign', .006, 0, 1.405, .20, .085, img=_ers, on='plate', worn=.2, d=(1, 0, 0)); t.decal('slots', .006, 0, 1.31, .10, .055, nx=7, ny=5, share=.5, r=1, on='plate'); t.decal('groove', .006, 0, 1.275, .262, .372, wide=.002, on='plate')
         for y, c in ((-.062, '#1b47a8'), (.062, '#b0151a')):
             with t.at(.006, y, 1.205, 0, 90): t.use('plastic', color=c, rough=.3, scuff=.8, foot=0, den=420); t.lathe('b' + c[1:3], S([(.036, 0), (.036, .010), (.028, .016), (0, .017)], .003), t.q(14, 7, 0))
         t.decal('text', .006, -.062, 1.138, .09, .022, lines=['POLICE'], ink='#17191c', on='plate'); t.decal('text', .006, .062, 1.138, .09, .022, lines=['FIRE'], ink='#17191c', on='plate')
     for s in (-1, 1): t.decal('text', 0, s * .16, 1.30, .15, .08, d=(0, s, 0), lines=['FIRE'], ink=None, raise_=.003, on='box')
     t.decal('sign', .10, .03, 1.28, .11, .11, img=lambda W, H: sticker(W, H, 20), on='box', turn=9); t.decal('tagline', .10, 0, 1.13, .24, .1, seed=52, ink='#e2dfd4', on='box')
-@thing(den=190, far=(8, 32, 140), cast=3, uses='fluted')
+@thing(den=174, far=(8, 32, 140), cast=3, uses='fluted')
 def alarmold(t):
     """The older iron box: small house with a gable on a fluted post, a torch on top; door at the sidewalk (-x)."""
     n = t.q(18, 9, 5); t.use('enamel', tint=1, **RED); S = lambda p, r=.008: soft(p, r, t.q(2, 1, 1)); t.lathe('foot', S([(.200, 0), (.200, .05), (.165, .075), (.160, .20), (.172, .23), (.130, .30), (.105, .40), (.112, .43), (.088, .47)]) if t.L < 2 else [(.2, 0), (.16, .2), (.09, .45)], n, sharp=50); t.decal('leaves', 0, 0, .14, 9, .16, n=8, depth=.008, on='foot', deep=9); t.lathe('shaft', [(.080, .46), (.062, .98)], n, sharp=60); t.decal('flute', 0, 0, .72, 9, .5, n=12, depth=.005, on='shaft', deep=9)
     if t.L < 2: t.lathe('neck', S([(.062, .96), (.080, .985), (.072, 1.00), (.120, 1.05), (.120, 1.07)]), n, sharp=50)
     o = [(-.15, 1.07), (.15, 1.07), (.15, 1.40), (0, 1.52), (-.15, 1.40)]
-    with t.at(0, 0, 0, 0, 90, 0) if 0 else t.at(np.array([[0, 0, 1, -.10], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])): t.prism('box', o, 0, .20, .010, 'tb')
+    with t.at(np.array([[0, 0, 1, -.10], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])): t.prism('box', o, 0, .20, .010, 'tb')
     if t.L < 2:
-        for s in (-1, 1): a = math.atan2(.12, .15); t.sweep('roof', [(-.125, s * .165, 1.392), (.125, s * .165, 1.392)], [(0, 0), (0, 0)], caps=False) if 0 else None
+        for s in (-1, 1): a = math.atan2(.12, .15)
         for s in (-1, 1):
             q = [(s * .175, 1.385), (0, 1.525), (0, 1.55), (s * .175, 1.405)]; q = q if s < 0 else q[::-1]
             with t.at(np.array([[0, 0, 1, -.125], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])): t.prism('roof', q, 0, .25, .004, 'tb')
@@ -172,7 +172,7 @@ def hoopu(t):
     if t.L < 2: [(t.box('foot', -.07, y - .07, 0, .07, y + .07, .010, .003, 't'), [t.bolt(a, y + b, .010, (0, 0, 1), .010, .012) for a in (-.045, .045) for b in (-.045, .045)]) for y in (-.36, .36)]
 def _pay(W, H): return paint.words([('PAY HERE', 1.3, 'roadb', W3), ('coins  cards', .8, 'roadl', W3)], W, H, back=(22, 92, 70))
 def _screen(W, H): return paint.words([('10:42 AM', 1, 'mono', (24, 34, 24)), ('PRESS ANY KEY', .8, 'mono', (24, 34, 24)), ('TO START', .8, 'mono', (24, 34, 24))], W, H, back=(150, 164, 140))
-@thing(den=205, far=(8, 30, 120), cast=3, uses='_pay _screen')
+@thing(den=182, far=(8, 30, 120), cast=3, uses='_pay _screen')
 def meter(t):
     """Pay station for parking, 1.75 m with its solar panel; its face looks at the sidewalk (-x)."""
     t.use('enamel', color='#23312d', gloss=.38, wear=.3, rust=.4, tint=1, base=('#8c8f90', .5, 1), dirt=1)

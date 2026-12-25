@@ -7,6 +7,7 @@ import numpy as np
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import Polygon, Point
 pi, tau = math.pi, math.tau
+K = .89  # all densities times this: the one page has room for so much
 
 def move(x=0, y=0, z=0, rz=0, ry=0, rx=0, k=1):
     """First rx, then ry, then rz (degrees), then the shift. k: size, a number or three."""
@@ -38,7 +39,7 @@ class Thing:
         if not len(F): return
         key = key if key[0] == '@' else f'{s.name}/{key}'; c = s.charts.get(key); wP = P @ s.M[:3, :3].T + s.M[:3, 3]; wN = unit(N @ np.linalg.inv(s.M[:3, :3])); flip = np.linalg.det(s.M[:3, :3]) < 0
         if flip: F = F[:, ::-1]
-        if c is None: c = s.charts[key] = Chart(key, w, h, s.dk or s.den, s.mat, dict(s.args, _m=s.mix), s.layer); c.by = s.name
+        if c is None: c = s.charts[key] = Chart(key, w, h, (s.dk or s.den) * K, s.mat, dict(s.args, _m=s.mix), s.layer); c.by = s.name
         k = np.array([c.w / max(w, 1e-4), c.h / max(h, 1e-4)]); uv = uv * k
         if s.L >= 0 and own and not hasattr(c, 'lev'): c.lev = s.L  # the finest level that has this piece is the one that is painted
         if (s.L < 0 or s.L == getattr(c, 'lev', -9)) and own and (s.L < 0 or not getattr(c, 'full', 0) or c.full == id(s)):
@@ -71,7 +72,8 @@ class Thing:
         """line: outline seen from above, against the clock. r: how far its edges are broken (one soft facet with the light of a round edge)."""
         o = np.asarray(line, float); o = o[np.linalg.norm(o - np.roll(o, 1, 0), axis=1) > 1e-7]
         if (o[:, 0] * np.roll(o[:, 1], -1) - o[:, 1] * np.roll(o[:, 0], -1)).sum() < 0: o = o[::-1]
-        if s.L > 1: r = r0 = 0
+        if s.L > 1 or s.L == 1 and r < .009: r = 0 # a small bevel is in the picture and from some metres on it cannot be seen as a shape
+        if s.L > 1 or s.L == 1 and (r0 or 0) < .009: r0 = 0
         n = len(o); e = np.roll(o, -1, 0) - o; l = np.linalg.norm(e, axis=1); d = e / l[:, None]; nm = np.stack([d[:, 1], -d[:, 0]], 1); X, Nn = [], []
         for i in range(n):
             a, b = nm[i - 1], nm[i]; w = math.degrees(math.acos(np.clip(a @ b, -1, 1)))

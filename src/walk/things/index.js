@@ -20,12 +20,12 @@ class Sort {
   flush() { if (!this.dirty.size) return false; this.changed = true; return true; }
 }
 export function createThings({ quality, group, renderer = null, load = null }) {
-  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null;
+  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null, grime = null;
   const kindOf = (n) => K?.[n] || null;
   /** What varies from copy to copy follows from its place alone, so that it is the same after every walk around the block. */
   function copyOf(s, r) {
-    const [x, y, z, h, k = 1, R, G, B, sz] = r, more = r[9] || {}, o = s.o, a = hash(x, y), b = hash(y, x, 1), c = hash(x, y, 2), d = hash(y, x, 3), tone = 1 + (b - 0.5) * (o.tone ?? 0.16), lean = (o.lean ?? 0.012) * (more.lean ?? 1);
-    return { x: x + (a - 0.5) * (o.shift || 0), y: y + (d - 0.5) * (o.shift || 0), z, h: h + (c - 0.5) * (o.turn ?? 0.05), k: k * (1 + (d - 0.5) * (o.size ?? 0.02)), sz: (sz ?? k) * (1 + (a - 0.5) * (o.size ?? 0.02)), lean: lean * a * a * 1.5, way: b * 6.283, r: (R ?? 1) * tone, g: (G ?? 1) * tone, b: (B ?? 1) * tone, seed: a, wear: (o.wear ?? 0.5) + (c - 0.5) * 0.7, dust: 0.45 + d * 1.0, glow: 1, ...more, kind: kindOf(more.kind || (o.of ? o.of[Math.floor(hash(x, y, 5) * o.of.length)] : s.name)) };
+    const [x, y, z, h, k = 1, R, G, B, sz] = r, more = r[9] || {}, o = s.o, a = hash(x, y), b = hash(y, x, 1), c = hash(x, y, 2), d = hash(y, x, 3), tone = 1 + (b - 0.5) * (o.tone ?? 0.16), free = more.way === undefined; // `lean` with a `way` is meant exactly, alone it says how much of the usual
+    return { x: x + (a - 0.5) * (o.shift || 0), y: y + (d - 0.5) * (o.shift || 0), z, h: h + (c - 0.5) * (o.turn ?? 0.05), k: k * (1 + (d - 0.5) * (o.size ?? 0.02)), sz: (sz ?? k) * (1 + (a - 0.5) * (o.size ?? 0.02)), r: (R ?? 1) * tone, g: (G ?? 1) * tone, b: (B ?? 1) * tone, seed: a, wear: (o.wear ?? 0.5) + (c - 0.5) * 0.7, dust: 0.45 + d * 1.0, glow: 1, ...more, lean: free ? (o.lean ?? 0.012) * (more.lean ?? 1) * a * a * 1.5 : more.lean ?? 0, way: free ? b * 6.283 : more.way, kind: kindOf(more.kind || (o.of ? o.of[Math.floor(hash(x, y, 5) * o.of.length)] : s.name)) };
   }
   function sync() { // new and changed blocks of rows become copies
     let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) s.blocks.set(key, pool.add(null, list)); } } s.dirty.clear(); did = true; } return did;
@@ -48,7 +48,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   }
   const main = (camera) => camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1;
   function start(model, files) {
-    K = kinds(model, low ? 0.5 : 1); meshes = model.lods.map((g, y) => {
+    K = kinds(model, low ? 0.5 : 1); grime = files.g; meshes = model.lods.map((g, y) => {
       const m = new Batch(g, thingMaterial(y, files, pool, !low), pool, y, ORDER[y]); m.name = `things ${LAYERS[y]}`; m.onBeforeRender = (r, s, camera) => m.show(main(camera) ? forEye(camera) : forOther(camera));
       if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } group.add(m); return m;
     }); for (const s of sorts) for (const k of s.rows.keys()) s.dirty.add(k); state = 'here';
@@ -56,7 +56,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   const ready = (load || (async () => { const at = 'walk/things/', [m, a, n, g] = await Promise.all([loadModel(`${at}things.${q}.mdl`), loadPicture(renderer, `${at}a.${q}.ktx2`, { aniso: low ? 2 : 8 }), loadPicture(renderer, `${at}n.${q}.ktx2`, { srgb: false, aniso: low ? 1 : 4 }), loadPicture(renderer, `${at}g.ktx2`, { srgb: false, repeat: true })]); return [m, { a, n, g }]; }))()
     .then(([m, f]) => { start(m, f); return true; }, (err) => { state = 'none'; console.warn('street things: the models did not come', err); return false; });
   return {
-    pool, sorts, ready, get state() { return state; }, get meshes() { return meshes; }, get list() { return eyeList; }, get share() { return share; }, kindOf,
+    pool, sorts, ready, get state() { return state; }, get meshes() { return meshes; }, get list() { return eyeList; }, get share() { return share; }, kindOf, /** The small picture of dirt that repeats. */ get grime() { return grime; },
     /** o: lean, turn (radians), size, shift, tone, wear: how much copies differ; of: shapes to choose from. */
     sort(name, o = {}) { const s = new Sort(name, o); sorts.push(s); return s; },
     /** Copies that change from one moment to the next, the lamps of the signals for one: set(list) puts them all, at(i, copy) puts one anew. A copy without a kind is not drawn. */

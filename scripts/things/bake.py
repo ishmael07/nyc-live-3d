@@ -3,7 +3,7 @@ import hashlib, inspect, math, os, pickle, sys, time
 import numpy as np
 from scipy.ndimage import distance_transform_edt, uniform_filter, zoom
 import ray, paint
-from shape import Thing, unit
+from shape import K, Thing, unit
 PAD = 4; PAGE = (4096, 2048); THINGS = {}; BAND = 120000
 def thing(den=400, ground=True, **info):
     """Registers a thing. den: texels a metre; info goes to the page: far (where the levels end), cast (which sun maps: 1 near ... 8 far), tall."""
@@ -56,7 +56,7 @@ def blur(a, r):
 
 def bake(name, force=False, quiet=False):
     """All patches of a thing, kept in the work folder until its source changes."""
-    fn = THINGS[name]; src = inspect.getsource(fn) + ''.join(inspect.getsource(getattr(sys.modules[fn.__module__], d)) for d in fn.info.get('uses', '').split()); tag = hashlib.md5(f'{src}{fn.den}'.encode()).hexdigest()[:12]; f = os.path.join(ray.WORK, f'{name}.pkl')
+    fn = THINGS[name]; src = inspect.getsource(fn) + ''.join(inspect.getsource(getattr(sys.modules[fn.__module__], d)) for d in fn.info.get('uses', '').split()); tag = hashlib.md5(f'{src}{fn.den}{K}'.encode()).hexdigest()[:12]; f = os.path.join(ray.WORK, f'{name}.pkl')
     if not force and os.path.exists(f):
         d = pickle.load(open(f, 'rb'))
         if d['tag'] == tag: return d
