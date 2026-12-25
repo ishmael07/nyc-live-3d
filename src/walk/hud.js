@@ -50,8 +50,8 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
   const LANE = { left: 'M15 20v-8a3 3 0 0 0-3-3H6m4-4L6 9l4 4', right: 'M9 20v-8a3 3 0 0 1 3-3h6m-4-4 4 4-4 4', ahead: 'M12 20V5m-4.500 4.500L12 5l4.500 4.500', 'slight-left': 'M15 20v-7L8 6m0 5V6h5', 'slight-right': 'M9 20v-7l7-7m-5 0h5v5' };
   /** The strip on top: the arrow, how far, the name as it stands on the sign; then what follows, or the lanes, or a note. */
   function strip(n) {
-    const plain = n.route || n.plain || !n.name && !n.words, head = plain ? `<b>${esc(n.big)}</b><span>${esc(n.deed ? `${n.small ? `${n.small}. ` : ''}${n.deed}` : n.small || '')}</span>` : `<b>${esc(n.big)}</b>${/^(Turn|Bear|Continue|Head)/.test(n.deed) || !n.deed ? '' : `<em>${esc(n.deed)}</em>`}${n.name ? `<span class="sign">${esc(n.name)}</span>` : `<span>${esc(n.words || '')}</span>`}`;
-    const more = n.lanes ? `<div class="nv-lanes">${n.lanes.map((l) => `<s class="${l.on ? 'on' : ''}">${l.go.map((k) => svg(LANE[k] || LANE.ahead)).slice(0, 1).join('')}</s>`).join('')}</div>` : n.then ? `<div class="nv-then">then ${icon(n.then.icon, 18)}<span>${esc(n.then.text)}</span></div>` : '';
+    const plain = n.route || n.plain || !n.name && !n.words, head = plain ? `<b>${esc(n.big)}</b><span>${esc(n.deed ? `${n.small ? `${n.small}. ` : ''}${n.deed}` : n.small || '')}</span>` : `<b>${esc(n.big)}</b>${/^(Turn|Bear|Continue|Head)/.test(n.deed) || !n.deed ? '' : `<em>${esc(n.deed)}</em>`}${n.name ? `<span class="nv-sign">${esc(n.name)}</span>` : `<span>${esc(n.words || '')}</span>`}`;
+    const more = n.lanes ? `<div class="nv-lanes">${n.lanes.map((l) => `<s class="${l.on ? 'on' : ''}">${l.go.map((k) => svg(LANE[k] || LANE.ahead)).slice(0, 1).join('')}</s>`).join('')}</div>` : n.then ? `<div class="nv-then">then ${icon(n.then.icon, 18)}<span>${esc(n.then.text || n.then.words || '')}</span></div>` : '';
     return `<div class="nv-row${plain ? ' plain' : ''}"><i>${n.route ? bulletSVG(net, n.route, 44) : icon(n.icon, 46)}</i><div>${head}</div></div>${n.note ? `<div class="nv-note">${esc(n.note)}</div>` : more}`;
   }
   function text() {
