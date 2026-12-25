@@ -15,6 +15,7 @@ class Ring { // a struck piece of metal: a few decaying tones
   run(x) { let o = 0; for (const m of this.m) { const y = m.a * m.y + m.b * m.z + x * m.g; m.z = m.y; m.y = y; o += y; } return o; }
 }
 const env = (a, d) => ({ t: -1, on() { this.t = 0; }, run() { if (this.t < 0) return 0; const t = (this.t += 1 / SR); if (t > d * 7) this.t = -1; return t < a ? t / a : Math.exp(-(t - a) / d); } });
+globalThis.nycDsp = { Base, Svf, Ring, env: (a, d) => env(a, d), sat, cl, TAU, rate: () => SR }; // game-dsp.js takes its tools from here: files on the audio thread cannot import each other
 const DOORS = { roll: 1.15 }; // seconds a door leaf slides
 
 // kind of electric drive: tones the motor makes while pulling away and braking, [seconds from start, Hz] then a whine that follows speed
@@ -115,17 +116,17 @@ class Bus extends Base {
 const AUTO = [126, 74, 50, 37, 29, 24];
 class Car extends Base {
   constructor() {
-    super(); this.q = { v: 0, a: 0, dop: 1, wet: 0 }; this.s = { ...this.q }; this.big = 0; this.cyl = 4; this.rpm = 720; this.g = 0; this.p = Math.random() * 4; this.n = 0; this.f = Array.from({ length: 6 }, () => new Svf()); this.t = 0; this.cy = [1, 0.93, 1.05, 0.96, 1.02, 0.94];
-    this.port.onmessage = ({ data: m }) => { if (m.set) Object.assign(this.q, m.set); if (m.big != null) this.big = m.big; if (m.cyl) this.cyl = m.cyl; if (m.ev === 'end') this.dead = true; };
+    super(); this.q = { v: 0, a: 0, dop: 1, wet: 0 }; this.s = { ...this.q }; this.big = 0; this.cyl = 4; this.ev = 0; this.hy = 0; this.loud = 1; this.sq = 0; this.pw = 0; this.eg = 1; this.sv = new Svf(); this.air = env(0.01, 0.16); this.ax = 0; this.axg = 0; this.je = 0; this.thud = new Ring([52, 96, 210, 470], [0.06, 0.04, 0.025, 0.012], [1, 0.8, 0.5, 0.35]); this.rpm = 720; this.g = 0; this.p = Math.random() * 4; this.n = 0; this.f = Array.from({ length: 6 }, () => new Svf()); this.t = 0; this.cy = [1, 0.93, 1.05, 0.96, 1.02, 0.94, 1.04, 0.97];
+    this.port.onmessage = ({ data: m }) => { if (m.set) Object.assign(this.q, m.set); if (m.big != null) this.big = m.big; if (m.cyl) this.cyl = m.cyl; for (const k of ['ev', 'hy', 'loud', 'sq']) if (m[k] != null) this[k] = m[k]; if (m.ev === 'air') this.air.on(); if (m.ev === 'bump') { this.je = m.g || 0.5; this.axg = this.je * 0.8; this.ax = Math.max(0.04, 2.7 / Math.max(3, this.q.v)); } if (m.ev === 'end') this.dead = true; };
   }
   process(_, [[out]]) {
     if (this.dead) return false; const N = out.length, dt = N / SR, s = this.s, sm = 1 - Math.exp(-dt / 0.07); for (const k in s) s[k] += (this.q[k] - s[k]) * sm;
     const v = Math.max(0, s.v), pull = cl(s.a / 1.8, 0, 1), F = this.f, big = this.big; while (this.g < 5 && v * AUTO[this.g] > 2300 + pull * 900) this.g++; while (this.g > 0 && v * AUTO[this.g] < 1150) this.g--;
     const want = Math.max(big ? 640 : 720, v * AUTO[this.g] * (big ? 0.62 : 1)) + (v < 3 ? pull * 700 : 0); this.rpm += (want - this.rpm) * (1 - Math.exp(-dt / 0.18)); const f0 = (this.rpm / 60) * (this.cyl / 2) * s.dop, load = 0.16 + 0.84 * pull, roll = Math.pow(v / 13, 1.5);
-    F[0].set(120 + this.rpm * 0.07, 0.8); F[1].set((620 + v * 26) * s.dop, 0.75); F[2].set(210 + v * 9, 0.8); F[3].set(3400, 0.6); F[4].set(1500, 0.8); F[5].set(5200, 0.6);
+    F[0].set(120 + this.rpm * 0.07, 0.8); F[1].set((620 + v * 26) * s.dop, 0.75); F[2].set(210 + v * 9, 0.8); F[3].set(3400, 0.6); F[4].set(1500, 0.8); F[5].set(5200, 0.6); const quiet = this.ev || (this.hy && v < 8 && pull < 0.45); this.eg += ((quiet ? 0 : 1) - this.eg) * (1 - Math.exp(-dt / 0.15)); const eg = this.eg * this.loud, wh = this.ev || this.hy ? cl(v / 3, 0, 1) * (this.ev ? 1 : 0.6) * (0.4 + 0.6 * pull) * 0.03 : 0, sq = this.sq && v < 5 && v > 0.25 ? this.sq * cl((-s.a - 0.5) / 1.5, 0, 1) * Math.min(1, v / 1.2, (5 - v) / 1.5) : 0; if (sq > 0.01) this.sv.set((2250 + 260 * this.sq + 25 * Math.sin(this.t * 31)) * s.dop, 70); this.t += dt; if (this.ax > 0 && (this.ax -= dt) <= 0) this.je = this.axg;
     for (let i = 0; i < N; i++) {
       const w = Math.random() * 2 - 1; this.n = 0.965 * this.n + w * 0.18; this.p += f0 / SR; if (this.p >= this.cyl) this.p -= this.cyl; const c = this.p | 0, u = this.p - c, e = Math.exp(-u * 5) * this.cy[c]; F[0].run(e - 0.2 + this.n * 0.06);
-      let y = (F[0].lp * 0.34 + F[0].bp * 0.16) * (big ? 1.7 : 1) * (0.14 + 0.5 * load); if (big) y += F[4].run(w * e * e) * 0.18 * (0.35 + 0.65 * load);
+      let y = eg > 0.01 ? (F[0].lp * 0.34 + F[0].bp * 0.16) * (big ? 1.7 : 1) * (0.14 + 0.5 * load) * eg : 0; if (wh > 0.002) { this.pw += (TAU * v * 92 * s.dop) / SR; if (this.pw > TAU * 64) this.pw -= TAU * 64; y += (Math.sin(this.pw) + 0.4 * Math.sin(this.pw * 2 + 0.5)) * wh; } if (sq > 0.01) y += Math.tanh(this.sv.run(w) * 4) * sq * 0.09; if (big && this.air.t >= 0) { F[5].run(w); y += (F[5].bp + F[5].hp * 0.4) * this.air.run() * 0.3; } if (this.je > 0.002 || this.thud.m[0].y * this.thud.m[0].y > 1e-9) { y += this.thud.run(this.je * w * 0.5 + (this.je > 0.05 ? this.je * 0.1 : 0)) * 0.4; this.je *= 0.985; } if (big) y += F[4].run(w * e * e) * 0.18 * (0.35 + 0.65 * load);
       y += F[1].run(this.n * 0.7 + w * 0.3) * roll * 0.62 + F[2].run(this.n) * roll * 0.34; F[3].run(w); y += F[3].bp * roll * (0.05 + 0.28 * s.wet); if (s.wet > 0.05) { F[5].run(w); y += F[5].bp * roll * s.wet * 0.22; }
       out[i] = Math.tanh(y);
     }
@@ -133,4 +134,6 @@ class Car extends Base {
   }
 }
 export const TYPES = { 'nyc-train': Train, 'nyc-bus': Bus, 'nyc-car': Car };
-if (globalThis.registerProcessor) for (const k in TYPES) registerProcessor(k, TYPES[k]);
+/** One number that is none would silence every filter behind it for good: such a voice falls silent alone. */
+const safe = (C) => class extends C { process(i, o, p) { if (this.lost) return !this.dead; const go = super.process(i, o, p), a = o[0]?.[0]; if (a && !(Math.abs(a[a.length - 1]) < 8)) { this.lost = true; for (const c of o[0]) c.fill(0); } return go; } };
+globalThis.nycDsp.safe = safe; if (globalThis.registerProcessor) for (const k in TYPES) registerProcessor(k, safe(TYPES[k]));
