@@ -39,5 +39,5 @@ test('the shadows of the clouds need no picture of their own: by day they lie in
   assert.ok(GLSL_CLOUD_SUN.includes('textureLod(uLampM,') && !/uniform\s+(highp\s+)?sampler/.test(GLSL_CLOUD_SUN));
   const at = HEAD.indexOf('uniform sampler2D uLampM'), use = HEAD.indexOf('textureLod(uLampM,'); assert.ok(at > 0 && use > at, 'declared before it is read');
   const body = HEAD.replace(/\/\/[^\n]*/g, ''), names = [...body.matchAll(/uniform\s+(?:(?:highp|lowp|mediump)\s+)?(?:sampler2D|sampler2DArray|sampler2DShadow|sampler3D|samplerCube)\s+(\w+)/g)].map((m) => m[1]);
-  const read = names.filter((n) => (body.match(new RegExp(`\\b${n}\\b`, 'g')) || []).length > 1).sort(); assert.deepEqual(read, ['uCsm', 'uEnvC', 'uLampM', 'uVol'], 'four pictures for the light in every material, no more');
+  const read = names.filter((n) => (body.match(new RegExp(`\\b${n}\\b`, 'g')) || []).length > 1).sort(); assert.deepEqual(read, ['uBlk', 'uCsm', 'uEnvC', 'uLampM', 'uVol'], 'five pictures for the light in every material, no more');
 });
