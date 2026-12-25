@@ -1,11 +1,11 @@
 // The light below ground: rows of tubes with a housing above them, the platform edge that shades the tracks, and where the rows hang near the player.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { over, shade, hang, nearRows, lightUp, coming, front, headNow, HEAD, TUBES, DECK, EDGE } from '../src/live/tubes.js';
+import { FRAG } from '../src/live/under.js';
+import { over, shade, hang, nearRows, coming, front, headNow, HEAD, TUBES, DECK } from '../src/live/tubes.js';
 
 test('the edge of the platform shades what lies deep beside it, not the platform and not the far track', () => {
-  const x = 3.1, edge = x - EDGE; assert.equal(over(2.5, DECK, x, 4.4, edge), 1); assert.ok(over(edge - 0.05, 0, x, 4.4, edge) < 0.3, 'at the foot of the platform wall'); assert.ok(over(-2, 0, x, 4.4, edge) > 0.99, 'across the track the light gets in');
+  const x = 3.1, edge = x - 1.47; assert.equal(over(2.5, DECK, x, 4.4, edge), 1); assert.ok(over(edge - 0.05, 0, x, 4.4, edge) < 0.3, 'at the foot of the platform wall'); assert.ok(over(-2, 0, x, 4.4, edge) > 0.99, 'across the track the light gets in');
   let was = 0; for (let l = edge; l > -3; l -= 0.02) { const v = over(l, 0, x, 4.4, edge); assert.ok(v >= was - 1e-9 && v - was < 0.12, 'softly'); was = v; } assert.equal(over(-4.6, 0, -3.1, 4.4, -edge), over(4.6, 0, 3.1, 4.4, edge), 'the same on both sides');
 });
 test('nothing shines up past the housing', () => { assert.equal(shade(-0.5), 0); assert.equal(shade(1), 1); assert.ok(shade(0) > 0.5 && shade(0) < 0.95); });
@@ -15,9 +15,8 @@ test('the rows nearest to the player, by place and height', () => {
   assert.equal(nearRows({ x: 20, y: -3, z: -20 + 2.7 }).n, 4, 'the platform below'); assert.equal(nearRows({ x: 20, y: 200, z: -7.3 }).n, 0); assert.equal(nearRows({ x: 20, y: 0, z: 1.7 }).n, 0, 'nobody in the street above'); assert.equal(TUBES.n, 0);
 });
 test('the light finds its place in the surfaces of under.js', () => {
-  const src = readFileSync(new URL('../src/live/under.js', import.meta.url), 'utf8'), frag = src.slice(src.indexOf('const FRAG = `') + 14, src.indexOf('`;\nexport const mat')), m = { fragmentShader: frag, uniforms: {} }; lightUp(m);
-  assert.ok(m.fragmentShader.includes('trainE(vW, vec3(n.x * r.xy + n.y * f.xy, n.z)') && m.fragmentShader.includes('eR - p') && !m.fragmentShader.includes('L += white * .23') && m.uniforms.uTrain); const once = m.fragmentShader; lightUp(m); assert.equal(m.fragmentShader, once, 'only once');
-  let d = 0; for (const c of m.fragmentShader) { d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.ok(d >= 0); } assert.equal(d, 0);
+  assert.ok(FRAG.includes('trainE(vW, vec3(n.x * r.xy + n.y * f.xy, n.z)') && FRAG.includes('eR - p') && FRAG.includes('uniform vec4 uTrain, uTrainV'));
+  let d = 0; for (const c of FRAG) { d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.ok(d >= 0); } assert.equal(d, 0);
 });
 test('the lamps of the train that comes in: the nearest one ahead, not the one that has gone by, and never left burning', () => {
   const car = (x, h) => ({ _d: { cars: [{ x, y: 0, z: -9, heading: h, len: 18 }] } }), me = { x: 0, y: 3 }, a = coming([car(-120, 0), car(-60, 0), car(40, 0)], me);

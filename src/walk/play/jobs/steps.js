@@ -100,7 +100,7 @@ export const KINDS = {
   /** Stay with a car or a person that gets away. who: { x, y, v } from J.data or a function; far: metres; catch: seconds one has to be within r. */
   chase: {
     begin(s, J, n) { n.of = val(s.who, J); n.near = 0; n.lost = 0; }, goal: () => null, end(s, J) { J.guide(null); },
-    run(s, J, n, dt) { riding(s, J, n); const T = val(s.who, J); if (!T) return false; n.of = T; const d = dist(J.me, T), r = s.r || 13; n.d = d; n.near = d < r ? n.near + dt : Math.max(0, n.near - dt * 0.4); n.lost = d > (s.far || 190) ? n.lost + dt : 0; if (n.lost > (s.patience || 7)) return s.gone || 'Lost sight of it.'; if (d > (s.far || 190) * 0.75) n.hint = 'You are losing it'; else if (n.hint === 'You are losing it') n.hint = ''; if (n.t - (n.led || -9) > 6 && J.play.drive?.guide && d > 60) { n.led = n.t; J.guide(T, { quick: true }); } return s.over?.(J, n) || (s.catch && n.near >= s.catch) || false; },
+    run(s, J, n, dt) { riding(s, J, n); const T = val(s.who, J); if (!T) return false; n.of = T; const d = dist(J.me, T), r = s.r || 13; n.d = d; n.near = d < r && n.t > (s.free || 0) ? n.near + dt : Math.max(0, n.near - dt * 0.4); n.lost = d > (s.far || 190) ? n.lost + dt : 0; if (n.lost > (s.patience || 7)) return s.gone || 'Lost sight of it.'; if (d > (s.far || 190) * 0.75) n.hint = 'You are losing it'; else if (n.hint === 'You are losing it') n.hint = ''; if (n.t - (n.led || -9) > 6 && J.play.drive?.guide && d > 60) { n.led = n.t; J.guide(T, { quick: true }); } return s.over?.(J, n) || (s.catch && n.near >= s.catch) || false; },
     aim: (s, J, n) => (n.of ? [pointer(n.of, 2.6, RED)] : null),
   },
   /** In time with the band: E, Space or a tap on the beat. n: beats, bpm, ok: share that is enough. */
