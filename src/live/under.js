@@ -8,7 +8,7 @@ export { tex };
 
 // ---- the cross-sections of the stations near by: how light goes back and forth in them. A slot for each, the oldest one gives way
 export const SLOTS = 10; const data = new Uint16Array(NX * ROWS * SLOTS * 4), half = THREE.DataUtils.toHalfFloat, room = new THREE.DataTexture(data, NX, ROWS * SLOTS, THREE.RGBAFormat, THREE.HalfFloatType); room.magFilter = room.minFilter = THREE.LinearFilter; const v4s = (...a) => ({ value: Array.from({ length: SLOTS }, () => new THREE.Vector4(...a)) });
-export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uLamp: { value: 0 },
+export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uTubes: { value: 0 },
   uRoom: { value: room }, uSec: v4s(-8, 8, -0.2, 4.7), uCols: v4s(999, 999, 999, 999), uTone: v4s(1, 0.95, 0.86, 99), uDeck: v4s(900, 900, 900, 900), ...HEAD };
 const slots = []; let clock = 0;
 /** The slot of a cross-section; it is worked out when it is asked for the first time. key: what tells it apart, sec: see outline() in bounce.js, rows: how far to the right the tubes hang, h: how high, cols: rows of columns, tone: colour of what comes back, beam: height of the underside of the beams (99: none). */
@@ -20,14 +20,29 @@ export function slotOf(key, sec, rows, h, cols = [], tone = [1, 0.95, 0.86], bea
 
 const VERT = `attribute vec4 nt; attribute vec4 tc; attribute vec4 rows; attribute vec4 fr; attribute vec4 tint;
 varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
-void main() { vUv = uv; vN = nt.xyz; vC = tint.rgb * tint.rgb * 4.; vT = tc; vR = rows; vF = fr; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+#ifdef OPEN
+varying vec3 vWpos;
+#endif
+void main() { vUv = uv; vN = nt.xyz; vC = tint.rgb * tint.rgb * 4.; vT = tc; vR = rows; vF = fr; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+#ifdef OPEN
+  vWpos = vW;
+#endif
+}`;
 // tc: to the right, along, height, station (0 tunnel, 1 station; height of the tubes = whole part of the hundreds); fr: which way right is, slot of the cross-section, what kind of thing (see THINGS)
 export const FRAG = `#if defined(WALK) && !defined(OUT2_OFF)
-#define FINE
+#define FINER
 #endif
+#if defined(OPEN) && defined(WALK)
+#define HEADED
+#endif
+/*OPEN*/
 #define BAY 1.524
 #define STEP 4.572
-uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead, uTime; uniform vec3 uEyeW, uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOpen, uLamp; uniform vec4 uTile;
+uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead; uniform vec3 uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOut, uTubes; uniform vec4 uTile;
+#ifndef HEADED
+uniform float uTime; uniform vec3 uEyeW;
+vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.); return e * .5 + .5; }
+#endif
 varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
 float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 4096.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
@@ -36,7 +51,6 @@ float share(float t) { return (t / (1. + t * t) + atan(t)) * .31831; } // of an 
 ${TRAIN}
 // joints between tiles, averaged over a pixel, so that they neither flicker nor vanish from afar. g: place in tiles, w: half a joint as a share of a tile, k: size of a pixel in tiles
 vec2 joint(vec2 g, vec2 w, vec2 k) { k = max(k, 1e-4); g += w; vec2 a = g + .5 * k, b = g - .5 * k, N = .5 / w; return clamp((floor(a) + min(fract(a) * N, 1.) - floor(b) - min(fract(b) * N, 1.)) / (N * k), 0., 1.); }
-vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.); return e * .5 + .5; }
 // light that has been thrown back at least once
 float back(vec3 p, vec3 n, int k) { vec4 q = uSec[k]; vec2 u = clamp(vec2((p.x - q.x) / (q.y - q.x), (p.z - q.z) / (q.w - q.z)), vec2(${(0.5 / NX).toFixed(5)}, ${(0.5 / NZ).toFixed(5)}), vec2(${(1 - 0.5 / NX).toFixed(5)}, ${(1 - 0.5 / NZ).toFixed(5)}));
   vec4 b = textureLod(uRoom, vec2(u.x, (float(k) + u.y * ${(NZ / ROWS).toFixed(6)}) / ${SLOTS}.), 0.); vec3 m = n * n; return m.x * (n.x > 0. ? b.x : b.y) + m.z * (n.z > 0. ? b.z : b.w) + m.y * dot(b, vec4(.25)); }
@@ -120,6 +134,9 @@ void main() {
       else if (kd < 4.5) { float a = vn(m * 3.1), b = vn(m * 61.), c = vn(m * 190.); base *= .70 + .36 * a + .16 * b + .10 * c; n = normalize(n + (Tu * (b - .5) + Tv * (vn(m * 61. + 9.) - .5)) * .22 * fine); gloss = .10; }
       else if (kd < 5.5) { gloss = par; base *= .97 + .05 * vn(m * 40.); }
       else if (kd < 6.5) { gl_FragColor = vec4(vC * par * 20., 0.); // what shines by itself
+        #ifdef OPEN
+          gl_FragColor.rgb = mix(vC * .55, gl_FragColor.rgb, uTubes); // off by day
+        #endif
         #ifndef WALK
           gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.));
         #endif
@@ -136,9 +153,30 @@ void main() {
   if (uBump < 0.) { vec2 q = vUv * -uBump; float e = .35, a = vn(q); n = normalize(n + (Tu * (vn(q + vec2(e, 0.)) - a) + Tv * (vn(q + vec2(0., e)) - a)) * .16); }
   if (dot(n, V) < .02) n = normalize(n + V * (.03 - dot(n, V)));
   float ro = clamp(1. - gloss, .07, 1.), nv = max(dot(n, V), 1e-3), fres = F0 + (1. - F0) * pow(1. - nv, 5.) * (1. - .72 * ro); vec3 R = reflect(-V, n), L = vec3(0.), S = vec3(0.), white = vec3(1., .972, .905); float ind = 0., a2 = ro * ro;
-  if (uOpen > .5) { vec3 W = vec3(n.x * r.x + n.y * f.x, n.x * r.y + n.y * f.y, n.z); float roof = st > .5 ? 1. : 0.; // daylight; under the canopy it comes in from the sides
+  #ifdef HEADED
+  { // on foot: the light of the street (walk/shade.js), less of it under the canopy, and there the tubes
+    vec3 W = normalize(vec3(n.x * r.xy + n.y * f.xy, n.z)), Rw = vec3(R.x * r.xy + R.y * f.xy, R.z), sd = vec3(dot(uSunV.xy, r.xy), dot(uSunV.xy, f.xy), uSunV.z); float roof = st > .5 ? smoothstep(4.30, 4.10, P.z) : 0., sh = 1., dry = roof;
+    if (roof > 0. || sd.z > .03) for (int i = 0; i < 2; i++) { vec4 q = uDeck[k]; float a = i == 0 ? q.x : q.z, b = i == 0 ? q.y : q.w; if (a > 800. || P.z > 4.25) continue; float T = (4.25 - P.z) / max(sd.z, .03), x = P.x + sd.x * T, y = P.y + sd.y * T, w = .03 + .006 * T; if (abs(y) < 54.) sh *= 1. - smoothstep(a + .3 - w, a + .3 + w, x) * (1. - smoothstep(b - .3 - w, b - .3 + w, x)); }
+    for (int i = 0; i < 2; i++) { float wx = i == 0 ? uCols[k].x : uCols[k].y, T = (wx - P.x) / (abs(sd.x) < 1e-3 ? 1e-3 : sd.x); if (wx > 800. || T < .06 || T > 60.) continue; vec2 q = vec2(P.y, P.z - ${DECK}) + sd.yz * T; float w = .01 + .006 * T, in1 = 1. - smoothstep(54. - w, 54. + w, abs(q.x)); // the wall at the back of the platform; light comes through its panes
+      float bay = mod(floor(q.x / 2.5 + .5), 5.), pane = (bay > .5 && bay < 2.5 ? 1. : 0.) * smoothstep(1.28 - w, 1.28 + w, q.y) * (1. - smoothstep(2.44 - w, 2.44 + w, q.y)); sh *= 1. - in1 * (1. - smoothstep(2.54 - w, 2.54 + w, q.y)) * (1. - .5 * pane) * smoothstep(-.6, -.5, q.y); if (abs(q.x) >= 54. && abs(q.x) < 82.) sh *= 1. - .22 * (1. - smoothstep(1.1, 1.3, q.y)); }
+    float wet = uWet * (1. - dry) * smoothstep(.3, .8, W.z); base *= 1. - .42 * wet; ro = mix(ro, max(.12, ro * .5), wet);
+    for (int i = 0; i < 4; i++) { float x = vR[i]; if (x > 900.) continue; vec2 d = vec2(x - P.x, H - P.z); float d2 = dot(d, d) + .05; L += white * (max(0., n.x * d.x + n.z * d.y) / d2 * 1.18 + .08 / (1. + d2 * .12)); if (R.z > .03) { float T = max(0., (H - P.z) / R.z), l = P.x + R.x * T - x, w = .07 + ro * T * .22; S += white * exp(-l * l / (w * w)) * tubes(P.y + R.y * T, .06 + ro * T * .3) * (.10 / (.10 + ro * T * .12)); } }
+    L = (L + white * .23 * (.75 + .25 * n.z)) * uTubes * roof * .30; S *= uTubes * roof * 2.4;
+    if (st <= .5 && uTubes > 0. && vR.x < 900.) { if (abs(P.y) > 54.) { float q = (fract(P.y / 7.62) - .5) * 7.62, side = abs(vR.y - P.x) < abs(vR.x - P.x) ? vR.y : vR.x; vec3 d = vec3(side - P.x, -q, H - P.z); float d2 = dot(d, d) + .1; L += abs(P.y) < 86. ? vec3(1., .86, .66) * uTubes * (max(dot(n, d), 0.) / sqrt(d2) * 3.2 + .25) / d2 * smoothstep(-.1, .5, d.z) : vec3(0.); } // the lamp posts past the roof
+      else for (int i = 0; i < 2; i++) { float x = vR[i], a = i == 0 ? uDeck[k].x : uDeck[k].z, b = i == 0 ? uDeck[k].y : uDeck[k].w, e = P.x < x ? a : b; if (x > 900.) continue; vec2 d = vec2(x - P.x, 3.98 - P.z); float g = abs(x - e) * max(${DECK} - P.z, 0.) / (3.98 - ${DECK}), w = smoothstep(g - .12, g + .12, P.x < x ? e - P.x : P.x - e); L += white * uTubes * .30 * w * (max(0., n.x * d.x + n.z * d.y) / (dot(d, d) + .05) * 1.18 + .02); } } // what the tubes throw over the edge onto the tracks
+    vec3 Vw = normalize(uEyeW - vWpos), h2 = normalize(Vw + uSunV); float nl = max(dot(W, uSunV), 0.), nw = max(dot(W, Vw), 1e-3), nh = max(dot(W, h2), 0.), vh = max(dot(Vw, h2), 0.), q = max(ro * ro, .002), q2 = q * q, dn = nh * nh * (q2 - 1.) + 1., Dg = q2 / (3.14159 * dn * dn), Gv = .5 / mix(2. * nl * nw, nl + nw, q);
+    vec3 f0 = mix(vec3(F0), base, metal), dif = base * (1. - metal), Fs = f0 + (1. - f0) * pow(max(1. - vh, 0.), 5.), sun = nl > 0. && sh > 0. ? uSunE * nl * sh * sunVis(vWpos, W) : vec3(0.); vec2 ab = envAB(nw, ro); float under = mix(1., W.z > .5 ? .50 : W.z < -.5 ? .60 : .62 + .18 * abs(n.x), roof);
+    vec3 E = (volE(vWpos, W) + lampE(vWpos, W) - gLd) * under; vec3 ind = dif * E * .31831 + envL(vWpos, Rw, ro) * (f0 * ab.x + ab.y) * mix(1., Rw.z > .15 ? .25 : .8, roof), dir = sun * (dif * .31831 + Fs * min(Dg * Gv, 40.)) + dif * (gLd * .31831 + L) + S * (f0 * ab.x + ab.y), c = ind + dir + base * shine * 2.;
+    vec3 lu = vec3(.3, .6, .1); gl_FragColor = vec4(c, clamp(dot(ind, lu) / max(dot(ind + dir, lu), 1e-4), 0., 1.));
+    #include <colorspace_fragment>
+    #ifdef TWO
+      gB = vec4(octN(W), ro, mix(.04, 1., metal) * ab.x + ab.y);
+    #endif
+    return; }
+  #endif
+  if (uOut > .5) { vec3 W = vec3(n.x * r.x + n.y * f.x, n.x * r.y + n.y * f.y, n.z); float roof = st > .5 ? 1. : 0.; // daylight; under the canopy it comes in from the sides
     for (int i = 0; i < 4; i++) { float x = vR[i]; if (x > 900.) continue; vec2 d = vec2(x - P.x, H - P.z); float d2 = dot(d, d) + .05; L += white * (max(0., n.x * d.x + n.z * d.y) / d2 * 1.18 + .08 / (1. + d2 * .12)); if (gloss > .02 && R.z > .03) { float T = max(0., (H - P.z) / R.z), l = P.x + R.x * T - x, w = .07 + ro * T * .22; S += white * exp(-l * l / (w * w)) * tubes(P.y + R.y * T, .06 + ro * T * .3) * (.10 / (.10 + ro * T * .12)); } }
-    L += white * .23 * (.75 + .25 * n.z); S *= fres * gloss * 5.5; vec3 day = uSky * (roof > .5 ? .74 + .16 * abs(n.x) + .10 * n.z : .62 + .38 * n.z) + uSunC * max(dot(W, uSun), 0.) * (roof > .5 ? .10 : 1.); L = L * uLamp * .8 * roof + day; S *= uLamp * roof; vec3 c = base * L + S + base * shine * 3.; c = c * (1. + c * .12) / (1. + c * .42); gl_FragColor = vec4(c, 1.);
+    L += white * .23 * (.75 + .25 * n.z); S *= fres * gloss * 5.5; vec3 day = uSky * (roof > .5 ? .74 + .16 * abs(n.x) + .10 * n.z : .62 + .38 * n.z) + uSunC * max(dot(W, uSun), 0.) * (roof > .5 ? .10 : 1.); L = L * uTubes * .8 * roof + day; S *= uTubes * roof; vec3 c = base * L + S + base * shine * 3.; c = c * (1. + c * .12) / (1. + c * .42); gl_FragColor = vec4(c, 1.);
     #include <colorspace_fragment>
     #ifdef TWO
       gB = vec4(.5, .5, 1., 0.);
@@ -150,7 +188,7 @@ void main() {
     for (int i = 0; i < 4; i++) { float x = vR[i]; if (x > 900.) continue; vec2 d = vec2(x - P.x, H - P.z); float d2 = dot(d, d) + .03, q = sqrt(d2), c = d.y / q, see = smoothstep(-.32, .12, c); // the housing over the tubes throws their light down
       if (deep > .025) { float p = P.x + d.x * (${DECK} - P.z) / d.y; see *= smoothstep(-.12, .12, d.x > 0. ? eR - p : p - eL); } // the edge of the platform stands in the way
       if (hb > .004 && d.y < 0.) { float z = -d.y / hb / q; see *= clamp(share((BAY - sB) * z) + share(sB * z), 0., 1.); } // between two beams only a short piece of the row is seen
-      #ifdef FINE
+      #ifdef FINER
         if (see * c > .02 || abs(d.x) < 4.) for (int j = 0; j < 4; j++) { float cx = uCols[k][j], z = (cx - P.x) / d.x; if (cx > 900. || z < .03 || z > .97) continue; float y0 = (floor(P.y / STEP) + .5 + (fract(P.y / STEP) > .5 ? .5 : -.5)) * STEP - P.y, y1 = y0 + (y0 > 0. ? -STEP : STEP), w = .17, m = 1. / (z * q); see *= clamp(1. - (share((y0 + w) * m) - share((y0 - w) * m)) - (share((y1 + w) * m) - share((y1 - w) * m)), 0., 1.); } // columns throw soft shadows
       #endif
       float e = max(0., n.x * d.x + n.z * d.y) / d2 + abs(n.y) * .20 / q; L += white * see * e * 1.42 * (.86 + .14 * tubes(P.y, 1.1 + length(d) * .3));
@@ -171,10 +209,12 @@ void main() {
   #endif
   #include <colorspace_fragment>
 }`;
+/** A place for the edges of up to two platforms in the open and for the walls at their backs: the shader shades them. */
+export function deckOf(key, pl) { let s = slots.find((q) => q.key === key); if (!s) { if (slots.length < SLOTS) slots.push((s = { i: slots.length })); else s = slots.reduce((a, b) => (b.at < a.at ? b : a)); s.key = key; } s.at = ++clock; const [p, q] = pl; uni.uDeck.value[s.i].set(p?.a ?? 900, p?.b ?? 900, q?.a ?? 900, q?.b ?? 900); const back = (o) => (o?.w > 0 ? o.b : o?.w < 0 ? o.a : 900); uni.uCols.value[s.i].set(back(p), back(q), 900, 900); return s.i; }
 /** What a surface needs from the shader is switched on by what it is given: rel: relief (bump: metres between its lowest and highest point), tile: [w, h, stagger, unevenness] in shares of the picture, kinds: where tiles, mosaic, enamel, stone are, metre: [metres the picture is wide, high, half a joint, a stone of the mosaic]. */
 export const mat = (map, { gloss = 0, glow = 0, bump = 0, open = 0, tile = null, metre = null, rel = null, kinds = null, has = [] } = {}) => {
   const defines = {}; if (rel) defines.RELIEF = 1; if (tile) defines.TILES = 1; if (kinds) defines.KINDS = 1; for (const k of has) defines[k] = 1;
-  return new THREE.ShaderMaterial({ defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { map: { value: map || null }, uMap: { value: map ? 1 : 0 }, uRel: { value: rel }, uKind: { value: kinds }, uGloss: { value: gloss }, uGlow: { value: glow }, uBump: { value: rel ? bump : -bump }, uOpen: { value: open }, uTile: { value: new THREE.Vector4(...(tile || [0, 0, 0, 0])) }, uMetre: { value: new THREE.Vector4(1, 1, 0.0015, 0.0165).set(...[0, 1, 2, 3].map((i) => metre?.[i] ?? [1, 1, 0.0015, 0.0165][i])) }, ...uni } });
+  return new THREE.ShaderMaterial({ defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { map: { value: map || null }, uMap: { value: map ? 1 : 0 }, uRel: { value: rel }, uKind: { value: kinds }, uGloss: { value: gloss }, uGlow: { value: glow }, uBump: { value: rel ? bump : -bump }, uOut: { value: open }, uTile: { value: new THREE.Vector4(...(tile || [0, 0, 0, 0])) }, uMetre: { value: new THREE.Vector4(1, 1, 0.0015, 0.0165).set(...[0, 1, 2, 3].map((i) => metre?.[i] ?? [1, 1, 0.0015, 0.0165][i])) }, ...uni } });
 };
 
 /** The kinds of things that share one surface and one draw: the whole part of a number says which, what is behind the point how glossy (or, for rivets, how wide half the flange is). */

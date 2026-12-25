@@ -51,7 +51,7 @@ export class Part {
   rivets(places, n, r = 0.016, seg = 6) { for (const p of places) { const ref = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm(cross(n, ref)), v = cross(n, u), at = (t, q, z) => [0, 1, 2].map((e) => p[e] + u[e] * Math.cos(t) * q + v[e] * Math.sin(t) * q + n[e] * z), top = this.vert(at(0, 0, r * 0.72), n, [0, 0]), k = this.n; for (const [q, z, w] of [[r * 0.72, r * 0.5, 0.75], [r, 0, 1.6]]) for (let j = 0; j < seg; j++) { const t = (j / seg) * 6.283185; this.vert(at(t, q, z), norm([0, 1, 2].map((e) => (u[e] * Math.cos(t) + v[e] * Math.sin(t)) * w + n[e])), [q * Math.cos(t), q * Math.sin(t)]); } for (let j = 0; j < seg; j++) { const e = (j + 1) % seg; this.i.push(top, k + j, k + e, k + j, k + seg + j, k + seg + e, k + j, k + seg + e, k + e); } } return this; }
   done() { return { n: this.n, p: new Float32Array(this.p), a: new Float32Array(this.a), u: new Float32Array(this.u), c: new Float32Array(this.c), k: new Uint16Array(this.k), i: new Uint32Array(this.i) }; }
 }
-const part = (fn) => { const p = new Part(); fn(p); return p.done(); }, sides = [-1, 1];
+export const part = (fn) => { const p = new Part(); fn(p); return p.done(); }; const sides = [-1, 1];
 
 /** A column of the platforms, built up from plates and angles as they were a hundred years ago (style irt, bmt) or rolled in one piece (ind). Its broad faces look along the track. z: height. */
 export function column(style, z) {
@@ -87,6 +87,11 @@ export const block = part((P) => { P.as(THING.wood(0.12), '#2c241d').box(-0.42, 
 export const tie = part((P) => { P.as(THING.wood(0.12), '#2c241d').box(-0.42, 0.42, -0.115, 0.115, -0.235, -0.155, 0, 'dlr'); });
 /** What holds the third rail and the board over it; the way to the board's back is +l. */
 export const perch = part((P) => { P.as(THING.wood(0.1), '#2b241e').box(-0.2, 0.34, -0.11, 0.11, -0.235, -0.16, 0, 'd'); P.as(THING.plain(0.5), '#6b2f22').lathe(0, 0, [[-0.16, 0.072, 1], [-0.10, 0.055], [-0.05, 0.072, 1]], 7); P.as(THING.paint(0.3), '#3a3531').tube([[0.27, 0, -0.16], [0.27, 0, 0.16], [0.2, 0, 0.235], [-0.05, 0, 0.245]], 0.018, 4); });
+/** A lamp post of the open platforms: a slim pole that bends over like a swan's neck, a bell of sheet metal at its end. The arm points to +l; two: one to each side. */
+export const goose = (two) => part((P) => {
+  const c = '#6c7470', G = THING.paint(0.5); P.as(G, c).tube([[0, 0, 0], [0, 0, two ? 3.62 : 3.1]], 0.045, 8); P.lathe(0, 0, [[0, 0.10, 1], [0.05, 0.10], [0.09, 0.062, 1], [0.30, 0.062], [0.34, 0.046, 1]], 10);
+  for (const s of two ? [1, -1] : [1]) { const R = 0.455, arc = []; for (let i = 0; i <= 9; i++) { const t = Math.PI * (1 - i / 9); arc.push([s * (R + Math.cos(t) * R), 0, 3.1 + Math.sin(t) * R * 1.15]); } arc.push([s * 2 * R, 0, 3.0]); P.as(G, c).tube(arc, 0.032, 7); P.as(G, c).lathe(s * 2 * R, 0, [[3.02, 0.05, 1], [3.0, 0.09], [2.93, 0.11], [2.86, 0.15], [2.80, 0.235, 1], [2.785, 0.24, 1]], 14); P.as(THING.plain(0.5), '#d9d8cf').lathe(s * 2 * R, 0, [[2.785, 0.236, 1], [2.83, 0.17], [2.90, 0.10, 1]], 12); P.as(THING.light(17), [1, 0.93, 0.80]).lathe(s * 2 * R, 0, [[2.80, 0.001], [2.805, 0.055], [2.85, 0.07], [2.90, 0.045, 1]], 9); }
+});
 /** The oak bench of the platforms. two: seats on both sides of one back, for the middle of a platform; else its back is towards +l. */
 export const bench = (two, n = 5) => part((P) => {
   const U = 0.61, L = (n * U) / 2, oak = THING.wood(0.66), c = '#2f1e10'; P.as(oak, c);

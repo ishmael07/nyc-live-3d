@@ -88,7 +88,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   };
   function setPlat(path, i, dir, s, l) {
     path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };
-    walk.hall = false; struct.setRide(open); setIn(!open); tunnel.show(path, dir, s, 170, 170); const sec = tunnel.section(s); if (sec?.pl.length) { let b = 1e9; sec.pl.forEach((p, k) => { const d = l == null ? 0 : Math.max(p.a - l, l - p.b, 0); if (d < b) { b = d; S.j = k; } }); S.strip = sec.pl[S.j]; }
+    walk.hall = false; struct.setRide(open, tunnel); setIn(!open); tunnel.show(path, dir, s, 170, 170); const sec = tunnel.section(s); if (sec?.pl.length) { let b = 1e9; sec.pl.forEach((p, k) => { const d = l == null ? 0 : Math.max(p.a - l, l - p.b, 0); if (d < b) { b = d; S.j = k; } }); S.strip = sec.pl[S.j]; }
     const q = net.stops[id]; walk.place = { kind: 'station', id, title: nice(q.n), sub: 'Platform' }; return sec;
   }
   function platform(id, dir, sg = Math.random() < 0.5 ? -1 : 1) {
@@ -161,7 +161,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       if (S.kind === 'car') { const { tr } = S; tr.step(now); app.trainDraw(tr, 1, now, 0); P = pose(tr, Math.min(S.i, tr._d.cars.length - 1)); const d = tr._d; S.openSide = d.doors > 0.8 && tr.speed < 0.1 ? (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1) : 0; if (S.path !== tr.path) S.path = tr.path; S.s = frame(tr.path, P.x, P.y, tr.dist, F).s; }
       else { const { b } = S; if (bus.map.get(b.id) !== b) return go(() => { app.toast('This bus is out of service'); offBus(); }); bus.step(b, now, dt, true); P = busPose(b); }
       S.P = P; const [x, y] = fromCar(P, S.u, S.v), dh = P.h - P0.h; me.x = x; me.y = y; const dz = P.z - P0.z; me.z += dz; if (Math.abs(dh) < 0.5) { me.yaw += dh; me.heading += dh; }
-      if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under); setIn(under); } }
+      if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under, tunnel); setIn(under); } }
     },
     /** After the player has moved. */
     after(now) { if (!S || busy) { if (S?.kind === 'car' || S?.kind === 'bus') { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } return; } if (S.kind === 'hall') inHall(); else if (S.kind === 'plat') onPlat(now); else if (S.kind === 'car') inCar(now); else { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } },

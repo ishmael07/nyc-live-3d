@@ -1,6 +1,7 @@
 // One stretch of the underground around the visitor: the tunnel, and the platforms in it with their vaults, girders, columns, lamps, pipes, tracks and furniture.
 // Measures of the real thing: steel every five feet, a column every fifteen, lamps eight feet long with hardly a gap; the walls and signs of each line as they were built (walls.js, station.js).
 import { slotOf, THING } from './under.js'; import { DECK as P0, hang } from './tubes.js';
+import { track, third, sweeper, straight, GAUGE } from './rails.js';
 import { rgb, column, brace, post, lamp, block, tie, perch, bench, basket, rod, clamp, flange, totem, help, Part } from './parts.js';
 
 export const TOP = 4.7, LAMP = 4.2, BAY = 1.524, STEP = 4.572, STAIR = 24, RISERS = 21; // ceiling and tubes over the rails; the stairs have 21 steps and begin 24 m from the middle of the platform
@@ -55,7 +56,7 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
     const gap = (l0, l1, holes) => { const o = []; let x = l0; for (const q of holes) { if (q.l1 < x || q.l0 > l1) continue; if (q.l0 - x > 0.01) o.push([x, q.l0]); x = Math.max(x, q.l1); } if (l1 - x > 0.01) o.push([x, l1]); return o; };
     const paint = (g, hex) => ({ m: S.things, k: g, c: typeof hex === 'string' ? rgb(hex) : hex });
     // where the track runs straight, what lies along it is drawn in pieces of up to ten metres
-    const long = F.map(() => 0); for (let k = 0; k + 1 < F.length; ) { let e = k + 1; while (e + 1 < F.length && e - k < 4 && same(F[k], F[e]) && same(F[k], F[e + 1]) && F[k].rx * F[e + 1].rx + F[k].ry * F[e + 1].ry > 0.99998 && F[k].pl.every((p, j) => Math.abs(p.a - F[e + 1].pl[j].a) + Math.abs(p.b - F[e + 1].pl[j].b) < 0.02)) e++; long[k] = e; k = e; }
+    const long = straight(F, same);
     for (let k = 0; k + 1 < F.length; k++) {
       const f = F[k], n = F[k + 1], g = same(f, n) ? n : { ...n, tr: f.tr, pl: f.pl, lo: f.lo, hi: f.hi }, inSt = f.st >= 0, T = inSt && look(path.ids[f.st]), off = inSt ? path.at[f.st] : 0; if (inSt) used.add(path.ids[f.st]); set(f); const top = inSt ? TOP + 0.12 : 4.5, B = M.base;
       const R = (m, a0, h0, a1, h1, b0, b1, us, v0, v1, col, k0, k1) => { const L = Math.hypot(a1 - a0, h1 - h0) || 1; M.quad(m, [[f, a0, h0, (f.s - B) / us, v0, k0], [g, b0, h0, (g.s - B) / us, v0, k0], [g, b1, h1, (g.s - B) / us, v1, k1], [f, a1, h1, (f.s - B) / us, v1, k1]], [-(h1 - h0) / L, 0, (a1 - a0) / L], col); };
@@ -63,16 +64,13 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
       const upr = (m, a, b, h0, h1, us, v0, v1, col, k0 = 1, k1 = 1) => R(m, a, h0, a, h1, b, b, us, v0, v1, col, k0, k1);
       /** An outline P that runs along at a (here) and b (at the next frame). round: smooth, with the middle c. */
       const far = long[k] ? F[long[k]] : null, G_ = far && same(f, far) ? far : g; // b: how far to the right it lies at the end of a short piece; on a straight run that is where it lies at the end of the long one
-      const sweep = (q, a, b, P, round = null) => { if (!far) return; const g = G_; for (let i = 0; i + 1 < P.length; i++) { const [x, h] = P[i], [X, H] = P[i + 1], d = Math.hypot(X - x, H - h) || 1, e = [(H - h) / d, 0, -(X - x) / d], c = round && ((x0, h0) => { const l = Math.hypot(x0 - round[0], h0 - round[1]) || 1; return [(x0 - round[0]) / l, 0, (h0 - round[1]) / l]; }); M.quad(q, [[f, a + x, h, 0, 0], [g, b + x, h, 0, 0], [g, b + X, H, 0, 0], [f, a + X, H, 0, 0]], round ? [c(x, h), c(x, h), c(X, H), c(X, H)] : e, q.c, q.k); } };
+      const run = far && sweeper(M, f, G_), sweep = (...o) => { if (run) run(...o); };
       const pipe = (q, a, b, h, r, n = 8) => { const P = []; for (let i = 0; i <= n; i++) { const t = (i / n) * 6.283185; P.push([Math.cos(t) * r, h + Math.sin(t) * r]); } sweep(q, a, b, P, [0, h]); };
 
       // ---- tracks
       const order = f.tr.map((c, j) => [c, g.tr[j]]).sort((a, b) => a[0] - b[0]); order.forEach(([c, d], j) => {
         const l = j ? Math.min(1.9, (c - order[j - 1][0]) / 2) : 1.9, r = j + 1 < order.length ? Math.min(1.9, (order[j + 1][0] - c) / 2) : 1.9; R(S.bed, c - l, -0.2, c + r, -0.2, d - l, d + r, 3.8, 0.5 - l / 3.8, 0.5 + r / 3.8);
-        for (const e of [-0.7535, 0.7535]) { const s = Math.sign(e); sweep(paint(T_.metal(0.93), '#d9dcde'), c + e, d + e, [[0.031, 0], [-0.031, 0]].map(([x, h]) => [x, h])); sweep(paint(T_.metal(0.6), '#8d8782'), c + e, d + e, s > 0 ? [[-0.031, 0], [-0.036, -0.006], [-0.036, -0.034]] : [[0.036, -0.034], [0.036, -0.006], [0.031, 0]]); sweep(paint(T_.paint(0.2), '#3b2a20'), c + e, d + e, s > 0 ? [[0.070, -0.147], [0.012, -0.125], [0.010, -0.045], [0.036, -0.034], [0.036, -0.006], [0.031, 0]] : [[-0.031, 0], [-0.036, -0.006], [-0.036, -0.034], [-0.010, -0.045], [-0.012, -0.125], [-0.070, -0.147]]); sweep(paint(T_.paint(0.2), '#3b2a20'), c + e, d + e, s > 0 ? [[-0.036, -0.034], [-0.010, -0.045], [-0.012, -0.125], [-0.070, -0.147]] : [[0.070, -0.147], [0.012, -0.125], [0.010, -0.045], [0.036, -0.034]]); }
-        const w = f.pl.some((p) => Math.abs(p.a - c - 1.62) < 0.4) ? -1.42 : 1.42, s = Math.sign(w); // the third rail lies on the side away from the platform, under a board
-        sweep(paint(T_.metal(0.7), '#8a8682'), c + w, d + w, [[0.045, 0.02], [0.045, 0.1], [-0.045, 0.1], [-0.045, 0.02]]); sweep(paint(T_.paint(0.2), '#4a3a2e'), c + w, d + w, [[0.06, -0.05], [0.012, -0.02], [0.012, 0.02], [0.045, 0.02]]); sweep(paint(T_.paint(0.2), '#4a3a2e'), c + w, d + w, [[-0.045, 0.02], [-0.012, 0.02], [-0.012, -0.02], [-0.06, -0.05]]);
-        const O = s * 0.05; sweep(paint(T_.wood(0.14), '#a39a80'), c + w, d + w, [[O + 0.135, 0.2], [O + 0.135, 0.245], [O - 0.135, 0.245], [O - 0.135, 0.2], [O + 0.135, 0.2]]);
+        track(sweep, S.things, c, d, third(c, f.pl));
       });
       flat(S.concrete, f.lo, f.hi, g.lo, g.hi, -0.23, 4, 4, [0.4, 0.4, 0.4]);
 
@@ -120,8 +118,8 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
     // ---- bay by bay. o: number of bays from the middle of the station (in the tunnel from the start of the line)
     const each = (step, fn, o = 0) => { for (let s = Math.ceil((s0 - o) / step - 1e-6) * step + o; s < s1 - 1e-6; s += step) { const f = near(s); set(f); fn(f, s, Math.round((s - o) / step)); } };
     const between = (f, fn) => { const tr = [...f.tr].sort((a, b) => a - b); for (let j = 1; j < tr.length; j++) { const m = (tr[j] + tr[j - 1]) / 2, w = tr[j] - tr[j - 1]; if (w > 3.3 && w < 6.4 && !f.pl.some((p) => m > p.a - 0.2 && m < p.b + 0.2)) fn(m); } };
-    each(0.6096, (f, s) => { for (const c of f.tr) { const near = f.st < 0 ? Math.abs(c) < 1 : f.pl.some((p) => Math.abs(p.a - c - 1.62) < 0.5 || Math.abs(c - p.b - 1.62) < 0.5); for (const e of [-0.7535, 0.7535]) M.put(S.things, near ? block : tie, s, c + e, 0); } });
-    each(2.438, (f, s) => { for (const c of f.tr) { const w = f.pl.some((p) => Math.abs(p.a - c - 1.62) < 0.4) ? -1.42 : 1.42; M.put(S.things, perch, s, c + w, 0, { mir: Math.sign(w) }); } }, 0.3);
+    each(0.6096, (f, s) => { for (const c of f.tr) { const near = f.st < 0 ? Math.abs(c) < 1 : f.pl.some((p) => Math.abs(p.a - c - 1.62) < 0.5 || Math.abs(c - p.b - 1.62) < 0.5); for (const e of [-GAUGE, GAUGE]) M.put(S.things, near ? block : tie, s, c + e, 0); } });
+    each(2.438, (f, s) => { for (const c of f.tr) { const w = third(c, f.pl); M.put(S.things, perch, s, c + w, 0, { mir: Math.sign(w) }); } }, 0.3);
     const girder = paint(T_.paint(0.26), '#211f1d'), dust = paint(T_.paint(0.2), '#4a443c');
     const beam = (f, l0, l1, a, h0, h1, w) => { const q = (l, h, y) => [f, l, h, 0, 0, 1, a + y], t = 0.022, W = w / 2; M.quad(girder, [q(l0, h0, -W), q(l1, h0, -W), q(l1, h0, W), q(l0, h0, W)], [0, 0, -1], girder.c, girder.k); for (const d of [-1, 1]) { M.quad(dust, [q(l0, h0, d * W), q(l1, h0, d * W), q(l1, h0 + t, d * W), q(l0, h0 + t, d * W)], [0, d, 0], dust.c, dust.k); M.quad(girder, [q(l0, h0 + t, d * 0.012), q(l1, h0 + t, d * 0.012), q(l1, h1, d * 0.012), q(l0, h1, d * 0.012)], [0, d, 0], girder.c, girder.k); M.quad(dust, [q(l0, h0 + t, d * W), q(l1, h0 + t, d * W), q(l1, h0 + t, d * 0.012), q(l0, h0 + t, d * 0.012)], [0, 0, 1], dust.c, dust.k); } };
     each(BAY, (f, s) => { // tunnel: steel ribs in the walls, beams, and the row of columns between the tracks
