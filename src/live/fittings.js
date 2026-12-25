@@ -27,12 +27,12 @@ export function createFittings(S) {
       for (let k = 0; k < n; k++) { const a = (k / n) * 6.2832, b = ((k + 1) / n) * 6.2832, c = (a + b) / 2, x = Math.cos(a) * r, y = Math.sin(a) * r, X = Math.cos(b) * r, Y = Math.sin(b) * r; M.quad(m, [[f, l + x, h + y, 0, 0, 1, s], [g, l + x, H + y, 1, 0, 1, t], [g, l + X, H + Y, 1, 1, 1, t], [f, l + X, h + Y, 0, 1, 1, s]], [Math.cos(c), 0, Math.sin(c)], col); } }
   }
   /** Steps between l = a and b, n risers, going up (k = 1) or down (-1) from h. Yellow edges on the first and the last one, steel on the others. */
-  function steps(M, at, a, b, n, h, k, own = all, i0 = 0, i1 = n) {
+  function steps(M, at, a, b, n, h, k, own = all, i0 = 0, i1 = n, dark = null) {
     const x = (a + b) / 2, lit = (i) => (k > 0 ? 1 : 1 - 0.012 * i);
     for (let i = i0; i < i1; i++) {
       const e = FIRST + i * GOING, lo = h + k * (i + (k > 0 ? 0 : 1)) * RISE, hi = lo + RISE, y = i === 0 || i === n - 1, c = y ? YELLOW : LIP; if (!own(e + 0.15)) continue;
-      across(M, S.stone, at, e, a, b, lo, hi - 0.035, -k, 9, STEP, 0.6, 1, x - 1.5); // riser
-      deck(M, S.stone, at, a, b, 1, k > 0 ? [[e + 0.05, hi, 1.15], [e + GOING, hi, 0.72]] : [[e, lo, 0.72], [e + GOING - (i === n - 1 ? 0 : 0.05), lo, 1.15]], 9, STEP.map((v) => v * lit(i)), all, x - 1.5); // tread, darker in the corner
+      across(M, dark && !i ? S.steel : S.stone, at, e, a, b, lo, hi - 0.035, -k, 9, dark ? (i ? dark : YELLOW) : STEP, 0.6, 1, x - 1.5); // riser
+      deck(M, S.stone, at, a, b, 1, k > 0 ? [[e + 0.05, hi, 1.15], [e + GOING, hi, 0.72]] : [[e, lo, 0.72], [e + GOING - (i === n - 1 ? 0 : 0.05), lo, 1.15]], 9, (dark || STEP).map((v) => v * lit(i)), all, x - 1.5); // tread, darker in the corner
       deck(M, S.flat, at, a, b, 1, k > 0 ? [[e - 0.012, hi + 0.005], [e + 0.05, hi + 0.005]] : [[e - 0.05, hi + 0.005], [e + 0.012, hi + 0.005]], 1, c); across(M, S.flat, at, e - k * 0.012, a, b, hi - 0.035, hi + 0.005, -k, 1, c, 0.8, 0.9);
     }
   }
@@ -44,13 +44,20 @@ export function createFittings(S) {
   }
   /** A stair from the platform into the ceiling. x: its middle, w: width, sides: for each side of it [-1 or 1, true = an own tiled wall, false = the station's wall],
    *  n steps, P0 floor, TOP ceiling. The well goes on above the ceiling to a landing with light. */
-  function platformStair(M, at, own, { x, w, sides, n, P0, TOP }) {
+  function platformStair(M, at, own, { x, w, sides, n, P0, TOP, open = null, low = false }) {
     const line = (o) => P0 + RISE + (o - FIRST) * PITCH, end = FIRST + (n - 1) * GOING, high = P0 + n * RISE, up = 0.95, meet = FIRST + (TOP - P0 - RISE - up) / PITCH, a = x - w / 2, b = x + w / 2, { from, top, land } = well(P0, TOP, n), was = [M.rows, M.st];
     const deep = () => { M.rows = [x, x, 999, 999]; M.st = 64.48; }, flat = () => { [M.rows, M.st] = was; };
-    const half = Math.ceil((from - FIRST) / GOING); steps(M, at, a, b, n, P0, 1, own, 0, half); deep(); steps(M, at, a, b, n, P0, 1, own, half); flat();
+    const half = Math.ceil((from - FIRST) / GOING); steps(M, at, a, b, n, P0, 1, own, 0, half, open); deep(); steps(M, at, a, b, n, P0, 1, own, half, n, open); flat();
     for (const [d, wall] of sides) {
       const l = x + (d * w) / 2, L = l + d * 0.12;
-      if (wall) {
+      if (wall && open) { // a stair of steel: stringers, a railing of pickets, two posts that carry the sign, tiles only under it
+        const T_ = L - d * 0.03, o_ = (h) => FIRST + (h - P0 - RISE) / PITCH, hi = (o) => line(o) + 0.05, lo = (o) => Math.max(P0, line(o) - 0.27), C = o_(TOP - 0.05), E = o_(TOP + 0.27), G = o_(P0 + 0.27), U = o_(P0 + 0.42), st = S.steel;
+        face(M, st, at, T_, d, [[FIRST - 0.03, P0, hi(FIRST)], [G, P0, hi(G)], [C, lo(C), TOP], [E, TOP, TOP]], 1, BLACK, own); deck(M, st, at, Math.min(l, T_), Math.max(l, T_), 1, [[FIRST - 0.03, hi(FIRST)], [C, TOP]], 1, BLACK, own); deck(M, st, at, Math.min(l, T_), Math.max(l, T_), -1, [[G, P0], [E, TOP]], 1, BLACK, own); face(M, st, at, l, -d, [[FIRST - 0.03, P0, hi(FIRST)], [from, line(from) - RISE, hi(from)]], 1, BLACK, own); if (own(FIRST - 0.03)) across(M, st, at, FIRST - 0.03, Math.min(l, T_), Math.max(l, T_), P0, hi(FIRST), -1, 1, BLACK);
+        face(M, S.white, at, l + d * 0.06, d, [[U, P0 + 0.14, P0 + 0.15], [E, P0 + 0.14, TOP], [6.9, P0 + 0.14, TOP]], WHITE, [1, 1, 1], own); face(M, S.gloss, at, l + d * 0.075, d, [[U - 0.2, P0, P0 + 0.15, 0.6, 1], [6.912, P0, P0 + 0.15, 0.6, 1]], 1, BASE, own);
+        const m = l + d * 0.045, bar = (o, h0, h1, t) => { if (own(o)) { const [f, s] = at(o); M.box(st, f, m, s, h0, h1, t, t, BLACK, 1, false); } }, K = o_(TOP - 1.0), step = low ? 0.3 : 0.13; bar(FIRST - 0.07, P0, TOP, 0.075); for (let o = FIRST + step; o < C - 0.02; o += step) bar(o, hi(o) - 0.02, Math.min(TOP, line(o) + 1.0), 0.016); for (const o of [1.4, 2.8]) bar(o, hi(o) - 0.02, line(o) + 1.0, 0.045);
+        rail(M, st, at, m, [[FIRST - 0.07, line(FIRST) + 1.0], [K, TOP]], 0.024, BLACK, own); rail(M, st, at, m, [[FIRST - 0.07, line(FIRST) + 0.14], [C - 0.12, TOP]], 0.013, BLACK, own, low ? 4 : 6); rail(M, S.gloss, at, l - d * 0.045, [[FIRST - 0.32, P0 + RISE + 0.78], [FIRST, line(FIRST) + 0.78], [end, high + 0.78]], 0.02, RAIL, own, low ? 4 : 6);
+        deep(); face(M, st, at, l, -d, [[from, line(from) - RISE, hi(from)], [C, line(C) - RISE, TOP]], 1, BLACK, own); face(M, S.white, at, l, -d, [[C, line(C) - RISE, TOP + 0.001, 0.7, 1], [end, line(end) - RISE, TOP + 0.05, 0.7, 1]], WHITE, [1, 1, 1], own);
+      } else if (wall) {
         const Q = [[-0.3, P0 + RISE + up], [FIRST, P0 + RISE + up], [meet, TOP]];
         face(M, S.white, at, L, d, [[-0.3, P0 + 0.14, Q[0][1], 0.72, 1], [FIRST, P0 + 0.14, Q[1][1], 0.72, 1], [meet, P0 + 0.14, TOP, 0.72, 1], [6.9, P0 + 0.14, TOP, 0.72, 1]], WHITE, [1, 1, 1], own); face(M, S.gloss, at, L + d * 0.012, d, [[-0.312, P0, P0 + 0.15, 0.6, 1], [6.912, P0, P0 + 0.15, 0.6, 1]], 1, BASE, own); // outside, with a stone base
         face(M, S.white, at, l, -d, [[-0.3, P0, Q[0][1]], [FIRST, P0, Q[1][1], 0.7, 1]], WHITE, [1, 1, 1], own); face(M, S.white, at, l, -d, [[FIRST, P0, line(FIRST) + up, 0.7, 1], [from, line(from) - RISE, line(from) + up, 0.7, 1]], WHITE, [1, 1, 1], own); // inside
@@ -60,7 +67,7 @@ export function createFittings(S) {
         deep(); face(M, S.white, at, l, -d, [[from, line(from) - RISE, line(from) + up, 0.7, 1], [meet, line(meet) - RISE, TOP + 0.001, 0.7, 1]], WHITE, [1, 1, 1], own); face(M, S.white, at, l, -d, [[meet, line(meet) - RISE, TOP, 0.7, 1], [end, line(end) - RISE, TOP + 0.05, 0.7, 1]], WHITE, [1, 1, 1], own);
       } else deep();
       face(M, S.white, at, l, -d, [[from, TOP - 0.13, top(from)], [land, TOP - 0.13, top(land)], [land + 2.3, TOP, top(land)]], WHITE, [1, 1, 1], own); flat();
-      handrail(M, at, l, -d, [[-0.28, P0 + 0.02], [FIRST, P0 + 0.09], [end, high]], own);
+      if (!(wall && open)) handrail(M, at, l, -d, [[-0.28, P0 + 0.02], [FIRST, P0 + 0.09], [end, high]], own);
     }
     deep(); // the well: edge of the opening, sloping ceiling with a light, landing
     if (own(from)) { const [f, s] = at(from - 0.07); M.box(S.flat, f, x, s, TOP - 0.2, top(from) + 0.02, w, 0.14, rgb('#cfc9ba'), 1, false); }
