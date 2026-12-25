@@ -130,7 +130,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
   /** Friends, couples, colleagues: whoever comes along walks beside or just behind the first. */
   function mate(w, i) {
     const m = fresh(w.x, w.y), s = i > 1 ? -w.side2 : (w.side2 = rnd() < 0.5 ? 1 : -1), c = cos(w.dir), n = sin(w.dir), x = w.x - n * s * 0.64, y = w.y + c * s * 0.64; if (ground.kerb(x, y) < 0.4 || ground.blocked(x, y)) return; w.top = m.top = min(w.top, 1.18); m.dry = m.style === 'text' ? 'walk' : m.style; if (w.dry === 'text') { w.dry = 'stroll'; outfit(w, true); } w.pal ||= m; if (s < 0 && w.style === 'umbrella' && m.luck > 0.3) m.luck = 0.9; /* two under one umbrella */ outfit(m, true);
-    m.x = x; m.y = y; m.z = w.z; m.v = m.speed = 1.1; m.vo = m.vx = m.vy = m.age = m.stuck = m.push = m.tries = m.hit = m.over = m.mad = m.due = m.d = 0; m.gone = w.gone; m.lead = w; m.slot = s * (0.58 + rnd() * 0.12); m.back = i > 1 ? 0.55 : rnd() * 0.2; m.halt = m.cross = m.leave = false; m.k = w.k; m.with = null; m.corner = null; m.heading = m.dir = w.dir; m.lat = w.lat; m.leg = w.leg; list.push(m);
+    m.x = x; m.y = y; m.z = w.z; m.v = m.speed = 1.1; m.vo = m.vx = m.vy = m.age = m.stuck = m.push = m.tries = m.hit = m.over = m.mad = m.due = m.d = 0; m.gone = w.gone || (seen(x, y) ? 1 : 0) /* the first one stands behind a corner, the other already looks round it */; m.lead = w; m.slot = s * (0.58 + rnd() * 0.12); m.back = i > 1 ? 0.55 : rnd() * 0.2; m.halt = m.cross = m.leave = false; m.k = w.k; m.with = null; m.corner = null; m.heading = m.dir = w.dir; m.lat = w.lat; m.leg = w.leg; list.push(m);
   }
 
   // ---------------------------------------------------------------- who is near whom: everybody once per frame into cells of 3.4 m
