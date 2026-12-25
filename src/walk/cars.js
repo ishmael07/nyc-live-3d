@@ -2,6 +2,7 @@
 // plates and glass are drawn from the place on the body, so they stay sharp at any distance. Through the glass you see the seats and out the other side.
 import * as THREE from 'three';
 import { Kit, GLOW } from './kit.js';
+import { rowOf } from './cars/kinds.js';
 import { shade } from './shade.js';
 import { PAINTER } from './car-paint.js';
 import { decals, grime } from './car-decals.js';
@@ -144,6 +145,11 @@ const T = (name, body, len, w, o) => ({ name, body, len, w, ...o });
 /** Kinds of vehicles in the traffic. Numbers 0-10 are used by name elsewhere: add new ones at the end. */
 export const TYPES = [T('sedan', 0, 4.88, 1.84), T('suv', 1, 4.63, 1.87), T('cab', 1, 4.63, 1.87, { taxi: 1 }), T('cab2', 0, 4.88, 1.84, { taxi: 1 }), T('van', 2, 5.94, 2.04), T('truck', 3, 7, 2.38), T('big', 4, 4.95, 1.93), T('cab3', 6, 5.18, 1.97, { taxi: 1 }), T('police', 4, 4.95, 1.93, { police: 1 }), T('pickup', 5, 5.89, 2.02), T('mini', 6, 5.18, 1.97), T('hatch', 7, 4.08, 1.77), T('wagon', 8, 4.86, 1.87), T('boxer', 9, 4.44, 1.93), T('old', 10, 5.3, 1.95)];
 export const WHEEL = TYPES.map((t) => SPEC[BODIES[t.body].spec].r);
+const sized = new Map();
+/** Size of car number `no` of kind t: { len, w, h, r (radius of a wheel) }: that of its model (cars/kinds.js) or of the computed body. */
+export function dims(t, no = 0) {
+  const k = t * 256 + (no & 255); let q = sized.get(k); if (q) return q; const M = rowOf(t, no), T = TYPES[t]; q = M ? { len: M.size[0], w: M.size[1], h: M.size[2], r: M.r } : { len: T.len, w: T.w, h: BODIES[T.body].size[2], r: WHEEL[t] ?? 0.34 }; sized.set(k, q); return q;
+}
 // what New York drives: grey 30, black 25, white 20, blue 12, red 5 in a hundred, a few others
 const GREY = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074], TINT = [...GREY, ...GREY, 0x0b0c0d, 0x0b0c0d, 0x0b0c0d, 0x101113, 0x15161a, 0x15161a, 0x0b0c0d, 0x101113, 0x0b0c0d, 0x15161a, 0xd4d6d6, 0xe3e4e3, 0xecece9, 0xe3e4e3, 0xecece9, 0xd4d6d6, 0xe3e4e3, 0xecece9, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x16294a, 0x55141a, 0x7c1a1c, 0x2c3b34, 0x6a5e4f, 0x3d4a4c];
 export const PAINTS = TINT.map((c) => new THREE.Color(c)), WHITE = new THREE.Color(0xecece9), BLACK = new THREE.Color(0x0b0c0d), YELLOW = new THREE.Color(0xf5ad05), GREENCAB = new THREE.Color(0x7fb539);
