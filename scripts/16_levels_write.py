@@ -53,10 +53,11 @@ from scipy.sparse import vstack, diags
 M = vstack([rows([(1., B1), (-1., A1)], len(A1)), rows([(1., gi), (gt - 1, gp), (-gt, gq)], len(gi)), rows(list(zip(pc, pi)), len(P3)), rows([(cs * (1 - ct), ci[0]), (cs * ct, ci[1])], len(ct))]).tocsr(); n1, n2 = len(A1), len(A1) + len(gi)
 lo = np.r_[-.08 * LEN, np.full(len(gi), -.08), np.full(len(P3) + len(ct), 5.2)]; hi = np.r_[.08 * LEN, np.full(len(gi), .08), np.full(len(P3) + len(ct), 1e9)]
 Mf = M @ diags(free); wm = np.maximum(np.asarray(Mf.multiply(Mf).sum(1)).ravel(), .3); T = diags(1 / wm) @ Mf; T = T.T.tocsr(); H = (abs(M).T > 1e-9).astype(float).tocsr()
-for it in range(20000):
+if '--same' in sys.argv: z = np.load('.cache/levels/z.npy') # the heights of the last run: only what is built of them changes
+for it in range(2 if '--same' in sys.argv else 20000):
     z[bi] = np.clip(z[bi], bh - .15, bh + .15); d = M @ z; v = np.clip(d, lo, hi) - d; z += 1.4 * (T @ v) / np.maximum(H @ (v != 0), 1)
     if np.abs(v[:n1]).max() < .015 and np.abs(v[n1:n2]).max() < .1: break
-gore = np.abs(v[n1:n2]).max(); over = v[:n1]
+gore = np.abs(v[n1:n2]).max(); over = v[:n1]; np.save('.cache/levels/z.npy', z)
 low = 5.2 - sum(c * z[i] for c, i in zip(pc, pi)); print('crossings below 4.6 m', int((low > .6).sum()), 'streets', int((cs * ((1 - ct) * z[ci[0]] + ct * z[ci[1]]) < 4.6).sum()))
 print('slopes', it, 'floors apart', round(float(gore), 2), int((np.abs(z[gi] - (1 - gt) * z[gp] - gt * z[gq]) > .4).sum()), 'left', round(float(np.abs(over).max()), 2), 'moved', int((np.abs(z - z0) > .3).sum()), 'by at most', round(float(np.abs(z - z0).max()), 1))
 GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST = range(7)
@@ -111,6 +112,10 @@ for d, m, n in P2:
     for o, e in ((a, i), (b, k)):
         t = np.clip(1 - (o.s if e == 0 else o.s[-1] - o.s) / min(60, o.s[-1]), 0, 1); t = t * t * (3 - 2 * t); dx, dy, dz = c[0] - o.x[e], c[1] - o.y[e], c[2] - o.z[e]; o.x = o.x + dx * t; o.y = o.y + dy * t; o.z = o.z + dz * t; o.s = np.r_[0, np.cumsum(np.hypot(np.diff(o.x), np.diff(o.y)))]
 print('ends of tubes joined', len(done) // 2)
+for o in L:  # a short piece between two lines that have gone into their neighbours goes with them
+    if o.ghost or o.e['s'] != 't' or o.tag not in (1, 2, 3, 4) or getattr(o, 'both', 0) or o.s[-1] > 60: continue
+    near = [[q for q in L if q is not o and q.tag == o.tag and q.e['s'] == 't' and n in q.nodes] for n in o.nodes]
+    if all(near) and all(q.ghost for N2 in near for q in N2): o.ghost = True
 print('tubes of two lines', twins, 'ghosts', sum(o.ghost for o in L)); G = [geo(o) for o in L]
 # pieces: a new corner wherever something changes
 def between(o, s): return np.interp(s, o.s, o.x), np.interp(s, o.s, o.y), np.interp(s, o.s, o.z)
