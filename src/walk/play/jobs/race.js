@@ -1,7 +1,7 @@
 // Races: over real streets, against others, the clock, or a real train.
 import { gates, track, dist, clamp } from './ground.js';
 import { usd } from './work.js';
-import { TYPE, alive } from './rides.js';
+import { spawnCar, alive } from './rides.js';
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor((t * 10) % 10)}`;
 /** title, by, course as [lng, lat] corners, medals: seconds for gold, silver, bronze per 100 m; rivals: names. */
 const RACES = [
@@ -19,7 +19,7 @@ async function course(J, C, by) {
 /** Others who race: real cars that drive.bot steers; where they are is measured along the course. */
 function others(J, names, pts, v) {
   const T = track(pts), L = []; J.after.push(() => { for (const o of L) { o.bot?.stop?.(); if (o.car) o.car.owned = o.car.kept = false; } });
-  return { L, place() { const a = T.at(6, {}); names.forEach((name, i) => { const side = (i % 2 ? 1 : -1) * 1.7, back = 5 + i * 5, c = J.can('bot') ? J.play.drive.spawn(TYPE[['hatch', 'old', 'sedan'][i % 3]], a.x - Math.cos(a.h) * back - Math.sin(a.h) * side, a.y - Math.sin(a.h) * back + Math.cos(a.h) * side, a.h, { col: [0xb3202a, 0x1f4d8f, 0xd9d2c0][i % 3] }) : null; L.push({ name, car: c, s: -back, v: v * (0.93 + 0.05 * i), done: 0 }); }); },
+  return { L, place() { const a = T.at(6, {}); names.forEach((name, i) => { const side = (i % 2 ? 1 : -1) * 1.7, back = 5 + i * 5, c = J.can('bot') ? spawnCar(J.play, ['hatch', 'old', 'sedan'][i % 3], a.x - Math.cos(a.h) * back - Math.sin(a.h) * side, a.y - Math.sin(a.h) * back + Math.cos(a.h) * side, a.h, { col: [0xb3202a, 0x1f4d8f, 0xd9d2c0][i % 3] }) : null; L.push({ name, car: c, s: -back, v: v * (0.93 + 0.05 * i), done: 0 }); }); },
     go() { for (const o of L) if (o.car) o.bot = J.play.drive.bot(o.car, { path: { pts }, v: o.v * 1.12, calm: false, done(ok) { if (ok === false) o.stuck = true; else o.done ||= J.data.time; } }); }, // who is stuck or out of sight goes on by the clock
     run(dt, share) { for (const o of L) { if (o.done) continue; if (alive(o.car) && !o.stuck) { const g = nearest(T, o.car, o.s); o.s = Math.max(o.s, g); } else o.s += o.v * clamp(1 + (share * T.len - o.s) / 900, 0.86, 1.12) * dt; if (o.s >= T.len - 6) o.done = J.data.time; } }, ahead: (s) => L.filter((o) => o.done || o.s > s).length };
 }

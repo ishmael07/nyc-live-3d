@@ -2,7 +2,7 @@
 // The car runs along a line laid through lanes and junctions and only moves sideways on it, so it can never end up in a wall, however wild the chase.
 import { light, phase } from '../../signals.js';
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export function createRoads({ streets, traffic, rnd = Math.random, now = () => Date.now() / 1000 }) {
+export function createRoads({ streets, traffic, rnd = Math.random, now = () => Date.now() / 1000, seen = null }) {
   const R = traffic.roads, index = new WeakMap(), P = [0, 0, 0]; let tiles = '', bots = [], asked = 0;
   const usable = (e) => e.rank <= 4 && e.lanes.length > 0 && e.len >= 3;
   /** What a tile's graph offers besides what the traffic needs: which streets touch a corner, and the box around each street. */
@@ -84,7 +84,7 @@ export function createRoads({ streets, traffic, rnd = Math.random, now = () => D
     const i = spot(W, b.s), near2 = i + 16; let top = Math.min(p.v || 15, W.V[i]), v0 = 99; if (T) { along(W, T.x, T.y, i - 12, W.n - 1, Q); b.sT = Q[0]; b.lT = Q[1]; }
     // who is in the way, and on which side there is room
     b.look -= dt; if (b.look <= 0) { b.look = 0.18; b.list = around(c, p.ram ? T : null).slice(); }
-    if (b.v > 6) b.jam = Math.max(0, (b.jam || 0) - dt * 0.5); if ((p.siren ? b.idle > 5 / (1 + 0.8 * (b.jam || 0)) : b.idle > 9 && !W.K[i]?.g.nodes[W.K[i].d > 0 ? W.K[i].e.b : W.K[i].e.a]?.signal || b.idle > 40) && (!T || b.sT - b.s > 14)) { b.push = 1.8; b.idle = 1.5; b.jam = Math.min(3, (b.jam || 0) + 1); } else if (b.push > 0) b.push -= dt; const squeeze = p.siren && b.idle > 1.4 ? 0.25 : 0; // hopelessly wedged in: it gets through somehow
+    b.wedged = b.v > 3.5 ? 0 : (b.wedged || 0) + dt; if (b.v > 6) b.jam = Math.max(0, (b.jam || 0) - dt * 0.5); if ((p.siren ? b.idle > 5 / (1 + 0.8 * (b.jam || 0)) : b.idle > 9 && !W.K[i]?.g.nodes[W.K[i].d > 0 ? W.K[i].e.b : W.K[i].e.a]?.signal || b.idle > 40) && (!seen || (b.wedged || 0) > 22 || !seen(c.x, c.y)) && (!T || b.sT - b.s > 14)) { b.push = 1.8; b.idle = 1.5; b.jam = Math.min(3, (b.jam || 0) + 1); } else if (b.push > 0) b.push -= dt; const squeeze = p.siren && b.idle > 1.4 ? 0.25 : 0; // hopelessly wedged in: it gets through somehow
     const half = c.len / 2, wide = c.w / 2, lim = { gap: 1e9, v: 0 }, free = (o, keep) => { let gap = 60, lead = 0; for (const q of b.list) { if (q._f === undefined) continue; const f = q._f - b.s - q._e - half; if (q._f < b.s - 1 || Math.abs(q._l - o) > wide + q._w + (keep ? 0.12 : 0.32) - squeeze) continue; if (b.push > 0 && (q._v || 0) < 0.4 && q !== traffic.mine && q !== T) continue; const g = q._v < -1 ? f * 0.5 : f; if (g < gap) { gap = g; lead = q._v; } } lim.gap = gap; lim.v = lead; return gap; };
     for (const q of b.list) { along(W, q.x, q.y, i - 2, near2, Q); if (Q.d > 14) { q._f = undefined; continue; } const a = q.h - W.H[Math.min(W.n - 1, spot(W, Q[0]))], C = Math.abs(Math.cos(a)), S = Math.abs(Math.sin(a)); q._f = Q[0]; q._l = Q[1]; q._e = (C * q.len) / 2 + (S * q.w) / 2; q._w = (S * q.len) / 2 + (C * q.w) / 2; q._v = (q.v || 0) * Math.cos(a); }
     const lo = W.A[Math.min(W.n - 1, i + 2)], hi = W.B[Math.min(W.n - 1, i + 2)]; if (b.push > 0) v0 = 2.4; if ((b.pick = (b.pick || 0) - dt) <= 0 && !p.calm) {

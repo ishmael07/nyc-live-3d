@@ -28,3 +28,5 @@
 @media (max-height:480px){.wk-hud.touch .pl-say{bottom:calc(74px + var(--safe-b));max-width:48vw}.wk-hud.touch .pl-feed{top:calc(160px + var(--safe-t))}.pl-ask{bottom:calc(14px + var(--safe-b));max-height:calc(100vh - 24px)}.pl-shop{top:10px;max-height:calc(100% - 20px)}.pl-card{top:22%}}
 @media (min-width:620px){.pl-ask div:has(button:nth-child(4)){grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){.pl-note,.pl-ask,.pl-shop{animation:none}.pl-card{transition:none}}
+/* driving with thumbs: gas and brake side by side without touching, the question above the speed, the money below the clock */
+.wk-hud.touch .pl-pads button.big{width:66px;border-radius:22px}.pl-pad .wk-hud.touch .wk-act{bottom:calc(92px + var(--safe-b))}@media (max-width:760px){.pl-pad .wk-hud.touch .pl-gauge{left:auto;right:max(20px,env(safe-area-inset-right));transform:none;text-align:right;bottom:calc(196px + var(--safe-b))}.pl-pad .wk-hud.touch .wk-act{bottom:calc(262px + var(--safe-b))}}@media (min-width:761px){.wk-hud.touch .pl-top{top:calc(140px + var(--safe-t))}}
