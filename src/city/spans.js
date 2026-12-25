@@ -78,6 +78,14 @@ export const LIFT = { on: false, at(p) {
 } };
 /** How high the roadway of a great bridge hangs over a place (up to `m` metres beside it as well), 0 where none does. */
 export const overhead = (x, y, m = 0) => { for (const b of BRIDGES) { along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < b.half + m) return b.deck(q[0]); } return 0; };
+/** The laser that measured the roofs of the city saw the great bridges as well: a house below one carries pieces of the bridge in its record, as storeys. Takes off all that reaches higher than 3 m below the roadway.
+ *  b: a record of walk/city/solids.js, changed in place; dx, dy: what leads from its own metres to those of the city. True if something was cut. */
+export function lowered(b, dx, dy) {
+  const S = b.solid, r = b.rings[0]; if (!r) return false; const c = Math.cos(S?.ang || 0), s = Math.sin(S?.ang || 0), X = r[0] + dx, Y = r[1] + dy, over = (x, y) => overhead(X + x * c - y * s, Y + x * s + y * c), mid = (p) => { let x = 0, y = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; } return [(x * 2) / p.length, (y * 2) / p.length]; };
+  let cut = false, z = b.H; const [mx, my] = mid(r), h = overhead(mx + dx, my + dy); if (h && z > h - 3) { z = b.H = max(3, h - 3); cut = true; } if (!S) return cut;
+  for (let k = 0; k < S.tiers.length; k++) { const T = S.tiers[k], high = (p) => { const o = over(...p); return o > 0 && z + T.dz > o - 3; }; if (T.polys.some((q) => { const p = q[0].pts; if (high(mid(p))) return true; for (let i = 0; i < p.length; i += 2) if (high([p[i], p[i + 1]])) return true; return false; })) { S.tiers = S.tiers.slice(0, k); cut = true; break; } z += T.dz; }
+  const free = (x, y, top) => { const o = over(x, y); return !o || top <= o - 3; }, wings = S.wings.filter((w) => free((w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2, w.eave)), objects = S.objects.filter((o) => o.z0 <= z + 0.5 && free(o.x, o.y, o.top)); if (wings.length < S.wings.length || objects.length < S.objects.length) { cut = true; S.wings = wings; S.objects = objects; } return cut;
+}
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */
 export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro|George Washington|Verrazz?ano-Narrows|Bronx-Whitestone|Throgs Neck|Robert F\. Kennedy|Triborough|Kosciuszko) Bridge/;
 /** Does this piece of a street run high up? Then nobody drives or walks there at the height of the street: the great bridges, and the viaduct that takes Park Avenue from 40th Street round Grand Central. x0, y0: where its points count from. */
