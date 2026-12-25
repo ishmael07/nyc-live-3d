@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Mesh3, mat, tex, surfaces, uni, slotOf, THING } from './under.js'; import { hang, nearRows, front as headlamps, DECK as P0 } from './tubes.js';
 import { drawWall, columnColor, TILES, KW, KH } from './walls.js'; import { createFittings, GOING, RISE, PITCH, FIRST, WHITE as WT, SLAB } from './fittings.js';
-import { createStretch, colsOf, standing, overhead, STEP as SPAN } from './stretch.js'; import { createPosters } from './posters.js'; import { lamp, column } from './parts.js';
+import { createStretch, colsOf, standing, overhead, STEP as SPAN } from './stretch.js'; import { createPosters } from './posters.js'; import * as EL from './elevated.js'; import { lamp, column } from './parts.js';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 /** How fine the painted things of the stations are; set before the first station is built. */
 export const detail = { low: false };
@@ -48,7 +48,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
     cache.set(id, o); if (cache.size > 8) { const [a, q] = cache.entries().next().value; cache.delete(a); for (const e of [q.wall, ...[q.sign, q.plate, q.ways.N, q.ways.S, ...q.plates, q.clocks.N.m, q.clocks.S.m].map((x) => x.m)]) drop(e); } return o;
   }
   // the same surfaces in daylight
-  const outdoor = new Map(), open = (m) => { if (!outdoor.has(m)) { const q = copy(m); q.uniforms.uOpen = { value: 1 }; outdoor.set(m, q); } return outdoor.get(m); }, D = (m) => (m.k === undefined ? open(m) : { m: open(m.m), k: m.k });
+  const outdoor = new Map(), open = (m) => { if (!outdoor.has(m)) { const q = copy(m); q.uniforms.uOut = { value: 1 }; q.defines = { ...m.defines, OPEN: 1 }; q.fragmentShader = m.fragmentShader.replace('/*OPEN*/', '/*WALK*/'); outdoor.set(m, q); } return outdoor.get(m); }, D = (m) => (m.k === undefined ? open(m) : { m: open(m.m), k: m.k });
   const drop = (e) => { for (const x of [e, outdoor.get(e)]) if (x) { x.uniforms.map.value?.dispose(); x.uniforms.uKind.value?.dispose(); x.dispose(); } outdoor.delete(e); };
   // the older lines have amber dots, the others a screen
   let small = null; const dots = (g, words) => { // words: [text, x, y, align, colour] on a board of 192 x 48 lamps
@@ -73,38 +73,6 @@ export function createStations(net, looks, plats, routes, arrivals) {
   let make = null; const build = (path, dir, F, at) => (make ||= createStretch({ net, S, fit, look, rider, seed, posters: P_() }))(new Mesh3(F), path, dir, F, at);
   const TUBE = { m: S.things, k: THING.light(12) }, LAMPS = lamp(false); // what shines like a tube
   // Stations in the open: platforms on steel, windscreens, a canopy over the middle, the same signs and furniture.
-  function buildOpen(path, dir, F, at) {
-    const M = new Mesh3(F), used = new Set(), s0 = F[0].s, s1 = F[F.length - 1].s, near = (s) => ({ ...F[Math.max(0, Math.min(F.length - 1, Math.round((s - s0) / (F[1].s - F[0].s))))], ...at(s) }), O = {}; for (const k in S) O[k] = D(S[k]);
-    path.at.forEach((c, i) => {
-      const f0 = F.find((f) => f.st === i); if (!f0) return; const id = path.ids[i], T = look(id), p0 = plats[id] || {}; used.add(id); M.base = c; const steel = rgb(p0.c && p0.c !== '#d3c4a0' ? p0.c : '#3f6b57'), panel = rgb('#cfc5a8'), roofC = rgb('#8d8f88'), LEN = 54, roofed = (s) => Math.abs(s - c) < LEN;
-      const set = (f) => { M.rows = []; for (const p of f.pl) M.rows.push(p.w > 0 ? p.a + 1.9 : p.w < 0 ? p.b - 1.9 : (p.a + p.b) / 2); while (M.rows.length < 4) M.rows.push(999); M.st = (roofed(f.s) ? 0.48 : 0.02) + 42; };
-      hang(F.filter((f) => f.st === i && roofed(f.s)), (f) => { set(f); return M.rows; }, 3.95);
-      for (let k = 0; k + 1 < F.length; k++) {
-        const f = F[k], n = F[k + 1]; if (f.st !== i) continue; const g = n.st === i && n.pl.length === f.pl.length ? n : { ...n, pl: f.pl }; set(f); const sh = roofed(f.s) && roofed(n.s);
-        const R = (m, a0, h0, a1, h1, b0, b1, us, v0, v1, col) => { const L = Math.hypot(a1 - a0, h1 - h0) || 1; M.quad(m, [[f, a0, h0, f.s / us, v0], [g, b0, h0, g.s / us, v0], [g, b1, h1, g.s / us, v1], [f, a1, h1, f.s / us, v1]], [-(h1 - h0) / L, 0, (a1 - a0) / L], col); };
-        f.pl.forEach((p, j) => { const q = g.pl[j]; R(O.floor, p.a, P0, p.b, P0, q.a, q.b, SLAB, 0, (p.b - p.a) / SLAB); R(O.flat, p.a, P0 - 0.25, p.b, P0 - 0.25, q.a, q.b, 1, 0, 1, black);
-          for (const [a, b, d] of [[p.a, q.a, 1], [p.b, q.b, -1]]) { if (p.w && p.w !== d) { // windscreen
-              for (const [h0, h1, m, col] of [[P0 - 0.25, P0 + 0.1, O.flat, steel], [P0 + 0.1, P0 + 1.25, O.flat, panel], [P0 + 1.25, P0 + 1.33, O.flat, steel], [P0 + 1.33, P0 + 2.35, O.gloss, rgb('#dfe3dc')], [P0 + 2.35, P0 + 2.45, O.flat, steel]]) if (m !== O.gloss || !(((Math.floor((f.s - c) / 5) % 3) + 3) % 3)) R(m, a, h0, a, h1, b, b, 1, 0, 1, col); // most of the upper part is open: one looks out over the street
-              continue; }
-            M.quad(O.edge, [[f, a, P0 + 0.012, (f.s - c) / 2.438, 0], [g, b, P0 + 0.012, (g.s - c) / 2.438, 0], [g, b + d * 0.61, P0 + 0.012, (g.s - c) / 2.438, 1], [f, a + d * 0.61, P0 + 0.012, (f.s - c) / 2.438, 1]], [0, 0, 1]); R(O.flat, a, P0 - 0.25, a, P0 + 0.012, b, b, 1, 0, 1, rgb('#b8952a')); }
-          if (sh) { const lo = p.w < 0 ? p.a - 0.1 : p.a + 0.35, hi = p.w > 0 ? p.b + 0.1 : p.b - 0.35, m = p.w > 0 ? p.b - 1.4 : p.w < 0 ? p.a + 1.4 : (p.a + p.b) / 2, da = q.a - p.a; for (const [x, y, hx, hy] of [[lo, m, 4.15, 4.5], [m, hi, 4.5, 4.28]]) { R(O.flat, x, hx, y, hy, x + da, y + da, 1, 0, 1, rgb('#b9b7a6')); const st = M.st; M.st = 42.02; R(O.flat, x, hx + 0.08, y, hy + 0.08, x + da, y + da, 1, 0, 1, roofC); M.st = st; } for (const [x, h] of [[lo, 4.15], [hi, 4.28]]) R(O.flat, x, h - 0.16, x, h + 0.09, x + da, x + da, 1, 0, 1, steel); } });
-      }
-      const ok = (o) => { const s = c + o; if (s < s0 || s >= s1) return null; const f = near(s); return f.st === i ? f : null; }, row = (step, h, fn) => { for (let k = Math.ceil(-h / step); k * step < h; k++) { const f = ok(k * step); if (f) { set(f); fn(f, k * step, k); } } }, mid = (p) => (p.a + p.b) / 2, wallX = (p, d) => (p.w > 0 ? p.b - d : p.w < 0 ? p.a + d : mid(p));
-      const post = (f, l, h0, h1, w) => { const t = 0.02; M.box(O.steel, f, l - w / 2, 0, h0, h1, t, w, steel, 1.2, false); M.box(O.steel, f, l + w / 2, 0, h0, h1, t, w, steel, 1.2, false); M.box(O.steel, f, l, 0, h0, h1, w, t, steel, 1.2, false); };
-      row(2.5, 82, (f, o, k) => { for (const p of f.pl) if (p.w) M.box(O.flat, f, p.w > 0 ? p.b - 0.03 : p.a + 0.03, 0, P0, P0 + 2.45, 0.07, 0.07, steel, 1, false); });
-      row(1.25, LEN, (f) => { for (const p of f.pl) { const a = p.w < 0 ? p.a : p.a + 0.4, b = p.w > 0 ? p.b : p.b - 0.4; M.box(O.flat, f, (a + b) / 2, 0, 4.06, 4.16, b - a, 0.06, steel, 1, false); } });
-      row(5, LEN, (f, o, k) => { for (const p of f.pl) { const x = p.w ? wallX(p, 1.5) : mid(p); post(f, x, P0, 4.3, 0.2); for (const d of [-1, 1]) fit.brace(M, O.flat, f, x + d * 0.06, 3.52, x + d * 0.95, 4.12, 0.1, 0.05, steel); if (!(k & 1)) for (const d of [-1, 1]) fit.plate(M, D(T.plate), O.hang, f, x + d * 0.13, 0, 2.94, 3.46, 1.0, false); } });
-      row(5, 82, (f, o, k) => { if (Math.abs(o) < LEN || k % 3) return; for (const p of f.pl) { const x = wallX(p, 0.2); M.box(O.flat, f, x, 0, P0, 5, 0.1, 0.1, steel); M.box(O.flat, f, x - (p.w || 1) * 0.5, 0, 4.9, 5, 1.1, 0.1, steel); fit.plate(M, D(T.plate), O.hang, f, x - (p.w || 1) * 0.13, 0, 3.1, 3.62, 1.0, false); } });
-      row(3.048, LEN, (f) => { for (const x of M.rows) if (x < 900) { M.box(O.flat, f, x, 0, 3.98, 4.05, 0.2, 2.4, rgb('#b9bcbc')); M.box(uni.uLamp.value > 0.3 ? TUBE : O.flat, f, x, 0, 3.94, 3.98, 0.13, 2.3, [1, 0.97, 0.9]); } });
-      for (const o of [-35, 0, 35]) { const f = ok(o); if (!f) continue; set(f); for (const p of f.pl) { fit.plate(M, D(T.sign), O.hang, f, mid(p), 0, 3.4, 3.98, Math.min(3.6, p.b - p.a - 1.2), true, 0.05); for (const e of [-1.1, 1.1]) M.box(O.hang, f, mid(p) + e, 0, 3.98, 4.1, 0.03, 0.03, black); } }
-      for (const o of [-9, 9, 46]) { const f = ok(o); if (!f) continue; set(f); f.pl.forEach((p) => { const d = p.w < 0 ? (dir === 'N' ? 'S' : 'N') : dir, x = mid(p); M.board(T.clocks[d].m, f, x, 0, 3.4, 3.82, 1.68, true, 0.1); for (const h of [3.36, 3.82]) M.box(O.hang, f, x, 0, h, h + 0.04, 1.76, 0.14, black); M.box(O.hang, f, x, 0, 3.86, 4.1, 0.05, 0.05, black); }); }
-      for (const o of [-20, 20]) { const f = ok(o); if (!f) continue; set(f); for (const p of f.pl) { const w = Math.min(1.9, p.b - p.a - 2.3); if (w < 0.9) continue; const x = p.w > 0 ? p.b - w / 2 - 0.06 : p.w < 0 ? p.a + w / 2 + 0.06 : mid(p), g = Math.sign(o); // the stairhouse, open towards the middle of the platform
-          M.box(O.flat, f, x, g * 1.5, P0, P0 + 1.1, w, 3, panel); M.box(O.gloss, f, x, g * 1.5, P0 + 1.1, P0 + 2.3, w - 0.06, 2.94, rgb('#cfd6cf')); M.box(O.flat, f, x, g * 1.5, P0 + 2.3, P0 + 2.42, w + 0.16, 3.16, steel); for (const a of [0, 1, 2, 3]) for (const e of [-1, 1]) M.box(O.flat, f, x + (e * w) / 2, g * a, P0, P0 + 2.35, 0.07, 0.07, steel, 1, false); M.box(O.flat, f, x, -g * 0.02, P0, P0 + 2.1, w - 0.24, 0.05, rgb('#17191b')); M.board(D(exit), f, x, -g * 0.1, P0 + 2.12, P0 + 2.48, 1.4, true); } }
-      for (const o of [-43, -8, 27, 62]) { const f = ok(o); if (f) { set(f); for (const p of f.pl) fit.bench(M, O, f, wallX(p, 0.3) + (p.w ? 0 : 0.6), p.w); } const b = ok(o + 3); if (b) { set(b); for (const p of b.pl) fit.can(M, O, b, wallX(p, 0.4)); } }
-      const R = seed(id + dir), n = Math.round(Math.min(26, 6 + Math.sqrt(net.stops[id].w || 300) * 0.4)); for (let k = 0; k < n; k++) { const o = (R() - 0.5) * 140, j = (R() * f0.pl.length) | 0, u = R(), f = ok(o), rr = seed(id + dir + k); if (!f || !f.pl[j] || Math.abs(Math.abs(o) - 34.3) < 3.5) continue; const p = f.pl[j], lo = p.w < 0 ? p.a + 0.6 : p.a + 0.95, hi = p.w > 0 ? p.b - 0.6 : p.b - 0.95; set(f); rider(M, f, lo + (hi - lo) * u, 0, rr, O.folk, p, id + dir + k); }
-    });
-    return { meshes: M, used };
-  }
   // The hall between the street and the trains: stairs up at one end, a booth, machines and turnstiles in the middle, stairs down to the
   // platforms at the other end and passages to other lines. l across, s along; everything the visitor bumps into is returned as boxes.
   function board(w, h, items, bg = '#0c0c0d') { // black enamel with bullets, words and an arrow
@@ -178,9 +146,8 @@ export function createStations(net, looks, plats, routes, arrivals) {
   }
   const s_name = (id) => net.stops[id].n.replace(/-/g, '–');
   /** Where the columns and the stairs of a platform are, for walking around them. */
-  const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; const at = (p, d) => (p.w > 0 ? p.b - d : p.w < 0 ? p.a + d : mid(p));
-    return open ? { step: 5, cols: (p) => [p.w ? (p.w > 0 ? p.b - 1.5 : p.a + 1.5) : mid(p)], len: 54, r: 0.12, stairs: false, standing: (p, fn) => { for (const o of [-43, -8, 27, 62]) fn(o, at(p, 0.42) + (p.w ? 0 : 0.6), 1.32, 0.27, 0.9); for (const o of [-40, -5, 30, 65]) fn(o, at(p, 0.38), 0.28, 0.28, 0.95); }, overhead: (p, fn) => { for (const o of [-35, 0, 35]) fn(o, 4, 3.4, 4); for (const o of [-9, 9, 46]) fn(o, 1.8, 3.36, 3.9); } }
-      : { step: SPAN, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.31 : 0.18, stairs: true, standing, overhead }; };
+  const buildOpen = EL.createElevated({ net, S, fit, look, rider, seed, plats, D, exit });
+  const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; return open ? { step: EL.COLS, cols: EL.colsOf, len: EL.LEN, r: 0.12, stairs: false, standing: EL.standing, overhead: EL.overhead } : { step: SPAN, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.31 : 0.18, stairs: true, standing, overhead }; };
   return { build, buildOpen, buildHall, layout, nearRows, /** the head lamps of a train that comes in, or null */ front: headlamps, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
     /** Show the simple figures or leave them out. */
     simple(on) { S.folk.m.visible = D(S.folk).m.visible = on; } };
