@@ -4,8 +4,9 @@ import { turn } from './graph.js';
 const U = SIZE / 4096, HASH = 80;
 // metres per second one gets on in town, lights and all
 const PACE = { motorway: 17, trunk: 14, primary: 10.5, secondary: 9.5, tertiary: 8.5, residential: 7, unclassified: 6.5, living_street: 3.5, service: 2.6, unknown: 2.2 }, BEST = 17;
-/** Where the walk mode has a roadway: no tunnels, no viaducts of the motorways, no yards behind gates. */
-export const drivable = (r) => r.c in PACE && r.s !== 't' && !(r.s === 'b' && (r.l || 1) > 0 && (r.c === 'motorway' || r.c === 'trunk')) && r.sub !== 'driveway' && r.sub !== 'parking_aisle';
+const FAST = (c) => c === 'motorway' || c === 'trunk';
+/** Where a car can go: everything but the yards behind gates. Highways on piers, the great bridges and the tunnels too (levels/net.js knows how high they run); not the passages under single houses. */
+export const drivable = (r) => r.c in PACE && (r.s !== 't' || FAST(r.c) || (r.l || 0) < 0 || /unnel|nderpass/.test(r.name || '')) && r.sub !== 'driveway' && r.sub !== 'parking_aisle';
 
 export class Roads {
   constructor() { this.x = []; this.y = []; this.head = []; this.to = []; this.nxt = []; this.len = []; this.pace = []; this.name = []; this.open = []; this.half = []; this.names = ['']; this.ids = new Map([['', 0]]); this.keys = new Map(); this.grid = new Map(); this.tiles = new Set(); this.ends = new Map(); }
