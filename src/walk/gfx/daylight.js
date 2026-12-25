@@ -4,7 +4,7 @@ vec3 blkAt(int i, vec2 q, vec2 j){ int B=textureSize(uBlk,0).y>>1, n=i==3?B>>1:B
 vec3 csmT(int i){ return i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,.5); }
 // sun: the first map that holds the point; the borders are dithered, so nobody sees where one map ends. Half a degree of sun (behind thin cloud, a glow of a few): the farther away the thing in between, the wider the taps lie. Something far off
 // (a roof) and something close by (a person, a car) keep an edge of their own each: the near one is asked for in its map, the far one in a coarser map, and only for what is higher than halfway
-float sunVis(vec3 w, vec3 n){
+float sunOut(vec3 w, vec3 n){
   if(uUnder>.5) return 0.; float r1=ignW(gl_FragCoord.xy), up=max(uSunV.z,.04), wide=(.00465+.04*uVeil*uVeil)/up, nl=dot(n,uSunV), lift=.6+min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.); int C=int(uCsmZ.z), G=C>3?2:1; vec2 j=vec2(r1,ignW(gl_FragCoord.yx+41.))-.5;
   for(int i=0;i<C;i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(w+n*c.w*.6+uSunV*c.w*lift,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.985-.09*r1) continue;
     float z=p.z*uCsmZ.x+uCsmO[i]; if(z<0.||z>1.) return 1.;
@@ -19,6 +19,9 @@ float sunVis(vec3 w, vec3 n){
     R=mix(R,far*wide*.5*T.z/c.z,smoothstep(.65,.4,s)); if(s<.7) K*=2; for(int k=0;k<K;k++){ a+=2.39996; vec2 v=t+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R; float f=texture(uCsm,vec3(v,zc)); A+=f; N+=min(f,texture(uCsm,vec3(v,zn))); }
     return A>0.?s*N/A:s; }
   return 1.; }
+// Aboard a bus or a train above ground: uCabW = its ceiling over the road or the rail (0: not aboard), half width, half length. The windows of both sides reach from 1.35 to .35 m below the ceiling: the sun gets in where its ray meets one
+bool aboard(vec3 w, out vec3 q){ q=(uCab*vec4(w,1.)).xyz; return abs(q.y)<uCabW.y&&abs(q.x)<uCabW.z&&q.z>.2&&q.z<uCabW.x+.15; }
+float sunVis(vec3 w, vec3 n){ vec3 q; if(uCabW.x<=0.||!aboard(w,q)) return sunOut(w,n); vec3 l=mat3(uCab)*uSunV; float s=l.y>0.?1.:-1., t=(s*uCabW.y-q.y)/(abs(l.y)<.02?s*.02:l.y), z=q.z+l.z*t-uCabW.x, k=smoothstep(-1.37,-1.33,z)*smoothstep(-.33,-.37,z)*.62; return k>0.?k*sunOut(w+uSunV*(t+.3),vec3(0.)):0.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
@@ -43,9 +46,15 @@ vec3 gleam(vec3 p, vec3 n){
     float r1=hash2(id+17.), r2=hash2(id.yx+3.), r3=hash2(id*1.7+31.), z=1.+(r3-.62)*min(.014*t,.7); if(r1*.97+.03<.06+.12*r2) continue; f-=(vec2(r1,r2)-.5)*min(.012*t,.55); vec2 d=smoothstep(hs*z+b,hs*z-b,abs(f)); // flat and hollow panes: smaller and brighter, or wider and pale
     float v=vno(f*vec2(3.1,2.3)+id*7.3), l=mix(1.,.45+1.5*v*v+.5*smoothstep(.42,.5,v)*smoothstep(.62,.5,v),min(.03*t,.75)); s+=c*d.x*d.y*l/(z*z)*smoothstep(q.y-b,q.y+b,h)*smoothstep(q.z,q.z-1.2,h)*smoothstep(0.,1.,q.w*min(rim*.2,1.)); }
   return s>.001?uSunE*vec3(.97,1.,.985)*(s*cloudSun(p)):vec3(0.); }
+// daylight on somebody in a bus or a train: two rows of windows, seen as two long bright strips (their light on a surface is exact for endless ones), and what walls, seats and floor throw back of it. o: out of the window on that side
+vec3 cabDay(vec3 p, vec3 q, vec3 n){
+  vec2 t=(p.xy-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; for(int c=0;c<4;c++) gL[c]=vec4(0.); if(in1>0.) volAt(vec3(t,clamp(log2(1.+max(p.z,0.)*.5)*.87914,0.,5.)),0.,6.,1.); volR(vec4(n,1.),n); for(int c=0;c<3;c++) gV[c]=mix(uOpen[c]*.6,gV[c],in1);
+  vec3 m=mat3(uCab)*n, y=vec3(uCab[0][1],uCab[1][1],uCab[2][1]), E=vec3(0.); for(int i=0;i<2;i++){ float s=i==0?1.:-1., d=max(uCabW.y-s*q.y,.12), u=(uCabW.x-1.35-q.z)/d, v=(uCabW.x-.35-q.z)/d, a=inversesqrt(1.+u*u), b=inversesqrt(1.+v*v); vec4 o=vec4(normalize(y*s+vec3(0.,0.,clamp(.5*(u+v),-2.,2.))),1.);
+    E+=max(vec3(dot(gV[0].yzwx,o),dot(gV[1].yzwx,o),dot(gV[2].yzwx,o)),0.)*(.225*max(dot(m.yz,vec2(s*(v*b-u*a),a-b)),0.)+.055); }
+  for(int c=0;c<3;c++) gV[c]=vec4(E[c],0.,0.,0.); gVk=1.; gCov=.6; return E; }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground, less what people, cars, posts, awnings and trees around keep away
 vec3 volE(vec3 p, vec3 n){
-  gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.;
+  gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.; { vec3 q; if(uCabW.x>0.&&aboard(p,q)) return cabDay(p,q,n); }
   if(uUnder<.5){ float F=0., G=0., r1=ignW(gl_FragCoord.yx+17.); vec4 c=fldAt(2,p.xy+n.xy*.3,0.); if(c.z>0.){ float on=smoothstep(c.w,c.w-.7,p.z); hide(b,c,n,on,F); dn-=c.z*on*(.22-.22*n.z); }
     vec4 s=fldAt(0,p.xy,.12*r1); if(s.z<0.) s=fldAt(1,p.xy,.12*r1); if(s.z>0.){ float h=p.z-s.w, on=n.z>.3?smoothstep(.44,.18,abs(h)):smoothstep(1.9,.7,abs(h)); if(on>0.){ hide(b,s,n,on*(1.-F),G); dn*=1.-s.z*smoothstep(1.1,.1,abs(h))*(.5-.5*n.z); } }
     gOc=G; gCov=1.-(1.-F)*(1.-G); }
