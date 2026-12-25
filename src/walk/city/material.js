@@ -5,33 +5,37 @@ import { W, HEAD, OUT2 } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
 import { SKY, GLSL_MIRROR } from '../gfx/mirror.js';
 import { relief } from './relief.js';
+import { KNOWN } from './skin/known.js';
+import { SKIN, GLSL_SKIN, GLSL_TRIM, GLSL_WALLS } from './skin/index.js';
 
 const VARY = /* glsl */ `
-flat varying uvec4 vA, vB, vC, vD; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`;
+flat varying uvec4 vA, vB, vC, vD, vS; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`, WARY = /* glsl */ `
+flat varying vec4 vW; flat varying uvec4 vE; flat varying vec2 vY; // the windows of this wall: first, spacing, columns + 256 x storeys, unit; its trim (relief.js); its length and top
+`;
 // walls let less sun through where something stands out of them: gSh, next to the shadow maps, which are too coarse for a pier
 const SUN = HEAD.replace(/sunVis\(vWpos,\s*n\)/g, 'sunVis(vWpos,n)*gSh');
 const VERT = /* glsl */ `precision highp float; precision highp int; precision highp usampler2D;
 uniform usampler2D uBld; uniform sampler2D uLvl; varying vec3 vWpos;${VARY}
-void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vI=ivec4(slot,flags,row,seed); }
+void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vS=texelFetch(uBld,o+ivec2(6,0),0); vI=ivec4(slot,flags,row,seed); }
 float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
 void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
 void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
 `;
-const FAR_VS = VERT + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld; flat varying vec4 vW; flat varying uvec4 vE;
+const FAR_VS = VERT + WARY + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld, aWay;
 void main(){ int slot=int(aNor.w+.5), fl=int(aBld.y+.5), row=int(aBld.x+.5); float L=level(row); vF=vec2((fl&128)!=0?0.:min(L,1.),1.);
 #ifdef DEPTH
   // under real walls the flat ones stand back a little and only stop the light that would fall through the openings
   if((fl&128)==0&&L>.5){ put(position*.02-aNor.xyz/127.*.45); return; }
 #else
-  if(vF.x>=.999){ gone(); return; } house(row,slot,fl,0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/127.; vP=vec4(aUV*.01,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01);
+  if(vF.x>=.999){ gone(); return; } house(row,slot,fl,0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/127.; vP=vec4(aUV*.01,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position*.02); }`;
-const NEAR_VS = VERT + /* glsl */ `attribute vec4 aNor; attribute vec2 aUV, aBld;
+const NEAR_VS = VERT + WARY + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld, aWay;
 void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF=vec2(0.,min(L,1.));
 #ifdef DEPTH
   if(L<=.5){ gone(); return; }
 #else
-  if(L<=.001){ gone(); return; } house(row,slot,0,int(aBld.y+.5)); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.);
+  if(L<=.001){ gone(); return; } house(row,slot,int(aBld.y+.5),0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position); }`;
 const PART_VS = VERT + /* glsl */ `attribute vec3 aMw, aMh, aMd; attribute vec4 aNor, iA, iB, iC, iD; uniform float uFine;
@@ -48,7 +52,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L
   put(p); }`;
 
 // ---------------------------------------------------------------- what all fragment shaders share
-const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; float gSh=1.;` + SUN + GLSL_MAT + GLSL_MIRROR + VARY + /* glsl */ `
+const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; float gSh=1.;` + SUN + GLSL_MAT + GLSL_MIRROR + VARY + GLSL_SKIN + /* glsl */ `
 uniform float uNight, uMade, uFeast;
 vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u))/255.; return c*c; }
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
@@ -66,8 +70,8 @@ Surf solid(int slot, vec2 p, vec3 tint){
   if(slot==11){ uint k=vB.y>>24u; c0=sq(vB.y); kd=(k&128u)!=0u?2:3; layer=kd==2?3.:13.; jw=0.; rel=kd==2?.7:.35; rough=float(k&63u)/63.; if(kd==2) rough=1.; soot*=.5; }
   if(slot==6||slot==4||slot==5||slot==17||slot==18){ kd=3; layer=slot==17?14.:4.; c0=tint; rel=slot==17?1.:.5; rough=slot==5?.38:slot==17?.9:.5; if(slot==17) c0=vec3(.19,.12,.075); if(slot==18) c0=vec3(.035,.16,.075); soot=.1; }
   if(slot==9) return roofing(p,float(vD.y>>24u),sq(vD.y),seed);
-  if(kd==4) return paintBrick(p,layer,c0,vec3(.24,.10,.07),float(jb&3u),rough,soot*.7,top,seed);
-  if(kd==1){ vec3 c1=sq(vA.y), c2=sq(vA.z); Surf s=brickWall(p,layer,c0,c1,c2,J,float(jb&3u),soot,top,seed);
+  if(kd==4){ float f; Surf s=m_brick(p,layer,vec3(1.),vec3(.97),vec3(1.03),vec3(.93),gBond<0.?float(jb&3u):gBond,soot*.5,top,seed,.12,f); s.c=c0*mix(vec3(1.),gBrick,.6)*mix(vec3(dot(s.c,vec3(.333))),s.c,.5); s.n=normalize(vec3(s.n.xy*.8,s.n.z)); s.r=rough; return s; } // paint fills the joints; where it comes off, skin/glsl.js shows the bricks
+  if(kd==1){ vec3 c1=sq(vA.y), c2=sq(vA.z); Surf s=brickWall(p,layer,c0*gBrick,c1*gBrick,c2*gBrick,J*gJoint,gBond<0.?float(jb&3u):gBond,soot,top,seed);
     s.r=clamp(s.r*rough,.05,1.); return s; }
   if(kd==5) return siding(p,c0,soot,seed);
   if(kd==2) return stoneWall(p,layer,c0,J,bk,jw,vary,rel,rough,soot,seed);
@@ -81,9 +85,6 @@ void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow, float e
     if(uSnow>.01&&up<.5){ float s=uSnow*.10*smoothstep(.55,.85,m_vno(vec2(dot(vWpos.xy,vec2(-N.y,N.x))*6.,vWpos.z*9.),65.)); c=mix(c,vec3(.80,.83,.88),s); } }
   lit(c,n,r,m,ao,glow); }
 void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow){ lay(c,n,N,r,m,ao,glow,0.); }
-// Dirt that the rain washes from a window sill down the wall: a run from either end of the sill, a thin veil between them. x from the middle of the window, d below the sill, w width of the window
-float drip(float x, float d, float w, vec2 id){ if(d<0.||d>1.7) return 0.; vec4 h=m_hs4(id,51.); float e=abs(x)-w*.5-.05, l=x<0.?h.x:h.y, r=.3+1.35*l*l, n=m_vno(vec2(x*38.,d*1.1+h.z*20.),52.), px=fwidth(x);
-  return max(smoothstep(.06+px,.0,abs(e+(n-.5)*.035))*smoothstep(r,r*.1,d)*step(.22,l),.5*step(e,0.)*smoothstep(.8,.0,d)*smoothstep(.3,.8,m_vno(vec2(x*17.,d*.7+h.w*20.),53.))); }
 // a party wall above a lower neighbour: plain brick, or a coat of cement or tar as high as a house stood there before, with soot from its flues. low = roof of the neighbour, L = length, t = top of this piece
 Surf party(vec2 p, float low, float L, float t, float seed){
   Surf s=solid(16,p,vec3(0.)); vec4 h=m_hs4(vec2(L*7.,low*7.),seed+41.), g=m_hs4(vec2(L*5.,seed),43.); float px=length(fwidth(p)), y=p.y-low, H=t-low, rag=(m_rag(p*vec2(1.1,.8),44.)-.5); if(H<1.2) return s;
@@ -179,7 +180,7 @@ const CLAD = /* glsl */ `
 void cladding(vec2 p, vec2 aw, vec3 N, vec3 T, vec3 B, float seed){ vec2 s=vec2(1.5,1.25), i=floor(p/s), d=(.5-abs(fract(p/s)-.5))*s, k=(1.-smoothstep(vec2(.006),vec2(.006)+aw,d))*clamp(.016/aw,0.,1.); float j=max(k.x,k.y); vec4 r=m_hs4(i+vec2(seed*3.,7.),23.);
   gF0=.07; pane(sq(vA.x)*(.85+.3*r.z)*(1.-.8*j)*(volE(vWpos,N)+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N))*.3183,normalize(N+T*(r.x-.5)*.006+B*(r.y-.5)*.005),N,vec3(1.),1.-.85*j); gF0=.04; }
 `;
-const FAR_FS = FRAG + WALL + CLAD + /* glsl */ `
+const FAR_FS = FRAG + GLSL_TRIM + WARY + GLSL_WALLS + WALL + CLAD + /* glsl */ `
 // A shop from afar: a dim room behind the glass, rows of goods on shelves or a few figures in the window, lamps in the ceiling. h = number of the shop
 vec3 farShop(vec2 q, float h, vec3 v, vec3 N){ vec3 E=volE(vWpos,N), L=vec3(1.,.84,.64)*mix(.10,.60,uNight)*(h<.1?.12:1.); vec2 a=q-v.xy/v.z*.7, b=q-v.xy/v.z*3.4; float kind=fract(h*7.), far=smoothstep(.05,.2,fwidth(a.x)); vec3 back=mix(vec3(.20,.13,.09),vec3(.46,.44,.41),step(.45,fract(h*13.)));
   if(b.y>2.3) return (vec3(.36)+2.6*step(abs(fract(b.x*.55)-.5),.17))*(L*.85+E*.03); float up=.55+.45*smoothstep(-.2,2.,b.y);
@@ -187,14 +188,13 @@ vec3 farShop(vec2 q, float h, vec3 v, vec3 N){ vec3 E=volE(vWpos,N), L=vec3(1.,.
     if(a.y<top&&a.y>0.) return mix(mix(back*.5,g,step(.12,fract(y))*step(fract(y),.55+.35*k.w)),vec3(.25,.19,.14),far*.8)*(L*.85+E*.13); }
   else { float r=floor(a.x/1.15+h*9.), x=(fract(a.x/1.15+h*9.)-.5)*1.15, w=a.y>1.45?.085:a.y>.8?.21-.1*abs(a.y-1.2):.13+.05*step(.5,fract(r*.37)); if(abs(x)<w&&a.y<1.68&&a.y>.05) return mix(vec3(.05,.05,.06),mix(vec3(.36,.09,.08),vec3(.52,.50,.46),step(.5,fract(r*.73))),step(.35,fract(r*.41+h*3.)))*(L*.85+E*.15); }
   return back*up*(.80+.20*step(.14,fract(b.y*2.1)))*(L*.8+E*.025); }
-flat varying vec4 vW; flat varying uvec4 vE;
 // The piers of a wall stand between its windows and at its two ends. P: first window, spacing, half a pier, length of the wall; n windows
 float pierAt(float i, vec4 P, float n){ return i<-.5?P.z:i>n-1.5?P.w-P.z:P.x+(i+.5)*P.y; }
 float pierIn(float u, vec4 P, float n){ return P.z-abs(u-pierAt(clamp(floor((u-P.x)/P.y),-1.,n-1.),P,n)); } // metres inside a pier, below 0 beside it
 float pierTo(float u, float g, vec4 P, float n){ float t=(u-P.x)/P.y-.5, i=clamp(g>0.?ceil(t-P.z/P.y):floor(t+P.z/P.y),-1.,n-1.), d=g*(pierAt(i,P,n)-u); if(d+P.z<0.) d=g*(pierAt(clamp(i+g,-1.,n-1.),P,n)-u); return d+P.z<0.?1e3:max(0.,d-P.z); } // metres to the next one on the side g
 /** A ledge from y up, h high, standing out by o: x = its face, y = its under side (or its top, seen from above), z = its shadow on the wall. k: slope of the look and of the sun */
 vec3 ledge(float p, float y, float h, float o, vec2 k, float w){ float s=clamp(-o*k.x,-1.6,1.6); return vec3(bx(p,y+s,y+h+s,w),s>0.?bx(p,y,y+s,w):bx(p,y+h+s,y+h,w),bx(p,y-min(o*max(k.y,0.),9.),y,w)); }
-void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy, aw=max(fwidth(p),vec2(1e-4)); float seed=by(vB.z,3), H=float(vC.x&65535u)/50., t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, up=by(vD.w,3)/50.;
+void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); vec2 aw=max(kW,vec2(1e-4)); float seed=by(vB.z,3), H=float(vC.x&65535u)/50., t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, up=by(vD.w,3)/50.;
   float sn=max(dot(uSunV,N),.05), ch=float(vE.z&255u)*.01, co=float((vE.z>>8u)&255u)*.01, ab=float(vE.z>>24u)*.01; vec2 ks=vec2(dot(uSunV,T),dot(uSunV,B))/sn; // how far a shadow falls for every metre that something stands out
   if(slot==14||slot==15||slot==16){
     vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); int gr=(fl>>2)&7; bool side=(fl&1)!=0; if((fl&16384)!=0&&int(vA.x>>24u)==5){ vec3 c=((vD.z>>28u)&1u)!=0u?sq(vB.w):vec3(.25,.105,.07); Surf s=brickWall(p,0.,c,c*.82,c*1.16,vec3(.36,.34,.31),0.,.3,H,seed); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); return; }
@@ -231,14 +231,12 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
         if(gr==2){ e=vec2(min(x,l-x)-.5,min(p.y,3.1-p.y)); s=solid(0,p,vec3(0)); if(min(e.x,e.y)>0.) s=Surf(vec3(.27,.28,.28)*(.8+.2*step(.5,fract(p.y/.12))),vec3(0,0,1),.6,1.); }
         else { float l2=l-.24, k=max(2.,floor(l2/1.75+.5)), pw=l2/k, z=clamp((x-.12)/pw,0.,k-.01), door=step(abs(floor(z)-floor(h*k)),.5); e.y=min(p.y-mix(.45,.06,door),2.85-p.y); cov=clamp(e.x/aw.x+.5,0.,1.)*clamp(e.y/aw.y+.5,0.,1.)*bx(abs(fract(z)-.5)*pw,-9.,pw*.5-mix(.03,.09,door),aw.x)*(1.-bx(p.y,2.28,2.35,aw.y)); if(min(x,l-x)<.10&&h>.4) s=solid(0,p,vec3(0)); q=vec2(x,p.y-.15); wh=vec2(l,2.4); id=vec2(i*7.,-9.); rv=0.; if(p.y>3.0&&p.y<3.75&&gr==1&&h<.28) s=solid(0,p,vec3(0)); else if(p.y>3.0&&p.y<3.75&&gr==1) { s.c=h<.42?vec3(.02):h<.52?vec3(.34,.025,.025):h<.66?vec3(.02,.10,.065):h<.80?vec3(.40,.36,.29):fc; s.r=.5;
           float tw=l*(.22+.16*fract(h*9.)), tx=x-l*.5, cw=.27, on=bx(abs(tx),-1.,tw,aw.x)*bx(p.y,3.23,3.53,aw.y)*mix(step(.16,fract(tx/cw))*step(.18,m_hsh(vec2(floor(tx/cw),i+seed*99.),12.))*mix(1.,.62,step(.5,m_hsh(vec2(floor(tx/cw*3.),floor(p.y/.1)),13.))),.55,smoothstep(.08,.2,aw.x)); s.c=mix(s.c,h>=.66&&h<.80||fh>=.76&&h>=.80?vec3(.05,.04,.035):h<.42?vec3(.62,.50,.28):vec3(.72),on*.9); s.ao=1.; } else if(p.y>3.75) s=solid(0,p,vec3(0)); } }
-      else { bool wl=side||slot==16; s=solid(tr>.5?1:wl?16:0,vec2(p.x+(face>.5?po*v.x/v.z:0.),p.y),vec3(0)); if(tr<=.5) s.c=mix(s.c,sq(vB.x),tr); if(!wl){ if(tr>.5) s.c=mix(sq(vA.x),s.c,tr); if(dent>0.) s.c=mix(s.c,spandrel(sq(vB.x),seed,q),dent); }
-#ifndef OUT2_OFF
-        s.c*=grime(p,seed);
-#endif
+      else { bool wl=side||slot==16; vec2 pw=vec2(p.x+(face>.5?po*v.x/v.z:0.),p.y); Spot o=spotOf(p,vW,fl); s=tr>.5?solid(1,pw,vec3(0)):masonry(wl?16:0,pw,o,!wl,ks); if(tr<=.5) s.c=mix(s.c,sq(vB.x),tr); if(!wl){ if(tr>.5) s.c=mix(sq(vA.x),s.c,tr); if(dent>0.){ s.c=mix(s.c,spandrel(sq(vB.x),seed,q),dent); float h=float((vE.x>>16u)&255u)*.02; if(dent>.5) panelOf(s,vec2(q.x-wh.x*.5,q.y-(q.y>wh.y?t:0.)+h),vec2(wh.x,h)); } }
+        if(uSkinK.x<1.) s.c*=mix(grime(p,seed),1.,uSkinK.x); if(tr<=.5) aged(s,pw,o,!wl,fl,ks); else ledged(s,p,0.,.8);
         if(iron>0.) s.c=mix(s.c,(vE.w&0xffffffu)!=0u?sq(vE.w):vec3(.012,.013,.014),iron/max(1.-cov,.01)); }
-      s.ao*=sh; if(tr<.5&&sh<1.) s.c*=mix(1.,sh,.5); vec3 n=T*(s.n.x+bend*face)+B*s.n.y+N*s.n.z; n=normalize(mix(mix(n,T*(v.x<0.?-1.:1.),jamb),-B,L.y*.9)); gSh=1.-min(dark,1.)*.96;
+      s.ao*=sh; if(tr<.5&&sh<1.) s.c*=mix(1.,sh,.5); vec3 n=T*(s.n.x+bend*face)+B*s.n.y+N*s.n.z; n=normalize(mix(mix(n,T*(v.x<0.?-1.:1.),jamb),-B,L.y*.9)); gSh*=1.-min(dark,1.)*.96;
       lay(s.c,n,N,s.r,0.,s.ao*(1.-.25*smoothstep(H-1.6,H-.4,p.y)*step(H-6.,p.y))*(1.-.35*L.y),0.); }
-    if(cov>.003){ vec4 w0=gl_FragColor;
+    gSh=1.; if(cov>.003){ vec4 w0=gl_FragColor;
 #ifdef TWO
       vec4 g0=gB;
 #endif
@@ -265,18 +263,20 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
   float rp=float((vE.z>>16u)&255u)*.01; if(slot==11&&rp>0.){ // brackets and teeth under the cornice: blocks in the light, dark gaps between them, all of it in the shade of the shelf above
     float low=max(step(p.y,y1+(by(vC.z,0)-1.)*t+ab-ch*.5)*step(abs(N.z),.4),step(N.z,-.15)), w=rp>.5?.17:.21, un=step(N.z,-.15), m=mix(bx(abs(fract(p.x/rp)-.5)*rp,0.,w*.5,aw.x*.5),w/rp,smoothstep(rp*.4,rp,aw.x)); s.c*=mix(1.,mix(.80,1.12,m),low); cn*=mix(1.,mix(.8,1.,m),low); gSh=1.-low*mix(mix(.45,1.,un),.25,m)*step(.3,ks.y); if(un>.5) N=normalize(vec3(N.xy,N.z*.3)); } // the under side gets light back from the wall and the street
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*cn,0.); }`;
-const NEAR_FS = FRAG + WALL + CLAD + /* glsl */ `
-void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V));
+const NEAR_FS = FRAG + GLSL_TRIM + WARY + GLSL_WALLS + WALL + CLAD + /* glsl */ `
+void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skinned(p); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V));
   if(uRmP.w>1.5&&rmFront(vWpos,false)) discard; // the wall before the windows of one's own flat: play/rooms
-  if(slot==15){ if(p.y>=float(vC.y&65535u)*.002-.01){ glassWall(p,max(fwidth(p),vec2(1e-4)),float(vI.w)*.01,vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)),N,T,B,0.); return; } if(int(vA.x>>24u)==7){ cladding(p,max(fwidth(p),vec2(1e-4)),N,T,B,by(vB.z,3)); return; } slot=0; }
-  float lip=p.x>900.?1.:0.; p.x-=lip*1000.; Surf s=solid(slot,p,vec3(.33)); float H=float(vC.x&65535u)/50.; 
-#ifdef FADE
-  if(slot==0||slot==16) s.c*=grime(p,by(vB.z,3));
-  if((slot==0||slot==16)&&vI.w>0){ float a=float(vI.w&63)*.1, l=float(vI.w>>6)*.01, t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, sl=by(vC.w,2)/100., f=floor((p.y-y1)/t), fy=y1+f*t+sl, i=l<.05?0.:floor((p.x-a)/l+.5); if(p.y>fy){ f+=1.; fy+=t; } if(f>-.5&&f<by(vC.z,0)-1.5&&fy+1.2<H) s.c*=1.-(.13+.6*by(vA.z,3)/255.)*drip(p.x-a-i*l,fy-p.y,by(vC.w,0)/50.,vec2(i+by(vB.z,3)*7.,f)); }
-#endif
-  if(slot==1&&(vD.z>>24u&1u)!=0u&&abs(N.z)<.5){ float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, y=p.y-y1-by(vC.w,2)/100.; y-=t*floor(y/t)+t; if(p.y>y1+.5&&y>-min(1.3,t-by(vC.w,1)/50.-.1)-.01&&abs(p.y-float(vC.x>>16u)/50.-.12)>.14) s.c=spandrel(sq(vB.x),by(vB.z,3),p); }
+  if(slot==15){ if(p.y>=float(vC.y&65535u)*.002-.01){ glassWall(p,max(fwidth(p),vec2(1e-4)),vY.x,vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)),N,T,B,0.); return; } if(int(vA.x>>24u)==7){ cladding(p,max(fwidth(p),vec2(1e-4)),N,T,B,by(vB.z,3)); return; } slot=0; }
+  float lip=p.x>900.?1.:0.; p.x-=lip*1000.; float H=float(vC.x&65535u)/50., seed=by(vB.z,3), sn=max(dot(uSunV,N),.05); vec2 ks=vec2(dot(uSunV,T),dot(uSunV,B))/sn; Surf s; bool wall=slot==0||slot==16; Spot o=spotOf(p,vW,vI.y);
+  if(wall){ s=masonry(slot,p,o,slot==0,ks); if(uSkinK.x<1.) s.c*=mix(grime(p,seed),1.,uSkinK.x); aged(s,p,o,slot==0,vI.y,ks); } else s=solid(slot,p,vec3(.33));
+  float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002;
+  if(slot==1&&(vD.z>>24u&1u)!=0u&&abs(N.z)<.5){ float h=min(1.3,t-by(vC.w,1)/50.-.1), y=p.y-y1-by(vC.w,2)/100.; y-=t*floor(y/t)+t; if(p.y>y1+.5&&y>-h-.01&&abs(p.y-float(vC.x>>16u)/50.-.12)>.14){ s.c=spandrel(sq(vB.x),seed,p); panelOf(s,vec2(o.x,y+h),vec2(o.wh.x,h)); } }
+  // the mouldings: ornament on the face of a belt, a frieze between the brackets of the cornice
+  if(slot==1&&abs(N.z)<.4&&vY.x>0.&&kP<.05){ float be=float(vE.y&255u), z=float(vC.x>>16u)/50., h=.24, y=p.y-z; if(z<=0.||y<0.||y>h){ h=float((vE.y>>8u)&255u)*.005; float i=floor((p.y-y1+t+.13)/(t*max(be,1.))); y=be>0.?p.y-(y1+(i*be-1.)*t-.12):-1.; } if(h>0.) bandOf(s,p.x,(y/h-.5)/.42,.42*h,1.); }
+  if(slot==11&&abs(N.z)<.4&&vY.x>0.){ float h=float(vE.z&255u)*.01; friezeOf(s,p.x,(p.y-vY.y+.9*h)/(.3*h),.3*h,float((vE.z>>16u)&255u)*.01); }
+  if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8);
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
-const PART_FS = FRAG + /* glsl */ `uniform sampler2D uShop;
+const PART_FS = FRAG + GLSL_TRIM + /* glsl */ `uniform sampler2D uShop;
 // the inside of a shop: a box with pictures of its goods on the back wall and halfway in
 const int SET[16]=int[16](0,1,2,3,4,5,6,11,7,8,12,9,13,10,14,15);
 vec4 card(int set, int k, vec2 h, vec2 size, float off){ int i=set>10?32+(set-11)*3+k:set>9?29+k:set*3+k; vec2 g=vec2(float(i&3),float(11-(i>>2))), u=vec2(clamp(fract((fract(off*7.3)<.5?h.x:-h.x)/size.x+off),.004,.996),clamp(h.y/size.y,.006,.994)), S=vec2(.25,1./12.); return textureGrad(uShop,(g+u)*S,dFdx(h)/size*S,dFdy(h)/size*S); }
@@ -288,7 +288,7 @@ vec3 shop(vec2 q, float W, int tr, float on, float r, vec3 v, vec3 N){
   vec3 lo=vec3(0.,0.,-D), hi=vec3(W,H,0.), t3=(mix(lo,hi,step(0.,d))-o)/d; t=min(t3.x,min(t3.y,t3.z)); vec3 p=o+d*t; h=t==t3.z?p.xy:t==t3.y?p.xz:p.zy; a=card(set,2,h,vec2(6.,H),r*2.3);
   if(t==t3.y){ if(d.y>0.){ if(set<3||set==5||set==13){ vec2 g=(fract(p.xz/vec2(1.5,1.7))-.5)*vec2(1.5,1.7); float c=length(g); return (vec3(.16,.11,.08)*L+vec3(1.,.74,.42)*(smoothstep(.07,.05,c)*4.+.10*exp(-c*5.))*L.x)*1.; } vec2 g=abs(fract(p.xz/vec2(1.9,1.6))-.5); float l=smoothstep(.05,.035,length(g*vec2(1.9,1.6)))*1.+step(g.x,.3)*step(g.y,.03)*step(.6,r); return vec3(.5)*L+min(l,1.)*vec3(1.,.90,.72)*5.*L.x; } vec2 g=abs(fract(p.xz/.6)-.5); vec3 f=mix(vec3(.27,.17,.10),vec3(.42,.40,.37),step(.5,r))*(.85+.15*step(max(g.x,g.y),.48)); return f*(L*.8+E*.2*exp(p.z*.8)); }
   return calm(a.rgb)*L*(t==t3.z?.85:.62)*(.62+.5*p.y/H)*(.8+.2*smoothstep(0.,.5,min(h.y,H-h.y))); }
-void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
+void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
   if(rmFront(vWpos,slot==3||slot==13||slot==20)) discard; // the shop one walks into: play/rooms
   if(slot==20){ int set=SET[(fl>>8)&15]; float on=mix(1.,max(.11,float((fl>>20)&1)),uNight), F=.04+.9*pow(1.-max(dot(N,V),.03),5.); F=min(F,.38); vec3 E=volE(vWpos,vec3(0.,0.,1.)), L=vec3(1.,.84,.64)*mix(.15,1.3,uNight)*on; vec4 a=card(set,0,vec2(p.x*1.5+sd*3.,vL.y),vec2(3.6,1.9),sd), b=card(set,2,vec2(p.x*2.2+sd*5.,vL.y),vec2(6.,3.1),sd*.7); vec3 c=a.a>.5?calm(a.rgb)*(L*.6+E*.05):calm(b.rgb)*(L*.45+E*.012); lit((c*(1.-F)+(E*.035+vec3(.01))*F)*1e-3,N,.08,0.,0.,1e3); return; }
   if(slot==3||slot==13){ vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); if(slot==13){ float W=float((fl>>12)&255)*.1; int tr=(fl>>8)&15; if((fl&(1<<21))!=0){ float w=m_vno(p*vec2(1.6,2.3),sd*99.); lit(mix(vec3(.50,.40,.27),vec3(.42,.33,.22),w)*(.9+.1*step(.02,abs(fract(p.x/.9)-.5))),N,.6,0.,.7,0.); return; }
@@ -312,7 +312,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
   else if(slot==8) s=Surf(vec3(.018),vec3(0,0,1),.8,.8);
   else if(slot==19){ s=Surf(vec3(.7,.62,.5),vec3(0,0,1),.4,1.); glow=uNight*5.+.05; s.c=vec3(1.,.72,.42)*.7; }
   else if(slot==18){ vec2 lg=vec2(vL.x+vL.y*.35,vL.y-vL.x*.3)*vec2(19.,13.)+sd*40., li=floor(lg); vec4 lr=m_hs4(li,8.); vec2 lq=fract(lg)-.5-(lr.xy-.5)*.35; float la=(lr.z-.5)*2.4; lq=mat2(cos(la),sin(la),-sin(la),cos(la))*lq; float lw=.30*(1.-pow(abs(lq.y)*2.05,2.)); if(abs(lq.x)>lw&&fwidth(lg.x)<.5) discard; float h=lr.w; vec3 c=mix(vec3(.045,.10,.03),vec3(.10,.17,.05),h); if(h>.86&&fract(sd*7.)>.4) c=fract(sd*13.)>.5?vec3(.55,.07,.10):vec3(.62,.45,.50); c*=.75+.5*smoothstep(-.3,.3,lq.x)*(1.-.4*smoothstep(.04,.0,abs(lq.x))); s=Surf(c,vec3(lq.x*1.2,.25,1.),.6,.8); s.n=normalize(s.n); }
-  else { if(slot==6&&tb==0u) tint=vec3(.55,.54,.49); if(slot==6&&(fl&(1<<21))!=0){ tint=vec3(.60,.40,.14); metal=1.; } s=solid(slot,p,tint); if(slot==6&&metal>.5) s.r=.3; if(slot==0&&vP.x<-1e5) ao=.5; if(slot==6&&(fl&(1<<23))!=0){ float w=p.y/.078, k=clamp(1.-fwidth(w)*1.2,0.,1.); s.n=normalize(s.n+vec3(0.,sin(w*6.2832)*.55*k,0.)); s.c*=1.-.25*k*smoothstep(.6,1.,cos(w*6.2832)); s.c=mix(s.c,vec3(.16,.09,.05),.3*smoothstep(.7,.95,m_vno(p*vec2(9.,1.4),sd*90.))*smoothstep(1.6,.0,vL.y)); s.r=.5; }
+  else { if(slot==6&&tb==0u) tint=vec3(.55,.54,.49); if(slot==6&&(fl&(1<<21))!=0){ tint=vec3(.60,.40,.14); metal=1.; } s=solid(slot,p,tint); if(slot==1){ if(abs(N.z)<.5&&vL.w<.48&&abs(vL.x)<vL.z*.5-.003) overWindow(s,p.y-vL.y,vL.x,vL.y,vL.zw); ledged(s,p,N.z,1.); } if(slot==6&&metal>.5) s.r=.3; if(slot==0&&vP.x<-1e5) ao=.5; if(slot==6&&(fl&(1<<23))!=0){ float w=p.y/.078, k=clamp(1.-fwidth(w)*1.2,0.,1.); s.n=normalize(s.n+vec3(0.,sin(w*6.2832)*.55*k,0.)); s.c*=1.-.25*k*smoothstep(.6,1.,cos(w*6.2832)); s.c=mix(s.c,vec3(.16,.09,.05),.3*smoothstep(.7,.95,m_vno(p*vec2(9.,1.4),sd*90.))*smoothstep(1.6,.0,vL.y)); s.r=.5; }
     if(slot==6&&(fl&(1<<22))!=0&&N.z>.7){ vec2 q=p/.055, c=floor(q); q=fract(q)-.5; float o=mod(c.x+c.y,2.)>.5?1.:-1.; vec2 u=vec2(q.x+o*q.y,q.x-o*q.y)*.7071; float k=clamp(1.-fwidth(p.x)/.03,0.,1.), h=smoothstep(.12,.05,abs(u.x))*smoothstep(.42,.3,abs(u.y))*k; s.c*=.8+.6*h; s.r=mix(.55,.35,h); s.n=normalize(vec3(u.x*h*2.*vec2(1.,o),1.)); s.c=mix(s.c,vec3(.15,.085,.05),.5*smoothstep(.55,.8,m_vno(p*2.1,sd*40.))); } }
   float lip=slot==1||(slot==6&&vL.w<.6)||slot==11?smoothstep(vL.w-.085,vL.w-.055,vL.y)*step(abs(N.z),.5)*step(vL.w,1.2)*.85:0.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,metal,s.ao*ao,glow,lip); }`;
 const SIGN_VS = /* glsl */ `precision highp float; attribute vec4 iA, iB, iC, iD, iE; varying vec3 vWpos, vN; varying vec4 vQ; flat varying vec4 vC, vD, vE;
@@ -335,14 +335,14 @@ export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
-  const U = { ...W, ...MAT, ...SKY, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uShop: { value: null, rows: 12 }, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
+  const U = { ...W, ...MAT, ...SKY, ...SKIN, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uShop: { value: null, rows: 12 }, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
   const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
     U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, PART_FS, { side: THREE.DoubleSide }, F1), make(PART_VS, PART_FS, { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, SIGN_FS), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
     rows(n) { for (const [i, f] of free.entries()) if (f[1] >= n) { const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(i, 1); return at; } return -1; },
     give(at, n) { if (n) { free.push([at, n]); free.sort((a, b) => a[0] - b[0]); for (let i = free.length - 1; i > 0; i--) if (free[i - 1][0] + free[i - 1][1] === free[i][0]) { free[i - 1][1] += free[i][1]; free.splice(i, 1); } lvl.fill(0, at, at + n); lv.needsUpdate = true; } },
-    /** Words of a chunk (24 per house) into its rows. */
-    write(at, src) { const n = src.length / 24; for (let i = 0; i < n; i++) { words.set(src.subarray(i * 24, i * 24 + 24), (at + i) * 32); relief(words, (at + i) * 32); } const a = at >> 3, b = (at + n - 1) >> 3; for (let y = a; y <= b; y++) bld.addUpdateRange(y * 256, 256); bld.needsUpdate = true; },
+    /** Words of a chunk (24 per house) into its rows. bins: the numbers of the houses, for those that are known by name. */
+    write(at, src, bins = null) { const n = src.length / 24; for (let i = 0; i < n; i++) { words.set(src.subarray(i * 24, i * 24 + 24), (at + i) * 32); relief(words, (at + i) * 32, bins ? KNOWN[bins[i]]?.style : null); } const a = at >> 3, b = (at + n - 1) >> 3; for (let y = a; y <= b; y++) bld.addUpdateRange(y * 256, 256); bld.needsUpdate = true; },
     touch() { lv.needsUpdate = true; }, bytes: words.byteLength + lvl.byteLength,
     dispose() { bld.dispose(); lv.dispose(); for (const m of [api.far, api.near, ...api.part, api.sign, api.farDark, api.nearDark, ...api.partDark]) m.dispose(); },
   }; return api;
