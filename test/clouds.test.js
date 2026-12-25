@@ -13,13 +13,17 @@ test('more cloud covers more sky, and only a broken sky throws shadows of clouds
 });
 
 function run(low = false) {
-  const S = { value: new THREE.Vector4() }, C = createClouds({ low, S }), jobs = [], size = C.size[0]; let texels = 0, noise = 0;
-  const paint = (r, m, t, layer = 0) => { if (t.texture.isDataArrayTexture || t.isWebGLArrayRenderTarget) { const s = t.scissor; jobs.push([layer, s.y, s.w]); texels += s.z * s.w; } else if (!t.scissorTest) noise++; else texels += t.scissor.z * t.scissor.w; };
+  const S = { value: new THREE.Vector4() }, C = createClouds({ low, S }), jobs = [], rounds = [], size = C.size[0]; let texels = 0, noise = 0;
+  const paint = (r, m, t, layer = 0) => { if (t.texture.isDataArrayTexture || t.isWebGLArrayRenderTarget) { const s = t.scissor; jobs.push([layer, s.y, s.w]); rounds.push({ first: false, y: s.y, end: s.y + s.w, n: s.z }); texels += s.z * s.w * 0.3; /* the second round: two rays more for one point in seven at most */ } else if (!t.scissorTest) noise++; else { const s = t.scissor; if (m.uniforms.uEdge) rounds.push({ first: true, y: s.y, end: s.y + s.w, n: s.z }); texels += s.z * s.w; } };
   const eye = new THREE.Vector3(100, 200, 2), sun = new THREE.Vector3(0.5, -0.7, 0.42).normalize(), w = { cloud: 0.22 };
-  return { C, S, jobs, eye, sun, w, step(dt = 1 / 60, fresh = false) { texels = 0; noise = 0; C.update(null, paint, sun, w, eye, dt, fresh); return { texels, noise, k: C.U.uClK.value.clone(), a: C.U.uClA.value.clone() }; }, size };
+  return { C, S, jobs, rounds, eye, sun, w, step(dt = 1 / 60, fresh = false) { texels = 0; noise = 0; C.update(null, paint, sun, w, eye, dt, fresh); return { texels, noise, k: C.U.uClK.value.clone(), a: C.U.uClA.value.clone() }; }, size };
 }
 test('the sky is there at once and then costs a thin strip per frame, on high and low', () => {
   for (const low of [false, true]) { const R = run(low), f = R.step(1 / 60, true); assert.ok(f.noise > 90 && f.texels >= (R.size * R.size) / 4, 'the first picture shows clouds'); let most = 0, sum = 0; for (let i = 0; i < 1200; i++) { const q = R.step(); assert.equal(q.noise, 0); most = Math.max(most, q.texels); sum += q.texels; } const strip = (R.size * R.size) / (low ? 128 : 256); assert.ok(most <= strip * 2.2, `at most two strips: ${most / strip}`); assert.ok(sum / 1200 < strip * 1.3); }
+});
+test('edges of the clouds are refined in a second round that covers every row once and only looks at rows that are there', () => {
+  for (const low of [false, true]) { const R = run(low); R.step(1 / 60, true); for (let i = 0; i < 2600; i++) { if (i === 700) R.w.cloud = 0.6; R.step(i % 50 ? 1 / 60 : 0.2); } let have = 0, next = 0, pictures = 0; assert.equal(R.rounds.length % 2, 0);
+    R.rounds.forEach((q, i) => { assert.equal(q.first, i % 2 === 0, 'first round, second round, in turn'); if (q.first) { if (q.y === 0) have = next = 0; assert.equal(q.y, have); have = q.end; } else { assert.equal(q.y, next, 'no row is left out or done twice'); assert.ok(q.end <= (have >= q.n ? q.n : have - 1), `row ${q.end} needs its upper neighbour`); next = q.end; if (have >= q.n) { assert.equal(next, q.n, 'the last row as well'); pictures++; } } }); assert.ok(pictures >= 3, `${pictures} pictures finished`); }
 });
 test('clouds never jump: the pictures change places only when one of them is hidden, and nobody paints the ones that are seen', () => {
   const R = run(); let q = R.step(1 / 60, true), shown = { a: q.k.y, b: q.k.z, f: q.k.x }, turns = 0; const weight = (s, l) => (s.a === l ? 1 - s.f : 0) + (s.b === l ? s.f : 0);

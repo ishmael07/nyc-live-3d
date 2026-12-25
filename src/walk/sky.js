@@ -30,7 +30,7 @@ export function createSky(low) {
   const clouds = createClouds({ low, S: W.uCloudS }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uC: { value: new THREE.Vector4() }, uT: { value: 0 }, uLive: { value: 1.2 }, ...clouds.U };
   const vs = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; gl_Position.z*=.9999999; }';
   const mat = (defines, two) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: vs, fragmentShader: (two ? OUT2 : '') + FS, side: THREE.BackSide, depthWrite: false, toneMapped: false });
-  const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat({ DISC: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;
+  const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat(low ? { DISC: 1 } : { DISC: 1, CLOSE: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;
   const probe = new THREE.Scene(), pd = new THREE.Mesh(geo, mat({}, false)); pd.frustumCulled = false; probe.add(pd);
   const P = low ? 512 : 1024, seen = new THREE.WebGLRenderTarget(P, P, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }), picture = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SEEN, depthTest: false, depthWrite: false, toneMapped: false })); seen.scissorTest = true; U.tSeen = { value: seen.texture }; let row = 0, first = true;
   return { dome, probe, U, clouds, picture, programs: [...clouds.programs, picture.material],
