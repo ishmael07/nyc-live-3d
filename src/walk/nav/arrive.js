@@ -9,8 +9,8 @@ const KNOW = [['Hold Shift to run, press Space to jump', 'Push the stick further
 export const settled = (open, streets, x, y, ms) => streets.known(x, y, 30) && (open.known(x, y, 30) || ms > 3500);
 export const offline = () => globalThis.navigator?.onLine === false;
 
-export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, touch = () => false }) {
-  const open = createOpen({ streets, solids, icons }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'opacity:0;visibility:hidden'); veil.innerHTML = '<div><b></b><span></span><i><u></u></i><p></p></div>'; root.prepend(veil);
+export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, touch = () => false, flights = [] }) {
+  const open = createOpen({ streets, solids, icons, flights }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'opacity:0;visibility:hidden'); veil.innerHTML = '<div><b></b><span></span><i><u></u></i><p></p></div>'; root.prepend(veil);
   const [name, area, bar, tip] = ['b', 'span', 'u', 'p'].map((q) => veil.querySelector?.(q) || {}); let known = 0, way = 0;
   let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0;
   const cover = (on) => { clearTimeout(off); if (!on && !veil.classList.contains('on')) veil.style.transitionDuration = '.35s'; veil.style.transition = on ? 'none' : 'opacity .35s'; veil.style.opacity = on ? 1 : 0; if (on) veil.style.visibility = 'visible'; else off = setTimeout(() => { veil.style.visibility = 'hidden'; veil.classList.remove('on'); }, 400); };

@@ -8,7 +8,8 @@ const SHUT = 0, ROAD = 1, EDGE = 2, WALK = 3, OPEN = 4, n1 = GN + 1; // what a c
 const LOOK = [[45, true], [120, false]]; // m: walls that come up within the first may shut somebody in, those within the second are only remembered
 const COST = { walk: [0, 24, 7, 0, 5], here: [0, 6, 2, 0, 0] }; // metres that one goes farther for something better
 
-export function createOpen({ streets, solids, icons }) {
+/** flights: the stairs down to the subway (ground/pits.js): nobody is put down on them. */
+export function createOpen({ streets, solids, icons, flights = [] }) {
   let kind = null, part = null, room = null, queue = null, streetsHere = false, X = 0, Y = 0, C = 0.3, N = 303; const blocks = [], houses = [], models = [], close = [], marks = new WeakMap(), box = { n: 0, road: [], size: [], edge: [] };
   const cellX = (x) => Math.floor((x - X) / C), cellY = (y) => Math.floor((y - Y) / C);
   function disc(x, y, r) { const i0 = Math.max(0, cellX(x - r)), i1 = Math.min(N - 1, cellX(x + r)), j0 = Math.max(0, cellY(y - r)), j1 = Math.min(N - 1, cellY(y + r)), q = r * r; for (let j = j0; j <= j1; j++) { const dy = Y + (j + 0.5) * C - y; for (let i = i0; i <= i1; i++) { const dx = X + (i + 0.5) * C - x; if (dx * dx + dy * dy < q) kind[j * N + i] = SHUT; } } }
@@ -37,6 +38,7 @@ export function createOpen({ streets, solids, icons }) {
     for (const b of blocks) if (b) { const L = b.walls; for (let k = 0; k < L.length; k += 4) line(L[k], L[k + 1], L[k + 2], L[k + 3]); }
     if (solids) for (const h of solids.around(x, y, R, houses)) { const B = h.walls; for (let k = 0; k < B.length; k += 5) { const a = Math.cos(B[k + 2]), s = Math.sin(B[k + 2]), l = B[k + 3] / 2, u = h.x + B[k] + s * 0.15, v = h.y + B[k + 1] - a * 0.15; line(u - a * l, v - s * l, u + a * l, v + s * l); } const Q = h.near?.boxes; if (Q) for (let k = 0; k < Q.length; k += 5) block({ x: h.x + Q[k], y: h.y + Q[k + 1], h: Q[k + 2], l: Q[k + 3], w: Q[k + 4] }); }
     if (icons) for (const m of icons.around(x, y, R, models)) { const S = m.body.seg; for (let k = 0; k < S.length; k += 4) line(S[k], S[k + 1], S[k + 2], S[k + 3]); }
+    for (const f of flights) if (Math.abs(f.x - x) < R + 6 && Math.abs(f.y - y) < R + 6) block({ x: f.x, y: f.y, h: f.h, l: f.L, w: f.W });
     if (arrive) streetsHere = open2(N * N); for (const b of blocks) if (b) { const P = b.posts; for (let k = 0; k < P.length; k += 3) disc(P[k], P[k + 1], P[k + 2] + BODY); }
     blocks.length = houses.length = models.length = 0; box.n = 0; box.road.length = box.size.length = box.edge.length = 1;
     const M = N * N, take = (p, id, n) => { if (!kind[p] || part[p]) return n; part[p] = id; queue[n] = p; return n + 1; };
