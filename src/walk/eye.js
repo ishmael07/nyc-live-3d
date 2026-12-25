@@ -21,8 +21,8 @@ const beside = (b, x, y) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y =
 function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
 
 export function createEye() {
-  const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null, hand = 0, held = 0, wish = 0, px0 = null, py0 = 0, pace = 0; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
-  const reset = (v = 1.6) => { d[0] = v; hand = 0; px0 = null; pace = 0; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
+  const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null, hand = 0, held = 0, wish = 0, px0 = null, py0 = 0, pace = 0, yaw0 = null, spin = 0; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
+  const reset = (v = 1.6) => { d[0] = v; hand = 0; px0 = yaw0 = null; pace = spin = 0; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
   return {
     R, reset,
     /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance). world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
@@ -30,6 +30,7 @@ export function createEye() {
       const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = world.things?.(o.x, o.y, o.D) || none, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = world.clear(ax, ay, bx, by, o.z + o.h); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
       // the shoulder with the freer view: it changes over only when the other one has been clearly better for a moment. Nearer to the player where a wall is close
       if (px0 != null && dt > 0) { const v = hypot(o.x - px0, o.y - py0) / dt; if (v < 12) pace += (v - pace) * min(1, dt * 6); } px0 = o.x; py0 = o.y;
+      if (yaw0 != null && dt > 0) { const e = Math.atan2(sin(o.yaw - yaw0), cos(o.yaw - yaw0)) / dt; spin += (clamp(e, -6, 6) - spin) * min(1, dt * 14); } yaw0 = o.yaw; // how fast the view turns: the lens at the end of the arm sweeps sideways with it
       const room = (h) => max(0, wall(o.x, o.y, o.x + s * h * 0.9, o.y - c * h * 0.9) * 0.9 - 0.24), rr = room(1), rl = room(-1), back = o.D * cp, load = (h, r) => {
         const x = o.x + s * h * SHOULDER, y = o.y - c * h * SHOULDER, lx = x - c * back, ly = y - s * back; let k = 1.4 * (1 - min(1, r / 0.6)) + 1.2 * (1 - wall(x, y, lx, ly));
         for (const b of boxes) if (!b.plate && b.top - ground > 0.9 && b.top - ground <= LOW) { k += 0.7 * max(0, 1 - beside(b, x - c * back * 0.5, y - s * back * 0.5) / 1.3) + 0.5 * max(0, 1 - beside(b, lx, ly) / 1.3); if (through(b, 0.2, x, y, lx, ly, cut)) k += 0.5; } return k; };
@@ -37,15 +38,16 @@ export function createEye() {
       ease(side, clamp(hand * (d[0] < 1.5 ? 0.28 : SHOULDER), -rl, rr), held < 1.2 ? 0.45 : 0.22, dt); side[0] = clamp(side[0], -rl, rr); const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
       const Z = min(o.z + o.h + 0.16 * (1 - min(1, abs(side[0]) / SHOULDER)) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
       // walls: the feelers in the middle are the lens itself, the others only warn
-      const L = o.D * cp + LENS; let hard = o.D, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), f = max(0, (wall(X, Y, X + bx * L, Y + by * L) * L - LENS) / max(cp, 0.2)); if (k === 1) hard = min(hard, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
-      const walls = min(goal, hard); for (const b of boxes) { const h = b.top - ground; if (b.plate || h > LOW || h < 0.9) continue; // a parked car behind: in front of it where there is room for the lens, otherwise close over its roof; for a runner things go by too fast for that
+      const L = o.D * cp + LENS; let wide = o.D * 1.25, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), l = k === 1 ? L * 1.25 : L, f = max(0, (wall(X, Y, X + bx * l, Y + by * l) * l - LENS) / max(cp, 0.2)); if (k === 1) wide = min(wide, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
+      const hard = min(o.D, wide), walls = min(goal, hard); // hard: as far as it may stand; wide: as far as it may step back for a moment, to let a post pass
+      for (const b of boxes) { const h = b.top - ground; if (b.plate || h > LOW || h < 0.9) continue; // a parked car behind: in front of it where there is room for the lens, otherwise close over its roof; for a runner things go by too fast for that
         if (abs(b.v || 0) > 1 || pace > 3.2) { goal = min(goal, o.D * (0.84 + 0.16 * soft(0, 1, beside(b, X - c * back, Y - s * back)))); continue; } if (!through(b, LENS + 0.12, X, Y, X - c * L, Y - s * L, cut)) continue; const f = (cut[0] * L) / max(cp, 0.2); goal = min(goal, f > 1.5 ? f : NEAR); }
       goal = min(goal, hard);
       let hurry = false; for (let k = 0; k < posts.length; k += 4) { // a post that sweeps right through the lens, with no room to slide: let it pass in front, or step in front of it
-        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const gap = abs(px * s - py * c - slip[0]) - r; if (gap > 0.5) continue;
-        const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < min(hard, o.D * 1.25) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, hard) - goal) * (1 - soft(0.1, 0.5, gap)); hurry = true;
+        const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const q = px * s - py * c - slip[0], gap = abs(q) - r - (q * spin > 0 ? min(1.3, abs(spin) * u * 0.21) : 0); if (gap > 0.5) continue; // what the sweep brings nearer counts early
+        const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < wide && (back < hard || !boxes.some((b) => b.top - ground > 0.9 && beside(b, X - c * back * cp, Y - s * back * cp) < 0.5)) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, wide) - goal) * (1 - soft(0.1, 0.5, gap)); hurry = true;
       }
-      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, hurry || (goal < d[0] && walls < d[0]) ? 0.14 : goal < d[0] ? 0.32 : 0.55, dt); else d[1] = 0; if (d[0] > hard) { d[0] = hard; d[1] = 0; } d[0] = max(0.06, d[0]);
+      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, hurry || (goal < d[0] && walls < d[0]) ? 0.14 : goal < d[0] ? 0.32 : 0.55, dt); else d[1] = 0; if (d[0] > wide) { d[0] = wide; d[1] = 0; } d[0] = max(0.06, d[0]);
       const far = d[0] * cp, zc = Z - sp * d[0];
       // posts, trees, columns: aside, to where they are not in front of the lens
       let lo = -9, hi = 9; for (let k = 0; k < posts.length; k += 4) {
@@ -58,8 +60,8 @@ export function createEye() {
       } else { slip[0] = aside; slip[1] = 0; }
       const x = bx + s * slip[0], y = by - c * slip[0];
       // roofs below and things that hang above: over the one, under the other
-      let base = world.height(x, y, o.z) + 0.26, over = -9, under = ceil - 0.18; const aim = ground + AIM; for (const b of boxes) {
-        const t = b.top; if (t - ground > LOW) continue; const q = beside(b, x, y), v = abs(b.v || 0), fast = v > 1 || pace > 3.2; if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : fast ? OVER * min(1, (t - ground) / 1.4) : ROOF) - (fast ? 1.2 : 1.8) * max(0, q - v * 0.22)); if (q < 0.1) base = max(base, t + 0.17);
+      let base = world.height(x, y, o.z) + 0.26, over = -9, under = ceil - 0.18; const aim = ground + AIM, soon = o.yaw + spin * 0.1, xs = x + (c - cos(soon)) * far, ys = y + (s - sin(soon)) * far; for (const b of boxes) {
+        const t = b.top; if (t - ground > LOW) continue; const q = min(beside(b, x, y), beside(b, xs, ys)), /* also where the lens will be in a moment, when the view turns fast */ v = abs(b.v || 0), fast = v > 1 || pace > 3.2; if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : fast ? OVER * min(1, (t - ground) / 1.4) : ROOF) - (fast ? 1.2 : 1.8) * max(0, q - v * 0.22)); if (beside(b, x, y) < 0.1) base = max(base, t + 0.17);
         if (!b.plate && through(b, 0.1, X, Y, x, y, cut) && cut[1] > 0.1) over = max(over, aim + (t + 0.1 - aim) / max(cut[0], 0.24));
       }
       for (const b of hang) { const q = beside(b, x, y); if (q < 0.9 && zc < b.hi + 0.3) under = min(under, b.lo - 0.2 + q * 1.1); if (through(b, 0.1, X, Y, x, y, cut) && zc < b.hi + 1) under = min(under, max(b.lo - 0.12, aim + 0.2 + (b.lo - 0.1 - aim - 0.2) / max(cut[1], 0.2))); }
@@ -71,7 +73,7 @@ export function createEye() {
 }
 
 // ---------------------------------------------------------------- what stands on the street
-const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
+const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2], [4.08, 1.55], [4.86, 1.68], [4.44, 1.95], [5.3, 1.52]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
 /** The same for the street, from the lists the walker bumps into. Walls and posts near the player are looked up again when he has moved or something has arrived. */
 export function createSight({ streets, solids, icons, traffic }) {
   const out = { posts: [], boxes: [], hang: [] }, blocks = [], houses = [], models = [], decks = new WeakMap(), still = []; let W = new Float32Array(4096), n = 0, at = [1e9, 0], when = 0;

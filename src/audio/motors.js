@@ -14,10 +14,11 @@ export const MOTORS = {
 };
 // number of the type in cars.js: sedan, suv, cab, cab2, van, truck, big, cab3, police, pickup, mini, hatch, wagon, boxer, old
 const OF = ['four', 'six', 'hybrid', 'hybrid', 'van5', 'diesel', 'eight', 'six', 'police', 'eight', 'six', 'quiet4', 'flat4', 'eight', 'old8'], ALSO = { 0: ['quiet4', 'hybrid', 'electric', 'turbo4'], 1: ['quiet4', 'hybrid', 'electric'], 4: ['electric'], 11: ['four', 'electric', 'turbo4'], 12: ['four', 'electric'] };
+const whole = (no) => (Number.isFinite(no) ? Math.abs(Math.floor(no)) : 0);
 /** The motor of a car: its type and its own number decide, so that a car always sounds the same. */
-export function motorOf(t = 0, no = 0) { const L = ALSO[t], k = L && no % 7 < L.length ? L[no % 7] : OF[t] || 'four'; return k; }
+export function motorOf(t = 0, no = 0) { const L = ALSO[t], i = whole(no) % 7, k = L && i < L.length ? L[i] : OF[t] || 'four'; return k; }
 /** What its horn is made of: two notes a third or so apart for cars, deeper ones for what is bigger, a thin one for the small. */
-export function hornOf(t = 0, no = 0) { const j = 1 + ((no * 37) % 23 - 11) * 0.004; return t === 5 ? { f: [262 * j, 311 * j, 370 * j], air: 0.25, hard: 0.9 } : t === 4 || t === 9 || t === 6 ? { f: [349 * j, 440 * j], air: 0, hard: 0.75 } : t === 14 ? { f: [311 * j, 392 * j, 523 * j], air: 0, hard: 0.5 } : t === 11 || t === 10 ? { f: [466 * j, 523 * j], air: 0, hard: 0.6 } : { f: [415 * j, 523 * j], air: 0, hard: 0.7 }; }
+export function hornOf(t = 0, no = 0) { const j = 1 + ((whole(no) * 37) % 23 - 11) * 0.004; return t === 5 ? { f: [262 * j, 311 * j, 370 * j], air: 0.25, hard: 0.9 } : t === 4 || t === 9 || t === 6 ? { f: [349 * j, 440 * j], air: 0, hard: 0.75 } : t === 14 ? { f: [311 * j, 392 * j, 523 * j], air: 0, hard: 0.5 } : t === 11 || t === 10 ? { f: [466 * j, 523 * j], air: 0, hard: 0.6 } : { f: [415 * j, 523 * j], air: 0, hard: 0.7 }; }
 const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
 /** The state between pedal and motor. step(v, gas, brake, dt) gives { rpm, load, gear, shift: just changed } for a car that is moved by somebody else: only its speed is known for certain. */
 export function gearbox(name, wheel = 0.34) {

@@ -33,7 +33,7 @@ export function createSky(low) {
   const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat({ DISC: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;
   const probe = new THREE.Scene(), pd = new THREE.Mesh(geo, mat({}, false)); pd.frustumCulled = false; probe.add(pd);
   const P = low ? 512 : 1024, seen = new THREE.WebGLRenderTarget(P, P, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }), picture = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SEEN, depthTest: false, depthWrite: false, toneMapped: false })); seen.scissorTest = true; U.tSeen = { value: seen.texture }; let row = 0, first = true;
-  return { dome, probe, U, clouds, picture,
+  return { dome, probe, U, clouds, picture, programs: [...clouds.programs, picture.material],
     /** One step per frame of the clouds and of the picture for the mirrors. sun: where it really stands. */
     update(r, paint, sun, w, eye, dt, fresh) { clouds.update(r, paint, sun, w, eye, dt, fresh); const n = P / 16, all = first || fresh; seen.scissor.set(0, all ? 0 : row * n, P, all ? P : n); paint(r, picture.material, seen); row = (row + 1) % 16; first = false; },
     /** T: what skyOf() gives; up: sine of the height of the sun; white: snow on the roofs. */
