@@ -42,6 +42,7 @@ export function createRiders({ make, me, low, tunnel, vehicles, inside, moves })
       for (const k of seen) if (!open.has(k)) seen.delete(k);
     }
     for (const p of wait.values()) {
+      if (p.folk) continue; // somebody else tells him what to do for now (src/walk/play/folk)
       if (p.state === 'wait') { p.speed = 0; p.heading = wrap(p.heading + clamp(wrap(p.face - p.heading), -2.5 * dt, 2.5 * dt)); p.move = idle(p); if (gates.length && p.r > 0.16) { let b = null, bd = 13; for (const g of gates) { const [x, y] = doorAt(g, 0.7), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; b = g; } } if (b) { p.g = b; p.state = 'on'; p.delay = 2 + p.r * 2.5; p.v = 1.1 + p.r * 0.4; } } }
       else if (p.state === 'on') { const g = gates.find((q) => q.key === p.g.key); if (!g) { p.state = 'back'; continue; } if ((p.delay -= dt) > 0) { const [x, y] = doorAt(g, 1.5), a = g.h, e = (p.r > 0.58 ? 1 : -1) * (1 + p.r * 0.6); if (go(p, x + Math.cos(a) * e, y + Math.sin(a) * e, p.v, dt, 0.3)) p.move = 'stand'; } else { const [x, y] = doorAt(g, p.in ? -0.9 : 0.5); if (go(p, x, y, p.v, dt, 0.2)) { if (p.in) { p.state = 'gone'; p.in = false; p.wait = 20 + p.r * 50; } else p.in = true; } } }
       else if (p.state === 'back') { p.in = false; if (go(p, p.home.x, p.home.y, 1.1, dt, 0.3)) p.state = 'wait'; }
