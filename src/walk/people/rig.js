@@ -5,13 +5,15 @@
 // collar bones and the fingers follow from them (see fk and digits), unless a recording says how they lie.
 import { BUILD, PARENT as CHAIN, COUNT } from './bones.js';
 export const B = { pelvis: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, toeL: 14, thighR: 15, shinR: 16, footR: 17, toeR: 18, back: 19, clavL: 20, clavR: 21, fingL: 22, fingR: 37 };
+/** Math.hypot makes an object for every call; this does not, and hundreds of them are asked for in every frame. */
+export const hypot = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);
 /** How many bones; how many of them the poses below move; texels and numbers of one row of the pose texture (see emit and hands); one degree. */
 export const N = COUNT, MAIN = 19, WIDTH = N * 3 + 4, ROW = WIDTH * 4, FACE = N * 12, D = Math.PI / 180;
 /** The bone whose turn each one goes along with. Its joint hangs on CHAIN instead: the chest sits on the middle of the back, the arms on the collar bones. */
 export const PARENT = CHAIN.map((p, i) => (i === B.chest ? B.spine : i === B.armL || i === B.armR ? B.chest : p));
 /** What differs between the two bodies: joints in the rest pose, legs and feet. heel, tip: where the sole meets the ground when it rolls; ball: the joint of the toes, which lies on the sole; top: the hips over a stiff leg. */
 function body(k, heel, tip) {
-  const { O, J, C } = BUILD[k], far = (a, b) => Math.hypot(O[a * 3] - O[b * 3], O[a * 3 + 1] - O[b * 3 + 1], O[a * 3 + 2] - O[b * 3 + 2]), at = (i) => [O[i * 3], O[i * 3 + 1], O[i * 3 + 2]], from = (list) => list.map((p, i) => at(i).map((v, q) => (p < 0 ? v : v - O[p * 3 + q])));
+  const { O, J, C } = BUILD[k], far = (a, b) => hypot(O[a * 3] - O[b * 3], O[a * 3 + 1] - O[b * 3 + 1], O[a * 3 + 2] - O[b * 3 + 2]), at = (i) => [O[i * 3], O[i * 3 + 1], O[i * 3 + 2]], from = (list) => list.map((p, i) => at(i).map((v, q) => (p < 0 ? v : v - O[p * 3 + q])));
   return { k, O: Float64Array.from(O), J: Float64Array.from(J), C: Float64Array.from(C), JOINT: CHAIN.map((_, i) => at(i)), OFF: from(PARENT), HANG: from(CHAIN), LT: far(11, 12), LS: far(12, 13), UP: far(5, 6), FORE: far(6, 7), hip: O[35], half: O[34], ank: O[41], ball: O[42], heel, tip, top: O[35] - 0.014, seat: null };
 }
 export const BODY = { m: body('m', 0.07, 0.203), f: body('f', 0.056, 0.186) };
@@ -44,7 +46,7 @@ export function ankle(a, o) {
 }
 const reachOf = (knee) => Math.sqrt(G.LT * G.LT + G.LS * G.LS + 2 * G.LT * G.LS * Math.cos(knee * D)); // from hip to ankle with a bent knee
 /** Thigh and knee for an ankle x in front of the hip and z below it, in degrees. */
-function bend(x, z, o) { const { LT, LS } = G, d = Math.min(Math.hypot(x, z), (LT + LS) * 0.9995); o[1] = Math.acos(limit((d * d - LT * LT - LS * LS) / (2 * LT * LS), -1, 1)) / D; o[0] = (Math.atan2(x, z) + Math.acos(limit((LT * LT + d * d - LS * LS) / (2 * LT * d), -1, 1))) / D; return o; }
+function bend(x, z, o) { const { LT, LS } = G, d = Math.min(hypot(x, z), (LT + LS) * 0.9995); o[1] = Math.acos(limit((d * d - LT * LT - LS * LS) / (2 * LT * LS), -1, 1)) / D; o[0] = (Math.atan2(x, z) + Math.acos(limit((LT * LT + d * d - LS * LS) / (2 * LT * d), -1, 1))) / D; return o; }
 const KU = new Float64Array(6), KV = new Float64Array(6); let kn = 0, k0 = 0, k1 = 0; // a smooth curve through up to six points, with the slope at both ends
 const from = (slope, v) => { kn = 1; KU[0] = 0; KV[0] = v; k0 = slope; }, via = (u, v) => { KU[kn] = u; KV[kn++] = v; }, to = (v, slope) => { via(1, v); k1 = slope; };
 function curve(u) { let i = 0; while (i < kn - 2 && u > KU[i + 1]) i++; const h = KU[i + 1] - KU[i], a = KV[i], b = KV[i + 1], ma = i ? ((b - KV[i - 1]) / (KU[i + 1] - KU[i - 1])) * h : k0 * h, mb = i < kn - 2 ? ((KV[i + 2] - a) / (KU[i + 2] - KU[i])) * h : k1 * h, t = (u - KU[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * ma + (3 * t2 - 2 * t3) * b + (t3 - t2) * mb; }
@@ -198,7 +200,7 @@ export function shrug(i, P, much = 1) {
 }
 /** For whoever has set the turns and joints of the first 19 bones by himself: the middle of the back goes half way between the waist and the chest, the collar bones to the shoulders. */
 export function fill() {
-  const p = B.spine * 9, q = B.chest * 9, r = B.back * 9; for (let i = 0; i < 9; i++) rm[r + i] = rm[p + i] + rm[q + i]; let l = Math.hypot(rm[r], rm[r + 3], rm[r + 6]) || 1; for (let i = 0; i < 9; i += 3) rm[r + i] /= l; const d = rm[r] * rm[r + 1] + rm[r + 3] * rm[r + 4] + rm[r + 6] * rm[r + 7]; for (let i = 0; i < 9; i += 3) rm[r + i + 1] -= d * rm[r + i]; l = Math.hypot(rm[r + 1], rm[r + 4], rm[r + 7]) || 1; for (let i = 0; i < 9; i += 3) rm[r + i + 1] /= l;
+  const p = B.spine * 9, q = B.chest * 9, r = B.back * 9; for (let i = 0; i < 9; i++) rm[r + i] = rm[p + i] + rm[q + i]; let l = hypot(rm[r], rm[r + 3], rm[r + 6]) || 1; for (let i = 0; i < 9; i += 3) rm[r + i] /= l; const d = rm[r] * rm[r + 1] + rm[r + 3] * rm[r + 4] + rm[r + 6] * rm[r + 7]; for (let i = 0; i < 9; i += 3) rm[r + i + 1] -= d * rm[r + i]; l = hypot(rm[r + 1], rm[r + 4], rm[r + 7]) || 1; for (let i = 0; i < 9; i += 3) rm[r + i + 1] /= l;
   rm[r + 2] = rm[r + 3] * rm[r + 7] - rm[r + 6] * rm[r + 4]; rm[r + 5] = rm[r + 6] * rm[r + 1] - rm[r] * rm[r + 7]; rm[r + 8] = rm[r] * rm[r + 4] - rm[r + 3] * rm[r + 1]; hung(B.back);
   for (let i = 0; i < 2; i++) { const c = B.clavL + i, a = (i ? B.armR : B.armL) * 3; for (let n = 0; n < 9; n++) rm[c * 9 + n] = rm[q + n]; hung(c); const o = G.HANG[a / 3], u = rm[q] * o[0] + rm[q + 1] * o[1] + rm[q + 2] * o[2], v = rm[q + 3] * o[0] + rm[q + 4] * o[1] + rm[q + 5] * o[2], w = rm[q + 6] * o[0] + rm[q + 7] * o[1] + rm[q + 8] * o[2]; turnTo(c, u, v, w, tr[a] - tr[c * 3], tr[a + 1] - tr[c * 3 + 1], tr[a + 2] - tr[c * 3 + 2]); }
 }
@@ -238,7 +240,7 @@ export function spot(row, b, p, at = 0, build, o = [0, 0, 0]) {
 const G2 = [0, 0];
 /** After fk: writes down where the feet are (see pose()), for poses that are given by angles. dz: how far the hips are shifted; left out: so that the lowest foot stands at 0. */
 function stand(P, dz = -lowest()) {
-  P[N * 3 + 2] = dz; for (let i = 0; i < 2; i++) { const b = i ? B.footR : B.footL, r = b * 9, t = r + 9, j = b * 3, g = FEET + i * 6, f = Math.atan2(-rm[r + 6], Math.hypot(rm[r], rm[r + 3])), y = Math.atan2(-rm[r + 1], rm[r + 4]); ankle(f, G2); P[g] = tr[j] - Math.cos(y) * G2[0]; P[g + 1] = tr[j + 1] - Math.sin(y) * G2[0]; P[g + 2] = tr[j + 2] + dz - G2[1]; P[g + 3] = f; P[g + 4] = y; P[g + 5] = Math.atan2(-rm[t + 6], Math.hypot(rm[t], rm[t + 3])); }
+  P[N * 3 + 2] = dz; for (let i = 0; i < 2; i++) { const b = i ? B.footR : B.footL, r = b * 9, t = r + 9, j = b * 3, g = FEET + i * 6, f = Math.atan2(-rm[r + 6], hypot(rm[r], rm[r + 3])), y = Math.atan2(-rm[r + 1], rm[r + 4]); ankle(f, G2); P[g] = tr[j] - Math.cos(y) * G2[0]; P[g + 1] = tr[j + 1] - Math.sin(y) * G2[0]; P[g + 2] = tr[j + 2] + dz - G2[1]; P[g + 3] = f; P[g + 4] = y; P[g + 5] = Math.atan2(-rm[t + 6], hypot(rm[t], rm[t + 3])); }
 }
 /** Hips and feet of a pose given by turns alone: hx, hy, hz (the shift of the hips) and where both feet are go into P. */
 export function soles(T, hx, hy, hz, P, build) {
@@ -252,7 +254,7 @@ export function put(side, x, y, z, f, turn, toe, knee = 0.7, yaw = 0) {
 }
 /** After fk: how a planted foot (as for put) has to be tipped so that the leg is long enough: behind the body the heel comes up, in front the toes do (ball: the heel there too, as on the way down a stair). That is what people do before they go down in the knees. */
 export function tiptoe(side, x, y, z, f, turn, ball = false) {
-  const leg = (side > 0 ? B.thighL : B.thighR) * 3, c = Math.cos(turn), s = Math.sin(turn), L = (G.LT + G.LS) * 0.996, far = (a) => { ankle(a, G2); return Math.hypot(x + c * G2[0] - tr[leg], y + s * G2[0] - tr[leg + 1], z + G2[1] - tr[leg + 2]) - L; };
+  const leg = (side > 0 ? B.thighL : B.thighR) * 3, c = Math.cos(turn), s = Math.sin(turn), L = (G.LT + G.LS) * 0.996, far = (a) => { ankle(a, G2); return hypot(x + c * G2[0] - tr[leg], y + s * G2[0] - tr[leg + 1], z + G2[1] - tr[leg + 2]) - L; };
   let d = far(f); if (d <= 0) return f; const way = ball || (tr[leg] - x) * c + (tr[leg + 1] - y) * s > 0 ? 0.05 : -0.05, n = way > 0 ? Math.ceil((1 - f) / 0.05) : Math.ceil((f + 0.42) / 0.05); let best = f, low = d; for (let i = 1, a = f; i <= n; i++) { a += way; const e = far(a); if (e <= 0) return a - (way * -e) / (d - e); if (e < low) { low = e; best = a; } d = e; } return best;
 }
 const wrapHalf = (a) => ((a + Math.PI * 3) % TAU) - Math.PI;
@@ -260,8 +262,8 @@ const wrapHalf = (a) => ((a + Math.PI * 3) % TAU) - Math.PI;
 export function solve(P, out, at = 0, full = true, build, T = null) { fk(P, build, T); const dz = P[N * 3 + 2]; for (let i = 0; i < 2; i++) { const g = FEET + i * 6; put(i ? -1 : 1, P[g], P[g + 1], P[g + 2] - dz, P[g + 3], P[g + 4], P[g + 5], T ? 0 : 0.7); } hang(P, dz); if (full) hands(P, out, at); return emit(out, at, dz, P); }
 /** After fk: arms that hold on to something reach for it, and the shoulder goes along. dz: how far the hips are shifted. */
 export function hang(P, dz) { for (let i = 0; i < 2; i++) { const g = GRAB + i * 4, k = P[g + 3]; if (k < 0.01) continue; const a = i ? B.armR : B.armL, j = (a + 2) * 3, w = i ? -0.35 : 0.35; let x = P[g], y = P[g + 1], z = P[g + 2] - dz * k; if (P[RIDE + i] > 0.01) { const q = Math.min(1, P[RIDE + i] / k), u = x - G.O[0] * k, v = y - G.O[1] * k, t = P[g + 2] - G.O[2] * k; x += (tr[0] * k + rm[0] * u + rm[1] * v + rm[2] * t - x) * q; y += (tr[1] * k + rm[3] * u + rm[4] * v + rm[5] * t - y) * q; z += (tr[2] * k + rm[6] * u + rm[7] * v + rm[8] * t - z) * q; } if (k < 0.999) { // half way there: round the shoulder, not through it, so that the elbow keeps its side
-      const s = a * 3, sx = tr[s], sy = tr[s + 1], sz = tr[s + 2], u = tr[j] - sx, v = tr[j + 1] - sy, q = tr[j + 2] - sz, e = x / k - sx, f = y / k - sy, h = z / k - sz, l = Math.hypot(u, v, q) || 1, m = Math.hypot(e, f, h) || 1, c = Math.max(-1, Math.min(1, (u * e + v * f + q * h) / l / m)), o = Math.acos(c), r = l + (m - l) * k; let p = 1 - k, t = k; if (o > 0.05) { const n = Math.sin(Math.min(o, 3)); p = Math.sin((1 - k) * o) / n; t = Math.sin(k * o) / n; }
-      let X = (u / l) * p + (e / m) * t, Y = (v / l) * p + (f / m) * t, Z = (q / l) * p + (h / m) * t; if (c < -0.8) X += (-0.8 - c) * 5 * p * t; const n = r / (Math.hypot(X, Y, Z) || 1); x = sx + X * n; y = sy + Y * n; z = sz + Z * n;
+      const s = a * 3, sx = tr[s], sy = tr[s + 1], sz = tr[s + 2], u = tr[j] - sx, v = tr[j + 1] - sy, q = tr[j + 2] - sz, e = x / k - sx, f = y / k - sy, h = z / k - sz, l = hypot(u, v, q) || 1, m = hypot(e, f, h) || 1, c = Math.max(-1, Math.min(1, (u * e + v * f + q * h) / l / m)), o = Math.acos(c), r = l + (m - l) * k; let p = 1 - k, t = k; if (o > 0.05) { const n = Math.sin(Math.min(o, 3)); p = Math.sin((1 - k) * o) / n; t = Math.sin(k * o) / n; }
+      let X = (u / l) * p + (e / m) * t, Y = (v / l) * p + (f / m) * t, Z = (q / l) * p + (h / m) * t; if (c < -0.8) X += (-0.8 - c) * 5 * p * t; const n = r / (hypot(X, Y, Z) || 1); x = sx + X * n; y = sy + Y * n; z = sz + Z * n;
     } reach(a, x, y, z, -1, w); shrug(i, P, k); reach(a, x, y, z, -1, w); } }
 const CA9 = new Float64Array(9), CD9 = new Float64Array(9);
 /** After hang: upper arms and forearms turn no faster against the chest than `most` (radians since the last time), whatever two poses and a hand on its way make of them. M: 36 numbers of his own, how they were then; fresh: there is no last time. */
@@ -269,8 +271,8 @@ export function calm(M, most, fresh) {
   const c = B.chest * 9, A = CA9, E = CD9; for (let n = 0; n < 4; n++) {
     const b = n < 2 ? B.armL + n : B.armR + n - 2, r = b * 9, m = n * 9; let t = 0; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const v = (A[i * 3 + j] = rm[c + i] * rm[r + j] + rm[c + 3 + i] * rm[r + 3 + j] + rm[c + 6 + i] * rm[r + 6 + j]); t += v * M[m + i * 3 + j]; }
     const q = Math.max(-1, Math.min(1, (t - 1) / 2)); if (!fresh && q < Math.cos(Math.min(3, most))) {
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) E[i * 3 + j] = A[i * 3] * M[m + j * 3] + A[i * 3 + 1] * M[m + j * 3 + 1] + A[i * 3 + 2] * M[m + j * 3 + 2]; let x = E[7] - E[5], y = E[2] - E[6], z = E[3] - E[1], l = Math.hypot(x, y, z);
-      if (l < 0.02) { const k = E[0] > E[4] ? (E[0] > E[8] ? 0 : 2) : E[4] > E[8] ? 1 : 2; x = E[k] + (k === 0); y = E[3 + k] + (k === 1); z = E[6 + k] + (k === 2); l = Math.hypot(x, y, z) || 1; } x /= l; y /= l; z /= l;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) E[i * 3 + j] = A[i * 3] * M[m + j * 3] + A[i * 3 + 1] * M[m + j * 3 + 1] + A[i * 3 + 2] * M[m + j * 3 + 2]; let x = E[7] - E[5], y = E[2] - E[6], z = E[3] - E[1], l = hypot(x, y, z);
+      if (l < 0.02) { const k = E[0] > E[4] ? (E[0] > E[8] ? 0 : 2) : E[4] > E[8] ? 1 : 2; x = E[k] + (k === 0); y = E[3 + k] + (k === 1); z = E[6 + k] + (k === 2); l = hypot(x, y, z) || 1; } x /= l; y /= l; z /= l;
       const s = Math.sin(most), o = Math.cos(most), k = 1 - o, a0 = o + k * x * x, a1 = k * x * y - z * s, a2 = k * x * z + y * s, a3 = k * x * y + z * s, a4 = o + k * y * y, a5 = k * y * z - x * s, a6 = k * x * z - y * s, a7 = k * y * z + x * s, a8 = o + k * z * z;
       for (let j = 0; j < 3; j++) { const u = M[m + j], v = M[m + 3 + j], w = M[m + 6 + j]; A[j] = a0 * u + a1 * v + a2 * w; A[3 + j] = a3 * u + a4 * v + a5 * w; A[6 + j] = a6 * u + a7 * v + a8 * w; } for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) rm[r + i * 3 + j] = rm[c + i * 3] * A[j] + rm[c + i * 3 + 1] * A[3 + j] + rm[c + i * 3 + 2] * A[6 + j];
       if (n & 1) hung(b + 1); else { hung(b + 1); hung(b + 2); }
@@ -284,14 +286,14 @@ export const joint = (b, o = [0, 0, 0]) => { o[0] = tr[b * 3]; o[1] = tr[b * 3 +
 const M9 = new Float64Array(9);
 /** Turns bone b by the shortest way that takes direction u to v. */
 export const turnTo = (b, ux, uy, uz, vx, vy, vz) => {
-  const l = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1, c = (ux * vx + uy * vy + uz * vz) / l, x = (uy * vz - uz * vy) / l, y = (uz * vx - ux * vz) / l, z = (ux * vy - uy * vx) / l, k = 1 / (1 + Math.max(-0.999, c)), m = M9, r = b * 9; m[0] = c + k * x * x; m[1] = k * x * y - z; m[2] = k * x * z + y; m[3] = k * x * y + z; m[4] = c + k * y * y; m[5] = k * y * z - x; m[6] = k * x * z - y; m[7] = k * y * z + x; m[8] = c + k * z * z;
+  const l = hypot(ux, uy, uz) * hypot(vx, vy, vz) || 1, c = (ux * vx + uy * vy + uz * vz) / l, x = (uy * vz - uz * vy) / l, y = (uz * vx - ux * vz) / l, z = (ux * vy - uy * vx) / l, k = 1 / (1 + Math.max(-0.999, c)), m = M9, r = b * 9; m[0] = c + k * x * x; m[1] = k * x * y - z; m[2] = k * x * z + y; m[3] = k * x * y + z; m[4] = c + k * y * y; m[5] = k * y * z - x; m[6] = k * x * z - y; m[7] = k * y * z + x; m[8] = c + k * z * z;
   for (let j = 0; j < 3; j++) { const a = rm[r + j], d = rm[r + 3 + j], e = rm[r + 6 + j]; for (let i = 0; i < 3; i++) rm[r + i * 3 + j] = m[i * 3] * a + m[i * 3 + 1] * d + m[i * 3 + 2] * e; }
 };
 /** Two-bone reach: moves the joint at the end of a leg or an arm (root, root + 1, end = root + 2) to a point. bend: 1 knee forward, -1 elbow back; yaw turns that direction. Returns how much the target was out of reach. */
 export function reach(root, x, y, z, bend = 1, yaw = 0) {
-  const h = root * 3, k = h + 3, a = h + 6, hx = tr[h], hy = tr[h + 1], hz = tr[h + 2], kx = tr[k] - hx, ky = tr[k + 1] - hy, kz = tr[k + 2] - hz, ax = tr[a] - tr[k], ay = tr[a + 1] - tr[k + 1], az = tr[a + 2] - tr[k + 2], la = Math.hypot(kx, ky, kz), lb = Math.hypot(ax, ay, az);
-  let dx = x - hx, dy = y - hy, dz = z - hz; const far = Math.hypot(dx, dy, dz) || 1e-6, d = Math.max(Math.abs(la - lb) + 0.03, Math.min((la + lb) * 0.9985, far)); dx /= far; dy /= far; dz /= far;
-  const r = root * 9; let px = rm[r] * bend, py = rm[r + 3] * bend, pz = rm[r + 6] * bend; if (yaw) { const c = Math.cos(yaw), s = Math.sin(yaw), u = px; px = u * c - py * s; py = u * s + py * c; } const q = px * dx + py * dy + pz * dz; px -= dx * q; py -= dy * q; pz -= dz * q; const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+  const h = root * 3, k = h + 3, a = h + 6, hx = tr[h], hy = tr[h + 1], hz = tr[h + 2], kx = tr[k] - hx, ky = tr[k + 1] - hy, kz = tr[k + 2] - hz, ax = tr[a] - tr[k], ay = tr[a + 1] - tr[k + 1], az = tr[a + 2] - tr[k + 2], la = hypot(kx, ky, kz), lb = hypot(ax, ay, az);
+  let dx = x - hx, dy = y - hy, dz = z - hz; const far = hypot(dx, dy, dz) || 1e-6, d = Math.max(Math.abs(la - lb) + 0.03, Math.min((la + lb) * 0.9985, far)); dx /= far; dy /= far; dz /= far;
+  const r = root * 9; let px = rm[r] * bend, py = rm[r + 3] * bend, pz = rm[r + 6] * bend; if (yaw) { const c = Math.cos(yaw), s = Math.sin(yaw), u = px; px = u * c - py * s; py = u * s + py * c; } const q = px * dx + py * dy + pz * dz; px -= dx * q; py -= dy * q; pz -= dz * q; const pl = hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
   const c = (la * la + d * d - lb * lb) / (2 * la * d), s = Math.sqrt(Math.max(0, 1 - c * c)), nx = (dx * c + px * s) * la, ny = (dy * c + py * s) * la, nz = (dz * c + pz * s) * la, ex = dx * d, ey = dy * d, ez = dz * d;
   turnTo(root, kx, ky, kz, nx, ny, nz); turnTo(root + 1, ax, ay, az, ex - nx, ey - ny, ez - nz); tr[k] = hx + nx; tr[k + 1] = hy + ny; tr[k + 2] = hz + nz;
   const mx = hx + ex - tr[a], my = hy + ey - tr[a + 1], mz = hz + ez - tr[a + 2]; for (let b = root + 2; b < N && b <= root + (root > 10 ? 3 : 2); b++) { tr[b * 3] += mx; tr[b * 3 + 1] += my; tr[b * 3 + 2] += mz; } return far - d;
