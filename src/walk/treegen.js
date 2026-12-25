@@ -28,20 +28,22 @@ const dice = (seed) => { let q = (seed * 7919 + 13) % 2147483647; return () => (
  * wood: tubes { p, n, u, i }. fine: bands and cards { p, n, u, w, t, i }: a band has its axis in p, its direction in n, side and metres along in u and its half width in w (0 = card); t = tone 0..1.
  */
 export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false } = {}) {
+  street = street && S.h > 3; // nobody prunes a bush from below: it is closed down to the ground
   const R = dice(seed), wood = { p: [], n: [], u: [], i: [] }, fine = { p: [], n: [], u: [], w: [], t: [], i: [] }, ends = [], cb = street ? max(S.cb, 0.38) : S.cb, H = S.h;
   const TUBE = [0.021, 0.05, 0.08][lod], BAND = [0.0018, 0.004, 0.02][lod], lop = 1 + 0.16 * R(), f1 = R() * 6.28, f2 = R() * 6.28; // no crown is round
   const norm = (v) => { const l = hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], frame = (d) => { const a = norm(abs(d[2]) > 0.9 ? cross([1, 0, 0], d) : cross([0, 0, 1], d)); return [a, cross(d, a)]; };
   const crown = (x, y, z) => { const t = (z / H - cb) / (1 - cb), a = Math.atan2(y, x); return t < 0 ? 0.3 : t > 1 ? 0 : S.prof(t) * S.cr * lop * (0.93 + 0.13 * sin(a + f1) + 0.09 * sin(2 * a + f2) + 0.05 * sin(5 * a + f1 * 3)); };
   // the stem widens into its roots: height, share of the radius, how deep the hollows between the roots are
-  const FOOT = [[[-0.1, 2.25, 0.3], [0.015, 1.78, 0.27], [0.09, 1.38, 0.2], [0.21, 1.14, 0.1]], [[-0.1, 2.1, 0.28], [0.05, 1.5, 0.2], [0.18, 1.14, 0.08]], [[-0.1, 1.7, 0], [0.12, 1.16, 0]]][lod];
+  const FOOT = [[[-0.12, 2.2, 0.34], [-0.03, 1.95, 0.32], [0.02, 1.7, 0.28], [0.07, 1.47, 0.23], [0.14, 1.28, 0.16], [0.25, 1.12, 0.08]], [[-0.1, 2.3, 0.24], [0.04, 1.6, 0.18], [0.16, 1.2, 0.08]], [[-0.1, 1.7, 0], [0.12, 1.16, 0]]][lod];
+  const root = (t) => { const w = 2 * t + f1 / 2 + 0.3 * sin(t + f2); return (sqrt(cos(w) * cos(w) + 0.012) * 2 - 1.1) * (1 + 0.3 * sin(t + f1 * 2)); }; // round ridges, narrow valleys, no two roots alike
   function tube(P, r, foot) {
-    const n = P.length, s = r[0] > 0.1 ? [foot ? 18 : 13, foot ? 9 : 7, 5][lod] : r[0] > 0.05 ? [7, 5, 3][lod] : [5, 3, 3][lod], b = wood.p.length / 3, turns = max(1, round(6.283 * r[0])), k1 = turns / (6.283 * r[0]); let L = 0; // turns: how often the metre-wide picture of the bark goes round
+    const n = P.length, s = r[0] > 0.1 ? [foot ? 30 : 13, foot ? 12 : 7, 5][lod] : r[0] > 0.05 ? [7, 5, 3][lod] : [5, 3, 3][lod], b = wood.p.length / 3, turns = max(1, round(6.283 * r[0])), k1 = turns / (6.283 * r[0]); let L = 0; // turns: how often the metre-wide picture of the bark goes round
     for (let i = 0; i < n; i++) {
       const A = P[max(0, i - 1)], B = P[min(n - 1, i + 1)], [a, e] = frame(norm([B[0] - A[0], B[1] - A[1], B[2] - A[2]])); if (i) L += hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
       const F = foot && i < FOOT.length ? FOOT[i][2] : 0, up = F ? (r[max(0, i - 1)] - r[i + 1]) / (P[i + 1][2] - P[max(0, i - 1)][2]) : 0;
       for (let k = 0; k <= s; k++) {
-        const t = (k / s) * 6.28318, c = cos(t), d = sin(t), x = a[0] * c + e[0] * d, y = a[1] * c + e[1] * d, z = a[2] * c + e[2] * d, w = 4 * t + f1 + 0.5 * sin(t + f2), q = r[i] * (1 + F * sin(w) + F * 0.5 * sin(t * 7 + f2)); wood.p.push(P[i][0] + x * q, P[i][1] + y * q, P[i][2] + z * q); wood.u.push((k / s) * turns, L * k1);
-        if (!F) wood.n.push(x, y, z); else { const g = F * (4 * cos(w) + 3.5 * cos(t * 7 + f2)) * 0.7, tx = e[0] * c - a[0] * d, ty = e[1] * c - a[1] * d; wood.n.push(...norm([x - tx * g, y - ty * g, up])); } // hollows and ridges take the light
+        const t = (k / s) * 6.28318, c = cos(t), d = sin(t), x = a[0] * c + e[0] * d, y = a[1] * c + e[1] * d, z = a[2] * c + e[2] * d, q = r[i] * (1 + F * root(t) + (foot && !lod ? 0.030 * sin(t * 2 + L * 1.3 + f1) + 0.022 * sin(t * 3 - L * 2.1 + f2) + 0.012 * sin(t * 5 + L * 4.3) : 0)); wood.p.push(P[i][0] + x * q, P[i][1] + y * q, P[i][2] + z * q); wood.u.push((k / s) * turns, L * k1);
+        if (!F) wood.n.push(x, y, z); else { const g = F * (root(t + 0.06) - root(t - 0.06)) / 0.12 / (1 + F * root(t)) * 0.8, tx = e[0] * c - a[0] * d, ty = e[1] * c - a[1] * d; wood.n.push(...norm([x - tx * g, y - ty * g, up])); } // hollows and ridges take the light
       }
     }
     for (let i = 0; i + 1 < n; i++) for (let k = 0; k < s; k++) { const m = b + i * (s + 1) + k; wood.i.push(m, m + 1, m + s + 2, m, m + s + 2, m + s + 1); }
@@ -77,11 +79,11 @@ export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false 
   }
   if (!one) ends.push([stem.at(-1), [0, 0, 1]]);
   // an evergreen bush is closed down to the ground: shoots all round its foot, those outside lie on the earth
-  if (S.skirt) for (let k = 0, m = [44, 34, 26][lod]; k < m; k++) { const a = k * 2.4 + R() * 0.6, z = H * 0.42 * pow((k + 0.5) / m, 1.2), q = max(0.12, crown(cos(a), sin(a), z) * (0.42 + 0.4 * R())); ends.push([[cos(a) * q, sin(a) * q, 0.03 + z * 0.85], norm([cos(a), sin(a), 0.05 + 0.75 * (z / H) + 0.3 * R()])]); }
+  if (S.skirt) for (let k = 0, m = [60, 46, 34][lod]; k < m; k++) { const a = k * 2.4 + R() * 0.6, z = H * 0.30 * pow((k + 0.5) / m, 1.7), q = crown(cos(a), sin(a), H * 0.12) * (0.50 + 0.42 * Math.sqrt(R())); ends.push([[cos(a) * q, sin(a) * q, 0.02 + z * 0.8], norm([cos(a + 0.9), sin(a + 0.9), 0.05 + 0.4 * R()])]); }
   // the shoots: cards along the outer branches. In leaf their light is that of a round crown, so their normals point away from its middle
   const share = S.ever ? [1, 0.7, 0.42][lod] : leafy ? [1, 0.55, 0.2][lod] : [1, 0.62, 0.2][lod], size = min(H * 0.42, S.card * (S.ever ? [1.3, 1.5, 1.9][lod] : leafy ? [1.3, 1.75, 2.9][lod] : [1, 1.28, 2.2][lod])), cz = H * lerp(cb, 1, 0.45); let cards = 0, debt = 0; // evergreens keep small shoots further away too: with few large ones a fir is a bundle of giant leaves
   for (const [p, d] of ends) {
-    debt += share; if (debt < 1) continue; debt -= 1; cards++; const sz = size * (0.72 + 0.5 * R()), sd = norm(cross(d, [R() - 0.5, R() - 0.5, (R() - 0.5) * 0.7])), b = fine.w.length, cell = floor(R() * 2), out = leafy ? cl(hypot(p[0], p[1]) / (crown(p[0], p[1], p[2]) + 0.3), 0, 1) * 0.55 + cl((p[2] / H - cb) / (1 - cb), 0, 1) * 0.45 : 0, col = leafy ? cl(out * 1.15 - 0.15 + (R() - 0.5) * 0.36, 0, 1) : R(); // in leaf the tone is how much daylight gets there: little inside and below, all of it on top
+    debt += share; if (debt < 1) continue; debt -= 1; cards++; const sz = size * (0.72 + 0.5 * R()), sd = norm(cross(d, [R() - 0.5, R() - 0.5, (R() - 0.5) * 0.7])), b = fine.w.length, cell = floor(R() * 2), out = leafy ? cl(hypot(p[0], p[1]) / (crown(p[0], p[1], p[2]) + 0.3), 0, 1) * 0.55 + cl((p[2] / H - cb) / (1 - cb), 0, 1) * 0.45 : 0, col = leafy ? cl(out * 1.15 - 0.15 + (R() - 0.5) * 0.36, S.skirt ? 0.22 : 0, 1) : R(); // in leaf the tone is how much daylight gets there: little inside and below, all of it on top
     for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { const v = (y - 0.02) * sz; fine.p.push(p[0] + sd[0] * x * sz + d[0] * v, p[1] + sd[1] * x * sz + d[1] * v, p[2] + sd[2] * x * sz + d[2] * v); const X = p[0] + sd[0] * x * sz * 1.4 + d[0] * v, Y = p[1] + sd[1] * x * sz * 1.4 + d[1] * v, q = norm([X, Y, (p[2] + sd[2] * x * sz + d[2] * v - cz) * 0.8]); q[2] += 0.25; fine.n.push(...norm(q)); fine.u.push((x + 0.5 + cell) * 0.5, y); fine.w.push(0); fine.t.push(col); }
     fine.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }

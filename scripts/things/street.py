@@ -247,14 +247,14 @@ def dirtypole(t, key, R, seed=0, n=7, z0=.9, z1=2.0):
         elif k < .75: paper(t, R(z), z, a, min(.20, R(z) * 2.6), min(.27, R(z) * 3.4), lambda W, H, q=r.randrange(6): paint.flyer(W, H, q), key, r.uniform(.2, .8), turn=r.uniform(-4, 4), seed=i, rough=.8)
         elif k < .9: t.decal('fill', R(z) * math.cos(a), R(z) * math.sin(a), z, .12, r.uniform(.03, .05), d=(math.cos(a), math.sin(a), 0), col='#c9c6b8', rough=.5, a=.5, on=key, deep=R(z))
         else: t.decal('tagline', R(z) * math.cos(a), R(z) * math.sin(a), z, min(.22, R(z) * 3), .12, d=(math.cos(a), math.sin(a), 0), seed=i, ink=r.choice(['#0c0c0e', '#d8d8d2', '#2a4a8c', '#a3262a']), on=key, deep=R(z))
-def polebase(t, W0, W1, H, n=8):
-    """Cast foot with eight sides, a door and its bolts; the ground plate below."""
-    o = lambda w: [(w / 2 / math.cos(pi / 8) * math.cos(a), w / 2 / math.cos(pi / 8) * math.sin(a)) for a in (np.arange(8) + .5) / 8 * tau]; t.lathe('foot', soft([(W0 / 2 * 1.10, 0), (W0 / 2 * 1.10, .035), (W0 / 2, .05), (W0 / 2 * .96, H * .55), (W1 / 2 * 1.15, H * .86), (W1 / 2 * 1.12, H * .93), (W1 / 2, H)], .02, t.q(2, 1, 1)) if t.L < 2 else [(W0 / 2, 0), (W0 / 2 * .96, H * .55), (W1 / 2, H)], t.q(24, 12, 6), sharp=30)
+def polebase(t, W0, W1, H, R, n=8):
+    """Cast foot with eight sides, a door and its bolts; the ground plate below. Its upper rim lies against the shaft, R: how thick that is."""
+    o = lambda w: [(w / 2 / math.cos(pi / 8) * math.cos(a), w / 2 / math.cos(pi / 8) * math.sin(a)) for a in (np.arange(8) + .5) / 8 * tau]; t.lathe('foot', soft([(W0 / 2 * 1.10, 0), (W0 / 2 * 1.10, .035), (W0 / 2, .05), (W0 / 2 * .96, H * .55), (W1 / 2 * 1.15, H * .86), (W1 / 2 * 1.12, H * .93), (R(H) * .955, H + .01)], .02, t.q(2, 1, 1)) if t.L < 2 else [(W0 / 2, 0), (W0 / 2 * .96, H * .55), (R(H) * .955, H + .01)], t.q(24, 12, 6), sharp=30)
     t.decal('groove', W0 / 2 * .97, 0, H * .36, W0 * .52, H * .44, wide=.004, on='foot'); t.decal('rivets', W0 / 2 * .97, 0, H * .36, W0 * .44, H * .40, nx=2, ny=2, r=.008, on='foot'); [t.bolt(W0 / 2 * 1.02 * math.cos(a), W0 / 2 * 1.02 * math.sin(a), .036, (0, 0, 1), .013, .018) for a in (.785, 2.356, 3.927, 5.498)]
 @thing(den=102, far=(16, 70, 420), cast=15, tall=1)
 def lamp(t):
     """The usual lamp of the avenues: eight sided steel pole, 9.1 m, a bent arm, flat LED head at x 2.74."""
-    t.use('galv', bright=.95, wear=.18, dull=.9, dirt=1, tint=1); polebase(t, .40, .24, .56); R = lambda z: .104 - .046 * z / 9.14; n = 8
+    t.use('galv', bright=.95, wear=.18, dull=.9, dirt=1, tint=1); R = lambda z: .104 - .046 * z / 9.14; polebase(t, .40, .24, .56, R); n = 8
     t.lathe('shaft', [(R(z), z) for z in ((.52, 9.14) if t.L else (.52, 3.2, 9.14))], n if t.L < 2 else 5, 22.5, 382.5, sharp=30); t.lathe('cap', [(R(9.14) * 1.2, 9.10), (R(9.14) * 1.2, 9.17), (0, 9.20)], t.q(8, 6, 0)); dirtypole(t, 'shaft', R, 3, 9, .85, 2.1)
     A = curve([(.05, 0, 8.78), (.7, 0, 9.02), (1.6, 0, 9.13), (2.46, 0, 9.12)], t.q(9, 4, 2)); t.tube('arm', A, np.linspace(.040, .028, len(A)), t.q(8, 5, 3)); t.tube('stay', [(.05, 0, 9.0), (1.0, 0, 9.085)], .014, t.q(5, 3, 0)); 
     for z in (8.76, 9.02): t.lathe('clamp', [(R(z) * 1.08, z - .05), (R(z) * 1.25, z - .045), (R(z) * 1.25, z + .045), (R(z) * 1.08, z + .05)], t.q(10, 6, 0))
@@ -291,7 +291,7 @@ def pushbutton(t, R, z=1.05, a=90):
         t.use('galv', den=420)
         with t.at(R + .008, 0, .20): t.plate('psign', rrect(.128, .205, .01, t.q(3, 1, 1)), .002); t.decal('sign', 0, 0, 0, .125, .20, worn=.2, peel=0, on='psign', img=lambda W, H: paint.words([('PUSH BUTTON', 1, 'road', (15, 15, 15)), ('TO CROSS', 1, 'road', (15, 15, 15)), ('STREET', 1, 'road', (15, 15, 15)), ('', .4), ('WAIT FOR', .8, 'road', (15, 15, 15)), ('WALK', 1.3, 'roadb', (20, 110, 60)), ('SIGNAL', .8, 'road', (15, 15, 15))], W, H, back=(240, 240, 236)))
 def signalpole(t, arm):
-    H = 6.4 if arm else 4.15; R0, R1 = (.108, .076) if arm else (.074, .060); R = lambda z: R0 + (R1 - R0) * z / H; t.use('galv', bright=.9, wear=.24, dull=1, dirt=1.2, tint=1); polebase(t, .47 if arm else .40, R0 * 2.3, .60); n = t.q(16, 8, 5); t.lathe('shaft', [(R(z), z) for z in ((.55, H) if t.L else (.55, 2.4, H))], n); t.lathe('cap', [(R1 * 1.12, H - .03), (R1 * 1.15, H + .02), (0, H + .06)], t.q(12, 6, 0)); dirtypole(t, 'shaft', R, 21 + arm, 12, .8, 2.15)
+    H = 6.4 if arm else 4.15; R0, R1 = (.108, .076) if arm else (.074, .060); R = lambda z: R0 + (R1 - R0) * z / H; t.use('galv', bright=.9, wear=.24, dull=1, dirt=1.2, tint=1); polebase(t, .47 if arm else .40, R0 * 2.3, .60, R); n = t.q(16, 8, 5); t.lathe('shaft', [(R(z), z) for z in ((.55, H) if t.L else (.55, 2.4, H))], n); t.lathe('cap', [(R1 * 1.12, H - .03), (R1 * 1.15, H + .02), (0, H + .06)], t.q(12, 6, 0)); dirtypole(t, 'shaft', R, 21 + arm, 12, .8, 2.15)
     if t.L < 2:
         pushbutton(t, R(1.05)); t.use('galv', bright=.8, tint=1)
         for z in (2.86, 3.84):  # the arms that hold the head at x .22
