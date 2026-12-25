@@ -2,6 +2,7 @@
 // looking into shop windows; on the squares friends, people who take pictures of each other, a guide with a tour group, a busker with listeners.
 // Where they stand follows from the street itself, so the same corner has the same habits; how many there are follows the hour and the weather.
 import { stage } from './gear.js';
+import { tradesmen } from './trade.js';
 const TAU = Math.PI * 2, Z = 0.15;
 const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 
@@ -64,14 +65,24 @@ export function createScenes({ streets, me, make, low, hours, env, ground, heat 
   /** Who stands in one square of the map. False while the ground is not known yet. */
   function fill(s) {
     const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: streets.blocked, lane: ground.lane }) : [])]) {
-      let p = null; for (let k = 0; k < 6; k++) { p = make((q.seed + k * 0.1371) % 1); if (!L.some((o) => o.set === p.set && Math.abs(o.x - q.x) < 25 && Math.abs(o.y - q.y) < 25)) break; } // nobody has a double next to him
-      Object.assign(p, { ...q, top: 0, v: 0, speed: 0, busy: q.move, ox: q.x, oy: q.y, luck: hash(q.x, q.y, 71), open: 0, on: false, leave: false, gone: 1 }); if (!q.seat && !q.small) p.z = streets.height?.(q.x, q.y) ?? q.z; if (q.small) p.h = Math.min(p.h, 0.92); p.ph = q.seed; if (q.move === 'cold' && p.style !== 'pocket' && !p.female) p.move = p.busy = 'stand'; L.push(p); } for (const p of L) if (p.talk) p.crew = L.filter((o) => o.talk === p.talk); s.people = L; return true;
+      L.push(one(q, L)); } for (const p of L) if (p.talk) p.crew = L.filter((o) => o.talk === p.talk); s.people = L; return true;
+  }
+  /** Somebody for a place of the plan. L: who is there already. */
+  function one(q, L) {
+    let p = null; for (let k = 0; k < 6; k++) { p = make((q.seed + k * 0.1371) % 1); if (!L.some((o) => o.set === p.set && Math.abs(o.x - q.x) < 25 && Math.abs(o.y - q.y) < 25)) break; } // nobody has a double next to him
+    Object.assign(p, { ...q, top: 0, v: 0, speed: 0, busy: q.move, ox: q.x, oy: q.y, luck: hash(q.x, q.y, 71), open: 0, on: false, leave: false, gone: 1 }); if (!q.seat && !q.small && !q.raised) p.z = streets.height?.(q.x, q.y) ?? q.z; if (q.small) p.h = Math.min(p.h, 0.92); p.ph = q.seed; if (q.move === 'cold' && p.style !== 'pocket' && !p.female) p.move = p.busy = 'stand'; if (q.tall < 1) p.h = Math.min(p.h, q.tall); return p;
+  }
+  /** The small carts and tables come later than the street and go in the evening, and with them whoever sells there and whoever looks at the wares. */
+  function market(s, hot) {
+    const { c } = s, had = s.sold || new Map(), now = new Map(), free = (x, y) => streets.kerb(x, y) > 0.6 && !streets.blocked(x, y) && !(c.posts || []).some((v, i, A) => i % 3 === 0 && Math.hypot(v - x, A[i + 1] - y) < A[i + 2] + 0.2); s.trade = c.trade;
+    for (const t of c.trade) { const k = `${t[0].toFixed(1)},${t[1].toFixed(1)},${t[9].kind}`; if (now.has(k)) continue; const old = had.get(k); if (old) { now.set(k, old); continue; } const L = []; for (const q of tradesmen(t, free, hot)) L.push(one(q, [...s.people, ...L])); now.set(k, L); s.people.push(...L); }
+    for (const [k, L] of had) if (!now.has(k)) { for (const p of L) { p.leave = true; p.d = 1e9; } s.people = s.people.filter((p) => !L.includes(p)); } s.sold = now;
   }
   return {
     list, get all() { return all; },
     update(ctx) {
       const dt = Math.min(0.1, ctx.dt), W = ctx.weather || ctx.env || {}; t += dt; rain = W.rain > 0.25; damp += clamp((rain || W.snow > 0.3 ? 1 : 0) - damp, -dt / 20, dt / 20); if (streets.near < 1) damp = Math.round(damp); const now = performance.now(); if (now >= next) { // who is there: looked at again a few times a second
-        let todo = null, far = 1e9; const crowd = hours() * (1 - 0.45 * damp); more.length = 0; for (const s of all.values()) { const D = Math.hypot(s.c.ox + 58 - me.x, s.c.oy + 58 - me.y); if (!s.people) { if (D < FAR + 82 && D < far && !(s.wait > now)) { far = D; todo = s; } continue; } for (const p of s.people) { p.d = Math.hypot(p.x - me.x, p.y - me.y); if (p.d < FAR && p.need <= crowd + 0.25 && !(p.fair && damp > p.luck * 0.9 + 0.05)) more.push(p); else if (p.on) p.leave = true; } }
+        let todo = null, far = 1e9; const crowd = hours() * (1 - 0.45 * damp); more.length = 0; for (const s of all.values()) { const D = Math.hypot(s.c.ox + 58 - me.x, s.c.oy + 58 - me.y); if (!s.people) { if (D < FAR + 82 && D < far && !(s.wait > now)) { far = D; todo = s; } continue; } if (s.c.trade && s.trade !== s.c.trade && D < FAR + 82) market(s, heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0); for (const p of s.people) { p.d = Math.hypot(p.x - me.x, p.y - me.y); if (p.d < FAR && p.need <= crowd + 0.25 && !(p.fair && damp > p.luck * 0.9 + 0.05)) more.push(p); else if (p.on) p.leave = true; } }
         if (todo && !fill(todo)) todo.wait = now + 500; next = now + (todo ? 40 : 300); more.sort(byD); for (let i = 0; i < more.length; i++) { const p = more[i]; if (i >= MAX) { p.leave = true; continue; } p.leave = false; if (!p.on) { p.on = true; p.gone = 1; list.push(p); } } // they come and go dot by dot, like everybody in the street
         let n = 0; for (const p of list) { const off = p.d > FAR || Math.cos(Math.atan2(p.y - me.y, p.x - me.x) - me.yaw) < 0.3; if (p.leave && (p.gone >= 1 || off)) { p.on = false; continue; } if (off && !p.leave) p.gone = 0; list[n++] = p; } list.length = n; // whom you do not see is simply there when you turn round
       }

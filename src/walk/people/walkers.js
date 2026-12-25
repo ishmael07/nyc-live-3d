@@ -144,7 +144,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
     for (const o of wells) {
       if ((o.next -= dt) > 0) continue; const f = o.f, busy = total.share * api.density; if (o.load <= 0) { o.load = Math.ceil((1 + rnd() * 5 + rnd() * 12 * o.k) * min(1, 0.25 + busy)); } if (n >= (low ? 5 : 18)) { o.next = 1; continue; }
       const p = world(f, max(foot(f), f.end) + 3.45, (f.seed < 0.5 ? 1 : -1) * (f.half + 1.8)); let free = true; for (const w of list) if (abs(w.x - p[0]) < 0.7 && abs(w.y - p[1]) < 0.7 && w.z < -1) free = false; if (!free) { o.next = 0.3; continue; }
-      const w = begin(p[0], p[1]); steps(w, f, true); w.z = TOP - depth(f, 99); w.heading = w.dir = f.h + Math.PI; w.open = 0; w.dry = w.style = w.style === 'stroll' ? 'walk' : w.style; list.push(w); n++; o.load--; o.next = o.load > 0 ? 0.5 + rnd() * 1.5 : 30 + rnd() * 95;
+      const w = begin(p[0], p[1]); steps(w, f, true); w.z = TOP - depth(f, 99); w.heading = w.dir = f.h + Math.PI; w.dry = w.style === 'stroll' ? 'walk' : w.style; outfit(w, false); w.open = 0; list.push(w); n++; o.load--; o.next = o.load > 0 ? 0.5 + rnd() * 1.5 : 30 + rnd() * 95;
     }
   }
   /** Passing the way in: some go down, and their company with them. */
@@ -189,7 +189,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
       if (wells.length && ((beat + w.luck * 64) & 7) === 0 && !w.with && w.style !== 'run' && w.style !== 'push' && w.style !== 'leash') tempted(w);
     } else if (L.kind === 'stairs') {
       const f = L.f, P = L.P[L.i]; world(f, P[0], P[1], q); tx = q[0]; ty = q[1]; const u = local(f, w.x, w.y, g2)[0]; dir = atan2(ty - w.y, tx - w.x); if (u > f.first - 0.15 && u < L.ft + 0.2) want = min(want, (L.up ? UP : DOWN) * (0.9 + w.luck * 0.25)); else want = min(want, 1.15);
-      if (hypot(tx - w.x, ty - w.y) < 0.32) { if (++L.i >= L.P.length) { if (!L.up) { w.hid = true; return false; } w.dir = dir; w.dry = w.style; if (!hop(w, true)) roam(w, false); } }
+      if (hypot(tx - w.x, ty - w.y) < 0.32) { if (++L.i >= L.P.length) { if (!L.up) { w.hid = true; return false; } w.dir = dir; if (!hop(w, true)) roam(w, false); } }
     } else if (L.kind === 'cross') {
       const g = G(w.k); if (!g) return false; const nd = g.nodes[w.node]; dir = atan2(L.by - L.sy, L.bx - L.sx);
       if (!L.go) {
