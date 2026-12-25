@@ -38,10 +38,11 @@ float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uTuK.w>1.) k=tubeSun(w); if
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 vec4 gV[3]; float gVk=0., gTu=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
-vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; } // a phone does without the last four
+vec4 gL[4], gG; vec2 gK; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); vec4 Y=gL[0], C=gL[1]; vec2 g=vec2(gL[2].w,gL[3].w), y=Y.xw, w=C.xw; float l=1e-3*(dot(y,y)+dot(w,w))+1e-12, a=dot(y,y)+l, b=dot(y,w), d=dot(w,w)+l; if(uCsmZ.z<3.5) gK=g.x*vec2(Y.x,C.x)/(Y.x*Y.x+C.x*C.x+1e-12); else { vec2 q=vec2(dot(y,g),dot(w,g)); gK=clamp(vec2(q.x*d-q.y*b,q.y*a-q.x*b)/(a*d-b*b),-1.,1.); }
+  gG=vec4(g.x,gK.x*Y.yz+gK.y*C.yz,uCsmZ.z<3.5?gK.x*Y.w+gK.y*C.w:g.y); /* tied() in volume.js: the green goes with the other two */ gV[0]=gL[0]+.405*gL[1]-.59*gG; gV[1]=gL[0]-.095*gL[1]+.41*gG; gV[2]=gL[0]-.595*gL[1]-.59*gG; } // a phone does without the last four
 // light on a surface that looks along n; b: n and 1, less what is hidden
-vec3 volR(vec4 b, vec3 n){ vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
-  return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+dot(g.yzwx,b)*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
+vec3 volR(vec4 b, vec3 n){ vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
+  return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+(dot(gG.yzwx,b)+dot(gK.x*gL[2].xyz+gK.y*gL[3].xyz,q))*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
 vec2 gRk; float gCov=0., gOc=0.; // set by volE: how much of the light that falls on this surface is taken by what hangs over it and stands beside it; only by what stands beside it
 // one of the three pictures of gfx/field.js: toward what hides (x, y), share of the light of a level place that it hides, height of the ground under it (or of the thing overhead)
 vec4 fldAt(int i, vec2 p, float d){ vec4 f=uFld[i]; if(f.w<.5) return vec4(-1.); vec2 q=(p-f.xy)*f.z, a=abs(q); if(max(a.x,a.y)>.97-d) return vec4(-1.); vec4 o=uFld[i+3], c=textureLod(uBlk,o.xy+(q*.5+.5)*o.zw,0.); if(c.a<.002) return vec4(0.); float F=1.-exp(-c.a); return vec4(c.xy*F/c.a,F,c.b/c.a); }
@@ -78,7 +79,7 @@ vec3 volO(vec3 p, vec3 n){
   // the fine grid close by, the wide one farther off. In the ring between them each point asks one of the two, now this, now that: the frames that are laid over each other mix them
   vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); bool fine=!cab&&uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z)>ignW(gl_FragCoord.xy+23.);
   volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+(cab?0.:n.z*.6),0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.); if(cab) return cabDay(qc,n,in1);
-  gVk=in1; return mix(o,volR(b,n)*dn,in1)+gleam(p,n)*(1.-gCov); }
+  gVk=in1; return mix(o,volR(b,n)*dn+.2*gCov*vec3(gV[0].x,gV[1].x,gV[2].x),in1)+gleam(p,n)*(1.-gCov); } // cars and people are not black: a fifth of what falls on them they give back
 vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
 uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVBOX}

@@ -38,10 +38,16 @@ const azOf = (ph, a) => ((a + ph / PH) / AZ) * 2 * Math.PI, phase = (i, j) => ((
 const share = (x, y, z, w) => [0.25 * w, 0.5 * w * x, 0.5 * w * y, 0.5 * w * z, 0.785398 * 0.315392 ** 2 * w * (3 * z * z - 1), 0.785398 * 0.546274 ** 2 * w * (x * x - y * y), 0.785398 * 1.092548 ** 2 * w * x * y];
 /** Red, green, blue to brightness, warmth, green, and back. */
 const toY = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b, toG = (r, g, b) => g - 0.5 * (r + b), back = (y, w, g, out) => { out[0] = y + 0.405 * w - 0.59 * g; out[1] = y - 0.095 * w + 0.41 * g; out[2] = y - 0.595 * w - 0.59 * g; return out; };
+/** How the green goes with brightness and warmth at a point: out of its even part and its upward one. Where the light has two colours (a red wall in the sun, the blue sky) this is exact, and what is not kept of the green, its share from the sides and
+ *  its shape, follows from the other two. Without it shaded walls across from a red one lose a quarter of their blue. */
+export function tied(y0, w0, g0, y3, w3, g3, out = [0, 0]) {
+  const l = 1e-3 * (y0 * y0 + w0 * w0 + y3 * y3 + w3 * w3) + 1e-20, a = y0 * y0 + y3 * y3 + l, b = y0 * w0 + y3 * w3, d = w0 * w0 + w3 * w3 + l, p = y0 * g0 + y3 * g3, q = w0 * g0 + w3 * g3, D = a * d - b * b; out[0] = max(-1, min(1, (p * d - q * b) / D)); out[1] = max(-1, min(1, (q * a - p * b) / D)); return out;
+}
+const TY = [0, 0];
 /** Light on a surface that looks along (x, y, z) from the numbers of one point; volE in daylight.js does the same. */
 export function read(v, o, x, y, z, out = [0, 0, 0]) {
-  const a = 3 * z * z - 1, b = x * x - y * y, c = x * y; back(v[o], v[o + 4], v[o + 11], out); const r = 0.05 * out[0], g = 0.05 * out[1], u = 0.05 * out[2];
-  back(v[o] + v[o + 1] * x + v[o + 2] * y + v[o + 3] * z + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c, v[o + 4] + v[o + 5] * x + v[o + 6] * y + v[o + 7] * z + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c, v[o + 11] + v[o + 15] * z, out); out[0] = max(out[0], r); out[1] = max(out[1], g); out[2] = max(out[2], u); return out;
+  const a = 3 * z * z - 1, b = x * x - y * y, c = x * y; back(v[o], v[o + 4], v[o + 11], out); const r = 0.05 * out[0], g = 0.05 * out[1], u = 0.05 * out[2]; tied(v[o], v[o + 4], v[o + 11], v[o + 3], v[o + 7], v[o + 15], TY); const k0 = TY[0], k1 = TY[1];
+  back(v[o] + v[o + 1] * x + v[o + 2] * y + v[o + 3] * z + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c, v[o + 4] + v[o + 5] * x + v[o + 6] * y + v[o + 7] * z + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c, v[o + 11] + v[o + 15] * z + k0 * (v[o + 1] * x + v[o + 2] * y + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c) + k1 * (v[o + 5] * x + v[o + 6] * y + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c), out); out[0] = max(out[0], r); out[1] = max(out[1], g); out[2] = max(out[2], u); return out;
 }
 
 export function createSolver() {
