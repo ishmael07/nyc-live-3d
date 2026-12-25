@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
-import { createSolver, lightAt, read, horizon, behind, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS } from '../src/walk/gfx/volume.js';
-import { fromRecords, fromOutlines, front } from '../src/walk/gfx/outlines.js';
+import { createSolver, lightAt, read, horizon, behind, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
+import { fromRecords, fromOutlines, front, panes } from '../src/walk/gfx/outlines.js';
 import { slabsOf, createField } from '../src/walk/gfx/field.js';
 import * as THREE from 'three';
 import { shade, W as shared } from '../src/walk/shade.js';
@@ -50,10 +50,19 @@ test('walking on asks only for new strips, and gives the light that a fresh look
   const A = S.data.slice(), F = await solved(list, sun, sky, 70, -34); let worst = 0, sum = 0, n = 0; for (let k = 0; k < A.length; k += 4) { const s = Math.floor(k / (N * N * 4)); if ((s >= LV && s < PARTS * LV) || s >= PARTS * LV + NLV) continue; // the even part of the brightness, both grids
     const e = Math.abs(A[k] - F.data[k]); worst = Math.max(worst, e); sum += e / Math.max(F.data[k], 0.05); n++; } assert.ok(sum / n < 0.03, `off by ${((100 * sum) / n).toFixed(1)} % on average, at most ${worst.toFixed(3)}`);
 });
+test('windows in the sun throw it back across the street: which wall, how high, and from where', async () => {
+  // 20 m wide, 18 m high, the sun 40 degrees high in the south: the north side is sunny from 1.2 m up, and its panes send the sun down to the south side
+  const a = (40 * Math.PI) / 180, sun = [0, -Math.cos(a), Math.sin(a)], sky = skyOf(40, 0.1), list = [{ ...box(-120, 10, 5, 30, 18), pane: 0.24 }, { ...box(5, 10, 120, 30, 18), pane: 0.8 }, { ...box(-120, -30, 120, -10, 18), pane: 0.24 }], S = await solved(list, sun, sky);
+  const at = (x, y, k = 0) => { const u = (x - S.mir.x) / MSTEP, v = (y - S.mir.y) / MSTEP, a = u >= TILE ? 1 : 0, b = v >= TILE ? 1 : 0, o = (((MAT + k * 4 + a + b * 2) * N + Math.floor(v) - b * TILE + 1) * N + Math.floor(u) - a * TILE + 1) * 4, w = S.data[o + 3]; return [S.data[o] / w + S.mir.d[k * 2 + 1][2], S.data[o + 1] / w, S.data[o + 2] / w, w]; };
+  assert.equal(S.mir.d.length, 2, 'one way the sunny walls look'); const [m, w] = S.mir.d; assert.ok(Math.abs(m[0]) < 1e-6 && Math.abs(m[1] - Math.cos(a)) < 1e-6 && Math.abs(m[2] - Math.sin(a)) < 1e-6 && m[3] > 0.1 && m[3] < 0.3, `the mirrored sun stands in the north, weaker: ${m}`); assert.ok(w[1] === -1);
+  for (const [x, y] of [[-20, -8], [-7, -4], [-31, 3]]) { const q = at(x, y); assert.ok(Math.abs(q[0] + 10) < 0.02, `the wall stands at y = 10: ${q[0]}`); assert.ok(q[1] > 0.2 && q[1] < 2.4 && Math.abs(q[2] - 18) < 0.1 && q[3] === 1, `sunny between ${q[1].toFixed(1)} and ${q[2].toFixed(1)}`); } assert.ok(at(20, -6)[2] < -17, 'a glass front is told from a wall with windows');
+  for (let q = 0; q < 4; q++) for (let j = 1; j < N - 1; j++) { const o = ((MAT + (q & 2)) * N + j) * N * 4, l = o + (N - 2) * 4, r = o + N * N * 4; if (q & 1) continue; for (let e = 0; e < 4; e++) assert.ok(S.data[l + e] === S.data[r + e] && S.data[l + 4 + e] === S.data[r + 4 + e], 'the pieces of the map overlap by one cell'); }
+  assert.equal((await solved(list, [0, -0.9994, 0.035], skyOf(2, 0.1))).mir.d.length, 0, 'not when the sun is nearly down'); assert.equal((await solved(list, sun, skyOf(40, 1))).mir.d.length, 0, 'nor under clouds'); assert.ok(MIR * MSTEP > 180);
+});
 test('houses for the light: every step of a tower, the walls darker for soot and panes', () => {
   const tones = { types: ['ROW', 'GLS'], tones: [{ soot: 0.5, c: [[0.4, 0.3, 0.2]] }, { soot: 0.5, c: [[0.4, 0.3, 0.2]] }] }, ring = Float32Array.from([0, 0, 20, 0, 20, 30, 0, 30]), b = { H: 12, wall: 0, type: 0, shops: 1, flags: 0, rings: [ring], corner: 0, solid: null };
   const [p] = fromRecords([b], 100, 200, tones); assert.deepEqual([p.x0, p.y0, p.x1, p.y1, p.top, p.shop], [100, 200, 120, 230, 12, true]); assert.ok(p.col[0] < 0.4 && p.col[0] > 0.2 && p.col[0] > p.col[2]); const g = front({ wall: 1, type: 1 }, tones); assert.ok(g[0] < 0.15 && g[2] / g[0] > p.col[2] / p.col[0], 'a glass tower gives back little, and less warm');
-  const old = fromOutlines([{ rings: [ring], base: 0, top: 9, style: 1, col: [150, 120, 100], shop: false, x0: 0, y0: 0, x1: 20, y1: 30 }, { rings: [ring], base: 12, top: 40, style: 1, col: [150, 120, 100], x0: 0, y0: 0, x1: 20, y1: 30 }]); assert.equal(old.length, 1, 'what stands on another house is left out'); assert.ok(old[0].col.every((v) => v > 0.05 && v < 0.5));
+  const old = fromOutlines([{ rings: [ring], base: 0, top: 9, style: 1, col: [150, 120, 100], shop: false, x0: 0, y0: 0, x1: 20, y1: 30 }, { rings: [ring], base: 12, top: 40, style: 1, col: [150, 120, 100], x0: 0, y0: 0, x1: 20, y1: 30 }]); assert.equal(old.length, 1, 'what stands on another house is left out'); assert.ok(p.pane === 0.24 && old[0].pane > 0.1 && panes({ type: 1 }, tones) === 0.8, 'and how much of each front is glass'); assert.ok(old[0].col.every((v) => v > 0.05 && v < 0.5));
 });
 test('the boxes that stand in for things around: a table is hollow, a post is full, and one that hangs overhead is none', () => {
   const g = (...q) => { const P = []; for (const [x0, y0, z0, x1, y1, z1] of q) { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed().attributes.position.array; P.push(...b); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return m; };
@@ -93,7 +102,8 @@ test('shade() finds its places in the shaders of three.js, and a second time cha
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1 }); assert.equal(shade(m), m); const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(s, {});
   const f = s.fragmentShader, at = (q) => { const i = f.indexOf(q); assert.ok(i >= 0, `missing: ${q}`); return i; };
   assert.ok(at('material.roughness=max(gRk.x,uVeil)') < at('material.roughness=gRk.x;')); assert.ok(at('directLight.color=uSunE*sunVis') < at('irradiance=volE(vWpos,wn)')); at('gB=vec4(octN('); assert.ok(s.vertexShader.includes('vWpos=(modelMatrix*wq).xyz')); assert.ok(at('radiance=(envL(') > 0 && !f.includes('radiance+=')); for (const k of ['uCsm', 'uVol', 'uEnvC', 'uSheen', 'uVeil']) assert.ok(s.uniforms[k], k);
-  const again = f.length; m.onBeforeCompile(s, {}); assert.equal(s.fragmentShader.length, again);
+  const again = f.length; m.onBeforeCompile(s, {}); assert.equal(s.fragmentShader.length, again); assert.ok(!/=through\(/.test(f), 'solid things let nothing through');
+  const cloth = shade(new THREE.MeshStandardMaterial(), { thru: [0.3, 0.2, 0.1] }), c = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; cloth.onBeforeCompile(c, {}); assert.ok(c.fragmentShader.includes('directDiffuse+=through(') && c.fragmentShader.includes('vec3(0.300,0.200,0.100)')); assert.notEqual(cloth.customProgramCacheKey(), shade(new THREE.MeshStandardMaterial()).customProgramCacheKey(), 'and it is a program of its own');
 });
 test('riders of a fast train are not taken for their neighbours', () => {
   const rows = 24, run = (board) => {

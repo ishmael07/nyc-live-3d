@@ -1,7 +1,7 @@
 // Keeps the light between the houses up to date around the player: asks the worker, takes over its answer between two frames, fades it in.
 import * as THREE from 'three';
 import { W } from '../shade.js';
-import { N, LV, PARTS, SPAN, NSPAN, DEPTH, levelOf, read, horizon, behind } from './volume.js';
+import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind } from './volume.js';
 import { createWork } from '../work.js';
 
 export function createCanyon({ base }) {
@@ -23,7 +23,7 @@ export function createCanyon({ base }) {
     },
     /** Once per frame, before anything is drawn. */
     frame(dt) {
-      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
+      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, q?.d.length ? 1 : 0); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
       if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2);
     },
     /** Looks around from the eye, if it has moved. */
@@ -31,6 +31,6 @@ export function createCanyon({ base }) {
     /** Is a box (middle and half size, metres) hidden by the houses around? */
     behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, z, hx, hy, hz); },
     get ready() { return at.version > 0 && W.uVolB.value.w >= 1; },
-    dispose() { w?.terminate(); w = map = H = got = null; tex.dispose(); busy = false; at.x = 1e9; at.version = 0; W.uVolB.value.w = W.uVolC.value.w = 0; },
+    dispose() { w?.terminate(); w = map = H = got = null; tex.dispose(); busy = false; at.x = 1e9; at.version = 0; W.uVolB.value.w = W.uVolC.value.w = W.uGlB.value.w = 0; },
   };
 }

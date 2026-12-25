@@ -22,6 +22,7 @@ import { createCycles } from './cycles.js';
 import { createBirds } from './birds.js';
 import { createBillboards } from './billboards.js';
 import { createWeather } from './weather.js';
+import { createBreath } from './gfx/breath.js';
 import { createDoors } from './doors.js';
 import { createMapStore } from './nav/map.js';
 import { createArrival, offline } from './nav/arrive.js';
@@ -124,6 +125,7 @@ export async function createWalk(app) {
   Object.assign(walk, { begin, nav, store, hud, phone, weather, doors, offers, cab, drop });
   function pipe(renderer, scene, camera) { carried(); if (!walk.inside) trees.prepare(renderer); play.hooks.prepare(renderer); walk.people.place(); if (walk.blind) return; focus.set(me.x + Math.cos(me.yaw) * (low ? 9 : 18), me.y + Math.sin(me.yaw) * (low ? 9 : 18), Math.max(0, me.z - 0.15)); view.render(renderer, scene, camera, focus, walk.inside, time); if (snap) { snap = false; walk.play?.emit('photo'); renderer.domElement.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `new-york-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/jpeg', 0.94); } }
   const people = createPeople({ streets, me, quality, view, traffic, env, prefs: phone.prefs, tunnel: app.tunnel, vehicles: app.vehicles, inside: ins, stand: () => phone.on && !me.first && (me.mode === 'idle' || me.mode === 'walk') }); view.scene.add(people.group); parts.push(people); walk.people = people; app.dress = people.dress; traffic.walkers = people.walkers.crossing; const cycles = createCycles({ streets, traffic, people, quality, env, things: props.things }); view.scene.add(cycles.group); parts.push(cycles); walk.cycles = cycles; const birds = createBirds({ streets, me, people, traffic, quality, env }); view.scene.add(birds.group); parts.push(birds); walk.birds = birds; outside.push(cycles.group, birds.group);
+  const breath = createBreath({ low, me, people, view, indoors: () => !!walk.play?.rooms?.room }); view.scene.add(breath.group); parts.push(breath); outside.push(breath.group); walk.breath = breath; // breath in the cold
   const scene = new THREE.Group(); view.scene.add(scene); outside.push(scene); app.walkPlay = () => walk.play; const play = (walk.play = createPlay({ app, walk, ctl, me, low, root: el, group: scene, streets, solids, icons, lamps, env, quality }));
   return walk;
 }
