@@ -28,7 +28,7 @@ export function layOut(mesh, W, X, Y, kerbOf, round = 14) {
     list.push([lv, tris]);
   }
   for (let i = 0; i < Q.length; i += FREE) {
-    const p = Q.slice(i, i + 8), [s0, s1, w, L, k, lv, zl, zr, a, b, seed, base] = Q.slice(i + 8, i + FREE), dx = p[4] - p[2], dy = p[5] - p[3], l = Math.hypot(dx, dy) || 1, T = [lv, seed, Math.round((Math.atan2(dy, dx) / (2 * Math.PI)) * 256) & 255, base], e = [fit(Math.min(L, 63)), fit(w), fit(a), fit(b)], f = pos.length / 3, sl = (zl - zr) / Math.max(0.05, Math.hypot(p[0] - p[2], p[1] - p[3])), n = [(dy / l) * sl, (-dx / l) * sl, 1];
+    const p = Q.slice(i, i + 8), [s0, s1, w, L, k, lv, zl, zr, a, b, seed, base] = Q.slice(i + 8, i + FREE), dx = p[4] - p[2], dy = p[5] - p[3], l = Math.hypot(dx, dy) || 1, T = [lv, seed, Math.round((Math.atan2(dy, dx) / (2 * Math.PI)) * 256) & 255, base], e = [fit(Math.min(L, 63)), fit(w), fit(a), fit(b)], f = pos.length / 3, sl = (zl - zr) / Math.max(0.05, Math.hypot(p[0] - p[2], p[1] - p[3])), m = Math.hypot(sl, 1), n = [((dy / l) * sl) / m, ((-dx / l) * sl) / m, 1 / m];
     add(p[0] - X, p[1] - Y, zl, n, k, T, s0, w, e); add(p[2] - X, p[3] - Y, zr, n, k, T, s0, -w, e); add(p[4] - X, p[5] - Y, zr, n, k, T, s1, -w, e); add(p[6] - X, p[7] - Y, zl, n, k, T, s1, w, e); (SMALL(k) ? small : big).push([lv, [f, f + 1, f + 2, f, f + 2, f + 3]]);
   }
   // leaves and litter: thousands of small pictures, each a little bent
@@ -40,6 +40,7 @@ export function layOut(mesh, W, X, Y, kerbOf, round = 14) {
   const n0 = mesh.pos.length / 3, n1 = pos.length / 3, n = n0 + n1, order = (l) => l.sort((p, q) => q[0] - p[0]).flatMap((e) => e[1]), far = order(big), mid = order(small), near = order(loose), I = new (n < 65536 ? Uint16Array : Uint32Array)(far.length + mesh.idx.length + mid.length + near.length);
   const join = (A, a, b) => { const o = new A(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, up = (l, at) => { for (let i = 0; i < l.length; i++) I[at + i] = l[i] + n0; }; up(far, 0); I.set(mesh.idx, far.length); up(mid, far.length + mesh.idx.length); up(near, far.length + mesh.idx.length + mid.length);
   const T0 = new Uint8Array(n0 * 4); for (let i = 0; i < n0; i++) if (mesh.kind[i] === K.kerb) T0[i * 4 + 1] = kerbOf(mesh.pos[i * 3], mesh.pos[i * 3 + 1]);
+  for (let i = 0; i < n0; i++) if (mesh.kind[i] === K.pad) { const a = Math.round((mesh.pos[i * 3] + X) / 26), b = Math.round((mesh.pos[i * 3 + 1] + Y) / 26), v = Math.floor((Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1) * 255); for (let q = 0; q < 4; q++) T0[(i + q) * 4 + 1] = v; i += 3; } // the plates of one corner were laid together: one colour
   const cuts = [far.length + mesh.idx.length, far.length + mesh.idx.length + mid.length, I.length, far.length, mesh.idx.length];
   return { ...mesh, pos: join(Float32Array, mesh.pos, pos), nor: join(Int8Array, mesh.nor, nor), kind: join(Uint8Array, mesh.kind, kind), loc: join(Float32Array, mesh.loc, loc), tag: join(Uint8Array, T0, tag), ext: join(Int16Array, new Int16Array(n0 * 4), ext), idx: I, cuts };
 }

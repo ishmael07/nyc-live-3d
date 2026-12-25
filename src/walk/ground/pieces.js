@@ -93,6 +93,18 @@ export function works(t, F, bins, { low = false } = {}) {
     for (const [pk, sd] of [[La.parkL, 1], [La.parkR, -1]]) if (pk) for (let s = s0 + between(1, 6); s < s1; s += between(5.5, 13)) { const p = P(s, pk.o + between(-0.3, 0.3)); if (on(p, 0.8)) { const w = between(0.35, 0.8), c = cos(p[2]), n = sin(p[2]); over([p[0] - c * w - n * w, p[1] - n * w + c * w, p[0] - c * w + n * w, p[1] - n * w - c * w, p[0] + c * w + n * w, p[1] + n * w - c * w, p[0] + c * w - n * w, p[1] + n * w + c * w], 0, 2 * w, 0, 1, FILM.stain, between(0.25, 0.8), R()); } void sd; }
     e.lids = lids;
   }
+  // ---- storm inlets, where the city has them: an iron grate in the gutter and behind it the iron head of the kerb with its dark mouth
+  const runs = F.geo?.kerbs || [], kerbAt = (x, y) => { let best = null, bd = 1.1; for (const r of runs) for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i]; if (min(a[0], b[0]) > x + 1.1 || max(a[0], b[0]) < x - 1.1 || min(a[1], b[1]) > y + 1.1 || max(a[1], b[1]) < y - 1.1) continue; const dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy); if (l < 0.05) continue; const s = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l, 0, l), d = hypot(x - a[0] - (dx * s) / l, y - a[1] - (dy * s) / l); if (d < bd) { bd = d; best = [b[0], b[1], -dx / l, -dy / l, l, l - s]; /* so that the road lies on the right */ } } return best; };
+  for (const b of bins.values()) if (b.drains?.length) {
+    b.inlets = b.drains; b.drains = []; for (let i = 0; i < b.inlets.length; i += 4) {
+      const x = b.inlets[i], y = b.inlets[i + 1], R = dice(Math.round((x + t.x0) * 9) ^ Math.round((y + t.y0) * 7)), k = kerbAt(x, y), [ux, uy] = k ? [k[2], k[3]] : [cos(b.inlets[i + 2] + PI / 2), sin(b.inlets[i + 2] + PI / 2)], hw = 0.61, no = floor(R() * 255);
+      let s = k ? k[5] : 0; if (k && k[4] > 2 * hw + 0.12) { const s1 = clamp(s, hw + 0.06, k[4] - hw - 0.06), px = k[0] + ux * s1, py = k[1] + uy * s1; if (abs(s1 - s) < 0.6 && px > 0.8 && py > 0.8 && px < SIZE - 0.8 && py < SIZE - 0.8) s = s1; } const P = (a, o) => (k ? [k[0] + ux * (s + a) + uy * o, k[1] + uy * (s + a) - ux * o] : [x + ux * a + uy * (o - 0.29), y + uy * a - ux * (o - 0.29)]), th = atan2(uy, ux), two = R() < 0.22; // o: metres from the kerb out on the road
+      const age = R() * 0.6, col = R() < 0.6; if (col) { const p = P(0, 0.33); box(p[0], p[1], th, (two ? 0.80 : 0.42) + 0.1 + 0.3 * R(), 0.30 + 0.12 * R(), K.patch, LAY.young, age, R() < 0.6 ? 0.7 : 0, { m: 0.05, seed: no }); }
+      for (const a of two ? [-0.39, 0.39] : [0]) { const p = P(a, 0.285); iron('grate', p[0], p[1], th, { a: 0.3 + 0.4 * R(), base: col ? 1 + Math.round(age * 250) : 0, seed: no }); }
+      if (!k || s < hw + 0.05 || s > k[4] - hw - 0.05 || (F.geo.ramps || []).some(({ A, B }) => hypot((A[0] + B[0]) / 2 - P(0, 0)[0], (A[1] + B[1]) / 2 - P(0, 0)[1]) < hypot(B[0] - A[0], B[1] - A[1]) / 2 + hw + 0.05)) continue;
+      const a = P(-hw, 0.0145), c = P(hw, 0.0145), top = P(0, -0.155), post = R() < 0.5 ? 1 : 0; free([...a, ...a, ...c, ...c], 0, 2 * hw, 0.075, 2 * hw, K.mouth, LAY.iron, 0.15, 0, post, 0, no, 0); box(top[0], top[1], th, hw, 0.17, K.mouth, LAY.iron, post, 0, { m: 0, seed: no, walk: true });
+    }
+  }
   // ---- junctions: tyre marks of those who turn, more covers
   for (const n of nodes) {
     if (!n.cross || n.x < -20 || n.y < -20 || n.x > SIZE + 20 || n.y > SIZE + 20) continue; const R = dice(Math.round((n.x + t.x0) * 7) ^ Math.round((n.y + t.y0) * 11)), between = (a, b) => a + (b - a) * R(), big = n.out.reduce((m, o) => max(m, o.e.rank), 0), C = character(n.out[0].e, t.x0, t.y0), W = max(...n.out.map((o) => o.e.w)), city = C.z !== '';
