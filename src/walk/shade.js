@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RM, RM_HEAD, RM_TAIL } from './play/rooms/light.js';
 import { DAY } from './gfx/daylight.js';
 import { LAMPS, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from './gfx/lamplight.js';
+import { GLSL_CLOUD_SUN } from './gfx/clouds.js';
 export { LAMP_TAN, LAMP_NEAR, LAMP_FAR };
 import { NIGHT } from './gfx/lamplight.js'; // the picture of the lights with their direction, shop fronts, people and cars close by
 
@@ -28,6 +29,7 @@ export const W = { // one set of uniforms for all materials
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 Object.assign(W, NIGHT);
+W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
@@ -41,7 +43,16 @@ float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); ret
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 float ignW(vec2 p){ return fract(52.9829189*fract(dot(p+uCsmZ.w*5.588238,vec2(.06711056,.00583715)))); }
 ${RM_HEAD}
+#undef sunVis
+#define sunVis sunVisC
+#define citySun citySunC
 ${DAY}
+#undef sunVis
+#undef citySun
+#define sunVis sunVis0
+${GLSL_CLOUD_SUN}
+float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.; } // whatever asks for the sun gets the shadows of the clouds with it
+float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 vec2 envAB(float NV, float r){ vec4 a=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(a.x*a.x,exp2(-9.28*NV))*a.x+a.y; return vec2(-1.04,1.04)*k+a.zw; }
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 ${LAMPS}
