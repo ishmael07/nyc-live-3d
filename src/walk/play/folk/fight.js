@@ -33,7 +33,7 @@ export function createFight(F) {
   const world = () => play.world || walk.ins?.world, kerb = (x, y) => walk.people.walkers.ground.kerb(x, y);
   const knock = (vx, vy) => { push = [vx, vy]; };
   /** Who stands in front of the hands. */
-  function target(reach = 1.45) { let b = null, bd = reach; const h = me.first ? me.yaw : me.heading; for (const p of F.everyone()) { if (p.dead || p.place || (p.folk?.T)) continue; const dx = p.x - me.x, dy = p.y - me.y; if (abs(dx) > reach || abs(dy) > reach || abs(p.z - me.z) > 1) continue; const d = hypot(dx, dy); if (abs(wrap(atan2(dy, dx) - h)) < 0.95 && d < bd) { bd = d; b = p; } } return b; }
+  function target(reach = 1.45) { let b = null, bd = reach; const h = me.first ? me.yaw : me.heading; for (const p of F.everyone()) { if (p.dead || p.place || (p.folk?.T)) continue; const dx = p.x - me.x, dy = p.y - me.y; if (abs(dx) > reach || abs(dy) > reach || abs(p.z - me.z) > 1) continue; const d = hypot(dx, dy); if (abs(wrap(atan2(dy, dx) - h)) < 0.95 && d < bd && (world()?.clear?.(me.x, me.y, p.x, p.y, me.z + 1.4) ?? 1) > 0.97) { bd = d; b = p; } } return b; }
   function shove() {
     const t = play.t; if (t - shoveT < 0.75) return; const p = target(); shoveT = t; self.pose('shove', 0.62, { again: true }); if (!p) return; const a = atan2(p.y - me.y, p.x - me.x); if (!me.first) me.heading = a; F.after(0.2, () => land(p, a));
   }

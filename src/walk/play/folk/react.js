@@ -45,7 +45,7 @@ export function createReact(F) {
     if (p.dead) return; const L = near(p.x, p.y, 24, (o) => o !== p && loose(o)), a = L[0], b = L[1]; play.emit('ambulance', { who: p, x: p.x, y: p.y }); play.law?.ambulance?.(p, { x: p.x, y: p.y });
     if (a) { const A = bodies.hold(a, 'help'), w = atan2(a.y - p.y, a.x - p.x); A.why = 'help'; A.look(p); A.go(p.x + cos(w) * 1.05, p.y + sin(w) * 1.05, { run: true, near: 0.35, late: 8, face: p }).then(() => { if (A.why === 'help') { A.face(p).pose('talk', 30); } }); F.after(34, () => A.why === 'help' && A.free()); }
     if (b) { const B = bodies.hold(b, 'help'), w = atan2(b.y - p.y, b.x - p.x); B.why = 'help'; B.look(p).face(p).pose('call', 22, { k: 1 }); B.go(p.x + cos(w) * 2.4, p.y + sin(w) * 2.4, { near: 0.5, late: 9, face: p }); voice.say(b, 'call911', { force: true, loose: true, far: 30 }); F.after(23, () => B.why === 'help' && B.free()); } else if (a) voice.say(a, 'call911', { force: true, loose: true, far: 30 });
-    F.after(14, () => !p.dead && H.T && voice.say(p, 'shaken', { loose: true, far: 20 })); const over = () => { if (p.dead || p.taken) return; const unseen = hypot(p.x - me.x, p.y - me.y) > 28 || cos(atan2(p.y - me.y, p.x - me.x) - me.yaw) < 0; if (unseen) { p.dead = true; return; } if (H.T) H.up(); }; F.after(38, over);
+    F.after(14, () => !p.dead && H.T && voice.say(p, 'shaken', { loose: true, far: 20 })); const over = () => { if (p.dead || p.taken) return; const unseen = hypot(p.x - me.x, p.y - me.y) > 28 || cos(atan2(p.y - me.y, p.x - me.x) - me.yaw) < 0; if (unseen) return F.vanish(p); if (H.T) H.up(); }; F.after(38, over);
   }
   /** They stop, look, put a hand to the mouth, film, come closer. most: how many at most. */
   function gather(x, y, r = 20, most = 8, topic = 'crash') {

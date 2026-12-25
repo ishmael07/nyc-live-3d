@@ -47,7 +47,7 @@ test('boroughs and the words of the day', () => {
 test('the way: uptown and downtown by the grid, minutes and the compass elsewhere', () => {
   const up = (61 * Math.PI) / 180, go = (u, v, o = { grid: true }) => W8.wayTo(Math.cos(up) * u + Math.sin(up) * v, Math.sin(up) * u - Math.cos(up) * v, o).text; assert.match(go(400, 0), /^Five blocks uptown\. Six minutes/); assert.match(go(-240, 490), /two avenues east/i); assert.match(go(0, -130), /half a block west/i); assert.match(go(20, 10), /right there/); assert.match(W8.wayTo(0, 500, {}).text, /north/); assert.equal(W8.list(['N', 'Q', 'R']), 'N, Q and R');
   const raw = '74840|101200|p|Greeley Square Park\n76000|102000|l|Library, NYPL'; const r = W8.restroom(raw, toLocal, -73.9857, 40.7484, 14); assert.equal(r.name, 'Greeley Square Park'); assert.equal(r.kind, 'p');
-  const s = W8.subway([{ x: 10, y: 0, id: 'a' }, { x: 400, y: 0, id: 'b' }], { stops: { a: { n: 'No trains', r: [] }, b: { n: '34 St', r: ['B', 'D', 'FS'] } }, route: (l) => ({ l }) }, 0, 0); assert.equal(s.station, '34 St'); assert.equal(s.routes, 'B, D and S');
+  const s = W8.subway([{ x: 10, y: 0, id: 'a' }, { x: 400, y: 0, id: 'b' }], { stops: { a: { n: 'No trains', r: [] }, b: { n: '34 St', r: ['B', 'D', 'FS'] } }, route: (n) => ({ n }) }, 0, 0); assert.equal(s.station, '34 St'); assert.equal(s.routes, 'B, D and S');
 });
 
 // ---------------------------------------------------------------- fists
@@ -61,4 +61,28 @@ test('a fist fight is fair: standing still loses, looking and blocking wins, and
 test('the kerb to sit on, and who stands in the way of a car', () => {
   const k = kerbside((x) => 3 - x, 0, 0); assert.ok(Math.abs(k.x - 2.76) < 0.06 && Math.abs(k.face) < 0.05, JSON.stringify(k)); assert.equal(kerbside(() => 5, 0, 0), null);
   const car = { x: 0, y: 0, h: 0, v: 12, len: 4.6, w: 1.9 }; assert.equal(inWay(car, 10, 0.4).side, 1); assert.equal(inWay(car, 10, -0.4).side, -1); assert.equal(inWay(car, 10, 3), null); assert.equal(inWay(car, 40, 0), null); assert.equal(inWay({ ...car, v: 0.2 }, 6, 0), null); assert.ok(inWay({ ...car, v: -6 }, -6, 0)); assert.deepEqual([1, 3, 6, 12].map(harm), [0, 1, 2, 3]);
+});
+
+// ---------------------------------------------------------------- the real street, with nobody looking at a picture
+const { game } = await import('./fixtures/folk.mjs'), G = await game(-73.98795, 40.74955, { yaw: 1.1 }), F = G.F, me = G.me; G.W.clock(14); await G.run(6);
+const crimes = []; G.play.law = { level: 0, crime: (k) => crimes.push(k) }; const alone = (r = 30) => [...G.people.walkers.list].filter((p) => !p.folk && !p.lead && !p.pal && !p.with && p.d < r && !G.people.walkers.list.some((o) => o !== p && Math.hypot(o.x - p.x, o.y - p.y) < 2)).sort((a, b) => a.d - b.d)[0], face = (p, d = 1.1) => { me.x = p.x + Math.cos(p.heading) * d; me.y = p.y + Math.sin(p.heading) * d; me.yaw = me.heading = Math.atan2(p.y - me.y, p.x - me.x); me.speed = me.vx = me.vy = 0; };
+const held = () => [...F.bodies.all].map((h) => h.why);
+test('the street plays by itself: people speak up, small scenes begin and end, nobody is lost or broken', async () => {
+  const n0 = G.heard.length, seen = new Set(); await G.run(120, (i) => { for (const s of F.life.on) seen.add(s.name); G.inp.y = Math.floor(i / 240) % 4 === 1 ? 1 : 0; if (i % 30 === 0) for (const h of F.bodies.all) assert.ok(Math.hypot(h.p.x - me.x, h.p.y - me.y) < 130 && Math.abs(h.p.z) < 4, h.why); }); G.inp.y = 0;
+  assert.ok(G.heard.length - n0 >= 5, `${G.heard.length - n0} things said`); assert.ok(seen.size >= 3, [...seen].join()); assert.equal(new Set(G.heard.map((h) => h.text)).size, G.heard.length); assert.equal(G.bad, 0, String(G.badAt));
+  G.folk.reset(); assert.equal(F.bodies.all.size, 0); assert.equal(F.bodies.own.length, 0); await G.run(3); assert.equal(G.bad, 0);
+});
+test('a talk: he turns to you, answers what you ask, and goes on his way', async () => {
+  for (const p of G.people.walkers.list) if (p.d < 25) F.voice.who(p).talks = true; const p = alone(); face(p, 1.3); let n = 0; const asked = []; G.answer = (q) => { asked.push(q); n++; return q.options.some((o) => o.value === 'on') ? 'on' : n < 6 ? q.options.find((o) => ASK_(o.value))?.value ?? 'bye' : 'bye'; }; const ASK_ = (v) => ['how', 'place', 'joke', 'pizza', 'opinion', 'weather', 'subway', 'job', 'doing', 'eat', 'advice'].includes(v);
+  const t = G.folk.talk(p); assert.equal(await Promise.race([t, G.run(3).then(() => 'late')]) !== undefined, true); await G.run(3); assert.ok(asked.length >= 3); for (const q of asked) { assert.ok(q.text.length > 3 && !/undefined|\{/.test(q.text), q.text); assert.ok(q.options.length <= 6); } assert.equal(F.talk.open, null); await G.run(4); assert.ok(!held().includes('talk')); assert.ok(!p.folk || p.folk.why !== 'talk'); assert.equal(G.bad, 0);
+});
+test('knocked over: gently he is up again soon, hard he stays down and somebody calls for help', async () => {
+  const a = alone(); face(a, 6); assert.ok(G.folk.struck(a, { vx: 3, vy: 1 })); await G.run(0.8); assert.ok(a.folk.down); await G.run(14); assert.ok(!a.folk?.down, 'on his feet'); const b = alone(); G.told.length = 0; assert.ok(G.folk.struck(b, { vx: 10, vy: 0, by: { x: b.x - 2.6, y: b.y, h: 0, v: 9, len: 4.6, w: 1.9 } })); await G.run(9); assert.ok(b.folk.down); assert.ok(G.told.some(([k, d]) => k === 'ambulance' && d.who === b)); assert.ok(G.heard.length); await G.run(48); assert.ok(b.dead || !b.folk?.down, 'seen to'); assert.equal(G.bad, 0);
+});
+test('a shove may end in a fight, a fight ends on the kerb or in the dust, and the player always gets up again', async () => {
+  G.folk.reset(); G.store.heal(100); await G.run(2); const p = alone(), q = F.voice.who(p); q.brave = 0.6; q.temper = 'gruff'; q.kind = 'commuter'; face(p); await G.step(); G.keys.add('shove'); await G.run(2); assert.ok(F.fight.on, 'he does not take that'); assert.ok(crimes.includes('shove') && crimes.includes('fight')); const stood = await G.run(40, () => F.fight.on); assert.equal(stood, false, 'it ends'); assert.ok(G.store.health >= 15 && G.store.health < 100); assert.equal(me.mode, 'down'); await G.run(8); assert.equal(me.mode, 'idle'); assert.equal(G.bad, 0);
+  G.folk.reset(); G.store.heal(100); await G.run(3); const r = alone(), u = F.voice.who(r); u.brave = 0.6; u.temper = 'gruff'; u.kind = 'commuter'; face(r); await G.step(); G.keys.add('shove'); await G.run(2); assert.ok(F.fight.on); await G.run(50, () => { const B = F.fight.bout; if (!B) return false; if (B.foe.st === 'swing' && B.foe.t > 0.42) G.keys.add('+block'); else G.keys.delete('+block'); if (B.foe.st === 'open') G.keys.add('shove'); }); G.keys.clear(); assert.ok(u.beaten); assert.ok(r.dead || !(await G.run(26, () => !(r.folk?.T?.state === 'hold'))), 'he sits'); await G.run(40); assert.ok(!r.folk || r.folk.why !== 'beaten'); assert.equal(G.bad, 0);
+});
+test('a letter: the one who waits stands on the sidewalk, takes it and pays', async () => {
+  G.folk.reset(); const s = F.favours.stand(me.x + 12, me.y + 6, 25); F.favours.begin({ kind: 'letter', from: 'Rosa', to: { x: s[0], y: s[1], name: 'the corner' }, pay: 700, seed: 0.4 }); await G.run(1); const w = F.favours.now.who; assert.ok(w, 'somebody waits'); assert.ok(G.people.walkers.ground.kerb(w.x, w.y) > 0.8); F.voice.who(w).talks = true; face(w); const c = G.store.cash; G.answer = () => 'bye'; await G.folk.talk(w); await G.run(2); assert.equal(G.store.cash, c + 700); assert.equal(F.favours.now, null);
 });
