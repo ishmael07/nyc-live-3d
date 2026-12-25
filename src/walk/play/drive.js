@@ -48,7 +48,7 @@ export function createDrive(play) {
     for (const c of T().cars) see(c); for (const L of T().parked.values()) for (const c of L) if (!c.off) see(c); for (const c of T().extra) if (!c.off) see(c); if (b) near.d = bd; return b;
   }
   const label = (c) => (c.owned ? `Get in your ${NAMES[c.t]}` : isLocked(c) ? `Try the ${NAMES[c.t]}` : (T().cars.includes(c) || c.sat) ? `Take the ${NAMES[c.t]}` : `Get in the ${NAMES[c.t]}`);
-  function offer() { const g = cab.offer(); if (g) return g; if (play.vehicle) return car && !seat.busy && hypot(car.b.vx, car.b.vy) < 1.5 ? { text: 'Get out', d: 3, run: leave } : null; if (seat.on || cab.on || !outside() || me.mode === 'down' || me.mode === 'jump') return null; const c = near(); if (c) hero.warm(c); return c ? { text: label(c), d: 0.6 + near.d, run: () => enter(c) } : null; }
+  function offer() { const g = cab.offer(); if (g) return g; if (play.vehicle) return car && !seat.busy && !(ctl.st.touch && padOn) /* there is a button with a door */ && hypot(car.b.vx, car.b.vy) < 1.5 ? { text: 'Get out', d: 3, run: leave } : null; if (seat.on || cab.on || !outside() || me.mode === 'down' || me.mode === 'jump') return null; const c = near(); if (c) hero.warm(c); return c ? { text: label(c), d: 0.6 + near.d, run: () => enter(c) } : null; }
 
   // ================================================================ in and out
   function claim(c) { if (T().extra.includes(c)) return body(c), c; const n = sim.free(c); n.used = false; if (c.locked != null) n.locked = c.locked; else if (!n.driven) n.locked = isLocked(c); return n; }
