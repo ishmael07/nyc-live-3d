@@ -11,6 +11,9 @@ import { sees, lensOf, recognise, SIGHTS } from '../src/walk/play/jobs/photo.js'
 import { notice } from '../src/walk/play/jobs/tail.js';
 import { sail } from '../src/walk/play/jobs/boat.js';
 import { gates, track } from '../src/walk/play/jobs/ground.js';
+import { crew } from '../src/walk/play/jobs/looks.js';
+import { PEOPLE } from '../src/walk/play/jobs/people.js';
+import { wardrobe } from '../src/walk/people/cast.js';
 import { sunrise, SPOT } from '../src/walk/play/jobs/spots.js';
 const X = (lng) => toLocal(lng, 40.7)[0], Y = (lat) => toLocal(-74, lat)[1], harbor = (x, y) => x < X(-74.0179) && x > X(-74.0722) && y < Y(40.70) && y > Y(40.62), bad = /undefined|NaN|\[object|null|function/;
 const at = (C, p) => { const [x, y] = toLocal(p[0], p[1]); C.me.x = x; C.me.y = y; };
@@ -66,4 +69,7 @@ test('without cars, bikes, rooms and police there is still enough to do, and nob
 });
 test('leaving the walk and coming back: the job goes on, nobody from the scene is left over', async () => {
   const C = city(); at(C, STORY[0].at); const p = playJob(C, 'c1', { stop: (o) => o.steps.has('buy') && !(o.hop = o.hop || 0) && (o.hop = 1) }); await p; const J = C.play.jobs; assert.equal(J.now, null); await J.start('dog'); for (let i = 0; i < 20; i++) C.tick(0.1); assert.ok(J.now); J.reset(); for (let i = 0; i < 20; i++) C.tick(0.1); assert.ok(J.now); assert.equal(J.scene, null); J.quit(); assert.equal(C.play.marks.get('job0'), undefined);
+});
+test('people of the story always look the same, in January and in July, and their looks can travel to a worker', () => {
+  for (const month of [0, 3, 6]) { const L = crew(month); assert.deepEqual(L.map((l) => l.duty).sort(), Object.keys(PEOPLE).sort()); for (const l of L) { structuredClone(l); const W = wardrobe(l, 4, Math.random); for (const w of W) { assert.deepEqual([...w], [...W[0]]); assert.equal(w.length, 8); assert.equal(w.face.length, 20); assert.ok(w.bag); for (const c of w) assert.match(c[0], /^#[0-9a-f]{6}$/); } assert.ok(L.filter(PEOPLE[l.duty].look).length === 1); } }
 });

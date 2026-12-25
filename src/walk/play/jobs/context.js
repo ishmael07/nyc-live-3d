@@ -17,6 +17,8 @@ export const inManhattan = (x, y) => { const lat = 40.74 + y / 111050, lng = -73
 
 export function createContext(play, { scene, boat, props = null, screen = null }) {
   const me = play.me, W = play.walk, ground = createGround(play), rides = createRides(play, { ground, boat }), actors = createActors(play, { ground }), stat = {}, Q = []; let chatT = 0, chatDone = null, guided = null, token = 0, mine = false, tips = {};
+  /** Before a scene the player takes the one step that a film would have asked for: off the roadway, not nose to nose, not across the street. */
+  function step(p) { if (!p || p.pose || !J.street || play.vehicle || !W.streets.kerb) return; const d = dist(me, p), k = W.streets.kerb(me.x, me.y); if (d > 6 || (d > 1.05 && d < 2.5 && k > 0.3)) return; const a = d > 0.1 ? Math.atan2(me.y - p.y, me.x - p.x) : me.heading; for (let i = 0; i < 16; i++) { const b = a + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8, x = p.x + Math.cos(b) * 1.55, y = p.y + Math.sin(b) * 1.55; if (ground.free(x, y, 0.35, 1e9, 0.3)) { me.x = x; me.y = y; me.z = ground.height(x, y); return; } } }
   const J = {
     play, me, walk: W, app: play.app, ground, rides, actors, scene, boat, props, stat, data: {}, hold: false, shutter: null, engine: null, local, dist,
     get street() { return !W.inside && (W.place?.kind ?? 'street') === 'street' && !play.world; },
@@ -33,7 +35,7 @@ export function createContext(play, { scene, boat, props = null, screen = null }
     },
     bodyOf: (k) => actors.body(k) || J.roofed?.people.find((p) => p.who === k) || null,
     /** A scene with a camera. */
-    talk(lines, p, s = {}) { Q.length = 0; play.ui.hush(); if (play.vehicle && Math.abs(play.vehicle.v || 0) > 2) { return new Promise((ok) => J.chat(lines, ok)); } const cast = [...new Set(lines.map((l) => l[0]))].filter((k) => k && k !== 'you'); return scene.play({ lines, shots: s.shots, with: p, talkers: cast.map(J.bodyOf).filter((q) => q && !q.pose), people: J.bodyOf, name: J.nameOf, at: s.at || p || me }); },
+    talk(lines, p, s = {}) { Q.length = 0; play.ui.hush(); if (play.vehicle && Math.abs(play.vehicle.v || 0) > 2) { return new Promise((ok) => J.chat(lines, ok)); } step(p); const cast = [...new Set(lines.map((l) => l[0]))].filter((k) => k && k !== 'you'); return scene.play({ lines, shots: s.shots, with: p, talkers: cast.map(J.bodyOf).filter((q) => q && !q.pose), people: J.bodyOf, name: J.nameOf, at: s.at || p || me }); },
     /** Words while the job goes on: lines [[who, text], ...]; done() after the last one. */
     chat(lines, done = null) { if (!lines) return done?.(); for (const l of lines) Q.push(l); if (done) { const f = chatDone; chatDone = f ? () => { f(); done(); } : done; } if (!Q.length) { const f = chatDone; chatDone = null; f?.(); } }, get talking() { return Q.length > 0 || chatT > 0; }, hush() { Q.length = 0; chatT = 0; chatDone = null; },
     carry(id) { if (props) props.carry(id && props.has(id) ? id : null); J.arms = id || null; play.goods?.hold?.(null); }, lay: (id, at) => props?.lay(id, at), lift: (o) => props?.lift(o),

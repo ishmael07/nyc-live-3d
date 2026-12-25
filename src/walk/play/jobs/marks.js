@@ -17,7 +17,7 @@ export function createMarks(group) {
     draw(list, me, dt) {
       if (!list.length) { if (made) for (const o of Object.values(made)) o.visible = false; return; } made ||= make(); t = (t + dt) % 1000; const n = { ring: 0, beam: 0, tip: 0 }, put = (k) => { const o = made[k], i = n[k]; if (i >= MAX) return; o.setMatrixAt(i, M); o.setColorAt(i, C); n[k]++; };
       for (const q of list) {
-        const m = q.ref ? { ...q, x: q.ref.x, y: q.ref.y, z: q.ref.z } : q, d = Math.hypot(m.x - me.x, m.y - me.y); if (d > 420) continue; C.set(m.color || GOLD); if (m.over) { if (d > 90) continue; const k = 1 + Math.max(0, d - 9) * 0.05; Q.setFromAxisAngle(UP, t * 1.3); M.compose(P.set(m.x, m.y, (m.z || 0.15) + m.over + 0.05 * Math.sin(t * 3) + k * 0.1), Q, S.set(k, k, k)); put('tip'); continue; }
+        if (q.quiet) continue; const m = q.ref ? { ...q, x: q.ref.x, y: q.ref.y, z: q.ref.z } : q, d = Math.hypot(m.x - me.x, m.y - me.y); if (d > 420) continue; C.set(m.color || GOLD); if (m.over) { if (d > 90) continue; const k = 1 + Math.max(0, d - 9) * 0.05; Q.setFromAxisAngle(UP, t * 1.3); M.compose(P.set(m.x, m.y, (m.z || 0.15) + m.over + 0.05 * Math.sin(t * 3) + k * 0.1), Q, S.set(k, k, k)); put('tip'); continue; }
         const r = m.r || 1.5, z = (m.z ?? 0.15) + 0.03; M.makeScale(r, r, 1).setPosition(m.x, m.y, z); put('ring'); if (m.flat || d < r) continue; const near = Math.min(1, (d - r) / 5), h = Math.min(60, 5 + d * 0.16) * near; M.makeScale(r * 0.96, r * 0.96, h).setPosition(m.x, m.y, z); put('beam');
       }
       for (const k in made) { const o = made[k]; o.count = n[k]; o.visible = n[k] > 0; if (n[k]) { o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true; } if (o.material.uniforms) o.material.uniforms.t.value = t; }

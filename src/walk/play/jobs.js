@@ -79,7 +79,7 @@ export function createJobs(play) {
       bump -= dt; if (!apps && W.phone?.addApp && root) { apps = true; addApps({ play, api, mail, list, start, engine, D, by, mi }); } if (play.ctl.take('jobs') && !play.busy && !scene.on) open(); for (let i = wait.length - 1; i >= 0; i--) if ((wait[i][0] -= dt) <= 0) wait.splice(i, 1)[0][1]();
       scene.update(dt); J.update(dt); const s0 = engine.step; engine.update(dt); boat.update(dt); leash.update(dt); const beat = engine.step?.do === 'beat'; if (J.roofed) roof.update(J, dt, beat || scene.on); if (beat) { const n = engine.notes; if (n.k !== beatOn) { beatOn = n.k; if (n.k < engine.step.n) band.beat(n.k, n.gap, n.k < 4 ? 0.2 : n.hits / Math.max(1, n.k) > 0.4 ? 1 : 0.35); } if (n.ft > 0.24 && n.ft <= 0.25) band.hit(n.flash > 0); } else if (J.roofed && scene.on) { beatOn = 0; play.jobs.tune = (play.jobs.tune || 0) + dt; const g = 60 / 104, k = Math.floor(play.jobs.tune / g); if (k !== first) { first = k; band.beat(k, g, 0.9); } }
       const go = engine.job; if ((slowT -= dt) < 0) { slowT = go ? 0.1 : 0.7; if (go) { aims = engine.aim(); if (idle) idle = null; mapAll(); offMap(); } else town(); } if (go && ((goalT -= dt) < 0 || engine.step !== s0)) { goalT = 0.2; word(); } mail.update(dt, inside);
-      marks.draw(go && !inside && !scene.on && !play.world ? aims : NONE, me, dt);
+      marks.draw(go && !inside && !scene.on && !play.world && !play.busy ? aims : NONE, me, dt);
     },
     reset() { J.moved(); boat.reset(); leash.reset(); if (J.roofed) roof.leave(J, true); idle = null; J.hold = false; }, prepare() {},
   };
