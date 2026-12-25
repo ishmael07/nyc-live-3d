@@ -8,5 +8,6 @@ for f in m bx b q si busco; do get gtfs_$f $G/bus/$f; done
 curl -fsS --retry 4 -o .cache/stations.json 'https://data.ny.gov/resource/39hk-dx4f.json?$limit=1000'
 [ -f .cache/rail.parquet ] || python3 scripts/fetch_rail.py
 python3 scripts/build_subway.py
+node scripts/build_tracks.mjs
 python3 scripts/build_stations.py
 python3 scripts/build_bus.py

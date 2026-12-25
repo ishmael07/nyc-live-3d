@@ -7,7 +7,7 @@ globalThis.document = { createElement: () => { const c = { width: 1, height: 1, 
 const { Network, Path } = await import('../src/live/network.js'), { createTunnel } = await import('../src/live/tunnel.js'), { detail, slotOf, SLOTS } = await import('../src/live/under.js');
 const J = (n) => JSON.parse(fs.readFileSync(new URL(`../public/data/${n}`, import.meta.url))), sub = J('subway.json'), looks = J('stations.json'), plats = J('platforms.json'), net = new Network(sub); net.layouts = plats;
 const env = { night: 0, golden: 0, sunDir: { x: 0.4, y: 0.6, z: 0.6 } }, tunnel = createTunnel(net, env, looks.look, looks.routes, plats, () => []);
-const walk = (id, dir) => { const next = net.next[dir], far = (a, b) => net.edges.get(`${a}>${b}>${dir}`)?.len ?? 1e9, to = [...(next.get(id) || [])].sort((a, b) => far(id, a) - far(id, b))[0], from = [...next].filter(([, l]) => l.includes(id)).map((q) => q[0]).sort((a, b) => far(a, id) - far(b, id))[0], path = new Path(net, [from, id, to].filter(Boolean), dir); return [path, path.at[path.ids.indexOf(id)]]; };
+const walk = (id, dir) => { const path = new Path(net, net.way(id, dir), dir); return [path, path.at[path.ids.indexOf(id)]]; };
 const build = (path, dir, s) => { for (let k = 0; k < 10; k++) tunnel.show(path, dir, s, 90, 90); let n = 0; tunnel.group.traverse((m) => { const p = m.geometry?.attributes.position; if (p) n += p.count; }); return n; };
 
 for (const low of [true, false]) test(`stations whose number of platforms changes on the way are built whole, ${low ? 'low' : 'high'} setting`, () => {

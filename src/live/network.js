@@ -1,15 +1,17 @@
 // Static subway network: stations, track geometry between stops, stopping patterns.
 import { LIFT } from '../city/spans.js'; // on foot trains cross the great bridges as high as the real ones
+/* Stations in the open that platforms.json does not have and that differ from two tracks with a platform on either side: tracks, platforms between them, platforms beside them (from the lie of the tracks in OpenStreetMap). */
+const OPEN = {}; for (const [p, l] of [[[3, 2, 0], '208 213 409 608 F35'], [[2, 1, 0], '257 401 718 R09 L28 M04 M06 S09 S20 S29 S30 F39'], [[2, 0, 2], '201 251 252 254 255 J20 J22 M09'], [[3, 0, 2], 'M16'], [[4, 0, 2], 'D29 D30 D38 N08'], [[4, 2, 0], 'D31 D35 D40']]) for (const id of l.split(' ')) OPEN[id] = p;
 export class Network {
   constructor(json) {
     this.routes = json.routes; this.stops = json.stops; this.patterns = json.patterns;
     for (const id in this.stops) this.stops[id].id = id;
     this.edges = new Map(); this.next = { N: new Map(), S: new Map() };
     for (const k in json.edges) {
-      const [rt, x, f] = json.edges[k];
+      const [rt, x, f, one = 0] = json.edges[k]; /* one: both directions lie here on one place, 1 on one track (middle express track, single track), 2 one above the other */
       const n = f.length / 3, d = new Float32Array(n);
       for (let i = 1; i < n; i++) d[i] = d[i - 1] + Math.hypot(f[i * 3] - f[i * 3 - 3], f[i * 3 + 1] - f[i * 3 - 2]);
-      this.edges.set(k, { rt, x, f, d, len: d[n - 1] });
+      this.edges.set(k, { rt, x, f, d, one, len: d[n - 1] });
       const [a, b, dir] = k.split('>');
       if (!this.next[dir].has(a)) this.next[dir].set(a, []);
       this.next[dir].get(a).push(b);
@@ -86,13 +88,23 @@ export class Network {
     if (e) { const f = e.f; let i = end ? e.d.length - 1 : 1; if (end) while (i > 1 && e.d[i - 1] > e.len - 6) i--; else while (i < e.d.length - 1 && e.d[i] < 6) i++; const j = i * 3, dx = f[j] - f[j - 3], dy = f[j + 1] - f[j - 2], L = Math.hypot(dx, dy) || 1; g = this.oppositeGap(a, b, dir, (f[j] + f[j - 3]) / 2, (f[j + 1] + f[j - 2]) / 2, dy / L, -dx / L, 7); }
     this._gp.set(k, g); return g;
   }
+  /** Tracks, platforms between them and platforms beside them of a station in the open: from platforms.json or from the list above. null: not known. */
+  plan(id) { const p = this.layouts?.[id]; return p?.t ? [p.t, p.i || 0, p.s || 0] : OPEN[id] || null; }
+  /** The stops before and after a station on the way of its local trains: [before, id, after]. On the Jamaica line the M goes north where the J goes south; there N and S are the two sides of the street, not two trains on one track. */
+  way(id, dir) {
+    this._wy ||= new Map(); const k = id + dir; if (this._wy.has(k)) return this._wy.get(k); const N = dir === 'S' ? this.way(id, 'N').head : null, L = [];
+    const add = (a, b, on) => { const e = this.edges.get(`${a}>${b}>${dir}`), f = e.f, n = e.d.length; let i = 1; if (on) while (i < n - 1 && e.d[i] < 20) i++; else { i = n - 2; while (i > 0 && e.len - e.d[i] < 20) i--; } const p = on ? 0 : i * 3, q = on ? i * 3 : n * 3 - 3, x = f[q] - f[p], y = f[q + 1] - f[p + 1], l = Math.hypot(x, y) || 1; L.push({ on, id: on ? b : a, len: e.len, x: x / l, y: y / l }); };
+    for (const b of this.next[dir].get(id) || []) add(id, b, true); for (const [a, l] of this.next[dir]) if (l.includes(id)) add(a, id, false); L.sort((a, b) => a.len - b.len);
+    const dot = (a, b) => a.x * b.x + a.y * b.y, on = L.filter((q) => q.on), off = L.filter((q) => !q.on), pick = (l) => (N && l.find((q) => dot(q, N) < 0)) || l[0], nx = pick(on), pv = nx ? off.find((q) => dot(q, nx) > 0) || off.find((q) => q.id !== nx.id) : pick(off), r = [pv?.id, id, nx?.id].filter(Boolean);
+    r.next = nx?.id; r.prev = pv?.id; r.head = nx || pv || null; this._wy.set(k, r); return r;
+  }
   // 'L' for an island platform between the two directions, 'R' otherwise
   platformSide(id, dir) {
-    this._ps ||= new Map(); const k = id + dir; if (this._ps.has(k)) return this._ps.get(k); let side = 'R'; const plan = this.layouts?.[id]; if (plan?.t > 1 && !plan.i !== !plan.s && this.stops[id].st !== 'u') { side = plan.i ? 'L' : 'R'; this._ps.set(k, side); return side; } /* the plan of the station, where it is known */
-    const nb = this.next[dir].get(id)?.[0], pv = nb ? null : [...this.next[dir]].find(([, l]) => l.includes(id))?.[0], e = nb ? this.edges.get(`${id}>${nb}>${dir}`) : pv && this.edges.get(`${pv}>${id}>${dir}`);
+    this._ps ||= new Map(); const k = id + dir; if (this._ps.has(k)) return this._ps.get(k); let side = 'R'; const plan = this.stops[id].st === 'u' ? null : this.plan(id), w = this.way(id, dir), nb = w.next, pv = nb ? null : w.prev, e = nb ? this.edges.get(`${id}>${nb}>${dir}`) : pv && this.edges.get(`${pv}>${id}>${dir}`);
     if (e) {
       const A = nb ? id : pv, B = nb || id, g = (d) => { let i = 1; while (i < e.d.length - 1 && e.d[i] < d) i++; const u = (d - e.d[i - 1]) / (e.d[i] - e.d[i - 1] || 1), f = e.f, j = i * 3, dx = f[j] - f[j - 3], dy = f[j + 1] - f[j - 2], L = Math.hypot(dx, dy) || 1; return this.oppositeGap(A, B, dir, f[j - 3] + dx * u, f[j - 2] + dy * u, dy / L, -dx / L); };
-      const at = g(nb ? 6 : e.len - 6), mid = [0.4, 0.5, 0.6].map((q) => g(e.len * q)).filter((v) => v != null).sort((a, b) => a - b)[1];
+      const at = g(nb ? 6 : e.len - 6); if (plan?.[0] > 1 && !plan[1] !== !plan[2]) { side = plan[1] && (plan[0] < 4 || !at || at > 6.2) ? 'L' : 'R'; this._ps.set(k, side); return side; } /* the plan of the station, where it is known; between four tracks a train on an inner one has its platform on the right */
+      const mid = [0.4, 0.5, 0.6].map((q) => g(e.len * q)).filter((v) => v != null).sort((a, b) => a - b)[1];
       if (at && at > 6.2 && at < 16 && (mid == null || mid < at - 1.8) && !(mid > 9)) side = 'L';
     }
     this._ps.set(k, side); return side;

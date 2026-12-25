@@ -3,14 +3,17 @@
 import * as THREE from 'three';
 import { createStations } from './station.js'; import { uni } from './under.js';
 const HALF = 82; // half platform length, metres
-const EDGE = 1.62, ISLE = 6, LANE = 4.1, PAD = 6.2; // from the middle of a track to the edge of a platform, width of an island, between two tracks, from a track to the back of a platform
-const PLAN = { 208: [3, 2, 0], 213: [3, 2, 0], 257: [2, 1, 0], 401: [2, 1, 0] }; // stations in the open that platforms.json does not have: tracks, platforms between them, platforms beside them; all others are taken for two tracks with a platform on either side
-/** Tracks and platforms of a station with t tracks, i platforms between them and s beside them, in metres to the right of our own track, which comes first; d: the side of our own platform (1 right, -1 left). */
-export function planOf([t, i, s], d) {
+const EDGE = 1.62, ISLE = 6, LANE = 4.1, PAD = 6.2, WAY = 2 * EDGE + ISLE; // from the middle of a track to the edge of a platform, width of an island, between two tracks, from a track to the back of a platform, between two tracks with an island
+/** Cross-section of a station in the open with t tracks, i platforms between them and s beside them, in metres to the right of our own track, which comes first.
+    gap: how far to the left the track of the other direction lies (0: not known), which puts the platforms where they really are; now: the same at this very place, where the tracks may already draw together. */
+export function planOf([t, i, s], gap = 0, now = gap) {
   if (t > 5) { t = Math.round(t / 2); i = Math.ceil(i / 2); s = Math.ceil(s / 2); } // two levels, one above the other
-  const pad = (a, b, w) => ({ a: Math.min(a, b), b: Math.max(a, b), w }), tr = [0], pl = []; let x = 0;
-  if (!i || t < 2) { for (let k = 1; k < t; k++) tr.push((x = -d * k * LANE)); pl.push(pad(d * EDGE, d * PAD, d)); if (s > 1 && t > 1) pl.push(pad(x - d * EDGE, x - d * PAD, -d)); return { tr, pl, d: -d }; }
-  const isle = () => { pl.push(pad(d * (x + EDGE), d * (x + EDGE + ISLE), 0)); tr.push(d * (x += 2 * EDGE + ISLE)); }; isle(); for (let k = i > 1 && t > 2 ? 3 : 2; k < t; k++) tr.push(d * (x += LANE)); if (i > 1 && t > 2) isle(); if (s) pl.push(pad(d * (x + EDGE), d * (x + PAD), d)); if (s > 1) pl.push(pad(-d * EDGE, -d * PAD, -d)); return { tr, pl, d };
+  if (i > 1 && t < 3) i = 1; if (i === 1 && s && gap && gap < 6.2) i = 0; const tr = [0], pl = [], isle = (a, b) => pl.push(b - a > 1.6 ? { a, b, w: 0 } : { a: (a + b) / 2 - 0.8, b: (a + b) / 2 + 0.8, w: 0 }), right = (x) => pl.push({ a: x + EDGE, b: x + PAD, w: 1 }), left = (x) => pl.push({ a: x - PAD, b: x - EDGE, w: -1 });
+  if (t < 2) { right(0); return { tr, pl }; }
+  if (!i) { const w = now || gap || (t - 1) * LANE, n = Math.max(1, Math.min(t - 1, Math.round((gap || w) / 3.4))); for (let k = 1; k <= n; k++) tr.push((-w * k) / n); right(0); if (s > 1) left(-w); return { tr, pl }; }
+  if (i === 1) { const w = gap > 6.2 ? now : WAY; tr.push(-w); isle(-w + EDGE, -EDGE); if (s) right(0); if (s > 1) left(-w); return { tr, pl }; }
+  if (gap && gap < 12) { const w = now; tr.push(-w, WAY); isle(EDGE, EDGE + ISLE); isle(-w - EDGE - ISLE, -w - EDGE); if (t > 3) tr.push(-w - WAY); return { tr, pl }; } // our own track is an inner one: the platforms lie on its outer side
+  const m = t - 2, w = now || 2 * WAY + (m - 1) * LANE, a = -w / 2 + ((m - 1) * LANE) / 2; for (let k = 0; k < m; k++) tr.push(a - k * LANE); tr.push(-w); isle(a + EDGE, -EDGE); isle(-w + EDGE, a - (m - 1) * LANE - EDGE); return { tr, pl };
 }
 
 export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arrivals = () => []) {
@@ -24,13 +27,13 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     const stop = (s) => { for (let i = 0; i < path.at.length; i++) if (Math.abs(s - path.at[i]) < (path.cs[i]?.half || HALF)) return i; return -1; };
     // one stretch is built at a time; the frames around it are looked at too, so that neighbouring stretches agree
     const gapOf = (s) => { if (!memo.has(s)) { const f = at(s), h = hopAt(s); memo.set(s, h[0] === h[1] ? null : net.oppositeGap(h[0], h[1], dir, f.x + O[0], f.y + O[1], f.rx, f.ry)); } return memo.get(s); };
-    // In the open the feed often draws both directions on one line. gapHere: how far apart they are at a station, 0 if there; then its plan tells what lies beside our own track
+    // gapHere: how far apart the two directions are at a station in the open, 0 if they share a track there or cross; its plan tells what lies between and beside them
     const gapHere = (i) => { const k = `at${i}`; if (!memo.has(k)) { const v = []; for (let o = -80; o <= 80; o += 10) { const g = gapOf(path.at[i] + o); if (g >= 3 && g <= 24) v.push(g); } memo.set(k, v.length > 3 ? v.sort((x, y) => x - y)[v.length >> 1] : 0); } return memo.get(k); };
-    const plan = (i) => { const k = `plan${i}`; if (!memo.has(k)) { const id = path.ids[i], p = plats[id]; memo.set(k, planOf(p?.t ? [p.t, p.i || 0, p.s || 0] : PLAN[id] || [2, 0, 2], path.side(i) === 'L' ? -1 : 1)); } return memo.get(k); };
+    const plan = (i) => { const k = `plan${i}`; if (!memo.has(k)) memo.set(k, net.plan(path.ids[i])); return memo.get(k); };
     for (let s = s0 - 110; s <= s1 + 110; s += step) { const f = at(s); f.g = gapOf(s); F.push(f); }
     // smooth the spacing to the other direction; 0 means no track beside us
     const raw = F.map((f) => (f.g == null ? (stop(f.s) >= 0 ? null : 0) : f.g < 3 || f.g > 24 ? 0 : f.g)); let last = raw.find((v) => v != null) ?? 0; for (let i = 0; i < raw.length; i++) raw[i] = last = raw[i] ?? last;
-    F.forEach((f, i) => { let t = 0, n = 0, one = 0; for (let k = Math.max(0, i - 6); k <= Math.min(F.length - 1, i + 6); k++) { if (raw[k]) { t += raw[k]; n++; } else one++; } f.g = one > n ? 0 : t / n; f.n = f.g ? Math.max(1, Math.round(f.g / 4.4)) : 0; f.st = stop(f.s); f.isl = f.st >= 0 && f.g > 6 && net.platformSide(path.ids[f.st], dir) === 'L'; if (f.isl) f.n = 1; f.kind = f.abs < -1.2 ? 'u' : f.abs > 3 ? 'e' : 'g'; if (f.kind === 'u') return; const j = path.near(f.s); if (path.cs[j]) return; const G = gapHere(j); if (G && (G > 6.2 || path.side(j) !== 'L')) { if (!f.g) { f.g = G; f.n = Math.max(1, Math.round(G / 4.4)); f.isl = f.st >= 0 && G > 6 && path.side(j) === 'L'; } } else if (!f.g || f.st >= 0) f.plan = j; });
+    F.forEach((f, i) => { let t = 0, n = 0, one = 0; for (let k = Math.max(0, i - 6); k <= Math.min(F.length - 1, i + 6); k++) { if (raw[k]) { t += raw[k]; n++; } else one++; } f.g = one > n ? 0 : t / n; f.n = f.g ? Math.max(1, Math.round(f.g / 4.4)) : 0; f.st = stop(f.s); f.isl = f.st >= 0 && f.g > 6 && net.platformSide(path.ids[f.st], dir) === 'L'; if (f.isl) f.n = 1; f.kind = f.abs < -1.2 ? 'u' : f.abs > 3 ? 'e' : 'g'; if (f.kind === 'u') return; const j = path.near(f.s); if (path.cs[j]) return; f.G = gapHere(j); if (plan(j)) f.plan = j; else if (!f.g && f.G) { f.g = f.G; f.n = Math.max(1, Math.round(f.G / 4.4)); f.isl = f.st >= 0 && f.G > 6 && path.side(j) === 'L'; } });
     F.splice(0, 44); F.length = Math.round((s1 - s0) / step) + 1;
     const group = new THREE.Group(), shown = new Set(), folk = []; group.position.set(...O); const crowd = (o) => { for (const p of o.meshes.folk) folk.push({ ...p, x: p.x + O[0], y: p.y + O[1], z: p.z + O[2] }); };
     // the stretches below ground
@@ -38,7 +41,8 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
       const i = path.near(f.s), q = path.cs[i], raw = f.g, st = f.st; let tr, pl = [], lo, hi; const w = q ? path.blend(f.s, i) : 0;
       if (q && w > 0) { const { c } = q, o = q.own, m = c.one ? -1 : c.tr.length - 1 - o, own = c.tr[o] - q.g / 2, H = c.one ? 0 : q.g / 2; const base = (j) => (c.one ? c.tr[j] : m === o ? (j - o) * 4.1 : j >= Math.min(o, m) && j <= Math.max(o, m) ? -H + ((j - m) * 2 * H) / (o - m) : j > o ? H + (j - o) * 4.1 : -H - (m - j) * 4.1);
         const at = c.tr.map((x, j) => base(j) + (x - base(j)) * w), me = at[o]; tr = [me]; if (m >= 0 && m !== o && me - at[m] > 2.6) tr.push(at[m]); at.forEach((x, j) => { if (j !== o && j !== m && tr.every((y) => Math.abs(x - y) > 2.95)) tr.push(x); }); tr = tr.map((x) => x - me); if (st === i) pl = c.pl.map((p) => ({ a: p.a - c.tr[o], b: p.b - c.tr[o], w: p.w })); }
-      else if (f.plan != null) { const P = plan(f.plan), o = f.s - path.at[f.plan], j = f.plan + (o < 0 ? -1 : 1), T = Math.max(12, Math.min(70, path.at[j] == null ? 70 : Math.abs(path.at[j] - path.at[f.plan]) / 2 - HALF - 4)), u = Math.max(0, Math.min(1, (Math.abs(o) - HALF) / T)), v = u * u * (3 - 2 * u); tr = P.tr.map((x, k) => x + (P.d * k * LANE - x) * v); if (st >= 0) pl = P.pl.map((p) => ({ ...p })); }
+      else if (f.plan != null) { const q = plan(f.plan), one = q[0] < 2, P = planOf(q, f.G, raw || f.G), o = f.s - path.at[f.plan], j = f.plan + (o < 0 ? -1 : 1), T = Math.max(12, Math.min(70, path.at[j] == null ? 70 : Math.abs(path.at[j] - path.at[f.plan]) / 2 - HALF - 4)), u = Math.max(0, Math.min(1, (Math.abs(o) - HALF) / T)), v = u * u * (3 - 2 * u), S = P.tr.slice().sort((a, b) => b - a), top = S[0], w = raw || (one ? 0 : (S.length - 1) * LANE), m = S.length - 1; /* away from the platforms the tracks lie evenly between the two directions */
+        tr = P.tr.map((x) => { const k = S.indexOf(x), e = top > 0 ? x : m ? (-w * k) / m : 0; return x + (e - x) * v; }); if (st >= 0) pl = P.pl; }
       else { const n = raw ? Math.max(1, Math.round(raw / 4.4)) : 0; tr = [0]; for (let k = 1; k <= n; k++) tr.push((-raw * k) / n); if (st >= 0) { if (f.isl) { tr = [0, -raw]; pl = [{ a: -raw + 1.62, b: -1.62, w: 0 }]; } else { pl = [{ a: 1.62, b: 6.2, w: 1 }]; if (n) pl.push({ a: -raw - 6.2, b: -raw - 1.62, w: -1 }); } } }
       lo = Math.min(...tr) - 2.35; hi = Math.max(...tr) + 2.35; for (const p of pl) { if (p.w > 0) hi = p.b; if (p.w < 0) lo = p.a; } const d = Math.min(...path.at.map((x, k) => Math.abs(f.s - x) - (path.cs[k]?.half || HALF)));
       return Object.assign(f, { tr, pl, lo, hi, st, glow: Math.max(0, 1 - Math.max(0, d) / 22) });
