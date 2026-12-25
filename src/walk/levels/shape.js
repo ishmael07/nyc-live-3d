@@ -40,7 +40,7 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
-  if (e.ghost || e.bridge || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
+  if (e.ghost || e.bridge || e.bare > 1 || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
   while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) open(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
 }
@@ -69,7 +69,7 @@ function terrace(M, e, T, near, my) {
 const JERSEY = (w) => [[w, 0], [w + 0.05, 0.08], [w + 0.2, 0.33], [w + 0.26, 0.86], [w + 0.46, 0.86]];
 function open(M, e, T, f, t, near, low) {
   const w = e.w / 2, L = (f >> 3) & 3, R = (f >> 5) & 3, my = kin(e), ext = [e.w, 0], lift = e.link ? 0.004 : 0.012, top = lift, flags = (e.one ? 1 : 0) | (e.hw ? 2 : 0) | (e.link ? 4 : 0) | (L === 2 ? 8 : 0) | (R === 2 ? 16 : 0), reach = (s) => w + (s === 1 ? 1.7 : s === 2 ? 0.05 : 0.02), wl = reach(L), wr = reach(R);
-  M.kind(K.ROAD, e.lanes, t === PIERS ? 1 : t === FILL ? 0 : 2, flags); band(M, T, [-wr, top], [wl, top], 'o', ext);
+  M.kind(K.ROAD, e.lanes, t === PIERS ? 1 : t === FILL ? 0 : 2, flags); band(M, T, [-wr, top], [wl, top], 'o', ext); if (e.bare) return; /* deck and railing belong to the house it lies on */
   for (const [side, sg] of [[L, 1], [R, -1]]) {
     if (side === 2) { if (t === PIERS) { M.kind(K.CONC, 7, 0, 0); profile(M, T, [[w, 0], [w, -0.5]], sg, 'h', ext); } if (t === FILL) { M.kind(K.CONC, 7, 0, 0); profile(M, T, [[w, 0], [w, (q) => -max(0, q.z)]], sg, 'z', ext); } continue; }
     if (side === 1) { M.kind(K.CONC, 6, 1, 0); profile(M, T, near ? JERSEY(w + 0.3) : [[w + 0.4, 0], [w + 0.5, 0.86], [w + 0.8, 0.86]], sg, 'h', ext); if (t === ROOF) roofPosts(M, e, T, sg * (w + 1.2)); continue; }
@@ -136,6 +136,11 @@ function tube(M, e, T, f, near, low) {
     }
     if (big && !low) { wall(b, -1, 61, 12, 1.15, 1.7, 0.5, K.SIGN, 11); wall(a, 1, 61, 30, 1.6, 2.1, 0.5, K.SIGN, 10); wall(b, -1, 122, 73, 2.2, 2.7, 0.5, K.SIGN, 12); wall(b, -1, 244, 99, 1.75, 2.45, 0.7, K.SIGN, 18); }
   }
+}
+/** Where a road above the street goes through a house: a frame of limestone round the opening, a keystone, a plinth on both sides. */
+export function arch(M, e, q, end) {
+  const w = e.w / 2, H = roomOf(e), A = atan2(q.uy, q.ux), x = [e.w, H, A, 200], P = (o, d) => [q.x - q.uy * o + q.ux * end * d, q.y + q.ux * o + q.uy * end * d], box = (o, d, z0, z1, a, b) => { const [X, Y] = P(o, d); M.box(X, Y, q.z + z0, q.z + z1, a, b, q.ux, q.uy, x, 'abcdtu'); }; M.kind(K.STONE, 2, 2, 0);
+  for (const s of [-1, 1]) { box(s * (w + 0.86), 0.1, -0.9, H + 0.1, 0.34, 0.5); box(s * (w + 0.86), 0.2, -0.9, 0.75, 0.36, 0.58); box(s * (w + 0.86), 0.18, H - 0.5, H - 0.24, 0.36, 0.56); } box(0, 0.1, H - 0.05, H + 0.85, 0.34, w + 1.36); box(0, 0.24, H + 0.85, H + 1.08, 0.42, w + 1.56); box(0, 0.26, H - 0.12, H + 0.98, 0.4, 0.42);
 }
 /** The front of a tunnel where it comes out into its cut: a wall from the ceiling up to the parapet at the street, with a frame of stone, and lamps. q: the station of the mouth, end: 1 when the road runs out there, -1 when it runs in. */
 export function portal(M, e, q, end, far = null) {

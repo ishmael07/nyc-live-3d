@@ -30,9 +30,9 @@ export async function parse(buffer, pause = null) {
   }
   out.signs = head.signs; for (const b in head.over || {}) for (const i of head.over[b]) if (out[i]) out[i].over = b; return out;
 }
-/** All roads of the city: those of the file and the decks of the great bridges (src/city/spans.js). The file has the bridges too, for as long as one is missing there. */
-export function whole(E, list) {
-  const have = new Set(list.map((r) => r.bridge || r.key)), sign = (E.signs || []).map(([i, name, ref]) => [E[i], name, ref]), out = E.filter((e) => !e.over || !have.has(e.over)); out.forEach((e, i) => { e.i = i; }); out.signs = sign.filter(([e]) => e && out[e.i] === e).map(([e, name, ref]) => [e.i, name, ref]); const S = out.signs; out.push(...ofDecks(list, out.length)); out.signs = S; return out;
+/** All roads of the city: those of the file, the decks of the great bridges (src/city/spans.js) and what is drawn by hand (`more`: central.js). The file has the bridges too, for as long as one is missing there. */
+export function whole(E, list, more = []) {
+  const have = new Set(list.map((r) => r.bridge || r.key)), sign = (E.signs || []).map(([i, name, ref]) => [E[i], name, ref]), out = E.filter((e) => !e.over || !have.has(e.over)); out.forEach((e, i) => { e.i = i; }); out.signs = sign.filter(([e]) => e && out[e.i] === e).map(([e, name, ref]) => [e.i, name, ref]); const S = out.signs; out.push(...ofDecks(list, out.length)); for (const e of more) { e.i = out.length; out.push(e); } out.signs = S; return out;
 }
 /** The carriageways of the great bridges, as src/city/spans.js gives them, in the same shape. */
 export function ofDecks(list, from) {

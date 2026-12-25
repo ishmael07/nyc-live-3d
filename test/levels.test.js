@@ -8,11 +8,12 @@ import { parse, whole, createNet, link, mouth, roomOf, GROUND, PIERS, FILL, CUT,
 import { Bag, build, feetOf } from '../src/walk/levels/shape.js';
 import { back } from '../src/walk/levels/jersey.js';
 import { graphOf, rise } from '../src/walk/levels/graph.js';
+import { central, spot, GATE } from '../src/walk/levels/central.js';
 import { decks } from '../src/city/spans.js';
 import { createSim } from '../src/walk/play/car/sim.js';
 import { body } from '../src/walk/play/car/physics.js';
 
-const { abs, hypot, max, min, sin, cos, atan2 } = Math, RAW = await parse(gunzipSync(fs.readFileSync(new URL('../public/data/walk/levels.bin', import.meta.url)))), SPAN = new Set(RAW.map((e) => e.over).filter(Boolean)), E = whole(RAW, decks()); await link(E); const net = await createNet(E), kindOf = (e, k) => e.f[k] & 7;
+const { abs, hypot, max, min, sin, cos, atan2 } = Math, RAW = await parse(gunzipSync(fs.readFileSync(new URL('../public/data/walk/levels.bin', import.meta.url)))), SPAN = new Set(RAW.map((e) => e.over).filter(Boolean)), MORE = central(), E = whole(RAW, decks(), MORE); await link(E); const net = await createNet(E), kindOf = (e, k) => e.f[k] & 7;
 const place = (e, s, o = 0) => { let k = 0; while (k < e.f.length - 1 && e.s[k + 1] <= s) k++; const l = e.s[k + 1] - e.s[k] || 1, t = max(0, min(1, (s - e.s[k]) / l)), ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l; return { x: e.x[k] + (e.x[k + 1] - e.x[k]) * t - uy * o, y: e.y[k] + (e.y[k + 1] - e.y[k]) * t + ux * o, z: e.z[k] + (e.z[k + 1] - e.z[k]) * t, h: atan2(uy, ux), k }; };
 
 test('the file: small, whole, and as smooth as a road', () => {
@@ -66,6 +67,10 @@ test('through every tunnel, from mouth to mouth', () => {
 test('over the highways and the great bridges', () => {
   for (const [name, need] of [['FDR Drive', 8000], ['Brooklyn–Queens Expressway', 4000], ['Gowanus Expressway', 3000], ['Major Deegan Expressway', 4000], ['Cross Bronx Expressway', 3000], ['Bruckner Expressway', 2000]]) { const L = named((e) => e.name === name && !e.link && !e.flat).sort((a, b) => b.len - a.len), P = way(L[0], (q) => !q.link && !q.ghost, need), r = cruise(name, P); assert.ok(r.len > need * 0.4, `${name}: only ${r.len.toFixed(0)} m`); }
   for (const e of E.filter((q) => q.bridge)) cruise(`${e.bridge} ${e.name}`, [[e, 1]], { v: 15 });
+});
+test('Park Avenue goes round Grand Central on both sides and through the house at 46th Street', () => {
+  const [ramp, eastA, eastB, westA, westB] = MORE; for (const [name, P] of [['north', [[ramp, 1], [eastA, 1], [eastB, 1]]], ['south', [[westB, 1], [westA, 1], [ramp, -1]]]]) { for (let i = 0; i < 2; i++) { const [e, d] = P[i]; assert.ok((d > 0 ? e.next : e.prev).some(([q]) => q === P[i + 1][0]), `${name}: a gap after ${i}`); } const r = cruise(`Park Avenue ${name}`, P, { v: 9 }); assert.ok(r.len > 500); }
+  assert.ok(!E.some((e) => e.name === 'Park Avenue' && !MORE.includes(e) && e.x.some((x, i) => hypot(x - ramp.x[4], e.y[i] - ramp.y[4]) < 20)), 'twice'); for (const y of [204, 212, 220]) { const [x, v] = spot(-14, y); assert.equal(net.at(x, v, 0), null, 'the street stays a street'); } for (const x of [30, 14]) { const [a, b] = spot(x, 213), c = net.ceil(a, b, 0); assert.ok(c > 3.9 || c > 1e8, `45th Street: ${c.toFixed(1)} m`); } assert.ok(/discard|bool gate/.test(GATE)); for (const e of [eastB, westB]) assert.ok(kindOf(e, e === eastB ? 40 : 20) === TUBE || e.f.includes(TUBE));
 });
 test('a truck on a ramp works for it, a car left alone on one stays, and the barrier holds', () => {
   const e = named((q) => !q.flat && q.lo > 2 && q.len > 200 && q.f.every((f) => (f & 7) === PIERS)).sort((a, b) => b.len - a.len)[0], a = place(e, 60), c = { t: 0, x: a.x, y: a.y, z: a.z, h: a.h + 0.6, v: 0, len: 4.8, w: 1.88, steer: 0 }; body(c).on = true; c.b.z = a.z; c.b.w.fill(a.z); c.b.vx = 25 * cos(c.h); c.b.vy = 25 * sin(c.h); const sim = createSim({ streets: world, traffic: { cars: [], parked: new Map(), extra: [], buses: [] } }); for (let k = 0; k < 240; k++) { sim.move(c, { gas: 1 }, 1 / 30); const r = net.at(c.x, c.y, c.z); assert.ok(r && abs(r.z - c.z) < 0.6, `on the road at ${k}`); }
