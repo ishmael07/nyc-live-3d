@@ -2,21 +2,22 @@
 export const DAY = /* glsl */ `// the blocks of map i around the place q of it (-1..1): the highest thing that can throw a shadow there, the highest of what stands low beside it, the lowest point (gfx/blocks.js)
 vec3 blkAt(int i, vec2 q, vec2 j){ int B=textureSize(uBlk,0).y>>1, n=i==3?B>>1:B; return texelFetch(uBlk,ivec2(i&1,i>>1)*B+clamp(ivec2(floor((q*.5+.5)*float(n)+j)),ivec2(0),ivec2(n-1)),0).rgb; }
 vec3 csmT(int i){ return i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,.5); }
-// sun: the first map that holds the point; the borders are dithered, so nobody sees where one map ends. Half a degree of sun: the farther away the thing in between, the wider the taps lie. Something far off
+// sun: the first map that holds the point; the borders are dithered, so nobody sees where one map ends. Half a degree of sun (behind thin cloud, a glow of a few): the farther away the thing in between, the wider the taps lie. Something far off
 // (a roof) and something close by (a person, a car) keep an edge of their own each: the near one is asked for in its map, the far one in a coarser map, and only for what is higher than halfway
 float sunVis(vec3 w, vec3 n){
-  if(uUnder>.5) return 0.; float r1=ignW(gl_FragCoord.xy), up=max(uSunV.z,.04), wide=.00465/up, nl=dot(n,uSunV), lift=.6+min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.); int C=int(uCsmZ.z), G=C>3?2:1; vec2 j=vec2(r1,ignW(gl_FragCoord.yx+41.))-.5;
+  if(uUnder>.5) return 0.; float r1=ignW(gl_FragCoord.xy), up=max(uSunV.z,.04), wide=(.00465+.04*uVeil*uVeil)/up, nl=dot(n,uSunV), lift=.6+min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.); int C=int(uCsmZ.z), G=C>3?2:1; vec2 j=vec2(r1,ignW(gl_FragCoord.yx+41.))-.5;
   for(int i=0;i<C;i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(w+n*c.w*.6+uSunV*c.w*lift,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.985-.09*r1) continue;
     float z=p.z*uCsmZ.x+uCsmO[i]; if(z<0.||z>1.) return 1.;
     vec3 b=blkAt(i,q,j)-w.z; float hi=b.x, far=0., eps=.012+abs(w.z)*.0012; int m=i;
     if(i<G){ vec4 g=uCsmS[G]; vec2 q2=(p.xy-g.xy)/g.z; if(max(abs(q2.x),abs(q2.y))<.97){ vec3 f=blkAt(G,q2,j)-w.z; if(f.z>.4) return 0.; if(f.x*wide>.1&&f.x>hi*.8){ far=f.x; if(f.x<hi*1.3) hi=max(b.y,f.y); m=C>3&&far*wide<.3?1:G; } } }
-    bool near=hi>eps; if(far<=0.){ if(!near) return 1.; if(b.z>.05&&hi*wide<c.z*32./float(textureSize(uBlk,0).y)) return 0.; }
+    bool near=hi>eps; if(far<=0.){ if(!near) return 1.; if(b.z>.05&&hi*wide<c.z*10./float(textureSize(uBlk,0).y)) return 0.; }
     vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; float a=r1*6.2831, s=0., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*hi/up;
     if(far<=0.){ int K=R>c.w*2.2&&C>3?8:5; R*=.5*T.z/c.z; for(int k=0;k<K;k++){ a+=2.39996; s+=texture(uCsm,vec3(t+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R,zn)); } return s/float(K); }
     vec4 g=uCsmS[m]; vec3 T2=csmT(m); vec2 t2=T2.xy+((p.xy-g.xy)/g.z*.5+.5)*T2.z; float R2=max(far*wide,g.w)*.5*T2.z/g.z, cut=(near?sqrt(max(hi,.5)*far):.3*far)/up, zf=p.z*uCsmZ.x+uCsmO[m]+uCsmZ.x*cut, zc=z+uCsmZ.x*cut; R*=.5*T.z/c.z; int K=C>3?8:4;
-    // where the far thing covers the near one, the map does not know the near one: then the places beside it that the far one leaves free tell
-    float A=0., N=0., w2=far*wide*.5*T.z/c.z; near=near||texture(uCsm,vec3(t,zc))<.5; int k=0; for(;k<2*K;k++){ if(k==K&&(!near||A>.5*float(K)||s<.5)) break; a+=2.39996; vec2 u=vec2(cos(a),sin(a))*sqrt((float(k<K?k:k-K)+.5)/float(K)); s+=texture(uCsm,vec3(t2+u*R2,zf)); if(near){ vec2 v=t+u*R; float f=texture(uCsm,vec3(v,zc)); A+=f; N+=min(f,texture(uCsm,vec3(v,zn))); if(f<.5) R=w2; } }
-    s/=float(k); return A>0.?s*N/A:s; }
+    // where the far thing covers the near one, the map does not know the near one: then the places beside it that the far one leaves free tell. The more of the sun is gone, the wider the near one is asked for, so that its edge fades into the far shade
+    float A=0., N=0.; for(int k=0;k<K;k++){ a+=2.39996; s+=texture(uCsm,vec3(t2+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R2,zf)); } s/=float(K); if(s<=0.||!near&&texture(uCsm,vec3(t,zc))>.5) return s;
+    R=mix(R,far*wide*.5*T.z/c.z,smoothstep(.65,.4,s)); if(s<.7) K*=2; for(int k=0;k<K;k++){ a+=2.39996; vec2 v=t+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R; float f=texture(uCsm,vec3(v,zc)); A+=f; N+=min(f,texture(uCsm,vec3(v,zn))); }
+    return A>0.?s*N/A:s; }
   return 1.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors

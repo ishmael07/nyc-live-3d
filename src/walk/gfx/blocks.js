@@ -3,6 +3,7 @@
 // grows by 9.3 mm with every metre between the thing and the ground: sharp at a shoe, a hand wide under an awning, half a metre from a roof.
 import * as THREE from 'three';
 import { createField } from './field.js';
+import { W } from '../shade.js';
 
 export const NONE = -99; // where the sun shines to the ground
 const VS = 'void main(){ gl_Position=vec4(position.xy,0.,1.); }';
@@ -52,7 +53,7 @@ export function createBlocks(atlas, size, low) {
       const gl = r.getContext(); if (!ask(gl)) return;
       const b = n >> 3, x = (i & 1) * B, y = (i >> 1) * B, u = find.uniforms, w = reach.uniforms; u.uAt.value[0] = (i & 1) * size; u.uAt.value[1] = (i >> 1) * size; u.uAt.value[2] = x; u.uAt.value[3] = y; u.uTo.value.set((ly * 2 * half) / n, ly * (cy - half) - (lz * zo) / zs, lz / zs);
       gl.bindSampler(0, plain); paint(r, find, raw, x, y, b); gl.bindSampler(0, null);
-      w.uAt.value[0] = x; w.uAt.value[1] = y; w.uAt.value[2] = x + b - 1; w.uAt.value[3] = y + b - 1; w.uK.value = ((2 * half) / b / 0.00465) * lz; paint(r, reach, out, x, y, b);
+      w.uAt.value[0] = x; w.uAt.value[1] = y; w.uAt.value[2] = x + b - 1; w.uAt.value[3] = y + b - 1; w.uK.value = ((2 * half) / b / (0.00465 + 0.04 * W.uVeil.value ** 2)) * lz; paint(r, reach, out, x, y, b);
     },
     dispose() { raw.dispose(); out.dispose(); for (const m of [find, reach, less, over, none]) m.dispose(); field.dispose(); g.dispose(); plain = null; },
   };
