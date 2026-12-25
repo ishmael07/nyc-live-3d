@@ -53,7 +53,7 @@ def entry(name, dressed):
         if 'w' in season and t.get('top') in ('coat', 'jacket', 'hoodie', 'bomber') and not t.get('scarf') and not t.get('gloves'): season += 'm'
         if L.get('tint'): e['tint'] = L['tint']
         if L.get('name'): e['name'] = L['name']
-    if t.get('top') == 'parka': e['cloth'] = {'coat': 'shell'}
+    if t.get('top') == 'parka': e['cloth'] = {'coat': 'fleece' if t.get('duty') == 'santa' else 'shell'}
     if t.get('hat') == 'hijab': e['cloth'] = {'coat': 'suit', 'top': 'suit', 'bottom': 'suit'}
     e.update({x: (1 if v is True else v) for x, v in t.items() if v}); e.update(kind=k, season=season, share=share, mean={p: hexed(c) for p, c in info['tone'].items()}, plain={p: round(v, 2) for p, v in info.get('plain', {}).items() if v < 0.8}, kb=round(sum(os.path.getsize(f) for f in glob.glob(f'{OUT}/{name}.mdl') + glob.glob(f'{OUT}/{name}_*.ktx2')) / 1024)); return e
 
