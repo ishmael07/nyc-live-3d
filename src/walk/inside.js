@@ -120,14 +120,14 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   const toCar = (P, x, y) => { const c = Math.cos(P.h), s = Math.sin(P.h), dx = x - P.x, dy = y - P.y; return [dx * c + dy * s, -dx * s + dy * c]; }, fromCar = (P, u, v) => { const c = Math.cos(P.h), s = Math.sin(P.h); return [P.x + u * c - v * s, P.y + u * s + v * c]; };
   const vehWorld = {
     room: 1.9, get top() { return S.P.z + S.P.room.zc + Math.sin(S.P.p) * 2; },
-    height(x, y) { const P = S.P, r = P.room, [u] = toCar(P, x, y); return P.z + r.fl + u * Math.sin(P.p) + (r.step && u < r.xs ? r.step : 0); },
+    height(x, y) { const P = S.P, r = P.room, [u] = toCar(P, x, y); return P.z + r.fl + u * Math.sin(P.p) + (!r.step || u >= r.xs ? 0 : u < r.xs - r.rise ? r.step : r.step / 2); },
     collide(q) {
       const P = S.P, r = P.room; let [u, v] = toCar(P, q[0], q[1]); const u0 = u, v0 = v; S.out = null;
       if (S.kind === 'car') {
         const sg = S.openSide, near = r.doorX.find((x) => Math.abs(u - x) < r.dw / 2 - (S.lane ? 0 : 0.12)); S.lane = false;
         if (near != null && sg && v * sg > r.hi - 0.45) { S.lane = true; u = clamp(u, near - r.dw / 2 + 0.27, near + r.dw / 2 - 0.27); if (v * sg > r.hw + 0.3) S.out = sg; }
         else { u = clamp(u, r.x0, r.x1); let m = r.hi - 0.26; for (const [s, p, q2, d] of r.block) if (s === Math.sign(v) && u > p - 0.12 && u < q2 + 0.12) m = Math.min(m, r.hi - d - 0.12); if (Math.abs(v) > m) { const at = r.doorX.reduce((a, b) => (Math.abs(b - u) < Math.abs(a - u) ? b : a)), e = r.dw / 2 - 0.05; if (Math.abs(v0) < r.hi - 0.2 && Math.abs(u - at) < e + 0.14) u = at + clamp(u - at, -e, e); else v = Math.sign(v) * m; } for (const [x, y] of r.poles) { const d = Math.hypot(u - x, v - y); if (d < 0.2 && d > 1e-4) { u = x + ((u - x) / d) * 0.2; v = y + ((v - y) / d) * 0.2; } } }
-      } else { u = clamp(u, r.x0, r.x1); let m = r.hi - 0.28; for (const [s, p, q2] of r.rows) if (s === Math.sign(v) && u > p - 0.15 && u < q2 + 0.15) m = Math.min(m, r.hi - 0.98); if (!r.coach) for (const x of r.axles) if (Math.abs(u - x) < r.arch + 0.2 && u > r.xs) m = Math.min(m, r.hi - 0.62); if (u > r.driver - 0.2 && v > 0) m = Math.min(m, 0.02); v = clamp(v, -Math.max(m, 0.02), Math.max(m, 0.02)); }
+      } else { u = clamp(u, r.x0, r.x1); let m = r.hi - 0.28; for (const [s, p, q2, d] of r.rows) if (s === Math.sign(v) && u > p - 0.15 && u < q2 + 0.15) m = Math.min(m, r.hi - d); if (!r.coach) for (const x of r.axles) if (Math.abs(u - x) < r.arch + 0.2 && u > r.xs) m = Math.min(m, r.hi - 0.62); if (u > r.driver - 0.2 && v > 0) m = Math.min(m, 0.02); v = clamp(v, -Math.max(m, 0.02), Math.max(m, 0.02)); }
       const [x, y] = fromCar(P, u, v); q[0] = x; q[1] = y; return Math.abs(u - u0) + Math.abs(v - v0) > 1e-4;
     },
     clear(ax, ay, bx, by) { const P = S.P, r = P.room, [u, v] = toCar(P, ax, ay), [p, q] = toCar(P, bx, by); let f = 1; const lim = (a, b, lo, hi) => { if (b > hi) f = Math.min(f, Math.max(0, (hi - a) / (b - a))); if (b < lo) f = Math.min(f, Math.max(0, (a - lo) / (a - b))); }; lim(u, p, r.x0 - 0.2, r.driver && u < r.driver ? r.driver - 0.12 : r.x1 + 0.2); lim(v, q, -r.hi + 0.1, r.hi - 0.1); return f; },

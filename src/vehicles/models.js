@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 let worker, seq = 0, busy = 0; const waiting = new Map(), queue = [[], []]; // plain models go before close-up ones
-function local(q) { return import('./geo-worker.js').then((m) => m.buildModel(q.kind, q.id, q.part)); }
+function local(q) { return import('./geo-worker.js').then((m) => m.buildModel(q.kind, q.id, q.part, q.lite)); }
 function start() {
   try {
     worker = new Worker(new URL('./geo-worker.js', import.meta.url), { type: 'module' });
@@ -11,9 +11,9 @@ function start() {
   } catch { worker = null; }
 }
 function send() { while (worker && busy < 2) { const q = queue[0].shift() ?? queue[1].shift(); if (!q) return; busy++; worker.postMessage(q); } }
-/** kind 'car' | 'bus' | 'heroCar' | 'heroBus' ; part 'cab' | 'mid' | 'front' | 'rear' -> Promise<{ raw, info, tris }> */
-export function requestModel(kind, id, part) {
-  if (worker === undefined) start(); const q = { n: ++seq, kind, id, part };
+/** kind 'car' | 'bus' | 'heroCar' | 'heroBus' ; part 'cab' | 'mid' | 'front' | 'rear' ; lite: fewer triangles (buses) -> Promise<{ raw, info, tris }> */
+export function requestModel(kind, id, part, lite = false) {
+  if (worker === undefined) start(); const q = { n: ++seq, kind, id, part, lite };
   if (!worker) return local(q);
   return new Promise((ok, no) => { waiting.set(q.n, { ok, no, q }); queue[/^hero/.test(kind) ? 1 : 0].push(q); send(); });
 }

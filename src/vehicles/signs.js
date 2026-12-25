@@ -83,20 +83,21 @@ export class TextAtlas {
     this.g = cv.getContext('2d', { willReadFrequently: true });
   }
   begin() { this.frame++; this.budget = 3; }
-  get(text) {
+  /** left: written from the left edge instead of about the middle. */
+  get(text, left = false) {
     if (!text) return 0;
-    let i = this.map.get(text);
+    const key = left ? `\t${text}` : text; let i = this.map.get(key);
     if (i !== undefined) { this.used[i] = this.frame; return i; }
     if (this.budget-- <= 0) return 0;
     if (this.next < this.n) i = this.next++;
     else { i = 1; for (let k = 2; k < this.n; k++) if (this.used[k] < this.used[i]) i = k; if (this.used[i] === this.frame) return 0; this.map.delete(this.keys[i]); }
-    this.map.set(text, i); this.keys[i] = text; this.used[i] = this.frame;
+    this.map.set(key, i); this.keys[i] = key; this.used[i] = this.frame;
     const g = this.g;
     g.fillStyle = '#000'; g.fillRect(0, 0, TW, TH);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#fff'; g.textAlign = left ? 'left' : 'center'; g.textBaseline = 'alphabetic';
     let fs = 25; g.font = `bold ${fs}px ${FONT}`;
     const w = g.measureText(text).width, k = Math.min(1, (TW - 6) / w);
-    g.save(); g.translate(TW / 2, TH - 3); g.scale(Math.max(k, 0.62), 1);
+    g.save(); g.translate(left ? 3 : TW / 2, TH - 3); g.scale(Math.max(k, 0.62), 1);
     if (k < 0.62) { fs = (25 * k) / 0.62; g.font = `bold ${fs}px ${FONT}`; g.translate(0, -(25 - fs) * 0.35); }
     g.fillText(text, 0, 0); g.restore();
     const src = g.getImageData(0, 0, TW, TH).data;
