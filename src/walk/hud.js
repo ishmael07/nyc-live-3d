@@ -28,7 +28,7 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
   const size = new ResizeObserver(() => { const r = cv.getBoundingClientRect(); if (!r.width) return; D = Math.min(low ? 2 : 2.5, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }); size.observe(cv);
   el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('wk-exit')) ctl.tap('back'); else if (b === snd) hear(); else if (b === act) ctl.tap('use'); else if (b.dataset.k) ctl.tap(b.dataset.k); b.blur(); }); cv.addEventListener('click', () => ctl.tap('map'));
   const hear = async () => { await app.setSound(!app.sound()?.on); shut(); }, shut = () => { const on = !!app.sound()?.on; if (snd.getAttribute('aria-pressed') !== String(on)) { snd.setAttribute('aria-pressed', on); snd.innerHTML = svg(on ? UI.loud : UI.mute); } };
-  const HELP = [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['P', 'phone'], ['J', 'jobs'], ['V', 'camera'], ['N', 'sound'], ['Esc', 'map']]; help.innerHTML = HELP.map(([k, t]) => `<span><kbd>${k}</kbd> ${t}</span>`).join('');
+  const HELP = [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump, climb'], ['Z', 'crouch'], ['P', 'phone'], ['J', 'jobs'], ['V', 'camera'], ['N', 'sound'], ['Esc', 'map']]; help.innerHTML = HELP.map(([k, t]) => `<span><kbd>${k}</kbd> ${t}</span>`).join('');
   function map() {
     if (!W) return; const p = place(), under = p.kind !== 'street', goal = (under ? 1.5 : 1) * (1 + Math.min(1, Math.max(0, me.speed - 2) / 8)) * (p.kind === 'train' || p.kind === 'bus' ? 2.6 : 1); zoom += (goal - zoom) * 0.05;
     const V = view({ x: me.x, y: me.y, mpp: 1.02 * zoom * (170 / Math.min(230, W)), rot: me.yaw, cx: W / 2, cy: H * 0.62 }); g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = '#262b32'; g.fillRect(0, 0, W, H); drawTiles(g, store, V, W, H); if (under) { g.fillStyle = 'rgba(12,14,18,.45)'; g.fillRect(0, 0, W, H); }
@@ -49,7 +49,7 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
   }
   function streetAt(x, y) { let best = '', bd = 26; for (const t of streets.tiles.values()) if (t) for (const e of t.edges) { if (!e.name) continue; const p = e.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay, L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)), d = Math.hypot(x - ax - dx * u, y - ay - dy * u) - (e.w || 8) / 2; if (d < bd) { bd = d; best = e.name; } } } return best ? shorten(best) : ''; }
   return {
-    el, streetAt, prompt(a) { const k = a ? a.text : ''; if (k === action) return; action = k; act.hidden = !a; if (a) act.lastChild.textContent = a.text; },
+    el, streetAt, /** What a place is called: the street, and the quarter it lies in. */ name(x, y) { const a = streetAt(x, y), b = parkAt(x, y) || areas?.(x, y) || ''; return a ? [a, b] : [b, '']; }, prompt(a) { const k = a ? a.text : ''; if (k === action) return; action = k; act.hidden = !a; if (a) act.lastChild.textContent = a.text; },
     update(dt) { el.classList.toggle('touch', ctl.st.touch); shown -= dt; if (me.speed > 0.4) help.classList.add('off'); if ((mapT -= dt) <= 0) { mapT = low ? 0.05 : 0.03; map(); } if ((slow -= dt) <= 0) { slow = 0.25; text(); shut(); } if (ctl.take('sound')) hear(); },
     dispose() { size.disconnect(); el.remove(); },
   };

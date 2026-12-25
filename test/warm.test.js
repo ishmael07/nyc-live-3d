@@ -1,0 +1,29 @@
+// Graphics programs are built beside the page: a make-believe renderer whose programs take their time.
+import './lib/hook.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict';
+import * as THREE from 'three';
+const { createWarm, kind } = await import('../src/walk/gfx/warm.js');
+/** r.finish(n): the next n programs are done. Like three, one program for each material and kind of thing, and it remembers the last one of a material. */
+function fake(parallel = true) {
+  const props = new Map(), all = [], P = (m) => { let p = props.get(m); if (!p) props.set(m, (p = { map: new Map() })); return p; };
+  return { all, extensions: { has: (n) => parallel && n === 'KHR_parallel_shader_compile' }, outputColorSpace: 'srgb', getRenderTarget: () => null, properties: { get: P }, spaces: [],
+    compile(scene) { this.spaces.push(this.outputColorSpace); scene.traverseVisible(() => assert.fail('nothing of ours is a light')); scene.traverse((o) => { assert.ok(o.isMesh); for (const m of [].concat(o.material)) { const p = P(m), k = kind(o); if (!p.map.has(k)) { const q = { done: false, k, m, isReady() { return this.done; } }; p.map.set(k, q); all.push(q); } p.currentProgram = p.map.get(k); } }); },
+    finish(n = 99) { for (const q of all) if (!q.done && n-- > 0) q.done = true; } };
+}
+const mesh = (m) => new THREE.Mesh(new THREE.BufferGeometry(), m), mat = () => new THREE.MeshBasicMaterial();
+const picture = (w, r, scene) => { w.begin(r); scene.traverseVisible((o) => { o.layers.mask = 1; w.see(o); }); w.hold(r, scene, null); const shown = []; scene.traverseVisible((o) => { if (o.isMesh && o.layers.mask) shown.push(o); }); w.release(); return shown; };
+
+test('what is not ready sits the picture out and comes back by itself, everything is asked for at once', () => {
+  const w = createWarm(), r = fake(), s = new THREE.Scene(), a = mesh(mat()), b = mesh(mat()); s.add(a, b); assert.equal(picture(w, r, s).length, 0); assert.equal(r.all.length, 2); assert.equal(w.left, 2);
+  r.finish(1); assert.deepEqual(picture(w, r, s), [a]); assert.equal(w.share, 0.5); r.finish(); assert.deepEqual(picture(w, r, s), [a, b]); assert.equal(w.left, 0); assert.equal(w.share, 1); assert.equal(a.layers.mask, 1); assert.equal(r.all.length, 2, 'asked for once');
+  assert.ok(r.spaces.every((x) => x === 'srgb-linear')); assert.equal(r.outputColorSpace, 'srgb', 'put back');
+});
+test('one material worn by two kinds of things has two programs, and each waits for its own', () => {
+  const w = createWarm(), r = fake(), s = new THREE.Scene(), m = mat(), a = mesh(m), b = new THREE.InstancedMesh(new THREE.BufferGeometry(), m, 3); s.add(a, b); picture(w, r, s); assert.deepEqual(r.all.map((q) => q.k), [0, 1]); r.all[1].done = true; assert.deepEqual(picture(w, r, s), [b]);
+});
+test('a thing with several materials waits for all of them', () => { const w = createWarm(), r = fake(), s = new THREE.Scene(), a = mesh([mat(), mat()]); s.add(a); picture(w, r, s); assert.equal(r.all.length, 2); r.finish(1); assert.equal(picture(w, r, s).length, 0); r.finish(); assert.equal(picture(w, r, s).length, 1); });
+test('a program that never says it is ready is used after a while', () => { let t = 0; const w = createWarm({ now: () => t }), r = fake(), s = new THREE.Scene(); s.add(mesh(mat())); assert.equal(picture(w, r, s).length, 0); t = 9500; assert.equal(picture(w, r, s).length, 1); });
+test('the programs of the picture itself: ready only when all are; the last one goes straight to the screen', () => {
+  const w = createWarm(), r = fake(), s = new THREE.Scene(), q = mesh(null), M = [mat(), mat(), mat()]; s.add(q); w.begin(r); w.passes(r, s, null, q, M, M[2]); assert.equal(w.ready, false); assert.deepEqual(r.spaces, ['srgb-linear', 'srgb-linear', 'srgb']); assert.equal(q.material, null); r.finish(2); assert.equal(w.ready, false); r.finish(); assert.equal(w.ready, true); w.passes(r, s, null, q, M, M[2]); assert.equal(r.all.length, 3);
+});
+test('a renderer that cannot tell: everything as it always was', () => { const w = createWarm(), r = fake(false), s = new THREE.Scene(), a = mesh(mat()); s.add(a); assert.deepEqual(picture(w, r, s), [a]); assert.equal(r.all.length, 0); w.passes(r, s, null, a, [mat()], null); assert.equal(w.ready, true); });

@@ -4,6 +4,7 @@ import { RM, RM_HEAD, RM_TAIL } from './play/rooms/light.js';
 import { DAY } from './gfx/daylight.js';
 import { LAMPS, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from './gfx/lamplight.js';
 export { LAMP_TAN, LAMP_NEAR, LAMP_FAR };
+import { NIGHT } from './gfx/lamplight.js'; // the picture of the lights with their direction, shop fronts, people and cars close by
 
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) }), tex = () => ({ value: null });
 export const W = { // one set of uniforms for all materials
@@ -23,6 +24,7 @@ export const W = { // one set of uniforms for all materials
   uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
+Object.assign(W, NIGHT);
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
@@ -84,6 +86,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
           #ifdef USE_CLEARCOAT
             { vec3 cn=inverseTransformDirection(geometryClearcoatNormal,viewMatrix), q=envL(vWpos,reflect(-wv,cn),mix(material.clearcoatRoughness,.34,.7*max(dot(wv,cn),0.))); // seen from the front lacquer mirrors softly, and never the burning sky of another street
               float most=1.3*max(gVk>0.?dot(vec3(gV[0].x+gV[0].w,gV[1].x+gV[1].w,gV[2].x+gV[2].w),vec3(.3,.6,.1)):0.,dot(irradiance,vec3(.3,.6,.1)))+.2*uSunE.y*uSunV.z+.02, lq=dot(q,vec3(.3,.6,.1)); clearcoatRadiance=q/(1.+max(lq-most*.5,0.)/most); }
+            clearcoatRadiance+=lampR(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness); // street lamps and shop windows run over the lacquer
           #endif
         #endif
       }`);

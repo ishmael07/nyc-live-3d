@@ -1,7 +1,7 @@
 // Whoever speaks up in the street: one voice at a time, never over a talk, and nothing twice within the hour.
 import { persona, KINDS } from './who.js';
 const { hypot } = Math, cap = (s) => s && s[0].toUpperCase() + s.slice(1);
-export const label = (q) => (q.known ? q.name : q.kind === 'tourist' ? `Visitor from ${q.from}` : cap(KINDS[q.kind] || 'Passer-by'));
+export const label = (q) => (q.known ? q.name : q.role ? q.role : q.kind === 'tourist' ? `Visitor from ${q.from}` : cap(KINDS[q.kind] || 'Passer-by'));
 export const length = (t) => 1.5 + t.length * 0.05;
 export function createVoice(play, { book, here }) {
   const { me } = play; let quiet = 0, Q = [];

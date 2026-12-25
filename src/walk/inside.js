@@ -5,6 +5,7 @@ import { Path } from '../live/network.js';
 import { carClass, consist } from '../vehicles/fleet.js';
 import { carLayout, lookOf } from '../vehicles/trains.js';
 import { busRoom } from '../vehicles/hero-buses.js';
+import { seatPlan } from '../vehicles/seats.js';
 
 const HALL_Z = -7, FARE = '$3.00', clamp = (x, a, b) => Math.max(a, Math.min(b, x)), R = 0.3, STAIR = 0.175 / 0.3, UNDER = -1.2;
 
@@ -53,7 +54,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   }
 
   // ---------------------------------------------------------------- platforms
-  const stripOf = (p, sec) => sec.pl[p.j] || sec.pl[0], midOf = (p) => (p.a + p.b) / 2, wall = (p, d) => (p.w > 0 ? p.b - d : p.w < 0 ? p.a + d : midOf(p));
+  const stripOf = (p, sec) => sec.pl[p.j] || sec.pl[0], midOf = (p) => (p.a + p.b) / 2;
   function stairOf(p, open) { const w = open ? Math.min(1.9, p.b - p.a - 2.3) : Math.min(2, p.b - p.a - 2.8); return w < (open ? 0.9 : 1.1) ? null : { w, x: open ? (p.w > 0 ? p.b - w / 2 - 0.06 : p.w < 0 ? p.a + w / 2 + 0.06 : midOf(p)) : p.w > 0 ? p.b - w / 2 : p.w < 0 ? p.a + w / 2 : midOf(p) }; }
   function gateAt(x, y, deep) { for (const g of gates) { const c = Math.cos(g.h), s = Math.sin(g.h), dx = x - g.x, dy = y - g.y, u = dx * c + dy * s, v = (-dx * s + dy * c) * g.sg; if (Math.abs(u - g.u) < g.half - (deep ? 0 : 0.18) && v < g.hw + 0.62 && v > g.hw - 1.2) return { g, u, v, c, s }; } return null; }
   const platWorld = {
@@ -68,7 +69,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
         else if (S.up || (m > 23.7 && m < 24.6 && Math.abs(o.l - t.x) < t.w / 2 - 0.12)) { S.up = m > 23.6 && m < 30.4; if (S.up) { o.l = clamp(o.l, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3); o.s = S.at + g * Math.min(m, 28.6); } } else out4(o, t.x - t.w / 2 - 0.12, t.x + t.w / 2 + 0.12, S.at + (g > 0 ? 24 : -30.7), S.at + (g > 0 ? 30.7 : -24), rr); }
       if (!S.up) {
         const k = Math.round(a / L.step); if (Math.abs(k * L.step) < L.len) for (const x of L.cols(p)) out4(o, x - L.r, x + L.r, S.at + k * L.step - L.r, S.at + k * L.step + L.r, 0.2);
-        for (const b of S.open ? [-43, -8, 27, 62] : [-51, -11, 11, 51]) { const x = wall(p, 0.42) + (S.open && !p.w ? 0.6 : 0); out4(o, x - 0.27, x + 0.27, S.at + b - 1.32, S.at + b + 1.32, 0.2); } for (const b of S.open ? [-40, -5, 30, 65] : [-20.5, 7.2, 38]) { const x = wall(p, 0.38); out4(o, x - 0.28, x + 0.28, S.at + b - 0.28, S.at + b + 0.28, 0.18); }
+        L.standing(p, (b, x, ha, hl) => { if (Math.abs(b - a) < 3) out4(o, x - hl, x + hl, S.at + b - ha, S.at + b + ha, 0.19); });
       }
       const ea = p.w < 0 ? r : 0.12, eb = p.w > 0 ? r : 0.12; if (!lane) o.l = clamp(o.l, p.a + ea, p.b - eb); const ds = o.s - s0, dl = o.l - l0; q[0] += o.tx * ds + o.ty * dl; q[1] += o.ty * ds - o.tx * dl; return Math.abs(ds) + Math.abs(dl) > 1e-4;
     },
@@ -78,11 +79,12 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       for (const c of cars) { const k = Math.cos(c.h), s = Math.sin(c.h), w = (x, y) => [(x - c.x) * k + (y - c.y) * s, -(x - c.x) * s + (y - c.y) * k], [p, q] = w(ax, ay), [u, v] = w(bx, by); f = Math.min(f, cut(p, q, u, v, -c.l / 2, c.l / 2, -c.w / 2, c.w / 2)); } return f;
     },
   };
-  // what the camera has to keep clear of on a platform: columns, the name plates on every second one, hanging signs and clocks (src/live/station.js)
+  // what the camera has to keep clear of on a platform: columns, posts and screens, hanging signs and clocks (layout() in src/live/station.js)
   const seen = { of: null, a: 0, l: 0, o: { posts: [], boxes: [], hang: [] } }; platWorld.things = (x, y) => {
     frame(S.path, x, y, S.s, F); const a = F.s - S.at, o = seen.o, L = S.lay, p = S.strip; if (seen.of === S && seen.p === p && Math.abs(seen.a - a) < 1) return o; seen.of = S; seen.p = p; seen.a = a; o.posts.length = o.boxes.length = o.hang.length = 0; if (!p) return o;
-    for (let k = Math.ceil((a - 8) / L.step); k * L.step < a + 8; k++) if (Math.abs(k * L.step) < L.len) for (const q of L.cols(p)) { const w = place(S.path, S.at + k * L.step, q); o.posts.push(w.x, w.y, L.r, w.z + 4.4); if (k & 1 && !S.open) o.boxes.push({ x: w.x, y: w.y, h: w.h, l: 1, w: L.r * 2 + 0.06, top: w.z + 2.72, plate: true }); }
-    const m = midOf(p); for (const [list, wide, lo, hi] of S.open ? [[[-35, 0, 35], 4, 3.4, 4], [[-9, 9, 46], 1.8, 3.36, 3.9]] : [[[-62, -33, 0, 33, 62], Math.min(4, p.b - p.a - 1.2), 3.5, 4.15], [[-45, -15, 15, 45], 1.8, 3.4, 3.93]]) for (const q of list) if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } return o;
+    for (let k = Math.ceil((a - 8) / L.step); k * L.step < a + 8; k++) if (Math.abs(k * L.step) < L.len) for (const q of L.cols(p)) { const w = place(S.path, S.at + k * L.step, q); o.posts.push(w.x, w.y, L.r, w.z + 4.4); }
+    L.standing(p, (q, x, ha, hl, top) => { if (top < 2 || Math.abs(q - a) > 9) return; const w = place(S.path, S.at + q, x); if (hl < 0.2) o.posts.push(w.x, w.y, hl, w.z + S.floor + top); else o.boxes.push({ x: w.x, y: w.y, h: w.h, l: ha * 2, w: hl * 2, top: w.z + S.floor + top }); });
+    const m = midOf(p); L.overhead(p, (q, wide, lo, hi) => { if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } }); return o;
   };
   function setPlat(path, i, dir, s, l) {
     path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };
@@ -99,10 +101,10 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   // ---------------------------------------------------------------- inside a car
   const rooms = new Map();
   function room(cls, cab) {
-    const key = cls + cab; let r = rooms.get(key); if (r) return r; const c = carClass(cls), L = lookOf(cls), y = carLayout(c, L, cab), hi = y.hw - 0.085, last = y.doorX[y.doorX.length - 1] + y.dw / 2, xc = cab ? Math.max(last + 0.22, y.xf - 1.45) : y.xf - 0.02, xb = y.xr + 0.02, rows = y.gaps.map(([p, q]) => [p + 0.10, q - 0.10]), seats = [], block = [];
-    rows.unshift([xb + 0.06, y.doorX[0] - y.dw / 2 - 0.10]); if (!cab && xc - last > 0.8) rows.push([last + 0.10, xc - 0.06]);
-    for (const s of [1, -1]) rows.forEach(([p, q], k) => { if (q - p < 0.85) return; block.push([s, p, q, 0.5]); if (L.ell && q - p > 2.4) { const t = (s > 0) === (k % 2 === 0); block.push([s, t ? q - 1.1 : p, t ? q : p + 1.1, 0.95]); return; } const n = Math.floor((q - p) / 0.46); for (let i = 0; i < n; i++) if ((i * 7 + k * 3 + (s > 0 ? 1 : 0)) % 2) seats.push({ u: p + (i + 0.5) * ((q - p) / n), v: s * (hi - 0.24), z: y.fl, h: s > 0 ? -Math.PI / 2 : Math.PI / 2 }); });
-    const poles = [...y.doorX, ...y.gaps.map(([p, q]) => (p + q) / 2)].map((x) => [x, 0]); rooms.set(key, (r = { hw: y.hw, hi, fl: y.fl, zc: y.fl + 2.1, x0: xb + 0.3, x1: xc - 0.3, doorX: y.doorX, dw: y.dw, block, seats, poles, cab })); return r;
+    const key = cls + cab; let r = rooms.get(key); if (r) return r; const c = carClass(cls), L = lookOf(cls), y = carLayout(c, L, cab), hi = y.hw - 0.085, last = y.doorX[y.doorX.length - 1] + y.dw / 2, xc = cab ? Math.max(last + 0.22, y.xf - 1.45) : y.xf - 0.02, xb = y.xr + 0.02, seats = [], block = [];
+    const plan = seatPlan(L, y, cab); for (const e of plan.benches) block.push([e.s, e.p, e.q, 0.5]); for (const e of plan.pairs) block.push([e.s, Math.min(e.x, e.x + e.t * 0.5), Math.max(e.x, e.x + e.t * 0.5), 0.95]);
+    for (const q of plan.seats) if (!q.rider) seats.push({ u: q.x, v: q.y, z: y.fl, h: q.a });
+    const poles = plan.poles.map((x) => [x, 0]); rooms.set(key, (r = { hw: y.hw, hi, fl: y.fl, zc: y.fl + 2.1, x0: xb + 0.3, x1: xc - 0.3, doorX: y.doorX, dw: y.dw, block, seats, poles, cab })); return r;
   }
   /** Where a car stands: its middle, the way its own front points, and its room. */
   const flips = (tr) => { const f = app.fleetOf(tr); return consist(f.cls, f.cars); }, pose = (tr, i) => { const d = tr._d, c = d.cars[i], k = flips(tr)[i]; return { x: c.x, y: c.y, z: c.z, h: c.heading + (k.flip ? Math.PI : 0), p: c.pitch * (k.flip ? -1 : 1), flip: k.flip, room: room(d.cls, k.cab) }; };

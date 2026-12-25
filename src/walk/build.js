@@ -5,6 +5,7 @@ import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
 import { character, stateMap } from './ground/state.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
+import { raised, overhead } from '../city/spans.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
 const BAND = 14, FILLET = 4.2, WATERBED = -2.6, POND = -0.28;
@@ -75,6 +76,11 @@ export function paveFronts(F, homes, x0, y0, solid = () => false) {
   return done;
 }
 
+/** The survey joins the roadways of the great bridges to the streets, so strips of asphalt lay on the river. In the blocks with water only the streets of the map stay under those decks. */
+function under(t, road, wet, streets) {
+  const M = TN * TN, w = new Uint8Array(CH * CH), at = (i) => Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN)), low = new Float32Array(M).fill(BAND); for (let i = 0; i < M; i++) if (wet[i] > 0) w[at(i)] = 1;
+  strips(streets, (r) => r.w / 2, BAND, { a: low }); for (let i = 0; i < M; i++) if (road[i] < low[i] && w[at(i)] && overhead(t.x0 + (i % TN) * H, t.y0 + Math.floor(i / TN) * H, BAND + 3) > 5) road[i] = low[i];
+}
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
 /** A small bridge in a park, as over the Lake: one walks across at ground level. The great bridges are high up and not meant. */
 const footbridge = (p) => { if (p.s !== 'b' || p.k === 'bike' || (p.l || 1) > 1) return false; let n = 0; const q = p.pts; for (let i = 0; i + 1 < q.length; i += 2) { if (q[i] < 1 || q[i + 1] < 1 || q[i] > SIZE - 1 || q[i + 1] > SIZE - 1) return false; if (i) n += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); } return n < 90; };
@@ -90,18 +96,19 @@ export function mendRamps(sv) {
   return sv;
 }
 export function tileField(t, sv = null) {
-  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5)); // motorway viaducts stay out of the way of the streets below
+  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0)); // motorway viaducts and the great bridges stay out of the way of the streets below
   const o = sv && outline(mendRamps(sv)), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
     let n = 0, k = 0; const p = r.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], m = Math.max(1, Math.round(Math.hypot(dx, dy) / 8)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; if (x < 0 || y < 0 || x > SIZE || y > SIZE) continue; n++; if (S0(x, y) < 1.5) k++; } } return n ? k / n : 1; };
   const bare = real ? streets.filter((r) => { const c = covered(r); return c < 0.35 && !(r.s === 'b' && c > 0.08); }) : streets;
   const a = new Float32Array(M).fill(BAND), b = new Float32Array(M).fill(BAND), dir = new Float32Array(M); strips(bare, (r) => r.w / 2, BAND, { a, b, dir });
   const road = a; for (let i = 0; i < M; i++) { const u = Math.max(FILLET - a[i], 0), v = Math.max(FILLET - b[i], 0); if (b[i] < BAND) road[i] = Math.min(a[i], Math.max(FILLET, Math.min(a[i], b[i])) - Math.hypot(u, v)); }
   if (real) for (let i = 0; i < M; i++) { if (road[i] < 2.5) old[Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN))] = 1; road[i] = bare.length ? Math.min(road[i], real[i]) : real[i]; }
-  const path = new Float32Array(M).fill(3); strips(t.paths.filter((p) => p.k !== 'crosswalk' && p.s !== 't' && !(p.l < 0)), (p) => (p.k === 'bike' ? 1.6 : p.k === 'steps' ? 1.4 : 1.5), 3, { a: path });
+  const path = new Float32Array(M).fill(3); strips(t.paths.filter((p) => p.k !== 'crosswalk' && p.s !== 't' && !(p.l < 0) && !(p.s === 'b' && p.l > 1)), (p) => (p.k === 'bike' ? 1.6 : p.k === 'steps' ? 1.4 : 1.5), 3, { a: path });
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
   const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), wood = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
   cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
+  if (real && hasWater) under(t, road, wet, streets);
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
   return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
