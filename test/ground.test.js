@@ -53,6 +53,13 @@ test('the joined mesh: bare ground whole, every corner known, far, middle and ne
     let last = 999; for (let k = 0; k < start; k += 3) { const v = M.tag[M.idx[k] * 4]; assert.ok(v <= last); last = v; } const o = layOver(W, X, Y); if (o) for (const v of o.idx) assert.ok(v < o.pos.length / 3); }
   assert.ok(tris < 15000, `${tris} triangles in three blocks`);
 });
+test('each storm inlet has its grate in the gutter, and its iron mouth looks at the road', () => {
+  const at = sampler(SQUARE.F.road), G = CELLS.grate, grates = all(SQUARE).filter((q) => q[7] === K.iron + 1 && q[15] === G[1] / 512 && q[16] === G[2] / 512 && q[17] === G[3] / 512), mouths = all(SQUARE, 'free', FREE).filter((q) => q[12] === K.mouth), heads = all(SQUARE).filter((q) => q[7] === K.mouth); let n = 0;
+  for (const b of SQUARE.bins.values()) { assert.equal(b.drains.length, 0, 'no second model of it'); for (let i = 0; i < (b.inlets?.length || 0); i += 4) { n++; assert.ok(grates.some((q) => Math.hypot(q[0] - b.inlets[i], q[1] - b.inlets[i + 1]) < 1.2), `inlet ${b.inlets.slice(i, i + 2)}`); } }
+  assert.ok(n > 30 && mouths.length > n * 0.4 && mouths.length === heads.length, `${n} inlets, ${grates.length} grates, ${mouths.length} mouths`);
+  for (const q of mouths) { const mx = (q[0] + q[4]) / 2, my = (q[1] + q[5]) / 2, dx = q[4] - q[0], dy = q[5] - q[1], l = Math.hypot(dx, dy); assert.ok(at(mx + (dy / l) * 0.8, my - (dx / l) * 0.8) < -0.3 && at(mx - (dy / l) * 0.8, my + (dx / l) * 0.8) > 0.3, `mouth at ${mx}, ${my}`); assert.ok(q[14] > 0.1 && q[15] === 0); }
+  const M = layOut({ pos: new Float32Array(0), nor: new Int8Array(0), kind: new Uint8Array(0), loc: new Float32Array(0), idx: new Uint16Array(0) }, { free: mouths[0] }, 0, 0, () => 0), a = [M.nor[0], M.nor[1], M.nor[2]], q = mouths[0], l = Math.hypot(q[4] - q[0], q[5] - q[1]); assert.ok(Math.abs(Math.hypot(...a) - 127) < 3 && a[0] * (q[5] - q[1]) / l - a[1] * (q[4] - q[0]) / l > 100, `normal ${a}`);
+});
 test('the picture of the state: water stands along the kerb, not in the middle; the walk is of a known kind', () => {
   const N = GN + 1, { side } = chunkTexture(SQUARE.F, 3, 3), F = SQUARE.F, at = sampler(F.road); assert.equal(side.length, N * N * 12); let g = 0, gn = 0, m = 0, mn = 0; for (let q = 0; q < N * N; q++) { const x = 3 * CS + ((q % N) * CS) / GN, y = 3 * CS + (Math.floor(q / N) * CS) / GN, d = at(x, y), low = side[N * N * 8 + q * 4]; if (d < -0.1 && d > -0.8) { g += low; gn++; } else if (d < -4) { m += low; mn++; } if (d > 1) assert.ok(Math.round(side[N * N * 4 + q * 4 + 2] / 32) <= WALK.hex); }
   assert.ok(gn > 50 && mn > 200 && g / gn > m / mn + 12, `${g / gn} at the kerb, ${m / mn} in the middle`);
