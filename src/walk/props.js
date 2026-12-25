@@ -27,6 +27,16 @@ export const LISTS = {
 };
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
+/** The round obstacles of what was taken. An obstacle that is out of the way lies at x = 1e7 (as in play/wheels.js); one that its own list has given up has no radius either and never comes back. A pushed row makes people/ground.js sort the block again. */
+export function makeWay(streets, T, room = 0.35) {
+  const moved = new Map(); // handle -> [[block, number, x]]
+  const clear = (c, only = null) => { for (const [t, L] of moved) { if (only && t !== only) continue; for (let i = 0; i < c.posts.length; i += 3) if (c.posts[i] < 1e6 && Math.hypot(c.posts[i] - t.x, c.posts[i + 1] - t.y) < room) { L.push([c, i, c.posts[i]]); c.posts[i] = 1e7; } } };
+  const take = (x, y, kind = null, r = 0.6) => {
+    const t = T.take(x, y, kind, r); if (!t) return null; moved.set(t, []); for (const c of streets.chunks.values()) if (c.posts) clear(c, t);
+    const back = t.giveBack; t.giveBack = () => { if (!back()) return false; const L = moved.get(t), seen = new Set(); moved.delete(t); for (const [c, i, x0] of L) if (c.posts[i + 2] > 0 && c.posts[i] > 1e6) { c.posts[i] = x0; seen.add(c); } for (const c of seen) c.posts.push(1e7, 0, 0); return true; }; return t;
+  };
+  return { clear, take, giveBack: () => T.giveBack() };
+}
 
 export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
@@ -65,7 +75,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     if (W2.length) { herds.walkbox.add(k, W2.map((w) => [w.x, w.y, Z + 2.55, w.th, 1])); herds.post.add(`${k}w`, W2.map((w) => [w.x - Math.cos(w.th) * 0.12, w.y - Math.sin(w.th) * 0.12, Z - 0.75, 0, 1])); c.walkSigns = W2; }
     { const B = c.body.geometry, A = B.attributes, R = rockPosts(A.position.array, A.kind.array, B.index.array); for (let i = 0; i < R.length; i += 3) c.posts.push(R[i] + c.ox, R[i + 1] + c.oy, R[i + 2]); }
     for (let i = 0; i < P.benches.length; i += 4) if (P.benches[i + 3] === 2) for (const o of [-0.8, 0.8]) c.tops[c.posts.length / 3] = 1.05, c.posts.push(P.benches[i] - Math.sin(P.benches[i + 2]) * o, P.benches[i + 1] + Math.cos(P.benches[i + 2]) * o, 0.42); // the ends of the long park benches
-    jobs.set(k, dressUp(k, c));
+    jobs.set(k, dressUp(k, c)); clear(c);
     // light on the ground
     const L = rows(P.lamps, 4, (a, i) => (a[i + 3] === 2 ? [a[i], a[i + 1], 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0] : old ? [a[i] + Math.cos(a[i + 2]) * 1.25, a[i + 1] + Math.sin(a[i + 2]) * 1.25, 17, 4.4, 3.4, 2.05, 0, 0, 0, 5.33, 0, 0] : [a[i] + Math.cos(a[i + 2]) * 2.2, a[i + 1] + Math.sin(a[i + 2]) * 2.2, 20, LAMP[0], LAMP[1], LAMP[2], 0, 0, 0, 8.9, -Math.sin(a[i + 2]), Math.cos(a[i + 2])])); for (let i = 0; i < P.kiosks.length; i += 4) L.push(...lightBox(P.kiosks[i], P.kiosks[i + 1], P.kiosks[i + 2] + Math.PI / 2)); for (let i = 0; i < P.shelters.length; i += 4) L.push(...lightBox(P.shelters[i] + Math.sin(P.shelters[i + 2]) * 2.07, P.shelters[i + 1] - Math.cos(P.shelters[i + 2]) * 2.07, P.shelters[i + 2] + Math.PI / 2, { half: 0.52, z0: 0.44, z1: 2.45, off: 0.08, k: 0.8 }));
     const F = c.fronts, G = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 7)); for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, tone = Math.abs(Math.sin(ax * 3.1 + q * 7.7)); G.push([ax + (bx - ax) * f + nx * 0.3, ay + (by - ay) * f + ny * 0.3, 9, 2.6 + tone, 2.2 + tone * 0.6, 1.4 + (1 - tone) * 1.2, nx, ny]); } }
@@ -83,7 +93,8 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23', weekday: 'short' }), DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], when = (ms) => { let hour = 12, day2 = 1; for (const q of NY.formatToParts(ms)) if (q.type === 'hour') hour = +q.value; else if (q.type === 'weekday') day2 = DAYS.indexOf(q.value); return { hour, day: day2 }; };
   let clock = when(Date.now()), clockT = 0, fixed = null; const BITE = low ? 0.7 : 1.1; // milliseconds a frame may give to the rules
   /** Rows into a list and their round obstacles into the block; what the same list put there before goes first. */
-  function put(c, list, k, rows, P = []) { const q = c.mine || (c.mine = {}), was = q[list]; if (was) for (let i = was[0]; i < was[1]; i++) c.posts[i * 3] = 1e7; const from = c.posts.length / 3; for (const [x, y, r, top] of P) { c.tops[c.posts.length / 3] = top; c.posts.push(x, y, r); } q[list] = [from, c.posts.length / 3]; herds[list].add(k, rows); }
+  function put(c, list, k, rows, P = []) { const q = c.mine || (c.mine = {}), was = q[list]; if (was) for (let i = was[0]; i < was[1]; i++) { c.posts[i * 3] = 1e7; c.posts[i * 3 + 2] = 0; } const from = c.posts.length / 3; for (const [x, y, r, top] of P) { c.tops[c.posts.length / 3] = top; c.posts.push(x, y, r); } q[list] = [from, c.posts.length / 3]; herds[list].add(k, rows); clear(c); }
+  const lifted = makeWay(streets, T), { clear } = lifted;
   const open = (r) => { const [a, b] = r[9].open || [8, 20], h = clock.hour; return a < b ? h >= a && h < b : h >= a || h < b; };
   /** What the rules add to a block: what always stands there, what stands there in the day, what was put out for the lorry. */
   const jobs = new Map(); // block -> the work that is left there, done in small bites: a block costs more than one frame has
@@ -124,7 +135,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     walkers.forEach((w, i) => { const [v, left] = ped(w.g, phase(w.n.x, w.n.y, T2)), n = Math.ceil(left), q = v === 1 ? `1${n}${s & 1}` : `${v}`; if (q === w.s) return; w.s = q; for (let p = 0; p < 3; p++) lamp.at(lights.length + i * 3 + p, face(w, p, v, n, v === 1 && s & 1)); });
   }
   return {
-    group, herds, things: T, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
+    group, herds, things: T, /** Takes one thing off the street and out of the way; its use is explained at the top of things/index.js. */ take: lifted.take, giveBack: lifted.giveBack, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
     /** For looking at another hour than the real one: at(hour, day of the week); at() goes back. */
     at(hour, day2 = 1) { fixed = hour === undefined ? null : { hour, day: day2 }; clockT = 0; },
     update(ctx) {

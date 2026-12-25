@@ -109,7 +109,7 @@ export function createField({ low }) {
   function street(s, o, list) {
     const pool = o.pool, M = pool.mats.image.data, reach = s.half + 4; for (const b of pool.blocks) {
       if (!(b.cast & 3) || Math.abs(b.x - s.x) > reach + b.r || Math.abs(b.y - s.y) > reach + b.r) continue; for (const i of b.ids) {
-        const k = pool.kind[i], j = i * 16, x = M[j + 12], y = M[j + 13], z = M[j + 14]; if (!k || !(k.cast & 3) || z > OVER || z < -1 || Math.abs(x - s.x) > reach || Math.abs(y - s.y) > reach) continue; const E = boxesOf(k, o, list), B = (s.thin && E.one) || E, q = Math.hypot(M[j], M[j + 1]), lift = z > 0.3 ? z - 0.15 : 0; if (q > 1e-4) for (const e of B) put(s, x, y, M[j] / q, M[j + 1] / q, e, q, M[j + 10], z - lift, lift);
+        const k = pool.kind[i], j = i * 16, x = M[j + 12], y = M[j + 13], z = M[j + 14]; if (!k || pool.gone[i] || !(k.cast & 3) || z > OVER || z < -1 || Math.abs(x - s.x) > reach || Math.abs(y - s.y) > reach) continue; const E = boxesOf(k, o, list), B = (s.thin && E.one) || E, q = Math.hypot(M[j], M[j + 1]), lift = z > 0.3 ? z - 0.15 : 0; if (q > 1e-4) for (const e of B) put(s, x, y, M[j] / q, M[j + 1] / q, e, q, M[j + 10], z - lift, lift);
       }
     }
   }

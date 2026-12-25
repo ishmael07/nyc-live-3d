@@ -11,8 +11,8 @@ const table = (n, type, format, T) => { const s = max(4, ceil(sqrt(n) / 4) * 4),
 export class Pool {
   constructor(n = 2048) { this.max = 0; this.top = 0; this.free = []; this.blocks = new Set(); this.v = 0; this.grow(n); }
   grow(n) {
-    const old = this.max ? this : null, was = old && { at: this.at, kind: this.kind, M: this.mats, X: this.more }; this.max = n; this.at = new Float32Array(n * 4); this.kind = new Array(n).fill(null); this.hid = new Uint8Array(n); this.mats = table(n * 4, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.more = table(n * 2, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.v++;
-    if (was) { this.at.set(was.at); was.kind.forEach((k, i) => { this.kind[i] = k; }); this.mats.image.data.set(was.M.image.data); this.more.image.data.set(was.X.image.data); was.M.dispose(); was.X.dispose(); } // four texels in a row stay together at any width that four divides
+    const old = this.max ? this : null, was = old && { at: this.at, kind: this.kind, gone: this.gone, M: this.mats, X: this.more }; this.max = n; this.at = new Float32Array(n * 4); this.kind = new Array(n).fill(null); this.hid = new Uint8Array(n) /* behind a house just now: for the eye only, written anew all the time */; this.gone = new Uint8Array(n) /* taken from the street (things/index.js, take): for every camera, until it is given back */; this.mats = table(n * 4, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.more = table(n * 2, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.v++;
+    if (was) { this.at.set(was.at); this.gone.set(was.gone); was.kind.forEach((k, i) => { this.kind[i] = k; }); this.mats.image.data.set(was.M.image.data); this.more.image.data.set(was.X.image.data); was.M.dispose(); was.X.dispose(); } // four texels in a row stay together at any width that four divides
   }
   slot() { if (this.free.length) return this.free.pop(); if (this.top >= this.max) this.grow(this.max * 2); return this.top++; }
   /** One copy: place, heading, size (sz: upwards), lean in radians toward `way`, colour, its own number, wear, dust, light. */
@@ -21,7 +21,7 @@ export class Pool {
     // turn about the upright, then tip about the level line across `way`
     const v = (px, py, pz, j) => { const u = px * a + py * o, w = -px * o + py * a, u2 = u * C + pz * S, z2 = -u * S + pz * C; M[q + j] = u2 * a - w * o; M[q + j + 1] = u2 * o + w * a; M[q + j + 2] = z2; M[q + j + 3] = 0; };
     v(c * k, s * k, 0, 0); v(-s * k, c * k, 0, 4); v(0, 0, sz, 8); M[q + 12] = x; M[q + 13] = y; M[q + 14] = z; M[q + 15] = 1; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 3] = seed; X[e + 4] = wear; X[e + 5] = dust; X[e + 6] = glow; X[e + 7] = flag;
-    const m = kind?.mid || 0; this.at[i * 4] = x + M[q + 8] * m; this.at[i * 4 + 1] = y + M[q + 9] * m; this.at[i * 4 + 2] = z + M[q + 10] * m; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = 0; this.mats.needsUpdate = true; this.more.needsUpdate = true; this.v++; return i;
+    const m = kind?.mid || 0; this.at[i * 4] = x + M[q + 8] * m; this.at[i * 4 + 1] = y + M[q + 9] * m; this.at[i * 4 + 2] = z + M[q + 10] * m; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = this.gone[i] = 0; this.mats.needsUpdate = true; this.more.needsUpdate = true; this.v++; return i;
   }
   /** Only what may change in every frame: colour and light. */
   tone(i, r, g, b, glow) { const X = this.more.image.data, e = i * 8; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 6] = glow; this.more.needsUpdate = true; }
@@ -54,7 +54,7 @@ export function look(pool, list, e, eye, { scale = 1, from = 0, bits = 0, fade =
   for (const b of pool.blocks) {
     if (bits && !(b.cast & bits)) continue; const bd = hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) - b.r; if (bd > b.far * scale * (1 + BAND)) continue; const all = b.r > 2 && !out(b.x, b.y, b.z, -b.r); if (!all && out(b.x, b.y, b.z, b.r + sure)) continue;
     for (const i of b.ids) {
-      const k = pool.kind[i]; if (!k || (bits && !(k.cast & bits)) || (!bits && pool.hid[i])) continue; const q = i * 4, x = A[q], y = A[q + 1], z = A[q + 2]; if (!all && out(x, y, z, A[q + 3] + sure)) continue; const d = hypot(x - eye.x, y - eye.y, z - eye.z), F = k.far;
+      const k = pool.kind[i]; if (!k || pool.gone[i] || (bits && !(k.cast & bits)) || (!bits && pool.hid[i])) continue; const q = i * 4, x = A[q], y = A[q + 1], z = A[q + 2]; if (!all && out(x, y, z, A[q + 3] + sure)) continue; const d = hypot(x - eye.x, y - eye.y, z - eye.z), F = k.far;
       levelsAt(d / scale, F, max(from, k.from), LV); if (!LV.length) continue; copies++;
       for (let j = 0; j < LV.length; j += 3) { const part = k.lv[LV[j]]; if (!part) continue; const t = fade ? LV[j + 1] : 1, m = t >= 1 && !LV[j + 2] ? 0 : min(62, max(0, Math.floor(t * 63))); if (!fade && LV.length > 3 && (LV[4] > 0.5 ? j === 0 : j > 0)) continue; const u = min(BUCKETS - 1, d / 3 | 0); code[n] = (i + (m || (fade && LV.length > 3) ? (m + 1) * 2 ** FADE : 0) + (LV[j + 2] && fade ? 2 ** 30 : 0)) >>> 0; piece[n] = part; place[n] = u; head[u + 1]++; most = max(most, u); tris += part.tris; n++; }
     }
