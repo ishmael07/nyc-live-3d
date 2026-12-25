@@ -155,12 +155,17 @@ def window(L):
     """Some clips begin and end with empty hands. From where to where can the part with the thing in the hand go round in a circle? (shares of the clip)"""
     q = L[::2, [2, 3, 4, 5, 6, 7, 8, 9, 10]]; far = lambda a, b: (1 - np.abs((a * b).sum(-1)).clip(0, 1)).sum(-1); d = far(q, q[:1]); ok = d > np.median(d) * .7; n = len(q); I = [i for i in range(3, int(n * .42)) if ok[i - 2:i + 3].all()]; E = [i for i in range(int(n * .6), n - 3) if ok[i - 2:i + 3].all()]
     f = lambda i, j: far(q[i], q[j]) + 2 * far(q[i + 2], q[j + 2]) + 2 * far(q[i - 2], q[j - 2]); i, j = min(((i, j) for i in I for j in E), key=lambda p: f(*p) + .02 * (1 - (p[1] - p[0]) / n)); return [round(i / (n - 1), 4), round(j / (n - 1), 4)]
+def once(Q, J):
+    """Two rounds of steps in one recording make one: the first goes over into the second, whose end is where the first began."""
+    n = (len(Q) - 1) // 2; go = (J[-1, 0] - J[0, 0]) * [1, 1, 0]; way = np.arange(len(Q))[:, None, None] / (len(Q) - 1) * go; J = J - way; t = np.arange(n + 1) / n; t = (t * t * (3 - 2 * t))[:, None, None]; a, b = Q[:n + 1], Q[n:2 * n + 1]
+    q = a * (1 - t) + b * np.where((a * b).sum(-1, keepdims=True) < 0, -1, 1) * t; return q / np.linalg.norm(q, axis=-1, keepdims=True), J[:n + 1] * (1 - t) + J[n:2 * n + 1] * t + way[:n + 1]
 def convert(path, name, k, rate, cache=None):
     keep = cache and f'{cache}/{os.path.basename(path)[:-8]}.npz'
     if keep and os.path.exists(keep): z = np.load(keep); Q, J = z['Q'].astype(float), z['J'].astype(float)
     else:
         Q, J = load(path, k)
         if keep: np.savez(keep, Q=Q.astype('f4'), J=J.astype('f4'))
+    if f'{k} {name}' in TWICE: Q, J = once(Q, J)
     n = len(Q); O = np.array(BONES[k]['O']).reshape(-1, 3); L = mul(inv(Q[:, [max(0, p) for p in PARENT]]), Q); L[:, 0] = Q[:, 0]; go = J[-1, 0, :2] - J[0, 0, :2]; h = np.unwrap(yaw(Q[:, 0])); gap = np.degrees(np.linalg.norm(log(mul(inv(L[0]), L[-1])), axis=-1)).max()
     loop = gap < 2 and abs(go[1]) < .05 and abs(h[-1] - h[0]) < .1; stride = loop and go[0] > .4; moves = not loop and (np.hypot(*go) > .05 or abs(h[-1] - h[0]) > .1); info = {'n': name, 'b': k, 'T': round((n - 1) / FPS, 4), 'loop': int(loop)}; root = np.zeros((n, 3))
     if stride: # the body goes on evenly, the hips move against it; the left foot comes down at 0
@@ -188,6 +193,7 @@ SOON = 'idle_breathe_02 idle_neutral_01 idle_neutral_02 idle_neutral_03 idle_neu
 LATER = r'(cell_phone|cheer|claphands|crouch|dancing|documentfile|documents|drink|gestic|headphones|hold_bag|idle|invite_sit|knock_door|moderate|newspaper|sit_|take_picture|trolley|try_door|umbrella|waiting_walk|wave|work|listen_door)'
 SKIP = r'(crouch|documents|documentfile|headphones|invite|knock|try_door|listen_door|dancing_(aggressive|affective)|cheer_02|newspaper_arm|idle_nervous|idle_angry_02|idle_breathe_01|_table_(left|right)|chair_(left|right)|sit_table_(?!gestic_thought|idle_neutral|idle_waiting)|gestic_(laugh_extreme|listen_(excited|nervous|sad)|listen_deny_0[3-6]|talk_(excited_02|nervous|sad|femalestressed))|_walk$(?<!waiting_walk))'
 TWINS = {'walk_neutral', 'm run_neutral_02'} # the same movement under two names
+TWICE = {'m walk_bruised'} # two rounds of steps in one recording
 FAST, QUICK = r'(clap|laugh|angry|excited|shrug|wave|shake|cough|knock|sit_down|stand_up|stress)', r'(cheer|dancing)' # they need more keys
 HOLD = r'(cell_phone|take_picture|headphones_idle)'
 
