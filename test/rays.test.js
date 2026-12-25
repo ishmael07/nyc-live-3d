@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAP, PICTURES, createRoom, room, sharpness } from '../src/ultra.js';
-import { OUT2 } from '../src/walk/shade.js';
+import { readFileSync } from 'node:fs';
+import { HEAD, OUT2 } from '../src/walk/shade.js';
 import * as Y from '../src/walk/gfx/rays.js';
 import { JOIN } from '../src/walk/gfx/passes.js';
 
@@ -38,4 +39,8 @@ test('the panorama stands in the street it was taken in: which way its walls lie
   for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 2 * Math.PI, c = Math.cos(a - dir); const d = c > 0 ? 6 / c : 12 / -c; if (d < 200) { off[i] = d; up[i] = (c > 0 ? 17.4 : 27.4) / d; } else { off[i] = 1e9; up[i] = 0; } }
   streetBox(up, off, 2.6, S, H); const [x, y, a, b] = S.v, s = Math.abs(Math.atan2(y, x) - dir) < 0.1; assert.ok(s || Math.abs(Math.atan2(-y, -x) - dir) < 0.1, `${S.v}`); const near = s ? a : b, far = s ? b : a; assert.ok(Math.abs(near - 6) < 0.5 && Math.abs(far - 12) < 0.8, `${near} ${far}`); assert.ok(Math.abs(H.v[s ? 0 : 1] - 20) < 1 && Math.abs(H.v[s ? 1 : 0] - 30) < 1.5, `${H.v}`);
   up.fill(0); off.fill(1e9); streetBox(up, off, 2.6, S, H); assert.equal(S.v[2], 0, 'no street in a field');
+});
+
+test('the houses give main a name of their own: the macro of the third output is out of their way first', () => {
+  const s = readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'); assert.match(HEAD, /^\s*#ifdef PLY[^\n]*\n#undef main\n#endif/); assert.match(s, /#define main surface/); assert.ok(s.indexOf('OUT2 +') < s.indexOf('SUN + PLIES'), 'HEAD comes between OUT2 and their define');
 });
