@@ -133,12 +133,12 @@ def planter0(t):
     green(t, .47, .36, .30, ('#2f4a24', '#3d5a2a', '#24381c', '#4c6a34'), 3, False, '#17200f')
 def green(t, z, R, H, cols, seed, needle, dark):
     """A bush: a dark lumpy body and leaves standing out of it."""
-    r = np.random.default_rng(seed); m, k = t.q(6, 4, 3), t.q(14, 9, 6); th = np.linspace(pi, .0, m + 1); a = np.linspace(0, tau, k + 1); rad = 1 + r.uniform(-.10, .10, (m + 1, k + 1)); rad[:, -1] = rad[:, 0]; G = np.stack([rad * R * np.sin(th)[:, None] * np.cos(a), rad * R * np.sin(th)[:, None] * np.sin(a), z + H * .95 + rad * H * np.cos(th)[:, None] * -1 * -1], -1)
+    r = np.random.default_rng(seed); m, k = t.q(8, 7, 3), t.q(18, 14, 6); th = np.linspace(pi, .0, m + 1); a = np.linspace(0, tau, k + 1); rad = 1 + r.uniform(-.10, .10, (m + 1, k + 1)); rad[:, -1] = rad[:, 0]; G = np.stack([rad * R * np.sin(th)[:, None] * np.cos(a), rad * R * np.sin(th)[:, None] * np.sin(a), z + H * .95 + rad * H * np.cos(th)[:, None] * -1 * -1], -1)
     img = lambda W, H2: pics.leafage(W, H2, seed, 1100 if not needle else 2600, .055, cols, needle, dark); t.use('print_', rough=.6, den=150, img=img, dirt=.4); t.sheet('leaf', G[::-1], 1.0, .62, close=True)
     if t.L > 1: return
     t.use('print_', layer='cut', rough=.55, den=230, dirt=.2, img=lambda W, H2: pics.leafage(W, H2, seed + 5, 150, .085 if not needle else .12, cols, needle, None, .16))
-    for i in range(t.q(26, 11)):
-        b, e = i * 2.4, math.asin(-.55 + 1.5 * (i + .5) / t.q(26, 11)) if -.55 + 1.5 * (i + .5) / t.q(26, 11) < 1 else 1.4; d = np.array([math.cos(b) * math.cos(e), math.sin(b) * math.cos(e), math.sin(e)]); p = np.array([0, 0, z + H * .95]) + d * [R * .93, R * .93, H * .93]
+    for i in range(t.q(34, 26)):
+        b, e = i * 2.4, math.asin(-.55 + 1.5 * (i + .5) / t.q(34, 26)) if -.55 + 1.5 * (i + .5) / t.q(34, 26) < 1 else 1.4; d = np.array([math.cos(b) * math.cos(e), math.sin(b) * math.cos(e), math.sin(e)]); p = np.array([0, 0, z + H * .95]) + d * [R * .93, R * .93, H * .93]
         with t.at(*p, math.degrees(b) + r.uniform(-25, 25), 90 - math.degrees(e) * .0 - 90 + r.uniform(-25, 25) - math.degrees(e), r.uniform(0, 360)): t.card('tuft', .24, .24, False, 0, 0, -.12)
 @thing(den=170, far=(8, 32, 150), cast=3, uses='green')
 def planter1(t):
