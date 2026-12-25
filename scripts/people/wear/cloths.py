@@ -32,7 +32,7 @@ def nylon(c, color, seed=0, crinkle=1.0, rough=.50):
     """Thin dense shell of down coats: no threads, but fine creases, a soft gleam."""
     col = hexa(color); r = lambda s, k: 1 - np.abs(noise(c, s, k)) * 2; cr = np.clip(r(.012, seed), 0, 1) ** 4 * .6 + np.clip(r(.005, seed + 1), 0, 1) ** 4 * .4; c.color[:] = np.clip(col * (1 + noise(c, .05, seed + 2)[..., None] * .05 + cr[..., None] * .05), 0, 1); c.height += (cr * .00022 + noise(c, .009, seed + 3) * .00012) * crinkle; c.rough[:] = rough + noise(c, .03, seed + 4) * .05 + cr * .04
 def leather(c, color, seed=0, grain=.0024, worn=1.0, rough=.42):
-    col = hexa(color); a, b, i = cells(c, grain, seed, second=True); e = np.clip((b - a) * 2.2, 0, 1); g = smooth(0, .55, e); big = noise(c, .03, seed + 1) * .5 + noise(c, .11, seed + 2) * .5; cr = np.clip(1 - np.abs(noise(c, .018, seed + 3)) * 3, 0, 1) ** 3
+    col = hexa(color); a, b, i = cells(c, grain, seed, second=True); e = np.clip((b - a) * 2.2, 0, 1); g = smooth(0, .55, e); big = noise(c, .03, seed + 1) * .5 + noise(c, .11, seed + 2) * .5; cr = np.clip(1 - np.abs(noise(c, .014, seed + 3) + .5 * noise(c, .005, seed + 4)) * 4, 0, 1) ** 3 * np.clip(noise(c, .05, seed + 5) * 1.6 - .1, 0, 1)      # fine creases, here and there
     c.color[:] = np.clip(col * (.82 + .2 * g + big * .12)[..., None] + (cr * .035 * worn)[..., None], 0, 1); c.height += g * .00016 - cr * .0002; c.rough[:] = np.clip(rough + (1 - g) * .2 + big * .08, .2, 1)
 def knit(c, color, light=None, stitch=.0052, rib=2, seed=0, depth=1.0, fleck=.0):
     """Knitted V stitches in columns; rib: so many columns up, as many down (0: smooth)."""

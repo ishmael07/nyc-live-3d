@@ -114,7 +114,10 @@ def rolls(pitch, first, fat=1.20, wide=1.05, press=110, draw=.96, ends=()):
         a = draw + (wide - draw) * smooth(0, .5, d(v))
         for lo, hi, k in ends: a = np.where((v >= lo) & (v < hi), k, a)
         return a
-    def air(u, v): q = d(v); a = np.where(q > .30, 1.0, -1.0 * .70 / .30); return press * np.where((v < first) | (v < 0), 0, a)
+    def air(u, v):
+        q = d(v); on = (v >= first) & (v >= 0); up = q > .30; n = max(1, (on & ~up).sum()); a = np.where(up, 1.0, -(on & up).sum() / n); k = np.round((v - first) / pitch)
+        for i in np.unique(k[on]): m = on & (k == i); lo = m & ~up; a[lo] = -(m & up).sum() / max(1, lo.sum()) if lo.sum() * 12 > m.sum() else 0; a[m & up] *= lo.sum() * 12 > m.sum()       # as large triangles meet the lines unevenly, each chamber is balanced by itself
+        return press * np.where(on, a, 0)
     return dict(wide=w, long_=lambda u, v: 1 + (fat - 1) * smooth(0, .3, d(v)), air=air)
 ZIPS = {'zip', 'zipc', 'zipc2'}; DOWN = dict(mass=.42, warp=2500, weft=2500, shear=700, bend=1.2e-4)
 def zipped(d, o, top, hem, high, cuff=.02, **k):

@@ -39,19 +39,26 @@ class Things:
     def net(s, name, P, W, U=None, scale=1.0, ring_=False, share=None, both=0):
         """ring_: the last column is the first again (smooth across). share: takes the picture of another net (its flat places must fit). both: thickness, the back is drawn, too."""
         P = np.asarray(P, float); s.L.append(dict(name=name, P=P, U=netuv(P) if U is None else np.asarray(U, float), W=W, scale=scale, share=share, both=both)); return s
+    def sheet(s, name, X, F, U, W, lines=None, scale=1.0, both=0): s.L.append(dict(name=name, P=None, tri=(np.asarray(X, float), np.asarray(F)), U=np.asarray(U, float), lines=lines or {}, W=W, scale=scale, share=None, both=both)); return s       # any net of triangles with its flat places
+    @staticmethod
+    def solid(q):
+        """Places and triangles of an entry."""
+        if 'tri' in q: return q['tri']
+        P = q['P'].reshape(-1, 3); return P, quads(np.arange(len(P)).reshape(q['P'].shape[:2]))
     def chart(s, name, w, h, scale=1.0): s.L.append(dict(name=name, P=None, U=patch2(w, h), scale=scale, share=None)); return s
     def paint(s):
         from sheets import Sheets
         ch = []
         for q in s.L:
             if callable(q) or q['share']: continue
+            if 'tri' in q: ch.append((q['name'], q['U'], q['tri'][1], q['scale'], q['lines'])); continue
             if q['P'] is None: ch.append((q['name'], *q['U'], q['scale'], {})); continue
             n, m = q['P'].shape[:2]; a = np.arange(n * m).reshape(n, m); f = quads(a); U = q['U'].reshape(-1, 2); ch.append((q['name'], U, f, q['scale'], dict(low=U[a[0]], right=U[a[:, -1]], high=U[a[-1, ::-1]], left=U[a[::-1, 0]])))
         s.C, s.dens = layout(ch, s.T); return s.C
     def add(s, f): s.L.append(f); return s
     def shade(s, others, sides=120):
         """How much sky every point sees past itself and others [(P, F)]; goes into the pictures."""
-        g = [q for q in s.L if isinstance(q, dict) and q['P'] is not None and not q['share']]; X = [q['P'].reshape(-1, 3) for q in g]; F = [quads(np.arange(len(x)).reshape(q['P'].shape[:2])) for x, q in zip(X, g)]; N = [normals(x, f, weld(x)) for x, f in zip(X, F)]; k = np.cumsum([0] + [len(x) for x in X]); PP = np.concatenate(X + [p for p, _ in others]); FF = []; o = k[-1]
+        g = [q for q in s.L if isinstance(q, dict) and (q['P'] is not None or 'tri' in q) and not q['share']]; X, F = zip(*[s.solid(q) for q in g]); X, F = list(X), list(F); N = [normals(x, f, weld(x)) for x, f in zip(X, F)]; k = np.cumsum([0] + [len(x) for x in X]); PP = np.concatenate(X + [p for p, _ in others]); FF = []; o = k[-1]
         for i, f in enumerate(F): FF.append(f + k[i])
         for p, f in others: FF.append(f + o); o += len(p)
         a = shadeof(PP, np.concatenate(FF), np.concatenate(X), np.concatenate(N), sides=sides)
@@ -64,8 +71,8 @@ class Things:
         m = Mesh()
         for q in s.L:
             if callable(q): q(m, s.C); continue
-            if q['P'] is None: continue
-            P = q['P'].reshape(-1, 3); a = np.arange(len(P)).reshape(q['P'].shape[:2]); F = quads(a); ar = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1); F = F[ar > 1e-10]; N = normals(P, F, weld(P)); W = np.asarray(q['W']); W = np.tile(W, (len(P), 1)) if W.ndim == 1 else W.reshape(len(P), -1); uv = s.C[q['share'] or q['name']].uv(q['U'].reshape(-1, 2)); m.add(P, N, F, W, uv)
+            if q['P'] is None and 'tri' not in q: continue
+            P, F = s.solid(q); ar = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1); F = F[ar > 1e-10]; N = normals(P, F, weld(P)); W = np.asarray(q['W']); W = np.tile(W, (len(P), 1)) if W.ndim == 1 else W.reshape(len(P), -1); uv = s.C[q['share'] or q['name']].uv(q['U'].reshape(-1, 2)); m.add(P, N, F, W, uv)
             if q['both']: m.add(P - N * q['both'], -N, F[:, ::-1], W, uv)
         return m.done()
     def done(s, mat, cut=0, **o):
@@ -84,9 +91,9 @@ def scalp(L, skip_cards=True):
 def under_hat(L, B, rim, grow=.006, low=4):
     """Triangles of hair and skin that disappear under a hat: inside of it and above its rim."""
     p = L.p; q = L.X - B.c; r = np.linalg.norm(q, axis=1); a = np.degrees(np.arctan2(q[:, 0], -q[:, 1])); e = np.degrees(np.arcsin(np.clip(q[:, 2] / np.maximum(r, 1e-9), -1, 1))); hd = p.BI[np.arange(len(p.P)), p.BW.argmax(1)] == p.at['Head']; op = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'opacity']); v = e > rim(a) + low; return op & (v & hd)[p.F].any(1), ~op & (v & hd & (e > rim(a) + low + 6))[p.F].all(1)
-def beanie(L, color='#2a2c31', light=None, brow=.040, slope=.30, cuff=.062, tall=.030, back=.012, thick=.0045, stitch=.0062, rib=2, slouch=0, gather=1.0, T=1024, seed=0, mat='hat', stripe=None, fat=1.0):
+def beanie(L, color='#2a2c31', light=None, brow=.040, slope=.30, cuff=.062, tall=.030, back=.012, thick=.0045, stitch=.0062, rib=2, slouch=0, gather=1.0, T=1024, seed=0, mat='hat', stripe=None, fat=1.0, pom=None):
     """Knitted cap: brow = its rim over the eyes, slope = how much the rim sinks per metre backwards, cuff = turned-up edge (0: none), tall = how far the crown stands over the skull, slouch = how far it falls back."""
-    X, F, e = scalp(L); c = np.array([0, e[1] + .085, e[2] + .035]); B = Ball(X, F, c).close(14, 12).soft(9, 7); n = 40
+    X, F, e = scalp(L); c = np.array([0, e[1] + .085, e[2] + .035]); B = Ball(X, F, c).close(14, 12); B.R = np.minimum(B.R, .126); B.soft(9, 7); n = 40      # (tied hair hangs out from under it)
     def zrim(y): return e[2] + brow - slope * (y - (e[1] - .02))
     a = np.linspace(-180, 180, n + 1); el = np.zeros(n + 1)
     for _ in range(6): q = B.place(a, el, B.at(a, el)); el = np.degrees(np.arctan2(zrim(q[:, 1]) - c[2], np.hypot(q[:, 0], q[:, 1] - c[1])))
@@ -99,11 +106,14 @@ def beanie(L, color='#2a2c31', light=None, brow=.040, slope=.30, cuff=.062, tall
         rows = [lay(0) - out(lay(0)) * .004 + [0, 0, .006]] + rows; C = np.stack(rows); C[1] = lay(0) - [0, 0, .003]; C[:, -1] = C[:, 0]; u = np.linspace(0, 1, n + 1) * lengths(P[:1], 1)[0, -1]; t.net('cuff', C, W, netuv(C, u), scale=1.15)
         P = P[max(0, int(np.searchsorted(m, cuff * .8)) - 1):]
     else: P = turn_in(P, .003)
-    P[:, -1] = P[:, 0]; u = np.linspace(0, 1, n + 1) * lengths(P[:3], 1)[-1, -1]; t.net('crown', P, W, netuv(P, u)); C = t.paint()
-    for i, q in enumerate(C.values()): knit(q, color, light, stitch, rib, seed + i, 1.0, .12)
+    P[:, -1] = P[:, 0]; u = np.linspace(0, 1, n + 1) * lengths(P[:3], 1)[-1, -1]; t.net('crown', P, W, netuv(P, u)); pom and t.net('pom', ball_net(P[-1, 0] + [0, .002, pom[2] * .72], pom[2], seed=seed), W, scale=.9); C = t.paint()
+    for i, (nm, q) in enumerate(C.items()): pile(q, pom[0], pom[1], .0085, seed, 2.2) if nm == 'pom' else knit(q, color, light, stitch, rib, seed + i, 1.0, .12)
     if stripe: q = C['crown']; [q.color.__setitem__(slice(None), mix(q.color, q.color * hexa(col) / np.maximum(hexa(color), .02), smooth(.0015, 0, np.abs(q.V - z0) - w0 / 2))) for z0, w0, col in stripe]
     t.shade([(X, F)]); [finish_shade(q, .15) for q in C.values()]; cards, skin_ = under_hat(L, B, rim); return t.done(mat, hide=cards | skin_, rim=rim, ball=B, top=P[-1, 0])
 
+def ball_net(mid, r, n=16, m=10, bumps=.07, seed=0):
+    """A lumpy ball of yarn."""
+    a = np.linspace(-np.pi, np.pi, n + 1); e = np.linspace(-np.pi / 2, np.pi / 2, m); k = np.random.default_rng([seed, 5]).normal(0, bumps, (m, n + 1)); k[:, -1] = k[:, 0]; k[0] = k[-1] = 0; R = r * (1 + k); return np.asarray(mid, float) + np.stack([np.sin(a) * np.cos(e)[:, None] * R, -np.cos(a) * np.cos(e)[:, None] * R, np.sin(e)[:, None] * R], -1)
 # ------------------------------------------------------------------ scarves
 def ridges(x, sharp=.75): return np.abs(np.sin(np.pi * x)) ** sharp                # round backs, sharp valleys: how soft cloth lies in folds
 def wobble(n, seed, k=3, wrap=True):
@@ -192,15 +202,18 @@ def glasses(L, color='#15130f', size=(.0255, .0195), power=2.6, wire=.0019, gap=
     b = np.linspace(-1, 1, 7); t.net('bridge', tube_net(np.stack([mid[0] + b * (cx - size[0] + .001), np.full(7, y) - .0015 * (1 - b ** 2), mid[2] - drop + size[1] * .35 + .003 * (1 - b ** 2)], 1), wire * .9, 6, (0, 1, 0)), W); Ca = t.paint()
     for c in Ca.values(): c.color[:] = hexa(color) * (1 + noise(c, .004, 1) * .12)[..., None]; c.rough[:] = rough; c.metal[:] = metal
     return t.done(mat)
-def headphones(L, color='#17181a', cup='#222326', mat='hardphones', soft='#0f0f10', big=1.0):
+def headphones(L, color='#17181a', cup='#222326', mat='hardphones', soft='#0f0f10', big=1.0, fluff=None):
     """Closed headphones over the ears, the band over hair or cap."""
     p = L.p; X, F, e = scalp(L); c = np.array([0, e[1] + .095, e[2] + .01]); P, T = [X], [F]; o = len(X)
     for q in L.parts:
         if q[0] in ('hat', 'hood', 'hoodup'): P.append(q[1]); T.append(q[3] + o); o += len(q[1])
     B = Ball(np.concatenate(P), np.concatenate(T), c); W = bones(p, Head=1); t = Things(512); a = np.linspace(-12, 192, 27); x, z = np.cos(np.radians(a)), np.sin(np.radians(a)); az = np.degrees(np.arctan2(x, 0 * x + .0)); az = np.where(x >= 0, 90, -90); el = np.where(x >= 0, a, 180 - a); R = nd.gaussian_filter1d(B.at(az, el), 2) + .010; R = np.maximum(R, .088); C = c + np.stack([x * R, 0 * x, z * R], 1); S = np.linspace(-1, 1, 5); prof = np.array([[-.013, .0], [-.011, .0045], [0, .0055], [.011, .0045], [.013, 0]]); n = unit(C - c); P = C[:, None] + prof[None, :, :1] * np.array([0, 1, 0]) + n[:, None] * prof[None, :, 1:]; t.net('band', P[:, ::-1].transpose(1, 0, 2)[:, ::1] if False else P, W); t.net('under', P[:, ::-1] * 1 - n[:, None] * .004, W)
     for s, nm in ((1, 'l'), (-1, 'r')):
-        m = joint(L, 'Head'); ear = np.array([0, e[1] + .098, e[2] - .018]); r0 = float(np.nanmedian(B.at(np.full(5, 90. * s), np.linspace(-14, 2, 5)))); f = np.linspace(0, 2 * np.pi, 21); rings = [(.70, -.004), (1.0, 0), (1.04, .010), (1.0, .018), (.96, .020), (.94, .026), (.80, .031), (.45, .033), (0, .033)]; H = np.stack([np.stack([np.full(21, s * (r0 - .004 + d)), ear[1] + np.cos(f) * .034 * k * big, ear[2] + np.sin(f) * .041 * k * big], 1) for k, d in rings]); H = H if s > 0 else H[:, ::-1]; H[:, -1] = H[:, 0]; t.net('cup' + nm, H, W)
+        m = joint(L, 'Head'); ear = np.array([0, e[1] + .098, e[2] - .018]); r0 = float(np.nanmedian(B.at(np.full(5, 90. * s), np.linspace(-14, 2, 5)))); f = np.linspace(0, 2 * np.pi, 21); rings = [(.70, -.004), (1.0, 0), (1.04, .010), (1.0, .018), (.96, .020), (.94, .026), (.80, .031), (.45, .033), (0, .033)]; rings = [(.60, -.004), (.95, .001), (1.12, .010), (1.18, .020), (1.10, .031), (.86, .039), (.45, .044), (0, .045)] if fluff else rings; H = np.stack([np.stack([np.full(21, s * (r0 - .004 + d)), ear[1] + np.cos(f) * .034 * k * big, ear[2] + np.sin(f) * .041 * k * big], 1) for k, d in rings]); H = H if s > 0 else H[:, ::-1]; H[:, -1] = H[:, 0]; t.net('cup' + nm, H, W)
     Ca = t.paint()
+    if fluff:
+        for k, q in Ca.items(): pile(q, *fluff, .0060, 3, 1.8) if 'cup' in k else satin(q, color)
+        t.shade([(X, F)]); return t.done(mat)
     for k, q in Ca.items(): q.color[:] = hexa(cup if 'cup' in k else color) * (1 + noise(q, .003, 2) * .08)[..., None]; q.rough[:] = .42; pad = smooth(.052, .046, q.V) if 'cup' in k else 0 * q.V; q.color[:] = mix(q.color, hexa(soft), pad); q.rough[:] += pad * .25
     return t.done(mat)
 
@@ -229,18 +242,24 @@ def box_net(mid, half_, power=(.45, .45), n=28, m=13, lean=0, squash=None, twist
     if squash: P = squash(P)
     P[..., 1] += lean * P[..., 2]; P = P @ rot([0, 0, 1], twist).T; P[:, -1] = P[:, 0]; return P + np.asarray(mid, float)
 def zip_line(c, L, color='#0d0d0e', teeth='#6a6c70'): d, s = near(c, L, .02); k = smooth(.0062, .0052, d); c.color[:] = mix(c.color, hexa(color), k); c.height += .0016 * smooth(.0085, .0065, d) - .0014 * smooth(.0052, .0042, d); f = .5 + .5 * np.sin(s * 2 * np.pi / .0028); c.color[:] = mix(c.color, hexa(teeth), smooth(.0022, .0014, d) * f); c.rough[:] = c.rough * (1 - k) + .5 * k; c.shade *= 1 - .3 * np.exp(-((d - .0062) / .0016) ** 2)
-def backpack(L, color='#1b1d21', second=None, trim='#0f1012', size=(.150, .080, .225), z=None, mat='bag', kind='canvas', T=1024, seed=0, slack=.4):
+def backpack(L, color='#1b1d21', second=None, trim='#0f1012', size=(.150, .080, .225), z=None, mat='bag', kind='canvas', T=1024, seed=0, slack=.4, shape=None):
     """Rucksack with a front pocket, padded straps over both shoulders."""
     p = L.p; k = Trunk(L); f = p.build == 'f'; top = joint(L, 'L UpperArm')[2] + .005; hx, hy, hz = size; zc = (top - hz) if z is None else z; g = np.stack(np.meshgrid(np.linspace(-hx * .75, hx * .75, 9), np.linspace(zc - hz * .8, zc + hz * .8, 11)), -1); D = fill(k.back.D); yb = float(np.nanpercentile(k.back.at(g[..., 0], g[..., 1], D), 75)); y = yb + hy * .85 - .004
     def soft(P):                                                                   # fuller below, flat against the back, sags a little
         t = P[..., 2] / hz; P[..., 1] = np.where(P[..., 1] > 0, P[..., 1] * (1.05 - .30 * smooth(-.2, 1, t)), P[..., 1] * .85); P[..., 0] *= 1 - .10 * smooth(.2, 1, t); return P
-    t = Things(T); W = bones(p, Spine2=.62, Spine1=.38); body = box_net((0, y, zc), (hx, hy, hz), (.42, .30), 32, 15, 0, soft); t.net('pack', body, W); pk = box_net((0, y + hy * .86, zc - hz * .36), (hx * .80, hy * .52, hz * .50), (.45, .32), 24, 11, .03); t.net('pocket', pk, W); sx = .062 if f else .070; yt = y - hy * .8; tz = zc + hz * .78; S = joint(L, 'L Clavicle'); shoulder = joint(L, 'L UpperArm'); ys = float(shoulder[1])
+    t = Things(T); W = bones(p, Spine2=.62, Spine1=.38); body = box_net((0, y, zc), (hx, hy, hz), (.42, .30), 32, 15, 0, soft); 
+    if shape == 'cube': body = box_net((0, y, zc), (hx, hy, hz), (.20, .16), 36, 15)
+    if shape == 'guitar': body = box_net((0, y, zc), (hx, hy, hz), (.62, .10), 32, 27); q = (body[..., 2] - zc) / hz; body[..., 0] *= np.interp(q, [-1, -.80, -.55, -.22, .02, .16, .30, 1], [.62, .97, 1.0, .66, .78, .70, .30, .27]); body[..., 1] = y + (body[..., 1] - y) * np.interp(q, [-1, .1, .35, 1], [1, 1, .7, .6])
+    t.net('pack', body, W); pk = box_net((0, y + hy * .86, zc - hz * .36), (hx * .80, hy * .52, hz * .50), (.45, .32), 24, 11, .03) if not shape else box_net((0, y + hy * .80, zc - hz * .56), (hx * .62, hy * .42, hz * .22), (.45, .32), 24, 9); shape != 'cube' and t.net('pocket', pk, W); sx = .062 if f else .070; yt = y - hy * .8; tz = zc + hz * .78; S = joint(L, 'L Clavicle'); shoulder = joint(L, 'L UpperArm'); ys = float(shoulder[1])
     for s, n in ((1, 'l'), (-1, 'r')):
         x1 = abs(shoulder[0]) * .60; way = [(s * sx, yt, tz), (s * (sx + .012), ys + .055, shoulder[2] + .055), (s * x1, ys - .01, shoulder[2] + .06), (s * (x1 + .012), ys - .10, shoulder[2] - .03), (s * (x1 + .022), ys - .13, shoulder[2] - .12), (s * (x1 + .045), ys - .08, shoulder[2] - .21), (s * (x1 + .055), ys + .01, shoulder[2] - .27), (s * hx * .86, y - hy * .55, zc - hz * .72)]; P = strap(k, way, .058, .008, free=(.05, .10), puff=.004); W2 = from_body(L, P.reshape(-1, 3)); q = np.linspace(0, 1, len(P)); m = np.maximum(smooth(.10, 0, q), smooth(.80, 1, q)); W2 = (W2.reshape(P.shape[0], P.shape[1], -1) * (1 - m)[:, None, None] + W * m[:, None, None]).reshape(-1, W2.shape[1]); t.net('strap' + n, P, W2)
     h = np.linspace(-1, 1, 9); t.net('grip', tube_net(np.stack([h * .035, np.full(9, y - hy * .55), zc + hz * .93 + .034 * (1 - h ** 2) ** .5], 1), .0055, 6, (0, 1, 0)), W); C = t.paint(); second = second or color
     for i, (n, c) in enumerate(C.items()):
         col = trim if n[:5] == 'strap' or n == 'grip' else second if n == 'pocket' else color; (plain(c, col, None, seed + i, .0016, 1.4, .82) if kind == 'canvas' else nylon(c, col, seed + i, .7, .6) if kind == 'nylon' else leather(c, col, seed + i)); 
         if n[:5] == 'strap': u0, u1 = c.lo[0], c.hi[0]; [stitch(c, [(u, c.lo[1]), (u, c.hi[1])]) for u in (u0 + .010, u1 - .010)]
+        if shape == 'cube' and n == 'pack':
+            zv = c.lo[1] + (c.hi[1] - c.lo[1]) * .70; zip_line(c, [(c.lo[0], zv), (c.hi[0], zv)]); w = c.hi[0] - c.lo[0]; [seam(c, [(c.lo[0] + w * q_, c.lo[1]), (c.lo[0] + w * q_, c.hi[1])], deep=.0010, dark=.2) for q_ in (.125, .375, .625, .875)]; d = np.abs(c.V - (c.lo[1] + (c.hi[1] - c.lo[1]) * .46)); k_ = smooth(.0135, .0128, d); c.color[:] = mix(c.color, hexa('#c3c7cb'), k_); c.rough[:] = c.rough * (1 - k_) + .34 * k_; continue
+        if shape == 'guitar' and n == 'pack': w = c.hi[0] - c.lo[0]; [zip_line(c, [(c.lo[0] + w * q_, c.lo[1]), (c.lo[0] + w * q_, c.hi[1])]) for q_ in (.46, .96)]; c.height += noise(c, .06, seed + 9) * .003; continue
         if n in ('pack', 'pocket'):
             w = c.hi[0] - c.lo[0]; v0, v1 = c.lo[1], c.hi[1]; h_ = v1 - v0; front = c.lo[0] + w * .75 if n == 'pack' else c.lo[0] + w * .75; zv = v0 + h_ * (.735 if n == 'pack' else .74); arc = np.linspace(-1, 1, 25); zip_line(c, np.stack([front + arc * w * .30, zv - (.10 if n == 'pack' else .05) * h_ * np.abs(arc) ** 3], 1)); [seam(c, [(front + s_ * w * .165, v0 + h_ * .12), (front + s_ * w * .165, v0 + h_ * .9)], deep=.0014, dark=.25) for s_ in (-1, 1)] if n == 'pack' else None; c.height += noise(c, .05, seed + 9) * .0035 * slack + noise(c, .02, seed + 8) * .0012 * slack
     t.shade([(k.P, k.F)]); [finish_shade(c, .25) for c in C.values()]; return t.done(mat)

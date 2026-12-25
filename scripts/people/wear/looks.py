@@ -4,7 +4,7 @@
     <look>/look.json             { base, build, season, tags (as in src/walk/people/cast.js), tint: { part: [other colours] }, cloth: { part: what it is made of }, mean: { part: its colour }, alpha: [parts with holes], triangles }
     python looks.py <look> ... | all | list        (garments are kept in WEAR_TMP, a look takes about a minute; WEAR_PICS: where the pictures to check go)"""
 import os, sys, time, numpy as np
-from garments import *; from extras import *
+from garments import *; from extras import *; from more import *
 PICS = os.environ.get('WEAR_PICS', f'{SCR}/lab/pics/r4-wardrobe'); LOOKS = {}
 
 # ------------------------------------------------------------------ yarns and colours
@@ -25,8 +25,8 @@ def make(name, check=True):
         for g in (lambda r: r if isinstance(r, (list, tuple)) else [r])(ALL[w]() if isinstance(w, str) else w(L)):
             if g is None: continue
             if 'hide' in g.o: skip |= g.o['hide']
-            L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); cl.update(g.o.get('cloth', {}))
-    gone = ~L.keep; L.hide(skip=skip | gone); r = L.save(q['tags'], q['tint'], {**cl, **q['cloth']}, note=q['note'], legs=q['legs'], **q['o']) if False else L.save(q['tags'], q['tint'], {**cl, **q['cloth']}, note=q['note'])
+            L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); g.mat == 'coatvest' and cover(L, g.mat); cl.update(g.o.get('cloth', {}))
+    gone = ~L.keep; L.hide(skip=skip | gone); L.save(q['tags'], q['tint'], {**cl, **q['cloth']}, note=q['note'], **q['o'])
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
 def small(L, path, size=(330, 800)):

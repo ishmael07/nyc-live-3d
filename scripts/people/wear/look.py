@@ -54,15 +54,17 @@ class Look:
         sc = Scene()
         for P, F, N, UV, M, m in s.all(pose_): sc.add(P, F, N, UV, M, m)
         return sc.bake(sides=sides, **k)
-    def tuck(s, mats_=('coat',), depth=.008, hem=None):
-        """Bodies differ: what of the body would come through the coat is pushed under it (hands, neck and head stay). hem: the coat ends there; the thighs above it become slimmer, so that they do not come through in a stride."""
-        p = s.p; b = p.bones; free = np.isin(p.BI, [i for i, n in enumerate(b) if 'Hand' in n or 'Finger' in n or n in ('Neck', 'Head') or n[:1] in 'LRM' and n[1:2] != ' ']); free = (p.BW * free).sum(1) > .30; todo = ~free; X = s.X
+    def tuck(s, mats_=('coat',), depth=.013, hem=None):
+        """Bodies differ: what is worn under the coat is pulled in from the middle of each limb until it lies inside (hands, neck and head stay). hem: the coat ends there; the thighs above it become slimmer, so that they do not come through in a stride."""
+        p = s.p; b = p.bones; n = len(p.P); mine = np.zeros(n, bool); mine[p.F[np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body'])]] = True; hand = (p.BW * np.isin(p.BI, [i for i, k in enumerate(b) if 'Hand' in k or 'Finger' in k])).sum(1) > .30; todo = mine & ~hand; X = s.X.copy(); at = lambda k: s.A[p.at[k]][:, :3] @ p.J[p.at[k]] + s.A[p.at[k]][:, 3]
         if hem and hem < .75:
-            for a in 'LR':
-                t, c = [s.A[p.at[f'{a} {k}']] for k in ('Thigh', 'Calf')]; h, k = t[:, :3] @ p.J[p.at[f'{a} Thigh']] + t[:, 3], c[:, :3] @ p.J[p.at[f'{a} Calf']] + c[:, 3]; w = np.isin(p.BI, [p.at[f'{a} Thigh'], p.at[f'{a} Calf']]); w = (p.BW * w).sum(1) * smooth(hem + .05, hem + .20, X[:, 2]) * smooth(h[2] + .02, h[2] - .10, X[:, 2]); f = np.clip((h[2] - X[:, 2]) / (h[2] - k[2]), 0, 1.3)[:, None]; q = h + (k - h) * f; X = X + (q - X) * (w * .24)[:, None] * [1, 1, 0]
+            for a in 'LR': h, k = at(f'{a} Thigh'), at(f'{a} Calf'); w = np.isin(p.BI, [p.at[f'{a} Thigh'], p.at[f'{a} Calf']]); w = (p.BW * w).sum(1) * smooth(hem + .05, hem + .20, X[:, 2]) * smooth(h[2] + .02, h[2] - .10, X[:, 2]); f = np.clip((h[2] - X[:, 2]) / (h[2] - k[2]), 0, 1.3)[:, None]; q = h + (k - h) * f; X = X + (q - X) * (w * .24)[:, None] * [1, 1, 0]
+        lead = np.array(b)[p.BI[np.arange(n), p.BW.argmax(1)]]; line = np.array([at(k) for k in ('Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head')]); o = np.argsort(line[:, 2]); Q = np.stack([np.interp(X[:, 2], line[o, 2], line[o, i]) for i in (0, 1)] + [X[:, 2]], 1)
+        for a in 'LR':
+            for k, e in (('UpperArm', 'Forearm'), ('Forearm', 'Hand'), ('Thigh', 'Calf'), ('Calf', 'Foot')): m = lead == f'{a} {k}'; u, v = at(f'{a} {k}'), at(f'{a} {e}') - at(f'{a} {k}'); t = np.clip((X[m] - u) @ v / (v @ v), 0 if k[0] != 'T' else -.1, 1); Q[m] = u + v * t[:, None]
         for mat, P, N, F, UV, bi, bw, outer in [q for q in s.parts if q[0] in mats_]:
-            f = F[:outer] if outer else F; lo, hi = P[f].min((0, 1)), P[f].max((0, 1)); i = np.nonzero(todo & (X > lo - .02).all(1) & (X < hi + .02).all(1))[0]; n = normals(X, p.F)[i]; out = rays(P, f, X[i], n, .07); back = rays(P, f, X[i], -n, .05); go = np.where((back < .05) & (out > .07), back + depth, np.where(out < depth, depth - out, 0)); X[i] -= n * go[:, None]
-        s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(s.X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; return s
+            f = F[:outer] if outer else F; lo, hi = P[f].min((0, 1)), P[f].max((0, 1)); i = np.nonzero(todo & (X > lo - .03).all(1) & (X < hi + .03).all(1))[0]; d = X[i] - Q[i]; r = np.linalg.norm(d, axis=1); d /= np.maximum(r, 1e-6)[:, None]; hit = rays(P, f, Q[i], d, .30); go = (hit < .30) & (r > hit - depth); X[i[go]] = Q[i[go]] + d[go] * np.maximum(hit[go] - depth, .004)[:, None]
+        s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; return s
     def hide(s, poses=('stride', 'other', 'up', 'look'), sides=110, margin=1, reach=.10, up=-.42, skip=None):
         """Takes away triangles of the body that nobody sees: neither standing nor, not farther than reach from the seen ones, in other poses. margin: so many rings around the seen ones stay. skip: triangles that go in any case (hair under a hat)."""
         p = s.p; s.keep = np.ones(len(p.F), bool) if skip is None else ~skip; k0 = np.nonzero(s.keep)[0]; mid = s.X[p.F].mean(1); near = None
@@ -95,6 +97,7 @@ class Look:
             for kind in ('color', 'normal', 'specular'):
                 f = f'{o.dir}/Textures/{o.mats[k]}_{kind}.tga'
                 if os.path.exists(f): Image.open(f).convert('RGB').save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)
+        for (m, kind), c in getattr(s.p, 'mine', {}).items(): Image.fromarray(c).save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)      # what was dyed takes the place of the library's picture
         info = dict(base=base or s.p.name, build=s.p.build, season=list(season), tags=dict(female=s.p.build == 'f', **tags), tint=tint or {}, cloth=cloth or {}, mean=mean, alpha=[m for m, v in s.small.items() if v], triangles={str(m): int((a['M'] == i).sum()) for i, m in enumerate(a['mats'])}, **({'note': note} if note else {}), **more); json.dump(info, open(f'{t}/look.json', 'w'), indent=1)
         d = f'{OUT}/{s.name}'; old = f'{OUT}/.{s.name}.old'; shutil.rmtree(old, ignore_errors=True); os.path.exists(d) and os.rename(d, old); os.rename(t, d); shutil.rmtree(old, ignore_errors=True); print(s.name, 'handed over:', len(a['P']), 'points', len(a['F']), 'triangles', info['triangles'], f"{sum(os.path.getsize(f'{d}/{f}') for f in os.listdir(d)) / 1e6:.1f} MB"); return info
 def half(a, size):

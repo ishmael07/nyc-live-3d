@@ -36,7 +36,16 @@ class Person:
         o = Person(other); assert o.build == s.build; n = len(s.P); leg = lambda q: np.isin(q.BI[np.arange(len(q.P)), q.BW.argmax(1)], [q.at[f'{a} {b}'] for a in 'LR' for b in ('Thigh', 'Calf', 'Foot', 'Toe0')] + [q.at['Pelvis']]); body = lambda q: np.isin(q.M, [m for m in range(len(q.mats)) if q.part(m) == 'body']); mine = body(s) & leg(s)[s.F].all(1) & (s.P[s.F][:, :, 2].max(1) < z); his = body(o) & leg(o)[o.F].all(1) & (o.P[o.F][:, :, 2].max(1) < z); k = next(m for m in range(len(o.mats)) if o.part(m) == 'body'); m = len(s.mats); q = s.q
         order = [o.at[b] for b in s.bones]; back = np.zeros(len(o.bones), int); back[order] = np.arange(len(s.bones)); q['V'] = np.concatenate([q['V'], o.q['V'] + q['V'].max() + 1]); q['D'] = np.concatenate([q['D'], np.zeros((len(q['D']), len(o.P), 3), q['D'].dtype)], 1); s.P, s.N, s.UV, s.BW = [np.concatenate([getattr(s, a), getattr(o, a)]) for a in ('P', 'N', 'UV', 'BW')]; s.BI = np.concatenate([s.BI, back[o.BI].astype(s.BI.dtype)]); s.F = np.concatenate([s.F[~mine], o.F[his] + n]); s.M = np.concatenate([s.M[~mine], np.full(his.sum(), m)]); s.mats = s.mats + ['legs_body']; q['mats'] = np.array([str(a) for a in q['mats']] + ['legs_body']); s.other = {m: (o, k)}; return s
     def part(s, m): return s.mats[m].rsplit('_', 1)[-1]                        # body, head, opacity
-    def picture(s, m, kind='color', size=1024): return s.other[m][0].picture(s.other[m][1], kind, size) if m in getattr(s, 'other', {}) else picture(f'{s.dir}/Textures/{s.mats[m]}_{kind}.tga', size)
+    def own(s, m, kind='color', size=2048):
+        """A picture of the library that this person alone has changed (other hair, tights...): an array to paint on; look.py hands it over under the name of the material."""
+        o = s.__dict__.setdefault('mine', {})
+        if (m, kind) not in o: o[m, kind] = np.array(s.picture(m, kind, size))
+        return o[m, kind]
+    def picture(s, m, kind='color', size=1024):
+        a = getattr(s, 'mine', {}).get((m, kind))
+        if a is None: return s.library(m, kind, size)
+        k = a.shape[1] // size; return a if k <= 1 else a[:a.shape[0] // k * k].reshape(a.shape[0] // k, k, a.shape[1] // k, k, -1).mean((1, 3)).astype(a.dtype)
+    def library(s, m, kind='color', size=1024): return s.other[m][0].library(s.other[m][1], kind, size) if m in getattr(s, 'other', {}) else picture(f'{s.dir}/Textures/{s.mats[m]}_{kind}.tga', size)
 
 def picture(path, size=1024):
     if not os.path.exists(path): return None

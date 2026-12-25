@@ -2,8 +2,8 @@
 from garments import *
 
 # ------------------------------------------------------------------ parts they share
-CANVAS = dict(mass=.58, warp=6000, weft=6000, shear=1500, bend=2.6e-4); SHELL = dict(mass=.36, warp=3500, weft=3500, shear=900, bend=1.0e-4); HIDE = dict(mass=.85, warp=6500, weft=6500, shear=2200, bend=3.4e-4); SOFT = dict(mass=.42, warp=2600, weft=2600, shear=700, bend=1.6e-4); SHAG = dict(mass=.8, warp=4000, weft=4000, shear=1000, bend=6e-4)
-MAN = dict(r=[.056, .059, .055, .052, .049, .048], over=.006, wrist=.02); TURN = {'collar': FOLDED}; OPEN = [['frontL', 'frontR', 'back'], ['collar']]
+CANVAS = dict(mass=.58, warp=5500, weft=5500, shear=1300, bend=1.7e-4); SHELL = dict(mass=.36, warp=3500, weft=3500, shear=900, bend=1.0e-4); HIDE = dict(mass=.85, warp=6000, weft=6000, shear=1900, bend=2.3e-4); SOFT = dict(mass=.42, warp=2600, weft=2600, shear=700, bend=1.6e-4); SHAG = dict(mass=.8, warp=4000, weft=4000, shear=1000, bend=6e-4)
+MAN = dict(r=[.056, .059, .055, .052, .049, .048], over=.006, wrist=.02); TURN = {'collar': FOLDED}; ARMS = dict(wide=1.03, long_=1.075); OPEN = [['frontL', 'frontR', 'back'], ['collar']]
 def closed(d, P, inf, stuff, stack=OPEN, stiff=40, more=None, **k): return d, Hung(P, d, stuff, stack=stack, ties=held(inf, (), pins=('neckB', 'rollL', 'rollR'), stiff=stiff, more=more), **k)
 def band(c, L, wide, paint, deep=.0010):
     """Another cloth along the border L: rib at cuffs and hem, a sewn-on band."""
@@ -48,7 +48,7 @@ def diamonds(c, pitch=.052, deep=.0030, seed=0, fat=.0022):
 
 # ------------------------------------------------------------------ parka
 def parka_(who, top, hem, waist, high, **k):
-    d = Dummy(Person(who), h=.008); o = outside(d, **k, tip=.002); P, inf = zipped(d, o, top, lambda x, y: hem - .035 * smooth(-.02, .12, y), lambda q: high + .004 * q, out=.012, lean=.004); return closed(d, P, inf, {'': dict(CANVAS, mass=.5, bend=2.2e-4), 'sleeveL': SLEEVE, 'sleeveR': SLEEVE, 'collar': dict(bend=9e-4)}, stack=())
+    d = Dummy(Person(who), h=.008); o = outside(d, **k, tip=.002); P, inf = zipped(d, o, top, lambda x, y: hem - .035 * smooth(-.02, .12, y), lambda q: high + .004 * q, out=.012, lean=.004); return closed(d, P, inf, {'': dict(CANVAS, mass=.46, bend=1.3e-4), 'sleeveL': ARMS, 'sleeveR': ARMS, 'collar': dict(bend=9e-4)}, stack=())
 @pattern(want=3700, extra=[('snap', (.02, .02), 1.6)])
 def parka():
     """Down to the thigh, strong cotton, a strip over the zipper, four pockets, a cord round the waist; the hood comes from extras.py."""
@@ -68,7 +68,7 @@ def _(w): return parka_paint(w, '#141518', '#292b30', 1.06, 1.29, .915, .135, (1
 # ------------------------------------------------------------------ short jackets of men
 TRIM = dict(room=[(1.0, .014), (1.36, .015), (1.46, .010), (1.52, .007), (1.6, .007)], flare=[(.8, .0), (1.0, -.03), (1.15, -.08), (1.3, -.05)], flank=[(.8, .0), (1.0, -.06), (1.10, -.14), (1.2, -.32), (1.32, -.32)])
 def jacket_(who, top, hem, fit, stuff, sleeve=MAN, width=((0, .062), (.08, .064), (.14, .074), (.20, .084)), lean=.30, cuff=.02, drawn=None, stiff=40):
-    d = Dummy(Person(who), h=.008); o = outside(d, **fit, sleeve=sleeve); P, inf = fronts(d, o, top=top, over=0, hem=hem, cuff=cuff, zip_=True); P.append(turndown(o, P, inf, width, lean)); q = {'': stuff, 'sleeveL': SLEEVE, 'sleeveR': SLEEVE, **TURN}
+    d = Dummy(Person(who), h=.008); o = outside(d, **fit, sleeve=sleeve); P, inf = fronts(d, o, top=top, over=0, hem=hem, cuff=cuff, zip_=True); P.append(turndown(o, P, inf, width, lean)); q = {'': stuff, 'sleeveL': ARMS, 'sleeveR': ARMS, **TURN}
     if drawn: q[''] = dict(stuff, wide=lambda u, v: np.where(v < drawn[0], drawn[1], 1.0))
     return closed(d, P, inf, q, stiff=stiff)
 @pattern(want=3300, extra=[('snap', (.02, .02), 1.6), ('pull', (.02, .02), 1.5)])
@@ -161,7 +161,7 @@ def _(w): return barn_paint(w, '#1a2132', '#3a2618')
 def vest():
     """A down vest over a fleece jacket, in one piece."""
     d = Dummy(Person('Male_Adult_11'), h=.008); o = outside(d, room=[(1.0, .020), (1.36, .020), (1.46, .015), (1.52, .010), (1.6, .008)], flare=[(.8, .03), (1.0, .0), (1.15, -.05), (1.3, -.05)], flank=[(.8, .03), (1.0, .0), (1.10, -.12), (1.2, -.30), (1.32, -.30)], sleeve=dict(r=[.050, .054, .051, .049, .046, .044], over=.004, wrist=.02)); P, inf = zipped(d, o, 1.500, .875, lambda k: .066 + .004 * k, out=.012, lean=.004); body = rolls(.060, .022, fat=1.16, wide=1.03, ends=[(0, .022, .94)])
-    return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(SOFT, wide=1.03, long_=1.05), 'sleeveR': dict(SOFT, wide=1.03, long_=1.05), 'collar': dict(DOWN, bend=6e-4, **rolls(.033, 0, fat=1.12, press=80))}, stack=(), thick=.006)
+    return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(SOFT, **ARMS), 'sleeveR': dict(SOFT, **ARMS), 'collar': dict(DOWN, bend=6e-4, **rolls(.033, 0, fat=1.12, press=80))}, stack=(), thick=.006)
 def vest_paint(w, shell, arms, light=None, rough=.54):
     for i, c in enumerate(w.cloth): (fleece(c, arms, i) if arms and c.name[:6] == 'sleeve' else nylon(c, shell, i, 1.0, rough))
     for i, c in enumerate(w.cloth):
@@ -189,7 +189,7 @@ def _(w): return vest_paint(w, '#17181b', '#5a4a3a', '#7d6a55')
 def downlong():
     """Down coat of a man, to the knee."""
     d = Dummy(Person('Male_Adult_02'), h=.008); o = outside(d, room=[(1.0, .022), (1.36, .023), (1.46, .016), (1.52, .010), (1.6, .008)], flare=[(.4, .03), (.8, .04), (1.0, .02), (1.15, -.05), (1.3, -.05)], flank=[(.4, .04), (.8, .05), (1.0, .03), (1.10, -.10), (1.2, -.25), (1.32, -.25)], sleeve=dict(r=[.063, .066, .062, .058, .052, .049], over=.010, wrist=.02), tip=.002)
-    P, inf = zipped(d, o, 1.500, .515, lambda k: .074 + .004 * k, out=.012, lean=.004); body = rolls(.084, .030, fat=1.18); arm = rolls(.080, .024, ends=[(0, .024, .80)]); return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(DOWN, **arm), 'sleeveR': dict(DOWN, **arm), 'collar': dict(DOWN, bend=6e-4, **rolls(.037, 0, fat=1.12, press=80))}, stack=(), thick=.007)
+    P, inf = zipped(d, o, 1.500, .515, lambda k: .074 + .004 * k, out=.012, lean=.004); body = dict(rolls(.084, .030, fat=1.10, wide=1.02, draw=.985, press=50), bend=4.5e-4, mass=.5); arm = rolls(.080, .024, ends=[(0, .024, .80)]); return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(DOWN, **arm), 'sleeveR': dict(DOWN, **arm), 'collar': dict(DOWN, bend=6e-4, **rolls(.037, 0, fat=1.12, press=80))}, stack=(), thick=.007)
 def down_paint(w, color, body, arm, collar, x, hip, z, hem=.024, rough=.52, long_=None, pockets=.15, teeth='#3a3b3e', cloth=None):
     nylon_shell(w, color, rough=rough)
     if cloth: [cloth(c, i) for i, c in enumerate(w.cloth)]
@@ -212,7 +212,7 @@ def _(w): return down_paint(w, '#17181b', (.062, .024), (.062, .022), (.035, 0),
 def fdown():
     """Down coat of a woman to the calves, with a belt."""
     d = Dummy(Person('Female_Adult_13'), h=.008); o = outside(d, room=[(1.0, .016), (1.10, .015), (1.30, .019), (1.40, .015), (1.46, .010), (1.54, .008)], flare=[(.3, .06), (.8, .10), (.97, .22), (1.04, .12), (1.08, -.25), (1.18, -.35), (1.24, -.08)], flank=[(.3, .06), (.8, .10), (.97, .26), (1.04, .14), (1.08, -.35), (1.18, -.50), (1.24, -.25)], sleeve=FDOWN, tip=.002)
-    P, inf = zipped(d, o, 1.440, .415, lambda k: .072 + .004 * k, out=.012, lean=.004); body = rolls(.074, .028, fat=1.17, press=95); arm = rolls(.070, .024, ends=[(0, .024, .82)]); P.append(belt(o, 1.055, .042, .016)); P.append(tail(o, 'tailA', .070, 1.047, .040, .17, -.05, .026)); hard = dict(bend=7e-4, mass=.5, warp=4000, weft=4000)
+    P, inf = zipped(d, o, 1.440, .415, lambda k: .072 + .004 * k, out=.012, lean=.004); body = dict(rolls(.074, .028, fat=1.09, wide=1.02, draw=.99, press=45), bend=4.5e-4, mass=.5); arm = rolls(.070, .024, ends=[(0, .024, .82)]); P.append(belt(o, 1.055, .042, .016)); P.append(tail(o, 'tailA', .070, 1.047, .040, .17, -.05, .026)); hard = dict(bend=7e-4, mass=.5, warp=4000, weft=4000)
     return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(DOWN, **arm), 'sleeveR': dict(DOWN, **arm), 'collar': dict(DOWN, bend=6e-4, **rolls(.036, 0, fat=1.12, press=80)), 'belt': dict(hard, wide=.90), 'tailA': hard}, stack=[['frontL', 'frontR', 'back'], dict(on=['belt'], along=40), ['tailA']], thick=.007, more=tied)
 @fdown.painter
 def _(w):
