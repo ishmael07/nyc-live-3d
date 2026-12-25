@@ -31,7 +31,7 @@ export function createGoods(play) {
     bite(id, q, full) { store.heal((q.heal || 0) / (q.n || 5)); if (full > 0) parts[id] = full; else delete parts[id]; if (q.kind === 'food' && me.speed > 0.6 && /slice/i.test(id)) stat('folded'); if (q.kind !== 'food' && q.kind !== 'drink') gesture(id, q); },
     empty(id, q) {
       delete parts[id]; store.take(id); energy.ate(q); play.emit('use', { id }); stat('eaten'); (D.tasted ||= {})[id] = 1; D.stats.tasted = Object.keys(D.tasted).length; if (q.caf >= 0.8) { stat('coffees'); if (energy.jitter > 0.3 && told < 3) { told = 3; note('Your hands are doing something on their own. That was a lot of coffee.'); } else if (told < 1) { told = 1; note('Awake. For a while you can run twice as far.', '', id); } }
-      if (energy.heavy > 3 && told < 2) { told = 2; note('That sits. A nap would be nice. Or a coffee.'); } const w = q.waste && WASTE[q.waste]; if (w) { store.give(w); hand.hold(w); if (!D.flags.litter) { D.flags.litter = 1; setTimeout(() => note('Litter baskets stand at most corners. E throws it in, G drops it. Everybody will know.', '', w, 7500), 900); } } else hand.hold(null);
+      if (energy.heavy > 3 && told < 2) { told = 2; note('That sits. A nap would be nice. Or a coffee.'); } const w = q.waste && WASTE[q.waste]; if (w) { store.give(w); hold(w, 1); if (!D.flags.litter) { D.flags.litter = 1; setTimeout(() => note('Litter baskets stand at most corners. E throws it in, G drops it. Everybody will know.', '', w, 7500), 900); } } else hold(null);
     },
     bones: (d, at) => wear?.bones(d, at), riding: () => toys?.riding,
   };
@@ -121,6 +121,7 @@ export function createGoods(play) {
   function trophies() { const G = (D.awards ||= {}); D.stats.fullset = ['hat', 'eyes', 'neck', 'coat', 'back'].every((s) => wear.worn[s]) ? 1 : D.stats.fullset || 0; if (wear.worn.hat === 'crown') D.stats.crowned = 1; const a = due(D.stats, G)[0]; if (!a || foundT > 0 || ui.busy) return; G[a.id] = Date.now(); store.touch(); bag.news(); play.sound('award', me, 0.7); show(`<div class="gd-cup">${picture(ITEMS[a.item].art)}</div><div><b>${esc(a.name)}</b><p>${esc(a.text)}</p><em>Trophy ${Object.keys(G).length}</em></div>`, 6); }
 
   bag = createBag(play, { hand: { get id() { return hand.id; } }, wear, use, hold, giveAway, throwDown, part: (id) => (id === hand.id ? hand.full : parts[id] ?? 1) });
+  play.on('bag', ({ id }) => { if (!id || store.has(id)) return; if (hand.id === id) hold(null); if (ITEMS[id]?.slot) wear.apply(); }); // whoever took it: what is gone is neither held nor worn
   const api = {
     ITEMS, menu, counter, tap, use, hold, buy, giveAway, throwDown, energy, bag, hand, wear, hunt, lost, toys, get held() { return hand.id; },
     /** Lies in the street until somebody takes it. */ drop: (id, x, y, z = 0.15, o = {}) => hand.lay(id, x, y, z, { keep: false, t: 900, ...o }), offer,
