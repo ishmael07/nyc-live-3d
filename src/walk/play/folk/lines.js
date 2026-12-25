@@ -679,6 +679,37 @@ rain|Nice umbrella! // It's my third today!
 morning|Early for you! // It's late for me. I'm coming home.
 night|What are you doing up? // Walking you home, apparently.
 dogs|Is that Biscuit? He got so big! // He got into the trash.`,
+  // two who do not agree, and two who stand together: every // is the other one's turn
+  argue: `
+|You cut the line! // There was a line? That was a *line*?
+|That was my cab! // It stopped for me. It *looked* at me.
+|Your dog looked at my dog. // My dog looks at everybody. He's friendly. Unlike some dogs.
+|You said five minutes! // I said five minutes *from* there. I was still *at* there.
+|It's Sixth Avenue. // It's Avenue of the Americas. Read the sign. // Nobody reads the sign!
+|You're standing in the door. // I'm standing *near* the door.
+|I had the light! // You had the *hand*. The hand means no!
+|You owe me a sandwich. // That sandwich was from March!
+|You're walking three across! // We're a family!
+|I've been parked here since Tuesday. // That's not something to brag about!
+|You honked at me. // I honked *near* you.
+|You want to go uptown for dinner? Uptown? // It's four blocks! // It's the principle!
+|It's not a bike lane if there's a truck in it. // Tell it to the truck!
+|You put ketchup on it. I saw you. // It's a free country. // Not for that!`,
+  overheard: `
+|So I told her, it's rent or a vacation. // And? // I'm standing here with no tan, what do you think.
+|He cooks now. // Who, Danny? // He bought a pan. It has a name.
+|The super says Thursday. // Which Thursday? // He wouldn't say.
+|My therapist moved to New Jersey. // So who do you talk to about it?
+|I walk ten thousand steps a day. // To where? // To the train and back. It's a deep station.
+|They raised it again. // How much? // Don't ask. Sit down, then ask.
+|I got a plant. // You? // It's been a week. We're both nervous.
+|She's moving to Queens. // For the space? // For the dumplings.
+|I saw a raccoon on the fire escape. // What'd you do? // I apologized and closed the window.
+|My kid got into the school. // That's great! // It starts at seven. A.M.
+|He proposed on the ferry. // The free one? // That's how I knew he was good with money.
+|I found a chair on the curb. A good one. // With or without friends? // ...I put it back.
+|Upstairs bought a drum set. // For the kid? // There's no kid.
+|I haven't left the neighborhood in nine days. // Everything you need's here. // That's what I'm afraid of.`,
   // an argument on the phone, one side of it: a small story line by line
   phone: `
 |No. No. I said *Lexington*. Who said Madison? Nobody said Madison.
