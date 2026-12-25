@@ -73,7 +73,10 @@ class Outer:
         s.U, s.C, s.F, s.pid, s.W, s.seams = UV, C, F, pid, W, seams; s.names = [q.name for q in pieces]; s.pieces = pieces; s.X = even(x, F, calm, .4) if calm else x; s.N = normals(s.X, F); s.P = s.X[s.wp]
     @classmethod
     def of(cls, h, **k): S = h.S; return cls(h.x, S.sheet, S.F, S.C, S.UV, S.pid, h.W, h.P, S.seams, **k)
-    def lines(s, no): return {n: s.pieces[no].U[q] for n, q in s.pieces[no].lines}
+    def lines(s, no):
+        d = {}
+        for n, q in s.pieces[no].lines: d[n + '2' if n in d else n] = s.pieces[no].U[q]           # (both ends of a collar that is closed with a zipper have the same name)
+        return d
     def spot(s, name, q):
         """Flat place on a piece -> place, normal, upwards (along the thread) on the hung garment."""
         from tailor import locate
@@ -107,7 +110,7 @@ def shell(o, C, F, thick=.004, inner=None, lining='lining', part=.4, sink=.004):
     for k in range(3): np.add.at(NL, wp[F[:, k]], g)
     NL = unit(NL); UV = np.zeros((len(wp), 2))
     for no, n in enumerate(o.names): i = o.wn == no; UV[i] = C[n].uv(o.U[i])
-    m.add(X[wp], NL[wp], F, o.W[wp], UV); E = borders(F, wp)
+    m.add(X[wp], NL[wp], F, o.W[wp], UV); m.outer = len(F); E = borders(F, wp)
     if thick <= 0 or not len(E): return m.done(), NL
     a, b = E.T; out = np.zeros_like(X); d = unit(np.cross(X[wp[b]] - X[wp[a]], NL[wp[a]] + NL[wp[b]])); np.add.at(out, wp[a], d); np.add.at(out, wp[b], d); out = unit(out); ids, inv = np.unique(E, return_inverse=True); inv = inv.reshape(-1, 2); w = wp[ids]; n, r = NL[w], out[w]; r = unit(r - n * (r * n).sum(1, keepdims=True)); P0, P1, P2 = X[w], X[w] - n * thick * .5 + r * thick * .28, X[w] - n * thick; k = len(ids); away = np.zeros((k, 2)); du = o.U[E[:, 1]] - o.U[E[:, 0]]; dn = np.stack([du[:, 1], -du[:, 0]], 1); np.add.at(away, inv[:, 0], dn); np.add.at(away, inv[:, 1], dn); away = unit(away); U2 = np.zeros((k, 2))
     for no, nm in enumerate(o.names): i = o.wn[ids] == no; U2[i] = C[nm].uv(o.U[ids][i] + away[i] * .0012) if i.any() else 0
@@ -132,6 +135,13 @@ def button(m, o, c, name, q, r=.0125, high=.0035, lift=.001, n=14, spin=0, off=(
     x, nn, u, W = o.spot(name, q); s = np.cross(u, nn); a = np.arange(n) * 2 * np.pi / n + spin; ring = np.cos(a)[:, None] * s + np.sin(a)[:, None] * u; x = x + nn * lift; mid = (c.lo + c.hi) / 2; k = (c.hi[0] - c.lo[0]) / 2 * .92; U = lambda f: c.uv(mid + np.stack([np.cos(a), np.sin(a)], 1) * k * f)
     P = np.concatenate([x + ring * r, x + ring * r + nn * high * .6, x + ring * r * .84 + nn * high, [x + nn * high * .8]]); N = np.concatenate([unit(ring + nn * .1), unit(ring * .8 + nn * .6), unit(ring * .3 + nn), [nn]]); V = np.concatenate([U(1), U(.96), U(.8), [c.uv(mid[None])[0]]]); i = np.arange(n); j = (i + 1) % n
     F = np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1), np.stack([i + n, j + n, j + 2 * n], 1), np.stack([i + n, j + 2 * n, i + 2 * n], 1), np.stack([i + 2 * n, j + 2 * n, np.full(n, 3 * n)], 1)]); m.add(P, N, F, np.tile(W, (len(P), 1)), V)
+
+def lump(m, o, c, name, q, size=(.022, .030, .020), n=(12, 6), sink=.004, turn=0, power=.8):
+    """A knot, a toggle, a pompom's half: a round lump on the piece at the flat place q, drawn from the whole chart c. size: half width, half height, how far it stands out."""
+    x, nn, u, W = o.spot(name, q); s = np.cross(u, nn); a = np.radians(turn); s, u = s * np.cos(a) + u * np.sin(a), u * np.cos(a) - s * np.sin(a); f = np.linspace(0, 2 * np.pi, n[0], endpoint=False); mid, hw = (c.lo + c.hi) / 2, (c.hi - c.lo) / 2 * .96; P, V = [], []
+    sg = lambda v: np.sign(v) * np.abs(v) ** power
+    for k in range(n[1]): t = np.pi / 2 * k / n[1]; e = np.cos(t); P.append(x - nn * sink + (sg(np.cos(f)) * size[0] * e)[:, None] * s + (sg(np.sin(f)) * size[1] * e)[:, None] * u + nn * (size[2] + sink) * np.sin(t)); r = 1 - k / n[1]; V.append(mid + np.stack([sg(np.cos(f)), sg(np.sin(f))], 1) * hw * r)
+    P.append((x + nn * size[2])[None]); V.append(mid[None]); P, V = np.concatenate(P), np.concatenate(V); i = np.arange(n[0]); j = (i + 1) % n[0]; F = [np.concatenate([np.stack([i + k * n[0], j + k * n[0], j + (k + 1) * n[0]], 1), np.stack([i + k * n[0], j + (k + 1) * n[0], i + (k + 1) * n[0]], 1)]) for k in range(n[1] - 1)] + [np.stack([i + (n[1] - 1) * n[0], j + (n[1] - 1) * n[0], np.full(n[0], n[1] * n[0])], 1)]; F = np.concatenate(F); m.add(P, normals(P, F), F, np.tile(W, (len(P), 1)), c.uv(V))
 
 # ------------------------------------------------------------------ baking
 def bake(o, C, F, NL, strong=1.0):

@@ -1,6 +1,8 @@
 """Shared by the tailor's scripts: the C parts, the people of the library with their pictures, poses, and quick pictures of what is made.
 Folders: WEAR_TMP (compiled parts, looks at the work), WEAR_RAW (people from ../raw.py), WEAR_OUT (finished looks), WEAR_LIB (Assets/Avatars of the Rocketbox library)."""
-import ctypes, os, re, subprocess, sys, numpy as np
+import ctypes, os, re, subprocess, sys
+[os.environ.setdefault(k, '2') for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS')]          # (others want to work, too)
+import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); SCR = '/tmp/claude-0/s/700453696458/scratchpad'
 TMP, RAW, OUT, LIB = (os.environ.get(k, d) for k, d in (('WEAR_TMP', f'{SCR}/lab/scratch-r4-wardrobe'), ('WEAR_RAW', f'{SCR}/r4/raw'), ('WEAR_OUT', f'{SCR}/r4/wear'), ('WEAR_LIB', '/home/user/microsoft/microsoft-rocketbox/Assets/Avatars')))
@@ -18,14 +20,23 @@ def smooth(a, b, x): t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); re
 
 # ------------------------------------------------------------------ people
 bare = lambda n: re.sub(r'^Bip\d+ ?', '', str(n))
+def kept(name, f):
+    """An array that takes long to work out, kept in WEAR_TMP (half precision is enough for distances)."""
+    q = f'{TMP}/kept/{name}.npy'
+    if not os.path.exists(q): os.makedirs(os.path.dirname(q), exist_ok=True); a = f(); np.save(f'{q}.{os.getpid()}.npy', a if a.dtype == bool else a.astype(np.float16)); os.replace(f'{q}.{os.getpid()}.npy', q)
+    a = np.load(q); return a if a.dtype == bool else a.astype(F32)
 class Person:
     """A person of the library: P, N, UV, F, M, BI, BW, J, R as in raw.py; names of bones without 'Bip01'."""
     def __init__(s, name):
         q = np.load(f'{RAW}/{name}.npz'); s.name = name; s.q = {k: q[k] for k in q.files}
         for k in ('P', 'N', 'UV', 'F', 'M', 'BI', 'BW', 'J', 'R', 'up'): setattr(s, k, s.q[k])
         s.bones = [bare(b) for b in q['bones']]; s.at = {n: i for i, n in enumerate(s.bones)}; s.mats = [str(m) for m in q['mats']]; s.build = 'f' if 'Female' in name else 'm'; s.dir = next(d for d in (f'{LIB}/Adults/{name}', f'{LIB}/Professions/{name}') if os.path.isdir(d))
+    def legs(s, other, z=1.02):
+        """The legs and shoes of somebody else of the same build: their triangles take the place of his own below the height z."""
+        o = Person(other); assert o.build == s.build; n = len(s.P); leg = lambda q: np.isin(q.BI[np.arange(len(q.P)), q.BW.argmax(1)], [q.at[f'{a} {b}'] for a in 'LR' for b in ('Thigh', 'Calf', 'Foot', 'Toe0')] + [q.at['Pelvis']]); body = lambda q: np.isin(q.M, [m for m in range(len(q.mats)) if q.part(m) == 'body']); mine = body(s) & leg(s)[s.F].all(1) & (s.P[s.F][:, :, 2].max(1) < z); his = body(o) & leg(o)[o.F].all(1) & (o.P[o.F][:, :, 2].max(1) < z); k = next(m for m in range(len(o.mats)) if o.part(m) == 'body'); m = len(s.mats); q = s.q
+        order = [o.at[b] for b in s.bones]; back = np.zeros(len(o.bones), int); back[order] = np.arange(len(s.bones)); q['V'] = np.concatenate([q['V'], o.q['V'] + q['V'].max() + 1]); q['D'] = np.concatenate([q['D'], np.zeros((len(q['D']), len(o.P), 3), q['D'].dtype)], 1); s.P, s.N, s.UV, s.BW = [np.concatenate([getattr(s, a), getattr(o, a)]) for a in ('P', 'N', 'UV', 'BW')]; s.BI = np.concatenate([s.BI, back[o.BI].astype(s.BI.dtype)]); s.F = np.concatenate([s.F[~mine], o.F[his] + n]); s.M = np.concatenate([s.M[~mine], np.full(his.sum(), m)]); s.mats = s.mats + ['legs_body']; q['mats'] = np.array([str(a) for a in q['mats']] + ['legs_body']); s.other = {m: (o, k)}; return s
     def part(s, m): return s.mats[m].rsplit('_', 1)[-1]                        # body, head, opacity
-    def picture(s, m, kind='color', size=1024): return picture(f'{s.dir}/Textures/{s.mats[m]}_{kind}.tga', size)
+    def picture(s, m, kind='color', size=1024): return s.other[m][0].picture(s.other[m][1], kind, size) if m in getattr(s, 'other', {}) else picture(f'{s.dir}/Textures/{s.mats[m]}_{kind}.tga', size)
 
 def picture(path, size=1024):
     if not os.path.exists(path): return None
@@ -66,6 +77,13 @@ def unskin(X, BI, BW, A, N=None):
     B = blend(BI, BW, A); I = np.linalg.inv(B[:, :, :3]); P = np.einsum('nij,nj->ni', I, X - B[:, :, 3]); return P if N is None else (P, unit(np.einsum('nij,nj->ni', I, N)))
 
 # ------------------------------------------------------------------ meshes
+def rays(P, F, O, D, far=1.0):
+    """How far it is from each place O along D to the first triangle (far + 1: none)."""
+    a, b, c = P[F].transpose(1, 0, 2); e, g = b - a, c - a; out = np.full(len(O), far + 1.0)
+    for i, (o, d) in enumerate(zip(O, D)):
+        p = np.cross(d, g); q = (e * p).sum(1); ok = np.abs(q) > 1e-14; iq = 1 / np.where(ok, q, 1); s = o - a; u = (s * p).sum(1) * iq; r = np.cross(s, e); v = (r @ d) * iq; t = (g * r).sum(1) * iq; m = ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 0) & (t < far)
+        if m.any(): out[i] = t[m].min()
+    return out
 def normals(P, F, weld=None):
     """Smooth normals; weld: number of the place each point stands at, so that seams stay smooth."""
     g = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); N = np.zeros((len(P), 3)); w = np.arange(len(P)) if weld is None else weld

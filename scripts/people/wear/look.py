@@ -17,9 +17,10 @@ def visible(P, F, UV, M, mat, sides=120, W=700, up=-.75, cull=0, box=None):
     """Pixels in which each triangle is seen, from sides views all round (up: least height of the eye, -1 = also from right below)."""
     V = f32(ring(sides, up)); lo, hi = box or (P.min(0), P.max(0)); mid = f32((lo + hi) / 2); R = float(np.linalg.norm(hi - lo) / 2 + .01); hit = np.zeros(len(F), I32); P, F = f32(P), i32(F); UV, M = f32(UV), i32(M); lib().seen(len(F), ptr(F), ptr(UV), ptr(M), mat, len(P), ptr(P), len(V), ptr(V), ptr(mid), ctypes.c_float(R), W, cull, ptr(hit)); return hit
 
-def skirt(W, X, at, sleeve, top=1.02, full=.88, wide=.13, leg0=1.0, leg1=.62, most=.95, knee=(.50, .25), calf=.5):
-    """Long coats follow the thighs: his left half the left one, the middle both half and half; the hips lead at the top. sleeve: 0 .. 1 how much a point belongs to an arm."""
-    z = X[:, 2]; k = smooth(top, full, z) * (1 - sleeve); l = smooth(leg0, leg1, z) * most; s = smooth(-wide, wide, X[:, 0]); c = smooth(knee[0], knee[1], z) * calf; S = np.zeros_like(W); S[:, at['Pelvis']] = 1 - l
+def skirt(W, X, at, sleeve, top=1.02, full=.88, wide=.13, leg0=1.0, leg1=.62, most=.95, knee=(.50, .25), calf=.5, sides=.30):
+    """Long coats follow the thighs: his left half the left one, the middle both half and half; the hips lead at the top. The sides follow less, so that they hang down beside the thighs of somebody who sits.
+    sleeve: 0 .. 1 how much a point belongs to an arm."""
+    z = X[:, 2]; k = smooth(top, full, z) * (1 - sleeve); m = most * (1 - sides * smooth(.12, .30, np.abs(X[:, 0])) * smooth(.12, 0, X[:, 1])); l = smooth(leg0, leg1, z) * m; s = smooth(-wide, wide, X[:, 0]); c = smooth(knee[0], knee[1], z) * calf; S = np.zeros_like(W); S[:, at['Pelvis']] = 1 - l
     for n, q in (('L', s), ('R', 1 - s)): S[:, at[n + ' Thigh']] = l * q * (1 - c); S[:, at[n + ' Calf']] = l * q * c
     return W * (1 - k)[:, None] + S * k[:, None]
 
@@ -28,20 +29,20 @@ class Look:
         s.name = name; s.p = p = person if isinstance(person, Person) else Person(person); s.A = pose(p, **(stand or STAND)); s.X, s.N = skin(p.P, p.BI, p.BW, s.A, p.N); s.parts = []; s.pics = {}; s.small = {}; s.keep = np.ones(len(p.F), bool); s.skipmat = {}
     def wear(s, mat, mesh, color=None, normal=None, orm=None, cut=0, W4=None):
         """mesh: finish.Mesh in the standing pose with weights for all bones; pictures once per material."""
-        bi, bw = four(mesh.W); s.parts.append((mat, mesh.P, mesh.N, mesh.F, mesh.UV, bi, bw))
+        bi, bw = four(mesh.W); s.parts.append((mat, mesh.P, mesh.N, mesh.F, mesh.UV, bi, bw, getattr(mesh, 'outer', 0)))
         if color is not None: s.pics[mat] = (color, normal, orm); s.small[mat] = cut
         return s
     def all(s, pose_=None, body=True, only=None):
         """Everything as it is in a pose (None = standing): [(P, F, N, UV, M, mats)]"""
         p = s.p; A = s.A if pose_ is None else pose(p, **POSES[pose_]) if isinstance(pose_, str) else pose_; out = []
         if body: X, N = skin(p.P, p.BI, p.BW, A, p.N); k = s.keep; out.append((X, p.F[k], N, p.UV, p.M[k], dress_mats(p)))
-        for mat, P, N, F, UV, bi, bw in s.parts:
+        for mat, P, N, F, UV, bi, bw, _ in s.parts:
             X, n = (P, N) if pose_ is None else skin(*[unskin(P, bi, bw, s.A, N)[i] if i == 0 else None for i in (0,)], bi, bw, A, unskin(P, bi, bw, s.A, N)[1]); c, nn, o = s.pics[mat]; out.append((X, F, n, UV, np.zeros(len(F), int), [material(half(c, 1024), None if nn is None else half(nn, 1024), None if o is None else half(o, 1024), cut=s.small.get(mat, 0), rough=.8)]))
         return out
     def solid(s, skip=()):
         """Body and all that is worn so far as one net with weights for all bones, standing."""
         p = s.p; W0 = np.zeros((len(p.P), len(p.bones)), F32); np.add.at(W0, (np.arange(len(p.P))[:, None], p.BI), p.BW); op = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'opacity']); X, F, W = [s.X], [p.F[s.keep & ~op]], [W0]; k = len(s.X)
-        for mat, P, N, f, UV, bi, bw in s.parts:
+        for mat, P, N, f, UV, bi, bw, _ in s.parts:
             if mat in skip: continue
             w = np.zeros((len(P), len(p.bones)), F32); np.add.at(w, (np.arange(len(P))[:, None], bi.astype(int)), bw); X.append(P); F.append(f + k); W.append(w); k += len(P)
         return np.concatenate(X), np.concatenate(F), np.concatenate(W)
@@ -53,6 +54,15 @@ class Look:
         sc = Scene()
         for P, F, N, UV, M, m in s.all(pose_): sc.add(P, F, N, UV, M, m)
         return sc.bake(sides=sides, **k)
+    def tuck(s, mats_=('coat',), depth=.008, hem=None):
+        """Bodies differ: what of the body would come through the coat is pushed under it (hands, neck and head stay). hem: the coat ends there; the thighs above it become slimmer, so that they do not come through in a stride."""
+        p = s.p; b = p.bones; free = np.isin(p.BI, [i for i, n in enumerate(b) if 'Hand' in n or 'Finger' in n or n in ('Neck', 'Head') or n[:1] in 'LRM' and n[1:2] != ' ']); free = (p.BW * free).sum(1) > .30; todo = ~free; X = s.X
+        if hem and hem < .75:
+            for a in 'LR':
+                t, c = [s.A[p.at[f'{a} {k}']] for k in ('Thigh', 'Calf')]; h, k = t[:, :3] @ p.J[p.at[f'{a} Thigh']] + t[:, 3], c[:, :3] @ p.J[p.at[f'{a} Calf']] + c[:, 3]; w = np.isin(p.BI, [p.at[f'{a} Thigh'], p.at[f'{a} Calf']]); w = (p.BW * w).sum(1) * smooth(hem + .05, hem + .20, X[:, 2]) * smooth(h[2] + .02, h[2] - .10, X[:, 2]); f = np.clip((h[2] - X[:, 2]) / (h[2] - k[2]), 0, 1.3)[:, None]; q = h + (k - h) * f; X = X + (q - X) * (w * .24)[:, None] * [1, 1, 0]
+        for mat, P, N, F, UV, bi, bw, outer in [q for q in s.parts if q[0] in mats_]:
+            f = F[:outer] if outer else F; lo, hi = P[f].min((0, 1)), P[f].max((0, 1)); i = np.nonzero(todo & (X > lo - .02).all(1) & (X < hi + .02).all(1))[0]; n = normals(X, p.F)[i]; out = rays(P, f, X[i], n, .07); back = rays(P, f, X[i], -n, .05); go = np.where((back < .05) & (out > .07), back + depth, np.where(out < depth, depth - out, 0)); X[i] -= n * go[:, None]
+        s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(s.X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; return s
     def hide(s, poses=('stride', 'other', 'up', 'look'), sides=110, margin=1, reach=.10, up=-.42, skip=None):
         """Takes away triangles of the body that nobody sees: neither standing nor, not farther than reach from the seen ones, in other poses. margin: so many rings around the seen ones stay. skip: triangles that go in any case (hair under a hat)."""
         p = s.p; s.keep = np.ones(len(p.F), bool) if skip is None else ~skip; k0 = np.nonzero(s.keep)[0]; mid = s.X[p.F].mean(1); near = None
@@ -68,7 +78,7 @@ class Look:
     def arrays(s):
         """As in raw.py, in the bind pose of the library."""
         p = s.p; q = p.q; P, N, UV, F, M, BI, BW = [p.P], [p.N], [p.UV], [p.F[s.keep]], [p.M[s.keep]], [p.BI], [p.BW]; k = len(p.P); mats_ = list(q['mats'])
-        for mat, x, n, f, uv, bi, bw in s.parts:
+        for mat, x, n, f, uv, bi, bw, _ in s.parts:
             if mat not in mats_: mats_.append(mat)
             a, b = unskin(x, bi, bw, s.A, n); P.append(a); N.append(b); UV.append(uv); F.append(f + k); M.append(np.full(len(f), mats_.index(mat))); BI.append(bi); BW.append(bw); k += len(x)
         P, N, UV, F, M, BI, BW = [np.concatenate(a) for a in (P, N, UV, F, M, BI, BW)]; u, i = np.unique(F, return_inverse=True); F = i.reshape(-1, 3); old = u[u < len(p.P)]; D = np.zeros((len(q['D']), len(u), 3), 'f2'); D[:, :len(old)] = q['D'][:, old]; V = np.concatenate([q['V'][old], q['V'].max() + 1 + np.arange(len(u) - len(old))])
@@ -81,6 +91,10 @@ class Look:
             if n is not None: Image.fromarray(n).save(f'{t}/{m}_normal.png', compress_level=6)
             if o is not None: Image.fromarray(o).save(f'{t}/{m}_orm.png', compress_level=6)
             uv = a['UV'][a['F'][a['M'] == list(a['mats']).index(m)]].mean(1); h, w = c.shape[:2]; px = c[((1 - uv[:, 1]) * h).astype(int).clip(0, h - 1), (uv[:, 0] * w).astype(int).clip(0, w - 1), :3]; mean[m] = '#%02x%02x%02x' % tuple(int(v) for v in np.median(px, 0))
+        for m, (o, k) in getattr(s.p, 'other', {}).items():                       # pictures of somebody else's legs
+            for kind in ('color', 'normal', 'specular'):
+                f = f'{o.dir}/Textures/{o.mats[k]}_{kind}.tga'
+                if os.path.exists(f): Image.open(f).convert('RGB').save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)
         info = dict(base=base or s.p.name, build=s.p.build, season=list(season), tags=dict(female=s.p.build == 'f', **tags), tint=tint or {}, cloth=cloth or {}, mean=mean, alpha=[m for m, v in s.small.items() if v], triangles={str(m): int((a['M'] == i).sum()) for i, m in enumerate(a['mats'])}, **({'note': note} if note else {}), **more); json.dump(info, open(f'{t}/look.json', 'w'), indent=1)
         d = f'{OUT}/{s.name}'; old = f'{OUT}/.{s.name}.old'; shutil.rmtree(old, ignore_errors=True); os.path.exists(d) and os.rename(d, old); os.rename(t, d); shutil.rmtree(old, ignore_errors=True); print(s.name, 'handed over:', len(a['P']), 'points', len(a['F']), 'triangles', info['triangles'], f"{sum(os.path.getsize(f'{d}/{f}') for f in os.listdir(d)) / 1e6:.1f} MB"); return info
 def half(a, size):

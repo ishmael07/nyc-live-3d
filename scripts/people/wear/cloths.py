@@ -28,7 +28,7 @@ def plain(c, dark, light=None, seed=0, thread=.0018, depth=1.0, rough=.8, slub=.
     """Plain weave with threads one can see: canvas, linen, tweed (slub: thick places in the yarn)."""
     dark = hexa(dark); light = hexa(light) if light else np.minimum(1, dark * 1.35 + .02); x = np.cos(2 * np.pi * c.U / thread) * np.cos(2 * np.pi * c.V / thread); warp, weft = noise(c, thread * .8, seed, 12), nd.gaussian_filter1d(noise(c, thread * .8, seed + 1), max(1, .012 * c.d), axis=1); weft = weft / (weft.std() + 1e-9) * .5; f = noise(c, .0012, seed + 2)
     c.color[:] = mix(dark, light, np.clip(.4 + fleck * (warp * .5 + weft * .5) + f * .15 + x * .12 + noise(c, .09, seed + 3) * .05, 0, 1)); c.height += (x * .00006 + (warp + weft) * .00005 * (1 + slub)) * depth; c.rough[:] = rough
-def nylon(c, color, seed=0, crinkle=1.0, rough=.42):
+def nylon(c, color, seed=0, crinkle=1.0, rough=.50):
     """Thin dense shell of down coats: no threads, but fine creases, a soft gleam."""
     col = hexa(color); r = lambda s, k: 1 - np.abs(noise(c, s, k)) * 2; cr = np.clip(r(.012, seed), 0, 1) ** 4 * .6 + np.clip(r(.005, seed + 1), 0, 1) ** 4 * .4; c.color[:] = np.clip(col * (1 + noise(c, .05, seed + 2)[..., None] * .05 + cr[..., None] * .05), 0, 1); c.height += (cr * .00022 + noise(c, .009, seed + 3) * .00012) * crinkle; c.rough[:] = rough + noise(c, .03, seed + 4) * .05 + cr * .04
 def leather(c, color, seed=0, grain=.0024, worn=1.0, rough=.42):
@@ -110,6 +110,20 @@ def sew(c, shared, deep=.0008, rim=.0008, dark=.16, open_=.0025):
         if n in shared: seam(c, L, deep=deep, dark=dark)
         elif rim: d, _ = near(c, L, .012); c.height -= rim * np.exp(-(d / open_) ** 2)
 def finish_shade(c, tint=.25, dust=0, hem=None, seed=5):
-    """Folds and hollows (c.open: how much sky each place sees) into the shade picture, a little of it into the colour, too; dust: dirt from the street up to the height hem."""
-    a = np.clip(c.open / max(.6, np.percentile(c.open[c.inside], 90)), 0, 1.05) if hasattr(c, 'open') else 1; c.shade *= a; c.color *= (1 - tint * (1 - np.clip(a, 0, 1)))[..., None] if hasattr(c, 'open') else 1
+    """Folds and hollows (c.open: how much sky each place sees) into the shade picture (not in full: arms move, and the page has its own shade of the body), a little of it into the colour, too; dust: dirt from the street up to the height hem."""
+    a = np.clip(c.open / max(.6, np.percentile(c.open[c.inside], 90)), 0, 1.05) if hasattr(c, 'open') else 1; c.shade *= .42 + .58 * a; c.color *= (1 - tint * (1 - np.clip(a, 0, 1)))[..., None] if hasattr(c, 'open') else 1
     if dust and hem: k = smooth(hem + .16, hem, c.X3[..., 2]) * np.clip(.5 + noise(c, .03, seed) + noise(c, .008, seed + 1) * .6, 0, 1.5); c.color[:] = c.color + (np.array([.30, .27, .23], np.float32) - c.color) * (dust * k)[..., None]
+# ------------------------------------------------------------------ jackets
+def quilt(c, pitch, first, to=9, seed=0, deep=.0035, pucker=.0014, along='v'):
+    """Quilted lines: a sharp crease with a stitch in it, the cloth gathered in small wrinkles on both sides."""
+    q = c.V if along == 'v' else c.U; d = np.abs((q - first) / pitch - np.round((q - first) / pitch)) * pitch; d = np.where((q < first - pitch * .4) | (q > to), pitch, d); w = nd.gaussian_filter(np.random.default_rng([seed, 11]).standard_normal((c.h, c.w), np.float32), (.007 * c.d, .0019 * c.d) if along == 'v' else (.0019 * c.d, .007 * c.d)); w = w / (w.std() + 1e-9) * .6
+    c.height += -deep * np.exp(-(d / .0042) ** 2) + pucker * w * np.exp(-(d / .013) ** 2); g = np.exp(-(d / .0016) ** 2); s = .5 + .5 * np.sin((c.U if along == 'v' else c.V) * 2 * np.pi / .0034); c.shade *= 1 - .42 * np.exp(-(d / .0045) ** 2); c.color *= (1 - .22 * g * (1 - .6 * s))[..., None]; return d
+def gather(c, d, wide, seed=0, amt=.0016, size=.0030):
+    """An elastic edge (d: distance to it): a smooth band with upright wrinkles."""
+    w = nd.gaussian_filter(np.random.default_rng([seed, 12]).standard_normal((c.h, c.w), np.float32), (.012 * c.d, size * c.d)); w = w / (w.std() + 1e-9) * .6; m = smooth(wide * 2.6, wide * .7, d); c.height += amt * w * m - .0012 * np.exp(-((d - wide) / .0015) ** 2); c.shade *= 1 - .25 * np.exp(-((d - wide) / .002) ** 2)
+def zipper(c, L, color='#1a1b1e', teeth='#6d6f73', wide=.0075, metal=.0, tape=True, shine=.35):
+    """Half of a zipper along the border L: the tape and, right at the edge, the teeth."""
+    d, s = near(c, L, .02); t = smooth(wide + .001, wide - .001, d) if tape else 0 * d; c.color[:] = mix(c.color, hexa(color) * (.9 + .1 * np.sign(np.sin(s * 2 * np.pi / .0016)))[..., None], t); c.rough[:] = c.rough * (1 - t) + .8 * t; c.height += -.0009 * t; k = smooth(.0034, .0027, d); f = s / .0030 - np.floor(s / .0030); b = k * smooth(.12, .25, f) * smooth(.88, .75, f); c.color[:] = mix(c.color, hexa(teeth), k * (.45 + .55 * b)); c.height += .0013 * b * k; c.rough[:] = c.rough * (1 - k) + shine * k; c.metal[:] = c.metal * (1 - k) + metal * k; c.shade *= 1 - .3 * np.exp(-((d - wide) / .0013) ** 2) * (1 if tape else 0) - .25 * k * (1 - b)
+def zip_pocket(c, a, b, color='#141517', teeth='#55575b', seed=0):
+    """A closed zip pocket between two flat places, under a small lip."""
+    d, s = near(c, [a, b], .02); c.height += .0012 * smooth(.012, .009, d) - .0016 * smooth(.0045, .0035, d); t = smooth(.0042, .0034, d); f = s / .003 - np.floor(s / .003); c.color[:] = mix(c.color, hexa(color), t); k = smooth(.0018, .0012, d) * (.5 + .5 * np.sin(2 * np.pi * f)); c.color[:] = mix(c.color, hexa(teeth), k); c.shade *= 1 - .35 * np.exp(-((d - .0045) / .0016) ** 2)
