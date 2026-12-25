@@ -79,10 +79,10 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
 
   // ---------------------------------------------------------------- rain and snow
   const sky = { rain: 0, snow: 0 }; stage.walkers = list;
-  /** How somebody walks in this weather. In the rain nearly half have an umbrella, a quarter pulls the shoulders up and hurries, in the snow the steps get short. w.dry: how he walks otherwise. */
+  /** How somebody walks in this weather. In the rain most without a hood have an umbrella, some pull the shoulders up and hurry, in the snow the steps get short. w.dry: how he walks otherwise. */
   function outfit(w, at) {
     if (w.dry === 'leash' || w.dry === 'push' || w.dry === 'run' || w.dry === 'shop') { w.pace = 1; return; } const u = w.luck, wet = sky.rain > 0.25, white = sky.snow > 0.3, s = w.dry; let k = s;
-    if (wet) k = u < 0.47 ? 'umbrella' : u < 0.72 ? 'hurry' : s === 'text' || s === 'stroll' ? 'walk' : s; else if (white) k = u < 0.08 ? 'umbrella' : u < 0.30 ? 'hurry' : u < 0.58 ? 'pocket' : s === 'text' || s === 'stroll' || s === 'walk' ? 'shuffle' : s; w.style = k; w.pace = wet ? (k === 'umbrella' ? 1.06 : 1.2) : white ? 0.84 : 1; if (at) w.open = k === 'umbrella' ? 1 : 0;
+    if (wet) k = w.hood ? (u < 0.5 ? 'hurry' : 'pocket') : u < 0.62 ? 'umbrella' : u < 0.82 ? 'hurry' : s === 'text' || s === 'stroll' ? 'walk' : s; else if (white) k = u < 0.08 ? 'umbrella' : u < 0.30 ? 'hurry' : u < 0.58 ? 'pocket' : s === 'text' || s === 'stroll' || s === 'walk' ? 'shuffle' : s; w.style = k; w.pace = wet ? (k === 'umbrella' ? 1.06 : 1.2) : white ? 0.84 : 1; if (at) w.open = k === 'umbrella' ? 1 : 0;
   }
 
   // ---------------------------------------------------------------- who belongs here now
@@ -162,8 +162,9 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
     } return out;
   }
   /** Somebody new, dressed like nobody close by: of a few people the one whose double is farthest away, clothes first, then the face. */
+  const up = (l) => l.hood === 2, wet = () => { let n = 0, h = 0; for (const o of list) { n++; if (o.hood) h++; } return h < n * 0.24; }; // in the rain about every fourth has the hood up
   function fresh(x, y) {
-    let best = null, bv = -1; for (let k = 0; k < 7; k++) { const w = make(); let v = 30; for (let j = 0; j < 2; j++) for (const o of j ? api.still : list) { if (o.look !== w.look) continue; const d = max(abs(o.x - x), abs(o.y - y)); if (o.set === w.set) v = min(v, d); else if (d < 7) v = min(v, 12 + d); } if (v > bv) { bv = v; best = w; } if (v >= 25) break; }
+    let best = null, bv = -1; for (let k = 0; k < 7; k++) { const w = sky.rain > 0.25 && k < 2 && wet() ? make(rnd(), up) : make(); let v = 30; for (let j = 0; j < 2; j++) for (const o of j ? api.still : list) { if (o.base ? o.base !== w.base : o.look !== w.look) continue; const d = max(abs(o.x - x), abs(o.y - y)); if (o.set === w.set) v = min(v, d); else if (d < 16) v = min(v, 9 + d); } if (v > bv) { bv = v; best = w; } if (v >= 25) break; }
     best.luck = rnd(); best.open = 0; best.pace = 1; return best;
   }
   /** Friends, couples, colleagues: whoever comes along walks beside or just behind the first. */
