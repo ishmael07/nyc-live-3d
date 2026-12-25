@@ -30,11 +30,15 @@ def person(folder, faces=False):
     o.update(bones=np.array([b.name for b in B]), up=np.array([no[b.parent.name] if b.parent else -1 for b in B], 'i2'), J=np.array([(A @ np.array([*b.head_local, 1]))[:3] for b in B], 'f4'), R=r.astype('f4'), mats=np.array([m.name for m in me.materials]), name=np.array(name))
     f = f'{folder}/Export/{name}_facial.fbx'
     if faces and os.path.exists(f):
-        base = me.vertices; p0 = np.empty(nv * 3, 'f4'); base.foreach_get('co', p0); p0 = p0.reshape(-1, 3).copy(); _, fo = load(f); K = fo.data.shape_keys.key_blocks; W = np.array(fo.matrix_world)[:3, :3]; q = np.empty(len(fo.data.vertices) * 3, 'f4'); k0 = K[0]; k0.data.foreach_get('co', q); b0 = q.reshape(-1, 3).copy()
-        if len(b0) != nv or np.abs(b0 - p0).max() > 1e-2 * max(1, np.abs(p0).max()): print('the points of the face file are in another order', len(b0), nv, np.abs(b0[:min(nv, len(b0))] - p0[:min(nv, len(b0))]).max())
-        else:
+        A0 = np.array(ob.matrix_world); p0 = np.empty(nv * 3, 'f4'); me.vertices.foreach_get('co', p0); p0 = p0.reshape(-1, 3) @ A0[:3, :3].T + A0[:3, 3]; _, fo = load(f); K = fo.data.shape_keys.key_blocks; A1 = np.array(fo.matrix_world); q = np.empty(len(fo.data.vertices) * 3, 'f4')
+        def points(k): k.data.foreach_get('co', q); return q.reshape(-1, 3) @ A1[:3, :3].T + A1[:3, 3]
+        b0 = points(K[0]); same = len(b0) == nv and np.linalg.norm(b0 - p0, axis=1).max() < 1e-3; at = np.arange(nv)
+        if not same:                                                            # one of the files has its points in another order: they are found again by their place
+            from scipy.spatial import cKDTree
+            gap, at = cKDTree(b0).query(p0); print(f'{name}: points of the face file found by place, farthest {gap.max() * 1000:.2f} mm'); same = gap.max() < 3e-3
+        if same:
             D = []
-            for k in K[1:]: k.data.foreach_get('co', q); d = (q.reshape(-1, 3) - b0) @ W.T; d[np.linalg.norm(d, axis=1) < 5e-5] = 0; D.append(d[o['V']].astype('f2'))
+            for k in K[1:]: d = (points(k) - b0)[at]; d[np.linalg.norm(d, axis=1) < 5e-5] = 0; D.append(d[o['V']].astype('f2'))
             o.update(shapes=np.array([k.name for k in K[1:]]), D=np.array(D, 'f2'))
     return o
 
