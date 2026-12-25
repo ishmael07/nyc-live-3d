@@ -4,6 +4,7 @@ import { createRoads } from './law/road.js';
 import { createForce } from './law/force.js';
 import { createLights } from './law/lights.js';
 import { createHelp } from './law/help.js';
+import { createShunt } from './law/shunt.js';
 import { nearest } from './law/places.js';
 import { LINES, WHY, EXCUSE, EXCUSES, PAID, FLEE, CALLER, TALKED, FIRE, MEDIC, pick } from './law/lines.js';
 import { light, phase } from '../signals.js';
@@ -25,13 +26,13 @@ export function createLaw(play, rnd = Math.random) {
   let night = 0, now = 0, t = 0, grip = 0, held = 0, doorT = 0, freeT = 0, talking = false, talkT = 0, excused = false, seq = null, shown = '', starKey = '', shoves = 0, shoveT = -99, starT = 0, quiet = false, under = null, orderT = 0, line = null, camT = -99, fastT = 0, paidT = -99, tookT = 0, warned = false; const done = {}, calls = new Map(), tickets = new Map(), marks = {}, sirens = [], blinkers = [], W = [];
   const say = (who, text, at) => ui.say(who, text, 0, at), P = (c) => c?.p || c, inside = () => !!walk.ins?.state || !!play.world || !!play.rooms?.room, vkey = () => { const V = play.vehicle; if (!V) return null; const c = play.drive?.car; return c ? `${c.t}/${c.no}` : V.kind || 'car'; };
   const look = { car: null, worn: null }, seenIn = {}, looks = () => { look.car = vkey(); const w = store.data?.worn; if (!w || typeof w !== 'object') look.worn = w || null; else if (w.coat !== seenIn.coat || w.hat !== seenIn.hat || w.eyes !== seenIn.eyes || look.worn == null) { seenIn.coat = w.coat; seenIn.hat = w.hat; seenIn.eyes = w.eyes; look.worn = `${w.coat || ''}|${w.hat || ''}|${w.eyes || ''}`; } return look; }; // the same coat, hat and glasses are the same person
-  const heat = createHeat({ rnd, tell }), roads = createRoads({ streets, traffic, rnd, now: () => now }), G = { play, streets, traffic, roads, heat, me, low, rnd, night: () => night, hidden: inside, look: looks, talk, over: () => !!seq, pilot, eye };
+  const heat = createHeat({ rnd, tell }), roads = createRoads({ streets, traffic, rnd, now: () => now }), shunt = createShunt({ play }), G = { shunt, play, streets, traffic, roads, heat, me, low, rnd, night: () => night, hidden: inside, look: looks, talk, over: () => !!seq, pilot, eye };
   /** Who holds the wheel: in a chase the physics of the driving part, if it is there (such a car can miss a bend like you), else and for everything that needs an exact place our own way of following the road. */
   function pilot(car, plan) {
-    const own = roads.bot(car, plan), B = !low && plan.chase && !plan.chase.foot && play.drive?.bot; if (!B) return own;
-    const w = { plan, own, phys: null, bad: 0, get dead() { return !w.phys && own.dead; }, stop() { own.stop(); w.phys?.stop(); w.phys = null; }, tick(dt) {
-      const q = plan.chase, d = hypot(q.x - car.x, q.y - car.y), ahead = cos(atan2(q.y - car.y, q.x - car.x) - car.h); if (w.phys) { w.bad = car.v < 1 && abs(q.v || 0) > 3 ? w.bad + dt : 0; if (d > 60 || w.bad > 1.2 || w.phys.on === false) { w.phys.stop(); w.phys = null; own.off = false; own.W = null; w.bad = -4; } else w.phys.brain && (w.phys.brain.plan.v = plan.v); return; } if (w.bad < 0) { w.bad += dt; return; }
-      if (d < 42 && d > 7 && ahead > 0.6 && own.v > 3 && abs(q.v || 0) > 4 && streets.clear(car.x, car.y, q.x, q.y) > 0.9) try { car.vx = cos(car.h) * own.v; car.vy = sin(car.h) * own.v; w.phys = B(car, { chase: q, v: plan.v, siren: plan.siren, ram: plan.ram, wild: true, slot: plan.side || 0 }); own.off = true; } catch (e) { console.error(e); w.phys = null; } } }; return w;
+    const own = roads.bot(car, plan), B = !low && plan.chase && !plan.chase.foot && play.drive?.bot;
+    const w = { plan, own, phys: null, bad: 0, get dead() { return !w.phys && own.dead; }, get arrived() { return own.arrived; }, stop() { own.stop(); if (w.phys) { w.phys.stop(); w.phys = null; shunt.take(car, own); } }, tick(dt) {
+      if (!w.phys) shunt.tick(car, own, dt, true); if (!B || car.shunt > 0) return; const q = plan.chase, d = hypot(q.x - car.x, q.y - car.y), ahead = cos(atan2(q.y - car.y, q.x - car.x) - car.h); if (w.phys) { w.bad = car.v < 1 && abs(q.v || 0) > 3 ? w.bad + dt : 0; if (d > 60 || w.bad > 1.2 || w.phys.on === false) { w.phys.stop(); w.phys = null; shunt.take(car, own); w.bad = -4; } else w.phys.brain && (w.phys.brain.plan.v = plan.v); return; } if (w.bad < 0) { w.bad += dt; return; }
+      if (d < 42 && d > 7 && ahead > 0.6 && own.v > 3 && abs(q.v || 0) > 4 && streets.clear(car.x, car.y, q.x, q.y) > 0.9) try { if (car.b) { car.b.vx = cos(car.h) * own.v; car.b.vy = sin(car.h) * own.v; } w.phys = B(car, { chase: q, v: plan.v, siren: plan.siren, ram: plan.ram, wild: true, slot: plan.side || 0 }); own.off = true; } catch (e) { console.error(e); w.phys = null; } } }; return w;
   }
   const force = (G.force = createForce(G)), lights = createLights(G), help = createHelp(G); play.group?.add(lights.group, help.group); const cop = () => force.cops.find((c) => c.d < 14 && c.reel <= 0) || null;
 
