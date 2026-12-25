@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { M, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
 import { ADS_U, POSTER_GLSL } from './ads.js';
+import { LIVERY_GLSL } from './livery.js';
 
 /** What paint in the shade mirrors is never more than a few times as bright as the light that is there, nor as colourful as a sunny wall: or a blue bus in a dark street turns to gold foil. The cars do the same (walk/cars.js). */
 export const TAME_GLSL = 'vec3 tame(vec3 e, float here) { float q = dot(e, vec3(0.3, 0.6, 0.1)), m = here * 2.3 + 1e-4; return mix(vec3(q), e, 0.6) * (m * (1.0 - exp(-q / m)) / max(q, 1e-5)); }\n';
@@ -70,28 +71,7 @@ vec3 softCol(vec3 r) { // the same, blurred
   return mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, r.z));
 }
 float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
-${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}vec3 busPaint(vec3 p, vec3 n) {
-  vec3 blue = lin(vec3(0.055, 0.255, 0.60)), lblue = lin(vec3(0.36, 0.70, 0.90)), yel = lin(vec3(0.985, 0.72, 0.09)), wht = lin(vec3(0.93, 0.94, 0.94));
-  float x = p.x + uXoff, liv = vD.w;
-  float newLiv = 1.0 - mod(liv, 2.0), sbs = step(1.5, liv);
-  float t = clamp((uLen * 0.16 - x) / (uLen * 0.66), 0.0, 1.0), h = p.z - 0.32;
-  float e = max(fwidth(h), 0.002);
-  float hy = pow(t, 2.3) * 3.4 - 0.02, hb = hy + 0.05 + 0.75 * t * (1.0 - 0.35 * t);
-  vec3 a = mix(blue, lblue, smoothstep(e, -e, h - hb)); a = mix(a, yel, smoothstep(e, -e, h - hy));
-  a = mix(a, yel, step(0.8, -n.x)); a = mix(a, blue, step(0.6, n.x)); 
-  vec3 b = wht;
-  float side = step(abs(n.x), 0.5);
-  b = mix(b, lin(vec3(0.0, 0.225, 0.62)), side * smoothstep(e, -e, abs(p.z - (uBox.y > 1.1 ? 1.62 : 1.03)) - 0.15));
-  vec3 c = mix(b, a, newLiv);
-  // Select Bus Service wrap: light blue below the windows with white sweeps
-  float wv = 0.95 + 0.33 * sin(x * 0.55 + 0.6), wv2 = 0.62 + 0.30 * sin(x * 0.42 + 2.2);
-  vec3 sb = lin(vec3(0.33, 0.70, 0.90));
-  sb = mix(sb, wht, smoothstep(e, -e, abs(p.z - wv) - 0.055 - 0.05 * sin(x * 0.8)));
-  sb = mix(sb, lin(vec3(0.10, 0.36, 0.72)), smoothstep(e, -e, p.z - wv2));
-  c = mix(c, sb, sbs * smoothstep(e, -e, p.z - 1.36) * step(-0.8, -abs(n.x)));
-  return c;
-}
-void main() {
+${LIVERY_GLSL}${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}void main() {
   int m = vMat; float share = fract(vFlags + 0.005); // fading between two levels of detail
   if (share > 0.015 && (ign(gl_FragCoord.xy) < share) == (bit(16.0) > 0.5)) discard;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN), V = normalize(vV), col = lin(vCol);
@@ -147,7 +127,7 @@ void main() {
     vec2 g = fract(q * vec2(256.0, N)) - 0.5; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : texture(uText, vec3(q, vCol.r > 0.25 ? vD.x : vD.y)).r;
     t *= mix(1.0 - smoothstep(0.3, 0.55, length(g)), 0.75, smoothstep(0.15, 0.5, w)); emit = (uBus > 0.5 ? vec3(1.0, 0.50, 0.04) : uSign * ends) * t * 1.5; gloss = 0.05;
   }
-  else if (m == ${M.DECAL}) { vec2 q = uv / hs * 0.5 + 0.5; vec4 b = texture(uBullets, vec3(q, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vCol.g > 0.5 ? lin(vec3(vCol.b)) : b.rgb; gloss = 0.1; }
+  else if (m == ${M.DECAL}) { vec2 q = uv / hs * 0.5 + 0.5; vec4 b = texture(uBullets, vec3(q, floor(vCol.r * 255.0 + 0.5))); if (vCol.g < 0.5 && vCol.b > 0.2 && vCol.b < 0.3 && mod(vD.w, 2.0) < 0.5) { if (b.a < 0.5) discard; col = mix(vec3(0.86), busPaint(vL, vec3(1.0, 0.0, 0.0)), smoothstep(0.35, 0.75, b.r)); gloss = 0.14; } else if (vCol.g < 0.5 && vCol.b > 0.5) { col = mix(busPaint(vL, vCol.b > 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)), vec3(0.86), smoothstep(0.15, 0.75, b.a)); gloss = 0.14; } else { if (b.a < 0.5) discard; col = vCol.g > 0.5 ? lin(vec3(vCol.b)) : b.rgb; gloss = 0.1; } }
   else if (m == ${M.NUMBER}) { // hs.x = number of digits
     if (vD.z < 0.5) discard; float i = floor(uv.x), dv = pow(10.0, hs.x - 1.0 - i); if (vD.z < dv) discard; float dg = floor(mod(floor(vD.z / dv + 0.001), 10.0));
     vec2 q = vec2((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y); vec4 b = textureLod(uBullets, vec3(q, ${DIGIT0}.0 + dg), max(0.0, log2(fwidth(uv.y) * 128.0) - 0.6)); if (b.a < 0.42) discard;
@@ -157,7 +137,8 @@ void main() {
     #ifdef BAKE
       discard; // far away all buses of a kind share one picture
     #endif
-    vec4 b = poster(uv / hs * 0.5 + 0.5, step(0.0, vL.y) + 2.0 * step(vL.x, 0.0), vD.z); if (b.a < 0.5) discard; col = b.rgb; gloss = 0.08; }
+    if (bare(vD.z)) discard;
+    vec4 b = poster(uv / hs * 0.5 + 0.5, step(0.0, vL.y) + 2.0 * step(vL.x + sign(vL.y) * uv.x, 0.1), vD.z); if (b.a < 0.5) discard; col = b.rgb; gloss = 0.08; }
   else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
   else if (m == ${M.DOORLED}) { col = vec3(0.6); emit = vec3(0.75, 0.85, 1.0) * (0.12 + 0.5 * night); }
   else if (m == ${M.BAKED}) { vec4 b = texture2D(uBaked, uv); col = b.rgb * b.rgb; steel = (1.0 - uBus) * step(0.05, dot(col, vec3(0.33))) * hs.x; glow = 1.0 - b.a; gloss = 0.05; }
@@ -263,7 +244,7 @@ const col3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r
 // look: { box:[hw, floor, ceil, hl], seatA, seatB, sign, led, bus, len, xoff }
 export function classUniforms(shared, look) {
   return { ...shared, uBox: { value: new THREE.Vector4(...look.box) }, uSeatA: { value: col3(look.seatA) }, uSeatB: { value: col3(look.seatB) }, uSign: { value: col3(look.sign ?? '#ffffff') },
-    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 }, uAds: ADS_U };
+    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 }, uWave: { value: new THREE.Vector4(...(look.wave ?? [0, 0, 1.3, 1.2])) }, uAds: ADS_U };
 }
 export function vehicleMaterial(uniforms, mode) {
   const ghost = mode === 'ghost', bake = mode === 'bake';

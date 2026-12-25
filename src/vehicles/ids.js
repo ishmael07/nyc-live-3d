@@ -30,6 +30,9 @@ export const LINE_NAME = {
 };
 const keys = Object.keys(ROUTES);
 const EXTRA = ['blank', 'mta', 'flag', 'chair', 'sbs', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'];
+/** Words on the flanks of the buses and into how many layers each is cut, from left to right: word + number of the piece. */
+export const WORDS = { clean: 4, hybrid: 3, electric: 3, city: 2, sun: 2 };
+for (const [w, n] of Object.entries(WORDS)) for (let i = 0; i < n; i++) EXTRA.push(w + i);
 export const index = new Map([...keys, ...EXTRA].map((k, i) => [k, i]));
 export const BLANK = index.get('blank'), DIGIT0 = index.get('d0');
 export const layerOf = (k) => index.get(String(k)) ?? BLANK;

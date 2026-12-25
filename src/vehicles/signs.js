@@ -3,11 +3,24 @@
 //   text:    destination texts at LED resolution (256 x 24), filled on demand and recycled
 import * as THREE from 'three';
 
-import { ROUTES, index } from './ids.js';
+import { ROUTES, WORDS, index } from './ids.js';
 export { ROUTES, LINE_NAME, BLANK, DIGIT0, layerOf, routeLayer } from './ids.js';
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
+/** A word painted on a bus, w wide and h high, white: a bolt before the kind of its engine, half of it in light letters. */
+function drawWord(g, word, w, h) {
+  const fit = (t, x, room, y) => { g.save(); g.translate(x, y); g.scale(room / g.measureText(t).width, 1); g.fillText(t, 0, 0); g.restore(); }; g.fillStyle = '#ffffff05'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  if (word === 'clean') { g.font = `600 ${h * 0.86}px "Trebuchet MS", "Gill Sans", ${FONT}`; fit('clean-energy bus', w * 0.01, w * 0.98, h * 0.72); return; }
+  if (word === 'city') { g.font = `bold ${h * 0.44}px ${FONT}`; fit('New York City Bus', w * 0.01, w * 0.98, h * 0.64); return; }
+  if (word === 'sun') { // rays round two small words
+    g.strokeStyle = '#fff'; g.lineWidth = h * 0.05; g.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = (i / 12) * 2 * Math.PI + 0.2, x = Math.cos(a), y = Math.sin(a); if (x > 0.35 && y > -0.35) continue; g.beginPath(); g.moveTo(h * (0.5 + 0.22 * x), h * (0.5 + 0.22 * y)); g.lineTo(h * (0.5 + 0.46 * x), h * (0.5 + 0.46 * y)); g.stroke(); }
+    g.font = `bold ${h * 0.27}px ${FONT}`; fit('ELECTRIC', h * 0.62, h * 1.32, h * 0.58); fit('POWERED', h * 0.62, h * 1.32, h * 0.86); return;
+  }
+  const a = word === 'hybrid' ? 0.60 : 0.66, x0 = w * 0.115; g.beginPath(); [[0.62, 0.06], [0.10, 0.56], [0.46, 0.56], [0.30, 0.97], [0.92, 0.42], [0.54, 0.42], [0.86, 0.06]].forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](u * w * 0.09, v * h)); g.fill();
+  g.font = `900 ${h * 0.92}px ${FONT}`; fit(word.toUpperCase(), x0, (w - x0) * a - w * 0.006, h * 0.84); g.font = `300 ${h * 0.92}px "Helvetica Neue Light", "Segoe UI Light", ${FONT}`; fit('BUS', x0 + (w - x0) * a, (w - x0) * (1 - a) - w * 0.01, h * 0.84);
+}
 function drawLayer(g, S, key) {
+  const part = /^([a-z]{3,})(\d)$/.exec(key); if (part && WORDS[part[1]]) { g.save(); g.clearRect(0, 0, S, S); g.beginPath(); g.rect(0, 0, S, S); g.clip(); g.translate(-S * part[2], 0); drawWord(g, part[1], S * WORDS[part[1]], S); g.restore(); return; }
   g.clearRect(0, 0, S, S);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const r = ROUTES[key], c = S / 2;
