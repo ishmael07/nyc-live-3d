@@ -89,14 +89,14 @@ export function createHand(play, on = {}) {
   function air(dt) { for (let i = fly.length - 1; i >= 0; i--) { const f = fly[i]; f.t += dt / f.d; const k = Math.min(1, f.t); M.makeRotationX(f.r * k); f.m.matrix.makeRotationZ(f.r * k * 0.7).multiply(M).setPosition(f.x0 + (f.x - f.x0) * k, f.y0 + (f.y - f.y0) * k, f.z0 + (f.z - f.z0) * k + 1.1 * k * (1 - k) * (0.4 + f.d)); f.m.matrixWorldNeedsUpdate = true; if (k >= 1) { f.m.removeFromParent(); f.m.material.dispose(); f.b.used--; fly.splice(i, 1); f.done?.(); } } }
 
   const api = {
-    group, S, U, lying, bits, lay, gone, toss, crumb, spot, get id() { return S.next !== null ? S.next.id : S.id; }, get full() { return S.next !== null ? S.next.full : S.full; }, get eating() { return !!S.go; }, get umbrella() { return U.want; }, get seen() { return seen && !H.off; },
+    group, S, U, lying, bits, lay, gone, toss, crumb, spot, get id() { return S.next !== null ? S.next.id : S.id; }, get full() { return S.next !== null ? S.next.full : S.full; }, get eating() { return !!(S.next !== null ? S.next.go : S.go); }, get umbrella() { return U.want; }, get seen() { return seen && !H.off; },
     /** Takes something in the hand, or puts away what is there (null). The arm goes down first and comes up with the new thing. */
     hold(id, full = 1) { if (id && !ITEMS[id]) return false; if (id === (S.next ? S.next.id : S.id) && full === api.full) return true; S.next = { id: id || null, full }; return true; },
     /** Starts to eat, drink or stops. */
-    eat(go = 1) { S.go = go; if (go) S.wait = 0; return S.go; },
+    eat(go = 1) { if (S.next !== null) return (S.next.go = go); /* it is still on its way up */ S.go = go; if (go) S.wait = 0; return S.go; },
     rain(id) { U.want = id || null; }, gust(sec = 2.5) { U.blow = sec; }, wave(k) { H.wave = k; },
     update(dt, inside) {
-      if (S.next !== null) { if (S.phase === 'down' || S.phase === '' || !S.id) { H.e = Math.max(0, H.e - dt * 4); if (S.id) H.kr = Math.max(0, H.kr - dt * 3.6); if (!S.id || H.kr <= 0) { const n = S.next; S.next = null; build(n.id, n.full); H.kr = 0; if (H.left === 'tray' || H.left === 'both') { H.left = ''; H.kl = 0; } } } else { S.phase = 'down'; } } else if (S.id) { H.kr = Math.min(1, H.kr + dt * 3); if (!H.off) eat(dt); }
+      if (S.next !== null) { if (S.phase === 'down' || S.phase === '' || !S.id) { H.e = Math.max(0, H.e - dt * 4); if (S.id) H.kr = Math.max(0, H.kr - dt * 3.6); if (!S.id || H.kr <= 0) { const n = S.next; S.next = null; build(n.id, n.full); if (n.go) { S.go = n.go; S.wait = 0.1; } H.kr = 0; if (H.left === 'tray' || H.left === 'both') { H.left = ''; H.kl = 0; } } } else { S.phase = 'down'; } } else if (S.id) { H.kr = Math.min(1, H.kr + dt * 3); if (!H.off) eat(dt); }
       if (S.id && S.next === null) { const two = S.dish ? 'tray' : H.kind === 'read' && H.wide > 0.15 ? 'both' : ''; if (two && !H.left) { H.left = two; H.kl = 0; } if (H.left === two && two) { H.r2 = S.dish ? S.b.r : 0.02; H.kl = Math.min(1, H.kl + dt * 3); } } else if (H.left && H.left !== 'umbrella') { H.kl = Math.min(H.kl, H.kr); if (H.kl <= 0) H.left = ''; } rain(dt);
       const vis = !!S.id && seen && !H.off && !H.phone && H.kr > 0.12; if (main) main.visible = vis; if (tool) tool.visible = vis; if (fill) fill.visible = vis && S.show > 0.03; group.visible = true; if (me.first && !me.selfie && own.body && own.mesh && (vis || brolly?.visible)) own.mesh.material = own.body.m.mat; // your own hands are seen while they hold something
       if (vis) {
