@@ -27,7 +27,7 @@ export class Buses {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
@@ -90,12 +90,12 @@ export class Buses {
         const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + b.speed * age * 0.9); let v = b.vis || 0;
         if (b.sd != null && b.ss !== s) { const h = this.along(s, b.x, b.y, 60, true); b.sd = h; b.nx = null; } // a different variant of the route: carry on from the same spot
         if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; b.born = now; }
-        else if (b.dwell > 0) { b.dwell -= dt; b.bell = false; v = 0; if (d - b.sd > 160) b.dwell = 0; }
+        else if (b.dwell > 0) { b.dwell -= dt; b.bell = b.asked = false; v = 0; if (d - b.sd > 160) b.dwell = 0; }
         else {
           // drive: hold the reported average speed, catch up or ease off, and pull in at the stops on the way unless running late
           const e = d - b.sd; let to = Math.max(0, Math.min(16, b.speed * 1.25 + e / 7)); if (b.speed < 0.5 && e < 12) to = Math.min(to, Math.max(0, e / 3));
           const st = this.stopsOn(s); if (b.nx == null || st[b.nx] < b.sd - 2) { let i = 0; while (i < st.length && st[i] < b.sd + 6) i++; b.nx = i; }
-          const gap = st[b.nx] - b.sd; b.bell = gap < 130 && e < 110; if (gap < 90 && e < 110) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
+          const gap = st[b.nx] - b.sd; b.bell = b.asked || (gap < 130 && e < 110); if (gap < 90 && e < 110) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
           const bd = v > 2.5 || to > 3 ? this.bend(s, b.sd) : 0; if (bd > 0.35) to = Math.min(to, Math.max(3.4, 9.5 - bd * 5)); // slow for the corner
           const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 25) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm)); // and behind another bus
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
