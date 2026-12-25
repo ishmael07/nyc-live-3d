@@ -13,7 +13,7 @@ export function floorOf(c) {
   const F = [], P = c.props, add = (x, y, r) => F.push(x, y, r); for (const [n, r] of Object.entries(ROOM)) { const A = P[n]; if (A) for (let i = 0; i < A.length; i += 4) add(A[i], A[i + 1], r); }
   for (let i = 0; i < P.signals.length; i += 6) add(P.signals[i], P.signals[i + 1], 0.6); for (let i = 0; i < c.trees.length; i += 3) add(c.trees[i], c.trees[i + 1], 1); for (let i = 0; i < c.wood.length; i += 4) add(c.wood[i], c.wood[i + 1], 1.15);
   for (const p of c.poles) add(p.x, p.y, 0.3); for (let i = 0; i < c.ramps.length; i += 6) add(c.ramps[i], c.ramps[i + 1], 1.7); for (let i = 0; i < c.cross.length; i += 6) { add(c.cross[i], c.cross[i + 1], 2.1); add(c.cross[i + 2], c.cross[i + 3], 2.1); }
-  for (const w of c.walkSigns || []) add(w.x, w.y, 0.4); for (const s of c.signs) add(s[0], s[1], 0.4); for (const t of c.carts || []) add(t[0], t[1], 2.3);
+  for (const w of c.walkSigns || []) add(w.x, w.y, 0.4); for (const s of c.signs) add(s[0], s[1], 0.4); for (const t of c.carts || []) add(t[0], t[1], 2.3); for (const t of c.stalls || []) add(t[0], t[1], 1.7); for (const t of c.firs || []) for (const o of [-2.8, -1.4, 0, 1.4, 2.8]) add(t[0] - sin(t[3]) * o, t[1] + cos(t[3]) * o, 1.2);
   for (let i = 0; i < c.sheds.length; i += 4) { const [ax, ay, bx, by] = c.sheds.subarray(i, i + 4), n = max(1, round(hypot(bx - ax, by - ay) / 1.6)); for (let q = 0; q <= n; q++) add(ax + ((bx - ax) * q) / n, ay + ((by - ay) * q) / n, 1.3); }
   return room(F);
 }
@@ -98,7 +98,7 @@ export function* dressing(c, W, F, { low = false, banners = false } = {}) {
       if (r > 0.76 && r < 0.81) { const [x, y] = wall(f.l * (0.1 + 0.8 * q), 0.32); if (ok(x, y, 0.2)) put(day, x, y, face + q * 3, 'crate', null, 0.2, 0.3); }
       if (r > 0.82 && f.deep > 3.4) for (const u of [f.l * 0.32, f.l * 0.68]) { const [x, y] = wall(u, 0.42); if (ok(x, y, 0.3)) put(rows, x, y, face, q < 0.6 ? 'planter0' : 'planter1', null, 0.3, 1.2); }
       if (r > 0.55 && r < 0.72) { const [x, y] = wall(f.l * q, max(0.8, f.deep - 0.75)), e = kerbside(W, x, y, 0.75, 1.8); if (e && F.free(e[0], e[1], 0.9)) { put(day, e[0], e[1], e[2] + (q - 0.5) * 0.4, q < 0.45 ? 'pallet' : 'goods', null, 0.55, 1.1); if (r > 0.64) { const [a, b] = beside(e[0], e[1], e[2], 1); put(day, a, b, e[2] + 1.4 + q, 'truck', null, 0.3, 1.2); } F.add(e[0], e[1], 1.3); } }
-      if (busy > 0.45 && r > 0.4 && r < 0.4 + 0.16 * busy && tables < 2 && f.deep > 4.2) { const [x, y] = wall(f.l * 0.5, f.deep - 1.1), e = kerbside(W, x, y, 1.05, 2.1); if (e && F.free(e[0], e[1], 1.3)) { tables++; put(day, e[0], e[1], e[2], `table${floor(q * 3)}`, { lean: 0.3 }, 0.8, 1.1); F.add(e[0], e[1], 1.7); } }
+      if (busy > 0.45 && r > 0.4 && r < 0.4 + 0.24 * busy && tables < 3 && f.deep > 4.2) { const [x, y] = wall(f.l * 0.5, f.deep - 1.1), e = kerbside(W, x, y, 1.05, 2.1); if (e && F.free(e[0], e[1], 1.3)) { tables++; put(day, e[0], e[1], e[2], `table${floor(q * 3)}`, { lean: 0.3 }, 0.8, 1.1); F.add(e[0], e[1], 1.7); } }
     } else if (f.top > 24 && r < 0.14 && f.deep > 3) for (const u of [f.l * 0.5 - 1.5, f.l * 0.5 + 1.5]) { const [x, y] = wall(u, 0.5); if (ok(x, y, 0.3)) put(rows, x, y, face, 'planter1', null, 0.34, 1.3); }
     if (f.top >= 19 && f.l >= 9 && r > 0.35 && r < 0.6) { const [x, y] = wall(f.l * (q < 0.5 ? 0.12 : 0.88), 0.02); put(rows, x, y, face, 'sprinkler', { z: Z + 0.75, lean: 0 }); }
   }

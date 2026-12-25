@@ -122,7 +122,7 @@ def sheddeck(t):
 def roofed_(c, **k): paint.shade(c, '#4a463e'); c.col *= (1 + .4 * c.fbm(.4, 4, seed=1))[:, None]; c.rough[:] = .95
 def wallof(t, i):
     """One bay of the fence of a shed: two sheets of plywood and a bit, painted, rail on top, stiffeners in front."""
-    B, z0, z1 = BAY / 2, DECK - .24, DECK + WALL; w = BAY / 2; C = ['#1f4d38', '#22543d', '#d9d9d3'][i]; t.use('timber', along='z', color='#9c8258', paint=C, peel=.22 if i < 2 else .3, grey=.4, dirt=1.1, rough=.6, tint=1)
+    B, z0, z1 = BAY / 2, DECK - .24, DECK + WALL; w = BAY / 2; C = ['#26483a', '#294c3e', '#d9d9d3'][i]; t.use('timber', along='z', color='#9c8258', paint=C, peel=.22 if i < 2 else .3, grey=.4, dirt=1.1, rough=.6, tint=1)
     for j in range(2): y = -B + j * w; t.box(f'sheet{j}', -.009 + j * .002, y + .002, z0, .009 + j * .002, y + w - .002, z1, .001, 't' if t.L < 2 else '')
     t.use('timber', along='y', color='#9c8258', paint=C if i < 2 else '#8d9090', peel=.35, grey=.4, dirt=1.2, tint=1); t.box('rail', -.045, -B, z1, .045, B, z1 + .038, .003, 'tb'); t.L < 2 and t.box('rail2', .009, -B, z0 - .02, .045, B, z0 + .07, .003, 'tb'); t.L < 2 and [t.box('stiff', .009, y - .019, z0 + .07, .047, y + .019, z1, .002, '') for y in (-B + .02, 0)]
     if t.L < 2: t.use('timber', color='#9c8258', grey=.5); [t.box('stud', -.10, y - .02, DECK - .05, -.009, y + .02, z1, .002, '') for y in (-B + .5, .5)]
