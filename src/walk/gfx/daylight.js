@@ -10,7 +10,7 @@ float sunOut(vec3 w, vec3 n){
   for(int i=0;i<C;i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(w+n*c.w*.6+uSunV*c.w*lift,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.985-.09*r1) continue;
     float z=p.z*uCsmZ.x+uCsmO[i]; if(z<0.||z>1.) return 1.;
     vec3 b=blkAt(i,q,j)-w.z; float hi=b.x, far=0., eps=.012+abs(w.z)*.0012; int m=i;
-    if(i<G){ vec4 g=uCsmS[G]; vec2 q2=(p.xy-g.xy)/g.z; if(max(abs(q2.x),abs(q2.y))<.97){ vec3 f=blkAt(G,q2,j)-w.z; if(f.z>.4+rise*(f.x*wide+g.w*2.5)) return 0.; if(f.x*wide>.1&&f.x>hi*.8){ far=f.x; if(f.x<hi*1.3) hi=max(b.y,f.y); m=C>3&&far*wide<.3?1:G; } } }
+    if(i<G){ vec4 g=uCsmS[G]; vec2 q2=(p.xy-g.xy)/g.z; if(max(abs(q2.x),abs(q2.y))<.97){ vec3 f=blkAt(G,q2,j)-w.z; if(f.z>.4+rise*(f.x*wide+g.w*2.5)) return 0.; if(f.x*wide>.1&&f.x>hi*.8){ far=f.x; if(f.x<hi*1.3) hi=max(b.y,f.y); m=C>3&&far*wide<.5?1:G; } } }
     bool near=hi>eps; if(far<=0.){ if(!near) return 1.; if(b.z>.05+rise*(hi*wide+c.w*2.5)&&hi*wide<c.z*10./float(textureSize(uBlk,0).y)) return 0.; }
     vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; vec2 u=vec2(cos(r1*6.2831),sin(r1*6.2831)); float s=1., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*max(hi,0.)/up, zc=z, A=0., N=0.; int K=C>3?(far>0.||R>c.w*2.2?8:5):(far>0.?4:5); R*=.5*T.z/c.z;
     // where the far thing covers the near one, the map does not know the near one: then the places beside it that the far one leaves free tell. The more of the sun is gone, the wider the near one is asked for, so that its edge fades into the far shade
