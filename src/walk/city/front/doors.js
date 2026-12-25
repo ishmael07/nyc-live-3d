@@ -39,5 +39,6 @@ export function services(put, s, kind, z, t) {
 }
 /** Before the gate of a garage or a loading bay: posts that keep trucks off the wall, a lamp on an arm over it, the box of the electric company. x, w, h: the gate; e: a place on the pier beside it */
 export function driveIn(put, x, w, h, e, t) {
-  if (t(0) < 0.7) for (const s of [-1, 1]) put('bollard', x + s * (w / 2 + 0.13), 0, 0, 0.17, 0.92 + 0.12 * t(1), 0.24, t(2) < 0.6 ? 'yellow' : 'ac0'); if (t(3) < 0.6) put('goose', x, h + 0.5, 0.05, 0.24, 0.3, 0.55, 'iron'); if (t(4) < 0.4) put('ebox', e, 1.0, 0, 0.34, 1.5, 0.15, 'ac0'); if (t(5) < 0.3) put('eye', x + w / 2 + 0.2, h + 0.1, 0, 0.12, 0.12, 0.3, 'white');
+  if (t(0) < 0.7) for (const s of [-1, 1]) put('bollard', x + s * (w / 2 + 0.13), 0, 0, 0.17, 0.92 + 0.12 * t(1), 0.24, t(2) < 0.6 ? 'yellow' : 'ac0'); if (t(6) < 0.45) { for (const s of [-1, 1]) put('stripe', x + s * (w / 2 + 0.125), 0, 0, 0.23, h, 0.014, 'yellow', 4); put('stripe', x, h + 0.015, 0, w + 0.38, 0.215, 0.058, 'yellow', 4); } // yellow and black round the mouth of a garage
+  if (t(3) < 0.6) put('goose', x, h + 0.5, 0.05, 0.24, 0.3, 0.55, 'iron'); if (t(4) < 0.4) put('ebox', e, 1.0, 0, 0.34, 1.5, 0.15, 'ac0'); if (t(5) < 0.3) put('eye', x + w / 2 + 0.2, h + 0.1, 0, 0.12, 0.12, 0.3, 'white');
 }

@@ -12,7 +12,7 @@ import { LOOK, KINDS } from '../src/walk/city/trades.js';
 import { lineOf, tongueAt, areaAt, TUBES, GONE } from '../src/walk/city/front/words.js';
 const { join } = await import('../src/walk/city/front/glass.js');
 
-const NEW = 'tread pale tube cast newel post1 grate doorLeaf doorLeaf2 doorSteel doorSteel2 doorPlank doorIron doorTurn gateFire bells eye alarm meter ebox vent tap bollard hedge canopy door1 door2'.split(' ');
+const NEW = 'tread pale tube cast newel post1 grate stripe doorLeaf doorLeaf2 doorSteel doorSteel2 doorPlank doorIron doorTurn gateFire bells eye alarm meter ebox vent tap bollard hedge canopy door1 door2'.split(' ');
 const list = () => { const parts = []; return [parts, (p, x, y, z, w, h, d, c, f = 0, s = 0) => parts.push({ p, x, y, z, w, h, d, c, f, s })]; };
 const wall = (type, o = {}) => ({ type, L: 7.6, H: 16, floors: 4, t: DIM[type].t, g: DIM[type].g, up: 0, z0: 0, seed: 4000001, own: 0, main: true, front: 'street', kerb: 5, row: 0, ...o });
 
@@ -43,12 +43,16 @@ test('an office tower keeps its lobby between its shops, in the middle, with its
     for (const p of P) assert.ok(p.x - p.w / 2 > f.door && p.x + p.w / 2 < f.door + f.way, 'glass of the lobby in a shop'); assert.ok(f.list.length > 0 && f.list.every((q) => q.x + q.w <= f.door + 0.01 || q.x >= f.door + f.way - 0.01)); assert.ok(P.every((p) => Math.abs(p.s - D[0].s) < 1e-9), 'one lobby, one seed'); }
   assert.equal(frontsOf(wall('GLS', { L: 9, shop: true }), 9).way, 0); const o = layout(wall('PWA', { L: 24, H: 45, floors: 14, shop: true, shops: 4, known: 4, kerb: 5 })); assert.ok(o.parts.filter((p) => p.p === 'door2').length === 1 && o.parts.some((p) => p.p === 'portal'), 'a great apartment house has a wide door between its shops');
 });
+test('half of the lofts for goods have a freight entrance at their end, beside the shops', () => {
+  let n = 0; for (let i = 0; i < 80; i++) { const o = layout(wall('LFB', { seed: 1000001 + i * 17, L: 22, H: 40, floors: 10, shop: true, shops: 3, known: 3 })), G = o.parts.filter((p) => p.p === 'gate' && p.c === 'gate'); if (!o.dock) continue; n++; assert.equal(G.length, 1); assert.equal(o.shops.length, 3); assert.ok(o.shops.every((s) => s.x + s.w < G[0].x - G[0].w / 2 - 0.2)); assert.ok(G[0].x + G[0].w / 2 < 21.9); } assert.ok(n > 25 && n < 55, `${n} of 80`);
+  assert.ok(!layout(wall('LFB', { L: 12, H: 40, floors: 10, shop: true, shops: 2, known: 2 })).dock, 'none in a narrow house');
+});
 test('fire houses are where the city says, with red doors under the names of their companies', () => {
   const bins = Object.keys(FIRE); assert.ok(bins.length > 200 && bins.every((b) => /^[1-5]\d{6}$/.test(b))); assert.equal(FIRE[1000867], 'Engine 4  Ladder 15'); assert.ok(Object.values(FIRE).every((t) => /^((Engine|Ladder|Squad|Rescue) \d+( {2}|$))*$/.test(t)));
   for (const [L, n] of [[5.2, 1], [7.6, 1], [12.4, 2], [20, 3]]) for (const doorEnd of [false, true]) { const o = layout(wall('NGQ', { L, H: 13, floors: 3, g: 4.8, engine: 'Engine 4  Ladder 15', noShop: true, doorEnd })), G = o.parts.filter((p) => p.p === 'gateFire'), D = o.parts.filter((p) => /^door[12]$/.test(p.p)); assert.equal(G.length, n, `${L} m`); assert.equal(D.length, L > 6.2 ? 1 : 0); const all = [...G, ...D].sort((a, b) => a.x - b.x); all.forEach((p, i) => { assert.ok(p.x - p.w / 2 > 0.1 && p.x + p.w / 2 < L - 0.1, 'beside the house'); if (i) assert.ok(all[i - 1].x + all[i - 1].w / 2 < p.x - p.w / 2 - 0.2, 'two doors in one place'); }); assert.ok(G.every((p) => p.h > 3.5 && p.h < 4.8)); assert.equal(o.shops.length, 0); assert.equal(o.marks.length, 1); assert.ok(o.marks[0].y > G[0].h && o.marks[0].y < 4.8 && o.marks[0].w < L); }
 });
 test('a garage has posts at its gate, a shop its alarm and camera above the sign', () => {
-  const [a, put] = list(); driveIn(put, 5, 3, 3.3, 0.3, () => 0.1); assert.deepEqual(a.filter((p) => p.p === 'bollard').map((p) => +p.x.toFixed(2)), [3.37, 6.63]); assert.ok(a.some((p) => p.p === 'goose') && a.some((p) => p.p === 'ebox'));
+  const [a, put] = list(); driveIn(put, 5, 3, 3.3, 0.3, () => 0.1); assert.deepEqual(a.filter((p) => p.p === 'bollard').map((p) => +p.x.toFixed(2)), [3.37, 6.63]); assert.ok(a.some((p) => p.p === 'goose') && a.some((p) => p.p === 'ebox')); assert.equal(a.filter((p) => p.p === 'stripe').length, 3);
   const [b, put2] = list(), s = { x: 1, w: 5, h: 3, door: 2, style: 0, awning: 0, shut: 0 }; services(put2, s, 'deli', 4.1, () => 0.1); assert.deepEqual(b.map((p) => p.p).sort(), ['ac', 'alarm', 'eye', 'vent']); for (const p of b) assert.ok(p.x - p.w / 2 > 1 && p.x + p.w / 2 < 6, p.p); assert.ok(b.filter((p) => p.p !== 'ac').every((p) => p.y > 4)); const [c, put3] = list(); services(put3, { ...s, awning: 1 }, 'books', 0, () => 0.1); assert.equal(c.length, 0);
   for (const p of [...a, ...b]) assert.ok(KID[p.p] !== undefined, p.p);
 });
