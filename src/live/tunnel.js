@@ -32,8 +32,14 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     };
     if (F.some((f) => f.kind !== 'u')) { const o = stations.buildOpen(path, dir, F.map((f) => sec({ ...f, st: f.kind === 'u' ? -1 : f.st })), at); crowd(o); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); }
     for (let i = 0; i < F.length; ) { if (F[i].kind !== 'u') { i++; continue; } let j = i; while (j < F.length && F[j].kind === 'u') j++; const run = F.slice(i, Math.min(F.length, j + 1)).map(sec); if (run.length > 1) { const o = stations.build(path, dir, run, at); crowd(o); for (const m of o.meshes.meshes([0, 0, 0])) group.add(m); for (const id of o.used) shown.add(id); } i = j; }
-    const secs = F.map((f) => { const q = f.kind === 'u' ? f : sec({ ...f }); return { s: q.s, tr: q.tr, pl: q.pl, lo: q.lo, hi: q.hi, st: q.st, open: f.kind !== 'u' }; });
+    const secs = F.map((f) => { const q = f.kind === 'u' ? f : sec({ ...f }); return { at: f.kind === 'e' ? [f.x + O[0], f.y + O[1], f.rx, f.ry] : null, s: q.s, tr: q.tr, pl: q.pl, lo: q.lo, hi: q.hi, st: q.st, open: f.kind !== 'u' }; });
     return { group, shown, secs, folk };
+  }
+  /** What of an elevated line is built here, for the steel that carries it (walk/icons/elevated.js): has(x, y) tells whether a place lies on it. */
+  let over = null; function cover() {
+    const at = new Map(), G = 12; for (const c of chunks.values()) for (const f of c.secs) if (f.at) { const [x, y, rx, ry] = f.at; for (let l = f.lo - 1; ; l += 6) { const e = Math.min(l, f.hi + 1), k = `${Math.floor((x + rx * e) / G)},${Math.floor((y + ry * e) / G)}`, o = at.get(k) || at.set(k, []).get(k); if (!o.includes(f)) o.push(f); if (e >= f.hi + 1) break; } }
+    const has = (x, y) => { const a = Math.floor(x / G), b = Math.floor(y / G); for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (const f of at.get(`${i},${j}`) || []) { const dx = x - f.at[0], dy = y - f.at[1], l = dx * f.at[2] + dy * f.at[3]; if (Math.abs(dy * f.at[2] - dx * f.at[3]) < 1.6 && l > f.lo - 0.9 && l < f.hi + 0.9) return true; } return false; };
+    return { key: `${key}${[...chunks.keys()].sort((a, b) => a - b).join()}`, has };
   }
   let tick = 0; const drop = (c) => { const q = chunks.get(c); group.remove(q.group); for (const m of q.group.children) m.geometry.dispose(); chunks.delete(c); };
   return {
@@ -43,12 +49,13 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
     // keep the tunnel around distance s of the path, longer in the viewing direction
     show(path, dir, s, back = 90, ahead = 330) {
       const day = 1 - env.night, g = env.golden; uni.uSun.value.copy(env.sunDir).normalize(); uni.uSunC.value.set(1.15, 1.08 - 0.22 * g, 0.98 - 0.45 * g).multiplyScalar(day); uni.uSky.value.set(0.66, 0.74 - 0.03 * g, 0.86 - 0.12 * g).multiplyScalar(0.06 + 0.94 * day); uni.uTubes.value = env.night;
-      group.visible = true; const k = path.ids.join() + dir + path.cs.map((c) => c?.own ?? '').join(); if (k !== key) { key = k; for (const c of [...chunks.keys()]) drop(c); memo.clear(); }
-      const a = Math.floor((s - back) / CH), b = Math.floor((s + ahead) / CH), m = Math.floor(s / CH), want = []; for (const c of [...chunks.keys()]) if (c < a - 1 || c > b + 1) drop(c);
+      group.visible = true; const k = path.ids.join() + dir + path.cs.map((c) => c?.own ?? '').join(); if (k !== key) { key = k; over = null; for (const c of [...chunks.keys()]) drop(c); memo.clear(); }
+      let from = s - back, to = s + ahead; path.at.forEach((q) => { if (Math.abs(from - q) >= HALF + 2 && Math.abs(to - q) >= HALF + 2) return; path.point(q, O); if (O[2] < 3) return; if (Math.abs(from - q) < HALF + 2) from = q - HALF - 2; if (Math.abs(to - q) < HALF + 2) to = q + HALF + 2; }); // no elevated station is cut in two
+      const a = Math.floor(from / CH), b = Math.floor(to / CH), m = Math.floor(s / CH), want = []; for (const c of [...chunks.keys()]) if (c < a - 1 || c > b + 1) drop(c);
       for (let c = a; c <= b; c++) if (!chunks.has(c)) want.push(c); want.sort((x, y) => Math.abs(x - m) - Math.abs(y - m)); const first = !chunks.size; // a little per frame, so nothing stutters
-      for (const c of want.slice(0, first ? 4 : 1)) { const q = build(path, dir, c * CH, (c + 1) * CH); chunks.set(c, q); group.add(q.group); } if (want.length) { shown = new Set(); for (const q of chunks.values()) for (const id of q.shown) shown.add(id); }
+      for (const c of want.slice(0, first ? 4 : 1)) { const q = build(path, dir, c * CH, (c + 1) * CH); chunks.set(c, q); group.add(q.group); } if (want.length) { shown = new Set(); for (const q of chunks.values()) for (const id of q.shown) shown.add(id); } if (want.length <= (first ? 4 : 1)) { if (want.length || !over) over = cover(); }
     },
-    stations,
+    stations, get over() { return group.visible ? over : null; },
     /** Where people wait on the platforms that are built, stretch by stretch. */
     get folk() { return [...chunks.values()].map((c) => c.folk); },
     /** The cross-section at distance s of the path that is shown: tracks, platforms, walls, measured to the right of our own track. */
