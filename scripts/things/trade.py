@@ -43,7 +43,7 @@ def halal(t):
     t.use('inox', bright=.75, dirt=.7); [t.box('post', x - .02, y - .02, .94, x + .02, y + .02, 2.10, .003, '') for x in (xa + .02, xb - .02) for y in (-Y + .02, Y - .02)]; t.use('alu', bright=.8, den=45, dirt=1.2); t.box('roof', -.92, -Y - .06, 2.08, .68, Y + .06, 2.40, .01, 'tb')
     show(t, 'top', -.925, 0, 2.10, 180, 2.9, .28, _halal, glow=1, den=105); show(t, 'top', .685, 0, 2.10, 0, 2.9, .28, _halal, glow=1, den=105)
     for s in (-1, 1): show(t, 'side', -.12, s * (Y + .065), 2.10, 90 * s, 1.5, .28, lambda W, H: pics.menu(W, H, 'HALAL FOOD', pics=0, items=('HOT', 'FRESH', 'FAST'), back='#f3c70f', ink='#c3121a'), glow=1, den=95)
-    show(t, 'dishes', xa - .006, 0, .30, 180, 2.74, .60, _dishes, den=125, dirt=1); show(t, 'dishes', xb + .006, 0, .30, 0, 2.74, .60, _dishes, den=125, dirt=1); show(t, 'end', -.02, -Y - .006, .32, -90, 1.1, .56, lambda W, H: pics.menu(W, H, 'PLATTERS', pics=3, back='#0f5c34', ink='#ffe14a', seed=2), den=110, dirt=1)
+    show(t, 'dishes', xa - .006, 0, .30, 180, 2.74, .60, _dishes, den=150, dirt=1); show(t, 'dishes', xb + .006, 0, .30, 0, 2.74, .60, _dishes, den=125, dirt=1); show(t, 'end', -.02, -Y - .006, .32, -90, 1.1, .56, lambda W, H: pics.menu(W, H, 'PLATTERS', pics=3, items=('MIX PLATTER', 'CHICKEN OVER RICE', 'FALAFEL'), back='#0f5c34', ink='#ffe14a', seed=2), den=110, dirt=1)
     # the wall to the road: shelves with cans, a half window; the lamp under the roof
     show(t, 'shelf', xb - .03, 0, 1.0, 180, 2.76, .62, lambda W, H: pics.packets(W, H, 2, 5, '#8c9092'), den=90); t.use('inox', bright=.7, dirt=.8, den=55); t.box('back', xb - .02, -Y + .04, .94, xb, Y - .04, 1.68, 0, ''); t.use('lamp', color='#fff2dc', glow=1, den=50); t.box('tube', -.5, -1.2, 2.045, -.44, 1.2, 2.075, 0, 'b'); t.L < 2 and t.box('led', -.915, -Y, 2.066, -.905, Y, 2.080, 0, 'b')
     t.use('rubber', color='#19191a', dirt=1.5, den=110)
@@ -60,7 +60,7 @@ def halal(t):
         t.use('inox', bright=.9, den=170)
         for i in range(3):
             with t.at(-.48, .74 + i * .22, .985): t.lathe('@pan', [(.085, 0), (.095, .10), (.085, .10), (.075, .02), (0, .02)], 14)
-        t.use('carton', color='#e9e6da', den=120); t.box('trays', -.80, .85, .975, -.62, 1.10, 1.16, .003, 'tb'); show(t, 'price', -.645, .95, 1.02, 180, .55, .36, lambda W, H: pics.menu(W, H, 'OPEN LATE', pics=2, seed=4, back='#17181a', ink='#ffe14a'), den=130, tip=-6)
+        t.use('carton', color='#e9e6da', den=120); t.box('trays', -.80, .85, .975, -.62, 1.10, 1.16, .003, 'tb'); show(t, 'price', -.645, .95, 1.02, 180, .55, .36, lambda W, H: pics.menu(W, H, 'OPEN LATE', pics=2, items=('GYRO', 'HOT DOG'), seed=4, back='#17181a', ink='#ffe14a'), den=130, tip=-6)
 @thing(den=99, far=(11, 42, 200), cast=23, uses='show parasol sauce gas _dogs')
 def hotdog(t):
     """Cart of steel with lids over hot water, 1.9 by .85 m, two umbrellas, pictures all round; the seller stands on the side of the road."""
@@ -140,13 +140,15 @@ def fruit(t):
         for i in range(5): crates_(t, x, -Y + .25 + i * .5, z, a, (j * 5 + i * 3) % 10)
     t.use('timber', color='#a5824f', grey=.5, den=70); t.L < 2 and [t.box('riser', x, -Y, z0, x + .02, Y, z1, .002, '') for x, z0, z1 in ((-.62, .02, .54), (.585, .02, 1.0))]; parasol(t, .15, -.62, .1, 2.55, 1.10, ('#c3161c', '#1d4e9a', '#e9b81a', '#2c7d3a')); parasol(t, .15, .72, .1, 2.45, 1.05, ('#e9b81a', '#2c7d3a', '#c3161c', '#1d4e9a'))
     if t.L > 1: return
-    P = [('ORANGES', '4 for $2'), ('APPLES', '3 for $2'), ('BANANAS', '5 for $1'), ('GRAPES', '$3 lb'), ('MANGO', '2 for $3'), ('BERRIES', '$2'), ('AVOCADO', '2 for $3'), ('LEMONS', '5 for $2')]
-    for k in range(t.q(8, 5)): j, i = k % 3, (k * 2 + k // 3) % 5; x, z = ((-.42, .56), (-.02, .74), (.36, .95))[j]; show(t, f'price{k % 5}', x + .10, -Y + .25 + i * .5, z + .13, 180, .20, .15, lambda W2, H, q=k % 5: pics.price(W2, H, *P[q], back=['#f4d02a', '#f4f1e6', '#f29a2a', '#f4d02a', '#c9e86a'][q]), den=220, tip=-12, rough=.8, two=True)
-    t.use('plastic', color='#d9dcda', den=110); t.use('film', color='#c22a2a', rough=.4, den=90); [t.box('bags', .42, y - .05, 1.30, .46, y + .05, 1.62, .01, 'tb') for y in (-.9, .95)]
+    P = {0: ('ORANGES', '4 for $2', '#f4d02a'), 1: ('APPLES', '3 for $2', '#f4f1e6'), 2: ('BANANAS', '5 for $1', '#f29a2a'), 3: ('GRAPES', '$3 lb', '#f4d02a'), 7: ('MANGO', '2 for $3', '#c9e86a'), 8: ('APPLES', '3 for $2', '#f4f1e6')}
+    for j, (x, z) in enumerate(((-.42, .56), (-.02, .74), (.36, .95))): # a price stands in the crates that have one
+        for i in range(5):
+            if (k := (j * 5 + i * 3) % 10) in P: show(t, f'price{k % 7}', x + .10, -Y + .25 + i * .5 + .06 * (i % 3 - 1), z + .13, 180, .20, .15, lambda W2, H, q=k: pics.price(W2, H, *P[q]), den=220, tip=-12, rough=.8, two=True)
+    t.use('plastic', color='#d9dcda', den=110); t.use('film', color='#c22a2a', rough=.4, den=90); [t.box('bags', .17, y - .05, 1.36, .21, y + .05, 1.68, .01, 'tb') for y in (-.55, .79)]
     show(t, 'fruits', .592, 0, .30, 0, 2.3, .6, lambda W2, H: paint.words(['FRESH FRUIT  &  VEGETABLES'], W2, H, (42, 106, 60), (244, 236, 180), 'roadb', .1), den=70, dirt=1.4)
 def crates_(t, x, y, z, a, k):
     """A crate of one kind of fruit, tipped to the buyer; the heap is a bent sheet with the picture of the fruit."""
-    with t.at(x, y, z, 0, a):
+    with t.at(x, y, z, 0, -a):
         t.use('timber', along='y', color='#b89866', grey=.3, dirt=.6, den=110)
         if t.L < 2: t.box('@crf', -.20, -.24, 0, -.188, .24, .115, .002, 't'); t.box('@crf', .188, -.24, 0, .20, .24, .115, .002, 't'); t.use('timber', along='x', color='#b89866', grey=.3, dirt=.6, den=110); [t.box('@crs', -.19, s * .234 - .006, 0, .19, s * .234 + .006, .105, .002, 't') for s in (-1, 1)]
         t.use('print_', rough=.32, den=165, dirt=.1, img=lambda W, H, q=k: pics.fruit(W, H, q)); m = t.q(4, 2, 1); G = np.array([[(-.185 + .37 * u, -.225 + .45 * v, (.075 if t.L < 2 else .11) + .075 * math.sin(u * pi) ** .7 * math.sin(v * pi) ** .7) for v in np.linspace(0, 1, m + 1)] for u in np.linspace(0, 1, m + 1)]); t.sheet(f'fruit{k}', G[::-1], .45, .37)
@@ -174,7 +176,11 @@ def cases(W, H, i=0):
     return pics.done(im, W, H)
 def table(t, i):
     """Folding table, 1.83 by .76 m, its wares to the walk (-x), more of them on a grid behind."""
-    Y, X = .915, .38; t.use('cloth', color=['#24262c', '#4a1f24', '#1f3550'][i], den=75); t.box('cloth', -X - .02, -Y - .02, .30, X + .02, Y + .02, .745, .012, 't'); F = [cloths, books, cases][i]
+    Y, X = .915, .38; F = [cloths, books, cases][i]; t.use('cloth', color=['#24262c', '#4a1f24', '#1f3550'][i], den=75); t.box('cloth2', -X - .02, -Y - .02, .73, X + .02, Y + .02, .745, 0, 't', sides=False)
+    if t.L > 1: t.box('cloth', -X - .03, -Y - .03, .30, X + .03, Y + .03, .745, 0, '')
+    else: # the cloth hangs in folds, deepest at the corners
+        o = np.array(rrect(2 * X + .05, 2 * Y + .05, .05, t.q(3, 2))); o = np.r_[o, o[:1]]; l = np.r_[0, np.cumsum(np.hypot(*np.diff(o, axis=0).T))]; n = t.q(56, 28); s = np.linspace(0, l[-1], n + 1); q = np.stack([np.interp(s, l, o[:, k]) for k in (0, 1)], 1); d = unit(np.c_[q / [X, Y], np.zeros(n + 1)])[:, :2]
+        w = .5 + .5 * np.sin(s / l[-1] * tau * 13 + 2 * np.sin(s / l[-1] * tau * 3 + i)) + 1.1 * np.clip((np.abs(q[:, 0]) / X + np.abs(q[:, 1]) / Y - 1.72) * 3.5, 0, 1); t.sheet('cloth', np.stack([np.c_[q + d * (w * a)[:, None], np.full(n + 1, z) + w * .4 * a] for z, a in ((.746, 0), (.70, .010), (.50, .034), (.29, .055))]), l[-1], .46, close=True)
     with t.at(0, 0, .752, 0, -4 if i == 1 else 0):
         t.use('print_', rough=[.95, .4, .3][i], den=140, dirt=.2, img=lambda W, H: F(W, H, 1)); m = t.q(18, 9, 1); G = np.array([[(-.34 + .68 * v, -.88 + 1.76 * u, (.02 + (.055 if i == 0 else .012) * abs(math.sin(u * pi * 9)) ** .6 * abs(math.sin(v * pi * 3)) ** .6) if t.L < 2 else .05) for u in np.linspace(0, 1, m * (2 if i == 0 and t.L < 1 else 1) + 1)] for v in np.linspace(0, 1, t.q(7, 4, 2))]); t.sheet('wares', G[::-1], 1.76, .68)
     t.use('galv', bright=.6, wear=.2, den=100); t.L < 2 and [t.tube('leg', [(x, y, 0), (x, y, .74)], .013, t.q(6, 4)) for x in (-.30, .30) for y in (-.75, .75)]

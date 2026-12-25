@@ -30,7 +30,8 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
   const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), S1 = new Map();
   for (const [k, [model, o]] of Object.entries(LISTS)) herds[k] = T.sort(model, o); let lamp = T.live(), ver = -1;
-  T.ready.then(async (ok) => {
+  herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
+  T.ready.then(async () => {
     const miss = Object.entries(LISTS).filter(([, [m]]) => !T.kindOf(m)).map(([k]) => k); ver = -1; if (!miss.length) return; const { oldShape, oldRow, oldLights } = await import('./things/old.js'); if (!T.kindOf('lens')) lamp = oldLights(group);
     if (day.firs && miss.includes('firs')) { herds.firboard = new Herd(firBoard(), shade(new THREE.MeshStandardMaterial({ map: canvas(512, 208, drawFirBoard), roughness: 0.85 }), { wet: 0.4 }), group, { cast: false, max: 8 }); for (const [key, R] of herds.firs.rows) herds.firboard.add(key, R); }
     for (const k of miss) { const q = oldShape(k, low), h = herds[k]; if (!q) continue; const f = (herds[k] = new Flock(q.geos, mat, group, q)); for (const [key, R] of h.rows) f.add(key, R.map((r) => oldRow(k, r))); } ver = -1;
@@ -87,7 +88,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   function papers(k, c) {
     const P = c.props.boxes, F = []; for (let i = 0; i < P.length; i += 4) { const [x, y, th, e] = P.subarray(i, i + 4), n = e < 0.5 ? 1 : e < 0.82 ? 2 : 3, co = Math.cos(th), si = Math.sin(th), first = Math.floor(noise(x, y) * KINDS);
       for (let q = 0; q < n; q++) { const o = (q - (n - 1) / 2) * 0.55 + (noise(x + q, y) - 0.5) * 0.06, d = (noise(y, x + q) - 0.5) * 0.06, h = th + Math.PI + (noise(x + q * 3, y * 1.3) - 0.5) * 0.16, kind = (first + q * (1 + (first & 1))) % KINDS, px = x + co * d - si * o, py = y + si * d + co * o; F.push([px, py, Z, h, 1, 1, 1, 1, 1, { kind: `news${kind}`, paper: kind }]); if (n > 1) { c.tops[c.posts.length / 3] = 1.2; c.posts.push(px, py, 0.27); } } }
-    herds.news.add(k, F);
+    herds.news.add(k, F); herds.newsface.rows.set(k, F.map((r) => [r[0], r[1], r[2], r[3], 1, r[9].paper]));
   }
   const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23', weekday: 'short' }), DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], when = (ms) => { let hour = 12, day2 = 1; for (const q of NY.formatToParts(ms)) if (q.type === 'hour') hour = +q.value; else if (q.type === 'weekday') day2 = DAYS.indexOf(q.value); return { hour, day: day2 }; };
   let clock = when(Date.now()), clockT = 0, fixed = null; const BITE = low ? 0.7 : 1.1; // milliseconds a frame may give to the rules
