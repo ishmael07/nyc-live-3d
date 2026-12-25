@@ -179,14 +179,19 @@ def resized(img, box, w, h):
     s = np.pad(img[b:d, a:c], pad + [(0, 0)] * (img.ndim - 2), 'edge'); ox, oy = a - pad[1][0], b - pad[0][0]; s = s if s.ndim == 3 else s[..., None]
     return np.stack([np.asarray(Image.fromarray(s[..., k]).resize((w, h), Image.BOX if (x1 - x0) > 1.02 * w else Image.BICUBIC, box=(x0 - ox, y0 - oy, x1 - ox, y1 - oy))) for k in range(s.shape[2])], 2)
 
-def openness(P, F, solid, Q, N, dirs=96, cell=0.005):
-    """How much of the sky each place Q with normal N sees past the body, 0..1"""
-    rng = np.random.default_rng(1); a, b, c = P[F[solid]].transpose(1, 0, 2); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; m = np.maximum(1, np.ceil(area / (cell * 0.7) ** 2)).astype(int); t = np.repeat(np.arange(len(m)), m); u = rng.random((len(t), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]; S = (a[t] + (b - a)[t] * u[:, :1] + (c - a)[t] * u[:, 1:]).astype('f4')
-    i = np.arange(dirs) + 0.5; z = 1 - 2 * i / dirs; r = np.sqrt(1 - z * z); D = np.stack([r * np.cos(i * 2.399963), r * np.sin(i * 2.399963), z], 1).astype('f4'); N = N.astype('f4'); got = np.zeros(len(Q), 'f4'); full = np.zeros(len(Q), 'f4'); Q = (Q + N * 0.002).astype('f4'); a, b = S.min(0), S.max(0); box8 = np.array([[(a, b)[i >> k & 1][k] for k in range(3)] for i in range(8)], 'f4')
-    for d in D:
-        x = unit(np.cross(d, [0, 0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0, 0])); y = np.cross(d, x); X = np.stack([x, y, d], 1).astype('f4'); s = S @ X; z8 = box8 @ X; lo = z8.min(0); n = np.ceil((z8.max(0) - lo) / cell).astype(int) + 3; ij = ((s[:, :2] - lo[:2]) / cell + 1).astype('i4'); top = np.full(n[0] * n[1], -9, 'f4'); np.maximum.at(top, ij[:, 0] * n[1] + ij[:, 1], s[:, 2])
-        w = N @ d; on = w > 0.03; p = Q[on] @ X; k = np.clip(((p[:, :2] - lo[:2]) / cell + 1).astype('i4'), 0, n[:2] - 1); free = top[k[:, 0] * n[1] + k[:, 1]] < p[:, 2] + 0.004 + 0.8 * cell * np.sqrt(1 - w[on] ** 2) / np.maximum(w[on], 0.15); got[on] += w[on] * free; full[on] += w[on]
-    return got / np.maximum(full, 1e-6)
+class Sky:
+    """How much of the sky a place sees past the body: the body is looked at once from 96 sides, how far it reaches there is kept, and any number of places can then be asked for."""
+    def __init__(self, P, F, solid, dirs=96, cell=0.005):
+        rng = np.random.default_rng(1); a, b, c = P[F[solid]].transpose(1, 0, 2); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; m = np.maximum(1, np.ceil(area / (cell * 0.7) ** 2)).astype(int); t = np.repeat(np.arange(len(m)), m); u = rng.random((len(t), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]; S = (a[t] + (b - a)[t] * u[:, :1] + (c - a)[t] * u[:, 1:]).astype('f4')
+        i = np.arange(dirs) + 0.5; z = 1 - 2 * i / dirs; r = np.sqrt(1 - z * z); D = np.stack([r * np.cos(i * 2.399963), r * np.sin(i * 2.399963), z], 1).astype('f4'); lo, hi = S.min(0), S.max(0); box8 = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)], 'f4'); self.cell = cell; self.side = []
+        for d in D:
+            x = unit(np.cross(d, [0, 0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0, 0])); X = np.stack([x, np.cross(d, x), d], 1).astype('f4'); s = S @ X; z8 = box8 @ X; lo = z8.min(0).astype('f4'); n = np.ceil((z8.max(0) - lo) / cell).astype(int) + 3; ij = ((s[:, :2] - lo[:2]) / cell + 1).astype('i4'); top = np.full(n[0] * n[1], -9, 'f4'); np.maximum.at(top, ij[:, 0] * n[1] + ij[:, 1], s[:, 2]); self.side.append((d, X, lo, n, top))
+    def open(self, Q, N):
+        """Places Q with normals N → 0..1"""
+        cell = self.cell; N = N.astype('f4'); got = np.zeros(len(Q), 'f4'); full = np.zeros(len(Q), 'f4'); Q = (Q + N * 0.002).astype('f4')
+        for d, X, lo, n, top in self.side:
+            w = N @ d; on = w > 0.03; p = Q[on] @ X; k = np.clip(((p[:, :2] - lo[:2]) / cell + 1).astype('i4'), 0, n[:2] - 1); v = w[on]; free = top[k[:, 0] * n[1] + k[:, 1]] < p[:, 2] + 0.004 + 0.8 * cell * np.sqrt(1 - v ** 2) / np.maximum(v, 0.15); got[on] += v * free; full[on] += v
+        return got / np.maximum(full, 1e-6)
 
 def spread(img, ok, soft=0):
     """Fills what is not ok with the nearest ok pixel"""
@@ -267,11 +272,11 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
         if orm is not None: o = Z(orm); shade0[sl][wide] = o[..., 0][wide]; rough[sl][wide] = o[..., 1][wide]
         elif sp is not None: rough[sl][wide] = 10 + Z(sp)[..., 0][wide]                                    # sorted out below
     # ---- light and places of the surface at half size
-    P, N = q['P'], q['N']; flatF = np.arange(3 * len(F)).reshape(-1, 3); solid = (kind != LASH) & (kind != EYE) & (kind != CARD); tn = unit(N[F].sum(1)); u3 = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([[3], [6], [6], [6.0]])
-    air = openness(P, F, solid, np.einsum('kj,tjc->tkc', u3, P[F]).reshape(-1, 3), np.repeat(tn, 4, 0)).reshape(-1, 4).max(1); q['air'] = air; lay = np.argsort(air, kind='stable'); draw = lambda k, g: (lambda T, U: (np.where(T >= 0, lay[T], -1), U))(*raster(xy.reshape(-1, 2) / k, flatF[lay], W // k, H // k, g))  # where a lining or the back of a scarf uses the same place of the picture, the side one sees gives the shade
+    P, N = q['P'], q['N']; flatF = np.arange(3 * len(F)).reshape(-1, 3); isc = np.flatnonzero(kind == CARD); solid = (kind != LASH) & (kind != EYE); solid[isc] = sample(alp, xy[isc].mean(1) / [W, H]) > 0.45 if len(isc) else False; sky = q['sky'] = Sky(P, F, solid)
+    u3 = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([[3], [6], [6], [6.0]]); q['air'] = sky.open(np.einsum('kj,tjc->tkc', u3, P[F]).reshape(-1, 3), np.repeat(unit(N[F].sum(1)), 4, 0)).reshape(-1, 4).max(1); lay = np.argsort(q['air'], kind='stable')
+    draw = lambda k, g: (lambda T, U: (np.where(T >= 0, lay[T], -1), U))(*raster(xy.reshape(-1, 2) / k, flatF[lay], W // k, H // k, g))  # where a lining or the back of a scarf uses the same place of the picture, the side one sees gives the shade
     T2, U2 = draw(2, 0.08); hit = T2 >= 0; tt, uu = T2[hit], U2[hit]; w3 = np.stack([1 - uu.sum(1), uu[:, 0], uu[:, 1]], 1)[..., None]; Qp = (P[F[tt]] * w3).sum(1); Qn = unit((N[F[tt]] * w3).sum(1)); k2 = kind[tt]
-    cardA = np.array([sample(alp, xy[F_ := np.flatnonzero(kind == CARD)].mean(1) / [W, H])]) if (kind == CARD).any() else None; solid = (kind != LASH) & (kind != EYE); solid[np.flatnonzero(kind == CARD)] = cardA[0] > 0.45 if cardA is not None else False
-    T4, U4 = draw(4, 0.12); h4 = T4 >= 0; t4, u4 = T4[h4], U4[h4]; w4 = np.stack([1 - u4.sum(1), u4[:, 0], u4[:, 1]], 1)[..., None]; op = openness(P, F, solid, (P[F[t4]] * w4).sum(1), unit((N[F[t4]] * w4).sum(1))); k4 = kind[t4]; op = np.where(np.isin(k4, (CARD, LASH)), 1, np.where(k4 == EYE, np.maximum(op, 0.35), op))
+    T4, U4 = draw(4, 0.12); h4 = T4 >= 0; t4, u4 = T4[h4], U4[h4]; w4 = np.stack([1 - u4.sum(1), u4[:, 0], u4[:, 1]], 1)[..., None]; op = sky.open((P[F[t4]] * w4).sum(1), unit((N[F[t4]] * w4).sum(1))); k4 = kind[t4]; op = np.where(np.isin(k4, (CARD, LASH)), 1, np.where(k4 == EYE, np.maximum(op, 0.35), op))
     O4 = np.zeros((H // 4, W // 4), 'f4'); O4[h4] = op; O4 = np.where(h4, ndi.gaussian_filter(O4, 0.7) / np.maximum(ndi.gaussian_filter(h4.astype('f4'), 0.7), 0.05), 0); O4 = spread(O4, h4); O2 = np.asarray(Image.fromarray(O4.astype('f4')).resize((W // 2, H // 2), Image.BILINEAR))
     # ---- what is skin
     Hd = np.zeros((H, W), 'f4'); Hd[:1024, :1024] = hairy(col[:1024, :1024]); K2 = np.full((H // 2, W // 2), -1); K2[hit] = k2; K = np.repeat(np.repeat(K2, 2, 0), 2, 1); inhead = np.zeros((H, W), bool); mainhead = np.repeat(np.repeat(np.where(hit, q['M'][T2] == head, False), 2, 0), 2, 1); cover = np.where(mainhead & (K == SKIN), Hd, np.where(K == SKIN, 0, 1.0)).astype('f4')
@@ -291,6 +296,9 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     skin = np.median(c2[sk & hm & (hs < 0.1) & (ax < 0.12) & (yy > 0.30) & (yy < 0.40)], 0); want = complexion(skin); f = want / skin; L = luma(want); f *= np.clip(L, 0.040, 0.42) / L; skm = np.clip(1 - cover, 0, 1)[..., None] * np.isin(K, (SKIN,))[..., None]; hands = sk & ~hm; body = np.median(c2[hands], 0) if hands.sum() > 300 else skin
     near = np.exp(np.clip(np.log(skin / body), -0.45, 0.45) * 0.6); col = np.where(skm > 0, col * (1 + skm * (f * np.where(mainhead[..., None], 1, near) - 1)), col); tone['skin'] = skin * f
     cloth = K >= TOP; y = luma(col); y2 = 0.020 + 0.76 * y; col = np.where(cloth[..., None], col * (y2 / np.maximum(y, 1e-3))[..., None].clip(0, 12), col); mouth = K == MOUTH; col = np.where(mouth[..., None], col * [0.80, 0.80, 0.86], col)
+    hr = (mainhead & (K == SKIN) & (cover > 0.55)).astype('f4')
+    if hr.sum() > 4000: # painted shine and grey patches in the hair: the light on it is ours
+        lg0 = np.log(np.maximum(luma(col), 3e-3)); low = ndi.gaussian_filter(lg0 * hr, 14) / np.maximum(ndi.gaussian_filter(hr, 14), 1e-3); mid = np.median(low[hr > 0]); f = np.exp(np.clip((mid - low) * np.where(low > mid, 0.75, 0.4), -0.9, 0.5) * hr); col = col * f[..., None]
     if (cover[mainhead & (K == SKIN)] > 0.8).any(): tone['hair'] = np.median(col[mainhead & (K == SKIN) & (cover > 0.8)], 0)
     for k in range(TOP, GLOVE + 1):                                            # the main colour of each part and which places have it: only those take another tint
         m = (K == k) & own
@@ -322,7 +330,7 @@ def lining(q, p, a, W, H):
     """0 .. 1: the inside of a coat shares its picture with the outside but lies in the dark. For the parts of the clothing; everywhere else 1"""
     c = p['part'] >= TOP; r = np.ones(len(c))
     if c.any():
-        P, F = q['P'], q['F']; kind = q['kind']; o = openness(P, F, (kind != LASH) & (kind != EYE) & (kind != CARD), p['position'][c] + p['normal'][c] * 0.004, p['normal'][c]); t = sample(a, p['uv'][c]); r[c] = np.where(t - o > 0.15, np.clip(1.3 * (o + 0.05) / (t + 0.05), 0, 1), 1)
+        o = q['sky'].open(p['position'][c] + p['normal'][c] * 0.004, p['normal'][c]); t = sample(a, p['uv'][c]); r[c] = np.where(t - o > 0.15, np.clip(1.3 * (o + 0.05) / (t + 0.05), 0, 1), 1)
     return r
 
 def thin(q, p, W, H):

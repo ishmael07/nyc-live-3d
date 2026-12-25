@@ -22,7 +22,7 @@ export function makeBody(name, m, { path = `walk/people/${name}`, small = false 
   const U = {
     uMap: { value: plain.value }, uNor: { value: flat.value }, uMask: { value: pixels(m.mask.data, m.mask.w, m.mask.h, true) }, uShape: { value: pixels(m.shape.data, m.shape.w, m.shape.h, false, { type: THREE.ByteType, internalFormat: 'RGBA8_SNORM' }) }, uWeave: weave,
     uHead: { value: new THREE.Vector4(info.heads, info.move, 0, 0) }, uSize: { value: new THREE.Vector4(W, H, info.ppm || 528, info.ball) }, uLid: { value: new THREE.Vector4(...info.lids.slice(0, 4)) }, uLip: { value: new THREE.Vector4(info.lids[4], info.lids[5], 0, 0) }, uIris: { value: new THREE.Vector3(...info.iris) }, uEye: { value: info.eyes.map((e) => new THREE.Vector3(...e)) },
-    uKind: { value: kind.map((k) => new THREE.Vector4(k[0], k[1], k[2], k[3])) }, uStrong: { value: kind.map((k) => k[4]) }, uHair: { value: new THREE.Vector3(...(info.tone.hair || [0.05, 0.035, 0.025])) },
+    uKind: { value: kind.map((k) => new THREE.Vector4(k[0], k[1], k[2], k[3])) }, uStrong: { value: kind.map((k) => k[4]) }, uTone: { value: PARTS.map((p) => new THREE.Vector3(...(info.tone[p] || [0.3, 0.3, 0.3]))) }, uHair: { value: new THREE.Vector3(...(info.tone.hair || [0.05, 0.035, 0.025])) },
   };
   const body = { name, info, geo: g, index, U, mats: new Map(), users: 0, seen: 0, ready: false, bytes: 0,
     /** The material for one crowd: level 'fine' | 'mid' | 'lean'. */

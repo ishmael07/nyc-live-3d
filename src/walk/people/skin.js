@@ -43,7 +43,7 @@ vec3 face(vec3 p,float seed){
 #endif`;
 const PAINT = /* glsl */ `
 varying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH; // vP: place in the bind pose, thin. vT: along u (view) and which side the third axis is; eyes: the head's x axis. vE: eyes: the head's z axis. vI: number of its own, gone, part, thing in hand. vLook: lids, eyes. vC, vH: tint of the part, of the hair
-uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2]; uniform float uNoHead, uStrong[16];
+uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2], uTone[16]; uniform float uNoHead, uStrong[16];
 float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 /** Hair: light and dark from the picture, the colour mostly its own: a packed picture makes red and green specks in dark hair. */
 vec3 hairCol(vec3 c){ float l=dot(c,vec3(.3,.6,.1)); return mix(c,uHair*l/max(dot(uHair,vec3(.3,.6,.1)),1e-3),.75); }
@@ -84,7 +84,7 @@ vec3 paint(){
       if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
     if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
-  vec4 k=uKind[p]; gOcc*=vP.w; c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
+  vec4 k=uKind[p]; gOcc*=vP.w; { vec3 t0=uTone[p]; c=mix(c,t0*dot(c,vec3(.3,.6,.1))/max(dot(t0,vec3(.3,.6,.1)),1e-3),.7*m.r); } /* plain cloth has one colour: packing leaves red and green specks in it */ c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
   #ifdef FINE
     { vec4 w=texture(uWeave,vec3(q/uSize.z*k.y,k.x)); float s=uStrong[p]; gT.xy+=(w.rg*2.-1.)*s; c*=1.+(w.b-.5)*1.5*s; gOcc*=mix(1.,.72+.28*w.a,s*smoothstep(.004,.001,px)); gRough+=(.5-w.a)*.10*s; }
   #endif
@@ -115,7 +115,7 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
             reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=gLid*gLid; reflectedLight.directDiffuse*=mix(.4,1.,gLid); vec3 Rv=reflect(-V,normal); float w1=smoothstep(.972,.988,dot(Rv,normalize(vec3(.36,.47,.80)))), w2=smoothstep(.93,.985,dot(Rv,normalize(vec3(-.5,.25,.83))))*.16; vec3 E=mix(irradiance,vec3(lum),.4)*.31831; reflectedLight.indirectSpecular+=E*(w1*1.3+w2)*mix(.5,1.,gLid)+E*gWetK*.16; }
           else if(gHair+gSkin>.02){ vec3 dd0=vec3(0.),ds0=vec3(0.),id0=vec3(0.),is0=vec3(0.);
             if(gSkin>.01){ // light enters the skin, spreads and comes out red: soft borders of shadow, glowing ears and nostrils
-              float nl=mix(dot(normal,L),dot(nonPerturbedNormal,L),.25); vec3 wr=vec3(.085,.055,.042), soft=clamp((vec3(nl)+wr)/(1.+wr),0.,1.); soft=mix(soft,soft*soft*(3.-2.*soft),.25); vec3 v3=vec3(vis)+vec3(.045,-.004,-.012)*(4.*vis*(1.-vis)); dd0=uSunE*v3*soft*BRDF_Lambert(diffuseColor.rgb)*mix(1.,ao,.35);
+              float nl=mix(dot(normal,L),dot(nonPerturbedNormal,L),.25); vec3 wr=vec3(.085,.055,.042), soft=clamp((vec3(nl)+wr)/(1.+wr),0.,1.); soft=mix(soft,soft*soft*(3.-2.*soft),.25); vec3 v3=vec3(vis)+vec3(.030,-.003,-.009)*(4.*vis*(1.-vis)); dd0=uSunE*v3*soft*BRDF_Lambert(diffuseColor.rgb)*mix(1.,ao,.35);
               dd0+=vP.w*sunC*pow(clamp(dot(-V,L)*.6+.4,0.,1.),2.)*vec3(.060,.013,.007)*(.3+diffuseColor.rgb); ds0=reflectedLight.directSpecular*.8;
               float upz=inverseTransformDirection(normal,viewMatrix).z,hang=mix(.70,1.06,smoothstep(-.85,.55,upz)); vec3 E=reflectedLight.indirectDiffuse; E=mix(E,vec3(dot(E,vec3(.25,.65,.10))),.10); id0=E*pow(vec3(ao),vec3(.72,.94,1.))*hang; is0=reflectedLight.indirectSpecular*1.1*ao*ao*hang; }
             if(gHair>.01){ // two lights along each strand: a white one from its skin, a second one in its own colour from inside
