@@ -67,3 +67,10 @@ test('a program that calls lit() in many places holds all the light only once', 
   const at = (x) => `lit(vec3(${x}),vec3(0.,0.,1.),.5,0.,1.,0.);`, main = `void main(){ if(vWpos.x>0.){ ${at('1.')} gl_FragColor.rgb+=vec3(.1); return; } ${at('.5')} }`, f = once(OUT2 + HEAD + main), a = f.indexOf('#define lit note'), m = f.indexOf(main), b = f.indexOf('#undef lit');
   assert.ok(f.indexOf('void lit(') > 0 && f.indexOf('void lit(') < a && a < m && m < b, 'lit() itself, then the note that stands for it, then the program'); assert.equal(f.slice(b).match(/\blit\(/g).length, 1, 'the one real call comes last'); assert.equal(HEAD.split('//lit\n').length, 2);
 });
+test('the light of a place stands after a few frames, also on a slow computer: it is worked out by the time a frame takes, not by the number of frames', () => {
+  const now = performance.now, run = (frame) => { // a clock of our own: every look at it costs 0.4 ms of work, every frame `frame` ms
+    let t = 1000; performance.now = () => (t += 0.4); const L = createLamps({ low: true }); for (let i = 0; i < 300; i++) L.add(`k${i}`, [[(i % 20) * 14 - 130, Math.floor(i / 20) * 18 - 130, 20, 4, 3.8, 3, 0, 0, 0, 8.9, 0, 1]]);
+    const until = (x, y) => { let n = 0; for (;;) { t += frame; L.update(x, y, 1); n++; if (Math.hypot(W.uLampB.value.x + 100 - x, W.uLampB.value.y + 100 - y) < 3 || n > 2000) return n; } }; const first = until(0, 0), next = until(40, 0), far = until(-900, 0); L.dispose(); return [first, next, far]; };
+  try { const [a, b] = run(16), [c, d, e] = run(5000), s = run(100); assert.ok(a < 40, `a new place: ${a} frames`); assert.ok(b > a && b < 200, `on the way: ${b} frames in small slices`); assert.ok(c <= 8 && d <= 8 && e <= 8, `one frame in five seconds: ${c}, ${d}, ${e} frames`); assert.ok(s[1] * 100 < 6000, `ten frames a second: ${s[1]} frames`); } finally { performance.now = now; }
+});
+test('a great screen higher than the map of its shadows lights the ground on every card', () => { assert.match(LAMPS, /texture\(uCsm,vec3\(c,min\(\.5\+\.5\*\(LFN\.x-LFN\.y\/z\),1\.\)\)\)/); });
