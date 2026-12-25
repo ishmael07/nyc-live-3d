@@ -49,8 +49,8 @@ export function shopTone(r, room = -1) {
   const u = r * 91.7 + 0.17, v = r * 47.3 + 0.61, q = ROOM[room]; let k = u - Math.floor(u), m = v - Math.floor(v); if (q) { k = Math.max(0, q[0] + 0.2 * (k - 0.5)); m = q[1] * (0.85 + 0.3 * m); } else m = 0.55 + 0.9 * m;
   return [(1.36 - 0.46 * k) * m, m, (0.5 + 0.62 * k) * m]; // from 2,700 K (k = 0) to 5,000 K (1), seen by a camera set to 4,000 K
 }
-// clothes, luxury, food, fast, cafe, bakery, bar, wine, deli, grocery, pharmacy, hair, nails, laundry, phone, hardware, books, flowers, home, gallery, office, gym, lobby, empty: how cool, how bright
-const ROOM = [[0.25, 1], [0.25, 1.3], [0.15, 0.7], [0.5, 1.05], [0.2, 0.85], [0.25, 1], [0, 0.4], [0.2, 0.8], [0.85, 1.2], [0.85, 1.2], [0.9, 1.35], [0.5, 1.05], [0.5, 1.15], [0.85, 1.2], [0.85, 1.3], [0.5, 1.05], [0.25, 0.95], [0.5, 1], [0.25, 0.95], [0.5, 1.25], [0.5, 1], [0.8, 1], [0.2, 0.8], [0.8, 0.35]];
+// clothes, luxury, food, fast, cafe, bakery, bar, wine, deli, grocery, pharmacy, hair, nails, laundry, phone, hardware, books, flowers, home, gallery, office, gym, lobby, empty, and the hall behind the glass of a front door: how cool, how bright
+const ROOM = [[0.25, 1], [0.25, 1.3], [0.15, 0.7], [0.5, 1.05], [0.2, 0.85], [0.25, 1], [0, 0.4], [0.2, 0.8], [0.85, 1.2], [0.85, 1.2], [0.9, 1.35], [0.5, 1.05], [0.5, 1.15], [0.85, 1.2], [0.85, 1.3], [0.5, 1.05], [0.25, 0.95], [0.5, 1], [0.25, 0.95], [0.5, 1.25], [0.5, 1], [0.8, 1], [0.2, 0.8], [0.8, 0.35], [0.1, 0.35]];
 export const SHOP = 11; // how bright the windows are for the street before them
 /** A shop front as a light: middle of the pane on the wall, direction along it and width as in the list of the houses. A sign that is a box of light throws its own colour down with it. */
 export function frontOf(s, ox = 0, oy = 0) {
