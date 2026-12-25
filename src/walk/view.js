@@ -16,6 +16,7 @@ import { createFilm, eyeOf } from './gfx/film.js';
 import { MOVE, TAA, halton } from './gfx/upscale.js';
 import { createMotion } from './gfx/motion.js';
 import { createWear } from './gfx/wear.js';
+import { SKY } from './gfx/mirror.js';
 import { createHulls } from './gfx/hulls.js';
 import { createTimer } from './gfx/timer.js';
 import { big, cut, squares, inView, around } from './gfx/split.js';
@@ -116,7 +117,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       sun.color.setRGB(...W.uSunE.value); sun.position.copy(env.sunDir).multiplyScalar(100); hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity * (inside ? 0.75 : 1);
       motion.begin(cam, dt, fresh || (api.ride && !api.cabin), api.carry && api.cabin ? { cab: api.cabin, carry: api.carry } : null); eyes.clear(); seen = inView(cam, inside ? null : canyon.behind, low ? 700 : 1400); if (citys !== cityScene) { cityScene = citys; citys.traverse(lights); } citys.traverseVisible(shared); for (const [o, q] of stands) if (q.at !== frame && q.mesh) { q.mesh.visible = false; if (frame - q.at > 900) { gone(q); stands.delete(o); } } if (frame % 120 === 0) wear.sweep(frame); scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; scene.traverseVisible(own); cam.updateMatrixWorld();
       // light: shadows, the air between the houses, the panorama
-      if (!inside) { mark('clouds'); sky.update(r, paint, high, weather, cam.position, dt, fresh); if (W.uLamp.value !== sky.clouds.shadow) lampPic = W.uLamp.value; const lamps = W.uLampB.value.w > 0; W.uLamp.value = lamps ? lampPic : sky.clouds.shadow; if (lamps) W.uCloudS.value.w = 0; } // by day the picture of the lamps is not read: its slot carries the shadows of the clouds
+      if (!inside) { mark('clouds'); sky.update(r, paint, high, weather, cam.position, dt, fresh); if (W.uLamp.value !== sky.clouds.shadow) lampPic = W.uLamp.value; const lamps = W.uLampB.value.w > 0; W.uLamp.value = lamps ? lampPic : sky.clouds.shadow; if (lamps) W.uCloudS.value.w = 0; SKY.tSky.value = sky.U.tSeen.value; SKY.uSkyC.value.set(weather.cloud, 0); } // by day the picture of the lamps is not read: its slot carries the shadows of the clouds
       mark('shadow'); atlas.init(r); if (!inside) { canyon.want(cam.position.x, cam.position.y, sunKey, W.uSunV.value.toArray(), W.uSunE.value.toArray(), L.s); atlas.update(r, cam, W.uSunV.value, frame, !!api.ride); }
       mark('mirror'); cube.first(); cube.wide = !!api.wide; cube.update(r, cam.position, `${sunKey}|${canyon.at.version > 0}|${cube.wide}`, inside, fresh);
       // a small shift, the same for both cameras, so that the frames together know more than one of them

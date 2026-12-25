@@ -1,7 +1,7 @@
 // What a window shows of the world outside: the real sky with its clouds, and two rows of houses across the street.
 // The panorama of gfx/cube.js is too coarse for flat glass, and it has houses in places where a tower looks into the open sky: glass walls came out as grey smoke.
 import * as THREE from 'three';
-import { GLSL_SKY } from './atmo.js';
+import { GLSL_SEEN as GLSL_SKY } from './atmo.js'; // the picture of the finished sky, clouds and all
 
 /** Shared by all glass: the table of the sky (the one the dome is painted from), clouds 0..1 (below 0: no table yet) and the time that moves them. */
 export const SKY = { tSky: { value: null }, uSkyC: { value: new THREE.Vector2(-1, 0) } };
@@ -25,6 +25,7 @@ float skH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retur
 float skN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return mix(mix(skH(i),skH(i+vec2(1,0)),f.x),mix(skH(i+vec2(0,1)),skH(i+vec2(1,1)),f.x),f.y); }
 // the same sky and the same clouds as in sky.js, a little softer
 vec3 mirrorSky(vec3 w, vec3 R){ if(uSkyC.x<0.) return envL(w,R,.04); vec3 c=skyAt(vec3(R.xy,max(R.z,.015))); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,1.2),0.); if(R.z<.02) return c;
+  return c; // the picture holds the clouds already; what follows painted flat ones over the table
   vec2 q=(R.xy/(R.z+.09)*1.15+vec2(uSkyC.y*.0035,uSkyC.y*.0012))*1.05; float n=0., a=.5; for(int i=0;i<SKO;i++){ n+=a*skN(q); q=mat2(1.6,1.2,-1.2,1.6)*q+7.3; a*=.5; } n+=a*.9;
   float cov=mix(.68,.20,uSkyC.x), k=smoothstep(cov,cov+.26,n)*smoothstep(.01,.14,R.z); if(k<=0.) return c; float th=smoothstep(cov,cov+.5,n);
   vec3 am=skyAt(vec3(0.,0.,1.))*1.1+.35*skyAt(vec3(R.xy,.12)); return mix(c,am*mix(1.25,.72,th)+uSunE*(.09*(1.-.55*th)*mix(1.,.2,uSkyC.x)+pow(max(dot(R,uSunV),0.),12.)*.08*(1.-th)),k*.92); }
