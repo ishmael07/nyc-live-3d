@@ -11,6 +11,7 @@ import { HOURS } from './skin/hours.js';
 import { GLSL_GLASS, ROOMU } from './front/glass.js';
 import { GLSL_FRONT } from './front/surface.js';
 import { SIGN_VS, SIGN_FS } from './front/signs.js';
+import { GATE } from '../levels/central.js';
 
 const VARY = /* glsl */ `
 flat varying uvec4 vA, vB, vC, vD, vS; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`, WARY = /* glsl */ `
@@ -91,7 +92,7 @@ const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; floa
 uniform float uNight, uMade, uFeast, uCold; uniform vec2 uShare;
 vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u))/255.; return c*c; }
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
-void fade(){
+${GATE}void fade(){ if(gate(vWpos)) discard; // Park Avenue runs through the house at 46th Street
 #ifdef FADE
   if(vF.x>0.||vF.y<1.){ float d=ignW(gl_FragCoord.xy); if(d<vF.x||d>=vF.y) discard; }
 #endif
