@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { parse, ofDecks, createNet, link, mouth, roomOf, GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST, DEEP } from '../src/walk/levels/net.js';
 import { Bag, build, feetOf } from '../src/walk/levels/shape.js';
+import { back } from '../src/walk/levels/jersey.js';
 import { graphOf, rise } from '../src/walk/levels/graph.js';
 import { decks } from '../src/city/spans.js';
 import { createSim } from '../src/walk/play/car/sim.js';
@@ -62,6 +63,9 @@ test('over the highways and the great bridges', () => {
 test('a truck on a ramp works for it, a car left alone on one stays, and the barrier holds', () => {
   const e = named((q) => !q.flat && q.lo > 2 && q.len > 200 && q.f.every((f) => (f & 7) === PIERS)).sort((a, b) => b.len - a.len)[0], a = place(e, 60), c = { t: 0, x: a.x, y: a.y, z: a.z, h: a.h + 0.6, v: 0, len: 4.8, w: 1.88, steer: 0 }; body(c).on = true; c.b.z = a.z; c.b.w.fill(a.z); c.b.vx = 25 * cos(c.h); c.b.vy = 25 * sin(c.h); const sim = createSim({ streets: world, traffic: { cars: [], parked: new Map(), extra: [], buses: [] } }); for (let k = 0; k < 240; k++) { sim.move(c, { gas: 1 }, 1 / 30); const r = net.at(c.x, c.y, c.z); assert.ok(r && abs(r.z - c.z) < 0.6, `on the road at ${k}`); }
   const S = named((q) => !q.flat && q.len > 60).map((q) => { for (let k = 0; k < q.f.length; k++) if (q.s[k + 1] - q.s[k] > 14 && abs(q.z[k + 1] - q.z[k]) / (q.s[k + 1] - q.s[k]) > 0.045) return [q, (q.s[k] + q.s[k + 1]) / 2]; return null; }).find(Boolean), p = place(...S), d = { t: 5, x: p.x, y: p.y, z: p.z, h: p.h, v: 0, len: 7, w: 2.38, steer: 0 }; body(d).on = true; d.b.z = p.z; d.b.w.fill(p.z); for (let k = 0; k < 300; k++) sim.move(d, {}, 1 / 30); assert.ok(hypot(d.x - p.x, d.y - p.y) < 0.5, 'stands');
+});
+test('New Jersey: near the far mouth the car comes back through the other tube', () => {
+  let n = 0; for (const tag of [2, 3]) for (const e of E) { if (e.tag !== tag || e.ghost || !e.far) continue; for (let k = 0; k < e.f.length; k++) for (const way of e.one ? [1] : [1, -1]) { if ((e.f[k] & 7) !== TUBE) continue; const s = (e.s[k] + e.s[k + 1]) / 2, p = place(e, s), r = net.at(p.x, p.y, p.z); if (r.e !== e) continue; const west = cos(p.h) * way < 0, d = mouth(e, r.k, r.s), b = back(E, r, way); if (!b) { assert.ok(!(west && d < 165 && d > 25 && e.x[k] < (tag === 2 ? -2100 : -3100)), `${e.i} at ${d.toFixed(0)} m goes on`); continue; } n++; assert.ok(west && d <= 170); const q = net.at(b.x, b.y, b.z); assert.ok(q && q.kind === TUBE && abs(q.z - b.z) < 0.1 && cos(b.h) > 0.1 && abs(mouth(q.e, q.k, q.s) - d) < 9, `${e.i} -> ${b.key}`); } } assert.ok(n >= 10, `${n}`);
 });
 test('the traffic gets a graph with heights', async () => {
   const G = await graphOf(net), o = [0, 0]; assert.equal(G.edges.length, E.length); let n = 0; for (const g of G.edges) { if (!g.use) continue; n++; assert.ok(g.lanes.length > 0 && g.lanes.every((l) => abs(l.o) < g.w / 2)); rise(g, g.len / 2, o); assert.ok(o[0] >= g.src.lo - 0.01 && o[0] <= g.src.hi + 0.01); } assert.ok(n > 2500); const a = E.find((e) => e.name === 'FDR Drive' && e.lo > 3); G.around(a.x[0], a.y[0], 200); assert.ok(G.big.length > 0 && G.big.length < 400);
