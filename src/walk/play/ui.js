@@ -1,13 +1,16 @@
 // Everything the game writes on the screen: money, health, stars, messages, talk, shops, the goal of a job, the speed of a car, the buttons for thumbs. One look, one place, so that nothing lies on top of anything else.
 import { esc } from '../hud.js';
 import { dollars } from './store.js';
+import { say as lips } from '../people/face.js';
 const el = (cls, html = '', tag = 'div') => { const d = document.createElement(tag); d.className = cls; d.innerHTML = html; d.hidden = true; return d; }, STAR = '<svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.7l-6.1 3.4 1.4-6.8L2.2 9.6l6.9-.8z"/></svg>';
 export const icon = (d, fill = 0) => `<svg viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true"><path d="${d}"/></svg>`;
 
 export function createUi({ root, ctl, me, play, app }) {
   const hud = root.querySelector('.wk-hud') || root, top = el('pl-top', `<div class="pl-stars">${STAR.repeat(5)}</div><div class="pl-cash"><b></b><i></i></div>`), bar = el('pl-health', '<i></i>'), feed = el('pl-feed'), sub = el('pl-say'), goal = el('pl-goal', '<b></b><span></span>'), card = el('pl-card', '<b></b><span></span>'), gauge = el('pl-gauge', '<b></b><span>mph</span><em></em>'), pads = el('pl-pads'), ask = el('pl-ask'), shop = el('pl-shop'), sheet = el('pl-sheet');
   hud.append(top, bar, feed, sub, goal, card, gauge, pads); root.append(ask, shop, sheet); feed.hidden = false; sub.setAttribute('role', 'status'); feed.setAttribute('role', 'status'); ask.setAttribute('role', 'dialog'); shop.setAttribute('role', 'dialog');
-  const stars = [...top.querySelectorAll('svg')], cash = top.querySelector('.pl-cash b'), plus = top.querySelector('.pl-cash i'); let seen = 0, cashT = 0, plusT = 0, sum = 0, sayT = 0, cardT = 0, healthT = 0, G = null, gone = null, wasLocked = false, padKey = '', shown = -1, goalKey = '';
+  const stars = [...top.querySelectorAll('svg')], cash = top.querySelector('.pl-cash b'), plus = top.querySelector('.pl-cash i'); let seen = 0, cashT = 0, plusT = 0, sum = 0, sayT = 0, cardT = 0, healthT = 0, G = null, gone = null, wasLocked = false, padKey = '', shown = -1, goalKey = '', mouth = null;
+  /** Whose mouth goes along with the words on the screen: one at a time. p: a person with x and y, me, or nobody. */
+  const speak = (p, text = '', ms = 0) => { if (mouth && mouth !== p) lips(mouth, ''); mouth = p && p.x != null ? p : null; if (mouth) lips(mouth, text, ms); };
   const money = () => { const c = play.store.cash; if (c !== shown) { shown = c; cash.textContent = dollars(c); } }, open = () => { wasLocked = !!document.pointerLockElement; ctl.free(); };
   play.on('cash', ({ sum: s }) => { sum = plusT > 0 ? sum + s : s; plusT = 2.6; cashT = 7; plus.textContent = dollars(sum, true); plus.className = sum < 0 ? 'less' : ''; }); play.on('health', ({ by }) => { healthT = 8; if (by < -4) { root.classList.remove('pl-hit'); void root.offsetWidth; root.classList.add('pl-hit'); } });
   const shut = (box, back) => { box.hidden = true; gone = null; ctl.st.grab = null; root.classList.remove('pl-busy'); if (back !== false && wasLocked) ctl.lock?.(); root.focus?.({ preventScroll: true }); };
@@ -22,7 +25,7 @@ export function createUi({ root, ctl, me, play, app }) {
     /** A short message on the left: what you got, what somebody wrote. icon: svg string. */
     note(text, { title = '', icon: ic = '', ms = 5200 } = {}) { const d = el('pl-note', `${ic ? `<i>${ic}</i>` : ''}<div>${title ? `<b>${esc(title)}</b>` : ''}<span>${esc(text)}</span></div>`); d.hidden = false; feed.append(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => { d.classList.add('off'); setTimeout(() => d.remove(), 400); }, ms); },
     /** Somebody speaks: one line at the bottom. at: the person, so that a voice can come from there. */
-    say(who, text, ms = 0, at = null) { sub.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; sub.hidden = false; sayT = ms ? ms / 1000 : 1.6 + text.length * 0.055; play.emit('say', { who, text, at }); }, hush() { sayT = 0; sub.hidden = true; },
+    say(who, text, ms = 0, at = null) { sub.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; sub.hidden = false; sayT = ms ? ms / 1000 : 1.6 + text.length * 0.055; speak(who === 'You' ? me : at === me ? null : at, text, sayT * 1000); play.emit('say', { who, text, at }); }, hush() { sayT = 0; sub.hidden = true; speak(null); },
     /** What there is to do now. null takes it away. o: { left: seconds still to go, of: 0..1 how far } */
     goal(text, o = {}) { G = text ? { text, ...o } : null; }, get goalNow() { return G; },
     /** Big words over the whole screen: a job done, a place reached. kind: 'won' | 'lost' | '' */
@@ -33,10 +36,10 @@ export function createUi({ root, ctl, me, play, app }) {
     pads(list) {
       const key = list ? list.map((p) => p.k + !!p.on).join() : ''; if (key === padKey) return; padKey = key; for (const b of pads.querySelectorAll('button')) ctl.hold(b.dataset.p, false); root.classList.toggle('pl-pad', !!list); pads.hidden = !list; pads.innerHTML = (list || []).map((p) => `<button data-p="${p.k}" ${p.hold ? 'data-h' : ''} class="${p.big ? 'big' : ''}${p.left ? ' left' : ''}${p.on ? ' on' : ''}" aria-label="${esc(p.label || p.k)}">${p.icon || `<b>${esc(p.label || p.k)}</b>`}</button>`).join('');
     },
-    /** A talk with choices. o: { who, text, options: [text or { text, value, dim: cannot be chosen, note }] } -> Promise of the value (its place in the list when none is given), null when left. */
-    ask({ who = '', text = '', options = ['OK'] }) {
+    /** A talk with choices. o: { who, text, at: the person who says it, options: [text or { text, value, dim: cannot be chosen, note }] } -> Promise of the value (its place in the list when none is given), null when left. */
+    ask({ who = '', text = '', options = ['OK'], at = null }) {
       ui.close(); open(); const O = options.map((q, i) => (typeof q === 'string' ? { text: q, value: i } : { value: i, ...q })); ask.innerHTML = `${who ? `<h3>${esc(who)}</h3>` : ''}<p>${esc(text)}</p><div>${O.map((q, i) => `<button data-i="${i}" ${q.dim ? 'disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(q.text)}</span>${q.note ? `<em>${esc(q.note)}</em>` : ''}</button>`).join('')}</div>`; ask.hidden = false; root.classList.add('pl-busy');
-      if (text) play.emit('say', { who, text }); return new Promise((ok) => { const end = (v) => { if (gone !== end) return; shut(ask); ok(v); }; gone = end; keys(ask, (i) => end(O[i].value), () => end(null)); });
+      if (text) { speak(at, text); play.emit('say', { who, text, at }); } return new Promise((ok) => { const end = (v) => { if (gone !== end) return; if (mouth === at) speak(null); shut(ask); ok(v); }; gone = end; keys(ask, (i) => end(O[i].value), () => end(null)); });
     },
     /** A counter with things to buy. o: { title, sub, items: [{ id, name, price: cents, note, icon, dim }], buy(item) -> text to show, or false } -> Promise when it is closed. `items` may be a function: it is asked again after each purchase. */
     shop({ title, sub: s = '', items, buy, verb = '' }) {
