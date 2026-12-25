@@ -69,7 +69,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   for (let i = 0; i < workerN; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
   workers[workers.length - 1].postMessage({ marks: true });
   function onTile({ data }) {
-    if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
+    if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, size: l.size, gone: l.gone, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
     inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
     if (t.state === 'dead') return;
     if (data.error) { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
@@ -277,7 +277,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
         const v = t.view && t.grow > 0; t.tm[0].visible = v && t.fine; t.tm[1].visible = v && !t.fine; if (t.tm[2]) t.tm[2].visible = t.grow > 0 && t.d < sState.r * 1.3;
       }
     }
-    for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } show(m.obj, m, visible && zoom > m.far, smooth(m.far, m.far + 0.6, zoom), m.fade, zoom > m.far); }
+    for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } const on = zoom > m.far && !(looks && m.gone); show(m.obj, m, visible && on, smooth(m.far, m.far + 0.6, zoom), m.fade, on); }
     if (nearTrees(e, dt)) busy = true;
     if (!looks && shadows(ctx, fx, fy, D, dt)) busy = true;
     if (busy || pending.size) map.triggerRepaint();
