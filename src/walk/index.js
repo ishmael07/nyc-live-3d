@@ -38,14 +38,15 @@ import { createGlare } from './gfx/glare.js';
 import { createSitters } from './icons/timessquare.js';
 import { createSolids } from './city/index.js';
 import { createIcons } from './icons/index.js';
+import { createStairs } from './stairs.js'; import { flight } from './ground/pits.js'; import { posterOf, POSTERS } from '../live/posters.js';
 import { viewOf } from './nav/views.js'; import { signs as boards3 } from '../live/station.js';
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk'); stationDetail.low = low;
-  const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
+  const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/`, pits: app.looks.entrances }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.map = map; view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
   let wish = 0; // counts what the visitor has asked for: an answer that comes after the next wish is not wanted any more
-  const outdoors = { height: streets.height, collide: (q, r) => { walk.people?.bump(q, r); const own = walk.solids?.near(q[0], q[1]); const hit = streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); const a = walk.solids?.collide(q, r), b = walk.icons?.collide(q, r); return streets.bank(q, r) || a || b || hit; }, clear: (...l) => sight.clear(...l), things: (...l) => sight.things(...l), room: 0, top: null }; let ins = null;
+  const outdoors = { height: (x, y) => walk.stairs?.floor(x, y) ?? streets.height(x, y), collide: (q, r) => { walk.people?.bump(q, r); const own = walk.solids?.near(q[0], q[1]); const hit = streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); const a = walk.solids?.collide(q, r), b = walk.icons?.collide(q, r); return streets.bank(q, r) || a || b || hit; }, clear: (...l) => sight.clear(...l), things: (...l) => sight.things(...l), room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets, gaze: createGaze({ near: low ? 20 : 34 }) };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
@@ -72,7 +73,7 @@ export async function createWalk(app) {
       if (!on) return; const dt = walk.step /* a fixed step, for pictures on a slow machine */ || lastT ? walk.step || Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) * (walk.pace ?? 1) : 0.016; lastT = t; time += dt; ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else if (!play.hooks.back()) walk.exit(); } if (!on) return;
       const street = !ins.state; boards3.near.value = !street && !me.first ? 2.6 : 0; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
-      ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) me.walk(inp, dt, ground, jump); ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
+      ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) me.walk(inp, dt, ground, jump); ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze, walk.stairs.real); ins.draw(now, view.cam); view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); play.hooks.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
@@ -88,6 +89,8 @@ export async function createWalk(app) {
   let tick = -1; const water = createWater({ low, base, sky: view.sky.U.tSeen }); view.scene.add(water.group); view.parts.motion.lawn = (x, y) => !walk.inside && Math.hypot(x - me.x, y - me.y) < 14 && streets.turf(x, y) > 0; parts.push({ group: water.group, update: () => { water.update(ctx, streets.reach); if (tick !== streets.loading) { tick = streets.loading; view.wide = false; for (const c of streets.chunks.values()) if (c.wet) { view.wide = true; break; } } } }); walk.water = water; streets.on.add.push(water.add); streets.on.drop.push(water.drop);
   const grass = createGrass({ low, streets, bare: streets.G.uWinter }); view.scene.add(grass.group); parts.push(grass); walk.grass = grass;
   const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards);
+  // the stairs of the subway: near by as real openings in the sidewalk with steps one walks down
+  const flights = app.looks.entrances.map(([x, y, h, k, i, l, w]) => flight([x, y, h, k, app.looks.ids[i], l, w])).filter((f) => f && app.net.stops[f.id]), stairs = createStairs({ list: flights, net: app.net, data: app.looks, low, ads: (f) => posterOf(Math.floor(f.seed * 997) % POSTERS, low ? 160 : 320) }); view.scene.add(stairs.group); parts.push({ group: stairs.group, update: () => stairs.update(me.x, me.y) }); walk.stairs = stairs;
   const glare = createGlare({ walk, view, boards, low }); view.scene.add(glare.group); parts.push(glare); walk.glare = glare;
   parts.push(createSitters({ walk, low })); // on the red steps of Duffy Square
   // finding the way: minimap, directions, phone

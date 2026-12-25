@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { W } from './shade.js';
 import { NIGHT } from './gfx/lamplight.js';
+import { AD, KERBW } from './ground/pits.js';
 
 /** The pool of a lamp nobody knows more about, by distance as a share of its radius R: full to a quarter, half at 0.4, nothing at 1.1. poolAt() in gfx/lamplight.js is the same curve. */
 export const pool = (q) => { const a = (q * 2.5) ** 4, t = Math.max(0, Math.min(1, (q - 0.6) / 0.5)); return (1 / (1 + a)) * (1 - t * t * (3 - 2 * t)); };
@@ -59,10 +60,11 @@ export function frontOf(s, ox = 0, oy = 0) {
 }
 /** A case with a lit picture on both sides, as kiosks and bus shelters have them: two small fronts back to back. a: where one of them looks, half: half its width, z0 and z1: its edges above the road, k: 1 = 200 cd/m2, c: its colour. */
 export const lightBox = (x, y, a, { half = 0.35, z0 = 1.38, z1 = 2.88, off = 0.16, k = 1, c = [0.88, 1, 1.16] } = {}) => [a, a + Math.PI].map((t) => { const nx = Math.cos(t), ny = Math.sin(t); return [x + nx * off, y + ny * off, 9, c[0] * 33 * k, c[1] * 33 * k, c[2] * 33 * k, nx, ny, 0, 0, 0, 0, half, z0, z1]; });
-/** What shines at the street entrances of the subway: the milk-glass globes on their posts, and out of the stairs the cool light of the tubes below. list: { x, y, h, k } as in doors.js, h points down the stairs; kinds and sizes as in live/entrances.js. */
+/** What shines at the street entrances of the subway: the milk-glass globes on their posts and the lit advertising columns. The tubes in the passage light only the stairs themselves (stairs.js): the edge of the sidewalk hides them from the street. list: { x, y, h, k, f } as in doors.js, h points down the stairs, f its measure (ground/pits.js); kinds and sizes of the others as in live/entrances.js. */
 export function entranceLights(list) {
-  const o = [], BALL = [1.1, 1.35, 1.05]; for (const { x, y, h, k } of list) { const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + c * a - s * b, y + s * a + c * b];
-    if (k === 0) { for (const b of [0.96, -0.96]) o.push([...at(-2.35, b), 6, ...BALL, 0, 0]); o.push([...at(-2.1, 0), 9, 5.2, 5.6, 5.4, -c, -s, 0, 0, 0, 0, 0.8, 0.15, 1.1]); } // the mouth of the stairs as a low bright opening
+  const o = [], BALL = [1.1, 1.35, 1.05]; for (const { x, y, h, k, f } of list) { const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + c * a - s * b, y + s * a + c * b];
+    if (f) { const b = f.half + KERBW / 2; if (!f.gate) for (const v of [b, -b]) o.push([...at(0.1 - f.L / 2, v), 6, ...BALL, 0, 0]); if (f.ad) o.push(...lightBox(...at((AD[0] + AD[1] - f.L) / 2, f.ad * (f.W / 2 + AD[2])), h + Math.PI / 2, { half: 0.41, z0: 1.12, z1: 2.4, off: AD[3] + 0.02, k: 0.8 })); }
+    else if (k === 0) { for (const b of [0.96, -0.96]) o.push([...at(-2.35, b), 6, ...BALL, 0, 0]); o.push([...at(-2.1, 0), 9, 5.2, 5.6, 5.4, -c, -s, 0, 0, 0, 0, 0.8, 0.15, 1.1]); } // the mouth of the stairs as a low bright opening
     else if (k === 1) o.push([...at(0, 0), 6, 2.2, 2.4, 2.4, 0, 0]); else if (k === 2 && h) for (const a of [1.15, -1.15]) o.push([...at(a, 0), 6, ...BALL, 0, 0]); else if (k === 3) o.push([...at(1.2, 0), 7, 2, 1.95, 1.7, 0, 0]); } return o;
 }
 /** Shop windows used to come as one point for every five metres, 0.3 m before the wall: points in a row with the same number are one long pane. And the lanterns of the parks stand lower and closer to their post than their record says. */

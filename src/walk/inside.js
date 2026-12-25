@@ -7,6 +7,7 @@ import { carClass, consist } from '../vehicles/fleet.js';
 import { carLayout, lookOf } from '../vehicles/trains.js';
 import { busRoom } from '../vehicles/hero-buses.js';
 import { seatPlan } from '../vehicles/seats.js';
+import { TREAD, TOP as PAVED, depth as depthAt, world as onStairs, local as toStairs } from './ground/pits.js';
 
 const HALL_Z = -7, FARE = '$3.00', clamp = (x, a, b) => Math.max(a, Math.min(b, x)), R = 0.3, STAIR = 0.175 / 0.3, UNDER = -1.2;
 
@@ -146,9 +147,16 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   function offBus() { const { P, b } = S, r = P.room, i = r.drs.length > 1 && S.u < (r.drs[0].x0 + r.drs[1].x1) / 2 ? 1 : 0, d = r.drs[i], [x, y] = fromCar(P, (d.x0 + d.x1) / 2, -r.hw - 1.5), h = b.h; toStreet(null, { x, y, heading: h - Math.PI / 2 }); }
 
   // ---------------------------------------------------------------- the street again
-  function foot(d) { const c = Math.cos(d.h), s = Math.sin(d.h), k = d.k === 0 ? 4 : d.k === 3 ? 1.5 : d.k === 1 ? 2.7 : 1.4; return { x: d.x - c * k, y: d.y - s * k, heading: d.h + Math.PI }; }
+  function foot(d) { const c = Math.cos(d.h), s = Math.sin(d.h), k = d.f ? d.f.L / 2 + 0.7 : d.k === 0 ? 4 : d.k === 3 ? 1.5 : d.k === 1 ? 2.7 : 1.4; return { x: d.x - c * k, y: d.y - s * k, heading: d.h + Math.PI }; }
+  /** Out of the ground: five steps below the sidewalk, looking up them. */
+  const rising = (d) => { if (!d.f) return foot(d); const u = d.f.first + 5.4 * TREAD, [x, y] = onStairs(d.f, u, 0); return { x, y, z: PAVED - depthAt(d.f, u), heading: d.h + Math.PI }; };
   function exitDoor(id) { const s = net.stops[id], l = nav.trip?.legs.slice(nav.trip.i).find((q) => q.kind === 'walk' && q.exit), same = l && net.stops[l.station]?.c === s.c, at = (same && l.from) || [s.x, s.y], tx = at[0], ty = at[1]; return doors.of(s.c).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0]; }
-  function toStreet(d, at) { const id = S?.id, l = nav.trip?.legs[nav.trip.i], e = id && (l?.exit || !d) ? exitDoor(id) : d; leave(); S = null; paid = false; setIn(false); walk.place = street; const p = at || (e ? foot(e) : { x: me.x, y: me.y, heading: me.yaw }); me.place(p.x, p.y, 0.15, p.heading); walk.streets.update(me.x, me.y); walk.arrival.begin(p); }
+  function toStreet(d, at) { const id = S?.id, l = nav.trip?.legs[nav.trip.i], e = id && (l?.exit || !d) ? exitDoor(id) : d; leave(); S = null; paid = false; setIn(false); walk.place = street; const p = at || (e ? rising(e) : { x: me.x, y: me.y, heading: me.yaw }); me.place(p.x, p.y, p.z ?? 0.15, p.heading); walk.streets.update(me.x, me.y); walk.arrival.begin(p); }
+  /** Down the stairs in the sidewalk far enough: the hall of the station. */
+  function down() {
+    const f = walk.stairs?.at(me.x, me.y); if (!f || PAVED - me.z < 1.7 || walk.play?.vehicle) return; if (f.exit) { const [u] = toStairs(f, me.x, me.y), lim = f.first + 9 * TREAD; if (u > lim) { const [x, y] = onStairs(f, lim, toStairs(f, me.x, me.y)[1]); me.x = x; me.y = y; me.z = PAVED - depthAt(f, lim); } if (performance.now() - told > 9000) { told = performance.now(); app.toast('These stairs are an exit only. Use another entrance.'); } return; }
+    const d = doors.list.find((q) => q.f && q.x === f.x && q.y === f.y); if (d) go(() => hall(d.id, { x: d.x, y: d.y, door: d }));
+  } let told = -1e9;
   function leave() { me.seat = null; if (S?.hall) S.hall.group.visible = false; if (S && S.kind !== 'hall') tunnel.hide(); struct.setRide(false); walk.hall = false; walk.riding = null; gates = []; cars = []; if (S) S.out = null; }
 
   // ---------------------------------------------------------------- every frame
@@ -167,7 +175,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under, tunnel); setIn(under); } }
     },
     /** After the player has moved. */
-    after(now) { if (!S || busy) { if (S?.kind === 'car' || S?.kind === 'bus') { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } return; } if (S.kind === 'hall') inHall(); else if (S.kind === 'plat') onPlat(now); else if (S.kind === 'car') inCar(now); else { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } },
+    after(now) { if (!S && !busy) down(); if (!S || busy) { if (S?.kind === 'car' || S?.kind === 'bus') { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } return; } if (S.kind === 'hall') inHall(); else if (S.kind === 'plat') onPlat(now); else if (S.kind === 'car') inCar(now); else { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } },
     /** Track, tunnel and signs around the camera. */
     draw(now, cam) { if (!S) return; cam.getWorldDirection(dirV); if (S.kind === 'plat') tunnel.show(S.path, S.dir, S.s, 170, 170); else if (S.kind === 'car') tunnel.show(S.path, S.tr.dir, S.s, 150, 190); if (S.kind !== 'bus') tunnel.light(cam.position, dirV, S.kind === 'car' ? 0.12 : 0, now); },
     offer() {

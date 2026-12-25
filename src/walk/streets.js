@@ -13,10 +13,10 @@ import { createWork } from './work.js';
 
 const n1 = GN + 1;
 const VIEW = [52, 115]; // litter and hair cracks are drawn as far as this, metres
-export function createStreets({ quality, base }) {
+export function createStreets({ quality, base, pits = [] }) {
   const low = quality === 'low', group = new THREE.Group(), chunks = new Map(), tiles = new Map(), pending = new Map(), on = { add: [], drop: [] }, told = []; let nextId = 1, R = low ? 210 : 330, homeTiles = new Set();
   const workers = Array.from({ length: low ? 1 : 2 }, () => createWork(() => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' })));
-  workers.forEach((w, i) => { w.postMessage({ base, low, surfaces: i === 0 }); w.onmessage = ({ data: m }) => { if (m.surfaces) { surf.image.data.set(m.surfaces); surf.needsUpdate = true; return; } const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
+  workers.forEach((w, i) => { w.postMessage({ base, low, surfaces: i === 0, pits }); w.onmessage = ({ data: m }) => { if (m.surfaces) { surf.image.data.set(m.surfaces); surf.needsUpdate = true; return; } const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
   const ready = [], TEX = low ? 256 : 512, surf = new THREE.DataArrayTexture(new Uint8Array(TEX * TEX * LAYERS * 4).fill(128), TEX, TEX, LAYERS); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.generateMipmaps = true; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.anisotropy = low ? 4 : 8; surf.needsUpdate = true;
 
   // ---------------------------------------------------------------- materials
