@@ -96,7 +96,7 @@ void main(){
     float gum=vno(P.xy*34.+uDir*40.); if(L.z>.5&&d>.062) alb=mix(alb,vec3(.045,.043,.04),smoothstep(.93,.955,gum)*.75*(1.-far*.5)); ao=mix(.6,1.,smoothstep(0.,.16,uHole.z-abs(P.y))); if(d<-.02) ao*=.55+.45*smoothstep(-.183,-.08,d); else if(d<8.) ao*=.5+.5*smoothstep(${TREAD.toFixed(2)},.13,d); }
   else if(k==${FLOOR}){ vec2 c=P.xy/.61, f=fract(c); float g=max(smoothstep(.985,.995,f.x),smoothstep(.985,.995,f.y)); alb*=(.75+.35*n1)*(1.-.5*g); ro=.55; ao=.6+.4*smoothstep(0.,.3,min(uHole.z-abs(P.y),uPit.w-P.x)); }
   else if(k==${STEEL}){ me=1.; ro=.26+.12*n2; alb*=.88+.16*n1; }
-  else if(k==${SIGN}){ vec3 c=texture2D(uSign,vU).rgb; alb=mix(${'vec3(' + INK.join(',') + ')'},vec3(.72),c.r); alb=c*c*(c*.305306+.682171)+.0125*c; alb=max(alb*.82,${'vec3(' + INK.join(',') + ')'}); ro=.3; }
+  else if(k==${SIGN}){ vec3 c=texture2D(uSign,vU).rgb; alb=mix(${'vec3(' + INK.join(',') + ')'},vec3(.72),c.r); alb=c*c*(c*.305306+.682171)+.0125*c; alb=max(alb*.82,${'vec3(' + INK.join(',') + ')'}); ro=.46; }
   else if(k==${SCREEN}){ vec3 c=texture2D(uAd,uAdAt.xy+vU*uAdAt.zw).rgb; c=c*c*(c*.305306+.682171)+.0125*c; alb=max(c,vec3(.002)); ro=.12; glow=mix(.22,4.2,uGlow); }
   else if(k==${LAMP}){ float up=smoothstep(S+2.4,S+2.8,P.z); glow=P.z<uPit.z?mix(.4,14.,uGlow):mix(.02,7.,uGlow); ro=.18; if(P.z>S+2.9) glow=mix(.12,6.,uGlow); }
   else if(k==${STONE}){ alb*=.75+.5*n1+.5*(fine-.5); alb=mix(alb,vec3(.15,.145,.135),smoothstep(.62,.9,n2)*.18+.3*smoothstep(.5,1.,L.z)*n1); ro=.62; if(P.z<S+.02) ao*=.8; }
