@@ -88,7 +88,7 @@ export class Network {
   }
   // 'L' for an island platform between the two directions, 'R' otherwise
   platformSide(id, dir) {
-    this._ps ||= new Map(); const k = id + dir; if (this._ps.has(k)) return this._ps.get(k); let side = 'R';
+    this._ps ||= new Map(); const k = id + dir; if (this._ps.has(k)) return this._ps.get(k); let side = 'R'; const plan = this.layouts?.[id]; if (plan?.t > 1 && !plan.i !== !plan.s && this.stops[id].st !== 'u') { side = plan.i ? 'L' : 'R'; this._ps.set(k, side); return side; } /* the plan of the station, where it is known */
     const nb = this.next[dir].get(id)?.[0], pv = nb ? null : [...this.next[dir]].find(([, l]) => l.includes(id))?.[0], e = nb ? this.edges.get(`${id}>${nb}>${dir}`) : pv && this.edges.get(`${pv}>${id}>${dir}`);
     if (e) {
       const A = nb ? id : pv, B = nb || id, g = (d) => { let i = 1; while (i < e.d.length - 1 && e.d[i] < d) i++; const u = (d - e.d[i - 1]) / (e.d[i] - e.d[i - 1] || 1), f = e.f, j = i * 3, dx = f[j] - f[j - 3], dy = f[j + 1] - f[j - 2], L = Math.hypot(dx, dy) || 1; return this.oppositeGap(A, B, dir, f[j - 3] + dx * u, f[j - 2] + dy * u, dy / L, -dx / L); };
