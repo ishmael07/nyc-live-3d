@@ -145,11 +145,19 @@ export function createSolver() {
       for (let t = 2.5; t < 90; t += 1 + t * 0.05) { const v = h[slot(floor(x + 0.5 + ux * t), floor(y + 0.5 + uy * t))] / 10; if (!v) continue; for (let k = 0; k < LV; k++) V7[k] = seen(v, ZS[k], t, V7[k]); for (let e = 0; e < n; e++) mid[e] = seen(v, (BANDS[e] + min(BANDS[e + 1], H)) / 2, t, mid[e]); }
       for (let k = 0; k < LV; k++) V7[k] = 1 - V7[k] / sqrt(1 + V7[k] * V7[k]); for (let e = 0; e < n; e++) { const m = mid[e], fz = levelOf((BANDS[e] + min(BANDS[e + 1], H)) / 2), k = floor(fz); over[w * NB + e] = 0.5 * (1 - m / sqrt(1 + m * m) - V7[k] - (V7[k + 1] - V7[k]) * (fz - k)); } }
   }
+  /** Neighbours of a grid look around in directions of their own, four kinds by turns: each takes the mean of all four, or walls show upright stripes. */
+  const calm = new Float32Array(N * N * LV * C); function soften(g) {
+    const { v, ok, I, J } = g; for (let k = 0; k < g.lv; k++) for (let j = J; j < J + N; j++) for (let i = I; i < I + N; i++) {
+      const p = (k * N + (j & 63)) * N + (i & 63), o = p * C; if (!ok[p]) continue; for (let e = 0; e < C; e++) calm[o + e] = 0; let sum = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = i + a, y = j + b; if (x < I || y < J || x >= I + N || y >= J + N) continue; const q = (k * N + (y & 63)) * N + (x & 63); if (!ok[q]) continue; const w = (a ? 1 : 2) * (b ? 1 : 2); sum += w; for (let e = 0, f = q * C; e < C; e++) calm[o + e] += w * v[f + e]; }
+      for (let e = 0; e < C; e++) calm[o + e] /= sum; }
+    return calm;
+  }
   /** Points inside houses take the numbers of the open ones beside them, so that walls do not read black. out: floats, slice by slice as the texture has them. first: its first slice */
-  function pack(g, out, first) {
+  function pack(g, out, first, v = g.v) {
     const n2 = N * N, know = new Uint8Array(n2); for (let k = 0; k < g.lv; k++) {
       const put = (i, j, p, v) => { for (let c = 0; c < PARTS; c++) { const o = (((first + c * g.lv + k) * N + j) * N + i) * 4; for (let e = 0; e < 4; e++) out[o + e] = v[p * C + c * 4 + e]; } }, zero = new Float32Array(C);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = (k * N + ((g.J + j) & 63)) * N + ((g.I + i) & 63); know[j * N + i] = g.ok[p]; if (g.ok[p]) put(i, j, p, g.v); else put(i, j, 0, zero); }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = (k * N + ((g.J + j) & 63)) * N + ((g.I + i) & 63); know[j * N + i] = g.ok[p]; if (g.ok[p]) put(i, j, p, v); else put(i, j, 0, zero); }
       for (let it = 0; it < 3; it++) { const was = know.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (was[j * N + i]) continue; let q = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x >= N || y >= N || !was[y * N + x]) continue; q++; for (let c = 0; c < PARTS; c++) { const s = (first + c * g.lv + k) * n2, o = (s + j * N + i) * 4, f = (s + y * N + x) * 4; for (let e = 0; e < 4; e++) out[o + e] += out[f + e]; } } if (!q) continue; know[j * N + i] = 1; for (let c = 0; c < PARTS; c++) { const o = ((first + c * g.lv + k) * n2 + j * N + i) * 4; for (let e = 0; e < 4; e++) out[o + e] /= q; } } } }
   }
   /** Sunny windows throw the sun back across the street. Most walls around stand in two directions, so two mirrored suns are enough. For each and for every place on the ground: which wall one sees looking toward
@@ -175,7 +183,7 @@ export function createSolver() {
     /** Everything for a place and a light. o: sun, sunE, skyE, skyL(direction), key (changes with the light), snow and wet 0..1 */
     async solve(x, y, o, houses, t = {}) {
       const now = () => performance.now(), t0 = now(), far = !wide.on || abs(x / STEP - wide.I - N / 2) > 6 || abs(y / STEP - wide.J - N / 2) > 6; let fresh = !wide.on; if (far) { if (await around(x, y, houses)) fresh ||= !wide.on; } const t1 = now(); if (far) t.wide = look(wide, x, y); const t2 = now(); const nx = floor(x), ny = floor(y); if (!fine.on || abs(nx - fine.I - N / 2) > 3 || abs(ny - fine.J - N / 2) > 3) t.fine = look(fine, x, y); const t3 = now(), key = `${o.key}|${ox}|${oy}`;
-      if (far || key !== lit) { shadows(o.sun); if (o.key !== heavens) { heaven(o.skyL); heavens = o.key; } const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), wet = 1 - 0.4 * (o.wet || 0), L = { ...o, road: mix((o.ground || ROAD).map((v) => v * wet), SNOW, o.snow || 0), walk: mix((o.ground || WALK).map((v) => v * wet), SNOW, o.snow || 0) }; for (let k = 0, n = fresh ? 5 : 2; k < n; k++) { shine(L, fresh && !k); gather(wide); } shine(L, false); lit = key; } gather(fine); const t4 = now(); pack(wide, data, 0); pack(fine, data, PARTS * LV); mir = max(...o.sunE) > 0.3 ? mirrors(x, y, o.sun, data) : { x: 0, y: 0, d: [] }; Object.assign(t, { map: t1 - t0, wideMs: t2 - t1, fineMs: t3 - t2, light: t4 - t3, pack: now() - t4 }); return this;
+      if (far || key !== lit) { shadows(o.sun); if (o.key !== heavens) { heaven(o.skyL); heavens = o.key; } const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), wet = 1 - 0.4 * (o.wet || 0), L = { ...o, road: mix((o.ground || ROAD).map((v) => v * wet), SNOW, o.snow || 0), walk: mix((o.ground || WALK).map((v) => v * wet), SNOW, o.snow || 0) }; for (let k = 0, n = fresh ? 5 : 2; k < n; k++) { shine(L, fresh && !k); gather(wide); } shine(L, false); lit = key; } gather(fine); const t4 = now(); pack(wide, data, 0, soften(wide)); pack(fine, data, PARTS * LV, soften(fine)); mir = max(...o.sunE) > 0.3 ? mirrors(x, y, o.sun, data) : { x: 0, y: 0, d: [] }; Object.assign(t, { map: t1 - t0, wideMs: t2 - t1, fineMs: t3 - t2, light: t4 - t3, pack: now() - t4 }); return this;
     },
     /** the light at a place from the nearest point of the wide grid */
     even(x, y, k = 1) { const i = floor(x / STEP), j = floor(y / STEP), p = (k * N + (j & 63)) * N + (i & 63); return back(wide.v[p * C], wide.v[p * C + 4], wide.v[p * C + 11], [0, 0, 0]); },
