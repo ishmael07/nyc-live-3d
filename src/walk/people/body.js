@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { address, loadPicture } from '../assets/index.js';
 import { createWork } from '../work.js';
-import { bodyMaterial, crowdOf, CLOTH, PARTS } from './skin.js';
+import { bodyMaterial, farMaterial, farGeometry, crowdOf, CLOTH, PARTS } from './skin.js';
 
 let work = null, no = 0; const wait = new Map(), SHAPES = 28;
-const ask = (path) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./people.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url: address(path) }); });
+const ask = (path, all = false) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./people.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url: address(path), all }); });
 const pixels = (data, w, h, linear, o = {}) => { const t = Object.assign(new THREE.DataTexture(data, w, h, THREE.RGBAFormat), o); t.minFilter = t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
 const plain = { value: null }, flat = { value: null }, weave = { value: null }; let weaving = false;
 const dot = (...c) => pixels(new Uint8Array(c), 1, 1, false);
@@ -35,5 +35,10 @@ export function makeBody(name, m, { path = `walk/people/${name}`, small = false 
   return body;
 }
 export async function loadBody(name, o = {}) { return makeBody(name, await ask(`${o.path || `walk/people/${name}`}.mdl`), o); }
+/** Everybody far away: the coarse bodies of all looks in one texture, their colours in one array picture (scripts/people/all.py). → { rows: { look: number }, material(bones, outfits), geometry(n) } */
+export async function loadCrowd(renderer, path = 'walk/people/crowd') {
+  const [m, map] = await Promise.all([ask(`${path}.mdl`, true), loadPicture(renderer, `${path}_c.ktx2`, { srgb: true, aniso: 2 })]), t = new THREE.DataTexture(m.data, m.w, m.h, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); t.internalFormat = 'RGBA32UI'; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; const U = { uFar: { value: t }, uFarMap: { value: map } };
+  return { rows: Object.fromEntries(m.names.map((n, i) => [n, i])), corners: m.corners, U, material: (bones, outfits) => farMaterial(bones, outfits, U), geometry: (n) => farGeometry(m.corners, n) };
+}
 /** The fine structures of skin and cloth, one array picture for everybody. */
 export function loadWeave(renderer, path = 'walk/people/weave.ktx2') { if (weaving) return weaving; const px = new Uint8Array(9 * 4).fill(128), t = new THREE.DataArrayTexture(px, 1, 1, 9); for (let i = 0; i < 9; i++) px[i * 4 + 3] = 255; t.needsUpdate = true; weave.value ||= t; return (weaving = loadPicture(renderer, path, { srgb: false, repeat: true, aniso: 4 }).then((q) => { weave.value = q; }, () => { weaving = false; })); }
