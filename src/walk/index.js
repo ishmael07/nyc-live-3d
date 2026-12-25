@@ -120,7 +120,7 @@ export async function createWalk(app) {
   }
   async function cab(to) {
     const n = ++wish, wanted = () => n === wish && on, d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3; let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('The cab')); return; } if (!wanted()) return; if (!s) return app.toast('There is no street there to walk on');
-    app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: s.look || [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${fare(d).toFixed(2)}.`); if (nav.trip) nav.stop(); });
+    app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: s.look || [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${(to.fare ?? fare(d)).toFixed(2)}.`); if (nav.trip) nav.stop(); });
   }
   ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(() => (walk.play?.vehicle ? null : ins.offer())); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, stairs.group, portals.group, water.group, grass.group, trees.group, signs.group, sheds.group, roofs.group, props.group, traffic.group, boards.group];
   walk.outside = outside; // play/rooms hides them while no window shows the street

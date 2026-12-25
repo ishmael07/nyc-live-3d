@@ -1,5 +1,5 @@
 // Trip planner for the subway: earliest arrival over the trains that are really running, in rounds of one train each.
-const PACE = 1.35, CHANGE = 150, DOOR = 95, MORE = 240; // walking m/s; seconds between platforms, from the street to the platform, and what an extra change has to save
+const CHANGE = 150, DOOR = 95, MORE = 240; // seconds between platforms, from the street to the platform, and what an extra change has to save
 const dist = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) * 0.35 + Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.78; // between a straight line and a street grid
 
 /** Made-up trips along the usual stopping patterns, for when the live list has nothing useful. */
@@ -10,7 +10,8 @@ export function patternTrips(net, now, every = 480, hours = 1.5) {
   }); return out;
 }
 /** doors: [{ x, y, id }] street entrances; trips: [{ id, route, dir, stops: [{ id, arr, dep }] }]. Returns a few itineraries, best first. */
-export function plan({ net, trips, doors, from, to, now, rounds = 4 }) {
+/** pace: metres a second on foot, the lights on the way included. */
+export function plan({ net, trips, doors, from, to, now, rounds = 4, pace: PACE = 1.35 }) {
   const walk = dist(from, to) / PACE, best = [{ legs: [{ kind: 'walk', from, to, dur: walk, len: dist(from, to) }], start: now, end: now + walk, changes: 0, cost: walk }];
   const near = (p) => { const m = new Map(); for (const d of doors) { const w = dist(p, [d.x, d.y]); if (w > 2600) continue; const o = m.get(d.id); if (!o || w < o.w) m.set(d.id, { w, d }); } const l = [...m].sort((a, b) => a[1].w - b[1].w), lim = Math.max(1100, (l[0]?.[1].w || 0) + 700); return new Map(l.filter((q) => q[1].w < lim).slice(0, 24)); };
   const A = near(from), B = near(to); if (!A.size || !B.size) return best;
@@ -30,12 +31,12 @@ export function plan({ net, trips, doors, from, to, now, rounds = 4 }) {
     for (const id of new Set(fresh)) { const q = Q.get(id); if (q.by.kind !== 'ride') continue; for (const o of sib(id)) if (o !== id && net.stops[o]) { const t = q.t + CHANGE; if (t < (top.get(o) ?? Infinity)) { top.set(o, t); Q.set(o, { t, by: { kind: 'change', prev: id } }); } } }
     // another train from the same platform needs no walk, but a moment to change
     let g = null; for (const [id, o] of B) { const q = Q.get(id); if (q) { const t = q.t + DOOR * 0.8 + o.w / PACE; if (!g || t < g.t) g = { t, id, o }; } }
-    S.push(Q); if (g && g.t < end) { end = g.t; const legs = trace(net, S, k, g, to, from); if (legs) best.push({ legs, start: now, end: g.t, changes: legs.filter((l) => l.kind === 'ride').length - 1, cost: g.t - now + (k - 1) * MORE }); }
+    S.push(Q); if (g && g.t < end) { end = g.t; const legs = trace(net, S, k, g, to, from, PACE); if (legs) best.push({ legs, start: now, end: g.t, changes: legs.filter((l) => l.kind === 'ride').length - 1, cost: g.t - now + (k - 1) * MORE }); }
     if (!Q.size) break;
   }
   return best.filter((x, i) => i === 0 ? x.cost < 5400 || best.length === 1 : true).sort((a, b) => a.cost - b.cost);
 }
-function trace(net, S, k, g, to, from) {
+function trace(net, S, k, g, to, from, PACE) {
   const legs = [{ kind: 'walk', from: [g.o.d.x, g.o.d.y], to, len: g.o.w, dur: g.o.w / PACE + DOOR * 0.8, exit: g.o.d, station: g.id }]; let id = g.id;
   for (let r = k; r > 0; ) {
     const q = S[r].get(id); if (!q) return null;
