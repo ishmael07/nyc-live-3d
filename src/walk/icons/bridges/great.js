@@ -146,3 +146,14 @@ const pale = (b) => { const s = b.stay, F = { flood: [0.8, b.deck(0) * 0.7, s.H]
 export function stays(M, b) {
   const s = b.stay, S = pale(b), n = M.near, T = s.t, P = s.kind === 'V' ? [T[1], T[2]] : [T[1]], ends = s.kind === 'V' ? [[T[0], (T[1] + T[2]) / 2], [(T[1] + T[2]) / 2, T[3]]] : [[T[0], T[2]]], V = s.kind === 'V' ? 0.115 : 0; P.forEach((p, k) => { const z = b.deck(p); for (const [o0, o1] of s.sets) for (const e of BOTH) for (const [q, dir] of [[ends[k][0], -1], [ends[k][1], 1]]) { const L = abs(q - p); for (let i = 0; i < s.n; i++) { if (!n && i % 2) continue; const f = (i + 1) / s.n, t = p + dir * (9 + (L - 12) * f), h = lerp(s.H * 0.6, s.H - 2.4, f), y = e < 0 ? o0 : o1, Y = y + e * (s.w * 0.55 + V * (h - z)); M.use(S.stay); n ? M.tube([[t, y, b.deck(t) + 0.2], [p, Y, h]], 0.12, 6) : M.strut([t, y, b.deck(t)], [p, Y, h], 0.34, 0.34, 'b'); if (n && !M.low) M.use(S.line).tube([[t, y, b.deck(t) - 0.2], [lerp(t, p, 0.03), lerp(y, Y, 0.03), lerp(b.deck(t), h, 0.03)]], 0.2, 7); } } });
 }
+
+// ---------------------------------------------------------------- Jeffrey's Hook
+/** The little red lighthouse of 1921 under the New York tower of the George Washington Bridge: a cone of bolted iron plates, 40 feet high, with a gallery and a lantern. t, o: where it stands beside the bridge. */
+export function lighthouse(M, t, o) {
+  const n = M.near && !M.low, N = M.near ? (n ? 24 : 12) : 8, red = surface('br lighthouse', { kind: 'paint', c: '#a5281f', rough: 0.5, soot: 0.15, rust: 0.06, carve: ['rivets', 1.7, 0.16, 0.01] }), S = paint('#8e959a'), at = { x: t, y: o, smooth: true };
+  M.use(S.conc).turn([[4.2, -2.5], [4, 0.2], [3.9, 0.45], [0, 0.45]], N, at); M.use(red).turn([[2.62, 0.45], [2.62, 0.75], [2.45, 0.8], [1.72, 8.2], [1.72, 8.45], [2.35, 8.75], [2.35, 8.95], [0, 8.95]], N, at);
+  const glass = surface('br lantern', { kind: 'paint', c: '#d8d2b8', rough: 0.15, soot: 0, flood: [3, -9, 400] }); M.use(red).turn([[1.12, 8.95], [1.12, 9.5]], N, at); M.use(glass).turn([[0.98, 9.5], [0.98, 10.75]], N, at); M.use(red).turn([[1.24, 10.75], [1.24, 10.9], [0.55, 11.6], [0.2, 11.75], [0.2, 12.05], [0, 12.2]], N, at);
+  if (!M.near) return; for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * PI; M.use(red).box(t + cos(a) * 1.02 - 0.05, o + sin(a) * 1.02 - 0.05, 9.5, t + cos(a) * 1.02 + 0.05, o + sin(a) * 1.02 + 0.05, 10.75, 'tb'); }
+  const k = n ? 16 : 8; for (let i = 0; i < k; i++) { const a = (i / k) * 2 * PI, c = ((i + 1) / k) * 2 * PI, p = (q, z) => [t + cos(q) * 2.25, o + sin(q) * 2.25, z]; M.use(S.pole).strut(p(a, 8.95), p(a, 9.95), 0.05).strut(p(a, 9.95), p(c, 9.95), 0.05); if (n) M.strut(p(a, 9.45), p(c, 9.45), 0.03); }
+  M.use(S.dark).box(t - 0.45, o + 2.2, 0.75, t + 0.45, o + 2.55, 2.7); for (const z of [3.6, 6]) M.box(t - 0.22, o + 2.02 - (z - 3.6) * 0.1, z, t + 0.22, o + 2.24 - (z - 3.6) * 0.1, z + 0.7); // door and small windows
+}

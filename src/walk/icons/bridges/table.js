@@ -8,7 +8,7 @@ import LINES from './lines.js';
 
 const CC = { gwb: '#8e959a', verr: '#8fa0a8', triboro: '#8c97a0', white: '#93a3ab', throgs: '#8fa0ab', hell: '#7a3a34', hudson: '#5d7f93', port: '#8d9499', white2: '#c4c4bf', green: '#5b7668', harlem: '#8d8f8a', red: '#8c3b2d', blue: '#3f6489', tan: '#a59a83', marine: '#8b9ca3' };
 export const TABLE = [
-  { key: 'gwb', name: 'George Washington Bridge', names: 'George Washington Bridge', big: 3, c: CC.gwb, half: 18.6, line: { re: /^(George Wash.*Upper|Trans-Manhattan)/, at: [-73.9466, 40.85048], to: [-73.9527, 40.85177], back: 900, on: 1900, R: 22 },
+  { key: 'gwb', light: [27, 39.8], name: 'George Washington Bridge', names: 'George Washington Bridge', big: 3, c: CC.gwb, half: 18.6, line: { re: /^(George Wash.*Upper|Trans-Manhattan)/, at: [-73.9466, 40.85048], to: [-73.9527, 40.85177], back: 900, on: 1900, R: 22 },
     top: [[-858, 0.16], [-800, 4], [-262, 58.6], [-198, 63], [0, 67.4], [533, 71.6], [1067, 67.4], [1253, 63], [1320, 57.6], [1840, 4], [1896, 0.16]], drop: 8.9, merge: [-640, -520, 1570, 1690],
     susp: { L: 1067, side: [198, 186], top: 178, low: 78.6, cables: [-16.1, -13.7, 13.7, 16.1], r: 0.46, tower: { kind: 'lattice', H: 181, legs: 21, w: [15.2, 12.8], d: [17, 11.5] }, gap: 18.3, truss: 'between' },
     roads: [['upper to New York', 6.6, 12.8, 4, -1, { up: 1 }], ['upper to New Jersey', -6.6, 12.8, 4, 1, { up: 1 }], ['lower to New York', 5.7, 10.4, 3, -1], ['lower to New Jersey', -5.7, 10.4, 3, 1]], paths: [[16.5, 18.56], [-18.56, -16.5]], pathUp: 1, ends: ['Trans-Manhattan Expressway', 'Bergen-Passaic Expressway'],

@@ -100,3 +100,7 @@ test('the picture of the shores has water under the great bridges, not land', as
   const { FLEET, WAYS, course, where, SIZE } = await import('../src/walk/icons/bridges/boats.js'), q = [0, 0, 0], r = [0, 0, 0]; FLEET.forEach(([way, kind, , v, off], i) => { // no boat runs aground, and none jumps
     const c = course(WAYS[way], off); for (let s = 0; s < c.L; s += 20) { c.at(s, q); assert.ok(depth(q[0], q[1]) > SIZE[kind][1] + 8, `${way} ${kind}: ${depth(q[0], q[1])} m from the bank at ${q}`); } where(i, 0, 1e9, q); where(i, 0, 1e9 + 1, r); assert.ok(Math.abs(Math.hypot(r[0] - q[0], r[1] - q[1]) - v) < v * 0.2, `${way}: ${Math.hypot(r[0] - q[0], r[1] - q[1])} m in a second`); });
 });
+test('the little red lighthouse stands at the foot of the New York tower of the George Washington Bridge, 40 feet high', async () => {
+  const { stands } = await import('../src/walk/icons/bridges/model.js'), { Bender } = await import('../src/walk/icons/bridges/parts.js'), { toLocal } = await import('../src/geo.js'), b = CROSSINGS.find((q) => q.key === 'gwb'), M = new Bender({ near: true, low: false }, b), S = stands(b); S[S.length - 1][1](M); const g = M.done(), P = g.attributes.position.array; let top = -9, x = 0, y = 0; for (let i = 0; i < P.length; i += 3) { top = Math.max(top, P[i + 2]); x += P[i]; y += P[i + 1]; }
+  const n = P.length / 3, [X, Y] = toLocal(-73.947, 40.85018); near(top, 12.2, 0.1, 'its height'); assert.ok(Math.hypot(x / n + b.org[0] - X, y / n + b.org[1] - Y) < 8, 'its place'); assert.ok(g.index.count / 3 < 2600);
+});

@@ -1,7 +1,7 @@
 // Puts one bridge of the table together: a list of pieces in order along it, and what stands up from it (towers, pylons, gates), near and far.
 import { Strip } from '../steel.js';
 import { Bender, roadway, girders, storey, pier, ramp, face, arcade, posts, edge, height, max, min, round, lerp, BOTH } from './parts.js';
-import { hung, tower, anchorage, chord, panel, liftTower, pivot, bascule, arch, abutment, gate, pylon, stays } from './great.js';
+import { hung, tower, anchorage, chord, panel, liftTower, pivot, bascule, arch, abutment, gate, pylon, stays, lighthouse } from './great.js';
 
 const STEP = [4, 48]; // pieces near for one far, length of that: both cut the bridge at the same places, so that one can take the place of the other
 /** [t0, t1, build, solid]: solid pieces reach the ground, people cannot walk through them. */
@@ -31,7 +31,7 @@ const add = (q, f) => { const g = q[2]; q[2] = (M) => { g(M); f(M); }; q[3] = tr
 export function stands(b) {
   const S = []; if (b.susp) for (const t of b.stops) S.push([t, (M) => tower(M, b, t), b.susp.tower.kind === 'lattice' ? [0, 1, 2].map((k) => (M) => tower(M, b, t, k)) : null]); if (b.gates) for (const t of b.gates) S.push([t, (M) => gate(M, b, t)]);
   if (b.stay) { const T = b.stay.t; for (const t of b.stay.kind === 'V' ? [T[1], T[2]] : [T[1]]) S.push([t, (M) => pylon(M, b, t)]); S.push([(T[0] + T[T.length - 1]) / 2, (M) => stays(M, b)]); }
-  if (b.lift) { S.push([b.lift.t[0], (M) => liftTower(M, b, b.lift.t[0], 1, b.lift)], [b.lift.t[1], (M) => liftTower(M, b, b.lift.t[1], -1, b.lift)]); } return S;
+  if (b.lift) { S.push([b.lift.t[0], (M) => liftTower(M, b, b.lift.t[0], 1, b.lift)], [b.lift.t[1], (M) => liftTower(M, b, b.lift.t[1], -1, b.lift)]); } if (b.light) S.push([b.light[0], (M) => lighthouse(M, ...b.light)]); return S;
 }
 /** Lamps at night, eight numbers each, in the frame of the bridge: over the roadway, along the cables, red ones for the airplanes, and the green and red ones ships steer by. */
 export function shine(b) {
