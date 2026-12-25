@@ -104,3 +104,8 @@ test('the little red lighthouse stands at the foot of the New York tower of the 
   const { stands } = await import('../src/walk/icons/bridges/model.js'), { Bender } = await import('../src/walk/icons/bridges/parts.js'), { toLocal } = await import('../src/geo.js'), b = CROSSINGS.find((q) => q.key === 'gwb'), M = new Bender({ near: true, low: false }, b), S = stands(b); S[S.length - 1][1](M); const g = M.done(), P = g.attributes.position.array; let top = -9, x = 0, y = 0; for (let i = 0; i < P.length; i += 3) { top = Math.max(top, P[i + 2]); x += P[i]; y += P[i + 1]; }
   const n = P.length / 3, [X, Y] = toLocal(-73.947, 40.85018); near(top, 12.2, 0.1, 'its height'); assert.ok(Math.hypot(x / n + b.org[0] - X, y / n + b.org[1] - Y) < 8, 'its place'); assert.ok(g.index.count / 3 < 2600);
 });
+test('green signs name the bridge and the road behind it, on two short lines, and leave room on the sheet for the drawings of the famous buildings', async () => {
+  const { words } = await import('../src/walk/icons/bridges/parts.js'), { drawings } = await import('../src/walk/icons/kit.js'), { strip } = await import('../src/walk/icons/bridges/model.js'); for (const b of CROSSINGS) if (b.big > 1) { const s = strip(b, true, false); while (!s.step(100)); }
+  const S = drawings.filter((d) => d.key.startsWith('br sign')); assert.ok(S.length > 30 && S.length < 60, `${S.length} signs`); assert.ok(S.reduce((a, d) => a + (d.w + 4) * (d.h + 4), 0) / (2048 * 3072) < 0.28); for (const b of CROSSINGS) for (const n of [...b.ends, b.name]) { const T = words(n); assert.ok(T.length < 3 && T.every((t) => t.length && t.length < 21), `${n}: ${T}`); }
+  assert.deepEqual(words('Hutchinson River Parkway'), ['Hutchinson', 'River Pkwy']);
+});

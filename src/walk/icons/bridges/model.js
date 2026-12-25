@@ -1,6 +1,6 @@
 // Puts one bridge of the table together: a list of pieces in order along it, and what stands up from it (towers, pylons, gates), near and far.
 import { Strip } from '../steel.js';
-import { Bender, roadway, girders, storey, pier, ramp, face, arcade, posts, edge, height, max, min, round, lerp, BOTH } from './parts.js';
+import { Bender, roadway, girders, storey, pier, ramp, face, arcade, posts, edge, height, max, min, round, lerp, BOTH, guide } from './parts.js';
 import { hung, tower, anchorage, chord, panel, liftTower, pivot, bascule, arch, abutment, gate, pylon, stays, lighthouse } from './great.js';
 
 const STEP = [4, 48]; // pieces near for one far, length of that: both cut the bridge at the same places, so that one can take the place of the other
@@ -24,6 +24,9 @@ export function pieces(b, near) {
     else if (kind === 'bascule') cut(t0, t1, [3, t1 - t0], (M, a, z) => bascule(M, b, a, z), true);
     was = kind;
   }
+  if (near && b.big > 1) for (const r of b.roads) { // over every roadway: where it leads, before it comes down, and the name of the bridge where it begins
+    if (!r[4] || r[2] < 6 || r[5]?.t) continue; const d = r[4], end = d > 0 ? b.to : b.from, on = d > 0 ? b.from : b.to, a = lerp(end, d > 0 ? (b.great[b.great.length - 1]?.[1] ?? 0) : (b.great[0]?.[0] ?? 0), 0.62), c = lerp(on, d > 0 ? (b.great[0]?.[0] ?? 0) : (b.great[b.great.length - 1]?.[1] ?? 0), 0.42), to = b.ends[d > 0 ? 1 : 0], put = (t, text, n) => { const q = P.find((p) => p[0] <= t && p[1] > t); if (q && q[3]) add(q, (M) => guide(M, b, t, r, text, n)); };
+    if (to && !to.includes(':')) put(a, to, true); if (!b.drop || r[5]?.up) put(c, b.name.split(',')[0], false); }
   return P;
 }
 const add = (q, f) => { const g = q[2]; q[2] = (M) => { g(M); f(M); }; q[3] = true; }, more0 = (P, t, f) => { const q = P.find((p) => p[0] >= t - 0.01); if (q) add(q, f); }, near2 = (P, t, f) => { const q = P.find((p) => p[0] <= t && p[1] > t); if (q) add(q, f); };
