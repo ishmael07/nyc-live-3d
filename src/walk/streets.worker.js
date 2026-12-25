@@ -12,7 +12,7 @@ import { railing } from './rail.js';
 import { works, porches } from './ground/pieces.js';
 import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
-import { readFacts, lay } from './facts.js';
+import { readFacts, lay, between, pads } from './facts.js';
 import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, sides, onFlight } from './ground/pits.js';
 
@@ -50,7 +50,7 @@ function forest(t, F, mapped, solid) {
 const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`; try { const d = await file('streets.pmtiles').getZxy(Z, tx, ty); tries.delete(k); return d; } catch (e) { const n = (tries.get(k) || 0) + 1; tries.set(k, n); if (n < 4) throw e; setTimeout(() => tiles.delete(k), 60000); return null; } }
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   const [d, sd, fd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty), file('facts.pmtiles').getZxy(Z, tx, ty).catch(() => null)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
-  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv), near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); const near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
   const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
   const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };
@@ -112,7 +112,7 @@ async function chunk(i, j) {
 // junctions and lanes of a whole tile, for the traffic
 async function graph(tx, ty) {
   const { t, F, listed, grown } = await field(tx, ty), nodes = F.net.nodes.map((n) => ({ x: n.x + t.x0, y: n.y + t.y0, signal: n.signal, cross: n.cross, axis: n.axis, plan: n.plan, button: n.button, own: n.x >= 0 && n.y >= 0 && n.x < SIZE && n.y < SIZE }));
-  const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, bikes: L.bikes, stop: e.stop || [0, e.len], ga: o(e.a, 0).halt ?? o(e.a, 0).group, gb: o(e.b, 1).halt ?? o(e.b, 1).group }; });
+  const edges = F.net.edges.map((e) => { const p = new Float32Array(e.pts.length); for (let k = 0; k < p.length; k += 2) { p[k] = e.pts[k] + t.x0; p[k + 1] = e.pts[k + 1] + t.y0; } const o = (n, end) => n.out.find((q) => q.e === e && q.end === end), L = lanesOf(e); return { a: e.a.id, b: e.b.id, inner: between(e), pts: p, len: e.len, w: e.w, rank: e.rank, one: e.one, name: e.name, bridge: e.bridge, lanes: L.lanes, bikes: L.bikes, stop: e.stop || [0, e.len], ga: o(e.a, 0).halt ?? o(e.a, 0).group, gb: o(e.b, 1).halt ?? o(e.b, 1).group }; });
   const trees = Float32Array.from([...listed, ...grown]), at = sampler(F.road); for (let k = 0; k < trees.length; k += 4) if (trees[k + 2] < 40 && at(trees[k] - t.x0, trees[k + 1] - t.y0) < 3.6) trees[k + 2] += 64; // 64: stands at the kerb, where the city prunes the crown (trees.js)
   return { trees, tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
 }
