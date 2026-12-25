@@ -1,6 +1,7 @@
 // The building records of one zoom-15 tile, as scripts/8_solids.py writes them: rings, height, storeys, type, materials, shops and roof shape per house.
 // Pure: bytes (already unzipped) in, plain numbers out. Metres from the tile's south-west corner; z above the building's own ground.
 import { relate, inside } from './lots.js';
+import { amend } from './skin/known.js';
 export { inside };
 export function readSolids(d, size) {
   let p = 0; const U = size / 32768, vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r >>> 0; };
@@ -12,7 +13,7 @@ export function readSolids(d, size) {
   for (let i = 0; i < n; i++) {
     const rings = [], kinds = [], lows = []; for (let k = 0; k < nr[i]; k++) { const L = rl[r++], a = new Float64Array(L * 2); for (let j = 0; j < L; j++, v++) { a[j * 2] = X[v] * U; a[j * 2 + 1] = Y[v] * U; const e = (kind[v >> 2] >> ((v & 3) * 2)) & 3; kinds.push(e); lows.push(e === 2 ? low[q++] / 10 : 0); } rings.push(a); }
     const b = { bin: bin[i] | (bin[n + i] << 8) | (bin[2 * n + i] << 16), type: type[i], floors: floors[i], H: H[i] / 10, gz: gz[i] / 10, g: g[i] / 20, rise: rise[i] / 10, bays: bays[i], shops: use[i] >> 4, use: use[i] & 15, wall: wall[i], trim: trim[i], corn: corn[i], roof: roof[i], year: year[i] ? 1800 + year[i] : 0, flags: lo[i] | (hi[i] << 8), front: front[i] - 1, rings, kinds, lows, names: Array.from({ length: nn[i] || 0 }, () => names[ni[w++]] || ''), solid: null, more: more[i] || 0, num: num[i] || 0 };
-    if (len[i]) { b.solid = solid(body.subarray(s, s + len[i])); s += len[i]; } list.push(b);
+    if (len[i]) { b.solid = solid(body.subarray(s, s + len[i])); s += len[i]; } list.push(amend(b));
   }
   return { chunks, list: relate(list) };
 }
