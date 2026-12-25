@@ -7,6 +7,8 @@ import { rgb, column, brace, post, lamp, block, tie, perch, bench, basket, rod, 
 export const TOP = 4.7, LAMP = 4.2, BAY = 1.524, STEP = 4.572, STAIR = 24, RISERS = 21; // ceiling and tubes over the rails; the stairs have 21 steps and begin 24 m from the middle of the platform
 /** The ceilings over the platforms: rib: width of what runs across every five feet, low: its underside, spring and crown: the vault or panel between two of them. */
 const CEIL = { ind: { rib: 0.17, low: 4.4, spring: 4.45, crown: 4.72, n: 8 }, irt: { rib: 0.36, low: 4.4, spring: 4.63, crown: 4.7, n: 4 }, bmt: { rib: 0, crown: 4.66 }, late: { rib: 0, crown: 4.62 }, new: { rib: 0, crown: 4.7 } };
+/** What hangs in bundles on the columns between two tracks: [to the side, height, radius, colour]. */
+const CABLES = [[0.135, 2.93, 0.034, '#1d1c1b'], [0.14, 3.01, 0.026, '#2b2927'], [0.13, 3.10, 0.041, '#191817'], [0.15, 3.36, 0.022, '#38342f'], [-0.13, 2.98, 0.038, '#201f1d'], [-0.145, 3.08, 0.024, '#33302c'], [-0.135, 3.42, 0.03, '#242220']];
 const side = (p) => (p.w > 0 ? p.a : p.b), IN = 1.05; // the edge of a side platform; how far behind it the columns stand
 
 /** Where the rows of tubes hang, up to four, to the right of our own track. */
@@ -19,7 +21,7 @@ export function rowsOf(f, k) {
 export const colsOf = (T, p) => (T.none ? [] : p.w ? [side(p) + p.w * IN] : p.b - p.a > 5 ? [p.a + 1.15, p.b - 1.15] : [(p.a + p.b) / 2]);
 const middle = (p) => (p.a + p.b) / 2, wallX = (p, d) => (p.w > 0 ? p.b - d : p.w < 0 ? p.a + d : middle(p)); // d: metres from the wall; on an island its middle
 /** Where the things of a platform stand, in metres along from its middle, between the columns (one every STEP). The walk keeps feet and lens off them by the same numbers (layout() in station.js). */
-export const FIT = { signs: [-62, -33, 0, 33, 62], clocks: [-45, -15, 15, 45], benches: [-52.58, -11.43, 11.43, 52.58], baskets: [-20.5, 7.2, 38], helps: [-34.29, 34.29], screens: [-16.8, 20.2] };
+export const FIT = { signs: [-62, -33, 0, 33, 62], names: [-66.29, -43.43, -20.57, 2.286, 20.57, 43.43, 66.29], clocks: [-45, -15, 15, 45], benches: [-52.58, -11.43, 11.43, 52.58], baskets: [-20.5, 7.2, 38], helps: [-34.29, 34.29], screens: [-16.8, 20.2] };
 const signW = (p) => Math.min(3.66, p.b - p.a - 1.2), helpX = (p) => (p.w ? side(p) + p.w * IN : middle(p) - 0.9), screenX = (p) => (p.b - p.a < 4 ? null : p.w ? wallX(p, 1.35) : middle(p));
 /** fn(o, x, half along, half across, height) for everything on platform p that nobody walks through, columns apart. */
 export function standing(p, fn) { for (const o of FIT.benches) fn(o, wallX(p, 0.3), 1.56, p.w ? 0.28 : 0.54, 0.87); for (const o of FIT.baskets) fn(o, wallX(p, 0.4), 0.3, 0.3, 0.99); for (const o of FIT.helps) fn(o, helpX(p), 0.12, 0.13, 2.41); const x = screenX(p); if (x != null) for (const o of FIT.screens) fn(o, x, 0.16, 0.47, 2.2); }
@@ -71,6 +73,7 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
       const order = f.tr.map((c, j) => [c, g.tr[j]]).sort((a, b) => a[0] - b[0]); order.forEach(([c, d], j) => {
         const l = j ? Math.min(1.9, (c - order[j - 1][0]) / 2) : 1.9, r = j + 1 < order.length ? Math.min(1.9, (order[j + 1][0] - c) / 2) : 1.9; R(S.bed, c - l, -0.2, c + r, -0.2, d - l, d + r, 3.8, 0.5 - l / 3.8, 0.5 + r / 3.8);
         track(sweep, S.things, c, d, third(c, f.pl));
+        if (j && T?.k !== 'new') { const [c0, d0] = order[j - 1], m = (c + c0) / 2, w = c - c0; if (w > 3.3 && w < 6.4 && !f.pl.some((p) => m > p.a - 0.2 && m < p.b + 0.2)) for (const [e, h, r, col] of CABLES) pipe(paint(T_.plain(0.34), col), m + e, (d + d0) / 2 + e, h, r, 6); }
       });
       flat(S.concrete, f.lo, f.hi, g.lo, g.hi, -0.23, 4, 4, [0.4, 0.4, 0.4]);
 
@@ -148,7 +151,7 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
       // columns
       const tall = (C.rib ? 4.36 : T.k === 'bmt' ? 4.5 : C.crown - 0.06) - P0, col = T.tiled ? null : once(`${T.k}${tall}`, () => column(T.k === 'irt' || T.k === 'bmt' ? 'irt' : 'ind', tall));
       list(STEP, (f, o, k) => { for (const p of f.pl) for (const x of colsOf(T, p)) { const t = stairOf(p); if (t && Math.abs(x - t.x) < t.w / 2 + 0.3 && Math.abs(Math.abs(o) - 27.4) < 3.9) continue; if (T.tiled) M.box(S.white, f, x, 0, P0, P0 + tall, 0.58, 0.58, undefined, 2.438); else M.put(S.things, col, c + o, x, P0, { tint: ink }); if (T.k === 'irt' && !T.tiled) for (const d of p.w ? [p.w] : [1, -1]) if (p.w || Math.sign(middle(p) - x) === d || colsOf(T, p).length < 2) M.put(S.things, brace, c + o, x, 4.4, { mir: -d, tint: ink });
-        for (const d of [-1, 1]) { const A = d * (T.tiled ? 0.302 : T.k === 'ind' ? 0.158 : 0.168); M.quad(T.plates[(k & 1) && T.plates[1] ? 1 : 0], [[f, x + (d * 0.155), P0 + 1.72, 0, 0, 1, A], [f, x - (d * 0.155), P0 + 1.72, 1, 0, 1, A], [f, x - (d * 0.155), P0 + 2.1, 1, 1, 1, A], [f, x + (d * 0.155), P0 + 2.1, 0, 1, 1, A]].map((q) => (d > 0 ? q : q)), [0, d, 0]); M.quad(S.flat, [[f, x - 0.16, P0 + 1.715, 0, 0, 1, A - d * 0.004], [f, x + 0.16, P0 + 1.715, 0, 0, 1, A - d * 0.004], [f, x + 0.16, P0 + 2.105, 0, 0, 1, A - d * 0.004], [f, x - 0.16, P0 + 2.105, 0, 0, 1, A - d * 0.004]], [0, d, 0], black); } } });
+        for (const d of [-1, 1]) { const A = d * (T.tiled ? 0.302 : T.k === 'ind' ? 0.158 : 0.168); M.quad(T.plates[(k & 1) && T.plates[1] ? 1 : 0], [[f, x + (d * 0.155), P0 + 1.72, 0, 0, 1, A], [f, x - (d * 0.155), P0 + 1.72, 1, 0, 1, A], [f, x - (d * 0.155), P0 + 2.1, 1, 1, 1, A], [f, x + (d * 0.155), P0 + 2.1, 0, 1, 1, A]].map((q) => (d > 0 ? q : q)), [0, d, 0]); M.quad(S.flat, [[f, x - 0.16, P0 + 1.715, 0, 0, 1, A - d * 0.010], [f, x + 0.16, P0 + 1.715, 0, 0, 1, A - d * 0.010], [f, x + 0.16, P0 + 2.105, 0, 0, 1, A - d * 0.010], [f, x - 0.16, P0 + 2.105, 0, 0, 1, A - d * 0.010]], [0, d, 0], black); } } });
       // lamps
       list(3.048, (f, o) => { M.rows.slice(0, 4).forEach((x) => { if (x > 900) return; const edge = f.pl.some((p) => (p.w >= 0 && Math.abs(x - p.a - 0.45) < 0.02) || (p.w <= 0 && Math.abs(p.b - 0.45 - x) < 0.02)), big = T.k === 'bmt' && edge; M.put(S.things, big ? light.trough : light.flat, c + o, x, LAMP); if (!big && (T.k === 'irt' || (T.k === 'ind' && edge))) for (const e of [-0.95, 0.95]) M.box(S.flat, f, x, e, LAMP + 0.105, (edge ? TOP + 0.12 : C.low), 0.03, 0.03, black, 1, false); }); });
       const boxes = (list_, fn) => { for (const o of list_) { const f = ok(o); if (!f) continue; set(f); for (const p of f.pl) fn(f, p, o); } };
@@ -159,6 +162,8 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
       if (T.k !== 'new') boxes([-47.2, -14.4, 29.9 + 6, 60.3], (f, p, o) => { if (p.w) M.put(S.things, cabinet(), c + o, wallX(p, 0), P0 + 1.15, { mir: p.w > 0 ? 1 : -1 }); });
       // signs, clocks
       for (const o of FIT.signs) { const f = ok(o); if (!f) continue; set(f); f.pl.forEach((p) => { const w = signW(p), d = p.w < 0 || (!p.w && middle(p) < f.lo / 2 + f.hi / 2 - 1) ? (dir === 'N' ? 'S' : 'N') : dir; fit.plate(M, o === 0 || Math.abs(o) === 62 ? T.sign : T.ways[d], S.hang, f, middle(p), 0, 3.5, 4.12, w, true, 0.06); const r = once('rod', () => rod(0.42)); for (const e of [-1.15, 1.15]) if (Math.abs(e) < w / 2) M.put(S.hang, r, c + o, middle(p) + e, 4.12, { tint: black }); }); }
+      // the name in large letters along both edges, for those who look out of the train
+      if (T.long && !T.none) for (const o of FIT.names) { const f = ok(o); if (!f) continue; set(f); for (const p of f.pl) for (const x of colsOf(T, p)) { fit.plate(M, T.long, S.hang, f, x, 0, 3.40, 3.98, T.long.w, false, 0.05); for (const e of [-0.36, 0.36]) M.put(S.hang, once('rod4', () => rod(0.4)), c + o + e * T.long.w, x, 3.98, { tint: black }); } }
       for (const o of FIT.clocks) { const f = ok(o); if (!f) continue; set(f); f.pl.forEach((p) => { const d = p.w < 0 || (!p.w && middle(p) < f.lo / 2 + f.hi / 2 - 1) ? (dir === 'N' ? 'S' : 'N') : dir, x = middle(p); M.board(T.clocks[d].m, f, x, 0, 3.46, 3.86, 1.68, true, 0.17); M.box(S.hang, f, x, 0, 3.86, 3.9, 1.76, 0.2, black); M.box(S.hang, f, x, 0, 3.42, 3.46, 1.76, 0.2, black); for (const e of [-0.86, 0.86]) M.box(S.hang, f, x + e, 0, 3.46, 3.86, 0.04, 0.2, black, 1, false); for (const e of [-0.6, 0.6]) M.put(S.hang, once('rod2', () => rod(0.62)), c + o, x + e, 3.9, { tint: black }); }); }
       // things to sit on, to throw into, to ask
       const B1 = once('bench1', () => bench(false)), B2 = once('bench2', () => bench(true)); boxes(FIT.benches, (f, p, o) => M.put(S.things, p.w ? B1 : B2, c + o, wallX(p, 0.3), P0, { mir: p.w < 0 ? -1 : 1 }));

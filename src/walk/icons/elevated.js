@@ -80,17 +80,17 @@ function bracket(M, S, r, t, seg) {
 }
 const inside = (st, x, y, pad = 0) => st.some((s) => { const u = (x - s.x) * s.dx + (y - s.y) * s.dy, v = (x - s.x) * s.dy - (y - s.y) * s.dx; return Math.abs(u) < s.H + pad && (s.isl ? v < 0.5 && v > -5.4 : v > 0.5 && v < 7); });
 
-/** One square of the line. */
-export function square(M, S, G, L, key, n) {
+/** One square of the line. own: pieces of track and edge that somebody standing up there sees built already (tunnel.js): only the steel below them is drawn. */
+export function square(M, S, G, L, key, n, own = null) {
   const st = L.stations.filter((s) => s.el);
   for (const t of G.tracks.get(key) || []) { // everything under and on one track
-    const off = Math.round(t.s / 5) * 5, x0 = t.s - off, x1 = x0 + t.l; M.push(t.x - t.dx * x0, t.y - t.dy * x0, 0, Math.atan2(t.dy, t.dx)); // the pattern of stiffeners runs on from square to square
-    for (const s of [-1, 1]) { M.push(0, s * 0.82, 0); beam(M, S, x0, x1, Z.foot, Z.seat - Z.foot, 0.36, S.web); M.pop(); const y = s * 0.75; M.use(S.rail); M.quad([x0, y - 0.04, Z.tie], [x1, y - 0.04, Z.tie], [x1, y - 0.04, Z.rail], [x0, y - 0.04, Z.rail]).quad([x1, y + 0.04, Z.tie], [x0, y + 0.04, Z.tie], [x0, y + 0.04, Z.rail], [x1, y + 0.04, Z.rail]).quad([x0, y + 0.07, Z.tie], [x1, y + 0.07, Z.tie], [x1, y - 0.07, Z.tie], [x0, y - 0.07, Z.tie]); M.use(S.shine).quad([x0, y - 0.036, Z.rail], [x1, y - 0.036, Z.rail], [x1, y + 0.036, Z.rail], [x0, y + 0.036, Z.rail]); }
-    M.use(S.cover).box(x0, 1.36, 8.46, x1, 1.62, 8.52, 'ew'); if (n) M.use(S.rail).box(x0, 1.44, 8.3, x1, 1.5, 8.42, 'ewt');
+    const mine = own?.has(t), off = Math.round(t.s / 5) * 5, x0 = t.s - off, x1 = x0 + t.l; M.push(t.x - t.dx * x0, t.y - t.dy * x0, 0, Math.atan2(t.dy, t.dx)); // the pattern of stiffeners runs on from square to square
+    for (const s of [-1, 1]) { M.push(0, s * 0.82, 0); beam(M, S, x0, x1, Z.foot, Z.seat - Z.foot, 0.36, S.web); M.pop(); if (mine) continue; const y = s * 0.75; M.use(S.rail); M.quad([x0, y - 0.04, Z.tie], [x1, y - 0.04, Z.tie], [x1, y - 0.04, Z.rail], [x0, y - 0.04, Z.rail]).quad([x1, y + 0.04, Z.tie], [x0, y + 0.04, Z.tie], [x0, y + 0.04, Z.rail], [x1, y + 0.04, Z.rail]).quad([x0, y + 0.07, Z.tie], [x1, y + 0.07, Z.tie], [x1, y - 0.07, Z.tie], [x0, y - 0.07, Z.tie]); M.use(S.shine).quad([x0, y - 0.036, Z.rail], [x1, y - 0.036, Z.rail], [x1, y + 0.036, Z.rail], [x0, y + 0.036, Z.rail]); }
+    if (!mine) { M.use(S.cover).box(x0, 1.36, 8.46, x1, 1.62, 8.52, 'ew'); if (n) M.use(S.rail).box(x0, 1.44, 8.3, x1, 1.5, 8.42, 'ewt'); }
     if (n) {
-      for (let i = Math.ceil(x0 / 0.5); i * 0.5 < x1; i++) { const x = i * 0.5, w = (i % 5 + 5) % 5 === 0 ? 1.75 : 1.32; M.seed = (i * 37) & 255; M.use(S.tie).box(x - 0.11, -w, Z.seat, x + 0.11, w, Z.tie, 't'); } M.seed = 0;
+      if (!mine) for (let i = Math.ceil(x0 / 0.5); i * 0.5 < x1; i++) { const x = i * 0.5, w = (i % 5 + 5) % 5 === 0 ? 1.75 : 1.32; M.seed = (i * 37) & 255; M.use(S.tie).box(x - 0.11, -w, Z.seat, x + 0.11, w, Z.tie, 't'); } M.seed = 0;
       for (let i = Math.floor(x0 / 2.5); i * 2.5 < x1; i++) { const x = i * 2.5; if (x < x0 || x + 2.5 > x1 + 0.3) continue; both(M, S.lace, S.K.cross, [x, 0.8, 7.0], [x + 2.5, 0.8, 7.0], [x, -0.8, 7.0]); if (i % 2 === 0) both(M, S.lace, S.K.cross, [x, 0.8, 7.0], [x, -0.8, 7.0], [x, 0.8, 7.85]); }
-    } else { M.use(S.ties); const uv = S.K.ties; for (let x = Math.floor(x0 / 4) * 4; x < x1; x += 4) { const a = Math.max(x0, x), b = Math.min(x1, x + 4), u0 = uv[0] + ((a - x) / 4) * (uv[2] - uv[0]), u1 = uv[0] + ((b - x) / 4) * (uv[2] - uv[0]); if (b - a < 0.01) continue; M.quad([a, 1.4, 8.05], [b, 1.4, 8.05], [b, -1.4, 8.05], [a, -1.4, 8.05], { uv: [[u0, uv[1]], [u1, uv[1]], [u1, uv[3]], [u0, uv[3]]] }).quad([a, -1.4, 8.1], [b, -1.4, 8.1], [b, 1.4, 8.1], [a, 1.4, 8.1], { uv: [[u0, uv[1]], [u1, uv[1]], [u1, uv[3]], [u0, uv[3]]] }); } }
+    } else if (!mine) { M.use(S.ties); const uv = S.K.ties; for (let x = Math.floor(x0 / 4) * 4; x < x1; x += 4) { const a = Math.max(x0, x), b = Math.min(x1, x + 4), u0 = uv[0] + ((a - x) / 4) * (uv[2] - uv[0]), u1 = uv[0] + ((b - x) / 4) * (uv[2] - uv[0]); if (b - a < 0.01) continue; M.quad([a, 1.4, 8.05], [b, 1.4, 8.05], [b, -1.4, 8.05], [a, -1.4, 8.05], { uv: [[u0, uv[1]], [u1, uv[1]], [u1, uv[3]], [u0, uv[3]]] }).quad([a, -1.4, 8.1], [b, -1.4, 8.1], [b, 1.4, 8.1], [a, 1.4, 8.1], { uv: [[u0, uv[1]], [u1, uv[1]], [u1, uv[3]], [u0, uv[3]]] }); } }
     M.pop();
   }
   for (const c of G.posts.get(key) || []) {
@@ -101,7 +101,7 @@ export function square(M, S, G, L, key, n) {
       beam(M, S, -0.62, l + (q ? 0.62 : 0), Z.low, Z.girder - Z.low, 0.44, S.web2); if (n) { M.use(S.plain); for (const x of [-0.62, l + 0.62]) M.box(x - 0.02, -0.22, Z.low, x + 0.02, 0.22, Z.girder, ''); }
     } M.pop();
   }
-  for (const e of G.edges.get(key) || []) { // footway along the edge, on brackets, with its railing
+  for (const e of G.edges.get(key) || []) { if (own?.has(e)) continue; // footway along the edge, on brackets, with its railing
     const mx = e.x + (e.dx * e.l) / 2, my = e.y + (e.dy * e.l) / 2, t = G.near(mx, my, 14); if (!t || Math.abs(t.t.dx * e.dx + t.t.dy * e.dy) < 0.75) continue; const off = Math.round(e.s / 2.5) * 2.5, x0 = e.s - off, x1 = x0 + e.l, plat = inside(st, mx, my, 2); M.push(e.x - e.dx * x0, e.y - e.dy * x0, 0, Math.atan2(e.dy, e.dx));
     M.use(S.low).push(0, 0, 7.7).quad([x0, 0, 0], [x1, 0, 0], [x1, 0, 0.5], [x0, 0, 0.5], { uv: [[x0, 0], [x1, 0], [x1, 0.5], [x0, 0.5]] }).pop(); M.use(S.plain).box(x0, 0, 7.7, x1, 0.12, 7.75, 'ewst').box(x0, 0, 8.12, x1, 0.12, 8.2, 'ews').quad([x1, 0.02, 7.75], [x0, 0.02, 7.75], [x0, 0.02, 8.12], [x1, 0.02, 8.12]);
     if (!plat) {
@@ -116,7 +116,7 @@ export function square(M, S, G, L, key, n) {
 function platform(M, S, s, n) {
   M.push(s.x, s.y, 0, Math.atan2(s.dy, s.dx)); const side = s.isl ? 1 : -1, { H, C0, z } = s, T = z + 1.05, Y = (v) => side * v, bx = (x0, v0, z0, x1, v1, z1, skip = 'b') => M.box(x0, Math.min(Y(v0), Y(v1)), z0, x1, Math.max(Y(v0), Y(v1)), z1, skip), w1 = s.isl ? 4.2 : 5.2;
   M.use(S.conc); bx(-H, 1.75, T - 0.2, H, w1, T, ''); M.use(S.edge); bx(-H, 1.72, T - 0.03, H, 2.3, T + 0.02, 'b'); // slab, yellow strip
-  for (const v of s.isl ? [2.1] : [2.1, 4.9]) { M.push(0, Y(v), 0); beam(M, S, -H, H, T - 0.78, 0.58, 0.24, S.low, { top: false }); M.pop(); } const k = n ? 4 : 8; for (let x = -H + 1; x <= H; x += k) { M.use(S.plain); bx(x - 0.07, 1.75, T - 0.5, x + 0.07, w1 + 0.25, T - 0.2, 't'); M.bar([x, Y(w1 - 0.3), T - 0.55], [x, Y(1.0), Math.max(6.95, z - 1.7)], 0.11, 0.13); } // struts back to the track girder
+  for (const v of s.isl ? [2.1] : [2.1, 4.9]) { M.push(0, Y(v), 0); beam(M, S, -H, H, T - 0.78, 0.58, 0.24, S.low, { top: false }); M.pop(); } const k = n ? 4 : 8; for (let x = -H + 1; x <= H; x += k) { M.use(S.plain); bx(x - 0.07, 1.75, T - 0.5, x + 0.07, w1 + 0.25, T - 0.2, 't'); M.bar([x, Y(w1 - 0.3), T - 0.55], [x, Y(1.0), Math.max(7.2, z - 1.45)], 0.11, 0.13); } // struts back to the track girder
   if (!s.isl) {
     M.use(S.ribs); bx(-C0, 5.1, T - 0.25, C0, 5.22, T + 1.1, ''); const m = Math.round((2 * C0) / 3), P = (2 * C0) / m; const face = (v, flip) => { const a = [-C0, Y(v)], b = [C0, Y(v)], [p, q] = flip ? [b, a] : [a, b]; M.use(S.screen).wall(p[0], p[1], q[0], q[1], T + 1.1, T + 2.5, { n: m * 2, rows: 1 }); }; if (side < 0) { face(5.2, false); face(5.12, true); } else { face(5.2, true); face(5.12, false); }
     M.use(S.green); bx(-C0, 5.06, T + 2.5, C0, 5.26, T + 2.68, ''); bx(-C0, 5.06, T + 1.04, C0, 5.26, T + 1.14, ''); for (let i = 0; i <= m; i++) { const x = -C0 + i * P; bx(x - 0.08, 5.02, T - 0.6, x + 0.08, 5.3, T + 3.35, 'bt'); }
@@ -151,24 +151,29 @@ export function createElevated({ low = false } = {}) {
   const group = new THREE.Group(), near = low ? 20 : 56, reach = low ? 130 : 250, made = new Map(); let L = null, G = null, S = null, stairs = null, asked = false, frame = 0;
   // squares along a great bridge: there the tracks lie in the bridge itself (bridges.js), high above the plain ones of the map
   const over = new Set(); for (const b of BRIDGES) if (b.rails) for (let t = b.from; t <= (b.rails.el ? b.rails.to : b.to); t += 6) for (let o = -16; o <= 16; o += 8) { const p = place(b, t, o); over.add(`${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`); }
-  function build(key, n, f, x, y) { const M = new Mason({ near: n, low }); f(M, n); if (!M.i.length) return null; const p = M.p; for (let i = 0; i < p.length; i += 3) { p[i] -= x; p[i + 1] -= y; } const m = new THREE.Mesh(M.done(), material({ low })); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.name = `elevated ${key}`; m.visible = false; group.add(m); return m; }
-    function gather(x, y) { // what stands within reach: squares, platforms, houses, landings
-    const C = L.CELL, want = []; for (let i = Math.floor((x - reach) / C); i <= Math.floor((x + reach) / C); i++) for (let j = Math.floor((y - reach) / C); j <= Math.floor((y + reach) / C); j++) { const k = `${i},${j}`; if (over.has(k) || (!G.tracks.has(k) && !G.posts.has(k) && !G.edges.has(k))) continue; const d = Math.hypot(Math.max(i * C - x, 0, x - (i + 1) * C), Math.max(j * C - y, 0, y - (j + 1) * C)); if (d > reach) continue; want.push({ key: k, cell: true, d, x: (i + 0.5) * C, y: (j + 0.5) * C, f: (M, n) => square(M, S, G, L, k, n) }); }
-    for (const s of L.stations) if (s.el) { const u = Math.max(-s.H, Math.min(s.H, (x - s.x) * s.dx + (y - s.y) * s.dy)), d = Math.hypot(s.x + s.dx * u - x, s.y + s.dy * u - y); if (d < reach) want.push({ key: 's' + s.key, st: s, d, x: s.x, y: s.y, f: (M, n) => platform(M, S, s, n) }); }
+  /** The steel is drawn for rails 8.32 m above the street; here it takes the height at which the trains really run. */
+  function raise(p) { for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 0.45) p[i + 2] += (0.28 + L.lift(p[i], p[i + 1])) * Math.min(1, (p[i + 2] - 0.45) / (Z.low - 0.45)); }
+  function build(key, n, f, x, y, cell) { const M = new Mason({ near: n, low }); f(M, n); if (!M.i.length) return null; const p = M.p; if (cell) raise(p); for (let i = 0; i < p.length; i += 3) { p[i] -= x; p[i + 1] -= y; } const m = new THREE.Mesh(M.done(), material({ low })); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.name = `elevated ${key}`; m.visible = false; group.add(m); return m; }
+  const middle = (t) => [t.x + (t.dx * t.l) / 2, t.y + (t.dy * t.l) / 2];
+  function gather(x, y, way) { // what stands within reach: squares, platforms, houses, landings
+    mine = []; const C = L.CELL, want = []; for (let i = Math.floor((x - reach) / C); i <= Math.floor((x + reach) / C); i++) for (let j = Math.floor((y - reach) / C); j <= Math.floor((y + reach) / C); j++) { const k = `${i},${j}`; if (over.has(k) || (!G.tracks.has(k) && !G.posts.has(k) && !G.edges.has(k))) continue; const d = Math.hypot(Math.max(i * C - x, 0, x - (i + 1) * C), Math.max(j * C - y, 0, y - (j + 1) * C)); if (d > reach) continue;
+      let own = null, name = k; if (way) { const l = [...(G.tracks.get(k) || []), ...(G.edges.get(k) || [])], b = l.map((t) => way.has(...middle(t))); if (b.includes(true)) { own = new Set(l.filter((_, q) => b[q])); name += '|' + BigInt('0b1' + b.map(Number).join('')).toString(36); } }
+      want.push({ key: name, cell: k, d, x: (i + 0.5) * C, y: (j + 0.5) * C, f: (M, n) => square(M, S, G, L, k, n, own) }); }
+    for (const s of L.stations) if (s.el) { const u = Math.max(-s.H, Math.min(s.H, (x - s.x) * s.dx + (y - s.y) * s.dy)), d = Math.hypot(s.x + s.dx * u - x, s.y + s.dy * u - y); if (d >= reach) continue; if (way?.has(s.x, s.y)) { mine.push(s); continue; } want.push({ key: 's' + s.key, st: s, d, x: s.x, y: s.y, f: (M, n) => platform(M, S, s, n) }); }
     for (const h of L.houses) { const d = Math.max(0, Math.hypot(h.x - x, h.y - y) - 9); if (d < reach) want.push({ key: 'h' + h.key, st: h, d, x: h.x, y: h.y, f: (M, n) => house(M, S, h, n) }); }
     if (stairs) for (const e of stairs) { const d = Math.hypot(e[0] - x, e[1] - y); if (d < Math.min(reach, 180)) want.push({ key: `e${e[0]},${e[1]}`, d, x: e[0], y: e[1], f: (M, n) => landing(M, S, e, G, n) }); }
     return want.sort((a, b) => a.d - b.d);
   }
-  let want = [], at = [1e9, 1e9];
+  let want = [], at = [1e9, 1e9], mine = [], known; // mine: stations whose platforms are built around the viewer
   return {
     group,
     update(x, y) {
-      if (lines.now !== L) { L = lines.now; G = null; } if (!L) return; if (L.riding) { group.visible = false; return; }
+      if (lines.now !== L) { L = lines.now; G = null; } if (!L) return; if (L.riding) { group.visible = false; return; } const way = L.way; if (way === null) return;
       if (!G) { S = surfaces(); G = sort(L); } if (!asked) { asked = true; fetch(`${BASE}data/stations.json`).then((r) => r.json()).then((d) => { stairs = d.entrances.filter((e) => e[3] % 10 === 3).map((e) => e.slice(0, 3)); at = [1e9, 1e9]; }).catch(() => {}); }
-      frame++; if (Math.hypot(x - at[0], y - at[1]) > 4) { at = [x, y]; want = gather(x, y); for (const w of want) w.n = w.d < near * (made.get(w.key)?.lod === 1 ? 1.15 : 1); }
-      let busy = false; const cells = new Set(over), gone = []; for (const w of want) {
-        let m = made.get(w.key); if (!m) made.set(w.key, (m = { mesh: [undefined, undefined], lod: -1 })); const k = w.n ? 1 : 0; if (m.mesh[k] === undefined && !busy) { m.mesh[k] = build(w.key, w.n, w.f, w.x, w.y); busy = true; }
-        const use = m.mesh[k] !== undefined ? k : m.mesh[1 - k] !== undefined ? 1 - k : -1; m.used = frame; m.lod = use; if (use < 0) continue; m.mesh.forEach((q, i) => { if (q) q.visible = i === use; }); if (w.cell) cells.add(w.key); if (w.st) gone.push(w.st);
+      frame++; if (Math.hypot(x - at[0], y - at[1]) > 4 || way?.key !== known) { at = [x, y]; known = way?.key; want = gather(x, y, way); for (const w of want) w.n = w.d < near * (made.get(w.key)?.lod === 1 ? 1.15 : 1); }
+      let busy = false; const cells = new Set(over), gone = [...mine]; for (const w of want) {
+        let m = made.get(w.key); if (!m) made.set(w.key, (m = { mesh: [undefined, undefined], lod: -1 })); const k = w.n ? 1 : 0; if (m.mesh[k] === undefined && !busy) { m.mesh[k] = build(w.key, w.n, w.f, w.x, w.y, w.cell); busy = true; }
+        const use = m.mesh[k] !== undefined ? k : m.mesh[1 - k] !== undefined ? 1 - k : -1; m.used = frame; m.lod = use; if (use < 0) continue; m.mesh.forEach((q, i) => { if (q) q.visible = i === use; }); if (w.cell) cells.add(w.cell); if (w.st) gone.push(w.st);
       }
       for (const [k, m] of made) if (m.used !== frame) { m.mesh.forEach((q) => { if (q) q.visible = false; }); if (frame - (m.used || 0) > 1500) { for (const q of m.mesh) if (q) { q.removeFromParent(); q.geometry.dispose(); } made.delete(k); } }
       group.visible = true; if (cells.size || gone.length) L.gone(cells, gone, x, y);
