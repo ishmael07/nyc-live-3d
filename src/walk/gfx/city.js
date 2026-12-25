@@ -34,7 +34,8 @@ void main(){
   float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
   vec3 V=uEyeW-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N; vec3 Ng=N; float night=uDark, px=dist*.0011;
 #ifdef CHEAP
-  float sh=1.; { int i=int(uCsmZ.z)-1; vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(vW+N*c.w*1.7,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))<.98) sh=texture(uCsm,vec3((vec2(float(i&1),float(i>>1))+q*.5+.5)*.5,p.z*uCsmZ.x+uCsmZ.y-c.w*.6*uCsmZ.x)); }
+  // each map leaves out what a finer one shows, so the finest that holds the point is asked. The walls of the new houses do not stand where the old ones do to a hand's breadth: only what is 2.5 m away throws a shadow here
+  float sh=dot(N,uSunV)>0.?1.:0.; if(sh>0.) for(int i=0;i<int(uCsmZ.z);i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(vW+N*c.w*1.7+uSunV*2.5,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.95) continue; vec3 T=csmT(i); sh=texture(uCsm,vec3(T.xy+(q*.5+.5)*T.z,p.z*uCsmZ.x+uCsmO[i])); break; }
 #else
   float sh=dot(N,uSunV)>0.?sunVis(vW,N):0.;
 #endif
