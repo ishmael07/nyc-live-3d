@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { light, phase } from '../signals.js';
 import { createStreaks, hold } from './streaks.js';
+import { createBeams } from './beams.js';
 
 const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
@@ -59,15 +60,15 @@ export function createGlare({ walk, view, boards, low }) {
     fragmentShader: `uniform float uAir; varying vec2 q; varying vec3 vC; flat varying vec2 vK;
       void main(){ float r2=dot(q,q), f; if(vK.x<0.){ vec2 e=1.-q*q; if(min(e.x,e.y)<=0.) discard; f=e.x*e.x*e.y*e.y; } else { if(r2>=1.) discard; float r=sqrt(r2), e=1.-r, c=r/vK.x; f=2.6*exp(-c*c)*vK.y+e*e*(.42/(1.+r2*34.)+.060+.10*uAir)+.10*e*e*e*exp(-min(abs(q.x),abs(q.y))*60.); } gl_FragColor=vec4(vC*f,1.); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 30; group.add(mesh); mesh.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); U.uPix.value = 2 / (cam.projectionMatrix.elements[5] * (t ? t.height : r.domElement.height)); };
-  view.heads = lights.still; /* weather.js hangs its cones of lit rain and snow under them */ const streaks = createStreaks({ walk, lights, boards, low }); group.add(streaks.group); const cards = Array.from({ length: CARDS }, () => ({ b: null, w: 0, on: false })); let n = 0;
+  view.heads = lights.still; /* weather.js hangs its cones of lit rain and snow under them */ const streaks = createStreaks({ walk, lights, boards, low }); group.add(streaks.group); const beams = createBeams({ walk, low, rowOf: (c) => c.lamps || (c.t === undefined ? BUS : CAR[c.t] || A1) }); group.add(beams.mesh); const cards = Array.from({ length: CARDS }, () => ({ b: null, w: 0, on: false })); let n = 0;
   const put = (l, k) => { if (n >= MAX) return; const i = n++ * 4, [p, c, d] = A; p.array[i] = l.x; p.array[i + 1] = l.y; p.array[i + 2] = l.z; p.array[i + 3] = l.size; c.array[i] = l.r; c.array[i + 1] = l.g; c.array[i + 2] = l.b; d.array[i] = l.dx; d.array[i + 1] = l.dy; d.array[i + 2] = l.sharp; d.array[i + 3] = l.k * k; };
   return {
-    group, lights, streaks, boards, update(ctx, inside) {
+    group, lights, streaks, beams, boards, update(ctx, inside) {
       if (inside) return; const cam = ctx.camera, P = ctx.player; cam.getWorldDirection(dir); const l = Math.hypot(dir.x, dir.y) || 1, fx = dir.x / l, fy = dir.y / l, half = Math.atan(1 / cam.projectionMatrix.elements[0]), wide = Math.abs(dir.z) > 0.7 ? -1 : Math.cos(Math.min(Math.PI, half * 1.15 + 0.12)), dark = Math.max(0, Math.min(1, (ctx.env.night - 0.15) / 0.35)), w = view.weather, air = Math.min(1, 0.8 * (w.rain || 0) + 0.8 * (w.snow || 0) + (w.fog || 0));
       lights.update(ctx, fx, fy, wide); U.uHalo.value = 1.45 + 1.4 * air; U.uAir.value = air; n = 0; const lampK = dark * 0.95, carK = Math.max(dark, 0.5 * (w.rain || 0), 0.4 * (w.fog || 0)) * 0.9, sigK = 0.16 + 0.5 * dark;
       if (dark > 0.02) hold(boards.shine(P.x, P.y, fx, fy), cards, 'b', CARDS); for (const s of cards) { const b = s.b; s.w = Math.max(0, Math.min(1, s.w + (s.on && dark > 0.02 ? ctx.dt : -ctx.dt) * 2)); if (!b || s.w <= 0 || n >= MAX) continue; const i = n++ * 4, [p, c, d] = A; p.array[i] = b.x + b.nx * 1.5; p.array[i + 1] = b.y + b.ny * 1.5; p.array[i + 2] = b.z; p.array[i + 3] = b.R; c.array[i] = b.cr; c.array[i + 1] = b.cg; c.array[i + 2] = b.cb; d.array[i] = b.H * 0.95; d.array[i + 1] = 0; d.array[i + 2] = -1; d.array[i + 3] = (0.085 + 0.13 * air) * dark * s.w; }
       if (carK > 0.02) for (const q of lights.moving) put(q, carK); for (const q of lights.still) { const k = !q.size ? 0 : q.sig ? sigK : lampK; if (k > 0.02) put(q, k); }
-      g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } streaks.update(ctx, fx, fy, wide, dark);
-    }, dispose() { g.dispose(); m.dispose(); streaks.dispose(); },
+      g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } streaks.update(ctx, fx, fy, wide, dark); beams.update(ctx, fx, fy, dark);
+    }, dispose() { g.dispose(); m.dispose(); streaks.dispose(); beams.dispose(); },
   };
 }
