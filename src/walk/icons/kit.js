@@ -34,23 +34,23 @@ export function surface(name, o) {
 const tex = new THREE.DataTexture(table, TX, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.unpackAlignment = 8;
 const WARM = [1.18, 0.86, 0.5]; // 3000 K
 /** How full the sheet of drawings is: pixels used of its height. */
-export const sheetUse = () => (sky.reduce((m, q) => Math.max(m, q[1]), 0) + DEC - Math.min(...foot)) / DEC;
+export const sheetUse = () => (sky.reduce((m, q) => Math.max(m, q[1]), 0) + DEH - Math.min(...foot)) / DEH;
 export const surfaceSpec = (id) => specs[id];
 
 // ---------------------------------------------------------------- decals: inscriptions, clock faces, sign letters; drawn once on a canvas
-const DEC = 2048, cells = [], sky = [[0, 0, DEC]], foot = [DEC, DEC]; let decTex = null; // sky: [x, how far down it is taken, width], from left to right; foot: long inscriptions pile up from the bottom in two columns
+const DEC = 2048, DEH = 3072, cells = [], sky = [[0, 0, DEC]], foot = [DEH, DEH]; let decTex = null; // sky: [x, how far down it is taken, width], from left to right; foot: long inscriptions pile up from the bottom in two columns
 /** Reserves a strip of the sheet; draw(ctx, w, h) paints white on nothing (light = letters) or any colour. Returns [u0, v0, u1, v1]. */
 export function decal(key, w, h, draw) {
   let c = cells.find((q) => q.key === key); if (c) return c.uv; const W = w + 4, H = h + 4; let x = -1, y = 1e9; // 4 pixels of air, so that small copies of the sheet do not run together
   const long = w > 900 && W <= DEC / 2, half = foot[0] >= foot[1] ? 0 : 1; if (long) { x = (half * DEC) / 2; y = foot[half] - H; } else for (let i = 0; i < sky.length; i++) { let t = 0, l = W; for (let k = i; l > 0 && k < sky.length; k++) { t = Math.max(t, sky[k][1]); l -= sky[k][2]; } if (l <= 0 && t < y) { y = t; x = sky[i][0]; } } // the place where it lies highest
   if (long ? y < Math.max(...sky.map((q) => q[1])) : y + H > Math.min(...foot)) { console.error(`famous buildings: no room for the drawing "${key}"`); return [0, 0, 0, 0]; }
   if (long) foot[half] = y; else { const L = sky.flatMap((q) => { const o = [], e = q[0] + q[2]; if (q[0] < x) o.push([q[0], q[1], Math.min(e, x) - q[0]]); if (e > x + W) { const a = Math.max(q[0], x + W); o.push([a, q[1], e - a]); } return o; }); L.push([x, y + H, W]); sky.splice(0, sky.length, ...L.sort((a, b) => a[0] - b[0])); }
-  x += 2; y += 2; c = { key, x, y, w, h, draw, uv: [x / DEC, 1 - (y + h) / DEC, (x + w) / DEC, 1 - y / DEC] }; cells.push(c); if (decTex) paint(c); return c.uv;
+  x += 2; y += 2; c = { key, x, y, w, h, draw, uv: [x / DEC, 1 - (y + h) / DEH, (x + w) / DEC, 1 - y / DEH] }; cells.push(c); if (decTex) paint(c); return c.uv;
 }
 /** Places taken so far, for the tests. */
 export const drawings = cells;
 function paint(c) { const g = decTex.image.getContext('2d'); g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); decTex.needsUpdate = true; }
-function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = cv.height = DEC; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
+function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = DEC; cv.height = DEH; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
 /** Eight turned posts side by side, shaded as if round. */
 const posts = (g, w, h) => { const p = w / 8; for (let i = 0; i < 8; i++) for (let y = 0; y < h; y++) { const t = 1 - y / h, r = p * (t < 0.08 || t > 0.93 ? 0.4 : t < 0.42 ? 0.2 + 0.24 * Math.sin(((t - 0.08) / 0.34) * Math.PI) ** 0.8 : t < 0.5 ? 0.17 : 0.17 + 0.09 * ((t - 0.5) / 0.43)), G = g.createLinearGradient((i + 0.5) * p - r, 0, (i + 0.5) * p + r, 0); G.addColorStop(0, '#888'); G.addColorStop(0.45, '#fff'); G.addColorStop(1, '#777'); g.fillStyle = G; g.fillRect((i + 0.5) * p - r, y, r * 2, 1); } };
 /** Stone tracery of a pointed window, drawn as holes in a sheet: n lights with trefoil heads and a wheel over them. */
@@ -367,7 +367,7 @@ void main(){
   if(kind!=4&&vB.x<=0.&&k5.w>0.){ // rust: runs down from seams, blooms in patches
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish
-    float a=dec.a, tx=max(length(dFdx(vP)),length(dFdy(vP)))*2048.; vec4 bh=T(6); float ig=ignW(gl_FragCoord.xy); bool one=bh.w>.5&&ig<smoothstep(1.3,2.6,tx); if(k3.x>5.&&!one&&a<mix(.5,ig*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); if(one){ q.c=mix(bh.rgb,q.c,a); q.g+=T(7).x*uDark*(1.-a); } q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
+    float a=dec.a, tx=max(length(dFdx(vP)*vec2(2048.,3072.)),length(dFdy(vP)*vec2(2048.,3072.))); vec4 bh=T(6); float ig=ignW(gl_FragCoord.xy); bool one=bh.w>.5&&ig<smoothstep(1.3,2.6,tx); if(k3.x>5.&&!one&&a<mix(.5,ig*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); if(one){ q.c=mix(bh.rgb,q.c,a); q.g+=T(7).x*uDark*(1.-a); } q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
   if(vB.x>0.&&kind<4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
