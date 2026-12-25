@@ -29,3 +29,7 @@ test('the small carts and tables of the sidewalk: somebody sells behind each, wh
   }
   assert.ok(came / sold > 1 && came / sold < 4.5, `${(came / sold).toFixed(1)} customers each`);
 });
+test('at a busy junction one traffic agent stands at the corner, at a quiet one nobody', () => {
+  const S = []; for (let i = 0; i < 40; i++) for (const k of [0, 1]) S.push(i * 30 + k * 12, 4.8, Math.PI / 2, 0, i + 500, 1); const c = chunk(4); c.props.signals = new Float32Array(S);
+  const at = (hot) => plan(c, { kerb, blocked }, hot).filter((p) => p.as === 'crossing'), L = at(0.9); assert.equal(at(0.2).length, 0); assert.ok(L.length > 6 && L.length < 30, `${L.length}`); for (const p of L) assert.ok(kerb(p.x, p.y) > 0.6); for (const p of L) for (const o of L) if (o !== p) assert.ok(Math.hypot(o.x - p.x, o.y - p.y) > 14, 'one at each');
+});

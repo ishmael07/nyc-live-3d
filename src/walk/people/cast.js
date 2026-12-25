@@ -30,7 +30,7 @@ export function wardrobe(l, n, r) {
 const warmth = (l) => ({ tee: 0, shirt: 0, blouse: 0, dress: 0, sweater: 1, blazer: 1, vest: 1, hoodie: 2, jacket: 3, bomber: 3 })[l.top] ?? 4; // coats, parkas and quilted jackets stay at home from May to September, however few bodies there are
 export const season = (month) => (WINTER.includes(month) ? 'w' : MILD.includes(month) ? 'm' : 's');
 const crowds = new Map();
-const PARTS = /^(vendor|doorman|santa|crossing)$/;
+const PARTS = /^(vendor|doorman|santa|crossing|music)$/;
 /** Everybody who can be met in a month (0 to 11), always in the same order: first those who are simply about, then people on duty and the eight of the story, who are only there when somebody asks for them. */
 export function crowd(month) { let L = crowds.get(month); if (!L) { const s = season(month); L = LOOKS.filter((l) => l.share > 0 && !l.duty && l.season.includes(s)).map((l) => ({ ...l })); if (L.length < 6) for (const l of [...LOOKS].sort((a, b) => warmth(a) - warmth(b))) if (l.share > 0 && !l.duty && L.length < 8 && (s === 'w' || warmth(l) < 4) && !L.some((o) => o.id === l.id)) L.push({ ...l }); crowds.set(month, (L = L.concat(DUTY, crew(month), LOOKS.filter((l) => PARTS.test(l.duty) && l.season.includes(s))))); } return L; }
 /** People with a part in the street: the man at the cart in his apron, the doorman in his livery, a Santa on the square. They come when somebody asks for them, in the months their clothes are for. */
