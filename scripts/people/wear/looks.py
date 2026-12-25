@@ -67,7 +67,7 @@ def make(name, check=True):
     q = LOOKS[name]; t = time.time(); p = Person(q['who'])
     if q['legs']: p.legs(q['legs'])
     if q['dye']: q['dye'](p)
-    L = Look(name, p); shut = q['o'].get('shut'); skip = np.zeros(len(p.F), bool); under = {'coatvest': dict(), 'coatapron': dict(reach=.03, edge=.02)}
+    L = Look(name, p); shut = q['o'].get('shut'); skip = np.isin(p.M, [m for m in range(len(p.mats)) if 'stetoskop' in p.mats[m]]); under = {'coatvest': dict(), 'coatapron': dict(reach=.03, edge=.02)}
     for w in q['worn']:
         for g in (lambda r: r if isinstance(r, (list, tuple)) else [r])(ALL[w]() if isinstance(w, str) else w(L)):
             if g is None: continue
@@ -79,7 +79,7 @@ def make(name, check=True):
             if g.mat == 'scarf': skip |= beneath(L)
     if shut:                                                                       # wide things under a closed jacket: gone down to its hem (or to the height shut, where legs go on), with all that hangs from the arms
         lead = np.array(p.bones)[p.BI[np.arange(len(p.P)), p.BW.argmax(1)]]; low = min(float(x[1][:, 2].min()) for x in L.parts if x[0] == 'coat'); low = low if shut is True else max(low, shut); arm = np.isin(lead, [f'{a} {b}' for a in 'LR' for b in ('UpperArm', 'Forearm')]); hand = np.char.find(lead, 'Hand') + np.char.find(lead, 'Finger') > -2; body = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']); neck = p.J[p.at['Neck']][2] - .03; z = L.X[:, 2]; skip |= body & (((z > low + .015) & (z < neck) | arm) & ~hand)[p.F].any(1) & ~hand[p.F].any(1)
-        if q['tags'].get('hat') == 'hijab': skip |= ~body & (L.X[p.F].mean(1)[:, 2] < p.J[p.at['Neck']][2] + .008)      # a headscarf ends inside the collar
+    if q['tags'].get('hat') == 'hijab': skip |= ~np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']) & (L.X[p.F].mean(1)[:, 2] < p.J[p.at['Neck']][2] + .008)      # a headscarf ends inside the collar
     if q['tags'].get('hood') == 1:                                                 # long hair ends inside a hood that hangs down, it does not come out under it
         for x in L.parts:
             if x[0] in ('hood', 'coathood'): ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 98) - .03) & (mid[:, 1] > ny - .02)
@@ -126,7 +126,7 @@ look('f-puffer-black', 'Sports_Female_02', 'fpufferblack', ballcap('#17181b'), p
 look('f-quilt-old', 'Female_Adult_02', 'fquiltolive', wrapped(tweedy('#8b8c92', '#c2c3c6', CHECK1), seed=9, big=.8), knitcap('#43232a', seed=6), wear='slacks boot tail', legs='Business_Female_02', dye=lambda p: dye.hair(p, '#8f8b85'), tags=dict(old=True), share=0.6)
 look('f-parka-hood', 'Female_Adult_03', 'fparka', hood(duck_('#4a4f3c'), FUR, up=True, lining=jersey('#2a2c28')), wear='slacks boot long', legs='Female_Adult_14')
 look('f-leather', 'Female_Adult_04', 'fbiker', wrapped(chunky('#d6cfc2', stitch=.010), 'knit', seed=11, fringe=False), wear='slacks boot bun')
-look('f-hijab', 'Female_Adult_06', 'flong', tucked(tweedy('#c9c6c0', '#d9d6d0'), seed=9), carry('#1d1e21', 'leather'), wear='slacks dress none', legs='Business_Female_04', tags=dict(hat='hijab'), shut=1.0, share=0.5)
+look('f-hijab', 'Female_Adult_06', 'flong', wrapped(tweedy('#c4bdb0', '#d8d2c6'), seed=5), carry('#1d1e21', 'leather'), wear='slacks dress none', legs='Business_Female_04', tags=dict(hat='hijab'), share=0.5)
 look('f-teddy', 'Female_Adult_07', 'teddy', muffs('#3a2f26', '#6a5745'), carry('#cdc3ad', over=.016), wear='jeans boot bun')
 look('f-down-long', 'Female_Adult_08', 'fdown', knitcap('#23262d', pom=('#4a4540', '#8a8178', .042), tall=.022, stitch=.0075), mitts('#17181a', 'nylon'), wear='jeans boot long')
 look('f-abaya', 'Female_Adult_10', 'fpufferblack', mitts('#17171a', 'wool'), wear='skirt dress none', tags=dict(hat='hijab', long=True), dye=lambda p: dye.tights(p, '#17161a', .06, True), shut=True, share=0.25)
@@ -145,7 +145,7 @@ look('police-m', 'Police_Male_06', 'bomberpolice', thing(peaked, dict(hat='cap')
 look('police-f', 'Medical_Female_02', 'fparkapolice', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), mitts('#121213'), wear='slacks boot tail', legs='Female_Adult_14', dye=NAVY, shut=1.0, tags=dict(duty='police'), tint=dict(coat=[], hat=[]))
 look('medic-m', 'Police_Male_07', 'parkamedic', knitcap('#141b2c', seed=3), mitts('#20304e', 'nylon'), wear='slacks boot short', dye=NAVY, tags=dict(duty='medic'), tint=dict(coat=[], hat=[]))
 look('medic-f', 'Medical_Female_01', 'fparkamedic', mitts('#20304e', 'nylon'), wear='slacks boot bun', legs='Female_Adult_14', dye=NAVY, shut=1.0, tags=dict(duty='medic'), tint=dict(coat=[]))
-look('fire-m', 'Fire_Male_06', wear='slacks boot short', dye=lambda p: dye.wipe(p, 'helmet', (.76, .72, .96, .97), .10, '#3a2a18', flat=True), tags=dict(duty='fire', top='coat', hat='helmet', gloves=True))
+look('fire-m', 'Fire_Male_06', wear='slacks boot short', dye=lambda p: dye.wipe(p, 'helmet', (.798, .776, .921, .932), -1, '#161412', flat=True), tags=dict(duty='fire', top='coat', hat='helmet', gloves=True))
 look('doorman', 'Business_Male_04', 'livery', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#1a2136', band='#141826', strap_='#b08a3a', piping='#b08a3a'), mitts('#dedbd4', 'wool'), wear='slacks dress none', tags=dict(duty='doorman'), tint=dict(coat=[], hat=[]))
 look('vendor', 'Male_Adult_07', 'puffer', thing(apron, dict(apron=True), dict(coatapron='cotton'), paint=lambda c, i: plain(c, '#d8d5cc', '#efede6', i, .0016, 1.0, .85)), knitcap('#5a2126', seed=2), mitts('#26262a', 'knit'), wear='jeans boot short', legs='Male_Adult_13', tags=dict(duty='vendor'), tint=dict(coat=[]), shut=True)
 look('crossing', 'Female_Adult_02', 'fparkanavy', hivis('#c6d92b', '#c6d92b'), ballcap('#141b2b'), mitts('#dedcd6', 'knit'), wear='slacks boot tail', legs='Female_Adult_14', dye=lambda p: dye.hair(p, '#8a8580'), tags=dict(duty='crossing', old=True), tint=dict(coat=[], hat=[]))
