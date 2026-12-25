@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import * as R from './rig.js';
-import { SHAFT, CUP, SHOP, guide } from './moves.js';
+import { umbrella, cup, shop, guide } from './moves.js';
 
-/** Where the closed hand of moves.js really is when the wrist is at its goal: there the things are drawn. */
-export const AT = { umbrella: [SHAFT[0] - 0.02, SHAFT[1] - 0.014, SHAFT[2] + 0.04], cup: [CUP[0] - 0.01, CUP[1] - 0.006, CUP[2] + 0.022], shop: [SHOP[0] + 0.017, SHOP[1] - 0.025, SHOP[2]] };
+/** Where the closed right hand of moves.js really is: there the things are drawn. Worked out once for each body ('m', 'f'). */
+const HELD = { umbrella, cup, shop, guide }, AT = { m: {}, f: {} };
+export function heldAt(kind, build = 'm') { const T = AT[build] || AT.m; if (T[kind]) return T[kind]; R.use(build); const P = R.still(0, R.pose()); HELD[kind](P, 0); const up = R.solve(P, new Float32Array(R.ROW), 0, true, build), a = R.palm(-1); a[2] += up; return (T[kind] = a); }
+const bodyOf = (p) => p.build || (p.female ? 'f' : 'm');
 /** Who is in the street in this frame. fresh: set by those who move them; underground nobody sets it and nothing is drawn. */
 export const stage = { walkers: null, still: null, fresh: false };
 /** An umbrella, x forward, the fist at the origin. uv.x: 1 the cloth, 0 shaft and handle; About 100 triangles. */
@@ -47,7 +49,6 @@ const extra = (s) => { s.vertexShader = s.vertexShader.replace('#include <common
     if(uv.x>.5){ float r=length(transformed.xy); transformed.xy*=mix(.09,1.,held.x); transformed.z-=(1.-held.x)*(r*1.1-.06); } vHeld=uv.x*held.y;`); // a folded one hangs along its shaft
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeld;').replace('void main() {', 'void main() { if(vHeld>.5&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>.34) discard;'); }; // clear plastic: two dots of three are missing
 const WHITE = new THREE.Color(0xffffff), only = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sort;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif(abs(uv.x-sort)>.5) transformed=vec3(0.);'); };
-let FIST = null; const fist = () => { if (FIST) return FIST; const P = R.pose(); R.still(0, P); guide(P, 0); const up = R.solve(P, new Float32Array(R.N * 12)), a = R.where(R.B.handR, 0.005, -0.407, 0.824); return (FIST = [a[0], a[1], a[2] + up]); }; // where the guide's raised hand is
 
 export function createGear({ low }) {
   const group = new THREE.Group(), MAX = low ? 26 : 96, M = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'ZYX'), S = new THREE.Vector3(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Color(); let n = 0, g = 0, m = 0;
@@ -59,10 +60,10 @@ export function createGear({ low }) {
   const where = (p, x, y, z, rx, ry) => { const c = Math.cos(p.heading), s = Math.sin(p.heading), h = p.h || 1; M.compose(V.set(p.x + (x * c - y * s) * h, p.y + (x * s + y * c) * h, p.z + z * h), Q.setFromEuler(E.set(rx, ry, p.heading)), S.set(h, h, h)); return M; };
   function one(p, far) {
     if (p.gone > 0.5 || p.d > far) return; const t = p.open || 0;
-    if (t > 0.01 && n < MAX) { const a = (p.ph || 0) * Math.PI * 2, w = Math.min(1, (p.speed || 0) / 1.2), r = p.r || 0; tops.setMatrixAt(n, where(p, AT.umbrella[0] + 0.012 * w * Math.cos(a), AT.umbrella[1], AT.umbrella[2] - 0.04 + 0.012 * w * Math.cos(2 * a) + 0.04 * (r - 0.5), -0.15 + 0.10 * (r - 0.5), -0.07 + 0.08 * w - 0.08 * ((r * 7) % 1))); const i = clothOf((r * 13.7) % 1); tops.setColorAt(n, CLOTH[i][1]); held.setXY(n++, t, i === CLOTH.length - 1 ? 1 : 0); }
-    if (p.d < (low ? 18 : 45) && (p.move === 'cup' || p.move === 'cupstand')) { const w = p.move === 'cup' ? 1 : 0, a = (p.ph || 0) * Math.PI * 2; thing(CUPS, where(p, AT.cup[0] + 0.014 * w * Math.cos(a) + 0.006, AT.cup[1] + 0.01, AT.cup[2] + 0.008 * w * Math.cos(2 * a), 0, 0.03), SLEEVE[Math.floor((p.r || 0) * 31) % SLEEVE.length]); }
-    else if (p.d < (low ? 24 : 60) && (p.move === 'shop' || p.move === 'shopstand')) { const a = p.move === 'shop' ? Math.cos((p.ph || 0) * Math.PI * 2) : 0; thing(BAGS, where(p, AT.shop[0] + 0.05 * a, AT.shop[1], AT.shop[2], 0.04, -0.12 * a), PAPER[Math.floor((p.r || 0) * 53) % PAPER.length]); }
-    else if (p.move === 'guitar' && g < 3) { guitars ||= many(guitarAndCase(), kitMaterial(), 3, true); guitars.setMatrixAt(g++, where(p, 0, 0, 0, 0, 0)); } else if (p.move === 'guide') { const H = fist(); thing(FLAG, where(p, H[0], H[1], H[2], 0.05, 0.12), C.setHSL((p.r * 7) % 1, 0.75, 0.42)); }
+    if (t > 0.01 && n < MAX) { const A = heldAt('umbrella', bodyOf(p)), a = (p.ph || 0) * Math.PI * 2, w = Math.min(1, (p.speed || 0) / 1.2), r = p.r || 0; tops.setMatrixAt(n, where(p, A[0] + 0.012 * w * Math.cos(a), A[1], A[2] - 0.04 + 0.012 * w * Math.cos(2 * a) + 0.04 * (r - 0.5), -0.15 + 0.10 * (r - 0.5), -0.07 + 0.08 * w - 0.08 * ((r * 7) % 1))); const i = clothOf((r * 13.7) % 1); tops.setColorAt(n, CLOTH[i][1]); held.setXY(n++, t, i === CLOTH.length - 1 ? 1 : 0); }
+    if (p.d < (low ? 18 : 45) && (p.move === 'cup' || p.move === 'cupstand')) { const A = heldAt('cup', bodyOf(p)), w = p.move === 'cup' ? 1 : 0, a = (p.ph || 0) * Math.PI * 2; thing(CUPS, where(p, A[0] + 0.014 * w * Math.cos(a) + 0.006, A[1] + 0.01, A[2] + 0.008 * w * Math.cos(2 * a), 0, 0.03), SLEEVE[Math.floor((p.r || 0) * 31) % SLEEVE.length]); }
+    else if (p.d < (low ? 24 : 60) && (p.move === 'shop' || p.move === 'shopstand')) { const A = heldAt('shop', bodyOf(p)), a = p.move === 'shop' ? Math.cos((p.ph || 0) * Math.PI * 2) : 0; thing(BAGS, where(p, A[0] + 0.05 * a, A[1], A[2], 0.04, -0.12 * a), PAPER[Math.floor((p.r || 0) * 53) % PAPER.length]); }
+    else if (p.move === 'guitar' && g < 3) { guitars ||= many(guitarAndCase(), kitMaterial(), 3, true); guitars.setMatrixAt(g++, where(p, 0, 0, 0, 0, 0)); } else if (p.move === 'guide') { const H = heldAt('guide', bodyOf(p)); thing(FLAG, where(p, H[0], H[1], H[2], 0.05, 0.12), C.setHSL((p.r * 7) % 1, 0.75, 0.42)); }
   }
   return {
     group, tops, small, thing, get count() { return [n, g, m]; }, begin() { m = 0; },

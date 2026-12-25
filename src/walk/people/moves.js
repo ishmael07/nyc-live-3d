@@ -31,10 +31,10 @@ export function pose(P, t) { const w = max(0, min(1, sin(t * W * 3) * 4)); set(P
 export function hunch(P) { set(P, B.armL, 8, -22, -14); set(P, B.foreL, 0, -98, -50); set(P, B.armR, -8, -20, 14); set(P, B.foreR, 0, -94, 46); grip(P, 0.6); P[B.chest * 3 + 1] += 7 * D; P[B.neck * 3 + 1] += 9 * D; P[B.head * 3 + 1] += 2 * D; return P; }
 /** Short careful steps in the snow: the arms a little away from the body, the eyes on the ground. */
 export const shuffle = (P) => { P[B.armL * 3] += 9 * D; P[B.armR * 3] -= 9 * D; P[B.foreL * 3 + 1] -= 16 * D; P[B.foreR * 3 + 1] -= 16 * D; P[B.chest * 3 + 1] += 4 * D; P[B.neck * 3 + 1] += 6 * D; P[B.head * 3 + 1] += 5 * D; return P; };
-/** A paper cup carried in front of the body, and a shopping bag that hangs from a long arm and swings a little. The places of the fist are used by gear.js as well. */
-export const CUP = [0.27, -0.19, 1.1], SHOP = [0.02, -0.255, 0.8];
+/** A paper cup carried in front of the body, and a shopping bag that hangs from a long arm and swings a little. */
+export const CUP = [0.27, -0.19, 1.1], SHOP = [0.02, -0.255];
 export const cup = (P, t = 0, gait = 0, ph = 0) => { set(P, B.armR, -2, -14, 4); set(P, B.foreR, 0, -88, 12); set(P, B.handR, 0, -4, 0); P[N * 3 + 4] = 0.66; grab(P, -1, CUP[0] - 0.08 + 0.014 * gait * cos(ph * PI * 2), CUP[1], CUP[2] + 0.008 * gait * cos(ph * PI * 4), 1); return P; };
-export const shop = (P, t = 0, gait = 0, ph = 0) => { set(P, B.armR, 2, 0, 0); set(P, B.foreR, 0, -8, 0); set(P, B.handR, 0, 0, 0); P[N * 3 + 4] = 0.97; grab(P, -1, SHOP[0] - 0.005 + 0.05 * gait * cos(ph * PI * 2), SHOP[1], SHOP[2] + 0.072, 1); return P; };
+export const shop = (P, t = 0, gait = 0, ph = 0) => { set(P, B.armR, 2, 0, 0); set(P, B.foreR, 0, -8, 0); set(P, B.handR, 0, 0, 0); P[N * 3 + 4] = 0.97; const g = R.use(); grab(P, -1, SHOP[0] - 0.005 + 0.05 * gait * cos(ph * PI * 2), SHOP[1], g.O[B.armR * 3 + 2] - (g.UP + g.FORE) * 0.985, 1); return P; };
 /** Holding the rail under the ceiling of a bus, which runs along in front of the face. */
 export const RAIL = [0.12, 1.96];
 export const rail = (P) => { set(P, B.armR, 12, -150, 0); set(P, B.foreR, 0, -20, 0); P[N * 3 + 4] = 0.97; grab(P, -1, RAIL[0] - 0.02, -0.19, RAIL[1] - 0.075, 1); return P; };
@@ -57,6 +57,8 @@ export const GAIT = 32, REST = 60, KINDS = [
 ], HAS_PHONE = { text: 1, read: 1, sitread: 1, photo: 1 };
 /** The motions by name: at (first row), n (rows), sit; the number of rows in all. */
 export function table() { const T = {}; let at = 0; for (const [k, n] of KINDS) { T[k] = { at, n, sit: k.startsWith('sit') }; at += n; } return { T, rows: at }; }
+/** Row i of one of the KINDS for one body ('m' or 'f'), whole, into out from number at on. The table of the women stands behind that of the men: T[k].at + rows. */
+export function row(kind, i, P, out, at, build) { const [, n, f, whole] = kind; R.use(build); if (whole) f(i / n, P, out, at); else { f(i / n, P); R.solve(P, out, at, true, build); } }
 /** A table that does not know a motion yet draws the nearest thing to it; people close by are worked out by their name in any case. */
 const LIKE = { umbrella: 'text', shelter: 'read', hurry: 'pocket', shuffle: 'walk', cup: 'text', cupstand: 'read', shop: 'bag', shopstand: 'stand', smoke: 'stand', hail: 'stand', guide: 'talk', gaze: 'stand', guitar: 'work', lock: 'work', pose: 'stand', rail: 'hold' };
 export function complete(T) { for (const k in LIKE) T[k] ||= T[LIKE[k]]; return T; }
