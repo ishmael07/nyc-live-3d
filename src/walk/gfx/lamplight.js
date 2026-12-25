@@ -8,11 +8,15 @@ const v4s = (n, ...a) => ({ value: Array.from({ length: n }, () => new THREE.Vec
 export const NIGHT = {
   uLampM: { value: null }, uLampN: { value: 0.002 }, // the picture of all lights in three tiles (lamps.js), half a texel of it
   uLm: v4s(4, 1, 1, 1, 1), // a wall of screens: how its light differs at this moment from its mean, which the picture holds
-  uFr: v4s(4), uFn: v4s(4, 1, 0, 0.45, 2.9), uFc: v4s(4), // shop fronts: middle (x, y), half the width, 1 = not in the picture | direction out of the wall, lower and upper edge | brightness, faded in
+  uFr: v4s(4), uFn: v4s(4, 1, 0, 0.45, 2.9), uFc: v4s(4), // shop fronts: middle (x, y), half the width, bits: 1 not in the picture, 2, 4, 8 … who stands before it (whoStands) | direction out of the wall, lower and upper edge | brightness, faded in
   uFrN: { value: new THREE.Vector4(0, 0, 0, 0) }, uPp: v4s(6), // how many fronts, people, cars, rows of tubes | who walks there: place, half the width, height
   uTb: v4s(4), uTd: v4s(4, 1, 0, 0, 0), // rows of tubes over platforms, in halls and train cars (gfx/beams.js): a point on the row, half its length | its direction, how bright. How many: uFrN.w
   uCa: v4s(6), uCb: v4s(6, 1, 0, 0.6, 99), uCc: v4s(6), uCd: v4s(6), // cars: middle between the headlamps, how bright | direction, half the distance between the lamps, how far until something stands in the way | length, tail lamps: how bright, half their distance, height | who crosses the beam: tangent of his place and of half his width, how far; colour of the lamps
 };
+/** Notes for each shop front which of the people (uPp) can throw a shadow in its light, so that a pixel need not ask all six for all four. After lamps.js has placed the fronts. */
+export function whoStands() {
+  const F = NIGHT.uFr.value, A = NIGHT.uFn.value, P = NIGHT.uPp.value, n = NIGHT.uFrN.value; for (let f = 0; f < n.x; f++) { const r = F[f], a = A[f]; let m = r.w % 2; for (let i = 0; i < n.y; i++) { const dx = P[i].x - r.x, dy = P[i].y - r.y, g = dx * a.x + dy * a.y; if (g > 0.05 && g < 10 && Math.abs(dy * a.x - dx * a.y) < r.z + 2.5 + g * 1.4) m += 2 << i; } r.w = m; }
+}
 /** Low beams as the rules for cars want them: a flat upper edge just under the lamp, on the right a wedge that climbs, the brightest spot below it. u: to the left and up, as tangents. One lamp gives LAMP_CD in its brightest spot (1 = 4 cd). w: 0 a white lamp, 1 a warm one */
 export const BEAM = /* glsl */ `const float LAMP_CD=1250.; vec3 lampCol(float w){ return mix(vec3(.90,1.,1.18),vec3(1.28,1.,.62),w); }
 float beam(vec2 u){ float cut=-.010+.24*clamp(-u.x,0.,.11), e=smoothstep(cut+.014,cut-.010,u.y); vec2 a=(u-vec2(-.03,-.030))/vec2(.085,.022), b=(u-vec2(-.02,-.06))/vec2(.26,.055), c=(u-vec2(0.,-.14))/vec2(.55,.13); return e*(exp(-.5*dot(a,a))+.30*exp(-.5*dot(b,b))+.10*exp(-.5*dot(c,c)))+.004; }`;
@@ -45,8 +49,6 @@ uniform vec4 uBeac[3], uSpot, uSpotD; uniform vec3 uBeacC[3];
 // lamps that blink on a car, and a searchlight from above
 vec3 beacE(vec3 w, vec3 n){ vec3 s=vec3(0.); if(uBeac[0].w>0.) for(int i=0;i<3;i++){ if(uBeac[i].w<=0.) break; vec3 d=uBeac[i].xyz-w; float q=dot(d,d); if(q<1600.) s+=uBeacC[i]*(max(dot(n,d)*inversesqrt(q+.01),0.)*.85+.15)*(1.-q/1600.)/(5.+q); }
   if(uSpot.w>0.){ vec3 d=uSpot.xyz-w; float l=length(d), c=dot(d,-uSpotD.xyz)/l; s+=vec3(.93,.97,1.)*uSpot.w*smoothstep(uSpotD.w,mix(uSpotD.w,1.,.45),c)*max(dot(n,d)/l,0.); } return s; }
-// the light of a shop by its number 0..1 and its trade (-1: unknown): shopTone() in lamps.js. What is seen behind the glass and what falls on the sidewalk have the same colour
-vec3 shopTone(float r, int room){ int b=room<0?0:1<<room; float k=fract(r*91.7+.17), m=.55+.9*fract(r*47.3+.61); if((b&12327)!=0){ k*=.4; m*=.75; } else if((b&17800)!=0){ k=.6+.4*k; m*=1.2; } return vec3(1.36-.46*k,1.,.5+.62*k)*m; }
 // The walls of houses do without what follows: their shaders ask for light at twenty places, and every one of them would carry all of it (a tenth to a fifth more to compile, and loops that find nothing for every pixel of a wall). No shop window shines on its own wall, and what falls on the house next door is in the picture. FADE: only the materials of houses have it
 #if defined(FADE) || defined(HOUSE)
 #define WALLS
@@ -56,8 +58,8 @@ vec3 edgeF(vec3 a, vec3 b){ float x=dot(a,b), y=abs(x), v=(.8543985+(.4965155+.0
 float frontE(vec3 w, vec3 n, vec4 r, vec4 a){ vec3 p=vec3(r.xy-w.xy,a.z-w.z), X=vec3(-a.y,a.x,0.)*r.z, Z=vec3(0.,0.,a.w-a.z), A=normalize(p-X), B=normalize(p+X), C=normalize(p+X+Z), D=normalize(p-X+Z);
   vec3 F=edgeF(B,A)+edgeF(C,B)+edgeF(D,C)+edgeF(A,D); float l=length(F); return 3.1416*max((l*l+dot(n,F))/(l+1.),0.); }
 // who stands between: every walker throws a shadow on the window as seen from the point, wide and dense at his heels, narrow and weak at the kerb. f, s: where the point is before the window
-float folk(float z, float f, float s, vec4 r, vec4 a){ float v=1., m=1.6*f+.4, lo=max(-r.z,s-m), hi=min(r.z,s+m); if(hi<=lo) return 1.;
-  for(int i=0;i<6;i++){ if(float(i)>=uFrN.y) break; vec4 q=uPp[i]; vec2 e=q.xy-r.xy; float g=dot(e,a.xy), b=f-g; if(g<.05||b<q.z*.7) continue; float k=f/b, c=s+(e.y*a.x-e.x*a.y-s)*k, h=q.z*k, x=min(c+h,hi)-max(c-h,lo); if(x<=0.) continue; v*=1.-min(x/(hi-lo),1.)*clamp((z+(q.w-z)*k-a.z)/(a.w-a.z),0.,1.); } return v; }
+float folk(float z, float f, float s, vec4 r, vec4 a){ int who=int(r.w+.5); if(who<2) return 1.; float v=1., m=1.6*f+.4, lo=max(-r.z,s-m), hi=min(r.z,s+m); if(hi<=lo) return 1.;
+  for(int i=0;i<6;i++){ if((who&(2<<i))==0) continue; vec4 q=uPp[i]; vec2 e=q.xy-r.xy; float g=dot(e,a.xy), b=f-g; if(g<.05||b<q.z*.7) continue; float k=f/b, c=s+(e.y*a.x-e.x*a.y-s)*k, h=q.z*k, x=min(c+h,hi)-max(c-h,lo); if(x<=0.) continue; v*=1.-min(x/(hi-lo),1.)*clamp((z+(q.w-z)*k-a.z)/(a.w-a.z),0.,1.); } return v; }
 // ---- cars close by
 ${BEAM}
 vec3 carE(int i, vec3 w, vec3 n){ vec4 a=uCa[i], b=uCb[i]; vec2 d=w.xy-a.xy; float X=dot(d,b.xy), Y=b.x*d.y-b.y*d.x; vec3 N=vec3(dot(n.xy,b.xy),b.x*n.y-b.y*n.x,n.z);
@@ -87,8 +89,8 @@ vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.);
     if(g>.003){ vec3 v=col*g*lampVis(i,w,n,wide?min(a.w*1.3,7.):.42); if(wide) v*=uLm[i].rgb; gLd+=v; away+=v; } }
 #ifndef WALLS
   for(int i=0;i<4;i++){ if(float(i)>=uFrN.x) break; vec4 r=uFr[i], a=uFn[i]; float k=uFc[i].w; if(k<=0.) continue; vec2 T=vec2(-a.y,a.x), d=w.xy-r.xy; float x=dot(d,a.xy), s=dot(d,T); if(x<-.5||x>12.||abs(s)>r.z+12.) continue; vec3 col=uFc[i].rgb*on*k;
-    if(r.w<.5){ d+=n.xy*.35; float x2=dot(d,a.xy), s2=dot(d,T), o=s2-clamp(s2,-r.z*.7,r.z*.7); vec2 A=frontAt(x2,s2,r.z,a.zw); l=max(l-col*A.x,0.); G+=dot(col,LUM)*A.y*(a.xy*x2+T*o)*inversesqrt(x2*x2+o*o+1e-4); }
-    if(x<.015) continue; float e=frontE(w,n,r,a)*clamp(3.-x*.25,0.,1.); if(e>.0008){ vec3 v=col*e*folk(w.z,x,s,r,a); gLd+=v*.7; away+=v; } }
+    d+=n.xy*.35; float x2=dot(d,a.xy), s2=dot(d,T), o=s2-clamp(s2,-r.z*.7,r.z*.7); vec2 A=frontAt(x2,s2,r.z,a.zw), h=(a.xy*x2+T*o)*inversesqrt(x2*x2+o*o+1e-4); if((int(r.w+.5)&1)==0){ l=max(l-col*A.x,0.); G+=dot(col,LUM)*A.y*h; }
+    if(x<.015) continue; float e=n.z>.9&&w.z<.3?max(A.x*n.z-A.y*dot(n.xy,h),0.):frontE(w,n,r,a)*clamp(3.-x*.25,0.,1.); if(e>.0008){ vec3 v=col*e*folk(w.z,x,s,r,a); gLd+=v*.7; away+=v; } }
   for(int i=0;i<6;i++){ if(float(i)>=uFrN.z) break; vec3 v=carE(i,w,n); gLd+=v; away+=v; }
   if(uFrN.w>0.){ vec3 v=tubeE(w,n)*on*.67; gLd+=v; away+=v; } // a platform in the open
 #endif

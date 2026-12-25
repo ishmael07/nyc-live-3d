@@ -1,7 +1,7 @@
 // What shines and what stands in the way close to the player, handed to every material (NIGHT in lamplight.js): the lamps of the nearest cars, the people who walk past lit shop windows, the lit sides of buses.
 // Cars farther off get their light on the road alone, one flat piece each, drawn with the same pattern: low beams with a flat upper edge that climbs on the right, red behind.
 import * as THREE from 'three';
-import { NIGHT, BEAM } from './lamplight.js';
+import { whoStands, NIGHT, BEAM } from './lamplight.js';
 import { W } from '../shade.js';
 import { nearRows } from '../../live/tubes.js';
 
@@ -47,7 +47,7 @@ export function createBeams({ walk, low, rowOf }) {
       if (!on) { N.y = N.z = 0; g.instanceCount = 0; mesh.visible = false; for (const s of cars) { s.o = null; s.k = 0; } for (const s of folk) { s.o = null; s.k = 0; } return; }
       if (lamps && !low) { for (const b of traffic.buses) if (Math.abs(b.x - ex) < 45 && Math.abs(b.y - ey) < 45) flank(b); if (tick % 200 === 0) for (const [b, k] of sides) if (tick - k.at > 100) sides.delete(b); }
       if ((wait -= dt) < 0) { wait = 0.2; n = 0; each(traffic, weigh); take(cars, best(list, n, NC)); if (NP && lamps && people) { n = 0; passes(walk.me); for (const p of people.walkers.list) passes(p); for (const p of people.walkers.still) passes(p); take(folk, best(list, n, NP)); } }
-      fade(cars, dt, lost); fade(folk, dt, dead); let i = 0; for (const s of folk) if (s.o && s.k > 0) NIGHT.uPp.value[i++].set(s.o.x, s.o.y, 0.25 * s.k, (s.o.sit ? 1.25 : 1.72) + (s.o.z || 0)); N.y = i; i = 0;
+      fade(cars, dt, lost); fade(folk, dt, dead); let i = 0; for (const s of folk) if (s.o && s.k > 0) NIGHT.uPp.value[i++].set(s.o.x, s.o.y, 0.25 * s.k, (s.o.sit ? 1.25 : 1.72) + (s.o.z || 0)); N.y = i; whoStands(); i = 0;
       for (const s of cars) {
         const c = s.o; if (!c || !s.k) continue; const r = rowOf(c), z = c.z || 0; cs = Math.cos(c.h); sn = Math.sin(c.h); X0 = c.x + cs * r[0]; Y0 = c.y + sn * r[0]; s.red += ((stops(c) ? BRAKE : TAIL) - s.red) * Math.min(1, dt * 14);
         NIGHT.uCa.value[i].set(X0, Y0, z + r[2], LOW_BEAM * s.k * dark); NIGHT.uCb.value[i].set(cs, sn, r[1], Math.min(clearAhead(c, r[0], traffic.cars), clearAhead(c, r[0], traffic.buses))); NIGHT.uCc.value[i].set(r[0] - r[3], s.red * s.k * dark, r[4], z + r[5]);
@@ -57,5 +57,7 @@ export function createBeams({ walk, low, rowOf }) {
     }, dispose() { g.dispose(); m.dispose(); NIGHT.uFrN.value.y = NIGHT.uFrN.value.z = 0; },
   };
 }
+/** Where a real model (cars/table.js) has its lamps, as glare.js and this file want it on a car (c.lamps): front x, half their distance, height, back x, half their distance, height. Null when the table does not say. */
+export const lampsOf = (m) => { const h = m?.boxes?.head, t = m?.boxes?.tail; if (!h || !t) return null; const x = (k, s) => (m.plates?.[k]?.[0]?.[0] ?? (s * m.size[0]) / 2) - s * 0.12, mid = (b, i) => (Math.abs(b[i]) + Math.abs(b[i + 1])) / 2; return [x(0, 1), mid(h, 0), mid(h, 2), x(1, -1), mid(t, 0), mid(t, 2)]; };
 /** Two cars in five still drive with warm halogen lamps, the others with white ones. The same choice as in glare.js. */
 export const warm = (c) => (c.bus || c.len > 11 ? 0 : ((c.id ?? 1) * 7) % 5 < 2 ? 1 : 0);

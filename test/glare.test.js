@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
-const { lampsAlong, createLights, panes, pane, SHINE } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+const { lampsAlong, lampsAt, createLights, panes, pane, SHINE } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
 
 test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
   const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
@@ -34,4 +34,8 @@ test('a shop front as a pane on wet ground: its place, its size and as bright as
 });
 test('lamps, signals and cars throw onto wet ground what they throw in lux: a street lamp most, a signal more than a tail lamp', () => {
   const cd = (lm, k = 1) => lm * k * 270, under = (n, h) => cd(SHINE[n]) / h ** 2; assert.ok(under('lamps', 9) > 20 && under('lamps', 9) < 30, 'lux under a street lamp'); assert.ok(under('crooks', 6.6) > 8 && under('crooks', 6.6) < 16); assert.ok(under('parklamps', 3.35) > 6 && under('parklamps', 3.35) < 16); assert.ok(cd(SHINE.signal, 0.85) > 300 && cd(SHINE.signal, 0.85) < 450, 'a signal of 30 cm: 400 candelas'); assert.ok(SHINE.head * 1.5 > SHINE.signal && SHINE.signal > SHINE.tail);
+});
+test('every car has its lamps somewhere: where it says so itself, else where its kind has them, a bus its own', () => {
+  const own = [2.5, 0.8, 0.7, -2.4, 0.7, 0.9]; assert.equal(lampsAt({ t: 0, lamps: own }), own); const bus = lampsAt({ x: 0 }); assert.ok(bus[0] > 5 && bus[3] < -5);
+  for (let t = 0; t < 16; t++) for (const no of [0, 77, undefined]) { const L = lampsAt({ t, no }); assert.equal(L.length, 6); assert.ok(L[0] > 1.8 && L[0] < 3.5 && L[3] < -1.8 && L[1] > 0.4 && L[1] < 1.1 && L[2] > 0.4 && L[2] < 1.2, `${t}: ${L}`); assert.equal(lampsAt({ t, no }), L, 'no new list every frame'); }
 });
