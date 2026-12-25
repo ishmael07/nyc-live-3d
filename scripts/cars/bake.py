@@ -359,3 +359,4 @@ if __name__ == '__main__':
     for n in (CAR if sys.argv[1:] == ['all'] else sys.argv[1:]):
         if n != 'table': bake(n)
     if sys.argv[-1] in ('all', 'table'): table()
+    import resource; print(f'  {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB at most')

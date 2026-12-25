@@ -9,7 +9,7 @@ import { decals, grime } from '../car-decals.js';
 /** Parts, the same numbers as in scripts/cars/bake.py: 0 paint 1 trim 2 inside 3 tyre 4 rim 5 window 6 lamp glass 7 lamp 8 9 plates 10 lamp on the roof of a cab 11 second colour 12 mirror 13 bare plastic and the underside 14 far skin 15 blinking lamps of police and ambulances 16 people. */
 const VARY = /* glsl */ `flat varying vec4 vK, vDr, vFg, vMi; varying vec4 vCp; varying vec3 vCn; varying vec2 vCu;`;
 const HEAD_V = /* glsl */ `
-attribute vec4 kit, drive, pose; attribute float fade; uniform vec4 uHub, uSize, uKind;
+attribute vec4 kit, drive, pose; attribute float fade; uniform vec4 uCarHub, uCarSize, uCarKind;
 ${VARY}
 mat2 turn2(float a){ return mat2(cos(a),sin(a),-sin(a),cos(a)); }
 #ifdef DOORS
@@ -25,12 +25,12 @@ const BODY_V = /* glsl */ `#include <begin_vertex>
   { float bits=floor(pose.w/512.+.001);
     #define BIT(q) mod(floor(bits/q),2.)
     vK=vec4(part,door,kz,kit.w); vFg=vec4(BIT(1.),BIT(2.),BIT(4.)+BIT(8.)>1.5?2.:BIT(4.)-BIT(8.),BIT(16.)+2.*BIT(32.)); float no=floor(drive.w*.5+.01); vDr=vec4(drive.yz,drive.w-no*2.,fade); vCu=uv;
-    if(spin) transformed.xz=hub+rm*(transformed.xz-hub); if(steer){ vec2 k=vec2(hub.x,sign(position.y)*uHub.z); transformed.xy=k+sm*(transformed.xy-k); }
+    if(spin) transformed.xz=hub+rm*(transformed.xz-hub); if(steer){ vec2 k=vec2(hub.x,sign(position.y)*uCarHub.z); transformed.xy=k+sm*(transformed.xy-k); }
     #ifdef DOORS
       if(helm) transformed=uHelm.xyz+hm*(transformed-uHelm.xyz); else if(sheet) transformed+=dn0;
       if(door>.5&&door<4.5){ int i=int(door)-1; float w=uDoor[i]; if(w!=0.){ vec2 k=uHinge[i].xy; transformed.xy=k+turn2(w)*(transformed.xy-k); } }
     #endif
-    vCp=vec4(transformed,kit.y/255.); vCn=objectNormal; if(kz<.5){ float z=transformed.z-uHub.w; transformed+=vec3(z*pose.y,-z*pose.z,transformed.y*pose.z-transformed.x*pose.y); } // the body dips, squats and leans on its springs
+    vCp=vec4(transformed,kit.y/255.); vCn=objectNormal; if(kz<.5){ float z=transformed.z-uCarHub.w; transformed+=vec3(z*pose.y,-z*pose.z,transformed.y*pose.z-transformed.x*pose.y); } // the body dips, squats and leans on its springs
     float st=mod(no*7.+3.,24.); if(abs(part-10.)<.5){ bool ad=fract(no*.4142136+.53)<.38, board=kit.w>.5&&kit.w<2.5; if(vFg.x<.5||(board&&!ad)) transformed=vec3(0.,0.,-.5); else if(ad&&!board) transformed.x+=.30; } // the lamp on the roof of a cab, behind it the board that some carry
     if(abs(part-8.)<.5&&vFg.x<.5&&mod(vFg.w,2.)<.5&&st>21.5) transformed=vec3(0.,0.,-.5); // Pennsylvania hands out one plate only
     if(part==16.){ float who=floor(kit.w/8.+.01), h=fract(no*.7548777+.31); bool cab=vFg.x>.5, here=drive.z>.5&&BIT(64.)<.5&&(who==0.?h<.62:who==1.?h>=.62:who==2.?(cab?vDr.z<.5:h<(mod(vFg.w,2.)>.5?.6:.12)):true);
@@ -50,7 +50,7 @@ const NORMAL_V = /* glsl */ `#include <beginnormal_vertex>
     if(helm){ kz=0.; float a=-uTurn, s=sin(a), c=cos(a), t=1.-c; vec3 k=vec3(cos(uHelm.w),0.,-sin(uHelm.w)); hm=mat3(t*k.x*k.x+c,t*k.x*k.y+s*k.z,t*k.x*k.z-s*k.y,t*k.x*k.y-s*k.z,t*k.y*k.y+c,t*k.y*k.z+s*k.x,t*k.x*k.z+s*k.y,t*k.y*k.z-s*k.x,t*k.z*k.z+c); objectNormal=hm*objectNormal; }
     if(sheet){ dn0=dent(position); vec3 t1=normalize(abs(objectNormal.z)<.9?cross(objectNormal,vec3(0.,0.,1.)):cross(objectNormal,vec3(1.,0.,0.))), t2=cross(objectNormal,t1), g=cross(t1*.04+dent(position+t1*.04)-dn0,t2*.04+dent(position+t2*.04)-dn0); objectNormal=normalize(g*sign(dot(g,objectNormal)+1e-6)); }
   #endif
-  bool spin=kz>.5&&kz<2.5, front=mod(kz,2.)>.5, steer=kz>.5&&front; vec2 hub=vec2(front?uHub.x:uHub.y,uHub.w); mat2 rm=turn2(-drive.x), sm=turn2(pose.x);
+  bool spin=kz>.5&&kz<2.5, front=mod(kz,2.)>.5, steer=kz>.5&&front; vec2 hub=vec2(front?uCarHub.x:uCarHub.y,uCarHub.w); mat2 rm=turn2(-drive.x), sm=turn2(pose.x);
   if(spin) objectNormal.xz=rm*objectNormal.xz; if(steer) objectNormal.xy=sm*objectNormal.xy;
   #ifdef DOORS
     if(door>.5&&door<4.5){ float w=uDoor[int(door)-1]; if(w!=0.) objectNormal.xy=turn2(w)*objectNormal.xy; }
@@ -59,11 +59,11 @@ const NORMAL_V = /* glsl */ `#include <beginnormal_vertex>
 const HEAD_F = /* glsl */ `
 precision highp sampler2DArray;
 ${VARY}
-uniform sampler2DArray uPic; uniform sampler2D uDecal, uGrime; uniform float uGlow; uniform vec4 uHub, uSize, uKind, uSign[3], uLm[4], uDash, uFirm, uMedic;
-// uHub: front and rear axle, half the track, height of the hubs | uSize: length, width, height, radius of a wheel | uKind: share of cars with dark rear windows, lamps by day, amber turn signals behind, height of the sills
-// uSign: x0 x1 z0 z1 of the lettering on the front door, on the rear door, on the side of a van | uLm: y0 y1 z0 z1 of head lamps, tail lamps, turn signals in front and behind | uDash: x from, x to, z from, z to of the instruments | uFirm: the side of a van or a truck that carries a sign, likewise | uMedic: that of an ambulance
+uniform sampler2DArray uCarPic; uniform sampler2D uDecal, uGrime; uniform float uGlow; uniform vec4 uCarHub, uCarSize, uCarKind, uSign[3], uCarLm[4], uDash, uFirm, uMedic;
+// uCarHub: front and rear axle, half the track, height of the hubs | uCarSize: length, width, height, radius of a wheel | uCarKind: share of cars with dark rear windows, lamps by day, amber turn signals behind, height of the sills
+// uSign: x0 x1 z0 z1 of the lettering on the front door, on the rear door, on the side of a van | uCarLm: y0 y1 z0 z1 of head lamps, tail lamps, turn signals in front and behind | uDash: x from, x to, z from, z to of the instruments | uFirm: the side of a van or a truck that carries a sign, likewise | uMedic: that of an ambulance
 float gR=.5,gM=0.,gCoat=0.,gFilm=0.,gSh=1.,gIn=0.,gA=1.,gPx=.01; vec3 gE=vec3(0.), gN=vec3(0.,0.,1.); // gN: the slope in the frame of the car
-vec4 pic(float l){ return texture(uPic,vec3(vCu,l),-.5); }
+vec4 pic(float l){ return texture(uCarPic,vec3(vCu,l),-.5); }
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 around(vec3 l){ return vec3(vMi.z*l.x-vMi.w*l.y,vMi.w*l.x+vMi.z*l.y,l.z); } // from the car into the world
@@ -81,8 +81,8 @@ vec4 gr, sd; float gDirty; const vec3 MUD=vec3(.118,.112,.104), SALT=vec3(.36,.3
 /** What every part of the car wants to know about dirt: gFilm = how dull the dust makes the coat. */
 void road(vec3 p,vec3 n,bool clean){
   sd=fract(vMi.x*vec4(.6180340,.7548777,.5698403,.4142136)+vec4(.13,.37,.71,.29)); gr=texture2D(uGrime,vec2(p.x*.42+p.y*.23,p.z*.42+p.y*.31)+sd.xy); gDirty=mix(.18,1.,sd.y*sd.y)*(clean?.4:1.);
-  float zd=p.z-uKind.w, r=uSize.w, near_=max(smoothstep(.75,.0,abs(p.x-uHub.x+r+.25)),smoothstep(.75,.0,abs(p.x-uHub.y+r+.25)))*smoothstep(.62,.05,zd), rear=smoothstep(-.3,-.8,n.x);
-  gFilm=gDirty*clamp(.16*smoothstep(.35,.95,n.z)*(.5+gr.r)+(.35+.75*gr.r)*smoothstep(.55,.02,zd)+.55*near_*(.4+gr.r)+rear*smoothstep(1.3,.2,zd)*.34*(.35+gr.r)+.22*gr.g*step(abs(n.z),.6)*smoothstep(.0,.4,uSize.z*.62-p.z),0.,1.)*(1.-.65*uWet); }
+  float zd=p.z-uCarKind.w, r=uCarSize.w, near_=max(smoothstep(.75,.0,abs(p.x-uCarHub.x+r+.25)),smoothstep(.75,.0,abs(p.x-uCarHub.y+r+.25)))*smoothstep(.62,.05,zd), rear=smoothstep(-.3,-.8,n.x);
+  gFilm=gDirty*clamp(.16*smoothstep(.35,.95,n.z)*(.5+gr.r)+(.35+.75*gr.r)*smoothstep(.55,.02,zd)+.55*near_*(.4+gr.r)+rear*smoothstep(1.3,.2,zd)*.34*(.35+gr.r)+.22*gr.g*step(abs(n.z),.6)*smoothstep(.0,.4,uCarSize.z*.62-p.z),0.,1.)*(1.-.65*uWet); }
 vec3 dust(vec3 c,float k){ return mix(c,mix(MUD,SALT,step(.42,sd.z)*(.35+.4*gr.r)*(1.-uWet)),gFilm*k); }
 /** Lacquer: flakes that shine like metal under a clear coat; white, black, the yellow of the cabs and red have none. */
 vec3 lacquer(vec3 paint){
@@ -96,7 +96,7 @@ void letters(inout vec3 c,vec3 p,vec3 n,float m){
   if(cop){ vec4 b=uSign[2]; vec2 q=(p.xz-b.xz)/(b.yw-b.xz); if(p.y>0.) q.x=1.-q.x; if(in1(q)){ s=cellPx(vec4(768.,256.,256.,64.),0.,1.,q); c=mix(c,s.rgb,s.a); } } }
 /** An ambulance: a broad red band all round with a thin blue one below it, its name on the box and, in mirror writing, on the bonnet. */
 void medic(inout vec3 c,vec3 p,vec3 n){
-  if(uMedic.y<=uMedic.x) return; float z=p.z-uMedic.z, e=max(.002,gPx), L=uSize.x*.5; vec2 q; vec4 s;
+  if(uMedic.y<=uMedic.x) return; float z=p.z-uMedic.z, e=max(.002,gPx), L=uCarSize.x*.5; vec2 q; vec4 s;
   if(abs(n.z)<.62){ c=mix(c,vec3(.44,.010,.012),smoothstep(0.,e,z)*smoothstep(e,0.,z-.21)); c=mix(c,vec3(.012,.035,.20),smoothstep(0.,e,z+.075)*smoothstep(e,0.,z+.035)); }
   if(abs(n.y)>.7){ vec2 m=vec2((uMedic.x+uMedic.y)*.5,uMedic.w-.40); float w=min((uMedic.y-uMedic.x)*.74,2.1); q=vec2((p.x-m.x)/w+.5,(p.z-m.y)/(w*.25)+.5); if(p.y>0.) q.x=1.-q.x; if(in1(q)){ s=cellPx(vec4(0.,1024.,512.,128.),0.,2.,q); c=mix(c,s.rgb,s.a); } q.y=(p.z-m.y+w*.215)/(w*.19)+.5; q.x=(q.x-.5)/.76+.5; if(in1(q)){ s=cellPx(vec4(0.,1024.,512.,128.),1.,2.,q); c=mix(c,s.rgb,s.a); } }
   if(n.x<-.7){ q=vec2(.5-p.y/1.5,(p.z-uMedic.w+.12)/.375+.5); if(in1(q)){ s=cellPx(vec4(0.,1024.,512.,128.),0.,2.,q); c=mix(c,s.rgb,s.a); } }
@@ -119,9 +119,9 @@ const vec3 WHITE_L=vec3(1.,.95,.88), RED_L=vec3(1.,.020,.010), AMBER_L=vec3(5.5,
 uniform vec4 uHurt, uLamp4; uniform float uHurtS;
 float hn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 a=i.xy+i.z*37., b=a+37.; return mix(mix(mix(hs(a),hs(a+vec2(1.,0.)),f.x),mix(hs(a+vec2(0.,1.)),hs(a+vec2(1.,1.)),f.x),f.y),mix(mix(hs(b),hs(b+vec2(1.,0.)),f.x),mix(hs(b+vec2(0.,1.)),hs(b+vec2(1.,1.)),f.x),f.y),f.z); }
 /** How badly a place was hit: uHurt = front, left, back, right, 0..1. */
-float hitAt(vec3 p){ float W=uSize.y*.5, L=uSize.x*.5; vec4 z=vec4(smoothstep(L-.95,L-.05,p.x),smoothstep(W-.22,W-.03,p.y),smoothstep(.85-L,.05-L,p.x),smoothstep(W-.22,W-.03,-p.y))*uHurt; return max(max(z.x,z.z),max(z.y,z.w)); }
+float hitAt(vec3 p){ float W=uCarSize.y*.5, L=uCarSize.x*.5; vec4 z=vec4(smoothstep(L-.95,L-.05,p.x),smoothstep(W-.22,W-.03,p.y),smoothstep(.85-L,.05-L,p.x),smoothstep(W-.22,W-.03,-p.y))*uHurt; return max(max(z.x,z.z),max(z.y,z.w)); }
 /** 1 where a lamp is out. uLamp4: front left, front right, back left, back right. */
-float outAt(vec3 p){ float L=uSize.x*.5; return min(1.,dot(vec4(step(L-.95,p.x)*vec2(step(.25,p.y),step(.25,-p.y)),step(p.x,.75-L)*vec2(step(.3,p.y),step(.3,-p.y))),uLamp4)); }
+float outAt(vec3 p){ float L=uCarSize.x*.5; return min(1.,dot(vec4(step(L-.95,p.x)*vec2(step(.25,p.y),step(.25,-p.y)),step(p.x,.75-L)*vec2(step(.3,p.y),step(.3,-p.y))),uLamp4)); }
 /** Scratches and bare metal where it was hit. */
 vec3 hurt(vec3 c,vec3 p,float part){ float k=hitAt(p)*(1.-.75*smoothstep(.75,1.15,p.z)); gE*=1.-outAt(p); if(k<=.01) return c;
   float a=hn(p*vec3(3.1,3.1,5.)+uHurtS), b=hn(p*vec3(5.,24.,46.)+uHurtS*3.), d=hn(p*vec3(7.,7.,9.)+uHurtS*7.), rub=smoothstep(.98-.62*k,1.06-.55*k,a*.55+b*.5), bare=smoothstep(.55,.75,rub*b*1.3)*step(part,.5), dirt=smoothstep(.9-.5*k,1.2-.4*k,d);
@@ -134,7 +134,7 @@ vec3 carSkin(vec3 paint){
   vec3 p=vCp.xyz, n=normalize(vCn), c=vec3(.02); float part=floor(vK.x+.5), a=abs(p.y), sy=p.y<0.?-1.:1.; gSh=vCp.w; gN=n; gPx=clamp(max(length(dFdx(p)),length(dFdy(p))),2e-4,.2); bool cop=vFg.y>.5; road(p,n,cop); float lac=0.;
   if(part==0.||part==11.){ c=lacquer(part==0.?paint:vec3(.012)); if(part==0.){ letters(c,p,n,1.); firm(c,p,n); medic(c,p,n); } c=dust(c,.40); lac=1.; }
   else if(part==14.){ vec4 A=pic(0.),B=pic(1.),M=pic(2.); float pm=M.r, gm=M.a, lm=B.a; vec3 e=lin(A.rgb), q=lacquer(paint); letters(q,p,n,1.); firm(q,p,n); medic(q,p,n); q=dust(q,.40); gSh=A.a; float met=smoothstep(.26,.18,B.r)*(1.-min(1.,pm+gm+lm)); c=e*mix(vec3(1.),vec3(.62,.68,.65),gm)+q*pm; c=mix(c,dust(c,.45),(1.-pm)*(1.-gm)); gR=mix(B.r,gR,pm); gR=mix(gR,.4,gm); gM=max(met*.9,gM*pm); gCoat=clamp(pm+gm+lm,0.,1.); gFilm*=1.-.5*gm; lac=gCoat;
-    if(lm>.02){ vec2 q2=vec2(a,p.z); float sg=(vFg.z>1.5||vFg.z*sy>.5)?1.:0.; if(p.x>0.) gE+=lm*(WHITE_L*boxy(q2,uLm[0],.03)*vDr.y*(.25*uKind.y+7.*uGlow)+AMBER_L*boxy(q2,uLm[2],.03)*sg); else gE+=lm*(RED_L*boxy(q2,uLm[1],.03)*(vDr.x*2.4+vDr.y*(.10+uGlow*.8))+mix(vec3(2.6,.06,.03),AMBER_L,uKind.z)*boxy(q2,uLm[3],.03)*sg); } }
+    if(lm>.02){ vec2 q2=vec2(a,p.z); float sg=(vFg.z>1.5||vFg.z*sy>.5)?1.:0.; if(p.x>0.) gE+=lm*(WHITE_L*boxy(q2,uCarLm[0],.03)*vDr.y*(.25*uCarKind.y+7.*uGlow)+AMBER_L*boxy(q2,uCarLm[2],.03)*sg); else gE+=lm*(RED_L*boxy(q2,uCarLm[1],.03)*(vDr.x*2.4+vDr.y*(.10+uGlow*.8))+mix(vec3(2.6,.06,.03),AMBER_L,uCarKind.z)*boxy(q2,uCarLm[3],.03)*sg); } }
   else if(part==8.||part==9.) c=plateOf(part);
   else if(part==10.){ float k=floor(vK.w+.5); if(vCu.x<-.5||k==2.||k==3.){ c=vec3(.012); gR=.4; }
     else if(k==1.){ float h=fract(vMi.x*.7320508+.21); vec3 g=h<.25?vec3(.26,.010,.022):h<.45?vec3(.010,.030,.15):h<.6?vec3(.012):h<.8?vec3(.012,.12,.085):vec3(.50,.17,.015); vec4 s=cellPx(vec4(0.,1152.,512.,128.),step(.5,fract(h*7.3)),2.,vec2(vCu.x,1.-vCu.y)); c=mix(g*(.7+.6*vCu.x),s.rgb,s.a); gE=c*vDr.y*(.15+1.4*uGlow); gR=.22; } // the board
@@ -150,7 +150,7 @@ vec3 carSkin(vec3 paint){
     if(part==2.){ gIn=1.; vec4 b=uDash; bool face_=p.x>b.x&&p.x<b.y&&p.z>b.z&&p.z<b.w;
       if(!face_&&(vFg.x+vFg.y>.5||sd.w<.62)){ float l=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(l*.13),smoothstep(.08,.26,l)); } // black leather, mostly; the rest as the picture has it
       if(vDr.y>.5&&face_){ float l=max(c.r,max(c.g,c.b)); gE+=c*smoothstep(.10,.5,l)*(.10+.75*uGlow); } } // the instruments shine
-    else if(part==1.&&vK.w>7.5){ c=mix(c,max(c,vec3(.52)),smoothstep(.3,.7,gM)); gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uKind.y+.9*uGlow):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
+    else if(part==1.&&vK.w>7.5){ c=mix(c,max(c,vec3(.52)),smoothstep(.3,.7,gM)); gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.9*uGlow):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
     else { c*=1.+1.3*smoothstep(.6,.9,gM)*smoothstep(.34,.16,gR)*smoothstep(.09,.2,c.g); // chrome
       if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.42:.45); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
   #ifdef DOORS
@@ -166,7 +166,7 @@ vec3 carSkin(vec3 paint){
 /** Windows and lamps, laid over what is behind them: the light they add, and gA = how much they hide. */
 vec3 carGlass(){
   vec3 p=vCp.xyz, n=normalize(vCn); float part=floor(vK.x+.5), sy=p.y<0.?-1.:1., kind=floor(vK.w+.5); gN=n; gPx=clamp(max(length(dFdx(p)),length(dFdy(p))),2e-4,.2); road(p,n,vFg.y>.5); gR=.03; gM=0.; bool back=p.x<0.; vec3 c;
-  if(part==5.){ bool dark=vFg.x<.5&&sd.x<uKind.x&&p.x<uSign[0].x-.02; c=dark?vec3(.004):vec3(.004,.006,.005); gA=dark?.74:.22; float f=clamp(gFilm*.5+.05*gDirty*gr.r,0.,.6); c+=MUD*f; gA=mix(gA,1.,f*.6); gN=beads(n,p,uRain+.4*uWet); float sn=uSnow*(1.-.75*vDr.y)*smoothstep(.45,.85,n.z+vno(vWpos.xy*6.)*.3); c=mix(c,vec3(.8,.83,.88),sn); gA=mix(gA,1.,sn); gR=mix(gR,.9,sn);
+  if(part==5.){ bool dark=vFg.x<.5&&sd.x<uCarKind.x&&p.x<uSign[0].x-.02; c=dark?vec3(.004):vec3(.004,.006,.005); gA=dark?.74:.22; float f=clamp(gFilm*.5+.05*gDirty*gr.r,0.,.6); c+=MUD*f; gA=mix(gA,1.,f*.6); gN=beads(n,p,uRain+.4*uWet); float sn=uSnow*(1.-.75*vDr.y)*smoothstep(.45,.85,n.z+vno(vWpos.xy*6.)*.3); c=mix(c,vec3(.8,.83,.88),sn); gA=mix(gA,1.,sn); gR=mix(gR,.9,sn);
     #ifdef DOORS
       if(!gl_FrontFacing){ c*=.6; gA*=dark?.75:.35; } float cr=cracks(p,n); c=mix(c,vec3(.42,.46,.45),cr); gA=max(gA,cr*.75);
     #endif
@@ -178,11 +178,11 @@ vec3 carGlass(){
   float sg=(vFg.z>1.5||vFg.z*sy>.5)?1.:0.; vec3 V=normalize(p-(uEyeW-vWpos)); vec2 cell=vec2(abs(n.x)>abs(n.y)?p.y:p.x,p.z)/.011, e=abs(fract(cell)-.5); float fine_=smoothstep(.007,.002,gPx), facet=mix(.75,.45+1.1*max(0.,.5-e.x-e.y+.25),fine_); // prisms behind the cover
   if(part==6.){ if(back){ c=vec3(.21,.006,.006)*facet; gA=.62; } else { c=vec3(.006); gA=.10; } gN=beads(n,p,uRain+.4*uWet); gR=.04; return c; }
   // the lamps themselves: a patch over each, tinted when dark, burning when lit
-  gR=.08; bool red=back&&(kind==1.||kind==2.||((kind==3.||kind==4.)&&uKind.z<.5)), amber=(kind==3.||kind==4.)&&!red;
+  gR=.08; bool red=back&&(kind==1.||kind==2.||((kind==3.||kind==4.)&&uCarKind.z<.5)), amber=(kind==3.||kind==4.)&&!red;
   if(red){ c=vec3(.30,.007,.007)*facet; gA=.55; float l=kind<1.5?on*(.12+uGlow*.95):kind<2.5?max(brake*2.6,on*(.05+uGlow*.5)):max(sg*2.6,on*uGlow*.35); gE=vec3(1.,.022,.012)*l*(.45+facet*.9); }
   else if(amber){ c=vec3(.26,.075,.006)*facet*(back?1.:.55); gA=back?.6:.30; gE=AMBER_L*sg*(.4+facet*.8); }
   else if(kind==5.){ c=vec3(.16)*facet; gA=.45; }
-  else { c=vec3(0.); gA=0.; float l=kind==6.?0.:on*(.6*uKind.y+7.5*uGlow); gE=WHITE_L*l; }
+  else { c=vec3(0.); gA=0.; float l=kind==6.?0.:on*(.6*uCarKind.y+7.5*uGlow); gE=WHITE_L*l; }
   gE*=alive; return c; }
 `;
 const TAME = /* glsl */ `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, q, m=here*2.3;
@@ -203,8 +203,8 @@ const v4 = (a, b = 0, c = 0, d = 0) => new THREE.Vector4(a, b, c, d);
 /** The numbers of a model for the programs, out of its row in table.js. */
 export function numbers(I, pic, low) {
   const L = I.boxes || {}, off = [9, 9, 9, 9], b = (k) => ({ value: v4(...(L[k] || off)) });
-  return { uPic: { value: pic }, uDecal: { value: decals(low) }, uGrime: { value: grime() }, uGlow: GLOW, uHub: { value: v4(I.hub[0], I.hub[1], (I.hub[2] + I.hub[3]) / 2, I.hub[4]) }, uSize: { value: v4(I.size[0], I.size[1], I.size[2], I.r) }, uKind: { value: v4(I.privacy ?? 0, I.day ?? 1, I.amber ?? 0, I.sill ?? 0.2) },
-    uSign: { value: (I.sign || [off, off, off]).map((q) => v4(...q)) }, uLm: { value: ['head', 'tail', 'turnF', 'turnR'].map((k) => b(k).value) }, uDash: { value: v4(...(I.dash || off)) }, uFirm: { value: v4(...((I.firm && I.side) || [0, 0, 0, 0])) }, uMedic: { value: v4(...((I.medic && I.side) || [0, 0, 0, 0])) }, uHinge: { value: [1, 2, 3, 4].map((d) => new THREE.Vector3(...(I.doors?.[d]?.[0] || [0, 0, 0]))) }, uDoor: { value: v4(0) }, uHelm: { value: v4(...(I.helm ? [I.helm[0], I.helm[1], I.helm[2], I.helm[4]] : [0, 0, 0, 0])) }, uTurn: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => v4(0)) }, uPush: { value: Array.from({ length: 8 }, () => v4(0)) }, uHits: { value: 0 }, uCrew: { value: 1 }, uHurt: { value: v4(0) }, uLamp4: { value: v4(0) }, uHurtS: { value: 0 } };
+  return { uCarPic: { value: pic }, uDecal: { value: decals(low) }, uGrime: { value: grime() }, uGlow: GLOW, uCarHub: { value: v4(I.hub[0], I.hub[1], (I.hub[2] + I.hub[3]) / 2, I.hub[4]) }, uCarSize: { value: v4(I.size[0], I.size[1], I.size[2], I.r) }, uCarKind: { value: v4(I.privacy ?? 0, I.day ?? 1, I.amber ?? 0, I.sill ?? 0.2) },
+    uSign: { value: (I.sign || [off, off, off]).map((q) => v4(...q)) }, uCarLm: { value: ['head', 'tail', 'turnF', 'turnR'].map((k) => b(k).value) }, uDash: { value: v4(...(I.dash || off)) }, uFirm: { value: v4(...((I.firm && I.side) || [0, 0, 0, 0])) }, uMedic: { value: v4(...((I.medic && I.side) || [0, 0, 0, 0])) }, uHinge: { value: [1, 2, 3, 4].map((d) => new THREE.Vector3(...(I.doors?.[d]?.[0] || [0, 0, 0]))) }, uDoor: { value: v4(0) }, uHelm: { value: v4(...(I.helm ? [I.helm[0], I.helm[1], I.helm[2], I.helm[4]] : [0, 0, 0, 0])) }, uTurn: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => v4(0)) }, uPush: { value: Array.from({ length: 8 }, () => v4(0)) }, uHits: { value: 0 }, uCrew: { value: 1 }, uHurt: { value: v4(0) }, uLamp4: { value: v4(0) }, uHurtS: { value: 0 } };
 }
 /** what: 'near' (levels 0 and 1), 'far' (the skins), 'glass'. U: numbers(…), shared by all materials of a model. doors: the car of the player, whose doors open. */
 export function carPaint(what, U, { low = false, doors = false, soft = !low } = {}) {

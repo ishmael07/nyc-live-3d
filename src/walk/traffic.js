@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TYPES, BODIES, PAINTS, WHITE, BLACK, YELLOW, GREENCAB, dims, carMaterial, looks } from './cars.js';
 import { createFleet, send } from './cars/fleet.js';
+import { lampsOf } from './cars/kinds.js';
 import { light, phase, untilGreen } from './signals.js';
 import { heat, core, share, hourOf } from './people/places.js';
 
@@ -84,7 +85,7 @@ export function createTraffic({ streets, quality, buses }) {
       if (s1 - s0 < 10) continue; if (e.hot == null) { at(e, 1, 0, e.len / 2); e.hot = heat(pose[0], pose[1], hot)[0]; } for (const d of [1, -1]) { const W = wayOf(e, d); if (!W.length) continue; const n = (s1 - s0) * W.length * (VOL[e.rank] + BUSY[e.rank] * e.hot) * by, c = (cand[nc] ||= { k: '', g: null, i: 0, d: 1, a: 0, b: 0, n: 0 }); nc++; c.k = k; c.g = g; c.i = i; c.d = d; c.a = d > 0 ? s0 : e.len - s1; c.b = d > 0 ? s1 : e.len - s0; c.n = n; sum += n; }
     } } const cap = N * api.density; want = Math.round(cap * (1 - Math.exp(-sum / Math.max(1, cap)))); inner = core(px, py); green = inner ? 0.03 : 0.62;
   }
-  const newCar = (t, k, i, d, lane, u, q, v) => { const no = Math.floor(rnd() * 256), B = dims(t, no), col = paintOf(t, rnd(), green, inner ? 0.36 : 0.16), slow = t === 5 ? 0.62 : t === 4 ? 0.8 : isCab(t) ? 1.12 : 0.9 + rnd() * 0.2; return { k, e: i, d, lane, u, off: 0, off0: 0, lc: -1, lcL: 10, x: q[0], y: q[1], h: q[2], v, t, col, roll: 0, brake: v ? 0 : 1, on: 1, hire: rnd() < 0.6 ? 1 : 0, no, look: look(t, no, col, rnd(), inner ? 0.85 : 0.55, inner ? 0.35 : 0.18), steer: 0, dip: 0, dipV: 0, lean: 0, leanV: 0, pv: v, ph: q[2], pull: 2.1 * slow, react: 0.45 + rnd() * 0.95, lazy: 0.4 + rnd() * rnd() * 3, room: 1.4 + rnd() * 1.5, wake: 0, fast: 0.85 + rnd() * 0.3, len: B.len, l: B.len, w: B.w, r: B.r, turn: null, wait: 0, stopped: 0, stay: 0, sig: 0, blink: rnd(), stuck: 0, idle: 0, z: 0 }; };
+  const newCar = (t, k, i, d, lane, u, q, v) => { const no = Math.floor(rnd() * 256), B = dims(t, no), col = paintOf(t, rnd(), green, inner ? 0.36 : 0.16), slow = t === 5 ? 0.62 : t === 4 ? 0.8 : isCab(t) ? 1.12 : 0.9 + rnd() * 0.2; return { k, e: i, d, lane, u, off: 0, off0: 0, lc: -1, lcL: 10, x: q[0], y: q[1], h: q[2], v, t, col, roll: 0, brake: v ? 0 : 1, on: 1, hire: rnd() < 0.6 ? 1 : 0, no, lamps: lampsOf(t, no) /* where its light comes from: gfx/beams.js */, look: look(t, no, col, rnd(), inner ? 0.85 : 0.55, inner ? 0.35 : 0.18), steer: 0, dip: 0, dipV: 0, lean: 0, leanV: 0, pv: v, ph: q[2], pull: 2.1 * slow, react: 0.45 + rnd() * 0.95, lazy: 0.4 + rnd() * rnd() * 3, room: 1.4 + rnd() * 1.5, wake: 0, fast: 0.85 + rnd() * 0.3, len: B.len, l: B.len, w: B.w, r: B.r, turn: null, wait: 0, stopped: 0, stay: 0, sig: 0, blink: rnd(), stuck: 0, idle: 0, z: 0 }; };
   /** Now and then a van or a truck stands in the second row and unloads, by day. Only where there is another lane to get past, and no bus. */
   const unload = (e, W, lane, u, h) => (W.length > 1 && lane === 0 && !W[0].bus && u > startAt(e, 1) + 16 && h > 7 && h < 20 && rnd() < 0.07 && cars.reduce((n, c) => n + (c.stay > 0 ? 1 : 0), 0) < (low ? 1 : 5));
   function spawn(px, py, yaw, first, now, hour) {
@@ -192,7 +193,7 @@ export function createTraffic({ streets, quality, buses }) {
     /** Cars that somebody else moves: the player's, officers', what was left standing. They look like all the others, and the traffic keeps its distance. Whoever adds one sets x, y, z, h, v, roll (radians the wheels have turned), steer, dip, lean, brake 0..1, on (lamps), sig (-1 right, 1 left, 2 both), off (not there), and takes it out of the list again. */
     extra: [], mine: null /* the one the player sits in: he is no obstacle to himself */,
     /** A new car for `extra`. t: number in TYPES. */
-    make(t, x, y, h, o = {}) { const no = o.no ?? Math.floor(rnd() * 256), T = dims(t, no), col = o.col || paintOf(t, rnd(), 0); return { t, x, y, z: 0, h, v: 0, l: T.len, len: T.len, w: T.w, no, col, look: o.look ?? look(t, no, col, rnd()), roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, blink: 0, off: false, r: T.r }; },
+    make(t, x, y, h, o = {}) { const no = o.no ?? Math.floor(rnd() * 256), T = dims(t, no), col = o.col || paintOf(t, rnd(), 0); return { t, x, y, z: 0, h, v: 0, l: T.len, len: T.len, w: T.w, no, col, look: o.look ?? look(t, no, col, rnd()), roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, blink: 0, off: false, r: T.r, lamps: lampsOf(t, no) }; },
     /** Takes a car out of the street, parked or moving, and gives back one just like it for `extra`; `driven`: somebody sat in it. */
     take(c) { const driven = cars.includes(c), n = api.make(c.t, c.x, c.y, c.h, c); Object.assign(n, { v: c.v || 0, roll: c.roll, steer: c.steer || 0, on: c.on, hire: c.hire, driven }); if (driven) c.gone = true; else { c.off = true; still = null; } api.extra.push(n); return n; },
     density: 1, clear() { for (const c of cars) c.gone = true; cars.length = 0; first = true; nc = 0; beat = 0; }, dispose() { real.dispose(); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); },
