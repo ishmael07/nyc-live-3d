@@ -55,11 +55,11 @@ export function createDrive(play) {
   function enter(c0) {
     if (play.vehicle || seat.on || !c0) return false; const c = claim(c0); if (isLocked(c)) { if (!c.tried) { c.tried = true; play.sound('lock', c); ui.note('Locked. Try again and the window pays for it.', { title: NAMES[c.t][0].toUpperCase() + NAMES[c.t].slice(1) }); return false; } c.locked = false; c.alarm = 13; c.glass = true; play.sound('glass', c); play.emit('crash', { car: c, speed: 1, with: 'glass', x: c.x, y: c.y, who: null }); }
     const stolen = !c.owned && !c.used, sat = !!(c.sat || c.driven && !c.used); cab.drop(c); car = c; c.busy = true; c.kept = true; c.asleep = true; c.gone = false; let who = null; for (const b of [...bots]) if (b.car === c) b.stop();
-    seat.enter(c, { row: 0, wait: sat ? 0.62 : 0.26,
-      door: () => { play.sound('door-car', c); if (sat) { who = eject(c, seat.on.by); c.sat = false; } },
+    seat.enter(c, { row: 0, wait: sat ? 0.7 : 0.4,
+      door: () => { play.sound('door-car', c); hero.show(c, { keep: true }); hero.door(c, 0, seat.on.by, 1); if (sat) { who = eject(c, seat.on.by); c.sat = false; } },
       sit: () => { hero.show(c, { keep: true }); c.kind = 'car'; c.stolen = stolen || c.stolen; play.vehicle = c; T().mine = c; chase.reset(c, aimOf()); lampKey = null; me.act = 'wheel'; },
-      done: () => { play.sound('door-car', c, 0.8); c.busy = c.asleep = false; body(c); if (c.b.health > 0) { c.b.on = true; if (!sat) play.sound('engine-start', c); } else ui.note(DIE); c.used = true; c.driven = false; stuck = leaving = 0; play.emit('car-in', { car: c, stolen, driver: who }); if (stolen) { play.law?.crime?.(c.t === 8 ? 'police' : 'car', { x: c.x, y: c.y, who }); play.store.add?.('taken', 1); } teach(c); },
-      away: () => { play.sound('door-car', c); }, out: () => gotOut(c),
+      done: () => { hero.shut(c); play.sound('door-car', c, 0.8); c.busy = c.asleep = false; body(c); if (c.b.health > 0) { c.b.on = true; if (!sat) play.sound('engine-start', c); } else ui.note(DIE); c.used = true; c.driven = false; stuck = leaving = 0; play.emit('car-in', { car: c, stolen, driver: who }); if (stolen) { play.law?.crime?.(c.t === 8 ? 'police' : 'car', { x: c.x, y: c.y, who }); play.store.add?.('taken', 1); } teach(c); },
+      away: () => { play.sound('door-car', c); hero.door(c, 0, seat.on.to[1] < 0 ? -1 : 1, 1); }, out: () => { hero.shut(c); gotOut(c); },
     }); return true;
   }
   /** Where the lens is and what it looks at, so that the next camera starts from there. */
@@ -126,8 +126,16 @@ export function createDrive(play) {
     if (b.skid > 0.12 || b.ground === 'grass' && v > 5) trail(c, dt); if (c.rub > 2 && (scrapeT -= dt) < 0) { scrapeT = 0.3; play.sound('scrape', c, min(1, c.rub / 14)); chase.jolt(1.8); } if (c.rub > 4 && Math.random() < dt * 24) { const s = place(c, (Math.random() - 0.5) * 3, c.w / 2 * (Math.random() < 0.5 ? 1 : -1), probe); fx.spark(s[0], s[1], 0.5, 0, 0, c.rub, 2); } if (b.hop > 0.35 && !c.bumped) { c.bumped = true; play.sound('thud', c, min(1, b.hop)); buzz(40, 0.35); } else if (b.hop < 0.1) c.bumped = false;
     if (v > 7.5 && (scareT -= dt) < 0) { scareT = 0.45; play.folk?.scare?.(c.x + cos(c.h) * (4 + v * 0.55), c.y + sin(c.h) * (4 + v * 0.55), b.ground === 'road' ? 3.4 : 7, 'car'); }
     if (b.on && (inp.gas > 0.5 || b.back && inp.brake > 0.5) && v < 0.35 && b.health > 0) { stuck += dt; if (stuck > 2.4) { stuck = 0; if (sim.rescue(c)) { chase.jolt(3); } } } else stuck = 0;
-    if (tutor && (tutor += dt) > 14) { tutor = 0; if (!ctl.st.touch) ui.note('H horn, L lights, V camera, C looks back. E stops and gets out. M sets a goal.', { title: 'Driving', ms: 9000 }); }
+    nag(c, dt); if (tutor && (tutor += dt) > 14) { tutor = 0; if (!ctl.st.touch) ui.note('H horn, L lights, V camera, C looks back. E stops and gets out. M sets a goal.', { title: 'Driving', ms: 9000 }); }
   }
+  /** Whoever stands in the way of a New Yorker hears about it. At a red light nobody minds. */
+  let nagT = 3; const NAG = ['Move it!', 'Any day now!', 'It does not get greener!', 'You parked there or what?', 'Some of us have jobs!', 'Hello? Gas is on the right!'];
+  function nag(c, dt) {
+    if ((nagT -= dt) > 0) return; nagT = 1; if (hypot(c.b.vx, c.b.vy) > 0.6 || streets.kerb(c.x, c.y) > 0) { c.block = 0; return; } let o = null, bd = 20; for (const q of T().cars) { if (q.v > 0.4 || q.stay > 0) continue; const l = local(c, q.x, q.y, probe); if (l[0] < -4 && l[0] > -bd && abs(l[1]) < 2.3 && cos(q.h - c.h) > 0.7) { bd = -l[0]; o = q; } }
+    if (!o || red(ahead(c), 0, 2.4, 0) != null) { c.block = 0; return; } c.block = (c.block || 0) + 1; if (c.block < 4 || Math.random() > 0.45) return; nagT = 1.6 + Math.random() * 3; play.sound('horn', o, 0.5 + Math.random() * 0.4); if (c.block > 7 && Math.random() < 0.4) { c.block = 4; ui.say('', pick(NAG), 0, o); }
+  }
+  /** The next 40 metres straight ahead, as a way. */
+  const ahead = (c) => { const L = (c.fore ||= new Track({ pts: [0, 0, 1, 0] })), cs = cos(c.h), sn = sin(c.h); L.pts[0] = c.x; L.pts[1] = c.y; L.pts[2] = c.x + cs * 40; L.pts[3] = c.y + sn * 40; L.at[1] = L.len = 40; L.lampT = -9; return L; };
   /** Smoke and black marks where tyres slide; dirt and snow where they dig. */
   function trail(c, dt) {
     const b = c.b, L = layout(c.t), w = walk.view?.weather, wet = max(w?.wet || 0, w?.white || 0), soft = b.ground === 'grass', dirtOnly = soft || wet > 0.5, way2 = atan2(b.vy, b.vx), front = b.slipF > 1.4 || (b.skid > 0.3 && c.brake > 0.5 && b.slipR < 2); for (let k = 0; k < 4; k++) { if (k < 2 && !front && !(soft)) { fx.mark(c, k, 0, 0, 0, 0, 0); continue; } const p = place(c, L.S.ax[k < 2 ? 0 : 1], (L.W - 0.14) * (k & 1 ? -1 : 1), probe), z = streets.height(p[0], p[1]); fx.mark(c, k, p[0], p[1], z, hypot(b.vx, b.vy) > 1 ? way2 : c.h, soft ? 0.35 : (1 - wet * 0.8) * clamp(b.skid * 1.3 - 0.1, 0, 1), c.t === 5 ? 0.42 : 0.2); if (Math.random() < dt * (low ? 9 : 22) * b.skid + (soft ? dt * 3 : 0)) fx.smoke(p[0], p[1], z + 0.08, b.vx * 0.18 + (Math.random() - 0.5), b.vy * 0.18 + (Math.random() - 0.5), 0.35 + Math.random() * 0.5, dirtOnly ? { r: 0.15, grow: 0.9, a: 0.26, c: soft ? 0.22 : 0.85, T: 0.6 } : { r: 0.25, grow: 2.3, a: 0.1 + 0.24 * b.skid, c: 0.82, T: 1.1 + Math.random() * 0.9 }); }
@@ -168,7 +176,7 @@ export function createDrive(play) {
     pick(p) { if (!p) return false; if (cab.inside) return cab.pick(p); if (!car) return false; guide.set({ x: p.x, y: p.y, name: p.name }).then((ok) => { if (ok === false && guide.to) ui.note('No way there by car. The line shows the direction.'); }); if (walk.nav?.trip) walk.nav.stop?.(); return true; },
     move, camera, offer,
     back() { if (cab.on && cab.back()) return true; if (seat.busy) return true; if (car) { leave(); return true; } return false; },
-    prepare() { hero.update(me, ((play.now || 0) / 1000 * 1.45) % 1 < 0.52); fx.update(ear.dt || 0.016, walk.view.cam); },
+    prepare() { hero.update(me, ((play.now || 0) / 1000 * 1.45) % 1 < 0.52, ear.dt || 0.016); fx.update(ear.dt || 0.016, walk.view.cam); },
     update(dt, inside) {
       if (soonHero && (soonHero.gone || hero.warm(soonHero))) { if (!soonHero.gone) hero.show(soonHero); soonHero = null; }
       ear.dt = dt; for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) { const f = later.splice(i, 1)[0].f; try { f(); } catch (e) { console.warn('drive', e); } } if (inside) return;
