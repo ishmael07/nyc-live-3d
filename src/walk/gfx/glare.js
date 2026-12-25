@@ -12,6 +12,8 @@ import { entranceLights } from '../lamps.js';
 const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
+/** Lamps of a bicycle in front (ahead, up) and behind, for the three kinds of cycles.js: the share bike, the e-bike of a rider who delivers, one's own. */
+const RIDE = [[0.72, 0.78, -0.54, 0.37], [0.44, 0.99, -0.78, 0.79], [0.4, 1.06, -0.29, 0.82]];
 const known = new Map();
 /** Where a car has its lamps (front x, half their distance, height, back x, half their distance, height): what it says itself, else what the table of its model knows (rowOf in cars.js, where there is one), else what its kind has. */
 export function lampsAt(c) { if (c.lamps) return c.lamps; if (c.t === undefined) return BUS; const k = c.t * 256 + (c.no & 255); let q = known.get(k); if (!q) known.set(k, (q = lampsOf(CARS.rowOf?.(c.t, c.no)) || CAR[c.t] || A1)); return q; }
@@ -60,8 +62,13 @@ export function createLights({ walk, low }) {
     // the indicator blinks: as long as traffic.js lights its lamps on the car, on the end one sees. sig: 1 left, -1 right, 2 all of them
     if (c.sig && (now * 1.45 + (c.blink || 0)) % 1 < 0.52) { const f = face > 0 ? 0 : 3, s = f ? -1 : 1, a = T[f] - s * 0.06; for (let i = 0; i < 2; i++) { const e = i ? -1 : 1; if (c.sig !== 2 && c.sig !== e) continue; const l = q.turn[i], b = T[f + 1] * e * 1.12; l.x = c.x + cs * a - sn * b; l.y = c.y + sn * a + cs * b; l.z = z + T[f + 2]; l.dx = cs * s; l.dy = sn * s; l.d = d; moving.push(l); } }
   }
+  /** Who rides a bicycle: a small white lamp ahead or a small red one behind. */
+  function ride(b, P, fx, fy, wide) {
+    const dx = b.x - P.x, dy = b.y - P.y, d = Math.hypot(dx, dy); if (d > 160 || (d > 8 && dx * fx + dy * fy < d * wide)) return; let q = cars.get(b); if (!q) cars.set(b, (q = { at: 0, l: [make(0, 0, 0, 0, 0, 3, HEAD, 0.42, 0.5, 0.25), make(0, 0, 0, 0, 0, 1.3, TAIL, 0.3, 0.32, 0.03)] })); q.at = tick;
+    const cs = Math.cos(b.h), sn = Math.sin(b.h), i = dx * cs + dy * sn > 0 ? 1 : 0, l = q.l[i], T = RIDE[b.t] || RIDE[2], a = T[i * 2], z = T[i * 2 + 1], o = z * Math.sin(b.lean || 0); l.x = b.x + cs * a + sn * o; l.y = b.y + sn * a - cs * o; l.z = (b.z || 0) + z; l.dx = i ? -cs : cs; l.dy = i ? -sn : sn; l.d = d; moving.push(l);
+  }
   return {
-    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, lampsAt(c), P, fx, fy, wide, false); if (walk.traffic.extra) for (const c of walk.traffic.extra) drive(c, lampsAt(c), P, fx, fy, wide, false); /* one's own car, called cabs, the police */ for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); },
+    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, lampsAt(c), P, fx, fy, wide, false); if (walk.traffic.extra) for (const c of walk.traffic.extra) drive(c, lampsAt(c), P, fx, fy, wide, false); /* one's own car, called cabs, the police */ for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); if (walk.traffic.cycles) for (const b of walk.traffic.cycles) ride(b, P, fx, fy, wide); },
   };
 }
 

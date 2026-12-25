@@ -27,6 +27,10 @@ test('a car that turns blinks on that side of the end one sees, a car somebody e
   L.update({ player: { x: 0, y: 0 }, now: 1000, dt: 0.016 }, 1, 0, 0.6); assert.equal(L.moving.length, 7, 'two tail lamps each, one that blinks (the other is dark at this moment), two head lamps'); const [a] = amber(); assert.ok(amber().length === 1 && a.x < 30 && a.y > 0.4 && a.dx < 0, 'on the left, behind'); assert.equal(L.moving.filter((l) => l.b > 0.5 && l.x < 20 && l.y < -3).length, 2);
   T.cars[0].sig = 2; L.update({ player: { x: 0, y: 0 }, now: 1000, dt: 0.016 }, 1, 0, 0.6); assert.equal(amber().length, 2, 'all of them'); T.cars[0].sig = 0; L.update({ player: { x: 0, y: 0 }, now: 1000, dt: 0.016 }, 1, 0, 0.6); assert.equal(amber().length, 0);
 });
+test('bicycles at night: a white dot from ahead, a red one from behind, low over the road', () => {
+  const T = { cars: [], buses: [], cycles: [{ x: 20, y: 1, h: Math.PI, t: 0, lean: 0 }, { x: 25, y: -1, h: 0, t: 1, lean: 0.2 }] }, walk = { props: { herds: {} }, streets: { chunks: new Map(), tiles: new Map(), reach: 330 }, traffic: T }, L = createLights({ walk, low: false }); L.update({ player: { x: 0, y: 0 }, now: 1000, dt: 0.016 }, 1, 0, 0.6);
+  assert.equal(L.moving.length, 2); const [a, b] = L.moving; assert.ok(a.b > 0.9 && a.x < 20 && a.dx < 0 && a.z > 0.5 && a.z < 1.1, 'comes'); assert.ok(b.r > 0.9 && b.g < 0.1 && b.x < 25 && b.dx < 0 && b.z > 0.3 && b.z < 1, 'leaves'); assert.ok(a.k * a.lm < SHINE.head / 8, 'far weaker than a car');
+});
 test('who sits on the red steps sits on one, looks down the square and leaves room for others', () => {
   const S = seats(), a = MODELS[0].at[2]; assert.ok(S.length > 40 && S.length < 160, `${S.length}`); for (const p of S) { assert.ok(p.z > 0.15 && p.z <= 0.15 + STEPS.n * STEPS.rise + 1e-9); assert.ok(Math.cos(p.heading - (a - Math.PI / 2)) > 0.6); for (const q of S) if (q !== p) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 0.45, 'nobody in another\'s lap'); }
 });
