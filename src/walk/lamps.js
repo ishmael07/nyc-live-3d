@@ -19,25 +19,25 @@ export const round = (r2) => (1 + (1.15 * r2) / (1 + 0.3 * r2)) / (1 + (r2 / 14)
 const HEAD = 11; // lights without a direction that reach farther than this hang on a post; the others are small things: kiosks, entrances, tubes under a scaffold
 export const PANE = [0.45, 2.9]; // lower and upper edge of a shop window that says nothing else
 /** Light of a screen wall at a place `f` metres before it and `s` metres past its end. wallAt() in gfx/lamplight.js is the same. */
-export const wallShare = (f, s, R) => { const d = Math.hypot(f, s); if (f < -1.5 || d >= R) return 0; const w = 1 - (d * d) / (R * R); return ((w * w) / (1 + (d * d) / 200)) * (0.62 + 0.38 * Math.min(1, d / 9)) * (0.25 + (0.75 * Math.max(0, f + 1.5)) / (d + 1.5)); };
+export const wallShare = (f, s, R) => { const d = Math.sqrt(f * f + s * s); if (f < -1.5 || d >= R) return 0; const w = 1 - (d * d) / (R * R); return ((w * w) / (1 + (d * d) / 200)) * (0.62 + 0.38 * Math.min(1, d / 9)) * (0.25 + (0.75 * Math.max(0, f + 1.5)) / (d + 1.5)); };
 /** What a shop window gives to level ground f metres before the glass and s metres from its middle, as a share of its own brightness. w: half its width. An upright glowing strip worked out in full (the exact integral is met within 6 %), its ends
  *  as those of a line. 0.85 at one metre, 0.5 at two, 0.17 at four, 0.03 at eight. frontAt() in gfx/lamplight.js is the same. */
-export const front = (f, s, w, z0 = PANE[0], z1 = PANE[1]) => (f > 0 && f < 12 ? ends(f, s, w) * f * (1 / Math.hypot(f, z0) - 1 / Math.hypot(f, z1)) : 0);
+export const front = (f, s, w, z0 = PANE[0], z1 = PANE[1]) => (f > 0 && f < 12 ? ends(f, s, w) * f * (1 / Math.sqrt(f * f + z0 * z0) - 1 / Math.sqrt(f * f + z1 * z1)) : 0);
 /** And to somebody who faces it, at the height of his chest: nearly three times as much. */
-export const facing = (f, s, w) => (f > 0 && f < 12 ? ends(f, s, w) * (1.6 / Math.hypot(f, 1.6) + 0.8 / Math.hypot(f, 0.8)) : 0);
+export const facing = (f, s, w) => (f > 0 && f < 12 ? ends(f, s, w) * (1.6 / Math.sqrt(f * f + 2.56) + 0.8 / Math.sqrt(f * f + 0.64)) : 0);
 const ends = (f, s, w) => { const q = f * f, k = 0.8 * (q + 1), u = w + s, v = w - s; return Math.max(0, 0.7854 * (u / Math.sqrt(u * u + k) + v / Math.sqrt(v * v + k)) * Math.min(1, 2.5 - q / 57.6)); };
 const lum = (l) => l[3] * 0.34 + l[4] * 0.52 + l[5] * 0.14, G = [0, 0, 0], post = (l) => !l[6] && !l[7] && l[2] > HEAD, roadLamp = (l) => post(l) && l[9] > 0 && !!(l[10] || l[11]);
 
 /** What one light gives at (x, y): to level ground, and the flow of its light along the ground, x and y. The three numbers are always the same array. */
 export function fall(l, x, y) {
   const dx = x - l[0], dy = y - l[1], R = l[2], nx = l[6], ny = l[7]; G[0] = G[1] = G[2] = 0;
-  if (l[8]) { const f = dx * nx + dy * ny, t = dy * nx - dx * ny, s = Math.max(0, Math.abs(t) - l[8]) * Math.sign(t), e = wallShare(f, s, R), d = Math.hypot(f, s) + 1e-3, v = (e * Math.min(1.5, 0.35 + d / 11)) / d; G[0] = e; G[1] = -(f * nx - s * ny) * v; G[2] = -(f * ny + s * nx) * v; return G; }
-  if (l[12]) { const f = dx * nx + dy * ny, s = dy * nx - dx * ny, w = l[12], e = front(f, s, w, l[13], l[14]); if (!e) return G; const o = s - Math.max(-w * 0.7, Math.min(w * 0.7, s)), v = facing(f, s, w) / Math.hypot(f, o); G[0] = e; G[1] = -(f * nx - o * ny) * v; G[2] = -(f * ny + o * nx) * v; return G; }
+  if (l[8]) { const f = dx * nx + dy * ny, t = dy * nx - dx * ny, s = Math.max(0, Math.abs(t) - l[8]) * Math.sign(t), e = wallShare(f, s, R); if (!e) return G; const d = Math.sqrt(f * f + s * s) + 1e-3, v = (e * Math.min(1.5, 0.35 + d / 11)) / d; G[0] = e; G[1] = -(f * nx - s * ny) * v; G[2] = -(f * ny + s * nx) * v; return G; }
+  if (l[12]) { const f = dx * nx + dy * ny, s = dy * nx - dx * ny, w = l[12], e = front(f, s, w, l[13], l[14]); if (!e) return G; const o = s - Math.max(-w * 0.7, Math.min(w * 0.7, s)), v = facing(f, s, w) / Math.sqrt(f * f + o * o); G[0] = e; G[1] = -(f * nx - o * ny) * v; G[2] = -(f * ny + o * nx) * v; return G; }
   if (post(l)) {
     const h = l[9], m = 1.96 * R * R, q = dx * dx + dy * dy; if (!h) { const p = POOL * pool(Math.sqrt(q) / R); G[0] = p; G[1] = (-p * dx) / 6; G[2] = (-p * dy) / 6; return G; } if (q >= m) return G;
     const ux = l[10] || 0, uy = l[11] || 0, r2 = q / (h * h), e = ((ux || uy ? cobra((dx * ux + dy * uy) / h, (dx * uy - dy * ux) / h) : round(r2)) / ((1 + r2) * Math.sqrt(1 + r2))) * Math.min(1, 3 * (1 - q / m)); G[0] = e; G[1] = (-e * dx) / h; G[2] = (-e * dy) / h; return G;
   }
-  const d = Math.hypot(dx, dy); if (d >= R) return G; let w = 1 - d / R; w = ((w * w) / (1 + (d * d) / 30)) * 1.6; if (nx || ny) { const c = (dx * nx + dy * ny) / (d + 0.6); if (c < -0.5) return G; const s = Math.min(1, (c + 0.5) / 0.65); w *= s * s * (0.25 + 0.75 * Math.max(0, c)); } // no hard line where the front ends
+  const d = Math.sqrt(dx * dx + dy * dy); if (d >= R) return G; let w = 1 - d / R; w = ((w * w) / (1 + (d * d) / 30)) * 1.6; if (nx || ny) { const c = (dx * nx + dy * ny) / (d + 0.6); if (c < -0.5) return G; const s = Math.min(1, (c + 0.5) / 0.65); w *= s * s * (0.25 + 0.75 * Math.max(0, c)); } // no hard line where the front ends
   G[0] = w; G[1] = (-w * dx) / 2; G[2] = (-w * dy) / 2; return G;
 }
 /** Only what level ground gets. */
@@ -134,13 +134,13 @@ export function createLamps({ low }) {
      *  Then: height of the lamp, and the direction of its road (two numbers), along which the pool is drawn out. Then, for a shop front: half its width, its lower and its upper edge (see frontOf). */
     add(key, lights) { sets.set(key, fit(lights)); dirty = true; count++; }, drop(key) { if (sets.delete(key)) { dirty = true; count++; } },
     update(x, y, on) {
-      const t = performance.now() / 1000; serve(x, y, on, Math.max(0, Math.min(0.2, t - lt)), t); lt = t;
+      const t = performance.now() / 1000, took = Math.min(1000, (t - lt) * 1000); serve(x, y, on, Math.max(0, Math.min(0.2, t - lt)), t); lt = t;
       W.uLampB.value.w = on; if (!job && (dirty || Math.hypot(x - cx, y - cy) > SPAN * 0.14)) { dirty = false; dress(); const q = SPAN / N; job = { x: Math.round(x / q) * q, y: Math.round(y / q) * q, list: [], i: 0, j: 0, sum: [0, 0, 0] }; data.fill(0); for (const L of sets.values()) for (const l of L) if (Math.abs(l[0] - x) < SPAN / 2 + reach(l) && Math.abs(l[1] - y) < SPAN / 2 + reach(l)) job.list.push(l); }
-      if (!job) return; const x0 = job.x - SPAN / 2, y0 = job.y - SPAN / 2, k = SPAN / N, end = performance.now() + 1.6; // a slice per frame
+      if (!job) return; const x0 = job.x - SPAN / 2, y0 = job.y - SPAN / 2, k = SPAN / N, bare = !(Math.hypot(x - cx, y - cy) < SPAN * 0.4), end = performance.now() + (bare ? Math.max(8, Math.min(60, took * 0.3)) : Math.max(1.6, Math.min(60, took * 0.1))); // a slice per frame: a tenth of what the last frame took, so that a slow computer has its light after as many seconds as a fast one. Where the picture does not reach yet the street is dark, and that must not last
       for (; job.i < job.list.length; job.i++) {
-        if ((job.i & 3) === 0 && performance.now() > end) return; const l = job.list[job.i], [lx2, ly2, , r, g, b] = l, Z = reach(l), i0 = Math.max(0, Math.floor((lx2 - Z - x0) / k)), i1 = Math.min(N - 1, Math.ceil((lx2 + Z - x0) / k)), j0 = Math.max(0, Math.floor((ly2 - Z - y0) / k)), j1 = Math.min(N - 1, Math.ceil((ly2 + Z - y0) / k)), m = lum(l), scr = l[8] ? m : 0, tall = l[8] || post(l);
+        if (performance.now() > end) return; const l = job.list[job.i], [lx2, ly2, , r, g, b] = l, Z = reach(l), i0 = Math.max(0, Math.floor((lx2 - Z - x0) / k)), i1 = Math.min(N - 1, Math.ceil((lx2 + Z - x0) / k)), j0 = Math.max(0, Math.floor((ly2 - Z - y0) / k)), j1 = Math.min(N - 1, Math.ceil((ly2 + Z - y0) / k)), m = lum(l), scr = l[8] ? m : 0, tall = l[8] || post(l);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const F = fall(l, x0 + (i + 0.5) * k, y0 + (j + 0.5) * k), w = F[0]; if (w <= 0) continue; const q = (j * N + i) * 4, o = tall ? q : q + 2 * T; data[o] += r * w; data[o + 1] += g * w; data[o + 2] += b * w; if (tall) { data[q + 3] += scr * w; data[q + T] += m * F[1]; data[q + T + 1] += m * F[2]; data[q + T + 2] += m * Math.hypot(F[1], F[2]); } else { data[q + T + 3] += m * F[1]; data[q + 2 * T + 3] += m * F[2]; }
+          const F = fall(l, x0 + (i + 0.5) * k, y0 + (j + 0.5) * k), w = F[0]; if (w <= 0) continue; const q = (j * N + i) * 4, o = tall ? q : q + 2 * T; data[o] += r * w; data[o + 1] += g * w; data[o + 2] += b * w; if (tall) { data[q + 3] += scr * w; data[q + T] += m * F[1]; data[q + T + 1] += m * F[2]; data[q + T + 2] += m * Math.sqrt(F[1] * F[1] + F[2] * F[2]); } else { data[q + T + 3] += m * F[1]; data[q + 2 * T + 3] += m * F[2]; }
         }
       }
       const half16 = THREE.DataUtils.toHalfFloat, S = job.sum, f16 = (v) => (v === 0 ? 0 : half16(Math.max(-900, Math.min(900, v))));
