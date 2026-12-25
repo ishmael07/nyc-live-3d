@@ -41,7 +41,7 @@ export function createWeather({ view, low }) { // the light follows the clouds b
   /** The lamps nearest to the eye that get a cone. view.heads: what gfx/glare.js knows of them. */
   function pick(eye) { const H = view.heads || []; let n = 0; for (const s of spots) s.w = 0; for (const l of H) { if (l.lm !== 1 || l.z < 3) continue; const d = Math.hypot(l.x - eye.x, l.y - eye.y); if (d > 75) continue; let i = n < NL ? n++ : -1; if (i < 0) { let far = d; for (let k = 0; k < NL; k++) if (spots[k].d > far) { far = spots[k].d; i = k; } if (i < 0) continue; } spots[i].set(l.x, l.y, l.z, 1); spots[i].d = d; } }
   return {
-    group, get kind() { return kind; }, get sky() { return sky; }, get fog() { return now[5]; },
+    group, get kind() { return kind; }, get sky() { return sky; }, get choice() { return held || kind; }, get fog() { return now[5]; },
     /** k: one of the KINDS, or the name of one of the SKIES, which then stays. */
     set(k) { held = SKIES[k] ? k : ''; if (held) k = SKIES[k][0] > 0.6 ? 'clouds' : 'clear'; if (!KINDS[k]) return; quick = 25; ask = 0; if (k === 'snow' && kind !== 'snow' && age < 20) now[4] = Math.max(now[4], 0.6); kind = k; },
     update({ dt, eye, env }, inside) {
