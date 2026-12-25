@@ -17,7 +17,7 @@ flat varying uvec4 vA, vB, vC, vD, vS; flat varying ivec4 vI; flat varying vec2 
 flat varying vec4 vW; flat varying uvec4 vE; flat varying vec2 vY; // the windows of this wall: first, spacing, columns + 256 x storeys, unit; its trim (relief.js); its length and top
 `;
 // walls let less sun through where something stands out of them: gSh, next to the shadow maps, which are too coarse for a pier
-const SUN = HEAD.replace(/sunVis\(vWpos,\s*n\)/g, 'sunVis(vWpos,n)*gSh');
+export const SUN = HEAD.replace(/sunVis\(vWpos,\s*n\)/g, 'sunVis(vWpos,n)*gSh');
 // Of a house up to three surfaces share a pixel: metal, panel and pane, or wall and window. lay() and pane() only note them, each with its share nW; the end of the program lights them. lit() and the mirror are very long, and a program holds every call written out in full
 const PLIES = /* glsl */ `
 #ifdef PLY
@@ -68,7 +68,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF
   if(L<=.001){ gone(); return; } house(row,slot,int(aBld.y+.5),0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position); }`;
-const PART_VS = VERT + /* glsl */ `attribute uint iP; uniform highp sampler2D uPiece, uRec; uniform float uFine;
+const PART_VS = VERT + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine;
 // position.x = number of the corner in its piece, iP = piece << 16 | record of the part (lod.js)
 void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2 ra=ivec2((rc&255)*4,rc>>8), va=ivec2((vn&255)*4,vn>>8); vec4 iC=texelFetch(uRec,ra+ivec2(2,0),0), iD=texelFetch(uRec,ra+ivec2(3,0),0), P0=texelFetch(uPiece,va,0); int slot=int(P0.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); if(iD.w>.5) L=min(L,1.); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
 #ifdef DEPTH
@@ -82,7 +82,7 @@ void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2
 #endif
   vec3 q=P0.xyz+P1.xyz*iB.z+P2.xyz*iB.w+P3.xyz*iC.x, T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y;
 #ifndef DEPTH
-  vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
+  vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vO=N.xy*(1.-n.z*n.z)*clamp(.5-q.z,0.,.5); vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
 #endif
   put(p); }`;
 
@@ -319,7 +319,9 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skin
   if(slot==11&&abs(N.z)<.4&&vY.x>0.){ float h=float(vE.z&255u)*.01; friezeOf(s,p.x,(p.y-vY.y+.9*h)/(.3*h),.3*h,float((vE.z>>16u)&255u)*.01); }
   if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8); if(slot==10) trodden(s,p,N.z,seed);
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }` + LIGHT_PLIES;
-const PART_FS = FRAG + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
+/** The narrow sides and undersides of sills, frames and hoods. They lie half inside the last cell of the light grid, which the dark of the house fills: they ask up to half a metre out into the street (vO). And the sunny wall beside them, half of all they see, shines on them; without it they stood on the fronts like lines of ink. */
+export const RETURNS = [['void lit(', 'flat varying vec2 vO;\nvoid lit('], ['vec3 E=volE(vWpos,n);', 'vec3 E=volE(vWpos+vec3(vO,0.),n)+bnc;'], [' sun=nl>0.?uSunE*nl*sunVis(vWpos,n)*gSh:vec3(0.),', ' wn=nl<=0.&&dot(vO,vO)>.01?normalize(vec3(vO,0.)):n, sv=uSunE*max(dot(wn,uSunV),0.), svv=sv.x+sv.z>0.?sv*sunVis(vWpos+(nl>0.?vec3(0.):wn*.12),wn)*gSh:vec3(0.), sun=nl>0.?svv:vec3(0.), bnc=nl>0.?vec3(0.):svv*alb*.9*min(length(vO),.5),']], returns = (f) => RETURNS.reduce((q, [x, y]) => q.replace(x, y), f);
+const PART_FS = returns(FRAG) + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
   if(rmFront(vWpos,slot==3||slot==13||slot==20)) discard; // the shop one walks into: play/rooms
   if(slot==3||slot==13||slot==20||slot==32) gE=volE(vWpos,slot==32&&dot(N,V)<0.?-N:N);

@@ -65,14 +65,19 @@ export function pave(green, road, n = TN, h = H) {
 
 /** The map's yards reach right up to the houses. In front of a shop, a tall house or one that stands close to the kerb everything is sidewalk; most stoops of a row have paving too, some a small garden. Detached houses keep their lawn. Homes in local metres, x0, y0 = corner of the tile. */
 export function paveFronts(F, homes, x0, y0, solid = () => false) {
-  const { green } = F, at = sampler(F.road), end = (TN - 1) * H; let done = 0;
-  const clear = (x, y) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = 0; done++; } } };
+  const { green, road } = F, at = sampler(F.road), end = (TN - 1) * H, g = [0, 0]; let done = 0;
+  const clear = (x, y, line) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = line === undefined ? 0 : Math.min(green[q * TN + p], clamp((road[q * TN + p] - line) / 0.5 + 0.5, 0, 1)); done++; } } };
   for (const h of homes) {
-    const row = h.hide.includes(1) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; if (keep) continue; const reach = h.shop ? 24 : tall ? 13 : row ? 10 : 6.2; let e = 0;
+    const row = h.hide.includes(1) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; const reach = h.shop ? 24 : tall ? 13 : row ? 15 : 6.2, W = []; let e = 0, line = 1e9;
     for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
       if (h.hide[e] === 1) continue; const q = ((k + 1) % n) * 2, ax = r[k * 2] - x0, ay = r[k * 2 + 1] - y0, dx = r[q] - x0 - ax, dy = r[q + 1] - y0 - ay, l = Math.hypot(dx, dy); if (l < 1.2) continue; const ux = dx / l, uy = dy / l, mx = ax + dx / 2, my = ay + dy / 2; if (mx < -30 || my < -30 || mx > end + 30 || my > end + 30) continue;
       const d = at(clamp(mx + uy, 0, end), clamp(my - ux, 0, end)); if (d > reach || at(clamp(mx + uy * 4, 0, end), clamp(my - ux * 4, 0, end)) > d - 1.5) continue; // only walls that look at the street
-      for (let s = -1.4; s <= l + 1.4; s += H * 0.8) for (let o = -0.4; o < d + 2; o += H * 0.8) { const x = ax + ux * s + uy * o, y = ay + uy * s - ux * o; if (o > 0.8 && (solid(x, y) || at(clamp(x, 0, end), clamp(y, 0, end)) < 3)) break; clear(x, y); }
+      W.push([ax, ay, ux, uy, l, d, mx, my]); line = Math.min(line, d - 2.3);
+    }
+    // everything is paved straight towards the kerb, so that a round bay leaves no bulges; the gardens of a row all end in one line, a little more than three metres before the houses
+    for (const [ax, ay, ux, uy, l, d, mx, my] of W) {
+      at(clamp(mx, 0, end), clamp(my, 0, end), g); const gl = Math.hypot(g[0], g[1]), vx = gl > 0.3 ? -g[0] / gl : uy, vy = gl > 0.3 ? -g[1] / gl : -ux;
+      for (let s = -1.4; s <= l + 1.4; s += H * 0.8) for (let o = -0.4; o < d + 2; o += H * 0.8) { const x = ax + ux * s + vx * o, y = ay + uy * s + vy * o; if (o > 0.8 && (solid(x, y) || at(clamp(x, 0, end), clamp(y, 0, end)) < 3)) break; clear(x, y, keep ? line : undefined); }
     }
   }
   return done;

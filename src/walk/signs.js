@@ -5,6 +5,7 @@ import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?ur
 import { shortStreet } from './props.js';
 import { tag } from './tags.js';
 import { createPlates, hang, STICKERS } from './things/plates.js';
+import { createSlaps, onPost, POSTS, REACH } from './things/slaps.js';
 import { aloft, armZ, blade, HEAD, hosted, parse } from './things/poles.js';
 export { parse };
 
@@ -65,6 +66,7 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   const tex = new THREE.DataTexture(null, SZ, SZ); tex.source.dataReady = false; tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.mipmapsAutoUpdate = false; tex.anisotropy = 8; tex.needsUpdate = true;
   const CELL = [Math.floor(PAGE / 12), Math.floor(PAGE / 16)], STRIP = CELL[1] * 2; let slaps = 0; // the stickers have the upper edge of the first page for themselves
   const spots = new Map(), parsed = new Map(), work = new Map(), todo = new Set(), pages = [0, 1, 2, 3].map((i) => ({ x: (i & 1) * PAGE, y: (i >> 1) * PAGE + (i ? 0 : STRIP), high: PAGE - (i ? 0 : STRIP), px: 0, py: 0, row: 0, t: -1, keys: [] })); let page = pages[0], clock = 0, left = 0, full = null, ready = false, stale = true, seen = [1e9, 0]; const read = (t) => { let s = parsed.get(t); if (!s) parsed.set(t, (s = parse(t))); return s; };
+  const slapped = low || !things?.standing ? null : createSlaps({ tex, strip: [0, 0, (CELL[0] * 12) / SZ, STRIP / SZ], group }), told = [1e9, 0, 0];
   const plates = createPlates({ tex, strip: [0, 0, (CELL[0] * 12) / SZ, STRIP / SZ], far: FAR * 1.25, rich: !low, group }), bare = (w) => { if (w.list) stale = true; w.list = null; };
   function turn() { // to the page that has not been looked at for longest
     const p = pages.reduce((a, b) => (b.t < a.t ? b : a)); if (p.t >= clock) return false; for (const k of p.keys) spots.delete(k); p.keys = []; p.px = p.py = p.row = 0; for (const [k, w] of work) if (w.pages?.has(p)) { bare(w); w.pages = null; todo.add(k); } page = p; return true;
@@ -131,8 +133,9 @@ export function createSigns({ streets, quality, renderer, things = null }) {
       if (late.size) for (const [k, c] of late) if (streets.tiles?.get(c.tile)) { raise(c); late.delete(k); break; }
       clock++; let best = null, bd = FAR; for (const [k, w] of work) { const d = Math.hypot(max(0, abs(x - w.cx) - 60), max(0, abs(y - w.cy) - 60)), on = d < FAR * 1.3; if (w.list && w.on !== on) { w.on = on; stale = true; } if (w.pages && on) for (const p of w.pages) p.t = clock; if (d < bd && todo.has(k)) { bd = d; best = k; } } // nearest chunk first, one per frame
       if (full && !full[0] && !full[1]) full = [x, y]; if (best && !(full && Math.hypot(x - full[0], y - full[1]) < 30)) { full = null; const n = (left = low ? 3 : 6); if (build(best)) todo.delete(best); if (left < n) mips(); } // all pages in use near by: again when the player has moved on
+      if (slapped && (Math.hypot(x - told[0], y - told[1]) > 1.5 || ctx.t > told[2])) { told[0] = x; told[1] = y; told[2] = ctx.t + 3; const L = []; for (const [n, c] of things.standing(Object.keys(POSTS), x, y, REACH + 1.5)) onPost(L, n, c); slapped.fill(L); }
       if (stale || Math.hypot(x - seen[0], y - seen[1]) > 3) { stale = false; seen = [x, y]; const all = []; for (const w of work.values()) if (w.list && (w.on ??= true)) all.push(w.list); plates.fill(all, x, y); }
     },
-    dispose() { tex.dispose(); oneT.dispose(); plates.dispose(); },
+    dispose() { tex.dispose(); oneT.dispose(); plates.dispose(); slapped?.dispose(); },
   };
 }

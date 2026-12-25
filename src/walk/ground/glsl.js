@@ -11,7 +11,7 @@ export const VERTEX = { head: 'uniform vec3 uEyeW; attribute float kind; attribu
   tail: 'gl_Position.z+=projectionMatrix[3][2]*.0006*(floor(tag.x/16.)+mod(tag.x,8.)*.1);' };
 
 /** The colour of a lawn before its blades are drawn: green in summer, dull green to straw in the cold months, by clouds of 4 and 9 metres. The blades in grass.js ask the same. ca = surface.js layer 0 at P / 37; thin = how worn, 0..1. */
-export const LAWN = `vec3 lawnTint(vec4 ca, float thin, float winter){ vec3 fresh=mix(mix(vec3(.050,.078,.022),vec3(.080,.110,.034),ca.z),mix(vec3(.042,.054,.027),vec3(.064,.075,.040),ca.z),winter), dry=mix(vec3(.142,.123,.082),vec3(.098,.093,.058),ca.z); return mix(fresh,dry,clamp(winter*(.10+.75*ca.x+.30*(ca.y-.5))+thin*.45,0.,1.)); }`;
+export const LAWN = `vec3 lawnTint(vec4 ca, float thin, float winter){ vec3 fresh=mix(mix(vec3(.050,.078,.022),vec3(.080,.110,.034),ca.z),mix(vec3(.045,.054,.031),vec3(.068,.075,.046),ca.z),winter), dry=mix(vec3(.142,.123,.082),vec3(.098,.093,.058),ca.z); return mix(fresh,dry,clamp(winter*(.10+.75*ca.x+.30*(ca.y-.5))+thin*.45,0.,1.)); }`;
 
 export const HEAD = (low) => /* glsl */ `
 ${low ? '#define LOW' : ''}
