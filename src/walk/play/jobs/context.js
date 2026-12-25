@@ -54,7 +54,7 @@ export function createContext(play, { scene, boat, props = null, screen = null }
     /** Everybody and everything vanishes when the player is put somewhere else; what is still wanted comes back near its place. */
     moved() { if (scene.on) scene.skip(); for (const r of actors.all.values()) r.p = null; },
     update(dt) {
-      if ((slow -= dt) < 0) { slow = 0.4; for (const r of loose) if (dist(r, me) < 170 && J.settle(r)) { loose.delete(r); if (guided?.to === r) J.lead(); } } actors.update(dt); props?.update((p) => (p.rough ? null : p)); props?.hold(me, J.street && !play.vehicle && !me.first && me.mode !== 'down'); if (props?.arms || J.arms) me.arms = 'hold'; else if (me.arms === 'hold') me.arms = '';
+      if ((slow -= dt) < 0) { slow = 0.4; for (const r of loose) if (dist(r, me) < 170 && J.settle(r)) { loose.delete(r); if (guided?.to === r) J.lead(); } } actors.update(dt); props?.update((p) => (p.rough ? null : p)); props?.hold(me, J.street && !play.vehicle && !me.first && me.mode !== 'down'); if ((props?.arms || J.arms) && !play.vehicle) me.act = 'hold'; else if (me.act === 'hold') me.act = null;
       if (scene.on) return; if (chatT > 0) { chatT -= dt; if (chatT > 0) return; } const l = Q.shift(); if (l) { const p = J.bodyOf(l[0]); chatT = reading(l[1]) + 0.25; play.ui.say(J.nameOf(l[0]) || l[0], l[1], (chatT + 0.3) * 1000, p || me); if (p && p.move === 'stand') { p.move = 'talk'; setTimeout(() => { if (p.move === 'talk') p.move = p.rest; }, chatT * 1000); } } else if (chatDone) { const f = chatDone; chatDone = null; f(); }
     },
   };
