@@ -37,7 +37,7 @@ test('a fallen bike comes to rest on the ground', () => { const b = cycle('citib
 test('prices of the bike share', () => { assert.equal(extra(false, 29 * 60), 0); assert.equal(extra(false, 31 * 60), FARE.perMinute); assert.equal(extra(true, 10 * 60), 10 * FARE.perMinute); });
 
 // ---------------------------------------------------------------- the body
-const bones = () => new Float32Array(N * 12 + 8), at = (o, b, p) => Pose.spot(o, b, p), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const bones = () => new Float32Array(R.ROW), at = (o, b, p) => Pose.spot(o, b, p), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 test('the rider holds the bars and keeps the feet on the pedals all the way round', () => {
   for (const up of [0, 1]) for (const steer of [0, 0.4]) for (let i = 0; i < 12; i++) { const s = Pose.clear(Pose.shape()), ph = i / 12; Pose.ride(s, { ph, up, steer }); const o = Pose.write(s, bones()); for (const v of o) assert.ok(Number.isFinite(v)); for (const side of [1, -1]) { const w = ph * Math.PI * 2 + (side > 0 ? 0 : Math.PI), foot = side > 0 ? B.footL : B.footR, px = BIKE.crank[0] + Math.sin(w) * BIKE.crank[2], pz = BIKE.crank[1] + Math.cos(w) * BIKE.crank[2], a = at(o, foot); assert.ok(Math.hypot(a[0] - px, a[2] - pz) < 0.24, `foot ${side} at ${i}/12, up ${up}: ${far(a, [px, a[1], pz]).toFixed(2)}`); } }
 });

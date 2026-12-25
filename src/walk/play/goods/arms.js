@@ -3,9 +3,13 @@
 import * as R from '../../people/rig.js';
 import { OVER, ARMS } from '../../people/moves.js';
 
-const { B, N, D, grab, SH, ARM, UP, FORE, JOINT } = R, { sin, cos, max, min, PI } = Math, sA = sin(ARM), cA = cos(ARM), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const PALM = (s, away = 0.078, inn = 0.02) => { const l = UP + FORE + away; return [SH[0], s * (SH[1] + sA * l - cA * inn), SH[2] - cA * l - sA * inn]; }, MOUTH = [0.093, 0, 1.578], CHEST = JOINT[B.chest];
-const TIPS = [PALM(-1), PALM(1)], WRIST = [PALM(-1, 0, 0), PALM(1, 0, 0)], INN = [PALM(-1, 0.078, 0.12), PALM(1, 0.078, 0.12)];
+const { B, N, D, grab, ARM } = R, { sin, cos, max, min, PI } = Math, sA = sin(ARM), cA = cos(ARM), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// places of the rest pose of each body: where the palms, the wrists, the mouth and the chest are
+const MOUTH = [0.141, 0, 1.598], FIT = {};
+/** Of the body whose turn it is (R.use): the engine has just worked it out. */
+function fit() { const G = R.use(); if (FIT[G.k]) return FIT[G.k]; const S = G.JOINT[B.armL], palm = (s, away = 0.078, inn = 0.02) => { const l = G.UP + G.FORE + away; return [S[0], s * (S[1] + sA * l - cA * inn), S[2] - cA * l - sA * inn]; }; return (FIT[G.k] = { tips: [palm(-1), palm(1)], wrist: [palm(-1, 0, 0), palm(1, 0, 0)], inn: [palm(-1, 0.078, 0.12), palm(1, 0.078, 0.12)], mouth: G.k === 'f' ? [0.1, 0, 1.602] : MOUTH, chest: G.JOINT[B.chest] }); }
+/** What the fingers do round each kind of thing (SHAPES in rig.js). */
+const ROUND = { cup: 'cup', up: 'cup', fwd: 'cup', small: 'pinch', shaft: 'bar', read: 'phone', hang: 'bar', board: 'bar', tray: 'pinch' };
 /** What the hands do now. kind: how the right hand holds (see WAY), e: 0 at rest .. 1 at the mouth, edge: where the thing ends that is bitten or drunk from, full: 1 .. 0, left: '' | 'umbrella' | 'tray' | 'both', first: seen through your own eyes. kr, kl: how far each arm has taken this up, 0 hangs down .. 1. reach: the arm goes out to a counter, a gate, somebody's hand; low: down to the ground, 0 .. 1. near: how far the side that faces you is from the middle of the thing, nod: how much it leans toward your nose. */
 export const H = { on: false, kind: '', e: 0, edge: 0.1, r: 0.02, full: 1, left: '', first: false, tip: 0.13, shiver: 0, wave: 0, dig: 0, side: 0, wide: 0, straw: false, hangs: false, r2: 0.02, kr: 1, kl: 1, lift: 0, reach: 0, low: 0, near: 0, nod: 0 };
 /** Where the origin of the thing is while it is carried, how it lies (turn about z, up, roll) and how far the fist is closed. fp: the same through your own eyes. */
@@ -45,7 +49,7 @@ function goal(o, gait, ph, t) {
 }
 function right(P, t, gait, ph) {
   const w = WAY[H.kind] || WAY.small, f = ease(H.e), a = w.arm, K = ease(H.kr), mix = (b, x, y) => { for (let i = 0; i < 3; i++) P[b * 3 + i] += ((x[i] + (y[i] - x[i]) * f) * D - P[b * 3 + i]) * K; }, drink = (H.kind === 'cup' || H.kind === 'up') && !H.nod;
-  mix(B.armR, a[0], [6, -40, 12]); mix(B.foreR, a[1], [0, -126, 30]); mix(B.handR, a[2], drink ? [0, 14 + 30 * (1 - H.full), -6] : [-8, 6, 34]); P[N * 3 + 4] += (w.fist - P[N * 3 + 4]) * K; goal(O, gait, ph, t); grab(P, -1, O[0] - last[0][0], O[1] - last[0][1], O[2] - last[0][2], K);
+  mix(B.armR, a[0], [6, -40, 12]); mix(B.foreR, a[1], [0, -126, 30]); mix(B.handR, a[2], drink ? [0, 14 + 30 * (1 - H.full), -6] : [-8, 6, 34]); P[N * 3 + 4] += (w.fist - P[N * 3 + 4]) * K; if (ROUND[H.kind]) R.shape(P, -1, ROUND[H.kind], K); goal(O, gait, ph, t); grab(P, -1, O[0] - last[0][0], O[1] - last[0][1], O[2] - last[0][2], K);
   if (drink) { P[B.head * 3 + 1] -= f * K * (H.straw ? -5 : 5 + 17 * (1 - H.full)) * D; P[B.neck * 3 + 1] -= f * K * (H.straw ? -4 : 3 + 7 * (1 - H.full)) * D; } else if (H.kind !== 'board' && H.kind !== 'hip') { P[B.head * 3 + 1] += f * 7 * D; P[B.neck * 3 + 1] += f * 5 * D; } if (H.kind === 'read') { P[B.head * 3 + 1] += 11 * D * K; P[B.neck * 3 + 1] += 9 * D * K; }
 }
 function left(P, t, gait, ph) {
@@ -65,10 +69,11 @@ OVER.board = (P, t) => { const b = 0.5 + 0.5 * sin(t * 1.9), set = (n, x, y, z) 
 const pt = (d, at, b, p, o) => { const k = at + b * 12; for (let i = 0; i < 3; i++) o[i] = d[k + i * 4] * p[0] + d[k + i * 4 + 1] * p[1] + d[k + i * 4 + 2] * p[2] + d[k + i * 4 + 3]; return o; }, a3 = [0, 0, 0], b3 = [0, 0, 0], c3 = [0, 0, 0];
 /** After the bones are done: where the things are, and what the next step has to know. d: bone rows, at: first number. */
 export function read(d, at = 0) {
+  d = R.loose(d, at); at = 0; const { tips: TIPS, wrist: WRIST, inn: INN, mouth: LIPS, chest: CHEST } = fit();
   for (let s = 0; s < 2; s++) { const b = s ? B.handL : B.handR, o = OUT[s]; pt(d, at, b, TIPS[s], a3); pt(d, at, b, WRIST[s], b3); pt(d, at, b, INN[s], c3); const l = Math.hypot(c3[0] - a3[0], c3[1] - a3[1], c3[2] - a3[2]) || 1, r = s ? H.r2 || 0.02 : H.r; for (let i = 0; i < 3; i++) { o.o[i] = a3[i] + ((c3[i] - a3[i]) / l) * r; last[s][i] = o.o[i] - b3[i]; } }
-  pt(d, at, B.head, MOUTH, q); for (let i = 0; i < 3; i++) mouth[i] = q[i]; pt(d, at, B.chest, CHEST, q); for (let i = 0; i < 3; i++) chest[i] = q[i] - CHEST[i]; turn(H.kind, H.e, H.full, OUT[0].m); if (H.kind === 'read' || H.kind === 'small') { const n = OUT[0].m; for (let i = 0; i < 3; i++) OUT[0].o[i] += n[3 + i] * (H.side || 0); } const m = OUT[1].m; // a page is held at its right edge
+  pt(d, at, B.head, LIPS, q); for (let i = 0; i < 3; i++) mouth[i] = q[i]; pt(d, at, B.chest, CHEST, q); for (let i = 0; i < 3; i++) chest[i] = q[i] - CHEST[i]; turn(H.kind, H.e, H.full, OUT[0].m); if (H.kind === 'read' || H.kind === 'small') { const n = OUT[0].m; for (let i = 0; i < 3; i++) OUT[0].o[i] += n[3 + i] * (H.side || 0); } const m = OUT[1].m; // a page is held at its right edge
   m.fill(0); m[0] = m[4] = m[8] = 1; return OUT;
 }
-/** A place on the head in the frame of the body, for what is worn there: twelve numbers, three rows. */
-export const headOf = (d, at = 0) => d.subarray(at + B.head * 12, at + B.head * 12 + 12);
+/** A place on the head in the frame of the body, for what is worn there: twelve numbers, three rows, for points of the rest pose. */
+export const headOf = (d, at = 0) => R.loose(d, at).subarray(B.head * 12, B.head * 12 + 12); // good until the next call
 export { mouth, MOUTH };
