@@ -26,6 +26,8 @@ def mine(r):
     if r['o'] or MINE.match(r['n']): return False
     if r['c'] in HW: return True
     return deep(r) and r['c'] != 'service' or bool(re.search(r'Park Avenue Tunnel|1st Avenue Tunnel|Battery Park Underpass|Dyer', r['n'])) and r['s'] == 't'
+for r in roads:
+    if r['s'] == 't' and r['c'] == 'motorway' and not r['n'] and -4800 < min(r['p'][::2]) and max(r['p'][::2]) < -2300 and -1850 < min(r['p'][1::2]) and max(r['p'][1::2]) < -1100: r['n'] = 'Holland Tunnel'  # the tube to New York has no name on the map
 net = [r for r in roads if mine(r)]
 # ends of pieces that were cut at the edge of a tile find each other
 ends = np.array([q for r in net for q in ((r['p'][0], r['p'][1]), (r['p'][-2], r['p'][-1]))]); K = cKDTree(ends); same = {}

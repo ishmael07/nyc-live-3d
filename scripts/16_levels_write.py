@@ -12,6 +12,53 @@ for e in edges:
 two = np.array([i for i in arms if len(arms[i]) == 2 and not fixed[i]]); nb = np.array([sorted(arms[i]) for i in two])
 for _ in range(3):
     for V in (X, Y): V[two] = V[two] * .5 + V[nb].sum(1) * .25
+# ramps that lead onto one of the four bridges of src/city/spans.js meet its deck at the height it has there
+from scipy.spatial import cKDTree
+B4 = re.compile(r'^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro) Bridge'); P4 = np.array([q for r in json.load(open('.cache/levels/roads.json')) if B4.match(r['n']) and r['c'] != 'service' for q in zip(r['p'][::2], r['p'][1::2])]); D4 = [np.array(d['p']).reshape(-1, 3) for d in json.load(open('.cache/levels/decks.json'))]
+used = np.array(sorted({i for e in edges for i in (e['id'][0], e['id'][-1])})); far = cKDTree(P4).query(np.column_stack([X[used], Y[used]]))[0]; pins = 0
+for i in used[far < 1.2]:
+    b = (9., 0.)
+    for D in D4:
+        l = LineString(D[:, :2]); p = shapely.Point(X[i], Y[i]); d = l.distance(p)
+        if d < b[0]: b = (d, float(np.interp(l.project(p), np.r_[0, np.cumsum(np.hypot(*np.diff(D[:, :2], axis=0).T))], D[:, 2])))
+    if b[0] < 9 and b[1] > .3: z[i] = b[1]; fixed[i] = True; pins += 1
+print('ramps joined to bridges', pins)
+# nowhere steeper than 8 %: the solver may leave a short piece that is, where a ramp is squeezed between two crossings
+A1 = np.concatenate([e['id'][:-1] for e in edges]).astype(int); B1 = np.concatenate([e['id'][1:] for e in edges]).astype(int); LEN = np.maximum(np.hypot(X[A1] - X[B1], Y[A1] - Y[B1]), .3); free = np.ones(N); free[fixed] = 0; z0 = z.copy()
+# where two roadways part or join, they are one floor until there is room between them: height tied for as long as their widths overlap
+from scipy.sparse import csr_matrix; from scipy.sparse.csgraph import dijkstra
+HALF = np.concatenate([np.full(len(e['id']) - 1, e['wide'] / 2) for e in edges] * 1); SA = np.concatenate([e['id'][:-1] for e in edges]).astype(int); SB = np.concatenate([e['id'][1:] for e in edges]).astype(int); OWN = np.concatenate([np.full(len(e['id']) - 1, k) for k, e in enumerate(edges)])
+SEG = shapely.linestrings(np.stack([np.column_stack([X[SA], Y[SA]]), np.column_stack([X[SB], Y[SB]])], 1)); STS = shapely.STRtree(SEG); PT = shapely.points(np.column_stack([X[SA], Y[SA]])); qa, qb = STS.query(PT, predicate='dwithin', distance=np.full(len(PT), HALF.max() * 2))
+ok = (OWN[qa] != OWN[qb]) & (SA[qa] != SA[qb]) & (SA[qa] != SB[qb]); qa, qb = qa[ok], qb[ok]; ux, uy = (X[SB] - X[SA]) / LEN, (Y[SB] - Y[SA]) / LEN; gap = shapely.distance(PT[qa], SEG[qb]); ok = (gap < HALF[qa] + HALF[qb] - .6) & (np.abs(ux[qa] * ux[qb] + uy[qa] * uy[qb]) > .8) & (np.abs(z[SA[qa]] - (z[SA[qb]] + z[SB[qb]]) / 2) < 4.4); qa, qb = qa[ok], qb[ok]
+W = csr_matrix((np.r_[LEN, LEN], (np.r_[A1, B1], np.r_[B1, A1])), (N, N)); C1 = []
+for n in np.unique(SA[qa]):
+    m = np.flatnonzero(SA[qa] == n); far = dijkstra(W, indices=n, limit=260)
+    for k in m:
+        if min(far[SA[qb[k]]], far[SB[qb[k]]]) < 260: t = float(np.clip((X[n] - X[SA[qb[k]]]) * ux[qb[k]] + (Y[n] - Y[SA[qb[k]]]) * uy[qb[k]], 0, LEN[qb[k]]) / LEN[qb[k]]); C1.append((n, SA[qb[k]], SB[qb[k]], t))
+C1 = np.array(C1); gi, gp, gq = C1[:, :3].astype(int).T; gt = C1[:, 3]; gw = free[gi] + (1 - gt) ** 2 * free[gp] + gt ** 2 * free[gq]; print('one floor where roads part', len(C1))
+# the same beside a bridge: its deck stays, the ramp gives way
+C2 = {}
+for d in json.load(open('.cache/levels/decks.json')):
+    D = np.array(d['p']).reshape(-1, 3); l = LineString(D[:, :2]); S0 = np.r_[0, np.cumsum(np.hypot(*np.diff(D[:, :2], axis=0).T))]
+    for k in STS.query(l, predicate='dwithin', distance=12):
+        n = SA[k]; p = shapely.Point(X[n], Y[n]); g = l.distance(p); u = l.project(p); h = float(np.interp(u, S0, D[:, 2])); a, b = l.interpolate(max(0, u - 3)), l.interpolate(u + 3); m = math.hypot(b.x - a.x, b.y - a.y) or 1
+        if 1 < u < l.length - 1 and g < HALF[k] + d['w'] / 2 - .4 and abs((b.x - a.x) * ux[k] + (b.y - a.y) * uy[k]) / m > .8 and abs(z[n] - h) < 3.4 and not fixed[n] and (n not in C2 or C2[n][0] > g): C2[n] = (g, h)
+bi = np.array(sorted(C2), int); bh = np.array([C2[n][1] for n in bi]); print('beside a bridge', len(bi))
+# what crosses keeps its room: 5 m from road to road, over and under the streets of the map too
+P3 = np.array([q for q in pairs if (1 - q[2]) * z[int(q[0])] + q[2] * z[int(q[1])] - (1 - q[5]) * z[int(q[3])] - q[5] * z[int(q[4])] > 4.2]); pi = P3[:, [0, 1, 3, 4]].astype(int).T; pt = P3[:, [2, 5]].T; pc = [1 - pt[0], pt[0], pt[1] - 1, -pt[1]]; pw = np.maximum(sum(c ** 2 * free[i] for c, i in zip(pc, pi)), .3)
+ST0 = [LineString(np.reshape(r['p'], (-1, 2))) for r in json.load(open('.cache/levels/roads.json')) if not r['s'] and not r['l'] and not r['link'] and r['c'] in ('primary', 'secondary', 'tertiary', 'residential', 'unclassified') and len(r['p']) > 3]
+ka, kb = shapely.STRtree(ST0).query(SEG, predicate='crosses'); cr = shapely.centroid(shapely.intersection(SEG[ka], np.array(ST0)[kb])); ct = np.clip(shapely.distance(cr, shapely.points(np.column_stack([X[SA[ka]], Y[SA[ka]]]))) / LEN[ka], 0, 1); cz = (1 - ct) * z[SA[ka]] + ct * z[SB[ka]]; on = np.abs(cz) > 4.3; ci = SA[ka][on], SB[ka][on]; ct = ct[on]; cs = np.sign(cz[on]); cw = np.maximum((1 - ct) ** 2 * free[ci[0]] + ct ** 2 * free[ci[1]], .3); print('crossings', len(P3), 'over or under streets', len(ct))
+def rows(cols, n): r = np.arange(n); return csr_matrix((np.concatenate([np.broadcast_to(c, n) for c, _ in cols]), (np.tile(r, len(cols)), np.concatenate([i for _, i in cols]))), (n, N))
+from scipy.sparse import vstack, diags
+M = vstack([rows([(1., B1), (-1., A1)], len(A1)), rows([(1., gi), (gt - 1, gp), (-gt, gq)], len(gi)), rows(list(zip(pc, pi)), len(P3)), rows([(cs * (1 - ct), ci[0]), (cs * ct, ci[1])], len(ct))]).tocsr(); n1, n2 = len(A1), len(A1) + len(gi)
+lo = np.r_[-.08 * LEN, np.full(len(gi), -.08), np.full(len(P3) + len(ct), 5.2)]; hi = np.r_[.08 * LEN, np.full(len(gi), .08), np.full(len(P3) + len(ct), 1e9)]
+Mf = M @ diags(free); wm = np.maximum(np.asarray(Mf.multiply(Mf).sum(1)).ravel(), .3); T = diags(1 / wm) @ Mf; T = T.T.tocsr(); H = (abs(M).T > 1e-9).astype(float).tocsr()
+for it in range(20000):
+    z[bi] = np.clip(z[bi], bh - .15, bh + .15); d = M @ z; v = np.clip(d, lo, hi) - d; z += 1.4 * (T @ v) / np.maximum(H @ (v != 0), 1)
+    if np.abs(v[:n1]).max() < .015 and np.abs(v[n1:n2]).max() < .1: break
+gore = np.abs(v[n1:n2]).max(); over = v[:n1]
+low = 5.2 - sum(c * z[i] for c, i in zip(pc, pi)); print('crossings below 4.6 m', int((low > .6).sum()), 'streets', int((cs * ((1 - ct) * z[ci[0]] + ct * z[ci[1]]) < 4.6).sum()))
+print('slopes', it, 'floors apart', round(float(gore), 2), int((np.abs(z[gi] - (1 - gt) * z[gp] - gt * z[gq]) > .4).sum()), 'left', round(float(np.abs(over).max()), 2), 'moved', int((np.abs(z - z0) > .3).sum()), 'by at most', round(float(np.abs(z - z0).max()), 1))
 GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST = range(7)
 LONG = r'Queens.Midtown Tunnel|Lincoln Tunnel$|Holland Tunnel|Brooklyn.Battery|Hugh L'
 tag = lambda e: 1 if re.search('Queens.Midtown Tunnel', e['n']) else 2 if re.search('Lincoln Tunnel$', e['n']) else 3 if re.search('Holland Tunnel', e['n']) else 4 if re.search('Brooklyn.Battery|Hugh L', e['n']) else 5 if 'Park Avenue Tunnel' in e['n'] or e['n'] == 'Park Avenue' and e['s'] == 't' else 6 if '1st Avenue Tunnel' in e['n'] else 7 if 'Battery Park Underpass' in e['n'] else 8 if 'Trans-Manhattan' in e['n'] else 0
@@ -37,22 +84,33 @@ def side(o, j, n=9):  # how far the line j lies beside o (left positive), and wh
 twins = 0
 for i, o in enumerate(L):
     if o.ghost or o.e['link'] or o.s[-1] < 12: continue
-    for j in T.query(G[i].buffer(5.2)):
+    big = 7.5 if o.tag in (1, 2, 3, 4) and o.e['s'] == 't' else 5.2
+    for j in T.query(G[i].buffer(big)):
         q = L[j]
         if j == i or q.ghost or q.e['link'] or q.e['c'] != o.e['c'] or {*o.nodes} & {*q.nodes} and o.s[-1] < 60: continue
         r = side(o, j)
         if len(r) < 5: continue
         d = np.array([a for a, b, c in r]); same = np.mean([b for a, b, c in r]); dz = np.mean([abs(c) for a, b, c in r]); m = np.median(np.abs(d))
-        if same < .9 or not 1.8 < m < 5.2 or dz > 1.5: continue
+        if same < .9 or not 1.8 < m < big or dz > 1.5: continue
         if o.e['s'] == 't' and q.e['s'] == 't':
             # the shorter one goes on as a line for wheels only; the longer one takes both lanes
             a, b, sg = (o, q, 1) if o.s[-1] >= q.s[-1] else (q, o, -1)
             if a.ghost or getattr(a, 'both', 0): b.ghost = True; continue
-            mid = np.median(d) / 2 if a is o else np.median([t[0] for t in side(q, i)] or [0]) / 2; hx, hy = np.gradient(a.x), np.gradient(a.y); l = np.hypot(hx, hy) + 1e-9; ramp = np.clip(np.minimum(a.s, a.s[-1] - a.s) / 30, 0, 1) if False else 1
-            a.x = a.x - hy / l * mid * ramp; a.y = a.y + hx / l * mid * ramp; a.both = 1; a.lanes = 2; a.w = WIDE.get(a.tag, 7); b.ghost = True; twins += 1
+            mid = np.median(d) / 2 if a is o else np.median([t[0] for t in side(q, i)] or [0]) / 2; hx, hy = np.gradient(a.x), np.gradient(a.y); l = np.hypot(hx, hy) + 1e-9
+            a.x = a.x - hy / l * mid; a.y = a.y + hx / l * mid; a.both = 1; a.lanes = 2; a.w = WIDE.get(a.tag, 7); b.ghost = True; twins += 1
         else: o.w = min(o.w, m); o.lanes = max(1, min(o.lanes, round(m / 3.3)))
 for o in L:
     if o.e['s'] == 't' and o.tag in WIDE and not o.ghost: o.lanes = 2; o.w = WIDE[o.tag]
+# after that the pieces of a tube do not quite meet: their ends move together, over the last 60 m
+Q = [(o, k) for o in L if o.e['s'] == 't' and o.tag in WIDE and not o.ghost for k in (0, -1)]; done = set()
+def ahead(o, k): n = min(4, len(o.x) - 1); d = np.array([o.x[n] - o.x[0], o.y[n] - o.y[0]] if k == 0 else [o.x[-1] - o.x[-1 - n], o.y[-1] - o.y[-1 - n]]); return d / (np.hypot(*d) + 1e-9)
+P2 = sorted((math.hypot(a.x[i] - b.x[k], a.y[i] - b.y[k]), m, n) for m, (a, i) in enumerate(Q) for n, (b, k) in enumerate(Q) if m < n and i != k and a is not b and a.tag == b.tag and abs(a.z[i] - b.z[k]) < 1.2 and math.hypot(a.x[i] - b.x[k], a.y[i] - b.y[k]) < 14 and float(ahead(a, i) @ ahead(b, k)) > .85)
+for d, m, n in P2:
+    if m in done or n in done: continue
+    done |= {m, n}; (a, i), (b, k) = Q[m], Q[n]; c = ((a.x[i] + b.x[k]) / 2, (a.y[i] + b.y[k]) / 2, (a.z[i] + b.z[k]) / 2)
+    for o, e in ((a, i), (b, k)):
+        t = np.clip(1 - (o.s if e == 0 else o.s[-1] - o.s) / min(60, o.s[-1]), 0, 1); t = t * t * (3 - 2 * t); dx, dy, dz = c[0] - o.x[e], c[1] - o.y[e], c[2] - o.z[e]; o.x = o.x + dx * t; o.y = o.y + dy * t; o.z = o.z + dz * t; o.s = np.r_[0, np.cumsum(np.hypot(np.diff(o.x), np.diff(o.y)))]
+print('ends of tubes joined', len(done) // 2)
 print('tubes of two lines', twins, 'ghosts', sum(o.ghost for o in L)); G = [geo(o) for o in L]
 # pieces: a new corner wherever something changes
 def between(o, s): return np.interp(s, o.s, o.x), np.interp(s, o.s, o.y), np.interp(s, o.s, o.z)
