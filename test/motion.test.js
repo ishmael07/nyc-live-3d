@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as C from '../src/walk/people/capture.js';
 import { createMotion, paceWalk, paceRun } from '../src/walk/people/motion.js';
+import { createFace, say, track } from '../src/walk/people/face.js';
 import { N, B, ROW, BODY, turns, use, spot, emit, fk, gait, still, solve, pose, duty, grab, shape, joint, UP } from '../src/walk/people/rig.js';
 import { BUILD } from '../src/walk/people/bones.js';
 
@@ -95,4 +96,15 @@ test('things are where the hands are: cups and umbrellas upright, bags hang, a p
     if (k === 'umbrella' || k === 'shelter') assert.ok(H.tz > 0.8 && H.x > 0.05, `${k} ${b} ${v}: the shaft stands up (${H.tz.toFixed(2)})`); if (k === 'cup') assert.ok(H.tz > 0.85, `${k} ${b}: nothing is spilled (${H.tz.toFixed(2)})`); if (k === 'shop' || k === 'shopstand') assert.ok(H.fz < -0.75 && H.z < 0.95, `${k} ${b}: the arm hangs`);
     if (k === 'call' || k === 'callstand') { const [x, y, z] = [H.x, H.y, H.z]; t.hand(p, 0, H); const d = Math.hypot(H.x - x, H.y - y, H.z - z); assert.ok(d < 0.085, `${k} ${b}: the hand is ${(d * 100).toFixed(0)} cm from the phone`); } } });
   for (const k in HAS_PHONE) assert.ok(ARMS[k] && t.T[k], k);
+});
+
+test('words become shapes of the mouth: lips close for p, b and m, about fourteen letters a second, never longer than there is time', () => {
+  const T = track('Maybe the best pizza in Brooklyn, my friend. PUSH!'), of = (t) => [...track(t).id]; assert.ok(T.T > 2 && T.T < 5.5, `${T.T.toFixed(1)} s`); assert.ok(T.n / T.T > 6 && T.n / T.T < 16, `${(T.n / T.T).toFixed(1)} shapes a second`); assert.equal(T.loud, 1);
+  assert.equal(of('mom')[0], 1); assert.equal(of('mom').at(-1), 1); assert.deepEqual(of('time'), [4, 10, 12, 1]); assert.deepEqual(of('fish'), [2, 12, 6]); assert.deepEqual(of('you'), [12, 14]); assert.ok(of('42').length > 4); assert.ok(of('\u4f60\u597d').length >= 4); assert.equal(track('').n, 0); assert.ok(track('One very long sentence that has to be over soon, whatever it says.', 3.2).T < 3.4); for (let i = 1; i < T.n; i++) assert.ok(T.at[i] > T.at[i - 1]);
+});
+test('a face talks, blinks and looks: shapes flow into each other, the mouth is shut before and after, eyes stay on somebody while the head moves', () => {
+  let r = 0.3; const dice = () => (r = (r * 9301.37 + 0.49297) % 1), f = createFace({ dice, seed: 0.4 }), o = new Float32Array(16), c = { yaw: 0, tilt: 0, to: 0, up: 0, moving: false, effort: 0, breath: 0, clip: '', u: 0, phone: false, glad: 0 }, s = { style: '', look: 0.2, words: null }, sum = () => o[5] + o[7] + o[9], dt = 1 / 60; let last = null, step = 0, wide = 0, shut = 0, off = 0, spoke = 0;
+  const weight = (k) => [4, 6, 8, 10, 12, 14].reduce((w, i) => w + (o[i] === k ? o[i + 1] : 0), 0), go = (T) => { for (let t = 0; t < T; t += dt) { c.yaw = 0.25 * Math.sin(t * 3); c.tilt = 0.12 * Math.sin(t * 2.2); c.to = 0.2; f.update(dt, s, c, o, 0); assert.ok(o.every(Number.isFinite)); const now = Array.from({ length: 28 }, (_, k) => weight(k)); if (last) now.forEach((w, k) => (step = Math.max(step, Math.abs(w - last[k])))); last = now; wide = Math.max(wide, sum()); shut = Math.max(shut, o[0]); spoke += f.speaking ? dt : 0; if (!f.speaking) off = Math.max(off, Math.abs(c.yaw + o[1] - 0.2)); } };
+  go(3); assert.ok(wide < 0.02, 'opens his mouth for nothing'); assert.ok(off < 0.16, `looks ${off.toFixed(2)} rad past the one he looks at`); say(s, 'Hey, I know this place, my mother works here. Beautiful!'); go(5); assert.ok(wide > 0.5 && wide < 1.5, `mouth ${wide.toFixed(2)}`); assert.ok(spoke > 2 && spoke < 4.6, `${spoke.toFixed(1)} s`); assert.ok(step < 0.34, `a shape jumps by ${step.toFixed(2)}`); wide = 0; go(2); assert.ok(wide < 0.05, 'does not stop talking'); go(20); assert.ok(shut > 0.9, 'never blinks');
+  s.look = 0; s.words = null; s.style = 'talk'; spoke = 0; go(20); assert.ok(spoke > 10 && spoke < 19.5, `the crowd babbles ${spoke.toFixed(1)} of 20 s`); s.style = 'listen'; go(1); spoke = 0; go(5); assert.equal(spoke, 0); s.style = ''; s.mood = 'annoyed'; go(3); assert.ok(o[3] < -0.2 && weight(21) > 0.4, 'does not look annoyed'); s.mood = 'surprised'; go(1); assert.ok(weight(22) > 0.4 && weight(20) > 0.4); s.mood = ''; s.style = 'selfie'; go(3); assert.ok(o[3] > 0.5);
 });

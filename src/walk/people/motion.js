@@ -4,6 +4,7 @@
 import * as R from './rig.js';
 import * as C from './capture.js';
 import { ARMS as STYLE, OVER, lay } from './moves.js';
+import { createFace } from './face.js';
 
 const { B, N, D, FEET, GRAB } = R, TAU = Math.PI * 2, { sin, cos, abs, hypot, min, max } = Math;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Math.exp(-r * dt), wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -24,7 +25,7 @@ const PX = R.pose();
 /**
  * build: 'm' or 'f', whose joints (see rig.js). walk: his way of walking (WALKS in capture.js; left out: chosen by age and seed). h, wide: size of the body (1 = 1.78 m). seed: makes two people differ. age: 0 young .. 1 old. load: 0 .. 1 something heavy on the back.
  * update(dt, s, out, at): s = { x, y, z, heading, speed, vz, mode: 'jump' while in the air, seat, look, pitch, first, busy, style: see ARMS in rig.js, ground(x, y, z), slide: [forward, left] push of a moving floor,
- *   near: 1 everybody walks his own way .. 0 like the table for the people far away, hurry: 0 .. 1 }
+ *   near: 1 everybody walks his own way .. 0 like the table for the people far away, words: what he says just now (say() in face.js), mood: how he looks (MOODS there; left out: what goes with his style) }
  */
 export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, load = 0, build = 'm', walk = '' } = {}) {
   if (typeof document !== 'undefined') C.load(); // the first person who moves by himself has the recordings fetched
@@ -34,8 +35,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   const arm = {}, own = (k) => { const x = sin(seed * 91.17 + k * 47.3) * 9631.7; return (x - Math.floor(x)) * 2 - 1; };
   // nobody walks like the next one: how fast the steps follow each other, how far the arms go, how much the elbows give, how shoulders and head are carried
   const WAY = { arm: own(1) * 2.5 + 1, swing: 1 + own(2) * 0.26 - 0.25 * age, bias: own(3) * 0.15, slouch: own(4) * 0.045 + 0.05 * age, open: own(6) * 0.08, step: 1 + own(7) * 0.055 - 0.12 * age, bob: 1 + own(8) * 0.28 - 0.3 * age, wide: 1 + own(9) * 0.28 + 0.35 * age, push: 1 + own(10) * 0.1 - 0.3 * age, stoop: max(0, own(11)) * 3 + 13 * age * age + 5 * load, tilt: own(12) * 0.025, chin: own(13) * 0.05, sway: sway * (1 + own(14) * 0.25), limp: own(15) * 0.018 + (age > 0.75 ? 0.03 * Math.sign(own(16)) : 0), low: 0.012 * age + 0.006 * load };
-  // the eyes: where they rest, when they jump next, lids that fall when they jump far
-  const eye = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5, shut: 0, smile: 0 }; let turnK = 0, rand = abs(sin(seed * 12.9898 + 1) * 43758.5453) % 1; const dice = () => (rand = (rand * 9301.37 + 0.49297) % 1);
+  let turnK = 0, rand = abs(sin(seed * 12.9898 + 1) * 43758.5453) % 1; const dice = () => (rand = (rand * 9301.37 + 0.49297) % 1), face = createFace({ dice, bias: WAY.bias / 0.15, seed }), eye = { yaw: 0, tilt: 0, to: 0, up: 0, moving: false, effort: 0, breath: 0, clip: '', u: 0, phone: false, glad: 0 }; // eyes, lids, brows and mouth (face.js), and what they have to know
   // recorded: his walk and run, what he does while he stands and while he sits, what his arms do while he walks; much: how far every bone goes with the recording
   const gait = walk || C.manner(seed, age), rest = C.createRest(build, dice, seed), seat = C.createRest(build, dice, seed), over_ = C.createRest(build, dice, seed), much = new Float32Array(N).fill(1), quiet = new Float32Array(N).fill(1);
   /** One more state joins the pose: turns in T1, hips, feet and hands in A, w: its weight. */
@@ -56,7 +56,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   const nothing = () => 0;
 
   const me = {
-    h, build, feet, P, hand: [0, 0, 0], get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
+    h, build, feet, P, face, hand: [0, 0, 0], get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
     /** Put somewhere else: nothing of the old place may pull at the feet. */
     reset() { base = null; vx = vy = af = al = ax = ay = spin = slope = 0; seatK = 0; started = false; for (const f of feet) { f.on = false; f.step = 0; } },
     update(dt, s, out, at = 0) {
@@ -117,14 +117,9 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
       } }
       // ---- the eyes lead, the chest follows; on the way people look at this and that
       if ((wander -= dt) < 0) { wander = glance ? 2.5 + dice() * 6 : 0.7 + dice() * 1.4; glance = glance || STYLE[s.style] === 'phone' ? 0 : (dice() - 0.5) * 1.7; } look2 += ((s.look || s.first || !moving || running ? 0 : glance * near) - look2) * damp(4, dt);
-      const see = s.first ? 0 : clamp((s.look || 0) + look2, -1.25, 1.25), ly = lookY.pull(see, dt), cy = chestY.pull(see * (moving ? 0.08 : 0.2), dt), lp = lookP.pull(clamp(s.pitch || 0, -0.6, 0.6), dt); P[B.chest * 3 + 2] += cy; P[B.neck * 3 + 2] += (ly - cy) * 0.42; P[B.head * 3 + 2] += (ly - cy) * 0.5; P[B.neck * 3 + 1] -= lp * 0.35; P[B.head * 3 + 1] -= lp * 0.45;
+      const see = s.first ? 0 : clamp((s.look || 0) + look2, -1.25, 1.25), ly = lookY.pull(see, dt), cy = chestY.pull(see * (moving ? 0.08 : 0.2), dt), lp = lookP.pull(clamp(s.pitch || 0, -0.6, 0.6) - 0.13 * face.beat, dt); /* a small nod on the words that count */ P[B.chest * 3 + 2] += cy; P[B.neck * 3 + 2] += (ly - cy) * 0.42; P[B.head * 3 + 2] += (ly - cy) * 0.5; P[B.neck * 3 + 1] -= lp * 0.35; P[B.head * 3 + 1] -= lp * 0.45;
       // ---- arms hang from the shoulders: they come after, and swing on when the body stops
       { const kick = -clamp(af, -8, 8) * 0.012 * (1 - W[RUN] * 0.5); for (let i = 0; i < 4; i++) { const j = (i === 0 ? B.armL : i === 1 ? B.armR : i === 2 ? B.foreL : B.foreR) * 3 + 1; if (fresh) swing[i].set(0); P[j] += min(swing[i].pull(i < 2 ? kick : kick * 0.6, dt), i < 2 ? 0.6 : 0.04); } }
-      // ---- eyes that jump ahead of the head and rest, lids that fall when they jump, hands that close with effort
-      { const far = see - ly + turnK * 0.5, high = clamp(s.pitch || 0, -0.6, 0.6) - lp, down = STYLE[s.style] === 'phone' ? -0.3 : s.style === 'work' ? -0.28 : 0; eye.next -= dt; if (eye.next < 0) { eye.next = 0.5 + dice() * (s.look ? 2.6 : 1.9); const k = down ? 0.3 : 1; eye.tx = (dice() - 0.5) * (moving ? 0.3 : 0.5) * k; eye.ty = (dice() - 0.6) * 0.16 * k; if (dice() < 0.3) eye.shut = 1; }
-        const x = clamp(eye.tx * (s.look ? 0.25 : 1) + far, -0.5, 0.5), y = clamp(eye.ty + high + down, -0.38, 0.3); if (hypot(x - eye.x, y - eye.y) > 0.42) eye.shut = 1; const k = damp(38, dt); eye.x += (x - eye.x) * k; eye.y += (y - eye.y) * k; eye.shut -= dt / 0.17;
-        const glad = s.style === 'selfie' ? 0.9 : s.style === 'talk' ? 0.25 + 0.5 * max(0, sin(t * 5.3) * sin(t * 1.7)) : s.style === 'listen' ? 0.3 + 0.25 * sin(t * 0.6) : s.look && !s.pitch ? 0.35 : 0.06 + WAY.bias * 0.4 - effort * 0.25; eye.smile += (glad - eye.smile) * damp(4, dt); }
-
       // ---------------------------------------------------------------- feet on the ground
       const plant = !jump, rise = s.z - lastZ; if (floor || !plant) { for (const f of feet) f.z += rise; if (base != null) base += rise; } lastZ = s.z; if (base == null) base = s.z;
       const e = s.heading + rel * gaits, ce = cos(e), se = sin(e), yaw = s.heading + hipYaw * gaits, cn = -sin(yaw), sn = cos(yaw), sa = seatK > 0 ? ease(seatK) : 0; let low = 0, high = 0, stood = 0;
@@ -159,7 +154,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
       } else base = s.z; over -= over * damp(9, dt); const dz = P[HZ] + max(-0.44, drop) - over, hang = (base - s.z) / H; pel = dz + hang;
       R.fk(P, build, T); for (let i = 0; i < 2; i++) { const f = feet[i], x = f.x - s.x, y = f.y - s.y, turn = f.dyaw + (yaw - s.heading), fx = (c * x + q * y) / K, fy = (c * y - q * x) / K, fz = (f.z - base) / H + f.lift - dz; if (f.on) { const a = R.tiptoe(f.side, fx, fy, fz, f.f, turn, f.dn) - f.f; f.up += clamp(a - f.up, -8 * dt, 8 * dt); if (f.up) { f.f += f.up; f.f0 = f.f; f.toe = f.f < 0 ? f.f : max(f.toe, R.roll(f.f)); } } else f.up = 0; const far = R.put(f.side, fx, fy, fz, f.f, turn, f.toe, rec ? 0 : 0.7, rec ? 0.7 * wrap(f.yaw - f.aim) : 0); if (f.on && far > 0.002) over = max(over, min(0.14, over + far)); }
       R.hang(P, dz); R.joint(B.handR, J); me.hand[0] = J[0]; me.hand[1] = J[1]; me.hand[2] = J[2] + pel;
-      started = true; R.emit(out, at, pel); R.hands(P, out, at); const m = at + R.FACE; if (m + 16 <= out.length) { out[m] = sin(Math.PI * clamp(eye.shut, 0, 1)); out[m + 1] = eye.x; out[m + 2] = eye.y; out[m + 3] = clamp(eye.smile, -0.3, 1); } return pel;
+      started = true; R.emit(out, at, pel); R.hands(P, out, at); const r = W[STAND] > 0.5 ? rest : W[SIT] > 0.5 ? seat : null; const g = at + B.head * 12; eye.yaw = s.heading + Math.atan2(out[g + 4], out[g]); eye.tilt = Math.asin(clamp(out[g + 8], -1, 1)); eye.to = s.heading + (s.look || 0); eye.up = s.pitch || 0; eye.moving = moving; eye.effort = effort; eye.breath = breath; eye.clip = r?.c?.name || ''; eye.u = r?.u || 0; eye.phone = STYLE[s.style] === 'phone'; eye.glad = s.look && !s.pitch && !s.style ? 0.3 : 0; if (!s.first) face.update(dt, s, eye, out, at + R.FACE); return pel;
     },
   };
   const begin = (f, s, T) => { f.step = 1e-4; f.T = T; f.sx = f.x; f.sy = f.y; f.sz = f.z; f.syaw = f.yaw; f.on = false; };

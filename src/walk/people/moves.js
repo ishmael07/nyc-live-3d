@@ -101,6 +101,9 @@ function dress(arms, build, t, walking, ph, T, P, flip) {
   const L = C.LAYERS[arms]; if (L) { const c = C.clip(C.ROLES[L.role].main[0], build); if (c) { const [a, b] = c.hold || [0, 1], l = (b - a) * c.T, x = walking ? 0.5 * l : t % (2 * l), u = a + (x > l ? 2 * l - x : x) / c.T; C.one(c, u, T1, P1, null, flip); const w = flip && L.m ? L.m : L.w; for (let b = 1; b < N; b++) if (w[b]) R.toward(T, T1, w[b], b, b + 1); return; } }
   const f = OVER[ARMS[arms] || arms]; if (f) lay((X) => f(X, t, walking, ph, 1), T, P, 1);
 }
+/** The faces of the crowd: how far up the eyes look, the smile, and how much of the time somebody talks; from ten metres away a mouth that opens and shuts is enough. */
+const FACES = { text: [-0.28], read: [-0.28], sitread: [-0.28], work: [-0.22], lock: [-0.24], guitar: [-0.14, 0.16], gaze: [0.12, 0.12], talk: [0, 0.2, 1], listen: [0, 0.2], call: [-0.05, 0.05, 0.6], callstand: [-0.05, 0.05, 0.6], guide: [0, 0.3, 0.9], pose: [0, 0.75], photo: [0, 0.15], stroll: [0, 0.08], shuffle: [-0.18] };
+function face(out, m, kind, i) { const [up = 0, glad = 0, talk = 0] = FACES[kind] || [], some = (k) => { const x = sin(k) * 43758.5453; return x - floor(x); }; out[m + 2] = up; out[m + 3] = glad; if (some((i >> 3) * 7.13 + 2) < talk) { out[m + 4] = 10; out[m + 5] = 0.5 * some(i * 12.9898); out[m + 6] = 13; out[m + 7] = 0.35 * some(i * 78.233); } }
 /** The recording a variant is made of: 'name' or 'the man's|the woman's', then the seconds where it begins, for him and for her. */
 const source = (text, build) => { const [name, m, f] = text.split(' '), [a, b] = name.split('|'); return [build === 'f' && b ? b : a, +(build === 'm' ? m : f) || 0]; };
 /** One lot of rows: a motion in one variant for one body. from(): the recordings it needs, or null. */
@@ -141,7 +144,7 @@ export function createPoses({ low = false, live = low ? 5 : 16 } = {}) {
     const [k, n0, , whole] = kind, q = ROWS[k], gait = n0 === GAIT, n = n0 === 1 ? 1 : gait ? (low ? 20 : GAIT) : low ? min(q?.n || 30, k === 'talk' ? 40 : 26) : q?.n || n0, many = q ? min((q.way || q.clip).length, low ? q.few || 1 : 9) : 1, L = (LOTS[build][k] = []); if (!i) T[k] = { at: rows, n, sit: k.startsWith('sit'), s: 30, gait, many };
     for (let v = 0; v < many; v++) { const l = new Lot(T[k], kind, build, v, n); l.at = rows; rows += n; L.push(l); lots.push(l); } void whole;
   }
-  lots.sort((a, b) => a.v - b.v); const data = new Float32Array((rows + live) * R.ROW), fresh = [], add = (l, i, n) => { const o = fresh[fresh.length - 1]; if (o && o[0] + o[1] === l.at + i) o[1] += n; else fresh.push([l.at + i, n]); }, one = (l) => { const i = l.i; l.row(data, 0); add(l, i, 1); if (l.i >= l.n) l.done = true; };
+  lots.sort((a, b) => a.v - b.v); const data = new Float32Array((rows + live) * R.ROW), fresh = [], add = (l, i, n) => { const o = fresh[fresh.length - 1]; if (o && o[0] + o[1] === l.at + i) o[1] += n; else fresh.push([l.at + i, n]); }, one = (l) => { const i = l.i; l.row(data, 0); face(data, (l.at + i) * R.ROW + R.FACE, l.kind[0], i); add(l, i, 1); if (l.i >= l.n) l.done = true; };
   for (const b of ['m', 'f']) for (const k of ['stand', 'sit']) one(LOTS[b][k][0]); // something to draw from the first moment on
   const todo = (l) => l.i < l.n, me = {
     T, rows, data, fresh, get left() { let n = 0; for (const l of lots) n += l.n - l.i; return n; },
