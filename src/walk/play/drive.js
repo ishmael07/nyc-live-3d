@@ -114,13 +114,13 @@ export function createDrive(play) {
     // ---- keys, stick, thumbs
     const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, !touch && ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, !touch && ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1); inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; }
     if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; const back = c.v < -0.3; inp.brake = back ? 0 : 1; if (back) inp.gas = 0.6; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
-    if (ctl.take('lights')) { c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
+    if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
     out.now = play.now || 0; sim.move(c, inp, dt, out); after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
-  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; return held; }
+  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }
   function setHorn(on) { if (on === hornOn) return; hornOn = on; const c = car || play.vehicle; if (!c) return; c.horn = on; play.emit('horn', { car: c, on }); if (on) { play.sound('horn', c); play.folk?.scare?.(c.x + cos(c.h) * 7, c.y + sin(c.h) * 7, 9, 'horn'); for (const o of T().cars) { const l = local(c, o.x, o.y, probe); if (l[0] > 1 && l[0] < 16 && abs(l[1]) < 2.4 && o.stay > 0.6) o.stay = 0.6; } } }
   /** What follows from having moved: lamps, tyres, steam, fear, a way out of a corner. */
   function after(c, dt, v0) {
