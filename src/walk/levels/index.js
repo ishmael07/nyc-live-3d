@@ -1,0 +1,89 @@
+// The levels of the city: loads the net of raised roads, cuts and tunnels, builds what lies near the player piece by piece, and tells everything that moves how high it stands. See net.js (numbers), shape.js (shapes), look.js (surfaces).
+import * as THREE from 'three';
+import { decompressSync } from 'fflate';
+import { address } from '../../assets/index.js';
+import { decks } from '../../city/spans.js';
+import { W } from '../shade.js';
+import { RM } from '../play/rooms/light.js';
+import { parse, ofDecks, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
+import { Bag, build, portal, stations, feetOf, K, LINING, cell } from './shape.js';
+import { materials, createSigns, LOOK } from './look.js';
+import { graphOf } from './graph.js';
+const { min, max, abs, hypot, floor, sin, cos } = Math, CELL = 128, LONG = 64;
+async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try { return await new Response(new Response(z).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { const d = decompressSync(new Uint8Array(z)); return d.buffer.slice(d.byteOffset, d.byteOffset + d.length); } }
+/** Lets the picture go on while a long job runs: takes 3 ms at a time. */
+function calm() { let t = performance.now(); return async () => { if (performance.now() - t < 3) return; await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }; }
+
+export function createLevels({ quality, me = null, lamps = null }) {
+  const low = quality === 'low', group = new THREE.Group(), cells = new Map(), NEAR = low ? 85 : 165, FAR = low ? 380 : 760; group.name = 'raised roads'; let net = null, M = null, S = null, job = null, scanX = 1e9, scanY = 0, on = null, inTube = null, beat = 0, lit = false; const want = [], none = { posts: [], boxes: [], hang: [] };
+  const api = {
+    group, ready: null, waiting: true, graph: null, get net() { return net; }, get edges() { return net?.edges || []; }, /** 0..1: how deep in a tunnel one is; 1: nothing of the city can be seen any more. */ dark: 0, get tube() { return inTube; }, get deep() { return api.dark >= 1; }, get building() { return !!job || want.length > 0; },
+    at: (x, y, z) => net?.at(x, y, z ?? 0) || null, ceil: (x, y, z) => (net ? net.ceil(x, y, z) : 1e9), hole: (x, y, m) => !!net?.hole(x, y, m), keep: (q, r, h) => (net ? net.keep(q, r, h) : 0), bar: (q, r) => !!net?.bar(q, r), clear: (...a) => (net ? net.clear(...a) : 1), trace: (...a) => net?.trace(...a) || null,
+    /** For the worker that makes the ground: what is cut out of it, and where nothing may stand. b: [x0, y0, size]. */
+    around([x0, y0, size]) {
+      const x1 = x0 + size, y1 = y0 + size;      const cuts = [], keep = []; if (!net) return null; for (const e of net.edges) { if (e.flat || e.ghost || e.bridge || e.x1 < x0 - 12 || e.x0 > x1 + 12 || e.y1 < y0 - 12 || e.y0 > y1 + 12) continue; for (let k = 0; k < e.f.length; k++) { const t = e.f[k] & 7; if (t === GROUND || t === ROOF || t === TUBE) continue; const ax = e.x[k], ay = e.y[k], bx = e.x[k + 1], by = e.y[k + 1], w = e.w / 2; if (max(ax, bx) < x0 - w - 3 || min(ax, bx) > x1 + w + 3 || max(ay, by) < y0 - w - 3 || min(ay, by) > y1 + w + 3) continue;
+        const l = e.s[k + 1] - e.s[k] || 1, c = (bx - ax) / l, s = (by - ay) / l, z = min(e.z[k], e.z[k + 1]), L = (e.f[k] >> 3) & 3, R = (e.f[k] >> 5) & 3; if (t === CUT) { const a = w + (L === 1 ? 1.75 : L === 2 ? 0.1 : 0.3), b = w + (R === 1 ? 1.75 : R === 2 ? 0.1 : 0.3), o = (a - b) / 2, first = k === 0 || (e.f[k - 1] & 7) !== CUT, last = k === e.f.length - 1 || (e.f[k + 1] & 7) !== CUT; cuts.push(ax - s * o, ay + c * o, c, s, first ? 0 : -0.25, last ? l : l + 0.25, (a + b) / 2); } else if (t === FILL) cuts.push(ax, ay, c, s, 0, l, w + 0.3); /* inside the earth of a ramp there is no pavement */ keep.push(ax, ay, c, s, -0.3, l + 0.3, w + 0.8, t === PIERS ? z - DEEP : -1); } } return { cuts, keep };
+    },
+    /** The piers that stand in a square, for those who must not walk or drive through them: [x, y, r, ...]. */
+    posts(x0, y0, size) { if (!net) return null; const o = []; for (const e of net.edges) { if (e.flat || !e.bents.length || e.x1 < x0 || e.x0 > x0 + size || e.y1 < y0 || e.y0 > y0 + size) continue; const F = (e.posts ||= feetOf(e)); for (let k = 0; k < F.length; k += 3) if (F[k] >= x0 && F[k] < x0 + size && F[k + 1] >= y0 && F[k + 1] < y0 + size && !net.hole(F[k], F[k + 1], 0.5)) o.push(F[k], F[k + 1], F[k + 2]); } return o; },
+    /** Lets everything on foot stand on the levels. Takes the place of the street in `world`. */
+    raise(world) {
+      const { height, collide, clear, things, tread } = world, q = [0, 0];
+      const onto = (x, y, z) => { const r = net?.at(x, y, z ?? 0); return r && (r.z > 0.02 || r.z < -0.02) && !r.e.bridge ? r : null; };
+      world.height = (x, y, z) => { const r = onto(x, y, z); on = r ? r.e : null; if (r) { const w = r.e.w / 2, s = LINING[r.e.tag]?.walk, up = r.kind === TUBE && s && r.o * s > w ? 0.92 : 0; return r.z + 0.01 + up; } return height(x, y, z); };
+      if (tread) world.tread = (x, y, z) => { const r = onto(x, y, z); return r ? r.z + 0.01 : tread(x, y, z); };
+      world.collide = (p, r) => { if (!net) return collide(p, r); const z = me?.z ?? 0; q[0] = p[0]; q[1] = p[1]; if (on) { const k = net.keep(p, r, z); if (k) return k > 1; } const hit = collide(p, r), b = z > -1 && z < 1.4 && net.bar(p, r); return hit || b; };
+      world.clear = (ax, ay, bx, by) => { if (!on || !net) return clear(ax, ay, bx, by); const z = me?.z ?? 0; return z > 1.5 ? 1 : z < -1.5 ? net.clear(ax, ay, bx, by, z) : min(clear(ax, ay, bx, by), 1); }; if (things) world.things = (...a) => (on && abs(me?.z ?? 0) > 1.5 ? none : things(...a)); world.over = (x, y, z) => (net ? net.ceil(x, y, z) : 1e9); const lid = Object.getOwnPropertyDescriptor(world, 'top')?.value ?? null; Object.defineProperty(world, 'top', { configurable: true, get: () => { if (!net || !me) return lid; const c = net.ceil(me.x, me.y, me.z); return c < 1e8 ? c : lid; } });
+    },
+    update() { if (net) frame(); },
+    /** How far the tunnel goes on from here, along (dir 1) or against the road, up to `most` metres. */
+    run(e, s, dir, most) { let d = 0, k = 0, g = 0; while (g++ < 40) { const n = e.f.length; k = dir > 0 ? 0 : n - 1; if (dir > 0) { while (k < n && e.s[k + 1] <= s + 0.01) k++; for (; k < n; k++) { if ((e.f[k] & 7) !== TUBE) return min(most, d + max(0, e.s[k] - s)); if (d + e.s[k + 1] - s > most) return most; } d += e.len - s; } else { while (k >= 0 && e.s[k] >= s - 0.01) k--; for (; k >= 0; k--) { if ((e.f[k] & 7) !== TUBE) return min(most, d + max(0, s - e.s[k + 1])); if (d + s - e.s[k] > most) return most; } d += s; } const o = (dir > 0 ? e.next : e.prev)?.[0]; if (!o) return min(most, d); e = o[0]; if (o[1] !== (dir > 0 ? 0 : 1)) dir = -dir; s = dir > 0 ? 0 : e.len; } return min(most, d); },
+    stats() { let t = 0, n = 0; for (const c of cells.values()) for (const m of [c.near, c.far]) for (const k in m || {}) if (m[k]?.visible) { n++; t += m[k].geometry.index.count / 3; } return { triangles: t, draws: n }; },
+    dispose() { for (const c of cells.values()) { wipe(c, 'near'); wipe(c, 'far'); } S?.dispose(); M?.open.dispose(); M?.deep.dispose(); },
+  };
+  api.ready = (async () => {
+    try {
+      const pause = calm(), r = await fetch(address('walk/levels.bin')); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); const E = await parse(await unzip(await r.arrayBuffer()), pause), signs = E.signs || []; E.push(...ofDecks(decks(), E.length)); await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
+      const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [] })); c.parts.push(e, a, b); return c; };
+      for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
+      for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }
+      api.graph = await graphOf(N, pause); M = materials({ low }); S = createSigns({ low }); net = N;
+    } catch (e) { console.warn('Raised roads and tunnels are missing:', e?.message || e); } api.waiting = false; return api;
+  })();
+
+  // ---------------------------------------------------------------- near and far pieces
+  const mesh = (bag, mat, c, name) => { if (!bag.c) return null; const d = bag.done(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('kind', new THREE.BufferAttribute(d.kind, 4)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('ext', new THREE.BufferAttribute(d.ext, 4)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); for (let i = 0; i < d.pos.length; i += 3) { d.pos[i] -= c.x; d.pos[i + 1] -= c.y; } g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.position.set(c.x, c.y, 0); m.name = name; m.visible = false; m.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.userData.still = true; group.add(m); return m; };
+  function wipe(c, k) { const m = c[k]; if (!m) return; for (const n of ['road', 'deep']) if (m[n]) { m[n].removeFromParent(); m[n].geometry.dispose(); } for (const id of m.green || []) S.drop(id); lamps?.drop?.(`levels ${c.q} ${k}`); c[k] = null; }
+  /** Works on one cell for some milliseconds; true when it is done. */
+  function work(ms) {
+    const t0 = performance.now(), { c, near } = job; while (job.i < c.parts.length) { const e = c.parts[job.i], a = c.parts[job.i + 1], b = c.parts[job.i + 2]; job.i += 3; build(job.bags, e, a, b, near, low); if (e.far) fronts(e, a, b, near); if (performance.now() - t0 > ms) return false; }
+    if (near) for (const [e, s, name, ref] of c.signs) gantry(job.bags.road, e, s, name, ref); const m = { road: mesh(job.bags.road, M.open, c, `raised ${c.q}`), deep: mesh(job.bags.deep, M.deep, c, `tunnel ${c.q}`), green: job.green }; if (m.road) { m.road.castShadow = m.road.receiveShadow = true; m.road.userData.cast = 0b1111; } wipe(c, near ? 'near' : 'far'); c[near ? 'near' : 'far'] = m; if (near && job.lights.length && lamps) lamps.add(`levels ${c.q} near`, job.lights); return true;
+  }
+  /** The stone fronts at the ends of a tunnel that lie in this piece, and the lamps on the parapets of a viaduct. */
+  function fronts(e, a, b) { for (let k = 0; k < e.x.length; k++) { const s = e.s[k]; if (s < a - 0.01 || s > b + 0.01 || (s >= b - 0.01 && b < e.len - 0.01) || e.far[k] > 0.01) continue; const l = k > 0 && (e.f[k - 1] & 7) === TUBE, r = k < e.f.length && (e.f[k] & 7) === TUBE; if (l === r || e.z[k] > -2.4) continue; const T = stations(e, max(0, s - 0.5), min(e.len, s + 0.5), 1), q = T.reduce((p, v) => (abs(v.s - s) < abs(p.s - s) ? v : p)); portal(job.bags.road, e, { ...q, far: 200 }, l ? 1 : -1); plates(job.bags.road, e, q, l ? 1 : -1); } }
+  const quad = (B, q, end, o, h, w, tall, c, d = 0.22) => { const P = (i, j) => [q.x + q.ux * end * d - q.uy * (o + i * end), q.y + q.uy * end * d + q.ux * (o + i * end), q.z + h + j]; B.kind(K.SIGN, 0, 0, 0); B.quad(P(-w / 2, 0), P(w / 2, 0), P(w / 2, tall), P(-w / 2, tall), [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]]], [0, 0, 0, 200]); };
+  function plates(B, e, q, end) { const H = roomOf(e), up = -q.z + 1.05; if (up < H + 0.9) return; const c = { 1: 13, 2: 14, 3: 15, 4: 13, 5: 19, 6: 14, 7: 15, 8: 21 }[e.tag]; if (c) quad(B, q, end, 0, H + 0.42, 0.72, 0.72, cell(c)); if (e.tag && e.tag < 5) { const v = e.w / 2 - 0.4; quad(B, q, end, end * v, H + 0.42, 0.7, 0.7, cell(16)); quad(B, q, end, -end * v, H + 0.42, 0.7, 0.7, cell(20)); } }
+  /** A green sign over the road: a frame of pipes, the board with the name of what the ramp leads to. */
+  function gantry(B, e, s, name, ref) {
+    const id = `${e.i}`, i = S.green(id, ref ? `${ref}  ${name}` : name, 'EXIT', true); if (i < 0) return; job.green.push(id); const T = stations(e, s, min(e.len, s + 1), 2)[0], w = e.w / 2 + 1.1, up = 5.6, P = (o) => [T.x - T.uy * o, T.y + T.ux * o], x = [0, 0, 0, 200], base = abs(T.z) < 0.3 ? 0 : T.z; B.kind(K.RAIL, 0, 0, 0); const [rx, ry] = P(-w); B.box(rx, ry, base, base + up + 2.2, 0.13, 0.13, T.ux, T.uy, x, 'abcdt'); for (const h of [0.35, 1.75]) { const [mx, my] = P(-w + 2.5); B.box(mx, my, base + up + h - 0.07, base + up + h + 0.07, 0.07, 2.5, T.ux, T.uy, x, 'abcdtu'); }
+    quad(B, { ...T, z: base, x: T.x - T.ux * 0.2, y: T.y - T.uy * 0.2 }, -1, -w + 2.9, up, 4.6, 1.84, cell(i), 0); const [bx, by] = P(-w + 2.9); B.kind(K.RAIL, 0, 0, 0).box(bx - T.ux * 0.06, by - T.uy * 0.06, base + up, base + up + 1.84, 0.1, 2.3, T.ux, T.uy, x, 'actu');
+  }
+  function scan(x, y) {
+    want.length = 0; for (const c of cells.values()) { c.d = hypot(max(0, abs(c.x - x) - CELL / 2), max(0, abs(c.y - y) - CELL / 2)); if (c.d > NEAR * 1.3 && c.near && c !== job?.c) wipe(c, 'near'); if (c.d > FAR * 1.12 && c.far && c !== job?.c) wipe(c, 'far'); if (c.d < NEAR + 25 && !c.near) want.push([c.d - 200, c, true]); if (c.d < FAR && !c.far) want.push([c.d, c, false]); } want.sort((a, b) => a[0] - b[0]);
+  }
+  function frame() {
+    const x = me.x, y = me.y, z = me.z; beat++; if (hypot(x - scanX, y - scanY) > 14 || (!want.length && !job && beat % 90 === 0)) { scanX = x; scanY = y; scan(x, y); }
+    if (!job && want.length) { const [, c, near] = want.shift(); job = { c, near, i: 0, bags: { road: new Bag(), deep: new Bag() }, green: [], lights: [] }; job.bags.road.lights = job.lights; } if (job && work(low ? 2.5 : 3)) job = null;
+    const r = net.at(x, y, z), under = r && r.kind === TUBE && r.z < -2 ? r : null, far = under ? mouth(r.e, r.k, r.s) : 0; inTube = under ? r.e : null; api.dark = under ? min(1, far / 85) : 0; LOOK.uPower.value = 0.62 + (0.34 - 0.62) * W.uDark.value; const e = inTube, T = LINING[e?.tag || 0]; LOOK.uRow.value.set(T.step, T.long, T.in, 0);
+    const down = z < -1.2; for (const c of cells.values()) { if (!c.near && !c.far) continue; const n = !!c.near && c.d < NEAR + (c.near.shown ? 12 : 0), F = c.far, N = c.near; if (N) { N.shown = n; if (N.road) N.road.visible = n && !api.deep; if (N.deep) N.deep.visible = n && (down || mouthNear(c, x, y)); } if (F) { const v = !n && c.d < FAR; if (F.road) F.road.visible = v && !api.deep; if (F.deep) F.deep.visible = v && (down ? c.d < 420 : c.d < 150); } }
+    box(under, x, y);
+  }
+  const mouthNear = (c, x, y) => c.d < 110 && hypot(x - c.x, y - c.y) < 260;
+  /** The light of the tunnel on whatever is in it: the same numbers a room has (play/rooms/light.js), a box that goes along with the player. */
+  function box(r, x, y) {
+    if (!r) { if (lit) { RM.uRmS.value.y = 0; lit = false; LOOK.uCarB.value.x = 0; } return; } const e = r.e, H = roomOf(e), a = min(48, api.run(e, r.s, -1, 48)), b = min(120, api.run(e, r.s, 1, 120)), W2 = e.w / 2 + 1.7, ux = r.ux, uy = r.uy, gx = r.o; if (RM.uRmS.value.y > 0 && !lit) return; lit = true; if (me.seat) { const h = me.heading; LOOK.uCarA.value.set(me.x + cos(h) * 1.9, me.y + sin(h) * 1.9, r.z + 0.66, h); } LOOK.uCarB.value.x = me.seat ? 1 : 0;
+    const cx = x + uy * gx, cy = y - ux * gx, X = [uy, -ux], ox = cx - ux * a - X[0] * W2, oy = cy - uy * a - X[1] * W2; RM.uRmO.value.set(ox, oy, X[0], X[1]); RM.uRmZ.value.set(r.z - 5, W2 * 2, a + b, H + 10); RM.uRmS.value.set(0, 1, W2, H); RM.uRmP.value.set(99, 0.05, 0, 0); RM.uRmW.value.set(0, 0, 0, 0); RM.uRmG.value.set(0, -1, 9, 0);
+    const T = LINING[e.tag] || LINING[0], p = LOOK.uPower.value, warm = !(e.tag > 0 && e.tag < 5), s0 = Math.round(r.s / T.step); for (let i = 0; i < 6; i++) { const row = i & 1 ? 1 : -1, along = ((i >> 1) - 1) * 5.5 + (s0 * T.step + T.step / 2 - r.s) % 5.5; RM.uRmL.value[i].set(W2 + row * (e.w / 2 - 0.1), a + along, 5 + H - 0.2 + r.grade * along, 2.6); } RM.uRmC.value.set(p, p * (warm ? 0.8 : 0.965), p * (warm ? 0.52 : 0.9)); RM.uRmA.value.set(0, 0, 0); RM.uRmD.value.set(0, 0, 0); RM.uRmF.value.set(0.13, 0.13, 0.125); RM.uRmB.value.set(0.5, 0.49, 0.45);
+  }
+  return api;
+}

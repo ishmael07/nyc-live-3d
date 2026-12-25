@@ -61,5 +61,9 @@ export function pierce(m, A, holes, ends = [m.idx.length], whole = () => false) 
   for (const e of ends) { for (; at < e; at += 3) tri(I[at], I[at + 1], I[at + 2], 0); stops.push(out.length); }
   const o = { ...m, ends: stops, idx: new (n + more < 65536 ? Uint16Array : Uint32Array)(out) }; for (const [k] of A) { const t = new m[k].constructor(m[k].length + extra[k].length); t.set(m[k]); t.set(extra[k], m[k].length); o[k] = t; } return o;
 }
+/** The same for roads that dive under the street: list = [x, y, cos, sin, from, to, half the width, ...] on the map. */
+export function trenches(list, ox, oy) { const o = []; for (let k = 0; k < list.length; k += 7) o.push({ x: list[k] - ox, y: list[k + 1] - oy, c: list[k + 2], s: list[k + 3], a: list[k + 4], b: list[k + 5], w: list[k + 6] }); return o; }
+/** Does a place lie in one of these strips? With an eighth number, how much room there is under it: only things taller than that are in the way. */
+export function inTrench(list, x, y, room = 0, tall = 0, n = 8) { for (let k = 0; k < list.length; k += n) { if (n > 7 && list[k + 7] > tall) continue; const a = x - list[k], b = y - list[k + 1], u = a * list[k + 2] + b * list[k + 3], v = b * list[k + 2] - a * list[k + 3]; if (u > list[k + 4] - room && u < list[k + 5] + room && Math.abs(v) < list[k + 6] + room) return true; } return false; }
 /** The openings of flights in the frame of a piece of ground whose corner is at (ox, oy): the hole reaches under the stone kerb, which hides its edge. */
 export const holesOf = (list, ox, oy) => list.map((f) => ({ x: f.x - ox, y: f.y - oy, c: f.c, s: f.s, a: f.a, b: f.end + 0.06, w: f.half + 0.06 }));
