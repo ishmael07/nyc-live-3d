@@ -10,6 +10,12 @@ import { toLocal } from '../geo.js';
 
 const RAD = Math.PI / 180, { max, min, cos, sin, abs, exp, sqrt, round, atan2, hypot, PI } = Math, step = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 const MID = toLocal(-73.9835, 40.7562), OUT = 26; // Midtown, the brightest place of the region; seconds between two skies while nothing moves
+const dice = (n) => { const h = Math.imul(n ^ 0x5bd1e995, 2654435761) >>> 0; return ((h ^ (h >>> 13)) % 9973) / 9973; };
+/** The air of the moment. clear: how many times farther one sees than on an average day (a wet July afternoon .55, a winter day after rain 1.7) | mist: 0..1, a thin layer over water, lawns and streets on calm mornings, thickest at sunrise and burnt off two hours later | dust: what shines gold against a low sun. */
+export function airFor(t, alt, az, w, o = {}) {
+  const day = Math.floor((t - 9 * 3600000) / 86400000), summer = 0.5 + 0.5 * cos(((day - 196.5) / 365.25) * 2 * PI), r = dice(day), damp = min(1, 0.25 + 0.5 * summer + 0.35 * (r - 0.4)), east = step(-0.1, 0.25, cos(az)), wet = (w.wet || 0) * (1 - (w.rain || 0)) * (1 - (w.white || 0)); // the day begins at four in the morning
+  o.clear = (1.45 - 0.9 * damp) * (1 + 0.25 * step(0, 0.6, wet)) * (1 - 0.18 * step(20, 2, alt)); o.mist = east * step(-11, -1, alt) * step(13, 3, alt) * step(0.42, 0.75, dice(day * 7 + 3) + 0.25 * damp) * (1 - (w.rain || 0)) * (1 - (w.snow || 0)) * (1 - 0.6 * step(0.5, 0.95, w.cloud || 0)); o.dust = (0.65 + 0.9 * damp) * (1 - 0.6 * step(0, 0.6, wet)); return o;
+}
 /**
  * env: as in env.js; weather: { cloud, white }; sky: walk/sky.js; open(up, down): takes the light of the open sky and of the ground.
  * L (the light the renderer keeps): s: what skyOf() gave last, open: the opening for a sunny street, key: changes with the light, high: the sun (or the moon) as the clouds see it, also below the horizon.
@@ -23,7 +29,7 @@ export function createLight({ env = shared, weather, sky, open, canyon = null, L
     if (day) { const a = max(el, 2.2) * RAD; s.set(cos(env.az) * cos(a), sin(env.az) * cos(a), sin(a)); } else if (ml > 1) { const a = max(m.alt, 5 * RAD); s.set(cos(m.az) * cos(a), sin(m.az) * cos(a), sin(a)); } else s.set(cos(env.az) * 0.64, sin(env.az) * 0.64, 0.77); // the change from one to the other happens while neither gives any light
     if (alt > -5) { const b = alt * RAD; L.high.set(cos(env.az) * cos(b), sin(env.az) * cos(b), sin(b)); } else L.high.copy(s);
     sunBeam(alt, beam); const S = L.s, c = weather.cloud, u = sky.U; if (S) { for (let i = 0; i < 3; i++) full[i] = day ? beam[i] * share : S.sun[i]; W.uSunE.value.fromArray(full); env.sunColor.setRGB(...full); }
-    env.glow = S ? S.glow : env.glow; env.lamps = S ? S.lamps : env.lamps; env.cloud = weather.cloud; env.pace = daytime.mode === 'cycle' && !pinned ? 30 : 1; sky.place?.(env, beam, unitOf(alt), moonE);
+    env.glow = S ? S.glow : env.glow; env.lamps = S ? S.lamps : env.lamps; airFor(env.t || daytime.t, alt, env.az, weather, env.air ||= {}); env.cloud = weather.cloud; env.pace = daytime.mode === 'cycle' && !pinned ? 30 : 1; sky.place?.(env, beam, unitOf(alt), moonE);
     { const k = max(0, min(1, (c - 0.55) / 0.4)); W.uVeil.value = 0.85 * k * k * (3 - 2 * k); } W.uSunV.value.copy(s); if (canyon && S) { const now = lum(S.E) + lum(full) * s.z; if (canyon.at.key !== keyOf) { keyOf = canyon.at.key; asked = now; } if (canyon.at.version !== version) { version = canyon.at.version; solved = asked; } if (version > 0) W.uVolC.value.w = max(0.6, min(1.6, now / max(solved, 1e-4))); }
   }
   /** The sky of now: two to four milliseconds. */

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { skyOf, skyAt, luxOf, moonLux, clearLux, unitOf, lampsAt, glowAt, sunBeam } from '../src/walk/gfx/atmo.js';
-import { createLight } from '../src/walk/light.js';
+import { createLight, airFor } from '../src/walk/light.js';
 import { env, updateEnv } from '../src/env.js';
 import { sensor, burning, driving } from '../src/walk/lamps.js';
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, near = (v, a, b, m) => assert.ok(v >= a && v <= b, `${m}: ${v}`), dir = (az, el) => [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)];
@@ -35,4 +35,9 @@ test('a day in 48 minutes runs smoothly: no picture differs from the one before 
   const weather = { cloud: 0.2, white: 0 }, sky = { U: {}, set() {}, place() {} }, up = [], L = createLight({ env, weather, sky, open: (E) => up.push([...E]) }), t0 = Date.parse('2026-03-20T09:00Z'); let was = null, looks = 0, last = null, worst = 0; env.t = 0; // pinned to the moments below
   for (let i = 0; i < 48 * 60 * 5; i++) { updateEnv(new Date(t0 + i * 200 * 30)); if (!i) L.now(); L.step(0.2, 0, 0); if (L.s !== last) { looks++; last = L.s; } const v = [lum(L.s.E), env.night, env.lamps, env.glow, lum(env.sunColor.toArray())]; if (was) { worst = Math.max(worst, Math.abs(v[0] / was[0] - 1)); assert.ok(Math.abs(v[0] / was[0] - 1) < 0.045, `sky ${v[0] / was[0]} at ${env.altDeg}`); for (const k of [1, 2, 3]) assert.ok(Math.abs(v[k] - was[k]) < 0.04, `${k} at ${env.altDeg}`); assert.ok(Math.abs(v[4] - was[4]) < 0.06, `sun ${v[4]} ${was[4]} at ${env.altDeg}`); } was = v; }
   assert.ok(looks > 500 && looks < 15000, `${looks} skies`);
+});
+test('the air changes with the day: thick in July, crystal after rain, and on some calm mornings mist that is gone by ten', () => {
+  const at = (iso, alt, az, w = {}) => airFor(Date.parse(iso), alt, az, { cloud: 0.1, ...w }), mean = (m, f) => Array.from({ length: 28 }, (_, d) => f(`2026-${m}-${String(d + 1).padStart(2, '0')}T16:00Z`)).reduce((a, b) => a + b, 0) / 28; assert.ok(mean('01', (t) => at(t, 30, -1).clear) > 1.35 * mean('07', (t) => at(t, 60, -1).clear));
+  assert.ok(at('2026-07-10T16:00Z', 60, -1, { wet: 1 }).clear > 1.2 * at('2026-07-10T16:00Z', 60, -1).clear); let misty = 0; for (let d = 1; d <= 30; d++) { const t = `2026-09-${String(d).padStart(2, '0')}T10:45Z`, m = at(t, 1, 0.1).mist; assert.ok(m >= 0 && m <= 1); if (m > 0.4) misty++; assert.equal(at(t, 1, 3).mist, 0, 'not in the evening'); assert.equal(at(t, 16, 0.1).mist, 0, 'not by ten'); assert.equal(at(t, 1, 0.1, { rain: 1 }).mist, 0); } assert.ok(misty >= 6 && misty <= 22, `${misty} misty mornings in September`);
+  for (let d = 0; d < 365; d++) { const q = airFor(Date.UTC(2026, 0, 1 + d, 15), 20, -1, {}); assert.ok(q.clear > 0.45 && q.clear < 1.9 && q.dust > 0.2 && q.dust < 1.8); }
 });
