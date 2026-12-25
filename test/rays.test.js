@@ -27,3 +27,9 @@ test('every program of the solid picture fills all three targets', () => {
 test('the passes ask for no more pictures than a card has to have, and the braces fit', () => {
   for (const [k, s] of Object.entries({ ...Y, JOIN })) { if (typeof s !== 'string' || !s.includes('main')) continue; const n = [...s.matchAll(/uniform (?:highp )?sampler\w+ ([^;[]+)(\[(\d)\])?;/g)].filter((m) => !/uCsm|uBlk/.test(m[1])).reduce((q, m) => q + m[1].split(',').length, 0); assert.ok(n <= 14, `${k} ${n}`); const c = s.replace(/\/\/.*$/gm, '').replace(/\/\*[^]*?\*\//g, ''); assert.equal(c.split('{').length, c.split('}').length, k); }
 });
+test('inside a tube the light is that of its lamps, the mouth has no step, and the eye opens', async () => {
+  const { aimIn, depthIn, eyeDepth, lampColour, setTube, TUBE, whiteIn } = await import('../src/walk/gfx/tube.js'), T = { pts: [[0, 0, 0, 0], [100, 0, -6, 100], [200, 50, -8, 212]], w: 7, h: 4.2, every: 6, kelvin: 4000, lux: 100 };
+  assert.equal(depthIn(null, 0, 0, 0), -99); assert.equal(depthIn(T, 50, 0, -2), 50); assert.equal(depthIn(T, 50, 9, -2), -99); assert.equal(depthIn(T, 50, 0, 6), -99, 'nor the street above'); assert.equal(eyeDepth(T, { x: 50, y: 0, z: -2 }), 1); assert.ok(eyeDepth(T, { x: 6, y: 0, z: 1 }) < 0.2);
+  setTube(T, 5.5e-5, 1); const c = TUBE.uTuC.value; assert.equal(TUBE.uTuK.value.w, 3); assert.ok(Math.abs(0.3 * c.x + 0.6 * c.y + 0.1 * c.z - 0.0055) < 1e-4); setTube(null, 1, 0); assert.equal(TUBE.uTuK.value.w, 0);
+  const a = lampColour(2100), b = lampColour(6500); assert.ok(a[0] > 1.2 && a[2] < 0.35 && Math.abs(b[0] - b[2]) < 0.15); const o = { goal: 0.53, lo: 0.3, hi: 64, say: 0.08, room: 1.3 }; aimIn(o, 0); assert.equal(o.hi, 64); aimIn(o, 1); assert.ok(o.hi > 200 && o.say === 0 && o.room > 10); const w = whiteIn(T, 1, { x: 1, y: 1, z: 1 }); assert.ok(w.z > 1.2 && w.x < 1);
+});

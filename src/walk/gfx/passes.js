@@ -5,6 +5,7 @@ const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); 
 // colours between the passes are kept as sqrt(c/(1+max)), so that one bright pixel cannot flicker
 import { DEC } from './film.js';
 import { ENVAT } from './daylight.js';
+import { TUBE_AT } from './tube.js';
 import { GLSL_CLOUD_SUN } from './clouds.js';
 export { EVEN, SOFT, EYE, LAST } from './film.js';
 export const QUAD = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
@@ -23,10 +24,10 @@ void main(){ vec3 P=at(vUv); float z=-P.z; if(z>380.){ gl_FragColor=pack(1.,1.,4
   vec3 to=uSunVw; if(uLn>0.){ float b=0.; for(int i=0;i<4;i++){ if(float(i)>=uLn) break; vec3 q=uLv[i].xyz-P; float e=uLv[i].w/(20.+dot(q,q)); if(e>b){ b=e; to=normalize(q); } } } // after dark: towards the lamp that counts most here
   float ct=1.; if(to.z>-2.&&z<70.){ float len=max(.32,z*.035), slope=.006+z*.0008+1.5*(min(abs(l.z),abs(r.z))+min(abs(d.z),abs(u.z))), nl=dot(N,to); if(nl>0.) for(int i=0;i<CT;i++){ float f=(float(i)+n2+.25)/float(CT); vec3 q=P+N*(.004+z*.0012)+to*len*f*f; vec2 c=q.xy/(uK.zw*-q.z)*.5+.5; if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) break; float e=-q.z-textureLod(t,c,0.).r; if(e>slope&&e<.22+z*.01){ ct=smoothstep(.55,1.,f); break; } } }
   gl_FragColor=pack(clamp(vis/float(SL),0.,1.),ct,z); }`;
-export const BLURA = /* glsl */ `uniform sampler2D t; float dz(vec4 c){ return (c.b+c.a/255.)*400.; } void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c), w=1.; vec2 s=c.rg; for(int i=0;i<25;i++){ ivec2 o=ivec2(i%5-2,i/5-2); if(o==ivec2(0)) continue; vec4 q=texelFetch(t,clamp(p+o,ivec2(0),m),0); float k=max(0.,1.-abs(dz(q)-z)/(.05+z*.02)); s+=q.rg*k; w+=k; } gl_FragColor=vec4(s/w,c.ba); }`;
+export const BLURA = /* glsl */ `uniform sampler2D t; float dz(vec4 c){ return (c.b+c.a/255.)*400.; } void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c), w=1.; vec2 s=c.rg; for(int i=0;i<25;i+=2){ ivec2 o=ivec2(i%5-2,i/5-2); if(i==12) continue; /* every other point, as the fields of a chess board: the frames before do the rest */ vec4 q=texelFetch(t,clamp(p+o,ivec2(0),m),0); float k=max(0.,1.-abs(dz(q)-z)/(.05+z*.02)); s+=q.rg*k; w+=k; } gl_FragColor=vec4(s/w,c.ba); }`;
 /** Corners remembered from the frames before, looked up by depth: without this the grain of the search would dance on every edge. uE: 1 = start again. out: corners, contact, distance. */
 export const KEEP = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tH; uniform vec4 uK; uniform mat4 uRe; uniform float uE; float dz(vec4 c){ return (c.b+c.a/255.)*400.; }
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c); vec2 a=c.rg, lo=a, hi=a; if(uE<1.&&z<390.){ for(int i=0;i<9;i++){ vec2 q=texelFetch(t,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),m),0).rg; lo=min(lo,q); hi=max(hi,q); }
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c); vec2 a=c.rg, lo=a, hi=a; if(uE<1.&&z<390.){ for(int i=1;i<9;i+=2){ vec2 q=texelFetch(t,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),m),0).rg; lo=min(lo,q); hi=max(hi,q); }
     float nd=(uK.y+uK.x)/(uK.y-uK.x)-2.*uK.x*uK.y/((uK.y-uK.x)*z); vec4 w=uRe*vec4(vUv*2.-1.,nd,1.); vec2 u=w.xy/w.w*.5+.5; float wz=2.*uK.x*uK.y/(uK.y+uK.x-w.z/w.w*(uK.y-uK.x)); if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 f=u*vec2(m+1)-.5, b=floor(f), h=vec2(0.); f-=b; float s=0.;
       for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), g=mix(1.-f,f,o); vec3 q=texelFetch(tH,clamp(ivec2(b+o),ivec2(0),m),0).rgb; float r=(g.x*g.y+.02)*step(abs(q.b-wz),.06+wz*.05); h+=q.rg*r; s+=r; } if(s>.01) a=mix(clamp(h/s,lo-.2,hi+.2),a,.08); } }
   gl_FragColor=vec4(a,z,1.); }`;
@@ -50,6 +51,8 @@ float rise(float z){ float u=clamp(z-uHigh.y,0.,uHigh.z); return z+uHigh.x*(u*u*
 void airOf(vec3 v, float tall, out vec3 even, out vec3 beam){ float el=max(v.z,.02)+.02, m=dot(normalize(v.xy+1e-5),normalize(uSunV.xy+1e-5)); float y=(sqrt(el)*.5+.5)*(47./48.)+.5/48.; vec3 a=textureLod(tSky,vec2(acos(clamp(m,-1.,1.))*.3133389+.0078125,y),0.).rgb, b=m>0.?textureLod(tSky,vec2(.5,y),0.).rgb:a; even=mix(b,uMist.rgb,uMist.w)*mix(uAir.y,1.,tall); beam=max(a-even,0.)*(1.-uMist.w); }
 float dz(vec4 c){ return c.b; }
 ${ENVAT}
+uniform vec4 uTu[6], uTuK, uTuC;
+${TUBE_AT}
 void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ vec3 v=normalize(D); if(uAir.z>.5){ vec3 e, m; airOf(v,1.,e,m); c.rgb=max(c.rgb-m*(1.-texture2D(tV,vUv).r)*(1.-exp(-REACH*uAir.x)),c.rgb*.4); } // before the open sky only what the houses take away from it
     if(uAir.w>0.){ float L=min(1100./max(v.z,.02),2e4), t=max(0.,(L-uFog.x)*uFog.y), z1=uEye.z+v.z*L; c.rgb=mix(c.rgb,uMist.rgb,uAir.w*(1.-exp(-(t*sqrt(t)+t*.35)*mix(1.,(rise(z1)-rise(max(uEye.z,0.)))/max(z1-uEye.z,1.),step(.5,z1-uEye.z))))); } /* rain, snow and fog stand in front of the clouds as well */ gl_FragColor=vec4(c.rgb,1.); return; }
   float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=min(c.rgb,vec3(4e3));
@@ -58,7 +61,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28*uRay.z; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
   col*=ind*a3+(1.-ind)*min(ac.y,mix(1.,ao,.6*uDark)); // after dark the direct light comes from wide screens and many lamps: under a shoe or a car little of it is left
 #ifdef BOUNCE
-  vec4 pt=texture2D(tP,vUv); if(uRay.x>0.&&pt.a<.5&&pt.r+pt.g+pt.b>.01){ vec2 bs=vec2(textureSize(tB,0)), f=vUv*bs-.5, i=floor(f), gs=vec2(textureSize(tG,0)); f-=i; vec3 N=octD(texture2D(tG,vUv).rg), s=vec3(0.); float w=1e-4, m=0.; for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); ivec2 h=clamp(ivec2(i+o),ivec2(0),ivec2(bs)-1); vec4 q=texelFetch(tB,h,0); float r=(b.x*b.y+.01)*max(0.,1.-abs(q.a-z)/(.08+z*.035))*max(dot(N,octD(texelFetch(tG,ivec2((vec2(h)+.5)/bs*gs),0).rg)),0.); s+=q.rgb*r; m+=texelFetch(tB1,h,0).r*r; w+=r; } m/=w;
+  vec4 pt=texture2D(tP,vUv); if(uRay.x>0.&&pt.a<.5&&pt.r+pt.g+pt.b>.01){ vec2 bs=vec2(textureSize(tB,0)), f=vUv*bs-.5, i=floor(f); f-=i; vec3 N=octD(texture2D(tG,vUv).rg), s=vec3(0.); float w=1e-4, m=texture2D(tB1,vUv).r, off=1./(z*uK.w*3.5/bs.y+.01); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); ivec2 h=clamp(ivec2(i+o),ivec2(0),ivec2(bs)-1); vec4 q=texelFetch(tB,h,0); vec2 e=(vec2(h)+.5)/bs*2.-1.; float r=(b.x*b.y+.01)*max(0.,1.-abs(dot(N,(uF+uR*e.x*uK.z+uU*e.y*uK.w)*q.a-D*z))*off); s+=q.rgb*r; w+=r; } // only points of the same plane: the floor takes nothing from the wall beside it
     col=max(col+pt.rgb*pt.rgb*s/w*min(1.,w*20.)*uRay.x*mix(1.,clamp((1.-ao)/max(m,.02),.3,2.5),smoothstep(.02,.08,m)),col*.3); } // light that comes back from what stands around, less what the grid between the houses took to be there
 #endif
 #ifdef MIRROR
@@ -69,7 +72,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
     s=max(texelFetch(tS,ivec2(gl_FragCoord.xy),0),0.);
 #endif
     if(s.a>.004){ s.rgb/=s.a; vec3 Nm=octD(g.rg); float up=Nm.z; s.a*=mix(1.,.2,smoothstep(.07,.15,g.b)*smoothstep(.8,.95,up)*clamp(uFog.w-1.,0.,1.)); /* by night sharp mirror images only in puddles: the rough wet road has its streaks already */ float ex=max(texelFetch(tE,ivec2(0),0).r,1e-3); s.rgb=min(s.rgb*(1.+(uFog.w-1.)*smoothstep(.2,.9,max(s.r,max(s.g,s.b))*ex)),vec3(3./ex)); 
-      vec4 pm=texture2D(tP,vUv); vec3 m; if(pm.a>.5){ m=pm.rgb*pm.rgb; m/=max(1.-max(m.r,max(m.g,m.b)),.004); } else m=textureLod(uEnvC,envAt(uEye+D*z,reflect(normalize(D),Nm)),sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,up)); // what the surface shows of the panorama already
+      vec4 pm=texture2D(tP,vUv); vec3 m; if(pm.a>.5){ m=pm.rgb*pm.rgb; m/=max(1.-max(m.r,max(m.g,m.b)),.004); } else m=textureLod(uEnvC,envAt(uEye+D*z,reflect(normalize(D),Nm)),sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,up)); /* what the surface shows of the panorama already */ if(uTuK.w>1.&&pm.a<.5){ vec2 at, T; float s1, d1=tubeAt(uEye+D*z,at,s1,T); if(d1>-6.) m=mix(m,uTuC.rgb*.31831*(.75+.3*reflect(normalize(D),Nm).z)*smoothstep(-6.,1.5,d1),1.-exp(-max(d1,0.)/(uTuK.y*1.1))); }
       col=max(col+(s.rgb-m)*s.a*g.a*ao,col*.3); } } }
 #endif
 #endif

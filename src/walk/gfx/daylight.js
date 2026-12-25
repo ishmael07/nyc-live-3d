@@ -1,3 +1,4 @@
+import { TUBE_AT, TUBE_GLSL } from './tube.js';
 // Light by day, as every material of the walk mode reads it: the sun with its shadows, the light between the houses, and what a surface mirrors. GLSL, part of HEAD in shade.js, which also declares the uniforms.
 /** Where the panorama shows what a ray from p along R meets: once around a round street as before; whoever wants it exact asks the distances that the panorama keeps in its fourth number. */
 export const ENVAT = /* glsl */ `vec3 envAt(vec3 p, vec3 R){ if(uFog.z<.5) return R; vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
@@ -24,9 +25,10 @@ float sunOut(vec3 w, vec3 n){
   return 1.; }
 // Aboard a bus or a train above ground: uCabW = its ceiling over the road or the rail (0: not aboard), half width, half length. The windows of both sides reach from 1.35 to .35 m below the ceiling: the sun gets in where its ray meets one
 bool aboard(vec3 w, out vec3 q){ q=(uCab*vec4(w,1.)).xyz; return abs(q.y)<uCabW.y&&abs(q.x)<uCabW.z&&q.z>.2&&q.z<uCabW.x+.15; }
-float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uCabW.x>0.&&aboard(w,q)){ vec3 l=mat3(uCab)*uSunV; float s=l.y>0.?1.:-1., t=(s*uCabW.y-q.y)/(abs(l.y)<.02?s*.02:l.y), z=q.z+l.z*t-uCabW.x; k=smoothstep(-1.37,-1.33,z)*smoothstep(-.33,-.37,z)*.62; w+=uSunV*(t+.3); n=vec3(0.); } return k>0.?k*sunOut(w,n):0.; }
+uniform vec4 uTu[6], uTuK, uTuC; float tubeSun(vec3 w);
+float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uTuK.w>1.) k=tubeSun(w); if(uCabW.x>0.&&aboard(w,q)){ vec3 l=mat3(uCab)*uSunV; float s=l.y>0.?1.:-1., t=(s*uCabW.y-q.y)/(abs(l.y)<.02?s*.02:l.y), z=q.z+l.z*t-uCabW.x; k*=smoothstep(-1.37,-1.33,z)*smoothstep(-.33,-.37,z)*.62; w+=uSunV*(t+.3); n=vec3(0.); } return k>0.?k*sunOut(w,n):0.; }
 float citySun(vec3 w){ return sunVis(w,uSunV); }
-vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
+vec4 gV[3]; float gVk=0., gTu=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
 vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; } // a phone does without the last four
 // light on a surface that looks along n; b: n and 1, less what is hidden
@@ -56,7 +58,9 @@ vec3 cabDay(vec3 q, vec3 n, float in1){
   vec3 m=mat3(uCab)*n, y=vec3(uCab[0][1],uCab[1][1],uCab[2][1]), E; vec2 s=vec2(1.,-1.), d=max(uCabW.y-s*q.y,.12), u=(uCabW.x-1.35-q.z)/d, v=(uCabW.x-.35-q.z)/d, a=inversesqrt(1.+u*u), b=inversesqrt(1.+v*v), h=clamp(.5*(u+v),-2.,2.), w=inversesqrt(1.+h*h), k=.225*max(m.y*s*(v*b-u*a)+m.z*(a-b),0.)+.055; // both sides at once
   for(int c=0;c<3;c++){ E[c]=dot(max(gV[c].x+(dot(gV[c].yzw,y)*s+gV[c].w*h)*w,0.),k); gV[c]=vec4(E[c],0.,0.,0.); } gVk=1.; gCov=.6; return E; }
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground, less what people, cars, posts, awnings and trees around keep away
-vec3 volE(vec3 p, vec3 n){
+${TUBE_AT}
+${TUBE_GLSL}
+vec3 volO(vec3 p, vec3 n){
   gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.; vec3 qc; bool cab=uCabW.x>0.&&aboard(p,qc);
   if(uUnder<.5&&!cab){ float F=0., G=0., r1=ignW(gl_FragCoord.yx+17.); vec4 c=fldAt(2,p.xy+n.xy*.3,0.); if(c.z>0.){ float on=smoothstep(c.w,c.w-.7,p.z); hide(b,c,n,on,F); dn-=c.z*on*(.22-.22*n.z); }
     vec2 g=abs((p.xy-uFld[0].xy)*uFld[0].z); vec4 s=fldAt(uFld[0].w>.5&&max(g.x,g.y)<.96-.12*r1?0:1,p.xy,.12*r1); if(s.z>0.){ float h=p.z-s.w, on=n.z>.3?smoothstep(.44,.18,abs(h)):smoothstep(1.9,.7,abs(h)); if(on>0.){ hide(b,s,n,on*(1.-F),G); dn*=1.-s.z*smoothstep(1.1,.1,abs(h))*(.5-.5*n.z); } }
@@ -67,5 +71,6 @@ vec3 volE(vec3 p, vec3 n){
   vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); bool fine=!cab&&uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z)>ignW(gl_FragCoord.xy+23.);
   volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+(cab?0.:n.z*.6),0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.); if(cab) return cabDay(qc,n,in1);
   gVk=in1; return mix(o,volR(b,n)*dn,in1)+gleam(p,n)*(1.-gCov); }
+vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
-vec3 envL(vec3 p, vec3 R, float rough){ float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); vec3 c=vec3(0.); if(m<1.){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
+vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;

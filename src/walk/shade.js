@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RM, RM_HEAD, RM_TAIL } from './play/rooms/light.js';
 import { DAY } from './gfx/daylight.js';
+import { TUBE } from './gfx/tube.js';
 import { LAMPS, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from './gfx/lamplight.js';
 import { GLSL_CLOUD_SUN } from './gfx/clouds.js';
 export { LAMP_TAN, LAMP_NEAR, LAMP_FAR };
@@ -30,14 +31,14 @@ export const W = { // one set of uniforms for all materials
   uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
-Object.assign(W, NIGHT);
+Object.assign(W, NIGHT, TUBE);
 W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
 // The picture is drawn at two thirds of the size and put together from many frames: textures may be as fine as the finished picture and a little finer. FINE is set on high (view.js); who asks for a level of his own keeps it
 const FINE = `#ifdef FINE
-vec4 fine2(highp sampler2D s, vec2 u){ return texture(s,u,-.8); }
+vec4 fine2(highp sampler2D s, vec2 u){ return texture(s,u,log2(FINE)); }
 vec4 fine2(highp sampler2D s, vec2 u, float b){ return texture(s,u,b); }
-vec4 fineG(highp sampler2D s, vec2 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
-vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
+vec4 fineG(highp sampler2D s, vec2 u, vec2 x, vec2 y){ return textureGrad(s,u,x*FINE,y*FINE); }
+vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s,u,x*FINE,y*FINE); }
 #undef texture2D
 #define texture2D fine2
 #define textureGrad fineG
