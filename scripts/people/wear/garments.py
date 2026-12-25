@@ -127,7 +127,7 @@ def zipped(d, o, top, hem, high, cuff=.02, **k):
 def puffer():
     """Hip-long quilted down jacket with a standing collar."""
     d = Dummy(Person('Male_Adult_02'), h=.008); o = outside(d, room=[(1.0, .020), (1.36, .022), (1.46, .016), (1.52, .010), (1.6, .008)], flare=[(.8, .03), (1.0, .0), (1.15, -.05), (1.3, -.05)], flank=[(.8, .03), (1.0, .0), (1.10, -.10), (1.2, -.25), (1.32, -.25)], sleeve=dict(r=[.063, .066, .062, .058, .052, .049], over=.010, wrist=.02), tip=.002)
-    P, inf = zipped(d, o, 1.500, .86, lambda k: .072 + .004 * k, out=.012, lean=.004); body = rolls(.066, .024, ends=[(0, .024, .93)]); arm = rolls(.066, .022, ends=[(0, .022, .78)])
+    P, inf = zipped(d, o, 1.500, .86, lambda k: .072 + .004 * k, out=.012, lean=.004); body = dict(rolls(.066, .024, fat=1.12, wide=1.03, draw=.985, press=60, ends=[(0, .024, .96)]), bend=4.0e-4, mass=.5); arm = rolls(.066, .022, ends=[(0, .022, .80)])
     return d, Hung(P, d, {'': dict(DOWN, **body), 'sleeveL': dict(DOWN, **arm), 'sleeveR': dict(DOWN, **arm), 'collar': dict(DOWN, bend=6e-4, **rolls(.036, 0, fat=1.12, press=80))}, thick=.007, ties=held(inf, (), pins=('neckB', 'rollL', 'rollR'), stiff=40))
 def pull(w, name, q, long_=.034, chart='pull', turn=0):
     """The slider of a zipper with its tab, hanging down."""

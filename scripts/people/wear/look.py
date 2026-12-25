@@ -24,8 +24,8 @@ def skirt(W, X, at, sleeve, top=1.02, full=.88, wide=.13, leg0=1.0, leg1=.62, mo
     for n, q in (('L', s), ('R', 1 - s)): S[:, at[n + ' Thigh']] = l * q * (1 - c); S[:, at[n + ' Calf']] = l * q * c
     return W * (1 - k)[:, None] + S * k[:, None]
 
-def deepen(m, by=(.005, .014), z=(1.02, .85)):
-    """The lining of a coat is a coarser net than its outside; where a skirt turns in a stride it would come through. It goes deeper in, more so below the hips; its edge stays at the rim."""
+def deepen(m, by=(0, .014), z=(1.02, .85)):
+    """The lining of a coat is a coarser net than its outside; where a skirt turns in a stride it would come through. Below the hips it goes deeper in; its edge stays at the rim."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     n = len(m.P); e = np.concatenate([m.F[:, :2], m.F[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; lo, hi = np.full((c.max() + 1, 3), 9.0), np.full((c.max() + 1, 3), -9.0); np.minimum.at(lo, c, m.P); np.maximum.at(hi, c, m.P); big = (hi - lo).max(1)[c] > .10      # not the buttons
     T = cKDTree(m.P); d, j = T.query(m.P, k=24, distance_upper_bound=.020); ok = np.isfinite(d); j = np.where(ok, j, 0); opp = ok & ((m.N[j] * m.N[:, None]).sum(-1) < -.90) & (j < np.arange(n)[:, None]) & big[j]; inner = opp.any(1) & big      # the outside comes first in the net
@@ -78,7 +78,16 @@ class Look:
             if len(C): end = ((C - u) @ v / (v @ v)).max() - .03; t = (X - u) @ v / (v @ v); m = mine & hand & np.char.startswith(lead, a + ' ') & (t < end); todo |= m; Q[m] = u + v * t[m, None]      # wrists and cuffs of a shirt as far as the sleeve goes
         for mat, P, N, F, UV, bi, bw, outer in [q for q in s.parts if q[0] in mats_]:
             f = F[:outer] if outer else F; lo, hi = P[f].min((0, 1)), P[f].max((0, 1)); i = np.nonzero(todo & (X > lo - .03).all(1) & (X < hi + .03).all(1))[0]; d = X[i] - Q[i]; r = np.linalg.norm(d, axis=1); d /= np.maximum(r, 1e-6)[:, None]; hit = rays(P, f, Q[i], d, .30); go = (hit < .30) & (r > hit - depth); X[i[go]] = Q[i[go]] + d[go] * np.maximum(hit[go] - depth, .004)[:, None]
+            T = p.F[mine[p.F].all(1)]; T = T[todo[T].all(1)]; B = np.array([[.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3] * 3, [.66, .17, .17], [.17, .66, .17], [.17, .17, .66]])
+            for _ in range(4):                                                      # the middle of a large triangle may still come through where the cloth is hollow
+                c, e = [np.einsum('ij,kjl->kil', B, a[T]).reshape(-1, 3) for a in (Q, X)]; e = e - c; r2 = np.maximum(np.linalg.norm(e, axis=1), 1e-6); h2 = rays(P, f, c, e / r2[:, None], .30); over = np.where(h2 < .30, r2 - h2 + depth * .6, 0).reshape(len(T), -1).max(1); bad = over > 0
+                if not bad.any(): break
+                pull = np.zeros(n); np.maximum.at(pull, T[bad].ravel(), np.repeat(over[bad], 3)); m = pull > 0; e = X[m] - Q[m]; r2 = np.maximum(np.linalg.norm(e, axis=1), 1e-6); X[m] = Q[m] + e * (np.maximum(r2 - pull[m], .004) / r2)[:, None]
+            d = X[i] - Q[i]; r = np.linalg.norm(d, axis=1); d /= np.maximum(r, 1e-6)[:, None]
             s.deep = X.copy() if s.deep is None else s.deep; j = i[hit < .30]; s.deep[j] = X[j] - (d * np.minimum(.012, r * .5)[:, None])[hit < .30]
+        if s.deep is not None:                                                     # a collar of his own that stands wider than the one of the coat comes in under it (not in front, where the coat is open)
+            from extras import Neck; k = Neck(s, mats_); Z = np.linspace(k.z - .10, k.z + .11, 106); A = np.arange(-180, 180, 3.0); C = np.stack([k.cin.at(np.full(len(Z), a), Z) for a in A]); ok = np.isfinite(C) & (C < .16); e = len(Z) - 1 - ok[:, ::-1].argmax(1); has = ok.any(1); rim = np.array([np.nanmin(np.where(ok[i], C[i], np.nan)[max(0, e[i] - 3):e[i] + 1]) if has[i] else 9.0 for i in range(len(A))]); high = np.where(has, Z[e], 9.0); q = X - [0, k.y, 0]; a = np.degrees(np.arctan2(q[:, 0], -q[:, 1])); r = np.hypot(q[:, 0], q[:, 1]); j = np.round((a + 180) / 3).astype(int) % len(A); lim = np.minimum(rim, np.minimum(np.roll(rim, 1), np.roll(rim, -1)))[j] - .009; m = todo & (np.abs(a) > 48) & (X[:, 2] > high[j] - .014) & (X[:, 2] < high[j] + .05) & (r > lim) & (r < .17); f = np.maximum(lim, .045) / np.maximum(r, 1e-6)
+            X[m, 0] *= f[m]; X[m, 1] = k.y + (X[m, 1] - k.y) * f[m]; s.deep[m] = X[m]
         s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; s.deep = None if s.deep is None else np.where(todo[:, None], unskin(s.deep, p.BI, p.BW, s.A), p.P); return s
     def hide(s, poses=('stride', 'other', 'up', 'look'), sides=110, margin=1, reach=.10, up=-.42, skip=None):
         """Takes away triangles of the body that nobody sees: neither standing nor, not farther than reach from the seen ones, in other poses. margin: so many rings around the seen ones stay. skip: triangles that go in any case (hair under a hat)."""

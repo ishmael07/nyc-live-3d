@@ -160,7 +160,7 @@ def _(w): return barn_paint(w, '#1a2132', '#3a2618')
 @pattern(want=4200, extra=[('pull', (.02, .02), 1.5)])
 def vest():
     """A down vest over a fleece jacket, in one piece."""
-    d = Dummy(Person('Male_Adult_11'), h=.008); o = outside(d, room=[(1.0, .020), (1.36, .020), (1.46, .015), (1.52, .010), (1.6, .008)], flare=[(.8, .03), (1.0, .0), (1.15, -.05), (1.3, -.05)], flank=[(.8, .03), (1.0, .0), (1.10, -.12), (1.2, -.30), (1.32, -.30)], sleeve=dict(r=[.050, .054, .051, .049, .046, .044], over=.004, wrist=.02)); P, inf = zipped(d, o, 1.500, .875, lambda k: .066 + .004 * k, out=.012, lean=.004); body = rolls(.060, .022, fat=1.16, wide=1.03, ends=[(0, .022, .94)])
+    d = Dummy(Person('Male_Adult_11'), h=.008); o = outside(d, room=[(1.0, .020), (1.36, .020), (1.46, .015), (1.52, .010), (1.6, .008)], flare=[(.8, .03), (1.0, .0), (1.15, -.05), (1.3, -.05)], flank=[(.8, .03), (1.0, .0), (1.10, -.12), (1.2, -.30), (1.32, -.30)], sleeve=dict(r=[.050, .054, .051, .049, .046, .044], over=.004, wrist=.02)); P, inf = zipped(d, o, 1.500, .875, lambda k: .066 + .004 * k, out=.012, lean=.004); body = dict(rolls(.060, .022, fat=1.09, wide=1.02, draw=.985, press=45, ends=[(0, .022, .97)]), bend=4.5e-4, mass=.5)
     return closed(d, P, inf, {'': dict(DOWN, **body), 'sleeveL': dict(SOFT, **ARMS), 'sleeveR': dict(SOFT, **ARMS), 'collar': dict(DOWN, bend=6e-4, **rolls(.033, 0, fat=1.12, press=80))}, stack=(), thick=.006)
 def vest_paint(w, shell, arms, light=None, rough=.54):
     for i, c in enumerate(w.cloth): (fleece(c, arms, i) if arms and c.name[:6] == 'sleeve' else nylon(c, shell, i, 1.0, rough))
