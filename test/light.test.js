@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
-import { createSolver, lightAt, read, horizon, behind, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
+import { createSolver, lightAt, read, horizon, behind, sunAt, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
 import { fromRecords, fromOutlines, front, panes } from '../src/walk/gfx/outlines.js';
 import { slabsOf, createField } from '../src/walk/gfx/field.js';
 import * as THREE from 'three';
@@ -88,6 +88,12 @@ test('who and what takes light from the ground: people as two boxes, nothing far
 test('what stands behind a row of houses is known to be hidden, what looks over it is not', () => {
   const n = 288, cell = 2, top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 152; i < 158; i++) top[j * n + i] = 200; // a wall 20 m high, 16 to 28 m east of the eye
   const H = horizon({ top, n, cell, hx: -288, hy: -288 }, 0, 0, 1.7); assert.ok(behind(H, 300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 300, 0, 300, 20, 20, 300)); assert.ok(!behind(H, -300, 0, 10, 20, 20, 10)); assert.ok(!behind(H, 30, 0, 10, 10, 10, 10)); assert.ok(!behind(H, 40, 280, 10, 60, 20, 10));
+});
+test('a window knows whether the sun looks into it over the roofs across the street', () => {
+  const n = 288, cell = 2, top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 152; i < 158; i++) top[j * n + i] = 200; // the same wall: its west face stands at x 16, 20 m high
+  const map = { top, n, cell, hx: -288, hy: -288 }, sun = (alt, az) => { const a = (alt * Math.PI) / 180, b = (az * Math.PI) / 180; return [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)]; }, edge = (Math.atan2(20 - 1.4, 16) * 180) / Math.PI;
+  assert.equal(sunAt(map, 0, 0, 1.4, sun(edge - 4, 0)), 0, 'the wall hides it'); assert.equal(sunAt(map, 0, 0, 1.4, sun(edge + 4, 0)), 1, 'higher up it looks over the roof'); assert.equal(sunAt(map, 0, 0, 1.4, sun(10, 180)), 1, 'on the other side nothing is in its way'); assert.equal(sunAt(map, 0, 0, 1.4, sun(-1, 180)), 0, 'and at night there is none');
+  let last = 0, soft = 0; for (let a = edge - 3; a < edge + 3; a += 0.1) { const v = sunAt(map, 0, 0, 1.4, sun(a, 0)); assert.ok(v >= last - 1e-9 && v <= 1); if (v > 0.02 && v < 0.98) soft++; last = v; } assert.ok(soft >= 2, 'it comes over the edge step by step');
 });
 test('the colours never tip over, however little light was measured', () => {
   const out = { v: null, set(...v) { this.v = v; return this; } }; for (const e of [null, [0, 0, 0], [0, 1, 0], [1e-9, 1e-9, 1e-9], [0.02, 9, 0.02], [3, 4, 6]]) { const { v } = balance(e, 0.6, out); assert.ok(v[1] === 1 && v.every((q) => q >= 0.75 && q <= 1.4), `${e}: ${v}`); }
