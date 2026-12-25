@@ -9,6 +9,7 @@ Map and buildings: Overture Maps Foundation, https://overturemaps.org, ODbL 1.0 
 Streets, trees, street furniture, building records: NYC Open Data, https://opendata.cityofnewyork.us, modified
 Shops: Overture Maps Places, https://docs.overturemaps.org/attribution, CDLA Permissive 2.0, with places from Foursquare OS Places, (c) Foursquare Labs, Inc., Apache License 2.0, AllThePlaces, CC0 1.0, and Microsoft; NYC Open Data and data.ny.gov (storefront register, inspections, licences, food stores), modified
 Roof shapes: 2017 NYC topobathymetric lidar, City of New York and NOAA Digital Coast, modified
+Ground heights: 1 foot digital elevation model from the lidar flight of 2010, building grades, spot heights, retaining walls and step streets, City of New York (NYC Open Data), modified; round the city Terrain Tiles, https://registry.opendata.aws/terrain-tiles/, made from the 3D Elevation Program of the U.S. Geological Survey (public domain), modified
 Trains, buses, stations: Metropolitan Transportation Authority real-time and static feeds, https://new.mta.info/developers; data.ny.gov. Not affiliated with the MTA
 Platform layouts, columns and tile colours: read from the station articles of the English Wikipedia, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 Tile colours of the IND stations: after the list "IND Station Tile Colors" on nycsubway.org
