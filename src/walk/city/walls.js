@@ -129,7 +129,7 @@ export function nearWalls(M, h, add) {
   const row = h.row, A = h.A, out = { stoops: [], porches: [], fences: [], shops: [], lights: [], doors: [], runs: [] };
   for (const w of h.walls) {
     if (!w.face || (w.from && !w.real)) continue; const from = M.idx.n, y0 = w.from || -0.2, o = (w.o ||= dress(h, w)), F = new Face(M, w, row, 0), street = w.face === 'street', free = street || w.face === 'round', p = parapetOf(h, w), slot = free ? (A.curtain ? SLOT.curtain : SLOT.wall) : SLOT.side, tops = w.strips.map(([a, c, z]) => [a, c, w.from && z - w.from <= 2 ? y0 : min(h.zc, z + p)]);
-    const run = sills(o, w); F.seed = run[0]; F.du = run[1]; F.panel(0, w.L, y0, null, tops, o.holes, slot); F.seed = F.du = 0; w.o = o; if (h.siding) boards(F, h, w, tops);
+    const run = A.curtain && free ? [min(65535, round(w.L * 100)), 0] : sills(o, w); F.seed = run[0]; F.du = run[1]; F.panel(0, w.L, y0, null, tops, o.holes, slot); F.seed = F.du = 0; w.o = o; if (h.siding) boards(F, h, w, tops);
     if (A.curtain && free) { const y = o.curtain?.y0; if (y) F.run(0, w.L, BELT(0.1, 0.4), SLOT.metal, y - 0.4); }
     for (const [x, y, bw, bh, d, k] of o.bands) F.box(max(0, x), min(w.L, x + bw), y, y + bh, 0, d, k === 8 ? SLOT.spandrel ?? SLOT.trim : SLOT.wall, 'flrtb');
     for (const r of o.runs) F.run(max(-0.02, r.x), min(w.L + 0.02, r.x + r.w), r.kind === 'fascia' ? [[0, 0], [r.out * 0.4, 0.02], [r.out, 0.09], [r.out, r.h], [0, r.h + 0.02]] : BELT(r.out, r.h), r.kind === 'fascia' ? SLOT.corn : SLOT.trim, r.y);

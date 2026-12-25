@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { KIND, compile } from './parts.js';
 const { max, min, sqrt } = Math;
 // how far (share of the full radius) the rich form of a part is worth its triangles
-const CLOSE = { fe: 0.5, feLast: 0.5, gooseneck: 0.6, balcony: 0.6, rail: 0.7, fence: 0.7, bracket: 0.65, voussoir: 0.5, arch: 0.6, hood: 0.6, planter: 0.6, ac: 0.75, column: 0.5, jack: 0.6, slab: 0.65, door1: 0.7, door2: 0.7, portal: 0.7, awning: 0.8, lantern: 0.7, goose: 0.7, shutter: 0.6, baluster: 0.6, gateHome: 0.7, attic: 0.7, post: 0.7, bin: 0.7 }, close = KIND.map((k) => CLOSE[k.name] ?? (/^win/.test(k.name) ? 0.72 : 0.9));
+const CLOSE = { fe: 0.5, feLast: 0.5, gooseneck: 0.6, balcony: 0.6, rail: 0.7, fence: 0.7, bracket: 0.65, voussoir: 0.5, arch: 0.6, hood: 0.6, planter: 0.6, ac: 0.75, column: 0.5, jack: 0.6, slab: 0.65, door1: 0.7, door2: 0.7, portal: 0.7, awning: 0.8, lantern: 0.7, goose: 0.7, shutter: 0.6, baluster: 0.6, gateHome: 0.7, attic: 0.7, post: 0.7, bin: 0.7, awningBox: 0.8, string: 0.5, wreath: 0.6, crate: 0.6, bucket: 0.5, fir: 0.7, aframe: 0.7 }, close = KIND.map((k) => CLOSE[k.name] ?? (/^win/.test(k.name) ? 0.72 : 0.9));
 // and how far (share of the whole reach) small things are drawn at all
-const FAR = { slab: 0.75, dentil: 0.6, jack: 0.75, voussoir: 0.75, ac: 0.75, sleeve: 0.5, intercom: 0.4, pipe: 0.5, hatch: 0.5, planter: 0.7, goose: 0.6, gooseneck: 0.75, bracket: 0.8, hood: 0.85, grille: 0.8, bar: 0.9, shutter: 0.9, baluster: 0.8, bin: 0.6 }, last = KIND.map((k) => FAR[k.name] ?? 1);
+const FAR = { slab: 0.75, dentil: 0.6, jack: 0.75, voussoir: 0.75, ac: 0.75, sleeve: 0.5, intercom: 0.4, pipe: 0.5, hatch: 0.5, planter: 0.7, goose: 0.6, gooseneck: 0.75, bracket: 0.8, hood: 0.85, grille: 0.8, bar: 0.9, shutter: 0.9, baluster: 0.8, bin: 0.6, string: 0.6, wreath: 0.75, crate: 0.8, bucket: 0.6, aframe: 0.7 }, last = KIND.map((k) => FAR[k.name] ?? 1);
 /** For meshes that only throw shadows: the picture leaves them out, the shadow maps draw them with their own depth material. */
 export const ghost = () => new THREE.MeshBasicMaterial({ visible: false });
 /** Distance from the ray through the eye towards the sun to a point (x, y, z from the eye): what is far from it cannot shade anything near. */

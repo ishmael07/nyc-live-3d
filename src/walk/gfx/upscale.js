@@ -44,10 +44,11 @@ void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),iv
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 s=enq(texelFetch(tC,clamp(p+ivec2(i,j),ivec2(0),hi),0),leaf); vec2 o=base+vec2(i,j); float dd=dot(o,o), w=lz(clamp(dd*k2,0.,1.)); up+=vec4(s*w,w); float b=exp(dd*cb); ctr+=s*b; var+=s*s*b; bw+=b; if(i==0||j==0){ lo=min(lo,s); hi3=max(hi3,s); } }
   ctr/=bw; var=sqrt(abs(var/bw-ctr*ctr)); up.rgb=clamp(up.rgb/up.w,lo-.06,hi3+.06); up.w/=3.;
   float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*10.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
-  leaf=max(leaf,texture2D(tH,clamp(pv,0.,1.)).a*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf; // twigs flicker between themselves and the sky behind: one frame knows little, so the past counts for more
-  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?.65*(1.-m.w):.25*leaf;
-  if(len<.02&&leaf<.01){ vec2 e=1.5/uOut; float z=min(min(texture2D(tH,pv+vec2(e.x,0.)).a,texture2D(tH,pv-vec2(e.x,0.)).a),min(min(texture2D(tH,pv+vec2(0.,e.y)).a,texture2D(tH,pv-vec2(0.,e.y)).a),texture2D(tH,pv).a)); if(z<-.01) still=0.; } // somebody stood here a moment ago (marked below): do not hold on to him
+  // what the last frame left here: 1 leaves and twigs, 2 the hair of somebody, -1 somebody or something on the move. Where he has gone, nothing of him may be held on to
+  vec2 e=1.5/uOut, pc=clamp(pv,0.,1.); vec4 nb=vec4(texture2D(tH,pc+vec2(e.x,0.)).a,texture2D(tH,pc-vec2(e.x,0.)).a,texture2D(tH,pc+vec2(0.,e.y)).a,texture2D(tH,pc-vec2(0.,e.y)).a); float ha=texture2D(tH,pc).a, na=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w))), xa=max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)));
+  bool left=len<.02&&(na<-.01||xa>1.15&&m.w<.3&&leaf<.5); leaf=max(leaf,left?0.:min(ha,1.)*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf; // twigs flicker between themselves and the sky behind: one frame knows little, so the past counts for more
+  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?left?0.:.65*(1.-m.w):.25*leaf;
   h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7)));
-  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),leaf>.01?leaf:len>.25?-1.:0.); }`;
+  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),leaf>.01&&(m.w<.3||len<=.25)?m.w<.3?leaf:2.:len>.25?-1.:0.); }`;
 /** Evenly spread numbers for the little shifts. */
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
