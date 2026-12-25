@@ -1,7 +1,7 @@
 // Keeps the light between the houses up to date around the player: asks the worker, takes over its answer between two frames, fades it in.
 import * as THREE from 'three';
 import { W } from '../shade.js';
-import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt } from './volume.js';
+import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt, follow } from './volume.js';
 import { createWork } from '../work.js';
 
 export function createCanyon({ base }) {
@@ -20,13 +20,13 @@ export function createCanyon({ base }) {
     at,
     /** key changes with the light, x and y with the player. */
     want(x, y, key, sun, sunE, sky) {
-      const snow = Math.round(W.uSnow.value * 4) / 4, wet = Math.round(W.uWet.value * 2) / 2, k = `${key}|${snow}|${wet}`; if (busy || got || performance.now() < retry || (Math.hypot(x - at.x, y - at.y) < 6 && k === at.key)) return; if (!w) start();
+      const snow = Math.round(W.uSnow.value * 4) / 4, wet = Math.round(W.uWet.value * 2) / 2, k = `${key}|${snow}|${wet}|${Math.round(Math.atan2(sun[1], sun[0]) * 100)}`; /* around noon the sun goes on sideways, not up */ if (busy || got || performance.now() < retry || (Math.hypot(x - at.x, y - at.y) < 6 && k === at.key)) return; if (!w) start();
       busy = true; at.x = x; at.y = y; at.key = k; w.postMessage({ id: ++job, base, x, y, key: k, sun, sunE, snow, wet, sky: { data: sky.data, w: sky.w, h: sky.h, E: sky.E } });
     },
     /** Once per frame, before anything is drawn. */
     frame(dt) {
-      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, q?.d.length ? 1 : 0); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
-      if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2);
+      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, (q?.d.length || 0) / 2); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
+      if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2); follow(W.uGl.value, W.uSunV.value);
     },
     /** Looks around from the eye, if it has moved. */
     look(e) { if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(e.z - H.z) > 0.7)) H = horizon(map, e.x, e.y, e.z, H?.up, H?.off); },

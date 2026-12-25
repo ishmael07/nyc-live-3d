@@ -138,6 +138,7 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
     s.fragmentShader = s.fragmentShader.replace(SUN, 'sunVis(vWpos+uSunV*.026+inverseTransformDirection(geometryNormal,viewMatrix)*.014,inverseTransformDirection(geometryNormal,viewMatrix))') /* the body that throws the shadow is a rough one: it must not lie on the fine one in patches */
       .replace('envL(vWpos,reflect(-wv,wn),material.roughness)', 'envL(vWpos,blurR(reflect(-wv,wn),material.roughness),min(1.,material.roughness*1.75))').replace('//PAINT', '').replace('void main() {', `${PAINT}\nvoid main() {`); }; } // our painting uses what shade() brings
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,press(position)));'); }; depth.customProgramCacheKey = () => 'body-depth';
+  depth.userData.bones = bones; // gfx/field.js asks here where feet and knees are: the soft shade on the ground walks along
   return { mat, depth, U };
 }
 const FARVS = /* glsl */ `

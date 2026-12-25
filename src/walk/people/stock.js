@@ -18,6 +18,7 @@ export function createStock({ low, group, moves, outfits, looks, invisible, load
   async function pack() {
     packs++; const c = await crowd(renderer), m = c.material(moves, outfits), one = (n, mat, cast) => { const g = c.geometry(n), o = dyn(new THREE.InstancedMesh(g, mat, n)); o.customDepthMaterial = m.depth; o.castShadow = cast > 0; o.receiveShadow = true; o.userData.cast = cast; return { o, a: g.attributes.aAnim, b: g.attributes.aBody, n: 0, max: n }; };
     const row = looks.map((l) => c.rows[l.file] ?? -1), some = Object.values(c.rows)[0] ?? 0; far = { c, m, row: row.map((r) => (r < 0 ? some : r)), seen: one(MOST, m.mat, 0), sun: one(MOST, invisible, low ? 7 : 6), close: low ? null : one(60, invisible, 1) }; for (const q of [far.sun, far.close]) if (q) q.o.userData.still = true;
+    far.m.depth.userData.bones = moves; // see skin.js
   }
   const add = (q, M, a, set, h, wide, row, fade) => { if (q.n >= q.max) return false; const i = q.n++; q.a.setXYZW(i, a, a, 0, set); q.b.setXYZW(i, h, wide, row, fade); q.o.setMatrixAt(i, M); return true; };
   const flush = (o, n, ...more) => { o.count = n; if (o.geometry.instanceCount !== undefined) o.geometry.instanceCount = n; o.visible = n > 0; if (!n) return; for (const a of [o.instanceMatrix, ...more]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }; // only what is in use goes out
