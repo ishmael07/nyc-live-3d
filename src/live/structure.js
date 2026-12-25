@@ -10,21 +10,31 @@ export function squares(P, put, size = CELL) {
   const rows = (Q, k, f) => { let lo = 1e9, hi = -1e9; for (const q of Q) { lo = Math.min(lo, q[k]); hi = Math.max(hi, q[k]); } const a = Math.floor(lo / size), b = Math.max(a, Math.ceil(hi / size) - 1); if (a === b) return f(Q, a); let rest = Q; for (let i = a; i <= b; i++) { const one = i < b ? cut(rest, k, (i + 1) * size, -1) : rest; if (one.length > 2) f(one, i); if (i < b) rest = cut(rest, k, (i + 1) * size, 1); if (rest.length < 3) break; } };
   rows(P, 0, (Q, i) => rows(Q, 1, (R, j) => put(`${i},${j}`, R)));
 }
+/** How much higher (or lower) than the usual 8.6 m the rails lie at a place: viaducts, stations on two levels, ramps. Taken from the ways of the trains. */
+export function heights(net, usual = 8.6, G = 32) {
+  const odd = new Set(), at = new Map(), cell = (x, y) => (Math.floor(x / G) + 8192) * 16384 + Math.floor(y / G), runs = (f) => { for (const e of net.edges.values()) { const p = e.f; for (let i = 0; i + 5 < p.length; i += 3) if (p[i + 2] > 3 && p[i + 5] > 3) f(p, i); } };
+  const over = (p, i, pad, f) => { for (let a = Math.floor((Math.min(p[i], p[i + 3]) - pad) / G); a <= Math.floor((Math.max(p[i], p[i + 3]) + pad) / G); a++) for (let b = Math.floor((Math.min(p[i + 1], p[i + 4]) - pad) / G); b <= Math.floor((Math.max(p[i + 1], p[i + 4]) + pad) / G); b++) f((a + 8192) * 16384 + b); };
+  runs((p, i) => { if (Math.abs(p[i + 2] - usual) > 0.1 || Math.abs(p[i + 5] - usual) > 0.1) over(p, i, 24, (k) => odd.add(k)); }); runs((p, i) => over(p, i, 24, (k) => { if (odd.has(k)) (at.get(k) || at.set(k, []).get(k)).push([p, i]); }));
+  const lift = (x, y) => { const l = at.get(cell(x, y)); if (!l) return 0; let best = 576, z = usual; for (const [p, i] of l) { const dx = p[i + 3] - p[i], dy = p[i + 4] - p[i + 1], u = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))), a = p[i] + dx * u - x, b = p[i + 1] + dy * u - y, d = a * a + b * b; if (d < best) { best = d; z = p[i + 2] + (p[i + 5] - p[i + 2]) * u; } } return z - usual; };
+  /** The same line with more points where the height changes. */
+  lift.dense = (f, closed = false) => { const o = [], n = f.length / 2; for (let i = 0; i < n; i++) { const x = f[i * 2], y = f[i * 2 + 1]; o.push(x, y); if (!closed && i === n - 1) break; const j = (i + 1) % n, dx = f[j * 2] - x, dy = f[j * 2 + 1] - y, m = Math.ceil(Math.hypot(dx, dy) / 12); if (m < 2) continue; let any = false; for (let k = 0; k <= m && !any; k++) any = !!lift(x + (dx * k) / m, y + (dy * k) / m); if (any) for (let k = 1; k < m; k++) o.push(x + (dx * k) / m, y + (dy * k) / m); } return o; };
+  return lift;
+}
 export function createStructure({ data, net, env }) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), lift = heights(net);
   const steel = new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true });
   // decks: polygons extruded downwards
   const pos = [], nor = [], col = [], idx = [];
   const v = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
   const tie = [0.62, 0.52, 0.44], girder = [0.62, 0.78, 0.68];
-  for (const rings of data.decks) {
-    const flat = [], holes = [];
+  for (const plan of data.decks) {
+    const rings = plan.map((r) => lift.dense(r, true)), flat = [], holes = [];
     rings.forEach((r, i) => { if (i) holes.push(flat.length / 2); for (const q of r) flat.push(q); });
-    const b = pos.length / 3; for (let i = 0; i < flat.length; i += 2) v(flat[i], flat[i + 1], TOP, 0, 0, 1, tie);
+    const b = pos.length / 3; for (let i = 0; i < flat.length; i += 2) v(flat[i], flat[i + 1], TOP + lift(flat[i], flat[i + 1]), 0, 0, 1, tie);
     for (const t of earcut(flat, holes)) idx.push(b + t);
     for (const r of rings) for (let i = 0; i < r.length; i += 2) {
       const x = r[i], y = r[i + 1], X = r[(i + 2) % r.length], Y = r[(i + 3) % r.length], L = Math.hypot(X - x, Y - y) || 1, nx = (Y - y) / L, ny = -(X - x) / L;
-      const a = v(x, y, TOP + 0.35, nx, ny, 0, girder), c = v(X, Y, TOP + 0.35, nx, ny, 0, girder), d = v(X, Y, TOP - DEPTH, nx, ny, 0, girder), e = v(x, y, TOP - DEPTH, nx, ny, 0, girder);
+      const p = TOP + lift(x, y), q = TOP + lift(X, Y), a = v(x, y, p + 0.35, nx, ny, 0, girder), c = v(X, Y, q + 0.35, nx, ny, 0, girder), d = v(X, Y, q - DEPTH, nx, ny, 0, girder), e = v(x, y, p - DEPTH, nx, ny, 0, girder);
       idx.push(a, e, d, a, d, c);
     }
   }
@@ -33,17 +43,17 @@ export function createStructure({ data, net, env }) {
   const deck = new THREE.Mesh(g, steel); deck.frustumCulled = false;
   const C = data.columns, cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
   const cm = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 }), C.length / 2), m = new THREE.Matrix4();
-  for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeTranslation(C[i], C[i + 1], 0));
+  for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeScale(1, 1, 1 + lift(C[i], C[i + 1]) / (TOP - 0.6)).setPosition(C[i], C[i + 1], 0));
   cm.frustumCulled = false;
   // rails: thin ribbons per track
   const ribbon = (lists, z, half, gauge) => {
-    const p = [], ix = [];
+    const p = [], ix = [], el = z > 5; if (el) lists = lists.map((f) => lift.dense(f));
     for (const f of lists) for (const off of gauge) {
       const n = f.length / 2; let s = p.length / 3;
       for (let i = 0; i < n; i++) {
         const j = Math.min(i, n - 2), k = Math.max(0, i - 1); let dx = f[j * 2 + 2] - f[k * 2], dy = f[j * 2 + 3] - f[k * 2 + 1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
         const x = f[i * 2] - dy * off, y = f[i * 2 + 1] + dx * off;
-        p.push(x - dy * half, y + dx * half, z, x + dy * half, y - dx * half, z);
+        const h = el ? z + lift(f[i * 2], f[i * 2 + 1]) : z; p.push(x - dy * half, y + dx * half, h, x + dy * half, y - dx * half, h);
         if (i) { const a = s + i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); }
       }
     }
@@ -101,7 +111,7 @@ export function createStructure({ data, net, env }) {
   const solid = (g, o) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); q.setIndex(g.i); const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
-  let ug = 0, want = 0, riding = false;
+  let ug = 0, want = 0, riding = false, way = null; const plainly = () => riding && !way; // a ride on the map keeps the plain slab; on foot the built steel stays while one stands above the street
   // Near the walker the slab, the plain posts and the stations step aside for built ones. `gone` is told every frame; when nobody tells it any more (the map, a ride), everything is back as before.
   // The big meshes are never touched (the walk mode sorts their buffers into squares, once): what is left of them near the walker stands in three small meshes of their own.
   const plain = [deck, plat, roof].map((m) => m.material), roofM = roof.material; // the map's own materials: on foot the meshes wear copies, which follow these
@@ -125,18 +135,18 @@ export function createStructure({ data, net, env }) {
       const no = new Set(L), left = [...stations, ...houses].filter((q) => !no.has(q)); [plat, roof].forEach((m, k) => fill(near[k + 1], by(left, k ? ROOF : FAR).map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
     }
     const E = cm.instanceMatrix, now = new Set(); if (set) for (let i = 0; i < C.length; i += 2) if (set.has(`${Math.floor(C[i] / CELL)},${Math.floor(C[i + 1] / CELL)}`)) now.add(i / 2);
-    const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = E.array[i * 16 + 10] = v; E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
+    const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = v; E.array[i * 16 + 10] = v && 1 + lift(C[i * 2], C[i * 2 + 1]) / (TOP - 0.6); E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
   }
-  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, get riding() { return riding; }, gone(set, L, x, y) { if (riding) return; beat = 3; hide(set, L, x, y); } };
+  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
   return {
-    group, plates, setRide(v) { riding = v; }, setUnderground(on) { want = on ? 1 : 0; },
+    group, plates, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {
       if (beat > 0 && !--beat) hide(null, []);
       ug += (want - ug) * Math.min(1, dt * 5);
-      deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !riding; rails.children[0].visible = !(beat > 0 && sign); plat.visible = zoom > 14 && !riding;
+      deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !plainly(); rails.children[0].visible = !(beat > 0 && sign); plat.visible = zoom > 14 && !plainly();
       const built = beat > 0 && !!sign;
       const ro = beat > 0 ? 1 : Math.max(0, Math.min(1, 18.4 - zoom)); if (roofM.transparent !== (beat <= 0)) { roofM.transparent = beat <= 0; roofM.needsUpdate = true; } roofM.opacity = ro; roofM.depthWrite = ro > 0.98; roof.visible = plat.visible && ro > 0.01; if (near) for (const m of near) m.visible = built; if (built) deck.visible = plat.visible = roof.visible = false; // platform roofs lift away as you zoom in on a train
-      deck.position.z = riding ? -0.55 : 0;
+      deck.position.z = plainly() ? -0.55 : 0;
       tunM.opacity = ug * 0.55; tun.visible = ug > 0.02 && zoom > 13;
       const k = 1 - 0.72 * env.night; railM.color.setHex(0xb9c0c6).multiplyScalar(k); bedM.color.setHex(0x6d655c).multiplyScalar(k);
     },
