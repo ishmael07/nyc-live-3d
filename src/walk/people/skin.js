@@ -18,7 +18,7 @@ export function outfitTexture(rows) {
   return plain(new THREE.DataTexture(d, COLS, Math.max(1, rows.length), THREE.RGBAFormat, THREE.FloatType));
 }
 const MOVE = /* glsl */ `
-attribute vec4 aBone, aWeight, aTan, aAnim, aBody; attribute vec2 aPart; // aAnim: row a, row b, blend, outfit. aBody: height, width, what is in the hand, how far faded out. aPart: number of the part, thin places
+attribute vec4 aBone, aWeight, aTan, aAnim, aBody; attribute vec2 aPart; // aAnim: row a, row b, blend, outfit. aBody: height, width, what is in the hand, how far faded out. aPart: number of the part, thin places (skin) or how light it is there (cloth: the lining of a coat shares its picture with the outside)
 uniform highp sampler2D uBones, uCols; uniform float uTime; uniform vec4 uHead; vec3 gDn=vec3(0.); float gShut=0.;
 vec4 row(int x,float r){ return texelFetch(uBones,ivec2(x,int(r+.5)),0); }
 #ifdef LEAN
@@ -84,7 +84,7 @@ vec3 paint(){
       if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
     if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
-  vec4 k=uKind[p]; c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
+  vec4 k=uKind[p]; gOcc*=vP.w; c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
   #ifdef FINE
     { vec4 w=texture(uWeave,vec3(q/uSize.z*k.y,k.x)); float s=uStrong[p]; gT.xy+=(w.rg*2.-1.)*s; c*=1.+(w.b-.5)*1.5*s; gOcc*=mix(1.,.72+.28*w.a,s*smoothstep(.004,.001,px)); gRough+=(.5-w.a)*.10*s; }
   #endif
