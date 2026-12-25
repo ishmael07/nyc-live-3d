@@ -97,16 +97,17 @@ test('the signs of a corner are put together: posts, plates one above the other,
   try {
     const { createSigns } = await import('../src/walk/signs.js'), posts = {}, streets = { on: { add: [], drop: [] }, tiles: new Map(), chunks: new Map(), kerb: (x, y) => Math.min(-x, -y) - 4 }, plate = (t, a) => ({ t, a });
     const things = { ready: Promise.resolve(), kindOf: () => ({}), sort: (n) => ({ rows: new Map(), add: (k, R) => { posts[n] = R; }, drop: () => { posts[n] = []; }, flush() {} }) }, renderer = { copyTextureToTexture() {}, getContext: () => ({}), properties: { get: () => ({}) } };
-    const c = { i: 0, j: 0, ox: -60, oy: -60, tile: 't', signs: [], props: { signals: [-5, -5, 0, 0, 0, 0], lamps: [-4.5, -14, 0, 0] }, poles: [
+    const c = { i: 0, j: 0, ox: -60, oy: -60, tile: 't', signs: [], posts: [-30, -5, 0.05, -5, -13, 0.05, -9, -9, 0.4], props: { signals: [-5, -5, 0, 0, 0, 0], lamps: [-4.5, -14, 0, 0] }, poles: [
       { x: -30, y: -5, on: 0, plates: [plate('PS-3G|12|18||NO STANDING ANYTIME <->', -1.6), plate('PS-9A|18|6||PAY BY CELL', -1.5), plate('PS-592C|12|18||2 HMP COMMERCIAL VEHICLES ONLY <->', 1.6)] },
       { x: -6, y: -6, on: 3, plates: [plate('SN-1|30|9||PRINCE ST', 0.4), plate('SN-2|30|9||BROADWAY', 0.4), plate('R6-1|36|12|L|ONE WAY ARROW', 0)] },
-      { x: -5, y: -13, on: 0, plates: [plate("SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", 1.57)] }] };
+      { x: -5, y: -13, on: 0, plates: [plate("SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", 1.57)] },
+      { x: -40, y: -5, on: 3, plates: [plate('R1-1|30|30||STOP', 1.6)] }] };
     streets.chunks.set('0,0', c); const S = createSigns({ streets, quality: 'high', renderer, things }), run = async (n) => { for (let i = 0; i < n; i++) { S.update({ player: { x: 0, y: 0 } }); await 0; } }, list = () => { const o = []; S.plates.meshes.forEach((m) => { const A = m.geometry.getAttribute('pA').data.array; for (let i = 0; i < m.geometry.instanceCount; i++) o.push(A.slice(i * 12, i * 12 + 12)); }); return o; };
-    streets.on.add.forEach((f) => f(c)); await new Promise((q) => setTimeout(q, 5)); await run(120); let P = list(); assert.equal(P.length, 7, 'every plate is there');
+    streets.on.add.forEach((f) => f(c)); await new Promise((q) => setTimeout(q, 5)); await run(120); let P = list(); assert.equal(P.length, 8, 'every plate is there');
     const wide = (w) => P.filter((v) => Math.abs(v[4] * 2 - w * 0.0254) < 1e-4), one = P.filter((v) => Math.hypot(v[0] + 30, v[1] + 5) < 0.1), same = one.filter((v) => Math.sin(v[3]) < 0).sort((a, b) => a[2] - b[2]); assert.equal(one.length, 3); assert.equal(same.length, 2);
     assert.ok(same[0][2] + same[0][5] <= same[1][2] - same[1][5] + 1e-6 && same[0][2] - same[0][5] > 2, 'two plates on one side stand one above the other, over the heads'); const [board] = wide(120); assert.ok(board[2] - board[5] > 4.2 && streets.kerb(board[0], board[1]) < -1, `the board hangs over the road ${board}`);
-    assert.equal(posts.railpost.length, 1); assert.equal(posts.post.length, 2, 'the lamp carries the arm and its tie, no post'); assert.ok(P.filter((v) => Math.hypot(v[0] + 5, v[1] + 5) < 0.7).length === 3, 'the signal carries its three');
-    streets.tiles.set('t', { edges: [{ name: 'Broadway', pts: [0, -100, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }] }); await run(12); P = list(); assert.equal(P.length, 7); const [p, b] = wide(30); assert.ok(Math.abs(Math.cos(p[3] - b[3])) < 1e-3, 'the blades cross');
+    assert.equal(posts.railpost.length, 2); const hard = () => c.posts.filter((v, i) => i % 3 === 0).sort((a, b) => a - b); assert.deepEqual(hard(), [-40, -30, -9, 1e7], 'a post is in the way where one is drawn, and nowhere else'); assert.equal(posts.post.length, 2, 'the lamp carries the arm and its tie, no post'); assert.ok(P.filter((v) => Math.hypot(v[0] + 5, v[1] + 5) < 0.7).length === 3, 'the signal carries its three');
+    streets.tiles.set('t', { edges: [{ name: 'Broadway', pts: [0, -100, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }] }); await run(12); P = list(); assert.equal(P.length, 8); assert.deepEqual(hard(), [-40, -30, -9, 1e7]); const [p, b] = wide(30); assert.ok(Math.abs(Math.cos(p[3] - b[3])) < 1e-3, 'the blades cross');
     streets.on.drop.forEach((f) => f(c)); await run(2); assert.equal(list().length, 0, 'and all go with their block'); S.dispose();
   } finally { [globalThis.document, globalThis.FontFace] = had; }
 });

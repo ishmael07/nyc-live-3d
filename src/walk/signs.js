@@ -114,9 +114,11 @@ export function createSigns({ streets, quality, renderer, things = null }) {
     for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, v.up ? 0 : l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
   }
   const clear = (k) => { for (const [s, b] of arms) if (b === k) arms.delete(s); late.delete(k); const w = work.get(k); if (w) bare(w); work.delete(k); todo.delete(k); };
+  /** One bumps into a post where one is drawn: signs that moved to a signal or over the road leave none behind, and their new posts stand in the way. */
+  function solid(c, p, on) { const Q = c.posts; if (!Q) return; for (let i = 0; i < Q.length; i += 3) if (Q[i + 2] === 0.05 && Math.hypot(Q[i] - p.x, Q[i + 1] - p.y) < 0.01) { if (!on) Q[i] = 1e7; return; } if (on) Q.push(p.x, p.y, 0.05); }
   function raise(c) {
     if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`; clear(k); const S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
-    for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on) || L[0].up) continue; const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
+    for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on)) continue; if (L[0].up) { solid(c, p, more.some((r) => !r[9].lean && r[0] === p.x && r[1] === p.y)); continue; } solid(c, p, true); const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
     for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
   }
   streets.on.add.push(raise);
