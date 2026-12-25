@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { kitMaterial } from '../../kit.js';
 import { W } from '../../shade.js';
 import { N } from '../../people/rig.js';
-import { H, OUT, read, mouth } from './arms.js';
+import { H, OUT, read, mouth, look as lens } from './arms.js';
 import { model, TOOLS, canopy } from './models.js';
 import { Clay } from './shapes.js';
 import { ITEMS } from './catalog.js';
@@ -40,14 +40,14 @@ export function createHand(play, on = {}) {
   const S = { id: null, q: null, b: null, full: 1, show: 1, go: 0, t: 0, phase: '', bites: 0, next: null, tool: 0, load: false, cool: 0, wait: 0, gone: false }, G = { on: false, low: false, keep: 0, act: null, todo: null }, U = { id: null, want: null, open: 0, flip: 0, gust: 0, t: 0 }; let main = null, fill = null, tool = null, brolly = null, spare = null, seen = false, steamK = 0;
   // ---- hooked onto the motion of your body: the style before a step, the places after it
   const step = own.move.update; own.move.update = (dt, s, out, at) => {
-    const free = !s.style, mine = H.kr > 0 && H.kind, um = H.kl > 0 && H.left; seen = !play.vehicle && me.mode !== 'down' && !own.hidden; if (seen && free && on.riding?.()) { s.style = 'board'; s.look = -1.05; } else if (seen && free && (mine || um)) s.style = 'goods'; else if (seen && s.style === 'phone' && um && H.left === 'umbrella') s.style = 'goodsphone'; H.first = me.first && !me.selfie; if (seen && mine && H.e > 0.02) s.look = (s.look || 0) * (1 - ease(H.e)); H.off = !(seen && (s.style === 'goods' || s.style === 'goodsphone')); H.phone = s.style !== 'goods';
+    const free = !s.style, mine = H.kr > 0 && H.kind, um = H.kl > 0 && H.left; seen = !play.vehicle && me.mode !== 'down' && !own.hidden; if (seen && free && on.riding?.()) { s.style = 'board'; s.look = -1.05; } else if (seen && free && (mine || um)) s.style = 'goods'; else if (seen && s.style === 'phone' && um && H.left === 'umbrella') s.style = 'goodsphone'; H.first = me.first && !me.selfie; if (H.first) { const c = play.walk.view?.cam; if (c?.isCamera) lens(c.fov, c.aspect); } if (seen && mine && H.e > 0.02) s.look = (s.look || 0) * (1 - ease(H.e)); H.off = !(seen && (s.style === 'goods' || s.style === 'goodsphone')); H.phone = s.style !== 'goods';
     step.call(own.move, dt, s, out, at); read(out, at); if (on.bones) on.bones(out, at); if (seen && S.chew > 0) out[at + N * 12 + 3] += 0.35 * Math.sin(S.chew * 21) * Math.min(1, S.chew); // chewing: the corners of the mouth move
   };
   const strip = () => { for (const m of [main, fill, tool]) if (m) { m.removeFromParent(); m.material.dispose(); } if (S.b) S.b.used--; if (tool) tool.geometry.dispose(); main = fill = tool = null; };
   const COL = new THREE.Color();
   function build(id, full) {
     strip(); S.gone = false; S.id = id; S.q = id ? ITEMS[id] : null; S.full = S.show = full; S.phase = ''; S.go = 0; S.load = false; H.e = 0; H.dig = 0; if (!S.q) { S.b = null; H.kind = ''; H.edge = 0.1; H.side = H.near = H.nod = 0; return; }
-    const q = S.q, b = (S.b = bodyOf(q.art)); b.used++; const dish = b.hold === 'tray' || (b.hold === 'hang' && !!b.tool); S.dish = dish && q.kind === 'food'; H.kind = S.dish ? 'tray' : b.hold === 'tray' ? 'cup' : b.hold; H.r = S.dish ? 0.012 : b.r; H.r2 = S.dish ? b.r : 0.0; H.hangs = b.hold === 'hang'; H.straw = !!b.straw; H.side = b.side || 0; H.wide = 0; H.near = b.near || 0; H.nod = b.nod || 0;
+    const q = S.q, b = (S.b = bodyOf(q.art)); b.used++; const dish = b.hold === 'tray' || (b.hold === 'hang' && !!b.tool); S.dish = dish && q.kind === 'food'; H.kind = S.dish ? 'tray' : b.hold === 'tray' ? (b.grip ? 'cup' : 'plate') : b.hold; H.grip = S.dish && !!b.grip; H.r = S.dish ? 0.012 : b.r; H.r2 = S.dish ? b.r : 0.0; H.hangs = b.hold === 'hang'; H.straw = !!b.straw; H.side = b.side || 0; H.wide = 0; H.near = b.near || 0; H.nod = b.nod || 0;
     main = mesh(b.geo, skin(b.label ? label(b.label) : null)); group.add(main); if (b.fill) { fill = mesh(b.fill, skin(null)); fill.receiveShadow = true; group.add(fill); } const u = main.material.U; if (b.bite) { u.uAx.value.set(b.up ? 0 : 1, 0, b.up ? 1 : 0); u.uIn.value.set(b.inside?.length === 7 ? b.inside : '#e9cfa0'); u.uBite.value.y = 1; }
     if (S.dish) { const k = new Clay(); H.tip = TOOLS[b.tool || 'hand'](k); S.body = k.i.length; const c = b.fill ? COL.fromBufferAttribute(b.fill.attributes.color, Math.floor(b.fill.attributes.color.count * 0.6)) : COL.set(0xd8a255); S.n0 = k.i.length; k.of(0xffffff, 0.5, 0.2, 200); k.col.copy(c); k.blob(H.tip - 0.004, 0, 0.004, b.tool === 'hand' ? 0.016 : 0.012, b.tool === 'hand' ? 0.013 : 0.01, 0.008, 7); tool = mesh(k.done(), skin(null)); group.add(tool); }
     if (b.hold === 'read') { const x = b.geo.boundingBox; H.side = -x.min.y - 0.02; H.wide = x.max.y - x.min.y - 0.02; }
