@@ -97,7 +97,10 @@ def kinds(q, T, c, over):
     F, UV, M = q['F'], q['UV'], q['M']; kind = np.full(len(F), TOP); mats = q['mats']; head = next(i for i, m in enumerate(mats) if 'head' in m); name = lambda i: mats[i].split('_', 1)[1].lower() if '_' in mats[i] else mats[i].lower()
     mid = UV[F].mean(1); P0 = q['P'][F].mean(1); lead = np.array(q['raw'])[q['lead'][F]]; big = np.array([np.unique(r, return_counts=True)[0][np.argmax(np.unique(r, return_counts=True)[1])] for r in lead])
     face = picture(T[mats[head]]['color']); h = face.shape[0]; cheek = face[int(0.31 * h):int(0.40 * h), int(0.41 * h):int(0.59 * h), :3].reshape(-1, 3); q['skin'] = np.median(cheek, 0); q['face'] = face
-    t = M == head; eye = t & (mid[:, 0] > 0.2) & (mid[:, 0] < 0.33) & (mid[:, 1] > 0.86); kind[t] = SKIN; kind[t & (mid[:, 0] < 0.205) & (mid[:, 1] > 0.62)] = MOUTH; kind[eye] = EYE
+    t = M == head; kind[t] = SKIN; kind[t & (mid[:, 0] < 0.205) & (mid[:, 1] > 0.62)] = MOUTH
+    for x in np.unique(c[t]):                                                  # the eyes are two small balls of their own; two heads of the library have them at another place of the picture
+        j = t & (c == x); z = q['P'][F[j]].reshape(-1, 3)
+        if np.ptp(z, 0).max() < 0.045 and min(np.linalg.norm(z.mean(0) - e) for e in q['eyes']) < 0.02: kind[j] = EYE
     main = np.bincount(c[t & (kind == SKIN)]).argmax(); kind[t & (kind == SKIN) & (c != main)] = SCALP                      # plaits and buns are pieces of their own
     for i, m in enumerate(mats):
         n, t = name(i), M == i
@@ -345,7 +348,7 @@ def levels(p, F, goals, tmp, deep, most=9600):
     p['position'].astype('f4').tofile(f'{tmp}/pos.f32'); att.tofile(f'{tmp}/att.f32'); runs = []; sets = {'head': np.isin(k, (SKIN, SCALP, EYE, MOUTH)) & (p['bone'][F[:, 0], 0] == 4), 'card': (k == CARD) | (k == FUR), 'lash': k == LASH}; sets['body'] = ~(sets['head'] | see); put = lambda n, f: f.astype('u4').tofile(f'{tmp}/{n}.u32')
     for n, m in sets.items(): put(n, F[m]); runs.append({'in': n, 'out': n + '0', 'target': 0}) if m.any() else None
     if sets['body'].sum() > most: runs[-1].update(target=most, error=0.004, lock=1)
-    dark = np.zeros(len(p['position']), 'u1'); dark[F[deep]] = 1; dark[F[~deep]] = 0; dark.tofile(f'{tmp}/deep.u8')               # what lies in deep shade under something else comes through it when the triangles get few
+    deep = deep & (p['position'][F][..., 2].mean(1) < 1.36); dark = np.zeros(len(p['position']), 'u1'); dark[F[deep]] = 1; dark[F[~deep]] = 0; dark.tofile(f'{tmp}/deep.u8')               # what lies in deep shade under something else comes through it when the triangles get few; one looks into a hood, though
     at = np.unique(np.rint(p['position'] * 2e4).astype(int), axis=0, return_inverse=True)[1].ravel(); on = [np.isin(at, at[np.unique(F[sets[n]])]) for n in ('head', 'body')]; (on[0] & on[1]).astype('u1').tofile(f'{tmp}/lock.u8')  # the ring where head and body meet stays
     cards = int(((k == CARD) | (k == FUR)).sum())                                           # head and body thin out apart from each other: a face needs its triangles
     for i, (gh, gb, gc, e) in enumerate(goals): runs += [{'in': 'head', 'out': f'head{i + 1}', 'target': gh, 'error': e, 'flags': [], 'lock': 1}, {'in': 'body0', 'out': f'body{i + 1}', 'target': gb, 'error': e * 1.5, 'flags': ['Prune'], 'lock': 1, 'drop': 1}] + ([{'in': 'card', 'out': f'card{i + 1}', 'target': int(min(cards, gc)), 'error': 0.2}] if cards else [])
