@@ -111,7 +111,7 @@ look('m-sherpa', 'Male_Adult_07', 'sherpa', knitcap('#6b2a2c', stitch=.0075, see
 look('m-bomber-black', 'Sports_Male_04', 'bomberblack', hood(jersey('#4a4c50'), None, kind='cotton', mat='hood', cords='#d0cec8'), wear='jeans boot short', legs='Male_Adult_08')
 look('m-vest-office', 'Business_Male_06', 'vestblack', phones(color='#e8e6e1', cup='#dedbd4', soft='#b9b5ac', big=.92), sling('#1f2226', 'canvas'), wear='slacks dress short')
 look('m-barn-navy', 'Male_Adult_14', 'barnnavy', tucked(tweedy('#6a5a44', '#a5927a'), seed=6), lenses('#5a5d62', (.0245, .0175), 2.4, metal=.8), wear='slacks dress short', tags=dict(old=True), share=0.6)
-look('m-leather-brown', 'Male_Adult_17', 'bikerbrown', wear='jeans boot short', tags=dict(hat='cap'))
+look('m-leather-brown', 'Male_Adult_17', 'bikerbrown', hood(jersey('#0a2f68'), None, kind='cotton', mat='hood', cords='#d8d8d4'), wear='jeans sneaker short', tags=dict(hat='cap'))
 look('m-afro-down', 'Male_Adult_18', 'puffer', wear='jeans sneaker short', tags=dict(hood=2))
 look('m-puffer-olive', 'Male_Adult_01', 'pufferolive', knitcap('#1d1f24', seed=9), wear='jeans sneaker short', legs='Male_Adult_12')
 # ------------------------------------------------------------------ women
