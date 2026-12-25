@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CAP, PICTURES, createRoom, room, sharpness } from '../src/ultra.js';
 import { readFileSync } from 'node:fs';
 import { HEAD, OUT2 } from '../src/walk/shade.js';
+import { read } from '../src/walk/gfx/volume.js';
 import * as Y from '../src/walk/gfx/rays.js';
 import { JOIN } from '../src/walk/gfx/passes.js';
 
@@ -43,4 +44,12 @@ test('the panorama stands in the street it was taken in: which way its walls lie
 
 test('the houses give main a name of their own: the macro of the third output is out of their way first', () => {
   const s = readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'); assert.match(HEAD, /^\s*#ifdef PLY[^\n]*\n#undef main\n#endif/); assert.match(s, /#define main surface/); assert.ok(s.indexOf('OUT2 +') < s.indexOf('SUN + PLIES'), 'HEAD comes between OUT2 and their define');
+});
+
+test('between a red wall in the sun and a blue sky a wall in the shade gets its true colour, though the green is kept from above only', () => {
+  const V = new Float32Array(16), put = (d, L) => { const [x, y, z] = d, Y0 = 0.3 * L[0] + 0.59 * L[1] + 0.11 * L[2], w = L[0] - L[2], g = L[1] - 0.5 * (L[0] + L[2]), s = [0.25, 0.5 * x, 0.5 * y, 0.5 * z], q = [0.785398 * 0.315392 ** 2 * (3 * z * z - 1), 0.785398 * 0.546274 ** 2 * (x * x - y * y), 0.785398 * 1.092548 ** 2 * x * y];
+    for (let i = 0; i < 4; i++) { V[i] += Y0 * s[i]; V[4 + i] += w * s[i]; } for (let i = 0; i < 3; i++) { V[8 + i] += Y0 * q[i]; V[12 + i] += w * q[i]; } V[11] += g * s[0]; V[15] += g * s[3]; };
+  const red = [1.2, 0.4, 0.22], sky = [0.3, 0.42, 0.8], on = (d, n) => { const [x, y, z] = d, [a, b, c] = n; return 0.25 + 0.5 * (x * a + y * b + z * c) + 0.785398 * (0.315392 ** 2 * (3 * z * z - 1) * (3 * c * c - 1) + 0.546274 ** 2 * (x * x - y * y) * (a * a - b * b) + 1.092548 ** 2 * x * y * a * b); };
+  const A = [0, 0.9, 0.43589], B = [0, 0.2, 0.9798]; put(A, red); put(B, sky);
+  for (const n of [[0, 1, 0], [0, 0, 1], [0.6, 0.8, 0]]) { const a = on(A, n), b = on(B, n), got = read(V, 0, ...n); got.forEach((v, c) => { const t = a * red[c] + b * sky[c]; assert.ok(Math.abs(v - t) < 0.02 * t, `${n} ${c}: ${v} ${t}`); }); }
 });
