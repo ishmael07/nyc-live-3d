@@ -10,7 +10,7 @@ import { createChase } from './car/camera.js';
 import { createHeroes } from './car/hero.js';
 import { createSeat, local, place, beside, sits } from './car/seat.js';
 import { layout } from './car/cabin.js';
-import { Track, createBrain, lights } from './car/bot.js';
+import { Track, createBrain, lights, past } from './car/bot.js';
 import { createGuide } from './car/guide.js';
 import { createCab, isCab } from './car/cab.js';
 import { createFx } from './car/fx.js';
@@ -33,7 +33,7 @@ export function createDrive(play) {
   const guide = createGuide({ way, at: () => (play.vehicle && play.vehicle.h != null ? play.vehicle : { x: me.x, y: me.y, h: me.heading, v: 0 }), emit: play.emit }), red = lights(null, streets.tiles, (x, y) => { const [i, j] = tileAt(x, y); return [`${i}/${j}`]; }, { phase, light }, () => (T()?.clock != null ? play.now || Date.now() : play.now || Date.now()) / 1000);
   const env = { around: sim.around, folks, red, way, clear: streets.clear, slick: () => slick(walk.view?.weather), rescue(c, T, st) {
     // somebody who drives himself is put a little further along his own way, straight and in the lane that is free
-    if (T && st) { const free = sim.room(c), p = [0, 0, 0]; for (let d = 1 + min(4, st.lost) * 6; d < 60; d += 3) for (const side of [st.side, 0, 1.7, -1.7, 3.4, -3.4]) { T.pos(min(T.len - 1, st.s + d), side, p); if (!free(p[0], p[1], p[2])) continue; const b = body(c); [c.x, c.y, c.h] = p; b.vx = b.vy = b.yr = 0; c.v = 0; st.side = side; st.first = true; return true; } } return sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
+    return past(c, T, st, sim.room(c)) || sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
   /** How many traffic lights lie on a way. */
   const lamps = (w) => { let n = 0, lx = 1e9, ly = 0; const t = new Track(w), T0 = streets.tiles; for (let s = 9; s < w.len - 4; s += 7) { const p = t.pos(s); for (const g of T0.values()) if (g) for (const q of g.nodes) if (q?.signal && hypot(q.x - p[0], q.y - p[1]) < 7 && hypot(q.x - lx, q.y - ly) > 14) { n++; lx = q.x; ly = q.y; } } return n; };
   const cab = createCab({ play, sim, seat, bot, way, hero, chase, guide, road: (...a) => api.road(...a), lamps, free: outside, soon: (t, f) => later.push({ t, f }) });
