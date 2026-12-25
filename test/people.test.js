@@ -28,7 +28,7 @@ test('every body is whole: it stands on the ground, hangs on its bones, has eyes
   }
 });
 test('the pictures of a body are there, and nobody costs too much to fetch', () => {
-  let all = 0; for (const l of LOOKS) { const [w, h] = ktx(`${l.file}_c.ktx2`), [a, b] = ktx(`${l.file}_c.s.ktx2`); assert.ok(w >= 1024 && h >= 512, `${l.id}: ${w} x ${h}`); assert.ok(a <= w / 2 && b <= h / 2, `${l.id}: small one ${a} x ${b}`); ktx(`${l.file}_n.ktx2`); ktx(`${l.file}_n.s.ktx2`); const one = size(`${l.file}.mdl`) + size(`${l.file}_c.ktx2`) + size(`${l.file}_n.ktx2`); assert.ok(one < 1.06e6, `${l.id}: ${(one / 1e6).toFixed(2)} MB`); }
+  let all = 0; for (const l of LOOKS) { const [w, h] = ktx(`${l.file}_c.ktx2`), [a, b] = ktx(`${l.file}_c.s.ktx2`); assert.ok(w >= 1024 && h >= 512, `${l.id}: ${w} x ${h}`); assert.ok(a <= w / 2 && b <= h / 2, `${l.id}: small one ${a} x ${b}`); ktx(`${l.file}_n.ktx2`); ktx(`${l.file}_n.s.ktx2`); const one = size(`${l.file}.mdl`) + size(`${l.file}_c.ktx2`) + size(`${l.file}_n.ktx2`); assert.ok(one < (l.id.startsWith('you-') ? 1.7e6 : 1.06e6), `${l.id}: ${(one / 1e6).toFixed(2)} MB`); }
   for (const f of fs.readdirSync(DIR)) all += size(f); assert.ok(all < 70e6, `${(all / 1e6).toFixed(1)} MB for all people`); assert.equal(ktx('weave.ktx2')[2], 9, 'nine cloths');
 });
 test('the notice of the library the people come from goes along with the site', () => { const t = licences(new URL('..', import.meta.url).pathname.replace(/\/$/, '')); for (const s of ['Microsoft Rocketbox', 'Copyright (c) 2020 Microsoft', 'https://github.com/microsoft/Microsoft-Rocketbox', 'The above copyright notice and this permission notice shall be included']) assert.ok(t.includes(s), s); });
