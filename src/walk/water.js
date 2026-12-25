@@ -56,7 +56,7 @@ void main(){
 #else
   WAVE(.62,.125,1.7,.94,2.0) lost+=.008;
 #endif
-  float j0=ignW(gl_FragCoord.xy), j1=ignW(gl_FragCoord.yx+17.), str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
+  float j0=fract(hash2(gl_FragCoord.xy)+uCsmZ.w*.6180), j1=fract(hash2(gl_FragCoord.yx+57.)+uCsmZ.w*.7549), /* loose dots: an even pattern would show as a weave on the water */  str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
 #ifndef POND
   // the wake of a boat: two arms of steep short waves at 19.5 degrees, waves across between them, white water behind the stern. uBoat: x, y, length, how fast; uBoatV: its heading, half its width
   for(int i=0;i<BOATS;i++){ vec4 b=uBoat[i], v=uBoatV[i]; if(b.w<.4) continue; vec2 r=w-b.xy; float a=-dot(r,v.xy)+b.z*.5, o=dot(r,vec2(-v.y,v.x)); if(a<-2.||a>1100.||abs(o)>a*.42+v.z*2.+4.) continue; float fade=exp(-a/(90.+b.w*42.)), lam=b.w*b.w*.64, L=max(lam*.34,1.6), arm=a*.354+v.z*.7, da=(abs(o)-arm)/(1.6+a*.045), ph=6.2832*(a*.62+abs(o)*.88)/L, near=1.-smoothstep(L*.12,L*.42,px); vec2 out1=normalize(vec2(-v.y,v.x)*sign(o)-v.xy*.7);
@@ -79,7 +79,7 @@ void main(){
   float rough=clamp(sqrt(sqrt(sg2*2.)),.05,.62); vec3 up=vec3(0.,0.,1.), R=reflect(-V,N); R.z=abs(R.z)+sg*.35; R=normalize(R); vec3 far=skyAt(R), m;
 #ifndef FEW
   // every frame other facets of the rough water, blended by the past frames: that draws lights and towers out into long streaks. At night lamps and windows are far brighter than a screen shows them
-  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); if(dist>400.) c=mix(c,sk,smoothstep(.03,.14,r3.z)); c=mix(c,h.rgb,h.a); c+=max(c-sk*1.4-.02,0.)*.35*uDark; m+=min(c,vec3(mix(90.,3.2,uDark))); }
+  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); c=mix(c,sk,smoothstep(.03,.14,r3.z)*smoothstep(260.,900.,dist)); c=mix(c,h.rgb,h.a); c+=max(c-sk*1.4-.02,0.)*.35*uDark; m+=min(c,vec3(mix(90.,3.2,uDark))); }
   m/=float(RAYS);
 #else
   m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb; m=mix(m,far,smoothstep(.35,.8,R.z)*.6); m+=max(m-far*1.4,0.)*.6*uDark;

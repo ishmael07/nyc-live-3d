@@ -6,6 +6,7 @@ import { pieces, stands, shine } from './model.js';
 import { Strip, piece } from '../steel.js';
 import { lamps } from '../lamps.js';
 import { slice } from '../slice.js';
+import { setCut } from '../../gfx/cut.js';
 import { W } from '../../shade.js';
 
 const { hypot, abs, max, min, round } = Math, q = [0, 0];
@@ -14,6 +15,11 @@ export function stretches(P, len) { const S = []; for (let i = 0; i < P.length; 
 /** Triangles people bump into: of solid pieces, and only those that stand upright. */
 function walls(s, org) {
   const [pos, idx] = s.solid, L = [], n = [0, 0, 0]; s.pieces.forEach((p, i) => { if (!p[3]) return; for (let k = s.cuts[i][2]; k < s.cuts[i][3]; k += 3) { const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3; if (min(pos[a + 2], pos[b + 2], pos[c + 2]) > 1.6) continue; const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2]; n[0] = uy * vz - uz * vy; n[1] = uz * vx - ux * vz; n[2] = ux * vy - uy * vx; if (abs(n[2]) > 0.5 * hypot(...n)) continue; L.push(idx[k], idx[k + 1], idx[k + 2]); } }); s.solid = null; return L.length ? slice(pos, L, [org[0], org[1], 0]) : null;
+}
+/** Ground on which the records of the city know a house that is really a part of the bridge, or that would stand through its road: rings in world metres. */
+export function folds(b) {
+  const at = (t, o) => { b.line.place(t, o, q); return [q[0], q[1]]; }, R = (b.clear || []).map(([t0, t1, o0, o1]) => [Float32Array.from([at(t0, o0), at(t1, o0), at(t1, o1), at(t0, o1)].flat())]);
+  if (b.light) R.push([Float32Array.from(Array.from({ length: 12 }, (_, i) => at(b.light[0] + Math.cos((i * Math.PI) / 6) * 4.3, b.light[1] + Math.sin((i * Math.PI) / 6) * 4.3)).flat())]); return R;
 }
 /** One layer. far: pieces of the light model; near: [t0, t1, pieces] for every chunk; reach: how near one has to be. */
 class Layer {
@@ -40,9 +46,9 @@ const HALO = { 3: 16000, 2: 5200, 1: 2400 };
 export function createCrossings({ low = false } = {}) {
   const group = new THREE.Group(), WIN = low ? 80 : 150, TOWER = low ? 150 : 460, list = CROSSINGS.map((b) => ({ b, deck: null, up: null, lamp: null, d: 1e9 })); group.name = 'crossings'; let tick = 0, news = 0;
   function open(e) {
-    const { b } = e, far = pieces(b, false), S = stretches(far, 130), near = S.map(([a, z, i, k]) => [a, z, () => pieces(b, true).filter((p) => (p[0] + p[1]) / 2 > a && (p[0] + p[1]) / 2 <= z), i, k]); e.deck = new Layer(b, 'deck', far, near, WIN, group, low);
+    const { b } = e, own = folds(b), far = pieces(b, false), S = stretches(far, 130), near = S.map(([a, z, i, k]) => [a, z, () => pieces(b, true).filter((p) => (p[0] + p[1]) / 2 > a && (p[0] + p[1]) / 2 <= z), i, k]); e.deck = new Layer(b, 'deck', far, near, WIN, group, low);
     const U = stands(b).sort((p, r) => p[0] - r[0]); if (U.length) e.up = new Layer(b, 'towers', U.map(([t, f]) => [t, t, f, true]), U.map(([t, f, more], i) => [t, t, () => (more || [f]).map((g) => [t, t, g, true]), i, i + 1]), TOWER, group, low);
-    const L = shine(b), l = lamps(L, `bridge ${b.key} lamps`); let r = 0; l.position.set(b.org[0], b.org[1], 0); const A = l.geometry.attributes.aL; for (let i = 0; i < A.count; i++) { b.line.place(A.getX(i), A.getY(i), q); A.setXY(i, q[0] - b.org[0], q[1] - b.org[1]); r = max(r, hypot(A.getX(i), A.getY(i))); } l.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r + 90); l.frustumCulled = true; group.add(l); e.lamp = l;
+    const L = shine(b), l = lamps(L, `bridge ${b.key} lamps`); let r = 0; l.position.set(b.org[0], b.org[1], 0); const A = l.geometry.attributes.aL; for (let i = 0; i < A.count; i++) { b.line.place(A.getX(i), A.getY(i), q); A.setXY(i, q[0] - b.org[0], q[1] - b.org[1]); r = max(r, hypot(A.getX(i), A.getY(i))); } l.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r + 90); l.frustumCulled = true; group.add(l); e.lamp = l; if (own.length) setCut('bridge:' + b.key, own);
   }
   const api = {
     group, list, get news() { return news; },
@@ -59,7 +65,7 @@ export function createCrossings({ low = false } = {}) {
     },
     /** Walls near a place. */
     near(x, y, r, fn) { for (const { b, deck, up } of list) { if (!deck || !beside(b, x, y, r)) continue; for (const L of [deck, up]) if (L) for (const m of L.made) if (m?.walls) fn(m.walls); } },
-    dispose() { for (const m of [...group.children]) { m.removeFromParent(); m.geometry.dispose(); } },
+    dispose() { for (const e of list) setCut('bridge:' + e.b.key, null); for (const m of [...group.children]) { m.removeFromParent(); m.geometry.dispose(); } },
   };
   return api;
 }
