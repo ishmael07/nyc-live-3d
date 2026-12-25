@@ -80,7 +80,7 @@ Surf solid(int slot, vec2 p, vec3 tint){
   if(kd==1){ vec3 c1=sq(vA.y), c2=sq(vA.z); Surf s=brickWall(p,layer,c0*gBrick,c1*gBrick,c2*gBrick,J*gJoint,gBond<0.?float(jb&3u):gBond,soot,top,seed);
     s.r=clamp(s.r*rough,.05,1.); return s; }
   if(kd==5) return siding(p,c0,soot,seed);
-  if(kd==2) return stoneWall(p,layer,c0,J,bk,jw,vary,rel,rough,soot,seed);
+  if(kd==2){ if(slot==16){ if(layer>2.5&&layer<3.5) jw=0.; else { bk=vec2(2.4,1.2); jw=.01; } } return stoneWall(p,layer,c0,J,bk,jw,vary,rel,rough,soot,seed); } // the sides of a stone house have joints of their own, or none
   Surf s=plain(p,layer,c0,rel,rough); s.c*=1.-soot*.35*m_vno(p*vec2(2.,.4),seed); return s; }
 // Snow and rain on what is solid. N = the face itself, n = with its relief; edge 0..1 = this spot is the front of a ledge, right under what lies on it.
 void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow, float edge){
@@ -91,14 +91,6 @@ void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow, float e
     if(uSnow>.01&&up<.5){ float s=uSnow*.10*smoothstep(.55,.85,m_vno(vec2(dot(vWpos.xy,vec2(-N.y,N.x))*6.,vWpos.z*9.),65.)); c=mix(c,vec3(.80,.83,.88),s); } }
   lit(c,n,r,m,ao,glow); }
 void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow){ lay(c,n,N,r,m,ao,glow,0.); }
-// a party wall above a lower neighbour: plain brick, or a coat of cement or tar as high as a house stood there before, with soot from its flues. low = roof of the neighbour, L = length, t = top of this piece
-Surf party(vec2 p, float low, float L, float t, float seed){
-  Surf s=solid(16,p,vec3(0.)); vec4 h=m_hs4(vec2(L*7.,low*7.),seed+41.), g=m_hs4(vec2(L*5.,seed),43.); float px=length(fwidth(p)), y=p.y-low, H=t-low, rag=(m_rag(p*vec2(1.1,.8),44.)-.5); if(H<1.2) return s;
-  float old=low+min(H*.85,3.2*floor(1.+h.y*2.99))-(h.z<.3?abs(p.x-L*.5)*.55:0.), in_=smoothstep(-.02-px,.02+px,old-p.y+rag*.18)*smoothstep(0.,.12+px,min(p.x-.15,L-.15-p.x)+rag*.1); // where the gone house leaned against it
-  vec3 coat=h.x<.34?mix(vec3(.36,.335,.29),vec3(.28,.265,.24),g.x):h.x<.46?vec3(.045,.043,.042):h.x<.58?vec3(.47,.44,.38):vec3(-1.); if(coat.x>=0.){ float worn=smoothstep(.62,.70,m_rag(p*vec2(.75,.55)+seed,45.)+.08*g.y), k=in_*(1.-worn*.9); vec3 c=coat*(.80+.36*m_vno(p*vec2(.8,.5),46.))*(1.-.12*smoothstep(.02,.0,abs(fract(p.y/1.5+h.w)-.5)*1.5)); s.c=mix(s.c,c,k); s.n=normalize(vec3(s.n.xy*mix(1.,.35,k),s.n.z)); s.r=mix(s.r,coat.x<.1?.62:.88,k); }
-  else if(h.y>.4) s.c*=1.+.10*in_-.05; float fl=min(abs(p.x-L*(.22+.12*g.z)),abs(p.x-L*(.66+.14*g.w))); s.c*=1.-.30*smoothstep(.42,.16,fl+rag*.16)*smoothstep(H*.2,H,y)*step(.35,g.x); // the flues behind the bricks
-  float run=m_vno(vec2(p.x*3.4,p.y*.10),47.)*.6+m_vno(vec2(p.x*9.7,p.y*.16),48.)*.4; s.c*=1.-.42*smoothstep(.45,.8,run)*smoothstep(min(9.,H),0.,t-p.y); s.c=mix(s.c,vec3(.03),.85*smoothstep(.30+px,.24,y+rag*.1)*step(-.6,y)); // water from the coping, tar where the neighbour's roof meets the wall
-  return s; }
 // ---- glass
 // how much a pane mirrors when one looks straight at it: plain glass 4 %, the coated glass of towers far more
 float gF0=.04;
@@ -180,7 +172,7 @@ void glassWall(vec2 p, vec2 aw, float L, vec3 v, vec3 N, vec3 T, vec3 B, float p
 #endif
   }
   vec4 r=m_hs4(vec2(i,f+1.)+vec2(seed*3.,17.),21.); vec3 n=normalize(N+T*(r.x-.5)*.005+B*(r.y-.5)*.004); float tone=.88+.24*r.z; gF0=coat?.05+by(vD.w,2)/255.*1.5:.07; // factory-made panes hang almost true: each one a hair off, and a little lighter or darker than the next
-  if(pn>.004){ if(ck==2){ Surf s=solid(0,p,vec3(0.)); s.c*=grime(p,seed); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else pane((dusk?vec3(.016,.017,.019):sq(vA.x)*(coat?1.6:.95)+.008)*(volE(vWpos,N)+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); sum+=gl_FragColor*pn;
+  if(pn>.004){ if(ck==2){ Surf s=solid(0,p,vec3(0.)); s.c*=grime(p,seed); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else pane((dusk?vec3(.050,.050,.052):sq(vA.x)*(coat?1.6:.95)+.008)*(volE(vWpos,N)+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); sum+=gl_FragColor*pn;
 #ifdef TWO
     if(pn>=top) g=gB;
 #endif
@@ -203,6 +195,18 @@ void cladding(vec2 p, vec2 aw, vec3 N, vec3 T, vec3 B, float seed){ vec2 s=vec2(
   gF0=.07; pane(sq(vA.x)*(.85+.3*r.z)*(1.-.8*j)*(volE(vWpos,N)+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N))*.3183,normalize(N+T*(r.x-.5)*.006+B*(r.y-.5)*.005),N,vec3(1.),1.-.85*j); gF0=.04; }
 `;
 const FAR_FS = FRAG + GLSL_TRIM + WARY + GLSL_WALLS + WALL + CLAD + GLSL_ROOF + /* glsl */ `
+// A party wall above a lower neighbour: common brick of many loads, or a coat of cement, tar or paint as high as a house stood there before; its rooms still show as fields of old plaster. low = roof of the neighbour, L = length, t = top of this piece
+Surf party(vec2 p, Spot o, vec2 su, float low, float L, float t, float seed){
+  Surf s=masonry(16,p,o,false,su); vec4 h=m_hs4(vec2(L*7.,low*7.),seed+41.), g=m_hs4(vec2(L*5.,seed),43.); float px=kP, y=p.y-low, H=t-low, rag=(m_rag(p*vec2(1.1,.8),44.)-.5); if(H<1.2) return s;
+  float day=floor(p.y/1.42+.35*m_vno(vec2(p.x*.21,seed),49.)); s.c*=(.93+.14*m_hsh(vec2(day,seed),42.))*(.84+.32*m_vno(p*vec2(.24,.41)+seed*3.,50.)); // what the masons laid in one day, wide clouds of soot and rain
+  float n=floor(1.+h.y*2.99), old=low+min(H*.85,3.2*n)-(h.z<.3?abs(p.x-L*.5)*.55:(g.w-.5)*.07*(p.x-L*.5)), side=min(p.x-.15,L-.15-p.x)-(g.y>.5?.25*L*g.z:0.), in_=smoothstep(-.02-px,.02+px,old-p.y+rag*.18)*smoothstep(0.,.12+px,side+rag*.1); // where the gone house leaned against it
+  vec3 coat=h.x<.26?mix(vec3(.36,.335,.29),vec3(.28,.265,.24),g.x):h.x<.36?vec3(.045,.043,.042):h.x<.45?vec3(.44,.41,.35):vec3(-1.); if(coat.x>=0.){ float worn=smoothstep(.62,.70,m_rag(p*vec2(.75,.55)+seed,45.)+.08*g.y), k=in_*(1.-worn*.9); vec3 c=coat*(.80+.36*m_vno(p*vec2(.8,.5),46.))*(1.-.12*smoothstep(.02,.0,abs(fract(p.y/1.5+h.w)-.5)*1.5)); s.c=mix(s.c,c,k); s.n=normalize(vec3(s.n.xy*mix(1.,.35,k),s.n.z)); s.r=mix(s.r,coat.x<.1?.62:.88,k); }
+  else if(h.x<.68&&in_>0.){ float fl=(p.y-low)/3.2, f=floor(fl), x=(p.x+g.x*3.)/(3.6+1.6*g.y), c=floor(x); vec4 r=m_hs4(vec2(c,f+seed*3.),51.); float ed=min(min(fract(x),1.-fract(x))*4.,min(fract(fl),1.-fract(fl))*3.2-.14), k=in_*smoothstep(0.,.03+px,ed+rag*.12)*step(r.w,.84)*(1.-.9*smoothstep(.42,.56,m_rag(p*vec2(.62,.48)+seed+r.x*9.,52.))); vec3 c2=r.x<.24?vec3(.36,.40,.33):r.x<.44?vec3(.42,.38,.29):r.x<.62?vec3(.31,.37,.40):r.x<.80?vec3(.41,.31,.28):vec3(.44,.42,.38); // plaster in the colours of the rooms
+    s.c=mix(s.c,c2*(.72+.36*m_vno(p*vec2(1.1,.6),46.)),k*.82); s.n=normalize(vec3(s.n.xy*mix(1.,.4,k),s.n.z)); float hole=in_*bx(fract(fl)*3.2,0.,.24,px)*bx(fract(p.x/.61)*.61,.0,.09,px); s.c*=1.-.62*hole*(1.-.8*smoothstep(.04,.12,px)); } // sockets of the beams
+  else if(h.y>.4) s.c*=1.+.10*in_-.05; if(h.x<.68) s.c=mix(s.c,vec3(.035),.8*bx(p.y,old-.10,old+.06+rag*.12,px)*smoothstep(0.,.12+px,side)*step(g.x,.7)); // the line of tar along its roof
+  float fl2=min(abs(p.x-L*(.22+.12*g.z)),abs(p.x-L*(.66+.14*g.w))); s.c*=1.-.34*smoothstep(.42,.16,fl2+rag*.16)*smoothstep(H*.2,H,y)*step(.35,g.x); // the flues behind the bricks
+  float run=m_vno(vec2(p.x*3.4,p.y*.10),47.)*.6+m_vno(vec2(p.x*9.7,p.y*.16),48.)*.4; s.c*=1.-.46*smoothstep(.42,.78,run)*smoothstep(min(11.,H),0.,t-p.y); s.c=mix(s.c,vec3(.03),.85*smoothstep(.30+px,.24,y+rag*.1)*step(-.6,y)); // water from the coping, tar where the neighbour's roof meets the wall
+  return s; }
 // A shop from afar: a dim room behind the glass, rows of goods on shelves or a few figures in the window, lamps in the ceiling. h = number of the shop
 vec3 farShop(vec2 q, float h, vec3 v, vec3 N){ vec3 E=volE(vWpos,N), L=vec3(1.,.84,.64)*mix(.10,.60,uNight)*(h<.1?.12:1.); vec2 a=q-v.xy/v.z*.7, b=q-v.xy/v.z*3.4; float kind=fract(h*7.), far=smoothstep(.05,.2,fwidth(a.x)); vec3 back=mix(vec3(.20,.13,.09),vec3(.46,.44,.41),step(.45,fract(h*13.)));
   if(b.y>2.3) return (vec3(.36)+2.6*step(abs(fract(b.x*.55)-.5),.17))*(L*.85+E*.03); float up=.55+.45*smoothstep(-.2,2.,b.y);
@@ -220,7 +224,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
   float sn=max(dot(uSunV,N),.05), ch=float(vE.z&255u)*.01, co=float((vE.z>>8u)&255u)*.01, ab=float(vE.z>>24u)*.01; vec2 ks=vec2(dot(uSunV,T),dot(uSunV,B))/sn; gKs=ks; gVw=clamp(vec2(dot(V,T),dot(V,B))/max(dot(V,N),.05),-7.,7.); // how far a shadow falls for every metre that something stands out
   if(slot==14||slot==15||slot==16){
     vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); int gr=(fl>>2)&7; bool side=(fl&1)!=0; if((fl&16384)!=0&&int(vA.x>>24u)==5){ vec3 c=((vD.z>>28u)&1u)!=0u?sq(vB.w):vec3(.25,.105,.07); Surf s=brickWall(p,0.,c,c*.82,c*1.16,vec3(.36,.34,.31),0.,.3,H,seed); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); return; }
-    if((fl&2)!=0&&vW.w>.01){ Spot o=spotOf(p,vec4(0.,0.,0.,vW.y),fl); o.on=o.next=false; Surf s=party(p,vW.x,vW.y,vW.w,seed); aged(s,p,o,false,fl,ks); coped(s,p,ks); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); return; }
+    if((fl&2)!=0&&vW.w>.01){ Spot o=spotOf(p,vec4(0.,0.,0.,vW.y),fl); o.on=o.next=false; Surf s=party(p,o,ks,vW.x,vW.y,vW.w,seed); aged(s,p,o,false,fl,ks); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); return; }
     float f=floor((p.y-y1)/t)+1., fy=f<.5?up:y1+(f-1.)*t, g=y1-up, cov=0., tr=0., sh=1.; vec2 q=vec2(0.), wh=vec2(1.), id=vec2(0.); f=max(f,0.); int sash=int(vD.z&15u), lint=int((vD.z>>4u)&3u); float rv=by(vC.w,3)/200.; bool shopz=gr>0&&gr<4&&p.y<y1&&!side; float nf=floor(vW.z/256.), nb=vW.z-nf*256.;
     if(slot==15&&!shopz&&p.y>=y1-.01){ glassWall(p,aw,vW.w,v,N,T,B,float((vE.x>>8u)&255u)*.005); return; }
     if(slot==15&&p.y<y1&&(!shopz||p.y>3.75)&&int(vA.x>>24u)==7){ cladding(p,aw,N,T,B,seed); return; }

@@ -1,21 +1,22 @@
 // What the walls add to the rules of the city: walls that know their windows, styles, known houses, roofs, lamps by the hour, and one draw for all parts.
+import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { readSolids } from '../src/walk/city/solids.js';
-import { buildChunk } from '../src/walk/city/chunk.js';
-import { DIM, TYPES, storeys, layout } from '../src/walk/city/grammar.js';
-import { FarMesh, FAR } from '../src/walk/city/walls.js';
-import { SLOT, KIND, compile } from '../src/walk/city/parts.js';
-import { pieces, PIECE } from '../src/walk/city/lod.js';
-import { waysOf, dressNear } from '../src/walk/city/skin/ways.js';
-import { MADE, KNOWN, amend } from '../src/walk/city/skin/known.js';
-import { HOURS, hourOf, shares, strike } from '../src/walk/city/skin/hours.js';
-import { tank, own, drum, crate, skylight, tower, fan } from '../src/walk/city/skin/rooftop.js';
-import { thin } from '../src/walk/city/roofs.js';
-import { createMaterials } from '../src/walk/city/material.js';
-import { env, updateEnv } from '../src/env.js';
+const { readSolids } = await import('../src/walk/city/solids.js');
+const { buildChunk } = await import('../src/walk/city/chunk.js');
+const { DIM, TYPES, storeys, layout } = await import('../src/walk/city/grammar.js');
+const { FarMesh, FAR } = await import('../src/walk/city/walls.js');
+const { SLOT, KIND, compile } = await import('../src/walk/city/parts.js');
+const { pieces, PIECE } = await import('../src/walk/city/lod.js');
+const { waysOf, dressNear } = await import('../src/walk/city/skin/ways.js');
+const { MADE, KNOWN, amend } = await import('../src/walk/city/skin/known.js');
+const { HOURS, hourOf, shares, strike } = await import('../src/walk/city/skin/hours.js');
+const { tank, own, drum, crate, skylight, tower, fan } = await import('../src/walk/city/skin/rooftop.js');
+const { thin } = await import('../src/walk/city/roofs.js');
+const { createMaterials } = await import('../src/walk/city/material.js');
+const { env, updateEnv } = await import('../src/env.js');
 
 const finite = (a) => a.every(Number.isFinite), CS = 926.6355772840939 / 8;
 const S = Object.fromEntries(['v', 'm'].map((k) => { const j = JSON.parse(readFileSync(new URL(`fixtures/solids-${k}.json`, import.meta.url))), o = readSolids(new Uint8Array(gunzipSync(readFileSync(new URL(`fixtures/solids-${k}.bin`, import.meta.url)))), j.size), by = []; let at = 0; o.chunks.forEach((n, c) => { if (n < 0) return; const l = o.list.slice(at, (at += n)); for (const b of l) { b.ox = (c % 8) * CS; b.oy = Math.floor(c / 8) * CS; } if (l.length) by.push(l); }); return [k, by]; }));
@@ -30,7 +31,7 @@ test('every flat wall knows how long and how high it is, and the real walls of t
 });
 test('the style of a house comes out the same each time and stays in its bits', () => {
   const l = S.v[0], f = buildChunk(l, {}), rows = f.n, go = () => { const m = createMaterials({ low: false }), at = m.rows(rows); m.write(at, f.bld, f.bins); const W = m.U.uBld.value.image.data.slice(at * 32, (at + rows) * 32); m.dispose(); return W; }, A = go(), B = go(); assert.deepEqual(A, B); let styled = 0;
-  for (let h = 0; h < rows; h++) { const w = A.subarray(h * 32, h * 32 + 32); if (w[24] || w[25] || w[26]) styled++; assert.equal(w[24] >>> 30, 0); const head = w[24] & 15, kind = (w[27] >>> 16) & 15; assert.ok(head <= 4 && kind <= 6 && ((w[24] >>> 15) & 31) <= 16 && ((w[24] >>> 20) & 15) <= 8, `house ${f.bins[h]}`); } assert.ok(styled > rows * 0.8, `${styled} of ${rows}`);
+  for (let h = 0; h < rows; h++) { const w = A.subarray(h * 32, h * 32 + 32); if (w[24] || w[25] || w[26]) styled++; assert.equal(w[24] >>> 30, 0); const head = w[24] & 15, kind = (w[27] >>> 16) & 15; assert.ok(head <= 4 && kind <= 7 && ((w[24] >>> 15) & 31) <= 16 && ((w[24] >>> 20) & 15) <= 8, `house ${f.bins[h]}`); for (const i of [0, 1, 2, 4, 5, 7, 16, 17, 18]) { const l = [0, 8, 16].reduce((a, k, j) => a + [0.3, 0.59, 0.11][j] * (((w[i] >>> k) & 255) / 255) ** 2, 0); assert.ok(l < 0.6, `word ${i} of house ${f.bins[h]} is whiter than any wall on a street: ${l}`); } } assert.ok(styled > rows * 0.8, `${styled} of ${rows}`);
 });
 test('houses that everybody knows: numbers of the city, types that exist, and fronts that fill any wall', () => {
   const L = Object.entries(KNOWN); assert.ok(L.length >= 60, `${L.length} houses`); for (const [bin, k] of L) { assert.match(bin, /^[1-5]\d{6}$/); if (k.type) assert.ok(TYPES.includes(k.type) && DIM[k.type], `${bin}: ${k.type}`); for (const c of [...(k.c || []), k.tc, k.cc, k.sash].filter((q) => q !== undefined)) assert.ok(Array.isArray(c) ? c.every((v) => v >= 0 && v < 256) : Number.isInteger(c) || typeof c === 'string', `${bin}: colour ${c}`); }
