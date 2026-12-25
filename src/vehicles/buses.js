@@ -26,10 +26,18 @@ export const SHAPES = {
 };
 export const ARTIC = { joint: 10.9, half: 0.42, axles: [2.25, 8.75, 15.35], doors: [[0.62, 1.68], [5.4, 6.65], [12.0, 13.25]] };
 
+/** Where the letters of the Select Bus Service stand. */
+export const sbsAt = (side, k, at) => at((side < 0 ? 3.32 : 4.6) * k);
+/** Where the poster hangs on the flank of a city bus: in the middle of the longest free stretch between wheels, doors and lettering. null: there is no room, or it is a coach. */
+export function posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront) {
+  if (s.floor) return null; const r = s.r + 0.16, L = [...ax.map((x) => [x - r, x + r]), ...(side < 0 ? drs.map((d) => [d.x0 - 0.12, d.x1 + 0.12]) : []), ...(hasFront ? [[sbsAt(side, k, at) - 0.24, sbsAt(side, k, at) + 0.24]] : []), [xf - 0.1, 1e3]].sort((a, b) => a[0] - b[0]);
+  let p = xr + 1.15, best = null; for (const [a, c] of L) { if (a - p > 2.05 && (!best || a - p > best[1] - best[0])) best = [p, a]; p = Math.max(p, c); } if (!best) return null;
+  const x = (best[0] + best[1]) / 2; return [x - 0.96, x + 0.96, s.skirt + 0.06, s.sill - 0.10];
+}
 export function busLook(id) {
   const m = busModel(id), s = SHAPES[m.shape];
   const coach = !!s.floor;
-  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: coach ? '#3a4f86' : '#2f63a8', seatB: coach ? '#324575' : '#5f7fb0', led: 1, bus: 1, len: m.len, xoff: 0 };
+  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: coach ? '#2a3552' : '#34475f', seatB: coach ? '#33477a' : '#1d3768', led: 1, bus: 1, len: m.len, xoff: 0 };
 }
 // joint position of an articulated bus relative to its middle (negative = behind)
 export const articJoint = (id) => { const m = busModel(id); return m.artic ? m.len / 2 - ARTIC.joint * (m.len / 18.6) : null; };
@@ -85,13 +93,14 @@ export function buildBus(id, part = 'front') {
     }
     b.panel(side, hw + 0.004, xr + 0.05, xr + (hasRear ? 1.1 : 0.2), s.skirt + 0.32, s.skirt + 0.62, [0, 0, 0], hasRear && side > 0 ? M.GRILLE : M.BUS);
     for (const q of [0.25, 0.55, 0.85]) { const x = xr + (xf - xr) * q; if (!ax.some((a) => Math.abs(a - x) < archR + 0.1) && !(right && drs.some((d) => x > d.x0 - 0.1 && x < d.x1 + 0.1))) b.panel(side, hw + 0.006, x - 0.05, x + 0.05, s.skirt + 0.30, s.skirt + 0.35, [0.5, 0, 0], M.AMBER); }
+    const ad = posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront); if (ad) b.panel(side, hw + 0.010, ...ad, K.white, M.POSTER);
     // logo, fleet number, SBS lettering, side destination sign next to the front door
     if (hasFront) {
       const xl = right ? (drs[0]?.x0 ?? xf) - 0.45 : xf - 0.55, zl = coach ? 1.55 : band0 - 0.36, free = !ax.some((a) => Math.abs(a - xl) < archR + 0.16);
       b.panel(side, hw + 0.006, xl - 0.15, xl + 0.15, free ? zl - 0.02 : band1 + 0.03, free ? zl + 0.28 : band1 + 0.27, decal('mta'), M.DECAL);
       if (right && drs[0]) { const x1 = drs[0].x0 - 0.10; b.panel(side, hw + 0.012, x1 - 1.25, x1, s.top - 0.26, s.top - 0.04, K.black, M.DEST); }
       sideDigits(b, side, hw + 0.005, xf - (right ? 2.9 : 0.9) , band1 + 0.05, 0.13, 4, K.black, 1);
-      const xs = at(4.6 * k); b.panel(side, hw + 0.007, xs - 0.18, xs + 0.18, band0 - 0.42, band0 - 0.06, decal('sbs'), M.SBSTEXT);
+      const xs = sbsAt(side, k, at); b.panel(side, hw + 0.007, xs - 0.18, xs + 0.18, band0 - 0.42, band0 - 0.06, decal('sbs'), M.SBSTEXT);
     }
   }
   // ---- roof and floor

@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { M, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
+import { ADS_U, POSTER_GLSL } from './ads.js';
+
+/** What paint in the shade mirrors is never more than a few times as bright as the light that is there, nor as colourful as a sunny wall: or a blue bus in a dark street turns to gold foil. The cars do the same (walk/cars.js). */
+export const TAME_GLSL = 'vec3 tame(vec3 e, float here) { float q = dot(e, vec3(0.3, 0.6, 0.1)), m = here * 2.3 + 1e-4; return mix(vec3(q), e, 0.6) * (m * (1.0 - exp(-q / m)) / max(q, 1e-5)); }\n';
 
 export { M };
 const VERT = /* glsl */`
@@ -44,7 +48,7 @@ uniform float uTime;
 /*WALK*/
 uniform vec4 uBox;      // interior: half width, floor z, ceiling z, half length
 uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uBus, uLen, uXoff; uniform int uFace;
-uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked;
+uniform sampler2DArray uBullets, uText; uniform sampler2D uBaked, uAds;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 float sdRR(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -66,8 +70,7 @@ vec3 softCol(vec3 r) { // the same, blurred
   return mix(uGround * 0.20 + uSun * 0.045, uSky * 0.36 + uSun * 0.07, smoothstep(-0.35, 0.15, r.z));
 }
 float line(float x, float w) { float f = fwidth(x) + 1e-5; return (1.0 - smoothstep(w - f * 0.5, w + f, abs(x))) * min(1.0, 2.0 * w / f + 0.15); }
-${FRONT_GLSL}
-vec3 busPaint(vec3 p, vec3 n) {
+${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}vec3 busPaint(vec3 p, vec3 n) {
   vec3 blue = lin(vec3(0.055, 0.255, 0.60)), lblue = lin(vec3(0.36, 0.70, 0.90)), yel = lin(vec3(0.985, 0.72, 0.09)), wht = lin(vec3(0.93, 0.94, 0.94));
   float x = p.x + uXoff, liv = vD.w;
   float newLiv = 1.0 - mod(liv, 2.0), sbs = step(1.5, liv);
@@ -150,6 +153,11 @@ void main() {
     vec2 q = vec2((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y); vec4 b = textureLod(uBullets, vec3(q, ${DIGIT0}.0 + dg), max(0.0, log2(fwidth(uv.y) * 128.0) - 0.6)); if (b.a < 0.42) discard;
     if (uBus > 0.5 && hs.y > 0.5) { float nl = 1.0 - mod(vD.w, 2.0); col = mix(vec3(0.02), vec3(0.9), nl); }
   }
+  else if (m == ${M.POSTER}) {
+    #ifdef BAKE
+      discard; // far away all buses of a kind share one picture
+    #endif
+    vec4 b = poster(uv / hs * 0.5 + 0.5, step(0.0, vL.y) + 2.0 * step(vL.x, 0.0), vD.z); if (b.a < 0.5) discard; col = b.rgb; gloss = 0.08; }
   else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
   else if (m == ${M.DOORLED}) { col = vec3(0.6); emit = vec3(0.75, 0.85, 1.0) * (0.12 + 0.5 * night); }
   else if (m == ${M.BAKED}) { vec4 b = texture2D(uBaked, uv); col = b.rgb * b.rgb; steel = (1.0 - uBus) * step(0.05, dot(col, vec3(0.33))) * hs.x; glow = 1.0 - b.a; gloss = 0.05; }
@@ -206,7 +214,11 @@ void main() {
       #endif
       c = mix(c, st, steel);
     }
-    c += envCol(R) * (gloss * 0.6 + fr * gloss * 3.0) * (1.0 - steel) * (1.0 - glow);
+    vec3 e = envCol(R);
+    #ifdef WALK
+      if (uUnder < 0.5 && TUN < 0.5) e = tame(e, dot(volE(vWpos, n) + lampE(vWpos, n), vec3(0.3, 0.6, 0.1)) * 0.318);
+    #endif
+    c += e * (gloss * 0.6 + fr * gloss * 3.0) * (1.0 - steel) * (1.0 - glow);
     #ifndef GHOST
       c += Sun * pow(max(dot(R, uSunDir), 0.0), 60.0) * gloss * 1.2 * (1.0 - steel);
     #endif
@@ -251,7 +263,7 @@ const col3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r
 // look: { box:[hw, floor, ceil, hl], seatA, seatB, sign, led, bus, len, xoff }
 export function classUniforms(shared, look) {
   return { ...shared, uBox: { value: new THREE.Vector4(...look.box) }, uSeatA: { value: col3(look.seatA) }, uSeatB: { value: col3(look.seatB) }, uSign: { value: col3(look.sign ?? '#ffffff') },
-    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 } };
+    uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 }, uAds: ADS_U };
 }
 export function vehicleMaterial(uniforms, mode) {
   const ghost = mode === 'ghost', bake = mode === 'bake';
