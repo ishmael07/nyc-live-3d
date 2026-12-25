@@ -32,8 +32,8 @@ export function panes(F) {
   const o = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], dx = F[i + 2] - ax, dy = F[i + 3] - ay, l = Math.hypot(dx, dy), n = Math.round(l / 5) || 1; if (l < 1.5) continue;
     for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, t = Math.abs(Math.sin(ax * 3.1 + q * 7.7)), m = make(ax + dx * f, ay + dy * f, 1.8, dy / l, -dx / l, 0.7, [1, 0.72 + 0.16 * t, 0.42 + 0.34 * (1 - t)], 0, 1, 0.3); m.wide = (l / n) * 0.4; o.push(m); } } return o;
 }
-/** A shop front of lamps.js as a pane that wet ground mirrors: its colour, its edges, and as bright as the light it throws says it is. */
-export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l[0] + l[6] * 0.05, l[1] + l[7] * 0.05, (l[13] + l[14]) / 2, l[6], l[7], 0.7, [l[3] / y, l[4] / y, l[5] / y], 0, 1, (y * 1.5) / 9.9); m.wide = l[12]; m.high = (l[14] - l[13]) / 2; return m; }
+/** A shop front of lamps.js as a pane that wet ground mirrors: its colour, its edges, and as bright as the light it throws says it is: frontE in lamplight.js makes just that light out of a glass of this brightness. */
+export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l[0] + l[6] * 0.05, l[1] + l[7] * 0.05, (l[13] + l[14]) / 2, l[6], l[7], 0.7, [l[3] / y, l[4] / y, l[5] / y], 0, 1, y / 9.9); m.wide = l[12]; m.high = (l[14] - l[13]) / 2; return m; }
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
   const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0, gates = null;
