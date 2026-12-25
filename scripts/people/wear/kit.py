@@ -88,10 +88,8 @@ def unskin(X, BI, BW, A, N=None):
 # ------------------------------------------------------------------ meshes
 def rays(P, F, O, D, far=1.0):
     """How far it is from each place O along D to the first triangle (far + 1: none)."""
-    a, b, c = P[F].transpose(1, 0, 2); e, g = b - a, c - a; out = np.full(len(O), far + 1.0)
-    for i, (o, d) in enumerate(zip(O, D)):
-        p = np.cross(d, g); q = (e * p).sum(1); ok = np.abs(q) > 1e-14; iq = 1 / np.where(ok, q, 1); s = o - a; u = (s * p).sum(1) * iq; r = np.cross(s, e); v = (r @ d) * iq; t = (g * r).sum(1) * iq; m = ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 0) & (t < far)
-        if m.any(): out[i] = t[m].min()
+    p, f, o, d = np.ascontiguousarray(P, np.float64), i32(F), np.ascontiguousarray(O, np.float64), np.ascontiguousarray(D, np.float64); out = np.full(len(o), far + 1.0)
+    if len(f) and len(o): clib('rays').shoot(len(f), ptr(f), ptr(p), len(o), ptr(o), ptr(d), ctypes.c_double(far), ptr(out))
     return out
 def normals(P, F, weld=None):
     """Smooth normals; weld: number of the place each point stands at, so that seams stay smooth."""
