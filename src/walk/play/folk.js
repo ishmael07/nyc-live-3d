@@ -17,7 +17,7 @@ export function createFolk(play) {
   const F = { play, last: { ran: -999, fell: -999, wreck: -999, shoved: -999, fought: -999 } }, ground = (p) => (p.leg || p.ox != null || p.out ? walk.streets : play.world || walk.ins?.world || walk.streets), below = () => play.world || walk.inside || !!walk.ins?.state; let where = '';
   /** Calls f in so many seconds of the game; forgotten when the player is put somewhere else. */
   F.after = (sec, f) => { timers.push({ t: sec, f }); }; F.wait = (sec) => new Promise((ok) => { timers.push({ t: sec, f: () => ok(true), no: () => ok(false) }); }); F.lookOf = (p) => LOOKS[p.look] || {};
-  F.bodies = createBodies({ me, ground, low, now: () => play.t || 0 }); people.others.push(F.bodies.own); F.self = createSelf({ me, own: people.own, ground: () => play.world || walk.ins?.world || walk.streets, health: () => store.health });
+  F.bodies = createBodies({ me, ground, low, now: () => play.t || 0 }); people.others.push(F.bodies.own); people.walkers.more = F.bodies.own; F.self = createSelf({ me, own: people.own, ground: () => play.world || walk.ins?.world || walk.streets, health: () => store.health });
   F.book = createBook({ kept: store.flag('said') }); F.book.extra = stories();
   F.here = createHere(play, () => { const t = play.t || 0, L = F.last, o = []; if (t - L.wreck < 300) o.push('wreck'); if (store.health < 45) o.push('hurt'); if ((play.law?.level || 0) > 0) o.push('wanted'); if (t - L.fought < 240) o.push('fought'); if (t - L.fell < 120) o.push('fell'); if (t - L.ran < 40) o.push('ran'); if (store.data.worn) o.push('wear'); if (store.cash > 200000) o.push('rich'); if (store.cash < 500) o.push('broke'); return o; });
   F.voice = createVoice(play, F);
