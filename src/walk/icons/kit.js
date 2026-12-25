@@ -398,8 +398,8 @@ void main(){
               if(hA<.5){ if(y>.5&&y<1.44) wd=mix(mix(.215,.145,smoothstep(.5,1.02,y)),.205,smoothstep(1.02,1.34,y))*smoothstep(1.5,1.36,y); else if(y<=.5&&abs(a-.08)<.05){ wd=.14; oc=vec3(.05); } if(a>=wd&&(length(vec2(a,(y-1.63)*.78))<.09||(a<.045&&y>1.36&&y<1.6))){ wd=.1; oc=vec3(.70,.66,.60); } }
               else if(hA<.88){ float ph=.4+.55*hB; if(y<ph){ wd=.23; if(a<wd) oc=vec3(.72,.70,.66); } else if(y<ph+.25) wd=.17; else if(abs(length(vec2(a,y-ph-.24))-.085)<.012) wd=.2; }
               if(a<wd&&y>0.) rm=oc*(.35+.75*sqrt(max(0.,1.-a*a/(wd*wd)*.8)))*(.65+.45*clamp(y/1.6,0.,1.)); }
-            inn=rm*.075*kB.z*mix(1.,.34,uDark); }
-          in3=mix(inn,shop?rc*.05*kB.z*mix(1.,.34,uDark):in3,smoothstep(.05,.09,px)); }
+            inn=rm*.075*kB.z*mix(1.,.58,uDark); }
+          in3=mix(inn,shop?rc*.05*kB.z*mix(1.,.58,uDark):in3,smoothstep(.05,.09,px)); }
         #endif
         vec3 blc=mix(vec3(.62,.58,.5),vec3(.44,.45,.45),h3)*(.93+.07*sin(g.y*125.)*(1.-smoothstep(.006,.02,fw.y))); in3=mix(in3,blc*.34,bl*step(.001,drop));
         vec3 warm=mix(vec3(1.,.70,.40),vec3(.92,.95,1.),step(.45,h4)); in3=mix(in3,in3*warm*2.2+warm*.03,lit); in3*=mix(vec3(1.),k8.rgb*1.6,.7);
