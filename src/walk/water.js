@@ -36,7 +36,7 @@ void main(){
   vec3 R=reflect(-V,N); R.z=abs(R.z)+sg*.55; R=normalize(R); vec3 up=vec3(0.,0.,1.), far=skyAt(R), m;
 #ifndef FEW
   // lights stand in the water as long streaks; at night lamps and windows are far brighter than a screen shows them
-  m=vec3(0.); float j0=ignW(gl_FragCoord.xy), lod=mix(sqrt(rough)*.75*uEnvP.w,.6,uDark); for(int i=0;i<4;i++){ vec3 r=normalize(vec3(R.xy+g.yx*.05*uDark,R.z*(.08+(float(i)+j0)*.36)+.004)), c=textureLod(uEnvC,r,lod).rgb; if(uDark>.05) c+=max(c-skyAt(r)*1.4,0.)*7.*uDark; m+=c; } m*=.25;
+  m=vec3(0.); float j0=ignW(gl_FragCoord.xy), lod=mix(sqrt(rough)*.75*uEnvP.w,.6,uDark); for(int i=0;i<4;i++){ vec3 r=normalize(vec3(R.xy+g.yx*.05*uDark,R.z*(.08+(float(i)+j0)*.36)+.004)), c=textureLod(uEnvC,r,lod).rgb; if(uDark>.05) c+=max(c-skyAt(r)*1.4,0.)*2.*uDark; m+=c; } m*=.25;
 #else
   m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb;
 #endif

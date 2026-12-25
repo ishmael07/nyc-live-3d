@@ -38,7 +38,7 @@ export function createStreaks({ walk, view, lights, boards, low }) {
         vec3 S=vec3(0.);
         for(int i=0;i<uM;i++){ vec2 t=b1[i].xy, nn=vec2(t.y,-t.x); float dn=dot(rd,nn); if(dn>-.03) continue; float k=dot(b0[i].xy-vP.xy,nn)/dn; if(k<.5) continue; float w=b0[i].w, hh=b1[i].z, sd=2.2*al*max(m,.3)*k/w+.04*min(1.,k/w), s=dot(vP.xy+rd*k-b0[i].xy,t)/w, q=cdf((s+.5)/sd)-cdf((s-.5)/sd); if(q<.01) continue;
           float z0=b0[i].z-hh*.5-vP.z, sv=2.2*al*k, c=m*k; q*=(cdf((z0+hh-c)/sv)-cdf((z0-c)/sv))*off(vP+vec3(rd*k,c)); if(q<.01) continue; vec2 u=mix(vec2(.5),vec2(clamp(s+.5,.06,.94),1.-clamp((c-z0)/hh,.1,.9)),.6); S+=blur(b2[i],b3[i],b4[i],u)*(q*b1[i].w*smoothstep(-.03,-.2,dn)); }
-        sum+=S*F*${own ? 'uShine*3.2' : '22.'}; float cap=road?${own ? '3.' : '1.6'}:.9, y=max(sum.r,max(sum.g,sum.b)); sum*=film*(1.-.82*pud)*uK*smoothstep(110.,60.,D); y=max(sum.r,max(sum.g,sum.b)); sum*=cap/(cap+y); gl_FragColor=vec4(sum,1.); }` });
+        sum+=S*F*${own ? 'uShine*4.7' : '22.'}; float cap=road?${own ? '3.' : '1.6'}:.9, y=max(sum.r,max(sum.g,sum.b)); sum*=film*(1.-.82*pud)*uK*smoothstep(110.,60.,D); y=max(sum.r,max(sum.g,sum.b)); sum*=cap/(cap+y); gl_FragColor=vec4(sum,1.); }` });
   const best = []; let pick = 0;
   const near = (q, l) => { const ex = W.uEyeW.value.x, ey = W.uEyeW.value.y, dx = l.x - ex, dy = l.y - ey, t = Math.max(0, Math.min(1, ((q.x - ex) * dx + (q.y - ey) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - ex - dx * t, q.y - ey - dy * t); };
   /** Before a piece of street is drawn: only the lights whose way to the eye crosses it. */

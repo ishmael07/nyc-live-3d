@@ -91,8 +91,8 @@ export function arrange(F, fixed = []) {
 /** The wall behind a screen, which needs no windows. */
 const back = (b) => [b.x - (b.tx * b.w) / 2, b.y - (b.ty * b.w) / 2, b.x + (b.tx * b.w) / 2, b.y + (b.ty * b.w) / 2, b.z - b.H / 2, b.z + b.H / 2];
 
-/** White on a screen at night, 1 = 4 cd/m2. The real ones are dimmed to some 400 cd/m2 after dark; the picture shows them at a tenth of that, or they would be white patches beside a black street: a camera cannot do what an eye does. Their light on the street is that of 300 cd/m2: 80 lux on the ground of the square in the mean, by the exact sum over all screens, and the street lamps on top. */
-const SHINE = 11, GAIN = 23.5, FAR = 80; // FAR: how many metres it reaches
+/** White on a screen at night, 1 = 4 cd/m2. The real ones are dimmed to some 400 cd/m2 after dark; the picture shows them at a thirteenth of that, so that their colours stay full, or they would be white patches beside a black street: a camera cannot do what an eye does. Their light on the street is that of 300 cd/m2: 80 lux on the ground of the square in the mean, by the exact sum over all screens, and the street lamps on top. */
+const SHINE = 7.5, GAIN = 23.5, FAR = 80; // FAR: how many metres it reaches
 export const SCREEN = /* glsl */ `uniform sampler2D map; uniform vec4 uR[${RECTS.length}], uC[${RECTS.length}]; uniform float uTime, uSet, uLod; float hs(float a){ return fract(sin(a*91.7)*4375.5); }
 float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 /** Which two pictures, how far the change from one to the other has come (x new, y old, z 0..1) and how long the new one stands already (0..1). */
