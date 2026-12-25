@@ -27,6 +27,8 @@ if (mode === 'lineup') {
   const t0 = performance.now(), [route, dest, sbs, livery, number] = bus ? busOf[bus] : [q.get('route') ?? routeOf[cls]];
   const sc = createShowcase(c, { ...(bus ? { busModel: bus, sbs: !!sbs, livery, number, bend: +(q.get('bend') ?? 0) } : { cls }), route, dest: q.get('dest') ?? dest, doors: +(q.get('doors') ?? 0), night: q.has('night'), tunnel: q.has('tunnel'), autoRotate: false, cab: !q.has('nocab'), tail: q.has('tail'), headlights: !q.has('tail'), hero: !q.has('near'), view: { eye: v.slice(0, 3), target: v.slice(3), fov: +(q.get('fov') ?? 48) } });
   await sc.ready; sc.render(); window.STATS = { tris: sc.tris(), ms: Math.round(performance.now() - t0) }; window.READY = true;
+} else if (mode === 'station') { const { station } = await import('../live/dev-station.js'); await station(root, q);
+} else if (mode === 'ride') { const { ride } = await import('./dev-ride.js'); await ride(root, q, routeOf, busOf);
 } else if (mode === 'turn') {
   const c = document.createElement('div'); c.style.cssText = 'width:min(100vw,900px);height:420px;margin:auto'; root.append(c); createShowcase(c, { cls: q.get('cls') ?? 'R160', route: q.get('route') ?? 'F' }); window.READY = true;
 } else import('./dev-scene.js').then((m) => m.run(root, q, mode));

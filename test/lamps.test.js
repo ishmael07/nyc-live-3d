@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createLamps, pool, share } from '../src/walk/lamps.js';
+import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP } from '../src/walk/lamps.js';
+import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
 import { W } from '../src/walk/shade.js';
 
 const read = (L, x, y) => { const t = W.uLamp.value, b = W.uLampB.value, n = t.image.width, i = Math.floor((x - b.x) * b.z * n), j = Math.floor((y - b.y) * b.z * n), q = (j * n + i) * 4; return [0, 1, 2, 3].map((c) => THREE.DataUtils.fromHalfFloat(t.image.data[q + c])); };
@@ -25,4 +26,40 @@ test('the strongest lights near by are handed out one by one, at most two walls 
   L.update(0, 0, 1); const n = W.uLn.value, use = L.slots.filter((s) => s.l); assert.ok(n > 1 && n <= 4); assert.ok(use.filter((s) => s.l[8]).length <= 2, 'not only screens'); assert.ok(use.some((s) => s.l[0] === 5), 'the lamp overhead'); assert.ok(use.every((s) => s.l[2] > 11 && Math.hypot(s.l[0], s.l[1]) < 45), 'no small light, none far away');
   const i = L.slots.findIndex((s) => s.l?.[0] === 5); assert.ok(W.uLc.value[i].w < 1, 'it fades in'); assert.ok(Math.abs(W.uLs.value[i].z - 8.9) < 1e-6); L.update(0, 0, 0); assert.equal(W.uLn.value, 0); L.dispose();
   const P = createLamps({ low: true }); P.add('a', [lamp(5, 0), lamp(9, 0)]); P.update(0, 0, 1); assert.equal(P.slots.length, 1); P.dispose();
+});
+const LUX = 4 * 1.5, Y = (l) => l[3] * 0.34 + l[4] * 0.52 + l[5] * 0.14; // 1 is 4 lux; at night the lamps run with 1.5
+const cobraAt = (x, y) => [x, y - Math.sign(y) * 2.2, 20, 4.1, 3.85, 3.3, 0, 0, 0, 8.9, Math.sign(y), 0]; // a pole beside a road along x, its arm over the road
+test('lamps of an avenue and of a street of homes as they are measured: 15 to 30 lux below, 3 to 6 between two of them, little behind the pole', () => {
+  for (const [shops, lo, hi] of [[true, 22, 30], [false, 15, 21]]) {
+    const L = createLamps({ low: true }), P = [cobraAt(0, 6), cobraAt(38, 6)]; L.add('p', P); if (shops) L.add('s', [frontOf({ x: 0, y: 11, tx: 1, ty: 0, w: 12, h: 4, seed: 0.4 }), frontOf({ x: 20, y: 11, tx: 1, ty: 0, w: 12, h: 4, seed: 0.4 })]); for (let i = 0; i < 400; i++) L.update(0, 0, 1); const S = L.slots[0].l, c = [S[3] / S[4], S[5] / S[4]];
+    const A = Y(S) * LUX, between = 2 * share(S, 19, S[1]) * A; assert.ok(A > lo && A < hi, `${A.toFixed(1)} lux below`); assert.ok(between > 2.4 && between < 6.5, `${between.toFixed(1)} lux between`); assert.ok(shops ? c[0] < 1.15 && c[1] > 0.8 : c[0] > 1.27 && c[1] < 0.65, `colour ${c}`); assert.equal(P[0][3], 4.1, 'the list of the others stays as it was'); L.dispose();
+  }
+  assert.ok(cobra(1.2, 0) > 1.5, 'the wing along the road'); assert.ok(cobra(0, -1) < 0.45 * cobra(0, 1), 'little into the houses'); assert.ok(cobra(4.5, 0) < 0.1, 'no light above 75 degrees');
+});
+test('a shop window is a long low area of light: the closed form meets the exact integral, bright before it and gone after eight metres', () => {
+  const exact = (f, s, w, up) => { let e = 0; const n = 200, m = 40, [a, b] = PANE; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const y = -w + (2 * w * (i + 0.5)) / n - s, z = a + ((b - a) * (j + 0.5)) / m - (up ? 0 : 1.2), d2 = f * f + y * y + z * z; e += ((up ? z : f) * f) / (d2 * d2); } return (e * ((2 * w) / n)) * ((b - a) / m); };
+  for (const w of [1, 2.5, 6]) for (const f of [1, 2, 4, 8]) for (const s of [0, w * 0.8]) { const a = front(f, s, w), b = exact(f, s, w, true); assert.ok(Math.abs(a / b - 1) < (f < 8 ? 0.16 : 0.4), `${f} m before, ${s} m beside, half width ${w}: ${a.toFixed(3)} against ${b.toFixed(3)}`); } assert.ok(Math.abs(facing(2, 0, 2.5) / exact(2, 0, 2.5, false) - 1) < 0.15); assert.ok(facing(2, 0, 2.5) > 2.2 * front(2, 0, 2.5), 'who faces it gets most');
+  const l = frontOf({ x: 0, y: 0, tx: 1, ty: 0, w: 6, h: 3.6, seed: 0.3 }), lux = (d) => share(l, 0, -d) * Y(l) * LUX; assert.ok(lux(1) > 35 && lux(1) < 100, `${lux(1).toFixed(0)} lux at 1 m`); assert.ok(lux(8) < 4 && lux(8) > 0.5); assert.equal(lux(12.5), 0); assert.equal(share(l, 0, 1), 0, 'nothing behind the wall'); const F = fall(l, 0, -2); assert.ok(F[2] > 0 && Math.abs(F[1]) < 1e-6, 'and it comes from the wall');
+});
+test('points in a row of one shop become one pane, two shops stay two, lanterns of a park hang on their post', () => {
+  const p = (x, t) => [x, 0.3, 9, 2.7 + t, 2.2, 1.6, 0, 1], L = fit([p(2.5, 0.2), p(7.5, 0.2), p(12.5, 0.2), p(18, 0.7), [40, 0, 5, 1, 1, 1, 0, 0]]); assert.equal(L.length, 3); assert.ok(Math.abs(L[0][0] - 7.5) < 1e-6 && Math.abs(L[0][12] - 7.25) < 0.01 && Math.abs(L[0][1]) < 1e-6, `${L[0]}`); assert.equal(L[1][0], 18); assert.equal(L[2][2], 5);
+  const l = fit([[0.5, 0, 13, 3, 2.4, 1.4, 0, 0, 0, 6.6, 0, 1]])[0]; assert.ok(Math.abs(l[0]) < 1e-9 && l[9] === 3.35 && !l[10] && !l[11]);
+  const T = Array.from({ length: 300 }, (_, i) => shopTone(i / 300)), warm = T.filter((c) => c[0] / c[1] > 1.15).length; assert.ok(warm > 100 && warm < 200, `${warm} of 300 shops are warm`); assert.ok(T.every((c) => c[1] >= 0.55 && c[1] <= 1.45)); assert.ok(T.some((c) => c[2] / c[1] > 0.95)); assert.ok(shopTone(0.5, 0)[0] / shopTone(0.5, 0)[1] > shopTone(0.5, 3)[0] / shopTone(0.5, 3)[1], 'a cafe is warmer than a pharmacy');
+});
+test('the nearest shop fronts are handed out as areas of their own, softly, and the picture holds them all', () => {
+  for (const low of [false, true]) { const L = createLamps({ low }), real = performance.now; let t = real.call(performance); L.add('s', [0, 9, 18, 27, 36, 120].map((x) => frontOf({ x, y: 6, tx: 1, ty: 0, w: 7, h: 4, seed: 0.3 }))); performance.now = () => t; try { L.update(4, 3, 1); const k = NIGHT.uFc.value[0].w; for (let i = 0; i < 300; i++) { t += 16; L.update(4, 3, 1); } assert.ok(k < 0.6 && NIGHT.uFc.value[0].w === 1, 'comes in softly'); } finally { performance.now = real; }
+    const n = NIGHT.uFrN.value.x; assert.equal(n, L.fronts.length); const X = NIGHT.uFr.value.slice(0, n).map((v) => v.x).sort((a, b) => a - b); assert.ok(X[0] === 0 && X.every((x) => x < 60), `${X}`); assert.ok(read(L, 27, 4)[0] > 2, 'also those that are not near'); L.dispose(); assert.equal(NIGHT.uFrN.value.x, 0); }
+});
+test('the shaders draw with the same numbers as the picture', () => { for (const k of ['.3*', '7.3', '3.4:2.6', '.1296', '1.15*r', '14.', '1.5306', '2.5-q/57.6', '1.6*inversesqrt(q+2.56)', '.8*(q+1.)']) assert.ok(LAMPS.includes(k), k); assert.equal((LAMPS.match(/texture2D\(/g) || []).length, 1, 'one place that reads the picture'); assert.ok(SHOP > 5); });
+test('a wall of screens shines in the colours it shows at that moment, and in its mean over time', () => {
+  const l = [0, 0, 46, 3, 3, 3, 1, 0, 8]; l.pics = [[60, 0.31, { r: 1, g: 0.1, b: 0.1 }, { r: 0.1, g: 0.2, b: 1 }]]; const red = [], sum = [0, 0, 0]; let jump = 0, was = null; for (let i = 0; i < 6000; i++) { const m = mood(l, i / 30); red.push(m[0] / m[2]); for (let c = 0; c < 3; c++) sum[c] += m[c] / 6000; if (was) jump = Math.max(jump, Math.abs(m[0] - was)); was = m[0]; }
+  assert.ok(Math.max(...red) > 2.5 && Math.min(...red) < 0.5, 'now red, now blue'); assert.ok(sum.every((v) => Math.abs(v - 1) < 0.12), `${sum}`); assert.ok(jump < 0.12, 'one picture melts into the other');
+});
+test('who is awake: homes fill in the evening and empty after midnight, offices the other way round', () => {
+  const [h22, o22] = awake(22), [h3, o3] = awake(3), [h18, o18] = awake(18); assert.ok(h22 > 0.85 && h3 < 0.2 && h18 > 0.8); assert.ok(o18 === 1 && o22 < 0.55 && o3 < 0.25); let was = awake(0); for (let h = 0; h <= 48; h += 0.05) { const a = awake(h); assert.ok(a.every((v, i) => v > 0.1 && v <= 1 && Math.abs(v - was[i]) < 0.03), `${h} ${a}`); was = a; } assert.deepEqual(awake(24), awake(0));
+});
+test('kiosks light the sidewalk on both sides, a theatre its whole entrance, and light comes out of the stairs of the subway', () => {
+  const lux = (L, x, y) => L.reduce((s, l) => s + share(l, x, y) * Y(l) * LUX, 0), K = lightBox(0, 0, Math.PI / 2); assert.equal(K.length, 2); assert.ok(Math.abs(lux(K, 0, 1.2) - lux(K, 0, -1.2)) < 0.01, 'both sides alike'); assert.ok(lux(K, 0, 1.2) > 8 && lux(K, 0, 1.2) < 40, `${lux(K, 0, 1.2).toFixed(0)} lux 1.2 m before it`); assert.ok(lux(K, 0, 6) < 2 && lux(K, 1.5, 0) < 2, 'a small light');
+  const shop = { x: 0, y: 9, tx: 1, ty: 0, w: 9, h: 4, seed: 0.3 }, T = [frontOf({ ...shop, kind: 'theatre' })], S = [frontOf(shop)]; assert.ok(lux(T, 0, 7.8) > 130 && lux(T, 0, 7.8) < 400, `${lux(T, 0, 7.8).toFixed(0)} lux under the marquee`); assert.ok(lux(T, 0, 7.8) > 2 * lux(S, 0, 7.8) && lux(T, 0, 1) < 20);
+  const E = entranceLights([{ x: 0, y: 0, h: 0, k: 0 }, { x: 90, y: 0, h: 0, k: 2 }]); assert.ok(E.every((l) => l[0] < 0 && Math.abs(l[1]) < 1.2), 'at the head of the stairs, none where nobody knows an entrance'); assert.ok(lux(E, -3.6, 0) > 12 && lux(E, -3.6, 0) < 60, `${lux(E, -3.6, 0).toFixed(0)} lux before the stairs`); assert.ok(lux(E, 6, 0) < 1);
 });
