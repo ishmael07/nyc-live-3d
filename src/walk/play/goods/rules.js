@@ -17,9 +17,9 @@ export function createEnergy(S = {}) {
   });
 }
 
-export const FARE = 300, CAP = 12, WEEK = 7 * 86400e3, CHANGE = 2 * 3600e3;
-/** What this ride costs, by the rule of the city: $3, a bus within two hours of a train is a transfer, and after twelve rides the rest of the seven days is free. rides: [time, cents, 'bus' | 'train'] newest last. */
-export function ride(rides, now, kind = 'train') { const w = rides.filter((r) => now - r[0] < WEEK && r[1] > 0), last = rides.at(-1); if (last && last[1] > 0 && last[2] !== kind && now - last[0] < CHANGE) return { cents: 0, n: w.length, why: 'transfer' }; if (w.length >= CAP) return { cents: 0, n: w.length, why: 'cap' }; return { cents: FARE, n: w.length + 1, why: '' }; }
+export const FARE = 300, CAP = 12, MOST = 3500, WEEK = 7 * 86400e3, CHANGE = 2 * 3600e3;
+/** What this ride costs, by the rule of the city: $3, a bus within two hours of a train is a transfer, and nobody pays more than $35 in seven days: the twelfth ride costs two dollars, the next ones nothing. rides: [time, cents, 'bus' | 'train'] newest last. */
+export function ride(rides, now, kind = 'train') { const w = rides.filter((r) => now - r[0] < WEEK && r[1] > 0), left = MOST - w.reduce((a, r) => a + r[1], 0), last = rides.at(-1); if (last && last[1] > 0 && last[2] !== kind && now - last[0] < CHANGE) return { cents: 0, n: w.length, why: 'transfer' }; if (left <= 0) return { cents: 0, n: w.length, why: 'cap' }; return { cents: Math.min(FARE, left), n: w.length + 1, why: '' }; }
 
 const LUCK = [[0.0004, 50000], [0.003, 5000], [0.01, 2000], [0.02, 1000], [0.05, 500], [0.1, 200]]; // chance, cents
 /** A two dollar ticket gives back a little more than half, like the real ones. r: 0..1 */

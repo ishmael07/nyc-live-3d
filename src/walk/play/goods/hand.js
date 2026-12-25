@@ -11,8 +11,8 @@ import { ITEMS } from './catalog.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), rnd = Math.random;
 // ---------------------------------------------------------------- the material: printed, clear and bitten places in one program
 const extra = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uAx; uniform vec2 uOpen; varying vec3 vO, vAx; varying float vKind;').replace('#include <begin_vertex>', `#include <begin_vertex>
-    vO=position; vAx=normalize(normalMatrix*uAx); vKind=uv.x; if(uv.x>2.5&&(uv.x<3.5||uv.x>4.5)){ float r=length(transformed.xy), o=uOpen.x; transformed.z=mix(transformed.z,1.68-transformed.z,uOpen.y*smoothstep(.02,.3,r)); transformed.xy*=mix(.075,1.,o); transformed.z-=(1.-o)*(r*1.02-.06); }`); // the cloth of an umbrella folds along its shaft; a gust turns it over
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uAx; uniform vec2 uFold; varying vec3 vO, vAx; varying float vKind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    vO=position; vAx=normalize(normalMatrix*uAx); vKind=uv.x; if(uv.x>2.5&&(uv.x<3.5||uv.x>4.5)){ float r=length(transformed.xy), o=uFold.x; transformed.z=mix(transformed.z,1.68-transformed.z,uFold.y*smoothstep(.02,.3,r)); transformed.xy*=mix(.075,1.,o); transformed.z-=(1.-o)*(r*1.02-.06); }`); // the cloth of an umbrella folds along its shaft; a gust turns it over
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAx, uSd, uIn; uniform vec4 uBite; varying vec3 vO, vAx; varying float vKind;').replace('void main() {', `void main() {
     if(vKind>3.5&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>.36) discard;
     if(uBite.y>.5){ float k=uBite.z, a=abs(fract(dot(vO,uSd)/(k*1.5)+.5)-.5)*k*1.5; if(dot(vO,uAx)>uBite.x-k*.5+1.6*(k-sqrt(max(0.,k*k-a*a)))) discard; }`) // teeth leave a row of small arcs
@@ -20,7 +20,7 @@ const extra = (s) => {
 };
 let WHITE = null; const white = () => { if (!WHITE) { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); WHITE = new THREE.CanvasTexture(c); WHITE.colorSpace = THREE.SRGBColorSpace; } return WHITE; };
 export function skin(tex = null) {
-  const m = kitMaterial({ extra, side: THREE.DoubleSide, map: tex || white() }), U = (m.U = { uAx: { value: new THREE.Vector3(1, 0, 0) }, uSd: { value: new THREE.Vector3(0, 1, 0) }, uIn: { value: new THREE.Color('#e9cfa0') }, uBite: { value: new THREE.Vector4(1, 0, 0.013, 0) }, uOpen: { value: new THREE.Vector2(1, 0) } });
+  const m = kitMaterial({ extra, side: THREE.DoubleSide, map: tex || white() }), U = (m.U = { uAx: { value: new THREE.Vector3(1, 0, 0) }, uSd: { value: new THREE.Vector3(0, 1, 0) }, uIn: { value: new THREE.Color('#e9cfa0') }, uBite: { value: new THREE.Vector4(1, 0, 0.013, 0) }, uFold: { value: new THREE.Vector2(1, 0) } });
   const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { Object.assign(s.uniforms, U); was.call(m, s, r); }; return m; // every one of these materials brings its own numbers, the program is the same
 }
 // printed labels: a small svg painted once onto a canvas; its lowest strip stays white for everything that is not printed
@@ -50,7 +50,7 @@ export function createHand(play, on = {}) {
     main = mesh(b.geo, skin(b.label ? label(b.label) : null)); group.add(main); if (b.fill) { fill = mesh(b.fill, skin(null)); fill.receiveShadow = true; group.add(fill); } const u = main.material.U; if (b.bite) { u.uAx.value.set(b.up ? 0 : 1, 0, b.up ? 1 : 0); u.uIn.value.set(b.inside?.length === 7 ? b.inside : '#e9cfa0'); u.uBite.value.y = 1; }
     if (S.dish) { const k = new Clay(); H.tip = TOOLS[b.tool || 'hand'](k); S.body = k.i.length; const c = b.fill ? COL.fromBufferAttribute(b.fill.attributes.color, Math.floor(b.fill.attributes.color.count * 0.6)) : COL.set(0xd8a255); S.n0 = k.i.length; k.of(0xffffff, 0.5, 0.2, 200); k.col.copy(c); k.blob(H.tip - 0.004, 0, 0.004, b.tool === 'hand' ? 0.016 : 0.012, b.tool === 'hand' ? 0.013 : 0.01, 0.008, 7); tool = mesh(k.done(), skin(null)); group.add(tool); }
     if (b.hold === 'read') { const x = b.geo.boundingBox; H.side = -x.min.y - 0.02; H.wide = x.max.y - x.min.y - 0.02; }
-    edge(); u.uOpen.value.set(1, 0);
+    edge(); u.uFold.value.set(1, 0);
   }
   function edge() { const b = S.b; if (!b) return; if (b.bite) { H.edge = b.bite[0] + (b.bite[1] - b.bite[0]) * (1 - S.show); main.material.U.uBite.value.x = S.show > 0.999 ? 9 : H.edge; } else H.edge = b.lip ?? 0.08; H.full = S.show; }
   const m9 = (o, m) => M.set(m[0], m[3], m[6], o[0], m[1], m[4], m[7], o[1], m[2], m[5], m[8], o[2], 0, 0, 0, 1);
@@ -76,7 +76,7 @@ export function createHand(play, on = {}) {
   // ---- the umbrella in the left hand
   function rain(dt) {
     const want = U.want && !S.dishUp && !(S.dish && S.id) && !H.off ? U.want : null; if (want !== U.id && H.left === 'umbrella') { U.open = Math.max(0, U.open - dt * 4); if (U.open <= 0 && (H.kl = Math.max(0, H.kl - dt * 3.4)) <= 0) { H.left = ''; brolly?.removeFromParent(); brolly?.geometry.dispose(); brolly?.material.dispose(); brolly = null; U.id = null; } } else if (want && want !== U.id && !H.left) { const q = ITEMS[want]; U.id = want; U.open = U.flip = 0; brolly = mesh(canopy(q.art[1], q.brolly > 1 ? 16 : 8, want === 'clearumbrella'), skin(null)); group.add(brolly); H.left = 'umbrella'; H.kl = 0; H.r2 = 0; }
-    if (H.left !== 'umbrella' || !brolly) return; if (want === U.id) { H.kl = Math.min(1, H.kl + dt * 2.6); if (H.kl > 0.85) { if (U.open === 0) play.sound('umbrella', me, 0.7); U.open = Math.min(1, U.open + dt * 3.6); } } const t = play.t || 0, u = brolly.material.U.uOpen.value; U.gust += ((U.blow > 0 ? 1 : 0) - U.gust) * Math.min(1, dt * 7); if (U.blow > 0) U.blow -= dt; u.x = clamp(ease(U.open) + 0.05 * Math.sin(U.open * Math.PI), 0, 1.05); u.y = U.gust; brolly.castShadow = u.x > 0.6;
+    if (H.left !== 'umbrella' || !brolly) return; if (want === U.id) { H.kl = Math.min(1, H.kl + dt * 2.6); if (H.kl > 0.85) { if (U.open === 0) play.sound('umbrella', me, 0.7); U.open = Math.min(1, U.open + dt * 3.6); } } const t = play.t || 0, u = brolly.material.U.uFold.value; U.gust += ((U.blow > 0 ? 1 : 0) - U.gust) * Math.min(1, dt * 7); if (U.blow > 0) U.blow -= dt; u.x = clamp(ease(U.open) + 0.05 * Math.sin(U.open * Math.PI), 0, 1.05); u.y = U.gust; brolly.castShadow = u.x > 0.6;
     brolly.visible = seen && !H.off; if (!brolly.visible) return; const c = Math.cos(0.06 + 0.02 * me.speed), s = Math.sin(0.06 + 0.02 * me.speed), r = 0.03 * Math.sin(t * 1.7) + 0.02 * Math.sin(t * 3.1) + U.gust * 0.25 * Math.sin(t * 13), o = OUT[1].o; M.makeRotationFromEuler(E.set(r, H.first ? 0.02 : Math.atan2(s, c), 0.4)).setPosition(o[0], o[1], o[2]); brolly.matrix.multiplyMatrices(world(), M); brolly.matrixWorldNeedsUpdate = true;
   }
   const E = new THREE.Euler();
