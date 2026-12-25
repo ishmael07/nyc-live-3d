@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import * as C from '../src/walk/people/capture.js';
 import { createMotion, paceWalk, paceRun } from '../src/walk/people/motion.js';
 import { createFace, say, track } from '../src/walk/people/face.js';
-import { N, B, ROW, BODY, turns, use, spot, emit, fk, gait, still, solve, pose, duty, grab, shape, joint, UP } from '../src/walk/people/rig.js';
+import { N, B, ROW, BODY, turns, use, spot, emit, fk, gait, still, solve, pose, duty, grab, shape, joint, loose, UP } from '../src/walk/people/rig.js';
 import { BUILD } from '../src/walk/people/bones.js';
 
 let build = 'm'; const out = new Float32Array(ROW), at = (b, p) => spot(out, b, p, 0, build), both = (f) => { for (build of ['m', 'f']) f(); build = 'm'; }; // where a point of the rest pose is now: everything is asked of both bodies
@@ -143,6 +143,11 @@ test('every foot keeps its own rhythm: no knee is torn round where a foot leaves
   };
   for (const [v, top, o] of [[0.6, 15], [1.4, 15], [1.9, 17], [3.2, 24], [5.4, 24], [1.1, 17, { style: 'hurt' }], [5.4, 28, { style: 'hurt' }], [0.79, 25, { ground: G(1) }], [0.95, 25, { ground: G(1) }], [0.79, 25, { ground: G(-1) }], [0.95, 25, { ground: G(-1) }], [0.95, 25, { ground: G(-1), walk: 'old' }], [0.79, 27, { ground: slope(1) }], [0.79, 27, { ground: slope(-1) }], [0.79, 27, { ground: slope(-1, 3.1) }], [0.79, 27, { ground: slope(-1, 3.3) }], [2.05, 34, { ground: slope(-1, 3.1) }]]) { const r = most(v, o); assert.ok(r.far < top, `${build} ${v} m/s ${JSON.stringify(o?.style || o?.walk || '')} ${o?.ground ? (o.ground(9) > 0 ? 'up' : 'down') : ''}: ${r.far.toFixed(1)} degrees, ${r.at}`); assert.ok(r.deep > -0.05, `${build}: ${(r.deep * 100).toFixed(1)} cm in the step`); }
   for (const v of [0.7, 1.1, 1.4]) { const w = C.createSteps(build, 'hurt').pick(v); assert.ok(w.half > 0.4 && w.half < 0.6, `${build} at ${v} m/s the right foot comes down at ${w.half}`); } // one round of steps in a recording, not two
+}));
+test('hips point where they should again after walking all the way round, and a move by the game is not a step', () => both(() => { records();
+  const yaw = (row) => { const L = loose(row, 0, build); return Math.atan2(L[B.pelvis * 12 + 4], L[B.pelvis * 12]); }, dt = 1 / 60;
+  for (const v of [1.4, 2.2, 3.2]) for (const way of [1, -1]) { const m = createMotion({ seed: 0.4, build }), s = { x: 0, y: 0, z: 0, heading: 0.3, speed: v, mode: 'walk', first: true }, row = new Float32Array(ROW); let end = 0; for (let t = 0; t < 7; t += dt) { const a = s.heading + way * Math.min(1, Math.max(0, t - 0.5) / 5) * Math.PI * 2; s.x += Math.cos(a) * v * dt; s.y += Math.sin(a) * v * dt; m.update(dt, s, row); if (t > 6.6) end = Math.max(end, Math.abs(yaw(row))); } assert.ok(end < 0.3, `${v} m/s, ${way > 0 ? 'left' : 'right'} round: hips ${(end * 57.3).toFixed(0)} degrees off`); }
+  for (const [dx, dy] of [[-1.45, 0.2], [0.3, 0.9], [0, -0.7]]) for (const v of [0, 1.75]) { const m = createMotion({ seed: 0.4, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: v, mode: v ? 'walk' : 'idle' }, row = new Float32Array(ROW); let most = 0; for (let i = 0; i < 180; i++) { if (i === 60) { s.x += dx; s.y += dy; } s.x += v * dt; m.update(dt, s, row); if (i >= 60) most = Math.max(most, Math.abs(yaw(row))); } assert.ok(most < 0.4, `moved by ${dx}, ${dy} at ${v} m/s: hips ${(most * 57.3).toFixed(0)} degrees off`); }
 }));
 test('words become shapes of the mouth: lips close for p, b and m, about fourteen letters a second, never longer than there is time', () => {
   const T = track('Maybe the best pizza in Brooklyn, my friend. PUSH!'), of = (t) => [...track(t).id]; assert.ok(T.T > 2 && T.T < 5.5, `${T.T.toFixed(1)} s`); assert.ok(T.n / T.T > 6 && T.n / T.T < 16, `${(T.n / T.T).toFixed(1)} shapes a second`); assert.equal(T.loud, 1);
