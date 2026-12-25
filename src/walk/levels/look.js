@@ -64,7 +64,7 @@ void main(){
   int k=int(vK.x+.5); vec3 N=normalize(vN), T=vec3(cos(vX.z),sin(vX.z),0.), L=vec3(-T.y,T.x,0.), c=vec3(.4), n=vec3(0.,0.,1.), A=T, B; float r=.5, glow=0., f0=.04, w=vX.x, H=vX.y, sty=vK.z, s=vU.x, px=length(fwidth(vU)), shut=1., nl=dot(N,L), o, h; vec3 gl=vec3(1.);
   if(abs(N.z)>.7||abs(dot(N,T))>.7){ o=k==0||k==4?vU.y:sign(nl+1e-4)*w*.5; h=k==0?0.:k==4?H:.92; } else { o=-sign(nl)*w*.5; h=vU.y; } B=abs(N.z)>.7?cross(N,A):vec3(0.,0.,1.); if(abs(N.z)<=.7) A=cross(B,N);
   bool big=sty>.5&&sty<4.5; float dirt=0.;
-  if(k==0){ roadway(vU,w,vK.y,3.,vK.w,c,n,r); c*=.92; n=normalize(vec3(n.xy*.8,1.)); A=vec3(1.,0.,0.); B=vec3(0.,-1.,0.); float d=m_vno(vU*vec2(.11,.6),81.)*smoothstep(90.,10.,vX.w); r=mix(r,.13,d*uWet*.9+smoothstep(.80,.90,m_vno(vU*vec2(.21,.9),82.))*.8); shut=1.-.45*smoothstep(w*.5-.5,w*.5,abs(vU.y)); }
+  if(k==0){ roadway(vU,w,vK.y,3.,vK.w,c,n,r); c*=.92; n=normalize(vec3(n.xy*.8,1.)); A=vec3(1.,0.,0.); B=vec3(0.,-1.,0.); float d=m_vno(vU*vec2(.11,.6),81.)*smoothstep(90.,10.,vX.w); r=mix(r,.13,d*uWet*.9+smoothstep(.74,.95,m_vno(vU*vec2(.21,.9),82.))*.42); shut=1.-.45*smoothstep(w*.5-.5,w*.5,abs(vU.y)); }
   else if(k==3){ // glazed tiles, 4 1/4 inches; the band of colour below the lamps is what everybody remembers of these tunnels
     float sz=sty>4.5||sty<.5?.152:.108; vec2 g=vU/sz, id=floor(g), f=(fract(g)-.5)*sz, fw=fwidth(vU); vec4 q=m_hs4(id,5.); vec3 white=sty<1.5?vec3(.67,.655,.60):sty<2.5?vec3(.69,.685,.645):sty<3.5?vec3(.70,.69,.66):vec3(.66,.66,.625), col=white, deep=sty<1.5?vec3(.055,.135,.270):sty<2.5?vec3(.095,.200,.170):sty<3.5?vec3(.080,.150,.300):vec3(.440,.245,.050);
     float yb=H-.86; if(big){ float b1=bnd(vU.y,yb,yb+.216,fw.y), b2=bnd(vU.y,yb-.216,yb-.108,fw.y)+bnd(vU.y,yb+.324,yb+.432,fw.y); col=mix(col,deep,clamp(b1+b2*(sty>2.5?1.:0.),0.,1.)); if(sty>3.5) col=mix(col,vec3(.05,.11,.24),clamp(b2,0.,1.)); }
@@ -84,7 +84,7 @@ void main(){
   float ph=fract(s/uRow.x)-.5, duty=uRow.y/uRow.x; for(int i=0;i<2;i++){ float oo=i==0?a-.2:-a+.2, dO=oo-o, dH=hl-h; float d2=dO*dO+dH*dH+.03, d=sqrt(d2), cs=max((no*dO+nh*dH)/d,0.)*.92+.06; float wob=mix(smoothstep(duty*.5+d*.45,duty*.5-d*.45,abs(ph))/max(duty,.2),1.,clamp(d*.55,0.,1.)); E+=cs/d*wob; }
   E=(E*.70+.20)*shut*(k==0?1.:mix(.78,1.,smoothstep(.0,2.2,h))); vec3 lampC=sty>.5&&sty<4.5?vec3(1.,.965,.90):vec3(1.,.80,.52), I=lampC*E*uPower;
   // daylight at the mouth: it comes level along the tube, and dies away within some widths of it
-  float md=vX.w; vec4 bb=vec4(0.,0.,.25,1.); vec3 day=max(vec3(dot(uOpen[0].yzwx,bb),dot(uOpen[1].yzwx,bb),dot(uOpen[2].yzwx,bb)),0.)+uSunE*.22; I+=day*exp(-md/5.5)*(.55+.45*max(nh,0.))*.8+day*.35/(1.+md*md*.02);
+  float md=vX.w; vec4 bb=vec4(0.,0.,.25,1.); vec3 day=max(vec3(dot(uOpen[0].yzwx,bb),dot(uOpen[1].yzwx,bb),dot(uOpen[2].yzwx,bb)),0.)+uSunE*.12; day*=.45+.55*smoothstep(-.6,.5,nh); I+=day*exp(-md/4.5)*.62+day*.16/(1.+md*md*.03);
   // the lamps of the car one drives: uCarA place and heading, uCarB: 1 when they burn
   if(uCarB.x>0.){ vec3 cd=vec3(cos(uCarA.w),sin(uCarA.w),0.), d=vWpos-uCarA.xyz; float fw2=dot(d,cd); if(fw2>.5){ float l=length(d), sd=dot(d,vec3(-cd.y,cd.x,0.)); I+=vec3(1.,.93,.80)*uCarB.x*exp(-pow(sd/fw2*2.3,2.))*exp(-pow((d.z/fw2+.06)*4.,2.))*max(dot(wn,-d/l),.05)*22./(l*l+16.); } }
   // what stands or drives here: dark below it (two rows of lamps throw no hard shadow), the red of its tail lamps and the white of its headlamps on road and tiles. A: place, heading; B: half length, half width, red, white

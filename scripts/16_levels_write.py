@@ -2,7 +2,7 @@
 import collections, gzip, json, math, pickle, re, struct, sys
 import numpy as np, shapely
 from shapely.geometry import LineString
-OUT = 'public/data/walk/levels.bin'
+OUT = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else 'public/data/walk/levels.bin'
 edges, roof, pairs, z, X, Y, fixed, given, LAND = pickle.load(open('.cache/levels/net.pkl', 'rb')); X, Y, z = X.copy(), Y.copy(), z.copy(); N = len(z)
 z[fixed] = given[fixed]; z[np.abs(z) < .12] = 0
 # the lines of the map have corners; a roadway has none: two rounds of smoothing, places on a street stay
@@ -52,13 +52,15 @@ def rows(cols, n): r = np.arange(n); return csr_matrix((np.concatenate([np.broad
 from scipy.sparse import vstack, diags
 M = vstack([rows([(1., B1), (-1., A1)], len(A1)), rows([(1., gi), (gt - 1, gp), (-gt, gq)], len(gi)), rows(list(zip(pc, pi)), len(P3)), rows([(cs * (1 - ct), ci[0]), (cs * ct, ci[1])], len(ct))]).tocsr(); n1, n2 = len(A1), len(A1) + len(gi)
 lo = np.r_[-.08 * LEN, np.full(len(gi), -.08), np.full(len(P3) + len(ct), 5.2)]; hi = np.r_[.08 * LEN, np.full(len(gi), .08), np.full(len(P3) + len(ct), 1e9)]
-Mf = M @ diags(free); wm = np.maximum(np.asarray(Mf.multiply(Mf).sum(1)).ravel(), .3); T = diags(1 / wm) @ Mf; T = T.T.tocsr(); H = (abs(M).T > 1e-9).astype(float).tocsr()
+Mf = M @ diags(free); wm = np.asarray(Mf.multiply(Mf).sum(1)).ravel(); lo[wm < .01] = -1e9; hi[wm < .01] = 1e9 # nothing in it can move: two decks of a bridge
+wm = np.maximum(wm, .3); T = diags(1 / wm) @ Mf; T = T.T.tocsr(); H = (abs(M).T > 1e-9).astype(float).tocsr()
 if '--same' in sys.argv: z = np.load('.cache/levels/z.npy') # the heights of the last run: only what is built of them changes
 for it in range(2 if '--same' in sys.argv else 20000):
     z[bi] = np.clip(z[bi], bh - .15, bh + .15); d = M @ z; v = np.clip(d, lo, hi) - d; z += 1.4 * (T @ v) / np.maximum(H @ (v != 0), 1)
     if np.abs(v[:n1]).max() < .015 and np.abs(v[n1:n2]).max() < .1: break
 gore = np.abs(v[n1:n2]).max(); over = v[:n1]; np.save('.cache/levels/z.npy', z)
 low = 5.2 - sum(c * z[i] for c, i in zip(pc, pi)); print('crossings below 4.6 m', int((low > .6).sum()), 'streets', int((cs * ((1 - ct) * z[ci[0]] + ct * z[ci[1]]) < 4.6).sum()))
+bad = np.flatnonzero(np.abs(over) > .4); print('steep near', sorted({(edges[OWN[k]]['n'][:22], int(X[A1[k]] // 100), int(Y[A1[k]] // 100)) for k in bad})[:40]); bad = np.flatnonzero(np.abs(v[n1:n2]) > .6); print('floors apart near', sorted({(int(X[g] // 100), int(Y[g] // 100)) for g in gi[bad]})[:40]); bad = np.flatnonzero(cs * ((1 - ct) * z[ci[0]] + ct * z[ci[1]]) < 4.6); print('low over streets', [(edges[OWN[ka[on][k]]]['n'][:22], int(X[ci[0][k]] // 100), int(Y[ci[0][k]] // 100)) for k in bad])
 print('slopes', it, 'floors apart', round(float(gore), 2), int((np.abs(z[gi] - (1 - gt) * z[gp] - gt * z[gq]) > .4).sum()), 'left', round(float(np.abs(over).max()), 2), 'moved', int((np.abs(z - z0) > .3).sum()), 'by at most', round(float(np.abs(z - z0).max()), 1))
 GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST = range(7)
 LONG = r'Queens.Midtown Tunnel|Lincoln Tunnel$|Holland Tunnel|Brooklyn.Battery|Hugh L'
@@ -131,12 +133,42 @@ for o in L:
             if best is None or g < best[0]: best = (g, x, y)
         if not best: continue
         t = np.clip(1 - (o.s if k == 0 else o.s[-1] - o.s) / min(90, o.s[-1]), 0, 1); t = t * t * (3 - 2 * t); dx, dy = best[1] - o.x[k], best[2] - o.y[k]; o.x = o.x + dx * t; o.y = o.y + dy * t; o.s = np.r_[0, np.cumsum(np.hypot(np.diff(o.x), np.diff(o.y)))]; moved += 1
-print('ends brought to a bridge', moved); G = [geo(o) for o in L]
+# ramps that no height can save (from a high bridge to a street right below it): better none than a wall
+def wild(o): d = np.maximum(np.diff(o.s), .1); g = np.abs(np.diff(o.z)) / d; return o.e['link'] and not o.e['over'] and float(d[g > .22].sum()) > 20
+bad = [o for o in L if not o.ghost and wild(o)]; L = [o for o in L if o not in bad]; print('ramps left out as too steep', len(bad))
+# what is still open: the highway that goes on lies at another height (a ramp cut below ground, say) or starts further on. Its end is brought to the height of the bridge, or it is drawn out to it.
+late = 0; ends_at = collections.defaultdict(list)
+for o in L:
+    if not o.ghost and not o.e['over']: ends_at[o.nodes[0]].append((o, 0)); ends_at[o.nodes[-1]].append((o, -1))
+for x, y, z0, u, v, off, hw, one in LAND:
+    if any(math.hypot(o.x[k] - x, o.y[k] - y) < 3 and abs(o.z[k] - z0) < .5 and (not (o.e['one'] and one) or off == (k == 0)) for o in L if not o.ghost and not o.e['over'] for k in (0, -1)): continue
+    best = None; sg = 1 if off else -1  # sg u, v leads away from the bridge
+    for o in L:
+        if o.ghost or o.e['over'] or o.e['name' if 'name' in o.e else 'n'] == '' and not o.e['link']: continue
+        for k in (0, -1):
+            if o.e['one'] and one and off != (k == 0): continue
+            dx, dy = o.x[k] - x, o.y[k] - y; f = (dx * u + dy * v) * sg; g = abs(dx * -v + dy * u); d = ahead(o, k); dot = (d[0] * u + d[1] * v) * (1 if o.e['one'] and one else np.sign(d[0] * u + d[1] * v) or 1)
+            if not -4 < f < 165 or dot < .85 or g > hw + 3 + f * .4 or abs(o.z[k] - z0) > 1.5 + max(f, 90) * .075: continue
+            c = f + g * 3 + abs(o.z[k] - z0) * 2 + (15 if o.e['link'] else 0)
+            if best is None or c < best[0]: best = (c, o, k, f)
+    if not best: continue
+    _, o, k, f = best; late += 1
+    if f > 12:  # drawn out in a curve that leaves in the direction of the bridge
+        d = ahead(o, k); l = math.hypot(o.x[k] - x, o.y[k] - y); s1 = 1 if k == 0 else -1; ux, uy = u * sg, v * sg; q = d[0] * ux + d[1] * uy; ex, ey = (d if q > 0 else (-d[0], -d[1])); t = np.arange(0, 1, 1 / max(3, round(l / 9))); h = [(1 + 2 * t) * (1 - t) ** 2, t * (1 - t) ** 2 * l, t * t * (3 - 2 * t), t * t * (t - 1) * l]; e2 = t * t * (3 - 2 * t)
+        px, py, pz = h[0] * x + h[1] * ux + h[2] * o.x[k] + h[3] * ex, h[0] * y + h[1] * uy + h[2] * o.y[k] + h[3] * ey, z0 + (o.z[k] - z0) * e2
+        if k == 0: o.x, o.y, o.z = np.r_[px, o.x], np.r_[py, o.y], np.r_[pz, o.z]; o.shift = len(t)
+        else: o.x, o.y, o.z = np.r_[o.x, px[::-1]], np.r_[o.y, py[::-1]], np.r_[o.z, pz[::-1]]
+        o.s = np.r_[0, np.cumsum(np.hypot(np.diff(o.x), np.diff(o.y)))]
+    else:
+        dx, dy, dz = x - o.x[k], y - o.y[k], z0 - o.z[k]
+        for q, m in ends_at[o.nodes[k]]:
+            t = q.s if m == 0 else q.s[-1] - q.s; r = np.clip(1 - t / min(200, q.s[-1]), 0, 1); r = r * r * (3 - 2 * r); q.x = q.x + dx * r; q.y = q.y + dy * r; q.z = q.z + dz * r; q.s = np.r_[0, np.cumsum(np.hypot(np.diff(q.x), np.diff(q.y)))]
+print('ends brought to a bridge', moved, 'from further off', late); G = [geo(o) for o in L]
 # pieces: a new corner wherever something changes
 def between(o, s): return np.interp(s, o.s, o.x), np.interp(s, o.s, o.y), np.interp(s, o.s, o.z)
 for o in L:
     e = o.e; cut = set(np.round(o.s, 2)); R = []
-    I = {i: n for n, i in enumerate(e['id'])}
+    I = {i: n + getattr(o, 'shift', 0) for n, i in enumerate(e['id'])}
     for a, b, t, half, sn in roof.get(o.k, []):
         s = o.s[I[a]] + (o.s[I[b]] - o.s[I[a]]) * t; h = (half + o.w * .5 * math.sqrt(max(0, 1 - sn * sn))) / max(.35, sn); R.append((max(0, s - h), min(o.s[-1], s + h)))
     R.sort(); M = []

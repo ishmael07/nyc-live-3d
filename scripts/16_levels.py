@@ -6,7 +6,7 @@ import numpy as np, shapely, scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 from shapely.geometry import shape, LineString, Point
-P = argparse.ArgumentParser(); P.add_argument('--nyc', default='.cache/nyc'); P.add_argument('--roads', default='.cache/levels/roads.json'); P.add_argument('--out', default='public/data/walk/levels.bin'); A = P.parse_args()
+P = argparse.ArgumentParser(); P.add_argument('--nyc', default='.cache/nyc'); P.add_argument('--roads', default='.cache/levels/roads.json'); P.add_argument('--out', default='public/data/walk/levels.bin'); P.add_argument('--again', action='count', default=0); A = P.parse_args()
 R0 = 40075016.68557849; LNG0, LAT0 = -73.98, 40.74; MPM = 1 / (R0 * math.cos(math.radians(LAT0)))  # the frame of src/geo.js
 mx = lambda lng: (180 + lng) / 360
 my = lambda lat: (180 - 180 / math.pi * np.log(np.tan(math.pi / 4 + lat * math.pi / 360))) / 360
@@ -34,23 +34,23 @@ FOUR = ('manhattan', 'brooklyn', 'queensboro', 'williamsburg'); BR = [d for d in
 for d in BR: P3 = np.array(d['p']).reshape(-1, 3); d['q'] = P3; d['g'] = LineString(P3[:, :2]); d['s'] = np.r_[0, np.cumsum(np.hypot(*np.diff(P3[:, :2], axis=0).T))]
 def along(d, x, y, m=4):
     t = d['g'].project(Point(x, y)); a, b = d['g'].interpolate(max(0, t - m)), d['g'].interpolate(t + m); h = math.hypot(b.x - a.x, b.y - a.y) or 1; c = d['g'].interpolate(t); return t, c.distance(Point(x, y)), (b.x - a.x) / h, (b.y - a.y) / h, float(np.interp(t, d['s'], d['q'][:, 2]))
-LAND = []  # where a carriageway reaches the city: x, y, z, direction of travel, does it leave the bridge there, half the width
+WIDE = []; LAND = []  # where a carriageway reaches the city: x, y, z, direction of travel, does it leave the bridge there, half the width
 for d in BR:
     for t, off in ((0, 0), (d['s'][-1], 1)):
         x, y, z0 = d['q'][-1 if off else 0]
-        if z0 < 1: _, _, u, v, _ = along(d, x, y); LAND.append((x, y, z0, u, v, off, d['w'] / 2, d['one']))
+        if z0 < 1: _, _, u, v, _ = along(d, x, y); LAND.append((x, y, z0, u, v, off, d['w'] / 2, d['one'])); WIDE.append(34 if d['b'] in ('gwb', 'hamilton', 'verrazzano') else 16)
 cuts = 0
 for r in net:
     p = r['p']; pt = np.array(p).reshape(-1, 2); add = []
-    for x, y, z0, u, v, off, hw, one in LAND:
+    for (x, y, z0, u, v, off, hw, one), far in zip(LAND, WIDE):
         g = LineString(pt)
-        if g.distance(Point(x, y)) > 16: continue
+        if g.distance(Point(x, y)) > far: continue
         # the place on this road that lies straight beside the end of the deck
         k = (pt[:, 0] - x) * u + (pt[:, 1] - y) * v
         for i in range(len(pt) - 1):
             if k[i] * k[i + 1] >= 0: continue
             f = k[i] / (k[i] - k[i + 1]); q = pt[i] + (pt[i + 1] - pt[i]) * f; w = pt[i + 1] - pt[i]; dot = (w[0] * u + w[1] * v) / np.hypot(*w)
-            if abs(dot) > .85 and np.hypot(q[0] - x, q[1] - y) < 16: add.append((i + f, float(q[0]), float(q[1])))
+            if abs(dot) > .85 and np.hypot(q[0] - x, q[1] - y) < far: add.append((i + f, float(q[0]), float(q[1])))
     for f, x, y in sorted(add, reverse=True):
         i = int(f)
         if min(math.hypot(x - pt[i][0], y - pt[i][1]), math.hypot(x - pt[i + 1][0], y - pt[i + 1][1])) < 2.5: continue
@@ -126,13 +126,16 @@ for k, i in node.items():
 print(N, 'places', fixed.sum(), 'on a street')
 # which pieces lie on a great bridge, and the places where another road meets one of them: these have the height of the deck
 given = np.zeros(N); GT = shapely.STRtree([d['g'] for d in BR])
+def upper(e): return 'Upper' in e['n'] or 'Lower' not in e['n'] and e['l'] >= (3 if best_b == 'verrazzano' else 2)
 for e in edges:
-    I = e['id']; m = I[len(I) // 2]; a, b = I[max(0, len(I) // 2 - 1)], I[min(len(I) - 1, len(I) // 2 + 1)]; hx, hy = X[b] - X[a], Y[b] - Y[a]; h = math.hypot(hx, hy) or 1; best = None
+    I = e['id']; m = I[len(I) // 2]; a, b = I[max(0, len(I) // 2 - 1)], I[min(len(I) - 1, len(I) // 2 + 1)]; hx, hy = X[b] - X[a], Y[b] - Y[a]; h = math.hypot(hx, hy) or 1; best = None; near = []
     for k in GT.query(Point(X[m], Y[m]).buffer(18)):
         d = BR[k]; t, g, u, v, zz = along(d, X[m], Y[m]); dot = (hx * u + hy * v) / h
-        if not .5 < t < d['s'][-1] - .5 or abs(dot) < .85 or (e['one'] and d['one'] and dot < 0) or g > d['w'] / 2 + (1 if e['link'] else 10): continue
+        if not .5 < t < d['s'][-1] - .5 or abs(dot) < .85 or (e['one'] and d['one'] and dot < 0) or g > d['w'] / 2 + (1 if e['link'] else 30 if d['b'] in ('gwb', 'hamilton', 'verrazzano') and zz > 1.5 else 10): continue
         if e['link'] and e['l'] <= 0 and e['s'] != 'b' and zz > 5: continue
-        if best is None or g < best[0]: best = (g, d)
+        near.append((g, zz, d))
+    if near: # two decks one over the other: the map says which
+        best_b = near[0][2]['b']; g0 = max(min(q[0] for q in near), 6); up = upper(e); near = [q for q in near if q[0] < g0 + 2.5]; two = max(q[1] for q in near) - min(q[1] for q in near) > 3; near.sort(key=lambda q: ((-q[1] if up else q[1]) if two else 0, q[0])); best = (near[0][0], near[0][2])
     e['over'] = best[1]['b'] if best else ''; e['deck'] = best[1] if best else None
 at2 = collections.defaultdict(lambda: [0, 0])
 for e in edges:
@@ -142,7 +145,47 @@ for e in edges:
     if not e['over']: continue
     for i in e['id']:
         t, g, u, v, zz = along(e['deck'], X[i], Y[i]); laid[i] = zz
-        if at2[i][0] and i in (e['id'][0], e['id'][-1]) and not (fixed[i] and zz < 1): fixed[i] = True; given[i] = zz; pins += 1
+        if fixed[i] and zz < 1 and not given[i]: continue
+        if not (at2[i][0] and given[i]): given[i] = zz
+        fixed[i] = True; pins += 1
+# Where the bridge comes down a cliff in truth and over a long approach here, a ramp may hang far too high for its length: it is left out, with whatever leads nowhere else.
+import heapq
+gone = 0; OUT = '.cache/levels/out.json'; import os
+if '--again' not in sys.argv and os.path.exists(OUT): os.remove(OUT)
+out = set(json.load(open(OUT)) if os.path.exists(OUT) else [])  # what an earlier round has found out
+for k, e in enumerate(edges): e['no'] = k
+def arms_of():
+    A = collections.defaultdict(list)
+    for k, e in enumerate(edges):
+        if e['over'] or k in out: continue
+        a, b = e['id'][0], e['id'][-1]; A[a].append((b, e['L'], k)); A[b].append((a, e['L'], k))
+    return A
+ends2 = [n for k in out for n in (edges[k]['id'][0], edges[k]['id'][-1])]
+def prune(ends2):  # what is left of a ramp leads nowhere
+    global gone
+    while ends2:
+        n = ends2.pop(); AR = arms_of()
+        if fixed[n] or len(AR[n]) != 1: continue
+        b, l, k = AR[n][0]
+        if not edges[k]['link']: continue
+        out.add(k); gone += 1; ends2.append(b)
+prune(ends2)
+while True:
+    AR = arms_of(); worst = (.115, None)
+    for s0 in [i for i in AR if fixed[i] and given[i] > 1.5]:
+        D = {s0: 0.}; first = {}; H = [(0., s0)]
+        while H:
+            d, n = heapq.heappop(H)
+            if d > D[n] or d > 700: continue
+            if n != s0 and fixed[n]:
+                g = abs(given[s0] - given[n]) / max(d, 1)
+                if g > worst[0]: worst = (g, first[n])
+                continue
+            for b, l, k in AR[n]:
+                if d + l < D.get(b, 1e9): D[b] = d + l; first[b] = first.get(n, k); heapq.heappush(H, (d + l, b))
+    if worst[1] is None: break
+    out.add(worst[1]); gone += 1; prune([edges[worst[1]]['id'][0], edges[worst[1]]['id'][-1]])
+edges = [e for k, e in enumerate(edges) if k not in out]; print('ramps too steep for a high bridge, left out', gone)
 print('pieces on the great bridges', collections.Counter(e['over'] for e in edges if e['over']), 'places that meet a deck', pins)
 
 # lanes, width, level and speed from the city's centre lines: the nearest one that runs the same way
@@ -300,7 +343,7 @@ m2 = len(ea); r = np.arange(m2); D1 = sp.csr_matrix((np.r_[-1 / el, 1 / el], (np
 PR = np.array(pairs); m3 = len(PR); r = np.arange(m3); C = sp.csr_matrix((np.concatenate([1 - PR[:, 2], PR[:, 2], PR[:, 5] - 1, -PR[:, 5]]), (np.r_[r, r, r, r], np.concatenate([PR[:, 0], PR[:, 1], PR[:, 3], PR[:, 4]]).astype(int))), (m3, N))
 free = np.flatnonzero(~fixed); F = sp.identity(N, format='csr')[:, free]; z = given.copy(); w1 = np.zeros(m2); w3 = np.zeros(m3); wl = np.zeros(N); wh = np.zeros(N)
 big = 100.
-for it in range(40):
+for it in range(40 if '--again' in sys.argv else 14):
     s = D1 @ z; sg = np.sign(s); g = C @ z
     w1 = np.where(np.abs(s) > gm - 1e-4, np.minimum(np.maximum(w1 * 1.6, 60), 2.5e4), w1 * .5); w3 = np.where(g < UNDER + .01, np.minimum(np.maximum(w3 * 1.6, 1), big * 4), w3 * .5); wl = np.where(z < lo + .01, np.minimum(np.maximum(wl * 1.6, 1), big * 4), wl * .5); wh = np.where(z > hi - .01, np.minimum(np.maximum(wh * 1.6, 1), big * 4), wh * .5)
     if not it: w1[:] = 0
@@ -309,5 +352,25 @@ for it in range(40):
     b = flat * want + wl * np.where(np.isfinite(lo) & (lo > -1e8), lo, 0) + wh * np.where(hi < 1e8, hi, 0) + D1.T @ (w1 * gm * sg) + C.T @ (w3 * UNDER)
     z = given.copy(); z[free] = splu((F.T @ M @ F).tocsc(), permc_spec='MMD_AT_PLUS_A', diag_pivot_thresh=0., options=dict(SymmetricMode=True)).solve(F.T @ (b - M @ given))
     if it % 5 == 0 or it == 39: s = np.abs(D1 @ z); print(it, 'steepest', np.round(np.percentile(s, [50, 90, 99, 99.9, 100]), 3), 'crossings short', ((C @ z) < UNDER - .5).sum(), 'streets short', (z < lo - .5).sum(), (z > hi + .5).sum(), flush=True)
+# ramps of the great bridges that came out too steep: out with them, and once more from the start
+AR = collections.defaultdict(list); steep = set()
+for k, e in enumerate(edges):
+    if e['over']: continue
+    AR[e['id'][0]].append(k); AR[e['id'][-1]].append(k); I = e['id']; d = e['L'] / (len(I) - 1); run = 0.
+    for a, b in zip(I, I[1:]):
+        run = run + d if abs(z[a] - z[b]) / max(d, .5) > .115 else 0.
+        if run > 14: steep.add(k)
+seen = {i for i in AR if fixed[i] and given[i] > 1.5}; Q = [(i, 0.) for i in seen]; new = set()
+while Q:
+    n, far = Q.pop()
+    for k in AR[n]:
+        e = edges[k]
+        if not e['link'] or k in new: continue
+        if k in steep: new.add(k); continue
+        b = e['id'][-1] if e['id'][0] == n else e['id'][0]
+        if b not in seen and far + e['L'] < 700 and not fixed[b]: seen.add(b); Q.append((b, far + e['L']))
+rounds = sum(a == '--again' for a in sys.argv); print('ramps that came out too steep', len(new), 'round', rounds)
+if new and rounds < 4:
+    json.dump(sorted(out | {edges[k]['no'] for k in new}), open(OUT, 'w')); sys.stdout.flush(); os.execv(sys.executable, [sys.executable, '-u', *sys.argv, '--again'])
 for e in edges: e.pop('deck', None)
 pickle.dump((edges, dict(roof), pairs, z, X, Y, fixed, given, LAND), open('.cache/levels/net.pkl', 'wb'))
