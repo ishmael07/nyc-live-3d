@@ -97,7 +97,8 @@ export function createFoot({ me, streets, ways, mover, world, open = () => true,
     if (inp.run && hypot(inp.x, inp.y) > 0.3) { stand(); return; } const i = creep.i || (creep.i = { x: 0, y: 0, run: false }); i.x = inp.x * 0.58; i.y = inp.y * 0.58; if (jump) stand(); me.walk(i, dt, up ? high : world(), false); if (!me.grounded) { stand(); return; } ph = (ph + me.moved / 0.86) % 1; me.mode = 'crouch'; me.low = lerp(me.low || 0, 0.42, damp(9, dt)); if (!mover.now) mover.change((s) => Pose.crouch(s, { v: clamp(me.speed / 0.5, 0, 1), ph, t: now, look: look(), pitch: me.pitch, first: me.first }), 0.24);
   }
   function stand() { low = false; me.low = 0; mover.change(null, 0.24); }
-  function reset() { S = null; up = low = false; me.low = 0; last = tip = idle = 0; on.b = null; leaveSeat(); if (me.mode === 'down' || me.mode === 'swim' || me.mode === 'sit' || me.mode === 'lean' || me.mode === 'climb') me.mode = 'idle'; mover.now = null; mover.reset(); }
+  /** soft: something else takes over the body, the picture fades. */
+  function reset(soft = false) { S = null; up = low = false; me.low = 0; last = tip = idle = 0; on.b = null; leaveSeat(); if (me.mode === 'down' || me.mode === 'swim' || me.mode === 'sit' || me.mode === 'lean' || me.mode === 'climb') me.mode = 'idle'; if (soft) return; mover.now = null; mover.reset(); }
   return {
     step, fall, reset, ways, high, splash,
     get state() { return S?.k || (low ? 'crouch' : up ? 'up' : ''); }, get S() { return S; }, get breath() { return breath; }, set breath(v) { breath = v; }, get spent() { return spent; }, get wet() { return wetT; }, get idle() { return idle; }, get up() { return up; },
@@ -106,7 +107,7 @@ export function createFoot({ me, streets, ways, mover, world, open = () => true,
     offer() {
       if (S?.k === 'swim') { const L = S.L; return L && L.d < 1.6 ? { text: 'Climb the ladder', d: 0.5, run: () => rungs(L) } : null; } if (S?.k === 'sit') return S.u !== undefined && S.t > 0.8 && !S.out ? { text: 'Get up', d: 0.2, run: () => { S.out = 1e-3; S.p.zOut = streets.height(S.p.out[0], S.p.out[1]); me.mode = 'idle'; } } : null; if (S?.k === 'lean') return { text: 'Stand up', d: 0.2, run: () => end() }; if (S || up || low || !open() || !me.grounded || me.speed > 2.4) return null;
       if (now - seatT > 0.3 || now < seatT) { seatT = now; seat = ways.seat(me.x, me.y, me.z, now); } if (seat) return { text: 'Sit down', d: 1.1 + seat.d, run: () => sitDown(seat) };
-      if (idle > 1.4 && touch) { if (now - wallT > 0.9 || now < wallT) { wallT = now; wall = ways.wall(me.x, me.y, touch); } if (wall && hypot(wall.x - me.x, wall.y - me.y) < 0.8) return { text: 'Lean on the wall', d: 2.6, run: () => leanOn(wall) }; } else wall = null; return null;
+      if (idle > 2.2 && touch) { if (now - wallT > 0.9 || now < wallT) { wallT = now; wall = ways.wall(me.x, me.y, touch); } if (wall && hypot(wall.x - me.x, wall.y - me.y) < 0.8) return { text: 'Lean on the wall', d: 2.6, run: () => leanOn(wall) }; } else wall = null; return null;
     },
     camera(dt, W, aspect, t) { if (!S || (S.k !== 'swim' && S.k !== 'ladder' && S.k !== 'dive')) return false; const C = (createFoot.view ||= {}); C.clear = W.clear; C.things = W.things; C.room = W.room; C.top = W.top; C.height = (x, y) => max(TIDE + 0.08, base(x, y)); me.camera(dt, C, aspect, t); return true; }, // over the water the lens may go down to the water
   };
