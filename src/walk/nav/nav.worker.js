@@ -3,7 +3,7 @@ import { openTiles } from '../../city/source.js';
 import { decodeTile, tileAt, Z, SIZE } from '../tile.js';
 import { Graph, corridor } from './graph.js';
 import { paintTile } from './paint.js';
-import { Roads, drive } from './roads.js';
+import { Roads, drive, drivable } from './roads.js';
 import { hourOf } from './eta.js';
 import { readLimits, limitAt } from './limits.js';
 import { LEVELS, readBuildings } from '../homes.js';
@@ -14,7 +14,7 @@ import { readNames, sumOf } from '../city/names.js';
 // the same tiles as streets for cars, and once more with lanes and park paths for bikes
 const net = (o) => { let g = new Roads(o), had = new Map(); return async (tiles) => {
   if (g.tiles.size > 1400) { g = new Roads(o); had = new Map(); } let i = 0; const G = g, H = had, next = async () => { while (i < tiles.length) { const [x, y] = tiles[i++], k = `${x}/${y}`; let p = H.get(k); if (!p) { H.set(k, (p = raw(Z, x, y).then((d) => { if (d) G.add(decodeTile(d, x, y)); }))); p.catch(() => H.delete(k)); } await p; } };
-  await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return G; }; }, paved = net({}), cycled = net({ bike: true }), whole = net({ all: true }); // whole: every road, for the time and price of a cab, which also takes the highways one cannot drive here
+  await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return G; }; }, paved = net({}), cycled = net({ bike: true }), whole = drivable({ c: 'motorway', s: 'b', l: 1 }) ? paved : net({ all: true }); // whole: every road, for the time and price of a cab. A net of its own only as long as one cannot drive the highways oneself
 let limits = null, asked = null, home = ''; const signs = () => (asked ||= fetch(new URL('../walk/limits.bin', home)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) limits = readLimits(new Uint8Array(b)); }, () => { /* 25 mph then, as nearly everywhere */ }));
 let src = null, graph = new Graph(); const have = new Map();
 const raw = (z, x, y) => src.getZxy(z, x, y).then((d) => d?.data || null);

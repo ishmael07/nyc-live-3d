@@ -6,6 +6,7 @@ import { speed, partOf, FASTEST, RIDING } from './eta.js';
 const U = SIZE / 4096, HASH = 80;
 // metres per second one gets on in town, lights and all
 const PACE = { motorway: 17, trunk: 14, primary: 10.5, secondary: 9.5, tertiary: 8.5, residential: 7, unclassified: 6.5, living_street: 3.5, service: 2.6, unknown: 2.2 }, BEST = 17;
+const SIGNED = { 'Brooklyn–Battery Tunnel': 'Hugh L. Carey Tunnel', 'Brooklyn-Battery Tunnel': 'Hugh L. Carey Tunnel' }; // as the green signs have called it since 2012
 const CLS = Object.keys(PACE), RAMP = 1, HIGH = 2, BRIDGE = 4, TUNNEL = 8, fast = (c) => c === 'motorway' || c === 'trunk'; // what is known of a piece of street besides its class
 const WHEELS = { bike: 1.12, cycleway: 1.12, path: 0.75, pedestrian: 0.7, track: 0.8, tertiary: 1.02, residential: 1, unclassified: 1, secondary: 0.95, primary: 0.9, living_street: 0.8, service: 0.6, trunk: 0.8 }; // how fast a bike gets on compared with its average, and with that where it likes to go
 /** Where a bike may go: lanes and paths, parks, and streets that are no highways. */
@@ -25,7 +26,7 @@ export class Roads {
   add(t) {
     const id = t.tx * N + t.ty; if (this.tiles.has(id)) return; this.tiles.add(id); const part = partOf(t.x0 + SIZE / 2, t.y0 + SIZE / 2), edge = [0, 1, 2, 3].some((q) => partOf(t.x0 + (q & 1) * SIZE, t.y0 + (q >> 1) * SIZE) !== part);
     for (const r of this.bike ? [...t.roads, ...t.paths] : t.roads) {
-      if (!this.takes(r)) continue; const pace = this.bike ? RIDING * WHEELS[r.k || r.c] : PACE[r.c] * (r.link ? 0.7 : 1); let name = 0; if (r.name) { name = this.ids.get(r.name); if (name === undefined) { this.ids.set(r.name, (name = this.names.length)); this.names.push(r.name); } }
+      if (!this.takes(r)) continue; const pace = this.bike ? RIDING * WHEELS[r.k || r.c] : PACE[r.c] * (r.link ? 0.7 : 1); let name = 0; if (r.name) { const own = SIGNED[r.name]; if (own) r.name = own; name = this.ids.get(r.name); if (name === undefined) { this.ids.set(r.name, (name = this.names.length)); this.names.push(r.name); } }
       const p = r.pts, ln = r.ln || 1, more = { cls: Math.max(0, CLS.indexOf(r.c)), kind: (r.link ? RAMP : 0) | (fast(r.c) ? HIGH : 0) | (r.s === 'b' ? BRIDGE : r.s === 't' ? TUNNEL : 0), lev: r.l || (r.s === 'b' ? 1 : r.s === 't' ? -1 : 0), lanes: r.one ? ln : Math.max(1, Math.round(ln / 2)), part: edge ? partOf(t.x0 + p[0], t.y0 + p[1]) : part };
       let last = -1; for (let i = 0; i + 3 < p.length; i += 2) {
         const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], dx = bx - ax, dy = by - ay; let u = 0, v = 1; for (const [d, o] of [[dx, ax], [dy, ay]]) { if (!d) { if (o < 0 || o > SIZE) u = 2; continue; } const a = -o / d, b = (SIZE - o) / d; u = Math.max(u, Math.min(a, b)); v = Math.min(v, Math.max(a, b)); }
