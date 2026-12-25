@@ -148,6 +148,15 @@ def beneath(L, over='scarf', back=.03, reach=.05, edge=.010):
         h = rays(P, F, s_ - D * back, D, reach + back); ok &= h < reach + back - .001
         if far is not None: ok &= far.query(s_ + D * (np.minimum(h, reach + back) - back)[:, None])[0] > edge
     go[i[~ok]] = False; return go
+def soak(L, over='scarf', reach=.05, dark=.75):
+    """The shirt behind a scarf takes on the colour of the wool: a gap between its two ends is not white then."""
+    from dye import paint
+    p = L.p; P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; x = L.X[p.F]; mid = x.mean(1); c = L.pics[over][0]; c = np.median(np.asarray(c)[..., :3].reshape(-1, 3)[::97], 0) * dark; top = p.J[p.at['Neck']][2] - .02
+    for m in [m for m in range(len(p.mats)) if p.part(m) == 'body']:
+        i = np.nonzero((p.M == m) & (mid > P.min(0) - .02).all(1) & (mid < P.max(0) + .02).all(1) & (mid[:, 2] < top) & (mid[:, 1] < p.J[p.at['Neck']][1]))[0]
+        if not len(i): continue
+        D = unit(L.N[p.F[i]].mean(1)); D[:, 2] *= .3; D = unit(D); n = sum((rays(P, F, s_ - D * .03, D, reach + .03) < reach + .029).astype(int) for s_ in [mid[i]] + [x[i, j] * .85 + mid[i] * .15 for j in range(3)]); i = i[n >= 2]
+        if len(i): a = p.own(m); k = paint(p, p.F[i], *a.shape[:2])[..., None]; a[..., :3] = a[..., :3] * (1 - k) + c * k
 def hanging(T, Z, wide=5, soft=4, slope=.10):
     """Depth of the front of the dressed body as cloth sees it that hangs down from it: a picture (rows: height)."""
     D = nd.gaussian_filter(nd.minimum_filter(fill(T.front.D), wide), soft); r = T.front.res

@@ -76,7 +76,7 @@ def make(name, check=True):
             if g.mat == 'coat': deepen(g.mesh); KIND_LONG.get(w) and lap(g.mesh, p.at, KIND_LONG[w])
             if g.mat == 'coat' and isinstance(w, str): skip |= inside(L, g.mesh, w)
             L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); g.mat in under and cover(L, g.mat, **under[g.mat])
-            if g.mat == 'scarf': skip |= beneath(L)
+            if g.mat == 'scarf': skip |= beneath(L); soak(L)
     if shut:                                                                       # wide things under a closed jacket: gone down to its hem (or to the height shut, where legs go on), with all that hangs from the arms
         lead = np.array(p.bones)[p.BI[np.arange(len(p.P)), p.BW.argmax(1)]]; low = min(float(x[1][:, 2].min()) for x in L.parts if x[0] == 'coat'); low = low if shut is True else max(low, shut); arm = np.isin(lead, [f'{a} {b}' for a in 'LR' for b in ('UpperArm', 'Forearm')]); hand = np.char.find(lead, 'Hand') + np.char.find(lead, 'Finger') > -2; body = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']); neck = p.J[p.at['Neck']][2] - .03; z = L.X[:, 2]; skip |= body & (((z > low + .015) & (z < neck) | arm) & ~hand)[p.F].any(1) & ~hand[p.F].any(1)
     if q['tags'].get('hat') == 'hijab': skip |= ~np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']) & (L.X[p.F].mean(1)[:, 2] < p.J[p.at['Neck']][2] + .008)      # a headscarf ends inside the collar
@@ -137,7 +137,7 @@ look('f-parka-beanie', 'Female_Adult_14', 'fparka', hood(duck_('#4a4f3c'), FUR, 
 # ------------------------------------------------------------------ people at work who walk about (kind and share: see ../all.py)
 look('w-builder', 'Construction_Male_07', 'duck', hood(jersey('#4a4c50'), None, kind='cotton', mat='hood', cords='#c9c7c0'), hivis(), mitts('#8a6a3a'), wear='jeans boot short', tags=dict(hat='hard'), tint=dict(coat=['#8a6238', '#1f2024', '#2b3140']), share=.3)
 look('w-rider', 'Male_Adult_16', 'parkablack', thing(bikehelmet, dict(hat='helmet'), dict(hathelmet='hard'), color='#23262b', second='#8b9095'), mitts('#151516', 'nylon'), thing(cubebag, dict(bag='cube'), dict(bag='nylon')), wear='jeans boot short', legs='Male_Adult_13', tint=dict(coat=[], bag=['#c2381c', '#1f6e4a', '#d08a1c', '#23262b']), share=.35, kind='work')
-look('w-subway', 'Construction_Male_03', 'parkablack', hivis('#d8571a', '#d2d62e'), knitcap('#17181b', seed=6), mitts('#4a3a2a'), wear='slacks boot short', tint=dict(coat=[]), share=.2)
+look('w-subway', 'Construction_Male_03', 'parkablack', hivis('#d8571a', '#d2d62e'), mitts('#4a3a2a'), wear='slacks boot short', tags=dict(hat='hard'), tint=dict(coat=[]), share=.2)
 # ------------------------------------------------------------------ on duty: play/law/uniform.js asks for the first five by name
 NAVY = lambda p: dye.trousers(p, '#141a27')
 look('police-m', 'Police_Male_06', 'bomberpolice', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), mitts('#121213'), wear='slacks boot short', dye=NAVY, tags=dict(duty='police'), tint=dict(coat=[], hat=[]))
