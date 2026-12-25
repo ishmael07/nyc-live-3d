@@ -121,6 +121,7 @@ export function createSigns({ low }) {
   plate(13, 'CLEARANCE', "12'-1\""); plate(14, 'CLEARANCE', "13'-0\""); plate(15, 'CLEARANCE', "12'-6\""); limit(16, 40); limit(17, 50); at(18, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(10, 10, 236, 236); text('STAY', 128, 66, 58, '#111'); text('IN', 128, 128, 58, '#111'); text('LANE', 128, 190, 58, '#111'); }); plate(19, 'CLEARANCE', "8'-11\"");
   at(20, () => { g.fillStyle = '#e8661c'; g.fillRect(0, 0, 256, 256); text('NO', 128, 80, 70, '#111'); text('TRUCKS', 128, 160, 60, '#111', 226); }); plate(21, 'CLEARANCE', "14'-6\"");
   at(22, () => { for (const [y, t] of [[0, 'NEW JERSEY'], [86, 'NEW YORK']]) { g.fillStyle = '#ecebe4'; g.fillRect(0, y, 256, 85); g.strokeStyle = '#1c3f78'; g.lineWidth = 5; g.strokeRect(5, y + 5, 246, 75); text(t, 128, y + 44, 40, '#1c3f78', 226, 700); } }); // where the two states meet under the river
+  at(23, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#46297a'; g.fillRect(0, 0, 256, 84); text('TOLL', 128, 45, 62, '#fff', 226); text('NO CASH', 128, 128, 50, '#1b1b1f', 226); text('KEEP MOVING', 128, 198, 40, '#1b1b1f', 230); g.strokeStyle = '#1b1b1f'; g.lineWidth = 5; g.strokeRect(6, 6, 244, 244); });
   // green ones, drawn for whoever comes near
   const slots = Array.from({ length: SIGNS.green }, () => ({ id: '', at: 0 })); let beat = 0;
   return {

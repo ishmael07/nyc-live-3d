@@ -5,7 +5,7 @@ import argparse, collections, gzip, json, math, re, struct, sys
 import numpy as np, shapely, scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
-from shapely.geometry import shape, LineString
+from shapely.geometry import shape, LineString, Point
 P = argparse.ArgumentParser(); P.add_argument('--nyc', default='.cache/nyc'); P.add_argument('--roads', default='.cache/levels/roads.json'); P.add_argument('--out', default='public/data/walk/levels.bin'); A = P.parse_args()
 R0 = 40075016.68557849; LNG0, LAT0 = -73.98, 40.74; MPM = 1 / (R0 * math.cos(math.radians(LAT0)))  # the frame of src/geo.js
 mx = lambda lng: (180 + lng) / 360
@@ -29,6 +29,33 @@ def mine(r):
 for r in roads:
     if r['s'] == 't' and r['c'] == 'motorway' and not r['n'] and -4800 < min(r['p'][::2]) and max(r['p'][::2]) < -2300 and -1850 < min(r['p'][1::2]) and max(r['p'][1::2]) < -1100: r['n'] = 'Holland Tunnel'  # the tube to New York has no name on the map
 net = [r for r in roads if mine(r)]
+# The great bridges of src/city/spans.js: each comes down to the city at both ends, and there the highway takes over. The road of the map is cut at that place; what lies on the bridge stays in the file, marked with its key, and is only used while that bridge is missing.
+FOUR = ('manhattan', 'brooklyn', 'queensboro', 'williamsburg'); BR = [d for d in json.load(open('.cache/levels/decks.json')) if d['b'] not in FOUR]
+for d in BR: P3 = np.array(d['p']).reshape(-1, 3); d['q'] = P3; d['g'] = LineString(P3[:, :2]); d['s'] = np.r_[0, np.cumsum(np.hypot(*np.diff(P3[:, :2], axis=0).T))]
+def along(d, x, y, m=4):
+    t = d['g'].project(Point(x, y)); a, b = d['g'].interpolate(max(0, t - m)), d['g'].interpolate(t + m); h = math.hypot(b.x - a.x, b.y - a.y) or 1; c = d['g'].interpolate(t); return t, c.distance(Point(x, y)), (b.x - a.x) / h, (b.y - a.y) / h, float(np.interp(t, d['s'], d['q'][:, 2]))
+LAND = []  # where a carriageway reaches the city: x, y, z, direction of travel, does it leave the bridge there, half the width
+for d in BR:
+    for t, off in ((0, 0), (d['s'][-1], 1)):
+        x, y, z0 = d['q'][-1 if off else 0]
+        if z0 < 1: _, _, u, v, _ = along(d, x, y); LAND.append((x, y, z0, u, v, off, d['w'] / 2, d['one']))
+cuts = 0
+for r in net:
+    p = r['p']; pt = np.array(p).reshape(-1, 2); add = []
+    for x, y, z0, u, v, off, hw, one in LAND:
+        g = LineString(pt)
+        if g.distance(Point(x, y)) > 16: continue
+        # the place on this road that lies straight beside the end of the deck
+        k = (pt[:, 0] - x) * u + (pt[:, 1] - y) * v
+        for i in range(len(pt) - 1):
+            if k[i] * k[i + 1] >= 0: continue
+            f = k[i] / (k[i] - k[i + 1]); q = pt[i] + (pt[i + 1] - pt[i]) * f; w = pt[i + 1] - pt[i]; dot = (w[0] * u + w[1] * v) / np.hypot(*w)
+            if abs(dot) > .85 and np.hypot(q[0] - x, q[1] - y) < 16: add.append((i + f, float(q[0]), float(q[1])))
+    for f, x, y in sorted(add, reverse=True):
+        i = int(f)
+        if min(math.hypot(x - pt[i][0], y - pt[i][1]), math.hypot(x - pt[i + 1][0], y - pt[i + 1][1])) < 2.5: continue
+        p[2 * i + 2:2 * i + 2] = [round(x, 2), round(y, 2)]; pt = np.array(p).reshape(-1, 2); r.setdefault('cut', set()).add((round(x, 2), round(y, 2))); cuts += 1
+print('cut where a bridge lands', cuts, 'landings', len(LAND))
 # ends of pieces that were cut at the edge of a tile find each other
 ends = np.array([q for r in net for q in ((r['p'][0], r['p'][1]), (r['p'][-2], r['p'][-1]))]); K = cKDTree(ends); same = {}
 for i, j in sorted(K.query_pairs(.45)): same[j] = same.get(i, i)
@@ -74,7 +101,7 @@ edges = []
 for r in net:
     p = r['p']; a = 0
     for i in range(2, len(p), 2):
-        if i == len(p) - 2 or use[key(p[i], p[i + 1])] > 1 or street.get(key(p[i], p[i + 1])):
+        if i == len(p) - 2 or use[key(p[i], p[i + 1])] > 1 or street.get(key(p[i], p[i + 1])) or (p[i], p[i + 1]) in r.get('cut', ()):
             q = p[a:i + 2]
             if length(q) > .05: edges.append({**{k: r[k] for k in ('c', 's', 'l', 'n', 'one', 'link', 'w', 'ln', 'ref')}, 'p': q})
             a = i
@@ -97,6 +124,26 @@ X, Y = np.array(X), np.array(Y); N = len(X); fixed = np.zeros(N, bool)
 for k, i in node.items():
     if street.get(k): fixed[i] = True
 print(N, 'places', fixed.sum(), 'on a street')
+# which pieces lie on a great bridge, and the places where another road meets one of them: these have the height of the deck
+given = np.zeros(N); GT = shapely.STRtree([d['g'] for d in BR])
+for e in edges:
+    I = e['id']; m = I[len(I) // 2]; a, b = I[max(0, len(I) // 2 - 1)], I[min(len(I) - 1, len(I) // 2 + 1)]; hx, hy = X[b] - X[a], Y[b] - Y[a]; h = math.hypot(hx, hy) or 1; best = None
+    for k in GT.query(Point(X[m], Y[m]).buffer(18)):
+        d = BR[k]; t, g, u, v, zz = along(d, X[m], Y[m]); dot = (hx * u + hy * v) / h
+        if not .5 < t < d['s'][-1] - .5 or abs(dot) < .85 or (e['one'] and d['one'] and dot < 0) or g > d['w'] / 2 + (1 if e['link'] else 10): continue
+        if e['link'] and e['l'] <= 0 and e['s'] != 'b' and zz > 5: continue
+        if best is None or g < best[0]: best = (g, d)
+    e['over'] = best[1]['b'] if best else ''; e['deck'] = best[1] if best else None
+at2 = collections.defaultdict(lambda: [0, 0])
+for e in edges:
+    for i in (e['id'][0], e['id'][-1]): at2[i][1 if e['over'] else 0] += 1
+pins = 0; laid = {}
+for e in edges:
+    if not e['over']: continue
+    for i in e['id']:
+        t, g, u, v, zz = along(e['deck'], X[i], Y[i]); laid[i] = zz
+        if at2[i][0] and i in (e['id'][0], e['id'][-1]) and not (fixed[i] and zz < 1): fixed[i] = True; given[i] = zz; pins += 1
+print('pieces on the great bridges', collections.Counter(e['over'] for e in edges if e['over']), 'places that meet a deck', pins)
 
 # lanes, width, level and speed from the city's centre lines: the nearest one that runs the same way
 CL, CA = [], []
@@ -145,6 +192,7 @@ for e in edges:
         if (up or l > 0) and re.search(n, e['n']):
             for i in e['id']:
                 if math.hypot(X[i] - c[0], Y[i] - c[1]) < r: want[i], pull[i] = z, 1.5
+for i, zz in laid.items(): want[i], pull[i] = zz, 1.5
 # the shelf below Brooklyn Heights (1954): two roadways one over the other, the way to Queens on top, and the Promenade over both
 c = at(-73.9979, 40.6972)
 for e in edges:
@@ -228,7 +276,7 @@ print('over streets', over, 'under streets', under, 'no level known', odd, 'over
 for e in edges:  # covered ways are deep all along
     if e['s'] == 't':
         for i in e['id'][1:-1]: hi[i] = min(hi[i], -4.9)
-bad = fixed & ((lo > 0) | (hi < 0)); lo[fixed] = np.minimum(lo[fixed], 0); hi[fixed] = np.maximum(hi[fixed], 0); print('fixed places that had to move', bad.sum())
+bad = fixed & ((lo > 0) | (hi < 0)); lo[fixed] = np.minimum(lo[fixed], given[fixed]); hi[fixed] = np.maximum(hi[fixed], given[fixed]); print('fixed places that had to move', bad.sum())
 
 # ---------------------------------------------------------------- the solution: least squares, again and again with what is not yet right pulled harder
 bend = []  # triples of places in a line: within an edge, and through every pair of edges that goes on
@@ -250,7 +298,7 @@ D2 = sp.csr_matrix((np.r_[1 / d1, -1 / d1 - 1 / d2, 1 / d2], (np.r_[r, r, r], np
 ea = np.concatenate([e['id'][:-1] for e in edges]); eb = np.concatenate([e['id'][1:] for e in edges]); el = np.concatenate([np.full(len(e['id']) - 1, max(.5, e['L'] / (len(e['id']) - 1))) for e in edges]); gm = np.concatenate([np.full(len(e['id']) - 1, .062 if e['link'] or e['c'] not in HW else .048) for e in edges])
 m2 = len(ea); r = np.arange(m2); D1 = sp.csr_matrix((np.r_[-1 / el, 1 / el], (np.r_[r, r], np.r_[ea, eb])), (m2, N))
 PR = np.array(pairs); m3 = len(PR); r = np.arange(m3); C = sp.csr_matrix((np.concatenate([1 - PR[:, 2], PR[:, 2], PR[:, 5] - 1, -PR[:, 5]]), (np.r_[r, r, r, r], np.concatenate([PR[:, 0], PR[:, 1], PR[:, 3], PR[:, 4]]).astype(int))), (m3, N))
-free = np.flatnonzero(~fixed); F = sp.identity(N, format='csr')[:, free]; z = np.zeros(N); w1 = np.zeros(m2); w3 = np.zeros(m3); wl = np.zeros(N); wh = np.zeros(N)
+free = np.flatnonzero(~fixed); F = sp.identity(N, format='csr')[:, free]; z = given.copy(); w1 = np.zeros(m2); w3 = np.zeros(m3); wl = np.zeros(N); wh = np.zeros(N)
 big = 100.
 for it in range(40):
     s = D1 @ z; sg = np.sign(s); g = C @ z
@@ -259,6 +307,7 @@ for it in range(40):
     flat = np.where((want == 0) & (it > 0), .22 / (np.abs(z) + .12), pull * .05)  # nobody digs or fills without a reason: a road that may lie on the street does
     M = (D2.T * 900) @ D2 + D1.T @ sp.diags(w1) @ D1 + C.T @ sp.diags(w3) @ C + sp.diags(flat + wl + wh)
     b = flat * want + wl * np.where(np.isfinite(lo) & (lo > -1e8), lo, 0) + wh * np.where(hi < 1e8, hi, 0) + D1.T @ (w1 * gm * sg) + C.T @ (w3 * UNDER)
-    z = np.zeros(N); z[free] = splu((F.T @ M @ F).tocsc(), permc_spec='MMD_AT_PLUS_A', diag_pivot_thresh=0., options=dict(SymmetricMode=True)).solve(F.T @ b)
+    z = given.copy(); z[free] = splu((F.T @ M @ F).tocsc(), permc_spec='MMD_AT_PLUS_A', diag_pivot_thresh=0., options=dict(SymmetricMode=True)).solve(F.T @ (b - M @ given))
     if it % 5 == 0 or it == 39: s = np.abs(D1 @ z); print(it, 'steepest', np.round(np.percentile(s, [50, 90, 99, 99.9, 100]), 3), 'crossings short', ((C @ z) < UNDER - .5).sum(), 'streets short', (z < lo - .5).sum(), (z > hi + .5).sum(), flush=True)
-pickle.dump((edges, dict(roof), pairs, z, X, Y, fixed), open('.cache/levels/net.pkl', 'wb'))
+for e in edges: e.pop('deck', None)
+pickle.dump((edges, dict(roof), pairs, z, X, Y, fixed, given, LAND), open('.cache/levels/net.pkl', 'wb'))

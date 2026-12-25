@@ -5,7 +5,7 @@ import { address } from '../assets/index.js';
 import { decks } from '../../city/spans.js';
 import { W } from '../shade.js';
 import { RM } from '../play/rooms/light.js';
-import { parse, ofDecks, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
+import { parse, whole, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
 import { Bag, build, portal, stations, feetOf, K, LINING, cell } from './shape.js';
 import { materials, createSigns, LOOK, BOXES } from './look.js';
 import { graphOf } from './graph.js';
@@ -44,10 +44,11 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   };
   api.ready = (async () => {
     try {
-      const pause = calm(), r = await fetch(address('walk/levels.bin')); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); const E = await parse(await unzip(await r.arrayBuffer()), pause), signs = E.signs || []; E.push(...ofDecks(decks(), E.length)); await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
-      const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [] })); c.parts.push(e, a, b); return c; };
+      const pause = calm(), r = await fetch(address('walk/levels.bin')); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); const E = whole(await parse(await unzip(await r.arrayBuffer()), pause), decks()), signs = E.signs; await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
+      const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [], tolls: [] })); c.parts.push(e, a, b); return c; };
       for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
       for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }
+      for (const e of E) { if ((e.tag !== 1 && e.tag !== 4) || !e.far || e.ghost) continue; for (const k of [0, e.x.length - 1]) { if (e.far[k] > 0.01 || (e.tag === 1 ? e.x[k] < 1000 : e.y[k] > -5600)) continue; let q = e, d = k ? 1 : -1, s = k ? e.len : 0, left = 95; /* the frame that takes the toll stands before the mouth on the side of Queens and Brooklyn */ for (let g = 0; g < 9 && left > 0; g++) { const room = d > 0 ? q.len - s : s; if (room > left) { s += d * left; left = 0; break; } left -= room; const o = (d > 0 ? q.next : q.prev)?.[0]; if (!o) break; q = o[0]; d = o[1] ? -1 : 1; s = d > 0 ? 0 : q.len; } if (!left && q.len > 2) { const c = add(q, s, s); c.parts.length -= 3; c.tolls.push([q, s]); } } }
       api.graph = await graphOf(N, pause); M = materials({ low }); S = createSigns({ low }); net = N;
     } catch (e) { console.warn('Raised roads and tunnels are missing:', e?.message || e); } api.waiting = false; return api;
   })();
@@ -58,7 +59,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   /** Works on one cell for some milliseconds; true when it is done. */
   function work(ms) {
     const t0 = performance.now(), { c, near } = job; while (job.i < c.parts.length) { const e = c.parts[job.i], a = c.parts[job.i + 1], b = c.parts[job.i + 2]; job.i += 3; build(job.bags, e, a, b, near, low); if (e.far) fronts(e, a, b, near); if (performance.now() - t0 > ms) return false; }
-    if (near) for (const [e, s, name, ref] of c.signs) gantry(job.bags.road, e, s, name, ref); const m = { road: mesh(job.bags.road, M.open, c, `raised ${c.q}`), deep: mesh(job.bags.deep, M.deep, c, `tunnel ${c.q}`), green: job.green }; if (m.road) { m.road.castShadow = m.road.receiveShadow = true; m.road.userData.cast = 0b1111; } wipe(c, near ? 'near' : 'far'); c[near ? 'near' : 'far'] = m; if (near && job.lights.length && lamps) lamps.add(`levels ${c.q} near`, job.lights); return true;
+    if (near) for (const [e, s, name, ref] of c.signs) gantry(job.bags.road, e, s, name, ref); if (near) for (const [e, s] of c.tolls) toll(job.bags.road, e, s); const m = { road: mesh(job.bags.road, M.open, c, `raised ${c.q}`), deep: mesh(job.bags.deep, M.deep, c, `tunnel ${c.q}`), green: job.green }; if (m.road) { m.road.castShadow = m.road.receiveShadow = true; m.road.userData.cast = 0b1111; } wipe(c, near ? 'near' : 'far'); c[near ? 'near' : 'far'] = m; if (near && job.lights.length && lamps) lamps.add(`levels ${c.q} near`, job.lights); return true;
   }
   /** The stone fronts at the ends of a tunnel that lie in this piece, and the lamps on the parapets of a viaduct. */
   function fronts(e, a, b) { for (let k = 0; k < e.x.length; k++) { const s = e.s[k]; if (s < a - 0.01 || s > b + 0.01 || (s >= b - 0.01 && b < e.len - 0.01) || e.far[k] > 0.01) continue; const l = k > 0 && (e.f[k - 1] & 7) === TUBE, r = k < e.f.length && (e.f[k] & 7) === TUBE; if (l === r || e.z[k] > -2.4) continue; const T = stations(e, max(0, s - 0.5), min(e.len, s + 0.5), 1), q = T.reduce((p, v) => (abs(v.s - s) < abs(p.s - s) ? v : p)); portal(job.bags.road, e, { ...q, far: 200 }, l ? 1 : -1); plates(job.bags.road, e, q, l ? 1 : -1); } }
@@ -68,6 +69,13 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   function gantry(B, e, s, name, ref) {
     const id = `${e.i}`, i = S.green(id, ref ? `${ref}  ${name}` : name, 'EXIT', true); if (i < 0) return; job.green.push(id); const T = stations(e, s, min(e.len, s + 1), 2)[0], w = e.w / 2 + 1.1, up = 5.6, P = (o) => [T.x - T.uy * o, T.y + T.ux * o], x = [0, 0, 0, 200], base = abs(T.z) < 0.3 ? 0 : T.z; B.kind(K.RAIL, 0, 0, 0); const [rx, ry] = P(-w); B.box(rx, ry, base, base + up + 2.2, 0.13, 0.13, T.ux, T.uy, x, 'abcdt'); for (const h of [0.35, 1.75]) { const [mx, my] = P(-w + 2.5); B.box(mx, my, base + up + h - 0.07, base + up + h + 0.07, 0.07, 2.5, T.ux, T.uy, x, 'abcdtu'); }
     quad(B, { ...T, z: base, x: T.x - T.ux * 0.2, y: T.y - T.uy * 0.2 }, -1, -w + 2.9, up, 4.6, 1.84, cell(i), 0); const [bx, by] = P(-w + 2.9); B.kind(K.RAIL, 0, 0, 0).box(bx - T.ux * 0.06, by - T.uy * 0.06, base + up, base + up + 1.84, 0.1, 2.3, T.ux, T.uy, x, 'actu');
+  }
+  /** Since 2017 nobody stops to pay: a frame over the road with cameras, boxes that read the tag behind the windscreen, and lamps. */
+  function toll(B, e, s) {
+    const T = stations(e, s, min(e.len, s + 0.6), 2)[0], w = e.w / 2 + 0.75, x = [0, 0, 0, 200], up = 5.4, P = (o, a) => [T.x - T.uy * o + T.ux * a, T.y + T.ux * o + T.uy * a]; B.kind(K.RAIL, 0, 0, 0);
+    for (const a of [-0.9, 0.9]) { for (const o of [-w, w]) { const [px, py] = P(o, a); B.box(px, py, T.z, T.z + up + 1.35, 0.12, 0.12, T.ux, T.uy, x, 'abcdt'); } const [mx, my] = P(0, a); for (const h of [0, 1.2]) B.box(mx, my, T.z + up + h, T.z + up + h + 0.13, 0.07, w, T.ux, T.uy, x, 'abcdtu'); if (!low) for (let o = -w + 0.9; o < w; o += 1.8) { const [qx, qy] = P(o, a); B.box(qx, qy, T.z + up + 0.13, T.z + up + 1.2, 0.03, 0.03, T.ux, T.uy, x, 'abcd'); } }
+    for (let i = 0; i < e.lanes; i++) { const o = (i + 0.5 - e.lanes / 2) * (e.w - 0.7) / e.lanes; for (const a of [-0.9, 0.9]) { const [qx, qy] = P(o, a); B.kind(K.RAIL, 1, 0, 0).box(qx, qy, T.z + up - 0.34, T.z + up - 0.02, 0.16, 0.24, T.ux, T.uy, x, 'abcdu'); } const [ax, ay] = P(o, 0); B.kind(K.RAIL, 0, 0, 0).box(ax, ay, T.z + up - 0.2, T.z + up - 0.08, 0.5, 0.4, T.ux, T.uy, x, 'abcdu'); }
+    const c = cell(23); for (const v of e.one ? [-1] : [-1, 1]) quad(B, { ...T, x: T.x + T.ux * v, y: T.y + T.uy * v }, v, 0, up - 0.12, 1.6, 1.6, c, 0.06);
   }
   function scan(x, y) {
     want.length = 0; for (const c of cells.values()) { c.d = hypot(max(0, abs(c.x - x) - CELL / 2), max(0, abs(c.y - y) - CELL / 2)); if (c.d > NEAR * 1.3 && c.near && c !== job?.c) wipe(c, 'near'); if (c.d > FAR * 1.12 && c.far && c !== job?.c) wipe(c, 'far'); if (c.d < NEAR + 25 && !c.near) want.push([c.d - 200, c, true]); if (c.d < FAR && !c.far) want.push([c.d, c, false]); } want.sort((a, b) => a[0] - b[0]);

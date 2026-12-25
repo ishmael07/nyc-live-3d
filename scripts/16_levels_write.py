@@ -3,8 +3,8 @@ import collections, gzip, json, math, pickle, re, struct, sys
 import numpy as np, shapely
 from shapely.geometry import LineString
 OUT = 'public/data/walk/levels.bin'
-edges, roof, pairs, z, X, Y, fixed = pickle.load(open('.cache/levels/net.pkl', 'rb')); X, Y, z = X.copy(), Y.copy(), z.copy(); N = len(z)
-z[fixed] = 0; z[np.abs(z) < .12] = 0
+edges, roof, pairs, z, X, Y, fixed, given, LAND = pickle.load(open('.cache/levels/net.pkl', 'rb')); X, Y, z = X.copy(), Y.copy(), z.copy(); N = len(z)
+z[fixed] = given[fixed]; z[np.abs(z) < .12] = 0
 # the lines of the map have corners; a roadway has none: two rounds of smoothing, places on a street stay
 arms = collections.defaultdict(set)
 for e in edges:
@@ -14,7 +14,7 @@ for _ in range(3):
     for V in (X, Y): V[two] = V[two] * .5 + V[nb].sum(1) * .25
 # ramps that lead onto one of the four bridges of src/city/spans.js meet its deck at the height it has there
 from scipy.spatial import cKDTree
-B4 = re.compile(r'^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro) Bridge'); P4 = np.array([q for r in json.load(open('.cache/levels/roads.json')) if B4.match(r['n']) and r['c'] != 'service' for q in zip(r['p'][::2], r['p'][1::2])]); D4 = [np.array(d['p']).reshape(-1, 3) for d in json.load(open('.cache/levels/decks.json'))]
+B4 = re.compile(r'^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro) Bridge'); P4 = np.array([q for r in json.load(open('.cache/levels/roads.json')) if B4.match(r['n']) and r['c'] != 'service' for q in zip(r['p'][::2], r['p'][1::2])]); D4 = [np.array(d['p']).reshape(-1, 3) for d in json.load(open('.cache/levels/decks.json')) if d['b'] in ('manhattan', 'brooklyn', 'queensboro', 'williamsburg')]
 used = np.array(sorted({i for e in edges for i in (e['id'][0], e['id'][-1])})); far = cKDTree(P4).query(np.column_stack([X[used], Y[used]]))[0]; pins = 0
 for i in used[far < 1.2]:
     b = (9., 0.)
@@ -117,6 +117,21 @@ for o in L:  # a short piece between two lines that have gone into their neighbo
     near = [[q for q in L if q is not o and q.tag == o.tag and q.e['s'] == 't' and n in q.nodes] for n in o.nodes]
     if all(near) and all(q.ghost for N2 in near for q in N2): o.ghost = True
 print('tubes of two lines', twins, 'ghosts', sum(o.ghost for o in L)); G = [geo(o) for o in L]
+# where a great bridge lands the highway goes on exactly from its middle line: over 90 m it comes across
+moved = 0
+for o in L:
+    if o.ghost or o.e['over'] or o.s[-1] < 1: continue
+    for k in (0, -1):
+        if not fixed[o.nodes[k]] or not .05 < given[o.nodes[k]] < 1: continue
+        d = -ahead(o, k) if k else ahead(o, k); d = ahead(o, k); best = None
+        for x, y, z0, u, v, off, hw, one in LAND:
+            dot = d[0] * u + d[1] * v; g = math.hypot(o.x[k] - x, o.y[k] - y)
+            if g > 16 or (dot < .85 if o.e['one'] and one else abs(dot) < .85) or (o.e['one'] and one and off != (k == 0)): continue
+            if o.e['link'] and g > hw + 1: continue
+            if best is None or g < best[0]: best = (g, x, y)
+        if not best: continue
+        t = np.clip(1 - (o.s if k == 0 else o.s[-1] - o.s) / min(90, o.s[-1]), 0, 1); t = t * t * (3 - 2 * t); dx, dy = best[1] - o.x[k], best[2] - o.y[k]; o.x = o.x + dx * t; o.y = o.y + dy * t; o.s = np.r_[0, np.cumsum(np.hypot(np.diff(o.x), np.diff(o.y)))]; moved += 1
+print('ends brought to a bridge', moved); G = [geo(o) for o in L]
 # pieces: a new corner wherever something changes
 def between(o, s): return np.interp(s, o.s, o.x), np.interp(s, o.s, o.y), np.interp(s, o.s, o.z)
 for o in L:
@@ -263,6 +278,6 @@ for o in L:
     for q, b in o.b[:255]: buf += struct.pack('<HB', round(q * 10), b)
     if len(buf) % 2: buf += b'\0'
     for a in range(len(o.t)): km[int(o.t[a])] += (o.s[a + 1] - o.s[a]) / 1000
-head = json.dumps({'names': names, 'refs': refs, 'n': len(L), 'signs': signs}, ensure_ascii=False, separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
+head = json.dumps({'names': names, 'refs': refs, 'n': len(L), 'signs': signs, 'over': {b: [i for i, o in enumerate(L) if o.e['over'] == b] for b in sorted({o.e['over'] for o in L} - {''})}}, ensure_ascii=False, separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
 raw = b'LVL1' + struct.pack('<I', len(head)) + head + bytes(buf); open(OUT, 'wb').write(gzip.compress(raw, 9, mtime=0)); import os
 print(len(L), 'edges', pts, 'points', len(raw), 'bytes', os.path.getsize(OUT), 'packed', {['street', 'piers', 'earth', 'cut', 'roof', 'tube', 'ghost'][k]: round(float(v), 1) for k, v in km.items()}, 'km')

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { parse, ofDecks, createNet, link, mouth, roomOf, GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST, DEEP } from '../src/walk/levels/net.js';
+import { parse, whole, createNet, link, mouth, roomOf, GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST, DEEP } from '../src/walk/levels/net.js';
 import { Bag, build, feetOf } from '../src/walk/levels/shape.js';
 import { back } from '../src/walk/levels/jersey.js';
 import { graphOf, rise } from '../src/walk/levels/graph.js';
@@ -12,7 +12,7 @@ import { decks } from '../src/city/spans.js';
 import { createSim } from '../src/walk/play/car/sim.js';
 import { body } from '../src/walk/play/car/physics.js';
 
-const { abs, hypot, max, min, sin, cos, atan2 } = Math, E = await parse(gunzipSync(fs.readFileSync(new URL('../public/data/walk/levels.bin', import.meta.url)))); E.push(...ofDecks(decks(), E.length)); await link(E); const net = await createNet(E), kindOf = (e, k) => e.f[k] & 7;
+const { abs, hypot, max, min, sin, cos, atan2 } = Math, E = whole(await parse(gunzipSync(fs.readFileSync(new URL('../public/data/walk/levels.bin', import.meta.url)))), decks()); await link(E); const net = await createNet(E), kindOf = (e, k) => e.f[k] & 7;
 const place = (e, s, o = 0) => { let k = 0; while (k < e.f.length - 1 && e.s[k + 1] <= s) k++; const l = e.s[k + 1] - e.s[k] || 1, t = max(0, min(1, (s - e.s[k]) / l)), ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l; return { x: e.x[k] + (e.x[k + 1] - e.x[k]) * t - uy * o, y: e.y[k] + (e.y[k + 1] - e.y[k]) * t + ux * o, z: e.z[k] + (e.z[k + 1] - e.z[k]) * t, h: atan2(uy, ux), k }; };
 
 test('the file: small, whole, and as smooth as a road', () => {
