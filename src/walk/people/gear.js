@@ -1,11 +1,13 @@
-// What people hold in their hands or have in front of them: umbrellas in the rain, a cup of coffee, a shopping bag, the guitar of a busker with its open case, the little flag of a tour guide.
-// Each kind is one group of instances that is only drawn while somebody has such a thing. walkers.js and scenes.js say on `stage` who is out in the street, company.js draws.
+// What people hold in their hands or have in front of them: umbrellas in the rain, a cup of coffee, a shopping bag, a phone, the guitar of a busker with its open case, the little flag of a tour guide.
+// Each kind is one group of instances that is only drawn while somebody has such a thing. walkers.js and scenes.js say on `stage` who is out in the street, company.js draws. Things hang on the hand as it is in this very
+// frame: createPoses() in moves.js knows it from the rows somebody is drawn with, so whoever draws people gives them their rows first and lets this file draw afterwards.
 import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import * as R from './rig.js';
-import { umbrella, cup, shop, guide } from './moves.js';
+import { umbrella, cup, shop, guide, HAS_PHONE } from './moves.js';
+import { holds } from './capture.js';
 
-/** Where the closed right hand of moves.js really is: there the things are drawn. Worked out once for each body ('m', 'f'). */
+/** Where the closed right hand of the computed poses is, for somebody whose rows are not known. Worked out once for each body ('m', 'f'). */
 const HELD = { umbrella, cup, shop, guide }, AT = { m: {}, f: {} };
 export function heldAt(kind, build = 'm') { const T = AT[build] || AT.m; if (T[kind]) return T[kind]; R.use(build); const P = R.still(0, R.pose()); HELD[kind](P, 0); const up = R.solve(P, new Float32Array(R.ROW), 0, true, build), a = R.palm(-1); a[2] += up; return (T[kind] = a); }
 const bodyOf = (p) => p.build || (p.female ? 'f' : 'm');
@@ -37,9 +39,16 @@ function shopper(k) { const x = 0.145, y = 0.055, t = -0.13, b = -0.45; k.set(0x
 /** The guide's flag on a thin stick, the fist at the origin. */
 function flag(k) { k.set(0x9aa0a6, 0.4, 0.4); k.tube([[0, 0, -0.1], [0, 0, 0.62]], 0.006, 4); k.set(0xffffff, 0.8); k.quad([0.004, 0, 0.34], [-0.17, 0.02, 0.36], [-0.34, -0.015, 0.42], [0.004, 0, 0.61]); k.quad([0.004, 0, 0.61], [-0.34, -0.015, 0.42], [-0.17, 0.02, 0.36], [0.004, 0, 0.34]); }
 const leash = (k) => { k.set(0x14100e, 0.8); k.tube([[0, 0, -0.5], [0, 0, 0.5]], 0.0045, 4); };
+/** A phone, its middle at the origin: z the long way, x across, the screen looks along y. At night it shines. */
+function phone(k) {
+  const X = 0.0355, Z = 0.0735, Y = 0.0042, c = 0.0085, L = [[-X, -Z + c], [-X + c * 0.3, -Z + c * 0.3], [-X + c, -Z], [X - c, -Z], [X - c * 0.3, -Z + c * 0.3], [X, -Z + c], [X, Z - c], [X - c * 0.3, Z - c * 0.3], [X - c, Z], [-X + c, Z], [-X + c * 0.3, Z - c * 0.3], [-X, Z - c]], n = L.length;
+  k.set(0x1b1c20, 0.35, 0.5); for (let i = 0; i < n; i++) { const [a, b] = L[i], [d, e] = L[(i + 1) % n]; k.quad([a, -Y, b], [d, -Y, e], [d, Y, e], [a, Y, b]); if (i && i < n - 1) { k.set(0x24262b, 0.25, 0.1); k.quad([L[0][0], -Y, L[0][1]], [d, -Y, e], [a, -Y, b], [a, -Y, b]); k.set(0x050506, 0.12, 0); k.quad([L[0][0], Y, L[0][1]], [a, Y, b], [d, Y, e], [d, Y, e]); k.set(0x1b1c20, 0.35, 0.5); } }
+  const x = X - 0.0035, z = Z - 0.0045, y = Y + 0.0002, bar = (x0, z0, x1, z1, col, d = 0) => { k.set(col, 0.2, 0, 0.75); k.quad([x0, y + d, z0], [x0, y + d, z1], [x1, y + d, z1], [x1, y + d, z0]); }; bar(-x, -z, x, z, 0xdfe6ee); bar(-x, z - 0.017, x, z, 0x3f6fb5, 1e-4); for (const [i, r, w] of [[0, 0, 0.034], [1, 1, 0.026], [2, 0, 0.041], [3, 0, 0.022], [4, 1, 0.038]]) { const t = z - 0.024 - i * 0.0185; bar(r ? x - 0.004 - w : -x + 0.004, t - 0.012, r ? x - 0.004 : -x + 0.004 + w, t, r ? 0x4b8df0 : 0xffffff, 1e-4); }
+  k.set(0x101114, 0.2, 0.3); k.quad([-X + 0.005, -Y - 0.0012, Z - 0.005], [-X + 0.03, -Y - 0.0012, Z - 0.005], [-X + 0.03, -Y - 0.0012, Z - 0.03], [-X + 0.005, -Y - 0.0012, Z - 0.03]); // the lenses on its back
+}
 /** All small things in one geometry, so that they cost one draw call together: uv.x says which triangles belong to which, every instance shows one kind. */
-export const CUPS = 1, BAGS = 2, FLAG = 3, LEASH = 4;
-export function trinkets() { const k = new Kit(); [paperCup, shopper, flag, leash].forEach((f, i) => { const a = k.u.length; f(k); for (let j = a; j < k.u.length; j += 2) k.u[j] = i + 1; }); return k.done(); }
+export const CUPS = 1, BAGS = 2, FLAG = 3, LEASH = 4, PHONE = 5;
+export function trinkets() { const k = new Kit(); [paperCup, shopper, flag, leash, phone].forEach((f, i) => { const a = k.u.length; f(k); for (let j = a; j < k.u.length; j += 2) k.u[j] = i + 1; }); return k.done(); }
 
 // Black, now and then something else; the last one is clear plastic
 export const CLOTH = [[0.60, 0x101114], [0.70, 0x1a2338], [0.75, 0x3c3f45], [0.79, 0x5e1a22], [0.82, 0x1f3a2c], [0.85, 0x8b7a5e], [0.875, 0x9b2a2a], [0.9, 0x2f5f8f], [1.01, 0xdfe8ee]].map(([a, c]) => [a, new THREE.Color(c)]);
@@ -50,6 +59,7 @@ const extra = (s) => { s.vertexShader = s.vertexShader.replace('#include <common
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeld;').replace('void main() {', 'void main() { if(vHeld>.5&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>.34) discard;'); }; // clear plastic: two dots of three are missing
 const WHITE = new THREE.Color(0xffffff), only = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sort;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif(abs(uv.x-sort)>.5) transformed=vec3(0.);'); };
 
+/** hands: whoever knows where people's hands are, createPoses() in moves.js; one(p, far): draws what one person holds, for people who are not on the stage. */
 export function createGear({ low }) {
   const group = new THREE.Group(), MAX = low ? 26 : 96, M = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'ZYX'), S = new THREE.Vector3(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Color(); let n = 0, g = 0, m = 0;
   const many = (geo, mat, max, cast) => { const o = new THREE.InstancedMesh(geo, mat, max); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, C.set(0xffffff)); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.visible = false; group.add(o); return o; };
@@ -58,15 +68,29 @@ export function createGear({ low }) {
   /** One small thing where the matrix says; colour null: as it is. */
   const thing = (kind, X, colour) => { if (m >= MANY) return; small.setMatrixAt(m, X); small.setColorAt(m, colour || WHITE); kinds.setX(m++, kind); };
   const where = (p, x, y, z, rx, ry) => { const c = Math.cos(p.heading), s = Math.sin(p.heading), h = p.h || 1; M.compose(V.set(p.x + (x * c - y * s) * h, p.y + (x * s + y * c) * h, p.z + z * h), Q.setFromEuler(E.set(rx, ry, p.heading)), S.set(h, h, h)); return M; };
+  /** The hand of p (1 left, -1 right) as it is drawn in this frame, into H; kind: where to look if nobody knows his rows. */
+  const H = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1, fx: 1, fy: 0, fz: 0 }, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3(), T = new THREE.Matrix4();
+  const hand = (p, side, kind) => { if (me.hands && p.ra >= 0) return me.hands.hand(p, side, H); const A = heldAt(kind, bodyOf(p)); H.x = A[0]; H.y = A[1]; H.z = A[2]; H.tx = H.ty = H.fy = H.fz = 0; H.tz = H.fx = 1; return H; };
+  /** A thing at O with the axes X, Y, Z, all seen from the body of p, in the city. */
+  const put = (p, tall = 1) => { const h = p.h || 1; T.makeRotationZ(p.heading).scale(S.set(h, h, h)).setPosition(p.x, p.y, p.z); M.makeBasis(X, Y, Z).setPosition(O); if (tall !== 1) M.scale(S.set(1, 1, tall)); return M.premultiply(T); };
+  /** Z the way a stick in the hand points, pulled upright by `up`; X as far as possible forward. */
+  const stick = (up) => { Z.set(H.tx * (1 - up), H.ty * (1 - up), H.tz * (1 - up) + up).normalize(); X.set(1, 0, 0).addScaledVector(Z, -Z.x); if (X.lengthSq() < 0.05) X.set(0, 0, -1).addScaledVector(Z, Z.z); X.normalize(); Y.crossVectors(Z, X); O.set(H.x, H.y, H.z); };
+  /** A phone in the fingers of the right hand: its back on them, its screen the way the palm looks. */
+  const holdPhone = (p) => { hand(p, -1, 'cup'); Z.set(H.tx, H.ty, H.tz); X.set(H.fx, H.fy, H.fz); Y.crossVectors(Z, X); X.crossVectors(Y, Z); O.set(H.x, H.y, H.z).addScaledVector(Y, 0.009).addScaledVector(Z, 0.028).addScaledVector(X, bodyOf(p) === 'f' ? 0.013 : 0.008); return put(p); };
+  /** At the ear. */
+  const holdCall = (p) => { hand(p, 0, 'cup'); O.set(H.x, H.y, H.z); Z.set(H.tx, H.ty, H.tz).normalize(); X.set(H.fx, H.fy, H.fz); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z); return put(p); };
+  /** For a picture it lies between both hands, the long way across. */
+  const holdCamera = (p) => { hand(p, 1, 'cup'); const x = H.x, y = H.y, z = H.z; hand(p, -1, 'cup'); Z.set(x - H.x, y - H.y, z - H.z).normalize(); Y.set(-1, 0, 0).addScaledVector(Z, Z.x).normalize(); X.crossVectors(Y, Z); O.set((x + H.x) / 2, (y + H.y) / 2, (z + H.z) / 2).addScaledVector(Y, -0.012).addScaledVector(X, -0.022); return put(p); };
   function one(p, far) {
-    if (p.gone > 0.5 || p.d > far) return; const t = p.open || 0;
-    if (t > 0.01 && n < MAX) { const A = heldAt('umbrella', bodyOf(p)), a = (p.ph || 0) * Math.PI * 2, w = Math.min(1, (p.speed || 0) / 1.2), r = p.r || 0; tops.setMatrixAt(n, where(p, A[0] + 0.012 * w * Math.cos(a), A[1], A[2] - 0.04 + 0.012 * w * Math.cos(2 * a) + 0.04 * (r - 0.5), -0.15 + 0.10 * (r - 0.5), -0.07 + 0.08 * w - 0.08 * ((r * 7) % 1))); const i = clothOf((r * 13.7) % 1); tops.setColorAt(n, CLOTH[i][1]); held.setXY(n++, t, i === CLOTH.length - 1 ? 1 : 0); }
-    if (p.d < (low ? 18 : 45) && (p.move === 'cup' || p.move === 'cupstand')) { const A = heldAt('cup', bodyOf(p)), w = p.move === 'cup' ? 1 : 0, a = (p.ph || 0) * Math.PI * 2; thing(CUPS, where(p, A[0] + 0.014 * w * Math.cos(a) + 0.006, A[1] + 0.01, A[2] + 0.008 * w * Math.cos(2 * a), 0, 0.03), SLEEVE[Math.floor((p.r || 0) * 31) % SLEEVE.length]); }
-    else if (p.d < (low ? 24 : 60) && (p.move === 'shop' || p.move === 'shopstand')) { const A = heldAt('shop', bodyOf(p)), a = p.move === 'shop' ? Math.cos((p.ph || 0) * Math.PI * 2) : 0; thing(BAGS, where(p, A[0] + 0.05 * a, A[1], A[2], 0.04, -0.12 * a), PAPER[Math.floor((p.r || 0) * 53) % PAPER.length]); }
-    else if (p.move === 'guitar' && g < 3) { guitars ||= many(guitarAndCase(), kitMaterial(), 3, true); guitars.setMatrixAt(g++, where(p, 0, 0, 0, 0, 0)); } else if (p.move === 'guide') { const H = heldAt('guide', bodyOf(p)); thing(FLAG, where(p, H[0], H[1], H[2], 0.05, 0.12), C.setHSL((p.r * 7) % 1, 0.75, 0.42)); }
+    if (p.gone > 0.5 || p.d > far) return; const t = p.open || 0, r = p.r || 0;
+    if (t > 0.01 && n < MAX) { hand(p, holds('umbrella', r * 6), 'umbrella'); H.tx += 0.12 * (r - 0.5); H.ty += 0.12 * (((r * 7) % 1) - 0.5); stick(0.25); const i = clothOf((r * 13.7) % 1); tops.setMatrixAt(n, put(p)); tops.setColorAt(n, CLOTH[i][1]); held.setXY(n++, t, i === CLOTH.length - 1 ? 1 : 0); }
+    if (p.d < (low ? 18 : 45) && (p.move === 'cup' || p.move === 'cupstand')) { hand(p, -1, 'cup'); stick(0.6 * Math.max(0, Math.min(1, (H.tz - 0.6) / 0.3))); thing(CUPS, put(p), SLEEVE[Math.floor(r * 31) % SLEEVE.length]); }
+    else if (p.d < (low ? 24 : 60) && (p.move === 'shop' || p.move === 'shopstand')) { hand(p, -1, 'shop'); const a = p.move === 'shop' ? 0.1 * Math.cos((p.ph || 0) * Math.PI * 2) : 0, l = Math.hypot(H.tx, H.ty) || 1; X.set((H.tx / l) * Math.cos(a), (H.ty / l) * Math.cos(a), a); Z.set(0, 0, 1).addScaledVector(X, -a).normalize(); Y.crossVectors(Z, X); O.set(H.x, H.y, H.z); thing(BAGS, put(p), PAPER[Math.floor(r * 53) % PAPER.length]); }
+    else if (p.move === 'guitar' && g < 3) { guitars ||= many(guitarAndCase(), kitMaterial(), 3, true); guitars.setMatrixAt(g++, where(p, 0, 0, 0, 0, 0)); } else if (p.move === 'guide') { hand(p, -1, 'guide'); stick(0.5); thing(FLAG, put(p), C.setHSL((r * 7) % 1, 0.75, 0.42)); }
+    else if (HAS_PHONE[p.move] && p.d < (low ? 14 : 34)) thing(PHONE, p.move === 'photo' ? holdCamera(p) : p.move.startsWith('call') ? holdCall(p) : holdPhone(p));
   }
-  return {
-    group, tops, small, thing, get count() { return [n, g, m]; }, begin() { m = 0; },
+  const me = {
+    hands: null, one, hand, holdPhone, H, group, tops, small, thing, get count() { return [n, g, m]; }, begin() { m = 0; },
     draw() { n = g = 0; if (stage.fresh) { const far = low ? 40 : 80; if (stage.walkers) for (const p of stage.walkers) one(p, far); if (stage.still) for (const p of stage.still) one(p, far); } stage.fresh = false; for (const [o, k] of [[tops, n], [guitars, g], [small, m]]) if (o) { o.count = k; o.visible = k > 0; if (k) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; } } if (n) held.needsUpdate = true; if (m) kinds.needsUpdate = true; },
-  };
+  }; return me;
 }

@@ -3,7 +3,7 @@
 // start, stop and bend, arms and head follow a moment later, standing people turn by stepping. The whole pose is kept as turns (T); leaning, looking, breathing are small angles on top of them (P).
 import * as R from './rig.js';
 import * as C from './capture.js';
-import { ARMS as STYLE, OVER } from './moves.js';
+import { ARMS as STYLE, OVER, lay } from './moves.js';
 
 const { B, N, D, FEET, GRAB } = R, TAU = Math.PI * 2, { sin, cos, abs, hypot, min, max } = Math;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Math.exp(-r * dt), wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -11,7 +11,7 @@ export const strideWalk = R.stride('walk'), strideRun = R.stride('run');
 /** Metres per cycle at a speed, both for a body of 1.78 m: people walk with 100 to 125 steps a minute and run with 165 to 190. */
 export const paceWalk = (v) => (120 * v) / (66 + 35 * v), paceRun = (v) => (120 * v) / (150 + 6 * v);
 /** What is recorded as a whole, by the name of what the arms do: standing, and (none yet) sitting. */
-const ROLE = { phone: 'text', call: 'call', talk: 'talk', listen: 'listen', photo: 'photo' }, ROLE_SIT = {}, SEAT = {};
+const ROLE = { phone: 'text', call: 'call', talk: 'talk', listen: 'listen', photo: 'photo', cup: 'drink', shop: 'carry', umbrella: 'shelter' }, ROLE_SIT = {}, SEAT = {};
 const ARMS2 = [[B.armL, 1], [B.armR, -1]], STAND = 0, WALK = 1, RUN = 2, AIR = 3, SIT = 4, L3 = N * 3 + 3, R3 = N * 3 + 4, HX = N * 3, HY = HX + 1, HZ = HX + 2;
 
 /** A damped spring: pull(target, dt) returns where it is; kick(v) knocks it. */
@@ -19,15 +19,7 @@ class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 
 const spring = (k, c) => new Spring(k, c);
 /** One foot. x, y, z, yaw: where it is in the city. on: it carries weight and does not move. */
 const foot = (side) => ({ side, leg: side > 0 ? B.thighL : B.thighR, g: side > 0 ? FEET : FEET + 6, on: false, x: 0, y: 0, z: 0, yaw: 0, dyaw: 0, step: 0, T: 0.3, sx: 0, sy: 0, sz: 0, syaw: 0, tx: 0, ty: 0, tz: 0, u: 0, over: 0, ex: 0, ey: 0, el: 0, ef: 0, l0: 0, f0: 0, l1: 0, f1: 0, landed: false, wx: 0, wy: 0, high: 0, f: 0, toe: 0, lift: 0, aim: 0, dx: 0, dy: 0, dq: 0, lx: 0, ly: 0, dn: false, up: 0, far: 0, own: false, air: 1 });
-const X0 = R.pose(), X1 = R.pose(), TX = R.turns(), PX = R.pose();
-/** Lays a pose of moves.js over the turns T and the angles P, w: how much of it. What such a pose sets is taken over and what it adds is added: which of the two it is shows when it is asked twice, with an empty pose and with one full of ones. */
-function lay(f, T, P, w) {
-  X0.fill(0); X1.fill(1); f(X0); f(X1); for (let i = N * 3; i < N * 3 + 3; i++) P[i] += w * (X0[i] + (X1[i] - X0[i] - 1) * P[i]); for (let i = GRAB; i < R.HAND; i++) P[i] += w * (X0[i] + (X1[i] - X0[i] - 1) * P[i]);
-  for (let b = 0; b < 11; b++) { const i = b * 3, k = SHARE[b] = clamp(1 - (X1[i] - X0[i] + X1[i + 1] - X0[i + 1] + X1[i + 2] - X0[i + 2]) / 3, 0, 1); if (k < 0.02) { for (let j = i; j < i + 3; j++) { P[j] += X0[j] * w; X0[j] = 0; } } else { for (let j = i; j < i + 3; j++) X0[j] /= k; if (b < B.armL) R.toward1(T, b, X0[i], X0[i + 1], X0[i + 2], k * w); } }
-  for (let h = 0; h < 2; h++) { const g = N * 3 + 3 + h, k = clamp(1 - X1[g] + X0[g], 0, 1); SHARE[11 + h] = k; if (k < 0.02) { P[g] += X0[g] * w; X0[g] = 0; } else { X0[g] /= k; for (let j = 0; j < 5; j++) X0[R.HAND + h * 5 + j] /= k; } }
-  R.toTurns(X0, TX); for (let h = 0; h < 2; h++) { const a = h ? B.armR : B.armL, c = B.clavL + h, g = h ? B.fingR : B.fingL; for (let j = 0; j < 3; j++) R.toward(T, TX, SHARE[a + j] * w, a + j, a + j + 1); R.toward(T, TX, SHARE[a] * w, c, c + 1); R.toward(T, TX, SHARE[11 + h] * w, g, g + 15); }
-}
-const SHARE = new Float32Array(13);
+const PX = R.pose();
 
 /**
  * build: 'm' or 'f', whose joints (see rig.js). walk: his way of walking (WALKS in capture.js; left out: chosen by age and seed). h, wide: size of the body (1 = 1.78 m). seed: makes two people differ. age: 0 young .. 1 old. load: 0 .. 1 something heavy on the back.
@@ -45,7 +37,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   // the eyes: where they rest, when they jump next, lids that fall when they jump far
   const eye = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5, shut: 0, smile: 0 }; let turnK = 0, rand = abs(sin(seed * 12.9898 + 1) * 43758.5453) % 1; const dice = () => (rand = (rand * 9301.37 + 0.49297) % 1);
   // recorded: his walk and run, what he does while he stands and while he sits, what his arms do while he walks; much: how far every bone goes with the recording
-  const gait = walk || (age > 0.6 ? 'old' : ['calm', 'easy', 'brisk', 'calm', 'easy', 'brisk', 'easy', 'cool'][Math.floor((own(17) * 0.5 + 0.5) * 7.999)]), rest = C.createRest(build, dice), seat = C.createRest(build, dice), over_ = C.createRest(build, dice), much = new Float32Array(N).fill(1), quiet = new Float32Array(N).fill(1);
+  const gait = walk || C.manner(seed, age), rest = C.createRest(build, dice, seed), seat = C.createRest(build, dice, seed), over_ = C.createRest(build, dice, seed), much = new Float32Array(N).fill(1), quiet = new Float32Array(N).fill(1);
   /** One more state joins the pose: turns in T1, hips, feet and hands in A, w: its weight. */
   const join = (w) => { sum += w; if (sum <= w) T.set(T1); else R.toward(T, T1, w / sum); for (let i = HX; i <= HZ; i++) P[i] += A[i] * w; for (let i = FEET; i < R.OWN; i++) P[i] += A[i] * w; }, worked = (w) => { R.toTurns(A, T1); join(w); };
 
@@ -121,7 +113,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
       // ---- what the hands are busy with
       { const want_ = STYLE[s.style]; if (want_ && !(want_ in arm)) arm[want_] = fresh ? 1 : 0; for (const k in arm) {
         if (arm[k] === 0 && k !== want_) continue; const long = k === 'phone' ? 1.15 : 0.55; arm[k] = clamp(arm[k] + (k === want_ ? dt : -1.3 * dt) / long, 0, 1); if (!arm[k]) continue; now = k; const L = C.LAYERS[k], own_ = k === want_ ? 1 - whole * W[STAND] - sits * W[SIT] : 1; // a recording that shows it whole has it already
-        if (L && k === want_ && over_.as(L.role, fresh)) { if (own_ > 0.01) { over_.play(dt, T1, PX); const w = ease(arm[k]) * own_; for (let b = 1; b < N; b++) if (L.w[b]) R.toward(T, T1, L.w[b] * w, b, b + 1); } } else if (own_ > 0.01) lay(arming, T, P, ease(k === 'phone' ? arm[k] / 0.4 : arm[k]) * own_);
+        if (L && k === want_ && over_.as(L.role, fresh)) { if (own_ > 0.01) { over_.play(dt, T1, PX); const w = ease(arm[k]) * own_, U = over_.flip && L.m || L.w; for (let b = 1; b < N; b++) if (U[b]) R.toward(T, T1, U[b] * w, b, b + 1); } } else if (own_ > 0.01) lay(arming, T, P, ease(k === 'phone' ? arm[k] / 0.4 : arm[k]) * own_);
       } }
       // ---- the eyes lead, the chest follows; on the way people look at this and that
       if ((wander -= dt) < 0) { wander = glance ? 2.5 + dice() * 6 : 0.7 + dice() * 1.4; glance = glance || STYLE[s.style] === 'phone' ? 0 : (dice() - 0.5) * 1.7; } look2 += ((s.look || s.first || !moving || running ? 0 : glance * near) - look2) * damp(4, dt);

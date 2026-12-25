@@ -10,7 +10,7 @@ const CLIPS = { m: new Map(), f: new Map() }, V = new Float32Array(165); let clo
 export const recorded = { have: 0, keys: 0 };
 
 class Clip {
-  constructor(i, step, data) { this.name = i.n; this.b = i.b; this.T = i.T; this.K = i.K; this.loop = !!i.loop; this.v = i.v || 0; this.S = this.v * i.T; this.e = i.e || null; this.up = i.up || null; this.go = i.go || null; this.hold = i.hold || null; this.at_ = i.at; this.c = i.c; this.od = i.od; this.half = i.half; this.step = step; this.data = data; this.k = null; this.used = 0; this.D = 0; this.sole = null; this.foot = null; }
+  constructor(i, step, data) { this.name = i.n; this.b = i.b; this.T = i.T; this.K = i.K; this.loop = !!i.loop; this.v = i.v || 0; this.S = this.v * i.T; this.e = i.e || null; this.up = i.up || null; this.go = i.go || null; this.hold = i.hold || null; this.at_ = i.at; this.c = i.c; this.od = i.od; this.half = i.half; this.step = step; this.data = data; this.k = null; this.used = 0; this.D = 0; this.sole = null; this.foot = null; this.phone = /^cell_|^take_pic/.test(i.n); }
   /** Unpacks the keys: K rows of n whole numbers, one for each channel that moves at all. */
   open() {
     const { data: d, K, c } = this, list = []; for (let i = 0; i < c.length; i += 2) for (let j = 0; j < c[i + 1]; j++) list.push(c[i] + j); const n = list.length, k = new Int16Array(K * n), q = new DataView(d.buffer, d.byteOffset + this.at_, 416); this.mid = new Float32Array(208); for (let i = 0; i < 208; i++) this.mid[i] = q.getInt16(i * 2, true) / 32767;
@@ -71,8 +71,13 @@ export const WALKS = {
   m: { easy: 'walk_stroll_02 walk_slow_01 walk_neutral_01 walk_neutral_03 walk_fast_02', calm: 'walk_stroll_01 walk_slow_02 walk_neutral_01 walk_neutral_03 walk_fast_02', cool: 'walk_stroll_02 walk_cool_01 walk_cool_02 walk_fast_02', brisk: 'walk_stroll_01 walk_slow_01 walk_neutral_03 walk_fast_01 walk_fast_02', old: 'walk_stroll_01 walk_slow_01 walk_slow_02 walk_neutral_03', hurt: 'walk_bruised walk_slow_01', run: 'run_slow_02 run_neutral_01 run_neutral run_fast_02', hard: 'run_slow_01 run_neutral run_fast_01' },
   f: { easy: 'walk_stroll_02 walk_stroll_01 walk_slow_02 walk_neutral_01 walk_neutral_02 walk_fast_01 walk_fast_02', calm: 'walk_stroll_02 walk_slow_01 walk_neutral_03 walk_neutral_04 walk_fast_03 walk_fast_02', cool: 'walk_cool_02 walk_cool_01 walk_self-assured walk_neutral_02 walk_fast_03', brisk: 'walk_stroll_01 walk_neutral_01 walk_neutral_02 walk_fast_01 walk_fast_02', old: 'walk_stroll_02 walk_slow_01 walk_slow_02 walk_neutral_01', hurt: 'walk_stroll_02 walk_injured walk_bruised', run: 'run_slow_02 run_slow_01 run_neutral_02 run_neutral run_fast_01', hard: 'run_slow_02 run_neutral_01 run_neutral run_fast_01' },
 };
+/** Which of them somebody has, by a number of his own (0 .. 1) and his age. */
+const MANNERS = ['calm', 'easy', 'brisk', 'calm', 'easy', 'brisk', 'easy', 'cool'];
+export const manner = (seed, age = 0) => { if (age > 0.6) return 'old'; const x = sin(seed * 91.17 + 804.1) * 9631.7; return MANNERS[floor((x - floor(x)) * 7.999)]; };
 const LADDER = { m: {}, f: {} };
 const ladder = (b, name) => { const L = LADDER[b]; if (L[name]) return L[name]; const l = (WALKS[b][name] || name).split(' ').map((n) => CLIPS[b].get(n)); if (l.some((c) => !c)) return null; return (L[name] = l.sort((a, c) => a.v - c.v)); };
+/** Whether the recordings of a way of walking are here. */
+export const walks = (build, name) => !!ladder(build, name);
 /** One person's own way: pick(v) finds the two recordings on both sides of a speed (metres a second for somebody of 1.78 m), then S: metres per cycle, D: share a foot stands, land: where the feet come down, and pose(). null while the clips are not here. */
 export function createSteps(build, name) {
   const L = ladder(build, name); if (!L) return null; for (const c of L) if (!c.k) c.open();
@@ -90,23 +95,25 @@ export function createSteps(build, name) {
 
 // ---------------------------------------------------------------- everything that goes by the clock
 const Q2 = R.turns(), M2 = new Float32Array(6), P2 = R.pose();
-/** Plays clips one after the other for one person. next(): the following clip, or [clip, from, to] in shares of it, or nothing. Where one ends and the next begins they fade into each other. */
+/** Plays clips one after the other for one person. next(): the following clip, or [clip, from, to, mirrored] in shares of it, or nothing. Where one ends and the next begins they fade into each other. */
 export function createPlayer(next, fade = 0.45) {
   const me = {
-    c: null, u: 0, from: 0, to: 1, o: null, v: 0, w: 1, soft: fade, rate: 1, flip: false, down: [true, true],
-    /** Starts something at once, faded in over `soft` seconds. */
-    start(c, from = 0, to = 1, soft = fade, u = from) { if (!c) return false; if (me.c && soft > 0) { me.o = me.c; me.v = me.u; me.w = 0; me.soft = soft; } else { me.o = null; me.w = 1; } me.c = c; me.u = u; me.from = from; me.to = to; return true; },
+    c: null, u: 0, from: 0, to: 1, o: null, v: 0, w: 1, soft: fade, rate: 1, flip: false, flop: false, down: [true, true],
+    /** Starts something at once, faded in over `soft` seconds. flip: left and right change places. */
+    start(c, from = 0, to = 1, soft = fade, u = from, flip = false) { if (!c) return false; if (me.c && soft > 0) { me.o = me.c; me.v = me.u; me.w = 0; me.soft = soft; me.flop = me.flip; } else { me.o = null; me.w = 1; } me.c = c; me.u = u; me.from = from; me.to = to; me.flip = flip; return true; },
     stop() { me.c = me.o = null; me.w = 1; },
     /** dt seconds on; turns into Q, hips and feet into P, me.down: which foot stands. false: there is nothing to play. */
     play(dt, Q, P, much = null) {
-      dt *= me.rate; if (me.c) me.u += dt / me.c.T; if (!me.c || me.u > me.to - (fade * 0.9) / me.c.T) { const n = next(me); if (n) { if (Array.isArray(n)) me.start(n[0], n[1], n[2], me.c ? fade : 0); else me.start(n, 0, 1, me.c ? fade : 0); } else if (!me.c) return false; }
+      dt *= me.rate; if (me.c) me.u += dt / me.c.T; if (!me.c || me.u > me.to - (fade * 0.9) / me.c.T) { const n = next(me); if (n) { if (Array.isArray(n)) me.start(n[0], n[1], n[2], me.c ? fade : 0, n[1], n[3] ?? me.flip); else me.start(n, 0, 1, me.c ? fade : 0, 0, me.flip); } else if (!me.c) return false; }
       const c = me.c; one(c, me.u, Q, P, much, me.flip); for (let f = 0; f < 2; f++) me.down[f] = down(c, me.u, me.flip ? 1 - f : f);
-      if (me.o) { me.w += dt / me.soft; me.v += dt / me.o.T; if (me.w >= 1) me.o = null; else { const k = 1 - ease(me.w); one(me.o, me.v, Q2, P2, much, me.flip); R.toward(Q, Q2, k); for (let i = HX; i < FEET + 12; i++) if (i < HX + 3 || i >= FEET) P[i] += (P2[i] - P[i]) * k; } } return true;
+      if (me.o) { me.w += dt / me.soft; me.v += dt / me.o.T; if (me.w >= 1) me.o = null; else { const k = 1 - ease(me.w); one(me.o, me.v, Q2, P2, much, me.flop); R.toward(Q, Q2, k); for (let i = HX; i < FEET + 12; i++) if (i < HX + 3 || i >= FEET) P[i] += (P2[i] - P[i]) * k; } } return true;
     },
   }; return me;
 }
+/** The phones of the recordings were small and thick: the right hand holds one of today, its thumb goes on typing. */
+let fingers = null; function hold(Q) { if (!fingers) { const P = R.pose(); R.shape(P, -1, 'phone'); fingers = R.turns(); R.toTurns(P, fingers); } R.toward(Q, fingers, 0.45, B.fingR, B.fingR + 3); R.toward(Q, fingers, 1, B.fingR + 3, B.fingR + 15); }
 /** Hips and feet of a clip at u, seen from where the body stands. The soles of some recordings lie a few millimetres off the ground, which is measured where they stand. flip: left and right change places. */
-function one(c, u, Q, P, much, flip) { if (!c.k) c.open(); if (!c.sole) level(c); c.at(u, Q, M2, much); if (flip) { R.mirror(Q); M2[1] *= -1; } R.soles(Q, M2[0], M2[1], M2[2], P, c.b); for (let f = 0; f < 2; f++) { const g = FEET + f * 6 + 2, i = flip ? 1 - f : f; P[g] = down(c, u, i) ? 0 : max(0, P[g] - c.sole[i]); } return P; }
+export function one(c, u, Q, P, much = null, flip = false) { if (!c.k) c.open(); if (!c.sole) level(c); c.at(u, Q, M2, much); if (c.phone) hold(Q); if (flip) { R.mirror(Q); M2[1] *= -1; } R.soles(Q, M2[0], M2[1], M2[2], P, c.b); for (let f = 0; f < 2; f++) { const g = FEET + f * 6 + 2, i = flip ? 1 - f : f; P[g] = down(c, u, i) ? 0 : max(0, P[g] - c.sole[i]); } return P; }
 function level(c) { const lo = [[], []]; for (let i = 0; i < 9; i++) { const x = (i + 0.5) / 9; c.at(x, Q0, M0); R.soles(Q0, M0[0], M0[1], M0[2], P1, c.b); for (let f = 0; f < 2; f++) if (down(c, x, f)) lo[f].push(P1[FEET + f * 6 + 2]); } c.sole = lo.map((l) => (l.length ? l.sort((a, b) => a - b)[l.length >> 1] : 0)); }
 /** Whether a foot (0 left, 1 right) stands at u. */
 export function down(c, u, f) { const l = c.up?.[f]; if (!l) return true; const t = (c.loop ? u - floor(u) : u) * c.T; for (let i = 0; i < l.length; i += 2) if (t >= l[i] && t < l[i + 1]) return false; return true; }
@@ -119,22 +126,31 @@ export const ROLES = {
   text: { main: list('cell_phone_textmessage') }, call: { main: list('cell_phone_talk_01 cell_phone_talk_02 cell_phone_listen_01') },
   talk: { main: list('gestic_talk_neutral_01 gestic_talk_neutral_02 gestic_talk_relaxed_01 gestic_talk_neutral_03 gestic_talk_neutral_04 gestic_talk_neutral_05 gestic_talk_relaxed_02 gestic_talk_self-assured_01 gestic_talk_self_assured_01 gestic_talk_cool') },
   listen: { main: list('gestic_listen_neutral_01 gestic_listen_relaxed_01 gestic_listen_neutral_02 gestic_listen_neutral_03 gestic_listen_self-assured_01'), now: list('gestic_listen_accept_01 gestic_listen_accept_02 gestic_listen_accept_03 gestic_listen_accept_04 gestic_listen_accept_05'), every: 14 },
-  photo: { main: list('take_picture') },
+  photo: { main: list('take_picture') }, drink: { main: list('drink_idle'), now: list('drink_drinking'), every: 24 }, carry: { main: list('hold_bag_idle hold_bag_idle_01') }, shelter: { main: list('umbrella_idle_01') }, work: { main: list('work_mid work_table') },
+  present: { main: list('gestic_presentation_right_01 gestic_presentation_left_01 gestic_presentation_right_02 gestic_presentation_left_02 moderate_01') }, cheer: { main: list('cheer_01 claphands_01 cheer_04 claphands_02 cheer_05 cheer_03 wave_02') }, dance: { main: list('dancing_neutral dancing_cool') },
+  heated: { main: list('gestic_talk_angry_01 gestic_talk_angry_02 gestic_talk_excited_01') }, laugh: { main: list('gestic_laugh_low gestic_laugh_loud') },
   sit: { main: list('sit_chair_idle_neutral_01 sit_chair_idle_neutral_02 sit_chair_idle_relaxed_01 sit_chair_idle_waiting_01 sit_chair_idle_waiting_02 sit_chair_breathe_01'), now: list('sit_chair_idle_look_around sit_chair_idle_roll_head sit_chair_idle_scratch_head sit_chair_idle_touch_face sit_chair_idle_touch_hair sit_chair_idle_yawn sit_chair_idle_cough sit_chair_idle_dust'), every: 75 },
 };
-/** One person's time while he stands or sits: as(role) says what he does, play() as above. dice(): his own chance, 0 .. 1. */
-export function createRest(build, dice) {
+/** Which hand somebody holds a thing in: 1 the left one, -1 the right one. An umbrella was recorded in the left hand; most people have the recording mirrored. seed: his own number, as for createMotion; grips.both is
+ *  false while there is only one kind of rows for everybody (moves.js). */
+export const grips = { both: true }, holds = (kind, seed) => (kind !== 'umbrella' && kind !== 'shelter' ? -1 : grips.both && (seed * 7.31 + 0.17) % 1 < 0.35 && CLIPS.m.has('umbrella_idle_01') ? 1 : -1);
+const HANDY = { text: 1, call: 1, photo: 1, drink: 1, carry: 1, work: 1, sit: 1 }; // whoever does this has something in his right hand, or something beside him: it is never mirrored
+/** One person's time while he stands or sits: as(role) says what he does, play() as above. dice(): his own chance, 0 .. 1; seed: his own number. */
+export function createRest(build, dice, seed = 0) {
+  const other = (seed * 3.77 + 0.31) % 1 < 0.42, turned = (r) => (r === 'shelter' ? holds('shelter', seed) < 0 : other && !HANDY[r]); // some people are recorded the other way round: two who do the same do not look alike
   let t = 0, quiet = 50 * dice(), last = '', role = null; const some = (names) => { let n = 0, got = null; for (const k of names) { const c = k === last ? null : clip(k, build); if (c && dice() < 1 / ++n) got = c; } got ||= names.includes(last) ? clip(last, build) : null; if (got) last = got.name; return got; };
-  const first = (c) => (c && c.hold ? [c, 0, c.hold[1]] : c), me = createPlayer((p) => {
-    const r = ROLES[role], c = p.c; if (!r) return null; if (c?.hold && r.main.includes(c.name) && dice() < 0.85) return [c, c.hold[0], c.hold[1]]; if (r.now && !me.calm && t > quiet) { const e = some(r.now); if (e) { quiet = t + r.every * (0.7 + 0.6 * dice()); return e; } } return first(some(r.main));
+  const first = (c) => c && [c, 0, c.hold ? c.hold[1] : 1, turned(role)], me = createPlayer((p) => {
+    const r = ROLES[role], c = p.c; if (!r) return null; if (c?.hold && r.main.includes(c.name) && dice() < 0.85) return [c, c.hold[0], c.hold[1], p.flip]; if (r.now && !me.calm && t > quiet) { const e = some(r.now); if (e) { quiet = t + r.every * (0.7 + 0.6 * dice()); return first(e); } } return first(some(r.main));
   }), play = me.play; me.calm = false; me.rate = 0.94 + 0.12 * dice();
   me.play = (dt, Q, P, much) => { t += dt; return play(dt, Q, P, much); };
   /** Another role from now on. fresh: he has been at it for a while, start somewhere in the middle. false: nothing is recorded for that. */
-  me.as = (r, fresh = false) => { if (r === role && me.c) return true; const c = me.c, was = role; role = r; if (!c || fresh) { const n = some(ROLES[r].main); if (!n) { role = was; return false; } const [a, b] = n.hold || [0, 1]; return me.start(n, n.hold && !fresh ? 0 : a, b, 0, fresh ? a + dice() * (b - a) * 0.9 : n.hold ? 0 : a); }
-    const n = some(ROLES[r].main); if (!n) { role = was; return false; } return c.hold && !n.hold ? me.start(c, c.hold[1], 1, 0.4) : me.start(n, 0, n.hold ? n.hold[1] : 1, 0.5); };
+  me.as = (r, fresh = false) => { if (r === role && me.c) return true; const c = me.c, was = role; role = r; if (!c || fresh) { const n = some(ROLES[r].main); if (!n) { role = was; return false; } const [a, b] = n.hold || [0, 1]; return me.start(n, n.hold && !fresh ? 0 : a, b, 0, fresh ? a + dice() * (b - a) * 0.9 : n.hold ? 0 : a, turned(r)); }
+    const n = some(ROLES[r].main); if (!n) { role = was; return false; } return c.hold && !n.hold ? me.start(c, c.hold[1], 1, 0.4, c.hold[1], me.flip) : me.start(n, 0, n.hold ? n.hold[1] : 1, 0.5, 0, turned(r)); };
   me.is = (r) => role === r && !!me.c && ROLES[r].main.concat(ROLES[r].now || []).includes(me.c.name);
   return me;
 }
 /** What is laid over somebody who walks or sits: the role it is taken from and how much of it every bone takes over. */
 const over = (arms, head, chest, back = chest * 0.6) => { const w = new Float32Array(N); w.fill(arms, 5, 11); w.fill(arms, B.clavL, N); w[B.neck] = w[B.head] = head; w[B.chest] = chest; w[B.back] = back; return w; };
-export const LAYERS = { phone: { role: 'text', w: over(1, 0.9, 0.35) }, call: { role: 'call', w: over(1, 0.85, 0.3) }, talk: { role: 'talk', w: over(0.9, 0.7, 0.3) }, listen: { role: 'listen', w: over(0.25, 0.6, 0.2) }, photo: { role: 'photo', w: over(1, 0.8, 0.4) } };
+/** One arm alone, 1 the left one, -1 the right one. */
+const arm = (side, head = 0) => { const w = new Float32Array(N); w[B.neck] = w[B.head] = head; w[B.chest] = head * 0.3; w[B.back] = head * 0.2; const a = side > 0 ? B.armL : B.armR, f = side > 0 ? B.fingL : B.fingR; w.fill(1, a, a + 3); w[side > 0 ? B.clavL : B.clavR] = 1; w.fill(1, f, f + 15); return w; };
+export const LAYERS = { phone: { role: 'text', w: over(1, 0.9, 0.35) }, call: { role: 'call', w: arm(-1, 0.6) }, talk: { role: 'talk', w: over(0.9, 0.7, 0.3) }, listen: { role: 'listen', w: over(0.25, 0.6, 0.2) }, photo: { role: 'photo', w: over(1, 0.8, 0.4) }, cup: { role: 'drink', w: arm(-1) }, shop: { role: 'carry', w: arm(-1) }, umbrella: { role: 'shelter', w: arm(1), m: arm(-1) } }; // m: how much when it is mirrored
