@@ -89,7 +89,7 @@ export function createForce(G) {
     if (u.kind === 'block') { const V = play.vehicle, behind = cos(atan2(c.y - me.y, c.x - me.x) - (V ? V.h : me.yaw)) < 0; if (!L || (behind && c.d > 60) || c.d > 240) { u.kind = 'chase'; u.state = u.crew.length ? 'board' : 'go'; u.t = 0; } return; }
     u.bot?.tick?.(dt);
     if (u.state === 'board') { if (!boarding(u)) return; }
-    if (!L) { light(u, false); if (u.crew.length && u.state !== 'board') return board(u); if (u.state !== 'leave') { u.state = 'leave'; u.t = 0; const a = atan2(c.y - me.y, c.x - me.x), g = { x: me.x + cos(a) * 320, y: me.y + sin(a) * 320 }; pilot(u, 'leave', { to: g, v: 9, calm: true, reach: 160 }); } if ((c.d > (low ? 110 : 190) || u.t > 12) && !visible(c.x, c.y)) dropUnit(u); return; }
+    if (!L) { light(u, false); if (u.crew.length && u.state !== 'board') return board(u); if (u.state !== 'leave') { u.state = 'leave'; u.t = 0; pilot(u, 'leave', { away: 420, v: 9, calm: true }); } if ((c.d > (low ? 110 : 190) || u.t > 12) && !visible(c.x, c.y)) dropUnit(u); return; }
     if (u.state === 'leave' || u.state === 'idle') { u.state = 'go'; u.t = 0; }
     u.lag = u.state === 'go' && !u.crew.length && c.d > (low ? 105 : 150) && !visible(c.x, c.y) ? (u.lag || 0) + dt : 0; if (u.lag > 5) { dropUnit(u); next = Math.min(next, 0.7); return; } // hopelessly behind: another car is nearer
     const fresh = heat.unseen < 2.5 && !G.hidden(); if (u.state === 'out') { u.lights || light(u, true); if (u.crew.length && !(play.vehicle && abs(play.vehicle.v || 0) > 5) && u.crew.some((k) => hypot(k.p.x - c.x, k.p.y - c.y) < 60)) return; if (!u.crew.length || u.t > 4) { if (u.crew.length) board(u); else u.state = 'go'; } return; }

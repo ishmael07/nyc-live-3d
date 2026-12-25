@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { town } from './fixtures/law.mjs';
 import { createRoads } from '../src/walk/play/law/road.js';
 
+let dice = 9; Math.random = () => ((dice = (dice * 16807) % 2147483647) / 2147483647); // the same traffic every time
 const T = await town(-73.9857, 40.7484, { seed: 21 }), { law, me, play, W, rnd } = T, F = law.force, { traffic, streets } = W, R = createRoads({ streets, traffic, rnd }), X0 = me.x, Y0 = me.y;
 const road = (x, y, d) => { for (let i = 0; i < 800; i++) { const a = rnd() * 6.28, q = R.near(x + Math.cos(a) * d, y + Math.sin(a) * d, null, 25)[0]; if (!q || q.e.len < 30) continue; const p = traffic.roads.at(q.e, q.d, 0, q.u).slice(); if (F.free(p[0], p[1], 7)) return p; } return null; };
 const mount = (p) => { const car = traffic.make(1, p[0], p[1], p[2]); car.kind = 'car'; car.owned = true; traffic.extra.push(car); traffic.mine = car; play.vehicle = car; play.drive = { car, leave() { play.vehicle = null; traffic.mine = null; } }; me.x = car.x; me.y = car.y; return car; };
