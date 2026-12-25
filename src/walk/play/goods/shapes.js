@@ -20,8 +20,8 @@ export class Clay extends Kit {
   over(color, from = 0, to = 0.8) { this.top = [new THREE.Color(color), from, to]; return this; }
   /** A bent sheet: f(u, v) gives the point, both 0..1. Normals come from the shape. */
   skin(nu, nv, f, flip = false) {
-    const b = this.p.length / 3, e = 1e-3, A = new THREE.Vector3(), B = new THREE.Vector3();
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const s = i / nu, t = j / nv, p = f(s, t), a0 = f(Math.max(0, s - e), t), a1 = f(Math.min(1, s + e), t), b0 = f(s, Math.max(0, t - e)), b1 = f(s, Math.min(1, t + e)); A.set(a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]); B.set(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]); A.cross(B); if (A.lengthSq() < 1e-16) A.set(0, 0, 1); A.normalize(); if (flip) A.negate(); this.vert(p[0], p[1], p[2], A.x, A.y, A.z, s, t); }
+    const b = this.p.length / 3, e = 1e-3, A = new THREE.Vector3(), B = new THREE.Vector3(), slope = (s, t) => { const a0 = f(Math.max(0, s - e), t), a1 = f(Math.min(1, s + e), t), b0 = f(s, Math.max(0, t - e)), b1 = f(s, Math.min(1, t + e)); A.set(a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]); B.set(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]); const k = A.lengthSq() * B.lengthSq(); return A.cross(B).lengthSq() > k * 1e-8 && k > 1e-30; };
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const s = i / nu, t = j / nv, p = f(s, t); if (!slope(s, t) && !slope(0.02 + s * 0.96, 0.02 + t * 0.96)) A.set(0, 0, 1); /* a point where the sheet comes together takes the slope beside it */ A.normalize(); if (flip) A.negate(); this.vert(p[0], p[1], p[2], A.x, A.y, A.z, s, t); }
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = b + i * (nv + 1) + j, c = a + nv + 1; if (flip) this.i.push(a, a + 1, c + 1, a, c + 1, c); else this.i.push(a, c, c + 1, a, c + 1, a + 1); } return this;
   }
   /** Turns all faces made since index `from` outward, seen from their middle: for closed bodies put together from sheets. */

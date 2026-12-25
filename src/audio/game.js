@@ -9,17 +9,26 @@ export function weakest(list, prio, loud) { let k = -1, w = prio * 10 + loud; li
 
 /** bus: what sound.js gives (ctx, out: into the city's own chain, world: everything outside, final: past the city's compressor, wet, synth, few). */
 export function createGame(bus) {
-  const { ctx, few } = bus, SR = ctx.sampleRate, MAX = few ? 9 : 20, live = [], bank = new Map(), jobs = new Map(), ends = new Set(), L = { x: 0, y: 0, z: 1.6, rx: 1, ry: 0, vx: 0, vy: 0 }; let worker = null, ids = 0, dead = false, roomNow = '', slot = null, dipT = 0;
+  const { ctx, few } = bus, SR = ctx.sampleRate, MAX = few ? 9 : 20, live = [], bank = new Map(), jobs = new Map(), ends = new Set(), crew = [null, null], KEEP = few ? 14e6 : 48e6, L = { x: 0, y: 0, z: 1.6, rx: 1, ry: 0, vx: 0, vy: 0 }; let ids = 0, held = 0, dead = false, roomNow = '', slot = null, dipT = 0;
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filter = (type, f, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; }, ease = (p, v, T = 0.08) => p.setTargetAtTime(v, ctx.currentTime, T);
   // groups -> one bus with its own gentle hand on the loudest moments -> the last limiter of sound.js
   const sum = gain(1), glue = ctx.createDynamicsCompressor(); glue.threshold.value = -12; glue.ratio.value = 4; glue.attack.value = 0.003; glue.release.value = 0.16; glue.knee.value = 8; sum.connect(glue).connect(gain(0.415, bus.final)); // the last gain takes back what the two compressors add by themselves
   const LEVEL = { engine: 0.6, fx: 1.15, voice: 1.1, radio: 0.8, music: 0.45, ui: 0.7 }, G = {}, vol = { ...LEVEL }; for (const k in LEVEL) G[k] = gain(LEVEL[k], sum); const send = gain(0);
 
-  try { worker = new Worker(new URL('./foley.worker.js', import.meta.url), { type: 'module' }); worker.onmessage = ({ data: m }) => { const f = jobs.get(m.id); jobs.delete(m.id); if (f && !dead) f(m.a && buffer(m.a, m.rate)); }; worker.onerror = () => { worker = null; for (const f of jobs.values()) f(null); jobs.clear(); }; } catch { worker = null; /* the game goes on without these */ }
+  // two hands: what takes long (the hum of a place, thunder, the answer of a room) must not hold up a crash that is wanted now
+  const long = (m) => (m.kind === 'loop' || m.kind === 'room' || HITS[m.name]?.sec > 3 ? 1 : 0);
+  function hand(i) {
+    if (crew[i] !== null) return crew[i];
+    try { const w = (crew[i] = new Worker(new URL('./foley.worker.js', import.meta.url), { type: 'module' })); w.onmessage = ({ data: m }) => { const f = jobs.get(m.id); jobs.delete(m.id); if (f && !dead) f.ok(m.a && buffer(m.a, m.rate)); }; w.onerror = () => { crew[i] = false; for (const [id, f] of jobs) if (f.i === i) { jobs.delete(id); f.ok(null); } }; } catch { crew[i] = false; /* the game goes on without these */ }
+    return crew[i];
+  }
   function buffer(chs, rate) { const b = ctx.createBuffer(chs.length, chs[0].length, rate); chs.forEach((c, i) => b.copyToChannel(c, i)); return b; }
-  const ask = (m) => new Promise((ok) => { if (!worker || dead) return ok(null); const id = ++ids; jobs.set(id, ok); worker.postMessage({ rate: SR, id, ...m }); });
-  /** A sound that has been worked out stays; the oldest go when there are too many. */
-  function get(key, m) { let b = bank.get(key); if (b === undefined) { b = null; bank.set(key, ask(m).then((x) => { bank.set(key, x); return x; })); if (bank.size > (few ? 90 : 170)) for (const [k, v] of bank) if (!(v instanceof Promise) && k !== key) { bank.delete(k); break; } return bank.get(key); } if (b && !(b instanceof Promise)) { bank.delete(key); bank.set(key, b); } return b; }
+  const ask = (m) => new Promise((ok) => { const i = long(m), w = !dead && hand(i); if (!w) return ok(null); const id = ++ids; jobs.set(id, { ok, i }); w.postMessage({ rate: SR, id, ...m }); }), bytes = (b) => (b ? b.length * b.numberOfChannels * 4 : 0);
+  /** A sound that has been worked out stays; those not heard for the longest go when all of them take too much memory. */
+  function get(key, m) {
+    let b = bank.get(key); if (b === undefined) { b = ask(m).then((x) => { bank.set(key, x); held += bytes(x); if (held > KEEP) for (const [k, v] of bank) { if (!v || k === key || v instanceof Promise) continue; bank.delete(k); held -= bytes(v); if (held <= KEEP) break; } return x; }); bank.set(key, b); return b; }
+    if (b && !(b instanceof Promise)) { bank.delete(key); bank.set(key, b); } return b;
+  }
 
   const spot = { d: 0, pan: 0 }; // asked every frame, so there is only one
   function place(o) { const dx = o.x - L.x, dy = o.y - L.y, dz = (o.z ?? L.z) - L.z, h = Math.hypot(dx, dy), d = Math.hypot(h, dz * 0.7), known = d >= 0 && d < 1e9; spot.d = known ? d : 1e9; spot.pan = !known || h < 0.6 ? 0 : cl(((dx * L.rx + dy * L.ry) / h) * Math.min(1, h / 3.5) * 0.82, -1, 1); return spot; }
@@ -37,7 +46,7 @@ export function createGame(bus) {
   function hit(name, o = {}) {
     const H = HITS[name], C = !H && CALLS.has(name); if (!H && !C) return null; const n = H ? H.n : 3, k = (turn.get(name) || 0) % n; turn.set(name, k + 1 + (n > 2 && Math.random() < 0.4 ? 1 : 0)); const base = H ? { gain: H.gain, far: H.far, prio: H.prio, group: H.group } : { gain: 0.42, far: name === 'whistle' ? 26 : /scream|hey|ow|whoa/.test(name) ? 13 : 5, prio: 2, group: 'voice' }, who = o.who || { female: Math.random() < 0.5, r: Math.random() }, w = Math.round((who.r || 0) * 5) / 5;
     const q = { ...base, rate: 0.96 + Math.random() * 0.08, name, ...o, gain: base.gain * (o.gain ?? 1) }; if (o.x != null && q.gain * fade(place(o).d, q.far) < 0.006) return null; const key = C ? `${name}/${who.female ? 'f' : 'm'}${w}/${k % 2}` : `${name}/${k}`, b = get(key, C ? { kind: 'call', name, who: { female: !!who.female, r: w }, seed: (k % 2) + 1 } : { kind: 'hit', name, seed: k, ...(H.rate ? { rate: Math.round(SR * H.rate) } : null) }); if (!(b instanceof Promise)) return start(b, q);
-    const t = ctx.currentTime; b.then((x) => { const late = ctx.currentTime - t; if (x && late < 0.6) start(x, { ...q, at: Math.max(0, (o.at || 0) - late) }); }); return null; // the first time it comes a moment late
+    const t = ctx.currentTime; b.then((x) => { const late = ctx.currentTime - t; if (x && late < 0.6 + (o.at || 0)) start(x, { ...q, at: Math.max(0, (o.at || 0) - late) }); }); return null; // the first time it comes a moment late
   }
   /** Works some of them out beforehand, a few at a time. */
   async function ready(names) { for (const n of names) { if (dead) return; if (HITS[n]) for (let k = 0; k < Math.min(2, HITS[n].n); k++) await get(`${n}/${k}`, { kind: 'hit', name: n, seed: k }); } }
@@ -62,10 +71,10 @@ export function createGame(bus) {
   function horn(t, no, o) { const H = hornOf(t, no), key = `horn/${t}/${no % 23}`; let v = null, off = 0; const go = (b) => { if (b && !dead && (!off || off > ctx.currentTime)) v = start(b, { gain: 0.5, far: t === 5 ? 34 : 24, prio: 4, name: 'horn', ...o, loop: true, rise: 0.006, loopStart: 0.25, loopEnd: 0.25 + Math.round(0.6 * SR) / SR }); if (v && off) setTimeout(() => v.stop(0.02), Math.max(20, (off - ctx.currentTime) * 1000)); }, b = get(key, { kind: 'horn', horn: H, sec: 1.1, seed: 1 + (no % 23) }); if (b instanceof Promise) b.then(go); else go(b); return { set: (q) => v?.set(q), off(T = 0) { off = ctx.currentTime + Math.max(0.05, T); if (v) { if (T) setTimeout(() => v.stop(0.02), T * 1000); else v.stop(0.02); } } }; }
 
   const game = {
-    ctx, G, L, hit, start, get, ask, ready, loop, room, source, horn, ease, gain, filter, place, fade, get voices() { return live; }, get bank() { return bank; }, get dead() { return dead; }, motorOf, MOTORS, gearbox,
+    ctx, G, L, hit, start, get, ask, ready, loop, room, source, horn, ease, gain, filter, place, fade, get voices() { return live; }, get bank() { return bank; }, get held() { return held; }, get dead() { return dead; }, motorOf, MOTORS, gearbox,
     /** Loudness of a group, 1 = as built. */ level(k, v, T = 0.15) { if (vol[k] !== LEVEL[k] * v) { vol[k] = LEVEL[k] * v; ease(G[k].gain, vol[k], T); } },
     /** The blow of a crash: for a moment everything else steps back. */ dip(deep = 0.4, T = 0.5) { const c = ctx.currentTime; if (c < dipT) return; dipT = c + 0.6; for (const k of ['engine', 'radio', 'music']) { G[k].gain.cancelScheduledValues(c); G[k].gain.setTargetAtTime(vol[k] * (1 - deep), c, 0.02); G[k].gain.setTargetAtTime(vol[k], c + T * 0.5, T); } },
-    dispose() { dead = true; worker?.terminate(); for (const v of live.slice()) v.stop(0.02); for (const e of [...ends]) e.end?.(); jobs.clear(); bank.clear(); loops.clear(); try { sum.disconnect(); glue.disconnect(); } catch { /* the context is gone */ } },
+    dispose() { dead = true; for (const w of crew) w?.terminate?.(); for (const v of live.slice()) v.stop(0.02); for (const e of [...ends]) e.end?.(); jobs.clear(); bank.clear(); loops.clear(); try { sum.disconnect(); glue.disconnect(); } catch { /* the context is gone */ } },
   };
   return game;
 }
