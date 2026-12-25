@@ -17,7 +17,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     id, type: 'custom', renderingMode: '3d',
     onAdd(m, gl) {
       map = m;
-      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false; // asking every program for its log holds the page up; gfx/warm.js looks once whether they were built
       renderer.autoClear = false;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
     },
