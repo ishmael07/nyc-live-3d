@@ -100,7 +100,7 @@ export function createStreets({ quality, base }) {
   function around(x, y, r, o = []) { o.length = 0; const [i0, j0] = chunkAt(x - r, y - r), [i1, j1] = chunkAt(x + r, y + r); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = chunks.get(`${i},${j}`); o.push(c?.ox ? c : null); } return o; }
   const ask = (msg, ok, i = 0) => new Promise((done, fail) => { const id = nextId++; pending.set(id, { done, fail, ...ok }); workers[i % workers.length].postMessage({ id, ...msg }); });
   function wantTile(tx, ty) { const k = `${tx}/${ty}`; if (tiles.has(k)) return; tiles.set(k, null); ask({ graph: [tx, ty] }, {}, tx + ty).then((g) => { if (tiles.has(k)) { tiles.set(k, g); api.version++; } }, () => tiles.delete(k)); }
-  let lx = 1e9, ly = 0;
+  let lx = 1e9, ly = 0, vx = 0, vy = 0; const detail = (c) => { if (!c.floor) return; const d = Math.hypot(Math.max(0, Math.abs(c.ox + CS / 2 - vx) - CS / 2), Math.max(0, Math.abs(c.oy + CS / 2 - vy) - CS / 2)); c.floor.geometry.drawRange.count = c.cuts[d < VIEW[0] ? 2 : d < VIEW[1] ? 1 : 0]; if (c.film) c.film.visible = d < 60; }; // how much of a block is drawn: sprayed marks, cracks and litter only near by
   const api = {
     group, chunks, tiles, version: 0, on, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, dry, bank, around, H, get, G, get reach() { return R; },
     /** In the river? */
@@ -119,7 +119,7 @@ export function createStreets({ quality, base }) {
     update(x, y) {
       if (told.length) tell(this.near < 9 ? 12 : 3); else if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(), had = chunks.get(`${c.i},${c.j}`); if (had && !had.ox) { build(c); tidied = -1; } } // one per frame; walking away and back asks twice, the second answer is not needed
       if (!(++beat % 20)) tidy();
-      for (const c of chunks.values()) if (c.floor) { const d = Math.hypot(Math.max(0, Math.abs(c.ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(c.oy + CS / 2 - y) - CS / 2)); c.floor.geometry.drawRange.count = c.cuts[d < VIEW[0] ? 2 : d < VIEW[1] ? 1 : 0]; if (c.film) c.film.visible = d < 60; }
+      vx = x; vy = y; chunks.forEach(detail);
       if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }
       want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { const key = `${i},${j}`; chunks.set(key, { i, j }); const id = nextId++; pending.set(id, { fail: () => { if (!chunks.get(key)?.ox) chunks.delete(key); lx = 1e9; } }); const [tx, ty] = tileAt(...chunkOrigin(i, j).map((v) => v + 5)); workers[(tx + ty) % workers.length].postMessage({ id, i, j }); }
