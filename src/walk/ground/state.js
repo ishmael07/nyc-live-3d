@@ -12,20 +12,20 @@ const byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
 /** What belongs to a street as a whole: its district, the kerbs left and right, how worn it is. Worked out once. */
 export function character(e, x0, y0) {
   if (e.look) return e.look; const p = e.pts, m = p.length, x = p[(m >> 2) * 2] + x0, y = p[(m >> 2) * 2 + 1] + y0, z = zone(x, y), no = Math.round((p[0] + x0) * 3) ^ Math.round((p[1] + y0) * 5), q = [hash(no, 1), hash(no, 2)], L = lanesOf(e), D = L.lanes, a = D.length ? Math.max(...D.map((l) => l.o + l.w / 2)) : e.w / 2, b = D.length ? Math.min(...D.map((l) => l.o - l.w / 2)) : -e.w / 2;
-  return (e.look = { no, z, q, kerbs: q.map((r, i) => kerbOf(z, e.rank, hash(no, 5, i))), crowd: crowdOf(z, e.rank, x, y), rate: rating(e.info, x, y), stone: setts(e.name, (p[0] + p[m - 2]) / 2 + x0, (p[1] + p[m - 1]) / 2 + y0), park: parkside(e.name, x, y), left: a, right: b, lane: (a - b) / Math.max(1, D.length) });
+  return (e.look = { no, z, q, kerbs: q.map((r, i) => kerbOf(z, e.rank, hash(no, 5, i))), crowd: crowdOf(z, e.rank, x, y), rate: rating(e.info, x, y), stone: setts(e.name, (p[0] + p[m - 2]) / 2 + x0, (p[1] + p[m - 1]) / 2 + y0), park: parkside(e.name, x, y), left: a, right: b, lane: (a - b) / Math.max(1, D.length), lanes: D.length });
 }
 /**
  * Three pictures of n x n points, one above the other, four bytes a point.
- * 1: see paving().   2: where the lanes begin, metres from the kerb x 20; width of a lane x 50; kind of sidewalk x 32; how many people walk here.
+ * 1: see paving().   2: how far across its lane the point lies, counted to the left of the direction in 1 (256 = a lane); width of a lane x 50; kind of sidewalk x 32; on the walk how many people pass, on the road (number of the lane + 8) x 16 + how many there are.
  * 3: how low the ground lies (128 = even); tired asphalt, 0 sound .. 255 a net of cracks; leaves and dirt that gather; spare.
  * Also returned: which street each point belongs to.
  */
 export function stateMap(F, X, Y, n, h) {
-  const N = n * n, own = { e: new Uint16Array(N), s: new Float32Array(N), o: new Float32Array(N) }, side = paving(F.net, X, Y, n, h, F.x0, F.y0, own), out = new Uint8Array(N * 12), E = F.net.edges, sv = F.sv, S = (n - 1) * h, green = F.green, road = F.road; out.set(side);
+  const N = n * n, own = { e: new Uint16Array(N), s: new Float32Array(N), o: new Float32Array(N), t: new Int8Array(N) }, side = paving(F.net, X, Y, n, h, F.x0, F.y0, own), out = new Uint8Array(N * 12), E = F.net.edges, sv = F.sv, S = (n - 1) * h, green = F.green, road = F.road; out.set(side);
   const i0 = Math.round(X / h), j0 = Math.round(Y / h), deep = (q) => road[(j0 + ((q / n) | 0)) * TN + i0 + (q % n)], leafy = (x, y, r) => { for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const i = i0 + Math.round((x + dx) / h), j = j0 + Math.round((y + dy) / h); if (i >= 0 && j >= 0 && i < TN && j < TN && green[j * TN + i] > 0.6) return true; } return false; };
   for (let q = 0; q < N; q++) {
     const a = N * 4 + q * 4, b = N * 8 + q * 4, x = (q % n) * h, y = ((q / n) | 0) * h, gx = x + X + F.x0, gy = y + Y + F.y0, d = deep(q), no = own.e[q]; out[b] = 128; if (!no) { out[a + 1] = 160; out[a] = 46; out[a + 3] = 40; continue; }
-    const e = E[no - 1], C = character(e, F.x0, F.y0), left = own.o[q] > 0; out[a] = byte((left ? e.w / 2 - C.left : e.w / 2 + C.right) * 20); out[a + 1] = byte(C.lane * 50); out[a + 3] = byte(C.crowd * 255);
+    const e = E[no - 1], C = character(e, F.x0, F.y0), left = own.o[q] > 0, at = (own.t[q] > 0 ? own.o[q] - C.right : C.left - own.o[q]) / C.lane, no2 = Math.max(-8, Math.min(7, Math.floor(at))); out[a] = Math.floor((at - Math.floor(at)) * 256); out[a + 1] = byte(C.lane * 50); out[a + 3] = d < 0 ? (no2 + 8) * 16 + Math.min(15, C.lanes) : byte(C.crowd * 255);
     if (d > -h * 1.5) { const lot = Math.floor(own.s[q] / LOT); out[a + 2] = (C.park && leafy(x, y, 11) ? WALK.hex : walkOf(C.z, e.name, e.rank, hash(C.no, lot, left ? 3 : 4), C.q[left ? 0 : 1])) * 32; }
     // the road sags where it is old and along the gutter, and is highest in the middle of the street
     const old = Math.max(0, Math.min(1, (9 - C.rate) / 4)), D = -d, sag = soft(gx / 6.3, gy / 6.3, 1) * 0.6 + soft(gx / 2.9, gy / 2.9, 2) * 0.4, gut = Math.max(0, 1 - Math.max(0, D) / 2.6) * (0.3 + 0.7 * soft(gx / 9, gy / 9, 3));

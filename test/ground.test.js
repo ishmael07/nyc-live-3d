@@ -1,0 +1,75 @@
+// What lies on the streets: cuts, covers, paint, leaves. Every piece belongs to the road or the sidewalk it is on, is the same each time, and the mesh that joins them is sound.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { PMTiles } from 'pmtiles';
+import { toLocal } from '../src/geo.js';
+import { readSurvey } from '../src/walk/survey.js';
+import { decodeTile, SIZE, CS, CH } from '../src/walk/tile.js';
+import { tileField, dress, chunkMesh, chunkTexture, sampler, GN, KERB } from '../src/walk/build.js';
+import { CELLS, PAGE, MARKS } from '../src/walk/ground/cells.js';
+import { K, INK, GLYPH, LAY } from '../src/walk/ground/kinds.js';
+import { works, BOX, FREE, OVER } from '../src/walk/ground/pieces.js';
+import { trim, layOut, layOver } from '../src/walk/ground/lay.js';
+import { litter, fallen, leavesOf, BIT, NAMES } from '../src/walk/ground/litter.js';
+import { WALK, KERBS, zone, walkOf, kerbOf, crowdOf } from '../src/walk/ground/where.js';
+
+const root = new URL('../public/data/map/', import.meta.url), open = (f) => { const b = readFileSync(new URL(f, root)); return new PMTiles({ getKey: () => f, getBytes: async (o, l) => ({ data: b.buffer.slice(b.byteOffset + o, b.byteOffset + o + l) }) }, undefined, async (d) => (d.byteLength && new Uint8Array(d)[0] === 31 ? new Uint8Array(gunzipSync(Buffer.from(d))).slice().buffer : d)); };
+const files = {}, tile = async (f, x, y) => { const d = await (files[f] ??= open(f)).getZxy(15, x, y); return d && new Uint8Array(d.data); };
+async function make(tx, ty, low = false) { const sv = readSurvey(await tile('streets.pmtiles', tx, ty)), t = decodeTile(await tile('basemap.pmtiles', tx, ty), tx, ty), F = tileField(t, sv), bins = dress(t, F, () => false), listed = []; for (const q of sv.trees) listed.push(q.x + t.x0, q.y + t.y0, q.kind, q.dbh); return { t, F, bins, W: works(t, F, bins, { low }), listed, grown: [], solid: () => false }; }
+const SQUARE = await make(9649, 12314), DUMBO = await make(9649, 12321), all = (T, k = 'box', n = BOX) => { const o = []; for (const w of T.W.values()) for (let i = 0; i < w[k].length; i += n) o.push(w[k].slice(i, i + n)); return o; };
+
+test('the pictures lie inside their page and not on each other', () => {
+  const by = {}; for (const [n, [p, x0, y0, x1, y1, l, w]] of Object.entries(CELLS)) { assert.ok(p >= PAGE.covers && p <= PAGE.trash && x0 >= 0 && y0 >= 0 && x1 <= 512 && y1 <= 512 && x1 > x0 && y1 > y0 && l > 0 && w > 0, n); for (const q of (by[p] ||= [])) assert.ok(x0 >= q[2] || x1 <= q[0] || y0 >= q[3] || y1 <= q[1], `${n} lies on ${q[4]}`); by[p].push([x0, y0, x1, y1, n]); }
+  assert.equal(MARKS.length, GLYPH.spray - INK.glyph + 12); for (const m of MARKS) assert.ok(CELLS[m], m);
+});
+test('a piece is cut at the border of its block', () => {
+  const sq = [0, 0, 4, 0, 4, 4, 0, 4], area = (p) => { let a = 0; for (let i = 0, n = p.length / 2; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } return a / 2; };
+  assert.equal(area(trim(sq, -1, -1, 9, 9)), 16); assert.equal(area(trim(sq, 1, 2, 9, 9)), 6); assert.equal(trim(sq, 5, 5, 9, 9).length, 0);
+});
+test('cuts, covers and paint lie on the road, sprayed marks of the walk on the walk', () => {
+  for (const T of [SQUARE, DUMBO]) { const at = sampler(T.F.road), L = all(T); let off = 0, n = 0; assert.ok(L.length > 1500, `${L.length} pieces`);
+    for (const [x, y, c, s, hx, hy, m, k, lv, z, , , seed, base] of L) { assert.ok(Math.abs(Math.hypot(c, s) - 1) < 1e-6 && hx > 0 && hy > 0 && m >= 0 && seed >= 0 && seed < 256 && base >= 0 && base <= 255 && lv >= 0 && lv < 128); if (x < 0 || y < 0 || x > SIZE || y > SIZE) continue; const walk = (lv & 15) > 7; assert.equal(walk, z >= KERB); n++; if (walk ? at(x, y) < -0.1 : at(x, y) > 0.3) off++; }
+    assert.ok(off <= n * 0.01, `${off} of ${n} in the wrong place`); for (const b of T.bins.values()) assert.equal(b.paint.length, 0, 'the paint was taken over'); }
+});
+test('every tale of a street is told: trenches, seams, covers, plates, sprays, crossings', () => {
+  const n = new Map(); for (const q of all(SQUARE)) n.set(q[7], (n.get(q[7]) || 0) + 1); const has = (k, least) => assert.ok((n.get(k) || 0) >= least, `kind ${k}: ${n.get(k)}`);
+  has(K.patch, 200); has(K.paint + INK.white, 800); has(K.paint + INK.green, 10); has(K.iron, 60); has(K.iron + 1, 60); has(K.plate, 1); has(K.slab, 3); let spray = 0; for (const [k, v] of n) if (k >= K.paint + GLYPH.spray && k < K.iron) spray += v; assert.ok(spray > 40, `${spray} sprayed marks`);
+  const f = all(SQUARE, 'free', FREE); assert.ok(f.some((q) => q[12] === K.tar) && f.some((q) => q[12] === K.crack)); assert.ok(all(SQUARE, 'over', OVER).length > 500);
+});
+test('granite blocks have no trenches and no lines; Dumbo has its smooth way and its rails', () => {
+  const E = DUMBO.F.net.edges.filter((e) => e.look?.stone && e.look.z === 'dumbo'), f = all(DUMBO, 'free', FREE); assert.ok(E.length > 10); assert.ok(f.some((q) => q[12] === K.strip) && f.some((q) => q[12] === K.rail));
+  for (const e of E) { const n = e.pts.length, x = (e.pts[0] + e.pts[2]) / 2, y = (e.pts[1] + e.pts[3]) / 2, L = Math.hypot(e.pts[2] - e.pts[0], e.pts[3] - e.pts[1]); if (n !== 4 || L < 40) continue; for (const q of all(DUMBO)) if (Math.hypot(q[0] - x, q[1] - y) < 9) assert.ok(q[7] !== K.crack && !(q[7] === K.paint + INK.yellow), `kind ${q[7]} on ${e.name}`); }
+});
+test('the same street has the same past, a phone gets less of it', async () => {
+  const again = await make(9649, 12314), low = await make(9649, 12314, true); for (const [k, w] of SQUARE.W) assert.deepEqual(again.W.get(k), w); assert.equal(all(low, 'over', OVER).length, 0); assert.ok(all(low).length <= all(SQUARE).length);
+});
+test('the joined mesh: bare ground whole, every corner known, far, middle and near one after the other', () => {
+  let tris = 0; for (const [i, j] of [[2, 3], [3, 3], [4, 4]]) { const X = i * CS, Y = j * CS, bare = chunkMesh(SQUARE.F, i, j), nb = bare.idx.length, W = { ...SQUARE.W.get(j * CH + i) }; W.bits = litter(SQUARE, [], SQUARE.bins.get(j * CH + i), { X, Y, lie: 0.6 }); const M = layOut(bare, W, X, Y, () => KERBS.granite), n = M.pos.length / 3, [far, mid, near, start, count] = M.cuts;
+    assert.ok(start + count === far && far <= mid && mid <= near && near === M.idx.length && count === nb); for (const [k, s] of [['nor', 4], ['kind', 1], ['loc', 2], ['tag', 4], ['ext', 4]]) assert.equal(M[k].length, n * s, k); for (const v of M.idx) assert.ok(v < n); for (const v of M.pos) assert.ok(Number.isFinite(v));
+    for (let k = start; k < start + count; k++) assert.ok(M.kind[M.idx[k]] < K.patch); for (let k = mid; k < near; k++) assert.ok(M.kind[M.idx[k]] >= K.litter); tris += near / 3;
+    // what lies on top comes first, so that nothing below it is worked out
+    let last = 999; for (let k = 0; k < start; k += 3) { const v = M.tag[M.idx[k] * 4]; assert.ok(v <= last); last = v; } const o = layOver(W, X, Y); if (o) for (const v of o.idx) assert.ok(v < o.pos.length / 3); }
+  assert.ok(tris < 15000, `${tris} triangles in three blocks`);
+});
+test('the picture of the state: water stands along the kerb, not in the middle; the walk is of a known kind', () => {
+  const N = GN + 1, { side } = chunkTexture(SQUARE.F, 3, 3), F = SQUARE.F, at = sampler(F.road); assert.equal(side.length, N * N * 12); let g = 0, gn = 0, m = 0, mn = 0; for (let q = 0; q < N * N; q++) { const x = 3 * CS + ((q % N) * CS) / GN, y = 3 * CS + (Math.floor(q / N) * CS) / GN, d = at(x, y), low = side[N * N * 8 + q * 4]; if (d < -0.1 && d > -0.8) { g += low; gn++; } else if (d < -4) { m += low; mn++; } if (d > 1) assert.ok(Math.round(side[N * N * 4 + q * 4 + 2] / 32) <= WALK.hex); }
+  assert.ok(gn > 50 && mn > 200 && g / gn > m / mn + 12, `${g / gn} at the kerb, ${m / mn} in the middle`);
+});
+test('lanes are counted across the street without a step from point to point', () => {
+  const N = GN + 1, step = CS / GN; let n = 0, bad = 0; for (const T of [SQUARE, DUMBO]) for (const [i, j] of [[2, 3], [3, 3], [5, 4]]) { const { side } = chunkTexture(T.F, i, j), A = N * N * 4, at = sampler(T.F.road);
+    for (let y = 0; y < N; y++) for (let x = 0; x + 1 < N; x++) { const p = y * N + x, q = p + 1; if (at(i * CS + x * step, j * CS + y * step) > -1.5 || at(i * CS + (x + 1) * step, j * CS + y * step) > -1.5 || side[p * 4 + 2] > 40 || side[p * 4] !== side[q * 4] || side[A + p * 4 + 1] !== side[A + q * 4 + 1]) continue;
+      const w = side[A + p * 4 + 1] / 50, run = (k) => side[A + k * 4] / 256 + (side[A + k * 4 + 3] >> 4), th = (side[p * 4] / 256) * Math.PI, want = (-Math.sin(th) * step) / w; assert.ok((side[A + p * 4 + 3] & 15) > 0); n++; if (Math.abs(run(q) - run(p) - want) > 0.06) bad++; } }
+  assert.ok(n > 3000 && bad < n * 0.02, `${bad} steps at ${n} points`);
+});
+test('leaves follow the trees and the month, butts follow the people', () => {
+  assert.ok(fallen(new Date(2026, 10, 20)) > 3 * fallen(new Date(2026, 3, 20)) && fallen(new Date(2026, 11, 25)) > 0.3 && fallen(new Date(2026, 6, 1)) < 0.12); assert.deepEqual(leavesOf(5), ['ginkgo1', 'ginkgo2']); assert.equal(leavesOf(26).length, 0);
+  const T = SQUARE, at = sampler(T.F.road), sum = (lie) => { let n = 0, leaf = 0; for (let j = 1; j < 6; j++) for (let i = 1; i < 6; i++) { const L = litter(T, [], T.bins.get(j * CH + i), { X: i * CS, Y: j * CS, lie }); assert.equal(L.length % BIT, 0); for (let k = 0; k < L.length; k += BIT) { const [x, y, z, , size, no] = L.slice(k, k + BIT), d = at(x, y); assert.ok(x >= i * CS && x < (i + 1) * CS && y >= j * CS && y < (j + 1) * CS && size > 0.3 && size < 1.6 && NAMES[no]); assert.equal(z, d > 0 ? KERB : 0); n++; if (CELLS[NAMES[no]][0] === PAGE.leaves) leaf++; } } return [n, leaf]; };
+  const nov = sum(1), jul = sum(0.07); assert.ok(nov[1] > 4 * jul[1] && nov[1] > 100, `${nov} and ${jul}`); assert.ok(jul[0] - jul[1] > 300); assert.deepEqual(litter(T, [], undefined, { X: CS, Y: CS, lie: 1 }), litter(T, [], undefined, { X: CS, Y: CS, lie: 1 })); assert.ok(litter(T, [], undefined, { X: CS, Y: CS, lie: 1, low: true }).length <= 260 * BIT);
+});
+test('the districts: dark concrete in Midtown, granite kerbs downtown, plain flags elsewhere', () => {
+  const at = (lng, lat) => toLocal(lng, lat); assert.equal(zone(...at(-73.9857, 40.7580)), 'midtown'); assert.equal(zone(...at(-73.9990, 40.7230)), 'soho'); assert.equal(zone(...at(-73.9893, 40.7033)), 'dumbo'); assert.equal(zone(...at(-73.8843, 40.7476)), '');
+  for (const z of ['', 'midtown', 'soho', 'fidi', 'tribeca', 'dumbo', 'old']) for (let r = 0; r < 1; r += 0.09) for (let q = 0; q < 1; q += 0.09) { const w = walkOf(z, '5th Avenue', 3, r, q); assert.ok(w >= 0 && w <= WALK.hex && Number.isInteger(w)); assert.ok(kerbOf(z, 2, q) <= KERBS.plain); }
+  assert.equal(walkOf('midtown', '5th Avenue', 3, 0.9, 0.2), WALK.dark); assert.equal(kerbOf('dumbo', 1, 0.9), KERBS.granite); assert.ok(crowdOf('midtown', 3, 0, 0) > crowdOf('', 1, 0, 0)); assert.ok(LAY.loose * 16 + 15 < 128);
+});

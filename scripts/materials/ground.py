@@ -239,12 +239,19 @@ def bleed(a):  # colour runs on under what is clear
     c, w = a[..., :3] * a[..., 3:], a[..., 3:].copy(); out = a[..., :3].copy(); done = a[..., 3] > .02
     for q in (2, 6, 18, 50): g = np.stack([ND.gaussian_filter(c[..., j], q) for j in range(3)], -1); v = ND.gaussian_filter(w[..., 0], q); k = (~done) & (v > 1e-3); out[k] = (g / np.maximum(v, 1e-6)[..., None])[k]; done |= k
     return np.concatenate([out, a[..., 3:]], -1)
+def shade(a, k):  # what lies loose darkens the ground around it a little: a soft rim of shadow, part of the picture
+    o = a.copy()
+    for n, (p, x0, y0, x1, y1, L, _) in CELLS.items():
+        if p != PAGE[k]: continue
+        S = np.s_[y0 * 2:y1 * 2, x0 * 2:x1 * 2]; c = a[S]; h, w = c.shape[:2]; m = c[..., 3]; r = min(9., .0085 / (L / w)) if n not in ('grit', 'glass') else 1.6; y, x = np.mgrid[0:h, 0:w]
+        rim = np.clip(np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / 8, 0, 1); s = np.clip(ND.gaussian_filter(m, r, mode='constant') * 1.25, 0, 1) * .62 * rim * (1 - m); t = m + s; o[S][..., :3] = c[..., :3] * (m / np.maximum(t, 1e-4))[..., None]; o[S][..., 3] = t
+    return o
 DRAW = {'asphalt': asphalt, 'sett': sett, 'pebble': pebble, 'covers': covers, 'irons': irons, 'marks': marks, 'sprays': sprays, 'leaves': leaves, 'trash': trash}
 if __name__ == '__main__':
     import time
     if not ARG.encode_only and not all(os.path.exists(f'{ARG.scans}/{n}.png') for n in NEED): PK.fetch(ARG.scans, ARG.ktx, [n + '.ktx2' for n in NEED])
     for k in [] if ARG.encode_only else ([x for x in ARG.only.split(',') if x] or list(PAGE)):
-        t = time.time(); a, b = DRAW[k](); i = PAGE[k]; a = bleed(a) if i > 2 else a
+        t = time.time(); a, b = DRAW[k](); i = PAGE[k]; a = bleed(a) if i > 2 else a; a = shade(a, k) if k in ('leaves', 'trash') else a
         for n in (512, 256): a, b = halve(a, i > 2), halve(b, False); save(f'{W}/a{n}_{i}.png', np.concatenate([srgb(a[..., :3]), a[..., 3:]], -1)); save(f'{W}/n{n}_{i}.png', b)
         print(k, f'{time.time() - t:.1f} s', flush=True)
     if not ARG.no_encode:

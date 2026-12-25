@@ -11,6 +11,7 @@ import { plant } from './woods.js';
 import { railing } from './rail.js';
 import { works, porches } from './ground/pieces.js';
 import { layOut, layOver } from './ground/lay.js';
+import { litter } from './ground/litter.js';
 import { KERBS } from './ground/where.js';
 
 let base = '', low = false; const files = new Map(), tiles = new Map(), homes = new Map();
@@ -92,7 +93,7 @@ async function chunk(i, j) {
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
   // the ground and all that lies on it, joined
-  const E = T.F.net.edges, kerbOf = (x, y) => { const q = Math.min(GN, Math.max(0, Math.round(y / H))) * (GN + 1) + Math.min(GN, Math.max(0, Math.round(x / H))), k = E[own.e[q] - 1]?.look?.kerbs; return k ? k[own.o[q] > 0 ? 0 : 1] : KERBS.steel; }, L = porches(T.works.get(cy * CH + cx), T, fronts, { X, Y, low });
+  const E = T.F.net.edges, kerbOf = (x, y) => { const q = Math.min(GN, Math.max(0, Math.round(y / H))) * (GN + 1) + Math.min(GN, Math.max(0, Math.round(x / H))), k = E[own.e[q] - 1]?.look?.kerbs; return k ? k[own.o[q] > 0 ? 0 : 1] : KERBS.steel; }, L = porches(T.works.get(cy * CH + cx), T, fronts, { X, Y, low }); L.bits = litter(T, fronts, b, { X, Y, low });
   mesh = layOut(mesh, L, X, Y, kerbOf, low ? 10 : 14); const over = layOver(L, X, Y), out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, over, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
   const tr = [...['pos', 'nor', 'kind', 'loc', 'tag', 'ext', 'idx'].map((k) => mesh[k].buffer), tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (over) tr.push(over.pos.buffer, over.loc.buffer, over.tag.buffer, over.idx.buffer);
   return [out, tr];

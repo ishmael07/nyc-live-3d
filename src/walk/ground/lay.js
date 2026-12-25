@@ -3,6 +3,8 @@
 import { CS } from '../tile.js';
 import { BOX, FREE, OVER } from './pieces.js';
 import { K, INK, LAY } from './kinds.js';
+import { CELLS, PAGE } from './cells.js';
+import { BIT, NAMES } from './litter.js';
 
 const UNIT = 512; // steps per metre of the sizes in `ext`
 const SMALL = (k) => k === K.crack || (k >= K.paint + INK.glyph + 12 && k < K.iron); // not to be seen beyond the next block
@@ -28,6 +30,12 @@ export function layOut(mesh, W, X, Y, kerbOf, round = 14) {
   for (let i = 0; i < Q.length; i += FREE) {
     const p = Q.slice(i, i + 8), [s0, s1, w, L, k, lv, zl, zr, a, b, seed, base] = Q.slice(i + 8, i + FREE), dx = p[4] - p[2], dy = p[5] - p[3], l = Math.hypot(dx, dy) || 1, T = [lv, seed, Math.round((Math.atan2(dy, dx) / (2 * Math.PI)) * 256) & 255, base], e = [fit(Math.min(L, 63)), fit(w), fit(a), fit(b)], f = pos.length / 3, sl = (zl - zr) / Math.max(0.05, Math.hypot(p[0] - p[2], p[1] - p[3])), n = [(dy / l) * sl, (-dx / l) * sl, 1];
     add(p[0] - X, p[1] - Y, zl, n, k, T, s0, w, e); add(p[2] - X, p[3] - Y, zr, n, k, T, s0, -w, e); add(p[4] - X, p[5] - Y, zr, n, k, T, s1, -w, e); add(p[6] - X, p[7] - Y, zl, n, k, T, s1, w, e); (SMALL(k) ? small : big).push([lv, [f, f + 1, f + 2, f, f + 2, f + 3]]);
+  }
+  // leaves and litter: thousands of small pictures, each a little bent
+  const L = W?.bits || [], base = LAY.loose * 16; for (let i = 0; i < L.length; i += BIT) {
+    const C = CELLS[NAMES[L[i + 5]]], z = L[i + 2], w = L[i + 3], h = C[5] * L[i + 4] * 0.5, c = Math.cos(w) * h, s = Math.sin(w) * h, seed = L[i + 7], T = [base + (z > 0 ? 8 : 0) + ((i / BIT) & 7), seed, Math.round((w / (2 * Math.PI)) * 256) & 255, 0], k = K.litter + C[0] - PAGE.leaves, f = pos.length / 3, up = L[i + 6] * h * 0.22;
+    for (let q = 0; q < 4; q++) { const u = q === 1 || q === 2 ? 1 : -1, v = q > 1 ? 1 : -1, dx = u * c - v * s, dy = u * s + v * c; add(L[i] - X + dx, L[i + 1] - Y + dy, z + up * (((seed >> (q * 2)) & 3) / 3), UP, k, T, (u > 0 ? C[3] : C[1]) / 512, (v > 0 ? C[2] : C[4]) / 512, [fit(dx), fit(dy), 0, 0]); }
+    loose.push([T[0], seed & 1 ? [f, f + 1, f + 2, f, f + 2, f + 3] : [f, f + 1, f + 3, f + 1, f + 2, f + 3]]);
   }
   const n0 = mesh.pos.length / 3, n1 = pos.length / 3, n = n0 + n1, order = (l) => l.sort((p, q) => q[0] - p[0]).flatMap((e) => e[1]), far = order(big), mid = order(small), near = order(loose), I = new (n < 65536 ? Uint16Array : Uint32Array)(far.length + mesh.idx.length + mid.length + near.length);
   const join = (A, a, b) => { const o = new A(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, up = (l, at) => { for (let i = 0; i < l.length; i++) I[at + i] = l[i] + n0; }; up(far, 0); I.set(mesh.idx, far.length); up(mid, far.length + mesh.idx.length); up(near, far.length + mesh.idx.length + mid.length);
