@@ -19,8 +19,8 @@ from scipy.spatial import cKDTree
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', 'assets'))
 import model  # scripts/assets/model.py
 Image.MAX_IMAGE_PIXELS = None
-SKIN, SCALP, CARD, EYE, LASH, MOUTH, TOP, BOTTOM, SHOE, COAT, HAT, SCARF, BAG, HARD, GLOVE = range(15)
-PARTS = ['skin', 'scalp', 'card', 'eye', 'lash', 'mouth', 'top', 'bottom', 'shoe', 'coat', 'hat', 'scarf', 'bag', 'hard', 'glove']
+SKIN, SCALP, CARD, EYE, LASH, MOUTH, TOP, BOTTOM, SHOE, COAT, HAT, SCARF, BAG, HARD, GLOVE, FUR = range(16); SEE = (CARD, LASH, FUR)  # what one can see through
+PARTS = ['skin', 'scalp', 'card', 'eye', 'lash', 'mouth', 'top', 'bottom', 'shoe', 'coat', 'hat', 'scarf', 'bag', 'hard', 'glove', 'fur']
 AXES = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1.0]]); B = json.load(open(os.path.join(HERE, 'bones.json')))
 SHAPES = ['AA_VI_00_Sil', 'AA_VI_01_PP', 'AA_VI_02_FF', 'AA_VI_03_TH', 'AA_VI_04_DD', 'AA_VI_05_KK', 'AA_VI_06_CH', 'AA_VI_07_SS', 'AA_VI_08_nn', 'AA_VI_09_RR', 'AA_VI_10_aa', 'AA_VI_11_E', 'AA_VI_12_I', 'AA_VI_13_O', 'AA_VI_14_U', 'AK_09_EyeBlinkLeft', 'AK_10_EyeBlinkRight',
           'HB_07_MouthSmile', 'AU_15_LipCornerDepressor', 'AU_01_InnerBrowRaiser', 'AU_02_OuterBrowRaiser', 'AU_04_BrowLowerer', 'AU_05_UpperLidRaiser', 'AU_44_Squint', 'AU_61_EyesTurnLeft', 'AU_62_EyesTurnRight', 'AU_63_EyesUp', 'AU_64_EyesDown']
@@ -37,6 +37,7 @@ def load(raw, lib, look):
     if os.path.exists(wear):
         q = dict(np.load(wear)); info = json.load(open(os.path.join(lib, 'look.json'))) if os.path.exists(os.path.join(lib, 'look.json')) else {}; base = info.get('base') or str(q['name']); folders = [lib]
     else: q = dict(np.load(f'{raw}/{look}.npz')); info, base, folders = {}, look, []
+    info['base'] = base
     root = next((os.path.join(d, base, 'Textures') for d in (f'{lib}/Adults', f'{lib}/Professions', os.environ.get('ROCKETBOX', '') + '/Adults', os.environ.get('ROCKETBOX', '') + '/Professions') if os.path.isdir(os.path.join(d, base))), None); T = {}
     for f in [x for d in [root] + folders if d for x in sorted(os.scandir(d), key=lambda e: e.name)]:
         n, e = os.path.splitext(f.name)
@@ -75,6 +76,18 @@ def raster(xy, F, w, h, grow=0.02):
 def picture(path, linear=False):
     a = np.asarray(Image.open(path), 'f4') / 255; a = a[..., None].repeat(3, 2) if a.ndim == 2 else a; return a if linear else np.concatenate([lin(a[..., :3]), a[..., 3:]], 2)
 
+# Signs that belong to nobody's clothes here: a comic face, a maker's mark, letters on an arm, the red cross on a card. Boxes in the picture (x0, y0, x1, y1), and from where cloth is taken instead (dx, dy)
+SIGNS = {'Male_Adult_09': [(0.44, 0.545, 0.60, 0.685, 0, -0.16), (0.53, 0.785, 0.615, 0.845, -0.12, 0), (0.085, 0.735, 0.135, 0.835, 0.07, 0)], 'Male_Adult_17': [(0.505, 0.475, 0.585, 0.535, 0, 0.0)], 'Medical_Female_02': [(0.565, 0.010, 0.59, 0.036, 0.03, 0)], 'Police_Male_03': [(0.108, 0.470, 0.176, 0.552, 0, 0), (0.828, 0.470, 0.896, 0.552, 0, 0), (0.545, 0.420, 0.592, 0.476, 0, 0)]}
+def clean(a, base):
+    """The picture of a body without such signs: the fine grain comes from beside them, the broad colour grows in from their edge."""
+    h, w = a.shape[:2]; a = a.copy(); c = a[..., :3]
+    for x0, y0, x1, y1, dx, dy in SIGNS.get(base, []):
+        m = np.zeros((h, w), 'f4'); m[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = 1; e = 0.010 * w; box = (slice(max(0, int((y0 - 0.06) * h)), int((y1 + 0.06) * h)), slice(max(0, int((x0 - 0.06) * w)), int((x1 + 0.06) * w))); z = c[box]; k = m[box]; soft = ndi.gaussian_filter(k, e / 3)[..., None]
+        if dx == dy == 0: c[box] = z * (1 - soft) + ndi.gaussian_filter(z, (0.007 * w, 0.007 * w, 0)) * soft; continue
+        low = lambda v: ndi.gaussian_filter(v, (e, e, 0)); hole = ndi.binary_dilation(k > 0.5, iterations=3); broad = low(spread(z, ~hole)); from_ = np.roll(c, (-int(dy * h), -int(dx * w)), (0, 1))[box]; c[box] = z * (1 - soft) + np.clip(broad + from_ - low(from_), 0, 1) * soft
+    if base.startswith('Construction'): red = (c[..., 0] > 0.10) & (c[..., 0] > 3 * c[..., 1]) & (c[..., 0] > 2.2 * c[..., 2]); l, n = ndi.label(ndi.binary_dilation(red, iterations=2)); size = np.bincount(l.ravel()); spot = (l > 0) & (size[l] < 0.0012 * h * w); c[:] = spread(c, ~spot)
+    return a
+
 def sample(img, uv):
     """Bilinear; uv 0..1, v downwards"""
     h, w = img.shape[:2]; return np.stack([ndi.map_coordinates(img[..., c], [uv[:, 1] * h - 0.5, uv[:, 0] * w - 0.5], order=1, mode='nearest') for c in range(img.shape[2])], 1) if img.ndim == 3 else ndi.map_coordinates(img, [uv[:, 1] * h - 0.5, uv[:, 0] * w - 0.5], order=1, mode='nearest')
@@ -84,14 +97,17 @@ def kinds(q, T, c, over):
     F, UV, M = q['F'], q['UV'], q['M']; kind = np.full(len(F), TOP); mats = q['mats']; head = next(i for i, m in enumerate(mats) if 'head' in m); name = lambda i: mats[i].split('_', 1)[1].lower() if '_' in mats[i] else mats[i].lower()
     mid = UV[F].mean(1); P0 = q['P'][F].mean(1); lead = np.array(q['raw'])[q['lead'][F]]; big = np.array([np.unique(r, return_counts=True)[0][np.argmax(np.unique(r, return_counts=True)[1])] for r in lead])
     face = picture(T[mats[head]]['color']); h = face.shape[0]; cheek = face[int(0.31 * h):int(0.40 * h), int(0.41 * h):int(0.59 * h), :3].reshape(-1, 3); q['skin'] = np.median(cheek, 0); q['face'] = face
-    t = M == head; eye = t & (mid[:, 0] > 0.2) & (mid[:, 0] < 0.33) & (mid[:, 1] > 0.86); kind[t] = SKIN; kind[t & (mid[:, 0] < 0.205) & (mid[:, 1] > 0.62)] = MOUTH; kind[eye] = EYE
+    t = M == head; kind[t] = SKIN; kind[t & (mid[:, 0] < 0.205) & (mid[:, 1] > 0.62)] = MOUTH
+    for x in np.unique(c[t]):                                                  # the eyes are two small balls of their own; two heads of the library have them at another place of the picture
+        j = t & (c == x); z = q['P'][F[j]].reshape(-1, 3)
+        if np.ptp(z, 0).max() < 0.045 and min(np.linalg.norm(z.mean(0) - e) for e in q['eyes']) < 0.02: kind[j] = EYE
     main = np.bincount(c[t & (kind == SKIN)]).argmax(); kind[t & (kind == SKIN) & (c != main)] = SCALP                      # plaits and buns are pieces of their own
     for i, m in enumerate(mats):
         n, t = name(i), M == i
         if i == head: continue
         if n == 'opacity':
             z = q['P'][F].mean(1); near = np.min([np.linalg.norm(z - e, axis=1) for e in q['eyes']], 0); size = np.array([np.ptp(q['P'][F[c == x]].reshape(-1, 3), 0).max() for x in range(c.max() + 1)]); kind[t] = CARD; kind[t & (near < 0.032) & (size[c] < 0.05)] = LASH; continue
-        for key, v in (('coat', COAT), ('jacket', COAT), ('hat', HAT), ('cap', HAT), ('beanie', HAT), ('hood', HAT), ('helmet', HAT), ('scarf', SCARF), ('bag', BAG), ('pack', BAG), ('glove', GLOVE), ('shoe', SHOE), ('boot', SHOE), ('body', TOP), ('fur', CARD)):
+        for key, v in (('fur', FUR), ('coat', COAT), ('jacket', COAT), ('hood', TOP), ('hat', HAT), ('cap', HAT), ('beanie', HAT), ('helmet', HAT), ('scarf', SCARF), ('bag', BAG), ('pack', BAG), ('glove', GLOVE), ('shoe', SHOE), ('boot', SHOE), ('body', TOP)):
             if key in n: kind[t] = v; break
         else: kind[t] = HARD
         if 'body' not in n: continue
@@ -102,9 +118,9 @@ def kinds(q, T, c, over):
             j = c[f] == x; cl = j & ~skin; only = hand[j].mean() > 0.97; vote = np.bincount(np.where(hand[cl], TOP, k[cl]), minlength=16) if cl.any() else np.zeros(16); own = GLOVE if only else int(vote.argmax()) if vote.any() else TOP; k[cl] = np.where(foot[cl] & (own == BOTTOM) & (P0[f[cl], 2] < 0.05), SHOE, own); skin[j] = skin[j] if not only or (~skin[j]).mean() > 0.6 else True
         k = np.where(skin, SKIN, k); kind[f] = k
     # single triangles follow their neighbours in the same piece
-    e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); tri = np.tile(np.arange(len(F)), 3); key = e[:, 0].astype('i8') * len(q['P']) + e[:, 1]; o = np.argsort(key, kind='stable'); s = key[o]; same = np.flatnonzero(s[1:] == s[:-1]); a, b = tri[o][same], tri[o][same + 1]; body = (kind == SKIN) & (M != head) | (kind >= TOP)
+    e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); tri = np.tile(np.arange(len(F)), 3); key = e[:, 0].astype('i8') * len(q['P']) + e[:, 1]; o = np.argsort(key, kind='stable'); s = key[o]; same = np.flatnonzero(s[1:] == s[:-1]); a, b = tri[o][same], tri[o][same + 1]; body = (kind == SKIN) & (M != head) | (kind >= TOP) & (kind != FUR)
     for _ in range(3):
-        H = np.zeros((len(F), 16)); np.add.at(H, (a, kind[b]), 1); np.add.at(H, (b, kind[a]), 1); H[np.arange(len(F)), kind] += 0.9; new = H.argmax(1); kind = np.where(body & (new != EYE) & (new != CARD), new, kind)
+        H = np.zeros((len(F), 16)); np.add.at(H, (a, kind[b]), 1); np.add.at(H, (b, kind[a]), 1); H[np.arange(len(F)), kind] += 0.9; new = H.argmax(1); kind = np.where(body & (new != EYE) & (new != CARD) & (new != FUR), new, kind)
     for rule in over: kind = rule(q, c, kind, big)
     return kind
 
@@ -137,12 +153,23 @@ def pack(q, c, g, kind, W, H, fine):
             if best is None: return None
             _, r, x, y, mm = best; occ[y:y + mm.shape[0], x:x + mm.shape[1]] |= mm; out[i] = {'k': k, 'r': r, 'x': int(x) * CELL, 'y': int(y) * CELL, 'size': size * CELL, 'lo': o['lo'], 'pad': CELL}
         return out
-    a, b, best = 150.0, 2200.0, None
-    for _ in range(9):
+    a, b, best = 200.0, 1300.0, None
+    for _ in range(7):
         d = (a * b) ** 0.5; r = lay(d)
         if r: a, best = d, r
         else: b = d
     return best, a, head
+
+def tuck(q, kind, room=((BOTTOM, 0.034), (SKIN, 0.022), (TOP, 0.012), (SHOE, 0.02))):
+    """Legs and shirts under a coat are pulled in: when somebody walks they would come through the cloth."""
+    P, F = q['P'], q['F']; over = np.isin(kind, (COAT, SCARF)); head = q['M'] == next(i for i, m in enumerate(q['mats']) if 'head' in m)
+    if not (kind == COAT).any(): return
+    f = F[over]; u = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([[3], [6], [6], [6.0]]); C = np.einsum('kj,tjc->tkc', u, P[f]).reshape(-1, 3); fn = unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])); fn = np.repeat(fn, 4, 0); tree = cKDTree(C); want = np.zeros(len(P)); seen = np.zeros(len(P), bool)
+    for k, r in room: v = np.unique(F[(kind == k) & ~head]); want[v] = np.maximum(want[v], r)
+    want[np.unique(F[over | head])] = 0; v = np.flatnonzero(want > 0); d, i = tree.query(P[v], 24, distance_upper_bound=0.11); ok = np.isfinite(d); i = np.where(ok, i, 0); to = C[i] - P[v][:, None]; out = (to * q['N'][v][:, None]).sum(2); side = np.where(ok & (out > 0.25 * d) & ((fn[i] * q['N'][v][:, None]).sum(2) > 0.2), d, 9).min(1); inside = np.where(ok & (out < 0) & ((fn[i] * q['N'][v][:, None]).sum(2) > 0.2) & (d < 0.02), d, 0).max(1)
+    push = np.zeros(len(P)); push[v] = np.where(side < 1, np.maximum(0, want[v] - side), 0) + np.where((side > 1) & (inside > 0), inside + want[v] * 0.6, 0); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); at = np.unique(np.rint(P * 2e4).astype(int), axis=0, return_inverse=True)[1].ravel(); n = at.max() + 1; A = coo_matrix((np.ones(len(e) * 2), (np.r_[at[e[:, 0]], at[e[:, 1]]], np.r_[at[e[:, 1]], at[e[:, 0]]])), (n, n)).tocsr(); A.data[:] = 1; deg = np.maximum(A.sum(1).A1 if hasattr(A.sum(1), 'A1') else np.asarray(A.sum(1)).ravel(), 1); g = np.zeros(n); np.maximum.at(g, at, push); cap = np.zeros(n); np.maximum.at(cap, at, want); N = np.zeros((n, 3)); np.add.at(N, at, q['N']); N = unit(N)
+    for _ in range(4): g = np.where(cap > 0, np.maximum(g * 0.9, (A @ g) / deg), 0)
+    q['P'] = (P - (N[at] * g[at][:, None])).astype('f4'); print(f'tucked in: {(g > 0.002).sum()} places, up to {g.max() * 1000:.0f} mm')
 
 def carry(uv, p, W, H):
     """Place in the old picture → place in the common one, in pixels"""
@@ -155,14 +182,19 @@ def resized(img, box, w, h):
     s = np.pad(img[b:d, a:c], pad + [(0, 0)] * (img.ndim - 2), 'edge'); ox, oy = a - pad[1][0], b - pad[0][0]; s = s if s.ndim == 3 else s[..., None]
     return np.stack([np.asarray(Image.fromarray(s[..., k]).resize((w, h), Image.BOX if (x1 - x0) > 1.02 * w else Image.BICUBIC, box=(x0 - ox, y0 - oy, x1 - ox, y1 - oy))) for k in range(s.shape[2])], 2)
 
-def openness(P, F, solid, Q, N, dirs=96, cell=0.005):
-    """How much of the sky each place Q with normal N sees past the body, 0..1"""
-    rng = np.random.default_rng(1); a, b, c = P[F[solid]].transpose(1, 0, 2); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; m = np.maximum(1, np.ceil(area / (cell * 0.7) ** 2)).astype(int); t = np.repeat(np.arange(len(m)), m); u = rng.random((len(t), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]; S = (a[t] + (b - a)[t] * u[:, :1] + (c - a)[t] * u[:, 1:]).astype('f4')
-    i = np.arange(dirs) + 0.5; z = 1 - 2 * i / dirs; r = np.sqrt(1 - z * z); D = np.stack([r * np.cos(i * 2.399963), r * np.sin(i * 2.399963), z], 1).astype('f4'); N = N.astype('f4'); got = np.zeros(len(Q), 'f4'); full = np.zeros(len(Q), 'f4'); Q = (Q + N * 0.002).astype('f4'); a, b = S.min(0), S.max(0); box8 = np.array([[(a, b)[i >> k & 1][k] for k in range(3)] for i in range(8)], 'f4')
-    for d in D:
-        x = unit(np.cross(d, [0, 0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0, 0])); y = np.cross(d, x); X = np.stack([x, y, d], 1).astype('f4'); s = S @ X; z8 = box8 @ X; lo = z8.min(0); n = np.ceil((z8.max(0) - lo) / cell).astype(int) + 3; ij = ((s[:, :2] - lo[:2]) / cell + 1).astype('i4'); top = np.full(n[0] * n[1], -9, 'f4'); np.maximum.at(top, ij[:, 0] * n[1] + ij[:, 1], s[:, 2])
-        w = N @ d; on = w > 0.03; p = Q[on] @ X; k = np.clip(((p[:, :2] - lo[:2]) / cell + 1).astype('i4'), 0, n[:2] - 1); free = top[k[:, 0] * n[1] + k[:, 1]] < p[:, 2] + 0.004 + 0.8 * cell * np.sqrt(1 - w[on] ** 2) / np.maximum(w[on], 0.15); got[on] += w[on] * free; full[on] += w[on]
-    return got / np.maximum(full, 1e-6)
+class Sky:
+    """How much of the sky a place sees past the body: the body is looked at once from 72 sides, how far it reaches there is kept, and any number of places can then be asked for."""
+    def __init__(self, P, F, solid, dirs=72, cell=0.006):
+        rng = np.random.default_rng(1); a, b, c = P[F[solid]].transpose(1, 0, 2); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; m = np.maximum(1, np.ceil(area / (cell * 0.7) ** 2)).astype(int); t = np.repeat(np.arange(len(m)), m); u = rng.random((len(t), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]; S = (a[t] + (b - a)[t] * u[:, :1] + (c - a)[t] * u[:, 1:]).astype('f4')
+        i = np.arange(dirs) + 0.5; z = 1 - 2 * i / dirs; r = np.sqrt(1 - z * z); D = np.stack([r * np.cos(i * 2.399963), r * np.sin(i * 2.399963), z], 1).astype('f4'); lo, hi = S.min(0), S.max(0); box8 = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)], 'f4'); self.cell = cell; self.side = []
+        for d in D:
+            x = unit(np.cross(d, [0, 0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0, 0])); X = np.stack([x, np.cross(d, x), d], 1).astype('f4'); s = S @ X; z8 = box8 @ X; lo = z8.min(0).astype('f4'); n = np.ceil((z8.max(0) - lo) / cell).astype(int) + 3; ij = ((s[:, :2] - lo[:2]) / cell + 1).astype('i4'); top = np.full(n[0] * n[1], -9, 'f4'); np.maximum.at(top, ij[:, 0] * n[1] + ij[:, 1], s[:, 2]); self.side.append((d, X, lo, n, top))
+    def open(self, Q, N):
+        """Places Q with normals N → 0..1"""
+        cell = self.cell; N = N.astype('f4'); got = np.zeros(len(Q), 'f4'); full = np.zeros(len(Q), 'f4'); Q = (Q + N * 0.002).astype('f4')
+        for d, X, lo, n, top in self.side:
+            w = N @ d; on = w > 0.03; p = Q[on] @ X; k = np.clip(((p[:, :2] - lo[:2]) / cell + 1).astype('i4'), 0, n[:2] - 1); v = w[on]; free = top[k[:, 0] * n[1] + k[:, 1]] < p[:, 2] + 0.004 + 0.8 * cell * np.sqrt(1 - v ** 2) / np.maximum(v, 0.15); got[on] += v * free; full[on] += v
+        return got / np.maximum(full, 1e-6)
 
 def spread(img, ok, soft=0):
     """Fills what is not ok with the nearest ok pixel"""
@@ -226,10 +258,10 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     F = q['F']; grp = g[c]; n = g.max() + 1; xy = np.zeros((len(F), 3, 2)); col = np.zeros((H, W, 3), 'f4'); alp = np.zeros((H, W), 'f4'); nor = np.zeros((H, W, 2), 'f4'); rough = np.full((H, W), 0.7, 'f4'); shade0 = np.ones((H, W), 'f4'); own = np.zeros((H, W), bool); real = np.zeros((H, W), bool); cache = {}
     def pics(m):
         if m not in cache:
-            t = T[q['mats'][m]]; a = picture(t['color']); nm = picture(t['normal'], True)[..., :3] if 'normal' in t else None; orm = picture(t['orm'], True) if 'orm' in t else None; sp = picture(t['specular'], True)[..., :3].max(2) if 'specular' in t else None; cache.clear(); cache[m] = (a, nm, orm, sp)
+            t = T[q['mats'][m]]; a = picture(t['color']); a = clean(a, info['base']) if '_body' in q['mats'][m] else a; nm = picture(t['normal'], True)[..., :3] if 'normal' in t else None; orm = picture(t['orm'], True) if 'orm' in t else None; sp = picture(t['specular'], True)[..., :3].max(2) if 'specular' in t else None; cache.clear(); cache[m] = (a, nm, orm, sp)
         return cache[m]
     for i in sorted(range(n), key=lambda i: (q['M'][grp == i][0], i)):
-        t = grp == i; m = int(q['M'][t][0]); a, nm, orm, sp = pics(m); hh, ww = a.shape[:2]; uv = q['UV'][F[t]].reshape(-1, 2); cards = kind[t][0] in (CARD, LASH)
+        t = grp == i; m = int(q['M'][t][0]); a, nm, orm, sp = pics(m); hh, ww = a.shape[:2]; uv = q['UV'][F[t]].reshape(-1, 2); cards = kind[t][0] in SEE
         if m == head: xy[t] = (uv * 1024).reshape(-1, 3, 2); x0, y0, w, h, r = 0, 0, 1024, 1024, 0; box = (0, 0, ww, hh)
         else: p = place[i]; xy[t] = carry(uv, p, W, H).reshape(-1, 3, 2); w, h = (int(v) for v in p['size']); r = p['r']; x0, y0 = p['x'], p['y']; k = p['k'] / ww; lo = p['lo'] * [ww, hh] - p['pad'] / k; box = (lo[0], lo[1], lo[0] + w / k, lo[1] + h / k)
         rot = (lambda z: np.rot90(z, -1)) if r else (lambda z: z); on = raster(xy[t].reshape(-1, 2) - [x0, y0], np.arange(3 * t.sum()).reshape(-1, 3), h if r else w, w if r else h, 0.05)[0] >= 0; wide = ndi.binary_dilation(on, np.ones((3, 3)), 4); sl = (slice(y0, y0 + wide.shape[0]), slice(x0, x0 + wide.shape[1])); wide &= ~own[sl]; Z = lambda z: rot(resized(z, box, w, h))[..., :]
@@ -243,9 +275,11 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
         if orm is not None: o = Z(orm); shade0[sl][wide] = o[..., 0][wide]; rough[sl][wide] = o[..., 1][wide]
         elif sp is not None: rough[sl][wide] = 10 + Z(sp)[..., 0][wide]                                    # sorted out below
     # ---- light and places of the surface at half size
-    P, N = q['P'], q['N']; flatF = np.arange(3 * len(F)).reshape(-1, 3); T2, U2 = raster(xy.reshape(-1, 2) / 2, flatF, W // 2, H // 2, 0.08); hit = T2 >= 0; tt, uu = T2[hit], U2[hit]; w3 = np.stack([1 - uu.sum(1), uu[:, 0], uu[:, 1]], 1)[..., None]; Qp = (P[F[tt]] * w3).sum(1); Qn = unit((N[F[tt]] * w3).sum(1)); k2 = kind[tt]
-    cardA = np.array([sample(alp, xy[F_ := np.flatnonzero(kind == CARD)].mean(1) / [W, H])]) if (kind == CARD).any() else None; solid = (kind != LASH) & (kind != EYE); solid[np.flatnonzero(kind == CARD)] = cardA[0] > 0.45 if cardA is not None else False
-    T4, U4 = raster(xy.reshape(-1, 2) / 4, flatF, W // 4, H // 4, 0.12); h4 = T4 >= 0; t4, u4 = T4[h4], U4[h4]; w4 = np.stack([1 - u4.sum(1), u4[:, 0], u4[:, 1]], 1)[..., None]; op = openness(P, F, solid, (P[F[t4]] * w4).sum(1), unit((N[F[t4]] * w4).sum(1))); k4 = kind[t4]; op = np.where(np.isin(k4, (CARD, LASH)), 1, np.where(k4 == EYE, np.maximum(op, 0.35), op))
+    P, N = q['P'], q['N']; flatF = np.arange(3 * len(F)).reshape(-1, 3); isc = np.flatnonzero((kind == CARD) | (kind == FUR)); solid = (kind != LASH) & (kind != EYE); solid[isc] = sample(alp, xy[isc].mean(1) / [W, H]) > 0.45 if len(isc) else False; sky = q['sky'] = Sky(P, F, solid)
+    u3 = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([[3], [6], [6], [6.0]]); q['air'] = sky.open(np.einsum('kj,tjc->tkc', u3, P[F]).reshape(-1, 3), np.repeat(unit(N[F].sum(1)), 4, 0)).reshape(-1, 4).max(1); lay = np.argsort(q['air'], kind='stable')
+    draw = lambda k, g: (lambda T, U: (np.where(T >= 0, lay[T], -1), U))(*raster(xy.reshape(-1, 2) / k, flatF[lay], W // k, H // k, g))  # where a lining or the back of a scarf uses the same place of the picture, the side one sees gives the shade
+    T2, U2 = draw(2, 0.08); hit = T2 >= 0; tt, uu = T2[hit], U2[hit]; w3 = np.stack([1 - uu.sum(1), uu[:, 0], uu[:, 1]], 1)[..., None]; Qp = (P[F[tt]] * w3).sum(1); Qn = unit((N[F[tt]] * w3).sum(1)); k2 = kind[tt]
+    T4, U4 = draw(4, 0.12); h4 = T4 >= 0; t4, u4 = T4[h4], U4[h4]; w4 = np.stack([1 - u4.sum(1), u4[:, 0], u4[:, 1]], 1)[..., None]; op = sky.open((P[F[t4]] * w4).sum(1), unit((N[F[t4]] * w4).sum(1))); k4 = kind[t4]; op = np.where(np.isin(k4, SEE), 1, np.where(k4 == EYE, np.maximum(op, 0.35), op))
     O4 = np.zeros((H // 4, W // 4), 'f4'); O4[h4] = op; O4 = np.where(h4, ndi.gaussian_filter(O4, 0.7) / np.maximum(ndi.gaussian_filter(h4.astype('f4'), 0.7), 0.05), 0); O4 = spread(O4, h4); O2 = np.asarray(Image.fromarray(O4.astype('f4')).resize((W // 2, H // 2), Image.BILINEAR))
     # ---- what is skin
     Hd = np.zeros((H, W), 'f4'); Hd[:1024, :1024] = hairy(col[:1024, :1024]); K2 = np.full((H // 2, W // 2), -1); K2[hit] = k2; K = np.repeat(np.repeat(K2, 2, 0), 2, 1); inhead = np.zeros((H, W), bool); mainhead = np.repeat(np.repeat(np.where(hit, q['M'][T2] == head, False), 2, 0), 2, 1); cover = np.where(mainhead & (K == SKIN), Hd, np.where(K == SKIN, 0, 1.0)).astype('f4')
@@ -265,8 +299,11 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     skin = np.median(c2[sk & hm & (hs < 0.1) & (ax < 0.12) & (yy > 0.30) & (yy < 0.40)], 0); want = complexion(skin); f = want / skin; L = luma(want); f *= np.clip(L, 0.040, 0.42) / L; skm = np.clip(1 - cover, 0, 1)[..., None] * np.isin(K, (SKIN,))[..., None]; hands = sk & ~hm; body = np.median(c2[hands], 0) if hands.sum() > 300 else skin
     near = np.exp(np.clip(np.log(skin / body), -0.45, 0.45) * 0.6); col = np.where(skm > 0, col * (1 + skm * (f * np.where(mainhead[..., None], 1, near) - 1)), col); tone['skin'] = skin * f
     cloth = K >= TOP; y = luma(col); y2 = 0.020 + 0.76 * y; col = np.where(cloth[..., None], col * (y2 / np.maximum(y, 1e-3))[..., None].clip(0, 12), col); mouth = K == MOUTH; col = np.where(mouth[..., None], col * [0.80, 0.80, 0.86], col)
+    hr = (mainhead & (K == SKIN) & (cover > 0.55)).astype('f4')
+    if hr.sum() > 4000: # painted shine and grey patches in the hair: the light on it is ours
+        lg0 = np.log(np.maximum(luma(col), 3e-3)); low = ndi.gaussian_filter(lg0 * hr, 14) / np.maximum(ndi.gaussian_filter(hr, 14), 1e-3); mid = np.median(low[hr > 0]); f = np.exp(np.clip((mid - low) * np.where(low > mid, 0.75, 0.4), -0.9, 0.5) * hr); col = col * f[..., None]
     if (cover[mainhead & (K == SKIN)] > 0.8).any(): tone['hair'] = np.median(col[mainhead & (K == SKIN) & (cover > 0.8)], 0)
-    for k in range(TOP, GLOVE + 1):                                            # the main colour of each part and which places have it: only those take another tint
+    for k in range(TOP, FUR + 1):                                              # the main colour of each part and which places have it: only those take another tint
         m = (K == k) & own
         if not m.any(): continue
         v = col[m]; L = lab(v); mid = np.median(L, 0)
@@ -276,10 +313,11 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     r = rough; lib = r >= 10; sp = np.where(lib, r - 10, 0); m = lib & mainhead & (K == SKIN) & (cover < 0.3); hi = np.percentile(sp[m], 96) if m.any() else 1; face = np.clip(sp / max(hi, 0.02), 0, 1.4); lo = lib & cloth; h2 = np.percentile(sp[lo], 99.5) if lo.any() else 1
     r = np.where(lib, np.where(K == SKIN, 0.60 - 0.22 * np.sqrt(face), np.where(cloth, 0.86 - 0.45 * smooth(0.35, 1.0, sp / max(h2, 0.12)), 0.5)), r); r = np.where(K == MOUTH, 0.28, r)
     # ---- strands
-    lg = np.log(np.maximum(luma(col), 2e-3)).astype('f4'); fx, fy = strands(lg, (((K == SKIN) | (K == SCALP) | (K == CARD)) & real & (np.where(K == CARD, alp, 1) > 0.4)).astype('f4'))
+    lg = np.log(np.maximum(luma(col), 2e-3)).astype('f4'); fx, fy = strands(lg, (((K == SKIN) | (K == SCALP) | (K == CARD) | (K == FUR)) & real & (np.where((K == CARD) | (K == FUR), alp, 1) > 0.4)).astype('f4'))
     q4 = lambda z: z.reshape(H // 4, 4, W // 4, 4).mean((1, 3)); ok4 = q4(real.astype('f4')) > 0.3; mask = np.stack([spread(q4(np.where(real, z, 0)) / np.maximum(q4(real.astype('f4')), 0.05), ok4) for z in (cover, fx.astype('f4') * 0.5 + 0.5, fy.astype('f4') * 0.5 + 0.5, r.astype('f4'))], 2)
     # ---- put together
-    O1 = np.asarray(Image.fromarray(O2).resize((W, H), Image.BICUBIC)); a = np.where((K == CARD) | (K == LASH) | ((K < 0) & (alp < 0.999) & own), alp, np.clip(O1, 0.02, 1) * shade0); col = spread(col, own); a = np.where(own, a, spread(a, own)); nor = np.where(own[..., None], nor, 0)
+    O1 = np.asarray(Image.fromarray(O2).resize((W, H), Image.BICUBIC)); O1 = np.sqrt(np.clip(O1, 0, 1) ** 2 + np.where(K >= TOP, 0.17, 0.09) ** 2) # never quite black: coats swing open and cloth hands light on
+    a = np.where(np.isin(K, SEE) | ((K < 0) & (alp < 0.999) & own), alp, np.clip(O1, 0, 1) * shade0); col = spread(col, own); a = np.where(own, a, spread(a, own)); nor = np.where(own[..., None], nor, 0)
     q['glance'] = glance(np.clip(col, 0, 1), np.clip(a, 0, 1), cover, K, own); return srgb(np.clip(col, 0, 1)), np.clip(a, 0, 1), nor, np.clip(mask, 0, 1), xy, {k: [round(float(x), 4) for x in v] for k, v in tone.items()}
 
 # ---------------------------------------------------------------- points, levels, files
@@ -292,19 +330,28 @@ def points(q, kind, xy, W, H):
     for i in (a, b, c): np.add.at(T, i, t); np.add.at(V, i, v)
     N = p['normal']; T = unit(T - N * (T * N).sum(1, keepdims=True)); side = np.where((np.cross(N, T) * V).sum(1) < 0, -1, 1); p['tan'] = np.concatenate([T, side[:, None]], 1); return p, F2
 
+def lining(q, p, a, W, H):
+    """0 .. 1: the inside of a coat shares its picture with the outside but lies in the dark. For the parts of the clothing; everywhere else 1"""
+    c = (p['part'] >= TOP) & (p['part'] != FUR); r = np.ones(len(c))
+    if c.any():
+        o = q['sky'].open(p['position'][c] + p['normal'][c] * 0.004, p['normal'][c]); t = sample(a, p['uv'][c]); r[c] = np.where(t - o > 0.15, np.clip(1.3 * (o + 0.05) / (t + 0.05), 0.24, 1), 1)
+    return r
+
 def thin(q, p, W, H):
     """Where light comes through: ears, wings of the nose, fingers. The places on the head are the same in every picture of the library."""
     x, y = p['uv'][:, 0] * W / 1024, p['uv'][:, 1] * H / 1024; ax = abs(x - 0.5); head = (x < 1) & (y < 1) & (p['bone'][:, 0] == 4) & (p['part'] == SKIN); ear = np.exp(-((ax - 0.262) / 0.052) ** 4 - ((y - 0.37) / 0.08) ** 4); nose = 0.55 * np.exp(-((ax - 0.036) / 0.026) ** 2 - ((y - 0.345) / 0.025) ** 2)
     return np.where(head, np.maximum(ear, nose), np.where((p['bone'][:, 0] >= 22) & (p['part'] == SKIN), 0.45, 0))
 
-def levels(p, F, goals, tmp):
+def levels(p, F, goals, tmp, deep, most=9600):
     """Triangle lists of all levels. The finest keeps everything but is put in a good order: head first, then the body, then what one can see through."""
-    k = p['part'][F[:, 0]]; see = np.isin(k, (CARD, LASH)); size = 0.35; hot = np.eye(16)[p['part']] * 1.0; att = np.concatenate([p['normal'], p['uv'] * [2, 1], hot], 1).astype('f4'); w = [0.4] * 3 + [0.25] * 2 + [1.0] * 16
-    p['position'].astype('f4').tofile(f'{tmp}/pos.f32'); att.tofile(f'{tmp}/att.f32'); runs = []; sets = {'head': np.isin(k, (SKIN, SCALP, EYE, MOUTH)) & (p['bone'][F[:, 0], 0] == 4), 'card': k == CARD, 'lash': k == LASH}; sets['body'] = ~(sets['head'] | see); put = lambda n, f: f.astype('u4').tofile(f'{tmp}/{n}.u32')
+    k = p['part'][F[:, 0]]; see = np.isin(k, SEE); hot = np.eye(16)[p['part']] * 1.0; att = np.concatenate([p['normal'], p['uv'] * [2, 1], hot], 1).astype('f4'); w = [0.4] * 3 + [0.25] * 2 + [1.0] * 16
+    p['position'].astype('f4').tofile(f'{tmp}/pos.f32'); att.tofile(f'{tmp}/att.f32'); runs = []; sets = {'head': np.isin(k, (SKIN, SCALP, EYE, MOUTH)) & (p['bone'][F[:, 0], 0] == 4), 'card': (k == CARD) | (k == FUR), 'lash': k == LASH}; sets['body'] = ~(sets['head'] | see); put = lambda n, f: f.astype('u4').tofile(f'{tmp}/{n}.u32')
     for n, m in sets.items(): put(n, F[m]); runs.append({'in': n, 'out': n + '0', 'target': 0}) if m.any() else None
+    if sets['body'].sum() > most: runs[-1].update(target=most, error=0.004, lock=1)
+    deep = deep & (p['position'][F][..., 2].mean(1) < 1.36); dark = np.zeros(len(p['position']), 'u1'); dark[F[deep]] = 1; dark[F[~deep]] = 0; dark.tofile(f'{tmp}/deep.u8')               # what lies in deep shade under something else comes through it when the triangles get few; one looks into a hood, though
     at = np.unique(np.rint(p['position'] * 2e4).astype(int), axis=0, return_inverse=True)[1].ravel(); on = [np.isin(at, at[np.unique(F[sets[n]])]) for n in ('head', 'body')]; (on[0] & on[1]).astype('u1').tofile(f'{tmp}/lock.u8')  # the ring where head and body meet stays
-    cards = int((k == CARD).sum())                                           # head and body thin out apart from each other: a face needs its triangles
-    for i, (gh, gb, gc, e) in enumerate(goals): runs += [{'in': 'head', 'out': f'head{i + 1}', 'target': gh, 'error': e, 'flags': [], 'lock': 1}, {'in': 'body', 'out': f'body{i + 1}', 'target': gb, 'error': e, 'flags': [], 'lock': 1}] + ([{'in': 'card', 'out': f'card{i + 1}', 'target': int(min(cards, gc)), 'error': 0.2}] if cards else [])
+    cards = int(((k == CARD) | (k == FUR)).sum())                                           # head and body thin out apart from each other: a face needs its triangles
+    for i, (gh, gb, gc, e) in enumerate(goals): runs += [{'in': 'head', 'out': f'head{i + 1}', 'target': gh, 'error': e, 'flags': [], 'lock': 1}, {'in': 'body0', 'out': f'body{i + 1}', 'target': gb, 'error': e * 1.5, 'flags': ['Prune'], 'lock': 1, 'drop': 1}] + ([{'in': 'card', 'out': f'card{i + 1}', 'target': int(min(cards, gc)), 'error': 0.2}] if cards else [])
     json.dump({'stride': att.shape[1], 'weights': w, 'runs': [r for r in runs if r]}, open(f'{tmp}/job.json', 'w')); r = subprocess.run(['node', os.path.join(HERE, 'levels.mjs'), tmp], capture_output=True, text=True); print(r.stdout.strip().replace('\n', '; '), r.stderr[-800:]); get = lambda n: np.fromfile(f'{tmp}/{n}.u32', 'u4').reshape(-1, 3).astype(int) if os.path.exists(f'{tmp}/{n}.u32') else np.zeros((0, 3), int); both = lambda f: np.concatenate([f, f[:, ::-1]])
     full = [('head', get('head0')), ('body', get('body0')), ('card', both(get('card0'))), ('lash', both(get('lash0')))]; return [full] + [[('head', get(f'head{i + 1}')), ('body', get(f'body{i + 1}')), ('card', both(get(f'card{i + 1}')))] for i in range(len(goals))]
 
@@ -328,7 +375,7 @@ FOLD = np.array([2 if b in (19,) else 5 if b == 20 else 8 if b == 21 else 7 if 2
 def far(q, c, kind, xy, W, H, alp, tmp, goal=330, cell=0.009):
     """The body for a distance: one closed skin of a few hundred triangles around everything one sees, cards of hair and layers of cloth included. Every triangle takes its colours from one piece of the picture."""
     P, F, N = q['P'], q['F'], q['N']; see = ~np.isin(kind, (LASH, MOUTH, EYE)); A = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1) / 2; rng = np.random.default_rng(3); m = np.where(see, np.maximum(1, np.ceil(A / 0.0045 ** 2)), 0).astype(int); t = np.repeat(np.arange(len(F)), m); u = rng.random((len(t), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]; w = np.stack([1 - u.sum(1), u[:, 0], u[:, 1]], 1)[..., None]
-    place = (xy[t] * w).sum(1); thick = np.where(np.isin(kind[t], (CARD,)), sample(alp, place / [W, H]) > 0.45, True); t, w, place = t[thick], w[thick], place[thick]; X = (P[F[t]] * w).sum(1); Xn = unit((N[F[t]] * w).sum(1))
+    place = (xy[t] * w).sum(1); thick = np.where(np.isin(kind[t], (CARD, FUR)), sample(alp, place / [W, H]) > 0.45, True); t, w, place = t[thick], w[thick], place[thick]; X = (P[F[t]] * w).sum(1); Xn = unit((N[F[t]] * w).sum(1))
     lo = X.min(0) - 6 * cell; n = np.ceil((X.max(0) - lo) / cell).astype(int) + 6; G = np.zeros(n, bool); G[tuple(np.floor((X - lo) / cell).astype(int).T)] = True; G = ndi.binary_closing(G, ndi.generate_binary_structure(3, 1), 2)
     for ax in (2, 0, 1): # legs, sleeves and coats are open pipes: filled slice by slice
         for i in range(n[ax]): sl = [slice(None)] * 3; sl[ax] = i; G[tuple(sl)] = ndi.binary_fill_holes(G[tuple(sl)])
@@ -346,7 +393,7 @@ def far(q, c, kind, xy, W, H, alp, tmp, goal=330, cell=0.009):
 
 def glance(col, a, cover, K, own):
     """The picture for a distance, an eighth of the size: colours with the shade in them, alpha = how much of a tint a place takes"""
-    see = own & ~np.isin(K, (LASH,)); w = see * np.where(K == CARD, np.maximum(a, 0.03), 1.0); shade = np.where(np.isin(K, (CARD, LASH)), 0.8, 0.30 + 0.70 * a); k = np.where(K >= TOP, cover, 0); h, v = col.shape[0] // 8, col.shape[1] // 8; f = lambda z: z.reshape(h, 8, v, 8, -1).mean((1, 3)); s = f(w[..., None]); X = np.concatenate([col * shade[..., None], k[..., None]], 2); X = f(X * w[..., None]) / np.maximum(s, 1e-4); return spread(X, s[..., 0] > 0.05)
+    see = own & ~np.isin(K, (LASH,)); w = see * np.where((K == CARD) | (K == FUR), np.maximum(a, 0.03), 1.0); shade = np.where(np.isin(K, SEE), 0.8, 0.30 + 0.70 * a); k = np.where(K >= TOP, cover, 0); h, v = col.shape[0] // 8, col.shape[1] // 8; f = lambda z: z.reshape(h, 8, v, 8, -1).mean((1, 3)); s = f(w[..., None]); X = np.concatenate([col * shade[..., None], k[..., None]], 2); X = f(X * w[..., None]) / np.maximum(s, 1e-4); return spread(X, s[..., 0] > 0.05)
 
 def ktx(path, img, srgb_=True, q=200):
     """One picture as .ktx2, ETC1S with all its smaller sizes. img: (h, w, 4) 0..1"""
@@ -357,16 +404,20 @@ def ktx(path, img, srgb_=True, q=200):
     return os.path.getsize(path)
 
 def bake(raw, lib, look, out, hero=False, keep=None, over=()):
-    q, T, info, base = load(raw, lib, look); q = shape_up(q); c = charts(q); kind = kinds(q, T, c, over); soft_hair(q, kind); q['size'] = [Image.open(T[m]['color']).size[0] if m in T else 2048 for m in q['mats']]; W, H = (2048, 2048) if hero else (2048, 1024); g = groups(q, c); place, dens, head = pack(q, c, g, kind, W, H, {SKIN: 1.7, SHOE: 1.2, CARD: 1.2, LASH: 3.0, HAT: 1.4, SCARF: 1.3})
-    col, a, nor, mask, xy, tone = pictures(q, T, c, g, kind, W, H, place, head, info); p, F = points(q, kind, xy, W, H); tmp = tempfile.mkdtemp(); L = levels(p, F, [(1700, 2400, 400, 0.02), (560, 900, 130, 0.06)], tmp); dist = far(q, c, kind, xy, W, H, a, tmp)
+    """One person, all files. → what stands in the head of the .mdl"""
+    q, T, info, base = load(raw, lib, look); q = shape_up(q); c = charts(q); kind = kinds(q, T, c, over); q['kind'] = kind; tuck(q, kind); soft_hair(q, kind); q['size'] = [Image.open(T[m]['color']).size[0] if m in T else 2048 for m in q['mats']]; W, H = (2048, 2048) if hero else (2048, 1024); g = groups(q, c); place, dens, head = pack(q, c, g, kind, W, H, {SKIN: 1.7, SHOE: 1.2, CARD: 1.2, LASH: 3.0, HAT: 1.4, SCARF: 1.3})
+    col, a, nor, mask, xy, tone = pictures(q, T, c, g, kind, W, H, place, head, info); p, F = points(q, kind, xy, W, H); tmp = tempfile.mkdtemp(); L = levels(p, F, [(1700, 2800, 400, 0.02), (560, 1100, 130, 0.06)], tmp, (q['air'] < 0.13) & np.isin(kind, (TOP, BOTTOM, COAT, SKIN, SCARF, BAG))); dist = far(q, c, kind, xy, W, H, a, tmp)
     allF = np.concatenate([f for _, f in L[0]]); u, first = np.unique(allF.ravel(), return_index=True); order = u[np.argsort(first)]; new = np.full(len(p['position']), -1); new[order] = np.arange(len(order)); heads = len(np.unique(L[0][0][1])); parts = lambda l: [(n, sum(len(f) for _, f in l[:i]), len(f)) for i, (n, f) in enumerate(l)]; pick = lambda k: np.asarray(p[k])[order]
-    th = thin(q, p, W, H)[order]; near_eye = np.zeros(len(q['P']), bool); near_eye[np.unique(q['F'][kind == EYE])] = True; lids, _, iris = opening(q, kind); D = q['D'][:, p['old'][order[:heads]]]; D[:, near_eye[p['old'][order[:heads]]]] = 0; big = float(np.abs(D).max()); near = np.stack([pick('part'), np.rint(th * 255)], 1); lods = [{'index': new[allF], 'parts': parts(L[0]), 'at': {'position': (pick('position'), 'q16'), 'normal': (pick('normal'), 'i8n'), 'uv': (pick('uv'), 'q16'), 'aTan': (pick('tan'), 'i8n'), 'aBone': (pick('bone'), 'u8'), 'aWeight': (weigh(pick('weight')), 'u8'), 'aPart': (near, 'u8')}}]
+    th = np.where(p['part'] >= TOP, lining(q, p, a, W, H), thin(q, p, W, H))[order]; near_eye = np.zeros(len(q['P']), bool); near_eye[np.unique(q['F'][kind == EYE])] = True; lids, _, iris = opening(q, kind); D = q['D'][:, p['old'][order[:heads]]]; D[:, near_eye[p['old'][order[:heads]]]] = 0; big = float(np.abs(D).max()); near = np.stack([pick('part'), np.rint(th * 255)], 1); lods = [{'index': new[allF], 'parts': parts(L[0]), 'at': {'position': (pick('position'), 'q16'), 'normal': (pick('normal'), 'i8n'), 'uv': (pick('uv'), 'q16'), 'aTan': (pick('tan'), 'i8n'), 'aBone': (pick('bone'), 'u8'), 'aWeight': (weigh(pick('weight')), 'u8'), 'aPart': (near, 'u8')}}]
     for l in L[1:]: lods.append({'index': new[np.concatenate([f for _, f in l])], 'parts': parts(l), 'at': {'position': (np.zeros((1, 1)), 'u8')}})
     lods.append({'index': np.zeros((1, 3), int), 'parts': [('shapes', 0, 1)], 'at': {'position': (np.zeros((heads, 1)), 'u8'), 'D': ((D / big).transpose(1, 0, 2).reshape(heads, -1), 'i8n')}})
     lods.append({'index': np.zeros((1, 3), int), 'parts': [('mask', 0, 1)], 'at': {'position': (np.zeros((mask.shape[0] * mask.shape[1], 1)), 'u8'), 'mask': (np.rint(mask.reshape(-1, 4) * [255, 63, 63, 63]), 'u8')}})
-    eyes = [[round(float(v), 5) for v in e] for e in q['eyes']]; P = q['P']; ball = np.linalg.norm(P[F_eye(q, kind)] - q['eyes'][0], axis=1); meta = {'build': q['build'], 'eyes': eyes, 'ball': round(float(np.median(ball)), 5), 'lids': lids, 'iris': iris, 'move': round(big, 6), 'heads': heads, 'mask': [mask.shape[1], mask.shape[0]], 'size': [W, H], 'ppm': round(float(dens), 1), 'tone': tone, 'plain': q.get('plain', {}), 'base': base, 'top': round(float(P[:, 2].max()), 4), **{k: info[k] for k in ('tags', 'tint', 'season', 'cloth') if k in info}}
+    cloth = {}  # what each part is made of, as the wardrobe says it for its materials
+    for m, k in sorted(info.get('cloth', {}).items(), key=lambda e: -int((q['M'] == q['mats'].index(e[0])).sum()) if e[0] in q['mats'] else 0):
+        if m in q['mats']: cloth.setdefault(PARTS[int(np.bincount(kind[q['M'] == q['mats'].index(m)], minlength=16).argmax())], k)
+    eyes = [[round(float(v), 5) for v in e] for e in q['eyes']]; P = q['P']; ball = np.linalg.norm(P[F_eye(q, kind)] - q['eyes'][0], axis=1); meta = {'build': q['build'], 'eyes': eyes, 'ball': round(float(np.median(ball)), 5), 'lids': lids, 'iris': iris, 'move': round(big, 6), 'heads': heads, 'mask': [mask.shape[1], mask.shape[0]], 'size': [W, H], 'ppm': round(float(dens), 1), 'tone': tone, 'plain': q.get('plain', {}), 'cloth': cloth, 'base': base, 'top': round(float(P[:, 2].max()), 4), **{k: info[k] for k in ('tags', 'tint', 'season') if k in info}}
     os.makedirs(out, exist_ok=True); s = [model.write(f'{out}/{look}.mdl', lods, meta)]; C = np.concatenate([col, a[..., None]], 2); Nn = np.concatenate([np.repeat(nor[..., :1], 3, 2), nor[..., 1:]], 2) * 0.5 + 0.5; half = lambda z: z.reshape(z.shape[0] // 2, 2, z.shape[1] // 2, 2, 4).mean((1, 3)); Nh = half(Nn)
-    small = half(np.concatenate([lin(col), a[..., None]], 2)); small[..., :3] = srgb(small[..., :3]); s += [ktx(f'{out}/{look}_c.ktx2', C, True, 175), ktx(f'{out}/{look}_n.ktx2', Nh, False, 170), ktx(f'{out}/{look}_c.s.ktx2', small, True, 150), ktx(f'{out}/{look}_n.s.ktx2', half(Nh), False, 130)]
+    small = half(np.concatenate([lin(col), a[..., None]], 2)); small[..., :3] = srgb(small[..., :3]); s += [ktx(f'{out}/{look}_c.ktx2', C, True, 158), ktx(f'{out}/{look}_n.ktx2', Nh, False, 160), ktx(f'{out}/{look}_c.s.ktx2', small, True, 140), ktx(f'{out}/{look}_n.s.ktx2', half(Nh), False, 130)]
     os.makedirs(f'{out}/far', exist_ok=True); np.savez_compressed(f'{out}/far/{look}.npz', pic=q['glance'].astype('f4'), **dist)
     if keep: np.savez(keep, col=(C * 255).astype('u1'), nor=nor.astype('f2'), mask=mask)
     print(look, f'{dens:.0f} pixels a metre;', f"{len(order)} points, triangles {[len(l['index']) for l in lods[:3]]}; bytes model {s[0]}, pictures {s[1:]}, together {sum(s) / 1e6:.2f} MB"); subprocess.run(['rm', '-rf', tmp]); return meta
