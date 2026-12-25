@@ -8,6 +8,8 @@ import { createBlocks } from './blocks.js';
 
 const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both sides; how far ahead of the eye the middle of each map lies
 const noop = () => {};
+/** Everything that throws a shadow in this frame: object, in which maps. */
+export const CASTS = [];
 export function createAtlas({ low, scene, city }) {
   const N = low ? 1024 : 2048, R = low ? [11, 60, 300] : [9, 32, 120, 460], BITS = low ? [1, 6, 8] : [1, 2, 4, 8], C = R.length, LAMPS = low ? 1 : 4, LT = low ? 0.5 : 0.25;
   const target = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat, type: THREE.UnsignedByteType }), dt = (target.depthTexture = new THREE.DepthTexture(N * 2, N * 2, THREE.UnsignedIntType)); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; const blocks = createBlocks(dt, N, low);
@@ -15,7 +17,7 @@ export function createAtlas({ low, scene, city }) {
   const casts = new THREE.Scene(); casts.matrixWorldAutoUpdate = false; casts.matrixAutoUpdate = false; const cam = new THREE.Camera(), RM = new THREE.Matrix4(), PM = new THREE.Matrix4(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(), c3 = new THREE.Vector3(), IM = new THREE.Matrix4(), fw = new THREE.Vector3();
   // Only the depth is wanted. three.js always adds a colour picture of the same size (16 MB on high): it is taken off again, unless the driver minds.
   const noColour = (r) => { const gl = r.getContext(), t = r.properties.get(target.texture).__webglTexture; if (!t || !gl.framebufferTexture2D) return; const put = (q) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q, 0); put(null); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) gl.deleteTexture(t); else put(t); };
-  const maps = R.map((r) => ({ r, x: 1e9, y: 0, frame: -1e9, city: -1, tris: 0, calls: 0, finer: null, drift: 0, mid: new THREE.Vector3(), dir: new THREE.Vector3() })), twins = new WeakMap(); const spots = Array.from({ length: LAMPS }, (_, i) => ({ i, r: 1, x: 0, y: 0, z: 0, frame: -1e9, tris: 0, calls: 0 })); let night = false, turn = 0, started = false, list = [], frameNo = 0; const top = { r: low ? 30 : 40, x: 1e9, y: 0, frame: -1e9 };
+  const maps = R.map((r) => ({ r, x: 1e9, y: 0, frame: -1e9, city: -1, tris: 0, calls: 0, finer: null, drift: 0, mid: new THREE.Vector3(), dir: new THREE.Vector3() })), twins = new WeakMap(); const spots = Array.from({ length: LAMPS }, (_, i) => ({ i, r: 1, x: 0, y: 0, z: 0, frame: -1e9, tris: 0, calls: 0 })); const list = CASTS; let night = false, turn = 0, started = false, frameNo = 0; const top = { r: low ? 30 : 40, x: 1e9, y: 0, frame: -1e9 };
   maps.forEach((m, i) => { m.finer = maps[i - 1] || null; m.drift = i === C - 1 ? 0.07 : i ? 0.055 : 0; }); // drift: how far (share of its size) this map may lag behind
   const depthOf = (o) => { if (o.customDepthMaterial) return o.customDepthMaterial; const m = o.material; if (!m.isMeshStandardMaterial || !(m.alphaTest > 0) || !m.map) return plain; let d = holes.get(m.map); if (!d) holes.set(m.map, (d = own(new THREE.MeshDepthMaterial({ map: m.map, alphaTest: m.alphaTest })))); return d; };
   // a stand-in that is the same object with another material: matrices and geometry stay the original's own

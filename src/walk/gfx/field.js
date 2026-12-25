@@ -32,6 +32,8 @@ export function* slabs(g, most = 3) {
 }
 /** The same at one go. */
 export function slabsOf(g, most) { const it = slabs(g, most); for (;;) { const q = it.next(); if (q.done) return q.value; } }
+/** What has been found so far: geometry -> boxes. gfx/cube.js draws the cars from them. */
+export const BOXES = new WeakMap();
 /** Somebody 1.78 m tall: legs a step apart, body with the arms, head. */
 export const BODY = [[0, 0, 0.15, 0.16, 0, 0.84, 0.62], [0, 0, 0.13, 0.235, 0.84, 1.66, 0.9]];
 
@@ -50,7 +52,7 @@ export const FIELD_MAX = 420; const now = () => performance.now();
 export function createField({ low }) {
   const R = low ? [10, 40] : [13, 48], sets = R.map((half, i) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const max = i ? FIELD_MAX : FIELD_MAX >> 1, B = ['aA', 'aB', 'aC'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0; const mesh = new THREE.Mesh(g, null); mesh.frustumCulled = false; return { half, g, B, A: B.map((a) => a.array), max, n: 0, x: 0, y: 0, mesh, thin: 0 }; });
   const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: { uAt: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, toneMapped: false }); for (const s of sets) s.mesh.material = mat;
-  const kinds = new WeakMap(), none = []; let work = null, left = 0;
+  const kinds = BOXES, none = []; let work = null, left = 0;
   /** The boxes of a model. They are worked out once, for at most `ms` in a frame; until then it hides nothing. */
   function boxesOf(o) {
     const g = o.geometry; let b = kinds.get(g); if (b) return b; if (g.attributes.aBone) b = BODY; else { const q = o.userData.shadowGeometry || g; if (!q.attributes.position || left <= 0) return none; if (!work) work = { g, it: slabs(q), old: 0 }; if (work.g !== g) return none; const t = now(); let r; do r = work.it.next(); while (!r.done && now() - t < left); left -= now() - t; if (!r.done) return none; work = null; b = r.value; } kinds.set(g, b); return b;
