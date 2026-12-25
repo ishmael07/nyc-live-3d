@@ -37,7 +37,7 @@ export function createGame(bus) {
   function hit(name, o = {}) {
     const H = HITS[name], C = !H && CALLS.has(name); if (!H && !C) return null; const n = H ? H.n : 3, k = (turn.get(name) || 0) % n; turn.set(name, k + 1 + (n > 2 && Math.random() < 0.4 ? 1 : 0)); const base = H ? { gain: H.gain, far: H.far, prio: H.prio, group: H.group } : { gain: 0.42, far: name === 'whistle' ? 26 : /scream|hey|ow|whoa/.test(name) ? 13 : 5, prio: 2, group: 'voice' }, who = o.who || { female: Math.random() < 0.5, r: Math.random() }, w = Math.round((who.r || 0) * 5) / 5;
     const q = { ...base, rate: 0.96 + Math.random() * 0.08, name, ...o, gain: base.gain * (o.gain ?? 1) }; if (o.x != null && q.gain * fade(place(o).d, q.far) < 0.006) return null; const key = C ? `${name}/${who.female ? 'f' : 'm'}${w}/${k % 2}` : `${name}/${k}`, b = get(key, C ? { kind: 'call', name, who: { female: !!who.female, r: w }, seed: (k % 2) + 1 } : { kind: 'hit', name, seed: k, ...(H.rate ? { rate: Math.round(SR * H.rate) } : null) }); if (!(b instanceof Promise)) return start(b, q);
-    const t = ctx.currentTime; b.then((x) => { const late = ctx.currentTime - t; if (x && late < 0.6) start(x, { ...q, at: Math.max(0, (o.at || 0) - late) }); }); return null; // the first time it comes a moment late
+    const t = ctx.currentTime; b.then((x) => { const late = ctx.currentTime - t; if (x && late < 0.6 + (o.at || 0)) start(x, { ...q, at: Math.max(0, (o.at || 0) - late) }); }); return null; // the first time it comes a moment late
   }
   /** Works some of them out beforehand, a few at a time. */
   async function ready(names) { for (const n of names) { if (dead) return; if (HITS[n]) for (let k = 0; k < Math.min(2, HITS[n].n); k++) await get(`${n}/${k}`, { kind: 'hit', name: n, seed: k }); } }
