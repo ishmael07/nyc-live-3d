@@ -33,7 +33,7 @@ export function createGoods(play) {
       delete parts[id]; store.take(id); energy.ate(q); play.emit('use', { id }); stat('eaten'); (D.tasted ||= {})[id] = 1; D.stats.tasted = Object.keys(D.tasted).length; if (q.caf >= 0.8) { stat('coffees'); if (energy.jitter > 0.3 && told < 3) { told = 3; note('Your hands are doing something on their own. That was a lot of coffee.'); } else if (told < 1) { told = 1; note('Awake. For a while you can run twice as far.', '', id); } }
       if (energy.heavy > 3 && told < 2) { told = 2; note('That sits. A nap would be nice. Or a coffee.'); } const w = q.waste && WASTE[q.waste]; if (w) { store.give(w); hand.hold(w); if (!D.flags.litter) { D.flags.litter = 1; setTimeout(() => note('Litter baskets stand at most corners. E throws it in, G drops it. Everybody will know.', '', w, 7500), 900); } } else hand.hold(null);
     },
-    bones: (d, at) => wear?.bones(d, at),
+    bones: (d, at) => wear?.bones(d, at), riding: () => toys?.riding,
   };
   hand = createHand(play, onHand); wear = createWear(play, skin, hand.group); toys = createToys(play, hand);
   hunt = createHunt(play, { found(t, n, P) { bag.news(); show(`<div class="gd-coin">${picture(['token'])}</div><div><b>${esc(t.name)}</b><p>${esc(t.fact)}</p><em>${n} of ${hunt.total}</em></div>`, 14); if (P) setTimeout(() => { store.earn(P[1], `Prize for ${n} tokens`); for (const id of P[2]) { store.give(id); wear.put(id); } ui.card(P[3], P[4], 'won', 6500); play.sound('won'); }, 3200); } });

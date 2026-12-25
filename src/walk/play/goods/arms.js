@@ -54,7 +54,9 @@ function left(P, t, gait, ph) {
 }
 /** The style itself, called by the motion engine with the pose it is about to use. */
 export function goods(P, t = 0, gait = 0, ph = 0) { if (H.kind) right(P, t, gait, ph); if (H.left) left(P, t, gait, ph); return P; }
-OVER.goods = goods; ARMS.goods = 'goods'; OVER.goodsphone = (P, t, gait, ph) => { OVER.phone(P, t, gait, ph, 1); if (H.left === 'umbrella') left(P, t, gait, ph); return P; }; ARMS.goodsphone = 'goodsphone'; // the phone in one hand, the umbrella in the other
+OVER.goods = goods; ARMS.goods = 'goods'; OVER.goodsphone = (P, t, gait, ph) => { OVER.phone(P, t, gait, ph, 1); if (H.left === 'umbrella') left(P, t, gait, ph); return P; }; ARMS.goodsphone = 'goodsphone';
+OVER.board = (P, t) => { const b = 0.5 + 0.5 * sin(t * 1.9), set = (n, x, y, z) => { P[n * 3] = x * D; P[n * 3 + 1] = y * D; P[n * 3 + 2] = z * D; }; P[N * 3 + 2] -= 0.12 + 0.012 * b; P[B.spine * 3 + 1] += 14 * D; P[B.chest * 3 + 1] += 8 * D; set(B.armL, 34 + 4 * b, -16, 0); set(B.armR, -30 - 5 * b, 10, 0); set(B.foreL, 0, -34, 0); set(B.foreR, 0, -40, 0); return P; }; ARMS.board = 'board'; // on the skateboard: low, the arms out for balance
+// the phone in one hand, the umbrella in the other
 const pt = (d, at, b, p, o) => { const k = at + b * 12; for (let i = 0; i < 3; i++) o[i] = d[k + i * 4] * p[0] + d[k + i * 4 + 1] * p[1] + d[k + i * 4 + 2] * p[2] + d[k + i * 4 + 3]; return o; }, a3 = [0, 0, 0], b3 = [0, 0, 0], c3 = [0, 0, 0];
 /** After the bones are done: where the things are, and what the next step has to know. d: bone rows, at: first number. */
 export function read(d, at = 0) {
