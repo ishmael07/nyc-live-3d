@@ -43,6 +43,12 @@ test('the print: never darker for more light, black stays black, grey stays grey
     const road = g(0.045, 0.05, 0.067); assert.ok((road[2] / 1) - road[1] < 0.085 && road[2] > road[1], `asphalt in the shade is grey with a breath of blue: ${road.map((v) => (v * 255).toFixed(0))}`); const brick = g(0.16, 0.085, 0.065), was = (0.16 - 0.065) / 0.16; assert.ok((brick[0] - brick[2]) / brick[0] > was * 0.62, `brick is alive ${brick.map((v) => (v * 255).toFixed(0))}`);
   }
 });
+test('the blue of a clear sky has the hue it has on photos, not a violet one; asphalt, brick, skin and blue paint keep theirs', () => {
+  const o = [0, 0, 0], hue = ([r, g, b]) => { const hi = Math.max(r, g, b), d = hi - Math.min(r, g, b); return hi === b ? 240 + (60 * (r - g)) / d : hi === g ? 120 + (60 * (b - r)) / d : (60 * (g - b)) / d; }, sat = (c) => 1 - Math.min(...c) / Math.max(...c);
+  for (const s of [{}, { cloud: 0.4 }, { golden: 0.8 }]) { const p = printOf(s), f = curve(p.a, p.d, p.mid, p.top), g = (...c) => develop(...c, p, f, o).slice();
+    for (const [r, b] of [[0.87, 1.12], [0.84, 1.25], [0.78, 1.4], [0.7, 1.7]]) for (const k of [0.3, 0.6, 1]) { const q = g(r * k, k, b * k), h = hue(q); assert.ok(h > 199 && h < 217, `sky ${r} ${b} at ${k}: hue ${h.toFixed(0)}, ${q.map((v) => (v * 255).toFixed(0))}`); if (b === 1.4 && k < 0.5) assert.ok(sat(q) > 0.27 && sat(q) < 0.6, `sky as blue as on photos: ${sat(q).toFixed(2)}`); }
+    const paint = hue(g(0.02, 0.05, 0.4)); assert.ok(paint > 214 && paint < 236, `a blue car stays blue: ${paint.toFixed(0)}`); const skin = hue(g(0.3, 0.17, 0.11)); assert.ok(skin > 8 && skin < 32, `skin ${skin.toFixed(0)}`); }
+});
 test('the table and the plain numbers agree, and a new hour is worked out bit by bit', () => {
   const p = printOf(), f = curve(p.a, p.d, p.mid, p.top), T = fill(new Uint8Array(LUT ** 3 * 4), p), o = [0, 0, 0]; let worst = 0; assert.ok(Math.abs(light(shaped(0.18)) - 0.18) < 1e-9 && shaped(REACH) === 1 && shaped(0) === 0); assert.ok(LAST.includes(`${SHAPE}.*min(x,vec3(${REACH}.))`), 'the shader reads the table with the same scale');
   const read = (c) => { const u = c.map((v) => shaped(v) * (LUT - 1)), i = u.map((v) => Math.min(LUT - 2, v | 0)), t = u.map((v, k) => v - i[k]), r = [0, 0, 0]; for (let q = 0; q < 8; q++) { const a = q & 1, b = (q >> 1) & 1, d = q >> 2, w = (a ? t[0] : 1 - t[0]) * (b ? t[1] : 1 - t[1]) * (d ? t[2] : 1 - t[2]), n = (((i[2] + d) * LUT + i[1] + b) * LUT + i[0] + a) * 4; for (let k = 0; k < 3; k++) r[k] += (w * T[n + k]) / 255; } return r; };
