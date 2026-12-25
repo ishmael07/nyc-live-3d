@@ -38,11 +38,11 @@ float poolAt(vec2 d, vec4 s, vec4 a){ if(a.z<.5){ float x=length(d)/s.w, b=x*2.5
 float wallAt(vec2 d, vec4 s, vec4 a){ float f=dot(d,a.xy), e=max(0.,abs(d.y*a.x-d.x*a.y)-a.w), D=length(vec2(f,e)); if(f<-1.5||D>=s.w) return 0.; float w=1.-D*D/(s.w*s.w); return w*w/(1.+D*D/200.)*(.62+.38*min(1.,D/9.))*(.25+.75*max(0.,f+1.5)/(D+1.5)); }
 // a shop window f metres behind one, s metres to the side: x to level ground, y to somebody who faces it
 vec2 frontAt(float f, float s, float W, vec2 z){ if(f<=0.||f>12.) return vec2(0.); float q=f*f, k=.8*(q+1.), u=W+s, v=W-s, h=max(0.,.7854*(u*inversesqrt(u*u+k)+v*inversesqrt(v*v+k))*min(1.,2.5-q/57.6)); return h*vec2(f*(inversesqrt(q+z.x*z.x)-inversesqrt(q+z.y*z.y)),1.6*inversesqrt(q+2.56)+.8*inversesqrt(q+.64)); }
-// is something between the point and light i? Its map looks straight down from the lamp. The farther up the thing that hides it, the wider the taps lie: sharp at the feet, soft at the head; a wall of screens has hardly any core shadow
+// is something between the point and light i? Its map looks straight down from the lamp. A great screen hangs higher than its map is deep: what lies below that is free (cards that keep depth as a floating number, those of Apple, do not cut the number off at 1 by themselves and would leave the whole square dark). The farther up the thing that hides it, the wider the taps lie: sharp at the feet, soft at the head; a wall of screens has hardly any core shadow
 float lampVis(int i, vec3 w, vec3 n, float size){ vec3 p=w+n*.03-uLs[i].xyz; float dz=-p.z-.02; if(dz<.8||uLt<=0.) return 1.; vec2 q=p.xy/(dz*LSP); float e=max(abs(q.x),abs(q.y)); if(e>.97) return 1.;
   vec2 o=vec2(float(i&1),float(i>>1)); float D=length(p), a=ignW(gl_FragCoord.xy+float(i)*7.)*6.2831, j=ignW(gl_FragCoord.yx+11.), hard=0., soft=0., tx=uLt*.5, r0=1.2*uLt/1024.; bool wide=size>1.;
   for(int k=0;k<6;k++){ a+=2.39996; bool h=k<2&&!wide; float t=h?0.:(wide?.12:.45)+(wide?1.9:1.3)*(float(k)+j)/6., f=t/max(D,2.), u=sqrt((float(k)+.5)/6.); vec2 c=(o+q*.5+.5)*uLt+vec2(cos(a),sin(a))*(r0+f*size*u/((1.-f)*dz*LSP)*tx); c=clamp(c,o*uLt+r0,(o+1.)*uLt-r0);
-    float z=dz*(1.-f), s=texture(uCsm,vec3(c,.5+.5*(LFN.x-LFN.y/z))); if(h) hard+=s; else soft+=s; }
+    float z=dz*(1.-f), s=texture(uCsm,vec3(c,min(.5+.5*(LFN.x-LFN.y/z),1.))); if(h) hard+=s; else soft+=s; }
   return mix(wide?soft/6.:min(hard*.5,soft*.25),1.,smoothstep(.85,.97,e)); }
 vec3 gLd=vec3(0.); // the part of lampE that comes straight from one of those lights: corners do not darken it, what stands in its way does
 uniform vec4 uBeac[3], uSpot, uSpotD; uniform vec3 uBeacC[3];
