@@ -12,7 +12,7 @@ export const name = (t, n) => { called.set(t, n || null); };
 function measured(n, T) {
   const I = TABLE[n], W = I.size[1] / 2, xf = I.size[0] / 2, H = I.size[2], D = I.doors || {}, d = D[1] || [[0.9, W, 0.8], [-0.1, 0, 0], [0.9, W, H]], belt = I.belt || H * 0.66, s = I.seat || [d[1][0] + 0.36, 0.38, min(H - 0.95, belt - 0.36)], h = I.helm || [s[0] + 0.42, s[1], s[2] + 0.34, 0.19, 0.42], hip = s[2] + 0.03, room = I.room || H - 0.07, r = I.rear, dial = I.dial || null;
   const doors = [1, 2, 3, 4].filter((i) => D[i]).map((i) => [D[i][1][0], D[i][0][0], i & 1 ? 1 : -1]); if (!doors.length) doors.push([d[1][0], d[0][0], 1], [d[1][0], d[0][0], -1]);
-  return { I, S: { ax: [I.hub[0], I.hub[1]], xf, xb: -xf, W }, name: n, H, belt, xs: s[0] - 0.17, hip, y: s[1], top: I.top || h[2] + 0.14, floor: s[2] - 0.34, W, T, seat: [s[0], s[1], hip], eye: [s[0] - 0.03, s[1], min(hip + 0.70, room - 0.10)], wheel: { x: h[0], y: h[1], z: h[2], r: h[3], tilt: h[4] }, back: r && doors.length > 2 ? { x: r[0], y: r[1], z: r[2] + 0.03 } : null, doors, sill: I.sill, out: W + 0.42, high: H, r: I.r, room, dial };
+  return { I, S: { ax: [I.hub[0], I.hub[1]], xf, xb: -xf, W }, name: n, H, belt, xs: s[0] - 0.17, hip, y: s[1], top: I.shelf ? I.shelf[1] : h[2] + 0.14, floor: s[2] - 0.34, W, T, seat: [s[0], s[1], hip], eye: [s[0] - 0.03, s[1], min(hip + 0.70, room - 0.10)], wheel: { x: h[0], y: h[1], z: h[2], r: h[3], tilt: h[4] }, back: r && doors.length > 2 ? { x: r[0], y: r[1], z: r[2] + 0.03 } : null, doors, sill: I.sill, out: W + 0.42, high: H, r: I.r, room, dial, shelf: I.shelf || [h[0] + 0.16, h[2] + 0.14] };
 }
 /** q: a car, or the number of its kind. */
 export function layout(q0) {
@@ -35,15 +35,20 @@ function cluster(k, X, Y, Z, a0 = 0) {
     k.set(0x7fb8d8, 0.4, 0, 0.55); k.quad([0, 0.012, -0.02], [0, -0.012, -0.02], [0, -0.012, -0.013], [0, 0.012, -0.013]);
   k.at();
 }
+/** Red figures as a taxi meter shows them, seven bars each, from left to right as the driver sees it. */
+function digits(k, x, y, z, text, h = 0.026) {
+  const w = h * 0.52, b = h * 0.12, S = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' }, bar = (y0, z0, dy, dz) => k.quad([x, y0 + dy, z0 - dz], [x, y0 - dy, z0 - dz], [x, y0 - dy, z0 + dz], [x, y0 + dy, z0 + dz]); k.set(0xff2a12, 0.4, 0, 6);
+  for (const c of text) { if (c === '.') { bar(y + w * 0.18, z - h / 2, b * 0.6, b * 0.6); continue; } const m = y - w / 2; for (const s of S[c] || '') { if (s === 'a') bar(m, z + h / 2, w / 2 - b * 0.6, b / 2); if (s === 'g') bar(m, z, w / 2 - b * 0.6, b / 2); if (s === 'd') bar(m, z - h / 2, w / 2 - b * 0.6, b / 2); if (s === 'b') bar(m - w / 2, z + h / 4, b / 2, h / 4 - b * 0.4); if (s === 'c') bar(m - w / 2, z - h / 4, b / 2, h / 4 - b * 0.4); if (s === 'f') bar(m + w / 2, z + h / 4, b / 2, h / 4 - b * 0.4); if (s === 'e') bar(m + w / 2, z - h / 4, b / 2, h / 4 - b * 0.4); } y -= w * 1.62; }
+}
 /** What a real model gets on top: every one instruments that work, a cab its partition, meter and screen, a police car its cage and its computer. null: nothing. */
 export function fittings(q) {
-  const L = layout(q), { T, y, W, belt, room, wheel: h, top } = L, k = new Kit(); if (!T.taxi && !T.police && !L.dial) return null; const x1 = h.x + 0.16; if (L.dial) cluster(k, ...L.dial); if (!T.taxi && !T.police) return k.done();
+  const L = layout(q), { T, y, W, belt, room, wheel: h, top } = L, k = new Kit(); if (!T.taxi && !T.police && !L.dial) return null; const [x1, up] = L.shelf || [h.x + 0.16, top]; if (L.dial) cluster(k, ...L.dial); if (!T.taxi && !T.police) return k.done();
   if (L.back) { const x = L.seat[0] - 0.47, z0 = L.hip + 0.02, z1 = room - 0.05, w0 = W - 0.17, w1 = w0 - max(0, z1 - belt) * 0.42, zm = L.hip + 0.34, wm = w0 - max(0, zm - belt) * 0.42, bar = (P, r = 0.012) => k.tube(P, r, 6);
     k.set(0x17181a, 0.65); k.quad([x, w0, z0], [x, -w0, z0], [x, -wm, zm], [x, wm, zm]); k.quad([x + 0.02, -w0, z0], [x + 0.02, w0, z0], [x + 0.02, wm, zm], [x + 0.02, -wm, zm]); k.set(0x55585b, 0.4, 0.8); bar([[x + 0.01, -wm, zm], [x + 0.01, wm, zm]]); bar([[x + 0.01, -w1, z1], [x + 0.01, w1, z1]]); for (const s of [1, -1]) bar([[x + 0.01, s * wm, zm], [x + 0.01, s * w1, z1]]); bar([[x + 0.01, 0, zm], [x + 0.01, 0, z1]], 0.009);
     if (T.police) for (let s = -0.9; s <= 0.9; s += 0.09) bar([[x + 0.01, s * wm, zm], [x + 0.01, s * w1, z1]], 0.003);
     else { k.set(0x101114, 0.4).box(x - 0.035, -0.13, L.hip + 0.14, x - 0.004, 0.13, L.hip + 0.32, ''); k.set(0x3a6ea8, 0.3, 0, 3).box(x - 0.037, -0.112, L.hip + 0.158, x - 0.034, 0.112, L.hip + 0.302, ''); } }
-  if (T.police) { k.set(0x111214, 0.6); k.tube([[h.x - 0.02, -0.06, top - 0.32], [h.x - 0.10, -0.04, top - 0.06]], 0.018, 6); k.box(h.x - 0.20, -0.17, top - 0.06, h.x + 0.02, 0.13, top - 0.035, ''); k.at(h.x + 0.02, 0, top - 0.035, 0, 0.25, 0); k.box(-0.012, -0.17, 0, 0.006, 0.13, 0.19, ''); k.set(0x4f7fb8, 0.3, 0, 2.5).box(-0.0135, -0.155, 0.018, -0.012, 0.115, 0.178, ''); k.at(); }
-  else { k.set(0x0d0d0e, 0.6).box(x1 - 0.03, -0.09, top + 0.002, x1 + 0.06, 0.09, top + 0.055, ''); k.set(0xff2a12, 0.4, 0, 6).box(x1 - 0.032, -0.07, top + 0.016, x1 - 0.029, 0.07, top + 0.042, ''); }
+  if (T.police) { k.set(0x111214, 0.6); k.tube([[h.x - 0.02, -0.06, up - 0.32], [h.x - 0.10, -0.04, up - 0.06]], 0.018, 6); k.box(h.x - 0.20, -0.17, up - 0.06, h.x + 0.02, 0.13, up - 0.035, ''); k.at(h.x + 0.02, 0, up - 0.035, 0, 0.25, 0); k.box(-0.012, -0.17, 0, 0.006, 0.13, 0.19, ''); k.set(0x4f7fb8, 0.3, 0, 2.5).box(-0.0135, -0.155, 0.018, -0.012, 0.115, 0.178, ''); k.at(); }
+  else { k.set(0x0d0d0e, 0.6).box(x1 + 0.025, -0.09, up - 0.012, x1 + 0.115, 0.09, up + 0.052, ''); k.set(0x1a1b1d, 0.5).box(x1 + 0.012, -0.095, up - 0.012, x1 + 0.03, 0.095, up + 0.058, ''); k.set(0x050506, 0.15).box(x1 + 0.0105, -0.084, up + 0.002, x1 + 0.0125, 0.084, up + 0.05, ''); digits(k, x1 + 0.0098, 0.05, up + 0.026, '15.80'); for (let i = 0; i < 4; i++) { k.set(0x3a3d40, 0.5).box(x1 + 0.009, -0.05 - i * 0.0095, up + 0.006, x1 + 0.0115, -0.0432 - i * 0.0095, up + 0.012, ''); } }
   return k.done();
 }
 export function cabin(q0, no = 0) {

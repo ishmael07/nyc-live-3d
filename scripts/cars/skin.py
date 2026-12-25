@@ -44,26 +44,29 @@ RED, AMBER = (118, 6, 8), (150, 62, 8)
 def photograph(q, lit, charts, src, size, PART, rear='red', dark=(9, 9, 10)):
     """Fills the charts. q: the whole car with shade in q.sh; what stands off the body (mirrors, wheels, plates, lamp patches, the lamp on the roof) is left out of the body's views."""
     p = q.part.astype(int); see = np.isin(p, [PART['glass'], PART['lens']]); body = ~np.isin(p, [PART[k] for k in ('plate_front', 'plate_rear', 'roof', 'lamp')]) & (q.wheel == 0) & ~q.off; full, clear = Bvh(q.P, ~body), Bvh(q.P, ~body | see); L = None if lit is None else Bvh(lit.P); srgb = lambda c: 255 * (np.clip(c, 0, 1) ** (1 / 2.2)); lin = lambda c: (c / 255) ** 2.2
-    for c in charts:
-        if c.kind == 'wheel': continue
-        o, d = c.rays(); T, i, uv = full.hit(o, d, 60); ok = i >= 0; i0 = np.maximum(i, 0); g = p[i0]; S, mix = sample(q, i0, uv, src, size); sh = (q.sh[i0, 0] * (1 - uv[:, 0] - uv[:, 1]) + q.sh[i0, 1] * uv[:, 0] + q.sh[i0, 2] * uv[:, 1]); col, rough, metal = S[0][:, :3], S[2][:, 0], S[2][:, 3]
-        flat = np.isin(g, [PART['paint']]); m = metal > 128; col[m] *= .78; rough[m] = np.minimum(rough[m], 45); rough[~m] = np.maximum(rough[~m], 85); col[flat] = 0; rough[flat] = 90; k = g == PART['second']; col[k] = dark; rough[k] = 70; k = g == PART['mirror']; col[k] = 150; k = g == PART['under']; col[k] = 14
+    def look(c, o, d):
+        T, i, uv = full.hit(o, d, 60); ok = i >= 0; i0 = np.maximum(i, 0); g = p[i0]; S, mix = sample(q, i0, uv, src, size); sh = (q.sh[i0, 0] * (1 - uv[:, 0] - uv[:, 1]) + q.sh[i0, 1] * uv[:, 0] + q.sh[i0, 2] * uv[:, 1]); col, rough, metal = S[0][:, :3], S[2][:, 0], S[2][:, 3]
+        flat = np.isin(g, [PART['paint']]); m = metal > 128; col[m] *= .78; rough[m] = np.minimum(rough[m], 45); rough[~m] = np.maximum(rough[~m], 85); col[flat] = 0; rough[flat] = 90; dim = q.k['tone'][i0]; k = (dim > 0) & (col.mean(1) < 150); col[k] *= dim[k][:, None]; rough[k] = 120; k = g == PART['second']; col[k] = dark; rough[k] = 70; k = g == PART['mirror']; col[k] = 150; k = g == PART['under']; col[k] = 14
         T2, j, uv2 = clear.hit(o, d, 60); j0 = np.maximum(j, 0); S2, _ = sample(q, j0, uv2, src, size); sh2 = (q.sh[j0, 0] * (1 - uv2[:, 0] - uv2[:, 1]) + q.sh[j0, 1] * uv2[:, 0] + q.sh[j0, 2] * uv2[:, 1]); far = lin(S2[0][:, :3]); far = np.where(((q.lamp[j0] == 8) & (S2[2][:, 3] > 128))[:, None], np.maximum(far, .40), far); far[np.isin(p[j0], [PART['paint']])] = .25; far = far * sh2[:, None] * (j >= 0)[:, None]
         gl, le = (g == PART['glass']) & ok, (g == PART['lens']) & ok; col[gl] = srgb(far[gl]); sh[gl] = 1; rough[gl] = 12
         if le.any():
             f = np.full(len(o), 0 if c.kind == 'front' else 1); x = o[:, 0] - (0 if c.kind != 'side' else 0); f = np.where(o[:, 0] + d[:, 0] * T > 0, 0, 1)
             if L is not None: T3, m, _ = L.hit(o, d, 60); near = (m >= 0) & (np.abs(T3 - T) < .09); f = np.where(near, lit.lamp[np.maximum(m, 0)].astype(int), f)
             back = (o[:, 0] + d[:, 0] * T) < 0; tint = np.ones((len(o), 3)); base = np.zeros((len(o), 3)); red = back & np.isin(f, [1, 2]) | (back & np.isin(f, [3, 4]) & (rear == 'red')); amb = np.isin(f, [3, 4]) & ~red; tint[red] = (.75, .035, .03); base[red] = lin(np.array(RED, float)) * .55; tint[amb] = (.9, .42, .06); base[amb] = lin(np.array(AMBER, float)) * .5; wh = ~red & ~amb; base[wh] = .03; col[le] = srgb((far * 1.1 * tint + base)[le]); sh[le] = 1; rough[le] = 14
-        n = norm(mix(q.N)); n[(n @ d[0]) > 0] *= -1; keep = lambda A: A.reshape(c.h, 2, c.w, 2, -1).sum((1, 3)); w = keep(ok.astype(float)[:, None]); c.seen = w[..., 0] > 0; r = max(3, int(.075 * c.s) | 1); nn = uniform_filter(uniform_filter(keep(n * ok[:, None]), (r, r, 0)), (r, r, 0)); c.slope = norm(nn); c.panes = keep((gl * 1.)[:, None])[..., 0] / 4  # soft slopes: a few hundred corners cannot carry every crease
+        n = norm(mix(q.N)); n[(n @ d[0]) > 0] *= -1; return [v.astype(np.float32) for v in (col, sh, rough, n)] + [le, flat, gl, ok]
+    for c in charts:
+        if c.kind == 'wheel': continue
+        o, d = c.rays(); col, sh, rough, n, le, flat, gl, ok = (np.concatenate(v) for v in zip(*[look(c, o[k:k + 90000], d[k:k + 90000]) for k in range(0, len(o), 90000)])); del o, d  # in pieces: a whole view at once takes a gigabyte
+        keep = lambda A: A.reshape(c.h, 2, c.w, 2, -1).sum((1, 3)); w = keep(ok.astype(float)[:, None]); c.seen = w[..., 0] > 0; r = max(3, int(.075 * c.s) | 1); nn = uniform_filter(uniform_filter(keep(n * ok[:, None]), (r, r, 0)), (r, r, 0)); c.slope = norm(nn); c.panes = keep((gl * 1.)[:, None])[..., 0] / 4  # soft slopes: a few hundred corners cannot carry every crease
         c.lay(src[0], np.c_[col, sh * 255], ok); c.lay(src[1], np.c_[np.repeat(rough[:, None], 3, 1), le * 255.], ok); c.lay(src[2], np.c_[np.repeat(flat[:, None] * 255., 3, 1), gl * 255.], ok)
 def wheel_view(q, c, src, size, hub):
     """The picture of one wheel from its side, with its slopes; also how deep it is from the rim to the hub -> [(share of the radius, metres behind the outermost point)]."""
-    s = q.cut((q.wheel > 0) & (q.C[:, 0] > 0) & (q.C[:, 1] > 0)); o, d = c.rays(); T, i, uv = Bvh(s.P).hit(o, d, 5); ok = i >= 0; i0 = np.maximum(i, 0); S, mix = sample(s, i0, uv, src, size); n = norm(mix(s.N)); n[n[:, 1] < 0] *= -1; sh = s.sh[i0, 0] * (1 - uv[:, 0] - uv[:, 1]) + s.sh[i0, 1] * uv[:, 0] + s.sh[i0, 2] * uv[:, 1]; r = np.hypot(o[:, 0] - hub[0], o[:, 2] - hub[2]); R = (c.hi[0] - c.lo[0]) / 2 / 1.01; ok &= r < R * 1.03
-    G, a = Bvh(s.P), None; tn = np.c_[n[:, 0], -n[:, 2]] * .8; c.lay(src[0], np.c_[S[0][:, :3], np.minimum(sh * 255, 255)], ok); f = lambda v: v * 127.5 + 127.5; U, V = (f(tn[:, 1]), f(tn[:, 0])) if c.t else (f(tn[:, 0]), f(tn[:, 1])); c.lay(src[1], np.c_[np.repeat(U[:, None], 3, 1), V], ok); c.lay(src[2], S[2][:, [0, 1, 2, 3]], ok)
+    s = q.cut((q.wheel > 0) & (q.C[:, 0] > 0) & (q.C[:, 1] > 0)); o, d = c.rays(); T, i, uv = Bvh(s.P).hit(o, d, 5); ok = i >= 0; i0 = np.maximum(i, 0); f4 = lambda i, uv: (lambda S, mix: [S[0].astype(np.float32), S[2].astype(np.float32), norm(mix(s.N)).astype(np.float32)])(*sample(s, i, uv, src, size)); S0, S2, n = (np.concatenate(v) for v in zip(*[f4(i0[k:k + 90000], uv[k:k + 90000]) for k in range(0, len(i0), 90000)])); n[n[:, 1] < 0] *= -1; sh = s.sh[i0, 0] * (1 - uv[:, 0] - uv[:, 1]) + s.sh[i0, 1] * uv[:, 0] + s.sh[i0, 2] * uv[:, 1]; r = np.hypot(o[:, 0] - hub[0], o[:, 2] - hub[2]); R = (c.hi[0] - c.lo[0]) / 2 / 1.01; ok &= r < R * 1.03
+    G, a = Bvh(s.P), None; tn = np.c_[n[:, 0], -n[:, 2]] * .8; c.lay(src[0], np.c_[S0[:, :3], np.minimum(sh * 255, 255)], ok); f = lambda v: v * 127.5 + 127.5; U, V = (f(tn[:, 1]), f(tn[:, 0])) if c.t else (f(tn[:, 0]), f(tn[:, 1])); c.lay(src[1], np.c_[np.repeat(U[:, None], 3, 1), V], ok); c.lay(src[2], S2[:, [0, 1, 2, 3]], ok)
     y = o[:, 1] + d[:, 1] * T; top = np.quantile(y[ok], .995); return R, top, [(k, float(top - np.median(y[ok & (abs(r / R - k) < .03)]))) for k in (.96, .86, .70, .62, .40, .0)]
 def disc(hub, side, R, out, wide, prof, c, home, n, few=False):
     """A wheel of n corners; home: the hub of the wheel that sat for the picture. -> triangles, normals, place in the picture, True where it is tread"""
-    pr = [(.0, prof[-1][1]), (.42, prof[4][1]), (.63, prof[3][1]), (.72, prof[2][1]), (.88, prof[1][1]), (.985, prof[0][1] + .006)]; pr = [pr[0], pr[3], pr[5]] if few else pr; a = np.arange(n + 1) / n * 2 * np.pi; V, N, T, K = [], [], [], []
+    pr = [(.0, prof[-1][1]), (.42, prof[4][1]), (.63, prof[3][1]), (.72, prof[2][1]), (.88, prof[1][1]), (.985, prof[0][1] + .006)]; pr = [pr[0], pr[5]] if few else pr; a = np.arange(n + 1) / n * 2 * np.pi; V, N, T, K = [], [], [], []
     def ring(k, y, ny, nr): i = len(V); r = R * k; [V.append((hub[0] + np.cos(t) * r, side * (out - y), hub[2] + np.sin(t) * r)) or N.append((np.cos(t) * nr, side * ny, np.sin(t) * nr)) for t in a]; return i
     I = [ring(k, y, .97, .25 if k > .8 else 0) for k, y in pr]
     for p, r in zip(I[:-1], I[1:]):
@@ -80,9 +83,10 @@ def hull(q, wells, floor, g=.02, close=.10):
         if d == 1:
             for x, z, r0 in wells: m = np.hypot(A - x, C - z) < r0; h[m] = np.maximum(h[m], half - .42)
         return h
-    L, R, T, Fr, Ba = view(0, 2, 1, 1), view(0, 2, 1, -1), view(0, 1, 2, 1), view(1, 2, 0, 1), view(1, 2, 0, -1); X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
-    f = np.maximum.reduce([np.broadcast_to(a, n) for a in (Y - L[:, None, :], -Y - R[:, None, :], Z - T[:, :, None], X - Fr[None], -X - Ba[None], floor - Z)]); f = np.where(f == 0, 1e-6, f); S = f < 0
-    C = [f[i:n[0] - 1 + i, j:n[1] - 1 + j, l:n[2] - 1 + l] for i in (0, 1) for j in (0, 1) for l in (0, 1)]; at = lambda i, j, l: C[i * 4 + j * 2 + l]; cnt = np.zeros(C[0].shape); V = np.zeros(C[0].shape + (3,))
+    L, R, T, Fr, Ba = (view(*v).astype('f4') for v in ((0, 2, 1, 1), (0, 2, 1, -1), (0, 1, 2, 1), (1, 2, 0, 1), (1, 2, 0, -1))); X, Y, Z = (a.astype('f4') for a in np.meshgrid(*ax, indexing='ij', sparse=True)); f = np.full(n, -9, 'f4')
+    for a in (lambda: Y - L[:, None, :], lambda: -Y - R[:, None, :], lambda: Z - T[:, :, None], lambda: X - Fr[None], lambda: -X - Ba[None], lambda: np.float32(floor) - Z): np.maximum(f, a(), out=f)
+    f[f == 0] = 1e-6; S = f < 0
+    C = [f[i:n[0] - 1 + i, j:n[1] - 1 + j, l:n[2] - 1 + l] for i in (0, 1) for j in (0, 1) for l in (0, 1)]; at = lambda i, j, l: C[i * 4 + j * 2 + l]; cnt = np.zeros(C[0].shape, 'f4'); V = np.zeros(C[0].shape + (3,), 'f4')
     for d in range(3):
         for u in (0, 1):
             for v in (0, 1):
@@ -104,15 +108,25 @@ def looked(X, k, charts, what):
         if not m.any(): continue
         c = by[n]; u, v = c.local(X[m]); r = getattr(c, what)[v, u].astype(float); out = np.zeros((len(X),) + r.shape[1:]) if out is None else out; out[m] = r
     return out
+def steady(X, f, r=.15):
+    """The slope of every face, smoothed over the neighbours that look about the same way: it chooses the view, and one crooked face must not take another picture than all those round it."""
+    C = X.mean(1); a = np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1) + 1e-9; out = np.zeros_like(f)
+    for i in range(0, len(f), 400): b = slice(i, i + 400); w = np.exp(-((C[b][:, None] - C[None]) ** 2).sum(-1) / r ** 2) * a * (f[b] @ f.T > .4); out[b] = w @ f
+    return norm(out)
+def glazed(X, M, f, pane):
+    """Windows are smooth: the slope at the corner of a pane is the mean of the panes round about, not that of what stands behind the glass."""
+    i = np.flatnonzero(pane); M = M.copy()
+    if len(i): F, C = f[i], X[i].mean(1); a = np.linalg.norm(np.cross(X[i][:, 1] - X[i][:, 0], X[i][:, 2] - X[i][:, 0]), axis=1) + 1e-9; d = np.linalg.norm(X[i][:, :, None] - C[None, None], axis=-1); w = np.exp(-(d / .25) ** 2) * a * ((F @ F.T) > .8)[:, None]; M[i] = norm(np.einsum('tcj,jk->tck', w, F) + F[:, None] * 1e-6)
+    return M
 def shell(q, charts, wells, floor, levels):
     """The skin, thinned: [(places, normals, faces, True where it is a pane)] per level. Slopes come from the car itself, not from the few triangles."""
     V, T = hull(q, wells, floor); f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); vn = norm(np.stack([np.bincount(T.ravel(), np.repeat(f[:, k], 3), len(V)) for k in range(3)], 1)); g = looked(V, which(vn), charts, 'panes') > .5
     R = thin(V, g.astype(float)[:, None], [.12], [(0, T.size)], [dict(total=n, groups=[[0, 1, ['Prune', 'Regularize'], 0]], most=.4) for n in levels], T.ravel()); out = []
     for e, (t,) in R:
-        t = t.reshape(-1, 3); X = V[t]; f = norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])); k = which(f); M = np.zeros_like(X)
+        t = t.reshape(-1, 3); X = V[t]; f = norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])); k = which(steady(X, f)); M = np.zeros_like(X)
         for i in range(3):
             n = looked(X[:, i] * .94 + X.mean(1) * .06, k, charts, 'slope'); s = X[:, i, 1] < 0; m = (k == 0) & (f[:, 1] < 0); n[m, 1] *= -1; bad = (n * f).sum(1) < .12; n[bad] = f[bad]; M[:, i] = n
-        pane = g[t].mean(1) > .5; out.append((X, norm(M), f, pane)); print(f'  skin {len(T)} -> {len(t)} triangles, {e * 1000:.1f} mm, {int(pane.sum())} of glass', flush=True)
+        pane = g[t].mean(1) > .5; out.append((X, glazed(X, norm(M), f, pane), f, pane)); print(f'  skin {len(T)} -> {len(t)} triangles, {e * 1000:.1f} mm, {int(pane.sum())} of glass', flush=True)
     return out
 def charted(X, f, charts):
     """Each triangle takes the view that sees it best -> place in the pictures."""
