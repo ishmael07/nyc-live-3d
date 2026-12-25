@@ -136,7 +136,7 @@ def cover(L, over, mats_=('coat',), reach=.045, edge=.014):
     P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; w = weld(P)[F]; e = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); rim = P[u[k == 1]]; rim = np.concatenate([rim[:, 0] * (1 - t) + rim[:, 1] * t for t in (0, .33, .67)]); far = cKDTree(rim); n = 0
     for i, q in enumerate(L.parts):
         if q[0] not in mats_: continue
-        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); go = np.abs(D[:, 2]) < .62
+        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); arm = [i for i, b in enumerate(L.p.bones) if any(k in b for k in ('UpperArm', 'Forearm', 'Hand'))]; go = (np.abs(D[:, 2]) < .62) & ((np.asarray(q[6]) * np.isin(q[5], arm)).sum(1)[f].mean(1) < .5)      # a sleeve hangs beside it, not under it
         for s_ in S: h = rays(P, F, s_ - D * .012, D, reach + .012); go &= h < reach + .011; go &= far.query(s_ + D * np.minimum(h, reach)[:, None])[0] > edge
         n += int(go.sum()); L.parts[i] = (*q[:3], f[~go], *q[4:7], int((~go[:q[7]]).sum()) if q[7] else 0)
     return n
