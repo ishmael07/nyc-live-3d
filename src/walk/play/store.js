@@ -1,7 +1,7 @@
 // What the player owns and has done. Kept in the browser between visits; nothing of it leaves the device.
 const FRESH = () => ({ v: 1, cash: 12000 /* cents */, health: 100, bag: {}, worn: null, wear: [], owned: [], flags: {}, stats: {}, jobs: {} });
 export function createStore({ emit = () => {}, key = 'nyc-play', box = globalThis.localStorage } = {}) {
-  let S = FRESH(), dirty = 0; try { const o = JSON.parse(box?.getItem(key) || 'null'); if (o?.v === 1) S = { ...S, ...o }; } catch { /* a broken save starts anew */ }
+  let S = FRESH(), dirty = 0; try { const o = JSON.parse(box?.getItem(key) || 'null'); if (o?.v === 1) S = { ...S, ...o }; if (!(S.health > 0)) S.health = 100; } catch { /* a broken save starts anew */ }
   const change = (what, data) => { dirty = 1; emit(what, data); }, int = (c) => Math.round(+c || 0);
   const api = {
     get data() { return S; }, get cash() { return S.cash; }, get health() { return S.health; }, get bag() { return S.bag; }, flags: null,

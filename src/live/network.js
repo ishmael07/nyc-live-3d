@@ -137,7 +137,7 @@ export class Path {
       this.ids.push(stops[i]); this.at.push(base); this.hopRt.push(rt);
     }
     if (!d.length) { const s = net.stops[stops[0]]; f.push(s.x, s.y, s.z, s.x, s.y + 1, s.z); d.push(0, 1); base = 1; }
-    this.f = f; this.d = d; this.len = base; this._i = 0; this.net = net; this.dir = dir; this.spread();
+    this.f = f; this.d = d; this.len = base; this._i = 0; this.net = net; this.dir = dir; const up = LIFT.on; LIFT.on = false; this.spread(); LIFT.on = up; // the way itself is kept as the map has it, point() lifts it
   }
   // In the source data the tracks of an underground station lie side by side whatever its platforms are like.
   // Move this train's track to where it really runs past the platform, easing in and out of each station.

@@ -88,9 +88,9 @@ export function createLaw(play, rnd = Math.random) {
     if (r === 'pay' || r === 'some') settle(c, r === 'pay' ? fine : due(cash, fine), kind); else if (r === 'excuse') { excused = true; if (rnd() < 0.35) { say(p.name, pick(EXCUSE.yes, rnd), p); store.add?.('excused', 1); peace(); } else { say(p.name, pick(EXCUSE.no, rnd), p); settle(c, due(store.cash, fine + 2500), kind, true); } } else if (r === 'run') { say(p.name, pick(FLEE, rnd), p); c.reel = max(c.reel || 0, 1.1); heat.crime('flee', { x: me.x, y: me.y, ...looks() }, { cop: true }); talkT = t + 4; } else talkT = t + 5;
   }
   /** Paid is paid: the matter is over. A car that is not yours stays here. */
-  function settle(c, sum, kind, mute) { const p = P(c); store.pay(sum, `Ticket: ${CRIMES[kind].name}`); play.sound('paper', p, 0.8); if (!mute) say(p.name, pick(PAID, rnd), p); if (heat.sheet.has('car') && play.vehicle) { getOut(); ui.note('The car goes back to its owner. She says thank you, more or less.', { title: 'Nice car, though' }); } store.add?.('tickets', 1); paidT = t; peace(); }
+  function settle(c, sum, kind, mute) { const p = P(c); store.pay(sum, `Ticket: ${CRIMES[kind].name}`); play.sound('paper', p, 0.8); if (!mute) say(p.name, pick(PAID, rnd), p); if (heat.sheet.has('car') && play.vehicle) { const b = play.wheels?.bike; getOut(); if (b && !b.share) b.owned = false; ui.note('The car goes back to its owner. She says thank you, more or less.', { title: 'Nice car, though' }); } store.add?.('tickets', 1); paidT = t; peace(); }
   function peace() { quiet = true; heat.clear(); quiet = false; grip = doorT = 0; talkT = t + 6; for (const c of force.cops) { c.state = 'idle'; c.wait = 3; c.p.stop(); } }
-  function getOut() { try { const c = play.drive?.car; if (c && play.drive.leave) play.drive.leave(); else if (play.vehicle && play.wheels?.leave) play.wheels.leave(); } catch (e) { console.error(e); } }
+  function getOut() { try { const c = play.drive?.car; if (c && play.drive.leave) play.drive.leave(); else if (play.vehicle) play.wheels?.off?.(); } catch (e) { console.error(e); } }
 
   // ---------------------------------------------------------------- hands on you
   function hands(dt) {
@@ -115,7 +115,7 @@ export function createLaw(play, rnd = Math.random) {
     const a = Math.atan2(s.spot ? -s.spot.nx : 0, s.spot ? s.spot.ny : 1); Promise.resolve(play.move({ ...s, stay: false, heading: s.heading ?? a }, name)).then(() => after(S), () => after(S));
   }
   function after(S) {
-    if (S.ended) return; S.ended = true; seq = null; clean(); quiet = true; heat.clear(); quiet = false; force.clear(); grip = doorT = 0; talkT = t + 8; const cash = store.cash; if (S.kind === 'busted') { const s = due(cash, S.fine); store.pay(s, 'Fine'); ui.note(s < S.fine ? `The fine was ${dollars(S.fine)}. They took ${dollars(s)} and left you the train fare.` : `${dollars(s)}, a phone call and a cold bagel. You are free to go.`, { title: S.H?.name || 'Released', icon: ui.icon?.(SHIELD) || '', ms: 9000 }); }
+    if (S.ended) return; S.ended = true; seq = null; clean(); quiet = true; heat.clear(); quiet = false; force.clear(); grip = doorT = 0; talkT = t + 8; const cash = store.cash; if (S.kind === 'busted') { if (store.health <= 0) store.heal(100); const s = due(cash, S.fine); store.pay(s, 'Fine'); ui.note(s < S.fine ? `The fine was ${dollars(S.fine)}. They took ${dollars(s)} and left you the train fare.` : `${dollars(s)}, a phone call and a cold bagel. You are free to go.`, { title: S.H?.name || 'Released', icon: ui.icon?.(SHIELD) || '', ms: 9000 }); }
     else { const b = bill(cash, rnd); store.heal(100); store.pay(b.pays, 'Hospital'); ui.note(`${b.lines.map(([n, c]) => `${n}: ${dollars(c)}`).join('. ')}. In total ${dollars(b.sum)}. You settled for ${dollars(b.pays)}.`, { title: S.H?.name || 'Hospital', icon: ui.icon?.(CROSS) || '', ms: 11000 }); }
   }
   function clean() { walk.pace = 1; const c = canvas(); if (c) { c.style.transition = 'filter .7s'; c.style.filter = ''; } }
@@ -159,7 +159,7 @@ export function createLaw(play, rnd = Math.random) {
       let b = null, bd = L ? 5 : 2.5; for (const c of force.cops) if (c.d < bd && c.reel <= 0) { bd = c.d; b = c; } if (L >= 2 && b && force.seen && !V) return { text: 'Give up', d: bd + 1, run() { finish('busted', { off: 0.6 }); } }; if (L === 1 && b && bd < 3.4 && !V) return { text: 'Talk to the officer', d: bd, run() { talk(b, true); } };
       if (L || V) return null; if (b) return { text: 'Ask the officer', d: bd, run() { b.p.stop(); b.p.turn(me); b.wait = max(b.wait, 4); b.p.say(pick(under ? LINES.beat.slice(1) : LINES.beat, rnd)); } }; for (const j of help.jobs) for (const p of j.crew || []) { const d = hypot(p.x - me.x, p.y - me.y); if (d < 2.4) return { text: p.duty === 'fire' ? 'Ask what is burning' : 'Ask if they are all right', d, run() { p.turn(me); p.say(pick(p.duty === 'fire' ? FIRE : MEDIC.slice(2), rnd)); j.line = 14; } }; } return null;
     },
-    reset() { const S = seq; quiet = true; heat.clear(); quiet = false; force.clear(); help.clear(); roads.clear(); lights.clear(); tickets.clear(); calls.clear(); for (const id of [...play.marks.keys()]) if (/^law/.test(id)) play.mark(id, null); grip = doorT = held = freeT = 0; under = line = null; talking = false; unshow(); ui.stars(0, false); starKey = ''; clean(); if (S && !S.moving) seq = null; },
+    reset() { const S = seq; quiet = true; heat.clear(); quiet = false; force.clear(); help.clear(); roads.clear(); lights.clear(); tickets.clear(); calls.clear(); for (const id of [...play.marks.keys()]) if (/^law/.test(id)) play.mark(id, null); grip = doorT = held = freeT = 0; under = line = null; talking = false; unshow(); ui.stars(0, false); starKey = ''; clean(); if (S && !S.moving) seq = null; if (!seq && store.health <= 0) store.heal(100); },
   };
   return law;
 }
