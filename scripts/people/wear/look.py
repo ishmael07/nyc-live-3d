@@ -115,15 +115,15 @@ class Look:
         """Writes the folder under a temporary name and renames it when it is complete."""
         a = s.arrays(); t = f'{OUT}/.{s.name}.tmp'; shutil.rmtree(t, ignore_errors=True); os.makedirs(t); np.savez_compressed(f'{t}/person.npz', **a); mean = {}
         for m, (c, n, o) in s.pics.items():
-            Image.fromarray(c).save(f'{t}/{m}_color.png', compress_level=6)
-            if n is not None: Image.fromarray(n).save(f'{t}/{m}_normal.png', compress_level=6)
-            if o is not None: Image.fromarray(o).save(f'{t}/{m}_orm.png', compress_level=6)
+            Image.fromarray(c).save(f'{t}/{m}_color.png', compress_level=2)
+            if n is not None: Image.fromarray(n).save(f'{t}/{m}_normal.png', compress_level=2)
+            if o is not None: Image.fromarray(o).save(f'{t}/{m}_orm.png', compress_level=2)
             uv = a['UV'][a['F'][a['M'] == list(a['mats']).index(m)]].mean(1); h, w = c.shape[:2]; px = c[((1 - uv[:, 1]) * h).astype(int).clip(0, h - 1), (uv[:, 0] * w).astype(int).clip(0, w - 1), :3]; mean[m] = '#%02x%02x%02x' % tuple(int(v) for v in np.median(px, 0))
         for m, (o, k) in getattr(s.p, 'other', {}).items():                       # pictures of somebody else's legs
             for kind in ('color', 'normal', 'specular'):
                 f = f'{o.dir}/Textures/{o.mats[k]}_{kind}.tga'
-                if os.path.exists(f): Image.open(f).convert('RGB').save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)
-        for (m, kind), c in getattr(s.p, 'mine', {}).items(): Image.fromarray(c).save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)      # what was dyed takes the place of the library's picture
+                if os.path.exists(f): Image.open(f).convert('RGB').save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=2)
+        for (m, kind), c in getattr(s.p, 'mine', {}).items(): Image.fromarray(c).save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=2)      # what was dyed takes the place of the library's picture
         tint = {k: v or [mean[k]] for k, v in (tint or {}).items() if v or k in mean}; [tint.setdefault(k, [mean[k]]) for k in ('coat', 'hat', 'scarf', 'bag') if k in mean]      # what comes in one colour only says so: the page would choose one from its own lists
         info = dict(base=base or s.p.name, build=s.p.build, season=list(season), tags=dict(female=s.p.build == 'f', **tags), tint=tint or {}, cloth=cloth or {}, mean=mean, alpha=[m for m, v in s.small.items() if v], triangles={str(m): int((a['M'] == i).sum()) for i, m in enumerate(a['mats'])}, **({'note': note} if note else {}), **more); json.dump(info, open(f'{t}/look.json', 'w'), indent=1)
         d = f'{OUT}/{s.name}'; old = f'{OUT}/.{s.name}.old'; shutil.rmtree(old, ignore_errors=True); os.path.exists(d) and os.rename(d, old); os.rename(t, d); shutil.rmtree(old, ignore_errors=True); print(s.name, 'handed over:', len(a['P']), 'points', len(a['F']), 'triangles', info['triangles'], f"{sum(os.path.getsize(f'{d}/{f}') for f in os.listdir(d)) / 1e6:.1f} MB"); return info

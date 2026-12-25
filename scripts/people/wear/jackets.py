@@ -322,7 +322,7 @@ def _(w):
         if c.name == 'collar': return
         for h in ((1.175,) if c.name[:6] != 'sleeve' else (1.235, 1.06)): tape(c, z - h, .050, edge='#c3d42c')
         if c.name in ('frontL', 'frontR', 'back'): tape(c, z - .845, .050, edge='#c3d42c')
-        c.name == 'back' and letters(c, 'EMT', (0, 1.315), .085); c.name == 'frontR' and letters(c, 'EMT', (-.105, 1.375), .020, back=False)
+        c.name == 'back' and letters(c, 'EMT', (0, 1.315), .085)
     return parka_paint(w, '#141c30', '#24304a', 1.06, 1.29, .915, .135, (1.46, 1.36, 1.25, 1.14, 1.03, .92, .82), cloth=cloth, snap='#2b2c2f', tab=False)
 @variant('santa', 'parka')
 def _(w):
@@ -351,5 +351,5 @@ def _(w):
         if c.name == 'collar': return
         for h in ((1.125,) if c.name[:6] != 'sleeve' else (1.185, 1.03)): tape(c, z - h, .046, edge='#c3d42c')
         if c.name in ('frontL', 'frontR', 'back'): tape(c, z - .845, .046, edge='#c3d42c')
-        c.name == 'back' and letters(c, 'EMT', (0, 1.258), .076); c.name == 'frontR' and letters(c, 'EMT', (-.092, 1.318), .018, back=False)
+        c.name == 'back' and letters(c, 'EMT', (0, 1.258), .076)
     return parka_paint(w, '#141c30', '#24304a', *FPARKA, cloth=cloth, snap='#2b2c2f', tab=False)
