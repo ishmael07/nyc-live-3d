@@ -8,7 +8,7 @@ import os, subprocess, sys, tempfile, numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-N = 256; LAYERS = [('skin', 26), ('cotton', 16), ('denim', 28), ('wool', 56), ('knit', 44), ('nylon', 150), ('leather', 42), ('fleece', 60)]; rng = np.random.default_rng(7); Y, X = np.mgrid[0:N, 0:N] / N
+N = 256; LAYERS = [('skin', 26), ('cotton', 16), ('denim', 28), ('wool', 56), ('knit', 44), ('nylon', 150), ('leather', 42), ('fleece', 60), ('hair', 64)]; rng = np.random.default_rng(7); Y, X = np.mgrid[0:N, 0:N] / N
 blur = lambda a, s: ndi.gaussian_filter(a, s, mode='wrap'); norm = lambda a: (a - a.mean()) / (a.std() + 1e-9)
 def noise(a, b=None, s=1.6):
     """Cloudy noise with features between N / b and N / a pixels, more of the coarse ones the larger s is"""
@@ -44,6 +44,10 @@ def leather(mm):
     a, b, w = cells(900); g = np.clip((b - a) * N / 5.5, 0, 1) ** 0.7; fold = np.abs(noise(2, 9, 1.4)); crease = np.exp(-(fold / 0.09) ** 2); h = blur(g, 0.8) * 0.13 - 0.16 * blur(crease, 1.0) + 0.02 * noise(20, 90, 0.6); return tile(h, 0.10 * norm(g) * 0.6 - 0.35 * crease + 0.08 * noise(2, 12), 0.35 + 0.65 * g * (1 - 0.6 * crease), mm)
 def fleece(mm):
     a, b, w = cells(420); tuft = np.exp(-(a * N / 7.5) ** 2); f, c = fibres(12000, 18, 0.4, 0.8); h = blur(tuft, 1.2) * (0.7 + 0.5 * rng.random(420)[w]) + 0.35 * f; return tile(1.1 * h, 0.55 * (h - h.mean()) + 0.12 * norm(c), h / h.max(), mm)
+
+def hair(mm):
+    """Plain noise in three channels: the shader smears it along the strands"""
+    u = lambda s: (lambda a: (np.argsort(np.argsort(a.ravel())) / a.size).reshape(N, N))(blur(rng.standard_normal((N, N)), s)); return np.stack([u(0.55), u(0.55), u(1.6), np.ones((N, N))], 2)
 
 if __name__ == '__main__':
     out = sys.argv[1]; T = [globals()[n](mm) for n, mm in LAYERS]; exe = os.environ.get('KTX', 'ktx')

@@ -43,31 +43,45 @@ vec3 face(vec3 p,float seed){
 #endif`;
 const PAINT = /* glsl */ `
 varying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH; // vP: place in the bind pose, thin. vT: along u (view) and which side the third axis is; eyes: the head's x axis. vE: eyes: the head's z axis. vI: number of its own, gone, part, thing in hand. vLook: lids, eyes. vC, vH: tint of the part, of the hair
-uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uEye[2]; uniform float uNoHead, uStrong[16];
+uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2]; uniform float uNoHead, uStrong[16];
 float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+/** Hair: light and dark from the picture, the colour mostly its own: a packed picture makes red and green specks in dark hair. */
+vec3 hairCol(vec3 c){ float l=dot(c,vec3(.3,.6,.1)); return mix(c,uHair*l/max(dot(uHair,vec3(.3,.6,.1)),1e-3),.75); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
-float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.,gHair=0.,gThin=0.,gSpec=1.,gOcc=1.,gLid=1.,gWetK=0.; vec3 gT=vec3(0.,0.,1.),gBall=vec3(0.); vec2 gS=vec2(1.,0.); // gT: tilt from the pictures, gBall: normal of the eye in the head's frame, gS: direction of the strands
+float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.,gHair=0.,gThin=0.,gSpec=1.,gOcc=1.,gLid=1.,gWetK=0.; vec3 gT=vec3(0.,0.,1.),gBall=vec3(0.),gSt=vec3(.5); vec2 gS=vec2(1.,0.); // gT: tilt from the pictures, gBall: normal of the eye in the head's frame, gS: direction of the strands
 /** The mirrored surroundings are a small cube with blocky low levels: rough things look at a slightly different place in every pixel and frame, or they shine like chrome. */
 vec3 blurR(vec3 R,float k){ if(k<.2) return R; float a=ignW(gl_FragCoord.xy)*6.2831,z=ignW(gl_FragCoord.yx+31.)*2.-1.,q=sqrt(1.-z*z); return normalize(R+vec3(cos(a)*q,sin(a)*q,z)*min(k,.8)*.75); }
+#ifdef FINE
+/** Single hairs: noise smeared along the direction they lie in, as fine as a pixel can show. q: place in tiles of 50 mm, px: metres in a pixel. Height, tilt, thickness of the lock, all around .5 */
+vec3 strands(vec2 q,vec2 cs,float px){ float l=max(0.,log2(px/.00024)),i=floor(l),f=l-i,k=exp2(-i),th=.5*atan(cs.y,cs.x); vec2 d=vec2(cos(th),-sin(th))*.0057; vec3 a=vec3(0.),b=vec3(0.); for(int j=-4;j<5;j++){ vec2 e=d*float(j); a+=textureLod(uWeave,vec3(q*k+e,8.),0.).rgb; b+=textureLod(uWeave,vec3(q*k*.5+e+.37,8.),0.).rgb; }
+  return clamp((mix(a,b,f)/9.-.5)*2.8*smoothstep(.006,.0018,px)/sqrt((1.-f)*(1.-f)+f*f)+.5,0.,1.); }
+#endif
 /** An eye: a white ball with veins, a window in front of a coloured disc that lies deeper, and the lids that shade it. Lengths in millimetres. */
 vec3 eyeball(){
   int o=vP.y>0.?0:1; float sd=vP.y>0.?1.:-1., R=uSize.w*1000.; vec3 v=normalize(vP.xyz-uEye[o]), g=vec3(0.,vLook.y,vLook.z); g.x=sqrt(max(.05,1.-dot(g.yz,g.yz))); vec3 a=normalize(vec3(-g.y,g.x,0.)), b=cross(g,a), X=normalize(vT.xyz), Z=normalize(vE), Y=cross(Z,X), ve=normalize(vViewPosition), e=vec3(dot(ve,X),dot(ve,Y),dot(ve,Z));
   vec2 d=vec2(dot(v,a),dot(v,b))*R; float r=length(d), px=max(length(dFdx(d)),length(dFdy(d))); vec3 et=vec3(dot(e,a),dot(e,b),dot(e,g)); float cr=sqrt(1.-min(.95,dot(et.xy,et.xy)/1.79)); vec2 di=d-et.xy/1.337/cr*mix(2.9,.3,smoothstep(1.5,6.1,r)); float ri=length(di), th=atan(di.y,di.x);
   float al=atan(v.y*sd,v.x), el=asin(clamp(v.z,-1.,1.)), u=(al-uLid.x)/uLid.y, k0=uLid.z+uLid.w*u, U=min(abs(u),1.2), hu=k0+uLip.x*(1.-pow(U,2.3)), hl=k0-uLip.y*(1.-pow(U,2.4)); hu=mix(hu,hl,vLook.x*.96); float up=(hu-el)*R, lo=(el-hl)*R;
-  float fib=n3(vec3(cos(th)*6.,sin(th)*6.,ri*.30+vI.x*9.))*.55+n3(vec3(cos(th)*17.,sin(th)*17.,ri*.55))*.55, ring=smoothstep(2.6,3.4,ri+.5*fib); vec3 iris=uIris*mix(1.5,.95,ring)*(.42+1.05*fib); iris=mix(iris,iris*vec3(1.25,.95,.7),(1.-ring)*.6); iris*=1.-.80*smoothstep(4.7,6.05,ri); iris*=.70+.75*smoothstep(-.3,1.,dot(di/max(ri,.01),vec2(0.,-1.)))*smoothstep(1.4,4.6,ri); // light falls through the window onto the far side
-  float pu=mix(1.55,2.6,uDark), aa=max(px*.7,.10); iris=mix(vec3(.0035),iris,smoothstep(pu-aa,pu+.18+aa,ri));
+  float fib=n3(vec3(cos(th)*6.,sin(th)*6.,ri*.30+vI.x*9.))*.55+n3(vec3(cos(th)*17.,sin(th)*17.,ri*.55))*.55, ring=smoothstep(2.6,3.4,ri+.5*fib); vec3 iris=uIris*mix(2.0,1.05,ring)*(.22+1.5*fib*fib+.35*fib); iris=mix(iris,iris*vec3(1.25,.95,.7),(1.-ring)*.6); iris*=1.-.82*smoothstep(4.6,6.0,ri); iris*=.70+.75*smoothstep(-.3,1.,dot(di/max(ri,.01),vec2(0.,-1.)))*smoothstep(1.4,4.6,ri); // light falls through the window onto the far side
+  float pu=mix(1.85,3.0,uDark), aa=max(px*.7,.10); iris=mix(vec3(.0035),iris,smoothstep(pu-aa,pu+.18+aa,ri));
   float cor=smoothstep(.45,1.,U), vein=0.; if(px<.45){ vec3 q=vec3(v.y*R*.32,v.z*R*1.6,sd*3.+vI.x*7.); vein=smoothstep(.60,.80,n3(q+n3(q*2.3)*1.2))*cor; } vec3 w=mix(vec3(.46,.425,.40),vec3(.38,.27,.235),cor*.75); w=mix(w,vec3(.40,.15,.12),vein*.38); if(u<0.) w=mix(w,vec3(.40,.17,.145),smoothstep(-.80,-.97,u)*.85); // the pink corner beside the nose
   vec3 c=mix(iris,w,smoothstep(5.75-aa,6.35+aa,r)); float in_=smoothstep(6.5,5.5,r); vec3 n=normalize(mix(v,normalize(v*R-g*(R-7.8)),in_)); gBall=n; gEye=1.; gRough=mix(.20,.055,in_);
   gLid=smoothstep(-.4,3.4,up)*mix(.55,1.,smoothstep(0.,1.3,lo)); c*=mix(.16,1.,gLid)*mix(1.,.86,smoothstep(8.,13.,abs(d.x))); gOcc=mix(.35,1.,gLid); gWetK=exp(-pow((lo-.35)/max(.30,px*.6),2.))*step(U,1.)*(1.-vLook.x); return c; }
 vec3 paint(){
   int p=int(vI.z+.5); if(uNoHead>.5&&vP.z>1.455&&p<12) discard; if(vI.y!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.y>0.?r<vI.y:r>=-vI.y) discard; }
   if(p==3) return eyeball()*vC;
-  vec4 t=texture2D(uMap,vU), m=texture2D(uMask,vU); vec3 c=t.rgb; gRough=m.a; vec2 q=vU*uSize.xy; float px=max(length(dFdx(vP.xyz)),length(dFdy(vP.xyz))); vec4 nr=texture2D(uNor,vU); vec2 n=vec2(nr.r,nr.a)*2.-1.; gS=m.gb*2.-1.;
-  if(p==2||p==4){ vec2 qx=dFdx(q),qy=dFdy(q); float lod=.5*log2(max(dot(qx,qx),dot(qy,qy))+1e-6), a=t.a*(1.+.20*max(lod,0.)); a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return c*vH; }
-  gOcc=t.a; if(p==5){ gRough=.26; gSpec=.8; gT=vec3(n,1.); return c; }
-  if(p<2){ gHair=p==1?1.:smoothstep(.34,.62,m.r); gSkin=1.-gHair; c*=mix(vC,vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
+  vec4 t=texture2D(uMap,vU), m=texture2D(uMask,vU); vec3 c=t.rgb; {vec3 lo=texture2D(uMap,vU,2.).rgb; float a=dot(c,vec3(.3,.6,.1))+.002,b=dot(lo,vec3(.3,.6,.1))+.002; c=mix(c,lo*a/b,.8);} /* light and dark from the fine picture, colour from a coarser one: packing leaves specks of colour */  gRough=m.a; vec2 q=vU*uSize.xy; float px=max(length(dFdx(vP.xyz)),length(dFdy(vP.xyz))); vec4 nr=texture2D(uNor,vU); vec2 n=vec2(nr.r,nr.a)*2.-1.; gS=m.gb*2.-1.;
+  if(p==2||p==4){ vec2 qx=dFdx(q),qy=dFdy(q); float lod=.5*log2(max(dot(qx,qx),dot(qy,qy))+1e-6), a=t.a*(1.+.20*max(lod,0.));
     #ifdef FINE
-      if(gSkin>.01&&px<.0011){ vec2 hq=vP.w>=0.&&vU.x*uSize.x<1024.?q/3300.:q/(uSize.z*1.7); vec4 w=texture(uWeave,vec3(hq*k.y,k.x)); float on=gSkin*smoothstep(.0011,.00035,px); gT.xy+=(w.rg*2.-1.)*.85*on; c*=1.+(w.b-.5)*.55*on; gRough+=(1.-w.a)*.16*on; }
+      if(p==2&&px<.006){ gSt=strands(q/(uSize.z*1.2*.05),gS,px); a+=(gSt.x-.5)*1.1*smoothstep(.02,.3,a); }
+    #endif
+    a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return hairCol(c)*vH*(1.+(gSt.x-.5)*.8); }
+  gOcc=t.a; if(p==5){ gRough=.26; gSpec=.8; gT=vec3(n,1.); return c; }
+  if(p<2){ gHair=p==1?1.:smoothstep(.34,.62,m.r); gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
+    #ifdef FINE
+      if(gSkin>.01&&px<.0011){ vec2 hq=vU.x*uSize.x<1024.?q/1700.:q/(uSize.z*1.7); vec4 w=texture(uWeave,vec3(hq*k.y,k.x)); float on=gSkin*smoothstep(.0011,.00035,px); gT.xy+=(w.rg*2.-1.)*.85*on; c*=1.+(w.b-.5)*.55*on; gRough+=(1.-w.a)*.16*on; }
+    #endif
+    #ifdef FINE
+      if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
     if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
   vec4 k=uKind[p]; float sk=1.-m.r; c*=mix(vC,vec3(1.),0.); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
@@ -95,28 +109,29 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
       .replace('#include <normal_fragment_maps>', `
         { vec3 T=normalize(vT.xyz+1e-6),Nn=normal; if(gEye>.5){ vec3 Z=normalize(vE),Y=cross(Z,T); normal=normalize(T*gBall.x+Y*gBall.y+Z*gBall.z); } else { T=normalize(T-Nn*dot(T,Nn)); vec3 Bt=cross(Nn,T)*sign(vT.w); normal=normalize(T*gT.x+Bt*gT.y+Nn*gT.z); vec3 ve=normalize(vViewPosition); float nv=dot(normal,ve); if(nv<.10) normal=normalize(normal+ve*(.10-nv)); } } // nothing we see faces away`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        { float ao=gOcc; vec3 L=directLight.direction, V=geometryViewDir, sunC=directLight.color; float vis=clamp(sunC.g/max(uSunE.g,1e-4),0.,1.), lum=dot(irradiance,vec3(.25,.65,.10)); { float turned=smoothstep(-.15,.08,dot(nonPerturbedNormal,L)); reflectedLight.directDiffuse*=turned; reflectedLight.directSpecular*=turned; }
+        { float ao=gOcc; vec3 dd=vec3(0.),ds=vec3(0.),id=vec3(0.),is=vec3(0.); vec3 L=directLight.direction, V=geometryViewDir, sunC=directLight.color; float vis=clamp(sunC.g/max(uSunE.g,1e-4),0.,1.), lum=dot(irradiance,vec3(.25,.65,.10)); { float turned=smoothstep(-.15,.08,dot(nonPerturbedNormal,L)); reflectedLight.directDiffuse*=turned; reflectedLight.directSpecular*=turned; }
           float shine=ao*mix(ao,1.,gEye); reflectedLight.directSpecular*=mix(ao,1.,gEye)*gSpec;
           if(gEye>.5){ // the lids keep the sky off the ball; there is always something bright in the room or the street that an eye shows as a small light
-            reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=mix(.25,1.,gLid); reflectedLight.directDiffuse*=mix(.4,1.,gLid); vec3 Rv=reflect(-V,normal); float w1=smoothstep(.955,.982,dot(Rv,normalize(vec3(.42,.62,.66)))), w2=smoothstep(.93,.985,dot(Rv,normalize(vec3(-.5,.35,.79))))*.18; vec3 E=mix(irradiance,vec3(lum),.4)*.31831; reflectedLight.indirectSpecular+=E*(w1*1.15+w2)*gLid+E*gWetK*.34; }
-          else if(gHair>.02){ // two lights along each strand: a white one from its skin, a second one in its own colour from inside
-            vec3 N2=normal,T0=normalize(vT.xyz-N2*dot(vT.xyz,N2)),B0=cross(N2,T0)*sign(vT.w); float th=.5*atan(gS.y,gS.x); vec3 T=T0*cos(th)+B0*sin(th), hc=diffuseColor.rgb, H=normalize(L+V), warm=mix(vec3(1.),hc/max(max(hc.r,max(hc.g,hc.b)),1e-3),.6); float s0=clamp(length(gS)*1.6,.25,1.),sh=(dot(hc,vec3(.33))/max(dot(vHm,vec3(.33)),1e-3)-1.)*.10;
-            vec3 T1=normalize(T+N2*(.09+sh)),T2=normalize(T-N2*(.17-sh)); float a1=dot(T1,H),a2=dot(T2,H),s1=pow(max(1.-a1*a1,0.),90.),s2=pow(max(1.-a2*a2,0.),18.),NL=dot(N2,L),TL=dot(T,L),lit=clamp(NL*.8+.35,0.,1.),edge=1.-clamp(dot(N2,V),0.,1.),back=pow(clamp(dot(-V,L),0.,1.),5.);
-            vec3 dd=sunC*hc*.3183*(clamp(NL*.8+.2,0.,1.)*.75+.25*sqrt(max(1.-TL*TL,0.))*smoothstep(-.75,.15,NL))*mix(ao,1.,.25)+sunC*hc*back*(.05+.45*edge*edge)*ao, ds=sunC*lit*ao*ao*s0*(s1*.020+warm*s2*(.008+.13*hc)); // the sun behind the head shines through the outer hairs only
-            vec3 up=normalize((viewMatrix*vec4(0.,0.,1.,0.)).xyz+V*.35), Hs=normalize(up+V); float as=dot(T1,Hs), sky=pow(max(1.-as*as,0.),26.); // the sky above is a broad soft light: it makes the band of shine across the crown
-            vec3 id=reflectedLight.indirectDiffuse*ao*(1.+.5*edge*edge*edge), is=reflectedLight.indirectSpecular*.45*ao+irradiance*.31831*ao*ao*s0*sky*(.035+.35*hc*warm);
-            reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd,gHair); reflectedLight.directSpecular=mix(reflectedLight.directSpecular,ds,gHair); reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse*ao,id,gHair); reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular*shine,is,gHair); }
-          else if(gSkin>.5){ // light enters the skin, spreads and comes out red: soft borders of shadow, glowing ears and nostrils
-            float nl=mix(dot(normal,L),dot(nonPerturbedNormal,L),.25); vec3 wr=vec3(.115,.060,.042), soft=clamp((vec3(nl)+wr)/(1.+wr),0.,1.); soft=mix(soft,soft*soft*(3.-2.*soft),.25); vec3 v3=pow(vec3(max(vis,1e-4)),vec3(.90,1.,1.03)); reflectedLight.directDiffuse=uSunE*v3*soft*BRDF_Lambert(diffuseColor.rgb)*mix(1.,ao,.35);
-            reflectedLight.directDiffuse+=vP.w*sunC*pow(clamp(dot(-V,L)*.6+.4,0.,1.),2.)*vec3(.060,.013,.007)*(.3+diffuseColor.rgb);
-            float upz=inverseTransformDirection(normal,viewMatrix).z,hang=mix(.70,1.06,smoothstep(-.85,.55,upz)); vec3 E=reflectedLight.indirectDiffuse; E=mix(E,vec3(dot(E,vec3(.25,.65,.10))),.10); reflectedLight.indirectDiffuse=E*pow(vec3(ao),vec3(.72,.94,1.))*hang; reflectedLight.indirectSpecular*=1.1*ao*ao*hang; }
+            reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=gLid*gLid; reflectedLight.directDiffuse*=mix(.4,1.,gLid); vec3 Rv=reflect(-V,normal); float w1=smoothstep(.972,.988,dot(Rv,normalize(vec3(.36,.47,.80)))), w2=smoothstep(.93,.985,dot(Rv,normalize(vec3(-.5,.25,.83))))*.16; vec3 E=mix(irradiance,vec3(lum),.4)*.31831; reflectedLight.indirectSpecular+=E*(w1*1.3+w2)*mix(.5,1.,gLid)+E*gWetK*.16; }
+          else if(gHair+gSkin>.02){ vec3 dd0=vec3(0.),ds0=vec3(0.),id0=vec3(0.),is0=vec3(0.);
+            if(gSkin>.01){ // light enters the skin, spreads and comes out red: soft borders of shadow, glowing ears and nostrils
+              float nl=mix(dot(normal,L),dot(nonPerturbedNormal,L),.25); vec3 wr=vec3(.085,.055,.042), soft=clamp((vec3(nl)+wr)/(1.+wr),0.,1.); soft=mix(soft,soft*soft*(3.-2.*soft),.25); vec3 v3=vec3(vis)+vec3(.045,-.004,-.012)*(4.*vis*(1.-vis)); dd0=uSunE*v3*soft*BRDF_Lambert(diffuseColor.rgb)*mix(1.,ao,.35);
+              dd0+=vP.w*sunC*pow(clamp(dot(-V,L)*.6+.4,0.,1.),2.)*vec3(.060,.013,.007)*(.3+diffuseColor.rgb); ds0=reflectedLight.directSpecular*.8;
+              float upz=inverseTransformDirection(normal,viewMatrix).z,hang=mix(.70,1.06,smoothstep(-.85,.55,upz)); vec3 E=reflectedLight.indirectDiffuse; E=mix(E,vec3(dot(E,vec3(.25,.65,.10))),.10); id0=E*pow(vec3(ao),vec3(.72,.94,1.))*hang; is0=reflectedLight.indirectSpecular*1.1*ao*ao*hang; }
+            if(gHair>.01){ // two lights along each strand: a white one from its skin, a second one in its own colour from inside
+              vec3 N2=normal,T0=normalize(vT.xyz-N2*dot(vT.xyz,N2)),B0=cross(N2,T0)*sign(vT.w); float th=.5*atan(gS.y,gS.x); vec3 T=T0*cos(th)+B0*sin(th), hc=diffuseColor.rgb, H=normalize(L+V), warm=hc/max(max(hc.r,max(hc.g,hc.b)),1e-3); float s0=clamp(length(gS)*1.6,.25,1.),sh=(gSt.y-.5)*.34,gl=.35+1.3*gSt.x;
+              vec3 T1=normalize(T+N2*(.09+sh)),T2=normalize(T-N2*(.17-sh)); float a1=dot(T1,H),a2=dot(T2,H),s1=pow(max(1.-a1*a1,0.),90.),s2=pow(max(1.-a2*a2,0.),18.),NL=dot(N2,L),TL=dot(T,L),lit=clamp(NL*.8+.35,0.,1.),edge=1.-clamp(dot(N2,V),0.,1.),back=pow(clamp(dot(-V,L),0.,1.),5.);
+              dd=sunC*hc*.3183*(clamp(NL*.85+.12,0.,1.)*.80+.15*sqrt(max(1.-TL*TL,0.))*smoothstep(-.6,.2,NL))*mix(ao,1.,.25)+sunC*hc*back*(.04+.35*edge*edge)*ao; ds=sunC*lit*ao*ao*s0*gl*(s1*.016+warm*s2*(.005+.08*sqrt(hc.g))); // the sun behind the head shines through the outer hairs only
+              vec3 up=normalize((viewMatrix*vec4(0.,0.,1.,0.)).xyz+V*.35), Hs=normalize(up+V); float as=dot(T1,Hs), sky=pow(max(1.-as*as,0.),26.); // the sky above is a broad soft light: it makes the band of shine across the crown
+              id=reflectedLight.indirectDiffuse*ao*(1.+.4*edge*edge*edge); is=reflectedLight.indirectSpecular*.35*ao+irradiance*.31831*ao*ao*s0*gl*sky*(.022+.30*hc*warm); }
+            reflectedLight.directDiffuse=mix(dd0,dd,gHair); reflectedLight.directSpecular=mix(ds0,ds,gHair); reflectedLight.indirectDiffuse=mix(id0,id,gHair); reflectedLight.indirectSpecular=mix(is0,is,gHair); }
           else { reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao*ao*(gSpec<.6?.35:1.); reflectedLight.directDiffuse*=mix(1.,ao,.35); float rim=pow(1.-clamp(dot(normal,V),0.,1.),3.); reflectedLight.indirectDiffuse+=gSheen*rim*reflectedLight.indirectDiffuse*1.8+gSheen*rim*irradiance*.31831*.035*ao; reflectedLight.directDiffuse+=gSheen*rim*reflectedLight.directDiffuse*.8; } }`)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if(gThin>.5) gl_FragColor.a+=2.; // strands thinner than a pixel: the frames together draw them');
   };
   mat.customProgramCacheKey = () => `body|${level}`; shade(mat, { wet: 0.35, up: false });
   { const all = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { all(s, r); if (!s.fragmentShader.includes('envL(vWpos,reflect(-wv,wn),material.roughness)') || !s.fragmentShader.includes(SUN)) console.error('people: shade() changed, their skin and shadows need a look');
     s.fragmentShader = s.fragmentShader.replace(SUN, 'sunVis(vWpos+uSunV*.026+inverseTransformDirection(geometryNormal,viewMatrix)*.014,inverseTransformDirection(geometryNormal,viewMatrix))') /* the body that throws the shadow is a rough one: it must not lie on the fine one in patches */
-      .replace('envL(vWpos,reflect(-wv,wn),material.roughness)', 'envL(vWpos,blurR(reflect(-wv,wn),material.roughness),min(1.,material.roughness*1.75))').replace('//PAINT', '').replace('void main() {', `uniform vec3 uHair;\n#define vHm (uHair*vH)\n${PAINT}\nvoid main() {`); }; } // our painting uses what shade() brings
+      .replace('envL(vWpos,reflect(-wv,wn),material.roughness)', 'envL(vWpos,blurR(reflect(-wv,wn),material.roughness),min(1.,material.roughness*1.75))').replace('//PAINT', '').replace('void main() {', `${PAINT}\nvoid main() {`); }; } // our painting uses what shade() brings
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,position));'); }; depth.customProgramCacheKey = () => 'body-depth';
   return { mat, depth, U };
 }

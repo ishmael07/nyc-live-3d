@@ -174,8 +174,23 @@ def hairy(f):
     b = np.stack([ndi.gaussian_filter(L[..., k], 4) for k in range(3)], 2) - s; l = b.mean(2); chroma = np.sqrt(((b - l[..., None]) ** 2).sum(2)); dark = np.maximum(-l, 0); e = ndi.gaussian_filter(np.hypot(ndi.gaussian_filter(lu, 1, order=(0, 1)), ndi.gaussian_filter(lu, 1, order=(1, 0))), 7)
     face = np.exp(-(((ax) / 0.155) ** 2 + ((y - 0.335) / 0.20) ** 2) ** 2); neck = smooth(0.50, 0.62, y) * smooth(0.42, 0.25, ax); ear = np.exp(-((ax - 0.262) / 0.05) ** 4 - ((y - 0.37) / 0.075) ** 4); above = np.minimum(1, smooth(0.30, 0.12, y) + smooth(0.27, 0.40, ax) * smooth(0.55, 0.35, y))
     v = 2.4 * (dark - 0.55) + 3.2 * (chroma - 0.30) + 34 * (e - 0.045) - 3.2 * face - 3.5 * neck - 7.0 * ear + 1.1 * above; p = ndi.gaussian_filter(1 / (1 + np.exp(-2.6 * v)), 3)
-    hole = np.maximum.reduce([np.exp(-(((ax - 0.083) / 0.062) ** 2 + ((y - 0.287) / 0.034) ** 2) ** 3), np.exp(-((ax / 0.05) ** 2 + ((y - 0.352) / 0.03) ** 2) ** 3), np.exp(-((ax / 0.082) ** 2 + ((y - 0.412) / 0.026) ** 2) ** 3)])  # eyes, nostrils, lips
-    p = np.where(p > 0.5, np.maximum(p, ndi.gaussian_filter(ndi.binary_closing(p > 0.5, np.ones((3, 3)), 12).astype('f4'), 3)), np.maximum(p, ndi.gaussian_filter((ndi.binary_closing(p > 0.5, np.ones((3, 3)), 12) & (above > 0.5)).astype('f4'), 3))); return np.clip(p * (1 - hole), 0, 1).astype('f4')
+    hole = np.maximum.reduce([np.exp(-(((ax - 0.083) / 0.062) ** 2 + ((y - 0.287) / 0.034) ** 2) ** 3), np.exp(-((ax / 0.05) ** 2 + ((y - 0.352) / 0.03) ** 2) ** 3), np.exp(-((ax / 0.082) ** 2 + ((y - 0.412) / 0.026) ** 2) ** 3), np.exp(-(((ax - 0.085) / 0.082) ** 2 + ((y - 0.248) / 0.030) ** 2) ** 3)])  # eyes, nostrils, lips, brows
+    p = np.where(p > 0.5, np.maximum(p, ndi.gaussian_filter(ndi.binary_closing(p > 0.5, np.ones((3, 3)), 12).astype('f4'), 3)), np.maximum(p, ndi.gaussian_filter((ndi.binary_closing(p > 0.5, np.ones((3, 3)), 12) & (above > 0.5)).astype('f4'), 3)))
+    lab, k = ndi.label(p < 0.5); home = lab[int(0.34 * n), n // 2]; ears = {lab[int(0.37 * n), int((0.5 + d) * n)] for d in (-0.262, 0.262)}; size = np.bincount(lab.ravel()); bare = np.isin(lab, [i for i in range(1, k + 1) if i == home or i in ears or size[i] > 0.012 * n * n]); p = np.maximum(p, ndi.gaussian_filter(((p < 0.5) & ~bare).astype('f4'), 3))  # a bald spot in the middle of the hair is a mistake
+    lab, k = ndi.label(p > 0.5); size = np.bincount(lab.ravel()); p = p * ndi.gaussian_filter((~np.isin(lab, [i for i in range(1, k + 1) if size[i] < 0.012 * n * n]) | (lab == 0)).astype('f4'), 3) if k else p  # and so is a tuft on the cheek
+    return np.clip(p * (1 - hole), 0, 1).astype('f4')
+
+LAB = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]]); WP = np.array([0.95047, 1, 1.08883])
+def complexion(c):
+    """The colour of a cheek (linear) → the same lightness with the hue and strength that skin really has: a and b as measured on people from very light to very dark skin"""
+    f = np.cbrt(np.maximum(LAB @ c / WP, 0.009)); L, a, b = 116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2]); g = lambda v: np.interp(L, [22, 32, 42, 52, 62, 70], v); a2, b2 = g([7.5, 10.5, 12.5, 13.0, 12.5, 11.0]), g([8.0, 12.5, 16.5, 18.5, 17.0, 15.0]); a, b = a + (a2 - a) * 0.75, b + (b2 - b) * 0.75
+    fy = (L + 16) / 116; return np.maximum(np.linalg.solve(LAB, np.array([fy + a / 500, fy, fy - b / 200]) ** 3 * WP), 0.004)
+
+def soft_hair(q, kind):
+    """Normals of the hair cards: as if the hair were one soft body, so that neighbouring strips take the light alike whichever way they are bent"""
+    P, F, N = q['P'], q['F'], q['N']; i = np.unique(F[kind == CARD])
+    if not len(i): return
+    eye = q['eyes'].mean(0); s = P[np.unique(F[np.isin(kind, (SKIN, SCALP))])]; s = s[s[:, 2] > eye[2]]; a, b = s.min(0), s.max(0); c = np.array([(a[0] + b[0]) / 2, 0, eye[2] + 0.02]); r = np.array([(b[0] - a[0]) / 2, b[1], b[2] - c[2]]); p = P[i]; z = np.clip(p[:, 2], c[2] - 0.16, c[2]); o = unit(np.stack([(p[:, 0] - c[0]) / r[0] ** 2, p[:, 1] / r[1] ** 2, (p[:, 2] - z) / r[2] ** 2 + 0.15 / r[2]], 1)); n = N[i]; n = n * np.where((n * o).sum(1) < 0, -1, 1)[:, None]; N[i] = unit(o * 0.65 + n * 0.45)
 
 def opening(q, kind):
     """Shape of the open eye as seen from the middle of the ball, in ball radii: where its corners are (nose side, outer side), their heights, how far the upper lid rises and the lower one hangs between them; and the colour of the iris"""
@@ -233,6 +248,9 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     # ---- what is skin
     Hd = np.zeros((H, W), 'f4'); Hd[:1024, :1024] = hairy(col[:1024, :1024]); K2 = np.full((H // 2, W // 2), -1); K2[hit] = k2; K = np.repeat(np.repeat(K2, 2, 0), 2, 1); inhead = np.zeros((H, W), bool); mainhead = np.repeat(np.repeat(np.where(hit, q['M'][T2] == head, False), 2, 0), 2, 1); cover = np.where(mainhead & (K == SKIN), Hd, np.where(K == SKIN, 0, 1.0)).astype('f4')
     if info.get('bald'): cover[mainhead & (K == SKIN)] *= 0.0
+    ms = mainhead & (K == SKIN); yy1, xx1 = np.mgrid[0:H, 0:W] / 1024.0; cheek = ms & (abs(xx1 - 0.5) < 0.12) & (yy1 > 0.30) & (yy1 < 0.40); lc = np.log(np.maximum(col, 2e-3)); ls = np.median(lc[cheek], 0)
+    if (Hd[ms] > 0.85).mean() > 0.05: # the border of the hair lies where the colour changes, which is far finer than the first guess
+        lh = np.median(lc[ms & (Hd > 0.85)], 0); d = lh - ls; far = np.linalg.norm(d); t = np.clip(((lc - ls) @ d) / max(far * far, 1e-6), -0.5, 1.5); t = ndi.gaussian_filter(np.where(ms, t, 0), 1.2) / np.maximum(ndi.gaussian_filter(ms.astype('f4'), 1.2), 0.1); k = float(smooth(0.7, 1.3, far)); deep = smooth(26, 60, ndi.distance_transform_edt(Hd > 0.5)); fine = smooth(0.12, 0.55, Hd) * np.maximum(smooth(0.28, 0.62, t), deep); cover = np.where(ms, cover * (1 - k) + fine * k, cover).astype('f4')
     # ---- painted light out, part by part, and into the range of real materials
     tone = {}; half = lambda z: z.reshape(H // 2, 2, W // 2, 2, -1).mean((1, 3)); c2 = half(col); lum0 = luma(c2)
     def treat(sel, w, **o):
@@ -242,7 +260,7 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     treat(sk & hm, np.clip((1 - hs) * (1 - lips) * (1 - eyes), 0, 1), keep=0.15); treat(sk & ~hm, 1 - hs, keep=0.1)
     for k in range(TOP, GLOVE + 1): treat(K2 == k, np.ones(hit.shape), keep=0.35, tint=0.2)
     c2 = half(col); lin2 = c2
-    skin = np.median(c2[sk & hm & (hs < 0.1) & (ax < 0.12) & (yy > 0.30) & (yy < 0.40)], 0); s = np.log(skin); lg = s.mean(); want = lg + (s - lg) * 0.92; f = np.exp(want - s); L = luma(skin * f); f *= np.clip(L, 0.045, 0.40) / L; skm = np.clip(1 - cover, 0, 1)[..., None] * np.isin(K, (SKIN,))[..., None]; hands = sk & ~hm; body = np.median(c2[hands], 0) if hands.sum() > 300 else skin
+    skin = np.median(c2[sk & hm & (hs < 0.1) & (ax < 0.12) & (yy > 0.30) & (yy < 0.40)], 0); want = complexion(skin); f = want / skin; L = luma(want); f *= np.clip(L, 0.040, 0.42) / L; skm = np.clip(1 - cover, 0, 1)[..., None] * np.isin(K, (SKIN,))[..., None]; hands = sk & ~hm; body = np.median(c2[hands], 0) if hands.sum() > 300 else skin
     near = np.exp(np.clip(np.log(skin / body), -0.45, 0.45) * 0.6); col = np.where(skm > 0, col * (1 + skm * (f * np.where(mainhead[..., None], 1, near) - 1)), col); tone['skin'] = skin * f
     cloth = K >= TOP; y = luma(col); y2 = 0.020 + 0.76 * y; col = np.where(cloth[..., None], col * (y2 / np.maximum(y, 1e-3))[..., None].clip(0, 12), col); mouth = K == MOUTH; col = np.where(mouth[..., None], col * [0.80, 0.80, 0.86], col)
     if (cover[mainhead & (K == SKIN)] > 0.8).any(): tone['hair'] = np.median(col[mainhead & (K == SKIN) & (cover > 0.8)], 0)
@@ -293,16 +311,16 @@ def ktx(path, img, srgb_=True, q=200):
     return os.path.getsize(path)
 
 def bake(raw, lib, look, out, hero=False, keep=None, over=()):
-    q, T, info, base = load(raw, lib, look); q = shape_up(q); c = charts(q); kind = kinds(q, T, c, over); q['size'] = [Image.open(T[m]['color']).size[0] if m in T else 2048 for m in q['mats']]; W, H = (2048, 2048) if hero else (2048, 1024); g = groups(q, c); place, dens, head = pack(q, c, g, kind, W, H, {SKIN: 1.7, SHOE: 1.2, CARD: 1.2, LASH: 3.0, HAT: 1.4, SCARF: 1.3})
+    q, T, info, base = load(raw, lib, look); q = shape_up(q); c = charts(q); kind = kinds(q, T, c, over); soft_hair(q, kind); q['size'] = [Image.open(T[m]['color']).size[0] if m in T else 2048 for m in q['mats']]; W, H = (2048, 2048) if hero else (2048, 1024); g = groups(q, c); place, dens, head = pack(q, c, g, kind, W, H, {SKIN: 1.7, SHOE: 1.2, CARD: 1.2, LASH: 3.0, HAT: 1.4, SCARF: 1.3})
     col, a, nor, mask, xy, tone = pictures(q, T, c, g, kind, W, H, place, head, info); p, F = points(q, kind, xy, W, H); tmp = tempfile.mkdtemp(); L = levels(p, F, [(4500, 0.02), (1600, 0.06)], tmp)
     allF = np.concatenate([f for _, f in L[0]]); u, first = np.unique(allF.ravel(), return_index=True); order = u[np.argsort(first)]; new = np.full(len(p['position']), -1); new[order] = np.arange(len(order)); heads = len(np.unique(L[0][0][1])); parts = lambda l: [(n, sum(len(f) for _, f in l[:i]), len(f)) for i, (n, f) in enumerate(l)]; pick = lambda k: np.asarray(p[k])[order]
     th = thin(q, p, W, H)[order]; near_eye = np.zeros(len(q['P']), bool); near_eye[np.unique(q['F'][kind == EYE])] = True; lids, _, iris = opening(q, kind); D = q['D'][:, p['old'][order[:heads]]]; D[:, near_eye[p['old'][order[:heads]]]] = 0; big = float(np.abs(D).max()); near = np.stack([pick('part'), np.rint(th * 255)], 1); lods = [{'index': new[allF], 'parts': parts(L[0]), 'at': {'position': (pick('position'), 'q16'), 'normal': (pick('normal'), 'i8n'), 'uv': (pick('uv'), 'q16'), 'aTan': (pick('tan'), 'i8n'), 'aBone': (pick('bone'), 'u8'), 'aWeight': (weigh(pick('weight')), 'u8'), 'aPart': (near, 'u8')}}]
     for l in L[1:]: lods.append({'index': new[np.concatenate([f for _, f in l])], 'parts': parts(l), 'at': {'position': (np.zeros((1, 1)), 'u8')}})
     lods.append({'index': np.zeros((1, 3), int), 'parts': [('shapes', 0, 1)], 'at': {'position': (np.zeros((heads, 1)), 'u8'), 'D': ((D / big).transpose(1, 0, 2).reshape(heads, -1), 'i8n')}})
     lods.append({'index': np.zeros((1, 3), int), 'parts': [('mask', 0, 1)], 'at': {'position': (np.zeros((mask.shape[0] * mask.shape[1], 1)), 'u8'), 'mask': (np.rint(mask.reshape(-1, 4) * [255, 63, 63, 63]), 'u8')}})
-    eyes = [[round(float(v), 5) for v in e] for e in q['eyes']]; P = q['P']; ball = np.linalg.norm(P[F_eye(q, kind)] - q['eyes'][0], axis=1); meta = {'build': q['build'], 'eyes': eyes, 'ball': round(float(np.median(ball)), 5), 'lids': lids, 'iris': iris, 'move': round(big, 6), 'heads': heads, 'mask': [mask.shape[1], mask.shape[0]], 'size': [W, H], 'tone': tone, 'plain': q.get('plain', {}), 'base': base, 'top': round(float(P[:, 2].max()), 4), **{k: info[k] for k in ('tags', 'tint', 'season', 'cloth') if k in info}}
+    eyes = [[round(float(v), 5) for v in e] for e in q['eyes']]; P = q['P']; ball = np.linalg.norm(P[F_eye(q, kind)] - q['eyes'][0], axis=1); meta = {'build': q['build'], 'eyes': eyes, 'ball': round(float(np.median(ball)), 5), 'lids': lids, 'iris': iris, 'move': round(big, 6), 'heads': heads, 'mask': [mask.shape[1], mask.shape[0]], 'size': [W, H], 'ppm': round(float(dens), 1), 'tone': tone, 'plain': q.get('plain', {}), 'base': base, 'top': round(float(P[:, 2].max()), 4), **{k: info[k] for k in ('tags', 'tint', 'season', 'cloth') if k in info}}
     os.makedirs(out, exist_ok=True); s = [model.write(f'{out}/{look}.mdl', lods, meta)]; C = np.concatenate([col, a[..., None]], 2); Nn = np.concatenate([np.repeat(nor[..., :1], 3, 2), nor[..., 1:]], 2) * 0.5 + 0.5; half = lambda z: z.reshape(z.shape[0] // 2, 2, z.shape[1] // 2, 2, 4).mean((1, 3)); Nh = half(Nn)
-    small = half(np.concatenate([lin(col), a[..., None]], 2)); small[..., :3] = srgb(small[..., :3]); s += [ktx(f'{out}/{look}_c.ktx2', C, True, 215), ktx(f'{out}/{look}_n.ktx2', Nh, False, 180), ktx(f'{out}/{look}_c.s.ktx2', small, True, 160), ktx(f'{out}/{look}_n.s.ktx2', half(Nh), False, 140)]
+    small = half(np.concatenate([lin(col), a[..., None]], 2)); small[..., :3] = srgb(small[..., :3]); s += [ktx(f'{out}/{look}_c.ktx2', C, True, 175), ktx(f'{out}/{look}_n.ktx2', Nh, False, 170), ktx(f'{out}/{look}_c.s.ktx2', small, True, 150), ktx(f'{out}/{look}_n.s.ktx2', half(Nh), False, 130)]
     if keep: np.savez(keep, col=(C * 255).astype('u1'), nor=nor.astype('f2'), mask=mask)
     print(look, f'{dens:.0f} pixels a metre;', f"{len(order)} points, triangles {[len(l['index']) for l in lods[:3]]}; bytes model {s[0]}, pictures {s[1:]}, together {sum(s) / 1e6:.2f} MB"); subprocess.run(['rm', '-rf', tmp]); return meta
 
