@@ -20,8 +20,8 @@ export function printOf({ night = 0, golden = 0, cloud = 0, inside = 0 } = {}) {
 }
 /** What the eye aims at in this light. V: how far lights and shade are drawn towards each other (EVENING); goal: how bright the finished picture shall be, 0..1, as measured on photos of the same hour; open: the opening for a sunny street, say: how much that counts, room: how many stops the picture may be darker than that; lo, hi: smallest and largest opening. */
 export function eyeOf({ night = 0, golden = 0, inside = false, rain = 0, white = 0, fog = 0, boost = 1, open = 3 } = {}, o = { V: [0, 0, 0, 0] }) {
-  const n = inside ? 0 : night ** 1.5, by = (d, k, i) => (inside ? i : mix(d, k, n)); o.V[0] = by(0.32, 0.22, 0.25); o.V[1] = by(0.18, 0.1, 0.12); o.V[2] = 0.14; o.V[3] = by(0.28, 0.25, 0.25);
-  o.goal = by(0.475 - 0.02 * golden + 0.03 * white - 0.03 * rain + 0.02 * fog, 0.21 + 0.03 * white, 0.42) * (boost > 1 ? 1.12 : boost); o.lo = 0.3; o.hi = inside ? 5 : 64 * (8 / 64) ** n; o.open = by(open, 1.6, 2); o.say = by(0.08, 0.25, 0); o.room = by(1.3, 1.6, 4); o.dusk = n; return o;
+  const n = inside ? 0 : night ** 1.5, by = (d, k, i) => (inside ? i : mix(d, k, n)); o.V[0] = by(0.21, 0.22, 0.25); o.V[1] = by(0.18, 0.1, 0.12); o.V[2] = 0.14; o.V[3] = by(0.22, 0.25, 0.25);
+  o.goal = by(0.53 - 0.02 * golden + 0.03 * white - 0.03 * rain + 0.02 * fog, 0.21 + 0.03 * white, 0.42) * (boost > 1 ? 1.12 : boost); o.lo = 0.3; o.hi = inside ? 5 : 64 * (8 / 64) ** n; o.open = by(open, 1.6, 2); o.say = by(0.08, 0.25, 0); o.room = by(1.3, 1.6, 4); o.dusk = n; return o;
 }
 const WR = 0.2126, WG = 0.7152, WB = 0.0722, SRGB = Float64Array.from({ length: 1202 }, (_, i) => { const v = (i / 1200) ** 2; return v < 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055; }), shown = (v) => { if (!(v > 0)) return 0; if (v >= 0.99999) return 1; const u = Math.sqrt(v) * 1200, i = u | 0; return SRGB[i] + (SRGB[i + 1] - SRGB[i]) * (u - i); };
 /** One colour through the film. r, g, b: light after opening and white balance (0.18 = middle grey); p: printOf(); f: curve() of p. Writes sRGB 0..1 into o. */
