@@ -47,7 +47,7 @@ export function createStreaks({ walk, view, lights, boards, low }) {
   return {
     group, slots, pans, update(ctx, fx, fy, wide, dark) {
       U.uVP.value.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse); U.uMir.value = low || view?.off?.ssr ? 0 : 0.6;
-      const { streets } = walk, P = ctx.player, wet = W.uWet.value, k = W.uUnder.value > 0.5 ? 0 : Math.max(0, Math.min(1, (wet - 0.15) / 0.5)) * (0.05 + 0.95 * dark) * (1 - 0.85 * W.uSnow.value); U.uK.value = k; const on = k > 0.004;
+      const { streets } = walk, P = ctx.player, wet = W.uWet.value, k = W.uUnder.value > 0.5 ? 0 : Math.max(0, Math.min(1, (wet - 0.15) / 0.5)) * (0.05 + 0.95 * dark) * (1 - 0.97 * W.uSnow.value); U.uK.value = k; const on = k > 0.004;
       if (on && (pick -= ctx.dt) < 0) { pick = 0.2; best.length = 0; for (const L of [lights.still, lights.moving]) for (const l of L) if (l.lm > 0) { const d = l.d ?? 1; let f = 1; if (l.sharp) f = 0.05 + Math.max(0, -((l.x - P.x) * l.dx + (l.y - P.y) * l.dy) / (d || 1)) ** l.sharp; l.w = Math.sqrt(l.k * l.lm * f) / (d * d + 120); best.push(l); } best.sort((p, q) => q.w - p.w); if (best.length > NP * 3) best.length = NP * 3; hold(best, slots, 'l', NP); hold(boards.shine(P.x, P.y, fx, fy), pans, 'b', NB); }
       for (const S of [slots, pans]) for (const s of S) s.w = Math.max(0, Math.min(1, s.w + (s.on && on ? ctx.dt : -ctx.dt) * 3));
       for (const [c, f] of floors) if (!on || streets.chunks.get(`${c.i},${c.j}`) !== c || !c.body) { f.removeFromParent(); floors.delete(c); }
