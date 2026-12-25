@@ -98,6 +98,12 @@ export class Network {
     const dot = (a, b) => a.x * b.x + a.y * b.y, on = L.filter((q) => q.on), off = L.filter((q) => !q.on), pick = (l) => (N && l.find((q) => dot(q, N) < 0)) || l[0], nx = pick(on), pv = nx ? off.find((q) => dot(q, nx) > 0) || off.find((q) => q.id !== nx.id) : pick(off), r = [pv?.id, id, nx?.id].filter(Boolean);
     r.next = nx?.id; r.prev = pv?.id; r.head = nx || pv || null; this._wy.set(k, r); return r;
   }
+  /** On which side of a station a train stops, 'N' or 'S': its own direction, but for the M between Marcy and Myrtle Avenues, which goes north where the J goes south, for the E at 7 Av and the G at Hoyt-Schermerhorn. next, prev: the stops after and before this one on its way. */
+  platformOf(id, dir, next, prev) {
+    const h = this.way(id, dir).head, e = next && this.edges.get(`${id}>${next}>${dir}`), b = !e && prev && this.edges.get(`${prev}>${id}>${dir}`), q = e || b; if (!h || !q || !this.next[dir].get(id)?.length || !this.next[dir === 'N' ? 'S' : 'N'].get(id)?.length) return dir; // at the end of a line all tracks leave the same way
+    const f = q.f, n = q.d.length; let i = e ? 1 : n - 2; if (e) while (i < n - 1 && q.d[i] < 20) i++; else while (i > 0 && q.len - q.d[i] < 20) i--; const p = e ? 0 : i * 3, r = e ? i * 3 : n * 3 - 3, x = f[r] - f[p], y = f[r + 1] - f[p + 1];
+    return (x * h.x + y * h.y) / (Math.hypot(x, y) || 1) < -0.7 ? (dir === 'N' ? 'S' : 'N') : dir;
+  }
   // 'L' for an island platform between the two directions, 'R' otherwise
   platformSide(id, dir) {
     this._ps ||= new Map(); const k = id + dir; if (this._ps.has(k)) return this._ps.get(k); let side = 'R'; const plan = this.stops[id].st === 'u' ? null : this.plan(id), w = this.way(id, dir), nb = w.next, pv = nb ? null : w.prev, e = nb ? this.edges.get(`${id}>${nb}>${dir}`) : pv && this.edges.get(`${pv}>${id}>${dir}`);

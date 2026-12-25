@@ -193,7 +193,7 @@ async function boot() {
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views. Nobody on foot sees through the street.
   const cityVisible = () => { const t = below(), r = !!real?.shown, see = ug && !walk?.active; struct.setUnderground(see); buildings.setOpacity(see ? 0.14 : 1); buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active; };
-  const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => x.trip.dir === d && !x.last && x.t > now - 15).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
+  const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => !x.last && x.t > now - 15 && net.platformOf(id, x.trip.dir, x.trip.stops[x.away + 1]?.id, x.trip.stops[x.away - 1]?.id) === d).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
     onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },

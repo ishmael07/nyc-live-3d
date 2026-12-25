@@ -53,3 +53,9 @@ test('a train stays on the track it came in on when the feed drops the stop it s
   t.update(u, t0 + 5); const a = at(); t.update({ ...u, stops: all.slice(1), ts: t0 + 20 }, t0 + 20); const b = at(); assert.ok(t.path.ids.includes('123')); assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05, `${a} ${b}`);
   const far = new Train(n3, 'y'); far.update({ ...u, stops: [stop('123', 0, '1'), ...all.slice(1)] }, t0); t.path = far.path; const c = at(); assert.ok(Math.hypot(a[0] - c[0], a[1] - c[1]) > 3); // the two tracks do lie apart
 });
+
+test('the M stops on the side of the street where the J goes the other way; everywhere else a train keeps its own side', () => {
+  assert.equal(net.platformOf('M13', 'N', 'M12', 'M14') === net.platformOf('M13', 'S', 'M14', 'M12'), false); const a = net.platformOf('M13', 'N', 'M14', 'M12'), b = net.platformOf('M13', 'S', 'M12', 'M14'); assert.ok(a !== b);
+  assert.equal(net.platformOf('127', 'N', '128', '126'), 'N'); assert.equal(net.platformOf('127', 'N'), 'N'); const odd = new Set(); for (const k of net.edges.keys()) { const [p, q, d] = k.split('>'); if (net.platformOf(p, d, q) !== d) odd.add(p); if (net.platformOf(q, d, null, p) !== d) odd.add(q); }
+  assert.deepEqual([...odd].sort(), ['A42', 'D14', 'M11', 'M12', 'M13', 'M14', 'M16', 'M18']);
+});
