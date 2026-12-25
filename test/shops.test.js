@@ -42,7 +42,7 @@ test('an empty front has no name and no light, and a house without shops in the 
 });
 test('shops shut by night and not by day; a light picture at night counts as day', () => {
   assert.ok(open('cafe', 12, 0.5)); assert.ok(!open('fashion', 3, 0.5)); assert.equal(hourOf(undefined, noon), 12.5); assert.equal(hourOf(undefined, night), 2.5); assert.equal(hourOf(0, night), 13); assert.ok(hourOf(1, noon) > 18);
-  const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down');
+  const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down'); const at = (hour) => buildChunk(L, { near: true, now: noon, hour }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.ok(at(3.5) > 8, 'the game says it is half past three at night'); assert.ok(at(22) > 0 && at(22) < at(3.5), 'some are open late'); assert.equal(at(13), 0);
 });
 test('words on the panes belong to the trade and lie on a pane, and nobody is open behind a shutter', () => {
   for (const [k, v] of Object.entries(PANE)) { assert.ok(KINDS.includes(k), k); assert.equal(typeof v[v.length - 1], 'number'); assert.ok(v.length > 1 && v.slice(0, -1).every((t) => t.length < 28), k); }
