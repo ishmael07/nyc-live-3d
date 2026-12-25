@@ -7,6 +7,7 @@ import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TR
 import { ZU, CELLS } from './mesh.js';
 import { createWater } from './water.js';
 import { CUT, cutVersion, folded } from '../walk/gfx/cut.js';
+import { year } from '../year.js';
 
 const base = () => new URL('data/map/', document.baseURI).href;
 const LEVELS = [
@@ -304,7 +305,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     /** The thing being followed (metres), or nothing: buildings in front of it open up. */
     setAim(p, dt) { const a = U.uAim.value; if (p) { a.x = p[0]; a.y = p[1]; a.z = p[2] + 2; } a.w = Math.max(0, Math.min(1, a.w + (p ? dt : -dt) / 0.5)); },
     setVisible(v) { visible = !!v; selStale = true; map.triggerRepaint(); },
-    setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, Date.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
+    setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, year.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },
     /** js: main-thread milliseconds spent in update() since the last call */
     stats() {

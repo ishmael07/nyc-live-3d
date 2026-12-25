@@ -10,6 +10,7 @@ import { createFilm } from './ground/film.js';
 import { cutVersion, lost, folded, setCut } from './gfx/cut.js';
 import { lines } from '../live/structure.js';
 import { createWork } from './work.js';
+import { year } from '../year.js';
 
 const n1 = GN + 1;
 const VIEW = [52, 115]; // litter and hair cracks are drawn as far as this, metres
@@ -124,7 +125,7 @@ export function createStreets({ quality, base, pits = [] }) {
       if (api.levels?.waiting) return; // what is cut out of the ground has to be known before the ground is made
       if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }
-      want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { const key = `${i},${j}`; chunks.set(key, { i, j }); const id = nextId++; pending.set(id, { fail: () => { if (!chunks.get(key)?.ox) chunks.delete(key); lx = 1e9; } }); const [tx, ty] = tileAt(...chunkOrigin(i, j).map((v) => v + 5)); workers[(tx + ty) % workers.length].postMessage({ id, i, j, open: api.levels?.around([...chunkOrigin(i, j), CS]) || null }); }
+      want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { const key = `${i},${j}`; chunks.set(key, { i, j }); const id = nextId++; pending.set(id, { fail: () => { if (!chunks.get(key)?.ox) chunks.delete(key); lx = 1e9; } }); const [tx, ty] = tileAt(...chunkOrigin(i, j).map((v) => v + 5)); workers[(tx + ty) % workers.length].postMessage({ id, i, j, year: year.plain(), open: api.levels?.around([...chunkOrigin(i, j), CS]) || null }); }
       for (const [key, c] of chunks) { const [ox, oy] = chunkOrigin(c.i, c.j); if (Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)) > R * 1.25 + 20) drop(key, c); }
       homeTiles = new Set(); for (const dx of [-260, 260]) for (const dy of [-260, 260]) { const [tx, ty] = tileAt(x + dx, y + dy); homeTiles.add(`${tx}/${ty}`); wantTile(tx, ty); } if (tiles.size > 9) for (const key of tiles.keys()) if (!homeTiles.has(key)) { tiles.delete(key); api.version++; }
     },

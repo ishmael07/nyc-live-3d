@@ -30,6 +30,7 @@ import { GOOGLE_KEY } from './config.js';
 import { buildAtlas, drawBullet, bulletSVG } from './ui/bullets.js';
 import { buildSearch } from './ui/search.js';
 import { createPanel, isSBS, esc } from './ui/panel.js';
+import { year } from './year.js';
 
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
 const params = new URLSearchParams(location.search);
@@ -49,7 +50,7 @@ async function boot() {
   const lighting = { get mode() { return daytime.light; }, set mode(v) { daytime.light = v; } }; { const v = stay.kept?.light || params.get('light'); if (v) lighting.mode = v; } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
   let real = null; // the photographed city, while it is switched on
   const lightDate = () => {
-    if (!real?.shown) return daytime.date; const p = nyParts(Date.now()); return new Date(Date.now() + (13 - (+p.hour + +p.minute / 60)) * 3600000); // Google's photos are taken by day
+    if (!real?.shown) return daytime.date; const p = nyParts(year.now()); return new Date(year.now() + (13 - (+p.hour + +p.minute / 60)) * 3600000); // Google's photos are taken by day
   };
   updateEnv(lightDate());
   const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);

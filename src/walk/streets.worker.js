@@ -14,6 +14,7 @@ import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
 import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
+import { year } from '../year.js';
 
 let base = '', low = false, pits = []; /* the stairs of the subway in the whole city */ const files = new Map(), tiles = new Map(), homes = new Map();
 const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
@@ -116,5 +117,5 @@ async function graph(tx, ty) {
 }
 self.onmessage = async ({ data: m }) => {
   if (m.base) { base = m.base; low = !!m.low; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
-  try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
+  year.take(m.year); try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
 };

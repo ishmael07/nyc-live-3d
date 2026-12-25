@@ -1,9 +1,9 @@
-// The clock of the light. Live: the sun, the moon and the lamps of New York now. Day cycle: a whole day in 48 minutes. Or one hour that stays. Trains and buses keep their real times in all of them; only the light moves.
+// The clock of the light. Live: the sun, the moon and the lamps of New York now. Day cycle: a whole day in 48 minutes. Or one hour that stays. Trains and buses keep their real times in all of them; only the light moves. The day it is comes from year.js.
 import { sunPosition } from '../env.js';
+import { year, zone } from '../year.js';
+export { zone };
 const DAY = 86400000, HOUR = 3600000, KEY = 'daytime', { floor, abs, max, min } = Math;
 export const SPEED = 30; // the day cycle: seconds of the sky in one second
-/** Is a moment in the summer time of New York (second Sunday in March to first Sunday in November, two in the morning)? Milliseconds between its clocks and universal time. */
-export function zone(t) { const y = new Date(t - 5 * HOUR).getUTCFullYear(), sunday = (m, n) => { const d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + ((7 - d) % 7) + 7 * (n - 1)); }; return t >= sunday(2, 2) + 7 * HOUR && t < sunday(10, 1) + 6 * HOUR ? -4 * HOUR : -5 * HOUR; }
 /** Clock of New York at a moment, 0..24. */
 export const hourOf = (t) => ((((+t + zone(+t)) % DAY) + DAY) % DAY) / HOUR;
 const height = (t) => (sunPosition(new Date(t)).alt * 180) / Math.PI;
@@ -13,27 +13,28 @@ export function marksOf(t) {
   const cross = (deg, a, b) => { const up = height(b) > height(a); for (let i = 0; i < 24; i++) { const c = (a + b) / 2; if (height(c) > deg === up) b = c; else a = c; } return (a - m0) / HOUR; }; const n0 = best - 12 * HOUR, n1 = best + 12 * HOUR;
   marksOf.day = m0; return (marksOf.seen = { dawn: cross(-6, n0, best), sunrise: cross(-0.8, n0, best), noon: (best - m0) / HOUR, golden: cross(3, best, n1), sunset: cross(-0.8, best, n1), blue: cross(-6, best, n1) });
 }
-/** now(): the real time in milliseconds; store: where the choice is kept (localStorage), or null. */
-export function createDaytime({ now = Date.now, store = null } = {}) {
+/** now(): the moment of the day that is shown, in milliseconds; real(): what the day cycle runs by; store: where the choice is kept (localStorage), or null; date: year.js, for whoever listens to it. */
+export function createDaytime({ now = Date.now, real = now, store = null, date = null } = {}) {
   let mode = 'live', hour = 12, t0 = 0, real0 = 0, name = 'auto'; const heard = new Set();
   const wrap = (h) => ((h % 24) + 24) % 24, day0 = (t) => floor((t + zone(t)) / DAY) * DAY - zone(t), tell = () => { try { store?.setItem(KEY, api.light); } catch {} for (const f of heard) f(api); };
   const api = {
     get mode() { return mode; },
     /** The moment whose sky is shown, in milliseconds. */
-    get t() { const n = now(); return mode === 'live' ? n : mode === 'cycle' ? t0 + (n - real0) * SPEED : day0(n) + api.hour0 * HOUR; },
+    get t() { const n = now(); return mode === 'live' ? n : mode === 'cycle' ? t0 + (real() - real0) * SPEED : day0(n) + api.hour0 * HOUR; },
     get hour0() { const m = name === 'day' || name === 'golden' ? marksOf(now()) : null; return !m ? hour : name === 'day' ? 13 : m.golden; }, // what other parts of the game ask for by name follows the season
     get date() { return new Date(api.t); }, get hour() { return hourOf(api.t); }, get marks() { return marksOf(now()); },
-    live() { mode = 'live'; name = 'auto'; tell(); }, cycle(h = api.hour) { t0 = day0(now()) + wrap(h) * HOUR; real0 = now(); mode = 'cycle'; name = 'cycle'; tell(); }, fix(h) { mode = 'fixed'; name = ''; hour = wrap(h); tell(); },
+    live() { mode = 'live'; name = 'auto'; tell(); }, cycle(h = api.hour) { t0 = day0(now()) + wrap(h) * HOUR; real0 = real(); mode = 'cycle'; name = 'cycle'; tell(); }, fix(h) { mode = 'fixed'; name = ''; hour = wrap(h); tell(); },
     /** All of it as one word, for whoever keeps it or puts it back: auto, cycle, day, golden, night or h and the hour. */
     get light() { return name === 'cycle' ? `cycle${api.hour.toFixed(2)}` : name || `h${hour.toFixed(2)}`; },
     set light(v) { v = String(v || 'auto'); const n = +(/^(?:h|cycle)([\d.]+)$/.exec(v)?.[1] ?? NaN); if (v.startsWith('cycle')) return api.cycle(Number.isFinite(n) ? n : undefined); if (v[0] === 'h' && Number.isFinite(n)) return api.fix(n); if (v === 'day' || v === 'golden' || v === 'night') { mode = 'fixed'; name = v; hour = v === 'night' ? 23 : 13; return tell(); } api.live(); },
     /** Calls f whenever somebody chooses another time; gives back what ends that. */
     on(f) { heard.add(f); return () => heard.delete(f); },
   };
+  date?.on((_, what) => { if (what !== 'date') return; if (mode === 'cycle') { const h = api.hour; t0 = day0(now()) + h * HOUR; real0 = real(); } for (const f of heard) f(api); }); // another day: the same hour of it
   try { const kept = store?.getItem(KEY); if (kept) api.light = kept; } catch {} return api;
 }
 const box = () => { try { return globalThis.localStorage || null; } catch { return null; } };
-export const daytime = createDaytime({ store: box() });
+export const daytime = createDaytime({ now: () => year.now(), real: Date.now, store: box(), date: year });
 
 const two = (n) => String(n).padStart(2, '0'); /** 16.5 as 4:30 PM. */
 export const say = (h) => { const m = floor((((h % 24) + 24) % 24) * 60 + 0.5) % 1440, a = floor(m / 60); return `${a % 12 || 12}:${two(m % 60)} ${a < 12 ? 'AM' : 'PM'}`; };

@@ -4,6 +4,7 @@ import { sampler, KERB } from '../build.js';
 import { CS } from '../tile.js';
 import { CELLS, PAGE } from './cells.js';
 import { crowdOf, zone } from './where.js';
+import { year } from '../../year.js';
 
 export const BIT = 8; // numbers per thing: x, y, height of the ground, turn, size against the picture, number of the picture (NAMES), how far its corners stand up, seed
 export const NAMES = Object.keys(CELLS).filter((k) => CELLS[k][0] >= PAGE.leaves), NO = Object.fromEntries(NAMES.map((k, i) => [k, i]));
@@ -14,7 +15,7 @@ const soft = (x, y, k) => { const i = floor(x), j = floor(y), f = x - i, g = y -
 
 /** How many leaves lie about, month by month, against the end of November, when most do. */
 const LIE = [0.42, 0.34, 0.26, 0.12, 0.08, 0.07, 0.07, 0.10, 0.22, 0.70, 1, 0.62];
-export const fallen = (now = new Date()) => { const m = now.getMonth() + (now.getDate() - 15) / 30, i = floor(m), f = m - i; return LIE[(i + 12) % 12] * (1 - f) + LIE[(i + 13) % 12] * f; };
+export const fallen = (now = year.date) => { const m = now.getMonth() + (now.getDate() - 15) / 30, i = floor(m), f = m - i; return LIE[(i + 12) % 12] * (1 - f) + LIE[(i + 13) % 12] * f; };
 const OAK = ['oak1', 'oak2', 'oak3', 'oak1', 'curl2'], MAPLE = ['maple1', 'maple2', 'maple3', 'curl1'], PLAIN = ['linden', 'curl1', 'linden', 'curl2'];
 /** The leaves of a tree by the number of its species (scripts/7_streets.py). */
 export const leavesOf = (k) => (k === 1 ? ['plane1', 'plane1', 'maple3', 'curl1'] : k === 2 || k === 19 || k === 23 ? ['locust'] : k === 4 || k === 14 || (k > 27 && k < 30) ? OAK : k === 5 ? ['ginkgo1', 'ginkgo2'] : k >= 10 && k <= 12 || k === 17 ? MAPLE : k === 26 || k === 27 || k === 30 ? [] : PLAIN);

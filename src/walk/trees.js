@@ -8,6 +8,7 @@ import { Kit, Herd, kitMaterial } from './kit.js';
 import { createFar } from './far.js';
 import { createWork } from './work.js';
 import { PAGE, SPAN } from './ground/cells.js';
+import { year } from '../year.js';
 
 // species number in the data (scripts/7_streets.py) -> shape; the rest grow like a maple
 const KIND = { 1: 'plane', 2: 'locust', 3: 'pear', 4: 'pinoak', 5: 'ginkgo', 6: 'pagoda', 7: 'zelkova', 8: 'linden', 9: 'linden', 13: 'pear', 15: 'zelkova', 17: 'pinoak', 18: 'pear', 19: 'locust', 20: 'pear', 21: 'pear', 22: 'pear', 23: 'pagoda', 24: 'pinoak', 26: 'conifer', 27: 'conifer', 28: 'pinoak', 29: 'pinoak', 30: 'conifer', 31: 'pear', 32: 'linden', 33: 'zelkova', 34: 'pear', 37: 'pagoda', 40: 'shrub', 41: 'laurel' }, SMALL = new Set([18, 20, 21, 22, 31, 34]);
@@ -28,7 +29,7 @@ const COVER = `float bandCover(vec3 b){ float px=max(length(vec2(dFdx(b.x),dFdy(
 const FURROW = `float furrow(vec2 u, vec2 f){ vec2 w=vec2(vno(u*vec2(5.,2.3)+3.)-.5,vno(u*vec2(3.,2.)+17.)-.5), q=u*f+w*vec2(1.5,.7); float a=abs(vno(q)-.5)*2., b=abs(vno(q*vec2(1.7,1.5)+23.)-.5)*2., c=abs(vno(q*vec2(.8,4.2)+51.)-.5)*2.; return smoothstep(.0,.42,min(a,min(b*1.2,c*2.1+.12)))*(.80+.20*vno(u*vec2(170.,60.))); }`;
 
 export function createTrees({ streets, quality }) {
-  const low = quality === 'low', group = new THREE.Group(), d0 = new Date(), kinds = new Map(), now = season(d0.getMonth() + d0.getDate() / 31), soft = now === 'bare'; // soft: bare crowns are laid over the picture with the share of each point that their twigs cover, never as single dots
+  const low = quality === 'low', group = new THREE.Group(), d0 = year.date, kinds = new Map(), now = season(d0.getMonth() + d0.getDate() / 31), soft = now === 'bare'; // soft: bare crowns are laid over the picture with the share of each point that their twigs cover, never as single dots
   const R = low ? [0, 17, soft ? 40 : 60, 230] : soft ? [19, 52, 52, 420] : [19, 56, 125, 420], CAP = low ? [0, 4, soft ? 16 : 34, 620] : [6, 30, soft ? 0 : 130, 2200], BR = low ? [0, 9, 18] : [9, 30, 30], BC = low ? [0, 6, 12, 160] : [8, 46, 0, 520], FAR = low ? [230, 620, 500] : [420, 1300, 3600], last = low ? 2 : 1, fade = R[last], EDGE = soft ? 9 : 0, melt = (p) => `smoothstep(${(fade - 3).toFixed(1)},${(fade + 3).toFixed(1)},distance(${p},uEyeW.xy))`; // where the picture takes over from the model; both are drawn for a few metres and melt into each other
   const uPx = { value: low ? 0.0022 : 0.0011 }, vp = new THREE.Vector4(), seen = (r, s, cam) => { if (cam.isPerspectiveCamera) { r.getCurrentViewport(vp); if (vp.w > 8) uPx.value = 2 / (vp.w * Math.abs(cam.projectionMatrix.elements[5])); } }; // width of a point one metre away
   const wind = 'float wa=uTime*1.35+instanceMatrix[3][0]*.31+instanceMatrix[3][1]*.23, wb=uTime*3.1+position.x*1.7+position.y*1.3+instanceMatrix[3][0]; float wk=max(0.,position.z-3.)*.0022; transformed.xy+=vec2(sin(wa)+.4*sin(wa*2.3+1.),cos(wa*.83)+.3*sin(wa*1.9))*wk*position.z*.12';

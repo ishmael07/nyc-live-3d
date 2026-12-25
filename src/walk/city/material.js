@@ -12,6 +12,7 @@ import { GLSL_GLASS, ROOMU } from './front/glass.js';
 import { GLSL_FRONT } from './front/surface.js';
 import { SIGN_VS, SIGN_FS } from './front/signs.js';
 import { GATE } from '../levels/central.js';
+import { year } from '../../year.js';
 
 const VARY = /* glsl */ `
 flat varying uvec4 vA, vB, vC, vD, vS; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`, WARY = /* glsl */ `
@@ -354,9 +355,9 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
     if(slot==6&&(fl&(1<<22))!=0&&N.z>.7){ vec2 q=p/.055, c=floor(q); q=fract(q)-.5; float o=mod(c.x+c.y,2.)>.5?1.:-1.; vec2 u=vec2(q.x+o*q.y,q.x-o*q.y)*.7071; float k=clamp(1.-fwidth(p.x)/.03,0.,1.), h=smoothstep(.12,.05,abs(u.x))*smoothstep(.42,.3,abs(u.y))*k; s.c*=.8+.6*h; s.r=mix(.55,.35,h); s.n=normalize(vec3(u.x*h*2.*vec2(1.,o),1.)); s.c=mix(s.c,vec3(.15,.085,.05),.5*smoothstep(.55,.8,m_vno(p*2.1,sd*40.))); } }
   float lip=slot==1||(slot==6&&vL.w<.6)||slot==11?smoothstep(vL.w-.085,vL.w-.055,vL.y)*step(abs(N.z),.5)*step(vL.w,1.2)*.85:0.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,metal,s.ao*ao,glow,lip); }`;
 /** 1 from the first of December to the sixth of January in New York: firs and candles stand behind some windows. */
-export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
+export function feast(now = year.date) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
 /** How cold it is outside, 0..1 from the calendar of New York: from December to March the panes of warm rooms mist over. */
-export function cold(now = new Date()) { const m = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(now); return m === 12 || m < 3 ? 1 : m === 3 || m === 11 ? 0.5 : 0; }
+export function cold(now = year.date) { const m = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(now); return m === 12 || m < 3 ? 1 : m === 3 || m === 11 ? 0.5 : 0; }
 /** The light comes last and is written out once. Compilers write a function out at every place that calls it, and `lit` at a dozen places made the program of the signs four times as long. Only for programs that draw one surface in a pixel. */
 export function once(fs) {
   const a = fs.indexOf('void lit('), b = fs.indexOf('\n}\n', a) + 3, m = fs.lastIndexOf('void main(){'), MIR = 'vec3 mir(vec3 R, vec3 N, float k){ return across(vWpos,R,N)*k; }', pane = fs.includes(MIR); if (a < 0 || b < 3 || m < b) return fs;

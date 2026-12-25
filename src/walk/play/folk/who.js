@@ -1,11 +1,12 @@
 // Who somebody is: worked out from how he looks and from the number he was made of, so that the same person is always the same. Nothing here needs a browser.
 import { crowd } from '../../people/cast.js';
+import { year } from '../../../year.js';
 
 const F = 'Rosa,Denise,Mei,Tanya,Ingrid,Yolanda,Priya,Colleen,Fatima,Bea,Nadia,Lorraine,Sook-hee,Marisol,Joyce,Ayesha,Deb,Carmen,Wanda,Talia,Ngozi,Simone,Paulette,Keiko,Ana,Ruth,Destiny,Svetlana,Maureen,Ximena,Hannah,Odette,Gloria,Shanice,Linh,Teresa,Zora,Francine,Iris,Dolores'.split(',');
 const M = 'Sal,Marcus,Hector,Dmitri,Kwame,Lou,Ravi,Declan,Omar,Chen,Tito,Walter,Andre,Yusuf,Benny,Ignacio,Moshe,Terrence,Pavel,Junior,Amir,Gus,Leon,Rashid,Eddie,Minh,Clyde,Stavros,Felix,Ruben,Isaiah,Vito,Tariq,Norm,Jamal,Oleg,Curtis,Rafael,Desmond,Artie'.split(',');
 const FROM = ['Ohio', 'Lyon', 'Osaka', 'Leeds', 'Minnesota', 'Turin', 'Sao Paulo', 'Kansas', 'Bergen', 'Seoul', 'Texas', 'Hamburg', 'Adelaide', 'Valencia', 'Nova Scotia', 'Nashville'];
 const part = (r, k) => { const v = Math.sin(r * 9173.13 + k * 77.7) * 43758.5453; return v - Math.floor(v); };
-let LOOKS = null; const lookOf = (p) => (LOOKS ||= crowd(new Date().getMonth()))[p.look] || {};
+let LOOKS = null; const lookOf = (p) => (LOOKS ||= crowd(year.date.getMonth()))[p.look] || {};
 export const KINDS = { tourist: 'visitor', commuter: 'commuter', student: 'student', retired: 'retired', parent: 'parent', courier: 'courier', office: 'office worker', musician: 'musician', dogs: 'dog owner', jogger: 'runner', vendor: 'street vendor', news: 'newsstand', doorman: 'doorman' };
 
 /** p: somebody from the crowd. hot: how much of a sight this place is, 0 .. 1; hour: 0 .. 24; look: what he wears, when it is known.

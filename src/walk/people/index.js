@@ -13,6 +13,7 @@ import { createScenes } from './scenes.js';
 import { createCrowd } from './crowd.js';
 import { createCompany } from './company.js';
 import { heat, hourOf } from './places.js';
+import { year } from '../../year.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 export { YOU };
@@ -61,7 +62,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     o.userData.ids = me.seat ? SELF : undefined; // in a fast car: known by name, not looked for near its last place
   }
   // ---------------------------------------------------------------- everybody else
-  const month = new Date().getMonth(), LOOKS = crowd(month), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), outfits = outfitTexture(table.map((c) => ({ ...c.tint, seed: c.seed }))), unseen = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false }), stock = createStock({ low, group, moves, outfits, looks: LOOKS, invisible: unseen });
+  const month = year.date.getMonth(), LOOKS = crowd(month), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), outfits = outfitTexture(table.map((c) => ({ ...c.tint, seed: c.seed }))), unseen = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false }), stock = createStock({ low, group, moves, outfits, looks: LOOKS, invisible: unseen });
   /** Who is about at this place and hour. So many bodies stay loaded; every half minute somebody new comes and the one who has been longest goes. */
   const ABOUT = low ? 8 : 20, turn = [], drawn = { x: 1e9, y: 0, t: 0 };
   function renew(t) {

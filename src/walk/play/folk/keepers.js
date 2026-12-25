@@ -2,6 +2,7 @@
 import { borough } from './say.js';
 import { toLngLat } from '../../../geo.js';
 import { part } from '../../people/cast.js';
+import { year } from '../../../year.js';
 const { hypot, cos, sin, atan2, floor } = Math, hash = (x, y, k = 0) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.7) * 43758.5453; return v - floor(v); };
 const GRAND = /^(Park Av|5 Av|West End|Central Park [WS]|Riverside D|Sutton P|East End|Gramercy|Beekman)/i; // where most of the big houses have a doorman
 const HOTEL = /^(hotel|theatre|luxury)$/;
@@ -15,7 +16,7 @@ export function createKeepers(F) {
   return {
     list, wants, update(dt) {
       if (walk.inside || play.world || (t -= dt) > 0) return; t = 0.9; const L = wants().slice(0, MOST), keep = new Set(L.map((q) => q[1])); for (const [k, p] of list) if (p.dead) list.delete(k); else if (!keep.has(k) && !p.folk && (p.d > R + 8 || cos(atan2(p.y - me.y, p.x - me.x) - me.yaw) < 0)) { p.dead = true; list.delete(k); }
-      for (const [, k, x, y, z, a, job] of L) { if (list.has(k) || list.size >= MOST) continue; const news = job === 'news', p = F.add({ seed: hash(x, y, 9), x, y, z: z ?? walk.streets.height(x, y), heading: a, job, fixed: news, small: news, stays: true, gone: 1, move: news ? 'work' : 'stand', look: news ? null : part('doorman', new Date().getMonth(), (l) => !l.bag && (l.shoes === 'dress' || l.top === 'coat') && !l.old) }); p.rest = p.move; list.set(k, p); }
+      for (const [, k, x, y, z, a, job] of L) { if (list.has(k) || list.size >= MOST) continue; const news = job === 'news', p = F.add({ seed: hash(x, y, 9), x, y, z: z ?? walk.streets.height(x, y), heading: a, job, fixed: news, small: news, stays: true, gone: 1, move: news ? 'work' : 'stand', look: news ? null : part('doorman', year.date.getMonth(), (l) => !l.bag && (l.shoes === 'dress' || l.top === 'coat') && !l.old) }); p.rest = p.move; list.set(k, p); }
     }, reset() { list.clear(); },
   };
 }

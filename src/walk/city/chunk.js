@@ -15,6 +15,7 @@ import { CS, chunkAt } from '../tile.js';
 import { toLngLat } from '../../geo.js';
 import { tongueAt, areaAt } from './front/words.js';
 import { lowered } from '../../city/spans.js';
+import { year } from '../../year.js';
 export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
 const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin)); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
@@ -54,7 +55,7 @@ const COLOUR = (h, c) => (c === 'sash' ? h.sash : c === 'iron' ? h.iron : c === 
 /** What the registers say about the shops of a house and the sidewalk before it goes into its record, once. */
 function meet(b, q) { if (!q) return; b.asked = true; b.quarter = q.quarter; b.grand = q.grand; b.kerb = q.depth; if (!q.fronts) return; b.tenants = { names: q.names, vacant: q.vacant }; b.shops = q.fronts; b.flags = (b.flags | 1) & ~16; b.names = q.names.map((n) => n.text); }
 /** list: records that belong to this chunk, each with ox, oy = where the chunk's corner lies in the record's own metres. opt: { near, low, X, Y world place of the chunk's corner } */
-export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night = clock.night, hour = clock.hour, now = new Date(), portals = null } = {}) {
+export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night = clock.night, hour = clock.hour, now = year.date, portals = null } = {}) {
   const [ci, cj] = chunkAt(X + 1, Y + 1), who = known(ci, cj), feast = near && festive(now), month = now.getMonth(), winter = month > 9 || month < 4;
   const [lng, lat] = toLngLat(X + CS / 2, Y + CS / 2), tongue = tongueAt(lng, lat), area = (r) => areaAt(lng, lat, r);
   const awake = Math.hypot(X + CS / 2 + 460, (Y + CS / 2 - 2015) * 0.8) < 270; /* around Times Square the shops are open till after midnight */ const houses = [], icons = [], keep = []; for (const b of list) lowered(b, X - b.ox, Y - b.oy); for (const b of list) { b.tongue = tongue; b.area = area; b.awake = awake; const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000 || (OWN.has(b.bin) && !(b.flags & 0x4000))) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; if (who && !b.asked) meet(b, who(b)); const h = plan(b, b.ox, b.oy, low ? 24 : 46); if (h.engine !== undefined && /paint/.test(tone(b.wall).kind)) b.wall = 1 + (b.bin & 1); /* the city looks after its fire houses: red brick, no old paint that comes off */ h.festive = feast; h.winter = winter; h.trees = feast && month === 11 && now.getDate() < 25; h.row = houses.length; h.world = world; houses.push(h); }
