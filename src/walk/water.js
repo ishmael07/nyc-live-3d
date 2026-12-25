@@ -56,14 +56,18 @@ void main(){
 #else
   WAVE(.62,.125,1.7,.94,2.0) lost+=.008;
 #endif
-  float str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
+  float j0=ignW(gl_FragCoord.xy), j1=ignW(gl_FragCoord.yx+17.), str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
 #ifndef POND
   // the wake of a boat: two arms of steep short waves at 19.5 degrees, waves across between them, white water behind the stern. uBoat: x, y, length, how fast; uBoatV: its heading, half its width
   for(int i=0;i<BOATS;i++){ vec4 b=uBoat[i], v=uBoatV[i]; if(b.w<.4) continue; vec2 r=w-b.xy; float a=-dot(r,v.xy)+b.z*.5, o=dot(r,vec2(-v.y,v.x)); if(a<-2.||a>1100.||abs(o)>a*.42+v.z*2.+4.) continue; float fade=exp(-a/(90.+b.w*42.)), lam=b.w*b.w*.64, L=max(lam*.34,1.6), arm=a*.354+v.z*.7, da=(abs(o)-arm)/(1.6+a*.045), ph=6.2832*(a*.62+abs(o)*.88)/L, near=1.-smoothstep(L*.12,L*.42,px); vec2 out1=normalize(vec2(-v.y,v.x)*sign(o)-v.xy*.7);
     float A=exp(-da*da)*fade*min(b.w*.030,.22), B=smoothstep(arm,arm*.4,abs(o))*fade*min(b.w*.012,.07); g+=out1*cos(ph)*A*near-v.xy*cos(6.2832*a/max(lam,3.)-o*o*.02/max(L,1.))*B*(1.-smoothstep(lam*.1,lam*.4,px)); lost+=(A*A+B*B)*.5*(1.-near);
     float st=smoothstep(v.z*1.15+a*.035,v.z*.35+a*.012,abs(o))*exp(-max(a-b.z,0.)/(16.+b.w*13.))*step(b.z*.86,a), bow=exp(-da*da*2.6)*exp(-a/(b.z*1.7+4.))*step(0.,a), fn=wn(w*.8+vec2(T*.2)).x*.55+wn(w*2.7).x*.45; foam=max(foam,(smoothstep(.25,.75,fn+st*.75-.42)*st+bow*smoothstep(.35,.7,fn+.15))*min(1.,b.w*.22)); lost*=1.-.55*st; }
   // wash at the foot of the walls, crests that break when it blows, lines of froth
-  { float n1=wn(w*.23+vec2(T*.06,-T*.05)).x, n2=wn(w*1.7-vec2(T*.13,0.)).x, lap=.5+.5*sin(T*.9+n1*9.), e=1.-smoothstep(.2,1.3+1.6*lap*n1,sh); if(s<in0+9.||in0<-2.) foam=max(foam,e*smoothstep(.45,.8,n1*.4+n2*.6+.12)*.55); foam=max(foam,smoothstep(.028,.05,crest*amp*step(6.5,U))*smoothstep(.55,.85,n2)*min(1.,(U-6.5)*.22)); foam=max(foam,(1.-smoothstep(.02,.09,abs(wn(q.yx*vec2(.012,.05)+3.).x-.5)))*smoothstep(.62,.9,n2)*smoothstep(1.2,.1,px)*.16*open); }
+  { float n1=wn(w*.23+vec2(T*.06,-T*.05)).x, n2=wn(w*1.7-vec2(T*.13,0.)).x, lap=.5+.5*sin(T*.9+n1*9.), e=in0>-2.?1.-smoothstep(.2,1.3+1.6*lap*n1,sh):0.;
+#ifndef FEW
+    if(uPastOn>.5&&dist<140.){ float a0=j0*1.5708; for(int i=0;i<4;i++){ float a=a0+float(i)*1.5708; vec4 q=uPast*vec4(vWpos+vec3(vec2(cos(a),sin(a))*(.25+1.1*lap*n1+.5*j1),.32),1.); vec2 c=q.xy/q.w*.5+.5; if(q.w>.1&&min(c.x,c.y)>0.&&max(c.x,c.y)<1.){ float d=textureLod(tLin,c,0.).r; e+=.4*step(d,q.w-.04)*step(q.w-1.6-q.w*.02,d); } } e=min(e,1.)*(1.-smoothstep(90.,140.,dist)*step(in0,-2.)); }
+#endif
+    foam=max(foam,e*smoothstep(.45,.8,n1*.4+n2*.6+.12)*.55); foam=max(foam,smoothstep(.028,.05,crest*amp*step(6.5,U))*smoothstep(.55,.85,n2)*min(1.,(U-6.5)*.22)); foam=max(foam,(1.-smoothstep(.02,.09,abs(wn(q.yx*vec2(.012,.05)+3.).x-.5)))*smoothstep(.62,.9,n2)*smoothstep(1.2,.1,px)*.16*open); }
 #endif
   if(uRain>.05){ if(px<.045){ for(int i=0;i<2;i++){ vec2 p=w*(3.2+float(i)*1.9)+float(i)*7.7, c=floor(p); vec2 h=vec2(hash2(c),hash2(c+31.)); float t=fract(T*1.35+h.x*17.), r; vec2 d=fract(p)-.25-.5*h.yx; r=length(d); float a=step(fract(h.x*91.7+floor(T*1.35+h.x*17.)*.37),uRain*.8); g+=d/max(r,1e-3)*sin((r-t*.42)*70.)*exp(-abs(r-t*.42)*26.)*(1.-t)*.62*a; } } lost+=.010*uRain; }
   float white=0.;
@@ -72,13 +76,13 @@ void main(){
 #endif
   float sg2=lost*str*str+.0006, gx=length(g); vec3 N=normalize(vec3(-g,1.));
   float nv=max(dot(N,V),.03), sg=sqrt(sg2), F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5)); // rough water mirrors less at a flat angle (Bruneton 2010)
-  float rough=clamp(sqrt(sqrt(sg2*2.)),.05,.62), j0=ignW(gl_FragCoord.xy), j1=ignW(gl_FragCoord.yx+17.); vec3 up=vec3(0.,0.,1.), R=reflect(-V,N); R.z=abs(R.z)+sg*.35; R=normalize(R); vec3 far=skyAt(R), m;
+  float rough=clamp(sqrt(sqrt(sg2*2.)),.05,.62); vec3 up=vec3(0.,0.,1.), R=reflect(-V,N); R.z=abs(R.z)+sg*.35; R=normalize(R); vec3 far=skyAt(R), m;
 #ifndef FEW
   // every frame other facets of the rough water, blended by the past frames: that draws lights and towers out into long streaks. At night lamps and windows are far brighter than a screen shows them
-  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); if(dist>400.) c=mix(c,sk,smoothstep(.03,.14,r3.z)); c=mix(c,h.rgb,h.a); if(uDark>.05) c+=max(c-sk*1.4-.02,0.)*1.6*uDark; m+=min(c,vec3(90.)); }
+  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); if(dist>400.) c=mix(c,sk,smoothstep(.03,.14,r3.z)); c=mix(c,h.rgb,h.a); c+=max(c-sk*1.4-.02,0.)*.35*uDark; m+=min(c,vec3(mix(90.,3.2,uDark))); }
   m/=float(RAYS);
 #else
-  m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb; m=mix(m,far,smoothstep(.35,.8,R.z)*.6); if(uDark>.05) m+=max(m-far*1.4,0.)*1.2*uDark;
+  m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb; m=mix(m,far,smoothstep(.35,.8,R.z)*.6); m+=max(m-far*1.4,0.)*.6*uDark;
 #endif
   float sun=sunVis(vWpos+vec3(0.,0.,.3),up); vec3 E=volE(vWpos+vec3(0.,0.,1.),up)+lampE(vWpos,up)*.6, deep=mix(vec3(.052,.056,.030),vec3(.020,.036,.032),smoothstep(0.,70.,sh)); // the green-brown of the tidal rivers, muddy close to the land
 #ifdef POND
