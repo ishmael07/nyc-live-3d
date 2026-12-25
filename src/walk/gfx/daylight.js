@@ -26,7 +26,7 @@ float sunVis(vec3 w, vec3 n){ vec3 q; float k=1.; if(uCabW.x>0.&&aboard(w,q)){ v
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
-vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; } // a phone does without the last four
+vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); for(int c=0;c<4;c++) gL[c]*=uVolC.w; vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; } // a phone does without the last four
 // light on a surface that looks along n; b: n and 1, less what is hidden
 vec3 volR(vec4 b, vec3 n){ vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
   return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+dot(g.yzwx,b)*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
