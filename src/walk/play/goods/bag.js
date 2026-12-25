@@ -4,7 +4,7 @@ import { dollars } from '../store.js';
 import { ITEMS, effect } from './catalog.js';
 import { picture } from './icons.js';
 import { SLOTS } from './wear.js';
-import { AWARDS, CAP, WEEK } from './rules.js';
+import { AWARDS, CAP, WEEK, tally } from './rules.js';
 import { TOKENS, BOROUGH, PRIZES } from './tokens.js';
 import { LAND, HARLEM, at } from './city.js';
 
@@ -34,7 +34,7 @@ export function createBag(play, api) {
       const count = (b) => `${TOKENS.filter((t) => t.b === b && F[t.id]).length}/${TOKENS.filter((t) => t.b === b).length}`;
       return `<div class="gd-side gd-finds"><svg class="gd-map" viewBox="-2480 -2080 4940 4900" aria-label="Map of the five boroughs"><path class="land" d="${LAND}"/><path class="river" d="${HARLEM}"/>${[['M', -1000, -700], ['B', -30, 830], ['Q', 1330, 30], ['X', 860, -1420], ['S', -1560, 1720]].map(([b, x, y]) => `<text x="${x}" y="${y}">${BOROUGH[b].replace('the ', '')} ${count(b)}</text>`).join('')}${[...TOKENS].sort((a, b) => (F[a.id] ? 1 : 0) - (F[b.id] ? 1 : 0)).map(dot).join('')}</svg></div><div class="gd-info gd-place"><div class="gd-of"><b>${n}</b><span>of ${TOKENS.length} tokens</span></div><h3>${esc(F[cur.id] ? cur.name : 'Still out there')}</h3><p>${esc(F[cur.id] ? cur.fact : `${BOROUGH[cur.b][0].toUpperCase() + BOROUGH[cur.b].slice(1)}. ${cur.hint}.`)}</p>${next ? `<small>At ${next[0]}: ${esc(next[4].replace(/^[^.]*\. /, ''))}</small>` : '<small>All of them. The city is yours</small>'}<div class="gd-do"><button data-step="-1">Back</button><button data-step="1" class="main">Next</button></div></div>`;
     },
-    cards() { const G = store.data.awards || {}, S = store.data.stats, L = [...AWARDS].sort((a, b) => (G[b.id] || 0) - (G[a.id] || 0)); return `<div class="gd-side"><div class="gd-cards">${L.map((a) => { const on = G[a.id], v = Math.min(a.n, S[a.stat] || 0); return `<div class="${on ? 'on' : ''}">${picture(ITEMS[a.item].art)}<span><b>${esc(a.name)}</b><em>${esc(a.text)}</em>${!on && a.n > 1 ? `<i><u style="width:${(v / a.n) * 100}%"></u></i>` : ''}</span></div>`; }).join('')}</div></div>`; },
+    cards() { const G = store.data.awards || {}, S = store.data.stats, L = [...AWARDS].sort((a, b) => (G[b.id] || 0) - (G[a.id] || 0)); return `<div class="gd-side"><div class="gd-cards">${L.map((a) => { const on = G[a.id], v = Math.min(a.n, tally(S, a)); return `<div class="${on ? 'on' : ''}">${picture(ITEMS[a.item].art)}<span><b>${esc(a.name)}</b><em>${esc(a.text)}</em>${!on && a.n > 1 ? `<i><u style="width:${(v / a.n) * 100}%"></u></i>` : ''}</span></div>`; }).join('')}</div></div>`; },
   };
   /** One page into any element. small: on the phone. */
   function paint(el, p, small, head = true) { const y = el.querySelector('.gd-grid,.gd-side')?.scrollTop || 0; el.innerHTML = `${head ? `<nav class="gd-tabs">${PAGES.map(([k, n], i) => `<button data-page="${k}"${k === p ? ' class="on"' : ''}><kbd>${i + 1}</kbd>${n}</button>`).join('')}<span>${dollars(store.cash)}</span><button data-x aria-label="Close">${ui.icon('M6 6l12 12M18 6 6 18')}</button></nav>` : ''}<div class="gd-page ${p}">${pages[p]()}</div>`; const g = el.querySelector('.gd-grid,.gd-side'); if (g && y) g.scrollTop = y; el.querySelector('.gd-tile.on')?.scrollIntoView?.({ block: 'nearest' }); void small; }

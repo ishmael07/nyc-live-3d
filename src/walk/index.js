@@ -29,7 +29,7 @@ import { createNav } from './nav/index.js';
 import { createHud } from './hud.js';
 import { createPhone, fare } from './phone.js';
 import { createTrail } from './trail.js';
-import { createInside } from './inside.js';
+import { createInside } from './inside.js'; import { detail as stationDetail } from '../live/station.js';
 import { createPeople } from './people/index.js';
 import { loadMaterials } from './mat/index.js';
 import { initCut, clearCut } from './gfx/cut.js';
@@ -40,7 +40,7 @@ import { createIcons } from './icons/index.js';
 import { viewOf } from './nav/views.js'; import { signs as boards3 } from '../live/station.js';
 
 export async function createWalk(app) {
-  const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk');
+  const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk'); stationDetail.low = low;
   const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/` }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.map = map; view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null; const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
   let wish = 0; // counts what the visitor has asked for: an answer that comes after the next wish is not wanted any more
