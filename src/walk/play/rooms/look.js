@@ -71,7 +71,7 @@ export function createLook({ low }) {
     /** Paints on for at most `ms` milliseconds. */
     work(ms = 3) { if (done) return true; if (!sheet) { sheet = canvas(S); sheet.g = sheet.getContext('2d'); } const t = performance.now(); let more = true; while (more && performance.now() - t < ms) more = paint(sheet.g, at++, S); if (!more) { done = true; uPic.value = tex(sheet); } return done; },
     /** The sheet of this one shop: name, menu, prices, hours. */
-    own(o) { const s = low ? 512 : OWN; own?.dispose(); const c = canvas(s); paintOwn(c.getContext('2d'), o, s); own = tex(c); uOwn.value = own; },
+    paper(o) { const s = low ? 512 : OWN, c = canvas(s); paintOwn(c.getContext('2d'), o, s); return tex(c); }, own(t) { own?.dispose(); uOwn.value = own = t; },
     mesh(a, m = solid) { const g = geo(a), o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.castShadow = false; if (m === glass) o.renderOrder = 6; return o; },
     dispose() { own?.dispose(); if (uPic.value !== grey) uPic.value.dispose(); solid.dispose(); glass.dispose(); own = sheet = null; done = false; at = 0; uPic.value = uOwn.value = grey; },
   };
