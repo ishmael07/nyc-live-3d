@@ -37,18 +37,26 @@ export const TAA = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tM, tH; u
 vec3 enc(vec3 c){ c=max(c,0.); return sqrt(c/(1.+max(c.r,max(c.g,c.b)))); }
 float lz(float b){ float y=b-1., y2=y*y, t=.75*y+y2; return t*y2; }
 vec3 enq(vec4 c, inout float f){ f=max(f,step(1.5,c.a)); return enc(c.rgb); }
-vec3 hist(vec2 uv){ vec2 s=uv*uOut, c=floor(s-.5)+.5, f=s-c, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w12=w1+w2, t0=(c-1.)/uOut, t3=(c+2.)/uOut, t12=(c+w2/w12)/uOut; vec4 r=vec4(0.);
+// the past between its pixels: a cubic a little sharper than Catmull and Rom's, because every look softens a little
+vec3 hist(vec2 uv){ vec2 s=uv*uOut, c=floor(s-.5)+.5, f=s-c, w0=.6*f*(-1.+f*(2.-f)), w1=1.+f*f*(-2.4+1.4*f), w2=f*(.6+f*(1.8-1.4*f)), w3=.6*f*f*(f-1.), w12=w1+w2, t0=(c-1.)/uOut, t3=(c+2.)/uOut, t12=(c+w2/w12)/uOut; vec4 r=vec4(0.);
   r+=vec4(texture2D(tH,vec2(t12.x,t0.y)).rgb,1.)*w12.x*w0.y; r+=vec4(texture2D(tH,vec2(t0.x,t12.y)).rgb,1.)*w0.x*w12.y; r+=vec4(texture2D(tH,t12).rgb,1.)*w12.x*w12.y; r+=vec4(texture2D(tH,vec2(t3.x,t12.y)).rgb,1.)*w3.x*w12.y; r+=vec4(texture2D(tH,vec2(t12.x,t3.y)).rgb,1.)*w12.x*w3.y; return max(r.rgb/r.a,0.); }
-void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),ivec2(0),hi); vec4 m=texelFetch(tM,p,0); vec2 pv=vUv-m.xy*.5; float len=length(m.xy*uOut), dc=m.z; vec2 base=vec2(p)+.5-uJ-vUv*uIn;
-  float sc=uOut.x/uIn.x, kb=mix(min(1.99,sc),max(1.,.3+.3*sc),.25*dc)*.5, k2=kb*kb, cb=mix(-2.,-3.,clamp(len*.02,0.,1.)); vec4 up=vec4(0.); vec3 ctr=vec3(0.), var=vec3(0.), lo=vec3(9.), hi3=vec3(-9.); float bw=0., leaf=0.;
-  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 s=enq(texelFetch(tC,clamp(p+ivec2(i,j),ivec2(0),hi),0),leaf); vec2 o=base+vec2(i,j); float dd=dot(o,o), w=lz(clamp(dd*k2,0.,1.)); up+=vec4(s*w,w); float b=exp(dd*cb); ctr+=s*b; var+=s*s*b; bw+=b; if(i==0||j==0){ lo=min(lo,s); hi3=max(hi3,s); } }
+#define RG(a,b) { float u=Y[4]-Y[a], v=Y[4]-Y[b]; if(u*v>0.) rd=max(rd,min(abs(u),abs(v))); }
+void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),ivec2(0),hi); vec4 m=texelFetch(tM,p,0); vec2 pv=vUv-m.xy*.5; float len=length(m.xy*uOut), dc=m.z; vec2 base=vec2(p)+.5-uJ-vUv*uIn; bool calm=len<.02;
+  float sc=uOut.x/uIn.x, kb=mix(min(1.99,sc),max(1.,.3+.3*sc),.25*dc)*.5, k2=kb*kb, cb=mix(-2.,-3.,clamp(len*.02,0.,1.)); vec4 up=vec4(0.); vec3 ctr=vec3(0.), var=vec3(0.), lo=vec3(9.), hi3=vec3(-9.); float bw=0., leaf=0., rd=0., Y[9];
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 s=enq(texelFetch(tC,clamp(p+ivec2(i,j),ivec2(0),hi),0),leaf); vec2 o=base+vec2(i,j); float dd=dot(o,o), w=lz(clamp(dd*k2,0.,1.)); up+=vec4(s*w,w); float b=exp(dd*cb); ctr+=s*b; var+=s*s*b; bw+=b; if(i==0||j==0){ lo=min(lo,s); hi3=max(hi3,s); } Y[j*3+i+4]=dot(s,vec3(.3,.6,.1)); }
   ctr/=bw; var=sqrt(abs(var/bw-ctr*ctr)); up.rgb=clamp(up.rgb/up.w,lo-.06,hi3+.06); up.w/=3.;
-  float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*10.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
-  // what the last frame left here: 1 leaves and twigs, 2 the hair of somebody, -1 somebody or something on the move. Where he has gone, nothing of him may be held on to
-  vec2 e=1.5/uOut, pc=clamp(pv,0.,1.); vec4 nb=vec4(texture2D(tH,pc+vec2(e.x,0.)).a,texture2D(tH,pc-vec2(e.x,0.)).a,texture2D(tH,pc+vec2(0.,e.y)).a,texture2D(tH,pc-vec2(0.,e.y)).a); float ha=texture2D(tH,pc).a, na=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w))), xa=max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)));
-  bool left=len<.02&&(na<-.01||xa>1.15&&m.w<.3&&leaf<.5); leaf=max(leaf,left?0.:min(ha,1.)*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf; // twigs flicker between themselves and the sky behind: one frame knows little, so the past counts for more
-  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3); float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=len<.02?left?0.:.65*(1.-m.w):.25*leaf;
-  h=mix(ch,h,max(same,still)); bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7)));
-  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.04); gl_FragColor=vec4(mix(h,up.rgb,al),leaf>.01&&(m.w<.3||len<=.25)?m.w<.3?leaf:2.:len>.25?-1.:0.); }`;
+  float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*6.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
+  // What the last frame left here. Whole part 0 to 15: how sure it is that something thin stands here (twigs by their mark; wires, bars and railings because they differ from both of their sides), a frame that misses it may not wash it out. Fraction: how many frames agree, of 64. 60: the hair of somebody, -60: somebody or something on the move; where he has gone, nothing of him may be held on to
+  RG(3,5) RG(1,7) RG(0,8) RG(2,6) float line=calm?smoothstep(.08,.2,rd):0.;
+  vec4 hc=calm?texelFetch(tH,ivec2(gl_FragCoord.xy),0):vec4(0.,0.,0.,texture2D(tH,clamp(pv,0.,1.)).a); float ha=hc.a; bool left=false;
+  if(calm){ vec2 e=1.5/uOut; vec4 nb=vec4(texture2D(tH,pv+vec2(e.x,0.)).a,texture2D(tH,pv-vec2(e.x,0.)).a,texture2D(tH,pv+vec2(0.,e.y)).a,texture2D(tH,pv-vec2(0.,e.y)).a); left=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w)))<-.5||max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)))>24.&&m.w<.3&&leaf<.5; }
+  float old=clamp(ha,0.,15.99), n=calm&&!left&&m.w<=0.&&old==ha?fract(old)*64.:0.; old=floor(old)*.0667;
+  leaf=max(max(leaf,line),left?0.:calm?old-.0667:old*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf;
+  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:calm?hc.rgb:hist(pv), ch=clamp(h,lo,hi3), h0=h; float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=calm?left?0.:mix(.65,1.,leaf*(1.-line))*(1.-m.w):.25*leaf;
+  h=mix(ch,h,max(same,still)); if(calm&&m.w<=0.){ if(max(same,still)<.99){ vec3 q=abs(h0-ch); n*=clamp(1.-max(q.r,max(q.g,q.b))*2.,.2,1.); } bu=clamp(n*.027,.1,1.2); } else { bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7))); }
+  float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.012);
+  // where the past cannot help (somebody walks, something was just uncovered) steps would show: smoothed along the edge
+  if(al>.2||m.w>0.){ vec2 g=vec2(Y[2]+2.*Y[5]+Y[8]-Y[0]-2.*Y[3]-Y[6],Y[6]+2.*Y[7]+Y[8]-Y[0]-2.*Y[1]-Y[2]); float l=length(g), k=smoothstep(.2,.6,l)*smoothstep(.04,.18,min(abs(g.x),abs(g.y))/max(l,1e-4))*max(smoothstep(.2,.5,al),m.w>0.?1.:0.)*.8; if(k>0.){ vec2 t=vec2(-g.y,g.x)/(l*uIn); up.rgb=mix(up.rgb,.25*(enc(texture2D(tC,ju+t*.6).rgb)+enc(texture2D(tC,ju-t*.6).rgb)+enc(texture2D(tC,ju+t*1.7).rgb)+enc(texture2D(tC,ju-t*1.7).rgb)),k); } }
+ gl_FragColor=vec4(mix(h,up.rgb,al),leaf>.01&&(m.w<.3||len<=.25)?m.w<.3?floor(leaf*15.+.5)+min(n+1.,63.)/64.*step(uE,.5):60.:len>.25?-60.:calm&&!off?min(n+1.,63.)/64.:0.); }`;
 /** Evenly spread numbers for the little shifts. */
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };

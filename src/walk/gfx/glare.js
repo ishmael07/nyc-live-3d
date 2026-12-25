@@ -6,8 +6,9 @@ import { light, phase } from '../signals.js';
 import { createStreaks, hold } from './streaks.js';
 import { createBeams } from './beams.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
+import { entranceLights } from '../lamps.js';
 
-const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025];
+const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
 const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, wide: 0, high: 1.1, kind: 0, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
@@ -29,7 +30,7 @@ export function panes(F) {
 export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l[0] + l[6] * 0.05, l[1] + l[7] * 0.05, (l[13] + l[14]) / 2, l[6], l[7], 0.7, [l[3] / y, l[4] / y, l[5] / y], 0, 1, (y * 1.5) / 9.9); m.wide = l[12]; m.high = (l[14] - l[13]) / 2; return m; }
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
-  const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0;
+  const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0, gates = null;
   const heads = (key, L, out, up, c, size) => { const k = `${key}${out}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => lamp(make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2, r[3])) })); q.at = tick; return q.list; };
   function still(P, fx, fy, wide) {
     const R = Math.min(NEAR, (walk.streets.reach || NEAR) + 20);
@@ -38,6 +39,7 @@ export function createLights({ walk, low }) {
     for (const c of streets.chunks.values()) { const S = c.props?.signals; if (!S?.length) continue; const nodes = streets.tiles.get(c.tile)?.nodes, k = `s${c.i},${c.j}`; let q = rows.get(k); if (!nodes) continue; if (q?.from !== nodes) { q = { from: nodes, list: [] }; rows.set(k, q); for (let i = 0; i < S.length; i += 6) { const [x, y, th, g, id, type] = S.subarray(i, i + 6), cs = Math.cos(th), sn = Math.sin(th), n = nodes[id]; if (!n) continue; for (const [a, b, z] of type === 1 ? [[0.32, 0, 3.5], [0.22, -5.25, 5.51], [0.22, -2.9, 5.47]] : [[0.32, 0, 3.5]]) { const l = make(x + cs * a - sn * b, y + sn * a + cs * b, z, cs, sn, 1.6, SIGN[2], 0.62, 0.85, SHINE.signal); l.sig = n; l.group = g; l.z0 = z; q.list.push(l); } } } q.at = tick;
       for (const l of q.list) { const v = light(l.group, phase(l.sig.x, l.sig.y, now)), s = SIGN[v]; l.r = s[0]; l.g = s[1]; l.b = s[2]; l.z = l.z0 + 0.36 * (v - 1); add(l, R, 0); } }
     add(BALL, 900, 0);
+    if (!gates && walk.doors && walk.lamps) { const L = entranceLights(walk.doors.list); walk.lamps.add('gates', L); gates = L.filter((l) => !l[12] && l[3] < 1.5).map((l) => make(l[0], l[1], 2.75, 0, 0, 0, GLOBE, 0.5, 0.3, 0.12)); } if (gates) for (const l of gates) if (Math.abs(l.x - P.x) < 110 && Math.abs(l.y - P.y) < 110) add(l, 110, 0); // the globes at the stairs of the subway
     // the lit windows of shops: no halo, but on a wet sidewalk each lays its warm patch
     if (walk.lamps?.panes.length) for (const l of walk.lamps.panes) { if (Math.abs(l[0] - P.x) > 70 || Math.abs(l[1] - P.y) > 70) continue; add((l.wet ||= pane(l)), 70, 0); }
     else for (const c of streets.chunks.values()) { const F = c.fronts, k = `w${c.i},${c.j}`; if (!F?.length) continue; let q = rows.get(k); if (q?.from !== F) rows.set(k, (q = { from: F, list: panes(F) })); q.at = tick; for (const l of q.list) add(l, 70, 0); }
