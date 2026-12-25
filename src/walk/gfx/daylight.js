@@ -1,7 +1,7 @@
 import { TUBE_AT, TUBE_GLSL } from './tube.js';
 // Light by day, as every material of the walk mode reads it: the sun with its shadows, the light between the houses, and what a surface mirrors. GLSL, part of HEAD in shade.js, which also declares the uniforms.
 /** Where the panorama shows what a ray from p along R meets. uEnvS: across the street, metres from the place of the panorama to the walls that way and the other way (0: no street, then a round place); uEnvH: how high those walls are. */
-export const ENVBOX = /* glsl */ `vec3 envBox(vec3 p, vec3 R){ vec3 d=p-uEnvP.xyz; if(uEnvS.z>0.){ float c=dot(R.xy,uEnvS.xy), o=dot(d.xy,uEnvS.xy), t=c>0.?(uEnvS.z-o)/max(c,1e-3):(uEnvS.w+o)/max(-c,1e-3), h=p.z+R.z*t; if(t<0.) return R; if(h>(c>0.?uEnvH.x:uEnvH.y)) return R; if(h<0.) t=max(p.z,0.)/max(-R.z,1e-3); return d+R*min(t,400.); }
+export const ENVBOX = /* glsl */ `vec3 envBox(vec3 p, vec3 R){ vec3 d=p-uEnvP.xyz; if(uEnvS.z>0.){ float c=dot(R.xy,uEnvS.xy), o=dot(d.xy,uEnvS.xy), t=c>0.?(uEnvS.z-o)/max(c,1e-3):(uEnvS.w+o)/max(-c,1e-3), h=p.z+R.z*t; if(t<0.) return R; if(h<0.) t=max(p.z,0.)/max(-R.z,1e-3); else t*=exp2(8.*smoothstep(.8,1.3,h/max(c>0.?uEnvH.x:uEnvH.y,1.))); /* over the roofs it goes on into the sky: bit by bit, or a line is drawn across the wet road */ return d+R*min(t,2000.); }
   float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
 export const ENVAT = ENVBOX + '\nvec3 envAt(vec3 p, vec3 R){ return uFog.z<.5?R:envBox(p,R); }';
 /** The street around (x, y), from distances and slopes of roofs all around (horizon() in volume.js). S: as uEnvS, H: as uEnvH. */

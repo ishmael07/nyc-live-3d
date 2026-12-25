@@ -1,7 +1,7 @@
 // The full-screen passes of the walk mode, all plain WebGL2 fragment shaders.
 import { GLSL_SKY } from './atmo.js';
 const IGN = 'float ign(vec2 p,float f){ return fract(52.9829189*fract(dot(p+f*5.588238,vec2(.06711056,.00583715)))); }';
-const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.); return normalize(v); }';
+const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; e-=clamp(e,-.004,.004); /* eight bits have no middle: without this, flat ground leans by a quarter of a degree and its mirror image does not cover the panorama below it */ vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.); return normalize(v); }';
 // colours between the passes are kept as sqrt(c/(1+max)), so that one bright pixel cannot flicker
 import { DEC } from './film.js';
 import { ENVAT } from './daylight.js';
