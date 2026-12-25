@@ -30,12 +30,12 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   // ---------------------------------------------------------------- the hall
   const halls = new Map();
   function hallOf(id) {
-    let h = halls.get(id); if (h) { halls.delete(id); halls.set(id, h); return h; }
+    const bin = (o) => { o.group.removeFromParent(); for (const m of o.group.children) m.geometry.dispose(); o.free(); }; let h = halls.get(id); if (h) { halls.delete(id); if (h.relit()) { halls.set(id, h); return h; } bin(h); } /* its light went to another place: build it anew */
     const s = net.stops[id], P = ['N', 'S'].map((d) => ({ d, p: stopPath(id, d) })).filter((q) => q.p), c = net.cross(id), z = P[0] ? P[0].p.path.point(P[0].p.path.at[P[0].p.i], [0, 0, 0]) : [0, 0, -13], rise = z[2] > 3, label = (d) => s.dl?.[d] || { N: 'Northbound', S: 'Southbound' }[d], heads = (d) => (s.h?.[d] || []).slice(0, 2).map(nice).join(' · '), bullets = routesOf(s).slice(0, 5).map((r) => ({ r })), ar = { a: rise ? -Math.PI / 2 : Math.PI / 2 };
     const one = P.length > 1 && (c ? c.pl.length === 1 : P[0].p.path.side(P[0].p.i) === 'L'), downs = one ? [{ dir: 'N', both: true, items: [...bullets, { t: `${label('N')} & ${label('S')}` }, ar] }] : P.map(({ d }) => ({ dir: d, items: [...bullets, { t: label(d), two: heads(d) }, ar] }));
     const ways = Object.entries(net.stops).filter(([k, q]) => k !== id && q.c === s.c && q.r.length).map(([k, q]) => ({ id: k, items: [...routesOf(q).slice(0, 6).map((r) => ({ r })), { t: q.n === s.n ? 'Transfer' : nice(q.n) }, { a: -Math.PI / 2 }] })).slice(0, 4);
     const b = st.buildHall(id, { downs, ways, day: env.altDeg > -3 ? 1 : 0, rise, routes: [s, ...ways.map((w) => net.stops[w.id])].flatMap(routesOf) }), group = new THREE.Group(); for (const m of [...b.meshes.meshes([0, 0, 0]), ...b.arms.meshes]) group.add(m); group.visible = false; sc.scene.add(group);
-    h = { ...b, id, group, X: 0, Y: 0, count: bullets.length + ways.length * 2 }; halls.set(id, h); while (halls.size > 4) { const [k, old] = halls.entries().next().value; if (old === S?.hall) break; halls.delete(k); old.group.removeFromParent(); for (const m of old.group.children) m.geometry.dispose(); } return h;
+    h = { ...b, id, group, X: 0, Y: 0, count: bullets.length + ways.length * 2 }; halls.set(id, h); while (halls.size > 4) { const [k, old] = halls.entries().next().value; if (old === S?.hall) break; halls.delete(k); bin(old); } return h;
   }
   const hallWorld = {
     room: 2.7, get top() { const h = S.hall, s = me.y - h.Y; return HALL_Z + (s < h.S0 || s > h.S1 ? h.floor + 2.3 + this.climb(s) : h.H); },

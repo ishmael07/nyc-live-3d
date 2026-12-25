@@ -5,6 +5,8 @@ import { createFittings, GOING, RISE, PITCH, FIRST } from '../src/live/fittings.
 import { TILES, tabletName } from '../src/live/walls.js';
 import { FIT, STEP, colsOf, stairOf, standing, overhead, rowsOf } from '../src/live/stretch.js';
 import { plateLines } from '../src/live/station.js';
+import { planOf } from '../src/live/tunnel.js';
+import * as EL from '../src/live/elevated.js';
 
 const S = Object.fromEntries(['floor', 'flat', 'white', 'gloss', 'plaster', 'glow', 'wood', 'steel', 'stone', 'things', 'concrete', 'iron', 'chrome'].map((k) => [k, k])), fit = createFittings(S), P0 = 1.06, TOP = 4.7, N = 21;
 const at = (sg = 1, s0 = 24) => (o) => [{ s: s0 + sg * o, x: 0, y: s0 + sg * o, z: 0, rx: 1, ry: 0 }, 0], stair = (own, sides = [[-1, true], [1, true]], sg = 1) => { const M = new Mesh3(); M.rows = [-1.5, 1.5, 999, 999]; M.st = 44.5; fit.platformStair(M, at(sg), own, { x: 0, w: 2, sides, n: N, P0, TOP }); return M; };
@@ -35,6 +37,18 @@ test('boards hang clear of heads and between the edges of the platform; the tube
   for (const p of [{ a: 1.62, b: 6.22, w: 1 }, { a: -7.62, b: -1.62, w: 0 }, { a: 1.62, b: 4.7, w: 1 }]) { overhead(p, (o, w, lo, hi) => { assert.ok(lo - P0 > 2.2 && hi < 4.3); assert.ok(w <= p.b - p.a - 1); assert.ok(Math.abs(o) < 70); }); for (const k of ['ind', 'irt', 'bmt', 'late', 'new']) { const R = rowsOf({ pl: [p], tr: [0], lo: -2, hi: p.b }, k).filter((x) => x < 900); assert.ok(R.length); for (const x of R) assert.ok(x > p.a && x < p.b); } }
   for (const a of FIT.signs) for (const b of FIT.clocks) assert.ok(Math.abs(a - b) > 5);
 });
+test('the plan of a station in the open: every track beside a platform or another track, no platform in the way of a train', () => {
+  for (const p of [[2, 0, 2], [2, 1, 0], [3, 0, 2], [3, 2, 0], [4, 0, 2], [4, 2, 0], [2, 1, 2], [2, 1, 1], [1, 0, 1], [6, 4, 0]]) for (const d of [1, -1]) {
+    const { tr, pl } = planOf(p, d), T = [...tr].sort((a, b) => a - b), t = p[0] > 5 ? p[0] / 2 : p[0], own = pl.find((q) => Math.abs((d > 0 ? q.a : -q.b) - 1.62) < 1e-9); assert.equal(tr.length, t); assert.equal(tr[0], 0); assert.ok(own, `${p} ${d}`); assert.equal(pl.filter((q) => !q.w).length, p[0] > 5 ? p[1] / 2 : p[1]);
+    for (let k = 1; k < T.length; k++) assert.ok(T[k] - T[k - 1] > 4); for (const q of pl) { assert.ok(q.b - q.a > 4.5); for (const x of T) assert.ok(x < q.a - 1.6 || x > q.b + 1.6, `${p} ${d} ${x}`); for (const o of pl) assert.ok(o === q || o.a > q.b || o.b < q.a); }
+    if (p[0] > 1) for (const x of T) assert.ok(pl.some((q) => Math.abs(q.a - x - 1.62) < 1e-6 || Math.abs(x - q.b - 1.62) < 1e-6) || T.some((y) => y !== x && Math.abs(x - y) < 4.2));
+  }
+});
 test('names as the walls and the columns write them', () => {
   assert.equal(tabletName('14 St'), '14TH STREET'); assert.equal(tabletName('Hoyt-Schermerhorn Sts'), 'HOYT-SCHERMERHORN'); assert.deepEqual(plateLines('14 St-Union Sq'), [['14', 'Street'], ['Union', 'Square']]); assert.deepEqual(plateLines('Astor Pl'), [['Astor', 'Place']]);
+});
+test('in the open no column stands in front of the stairs to the street, unless the platform has no room for stairs', () => {
+  const at = (p) => { const o = []; EL.standing(p, (s, x, ha, hl, top) => { if (hl < 0.2 && top === 3.1) o.push(Math.round(s)); }); return o; };
+  for (const p of [{ a: 1.62, b: 6.2, w: 1 }, { a: -8, b: -1.62, w: 0 }]) { const o = at(p); assert.ok(!o.includes(20) && !o.includes(-20)); for (const s of [-25, -15, 15, 25]) assert.ok(o.includes(s)); }
+  assert.ok(at({ a: 1.62, b: 4.6, w: 1 }).includes(20));
 });
