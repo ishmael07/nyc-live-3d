@@ -64,12 +64,14 @@ def make(name, check=True):
             if g is None: continue
             if 'hide' in g.o: skip |= g.o['hide']
             if g.mat == 'coat': deepen(g.mesh); KIND_LONG.get(w) and lap(g.mesh, p.at, KIND_LONG[w])
+            if g.mat == 'coat' and KIND_LONG.get(w): mid = L.X[p.F].mean(1); hem = float(g.mesh.P[:, 2].min()); skip |= np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']) & (mid[:, 2] > hem + .26) & (mid[:, 2] < 1.12) & (np.hypot(mid[:, 0], mid[:, 1]) < .24)      # the hips under a long closed coat: they came through its lap when somebody sat down
             L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); g.mat in under and cover(L, g.mat, **under[g.mat])
+            if g.mat == 'scarf': skip |= beneath(L)
     if shut:                                                                       # wide things under a closed jacket: gone down to its hem, with all that hangs from the arms
         lead = np.array(p.bones)[p.BI[np.arange(len(p.P)), p.BW.argmax(1)]]; low = min(float(x[1][:, 2].min()) for x in L.parts if x[0] == 'coat'); arm = np.isin(lead, [f'{a} {b}' for a in 'LR' for b in ('UpperArm', 'Forearm')]); hand = np.char.find(lead, 'Hand') + np.char.find(lead, 'Finger') > -2; body = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']); neck = p.J[p.at['Neck']][2] - .03; z = L.X[:, 2]; skip |= body & (((z > low + .015) & (z < neck) | arm) & ~hand)[p.F].any(1) & ~hand[p.F].any(1)
     if q['tags'].get('hood') == 1:                                                 # long hair ends inside a hood that hangs down, it does not come out under it
         for x in L.parts:
-            if x[0] in ('hood', 'coathood'): ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= bare_head(p) & (mid[:, 2] < np.percentile(back[:, 2], 98) - .03) & (mid[:, 1] > ny - .02)
+            if x[0] in ('hood', 'coathood'): ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 98) - .03) & (mid[:, 1] > ny - .02)
     L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **{k: v for k, v in q['o'].items() if k != 'shut'})
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
@@ -103,10 +105,10 @@ look('m-afro-down', 'Male_Adult_18', 'puffer', wear='jeans sneaker short', tags=
 look('m-puffer-olive', 'Male_Adult_01', 'pufferolive', knitcap('#1d1f24', seed=9), wear='jeans sneaker short', legs='Male_Adult_12')
 # ------------------------------------------------------------------ women
 look('f-belted-camel', 'Female_Adult_13', 'belted', wrapped(chunky('#c8bda8'), 'knit', seed=3), carry('#3a2117', 'leather'), mitts('#2a1d15'), wear='jeans boot short')
-look('f-long-black', 'Business_Female_01', 'flong', wrapped(tweedy('#6d1f2c', '#a34152', CHECK2), seed=5), knitcap('#1d1e21', stitch=.0055, brow=.046), mitts('#151413'), wear='slacks dress bob')
+look('f-long-black', 'Business_Female_01', 'flong', wrapped(tweedy('#6d1f2c', '#a34152', CHECK2), seed=5), knitcap('#1d1e21', stitch=.0055, brow=.046), mitts('#151413'), wear='slacks dress bob', legs='Business_Female_04')
 look('f-wrap-grey', 'Business_Female_03', 'fwrap', feltberet('#1a1a1d'), carry('#17161a', 'leather', size=(.155, .055, .125)), mitts('#17161a'), wear='skirt dress bob', dye=lambda p: dye.tights(p), tags=dict(tights=True))
 look('f-trench', 'Business_Female_04', 'trench', tucked(tweedy('#8f8674', '#c9bfa8', CHECK3), seed=4), sling('#4a2a1a'), wear='slacks dress bun')
-look('f-puffer-orange', 'Female_Adult_01', 'fpuffer', knitcap('#c9c0b0', pom=('#d8d2c6', '#f2eee6', .040), tall=.022, stitch=.0075), mitts('#c9c0b0', 'knit'), wear='jeans sneaker tail')
+look('f-puffer-orange', 'Female_Adult_01', 'fpuffer', knitcap('#c9c0b0', pom=('#d8d2c6', '#f2eee6', .040), tall=.022, stitch=.0075), mitts('#c9c0b0', 'knit'), wear='jeans sneaker tail', dye=dye.tail)
 look('f-puffer-blue', 'Female_Adult_17', 'fpufferblue', muffs('#cfc8bb', '#f2eee6'), wear='jeans dress bun', legs='Female_Adult_07')
 look('f-puffer-black', 'Sports_Female_02', 'fpufferblack', ballcap('#17181b'), pack('#5a2f38', size=(.135, .070, .20)), wear='leggings sneaker tail')
 look('f-quilt-old', 'Female_Adult_02', 'fquiltolive', wrapped(tweedy('#8b8c92', '#c2c3c6', CHECK1), seed=9, big=.8), knitcap('#43232a', seed=6), wear='skirt dress tail', dye=lambda p: (dye.tights(p, '#1c1b20'), dye.hair(p, '#8f8b85')), tags=dict(old=True, tights=True), share=0.6)
@@ -140,11 +142,11 @@ look('music', 'Male_Adult_09', 'sherpa', thing(guitarbag, dict(bag='guitar'), di
 look('roz', 'Business_Female_02', 'flonggrey', wrapped(tweedy('#7a1f38', '#b04a62'), seed=5), carry('#3d2618', 'leather'), wear='slacks boot bob', dye=lambda p: dye.hair(p, '#a5a29d'), tags=dict(duty='roz', old=True, glasses=True), tint=dict(coat=[], scarf=[], bag=[]))
 look('teddy', 'Male_Adult_04', wear='jeans sneaker afro', dye=lambda p: (dye.swap(p, [(lambda a, l, s: (s > .55) & (a[..., 2] > a[..., 0] * .8), '#8b8f92', .8), (lambda a, l, s: (s <= .55) & (l < .13), '#2b4a6e', .8), (lambda a, l, s: (s <= .40) & (l >= .13), '#7c8ea3', .8)]), dye.skin_(p, '#6e4c3a'), dye.trousers(p, '#25344a')), tags=dict(duty='teddy', top='jacket', open=True, hood=1))
 look('imani', 'Female_Adult_11', 'fpuffernut', plaited(), wear='jeans sneaker braids', legs='Sports_Female_02', dye=lambda p: (dye.skin_(p, '#684635'), dye.trousers(p, '#1b1e25'), dye.shoes(p, '#d9d8d2')), tags=dict(duty='imani'), tint=dict(coat=[]))
-look('vic', 'Delivery_Male_01', 'barnbrown', wear='jeans boot short', dye=lambda p: dye.trousers(p, '#33363b'), tags=dict(duty='vic', hat='beanie', beard=True), tint=dict(coat=[]), shut=True)
+look('vic', 'Delivery_Male_01', 'barnbrown', wear='jeans boot short', dye=lambda p: dye.trousers(p, '#33363b'), tags=dict(duty='vic', hat='beanie', beard=True), tint=dict(coat=[]))
 look('lou', 'Female_Adult_15', 'fparkamustard', hood(lambda c, i: twill(c, '#8a6718', '#b98f2c', .0017, seed=i, depth=.7), None, lining=jersey('#5d4a20')), knitcap('#1d2b45', seed=4), wear='jeans boot long', legs='Female_Adult_07', dye=lambda p: dye.hair(p, '#93836b'), tags=dict(duty='lou', old=True), tint=dict(coat=[], hat=[]))
 look('pell', 'Business_Male_01', 'overblack', tucked(tweedy('#3f4146', '#6c6f75'), seed=7), lenses('#24211d', (.0250, .0170), 3.0), mitts('#141313'), wear='slacks dress short', dye=lambda p: dye.hair(p, '#7a7772'), tags=dict(duty='pell', old=True), tint=dict(coat=[], scarf=[]))
-look('jo', 'Female_Adult_09', 'flonggreen', tucked(tweedy('#8d6d49', '#c79f66'), seed=8), wear='slacks boot bun', dye=lambda p: (dye.hair(p, '#d6d2ca'), dye.shoes(p, '#4a2327')), tags=dict(duty='jo', old=True), tint=dict(coat=[], scarf=[]))
-look('may', 'Female_Adult_05', 'beltedbeige', wrapped(tweedy('#26332c', '#4c6155'), seed=12), carry('#b5a78c'), wear='jeans sneaker bob', legs='Female_Adult_01', dye=lambda p: dye.shoes(p, '#dddcd6'), tags=dict(duty='may'), tint=dict(coat=[], scarf=[], bag=[]))
+look('jo', 'Female_Adult_09', 'flonggreen', tucked(tweedy('#8d6d49', '#c79f66'), seed=8), wear='slacks boot bun', legs='Female_Adult_14', dye=lambda p: (dye.hair(p, '#d6d2ca', solid=2.5), dye.trousers(p, '#26272b')), tags=dict(duty='jo', old=True), tint=dict(coat=[], scarf=[]))
+look('may', 'Female_Adult_05', 'beltedbeige', wrapped(tweedy('#26332c', '#4c6155'), seed=12), carry('#b5a78c'), wear='jeans boot bob', legs='Female_Adult_13', tags=dict(duty='may'), tint=dict(coat=[], scarf=[], bag=[]))
 # ------------------------------------------------------------------ the player (people/cast.js: YOU): seen from behind, three metres away, all the time. No hats: the game lets you change them, so the hair must be there
 look('you-jacket-m', 'Male_Adult_11', 'biker', hood(jersey('#6d6f73'), None, kind='cotton', mat='hood', cords='#c9c7c0'), wear='jeans boot short', tint=dict(coat=[]))
 look('you-coat-f', 'Female_Adult_08', 'belted', wrapped(chunky('#d6cfc2', stitch=.009), 'knit', seed=4), mitts('#2a1d15'), wear='jeans boot long', tint=dict(coat=[], scarf=[]))

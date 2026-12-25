@@ -140,6 +140,14 @@ def cover(L, over, mats_=('coat',), reach=.045, edge=.014):
         for s_ in S: h = rays(P, F, s_ - D * .012, D, reach + .012); go &= h < reach + .011; go &= far.query(s_ + D * np.minimum(h, reach)[:, None])[0] > edge
         n += int(go.sum()); L.parts[i] = (*q[:3], f[~go], *q[4:7], int((~go[:q[7]]).sum()) if q[7] else 0)
     return n
+def beneath(L, over='scarf', back=.03, reach=.05, edge=.010):
+    """Triangles of the body's own clothes under a scarf that is tucked in, also those that stand out through it."""
+    p = L.p; P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; w = weld(P)[F]; e = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); rim = P[u[k == 1]]; far = cKDTree(np.concatenate([rim[:, 0] * (1 - t) + rim[:, 1] * t for t in (0, .33, .67)])) if len(rim) else None
+    x = L.X[p.F]; lo, hi = P.min(0) - .03, P.max(0) + .03; mid = x.mean(1); go = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']) & (mid > lo).all(1) & (mid < hi).all(1); i = np.nonzero(go)[0]; D = unit(L.N[p.F[i]].mean(1)); D[:, 2] *= .3; D = unit(D); ok = np.ones(len(i), bool)
+    for s_ in [mid[i]] + [x[i, j] * .85 + mid[i] * .15 for j in range(3)]:
+        h = rays(P, F, s_ - D * back, D, reach + back); ok &= h < reach + back - .001
+        if far is not None: ok &= far.query(s_ + D * (np.minimum(h, reach + back) - back)[:, None])[0] > edge
+    go[i[~ok]] = False; return go
 def hanging(T, Z, wide=5, soft=4, slope=.10):
     """Depth of the front of the dressed body as cloth sees it that hangs down from it: a picture (rows: height)."""
     D = nd.gaussian_filter(nd.minimum_filter(fill(T.front.D), wide), soft); r = T.front.res

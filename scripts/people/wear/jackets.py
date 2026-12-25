@@ -311,7 +311,7 @@ def _(w): return puffer_paint(w, '#18233c', '#1d2230', '#23252b')
 def _(w):
     """Dark blue jacket of the police: POLICE on the back and small on the chest, nothing else."""
     from more import letters
-    def cloth(c, i): nylon(c, '#111726', i, .8, .56); c.name == 'back' and letters(c, 'POLICE', (0, 1.315), .058); c.name == 'frontL' and letters(c, 'POLICE', (.105, 1.335), .0165, back=False)
+    def cloth(c, i): nylon(c, '#111726', i, .8, .56); c.name == 'back' and letters(c, 'POLICE', (0, 1.318), .046); c.name == 'frontL' and letters(c, 'POLICE', (.105, 1.335), .0165, back=False)
     return bomber_paint(w, cloth, '#0d111c', '#1a2133', zips='#3a3c41')
 @variant('parkamedic', 'parka')
 def _(w):
@@ -340,7 +340,7 @@ FPARKA = (1.055, 1.24, .895, .120, (1.40, 1.31, 1.21, 1.11, 1.01, .91, .81))
 def _(w):
     """The police jacket of a woman: POLICE on the back and small on the chest, nothing else."""
     from more import letters
-    def cloth(c, i): nylon(c, '#111726', i, .8, .58); c.name == 'back' and letters(c, 'POLICE', (0, 1.262), .052); c.name == 'frontL' and letters(c, 'POLICE', (.092, 1.318), .0150, back=False)
+    def cloth(c, i): nylon(c, '#111726', i, .8, .58); c.name == 'back' and letters(c, 'POLICE', (0, 1.262), .040); c.name == 'frontL' and letters(c, 'POLICE', (.092, 1.318), .0150, back=False)
     return parka_paint(w, '#111726', '#1d2537', *FPARKA, cloth=cloth, snap='#2b2c2f', lining='#11151f')
 @variant('fparkamedic', 'fparka')
 def _(w):
