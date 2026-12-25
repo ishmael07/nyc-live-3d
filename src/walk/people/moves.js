@@ -125,7 +125,7 @@ class Lot {
   /** Row i, into out. */
   row(out, base) {
     const { kind, build, n, i, q } = this, at = (base + this.at + i) * R.ROW, p = i / n; this.i++; if (!this.real) { row(kind, (i * kind[1]) / n, P0, out, at, build); return; } if (!i) this.begin(); P0.fill(0);
-    if (this.steps) { const g = this.steps; much[B.pelvis] = q.big || 1; g.pose(p, g.S, T0, P0, much); if (q.arms) dress(q.arms, build, 0, 1, p, T0, P0, q.left && !this.v); }
+    if (this.steps) { const g = this.steps, ph = C.phase(p, g.half); much[B.pelvis] = q.big || 1; g.pose(ph, g.S, T0, P0, much); if (q.arms) dress(q.arms, build, 0, 1, ph, T0, P0, q.left && !this.v); }
     else {
       const { c, s, a, K } = this, flip = q.left && !this.v, t = p * s, sits = kind[0].startsWith('sit'); let low = 0; if (sits) { R.use(build); R.sit(0, P1); low = P1[HZ]; } C.one(c, a + (this.n0 ? (p * this.n0 % 1) * this.l : t) / c.T, T0, P0, null, flip); const k = this.n0 && !c.hold ? 0 : 1 - ease(min(t, s - t) / 1.1); if (k > 0) { C.one(K, K.hold ? K.hold[0] : 0, T1, P1, null, flip); R.toward(T0, T1, k); for (let j = HX; j < GRAB; j++) if (j < HX + 3 || j >= R.FEET) P0[j] += (P1[j] - P0[j]) * k; } // both ends are the pose all of them begin with
       if (sits) P0[HZ] += low - (this.up ??= c.height()); if (q.arms) dress(q.arms, build, t, 0, 0, T0, P0);
