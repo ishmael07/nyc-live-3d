@@ -428,6 +428,8 @@ void main(){
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);
   gl_FragColor.rgb+=q.c*gF*(1.-hazeAt(distance(vWpos,uEyeW)));
+  if(wn.z<-.1&&uUnder<.5){ // what hangs high over a river or a street gets the light that water and ground throw up; the coarse light of the city leaves such undersides black
+    vec3 dn=max(vec3(uOpen[0].x+uOpen[0].w,uOpen[1].x+uOpen[1].w,uOpen[2].x+uOpen[2].w),0.)+uSunE*max(uSunV.z,0.); gl_FragColor.rgb+=q.c*(1.-q.m)*q.ao*vAo*vAo*dn*vec3(.034,.036,.033)*smoothstep(-.1,-.8,wn.z)*smoothstep(5.,26.,vWpos.z)*(1.-hazeAt(distance(vWpos,uEyeW))); }
   #ifdef TWO
     gl_FragColor.a+=2.*thin; // ropes and lattice thinner than a pixel: some frames show them, the frames together draw them, as they do with twigs
   #endif
