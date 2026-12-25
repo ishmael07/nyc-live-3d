@@ -64,12 +64,12 @@ def soap(im, d, S, row):
 def screen(im, d, S, row): # what is on phones, televisions and tablets
     k = r.randrange(4); g = Image.new('RGB', (2, 2)); [g.putpixel((i % 2, i // 2), tuple(int(pick(['#1f6fe0', '#8a2be0', '#ff5a7a', '#ffb03a', '#19c0c0', '#101840', '#f06a2a', '#2a9a5a'])[j:j + 2], 16) for j in (1, 3, 5))) for i in range(4)]; im.paste(g.resize((S, S), Image.BICUBIC)); d = ImageDraw.Draw(im)
     if k == 0: [d.rounded_rectangle([S * (.12 + .2 * i), S * (.2 + .14 * j), S * (.26 + .2 * i), S * (.3 + .14 * j)], S * .03, fill=pick(['#ffffff', '#22c15a', '#1f8fff', '#ff453a', '#ffcc22', '#e8e8ee'])) for i in range(4) for j in range(5)]
-    elif k == 1: words(d, (S * .1, S * .3, S * .9, S * .5), f'{r.randrange(1, 12)}:{r.randrange(10, 59)}', 'WorkSans-Regular', '#ffffff'); words(d, (S * .2, S * .54, S * .8, S * .6), 'Friday 24 December', 'WorkSans-Regular', '#ffffff')
+    elif k == 1: words(d, (S * .1, S * .3, S * .9, S * .5), f'{r.randrange(1, 12)}:{r.randrange(10, 59)}', 'WorkSans-Regular', '#ffffff'); words(d, (S * .2, S * .54, S * .8, S * .6), '24 December', 'WorkSans-Regular', '#ffffff')
     elif k == 2: [d.ellipse([S * .5 - q, S * .5 - q, S * .5 + q, S * .5 + q], outline='#ffffff', width=int(S * .02)) for q in (S * .1, S * .2, S * .32)]
     else: d.rectangle([0, S * .6, S, S], fill='#2c6a2c'); d.ellipse([S * .3, S * .35, S * .5, S * .8], fill='#e8e8e8'); d.ellipse([S * .56, S * .4, S * .72, S * .8], fill='#c8302a')
-def poster(im, d, S, row):
-    a, b, c = pick(PAL); k = r.randrange(6); d.rectangle([0, 0, S, S], fill=a)
-    if k == 0: words(d, (S * .06, S * .1, S * .94, S * .48), pick(['SALE', '-50%', '-30%', 'NEW', '2 FOR 1']), pick(HEAVY + SANS), b); words(d, (S * .1, S * .55, S * .9, S * .68), pick(['WINTER CLEARANCE', 'THIS WEEK ONLY', 'JUST ARRIVED', 'UP TO HALF OFF']), pick(SANS), c); lines(d, S * .2, S * .78, S * .8, 3, S * .05, c)
+def poster(im, d, S, row): # by column: 0 sale, 1 hair, 2 a dish, 3 a name in stripes, 4 colours, 5 a concert, then again
+    a, b, c = pick(PAL); k = poster.i % N % 6; poster.i += 1; d.rectangle([0, 0, S, S], fill=a)
+    if k == 0: t, u = pick([('SALE', 'WINTER CLEARANCE'), ('-50%', 'THIS WEEK ONLY'), ('-30%', 'ON EVERYTHING'), ('NEW', 'JUST ARRIVED'), ('2 FOR 1', 'THIS WEEK ONLY'), ('SALE', 'UP TO HALF OFF')]); words(d, (S * .06, S * .1, S * .94, S * .48), t, pick(HEAVY + SANS), b); words(d, (S * .1, S * .55, S * .9, S * .68), u, pick(SANS), c); lines(d, S * .2, S * .78, S * .8, 3, S * .05, c)
     elif k == 1: d.ellipse([S * .2, S * .16, S * .8, S * .9], fill=b); d.ellipse([S * .34, S * .3, S * .66, S * .68], fill='#c99a78'); d.pieslice([S * .28, S * .2, S * .72, S * .62], 180, 360, fill='#2a1a12'); d.rectangle([S * .28, S * .4, S * .35, S * .72], fill='#2a1a12'); d.rectangle([S * .65, S * .4, S * .72, S * .72], fill='#2a1a12'); words(d, (S * .1, S * .88, S * .9, S * .97), pick(['CUT + COLOR', 'STYLE', 'BLOW OUT', 'BEAUTY']), pick(THIN + SANS), c)
     elif k == 2: dish(im, S * .5, S * .56, S * .36); words(d, (S * .08, S * .06, S * .92, S * .2), pick(['LUNCH SPECIAL', 'HOT SOUP', 'FRESH JUICE', 'BREAKFAST', 'EGG + CHEESE']), pick(HEAVY + SANS), b); words(d, (S * .3, S * .84, S * .7, S * .97), f'${r.randrange(4, 14)}.{pick(["99", "50", "95"])}', pick(HEAVY), c)
     elif k == 3: [d.rectangle([S * .1, S * (.1 + j * .1), S * .9, S * (.16 + j * .1)], fill=mix(a, pick([b, c]), r.random())) for j in range(8)]; words(d, (S * .1, S * .34, S * .9, S * .56), name().upper(), pick(HEAVY), '#ffffff' if a != '#ffffff' else '#1a1a1a')
@@ -93,7 +93,7 @@ def art(im, d, S, row):
     im.paste(im.filter(ImageFilter.GaussianBlur(S * .004)))
 SG = [('OPEN', '#c8202a', '#ffffff'), ('SALE', '#c8202a', '#ffffff'), ('ATM', '#0d4ea6', '#ffffff'), ('LOTTERY', '#f0c21a', '#1a1a1a'), ('HOT COFFEE', '#3a2216', '#f4e4c4'), ('FRESH JUICE', '#f08a1c', '#ffffff'), ('ICE', '#1f8fd0', '#ffffff'), ('TAX FREE', '#0f7a3c', '#ffffff'), ('50% OFF', '#1a1a1c', '#ffd23a'), ('NEW IN', '#f4f0e8', '#1a1a1c'), ('COLD BEER', '#0f3a7a', '#ffffff'), ('WE BUY GOLD', '#ffd23a', '#1a1a1a'), ('REPAIR', '#ffffff', '#c8202a'), ('OPEN LATE', '#5b2a86', '#ffffff'), ('GIFTS', '#7a1430', '#f4e4c4'), ('WALK IN', '#19a0a8', '#ffffff')]
 def sign(im, d, S, row): t, a, b = SG[sign.i % 16]; sign.i += 1; d.rectangle([0, 0, S, S], fill=a); d.rectangle([S * .04, S * .04, S * .96, S * .96], outline=b, width=int(S * .02)); q = t.split(' '); u = .4 if len(q) < 3 else .29; [words(d, (S * .1, S * (.5 + (j - len(q) / 2) * u), S * .9, S * (.5 + (j - len(q) / 2) * u + u * .85)), w, HEAVY[1] if len(w) > 3 else SANS[0], b) for j, w in enumerate(q)]
-sign.i = 0
+sign.i = poster.i = 0
 if __name__ == '__main__':
     sheet = Image.new('RGB', (N * C, N * C)); kinds = [box, box, can, chips, drug, wine, book, book, soap, screen, poster, poster, menu, menu, art, sign]
     for j in range(N):

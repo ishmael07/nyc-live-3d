@@ -5,6 +5,9 @@ import { W, HEAD, OUT2 } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
 import { SKY, GLSL_MIRROR } from '../gfx/mirror.js';
 import { relief } from './relief.js';
+import { GLSL_GLASS, ROOMU } from './front/glass.js';
+import { GLSL_FRONT } from './front/surface.js';
+import { SIGN_VS, SIGN_FS } from './front/signs.js';
 
 const VARY = /* glsl */ `
 flat varying uvec4 vA, vB, vC, vD; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`;
@@ -276,23 +279,12 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; vec3
 #endif
   if(slot==1&&(vD.z>>24u&1u)!=0u&&abs(N.z)<.5){ float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, y=p.y-y1-by(vC.w,2)/100.; y-=t*floor(y/t)+t; if(p.y>y1+.5&&y>-min(1.3,t-by(vC.w,1)/50.-.1)-.01&&abs(p.y-float(vC.x>>16u)/50.-.12)>.14) s.c=spandrel(sq(vB.x),by(vB.z,3),p); }
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
-const PART_FS = FRAG + /* glsl */ `uniform sampler2D uShop;
-// the inside of a shop: a box with pictures of its goods on the back wall and halfway in
-const int SET[16]=int[16](0,1,2,3,4,5,6,11,7,8,12,9,13,10,14,15);
-vec4 card(int set, int k, vec2 h, vec2 size, float off){ int i=set>10?32+(set-11)*3+k:set>9?29+k:set*3+k; vec2 g=vec2(float(i&3),float(11-(i>>2))), u=vec2(clamp(fract((fract(off*7.3)<.5?h.x:-h.x)/size.x+off),.004,.996),clamp(h.y/size.y,.006,.994)), S=vec2(.25,1./12.); return textureGrad(uShop,(g+u)*S,dFdx(h)/size*S,dFdy(h)/size*S); }
-vec3 calm(vec3 c){ return mix(vec3(dot(c,vec3(.3,.59,.11))),c,.72)*.92; }
-vec3 shop(vec2 q, float W, int tr, float on, float r, vec3 v, vec3 N){
-  vec3 d=-v; d.z=min(d.z,-.05); const float H=3.1; float D=4.2+2.*r; vec3 E=volE(vWpos,N), L=vec3(1.,.84,.64)*mix(.15,1.3,uNight)*on+E*.03; vec3 o=vec3(q,0.); int set=SET[tr&15];
-  float z=-.7, t=z/d.z; vec2 h=o.xy+d.xy*t; vec4 a=card(set,0,h,vec2(3.6,1.9),r); if(set!=10&&h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<1.88&&a.a>.5) return calm(a.rgb)*(L*.7+E*.13);
-  z=-2.3-r; t=z/d.z; h=o.xy+d.xy*t; a=card(set,1,h,vec2(6.,H),r*3.7); if(h.x>.03&&h.x<W-.03&&h.y>0.&&h.y<H-.05&&a.a>.5) return calm(a.rgb)*(L*.75+E*.03);
-  vec3 lo=vec3(0.,0.,-D), hi=vec3(W,H,0.), t3=(mix(lo,hi,step(0.,d))-o)/d; t=min(t3.x,min(t3.y,t3.z)); vec3 p=o+d*t; h=t==t3.z?p.xy:t==t3.y?p.xz:p.zy; a=card(set,2,h,vec2(6.,H),r*2.3);
-  if(t==t3.y){ if(d.y>0.){ if(set<3||set==5||set==13){ vec2 g=(fract(p.xz/vec2(1.5,1.7))-.5)*vec2(1.5,1.7); float c=length(g); return (vec3(.16,.11,.08)*L+vec3(1.,.74,.42)*(smoothstep(.07,.05,c)*4.+.10*exp(-c*5.))*L.x)*1.; } vec2 g=abs(fract(p.xz/vec2(1.9,1.6))-.5); float l=smoothstep(.05,.035,length(g*vec2(1.9,1.6)))*1.+step(g.x,.3)*step(g.y,.03)*step(.6,r); return vec3(.5)*L+min(l,1.)*vec3(1.,.90,.72)*5.*L.x; } vec2 g=abs(fract(p.xz/.6)-.5); vec3 f=mix(vec3(.27,.17,.10),vec3(.42,.40,.37),step(.5,r))*(.85+.15*step(max(g.x,g.y),.48)); return f*(L*.8+E*.2*exp(p.z*.8)); }
-  return calm(a.rgb)*L*(t==t3.z?.85:.62)*(.62+.5*p.y/H)*(.8+.2*smoothstep(0.,.5,min(h.y,H-h.y))); }
+const PART_FS = FRAG + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
   if(rmFront(vWpos,slot==3||slot==13||slot==20)) discard; // the shop one walks into: play/rooms
-  if(slot==20){ int set=SET[(fl>>8)&15]; float on=mix(1.,max(.11,float((fl>>20)&1)),uNight), F=.04+.9*pow(1.-max(dot(N,V),.03),5.); F=min(F,.38); vec3 E=volE(vWpos,vec3(0.,0.,1.)), L=vec3(1.,.84,.64)*mix(.15,1.3,uNight)*on; vec4 a=card(set,0,vec2(p.x*1.5+sd*3.,vL.y),vec2(3.6,1.9),sd), b=card(set,2,vec2(p.x*2.2+sd*5.,vL.y),vec2(6.,3.1),sd*.7); vec3 c=a.a>.5?calm(a.rgb)*(L*.6+E*.05):calm(b.rgb)*(L*.45+E*.012); lit((c*(1.-F)+(E*.035+vec3(.01))*F)*1e-3,N,.08,0.,0.,1e3); return; }
-  if(slot==3||slot==13){ vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); if(slot==13){ float W=float((fl>>12)&255)*.1; int tr=(fl>>8)&15; if((fl&(1<<21))!=0){ float w=m_vno(p*vec2(1.6,2.3),sd*99.); lit(mix(vec3(.50,.40,.27),vec3(.42,.33,.22),w)*(.9+.1*step(.02,abs(fract(p.x/.9)-.5))),N,.6,0.,.7,0.); return; }
-      vec2 q=vec2(vP.w+vL.x,vL.y); pane(shop(q,max(W,1.5),tr,mix(1.,max(.11,float((fl>>20)&1)),uNight),sd,v,N),tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),q,0.),N,vec3(.97),1.9); return; }
+  if(slot==20||slot==13){ shopGlass(slot,fl,p,sd,V,N,T,B); return; } // shop windows: front/glass.js
+  if(slot>20){ shopFront(slot,fl,p,vL,tint,sd,N,T,B); return; } // frames, shutters, awnings: front/surface.js
+  if(slot==3){ vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05));
     vec2 wh=vL.zw, q=vec2(vL.x+wh.x*.5,vL.y); int ty=fl&15; float k=ty==6?2.:ty==7?3.:1., foot=p.y-q.y, mid=p.x-q.x+wh.x*.5; vec2 lamp=lampAt(mid,foot); if(k>1.){ float c=floor(q.x/wh.x*k); mid+=((c+.5)/k-.5)*wh.x; q.x-=c*wh.x/k; wh.x/=k; } vec4 r=roomOf(mid,foot,N); int cv=coverOf(r,foot); float on=burn(lamp,r,by(vB.z,3))*uNight;
 #ifdef COARSE
     { vec2 a=q, e=min(a,wh-a), aw=fwidth(q); float n=ty==8?5.:1., mr=ty==4||ty>7?9.:abs(a.y-wh.y*.5); float g=smoothstep(.05,.05+aw.x,e.x)*smoothstep(.05,.05+aw.y,e.y)*smoothstep(.02,.02+aw.y,mr); if((fl&(1<<22))!=0) g=1.; if(n>1.) g*=1.-(1.-smoothstep(.012,.012+aw.x,abs(fract(a.x/wh.x*n+.5)-.5)*wh.x/n))*clamp(.03/aw.x-.4,0.,1.); if(g<.5){ lit(tint,N,.45,0.,.8,0.); return; } }
@@ -315,27 +307,12 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
   else { if(slot==6&&tb==0u) tint=vec3(.55,.54,.49); if(slot==6&&(fl&(1<<21))!=0){ tint=vec3(.60,.40,.14); metal=1.; } s=solid(slot,p,tint); if(slot==6&&metal>.5) s.r=.3; if(slot==0&&vP.x<-1e5) ao=.5; if(slot==6&&(fl&(1<<23))!=0){ float w=p.y/.078, k=clamp(1.-fwidth(w)*1.2,0.,1.); s.n=normalize(s.n+vec3(0.,sin(w*6.2832)*.55*k,0.)); s.c*=1.-.25*k*smoothstep(.6,1.,cos(w*6.2832)); s.c=mix(s.c,vec3(.16,.09,.05),.3*smoothstep(.7,.95,m_vno(p*vec2(9.,1.4),sd*90.))*smoothstep(1.6,.0,vL.y)); s.r=.5; }
     if(slot==6&&(fl&(1<<22))!=0&&N.z>.7){ vec2 q=p/.055, c=floor(q); q=fract(q)-.5; float o=mod(c.x+c.y,2.)>.5?1.:-1.; vec2 u=vec2(q.x+o*q.y,q.x-o*q.y)*.7071; float k=clamp(1.-fwidth(p.x)/.03,0.,1.), h=smoothstep(.12,.05,abs(u.x))*smoothstep(.42,.3,abs(u.y))*k; s.c*=.8+.6*h; s.r=mix(.55,.35,h); s.n=normalize(vec3(u.x*h*2.*vec2(1.,o),1.)); s.c=mix(s.c,vec3(.15,.085,.05),.5*smoothstep(.55,.8,m_vno(p*2.1,sd*40.))); } }
   float lip=slot==1||(slot==6&&vL.w<.6)||slot==11?smoothstep(vL.w-.085,vL.w-.055,vL.y)*step(abs(N.z),.5)*step(vL.w,1.2)*.85:0.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,metal,s.ao*ao,glow,lip); }`;
-const SIGN_VS = /* glsl */ `precision highp float; attribute vec4 iA, iB, iC, iD, iE; varying vec3 vWpos, vN; varying vec4 vQ; flat varying vec4 vC, vD, vE;
-void main(){ vec3 T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), q=position*vec3(iB.zw,1.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y; vN=N; vQ=vec4(uv,position.x*iB.z,position.y*iB.w); vC=iC; vD=iD; vE=iE; vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`;
-const SIGN_FS = OUT2 + 'precision highp float; precision highp int;' + HEAD + GLSL_MAT + /* glsl */ `uniform sampler2D uSign; uniform float uNight; uniform vec2 uCell; varying vec3 vN; varying vec4 vQ; flat varying vec4 vC, vD, vE; // vC board colour, style; vD letter colour, lit; vE place in the picture
-void main(){ vec3 N=normalize(vQ.x<-1.?cross(dFdx(vWpos),dFdy(vWpos)):vN), T=abs(N.z)>.9?vec3(1,0,0):normalize(vec3(-N.y,N.x,0.)); vec2 g=vE.xy+vQ.xy*vE.zw, cc=vE.xy+vE.zw*.5, lo=cc-uCell*.49, hi=cc+uCell*.49; bool on=vE.z>0.&&all(greaterThan(g,lo))&&all(lessThan(g,hi)); float s=on?texture2D(uSign,g).r:0., w=max(fwidth(s),.012), a=smoothstep(.5-w,.5+w,s), st=vC.w; vec3 board=vC.rgb, ink=vD.rgb; vec2 e=vec2(dFdx(s),dFdy(s));
-  Surf b=plain(vQ.zw+7.,st>1.5&&st<2.5?4.:14.,board,.58,.5); vec3 n=vec3(0,0,1); float glow=0., ao=1.; vec3 c=b.c;
-  float sh=on?texture2D(uSign,clamp(g+vec2(-.0016,.0024),lo,hi)).r:0.; if(st<1.5) c*=1.-.45*smoothstep(.42,.55,sh)*(1.-a);
-  if(a<=0.&&st>3.5) discard; if(st>5.5){ float far=length(uEyeW.xy-vWpos.xy);
-#ifdef OUT2_OFF
-    far*=1.9;
-#endif
-    a*=1.-smoothstep(58.,72.,far); float px=length(fwidth(vQ.zw)), wear=m_rag(vQ.zw*vec2(2.1,1.6)+vC.r*50.,71.)*.62+m_vno(vec2(vQ.z*7.,vQ.w*.8),72.)*.38, br=step(.16,fract(vWpos.z/.0677333))*step(.05,fract((dot(vWpos.xy,T.xy)+step(1.,mod(floor(vWpos.z/.0677333),2.))*.1016)/.2032)); if(a*mix(1.,.45+.55*br,smoothstep(.03,.01,px))<.12+.62*wear+.5*(ignW(gl_FragCoord.xy)-.5)*(1.-.5*a)) discard; lit(ink*(.62+.3*wear),N,.9,0.,.9,0.); return; } if(st>3.5&&a<.5) discard;
-  c=mix(c,ink,a); float r=mix(b.r,.38,a), m=0.; if(st>.5&&st<1.5){ float bv=smoothstep(.5,.62,s)*(1.-smoothstep(.62,.7,s)); ao=1.-.25*bv*a; }
-  if(st>1.5&&st<2.5) glow=mix(.12,1.,uNight)*vD.w*1.5; else glow=a*uNight*vD.w*(st>.5?1.1:.25); if(st>.2&&st<.4) glow=uNight*(.05+.13*clamp(vQ.w/.5,0.,1.)); if(st>3.5&&abs(st-5.4)>.05){ m=1.; r=.3; } // .3: old lamps over the board light it from above
-  lit(c,normalize(T*b.n.x*.3+vec3(0,0,1)*b.n.y*.3+N),r,m,ao,glow); }`;
-
 /** 1 from the first of December to the sixth of January in New York: firs and candles stand behind some windows. */
 export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
-  const U = { ...W, ...MAT, ...SKY, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uShop: { value: null, rows: 12 }, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
+  const U = { ...W, ...MAT, ...SKY, uBld: { value: bld }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, ...ROOMU, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
   const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
     U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, PART_FS, { side: THREE.DoubleSide }, F1), make(PART_VS, PART_FS, { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, SIGN_FS), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
