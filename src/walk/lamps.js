@@ -80,6 +80,13 @@ export function fit(L) {
   } flush(); return out;
 }
 
+/** Every street lamp has an eye of its own for the light of the sky. At a tenth of what a sunny street has left after sunset the first one burns, a quarter of an hour later the last, and in the morning they go out a little brighter than they came: the height of the sun, in degrees, below which the lamp at (x, y) burns. */
+export const sensor = (x, y) => { const v = Math.sin(Math.round(x) * 12.9898 + Math.round(y) * 78.233) * 43758.5453; return -1.5 - 2.6 * (v - Math.floor(v)); };
+/** 0 off, 1 on, between them the second in which its diodes come up. env: as in env.js, cloud: a closed sky is five times darker, which is as if the sun stood 1.7 degrees lower. */
+export const burning = (env, x, y) => { const pace = env.pace || 1, on = (sensor(x, y) - (env.altDeg - 1.7 * (env.cloud || 0) ** 2 - (env.az > -Math.PI / 2 && env.az < Math.PI / 2 ? 0.4 : 0))) / (0.006 * pace); return Math.max(0, Math.min(1, on)); }; // in the east the sun is on its way up
+/** Drivers switch on one after another too, some long before sunset, most with it; many cars do it by themselves. id: any number that stays with the car. */
+export const driving = (env, id = 1) => { const h = (id * 0.618) % 1; return Math.max(0, Math.min(1, (4 - 6 * h * h - (env.altDeg - 4 * (env.cloud || 0) ** 2)) * 4)); };
+
 /** How many rooms burn at an hour of the night (New York, 0 to 24), as a share of the fullest evening: [homes, offices]. People come home at six, most are up at nine and few at three; offices empty from six on and keep what cleaners and late workers need. */
 export const awake = (hour) => [HOMES, OFFICES].map((C) => { const h = ((hour % 24) + 24) % 24; let i = 1; while (C[i][0] < h) i++; const [a, p] = C[i - 1], [b, q] = C[i]; return p + ((q - p) * (h - a)) / (b - a); });
 const HOMES = [[0, 0.55], [1, 0.34], [2.5, 0.16], [4.5, 0.12], [6, 0.36], [7.5, 0.7], [9, 0.5], [16, 0.5], [18, 0.88], [20, 1], [22, 0.93], [23, 0.78], [24, 0.55]], OFFICES = [[0, 0.34], [2, 0.22], [5, 0.2], [7, 0.6], [9, 1], [18, 1], [19.5, 0.78], [21, 0.55], [23, 0.4], [24, 0.34]];

@@ -1,69 +1,82 @@
-// Light of the sky from first principles, small enough to run between two frames: how much sunlight the air lets through, how often it is scattered,
-// and one table with the brightness of the sky around the sun (method after Hillaire 2020, UnrealEngineSkyAtmosphere, MIT; own code).
+// Light of the sky through a whole day. The hard part is worked out beforehand by scripts/sky/table.py: sunlight in 18 colours, scattered up to eight times in a round atmosphere with ozone, from noon to 18 degrees below the horizon.
+// Here the table is read for the moment, scaled to the light that was measured under real skies, and joined with clouds, the moon and the glow of the city.
 // The same table feeds the dome, the haze, the reflections and the light between the houses, so they always agree.
-// Units: relative to SUN0 (light of the sun above the air), z is up, metres become km inside.
-const RG = 6360, RT = 6460, PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
-export function atmosphere({ haze = 7.5 /* 1 = 0.005 optical depth; the dry, clean air of a northwest wind in winter: a deep sky and little light in the shade */, ground = [0.16, 0.155, 0.15], sun0 = 5.4 } = {}) {
-  const BR = [8.84e-3, 13.558e-3, 26.5e-3] /* scattering of air at 612, 549 and 465 nm, the middles of the sRGB primaries */, BMs = 3.996e-3 * haze, BMa = 0.444e-3 * haze, BO = [2.1e-3, 1.88e-3, 0.2e-3], HR = 8, HM = 1.2, S0 = [1.05 * sun0, sun0, 0.93 * sun0];
-  const med = (h) => { const r = Math.exp(-h / HR), m = Math.exp(-h / HM), o = Math.max(0, 1 - Math.abs(h - 25) / 15); return [r, m, o]; };
-  const ext = (d) => [0, 1, 2].map((i) => BR[i] * d[0] + (BMs + BMa) * d[1] + BO[i] * d[2]);
-  const hitS = (r, mu, R) => { const d = r * r * (mu * mu - 1) + R * R; if (d < 0) return -1; const s = Math.sqrt(d), a = -r * mu - s, b = -r * mu + s; return a > 1e-4 ? a : b > 1e-4 ? b : -1; };
-  // how much gets through towards space, by height (km) and direction
-  const TW = 64, TH = 24, T = new Float32Array(TW * TH * 3), muOf = (u) => -0.2 + 1.2 * u * u, uOf = (mu) => Math.sqrt(clamp((mu + 0.2) / 1.2, 0, 1));
-  for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) { const h = 100 * (j / (TH - 1)) ** 2, r = RG + h + 1e-3, mu = muOf(i / (TW - 1)), L = hitS(r, mu, RT), g = mu < 0 && hitS(r, mu, RG) > 0, N = 32, od = [0, 0, 0]; for (let k = 0; k < N; k++) { const t = ((k + 0.5) / N) ** 2 * L, dt = (((k + 1) / N) ** 2 - (k / N) ** 2) * L, h2 = Math.sqrt(r * r + t * t + 2 * r * mu * t) - RG, e = ext(med(Math.max(0, h2))); for (let c = 0; c < 3; c++) od[c] += e[c] * dt; } for (let c = 0; c < 3; c++) T[(j * TW + i) * 3 + c] = g ? 0 : Math.exp(-od[c]); }
-  const trans = (h, mu, o = [0, 0, 0]) => { const u = uOf(mu) * (TW - 1), v = Math.sqrt(clamp(h / 100, 0, 1)) * (TH - 1), i = Math.min(TW - 2, u | 0), j = Math.min(TH - 2, v | 0), a = u - i, b = v - j; for (let c = 0; c < 3; c++) { const q = (j * TW + i) * 3 + c; o[c] = (T[q] * (1 - a) + T[q + 3] * a) * (1 - b) + (T[q + TW * 3] * (1 - a) + T[q + TW * 3 + 3] * a) * b; } return o; };
-  // light scattered more than once, taken as even in all directions
-  const MW = 16, MH = 8, M = new Float32Array(MW * MH * 3);
-  for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
-    const h = 100 * (j / (MH - 1)) ** 2 + 0.01, r = RG + h, mus = -0.3 + 1.3 * (i / (MW - 1)), L2 = [0, 0, 0], F = [0, 0, 0], D = 24, tr = [0, 0, 0]; const sx = Math.sqrt(Math.max(0, 1 - mus * mus));
-    for (let q = 0; q < D; q++) { const mu = 1 - (2 * (q + 0.5)) / D, ph = q * 2.39996, dx = Math.sqrt(1 - mu * mu) * Math.cos(ph), g = mu < 0 ? hitS(r, mu, RG) : -1, L = g > 0 ? g : hitS(r, mu, RT), N = 14, th = [1, 1, 1];
-      for (let k = 0; k < N; k++) { const dt = L / N, t = (k + 0.5) * dt, r2 = Math.sqrt(r * r + t * t + 2 * r * mu * t), h2 = r2 - RG, m = med(Math.max(0, h2)), e = ext(m), ms = (r * mus + t * (dx * sx + mu * mus)) / r2; trans(h2, ms, tr); const sh = hitS(r2, ms, RG) > 0 && ms < 0 ? 0 : 1; for (let c = 0; c < 3; c++) { const s = BR[c] * m[0] + BMs * m[1], st = Math.exp(-e[c] * dt), I = (1 - st) / Math.max(e[c], 1e-9); L2[c] += (th[c] * s * I * tr[c] * sh) / (4 * PI) / D; F[c] += (th[c] * s * I) / D; th[c] *= st; } }
-      if (g > 0) { const m2 = clamp((r * mus + L * (dx * sx + mu * mus)) / RG, 0, 1); trans(0, m2, tr); for (let c = 0; c < 3; c++) L2[c] += (th[c] * tr[c] * m2 * ground[c]) / PI / D; } }
-    for (let c = 0; c < 3; c++) M[(j * MW + i) * 3 + c] = L2[c] / (1 - F[c]);
-  }
-  const multi = (h, mus, o) => { const u = clamp((mus + 0.3) / 1.3, 0, 1) * (MW - 1), v = Math.sqrt(clamp(h / 100, 0, 1)) * (MH - 1), i = Math.min(MW - 2, u | 0), j = Math.min(MH - 2, v | 0), a = u - i, b = v - j; for (let c = 0; c < 3; c++) { const q = (j * MW + i) * 3 + c; o[c] = (M[q] * (1 - a) + M[q + 3] * a) * (1 - b) + (M[q + MW * 3] * (1 - a) + M[q + MW * 3 + 3] * a) * b; } return o; };
-  /** Brightness of the sky: el = sine of the height looked at, caz = cosine of the angle to the sun on the ground, smu = sine of the sun's height. */
-  function sky(el, caz, smu, N = 22) {
-    const h = 0.05, r = RG + h, g = el < 0 ? hitS(r, el, RG) : -1, L = g > 0 ? g : hitS(r, el, RT), ce = Math.sqrt(Math.max(0, 1 - el * el)), cs = Math.sqrt(Math.max(0, 1 - smu * smu)), nu = ce * cs * caz + el * smu, pr = (3 / (16 * PI)) * (1 + nu * nu), G = 0.8, pm = (3 / (8 * PI)) * (((1 - G * G) * (1 + nu * nu)) / ((2 + G * G) * Math.pow(1 + G * G - 2 * G * nu, 1.5))), o = [0, 0, 0], th = [1, 1, 1], tr = [0, 0, 0], ms = [0, 0, 0];
-    for (let k = 0; k < N; k++) { const a = (k / N) ** 2 * L, b = ((k + 1) / N) ** 2 * L, dt = b - a, t = a + dt * 0.3, r2 = Math.sqrt(r * r + t * t + 2 * r * el * t), h2 = r2 - RG, m = med(Math.max(0, h2)), e = ext(m), mu2 = (r * smu + t * nu) / r2; trans(h2, mu2, tr); multi(h2, mu2, ms); for (let c = 0; c < 3; c++) { const sr = BR[c] * m[0], sm = BMs * m[1], S = (sr * pr + sm * pm) * tr[c] + (sr + sm) * ms[c], st = Math.exp(-e[c] * dt); o[c] += (th[c] * S * (1 - st)) / Math.max(e[c], 1e-9); th[c] *= st; } }
-    for (let c = 0; c < 3; c++) o[c] *= S0[c]; return o;
-  }
-  return { sky, trans, S0, ground };
-}
+// Units: the picture's. How many of them a lux is worth (unitOf) changes over the day as the eye opens: 1 at noon is about 20,000 lux, at night about 5.
+import { TABLE as T0 } from './skytable.js';
+const PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+const along = (T, x) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < x) i++; const [a, u] = T[i], [b, v] = T[i + 1]; return mix(u, v, clamp((x - a) / (b - a), 0, 1)); };
 
-export const SKY_W = 64, SKY_H = 48; // across: angle to the sun 0..180 degrees; up: signed root of the sine of the height
-const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; };
-// The eye (and a camera) opens up as the day ends. Street lamps and lit windows are drawn as bright as they look at night, so dusk is lifted to meet them: brightness wanted for the light of the open sky by height of the sun.
-const DUSK = [[-18, 0.012], [-12, 0.018], [-9, 0.032], [-6, 0.062], [-4, 0.10], [-2, 0.155], [0, 0.21], [3, 0.25], [6, 0.265], [9, 0.275]], want = (alt) => { let i = 0; while (i < DUSK.length - 2 && DUSK[i + 1][0] < alt) i++; const [a, u] = DUSK[i], [b, v] = DUSK[i + 1]; return mix(u, v, clamp((alt - a) / (b - a), 0, 1)); };
-let AIR = null; const kept = new Map();
-/** The clear sky for a height of the sun in degrees, before clouds. */
-function clear(alt) {
-  const key = Math.round(alt * 5); let t = kept.get(key); if (t) return t; AIR ||= atmosphere(); const smu = Math.sin((alt * PI) / 180), d = new Float32Array(SKY_W * SKY_H * 3), E = [0, 0, 0];
-  for (let j = SKY_H >> 1; j < SKY_H; j++) for (let i = 0; i < SKY_W; i++) { const L = AIR.sky(Math.max(elOf(j), 0.002), Math.cos((PI * i) / (SKY_W - 1)), smu), o = (j * SKY_W + i) * 3; for (let c = 0; c < 3; c++) d[o + c] = L[c]; }
-  for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) { const el = (j + 0.5) / 12, L = AIR.sky(el, Math.cos((PI * (i + 0.5)) / 16), smu, 12); for (let c = 0; c < 3; c++) E[c] += (L[c] * el * 2 * PI) / (12 * 16); }
-  t = { d, E, sun: AIR.trans(0.05, smu).map((v, c) => v * AIR.S0[c]) }; if (kept.size > 12) kept.delete(kept.keys().next().value); kept.set(key, t); return t;
+/** Light on level ground under a clear sky, sun and sky together, in lux, by the height of the sun in degrees: the almanac formula of Janiczek and DeYoung (US Naval Observatory 1987). Sunset 460, 6 degrees below 3.4, 12 below .008. */
+export function luxOf(a) { const x = clamp(a, -18, 90) / 90, c = a >= 20 ? [3.74, 3.97, -4.07, 1.47] : a >= 5 ? [3.05, 13.28, -45.98, 64.33] : a >= -0.8 ? [2.88, 22.26, -207.64, 1034.3] : a >= -5 ? [2.88, 21.81, -258.11, -858.36] : a >= -12 ? [2.7, 12.17, -431.69, -1899.83] : [13.84, 262.72, 1447.42, 2797.93]; return 10 ** (c[0] + x * (c[1] + x * (c[2] + x * c[3]))); }
+/** The same for the full moon (.27 lux when it stands overhead), times the share that its phase leaves: k = 0 new, 1 full. A half moon gives only a tenth. */
+export function moonLux(a, k) { if (a < -0.8) return 0; const x = Math.min(a, 90) / 90, c = a >= 20 ? [-1.95, 4.06, -4.24, 1.56] : a >= 5 ? [-2.58, 12.58, -42.58, 59.06] : [-2.79, 24.27, -252.95, 1321.29], f = Math.acos(1 - 2 * clamp(k, 0, 1)), t = Math.tan(f / 2); return 10 ** (c[0] + x * (c[1] + x * (c[2] + x * c[3]))) * (t > 1e-6 ? 0.892 * Math.exp(-3.343 / t ** 0.632) + 0.0344 * (Math.sin(f) - f * Math.cos(f)) : 0); }
+export const NIGHT_UNIT = 0.212, DAY_UNIT = 5.5e-5; // picture's units for one lux: at night a lamp's 4 lux make a white wall shine with .27 (lamplight.js)
+// what the light of the open sky shall come to on the picture as the sun goes down. The eye opens by twelve stops between sunset and night: it needs a quarter of an hour for the first half of it
+const DUSK = [[-9, 0.0246], [-8.25, 0.041], [-7.5, 0.063], [-6.75, 0.082], [-6, 0.098], [-5.25, 0.112], [-4.5, 0.124], [-3.75, 0.136], [-3, 0.148], [-2.25, 0.16], [-1.5, 0.172], [-0.75, 0.186], [0, 0.202], [0.75, 0.216], [1.5, 0.226], [2.25, 0.235], [4, 0.25], [6.5, 0.262], [9, 0.275]];
+// The glow over the place where the sun went down is up to sixty times as bright as the sky overhead, more than any picture holds while the streets can still be seen: it is held back, as a photographer's graduated filter does. 1 / the brightness it is halved at
+const HOLD = [[-12, 0], [-9, 0.75], [-7.5, 1.6], [-6, 2.05], [-5, 1.85], [-4, 1.4], [-3, 0.95], [-2, 0.62], [-1, 0.5], [1, 0.5], [6, 0.42], [14, 0.2], [24, 0]];
+const W0 = T0.w, H0 = T0.h, NC = T0.n, NA = T0.alts.length;
+/** Row for row the clear sky for one height of the sun, in lux per unit of solid angle: H0 x W0 x 3, the angle to the sun across. */
+function rows(alt, out) {
+  const A = T0.alts, x = clamp(alt, A[0], A[NA - 1]); let i = 0; while (i < NA - 2 && A[i + 1] < x) i++; const f = (x - A[i]) / (A[i + 1] - A[i]), n = H0 * 3 * NC, C = T0.coef, B = T0.base, q = rows.q ||= new Float64Array(NC);
+  for (let j = 0, c = 0; j < H0 * 3; j++, c += NC) { const r = (j / 3) | 0, k = j - r * 3, a = i * n + c, b = a + n; for (let e = 0; e < NC; e++) q[e] = (C[a + e] * (1 - f) + C[b + e] * f) * T0.scale[e]; for (let w = 0; w < W0; w++) { let s = B[w]; for (let e = 0; e < NC; e++) s += q[e] * B[(e + 1) * W0 + w]; out[(r * W0 + w) * 3 + k] = 2 ** s; } } return out;
 }
+const EL = Array.from({ length: H0 }, (_, j) => ((2 * (j + H0)) / (2 * H0 - 1) - 1) ** 2), BAND = 20, READ = Array.from({ length: BAND }, (_, j) => { const el = (j + 0.5) / BAND, v = (Math.sqrt(el) * 0.5 + 0.5) * (2 * H0 - 1) - H0, a = clamp(Math.floor(v), 0, H0 - 2); return [a, clamp(v - a, 0, 1), (el * 2 * PI) / BAND]; });
+function level(R, o = [0, 0, 0]) { o[0] = o[1] = o[2] = 0; for (const [a, f, w] of READ) for (let i = 0; i < W0; i++) { const k = (w * (i === 0 || i === W0 - 1 ? 0.5 : 1)) / (W0 - 1), p = (a * W0 + i) * 3, q = p + W0 * 3; for (let c = 0; c < 3; c++) o[c] += k * (R[p + c] * (1 - f) + R[q + c] * f); } return o; }
+/** Sunlight on a surface that faces the sun, in lux as the table has it. h: 0 in the street, 1 where the clouds hang, 2 among the ice high up, where the sun shines for another twenty minutes. */
+function beam(alt, h, o = [0, 0, 0]) { const A = T0.sunAlts, n = A.length, x = clamp(alt, A[0], A[n - 1]); let i = 0; while (i < n - 2 && A[i + 1] < x) i++; const f = (x - A[i]) / (A[i + 1] - A[i]); for (let c = 0; c < 3; c++) { const p = (h * n + i) * 3 + c; o[c] = Math.max(0, T0.sun[p] * (1 - f) + T0.sun[p + 3] * f); } return o; }
+const R1 = new Float32Array(H0 * W0 * 3), R2 = new Float32Array(H0 * W0 * 3), fits = new Map();
+/** By how much the table is off what was measured (between .5 and 1.3 of it, at every height). Between two heights of the table this is taken between their two factors, else the kink of a fit would show. */
+function fitOf(i) { let v = fits.get(i); if (v === undefined) { const a = T0.alts[i], E = level(rows(a, R2)); fits.set(i, (v = luxOf(a) / (lum(E) + lum(beam(a, 0)) * Math.max(0, Math.sin((a * PI) / 180))))); } return v; }
+const fit = (alt) => { const A = T0.alts; if (alt <= A[0]) return fitOf(0); let i = 0; while (i < NA - 2 && A[i + 1] < alt) i++; const f = clamp((alt - A[i]) / (A[i + 1] - A[i]), 0, 1); return fitOf(i) ** (1 - f) * fitOf(i + 1) ** f; };
+/** The clear sky and its sun in true numbers: { E, sun } in lux, linear sRGB. For tests and whoever needs lux. */
+export function clearLux(alt) { const k = fit(alt); return { E: level(rows(alt, R1)).map((v) => v * k), sun: beam(alt, 0).map((v) => v * k) }; }
+const UNITS = DUSK.map(([a, e]) => [a, Math.log(e / lum(clearLux(a).E))]); UNITS[0][1] = Math.log(NIGHT_UNIT); { const t = UNITS[UNITS.length - 1]; t[1] = Math.max(t[1], Math.log(DAY_UNIT)); } UNITS.unshift([-18, Math.log(NIGHT_UNIT)]); UNITS.push([15, Math.log(DAY_UNIT)], [90, Math.log(DAY_UNIT)]); for (let i = UNITS.length - 2; i >= 0; i--) UNITS[i][1] = Math.max(UNITS[i][1], UNITS[i + 1][1]); // never brighter again on the way down
+/** Units of the picture per lux for a height of the sun. */
+export const unitOf = (alt) => Math.exp(along(UNITS, alt));
+/** Sunlight on a surface that faces it, under a clear sky, in the picture's units: for every picture, while skyOf() is asked now and then. */
+export function sunBeam(alt, o) { const S = unitOf(alt) * fit(alt), a = 0.12, w = step(9, 0, alt); beam(alt, 0, o); const l = lum(o); o[0] = mix(o[0], l * (1 + 0.3 * w), a) * S; o[1] = mix(o[1], l, a) * S; o[2] = mix(o[2], l * (1 - 0.38 * w), a) * S; return o; }
+/** What the air leaves of the light of a star or the moon at this height, as a share per colour, against what comes from high up. */
+export function through(alt, o) { beam(Math.max(alt, 0), 0, o); beam(60, 0, through.top ||= [1, 1, 1]); for (let i = 0; i < 3; i++) o[i] = Math.min(1, o[i] / through.top[i] + 0.004); return o; }
+/** How much of its brightness by night a lamp of the street keeps on the picture: next to nothing at sunset (26 lux against 700), a sixth 6 degrees below the horizon, where it draws level with the sky, all of it at 9. */
+export const lampsAt = (alt) => unitOf(alt) / NIGHT_UNIT;
+/** And what shines into the eye itself: windows, signs, the glass of a lamp. A lit room has 100 to 200 cd/m2, a wall at sunset 50: they are seen from sunset on. On the picture they are drawn darker than they are, so they are there earlier than the light they throw. */
+export const glowAt = (alt) => Math.min(1, (unitOf(alt) * 150) / 1.6);
+
+export const SKY_W = 128, SKY_H = 2 * H0; // across: the whole round, from the west over south, east and north; up: signed root of the sine of the height
+const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; }, turn = (i) => ((i + 0.5) / SKY_W) * 2 * PI - PI, wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
+const UP = [0.0046, 0.0056, 0.0088], TOWN = [0.036, 0.029, 0.025], LID = [1.16, 1, 0.80]; // the city at night: straight up, over the roofs, and what its lamps paint on closed clouds (the white lamps of today, no longer the orange of 2010)
 /**
- * Everything the renderer needs for one moment. alt: height of the sun in degrees, cloud 0..1.
- * data: SKY_W x SKY_H, rgba; sun: light of the sun (or the moon) on a surface facing it; high, ice: the same 1.6 and 9 km up, where nothing dims it; E: light of the open sky on level ground; night 0..1
+ * Everything the renderer needs for one moment. alt: height of the sun in degrees, cloud 0..1. o: az: where the sun stands over the ground (radians counter-clockwise from east; without it the table is made about the sun and skyAt() takes its direction from the caller);
+ * moon: { alt, az, lux }; town: { az, k }: where the brightest part of the city lies and how much more it glows than the rest; white: snow on the ground.
+ * data: SKY_W x SKY_H, rgba; sun: light of the sun (or of the moon) on a surface facing it; high, ice: the same 1.6 and 9 km up; E: light of the open sky on level ground; night 0..1; unit: units per lux; lamps, glow: see above; share: how much of the sun the clouds leave on the whole; moon: light of the moon on a surface facing it
  */
-export function skyOf(alt, cloud = 0) {
-  const A = clear(clamp(alt, -6, 90)) /* further down this simple air has no light left to scale up */, n = SKY_W * SKY_H, data = new Float32Array(n * 4), k = clamp(cloud * 1.05, 0, 1) ** 1.6, dark = step(-1.5, -9, alt), smu = Math.max(0, Math.sin((alt * PI) / 180));
-  const e0 = lum(A.E), gain = alt > 9 ? 1.12 : (want(alt) / Math.max(e0, 1e-6)) * mix(1, 0.75, dark), sg = alt > 9 ? 1 : Math.min(gain / 1.12, 1.7), moon = step(-3, -8, alt) * (1 - 0.9 * k), sun = A.sun.map((v, c) => v * sg * (1 - 0.97 * k) + [0.050, 0.062, 0.095][c] * moon); { const d = 0.09 * step(11, 3, alt) * Math.max(0, sun[0] - sun[2]); sun[1] -= 0.45 * d; sun[2] += d; }
-  // the clear sky keeps its colours but is a little livelier than the bare numbers, as in a photograph
-  const E = [0, 0, 0], total = (lum(A.E) * gain + lum(A.sun) * sg * smu) * 0.36, grey = [total * 0.97, total, total * 1.05], Lz = (9 / (7 * PI)), glow = step(1, -7, alt), town = [0.034, 0.027, 0.026], up = [0.0030, 0.0042, 0.0085], lid = [1.19, 1, 0.78].map((v, i, q) => v / lum(q)) /* closed clouds over a city are lit by its lamps from below, not by the blue of the night above them: without this they and the snow under them were violet */, last = 1 - 0.9 * step(-8, -16, alt), red = Math.exp(-(((alt - 0.5) / 5.5) ** 2)) * (1 - 0.8 * k), blue = step(2, -4, alt) * (1 - k), peach = step(11, 3, alt) * (1 - 0.7 * k), rose = Math.exp(-(((alt - 0.8) / 3.6) ** 2)) * (1 - k); // red: the warm band of a low sun, which this simple air makes too pale; blue: ozone, which makes the blue hour blue; peach: warm light is the orange of a photograph, not mustard; rose: the pink band opposite the sun with the grey-blue shadow of the earth under it
-  for (let j = SKY_H >> 1; j < SKY_H; j++) { const el = elOf(j), oc = (1 + 2 * el) / 3, low = (1 - el) ** 5; for (let i = 0; i < SKY_W; i++) { const o = j * SKY_W + i, s = o * 3, az = 0.5 + 0.5 * Math.cos((PI * i) / (SKY_W - 1)), w1 = red * (1 - el) ** 7 * (0.4 + 0.6 * az), w2 = red * Math.exp(-(((el - 0.3) / 0.22) ** 2)) * (0.25 + 0.75 * az) * 0.6, b1 = rose * (1 - az) ** 1.4, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(up), lum(town), tw), w3 = b1 * Math.exp(-(((el - 0.16) / 0.1) ** 2)), w4 = b1 * step(0.09, 0.015, el), pc = peach * 0.09 * Math.max(0, A.d[s] - A.d[s + 2]) * gain * last; for (let c = 0; c < 3; c++) data[o * 4 + c] = mix((A.d[s + c] * gain * last + [0, -0.45, 1][c] * pc) * mix(1, [1.18, 0.95, 0.88][c], w1) * mix(1, [1.16, 0.95, 1.2][c], w3) * mix(1, [0.84, 0.92, 1.12][c], w4) * mix(1, [1.05, 0.97, 1.02][c], w2) * mix(1, [0.84, 0.97, 1.09][c], blue * clamp(el * 3, 0, 1)), grey[c] * Lz * oc, k) + glow * mix(mix(up[c], town[c], tw), lid[c] * tl, k) * (1 + 0.9 * k); data[o * 4 + 3] = 1; } }
-  for (let j = 0; j < 24; j++) { const el = (j + 0.5) / 24, v = (Math.sqrt(el) * 0.5 + 0.5) * (SKY_H - 1), a = Math.min(SKY_H - 2, v | 0), f = v - a; for (let i = 0; i < SKY_W; i++) { const w = (el * 2 * PI) / (24 * SKY_W); for (let c = 0; c < 3; c++) E[c] += w * mix(data[(a * SKY_W + i) * 4 + c], data[((a + 1) * SKY_W + i) * 4 + c], f); } }
+export function skyOf(alt, cloud = 0, o = {}) {
+  const n = SKY_W * SKY_H, half = (SKY_H >> 1) * SKY_W, data = new Float32Array(n * 4), unit = unitOf(alt), S = unit * fit(alt), k = clamp(cloud * 1.05, 0, 1) ** 1.6, dark = step(-1.5, -9, alt), smu = Math.max(0, Math.sin((alt * PI) / 180)), az = o.az ?? 0, R = rows(alt, R1), dusk = step(9, 0, alt);
+  // the light of the sun itself. Very low it is so red that no screen can show it: a little white in it, as every camera sees it
+  const soft = (c, q, a = 0.12) => { const l = lum(c); return c.map((v, i) => mix(v, l * [1 + 0.3 * dusk, 1, 1 - 0.38 * dusk][i], a) * q); }, sunC = soft(beam(alt, 0), S), high = soft(beam(alt, 1), S, 0.12 + 0.13 * dusk), ice = soft(beam(alt, 2), S, 0.12 + 0.3 * dusk);
+  const M = o.moon && o.moon.lux > 0 ? o.moon : null, mk = M ? (M.lux * unit) / luxOf(Math.max(M.alt, 0)) : 0, Q = mk * lum([1, 1, 1]) > 1e-9 ? rows(M.alt, R2) : null, mfit = Q ? mk * fit(M.alt) : 0, moonC = M ? [0.92, 1, 1.12].map((v) => (v * M.lux * unit * 0.8) / Math.max(0.05, Math.sin((Math.max(M.alt, 2) * PI) / 180))) : [0, 0, 0], swap = step(-3.6, -5.2, alt); // swap: the moon takes the place of the sun as the light that throws shadows
+  const E0 = level(R).map((v) => v * S), total = (lum(E0) + lum(sunC) * smu) * 0.36, grey = [total * 0.97, total, total * 1.05], Lz = 9 / (7 * PI), pale = 0.12 + 0.12 * step(0, -4, alt) * step(-10, -7, alt) + 0.22 * step(-1, 12, alt) /* a camera's film is less blue than the true sky */, hold = along(HOLD, alt), lamps = unit / NIGHT_UNIT, glow = lamps * (1 + 1.6 * k) * (1 + 0.7 * (o.white || 0)), tz = o.town;
+  for (let i = 0; i < SKY_W; i++) {
+    const a = turn(i), u = (Math.abs(wrap(a - az)) / PI) * (W0 - 1), p = Math.min(W0 - 2, u | 0), f = u - p, um = Q ? (Math.abs(wrap(a - M.az)) / PI) * (W0 - 1) : 0, pm = Math.min(W0 - 2, um | 0), fm = um - pm, tk = tz ? 1 + tz.k * (0.5 + 0.5 * Math.cos(a - tz.az)) ** 3 : 1;
+    for (let j = 0; j < H0; j++) {
+      const el = EL[j], q = (j * W0 + p) * 3, qm = (j * W0 + pm) * 3, oc = (1 + 2 * el) / 3, low = (1 - el) ** 5, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(UP), lum(TOWN), tw) * mix(1, tk, 0.35 + 0.65 * low), to = (half + j * SKY_W + i) * 4, r = [0, 0, 0]; let l = 0;
+      for (let c = 0; c < 3; c++) r[c] = (R[q + c] * (1 - f) + R[q + 3 + c] * f) * S; l = lum(r); if (hold) { const h = 1 / (1 + l * hold); r[0] *= h; r[1] *= h; r[2] *= h; l *= h; }
+      for (let c = 0; c < 3; c++) data[to + c] = mix(mix(r[c], l, pale) + (Q ? (Q[qm + c] * (1 - fm) + Q[qm + 3 + c] * fm) * mfit : 0), grey[c] * Lz * oc, k) + glow * mix(mix(UP[c], TOWN[c] * mix(1, tk, 0.8), tw), LID[c] * tl, k); data[to + 3] = 1;
+    }
+  }
+  const E = [0, 0, 0]; for (const [a, f, w] of READ) for (let i = 0; i < SKY_W; i++) { const p = half * 4 + (a * SKY_W + i) * 4, q = p + SKY_W * 4; for (let c = 0; c < 3; c++) E[c] += (w / SKY_W) * (data[p + c] * (1 - f) + data[q + c] * f); }
+  const sun = sunC.map((v, i) => v * (1 - 0.97 * k) + moonC[i] * swap * (1 - 0.95 * k)), up = Math.max(smu, M ? Math.sin((Math.max(0, M.alt) * PI) / 180) * swap : 0);
   // below the horizon: the lit ground, fading in from the haze
-  for (let j = 0; j < SKY_H >> 1; j++) { const f = Math.min(1, -elOf(j) / 0.18), h = (SKY_H >> 1) * SKY_W; for (let i = 0; i < SKY_W; i++) for (let c = 0; c < 4; c++) data[(j * SKY_W + i) * 4 + c] = c === 3 ? 1 : mix(data[(h + i) * 4 + c], (([0.16, 0.155, 0.15][c] * (E[c] + sun[c] * smu)) / PI) * 0.55, f); }
-  const warm = (q) => { const d = 0.13 * peach * Math.max(0, q[0] - q[2]); return [q[0], q[1] - 0.45 * d, q[2] + d]; }, up2 = (h) => warm(AIR.trans(h, Math.sin((alt * PI) / 180)).map((v, c) => Math.min(9, (v * AIR.S0[c] * gain) / 1.12) * (1 - dark) + [0.050, 0.062, 0.095][c] * moon)); // the sun as clouds see it: it leaves them later than the street
-  return { data, w: SKY_W, h: SKY_H, sun, E, night: dark, high: up2(1.6), ice: up2(9) };
+  for (let j = 0; j < SKY_H >> 1; j++) { const f = Math.min(1, -elOf(j) / 0.18); for (let i = 0; i < SKY_W; i++) for (let c = 0; c < 4; c++) data[(j * SKY_W + i) * 4 + c] = c === 3 ? 1 : mix(data[(half + i) * 4 + c], (([0.16, 0.155, 0.15][c] * (E[c] + sun[c] * up)) / PI) * 0.55, f); }
+  return { data, w: SKY_W, h: SKY_H, az: o.az, sun, moon: lum(moonC) * swap, share: 1 - 0.97 * k, E, night: dark, high: high.map((v, i) => v + moonC[i] * swap), ice: ice.map((v, i) => v + moonC[i] * swap), unit, lamps, glow: glowAt(alt) };
 }
-/** Reads the table: d = direction, s = direction of the sun (both need not be unit length on the ground). */
-export function skyAt(T, d, s) { const l = Math.hypot(d[0], d[1]) || 1e-6, m = Math.hypot(s[0], s[1]) || 1e-6, el = d[2] / Math.hypot(d[0], d[1], d[2]), i = Math.round((Math.acos(clamp((d[0] * s[0] + d[1] * s[1]) / (l * m), -1, 1)) / PI) * (T.w - 1)), j = Math.round((Math.sign(el) * Math.sqrt(Math.abs(el)) * 0.5 + 0.5) * (T.h - 1)), o = (j * T.w + i) * 4; return [T.data[o], T.data[o + 1], T.data[o + 2]]; }
+/** Reads the table: d = direction, s = direction of the sun (both need not be unit length on the ground); a table that was made for a place of the sun does not need it. */
+export function skyAt(T, d, s) { const l = Math.hypot(d[0], d[1], d[2]) || 1e-6, el = d[2] / l, a = wrap(Math.atan2(d[1], d[0]) - (T.az === undefined ? Math.atan2(s[1], s[0]) : 0)), i = ((Math.round(((a + PI) / (2 * PI)) * T.w - 0.5) % T.w) + T.w) % T.w, j = Math.round((Math.sign(el) * Math.sqrt(Math.abs(el)) * 0.5 + 0.5) * (T.h - 1)), o = (j * T.w + i) * 4; return [T.data[o], T.data[o + 1], T.data[o + 2]]; }
+/** skyU: where a direction over the ground lies in the table; its picture repeats across. */
 export const GLSL_SKY = /* glsl */ `
-vec3 skyAt(vec3 d){ vec2 s=normalize(uSunV.xy+1e-5), h=normalize(d.xy+1e-5); float el=d.z; return texture2D(tSky,vec2(acos(clamp(dot(s,h),-1.,1.))/3.14159265*(63./64.)+.5/64.,(sign(el)*sqrt(abs(el))*.5+.5)*(47./48.)+.5/48.)).rgb; }
-vec3 skyAz(float c, float el){ return texture2D(tSky,vec2(acos(clamp(c,-1.,1.))/3.14159265*(63./64.)+.5/64.,(sign(el)*sqrt(abs(el))*.5+.5)*(47./48.)+.5/48.)).rgb; } // the same by the cosine of the angle to the sun on the ground
+float skyU(vec2 h){ return atan(h.y,h.x+(h.x==0.&&h.y==0.?1e-5:0.))*.15915494+.5; }
+vec3 skyAt(vec3 d){ return textureLod(tSky,vec2(skyU(d.xy),(sign(d.z)*sqrt(abs(d.z))*.5+.5)*(47./48.)+.5/48.),0.).rgb; }
 `;
 /** The same function for the finished picture of the sky with its clouds (sky.js, uniform tSeen), so that it can take the place of the table. */
 export const GLSL_SEEN = /* glsl */ `vec3 skyAt(vec3 d){ d.z=max(d.z,.004); vec2 q=d.xy/(abs(d.x)+abs(d.y)+d.z); return textureLod(tSky,vec2(q.x+q.y,q.x-q.y)*.5+.5,0.).rgb; }
