@@ -140,7 +140,7 @@ vec3 carSkin(vec3 paint){
   else if(part==8.||part==9.) c=plateOf(part);
   else if(part==10.){ float k=floor(vK.w+.5); if(vCu.x<-.5||k==2.||k==3.){ c=vec3(.012); gR=.4; }
     else if(k==1.){ float h=fract(vMi.x*.7320508+.21); vec3 g=h<.25?vec3(.26,.010,.022):h<.45?vec3(.010,.030,.15):h<.6?vec3(.012):h<.8?vec3(.012,.12,.085):vec3(.50,.17,.015); vec4 s=cellPx(vec4(0.,1152.,512.,128.),step(.5,fract(h*7.3)),2.,vec2(vCu.x,1.-vCu.y)); c=mix(g*(.7+.6*vCu.x),s.rgb,s.a); gE=c*vDr.y*(.15+1.4*uGlow); gR=.22; } // the board
-    else if(vCu.x<1.5&&k!=4.){ vec3 s=cellPx(vec4(256.,256.,128.,64.),mod(vMi.x,8.),4.,vec2(vCu.x,1.-vCu.y)).rgb; c=s*.9; gE=s*vDr.z*(.30+1.3*uGlow); gR=.35; } else { c=vec3(.75,.7,.55); gE=c*vDr.z*(.2+.8*uGlow); gR=.35; } }
+    else if(vCu.x<1.5&&k!=4.){ vec3 s=cellPx(vec4(256.,256.,128.,64.),mod(vMi.x,8.),4.,vec2(vCu.x,1.-vCu.y)).rgb; s=mix(vec3(.007),s,smoothstep(.22,.80,s.g)); c=s*.9; gE=s*vDr.z*(.30+1.3*uGlow); gR=.35; } else { c=vec3(.75,.7,.55); gE=c*vDr.z*(.2+.8*uGlow); gR=.35; } }
   else if(part==12.){ c=vec3(.62,.64,.66); gR=.03; gM=1.; }
   else if(part==13.){ c=dust(vec3(.030),.5); gR=.62; }
   else if(part==15.){ float k=floor(vK.w+.5), h=floor(k*.25+.01); k-=h*4.; vec3 t=k<.5?vec3(1.,.022,.014):k<1.5?vec3(.025,.10,1.):k<2.5?vec3(.85,.92,1.):vec3(1.,.42,.03); vec2 e=abs(fract(vec2(abs(n.x)>abs(n.y)?p.y:p.x,p.z)/.018)-.5); c=t*(.16+.30*smoothstep(.5,.1,max(e.x,e.y))); gR=.10; gCoat=1.; if(vFg.w>1.5){ float u=fract(uTime*1.18+h*.5); gE=t*(u<.4?(mod(u,.135)<.075?7.:1.6):.05); } }
@@ -152,7 +152,7 @@ vec3 carSkin(vec3 paint){
     if(part==2.){ gIn=1.; vec4 b=uDash; bool face_=p.x>b.x&&p.x<b.y&&p.z>b.z&&p.z<b.w;
       if(!face_&&(vFg.x+vFg.y>.5||sd.w<.62)){ float l=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(l*.13),smoothstep(.08,.26,l)); } // black leather, mostly; the rest as the picture has it
       if(vDr.y>.5&&face_){ float l=max(c.r,max(c.g,c.b)); gE+=c*smoothstep(.10,.5,l)*(.10+.75*uGlow); } } // the instruments shine
-    else if(part==1.&&vK.w>7.5){ if(vK.w>8.5&&p.x>0.){ gM=.9; gR=min(gR,.22); } gSh=.5+.5*gSh; c=mix(c,max(c,vec3(.62)),smoothstep(.3,.7,gM)); gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.7*uGlow)*heart(p):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
+    else if(part==1.&&vK.w>7.5){ gSh=.5+.5*gSh; c=mix(c,max(c,vec3(.62)),smoothstep(.3,.7,gM)); if(vK.w>8.5&&p.x>0.){ c=vec3(.80); gM=.65; gR=.20; gSh=.4+.6*gSh; } gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.7*uGlow)*heart(p):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
     else { c*=1.+1.3*smoothstep(.6,.9,gM)*smoothstep(.34,.16,gR)*smoothstep(.09,.2,c.g); // chrome
       if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.20:.36); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
   #ifdef DOORS

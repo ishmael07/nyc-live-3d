@@ -329,7 +329,7 @@ def info(name, c, q, I):
         s = g.shells(2e-3); L = {}
         for k in np.unique(s): a = g.cut(s == k); L.setdefault((int(a.lamp[0]), a.C[:, 0].mean() > 0, abs(a.C[:, 0].mean()) > 1.5), []).append((a.P.reshape(-1, 3).mean(0), a.area.sum()))
         o['beacon'] = [[*r3(np.average([p for p, _ in v], 0, [w for _, w in v]) + [.03 * (1 if f else -1) if far else 0, 0, .02]), t % 4, t // 4, round(float(np.clip(1.1 * sum(w for _, w in v) ** .3 * 1.4, .45, 1.2)), 2)] for (t, f, far), v in L.items()]
-    s = q.cut(np.isin(q.part.astype(int), [0, 1, 11]) & m); T, i, _ = Bvh(s.P).hit(np.array([[x, 0, 3.] for x in np.arange(-.6, .25, .1)]), np.tile([0, 0, -1.], (9, 1)), 3); top = float(np.median(3 - T))
+    s = q.cut(np.isin(q.part.astype(int), [0, 1, 11]) & ~q.off); T, i, _ = Bvh(s.P).hit(np.array([[x, 0, 3.] for x in np.arange(-.6, .25, .1)]), np.tile([0, 0, -1.], (9, 1)), 3); top = float(np.median(3 - T))
     if (i >= 0).all() and top > o['size'][2] + .08: o['size'][2] = round(top, 3)  # a roof in black belongs to its height, too
     o['size'][1] = c.get('wide', o['size'][1]); o.update(c.get('info', {})); return o
 def dial_of(q, I, J):
@@ -361,7 +361,7 @@ def bake(name):
         if r: break
     print(f'  strip: {dens:.0f} pixels a metre', flush=True); [a.put(*r[i], tiles * size) for i, a in enumerate(charts)]; q.k['tone'] = np.zeros(len(q)); [q.k['tone'].__setitem__(m, k['tone'][1]) for k, m in zip(c.get('cards', []), sel) if 'tone' in k]; skin.photograph(q, I['lit'], charts, src, size, PART, c.get('rear', 'red'), c.get('dark', (9, 9, 10))); prof = skin.wheel_view(q, charts[-1], src, size, h); far = far_levels(c, q, I, charts, prof, tiles, size); q0 = q
     for i, k in enumerate(c.get('cards', [])): q = card(q, k, pieces(q, k, I['by'], G), src, size, tiles, r[len(charts) + i], mm[i]); s = q.cut(q.M == 'card'); qa = qa.cut(~pieces(qa, k, I['by'], G)) + s.cut(np.arange(len(s)) >= len(s) - int(np.prod(k.get('grid', (9, 4)))) * 2)
-    J = info(name, c, q0, I); dial = dial_of(qa, I, J) if I.get('helm') else None; J.update({'dial': dial} if dial else {}); L = near_levels(c, q, tiles, c.get('levels', LEVELS), [crew(c, qa, I, n) for n in ((880, 620, 2), (300, 220, 1))]); s = model.write(f'{DEST}/{name}.mdl', L + far, J); print('  model', s // 1024, 'KB', json.dumps(J)[:1200]); s = model.write(f'{DEST}/{name}.in.mdl', near_levels(c, qa.cut((qa.part.astype(int) == PART['inside']) | qa.deep.astype(bool)), tiles, HERO, [crew(c, qa, I, n) for n in ((1700, 1150, 2), (880, 620, 1))]), {'name': name}); print('  for the driver', s // 1024, 'KB'); _ = c.get('last', 1) and farther(name); creases(name); pack(name, src, c.get('size', 1024)); print(f'  {time.time() - t:.0f} s', flush=True)
+    J = info(name, c, q0, I); dial = dial_of(qa, I, J) if I.get('helm') else None; J.update({'dial': dial} if dial else {}); L = near_levels(c, q, tiles, c.get('levels', LEVELS), [crew(c, qa, I, n) for n in ((880, 620, 2), (300, 220, 1))]); s = model.write(f'{DEST}/{name}.mdl', L + far, J); print('  model', s // 1024, 'KB', json.dumps(J)[:1200]); s = model.write(f'{DEST}/{name}.in.mdl', near_levels(c, qa.cut((qa.part.astype(int) == PART['inside']) | qa.deep.astype(bool)), tiles, HERO, [crew(c, qa, I, n) for n in ((1700, 1150, 2), (880, 620, 1))]), {'name': name}); print('  for the driver', s // 1024, 'KB'); _ = c.get('last', 1) and farther(name); creases(name); _ = 'bowls' in c and bowls(name, *c['bowls']); pack(name, src, c.get('size', 1024)); print(f'  {time.time() - t:.0f} s', flush=True)
 def shelf(f, J):
     """The top of the dashboard between the seats, felt from above in the finished files -> [x of its edge, height just behind it]: there the meter of a cab stands, the computer of a police car, a parking ticket."""
     S = []
@@ -400,6 +400,25 @@ def creases(name, lo=18., hi=55., dark=.70):
             _, u, inv = np.unique(np.round(R, 5), axis=0, return_index=True, return_inverse=True); B = R[u]; A = [B[:, :3], B[:, 3:6], B[:, 6:8], B[:, 8:12]]; J = inv.reshape(-1, 3); print(f'  creases: level {i}, {int((k > .5).sum())} triangles')
         out.append(model.lod(A[0], J, normal=A[1], uv=A[2], parts=l['parts'], kit=(np.round(A[3]), 'u8')))
     I['creases'] = 1; print(name, model.write(f'{DEST}/{name}.mdl', out, I) // 1024, 'KB')
+def bowls(name, box, dishes, edge=9., deep=.085):
+    """Reflectors for headlamps that have none: behind the clear cover (box: y0, y1, z0, z1, left lamp) lies a mirror with one bowl for each bulb (y, z, radius). Set into the finished file, once."""
+    I, L = model.read(f'{DEST}/{name}.mdl'); out = []; y0, y1, z0, z1 = box
+    if I.get('bowls'): return
+    for i, l in enumerate(L):
+        A = [np.asarray(l[a], float)[:, :n] for a, n in (('position', 3), ('normal', 3), ('uv', 2), ('kit', 4))]; J = np.asarray(l['index']).reshape(-1, 3); parts = [list(p) for p in l['parts']]
+        if i < 2:
+            part = A[3][:, 0].astype(int) % 32; C = A[0][J].mean(1); on = (part[J[:, 0]] == PART['lens']) & (C[:, 0] > 1.2); cover = Bvh(A[0][J[on]]); ny, nz = ((31, 11), (13, 6))[i]; tone = np.flatnonzero((A[3][:, 3] == 9) & (part == 1)); uv = A[2][tone].mean(0) if len(tone) else np.array([.5, .5]); add = []
+            for s in (1, -1):
+                Y, Z = np.meshgrid(np.linspace(y0, y1, ny), np.linspace(z0, z1, nz), indexing='ij'); o = np.stack([np.full(Y.shape, 4.), s * Y, Z], -1).reshape(-1, 3); T, k, _ = cover.hit(o, np.tile([-1., 0, 0], (len(o), 1)), 6); hit = k >= 0; x = 4 - T; near = np.argmin(((o[:, None, 1:] - o[None, hit, 1:]) ** 2).sum(-1), 1); x = np.where(hit, x, x[hit][near]); d = np.full(len(o), .012) + .038 * ~hit
+                for a, b, r in dishes: d = np.maximum(d, deep * (1 - ((o[:, 1] * s - a) ** 2 + (o[:, 2] - b) ** 2) / r ** 2))
+                P = np.c_[x - d, o[:, 1:]].reshape(ny, nz, 3); du, dv = np.gradient(P, axis=0), np.gradient(P, axis=1); N = np.cross(du, dv); N /= np.linalg.norm(N, axis=-1, keepdims=True); N *= np.sign(N[..., :1]); q = np.arange(ny * nz).reshape(ny, nz); H = hit.reshape(ny, nz); cell = np.where(Y[1:, 1:] < edge, H[:-1, :-1] | H[1:, :-1] | H[:-1, 1:] | H[1:, 1:], H[:-1, :-1] & H[1:, :-1] & H[:-1, 1:] & H[1:, 1:]);  # round the corner nothing may stick out
+                a, b, c, e = q[:-1, :-1][cell], q[1:, :-1][cell], q[1:, 1:][cell], q[:-1, 1:][cell]; t = np.r_[np.c_[a, b, c], np.c_[a, c, e]]; t = t if s > 0 else t[:, ::-1]
+                add.append((P.reshape(-1, 3), N.reshape(-1, 3), t, np.c_[np.ones(len(o)), 120 + 110 * np.clip(d / deep, 0, 1), np.zeros(len(o)), np.full(len(o), 9)]))
+            n0 = len(A[0]); new = []
+            for P, N, t, K in add: A = [np.r_[A[0], P], np.r_[A[1], N], np.r_[A[2], np.tile(uv, (len(P), 1))], np.r_[A[3], K]]; new.append(t + n0); n0 += len(P)
+            new = np.concatenate(new); so = next(p for p in parts if p[0] == 'solid'); at = so[1] + so[2]; J = np.r_[J[:at], new, J[at:]]; so[2] += len(new); [p.__setitem__(1, p[1] + len(new)) for p in parts if p is not so and p[1] >= at]; print(f'  bowls: level {i}, {len(new)} triangles', parts)
+        out.append(model.lod(A[0], J, normal=A[1], uv=A[2], parts=[tuple(p) for p in parts], kit=(np.round(A[3]), 'u8')))
+    I['bowls'] = 1; print(name, model.write(f'{DEST}/{name}.mdl', out, I) // 1024, 'KB')
 def farther(name, most=300, k=9):
     """The last level, for cars more than sixty metres away, out of the one before it: a skin of a few hundred triangles with the same picture, wheels with k corners."""
     I, L = model.read(f'{DEST}/{name}.mdl'); H, R = I['hub'], I['r']; arr = lambda l: [np.asarray(l[a], float)[:, :n] for a, n in (('position', 3), ('normal', 3), ('uv', 2), ('kit', 4))]
@@ -436,7 +455,7 @@ def table():
     T = {}
     for n in CAR:
         f = f'{DEST}/{n}.mdl'
-        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
+        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i.pop('bowls', None); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
         if os.path.exists(f) and i.get('helm'): i['shelf'] = shelf(f, i)
     open(os.path.join(HERE, '../../src/walk/cars/table.js'), 'w').write('// Written by scripts/cars/bake.py: sizes and places of every model in metres, x ahead of the middle of the car, y to its left, z above the road. Not to be changed by hand.\nexport default {\n' + ''.join(f'  {n}: {json.dumps(i, separators=(", ", ": "))},\n' for n, i in T.items()) + '};\n')
 if __name__ == '__main__':
@@ -444,6 +463,7 @@ if __name__ == '__main__':
         if n.startswith('glass:'): reglaze(n[6:])
         elif n.startswith('far:'): farther(n[4:])
         elif n.startswith('dark:'): creases(n[5:])
+        elif n.startswith('bowls:'): bowls(n[6:], *CAR[n[6:]]['bowls'])
         elif n.startswith('enc:'): encode(n[4:])
         elif n != 'table': bake(n)
     if sys.argv[-1] in ('all', 'table'): table()
