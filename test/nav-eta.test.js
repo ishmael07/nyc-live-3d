@@ -46,3 +46,10 @@ test('speed limits come from the list of the city, 25 mph where it says nothing'
 test('places are remembered on this device only, the newest first, and a broken memory does no harm', () => {
   const box = { v: '{bad', getItem() { return this.v; }, setItem(k, v) { this.v = v; } }, m = createMemory(box); for (let i = 0; i < 12; i++) m.went({ x: i * 100, y: 0, name: `P${i}` }); m.went({ x: 500, y: 1, name: 'P5' }); assert.equal(m.recent.length, 8); assert.equal(m.recent[0].name, 'P5'); m.keep({ x: 5, y: 5, name: 'Deli' }); assert.ok(m.isSaved({ x: 6, y: 5 })); const n = createMemory(box); assert.equal(n.saved[0].name, 'Deli'); n.keep({ x: 5, y: 5, name: 'Deli' }); assert.equal(n.saved.length, 0); assert.equal(n.line, 'turns');
 });
+test('West 16th Street that becomes East 16th Street is no turn, and a call never goes back to an earlier one', async () => {
+  const { sameStreet } = await import('../src/walk/nav/format.js'), S = sameStreet([{ kind: 'start', name: 'West 16th Street' }, { kind: 'ahead', name: 'East 16th Street' }, { kind: 'ahead', name: 'Broadway' }, { kind: 'left', name: 'West Broadway' }, { kind: 'ahead', name: 'Queensboro Bridge', what: 'take' }, { kind: 'arrive', name: '' }]);
+  assert.deepEqual(S.map((s) => s.name), ['West 16th Street', 'Broadway', 'West Broadway', 'Queensboro Bridge', '']);
+  const { Follow } = await import('../src/walk/nav/follow.js'), way = { pts: [0, 0, 500, 0, 500, 300], at: [0, 500, 800], len: 800, time: 80, tt: [0, 50, 80], steps: [{ kind: 'start', name: 'A Street', at: 0, x: 0, y: 0 }, { kind: 'left', name: 'B Street', at: 500, x: 500, y: 0 }, { kind: 'arrive', name: '', at: 800, x: 500, y: 300 }] };
+  const f = new Follow(way, 'car', 'home'), at = (s, v) => { f.set(s, 0, 0); return f.tells('home', v).stage; }; const fast = at(465, 25), slow = at(466, 3); assert.equal(fast, 'now'); assert.equal(slow, 'now', 'braking for the turn does not take the call back');
+});
+test('limits: 25 on a viaduct of an avenue the list does not name, 45 on a highway', () => { assert.equal(limitAt(null, 0, 0, 0, 1), 25); assert.equal(limitAt(null, 0, 0, 0, 2), 45); });
