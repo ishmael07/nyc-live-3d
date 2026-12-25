@@ -13,7 +13,7 @@ export const LINES = {
   8: [['cop', 1]],
   9: [['pickup', 1], ['patrol', 1e-6]],
   10: [['wagon', 0.5], ['suv', 0.5]],
-  11: [['mini', 1]],
+  11: [['mini', 1], ['suv', 1e-6]],
   12: [['wagon', 0.6], ['suv', 0.4]], // low crossovers
   13: [['jeep', 1], ['patrol', 1e-6]],
   14: [['crown', 0.7], ['impala', 0.3]], // the old ones
