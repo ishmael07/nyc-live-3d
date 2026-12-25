@@ -7,11 +7,12 @@ import { PMTiles } from 'pmtiles';
 import { toLocal } from '../src/geo.js';
 import { readSurvey } from '../src/walk/survey.js';
 import { decodeTile, SIZE, CS, CH } from '../src/walk/tile.js';
-import { tileField, dress, chunkMesh, chunkTexture, sampler, GN, KERB } from '../src/walk/build.js';
+import { tileField, dress, chunkMesh, chunkTexture, sampler, surveyed, GN, KERB } from '../src/walk/build.js';
 import { CELLS, PAGE, MARKS } from '../src/walk/ground/cells.js';
 import { K, INK, GLYPH, LAY } from '../src/walk/ground/kinds.js';
 import { works, BOX, FREE, OVER } from '../src/walk/ground/pieces.js';
 import { trim, layOut, layOver } from '../src/walk/ground/lay.js';
+import { crossings, islandsOf, outside, within, paintIslands } from '../src/walk/ground/islands.js';
 import { litter, fallen, leavesOf, BIT, NAMES } from '../src/walk/ground/litter.js';
 import { WALK, KERBS, zone, walkOf, kerbOf, crowdOf } from '../src/walk/ground/where.js';
 
@@ -27,6 +28,26 @@ test('the pictures lie inside their page and not on each other', () => {
 test('a piece is cut at the border of its block', () => {
   const sq = [0, 0, 4, 0, 4, 4, 0, 4], area = (p) => { let a = 0; for (let i = 0, n = p.length / 2; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } return a / 2; };
   assert.equal(area(trim(sq, -1, -1, 9, 9)), 16); assert.equal(area(trim(sq, 1, 2, 9, 9)), 6); assert.equal(trim(sq, 5, 5, 9, 9).length, 0);
+});
+test('long lines go on over the borders of blocks', () => {
+  const area = (p) => { let a = 0; for (let i = 0, n = p.length / 2; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } return Math.abs(a / 2); }; let n = 0, over = 0;
+  const has = new Map(), seen = new Map(); for (const [k, w] of SQUARE.W) for (let i = 0; i < w.box.length; i += BOX) { const q = w.box.slice(i, i + BOX); if (q[7] < K.paint || q[7] >= K.iron || q[14] !== 1) continue; const id = `${q[0].toFixed(3)},${q[1].toFixed(3)},${q[7]},${q[8]}`; if (!has.has(id)) { has.set(id, new Set()); seen.set(id, q); } has.get(id).add(k); }
+  for (const [id, q] of seen) { const [x, y, c, s, hx, hy] = q, p = []; for (const [f, g] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p.push(x + f * hx * c - g * hy * s, y + f * hx * s + g * hy * c); let parts = 0; n++;
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) { const r = trim(p, i * CS, j * CS, (i + 1) * CS, (j + 1) * CS); if (r.length < 6 || area(r) < 0.02) continue; parts++; assert.ok(has.get(id).has(j * CH + i), `a line at ${id} ends at the border of block ${i},${j}`); } if (parts > 1) over++; }
+  assert.ok(n > 300 && over > 20, `${n} long marks, ${over} cross a border`);
+});
+test('kerbs have no gaps, not even beside a block that makes its own out of the grid', () => {
+  const F = DUMBO.F, near = new Set(), key = (x, y) => Math.floor(x) * 4096 + Math.floor(y); let own = 0, n = 0; const miss = []; for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) { if (!surveyed(F, i, j)) { own++; continue; }
+    const m = chunkMesh(F, i, j); for (let q = 0; q < m.idx.length; q += 3) { if (m.kind[m.idx[q]] !== K.kerb) continue; for (let a = 0; a < 3; a++) { const u = m.idx[q + a] * 3, v = m.idx[q + ((a + 1) % 3)] * 3, dx = m.pos[v] - m.pos[u], dy = m.pos[v + 1] - m.pos[u + 1], s = Math.ceil(Math.hypot(dx, dy) / 0.5) || 1; for (let k = 0; k <= s; k++) near.add(key(m.pos[u] + (dx * k) / s + i * CS, m.pos[u + 1] + (dy * k) / s + j * CS)); } } }
+  for (const run of F.geo.kerbs) for (let i = 1; i < run.length; i++) { const [ax, ay] = run[i - 1], [bx, by] = run[i], s = Math.ceil(Math.hypot(bx - ax, by - ay) / 2) || 1; for (let k = 0; k < s; k++) { const f = (k + 0.5) / s, x = ax + (bx - ax) * f, y = ay + (by - ay) * f, ci = Math.floor(x / CS), cj = Math.floor(y / CS); if (ci < 0 || cj < 0 || ci >= CH || cj >= CH || !surveyed(F, ci, cj)) continue; n++; let ok = false; for (let v = -1; v <= 1 && !ok; v++) for (let u = -1; u <= 1 && !ok; u++) ok = near.has(key(x + u, y + v)); if (!ok) miss.push(`${x.toFixed(0)},${y.toFixed(0)}`); } }
+  assert.ok(own > 0 && n > 3000, `${own} blocks out of the grid, ${n} points`); assert.equal(miss.length, 0, `${miss.length} points of kerb are missing: ${miss.slice(0, 6).join(' ')}`);
+});
+test('painted islands: bars and a line around, free crossings, no lanes across', () => {
+  const ring = [Float64Array.from([10, 10, 50, 10, 50, 13, 10, 13])], isles = islandsOf({ polys: [{ kind: 2, rings: [{ p: ring[0] }] }, { kind: 0, rings: [{ p: ring[0] }] }] }); assert.equal(isles.length, 1); assert.deepEqual(crossings(ring, 0, 11, 1, 0), [10, 50]); assert.ok(within(isles, 30, 12) && !within(isles, 30, 14) && !within(isles, 9, 12));
+  assert.equal(outside(isles, 30, 20, 1, 0, 60), null); assert.deepEqual(outside(isles, 30, 11, 1, 0, 60), [[-30, -20], [20, 30]]); assert.deepEqual(outside(isles, 30, 11, 1, 0, 8), []); assert.equal(outside(isles, 30, 13.3, 1, 0, 8), null); assert.deepEqual(outside(isles, 30, 13.3, 1, 0, 8, 0.5), []);
+  const M = [], hash = (a, b, c = 0) => { const v = Math.sin(a * 1.3 + b * 7.7 + c * 3.1) * 999; return v - Math.floor(v); }; paintIslands(isles, [[30, 0, 30, 25]], 0, 0, (...m) => M.push(m), 0, 1, hash); const bars = M.filter((m) => m[5] === 0.3), rim = M.filter((m) => m[5] === 0.13); assert.ok(bars.length > 6 && bars.length < 30 && rim.length >= 6, `${bars.length} bars, ${rim.length} lines`);
+  for (const [x, y, c, s, l] of M) for (const f of [-0.5, 0, 0.5]) { const u = x + c * l * f, v = y + s * l * f; assert.ok(u > 9.9 && u < 50.1 && v > 9.9 && v < 13.1, `${u} ${v} is outside`); assert.ok(Math.abs(u - 30) > 2.55, `${u} lies in the way of those who walk`); }
+  assert.ok(M.every((m) => m[6] === 0)); outside(isles, 30, 11, 1, 0, 8, 0.5, true); M.length = 0; paintIslands(isles, [], 0, 0, (...m) => M.push(m), 0, 1, hash); assert.ok(M.length > 12 && M.every((m) => m[6] === 1), 'yellow between the two directions'); const real = islandsOf(SQUARE.F.sv); assert.ok(real.length > 20); assert.ok(!SQUARE.F.geo || !chunkMesh(SQUARE.F, 3, 3).kind.includes(K.hatch), 'no asphalt of its own');
 });
 test('cuts, covers and paint lie on the road, sprayed marks of the walk on the walk', () => {
   for (const T of [SQUARE, DUMBO]) { const at = sampler(T.F.road), L = all(T); let off = 0, n = 0; assert.ok(L.length > 1500, `${L.length} pieces`);

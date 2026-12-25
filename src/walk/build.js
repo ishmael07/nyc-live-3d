@@ -5,6 +5,7 @@ import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
 import { character, stateMap } from './ground/state.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
+import { islandsOf, outside, within, paintIslands } from './ground/islands.js';
 import { raised, overhead } from '../city/spans.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
@@ -192,11 +193,11 @@ export function lanesOf(e) {
 // ------------------------------------------------------------------ street dressing: paint and furniture, sorted into chunks
 export function dress(t, F, solid) {
   const sv = F.sv;
-  const { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
+  const isles = islandsOf(sv), { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
   const bin = (x, y) => { if (!(x >= 0 && y >= 0 && x < SIZE && y < SIZE)) return null; const k = Math.floor(y / CS) * CH + Math.floor(x / CS); let b = bins.get(k); if (!b) bins.set(k, (b = { paint: [], cross: [], cars: [], lamps: [], hydrants: [], bins: [], mail: [], meters: [], racks: [], signals: [], signs: [], stops: [], manholes: [], steam: [], kiosks: [], sheds: [], boxes: [], bags: [], stands: [], shelters: [], benches: [], alarms: [], drains: [], poles: [], trees: [] })); return b; };
   const put = (k, x, y, ...v) => { const b = bin(x, y); if (b) b[k].push(x, y, ...v); };
   // paint: rectangle centred at x, y, `l` long in direction c, s and `w` wide; how worn it is 0..1 (`soft`: as the marks of this street are), ghost 0..1: scraped off long ago, a shade is left
-  let soft = 0.3; const mark = (x, y, c, s, l, w, col, wear = soft, ghost = 0) => { const b = bin(x, y); if (b) b.paint.push(x, y, c, s, l, w, col, Math.max(0, Math.min(1, wear)), ghost); };
+  let soft = 0.3; const mark = (x, y, c, s, l, w, col, wear = soft, ghost = 0) => { let b = bin(x, y); if (!b && l > 5) { const rx = (Math.abs(c) * l + Math.abs(s) * w) / 2, ry = (Math.abs(s) * l + Math.abs(c) * w) / 2; if (x > -rx && y > -ry && x < SIZE + rx && y < SIZE + ry) b = bin(clamp(x, 0, SIZE - 0.01), clamp(y, 0, SIZE - 0.01)); } /* a line from the next tile that reaches into this one */ if (b) b.paint.push(x, y, c, s, l, w, col, Math.max(0, Math.min(1, wear)), ghost); };
   // slides a point to the given distance from the kerb (positive = on the sidewalk); null when there is no such place near by
   const toKerb = (x, y, want, far = 4) => { let X = x, Y = y; for (let k = 0; k < 7; k++) { const d = at(X, Y, g), m = Math.hypot(g[0], g[1]); if (m < 0.3) return null; X += ((want - d) * g[0]) / (m * m); Y += ((want - d) * g[1]) / (m * m); } if (Math.abs(at(X, Y, g) - want) > 0.25 || Math.hypot(X - x, Y - y) > far || solid(X, Y)) return null; return [X, Y, Math.atan2(-g[1], -g[0])]; }; // heading looks at the road
   const green = sampler(F.green), parkSide = (p) => { for (const k of [2.5, 4, 6]) if (green(p[0] - Math.cos(p[2]) * k, p[1] - Math.sin(p[2]) * k) > 0.8) return true; return false; }; // a drive in a park has the lamps of the park
@@ -240,9 +241,9 @@ export function dress(t, F, solid) {
     e.stop = stop; if (stop[1] - stop[0] < 6) continue;
     // ---- lines along the street
     const line = (o, s0, s1, w, col, wear, ghost) => { if (look.stone) return; for (let s = s0; s < s1 - 0.05;) { // nobody paints lines on granite blocks
-      let i = 1; while (i < e.s.length - 1 && e.s[i] <= s + 0.01) i++; const d = Math.min(s1, e.s[i] > s + 0.01 ? e.s[i] : s1, s + 12); along(e, (s + d) / 2, q3); const c = Math.cos(q3[2]), n = Math.sin(q3[2]); mark(q3[0] - n * o, q3[1] + c * o, c, n, d - s + 0.02, w, col, wear, ghost); s = d; } };
+      let i = 1; while (i < e.s.length - 1 && e.s[i] <= s + 0.01) i++; const d = Math.min(s1, e.s[i] > s + 0.01 ? e.s[i] : s1, s + 12); along(e, (s + d) / 2, q3); const c = Math.cos(q3[2]), n = Math.sin(q3[2]), X = q3[0] - n * o, Y = q3[1] + c * o, rest = outside(isles, X, Y, c, n, d - s + 0.02, w < 0.3 ? 0.5 : 0, col === PAINT.yellow); if (rest) for (const [a, b] of rest) mark(X + c * (a + b) / 2, Y + n * (a + b) / 2, c, n, b - a, w, col, wear, ghost); else mark(X, Y, c, n, d - s + 0.02, w, col, wear, ghost); s = d; } };
     const again = hash(seed, 81) < 0.32 ? (hash(seed, 82) - 0.5) * 0.9 : 0, dash = (o) => { for (let s = Math.ceil((stop[0] + 2) / 12) * 12; s + 3 < stop[1] - 1; s += 12) { if (again) line(o + again, s + 4 * hash(seed, 83), s + 4 * hash(seed, 83) + 3.05, 0.12, PAINT.white, 0.5, 0.55 + 0.4 * hash(seed, s, 84)); line(o, s, s + 3.05, 0.12, PAINT.white, soft + 0.2 * (hash(seed, s, 85) - 0.35)); } }; // the old lines beside the new ones
-    const A = cut[0] + 0.4, B = cut[1] - 0.4, Q = La.strips, glyph = (o, s, dir, g, l, w) => { if (look.stone || s < stop[0] + 3 || s > stop[1] - 3) return; along(e, s, q3); const c = Math.cos(q3[2]) * dir, n = Math.sin(q3[2]) * dir; mark(q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, c, n, l, w, g); };
+    const A = cut[0] + 0.4, B = cut[1] - 0.4, Q = La.strips, glyph = (o, s, dir, g, l, w) => { if (look.stone || s < stop[0] + 3 || s > stop[1] - 3) return; along(e, s, q3); const c = Math.cos(q3[2]) * dir, n = Math.sin(q3[2]) * dir, X = q3[0] - Math.sin(q3[2]) * o, Y = q3[1] + Math.cos(q3[2]) * o; if (!within(isles, X, Y)) mark(X, Y, c, n, l, w, g); };
     const quiet = e.w < 5.6 || (e.rank < 1 && !e.info); if (e.info?.bike === 3 && !Q.some((q) => q.kind === 'bike')) for (const q of Q) if (q.kind === 'lane') { for (let s = stop[0] + 11; s < stop[1] - 9; s += 52) glyph(q.o + (q.dir > 0 ? -0.35 : 0.35), q.dir > 0 ? s : L - s, q.dir, GLYPH.share, 2.8, 1.0); break; } // where bicycles share the lane
     for (const q of Q) { // coloured lanes lie under the lines
       if (q.kind === 'bike') { line(q.o, A, B, q.w - 0.1, PAINT.green); for (let s = stop[0] + 9; s < stop[1] - 8; s += 46) { const at2 = q.dir > 0 ? s : L - s; glyph(q.o, at2, q.dir, GLYPH.bike, 1.85, 0.95); glyph(q.o, at2 + 2.6 * q.dir, q.dir, GLYPH.ahead, 1.8, 0.6); } }
@@ -271,6 +272,7 @@ export function dress(t, F, solid) {
     }
     if (busy && e.w > 13 && hash(seed, 3, 21) < 0.16 && inManhattan(t.x0 + e.pts[0], t.y0 + e.pts[1])) { along(e, (stop[0] + stop[1]) / 2, q3); const o = La.inner * 0.22; put('steam', q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, q3[2], hash(seed, 1, 22)); }
   }
+  if (isles.length) { const ways = []; for (const b of bins.values()) for (let i = 0; i < b.cross.length; i += 6) ways.push(b.cross.slice(i, i + 4)); paintIslands(isles, ways, t.x0, t.y0, mark, PAINT.white, PAINT.yellow, hash); }
   // ---- signals, stop signs and street names at the junctions
   for (const n of nodes) {
     if (!n.cross || !(n.x > -5 && n.y > -5 && n.x < SIZE + 5 && n.y < SIZE + 5)) continue;
@@ -305,6 +307,14 @@ function items(sv, put, toKerb, bin, wet, at) {
 
 // ------------------------------------------------------------------ chunk geometry
 const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) if (F.wet[(cy * GN + j) * TN + cx * GN + i] > 0) return true; return false; };
+/** Is the ground of this block made from the city's outlines (or out of the grid)? */
+export const surveyed = (F, cx, cy) => !!F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy);
+/** A piece of kerb belongs to the block in which its middle lies. A block with water, or with roads that only the map knows, makes kerbs of its own out of the grid: there a long piece must end at the border, or the part of it in the block next door would be missing. The same at the edge of the tile. */
+function ownKerbs(F) {
+  if (F.cutKerbs) return; F.cutKerbs = true; const own = new Map(), grid = (x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS), k = j * CH + i; if (i < 0 || j < 0 || i >= CH || j >= CH) return true; let v = own.get(k); if (v === undefined) own.set(k, (v = !surveyed(F, i, j))); return v; };
+  F.geo.kerbs = F.geo.kerbs.map((run) => { const o = [run[0]]; for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i], cut = [0]; for (const q of [0, 1]) { const d = b[q] - a[q]; for (let k = Math.ceil(Math.min(a[q], b[q]) / CS); d && k * CS < Math.max(a[q], b[q]); k++) { const f = (k * CS - a[q]) / d; if (f > 1e-6 && f < 1 - 1e-6) cut.push(f); } }
+    if (cut.length > 1) { cut.sort((p, q) => p - q); cut.push(1); const at = (f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (cut.some((f, k) => k && grid(...at((f + cut[k - 1]) / 2)))) for (const f of cut.slice(1, -1)) o.push(at(f)); } o.push(b); } if (run.closed) o.closed = true; return o; });
+}
 /** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls, rocks. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {
   const m = plainMesh(F, cx, cy); if (!F.rocks?.length) return m; const road = sampler(F.road), path = sampler(F.path), tar = sampler(F.tar), hard = sampler(F.plaza), up = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -313,7 +323,7 @@ export function chunkMesh(F, cx, cy) {
   m.pos = join(Float32Array, m.pos, r.pos); m.nor = join(Int8Array, m.nor, r.nor); m.kind = join(Uint8Array, m.kind, new Uint8Array(k).fill(9)); m.loc = join(Float32Array, m.loc, new Float32Array(k * 2)); m.idx = join(n + k < 65536 ? Uint16Array : Uint32Array, m.idx, r.idx.map((v) => v + n)); return m;
 }
 function plainMesh(F, cx, cy) {
-  if (F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy)) return chunkGround(F.geo, F.sv, cx, cy, KERB);
+  if (F.geo) ownKerbs(F); if (surveyed(F, cx, cy)) return chunkGround(F.geo, (F.plain ||= { ...F.sv, polys: F.sv.polys.filter((g) => g.kind !== POLY.paint) }), cx, cy, KERB); // painted islands are paint: ground/islands.js
   const pos = [], nor = [], kind = [], idx = [], shore = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
   const lvl = new Float32Array((GN + 1) * (GN + 1)), at = (i, j) => (J0 + j) * TN + I0 + i; let water = false;
   if (F.hasWater) for (let j = 0; j <= GN && !water; j++) for (let i = 0; i <= GN; i++) if (F.wet[at(i, j)] > 0) { water = true; break; }
