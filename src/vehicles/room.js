@@ -26,10 +26,10 @@ vec3 roomR(vec3 p, vec3 d, float ro, float day) {
   #endif
   if (t != tx) c = mix(c, vec3(0.003 + day), w * smoothstep(0.75 - b, 0.95 + b, h) * smoothstep(1.80 + b, 1.62 - b, h));
   float dx = abs(mod(q.x - uDoors.y + uDoors.x * 0.5, uDoors.x) - uDoors.x * 0.5), door = smoothstep(uDoors.z + b, uDoors.z - b, dx); if (t != tx) c = mix(c, vec3(0.050, 0.052, 0.054) * mix(0.5, 1.0, smoothstep(0.0, 1.0, h)), door * (1.0 - w));
-  if (t != tx) { float cards = smoothstep(uRoom.w - uIn.y - b, uRoom.w - uIn.y + b, h), r = h1(floor(q.x / 0.8) + s * 9.0); c = mix(c, mix(vec3(0.045), 0.10 * vec3(r, fract(r * 7.0), fract(r * 13.0)), smoothstep(0.30, 0.10, b)), cards); }
+  if (t != tx) { float cards = smoothstep(uRoom.w - uIn.y - b, uRoom.w - uIn.y + b, h), r = h1(floor(q.x / 0.8) + s * 9.0); c = mix(c, mix(vec3(0.045), 0.030 + 0.050 * vec3(r, fract(r * 7.0), fract(r * 13.0)), smoothstep(0.30, 0.06, b)), cards); }
   float seat = smoothstep(0.86 + b, 0.80 - b, h) * smoothstep(0.30 - b, 0.42 + b, h); if (t != tx) c = mix(c, uSeatA * 0.055, seat * (1.0 - door));
   float y = abs(q.y), up = smoothstep(H1 - b, H1 - b * 0.2, h), dn = smoothstep(b * 1.5, b * 0.2, h); c = mix(c, mix(top, vec3(0.05), smoothstep(H - 0.32 - b, H - 0.28 + b, y)), up); c = mix(c, low, dn);
-  if (d.z < 0.0 && ro < 0.3) { float a = (uIn.y + 0.43 - p.z) / d.z; if (a > 0.0 && a < t && (p.y + d.y * a) * s > 0.0) { vec3 e = p + d * a; c = mix(c, uSeatA * 0.075, smoothstep(H - 0.50 - b, H - 0.46 + b, abs(e.y)) * step(abs(e.y), H) * step(uDoors.z, abs(mod(e.x - uDoors.y + uDoors.x * 0.5, uDoors.x) - uDoors.x * 0.5))); } } /* the benches from above */
+  if (d.z < 0.0 && ro < 0.3) { float a = (uIn.y + 0.43 - p.z) / d.z; if (a > 0.0 && a < t && (p.y + d.y * a) * s > 0.0) { vec3 e = p + d * a; float bb = b + a * (0.02 + ro * 0.5); c = mix(c, uSeatA * 0.060, smoothstep(H - 0.50 - bb, H - 0.46 + bb, abs(e.y)) * step(abs(e.y), H) * smoothstep(uDoors.z - bb, uDoors.z + bb, abs(mod(e.x - uDoors.y + uDoors.x * 0.5, uDoors.x) - uDoors.x * 0.5)) * smoothstep(0.3, 0.2, ro)); } } /* the benches from above */
   return c;
 }
 `;

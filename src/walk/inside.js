@@ -5,6 +5,7 @@ import { Path } from '../live/network.js';
 import { carClass, consist } from '../vehicles/fleet.js';
 import { carLayout, lookOf } from '../vehicles/trains.js';
 import { busRoom } from '../vehicles/hero-buses.js';
+import { seatPlan } from '../vehicles/seats.js';
 
 const HALL_Z = -7, FARE = '$3.00', clamp = (x, a, b) => Math.max(a, Math.min(b, x)), R = 0.3, STAIR = 0.175 / 0.3, UNDER = -1.2;
 
@@ -99,10 +100,10 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   // ---------------------------------------------------------------- inside a car
   const rooms = new Map();
   function room(cls, cab) {
-    const key = cls + cab; let r = rooms.get(key); if (r) return r; const c = carClass(cls), L = lookOf(cls), y = carLayout(c, L, cab), hi = y.hw - 0.085, last = y.doorX[y.doorX.length - 1] + y.dw / 2, xc = cab ? Math.max(last + 0.22, y.xf - 1.45) : y.xf - 0.02, xb = y.xr + 0.02, rows = y.gaps.map(([p, q]) => [p + 0.10, q - 0.10]), seats = [], block = [];
-    rows.unshift([xb + 0.06, y.doorX[0] - y.dw / 2 - 0.10]); if (!cab && xc - last > 0.8) rows.push([last + 0.10, xc - 0.06]);
-    for (const s of [1, -1]) rows.forEach(([p, q], k) => { if (q - p < 0.85) return; block.push([s, p, q, 0.5]); if (L.ell && q - p > 2.4) { const t = (s > 0) === (k % 2 === 0); block.push([s, t ? q - 1.1 : p, t ? q : p + 1.1, 0.95]); return; } const n = Math.floor((q - p) / 0.46); for (let i = 0; i < n; i++) if ((i * 7 + k * 3 + (s > 0 ? 1 : 0)) % 2) seats.push({ u: p + (i + 0.5) * ((q - p) / n), v: s * (hi - 0.24), z: y.fl, h: s > 0 ? -Math.PI / 2 : Math.PI / 2 }); });
-    const poles = [...y.doorX, ...(L.kit ? [] : y.gaps.map(([p, q]) => (p + q) / 2))].map((x) => [x, 0]); rooms.set(key, (r = { hw: y.hw, hi, fl: y.fl, zc: y.fl + 2.1, x0: xb + 0.3, x1: xc - 0.3, doorX: y.doorX, dw: y.dw, block, seats, poles, cab })); return r;
+    const key = cls + cab; let r = rooms.get(key); if (r) return r; const c = carClass(cls), L = lookOf(cls), y = carLayout(c, L, cab), hi = y.hw - 0.085, last = y.doorX[y.doorX.length - 1] + y.dw / 2, xc = cab ? Math.max(last + 0.22, y.xf - 1.45) : y.xf - 0.02, xb = y.xr + 0.02, seats = [], block = [];
+    const plan = seatPlan(L, y, cab); for (const e of plan.benches) block.push([e.s, e.p, e.q, 0.5]); for (const e of plan.pairs) block.push([e.s, Math.min(e.x, e.x + e.t * 0.5), Math.max(e.x, e.x + e.t * 0.5), 0.95]);
+    for (const q of plan.seats) if (!q.rider) seats.push({ u: q.x, v: q.y, z: y.fl, h: q.a });
+    const poles = plan.poles.map((x) => [x, 0]); rooms.set(key, (r = { hw: y.hw, hi, fl: y.fl, zc: y.fl + 2.1, x0: xb + 0.3, x1: xc - 0.3, doorX: y.doorX, dw: y.dw, block, seats, poles, cab })); return r;
   }
   /** Where a car stands: its middle, the way its own front points, and its room. */
   const flips = (tr) => { const f = app.fleetOf(tr); return consist(f.cls, f.cars); }, pose = (tr, i) => { const d = tr._d, c = d.cars[i], k = flips(tr)[i]; return { x: c.x, y: c.y, z: c.z, h: c.heading + (k.flip ? Math.PI : 0), p: c.pitch * (k.flip ? -1 : 1), flip: k.flip, room: room(d.cls, k.cab) }; };
