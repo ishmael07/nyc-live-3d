@@ -30,8 +30,19 @@ export const W = { // one set of uniforms for all materials
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 Object.assign(W, NIGHT);
 W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
+// The picture is drawn at two thirds of the size and put together from many frames: textures may be as fine as the finished picture and a little finer. FINE is set on high (view.js); who asks for a level of his own keeps it
+const FINE = `#ifdef FINE
+vec4 fine2(highp sampler2D s, vec2 u){ return texture(s,u,-.8); }
+vec4 fine2(highp sampler2D s, vec2 u, float b){ return texture(s,u,b); }
+vec4 fineG(highp sampler2D s, vec2 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
+vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
+#undef texture2D
+#define texture2D fine2
+#define textureGrad fineG
+#endif
+`;
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
-export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
+export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
@@ -50,12 +61,12 @@ ${DAY}
 #undef sunVis
 #undef citySun
 #define sunVis sunVis0
-${GLSL_CLOUD_SUN}
-float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.; } // whatever asks for the sun gets the shadows of the clouds with it
-float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 vec2 envAB(float NV, float r){ vec4 a=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(a.x*a.x,exp2(-9.28*NV))*a.x+a.y; return vec2(-1.04,1.04)*k+a.zw; }
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 ${LAMPS}
+${GLSL_CLOUD_SUN}
+float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.; } // whatever asks for the sun gets the shadows of the clouds with it
+float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 ${RM_TAIL}
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
