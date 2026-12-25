@@ -1,0 +1,2 @@
+// What a corner of a part is made of: the numbers that the parts, the walls and the shaders share. 20 is a side pane of a door that stands back (material.js); from 21 on front/surface.js draws them.
+export const SLOT = { wall: 0, trim: 1, paint: 2, glass: 3, iron: 4, door: 5, metal: 6, canvas: 7, dark: 8, roof: 9, step: 10, corn: 11, sign: 12, shop: 13, front: 14, curtain: 15, side: 16, wood: 17, leaf: 18, lamp: 19, foot: 21, shut: 22, cloth: 23, frame: 24, gap: 25, bright: 26, stone: 27, black: 28, lacq: 29, brass: 30, clear: 32 };
