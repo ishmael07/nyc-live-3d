@@ -140,7 +140,7 @@ function tube(M, e, T, f, near, low) {
 /** Where a road above the street goes through a house: a frame of limestone round the opening, a keystone, a plinth on both sides. */
 export function arch(M, e, q, end) {
   const w = e.w / 2, H = roomOf(e), A = atan2(q.uy, q.ux), x = [e.w, H, A, 200], P = (o, d) => [q.x - q.uy * o + q.ux * end * d, q.y + q.ux * o + q.uy * end * d], box = (o, d, z0, z1, a, b) => { const [X, Y] = P(o, d); M.box(X, Y, q.z + z0, q.z + z1, a, b, q.ux, q.uy, x, 'abcdtu'); }; M.kind(K.STONE, 2, 2, 0);
-  for (const s of [-1, 1]) { box(s * (w + 0.86), 0.1, -0.9, H + 0.1, 0.34, 0.5); box(s * (w + 0.86), 0.2, -0.9, 0.75, 0.36, 0.58); box(s * (w + 0.86), 0.18, H - 0.5, H - 0.24, 0.36, 0.56); } box(0, 0.1, H - 0.05, H + 0.85, 0.34, w + 1.36); box(0, 0.24, H + 0.85, H + 1.08, 0.42, w + 1.56); box(0, 0.26, H - 0.12, H + 0.98, 0.4, 0.42);
+  for (const s of [-1, 1]) { box(s * (w + 0.86), -0.4, -0.9, H + 0.1, 0.9, 0.5); box(s * (w + 0.86), 0.2, -0.9, 0.75, 0.42, 0.58); box(s * (w + 0.86), 0.18, H - 0.5, H - 0.24, 0.42, 0.56); } box(0, -0.4, H - 0.05, H + 0.95, 0.9, w + 1.36); box(0, 0.2, H + 0.95, H + 1.18, 0.5, w + 1.56); box(0, 0.26, H - 0.12, H + 1.06, 0.4, 0.42);
 }
 /** The front of a tunnel where it comes out into its cut: a wall from the ceiling up to the parapet at the street, with a frame of stone, and lamps. q: the station of the mouth, end: 1 when the road runs out there, -1 when it runs in. */
 export function portal(M, e, q, end, far = null) {

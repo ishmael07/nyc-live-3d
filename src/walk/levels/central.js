@@ -3,7 +3,7 @@
 // are drawn by hand in the frame of the terminal (x along 42nd Street, y into the station), fitted to the street centre lines and the footprints of the houses between which they run.
 import { PIERS, FILL, TUBE, edge } from './net.js';
 import { curve } from '../../city/spans.js';
-const { cos, sin, min, max, hypot, PI } = Math, X = 211.8, Y = 1377.7, A = -29 * PI / 180, C = cos(A), S = sin(A), DECK = 6.92, SOUTH = 222.6, NORTH = 277.6, FOOT = 285; // height of the deck (the models of houses stand on the sidewalk, .15 up) and a little asphalt; where the roads enter and leave the building; where they touch the street
+const { cos, sin, min, max, hypot, PI } = Math, X = 211.8, Y = 1377.7, A = -29 * PI / 180, C = cos(A), S = sin(A), DECK = 6.92, SOUTH = 221.2, NORTH = 285.4, FOOT = 289; // height of the deck (the models of houses stand on the sidewalk, .15 up) and a little asphalt; where the roads enter and leave the building; where they touch the street
 const RISE = curve([[-184, 0.08], [-178, 0.45], [-137, 4.95], [-103.5, 6.1], [-50.3, 6.7], [-16, 6.7]]); // the ramp and the three arches as icons/viaduct.js draws them
 /** From the frame of the terminal to the map. */
 export const spot = (x, y) => [X + x * C - y * S, Y + x * S + y * C];
@@ -24,4 +24,4 @@ export function central() {
   return out;
 }
 /** What of the houses gives way: the two passages through the building at 46th Street. For the shader of all houses (city/material.js). */
-export const GATE = /* glsl */ `bool gate(vec3 w){ vec2 d=w.xy-vec2(${spot(0, 250).map((v) => v.toFixed(2))}); if(dot(d,d)>1700.) return false; float u=abs(d.x*${C.toFixed(5)}+d.y*${S.toFixed(5)}), v=-d.x*${S.toFixed(5)}+d.y*${C.toFixed(5)}, z=${(DECK - 1.16).toFixed(2)}*(1.-clamp((v+36.)*.01408,0.,1.)); return abs(u-13.3)<4.3&&abs(v)<31.&&w.z>z-1.2&&w.z<z+4.25; }\n`;
+export const GATE = /* glsl */ `bool gate(vec3 w){ vec2 d=w.xy-vec2(${spot(0, 250).map((v) => v.toFixed(2))}); if(dot(d,d)>2100.) return false; float u=abs(d.x*${C.toFixed(5)}+d.y*${S.toFixed(5)}), v=-d.x*${S.toFixed(5)}+d.y*${C.toFixed(5)}, z=${(DECK - 1.16).toFixed(2)}*(1.-clamp((v+36.)*.01333,0.,1.)); return abs(u-13.3)<4.6&&v>-31.&&v<38.&&w.z>z-1.2&&w.z<z+4.55; }\n`;
