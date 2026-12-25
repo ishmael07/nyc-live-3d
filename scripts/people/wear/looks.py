@@ -83,6 +83,9 @@ def make(name, check=True):
     if q['tags'].get('hood') == 1:                                                 # long hair ends inside a hood that hangs down, it does not come out under it
         for x in L.parts:
             if x[0] in ('hood', 'coathood'): ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 98) - .03) & (mid[:, 1] > ny - .02)
+    if q['tags'].get('hair') == 'tail':                                            # a pony tail that goes into a thick scarf ends in it
+        for x in L.parts:
+            if x[0] == 'scarf': ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .07]; mid = L.X[p.F].mean(1); skip |= bool(len(back)) and bare_head(p) & (mid[:, 1] > ny + .02) & (mid[:, 2] < (np.percentile(back[:, 2], 45) if len(back) else 0))
     L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **{k: v for k, v in q['o'].items() if k != 'shut'})
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
@@ -127,7 +130,7 @@ look('f-quilt-old', 'Female_Adult_02', 'fquiltolive', wrapped(tweedy('#8b8c92', 
 look('f-parka-hood', 'Female_Adult_03', 'fparka', hood(duck_('#4a4f3c'), FUR, up=True, lining=jersey('#2a2c28')), wear='slacks boot long', legs='Female_Adult_14')
 look('f-leather', 'Female_Adult_04', 'fbiker', wrapped(chunky('#d6cfc2', stitch=.010), 'knit', seed=11, fringe=False), wear='slacks boot bun')
 look('f-hijab', 'Female_Adult_06', 'flong', wrapped(tweedy('#c4bdb0', '#d8d2c6'), seed=5), carry('#1d1e21', 'leather'), wear='slacks dress none', legs='Business_Female_04', tags=dict(hat='hijab'), share=0.5)
-look('f-teddy', 'Female_Adult_07', 'teddy', muffs('#3a2f26', '#6a5745'), carry('#cdc3ad', over=.016), wear='jeans boot bun')
+look('f-teddy', 'Female_Adult_07', 'teddy', muffs('#3a2f26', '#6a5745'), wear='jeans boot bun')
 look('f-down-long', 'Female_Adult_08', 'fdown', knitcap('#23262d', pom=('#4a4540', '#8a8178', .042), tall=.022, stitch=.0075), mitts('#17181a', 'nylon'), wear='jeans boot long')
 look('f-abaya', 'Female_Adult_10', 'fpufferblack', mitts('#17171a', 'wool'), wear='skirt dress none', tags=dict(hat='hijab', long=True), dye=lambda p: dye.tights(p, '#17161a', .06, True), shut=True, share=0.25)
 look('f-red', 'Female_Adult_12', 'redcoat', feltberet('#17171a', side=-1), mitts('#17161a'), wear='slacks boot tail', legs='Female_Adult_14')
