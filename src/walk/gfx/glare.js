@@ -5,6 +5,7 @@ import { W } from '../shade.js';
 import { light, phase } from '../signals.js';
 import { createStreaks, hold } from './streaks.js';
 import { createBeams } from './beams.js';
+import { HEAD as COMING, headNow } from '../../live/tubes.js';
 
 const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
@@ -12,6 +13,7 @@ const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 
 const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, wide: 0, high: 1.1, kind: 0, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
 /** How much light each kind sends towards wet ground, times 270 candelas: lamps straight down (from the lux under them, see lamps.js), signals and head lamps to the front. */
 export const SHINE = { lamps: 7.5, crooks: 1.9, parklamps: 0.42, signal: 1.6, head: 4, tail: 0.2 };
+const TRAIN = make(0, 0, 0, 1, 0, 2.5, [1, 0.96, 0.88], 1.35, 2.4, 0); // a head lamp of the train that comes in
 const lamp = (l, kind, th) => { l.kind = kind; l.dx = kind === 1 ? -Math.sin(th) : 0; l.dy = kind === 1 ? Math.cos(th) : 0; return l; }; // kind 1: a cobra head, dx and dy point along its road; 2: a lantern
 const BALL = make(-544.25, 1822.38, 107.15, 0, 0, 0, [0.86, 0.93, 1], 3.4, 0.9, 0); // the ball on One Times Square
 /** Lamps every 34 m along streets that are not built yet, on both sides in turn: [x, y] pairs. */
@@ -70,7 +72,9 @@ export function createGlare({ walk, view, boards, low }) {
   const put = (l, k) => { if (n >= MAX) return; const i = n++ * 4, [p, c, d] = A; p.array[i] = l.x; p.array[i + 1] = l.y; p.array[i + 2] = l.z; p.array[i + 3] = l.size; c.array[i] = l.r; c.array[i + 1] = l.g; c.array[i + 2] = l.b; d.array[i] = l.dx; d.array[i + 1] = l.dy; d.array[i + 2] = l.sharp; d.array[i + 3] = l.k * k; };
   return {
     group, lights, streaks, beams, boards, update(ctx, inside) {
-      if (inside) return beams.below(ctx); const cam = ctx.camera, P = ctx.player; cam.getWorldDirection(dir); const l = Math.hypot(dir.x, dir.y) || 1, fx = dir.x / l, fy = dir.y / l, half = Math.atan(1 / cam.projectionMatrix.elements[0]), wide = Math.abs(dir.z) > 0.7 ? -1 : Math.cos(Math.min(Math.PI, half * 1.15 + 0.12)), dark = Math.max(0, Math.min(1, (ctx.env.night - 0.15) / 0.35)), w = view.weather, air = Math.min(1, 0.8 * (w.rain || 0) + 0.8 * (w.snow || 0) + (w.fog || 0));
+      if (inside) { beams.below(ctx); streaks.group.visible = false; n = 0; const t = headNow(), v = COMING.uTrainV.value; // below ground nothing glares but the lamps of the train that comes in
+        if (t.w > 0) { U.uHalo.value = 1.6; U.uAir.value = 0.35; for (const o of [0.78, -0.78]) { TRAIN.x = t.x - v.y * o; TRAIN.y = t.y + v.x * o; TRAIN.z = t.z; TRAIN.dx = v.x; TRAIN.dy = v.y; put(TRAIN, 1); } } g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } return; }
+      streaks.group.visible = true; const cam = ctx.camera, P = ctx.player; cam.getWorldDirection(dir); const l = Math.hypot(dir.x, dir.y) || 1, fx = dir.x / l, fy = dir.y / l, half = Math.atan(1 / cam.projectionMatrix.elements[0]), wide = Math.abs(dir.z) > 0.7 ? -1 : Math.cos(Math.min(Math.PI, half * 1.15 + 0.12)), dark = Math.max(0, Math.min(1, (ctx.env.night - 0.15) / 0.35)), w = view.weather, air = Math.min(1, 0.8 * (w.rain || 0) + 0.8 * (w.snow || 0) + (w.fog || 0));
       lights.update(ctx, fx, fy, wide); U.uHalo.value = 1.45 + 1.4 * air; U.uAir.value = air; n = 0; const lampK = dark * 0.95, carK = Math.max(dark, 0.5 * (w.rain || 0), 0.4 * (w.fog || 0)) * 0.9, sigK = 0.16 + 0.5 * dark;
       if (dark > 0.02) hold(boards.shine(P.x, P.y, fx, fy), cards, 'b', CARDS); for (const s of cards) { const b = s.b; s.w = Math.max(0, Math.min(1, s.w + (s.on && dark > 0.02 ? ctx.dt : -ctx.dt) * 2)); if (!b || s.w <= 0 || n >= MAX) continue; const i = n++ * 4, [p, c, d] = A; p.array[i] = b.x + b.nx * 1.5; p.array[i + 1] = b.y + b.ny * 1.5; p.array[i + 2] = b.z; p.array[i + 3] = b.R; c.array[i] = b.cr; c.array[i + 1] = b.cg; c.array[i + 2] = b.cb; d.array[i] = b.H * 0.95; d.array[i + 1] = 0; d.array[i + 2] = -1; d.array[i + 3] = (0.085 + 0.13 * air) * dark * s.w; }
       if (carK > 0.02) for (const q of lights.moving) put(q, carK); for (const q of lights.still) { const k = !q.size ? 0 : q.sig ? sigK : lampK; if (k > 0.02) put(q, k); }

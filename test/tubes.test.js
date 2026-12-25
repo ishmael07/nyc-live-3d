@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { over, shade, hang, nearRows, lightUp, TUBES, DECK, EDGE } from '../src/live/tubes.js';
+import { over, shade, hang, nearRows, lightUp, coming, front, headNow, HEAD, TUBES, DECK, EDGE } from '../src/live/tubes.js';
 
 test('the edge of the platform shades what lies deep beside it, not the platform and not the far track', () => {
   const x = 3.1, edge = x - EDGE; assert.equal(over(2.5, DECK, x, 4.4, edge), 1); assert.ok(over(edge - 0.05, 0, x, 4.4, edge) < 0.3, 'at the foot of the platform wall'); assert.ok(over(-2, 0, x, 4.4, edge) > 0.99, 'across the track the light gets in');
@@ -16,6 +16,11 @@ test('the rows nearest to the player, by place and height', () => {
 });
 test('the light finds its place in the surfaces of under.js', () => {
   const src = readFileSync(new URL('../src/live/under.js', import.meta.url), 'utf8'), frag = src.slice(src.indexOf('const FRAG = `') + 14, src.indexOf('`;\nexport const mat')), m = { fragmentShader: frag, uniforms: {} }; lightUp(m);
-  assert.ok(m.fragmentShader.includes('trainE(vW, n)') && m.fragmentShader.includes('eR - p') && !m.fragmentShader.includes('L += white * .23') && m.uniforms.uTrain); const once = m.fragmentShader; lightUp(m); assert.equal(m.fragmentShader, once, 'only once');
+  assert.ok(m.fragmentShader.includes('trainE(vW, vec3(n.x * r.xy + n.y * f.xy, n.z)') && m.fragmentShader.includes('eR - p') && !m.fragmentShader.includes('L += white * .23') && m.uniforms.uTrain); const once = m.fragmentShader; lightUp(m); assert.equal(m.fragmentShader, once, 'only once');
   let d = 0; for (const c of m.fragmentShader) { d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.ok(d >= 0); } assert.equal(d, 0);
+});
+test('the lamps of the train that comes in: the nearest one ahead, not the one that has gone by, and never left burning', () => {
+  const car = (x, h) => ({ _d: { cars: [{ x, y: 0, z: -9, heading: h, len: 18 }] } }), me = { x: 0, y: 3 }, a = coming([car(-120, 0), car(-60, 0), car(40, 0)], me);
+  assert.ok(Math.abs(a.x + 51) < 1e-9 && a.dx > 0.99 && Math.abs(a.z + 7.75) < 1e-9, 'its front, 51 m away'); assert.equal(coming([car(40, 0), car(-300, 0), {}], me), null); assert.ok(coming([car(70, Math.PI)], me).x < 62, 'from the other side');
+  front(a, 1000); assert.equal(headNow(1400).w, a.k); assert.equal(headNow(1600).w, 0); front(a, 2000); front(null); assert.equal(HEAD.uTrain.value.w, 0);
 });

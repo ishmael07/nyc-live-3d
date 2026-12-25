@@ -1,5 +1,5 @@
 // Builds the underground piece of a line around the viewer: tunnels, platforms, tiled walls, roof beams, columns, signs, furniture, riders.
-import { Mesh3, mat as plain, tex, surfaces as bare, uni } from './under.js'; import { lightUp, hang, nearRows, HEAD } from './tubes.js';
+import { Mesh3, mat as plain, tex, surfaces as bare, uni } from './under.js'; import { lightUp, hang, nearRows, front as headlamps } from './tubes.js';
 import { drawWall, columnColor, TILES } from './walls.js'; import { createFittings, GOING, RISE, PITCH, FIRST } from './fittings.js';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif', TOP = 4.7, LAMP = 44.02, P0 = 1.06, E = 1.62;
 const rgb = (hex) => { if (hex[0] === 'r') return hex.match(/\d+/g).map((v) => Math.pow(v / 255, 2.2)); const n = parseInt(hex.replace('#', ''), 16), f = (v) => Math.pow(v / 255, 2.2); return [f(n >> 16), f((n >> 8) & 255), f(n & 255)]; };
@@ -224,7 +224,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   const s_name = (id) => net.stops[id].n.replace(/-/g, '–');
   /** Where the columns and the stairs of a platform are, for walking around them. */
   const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; return open ? { step: 5, cols: (p) => [p.w ? (p.w > 0 ? p.b - 1.5 : p.a + 1.5) : mid(p)], len: 54, r: 0.12, stairs: false } : { step: 4.572, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.3 : 0.15, stairs: true }; };
-  return { build, buildOpen, buildHall, layout, nearRows, /** the head lamps of a train that comes in, or null */ front(t) { const a = HEAD.uTrain.value; if (!t) { a.w = 0; return; } a.set(t.x, t.y, t.z, t.k); HEAD.uTrainV.value.set(t.dx, t.dy, 0, 0); }, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
+  return { build, buildOpen, buildHall, layout, nearRows, /** the head lamps of a train that comes in, or null */ front: headlamps, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
     /** Show the simple figures or leave them out. */
     simple(on) { S.folk.visible = D(S.folk).visible = on; } };
 }
