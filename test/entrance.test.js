@@ -43,6 +43,11 @@ test('an office tower keeps its lobby between its shops, in the middle, with its
     for (const p of P) assert.ok(p.x - p.w / 2 > f.door && p.x + p.w / 2 < f.door + f.way, 'glass of the lobby in a shop'); assert.ok(f.list.length > 0 && f.list.every((q) => q.x + q.w <= f.door + 0.01 || q.x >= f.door + f.way - 0.01)); assert.ok(P.every((p) => Math.abs(p.s - D[0].s) < 1e-9), 'one lobby, one seed'); }
   assert.equal(frontsOf(wall('GLS', { L: 9, shop: true }), 9).way, 0); const o = layout(wall('PWA', { L: 24, H: 45, floors: 14, shop: true, shops: 4, known: 4, kerb: 5 })); assert.ok(o.parts.filter((p) => p.p === 'door2').length === 1 && o.parts.some((p) => p.p === 'portal'), 'a great apartment house has a wide door between its shops');
 });
+test('the rail of a porch is open where the steps come up', () => {
+  const posts = (x0, x1, gaps) => { const o = [x0 + 0.14, x1 - 0.14]; for (const [a, b] of gaps) o.push(a, b); return o.sort((a, b) => a - b); }; let rails = 0;
+  for (const type of ['RWB', 'BRH', 'FRM', 'NGQ']) for (const kind of ['full', 'door']) for (let i = 0; i < 12; i++) { const o = layout(wall(type, { seed: 1000001 + i * 17, L: 5.4 + i * 0.2, H: 9, floors: 2, up: 1.1, stoop: true, porch: { kind, depth: 1.2, posts } })), s = o.stoops[0]; if (!s || !o.porch) continue;
+    for (const p of o.parts) if (p.p === 'baluster' && !p.turn) { rails++; assert.ok(p.w > 0.2); assert.ok(p.x + p.w <= s.x - s.w / 2 + 0.05 || p.x >= s.x + s.w / 2 - 0.05, `${type} ${kind}: rail ${p.x.toFixed(2)} to ${(p.x + p.w).toFixed(2)}, steps ${(s.x - s.w / 2).toFixed(2)} to ${(s.x + s.w / 2).toFixed(2)}`); } } assert.ok(rails > 20, `${rails}`);
+});
 test('half of the lofts for goods have a freight entrance at their end, beside the shops', () => {
   let n = 0; for (let i = 0; i < 80; i++) { const o = layout(wall('LFB', { seed: 1000001 + i * 17, L: 22, H: 40, floors: 10, shop: true, shops: 3, known: 3 })), G = o.parts.filter((p) => p.p === 'gate' && p.c === 'gate'); if (!o.dock) continue; n++; assert.equal(G.length, 1); assert.equal(o.shops.length, 3); assert.ok(o.shops.every((s) => s.x + s.w < G[0].x - G[0].w / 2 - 0.2)); assert.ok(G[0].x + G[0].w / 2 < 21.9); } assert.ok(n > 25 && n < 55, `${n} of 80`);
   assert.ok(!layout(wall('LFB', { L: 12, H: 40, floors: 10, shop: true, shops: 2, known: 2 })).dock, 'none in a narrow house');
