@@ -23,8 +23,8 @@ export function stations(e, a, b, step) {
   let k = 0; const dir = (j) => { const l = e.s[j + 1] - e.s[j] || 1; return [(e.x[j + 1] - e.x[j]) / l, (e.y[j + 1] - e.y[j]) / l]; };
   return T.map((s) => { while (k < n - 2 && e.s[k + 1] <= s + 1e-3) k++; const l = e.s[k + 1] - e.s[k] || 1, t = min(1, max(0, (s - e.s[k]) / l)); let [ux, uy] = dir(k); const near = 4; if (s - e.s[k] < near && k > 0) { const q = dir(k - 1), w = 0.5 * (1 - (s - e.s[k]) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.s[k + 1] - s < near && k < n - 2) { const q = dir(k + 1), w = 0.5 * (1 - (e.s[k + 1] - s) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.lead && s < 0.01) [ux, uy] = e.lead; if (e.tail && s > e.len - 0.01) [ux, uy] = e.tail; const h = hypot(ux, uy) || 1; return { s, x: e.x[k] + (e.x[k + 1] - e.x[k]) * t, y: e.y[k] + (e.y[k + 1] - e.y[k]) * t, z: e.z[k] + (e.z[k + 1] - e.z[k]) * t, ux: ux / h, uy: uy / h, f: e.f[k], far: e.far ? mouth(e, k, s) : 200 }; });
 }
-/** Where a picture lies on the sheet of signs: [u0, v0, u1, v1]. 0..9 green signs, then the small ones (look.js draws them). */
-export const SHEET = { W: 2048, H: 1024, green: 10 };
+/** Where a picture lies on the sheet of signs: [u0, v0, u1, v1]. 0..8 green signs, 9 the names over the four great tunnels, then the small ones (look.js draws them). */
+export const SHEET = { W: 2048, H: 1024, green: 9 };
 export function cell(i) { const { W: w, H: h } = SHEET; if (i < 10) { const x = (i % 2) * 512, y = floor(i / 2) * 204; return [x / w, 1 - (y + 204) / h, (x + 512) / w, 1 - y / h]; } const j = i - 10, x = 1024 + (j % 4) * 256, y = floor(j / 4) * 256; return [x / w, 1 - (y + 256) / h, (x + 256) / w, 1 - y / h]; }
 const V = (v, t) => (typeof v === 'function' ? v(t) : v);
 /** One band along the stations between the lines A = [o, h] and B; seen from the side to which "along, then A to B" turns right-handed: to the left = from above, upwards = from the right. at: which number goes into v: 'o', 'h', 'z' (above the street) or 'w' (length of the band). */

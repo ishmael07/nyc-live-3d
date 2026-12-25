@@ -124,6 +124,8 @@ export function createSigns({ low }) {
   at(20, () => { g.fillStyle = '#e8661c'; g.fillRect(0, 0, 256, 256); text('NO', 128, 80, 70, '#111'); text('TRUCKS', 128, 160, 60, '#111', 226); }); plate(21, 'CLEARANCE', "14'-6\"");
   at(22, () => { for (const [y, t] of [[0, 'NEW JERSEY'], [86, 'NEW YORK']]) { g.fillStyle = '#ecebe4'; g.fillRect(0, y, 256, 85); g.strokeStyle = '#1c3f78'; g.lineWidth = 5; g.strokeRect(5, y + 5, 246, 75); text(t, 128, y + 44, 40, '#1c3f78', 226, 700); } }); // where the two states meet under the river
   at(23, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#46297a'; g.fillRect(0, 0, 256, 84); text('TOLL', 128, 45, 62, '#fff', 226); text('NO CASH', 128, 128, 50, '#1b1b1f', 226); text('KEEP MOVING', 128, 198, 40, '#1b1b1f', 230); g.strokeStyle = '#1b1b1f'; g.lineWidth = 5; g.strokeRect(6, 6, 244, 244); });
+  // letters of bronze on the frieze over the mouths, a strip each
+  at(9, () => { g.fillStyle = '#a09a8f'; g.fillRect(0, 0, 512, 204); ['QUEENS MIDTOWN TUNNEL', 'LINCOLN TUNNEL', 'HOLLAND TUNNEL', 'BROOKLYN BATTERY TUNNEL'].forEach((t, i) => { const l = [...t].join('\u200a'); text(l, 257.5, i * 51 + 28.5, 38, '#c9c3b6', 484, 700); text(l, 256, i * 51 + 26.5, 38, '#2b271f', 484, 700); }); });
   // green ones, drawn for whoever comes near
   const slots = Array.from({ length: SIGNS.green }, () => ({ id: '', at: 0 })); let beat = 0;
   return {
