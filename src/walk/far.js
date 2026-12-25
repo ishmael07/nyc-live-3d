@@ -104,7 +104,7 @@ void main(){ float d=distance(aP.xy,uBk.xy), tree=step(1.5,position4.w), at=mix(
   vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
 const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT; uniform float uWinter;
 void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
-  if(vPart>1.5){ c=mix(mix(vec3(.048,.070,.022),vec3(.075,.094,.030),vR),mix(vec3(.105,.086,.066),vec3(.150,.124,.094),vR),uWinter*step(.12,fract(vR*9.7))); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
+  if(vPart>1.5){ c=mix(mix(vec3(.048,.070,.022),vec3(.075,.094,.030),vR),mix(vec3(.078,.069,.062),vec3(.118,.103,.090),vR),uWinter*step(.12,fract(vR*9.7))); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
   else if(vPart>.5) c=mix(vec3(.095,.088,.082),vec3(.200,.180,.160),fract(vR*7.3));
   else { float l=mod(vT,4.), warm=step(3.5,vT); c=mix(vec3(.30,.31,.31),vec3(.33,.19,.13),warm)*(.62+.34*l)*(.85+.3*fract(vR*5.1)); vec2 g=vec2(vL.x/2.7+vR*9.,vL.y/3.), f=abs(fract(g)-.5), i=floor(g); float see=1.-smoothstep(.5,1.6,px), w=mix(.19,step(f.x,.2)*step(f.y,.28),see)*step(vL.y,vL.z-.8), h=fract(sin(dot(i,vec2(12.98,78.23))+vR*631.)*43758.5); c=mix(c,vec3(.035,.042,.05),w*.8);
     glow=uDark*w*mix(.24,step(.70,h)*(.5+h*.5),1.-smoothstep(1.6,4.,px))*(see>.5?1.:.8); }
