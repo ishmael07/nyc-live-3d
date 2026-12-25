@@ -15,6 +15,9 @@ export const NIGHT = {
 /** Low beams as the rules for cars want them: a flat upper edge just under the lamp, on the right a wedge that climbs, the brightest spot below it. u: to the left and up, as tangents. One lamp gives LAMP_CD in its brightest spot (1 = 4 cd). w: 0 a white lamp, 1 a warm one */
 export const BEAM = /* glsl */ `const float LAMP_CD=1250.; vec3 lampCol(float w){ return mix(vec3(.90,1.,1.18),vec3(1.28,1.,.62),w); }
 float beam(vec2 u){ float cut=-.010+.24*clamp(-u.x,0.,.11), e=smoothstep(cut+.014,cut-.010,u.y); vec2 a=(u-vec2(-.03,-.030))/vec2(.085,.022), b=(u-vec2(-.02,-.06))/vec2(.26,.055), c=(u-vec2(0.,-.14))/vec2(.55,.13); return e*(exp(-.5*dot(a,a))+.30*exp(-.5*dot(b,b))+.10*exp(-.5*dot(c,c)))+.004; }`;
+/** How bright a lamp shines towards the ground place d (in lamp heights), 1 straight down. a.xy: along its road, a.z: 1 a cobra head, 2 a round lantern. cobra() and round() in lamps.js are the same. */
+export const LAMPG = /* glsl */ `float lampG(vec2 d, vec4 a){ vec2 u=d*d; if(a.z>1.5){ float r=u.x+u.y, k=r/14.; return (1.+1.15*r/(1.+.3*r))/(1.+k*k); }
+  vec2 q=vec2(dot(d,a.xy),d.x*a.y-d.y*a.x); u=q*q; vec2 v=u*u; bool r=q.y>0.; float x=u.x/7.3, y=u.y/(r?3.4:2.6); return (1.+.9*u.x/(1.+.3*v.x)+(r?.35*u.y/(1.+.5*v.y):0.))/(1.+x*x*x)*(r?1.:.3+.7/(1.+v.y/.1296))/(1.+y*y*y); }`;
 export const LAMPS = /* glsl */ `uniform sampler2D uLampM; uniform float uLampN; uniform vec4 uLm[4], uFr[4], uFn[4], uFc[4], uFrN, uPp[6], uCa[6], uCb[6], uCc[6], uCd[6];
 const vec3 LUM=vec3(.34,.52,.14);
 float lampIn(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z, q=min(t,1.-t); return smoothstep(0.,.08,min(q.x,q.y)); }
@@ -24,8 +27,7 @@ vec4 lampA(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z; if(uLampB.w<=0.||t.x<0.||t
 vec3 lampAt(vec3 w){ return lampA(w).rgb; }
 // ---- the curves lamps.js draws the picture with, so that one light can be taken out of it and put back with a shadow
 // how bright a lamp shines towards the ground place d (in lamp heights): a cobra head throws a wing along its road and little behind it, a lantern shines all round
-float lampG(vec2 d, vec4 a){ vec2 u=d*d; if(a.z>1.5){ float r=u.x+u.y, k=r/14.; return (1.+1.15*r/(1.+.3*r))/(1.+k*k); }
-  vec2 q=vec2(dot(d,a.xy),d.x*a.y-d.y*a.x); u=q*q; vec2 v=u*u; bool r=q.y>0.; float x=u.x/7.3, y=u.y/(r?3.4:2.6); return (1.+.9*u.x/(1.+.3*v.x)+(r?.35*u.y/(1.+.5*v.y):0.))/(1.+x*x*x)*(r?1.:.3+.7/(1.+v.y/.1296))/(1.+y*y*y); }
+${LAMPG}
 float poolAt(vec2 d, vec4 s, vec4 a){ if(a.z<.5){ float x=length(d)/s.w, b=x*2.5, t=clamp((x-.6)*2.,0.,1.); b*=b; b*=b; return (1.-t*t*(3.-2.*t))/(1.+b); } // a lamp nobody knows more about
   float l=dot(d,d), r=1.+l/(s.z*s.z); return lampG(d/s.z,a)*inversesqrt(r)/r*clamp(3.-l*1.5306/(s.w*s.w),0.,1.); }
 float wallAt(vec2 d, vec4 s, vec4 a){ float f=dot(d,a.xy), e=max(0.,abs(d.y*a.x-d.x*a.y)-a.w), D=length(vec2(f,e)); if(f<-1.5||D>=s.w) return 0.; float w=1.-D*D/(s.w*s.w); return w*w/(1.+D*D/200.)*(.62+.38*min(1.,D/9.))*(.25+.75*max(0.,f+1.5)/(D+1.5)); }

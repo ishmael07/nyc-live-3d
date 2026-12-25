@@ -115,7 +115,7 @@ export function createLamps({ low }) {
     for (const l of Q) { let a = 0; for (const p of P) if ((p[0] - l[0]) ** 2 + (p[1] - l[1]) ** 2 < 900) a += 2 * p[12]; const k = Math.max(0, Math.min(1, (a - 6) / 16)), m = (l[15] ||= lum(l)) * (0.757 + 0.366 * k) * (0.92 + 0.16 * Math.abs(Math.sin(l[0] * 12.9 + l[1] * 7.7))); l[3] = m * (1.257 - 0.172 * k); l[4] = m * (0.952 + 0.034 * k); l[5] = m * (0.552 + 0.296 * k); }
   }
   return {
-    slots, fronts, moving,
+    slots, fronts, moving, panes, // panes: every shop front that shines, for the streaks on wet ground
     /** lights: [x, y, radius, r, g, b, nx, ny]; with a direction the light only falls in front (a window). A ninth number makes it a wall of light that reaches that far to both sides: it fades much more slowly than a point does.
      *  Then: height of the lamp, and the direction of its road (two numbers), along which the pool is drawn out. Then, for a shop front: half its width, its lower and its upper edge (see frontOf). */
     add(key, lights) { sets.set(key, fit(lights)); dirty = true; count++; }, drop(key) { if (sets.delete(key)) { dirty = true; count++; } },
