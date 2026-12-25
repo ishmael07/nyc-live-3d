@@ -45,7 +45,7 @@ export const glowAt = (alt) => Math.min(1, (unitOf(alt) * 150) / 1.6);
 
 export const SKY_W = 128, SKY_H = 2 * H0; // across: the whole round, from the west over south, east and north; up: signed root of the sine of the height
 const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; }, turn = (i) => ((i + 0.5) / SKY_W) * 2 * PI - PI, wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
-const UP = [0.0046, 0.0056, 0.0088], TOWN = [0.036, 0.029, 0.025], LID = [1.16, 1, 0.80]; // the city at night: straight up, over the roofs, and what its lamps paint on closed clouds (the white lamps of today, no longer the orange of 2010)
+const UP = [0.0072, 0.0082, 0.0126], TOWN = [0.054, 0.0435, 0.0365], LID = [1.16, 1, 0.80]; // the city at night: straight up, over the roofs, and what its lamps paint on closed clouds (the white lamps of today, no longer the orange of 2010)
 /**
  * Everything the renderer needs for one moment. alt: height of the sun in degrees, cloud 0..1. o: az: where the sun stands over the ground (radians counter-clockwise from east; without it the table is made about the sun and skyAt() takes its direction from the caller);
  * moon: { alt, az, lux }; town: { az, k }: where the brightest part of the city lies and how much more it glows than the rest; white: snow on the ground.
