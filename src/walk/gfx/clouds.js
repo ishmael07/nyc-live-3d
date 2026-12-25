@@ -34,7 +34,7 @@ float field(vec3 p, float m){ float h=(p.z-uLay.x)/uLay.y; if(h<=0.||h>=1.) retu
   float e=mix(textureLod(uN2,s/vec3(.6,.6,.5),0.).r,textureLod(uN2,s/vec3(.15,.15,.2),0.).r,.45); e=mix(1.-e,e,clamp(h*5.,0.,1.)); return min(1.,rm(d,(1.-e)*mix(1.05,.28,uCl.y)*(1.-d*mix(.3,.55,uCl.y)),1.)*mix(2.2,1.,uCl.y)); }
 const float K=55.; // how thick the water stands, per km
 `;
-/** The upper half of the world folded into a square: r light of the sun, g light from above, b light from the city below (all three as roots), a how much is hidden. */
+/** The upper half of the world folded into a square: r light of the sun, g light from above, b light from the city below, a how much is hidden. Kept as root(light * a): between a point inside and one outside the light then fades as fast as the cloud does, and no dark seam runs round it. */
 export const MARCH = FIELD + /* glsl */ `uniform sampler2D tRaw; uniform float uGrain, uUp, uEdge; uniform vec2 uMid; // Up: 1 by day, -1 at night, when the light comes from the city below | Mid: Midtown as seen from the eye, km | Edge: 0 the first round, one ray for every point; else the size of the picture and the second round, which looks at the first one
 vec3 hemi(vec2 u){ u=u*2.-1.; vec2 q=vec2(u.x+u.y,u.x-u.y)*.5; return normalize(vec3(q,1.-abs(q.x)-abs(q.y)+1e-4)); }
 float hg(float m, float g){ return (1.-g*g)/(12.566*pow(max(1.+g*g-2.*g*m,1e-4),1.5)); }
@@ -52,11 +52,12 @@ vec4 ray(vec2 uv, float k){ vec3 d=hemi(uv); float b=6360.*d.z, t0=-b+sqrt(b*b+1
     was=slow?v:0.; t+=dt; }
   if(uUp<0.){ vec2 r=d.xy*min(t0,30.)-uMid, m=vec2(-2.2,-5.4); r-=m*clamp(dot(r,m)/dot(m,m),0.,1.); G*=.45+.55*exp(-dot(r,r)/14.); } // the clouds over Manhattan, from Midtown down to the Battery, glow twice as bright as those over the other boroughs
   return vec4(min(vec3(S*.4,A,G),1.),1.-T); }
-// The skin of a heap is thinner than a point of this picture, so one ray per point draws it as stairs. Where neighbours differ (one point in ten to one in seven) the second round sends two rays more.
-void main(){ vec4 q=vec4(0.); float n=1.; vec2 px=vec2(dFdx(vUv.x),dFdy(vUv.y));
-  if(uEdge>0.){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uEdge-.5); vec4 c=texelFetch(tRaw,p,0), a; vec2 k=vec2(1.,.5), v=vec2(c.a,c.r+c.g+c.b)*k, lo=v, hi=v; for(int i=0;i<4;i++){ a=texelFetch(tRaw,clamp(p+(i<2?ivec2(i*2-1,0):ivec2(0,i*2-5)),ivec2(0),m),0); v=vec2(a.a,a.r+a.g+a.b)*k; lo=min(lo,v); hi=max(hi,v); } hi-=lo; if(hi.x<.25&&hi.y<.35){ gl_FragColor=c; return; } q=vec4(c.rgb*c.rgb,c.a); n=3.; }
-  for(int i=0;i<2;i++){ if(n<2.&&i>0) break; q+=ray(vUv+(n<2.?vec2(0.):i<1?vec2(.35,.2):vec2(-.2,-.35))*px,n<2.?0.:float(i+1)*.333); } q/=n;
-  float g=(ign(gl_FragCoord.yx+7.+uGrain)-.5)/255.; gl_FragColor=vec4(sqrt(q.rgb),q.a)+g; }`;
+// The skin of a heap is thinner than a point of this picture, so one ray per point draws it as stairs. Where neighbours differ (one point in ten to one in seven) the second round sends MORE rays: two on high, one on low. Low also smooths here what high smooths when it reads.
+void main(){ vec4 q=vec4(0.), sum=vec4(0.), c=sum; float n=1.; vec2 px=vec2(dFdx(vUv.x),dFdy(vUv.y));
+  if(uEdge>0.){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uEdge-.5); vec2 k=vec2(1.,.5), lo=vec2(9.), hi=vec2(-9.); for(int i=0;i<9;i++){ ivec2 o=ivec2(i%3,i/3)-1; vec4 a=texelFetch(tRaw,clamp(p+o,ivec2(0),m),0); vec2 v=vec2(a.a,a.r+a.g+a.b)*k; lo=min(lo,v); hi=max(hi,v); sum+=a*float((4-3*abs(o.x))*(4-3*abs(o.y)))/36.; if(i==4) c=a; } hi-=lo;
+    if(MORE>1) sum=c; if(hi.x<(MORE>1?.25:.4)&&hi.y<(MORE>1?.35:.6)){ gl_FragColor=sum; return; } q=vec4(c.rgb*c.rgb/max(c.a,.02),c.a); n=float(MORE)+1.; }
+  for(int i=0;i<MORE;i++){ if(n<2.&&i>0) break; q+=ray(vUv+(n<2.?vec2(0.):MORE<2?vec2(.42):i<1?vec2(.35,.2):vec2(-.2,-.35))*px,n<2.?0.:float(i+1)/n); } q/=n; q=vec4(sqrt(q.rgb*q.a),q.a);
+  if(n>1.) q=sum+(q-c)*(MORE>1?1.:.4444); gl_FragColor=q+(ign(gl_FragCoord.yx+7.+uGrain)-.5)/255.*min(1.,q.a*8.); }`;
 /** How much of the sun gets through to the ground: a picture that lies in the drifting field, so that a strip stays right while the wind blows. */
 export const CAST = FIELD + /* glsl */ `void main(){ vec2 p=vUv*${SPAN}.; p+=${SPAN}.*floor((uWind.xy-p)/${SPAN}.+.5); float od=0., dz=uLay.y/8., s=uLay.x+dz*.5; for(int i=0;i<8;i++){ od+=field(vec3(p+uSun.xy/uSun.z*s,s),0.); s+=dz; } od*=dz/uSun.z*K*uCl.z; gl_FragColor=vec4(mix(.18,1.,exp(-od*.35))); }`;
 /** What hides the sky along d. */
@@ -78,7 +79,7 @@ export const GLSL_CLOUDS = GLSL_CLOUD_AT + /* glsl */ `uniform vec4 uCi; uniform
 float hgC(float m, float g){ return (1.-g*g)/pow(max(1.+g*g-2.*g*m,1e-4),1.5); }
 vec3 cloudy(vec3 d, vec3 c){ gThru=1.; if(d.z<=.004||uClK.w<=0.) return c; vec3 c0=c; float mu=dot(d,uSunV), edge=smoothstep(.004,.05,d.z);
   if(uCi.x>0.){ vec2 p=d.xy*roofK(d.z,9.)+uCi.yz; float g=texture2D(tCi,p*vec2(.011,.014)+.37).g, f=texture2D(tCi,p*.043).r, h=texture2D(tCi,p.yx*.17+.2).g; float t=smoothstep(.36,.80,g)*(.12+f*f*1.25)*(.7+.6*h)*uCi.x; t=1.-exp(-t*1.1/max(d.z,.22)); t*=edge*.8*uClK.w; c=mix(c,uClI*(.055+.028*hgC(mu,.72)+.012*hgC(mu,.2))+uClT*.55,t*.82); gThru*=1.-t*.55; }
-  vec4 q=clAt(d); q.rgb*=q.rgb; q.a*=edge; vec3 k=uClS*q.r*2.5+mix(uClT,c0*uClW.y,uClW.x)*q.g+uClG*q.b; float air=1.-exp(-roofK(d.z,uClL.x)*uCi.w); gThru*=1.-q.a; return c*(1.-q.a)+mix(k*edge,c0*q.a,air); }
+  vec4 q=clAt(d); q.rgb*=q.rgb/max(q.a,.02); q.a*=edge; vec3 k=uClS*q.r*2.5+mix(uClT,c0*uClW.y,uClW.x)*q.g+uClG*q.b; float air=1.-exp(-roofK(d.z,uClL.x)*uCi.w); gThru*=1.-q.a; return c*(1.-q.a)+mix(k*edge,c0*q.a,air); }
 `;
 /** For the light in shade.js: how much of the average sun reaches w. By day the slot of the picture of the lamps (uLampM) is free, so this needs no texture unit of its own; whoever uses this text declares it. S: where the picture lies, how much brighter a gap is than the average, strength. */
 export const GLSL_CLOUD_SUN = /* glsl */ `uniform vec4 uCloudS;
@@ -90,7 +91,7 @@ export function createClouds({ low = false, S = V4() } = {}) {
   const N = low ? 64 : 128, SIZE = low ? 512 : 1024, STRIPS = low ? 128 : 256, CASTS = low ? 128 : 256, PERIOD = low ? 14 : 8 /* seconds for a picture */, L = THREE.LinearFilter, R = THREE.RepeatWrapping, plain = { depthBuffer: false, generateMipmaps: false, minFilter: L, magFilter: L };
   const vol = (n) => { const t = new THREE.WebGL3DRenderTarget(n, n, n, { ...plain, format: THREE.RedFormat, type: THREE.UnsignedByteType }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = R; return t; }, n1 = vol(N), n2 = vol(32), ice = new THREE.WebGLRenderTarget(SIZE / 2, SIZE / 2, { ...plain, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: R, wrapT: R }), maps = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, 3, plain), raw = new THREE.WebGLRenderTarget(SIZE, SIZE, plain) /* the first round of the picture in work */, cast = new THREE.WebGLRenderTarget(CASTS, CASTS, { ...plain, format: THREE.RedFormat, wrapS: R, wrapT: R }); maps.scissorTest = raw.scissorTest = cast.scissorTest = true;
   const field = () => ({ uN1: { value: n1.texture }, uN2: { value: n2.texture }, uSun: V3(), uWind: V3(), uCl: V4(), uLay: V2() }), mat = (fs, u, defines = {}) => new THREE.ShaderMaterial({ vertexShader: TRI, fragmentShader: fs, uniforms: u, defines, depthTest: false, depthWrite: false, toneMapped: false });
-  const noise = mat(NOISE, { uZ: { value: 0 }, uKind: { value: 0 } }), march = mat(MARCH, { ...field(), tRaw: { value: null }, uGrain: { value: 0 }, uUp: { value: 1 }, uEdge: { value: 0 }, uMid: V2() }, { STEPS: low ? 44 : 80, LS: low ? 4 : 6, GROW: low ? '2.6' : '1.8' }), shade = mat(CAST, field());
+  const noise = mat(NOISE, { uZ: { value: 0 }, uKind: { value: 0 } }), march = mat(MARCH, { ...field(), tRaw: { value: null }, uGrain: { value: 0 }, uUp: { value: 1 }, uEdge: { value: 0 }, uMid: V2() }, { STEPS: low ? 44 : 80, LS: low ? 4 : 6, GROW: low ? '2.6' : '1.8', MORE: low ? 1 : 2 }), shade = mat(CAST, field());
   const U = { tCl: { value: maps.texture }, tCi: { value: ice.texture }, uClK: V4(0, 0, 1, 0), uClA: V4(), uClL: V4(1.5, 1, 1, 0.5 / SIZE), uCi: V4(0, 0, 0, 0.03), uClS: V3(), uClT: V3(), uClG: V3(), uClI: V3(), uClW: V2(0, 4) };
   // what a picture was made for: place in the field, sun, weather. Three of them go round: older, newer, in work
   const slot = () => ({ x: 0, y: 0, z: 0, size: 1, up: 1, mx: 0, my: 0, sun: new THREE.Vector3(), c: cloudsOf({}) }), slots = [slot(), slot(), slot()], now = slot(), last = { x: 0, y: 0 }; let a = 0, b = 1, c = 2, done = 0, fade = 1, owe = 0, made = false, any = false, hurry = false, wx = 0, wy = 0, wz = 0, below = false, row = 0, turn = 0, drift = 0;
