@@ -59,3 +59,8 @@ test('machines, skylights and fans are closed bodies that look outwards', () => 
 test('small steps of an outline go, corners and fronts stay', () => {
   const ring = { pts: Float64Array.of(0, 0, 10, 0, 10, 4, 10.1, 4.05, 10, 4.1, 10, 8, 0, 8), on: [3, -1, -1, -1, -1, -1, -1] }, o = thin(ring, 0.3); assert.equal(o.on.length, 4); assert.equal(o.on[0], 3); let a = 0; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; a += o.pts[i * 2] * o.pts[j * 2 + 1] - o.pts[j * 2] * o.pts[i * 2 + 1]; } assert.ok(Math.abs(a / 2 - 80) < 0.5); assert.equal(thin(ring, 0.0001), ring);
 });
+test('no program holds a material more than a few times: compilers write a function out at every place that calls it', () => {
+  const grown = (src) => { src = src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''); const F = new Map(), head = /(?:^|\n|;|\})\s*(?:float|vec[234]|void|int|bool|Surf|Spot|ivec\d|uint)\s+(\w+)\s*\([^()]*\)\s*\{/g; let q; while ((q = head.exec(src))) { let i = head.lastIndex, d = 1; while (d && i < src.length) { const c = src[i++]; if (c === '{') d++; else if (c === '}') d--; } if ((F.get(q[1]) || '').length < i - head.lastIndex) F.set(q[1], src.slice(head.lastIndex, i - 1)); head.lastIndex = i - 1; }
+    const memo = new Map(), n = (f) => { if (memo.has(f)) return memo.get(f); let s = 0; for (const c of F.get(f).matchAll(/\b(\w+)\s*\(/g)) if (c[1] === 'solid') s++; else if (F.has(c[1]) && c[1] !== f) s += n(c[1]); memo.set(f, s); return s; }; return n('main'); };
+  const m = createMaterials({ low: false }); for (const k of ['far', 'near']) { const n = grown(m[k].fragmentShader); assert.ok(n > 0 && n <= 3, `${k} holds all its materials ${n} times`); } for (const p of m.part) assert.ok(grown(p.fragmentShader) <= 3); m.dispose();
+});

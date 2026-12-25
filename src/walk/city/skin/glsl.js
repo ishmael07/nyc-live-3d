@@ -50,56 +50,68 @@ vec4 gWorn=vec4(0.,.5,.5,0.); // the picture of the repairs at this place: which
 float framed(vec2 a, vec2 h, float w){ float d=max(abs(a.x)-h.x,a.y-h.y); return clamp(min(d,w-d)/kP+.5,0.,1.)*step(0.,a.y+.01); }
 /** Inside the sunk field that takes a whole column of windows between two piers? a = place from the middle of its foot, e = half its width and its height, top: round */
 float sunk(vec2 a, vec2 e, bool top){ float y=e.y-a.y, d=min(e.x-abs(a.x),min(a.y,y)); if(top&&y<e.x) d=e.x-length(vec2(a.x,e.x-y)); return clamp(d/kP+.5,0.,1.); }
+/** Every place on a wall looks into the materials once: which surface sl at which place q. Before that it is worked out what stands there, afterwards the surface is tilted (nk 0: t is added to its slope, 1: n takes the place of it), darkened and shaded.
+    how: 0 wall, 1 foot of the house, 2 nothing more to do, 3 band of ornament, 4 panel, 5 trim laid by others (all of it through one call, or the program would hold every material a dozen times) */
+struct Cut { int sl, how; vec2 q, t; vec3 n; float nk, c, ao; };
 /** The band of cut stone round a window, standing out a hand's breadth, with a small cornice over the windows of the first floors: true if the place lies on it. */
-bool surround(inout Surf s, vec2 p, Spot o, vec2 su, int kind){
+bool surround(inout Cut k, vec2 p, Spot o, vec2 su, int kind){
   float w=min(kind==1?.15:.21,vW.y>.2&&vW.z-floor(vW.z/256.)*256.>1.5?(vW.y-o.wh.x)*.5-.06:.21), d=kind==1?.035:.07; vec2 a=vec2(o.x,p.y-o.fy-o.l), h=vec2(o.wh.x*.5,o.wh.y); if(w<.08||a.y<-.05||a.y>h.y+.75||abs(a.x)>h.x+.7) return false;
-  if(kind>1&&o.f<2.5&&w>.13){ float y=a.y-h.y-w, x=h.x+w+.07, o2=.13, yf=y+o2*gVw.y; vec2 g=vec2(abs(a.x+o2*gVw.x),yf); if(g.x<x&&g.y>0.&&g.y<.15){ s=solid(1,p,vec3(0.)); float e=g.y/.15; s.n=normalize(vec3(0.,e<.55?-.9*(1.-e):e>.85?.5:0.,1.)); s.c*=.86+.2*e; return true; } // the small cornice: a hollow, a face, a lip
-    if(abs(a.x)<x&&y<=.15&&yf>=.15&&y>0.&&gVw.y>0.){ s=solid(1,p,vec3(0.)); s.n=vec3(0.,.96,.28); s.c*=.62; return true; } if(abs(a.x)<x&&y>0.&&yf<=0.){ s=solid(1,p,vec3(0.)); s.n=vec3(0.,-.96,.28); s.c*=.55; s.ao*=.5; return true; }
-    if(abs(a.x+o2*su.x)<x&&y<=0.&&y+o2*su.y>0.) gSh*=.12; if(y<=0.&&y>-.22) s.ao*=.62; }
-  vec2 q=a+gVw*d; float f=framed(q,h,w), b=framed(a,h,w); if(f>.5||b>.5){ s=solid(1,p,vec3(0.)); vec2 g=vec2(abs(q.x)-h.x,q.y-h.y); bool up=g.y>g.x; float e=clamp(max(g.x,g.y)/w,0.,1.), k=clamp(w*.25/kP,0.,1.), sx=sign(q.x);
-    if(f>.5){ float t=0.; if(kind==1) t=smoothstep(.90,1.,e)*.7-smoothstep(.12,0.,e)*.5; else t=-smoothstep(.05,.0,abs(e-.36))*.8-smoothstep(.62,.70,e)*smoothstep(.86,.80,e)*.75+smoothstep(.95,1.,e)*.8; s.n=normalize(vec3(s.n.xy+(up?vec2(0.,t):vec2(sx*t,0.))*k,s.n.z)); s.c*=1.-.35*k*(kind==1?smoothstep(.10,0.,e):smoothstep(.05,0.,abs(e-.36))+smoothstep(.04,0.,abs(e-.64))); }
-    else { s.n=normalize(vec3(up?0.:sign(gVw.x),up?sign(gVw.y):0.,.3)); s.c*=.80; } // the side of the band
+  if(kind>1&&o.f<2.5&&w>.13){ float y=a.y-h.y-w, x=h.x+w+.07, o2=.13, yf=y+o2*gVw.y; vec2 g=vec2(abs(a.x+o2*gVw.x),yf); if(g.x<x&&g.y>0.&&g.y<.15){ float e=g.y/.15; k.n=vec3(0.,e<.55?-.9*(1.-e):e>.85?.5:0.,1.); k.nk=1.; k.c=.86+.2*e; return true; } // the small cornice: a hollow, a face, a lip
+    if(abs(a.x)<x&&y<=.15&&yf>=.15&&y>0.&&gVw.y>0.){ k.n=vec3(0.,.96,.28); k.nk=1.; k.c=.62; return true; } if(abs(a.x)<x&&y>0.&&yf<=0.){ k.n=vec3(0.,-.96,.28); k.nk=1.; k.c=.55; k.ao=.5; return true; }
+    if(abs(a.x+o2*su.x)<x&&y<=0.&&y+o2*su.y>0.) gSh*=.12; if(y<=0.&&y>-.22) k.ao*=.62; }
+  vec2 q=a+gVw*d; float f=framed(q,h,w), b=framed(a,h,w); if(f>.5||b>.5){ vec2 g=vec2(abs(q.x)-h.x,q.y-h.y); bool up=g.y>g.x; float e=clamp(max(g.x,g.y)/w,0.,1.), z=clamp(w*.25/kP,0.,1.), sx=sign(q.x);
+    if(f>.5){ float t=0.; if(kind==1) t=smoothstep(.90,1.,e)*.7-smoothstep(.12,0.,e)*.5; else t=-smoothstep(.05,.0,abs(e-.36))*.8-smoothstep(.62,.70,e)*smoothstep(.86,.80,e)*.75+smoothstep(.95,1.,e)*.8; k.t=(up?vec2(0.,t):vec2(sx*t,0.))*z; k.c=1.-.35*z*(kind==1?smoothstep(.10,0.,e):smoothstep(.05,0.,abs(e-.36))+smoothstep(.04,0.,abs(e-.64))); }
+    else { k.n=vec3(up?0.:sign(gVw.x),up?sign(gVw.y):0.,.3); k.nk=1.; k.c=.80; } // the side of the band
     return true; }
-  float c=max(framed(a+su*d,h,w),framed(a+su*d*.5,h,w)); gSh*=1.-.85*c; float e=max(abs(a.x)-h.x,a.y-h.y)-w; if(e>0.) s.ao*=1.-.30*smoothstep(d*2.5,0.,e); return false; }
+  float c=max(framed(a+su*d,h,w),framed(a+su*d*.5,h,w)); gSh*=1.-.85*c; float e=max(abs(a.x)-h.x,a.y-h.y)-w; if(e>0.) k.ao*=1.-.30*smoothstep(d*2.5,0.,e); return false; }
 /** What closes a wall that ends in the open: tiles of clay, stone or sheet metal, and the shadow under their edge. */
 void coped(inout Surf s, vec2 p, vec2 su){ float seed=by(vB.z,3), k=vY.y-p.y, h=.085, on=kW.y>h?step(k,kW.y)*h/kW.y:clamp((h-k)/kW.y+.5,0.,1.); if(on<=0.){ if(k<h+.05+.04*max(su.y,0.)) gSh*=.45; return; }
   vec4 g=m_hs4(vec2(seed,5.),53.); vec3 c=g.x<.42?vec3(.235,.110,.070):g.x<.72?vec3(.34,.325,.295):vec3(.20,.21,.215); float l=g.x<.72?.61:2.4, j=clamp(.012/kW.x,0.,1.)*(1.-smoothstep(.006,.006+kW.x,(.5-abs(fract(p.x/l)-.5))*l));
   s.c=mix(s.c,c*(.84+.32*m_hsh(vec2(floor(p.x/l),2.),seed))*(1.-.5*j),on); s.n=normalize(mix(s.n,vec3(0.,k<h*.5?.35:-.2,1.),on)); s.r=mix(s.r,g.x<.72?.8:.5,on); }
-/** The bare wall at p, as the masons left it and as others mended it. su = metres along and up that a shadow falls for each metre out. */
-Surf masonry(int slot, vec2 p, Spot o, bool front, vec2 su){
-  const float CW=.2032, CH=.0677333; int kd=int(vA.x>>24u), kind=kindOf(slot), head=bits(vS.x,0,4), quoin=bits(vS.x,8,2), crest=bits(vS.x,10,3), belt=bits(vS.x,13,2), foot=bits(vS.x,27,3); bool brick=kd==1||kd==4;
-  float seed=by(vB.z,3), t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, zone=float(vC.x>>16u)/50., soot=by(vA.z,3)/255., H=vY.y-(front?float(vE.z&255u)*.01:0.); float edge0=0.; vec2 q=p, off=vec2(floor(seed*.251)*CW,floor(mod(seed*7.,96.))*CH*2.); Surf s=Surf(vec3(0.),vec3(0.,0.,1.),1.,1.);
-  bool base=(front||kd==5)&&p.y<zone&&p.y>=0.; float add=by(vS.w,0), k=by(vS.w,1)/128.; gBrick=add>0.&&o.f>=add?vec3(k,k*mix(1.,k,.35),k*mix(1.,k,.6)):vec3(1.); gBond=-1.; gJoint=1.; gWorn=kP<1.&&uSkinK.y<.5?skin(p+off,vec2(13.0048),3.):vec4(0.,.5,.5,0.);
-  if(base){ s=solid(slot,p,vec3(0.)); if(foot==1||foot==2){ float d=channel(p,vec2(1.05,.5),.024,foot>1,s.n); s.n=normalize(s.n); s.c*=1.-.42*d; s.ao*=1.-.4*d; gSh*=1.-.75*smoothstep(.55,.95,d); }
+/** The bare wall at p, as the masons left it and as others mended it. su = metres along and up that a shadow falls for each metre out. raw: 1 the plain trim of the house, 2 its plain surface, for places that others shape */
+Surf masonry(int slot, vec2 p, Spot o, bool front, vec2 su, int raw){
+  const float CW=.2032, CH=.0677333; int kd=int(vA.x>>24u), kind=kindOf(slot), head=bits(vS.x,0,4), quoin=bits(vS.x,8,2), crest=bits(vS.x,10,3), belt=bits(vS.x,13,2), foot=bits(vS.x,27,3); bool brick=kd==1||kd==4, turn=false, deep=false;
+  float seed=by(vB.z,3), t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, zone=float(vC.x>>16u)/50., soot=by(vA.z,3)/255., H=vY.y-(front?float(vE.z&255u)*.01:0.), edge0=0., yh=9., ax=9., hw=0.; vec2 off=vec2(floor(seed*.251)*CW,floor(mod(seed*7.,96.))*CH*2.); vec3 edge=vec3(0.); vec4 X=vec4(0.);
+  gBrick=vec3(1.); gBond=-1.; gJoint=1.; gWorn=vec4(0.,.5,.5,0.); Cut k=Cut(slot,0,p,vec2(0.),vec3(0.,0.,1.),0.,1.,1.);
+  if(raw>0){ k.how=2; if(raw<2) k.sl=1; }
+  else {
+    float add=by(vS.w,0), tn=by(vS.w,1)/128.; if(add>0.&&o.f>=add) gBrick=vec3(tn,tn*mix(1.,tn,.35),tn*mix(1.,tn,.6)); if(kP<1.&&uSkinK.y<.5) gWorn=skin(p+off,vec2(13.0048),3.);
+    if((front||kd==5)&&p.y<zone&&p.y>=0.) k.how=1;
+    // piers from the base to the frieze, the windows between them in fields that lie a hand deeper; round arches over the upper ones at some houses
+    int pier=k.how<1&&front?bits(vS.w,22,2):0; if(pier>0&&vW.y>.2&&kP<.35){ float nb=mod(vW.z,256.), be=float(vE.y&255u), g=be>0.?floor((max(o.f,1.)-1.)/be):0., f0=g*be, f1=be>0.?min(f0+be,o.nf-1.):o.nf-1., yb=y1+f0*t+max(o.l-.42,.12), yt=y1+(f1-1.)*t+o.l+o.wh.y, w2, x=o.x, D=.11; bool top=pier==2&&be<.5;
+      if(pier<3||nb<1.5) w2=min(o.wh.x*.5+.26,(nb>1.5?vW.y:o.unit)*.5-.22); else { float u=o.unit>vY.x-.3?p.x:mod(p.x,o.unit), m=vW.x+(nb-1.)*vW.y*.5; w2=min((nb-1.)*vW.y*.5+o.wh.x*.5+.26,o.unit*.5-.24); x=u-m; } yt+=top?max(w2-.10,.34):.34;
+      if(p.y>yb-.1&&p.y<yt+.4&&w2>.4&&f1>f0+.5){ vec2 a=vec2(x,p.y-yb), e=vec2(w2,yt-yb), q2=a-gVw*D; float in_=sunk(a,e,top); if(in_>.5){ bool side_=sunk(q2,e,top)<.5; if(!side_) p-=gVw*D; float l=min(sunk(q2+su*D,e,top),sunk(q2+su*D*.5,e,top)); gSh*=mix(.10,1.,l); vec2 r=vec2(e.x-abs(q2.x),e.y-q2.y); if(top&&r.y<e.x) r.x=e.x-length(vec2(q2.x,e.x-r.y)); edge0=smoothstep(D*2.2,0.,min(r.x,r.y));
+          k.q=p; if(side_){ bool ud=top&&e.y-a.y<e.x?abs(q2.x)<e.x*.7:abs(q2.x)<e.x-.002; k.how=2; k.q.x+=a.x-q2.x; k.t=ud?vec2(0.,sign(gVw.y)*3.):vec2(sign(gVw.x)*3.,0.); k.c=ud?.72:.86; k.ao=.75; } } } }
+    if(k.how<1){
+      // which hands were at work here since: bricks of another load in a patch, joints raked out and filled anew
+      float mend=max(by(vS.y,2)/255.,front?0.:.55)*uSkinK.x*(1.-smoothstep(.12,.6,kP)); if(mend>0.&&brick&&uSkinK.y<.5){ float d=gWorn.r; if(kP<.045){ float r=floor(-p.y/CH), a=mod(r,2.)*CW*.5; d=textureLod(uSkin,vec3(vec2((floor((p.x-a)/CW)+.5)*CW+a+off.x,(r+.5)*CH-off.y)/13.0048,3.),0.).r; } d*=4.;
+        vec3 c=d<1.?mix(vec3(1.),vec3(.70,.67,.66),d):d<2.?mix(vec3(.70,.67,.66),vec3(1.20,1.12,1.04),d-1.):d<3.?mix(vec3(1.20,1.12,1.04),vec3(1.10,.88,.78),d-2.):mix(vec3(1.10,.88,.78),vec3(.84,.88,.92),d-3.); gBrick*=mix(vec3(1.),c,mend); gJoint=mix(1.,mix(.78,1.45,gWorn.a),mend); }
+      yh=p.y-o.fy-o.l-o.wh.y; ax=abs(o.x); hw=o.wh.x*.5; // yh: height over the head of the window
+      if(brick){ // bricks that stand on end over the openings, arches of two rings, whole belts of soldiers
+        bool win=o.on&&yh>=0., plain_=!front||((vD.z>>4u)&3u)==0u; // no stone over the window
+        if((head==1&&win&&plain_&&yh<CW&&ax<hw+.1016)||(belt>0&&belt<3&&yh>=0.&&yh<CW&&o.f<o.nf&&(belt>1||o.f<.5||abs(o.f-1.)<.1))){ k.q=vec2(yh,o.x+8.128); turn=true; }
+        else if(head==2&&win&&plain_){ float w=hw+.06, h=w*.30, R=(w*w+h*h)/(2.*h); vec2 v=vec2(o.x,yh+R-h); float r=length(v)-R; if(r>0.&&r<CW&&ax<w+.12&&yh>-.02){ k.q=vec2(r,atan(v.x,v.y)*(R+.1)+8.128); turn=true; } }
+        else if(belt==3&&o.on&&p.y<o.fy+o.l&&p.y>o.fy+o.l-CW*.5&&ax<hw+.1){ k.q=vec2(p.y-o.fy-o.l+CW*.5,o.x+8.128); turn=true; } }
+      // a course of terracotta under a belt, a carved field between two windows, the frame of cut stone
+      if(front&&kP<.4){ vec3 G=ledgeOf(p,o,front); if(G.z>1.5&&G.x<.254&&G.x>0.&&bits(vS.x,20,4)>0){ k.how=3; k.sl=1; k.q=p; X.x=1.-G.x/.254; }
+        else if(bits(vS.x,15,5)>0&&((vD.z>>24u)&1u)==0u&&o.next&&(o.on||o.f<.5)){ float gap=t-o.wh.y, h=min(gap-.70,.62), w=min(o.wh.x,h*2.4), y=yh-(.46+gap-.24-h)*.5; if(h>.26&&yh>0.&&y>0.&&y<h&&ax<w*.5){ k.how=4; k.sl=kd==3?0:1; k.q=p; X=vec4(o.x,y,w,h); } } }
+      int fr=k.how<1&&front&&o.on&&kP<.16?bits(vS.w,20,2):0; if(fr>0&&surround(k,p,o,su,fr)){ k.how=2; k.sl=1; k.q=p; } }
+    if(k.how<1){
+      float yy=p.y-(H-(H<vY.y-.01?.0:.14)-.86); // the ornament that bricklayers put under the top of a wall
+      if(crest>0&&brick&&front&&yy>0.&&yy<.72&&!turn&&vY.x>2.5){
+        if(crest>2&&crest<5){ bool bays=o.unit>vY.x-.3&&vW.y>1.; float w=bays?vW.y*.5-.22:1.1, x=bays?o.x:mod(p.x,2.6)-1.3; vec2 e=vec2(w-abs(x),min(yy-.09,.63-yy)); if(min(e.x,e.y)>0.&&p.x>.2&&p.x<vY.x-.2){ deep=true; float up=(.63-yy)/max(su.y,.01), sd=(su.x>0.?w-x:w+x)/max(abs(su.x),.01); gSh*=smoothstep(.030,.055,min(up,sd)); edge.z=smoothstep(.10,0.,min(e.x,.63-yy));
+            if(crest==3){ vec2 g=floor(vec2(x+CW*8.,yy-.09)/CW); if(mod(g.x+g.y,2.)>.5){ k.q=vec2(yy-.09-g.y*CW,x+8.128*2.); turn=true; } } } }
+        else if(crest<3){ float r=yy-.36; if(r>0.&&r<CH*2.){ float x=p.x/CW, a=fract(x)-.25, w=max(kW.x/CW,.02), on=mix(clamp((.25-abs(a))/w+.5,0.,1.),.5,smoothstep(.4,1.1,w)); if(crest==1){ gBrick*=mix(.52,1.06,on); gSh*=mix(.08,1.,on); } else { float f=fract(x*1.5)*2.-1.; edge=vec3(sign(f)*.62*(1.-smoothstep(.3,.8,w)),0.,.3*(1.-abs(f))); } } else if(r<=0.&&r>-.012-.05*max(su.y,0.)) gSh*=crest==1?.45:.7; } }
+      if(crest==5&&brick&&front&&p.y>y1&&yy<.4){ float r=floor(-p.y/CH), b=floor((p.x-mod(r,2.)*CW*.5)/CW)*2.+mod(r,2.); gBrick*=mix(.95,min(mod(b+r,14.),mod(b-r,14.))<1.?.62:1.,smoothstep(.034,.012,kP)); } // a net of dark headers
+      // blocks of stone at the corners of a brick house
+      if(quoin==1&&brick&&front&&!turn&&vY.x>4.&&p.y<H-.1){ bool left=p.x<vY.x*.5; float e=left?p.x:vY.x-p.x, r=floor(p.y/.4064), w=mod(r,2.)<.5?.61:.41, y=p.y-r*.4064; if(e<w){ vec2 d=vec2(w-e,min(y,.4064-y)), j=smoothstep(vec2(.010)+kW,vec2(.003),d)*clamp(vec2(.014)/kW,0.,1.); k.how=2; k.sl=1; k.q=p+vec2(r*3.1,0.); k.t=vec2((left?1.:-1.)*j.x,(y<.2?-1.:1.)*j.y)*.5; k.c=(.94+.12*m_hsh(vec2(r,left?1.:2.),seed))*(1.-.45*max(j.x,j.y)); }
+        else if(e<w+.03*max(left?-su.x:su.x,0.)) gSh*=.35; } } }
+  if(turn&&k.how<1){ k.q.x+=mod(floor(-k.q.y/CH),2.)*CW*.5; gBond=0.; }
+  Surf s=solid(k.sl,k.q,vec3(0.)); gBond=-1.;
+  if(k.how>1){ s.n=k.nk>.5?normalize(k.n):normalize(vec3(s.n.xy+k.t,s.n.z)); s.c*=k.c; s.ao*=k.ao; if(k.how==3) bandOf(s,p.x,X.x,.254,1.); if(k.how==4) panelOf(s,X.xy,X.zw); return s; }
+  if(k.how==1){ if(foot==1||foot==2){ float d=channel(p,vec2(1.05,.5),.024,foot>1,s.n); s.n=normalize(s.n); s.c*=1.-.42*d; s.ao*=1.-.4*d; gSh*=1.-.75*smoothstep(.55,.95,d); }
     else if(foot==3){ vec4 a,n; vec2 u=vec2(p.x,-p.y)*.16+seed*.013, h=m_hs4(vec2(floor(p.x/1.05+mod(floor(p.y/.5),2.)*.5),floor(p.y/.5)),71.).xy; m_smp(u+h,kX*vec2(.16,-.16),kY*vec2(.16,-.16),3.,a,n); s.n=normalize(vec3(s.n.xy+n.xy*vec2(1.,-1.)*1.9,s.n.z)); s.c*=.82+.36*a.g; } return s; }
-  // piers from the base to the frieze, the windows between them in fields that lie a hand deeper; round arches over the upper ones at some houses
-  int pier=front?bits(vS.w,22,2):0; bool side_=false; if(pier>0&&vW.y>.2&&kP<.35){ float nb=mod(vW.z,256.), be=float(vE.y&255u), g=be>0.?floor((max(o.f,1.)-1.)/be):0., f0=g*be, f1=be>0.?min(f0+be,o.nf-1.):o.nf-1., yb=y1+f0*t+max(o.l-.42,.12), yt=y1+(f1-1.)*t+o.l+o.wh.y, hw, x=o.x, D=.11; bool top=pier==2&&be<.5;
-    if(pier<3||nb<1.5) hw=min(o.wh.x*.5+.26,(nb>1.5?vW.y:o.unit)*.5-.22); else { float u=o.unit>vY.x-.3?p.x:mod(p.x,o.unit), m=vW.x+(nb-1.)*vW.y*.5; hw=min((nb-1.)*vW.y*.5+o.wh.x*.5+.26,o.unit*.5-.24); x=u-m; } yt+=top?max(hw-.10,.34):.34;
-    if(p.y>yb-.1&&p.y<yt+.4&&hw>.4&&f1>f0+.5){ vec2 a=vec2(x,p.y-yb), e=vec2(hw,yt-yb), q2=a-gVw*D; float in_=sunk(a,e,top); if(in_>.5){ if(sunk(q2,e,top)<.5) side_=true; else p-=gVw*D; float l=min(sunk(q2+su*D,e,top),sunk(q2+su*D*.5,e,top)); gSh*=mix(.10,1.,l); vec2 r=vec2(e.x-abs(q2.x),e.y-q2.y); if(top&&r.y<e.x) r.x=e.x-length(vec2(q2.x,e.x-r.y)); edge0=smoothstep(D*2.2,0.,min(r.x,r.y)); if(side_){ bool ud=top&&e.y-a.y<e.x?abs(q2.x)<e.x*.7:abs(q2.x)<e.x-.002; p=vec2(p.x-q2.x+a.x,p.y); s=solid(slot,p,vec3(0.)); s.n=normalize(ud?vec3(s.n.x,sign(gVw.y)*3.,s.n.z):vec3(sign(gVw.x)*3.,s.n.y,s.n.z)); s.c*=ud?.72:.86; s.ao*=.75; return s; } } } }
-  // which hands were at work here since: bricks of another load in a patch, joints raked out and filled anew
-  float mend=max(by(vS.y,2)/255.,front?0.:.55)*uSkinK.x*(1.-smoothstep(.12,.6,kP)); if(mend>0.&&brick&&uSkinK.y<.5){ float d=gWorn.r; if(kP<.045){ float r=floor(-p.y/CH), a=mod(r,2.)*CW*.5; d=textureLod(uSkin,vec3(vec2((floor((p.x-a)/CW)+.5)*CW+a+off.x,(r+.5)*CH-off.y)/13.0048,3.),0.).r; } d*=4.;
-    vec3 c=d<1.?mix(vec3(1.),vec3(.70,.67,.66),d):d<2.?mix(vec3(.70,.67,.66),vec3(1.20,1.12,1.04),d-1.):d<3.?mix(vec3(1.20,1.12,1.04),vec3(1.10,.88,.78),d-2.):mix(vec3(1.10,.88,.78),vec3(.84,.88,.92),d-3.); gBrick*=mix(vec3(1.),c,mend); gJoint=mix(1.,mix(.78,1.45,gWorn.a),mend); }
-  float yh=p.y-o.fy-o.l-o.wh.y, ax=abs(o.x), hw=o.wh.x*.5; bool turn=false; // yh: height over the head of the window
-  if(brick){ // bricks that stand on end over the openings, arches of two rings, whole belts of soldiers
-    bool win=o.on&&yh>=0., plain_=!front||((vD.z>>4u)&3u)==0u; float R=1.; // no stone over the window
-    if((head==1&&win&&plain_&&yh<CW&&ax<hw+.1016)||(belt>0&&belt<3&&yh>=0.&&yh<CW&&o.f<o.nf&&(belt>1||o.f<.5||abs(o.f-1.)<.1))){ q=vec2(yh,o.x+8.128); turn=true; }
-    else if(head==2&&win&&plain_){ float w=hw+.06, h=w*.30; R=(w*w+h*h)/(2.*h); vec2 v=vec2(o.x,yh+R-h); float r=length(v)-R; if(r>0.&&r<CW&&ax<w+.12&&yh>-.02){ q=vec2(r,atan(v.x,v.y)*(R+.1)+8.128); turn=true; } }
-    else if(belt==3&&o.on&&p.y<o.fy+o.l&&p.y>o.fy+o.l-CW*.5&&ax<hw+.1){ q=vec2(p.y-o.fy-o.l+CW*.5,o.x+8.128); turn=true; } }
-  // a course of terracotta under a belt, a carved field between two windows
-  if(front&&kP<.4){ vec3 G=ledgeOf(p,o,front); if(G.z>1.5&&G.x<.254&&G.x>0.&&bits(vS.x,20,4)>0){ s=solid(1,p,vec3(0.)); bandOf(s,p.x,1.-G.x/.254,.254,1.); return s; }
-    if(bits(vS.x,15,5)>0&&((vD.z>>24u)&1u)==0u&&o.next&&(o.on||o.f<.5)){ float gap=t-o.wh.y, h=min(gap-.70,.62), w=min(o.wh.x,h*2.4), y=yh-(.46+gap-.24-h)*.5; if(h>.26&&yh>0.&&y>0.&&y<h&&ax<w*.5){ s=solid(kd==3?0:1,p,vec3(0.)); panelOf(s,vec2(o.x,y),vec2(w,h)); return s; } } }
-  int fr=front&&o.on&&kP<.16?bits(vS.w,20,2):0; if(fr>0&&surround(s,p,o,su,fr)) return s; float ao0=fr>0?s.ao:1.;
-  float yy=p.y-(H-(H<vY.y-.01?.0:.14)-.86); bool deep=false; vec3 edge=vec3(0.); // the ornament that bricklayers put under the top of a wall
-  if(crest>0&&brick&&front&&yy>0.&&yy<.72&&!turn&&vY.x>2.5){
-    if(crest>2&&crest<5){ bool bays=o.unit>vY.x-.3&&vW.y>1.; float w=bays?vW.y*.5-.22:1.1, x=bays?o.x:mod(p.x,2.6)-1.3; vec2 e=vec2(w-abs(x),min(yy-.09,.63-yy)); if(min(e.x,e.y)>0.&&p.x>.2&&p.x<vY.x-.2){ deep=true; float up=(.63-yy)/max(su.y,.01), sd=(su.x>0.?w-x:w+x)/max(abs(su.x),.01); gSh*=smoothstep(.030,.055,min(up,sd)); edge.z=smoothstep(.10,0.,min(e.x,.63-yy));
-        if(crest==3){ vec2 g=floor(vec2(x+CW*8.,yy-.09)/CW); if(mod(g.x+g.y,2.)>.5){ q=vec2(yy-.09-g.y*CW,x+8.128*2.); turn=true; } } } }
-    else if(crest<3){ float r=yy-.36; if(r>0.&&r<CH*2.){ float x=p.x/CW, a=fract(x)-.25, w=max(kW.x/CW,.02), on=mix(clamp((.25-abs(a))/w+.5,0.,1.),.5,smoothstep(.4,1.1,w)); if(crest==1){ gBrick*=mix(.52,1.06,on); gSh*=mix(.08,1.,on); } else { float f=fract(x*1.5)*2.-1.; edge=vec3(sign(f)*.62*(1.-smoothstep(.3,.8,w)),0.,.3*(1.-abs(f))); } } else if(r<=0.&&r>-.012-.05*max(su.y,0.)) gSh*=crest==1?.45:.7; } }
-  if(crest==5&&brick&&front&&p.y>y1&&yy<.4){ float r=floor(-p.y/CH), b=floor((p.x-mod(r,2.)*CW*.5)/CW)*2.+mod(r,2.); gBrick*=mix(.95,min(mod(b+r,14.),mod(b-r,14.))<1.?.62:1.,smoothstep(.034,.012,kP)); } // a net of dark headers
-  // blocks of stone at the corners of a brick house
-  if(quoin==1&&brick&&front&&!turn&&vY.x>4.&&p.y<H-.1){ bool left=p.x<vY.x*.5; float e=left?p.x:vY.x-p.x, r=floor(p.y/.4064), w=mod(r,2.)<.5?.61:.41, y=p.y-r*.4064; if(e<w){ vec2 d=vec2(w-e,min(y,.4064-y)), j=smoothstep(vec2(.010)+kW,vec2(.003),d)*clamp(vec2(.014)/kW,0.,1.); vec3 c=sq(vB.x); float l=float(vB.x>>24u);
-      s=stoneWall(p+vec2(r*3.1,0.),l>10.||l<2.5?3.:l,c*(.94+.12*m_hsh(vec2(r,left?1.:2.),seed)),c*.5,vec2(1.),0.,.05,.8,1.,soot*.7,seed); s.c*=1.-.45*max(j.x,j.y); s.n=normalize(vec3(s.n.xy+vec2((left?1.:-1.)*j.x,(y<.2?-1.:1.)*j.y)*.5,s.n.z)); return s; }
-    if(e<w+.03*max(left?-su.x:su.x,0.)) gSh*=.35; }
-  if(turn){ q.x+=mod(floor(-q.y/CH),2.)*CW*.5; gBond=0.; } s=solid(slot,q,vec3(0.)); s.ao*=ao0*(1.-.45*edge0); s.c*=1.-.16*edge0; if(turn) s.n.xy=s.n.yx; gBond=-1.; if(deep||edge.x!=0.||edge.z>0.){ s.n=normalize(vec3(s.n.x+edge.x,s.n.yz)); s.ao*=1.-.55*edge.z; s.c*=1.-.22*edge.z; }
+  s.ao*=k.ao*(1.-.45*edge0); s.c*=1.-.16*edge0; if(turn) s.n.xy=s.n.yx; if(deep||edge.x!=0.||edge.z>0.){ s.n=normalize(vec3(s.n.x+edge.x,s.n.yz)); s.ao*=1.-.55*edge.z; s.c*=1.-.22*edge.z; }
   if(quoin==2&&brick&&front){ float e=min(p.x,vY.x-p.x), y=mod(p.y,CH*6.); if(e<.62){ float d=max(smoothstep(CH+kW.y,CH*.8,y),smoothstep(.62-kW.x,.62,e)*.6)*clamp(CH/kW.y,0.,1.); s.c*=1.-.40*d; gSh*=1.-.6*d*step(.2,su.y); } } // corners of brick with every sixth course set back
   if(head==4&&o.on&&yh>=0.&&yh<.016&&ax<hw+.15) s.c=mix(s.c,vec3(.085,.040,.022),.8*clamp(.016/kW.y,0.,1.)); // the edge of the steel that carries the bricks
   if(vY.y>1.&&(front?float(vE.z&255u)<.5:kd!=5)&&kd!=6&&kd!=7) coped(s,p,su);
@@ -116,6 +128,7 @@ void rendered(inout Surf s, vec2 p, Spot o, float seed, bool phone){
 void aged(inout Surf s, vec2 p, Spot o, bool front, int fl, vec2 su){
   float K=uSkinK.x; if(K<=0.) return; float seed=by(vB.z,3), soot=by(vA.z,3)/255., st=max(by(vS.y,0)/255.,front?0.:.62)*K, cr=by(vS.y,1)/255.*K, lum=dot(s.c,vec3(.3,.59,.11)), pale=smoothstep(.12,.40,lum), t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, dk=0., wa=0., ru=0.; bool phone=uSkinK.y>.5; vec4 h=m_hs4(vec2(seed,7.),52.); vec3 G=ledgeOf(p,o,front); float top=vY.y-p.y;
   vec4 r=skin(p+h.xy*vec2(8.,16.),vec2(8.128,16.256),0.); float hi=.45+.55*smoothstep(16.,0.,top); dk+=r.r*hi*.8+max(gWorn.g-.42,0.)*(.35+soot); wa+=r.g*hi*.7+max(gWorn.b-.55,0.)*.9; s.c*=1.+(r.a-.5)*.10*st;
+  { int kd=int(vA.x>>24u); float a=(kd==1?.30:kd==4?.13:kd==2?.10:0.)*K*smoothstep(.40,.07,kP); if(a>.01) s.c*=1.+a*(m_vno(vec2(p.x*.55+seed,p.y*4.1),68.)*.6+m_vno(vec2(p.x*1.7,p.y*9.3+seed),69.)*.4-.5)+K*.30*(gWorn.b-gWorn.g); } // rows of bricks from one pallet, wide fields that the rain reaches or never does
   // under the ledge: threads of water where it runs over, a dark crust where no rain ever comes
   float d=max(G.x-G.y*.35,0.); if(d<8.){ vec4 c=skin(vec2(p.x+m_hsh(vec2(G.z,seed),53.)*8.,-d),vec2(8.128),1.); float w=.55+min(G.y,.5); dk+=c.r*w; wa+=c.g*w; ru+=c.b*(.2+.8*by(vS.z,0)/255.); float dry=smoothstep(.10+G.y*1.5,.0,G.x)*(1.-.75*c.a); s.c*=1.-cr*(.16+.50*pale)*dry; }
   // under the ends of each sill, below the machines in the sleeves and the bolts of the fire escape
