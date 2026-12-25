@@ -6,7 +6,7 @@ export const GLSL_FRONT = /* glsl */ `
 /** Dirt that splashes up from the sidewalk and dust in the lower corners. y: height over the sidewalk */
 float f_dirt(vec2 p, float y, float k){ return clamp(smoothstep(.75,.0,y)*(.35+.65*m_vno(p*vec2(7.,2.2)+k*40.,101.))+.35*smoothstep(.16,.0,y),0.,1.); }
 /** Chips and scratches, more of them low down where feet, carts and bikes come by: 0..1 */
-float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(11.,9.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.80-.13*smoothstep(1.3,.0,y)-.10*old)); }
+float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(11.,9.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.80-.11*smoothstep(1.3,.0,y)-.09*old)); }
 Surf f_frame(vec2 p, vec2 l, bool metal, vec3 tint, float sd, float px, out float m){
   float dirt=f_dirt(p,p.y,sd), old=fract(sd*23.7), chip=f_chip(p,p.y,sd,old,px), lum=dot(tint,vec3(.3,.6,.1)), sat=max(max(tint.r,tint.g),tint.b)-min(min(tint.r,tint.g),tint.b); Surf s; m=0.;
   if(metal){ bool bare=sat<.05&&lum>.12&&lum<.6; float br=m_vno(vec2(p.x*260.,p.y*3.),104.)*clamp(.004/px,0.,1.); s=Surf(tint*(.94+.10*m_vno(p*vec2(2.,.9)+sd*9.,105.)),vec3((br-.5)*.05,0.,1.),bare?.34+.12*br:.38,1.); m=bare?.8:0.; s.c=mix(s.c,bare?vec3(.30,.30,.29):vec3(.42,.42,.41),chip*(bare?.4:.8)); m=mix(m,.7,chip*.6); s.r=mix(s.r,.7,dirt*.8); }
