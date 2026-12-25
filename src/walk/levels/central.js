@@ -24,4 +24,4 @@ export function central() {
   return out;
 }
 /** What of the houses gives way: the two passages through the building at 46th Street. For the shader of all houses (city/material.js). */
-export const GATE = /* glsl */ `bool gate(vec3 w){ vec2 d=w.xy-vec2(${spot(0, 250).map((v) => v.toFixed(2))}); if(dot(d,d)>2100.) return false; float u=abs(d.x*${C.toFixed(5)}+d.y*${S.toFixed(5)}), v=-d.x*${S.toFixed(5)}+d.y*${C.toFixed(5)}, z=${(DECK - 1.16).toFixed(2)}*(1.-clamp((v+36.)*.01333,0.,1.)); return abs(u-13.3)<4.6&&v>-31.&&v<38.&&w.z>z-1.2&&w.z<z+4.55; }\n`;
+export const GATE = /* glsl */ `bool gate(vec3 w){ vec2 d=w.xy-vec2(${spot(0, 250).map((v) => v.toFixed(2))}); if(dot(d,d)>2100.) return false; float u=abs(d.x*${C.toFixed(5)}+d.y*${S.toFixed(5)}), v=-d.x*${S.toFixed(5)}+d.y*${C.toFixed(5)}, z=${(DECK - 1.16).toFixed(2)}*(1.-clamp((v+36.)*.01333,0.,1.)); return abs(u-13.3-clamp(-25.-v,0.,1.))<4.6&&v>-33.&&v<38.&&w.z>z-1.2&&w.z<z+4.9; }\n`;
