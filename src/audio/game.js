@@ -21,7 +21,8 @@ export function createGame(bus) {
   /** A sound that has been worked out stays; the oldest go when there are too many. */
   function get(key, m) { let b = bank.get(key); if (b === undefined) { b = null; bank.set(key, ask(m).then((x) => { bank.set(key, x); return x; })); if (bank.size > (few ? 90 : 170)) for (const [k, v] of bank) if (!(v instanceof Promise) && k !== key) { bank.delete(k); break; } return bank.get(key); } if (b && !(b instanceof Promise)) { bank.delete(key); bank.set(key, b); } return b; }
 
-  function place(o) { const dx = o.x - L.x, dy = o.y - L.y, dz = (o.z ?? L.z) - L.z, h = Math.hypot(dx, dy), d = Math.hypot(h, dz * 0.7); return { d, pan: h < 0.6 ? 0 : cl(((dx * L.rx + dy * L.ry) / h) * Math.min(1, h / 3.5) * 0.82, -1, 1) }; }
+  const spot = { d: 0, pan: 0 }; // asked every frame, so there is only one
+  function place(o) { const dx = o.x - L.x, dy = o.y - L.y, dz = (o.z ?? L.z) - L.z, h = Math.hypot(dx, dy), d = Math.hypot(h, dz * 0.7), known = d >= 0 && d < 1e9; spot.d = known ? d : 1e9; spot.pan = !known || h < 0.6 ? 0 : cl(((dx * L.rx + dy * L.ry) / h) * Math.min(1, h / 3.5) * 0.82, -1, 1); return spot; }
   const pan = () => { const p = ctx.createStereoPanner?.(); return p || null; };
   /** Plays a buffer. o: { x, y, z (none: it belongs to the listener), gain, far, rate, group, prio, at: seconds from now, cut, loop, dry } -> { stop(T), set(o), done } or null when nobody would hear it. */
   function start(buf, o = {}) {
