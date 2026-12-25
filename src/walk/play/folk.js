@@ -42,7 +42,7 @@ export function createFolk(play) {
     /** Takes somebody by the hand: see hold() in folk/body.js. */ hold: (p, why) => F.bodies.hold(p, why), get fighting() { return F.fight.on; },
     offer() { if (F.fight.on || play.vehicle || me.mode === 'down') return null; const a = F.life.offer(), b = F.talk.offer(); return a && b ? ((a.d || 0) <= (b.d || 0) ? a : b) : a || b; },
     move(inp, dt, jump) { if (store.health < 34 && !play.vehicle) { inp.run = false; const m = Math.hypot(inp.x, inp.y); if (m > 0.62) { inp.x *= 0.62 / m; inp.y *= 0.62 / m; } } if (me.speed > 4.6) F.last.ran = play.t; return F.fight.move(inp, dt, jump); },
-    camera: (dt, world, aspect, t) => F.talk.camera(dt, world, aspect, t),
+    camera: (dt, world, aspect, t) => F.fight.camera(dt, world, aspect, t) || F.talk.camera(dt, world, aspect, t),
     back() { if (F.talk.open) { F.talk.finish(true); return true; } return false; },
     update(dt) {
       beat++; if (timers.length) { const L = timers; timers = []; for (const q of L) if ((q.t -= dt) <= 0) { try { q.f(); } catch (e) { console.error('folk', e); } } else timers.push(q); }
