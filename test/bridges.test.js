@@ -54,3 +54,8 @@ test('only what runs high up is taken off the ground: the viaduct before Grand C
   assert.ok(raised(way('Park Avenue', 11, 'b', 148, 1262, 200, 1358))); assert.ok(raised(way('Park Avenue', 11, undefined, 23, 1218, 48, 1262), 100, 0)); assert.ok(raised(way('Brooklyn Bridge', 9, 'b', 0, 0, 9, 9))); // points count from the corner of the tile
   assert.ok(!raised(way('Park Avenue', 11, undefined, 128, 1203, 165, 1271))); assert.ok(!raised(way('Park Avenue', 9, undefined, 146, 1282, 109, 1214))); assert.ok(!raised(way('East 42nd Street', 16, undefined, 135, 1240, 136, 1241))); assert.ok(!raised(way('Pedestrian Bridge', 3, 'b', 0, 0, 9, 9)));
 });
+test('decks: every roadway and path as a ribbon that starts and ends on the street and never jumps', async () => {
+  const { decks } = await import('../src/city/spans.js'), D = decks(), keys = new Set(D.map((r) => r.key)); assert.equal(keys.size, D.length); assert.equal(D, decks());
+  for (const [key, lanes] of [['manhattan', 7], ['brooklyn', 5], ['queensboro', 8], ['williamsburg', 8]]) assert.equal(D.filter((r) => r.bridge === key).reduce((s, r) => s + r.lanes, 0), lanes, `${key}: lanes as published`);
+  for (const r of D) { assert.ok(r.pts.length >= 6 && r.pts.length % 3 === 0 && r.pts.every(Number.isFinite) && r.w > 2 && r.name && r.kind && r.from && r.to, r.key); for (let i = 3; i < r.pts.length; i += 3) { const d = Math.hypot(r.pts[i] - r.pts[i - 3], r.pts[i + 1] - r.pts[i - 2]); assert.ok(d > 0.5 && Math.abs(r.pts[i + 2] - r.pts[i - 1]) < d * 0.24, `${r.key}: too steep`); } if (r.lanes && !keys.has(r.from)) for (const z of [r.pts[2], r.pts[r.pts.length - 1]]) near(z, 0.16, 0.05, r.key); }
+});

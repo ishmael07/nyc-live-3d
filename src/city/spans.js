@@ -99,3 +99,25 @@ export function necklaces(toLocal) {
   }
   return N;
 }
+
+// ---------------------------------------------------------------- what one drives and walks on: read by src/walk/levels
+/** Carriageways of the four bridges above, in the frame of the bridge: [name of the part, middle, width, lanes, way (1 away from Manhattan, -1 towards it), more]. `up`: on the upper deck, `t`: only from here to there. */
+const LANES = {
+  manhattan: { ends: ['Canal Street', 'Flatbush Avenue'], w: [['lower', 0, 10.4, 3, -1], ['south upper', -10.4, 7.6, 2, 1, { up: 1 }], ['north upper', 10.4, 7.6, 2, -1, { up: 1 }]] },
+  brooklyn: { ends: ['Park Row', 'Adams Street'], w: [['to Brooklyn', -8.05, 8.7, 3, 1], ['to Manhattan', 9.4, 6.2, 2, -1], ['bicycles', 4.85, 2.5, 0, 0, { bike: true }]] }, // the inner lane towards Manhattan belongs to cyclists since 2021
+  queensboro: { ends: ['Second Avenue', 'Queens Plaza'], w: [['lower to Queens', -4.2, 7.6, 2, 1], ['lower to Manhattan', 4.2, 7.6, 2, -1], ['upper to Queens', -4.2, 7.4, 2, 1, { up: 1, t: [-262, 1260] }], ['upper to Manhattan', 4.2, 7.4, 2, -1, { up: 1, t: [-262, 1260] }]] },
+  williamsburg: { ends: ['Delancey Street', 'Broadway'], w: [['inner to Brooklyn', -6.8, 5.6, 2, 1], ['outer to Brooklyn', -14.3, 6.6, 2, 1], ['inner to Manhattan', 6.8, 5.6, 2, -1], ['outer to Manhattan', 14.3, 6.6, 2, -1]] },
+};
+let ribbons = null;
+/** All ribbons of the bridges: { key, name, kind, pts: [x, y, z, ...] in driving direction, w, lanes, oneway, walk, from, to }. walk: false on a roadway, [o0, o1] on a footway; `bike` marks the way of cyclists. Heights are those of the surface. */
+export function decks() {
+  if (ribbons) return ribbons; ribbons = []; const p = [0, 0];
+  const line = (b, o, t0, t1, z, back) => { const n = max(1, Math.ceil((t1 - t0) / 12)), P = []; for (let i = 0; i <= n; i++) { const t = t0 + ((t1 - t0) * (back ? n - i : i)) / n; place(b, t, o, p); P.push(p[0], p[1], z(t)); } return P; };
+  for (const b of BRIDGES) {
+    const L = LANES[b.key]; if (!L) continue; const name = `${b.key[0].toUpperCase()}${b.key.slice(1)} Bridge`, base = { name, kind: 'bridge', bridge: b.key };
+    for (const [part, o, w, lanes, way, more = {}] of L.w) { const [t0, t1] = more.t || [b.from, b.to], z = more.up ? (t) => b.deck(t) + b.up(t) : b.deck, [f, g] = way < 0 ? [L.ends[1], L.ends[0]] : L.ends;
+      ribbons.push({ ...base, key: `${b.key}:${part}`, part, pts: line(b, o, t0, t1, z, way < 0), w, lanes, oneway: way !== 0, walk: false, from: more.t ? `${b.key}:${part.replace('upper', 'lower')}` : f, to: more.t ? `${b.key}:${part.replace('upper', 'lower')}` : g, ...(more.bike ? { bike: true } : {}) }); }
+    b.walks.forEach(([t0, t1, o0, o1], i) => { const h = (o1 - o0) / 2; ribbons.push({ ...base, key: `${b.key}:path ${i}`, part: 'path', pts: line(b, (o0 + o1) / 2, t0, t1, (t) => tread(b, t), false), w: h * 2, lanes: 0, oneway: false, walk: [-h, h], from: L.ends[0], to: L.ends[1] }); });
+  }
+  return ribbons;
+}
