@@ -183,7 +183,7 @@ def shelter(t):
         t.prism('post', rrect(.085, .085, .012, t.q(2, 1, 1), xb, y), .0, H - .14, .002, ''); t.L < 2 and t.box('shoe', xb - .075, y - .075, 0, xb + .075, y + .075, .014, .003, 't')
     if t.L < 2: t.prism('post', rrect(.06, .06, .010, t.q(2, 1), .50, 2.08), 0, H - .14, .002, ''); [t.box('rail', xb - .018, y0, z, xb + .018, y1, z + .035, .004, '') for z in (.20, 2.30) for y0, y1 in ((-1.26, .38), (.46, 2.01))]; [t.box('rail2', xb + .04, 2.062, z, .47, 2.098, z + .035, .004, '') for z in (.20, 2.30)]
     # roof: a flat box of steel with a rim, glass strips in it, leaves and dirt on top
-    t.use('inox', bright=.7, rough=.36, dirt=1.2, foot=0); [t.box(f'rim{i % 2}', *b, .004, 'b') for i, b in enumerate(((D / 2 - .05, -L / 2, H - .19, D / 2, L / 2, H), (-D / 2, -L / 2, H - .19, -D / 2 + .05, L / 2, H), (-D / 2 + .05, -L / 2, H - .19, D / 2 - .05, -L / 2 + .05, H), (-D / 2 + .05, L / 2 - .05, H - .19, D / 2 - .05, L / 2, H)))]
+    t.use('inox', bright=.7, rough=.36, dirt=1.2, foot=0); [t.box(f'rim{i % 2}', *b, .004, 'tb') for i, b in enumerate(((D / 2 - .05, -L / 2, H - .19, D / 2, L / 2, H), (-D / 2, -L / 2, H - .19, -D / 2 + .05, L / 2, H), (-D / 2 + .05, -L / 2, H - .19, D / 2 - .05, -L / 2 + .05, H), (-D / 2 + .05, L / 2 - .05, H - .19, D / 2 - .05, L / 2, H)))]
     t.use('roofed', den=70); t.prism('top', rect(D - .10, L - .10), H - .07, H - .045, 0, 't', sides=False); t.use('enamel', color='#c9cccb', gloss=.4, wear=.05, foot=0, den=50); t.prism('ceiling', rect(D - .10, L - .10), H - .11, H - .08, 0, 'b', sides=False)
     t.use('lamp', color='#fff4e2', glow=1, den=40); t.box('tube', -.04, -1.75, H - .128, .04, 1.75, H - .108, 0, 'b'); t.decal('text', D / 2, .3, H - .095, 2.0, .10, lines=['BUS   free wifi inside'], ink='#22262a', font_='road', worn=.1, on='rim0')
     # the case
@@ -196,7 +196,7 @@ def shelter(t):
     with t.at(.03, 2.08, .235, 90): t.card('pane2', .86, 2.06, False)
     if t.L < 2:
         t.use('enamel', color='#d7dad9', gloss=.4, wear=.1, den=60)
-        with t.at(xb + .012, 1.60, 1.05): t.plate('map', rect(.56, .96, 0, .48), .008, back=None)
+        with t.at(xb + .012, 1.60, 1.05): t.plate('map', rect(.56, .96, 0, .48), .008)
         t.decal('sign', xb + .016, 1.60, 1.53, .53, .92, img=_route, on='map', worn=.12, peel=0, rough=.15)
     # the bench
     t.use('inox', bright=.8, rough=.30, dirt=.9, along='y')

@@ -4,6 +4,8 @@ import { shade } from '../shade.js';
 
 /** The last of the second four numbers of a plate: printed on both sides, and how it is tipped, in the sheet (to the left) and out of it (forward), radians. */
 export const tipped = (both, roll = 0, fore = 0) => { const n = (v) => Math.max(0, Math.min(255, Math.round((v + 0.128) * 1000))); return (both ? 1 : 0) + 2 * (n(roll) + 256 * n(fore)); };
+/** A plate on a post that leans by `lean` toward `way`: how far from the post's foot it hangs, and its tip. v: { a: where it looks, z: how high, off: before the post, along: beside it, both } */
+export const hang = (v, lean, way) => { const c = Math.cos(v.a), s = Math.sin(v.a), u = v.along || 0, l = lean * v.z; return [c * v.off - s * u + Math.cos(way) * l, s * v.off + c * u + Math.sin(way) * l, tipped(v.both, -lean * Math.sin(way - v.a), lean * Math.cos(way - v.a))]; };
 export const STICKERS = 24, NEAR = 15; // stickers in two rows along one edge of the picture; metres up to which a plate has enough corners to be bent
 /** A sheet with both sides, n by m squares: x says which side, y and z run from -1 to 1 as that side is seen. */
 function sheet(n, m) {

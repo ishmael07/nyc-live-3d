@@ -118,7 +118,7 @@ def _donuts(W, H):
 def nuts(t):
     """Small cart with a copper pan and paper bags of hot nuts, 1.25 by .7 m."""
     Y, X = .62, .34; t.use('quilt', p=.08); t.box('body', -X, -Y, .30, X, Y, .90, .01, ''); t.use('inox', dirt=.7); t.box('top', -X - .03, -Y - .03, .90, X + .03, Y + .03, .93, .006, 'tb'); show(t, 'sign', -X - .008, 0, .34, 180, 1.18, .52, _nuts, dirt=.8, den=135); show(t, 'sign', X + .008, 0, .34, 0, 1.18, .52, _nuts, dirt=.8, den=135)
-    show(t, 'bags', -X + .10, .20, .93, 180, .74, .34, _bags, den=190, tip=-10); t.use('brass', color='#b5673a', den=170)
+    show(t, 'bags', -X + .10, .20, .93, 180, .74, .34, _bags, den=190, tip=-10, two=True); t.use('brass', color='#b5673a', den=170)
     with t.at(.02, -.32, 0): t.use('brass', color='#b5673a', den=170); t.lathe('pan', [(.19, .93), (.225, 1.05), (.215, 1.055), (.18, .97)], t.q(18, 10, 6)); t.use('nutty', den=220); t.lathe('heap', [(.18, .985), (.10, 1.015), (0, 1.03)], t.q(14, 8, 5), sharp=80)
     parasol(t, .05, .45, .93, 2.5, .95, ('#c3161c', '#efece2')); t.use('rubber', color='#19191a', dirt=1.5)
     for s in (-1, 1):
@@ -151,7 +151,7 @@ def crates_(t, x, y, z, a, k):
     with t.at(x, y, z, 0, -a):
         t.use('timber', along='y', color='#b89866', grey=.3, dirt=.6, den=110)
         if t.L < 2: t.box('@crf', -.20, -.24, 0, -.188, .24, .115, .002, 't'); t.box('@crf', .188, -.24, 0, .20, .24, .115, .002, 't'); t.use('timber', along='x', color='#b89866', grey=.3, dirt=.6, den=110); [t.box('@crs', -.19, s * .234 - .006, 0, .19, s * .234 + .006, .105, .002, 't') for s in (-1, 1)]
-        t.use('print_', rough=.32, den=165, dirt=.1, img=lambda W, H, q=k: pics.fruit(W, H, q)); m = t.q(4, 2, 1); G = np.array([[(-.185 + .37 * u, -.225 + .45 * v, (.075 if t.L < 2 else .11) + .075 * math.sin(u * pi) ** .7 * math.sin(v * pi) ** .7) for v in np.linspace(0, 1, m + 1)] for u in np.linspace(0, 1, m + 1)]); t.sheet(f'fruit{k}', G[::-1], .45, .37)
+        t.use('print_', rough=.32, den=165, dirt=.1, img=lambda W, H, q=k: pics.fruit(W, H, q)); m = t.q(4, 2, 1); G = np.array([[(-.185 + .37 * u, -.225 + .45 * v, (.075 if t.L < 2 else .11) + .075 * math.sin(u * pi) ** .7 * math.sin(v * pi) ** .7) for v in np.linspace(0, 1, m + 1)] for u in np.linspace(0, 1, m + 1)]); t.sheet(f'fruit{k}', G[::-1, ::-1], .45, .37)
 # ---------------------------------------------------------------- tables of the vendors
 def cloths(W, H, i=0):
     """Knitwear in rows, as it lies on a table."""
@@ -182,13 +182,13 @@ def table(t, i):
         o = np.array(rrect(2 * X + .05, 2 * Y + .05, .05, t.q(3, 2))); o = np.r_[o, o[:1]]; l = np.r_[0, np.cumsum(np.hypot(*np.diff(o, axis=0).T))]; n = t.q(56, 28); s = np.linspace(0, l[-1], n + 1); q = np.stack([np.interp(s, l, o[:, k]) for k in (0, 1)], 1); d = unit(np.c_[q / [X, Y], np.zeros(n + 1)])[:, :2]
         w = .5 + .5 * np.sin(s / l[-1] * tau * 13 + 2 * np.sin(s / l[-1] * tau * 3 + i)) + 1.1 * np.clip((np.abs(q[:, 0]) / X + np.abs(q[:, 1]) / Y - 1.72) * 3.5, 0, 1); t.sheet('cloth', np.stack([np.c_[q + d * (w * a)[:, None], np.full(n + 1, z) + w * .4 * a] for z, a in ((.746, 0), (.70, .010), (.50, .034), (.29, .055))]), l[-1], .46, close=True)
     with t.at(0, 0, .752, 0, -4 if i == 1 else 0):
-        t.use('print_', rough=[.95, .4, .3][i], den=140, dirt=.2, img=lambda W, H: F(W, H, 1)); m = t.q(18, 9, 1); G = np.array([[(-.34 + .68 * v, -.88 + 1.76 * u, (.02 + (.055 if i == 0 else .012) * abs(math.sin(u * pi * 9)) ** .6 * abs(math.sin(v * pi * 3)) ** .6) if t.L < 2 else .05) for u in np.linspace(0, 1, m * (2 if i == 0 and t.L < 1 else 1) + 1)] for v in np.linspace(0, 1, t.q(7, 4, 2))]); t.sheet('wares', G[::-1], 1.76, .68)
+        t.use('print_', rough=[.95, .4, .3][i], den=140, dirt=.2, img=lambda W, H: F(W, H, 1)); m = t.q(18, 9, 1); G = np.array([[(-.34 + .68 * v, -.88 + 1.76 * u, (.02 + (.055 if i == 0 else .012) * abs(math.sin(u * pi * 9)) ** .6 * abs(math.sin(v * pi * 3)) ** .6) if t.L < 2 else .05) for u in np.linspace(0, 1, m * (2 if i == 0 and t.L < 1 else 1) + 1)] for v in np.linspace(0, 1, t.q(7, 4, 2))]); t.sheet('wares', G[::-1, ::-1], 1.76, .68)
     t.use('galv', bright=.6, wear=.2, den=100); t.L < 2 and [t.tube('leg', [(x, y, 0), (x, y, .74)], .013, t.q(6, 4)) for x in (-.30, .30) for y in (-.75, .75)]
     if i != 1:
         z1 = 1.72; t.use('wire', layer='cut', kind='square', nx=18, ny=9, thick=.005, color='#c9ccce', metal=1, den=110)
         with t.at(X - .02, 0, .76): t.card('grid', 1.8, .94, False)
         if t.L < 2: t.use('galv', bright=.8, wear=.15); [t.tube('up', [(X - .02, y, .74), (X - .02, y, z1)], .010, t.q(6, 4)) for y in (-.9, .9)]
-        show(t, 'hang', X - .035, -.02, .86, 180, 1.7, .80, lambda W, H: cloths(W, H, 7) if i == 0 else _shades(W, H), den=120, rough=.9 if i == 0 else .3)
+        show(t, 'hang', X - .035, -.02, .86, 180, 1.7, .80, lambda W, H: cloths(W, H, 7) if i == 0 else _shades(W, H), den=120, rough=.9 if i == 0 else .3, two=True)
     else:
         for k in range(t.q(3, 3, 1)): show(t, f'pic{k}', X - .16, -.6 + k * .6, .76, 180, .50, .64, lambda W, H, q=k: _print(W, H, q), den=130, tip=-14, rough=.5, two=True)
     if t.L > 1: return
@@ -238,7 +238,7 @@ def goods(t):
     for k in range(3):
         with t.at(0, .28, k * .30, [2, -3, 5][k]): cartonbox(t, f'veg{k}', .50, .40, .295, k, ['#d9d2bd', '#b48a5c', '#d9d2bd'][k], open_=k == 2, damp=.35)
     if t.L < 2:
-        with t.at(0, .28, .6 + .24, 5): t.use('print_', rough=.6, den=140, img=lambda W, H: pics.leafage(W, H, 51, 420, .12, ('#4f8a2e', '#76a83e', '#3a6a22', '#a8c86a'), False, '#2a4a18')); m = t.q(4, 2); G = np.array([[(-.23 + .46 * u, -.18 + .36 * v, .08 * math.sin(u * pi) * math.sin(v * pi) + .05) for v in np.linspace(0, 1, m + 1)] for u in np.linspace(0, 1, m + 1)]); t.sheet('greens', G[::-1], .46, .36)
+        with t.at(0, .28, .6 + .24, 5): t.use('print_', rough=.6, den=140, img=lambda W, H: pics.leafage(W, H, 51, 420, .12, ('#4f8a2e', '#76a83e', '#3a6a22', '#a8c86a'), False, '#2a4a18')); m = t.q(4, 2); G = np.array([[(-.23 + .46 * u, -.18 + .36 * v, .08 * math.sin(u * pi) * math.sin(v * pi) + .05) for v in np.linspace(0, 1, m + 1)] for u in np.linspace(0, 1, m + 1)]); t.sheet('greens', G[::-1, ::-1], .46, .36)
 @thing(den=140, far=(7, 28, 120), cast=3)
 def truck(t):
     """Hand truck leaning back with three boxes strapped on."""

@@ -32,14 +32,19 @@ export function kerbside(W, x, y, want, room = 1.7) {
 }
 /** Places along all kerbs of a block, about every `step` metres, in no order that shows. */
 export function* kerbing(c, W, step = 4, size = 116) {
-  const o = [], seen = []; for (let i = 0; i * step < size; i++) { if (i % 3 === 2) yield; for (let j = 0; j * step < size; j++) {
+  const o = [], seen = []; for (let i = 0; i * step < size; i++) { if (i & 1) yield; for (let j = 0; j * step < size; j++) {
     const x = c.ox + (i + 0.2 + 0.6 * hash(i, j, c.i)) * step, y = c.oy + (j + 0.2 + 0.6 * hash(j, i, c.j)) * step, d = W.kerb(x, y, g); if (abs(d) > step * 0.75 || hypot(g[0], g[1]) < 0.3) continue; const s = kerbside(W, x, y, 0.4, 1.2); if (!s) continue;
     let near = false; for (let q = 0; q < seen.length; q += 2) if (hypot(seen[q] - s[0], seen[q + 1] - s[1]) < step * 0.7) { near = true; break; } if (near) continue; seen.push(s[0], s[1]); o.push(s);
   } } return o;
 }
 export const kerbs = (...a) => run(kerbing(...a));
 /** The fronts of a block as something one can ask: { ax, ay, tx, ty, nx, ny, l, top, shop, deep } deep: metres from the wall to the kerb */
-export function frontsOf(c) { const F = c.fronts, o = []; for (let i = 0; i < F.length; i += 11) { const ax = F[i], ay = F[i + 1], dx = F[i + 2] - ax, dy = F[i + 3] - ay, l = hypot(dx, dy); if (l < 4) continue; o.push({ ax, ay, tx: dx / l, ty: dy / l, nx: dy / l, ny: -dx / l, l, top: F[i + 4], shop: F[i + 6] > 0, deep: F[i + 7] + 1 }); } return o; }
+export function frontsOf(c) { const F = c.fronts, K = c.shopAt, o = []; for (let i = 0; i < F.length; i += 11) { const ax = F[i], ay = F[i + 1], dx = F[i + 2] - ax, dy = F[i + 3] - ay, l = hypot(dx, dy); if (l < 4) continue; o.push({ ax, ay, tx: dx / l, ty: dy / l, nx: dy / l, ny: -dx / l, l, top: F[i + 4], shop: F[i + 6] > 0 || !!K?.[i / 11], deep: F[i + 7] + 1 }); } return o; }
+/** The list calls a front a shop only along the large streets; the houses, which come later, know each of them. S: { x, y on the front, nx, ny out to the street } → how many fronts of the block became shops */
+export function learn(c, S) {
+  const F = c.fronts, K = (c.shopAt ||= new Uint8Array(F.length / 11)); let n = 0; for (const s of S) { let b = -1, bd = 3; for (let i = 0; i < F.length; i += 11) { const dx = F[i + 2] - F[i], dy = F[i + 3] - F[i + 1], l = hypot(dx, dy); if (l < 1 || (dy * s.nx - dx * s.ny) / l < 0.7) continue; const u = max(0, min(1, ((s.x - F[i]) * dx + (s.y - F[i + 1]) * dy) / (l * l))), d = hypot(F[i] + dx * u - s.x, F[i + 1] + dy * u - s.y); if (d < bd) { bd = d; b = i; } }
+    if (b >= 0 && !K[b / 11]) { K[b / 11] = 1; if (!(F[b + 6] > 0)) n++; } } return n;
+}
 
 /** A heap of n bags along the kerb: the lower ones side by side in one or two rows, the others on top in the hollows; what else was put out leans on its ends. s: place from kerbside(), u along the kerb. → { rows, posts, half } */
 export function heap(s, n, seed, { clear = 0.15, extras = true } = {}) {
@@ -67,7 +72,7 @@ export function* rubbing(c, W, F, { hour = 12, day = 1 } = {}) {
 export const rubbish = (...a) => run(rubbing(...a));
 
 /** Things that always stand there. → { rows, day: rows that are there from eight to eight (or `open`), with the room they take, posts: [x, y, radius, height] of the others } */
-export function* dressing(c, W, F, { low = false, banners = false } = {}) {
+export function* dressing(c, W, F, { low = false, banners = false, taken = null } = {}) { // taken(x, y, room, yard): a stoop or a stand of the shop is in the way; yard: a front yard is not
   const rows = [], day = [], posts = [], P = c.props, put = (list, x, y, h, kind, more, r = 0, top = 1) => { list.push(at(x, y, h, more?.z ?? Z, more?.k ?? 1, { kind, ...more, ...(r && list === day ? { room: r, top } : {}) })); if (r && list !== day) posts.push([x, y, r, top]); }, beside = (x, y, h, u, w = 0) => [x - sin(h) * u + cos(h) * w, y + cos(h) * u + sin(h) * w];
   // a cabinet for the signals of a crossing, bolted to the sidewalk a step from one of its poles; on others it hangs on the pole
   const done = new Set(); for (let i = 0; i < P.signals.length; i += 6) { const [x, y, th, , id] = P.signals.subarray(i, i + 6), r = hash(x, y, 41); if (done.has(id) || r > 0.6) continue; const s = kerbside(W, x, y, 0.75, 1.6); if (!s) continue; for (const o of [1.5, -1.5, 2.1, -2.1]) { const [a, b] = beside(s[0], s[1], s[2], o), e = kerbside(W, a, b, 0.7, 1.6); if (!e || !F.free(e[0], e[1], 0.35)) continue; put(rows, e[0], e[1], e[2] + PI, 'cabinet', null, 0.34, 1.5); F.add(e[0], e[1], 0.5); done.add(id); break; } if (!done.has(id) && r < 0.4) { put(rows, x, y, th + PI, 'cabinetp', { lean: 0 }); done.add(id); } }
@@ -80,7 +85,7 @@ export function* dressing(c, W, F, { low = false, banners = false } = {}) {
   for (let i = 0; i < c.wood.length; i += 4) { const x = c.wood[i], y = c.wood[i + 1], k = W.kerb(x, y, g), l = hypot(g[0], g[1]); if (k < 0.45 || k > 2.6 || l < 0.3) continue; const r = hash(floor(x / 45), floor(y / 45), 44) * 0.6 + hash(x, y, 44) * 0.4, a = atan2(-g[1], -g[0]), d = max(0, 0.92 - k), px = x - cos(a) * d, py = y - sin(a) * d; if (r < 0.42) put(rows, px, py, a, 'guard', { lean: 0.4 }); put(rows, px, py, a, hash(x, y, 45) < 0.6 ? 'leaves0' : 'leaves1', { lean: 0, k: 0.9 + 0.2 * r }); }
   yield; const L = yield* kerbing(c, W, 4), G = frontsOf(c), near = (x, y) => { let b = null, bd = 12; for (const f of G) { const u = max(0, min(f.l, (x - f.ax) * f.tx + (y - f.ay) * f.ty)), d = hypot(f.ax + f.tx * u - x, f.ay + f.ty * u - y); if (d < bd) { bd = d; b = f; } } return b; }, shops = G.filter((f) => f.shop).length / max(1, G.length), busy = min(1, shops * 1.2) * (G.length > 5 ? 1 : 0.5);
   // litter gathers in the gutter and against the kerb, more where people eat and shop
-  for (const s of L) { const r = hash(s[0], s[1], 51), q = hash(s[1], s[0], 52); if (r < 0.26 + busy * 0.4) { const e = kerbside(W, s[0], s[1], q < 0.62 ? -0.26 : 0.34, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.3 ? PI : 0) + (q < 0.62 ? 0 : (r - 0.3) * 2), `litter${floor(q * 97) % 6}`, { z: q < 0.62 ? 0 : Z, lean: 0, k: 0.8 + r * 0.8 }); } if (r > 0.8) { const e = kerbside(W, s[0], s[1], -0.24, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.5 ? PI : 0), q < 0.7 ? 'leaves0' : 'leaves1', { z: 0, lean: 0, k: 0.7 + q * 0.4 }); } }
+  let bite = 0; for (const s of L) { if (++bite % 16 === 0) yield; const r = hash(s[0], s[1], 51), q = hash(s[1], s[0], 52); if (r < 0.26 + busy * 0.4) { const e = kerbside(W, s[0], s[1], q < 0.62 ? -0.26 : 0.34, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.3 ? PI : 0) + (q < 0.62 ? 0 : (r - 0.3) * 2), `litter${floor(q * 97) % 6}`, { z: q < 0.62 ? 0 : Z, lean: 0, k: 0.8 + r * 0.8 }); } if (r > 0.8) { const e = kerbside(W, s[0], s[1], -0.24, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.5 ? PI : 0), q < 0.7 ? 'leaves0' : 'leaves1', { z: 0, lean: 0, k: 0.7 + q * 0.4 }); } }
   yield;
   // forgotten cones, a barrier that holds a place, and now and then a hole in the sidewalk with everything round it
   let sites = 0; L.forEach((s, i) => {
@@ -91,12 +96,14 @@ export function* dressing(c, W, F, { low = false, banners = false } = {}) {
   // before the houses
   let tables = 0, nth = 0; for (const f of G) {
     if (nth++ % 6 === 0) yield;
-    const r = hash(f.ax, f.ay, 61), q = hash(f.ay, f.ax, 62), wall = (u, w) => [f.ax + f.tx * u + f.nx * w, f.ay + f.ty * u + f.ny * w], face = atan2(f.ny, f.nx), ok = (x, y, m = 0.4) => W.kerb(x, y) > 1.2 && F.free(x, y, m);
-    if (!f.shop && f.top < 13 && f.l < 13) { const n = 2 + floor(q * 2.4), u0 = r < 0.5 ? 0.6 : f.l - 0.6 - (n - 1) * 0.62; for (let k = 0; k < n; k++) { const [x, y] = wall(u0 + k * 0.62, 0.5); if (!ok(x, y, 0.1)) continue; put(rows, x, y, face + (hash(x, y) - 0.5) * 0.3, ['bin0', 'bin1', 'bin2', 'bin0'][(k + floor(r * 7)) % 4], { lean: 0.5 }, 0.3, 1.05); } }
+    const r = hash(f.ax, f.ay, 61), q = hash(f.ay, f.ax, 62), wall = (u, w) => [f.ax + f.tx * u + f.nx * w, f.ay + f.ty * u + f.ny * w], face = atan2(f.ny, f.nx), ok = (x, y, m = 0.4, yard = false) => W.kerb(x, y) > 1.2 && F.free(x, y, m) && !taken?.(x, y, m, yard);
+    if (!f.shop && f.top < 13 && f.l < 13) { const n = 2 + floor(q * 2.4), u0 = r < 0.5 ? 0.6 : f.l - 0.6 - (n - 1) * 0.62; for (let k = 0; k < n; k++) { const [x, y] = wall(u0 + k * 0.62, 0.5); if (!ok(x, y, 0.1, true)) continue; put(rows, x, y, face + (hash(x, y) - 0.5) * 0.3, ['bin0', 'bin1', 'bin2', 'bin0'][(k + floor(r * 7)) % 4], { lean: 0.5 }, 0.3, 1.05); } }
     if (f.shop) {
       if (r < 0.2 && f.deep > 3) { const [x, y] = wall(f.l * (0.25 + q * 0.5), q < 0.5 ? 0.85 : max(1, f.deep - 0.8)); if (ok(x, y, 0.45)) { put(day, x, y, face + PI / 2 + (q - 0.5) * 0.4, `board${floor(q * 31) % 3}`, null, 0.32, 1.05); F.add(x, y, 0.6); } }
+      if (busy > 0.55 && r > 0.2 && r < (f.deep > 4.2 ? 0.4 : 0.55) && f.deep > 2.6) { const [x, y] = wall(f.l * (0.2 + q * 0.6), max(0.8, f.deep - 0.6)), e = kerbside(W, x, y, 0.5, 1.5); if (e && F.free(e[0], e[1], 0.55)) { // shop beside shop: boxes and crates wait at the kerb
+        const n = 2 + floor(hash(x, y, 63) * 3.6); for (let k = 0; k < n; k++) { const v = hash(x + k, y, 64), [a, b] = beside(e[0], e[1], e[2], k > 1 ? (k - 2.5) * 0.44 : (k - 0.5) * 0.52, (v - 0.5) * 0.12); put(day, a, b, e[2] + (v - 0.5) * 0.5, r > 0.33 && k < 2 ? 'crate' : `box${floor(v * 3)}`, { z: Z + (k > 1 ? 0.29 : 0), lean: k > 1 ? 0 : 0.2 }, k ? 0 : 0.5, 0.7); } F.add(e[0], e[1], 0.9); } }
       if (r > 0.76 && r < 0.81) { const [x, y] = wall(f.l * (0.1 + 0.8 * q), 0.32); if (ok(x, y, 0.2)) put(day, x, y, face + q * 3, 'crate', null, 0.2, 0.3); }
-      if (r > 0.82 && f.deep > 3.4) for (const u of [f.l * 0.32, f.l * 0.68]) { const [x, y] = wall(u, 0.42); if (ok(x, y, 0.3)) put(rows, x, y, face, q < 0.6 ? 'planter0' : 'planter1', null, 0.3, 1.2); }
+      if (r > 0.82 && f.deep > 3.4 + busy * 0.8) for (const u of [f.l * 0.32, f.l * 0.68]) { const [x, y] = wall(u, 0.42); if (ok(x, y, 0.3)) put(rows, x, y, face, q < 0.6 ? 'planter0' : 'planter1', null, 0.3, 1.2); }
       if (r > 0.55 && r < 0.72) { const [x, y] = wall(f.l * q, max(0.8, f.deep - 0.75)), e = kerbside(W, x, y, 0.75, 1.8); if (e && F.free(e[0], e[1], 0.9)) { put(day, e[0], e[1], e[2] + (q - 0.5) * 0.4, q < 0.45 ? 'pallet' : 'goods', null, 0.55, 1.1); if (r > 0.64) { const [a, b] = beside(e[0], e[1], e[2], 1); put(day, a, b, e[2] + 1.4 + q, 'truck', null, 0.3, 1.2); } F.add(e[0], e[1], 1.3); } }
       if (busy > 0.45 && r > 0.4 && r < 0.4 + 0.24 * busy && tables < 3 && f.deep > 4.2) { const [x, y] = wall(f.l * 0.5, f.deep - 1.1), e = kerbside(W, x, y, 1.05, 2.1); if (e && F.free(e[0], e[1], 1.3)) { tables++; put(day, e[0], e[1], e[2], `table${floor(q * 3)}`, { lean: 0.3 }, 0.8, 1.1); F.add(e[0], e[1], 1.7); } }
     } else if (f.top > 24 && r < 0.14 && f.deep > 3) for (const u of [f.l * 0.5 - 1.5, f.l * 0.5 + 1.5]) { const [x, y] = wall(u, 0.5); if (ok(x, y, 0.3)) put(rows, x, y, face, 'planter1', null, 0.34, 1.3); }

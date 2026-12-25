@@ -8,8 +8,10 @@ import { geometryOf } from '../src/walk/assets/index.js';
 import { FADE, List, Pool, levelsAt, look } from '../src/walk/things/batch.js';
 import { copyVertex } from '../src/walk/things/material.js';
 import { kinds } from '../src/walk/things/index.js';
-import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
+import { dress, dressing, due, floorOf, frontsOf, heap, learn, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
+import { hang, tipped } from '../src/walk/things/plates.js';
+import { aloft, blade, hosted, parse, spell } from '../src/walk/things/poles.js';
 import { LISTS } from '../src/walk/props.js';
 import { pieces, plan } from '../src/walk/sheds.js';
 
@@ -70,6 +72,70 @@ test('a shed is put together without gaps between wall and kerb', () => {
     assert.equal(of('shedpost').length, P.posts.length); for (const r of of('shedpost')) assert.ok(P.posts.some(([x, y]) => Math.hypot(x - r[0], y - r[1]) < 1e-6), 'a post stands where one bumps into it');
     const front = of('shedwall').filter((r) => Math.abs(Math.cos(r[3])) < 0.01), wide = front.reduce((s, r) => s + r[4] * 2.7, 0); assert.ok(Math.abs(wide - (L + 0.24)) < 0.02, `${wide} of ${L}`); const roof = of('sheddeck').map((r) => [r[1] - 0.45 * r[4], r[1] + 0.45 * r[4]]).sort((a, b) => a[0] - b[0]); let y = roof[0][0]; for (const [a, b] of roof) { assert.ok(a <= y + 1e-6, 'no gap in the roof'); y = Math.max(y, b); }
   }
+});
+test('the plates of a sign lean with their post', () => {
+  const P = new Pool(4), M = P.mats.image.data; for (const [lean, way, a, z] of [[0.1, 0.4, 2, 2.3], [0.05, 4, -1, 3], [0.02, 2.2, 0.3, 2.1]]) {
+    P.put(0, null, { x: 0, y: 0, lean, way }); const top = [8, 9, 10].map((i) => M[i] * z), [x, y, w] = hang({ a, z, off: 0.03 }, lean, way), k = Math.floor(w / 2), roll = (k % 256) * 0.001 - 0.128, fore = Math.floor(k / 256) * 0.001 - 0.128;
+    assert.ok(Math.hypot(x - 0.03 * Math.cos(a) - top[0], y - 0.03 * Math.sin(a) - top[1]) < 0.004, 'it stays on the post'); const u = [Math.cos(a), Math.sin(a)], up = [-roll * -u[1] + fore * u[0], -roll * u[0] + fore * u[1]]; assert.ok(Math.hypot(up[0] - M[8], up[1] - M[9]) < 0.003, `its upright is that of the post ${up} ${M[8]} ${M[9]}`);
+  }
+  for (const both of [false, true]) assert.equal(tipped(both, 0.01, -0.02) % 2, both ? 1 : 0); const [x, y] = hang({ a: Math.PI / 2, z: 3, off: 0, along: 0.5 }, 0, 0); assert.ok(Math.abs(x + 0.5) < 1e-9 && Math.abs(y) < 1e-9, 'a blade reaches out along itself');
+});
+test('signs of a signal hang on a signal, and the wide ones over the road', () => {
+  const S = [{ x: 0, y: 0, h: 0, arm: true }, { x: 14, y: 0, h: 0, arm: false }], one = (x, y, ...t) => ({ x, y, on: 3, plates: t.map((q) => ({ t: q, a: 0 })) }), road = (x) => (x > 3 && x < 11 ? -4 : 1);
+  const P = hosted([one(1.5, 1, 'R6-1|36|12|L|ONE WAY ARROW'), one(-1, -2, 'SN-830HD|24|9||BROADWAY'), one(12, 1, 'SN-1|30|9||PRINCE ST'), one(60, 0, 'SN-2|30|9||MOTT ST'), one(60, 9, 'PS-3G|18|12||NO STOPPING ANYTIME <->'), { x: 5, y: 5, on: 0, plates: [] }], S, road);
+  assert.deepEqual(P.map((p) => [p.x, p.y, p.on, p.plates.length]), [[0, 0, 3, 2], [14, 0, 3, 1], [60, 0, 5, 1], [60, 9, 1, 1], [5, 5, 0, 0]], 'together on the nearest pole, or on a post'); assert.equal(P[0].sig, S[0]);
+  assert.equal(hosted([one(7, 0, 'SN-1|30|9||X')], [{ x: 14.5, y: 0, h: 0 }], road)[0].on, 5, 'not on a pole across the road');
+  for (const [t, up] of [['SN-1464OS|72|16||PRINCE ST', true], ['SN-830HD|24|9||BROADWAY', false], ["SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", true], ['SR-688|48|30||LEFT TURN ARROW (ONLY)', true], ["SI-294K|48|24||WILLIAMSBURG BRIDGE W/ 12 O'CLOCK ARROW", false], ['PS-592C|18|24||2 HMP', false]]) assert.equal(aloft(parse(t)), up, t);
+});
+test('a blade runs along the street it names', () => {
+  for (const [a, b] of [['PRINCE ST (SOHO-CAST IRON HISTORIC DIST)', 'Prince Street'], ['W HOUSTON STREET (NOHO', 'West Houston Street'], ['7 AV', 'Seventh Avenue'], ['AVENUE OF THE AMERICAS', '6th Avenue'], ['E 42 ST', 'East 42nd Street'], ['ROOSEVELT AVE', 'Roosevelt Avenue'], ["ST MARK'S PL", 'Saint Marks Place']]) assert.equal(spell(a), spell(b), a);
+  const E = [{ name: 'Broadway', pts: [0, -100, 0, 0, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }, { name: 'Prince Street', pts: [-100, 500, 100, 600] }], up = (a) => Math.abs(Math.sin(a)); assert.ok(up(blade(E, 'BROADWAY', 8, 8)) < 1e-9 && up(blade(E, 'PRINCE ST', 8, 8)) > 1 - 1e-9); assert.equal(blade(E, 'MOTT ST', 8, 8), null); assert.equal(blade(E, 'PRINCE ST', 300, 300), null, 'too far away');
+});
+test('the signs of a corner are put together: posts, plates one above the other, blades that cross once the streets are known, boards on arms', async () => {
+  await import('./lib/hook.mjs'); const pen = new Proxy({ measureText: (t) => ({ width: t.length * 3 }) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true }), had = [globalThis.document, globalThis.FontFace];
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => pen }), fonts: { add() {} } }; globalThis.FontFace = class { load() { return Promise.resolve(this); } };
+  try {
+    const { createSigns } = await import('../src/walk/signs.js'), posts = {}, streets = { on: { add: [], drop: [] }, tiles: new Map(), chunks: new Map(), kerb: (x, y) => Math.min(-x, -y) - 4 }, plate = (t, a) => ({ t, a });
+    const things = { ready: Promise.resolve(), kindOf: () => ({}), sort: (n) => ({ rows: new Map(), add: (k, R) => { posts[n] = R; }, drop: () => { posts[n] = []; }, flush() {} }) }, renderer = { copyTextureToTexture() {}, getContext: () => ({}), properties: { get: () => ({}) } };
+    const c = { i: 0, j: 0, ox: -60, oy: -60, tile: 't', signs: [], props: { signals: [-5, -5, 0, 0, 0, 0], lamps: [-4.5, -14, 0, 0] }, poles: [
+      { x: -30, y: -5, on: 0, plates: [plate('PS-3G|12|18||NO STANDING ANYTIME <->', -1.6), plate('PS-9A|18|6||PAY BY CELL', -1.5), plate('PS-592C|12|18||2 HMP COMMERCIAL VEHICLES ONLY <->', 1.6)] },
+      { x: -6, y: -6, on: 3, plates: [plate('SN-1|30|9||PRINCE ST', 0.4), plate('SN-2|30|9||BROADWAY', 0.4), plate('R6-1|36|12|L|ONE WAY ARROW', 0)] },
+      { x: -5, y: -13, on: 0, plates: [plate("SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", 1.57)] }] };
+    streets.chunks.set('0,0', c); const S = createSigns({ streets, quality: 'high', renderer, things }), run = async (n) => { for (let i = 0; i < n; i++) { S.update({ player: { x: 0, y: 0 } }); await 0; } }, list = () => { const o = []; S.plates.meshes.forEach((m) => { const A = m.geometry.getAttribute('pA').data.array; for (let i = 0; i < m.geometry.instanceCount; i++) o.push(A.slice(i * 12, i * 12 + 12)); }); return o; };
+    streets.on.add.forEach((f) => f(c)); await new Promise((q) => setTimeout(q, 5)); await run(120); let P = list(); assert.equal(P.length, 7, 'every plate is there');
+    const wide = (w) => P.filter((v) => Math.abs(v[4] * 2 - w * 0.0254) < 1e-4), one = P.filter((v) => Math.hypot(v[0] + 30, v[1] + 5) < 0.1), same = one.filter((v) => Math.sin(v[3]) < 0).sort((a, b) => a[2] - b[2]); assert.equal(one.length, 3); assert.equal(same.length, 2);
+    assert.ok(same[0][2] + same[0][5] <= same[1][2] - same[1][5] + 1e-6 && same[0][2] - same[0][5] > 2, 'two plates on one side stand one above the other, over the heads'); const [board] = wide(120); assert.ok(board[2] - board[5] > 4.2 && streets.kerb(board[0], board[1]) < -1, `the board hangs over the road ${board}`);
+    assert.equal(posts.railpost.length, 1); assert.equal(posts.post.length, 2, 'the lamp carries the arm and its tie, no post'); assert.ok(P.filter((v) => Math.hypot(v[0] + 5, v[1] + 5) < 0.7).length === 3, 'the signal carries its three');
+    streets.tiles.set('t', { edges: [{ name: 'Broadway', pts: [0, -100, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }] }); await run(12); P = list(); assert.equal(P.length, 7); const [p, b] = wide(30); assert.ok(Math.abs(Math.cos(p[3] - b[3])) < 1e-3, 'the blades cross');
+    streets.on.drop.forEach((f) => f(c)); await run(2); assert.equal(list().length, 0, 'and all go with their block'); S.dispose();
+  } finally { [globalThis.document, globalThis.FontFace] = had; }
+});
+// what the houses say once they are there: a shop in every front of the made-up street, and a stand under the first two windows of each
+const said = (c, n = 1e9) => { const o = []; for (let i = 0; i < c.fronts.length && o.length < n; i += 11) { const [ax, ay, bx, by] = c.fronts.slice(i, i + 4), l = Math.hypot(bx - ax, by - ay); o.push({ x: (ax + bx) / 2, y: (ay + by) / 2 + 0.6 * Math.sign(ay), nx: (by - ay) / l, ny: (ax - bx) / l }); } return o; };
+const plainBlock = (i, more) => { const c = block(i, more); for (let k = 6; k < c.fronts.length; k += 11) c.fronts[k] = 0; return c; }, WALL = /^(planter|crate|board)/;
+test('the houses say which fronts are shops, and things at the wall make room for what a shop puts out itself', () => {
+  let less = 0, more = 0, wall = 0; for (let i = 0; i < 14; i++) {
+    const c = plainBlock(i), a = dress(c, W, floorOf(c)), S = said(c), n = c.fronts.length / 11; assert.equal(learn(c, S.map((s) => ({ ...s, ny: -s.ny }))), 0, 'a shop on the other side of the wall is another one'); assert.equal(learn(c, S), n); assert.equal(learn(c, S), 0, 'only once'); assert.ok(frontsOf(c).every((f) => f.shop));
+    const b = dress(c, W, floorOf(c)), all = [...b.rows, ...b.day], at = all.filter((r) => WALL.test(r[9].kind) && Math.abs(r[1]) > 9.2); less += a.day.length; more += b.day.length; wall += at.length;
+    const d = dress(c, W, floorOf(c), { taken: (x, y) => Math.abs(y) > 9.2 }); assert.equal([...d.rows, ...d.day].filter((r) => WALL.test(r[9].kind) && Math.abs(r[1]) > 9.2).length, 0); assert.ok(d.rows.length + d.day.length >= all.length - at.length - 3, 'the others stay');
+  } assert.ok(more > less + 40 && wall > 20, `${less} things of shops before, ${more} after, ${wall} at the wall`);
+});
+test('a block is done again when its houses come, and only then', async () => {
+  const pen = new Proxy({ measureText: (t) => ({ width: t.length * 3 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true }), had = globalThis.document;
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => pen, style: {} }) };
+  try {
+    const { createProps } = await import('../src/walk/props.js'), { createGaze } = await import('../src/walk/kit.js'), none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); none.setAttribute('kind', new THREE.Float32BufferAttribute([], 1)); none.setIndex([]);
+    const c = plainBlock(4, { posts: [], tops: [], body: { geometry: none }, ang: 0, tile: 't', poles: [] }), streets = { on: { add: [], drop: [] }, tiles: new Map(), chunks: new Map([['0', c]]), version: 1, ...W }; let H = null, asked = 0; const lit = new THREE.Texture();
+    const lamps = { add() {}, drop() {}, update() {} }, P = createProps({ streets, lamps, quality: 'high', houses: () => H, load: () => Promise.resolve([M.high, { a: lit, n: lit, g: lit }]) }), ctx = { dt: 0.3, now: 0, t: 0, player: { x: 50, y: 0 }, gaze: createGaze(), env: { night: 0, skyColor: new THREE.Color(1, 1, 1), sunIntensity: 3 } };
+    const run = () => { for (let i = 0; i < 60; i++) { ctx.now += 300; ctx.t += 0.3; P.update(ctx); } assert.equal(P.left, 0); return { stay: P.herds.stay.rows.get('4,4') || [], day: P.herds.day.rows.get('4,4') || [] }; }; P.at(12, 3); streets.on.add.forEach((f) => f(c)); await P.things.ready; const a = run(); assert.ok(a.stay.length > 15);
+    H = { shops: () => (asked++, said(c)), near: (x, y) => said(c).filter((s) => Math.hypot(s.x - x, s.y - y) < 12).map((s) => ({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5, h: 0, l: 4, w: 0.9 })) }; const b = run(), n = c.posts.length; assert.ok(b.day.length > a.day.length + 3, `${a.day.length} ${b.day.length}`); assert.ok(asked > 3);
+    for (const r of [...b.stay, ...b.day]) if (WALL.test(r[9].kind)) assert.ok(!H.near(r[0], r[1]).some((q) => Math.abs(r[0] - q.x) < q.l / 2 && Math.abs(r[1] - q.y) < q.w / 2), `${r[9].kind} stands in a stand`);
+    const d = run(); assert.equal(d.stay, b.stay, 'nothing new, nothing done'); assert.equal(c.posts.length, n); streets.on.drop.forEach((f) => f(c)); P.dispose();
+  } finally { globalThis.document = had; }
+});
+test('nothing is put onto small carts and fir stands', () => {
+  const c = block(2, { stalls: [[33, 7.25, 0.15, -Math.PI / 2, 1]], firs: [[70, 7.25, 0.15, -Math.PI / 2, 1]] }), F = floorOf(c), D = dress(c, W, F), N = rubbish(c, W, F, { hour: 23, day: 3 }); assert.ok(!F.free(33.9, 7.2, 0.1) && !F.free(72.6, 7.2, 0.1) && F.free(38, 7.2, 0.1));
+  for (const r of [...D.rows, ...D.day, ...N.rows]) if (!/^(litter|leaves)/.test(r[9].kind) && r[1] > 6) assert.ok(Math.hypot(r[0] - 33, r[1] - 7.25) > 1 && !(Math.abs(r[0] - 70) < 2.8 && Math.abs(r[1] - 7.25) < 0.8), `${r[9].kind} at ${r[0].toFixed(1)}`);
 });
 test('the plain shapes still stand in when the files are missing', () => {
   for (const n of ['lamps', 'hydrants', 'mail', 'bins', 'benches', 'stops', 'head', 'news', 'carts', 'rails', 'signal1']) for (const low of [false, true]) { const q = oldShape(n, low); assert.ok(q.geos.length && q.geos.every((g) => g.index.count > 0), n); }

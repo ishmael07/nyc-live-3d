@@ -37,7 +37,7 @@ def _pizza(W, H, i):
 def crumpled(c, color='#ece9e0', rough=.85, **k): f = c.fbm(.03, 4, seed=1, ridge=2); c.col[:] = paint.C(color) * (.82 + .2 * f)[:, None]; c.rough[:] = rough; c.hgt += .003 * f; paint.grime(c, .5, 0)
 def heap(t, R, z, high, seed, n, big=()):
     """Rubbish that looks over a rim: a mound with pieces on it."""
-    r = np.random.default_rng(seed); m, k = t.q(6, 4, 2), t.q(16, 10, 6); q = np.linspace(0, 1, m + 1); a = np.linspace(0, tau, k + 1); hh = r.uniform(-.25, .45, (m + 1, k + 1)); hh[:, -1] = hh[:, 0]; hh[-1] = .35; f = q[:, None]; rr = R * (1 - f); G = np.stack([rr * np.cos(a), rr * np.sin(a), z + high * (np.sin(f * pi / 2) + hh * f * (1 - f) * 2.4)], -1); t.use('heaped', seed=seed, den=430); t.sheet('heap', G, 1.9 * R, 1.0 * R, close=True)
+    r = np.random.default_rng(seed); m, k = t.q(6, 4, 2), t.q(16, 10, 6); q = np.linspace(0, 1, m + 1); a = np.linspace(0, tau, k + 1); hh = r.uniform(-.25, .45, (m + 1, k + 1)); hh[:, -1] = hh[:, 0]; hh[-1] = .35; f = q[:, None]; rr = R * (1 - f); G = np.stack([rr * np.cos(a), rr * np.sin(a), z + high * (np.sin(f * pi / 2) + hh * f * (1 - f) * 2.4)], -1); t.use('heaped', seed=seed, den=430); t.sheet('heap', G[:, ::-1], 1.9 * R, 1.0 * R, close=True)
     if t.L > 1: return
     for i in range(n if t.L < 1 else n // 2):
         b, d = r.uniform(0, tau), R * r.uniform(.1, .72); zz = z + high * math.sin((1 - d / R) * pi / 2) + .01

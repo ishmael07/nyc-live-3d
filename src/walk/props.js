@@ -9,7 +9,7 @@ import { shade } from './shade.js';
 import { rockPosts } from './parks-set.js';
 import { litSteam } from './gfx/steam.js';
 import { createThings } from './things/index.js';
-import { dressing, floorOf, room, rubbing } from './things/rules.js';
+import { dressing, floorOf, learn, room, rubbing } from './things/rules.js';
 
 const noise = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 const FONT = 'Inter, "Helvetica Neue", Arial, sans-serif', Z = 0.15;
@@ -25,7 +25,7 @@ export const LISTS = {
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
 
-export function createProps({ streets, lamps, quality, renderer = null, own = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; load: another source of the models (test pages)
+export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
   const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), S1 = new Map();
@@ -98,7 +98,13 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   const open = (r) => { const [a, b] = r[9].open || [8, 20], h = clock.hour; return a < b ? h >= a && h < b : h >= a || h < b; };
   /** What the rules add to a block: what always stands there, what stands there in the day, what was put out for the lorry. */
   const jobs = new Map(); // block -> the work that is left there, done in small bites: a block costs more than one frame has
-  function* dressUp(k, c) { const F = floorOf(c); yield; const D = yield* dressing(c, streets, F, { low, banners: !herds.feast0.rows.has(k) && !herds.feast1.rows.has(k) }); for (const t of c.stalls || []) D.day.push(t); S1.set(k, { c, day: D.day, F: F.list }); put(c, 'stay', k, D.rows, D.posts); yield; yield* hourly(k); }
+  const taken = (x, y, m, yard) => (houses?.()?.near(x, y) || []).some((b) => { if (yard && b.l > 2.7 && b.w > 1) return false; const s = Math.sin(b.h), q = Math.cos(b.h), dx = x - b.x, dy = y - b.y; return Math.abs(dx * q + dy * s) < b.l / 2 + m && Math.abs(dy * q - dx * s) < b.w / 2 + m; });
+  /** Four times a second one block near the player asks the houses, which come later than the street: which of its fronts are shops, and what stands before them. When they know more than before, the rules go over the block again. */
+  let askT = 0, turn = 0; function ask(x, y) {
+    const H = houses?.(); if (!H) return; const L = []; for (const [k, q] of S1) if (!jobs.has(k) && Math.hypot(q.c.ox + 58 - x, q.c.oy + 58 - y) < 170) L.push(k); if (!L.length) return; const k = L[turn++ % L.length], { c } = S1.get(k), F = c.fronts, shops = H.shops(c.ox + 58, c.oy + 58, 90); let n = shops.length; for (let i = 0; i < F.length; i += 44) n += H.near(F[i], F[i + 1]).length;
+    if (n <= (c.told || 0)) return; c.told = n; learn(c, shops); jobs.set(k, dressUp(k, c));
+  }
+  function* dressUp(k, c) { const F = floorOf(c); yield; const D = yield* dressing(c, streets, F, { low, banners: !herds.feast0.rows.has(k) && !herds.feast1.rows.has(k), taken }); for (const t of c.stalls || []) D.day.push(t); S1.set(k, { c, day: D.day, F: F.list }); put(c, 'stay', k, D.rows, D.posts); yield; yield* hourly(k); }
   function* hourly(k) { const q = S1.get(k); if (!q) return; const { c } = q, day2 = q.day.filter(open), B = yield* rubbing(c, streets, room(q.F.slice()), clock); yield; put(c, 'day', k, day2, day2.filter((r) => r[9].room).map((r) => [r[0], r[1], r[9].room, r[9].top || 1])); put(c, 'bags', k, B.rows, B.posts); }
   const STALLS = [null, null, null, ['hotdog', [9, 21], 0.6], ['hotdog', [9, 21], 0.6], ['coffee', [5, 15], 0.8], ['coffee', [5, 15], 0.8], ['nuts', [11, 21], 0.6], ['fruit', [8, 20], 0.9], ['fruit', [8, 20], 0.9]]; // null: the big cart, which play/goods.js sells from; [model, hours, room it takes]
   function vendors(k, c) {
@@ -109,7 +115,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     let shops = 0; for (let i = 6; i < F.length; i += 11) if (F[i] > 0) shops++; const crowd = 0.26 + 0.4 * Math.min(1, (shops * 13) / Math.max(44, F.length)); // the more shops, the more corners with a cart
     const S = c.props.signals; if (F.length / 11 > 3) for (let i = 0; i < S.length; i += 6) { const luck = R(S[i], S[i + 1]), wood = day.firs && luck > 0.86; if (luck > crowd && !wood) continue; const th = S[i + 2]; for (const s of wood ? [17, -17, 21, -21, 26, -26, 31, -31] : [9, -9, 12, -12, 15, -15, 19, -19, 24, -24]) { const x = S[i] + Math.cos(th) * s, y = S[i + 1] + Math.sin(th) * s, d = streets.kerb(x, y, g), l = Math.hypot(g[0], g[1]) || 1, px = x + (g[0] / l) * (1.25 - d), py = y + (g[1] / l) * (1.25 - d); if (Math.abs(d) > 2.5 || streets.kerb(px + (g[0] / l) * 3, py + (g[1] / l) * 3) < 3.4 || streets.blocked(px + (g[0] / l) * 3, py + (g[1] / l) * 3)) continue; if (c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 2) || busy.some((v, q) => q % 2 === 0 && Math.hypot(v - px, busy[q + 1] - py) < (wood ? 4.1 : 2.6))) continue; if (wood) { const tx = -g[1] / l, ty = g[0] / l; if ([-3, 3].some((o) => { const a = px + tx * o, b = py + ty * o, e = streets.kerb(a, b); return e < 0.7 || e > 2.2 || streets.blocked(a + (g[0] / l) * 2.4, b + (g[1] / l) * 2.4); }) || c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 3.8)) continue; firs.push([px, py, Z, Math.atan2(-g[1], -g[0]), 1]); for (let o = -2.8; o < 3; o += 1.4) { c.tops[c.posts.length / 3] = 2.3; c.posts.push(px + tx * o, py + ty * o, 0.72); } break; } const kind = STALLS[Math.floor(R(S[i + 1], S[i]) * STALLS.length)], h = Math.atan2(-g[1], -g[0]); if (kind) { c.stalls.push([px, py, Z, h, 1, 1, 1, 1, 1, { kind: kind[0], open: kind[1], room: kind[2], top: 1.6 }]); break; } carts.push([px, py, Z, h, 1]); c.posts.push(px - (g[1] / l) * 0.8, py + (g[0] / l) * 0.8, 0.85, px + (g[1] / l) * 0.8, py - (g[0] / l) * 0.8, 0.85); break; } }
     c.firs = firs; if (day.firs) { herds.firs.add(k, firs); herds.firboard?.add(k, firs); if (firs.length) lamps.add(`${k}f`, firs.map(([x, y]) => [x, y, 7, 2.8, 2.1, 1.1, 0, 0])); }
-    if (day.lights) { let n = 0; for (let i = 0; i < F.length; i += 11) if (F[i + 6]) n++; if (n > 5 && R(Math.floor(c.i / 4), Math.floor(c.j / 4)) < 0.7) { const t = R(Math.floor(c.j / 4), Math.floor(c.i / 4)) < 0.6 ? 0 : 1; herds[`feast${t}`].add(k, rows(c.props.lamps, 4, (a, i) => (a[i + 3] === 2 ? null : [a[i], a[i + 1], Z, a[i + 2], 1]))); } }
+    if (day.lights) { let n = 0; for (let i = 0; i < F.length; i += 11) if (F[i + 6]) n++; if (n > 5 && R(Math.floor(c.i / 4), Math.floor(c.j / 4)) < 0.7) { const t = R(Math.floor(c.j / 4), Math.floor(c.i / 4)) < 0.6 ? 0 : 1; herds[`feast${t}`].add(k, rows(c.props.lamps, 4, (a, i) => (a[i + 3] === 2 ? null : [a[i], a[i + 1], Z, a[i + 2], 1, 1, 1, 1, 1, { glow: 4 }]))); } } // a string of small lamps is brighter for its size than any other lamp here
     herds.pipes.add(k, pipes); herds.carts.add(k, carts); c.carts = carts;
   }
   const node = (o) => streets.tiles.get(o.tile)?.nodes[o.id], ON = [[0.15, 5.5, 2.4], [6.5, 3.2, 0.25], [7.5, 0.35, 0.22]], HAND = [6.4, 2.5, 0.3], MAN = [4.6, 4.9, 5.3]; let puffN = -1;
@@ -137,6 +143,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
+      if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
       if (jobs.size) { const t0 = performance.now(); do { const [k, g] = jobs.entries().next().value; if (g.next().done) jobs.delete(k); } while (jobs.size && performance.now() - t0 < BITE); }
       let pn = 0; if (stacks.size) { for (const a of stacks.values()) for (let i = 0; i < a.length && pn < 16; i += 4, pn++) if (puffN !== stacks.size) for (let q = 0; q < PUFF; q++) puffA.array.set([a[i], a[i + 1], 2.45, (q + 0.37 * pn) / PUFF], (pn * PUFF + q) * 4); if (puffN !== stacks.size) { puffN = stacks.size; puffA.needsUpdate = true; } } puffs.visible = pn > 0; puffG.instanceCount = pn * PUFF; puffM.uniforms.uT.value = ctx.t; const e = ctx.env; puffM.uniforms.uC.value.setRGB(0.5, 0.5, 0.52).multiply(e.skyColor).addScalar(0.02 + 0.3 * GLOW.value * 0.4 + e.sunIntensity * 0.12);
     },

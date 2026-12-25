@@ -21,7 +21,7 @@ export class Pool {
     // turn about the upright, then tip about the level line across `way`
     const v = (px, py, pz, j) => { const u = px * a + py * o, w = -px * o + py * a, u2 = u * C + pz * S, z2 = -u * S + pz * C; M[q + j] = u2 * a - w * o; M[q + j + 1] = u2 * o + w * a; M[q + j + 2] = z2; M[q + j + 3] = 0; };
     v(c * k, s * k, 0, 0); v(-s * k, c * k, 0, 4); v(0, 0, sz, 8); M[q + 12] = x; M[q + 13] = y; M[q + 14] = z; M[q + 15] = 1; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 3] = seed; X[e + 4] = wear; X[e + 5] = dust; X[e + 6] = glow; X[e + 7] = flag;
-    this.at[i * 4] = x; this.at[i * 4 + 1] = y; this.at[i * 4 + 2] = z + (kind?.mid || 0) * sz; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = 0; this.mats.needsUpdate = true; this.more.needsUpdate = true; this.v++; return i;
+    const m = kind?.mid || 0; this.at[i * 4] = x + M[q + 8] * m; this.at[i * 4 + 1] = y + M[q + 9] * m; this.at[i * 4 + 2] = z + M[q + 10] * m; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = 0; this.mats.needsUpdate = true; this.more.needsUpdate = true; this.v++; return i;
   }
   /** Only what may change in every frame: colour and light. */
   tone(i, r, g, b, glow) { const X = this.more.image.data, e = i * 8; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 6] = glow; this.more.needsUpdate = true; }

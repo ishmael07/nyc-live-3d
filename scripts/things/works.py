@@ -81,7 +81,7 @@ def plate(t):
     """Steel plate over a trench, 1.5 by 2.4 m, tar pressed round its rim."""
     t.use('roadplate'); t.box('steel', -.75, -1.2, 0, .75, 1.2, .024, .002, 't'); t.use('shade', color='#141414', rough=.9); W = .10
     for (x0, y0, x1, y1) in ((-.75, -1.2, .75, -1.2), (.75, -1.2, .75, 1.2), (.75, 1.2, -.75, 1.2), (-.75, 1.2, -.75, -1.2)):
-        a, b = np.array([x0, y0]), np.array([x1, y1]); u = unit(np.r_[b - a, 0])[:2]; nn = np.array([u[1], -u[0]]); G = np.array([[(*(a - u * W * .6), .001), (*(b + u * W * .6), .001)]] and [[(*a, .021), (*b, .021)], [(*(a + nn * W - u * W), .0), (*(b + nn * W + u * W), .0)]]); t.sheet('tar', G[:, ::-1], 2.4, W)
+        a, b = np.array([x0, y0]), np.array([x1, y1]); u = unit(np.r_[b - a, 0])[:2]; nn = np.array([u[1], -u[0]]); G = np.array([[(*(a - u * W * .6), .001), (*(b + u * W * .6), .001)]] and [[(*a, .021), (*b, .021)], [(*(a + nn * W - u * W), .0), (*(b + nn * W + u * W), .0)]]); t.sheet('tar', G, 2.4, W)
     t.decal('text', 0, .7, .024, .50, .16, d=(0, 0, 1), up=(0, 1, 0), lines=['1148  C&E'], ink=None, raise_=.0015, on='steel'); t.decal('fill', 0, -.6, .024, .9, .10, d=(0, 0, 1), up=(0, 1, 0), col='#c9571e', on='steel', a=.5)
 @paint.mat
 def mesh_(c, color='#e4561a', p=.045, thick=.007, **k):
@@ -115,7 +115,7 @@ def planks(c, n=4, k0=1, **k):
 @thing(den=75, far=(9, 36, 180), cast=31)
 def sheddeck(t):
     """A strip of the roof, one bay long and .9 m deep: planks, the joists below them, a caged lamp cable."""
-    B, D = BAY / 2, .45; t.use('planks'); G = np.array([[(D, B, DECK - .10), (D, -B, DECK - .10)], [(-D, B, DECK - .10), (-D, -B, DECK - .10)]]); t.sheet('under', G, BAY, .9); t.use('roofed_', den=40); t.sheet('over', np.array([[(-D, B, DECK - .05), (-D, -B, DECK - .05)], [(D, B, DECK - .05), (D, -B, DECK - .05)]]), BAY, .9)
+    B, D = BAY / 2, .45; t.use('planks'); G = np.array([[(D, B, DECK - .10), (D, -B, DECK - .10)], [(-D, B, DECK - .10), (-D, -B, DECK - .10)]]); t.sheet('under', G[:, ::-1], BAY, .9); t.use('roofed_', den=40); t.sheet('over', np.array([[(-D, B, DECK - .05), (-D, -B, DECK - .05)], [(D, B, DECK - .05), (D, -B, DECK - .05)]])[:, ::-1], BAY, .9)
     if t.L < 2:
         t.use('timber', along='x', color='#94764c', grey=.5, dirt=1); [t.box('joist', -D, y - .022, DECK - .20, D, y + .022, DECK - .10, .003, 'b') for y in np.linspace(-B + .3, B - .3, t.q(5, 3))]
 @paint.mat
