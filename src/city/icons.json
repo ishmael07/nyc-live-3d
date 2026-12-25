@@ -26,8 +26,16 @@
   {"bin": 1028637, "name": "The Dakota", "mode": "model", "file": "museums", "at": [308.9, 4067.3]},
   {"bin": 1083810, "name": "Metropolitan Museum of Art", "mode": "model", "file": "museums", "at": [1460.9, 4354.4]},
   {"bin": 1046946, "name": "Guggenheim Museum", "mode": "model", "file": "museums", "at": [1763.8, 4798]},
-  {"bin": 3398156, "name": "Barclays Center", "mode": "old"},
-  {"bin": 2114490, "name": "Yankee Stadium", "mode": "old"},
-  {"bin": 4536844, "name": "Citi Field", "mode": "old"},
-  {"bin": 1085630, "name": "MetLife Building", "mode": "model", "file": "midtown", "at": [309, 1553.5]}
+  {"bin": 3398156, "name": "Barclays Center", "mode": "model", "file": "barclays", "at": [331.4, -6332.2]},
+  {"bin": 2114490, "name": "Yankee Stadium", "mode": "model", "file": "ballparks", "at": [4510, 9985]},
+  {"bin": 4536844, "name": "Citi Field", "mode": "model", "file": "ballparks", "at": [11300, 1880]},
+  {"bin": 1085630, "name": "MetLife Building", "mode": "model", "file": "midtown", "at": [309, 1553.5]},
+  {"bin": 1000002, "name": "Statue of Liberty", "mode": "model", "file": "liberty", "at": [-5443, -5646.9]},
+  {"bin": 1083860, "name": "International Building", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
+  {"bin": 1075692, "name": "British Empire Building", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
+  {"bin": 1082656, "name": "La Maison Francaise", "mode": "model", "file": "rock", "at": [201.35, 2035.75]},
+  {"bin": 1090167, "name": "Rockefeller Plaza", "mode": "model", "file": "rock", "at": [201.35, 2035.75], "turn": 1.07468, "closed": [[-17.1, 68.1, 22.3, 94.5], [-1.5, 9.6, 5, 56.9], [-28.1, 65, -20.6, 95], [26, 65, 33.4, 95], [0.4, 97, 4.8, 101.4]]},
+  {"bin": 1085730, "name": "Park Avenue Viaduct", "mode": "model", "file": "viaduct", "at": [211.8, 1377.7], "turn": -0.50615, "closed": [[-7, -184.6, 7, -135.4], [-7.6, -105.2, 7.6, -101.8], [-7.6, -52, 7.6, -48.6], [-5.3, -105, 5.3, -48.8]]},
+  {"bin": 1035253, "name": "The Plaza Hotel", "mode": "model", "file": "plaza", "at": [505.5, 2702.6], "turn": 1.082, "closed": [[63.9, -43.4, 73.3, -36.6]]},
+  {"bin": 1090166, "name": "Rockefeller Plaza, southern pavilion", "mode": "part", "of": 1090167}
 ] }

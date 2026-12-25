@@ -3,7 +3,7 @@ import { tag } from './tags.js';
 import * as THREE from 'three';
 import { Kit, GLOW } from './kit.js';
 import { shade } from './shade.js';
-import { POSTERS } from './posters.js';
+import { POSTERS, RECTS, loadPosters } from './posters.js';
 
 const { floor } = Math, SANS = '"Helvetica Neue", Arial, sans-serif', SERIF = 'Georgia, "Times New Roman", serif', FAT = 'Impact, "Arial Narrow", "Helvetica Neue", sans-serif';
 /** [colour of the box, lettering, name, line below, typeface] */
@@ -54,11 +54,20 @@ function sheet(canvas, cols, rows, lit, o) {
   m.customProgramCacheKey = () => `sheet${cols}x${rows}x${lit}`; return shade(m, { wet: 0.3 });
 }
 export const frontMaterial = (low) => sheet(drawFronts(low ? 128 : 256), KINDS, 1, 0, { roughness: 0.4 });
-/** The upright advertisements of the city, eight on one sheet. */
-export const ADS = 8;
+/** The upright advertisements of the city: the made-up ones of the big screens (posters.js). Their sheet comes with the first one that is seen; until then the panes are dark. */
+const UPRIGHT = POSTERS.map((p, i) => i).filter((i) => POSTERS[i][0] === 1 && POSTERS[i][1] === 2);
+export const ADS = UPRIGHT.length;
 export function adMaterial(low) {
-  const cell = low ? 128 : 256, c = document.createElement('canvas'), g = (c.width = cell * 4, c.height = cell * 4, c.getContext('2d')), P = POSTERS.filter(([w, h]) => w === 1 && h === 2).slice(0, ADS);
-  for (let i = 0; i < ADS; i++) { g.save(); g.translate((i % 4) * cell, floor(i / 4) * cell * 2); g.beginPath(); g.rect(0, 0, cell, cell * 2); g.clip(); g.scale(cell / 512, cell / 512); P[i % P.length][3](g); g.restore(); } return sheet(c, 4, 2, 1.5, { roughness: 0.18 });
+  const none = new THREE.DataTexture(new Uint8Array([16, 17, 20, 0]), 1, 1); none.colorSpace = THREE.SRGBColorSpace; none.needsUpdate = true; const m = new THREE.MeshStandardMaterial({ map: none, roughness: 0.18 }), U = { uAd: { value: UPRIGHT.map((i) => new THREE.Vector4(...RECTS[i])) }, uInk: { value: UPRIGHT.map((i) => new THREE.Color(POSTERS[i][4])) } }; let asked = false;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U, { uGlow: GLOW }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec4 uAd[${ADS}]; uniform vec3 uInk[${ADS}]; varying vec3 vInk;`).replace('#include <uv_vertex>', `#include <uv_vertex>
+      #ifdef USE_INSTANCING_COLOR
+      { float f=step(1.5,uv.x); int n=int(mod(floor(instanceColor.r+.5)+f*7.,${ADS}.)+.5); vec4 r=uAd[n]; vInk=uInk[n]; vMapUv=r.xy+vec2(.004+.992*(uv.x-2.*f),.996-.992*uv.y)*r.zw; }
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow; varying vec3 vInk;').replace('#include <color_fragment>', '').replace('#include <map_fragment>', `{ vec4 t=texture2D(map,vMapUv); float w=clamp(fwidth(t.a)*.7,.1,.5); diffuseColor.rgb*=mix(t.rgb,vInk,smoothstep(.5-w,.5+w,t.a)); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*(1.5*(.08+uGlow));`);
+  };
+  m.onBeforeRender = (r) => { if (asked) return; asked = true; loadPosters({ renderer: r, low }).then((t) => { m.map = t; none.dispose(); }); };
+  m.customProgramCacheKey = () => 'ads'; return shade(m, { wet: 0.3 });
 }
 const both = (k, w, h, z, front, back) => { front(k, -w / 2, w / 2, z, z + h, [0.02, 0.01, 0.98, 0.99]); back(k, -w / 2, w / 2, z, z + h, [2.02, 0.01, 2.98, 0.99]); return k.done(); };
 /** Both posters of a bus shelter, in the lit case at its end; and both screens of a kiosk. */

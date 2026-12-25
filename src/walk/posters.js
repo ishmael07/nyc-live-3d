@@ -66,7 +66,7 @@ export const POSTERS = [
 export const RECTS = [...POSTERS.map(([w, h, , , , , x, y]) => [x / COLS, y / ROWS, w / COLS, h / ROWS]), ...Array.from({ length: BANDS }, (_, i) => [0, (ROWS - 1 + i / BANDS) / ROWS, 1, 1 / BANDS / ROWS])];
 
 /** Fetches the sheet; without it the screens show plain colours with a name. */
-export async function loadPosters({ renderer, low }) {
+async function fetchPosters({ renderer, low }) {
   const base = new URL('./', document.baseURI).href, set = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 4 : 8; t.needsUpdate = true; return t; };
   for (let n = 0; n < 3; n++) try {
     const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js'), mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (/^(blob|data):/.test(u) ? u : dataUrl(u))); const ld = new KTX2Loader(mgr).setTranscoderPath(`${base}data/walk/basis/`).setWorkerLimit(1).detectSupport(renderer);
@@ -75,3 +75,6 @@ export async function loadPosters({ renderer, low }) {
   const c = document.createElement('canvas'), k = 128; c.width = COLS * k; c.height = ROWS * k; const g = c.getContext('2d'); g.fillStyle = '#0a0a0e'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; for (const [w, h, col, name, ink, , x, y] of POSTERS) { g.fillStyle = col; g.fillRect(x * k, y * k, w * k, h * k); g.fillStyle = ink; g.font = `800 ${w * 20}px Arial`; g.fillText(name, (x + w / 2) * k, (y + h / 2) * k, w * k * 0.9); }
   const t = new THREE.CanvasTexture(c); t.flipY = false; return set(t);
 }
+const got = {};
+/** One sheet for the big screens, the bus shelters and the kiosks. */
+export const loadPosters = (o) => (got[o.low ? 1 : 0] ||= fetchPosters(o));

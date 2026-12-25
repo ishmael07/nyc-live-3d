@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs';
 
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
 const { Mason, sunHead, grow, rect } = await import('../src/walk/icons/kit.js');
-const { modelled } = await import('../src/walk/icons/index.js');
+const { modelled, fence } = await import('../src/walk/icons/index.js');
 const table = JSON.parse(readFileSync(new URL('../src/city/icons.json', import.meta.url), 'utf8')).list;
-const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums', 'timessquare']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
+const FILES = {}; for (const f of ['midtown', 'downtown', 'village', 'museums', 'timessquare', 'liberty', 'rock', 'plaza', 'barclays', 'ballparks', 'viaduct']) FILES[f] = (await import(`../src/walk/icons/${f}.js`)).MODELS;
 const all = Object.values(FILES).flat(), built = new Map(), report = process.env.ICONS_REPORT;
 for (const m of all) { const o = {}; for (const near of [true, false]) { const t = performance.now(), M = new Mason({ near }); m.build(M); const g = M.done(); o[near ? 'near' : 'far'] = { g, tris: g.index.count / 3, ms: performance.now() - t }; } built.set(m.key, o); }
 const inside = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
@@ -44,7 +44,7 @@ test('elevated lines: built near the walker, posts where they were, the map unto
   for (const m of few) { const I = m.geometry.index; assert.ok(I.count > 30 && I.count <= 35700, `${I.count / 3} triangles`); assert.ok(I.array.subarray(I.count).every((v) => !v)); }
   { const I = few[1].geometry.index, P = plat.geometry.attributes.position, own = lines.now.stations.filter((q) => q.name === s.n); assert.ok(own.length); for (let i = 0; i < I.count; i += 3) assert.ok(own.every((q) => Math.abs((P.getX(I.array[i]) - q.x) * q.dx + (P.getY(I.array[i]) - q.y) * q.dy) > q.H - 5 || Math.abs((P.getX(I.array[i]) - q.x) * q.dy - (P.getY(I.array[i]) - q.y) * q.dx) > 30), 'the old platform is gone'); }
   for (const m of E.group.children) for (const v of m.geometry.attributes.position.array) assert.ok(Number.isFinite(v), m.name);
-  const G = sort(lines.now); let n = 0, hidden = 0; for (const l of G.posts.values()) n += l.length; assert.equal(n, data.columns.length / 2); for (let i = 0; i < n; i++) if (posts.instanceMatrix.array[i * 16] === 0) { hidden++; assert.ok(Math.hypot(data.columns[i * 2] - s.x, data.columns[i * 2 + 1] - s.y) < 250 + 91); } assert.ok(hidden > 20, `${hidden} posts replaced`);
+  const { BRIDGES, along } = await import('../src/city/spans.js'), G = sort(lines.now); let n = 0, hidden = 0, high = 0; for (const l of G.posts.values()) n += l.length; assert.equal(n, data.columns.length / 2); for (let i = 0; i < n; i++) if (posts.instanceMatrix.array[i * 16] === 0) { const x = data.columns[i * 2], y = data.columns[i * 2 + 1], b = BRIDGES.find((q) => { const [t, o] = along(q, x, y); return q.rails && t > q.from - 91 && t < q.to + 91 && Math.abs(o) < 16 + 91; }); if (b) { high++; continue; } hidden++; assert.ok(Math.hypot(x - s.x, y - s.y) < 250 + 91); } assert.ok(hidden > 20, `${hidden} posts replaced`); assert.ok(high > 200, `${high} plain posts under the Manhattan Bridge have gone, its own model stands there`);
   for (let i = 0; i < 5; i++) st.update({ zoom: 15, dt: 0.016 }); assert.equal(deck.geometry, before[0]); assert.equal(deck.geometry.index.count, before[1]); assert.equal(plat.geometry.index, before[2]); assert.equal(roof.geometry.index, before[3]); assert.deepEqual(posts.instanceMatrix.array, before[4]); assert.deepEqual([deck, plat, roof, ...few].map((m) => m.visible), [true, true, true, false, false, false]); assert.equal(sum(), 9);
 });
 test('the layer: far version first, near one when close, the old shape cut only while a model stands there', async () => {
@@ -66,4 +66,21 @@ test('weak devices get the same buildings with fewer triangles', async () => {
 test('all drawings fit on one sheet, whatever the order, and none lies on another', async () => {
   const { Mason, sheetUse, drawings } = await import('../src/walk/icons/kit.js'); for (const m of [...all].reverse()) for (const near of [false, true]) m.build(new Mason({ near }));
   assert.ok(sheetUse() < 0.95, `${sheetUse()}`); for (const a of drawings) { assert.ok(a.x >= 0 && a.x + a.w <= 2048 && a.y + a.h <= 2048, a.key); for (const b of drawings) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.key} on ${b.key}`); }
+});
+
+// ---------------------------------------------------------------- floodlight
+test('floodlight from below: a wall shines, the wall just above a ledge lies in its shade', async () => {
+  const { bakeFlood } = await import('../src/walk/icons/flood.js'); const p = [], n = [], i = []; const quad = (a, b, c, d, m) => { const k = p.length / 3; for (const v of [a, b, c, d]) { p.push(...v); n.push(m[0] * 127, m[1] * 127, m[2] * 127, 0); } i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const wall = (z0, z1) => quad([-10, 0, z0], [10, 0, z0], [10, 0, z1], [-10, 0, z1], [0, -1, 0]); wall(0, 9.5); wall(10.2, 11); wall(20, 22); quad([-13, -3, 10], [-13, 0, 10], [13, 0, 10], [13, -3, 10], [0, 0, -1]); quad([-13, -3, 10], [13, -3, 10], [13, 0, 10], [-13, 0, 10], [0, 0, 1]);
+  const o = bakeFlood(p, n, i, () => true, () => true, { low: false }), at = (q) => [0, 1, 2, 3].reduce((s, k) => s + o[q * 4 + k], 0) / 4; for (const v of o) assert.ok(v >= 0 && v <= 127);
+  assert.ok(at(0) > 80, `open wall ${at(0)}`); assert.ok(at(1) < 45, `above the ledge ${at(1)}`); assert.ok(at(2) > at(1) + 25, `far above it ${at(2)}`);
+});
+test('a hand-made shape of the map folds away where a model stands, else one would stand inside the other', async () => {
+  const { buildLandmarks } = await import('../src/city/landmarks.js'); let n = 0; for (const l of buildLandmarks()) for (const m of all) if (m.rings.some((r) => inside(r[0], l.x, l.y))) { n++; const o = l.mesh.own; for (let i = 0; i < o.length; i += 2) assert.ok(l.gone || (o[i] === 0 && o[i + 1] === 0), `${m.name}: the old shape stays`); }
+  assert.ok(n >= 2, 'the Statue of Liberty and the Vessel have such a shape');
+});
+test('nobody of the crowd walks over the sunken plaza', async () => {
+  const { pitOf } = await import('../src/walk/icons/rock.js'), e = table.find((q) => q.closed), H = 1.2, n = 96, [ox, oy] = [e.at[0] - 110, e.at[1] - 10], c = { solid: new Uint8Array(n * n), ox, oy }, C = Math.cos(e.turn), S = Math.sin(e.turn); assert.ok(fence(c, H, table) > 500);
+  const shut = (x, y) => c.solid[Math.floor((e.at[1] + x * S + y * C - oy) / H) * n + Math.floor((e.at[0] + x * C - y * S - ox) / H)] === 1, [a, b, d, f] = pitOf.rect; for (let k = 0; k <= 20; k++) for (let l = 0; l <= 20; l++) assert.ok(shut(a + ((d - a) * k) / 20, b + ((f - b) * l) / 20), `${k} ${l}`);
+  assert.ok(!shut(1.75, 63.5) && !shut(-4.5, 30) && !shut(8, 30), 'the gardens and the steps before the plaza stay open');
 });

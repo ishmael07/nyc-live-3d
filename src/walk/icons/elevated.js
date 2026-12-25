@@ -3,6 +3,7 @@
 // Everything stands where structure.js puts it (same posts, tracks and platforms); its plain slab steps aside near the walker.
 import * as THREE from 'three';
 import { lines } from '../../live/structure.js';
+import { BRIDGES, place } from '../../city/spans.js';
 import { Mason, material, surface, decal } from './kit.js';
 
 const PI = Math.PI, BASE = import.meta.env?.BASE_URL || '/';
@@ -148,9 +149,11 @@ function landing(M, S, e, G, n) {
 // ---------------------------------------------------------------- around the walker
 export function createElevated({ low = false } = {}) {
   const group = new THREE.Group(), near = low ? 20 : 56, reach = low ? 130 : 250, made = new Map(); let L = null, G = null, S = null, stairs = null, asked = false, frame = 0;
+  // squares along a great bridge: there the tracks lie in the bridge itself (bridges.js), high above the plain ones of the map
+  const over = new Set(); for (const b of BRIDGES) if (b.rails) for (let t = b.from; t <= (b.rails.el ? b.rails.to : b.to); t += 6) for (let o = -16; o <= 16; o += 8) { const p = place(b, t, o); over.add(`${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`); }
   function build(key, n, f, x, y) { const M = new Mason({ near: n, low }); f(M, n); if (!M.i.length) return null; const p = M.p; for (let i = 0; i < p.length; i += 3) { p[i] -= x; p[i + 1] -= y; } const m = new THREE.Mesh(M.done(), material({ low })); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.name = `elevated ${key}`; m.visible = false; group.add(m); return m; }
     function gather(x, y) { // what stands within reach: squares, platforms, houses, landings
-    const C = L.CELL, want = []; for (let i = Math.floor((x - reach) / C); i <= Math.floor((x + reach) / C); i++) for (let j = Math.floor((y - reach) / C); j <= Math.floor((y + reach) / C); j++) { const k = `${i},${j}`; if (!G.tracks.has(k) && !G.posts.has(k) && !G.edges.has(k)) continue; const d = Math.hypot(Math.max(i * C - x, 0, x - (i + 1) * C), Math.max(j * C - y, 0, y - (j + 1) * C)); if (d > reach) continue; want.push({ key: k, cell: true, d, x: (i + 0.5) * C, y: (j + 0.5) * C, f: (M, n) => square(M, S, G, L, k, n) }); }
+    const C = L.CELL, want = []; for (let i = Math.floor((x - reach) / C); i <= Math.floor((x + reach) / C); i++) for (let j = Math.floor((y - reach) / C); j <= Math.floor((y + reach) / C); j++) { const k = `${i},${j}`; if (over.has(k) || (!G.tracks.has(k) && !G.posts.has(k) && !G.edges.has(k))) continue; const d = Math.hypot(Math.max(i * C - x, 0, x - (i + 1) * C), Math.max(j * C - y, 0, y - (j + 1) * C)); if (d > reach) continue; want.push({ key: k, cell: true, d, x: (i + 0.5) * C, y: (j + 0.5) * C, f: (M, n) => square(M, S, G, L, k, n) }); }
     for (const s of L.stations) if (s.el) { const u = Math.max(-s.H, Math.min(s.H, (x - s.x) * s.dx + (y - s.y) * s.dy)), d = Math.hypot(s.x + s.dx * u - x, s.y + s.dy * u - y); if (d < reach) want.push({ key: 's' + s.key, st: s, d, x: s.x, y: s.y, f: (M, n) => platform(M, S, s, n) }); }
     for (const h of L.houses) { const d = Math.max(0, Math.hypot(h.x - x, h.y - y) - 9); if (d < reach) want.push({ key: 'h' + h.key, st: h, d, x: h.x, y: h.y, f: (M, n) => house(M, S, h, n) }); }
     if (stairs) for (const e of stairs) { const d = Math.hypot(e[0] - x, e[1] - y); if (d < Math.min(reach, 180)) want.push({ key: `e${e[0]},${e[1]}`, d, x: e[0], y: e[1], f: (M, n) => landing(M, S, e, G, n) }); }
@@ -163,7 +166,7 @@ export function createElevated({ low = false } = {}) {
       if (lines.now !== L) { L = lines.now; G = null; } if (!L) return; if (L.riding) { group.visible = false; return; }
       if (!G) { S = surfaces(); G = sort(L); } if (!asked) { asked = true; fetch(`${BASE}data/stations.json`).then((r) => r.json()).then((d) => { stairs = d.entrances.filter((e) => e[3] % 10 === 3).map((e) => e.slice(0, 3)); at = [1e9, 1e9]; }).catch(() => {}); }
       frame++; if (Math.hypot(x - at[0], y - at[1]) > 4) { at = [x, y]; want = gather(x, y); for (const w of want) w.n = w.d < near * (made.get(w.key)?.lod === 1 ? 1.15 : 1); }
-      let busy = false; const cells = new Set(), gone = []; for (const w of want) {
+      let busy = false; const cells = new Set(over), gone = []; for (const w of want) {
         let m = made.get(w.key); if (!m) made.set(w.key, (m = { mesh: [undefined, undefined], lod: -1 })); const k = w.n ? 1 : 0; if (m.mesh[k] === undefined && !busy) { m.mesh[k] = build(w.key, w.n, w.f, w.x, w.y); busy = true; }
         const use = m.mesh[k] !== undefined ? k : m.mesh[1 - k] !== undefined ? 1 - k : -1; m.used = frame; m.lod = use; if (use < 0) continue; m.mesh.forEach((q, i) => { if (q) q.visible = i === use; }); if (w.cell) cells.add(w.key); if (w.st) gone.push(w.st);
       }
