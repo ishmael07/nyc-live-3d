@@ -54,7 +54,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   }
 
   // ---------------------------------------------------------------- platforms
-  const stripOf = (p, sec) => sec.pl[p.j] || sec.pl[0], midOf = (p) => (p.a + p.b) / 2, wall = (p, d) => (p.w > 0 ? p.b - d : p.w < 0 ? p.a + d : midOf(p));
+  const stripOf = (p, sec) => sec.pl[p.j] || sec.pl[0], midOf = (p) => (p.a + p.b) / 2;
   function stairOf(p, open) { const w = open ? Math.min(1.9, p.b - p.a - 2.3) : Math.min(2, p.b - p.a - 2.8); return w < (open ? 0.9 : 1.1) ? null : { w, x: open ? (p.w > 0 ? p.b - w / 2 - 0.06 : p.w < 0 ? p.a + w / 2 + 0.06 : midOf(p)) : p.w > 0 ? p.b - w / 2 : p.w < 0 ? p.a + w / 2 : midOf(p) }; }
   function gateAt(x, y, deep) { for (const g of gates) { const c = Math.cos(g.h), s = Math.sin(g.h), dx = x - g.x, dy = y - g.y, u = dx * c + dy * s, v = (-dx * s + dy * c) * g.sg; if (Math.abs(u - g.u) < g.half - (deep ? 0 : 0.18) && v < g.hw + 0.62 && v > g.hw - 1.2) return { g, u, v, c, s }; } return null; }
   const platWorld = {
@@ -69,7 +69,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
         else if (S.up || (m > 23.7 && m < 24.6 && Math.abs(o.l - t.x) < t.w / 2 - 0.12)) { S.up = m > 23.6 && m < 30.4; if (S.up) { o.l = clamp(o.l, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3); o.s = S.at + g * Math.min(m, 28.6); } } else out4(o, t.x - t.w / 2 - 0.12, t.x + t.w / 2 + 0.12, S.at + (g > 0 ? 24 : -30.7), S.at + (g > 0 ? 30.7 : -24), rr); }
       if (!S.up) {
         const k = Math.round(a / L.step); if (Math.abs(k * L.step) < L.len) for (const x of L.cols(p)) out4(o, x - L.r, x + L.r, S.at + k * L.step - L.r, S.at + k * L.step + L.r, 0.2);
-        for (const b of S.open ? [-43, -8, 27, 62] : [-51, -11, 11, 51]) { const x = wall(p, 0.42) + (S.open && !p.w ? 0.6 : 0); out4(o, x - 0.27, x + 0.27, S.at + b - 1.32, S.at + b + 1.32, 0.2); } for (const b of S.open ? [-40, -5, 30, 65] : [-20.5, 7.2, 38]) { const x = wall(p, 0.38); out4(o, x - 0.28, x + 0.28, S.at + b - 0.28, S.at + b + 0.28, 0.18); }
+        L.standing(p, (b, x, ha, hl) => { if (Math.abs(b - a) < 3) out4(o, x - hl, x + hl, S.at + b - ha, S.at + b + ha, 0.19); });
       }
       const ea = p.w < 0 ? r : 0.12, eb = p.w > 0 ? r : 0.12; if (!lane) o.l = clamp(o.l, p.a + ea, p.b - eb); const ds = o.s - s0, dl = o.l - l0; q[0] += o.tx * ds + o.ty * dl; q[1] += o.ty * ds - o.tx * dl; return Math.abs(ds) + Math.abs(dl) > 1e-4;
     },
@@ -79,15 +79,16 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       for (const c of cars) { const k = Math.cos(c.h), s = Math.sin(c.h), w = (x, y) => [(x - c.x) * k + (y - c.y) * s, -(x - c.x) * s + (y - c.y) * k], [p, q] = w(ax, ay), [u, v] = w(bx, by); f = Math.min(f, cut(p, q, u, v, -c.l / 2, c.l / 2, -c.w / 2, c.w / 2)); } return f;
     },
   };
-  // what the camera has to keep clear of on a platform: columns, the name plates on every second one, hanging signs and clocks (src/live/station.js)
+  // what the camera has to keep clear of on a platform: columns, posts and screens, hanging signs and clocks (layout() in src/live/station.js)
   const seen = { of: null, a: 0, l: 0, o: { posts: [], boxes: [], hang: [] } }; platWorld.things = (x, y) => {
     frame(S.path, x, y, S.s, F); const a = F.s - S.at, o = seen.o, L = S.lay, p = S.strip; if (seen.of === S && seen.p === p && Math.abs(seen.a - a) < 1) return o; seen.of = S; seen.p = p; seen.a = a; o.posts.length = o.boxes.length = o.hang.length = 0; if (!p) return o;
-    for (let k = Math.ceil((a - 8) / L.step); k * L.step < a + 8; k++) if (Math.abs(k * L.step) < L.len) for (const q of L.cols(p)) { const w = place(S.path, S.at + k * L.step, q); o.posts.push(w.x, w.y, L.r, w.z + 4.4); if (k & 1 && !S.open) o.boxes.push({ x: w.x, y: w.y, h: w.h, l: 1, w: L.r * 2 + 0.06, top: w.z + 2.72, plate: true }); }
-    const m = midOf(p); for (const [list, wide, lo, hi] of S.open ? [[[-35, 0, 35], 4, 3.4, 4], [[-9, 9, 46], 1.8, 3.36, 3.9]] : [[[-62, -33, 0, 33, 62], Math.min(4, p.b - p.a - 1.2), 3.5, 4.15], [[-45, -15, 15, 45], 1.8, 3.4, 3.93]]) for (const q of list) if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } return o;
+    for (let k = Math.ceil((a - 8) / L.step); k * L.step < a + 8; k++) if (Math.abs(k * L.step) < L.len) for (const q of L.cols(p)) { const w = place(S.path, S.at + k * L.step, q); o.posts.push(w.x, w.y, L.r, w.z + 4.4); }
+    L.standing(p, (q, x, ha, hl, top) => { if (top < 2 || Math.abs(q - a) > 9) return; const w = place(S.path, S.at + q, x); if (hl < 0.2) o.posts.push(w.x, w.y, hl, w.z + S.floor + top); else o.boxes.push({ x: w.x, y: w.y, h: w.h, l: ha * 2, w: hl * 2, top: w.z + S.floor + top }); });
+    const m = midOf(p); L.overhead(p, (q, wide, lo, hi) => { if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } }); return o;
   };
   function setPlat(path, i, dir, s, l) {
     path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };
-    walk.hall = false; struct.setRide(open); setIn(!open); tunnel.show(path, dir, s, 170, 170); const sec = tunnel.section(s); if (sec?.pl.length) { let b = 1e9; sec.pl.forEach((p, k) => { const d = l == null ? 0 : Math.max(p.a - l, l - p.b, 0); if (d < b) { b = d; S.j = k; } }); S.strip = sec.pl[S.j]; }
+    walk.hall = false; struct.setRide(open, tunnel); setIn(!open); tunnel.show(path, dir, s, 170, 170); const sec = tunnel.section(s); if (sec?.pl.length) { let b = 1e9; sec.pl.forEach((p, k) => { const d = l == null ? 0 : Math.max(p.a - l, l - p.b, 0); if (d < b) { b = d; S.j = k; } }); S.strip = sec.pl[S.j]; }
     const q = net.stops[id]; walk.place = { kind: 'station', id, title: nice(q.n), sub: 'Platform' }; return sec;
   }
   function platform(id, dir, sg = Math.random() < 0.5 ? -1 : 1) {
@@ -160,7 +161,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       if (S.kind === 'car') { const { tr } = S; tr.step(now); app.trainDraw(tr, 1, now, 0); P = pose(tr, Math.min(S.i, tr._d.cars.length - 1)); const d = tr._d; S.openSide = d.doors > 0.8 && tr.speed < 0.1 ? (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1) : 0; if (S.path !== tr.path) S.path = tr.path; S.s = frame(tr.path, P.x, P.y, tr.dist, F).s; }
       else { const { b } = S; if (bus.map.get(b.id) !== b) return go(() => { app.toast('This bus is out of service'); offBus(); }); bus.step(b, now, dt, true); P = busPose(b); }
       S.P = P; const [x, y] = fromCar(P, S.u, S.v), dh = P.h - P0.h; me.x = x; me.y = y; const dz = P.z - P0.z; me.z += dz; if (Math.abs(dh) < 0.5) { me.yaw += dh; me.heading += dh; }
-      if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under); setIn(under); } }
+      if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under, tunnel); setIn(under); } }
     },
     /** After the player has moved. */
     after(now) { if (!S || busy) { if (S?.kind === 'car' || S?.kind === 'bus') { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } return; } if (S.kind === 'hall') inHall(); else if (S.kind === 'plat') onPlat(now); else if (S.kind === 'car') inCar(now); else { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } },
