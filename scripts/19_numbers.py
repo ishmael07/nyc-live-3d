@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NYC map pipeline, step 19: every house number of a house that has more than one, at its own door -> public/data/walk/numbers.pmtiles. From the city's address points (uf93-f8nk, fetched by scripts/facts/fetch.py doors).
+"""NYC map pipeline, step 19: every house number of a house that has more than one, at its own door, and the one number of a house whose record has another -> public/data/walk/numbers.pmtiles. From the city's address points (uf93-f8nk, fetched by scripts/facts/fetch.py doors).
 One z15 tile, the squares of the house records: numbers as varints, n of houses, then per house: building number less the one before, how many, and per number x, y (decimetres from the south-west corner, the first from there, the others from the one before, zigzag) and the number less the one before (zigzag). Queens numbers 83-28 are 100000 + 8328 as in scripts/solids. Reader: src/walk/city/numbers.js"""
 import collections, gzip, json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solids'))
@@ -10,18 +10,26 @@ def number(s):
     m = re.match(r'\s*(\d+)(?:-(\d+))?', s or '')
     if not m: return 0
     n = int(m[1]); return (100000 + n * 100 + int(m[2]) if len(m[2]) == 2 and n < 1000 else 0) if m[2] else n if n < 100000 else 0
+def known():
+    """the number each house has in its own record, from the list that `node scripts/facts/ours.mjs .cache/truth city` writes. A house whose only number is right there needs no line here"""
+    p = f'{ROOT}/.cache/truth/city.csv'; o = collections.defaultdict(set)
+    if os.path.exists(p):
+        for l in open(p): v = l.rstrip().split(','); o[int(v[0])].add(int(v[-1]))
+    return o
 def main():
+    rec = known()
     L = json.load(gzip.open(f'{ROOT}/.cache/facts/doors.json.gz')); H = collections.defaultdict(dict); P = loc(np.array([r['the_geom']['coordinates'] for r in L], float)) + DATUM
     for r, p in zip(L, P):
         b, n = ident(r.get('bin')), number(r.get('house_number'))
         if b % 1000000 and n: H[b].setdefault((n, r.get('full_street_name')), p)
     T = collections.defaultdict(list); k = 0
     for b, N in H.items():
-        if len(N) < 2: continue
+        only = len(N) < 2 or len({n for n, _ in N}) < 2
+        if only and (not rec.get(b) or next(iter(N))[0] in rec[b]): continue
         Q = [(n, *p) for (n, _), p in N.items()]; keep = []
         for q in sorted(Q):
             if not any(abs(q[1] - o[1]) + abs(q[2] - o[2]) < 1.2 for o in keep): keep.append(q)
-        if len(keep) < 2: continue
+        if len(keep) < 2 and not only and next(iter(N))[0] in rec.get(b, ()): continue
         x, y = (int(v[0]) for v in tile_of([np.mean([q[1] for q in keep])], [np.mean([q[2] for q in keep])])); T[x, y].append((b, keep[:24])); k += len(keep[:24])
     out = {}
     for t, B in T.items():

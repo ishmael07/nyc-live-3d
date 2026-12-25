@@ -26,3 +26,10 @@ test('lights, humps, courts, gardens and tables stand where the lists have them,
   }
   assert.ok(lit > 60 && dark <= lit * 0.05, `${dark} of ${lit + dark} listed lights are missing`); assert.ok(humps > 50 && hoops > 25 && beds > 10, `${humps} humps, ${hoops} hoops, ${beds} beds`);
 });
+test('each door has the number that the city gives it there', async () => {
+  await import('./lib/hook.mjs'); const { fetchNumbers, numbers, readNumbers, setNumbers } = await import('../src/walk/city/numbers.js'), { toLocal } = await import('../src/geo.js'), T = await import('../src/walk/tile.js');
+  const x = [2, 1, 2, 10, 20, 2, 3, 4, 4], m = readNumbers(Uint8Array.from([1, 5, 2, ...x.slice(3, 5), 24, ...x.slice(6, 9)])); assert.deepEqual([...m], [[5, [0.5, 1, 12, 0.3, 1.2, 14]]]);
+  const at = toLocal(-73.9995, 40.7235), [i, j] = T.chunkAt(...at), [tx, ty] = T.chunkTile(i, j), [ox, oy] = T.chunkOrigin(i, j); await fetchNumbers(tx, ty, 'http://x/data/walk/shops.pmtiles'); const { gunzipSync } = await import('node:zlib'), { openTiles } = await import('../src/city/source.js'), r = await openTiles('http://x/data/walk/numbers.pmtiles').getZxy(15, tx, ty); let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u);
+  const all = readNumbers(u), own = numbers(i, j), [x0, y0] = T.chunkOrigin(...T.chunkAt(...toLocal((tx / T.N) * 360 - 180 + 1e-7, (Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty + 1)) / T.N))) * 180) / Math.PI + 1e-7))); let n = 0; assert.ok(all.size > 200); for (const [bin, L] of all) for (let k = 0; k < L.length; k += 3) { n++; assert.ok(L[k + 2] > 0 && L[k + 2] < 200000); assert.equal(own(bin, L[k] + x0 - ox, L[k + 1] + y0 - oy), L[k + 2]); }
+  assert.ok(n > 500); assert.equal(own(1, 0, 0, 99), 0); setNumbers(tx, ty, null); assert.equal(own.length, 3); assert.equal(numbers(i, j)(1, 0, 0), 0);
+});
