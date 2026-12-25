@@ -207,7 +207,7 @@ export function createTraffic({ streets, quality, buses }) {
     /** A new car for `extra`. t: number in TYPES. */
     make(t, x, y, h, o = {}) { const no = o.no ?? Math.floor(rnd() * 256), T = dims(t, no), col = o.col || paintOf(t, rnd(), 0); return { t, x, y, z: 0, h, v: 0, l: T.len, len: T.len, w: T.w, no, col, look: o.look ?? look(t, no, col, rnd()), roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, blink: 0, off: false, r: T.r, lamps: lampsOf(t, no) }; },
     /** Takes a car out of the street, parked or moving, and gives back one just like it for `extra`; `driven`: somebody sat in it. */
-    take(c) { const driven = cars.includes(c), n = api.make(c.t, c.x, c.y, c.h, c); Object.assign(n, { v: c.v || 0, roll: c.roll, steer: c.steer || 0, on: c.on, hire: c.hire, driven }); if (driven) c.gone = true; else { c.off = true; still = null; } api.extra.push(n); return n; },
+    take(c) { const driven = cars.includes(c), n = api.make(c.t, c.x, c.y, c.h, c); Object.assign(n, { v: c.v || 0, roll: c.roll, steer: c.steer || 0, on: c.on, hire: c.hire, driven, z: c.z || 0, lv: c.k === 'up' ? c.e : c.lv ?? -1 }); /* on the deck or in the tunnel where it was */ if (driven) c.gone = true; else { c.off = true; still = null; } api.extra.push(n); return n; },
     density: 1, clear() { for (const c of cars) c.gone = true; cars.length = 0; first = true; nc = 0; beat = 0; }, dispose() { real.dispose(); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); },
   };
   return api;

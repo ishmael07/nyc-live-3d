@@ -21,7 +21,9 @@ export function createWheels(play) {
   const docks = createDocks({ hour, load: () => fetch(`${app.base}data/walk/docks.json`).then((r) => r.json()), feed: /^(localhost|127\.)/.test(globalThis.location?.hostname || '') ? null : feed /* test pages do not ask the operator */ }), street = () => !walk.inside && !walk.ins?.state && !play.world, once = (k, text, title = '', ic = I.bike) => { if (store.flag(`w-${k}`)) return; store.flag(`w-${k}`, 1); ui().note(text, { title, icon: ic, ms: 9000 }); }, touch = () => ctl.st.touch;
   const ways = createWays({ streets, solids: walk.solids, icons: walk.icons, cars: () => (walk.traffic ? walk.traffic.near : []) }); streets.on.add.push(ways.add); streets.on.drop.push(ways.drop); for (const c of streets.chunks.values()) if (c.ox) ways.add(c);
   const near = (r = 12, x = me.x, y = me.y, kind = null) => { let b = null, bd = r; for (const p of walk.people.walkers.list) { if (kind && !kind(p)) continue; const d = hypot(p.x - x, p.y - y); if (d < bd) { bd = d; b = p; } } return b; };
-  const foot = createFoot({ me, streets, ways, mover: move, world: () => play.world || walk.ins.world, open: street, touch: (q, r) => { const a = walk.solids?.collide(q, r), b = walk.icons?.collide(q, r), px = q[0], py = q[1]; ways.press(q, r, 1.9, play.t || 0); return a || b || hypot(q[0] - px, q[1] - py) > 1e-3; }, tell });
+  /** On a raised road, a bridge or in a tunnel: the street with its things is not what one stands on. */
+  function lifted() { const r = walk.levels?.at(me.x, me.y, me.z); return (!!r && abs(r.z) > 0.02 && r.z < me.z + 1.3) || walk.ins.world.height(me.x, me.y, me.z) - streets.height(me.x, me.y) > 0.6; }
+  const foot = createFoot({ me, streets, ways, mover: move, world: () => play.world || walk.ins.world, open: street, lifted, touch: (q, r) => { const a = walk.solids?.collide(q, r), b = walk.icons?.collide(q, r), px = q[0], py = q[1]; ways.press(q, r, 1.9, play.t || 0); return a || b || hypot(q[0] - px, q[1] - py) > 1e-3; }, tell });
   function tell(what, d) {
     if (what === 'fall') { play.emit('fall', { who: me, by: d.by }); if (d.hurt) store.hurt(d.hurt, d.by || 'fall'); me.shake(1); play.sound('grunt'); }
     else if (what === 'thud') { play.sound('thud', me, clamp(d.speed / 8, 0.3, 1)); me.shake(0.8); } else if (what === 'drop') { if (d.hurt) store.hurt(d.hurt, 'fall'); play.sound(d.hurt ? 'thud' : 'land', me, 0.7); me.shake(0.7); }
@@ -34,7 +36,7 @@ export function createWheels(play) {
 
   // ---------------------------------------------------------------- vehicles in the street
   function spawn(kind, x, y, h, o = {}) { const b = cycle(kind, x, y, h, { coat: Math.floor(hash(x, y) * COATS.length), ...o }); b.z = streets.height(x, y); bikes.push(b); return b; }
-  const drop = (b) => { const i = bikes.indexOf(b); if (i >= 0) bikes.splice(i, 1); }, dist = (b) => hypot(b.x - me.x, b.y - me.y), nearest = (r = 1.7) => { let b = null, bd = r; for (const q of bikes) { if (q === bike || q.busy) continue; const d = dist(q); if (d < bd) { bd = d; b = q; } } return b; };
+  const drop = (b) => { const i = bikes.indexOf(b); if (i >= 0) bikes.splice(i, 1); }, dist = (b) => hypot(b.x - me.x, b.y - me.y), nearest = (r = 1.7) => { let b = null, bd = r; for (const q of bikes) { if (q === bike || q.busy || abs((q.z || 0) - me.z) > 3) continue; const d = dist(q); if (d < bd) { bd = d; b = q; } } return b; };
   /** Couriers' mopeds and e-bikes and rental scooters at the kerb: the same places every time one comes by. */
   const placed = new Map(); function place(c) {
     const L = []; placed.set(c, L); if (hash(c.i, c.j) > 0.62) return; const g = [0, 0], n = hash(c.j, c.i * 3) < 0.35 ? 2 : 1; for (let k = 0, got = 0; k < 14 && got < n; k++) { let x = c.ox + 4 + hash(c.i + k, c.j) * 40, y = c.oy + 4 + hash(c.j, c.i + k * 7) * 40, d = streets.kerb(x, y, g), l = hypot(...g); if (abs(d) > 9 || l < 0.4) continue; const nx = g[0] / l, ny = g[1] / l; x += nx * (0.75 - d); y += ny * (0.75 - d); if (abs(streets.kerb(x, y) - 0.75) > 0.15 || streets.kerb(x + nx * 2, y + ny * 2) < 2 || !clear(x, y, 1.05) || !streets.get(x, y)) continue; const u = hash(x, y), kind = u < 0.42 ? 'ebike' : u < 0.7 ? 'moped' : 'scooter', a = Math.atan2(nx, -ny) + (u * 97 % 1 < 0.5 ? PI : 0) + (u * 31 % 1 - 0.5) * 0.3; L.push(spawn(kind, x, y, a, { still: true, hire: kind === 'scooter' ? 'scooter' : '', theirs: kind !== 'scooter', chunk: c })); got++; }
@@ -54,7 +56,7 @@ export function createWheels(play) {
   function shoo(s) { const q = s.site, c = cos(q.h), n = sin(q.h), P = walk.traffic?.parked; if (!P || !q.road) return; for (const L of P.values()) for (const p of L) { const X = p.x - q.x, Y = p.y - q.y, u = X * c + Y * n, v = Y * c - X * n; if (!p.off && abs(v) < (q.n * 0.78) / 2 + 3.4 && u > -3.6 && u < 1.5) p.off = true; } }
   const free = (s) => docks.count(s, 0), info = (s) => `${docks.count(s, 1)} bikes, ${docks.count(s, 2)} electric, ${free(s)} free docks${docks.live ? ' right now' : ''}`;
   /** The station whose dock is in reach. kind 0: a free one */
-  function slot(kinds, r) { let b = null; for (const u of up.values()) { if (hypot(u.s.site.x - me.x, u.s.site.y - me.y) > 14 + r) continue; for (const k of kinds) { const i = docks.pick(u.s, k, me.x, me.y); if (i < 0) continue; const d = hypot(u.L[i].x - me.x, u.L[i].y - me.y); if (d < r && (!b || d < b.d)) b = { u, i, k, d }; } } return b; }
+  function slot(kinds, r) { let b = null; for (const u of up.values()) { if (hypot(u.s.site.x - me.x, u.s.site.y - me.y) > 14 + r || abs(me.z) > 3) continue; for (const k of kinds) { const i = docks.pick(u.s, k, me.x, me.y); if (i < 0) continue; const d = hypot(u.L[i].x - me.x, u.L[i].y - me.y); if (d < r && (!b || d < b.d)) b = { u, i, k, d }; } } return b; }
   const pass = () => (store.flag('bike-pass') || 0) > Date.now();
   async function rent({ u, i, k }, how = 'phone') {
     const s = u.s, electric = k === 2, name = s.name; let kind = 'pass'; if (!pass() && !(s.paid > Date.now())) {
@@ -116,7 +118,7 @@ export function createWheels(play) {
     get list() { return drawn; }, crouch,
     move(inp, dt, jump) {
       if (play.vehicle && !bike) return false; if (bike) return riding(inp, dt, jump);
-      if (S?.k === 'off') { S.t += dt; const u = Pose.ease(min(1, S.t / S.T)); me.x = lerp(S.x, S.to[0], u); me.y = lerp(S.y, S.to[1], u); me.z = lerp(S.z, streets.height(me.x, me.y), u); me.vx = me.vy = 0; me.speed = 0.6; if (S.t >= S.T) S = null; return true; }
+      if (S?.k === 'off') { S.t += dt; const u = Pose.ease(min(1, S.t / S.T)); me.x = lerp(S.x, S.to[0], u); me.y = lerp(S.y, S.to[1], u); me.z = lerp(S.z, walk.ins.world.height(me.x, me.y, S.z), u); me.vx = me.vy = 0; me.speed = 0.6; if (S.t >= S.T) S = null; return true; }
       if (me.mode === 'down' && foot.state !== 'down') return false; if (walk.ins?.state && me.seat && !me.seat.outdoors) return false; return foot.step(inp, dt, jump);
     },
     camera(dt, wd, aspect, t) {
