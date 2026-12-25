@@ -107,7 +107,7 @@ export function createFoot({ me, streets, ways, mover, world, open = () => true,
     offer() {
       if (S?.k === 'swim') { const L = S.L; return L && L.d < 1.6 ? { text: 'Climb the ladder', d: 0.5, run: () => rungs(L) } : null; } if (S?.k === 'sit') return S.u !== undefined && S.t > 0.8 && !S.out ? { text: 'Get up', d: 0.2, run: () => { S.out = 1e-3; S.p.zOut = streets.height(S.p.out[0], S.p.out[1]); me.mode = 'idle'; } } : null; if (S?.k === 'lean') return { text: 'Stand up', d: 0.2, run: () => end() }; if (S || up || low || !open() || !me.grounded || me.speed > 2.4) return null;
       if (now - seatT > 0.3 || now < seatT) { seatT = now; seat = ways.seat(me.x, me.y, me.z, now); } if (seat) return { text: 'Sit down', d: 1.1 + seat.d, run: () => sitDown(seat) };
-      if (idle > 2.2 && touch) { if (now - wallT > 0.9 || now < wallT) { wallT = now; wall = ways.wall(me.x, me.y, touch); } if (wall && hypot(wall.x - me.x, wall.y - me.y) < 0.8) return { text: 'Lean on the wall', d: 2.6, run: () => leanOn(wall) }; } else wall = null; return null;
+      if (idle > 2.2 && touch) { if (wallT < 0) { wallT = now; wall = ways.wall(me.x, me.y, touch); } /* once for each time he stops */ if (wall && hypot(wall.x - me.x, wall.y - me.y) < 0.8) return { text: 'Lean on the wall', d: 2.6, run: () => leanOn(wall) }; } else { wall = null; wallT = -9; } return null;
     },
     camera(dt, W, aspect, t) { if (!S || (S.k !== 'swim' && S.k !== 'ladder' && S.k !== 'dive')) return false; const C = (createFoot.view ||= {}); C.clear = W.clear; C.things = W.things; C.room = W.room; C.top = W.top; C.height = (x, y) => max(TIDE + 0.08, base(x, y)); me.camera(dt, C, aspect, t); return true; }, // over the water the lens may go down to the water
   };
