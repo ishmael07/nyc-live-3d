@@ -290,10 +290,13 @@ class Buf {
   size(c) { const g = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.cap = c; this.p = g(Float32Array, 3, this.p); this.u = g(Float32Array, 2, this.u); this.t = g(Float32Array, 4, this.t); this.c = g(Uint8Array, 4, this.c); this.a = g(Int8Array, 4, this.a); this.r = g(Uint16Array, 4, this.r); this.f = g(Uint16Array, 4, this.f); }
   room(v, i) { if (this.n + v > this.cap) this.size(Math.max(this.cap * 2, this.n + v)); if (this.m + i > this.i.length) { const b = new Uint32Array(Math.max(this.i.length * 2, this.m + i)); b.set(this.i); this.i = b; } }
 }
+// Browsers without half floats of their own get whole ones; a table is far quicker than working each one out.
+let wide = null; const halves = (b) => { if (globalThis.Float16Array) return new globalThis.Float16Array(b.buffer); wide ||= Float32Array.from({ length: 65536 }, (_, i) => THREE.DataUtils.fromHalfFloat(i)); const o = new Float32Array(b.length); for (let i = 0; i < o.length; i++) o[i] = wide[b[i]]; return o; };
+const spare = new WeakMap(); // the arrays of the last stretch, used again for the next one
 export class Mesh3 {
   constructor(frames = null) { this.b = new Map(); this.folk = []; this.rows = [999, 999, 999, 999]; this.st = 0; this.base = 0; this.slot = 0; this.F = frames; }
   set rows(v) { this._r = v; this.hr = v.map(HF); } get rows() { return this._r; }
-  buf(m) { const k = m?.m ?? m; let q = this.b.get(k); if (!q) this.b.set(k, (q = new Buf())); return q; }
+  buf(m) { const k = m?.m ?? m; let q = this.b.get(k); if (!q) { q = spare.get(k); if (q) spare.delete(k); else q = new Buf(); this.b.set(k, q); } return q; }
   // corners: [frame, l, h, u, v, colour multiplier?, offset along?] ; n: normal in (across, along, up), or one for each corner
   quad(m, A, n, col = [1, 1, 1], kind = m?.k ?? 0) {
     const q = this.buf(m), K = kind % HANG, metres = m?.k !== undefined && (K < 7 || K >= 8), U = m?.uv; q.room(4, 6); const o = q.n, hk = HF(kind), hs = HF(this.slot), many = Array.isArray(n[0]), n0 = many ? n[0] : n, X = Math.abs(n0[0]), Y = Math.abs(n0[1]), Z = Math.abs(n0[2]);
@@ -307,13 +310,14 @@ export class Mesh3 {
   }
   /** Sets a finished part (parts.js) down at distance s, l to the right, h up. mir: -1 = as in a mirror, turn: quarter turns to the left, tint: colour of what the part leaves white (k 1), bend: follows the curve of the line. */
   put(m, part, s, l, h, { mir = 1, turn = 0, tint = null, bend = true } = {}) {
-    part = part.of?.() ?? part;
-    const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, a, u, c } = part, kd = m?.k >= HANG ? (part.kh ||= Uint16Array.from(part.k, (v) => HF(THREE.DataUtils.fromHalfFloat(v) + HANG))) : part.k; let was = -1, fr = null, G = null, rx = 0, ry = 0;
+    part = part.of?.() ?? part; const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, u } = part, hr = this.hr, white = 127.5, T = tint ? tint.map((v) => Math.sqrt(Math.max(0, v)) * white) : null;
+    const kd = m?.k >= HANG ? (part.kh ||= Uint16Array.from(part.k, (v) => HF(THREE.DataUtils.fromHalfFloat(v) + HANG))) : part.k, a = (part.a8 ||= Int8Array.from(part.a, N8)), c = (part.cs ||= Float32Array.from(part.c, (v, i) => ((i & 3) === 3 ? v : Math.sqrt(Math.max(0, v))))); // normals as they are stored, roots of the colours: worked out once for each part
+    let was = -1, fr = null, G = null, rx = 0, ry = 0, hx = 0, hy = 0, lx = NaN, ly = NaN;
     for (let j = 0; j < N; j++) {
-      const x = p[j * 3] * mir, y = p[j * 3 + 1], pl = x * co - y * si, pa = x * si + y * co, S = s + (bend ? pa : 0), t0 = (S - F[0].s) / step, w = Math.max(0, Math.min(last, Math.floor(t0))), t = t0 - w; if (w !== was) { was = w; fr = F[w]; G = F[w + 1]; } const L = l + pl, k = o + j, z = p[j * 3 + 2]; rx = fr.rx + (G.rx - fr.rx) * t; ry = fr.ry + (G.ry - fr.ry) * t; const d = bend ? 0 : pa;
+      const x = p[j * 3] * mir, y = p[j * 3 + 1], pl = x * co - y * si, pa = x * si + y * co, t0 = (s + (bend ? pa : 0) - F[0].s) / step, w = Math.max(0, Math.min(last, Math.floor(t0))), t = t0 - w; if (w !== was) { was = w; fr = F[w]; G = F[w + 1]; } const L = l + pl, k = o + j, z = p[j * 3 + 2]; rx = fr.rx + (G.rx - fr.rx) * t; ry = fr.ry + (G.ry - fr.ry) * t; const d = bend ? 0 : pa; if (rx !== lx || ry !== ly) { hx = HF((lx = rx)); hy = HF((ly = ry)); }
       q.p[k * 3] = fr.x + (G.x - fr.x) * t + rx * L - ry * d; q.p[k * 3 + 1] = fr.y + (G.y - fr.y) * t + ry * L + rx * d; q.p[k * 3 + 2] = fr.z + (G.z - fr.z) * t + h + z; q.u[k * 2] = u[j * 2]; q.u[k * 2 + 1] = u[j * 2 + 1]; q.t[k * 4] = L; q.t[k * 4 + 1] = s + pa - this.base; q.t[k * 4 + 2] = h + z; q.t[k * 4 + 3] = this.st;
-      const n0 = a[j * 3] * mir, n1 = a[j * 3 + 1]; q.a[k * 4] = N8(n0 * co - n1 * si); q.a[k * 4 + 1] = N8(n0 * si + n1 * co); q.a[k * 4 + 2] = N8(a[j * 3 + 2]); const T = tint && c[j * 4 + 3] ? tint : null; q.c[k * 4] = C8(c[j * 4] * (T ? T[0] : 1)); q.c[k * 4 + 1] = C8(c[j * 4 + 1] * (T ? T[1] : 1)); q.c[k * 4 + 2] = C8(c[j * 4 + 2] * (T ? T[2] : 1));
-      for (let e = 0; e < 4; e++) q.r[k * 4 + e] = this.hr[e]; q.f[k * 4] = HF(rx); q.f[k * 4 + 1] = HF(ry); q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = kd[j];
+      const n0 = a[j * 3] * mir, n1 = a[j * 3 + 1], own = T && c[j * 4 + 3]; q.a[k * 4] = n0 * co - n1 * si; q.a[k * 4 + 1] = n0 * si + n1 * co; q.a[k * 4 + 2] = a[j * 3 + 2]; for (let e = 0; e < 3; e++) { const v = c[j * 4 + e] * (own ? T[e] : white) + 0.5; q.c[k * 4 + e] = v > 255 ? 255 : v; }
+      for (let e = 0; e < 4; e++) q.r[k * 4 + e] = hr[e]; q.f[k * 4] = hx; q.f[k * 4 + 1] = hy; q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = kd[j];
     }
     const I = part.i, e = q.m; for (let j = 0; j < I.length; j++) q.i[e + j] = o + I[j]; q.n += N; q.m += I.length;
   }
@@ -335,7 +339,7 @@ export class Mesh3 {
   /** The faces of four corners made of a material, for the tests: { p: 4 places, n, c }. */
   faces(m) { const q = this.b.get(m?.m ?? m), o = []; if (!q) return o; for (let e = 0; e < q.m; e += 6) { const k = q.i[e]; o.push({ p: [0, 1, 2, 3].map((j) => [...q.p.subarray((k + j) * 3, (k + j) * 3 + 3)]), n: [...q.a.subarray(k * 4, k * 4 + 3)].map((v) => v / 127), c: [...q.c.subarray(k * 4, k * 4 + 3)].map((v) => (v / 255) ** 2 * 4) }); } return o; }
   meshes(O) {
-    const out = []; for (const [m, q] of this.b) { if (!q.m) continue; const e = new THREE.BufferGeometry(), n = q.n, set = (k, a, s, norm = false) => e.setAttribute(k, new THREE.BufferAttribute(a.slice(0, n * s), s, norm)), half = (k, a) => { const b = a.slice(0, n * 4); e.setAttribute(k, new THREE.BufferAttribute(globalThis.Float16Array ? new globalThis.Float16Array(b.buffer) : Float32Array.from(b, THREE.DataUtils.fromHalfFloat), 4)); }; set('position', q.p, 3); set('uv', q.u, 2); set('tint', q.c, 4, true); set('nt', q.a, 4, true); set('tc', q.t, 4); half('rows', q.r); half('fr', q.f);
-      e.setIndex(new THREE.BufferAttribute(q.i.slice(0, q.m), 1)); const x = new THREE.Mesh(e, m); x.position.set(...O); e.computeBoundingSphere(); out.push(x); } return out;
+    const out = []; for (const [m, q] of this.b) { if (!q.m) continue; const e = new THREE.BufferGeometry(), n = q.n, set = (k, a, s, norm = false) => e.setAttribute(k, new THREE.BufferAttribute(a.slice(0, n * s), s, norm)), half = (k, a) => e.setAttribute(k, new THREE.BufferAttribute(halves(a.slice(0, n * 4)), 4)); set('position', q.p, 3); set('uv', q.u, 2); set('tint', q.c, 4, true); set('nt', q.a, 4, true); set('tc', q.t, 4); half('rows', q.r); half('fr', q.f);
+      e.setIndex(new THREE.BufferAttribute(q.i.slice(0, q.m), 1)); const x = new THREE.Mesh(e, m); x.position.set(...O); e.computeBoundingSphere(); out.push(x); q.n = q.m = 0; if (q.cap < 70000) spare.set(m, q); } this.b = new Map(); return out;
   }
 }

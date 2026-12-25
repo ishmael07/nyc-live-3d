@@ -1,6 +1,6 @@
 // Platforms in the open air, on the elevated lines and in the cuts: a deck of concrete on a painted girder, a low roof on one row of columns with rafters and purlins, wind walls of ribbed sheet with
 // pale panes above, past the roof a fence of pickets with curved lamp posts. After photos of 176 St, Woodlawn and the stations over Queens Boulevard. The light comes from the HEADED branch of under.js.
-import { Mesh3, THING, deckOf } from './under.js'; import { hang, DECK as P0 } from './tubes.js'; import { SLAB } from './fittings.js'; import { createOpenway } from './openway.js';
+import { Mesh3, THING, deckOf, detail } from './under.js'; import { hang, DECK as P0 } from './tubes.js'; import { SLAB } from './fittings.js'; import { createOpenway } from './openway.js';
 import { rgb, post, lamp, bench, basket, goose } from './parts.js';
 
 export const LEN = 54, HALF = 82, COLS = 5, LAMP = 3.98, POLE = 7.62, POLE_H = 3.32; // m from the middle to the end of the roof and of the platform; between columns; height of the tubes; between lamp posts past the roof, their light above the deck
@@ -33,7 +33,7 @@ export function createElevated({ net, S, fit, look, rider, seed, plats, D, exit 
           const q = g.pl[j], da = q.a - p.a, db = q.b - p.b; R(O.floor, p.a, P0, p.b, P0, q.a, q.b, SLAB, 0, (p.b - p.a) / SLAB, [1.75, 2.25, 2.85]); R(paint(0.2), p.b, P0 - 0.3, p.a, P0 - 0.3, q.b, q.a, 1, 0, 1, dim);
           for (const [a, e, d] of [[p.a, da, 1], [p.b, db, -1]]) {
             if (p.w && p.w !== d) { // the side away from the tracks
-              bar(paint(0.35), a, P0 - 0.5, P0 + 0.06, 0.1, e, steel); if (!under) { bar(paint(0.4), a, P0 + 0.12, P0 + 0.16, 0.035, e, black); bar(paint(0.4), a, P0 + 1.18, P0 + 1.23, 0.05, e, black); for (let t = 0; t < 20; t++) M.box(paint(0.4), blend(f, g, (t + 0.5) / 20), a + (e * (t + 0.5)) / 20, 0, P0 + 0.16, P0 + 1.18, 0.018, 0.018, black, 1, false); continue; }
+              bar(paint(0.35), a, P0 - 0.5, P0 + 0.06, 0.1, e, steel); if (!under) { bar(paint(0.4), a, P0 + 0.12, P0 + 0.16, 0.035, e, black); bar(paint(0.4), a, P0 + 1.18, P0 + 1.23, 0.05, e, black); const bars = detail.low ? 8 : 20; for (let t = 0; t < bars; t++) M.box(paint(0.4), blend(f, g, (t + 0.5) / bars), a + (e * (t + 0.5)) / bars, 0, P0 + 0.16, P0 + 1.18, 0.018, 0.018, black, 1, false); continue; }
               const bay = ((Math.round((f.s - c) / 2.5) % 5) + 5) % 5, panes = bay === 1 || bay === 2, wall = (m, x, h0, h1, col, t0 = 0, t1 = 1) => { const A = blend(f, g, t0), B = blend(f, g, t1); M.quad(m, [[A, x + e * t0, h0, 0, h0], [B, x + e * t1, h0, 2.5 * (t1 - t0), h0], [B, x + e * t1, h1, 2.5 * (t1 - t0), h1], [A, x + e * t0, h1, 0, h1]], [-d, 0, 0], col); }; // boards between battens; in some bays with panes in the upper half
               for (let t = 0; t < 4; t++) { const v = 0.93 + 0.14 * (((k * 5 + t * 3 + j) % 7) / 7); wall(paint(0.3), a, P0 + 0.06, panes ? P0 + 1.24 : P0 + 2.46, cream.map((q) => q * v), t / 4, (t + 1) / 4); if (panes) wall(plain(0.8), a + d * 0.02, P0 + 1.3, P0 + 2.42, pane.map((q) => q * v), t / 4, (t + 1) / 4); if (t) M.box(paint(0.34), blend(f, g, t / 4), a + (e * t) / 4, 0, P0 + 0.06, P0 + 2.46, 0.05, 0.05, steel, 1, false); }
               bar(paint(0.4), a, P0 + 2.44, P0 + 2.54, 0.09, e, steel); if (panes) bar(paint(0.4), a, P0 + 1.24, P0 + 1.3, 0.07, e, steel);
@@ -44,7 +44,7 @@ export function createElevated({ net, S, fit, look, rider, seed, plats, D, exit 
           }
           if (!under) return; const lo = p.w < 0 ? p.a - 0.1 : p.a + 0.35, hi = p.w > 0 ? p.b + 0.1 : p.b - 0.35, m = p.w ? wallX(p, 1.4) : middle(p), H = (x) => (x < m ? 4.15 + ((x - lo) / (m - lo)) * 0.35 : 4.28 + ((hi - x) / (hi - m)) * 0.22);
           for (const [x, y] of [[lo, m], [m, hi]]) { R(paint(0.22), y, H(y - (y === m && x === lo ? 1e-6 : 0)), x, H(x + 1e-6), y + da, x + da, 1, 0, 1, brown); const st = M.st; M.st = 43.02; R(paint(0.14), x, H(x + 1e-6) + 0.09, y, H(y - 1e-6) + 0.09, x + da, y + da, 1, 0, 1, tar); M.st = st;
-            for (const t of [0.2, 0.5, 0.8]) { const l = x + (y - x) * t; bar(paint(0.3), l, H(l) - 0.075, H(l), 0.05, da, brown); } // purlins
+            for (const t of detail.low ? [0.5] : [0.2, 0.5, 0.8]) { const l = x + (y - x) * t; bar(paint(0.3), l, H(l) - 0.075, H(l), 0.05, da, brown); } // purlins
             for (const t of [0, 0.5]) { const A = blend(f, g, t), n2 = Math.hypot(y - x, H(y - 1e-6) - H(x + 1e-6)); for (const s of [-0.03, 0.03]) M.quad(paint(0.32), [[A, x, H(x + 1e-6) - 0.17, 0, 0, 1, s], [A, y, H(y - 1e-6) - 0.17, 0, 0, 1, s], [A, y, H(y - 1e-6), 0, 0, 1, s], [A, x, H(x + 1e-6), 0, 0, 1, s]], [0, Math.sign(s), 0], steel); M.quad(paint(0.32), [[A, x, H(x + 1e-6) - 0.17, 0, 0, 1, -0.03], [A, y, H(y - 1e-6) - 0.17, 0, 0, 1, -0.03], [A, y, H(y - 1e-6) - 0.17, 0, 0, 1, 0.03], [A, x, H(x + 1e-6) - 0.17, 0, 0, 1, 0.03]], [(H(y - 1e-6) - H(x + 1e-6)) / n2, 0, -(y - x) / n2], steel); } } // rafters
           bar(paint(0.34), m, 4.08, 4.34, 0.11, da, steel); for (const [x, h] of [[lo, 4.15], [hi, 4.28]]) bar(paint(0.4), x, h - 0.1, h + 0.13, 0.05, da, steel); // the beam over the columns, the eaves
         });

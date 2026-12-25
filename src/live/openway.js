@@ -1,9 +1,9 @@
 // The line in the open air. On steel: ties with daylight between them, rails, timbers along their ends, footways of narrow slats, railings, the girder at the edge. On the ground: ballast between low walls.
 // After photos of the lines in Queens and the Bronx (36 Av, 30 Av, Woodlawn, Broad Channel). Drawn into the same mesh as the platforms (elevated.js), with the same light.
-import { THING } from './under.js'; import { rgb, part, perch, tie as sleeper } from './parts.js'; import { track, third, sweeper, straight, GAUGE, THIRD } from './rails.js';
+import { THING, detail } from './under.js'; import { rgb, part, perch, tie as sleeper } from './parts.js'; import { track, third, sweeper, straight, GAUGE, THIRD } from './rails.js';
 const sides = [-1, 1], wood = THING.wood(0.1);
 const beam = (near) => part((P) => { // a whole tie; what is left white takes the shade it gets when it is set down
-  P.as(wood).box(-1.32, 1.32, -0.11, 0.11, -0.37, -0.165, 0, 'd'); if (!near) return;
+  P.as(wood).box(-1.32, 1.32, -0.11, 0.11, -0.37, -0.165, 0, 'd'); if (!near || P.low) return;
   for (const e of sides) P.at(e * GAUGE, 0, 0, 0, () => { P.as(THING.paint(0.2), '#5a3826').box(-0.17, 0.17, -0.09, 0.09, -0.165, -0.147, 0, 'd'); for (const s of sides) P.as(THING.paint(0.26), '#4c3325').box(s > 0 ? 0.062 : -0.125, s > 0 ? 0.125 : -0.062, -0.03, 0.03, -0.147, -0.112, 0, 'd'); });
 });
 export const EDGE = 2.35; // m from the middle of the outermost track to the end of the footway
@@ -19,11 +19,11 @@ export function createOpenway({ S, D }) {
       for (const [c, d] of T) { track(run, m, c, d, third(c, f.pl), { rust, board }); if (f.kind === 'e') for (const s of sides) { const x = s * 1.17, w = third(c, f.pl); if (Math.sign(w) === s) continue; run({ m, k: wood, c: dark }, c + x, d + x, [[0.075, -0.17], [0.075, -0.045], [-0.075, -0.045], [-0.075, -0.17]]); } }
       const first = T[0], last = T[T.length - 1], open = [f.pl.some((p) => p.b < first[0] && first[0] - p.b < 3), f.pl.some((p) => p.a > last[0] && p.a - last[0] < 3)].map((v) => !v); // on which side there is no platform
       if (f.kind === 'e') {
-        const slats = (a, b, a1, b1) => { const n1 = Math.round((b - a) / 0.076); for (let i = 0; i < n1; i++) { const x = a + (i + 0.5) * 0.076, y = a1 + ((b1 - a1) * (i + 0.5)) / n1; run(paint(0.16, rgb(i % 5 ? '#8f918c' : '#7d7f79')), x, y, [[0.024, -0.085], [-0.024, -0.085]]); } };
+        const slats = (a, b, a1, b1) => { const wide = detail.low ? 0.19 : 0.076, n1 = Math.round((b - a) / wide); for (let i = 0; i < n1; i++) { const x = a + (i + 0.5) * wide, y = a1 + ((b1 - a1) * (i + 0.5)) / n1; run(paint(0.16, rgb(i % 5 ? '#8f918c' : '#7d7f79')), x, y, [[wide * 0.32, -0.085], [-wide * 0.32, -0.085]]); } };
         for (let j = 0; j + 1 < T.length; j++) { const [a, a1] = T[j], [b, b1] = T[j + 1], q = f.pl.some((p) => p.a > a && p.b < b), w = THIRD + 0.24; if (!q && b - a > 2 * w + 0.35 && b - a < 9) slats(a + w, b - w, a1 + w, b1 - w); }
         sides.forEach((s, i) => { if (!open[i]) return; const [c, d] = i ? last : first, x = (v) => c + s * v, y = (v) => d + s * v; if (s < 0) slats(x(EDGE - 0.04), x(1.6), y(EDGE - 0.04), y(1.6)); else slats(x(1.6), x(EDGE - 0.04), y(1.6), y(EDGE - 0.04));
           const E = (P) => (s > 0 ? P : P.map(([l, h]) => [-l, h]).reverse()); run(paint(0.34, steel), x(EDGE), y(EDGE), E([[0.05, -0.06], [0.02, -0.06], [0.02, -1.35], [0.12, -1.35], [0.12, -1.39]].reverse())); run(paint(0.3, dim), x(EDGE), y(EDGE), E([[0, -1.35], [0, -0.06], [0.05, -0.06]].reverse())); // the girder at the edge: its outer and its inner face
-          for (const h of [0.36, 0.7, 1.06]) { const r = h > 1 ? 0.027 : 0.02, P = []; for (let q = 0; q <= 6; q++) { const t = (q / 6) * 6.283185; P.push([Math.cos(t) * r, h + Math.sin(t) * r]); } run(paint(0.45, steel), x(EDGE - 0.03), y(EDGE - 0.03), P, [0, h]); } });
+          for (const h of [0.36, 0.7, 1.06]) { const r = h > 1 ? 0.027 : 0.02, P = [], n = detail.low ? 4 : 6; for (let q = 0; q <= n; q++) { const t = (q / n) * 6.283185; P.push([Math.cos(t) * r, h + Math.sin(t) * r]); } run(paint(0.45, steel), x(EDGE - 0.03), y(EDGE - 0.03), P, [0, h]); } });
       } else {
         const [a, a1] = [first[0] - 1.9, first[1] - 1.9], [b, b1] = [last[0] + 1.9, last[1] + 1.9]; M.quad(D(S.bed), [[f, a, -0.21, (f.s - M.base) / 3.8, 0], [g, a1, -0.21, (g.s - M.base) / 3.8, 0], [g, b1, -0.21, (g.s - M.base) / 3.8, (b1 - a1) / 3.8], [f, b, -0.21, (f.s - M.base) / 3.8, (b - a) / 3.8]], [0, 0, 1], [2.5, 2.35, 2.2]);
         sides.forEach((s, i) => { if (!open[i]) return; const [c, d] = i ? last : first, x = c + s * 2.9, y = d + s * 2.9, E = (P) => (s > 0 ? P : P.map(([l, h]) => [-l, h]).reverse()); M.quad(D(S.bed), s > 0 ? [[f, c + 1.9, -0.21, (f.s - M.base) / 3.8, 0], [g, d + 1.9, -0.21, (g.s - M.base) / 3.8, 0], [g, y, -0.34, (g.s - M.base) / 3.8, 0.27], [f, x, -0.34, (f.s - M.base) / 3.8, 0.27]] : [[f, x, -0.34, (f.s - M.base) / 3.8, 0.27], [g, y, -0.34, (g.s - M.base) / 3.8, 0.27], [g, d - 1.9, -0.21, (g.s - M.base) / 3.8, 0], [f, c - 1.9, -0.21, (f.s - M.base) / 3.8, 0]], [s * 0.13, 0, 0.99], [2.2, 2.05, 1.9]);
