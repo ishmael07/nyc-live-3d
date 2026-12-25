@@ -1,7 +1,7 @@
 // The hall between the street and the trains: the arms of the turnstiles, and the people who walk through them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { armAt, spin, pushed, cabinet, tripod, exitGate, LANE, HALF, HUB } from '../src/live/gates.js';
+import { armAt, spin, pushed, cabinet, tripod, exitGate, vendor, booth, BOOTH, LANE, HALF, HUB } from '../src/live/gates.js';
 import { createHallCrowd, wayOf } from '../src/walk/people/hall.js';
 
 const near = (a, b, e = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) < e), TURN = (2 * Math.PI) / 3;
@@ -11,11 +11,12 @@ test('three arms, one across the way; a third of a turn puts the next one in its
   assert.equal(pushed(-1), 0); assert.equal(pushed(1), 1); assert.ok(pushed(0) > 0.3 && pushed(0) < 0.6);
 });
 test('the parts of a turnstile are whole, and between two of them there is room for a person', () => {
-  for (const P of [cabinet(true), cabinet(false), tripod, exitGate()]) { assert.ok(P.n > 100 && P.i.length % 3 === 0); for (const k of ['p', 'a', 'u', 'c']) assert.ok(P[k].every(Number.isFinite)); assert.ok(P.i.every((i) => i < P.n)); }
+  for (const P of [cabinet(true), cabinet(false), tripod, exitGate(), vendor, booth]) { assert.ok(P.n > 100 && P.i.length % 3 === 0); for (const k of ['p', 'a', 'u', 'c']) assert.ok(P[k].every(Number.isFinite)); assert.ok(P.i.every((i) => i < P.n)); }
   let reach = 0; for (let i = 0; i < tripod.n; i++) reach = Math.min(reach, tripod.p[i * 3]); assert.ok(LANE - 2 * HALF > 0.6); assert.ok(HUB[0] + reach > -(LANE - HALF) + 0.03, 'the arm does not touch the next cabinet'); assert.ok(HUB[0] + reach < -(LANE - HALF) + 0.2, 'and nobody slips past it');
+  for (let i = 0; i < booth.n; i++) { const [l, a, h] = booth.p.subarray(i * 3, i * 3 + 3); assert.ok(l > -0.2 && l < BOOTH.d + 0.01 && Math.abs(a) < BOOTH.a + 0.11 && h >= 0 && h < BOOTH.h + 0.01, `the booth keeps to its place: ${l} ${a} ${h}`); }
 });
 // a hall as station.js returns it, without its picture
-const hall = (n = 2, ways = []) => { const W = 5.6, S0 = -12, S1 = 12, G0 = -2.7, dw = n > 2 ? 2.2 : 2.6, boxes = [[-W - 1, -W, S0, S1], [W, W + 1, S0, S1], [2.65, W, -7.05, -3.55], [-W, -W + 0.68, -8.7, -5.5], [-W, -2.85, -0.12, 0.12], [2.85, W, -0.12, 0.12]]; for (let i = 0; i <= 6; i++) boxes.push([G0 + i * 0.9 - HALF, G0 + i * 0.9 + HALF, -0.66, 0.66]); for (const [x, y] of [[-3.5, -9.4], [3.5, -9.4], [-3.6, 6.2], [3.6, 6.2]]) boxes.push([x - 0.25, x + 0.25, y - 0.25, y + 0.25]);
+const hall = (n = 2, ways = []) => { const W = 5.6, S0 = -12, S1 = 12, G0 = -2.7, dw = n > 2 ? 2.2 : 2.6, boxes = [[-W - 1, -W, S0, S1], [W, W + 1, S0, S1], [2.65, W, -7.05, -3.55], [-W, -W + 0.68, -8.7, -5.5], [-W, -2.85, -0.12, 0.12], [2.85, W, -0.12, 0.12]]; for (let i = 0; i <= 6; i++) boxes.push([G0 + i * 0.9 - HALF, G0 + i * 0.9 + HALF, -0.66, 0.66]); for (const [x, y] of [[-3.5, -9.144], [3.5, -9.144], [-3.5, -4.572], [-3.5, 0], ...[-1, 1].flatMap((d) => (ways.some((w) => w.sd === d) ? [6.3, 10.7] : [4.572, 9.144]).slice(0, n > 2 ? 1 : 2).map((y) => [d * 3.5, y]))]) boxes.push([x - 0.25, x + 0.25, y - 0.25, y + 0.25]);
   return { W, S0, S1, X: 100, Y: 200, up: { l: 0, w: 3 }, gates: [0, 1, 2, 3, 4, 5].map((i) => G0 + i * 0.9 + 0.45), downs: Array.from({ length: n }, (_, i) => ({ l: (i - (n - 1) / 2) * (n > 2 ? 3.5 : 4.6), w: dw })), ways, boxes }; };
 test('the way through the hall runs clear of everything that stands there', () => {
   for (const n of [1, 2, 3]) for (const ways of [[], [{ sd: 1, s: 4.2, trigger: 7.5 }, { sd: -1, s: 4.2, trigger: -7.5 }, { sd: 1, s: 8.4, trigger: 7.5 }]]) { const h = hall(n, ways); for (let k = 0; k < 6; k++) for (const end of [...h.downs, ...ways]) for (const u of [0, 0.3, 0.7, 1]) for (const inwards of [true, false]) {
