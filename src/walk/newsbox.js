@@ -64,7 +64,7 @@ export function adMaterial(low) {
       #ifdef USE_INSTANCING_COLOR
       { float f=step(1.5,uv.x); int n=int(mod(floor(instanceColor.r+.5)+f*7.,${ADS}.)+.5); vec4 r=uAd[n]; vInk=uInk[n]; vMapUv=r.xy+vec2(.004+.992*(uv.x-2.*f),.996-.992*uv.y)*r.zw; }
       #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow; varying vec3 vInk;').replace('#include <color_fragment>', '').replace('#include <map_fragment>', `{ vec4 t=texture2D(map,vMapUv); float w=clamp(fwidth(t.a)*.7,.1,.5); diffuseColor.rgb*=mix(t.rgb,vInk,smoothstep(.5-w,.5+w,t.a)); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*(1.5*(.08+uGlow));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow; varying vec3 vInk;').replace('#include <color_fragment>', '').replace('#include <map_fragment>', `{ vec4 t=texture2D(map,vMapUv); float w=clamp(fwidth(t.a)*.7,.1,.5); diffuseColor.rgb*=mix(t.rgb,vInk,smoothstep(.5-w,.5+w,t.a)); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*(.12+3.2*uGlow);`);
   };
   m.onBeforeRender = (r) => { if (asked) return; asked = true; loadPosters({ renderer: r, low }).then((t) => { m.map = t; none.dispose(); }); };
   m.customProgramCacheKey = () => 'ads'; return shade(m, { wet: 0.3 });

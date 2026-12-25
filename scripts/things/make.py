@@ -12,6 +12,9 @@ def encode(a, f, args):
     exe, env = (os.path.join(KTX, 'bin/ktx'), dict(os.environ, LD_LIBRARY_PATH=os.path.join(KTX, 'lib'))) if KTX else ('ktx', None); p = os.path.join(ray.WORK, os.path.basename(f) + '.png'); Image.fromarray(a).save(p, compress_level=1); subprocess.run([exe, 'create', *args[:4], '--generate-mipmap', '--threads', '2', *args[4:], p, f], check=True, env=env); os.remove(p); return os.path.getsize(f)
 def half(a, normal=False):
     b = a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, 4).astype(np.float32).mean((1, 3)); return np.clip(np.rint(b), 0, 255).astype(np.uint8)
+def facing(P, N, T):
+    """Every face wound so that it looks the way its normals do: the game does not draw a face from behind."""
+    w = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); b = (w * N[T].sum(1)).sum(1) < 0; T = T.copy(); T[b] = T[b][:, ::-1]; return T
 def model(full, f, levels):
     """Three lots of triangles (solid, cut out, clear); in each the pieces `thing.level`."""
     lods = []
@@ -23,6 +26,7 @@ def model(full, f, levels):
                 if g is None: continue
                 T = g['F'][g['layer'] == y]
                 if not len(T): continue
+                T = facing(g['P'], g['N'], T)
                 u, i = np.unique(T, return_inverse=True); P.append(g['P'][u]); N.append(g['N'][u]); U.append(g['uv'][u]); X.append(g['X'][u]); F.append(i.reshape(-1, 3) + n); parts.append((f'{name}.{l}', m, len(T))); n += len(u); m += len(T)
         if not P: P, N, U, X, F, parts = [np.zeros((3, 3))], [np.tile([0., 0, 1], (3, 1))], [np.zeros((3, 2))], [np.zeros((3, 4))], [np.array([[0, 1, 2]])], [('none.9', 0, 1)]
         lods.append(lod(np.concatenate(P), np.concatenate(F), np.concatenate(N), np.concatenate(U), parts, mixA=(np.concatenate(X), 'u8n')))

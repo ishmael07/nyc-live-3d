@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rnd } from './grammar.js';
 import { BIG } from './front/words.js';
+import { LOOK } from './trades.js';
 const { max, min, round, floor, sqrt } = Math;
 
 // ---------------------------------------------------------------- lettering
@@ -46,7 +47,7 @@ const maker = (s, letters, out, ox, oy) => { const X = s.x + ox, Y = s.y + oy, n
 const un = (t) => [0, 8, 16].map((k) => (((t >> k) & 255) / 255) ** 2), mixed = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), WHITE = [0.8, 0.8, 0.76], BLACK = [0.012, 0.012, 0.014], NONE = [0, 0, 0];
 /** Boards and letters of one shop. s.board: p painted board, r raised letters on a board, l box lit from within, m metal letters on the wall itself, w the name on the awning (tenants.js). far: metres to the eye, small print is for near ones. */
 export function signsOf(s, letters, out, ox, oy, far = 0) {
-  if (s.wall) return painted(s, letters, out, ox, oy); const rec = maker(s, letters, out, ox, oy), R = rnd(floor(s.seed * 1e6) + 11), r = [R(), R(), R(), R(), R(), R(), R(), R()], back = un(s.back), ink = un(s.ink), hc = min(0.72, s.fascia - 0.14), y0 = s.y0 + 0.1, lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null);
+  if (s.trade) return works(s, letters, out, ox, oy, far); if (s.wall) return painted(s, letters, out, ox, oy); const rec = maker(s, letters, out, ox, oy), R = rnd(floor(s.seed * 1e6) + 11), r = [R(), R(), R(), R(), R(), R(), R(), R()], back = un(s.back), ink = un(s.ink), hc = min(0.72, s.fascia - 0.14), y0 = s.y0 + 0.1, lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null);
   if (s.shut === 2) return empty(s, rec, r, G, back, hc, y0, full);
   if (s.text) {
     const L = G(s.text, s.face), big = BIG.test(s.line || ''), line = full && s.line && (big || r[4] < { l: 0.8, w: 0.75, r: 0.45, p: 0.4 }[s.board]) ? G(s.line, big ? FACE.world : r[5] < 0.55 ? FACE.narrow : FACE.plain) : null, small = line && !big, ends = full && !big && s.w > 4.4 && (s.board === 'l' || s.board === 'w') && r[6] < 0.6, no = ends && s.no ? G(s.no, FACE.block) : null, tel = ends && s.phone ? G(s.phone, FACE.narrow) : null;
@@ -57,14 +58,14 @@ export function signsOf(s, letters, out, ox, oy, far = 0) {
     else if (hc > 0.24) {
       if (full && /^(el|main|corner)$/.test(s.quarter) && r[3] < 0.16) rec(0, (r[2] - 0.5) * 0.12, y0 - 0.05, s.w * 0.985, hc + 0.11, 0.02, mixed(un(s.cloth), WHITE, 0.25), 0, WHITE, 0, null); // the board of the shop before looks out behind the new one
       if (s.board === 'p') face(0.022, y0, s.w, hc, 0.05, s.goose ? 0.3 : 0, lit, 0.58); else if (s.board === 'r') face(0.012, y0, s.w, hc, 0.1, 1, lit, 0.58); else if (s.board === 'l') face(0.004, y0, s.w * (s.text.length > 13 || small || no || tel || r[0] < 0.6 ? 0.985 : 0.76), hc, 0.17 + 0.07 * r[1], 2, lit, 0.66);
-      else { const h = s.tall ? min(0.42, hc) : hc; rec(0.025, 0, y0 + (hc - h) / 2, s.w, h, 0.05, back, 4, s.tall ? (ink[0] + ink[1] > 0.9 ? [0.5, 0.38, 0.16] : ink) : r[2] < 0.55 ? BLACK : [0.52, 0.5, 0.46], lit, L, { fill: s.tall ? 0.7 : 0.6 }); }
+      else { const h = s.tall ? min(0.42, hc) : hc; rec(0.025, 0, y0 + (hc - h) / 2, s.w, h, 0.05, back, 4, s.tall ? (ink[0] + ink[1] > 0.9 ? [0.5, 0.38, 0.16] : ink) : r[2] < 0.55 && !s.dark /* black on black glass */ ? BLACK : [0.52, 0.5, 0.46], lit, L, { fill: s.tall ? 0.7 : 0.6 }); }
     }
     if (s.awning === 1) { const c = un(s.cloth), k = r[4] < 0.45 && full && s.line && !BIG.test(s.line) ? G(s.line, FACE.narrow) : G(s.text, s.board === 'p' ? s.face : 0); rec(1.2305, 0, s.h - 0.6 - 0.212, min(s.w * 0.92, 5.2), 0.2, 0.004, NONE, 5.4, c[0] + c[1] + c[2] > 0.9 ? [0.02, 0.02, 0.025] : [0.78, 0.75, 0.66], 0, k, { fill: 0.68 }); }
     if (s.blade) hanging(s, rec, r, G, back, ink, lit, ox, oy, full);
   }
   if (!full) return; const glass = -0.1395, up = s.awning ? 1.42 : 1.68 + r[0] * 0.25, foot = s.style ? 0.32 : 0.5;
   if (s.no && !s.tall) rec(-0.757, s.door, 2.27, 0.8, 0.22, 0.004, NONE, 5.4, r[1] < 0.4 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.no, r[1] < 0.4 ? FACE.serif : FACE.plain), { fill: 0.62 }); // the number of the house over the door of the shop
-  if (s.pw > 1) { const P = (dx, z, w, h, dp, ...o) => rec(glass, s.pane + dx, z, w, h, dp, ...o); if (s.words) P(0, s.neon || s.tube ? foot + 0.42 : up, min(s.pw * 0.84, 1.7), 0.17, 0.012, NONE, 5.4, r[2] < 0.3 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.words, r[3] < 0.5 ? FACE.plain : FACE.serif), { fill: 0.8 });
+  if (s.pw > 1) { const P = (dx, z, w, h, dp, ...o) => rec(glass, s.pane + dx, z, w, h, dp, ...o); if (s.words) P(0, s.neon || s.tube || /clothes|home/.test(LOOK[s.kind]?.room) /* a red star may hang above them */ ? foot + 0.42 : up, min(s.pw * 0.84, 1.7), 0.17, 0.012, NONE, 5.4, r[2] < 0.3 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.words, r[3] < 0.5 ? FACE.plain : FACE.serif), { fill: 0.8 });
     const e = (r[4] - 0.5) * (s.pw - 0.9) * 0.7; if (s.neon) P(s.tube ? -s.pw * 0.2 : e, up - 0.02, 0.6, 0.3, 0.016, BLACK, 7, [1, 0.06, 0.02], 1, G('Open', r[5] < 0.7 ? FACE.plain : FACE.script), { fill: 0.44, fit: 0.72 }); if (s.tube) P(s.neon ? s.pw * 0.2 : e, up - 0.05, min(s.pw * (s.neon ? 0.5 : 0.8), 1.25), 0.36, 0.014, NONE, 7.5, [[1, 0.09, 0.04], [0.12, 0.42, 1], [1, 0.32, 0.62], [0.25, 1, 0.45], [1, 0.62, 0.12]][floor(r[6] * 5)], 1, G(s.tube, r[7] < 0.55 ? FACE.script : FACE.block), { fill: 0.8 });
     if (s.menu) P(s.pw * (r[1] < 0.5 ? -0.3 : 0.3), 1.12, 0.5, 0.36, 0.012, NONE, 10, NONE, lit, null); } // on the inside of the pane: a word in vinyl, tubes, the bill of fare
   if (s.pole) rec(0, (r[0] < 0.5 ? -1 : 1) * (s.w / 2 - 0.05), 1.62, 0.2, 0.82, 0.24, WHITE, 8, NONE, lit, null); // red, white and blue, turning since the barbers were surgeons
@@ -79,10 +80,18 @@ function empty(s, rec, r, G, back, hc, y0, full) {
 function hanging(s, rec, r, G, back, ink, lit, ox, oy, full) {
   const nx = s.ty, ny = -s.tx, bx = s.x + ox + s.tx * s.bladeX, by = s.y + oy + s.ty * s.bladeX, z0 = s.h + 0.22 + (s.awning === 2 ? 0.5 : 0), L = G(s.text, s.face), at = (m, k, d) => [bx + nx * m + s.tx * k * d, by + ny * m + s.ty * k * d, nx * -d, ny * -d];
   for (const d of [1, -1]) {
-    if (s.hang === 2) { const w = 0.5, h = s.bladeH, t = 0.17, word = G(s.sort, FACE.stack); rec(0, 0, z0, w, h, t, back, 2.3, ink, lit, word || L, { fill: word ? 0.7 : 0.5, fit: 0.92, f: at(0.27 + w / 2, -t / 2, d) }); }
+    if (s.hang === 2) { const w = 0.5, h = s.bladeH, t = 0.17, word = G(s.sort, FACE.stack); rec(0, 0, z0, w, h, t / 2, back, 2.3, ink, lit, word || L, { fill: word ? 0.7 : 0.5, fit: 0.92, f: at(0.27 + w / 2, 0, d) }); } // two halves back to back: were each as thick as the sign, the back of one would lie in the face of the other
     else if (s.hang === 1) { const w = s.blade - 0.24, h = s.bladeH, t = 0.045, m = 0.22 + w / 2, icon = full ? G(ICON[s.kind], FACE.icon) : null, z = z0; rec(0, 0, z, w, h, t, back, 3, ink, 0, L, { fill: icon ? 0.2 : 0.34, fit: 0.8, cy: icon ? 0.26 : 0.5, f: at(m, -t / 2, d) }); if (icon) rec(0, 0, z + h * 0.4, w, h * 0.46, 0.002, NONE, 5.4, ink, 0, icon, { fill: 0.95, f: at(m, t / 2 + 0.001, d) }); }
     else { const w = s.blade - 0.28; rec(0, 0, z0 + 0.02, w, 0.46, 0.004, back, 0, ink, lit * 0.4, L, { fill: 0.42, f: at(0.26 + w / 2, 0.0445, d) }); }
   }
+}
+const RATES = [['Up to 1/2 hr', 11], ['Up to 1 hr', 19], ['Up to 2 hrs', 28], ['Up to 10 hrs', 41], ['Max to 24 hrs', 54]];
+/** The board over the gate of a fire house, a garage or a workshop, with a small line under the word; for parking also a box of light on end, and the rates on the pier beside the gate. */
+function works(s, letters, out, ox, oy, far) {
+  const rec = maker(s, letters, out, ox, oy), back = un(s.back), ink = un(s.ink), lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null), line = G(s.line, FACE.narrow), t = lit ? 0.17 : 0.035, nx = s.ty, ny = -s.tx;
+  rec(0.012, 0, s.y0, s.w, s.h, t, back, lit ? 2 : 0, ink, lit, G(s.text, s.trade !== 'work' || s.seed < 0.6 ? FACE.block : FACE.plain), line ? { fill: 0.48, cy: 0.63 } : { fill: 0.62 }); if (line) rec(0.0145 + t, 0, s.y0 + s.h * 0.09, s.w * 0.88, s.h * 0.24, 0.004, NONE, 5.4, ink, lit, line, { fill: 0.74, fit: 1 });
+  if (s.mast) { const { x, z, h } = s.mast, w = 0.62, bx = s.x + ox + s.tx * x, by = s.y + oy + s.ty * x, m = 0.3 + w / 2, L = G('Park', FACE.stack); for (const d of [1, -1]) rec(0, 0, z, w, h, 0.1, back, 2.3, ink, 1, L, { fill: 0.74, fit: 0.9, f: [bx + nx * m, by + ny * m, nx * -d, ny * -d] }); }
+  if (s.rates && full) { const x = s.rates, k = 1 + (floor(s.seed * 7) - 3) * 0.06, row = (z, h, q, c, fill) => q && rec(0.0345, x, z, 0.6, h, 0.003, NONE, 5.4, c, 0, q, { fit: 1, fill }); rec(0.012, x, 1.3, 0.68, 1.02, 0.02, [0.74, 0.73, 0.68], 0, BLACK, 0, null); row(2.12, 0.14, G('Parking Rates', FACE.block), [0.5, 0.02, 0.02], 0.72); RATES.forEach(([a, b], i) => row(1.93 - i * 0.115, 0.1, G(`${a}  $${(b * k).toFixed(2)}`, FACE.narrow), [0.02, 0.02, 0.025], 0.7)); row(1.34, 0.07, G('Plus 18 3/8 % parking tax', FACE.narrow), [0.02, 0.02, 0.025], 0.7); }
 }
 /** Faded lettering on a bare brick wall, one to three rows one above the other. The box stands in the wall, only its face comes out. */
 function painted(s, letters, out, ox, oy) {
@@ -90,4 +99,4 @@ function painted(s, letters, out, ox, oy) {
   s.rows.forEach((t, i) => { const L = letters.get(t, i ? 5 : 4); if (!L) return; const h = H * (i ? 0.82 : 1), k = min((h * 0.8) / L.h, (s.w * 0.96) / L.w), uw = s.w / k / 512, uh = h / k / 64; out.push(x, y, s.y0 + (n - 1 - i) * H, 0.09, s.tx, s.ty, s.w, h, s.seed, 0, 0, 6, ...ink, 2 * L.cell, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh); });
 }
 /** House number in gold leaf on the glass over the door; the companies of a fire house in letters of their own size. */
-export function numberOf(s, letters, out, ox, oy) { const L = letters.get(s.text, 1); if (!L) return; const [cw, ch] = letters.size, h = s.h || 0.2, w = s.w || 0.62, k = min((h * 0.72) / L.h, (w * 0.95) / L.w), uw = w / k / 512, uh = h / k / 64; out.push(s.x + ox + s.ty * 0.085, s.y + oy - s.tx * 0.085, s.z, 0.005, s.tx, s.ty, w, h, 0, 0, 0, 5, 0.72, 0.52, 0.2, 2 * L.cell, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh); }
+export function numberOf(s, letters, out, ox, oy) { const L = letters.get(s.text, 1); if (!L) return; const [cw, ch] = letters.size, [w, h] = s.size || [0.62, 0.2], k = min((h * 0.72) / L.h, (w * 0.95) / L.w), uw = w / k / 512, uh = h / k / 64; out.push(s.x + ox + s.ty * 0.085, s.y + oy - s.tx * 0.085, s.z, 0.005, s.tx, s.ty, w, h, 0, 0, 0, 5, 0.72, 0.52, 0.2, 2 * L.cell, L.x + cw * (0.5 - uw / 2), L.y + ch * (0.5 - uh / 2), cw * uw, ch * uh); }

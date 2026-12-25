@@ -7,12 +7,14 @@ import { createMaterials } from './material.js';
 import { createParts, want, pickWalls, ghost } from './lod.js';
 import { loadSkin, flushSkin, skinBytes } from './skin/index.js';
 import { waysOf, dressNear } from './skin/ways.js';
-import { strike } from './skin/hours.js';
+import { strike, hourOf } from './skin/hours.js';
 import { createLetters, signsOf, numberOf } from './shopsigns.js';
 import { loadRooms } from './front/glass.js';
 import { inside } from './solids.js';
 import { cross } from '../icons/slice.js';
 import { createWork } from '../work.js';
+import { frontOf } from '../lamps.js';
+import { ROOM } from './front/rooms.js';
 import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url';
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
 const KERB = 0.15, { max, min, abs, hypot, floor, round } = Math;
@@ -41,7 +43,7 @@ export function createSolids({ quality, base, renderer, streets, lamps, env, sam
     const like = (cap) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(new THREE.BufferAttribute(new M.idx.constructor(cap), 1).setUsage(THREE.DynamicDrawUsage)); q.boundingSphere = c.far.geometry.boundingSphere; q.setDrawRange(0, 0); return q; }, n = M.idx.length, n0 = min(n, 120000);
     c.nearM = mesh(like(n), mats.near, mats.nearDark, 0, c.x, c.y); c.walls3 = [c.nearM, mesh(like(n0), none3, mats.nearDark, 1, c.x, c.y), mesh(like(n), none3, mats.nearDark, low ? 6 : 2, c.x, c.y)]; for (const q of c.walls3) q.visible = false;
     c.near = { inst: m.inst, groups: m.groups, spans: m.spans, runs: m.runs, idx: M.idx, on: (k) => mats.level[c.row + k] > 0 || c.goal[k] > 0, shops: m.shops, doors: m.doors, boxes: m.boxes, tris: 0, bytes: M.n * 44 + (n * 2 + n0) * M.idx.BYTES_PER_ELEMENT, ms: m.ms }; bytes += c.near.bytes; dirty = dirty || 1;
-    const L = []; for (const s of m.shops) if (s.lit) { const n = max(1, round(s.w / 5)); for (let k = 0; k < n; k++) { const f = ((k + 0.5) / n - 0.5) * s.w, t = s.seed; L.push([c.x + s.x + s.tx * f + s.ty * 0.3, c.y + s.y + s.ty * f - s.tx * 0.3, 9, 2.7 + t, 2.2 + t * 0.5, 1.5 + (1 - t), s.ty, -s.tx]); } } for (let i = 0; i < m.lights.length; i += 3) L.push([c.x + m.lights[i], c.y + m.lights[i + 1], 5, 1.3, 0.9, 0.5, 0, 0]); lamps?.add(`sol${c.key}`, L);
+    const L = []; for (const s of m.shops) if (s.lit) L.push(frontOf(s, c.x, c.y)); for (let i = 0; i < m.lights.length; i += 6) { const [x, y, h, half, tx, ty] = m.lights.subarray(i, i + 6); L.push(half ? frontOf({ x, y, tx, ty, w: half * 2, h, seed: (x * 0.37 + y * 0.73) % 1, room: ROOM.lobby }, c.x, c.y) : [c.x + x, c.y + y, 5, 1.3, 0.9, 0.5, 0, 0]); } lamps?.add(`sol${c.key}`, L);
   }
   function dropNear(c) { if (!c.near) return; bytes -= c.near.bytes; for (const q of c.walls3) { q.geometry.dispose(); q.removeFromParent(); } c.near = c.nearM = c.walls3 = null; mats.level.fill(0, c.row, c.row + c.n); c.goal.fill(0); mats.touch(); lamps?.drop(`sol${c.key}`); dirty = dirty || 1; }
   function drop(c) { dropNear(c); setCut(`sol${c.key}`, null); if (c.far) { c.far.geometry.dispose(); c.far.removeFromParent(); } mats.give(c.row, c.n); bytes -= c.bytes; for (const q of c.icons) icons.delete(q.bin); chunks.delete(c.key); }
@@ -60,10 +62,10 @@ export function createSolids({ quality, base, renderer, streets, lamps, env, sam
   const api = {
     group, icons, herds: () => parts.herds, get loading() { return asked.size + come.length; }, get ready() { return ready; }, chunks, mats, letters: () => letters,
     update(x, y, eye, dt) {
-      if (dead) return; tick++; const [ci, cj] = chunkAt(x, y), night = env ? env.night ?? 0 : 0; mats.U.uNight.value = night; mats.U.uMade.value = 1; if (env) strike(env); followSky(group); goods ||= loadRooms({ low, renderer, U: mats.U }); if (!letters && fonts) { letters = createLetters({ low, U: mats.U, renderer }); pics += letters.bytes; }
+      if (dead) return; tick++; const [ci, cj] = chunkAt(x, y), night = env ? env.night ?? 0 : 0; mats.U.uNight.value = night; mats.U.uMade.value = 1; if (env) strike(env); followSky(group); if (renderer) goods ||= loadRooms({ low, renderer, U: mats.U }); if (!letters && fonts) { letters = createLetters({ low, U: mats.U, renderer }); pics += letters.bytes; }
       if (ci !== at[0] || cj !== at[1]) { at = [ci, cj]; for (const c of [...chunks.values()]) if (!wanted(c.i, c.j, R + 1)) drop(c); for (const [k, q] of asked) if (!wanted(q.i, q.j, R + 1)) asked.delete(k); for (let k = come.length - 1; k >= 0; k--) if (!wanted(come[k].i, come[k].j, R + 1)) come.splice(k, 1); if (none.size > 400) none.clear(); }
       // ask for what is missing, the nearest first; near walls count a little less than ground that is still empty
-      let missing = 0; if (asked.size < 3) { const list = [], now = performance.now(), skip = (k) => asked.has(k) || (none.get(k) || 0) > now || come.some((m) => `${m.i},${m.j}${m.near ? 'n' : ''}` === k); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) { const k = `${i},${j}`, c = chunks.get(k), [ox, oy] = c ? [c.x, c.y] : chunkOrigin(i, j), d = gap({ x: ox, y: oy }, x, y); if (!c) { if (!skip(k)) list.push([d, i, j, 0, k]); } else if (c.n && !c.near && d < D.ask && !skip(`${k}n`)) list.push([d + 60, i, j, 1, `${k}n`]); } list.sort((a, b) => a[0] - b[0]); missing = list.length; for (const [, i, j, near, k] of list) { if (asked.size >= 3) break; asked.set(k, { id: ++id, i, j }); worker.postMessage({ id, i, j, near, night }); } }
+      let missing = 0; if (asked.size < 3) { const list = [], now = performance.now(), skip = (k) => asked.has(k) || (none.get(k) || 0) > now || come.some((m) => `${m.i},${m.j}${m.near ? 'n' : ''}` === k); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) { const k = `${i},${j}`, c = chunks.get(k), [ox, oy] = c ? [c.x, c.y] : chunkOrigin(i, j), d = gap({ x: ox, y: oy }, x, y); if (!c) { if (!skip(k)) list.push([d, i, j, 0, k]); } else if (c.n && !c.near && d < D.ask && !skip(`${k}n`)) list.push([d + 60, i, j, 1, `${k}n`]); } list.sort((a, b) => a[0] - b[0]); missing = list.length; for (const [, i, j, near, k] of list) { if (asked.size >= 3) break; asked.set(k, { id: ++id, i, j }); worker.postMessage({ id, i, j, near, night, hour: env ? hourOf(env) : undefined }); } }
       let m = null; const t0 = performance.now(); do { m = come.shift(); if (m) (m.near ? adoptNear : adoptFar)(m); } while (m && !ready && performance.now() - t0 < 8); /* one a frame, more while the first houses are still missing */ for (const c of chunks.values()) if (c.near && gap(c, x, y) > D.ask + 40) dropNear(c);
       if (!missing || !ready) { let ok = !m; for (const k of asked.values()) if (ok && gap({ x: chunkOrigin(k.i, k.j)[0], y: chunkOrigin(k.i, k.j)[1] }, x, y) < 90) ok = false; ready = ok && !come.length && chunks.size + none.size > 0; }
       levels(x, y, dt); for (const c of chunks.values()) if (c.far) { const d = gap(c, x, y), n = c.parts[eye.z > 6 && d < 250 ? 2 : d < (low ? 70 : 150) ? 1 : 0]; if (c.far.geometry.drawRange.count !== n) { c.far.geometry.setDrawRange(0, n); c.tris = n / 3; } }

@@ -138,7 +138,7 @@ export function nearWalls(M, h, add) {
     for (const c of o.cornices || []) if (c.y < h.zc) F.run(c.x0 - (c.x0 < 0.01 ? 0.02 : 0), c.x1, CORNICE(c.out, c.h), SLOT.corn, c.y);
     for (const s of o.stoops) { stoop(F, s, add, w); out.stoops.push({ ...s, w_: w }); } if (o.porch?.up > 0.3) out.porches.push({ ...o.porch, w_: w });
     for (const f of o.fences) { yard(F, f, add, w, h); out.fences.push({ ...f, w_: w }); }
-    for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1]]); if (o.doorAt) out.doors.push({ ...o.doorAt, w }); for (const m of o.marks) out.marks.push({ ...m, w_: w });
+    for (const s of o.shops) out.shops.push({ ...s, wall: w, o_: o }); for (const l of o.lights) out.lights.push([w.ax + w.tx * l[0] + w.ty * l[2], w.ay + w.ty * l[0] - w.tx * l[2], l[1], l[3] || 0, w.tx, w.ty]); if (o.doorAt) out.doors.push({ ...o.doorAt, w }); for (const m of o.marks) out.marks.push({ ...m, w_: w });
     for (const q of o.parts) if (q.y < h.zc) add(q, F, w);
     out.runs.push(from, M.idx.n - from, row, (w.ax + w.bx) / 2, (w.ay + w.by) / 2, w.L / 2, w.ty, -w.tx); // so that only walls which face the eye have to be drawn
   }

@@ -77,7 +77,7 @@ vec3 beads(vec3 n,vec3 p,float k){
   if(k<.02||gPx>.004) return n; bool top=abs(n.z)>.55, side=abs(n.y)>abs(n.x); vec2 q=top?p.xy:side?p.xz:p.yz; float soft=smoothstep(.004,.0012,gPx); vec3 r=n;
   for(int j=0;j<2;j++){ vec2 g=q/(j==0?.0125:.0062)+float(j)*17.3; if(!top) g.y=g.y*.62+uTime*(j==0?.22:.05)*step(.8,hs(vec2(floor(g.x),3.))); vec2 i=floor(g); float h=hs(i+float(j)*5.), rr=.16+.24*h; if(hs(i+9.1)>k*(j==0?.55:.8)) continue; vec2 e=(fract(g)-.5-(vec2(hs(i+3.3),hs(i+7.7))-.5)*.42)/rr; float d=dot(e,e); if(d<1.){ vec2 s=e*(1.-.35*d)*1.1*soft; r+=top?vec3(s,0.):side?vec3(s.x,0.,s.y):vec3(0.,s); } }
   return normalize(r); }
-vec4 gr, sd; float gDirty; const vec3 MUD=vec3(.118,.112,.104), SALT=vec3(.36,.355,.345);
+vec4 gr, sd; float gDirty; const vec3 MUD=vec3(.118,.112,.104), SALT=vec3(.30,.297,.29);
 /** What every part of the car wants to know about dirt: gFilm = how dull the dust makes the coat. */
 void road(vec3 p,vec3 n,bool clean){
   sd=fract(vMi.x*vec4(.6180340,.7548777,.5698403,.4142136)+vec4(.13,.37,.71,.29)); gr=texture2D(uGrime,vec2(p.x*.42+p.y*.23,p.z*.42+p.y*.31)+sd.xy); gDirty=mix(.18,1.,sd.y*sd.y)*(clean?.4:1.);
@@ -114,6 +114,8 @@ vec3 person(float k){ float who=floor(k/8.+.01), z=k-who*8., h=fract(vMi.y*7.31+
   else c=z<3.5?(cop||r<.5?vec3(.020,.022,.030):vec3(.045,.065,.12)):vec3(.02);
   return c*l; }
 vec3 plateOf(float part){ float i=vFg.x>.5?28.+mod(vMi.x,4.):mod(vFg.w,2.)>.5?24.+mod(vMi.x,4.):mod(vMi.x*7.+3.,24.); vec2 q=vec2(vCu.x,1.-vCu.y); vec3 c=cellPx(vec4(0.,0.,128.,64.),i,8.,q).rgb; gR=.42; gCoat=.25; if(part>8.5){ gE+=c*vec3(1.,.93,.8)*uGlow*.45*vDr.y*smoothstep(-.1,1.,q.y); } return c; }
+/** A burning lamp is hottest in its middle. */
+float heart(vec3 p){ vec4 b=uCarLm[0]; vec2 q=(vec2(abs(p.y),p.z)-vec2(b.x+b.y,b.z+b.w)*.5)/max(vec2(.05),vec2(b.y-b.x,b.w-b.z)*.5); return mix(1.5,.32,smoothstep(.1,1.05,length(q))); }
 const vec3 WHITE_L=vec3(1.,.95,.88), RED_L=vec3(1.,.020,.010), AMBER_L=vec3(5.5,1.7,.07);
 #ifdef DOORS
 uniform vec4 uHurt, uLamp4; uniform float uHurtS;
@@ -138,7 +140,7 @@ vec3 carSkin(vec3 paint){
   else if(part==8.||part==9.) c=plateOf(part);
   else if(part==10.){ float k=floor(vK.w+.5); if(vCu.x<-.5||k==2.||k==3.){ c=vec3(.012); gR=.4; }
     else if(k==1.){ float h=fract(vMi.x*.7320508+.21); vec3 g=h<.25?vec3(.26,.010,.022):h<.45?vec3(.010,.030,.15):h<.6?vec3(.012):h<.8?vec3(.012,.12,.085):vec3(.50,.17,.015); vec4 s=cellPx(vec4(0.,1152.,512.,128.),step(.5,fract(h*7.3)),2.,vec2(vCu.x,1.-vCu.y)); c=mix(g*(.7+.6*vCu.x),s.rgb,s.a); gE=c*vDr.y*(.15+1.4*uGlow); gR=.22; } // the board
-    else if(vCu.x<1.5&&k!=4.){ vec3 s=cellPx(vec4(256.,256.,128.,64.),mod(vMi.x,8.),4.,vec2(vCu.x,1.-vCu.y)).rgb; c=s*.9; gE=s*vDr.z*(.30+1.3*uGlow); gR=.35; } else { c=vec3(.75,.7,.55); gE=c*vDr.z*(.2+.8*uGlow); gR=.35; } }
+    else if(vCu.x<1.5&&k!=4.){ vec3 s=cellPx(vec4(256.,256.,128.,64.),mod(vMi.x,8.),4.,vec2(vCu.x,1.-vCu.y)).rgb; s=mix(vec3(.007),s,smoothstep(.22,.80,s.g)); c=s*.9; gE=s*vDr.z*(.30+1.3*uGlow); gR=.35; } else { c=vec3(.75,.7,.55); gE=c*vDr.z*(.2+.8*uGlow); gR=.35; } }
   else if(part==12.){ c=vec3(.62,.64,.66); gR=.03; gM=1.; }
   else if(part==13.){ c=dust(vec3(.030),.5); gR=.62; }
   else if(part==15.){ float k=floor(vK.w+.5), h=floor(k*.25+.01); k-=h*4.; vec3 t=k<.5?vec3(1.,.022,.014):k<1.5?vec3(.025,.10,1.):k<2.5?vec3(.85,.92,1.):vec3(1.,.42,.03); vec2 e=abs(fract(vec2(abs(n.x)>abs(n.y)?p.y:p.x,p.z)/.018)-.5); c=t*(.16+.30*smoothstep(.5,.1,max(e.x,e.y))); gR=.10; gCoat=1.; if(vFg.w>1.5){ float u=fract(uTime*1.18+h*.5); gE=t*(u<.4?(mod(u,.135)<.075?7.:1.6):.05); } }
@@ -150,9 +152,9 @@ vec3 carSkin(vec3 paint){
     if(part==2.){ gIn=1.; vec4 b=uDash; bool face_=p.x>b.x&&p.x<b.y&&p.z>b.z&&p.z<b.w;
       if(!face_&&(vFg.x+vFg.y>.5||sd.w<.62)){ float l=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(l*.13),smoothstep(.08,.26,l)); } // black leather, mostly; the rest as the picture has it
       if(vDr.y>.5&&face_){ float l=max(c.r,max(c.g,c.b)); gE+=c*smoothstep(.10,.5,l)*(.10+.75*uGlow); } } // the instruments shine
-    else if(part==1.&&vK.w>7.5){ c=mix(c,max(c,vec3(.52)),smoothstep(.3,.7,gM)); gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.9*uGlow):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
+    else if(part==1.&&vK.w>7.5){ gSh=.5+.5*gSh; c=mix(c,max(c,vec3(.62)),smoothstep(.3,.7,gM)); if(vK.w>8.5&&p.x>0.){ c=vec3(.80); gM=.65; gR=.20; gSh=.4+.6*gSh; } gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.7*uGlow)*heart(p):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
     else { c*=1.+1.3*smoothstep(.6,.9,gM)*smoothstep(.34,.16,gR)*smoothstep(.09,.2,c.g); // chrome
-      if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.42:.45); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
+      if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.20:.36); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
   #ifdef DOORS
     if(part!=2.&&part!=16.&&vK.z<.5) c=hurt(c,p,part);
     if(!gl_FrontFacing&&part!=2.&&part!=16.){ c=vec3(.045); gR=.85; gM=0.; gCoat=0.; gFilm=0.; gE=vec3(0.); gN=-gN; gIn=1.; }
@@ -182,7 +184,7 @@ vec3 carGlass(){
   if(red){ c=vec3(.30,.007,.007)*facet; gA=.55; float l=kind<1.5?on*(.12+uGlow*.95):kind<2.5?max(brake*2.6,on*(.05+uGlow*.5)):max(sg*2.6,on*uGlow*.35); gE=vec3(1.,.022,.012)*l*(.45+facet*.9); }
   else if(amber){ c=vec3(.26,.075,.006)*facet*(back?1.:.55); gA=back?.6:.30; gE=AMBER_L*sg*(.4+facet*.8); }
   else if(kind==5.){ c=vec3(.16)*facet; gA=.45; }
-  else { c=vec3(0.); gA=0.; float l=kind==6.?0.:on*(.6*uCarKind.y+7.5*uGlow); gE=WHITE_L*l; }
+  else { c=vec3(0.); gA=0.; float l=kind==6.?0.:on*(.6*uCarKind.y+7.5*uGlow)*heart(p); gE=WHITE_L*l; }
   gE*=alive; return c; }
 `;
 const TAME = /* glsl */ `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, q, m=here*2.3;
@@ -195,8 +197,9 @@ const TAME = /* glsl */ `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, 
 }
 #include <lights_fragment_end>`; // lacquer in the shade never shows more than a few times the light that is there, and sunny brick across the way must not turn a white van tan
 const CORNERS = /* glsl */ `{ float ao=gSh, nv=clamp(dot(geometryNormal,geometryViewDir),0.,1.); reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=clamp(pow(nv+ao,exp2(-16.*material.roughness-1.))-1.+ao,0.,1.);
+  float slit=smoothstep(.10,.72,ao); reflectedLight.directSpecular*=slit; reflectedLight.directDiffuse*=.30+.70*slit; // the sun hardly gets into the gap round a door
   #ifdef USE_CLEARCOAT
-    clearcoatSpecularIndirect*=mix(1.,clamp(ao*1.35,0.,1.),.8);
+    clearcoatSpecularIndirect*=mix(1.,clamp(ao*1.35,0.,1.),.8); clearcoatSpecularDirect*=slit;
   #endif
 }`;
 const v4 = (a, b = 0, c = 0, d = 0) => new THREE.Vector4(a, b, c, d);

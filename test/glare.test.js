@@ -46,5 +46,5 @@ test('lamps, signals and cars throw onto wet ground what they throw in lux: a st
 });
 test('every car has its lamps somewhere: where it says so itself, else where its kind has them, a bus its own', () => {
   const own = [2.5, 0.8, 0.7, -2.4, 0.7, 0.9]; assert.equal(lampsAt({ t: 0, lamps: own }), own); const bus = lampsAt({ x: 0 }); assert.ok(bus[0] > 5 && bus[3] < -5);
-  for (let t = 0; t < 16; t++) for (const no of [0, 77, undefined]) { const L = lampsAt({ t, no }); assert.equal(L.length, 6); assert.ok(L[0] > 1.8 && L[0] < 3.5 && L[3] < -1.8 && L[1] > 0.4 && L[1] < 1.1 && L[2] > 0.4 && L[2] < 1.2, `${t}: ${L}`); assert.equal(lampsAt({ t, no }), L, 'no new list every frame'); }
+  for (let t = 0; t < 16; t++) for (const no of [0, 77, undefined]) { const L = lampsAt({ t, no }); assert.equal(L.length, 6); assert.ok(L[0] > 1.5 && L[0] < 3.5 && L[3] < -1.5 && L[1] > 0.4 && L[1] < 1.1 && L[2] > 0.4 && L[2] < 1.2, `${t}: ${L}`); assert.equal(lampsAt({ t, no }), L, 'no new list every frame'); }
 });

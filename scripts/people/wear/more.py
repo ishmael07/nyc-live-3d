@@ -136,10 +136,27 @@ def cover(L, over, mats_=('coat',), reach=.045, edge=.014):
     P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; w = weld(P)[F]; e = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); rim = P[u[k == 1]]; rim = np.concatenate([rim[:, 0] * (1 - t) + rim[:, 1] * t for t in (0, .33, .67)]); far = cKDTree(rim); n = 0
     for i, q in enumerate(L.parts):
         if q[0] not in mats_: continue
-        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); go = np.abs(D[:, 2]) < .62
+        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); arm = [i for i, b in enumerate(L.p.bones) if any(k in b for k in ('UpperArm', 'Forearm', 'Hand'))]; go = (np.abs(D[:, 2]) < .62) & ((np.asarray(q[6]) * np.isin(q[5], arm)).sum(1)[f].mean(1) < .5)      # a sleeve hangs beside it, not under it
         for s_ in S: h = rays(P, F, s_ - D * .012, D, reach + .012); go &= h < reach + .011; go &= far.query(s_ + D * np.minimum(h, reach)[:, None])[0] > edge
         n += int(go.sum()); L.parts[i] = (*q[:3], f[~go], *q[4:7], int((~go[:q[7]]).sum()) if q[7] else 0)
     return n
+def beneath(L, over='scarf', back=.03, reach=.05, edge=.010):
+    """Triangles of the body's own clothes under a scarf that is tucked in, also those that stand out through it."""
+    p = L.p; P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; w = weld(P)[F]; e = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); rim = P[u[k == 1]]; far = cKDTree(np.concatenate([rim[:, 0] * (1 - t) + rim[:, 1] * t for t in (0, .33, .67)])) if len(rim) else None
+    x = L.X[p.F]; lo, hi = P.min(0) - .03, P.max(0) + .03; mid = x.mean(1); go = np.isin(p.M, [m for m in range(len(p.mats)) if p.part(m) == 'body']) & (mid > lo).all(1) & (mid < hi).all(1); i = np.nonzero(go)[0]; D = unit(L.N[p.F[i]].mean(1)); D[:, 2] *= .3; D = unit(D); ok = np.ones(len(i), bool)
+    for s_ in [mid[i]] + [x[i, j] * .85 + mid[i] * .15 for j in range(3)]:
+        h = rays(P, F, s_ - D * back, D, reach + back); ok &= h < reach + back - .001
+        if far is not None: ok &= far.query(s_ + D * (np.minimum(h, reach + back) - back)[:, None])[0] > edge
+    go[i[~ok]] = False; return go
+def soak(L, over='scarf', reach=.05, dark=.75):
+    """The shirt behind a scarf takes on the colour of the wool: a gap between its two ends is not white then."""
+    from dye import paint
+    p = L.p; P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; x = L.X[p.F]; mid = x.mean(1); c = L.pics[over][0]; c = np.median(np.asarray(c)[..., :3].reshape(-1, 3)[::97], 0) * dark; top = p.J[p.at['Neck']][2] - .02
+    for m in [m for m in range(len(p.mats)) if p.part(m) == 'body']:
+        i = np.nonzero((p.M == m) & (mid > P.min(0) - .02).all(1) & (mid < P.max(0) + .02).all(1) & (mid[:, 2] < top) & (mid[:, 1] < p.J[p.at['Neck']][1]))[0]
+        if not len(i): continue
+        D = unit(L.N[p.F[i]].mean(1)); D[:, 2] *= .3; D = unit(D); n = sum((rays(P, F, s_ - D * .03, D, reach + .03) < reach + .029).astype(int) for s_ in [mid[i]] + [x[i, j] * .85 + mid[i] * .15 for j in range(3)]); i = i[n >= 2]
+        if len(i): a = p.own(m); k = paint(p, p.F[i], *a.shape[:2])[..., None]; a[..., :3] = a[..., :3] * (1 - k) + c * k
 def hanging(T, Z, wide=5, soft=4, slope=.10):
     """Depth of the front of the dressed body as cloth sees it that hangs down from it: a picture (rows: height)."""
     D = nd.gaussian_filter(nd.minimum_filter(fill(T.front.D), wide), soft); r = T.front.res

@@ -13,6 +13,15 @@ def isles(p, m, top=.30):
     """Triangles of a material that belong to shoes: pieces of the net that end below this height."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; hi = np.full(c.max() + 1, -9.0); np.maximum.at(hi, c[f.ravel()], p.P[f.ravel(), 2]); return hi[c[f[:, 0]]] < top
+def paint(p, F, h, w, grow=3):
+    """The pixels of these triangles, a little wider."""
+    im = Image.new('L', (w, h)); d = ImageDraw.Draw(im)
+    for t in p.UV[F] * [1, -1] * [w, h] + [0, h]: d.polygon([tuple(q) for q in t], fill=255)
+    return nd.gaussian_filter(nd.maximum_filter(np.asarray(im, np.float32) / 255, grow * 2 + 1), 1.0)
+def tresses(p, m, where=False):
+    """Triangles of the head that are nothing but hair: pieces of the net behind the face (eyes and mouth are pieces of their own too, in front), and what is below the ears and wider than a neck."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1][f[:, 0]]; y = p.P[f][:, :, 1].mean(1); ids, i, size = np.unique(c, return_inverse=True, return_counts=True); mean = np.bincount(i, y) / size; eye = p.J[p.at['LEye']][1]; at = p.P[f].mean(1); nk = p.J[p.at['Neck']]; k = (size[i] < size.max()) & (mean[i] > eye + .075) | (at[:, 1] > eye + .075) & (at[:, 2] < p.J[p.at['LEye']][2] - .03) & (at[:, 2] > nk[2] - .02) & (np.hypot(at[:, 0], at[:, 1] - nk[1]) > .088); mask = p.M == m; mask[mask] = k; return mask if where else f[k]
 def region(p, m, names, z=(-1, 3), size=2048, grow=3, shoes=None):
     """Which pixels of the picture belong to triangles of these bones between two heights. shoes: only them (True) or all but them (False)."""
     lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; F = p.F[p.M == m]; k = np.isin(lead, [p.at[n] for n in names])[F].sum(1) >= 2; k &= True if shoes is None else isles(p, m) == shoes; f = F[k]; h = p.P[f][:, :, 2].mean(1); f = f[(h > z[0]) & (h < z[1])]; a = p.picture(m, 'color', size); im = Image.new('L', (a.shape[1], a.shape[0])); d = ImageDraw.Draw(im)
@@ -46,16 +55,22 @@ def top(p, color, z=(.8, 1.7), contrast=.9, keep=0, names=None):
     names = names or ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck'] + [f'{a} {b}' for a in 'LR' for b in ('Clavicle', 'UpperArm', 'Forearm', 'Thigh')]
     for m in mats_of(p, 'body'): c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, names, z, c.shape[1]) * (1 - skin_like(p, a)); c[..., :3] = out(recolor(a, k, color, keep, contrast))
     return p
-def hair(p, color, keep=.0, contrast=.75, brows=.6, light=1.0):
-    """Hair in another colour: the cards, and on the head all that is hair (found by its colour, away from the face)."""
-    ref = None
-    for m in mats_of(p, 'opacity'): c = p.own(m); a = lin_(c[..., :3]); k = (c[..., 3] > 40) if c.shape[2] > 3 else lum(a) > .002; ref = np.median(a[k], 0); c[..., :3] = out(recolor(a, np.ones(k.shape, np.float32), color, keep, contrast, float(lum(ref)) / light, .40))
+def hair(p, color, keep=.0, contrast=.75, brows=.6, light=1.0, solid=1.0):
+    """Hair in another colour: the cards, and on the head all that is hair (found by its colour, away from the face; what is much darker than the skin over the brows is the shade between the roots)."""
+    to = float(lum(lin_(hexa(color) * 255))); calm = lambda ref: contrast * float(np.clip(1 - .16 * np.log2(max(1e-3, to / max(ref, 1e-4))), .4, 1))      # the dark between the strands of brown hair is grey in white hair
+    for m in mats_of(p, 'opacity'):
+        c = p.own(m); a = lin_(c[..., :3]); k = (c[..., 3] > 40) if c.shape[2] > 3 else lum(a) > .002; ref = np.median(a[k], 0); c[..., :3] = out(recolor(a, np.ones(k.shape, np.float32), color, keep, calm(float(lum(ref))), float(lum(ref)) / light, .40))
+        if solid != 1 and c.shape[2] > 3: c[..., 3] = np.clip(c[..., 3] * solid, 0, 255)      # white cards over a dark head show every hole
     for m in mats_of(p, 'head'):
         c = p.own(m); a = lin_(c[..., :3]); s = c.shape[0]; y, x = np.mgrid[0:s, 0:c.shape[1]] / s; b = nd.gaussian_filter(a, (s / 700, s / 700, 0)); u = np.abs(x - .5); above = np.interp(u, [0, .10, .145, .185, .235, .262, .285, .5], [.085, .095, .135, .20, .265, .29, .40, .42]); prior = smooth(.012, -.030, y - above); chroma = lambda v: v / np.maximum(v.sum(-1, keepdims=True), 1e-4); f = np.median(a[int(.31 * s):int(.40 * s), int(.41 * s):int(.59 * s)].reshape(-1, 3), 0); q = np.median(a[(prior > .9) & (lum(a) > .002)], 0); ds = np.linalg.norm((chroma(b) - chroma(f)) * 2.2, axis=-1) + .55 * np.abs(np.log(np.maximum(lum(b), 1e-3) / lum(f))) * .5; dh = np.linalg.norm((chroma(b) - chroma(q)) * 2.2, axis=-1) + .55 * np.abs(np.log(np.maximum(lum(b), 1e-3) / lum(q))) * .5
-        k = smooth(-.10, .22, (ds - dh) / (ds + dh + 1e-4)); face = np.hypot(u / .165, (y - .36) / np.where(y < .36, .165, .15)); k *= smooth(.80, 1.05, face) * smooth(.60, .54, y) * (u < .5); k = np.maximum(k, prior); k = np.maximum(k, smooth(.42, .62, nd.gaussian_filter(k, s / 70)) * smooth(.95, 1.15, face)); k = np.maximum(k, smooth(.60, .64, y) * smooth(-.10, .22, (ds - dh) / (ds + dh + 1e-4))); k[(y > .585) & ((x < .205) | (x < .345) & (y > .855))] = 0; a = recolor(a, k, color, keep, contrast, float(lum(q)) / light, .3)
+        k = smooth(-.10, .22, (ds - dh) / (ds + dh + 1e-4)); face = np.hypot(u / .165, (y - .36) / np.where(y < .36, .165, .15)); k *= smooth(.80, 1.05, face) * smooth(.60, .54, y) * (u < .5); k = np.maximum(k, prior); [np.maximum(k, smooth(lo, hi, nd.gaussian_filter(k, s / r)) * smooth(.95, 1.15, face), out=k) for r, lo, hi in ((70, .42, .62), (32, .53, .68))]; k = np.maximum(k, smooth(.60, .64, y) * smooth(-.10, .22, (ds - dh) / (ds + dh + 1e-4))); k = np.maximum(k, smooth(.205, .175, y) * smooth(.62, .40, lum(b) / lum(f))); k[(y > .585) & ((x < .205) | (x < .345) & (y > .855))] = 0; a = recolor(a, k, color, keep, calm(float(lum(q))), float(lum(q)) / light, .3)
+        k2 = paint(p, tresses(p, m), *a.shape[:2]); a = recolor(a, k2 * (1 - np.clip(k, 0, 1)), color, keep, calm(float(lum(q))), float(lum(q)) / light, .3)
         if brows: e = np.maximum(np.exp(-(((x - .435) / .042) ** 2 + ((y - .243) / .016) ** 2) ** 2), np.exp(-(((x - .565) / .042) ** 2 + ((y - .243) / .016) ** 2) ** 2)); d = smooth(.98, .72, lum(b) / np.maximum(1e-4, nd.gaussian_filter(lum(a), s / 40))); a = recolor(a, e * d * brows, color, .2, .4)
         c[..., :3] = out(a)
     return p
+def tail(p, near=.72, down=.05, y0=.13):
+    """A pony tail that comes out under a hat: nearer to the head and lower than one tied for a bare head."""
+    lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; y, z = p.P[:, 1], p.P[:, 2]; w = smooth(y0, y0 + .035, y) * (lead == p.at['Head']) * (z > 1.3); p.P = p.P.copy(); p.P[:, 1] = y - (y - y0) * (1 - near) * w; p.P[:, 2] = z - down * w; return p
 def skin_(p, color, even=.15):
     """Another tone of skin: the light and dark of the old one, scaled (for people with dark hair). color: of the cheeks."""
     h = mats_of(p, 'head')[0]; a = lin_(p.own(h)[..., :3]); s = a.shape[0]; f = np.median(a[int(.31 * s):int(.40 * s), int(.41 * s):int(.59 * s)].reshape(-1, 3), 0); g = lin_(hexa(color) * 255) / f

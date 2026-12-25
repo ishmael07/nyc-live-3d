@@ -56,6 +56,11 @@ test('sixty tokens in all five boroughs, each with a place, a hint and a true se
 });
 
 // ---------------------------------------------------------------- clothes, stands, texts
+test('one can buy at the small carts, fruit stands and tables while they are up', () => {
+  for (const [kind, trade] of [['hotdog', 'hotdogcart'], ['coffee', 'coffeecart'], ['nuts', 'nutcart'], ['fruit', 'streetfruit'], ['table0', 'table'], ['table1', 'booktable'], ['table2', 'phonetable']]) {
+    const c = { cx: 0, cy: 0, i: 0, j: 0, ox: 0, oy: 0, trade: [[10, 10, 0.15, 0, 1, 1, 1, 1, 1, { kind }]] }, S = { streets: { around: () => [c] } }, b = { ...near(S, 8.9, 10) }; assert.equal(b.kind, trade, kind); assert.ok(STAND[trade], trade); assert.ok(TRADE[STAND[trade][2]]?.length > 2, trade); assert.ok(TRADE[STAND[trade][2]].every((g) => ITEMS[g]), trade);
+    assert.equal(near(S, 11.5, 10), null, 'from the road'); c.trade = []; assert.equal(near(S, 8.9, 10), null, 'gone for the night'); }
+});
 test('clothes change the figure and leave the rest as it was', () => { const base = { look: { top: 'tee', hair: 'short', hat: '' }, cols: [] }; for (const id of IDS.filter((i) => ITEMS[i].slot)) { assert.ok(SLOTS[ITEMS[id].slot], id); const o = outfit({ look: { ...base.look }, cols: ['#111', '#222', '#333', '#444', '#555', '#666'] }, { [ITEMS[id].slot]: id }); assert.ok(o.look && o.cols && Array.isArray(o.on), id); } });
 test('every line that is said exists for what it is said about', () => { for (const id of IDS) if (ITEMS[id].use === 'read' && !['atlas', 'subwaymap', 'localstops'].includes(id)) assert.ok(LN.READ[id]?.length || LN.READ.post, id); for (const k of ['food', 'drink', 'thing', 'wear', 'flower', 'brolly', 'trash']) assert.ok(LN.THANKS[k]?.length, k); for (const id of IDS) if (ITEMS[id].here) assert.ok(LN.HERE[id], id); for (const k of Object.keys(STAND)) assert.ok(k === 'bin' || k === 'mail' || TRADE[STAND[k][2]], k); });
 

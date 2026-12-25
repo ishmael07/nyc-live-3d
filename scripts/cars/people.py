@@ -56,7 +56,7 @@ def sit(name, hip, helm=None, lean=.36, knees=.30, spread=.13, size=1.):
 def fit(name, hip, helm, solid):
     """As sit, but somebody whose head fits under the roof: he sinks into the seat, leans back further, is not quite as tall. solid: Bvh of the car."""
     for size, lean, dz in ((1, .36, 0), (.985, .38, -.02), (.97, .40, -.04), (.955, .42, -.06), (.94, .44, -.08), (.925, .46, -.10), (.91, .48, -.12), (.90, .50, -.14)):
-        q = sit(name, np.asarray(hip) + [0, 0, dz], helm, lean, size=size); p = q.P.reshape(-1, 3); t = p[p[:, 2] > p[:, 2].max() - .10][::5]; T, _, _ = solid.hit(np.c_[t[:, :2], np.full(len(t), 4.)], np.tile([0, 0, -1.], (len(t), 1)), 5); room = float((4 - T - .028 - t[:, 2]).min())
+        q = sit(name, np.asarray(hip) + [0, 0, dz], helm, lean, size=size); p = q.P.reshape(-1, 3); t = p[p[:, 2] > p[:, 2].max() - .10][::5]; T, _, _ = solid.hit(np.c_[t[:, :2], np.full(len(t), 4.)], np.tile([0, 0, -1.], (len(t), 1)), 5); r = 4 - T - .028 - t[:, 2]; r = r[r > -.30]; room = float(r.min()) if len(r) else 9.  # a ray that falls through a slit of the roof says nothing
         if room > .02: break
     print(f'  {name}: {size:.2f} of his height, leans {lean:.2f}, sinks {-dz * 100:.0f} cm, {room * 100:.0f} cm above the head', flush=True); return q
 def few(q, n, low=None, cards=True):

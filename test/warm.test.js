@@ -27,3 +27,7 @@ test('the programs of the picture itself: ready only when all are; the last one 
   const w = createWarm(), r = fake(), s = new THREE.Scene(), q = mesh(null), M = [mat(), mat(), mat()]; s.add(q); w.begin(r); w.passes(r, s, null, q, M, M[2]); assert.equal(w.ready, false); assert.deepEqual(r.spaces, ['srgb-linear', 'srgb-linear', 'srgb']); assert.equal(q.material, null); r.finish(2); assert.equal(w.ready, false); r.finish(); assert.equal(w.ready, true); w.passes(r, s, null, q, M, M[2]); assert.equal(r.all.length, 3);
 });
 test('a renderer that cannot tell: everything as it always was', () => { const w = createWarm(), r = fake(false), s = new THREE.Scene(), a = mesh(mat()); s.add(a); assert.deepEqual(picture(w, r, s), [a]); assert.equal(r.all.length, 0); w.passes(r, s, null, a, [mat()], null); assert.equal(w.ready, true); });
+test('programs a graphics card cannot build are named, once each, and only when they are done', () => {
+  const w = createWarm(), gone = new Set(), gl = { LINK_STATUS: 1, isContextLost: () => false, getProgramParameter: (p) => !gone.has(p) }, P = ['road', 'glass', 'people'].map((name) => ({ name, program: { name }, done: true, isReady() { return this.done; } })), r = { getContext: () => gl, info: { programs: P } };
+  assert.deepEqual(w.broken(r), []); const q = { name: 'cars', program: {}, done: false, isReady() { return this.done; } }; P.push(q); gone.add(q.program); assert.deepEqual(w.broken(r), []); q.done = true; assert.deepEqual(w.broken(r), ['cars']); assert.deepEqual(w.broken(r), ['cars'], 'not twice');
+});

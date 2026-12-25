@@ -6,9 +6,9 @@ const { min, max, abs, hypot, cos, sin, atan2, PI } = Math, clamp = (x, a, b) =>
 export const place = (c, u, v, o = [0, 0]) => { const cs = cos(c.h), sn = sin(c.h); o[0] = c.x + u * cs - v * sn; o[1] = c.y + u * sn + v * cs; return o; };
 export const local = (c, x, y, o = [0, 0]) => { const cs = cos(c.h), sn = sin(c.h), dx = x - c.x, dy = y - c.y; o[0] = dx * cs + dy * sn; o[1] = dy * cs - dx * sn; return o; };
 /** Where one stands beside a door: row 0 front, 1 back; side 1 left, -1 right. */
-export const beside = (c, row, side) => { const L = layout(c.t), d = L.doors[min(L.doors.length - 1, row * 2 + (side > 0 ? 0 : 1))], u = d[0] + (d[1] - d[0]) * 0.42; return [u, side * L.out]; };
+export const beside = (c, row, side) => { const L = layout(c), d = L.doors[min(L.doors.length - 1, row * 2 + (side > 0 ? 0 : 1))], u = d[0] + (d[1] - d[0]) * 0.42; return [u, side * L.out]; };
 /** The hip of whoever sits there. */
-export const sits = (c, row, side) => { const L = layout(c.t); return row && L.back ? [L.back.x, side * L.back.y, L.back.z] : [L.seat[0], side * L.y, L.hip]; };
+export const sits = (c, row, side) => { const L = layout(c); return row && L.back ? [L.back.x, side * L.back.y, L.back.z] : [L.seat[0], side * L.y, L.hip]; };
 /** The way on foot round the car to a door, as points in its frame. */
 export function round(c, from, to) {
   const a = local(c, ...from), half = (c.len || c.l) / 2 + 0.5, w = c.w / 2; if (a[1] * to[1] > 0 && abs(a[1]) > w * 0.6) return [to]; if (abs(a[0]) > half - 0.25) return [[clamp(a[0], -half, half), to[1]], to]; const y = (a[1] < 0 ? -1 : 1) * (w + 0.45), F = abs(half - a[0]) + abs(half - to[0]), B = abs(half + a[0]) + abs(half + to[0]), u = F < B ? half : -half; return [[u, y], [u, to[1]], to];

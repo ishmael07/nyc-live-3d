@@ -60,6 +60,6 @@ export function createWear(play, skin, group) {
     put(id) { const q = ITEMS[id]; if (!q?.slot || !store.has(id)) return false; worn()[q.slot] = id; store.touch(); play.sound('cloth', play.me, 0.6); apply(); return true; },
     off(slot) { if (!worn()[slot]) return false; delete worn()[slot]; store.touch(); play.sound('cloth', play.me, 0.6); apply(); return true; },
     bones(d, at) { row.set(d.subarray(at + 48, at + 60)); fresh = true; }, // the head is bone 4
-    update() { if (!tops.length) return; const m = own.mesh, me = play.me, seen = fresh && !!m?.visible && (!me.first || me.selfie), h = own.h || 1; if (seen) { R.set(...row, 0, 0, 0, 1); T.makeRotationZ(me.heading).scale(V.set(h, h, h)).setPosition(me.x, me.y, me.z).multiply(R); } for (const t of tops) { t.visible = seen; if (seen) { t.matrix.copy(T); t.matrixWorldNeedsUpdate = true; } } },
+    update() { if (!tops.length) return; const m = own.mesh, me = play.me, seen = fresh && !!m?.visible && (!me.first || me.selfie), h = own.h || 1; if (seen) { R.set(...row, 0, 0, 0, 1); T.makeRotationZ(me.heading).scale(V.set(h, h, h)).setPosition(me.x, me.y, me.z).multiply(R); if (own.fit) T.multiply(own.fit); } for (const t of tops) { t.visible = seen; if (seen) { t.matrix.copy(T); t.matrixWorldNeedsUpdate = true; } } },
   };
 }

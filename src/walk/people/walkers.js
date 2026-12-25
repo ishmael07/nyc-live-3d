@@ -6,11 +6,13 @@ import { heat, share, hourOf, crowded } from './places.js';
 import { stage } from './gear.js';
 import { bring } from './company.js';
 import { chat } from './face.js';
+import { world, local, depth, foot, TOP } from '../ground/pits.js';
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), { abs, sin, cos, hypot, sqrt, atan2, min, max } = Math;
 const BASE = [0.05, 0.04, 0.075, 0.11, 0.10], FAN = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2], BODY = 0.5; // people per metre of an ordinary sidewalk in the busiest hour, by rank of the street
 /** Seconds until the cars get green if people may set out now, 0 while the hand is up. */
 export const walkFor = (group, p) => { const q = group ? p : p - G0 - 4, g = group ? G0 : G1; return q >= 0 && q < g - 15 ? g - q : 0; };
-export function createWalkers({ streets, me, make, traffic, low, env, sight = streets.clear, }) {
+/** flights: the stairs down to the subway (ground/pits.js); people go down there and come up in groups when a train has come in. */
+export function createWalkers({ streets, me, make, traffic, low, env, sight = streets.clear, flights = [] }) {
   const N = low ? 40 : 160, FAR = low ? 60 : 80, HIDE = low ? 44 : 60, list = [], pose = [0, 0, 0], q = [0, 0], g2 = [0, 0], ground = createGround(streets), rnd = Math.random, G = (k) => streets.tiles.get(k); let first = true, beat = 0, lx = 1e9, ly = 0, aim = 0, due = 0, born = 0, idle = 0;
   function at(e, o, s, out = pose) { const n = e.s.length; s = clamp(s, 0, e.len); let k = 1; while (k < n - 1 && e.s[k] < s) k++; const f = (s - e.s[k - 1]) / (e.s[k] - e.s[k - 1] || 1), ax = e.pts[k * 2 - 2], ay = e.pts[k * 2 - 1], bx = e.pts[k * 2], by = e.pts[k * 2 + 1], l = hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / l, uy = (by - ay) / l; out[0] = ax + (bx - ax) * f - uy * o; out[1] = ay + (by - ay) * f + ux * o; out[2] = atan2(uy, ux); return out; }
   // the streets that meet at each junction, by angle; a corner lies between two neighbours
@@ -116,12 +118,47 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
     if (c.kind && !c.r?.spots) return null; if (c.kind) { const A = c.kind > 1 ? c.r.spots.open : c.r.spots.path, i = Math.floor((rnd() * A.length) / 2) * 2; x = A[i] + (rnd() - 0.5) * 2; y = A[i + 1] + (rnd() - 0.5) * 2; if (!walkable(x, y, c.kind > 1)) return null; } else { const e = c.g.edges[c.i], F = flank(e, c.sg); s = c.a + rnd() * (c.b - c.a); at(e, c.sg * (F.h + 0.8 + rnd() * max(0.1, F.w - 1.35)), s); x = pose[0]; y = pose[1]; dir = pose[2]; if (ground.kerb(x, y) < 0.35 || ground.blocked(x, y)) return null; }
     const D = hypot(x - px, y - py), front = inCone(x, y), z = zone(x, y), n = total.want; if (D > FAR || D < (first ? 3 : 10) || rnd() > (D < 26 ? 1 : (front && !first && D > HIDE ? 40 : 26) / D) || (z && !first && D > 36) || (z === 1 && total.side > n * 0.28) || (z === 2 && total.back > n * 0.2) || (!first && !z && D > HIDE && total.far > n * 0.15)) return null; let far = false, out = false; if (!first && front) { if (D > HIDE) far = true; else { if (looks++ > 0) return null; if (sight(px, py, x, y) > 0.97) { if (c.kind || D < 25 || beat - opened < 16 || total.share < 0.3 || !door(x, y) || hypot(q[0] - px, q[1] - py) < 23) return null; opened = beat; x = q[0]; y = q[1]; far = out = true; } } } // in plain view people only come out of a shop
     for (const o of list) if (abs(o.x - x) < 0.8 && abs(o.y - y) < 0.8) return null;
-    const w = fresh(x, y); w.x = x; w.y = y; w.z = streets.height(x, y); if (w.style === 'text' && w.luck > 0.76) w.style = 'call'; w.top = (w.style === 'text' ? 1.0 : 1.16) + rnd() * 0.42; w.way ||= w.top > 1.42 ? 'brisk' : w.top < 1.24 ? 'calm' : w.luck < 0.3 ? 'cool' : 'easy'; w.v = 1.1; w.speed = 1.1; w.vo = w.vx = w.vy = w.age = w.stuck = w.push = w.tries = w.hit = w.over = w.mad = w.due = w.d = 0; w.gone = far ? 1 : 0; w.lead = null; w.slot = 0; w.halt = w.cross = w.leave = false; w.k = c.k; w.with = null; w.corner = null;
+    const w = begin(x, y); w.gone = far ? 1 : 0; w.k = c.k;
     if (c.kind) { w.heading = w.dir = rnd() * TAU; roam(w, c.kind > 1); if (c.kind === 1 && rnd() < 0.24) { w.style = 'run'; w.top = 2.5 + rnd() * 0.8; } if (!onward(w, w.leg)) return null; w.heading = w.dir = atan2(w.leg.y - y, w.leg.x - x); }
     else { const to = (me.x + cos(aim) * 24 - x) * cos(dir) + (me.y + sin(aim) * 24 - y) * sin(dir) > 0 ? 0 : 1, end = rnd() < (first || out ? 0.5 : z ? 0.94 : 0.84) ? 1 - to : to, side = end ? -c.sg : c.sg, /* most come this way */ e = c.g.edges[c.i]; along(w, c.g, { i: c.i, end }, side, end ? e.len - s : s); w.lat = clamp(ground.kerb(x, y), 0.8, 9); w.heading = w.dir = wrap(dir + (end ? Math.PI : 0)); if (rnd() < 0.025) { w.style = 'run'; w.top = 2.7; } }
     if (w.style !== 'run' && w.style !== 'text') { const r = rnd(), calm = c.kind === 1 ? 1 : c.kind ? 0.12 : c.n / max(1, c.b - c.a) < 0.35 ? 0.75 : 0.14; if (r < 0.10 * calm) { w.with = bring('dog', w); w.style = 'leash'; w.top = 0.95 + rnd() * 0.3; } else if (r < (0.10 + 0.055) * calm) { w.with = bring('chair', w); w.style = 'push'; w.top = 1 + rnd() * 0.2; } }
     if (w.style === 'walk' || w.style === 'stroll') { const r = rnd(), h = api.clock ?? hourOf(api.night), shops = c.kind ? 0.03 : 0.02 + 0.09 * (flank(c.g.edges[c.i], c.sg).shop || 0); if (r < shops) w.style = 'shop'; else if (r > (h > 6 && h < 11 ? 0.86 : h < 18 ? 0.93 : 0.98)) w.style = 'cup'; } // a bag from a shop, a coffee to take along
     w.dry = w.style; outfit(w, true); list.push(w); if (z === 0) total.front++; else if (z === 1) total.side++; else total.back++; if (w.style !== 'run') { const r = rnd(); if (r < 0.27) mate(w, 1); if (r < 0.055) mate(w, 2); } return w;
+  }
+  /** Somebody new who stands at x, y and has nowhere to go yet. */
+  function begin(x, y) {
+    const w = fresh(x, y); w.x = x; w.y = y; w.z = streets.height(x, y); if (w.style === 'text' && w.luck > 0.76) w.style = 'call'; w.top = (w.style === 'text' ? 1.0 : 1.16) + rnd() * 0.42; w.way ||= w.top > 1.42 ? 'brisk' : w.top < 1.24 ? 'calm' : w.luck < 0.3 ? 'cool' : 'easy'; w.v = 1.1; w.speed = 1.1; w.vo = w.vx = w.vy = w.age = w.stuck = w.push = w.tries = w.hit = w.over = w.mad = w.due = w.d = w.gone = 0; w.lead = w.sub = null; w.slot = 0; w.halt = w.cross = w.leave = w.hid = false; w.with = null; w.corner = null; return w;
+  }
+  // ---------------------------------------------------------------- the stairs of the subway
+  const wells = [], DOWN = 0.64, UP = 0.54; // the flights close enough to look into; metres along per second on the steps
+  /** The way of somebody on a flight: from in front of it over the steps, on the right hand side, along the passage and round its corner, where nobody looks. up: the same from below. */
+  function steps(w, f, up) { const r = f.half * (0.4 + rnd() * 0.22), v = up ? r : -r, ft = foot(f), far = max(ft, f.end) + 3.45, t = f.seed < 0.5 ? 1 : -1, P = [[-f.L / 2 - 1, v], [f.first - 0.1, v], [ft + 0.3, v], [far, v], [far, t * (f.half + 1.8)]]; w.leg = { kind: 'stairs', f, P: up ? P.reverse() : P, i: 0, up, ft }; w.sub = f; w.lead = null; w.with = null; w.edge = false; w.over = 0; }
+  /** Which flights there are round here, and how many go down: more at the busy stations and in the rush hours. */
+  function around() {
+    const R = low ? 32 : 54, keep = wells.filter((o) => hypot(o.f.x - me.x, o.f.y - me.y) < R + 4); wells.length = 0; wells.push(...keep);
+    for (const f of flights) { if (abs(f.x - me.x) > R || abs(f.y - me.y) > R || hypot(f.x - me.x, f.y - me.y) > R || wells.length >= (low ? 3 : 7) || wells.some((o) => o.f === f)) continue; const k = heat(f.x, f.y)[0]; const free = [-1, 1].map((e) => { let m = 9; for (const u of [-f.L / 2, 0, f.L / 2]) { world(f, u, e * (f.half + 0.62), q); m = min(m, ground.blocked(q[0], q[1]) ? -1 : ground.kerb(q[0], q[1])); } return m > 0.4; }); wells.push({ f, k, load: 0, next: rnd() * 25, at: world(f, -f.L / 2 - 1, 0), free }); }
+  }
+  /** A train has come in below: a group comes up, one after the other. */
+  function rising(dt) {
+    let n = 0; for (const w of list) if (w.leg?.kind === 'stairs' && w.leg.up) n++;
+    for (const o of wells) {
+      if ((o.next -= dt) > 0) continue; const f = o.f, busy = total.share * api.density; if (o.load <= 0) { o.load = Math.ceil((1 + rnd() * 5 + rnd() * 12 * o.k) * min(1, 0.25 + busy)); } if (n >= (low ? 5 : 18)) { o.next = 1; continue; }
+      const p = world(f, max(foot(f), f.end) + 3.45, (f.seed < 0.5 ? 1 : -1) * (f.half + 1.8)); let free = true; for (const w of list) if (abs(w.x - p[0]) < 0.7 && abs(w.y - p[1]) < 0.7 && w.z < -1) free = false; if (!free) { o.next = 0.3; continue; }
+      const w = begin(p[0], p[1]); steps(w, f, true); w.z = TOP - depth(f, 99); w.heading = w.dir = f.h + Math.PI; w.dry = w.style === 'stroll' ? 'walk' : w.style; outfit(w, false); w.open = 0; list.push(w); n++; o.load--; o.next = o.load > 0 ? 0.5 + rnd() * 1.5 : 30 + rnd() * 95;
+    }
+  }
+  /** Passing the way in: some go down, and their company with them. */
+  function tempted(w) {
+    for (const o of wells) { const f = o.f; if (w.sub === f || abs(o.at[0] - w.x) > 4.2 || abs(o.at[1] - w.y) > 4.2 || local(f, w.x, w.y, g2)[0] > 0.4 - f.L / 2) continue; w.sub = f; if (f.exit || rnd() > 0.10 + 0.14 * o.k) continue; for (const m of list) if (m.lead === w) steps(m, f, false); steps(w, f, false); w.pal = null; return true; }
+    return false;
+  }
+  /** Nobody falls into the opening: who comes along the middle of the sidewalk goes round the stairs, on the side where there is room. The way aside, left positive; p is kept out of it. */
+  function past(p, cs, sn) {
+    let out = 0; for (const o of wells) {
+      const f = o.f; if (abs(f.x - p[0]) > 8 || abs(f.y - p[1]) > 8) continue; local(f, p[0], p[1], g2); const u = g2[0], v = g2[1], du = cs * f.c + sn * f.s, R = f.half + 0.55, near = du > 0 ? -f.L / 2 - 0.25 - u : u - f.L / 2 - 0.25;
+      if (near > -0.4 && near < 3.6 && abs(du) > 0.5 && abs(v) < R + 0.1) { const e = o.free[0] === o.free[1] ? (v >= 0 ? 1 : -1) : o.free[1] ? 1 : -1; out += e * Math.sign(du) * clamp((R + 0.25 - e * v) * 1.1 / max(near + 0.4, 0.35), 0.25, 1); }
+      if (u > f.first - 0.32 && u < 0 && abs(v) < f.half + 0.05) world(f, f.first - 0.32, v, p);
+    } return out;
   }
   /** Somebody new, dressed like nobody close by: of a few people the one whose double is farthest away, clothes first, then the face. */
   function fresh(x, y) {
@@ -149,6 +186,10 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
       const g = G(w.k); if (!g || !g.edges[L.e]) return false; prep(g); const e = g.edges[L.e], sg = L.end ? -L.side : L.side, F = flank(e, sg); at(e, 0, L.end ? e.len - L.s : L.s); dir = L.end ? wrap(pose[2] + Math.PI) : pose[2]; const c = cos(dir), s = sin(dir), o = (F.h + w.lat) * L.side; tx = pose[0] + c * 2.2 - s * o; ty = pose[1] + s * 2.2 + c * o; L.s = clamp(L.s + (w.x - pose[0]) * c + (w.y - pose[1]) * s, 0, e.len);
       if (L.shop && L.s >= L.shop.s) { const v = L.shop; L.shop = null; w.leg = { kind: 'shop', x: v.x, y: v.y, face: v.face, t: 4 + rnd() * 9, back: L, late: 7 }; }
       else if (L.s >= L.stop || (w.edge && L.s > L.stop - 6)) { w.edge = false; if (L.to < 0) { const n = other(e, L.end), F2 = g.feet[n]; if (!hop(w)) { if (F2.length === 1 && w.age > 2) { along(w, g, F2[0], -L.side, 0.5); } else return false; } } else choose(w, g, other(e, L.end), L.to, L.from, null, now); }
+      if (wells.length && ((beat + w.luck * 64) & 7) === 0 && !w.with && w.style !== 'run' && w.style !== 'push' && w.style !== 'leash') tempted(w);
+    } else if (L.kind === 'stairs') {
+      const f = L.f, P = L.P[L.i]; world(f, P[0], P[1], q); tx = q[0]; ty = q[1]; const u = local(f, w.x, w.y, g2)[0]; dir = atan2(ty - w.y, tx - w.x); if (u > f.first - 0.15 && u < L.ft + 0.2) want = min(want, (L.up ? UP : DOWN) * (0.9 + w.luck * 0.25)); else want = min(want, 1.15);
+      if (hypot(tx - w.x, ty - w.y) < 0.32) { if (++L.i >= L.P.length) { if (!L.up) { w.hid = true; return false; } w.dir = dir; if (!hop(w, true)) roam(w, false); } }
     } else if (L.kind === 'cross') {
       const g = G(w.k); if (!g) return false; const nd = g.nodes[w.node]; dir = atan2(L.by - L.sy, L.bx - L.sx);
       if (!L.go) {
@@ -168,18 +209,19 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
       const near = pal ? (o.kind ? 0.2 : 0.46) : BODY; if (d2 < near * near) { const d = sqrt(d2) || 0.01, f = ((near - d) / d) * (o.lat == null && o !== me ? 1 : 0.55); px -= dx * f; py -= dy * f; } if (pal) continue; const f = dx * cs + dy * sn; if (f < -0.35 || f > 3.4) continue; const l = -dx * sn + dy * cs, al = abs(l); if (o.halt && wait && f > 0.05 && f < 0.85 && al < 0.42) behind = true; if (al > (o === me ? 1 : 0.85)) continue; const k = 1 - max(0, f) / 3.4;
       if ((o.speed || 0) > 0.2 && CX[n] * cs + CY[n] * sn > 0.3 && f > 0.2) { if (al < 0.5 && f < 1.5) v = min(v, max(0, (f - 0.6) * 1.5)); side += (l >= 0 ? -1 : 1) * k * 0.35; } else { side += (l > 0.05 ? -1 : 1) * k * (o === me && me.speed > 2.4 ? 2.4 : 1.1); if (f < 0.8 && f > 0 && al < 0.4) v = min(v, 0.35); }
     }
-    w.behind = behind; if (!halt) { const p = w.d < 45 ? ground.post(X, Y, cs, sn) : 0; if (p) side += clamp(p * 3.2, -1, 1); } else side = 0;
+    w.behind = behind; if (!halt) { const p = w.d < 45 ? ground.post(X, Y, cs, sn) : 0; if (p) side += clamp(p * 3.2, -1, 1); if (wells.length && L.kind !== 'stairs') { q[0] = X; q[1] = Y; side += past(q, cs, sn) * 1.2; } } else side = 0;
     const lim = me.speed > 2.4 && w.d < 4 ? 1.7 : 0.9; w.vo += (clamp(side, -lim, lim) - w.vo) * min(1, dt * 5); w.v += (v - w.v) * min(1, dt * (v < w.v ? 7 : 3.2)); const D = hypot(tx - X, ty - Y) || 1, slip = w.vo * min(1, w.v + 0.35), soft = min(1, dt * 9); q[0] = X + (((tx - X) / D) * w.v - sn * slip) * dt + px * soft; q[1] = Y + (((ty - Y) / D) * w.v + cs * slip) * dt + py * soft;
     if (w.hit > 0) { q[0] += w.hx * w.hit * dt; q[1] += w.hy * w.hit * dt; w.hit = max(0, w.hit - dt * 2.2); }
-    if (!w.cross) { const d = ground.kerb(q[0], q[1], g2); if (d < 0.45 && !(L.kind === 'roam' || lead ? ground.lane(q[0], q[1]) : false)) { const l = hypot(g2[0], g2[1]); if (l > 0.05) { const k = min(0.45 - d, 1.6 * dt + 0.02); q[0] += (g2[0] / l) * k; q[1] += (g2[1] / l) * k; if (L.kind === 'street' && !lead) { w.edge = true; if (g2[0] * cs + g2[1] * sn < -0.5 * l && L.s < L.stop - 6) drive(w, cs, sn); w.lat = clamp(w.lat + ((g2[1] * cs - g2[0] * sn) * L.side > 0 ? 1.4 : -1.4) * dt, 0.6, 9); } } } else w.edge = false; } else wheels(w, dt);
-    if (ground.push(q, 0.24) && L.kind === 'street' && !lead) { if ((w.push += dt) > 0.6) { w.push = 0; const e = G(w.k)?.edges[L.e]; if (e) w.lat = 0.8 + rnd() * max(0.1, flank(e, L.end ? -L.side : L.side).w - 1.35); } }
+    const shaft = L.kind === 'stairs' && w.leg === L && (L.up || L.i > 0); if (shaft) { const f = L.f, h = f.half - 0.27, side = L.up ? L.i < 2 : L.i > 3; local(f, q[0], q[1], g2); if (!side) { const v = clamp(g2[1], -h, h); world(f, g2[0], v, q); } }
+    else if (!w.cross) { const d = ground.kerb(q[0], q[1], g2); if (d < 0.45 && !(L.kind === 'roam' || lead ? ground.lane(q[0], q[1]) : false)) { const l = hypot(g2[0], g2[1]); if (l > 0.05) { const k = min(0.45 - d, 1.6 * dt + 0.02); q[0] += (g2[0] / l) * k; q[1] += (g2[1] / l) * k; if (L.kind === 'street' && !lead) { w.edge = true; if (g2[0] * cs + g2[1] * sn < -0.5 * l && L.s < L.stop - 6) drive(w, cs, sn); w.lat = clamp(w.lat + ((g2[1] * cs - g2[0] * sn) * L.side > 0 ? 1.4 : -1.4) * dt, 0.6, 9); } } } else w.edge = false; } else wheels(w, dt);
+    if (wells.length && L.kind !== 'stairs') past(q, cs, sn); if (!shaft && ground.push(q, 0.24) && L.kind === 'street' && !lead) { if ((w.push += dt) > 0.6) { w.push = 0; const e = G(w.k)?.edges[L.e]; if (e) w.lat = 0.8 + rnd() * max(0.1, flank(e, L.end ? -L.side : L.side).w - 1.35); } }
     w.vx = (q[0] - X) / max(dt, 1e-3); w.vy = (q[1] - Y) / max(dt, 1e-3); w.x = q[0]; w.y = q[1]; const mv = hypot(w.vx, w.vy); w.speed += (min(mv, 4) - w.speed) * min(1, dt * 8); if (want > 0.5 && mv < 0.12) { w.stuck += dt; if (w.stuck > 5 && !lead && L.kind === 'roam') { w.stuck = 0; w.dir = wrap(w.dir + 2); onward(w, L); } if (w.stuck > 2.6 && L.kind === 'street' && !lead) { w.stuck = 1; if (w.tries++ % 2) w.dir = wrap(w.dir + Math.PI); if (w.tries > 4) w.leave = true; hop(w, true); } else if (w.stuck > 9) w.leave = true; } else w.stuck = max(0, w.stuck - dt * 2);
     const face = halt ? dir : mv > 0.15 ? (px || py ? dir : atan2(w.vy, w.vx)) : w.heading, dh = wrap(face - w.heading); w.heading = wrap(w.heading + clamp(dh * min(1, dt * 6), -3.6 * dt, 3.6 * dt)); w.z += (streets_(w) - w.z) * min(1, dt * 14); w.move = w.speed > 0.18 && !halt ? w.style : w.style === 'umbrella' ? 'shelter' : w.style === 'cup' ? 'cupstand' : w.style === 'shop' && pose_ !== 'talk' && pose_ !== 'scold' ? 'shopstand' : pose_ && pose_ !== w.style && (w.style !== 'call' || pose_ === 'scold') ? pose_ : w.style === 'text' ? 'read' : w.style === 'call' ? 'callstand' : w.style === 'pocket' || w.style === 'hurry' ? 'cold' : wait ? 'wait' : 'stand'; return true;
   }
   /** The sidewalk is cut by a drive into a yard: straight over it, if there is sidewalk again within a few metres. */
   function drive(w, c, s) { for (let d = 3; d < 16; d++) if (ground.kerb(w.x + c * d, w.y + s * d) > 0.5) { w.over = d / 1.1; return; } }
   /** Height of the sidewalk or the road; the ramps at the corners matter only close by. */
-  const streets_ = (w) => { if (w.d < 25) return streets.height(w.x, w.y); const d = ground.kerb(w.x, w.y); return d > 0.1 ? 0.15 : d < -0.1 ? 0 : 0.15 * (d + 0.1) * 5; };
+  const streets_ = (w) => { const L = w.leg; if (L?.kind === 'stairs' && (L.up || L.i)) { const u = local(L.f, w.x, w.y, g2)[0]; if (u > L.f.a) return TOP - depth(L.f, u); } if (w.d < 25) return streets.height(w.x, w.y); const d = ground.kerb(w.x, w.y); return d > 0.1 ? 0.15 : d < -0.1 ? 0 : 0.15 * (d + 0.1) * 5; };
   /** No car comes: where there is no signal one looks first. */
   const free = (w) => { const C = traffic?.cars; if (C) for (const c of C) { if (c.v < 1) continue; const dx = w.x - c.x, dy = w.y - c.y, h = cos(c.h), k = sin(c.h), f = dx * h + dy * k; if (f > 0 && f < 6 + c.v * 3.2 && abs(-dx * k + dy * h) < 14) return false; } return true; };
   /** On the roadway: nobody walks into the side of a car that stands on the crosswalk, or in front of one that cannot stop. q is changed. */
@@ -198,15 +240,16 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
       { const v = first ? 0 : clamp(wrap(me.yaw - last) / max(dt, 0.004), -6, 6); last = me.yaw; spin += (v - spin) * min(1, dt * 8); aim = me.yaw + clamp(spin * 0.7, -1.7, 1.7); const turning = abs(spin) > 0.35; // whoever is far behind you makes room for somebody ahead
         if (turning || first || beat % 5 === 0) { total.front = total.side = total.back = total.far = 0; let old = null, od = 0, off = null, fd = HIDE + 4; for (const w of list) { const z = zone(w.x, w.y); if (z === 0) { total.front++; if (w.d > HIDE && !w.leave) { total.far++; const g = w.d * ((w.x - me.x) * cos(w.dir) + (w.y - me.y) * sin(w.dir) > 0 ? 1 : 0); if (g > fd && !w.lead) { fd = g; off = w; } } } else if (z === 1) total.side++; else total.back++; if (z && !w.lead && !w.leave && w.d > od && w.d > 14 && !inCone(w.x, w.y, 1.15) && (z === 2 ? total.back > n * 0.21 + 1 || w.d > 40 : total.side > n * 0.35 + 1)) { od = w.d; old = w; } } if (off && !first && total.far > n * 0.16) off.leave = true; /* who walks off into the distance makes room for somebody who comes in close by */ if (old && !first) { old.leave = true; if (turning) { let k = 5; for (const w of list) if (k && !w.leave && !w.lead && w.d > 14 && zone(w.x, w.y) === 2 && !inCone(w.x, w.y, 1.15) && total.back - 6 + k > n * 0.21) { w.leave = true; k--; } } } else if (list.length > n * 1.15 + 4) for (const w of list) if (w.d > HIDE && !w.lead) { w.leave = true; break; } }
         const till = first ? performance.now() + 7 : 0, had = list.length; for (let k = first ? 900 : (turning ? 40 : 12) * slow, all = list.length + (turning ? 7 : 3) * slow; k > 0 && list.length < n && (first ? (k & 15) || performance.now() < till : list.length < all); k--) spawn(); if (first && nc) { idle = list.length > had || streets.loading ? 0 : idle + 1; if (list.length >= n * 0.92 || beat > 240 || idle > 20) first = false; } }
+      if (flights.length) { if (beat % 40 === 1) around(); if (!first) rising(dt); }
       nw = 0; HEAD.fill(-1); for (const w of list) { enter(w); if (w.with) enter(w.with); } for (const p of api.still) enter(p); if (abs(me.z) < 3) enter(me); for (let i = nw; i < 512 && WHO[i]; i++) WHO[i] = null;
       for (const p of api.more) if (!p.dead) enter(p); // the doorman, the preacher: folk who belong to the game are walked around too
       let m = 0; for (let i = 0; i < list.length; i++) {
         if (list[i].folk) { list[i].d = hypot(list[i].x - me.x, list[i].y - me.y); list[m++] = list[i]; continue; } // somebody else tells him what to do for now (src/walk/play/folk)
-        const w = list[i]; w.d = hypot(w.x - me.x, w.y - me.y); if ((beat + i) % 53 === 0) outfit(w); w.open = w.style === 'umbrella' ? min(1, w.open + dt * 2) : max(0, w.open - dt * 1.6); w.due += dt; const every = w.d < 24 || w.hit ? 1 : w.d < 48 ? 2 : 4; let ok = true; if ((beat + i) % every === 0) { ok = step(w, min(0.25, w.due), now); w.due = 0; } else { w.x += w.vx * dt; w.y += w.vy * dt; }
-        if (!ok || w.d > FAR * 1.3 || ((beat + i) % 97 === 0 && inside(w))) w.leave = true; if (w.leave && (w.gone >= 1 || !seen(w.x, w.y))) { w.dead = true; continue; } list[m++] = w;
+        const w = list[i]; w.d = hypot(w.x - me.x, w.y - me.y); if ((beat + i) % 53 === 0) outfit(w); w.open = w.style === 'umbrella' && w.z > -0.6 ? min(1, w.open + dt * 2) : max(0, w.open - dt * 1.6); /* no open umbrella down the stairs */ w.due += dt; const every = w.d < 24 || w.hit ? 1 : w.d < 48 ? 2 : 4; let ok = true; if ((beat + i) % every === 0) { ok = step(w, min(0.25, w.due), now); w.due = 0; } else { w.x += w.vx * dt; w.y += w.vy * dt; }
+        if (!ok || w.d > FAR * 1.3 || ((beat + i) % 97 === 0 && w.leg?.kind !== 'stairs' && inside(w))) w.leave = true; if (w.leave && (w.gone >= 1 || w.hid || !seen(w.x, w.y))) { w.dead = true; continue; } list[m++] = w;
       } list.length = m; let c = 0; for (const w of list) if (w.cross) api.crossing[c++] = w; api.crossing.length = c;
     },
-    reset() { for (const w of list) w.dead = true; list.length = 0; first = true; beat = 0; nc = 0; due = 0; idle = 0; total.sum = total.want = total.front = total.side = total.back = 0; total.reach = FAR; lx = 1e9; opened = 0; },
+    reset() { for (const w of list) w.dead = true; list.length = wells.length = 0; first = true; beat = 0; nc = 0; due = 0; idle = 0; total.sum = total.want = total.front = total.side = total.back = 0; total.reach = FAR; lx = 1e9; opened = 0; },
   };
   return api;
 }

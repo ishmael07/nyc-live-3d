@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP } from '../src/walk/lamps.js';
 import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
-import { W } from '../src/walk/shade.js';
+import { W, HEAD, OUT2, once } from '../src/walk/shade.js';
 
 const read = (L, x, y) => { const t = W.uLamp.value, b = W.uLampB.value, n = t.image.width, i = Math.floor((x - b.x) * b.z * n), j = Math.floor((y - b.y) * b.z * n), q = (j * n + i) * 4; return [0, 1, 2, 3].map((c) => THREE.DataUtils.fromHalfFloat(t.image.data[q + c])); };
 const settle = (L) => { for (let i = 0; i < 400; i++) L.update(0, 0, 1); };
@@ -62,4 +62,8 @@ test('kiosks light the sidewalk on both sides, a theatre its whole entrance, and
   const lux = (L, x, y) => L.reduce((s, l) => s + share(l, x, y) * Y(l) * LUX, 0), K = lightBox(0, 0, Math.PI / 2); assert.equal(K.length, 2); assert.ok(Math.abs(lux(K, 0, 1.2) - lux(K, 0, -1.2)) < 0.01, 'both sides alike'); assert.ok(lux(K, 0, 1.2) > 8 && lux(K, 0, 1.2) < 40, `${lux(K, 0, 1.2).toFixed(0)} lux 1.2 m before it`); assert.ok(lux(K, 0, 6) < 2 && lux(K, 1.5, 0) < 2, 'a small light');
   const shop = { x: 0, y: 9, tx: 1, ty: 0, w: 9, h: 4, seed: 0.3 }, T = [frontOf({ ...shop, kind: 'theatre' })], S = [frontOf(shop)]; assert.ok(lux(T, 0, 7.8) > 130 && lux(T, 0, 7.8) < 400, `${lux(T, 0, 7.8).toFixed(0)} lux under the marquee`); assert.ok(lux(T, 0, 7.8) > 2 * lux(S, 0, 7.8) && lux(T, 0, 1) < 20);
   const E = entranceLights([{ x: 0, y: 0, h: 0, k: 0 }, { x: 90, y: 0, h: 0, k: 2 }]); assert.ok(E.every((l) => l[0] < 0 && Math.abs(l[1]) < 1.2), 'at the head of the stairs, none where nobody knows an entrance'); assert.ok(lux(E, -3.6, 0) > 12 && lux(E, -3.6, 0) < 60, `${lux(E, -3.6, 0).toFixed(0)} lux before the stairs`); assert.ok(lux(E, 6, 0) < 1);
+});
+test('a program that calls lit() in many places holds all the light only once', () => {
+  const at = (x) => `lit(vec3(${x}),vec3(0.,0.,1.),.5,0.,1.,0.);`, main = `void main(){ if(vWpos.x>0.){ ${at('1.')} gl_FragColor.rgb+=vec3(.1); return; } ${at('.5')} }`, f = once(OUT2 + HEAD + main), a = f.indexOf('#define lit note'), m = f.indexOf(main), b = f.indexOf('#undef lit');
+  assert.ok(f.indexOf('void lit(') > 0 && f.indexOf('void lit(') < a && a < m && m < b, 'lit() itself, then the note that stands for it, then the program'); assert.equal(f.slice(b).match(/\blit\(/g).length, 1, 'the one real call comes last'); assert.equal(HEAD.split('//lit\n').length, 2);
 });

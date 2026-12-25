@@ -17,7 +17,7 @@ export function character(e, x0, y0) {
 /**
  * Three pictures of n x n points, one above the other, four bytes a point.
  * 1: see paving().   2: how far across its lane the point lies, counted to the left of the direction in 1 (256 = a lane); width of a lane x 50; kind of sidewalk x 32; on the walk how many people pass, on the road (number of the lane + 8) x 16 + how many there are.
- * 3: how low the ground lies (128 = even); tired asphalt, 0 sound .. 255 a net of cracks; leaves and dirt that gather; spare.
+ * 3: how low the ground lies (128 = even); tired asphalt, 0 sound .. 255 a net of cracks; leaves and dirt that gather; 255 on a strip between two roads.
  * Also returned: which street each point belongs to.
  */
 export function stateMap(F, X, Y, n, h) {
@@ -32,6 +32,8 @@ export function stateMap(F, X, Y, n, h) {
     out[b] = d < 0 ? byte(128 + (sag - 0.56) * (90 + 150 * old) + gut * 70 - Math.min(1, D / 6) * 22) : byte(128 + (sag - 0.6) * 130);
     out[b + 1] = byte(255 * Math.max(0, (soft(gx / 11, gy / 11, 4) * 0.7 + soft(gx / 4.3, gy / 4.3, 6) * 0.3 - 0.74 + 0.27 * old) * 2.6 * (0.25 + old))); out[b + 2] = byte(255 * (0.25 + 0.35 * soft(gx / 14, gy / 14, 5)));
   }
+  // a strip between two roads: its flags lie in straight rows from end to end and do not turn towards the nearer kerb
+  for (let q = 0; q < N; q++) { const d = deep(q); if (d <= 0 || d > 8) continue; const i = q % n, j = (q / n) | 0, th = (side[q * 4] / 256) * Math.PI, ax = -Math.sin(th), ay = Math.cos(th); let w = 0; for (const s of [1, -1]) { let k = 1; for (; k < 12; k++) { const u = i0 + i + Math.round(ax * k * s), v = j0 + j + Math.round(ay * k * s); if (u < 0 || v < 0 || u >= TN || v >= TN) k = 99; else if (road[v * TN + u] < 0) break; } w += k; } if (w > 12) continue; for (let v = Math.max(0, j - 1); v <= Math.min(n - 1, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(n - 1, i + 1); u++) out[N * 8 + (v * n + u) * 4 + 3] = 255; }
   const add = (cx, cy, r, c, v) => { const x = cx - X, y = cy - Y; if (x < -r || y < -r || x > S + r || y > S + r) return; for (let j = Math.max(0, Math.ceil((y - r) / h)); j <= Math.min(n - 1, (y + r) / h); j++) for (let i = Math.max(0, Math.ceil((x - r) / h)); i <= Math.min(n - 1, (x + r) / h); i++) { const k = 1 - Math.hypot(i * h - x, j * h - y) / r; if (k > 0) { const o = N * 8 + (j * n + i) * 4 + c; out[o] = byte(out[o] + v * Math.min(1, k * 1.6)); } } };
   if (sv) {
     for (const q of sv.points) if (q.kind === PT.basin) { add(q.x, q.y, 5, 0, 26); add(q.x, q.y, 2.6, 0, -40); } else if (q.kind === PT.shelter) for (const k of [-5, 0, 5]) add(q.x + k * 0.7, q.y + k * 0.7, 9, 1, 60); // just at the inlet it runs off; where buses brake the asphalt gives way

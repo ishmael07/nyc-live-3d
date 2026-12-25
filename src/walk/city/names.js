@@ -34,11 +34,11 @@ export function fetchTile(tx, ty) {
 export function known(i, j) { const t = tiles.get(chunkTile(i, j).join('/')); return !t || t.then ? null : (b) => { if (b.at === undefined || b.sum !== t.sum) return null; const s = t.shops.get(b.at); return { quarter: QUARTERS[t.quarter[b.at] & 127] || 'main', grand: t.quarter[b.at] > 127, depth: t.depth[b.at] / 10, fronts: s?.fronts || 0, vacant: s?.vacant || 0, names: s?.names || [] }; }; }
 
 /** How dark the picture is, when the page says so with its requests: a day chosen by hand at night has open shops. */
-export const clock = { night: undefined };
+export const clock = { night: undefined, hour: undefined }; // hour: 0..24 as the game shows it, when the page sends it; else night has to do
 // In the worker: a chunk is only built when the names of its square are there. This hears each request before the worker does, keeps it back while the square is on its way (four seconds at most) and then hands it on.
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.addEventListener('message', (e) => {
   const m = e.data; if (!m || m.held) return; if (m.base !== undefined) { if (!m.sample) useFile(new URL('../walk/shops.pmtiles', new URL(m.base, self.location.href)).href); return; }
-  if (m.night !== undefined) clock.night = m.night; if (!base || !Number.isFinite(m.i)) return; const [tx, ty] = chunkTile(m.i, m.j), t = tiles.get(`${tx}/${ty}`); if (t !== undefined && !t?.then) return;
+  if (m.night !== undefined) clock.night = m.night; if (m.hour !== undefined) clock.hour = m.hour; if (!base || !Number.isFinite(m.i)) return; const [tx, ty] = chunkTile(m.i, m.j), t = tiles.get(`${tx}/${ty}`); if (t !== undefined && !t?.then) return;
   e.stopImmediatePropagation(); const go = () => { if (!go.done) { go.done = true; self.dispatchEvent(new MessageEvent('message', { data: { ...m, held: true } })); } }; setTimeout(go, 4000); fetchTile(tx, ty).then(go, go);
 });
 
