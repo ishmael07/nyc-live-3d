@@ -6,6 +6,7 @@ import mlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import * as THREE from 'three';
 import { toLocal, toLngLat } from './geo.js';
 import { env, updateEnv } from './env.js';
+import { daytime } from './walk/daytime.js';
 import { createSceneLayer } from './scene.js';
 import { buildStyle, applyEnv, registerProtocol } from './city/style.js';
 import { dataUrl, tidy } from './city/source.js';
@@ -44,12 +45,10 @@ async function boot() {
   let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
   const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.kind } : null) });
   addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
-  const lighting = { mode: stay.kept?.light || params.get('light') || 'auto' };
+  const lighting = { get mode() { return daytime.light; }, set mode(v) { daytime.light = v; } }; { const v = stay.kept?.light || params.get('light'); if (v) lighting.mode = v; } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
   let real = null; // the photographed city, while it is switched on
   const lightDate = () => {
-    const mode = real?.shown ? 'day' : lighting.mode; if (mode === 'auto') return new Date(); // Google's photos are taken by day
-    const p = nyParts(Date.now()), h = { day: 13, night: 23, golden: 16.2 }[mode] ?? 13; // offsets inside New York's own day
-    return new Date(Date.now() + (h - (+p.hour + +p.minute / 60)) * 3600000);
+    if (!real?.shown) return daytime.date; const p = nyParts(Date.now()); return new Date(Date.now() + (13 - (+p.hour + +p.minute / 60)) * 3600000); // Google's photos are taken by day
   };
   updateEnv(lightDate());
   const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);
@@ -324,8 +323,8 @@ async function boot() {
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
   $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
-  pick('v-light', lighting.mode); $('v-light').onclick = (e) => { const v = e.target.dataset.v; if (v) { lighting.mode = v; pick('v-light', v); relight(); } };
-  setInterval(() => { if (!document.hidden) relight(); }, 60000);
+  pick('v-light', lighting.mode); $('v-light').onclick = (e) => { const v = e.target.dataset.v; if (v) { lighting.mode = v; pick('v-light', v); } };
+  setInterval(() => { if (!document.hidden && (daytime.mode === 'cycle' ? !walk?.active : ++minutes % 15 === 0)) relight(); }, 4000); let minutes = 0;
   // ------------------------------------------------------------------ real city and Street View (Google)
   let hiddenBase = [], restT = 0;
   const showReal = (on) => dip(() => {
