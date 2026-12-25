@@ -33,6 +33,8 @@ import { createInside } from './inside.js';
 import { createPeople } from './people/index.js';
 import { loadMaterials } from './mat/index.js';
 import { initCut, clearCut } from './gfx/cut.js';
+import { createGlare } from './gfx/glare.js';
+import { createSitters } from './icons/timessquare.js';
 import { createSolids } from './city/index.js';
 import { createIcons } from './icons/index.js';
 import { viewOf } from './nav/views.js'; import { signs as boards3 } from '../live/station.js';
@@ -84,6 +86,8 @@ export async function createWalk(app) {
   let tick = -1; const water = createWater({ low, base, sky: view.sky.U.tSky }); view.scene.add(water.group); view.parts.motion.lawn = (x, y) => !walk.inside && Math.hypot(x - me.x, y - me.y) < 14 && streets.turf(x, y) > 0; parts.push({ group: water.group, update: () => { water.update(ctx, streets.reach); if (tick !== streets.loading) { tick = streets.loading; view.wide = false; for (const c of streets.chunks.values()) if (c.wet) { view.wide = true; break; } } } }); walk.water = water; streets.on.add.push(water.add); streets.on.drop.push(water.drop);
   const grass = createGrass({ low, streets, bare: streets.G.uWinter }); view.scene.add(grass.group); parts.push(grass); walk.grass = grass;
   const boards = createBillboards({ streets, lamps, low, solids }); view.scene.add(boards.group); parts.push(boards);
+  const glare = createGlare({ walk, view, boards, low }); view.scene.add(glare.group); parts.push(glare); walk.glare = glare;
+  parts.push(createSitters({ walk, low })); // on the red steps of Duffy Square
   // finding the way: minimap, directions, phone
   const store = createMapStore({ base: `${base}data/map/`, low }), doors = createDoors(app.looks, app.net), place = () => walk.place, nav = createNav({ net: app.net, live: app.live, store, doors: doors.list, me, place }), weather = createWeather({ view, low, relight: () => walk.relight() }); parts.push(weather);
   const seat = [new THREE.Matrix4(), new THREE.Matrix4()], carry = new THREE.Matrix4(), cabin = { m: seat[0], hw: 0, len: 0 }; let aboard = null;

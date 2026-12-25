@@ -1,0 +1,30 @@
+// Lights by night: lamps invented for streets that do not stand yet, slots that never jump, and streaks on wet ground that grow as real ones do.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
+const { lampsAlong, createLights, panes } = await import('../src/walk/gfx/glare.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+
+test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
+  const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
+  assert.equal(lampsAlong([{ ...e, bridge: 1 }]).length, 0); assert.equal(lampsAlong([{ ...e, rank: 0 }]).length, 0);
+});
+test('a lamp keeps its slot while it counts, a new one waits until the old has faded', () => {
+  const S = [0, 1, 2].map(() => ({ l: null, w: 0, on: false })), [a, b, c, d] = 'abcd'; hold([a, b, c, d], S, 'l', 3); assert.deepEqual(S.map((s) => s.l), [a, b, c]); for (const s of S) s.w = 1;
+  hold([d, a, c, b], S, 'l', 3); assert.deepEqual(S.map((s) => [s.l, s.on]), [[a, true], [b, false], [c, true]]); S[1].w = 0; hold([d, a, c, b], S, 'l', 3); assert.deepEqual(S.map((s) => s.l), [a, d, c]); assert.equal(S[1].w, 0);
+});
+test('a streak runs towards the viewer: long along the way to the lamp, narrow across, wider for a lamp further off', () => {
+  const eye = [0, 0, 1.7], wide = (far) => { const L = [far, 0, 9], at = (x, y) => sheen(eye, L, x, y), m = (far * 1.7) / 10.7; let y = 0; const top = at(m, 0); while (at(m, y) > top / 2) y += 0.01; let a = m, b = m; while (a > 0.2 && at(a, 0) > top / 2) a -= 0.02; while (b < far * 2 && at(b, 0) > top / 2) b += 0.02; return { y: y * 2, x: b - a }; };
+  const n = wide(30), f = wide(90); assert.ok(n.x > n.y * 3, `${n.x.toFixed(1)} m long, ${n.y.toFixed(2)} m wide`); assert.ok(f.y >= n.y && f.x > n.x, `${f.x.toFixed(1)} x ${f.y.toFixed(2)} against ${n.x.toFixed(1)} x ${n.y.toFixed(2)}`);
+});
+test('the lights of the street: heads of lamps where the furniture has them, both headlights of a car that comes, tail lights of one that leaves', () => {
+  const rows = new Map([['a', [[10, 0, 0.15, Math.PI / 2, 1]]]]), car = (x, h) => ({ x, y: 0, h, z: 0, t: 0, v: 8, brake: 0, id: 1 }), walk = { props: { herds: { lamps: { rows } } }, streets: { chunks: new Map(), tiles: new Map(), reach: 330 }, traffic: { cars: [car(40, Math.PI), car(50, 0)], buses: [] } }, L = createLights({ walk, low: false });
+  L.update({ player: { x: 0, y: 0 }, now: 1000, dt: 0.016 }, 1, 0, 0.6); assert.equal(L.still.length, 1); assert.ok(Math.hypot(L.still[0].x - 10, L.still[0].y - 2.74) < 0.01 && L.still[0].z > 9); assert.equal(L.moving.length, 4); assert.deepEqual(L.moving.map((l) => l.x < 40 && l.dx < 0 && l.b > 0.5), [true, true, false, false]); assert.ok(L.moving[2].r > 0.9 && L.moving[2].b < 0.1);
+});
+test('who sits on the red steps sits on one, looks down the square and leaves room for others', () => {
+  const S = seats(), a = MODELS[0].at[2]; assert.ok(S.length > 40 && S.length < 160, `${S.length}`); for (const p of S) { assert.ok(p.z > 0.15 && p.z <= 0.15 + STEPS.n * STEPS.rise + 1e-9); assert.ok(Math.cos(p.heading - (a - Math.PI / 2)) > 0.6); for (const q of S) if (q !== p) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 0.45, 'nobody in another\'s lap'); }
+});
+test('the shops of a front lay one warm patch for every five metres on the wet sidewalk, a front without a shop none', () => {
+  const F = Float32Array.from([0, 0, 15, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0]), P = panes(F); assert.deepEqual(P.map((p) => p.x.toFixed(1)), ['2.5', '7.5', '12.5']); for (const p of P) { assert.ok(p.dy === -1 && p.size === 0 && p.wide > 1.5 && p.r > p.b); }
+});

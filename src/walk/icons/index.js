@@ -6,7 +6,7 @@ import { Mason, material, carver } from './kit.js';
 import { createElevated } from './elevated.js';
 import { slice as cutWalls, press, sight } from './slice.js';
 
-const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js') };
+const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), timessquare: () => import('./timessquare.js') };
 const REACH = 860, KERB = 0.15; // the old city is cut only 900 m around the player: beyond that its own shape stands in
 /** Entries that have a model, checked once. */
 export const modelled = (list = table.list) => list.filter((e) => e.mode === 'model');
