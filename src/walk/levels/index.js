@@ -1,7 +1,7 @@
 // The levels of the city: loads the net of raised roads, cuts and tunnels, builds what lies near the player piece by piece, and tells everything that moves how high it stands. See net.js (numbers), shape.js (shapes), look.js (surfaces).
 import * as THREE from 'three';
 import { decompressSync } from 'fflate';
-import { address } from '../../assets/index.js';
+import { address } from '../assets/index.js';
 import { decks } from '../../city/spans.js';
 import { W } from '../shade.js';
 import { RM } from '../play/rooms/light.js';
