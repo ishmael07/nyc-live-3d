@@ -1,7 +1,7 @@
 // Trips: what one can choose from (walk, subway, car, cab, bike), following along, and saying what to do next. The drive itself is followed by play/car/guide.js, with the same rules (follow.js).
 import { plan, patternTrips } from './transit.js';
 import { miles, mins, tell as words } from './format.js';
-import { Follow, Clock, here, say, lanesFor, changed, choose, saidAgo } from './follow.js';
+import { Follow, Clock, here, say, lanesFor, changed, choose, saidAgo, iconOf } from './follow.js';
 import { Pace, fare, cabWait, hourOf, partOf, LIGHT } from './eta.js';
 import { createMemory } from './memory.js';
 export const WALKC = '#b07cff', DONEC = '#7d8693';
@@ -131,7 +131,7 @@ export function createNav({ net, live, store, doors, me, place }) {
       if (g.words_) { say(g.words_); said = g.words_; } else { const key = g.done ? 'done' : g.d == null || g.near ? `${trip.i}|${g.big}` : ''; if (key && key !== said) { said = key; say(g.done ? `${g.big}${g.side ? `. ${trip.to.name === 'Dropped pin' ? 'Your pin' : trip.to.name} is on your ${g.side}` : g.small ? `. ${g.small}` : ''}.` : `${g.big}. ${g.small}`); } }
     },
     /** The turns still ahead, for the list on the phone: [{ icon, text, d: metres from here }]. */
-    ahead() { const f = api.following; if (!f) return []; return f.way.steps.filter((s) => s.kind !== 'start' && s.at > f.s + 4 && !(s.kind === 'ahead' && s.stay)).slice(0, 14).map((s) => ({ icon: s.kind === 'arrive' ? 'flag' : s.what === 'ramp' || s.what === 'fork' ? `fork-${/right/.test(s.kind) ? 'right' : 'left'}` : s.what === 'merge' ? 'merge' : s.kind, text: s.kind === 'arrive' ? `Arrive${s.side ? `, on your ${s.side}` : ''}` : words(s, f.by), d: s.at - f.s })); },
+    ahead() { const f = api.following; if (!f) return []; return f.way.steps.filter((s) => s.kind !== 'start' && s.at > f.s + 4 && !(s.kind === 'ahead' && s.stay)).slice(0, 14).map((s) => ({ icon: iconOf(s), text: s.kind === 'arrive' ? `Arrive${s.side ? `, on your ${s.side}` : ''}` : words(s, f.by), d: s.at - f.s })); },
     /** What to draw on a map: [{ pts, color, lead, ride, done }]. */
     paths() { if (!trip) return []; const o = []; trip.legs.forEach((l, i) => { if (l.kind === 'ride') { if (i >= trip.i) o.push({ pts: (l.pts ||= line(l)), color: routeOf(l).c, ride: true }); return; } if (!l.route) return; const cur = i === trip.i && had?.way === l.route; if (i < trip.i) return; if (cur && had.s > 5) o.push({ pts: l.route.pts.slice(0, had.i * 2 + 2), color: DONEC, done: true }); o.push({ pts: cur ? l.route.pts.slice(had.i * 2 + 2) : l.route.pts, color: WALKC, lead: cur }); }); return o; },
   };

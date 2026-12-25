@@ -54,7 +54,7 @@ onmessage = async ({ data: q }) => {
     }
     if (q.do === 'near') { postMessage({ id: q.id, r: await near(...q.at) }); return; }
     if (q.do === 'where') { // the street under the wheels and its speed limit
-      signs(); const [x, y] = q.at, t = []; for (const [a, b] of [[0, 0], [70, 0], [-70, 0], [0, 70], [0, -70]]) { const k = tileAt(x + a, y + b); if (!t.some((o) => o[0] === k[0] && o[1] === k[1])) t.push(k); } const s = (await paved(t)).where(x, y, q.h, q.z ?? null); if (s) s.limit = limitAt(limits, x, y, q.h, s.kind & 2 && !/Bridge|Avenue|Street/.test(s.name) ? 2 : s.kind & 14 ? 1 : 0); postMessage({ id: q.id, r: s }); return;
+      signs(); const [x, y] = q.at, t = []; for (const [a, b] of [[0, 0], [70, 0], [-70, 0], [0, 70], [0, -70]]) { const k = tileAt(x + a, y + b); if (!t.some((o) => o[0] === k[0] && o[1] === k[1])) t.push(k); } const s = (await paved(t)).where(x, y, q.h, q.z ?? null); if (s) s.limit = limitAt(limits, x, y, q.h, s.kind & 1 && s.kind & 2 && !s.name ? 3 : s.kind & 2 && !/Bridge|Avenue|Street/.test(s.name) ? 2 : s.kind & 14 ? 1 : 0); postMessage({ id: q.id, r: s }); return;
     }
     if (q.do === 'spot') { // a place on the pavement near a point, facing it
       const [x, y] = q.at, g = await ready(corridor(x, y, x, y, tileAt)), s = g.snap(x, y, 600); if (!s) { postMessage({ id: q.id, r: null }); return; }
