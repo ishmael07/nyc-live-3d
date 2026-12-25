@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BRIDGES, CROSSINGS, LANES, along, place, beside, tread, keep, LIFT } from '../../city/spans.js';
 import { createCrossings } from './bridges/index.js';
 import { createTram } from './bridges/tram.js';
-import { laid } from './bridges/parts.js';
+import { laid, traveller } from './bridges/parts.js';
 import { piecesB, towerB, lampsB } from './brooklyn.js';
 import { piecesQ, towerQ, lampsQ, BENTS_Q } from './queensboro.js';
 import { piecesW, towerW, BENTS_W } from './williamsburg.js';
@@ -158,6 +158,10 @@ const walkLamps = (b) => { const L = []; for (const [a, z, o0, o1] of b.walks) i
 /** Where the towers stand. */
 const stops = (b) => b.stops || [0, b.L];
 const KINDS = { manhattan: { pieces: piecesM, tower: towerM, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -25, z, 25)]), lamps: (b) => shine(b, { gap: 11.2, every: 38, reach: 13.4, tone: [0.82, 0.92, 1], more: [0, b.L].flatMap((t) => COL.flatMap((o) => [t, o, 100.4, 1.6, 1, 0.86, 0.62, 1.6])) }) }, brooklyn: { pieces: piecesB, tower: towerB, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -18, z, 18)]), lamps: (b) => shine(b, { gap: 9, every: 42, reach: 12.2, tone: [1, 0.96, 0.88], more: lampsB(b, b.from, b.to).flatMap(([t, e]) => [t, e * 1.87, tread(b, t) + 3.2, 1.2, 1, 0.84, 0.6, 3]) }) }, queensboro: { pieces: piecesQ, tower: towerQ, fold: () => [[rect(-262, -15, -140, 15)]], lamps: lampsQ }, williamsburg: { pieces: piecesW, tower: towerW, fold: (b) => b.anchor.map(([a, z]) => [rect(a, -24, z, 24)]), lamps: (b) => shine(b, { gap: 12.2, every: 36, reach: 17.4, tone: [1, 0.95, 0.86], more: walkLamps(b) }) } };
+
+/** Under each of the four hang one or two platforms of the maintenance crews, [place, half width, lowest steel under the deck there]. */
+const CREWS = { manhattan: [[62, 18.4, 1.45]], brooklyn: [[74, 13.1, 1.7], [404, 13.1, 1.7]], queensboro: [[66, 14.9, 2.25], [786, 14.9, 2.25]], williamsburg: [[70, 18.2, 1.85], [418, 18.2, 1.85]] };
+for (const [key, spots] of Object.entries(CREWS)) { const k = KINDS[key], own = k.pieces; k.pieces = (b, near) => { const P = own(b, near); if (near) for (const [t, half, d] of spots) { const p = P.find((q) => q[0] <= t && q[1] > t), f = p[2]; p[2] = (M) => { f(M); if (!M.low) traveller(M, t, half, b.deck(t) - d); }; } return P; }; }
 
 // ---------------------------------------------------------------- around the walker
 export function createBridges({ low = false } = {}) {

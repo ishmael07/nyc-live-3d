@@ -56,6 +56,13 @@ export function laid(M, t0, t1, a, c, s0, s1, L, walls = [], drains = true) {
   for (const [x0, x1, r] of on) { slab(o, x0); M.use(roadOf(r[2], r[3] || 2, r[4])).quad([t0, x0, a], [t1, x0, c], [t1, x1, c], [t0, x1, a], { uv: [[t0, 0], [t1, 0], [t1, x1 - x0], [t0, x1 - x0]] }); o = x1; if (fine && drains) for (const [q, k] of r[3] ? [[x0, 1], [x1, -1]] : []) { const z = a + 0.012, d = ((c - a) * 0.9) / (t1 - t0); M.use(S.drain).quad([t0 + 1, min(q, q + k * 0.36), z], [t0 + 1.9, min(q, q + k * 0.36), z + d], [t0 + 1.9, max(q, q + k * 0.36), z + d], [t0 + 1, max(q, q + k * 0.36), z]); } } slab(o, s1);
   for (const [q, e] of walls) if (e === 'c') barrier(M, t0, t1, a, c, q); else if (e === 'k') M.use(S.barrier).run(t0, t1, q - 0.18, q + 0.18, [a, a + 0.3], [c, c + 0.3], 'b01'); else guard(M, t0, t1, a, c, q, q < (on[0][0] + on[on.length - 1][1]) / 2 ? 1 : -1);
 }
+/** The painters' and riggers' platform that hangs under a deck and rolls along it: a floor of grating between two light trusses, on wheels that run on a rail at each side. t: where it stands, half: as wide as the deck to each side, z: lowest steel of the deck there. */
+export function traveller(M, t, half, z) {
+  const S = common(), w = half + 0.5, y = z - 2.15, n = Math.round((2 * w) / 4.6), e = (i) => -w + (2 * w * i) / n; M.use(S.pole);
+  for (const o of [-w + 2.6, w - 2.6]) { M.strut([t - 14, o, z - 0.15], [t + 14, o, z - 0.15], 0.13, 0.26, 't'); for (const i of [-1, 0, 1]) M.strut([t + i * 13, o, z - 0.02], [t + i * 13, o, z + 1.35], 0.08, 0.3, 'tb'); for (const x of [t - 1.15, t + 1.15]) M.strut([x, o, y - 0.1], [x, o, z - 0.2], 0.1, 0.1, 'tb'); }
+  for (const x of [t - 1.12, t + 1.12]) { for (const [h, d] of [[-0.42, 0.09], [0.02, 0.09], [0.6, 0.05], [1.12, 0.06]]) M.strut([x, -w, y + h], [x, w, y + h], d, d, 't'); for (let i = 0; i <= n; i++) { M.strut([x, e(i), y - 0.42], [x, e(i), y + 1.12], 0.05, 0.05, 'tb'); if (i < n) M.strut([x, e(i), y + (i & 1 ? 0 : -0.42)], [x, e(i + 1), y + (i & 1 ? -0.42 : 0)], 0.05, 0.05, 'tb'); } }
+  M.use(S.path, 0.8).run(t - 1.05, t + 1.05, -w, w, [y - 0.05, y], [y - 0.05, y], 'lr'); M.use(S.barrier).run(t - 0.6, t + 0.5, w - 3.4, w - 2.2, [y, y + 0.62], [y, y + 0.62], 'b'); // and a chest for tools
+}
 /** Heights of level 0 (lower) or 1 (upper). */
 export const height = (b, up) => (up ? (t) => b.deck(t) + b.up(t) : b.deck);
 const levels = (b, t0, t1) => (b.drop && b.up((t0 + t1) / 2) > 0.4 ? [0, 1] : [b.drop ? 1 : 0]); // where both decks have come together only the main one is drawn
