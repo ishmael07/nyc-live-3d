@@ -1,7 +1,7 @@
 // What the worker does with a body file (scripts/people/bake.py). No three.js here.
 import { unpack } from '../assets/format.js';
 
-const SHAPES = 28, WIDE = 2048, MOUTH = 5 /* number of the part, see PARTS in skin.js */;
+const SHAPES = 28, WIDE = 2048, MOUTH = 5, TOP = 6, COAT = 9 /* numbers of parts, see PARTS in skin.js */;
 /** Normals of a mesh from its triangles, weighted by area; points at the same place share them. same: number of the first point at each place. */
 function normals(P, F, n, same) { const N = new Float32Array(n * 3); for (let i = 0; i < F.length; i += 3) { const a = F[i] * 3, b = F[i + 1] * 3, c = F[i + 2] * 3, x1 = P[b] - P[a], y1 = P[b + 1] - P[a + 1], z1 = P[b + 2] - P[a + 2], x2 = P[c] - P[a], y2 = P[c + 1] - P[a + 1], z2 = P[c + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2; for (const q of [F[i], F[i + 1], F[i + 2]]) { const s = same[q] * 3; N[s] += x; N[s + 1] += y; N[s + 2] += z; } } for (let i = 0; i < n; i++) { const s = same[i] * 3; if (same[i] !== i) continue; const l = Math.hypot(N[s], N[s + 1], N[s + 2]) || 1; N[s] /= l; N[s + 1] /= l; N[s + 2] /= l; } return N; }
 /** For every point the first one at the same place. */
@@ -40,6 +40,16 @@ function soften(px, w, h, c, r = 3) {
   for (let q = 0; q < 4; q++) { const n = q % 2 ? h : w, lines = q % 2 ? w : h, one = q % 2 ? w : 1, next = q % 2 ? 1 : w; for (let l = 0; l < lines; l++) { const o = l * next; let s = 0; for (let i = -r; i <= r; i++) s += a[o + at(i, n) * one]; for (let i = 0; i < n; i++) { b[o + i * one] = s * k; s += a[o + at(i + r + 1, n) * one] - a[o + at(i - r, n) * one]; } } [a, b] = [b, a]; }
   for (let i = 0; i < w * h; i++) px[i * 4 + c] = Math.round(a[i]);
 }
+/** What dressing a person leaves behind. Under a coat the sleeves of the shirt are never seen, but come through when an arm goes up: they go. A mouth that has lost triangles (see teeth() in bake.py) would show the sky behind the head: it gets a dark wall at its back. */
+function mend(at, n, levels, whole) {
+  const P = at.position, Q = at.part, nk = at.normal.length / n, arm = (i) => { let s = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (at.bone[k] > 4 && at.bone[k] < 11) s += at.weight[k]; return s; }, under = (i) => Q[i * 2] === TOP && Math.abs(P[i * 3 + 1]) > 0.125 && Math.abs(P[i * 3 + 1]) < 0.6 && arm(i) > 64 /* a hood lies on the shoulders too, but hangs on the neck and the back */; let coat = false, m = 0, first = -1, last = -1, z = 0, c = 0;
+  for (let i = 0; i < n; i++) { if (Q[i * 2] === COAT) coat = true; else if (Q[i * 2] === MOUTH) { if (first < 0 || P[i * 3] > P[first * 3]) first = i; if (last < 0 || P[i * 3] < P[last * 3]) last = i; } }
+  if (coat) levels = levels.map((l) => { const o = new l.constructor(l.length); let k = 0; for (let t = 0; t < l.length; t += 3) if (!(under(l[t]) && under(l[t + 1]) && under(l[t + 2]))) { o[k++] = l[t]; o[k++] = l[t + 1]; o[k++] = l[t + 2]; } return o.slice(0, k); });
+  for (let t = 0; t < levels[0].length; t += 3) if (Q[levels[0][t] * 2] === MOUTH) m++; if (!m || m >= whole) return [at, n, levels];
+  const x = P[first * 3]; for (let i = 0; i < n; i++) if (Q[i * 2] === MOUTH && P[i * 3] > x - 0.012) { z += P[i * 3 + 2]; c++; } z /= c; const wall = [[x - 0.032, 0, z - 0.006]]; for (let j = 0; j < 8; j++) { const a = (j * Math.PI) / 4, u = Math.cos(a), v = Math.sin(a); wall.push([x - 0.017 - 0.008 * u * u, 0.026 * u, z + (v > 0 ? 0.014 : 0.030) * v]); }
+  const more = (a, w, row) => { const o = new a.constructor((n + 9) * w); o.set(a); for (let j = 0; j < 9; j++) o.set(row(j), (n + j) * w); return o; }, same = (a, w, i) => more(a, w, () => a.subarray(i * w, i * w + w)), tris = []; for (let j = 0; j < 8; j++) tris.push(n, n + 1 + j, n + 1 + ((j + 1) % 8));
+  return [{ position: more(P, 3, (j) => wall[j]), normal: more(at.normal, nk, () => [127, 0, 0, 0].slice(0, nk)), uv: same(at.uv, 2, last), tan: more(at.tan, 4, () => [0, 127, 0, 127]), bone: same(at.bone, 4, first), weight: same(at.weight, 4, first), part: more(Q, 2, () => [MOUTH, 30]) }, n + 9, levels.map((l) => { const o = new l.constructor(l.length + 24); o.set(l); o.set(tris, l.length); return o; })];
+}
 /** bytes of a .mdl → everything body.js needs, and what can be handed over without a copy. fine: with one more level before the first, for the player */
 export function prepare(bytes, fine = false) {
   const { info, lods } = unpack(bytes), a = lods[0].at, n = lods[0].n, uv = new Uint16Array(n * 2), src = a.uv.a; for (let i = 0; i < n * 2; i++) uv[i] = Math.max(0, Math.min(65535, Math.round(src[i] * 65535)));
@@ -47,6 +57,7 @@ export function prepare(bytes, fine = false) {
   let at = { position: a.position.a, normal: a.normal.a, uv, tan: a.aTan.a, bone: a.aBone.a, weight: a.aWeight.a, part: a.aPart.a.slice() }, levels = lods.slice(0, k).map((l) => (l.index instanceof Uint16Array ? l.index : new Uint16Array(l.index))), heads = info.heads, D = lods[k].at.D.a, all = n;
   { let front = -9; const p = at.part, x = at.position; for (let i = 0; i < n; i++) if (p[i * 2] === MOUTH) front = Math.max(front, x[i * 3]); for (let i = 0; i < n; i++) if (p[i * 2] === MOUTH) p[i * 2 + 1] = Math.round(255 * Math.max(0, 1 - (front - x[i * 3]) / 0.04)); } // how near the lips a tooth is: the shade in the pictures was computed with the lips closed
   if (fine) { const r = rounder({ a: at, n, index: levels[0], parts: lods[0].parts, heads, D }); at = r.a; levels = [r.index, ...levels.map((l) => l.map((v) => r.old[v]))]; heads = r.heads; D = r.D; all = r.n; }
+  [at, all, levels] = mend(at, all, levels, fine ? 1600 : 400);
   const m = { info, n: all, heads, ...at, levels, fine, shape: shapes(D, heads, at.position, levels[0], info.move), mask: { data: px, w: info.mask[0], h: info.mask[1] } };
   return [m, [m.position.buffer, m.normal.buffer, m.uv.buffer, m.tan.buffer, m.bone.buffer, m.weight.buffer, m.part.buffer, m.shape.data.buffer, m.mask.data.buffer, ...m.levels.map((l) => l.buffer)]];
 }
