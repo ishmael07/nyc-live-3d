@@ -56,7 +56,7 @@ void main(){
 #else
   WAVE(.62,.125,1.7,.94,2.0) lost+=.008;
 #endif
-  float j0=fract(hash2(gl_FragCoord.xy)+uCsmZ.w*.6180), j1=fract(hash2(gl_FragCoord.yx+57.)+uCsmZ.w*.7549), /* loose dots: an even pattern would show as a weave on the water */  str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
+  vec2 pb=floor(gl_FragCoord.xy*.5), pq=floor(gl_FragCoord.xy)-pb*2.; float pk=pq.x+2.*pq.y, j0=fract(hash2(pb)+pk*.25+uCsmZ.w*.6180), j1=fract(hash2(pb.yx+57.)+pk*.25+(pk<.5?0.:pk>2.5?.5:.25)+uCsmZ.w*.7549), /* loose groups of four dots (an even pattern would show as a weave on the water); the four share the facets between them, so that they even out to a smooth streak and not to grain */  str=clamp(.38+U*.105,.3,1.5)*amp; g=vec2(g.x*wd.x-g.y*wd.y,g.x*wd.y+g.y*wd.x)*str; float foam=0.;
 #ifndef POND
   // the wake of a boat: two arms of steep short waves at 19.5 degrees, waves across between them, white water behind the stern. uBoat: x, y, length, how fast; uBoatV: its heading, half its width
   for(int i=0;i<BOATS;i++){ vec4 b=uBoat[i], v=uBoatV[i]; if(b.w<.4) continue; vec2 r=w-b.xy; float a=-dot(r,v.xy)+b.z*.5, o=dot(r,vec2(-v.y,v.x)); if(a<-2.||a>1100.||abs(o)>a*.42+v.z*2.+4.) continue; float fade=exp(-a/(90.+b.w*42.)), lam=b.w*b.w*.64, L=max(lam*.34,1.6), arm=a*.354+v.z*.7, da=(abs(o)-arm)/(1.6+a*.045), ph=6.2832*(a*.62+abs(o)*.88)/L, near=1.-smoothstep(L*.12,L*.42,px); vec2 out1=normalize(vec2(-v.y,v.x)*sign(o)-v.xy*.7);
