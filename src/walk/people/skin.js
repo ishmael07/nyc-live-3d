@@ -76,7 +76,7 @@ vec3 paint(){
     #endif
     a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return hairCol(c)*vH*(1.+(gSt.x-.5)*.8); }
   gOcc=t.a; if(p==5){ gRough=.26; gSpec=.8; gT=vec3(n,1.); return c; }
-  if(p<2){ gHair=p==1?1.:smoothstep(.34,.62,m.r); gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
+  if(p<2){ gHair=p==1?1.:vU.x*uSize.x<1024.&&vP.z>1.3?smoothstep(.34,.62,m.r):0.; gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
     #ifdef FINE
       if(gSkin>.01&&px<.0011){ vec2 hq=vU.x*uSize.x<1024.?q/1700.:q/(uSize.z*1.7); vec4 w=texture(uWeave,vec3(hq*k.y,k.x)); float on=gSkin*smoothstep(.0011,.00035,px); gT.xy+=(w.rg*2.-1.)*.85*on; c*=1.+(w.b-.5)*.55*on; gRough+=(1.-w.a)*.16*on; }
     #endif
@@ -84,7 +84,7 @@ vec3 paint(){
       if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
     if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
-  vec4 k=uKind[p]; float sk=1.-m.r; c*=mix(vC,vec3(1.),0.); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
+  vec4 k=uKind[p]; c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
   #ifdef FINE
     { vec4 w=texture(uWeave,vec3(q/uSize.z*k.y,k.x)); float s=uStrong[p]; gT.xy+=(w.rg*2.-1.)*s; c*=1.+(w.b-.5)*1.5*s; gOcc*=mix(1.,.72+.28*w.a,s*smoothstep(.004,.001,px)); gRough+=(.5-w.a)*.10*s; }
   #endif
@@ -135,5 +135,24 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,position));'); }; depth.customProgramCacheKey = () => 'body-depth';
   return { mat, depth, U };
 }
+const FARVS = /* glsl */ `
+attribute vec4 aAnim, aBody; // as for the near bodies, but aBody.z is the look: the row of the texture that holds the corners
+uniform highp sampler2D uBones, uCols; uniform highp usampler2D uFar; vec4 row(int x,float r){ return texelFetch(uBones,ivec2(x,int(r+.5)),0); }
+vec3 gN; vec4 gU; // gU: place in the picture, part, number of the look
+vec3 corner(){ uvec4 d=texelFetch(uFar,ivec2(gl_VertexID,int(aBody.z+.5)),0); vec3 p=vec3(float(d.x&65535u),float(d.x>>16u),float(d.y&65535u))/65535.*${(2.4).toFixed(1)}-vec3(1.2,1.2,.2); vec2 o=vec2(float((d.y>>16u)&255u),float(d.y>>24u))/127.5-1.; vec3 n=vec3(o,1.-abs(o.x)-abs(o.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); n=normalize(n);
+  int a=int(d.w&255u)*3,b=int((d.w>>8u)&255u)*3; float w=float((d.w>>16u)&255u)/255.; vec4 X=mix(row(b,aAnim.x),row(a,aAnim.x),w),Y=mix(row(b+1,aAnim.x),row(a+1,aAnim.x),w),Z=mix(row(b+2,aAnim.x),row(a+2,aAnim.x),w), q=vec4(p,1.); gN=normalize(vec3(dot(X.xyz,n),dot(Y.xyz,n),dot(Z.xyz,n))); gU=vec4(float(d.z&65535u)/65535.,float(d.z>>16u)/65535.,float(d.w>>24u),aBody.z);
+  return vec3(dot(X,q),dot(Y,q),dot(Z,q))*vec3(aBody.y,aBody.y,1.)*aBody.x; }`;
+/** Everybody far away in one call: the card itself takes the corners of the right body out of a texture. */
+export function farMaterial(bones, outfits, u) {
+  const U = { uBones: { value: bones }, uCols: { value: outfits }, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FARVS}\nvarying vec3 vF; flat varying vec3 vC; flat varying vec2 vI;`).replace('#include <beginnormal_vertex>', 'vec3 at=corner(), objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=at;').replace('#include <fog_vertex>', '#include <fog_vertex>\n vF=gU.xyw; vC=texelFetch(uCols,ivec2(int(gU.z+.5),int(aAnim.w+.5)),0).rgb; vI=vec2(aBody.w,gU.z);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF; flat varying vec3 vC; flat varying vec2 vI; uniform mediump sampler2DArray uFarMap;//PAINT').replace('#include <color_fragment>', '{ if(vI.x!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.x>0.?r<vI.x:r>=-vI.x) discard; } vec4 t=texture(uFarMap,vF); diffuseColor.rgb=t.rgb*mix(vI.y<5.5?vC:vec3(1.),vC,t.a); }').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vI.y<.5?mix(.9,.55,smoothstep(.02,.16,diffuseColor.g)):.88;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectSpecular*=.4; reflectedLight.directSpecular*=.6;'); };
+  mat.customProgramCacheKey = () => 'body|far'; shade(mat, { wet: 0.35, up: false });
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FARVS}`).replace('#include <begin_vertex>', 'vec3 transformed=corner();'); }; depth.customProgramCacheKey = () => 'body-far-depth'; return { mat, depth, U };
+}
+/** corners: how many the biggest of the bodies has; the others end in points. */
+export function farGeometry(corners, n) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(corners * 4), 4, true)); instanced(g, n); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.92), 1.15); g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.5, -0.6, 0), new THREE.Vector3(0.6, 0.6, 1.84)); return g; }
+const instanced = (g, n) => { g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aBody', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 < 2 ? 1 : 0)), 4).setUsage(THREE.DynamicDrawUsage)); };
 /** The same mesh for another crowd, with its own instance attributes. index: a level of the body */
-export function crowdOf(g, n, index = g.index) { const c = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.attributes[k]); c.setIndex(index); c.boundingSphere = g.boundingSphere; c.boundingBox = g.boundingBox; c.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); c.setAttribute('aBody', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 < 2 ? 1 : 0)), 4).setUsage(THREE.DynamicDrawUsage)); return c; }
+export function crowdOf(g, n, index = g.index) { const c = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.attributes[k]); c.setIndex(index); c.boundingSphere = g.boundingSphere; c.boundingBox = g.boundingBox; instanced(c, n); return c; }
