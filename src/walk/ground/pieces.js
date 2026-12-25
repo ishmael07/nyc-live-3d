@@ -20,10 +20,11 @@ export function works(t, F, bins, { low = false } = {}) {
   const at = sampler(F.road), out = new Map(), { edges, nodes } = F.net, sv = F.sv, q = [0, 0, 0]; let count = 0;
   const bin = (i, j) => { if (i < 0 || j < 0 || i >= CH || j >= CH) return null; const k = j * CH + i; let b = out.get(k); if (!b) out.set(k, (b = { box: [], free: [], over: [], cellar: [] })); return b; }, home = (x, y) => bin(floor(x / CS), floor(y / CS));
   const level = (lay, walk) => lay * 16 + (walk ? 8 : 0) + (count++ & 7); // of two pieces of one order the later one lies on top, by a step too small to see
+  // a large piece belongs to every block it touches; each draws its own part (trim() in lay.js)
+  const spread = (e) => { const [x, y, c, s, hx, hy, m] = e, rx = abs(c) * (hx + m) + abs(s) * (hy + m), ry = abs(s) * (hx + m) + abs(c) * (hy + m); for (let j = floor((y - ry) / CS); j <= floor((y + ry) / CS); j++) for (let i = floor((x - rx) / CS); i <= floor((x + rx) / CS); i++) bin(i, j)?.box.push(...e); };
   // a rectangle, hx by hy metres from its middle outwards, turned by th; m = margin that shows the ground around it; a, b mean something else for each kind; base = age of what is under it, 1..254 (0: ask the map); shape 1: large, cut at the borders of the chunks, 2: round
   const box = (x, y, th, hx, hy, kind, lay, a = 0, b = 0, { m = 0.05, z = 0, seed = 0, base = 0, shape = 0, uv = null, walk = false } = {}) => {
-    const c = cos(th), s = sin(th), e = [x, y, c, s, hx, hy, m, kind, level(lay, walk), walk ? KERB + z : z, a, b, seed, base, shape, ...(uv || [0, 0, 0, 0])]; if (shape !== 1) { home(x, y)?.box.push(...e); return; }
-    const rx = abs(c) * (hx + m) + abs(s) * (hy + m), ry = abs(s) * (hx + m) + abs(c) * (hy + m); for (let j = floor((y - ry) / CS); j <= floor((y + ry) / CS); j++) for (let i = floor((x - rx) / CS); i <= floor((x + rx) / CS); i++) bin(i, j)?.box.push(...e);
+    const c = cos(th), s = sin(th), e = [x, y, c, s, hx, hy, m, kind, level(lay, walk), walk ? KERB + z : z, a, b, seed, base, shape, ...(uv || [0, 0, 0, 0])]; if (shape !== 1) home(x, y)?.box.push(...e); else spread(e);
   };
   // four free corners: left and right at the start, right and left at the end; s0..s1 metres along, w = metres from the middle to the corners, L = length of the whole
   const free = (p, s0, s1, w, L, kind, lay, zl, zr, a, b, seed, base) => { home((p[0] + p[4]) / 2, (p[1] + p[5]) / 2)?.free.push(...p, s0, s1, w, L, kind, level(lay, false), zl, zr, a, b, seed, base); };
@@ -117,7 +118,7 @@ export function works(t, F, bins, { low = false } = {}) {
   for (const [k, b] of bins) if (b.paint.length) {
     const W = (out.get(k) || bin(k % CH, floor(k / CH))), under = []; for (let i = 0; i < W.box.length; i += BOX) if ((W.box[i + 7] === K.patch || W.box[i + 7] === K.slab) && W.box[i + 8] < LAY.paint * 16) under.push(i); const S = W.box, L = b.paint;
     for (let i = 0; i < L.length; i += PAINT) { const x = L[i], y = L[i + 1], c = L[i + 2], s = L[i + 3], ink = L[i + 6], seed = floor((abs(x * 7.3 + y * 3.1) % 1) * 255); let base = 0; for (const u of under) { const dx = x - S[u], dy = y - S[u + 1], a = dx * S[u + 2] + dy * S[u + 3], v = dy * S[u + 2] - dx * S[u + 3]; if (abs(a) < S[u + 4] && abs(v) < S[u + 5]) base = S[u + 7] === K.slab ? 255 : 1 + Math.round(S[u + 10] * 250); }
-      const uv = ink >= INK.glyph ? uvOf(CELLS[MARKS[ink - INK.glyph]]) : null; S.push(x, y, c, s, L[i + 4] / 2, L[i + 5] / 2, uv ? 0 : 0.022, K.paint + ink, level(LAY.paint, false), 0, L[i + 7], L[i + 8], seed, base, L[i + 4] > 5 || L[i + 5] > 5 ? 1 : 0, ...(uv || [0, 0, 0, 0])); }
+      const uv = ink >= INK.glyph ? uvOf(CELLS[MARKS[ink - INK.glyph]]) : null, hx = L[i + 4] / 2, hy = L[i + 5] / 2, large = max(hx, hy) > 2.5, e = [x, y, c, s, hx, hy, uv ? 0 : 0.022, K.paint + ink, LAY.paint * 16 + (ink === INK.green || ink === INK.red || ink === INK.box ? 0 : 4) + (count++ & 3) /* lines lie on coloured lanes */, 0, L[i + 7], L[i + 8], seed, base, large ? 1 : 0, ...(uv || [0, 0, 0, 0])]; if (large) spread(e); else S.push(...e); }
     b.paint = [];
   }
   return out;
