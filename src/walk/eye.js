@@ -71,7 +71,7 @@ export function createEye() {
 }
 
 // ---------------------------------------------------------------- what stands on the street
-const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
+const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2], [4.08, 1.55], [4.86, 1.68], [4.44, 1.95], [5.3, 1.52]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
 /** The same for the street, from the lists the walker bumps into. Walls and posts near the player are looked up again when he has moved or something has arrived. */
 export function createSight({ streets, solids, icons, traffic }) {
   const out = { posts: [], boxes: [], hang: [] }, blocks = [], houses = [], models = [], decks = new WeakMap(), still = []; let W = new Float32Array(4096), n = 0, at = [1e9, 0], when = 0;
