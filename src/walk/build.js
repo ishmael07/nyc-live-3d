@@ -68,7 +68,8 @@ export function paveFronts(F, homes, x0, y0, solid = () => false) {
   const { green, road } = F, at = sampler(F.road), end = (TN - 1) * H, g = [0, 0]; let done = 0;
   const clear = (x, y, line) => { const i = Math.floor(x / H), j = Math.floor(y / H); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < TN && q < TN && green[q * TN + p] > 0) { green[q * TN + p] = line === undefined ? 0 : Math.min(green[q * TN + p], clamp((road[q * TN + p] - line) / 0.5 + 0.5, 0, 1)); done++; } } };
   for (const h of homes) {
-    const row = h.hide.includes(1) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; const reach = h.shop ? 24 : tall ? 13 : row ? 15 : 6.2, W = []; let e = 0, line = 1e9;
+    // a row house: one side is hidden by its neighbour, wholly (1) or in part (2)
+    const row = (h.hide.includes(1) || h.hide.includes(2)) && h.top - (h.base || 0) > 7.5, tall = h.top > 17, keep = row && !h.shop && hash(Math.round(h.x0 * 4), Math.round(h.y0 * 4), 5) < 0.35; const reach = h.shop ? 24 : tall ? 13 : row ? 15 : 6.2, W = []; let e = 0, line = 1e9;
     for (const r of h.rings) for (let k = 0, n = r.length / 2; k < n; k++, e++) {
       if (h.hide[e] === 1) continue; const q = ((k + 1) % n) * 2, ax = r[k * 2] - x0, ay = r[k * 2 + 1] - y0, dx = r[q] - x0 - ax, dy = r[q + 1] - y0 - ay, l = Math.hypot(dx, dy); if (l < 1.2) continue; const ux = dx / l, uy = dy / l, mx = ax + dx / 2, my = ay + dy / 2; if (mx < -30 || my < -30 || mx > end + 30 || my > end + 30) continue;
       const d = at(clamp(mx + uy, 0, end), clamp(my - ux, 0, end)); if (d > reach || at(clamp(mx + uy * 4, 0, end), clamp(my - ux * 4, 0, end)) > d - 1.5) continue; // only walls that look at the street

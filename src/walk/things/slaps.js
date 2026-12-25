@@ -21,7 +21,7 @@ export function onPost(o, name, { x, y, z, h: turn, k: wide = 1, sz = 1, lean = 
 }
 const VERT = /* glsl */ `attribute vec4 sA, sB; varying vec4 vSl; uniform float uFar;
 void slapAt(vec3 q, out vec3 P, out vec3 N){ float s=fract(sB.w), t=(fract(s*37.7)-.5)*.42, c=cos(t), e=sin(t), k=1.-smoothstep(uFar*.72,uFar,distance(cameraPosition.xy,sA.xy)); vec2 p=mat2(c,e,-e,c)*(q.xy*sB.yz)*k;
-  float peel=max(0.,dot(q.xy,vec2(s<.5?-1.:1.,fract(s*9.1)<.6?-1.:1.))-1.25)*step(.55,fract(s*23.3))*.028, r=sB.x+.0016+.0012*fract(s*71.)+peel, a=sA.w+p.x/sB.x; N=vec3(cos(a),sin(a),0.); P=vec3(sA.xy+N.xy*r,sA.z+p.y); vSl=vec4(q.xy,floor(sB.w),s); }
+  float peel=max(0.,dot(q.xy,vec2(s<.5?-1.:1.,fract(s*9.1)<.6?-1.:1.))-1.25)*step(.55,fract(s*23.3))*.011, r=sB.x+.0016+.0012*fract(s*71.)+peel, a=sA.w+p.x/sB.x; N=vec3(cos(a),sin(a),0.); P=vec3(sA.xy+N.xy*r,sA.z+p.y); vSl=vec4(q.xy,floor(sB.w),s); }
 `;
 export function createSlaps({ tex, strip, group }) {
   const n = 7, P = [], I = [], g = new THREE.InstancedBufferGeometry(), mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, alphaTest: 0.5 }), U = { uFar: { value: REACH }, uSt: { value: new THREE.Vector4(...strip) } };
