@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { PMTiles } from 'pmtiles';
-import { KINDS, QUARTERS, LOOK, LIKELY, PANE, CHALK, namesOf, open } from '../src/walk/city/trades.js';
+import { KINDS, QUARTERS, LOOK, LIKELY, PANE, CHALK, namesOf, open, served } from '../src/walk/city/trades.js';
 import { readNames, writeNames, sumOf, setTile } from '../src/walk/city/names.js';
 import { hourOf, festive, dressed } from '../src/walk/city/tenants.js';
 import { TYPES, TRADES } from '../src/walk/city/grammar.js';
@@ -42,7 +42,7 @@ test('an empty front has no name and no light, and a house without shops in the 
 });
 test('shops shut by night and not by day; a light picture at night counts as day', () => {
   assert.ok(open('cafe', 12, 0.5)); assert.ok(!open('fashion', 3, 0.5)); assert.equal(hourOf(undefined, noon), 12.5); assert.equal(hourOf(undefined, night), 2.5); assert.equal(hourOf(0, night), 13); assert.ok(hourOf(1, noon) > 18);
-  const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down');
+  const L = Array.from({ length: 30 }, (_, i) => house({ bin: 4000100 + i * 7, rings: [box(20 + i * 8, 20, 7.6, 22)] })), shut = (now) => buildChunk(L, { near: true, now }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.equal(shut(noon), 0, 'shutters at noon'); assert.ok(shut(night) > 8, 'nobody has pulled his shutter down'); const at = (hour) => buildChunk(L, { near: true, now: noon, hour }).shops.filter((s) => !s.wall && s.shut === 1).length; assert.ok(at(3.5) > 8, 'the game says it is half past three at night'); assert.ok(at(22) > 0 && at(22) < at(3.5), 'some are open late'); assert.equal(at(13), 0);
 });
 test('words on the panes belong to the trade and lie on a pane, and nobody is open behind a shutter', () => {
   for (const [k, v] of Object.entries(PANE)) { assert.ok(KINDS.includes(k), k); assert.equal(typeof v[v.length - 1], 'number'); assert.ok(v.length > 1 && v.slice(0, -1).every((t) => t.length < 28), k); }
@@ -73,4 +73,8 @@ test('the file of shops belongs to these houses', { skip: !fs.existsSync(file) }
   for (const [lng, lat] of [[-74.0047, 40.7348], [-73.9772, 40.7585], [-73.8912, 40.7466], [-73.9762, 40.6716]]) { const [x, y] = tileAt(...toLocal(lng, lat)); let u = null; for (const f of solids) u ||= await read(f, x, y); const { list } = readSolids(u, SIZE), t = readNames(await read(names, x, y)); assert.equal(t.n, list.length); assert.equal(t.sum, sumOf(list)); assert.equal(t.depth.length, list.length); for (const [id, s] of t.shops) { assert.ok(id < list.length); assert.ok(s.fronts >= 1 && s.names.length + s.vacant <= Math.max(s.fronts, 1) + 0.5, `${s.names.length}+${s.vacant} of ${s.fronts}`); shops += s.names.length; for (const q of s.names) { assert.ok(q.text && q.text.length <= 30, q.text); assert.ok(!ADULT.test(q.text) && !/ARAMARK|SODEXO|CAFETERIA/i.test(q.text), q.text); } } }
   assert.ok(shops > 800, `${shops} real names in four squares`);
 });
-
+test('chains that serve over a counter have no white cloth behind their glass', () => {
+  for (const n of ["McDonald's", 'Panda Express', "Raising Cane's Chicken Fingers", 'KFC', 'Popeyes Louisiana Kitchen', 'The Halal Guys', 'Crown Fried Chicken', 'Subway', "Gray's Papaya"]) { assert.equal(served(n, 'restaurant'), 'fast', n); assert.equal(LOOK[served(n, 'restaurant')].room, 'fast'); }
+  for (const n of ['Starbucks Coffee', "Dunkin'", 'Blank Street Coffee']) assert.equal(served(n, 'restaurant'), 'cafe', n); for (const n of ['Balthazar', "Katz's Delicatessen", 'Lombardi Pizza', 'Digby Bistro', "Nathaniel's", '']) assert.equal(served(n, 'restaurant'), 'restaurant', n);
+  assert.equal(served('Subway Shoes', 'shoes'), 'shoes'); assert.equal(served("McDonald's Hardware", 'hardware'), 'hardware');
+});
