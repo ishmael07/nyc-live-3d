@@ -10,6 +10,7 @@ import { copyVertex } from '../src/walk/things/material.js';
 import { kinds } from '../src/walk/things/index.js';
 import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
+import { hang, tipped } from '../src/walk/things/plates.js';
 import { LISTS } from '../src/walk/props.js';
 import { pieces, plan } from '../src/walk/sheds.js';
 
@@ -70,6 +71,17 @@ test('a shed is put together without gaps between wall and kerb', () => {
     assert.equal(of('shedpost').length, P.posts.length); for (const r of of('shedpost')) assert.ok(P.posts.some(([x, y]) => Math.hypot(x - r[0], y - r[1]) < 1e-6), 'a post stands where one bumps into it');
     const front = of('shedwall').filter((r) => Math.abs(Math.cos(r[3])) < 0.01), wide = front.reduce((s, r) => s + r[4] * 2.7, 0); assert.ok(Math.abs(wide - (L + 0.24)) < 0.02, `${wide} of ${L}`); const roof = of('sheddeck').map((r) => [r[1] - 0.45 * r[4], r[1] + 0.45 * r[4]]).sort((a, b) => a[0] - b[0]); let y = roof[0][0]; for (const [a, b] of roof) { assert.ok(a <= y + 1e-6, 'no gap in the roof'); y = Math.max(y, b); }
   }
+});
+test('the plates of a sign lean with their post', () => {
+  const P = new Pool(4), M = P.mats.image.data; for (const [lean, way, a, z] of [[0.1, 0.4, 2, 2.3], [0.05, 4, -1, 3], [0.02, 2.2, 0.3, 2.1]]) {
+    P.put(0, null, { x: 0, y: 0, lean, way }); const top = [8, 9, 10].map((i) => M[i] * z), [x, y, w] = hang({ a, z, off: 0.03 }, lean, way), k = Math.floor(w / 2), roll = (k % 256) * 0.001 - 0.128, fore = Math.floor(k / 256) * 0.001 - 0.128;
+    assert.ok(Math.hypot(x - 0.03 * Math.cos(a) - top[0], y - 0.03 * Math.sin(a) - top[1]) < 0.004, 'it stays on the post'); const u = [Math.cos(a), Math.sin(a)], up = [-roll * -u[1] + fore * u[0], -roll * u[0] + fore * u[1]]; assert.ok(Math.hypot(up[0] - M[8], up[1] - M[9]) < 0.003, `its upright is that of the post ${up} ${M[8]} ${M[9]}`);
+  }
+  for (const both of [false, true]) assert.equal(tipped(both, 0.01, -0.02) % 2, both ? 1 : 0); const [x, y] = hang({ a: Math.PI / 2, z: 3, off: 0, along: 0.5 }, 0, 0); assert.ok(Math.abs(x + 0.5) < 1e-9 && Math.abs(y) < 1e-9, 'a blade reaches out along itself');
+});
+test('nothing is put onto small carts and fir stands', () => {
+  const c = block(2, { stalls: [[33, 7.25, 0.15, -Math.PI / 2, 1]], firs: [[70, 7.25, 0.15, -Math.PI / 2, 1]] }), F = floorOf(c), D = dress(c, W, F), N = rubbish(c, W, F, { hour: 23, day: 3 }); assert.ok(!F.free(33.9, 7.2, 0.1) && !F.free(72.6, 7.2, 0.1) && F.free(38, 7.2, 0.1));
+  for (const r of [...D.rows, ...D.day, ...N.rows]) if (!/^(litter|leaves)/.test(r[9].kind) && r[1] > 6) assert.ok(Math.hypot(r[0] - 33, r[1] - 7.25) > 1 && !(Math.abs(r[0] - 70) < 2.8 && Math.abs(r[1] - 7.25) < 0.8), `${r[9].kind} at ${r[0].toFixed(1)}`);
 });
 test('the plain shapes still stand in when the files are missing', () => {
   for (const n of ['lamps', 'hydrants', 'mail', 'bins', 'benches', 'stops', 'head', 'news', 'carts', 'rails', 'signal1']) for (const low of [false, true]) { const q = oldShape(n, low); assert.ok(q.geos.length && q.geos.every((g) => g.index.count > 0), n); }

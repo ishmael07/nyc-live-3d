@@ -4,7 +4,7 @@ import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
 import { shortStreet } from './props.js';
 import { tag } from './tags.js';
-import { createPlates, STICKERS, tipped } from './things/plates.js';
+import { createPlates, hang, STICKERS } from './things/plates.js';
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
 const isPark = (c, d) => c.startsWith('PS') || /^(R7|SP|SR)-/.test(c) && /NO (PARKING|STANDING|STOPPING)|HMP|METERED/.test(d) && !d.startsWith('BUS STOP');
@@ -103,7 +103,7 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   const corner = ([x, y, a, b, na, nb]) => ({ x, y, on: 5, plates: [[a, na], [b, nb]].map(([h, n]) => { const t = shortStreet(n); return { t: `SN-|${max(24, min(48, 6 + t.length * 2.15)).toFixed(0)}|8||${t.toUpperCase()}`, a: h + PI / 2 }; }) });
   function build(k) { // the plates of a block as numbers for the one mesh
     const w = work.get(k); if (!w) return true; const O = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false;
-    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const c = cos(v.a), s = sin(v.a), along = v.along || 0, x = c * v.off - s * along + cos(way) * l * v.z, y = s * v.off + c * along + sin(way) * l * v.z; O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tipped(v.both, -l * sin(way - v.a), l * cos(way - v.a)), ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
+    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
   }
   streets.on.add.push((c) => {
     if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`, poles = [...c.poles, ...c.signs.map(corner)].map((p) => ({ p, ...layout(p) })).filter((q) => q.L.length), R = { rail: [], round: [] };
