@@ -86,6 +86,9 @@ def make(name, check=True):
     if q['tags'].get('hair') == 'tail':                                            # a pony tail that goes into a thick scarf ends in it
         for x in L.parts:
             if x[0] == 'scarf': ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .07]; mid = L.X[p.F].mean(1); skip |= bool(len(back)) and bare_head(p) & (mid[:, 1] > ny + .02) & (mid[:, 2] < (np.percentile(back[:, 2], 45) if len(back) else 0))
+    if q['tags'].get('hair') == 'long' and q['tags'].get('scarf') and max(float(x[1][:, 1].max()) for x in L.parts if x[0] == 'scarf') > p.J[p.at['Neck']][1] + .10:      # long hair goes into a scarf that is wrapped outside of the coat, and does not come out below it like a tongue
+        for x in L.parts:
+            if x[0] == 'scarf': ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 55)) & (mid[:, 1] > ny - .02)
     L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **{k: v for k, v in q['o'].items() if k != 'shut'})
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
