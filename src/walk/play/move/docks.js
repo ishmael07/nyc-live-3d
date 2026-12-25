@@ -1,4 +1,4 @@
-// The city's bike share: where the stations stand (public/data/walk/docks.json, made from NYC DOT's list by scripts/10_docks.py), how they lie along the kerb, how many bikes wait there. When the operator's open feed
+// The city's bike share: where the stations stand (public/data/walk/docks.json, made from NYC DOT's list by scripts/12_docks.py), how they lie along the kerb, how many bikes wait there. When the operator's open feed
 // answers, today's stations and their real number of bikes take the place of the list. No three.js, no page in here.
 import { toLocal } from '../../../geo.js';
 import { clamp, wrap } from './pose.js';

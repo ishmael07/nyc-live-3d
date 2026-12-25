@@ -3,7 +3,7 @@
 
 NYC DOT's list of bike share inspections (NYC Open Data 5uei-swth, up to March 2020) names every station by its two streets. Their crossing comes from the city's street centerlines (inkn-q76z). The walk mode puts the
 docks at the kerb of the first street, close to the crossing; with the operator's live feed (when a browser can reach it) come today's stations and their number of bikes.
-Input: <cache>/centerline.jsonl.gz as fetched for 7_streets.py. Usage: python3 scripts/10_docks.py [cache folder]"""
+Input: <cache>/centerline.jsonl.gz as fetched for 7_streets.py. Usage: python3 scripts/12_docks.py [cache folder]"""
 import collections, gzip, json, math, re, sys, urllib.request
 IN = (sys.argv[1] if len(sys.argv) > 1 else '.cache/nyc').rstrip('/') + '/'; LNG0, LAT0 = -73.98, 40.74
 URL = 'https://data.cityofnewyork.us/resource/5uei-swth.json?$select=siteid,location,count(*)%20as%20n,max(inpectiondate)%20as%20d&$group=siteid,location&$limit=5000'
