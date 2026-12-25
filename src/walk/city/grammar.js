@@ -32,7 +32,7 @@ export const DIM = {
   SCH: { g: 4.3, t: 4.2, edge: 1.6, bay: 2.45, win: { w: 1.25, h: 2.7, sill: 0.85, reveal: 0.16 }, sill: { h: 0.15, ext: 0.08, out: 0.08 }, lintel: { kind: 'slab', h: 0.18, ext: 0.1, out: 0.03 }, parapet: 1.2, plinth: 0.8, doorway: { w: 2, h: 3, surround: 0.5, double: true }, door: 'centre', ac: 0.3, band: { every: 4, h: 0.3, out: 0.1 }, noShop: true, base: true, baseF: 1, sash: 2 }, // public school
 };
 export const rnd = (s) => { let h = s >>> 0; return () => { h = (Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0; const t = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((t ^ (t >>> 15)) >>> 0) / 4294967296; }; };
-const { max, min, round, floor } = Math;
+const { max, min, round, floor } = Math, green = (u) => (floor(u * 7) + ((u * 7) % 1) * 0.39) / 7; // a seed that gives leaves without blossoms (material.js)
 /** What the shader needs to know about a pane or a shop bay, packed in one number below 2^24. */
 export const FLAG = { cover: 16, screen: 64, always: 128, trade: 256, width: 4096, lit: 1 << 20, paper: 1 << 21, arch: 1 << 22, bare: 1 << 23 };
 export const TRADES = ['restaurant', 'cafe', 'bar', 'deli', 'clothes', 'books', 'salon', 'pharmacy', 'hardware', 'flowers', 'laundry', 'gallery', 'bakery', 'lobby', 'office', 'empty'];
@@ -95,7 +95,7 @@ export function layout(b) {
     if (f === 0 && !z0 && own.grille && street && /TOL|TNL|NGQ|ITL|GRK|PWA|RWB|BRH|TAX/.test(b.type) && w < 1.8) put('grille', c.x, y + 0.02, 0, w + 0.06, min(h, 2.1), 0.05, 'iron');
     else if (R() < (A.rhythm && w < 1.3 ? 0 : (A.ac || 0) * own.ac * (side ? 0.8 : 1)) * (in1 ? 0.4 : 1)) { if (A.sleeve) put('sleeve', c.x - (w > 2 ? w / 2 - 0.4 : 0), y - 0.55, 0, 0.66, 0.42, 0.03, 'ac3'); else if ((kind < 5 || kind === 6 || kind === 7) && !arch) { const [aw, ah, ad] = [[0.41, 0.31, 0.2], [0.48, 0.36, 0.3], [0.62, 0.44, 0.38]][floor(R() * 2.6)]; put('ac', c.x + (kind === 6 ? w / 4 : 0), y, 0, min(aw, w - 0.12), ah, ad, 'ac' + floor(R() * 4)); } }
     else if (own.green && street && f > 0 && f < 4 && R() < 0.34 && !in1 && w < 1.6) put('planter', c.x, y, 0, w * 0.96, 0.2, 0.22, 'pot');
-    if (own.wreath < 0.13 && street && !arch && f < 5 && w < 1.7 && h > 1.2 && !in1) put('wreath', c.x, y + h * 0.5, 0.01, 0.5, 0.5, 0.05, 'ribbon');
+    if (own.wreath < 0.13 && street && !arch && f < 5 && w < 1.7 && h > 1.2 && !in1) put('wreath', c.x, y + h * 0.5, 0.01, 0.5, 0.5, 0.05, 'ribbon', 0, green(R()));
   }
   for (let f = 0; f < last; f++) {
     const y0 = FY(f), hs = f ? t : g, tp = f === last - 1 && last > 2; if (y0 < z0 - 0.4) continue; if (y0 + W.sill + 0.9 > top + (street ? 0.2 : -0.1) || y0 + W.sill > zMax - 0.5) break; if (f === 0 && (shop && !front.cut || garage)) continue;
@@ -103,7 +103,7 @@ export function layout(b) {
       if (f === 0 && (shop ? c.x - W.w / 2 < front.x1 + 0.15 && c.x + W.w / 2 > front.x0 - 0.15 : bay0 && c.x + W.w / 2 > bay0[0] && c.x - W.w / 2 < bay0[1])) continue;
       if (f === 0 && doorX.includes(c)) { const D = A.doorway || {}, w = max(0.8, slim(c, D.w || 1.1)), h = min(hs - 0.35, D.h || 2.7), rv = 0.32; out.holes.push([c.x - w / 2, y0, c.x + w / 2, y0 + h]); put(D.double && w > 1.35 ? 'door2' : 'door1', c.x, y0, 0, w, h, rv, 'door', FLAG.paper); if (D.surround) put('portal', c.x, y0, 0, w, h, D.surround, 'trim'); else put('slab', c.x, y0 + h, 0, w + 0.3, 0.2, 0.05, 'trim');
         const cw = steps ? A.stoop.w : w + 0.5; if (up > 0.08) out.stoops.push({ x: c.x, w: min(cw, L), rise: up, platform: porch ? porch.D : steps ? A.stoop.platform : 0.45, porch: !!porch, steps: max(1, round(up / 0.185)), cheek: steps && up > 1 && /ITL|NGQ|TOL|CIV|CHU/.test(b.type), rail: steps && up > 0.5, most: porch ? 0 : max(0.85, (b.kerb || 5) - 2.2), feast: own.feast < 0.25 });
-        if (own.feast < 0.25 && street) put('string', c.x, y0, 0.02 + (D.surround ? 0.12 : 0), w + (D.surround || 0) * 2 + 0.24, h + (D.surround ? 0.4 : 0.22), 0.03, 'iron'); if (own.wreath < 0.4 && street && A.res) put('wreath', c.x, y0 + min(1.55, h * 0.6), 0.055 - rv, 0.52, 0.52, 0.06, 'ribbon');
+        if (own.feast < 0.25 && street) put('string', c.x, y0, 0.02 + (D.surround ? 0.12 : 0), w + (D.surround || 0) * 2 + 0.24, h + (D.surround ? 0.4 : 0.22), 0.03, 'iron'); if (own.wreath < 0.4 && street && A.res) put('wreath', c.x, y0 + min(1.55, h * 0.6), 0.055 - rv, 0.52, 0.52, 0.06, 'ribbon', 0, green(R()));
         if (own.lantern && (A.res || porch)) { put('lantern', c.x + (b.doorEnd ? -1 : 1) * (w / 2 + (D.surround || 0) + 0.22), y0 + min(2.1, h - 0.5), 0, 0.2, 0.42, 0.24, 'iron'); out.lights.push([c.x, y0 + 2.2, 0.5]); } out.doorAt = { x: c.x, y: y0, w, h, surround: D.surround || 0 }; if (own.canopy && w > 1.6) put('canopy', c.x, 0, 0, w + 0.7, 2.75, b.kerb ? min(4.6, b.kerb - 0.5) : 4.1, 'cloth'); continue; }
       if (few && c.i % 2 && cols.length > 2) continue; const w0 = A.rhythm ? A.rhythm[c.i % A.rhythm.length] : 0, w = slim(c, side ? min(W.w, 1) : w0 || (f === 0 && A.win0?.w) || W.w), y = y0 + (f === 0 && A.win0?.sill !== undefined && !side ? A.win0.sill : W.sill), head = max(0.3, T && T.kind !== 'jack' ? T.h : 0.3); let h = min(hs - (y - y0) - head, f === 0 && A.win0 && !side ? A.win0.h : tp && A.winTop ? A.winTop.h : W.h); h = min(h, roof(c.x - w / 2, c.x + w / 2) - y - 0.25); if (h < 0.5 || w < 0.4) continue;
       window(c, f, y, w, h, own.arch && street && w < 2.4 && h > 1.4 && (b.type === 'CHU' || b.type === 'CIV' || (b.type === 'TOL' ? f === 0 || tp : b.type === 'LFT' || f === 0)));
@@ -144,7 +144,7 @@ export function layout(b) {
       if (R() < 0.32 && /TOL|TNL|FED|GRK|NGQ|ITL|TAX/.test(b.type) && w > 3.4 && !t?.wrap) { const hx = dr * q < w / 2 ? xs + w - 1.0 : xs + 1.0; S1.hatch = hx; put('hatch', hx, 0, 0.18, 1.3, 0.05, 1.7, 'steel', FLAG.arch); }
       if (t && (t.stand || t.chalk) && !t.wrap && (b.kerb || 4) > 3.1) before(S1, t, id);
       if (style === 0 && (t ? t.goose : R() < 0.45) && !S1.awning) { S1.goose = 1; for (let i = 0, c = max(1, round(w / 1.7)); i < c; i++) put('goose', xs + ((i + 0.5) * w) / c, H + fascia + 0.1, 0.05, 0.24, 0.3, 0.62, 'iron'); }
-      if (b.festive && shut !== 2 && !t?.wrap) { const y = (id * 13) % 1; if (y < 0.3) put('string', xs + w / 2, 0, 0.09, w - 0.1, H - 0.06, 0.03, 'iron'); if (y > 0.62 && y < 0.9) for (const x of m > 2 ? [xs + 0.5 * q, xs + w - 0.5 * q] : [S1.door]) put('wreath', x, H - 0.72, 0.02, 0.56, 0.56, 0.07, 'ribbon'); }
+      if (b.festive && shut !== 2 && !t?.wrap) { const y = (id * 13) % 1; if (y < 0.3) put('string', xs + w / 2, 0, 0.09, w - 0.1, H - 0.06, 0.03, 'iron'); if (y > 0.62 && y < 0.9) for (const x of m > 2 ? [xs + 0.5 * q, xs + w - 0.5 * q] : [S1.door]) put('wreath', x, H - 0.72, 0.02, 0.56, 0.56, 0.07, 'ribbon', 0, green(R())); }
     });
     out.shopEnd = Ls < L ? Ls : 0; out.shopFrom = front.x0; if (b.type !== 'LFT' && !A.curtain) out.runs.push({ kind: 'belt', x: front.x0, w: Ls - front.x0, y: g - 0.2, h: 0.22, out: 0.13 }); if (b.type === 'LFT') { let last = -1; for (const p of posts.sort((a, c) => a - c)) if (p - last > 0.5) { last = p; put('column', min(L - 0.18, max(0.18, p)), 0, 0.01, 0.29, H0 + 0.02, 0.29, 'corn'); } } // iron posts between the windows, the sign board lies on them
   }
@@ -155,7 +155,7 @@ export function layout(b) {
     for (const [a, z] of free) {
       if (t.stand === 'fruit') { const n = min(7, floor((z - a) / 0.57)), l = a + (z - a - n * 0.57) / 2; for (const [z0, h] of [[0.03, 0.96], [0.46, 0.66]]) { let c = floor(r() * 8); for (let i = 0; i < n; i++) { if (r() < 0.62) c = (c + 1 + floor(r() * 6)) % 8; put('crate', l + (i + 0.5) * 0.57, 0, z0, 0.55, h, 0.42, `fr${c}`, 0, r()); } } S.stands.push([l, l + n * 0.57, 0, 0.88]); }
       else if (t.stand === 'flowers') { const n = min(6, floor((z - a) / 0.35)), l = a + (z - a - n * 0.35) / 2; for (const [z0, h] of [[0.05, 1.0], [0.36, 0.72]]) for (let i = 0; i < n; i++) if (r() < 0.9) put('bucket', l + (i + 0.5) * 0.35, 0, z0, 0.33, h * (0.92 + r() * 0.16), 0.31, `fl${floor(r() * 6)}`, 0, r()); S.stands.push([l, l + n * 0.35, 0, 0.7]); }
-      else { const n = min(4, floor((z - a) / 0.72)), l = a + (z - a - n * 0.72) / 2; for (let i = 0; i < n; i++) { const h = 1.45 + r() * 0.9; put('fir', l + (i + 0.5) * 0.72, 0, 0.08, 0.5 + h * 0.2, h, 0.8, 'fr2', 0, r()); } if (n > 0) S.stands.push([l, l + n * 0.72, 0, 0.85]); }
+      else { const n = min(4, floor((z - a) / 0.72)), l = a + (z - a - n * 0.72) / 2; for (let i = 0; i < n; i++) { const h = 1.45 + r() * 0.9; put('fir', l + (i + 0.5) * 0.72, 0, 0.08, 0.5 + h * 0.2, h, 0.8, `fir${floor(r() * 3)}`, 0, r()); } if (n > 0) S.stands.push([l, l + n * 0.72, 0, 0.85]); }
     }
   }
   function finish() {
