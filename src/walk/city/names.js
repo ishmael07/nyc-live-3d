@@ -4,6 +4,7 @@ import { gunzipSync } from 'fflate';
 import { openTiles } from '../../city/source.js';
 import { Z, chunkTile } from '../tile.js';
 import { KINDS, QUARTERS } from './trades.js';
+import { fetchNumbers } from './numbers.js';
 
 /** A number that changes when the houses of a square change, so that names never land on the wrong house. */
 export const sumOf = (list) => { let s = list.length; for (const b of list) s = (Math.imul(s, 31) + b.bin) >>> 0; return s; };
@@ -28,7 +29,7 @@ export const useFile = (url) => { base = url; file = null; };
 /** Fetches a square once. A square without shops, or a file that is not there, is remembered as such; a network in trouble is asked again with the next chunk, but holds nobody up. */
 export function fetchTile(tx, ty) {
   const k = `${tx}/${ty}`; if (tiles.has(k)) return Promise.resolve(); if (!base) return Promise.resolve();
-  const p = (file ||= openTiles(base)).getZxy(Z, tx, ty).then((r) => { if (!r) return setTile(tx, ty, null); let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); setTile(tx, ty, readNames(u)); }, () => { if (tiles.get(k) === p) tiles.delete(k); }); tiles.set(k, p); return p;
+  const p = Promise.all([(file ||= openTiles(base)).getZxy(Z, tx, ty), fetchNumbers(tx, ty, base)]).then(([r]) => { if (!r) return setTile(tx, ty, null); let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); setTile(tx, ty, readNames(u)); }, () => { if (tiles.get(k) === p) tiles.delete(k); }); tiles.set(k, p); return p;
 }
 /** What is known about the houses of a chunk, by record. Records say where they stand in their square (`at`) and what its check number is (`sum`), both set by relate() in lots.js. */
 export function known(i, j) { const t = tiles.get(chunkTile(i, j).join('/')); return !t || t.then ? null : (b) => { if (b.at === undefined || b.sum !== t.sum) return null; const s = t.shops.get(b.at); return { quarter: QUARTERS[t.quarter[b.at] & 127] || 'main', grand: t.quarter[b.at] > 127, depth: t.depth[b.at] / 10, fronts: s?.fronts || 0, vacant: s?.vacant || 0, names: s?.names || [] }; }; }
