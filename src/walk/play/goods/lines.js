@@ -14,6 +14,7 @@ export const NAMES = ['Dolores Katz', 'Winston Clarke', 'Mei Ling Tan', 'Frank A
 export const HERE = { ramen: 'You eat at the counter, elbow to elbow. Nobody talks. It is perfect.', eggcream: 'No egg, no cream. You drink it before the foam gives up.', pint: 'You drink it at the bar and hear about somebody\'s knee.', cocktail: 'It comes in a small glass with a big opinion.', gingerbeer: 'It is stronger than it looks.' };
 export const TIPS = ['The screen turns around. 20, 25 or 30 percent. You press something and look at the ceiling.', 'The screen asks for a tip. For a muffin. You are not made of stone.', 'The screen turns around. Everybody behind you can see it.'];
 export const SMELL = ['It smells like a better part of the day.', 'For one second there is no traffic.', 'Water, stem, a little bit of truck.'];
+export const DOG = ['He never does that for me.', 'She remembers everybody with a biscuit. Welcome to the list.', 'Say thank you, Meatball.', 'That is his fourth on this block.'];
 export const GLOBE = ['It snows on a very small skyline.', 'Inside, the rent is still 1974.', 'A blizzard. Schools are closed.'];
 export const FREEBIE = ['You take one. It is free and it shows.', 'One for the train.'];
 const last = new Map(); /** One of them, not the same twice in a row. */
