@@ -25,7 +25,7 @@ export function createCanyon({ base }) {
     },
     /** Once per frame, before anything is drawn. */
     frame(dt) {
-      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, q?.d.length ? 1 : 0); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
+      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, (q?.d.length || 0) / 2); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
       if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2); follow(W.uGl.value, W.uSunV.value);
     },
     /** Looks around from the eye, if it has moved. */
