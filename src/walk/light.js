@@ -5,6 +5,7 @@ import { W } from './shade.js';
 import { env as shared, heavensAt } from '../env.js';
 import { skyOf, moonLux, sunBeam, unitOf } from './gfx/atmo.js';
 import { lift } from './gfx/heavens.js';
+import { lookUp } from './lamps.js';
 import { daytime } from './daytime.js';
 import { toLocal } from '../geo.js';
 
@@ -29,7 +30,7 @@ export function createLight({ env = shared, weather, sky, open, canyon = null, L
     if (day) { const a = max(el, 2.2) * RAD; s.set(cos(env.az) * cos(a), sin(env.az) * cos(a), sin(a)); } else if (ml > 1) { const a = max(m.alt, 5 * RAD); s.set(cos(m.az) * cos(a), sin(m.az) * cos(a), sin(a)); } else s.set(cos(env.az) * 0.64, sin(env.az) * 0.64, 0.77); // the change from one to the other happens while neither gives any light
     if (alt > -5) { const b = alt * RAD; L.high.set(cos(env.az) * cos(b), sin(env.az) * cos(b), sin(b)); } else L.high.copy(s);
     sunBeam(alt, beam); const S = L.s, c = weather.cloud, u = sky.U; if (S) { for (let i = 0; i < 3; i++) full[i] = day ? beam[i] * share : S.sun[i]; W.uSunE.value.fromArray(full); env.sunColor.setRGB(...full); }
-    env.glow = S ? S.glow : env.glow; env.lamps = S ? S.lamps : env.lamps; airFor(env.t || daytime.t, alt, env.az, weather, env.air ||= {}); env.cloud = weather.cloud; env.pace = daytime.mode === 'cycle' && !pinned ? 30 : 1; sky.place?.(env, beam, unitOf(alt), moonE);
+    env.glow = S ? S.glow : env.glow; env.lamps = S ? S.lamps : env.lamps; airFor(env.t || daytime.t, alt, env.az, weather, env.air ||= {}); env.cloud = weather.cloud; env.pace = daytime.mode === 'cycle' && !pinned ? 30 : 1; lookUp(env); sky.place?.(env, beam, unitOf(alt), moonE);
     { const k = max(0, min(1, (c - 0.55) / 0.4)); W.uVeil.value = 0.85 * k * k * (3 - 2 * k); } W.uSunV.value.copy(s); if (canyon && S) { const now = lum(S.E) + lum(full) * s.z; if (canyon.at.key !== keyOf) { keyOf = canyon.at.key; asked = now; } if (canyon.at.version !== version) { version = canyon.at.version; solved = asked; } if (version > 0) W.uVolC.value.w = max(0.6, min(1.6, now / max(solved, 1e-4))); }
   }
   /** The sky of now: two to four milliseconds. */
