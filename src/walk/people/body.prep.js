@@ -1,7 +1,7 @@
 // What the worker does with a body file (scripts/people/bake.py). No three.js here.
 import { unpack } from '../assets/format.js';
 
-const SHAPES = 28, WIDE = 2048;
+const SHAPES = 28, WIDE = 2048, MOUTH = 5 /* number of the part, see PARTS in skin.js */;
 /** Normals of a mesh from its triangles, weighted by area; points at the same place share them. same: number of the first point at each place. */
 function normals(P, F, n, same) { const N = new Float32Array(n * 3); for (let i = 0; i < F.length; i += 3) { const a = F[i] * 3, b = F[i + 1] * 3, c = F[i + 2] * 3, x1 = P[b] - P[a], y1 = P[b + 1] - P[a + 1], z1 = P[b + 2] - P[a + 2], x2 = P[c] - P[a], y2 = P[c + 1] - P[a + 1], z2 = P[c + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2; for (const q of [F[i], F[i + 1], F[i + 2]]) { const s = same[q] * 3; N[s] += x; N[s + 1] += y; N[s + 2] += z; } } for (let i = 0; i < n; i++) { const s = same[i] * 3; if (same[i] !== i) continue; const l = Math.hypot(N[s], N[s + 1], N[s + 2]) || 1; N[s] /= l; N[s + 1] /= l; N[s + 2] /= l; } return N; }
 /** For every point the first one at the same place. */
@@ -44,7 +44,8 @@ function soften(px, w, h, c, r = 3) {
 export function prepare(bytes, fine = false) {
   const { info, lods } = unpack(bytes), a = lods[0].at, n = lods[0].n, uv = new Uint16Array(n * 2), src = a.uv.a; for (let i = 0; i < n * 2; i++) uv[i] = Math.max(0, Math.min(65535, Math.round(src[i] * 65535)));
   const k = lods.findIndex((l) => l.at.D), mask = lods.find((l) => l.at.mask).at.mask.a, px = new Uint8Array(mask.length); for (let i = 0; i < mask.length; i++) px[i] = i % 4 ? Math.min(255, mask[i] * 4 + 1) : mask[i]; soften(px, info.mask[0], info.mask[1], 1); soften(px, info.mask[0], info.mask[1], 2);
-  let at = { position: a.position.a, normal: a.normal.a, uv, tan: a.aTan.a, bone: a.aBone.a, weight: a.aWeight.a, part: a.aPart.a }, levels = lods.slice(0, k).map((l) => (l.index instanceof Uint16Array ? l.index : new Uint16Array(l.index))), heads = info.heads, D = lods[k].at.D.a, all = n;
+  let at = { position: a.position.a, normal: a.normal.a, uv, tan: a.aTan.a, bone: a.aBone.a, weight: a.aWeight.a, part: a.aPart.a.slice() }, levels = lods.slice(0, k).map((l) => (l.index instanceof Uint16Array ? l.index : new Uint16Array(l.index))), heads = info.heads, D = lods[k].at.D.a, all = n;
+  { let front = -9; const p = at.part, x = at.position; for (let i = 0; i < n; i++) if (p[i * 2] === MOUTH) front = Math.max(front, x[i * 3]); for (let i = 0; i < n; i++) if (p[i * 2] === MOUTH) p[i * 2 + 1] = Math.round(255 * Math.max(0, 1 - (front - x[i * 3]) / 0.04)); } // how near the lips a tooth is: the shade in the pictures was computed with the lips closed
   if (fine) { const r = rounder({ a: at, n, index: levels[0], parts: lods[0].parts, heads, D }); at = r.a; levels = [r.index, ...levels.map((l) => l.map((v) => r.old[v]))]; heads = r.heads; D = r.D; all = r.n; }
   const m = { info, n: all, heads, ...at, levels, fine, shape: shapes(D, heads, at.position, levels[0], info.move), mask: { data: px, w: info.mask[0], h: info.mask[1] } };
   return [m, [m.position.buffer, m.normal.buffer, m.uv.buffer, m.tan.buffer, m.bone.buffer, m.weight.buffer, m.part.buffer, m.shape.data.buffer, m.mask.data.buffer, ...m.levels.map((l) => l.buffer)]];
