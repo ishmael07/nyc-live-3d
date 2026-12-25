@@ -38,15 +38,15 @@ const glass = (r = 0.16, outside = 1) => [0.5, r, outside]; // r = 2 x corner ra
 // R68 / R68A  stainless body, fibreglass bonnets [W:R68]; headlights one above the other, roll signs, recessed front door [F2]; orange/yellow seats in an
 //             L-pattern, no wood pattern [UN]. Ribbed lower side: [m]
 // couplings   sprung barriers between the cars instead of folding gates from the R44 on; folding gates on the ends of older classes [F5]
-const NTT = { led: 1, flute: [], bead: 0.70, steel: '#c9cdd0', roof: '#7d8286', win: [0.86, 1.68], seatA: '#5f7fa8', seatB: '#5f7fa8', sign: '#ff7a14', face: 'ntt', lean: 0.30, plan: 0.10, sideSign: 'window', one: 1.26, truck: '#26282b', floorCol: '#2b2d31', walls: '#d5d6d2' };
+const NTT = { led: 1, kit: 'a', flute: [], bead: 0.70, steel: '#c9cdd0', roof: '#7d8286', win: [0.90, 1.79], seatA: '#8792c6', seatB: '#8792c6', sign: '#ff7a14', face: 'ntt', lean: 0.30, plan: 0.10, sideSign: 'window', one: 1.50, truck: '#26282b', floorCol: '#2b2d31', walls: '#d5d6d2' };
 const ORANGE = { seatA: '#d2602a', seatB: '#e2a23c', alt: 1 };
 const LOOK = {
   R62: { led: 0, flute: [[-0.16, 0.74]], steel: '#c4c8ca', roof: '#878b8d', win: [0.84, 1.76], ...ORANGE, sign: '#ffffff', face: 'r62', lean: 0.05, plan: 0.05, sideSign: 'window', sill: '#4a4d50', truck: '#26282b', floorCol: '#3c3a37', walls: '#cfc8b8' },
   R142: { ...NTT, bullet: 0.40, recess: 1, seam: 1, bead: 0, truck: '#5d6165', lightBelow: 1 }, R142A: { ...NTT, bullet: 0.47 }, R188: { ...NTT, bullet: 0.47, roofBox: 1 },
-  R143: { ...NTT, bullet: 0.46, seatA: '#7389b5', seatB: '#7389b5', lean: 0.26, lamps: 'v', loop: 1, flagLow: 1 },
-  R160: { ...NTT, bullet: 0.46, seatA: '#6f86bb', seatB: '#6f86bb', sign: '#ff6a10', lean: 0.26, lamps: 'v', loop: 1 },
-  R179: { ...NTT, bullet: 0.50, seatA: '#4a6da6', seatB: '#4a6da6', sign: '#ff8a1c', lean: 0.12, plan: 0.07, lamps: 'v2', wideSign: 1, loop: 1 },
-  R211: { led: 1, flute: [], steel: '#ccd0d3', roof: '#71767b', win: [0.80, 1.70], seatA: '#1f55a5', seatB: '#f0b41e', sign: '#ffffff', face: 'r211', lean: 0.34, plan: 0.14, sideSign: 'window', one: 1.0, wideSign: 1, stripe: 'r211', doorLed: 1, bullet: 0.52, truck: '#2a2c2f', floorCol: '#33363c', walls: '#e4e6e6', yellow: 1, gold: 1 },
+  R143: { ...NTT, kit: 'b', one: 1.22, bullet: 0.46, seatA: '#86a0d0', seatB: '#86a0d0', lean: 0.26, lamps: 'v', loop: 1, flagLow: 1 },
+  R160: { ...NTT, kit: 'b', one: 1.22, bullet: 0.46, seatA: '#86a0d0', seatB: '#86a0d0', sign: '#ff6a10', lean: 0.26, lamps: 'v', loop: 1 },
+  R179: { ...NTT, kit: 'b', one: 1.22, bullet: 0.50, seatA: '#6a86c4', seatB: '#6a86c4', sign: '#ff8a1c', lean: 0.12, plan: 0.07, lamps: 'v2', wideSign: 1, loop: 1 },
+  R211: { led: 1, kit: 'c', flute: [], steel: '#ccd0d3', roof: '#71767b', win: [0.90, 1.76], seatA: '#1f2f86', seatB: '#e2a51f', sign: '#ffffff', face: 'r211', lean: 0.34, plan: 0.14, sideSign: 'window', one: 1.0, wideSign: 1, stripe: 'r211', doorLed: 1, bullet: 0.52, truck: '#2a2c2f', floorCol: '#33363c', walls: '#e4e6e6', yellow: 1, gold: 1 },
   R46: { led: 0, sideLed: 2, flute: [[-0.16, 0.30]], steel: '#bcc1c4', roof: '#7b8083', win: [0.78, 1.78], ...ORANGE, sign: '#e6ecc4', face: 'r46', lean: 0.16, plan: 0.08, sideSign: 'window', bullet: 0.52, ell: 1, sill: '#8b9196', truck: '#26282b', floorCol: '#45403a', walls: '#cdb48c' },
   R68: { led: 0, flute: [[-0.16, 0.52]], steel: '#b3b7b9', roof: '#74797c', win: [0.80, 1.76], ...ORANGE, sign: '#ffffff', face: 'r68', lean: 0.10, plan: 0.06, sideSign: 'window', bullet: 0.52, ell: 1, sill: '#8b9196', truck: '#26282b', floorCol: '#403d39', walls: '#d3cbb9' },
 };
