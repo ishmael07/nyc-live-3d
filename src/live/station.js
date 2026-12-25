@@ -1,11 +1,12 @@
 // Builds the underground piece of a line around the viewer: tunnels, platforms, tiled walls, roof beams, columns, signs, furniture, riders.
-import { Mesh3, mat, tex, surfaces, uni } from './under.js';
+import { Mesh3, mat as plain, tex, surfaces as bare, uni } from './under.js'; import { lightUp, hang, nearRows, HEAD } from './tubes.js';
 import { drawWall, columnColor, TILES } from './walls.js'; import { createFittings, GOING, RISE, PITCH, FIRST } from './fittings.js';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif', TOP = 4.7, LAMP = 44.02, P0 = 1.06, E = 1.62;
 const rgb = (hex) => { if (hex[0] === 'r') return hex.match(/\d+/g).map((v) => Math.pow(v / 255, 2.2)); const n = parseInt(hex.replace('#', ''), 16), f = (v) => Math.pow(v / 255, 2.2); return [f(n >> 16), f((n >> 8) & 255), f(n & 255)]; };
 const seed = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
 const COAT = ['#1d2230', '#2b2b2e', '#4a3b32', '#6b2a2a', '#22402f', '#7d7a72', '#28406b', '#b7a78c', '#101114', '#8a4a2a', '#5a5f68', '#c9c4b8'].map(rgb), LEG = ['#1a1c22', '#23304a', '#2e2a28', '#4b4a48', '#0f1012'].map(rgb), SKIN = ['#f0c8a8', '#d9a27c', '#b07850', '#7f5236', '#5b3a28', '#e6b894'].map(rgb), HAIR = ['#15110e', '#2c1d14', '#5a3b22', '#a07b45', '#77736e', '#0d0d0f'].map(rgb);
 
+const mat = (...a) => lightUp(plain(...a)), surfaces = () => { const S = bare(); for (const k in S) if (S[k].fragmentShader) lightUp(S[k]); return S; }; // all of them in the light of tubes.js
 /** m: signs nearer to the lens than this dissolve. For the view from behind the visitor, where a board can hang right in front of the camera; 0: none do. */
 export const signs = { near: { value: 0 } };
 const thin = (m) => { m.fragmentShader = m.fragmentShader.replace('void main() {', 'uniform float uNear; void main(){ { float nd = 1. / gl_FragCoord.w; if (nd < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uNear * .55, uNear, nd)) discard; }'); m.uniforms.uNear = signs.near; return m; };
@@ -50,6 +51,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   function build(path, dir, F, at) {
     const M = new Mesh3(), used = new Set(); const same = (a, b) => a.st === b.st && a.tr.length === b.tr.length && a.pl.length === b.pl.length;
     const rowsOf = (f) => { if (f.st < 0) return [f.hi - 0.08, f.lo + 0.08, 999, 999]; const o = []; for (const p of f.pl) p.w ? o.push(p.w > 0 ? p.a + 1.5 : p.b - 1.5) : o.push(p.a + 1.45, p.b - 1.45); o.sort((a, b) => Math.abs(a) - Math.abs(b)); while (o.length < 4) o.push(999); return o.slice(0, 4); };
+    hang(F, rowsOf, 4.385);
     for (let k = 0; k + 1 < F.length; k++) {
       const f = F[k], n = F[k + 1], g = same(f, n) ? n : { ...n, tr: f.tr, pl: f.pl, lo: f.lo, hi: f.hi }, inSt = f.st >= 0, T = inSt && look(path.ids[f.st]), off = inSt ? path.at[f.st] : 0; if (inSt) used.add(path.ids[f.st]);
       M.rows = rowsOf(f); M.st = LAMP + (inSt ? 0.48 : 0.3 * f.glow); const top = inSt ? TOP : 4.5;
@@ -122,6 +124,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
     path.at.forEach((c, i) => {
       const f0 = F.find((f) => f.st === i); if (!f0) return; const id = path.ids[i], T = look(id), p0 = plats[id] || {}; used.add(id); const steel = rgb(p0.c && p0.c !== '#d3c4a0' ? p0.c : '#3f6b57'), panel = rgb('#cfc5a8'), roofC = rgb('#8d8f88'), LEN = 54, roofed = (s) => Math.abs(s - c) < LEN;
       const set = (f) => { M.rows = []; for (const p of f.pl) M.rows.push(p.w > 0 ? p.a + 1.9 : p.w < 0 ? p.b - 1.9 : (p.a + p.b) / 2); while (M.rows.length < 4) M.rows.push(999); M.st = (roofed(f.s) ? 0.48 : 0.02) + 42; };
+      hang(F.filter((f) => f.st === i && roofed(f.s)), (f) => { set(f); return M.rows; }, 3.95);
       for (let k = 0; k + 1 < F.length; k++) {
         const f = F[k], n = F[k + 1]; if (f.st !== i) continue; const g = n.st === i && n.pl.length === f.pl.length ? n : { ...n, pl: f.pl }; set(f); const sh = roofed(f.s) && roofed(n.s);
         const R = (m, a0, h0, a1, h1, b0, b1, us, v0, v1, col) => { const L = Math.hypot(a1 - a0, h1 - h0) || 1; M.quad(m, [[f, a0, h0, f.s / us, v0], [g, b0, h0, g.s / us, v0], [g, b1, h1, g.s / us, v1], [f, a1, h1, f.s / us, v1]], [-(h1 - h0) / L, 0, (a1 - a0) / L], col); };
@@ -175,7 +178,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   }), { glow: day ? 1.25 : 0.55 }));
   /** spec: { downs: [{ items }], ways: [{ items }], day } ; downs: stairs to platforms (at most 3), ways: passages (at most 4) */
   function buildHall(id, spec) {
-    const M = new Mesh3(), T = look(id), W = 5.6, S0 = -12, S1 = 12, H = 3.0 + P0, boxes = [], f = { x: 0, y: 0, z: 0, rx: 1, ry: 0, s: 0 }, white = [1, 1, 1], green = [0.2, 0.42, 0.32], col = T.col; M.rows = [-2.9, 2.9, 999, 999]; M.st = Math.floor((H - 0.05) * 10) + 0.48;
+    const M = new Mesh3(), T = look(id), W = 5.6, S0 = -12, S1 = 12, H = 3.0 + P0, boxes = [], f = { x: 0, y: 0, z: 0, rx: 1, ry: 0, s: 0 }, white = [1, 1, 1], green = [0.2, 0.42, 0.32], col = T.col; M.rows = [-2.9, 2.9, 999, 999]; M.st = Math.floor((H - 0.05) * 10) + 0.48; hang([{ ...f, st: 0 }], () => M.rows, H - 0.135);
     const plane = (m, l0, l1, s0, s1, h, us, c, n = 1) => M.quad(m, [[f, l0, h, s0 / us, l0 / us, 1, s0], [f, l0, h, s1 / us, l0 / us, 1, s1], [f, l1, h, s1 / us, l1 / us, 1, s1], [f, l1, h, s0 / us, l1 / us, 1, s0]], [0, 0, n], c);
     const side = (m, l, s0, s1, h0, h1, us, d, c, vh = null) => M.quad(m, [[f, l, h0, s0 / us, vh ? (h0 - P0) / vh : h0 / us, 1, s0], [f, l, h0, s1 / us, vh ? (h0 - P0) / vh : h0 / us, 1, s1], [f, l, h1, s1 / us, vh ? (h1 - P0) / vh : h1 / us, 1, s1], [f, l, h1, s0 / us, vh ? (h1 - P0) / vh : h1 / us, 1, s0]], [d, 0, 0], c);
     const end = (m, s, l0, l1, h0, h1, us, d, c, vh = null) => M.quad(m, [[f, l0, h0, l0 / us, vh ? (h0 - P0) / vh : h0 / us, 1, s], [f, l1, h0, l1 / us, vh ? (h0 - P0) / vh : h0 / us, 1, s], [f, l1, h1, l1 / us, vh ? (h1 - P0) / vh : h1 / us, 1, s], [f, l0, h1, l0 / us, vh ? (h1 - P0) / vh : h1 / us, 1, s]], [0, d, 0], c);
@@ -221,7 +224,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   const s_name = (id) => net.stops[id].n.replace(/-/g, '–');
   /** Where the columns and the stairs of a platform are, for walking around them. */
   const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; return open ? { step: 5, cols: (p) => [p.w ? (p.w > 0 ? p.b - 1.5 : p.a + 1.5) : mid(p)], len: 54, r: 0.12, stairs: false } : { step: 4.572, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.3 : 0.15, stairs: true }; };
-  return { build, buildOpen, buildHall, layout, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
+  return { build, buildOpen, buildHall, layout, nearRows, /** the head lamps of a train that comes in, or null */ front(t) { const a = HEAD.uTrain.value; if (!t) { a.w = 0; return; } a.set(t.x, t.y, t.z, t.k); HEAD.uTrainV.value.set(t.dx, t.dy, 0, 0); }, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
     /** Show the simple figures or leave them out. */
     simple(on) { S.folk.visible = D(S.folk).visible = on; } };
 }

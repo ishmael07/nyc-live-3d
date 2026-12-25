@@ -3,11 +3,17 @@
 import * as THREE from 'three';
 import { NIGHT, BEAM } from './lamplight.js';
 import { W } from '../shade.js';
+import { nearRows } from '../../live/tubes.js';
 
 export const LOW_BEAM = 0.8, TAIL = 3.5, BRAKE = 40; // the brightest spot of two low beams is 80 lux on a wall ten metres away; 1 = 4 cd for the red ones
 /** How far a car's headlamps reach until the next vehicle stands in the way: metres from its lamps, 99 for an open road. c: x, y, h; front: how far the lamps lie before its middle. */
 export function clearAhead(c, front, others) {
   const cs = Math.cos(c.h), sn = Math.sin(c.h); let r = 99; for (const o of others) { if (o === c || o.gone || o.off) continue; const dx = o.x - c.x, dy = o.y - c.y, X = dx * cs + dy * sn; if (X < 1 || X > 60) continue; const Y = dy * cs - dx * sn, a = Math.abs(Math.cos(o.h - c.h)), l = ((o.len || 4.8) * a + (o.w || 1.9) * (1 - a)) / 2, w = ((o.w || 1.9) * a + (o.len || 4.8) * (1 - a)) / 2; if (Math.abs(Y) < w + 0.35) r = Math.min(r, Math.max(0.2, X - l - front)); } return r;
+}
+/** Rows of tubes over the head, for people and things: those of the platform or the hall near by, or in a train car its two strips of LEDs. e: how bright the even light down there is on level ground; the tubes take over about half of it. cab: { m, hw, len } */
+export function overhead(eye, e, cab) {
+  const n = NIGHT.uFrN.value; if (cab) { const m = cab.m.elements; for (let i = 0; i < 2; i++) { const y = (i ? -1 : 1) * Math.max(0.5, cab.hw - 0.55); NIGHT.uTb.value[i].set(m[12] + m[4] * y + m[8] * 2.12, m[13] + m[5] * y + m[9] * 2.12, m[14] + m[6] * y + m[10] * 2.12, cab.len); NIGHT.uTd.value[i].set(m[0], m[1], e * 0.33, 0); } n.w = 2; return; }
+  const R = nearRows(eye); n.w = R.n; for (let i = 0; i < R.n; i++) { NIGHT.uTb.value[i].copy(R.p[i]); NIGHT.uTd.value[i].copy(R.d[i]); NIGHT.uTd.value[i].z = e * 0.8 * Math.min(1, 1.35 / Math.sqrt(R.n)); }
 }
 /** The best n of a list by weight, without making anything new: list[i] = [weight, thing]. */
 export function best(list, count, n) { for (let i = 0; i < Math.min(n, count); i++) { let k = i; for (let j = i + 1; j < count; j++) if (list[j][0] > list[k][0]) k = j; const t = list[i]; list[i] = list[k]; list[k] = t; } return Math.min(n, count); }
@@ -33,8 +39,10 @@ export function createBeams({ walk, low, rowOf }) {
   const each = (T, fn) => { for (const c of T.cars) fn(c); if (T.extra) for (const c of T.extra) fn(c); for (const b of T.buses) fn(b); };
   return {
     mesh, cars, folk,
+    /** In a station, a hall or a train below ground: only the tubes overhead. */
+    below(ctx) { const N = NIGHT.uFrN.value, o = W.uOpen.value[1]; N.y = N.z = 0; mesh.visible = false; if (tick++ % 8 === 0 || walk.view.cabin) overhead(ctx.camera.position, o.x + o.w, walk.view.cabin); },
     update(ctx, fx, fy, dark) {
-      const { traffic, people, lamps } = walk, dt = Math.min(0.2, ctx.dt), N = NIGHT.uFrN.value, on = dark > 0.02 && W.uUnder.value < 0.5; ex = ctx.camera.position.x; ey = ctx.camera.position.y; vx = fx; vy = fy; night = dark; tick++;
+      const { traffic, people, lamps } = walk, dt = Math.min(0.2, ctx.dt), N = NIGHT.uFrN.value, on = dark > 0.02 && W.uUnder.value < 0.5; if (dark > 0.02 && (walk.view?.cabin || ctx.camera.position.z > 3.5)) overhead(ctx.camera.position, 5.5 * dark, walk.view?.cabin); else N.w = 0; /* a platform in the open, a bus */ ex = ctx.camera.position.x; ey = ctx.camera.position.y; vx = fx; vy = fy; night = dark; tick++;
       theirs ||= traffic.group?.children.find((o) => o.isInstancedMesh && o.material?.blending === THREE.AdditiveBlending); if (theirs) theirs.visible = false; if (lamps) lamps.moving.length = 0;
       if (!on) { N.y = N.z = 0; g.instanceCount = 0; mesh.visible = false; for (const s of cars) { s.o = null; s.k = 0; } for (const s of folk) { s.o = null; s.k = 0; } return; }
       if (lamps && !low) { for (const b of traffic.buses) if (Math.abs(b.x - ex) < 45 && Math.abs(b.y - ey) < 45) flank(b); if (tick % 200 === 0) for (const [b, k] of sides) if (tick - k.at > 100) sides.delete(b); }

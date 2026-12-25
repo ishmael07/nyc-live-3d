@@ -9,7 +9,8 @@ export const NIGHT = {
   uLampM: { value: null }, uLampN: { value: 0.002 }, // the picture of all lights in three tiles (lamps.js), half a texel of it
   uLm: v4s(4, 1, 1, 1, 1), // a wall of screens: how its light differs at this moment from its mean, which the picture holds
   uFr: v4s(4), uFn: v4s(4, 1, 0, 0.45, 2.9), uFc: v4s(4), // shop fronts: middle (x, y), half the width, 1 = not in the picture | direction out of the wall, lower and upper edge | brightness, faded in
-  uFrN: { value: new THREE.Vector4(0, 0, 0, 0) }, uPp: v4s(6), // how many fronts, people, cars | who walks there: place, half the width, height
+  uFrN: { value: new THREE.Vector4(0, 0, 0, 0) }, uPp: v4s(6), // how many fronts, people, cars, rows of tubes | who walks there: place, half the width, height
+  uTb: v4s(4), uTd: v4s(4, 1, 0, 0, 0), // rows of tubes over platforms, in halls and train cars (gfx/beams.js): a point on the row, half its length | its direction, how bright. How many: uFrN.w
   uCa: v4s(6), uCb: v4s(6, 1, 0, 0.6, 99), uCc: v4s(6), uCd: v4s(6), // cars: middle between the headlamps, how bright | direction, half the distance between the lamps, how far until something stands in the way | length, tail lamps: how bright, half their distance, height | who crosses the beam: tangent of his place and of half his width, how far; colour of the lamps
 };
 /** Low beams as the rules for cars want them: a flat upper edge just under the lamp, on the right a wedge that climbs, the brightest spot below it. u: to the left and up, as tangents. One lamp gives LAMP_CD in its brightest spot (1 = 4 cd). w: 0 a white lamp, 1 a warm one */
@@ -18,7 +19,7 @@ float beam(vec2 u){ float cut=-.010+.24*clamp(-u.x,0.,.11), e=smoothstep(cut+.01
 /** How bright a lamp shines towards the ground place d (in lamp heights), 1 straight down. a.xy: along its road, a.z: 1 a cobra head, 2 a round lantern. cobra() and round() in lamps.js are the same. */
 export const LAMPG = /* glsl */ `float lampG(vec2 d, vec4 a){ vec2 u=d*d; if(a.z>1.5){ float r=u.x+u.y, k=r/14.; return (1.+1.15*r/(1.+.3*r))/(1.+k*k); }
   vec2 q=vec2(dot(d,a.xy),d.x*a.y-d.y*a.x); u=q*q; vec2 v=u*u; bool r=q.y>0.; float x=u.x/7.3, y=u.y/(r?3.4:2.6); return (1.+.9*u.x/(1.+.3*v.x)+(r?.35*u.y/(1.+.5*v.y):0.))/(1.+x*x*x)*(r?1.:.3+.7/(1.+v.y/.1296))/(1.+y*y*y); }`;
-export const LAMPS = /* glsl */ `uniform sampler2D uLampM; uniform float uLampN; uniform vec4 uLm[4], uFr[4], uFn[4], uFc[4], uFrN, uPp[6], uCa[6], uCb[6], uCc[6], uCd[6];
+export const LAMPS = /* glsl */ `uniform sampler2D uLampM; uniform float uLampN; uniform vec4 uLm[4], uFr[4], uFn[4], uFc[4], uFrN, uPp[6], uCa[6], uCb[6], uCc[6], uCd[6], uTb[4], uTd[4];
 const vec3 LUM=vec3(.34,.52,.14);
 float lampIn(vec3 w){ vec2 t=(w.xy-uLampB.xy)*uLampB.z, q=min(t,1.-t); return smoothstep(0.,.08,min(q.x,q.y)); }
 // a tile of the picture seen from above: 0 what lamps and screens give to level ground (a: share of the screens) | 1 where along the ground their light comes from: x, y, all of it; and x for the low lights | 2 the low lights: shop windows, doors, kiosks (a: y of where from)
@@ -59,8 +60,11 @@ vec3 carE(int i, vec3 w, vec3 n){ vec4 a=uCa[i], b=uCb[i]; vec2 d=w.xy-a.xy; flo
   if(X>.2){ float side=abs(Y)/(X*1.1+1.5); if(a.w<=0.||X>70.||side>1.) return vec3(0.); float Z=w.z-a.z, s=0.; for(int k=0;k<2;k++){ float y=Y-(k==0?b.z:-b.z), q=X*X+y*y+Z*Z; s+=beam(vec2(y,Z)/X)*max(-dot(N,vec3(X,y,Z)),0.)*inversesqrt(q)/(q+.4); } if(s<=0.) return vec3(0.);
     s*=(1.-smoothstep(.05,.35,X-b.w)*smoothstep(1.2,.8,abs(Y*b.w/X)))*smoothstep(1.,.7,side)*smoothstep(.2,.7,X); vec4 o=uCd[i]; if(o.z>0.) s*=1.-smoothstep(o.z+.12,o.z+.4,X)*smoothstep(o.y*1.3,o.y*.75,abs(Y/X-o.x)); return lampCol(o.w)*(s*a.w*LAMP_CD*(1.-smoothstep(45.,70.,X))); }
   vec4 t=uCc[i]; X=-X-t.x; Y=abs(Y); if(t.y<=0.||X<0.||X>12.||Y>9.) return vec3(0.); vec3 to=vec3(X,min(Y,t.z)-Y,t.w-w.z); if(b.x*d.y-b.y*d.x<0.) to.y=-to.y; float q=dot(to,to), r=inversesqrt(q); return vec3(1.,.045,.025)*(t.y*max(dot(N,to)*r*.9+.1,0.)*X*r*smoothstep(.0,.35,X)/(q+.25)*smoothstep(12.,7.,X)*smoothstep(9.,5.,Y)); }
+// rows of tubes overhead, as endless lines with a housing above them: brow, shoulders and hair in the light, chin and hands in the shade
+vec3 tubeE(vec3 w, vec3 n){ float s=0.; for(int i=0;i<4;i++){ if(float(i)>=uFrN.w) break; vec4 a=uTb[i], b=uTd[i]; vec3 d=a.xyz-w; float t=dot(d.xy,b.xy); d.xy-=b.xy*t; float q=dot(d,d)+.06, D=sqrt(q), e=.5*((a.w+t)*inversesqrt((a.w+t)*(a.w+t)+q)+(a.w-t)*inversesqrt((a.w-t)*(a.w-t)+q)); s+=b.z*e*max(dot(n,d)/D*.94+.06,0.)/D*smoothstep(-.32,.12,d.z/D); } return vec3(1.,.975,.90)*s; }
 // ---- all of it on one surface
-vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5||uLampB.w<=0.) return vec3(0.); float on=uLampB.w, lv=length(n.xy), up=max(n.z,0.), wz=max(w.z,0.); vec2 t=(w.xy+n.xy*.35-uLampB.xy)*uLampB.z, m=min(t,1.-t); float in_=smoothstep(0.,.08,min(m.x,m.y));
+vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5){ if(uFrN.w<=0.) return vec3(0.); vec4 b=vec4(n.xy,n.z,1.); gLd=tubeE(w,n); return gLd-.55*max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); } // the even light of a station stands for its tubes: where one knows where they hang, half of it comes from there
+  if(uLampB.w<=0.) return vec3(0.); float on=uLampB.w, lv=length(n.xy), up=max(n.z,0.), wz=max(w.z,0.); vec2 t=(w.xy+n.xy*.35-uLampB.xy)*uLampB.z, m=min(t,1.-t); float in_=smoothstep(0.,.08,min(m.x,m.y));
   vec4 a0=vec4(0.), f=vec4(0.), b0=vec4(0.); if(in_>0.){ a0=lampT(t,0.); f=lampT(t,1.)*on*in_; b0=lampT(t,2.)*on*in_; a0.rgb*=on*in_; } vec3 c=a0.rgb, l=b0.rgb, F=f.xyz; vec2 G=vec2(f.w,b0.w);
   vec3 away=beacE(w,n)+on*(vec3(1.,.88,.72)*.13*(1.-in_)*exp(-wz*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-wz*.012)) // the glow of a city that never sleeps
     +(c*.075*exp(-wz*.08)+l*.10*exp(-wz*.22))*(1.-.45*n.z); // and what the lit ground throws back
@@ -74,6 +78,7 @@ vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5||uLampB.w<=0.) return vec
     if(r.w<.5){ d+=n.xy*.35; float x2=dot(d,a.xy), s2=dot(d,T), o=s2-clamp(s2,-r.z*.7,r.z*.7); vec2 A=frontAt(x2,s2,r.z,a.zw); l=max(l-col*A.x,0.); G+=dot(col,LUM)*A.y*(a.xy*x2+T*o)*inversesqrt(x2*x2+o*o+1e-4); }
     if(x<.015) continue; float e=frontE(w,n,r,a)*clamp(3.-x*.25,0.,1.); if(e>.0008){ vec3 v=col*e*folk(w.z,x,s,r,a); gLd+=v*.7; away+=v; } }
   for(int i=0;i<6;i++){ if(float(i)>=uFrN.z) break; vec3 v=carE(i,w,n); gLd+=v; away+=v; }
+  if(uFrN.w>0.){ vec3 v=tubeE(w,n)*on*.67; gLd+=v; away+=v; } // a platform in the open
   // the rest comes from the picture: level ground as it stands there, upright things by the side the light flows from; between two lamps it comes from both sides. Lamps light the lower floors and leave the rest of a house to the dark, shop windows only what stands on the street, screens reach high up
   float L=dot(c,LUM)+.004, S=length(F.xy), sd=min((max(dot(n.xy,F.xy),0.)+.318*max(F.z-S,0.)*lv)/L,3.), L2=dot(l,LUM)+.004, s2=min(max(dot(n.xy,G),0.)/L2,6.);
   return c*(up+sd)*mix(1.-.96*smoothstep(4.5,9.,w.z),exp(-max(w.z-6.,0.)*.05),a0.a)*(1.-.6*gCov*smoothstep(4.,2.5,w.z))+l*(up+s2)*smoothstep(4.2,2.3,w.z)+away; }
