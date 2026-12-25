@@ -9,7 +9,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Ma
 export const strideWalk = R.stride('walk'), strideRun = R.stride('run');
 /** Metres per cycle at a speed, both for a body of 1.78 m: people walk with 100 to 125 steps a minute and run with 165 to 190. */
 export const paceWalk = (v) => (120 * v) / (66 + 35 * v), paceRun = (v) => (120 * v) / (150 + 6 * v);
-const STAND = 0, WALK = 1, RUN = 2, AIR = 3, SIT = 4, L3 = N * 3 + 3, R3 = N * 3 + 4, HX = N * 3, HY = HX + 1, HZ = HX + 2, HEEL = -0.07, TIP = 0.215;
+const STAND = 0, WALK = 1, RUN = 2, AIR = 3, SIT = 4, L3 = N * 3 + 3, R3 = N * 3 + 4, HX = N * 3, HY = HX + 1, HZ = HX + 2;
 
 /** A damped spring: pull(target, dt) returns where it is; kick(v) knocks it. */
 class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 0; } kick(a) { this.v += a; } set(a) { this.x = a; this.v = 0; } pull(to, dt) { for (let n = max(1, Math.ceil(dt / 0.012)), h = dt / n; n > 0; n--) { this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; } }
@@ -18,11 +18,11 @@ const spring = (k, c) => new Spring(k, c);
 const foot = (side) => ({ side, leg: side > 0 ? B.thighL : B.thighR, g: side > 0 ? FEET : FEET + 6, on: false, x: 0, y: 0, z: 0, yaw: 0, dyaw: 0, step: 0, T: 0.3, sx: 0, sy: 0, sz: 0, syaw: 0, tx: 0, ty: 0, tz: 0, u: 0, over: 0, ex: 0, ey: 0, el: 0, ef: 0, l0: 0, f0: 0, landed: false, wx: 0, wy: 0, high: 0, f: 0, toe: 0, lift: 0, aim: 0, dx: 0, dy: 0 });
 
 /**
- * h, wide: size of the body (1 = 1.78 m). seed: makes two people differ. age: 0 young .. 1 old. load: 0 .. 1 something heavy on the back.
+ * build: 'm' or 'f', whose joints (see rig.js). h, wide: size of the body (1 = 1.78 m). seed: makes two people differ. age: 0 young .. 1 old. load: 0 .. 1 something heavy on the back.
  * update(dt, s, out, at): s = { x, y, z, heading, speed, vz, mode: 'jump' while in the air, seat, look, pitch, first, busy, style: see ARMS in rig.js, ground(x, y, z), slide: [forward, left] push of a moving floor,
  *   near: 1 everybody walks his own way .. 0 like the table for the people far away, hurry: 0 .. 1 }
  */
-export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, load = 0 } = {}) {
+export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, load = 0, build = 'm' } = {}) {
   const P = R.pose(), A = R.pose(), Q = R.pose(), W = new Float64Array([1, 0, 0, 0, 0]), want = new Float64Array(5), J = [0, 0, 0], feet = [foot(1), foot(-1)], O = { size: 1, sway: 1, arm: 0, push: 1, bob: 1, wide: 1, stoop: 0 }, SO = { seed, look: 5, lean: 1 };
   const nod = spring(62, 11), roll = spring(54, 10.5), sink = spring(120, 15), lookY = spring(55, 13), lookP = spring(55, 13), chestY = spring(26, 9), swing = [spring(420, 21), spring(420, 21), spring(330, 17), spring(330, 17)];
   let ph = 0, running = false, moving = false, t = seed * 17, breath = seed, effort = 0, pel = 0, base = null, h0 = 0, spin = 0, wasAir = false, fall = 0, over = 0, idle = 0, act = -1, actU = 0, actK = 0, started = false, lastZ = 0, S = 1, vx = 0, vy = 0, af = 0, al = 0, ax = 0, ay = 0, go = 0, back = false, rel = 0, hipYaw = 0, sat = 0, seatX = 0, seatY = 0, seatA = 0, seatK = 0, hadSeat = false, live = 0, slope = 0, wander = 3, glance = 0, look2 = 0, lead = 1, landing = 0, flip = false;
@@ -47,11 +47,11 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   const nothing = () => 0;
 
   const me = {
-    h, feet, P, hand: [0, 0, 0], get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
+    h, build, feet, P, hand: [0, 0, 0], get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
     /** Put somewhere else: nothing of the old place may pull at the feet. */
     reset() { base = null; vx = vy = af = al = ax = ay = spin = slope = 0; seatK = 0; started = false; for (const f of feet) { f.on = false; f.step = 0; } },
     update(dt, s, out, at = 0) {
-      dt = clamp(dt, 1e-4, 0.1); const c = cos(s.heading), q = sin(s.heading), H = me.h, K = wide * H, G = s.ground || nothing, floor = !s.ground, jump = s.mode === 'jump', sit = !!s.seat; t += dt;
+      dt = clamp(dt, 1e-4, 0.1); R.use(me.build); const c = cos(s.heading), q = sin(s.heading), H = me.h, K = wide * H, G = s.ground || nothing, floor = !s.ground, jump = s.mode === 'jump', sit = !!s.seat; t += dt;
       if (started && !(sit !== hadSeat) && hypot(s.x - me.x, s.y - me.y) > 1.5 + s.speed * dt * 2) me.reset(); const fresh = !started; if (fresh) { h0 = s.heading; vx = c * s.speed; vy = q * s.speed; me.x = s.x; me.y = s.y; lastZ = s.z; go = 0; }
       // ---- how the body really moves: speed, direction seen from the chest, and how hard it speeds up, brakes and turns
       let mx = s.x - me.x, my = s.y - me.y; if (sit !== hadSeat && !fresh) { seatX = -(mx * c + my * q) / K; seatY = -(my * c - mx * q) / K; seatA = wrap(h0 - s.heading); seatK = 1; h0 = s.heading; mx = my = 0; for (const f of feet) f.step = f.on = 0; } hadSeat = sit; if (fresh) { mx = vx * dt; my = vy * dt; }
@@ -136,13 +136,13 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
       } else base = s.z; over -= over * damp(9, dt); const dz = P[HZ] + max(-0.44, drop) - over, hang = (base - s.z) / H; pel = dz + hang;
       R.fk(P); for (let i = 0; i < 2; i++) { const f = feet[i], x = f.x - s.x, y = f.y - s.y, far = R.put(f.side, (c * x + q * y) / K, (c * y - q * x) / K, (f.z - base) / H + f.lift - dz, f.f, f.dyaw + (yaw - s.heading), f.toe); if (f.on && far > 0.002) over = max(over, min(0.14, over + far)); }
       R.hang(P, dz); R.joint(B.handR, J); me.hand[0] = J[0]; me.hand[1] = J[1]; me.hand[2] = J[2] + pel;
-      started = true; R.emit(out, at, pel); R.hands(P, out, at); const m = at + N * 12; if (m + 8 <= out.length) { out[m] = sin(Math.PI * clamp(eye.shut, 0, 1)); out[m + 1] = eye.x; out[m + 2] = eye.y; out[m + 3] = clamp(eye.smile, -0.3, 1); } return pel;
+      started = true; R.emit(out, at, pel); R.hands(P, out, at); const m = at + R.FACE; if (m + 16 <= out.length) { out[m] = sin(Math.PI * clamp(eye.shut, 0, 1)); out[m + 1] = eye.x; out[m + 2] = eye.y; out[m + 3] = clamp(eye.smile, -0.3, 1); } return pel;
     },
   };
   const begin = (f, s, T) => { f.step = 1e-4; f.T = T; f.sx = f.x; f.sy = f.y; f.sz = f.z; f.syaw = f.yaw; f.on = false; };
   /** A foot in the air: on its way from where it left the ground to where it will come down. Looks at the ground there: a whole tread for the foot, no heel over an edge going down, no toes in the riser going up. */
   function aimAt(f, s, G, floor, d, ce, se, cn, sn, K, V, dt) {
-    const u = f.u, k0 = 1 - ease(u / 0.75), rest = ((1 - u) * (1 - d) * S * me.h) / max(V, 0.3); let shift = 0, tz = s.z;
+    const shoe = R.use(), HEEL = -shoe.heel - 0.008, TIP = shoe.tip + 0.012, u = f.u, k0 = 1 - ease(u / 0.75), rest = ((1 - u) * (1 - d) * S * me.h) / max(V, 0.3); let shift = 0, tz = s.z;
     if (!floor) {
       if (u < 0.8) { // where it lands: the body moves on until then
         const X = (0.243 * S + (back ? -d * S : 0)) * K, Y = P[f.g + 1] * K, lx = s.x + vx * rest + ce * X + cn * Y, ly = s.y + vy * rest + se * X + sn * Y, zt = s.z + 0.3 + max(0, slope) * 0.4, hz = G(lx + ce * HEEL, ly + se * HEEL, zt), bz = G(lx + ce * TIP, ly + se * TIP, zt); tz = max(hz, bz); if (abs(hz - bz) > 0.045) { let a = HEEL, b = TIP; for (let n = 0; n < 4; n++) { const m = (a + b) / 2; if (abs(G(lx + ce * m, ly + se * m, zt) - hz) < 0.045) a = m; else b = m; } const edge = (a + b) / 2, part = (edge - HEEL) / (TIP - HEEL); if (bz > hz) { if (part > 0.52) { shift = edge - TIP - 0.012; tz = hz; } else { tz = bz; shift = 0; } } else if (part < 0.55) { shift = edge - HEEL + 0.012; tz = bz; } else { tz = hz; } }
