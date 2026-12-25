@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './lib/town.mjs';
-const G = '../src/walk/play/goods/', { ITEMS, TRADE, WASTE, stock, priceOf, effect, seasonal } = await import(G + 'catalog.js'), { picture, SHAPES } = await import(G + 'icons.js'), { model, canopy } = await import(G + 'models.js'), A = await import(G + 'arms.js'), R = await import('../src/walk/people/rig.js'), { createMotion } = await import('../src/walk/people/motion.js');
+const G = '../src/walk/play/goods/', { ITEMS, TRADE, WASTE, stock, priceOf, effect, seasonal, call } = await import(G + 'catalog.js'), { picture, SHAPES } = await import(G + 'icons.js'), { model, canopy } = await import(G + 'models.js'), A = await import(G + 'arms.js'), R = await import('../src/walk/people/rig.js'), { createMotion } = await import('../src/walk/people/motion.js');
 const IDS = Object.keys(ITEMS);
 
 test('the catalogue: about two hundred things and more, all with a name, a price in whole cents and a drawing', () => {
@@ -15,6 +15,7 @@ test('every trade on the street sells something, the same shop the same things, 
   assert.ok(priceOf('slice', 0.5) >= 250 && priceOf('slice', 0.5) <= 550); assert.ok(priceOf('umbrella', 0.5, { rain: true }) > priceOf('umbrella', 0.5)); assert.ok(effect(ITEMS.slice).length > 3);
   const w = IDS.find((id) => ITEMS[id].m); assert.ok(w && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].some((m) => !seasonal(ITEMS[w], m)));
 });
+test('things are called right in the middle of a sentence', () => { for (const [id, n] of [['coffee', 'the coffee'], ['bec', 'the bacon, egg and cheese'], ['wallet', 'the wallet'], ['cup', 'the empty cup'], ['post', 'the Borough Post']]) assert.equal(call(ITEMS[id]), n); });
 test('every thing has its own picture, small and self-contained', () => { const all = new Set(); for (const id of IDS) { const s = picture(ITEMS[id].art); assert.match(s, /^<svg [^>]*viewBox="0 0 48 48"/); assert.ok(!/NaN|undefined|href|url\(http/.test(s), id); assert.ok(s.length < 9000, `${id} ${s.length}`); all.add(s); } assert.ok(all.size > IDS.length * 0.8, `${all.size}`); });
 test('every thing has a body that fits into a hand', () => {
   let tri = 0; for (const id of IDS) { const m = model(ITEMS[id].art); for (const g of [m.geo, m.fill]) { if (!g) continue; const p = g.attributes.position.array, k = g.index.count / 3; tri += k; assert.ok(k < 4500, `${id} ${k}`); for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) assert.fail(`${id}: not a number`); g.computeBoundingBox(); const b = g.boundingBox; assert.ok(b.max.x - b.min.x < 1.1 && b.max.y - b.min.y < 1.1 && b.max.z - b.min.z < 1.4, `${id} ${JSON.stringify(b)}`); } if (m.bite) assert.ok(m.bite[0] > m.bite[1], id); if (ITEMS[id].hot && ITEMS[id].kind === 'drink') assert.ok(m.steam, `${id}: no steam`); m.geo.dispose(); m.fill?.dispose(); }

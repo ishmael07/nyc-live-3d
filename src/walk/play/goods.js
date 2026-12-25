@@ -1,7 +1,7 @@
 // Everything one can buy, eat, wear and carry, and the money for it. The parts are in ./goods/: catalog.js what there is, icons.js and models.js how it looks, arms.js and hand.js how it is held and eaten,
 // wear.js clothes, stands.js where it is sold in the street, hunt.js and tokens.js the sixty lost tokens, lost.js coins and lost things, rules.js breath, fares and trophies, bag.js the screens.
 import './goods/goods.css';
-import { ITEMS, WASTE, stock, priceOf, effect } from './goods/catalog.js';
+import { ITEMS, WASTE, stock, priceOf, effect, call } from './goods/catalog.js';
 import { picture } from './goods/icons.js';
 import { H } from './goods/arms.js';
 import { createHand, skin } from './goods/hand.js';
@@ -105,9 +105,9 @@ export function createGoods(play) {
   /** What the E key could do here for this part. */
   function offer() {
     if (toys.riding) return toys.offer(); if (play.vehicle || me.mode === 'down' || open) return null; let best = null; const put = (text, d, run) => { if (!best || d < best.d) best = { text, d, run }; }, id = hand.id, q = id && ITEMS[id];
-    for (const l of hand.lying) { const d = hypot(l.x - me.x, l.y - me.y); if (d < 1.5 && Math.abs(l.z - me.z) < 1.3 && !l.inside === !walk.inside) put(`Pick up ${l.lost && l.id === 'wallet' ? 'the wallet' : ITEMS[l.id].name.replace(/^(One|A|An|Bunch|Empty) /, (m) => m.toLowerCase())}`, d * 0.7 + (l.mine && ITEMS[l.id].trash ? 0.6 : 0), () => pickUp(l)); }
+    for (const l of hand.lying) { const d = hypot(l.x - me.x, l.y - me.y); if (d < 1.5 && Math.abs(l.z - me.z) < 1.3 && !l.inside === !walk.inside) put(`Pick up ${call(ITEMS[l.id])}`, d * 0.7 + (l.mine && ITEMS[l.id].trash ? 0.6 : 0), () => pickUp(l)); }
     const o = lost.offer(); if (o) put(o.text, o.d, o.run); const v = hall(); if (v) put(v.text, v.d, v.run); if (!away()) { const s = near(W(), me.x, me.y); if (s && !(hungry > 0 && s.kind !== 'bin' && q && !q.trash)) { const c = { ...s }; if (s.kind === 'bin') { if (q?.trash) put('Throw it away', 0.1 + s.d * 0.2, () => atStand(c)); } else if (s.kind === 'mail') { if (store.has('postcard') || store.has('greeting')) put('Mail the card', s.d, () => atStand(c)); } else if (s.kind === 'box') { if (s.id) put(`Take a copy of ${ITEMS[s.id].name}`, s.d, () => atStand(c)); } else put(STAND[s.kind][3], s.d, () => atStand(c)); if (s.kind !== 'bin' && s.kind !== 'mail' && q?.trash) { const b = basket(W(), me.x, me.y); if (b) put('Throw it away', b.d * 0.25, () => toBin(b)); } } }
-    if (q && !hand.eating && (q.kind === 'food' || q.kind === 'drink')) put(`${q.kind === 'drink' ? 'Drink' : 'Eat'} ${/^(A|The) /.test(q.name) ? q.name.toLowerCase() : `the ${q.name.toLowerCase()}`}`, hungry > 0 ? 0.3 : 2.6, () => { hungry = 0; use(id); }); return best;
+    if (q && !hand.eating && (q.kind === 'food' || q.kind === 'drink')) put(`${q.kind === 'drink' ? 'Drink' : 'Eat'} ${call(q)}`, hungry > 0 ? 0.3 : 2.6, () => { hungry = 0; use(id); }); return best;
   }
   // ---------------------------------------------------------------- the snack machine in the station halls
   function hall() { const m = toys.machine; if (!m || !walk.inside) return null; const d = hypot(m.x - me.x, m.y - me.y); return d < 1.7 ? { text: 'Use the snack machine', d: d * 0.6, run: () => counter({ title: 'Snack machine', sub: 'Takes cards, coins and sometimes your money', trade: 'machine', seed: m.seed }) } : null; }
