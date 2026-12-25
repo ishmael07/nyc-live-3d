@@ -74,8 +74,8 @@ export function balance(e, k, out) {
 }
 const LAMPS = [1.17, 1, 0.74]; // a street with nothing but lamps
 /** The white of the picture. By day nearer to the sun than to the light around the eye, so that sunny stone is only a little warm and the shade clearly blue, as cameras keep it;
- *  by night the lamps, which the eye takes for nearly white: without that a whole street turns brown. */
+ *  by night the lamps, but only half of the way: photos of the city at night keep a warm cast (saturation .39 to .48), with the lamps taken for white a street looks like a black and white picture. */
 export function whiteOf(eye, sun, night, out, low = 0, town = LAMPS) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away; town: the colour of the lights around
   const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.12 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.7 * day * (1 - 0.45 * low), out); if (!e) return out;
-  return out.set(out.x * q(sun[1] / sun[0], s) * q(town[1] / town[0], 0.6 * night), 1, out.z * q(sun[1] / sun[2], s) * q(town[1] / town[2], 0.6 * night));
+  return out.set(out.x * q(sun[1] / sun[0], s) * q(town[1] / town[0], 0.48 * night), 1, out.z * q(sun[1] / sun[2], s) * q(town[1] / town[2], 0.48 * night));
 }
