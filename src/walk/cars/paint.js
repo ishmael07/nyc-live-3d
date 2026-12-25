@@ -157,7 +157,7 @@ vec3 carSkin(vec3 paint){
       if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.20:.36); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
   #ifdef DOORS
     if(part!=2.&&part!=16.&&vK.z<.5) c=hurt(c,p,part);
-    if(!gl_FrontFacing&&part!=2.&&part!=16.){ c=vec3(.045); gR=.85; gM=0.; gCoat=0.; gFilm=0.; gE=vec3(0.); gN=-gN; gIn=1.; }
+    if(!gl_FrontFacing&&part!=2.&&part!=16.){ float up=smoothstep(.69,.73,p.z/uCarSize.z); /* the back of the sheet metal: black below, under the roof and on the pillars the light cloth of the lining */ c=mix(vec3(.045),vec3(.40,.39,.37)*(.93+.14*hs(floor(p.xy*vec2(420.,420.))+floor(p.z*420.))),up); gR=.85+.1*up; gM=0.; gCoat=0.; gFilm=0.; gE=vec3(0.); gN=-gN; gIn=1.; gSh=1.; }
   #endif
   if(gIn<.5){ if(lac<.5){ c*=1.-.32*uWet; gR=mix(gR,gR*.5,uWet); }
     #ifdef NEAR

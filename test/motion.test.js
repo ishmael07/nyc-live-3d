@@ -101,6 +101,11 @@ test('things are where the hands are: cups and umbrellas upright, bags hang, a p
   for (const k in HAS_PHONE) assert.ok(ARMS[k] && t.T[k], k);
 });
 
+test('at the wheel he sits in the car, not in the street under it, his feet ahead on its floor', () => both(() => {
+  const sit = (style, ground, seat) => { const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0.26, heading: 0, speed: 0, mode: 'idle', seat, style, near: 1, ground }; for (let i = 0; i < 240; i++) m.update(1 / 60, s, out); return [at(B.pelvis), ...SOLE().map(([b, x, y]) => at(b, [x, y, 0]))]; };
+  const chair = sit('', null, true), car = sit('wheel', () => 0, { car: {} }); assert.ok(Math.abs(car[0][2] - chair[0][2]) < 0.03, `hips ${(chair[0][2] - car[0][2]).toFixed(2)} m too low`);
+  for (let i = 1; i < 7; i++) { assert.ok(car[i][2] > -0.03, `${build}: a shoe ${car[i][2].toFixed(2)} m through the floor`); assert.ok(car[i][0] > chair[i][0] + 0.08, `${build}: a foot only ${(car[i][0] - chair[i][0]).toFixed(2)} m ahead`); }
+}));
 test('sitting down and getting up as recorded: he turns his back to the seat first, nothing jumps, planted feet stay, he ends where the seat is', () => both(() => {
   const go = (x, y, h, down, walk = 0) => {
     const m = createMotion({ seed: 0.3, build }), soles = SOLE(), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: down ? null : true }, dt = 1 / 60, r = { jump: 0, slide: 0, planted: 0, T: 0 }; let last = null, feet = null, on = [false, false], end = 0; const hips = [];

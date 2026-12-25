@@ -65,7 +65,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture } }) 
     /** What the car one sits in is drawn with: { I: its row in table.js, pic, lod: the model of the street, more: all that a driver sees of the inside, null while it is on its way (then the street's own has to do), done: nothing more will come }. null as long as there is nothing. */
     inside(name) {
       const M = models.get(name); if (!M?.ready) return null; let R = M.room; if (R) return R; R = M.room = { I: M.I, pic: M.pic, lod: (M.rows[0] || M.rows[1]).lod, more: null, done: false };
-      files.loadModel(`walk/cars/${name}.in.mdl`).then(({ lods }) => { R.more = lods[min(low ? 1 : 0, lods.length - 1)]; }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
+      files.loadModel(`walk/cars/${name}.in.mdl`).then(({ lods }) => { R.more = lods[0]; /* the one car somebody sits in: in full on a phone too, the file is here anyway */ }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
     },
     /** Only the shadow of a car that somebody else draws. */
     shade(o) { const M = models.get(modelOf(o.t, o.no)); if (M?.ready) M.sun[0].put(o, 1, false); }, get renderer() { return renderer; }, set renderer(r) { renderer = r; },
