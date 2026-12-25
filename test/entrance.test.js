@@ -10,7 +10,7 @@ import { ROOMS, ROOM, LAYERS, FILES, FIRST, FLIP, TABLE, BILLS, OPEN, WIDE, door
 import FIRE from '../src/walk/city/front/firehouses.json' with { type: 'json' };
 import { LOOK, KINDS } from '../src/walk/city/trades.js';
 import { lineOf, tongueAt, areaAt, TUBES, GONE } from '../src/walk/city/front/words.js';
-const { join } = await import('../src/walk/city/front/glass.js');
+const { join } = await import('../src/walk/city/front/glass.js'), { buildChunk } = await import('../src/walk/city/chunk.js'), { signsOf, numberOf } = await import('../src/walk/city/shopsigns.js');
 
 const NEW = 'tread pale tube cast newel post1 grate stripe doorLeaf doorLeaf2 doorSteel doorSteel2 doorPlank doorIron doorTurn gateFire bells eye alarm meter ebox vent tap bollard hedge canopy door1 door2'.split(' ');
 const list = () => { const parts = []; return [parts, (p, x, y, z, w, h, d, c, f = 0, s = 0) => parts.push({ p, x, y, z, w, h, d, c, f, s })]; };
@@ -73,4 +73,11 @@ test('the pictures of the rooms are there for both settings and not too heavy', 
 });
 test('second lines of a sign are in the tongue of the quarter, telephones in its area', () => {
   assert.equal(tongueAt(-73.9975, 40.7155)?.t, 'zh'); assert.equal(tongueAt(-73.8303, 40.7596)?.t, 'zh'); assert.equal(tongueAt(-73.9772, 40.7582), null); assert.match(areaAt(-73.98, 40.76, 0.5), /^(212|646|332|917)$/); assert.match(areaAt(-73.98, 40.67, 0.2), /^(718|347|929|917)$/); assert.ok(typeof lineOf('deli', '', 0.1, 0.5) === 'string'); assert.ok(GONE.length > 5); for (const [k, v] of Object.entries(TUBES)) { assert.ok(KINDS.includes(k), k); assert.ok(typeof v[0] === 'number' && v.length > 1); }
+});
+test('every number, company and shop asks for letters that exist, told apart as the picture does it', () => {
+  const box = (x, y, w, d) => [x, y, x + w, y, x + w, y + d, x, y + d], T = (t) => TYPES.indexOf(t), house = (o) => ({ bin: 1090001, type: T('INT'), floors: 30, H: 120, gz: 5, g: 0, rise: 0, bays: 0, shops: 2, use: 0, wall: 1, trim: 13, corn: 20, roof: 0, year: 1965, flags: 1, front: 1, rings: [box(20, 20, 46, 30)], kinds: [0, 3, 0, 0], lows: [0, 0, 0, 0], names: [], solid: null, more: 0, num: 300, ox: 0, oy: 0, ...o });
+  let big = 0, texts = 0; const letters = { cells: 192, size: [0.25, 1 / 48], get(t, f) { texts++; assert.ok(typeof t === 'string' && t.length, 'no text'); assert.ok(Number.isInteger(f) && f >= 0 && f < 12, `"${t}" in face ${f}`); return { x: 0, y: 0, w: 200, h: 40, cell: 0 }; } };
+  for (const b of [house({}), house({ bin: 1000867, type: T('NGQ'), floors: 3, H: 13, year: 1900, shops: 0, flags: 0, num: 42, rings: [box(20, 20, 15, 25)] }), house({ bin: 1090777, type: T('LFB'), floors: 9, H: 40, year: 1910, rings: [box(20, 20, 23, 30)] })]) { const c = buildChunk([b], { near: true, now: new Date('2026-12-22T18:00:00Z') });
+    for (const s of [...c.shops, ...c.doors]) { const out = []; (s.w ? signsOf : numberOf)(s, letters, out, 0, 0, 5); assert.equal(out.length % 20, 0); assert.ok(out.every(Number.isFinite), s.text); } for (const s of c.doors) { assert.ok(!s.w, 'a door is no shop'); if (s.size) { big++; const out = []; numberOf(s, letters, out, 0, 0); assert.equal(out[7], s.size[1]); assert.equal(out[6], s.size[0]); } } }
+  assert.ok(big >= 2, `${big} big numerals or companies`); assert.ok(texts > 6);
 });
