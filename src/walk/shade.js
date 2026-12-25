@@ -46,9 +46,7 @@ vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s
 `;
 /** What every opaque material writes besides its colour. gB: normal, roughness, reflectivity. gC: a = 0: the colour of its paint as sqrt (black: nobody said), for the light that comes back from what stands around (gfx/rays.js);
  *  a = 1: what it shows of the panorama already, as sqrt(c / (1 + c)), so that a real mirror image can take its place. Goes in front of HEAD. */
-export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\nlayout(location=2) out highp vec4 gC;\n#endif\n';
-/** Whoever says nothing about the third output has said "nothing": some cards leave there what was in the memory before. */
-export const blank = (f) => (/out\s+highp\s+vec4\s+gC\b/.test(f) && !f.includes('gC=vec4(0.);') ? f.replace(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/g, '$&\n#ifdef TWO\n gC=vec4(0.);\n#endif\n') : f);
+export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\nlayout(location=2) out highp vec4 gC;\n#define main() main1(); void/**/main(){ gC=vec4(0.); main1(); } void main1()\n#endif\n'; // whoever says nothing about the third output has said "nothing": a program that leaves it out draws nothing at all in some browsers
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
@@ -103,7 +101,7 @@ export const once = (f) => f.replace('//lit\n', () => 'vec3 nA,nN; vec4 nP; bool
 /** Lets a program that was not written for the walk mode fill the second output as well: WebGL drops a draw that leaves one out. `ind` = share of its light that corners may darken. */
 export function second(f, ind = 0.5) {
   if (/out\s+highp\s+vec4\s+gB\b/.test(f)) return f; const at = f.lastIndexOf('}');
-  return blank(OUT2 + f.slice(0, at).replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => `${m}\n#ifdef TWO\n gB=vec4(.5,.5,1.,0.);\n#endif\n`) + `\n#ifdef TWO\n gl_FragColor.a=${ind.toFixed(2)};\n#endif\n}` + f.slice(at + 1));
+  return (OUT2 + f.slice(0, at).replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => `${m}\n#ifdef TWO\n gB=vec4(.5,.5,1.,0.);\n#endif\n`) + `\n#ifdef TWO\n gl_FragColor.a=${ind.toFixed(2)};\n#endif\n}` + f.slice(at + 1));
 }
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition )', 'normalize( ( viewMatrix * vec4( uEyeW - vWpos, 0. ) ).xyz )') // the map's camera has its place baked in: only world positions tell where the eye is
   .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\n directLight.color=uSunE*sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix));\n#ifdef STANDARD\n gRk.x=material.roughness; material.roughness=max(gRk.x,uVeil);\n#ifdef USE_CLEARCOAT\n gRk.y=material.clearcoatRoughness; material.clearcoatRoughness=max(gRk.y,uVeil);\n#endif\n#endif\n#endif')
@@ -150,7 +148,7 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
       #else
         gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze.rgb*(gl_FragColor.a>0.?1.:0.),hazeAt(distance(vWpos,uEyeW)));
       #endif`);
-    s.fragmentShader = blank(OUT2 + f.replace(/return vec3\(\.5\);(\s*#endif)/, 'return envL(vWpos,w,.3);$1')); // the cabins of the cars ask for scene.environment, which is now the captured panorama
+    s.fragmentShader = (OUT2 + f.replace(/return vec3\(\.5\);(\s*#endif)/, 'return envL(vWpos,w,.3);$1')); // the cabins of the cars ask for scene.environment, which is now the captured panorama
   };
   m.customProgramCacheKey = () => `walk|${wet}|${up}|${thin}|${thru}|${had ? key?.() ?? prev.toString() : ''}`; return m;
 }

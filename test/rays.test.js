@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAP, PICTURES, createRoom, room, sharpness } from '../src/ultra.js';
-import { blank, OUT2 } from '../src/walk/shade.js';
+import { OUT2 } from '../src/walk/shade.js';
 import * as Y from '../src/walk/gfx/rays.js';
 import { JOIN } from '../src/walk/gfx/passes.js';
 
@@ -21,8 +21,8 @@ test('Ultra is asked about only when the card was measured to have room, and onl
 test('who had to step back from Ultra, or draws coarser already, is not asked', () => {
   let asked = 0; const s = box(), c = { t: 0 }, make = () => createRoom({ store: s, gauge: () => ({ gpu: 1, points: 2e6 }), then: () => 3e6, ask: () => asked++ }); walk(make(), c, 9000, 16.7, true, true); walk(make(), c, 9000, 16.7, false); assert.equal(asked, 0); make().never(); walk(make(), c, 9000); assert.equal(asked, 0);
 });
-test('every program of the solid picture fills all three targets', () => {
-  const a = OUT2 + 'void main(){ gl_FragColor=vec4(1.); }', b = blank(a); assert.match(b, /void main\(\)\{\s*#ifdef TWO\s*gC=vec4\(0\.\);\s*#endif/); assert.equal(blank(b), b); assert.equal(blank('void main(){}'), 'void main(){}');
+test('every program of the solid picture fills all three targets, also one that says nothing', () => {
+  assert.match(OUT2, /#ifndef OUT2_OFF[^]*location=2\) out highp vec4 gC;\n#define main\(\) main1\(\); void\/\*\*\/main\(\)\{ gC=vec4\(0\.\); main1\(\); \} void main1\(\)\n#endif/); assert.ok(!/void\s+main\s*\(/.test(OUT2), 'who puts lines at the start of main must not find this one');
 });
 test('the passes ask for no more pictures than a card has to have, and the braces fit', () => {
   for (const [k, s] of Object.entries({ ...Y, JOIN })) { if (typeof s !== 'string' || !s.includes('main')) continue; const n = [...s.matchAll(/uniform (?:highp )?sampler\w+ ([^;[]+)(\[(\d)\])?;/g)].filter((m) => !/uCsm|uBlk/.test(m[1])).reduce((q, m) => q + m[1].split(',').length, 0); assert.ok(n <= 14, `${k} ${n}`); const c = s.replace(/\/\/.*$/gm, '').replace(/\/\*[^]*?\*\//g, ''); assert.equal(c.split('{').length, c.split('}').length, k); }

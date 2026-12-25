@@ -75,7 +75,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
 #endif
     if(s.a>.004){ s.rgb/=s.a; vec3 Nm=octD(g.rg); float up=Nm.z; s.a*=mix(1.,.2,smoothstep(.07,.15,g.b)*smoothstep(.8,.95,up)*clamp(uFog.w-1.,0.,1.)); /* by night sharp mirror images only in puddles: the rough wet road has its streaks already */ float ex=max(texelFetch(tE,ivec2(0),0).r,1e-3); s.rgb=min(s.rgb*(1.+(uFog.w-1.)*smoothstep(.2,.9,max(s.r,max(s.g,s.b))*ex)),vec3(3./ex)); 
       vec4 pm=texture2D(tP,vUv); vec3 m; if(pm.a>.5){ m=pm.rgb*pm.rgb; m/=max(1.-max(m.r,max(m.g,m.b)),.004); } else m=textureLod(uEnvC,envAt(uEye+D*z,reflect(normalize(D),Nm)),sqrt(g.b)*uEnvP.w).rgb*mix(1.,uSheen,smoothstep(.75,.95,up)); /* what the surface shows of the panorama already */ if(uTuK.w>1.&&pm.a<.5){ vec2 at, T; float s1, d1=tubeAt(uEye+D*z,at,s1,T); if(d1>-6.) m=mix(m,uTuC.rgb*.31831*(.75+.3*reflect(normalize(D),Nm).z)*smoothstep(-6.,1.5,d1),1.-exp(-max(d1,0.)/(uTuK.y*1.1))); }
-      col=max(col+(s.rgb-m)*s.a*g.a*ao,col*.3); } } }
+      col=max(col+(s.rgb-m)*s.a*g.a*ao,col*.08); } } }
 #endif
 #endif
   float L=length(D)*z; if(uFog.z>.5&&L>8.){ float t=max(0.,(L-uFog.x)*uFog.y), V=1.; vec3 v=normalize(D); float z0=max(uEye.z,0.), z1=max(uEye.z+D.z*z,0.), h=abs(z1-z0)<.5?1.+uHigh.x*clamp((z0-uHigh.y)/uHigh.z,0.,1.):(rise(z1)-rise(z0))/(z1-z0), od=(t*sqrt(t)+t*.35)*h, f=1.-exp(-od), g=1.-exp(-od-(L-8.)*uAir.x*h);

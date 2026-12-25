@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { flush as flushMaterials } from './mat/index.js';
 import { CUT, flushCut } from './gfx/cut.js';
-import { W, HEAD, OUT2, shade, shaded, second, blank } from './shade.js';
+import { W, HEAD, OUT2, shade, shaded, second } from './shade.js';
 import { createSky } from './sky.js';
 import { skyOf, skyAt, whiteOf } from './gfx/atmo.js';
 import { TOWN } from './lamps.js';
@@ -73,7 +73,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   function fit(mt) {
     const solid = !mt.transparent; if (known.get(mt) === solid) return; mt.alphaToCoverage = false; // one sample per pixel: the past frames smooth the edges
     const first = !known.has(mt); known.set(mt, solid); const off = low || !solid; if (off) (mt.defines ||= {}).OUT2_OFF = 1; else if (mt.defines) delete mt.defines.OUT2_OFF; if (!low) (mt.defines ||= {}).FINE = ultra ? '.8' : '.57';
-    if (first && !low && mt.isShaderMaterial) mt.fragmentShader = blank(mt.fragmentShader); if (first && mt.isMeshStandardMaterial) shade(mt); else if (first && !shaded(mt)) {
+    if (first && mt.isMeshStandardMaterial) shade(mt); else if (first && !shaded(mt)) {
       const prev = mt.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(mt, 'onBeforeCompile'), had = Object.prototype.hasOwnProperty.call(mt, 'customProgramCacheKey'), key = mt.customProgramCacheKey, u = mt.uniforms, lit = !!u && mt.fragmentShader.includes('ifdef WALK') /* trains and buses, which know this light: see hero-material.js */, glow = !lit && mt.blendDst !== THREE.SrcColorFactor /* what multiplies the picture, like oil on the road, is no light: brought to the brightness of the picture it would go black by day and white by night */ && !(u && (u.uSun || u.uSunDir || u.uSunE || u.uVol || u.uSunV)); // knows no light: lamps, screens, arrows
       if (lit) (mt.defines ||= {}).WALK = 1;
       mt.onBeforeCompile = (s, r) => { if (own) prev.call(mt, s, r); if (lit) { s.uniforms = { ...s.uniforms, ...W }; s.fragmentShader = OUT2 + s.fragmentShader.replace('/*WALK*/', HEAD); } if (glow) { s.uniforms.uShow = SHOW; s.fragmentShader = asShown(s.fragmentShader, mt.blending === THREE.AdditiveBlending); } s.fragmentShader = second(s.fragmentShader); }; mt.customProgramCacheKey = () => `two|${glow}|${mt.blending}|${lit}|${had ? key.call(mt) : own ? prev.toString() : ''}`;
