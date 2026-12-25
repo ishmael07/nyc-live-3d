@@ -150,10 +150,11 @@ export function stays(M, b) {
 // ---------------------------------------------------------------- Jeffrey's Hook
 /** The little red lighthouse of 1921 under the New York tower of the George Washington Bridge: a cone of bolted iron plates, 40 feet high, with a gallery and a lantern. t, o: where it stands beside the bridge. */
 export function lighthouse(M, t, o) {
-  const n = M.near && !M.low, N = M.near ? (n ? 24 : 12) : 8, red = surface('br lighthouse', { kind: 'paint', c: '#a5281f', rough: 0.5, soot: 0.15, rust: 0.06, carve: ['rivets', 1.7, 0.16, 0.01] }), S = paint('#8e959a'), at = { x: t, y: o, smooth: true };
+  const n = M.near && !M.low, N = n ? 24 : 12, red = surface('br lighthouse', { kind: 'paint', c: '#a5281f', rough: 0.5, soot: 0.15, rust: 0.06, carve: ['rivets', 1.7, 0.16, 0.01] }), S = paint('#8e959a'), at = { x: t, y: o, smooth: true };
+  if (!M.near) { M.use(red).turn([[2.6, 0.2], [1.72, 8.4], [2.3, 8.9]], 6, at).turn([[1, 8.9], [1.1, 10.8], [0, 12.2]], 6, at); return; }
   M.use(S.conc).turn([[4.2, -2.5], [4, 0.2], [3.9, 0.45], [0, 0.45]], N, at); M.use(red).turn([[2.62, 0.45], [2.62, 0.75], [2.45, 0.8], [1.72, 8.2], [1.72, 8.45], [2.35, 8.75], [2.35, 8.95], [0, 8.95]], N, at);
   const glass = surface('br lantern', { kind: 'paint', c: '#d8d2b8', rough: 0.15, soot: 0, flood: [3, -9, 400] }); M.use(red).turn([[1.12, 8.95], [1.12, 9.5]], N, at); M.use(glass).turn([[0.98, 9.5], [0.98, 10.75]], N, at); M.use(red).turn([[1.24, 10.75], [1.24, 10.9], [0.55, 11.6], [0.2, 11.75], [0.2, 12.05], [0, 12.2]], N, at);
-  if (!M.near) return; for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * PI; M.use(red).box(t + cos(a) * 1.02 - 0.05, o + sin(a) * 1.02 - 0.05, 9.5, t + cos(a) * 1.02 + 0.05, o + sin(a) * 1.02 + 0.05, 10.75, 'tb'); }
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * PI; M.use(red).box(t + cos(a) * 1.02 - 0.05, o + sin(a) * 1.02 - 0.05, 9.5, t + cos(a) * 1.02 + 0.05, o + sin(a) * 1.02 + 0.05, 10.75, 'tb'); }
   const k = n ? 16 : 8; for (let i = 0; i < k; i++) { const a = (i / k) * 2 * PI, c = ((i + 1) / k) * 2 * PI, p = (q, z) => [t + cos(q) * 2.25, o + sin(q) * 2.25, z]; M.use(S.pole).strut(p(a, 8.95), p(a, 9.95), 0.05).strut(p(a, 9.95), p(c, 9.95), 0.05); if (n) M.strut(p(a, 9.45), p(c, 9.45), 0.03); }
   M.use(S.dark).box(t - 0.45, o + 2.2, 0.75, t + 0.45, o + 2.55, 2.7); for (const z of [3.6, 6]) M.box(t - 0.22, o + 2.02 - (z - 3.6) * 0.1, z, t + 0.22, o + 2.24 - (z - 3.6) * 0.1, z + 0.7); // door and small windows
 }
