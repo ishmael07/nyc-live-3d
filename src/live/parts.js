@@ -96,7 +96,7 @@ export const goose = (two) => part((P) => {
 export const bench = (two, n = 5) => part((P) => {
   const U = 0.61, L = (n * U) / 2, oak = THING.wood(0.66), c = '#2f1e10'; P.as(oak, c);
   for (const s of two ? sides : [-1]) { const o = two ? s * 0.27 : 0, d = two ? s : -1; for (const x of [-0.165, 0, 0.165]) P.box(o + x - 0.078, o + x + 0.078, -L, L, 0.405, 0.447, 0.007); P.box(o + d * 0.17 - 0.02, o + d * 0.17 + 0.02, -L, L, 0.335, 0.405, 0.004);
-    for (let i = 0; i <= n; i++) { const a = -L + i * U, end = i === 0 || i === n, x0 = o + d * (end ? 0.255 : 0.20), x1 = o - d * 0.245; P.box(Math.min(x0, x1), Math.max(x0, x1), a - 0.022, a + 0.022, end ? 0 : 0.447, 0.66, 0.006); P.box(Math.min(x0, x1) - 0.012, Math.max(x0, x1) + 0.012, a - 0.032, a + 0.032, 0.655, 0.69, 0.008); } }
+    for (let i = 0; i <= n; i++) { const a = -L + i * U, end = i === 0 || i === n, x0 = o + d * (end ? 0.255 : 0.20), x1 = o - d * 0.245; P.box(Math.min(x0, x1), Math.max(x0, x1), a - 0.022, a + 0.022, end ? 0 : 0.447, 0.66, 0.006); P.box(Math.min(x0, x1) - 0.012, Math.max(x0, x1) + 0.012, a - 0.032, a + 0.032, 0.655, 0.69, 0.008); P.as(THING.wood(0.42), '#7d6248').box(Math.min(x0, x1) - 0.004, Math.max(x0, x1) + 0.004, a - 0.025, a + 0.025, 0.6895, 0.6915, 0.0008); P.as(oak, c); } } // the tops are worn light by thousands of sleeves
   const b = two ? 0 : 0.245; for (const h of [0.52, 0.685]) P.box(b - 0.018, b + 0.018, -L, L, h, h + 0.15, 0.006); P.box(b - 0.034, b + 0.034, -L - 0.02, L + 0.02, 0.835, 0.872, 0.009); P.as(THING.wood(0.3), '#2c1a10'); for (let i = 1; i < n; i += 2) P.box(two ? -0.44 : -0.2, two ? 0.44 : 0.2, -L + i * U - 0.03, -L + i * U + 0.03, 0, 0.405, 0.004, 'u');
 });
 /** The litter basket: steel slats, a lid with a round hole, a bag. */
