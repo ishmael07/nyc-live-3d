@@ -2,7 +2,7 @@
 // smile, and six pairs of a face shape and its weight. Words become shapes by the letters they are written with, about twelve a second, which run into each other as they do in a real mouth.
 // Who speaks has p.words, set by say(); whoever talks in the crowd without words moves his lips to small talk of his own.
 const SIL = 0, PP = 1, FF = 2, TH = 3, DD = 4, KK = 5, CH = 6, SS = 7, NN = 8, RR = 9, AA = 10, EE = 11, II = 12, OO = 13, UU = 14, INNER = 19, OUTER = 20, LOWER = 21, WIDE = 22, SQUINT = 23;
-const { sin, cos, max, min, abs, floor, hypot, PI } = Math, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Math.exp(-r * dt), wrap = (a) => ((((a + PI) % (2 * PI)) + 2 * PI) % (2 * PI)) - PI;
+const { sin, cos, max, min, abs, floor, sqrt, PI } = Math, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Math.exp(-r * dt), wrap = (a) => ((((a + PI) % (2 * PI)) + 2 * PI) % (2 * PI)) - PI;
 
 // ---------------------------------------------------------------- from letters to shapes
 /** Groups of letters and what the mouth does for them: [shape, share of its full strength, seconds] one after the other. Longer groups first; ^ is the beginning of a word, $ its end. */
@@ -91,7 +91,7 @@ export function createFace({ dice = Math.random, bias = 0, seed = 0 } = {}) {
         gx = (lead > 0 ? c.to : c.yaw) + tx; gy = clamp(c.tilt, -0.35, 0.2) + ty; if (!c.phone && dice() < (on ? 0.2 : 0.06)) blink = max(blink, 1e-3); // (every body in the shader blinks by itself every four seconds)
       }
       let ex, ey; if (c.phone) { ex = tx; ey = ty - 0.3; } else if (style === 'work' || style === 'lock') { ex = tx; ey = ty - 0.26; } else if (face) { ex = wrap(c.to + tx - c.yaw); ey = c.up + ty - c.tilt; } else { ex = wrap(gx - c.yaw); ey = gy - c.tilt; if (lead <= 0 && (abs(ex) > 0.42 || abs(ey) > 0.34)) next = min(next, 0.06); }
-      ex = clamp(ex, -0.5, 0.5); ey = clamp(ey, -0.4, 0.3); if (hypot(ex - x, ey - y) > 0.36) blink = max(blink, 1e-3); const k = damp(42, dt); x += (ex - x) * k; y += (ey - y) * k;
+      ex = clamp(ex, -0.5, 0.5); ey = clamp(ey, -0.4, 0.3); if (sqrt((ex - x) ** 2 + (ey - y) ** 2) > 0.36) blink = max(blink, 1e-3); const k = damp(42, dt); x += (ex - x) * k; y += (ey - y) * k;
       if (blink > 0) { blink += dt / 0.19; if (blink >= 1) blink = 0; } shut = blink > 0 ? (blink < 0.35 ? sin((blink / 0.35) * PI * 0.5) : cos(((blink - 0.35) / 0.65) * PI * 0.5)) : 0;
       if (m + 16 > out.length) return; out[m] = max(shut, press); out[m + 1] = x; out[m + 2] = y; out[m + 3] = smile;
       out[m + 4] = K0; out[m + 5] = W0; out[m + 6] = K1; out[m + 7] = W1; out[m + 8] = K2; out[m + 9] = W2; out[m + 10] = OUTER; out[m + 11] = up; out[m + 12] = inner > 0 ? INNER : LOWER; out[m + 13] = abs(inner); out[m + 14] = lid > 0 ? WIDE : SQUINT; out[m + 15] = abs(lid);

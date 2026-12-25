@@ -4,7 +4,7 @@ import { decompressSync } from 'fflate';
 import { address } from '../assets/index.js';
 import * as R from './rig.js';
 
-const { N, B, FEET } = R, HX = N * 3, { sin, cos, min, max, floor, sqrt, hypot, abs } = Math, limit = (x, a, b) => (x < a ? a : x > b ? b : x), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const { N, B, FEET } = R, HX = N * 3, { sin, cos, min, max, floor, sqrt, abs } = Math, limit = (x, a, b) => (x < a ? a : x > b ? b : x), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const CLIPS = { m: new Map(), f: new Map() }, V = new Float32Array(165); let clock = 0;
 /** have: how many files have arrived (it grows, so that others notice); keys: numbers held unpacked. */
 export const recorded = { have: 0, keys: 0 };
