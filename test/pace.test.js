@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPace } from '../src/pace.js';
+import { CAP, EASE, sharpness } from '../src/ultra.js';
 const run = (p, clock, frames, ms, walking) => { for (let i = 0; i < frames; i++) p.frame((clock.t += ms), walking); };
 const make = () => { const log = { ratio: [], scale: [], tired: 0 }; return [createPace({ ratio: 2, setRatio: (v) => log.ratio.push(v), setScale: (v) => log.scale.push(v), tired: () => log.tired++ }), log, { t: 1000 }]; };
 
@@ -36,4 +37,8 @@ test('a very slow device is helped within seconds, however long its pictures tak
 });
 test('a stutter while the city loads is not a slow device', () => {
   const [p, log, c] = make(); run(p, c, 30, 16.7, true); run(p, c, 5, 700, true); run(p, c, 200, 16.7, true); assert.equal(p.ratio, 2); assert.equal(p.scale, 1); assert.equal(log.tired, 0);
+});
+test('Ultra: a slow spell while the street loads throws nobody out, a computer that stays too slow is sent back', () => {
+  for (const [w, h, dpr] of [[1920, 1080, 1], [2560, 1440, 1], [3840, 2160, 1], [1728, 1117, 2]]) { const go = (spells) => { const log = { tired: 0, scale: [1] }, c = { t: 1000 }, p = createPace({ ...EASE.ultra, cap: CAP.ultra, size: () => [w, h], ratio: sharpness('ultra', dpr, w, h), setRatio() {}, setScale: (v) => log.scale.push(v), tired: () => log.tired++ }); p.fit(true); for (const [ms, s] of spells) run(p, c, Math.ceil((s * 1000) / ms), ms, true); return { ...log, p }; };
+    for (const spell of [[50, 4], [80, 1.7], [100, 2], [400, 4]]) { const r = go([spell, [8, 60]]); assert.equal(r.tired, 0, `${w}x${h}: ${spell}`); assert.equal(r.p.scale, 1); } for (const ms of [27, 32, 50, 120]) { const r = go([[ms, 40]]); assert.equal(r.tired, 1, `${w}x${h}: ${ms} ms a picture for good`); assert.ok(Math.min(...r.scale) >= 0.8); } }
 });

@@ -1,7 +1,7 @@
 // The clock of the light: live, a day in 48 minutes, a fixed hour; and that a choice outlives a reload.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDaytime, marksOf, hourOf, zone, say, SPEED } from '../src/walk/daytime.js';
+import { createDaytime, lightButtons, marksOf, hourOf, zone, say, SPEED } from '../src/walk/daytime.js';
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} for ${b}`), box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 test('clocks of New York agree with the time zone data, through both changes', () => {
   const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); for (const y of [2025, 2026, 2027]) for (const [m, d] of [[0, 15], [2, 8], [2, 9], [2, 14], [2, 15], [6, 4], [10, 1], [10, 2], [10, 7], [11, 31]]) for (let h = 0; h < 24; h++) { const t = Date.UTC(y, m, d, h, 30), p = Object.fromEntries(f.formatToParts(t).map((q) => [q.type, q.value])); near(hourOf(t), +p.hour + +p.minute / 60, 0.001, new Date(t).toISOString()); }
@@ -21,4 +21,13 @@ test('the words the rest of the game uses still work, and a choice outlives a re
 });
 test('the streets empty and fill with the hour that was chosen, and live by the real clock otherwise', async () => {
   const { hourOf: street, hourNow } = await import('../src/walk/people/places.js'), { daytime } = await import('../src/walk/daytime.js'); assert.equal(street(null), hourNow()); daytime.fix(3); assert.ok(Math.abs(street(1) - 3) < 0.01); daytime.live(); assert.equal(street(null), hourNow());
+});
+test('the light of a job, a bed or a link ends with the visit, the choice of the visitor does not', () => {
+  const s = box(), now = () => Date.parse('2026-01-15T17:00Z'), next = () => createDaytime({ now, store: s }); let c = next(), n = 0; c.on(() => n++); c.show('night'); assert.equal(c.light, 'night'); assert.equal(n, 1, 'everybody hears of it'); assert.equal(next().light, 'auto');
+  c.light = 'golden'; c.show('night'); assert.equal(next().light, 'golden'); c.show('golden'); c.fix(9); assert.equal(next().light, 'h9.00');
+});
+test('the buttons of the map show what was chosen on foot, and an hour without a button by its name', () => {
+  const c = createDaytime({ now: () => Date.parse('2026-01-15T17:00Z') }), children = ['auto', 'day', 'golden', 'night'].map((v) => ({ dataset: { v }, setAttribute(k, on) { this.on = on; } })), el = { children }, title = {}, seen = () => [children.filter((b) => b.on).map((b) => b.dataset.v).join(), title.textContent];
+  lightButtons(el, title, c); assert.deepEqual(seen(), ['auto', 'Light']); el.onclick({ target: children[3] }); assert.equal(c.light, 'night'); assert.deepEqual(seen(), ['night', 'Light']); c.live(); assert.deepEqual(seen(), ['auto', 'Light']);
+  c.fix(21); assert.deepEqual(seen(), ['', 'Light: 9:00 PM']); c.cycle(); assert.deepEqual(seen(), ['', 'Light: day cycle']); c.show('day'); assert.deepEqual(seen(), ['day', 'Light']);
 });

@@ -1,6 +1,7 @@
 // The three pictures one can choose, and when the finest is worth asking about. Only measured time decides; the name of the graphics card is a hint where the browser does not tell the time.
 export const PICTURES = [['low', 'Phone', 'Light and quick, for phones and older computers.'], ['high', 'Laptop', 'Real shadows, mirror images and light that bounces.'], ['ultra', 'Ultra', 'Every point drawn, longer rays, finer shadows. For strong graphics cards.']];
 export const CAP = { low: 1e6, high: 2.1e6, ultra: 8.3e6 }; // the most points a picture on foot may have
+export const EASE = { ultra: { least: 0.8, slow: 25 } }; // coarser than that is no longer Ultra: whoever stays below 40 pictures a second then is better off with the other picture (src/pace.js)
 const STRONG = /RTX|Radeon.*(RX ?[679]\d{3}|Pro W[67])|Arc.*[AB][57]\d\d|Apple M\d+ (Pro|Max|Ultra)/i, MORE = 1.6 /* what a point costs in Ultra, against one of the other picture */, FINE = 0.65 ** 2 /* the share of points that is drawn there */, ROOM = 11 /* ms: with everything else sixty pictures a second */;
 /** How sharp the canvas is: in Ultra never less than 1440 lines' worth of points, even on a plain screen, and at most two a point. */
 export function sharpness(quality, dpr, w, h) { if (quality !== 'ultra') return Math.min(dpr || 1, quality === 'low' ? 1.75 : 2); return Math.min(2, Math.max(dpr || 1, Math.sqrt((2560 * 1440) / Math.max(1, w * h)))); }
