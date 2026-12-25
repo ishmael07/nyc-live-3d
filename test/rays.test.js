@@ -59,6 +59,6 @@ test('a mirror image takes away exactly the panorama that the surface showed: th
 });
 test('light spreads between neighbours of the grid only in the open', async () => {
   const { createSolver, N, PARTS, LV } = await import('../src/walk/gfx/volume.js'), S = createSolver(), o = { key: 'a', sun: [0.3, 0.7, 0.65], sunE: [3, 2.7, 2.2], skyE: [0.6, 0.8, 1.2], skyL: () => [0.2, 0.26, 0.38] }, H = [{ x0: -120, y0: 9, x1: 120, y1: 23, base: 0, top: 20, col: [0.4, 0.15, 0.1], rings: [Float64Array.from([-120, 9, 120, 9, 120, 23, -120, 23])], pane: 0, shop: false }, { x0: -120, y0: -23, x1: 120, y1: -9, base: 0, top: 18, col: [0.45, 0.4, 0.33], rings: [Float64Array.from([-120, -23, 120, -23, 120, -9, -120, -9])], pane: 0, shop: false }];
-  await S.solve(0, 0, o, (x0, y0, x1, y1) => H.filter((b) => b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1)); const at = (x, y, k) => S.data[(((PARTS * LV + k) * N + (y - S.fine.J)) * N + (x - S.fine.I)) * 4], row = []; for (let x = -12; x < 12; x++) row.push(at(x, 7, 1));
-  const step = Math.max(...row.slice(1).map((v, i) => Math.abs(v - row[i]) / v)); assert.ok(row.every((v) => v > 0.01) && step < 0.03, `stripes along the wall: ${step}`);
+  await S.solve(0, 0, o, (x0, y0, x1, y1) => H.filter((b) => b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1)); const at = (x, y, k) => S.data[(((PARTS * LV + k) * N + (y - S.fine.J)) * N + (x - S.fine.I)) * 4], row = []; for (let x = -12; x < 12; x++) row.push(at(x, 8, 1));
+  const bend = Math.max(...row.slice(1, -1).map((v, i) => Math.abs(v - (row[i] + row[i + 2]) / 2))); assert.ok(row.every((v) => v > 0.05) && bend < 0.001, `stripes along the wall: ${bend}`); // it was 0.007 of 0.29
 });
