@@ -57,7 +57,7 @@ export async function createNet(edges, pause = null) {
     /** The roadway one stands on at x, y when one is at height z: the nearest that is not more than a step above. null: it is the street. stay: the key of the one a car is on already, it keeps it where two part. */
     at(x, y, z, stay = -1) {
       const c = cell(x, y); if (c < 0) return null; let best = -1e9, near = 1e9, n1 = -1, o = 0, s = 0, up = 1e9, n2 = -1, o2 = 0, s2 = 0;
-      for (let i = H[c]; i < H[c + 1]; i++) { const n = L[i]; if ((D[n * B + 8] & 7) === GROUND || !look(n, x, y, 0.35) || O > W2 + 0.3 || O < -W2 - 0.3) continue; if (Z <= z + 1.2) { const d = abs(Z - z) - (E[n] === stay ? 0.5 : 0); if (d < near) { near = d; best = Z; n1 = n; o = O; s = S; } } else if (Z < up) { up = Z; n2 = n; o2 = O; s2 = S; } }
+      for (let i = H[c]; i < H[c + 1]; i++) { const n = L[i]; if ((D[n * B + 8] & 7) === GROUND || !look(n, x, y, 0.35) || O > W2 + 0.3 || O < -W2 - 0.3) continue; if (Z <= z + 1.2) { const d = abs(Z - z) - (E[n] === stay ? 0.5 : 0) + ((D[n * B + 8] & 7) === GHOST ? 0.3 : 0) /* the road that is drawn counts before a line in it that is there for wheels only */; if (d < near) { near = d; best = Z; n1 = n; o = O; s = S; } } else if (Z < up) { up = Z; n2 = n; o2 = O; s2 = S; } }
       if (n1 < 0 || best < 0) { if (z + 1.2 >= 0 && (best < -0.02 || n1 < 0) && !hole(x, y)) return null; if (n1 < 0) { if (n2 < 0 || z > -0.3) return null; n1 = n2; o = o2; s = s2; best = up; } } // under ground there is no street to fall back on
       return fill(n1, o, s, best);
     },
