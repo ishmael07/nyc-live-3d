@@ -82,6 +82,55 @@ export function createSkyline({ low, cells }) {
   };
 }
 
+// ---------------------------------------------------------------- the other bank of a wide river: low houses and trees by the water, from where the real houses and the pictures of trees end
+/** Reads bank.bin (scripts/15_bridges.bank.mjs): squares of 512 m with h: x, y, half length, half depth, top, direction, tone (7 numbers per house) and t: x, y (2 per tree). */
+export function readBank(buf) {
+  const d = new DataView(buf), n = d.getUint32(0, true), out = []; let p = 4 + n * 8; for (let k = 0; k < n; k++) { const i = d.getInt16(4 + k * 8, true), j = d.getInt16(6 + k * 8, true), h = new Float32Array(d.getUint16(8 + k * 8, true) * 7), t = new Float32Array(d.getUint16(10 + k * 8, true) * 2);
+    for (let q = 0; q < h.length; q += 7, p += 6) { h[q] = i * CELL + d.getUint8(p) * 2 + 1; h[q + 1] = j * CELL + d.getUint8(p + 1) * 2 + 1; h[q + 2] = d.getUint8(p + 2) / 4; h[q + 3] = d.getUint8(p + 3) / 4; h[q + 4] = d.getUint8(p + 4) * 0.3; h[q + 5] = (d.getUint8(p + 5) >> 3) * Math.PI / 32; h[q + 6] = d.getUint8(p + 5) & 7; }
+    for (let q = 0; q < t.length; q += 2, p += 2) { t[q] = i * CELL + d.getUint8(p) * 2 + 1; t[q + 1] = j * CELL + d.getUint8(p + 1) * 2 + 1; } out.push({ x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, h, t }); } return out;
+}
+/** kind 0: a house, z 0 ground, 1 eaves, 2 ridge (as high as the eaves where the roof is flat); kind 1: the crown of a tree, two rings of five and a tip. part: 0 wall, 1 roof, 2 leaves. */
+function bankShape(kind) {
+  const p = [], n = [], idx = [], v = (x, y, z, a, b, c, part) => { p.push(x, y, z, part); n.push(a, b, c); return p.length / 4 - 1; };
+  if (!kind) { const quad = (A, B, C, D, N, part) => { const i = [A, B, C, D].map((q) => v(...q, ...N, part)); idx.push(i[0], i[1], i[2], i[0], i[2], i[3]); }, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]], N = [[0, -1, 0], [1, 0, 0], [0, 1, 0], [-1, 0, 0]]; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; quad([...a, 0], [...b, 0], [...b, 1], [...a, 1], N[i], 0); if (i & 1) idx.push(v(...a, 1, ...N[i], 0), v(...b, 1, ...N[i], 0), v(a[0], 0, 2, ...N[i], 0)); }
+    quad([-1, -1, 1], [1, -1, 1], [1, 0, 2], [-1, 0, 2], [0, -1, 1], 1); quad([1, 1, 1], [-1, 1, 1], [-1, 0, 2], [1, 0, 2], [0, 1, 1], 1); }
+  else { const ring = (r, z, nz, o) => Array.from({ length: 5 }, (_, i) => { const a = i * 1.25664 + o; return v(Math.cos(a) * r, Math.sin(a) * r, z, Math.cos(a), Math.sin(a), nz, 2); }), a = ring(0.72, 0.12, -0.4, 0), b = ring(1, 0.55, 0.45, 0.6), t = v(0, 0, 1, 0, 0, 1, 2); for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; idx.push(a[i], a[j], b[i], a[j], b[j], b[i], b[i], b[j], t); } }
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position4', new THREE.BufferAttribute(new Float32Array(p), 4)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3)); g.setIndex(idx); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); return g;
+}
+// a house stands a little inside the real one, so that where both are drawn only the real one shows. Both kinds rise out of the ground over some hundred metres of walking, never at once
+const BANK_VS = /* glsl */ `attribute vec4 position4, aP; attribute vec4 aS; varying vec3 vWpos, vNn, vL; varying float vPart, vR, vT; uniform vec4 uBk; ${GLSL_CUT}
+void main(){ float d=distance(aP.xy,uBk.xy), tree=step(1.5,position4.w), at=mix(uBk.z,uBk.z*.84,tree), k=(1.-step(.5,cutAt(aP.xy)))*smoothstep(at,at*1.12,d)*(1.-smoothstep(uBk.w*.88,uBk.w,d)), a=aS.y; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); vPart=position4.w; vR=fract(aP.x*.137+aP.y*.311); vT=aS.z;
+  float pitch=(1.-tree)*step(aS.x,13.)*step(aP.w,8.)*step(.3,vR), low=mix(1.,.70,pitch), z=tree>.5?position4.z*aS.x:(position4.z<.5?0.:position4.z<1.5?low:1.)*(aS.x-.35); vec3 n=normal; if(vPart>.5&&vPart<1.5) n=normalize(vec3(0.,normal.y*(1.-low)*aS.x,aP.w)); vNn=vec3(R*n.xy,n.z);
+  vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
+const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT; uniform float uWinter;
+void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
+  if(vPart>1.5){ c=mix(mix(vec3(.048,.070,.022),vec3(.075,.094,.030),vR),mix(vec3(.105,.086,.066),vec3(.150,.124,.094),vR),uWinter*step(.12,fract(vR*9.7))); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
+  else if(vPart>.5) c=mix(vec3(.095,.088,.082),vec3(.200,.180,.160),fract(vR*7.3));
+  else { float l=mod(vT,4.), warm=step(3.5,vT); c=mix(vec3(.30,.31,.31),vec3(.33,.19,.13),warm)*(.62+.34*l)*(.85+.3*fract(vR*5.1)); vec2 g=vec2(vL.x/2.7+vR*9.,vL.y/3.), f=abs(fract(g)-.5), i=floor(g); float see=1.-smoothstep(.5,1.6,px), w=mix(.19,step(f.x,.2)*step(f.y,.28),see)*step(vL.y,vL.z-.8), h=fract(sin(dot(i,vec2(12.98,78.23))+vR*631.)*43758.5); c=mix(c,vec3(.035,.042,.05),w*.8);
+    glow=uDark*w*mix(.24,step(.70,h)*(.5+h*.5),1.-smoothstep(1.6,4.,px))*(see>.5?1.:.8); }
+  c=mix(c,vec3(.76,.79,.84),uSnow*(vPart>1.5?.4:.9)*smoothstep(.35,.8,n.z)); c*=1.-.3*uWet; vec3 amb=volE(vWpos,n)+lampE(vWpos,n)*.5, dir=uSunE*(vPart>1.5?.35+.65*max(dot(n,uSunV),0.):max(dot(n,uSunV),0.))*sunVis(vWpos,n), lu=vec3(.3,.6,.1); gl_FragColor=vec4(c*(amb+dir)*.31831+mix(vec3(1.,.60,.28),vec3(1.,.82,.58),fract(vR*3.7))*glow*.55,clamp(dot(amb,lu)/max(dot(amb+dir,lu),1e-4),0.,1.));
+  #ifdef TWO
+    gB=vec4(octN(n),.92,.03);
+  #endif
+}`;
+/** cells: from readBank. Drawn only when wide water is near or the eye is high; the squares in view are copied over when the look has turned or the player has moved. */
+export function createBank({ low, cells, bare }) {
+  const FROM = low ? 950 : 1500, REACH = low ? 2300 : 4600, U = { ...W, ...CUT, uWinter: bare, uBk: { value: new THREE.Vector4(0, 0, FROM, REACH) } }, mat = new THREE.ShaderMaterial({ name: 'other bank', uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: BANK_VS, fragmentShader: OUT2 + HEAD + BANK_FS, side: THREE.DoubleSide }), group = new THREE.Group(), near = [], order = (a, b) => a.d - b.d;
+  const sets = (low ? [700, 900] : [3600, 5200]).map((most, k) => { const g = bankShape(k), P = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), Q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); P.setUsage(THREE.DynamicDrawUsage); Q.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', P); g.setAttribute('aS', Q); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; group.add(m); return { most, g, P, Q, m }; }); let sx = 1e9, sy = 0, sa = 9, wide = 0;
+  return {
+    group, stats: () => ({ houses: sets[0].g.instanceCount, trees: sets[1].g.instanceCount, triangles: sets.reduce((n, s) => n + (s.m.visible ? (s.g.index.count / 3) * s.g.instanceCount : 0), 0) }),
+    update(cam, x, y) {
+      group.position.set(-x, -y, 0.06); U.uBk.value.x = x; U.uBk.value.y = y; const e = cam.matrixWorld.elements, a = Math.atan2(-e[9], -e[8]), half = Math.min(1.5, Math.atan(1 / cam.projectionMatrix.elements[0]) + 0.35); if (Math.hypot(x - sx, y - sy) < 40 && Math.abs(((a - sa + 9.42478) % 6.28319) - 3.14159) < 0.25 && Math.abs(half - wide) < 0.1) return; sx = x; sy = y; sa = a; wide = half; const cx = Math.cos(a), cy = Math.sin(a), lim = Math.cos(half);
+      near.length = 0; let by = e[14] > 22; for (const c of cells) { const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy); if (d < 560) by = true; if (d > REACH + 362 || d < FROM * 0.8 - 362 || (dx * cx + dy * cy) / d < lim - 362 / d) continue; c.d = d; near.push(c); } if (!by) near.length = 0; near.sort(order);
+      const [H, T] = sets; let n = 0, m = 0; const P = H.P.array, Q = H.Q.array, p = T.P.array, q = T.Q.array;
+      for (const c of near) { const h = c.h, t = c.t; for (let i = 0; i < h.length && n < H.most; i += 7, n++) { const o = n * 4; P[o] = h[i]; P[o + 1] = h[i + 1]; P[o + 2] = h[i + 2]; P[o + 3] = h[i + 3]; Q[o] = h[i + 4]; Q[o + 1] = h[i + 5]; Q[o + 2] = h[i + 6]; }
+        for (let i = 0; i < t.length && m < T.most; i += 2, m++) { const o = m * 4, r = (t[i] * 0.0713 + t[i + 1] * 0.0391) % 1, u = r < 0 ? r + 1 : r; p[o] = t[i]; p[o + 1] = t[i + 1]; p[o + 2] = 5 + 4 * u; p[o + 3] = 5 + 3.5 * ((u * 7.3) % 1); q[o] = 9 + 8 * ((u * 13.7) % 1); q[o + 1] = u * 6.28; q[o + 2] = 0; } }
+      for (const [s, k] of [[H, n], [T, m]]) { s.g.instanceCount = k; s.m.visible = k > 0; if (!k) continue; s.P.clearUpdateRanges(); s.Q.clearUpdateRanges(); s.P.addUpdateRange(0, k * 4); s.Q.addUpdateRange(0, k * 4); s.P.needsUpdate = s.Q.needsUpdate = true; }
+    },
+    dispose() { for (const s of sets) s.g.dispose(); mat.dispose(); },
+  };
+}
+
 export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
   const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() }, uWinter: bare }; mask.unpackAlignment = 1; mask.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }',
@@ -97,11 +146,12 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
   const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
   let sky = null; const roofs = (wait) => fetch(`${base}skyline.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; sky = createSkyline({ low, cells: readSkyline(b) }); mesh.add(sky.group); }).catch(() => { if (!dead) setTimeout(roofs, wait, Math.min(60000, wait * 1.6)); }); roofs(5000);
+  let bank = null; const shores = (wait) => fetch(`${base}bank.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; bank = createBank({ low, cells: readBank(b), bare }); mesh.add(bank.group); }).catch(() => { if (!dead) setTimeout(shores, wait, Math.min(60000, wait * 1.6)); }); shores(6000);
   return {
-    mesh, get ready() { return !!know; }, get skyline() { return sky; },
+    mesh, get ready() { return !!know; }, get skyline() { return sky; }, get bank() { return bank; },
     /** Trees beyond the loaded streets, or null while the map is still coming. */
     trees: (x, y, from, to, most) => know && farTrees(know.tree, x, y, from, to, most),
-    update({ player: p, camera }) { if (camera) sky?.update(camera, p.x, p.y); const [i, j] = chunkAt(p.x, p.y), [ox, oy] = chunkOrigin(i, j); mesh.position.x = p.x; mesh.position.y = p.y; U.uGrid.value.set(ox, oy, ((i % G) + G) % G, ((j % G) + G) % G); },
-    dispose() { dead = true; sky?.dispose(); mesh.geometry.dispose(); mat.dispose(); mask.dispose(); },
+    update({ player: p, camera }) { if (camera) { sky?.update(camera, p.x, p.y); bank?.update(camera, p.x, p.y); } const [i, j] = chunkAt(p.x, p.y), [ox, oy] = chunkOrigin(i, j); mesh.position.x = p.x; mesh.position.y = p.y; U.uGrid.value.set(ox, oy, ((i % G) + G) % G, ((j % G) + G) % G); },
+    dispose() { dead = true; sky?.dispose(); bank?.dispose(); mesh.geometry.dispose(); mat.dispose(); mask.dispose(); },
   };
 }
