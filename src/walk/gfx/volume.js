@@ -17,6 +17,8 @@ export function horizon({ top, n, cell, hx, hy }, ex, ey, ez, up = new Float32Ar
     up[a] = m; off[a] = f;
   } return { up, off, x: ex, y: ey, z: ez };
 }
+/** Between two answers the mirrored suns follow the sun. G: as in uGl, toward each of them and the way its walls look by turns; s: toward the sun. */
+export function follow(G, s) { for (let k = 0; k < 4; k += 2) { const n = G[k + 1], c = 2 * (s.x * n.x + s.y * n.y); if (n.x || n.y) { G[k].x = s.x - c * n.x; G[k].y = s.y - c * n.y; G[k].z = s.z; } } }
 /** How much of the sun reaches a point over the roofs around it: 0 to 1, with the half degree the sun is wide. sun: the direction towards it. */
 export function sunAt({ top, n, cell, hx, hy }, x, y, z, sun) {
   const s = Math.hypot(sun[0], sun[1]); if (sun[2] <= 0) return 0; if (s < 1e-4) return 1; const ux = sun[0] / s, uy = sun[1] / s, k = sun[2] / s; let see = 1;

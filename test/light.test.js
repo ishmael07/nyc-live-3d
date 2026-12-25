@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
-import { createSolver, lightAt, read, horizon, behind, sunAt, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
+import { createSolver, lightAt, read, horizon, behind, sunAt, follow, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
 import { fromRecords, fromOutlines, front, panes } from '../src/walk/gfx/outlines.js';
 import { slabsOf, createField } from '../src/walk/gfx/field.js';
 import * as THREE from 'three';
@@ -59,6 +59,7 @@ test('windows in the sun throw it back across the street: which wall, how high, 
   for (let q = 0; q < 4; q++) for (let j = 1; j < N - 1; j++) { const o = ((MAT + (q & 2)) * N + j) * N * 4, l = o + (N - 2) * 4, r = o + N * N * 4; if (q & 1) continue; for (let e = 0; e < 4; e++) assert.ok(S.data[l + e] === S.data[r + e] && S.data[l + 4 + e] === S.data[r + 4 + e], 'the pieces of the map overlap by one cell'); }
   assert.equal((await solved(list, [0, -0.9994, 0.035], skyOf(2, 0.1))).mir.d.length, 0, 'not when the sun is nearly down'); assert.equal((await solved(list, sun, skyOf(40, 1))).mir.d.length, 0, 'nor under clouds'); assert.ok(MIR * MSTEP > 180);
   const along = [0.83, -0.25, 0.5], row = (pane) => [{ ...box(-120, 10, 120, 30, 18), pane }, { ...box(-120, -30, 120, -10, 18), pane }]; assert.equal((await solved(row(0.24), along, skyOf(30, 0.1))).mir.d.length, 0, 'sun along the street does not get past the reveals of the windows'); assert.equal((await solved(row(0.8), along, skyOf(30, 0.1))).mir.d.length, 2, 'but a glass front has none');
+  const G = [0, 1, 2, 3].map((k) => { const [x, y, z, w] = S.mir.d[k] || [0, 0, 0, 0]; return { x, y, z, w }; }), later = [0.2, -Math.sqrt(0.96 - 0.4), Math.sqrt(0.4)], T = await solved(list, later, sky); follow(G, { x: later[0], y: later[1], z: later[2] }); T.mir.d[0].slice(0, 3).forEach((v, e) => assert.ok(Math.abs([G[0].x, G[0].y, G[0].z][e] - v) < 1e-6, 'between two answers the mirrored sun goes with the sun')); assert.deepEqual(G[2], { x: 0, y: 0, z: 0, w: 0 });
 });
 test('houses for the light: every step of a tower, the walls darker for soot and panes', () => {
   const tones = { types: ['ROW', 'GLS'], tones: [{ soot: 0.5, c: [[0.4, 0.3, 0.2]] }, { soot: 0.5, c: [[0.4, 0.3, 0.2]] }] }, ring = Float32Array.from([0, 0, 20, 0, 20, 30, 0, 30]), b = { H: 12, wall: 0, type: 0, shops: 1, flags: 0, rings: [ring], corner: 0, solid: null };
