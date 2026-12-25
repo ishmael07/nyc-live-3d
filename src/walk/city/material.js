@@ -309,7 +309,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skin
   // the mouldings: ornament on the face of a belt, a frieze between the brackets of the cornice
   if(slot==1&&abs(N.z)<.4&&vY.x>0.&&kP<.05){ float be=float(vE.y&255u), z=float(vC.x>>16u)/50., h=.24, y=p.y-z; if(z<=0.||y<0.||y>h){ h=float((vE.y>>8u)&255u)*.005; float i=floor((p.y-y1+t+.13)/(t*max(be,1.))); y=be>0.?p.y-(y1+(i*be-1.)*t-.12):-1.; } if(h>0.) bandOf(s,p.x,(y/h-.5)/.42,.42*h,1.); }
   if(slot==11&&abs(N.z)<.4&&vY.x>0.){ float h=float(vE.z&255u)*.01; friezeOf(s,p.x,(p.y-vY.y+.9*h)/(.3*h),.3*h,float((vE.z>>16u)&255u)*.01); }
-  if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8);
+  if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8); if(slot==10) trodden(s,p,N.z,seed);
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
 const PART_FS = FRAG + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
@@ -345,13 +345,18 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
 export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
 /** How cold it is outside, 0..1 from the calendar of New York: from December to March the panes of warm rooms mist over. */
 export function cold(now = new Date()) { const m = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(now); return m === 12 || m < 3 ? 1 : m === 3 || m === 11 ? 0.5 : 0; }
+/** The light comes last and is written out once. Compilers write a function out at every place that calls it, and `lit` at a dozen places made the program of the signs four times as long. Only for programs that draw one surface in a pixel. */
+export function once(fs) {
+  const a = fs.indexOf('void lit('), b = fs.indexOf('\n}\n', a) + 3, m = fs.lastIndexOf('void main(){'); if (a < 0 || b < 3 || m < b) return fs;
+  return `${fs.slice(0, b)}vec3 zC=vec3(0.),zN=vec3(0.,0.,1.),zE=vec3(0.); float zR=.5,zM=0.,zA=1.,zG=0.; bool zL=false;\nvoid put(vec3 c, vec3 n, float r, float m, float a, float g){ zC=c; zN=n; zR=r; zM=m; zA=a; zG=g; zL=true; }\n${(fs.slice(b, m) + 'void look(){' + fs.slice(m + 12)).replace(/(?<![\w.])lit\(/g, 'put(').replace(/gl_FragColor\.rgb\s*\+=/g, 'zE+=')}\nvoid main(){ look(); if(zL){ lit(zC,zN,zR,zM,zA,zG); gl_FragColor.rgb+=zE; } }`;
+}
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
   const U = { ...W, ...MAT, ...SKY, ...SKIN, ...HOURS, uBld: { value: bld }, uPiece: { value: null }, uRec: { value: null }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uCold: { value: cold() }, ...ROOMU, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1 } : { FADE: 1 };
   const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
-    U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, PART_FS, { side: THREE.DoubleSide }, F1), make(PART_VS, PART_FS, { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, SIGN_FS), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
+    U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, once(PART_FS), { side: THREE.DoubleSide }, F1), make(PART_VS, once(PART_FS), { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, once(SIGN_FS)), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
     rows(n) { for (const [i, f] of free.entries()) if (f[1] >= n) { const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(i, 1); return at; } return -1; },
     give(at, n) { if (n) { free.push([at, n]); free.sort((a, b) => a[0] - b[0]); for (let i = free.length - 1; i > 0; i--) if (free[i - 1][0] + free[i - 1][1] === free[i][0]) { free[i - 1][1] += free[i][1]; free.splice(i, 1); } lvl.fill(0, at, at + n); lv.needsUpdate = true; } },
     /** Words of a chunk (24 per house) into its rows. bins: the numbers of the houses, for those that are known by name. */
