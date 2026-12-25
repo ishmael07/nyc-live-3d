@@ -1,7 +1,7 @@
 // Keeps the light between the houses up to date around the player: asks the worker, takes over its answer between two frames, fades it in.
 import * as THREE from 'three';
 import { W } from '../shade.js';
-import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind } from './volume.js';
+import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt } from './volume.js';
 import { createWork } from '../work.js';
 
 export function createCanyon({ base }) {
@@ -12,6 +12,8 @@ export function createCanyon({ base }) {
     const B = W.uVolB.value, u = (x + nx * 2.2 - B.x) * B.z, v = (y + ny * 2.2 - B.y) * B.z, d = tex.image.data; if (!(B.w > 0) || u < 0.02 || v < 0.02 || u > 0.98 || v > 0.98) return out;
     const i = floor(u * N), j = floor(v * N), k = min(LV - 1, max(0, round(levelOf(z)))); for (let c = 0; c < PARTS; c++) for (let e = 0; e < 4; e++) V[c * 4 + e] = half(d[(((c * LV + k) * N + j) * N + i) * 4 + e]); read(V, 0, nx, ny, nz, RGB); for (let c = 0; c < 3; c++) out[c] += (RGB[c] - out[c]) * B.w; return out;
   };
+  /** The same for the sun: how much of what it gives a surface that faces it arrives on an upright one at (x, y, z) that looks along (nx, ny). 0 where houses stand before it. */
+  tex.image.sun = (x, y, z, nx, ny) => { const s = W.uSunV.value, c = s.x * nx + s.y * ny; const o = map ? map.cell * 0.8 : 0; /* clear of the house it belongs to */ return map && c > 0 ? c * sunAt(map, x + nx * o, y + ny * o, z, [s.x, s.y, s.z]) : 0; };
   let map = null, H = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
   function start() { w = createWork(() => new Worker(new URL('./volume.worker.js', import.meta.url), { type: 'module' })); w.onmessage = ({ data }) => { busy = false; if (data.id !== job) return; if (data.error) { console.warn('Light between the houses:', data.error); retry = performance.now() + 4000; at.x = 1e9; return; } got = data; }; }
   return {

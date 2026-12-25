@@ -17,6 +17,11 @@ export function horizon({ top, n, cell, hx, hy }, ex, ey, ez, up = new Float32Ar
     up[a] = m; off[a] = f;
   } return { up, off, x: ex, y: ey, z: ez };
 }
+/** How much of the sun reaches a point over the roofs around it: 0 to 1, with the half degree the sun is wide. sun: the direction towards it. */
+export function sunAt({ top, n, cell, hx, hy }, x, y, z, sun) {
+  const s = Math.hypot(sun[0], sun[1]); if (sun[2] <= 0) return 0; if (s < 1e-4) return 1; const ux = sun[0] / s, uy = sun[1] / s, k = sun[2] / s; let see = 1;
+  for (let t = cell * 0.5; t < n * cell; t += cell * (0.5 + t * 0.002)) { const i = ((x + ux * t - hx) / cell) | 0, j = ((y + uy * t - hy) / cell) | 0; if (i < 0 || j < 0 || i >= n || j >= n || z + k * t > 420) break; const h = top[j * n + i] / 10; if (h) see = Math.min(see, (z + k * t - h) / (t * 0.0093 + 0.4) + 0.5); if (see <= 0) return 0; } return see;
+}
 /** Is a box (middle and half size) wholly behind that? */
 export function behind(H, x, y, z, hx, hy, hz) {
   const dx = x - H.x, dy = y - H.y, R = Math.hypot(hx, hy), D = Math.hypot(dx, dy); if (D <= R * 1.02) return false; const d = Math.hypot(Math.max(0, Math.abs(dx) - hx), Math.max(0, Math.abs(dy) - hy)); if (d < 12) return false; const k = (z + hz - H.z) / d, c = (Math.atan2(dy, dx) / (2 * Math.PI)) * RAYS, w = (Math.asin(R / D) / (2 * Math.PI)) * RAYS;
