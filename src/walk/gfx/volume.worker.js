@@ -31,6 +31,6 @@ self.onmessage = async ({ data: m }) => {
     const out = new Uint16Array(N * N * DEPTH * 4), D = S.data; for (let i = 0; i < out.length; i++) out[i] = half(D[i]);
     // the heights around, for what hides what: cells of 2 m
     const [ox, oy] = S.origin, n = S.WIN / 2, k = `${ox},${oy}`; let top = null; if (k !== map) { top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) top[j * n + i] = S.h[S.slot(ox + i * 2 + 1, oy + j * 2 + 1)]; map = k; }
-    self.postMessage({ id: m.id, x: m.x, y: m.y, vx: S.wide.I * STEP, vy: S.wide.J * STEP, nx: S.fine.I, ny: S.fine.J, data: out, top, n, cell: 2, hx: ox, hy: oy, eye: S.even(m.x, m.y), ms }, top ? [out.buffer, top.buffer] : [out.buffer]);
+    self.postMessage({ id: m.id, x: m.x, y: m.y, vx: S.wide.I * STEP, vy: S.wide.J * STEP, nx: S.fine.I, ny: S.fine.J, data: out, top, n, cell: 2, hx: ox, hy: oy, eye: S.even(m.x, m.y), mir: S.mir, ms }, top ? [out.buffer, top.buffer] : [out.buffer]);
   } catch (e) { S = null; map = ''; self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
 };

@@ -16,7 +16,8 @@ export const W = { // one set of uniforms for all materials
   uFld: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()) },
   // uCov: the same picture also holds a small map seen straight from above (centre x, y, half size, on): what is under a shed, an awning or a tree gets less sky
   // light between the houses: 3D texture, its corner, 1/size and strength | the sky without houses, per colour a0 and the slope toward x, y, z
-  uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uVolC: v4(0, 0, 1 / 64, 0), uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+  uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uVolC: v4(0, 0, 1 / 64, 0), uGl: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uGlB: v4(), // Gl: sun thrown back by windows (volume.js: mirrors)
+  uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uEnvC: tex(), uEnvP: v4(0, 0, 3, 6), uSunE: v3(), uSunV: v3(0, 0, 1), // what windows mirror, where it was taken and its mip levels; sunlight, its direction
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   // the few lights that throw shadows (lamps.js picks them, gfx/atlas.js draws their maps): place, reach | colour, faded in | direction of its road (z = 1) or of the wall, half width of the wall | how many, size of a map in the atlas
@@ -46,7 +47,7 @@ export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) ou
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
-uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uVolC, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
+uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uVolC, uGl[4], uGlB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform mat4 uCab; uniform vec4 uCabB; uniform float uCabX;
 uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;
@@ -69,6 +70,8 @@ float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.
 float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 ${RM_TAIL}
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
+// Light that comes through cloth, paper or a leaf onto the side one sees: the sun from behind and the sky beyond it. t = share that comes through, with its colour. Ask before lit(), which must be the last to call volE.
+vec3 through(vec3 w, vec3 n, vec3 t){ float b=max(-dot(n,uSunV),0.); return t*.31831*((b>0.?uSunE*b*sunVis(w+uSunV*.08,-n):vec3(0.))+volE(w-n*.9,-n)*(uUnder>.5?0.:1.)); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
 // what volE has already kept away from a place at the foot of a thing, the occlusion worked out from the picture must not take a second time
 float seen(){ return 1.-.85*smoothstep(0.,.45,gOc); }
@@ -98,14 +101,15 @@ const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('( isOrthographic
 if (!LIGHTS.includes('uSunE*sunVis') || !LIGHTS.includes('material.roughness=gRk.x') || !LIGHTS.includes('uEyeW')) console.error('walk mode: three.js changed its light code, shade() needs a look');
 const mats = new WeakSet();
 export const shaded = (m) => mats.has(m);
-/** `wet`: how much rain darkens and polishes it (0 for things under a roof), `up`: takes snow on top. */
-export function shade(m, { wet = 0.6, up = false } = {}) {
+/** `wet`: how much rain darkens and polishes it (0 for things under a roof), `up`: takes snow on top, `thru`: share of the light that comes through it from behind (cloth 0.2, paper 0.3, a leaf 0.4), or that share for red, green and blue. */
+export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
   if (mats.has(m)) return m; mats.add(m); const thin = !!m.alphaToCoverage; m.alphaToCoverage = false; const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m), had = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile');
   m.onBeforeCompile = (s, r) => {
     if (had) prev.call(m, s, r); Object.assign(s.uniforms, W); if (s.fragmentShader.includes('uCsmR')) return; // a copy of a material that has it all
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpos;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wq=vec4(transformed,1.);\n#ifdef USE_BATCHING\n wq=batchingMatrix*wq;\n#endif\n#ifdef USE_INSTANCING\n wq=instanceMatrix*wq;\n#endif\n vWpos=(modelMatrix*wq).xyz; }');
     let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <lights_fragment_begin>', LIGHTS);
     // three.js has put the plain light of the sky into irradiance and radiance already: ours takes its place, or all things get a milky shine
+    if (thru) f = f.replace('#include <lights_fragment_maps>', `reflectedLight.directDiffuse+=through(vWpos,inverseTransformDirection(geometryNormal,viewMatrix),material.diffuseContribution*vec3(${[].concat(thru, thru, thru).slice(0, 3).map((v) => v.toFixed(3))}));\n#include <lights_fragment_maps>`);
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
         #if defined(RE_IndirectDiffuse)
           irradiance=volE(vWpos,wn); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
@@ -135,5 +139,5 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
       #endif`);
     s.fragmentShader = OUT2 + f.replace(/return vec3\(\.5\);(\s*#endif)/, 'return envL(vWpos,w,.3);$1'); // the cabins of the cars ask for scene.environment, which is now the captured panorama
   };
-  m.customProgramCacheKey = () => `walk|${wet}|${up}|${thin}|${had ? key?.() ?? prev.toString() : ''}`; return m;
+  m.customProgramCacheKey = () => `walk|${wet}|${up}|${thin}|${thru}|${had ? key?.() ?? prev.toString() : ''}`; return m;
 }
