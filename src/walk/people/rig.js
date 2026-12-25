@@ -191,7 +191,7 @@ export function fk(P, build, T = null) {
 }
 const C4 = new Float64Array(4);
 /** An arm has been moved in another way (reach): its collar bone goes along, and the whole arm with that. i: 0 left, 1 right; much: how much of that. */
-function shrug(i, P, much = 1) {
+export function shrug(i, P, much = 1) {
   const a = i ? B.armR : B.armL, c = B.clavL + i, s = i ? -1 : 1, k = 1 - (P ? P[OWN + 1 + i] : 0); if (k < 0.01) return; const r = a * 9, q = B.chest * 9, u = s * SA, x = rm[r + 1] * u - rm[r + 2] * CA, y = rm[r + 4] * u - rm[r + 5] * CA, z = rm[r + 7] * u - rm[r + 8] * CA;
   girdle(s, rm[q] * x + rm[q + 3] * y + rm[q + 6] * z, rm[q + 2] * x + rm[q + 5] * y + rm[q + 8] * z); if (lastT) { const j = c * 4; for (let q = 0; q < 4; q++) C4[q] = lastT[j + q]; quarter(GI[0], 0, GI[1]); turnBy(C4, 0, E4, 0, much * k); turned(P ? P[c * 3] : 0, P ? P[c * 3 + 1] : 0, P ? P[c * 3 + 2] : 0); with_(C4, 0); } else turned(GI[0] * k + (P ? P[c * 3] : 0), P ? P[c * 3 + 1] : 0, GI[1] * k + (P ? P[c * 3 + 2] : 0)); after(c, B.chest); const j = a * 3, ox = tr[j], oy = tr[j + 1], oz = tr[j + 2]; hung(a);
   for (const b of [a + 1, a + 2]) { tr[b * 3] += tr[j] - ox; tr[b * 3 + 1] += tr[j + 1] - oy; tr[b * 3 + 2] += tr[j + 2] - oz; }
@@ -282,7 +282,8 @@ export function hands(P, out, at = 0) { const k = at + FACE; if (k + 16 <= out.l
 /** Where a joint is after fk. */
 export const joint = (b, o = [0, 0, 0]) => { o[0] = tr[b * 3]; o[1] = tr[b * 3 + 1]; o[2] = tr[b * 3 + 2]; return o; };
 const M9 = new Float64Array(9);
-const turnTo = (b, ux, uy, uz, vx, vy, vz) => { // turns bone b by the shortest way that takes direction u to v
+/** Turns bone b by the shortest way that takes direction u to v. */
+export const turnTo = (b, ux, uy, uz, vx, vy, vz) => {
   const l = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1, c = (ux * vx + uy * vy + uz * vz) / l, x = (uy * vz - uz * vy) / l, y = (uz * vx - ux * vz) / l, z = (ux * vy - uy * vx) / l, k = 1 / (1 + Math.max(-0.999, c)), m = M9, r = b * 9; m[0] = c + k * x * x; m[1] = k * x * y - z; m[2] = k * x * z + y; m[3] = k * x * y + z; m[4] = c + k * y * y; m[5] = k * y * z - x; m[6] = k * x * z - y; m[7] = k * y * z + x; m[8] = c + k * z * z;
   for (let j = 0; j < 3; j++) { const a = rm[r + j], d = rm[r + 3 + j], e = rm[r + 6 + j]; for (let i = 0; i < 3; i++) rm[r + i * 3 + j] = m[i * 3] * a + m[i * 3 + 1] * d + m[i * 3 + 2] * e; }
 };

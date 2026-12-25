@@ -37,7 +37,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   const WAY = { arm: own(1) * 2.5 + 1, swing: 1 + own(2) * 0.26 - 0.25 * age, bias: own(3) * 0.15, slouch: own(4) * 0.045 + 0.05 * age, open: own(6) * 0.08, step: 1 + own(7) * 0.055 - 0.12 * age, bob: 1 + own(8) * 0.28 - 0.3 * age, wide: 1 + own(9) * 0.28 + 0.35 * age, push: 1 + own(10) * 0.1 - 0.3 * age, stoop: max(0, own(11)) * 3 + 13 * age * age + 5 * load, tilt: own(12) * 0.025, chin: own(13) * 0.05, sway: sway * (1 + own(14) * 0.25), limp: own(15) * 0.018 + (age > 0.75 ? 0.03 * Math.sign(own(16)) : 0), low: 0.012 * age + 0.006 * load };
   let turnK = 0, rand = abs(sin(seed * 12.9898 + 1) * 43758.5453) % 1; const dice = () => (rand = (rand * 9301.37 + 0.49297) % 1), face = createFace({ dice, bias: WAY.bias / 0.15, seed }), eye = { yaw: 0, tilt: 0, to: 0, up: 0, moving: false, effort: 0, breath: 0, clip: '', u: 0, phone: false, glad: 0 }; // eyes, lids, brows and mouth (face.js), and what they have to know
   // recorded: his walk and run, what he does while he stands and while he sits, what his arms do while he walks; much: how far every bone goes with the recording
-  const gait = walk || C.manner(seed, age), rest = C.createRest(build, dice, seed), seat = C.createRest(build, dice, seed), much = new Float32Array(N).fill(1), quiet = new Float32Array(N).fill(1);
+  let gait = walk || C.manner(seed, age), rest = C.createRest(build, dice, seed), seat = C.createRest(build, dice, seed); const much = new Float32Array(N).fill(1), quiet = new Float32Array(N).fill(1);
   /** One more state joins the pose: turns in T1, hips, feet and hands in A, w: its weight. */
   const join = (w) => { sum += w; if (sum <= w) T.set(T1); else R.toward(T, T1, w / sum); for (let i = HX; i <= HZ; i++) P[i] += A[i] * w; for (let i = FEET; i < R.OWN; i++) P[i] += A[i] * w; }, worked = (w) => { R.toTurns(A, T1); join(w); };
 
@@ -56,11 +56,15 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
   const nothing = () => 0;
 
   const me = {
-    h, build, feet, P, face, hand: [0, 0, 0], get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
+    h, feet, P, face, hand: [0, 0, 0],
+    /** You may put on a woman's figure instead of a man's: from then on it is her joints and her movements. */
+    get build() { return build; }, set build(b) { if (!b || b === build) return; build = b; rest = C.createRest(b, dice, seed); seat = C.createRest(b, dice, seed); have = -1; for (const k in arm) { arm[k].p = null; arm[k].stale = true; } me.reset(); },
+    get walk() { return gait; }, set walk(v) { v ||= C.manner(seed, age); if (v !== gait) { gait = v; have = -1; } },
+    get phase() { return ph; }, set phase(p) { ph = p; }, get weights() { return W; }, get effort() { return effort; }, get pelvis() { return pel; }, get stride() { return S; },
     /** Put somewhere else: nothing of the old place may pull at the feet. */
     reset() { base = null; vx = vy = af = al = ax = ay = spin = slope = 0; seatK = offX = offY = offA = 0; trip = null; started = false; for (const f of feet) { f.on = false; f.step = 0; } },
     update(dt, s, out, at = 0) {
-      dt = clamp(dt, 1e-4, 0.1); R.use(me.build); const c = cos(s.heading), q = sin(s.heading), H = me.h, K = wide * H, G = s.ground || nothing, floor = !s.ground, jump = s.mode === 'jump', sit = !!s.seat; t += dt;
+      dt = clamp(dt, 1e-4, 0.1); R.use(build); const c = cos(s.heading), q = sin(s.heading), H = me.h, K = wide * H, G = s.ground || nothing, floor = !s.ground, jump = s.mode === 'jump', sit = !!s.seat; t += dt;
       if (started && !(sit !== hadSeat) && hypot(s.x - me.x, s.y - me.y) > 1.5 + s.speed * dt * 2) me.reset(); const fresh = !started; if (fresh) { h0 = s.heading; vx = c * s.speed; vy = q * s.speed; me.x = s.x; me.y = s.y; lastZ = s.z; go = 0; }
       // ---- how the body really moves: speed, direction seen from the chest, and how hard it speeds up, brakes and turns
       let mx = s.x - me.x, my = s.y - me.y; if (sit !== hadSeat && !fresh) {
