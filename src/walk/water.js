@@ -52,7 +52,7 @@ void main(){
   float big=clamp((U-2.)*.11,.12,1.)*open; vec2 g0;
   WAVE(.045,.055*big,5.6,.94,22.) WAVE(.16,.085*(.3+.7*big),3.1,.94,7.) g0=g;
 #ifndef FEW
-  WAVE(.52,.105,1.75,.94,2.2) WAVE(1.6,.10,1.0,.90,.75) if(px<.26) WAVE(5.1,.075,.62,.88,.24) else lost+=.0029; if(px<.07) WAVE(15.,.05,.5,.80,.066) else lost+=.0013;
+  WAVE(.52,.105,1.75,.94,2.2) WAVE(1.6,.10,1.0,.90,.75) if(px<.26) WAVE(5.1,.095,.62,.88,.24) else lost+=.0047; if(px<.07) WAVE(15.,.07,.5,.80,.066) else lost+=.0025;
 #else
   WAVE(.62,.125,1.7,.94,2.0) lost+=.008;
 #endif
@@ -67,7 +67,7 @@ void main(){
 #ifndef FEW
     if(uPastOn>.5&&dist<140.){ float a0=j0*1.5708; for(int i=0;i<4;i++){ float a=a0+float(i)*1.5708; vec4 q=uPast*vec4(vWpos+vec3(vec2(cos(a),sin(a))*(.25+1.1*lap*n1+.5*j1),.32),1.); vec2 c=q.xy/q.w*.5+.5; if(q.w>.1&&min(c.x,c.y)>0.&&max(c.x,c.y)<1.){ float d=textureLod(tLin,c,0.).r; e+=.4*step(d,q.w-.04)*step(q.w-1.6-q.w*.02,d); } } e=min(e,1.)*(1.-smoothstep(90.,140.,dist)*step(in0,-2.)); }
 #endif
-    foam=max(foam,e*smoothstep(.45,.8,n1*.4+n2*.6+.12)*.55); foam=max(foam,smoothstep(.028,.05,crest*amp*step(6.5,U))*smoothstep(.55,.85,n2)*min(1.,(U-6.5)*.22)); foam=max(foam,(1.-smoothstep(.02,.09,abs(wn(q.yx*vec2(.012,.05)+3.).x-.5)))*smoothstep(.62,.9,n2)*smoothstep(1.2,.1,px)*.16*open); }
+    foam=max(foam,e*smoothstep(.45,.8,n1*.4+n2*.6+.12)*.55); foam=max(foam,smoothstep(.028,.05,crest*amp*step(6.5,U))*smoothstep(.55,.85,n2)*min(1.,(U-6.5)*.22)); foam=max(foam,(1.-smoothstep(.02,.09,abs(wn(q.yx*vec2(.012,.05)+3.).x-.5)))*smoothstep(.62,.9,n2)*smoothstep(1.2,.1,px)*.24*open*mix(.5,smoothstep(.42,.68,wn(w*8.3).x*.6+wn(w*21.).x*.4),smoothstep(.2,.05,px))); }
 #endif
   if(uRain>.05){ if(px<.045){ for(int i=0;i<2;i++){ vec2 p=w*(3.2+float(i)*1.9)+float(i)*7.7, c=floor(p); vec2 h=vec2(hash2(c),hash2(c+31.)); float t=fract(T*1.35+h.x*17.), r; vec2 d=fract(p)-.25-.5*h.yx; r=length(d); float a=step(fract(h.x*91.7+floor(T*1.35+h.x*17.)*.37),uRain*.8); g+=d/max(r,1e-3)*sin((r-t*.42)*70.)*exp(-abs(r-t*.42)*26.)*(1.-t)*.62*a; } } lost+=.010*uRain; }
   float white=0.;
@@ -79,7 +79,7 @@ void main(){
   float rough=clamp(sqrt(sqrt(sg2*2.)),.05,.62); vec3 up=vec3(0.,0.,1.), R=reflect(-V,N); R.z=abs(R.z)+sg*.35; R=normalize(R); vec3 far=skyAt(R), m;
 #ifndef FEW
   // every frame other facets of the rough water, blended by the past frames: that draws lights and towers out into long streaks. At night lamps and windows are far brighter than a screen shows them
-  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); c=mix(c,sk,smoothstep(.03,.14,r3.z)*smoothstep(260.,900.,dist)); c=mix(c,h.rgb,h.a); c+=max(c-sk*1.4-.02,0.)*.35*uDark; m+=min(c,vec3(mix(90.,3.2,uDark))); }
+  m=vec3(0.); float sure=0.; for(int i=0;i<RAYS;i++){ float a=6.2832*fract(j0+float(i)*.618), r=sqrt(-2.*log(max(1.-fract(j1+float(i)*.755),.02)))*sg; vec3 n=normalize(vec3(-g+vec2(cos(a),sin(a))*r,1.)), r3=reflect(-V,n); if(r3.z<.004) r3.z=.004+abs(r3.z)*.5; r3=normalize(r3); vec4 h=vec4(0.); if(uPastOn>.5&&r3.z<.75) h=mirrorPast(vWpos+vec3(0.,0.,.05),r3,fract(j0*7.+float(i)*.5)); vec3 c=textureLod(uEnvC,r3,mix(1.2,.6,uDark)).rgb, sk=skyAt(r3); c=mix(c,sk,smoothstep(.30,.75,r3.z)); c=mix(c,sk,smoothstep(.03,.14,r3.z)*smoothstep(260.,900.,dist)); c=mix(c,h.rgb,h.a); c+=max(c-sk*1.4-.02,0.)*.35*uDark; m+=c*min(1.,mix(90.,3.2,uDark)/max(max(c.r,max(c.g,c.b)),1e-3)); /* held back as a whole: every lamp keeps its colour */ }
   m/=float(RAYS);
 #else
   m=textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb; m=mix(m,far,smoothstep(.35,.8,R.z)*.6); m+=max(m-far*1.4,0.)*.6*uDark;
