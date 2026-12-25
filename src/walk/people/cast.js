@@ -41,9 +41,9 @@ const AT = [[-73.9855, 40.7580, 430, { tour: 3.4, young: 1.3, home: 0.6, old: 0.
 const HOUR = { office: (h) => (h > 6.5 && h < 19.5 ? 1.35 : h < 23 && h > 6 ? 0.6 : 0.2), young: (h) => (h > 20 || h < 4 ? 1.9 : 1), tour: (h) => (h > 9 && h < 23.5 ? 1.2 : 0.3), old: (h) => (h > 7 && h < 19 ? 1.2 : 0.3), rich: () => 1, home: (h) => (h < 6 ? 0.7 : 1.1), sport: (h) => (h > 6 && h < 20 ? 0.8 : 0.3), work: (h) => (h > 5 && h < 17 ? 1 : 0.15), faith: (h) => (h > 6 && h < 22 ? 1 : 0.4) };
 /** How likely somebody with this look is to come by at (x, y) at an hour. */
 export function likely(l, x, y, h) { if (!(l.share > 0) || l.duty) return 0; const K = (l.kind || 'home').split(' '); let w = 0; for (const k of K) { let f = HOUR[k]?.(h) ?? 1; for (const [ax, ay, r, m] of AT) { const d = Math.hypot(x - ax, y - ay); if (d < r * 1.5) f *= 1 + ((m[k] ?? 1) - 1) * Math.max(0, Math.min(1, (r * 1.5 - d) / (r * 0.6))); } w += f; } return (l.share * w) / K.length; }
-/** Draws n numbers of looks for a place: nobody with the face of another one, about as many women as men. keep: numbers that stay. */
-export function rota(L, n, { x = 0, y = 0, hour = 13 } = {}, r = Math.random, keep = []) {
-  const out = [...keep], face = new Set(out.map((i) => L[i].base || L[i].id)); let women = out.filter((i) => L[i].female).length; const W = L.map((l) => likely(l, x, y, hour)); while (out.length < n) {
+/** Draws n numbers of looks for a place: nobody with the face of another one, about as many women as men. keep: numbers that stay; not: faces that must not come. */
+export function rota(L, n, { x = 0, y = 0, hour = 13 } = {}, r = Math.random, keep = [], not = []) {
+  const out = [...keep], face = new Set([...out.map((i) => L[i].base || L[i].id), ...not]); let women = out.filter((i) => L[i].female).length; const W = L.map((l) => likely(l, x, y, hour)); while (out.length < n) {
     let sum = 0; const w = W.map((v, i) => { const l = L[i]; if (!v || face.has(l.base || l.id)) return 0; const more = l.female ? women - out.length / 2 : out.length / 2 - women; return v * (more > 1.4 ? 0.12 : more > 0.6 ? 0.5 : 1); }); for (const v of w) sum += v; if (!sum) break; let q = r() * sum, i = 0; while (i < w.length - 1 && (q -= w[i]) >= 0) i++; if (!w[i]) i = w.findIndex((v) => v > 0); out.push(i); face.add(L[i].base || L[i].id); if (L[i].female) women++; } return out;
 }
 
@@ -61,5 +61,5 @@ export function dressed(Y) {
     const want = NEAR[L.top] || [L.top]; let best = -1e9; for (const l of LOOKS) { if (l.build !== own.build || l.hood === 2 || (l.duty && l !== own)) continue; const t = want.indexOf(l.top); if (t < 0) continue; const s = -t * 8 + (!!l.scarf === !!L.scarf ? 3 : l.scarf ? -3 : -2) + ((l.bag || '') === (L.bag || '') ? 4 : l.bag ? -5 : -3) + (l.bottom === L.bottom ? 1 : 0) + (l.hat ? 0 : 0.5) + (l === own ? 2 : 0); if (s > best) { best = s; body = l; } }
   }
   const t = {}, over = body.mean?.coat ? 'coat' : 'top', put = (k, c) => { if (c && body.mean?.[k] && c !== body.mean[k]) t[k] = tint(body, k, c); }; put(over, C[2]?.[0]); if (L.scarf) put('scarf', C[6]?.[0]); if (L.bag) put('bag', C.bag?.[0]); if (body !== own) t.skin = tint(body, 'skin', own.mean?.skin); if (body === own) Object.assign(t, Object.fromEntries(Object.entries(C.tint || {}).filter(([k]) => !t[k] && k !== over)));
-  return { head: own.file, body: body.file, build: own.build, tint: t, own: C.tint || {}, hat: !!L.hat && !own.hat, cloth: body.cloth };
+  return { head: own.file, body: body.file, base: own.base, build: own.build, tint: t, own: C.tint || {}, hat: !!L.hat && L.hat !== was.hat, bare: !!body.hat && (body !== own || L.hat !== was.hat), cloth: body.cloth }; // hat: one of play/goods/wear.js sits on the hair; bare: the hat of the body stays at home
 }

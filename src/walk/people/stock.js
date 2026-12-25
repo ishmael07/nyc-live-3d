@@ -25,16 +25,16 @@ export function createStock({ low, group, moves, outfits, looks, invisible, load
   async function fetch(e) {
     e.st = 1; busy++; try { const b = await load(e.file, { small: true, cloth: e.cloth }); e.body = b; e.up.push(...b.rest, ...(await b.fetch(renderer, true))); e.st = 2; } catch (x) { e.body?.dispose(); e.body = null; e.st = 0; e.up.length = 0; e.tries++; e.at = now() + 4 * 2 ** Math.min(6, e.tries); if (e.tries < 2) console.warn(`people: ${e.file} is missing`, x?.message || x); } busy--;
   }
-  async function sharpen(e) { e.full = 1; busy++; try { const t = await e.body.fetch(renderer, false); if (e.st === 3) { e.up.push(...t); e.full = 2; } } catch { e.full = 0; e.near = 0; } busy--; }
+  async function sharpen(e) { e.full = 1; busy++; try { const t = await e.body.fetch(renderer, false); if (e.st === 3) { e.up.push(...t); e.full = 2; } } catch { e.full = 0; e.near = 0; e.soft = now() + 30; } busy--; }
   function set(e, q) {
     const [level, k, , cap] = LV[q], m = e.body.material(moves, outfits, level), o = dyn(new THREE.InstancedMesh(e.body.crowd(cap, k), m.mat, cap)); o.customDepthMaterial = m.depth; o.receiveShadow = true; o.castShadow = !low; o.userData.cast = low ? 0 : 1; if (!low) o.userData.shadowGeometry = e.body.crowd(1, 2); return (e.sets[q] = o); // near bodies throw their shadow into the finest map only, the far bodies serve for the others
   }
   function drop(e) { for (const o of e.sets) if (o) { o.removeFromParent(); o.userData.shadowGeometry?.dispose(); o.geometry.dispose(); o.dispose(); } e.sets.fill(null); e.n.fill(0); e.body?.dispose(); Object.assign(e, { body: null, st: 0, full: 0 }); e.up.length = 0; }
   const api = {
-    FAR, LV, files, get far() { return !!far; }, get renderer() { return renderer; }, get ready() { let n = 0; for (const e of files.values()) if (e.st === 3) n++; return n; },
-    /** Is the body of this look there? */ has: (look) => of[look].st === 3,
-    /** Somebody with this look is about, d metres from the eye. */
-    want(look, d) { const e = of[look]; if (d < e.want) e.want = d; },
+    FAR, LV, files, get far() { return !!far; }, get pack() { return far; }, get renderer() { return renderer; }, get ready() { let n = 0; for (const e of files.values()) if (e.st === 3) n++; return n; },
+    /** Is the body of this look there? */ has: (look) => of[look].st === 3, /** How far away the next one of this look was in the last picture. */ near: (look) => of[look].want, /** Nothing is being fetched. */ get calm() { return busy === 0; },
+    /** Somebody with this look is about, d metres from the eye. Far away the pack is enough. */
+    want(look, d) { const e = of[look]; if (d < e.want && d < LV[FAR - 1][2] * 1.6) e.want = d; },
     begin() { for (const e of files.values()) { e.n.fill(0); e.want = 1e9; } if (far) far.seen.n = far.sun.n = 0; if (far?.close) far.close.n = 0; },
     /** How finely this person is drawn; whoever has a level keeps it a little longer, so that nobody flickers between two. rank: how many are closer. */
     level(p, dist, rank) { const e = of[p.look], was = p.q ?? -1; if (e.st !== 3) return FAR; let q = rank < R[0] + (was === 0 ? 1 : 0) ? 0 : rank < R[1] + (was === 1 ? 2 : 0) ? 1 : 2; while (q < FAR && (dist > LV[q][2] * (was >= 0 && was <= q ? 1.07 : 1) || e.n[q] >= LV[q][3])) q++; return q; },
@@ -56,7 +56,7 @@ export function createStock({ low, group, moves, outfits, looks, invisible, load
       renderer = r; if (!r) return; if (!started) { started = true; weave(r); } if (!packs) pack().catch((x) => { console.warn('people: the pack of far bodies is missing', x?.message || x); setTimeout(() => { packs = 0; }, 8000); }); const t = now();
       let sent = false; for (const e of files.values()) { if (sent) break; if (!e.up.length) continue; r.initTexture(e.up.shift()); sent = true; if (e.up.length) continue; if (e.st === 2) { e.body.use(true); e.st = 3; e.seen = t; } else if (e.full === 2) { e.body.use(false); e.full = 3; } }
       let best = null, bw = 1e9, sharpest = null, full = 0; for (const i of first) { const e = of[i]; if (e.want > 900) e.want = 900; }
-      for (const e of files.values()) { if (e.want < 200) e.seen = t; if (e.want < sharp) e.near = t; if (e.full) full++; if (e.st === 0 && e.want < bw && t > e.at) { bw = e.want; best = e; } if (e.st === 3 && !e.full && e.want < sharp && (!sharpest || e.want < sharpest.want)) sharpest = e; if (e.full === 3 && t - e.near > TWICE) { e.full = 0; e.body.use(true); e.body.drop(false); } if (e.st === 3 && e.want > 800 && !first.some((i) => of[i] === e) && t - e.seen > KEEP) drop(e); }
+      for (const e of files.values()) { if (e.want < 200) e.seen = t; if (e.want < sharp) e.near = t; if (e.full) full++; if (e.st === 0 && e.want < bw && t > e.at) { bw = e.want; best = e; } if (e.st === 3 && !e.full && e.want < sharp && t > (e.soft || 0) && (!sharpest || e.want < sharpest.want)) sharpest = e; if (e.full === 3 && t - e.near > TWICE) { e.full = 0; e.body.use(true); e.body.drop(false); } if (e.st === 3 && e.want > 800 && !first.some((i) => of[i] === e) && t - e.seen > KEEP) drop(e); }
       if (busy < 2 && best) fetch(best); if (!low && busy < 2 && sharpest && full < 8 && !(best && bw < sharpest.want)) sharpen(sharpest);
     },
     dispose() { for (const e of files.values()) drop(e); },
