@@ -88,7 +88,7 @@ const MOOD3 = [1, 1, 1];
 export function mood(l, time, o = [1, 1, 1]) {
   const hs = (a) => { const v = Math.sin(a * 91.7) * 4375.5; return v - Math.floor(v); }; let r = 0, g = 0, b = 0, R = 1e-4, G = 1e-4, B = 1e-4;
   for (const [area, n, p, q] of l.pics) { const T = time / (9 + 7 * hs(n)) + hs(n * 3.1) * 2, i = Math.floor(T), t = Math.min(1, (T - i) / 0.075), k = t * t * (3 - 2 * t), a = i % 2 === 0 ? k : 1 - k; r += area * (q.r + (p.r - q.r) * a); g += area * (q.g + (p.g - q.g) * a); b += area * (q.b + (p.b - q.b) * a); R += (area * (p.r + q.r)) / 2; G += (area * (p.g + q.g)) / 2; B += (area * (p.b + q.b)) / 2; }
-  const w = (r + g + b) / (R + G + B); o[0] = w * 0.35 + (0.65 * r) / R; o[1] = w * 0.35 + (0.65 * g) / G; o[2] = w * 0.35 + (0.65 * b) / B; return o; // a third is white light, as in the mean
+  o[0] = r / R; o[1] = g / G; o[2] = b / B; return o;
 }
 
 export function createLamps({ low }) {
@@ -115,8 +115,8 @@ export function createLamps({ low }) {
   }
   const ease = (S, dt) => { for (const s of S) if (s.l) { s.k = Math.max(0, Math.min(1, s.k + (s.out ? -dt : dt) * 2.5)); if (s.out && !s.k) s.l = null; } };
   function serve(x, y, on, dt, t) {
-    if (on <= 0) { for (const s of slots) { s.l = null; s.k = 0; } for (const s of fronts) { s.l = null; s.k = 0; } W.uLn.value = 0; NIGHT.uFrN.value.x = 0; return; }
-    if (t - pickAt > 0.4 || t < pickAt || Math.hypot(x - lx, y - ly) > 6) { pickAt = t; lx = x; ly = y; if (strongAt !== `${count}`) { strongAt = `${count}`; strong.length = panes.length = 0; for (const L of sets.values()) for (const l of L) if (l[8] || post(l)) strong.push(l); else if (l[12]) panes.push(l); } pick(x, y, t); pickFronts(x, y); }
+    if (on <= 0) { for (const s of slots) { s.l = null; s.k = 0; } for (const s of fronts) { s.l = null; s.k = 0; } api.square = 0; W.uLn.value = 0; NIGHT.uFrN.value.x = 0; return; }
+    if (t - pickAt > 0.4 || t < pickAt || Math.hypot(x - lx, y - ly) > 6) { pickAt = t; lx = x; ly = y; if (strongAt !== `${count}`) { strongAt = `${count}`; strong.length = panes.length = 0; for (const L of sets.values()) for (const l of L) if (l[8] || post(l)) strong.push(l); else if (l[12]) panes.push(l); } pick(x, y, t); pickFronts(x, y); let e = 0; for (const l of strong) if (l[8]) e += lum(l) * share(l, x, y); api.square = Math.min(1, Math.max(0, (e - 2) / 10)) * Math.min(1, on); }
     let n = 0; ease(slots, dt); slots.forEach((s, i) => {
       const l = s.l, c = W.uLc.value[i]; if (!l || !s.k) { c.set(0, 0, 0, 0); return; } n = i + 1;
       const z = l[9] || (l[8] ? 13 : l[2] > 16 ? 8.9 : 3.7); W.uLs.value[i].set(l[0], l[1], z, l[2]); c.set(l[3], l[4], l[5], s.k); if (l.pics) { mood(l, W.uTime.value, MOOD3); NIGHT.uLm.value[i].set(MOOD3[0], MOOD3[1], MOOD3[2], 1); } else NIGHT.uLm.value[i].set(1, 1, 1, 1); if (l[8]) W.uLd.value[i].set(l[6], l[7], 0, l[8]); else W.uLd.value[i].set(l[10] || l[11] ? l[10] : 1, l[11] || 0, l[10] || l[11] ? 1 : l[9] ? 2 : 0, 0); // z: 1 a cobra head over its road, 2 a round lantern, 0 a lamp nobody knows more about
@@ -128,7 +128,8 @@ export function createLamps({ low }) {
     if (dressAt === count) return; dressAt = count; const P = [], Q = []; for (const L of sets.values()) for (const l of L) if (l[12]) P.push(l); else if (roadLamp(l)) Q.push(l);
     for (const l of Q) { let a = 0; for (const p of P) if ((p[0] - l[0]) ** 2 + (p[1] - l[1]) ** 2 < 900) a += 2 * p[12]; const k = Math.max(0, Math.min(1, (a - 6) / 16)), m = (l[15] ||= lum(l)) * (0.757 + 0.366 * k) * (0.92 + 0.16 * Math.abs(Math.sin(l[0] * 12.9 + l[1] * 7.7))); l[3] = m * (1.257 - 0.172 * k); l[4] = m * (0.952 + 0.034 * k); l[5] = m * (0.552 + 0.296 * k); }
   }
-  return {
+  const api = {
+    square: 0, // 0..1: how far one stands in the light of great screens; the eye closes for them (film.js)
     slots, fronts, moving, panes, // panes: every shop front that shines, for the streaks on wet ground
     /** lights: [x, y, radius, r, g, b, nx, ny]; with a direction the light only falls in front (a window). A ninth number makes it a wall of light that reaches that far to both sides: it fades much more slowly than a point does.
      *  Then: height of the lamp, and the direction of its road (two numbers), along which the pool is drawn out. Then, for a shop front: half its width, its lower and its upper edge (see frontOf). */
@@ -155,4 +156,5 @@ export function createLamps({ low }) {
     },
     dispose() { tex.dispose(); map.dispose(); W.uLamp.value = null; NIGHT.uLampM.value = null; W.uLampB.value.w = 0; W.uLn.value = 0; NIGHT.uFrN.value.x = 0; },
   };
+  return api;
 }
