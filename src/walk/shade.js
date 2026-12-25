@@ -25,8 +25,19 @@ export const W = { // one set of uniforms for all materials
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
+// The picture is drawn at two thirds of the size and put together from many frames: textures may be as fine as the finished picture and a little finer. FINE is set on high (view.js); who asks for a level of his own keeps it
+const FINE = `#ifdef FINE
+vec4 fine2(highp sampler2D s, vec2 u){ return texture(s,u,-.8); }
+vec4 fine2(highp sampler2D s, vec2 u, float b){ return texture(s,u,b); }
+vec4 fineG(highp sampler2D s, vec2 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
+vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s,u,x*.57,y*.57); }
+#undef texture2D
+#define texture2D fine2
+#define textureGrad fineG
+#endif
+`;
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
-export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
+export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
