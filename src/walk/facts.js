@@ -33,6 +33,8 @@ export function judge(t, n) {
 /** The short piece of a street between the two halves of a divided avenue: whoever is on it has passed the light already, and drives out of the junction. */
 export const between = (e) => !!(e.len < 32 && e.a.plan && e.b.plan && hypot(e.a.plan[1] - e.b.plan[1], e.a.plan[2] - e.b.plan[2]) < 4);
 
+/** How the crossing at a place of the tile is painted: 0 two lines, 1 bars, 2 both, -1 not noted. */
+export function painted(t, x, y) { const m = t.facts?.m || []; let b = -1, bd = 7; for (let i = 0; i + 2 < m.length; i += 3) { const dx = m[i] / 10 - x, dy = m[i + 1] / 10 - y; if (dx < bd && dx > -bd && dy < bd && dy > -bd) { const d = hypot(dx, dy); if (d < bd) { bd = d; b = m[i + 2]; } } } return b; }
 const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > y !== P[j + 1] > y && x < ((P[j] - P[i]) * (y - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) o = !o; return o; };
 /** The ground under the courts is asphalt, not the lawn of the park round them, and that of the city's plazas is paved. Changes the fields of a tile before anything is put on them. */
 export function pads(t, F) {
