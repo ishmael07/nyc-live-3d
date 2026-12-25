@@ -26,9 +26,11 @@ vec3 room(vec2 g, vec2 cell, vec3 d, float seed, out float w){
 // Lit floors stand together, so a tower never fades to an even glow: blocks of rooms that stay about two pixels high at any distance, on average 1. f = pixel in cells
 float clumps(vec2 id, float seed, vec2 f){ float l=log2(max(max(f.y*2.2,f.x*.55),1.)), s=exp2(floor(l)); vec2 q=id/vec2(4.,1.)/s; float a=nlh(floor(q)+vec2(seed*31.,s)+.5), b=nlh(floor(q*.5)+vec2(seed*31.,s*2.)+.5); a=mix(a,b,fract(l)); return a*a*a*a*4.2+.12; }
 // The lamps of an office house for a pixel that may cover many windows: single ones close by, then groups of rooms, then whole floors as fine lines, at last the glow of the house. k = how far each step has taken over. x how bright, y tone
-vec2 offices(vec2 id, float seed, float share, vec3 k, vec2 px){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), w=3.+floor(nlh(vec2(f,9.1))*6.), all=step(a,share*.28), some=(1.-all)*step(nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)),share*.55); vec2 b=burns(id,seed,share); // the same dice as in burns()
-  float group=all*.80+some*.52+(1.-all-some)*share*.05, fl=all*.80+(1.-all)*share*.32, t=nlh(vec2(seed*61.,7.)), whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)))*clumps(id,seed,px);
-  return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(b.y,t*t*.95,.6+.35*max(k.y,k.z))); }
+vec2 offices(vec2 id, float seed, float share, vec3 k, vec2 px, float flats){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), h=nlh(vec2(f,9.1)), w=mix(3.+floor(h*6.),2.+floor(h*3.),flats), all=step(a,share*.28)*(1.-flats), g=nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)), some=(1.-all)*step(g,share*(.55+.35*flats));
+  float r=fract(g*193.7), bay=.55+.9*hash2(vec2(id.x*1.7+.3,f)), lv=(.18+1.75*r*r)*bay, line=(.45+.75*vno(vec2(id.x*.31+a*40.,7.)))*(.55+.8*fract(a*57.3)); /* every firm and every flat has its own brightness, no floor is one even bar */
+  vec2 b=flats>.5?vec2(some*lv+(1.-some)*share*.04,fract(g*71.3)*.25):burns(id,seed,share)*vec2(.45+.8*bay*r,1.); // close by the same dice as in burns()
+  float group=all*.80*line+some*.72*lv+(1.-all-some)*share*.05, fl=all*.80*line+(1.-all)*share*.32, t=nlh(vec2(seed*61.,7.)), whole=share*(.55-.09*share)*(.35+1.3*vno(vec2(id.y*.11,seed*91.)))*clumps(id,seed,px);
+  return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(mix(b.y,fract(g*71.3)*mix(1.,.25,flats),k.x),t*t*mix(.95,.25,flats),.35*k.x+.6*max(k.y,k.z))); }
 #endif
 void main(){
   float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
@@ -84,7 +86,7 @@ void main(){
     float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=min((.08+.42*own*own)*uShare.y,.9); vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
 #ifndef CHEAP
     if(office<.5){ float p=(.13+.24*own)*uShare.x; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
-    if(office>.5){ vec2 bn=offices(id,fract(vSeed*.0137),share,ks,vec2(fu,fv));
+    if(office>.5){ vec2 bn=offices(id,fract(vSeed*.0137),share,ks,vec2(fu,fv),st==3.?step(own,.45):0.);
 #else
     if(office>.5){ vec2 bn=burns(id,fract(vSeed*.0137),share);
 #endif
