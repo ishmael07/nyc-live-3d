@@ -128,7 +128,7 @@ export function createGoods(play) {
   // ---------------------------------------------------------------- the snack machine in the station halls
   function hall() { const m = toys.machine; if (!m || !walk.inside) return null; const d = hypot(m.x - me.x, m.y - me.y); return d < 1.7 ? { text: 'Use the snack machine', d: d * 0.6, run: () => counter({ title: 'Snack machine', sub: 'Takes cards, coins and sometimes your money', trade: 'machine', seed: m.seed }) } : null; }
   /** The trash can in the station hall (src/live/station.js puts it there). */
-  function can() { const S = walk.inside && walk.ins?.state, h = S?.kind === 'hall' && S.hall; if (!h) return null; const x = h.X - (h.W || 5.6) + 0.5, y = h.Y + 2.2, d = hypot(x - me.x, y - me.y); return d < 1.8 ? { x, y, d } : null; }
+  function can() { const S = walk.inside && walk.ins?.state, h = S?.kind === 'hall' && S.hall; if (!h) return null; const x = h.X - (h.W || 5.6) + 0.42, y = h.Y + 2.55, d = hypot(x - me.x, y - me.y); return d < 1.8 ? { x, y, d } : null; }
   /** The gate or the driver asks: takes the fare and says what it was. kind: 'train' | 'bus' */
   function tap(kind = 'train') {
     const R = (D.rides ||= []), now = Date.now(), r = ride(R, now, kind), bus = kind === 'bus'; if (r.cents && !store.pay(r.cents, bus ? 'Bus fare' : 'Subway fare')) { store.touch(); return bus ? 'You are short. The driver looks at you, sighs and waves you on' : 'You are short. A stranger holds the gate open: "Go, go."'; }

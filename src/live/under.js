@@ -46,6 +46,7 @@ vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.
 varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
 float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 4096.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+  float soft(vec2 p) { return .5 * (vn(mat2(.80, .60, -.60, .80) * p) + vn(mat2(.28, .96, -.96, .28) * p * 1.17 + 5.3)); } // without the squares one sees in a single lattice when a lamp is mirrored in it
 float tubes(float s, float soft) { float q = abs(fract(s / 3.048 + .5) - .5) * 3.048; return smoothstep(1.42 + soft, 1.42 - soft, q); } // 8 ft fixtures end to end with short gaps
 float share(float t) { return (t / (1. + t * t) + atan(t)) * .31831; } // of an endless row: how much of its light comes from its first piece, t times as long as it is far away; .5 is one half of the row
 ${TRAIN}
@@ -126,7 +127,7 @@ void main() {
   #ifdef THINGS
     { vec2 m = vUv; float fine = clamp(1.5 - max(px.x, px.y) / .004, 0., 1.), dust = vn(P.yx * 6. + P.z * 3.); gloss = .12;
       if (kd < 1.5) { // paint, many coats thick, over steel; 1: with rivets in two rows along the edges, half a width of par metres
-        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = vn(m * vec2(21., 13.) + 3.) * .6 + vn(m * 47.) * .4; n = normalize(n + (Tu * (vn(m * 104. + 4.) - .5) + Tv * (vn(m * 104. + 51.) - .5)) * (.04 + .08 * gloss) * peel + (Tu * (vn(m * 23. + 7.) - .5) + Tv * (vn(m * 23. + 31.) - .5)) * .035); base *= .95 + .06 * a;
+        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = vn(m * vec2(21., 13.) + 3.) * .6 + vn(m * 47.) * .4; if (peel > 0.) n += (Tu * (soft(m * 88. + 4.) - .5) + Tv * (soft(m * 88. + 51.) - .5)) * (.03 + .05 * gloss) * peel; n = normalize(n + (Tu * (soft(m * vec2(23., 15.) + 7.) - .5) + Tv * (soft(m * vec2(23., 15.) + 31.) - .5)) * .016); base *= .95 + .06 * a;
         if (kd > .5) { vec2 q = vec2(abs(m.x) - par + .038, (fract(m.y / .152) - .5) * .152); q.x = min(abs(q.x), abs(abs(m.x) - .055)) * sign(q.x); float l = length(q), s = smoothstep(.0165, .0150, l), nr = clamp(1.6 - max(px.x, px.y) / .012, 0., 1.); n = normalize(n + (Tu * sign(m.x) * q.x + Tv * q.y) / .0165 * s * .85 * nr); base *= 1. - .35 * smoothstep(.0225, .0165, l) * (1. - s) * nr; }
         float bare = smoothstep(.845, .865, chip + .05 * smoothstep(1.3, .0, abs(Z - .4))) * fine; base = mix(base, vec3(.075, .042, .024), bare); gloss *= 1. - .8 * bare; base *= 1. - .30 * smoothstep(.55, .0, Z) * step(0., Z) * dust; }
       else if (kd < 2.5) { metal = 1.; gloss = par; float a = vn(m * vec2(420., 6.)) + .6 * vn(m * vec2(900., 11.) + 5.); base *= .88 + .13 * a; gloss *= .85 + .2 * vn(m * 14.); n = normalize(n + Tu * (vn(m * vec2(500., 9.) + 3.) - .5) * .06 * fine); }
