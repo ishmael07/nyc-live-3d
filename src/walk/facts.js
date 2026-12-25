@@ -1,6 +1,6 @@
 // What the city's own lists say about the street of today (scripts/18_facts.py): which crossing has a light, a stop sign or nothing, where the humps, raised crossings, plazas, gardens, courts and tables are.
 // Runs in the worker that builds the streets. Without the file, or where no list says anything, the street is made by rule as before.
-import { sampler, along, lanesOf, KERB } from './build.js';
+import { sampler, along, lanesOf, KERB, TN, H } from './build.js';
 import { SIZE, CS, CH } from './tile.js';
 import { K, INK, LAY } from './ground/kinds.js';
 import { KIT } from './courts.js';
@@ -28,6 +28,17 @@ export function judge(t, n) {
   }
   n.signal = lit && n.cross; n.stops = !lit && (q.bits & CTL.stops) > 0; if (n.stops && n.cross) halts(n, q); n.arm = (q.bits & CTL.arm) > 0; n.button = (q.bits & CTL.button) > 0;
   if (n.signal) n.plan = [q.bits & CTL.all ? 2 : q.bits & CTL.early ? 1 : 0, q.mx + t.x0, q.my + t.y0];
+}
+
+/** The short piece of a street between the two halves of a divided avenue: whoever is on it has passed the light already, and drives out of the junction. */
+export const between = (e) => !!(e.len < 32 && e.a.plan && e.b.plan && hypot(e.a.plan[1] - e.b.plan[1], e.a.plan[2] - e.b.plan[2]) < 4);
+
+const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > y !== P[j + 1] > y && x < ((P[j] - P[i]) * (y - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) o = !o; return o; };
+/** The ground under the courts is asphalt, not the lawn of the park round them, and that of the city's plazas is paved. Changes the fields of a tile before anything is put on them. */
+export function pads(t, F) {
+  const q = t.facts; if (!q) return; const each = (x0, y0, x1, y1, fn) => { for (let j = max(0, ceil(y0 / H)); j <= min(TN - 1, y1 / H); j++) for (let i = max(0, ceil(x0 / H)); i <= min(TN - 1, x1 / H); i++) fn(i * H, j * H, j * TN + i); };
+  for (let i = 0; i + 6 < (q.s || []).length; i += 7) { if (q.s[i + 6] === 3) continue; const x = q.s[i] / 10, y = q.s[i + 1] / 10, a = (q.s[i + 2] / 1800) * PI, c = cos(a), s = sin(a), l = q.s[i + 3] / 20 + 2.2, w = q.s[i + 4] / 20 + 2.2, r = hypot(l, w); each(x - r, y - r, x + r, y + r, (u, v, k) => { const e = max(abs((u - x) * c + (v - y) * s) - l, abs(-(u - x) * s + (v - y) * c) - w); if (e > 0 || F.road[k] < 1) return; F.lot[k] = 1; F.green[k] = F.sand[k] = F.wood[k] = 0; }); }
+  for (const R of q.p || []) { const P = R.map((v) => v / 10), X = P.filter((_, i) => !(i & 1)), Y = P.filter((_, i) => i & 1); each(min(...X), min(...Y), max(...X), max(...Y), (u, v, k) => { if (F.road[k] > 0 && inside(P, u, v)) { F.plaza[k] = 1; F.green[k] = 0; } }); }
 }
 
 // ------------------------------------------------------------------ things and marks
