@@ -64,6 +64,16 @@ test('the old city is drawn in a few long runs, and far away only what stands ta
   for (let k = 0; k < 8; k++) { cam.position.set(k * 90 - 300, 200 - k * 60, 1.7); cam.lookAt(cam.position.x + Math.cos(k), cam.position.y + Math.sin(k), 2); cam.updateMatrixWorld(true); const t = inView(cam, null, 1400), need = c.cells.filter(({ b }) => t((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, (b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2)); assert.ok(squares(c, o, c.geo, t) <= 8); const G = c.geo.groups; for (const q of need) assert.ok(G.some((w) => w.start <= q.start && w.start + w.count >= q.start + q.count), 'a square one sees is drawn'); assert.ok(G.reduce((q, w) => q + w.count, 0) < need.reduce((q, w) => q + w.count, 0) * 2.2); }
   cam.position.set(0, 0, 1.7); cam.lookAt(1, 0, 2); cam.updateMatrixWorld(true); const t = inView(cam, null, 700); assert.ok(t(600, 0, 5, 20, 20, 5)); assert.ok(!t(1420, 0, 25, 20, 20, 25), '50 m tall, 1.4 km away'); assert.ok(t(1420, 0, 40, 20, 20, 40), '80 m tall'); assert.ok(!t(2900, 0, 150, 20, 20, 150), 'beyond four times the limit');
 });
+test('the card holds the same mask as the memory, also when the map has drawn with it before the first step on foot', () => {
+  for (const c of [1, 2]) {
+    initCut({ cell: 1 }); initCut({ cell: 2 }); initCut({ cell: c }); const N = 2048 / c, card = new Uint8Array(N * N), store = {}; let sent = 0;
+    const gl = new Proxy({ texSubImage2D(t, l, x, y, w, h, f, k, d) { for (let j = 0; j < h; j++) card.set(d.subarray((y + j) * N + x, (y + j) * N + x + w), (y + j) * N + x); sent += w * h; } }, { get: (o, k) => o[k] ?? (/^[A-Z_0-9]+$/.test(String(k)) ? 1 : () => {}) });
+    const renderer = { getContext: () => gl, properties: { get: () => store }, resetState() {}, initTexture(t) { if (store.version === t.version) return; store.version = t.version; store.__webglTexture = {}; card.set(t.image.data); } }; // like three: a picture goes up again only when it says that it changed
+    const same = () => Buffer.compare(card, CUT.uCut.value.image.data) === 0, sq = (x, y) => [[Float32Array.from([x, y, x + 20, y, x + 20, y + 20, x, y + 20])]]; CUT.uCutP.value.set(0, 0);
+    renderer.initTexture(CUT.uCut.value); setCut('p', sq(100, 60)); assert.ok(!same()); flushCut(renderer); assert.ok(same(), 'the first step'); assert.ok(folded(110, 70));
+    setCut('q', sq(-1034, 1010)); flushCut(renderer); assert.ok(same() && sent > 0 && sent < 4000, `a piece across the edge: ${sent} cells`); setCut('p', null); setCut('q', null); flushCut(renderer); assert.ok(same() && !card.some((v) => v));
+  }
+});
 test('blank low things in a square the new layer knows go too, kept houses stay', () => {
   initCut({ cell: 1 }); CUT.uCutP.value.set(0, 0); flushCut(fakeGL); const sq = (x, y, w = 10) => [Float32Array.from([x, y, x + w, y, x + w, y + w, x, y + w])], at = (x, y) => CUT.uCut.value.image.data[Math.floor(y) * 2048 + Math.floor(x)];
   setCut('c', [sq(0, 0)], [0, 0, 100, 100], [sq(40, 40)]); assert.deepEqual([at(5, 5), at(45, 45), at(80, 80), at(120, 5)], [255, 0, 110, 0]); assert.ok(folded(5, 5) && !folded(80, 80) && !folded(45, 45));

@@ -20,6 +20,12 @@ export function heights(net, usual = 8.6, G = 32) {
   lift.dense = (f, closed = false) => { const o = [], n = f.length / 2; for (let i = 0; i < n; i++) { const x = f[i * 2], y = f[i * 2 + 1]; o.push(x, y); if (!closed && i === n - 1) break; const j = (i + 1) % n, dx = f[j * 2] - x, dy = f[j * 2 + 1] - y, m = Math.ceil(Math.hypot(dx, dy) / 12); if (m < 2) continue; let any = false; for (let k = 0; k <= m && !any; k++) any = !!lift(x + (dx * k) / m, y + (dy * k) / m); if (any) for (let k = 1; k < m; k++) o.push(x + (dx * k) / m, y + (dy * k) / m); } return o; };
   return lift;
 }
+/** A mesh from growing lists. The lists are emptied: 600,000 corners as plain numbers held 47 MB on a phone, next to the very same mesh. Directions and colours in bytes. */
+function packed(p, n, c, i) {
+  const g = new THREE.BufferGeometry(), N = new Int8Array(n.length), C = new Uint8Array(c.length); for (let k = 0; k < n.length; k++) { N[k] = Math.round(n[k] * 127); C[k] = Math.round(c[k] * 255); }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 3, true)); g.setIndex(new THREE.BufferAttribute(p.length / 3 < 65536 ? new Uint16Array(i) : new Uint32Array(i), 1));
+  p.length = n.length = c.length = i.length = 0; return g;
+}
 export function createStructure({ data, net, env }) {
   const group = new THREE.Group(), lift = heights(net);
   const steel = new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true });
@@ -38,8 +44,7 @@ export function createStructure({ data, net, env }) {
       idx.push(a, e, d, a, d, c);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const g = packed(pos, nor, col, idx);
   const deck = new THREE.Mesh(g, steel); deck.frustumCulled = false;
   const C = data.columns, cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
   const cm = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 }), C.length / 2), m = new THREE.Matrix4();
@@ -108,7 +113,7 @@ export function createStructure({ data, net, env }) {
     for (let o = -9; o <= 9; o += 2.25) for (const e of [-1, 1]) post(cx + dx * o + dy * e * (w - 0.08), cy + dy * o - dx * e * (w - 0.08), z0, z1, 0.06, GR);
     houses.push({ key: id, id, x: cx, y: cy, dx, dy, w, z0, z1, el: true, from: i0, to: from() });
   }
-  const solid = (g, o) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); q.setIndex(g.i); const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
+  const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
   let ug = 0, want = 0, riding = false, way = null; const plainly = () => riding && !way; // a ride on the map keeps the plain slab; on foot the built steel stays while one stands above the street
@@ -120,8 +125,8 @@ export function createStructure({ data, net, env }) {
   const few = (mat, g) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(MOST), 1)); q.index.count = 0; const m = new THREE.Mesh(q, mat); m.frustumCulled = m.visible = false; group.add(m); return m; };
   function split() { // the slab in squares, made when first needed
     const p = [], n = [], c = [], I = new Map(), put = (P, N, C) => squares(P, (k, R) => { const b = p.length / 3; for (const q of R) { p.push(...q); n.push(...N); c.push(...C); } const l = I.get(k) || I.set(k, []).get(k); for (let i = 2; i < R.length; i++) l.push(b, b + i - 1, b + i); });
-    const V = (i) => pos.slice(i * 3, i * 3 + 3); for (let i = 0; i < idx.length; i += 3) put([V(idx[i]), V(idx[i + 1]), V(idx[i + 2])], nor.slice(idx[i] * 3, idx[i] * 3 + 3), col.slice(idx[i] * 3, idx[i] * 3 + 3));
-    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); cells = [...I].map(([k, v]) => ({ k, v, x: (parseInt(k) + 0.5) * CELL, y: (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL }));
+    const idx = g.index.array, V = (i, k = 'position', u = 1) => Array.from(g.attributes[k].array.subarray(i * 3, i * 3 + 3), (v) => v / u); for (let i = 0; i < idx.length; i += 3) put([V(idx[i]), V(idx[i + 1]), V(idx[i + 2])], V(idx[i], 'normal', 127), V(idx[i], 'color', 255));
+    const q = packed(p, n, c, []); q.setIndex(null); cells = [...I].map(([k, v]) => ({ k, v, x: (parseInt(k) + 0.5) * CELL, y: (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL }));
     near = [q, plat.geometry, roof.geometry].map((g, k) => few(plain[k], g));
   }
   /** Fills a small mesh with pieces, the nearest first, as many as fit. */

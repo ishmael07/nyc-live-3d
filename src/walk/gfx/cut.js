@@ -54,7 +54,7 @@ export function setCut(key, rings, square = null, keep = []) {
 export function clearCut() { if (CUT.uCutK.value.z) cutVersion++; CUT.uCutK.value.z = 0; }
 /** Once per walk frame, after resetState(). Uploads only what changed. */
 export function flushCut(renderer) {
-  if (!tex) return; if (!CUT.uCutK.value.z) { CUT.uCutK.value.z = 1; cutVersion++; } if (!up) { up = true; dirty.length = 0; renderer.initTexture(tex); return; } if (!dirty.length) return;
+  if (!tex) return; if (!CUT.uCutK.value.z) { CUT.uCutK.value.z = 1; cutVersion++; } if (!up) { up = true; dirty.length = 0; tex.needsUpdate = true; /* the map has drawn with the empty mask before the first frame on foot: without this the card keeps that one */ renderer.initTexture(tex); return; } if (!dirty.length) return;
   const gl = renderer.getContext(), t = renderer.properties.get(tex).__webglTexture; if (!t) return; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, N); // three's own state is put back by resetState below
   for (const [x, y, w, h] of dirty) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RED, gl.UNSIGNED_BYTE, data); }
