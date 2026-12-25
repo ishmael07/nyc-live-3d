@@ -314,6 +314,7 @@ def info(name, c, q, I):
         if b_: o['rear'] = r3([b_[0], .38, b_[1] + .03])
         top = Bvh(q.P[~q.off]).hit([[s_[0] - .04, h[1], s_[1] + .35]], [[0, 0, 1.]], 3)[0][0]; o['room'] = round(float(s_[1] + .35 + min(top, 2)), 3); o['top'] = round(float(o['room'] - .12 - np.median(Bvh(q.P[~q.off]).hit([[h[0] + .19, y, o['room'] - .12] for y in (-.22, -.34, -.46, .22, .55)], [[0, 0, -1.]] * 5, 2)[0])), 3)
     if lit is not None:
+        if 'lamptop' in c: lit = lit.cut(lit.C[:, 2] < c['lamptop'])  # what shines higher up are its warning lights
         L = {}; k = lit.k['lamp'].astype(int); s = lit.C
         for n, v in LAMP.items():
             m = (k == v) & (s[:, 1] > .05); m = m if m.any() else (k == v) & (s[:, 1] < -.05)
@@ -455,7 +456,7 @@ def table():
     T = {}
     for n in CAR:
         f = f'{DEST}/{n}.mdl'
-        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i.pop('bowls', None); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
+        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i.pop('bowls', None); i['size'][1] = CAR[n].get('wide', i['size'][1]); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
         if os.path.exists(f) and i.get('helm'): i['shelf'] = shelf(f, i)
     open(os.path.join(HERE, '../../src/walk/cars/table.js'), 'w').write('// Written by scripts/cars/bake.py: sizes and places of every model in metres, x ahead of the middle of the car, y to its left, z above the road. Not to be changed by hand.\nexport default {\n' + ''.join(f'  {n}: {json.dumps(i, separators=(", ", ": "))},\n' for n, i in T.items()) + '};\n')
 if __name__ == '__main__':

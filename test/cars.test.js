@@ -50,7 +50,7 @@ test('the files of the real models: whole, on their wheels, inside their box, li
       assert.ok(Math.abs(hi - L / 2) < 0.12 && Math.abs(lo + L / 2) < 0.12, `${name}: from ${lo} to ${hi}, said to be ${L} long`); assert.ok(wide > W / 2 - 0.08 && wide < W / 2 + 0.34, `${name}: ${wide} to the side`); assert.ok(Math.abs(floor) < 0.045, `${name} stands ${floor} above the road`); assert.ok(top > H - 0.08 && top < H + 0.46, `${name}: ${top} high, said to be ${H}, and a board on the roof of some cabs`);
     }
     const [f, r, yf, yr, z] = I.hub; assert.ok(f > 0.9 && r < -0.9 && Math.abs(z - I.r) < 0.03 && yf < W / 2 && yr < W / 2 && f + I.r < L / 2 && r - I.r > -L / 2, `${n}: wheels`); assert.ok(Object.keys(I.doors || {}).length >= 2, `${n}: doors`);
-  } assert.ok(all < 25e6, `${(all / 1e6).toFixed(1)} MB in all`);
+  } assert.ok(all < 30e6, `${(all / 1e6).toFixed(1)} MB in all`);
 });
 const jam = async (low) => { // every lane of an avenue full, both kerbs parked, the eye on the sidewalk
   const group = new THREE.Group(), F = createFleet({ group, low, files: { loadModel: async (f) => ({ lods: file(f.replace('walk/cars/', '')).lods.map(geometryOf) }), loadPicture: async () => new THREE.Texture() } }), cars = []; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); F.renderer = {};

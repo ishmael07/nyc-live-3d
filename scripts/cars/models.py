@@ -286,7 +286,7 @@ CAR = {
         slots={'Vh_Car_ChevroletImpala_BodyworkMat': 'paint', 'cells': 0, 'own_mirror': 'mirror', 'own_lens': 'lens', 'M_Details': 1, 'Vh_Car_ChevroletImpala_GlassMat': 'glass'}, atlas=[dict(cells=CELLS), 'T_FordCrownParked_Details'], logos=[(.085, .145, .152, .235, 1), (.34, .04, .376, .062, 1), (.12, .838, .17, .85, 1), (.305, .838, .355, .85, 1), (.12, .957, .17, .971, 1), (.305, .957, .355, .971, 1)], belt=.92, info=dict(privacy=0, day=0, amber=0)),
     # round eyes, a spare wheel on its back
     'jeep': dict(
-        make=jeep_body, bones='cars/SK_Jeep_Wrangler_Rubicon', lights=jeep_lights, wheel=.96, plates=('cars/SK_Jeep_Wrangler_Rubicon', 'M_LicensePlate'), scale=(1.04, 1.04, 1.03),
+        make=jeep_body, bones='cars/SK_Jeep_Wrangler_Rubicon', lights=jeep_lights, wheel=.96, wide=1.86, plates=('cars/SK_Jeep_Wrangler_Rubicon', 'M_LicensePlate'), scale=(1.04, 1.04, 1.03),
         hang={1: dict(at=(.38, .76, .8), y=.45, poly=[(-.52, 1.045), (-.47, .76), (-.41, .648), (.378, .648), (.378, 1.19), (.215, 1.665), (-.645, 1.665), (-.625, 1.2)])},
         slots={'Bodywork_Mat': 'paint', 'cells': 0, 'own_mirror': 'mirror', 'own_lens': 'lens', 'M_Interior': 1, 'GlassInstance': 'glass'}, atlas=[dict(cells=CELLS), 'T_NissanParked'], logos=[(.572, .043, .608, .054, 1), (.986, .119, .998, .165, 1), (.802, .624, .856, .638, 1), (.588, .722, .628, .752, 1), (.377, .704, .396, .720, 1)], belt=1.05, info=dict(privacy=.4, day=0, amber=1)),
     # the big black one that waits before the hotels
@@ -326,7 +326,7 @@ CAR = {
     'medic': dict(
         last=0,  # the box is all edges already, the coarse last level would crumple it
         make=medic, bones='trucks/SK_Ambulance', lights='trucks/SM_Ambulance_Lights', plates=('trucks/SK_Ambulance', 'M_Lincoln_License1'), doors={1: ('trucks/SM_Ambulance_DoorL', 'Door_L'), 2: ('trucks/SM_Ambulance_DoorR', 'Door_R')},
-        slots={'Bodywork_Mat': 'paint', 'M_Details_Ambulance': 0, 'M_Details2_Amulance': 1, 'M_Glass_Ext': 'glass', 'M_Glass_LightsExt': 'lens', 'M_fakeGlasses_Ext': 'second'}, atlas=[dict(d='T_Details01_Ambulance_d', n='T_Details01_Ambulance_n', o='T_Details01_Ambulance_ORM'), dict(d='T_Details02_Ambulance_d', n='T_Details02_Ambulance_n', o='T_Details02_Ambulance_ORM')], beacon='M_Sirens_Ambulance',
+        slots={'Bodywork_Mat': 'paint', 'M_Details_Ambulance': 0, 'M_Details2_Amulance': 1, 'M_Glass_Ext': 'glass', 'M_Glass_LightsExt': 'lens', 'M_fakeGlasses_Ext': 'second'}, atlas=[dict(d='T_Details01_Ambulance_d', n='T_Details01_Ambulance_n', o='T_Details01_Ambulance_ORM'), dict(d='T_Details02_Ambulance_d', n='T_Details02_Ambulance_n', o='T_Details02_Ambulance_ORM')], beacon='M_Sirens_Ambulance', lamptop=1.5,
         logos=[(.318, .727, .356, .800), (.646, .411, .704, .441, 1)], drop=[(2.77, -.11, .91, 2.86, .11, 1.035)], belt=1.35, info=dict(privacy=0, day=1, amber=0, medic=1, side=[-2.6, .5, .95, 2.05])),
     'truck': dict(
         last=0,  # the box is all edges already, the coarse last level would crumple it
