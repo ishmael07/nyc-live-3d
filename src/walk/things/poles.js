@@ -18,3 +18,12 @@ export function hosted(P, S, kerb = () => 0) {
     if (!s) { out.push({ ...p, on: p.plates.every((q) => /^SN-/.test(q.t)) ? 5 : 1 }); continue; } const had = by.get(s); if (had) { had.plates.push(...p.plates); continue; } const n = { ...p, x: s.x, y: s.y, sig: s, plates: [...p.plates] }; by.set(s, n); out.push(n);
   } return out;
 }
+const SAY = { STREET: 'ST', AVENUE: 'AV', AVE: 'AV', PLACE: 'PL', ROAD: 'RD', BOULEVARD: 'BLVD', DRIVE: 'DR', LANE: 'LA', LN: 'LA', SQUARE: 'SQ', PARKWAY: 'PKWY', COURT: 'CT', TERRACE: 'TER', EAST: 'E', WEST: 'W', NORTH: 'N', SOUTH: 'S', SAINT: 'ST', AMERICAS: '6 AV', FIRST: '1', SECOND: '2', THIRD: '3', FOURTH: '4', FIFTH: '5', SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9', TENTH: '10', ELEVENTH: '11', TWELFTH: '12' };
+/** One spelling for the names of streets, on maps and on signs. */
+export const spell = (t) => { const u = t.toUpperCase().replace(/\(.*$/, '').replace(/[.'\u2019]/g, '').replace(/(\d+)(ST|ND|RD|TH)\b/g, '$1'); return /OF THE AMERICAS/.test(u) ? '6 AV' : u.split(/[^A-Z0-9]+/).filter(Boolean).map((w) => SAY[w] || w).join(' '); };
+/** Which way the blade with a street's name looks: it runs along the street it names (the list only says how its pole stands). E: edges { name, pts }. Null: no such street within 60 m. */
+export function blade(E, text, x, y) {
+  const want = spell(text); let best = null, bd = 60; if (want) for (const e of E) { if (!e.name || (e.said ??= spell(e.name)) !== want) continue; const P = e.pts; for (let i = 0; i + 3 < P.length; i += 2) {
+    const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = dx * dx + dy * dy; if (l < 0.04) continue; const u = Math.max(0, Math.min(1, ((x - P[i]) * dx + (y - P[i + 1]) * dy) / l)), d = Math.hypot(P[i] + dx * u - x, P[i + 1] + dy * u - y); if (d < bd) { bd = d; best = Math.atan2(dy, dx) + Math.PI / 2; }
+  } } return best;
+}

@@ -11,7 +11,7 @@ import { kinds } from '../src/walk/things/index.js';
 import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
 import { hang, tipped } from '../src/walk/things/plates.js';
-import { aloft, hosted, parse } from '../src/walk/things/poles.js';
+import { aloft, blade, hosted, parse, spell } from '../src/walk/things/poles.js';
 import { LISTS } from '../src/walk/props.js';
 import { pieces, plan } from '../src/walk/sheds.js';
 
@@ -86,6 +86,29 @@ test('signs of a signal hang on a signal, and the wide ones over the road', () =
   assert.deepEqual(P.map((p) => [p.x, p.y, p.on, p.plates.length]), [[0, 0, 3, 2], [14, 0, 3, 1], [60, 0, 5, 1], [60, 9, 1, 1], [5, 5, 0, 0]], 'together on the nearest pole, or on a post'); assert.equal(P[0].sig, S[0]);
   assert.equal(hosted([one(7, 0, 'SN-1|30|9||X')], [{ x: 14.5, y: 0, h: 0 }], road)[0].on, 5, 'not on a pole across the road');
   for (const [t, up] of [['SN-1464OS|72|16||PRINCE ST', true], ['SN-830HD|24|9||BROADWAY', false], ["SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", true], ['SR-688|48|30||LEFT TURN ARROW (ONLY)', true], ["SI-294K|48|24||WILLIAMSBURG BRIDGE W/ 12 O'CLOCK ARROW", false], ['PS-592C|18|24||2 HMP', false]]) assert.equal(aloft(parse(t)), up, t);
+});
+test('a blade runs along the street it names', () => {
+  for (const [a, b] of [['PRINCE ST (SOHO-CAST IRON HISTORIC DIST)', 'Prince Street'], ['W HOUSTON STREET (NOHO', 'West Houston Street'], ['7 AV', 'Seventh Avenue'], ['AVENUE OF THE AMERICAS', '6th Avenue'], ['E 42 ST', 'East 42nd Street'], ['ROOSEVELT AVE', 'Roosevelt Avenue'], ["ST MARK'S PL", 'Saint Marks Place']]) assert.equal(spell(a), spell(b), a);
+  const E = [{ name: 'Broadway', pts: [0, -100, 0, 0, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }, { name: 'Prince Street', pts: [-100, 500, 100, 600] }], up = (a) => Math.abs(Math.sin(a)); assert.ok(up(blade(E, 'BROADWAY', 8, 8)) < 1e-9 && up(blade(E, 'PRINCE ST', 8, 8)) > 1 - 1e-9); assert.equal(blade(E, 'MOTT ST', 8, 8), null); assert.equal(blade(E, 'PRINCE ST', 300, 300), null, 'too far away');
+});
+test('the signs of a corner are put together: posts, plates one above the other, blades that cross once the streets are known, boards on arms', async () => {
+  await import('./lib/hook.mjs'); const pen = new Proxy({ measureText: (t) => ({ width: t.length * 3 }) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true }), had = [globalThis.document, globalThis.FontFace];
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => pen }), fonts: { add() {} } }; globalThis.FontFace = class { load() { return Promise.resolve(this); } };
+  try {
+    const { createSigns } = await import('../src/walk/signs.js'), posts = {}, streets = { on: { add: [], drop: [] }, tiles: new Map(), chunks: new Map(), kerb: (x, y) => Math.min(-x, -y) - 4 }, plate = (t, a) => ({ t, a });
+    const things = { ready: Promise.resolve(), kindOf: () => ({}), sort: (n) => ({ rows: new Map(), add: (k, R) => { posts[n] = R; }, drop: () => { posts[n] = []; }, flush() {} }) }, renderer = { copyTextureToTexture() {}, getContext: () => ({}), properties: { get: () => ({}) } };
+    const c = { i: 0, j: 0, ox: -60, oy: -60, tile: 't', signs: [], props: { signals: [-5, -5, 0, 0, 0, 0], lamps: [-4.5, -14, 0, 0] }, poles: [
+      { x: -30, y: -5, on: 0, plates: [plate('PS-3G|12|18||NO STANDING ANYTIME <->', -1.6), plate('PS-9A|18|6||PAY BY CELL', -1.5), plate('PS-592C|12|18||2 HMP COMMERCIAL VEHICLES ONLY <->', 1.6)] },
+      { x: -6, y: -6, on: 3, plates: [plate('SN-1|30|9||PRINCE ST', 0.4), plate('SN-2|30|9||BROADWAY', 0.4), plate('R6-1|36|12|L|ONE WAY ARROW', 0)] },
+      { x: -5, y: -13, on: 0, plates: [plate("SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", 1.57)] }] };
+    streets.chunks.set('0,0', c); const S = createSigns({ streets, quality: 'high', renderer, things }), run = async (n) => { for (let i = 0; i < n; i++) { S.update({ player: { x: 0, y: 0 } }); await 0; } }, list = () => { const o = []; S.plates.meshes.forEach((m) => { const A = m.geometry.getAttribute('pA').data.array; for (let i = 0; i < m.geometry.instanceCount; i++) o.push(A.slice(i * 12, i * 12 + 12)); }); return o; };
+    streets.on.add.forEach((f) => f(c)); await new Promise((q) => setTimeout(q, 5)); await run(120); let P = list(); assert.equal(P.length, 7, 'every plate is there');
+    const wide = (w) => P.filter((v) => Math.abs(v[4] * 2 - w * 0.0254) < 1e-4), one = P.filter((v) => Math.hypot(v[0] + 30, v[1] + 5) < 0.1), same = one.filter((v) => Math.sin(v[3]) < 0).sort((a, b) => a[2] - b[2]); assert.equal(one.length, 3); assert.equal(same.length, 2);
+    assert.ok(same[0][2] + same[0][5] <= same[1][2] - same[1][5] + 1e-6 && same[0][2] - same[0][5] > 2, 'two plates on one side stand one above the other, over the heads'); const [board] = wide(120); assert.ok(board[2] - board[5] > 4.2 && streets.kerb(board[0], board[1]) < -1, `the board hangs over the road ${board}`);
+    assert.equal(posts.railpost.length, 1); assert.equal(posts.post.length, 2, 'the lamp carries the arm and its tie, no post'); assert.ok(P.filter((v) => Math.hypot(v[0] + 5, v[1] + 5) < 0.7).length === 3, 'the signal carries its three');
+    streets.tiles.set('t', { edges: [{ name: 'Broadway', pts: [0, -100, 0, 100] }, { name: 'Prince Street', pts: [-100, 0, 100, 0] }] }); await run(12); P = list(); assert.equal(P.length, 7); const [p, b] = wide(30); assert.ok(Math.abs(Math.cos(p[3] - b[3])) < 1e-3, 'the blades cross');
+    streets.on.drop.forEach((f) => f(c)); await run(2); assert.equal(list().length, 0, 'and all go with their block'); S.dispose();
+  } finally { [globalThis.document, globalThis.FontFace] = had; }
 });
 test('nothing is put onto small carts and fir stands', () => {
   const c = block(2, { stalls: [[33, 7.25, 0.15, -Math.PI / 2, 1]], firs: [[70, 7.25, 0.15, -Math.PI / 2, 1]] }), F = floorOf(c), D = dress(c, W, F), N = rubbish(c, W, F, { hour: 23, day: 3 }); assert.ok(!F.free(33.9, 7.2, 0.1) && !F.free(72.6, 7.2, 0.1) && F.free(38, 7.2, 0.1));

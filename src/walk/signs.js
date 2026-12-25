@@ -5,7 +5,7 @@ import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?ur
 import { shortStreet } from './props.js';
 import { tag } from './tags.js';
 import { createPlates, hang, STICKERS } from './things/plates.js';
-import { aloft, armZ, HEAD, hosted, parse } from './things/poles.js';
+import { aloft, armZ, blade, HEAD, hosted, parse } from './things/poles.js';
 export { parse };
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
@@ -88,6 +88,7 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   const leans = (p) => { if (plain || HUNG.has(p.on)) return [0, 0]; const u = round(p.x * 20), v = round(p.y * 20), a = (hash(`${u},${v}`) % 997) / 997; return [a > 0.95 ? 0.05 + (a - 0.95) * 1.1 : a * a * 0.02, ((hash(`${v};${u}`) % 991) / 991) * 2 * PI]; };
   /** Blades on a lamp or signal pole reach out to one side, away from the cars. */
   const side = (p, a) => (streets.kerb(p.x - sin(a) * 0.7, p.y + cos(a) * 0.7) >= streets.kerb(p.x + sin(a) * 0.7, p.y - cos(a) * 0.7) ? 1 : -1);
+  const late = new Map(); // blocks whose streets were not known yet when they came: the blades of their names are turned when they are
   const arms = new Map(), signals = (c) => { const o = []; for (const q of new Set([c, ...streets.chunks.values()])) if (q.props?.signals && abs(q.i - c.i) < 2 && abs(q.j - c.j) < 2) { const S = q.props.signals; for (let i = 0; i < S.length; i += 6) o.push({ x: S[i], y: S[i + 1], h: S[i + 2], arm: S[i + 5] === 1 }); } return o; };
   /** Puts a sign over the road: on the arm of a signal that looks the same way, names next to the pole, lanes between the two heads; a board too wide for that gets an arm of its own on the next lamp. Null: it hangs on its pole like the others. */
   function over(p, s, a, c, S, k, more) {
@@ -100,7 +101,7 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   }
   /** Decides the height and side of every plate on a pole. → { L: plates, top: how high its post is, more: rows of arms } */
   function layout(p, c, S, k) {
-    const L = [], up = [], more = [], names = [], sides = [], seen = new Set(), sig = p.sig; for (const q of p.plates) { const s = read(q.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; if (aloft(s)) { if (up.some((v) => v.s.t === s.t)) continue; const v = over(p, s, q.a, c, S, k, more); if (v) { up.push(v); continue; } if (s.kind === 'name' && s.w > 50) continue; } if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let o = sides.find((v) => cos(v.a - q.a) > 0.8); if (!o) sides.push((o = { a: q.a, q: [] })); if (!o.q.some((v) => v.t === s.t)) o.q.push(s); }
+    const L = [], up = [], more = [], names = [], sides = [], seen = new Set(), sig = p.sig, graph = streets.tiles?.get(c.tile); for (const o of p.plates) { const s = read(o.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; let q = o; if (s.kind === 'name') { if (graph?.edges) { const a = blade(graph.edges, s.d, p.x, p.y); if (a !== null) q = { t: o.t, a }; } else if (c.tile) late.set(k, c); } if (aloft(s)) { if (up.some((v) => v.s.t === s.t)) continue; const v = over(p, s, q.a, c, S, k, more); if (v) { up.push(v); continue; } if (s.kind === 'name' && s.w > 50) continue; } if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let f = sides.find((v) => cos(v.a - q.a) > 0.8); if (!f) sides.push((f = { a: q.a, q: [] })); if (!f.q.some((v) => v.t === s.t)) f.q.push(s); }
     let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : p.on === 4 || p.on === 5 ? 0.036 : 0.005; sides.forEach((v, i) => { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.14 : 2.15; for (const o of sides.slice(0, i)) if (cos(o.a - v.a) > -0.8) z = max(z, o.top); // only back to back they share a height
       for (const s of v.q.slice(0, 5)) { const h = s.h * IN; if (sig && z < HEAD[1] && z + h > HEAD[0] && cos(v.a - sig.h) > -0.8) z = HEAD[1]; L.push({ s, a: v.a, z: z + h / 2, off: i && off < 0.01 ? 0.044 : off }); z += h + 0.03; } v.top = z; top = max(top, z); });
     const pole = p.on === 2 || p.on === 3, own = names.length && !pole ? max(top, 2.95) + 0.02 : 0; // a post of their own ends where the lowest blade begins
@@ -112,17 +113,20 @@ export function createSigns({ streets, quality, renderer, things = null }) {
     const w = work.get(k); if (!w) return true; const O = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false;
     for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, v.up ? 0 : l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
   }
-  streets.on.add.push((c) => {
-    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`, S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
+  const clear = (k) => { for (const [s, b] of arms) if (b === k) arms.delete(s); late.delete(k); const w = work.get(k); if (w) bare(w); work.delete(k); todo.delete(k); };
+  function raise(c) {
+    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`; clear(k); const S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
     for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on) || L[0].up) continue; const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
     for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
-  });
-  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`, w = work.get(k); for (const h of Object.values(H)) h.drop(k); for (const [s, b] of arms) if (b === k) arms.delete(s); if (w) bare(w); work.delete(k); todo.delete(k); });
+  }
+  streets.on.add.push(raise);
+  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const h of Object.values(H)) h.drop(k); clear(k); });
   Promise.all([[bold, 700], [heavy, 800]].map(([u, w]) => new FontFace('Overpass', `url(${u})`, { weight: w }).load().then((f) => document.fonts.add(f)))).catch(() => {}).then(() => { ready = true; });
   return {
     group, plates, get count() { return spots.size; }, parse,
     update(ctx) {
       if (plain) for (const h of Object.values(H)) h.flush(0, 0, ctx.gaze); if (!ready) return; const { x, y } = ctx.player; if (slaps < STICKERS) { const i = slaps++; paint(...CELL, (i % 12) * CELL[0], Math.floor(i / 12) * CELL[1], () => { g.setTransform(1, 0, 0, 1, 1, 1); slap(g, i, CELL[0] - 2, CELL[1] - 2); }); if (slaps === STICKERS) mips(); return; }
+      if (late.size) for (const [k, c] of late) if (streets.tiles?.get(c.tile)) { raise(c); late.delete(k); break; }
       clock++; let best = null, bd = FAR; for (const [k, w] of work) { const d = Math.hypot(max(0, abs(x - w.cx) - 60), max(0, abs(y - w.cy) - 60)), on = d < FAR * 1.3; if (w.list && w.on !== on) { w.on = on; stale = true; } if (w.pages && on) for (const p of w.pages) p.t = clock; if (d < bd && todo.has(k)) { bd = d; best = k; } } // nearest chunk first, one per frame
       if (full && !full[0] && !full[1]) full = [x, y]; if (best && !(full && Math.hypot(x - full[0], y - full[1]) < 30)) { full = null; const n = (left = low ? 3 : 6); if (build(best)) todo.delete(best); if (left < n) mips(); } // all pages in use near by: again when the player has moved on
       if (stale || Math.hypot(x - seen[0], y - seen[1]) > 3) { stale = false; seen = [x, y]; const all = []; for (const w of work.values()) if (w.list && (w.on ??= true)) all.push(w.list); plates.fill(all, x, y); }
