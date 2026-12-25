@@ -85,7 +85,7 @@ export const KINDS = {
   /** A photo of something: of: a sight (photo.js) or { x, y, name, high }; from: where one sees it. */
   photo: {
     begin(s, J, n) { n.of = J.sight(val(s.of, J)); n.from = s.from ? J.where(val(s.from, J), {}) : null; if (n.from && s.guide !== false) J.guide(n.from, s); J.shutter = (P) => { const [ok, why] = J.seen(n.of, P); n.tries = (n.tries || 0) + 1; if (ok) { n.done = true; J.stat.photos = (J.stat.photos || 0) + 1; } else J.play.ui.note(why, { title: 'Not quite' }); }; if (s.tip !== false) J.tip('photo'); },
-    run(s, J, n) { if (n.from && !n.there && near(J, n.from) < 14) { n.there = true; J.guide(null); } return !!n.done; }, goal: (s) => null, end(s, J) { J.guide(null); J.shutter = null; J.closeCamera(); },
+    run(s, J, n) { if (!J.camera) n.turned = false; else if (!n.turned) { n.turned = true; J.me.selfie = false; } /* the phone opens its camera on one's own face */ if (n.from && !n.there && near(J, n.from) < 14) { n.there = true; J.guide(null); } return !!n.done; }, goal: (s) => null, end(s, J) { J.guide(null); J.shutter = null; J.closeCamera(); },
     offer(s, J, n) { if (n.from && !n.there && near(J, n.from) > 60) return null; return J.camera ? { text: 'Take the photo', d: 0, run: () => J.snap() } : J.play.vehicle ? null : { text: 'Get the camera out', d: 2.5, run: () => J.openCamera(n.of) }; },
     aim: (s, J, n) => [...(n.from && !n.there ? [{ ...n.from, r: 2, color: GOLD, stay: true, main: true }] : []), { x: n.of.x, y: n.of.y, color: BLUE, small: true, map: true, quiet: true }],
   },
