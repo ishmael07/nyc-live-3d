@@ -11,6 +11,7 @@ import { kinds } from '../src/walk/things/index.js';
 import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
 import { hang, tipped } from '../src/walk/things/plates.js';
+import { aloft, hosted, parse } from '../src/walk/things/poles.js';
 import { LISTS } from '../src/walk/props.js';
 import { pieces, plan } from '../src/walk/sheds.js';
 
@@ -78,6 +79,13 @@ test('the plates of a sign lean with their post', () => {
     assert.ok(Math.hypot(x - 0.03 * Math.cos(a) - top[0], y - 0.03 * Math.sin(a) - top[1]) < 0.004, 'it stays on the post'); const u = [Math.cos(a), Math.sin(a)], up = [-roll * -u[1] + fore * u[0], -roll * u[0] + fore * u[1]]; assert.ok(Math.hypot(up[0] - M[8], up[1] - M[9]) < 0.003, `its upright is that of the post ${up} ${M[8]} ${M[9]}`);
   }
   for (const both of [false, true]) assert.equal(tipped(both, 0.01, -0.02) % 2, both ? 1 : 0); const [x, y] = hang({ a: Math.PI / 2, z: 3, off: 0, along: 0.5 }, 0, 0); assert.ok(Math.abs(x + 0.5) < 1e-9 && Math.abs(y) < 1e-9, 'a blade reaches out along itself');
+});
+test('signs of a signal hang on a signal, and the wide ones over the road', () => {
+  const S = [{ x: 0, y: 0, h: 0, arm: true }, { x: 14, y: 0, h: 0, arm: false }], one = (x, y, ...t) => ({ x, y, on: 3, plates: t.map((q) => ({ t: q, a: 0 })) }), road = (x) => (x > 3 && x < 11 ? -4 : 1);
+  const P = hosted([one(1.5, 1, 'R6-1|36|12|L|ONE WAY ARROW'), one(-1, -2, 'SN-830HD|24|9||BROADWAY'), one(12, 1, 'SN-1|30|9||PRINCE ST'), one(60, 0, 'SN-2|30|9||MOTT ST'), one(60, 9, 'PS-3G|18|12||NO STOPPING ANYTIME <->'), { x: 5, y: 5, on: 0, plates: [] }], S, road);
+  assert.deepEqual(P.map((p) => [p.x, p.y, p.on, p.plates.length]), [[0, 0, 3, 2], [14, 0, 3, 1], [60, 0, 5, 1], [60, 9, 1, 1], [5, 5, 0, 0]], 'together on the nearest pole, or on a post'); assert.equal(P[0].sig, S[0]);
+  assert.equal(hosted([one(7, 0, 'SN-1|30|9||X')], [{ x: 14.5, y: 0, h: 0 }], road)[0].on, 5, 'not on a pole across the road');
+  for (const [t, up] of [['SN-1464OS|72|16||PRINCE ST', true], ['SN-830HD|24|9||BROADWAY', false], ["SR-1769|120|36||BROADWAY BUS LANE 7AM-6PM W/ 6 O'CLOCK ARROW", true], ['SR-688|48|30||LEFT TURN ARROW (ONLY)', true], ["SI-294K|48|24||WILLIAMSBURG BRIDGE W/ 12 O'CLOCK ARROW", false], ['PS-592C|18|24||2 HMP', false]]) assert.equal(aloft(parse(t)), up, t);
 });
 test('nothing is put onto small carts and fir stands', () => {
   const c = block(2, { stalls: [[33, 7.25, 0.15, -Math.PI / 2, 1]], firs: [[70, 7.25, 0.15, -Math.PI / 2, 1]] }), F = floorOf(c), D = dress(c, W, F), N = rubbish(c, W, F, { hour: 23, day: 3 }); assert.ok(!F.free(33.9, 7.2, 0.1) && !F.free(72.6, 7.2, 0.1) && F.free(38, 7.2, 0.1));

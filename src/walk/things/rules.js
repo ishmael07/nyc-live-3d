@@ -32,7 +32,7 @@ export function kerbside(W, x, y, want, room = 1.7) {
 }
 /** Places along all kerbs of a block, about every `step` metres, in no order that shows. */
 export function* kerbing(c, W, step = 4, size = 116) {
-  const o = [], seen = []; for (let i = 0; i * step < size; i++) { if (i % 3 === 2) yield; for (let j = 0; j * step < size; j++) {
+  const o = [], seen = []; for (let i = 0; i * step < size; i++) { if (i & 1) yield; for (let j = 0; j * step < size; j++) {
     const x = c.ox + (i + 0.2 + 0.6 * hash(i, j, c.i)) * step, y = c.oy + (j + 0.2 + 0.6 * hash(j, i, c.j)) * step, d = W.kerb(x, y, g); if (abs(d) > step * 0.75 || hypot(g[0], g[1]) < 0.3) continue; const s = kerbside(W, x, y, 0.4, 1.2); if (!s) continue;
     let near = false; for (let q = 0; q < seen.length; q += 2) if (hypot(seen[q] - s[0], seen[q + 1] - s[1]) < step * 0.7) { near = true; break; } if (near) continue; seen.push(s[0], s[1]); o.push(s);
   } } return o;
@@ -80,7 +80,7 @@ export function* dressing(c, W, F, { low = false, banners = false } = {}) {
   for (let i = 0; i < c.wood.length; i += 4) { const x = c.wood[i], y = c.wood[i + 1], k = W.kerb(x, y, g), l = hypot(g[0], g[1]); if (k < 0.45 || k > 2.6 || l < 0.3) continue; const r = hash(floor(x / 45), floor(y / 45), 44) * 0.6 + hash(x, y, 44) * 0.4, a = atan2(-g[1], -g[0]), d = max(0, 0.92 - k), px = x - cos(a) * d, py = y - sin(a) * d; if (r < 0.42) put(rows, px, py, a, 'guard', { lean: 0.4 }); put(rows, px, py, a, hash(x, y, 45) < 0.6 ? 'leaves0' : 'leaves1', { lean: 0, k: 0.9 + 0.2 * r }); }
   yield; const L = yield* kerbing(c, W, 4), G = frontsOf(c), near = (x, y) => { let b = null, bd = 12; for (const f of G) { const u = max(0, min(f.l, (x - f.ax) * f.tx + (y - f.ay) * f.ty)), d = hypot(f.ax + f.tx * u - x, f.ay + f.ty * u - y); if (d < bd) { bd = d; b = f; } } return b; }, shops = G.filter((f) => f.shop).length / max(1, G.length), busy = min(1, shops * 1.2) * (G.length > 5 ? 1 : 0.5);
   // litter gathers in the gutter and against the kerb, more where people eat and shop
-  for (const s of L) { const r = hash(s[0], s[1], 51), q = hash(s[1], s[0], 52); if (r < 0.26 + busy * 0.4) { const e = kerbside(W, s[0], s[1], q < 0.62 ? -0.26 : 0.34, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.3 ? PI : 0) + (q < 0.62 ? 0 : (r - 0.3) * 2), `litter${floor(q * 97) % 6}`, { z: q < 0.62 ? 0 : Z, lean: 0, k: 0.8 + r * 0.8 }); } if (r > 0.8) { const e = kerbside(W, s[0], s[1], -0.24, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.5 ? PI : 0), q < 0.7 ? 'leaves0' : 'leaves1', { z: 0, lean: 0, k: 0.7 + q * 0.4 }); } }
+  let bite = 0; for (const s of L) { if (++bite % 16 === 0) yield; const r = hash(s[0], s[1], 51), q = hash(s[1], s[0], 52); if (r < 0.26 + busy * 0.4) { const e = kerbside(W, s[0], s[1], q < 0.62 ? -0.26 : 0.34, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.3 ? PI : 0) + (q < 0.62 ? 0 : (r - 0.3) * 2), `litter${floor(q * 97) % 6}`, { z: q < 0.62 ? 0 : Z, lean: 0, k: 0.8 + r * 0.8 }); } if (r > 0.8) { const e = kerbside(W, s[0], s[1], -0.24, 0); if (e) put(rows, e[0], e[1], e[2] + (q < 0.5 ? PI : 0), q < 0.7 ? 'leaves0' : 'leaves1', { z: 0, lean: 0, k: 0.7 + q * 0.4 }); } }
   yield;
   // forgotten cones, a barrier that holds a place, and now and then a hole in the sidewalk with everything round it
   let sites = 0; L.forEach((s, i) => {

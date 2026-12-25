@@ -5,14 +5,10 @@ import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?ur
 import { shortStreet } from './props.js';
 import { tag } from './tags.js';
 import { createPlates, hang, STICKERS } from './things/plates.js';
+import { aloft, armZ, HEAD, hosted, parse } from './things/poles.js';
+export { parse };
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
-const isPark = (c, d) => c.startsWith('PS') || /^(R7|SP|SR)-/.test(c) && /NO (PARKING|STANDING|STOPPING)|HMP|METERED/.test(d) && !d.startsWith('BUS STOP');
-/** Reads one line of the list: code|width|height|arrow|words, sizes in inches. */
-export function parse(t) { let [code, w, h, arrow, ...d] = t.split('|'); w = +w; h = +h; d = d.join('|'); const park = isPark(code, d); if (!h) h = w; if (park && w > h && h >= 12) [w, h] = [h, w]; return { t, code, w, h, arrow, d, park, kind: kindOf(code, d, park, w, h) }; }
-function kindOf(c, d, park, w, h) {
-  if (c.startsWith('SN-')) return w > 50 ? 'none' : 'name'; if (c === 'R1-1') return 'stop'; if (c.startsWith('R6-1')) return 'oneway'; if (c.startsWith('R5-1')) return 'enter'; if (d.startsWith('BUS STOP SIGN')) return 'bus'; if (/MTA BUS (ROUTE|DESTINATION)|BOTTOM LOC/.test(d) || c === 'SI-584G') return 'busbar'; if (c === 'PS-9A') return 'cell'; if (park) return 'park'; if (/^W14-2/.test(c)) return 'blank'; if (/^(W|SW)/.test(c) && w === h && w >= 24) return 'warn'; if (/^NO (LEFT|RIGHT|U)[ -]?(TURN)?/.test(d) && /SYMBOL|TURN/.test(d) && abs(w - h) < 8) return 'noturn'; if (/SPEED LIMIT/.test(d)) return 'speed'; if (/BIKE \(SYMBOL\)/.test(d)) return 'bike'; return 'text';
-}
 const HUNG = new Set([2, 3, 7, 8]); // plates on a lamp, a signal, a bus pole or a wall need no post
 const RANK = { cell: 0, busbar: 0, park: 1, text: 2, noturn: 3, enter: 4, warn: 4, blank: 4, speed: 3, bike: 2, stop: 5, bus: 5, oneway: 6, name: 7 };
 
@@ -92,25 +88,36 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   const leans = (p) => { if (plain || HUNG.has(p.on)) return [0, 0]; const u = round(p.x * 20), v = round(p.y * 20), a = (hash(`${u},${v}`) % 997) / 997; return [a > 0.95 ? 0.05 + (a - 0.95) * 1.1 : a * a * 0.02, ((hash(`${v};${u}`) % 991) / 991) * 2 * PI]; };
   /** Blades on a lamp or signal pole reach out to one side, away from the cars. */
   const side = (p, a) => (streets.kerb(p.x - sin(a) * 0.7, p.y + cos(a) * 0.7) >= streets.kerb(p.x + sin(a) * 0.7, p.y - cos(a) * 0.7) ? 1 : -1);
-  /** Decides the height and side of every plate on a pole. */
-  function layout(p) {
-    const L = [], names = [], sides = [], seen = new Set(); for (const q of p.plates) { const s = read(q.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let o = sides.find((v) => cos(v.a - q.a) > 0.8); if (!o) sides.push((o = { a: q.a, q: [] })); if (!o.q.some((v) => v.t === s.t)) o.q.push(s); }
-    let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : p.on === 4 || p.on === 5 ? 0.036 : 0.005; sides.forEach((v, i) => { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.55 : 2.15; for (const s of v.q.slice(0, 5)) { const h = s.h * IN; L.push({ s, a: v.a, z: z + h / 2, off: i && off < 0.01 ? 0.044 : off }); z += h + 0.03; } top = max(top, z); });
+  const arms = new Map(), signals = (c) => { const o = []; for (const q of new Set([c, ...streets.chunks.values()])) if (q.props?.signals && abs(q.i - c.i) < 2 && abs(q.j - c.j) < 2) { const S = q.props.signals; for (let i = 0; i < S.length; i += 6) o.push({ x: S[i], y: S[i + 1], h: S[i + 2], arm: S[i + 5] === 1 }); } return o; };
+  /** Puts a sign over the road: on the arm of a signal that looks the same way, names next to the pole, lanes between the two heads; a board too wide for that gets an arm of its own on the next lamp. Null: it hangs on its pole like the others. */
+  function over(p, s, a, c, S, k, more) {
+    const w = s.w * IN, h = s.h * IN, name = s.kind === 'name', slot = name ? 'n' : 'l'; let q = null, d = 38; if (name || w < 1.6) for (const o of S) { const e = Math.hypot(o.x - p.x, o.y - p.y); if (o.arm && e < d && abs(cos(o.h - a)) > 0.8 && !arms.has(`${round(o.x * 9)},${round(o.y * 9)}${slot}`)) { d = e; q = o; } }
+    const at = (x, y, z, A) => { const X = x - p.x, Y = y - p.y; return { s, a: A, z: z - 0.055 - h / 2, off: X * cos(A) + Y * sin(A), along: Y * cos(A) - X * sin(A), both: name, up: true }; };
+    if (q) { arms.set(`${round(q.x * 9)},${round(q.y * 9)}${slot}`, k); const u = name ? 0.36 + w / 2 : 4.075; return at(q.x + sin(q.h) * u, q.y - cos(q.h) * u, armZ(u), cos(q.h - a) > 0 ? q.h : q.h + PI); }
+    if (s.w < 60 || name) return null; let x = p.x, y = p.y, e = 11, lamp = false; const M = c.props?.lamps || []; for (let i = 0; i < M.length; i += 4) { const f = Math.hypot(M[i] - p.x, M[i + 1] - p.y); if (M[i + 3] !== 2 && f < e) { e = f; x = M[i]; y = M[i + 1]; lamp = true; } }
+    const r = streets.kerb(x - sin(a) * 2, y + cos(a) * 2) < streets.kerb(x + sin(a) * 2, y - cos(a) * 2) ? 1 : -1, ux = -sin(a) * r, uy = cos(a) * r, way = Math.atan2(uy, ux), l = w + 0.6, T = TALL.round, tie = Math.atan2(l * 0.8, 0.62);
+    if (!lamp) more.push([x, y, Z, 0, 2.3, 1, 1, 1, 6.3 / T, { lean: 0, way: 0 }]); more.push([x, y, Z + 5.55, 0, 1.4, 1, 1, 1, l / T, { lean: PI / 2, way }], [x, y, Z + 6.2, 0, 0.5, 1, 1, 1, Math.hypot(l * 0.8, 0.62) / T, { lean: PI - tie, way }]); return at(x + ux * (0.45 + w / 2), y + uy * (0.45 + w / 2), 5.55, a);
+  }
+  /** Decides the height and side of every plate on a pole. → { L: plates, top: how high its post is, more: rows of arms } */
+  function layout(p, c, S, k) {
+    const L = [], up = [], more = [], names = [], sides = [], seen = new Set(), sig = p.sig; for (const q of p.plates) { const s = read(q.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; if (aloft(s)) { if (up.some((v) => v.s.t === s.t)) continue; const v = over(p, s, q.a, c, S, k, more); if (v) { up.push(v); continue; } if (s.kind === 'name' && s.w > 50) continue; } if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let o = sides.find((v) => cos(v.a - q.a) > 0.8); if (!o) sides.push((o = { a: q.a, q: [] })); if (!o.q.some((v) => v.t === s.t)) o.q.push(s); }
+    let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : p.on === 4 || p.on === 5 ? 0.036 : 0.005; sides.forEach((v, i) => { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.14 : 2.15; for (const o of sides.slice(0, i)) if (cos(o.a - v.a) > -0.8) z = max(z, o.top); // only back to back they share a height
+      for (const s of v.q.slice(0, 5)) { const h = s.h * IN; if (sig && z < HEAD[1] && z + h > HEAD[0] && cos(v.a - sig.h) > -0.8) z = HEAD[1]; L.push({ s, a: v.a, z: z + h / 2, off: i && off < 0.01 ? 0.044 : off }); z += h + 0.03; } v.top = z; top = max(top, z); });
     const pole = p.on === 2 || p.on === 3, own = names.length && !pole ? max(top, 2.95) + 0.02 : 0; // a post of their own ends where the lowest blade begins
-    names.forEach(({ s, a }) => { const h = s.h * IN; top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: 0, both: true, along: pole ? side(p, a) * ((s.w * IN) / 2 + (p.on === 2 ? 0.08 : 0.105)) : 0 }); top += h + (pole ? 0.03 : 0.006); }); return { L, top: own || top + 0.04 };
+    if (sig) top = max(HEAD[1], ...sides.map((v) => v.top)); names.forEach(({ s, a }, i) => { const h = s.h * IN; if (sig && i === 1 && abs(cos(a - names[0].a)) < 0.5) top -= names[0].s.h * IN + 0.03; /* two streets that cross: both blades at one height */ top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: 0, both: true, along: pole ? side(p, a) * ((s.w * IN) / 2 + (p.on === 2 ? 0.08 : 0.105)) : 0 }); top += h + (pole ? 0.03 : 0.006); }); return { L: [...L, ...up], top: own || top + 0.04, more };
   }
   /** Two blades on a post where the city's list has none: from the names of the streets. */
   const corner = ([x, y, a, b, na, nb]) => ({ x, y, on: 5, plates: [[a, na], [b, nb]].map(([h, n]) => { const t = shortStreet(n); return { t: `SN-|${max(24, min(48, 6 + t.length * 2.15)).toFixed(0)}|8||${t.toUpperCase()}`, a: h + PI / 2 }; }) });
   function build(k) { // the plates of a block as numbers for the one mesh
     const w = work.get(k); if (!w) return true; const O = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false;
-    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
+    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, v.up ? 0 : l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
   }
   streets.on.add.push((c) => {
-    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`, poles = [...c.poles, ...c.signs.map(corner)].map((p) => ({ p, ...layout(p) })).filter((q) => q.L.length), R = { rail: [], round: [] };
-    for (const { p, L, top } of poles) if (!HUNG.has(p.on)) { const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
+    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`, S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
+    for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on) || L[0].up) continue; const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
     for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
   });
-  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`, w = work.get(k); for (const h of Object.values(H)) h.drop(k); if (w) bare(w); work.delete(k); todo.delete(k); });
+  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`, w = work.get(k); for (const h of Object.values(H)) h.drop(k); for (const [s, b] of arms) if (b === k) arms.delete(s); if (w) bare(w); work.delete(k); todo.delete(k); });
   Promise.all([[bold, 700], [heavy, 800]].map(([u, w]) => new FontFace('Overpass', `url(${u})`, { weight: w }).load().then((f) => document.fonts.add(f)))).catch(() => {}).then(() => { ready = true; });
   return {
     group, plates, get count() { return spots.size; }, parse,
