@@ -189,7 +189,12 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     /** Works out the light around a place ahead of time. */
     solve(x, y) { if (L.s) canyon.want(x, y, sunKey, W.uSunV.value.toArray(), W.uSunE.value.toArray(), L.s); },
     info() { let mb = 0; for (const q of [...all, atlas.target]) mb += (q.width * q.height * ((q === atlas.target ? [] : q.textures).reduce((a, x) => a + (x.type === THREE.UnsignedByteType || x.type === THREE.UnsignedInt101111Type || (x.type === THREE.FloatType && x.format === THREE.RedFormat) ? (x.format === THREE.RedFormat && x.type === THREE.UnsignedByteType ? 1 : 4) : 8), 0) + (q.depthTexture && q !== RT.lit ? 4 : 0))) / 1048576; return { triangles: stats.triangles, draws: stats.draws, moving: stats.moving, shadowTriangles: atlas.tris, shadowDraws: atlas.calls, maps: atlas.maps.map((q) => [q.r, Math.round(q.tris), q.calls]), targetsMB: Math.round(mb), light: canyon.at.ms, size: [...size], gpu: clock ? { ...clock.ms } : null }; },
-    snap() { fresh = true; }, dispose() { leave(); drop(); for (const t of ex) t.dispose(); atlas.dispose(); canyon.dispose(); cube.dispose(); motion.dispose(); hulls.dispose(); sky.dispose(); film.dispose(); looks.dispose(); L.s = null; },
+    /** The next picture owes nothing to the ones before: after a jump, a cut, another room. It is there at once, without trails. */
+    snap() { fresh = true; },
+    /** Call it right before something changes the whole picture at once (season, weather or hour by a button, a jump): the last picture melts into the new one within s seconds. Empty until the picture's builder writes it (flicker.md, 5): today the change is a cut, as it was. */
+    melt(s = 0.5) {},
+    /** Bodies that fly, drawn from a table: tell where they are, so that they leave no trails. See the top of gfx/motion.js. → ends it */
+    moves: motion.moves, dispose() { leave(); drop(); for (const t of ex) t.dispose(); atlas.dispose(); canyon.dispose(); cube.dispose(); motion.dispose(); hulls.dispose(); sky.dispose(); film.dispose(); looks.dispose(); L.s = null; },
   };
   return api;
 }

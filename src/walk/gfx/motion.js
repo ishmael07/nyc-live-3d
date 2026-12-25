@@ -1,8 +1,11 @@
 // Things that move by themselves. The past frames are looked up by depth and camera alone, which is right for walls and streets; for cars, people, trains and doors
 // a box around each one says where every point in it was a frame ago. Nobody has to report anything: a thing is found again by its place and size (or by userData.ids).
+// Only what is drawn from a table (the copies of a things Pool: kicked bags, parts of a car) cannot be seen from here and says itself where it is, through view.moves:
+//   const end = view.moves({ n: 3, matrix: (i, M) => M.fromArray(body[i].matrix), box: (i) => body[i].box, id: (i) => body[i] });   end() when there are none any more
+//   n: how many now, at most BODIES, nearest first (a getter if it changes); matrix: writes the place into a THREE.Matrix4, metres of the walk; box: { min, max } in the thing's own measures; id: the same OBJECT for the same body in every frame (no number, they are taken). Put them in place before view.render
 import * as THREE from 'three';
 
-const MAX = 640, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
+const MAX = 640, BODIES = 40, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
 void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
@@ -18,7 +21,7 @@ export function createMotion() {
   const mesh = new THREE.Mesh(g, mat), scene = new THREE.Scene(), eyeless = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh);
   const state = new WeakMap(), M = new THREE.Matrix4(), D = new THREE.Matrix4(), B = new THREE.Matrix4(), box = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
   // pieces of one patch of ground hang together in a chain (next), so that no frame has to make lists
-  let old = new Map(), now = new Map(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
+  let old = new Map(), now = new Map(), said = new Set(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
@@ -40,7 +43,8 @@ export function createMotion() {
   const api = {
     /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
-    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; },
+    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; for (const s of said) for (let i = 0, k = Math.min(BODIES, s.n); i < k; i++) { const b = s.box(i); s.matrix(i, M); if (b) piece(null, { boundingBox: b }, 1, s.id(i), false, 0); } },
+    /** Bodies that no mesh knows of, see the top. → ends it */ moves(s) { said.add(s); return () => said.delete(s); },
     /** Every solid thing one can see comes by here. */
     see(o) {
       const geo = o.geometry, u = o.userData; if (u.still || !geo || o.material.transparent || o.material.colorWrite === false) return; const w0 = u.reactive ? 0.6 : 0;
