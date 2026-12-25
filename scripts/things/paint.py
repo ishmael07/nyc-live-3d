@@ -57,7 +57,7 @@ def chips(c, k, base, size=.011, halo=.35, deep=.00025, prime=None):
     if prime is not None: c.mix(step(.52, .57, e), C(prime), .75)
     c.mix(step(.40, .66, e) * halo, RUST[1] * .8 if base == 'rust' else None, .7)
     if base == 'rust': rust(c, m, -deep)
-    else: col, r, me = base; c.mix(m, col, r, me, -deep)
+    else: col, r, me = base; c.mix(m, C(col), r, me, -deep)
     return m
 # ---------------------------------------------------------------- materials
 MAT = {}
@@ -248,3 +248,20 @@ def litter(W, H, seed=0, n=120, dark=.12, scale=1.0):
 def bagged(c, seed=0, haze=.45, tone='#b9bcbd', rough=.20, **k):
     """Clear bag with rubbish pressed against it: the picture behind, a milky skin with folds before it."""
     d = 1 / c.px; W, H = max(16, int(c.w * d)), max(16, int(c.h * d)); a = lin(sample(art(lambda w, h: litter(w, h, seed, int(90 * c.w * c.h / .5) + 30, .10, .55), W, H), c.s * d, c.t * d)[:, :3]); f = c.fbm(.05, 5, (1, 1, .45), 1, 2); g = c.fbm(.013, 3, (1, 1, .4), 2, 2); c.col[:] = a * .55; m = haze * (.55 + .6 * np.clip(f, 0, 1)) + .25 * step(.55, .95, g); c.mix(m, C(tone) * .55); c.rough[:] = rough + .12 * (1 - f); c.hgt += .0035 * f + .0008 * g; c.metal[:] = 0; grime(c, .4, .1)
+@mark
+def flute(c, x, y, w, h, n=16, depth=.004, z0=-1e9, z1=1e9, sharp=1, **k):
+    """Flutes up a turned shaft, or ribs round a glass (sharp 0): counted round the whole patch."""
+    q = np.abs(np.sin(c.s / c.w * n * math.pi)); m = step(z0, z0 + .012, c.z) * step(z1, z1 - .012, c.z); c.hgt += depth * (1 - (1 - q) ** 1.6 if sharp else q) * m; c.ao *= 1 - .25 * m * q * sharp; c.wear = np.maximum(c.wear, step(.25, .02, q) * m * .7 * sharp)
+@mark
+def leaves(c, x, y, w, h, n=8, rows=1, depth=.006, **k):
+    """A ring of cast leaves, their tips up."""
+    u = (c.s / c.w * n) % 1 - .5; v = (y / h + .5) * rows; v, r = v % 1, np.floor(v); u = np.where(r % 2 == 1, (u + 1) % 1 - .5, u); wd = .48 * np.sqrt(np.clip(1 - v ** 2.2, 0, 1)); q = np.abs(u) / np.maximum(wd, 1e-3); m = step(1, .72, q); vein = step(.10, .02, np.abs(u)) + .5 * step(.08, .02, np.abs((np.abs(u) * 2.2 + v * 3) % .5 - .25)); c.hgt += depth * m * (1 - .35 * q ** 2) - .0015 * m * vein; c.ao *= 1 - .4 * step(1.25, .95, q) * step(.75, .98, q); c.wear = np.maximum(c.wear, m * step(.5, .9, v) * .7)
+def flyer(W, H, i=0):
+    """Paper somebody has taped to a pole."""
+    r = random.Random(i + 50); im = Image.new('RGB', (W * 2, H * 2), ['#f4f2ea', '#f7e95a', '#f3b4c4', '#bfe3c6', '#f4f2ea', '#e9e6dd'][i % 6]); d = ImageDraw.Draw(im); w, h = W * 2, H * 2; T = [('LOST CAT', 'answers to Biscuit'), ('MOVING SALE', 'everything must go'), ('GUITAR LESSONS', 'all ages, all levels'), ('ROOM FOR RENT', 'sunny, near trains'), ('OPEN MIC', 'Tuesdays at 8'), ('WE BUY RECORDS', 'jazz, soul, latin')][i % 6]
+    d.text((w / 2, h * .12), T[0], font=font('anton', min(h * .15, w * .24 * 8 / len(T[0]))), fill='#161616', anchor='mm'); d.text((w / 2, h * .23), T[1], font=font('roadl', h * .055), fill='#222222', anchor='mm')
+    if i % 6 == 0: d.rectangle([w * .2, h * .3, w * .8, h * .68], fill='#b9a88f'); d.ellipse([w * .36, h * .36, w * .64, h * .64], fill='#4a3d33'); d.polygon([(w * .38, h * .44), (w * .38, h * .32), (w * .47, h * .38)], fill='#4a3d33'); d.polygon([(w * .62, h * .44), (w * .62, h * .32), (w * .53, h * .38)], fill='#4a3d33'); d.ellipse([w * .42, h * .46, w * .47, h * .5], fill='#e6c84a'); d.ellipse([w * .53, h * .46, w * .58, h * .5], fill='#e6c84a')
+    else: [d.rectangle([w * .1, h * (.32 + .05 * j), w * r.uniform(.55, .9), h * (.34 + .05 * j)], fill='#3a3a3a') for j in range(8)]
+    for j in range(9): x = w * (j + .5) / 9; d.line([(w * j / 9, h * .82), (w * j / 9, h)], fill='#8a8a86', width=2); d.line([(x, h * .85), (x, h * .97)], fill='#333333', width=max(2, w // 40))
+    if i % 2: [d.rectangle([w * j / 9, h * .82, w * (j + 1) / 9, h], fill='#8d8f8c') for j in r.sample(range(9), 3)]
+    return im.resize((W, H), Image.LANCZOS)

@@ -40,7 +40,8 @@ class Thing:
         if flip: F = F[:, ::-1]
         if c is None: c = s.charts[key] = Chart(key, w, h, s.dk or s.den, s.mat, dict(s.args, _m=s.mix), s.layer); c.by = s.name
         k = np.array([c.w / max(w, 1e-4), c.h / max(h, 1e-4)]); uv = uv * k
-        if s.L <= 0 and own and (s.L < 0 or not getattr(c, 'full', 0) or c.full == id(s)):
+        if s.L >= 0 and own and not hasattr(c, 'lev'): c.lev = s.L  # the finest level that has this piece is the one that is painted
+        if (s.L < 0 or s.L == getattr(c, 'lev', -9)) and own and (s.L < 0 or not getattr(c, 'full', 0) or c.full == id(s)):
             if s.L < 0: c.fine.append((uv[F], wP[F], wN[F]))
             else: c.uv.append(uv[F]); c.P.append(wP[F]); c.N.append(wN[F]); c.full = id(s) if key[0] != '@' and not s.args.get('once') else 1
         if s.L < 0: return

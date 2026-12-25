@@ -150,10 +150,187 @@ def closed(G): return np.concatenate([G, G[:, :1]], 1)[::-1]
 def bagshape(t, key, seed, step=((7, 7), (14, 15), (24, 28)), **k):
     G = closed(skin(seed, **k)); m, n = G.shape[:2]; w, h = 2 * k.get('wide', .76), k.get('long', .92) + k.get('ears', .15); t.sheet(key, G, w * .82, h, t.q(*step, (1, 1)), close=True)
 @thing(den=250, far=(5, 18, 110), cast=3, fine=1, uses='skin bagshape closed')
-def bag0(t): t.use('film', color='#0b0b0c', rough=.23, thin=.5); bagshape(t, 'skin', 3)
+def bag0(t): t.use('film', color='#0b0b0c', rough=.22, thin=.5); bagshape(t, 'skin', 3, wide=.82, long=.98, suck=.0005, bend=.12)
 @thing(den=250, far=(5, 18, 110), cast=3, fine=1, uses='skin bagshape closed')
-def bag1(t): t.use('film', color='#0c0c0e', rough=.27, thin=.8); bagshape(t, 'skin', 8, high=.44, r=.29, lumps=15, boxy=.55)
+def bag1(t): t.use('film', color='#0c0c0e', rough=.27, thin=.8); bagshape(t, 'skin', 8, wide=.86, long=.94, high=.44, r=.27, lumps=15, boxy=.55, suck=.00055, bend=.12)
 @thing(den=250, far=(5, 18, 110), cast=3, fine=1, uses='skin bagshape closed')
-def bag2(t): t.use('bagged', seed=21, haze=.42, tone='#c3cbd0', rough=.16); bagshape(t, 'skin', 15, high=.50, r=.27, lumps=16, boxy=.45)
+def bag2(t): t.use('bagged', seed=21, haze=.42, tone='#c3cbd0', rough=.16); bagshape(t, 'skin', 15, wide=.84, high=.50, r=.27, lumps=16, boxy=.45, suck=.0006, bend=.12)
 @thing(den=260, far=(5, 18, 110), cast=3, fine=1, uses='skin bagshape closed')
-def bag3(t): t.use('film', color='#cfd0cc', rough=.34, thin=.2, dirt=1.1); bagshape(t, 'skin', 27, wide=.56, long=.62, ears=.14, high=.36, r=.185, lumps=11)
+def bag3(t): t.use('film', color='#cfd0cc', rough=.34, thin=.2, dirt=1.1); bagshape(t, 'skin', 27, wide=.60, long=.68, ears=.14, high=.36, r=.185, lumps=11, suck=.0005, bend=.12)
+def tapes(t, x0, y0, z1, x1, y1, key):
+    """Brown tape over the middle of a box and down its ends."""
+    t.decal('fill', 0, 0, z1, .05, y1 - y0, d=(0, 0, 1), up=(0, 1, 0), col='#a8804e', rough=.22, hgt=1e-4, on=key); [t.decal('fill', 0, y, z1 - .04, .05, .08, d=(0, s, 0), col='#a8804e', rough=.22, hgt=1e-4, on=key) for y, s in ((y0, -1), (y1, 1))]
+def marks(W, H, i=0, ink=(52, 40, 30)):
+    """Printing on cartons: arrows, a glass, names nobody owns."""
+    from PIL import Image, ImageDraw
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); c = ink + (235,); n = [('GREENFIELD FARMS', 'FRESH PRODUCE', 'anton'), ('LUCKY RIVER', 'NOODLES  12 x 400 g', 'bung'), ('ALBA', 'olive oil', 'dm'), ('NORTH STAR', 'PAPER CO.', 'montb'), ('PRONTO', 'tomatoes', 'pac'), ('KEYSTONE', 'BOTTLING', 'bebas')][i % 6]
+    d.text((W * .5, H * .36), n[0], font=paint.font(n[2], H * .30 if len(n[0]) < 9 else H * .19), fill=c, anchor='mm'); d.text((W * .5, H * .62), n[1], font=paint.font('roadb', H * .11), fill=c, anchor='mm'); q = H * .11
+    for x in (W * .1, W * .18): d.polygon([(x, H * .72), (x + q * .5, H * .82), (x + q * .2, H * .82), (x + q * .2, H * .95), (x - q * .2, H * .95), (x - q * .2, H * .82), (x - q * .5, H * .82)], fill=c)
+    d.text((W * .72, H * .86), f'NET WT {12 + i * 5} LB', font=paint.font('road', H * .08), fill=c, anchor='mm'); return im
+def cartonbox(t, key, w, d, h, i=0, color='#b48a5c', open_=False, damp=.25):
+    """A cardboard box, long side along y."""
+    t.use('carton', color=color, damp=damp, dirt=.5); t.box(key, -d / 2, -w / 2, 0, d / 2, w / 2, h, .004, 't' if not open_ else '')
+    if not t.L:
+        ink = [(52, 40, 30), (150, 40, 32), (30, 80, 60), (30, 50, 110)][i % 4]
+        for x, s in ((d / 2, 1), (-d / 2, -1)): t.decal('sign', x, 0, h * .5, w * .8, h * .8, d=(s, 0, 0), img=lambda W, H: marks(W, H, i, ink), worn=.1, peel=0, thick=0, rough=.85, on=key)
+        t.decal('sign', 0, w / 2, h * .55, d * .55, h * .4, d=(0, 1, 0), img=lambda W, H: label(W, H, i), worn=.1, on=key); tapes(t, -d / 2, -w / 2, h, d / 2, w / 2, key); t.decal('groove', 0, 0, h, .004, w * .98, d=(0, 0, 1), up=(0, 1, 0), wide=.0025, depth=.0015, r=0, on=key); t.decal('dent', d / 2, w * .3, h * .8, w * .3, h * .4, depth=.008, on=key)
+def label(W, H, i=0):
+    from PIL import Image, ImageDraw
+    r = random.Random(i); im = Image.new('RGB', (W, H), '#f1efe8'); d = ImageDraw.Draw(im); x = W * .06
+    while x < W * .94: b = r.uniform(.006, .02) * W; d.rectangle([x, H * .5, x + b, H * .9], fill='#151515'); x += b + r.uniform(.006, .02) * W
+    for j in range(3): d.rectangle([W * .06, H * (.1 + .12 * j), W * r.uniform(.4, .9), H * (.15 + .12 * j)], fill='#3a3a3a')
+    return im
+@thing(den=230, far=(6, 24, 110), cast=3, uses='cartonbox tapes marks label')
+def box0(t): cartonbox(t, 'c', .50, .36, .34, 0)
+@thing(den=230, far=(6, 24, 110), cast=3, uses='cartonbox tapes marks label')
+def box1(t): cartonbox(t, 'c', .42, .32, .24, 3, '#c2a377')
+@thing(den=230, far=(6, 24, 110), cast=3, uses='cartonbox tapes marks label')
+def box2(t): cartonbox(t, 'c', .60, .40, .20, 4, '#e0ddd2')
+@thing(den=210, far=(6, 24, 110), cast=3, uses='marks tapes')
+def bundle(t):
+    """Boxes pressed flat and tied with string, standing on edge."""
+    r = np.random.default_rng(5); n = t.q(9, 4, 1); x = -.13
+    if t.L > 1: t.use('carton', damp=.8); t.box('b0', -.12, -.5, 0, .12, .5, .72, 0, 't'); return
+    for i in range(n):
+        th = r.uniform(.016, .034) * 9 / n; w, h = r.uniform(.80, 1.16), r.uniform(.56, .80); t.use('carton', color=['#b48a5c', '#a87d50', '#c4a274'][i % 3], damp=.8, dirt=.6)
+        with t.at(x + th / 2, r.uniform(-.05, .05), 0, r.uniform(-2, 2), r.uniform(-3, 5), r.uniform(-1.5, 1.5)): t.box('b0' if i == n - 1 else f'b{1 + i % 2}', -th / 2, -w / 2, 0, th / 2, w / 2, h, .003, 't')
+        x += th
+    t.use('cloth', color='#d8d2bf', den=300)
+    for y in (-.26, .22): t.tube('string', soft([(x + .012, y, .0), (x + .012, y + .01, .70), (-.14, y + .02, .74), (-.15, y + .01, .0)], .05, 3), .0028, 4)
+    t.decal('sign', x, .02, .36, .8, .42, img=lambda W, H: marks(W, H, 5), worn=.35, peel=0, thick=0, rough=.85, on='b0'); t.decal('groove', x, .0, .34, .003, .8, wide=.004, depth=.002, r=0, on='b0'); t.decal('dent', x, -.3, .55, .3, .3, depth=.012, on='b0')
+@thing(den=170, far=(7, 30, 130), cast=3)
+def mattress(t):
+    """An old mattress in a plastic cover, leaning on whatever is behind it (-x)."""
+    m, n = t.q(9, 4, 2), t.q(13, 6, 3); r = np.random.default_rng(3); L = 1.90; H = .99; u, w = np.linspace(0, 1, n), np.linspace(0, 1, m); U, Wv = np.meshgrid(u, w); bend = .10 * np.sin(U * pi) * (1 - Wv); f = lambda s: np.stack([s * (.115 * (np.clip(1 - (2 * U - 1) ** 10, 0, 1) * np.clip(1 - (2 * Wv - 1) ** 10, 0, 1)) ** .5 + .004) + bend - .16 * (1 - Wv) ** 1.3, (U - .5) * L * (1 - .02 * np.sin(Wv * 3)), (1 - Wv) * H * (1 - .05 * np.sin(U * pi))], -1)
+    t.use('bedding', den=170); t.sheet('front', f(1), L, H); t.sheet('back', f(-1), L, H, flip=True)
+@paint.mat
+def bedding(c, **k):
+    """Quilted cloth with stains behind clear film."""
+    import ray
+    q = .16; u, w = c.s / q, c.t / q; d = np.minimum(np.abs((u + w) % 1 - .5), np.abs((u - w) % 1 - .5)); a = c.fbm(.3, 4, seed=1); st = paint.step(.18, .5, c.fbm(.28, 4, seed=2)); c.col[:] = paint.C('#cfc8b8') * (1 + .1 * a)[:, None]; c.mix(paint.step(.06, .0, d) * .35, paint.C('#8c8576')); c.mix(st * .45, paint.C('#8a6a3e')); c.hgt += .010 * np.sqrt(np.clip(d * 2, 0, 1)); f = c.fbm(.07, 5, (1, .5, 1), 3); g = paint.step(.35, .8, c.fbm(.03, 3, (1, .3, 1), 5)); c.hgt += .004 * f; c.mix(.25 + .35 * g, paint.C('#c9d0d2')); c.rough[:] = .2 + .12 * f; paint.grime(c, .9, .25)
+@thing(den=240, far=(6, 24, 100), cast=3)
+def crate(t):
+    """Milk crate, upside down as a seat."""
+    t.use('plastic', color='#2f5fa8', scuff=.7, fade=.4); w = .165; h = .28; p = lambda *a, **k: t.box(*a, **k); [p('top', -w, -w + i * .055, h - .012, w, -w + i * .055 + .018, h, .002, 't') for i in range(t.q(7, 0, 0))] if t.L < 1 else p('topf', -w, -w, h - .012, w, w, h, 0, 't')
+    for s in (-1, 1):
+        for z0, z1 in (((0, .03), (.10, .118), (.17, .188), (.245, h)) if t.L < 1 else ((0, h),)): p('side', s * w - .006, -w, z0, s * w + .006, w, z1, .002, 'tb' if t.L < 1 else ''); p('side', -w, s * w - .006, z0, w, s * w + .006, z1, .002, 'tb' if t.L < 1 else '')
+        if t.L < 1: [p('up', a - .011, b - .011, 0, a + .011, b + .011, h - .004, .003, '') for a, b in ((s * w, w), (s * w, -w), (s * w, 0), (0, s * w))]
+@thing(den=230, far=(6, 24, 100), cast=3)
+def chair(t):
+    """Office chair somebody has given up: tipped, one wheel gone."""
+    with t.at(0, 0, .02, 0, 14, 6):
+        t.use('cloth', color='#2c3440', dirt=1.4); q = rrect(.46, .46, .09, t.q(4, 2, 1)); t.prism('seat', q, .44, .52, .02, 'tb', smooth=60); t.use('plastic', color='#17181a', scuff=.8); t.tube('post', [(0, 0, .12), (0, 0, .44)], .026, t.q(10, 6, 4))
+        for i in range(5):
+            a = i / 5 * tau + .3; t.tube('leg', [(0, 0, .12), (.27 * math.cos(a), .27 * math.sin(a), .075)], .019, t.q(6, 4, 3), squash=.7)
+            if i and t.L < 2: t.disc('wheel', .27 * math.cos(a), .27 * math.sin(a), .0, .026, t.q(10, 6), .05)
+        with t.at(-.26, 0, .60, 0, -12): t.use('cloth', color='#2c3440', dirt=1.2); t.box('back', -.03, -.21, 0, .03, .21, .46, .022, 'tb'); t.use('plastic', color='#17181a'); t.box('bar', -.05, -.03, -.12, -.03, .03, .2, .004, 'tb')
+@thing(den=300, far=(6, 24, 80), cast=3)
+def umbrella(t):
+    """Dead umbrella: cloth blown inside out, ribs in the air."""
+    n = 8; r = np.random.default_rng(2); R = .46; k = t.q(4, 2, 1); a = np.repeat(np.linspace(0, tau, n + 1)[:-1], 1); G = []
+    with t.at(0, 0, .16, 0, 76, 20):
+        t.use('cloth', color='#17181c', rough=.6, dirt=1); lift = r.uniform(-.10, .24, n); lift[5:7] = -.3; J = n * (2 if t.L < 1 else 1)
+        for q in np.linspace(0, 1, k + 1):
+            row = []
+            for j in range(J + 1): b = j / J * n; i = int(b) % n; f = b - int(b); l = lift[i] * (1 - f) + lift[(i + 1) % n] * f; rad = R * q * (1 - .12 * math.sin(f * pi)); row.append((rad * math.cos(b / n * tau), rad * math.sin(b / n * tau), .14 - .16 * q ** 2 + l * q ** 2))
+            G.append(row)
+        t.sheet('cloth', np.array(G), 1.9, .5, two=True, close=True); t.use('chrome', spots=.6)
+        if t.L < 2:
+            t.tube('stick', [(0, 0, .2), (0, 0, -.62)], .006, 5); [t.tube('rib', [(0, 0, .13), (R * .5 * math.cos(b), R * .5 * math.sin(b), .08 + lift[i] * .25), (R * 1.03 * math.cos(b), R * 1.03 * math.sin(b), -.02 + lift[i])], .0022, 3) for i, b in enumerate(a)]
+            t.use('plastic', color='#101012'); t.tube('hook', curve([(0, 0, -.60), (0, 0, -.68), (.03, 0, -.72), (.06, 0, -.69), (.06, 0, -.66)], 8), .010, t.q(6, 4))
+
+# ---------------------------------------------------------------- lamps
+def paper(t, R, z, a, w, h, img, on, worn=.35, **k):
+    """Something stuck round a post of radius R at the angle a."""
+    b = math.radians(a); t.decal('sign', R * math.cos(b), R * math.sin(b), z, w, h, d=(math.cos(b), math.sin(b), 0), img=img, worn=worn, on=on, deep=max(.03, R), **k)
+def dirtypole(t, key, R, seed=0, n=7, z0=.9, z1=2.0):
+    """What a post collects at the height of hands: stickers, notes, tape, tags."""
+    r = random.Random(seed)
+    for i in range(n):
+        z, a = r.uniform(z0, z1), r.uniform(0, 360); k = r.random()
+        if k < .55: s = r.uniform(.05, .09); paper(t, R(z), z, a, s * r.uniform(.8, 1.3), s, lambda W, H, q=r.randrange(40): sticker(W, H, q), key, r.uniform(.1, .7), turn=r.uniform(-14, 14), seed=i)
+        elif k < .75: paper(t, R(z), z, a, min(.20, R(z) * 2.6), min(.27, R(z) * 3.4), lambda W, H, q=r.randrange(6): paint.flyer(W, H, q), key, r.uniform(.2, .8), turn=r.uniform(-4, 4), seed=i, rough=.8)
+        elif k < .9: t.decal('fill', R(z) * math.cos(a), R(z) * math.sin(a), z, .12, r.uniform(.03, .05), d=(math.cos(a), math.sin(a), 0), col='#c9c6b8', rough=.5, a=.5, on=key, deep=R(z))
+        else: t.decal('tagline', R(z) * math.cos(a), R(z) * math.sin(a), z, min(.22, R(z) * 3), .12, d=(math.cos(a), math.sin(a), 0), seed=i, ink=r.choice(['#0c0c0e', '#d8d8d2', '#2a4a8c', '#a3262a']), on=key, deep=R(z))
+def polebase(t, W0, W1, H, n=8):
+    """Cast foot with eight sides, a door and its bolts; the ground plate below."""
+    o = lambda w: [(w / 2 / math.cos(pi / 8) * math.cos(a), w / 2 / math.cos(pi / 8) * math.sin(a)) for a in (np.arange(8) + .5) / 8 * tau]; t.lathe('foot', soft([(W0 / 2 * 1.10, 0), (W0 / 2 * 1.10, .035), (W0 / 2, .05), (W0 / 2 * .96, H * .55), (W1 / 2 * 1.15, H * .86), (W1 / 2 * 1.12, H * .93), (W1 / 2, H)], .02, t.q(2, 1, 1)) if t.L < 2 else [(W0 / 2, 0), (W0 / 2 * .96, H * .55), (W1 / 2, H)], t.q(24, 12, 6), sharp=30)
+    t.decal('groove', W0 / 2 * .97, 0, H * .36, W0 * .52, H * .44, wide=.004, on='foot'); t.decal('rivets', W0 / 2 * .97, 0, H * .36, W0 * .44, H * .40, nx=2, ny=2, r=.008, on='foot'); [t.bolt(W0 / 2 * 1.02 * math.cos(a), W0 / 2 * 1.02 * math.sin(a), .036, (0, 0, 1), .013, .018) for a in (.785, 2.356, 3.927, 5.498)]
+@thing(den=150, far=(16, 70, 420), cast=15, tall=1)
+def lamp(t):
+    """The usual lamp of the avenues: eight sided steel pole, 9.1 m, a bent arm, flat LED head at x 2.74."""
+    t.use('galv', bright=.95, wear=.18, dull=.9, dirt=1, tint=1); polebase(t, .40, .24, .56); R = lambda z: .104 - .046 * z / 9.14; n = 8
+    t.lathe('shaft', [(R(z), z) for z in ((.52, 9.14) if t.L else (.52, 3.2, 9.14))], n if t.L < 2 else 5, 22.5, 382.5, sharp=30); t.lathe('cap', [(R(9.14) * 1.2, 9.10), (R(9.14) * 1.2, 9.17), (0, 9.20)], t.q(8, 6, 0)); dirtypole(t, 'shaft', R, 3, 9, .85, 2.1)
+    A = curve([(.05, 0, 8.78), (.7, 0, 9.02), (1.6, 0, 9.13), (2.46, 0, 9.12)], t.q(9, 4, 2)); t.tube('arm', A, np.linspace(.040, .028, len(A)), t.q(8, 5, 3)); t.tube('stay', [(.05, 0, 9.0), (1.0, 0, 9.085)], .014, t.q(5, 3, 0)); 
+    for z in (8.76, 9.02): t.lathe('clamp', [(R(z) * 1.08, z - .05), (R(z) * 1.25, z - .045), (R(z) * 1.25, z + .045), (R(z) * 1.08, z + .05)], t.q(10, 6, 0))
+    t.use('alu', bright=.85, dirt=1.4, den=200); o = [(2.40, -.05), (2.52, -.155), (2.98, -.165), (3.08, -.10), (3.08, .10), (2.98, .165), (2.52, .155), (2.40, .05)]; t.prism('head', o, 9.065, 9.155, .014, 'tb' if t.L < 2 else 't')
+    if t.L < 2: t.lathe('eye', [(.042, 9.15), (.042, 9.20), (.030, 9.215), (0, 9.215)], t.q(10, 6)); [t.box('rib', x, -.12, 9.15, x + .012, .12, 9.172, .002, 't') for x in np.arange(2.60, 2.94, .045)][:0]
+    t.use('lamp', color='#f3ecd8', glow=1, den=170); t.prism('led', [(2.56, -.12), (2.96, -.125), (2.96, .125), (2.56, .12)], 9.055, 9.066, 0, 'b', sides=False); t.decal('slots', 2.76, 0, 9.055, .38, .22, d=(0, 0, -1), up=(1, 0, 0), nx=6, ny=8, share=.72, r=.3, col='#fffaf0', depth=0, on='led')
+@thing(den=170, far=(14, 60, 420), cast=15, tall=1)
+def crook(t):
+    """Bishop's crook, black, with the bell shaped lantern at x 1.25."""
+    n = t.q(24, 12, 6); t.use('enamel', color='#161918', gloss=.30, wear=.22, thick=1, rust=1, dirt=.8); S = lambda p, r: soft(p, r, t.q(2, 1, 1)); full = [(.265, 0), (.265, .05), (.225, .075), (.215, .16), (.228, .185), (.205, .23), (.190, .62), (.205, .66), (.205, .69), (.150, .74), (.128, .92), (.142, .95), (.142, .98), (.105, 1.02)]
+    t.lathe('foot', S(full, .012) if t.L < 2 else [(.26, 0), (.21, .2), (.2, .68), (.11, 1.02)], n, sharp=50); t.decal('leaves', 0, 0, .42, 9, .34, n=8, depth=.010, on='foot', deep=9); t.decal('flute', 0, 0, .83, 9, .16, n=16, depth=.005, on='foot', deep=9)
+    R = lambda z: .098 - .042 * (z - 1) / 4.6; t.lathe('shaft', [(R(z), z) for z in np.linspace(1.0, 5.62, t.q(3, 2, 2))], n, sharp=60); t.decal('flute', 0, 0, 3.3, 9, 4.7, n=16, depth=.0045, z0=1.05, z1=5.5, on='shaft', deep=9); dirtypole(t, 'shaft', R, 9, 6, 1.1, 2.1)
+    if t.L < 2:
+        for z, r in ((2.9, .098), (4.6, .085), (5.60, .088)): t.lathe('ring', S([(R(z) * .95, z - .05), (r, z - .035), (r * .9, z - .012), (r * 1.08, z), (r * .9, z + .012), (r, z + .035), (R(z) * .95, z + .05)], .006), n)
+    c = lambda a: (.60 - .62 * math.cos(math.radians(a)), 0, 5.86 + .74 * math.sin(math.radians(a))); P = np.array([(0, 0, 5.6)] + [c(a) for a in np.linspace(0, 180, t.q(17, 8, 5))] + [(1.25, 0, 5.74)][:0]); P[1:, 0] = (P[1:, 0] + .02) * 1.25 / 1.24; t.tube('arc', P, np.linspace(.052, .030, len(P)), t.q(10, 6, 4))
+    if t.L < 2:  # the scrolls inside the crook
+        spir = lambda x, z, r, a0, turn, m: [(x + r * (1 - .78 * q) * math.cos(a0 + turn * q), 0, z + r * (1 - .78 * q) * math.sin(a0 + turn * q)) for q in np.linspace(0, 1, m)]
+        t.tube('scroll', spir(.40, 5.94, .36, 3.3, -7.6, t.q(26, 13)), np.linspace(.024, .010, t.q(26, 13)), t.q(7, 4)); t.tube('scroll2', spir(-.13, 5.66, .13, -.2, 7.4, t.q(18, 9)), np.linspace(.016, .007, t.q(18, 9)), t.q(6, 4)); t.tube('scroll2', spir(.86, 6.22, .17, .9, -7.2, t.q(18, 9)), np.linspace(.016, .007, t.q(18, 9)), t.q(6, 4)); t.lathe('ball', [(0, 5.72), (.03, 5.75), (0, 5.78)], 0)
+    with t.at(1.25, 0, 0):  # hood, neck, glass
+        t.lathe('hood', S([(.030, 5.92), (.052, 5.88), (.045, 5.83), (.075, 5.80), (.092, 5.74), (.086, 5.70), (.150, 5.63), (.215, 5.54), (.232, 5.47), (.226, 5.44)][::-1], .012) if t.L < 2 else [(.23, 5.44), (.21, 5.55), (.08, 5.72), (.04, 5.92)], n, sharp=60); t.use('shade', color='#0b0b0a'); t.lathe('in', [(.10, 5.60), (.222, 5.442)], t.q(16, 10, 0))
+        t.use('lamp', color='#f6e8c8', glow=1, rough=.12, den=220); t.lathe('bowl', S([(0, 5.20), (.10, 5.215), (.170, 5.28), (.200, 5.37), (.198, 5.45)], .03) if t.L < 2 else [(0, 5.2), (.17, 5.28), (.2, 5.45)], n, sharp=70); t.decal('flute', 0, 0, 5.33, 9, .3, n=28, depth=.0035, sharp=0, on='bowl', deep=9)
+@thing(den=170, far=(16, 60, 320), cast=7, tall=1)
+def parklamp(t):
+    """Lamp of the parks: fluted iron post, 3.4 m, glass acorn on top."""
+    n = t.q(20, 10, 6); S = lambda p, r: soft(p, r, t.q(2, 1, 1)); t.use('enamel', color='#1c211e', gloss=.32, wear=.2, thick=1, rust=1); t.lathe('foot', S([(.21, 0), (.21, .04), (.18, .06), (.165, .30), (.175, .33), (.120, .42), (.085, .62), (.095, .65), (.062, .70)], .012) if t.L < 2 else [(.2, 0), (.17, .32), (.06, .7)], n, sharp=50); t.decal('leaves', 0, 0, .18, 9, .22, n=8, depth=.008, on='foot', deep=9)
+    t.lathe('shaft', [(.058, .68), (.043, 2.72)], n, sharp=60); t.decal('flute', 0, 0, 1.7, 9, 2.1, n=12, depth=.0035, on='shaft', deep=9); t.lathe('crown', S([(.043, 2.68), (.070, 2.72), (.050, 2.76), (.045, 2.84), (.105, 2.94), (.135, 2.97), (.135, 3.0), (.110, 3.01)], .01) if t.L < 2 else [(.043, 2.7), (.13, 3.0)], n)
+    t.use('lamp', color='#f4ead2', glow=1, rough=.15, den=220); t.lathe('acorn', S([(.108, 3.0), (.175, 3.12), (.185, 3.24), (.150, 3.36), (.105, 3.40)], .05) if t.L < 2 else [(.11, 3.0), (.185, 3.2), (.1, 3.4)], n, sharp=70); t.decal('flute', 0, 0, 3.2, 9, .5, n=24, depth=.003, sharp=0, on='acorn', deep=9)
+    t.use('enamel', color='#1c211e', gloss=.32, wear=.2); t.lathe('cap', S([(.112, 3.39), (.118, 3.41), (.090, 3.47), (.040, 3.52), (.022, 3.56), (.028, 3.59), (0, 3.64)], .01) if t.L < 2 else [(.115, 3.4), (0, 3.6)], n)
+# ---------------------------------------------------------------- traffic signals
+def pushbutton(t, R, z=1.05, a=90):
+    with t.at(0, 0, z, a):
+        t.use('enamel', color='#c98f12', gloss=.4, wear=.4, den=420); t.box('pbox', R - .004, -.055, -.075, R + .052, .055, .075, .008, 'tb', r0=0); t.use('alu', den=420, dirt=.4)
+        with t.at(R + .052, 0, 0, 0, 90): t.lathe('knob', [(.028, 0), (.028, .012), (.020, .018), (0, .018)], t.q(12, 6, 0))
+        t.use('galv', den=420)
+        with t.at(R + .008, 0, .20): t.plate('psign', rrect(.128, .205, .01, t.q(3, 1, 1)), .002); t.decal('sign', 0, 0, 0, .125, .20, worn=.2, peel=0, on='psign', img=lambda W, H: paint.words([('PUSH BUTTON', 1, 'road', (15, 15, 15)), ('TO CROSS', 1, 'road', (15, 15, 15)), ('STREET', 1, 'road', (15, 15, 15)), ('', .4), ('WAIT FOR', .8, 'road', (15, 15, 15)), ('WALK', 1.3, 'roadb', (20, 110, 60)), ('SIGNAL', .8, 'road', (15, 15, 15))], W, H, back=(240, 240, 236)))
+def signalpole(t, arm):
+    H = 6.4 if arm else 4.15; R0, R1 = (.108, .076) if arm else (.074, .060); R = lambda z: R0 + (R1 - R0) * z / H; t.use('galv', bright=.9, wear=.24, dull=1, dirt=1.2, tint=1); polebase(t, .47 if arm else .40, R0 * 2.3, .60); n = t.q(16, 8, 5); t.lathe('shaft', [(R(z), z) for z in ((.55, H) if t.L else (.55, 2.4, H))], n); t.lathe('cap', [(R1 * 1.12, H - .03), (R1 * 1.15, H + .02), (0, H + .06)], t.q(12, 6, 0)); dirtypole(t, 'shaft', R, 21 + arm, 12, .8, 2.15)
+    if t.L < 2:
+        pushbutton(t, R(1.05)); t.use('galv', bright=.8, tint=1)
+        for z in (2.86, 3.84):  # the arms that hold the head at x .22
+            t.tube('hold', [(R(z) * .6, 0, z), (.215, 0, z), (.215, 0, z + (.05 if z < 3.3 else -.05))], .017, t.q(8, 5)); t.lathe('band', [(R(z) * 1.02, z - .03), (R(z) + .010, z - .025), (R(z) + .010, z + .025), (R(z) * 1.02, z + .03)], t.q(14, 8))
+        t.use('rubber', dirt=.5); t.tube('wire', curve([(R(3.9), .02, 3.95), (.13, .05, 4.02), (.19, .02, 3.93), (.2, 0, 3.88)], 8), .007, t.q(5, 3))
+    if arm:
+        P = np.array([(0, -.06, 5.60), (0, -1.2, 5.74), (0, -3.2, 5.84), (0, -5.55, 5.88)]); A = curve(P, t.q(9, 5, 3)); t.use('galv', bright=.9, wear=.2, dull=1, tint=1); t.tube('arm', A, np.linspace(.055, .032, len(A)), t.q(10, 6, 3)); t.tube('tie', [(0, -.03, 6.28), (0, -3.6, 5.90)], .011, t.q(5, 3, 0)); t.lathe('band2', [(R(5.6) * 1.02, 5.50), (R(5.6) + .016, 5.51), (R(5.6) + .016, 5.69), (R(5.6) * 1.02, 5.70)], t.q(14, 8, 0))
+        if t.L < 2:
+            for y in (-5.25, -2.9): t.box('hang', -.045, y - .035, 5.40, .045, y + .035, 5.95, .006, 'tb'); t.box('hang2', .0, y - .025, 5.84, .10, y + .025, 5.88, .004, 'tb')
+            t.use('rubber', dirt=.4); t.tube('cable', curve([(.03, -.1, 5.66), (.05, -1.6, 5.70), (.05, -2.8, 5.76), (.05, -4.2, 5.79), (.05, -5.2, 5.84)], 12), .009, 3)
+@thing(den=150, far=(16, 70, 380), cast=15, tall=1, uses='signalpole pushbutton polebase dirtypole paper')
+def signal0(t): signalpole(t, 0)
+@thing(den=150, far=(16, 70, 380), cast=15, tall=1, uses='signalpole pushbutton polebase dirtypole paper')
+def signal1(t): signalpole(t, 1)
+@thing(den=330, far=(26, 90, 420), cast=7, ground=False)
+def head(t):
+    """Three lights in yellow boxes, middle at 0, looking along +x; the lit lamp is a thing of its own."""
+    Y = dict(color='#c98a0a', gloss=.40, wear=.16, dirt=.7, foot=0, fade=.25, base=('#3b3a36', .6, 0))
+    for i in range(3):
+        z = .36 * (1 - i); t.use('enamel', **Y)
+        if t.L > 1: continue
+        t.box('box', -.105, -.168, z - .175, .078, .168, z + .175, .022, 'tb', r0=.022); t.box('door', .072, -.160, z - .168, .094, .160, z + .168, .010, '')
+        t.plate(f'face', rrect(.32, .336, .02, t.q(3, 1)), .0, holes=[], back=None) if False else None
+        with t.at(.094, 0, z, 0, 90): t.lathe('visor', [(.152, 0), (.156, .10), (.150, .20)], t.q(18, 9), 38, 322); t.use('shade', color='#0a0a0a', rough=.7); t.lathe('vin', [(.149, .199), (.151, 0)], t.q(18, 9), 38, 322); t.lathe('plate', [(.24, .001), (.148, .001)][::1], t.q(4, 4), 45, 405, sharp=1) if t.L < 1 else None
+        with t.at(.094, 0, z, 0, 90): t.use('plastic', color=['#4a1310', '#5a4410', '#123f2c'][i], rough=.18, scuff=0, dirt=.5, foot=0); t.lathe(f'lens{i}', [(.150, .002), (.10, .014), (0, .022)], t.q(16, 8), sharp=80)
+        if t.L < 1: t.use('enamel', **Y); t.box('hinge', .06, .165, z + .08, .10, .180, z + .13, .003, 'tb'); t.box('hinge', .06, .165, z - .13, .10, .180, z - .08, .003, 'tb'); t.use('galv', den=500); t.bolt(.088, -.172, z + .1, (0, -1, 0), .010, .016); t.bolt(.088, -.172, z - .1, (0, -1, 0), .010, .016)
+    if t.L < 2: t.use('enamel', **Y); t.lathe('top', [(.034, .53), (.034, .565), (.022, .575), (0, .575)], t.q(10, 6)); t.lathe('top', [(0, -.575), (.022, -.575), (.034, -.565), (.034, -.53)], t.q(10, 6))
+    else: t.box('boxf', -.105, -.168, -.535, .09, .168, .535, 0, 'tb'); t.use('shade', color='#0a0a0a'); [t.prism('eye', [(0, 0)], 0, 0) if 0 else t.card('eyef', .28, .28, False, .092, 0, .36 * (1 - i) - .14) for i in range(3)]
+@thing(den=330, far=(26, 90, 420), cast=3, ground=False)
+def walkbox(t):
+    """Housing of the walk signal; its face is at x .104."""
+    t.use('plastic', color='#1a1b1b', rough=.45, scuff=.4, foot=0, dirt=.8); t.box('box', -.10, -.225, -.225, .085, .225, .225, .02 if t.L < 2 else 0, 'tb', r0=.02)
+    if t.L < 2:
+        t.box('door', .08, -.215, -.215, .100, .215, .215, .008, 'tb')
+        with t.at(.1, 0, 0): t.sweep('hood', [(0, -.212, -.14), (0, -.212, .205), (0, .212, .205), (0, .212, -.14)], [(-.002, 0), (.002, 0), (.002, .14), (-.002, .14)], up=(1, 0, 0), caps=False)
+        t.use('galv', den=300); t.tube('hold', [(-.09, 0, .10), (-.17, 0, .10)], .016, t.q(8, 5)); t.tube('hold', [(-.09, 0, -.10), (-.17, 0, -.10)], .016, t.q(8, 5))
+    t.use('shade', color='#070707', rough=.35, den=330); t.card('face', .40, .40, False, .1012, 0, -.20)
