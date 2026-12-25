@@ -83,7 +83,7 @@ export function createSounds(play) {
       ride(dt, wx); others(dt, street && !kind); if (street) people(dt);
       // your own breath, water, whistling for a cab
       if (me.speed > 4.4 && !v) breath += dt; else breath = Math.max(0, breath - dt * 2); if (breath > 9 && (strokeT -= dt) < 0) { strokeT = 1.35; cry('pant', me, 0.28); } const swim = me.mode === 'swim'; if (swim && !swam) hit('splash', null, { gap: 1 }); swam = swim; if (swim && (strokeT -= dt) < 0) { strokeT = me.speed > 0.4 ? 0.85 : 2.4; hit('stroke', null, { gain: 0.9 }); } const h = ctl.held('hail') && !v; if (h && !hailed && !kind && late('whistle', 2.5)) cry('whistle', me, 0.9); hailed = h;
-      radio.update(dt, { cabin: !!cabin, first: !!first, street, room: kind, talking, clock: P, weather: walk.weather?.kind });
+      radio.update(dt, { cabin: !!cabin, first: !!first, street, room: kind, shop: kind === 'shop' ? R : null, talking, clock: P, weather: walk.weather?.kind });
     },
     reset() { if (!game) return; eng?.s.end(0.05); cyc?.s.end(0.05); heli?.s.end(0.1); for (const s of sirens.values()) s.s.end(0.05); for (const h of horns.values()) h.off(); drop(); speech?.stop(); radio?.leave(); sound()?.api?.close(1, 20000); const api = sound()?.api; if (api) { api.more = api.cycles = null; api.riding = false; api.floor = ''; } game.room(''); for (const n of ['shop', 'lobby', 'roof', 'tin', 'water']) game.loop(n, 0); hist.t = null; },
   };

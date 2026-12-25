@@ -10,6 +10,7 @@ export function sentences(text, max = 180) { const out = []; let s = ''; for (co
 /** o: { murmur(text, who, volume, at): the own throat, enabled(): voices wanted? } */
 export function createSpeech({ murmur, enabled = () => true, synth = globalThis.speechSynthesis }) {
   let S = null, now = null, n = 0, tried = 0; const load = () => { try { const l = synth?.getVoices?.() || []; if (l.length) S = sortVoices(l); } catch { S = null; } }; load(); try { synth?.addEventListener?.('voiceschanged', load); } catch { /* old browsers have none */ }
+  const prime = () => { if (!enabled() || !S) return; removeEventListener('pointerup', prime); removeEventListener('keyup', prime); try { if (!synth.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch { /* it will murmur then */ } }; if (synth && globalThis.addEventListener) { addEventListener('pointerup', prime); addEventListener('keyup', prime); } // phones let a page speak only after a tap that asked for it
   const stop = () => { if (!now) return; const q = now; now = null; try { synth.cancel(); } catch { /* nothing to stop */ } q.end?.(false); };
   return {
     get able() { return !!S?.all.length && tried < 3; }, get busy() { return !!now; }, stop,
