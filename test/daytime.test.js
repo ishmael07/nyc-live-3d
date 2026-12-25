@@ -19,3 +19,6 @@ test('the words the rest of the game uses still work, and a choice outlives a re
   c.fix(6.5); assert.equal(c.light, 'h6.50'); near(createDaytime({ now, store: s }).hour, 6.5, 0.001); const was = c.light; c.light = 'night'; c.light = was; near(c.hour, 6.5, 0.01, 'a job puts it back'); c.cycle(20); const d = createDaytime({ now, store: s }); assert.equal(d.mode, 'cycle'); near(d.hour, 20, 0.01); c.light = 'auto'; assert.equal(c.mode, 'live'); c.light = 'nonsense'; assert.equal(c.mode, 'live');
   let n = 0; const end = c.on(() => n++); c.fix(3); end(); c.fix(4); assert.equal(n, 1); assert.equal(say(0), '12:00 AM'); assert.equal(say(16.5), '4:30 PM'); assert.equal(say(12.999), '1:00 PM');
 });
+test('the streets empty and fill with the hour that was chosen, and live by the real clock otherwise', async () => {
+  const { hourOf: street, hourNow } = await import('../src/walk/people/places.js'), { daytime } = await import('../src/walk/daytime.js'); assert.equal(street(null), hourNow()); daytime.fix(3); assert.ok(Math.abs(street(1) - 3) < 0.01); daytime.live(); assert.equal(street(null), hourNow());
+});
