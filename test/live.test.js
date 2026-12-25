@@ -29,6 +29,16 @@ test('GTFS-realtime with NYCT extension decodes', () => {
   const [u] = readSubwayFeed(f, net); assert.equal(u.dir, 'S'); assert.equal(u.assigned, true); assert.equal(u.stops[0].id, '127'); assert.equal(u.stops[0].track, '1');
   const t = new Train(net, u.id); t.update(u, 1797890000); assert.equal(t.path.ids[t.first - 1], '126');
   t.step(1797890000); const w0 = t.where(1797890000); assert.equal(t.path.ids[w0.i], '127'); });
+test('the two directions of a line never share a place, except where the real line has one track for both or two on top of each other', () => {
+  const near = {}, shared = {}; let sum = 0; for (const [k, e] of net.edges) { const [a, b, d] = k.split('>'), o = net.edges.get(`${b}>${a}>S`), f = e.f; if (d !== 'N' || !o) continue; assert.equal(e.one, o.one, k);
+    for (let i = 0; i + 3 < f.length; i += 3) { const dx = f[i + 3] - f[i], dy = f[i + 4] - f[i + 1], L = Math.hypot(dx, dy), n = Math.max(1, Math.round(L / 10)); if (L < 0.5) continue; sum += L; for (let q = 0; q < n; q++) { const u = (q + 0.5) / n, g = net.oppositeGap(a, b, 'N', f[i] + dx * u, f[i + 1] + dy * u, dy / L, -dx / L, 30); if (g !== null && Math.abs(g) < 3) (e.one ? shared : near)[k] = ((e.one ? shared : near)[k] || 0) + L / n; } } }
+  assert.ok(sum > 350000); for (const k in near) assert.ok(near[k] < 60 && k === 'D43>D42>N', `${k}: ${Math.round(near[k])} m closer than 3 m`); // Coney Island: the tracks really cross in front of the terminal
+  for (const k in shared) { const e = net.edges.get(k); assert.ok(e.one === 2 || e.x || /^S0/.test(k), `${k} shares a track`); } // a middle express track, used in one direction at a time, or the single track of the Franklin shuttle
+});
+test('trains keep their place from one stretch to the next, and the way through a stop leads straight on', () => {
+  for (const p of net.patterns) { const s = p[3], d = p[1]; for (let i = 1; i + 1 < s.length; i++) { const a = net.edges.get(`${s[i - 1]}>${s[i]}>${d}`), b = net.edges.get(`${s[i]}>${s[i + 1]}>${d}`), n = a.f.length; const off = Math.hypot(a.f[n - 3] - b.f[0], a.f[n - 2] - b.f[1]); assert.ok(off < 0.11, `${s[i]} ${d} ${off}`); } }
+  for (const id in net.stops) { const N = net.way(id, 'N'), S = net.way(id, 'S'); if (N.head && S.head && N.length === 3 && S.length === 3) assert.ok(N.head.x * S.head.x + N.head.y * S.head.y < 0.3, `${id}: both sides of the station lead the same way`); if (N.length === 3) assert.notEqual(N[0], N[2]); }
+});
 test('station layouts keep every track continuous and at its platform', () => {
   const n2 = Object.assign(new Network(J('subway.json')), { layouts: J('platforms.json') }); let shifted = 0, worst = 0;
   for (const [r, d, , s] of n2.patterns) { const p = new Path(n2, s, d); shifted += p.cs.filter((c) => c?.sh).length; let a = [...p.point(0, [0, 0, 0])]; for (let x = 5; x < p.len; x += 5) { const b = [...p.point(x, [0, 0, 0])]; worst = Math.max(worst, Math.hypot(b[0] - a[0], b[1] - a[1])); a = b; } assert.ok(worst < 12, `${r}${d} ${worst}`); p.cs.forEach((c) => c && assert.ok(Math.abs(c.sh) < 16, r + c.sh)); }

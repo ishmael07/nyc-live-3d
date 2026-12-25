@@ -81,7 +81,7 @@ export function createStructure({ data, net, env }) {
   const post = (x, y, z0, z1, r, k) => { for (const [a, b, n] of [[[-r, -r], [r, -r], [0, -1, 0]], [[r, -r], [r, r], [1, 0, 0]], [[r, r], [-r, r], [0, 1, 0]], [[-r, r], [-r, -r], [-1, 0, 0]]]) quad([x + a[0], y + a[1], z0], [x + b[0], y + b[1], z0], [x + b[0], y + b[1], z1], [x + a[0], y + a[1], z1], n, k); };
   for (const id in net.stops) for (const dir of 'NS') {
     const s = net.stops[id]; if (s.z < 0 || done.has(id + dir)) continue;
-    const nxt = net.next[dir].get(id)?.[0]; if (!nxt) continue; done.add(id + dir);
+    const nxt = net.way(id, dir).next; if (!nxt) continue; done.add(id + dir);
     const e = net.edges.get(`${id}>${nxt}>${dir}`), f = e.f; const x = f[0], y = f[1], z = f[2]; let k = 1; while (k < e.d.length - 1 && e.d[k] < 40) k++;
     const L = Math.hypot(f[k * 3] - x, f[k * 3 + 1] - y) || 1, dx = (f[k * 3] - x) / L, dy = (f[k * 3 + 1] - y) / L, H = /^[1-7GS]/.test(s.r[0] || '') && s.r[0] !== 'G' ? 78 : s.r[0] === 'SI' ? 45 : 90;
     const a = [x - dx * H, y - dy * H], b = [x + dx * H, y + dy * H];

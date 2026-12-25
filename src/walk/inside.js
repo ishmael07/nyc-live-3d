@@ -21,7 +21,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   // ---------------------------------------------------------------- track coordinates
   function frame(path, x, y, s, out) { for (let k = 0; k < 5; k++) { path.point(s - 1.5, A); path.point(s + 1.5, B); const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; out.tx = (B[0] - A[0]) / L; out.ty = (B[1] - A[1]) / L; const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, e = (x - mx) * out.tx + (y - my) * out.ty; out.l = (x - mx) * out.ty - (y - my) * out.tx; out.z = (A[2] + B[2]) / 2; s += e; if (Math.abs(e) < 0.004) break; } out.s = s; return out; }
   const place = (path, s, l) => { path.point(s - 1.5, A); path.point(s + 1.5, B); const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, tx = (B[0] - A[0]) / L, ty = (B[1] - A[1]) / L; return { x: (A[0] + B[0]) / 2 + ty * l, y: (A[1] + B[1]) / 2 - tx * l, z: (A[2] + B[2]) / 2, h: Math.atan2(ty, tx) }; };
-  function stopPath(id, dir) { const has = (a, b) => net.edges.get(`${a}>${b}>${dir}`)?.len ?? 1e9, nx = [...(net.next[dir].get(id) || [])].sort((a, b) => has(id, a) - has(id, b))[0], pv = [...net.next[dir]].filter(([, l]) => l.includes(id)).map((q) => q[0]).sort((a, b) => has(a, id) - has(b, id))[0]; if (!nx && !pv) return null; const path = new Path(net, [pv, id, nx].filter(Boolean), dir); return { path, i: path.ids.indexOf(id) }; }
+  function stopPath(id, dir) { const w = net.way(id, dir); if (w.length < 2) return null; const path = new Path(net, w, dir); return { path, i: path.ids.indexOf(id) }; }
   const setIn = (v) => { if (walk.inside !== v) { walk.inside = v; app.cityVisible(); app.relight(); walk.view.snap(); } };
   // push a point out of a box in (l, s)
   const out4 = (q, l0, l1, s0, s1, r) => { const a = l0 - r, b = l1 + r, c = s0 - r, d = s1 + r; if (q.l <= a || q.l >= b || q.s <= c || q.s >= d) return false; const m = Math.min(q.l - a, b - q.l, q.s - c, d - q.s); if (m === q.l - a) q.l = a; else if (m === b - q.l) q.l = b; else if (m === q.s - c) q.s = c; else q.s = d; return true; };
@@ -74,7 +74,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       const lane = gateAt(q[0], q[1], S.lane); S.lane = null;
       if (lane && lane.v < lane.g.hw + 0.3) { const { g, c, s } = lane, u = clamp(lane.u, g.u - g.half + 0.27, g.u + g.half - 0.27), v = lane.v * g.sg; q[0] = g.x + c * u - s * v; q[1] = g.y + s * u + c * v; S.lane = g; if (lane.v < g.hw - 0.28) S.enter = g; return false; }
       frame(S.path, q[0], q[1], S.s, o); const s0 = o.s, l0 = o.l; o.s = clamp(o.s, S.at - S.half + 1.7, S.at + S.half - 1.7); const sec = tunnel.section(o.s), p = sec && sec.pl.length ? stripOf(S, sec) : S.strip; if (!p) return false; S.strip = p; const a = o.s - S.at, L = S.lay, rr = 0.25;
-      const t = stairOf(p, S.open); if (t) { const g = Math.sign(a) || 1, m = Math.abs(a); if (S.open) out4(o, t.x - t.w / 2, t.x + t.w / 2, S.at + (g > 0 ? 20 : -23), S.at + (g > 0 ? 23 : -20), rr);
+      const t = stairOf(p, S.open); if (t) { const g = Math.sign(a) || 1, m = Math.abs(a); if (S.open) out4(o, t.x - t.w / 2, t.x + t.w / 2, S.at + (g > 0 ? 20 : -S.foot), S.at + (g > 0 ? S.foot : -20), rr);
         else if (S.up || (m > 23.7 && m < 24.6 && Math.abs(o.l - t.x) < t.w / 2 - 0.12)) { S.up = m > 23.6 && m < 30.4; if (S.up) { o.l = clamp(o.l, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3); o.s = S.at + g * Math.min(m, 28.6); } } else out4(o, t.x - t.w / 2 - 0.12, t.x + t.w / 2 + 0.12, S.at + (g > 0 ? 24 : -30.7), S.at + (g > 0 ? 30.7 : -24), rr); }
       if (!S.up) {
         const k = Math.round(a / L.step); if (Math.abs(k * L.step) < L.len) for (const x of L.cols(p)) out4(o, x - L.r, x + L.r, S.at + k * L.step - L.r, S.at + k * L.step + L.r, 0.2);
@@ -84,7 +84,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     },
     clear(ax, ay, bx, by) {
       let f = 1; const a = frame(S.path, ax, ay, S.s, {}), b = frame(S.path, bx, by, S.s, {}), sec = tunnel.section(a.s); if (sec && !S.open) { const lo = sec.lo + 0.12, hi = sec.hi - 0.12; if (b.l > hi && b.l !== a.l) f = Math.min(f, Math.max(0, (hi - a.l) / (b.l - a.l))); if (b.l < lo && b.l !== a.l) f = Math.min(f, Math.max(0, (a.l - lo) / (a.l - b.l))); const p = stripOf(S, sec), t = p && stairOf(p, false); if (t && !S.up) for (const g of [1, -1]) f = Math.min(f, cut(a.l, a.s, b.l, b.s, t.x - t.w / 2 - 0.1, t.x + t.w / 2 + 0.1, S.at + (g > 0 ? 25 : -30.7), S.at + (g > 0 ? 30.7 : -25))); }
-      if (S.open && S.strip) { const t = stairOf(S.strip, true); if (t) for (const g of [1, -1]) f = Math.min(f, cut(a.l, a.s, b.l, b.s, t.x - t.w / 2 - 0.1, t.x + t.w / 2 + 0.1, S.at + (g > 0 ? 19.8 : -23.2), S.at + (g > 0 ? 23.2 : -19.8))); }
+      if (S.open && S.strip) { const t = stairOf(S.strip, true); if (t) for (const g of [1, -1]) f = Math.min(f, cut(a.l, a.s, b.l, b.s, t.x - t.w / 2 - 0.1, t.x + t.w / 2 + 0.1, S.at + (g > 0 ? 19.8 : -S.foot - 0.2), S.at + (g > 0 ? S.foot + 0.2 : -19.8))); }
       for (const c of cars) { const k = Math.cos(c.h), s = Math.sin(c.h), w = (x, y) => [(x - c.x) * k + (y - c.y) * s, -(x - c.x) * s + (y - c.y) * k], [p, q] = w(ax, ay), [u, v] = w(bx, by); f = Math.min(f, cut(p, q, u, v, -c.l / 2, c.l / 2, -c.w / 2, c.w / 2)); } return f;
     },
   };
@@ -96,7 +96,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     const m = midOf(p); L.overhead(p, (q, wide, lo, hi) => { if (Math.abs(q - a) < 9) { const w = place(S.path, S.at + q, m); o.hang.push({ x: w.x, y: w.y, h: w.h, l: 0.2, w: wide, lo: w.z + lo, hi: w.z + hi }); } }); return o;
   };
   function setPlat(path, i, dir, s, l) {
-    path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };
+    path.point(path.at[i], A); const id = path.ids[i], open = A[2] > UNDER; S = { kind: 'plat', path, i, dir, id, at: path.at[i], half: path.cs[i]?.half || 82, open, z: A[2], foot: A[2] < 3 ? 26 : 23, /* how far from the middle the stairs of an open station reach: up to the house over the tracks, or down through the deck */ s, floor: 1.06, lay: st.layout(id, open), j: 0, strip: null, up: false, tick: 0 };
     walk.hall = false; struct.setRide(open, tunnel); setIn(!open); tunnel.show(path, dir, s, 170, 170); const sec = tunnel.section(s); if (sec?.pl.length) { let b = 1e9; sec.pl.forEach((p, k) => { const d = l == null ? 0 : Math.max(p.a - l, l - p.b, 0); if (d < b) { b = d; S.j = k; } }); S.strip = sec.pl[S.j]; }
     const q = net.stops[id]; walk.place = { kind: 'station', id, title: nice(q.n), sub: 'Platform' }; return sec;
   }

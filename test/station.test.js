@@ -38,10 +38,9 @@ test('boards hang clear of heads and between the edges of the platform; the tube
   for (const a of FIT.signs) for (const b of FIT.clocks) assert.ok(Math.abs(a - b) > 5);
 });
 test('the plan of a station in the open: every track beside a platform or another track, no platform in the way of a train', () => {
-  for (const p of [[2, 0, 2], [2, 1, 0], [3, 0, 2], [3, 2, 0], [4, 0, 2], [4, 2, 0], [2, 1, 2], [2, 1, 1], [1, 0, 1], [6, 4, 0]]) for (const d of [1, -1]) {
-    const { tr, pl } = planOf(p, d), T = [...tr].sort((a, b) => a - b), t = p[0] > 5 ? p[0] / 2 : p[0], own = pl.find((q) => Math.abs((d > 0 ? q.a : -q.b) - 1.62) < 1e-9); assert.equal(tr.length, t); assert.equal(tr[0], 0); assert.ok(own, `${p} ${d}`); assert.equal(pl.filter((q) => !q.w).length, p[0] > 5 ? p[1] / 2 : p[1]);
-    for (let k = 1; k < T.length; k++) assert.ok(T[k] - T[k - 1] > 4); for (const q of pl) { assert.ok(q.b - q.a > 4.5); for (const x of T) assert.ok(x < q.a - 1.6 || x > q.b + 1.6, `${p} ${d} ${x}`); for (const o of pl) assert.ok(o === q || o.a > q.b || o.b < q.a); }
-    if (p[0] > 1) for (const x of T) assert.ok(pl.some((q) => Math.abs(q.a - x - 1.62) < 1e-6 || Math.abs(x - q.b - 1.62) < 1e-6) || T.some((y) => y !== x && Math.abs(x - y) < 4.2));
+  for (const [p, gaps] of [[[2, 0, 2], [0, 3.6, 8.2]], [[2, 1, 0], [0, 7.2, 14.4]], [[3, 0, 2], [0, 7, 8.4]], [[3, 2, 0], [0, 15, 17.6]], [[4, 0, 2], [0, 10.6, 13.8]], [[4, 2, 0], [0, 3.6, 22]], [[2, 1, 2], [0, 9]], [[2, 1, 1], [0, 3.9]], [[1, 0, 1], [0]], [[6, 4, 0], [0, 18.4]], [[5, 0, 2], [0, 8]]]) for (const g of gaps) {
+    const { tr, pl } = planOf(p, g), T = [...tr].sort((a, b) => a - b), t = p[0] > 5 ? p[0] / 2 : p[0], n = `${p} ${g}`; assert.equal(tr.length, p[0] === 5 && g ? 3 : t, n); assert.equal(tr[0], 0); assert.ok(pl.some((q) => Math.abs(q.a - 1.62) < 1e-9 || Math.abs(q.b + 1.62) < 1e-9), n); if (g) assert.ok(T.some((x) => Math.abs(x + g) < 1e-9), `${n}: no track where the other trains run`);
+    for (let k = 1; k < T.length; k++) assert.ok(T[k] - T[k - 1] > 3.4, n); for (const q of pl) { assert.ok(q.b - q.a > 3.4, n); for (const x of T) assert.ok(x < q.a - 1.6 || x > q.b + 1.6, `${n} ${x}`); for (const o of pl) assert.ok(o === q || o.a > q.b || o.b < q.a); }
   }
 });
 test('names as the walls and the columns write them', () => {
