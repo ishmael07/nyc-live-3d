@@ -1,5 +1,6 @@
 // Where New York is full of people, and when. Own estimates from published pedestrian counts: [lng, lat, metres, how busy, how much of it stays at night].
 import { toLocal } from '../../geo.js';
+import { daytime } from '../daytime.js';
 
 const AREAS = [
   [-73.9855, 40.7580, 430, 1, 0.75], [-73.9877, 40.7497, 300, 0.9, 0.3], [-73.9935, 40.7505, 300, 0.7, 0.4], [-73.9772, 40.7527, 350, 0.65, 0.2], [-73.9780, 40.7590, 330, 0.85, 0.25], [-73.9740, 40.7625, 260, 0.6, 0.15], [-73.9819, 40.7681, 240, 0.6, 0.3], [-73.9832, 40.7536, 220, 0.7, 0.2],
@@ -30,5 +31,6 @@ export const share = (h, park) => { const T = park === 2 ? WHEELS : park ? PARK 
 let mark = -1, hour = 12; const clock = typeof Intl === 'undefined' ? null : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hour12: false });
 /** The hour of the day in New York, 0 to 24. Asking the calendar is slow, so it is asked once a minute. */
 export function hourNow(t = Date.now()) { const m = Math.floor(t / 60000); if (m !== mark) { mark = m; let h = 0, q = 0; for (const p of clock?.formatToParts(t) || []) { if (p.type === 'hour') h = +p.value % 24; if (p.type === 'minute') q = +p.value; } hour = h + q / 60; } return hour; }
-/** The hour the street lives by: the clock, unless somebody has asked for daylight at night or the other way round. night: 0 day .. 1 dark. */
-export function hourOf(night, t) { const h = hourNow(t); return night == null ? h : night < 0.1 && (h < 7.5 || h > 19.5) ? 14 : night > 0.9 && h > 8.5 && h < 16 ? 21 : h; }
+let asked = 0, chosen = 12;
+/** The hour the street lives by: that of daytime.js when somebody has chosen the day cycle or an hour (then it empties and fills with the light), else the clock, unless somebody has asked for daylight at night or the other way round. night: 0 day .. 1 dark. */
+export function hourOf(night, t) { if (t === undefined && daytime.mode !== 'live') { const n = Date.now(); if (Math.abs(n - asked) > 500) { asked = n; chosen = daytime.hour; } return chosen; } const h = hourNow(t); return night == null ? h : night < 0.1 && (h < 7.5 || h > 19.5) ? 14 : night > 0.9 && h > 8.5 && h < 16 ? 21 : h; }

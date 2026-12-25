@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { GLOW } from '../kit.js';
 import { shade } from '../shade.js';
+import { EYES, GLSL_SENSOR } from '../lamps.js';
 
 const PARS = THREE.ShaderChunk.batching_pars_vertex.replace('return float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );', 'bCode=texelFetch(batchingIdTexture,ivec2(x,y),0).r; return float(bCode&16777215u);').replace('#ifdef USE_BATCHING\n', '#ifdef USE_BATCHING\nuint bCode=0u;\n');
 if (!PARS.includes('bCode&16777215u') || !PARS.includes('uint bCode')) console.error('street things: three.js changed its batching code, things/material.js needs a look');
 /** Vertex side: what is special about this copy. */
 export function copyVertex(v) {
-  return v.replace('#include <common>', '#include <common>\nattribute vec4 mixA; uniform highp sampler2D tCopy; varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade;').replace('#include <batching_pars_vertex>', PARS)
-    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; }');
+  return v.replace('#include <common>', `#include <common>\nattribute vec4 mixA; uniform highp sampler2D tCopy; varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform vec2 uEyes; ${GLSL_SENSOR}`).replace('#include <batching_pars_vertex>', PARS)
+    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; if(mixA.z>.75&&vUp>2.75) vCp.w*=clamp((sensor(batchingMatrix[3].xy)-uEyes.x)/uEyes.y,0.,1.); }'); // glass that hangs high belongs to a street lamp, and each has its own moment
 }
 export const FRAG_HEAD = 'varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform float uGlow; uniform sampler2D tGr;';
 const DISSOLVE = '#ifdef FADES\n if(vFade!=0.){ float q_=ignW(gl_FragCoord.xy); if(vFade>0.?q_<vFade:q_>=-vFade) discard; }\n#endif\n';
@@ -40,7 +41,7 @@ export function thingMaterial(layer, files, pool, rich) {
   const copy = { get value() { return pool.more; } };
   m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(layer === 1 ? { CUT: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uGlow: GLOW, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
+    Object.assign(s.uniforms, { uGlow: GLOW, uEyes: EYES, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`).replace('#include <map_fragment>', `${DISSOLVE}${LOOK} diffuseColor=vec4(tC,${layer ? 'tA.a' : '1.'});`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=tMe; roughnessFactor=max(.045,roughnessFactor*tRo);')
       .replace('#include <normal_fragment_maps>', 'vec3 tM=vec3(tN.xy*2.-1.,0.); tM.z=sqrt(max(0.,1.-dot(tM.xy,tM.xy))); normal=normalize(tbn*tM);')

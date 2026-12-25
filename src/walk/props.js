@@ -129,7 +129,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     at(hour, day2 = 1) { fixed = hour === undefined ? null : { hour, day: day2 }; clockT = 0; },
     update(ctx) {
       drifts.update(ctx.dt, ctx.player.x, ctx.player.y); let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
-      if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
+      if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = ctx.env.glow; lamps.update(ctx.player.x, ctx.player.y, ctx.env.lamps > 0.004 ? ctx.env.lamps * 1.5 : 0);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
       if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
