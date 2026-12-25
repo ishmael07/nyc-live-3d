@@ -6,7 +6,7 @@ const LATE = 9000; // ms: then it is drawn, ready or not
 export const kind = (o) => { const g = o.geometry, a = g?.attributes || {}; return (o.isInstancedMesh ? 1 : 0) | (o.isSkinnedMesh ? 2 : 0) | (o.isBatchedMesh ? 4 : 0) | (o.instanceColor || o._colorsTexture ? 8 : 0) | (a.tangent ? 16 : 0) | (g?.morphAttributes?.position ? 32 : 0) | (o.morphTexture ? 64 : 0) | (a.color?.itemSize === 4 ? 128 : 0) | (o.isPoints ? 256 : 0); };
 
 export function createWarm({ now = () => performance.now() } = {}) {
-  const seen = new WeakMap(), fine = new WeakMap(), waiting = new Set(), held = [], out = [], list = []; let able = null, core = null, asked = 0, one = [null];
+  const seen = new WeakMap(), fine = new WeakMap(), waiting = new Set(), held = [], out = [], list = [], asked1 = new WeakSet(), failed = []; let able = null, core = null, asked = 0, one = [null];
   /** Does this renderer tell when a program is ready? Without that everything is as it always was: built at the first use. */
   const can = (r) => (able ??= !!r.extensions?.has('KHR_parallel_shader_compile'));
   /** Asks for the programs of a list of { o, m, e }. No picture is touched by this: three only has to believe that it draws into one of ours. */
@@ -36,6 +36,8 @@ export function createWarm({ now = () => performance.now() } = {}) {
     },
     release() { for (const o of out) { o.layers.mask = o.userData.warm; delete o.userData.warm; } out.length = 0; },
     begin(r) { can(r); held.length = list.length = 0; },
+    /** Programs this graphics card could not build, by name: each is asked once, when it is done. Whatever wears one of them is not in the picture. */
+    broken(r) { const gl = r.getContext(); for (const p of r.info.programs || []) if (!asked1.has(p) && p.isReady()) { asked1.add(p); if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) failed.push(p.name || p.type || 'program'); } return failed; },
     get ready() { if (able === false || !core) return able === false; if (waiting.size) settle(); return core.every((e) => e.ok); },
     /** How much of what was asked for is there, 0 to 1. */
     get share() { return asked ? 1 - waiting.size / asked : 0; }, get asked() { return asked; }, left: 0,
