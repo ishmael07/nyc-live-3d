@@ -1,6 +1,6 @@
 // The rules of a New York front: 27 house types with their measures, and how windows, doors, shops and trim fill a wall of any length.
 // Pure functions. The sizes were read off photographs and records; the same seed (building number) always gives the same house.
-import { ROOM, ROOMS, roomBits, doorBits, HERE, WIDE } from './front/rooms.js';
+import { ROOM, ROOMS, roomBits, doorBits, HERE, WIDE, pack } from './front/rooms.js';
 import { taste, stoopOf, doorway, fittings, services, driveIn, tradeSign } from './front/doors.js';
 export const TYPES = ['none', 'FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'TNL', 'LFT', 'LFB', 'LIM', 'SET', 'PWA', 'PWT', 'WBA', 'HSP', 'INT', 'PMO', 'GLS', 'NYB', 'RWB', 'BRH', 'FRM', 'INF', 'GAR', 'TAX', 'CIV', 'CHU', 'SCH'];
 /** Metres. g ground storey, t other storeys, edge first window from the corner, bay window spacing, unit width of one house in a row, above how far the front rises over the roof, sash number of the window part. */
@@ -134,7 +134,7 @@ export function layout(b) {
     const k = L < 10.5 ? 1 : L < 16 ? 2 : 3, side = L - k * 4.2 > 1.9, w = min(3.75, (L - (side ? 1.5 : 0) - 0.5) / k - 0.5), h = min(4.1, g - 0.62), x0 = b.doorEnd && side ? 1.7 : 0.25, l = (L - 0.5 - (side ? 1.45 : 0)) / k; if (w < 2) { out.holes.push([L / 2 - 0.55, 0, L / 2 + 0.55, 2.3]); put('door1', L / 2, 0, 0, 1.1, 2.3, 0.2, 'engine'); return; }
     for (let i = 0; i < k; i++) { const x = x0 + (i + 0.5) * l; out.holes.push([x - w / 2, 0, x + w / 2, h]); put('gateFire', x, 0, 0, w, h, 0.34, 'engine', roomBits(ROOM.empty) + FLAG.lit + FLAG.width * min(WIDE, round(w * 10)), B()); put('portal', x, 0, 0, w, h, 0.24, 'trim'); for (const s of [-1, 1]) put('lantern', x + s * (w / 2 + 0.2), 2.7, 0.1, 0.22, 0.46, 0.28, 'iron'); out.lights.push([x, 2.9, 0.9]); }
     if (side) { const x = b.doorEnd ? 0.95 : L - 0.95; out.holes.push([x - 0.5, 0, x + 0.5, 2.6]); doorway(put, 'GAR', { x, y: 0, w: 1, h: 2.6, deep: 0.26 }, E); put('slab', x, 2.6, 0, 1.3, 0.16, 0.06, 'trim'); out.doorAt = { x, y: 0, w: 1, h: 2.6, surround: 0 }; }
-    if (b.engine) out.marks.push({ x: x0 + (k * l) / 2, y: h + 0.5, w: min(k * l * 0.86, 0.27 * b.engine.length + 0.3), h: 0.42, text: b.engine, line: '', back: 0x8f1418, ink: 0xe9c45a, lit: false, trade: 'fire' }); // a red board with golden letters, over the ledge of the frame
+    if (b.engine) out.marks.push({ x: x0 + (k * l) / 2, y: h + 0.5, w: min(k * l * 0.86, 0.27 * b.engine.length + 0.3), h: 0.42, text: b.engine, line: '', back: pack('#8f1418'), ink: pack('#e9c45a'), lit: false, trade: 'fire' }); // a red board with golden letters, over the ledge of the frame
   }
   /** Wooden rail between the posts of a porch, open where the steps come up. */
   function rails() {
@@ -143,7 +143,7 @@ export function layout(b) {
   }
   /** Lobby of an office tower: glass from x0 to x1, a swing door in the middle, revolving doors two panes beside it, the number of the house over it. */
   function lobby(x0, x1) {
-    const w = x1 - x0, m = max(1, round(w / (x0 ? 2.4 : 3))), q = w / m, h = min(g - 0.5, 5.4), mid = m >> 1, X = x0 + mid * q + q / 2, dw = roomBits(ROOM.lobby) + FLAG.width * min(WIDE, round(w * 10)) + FLAG.lit, dx = doorBits(b.main ? X - x0 : null, w), id = R(), e = x0 ? 0 : 0.15, roofed = own.canopy && !(b.kerb && b.kerb < 3.2); out.holes.push([x0 + e, 0, x1 - e, h]);
+    const w = x1 - x0, m = max(1, round(w / (x0 ? 2.4 : 3))), q = w / m, h = min(g - 0.5, 5.1) /* the room one enters has its ceiling at 5.2 */, mid = m >> 1, X = x0 + mid * q + q / 2, dw = roomBits(ROOM.lobby) + FLAG.width * min(WIDE, round(w * 10)) + FLAG.lit, dx = doorBits(b.main ? X - x0 : null, w), id = R(), e = x0 ? 0 : 0.15, roofed = own.canopy && !(b.kerb && b.kerb < 3.2); out.holes.push([x0 + e, 0, x1 - e, h]);
     for (let i = 0; i < m; i++) put(!b.main ? 'shopGlass' : i === mid ? 'shopDoor' : q > 2.2 && (i === mid + 2 || m > 4 && i === mid - 2) ? 'doorTurn' : 'shopGlass', x0 + i * q + q / 2, 0, 0, q, h, i * q + q / 2, 'sash', dw + 1 + (dx || (i === mid && b.main ? HERE : 0)), id);
     for (let i = m > 1 ? 1 : 0.5; i < m; i += 2) out.lights.push([x0 + i * q, 3, 0.6]); if (!b.main) return; if (roofed) put('marquee', X, 3.1, 0, q * 1.15, 0.35, 2.2, 'sash'); if (x0) put('portal', (x0 + x1) / 2, 0, 0, w - 0.02, h, 0.24, 'trim'); out.doorAt = { x: X, y: 0, w: q, h, surround: 0, big: roofed ? [3.125, 2.2, 0.3] : [2.5, -0.75, 0.48] };
   }

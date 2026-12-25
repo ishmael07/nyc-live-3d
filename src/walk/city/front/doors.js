@@ -1,6 +1,6 @@
 // How people get into a house: what its stoop is made of, which door it has, and what hangs on the wall beside it. Pure rules, used by grammar.js.
 // Houses that one builder put up as a row got the same iron and the same doors; since then one in four has been changed.
-import { ROOM, roomBits } from './rooms.js';
+import { ROOM, roomBits, pack } from './rooms.js';
 const { min, max, floor } = Math, LIT = 1 << 20, WIDTH = 4096;
 const hash = (n) => { const v = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return v - floor(v); };
 /** Numbers of a house for its entrance: get(i) is the same for the whole row, unless this house was changed; own(i) only for this one. */
@@ -49,6 +49,6 @@ const GOODS = { c: [['#2f4a3a', '#e9e4d2'], ['#23324a', '#e9e4d2'], ['#e6e0cf', 
 /** What a garage, a workshop or a warehouse calls itself. use: 4 a garage by the city's lot records, 5 a workshop or a warehouse; city: is it in Manhattan, where a garage is a place to park and hardly ever one for repairs; x, w, h: its first gate; pier: how much wall is beside it, next: between it and the next gate; roof: where the wall ends. Returns the board over the gate and, for parking, a box of light on end (mast) and the place of the rates, which must be posted at the entrance by law */
 export function tradeSign(use, city, { x, w, h, pier, next, roof }, t) {
   if (use !== 4 && use !== 5) return null; const park = use === 4 && (city ? t(0) < 0.88 : roof > 8.5 && t(0) < 0.6), K = park ? LOT : use === 4 ? REPAIR : GOODS; if (!park && t(1) > (use === 4 ? 0.92 : 0.5)) return null;
-  const pick = (l, u) => l[floor(u * l.length)], y = h + 0.31, high = min(park ? 0.72 : 0.6, roof - y - 0.2); if (high < 0.4 || w < 2.4) return null; const text = pick(K.t, t(2)), [back, ink] = pick(K.c, t(3)).map((c) => parseInt(c.slice(1), 16)), z = h + 0.42, tall = min(1.9 + t(5) * 1.1, roof - z - 0.3);
+  const pick = (l, u) => l[floor(u * l.length)], y = h + 0.31, high = min(park ? 0.72 : 0.6, roof - y - 0.2); if (high < 0.4 || w < 2.4) return null; const text = pick(K.t, t(2)), [back, ink] = pick(K.c, t(3)).map(pack), z = h + 0.42, tall = min(1.9 + t(5) * 1.1, roof - z - 0.3);
   return { x, y, w: min(w + 0.5, max(2.2, 0.36 * text.length)), h: high, text, line: t(4) < 0.75 ? pick(K.s, t(6)).replace('#', 1908 + floor(t(9) * 68)) : '', back, ink, lit: park || t(7) < 0.25, trade: park ? 'park' : 'work', mast: park && tall > 1.25 && pier > 0.3 && t(8) < 0.85 ? { x: -w / 2 - min(0.36, pier * 0.6), z, h: tall } : null, rates: park && next > 0.86 ? w / 2 + next / 2 : 0 };
 }

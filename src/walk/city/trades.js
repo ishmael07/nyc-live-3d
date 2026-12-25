@@ -77,7 +77,9 @@ export const CHAINS = [
 /** The registers call every place to eat a restaurant. These serve over a counter: no white cloth and no bottles behind their glass. */
 const COUNTER = /^(MC ?DONALD|BURGER KING|WENDY|KFC\b|KENTUCKY FRIED|POPEYES|TACO BELL|CHIPOTLE|SUBWAY\b|SHAKE SHACK|FIVE GUYS|PANDA EXPRESS|RAISING CANE|CHICK-?FIL|SWEETGREEN|CHOPT|CAVA\b|JUST SALAD|DIG INN|DOMINO|PAPA JOHN|LITTLE CAESAR|PIZZA HUT|WINGSTOP|CHECKERS|ARBY|WHITE CASTLE|JERSEY MIKE|JIMMY JOHN|QDOBA|(THE )?HALAL GUYS|NATHAN.?S|PAPAYA|GRAY.?S PAPAYA|SBARRO|BLIMPIE|CROWN FRIED|KENNEDY FRIED|DOS TOROS|POKEWORKS|BOSTON MARKET|LENWICH|2 BROS|JOLLIBEE|BUFFALO WILD WINGS GO)|FRIED CHICKEN|HOT DOG|(99|1) ?(C|CENTS?|\$) .*PIZZA/;
 const COFFEE = /^(STARBUCKS|DUNKIN|BLANK STREET|JOE COFFEE|GREGORYS|PRET A MANGER|TIM HORTONS|BLUE BOTTLE|BLACK FOX|BLUESTONE LANE|LA COLOMBE|PARIS BAGUETTE|KRISPY KREME)/;
-export const served = (name, kind) => { if (!/^(restaurant|bar|deli|shop|cafe|fast)$/.test(kind) || !name) return kind; const U = name.toUpperCase(); return COUNTER.test(U) ? 'fast' : COFFEE.test(U) ? 'cafe' : kind; };
+// They sell cigarettes or sandwiches as well, and stand in the registers for that.
+const DRUGS = /^(DUANE READE|CVS\b|WALGREENS?\b|RITE ?AID)/, MARKET = /^(TARGET\b|WHOLE FOODS|TRADER JOE|KEY FOOD|C-?TOWN\b|FOODTOWN|GRISTEDES|D.?AGOSTINO|FAIRWAY|WESTSIDE MARKET|MORTON WILLIAMS|FOOD BAZAAR|STOP & SHOP|ALDI\b|LIDL\b|WEGMANS)/;
+export const served = (name, kind) => { if (!/^(restaurant|bar|deli|shop|cafe|fast)$/.test(kind) || !name) return kind; const U = name.toUpperCase(); return COUNTER.test(U) ? 'fast' : COFFEE.test(U) ? 'cafe' : DRUGS.test(U) ? 'pharmacy' : MARKET.test(U) ? 'grocery' : kind; };
 export const chain = (name) => { const U = name.toUpperCase(); return CHAINS.find((c) => c[0].test(U)) || null; };
 
 // ---------------------------------------------------------------- where nothing is known: what is likely in that part of the city, and names of its kind. All made up; % a family name, # the house number.

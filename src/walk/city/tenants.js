@@ -2,8 +2,9 @@
 import { DIM, rnd, TRADES, frontsOf, slim } from './grammar.js';
 import { LOOK, LIKELY, FAMILY, CANTEEN, PANE, CHALK, namesOf, chain, served, open } from './trades.js';
 import { lineOf, TUBES, GONE } from './front/words.js';
+import { pack } from './front/rooms.js';
 const { max, min, round, floor, sqrt, hypot, abs } = Math, VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
-const from = (R, l) => l[floor(R() * l.length)], hex = (s) => { const v = parseInt(s.slice(1), 16), f = (c) => { c = (c & 255) / 255; return round(sqrt(c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * 255); }; return f(v >> 16) | (f(v >> 8) << 8) | (f(v) << 16); };
+const from = (R, l) => l[floor(R() * l.length)], hex = pack;
 /** Records keep 24 letters; a last word that was cut off is left out. */
 export function neat(name) { let s = name.trim().replace(/\s+/g, ' '); if (name.length >= 24 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' ')); s = s.replace(/[\s,&\-/'.(#]+$/, '').replace(/ (LLC|INC|CORP|LTD|CO)\.?$/i, ''); return s.split(' ').map((w) => (VALUE.test(w) && w.length < 4 && /NYC|BBQ|II/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ').replace(/(['’&-])([a-z])(?=[a-z]{2})/g, (_, a, c) => a + c.toUpperCase()); }
 // what an inspector's record is by its words

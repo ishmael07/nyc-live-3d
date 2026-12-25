@@ -76,5 +76,5 @@ test('the file of shops belongs to these houses', { skip: !fs.existsSync(file) }
 test('chains that serve over a counter have no white cloth behind their glass', () => {
   for (const n of ["McDonald's", 'Panda Express', "Raising Cane's Chicken Fingers", 'KFC', 'Popeyes Louisiana Kitchen', 'The Halal Guys', 'Crown Fried Chicken', 'Subway', "Gray's Papaya"]) { assert.equal(served(n, 'restaurant'), 'fast', n); assert.equal(LOOK[served(n, 'restaurant')].room, 'fast'); }
   for (const n of ['Starbucks Coffee', "Dunkin'", 'Blank Street Coffee']) assert.equal(served(n, 'restaurant'), 'cafe', n); for (const n of ['Balthazar', "Katz's Delicatessen", 'Lombardi Pizza', 'Digby Bistro', "Nathaniel's", '']) assert.equal(served(n, 'restaurant'), 'restaurant', n);
-  assert.equal(served('Subway Shoes', 'shoes'), 'shoes'); assert.equal(served("McDonald's Hardware", 'hardware'), 'hardware');
+  for (const [n, k] of [['Duane Reade', 'pharmacy'], ['CVS/pharmacy', 'pharmacy'], ['Target Store T-3371', 'grocery'], ['Whole Foods Market', 'grocery'], ['Best Deli & Grill', 'deli']]) assert.equal(served(n, 'deli'), k, n); assert.equal(served('Subway Shoes', 'shoes'), 'shoes'); assert.equal(served("McDonald's Hardware", 'hardware'), 'hardware');
 });
