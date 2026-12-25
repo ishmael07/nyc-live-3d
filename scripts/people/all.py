@@ -49,7 +49,7 @@ def entry(name, dressed):
         a, more, k, season, share = WHO[name]; a = a.split() + ['']; t = dict(zip(('top', 'bottom', 'shoes', 'hair'), a)); t['female'] = 1 if info['build'] == 'f' else 0
         for m in more.split(): x, _, v = m.partition('='); t[x] = (int(v) if v.isdigit() else v) if v else 1
     else:
-        L = json.load(open(f'{dressed}/{name}/look.json')); t = dict(L['tags']); k = L.get('kind') or kind(t); k = ' '.join(k) if isinstance(k, list) else k; season = ''.join(sorted({{'winter': 'w', 'mild': 'm', 'spring': 'm', 'autumn': 'm', 'summer': 's'}.get(s, 'w') for s in L.get('season', ['winter'])})); share = L.get('share', 0 if t.get('duty') or t.get('who') else 1)
+        L = json.load(open(f'{dressed}/{name}/look.json')); t = dict(L['tags']); t['hair'] = t.get('hair') or 'short'; k = L.get('kind') or kind(t); k = ' '.join(k) if isinstance(k, list) else k; season = ''.join(sorted({{'winter': 'w', 'mild': 'm', 'spring': 'm', 'autumn': 'm', 'summer': 's'}.get(s, 'w') for s in L.get('season', ['winter'])})); share = L.get('share', 0 if t.get('duty') or t.get('who') else 1)
         if 'w' in season and t.get('top') in ('coat', 'jacket', 'hoodie', 'bomber') and not t.get('scarf') and not t.get('gloves'): season += 'm'
         if L.get('tint'): e['tint'] = L['tint']
         if L.get('name'): e['name'] = L['name']

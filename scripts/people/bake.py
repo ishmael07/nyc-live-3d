@@ -58,6 +58,7 @@ def load(raw, lib, look):
         if e in ('.tga', '.png') and '_' in n: a, k = n.rsplit('_', 1); T.setdefault(a, {})[k] = f.path
     for m in map(str, q['mats']):
         if m not in T: T.update({m: T[near] for near in difflib.get_close_matches(m, T, 1, 0.8)})                 # the makers of the library misspelled one of their materials
+    used = np.unique(q['M']); q['M'] = np.searchsorted(used, q['M']).astype(q['M'].dtype); q['mats'] = q['mats'][used]             # a material nothing wears any more has no pictures either
     return q, T, info, base
 
 def shape_up(q):
@@ -250,7 +251,8 @@ def opening(q, kind):
         a = np.stack([np.arctan2(d[:, 1], d[:, 0]), np.arcsin(np.clip(d[:, 2] / l, -1, 1))], 1); n = 480; T = raster((a[F[t]].reshape(-1, 2) + 1.2) / 2.4 * n, np.arange(3 * t.sum()).reshape(-1, 3), n, n, 0.0)[0]; lab, _ = ndi.label(T < 0); m = lab == lab[n // 2, n // 2]; h = m.sum(0); x = np.flatnonzero(h > 3); at = lambda i: i / n * 2.4 - 1.2
         if len(x) < 30 or len(x) > 0.8 * n: out.append([np.nan] * 7); continue
         up = np.array([at(np.flatnonzero(m[:, i]).max() + 1) for i in x]); lo = np.array([at(np.flatnonzero(m[:, i]).min()) for i in x]); x = at(x + 0.5); c = (x[0] + x[-1]) / 2; w = (x[-1] - x[0]) / 2; u = (x - c) / w; A = lambda p: np.stack([np.ones_like(u), u, 1 - np.abs(u) ** p], 1); k = np.zeros((2 * len(u), 4)); k[:len(u), :3] = A(2.3); k[len(u):, :2] = A(2.4)[:, :2]; k[len(u):, 3] = -A(2.4)[:, 2]; s = np.linalg.lstsq(k, np.concatenate([up, lo]), rcond=None)[0]; out.append([c, w, *s, np.abs(k @ s - np.concatenate([up, lo])).mean()])
-    o = np.nanmean(out, 0); f = q['face']; h = f.shape[0]; y, x = np.mgrid[0:h, 0:h] / h; r = np.hypot(x - 0.2635, y - (1 - 0.068)); ring = f[(r > 0.0075) & (r < 0.0135)][:, :3]; return [round(float(v), 4) for v in o[:6]], float(o[6]), [round(float(v), 4) for v in np.median(ring, 0)]
+    o = np.nanmean(out, 0) if np.isfinite(out).any() else np.array([0.1637, 0.8856, -0.0822, -0.0016, 0.3446, 0.2238, 0.02] if q['build'] == 'f' else [0.1675, 0.7975, -0.094, -0.0174, 0.2785, 0.2088, 0.02])     # hair or fur before both eyes: the middle of all the others
+    f = q['face']; h = f.shape[0]; y, x = np.mgrid[0:h, 0:h] / h; r = np.hypot(x - 0.2635, y - (1 - 0.068)); ring = f[(r > 0.0075) & (r < 0.0135)][:, :3]; return [round(float(v), 4) for v in o[:6]], float(o[6]), [round(float(v), 4) for v in np.median(ring, 0)]
 
 def flatten(col, w, N, A, keep=0.0, tint=0.6):
     """Takes light out that is painted into the colours: what follows the openness and the direction of the surface. col: (n, 3) linear, w: how sure we are that a place shows the plain material"""
