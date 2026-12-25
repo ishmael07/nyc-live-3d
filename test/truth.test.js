@@ -7,3 +7,22 @@ test('every station in service has a way in from the street, and near it', () =>
   for (const id in N) { const s = N[id]; if (!s.r.length || s.r.every((r) => r === 'SI')) continue; assert.ok(by.has(s.c), `${s.n} has no entrance`); assert.ok(by.get(s.c) < 420, `${s.n}: ${by.get(s.c)}`); }
   assert.ok(L.entrances.length >= 2120); for (const id of ['A32', 'D20', 'A12', 'D13']) assert.ok(L.routes[id][1].length > L.routes[id][0].length, 'the sign at the street names the trains of both halves');
 });
+test('cars and people never have the street at the same time, and both get their turn', async () => {
+  const { plan, phase, light, ped, untilGreen, CYCLE } = await import('../src/walk/signals.js');
+  for (const kind of [0, 1, 2]) { const x = 5000 + kind * 300, y = 200; plan(x, y, kind); const green = [0, 0], walk = [0, 0]; for (let t = 0; t < CYCLE; t += 0.5) { const p = phase(x, y, t), a = [light(0, p), light(1, p)], w = [ped(0, p), ped(1, p)]; assert.ok(a[0] === 2 || a[1] === 2, 'both ways green'); for (const g of [0, 1]) { if (a[g] < 2) assert.equal(w[g][0], 2, `plan ${kind}: people walk before moving cars`); if (a[g] === 0) green[g]++; if (w[g][0] === 0) walk[g]++; if (untilGreen(g, p) < 0.01) assert.equal(a[g], 0); } } for (const g of [0, 1]) { assert.ok(green[g] >= 40, `plan ${kind}: ${green[g] / 2} s green`); assert.ok(walk[g] >= 14); } }
+  plan(9000, 9000, 1, 9010, 9010); plan(9020, 9020, 1, 9010, 9010); for (let t = 0; t < 90; t += 7) assert.equal(phase(9000, 9000, t), phase(9020, 9020, t), 'both halves of an avenue change together');
+});
+test('lights, humps, courts, gardens and tables stand where the lists have them, and in nobody’s way', async () => {
+  await import('./lib/hook.mjs'); const { openTiles } = await import('../src/city/source.js'), T = await import('../src/walk/tile.js'), B = await import('../src/walk/build.js'), S = await import('../src/walk/survey.js'), F = await import('../src/walk/facts.js'), { toLocal } = await import('../src/geo.js'), { works } = await import('../src/walk/ground/pieces.js'), { SHAPES } = await import('../src/walk/facts-set.js');
+  const file = Object.fromEntries(['basemap', 'streets', 'facts'].map((k) => [k, openTiles(`http://x/data/map/${k}.pmtiles`)])), get = async (k, x, y) => { const d = await file[k].getZxy(15, x, y); return d && new Uint8Array(d.data); }; let lit = 0, dark = 0, humps = 0, hoops = 0, beds = 0;
+  for (const ll of [[-73.9215, 40.7665], [-73.9455, 40.808], [-73.9768, 40.6735]]) {
+    const [tx, ty] = T.tileAt(...toLocal(...ll)), t = T.decodeTile(await get('basemap', tx, ty), tx, ty); t.facts = F.readFacts(await get('facts', tx, ty)); const D = B.tileField(t, S.readSurvey(await get('streets', tx, ty))); F.pads(t, D); const bins = B.dress(t, D, () => false), W = works(t, D, bins), L = F.lay(t, D, bins, W, () => false, { month: 6 }), road = B.sampler(D.road), heads = new Map();
+    for (const b of bins.values()) for (let i = 0; i < b.signals.length; i += 6) heads.set(b.signals[i + 4], (heads.get(b.signals[i + 4]) || 0) + 1); for (const n of D.net.nodes) { if (n.listed && n.listed.bits & 1 && n.ways > 2) n.signal ? lit++ : dark++; if (n.signal && n.x > 30 && n.y > 30 && n.x < T.SIZE - 30 && n.y < T.SIZE - 30) assert.ok(heads.get(n.id) >= 1, `a light without a head at ${n.x},${n.y}`); }
+    const walks = []; for (const e of D.net.edges) for (const w of e.walks || []) walks.push(B.along(e, w.s, [0, 0, 0]).slice()); const points = D.sv.points.filter((p) => p.kind === 1);
+    for (const c of L.values()) {
+      for (let i = 0; i < c.bumps.length; i += 6) { const [x, y, th, w, kind] = c.bumps.slice(i, i + 5); humps++; assert.ok(road(x, y) < -1, 'a hump beside the road'); assert.ok(w > 1.9 && w < 12); assert.ok(F.rise(c.bumps, x, y) > 0.07 && F.rise(c.bumps, x + Math.cos(th) * 4, y + Math.sin(th) * 4) < 0.13); if (!kind) for (const q of walks) assert.ok(Math.hypot(q[0] - x, q[1] - y) > 3.5, 'a hump under a crossing'); }
+      for (let i = 0; i < c.rows.length; i += 6) { const [n, x, y, z] = c.rows.slice(i, i + 4); assert.ok(SHAPES[n], n); if (n === 'basket') { hoops++; assert.ok(road(x, y) > 0.5); } if (n.startsWith('bed')) { beds++; assert.equal(z, B.KERB); assert.ok(road(x, y) > 0.6 && road(x, y) < 2); } if (n === 'dineout') for (const p of points) assert.ok(Math.hypot(p.x - x, p.y - y) > 4.5, 'tables at a hydrant'); }
+    }
+  }
+  assert.ok(lit > 60 && dark <= lit * 0.05, `${dark} of ${lit + dark} listed lights are missing`); assert.ok(humps > 50 && hoops > 25 && beds > 10, `${humps} humps, ${hoops} hoops, ${beds} beds`);
+});
