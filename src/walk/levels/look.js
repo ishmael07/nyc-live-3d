@@ -13,6 +13,8 @@ float bnd(float x,float a,float b,float f){ return clamp((min(x,b)-max(x-f,a))/f
 // a stripe of width w round 0, as wide as the pixel allows
 float bar(float d,float w){ float f=max(fwidth(d),1e-4); return clamp((w*.5-abs(d))/f+.5,0.,1.)*min(1.,w/f); }
 vec3 sgnTex(vec2 u){ vec4 c=texture2D(uSign,u); return c.rgb; }
+/** Where tyres and mirrors have grazed a wall: fine lines, long, and only in some places. */
+float scrape(vec2 u, float k){ float f=clamp(1.6-fwidth(u.y)*40.,0.,1.), a=smoothstep(.50,.72,m_vno(vec2(u.x*.11,u.y*2.1),k)), l=smoothstep(.52,.86,m_vno(vec2(u.x*.45,u.y*46.),k+1.))*.6+smoothstep(.60,.9,m_vno(vec2(u.x*1.3,u.y*97.),k+2.))*.4; return a*mix(.30,l,f); }
 /** The roadway: p = metres along and to the left. x: colour, n: relief in the frame of the road, r: roughness. deck 1: slabs on girders with joints, 3: in a tube. */
 void roadway(vec2 p, float w, float lanes, float deck, float flags, out vec3 c, out vec3 n, out float r){
   vec2 q=vWpos.xy*.5, dx=dFdx(q), dy=dFdy(q); vec4 a,m; m_free(q,dx,dy,9.,3.,a,m); vec2 fw=fwidth(p); float big=m_vno(p*vec2(.045,.35),4.), mid=m_vno(p*vec2(.4,1.7),5.), fin=m_vno(p*vec2(2.1,6.3),6.);
@@ -38,7 +40,7 @@ void main(){
   if(k==1){ // concrete: boards and pours, dark runs below every joint, tyre marks on the barrier
     vec3 col=tint(vK.y); float pour=vK.z>2.5?3.05:6.1; Surf s=stoneWall(vU,6.,col,col*.45,vec2(pour,vK.z>2.5?40.:60.),.018,.06,1.,1.,.5,vK.y*7.+1.); c=s.c; n=s.n; r=s.r; ao*=s.ao;
     float run=m_vno(vec2(vU.x*2.3,vU.y*.22),21.)*.6+m_vno(vec2(vU.x*9.,vU.y*.5),22.)*.4; c*=1.-.38*smoothstep(.45,.85,run); c=mix(c,vec3(.17,.105,.060),smoothstep(.80,.93,m_vno(vec2(vU.x*1.3,vU.y*.18),23.))*.55);
-    if(vK.z>.5&&vK.z<1.5){ float sc=smoothstep(.55,.75,m_vno(vec2(vU.x*.35,vU.y*13.),24.))*bnd(vU.y,.12,.62,.1); c*=1.-.55*sc; c=mix(c,vec3(.05,.045,.04),smoothstep(.16,.0,vU.y)*.6); }
+    if(vK.z>.5&&vK.z<1.5){ float sc=scrape(vU,24.)*bnd(vU.y,.12,.62,.1); c*=1.-.5*sc; c=mix(c,vec3(.05,.045,.04),smoothstep(.16,.0,vU.y)*.6); }
     if(vK.z>2.5){ float h=mod(vU.x,6.1)-3.05; float hole=bar(length(vec2(h,vU.y-1.1)),.12); c=mix(c,vec3(.02),hole); c*=1.-.35*bar(h,.3)*smoothstep(1.1,.2,vU.y); }
     c=mix(c,vec3(.06,.055,.048),smoothstep(.5,0.,vWpos.z)*step(-.5,vWpos.z)*.4*(1.-abs(N.z))); }
   else if(k==2){ vec3 col=tint(vK.y); Surf s=plain(vU,13.,col,1.,.62); c=s.c; n=s.n; r=s.r; m=0.;
@@ -64,7 +66,7 @@ void main(){
   int k=int(vK.x+.5); vec3 N=normalize(vN), T=vec3(cos(vX.z),sin(vX.z),0.), L=vec3(-T.y,T.x,0.), c=vec3(.4), n=vec3(0.,0.,1.), A=T, B; float r=.5, glow=0., f0=.04, w=vX.x, H=vX.y, sty=vK.z, s=vU.x, px=length(fwidth(vU)), shut=1., nl=dot(N,L), o, h; vec3 gl=vec3(1.);
   if(abs(N.z)>.7||abs(dot(N,T))>.7){ o=k==0||k==4?vU.y:sign(nl+1e-4)*w*.5; h=k==0?0.:k==4?H:.92; } else { o=-sign(nl)*w*.5; h=vU.y; } B=abs(N.z)>.7?cross(N,A):vec3(0.,0.,1.); if(abs(N.z)<=.7) A=cross(B,N);
   bool big=sty>.5&&sty<4.5; float dirt=0.;
-  if(k==0){ roadway(vU,w,vK.y,3.,vK.w,c,n,r); c*=.92; n=normalize(vec3(n.xy*.8,1.)); A=vec3(1.,0.,0.); B=vec3(0.,-1.,0.); float d=m_vno(vU*vec2(.11,.6),81.)*smoothstep(90.,10.,vX.w); r=mix(r,.13,d*uWet*.9+smoothstep(.74,.95,m_vno(vU*vec2(.21,.9),82.))*.42); shut=1.-.45*smoothstep(w*.5-.5,w*.5,abs(vU.y)); }
+  if(k==0){ roadway(vU,w,vK.y,3.,vK.w,c,n,r); c*=.92; n=normalize(vec3(n.xy*.8,1.)); A=vec3(1.,0.,0.); B=vec3(0.,-1.,0.); float d=m_vno(vU*vec2(.11,.6),81.)*smoothstep(90.,10.,vX.w); r=mix(r,.13,d*uWet*.9+smoothstep(.35,.85,m_vno(vU*vec2(.035,1.3),82.))*.20); shut=1.-.45*smoothstep(w*.5-.5,w*.5,abs(vU.y)); }
   else if(k==3){ // glazed tiles, 4 1/4 inches; the band of colour below the lamps is what everybody remembers of these tunnels
     float sz=sty>4.5||sty<.5?.152:.108; vec2 g=vU/sz, id=floor(g), f=(fract(g)-.5)*sz, fw=fwidth(vU); vec4 q=m_hs4(id,5.); vec3 white=sty<1.5?vec3(.67,.655,.60):sty<2.5?vec3(.69,.685,.645):sty<3.5?vec3(.70,.69,.66):vec3(.66,.66,.625), col=white, deep=sty<1.5?vec3(.055,.135,.270):sty<2.5?vec3(.095,.200,.170):sty<3.5?vec3(.080,.150,.300):vec3(.440,.245,.050);
     float yb=H-.86; if(big){ float b1=bnd(vU.y,yb,yb+.216,fw.y), b2=bnd(vU.y,yb-.216,yb-.108,fw.y)+bnd(vU.y,yb+.324,yb+.432,fw.y); col=mix(col,deep,clamp(b1+b2*(sty>2.5?1.:0.),0.,1.)); if(sty>3.5) col=mix(col,vec3(.05,.11,.24),clamp(b2,0.,1.)); }
@@ -73,8 +75,8 @@ void main(){
     // fifty years of exhaust: grey from below, clean where the brushes of the washing truck reach, runs under the joints of the lining
     dirt=smoothstep(1.7,.25,vU.y)*.55+.30*m_vno(vec2(s*.06,vU.y*.9),83.)+smoothstep(.55,.85,m_vno(vec2(s*1.9,vU.y*.16),84.))*.45; float seam=abs(fract(s/6.1)-.5)*6.1; dirt+=smoothstep(.25,.0,seam)*.35*m_vno(vec2(s*3.,vU.y*.4),85.); c=mix(c,vec3(.115,.098,.076),clamp(dirt,0.,.8)*.62); r=mix(r,.55,clamp(dirt,0.,1.)*.7); c*=1.-.65*(1.-smoothstep(.008,.014+fw.x,seam));
     shut=1.-.35*smoothstep(H-.75,H-.32,vU.y)*0.; }
-  else if(k==4){ vec2 g=vec2(s/(big?1.22:3.05),vU.y/(big?1.10:3.05)), f=abs(fract(g)-.5); float j=max(1.-smoothstep(.004,.008+fwidth(g.x),.5-f.x),1.-smoothstep(.004,.008+fwidth(g.y),.5-f.y))*clamp(1.3-px*3.,0.,1.); c=(big?vec3(.60,.59,.555):vec3(.33,.32,.30))*(1.+(m_hsh(floor(g),6.)-.5)*.08); c=mix(c,vec3(.10),j*.6); c*=.62+.42*m_vno(vec2(s*.35,vU.y*1.3),86.); c=mix(c,vec3(.13,.095,.06),smoothstep(.74,.9,m_vno(vec2(s*.6,vU.y*2.1),87.))*.6); r=big?.38:.85; }
-  else if(k==10){ c=mix(vec3(.30,.285,.26),vec3(.21,.195,.175),m_vno(vU*vec2(.5,3.),88.)); if(abs(N.z)<.7){ if(big){ float p=mod(s,4.57); float slot=bnd(p,.3,1.22,.02)*bnd(vU.y,.09,.21,.02); c=mix(c,vec3(.012),slot); float fr=bnd(p,.24,1.28,.02)*bnd(vU.y,.05,.25,.02)-slot; c=mix(c,vec3(.24,.22,.19),max(fr,0.)*.7); } c*=1.-.45*smoothstep(.35,0.,vU.y); float sc=smoothstep(.55,.75,m_vno(vec2(s*.35,vU.y*11.),89.))*bnd(vU.y,.1,.6,.1); c*=1.-.5*sc; } else c*=.75+.3*m_vno(vU*vec2(2.,7.),90.); r=.8; }
+  else if(k==4){ vec2 g=vec2(s/(big?1.22:3.05),vU.y/(big?1.10:3.05)), f=abs(fract(g)-.5); float j=max(1.-smoothstep(.004,.008+fwidth(g.x),.5-f.x),1.-smoothstep(.004,.008+fwidth(g.y),.5-f.y))*clamp(1.3-px*3.,0.,1.); c=(big?vec3(.60,.59,.555):vec3(.33,.32,.30))*(1.+(m_hsh(floor(g),6.)-.5)*.08); c=mix(c,vec3(.10),j*.6); float soot=m_vno(vec2(s*.05,vU.y*.55),86.)*.6+m_vno(vec2(s*.9,vU.y*3.1),87.)*.4; c*=.70+.34*soot; vec2 e3=(.5-f)*(big?vec2(1.22,1.10):vec2(3.05)); c=mix(c,vec3(.16,.135,.105),(exp(-e3.x*14.)+exp(-e3.y*9.))*.34*soot*clamp(1.4-px*2.,0.,1.)); r=big?.38:.85; }
+  else if(k==10){ c=mix(vec3(.30,.285,.26),vec3(.21,.195,.175),m_vno(vU*vec2(.5,3.),88.)); if(abs(N.z)<.7){ if(big){ float p=mod(s,4.57); float slot=bnd(p,.3,1.22,.02)*bnd(vU.y,.09,.21,.02); c=mix(c,vec3(.012),slot); float fr=bnd(p,.24,1.28,.02)*bnd(vU.y,.05,.25,.02)-slot; c=mix(c,vec3(.24,.22,.19),max(fr,0.)*.7); } c*=1.-.45*smoothstep(.35,0.,vU.y); float sc=scrape(vec2(s,vU.y),89.)*bnd(vU.y,.1,.6,.1); c*=1.-.5*sc; } else c*=.75+.3*m_vno(vU*vec2(2.,7.),90.); r=.8; }
   else if(k==1){ vec3 col=tint(vK.y); Surf q=stoneWall(vU,6.,col,col*.45,vec2(6.1,60.),.018,.06,1.,1.,.6,3.); c=q.c*.8; n=q.n; r=q.r; }
   else if(k==9){ c=vK.y>.5?vec3(.05,.052,.055):vec3(.33,.335,.34)*(.7+.4*m_vno(vU*vec2(3.,9.),52.)); r=.42; f0=.35; }
   else if(k==5){ glow=1.; c=vec3(1.); float dead=m_hsh(vec2(floor(s/uRow.x+.01),sign(o)),13.); }
@@ -84,7 +86,7 @@ void main(){
   float ph=fract(s/uRow.x)-.5, duty=uRow.y/uRow.x; for(int i=0;i<2;i++){ float oo=i==0?a-.2:-a+.2, dO=oo-o, dH=hl-h; float d2=dO*dO+dH*dH+.03, d=sqrt(d2), cs=max((no*dO+nh*dH)/d,0.)*.92+.06; float wob=mix(smoothstep(duty*.5+d*.45,duty*.5-d*.45,abs(ph))/max(duty,.2),1.,clamp(d*.55,0.,1.)); E+=cs/d*wob; }
   E=(E*.70+.20)*shut*(k==0?1.:mix(.78,1.,smoothstep(.0,2.2,h))); vec3 lampC=sty>.5&&sty<4.5?vec3(1.,.965,.90):vec3(1.,.80,.52), I=lampC*E*uPower;
   // daylight at the mouth: it comes level along the tube, and dies away within some widths of it
-  float md=vX.w; vec4 bb=vec4(0.,0.,.25,1.); vec3 day=max(vec3(dot(uOpen[0].yzwx,bb),dot(uOpen[1].yzwx,bb),dot(uOpen[2].yzwx,bb)),0.)+uSunE*.12; day*=.45+.55*smoothstep(-.6,.5,nh); I+=day*exp(-md/4.5)*.62+day*.16/(1.+md*md*.03);
+  float md=vX.w, out_=-sign(dFdx(vX.w)*dFdx(vU.x)+dFdy(vX.w)*dFdy(vU.x)); vec4 bb=vec4(0.,0.,.25,1.); vec3 day=max(vec3(dot(uOpen[0].yzwx,bb),dot(uOpen[1].yzwx,bb),dot(uOpen[2].yzwx,bb)),0.)+uSunE*.12; day*=.45+.55*smoothstep(-.6,.5,nh); I+=day*exp(-md/4.5)*.62+day*.16/(1.+md*md*.03);
   // the lamps of the car one drives: uCarA place and heading, uCarB: 1 when they burn
   if(uCarB.x>0.){ vec3 cd=vec3(cos(uCarA.w),sin(uCarA.w),0.), d=vWpos-uCarA.xyz; float fw2=dot(d,cd); if(fw2>.5){ float l=length(d), sd=dot(d,vec3(-cd.y,cd.x,0.)); I+=vec3(1.,.93,.80)*uCarB.x*exp(-pow(sd/fw2*2.3,2.))*exp(-pow((d.z/fw2+.06)*4.,2.))*max(dot(wn,-d/l),.05)*22./(l*l+16.); } }
   // what stands or drives here: dark below it (two rows of lamps throw no hard shadow), the red of its tail lamps and the white of its headlamps on road and tiles. A: place, heading; B: half length, half width, red, white
@@ -94,7 +96,7 @@ void main(){
     if(b4.w>0.){ vec3 l=vec3(b4.x-q.x,-q.y,LAMPH-h); float d2=dot(l,l), dd=sqrt(d2), fwd=(q.x-b4.x)/dd; vec3 lw=vec3(l.x*a4.z-l.y*a4.w,l.x*a4.w+l.y*a4.z,l.z)/dd; float cone=exp(-pow(q.y/max(q.x-b4.x,.1)*2.1,2.))*step(b4.x,q.x)*exp(-pow((h/max(q.x-b4.x,.5)-.0)*5.,2.)); I+=vec3(1.,.95,.86)*b4.w*cone*max(dot(wn,lw),.05)*18./(d2+14.); if(uLow<.5) glint+=vec3(1.,.95,.86)*b4.w*max(fwd,0.)*pow(max(dot(R,lw),0.),mix(260.,16.,r))*mix(1.4,.2,r); } }
   I*=under; float nv=max(dot(wn,V),1e-3); vec3 col=c*I*.31831;
   if(k!=5&&k!=7){ float Ro=dot(R,L), Rs=dot(R,T), F=f0+(1.-f0)*pow(1.-nv,5.)*(1.-r*.7), sp=0.; float bl=.05+r*r*1.1; if(R.z>.02){ float t=(hl-h)/max(R.z,.02); float x=o+Ro*t, z=s+Rs*t; float wd=bl*t*.5+.12; for(int i=0;i<2;i++){ float oo=i==0?a-.2:-a+.2; float g=exp(-pow((x-oo)/wd,2.)); float pz=abs(fract(z/uRow.x)-.5)*uRow.x, wz=max(bl*t*.35,.03); g*=mix(smoothstep(uRow.y*.5+wz,uRow.y*.5-wz,pz),duty,clamp(wz*1.1,0.,1.)); sp+=g*.12/wd; } }
-    col+=glint*F*(.6+.4*under)*2.; col+=under*lampC*uPower*F*(sp*7.+.30*(1.-.6*r)*.4)*mix(1.,.5,r); col+=day*F*exp(-md/14.)*max(abs(Rs)-.3,0.)*.5; }
+    col+=glint*F*(.6+.4*under)*2.; col+=under*lampC*uPower*F*(sp*7.+.30*(1.-.6*r)*.4)*mix(1.,.5,r); col+=day*F*exp(-md/14.)*max(Rs*out_-.3,0.)*.5; /* only what looks towards the mouth mirrors the day; from outside one sees into the dark */ }
   if(k==5) col=lampC*uPower*(N.z<-.5?7.:4.5); if(k==7) col=c*(I*.31831+uPower*.10);
   gl_FragColor=vec4(col,.85); gB=vec4(octN(wn),r,.04); }`;
 export const LOOK = { uSign: { value: null }, uLow: { value: 0 }, uCarA: { value: new THREE.Vector4() }, uCarB: { value: new THREE.Vector4() }, uBoxA: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uBoxB: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uRow: { value: new THREE.Vector4(3.05, 2.5, 0.34, 0) }, uPower: { value: 0.5 } };
