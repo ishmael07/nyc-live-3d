@@ -6,7 +6,7 @@ import * as C from './capture.js';
 import { ARMS as STYLE, OVER, lay } from './moves.js';
 import { createFace } from './face.js';
 
-const { B, N, D, FEET, GRAB } = R, TAU = Math.PI * 2, { sin, cos, abs, hypot, min, max } = Math;
+const { B, N, D, FEET, GRAB } = R, TAU = Math.PI * 2, { sin, cos, abs, min, max } = Math, { hypot } = R;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), damp = (r, dt) => 1 - Math.exp(-r * dt), wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export const strideWalk = R.stride('walk'), strideRun = R.stride('run');
 /** Metres per cycle at a speed, both for a body of 1.78 m: people walk with 100 to 125 steps a minute and run with 165 to 190. */
