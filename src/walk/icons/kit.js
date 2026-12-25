@@ -368,7 +368,7 @@ void main(){
   #endif
   vec4 k0=T(0),k1=T(1),k2=T(2),k3=T(3),k4=T(4),k5=T(5),kF=T(12); vec3 N=normalize(vN); float sd=float(vS.y)*7.+1.;
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
-  int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; if(kind==5&&lace(vP,fw)<ignW(gl_FragCoord.xy)*.96+.02) discard;
+  int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; float thin=0.; if(kind==5){ thin=lace(vP,fw); if(thin<ignW(gl_FragCoord.xy)*.96+.02) discard; thin=step(thin,.9); }
   // the wall itself
   Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { bool pl=kind==0&&k1.w==14.; /* boards: the grain of the scan runs upright, theirs along x */ s=stoneWall(pl?p.yx+vec2(0.,1960.):p,k1.w,k0.rgb,k1.rgb,pl?k2.yx:k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(pl) s.n.xy=s.n.yx; if(kind>=2&&kind<6) s.c=mix(s.c,k0.rgb,.6); }
   Pix q=Pix(s.c,s.n,kind>=2&&kind<6?k3.y:s.r,k3.w,s.ao,1.,0.);
@@ -428,6 +428,9 @@ void main(){
   vec3 wn=normalize(Tg*q.n.x+Bt*q.n.y+N*q.n.z); float up=max(wn.z,0.), wet=uWet*.6; q.c*=1.-.35*wet; q.r=mix(q.r,q.r*.45,wet); float sn=uSnow*smoothstep(.45,.8,wn.z+vno(vWpos.xy*7.)*.2-.1); q.c=mix(q.c,vec3(.82,.85,.9),sn); q.r=mix(q.r,.85,sn); q.m*=1.-sn;
   gSun=q.s; lit(q.c,wn,q.r,q.m,q.ao*vAo,q.g);
   gl_FragColor.rgb+=q.c*gF*(1.-hazeAt(distance(vWpos,uEyeW)));
+  #ifdef TWO
+    gl_FragColor.a+=2.*thin; // ropes and lattice thinner than a pixel: some frames show them, the frames together draw them, as they do with twigs
+  #endif
   if(gGl>.002&&uUnder<.5){ float f=1.-max(dot(wn,V),0.); gl_FragColor.rgb+=gGl*(1.-sn)*(gF0+(1.-gF0)*f*f*f*f*f)*mirror(reflect(-V,wn),.03); }
   else if(q.m>.3&&uUnder<.5){ vec3 R=reflect(-V,wn); gl_FragColor.rgb+=q.m*q.c*q.ao*vAo*(mirror(R,.05+q.r*.6)-envL(vWpos,R,q.r)*.9)*.85; }
 }`;
