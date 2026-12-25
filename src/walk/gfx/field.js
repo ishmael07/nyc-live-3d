@@ -34,8 +34,18 @@ export function* slabs(g, most = 3) {
 export function slabsOf(g, most) { const it = slabs(g, most); for (;;) { const q = it.next(); if (q.done) return q.value; } }
 /** What has been found so far: geometry -> boxes. gfx/cube.js draws the cars from them. */
 export const BOXES = new WeakMap();
-/** Somebody 1.78 m tall: legs a step apart, body with the arms, head. */
+/** Somebody 1.78 m tall whose pose nobody knows: legs a step apart, body with the arms, head. */
 export const BODY = [[0, 0, 0.15, 0.16, 0, 0.84, 0.62], [0, 0, 0.13, 0.235, 0.84, 1.66, 0.9]];
+/** What is this among the things that throw shadows? 2 people, 1 cars, 0 anything else, -1 people who are in the list already: whoever is near is drawn with a body of his own for the finest map of the sun and once more, with everybody else, for the others
+ *  (people/stock.js). bits: the maps it is drawn into. */
+export const kindOf = (o, bits) => { const a = o.geometry?.attributes; return !a || o.userData.hull ? 0 : a.aBone || a.aBody ? (a.aBone || bits & 1 ? 2 : -1) : a.drive || a.aAnim ? 1 : 0; };
+// Points of a body in the pose its mesh is stored in, between men and women (people/bones.js), with the bone they hang on: heel, tip of the shoe, ankle and knee of the left leg, the same of the right one, hips, neck
+const JOINTS = [13, -0.108, 0.102, 0, 14, 0.167, 0.171, 0, 13, -0.04, 0.119, 0.1, 12, -0.008, 0.108, 0.5, 17, -0.108, -0.102, 0, 18, 0.167, -0.171, 0, 17, -0.04, -0.119, 0.1, 16, -0.008, -0.108, 0.5, 0, 0, 0, 0.918, 3, -0.043, 0, 1.5], Q = new Float64Array(30);
+/** Where they are now: rows a and b of the texture with the poses (three rows of a 3x4 matrix per bone), f of the way from a to b. false: nobody has worked out this row yet. */
+function joints(T, a, b, f) {
+  const D = T.data, R = T.width * 4; for (let n = 0; n < 10; n++) { const j = n * 4, x = JOINTS[j + 1], y = JOINTS[j + 2], z = JOINTS[j + 3], k = a * R + JOINTS[j] * 12, m = b * R + JOINTS[j] * 12; for (let i = 0; i < 3; i++) { const q = i * 4; let v = D[k + q] * x + D[k + q + 1] * y + D[k + q + 2] * z + D[k + q + 3]; if (f > 0.004) v += (D[m + q] * x + D[m + q + 1] * y + D[m + q + 2] * z + D[m + q + 3] - v) * f; Q[n * 3 + i] = v; } }
+  return Q[26] !== 0 || Q[29] !== 0;
+}
 
 // The share of a box: F = 1/(2 pi) * sum over the edges of its outline of (angle of the edge) * (normal of the plane through the edge and the point). Sides turned to the point show their upper edge, sides turned
 // away the lower one. The whole vector and not only its upward part is kept: it says at once how much an upright face loses.
@@ -50,27 +60,45 @@ void main(){ vec2 h=vB.xy, p=vP, c[4]; c[0]=vec2(-h.x,-h.y)-p; c[1]=vec2(h.x,-h.
 export const FIELD_MAX = 420; const now = () => performance.now();
 /** paint(material, region [x, y, w, h] in points, mesh or null = whole region): draws into the picture that gfx/blocks.js keeps. */
 export function createField({ low }) {
-  const R = low ? [10, 40] : [13, 48], sets = R.map((half, i) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const max = i ? FIELD_MAX : FIELD_MAX >> 1, B = ['aA', 'aB', 'aC'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0; const mesh = new THREE.Mesh(g, null); mesh.frustumCulled = false; return { half, g, B, A: B.map((a) => a.array), max, n: 0, x: 0, y: 0, mesh, thin: 0 }; });
+  const R = low ? [10, 40] : [13, 48], sets = R.map((half, i) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const max = FIELD_MAX, B = ['aA', 'aB', 'aC'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0; const mesh = new THREE.Mesh(g, null); mesh.frustumCulled = false; return { half, g, B, A: B.map((a) => a.array), max, n: 0, x: 0, y: 0, mesh, thin: 0 }; });
   const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: { uAt: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, toneMapped: false }); for (const s of sets) s.mesh.material = mat;
   const kinds = BOXES, none = []; let work = null, left = 0;
   /** The boxes of a model. They are worked out once, for at most `ms` in a frame; until then it hides nothing. */
   function boxesOf(o) {
-    const g = o.geometry; let b = kinds.get(g); if (b) return b; if (g.attributes.aBone) b = BODY; else { const q = o.userData.shadowGeometry || g; if (!q.attributes.position || left <= 0) return none; if (!work) work = { g, it: slabs(q), old: 0 }; if (work.g !== g) return none; const t = now(); let r; do r = work.it.next(); while (!r.done && now() - t < left); left -= now() - t; if (!r.done) return none; work = null; b = r.value; } kinds.set(g, b); return b;
+    const g = o.geometry; let b = kinds.get(g); if (b) return b; const q = o.userData.shadowGeometry || g; if (!q.attributes.position || left <= 0) return none; if (!work) work = { g, it: slabs(q), old: 0 }; if (work.g !== g) return none; const t = now(); let r; do r = work.it.next(); while (!r.done && now() - t < left); left -= now() - t; if (!r.done) return none; work = null; b = r.value; kinds.set(g, b); return b;
   }
   /** One box: place, heading as cos and sin, box, size, height of its ground, size of the body (1 = as made). */
   function put(s, x, y, c, w, b, k, up, base) {
-    const hx = b[2] * k, hy = b[3] * k, z0 = b[4] * up, z1 = b[5] * up, cov = b[6], far = Math.min(6, 0.25 + 2.2 * Math.min(z1, 1.6) * Math.min(1, 0.35 + 0.65 * (hx + hy))); const px = x + c * b[0] * k - w * b[1] * k, py = y + w * b[0] * k + c * b[1] * k, r = Math.max(hx, hy) + far; if (s.n >= s.max || Math.abs(px - s.x) > s.half + r || Math.abs(py - s.y) > s.half + r) return;
+    const hx = b[2] * k, hy = b[3] * k, z0 = b[4] * up, z1 = b[5] * up, cov = b[6] * share, far = Math.min(6, 0.25 + 2.2 * Math.min(z1, 1.6) * Math.min(1, 0.35 + 0.65 * (hx + hy))); const px = x + c * b[0] * k - w * b[1] * k, py = y + w * b[0] * k + c * b[1] * k, r = Math.max(hx, hy) + far; if (s.n >= s.max || Math.abs(px - s.x) > s.half + r || Math.abs(py - s.y) > s.half + r) return;
     // in the coarse picture nothing is thinner than its points, or it would come and go while it moves
     const t = s.thin, ax = Math.max(hx, t), ay = Math.max(hy, t), f = t ? (hx + hy) / (ax + ay) : 1; if (t && cov * f * (z1 - z0) * (hx + hy) < 0.09) return; const i = s.n++ * 4, [A, B, C] = s.A; A[i] = px; A[i + 1] = py; A[i + 2] = c; A[i + 3] = w; B[i] = ax; B[i + 1] = ay; B[i + 2] = z0; B[i + 3] = z1; C[i] = cov * f; C[i + 1] = base; C[i + 2] = far; C[i + 3] = 0;
   }
+  /** The box around some points of the body, a little wider: n = how many, x0 .. z1 = by how much, then how much of its side view is filled. */
+  const span = (n, rx, ry, z0, z1, full) => { let ax = 9, bx = -9, ay = 9, by = -9, az = 9, bz = -9; for (let i = 0; i < n; i++) { const k = SPAN[i] * 3, x = Q[k], y = Q[k + 1], z = Q[k + 2]; if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z; } PB[0] = (ax + bx) / 2; PB[1] = (ay + by) / 2; PB[2] = (bx - ax) / 2 + rx; PB[3] = (by - ay) / 2 + ry; PB[4] = Math.max(0, az - z0); PB[5] = Math.max(PB[4] + 0.05, bz + z1); PB[6] = Math.min(1, full / (PB[2] + PB[3])); return PB; };
+  const SPAN = [0, 0, 0, 0, 0], PB = [0, 0, 0, 0, 0, 0, 0];
+  /** People: both shoes and shins where the step has them, thighs, body with arms and head; far away one box for the legs. Whoever fades from one body into another counts as one. The sizes are
+   *  those that come closest to rays into the real bodies, standing, walking, running and sitting: 0.046 rms of the light left on the ground around them (0.09 with boxes as big as the limbs, which hide too much where they overlap). */
+  function crowd(s, o, reach) {
+    const A = o.instanceMatrix.array, a = o.geometry.attributes, size = a.aBody?.array, anim = a.aAnim?.array, T = o.customDepthMaterial?.userData.bones?.image, W = o.matrixWorld.elements, near = !s.thin; for (let i = 0; i < o.count; i++) {
+      const j = i * 16, x = A[j + 12] + W[12], y = A[j + 13] + W[13]; if (Math.abs(x - s.x) > reach || Math.abs(y - s.y) > reach) continue; const q = Math.hypot(A[j], A[j + 1]); if (!(q > 1e-4)) continue; const c = A[j] / q, w = A[j + 1] / q, z = A[j + 14] + W[14], h = q * (size ? size[i * 4] || 1 : 1), gone = size ? size[i * 4 + 3] : 0; share = gone > 0 ? 1 - gone : gone < 0 ? -gone : 1; if (share < 0.02) continue;
+      if (!T || !anim || A[j + 10] < 0.9 * q || !joints(T, Math.round(anim[i * 4]), Math.round(anim[i * 4 + 1]), anim[i * 4 + 2])) { for (const b of BODY) put(s, x, y, c, w, b, h, A[j + 10] * (h / q), z); continue; }
+      if (near) for (let k = 0; k < 24; k += 12) {
+        const dx = Q[k + 3] - Q[k], dy = Q[k + 4] - Q[k + 1], l = Math.max(0.06, Math.sqrt(dx * dx + dy * dy)), cf = dx / l, sf = dy / l, lo = Math.min(Q[k + 2], Q[k + 5]), up = Math.abs(Q[k + 5] - Q[k + 2]); PB[0] = PB[1] = 0; PB[2] = l / 2; PB[3] = 0.034; PB[4] = Math.max(0, lo + up * 0.3); PB[5] = Math.max(PB[4], lo + up * 0.5) + 0.062; PB[6] = 0.75; // the shoe looks where it goes, not where the body does
+        const mx = ((Q[k] + Q[k + 3]) / 2) * h, my = ((Q[k + 1] + Q[k + 4]) / 2) * h; put(s, x + c * mx - w * my, y + w * mx + c * my, c * cf - w * sf, w * cf + c * sf, PB, h, h, z); SPAN[0] = k / 3 + 2; SPAN[1] = k / 3 + 3; put(s, x, y, c, w, span(2, 0.039, 0.039, 0.02, 0, 0.08), h, h, z);
+      }
+      SPAN[0] = 3; SPAN[1] = 7; SPAN[2] = 8; SPAN[3] = 2; SPAN[4] = 6; if (near) put(s, x, y, c, w, span(3, 0.035, 0.019, 0.04, 0.05, 0.44), h, h, z); else put(s, x, y, c, w, span(5, 0.075, 0.05, 0.1, 0, 0.23), h, h, z);
+      SPAN[0] = 8; SPAN[1] = 9; put(s, x, y, c, w, span(2, 0.219, 0.296, 0.02, 0.06 + 0.2 * Math.max(0, Math.min(1, (Q[29] - Q[26]) / 0.5)), 0.28), h, h, z);
+    } share = 1;
+  }
+  let share = 1; // how much of somebody is there: less than one while he fades out or into another body
   function gather(s, list) {
     s.n = 0; const reach = s.half + 6; for (let k = 0; k < list.length; k += 2) {
-      const o = list[k]; if (o.userData.cells || !o.geometry?.attributes) continue; const hull = o.userData.hull, B = hull ? none : boxesOf(o); if (!hull && !B.length) continue; const W = o.matrixWorld.elements, ox = W[12], oy = W[13], oz = W[14];
+      const o = list[k]; if (o.userData.cells || !o.geometry?.attributes) continue; const kind = kindOf(o, list[k + 1]); if (kind < 0) continue; if (kind > 1 && o.isInstancedMesh) { crowd(s, o, s.half + 2.7); continue; } const hull = o.userData.hull, B = hull ? none : kind > 1 ? BODY : boxesOf(o); if (!hull && !B.length) continue; const W = o.matrixWorld.elements, ox = W[12], oy = W[13], oz = W[14];
       if (!o.isInstancedMesh) { if (Math.abs(ox - s.x) > reach || Math.abs(oy - s.y) > reach) continue; const q = Math.hypot(W[0], W[1]) || 1; for (const b of B) put(s, ox, oy, W[0] / q, W[1] / q, b, q, W[10], oz); continue; }
-      const A = o.instanceMatrix.array, tall = o.geometry.attributes.aBone ? o.geometry.attributes.aBody?.array : null; for (let i = 0; i < o.count; i++) {
+      const A = o.instanceMatrix.array; for (let i = 0; i < o.count; i++) {
         const j = i * 16, x = A[j + 12] + ox, y = A[j + 13] + oy; if (Math.abs(x - s.x) > reach || Math.abs(y - s.y) > reach) continue; const q = Math.hypot(A[j], A[j + 1]); if (!(q > 1e-4)) continue; const c = A[j] / q, w = A[j + 1] / q, z = A[j + 14] + oz;
         if (hull) { const l = q / 2, h = Math.hypot(A[j + 4], A[j + 5]) / 2, up = A[j + 10] / 2, base = hull[i]; if (z - up - base > OVER) continue; HB[2] = l; HB[3] = h; HB[4] = Math.max(0, z - up - base); HB[5] = z + up - base; put(s, x, y, c, w, HB, 1, 1, base); continue; }
-        const t = tall ? tall[i * 4] || 1 : 1; for (const b of B) put(s, x, y, c, w, b, q * t, A[j + 10] * t, z);
+        for (const b of B) put(s, x, y, c, w, b, q, A[j + 10], z);
       }
     }
     s.g.instanceCount = s.n; for (const a of s.B) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * 4); a.needsUpdate = true; }

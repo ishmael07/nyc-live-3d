@@ -50,7 +50,7 @@ export function createAtlas({ low, scene, city }) {
   }
   function fill(i, m, riding) {
     const kids = casts.children; kids.length = 0; for (let k = 0; k < list.length; k += 2) {
-      const o = list[k]; if (!(list[k + 1] & BITS[i]) || (riding && i && o.geometry.attributes.aBone)) continue; // in a train the shadows of the riders stay in the car
+      const o = list[k]; if (!(list[k + 1] & BITS[i]) || (riding && i && (o.geometry.attributes.aBone || o.geometry.attributes.aBody))) continue; // in a train the shadows of the riders stay in the car
       const c = o.userData.cells; if (c) { const q = (c.sun ||= Object.assign(new THREE.Mesh(c.geoC, [plain]), { frustumCulled: false, matrixAutoUpdate: false })); if (squares(c, o, c.geoC, box(m))) { q.matrixWorld.copy(o.matrixWorld); kids.push(q); } continue; }
       const t = stand(o), d = depthOf(o); let q;
       if (o.isInstancedMesh) { q = part(o, t, i, m); if (!q.count) continue; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (Number.isFinite(S.radius) && S.radius >= 0 && !reach(S.center, S.radius, m, 0)) continue; q = t.mesh; const me = o.matrixWorld.elements, c2 = me[0] === 1 && me[5] === 1 && me[10] === 1 ? strip(g) : null; if (c2) { if (!squares(c2, o, c2.geoC, box(m), 5)) continue; q = t.cut; if (!q) { q = t.cut = Object.create(t.mesh); for (const [k, value] of [['material', null], ['geometry', c2.geoC]]) Object.defineProperty(q, k, { value, writable: true, configurable: true }); } q.geometry = c2.geoC; if (d !== plain && d.colorWrite) own(d); q.material = [d]; kids.push(q); continue; } }
