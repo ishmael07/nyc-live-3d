@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { light, phase } from '../signals.js';
 import { createStreaks, hold } from './streaks.js';
-import { createBeams, lampsOf } from './beams.js';
-import * as CARS from '../cars.js';
+import { createBeams } from './beams.js';
+import { lampsOf } from '../cars/kinds.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
 import { entranceLights } from '../lamps.js';
 
@@ -15,8 +15,8 @@ const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 
 /** Lamps of a bicycle in front (ahead, up) and behind, for the three kinds of cycles.js: the share bike, the e-bike of a rider who delivers, one's own. */
 const RIDE = [[0.72, 0.78, -0.54, 0.37], [0.44, 0.99, -0.78, 0.79], [0.4, 1.06, -0.29, 0.82]];
 const known = new Map();
-/** Where a car has its lamps (front x, half their distance, height, back x, half their distance, height): what it says itself, else what the table of its model knows (rowOf in cars.js, where there is one), else what its kind has. */
-export function lampsAt(c) { if (c.lamps) return c.lamps; if (c.t === undefined) return BUS; const k = c.t * 256 + (c.no & 255); let q = known.get(k); if (!q) known.set(k, (q = lampsOf(CARS.rowOf?.(c.t, c.no)) || CAR[c.t] || A1)); return q; }
+/** Where a car has its lamps (front x, half their distance, height, back x, half their distance, height): what it says itself, else what the table of its model knows (cars/kinds.js), else what its kind has. */
+export function lampsAt(c) { if (c.lamps) return c.lamps; if (c.t === undefined) return BUS; const k = c.t * 256 + (c.no & 255); let q = known.get(k); if (!q) known.set(k, (q = lampsOf(c.t, c.no) || CAR[c.t] || A1)); return q; }
 const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, wide: 0, high: 1.1, kind: 0, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
 /** How much light each kind sends towards wet ground, times 270 candelas: lamps straight down (from the lux under them, see lamps.js), signals and head lamps to the front. */
 export const SHINE = { lamps: 7.5, crooks: 1.9, parklamps: 0.42, signal: 1.6, head: 4, tail: 0.2 };

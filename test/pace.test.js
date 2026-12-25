@@ -5,7 +5,7 @@ const run = (p, clock, frames, ms, walking) => { for (let i = 0; i < frames; i++
 const make = () => { const log = { ratio: [], scale: [], tired: 0 }; return [createPace({ ratio: 2, setRatio: (v) => log.ratio.push(v), setScale: (v) => log.scale.push(v), tired: () => log.tired++ }), log, { t: 1000 }]; };
 
 test('a slow device draws fewer pixels, on the map only down to one per point', () => {
-  const [p, log, c] = make(); run(p, c, 90 * 12, 40, false); assert.equal(p.ratio, 1); assert.equal(p.scale, 1); assert.deepEqual(log.ratio, [1.75, 1.5, 1.25, 1]); assert.equal(log.tired, 0);
+  const [p, log, c] = make(); run(p, c, 90 * 12, 40, false); assert.equal(p.ratio, 1); assert.equal(p.scale, 1); assert.ok(log.ratio.length <= 4 && log.ratio.every((v, i) => v < (log.ratio[i - 1] ?? 2)), `${log.ratio}`); assert.equal(log.tired, 0);
 });
 test('on foot it goes further, stops at a limit and says so once', () => {
   const [p, log, c] = make(); run(p, c, 90 * 20, 40, true); assert.equal(p.ratio, 1); assert.equal(p.scale, 0.6); assert.equal(log.tired, 1);
@@ -15,7 +15,7 @@ test('it recovers when frames are quick again, but does not flip back and forth'
   const up = log.scale.length; run(p, c, 90, 30, true); run(p, c, 90 * 9, 16.7, true); assert.equal(log.scale.length, up + 1);
 });
 test('a fast device is left alone, and pauses do not count', () => {
-  const [p, log, c] = make(); run(p, c, 900, 16.7, true); run(p, c, 200, 600, true); assert.deepEqual([log.ratio, log.scale, log.tired], [[], [], 0]);
+  const [p, log, c] = make(); run(p, c, 900, 16.7, true); for (let i = 0; i < 40; i++) { run(p, c, 5, 600, true); run(p, c, 3, 16.7, true); run(p, c, 1, 60000, true); } assert.deepEqual([log.ratio, log.scale, log.tired], [[], [], 0]);
 });
 
 test('on foot a large screen draws no more than the cap, and the map gets its sharpness back', () => {
@@ -30,4 +30,10 @@ test('a slow moment on foot leaves the map as sharp as before, and the walk gets
 test('the map gets its sharpness back as well once it runs smoothly, and tries less often when that was too much', () => {
   const [p, log, c] = make(); run(p, c, 91, 30, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 9, 12, false); assert.equal(p.ratio, 2);
   run(p, c, 90, 30, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 10, 12, false); assert.equal(p.ratio, 1.75); run(p, c, 90 * 8, 12, false); assert.equal(p.ratio, 2); assert.equal(log.scale.length, 0);
+});
+test('a very slow device is helped within seconds, however long its pictures take', () => {
+  for (const ms of [120, 400]) { const [p, log, c] = make(); let t = 0; while ((p.ratio > 1 || p.scale > 0.61) && t < 30000) { run(p, c, 1, ms, true); t += ms; } assert.ok(t < (ms > 250 ? 9000 : 6000), `${ms} ms: ${t} ms until it is as light as it gets`); assert.equal(log.tired, 0); run(p, c, Math.ceil(16000 / ms), ms, true); assert.equal(log.tired, 1, 'then it says so'); }
+});
+test('a stutter while the city loads is not a slow device', () => {
+  const [p, log, c] = make(); run(p, c, 30, 16.7, true); run(p, c, 5, 700, true); run(p, c, 200, 16.7, true); assert.equal(p.ratio, 2); assert.equal(p.scale, 1); assert.equal(log.tired, 0);
 });

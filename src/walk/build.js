@@ -2,8 +2,11 @@
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
 import { SIZE, CH, CS, N } from './tile.js';
 import { furnish, rocksOf, rockMesh } from './parkland.js';
-import { paving } from './pave.js';
+import { INK as PAINT, GLYPH } from './ground/kinds.js';
+import { character, stateMap } from './ground/state.js';
 import { outline, kerbField, chunkGround, POLY, PT } from './survey.js';
+import { islandsOf, outside, within, paintIslands } from './ground/islands.js';
+import { wetCells, withShore } from './ground/shores.js';
 import { raised, overhead } from '../city/spans.js';
 
 export const GN = 96, H = CS / GN, TN = GN * CH + 1, KERB = 0.15; // grid cells per chunk, metres per cell, points per tile side
@@ -76,9 +79,10 @@ export function paveFronts(F, homes, x0, y0, solid = () => false) {
 }
 
 /** The survey joins the roadways of the great bridges to the streets, so strips of asphalt lay on the river. In the blocks with water only the streets of the map stay under those decks. */
-function under(t, road, wet, streets) {
-  const M = TN * TN, w = new Uint8Array(CH * CH), at = (i) => Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN)), low = new Float32Array(M).fill(BAND); for (let i = 0; i < M; i++) if (wet[i] > 0) w[at(i)] = 1;
-  strips(streets, (r) => r.w / 2, BAND, { a: low }); for (let i = 0; i < M; i++) if (road[i] < low[i] && w[at(i)] && overhead(t.x0 + (i % TN) * H, t.y0 + Math.floor(i / TN) * H, BAND + 3) > 5) road[i] = low[i];
+function under(t, road, wet, streets) { // returns the blocks it has changed
+  const M = TN * TN, w = new Uint8Array(CH * CH), done = new Uint8Array(CH * CH), at = (i) => Math.min(CH - 1, Math.floor(Math.floor(i / TN) / GN)) * CH + Math.min(CH - 1, Math.floor((i % TN) / GN)), low = new Float32Array(M).fill(BAND); for (let i = 0; i < M; i++) if (wet[i] > 0) w[at(i)] = 1;
+  strips(streets, (r) => r.w / 2, BAND, { a: low }); for (let i = 0; i < M; i++) if (road[i] < low[i] && w[at(i)] && overhead(t.x0 + (i % TN) * H, t.y0 + Math.floor(i / TN) * H, BAND + 3) > 5) { road[i] = low[i]; done[at(i)] = 1; }
+  return done;
 }
 /** Everything about a tile that its 64 chunks share. `sv` = the surveyed street (survey.js); where it has no road, widths from the map are used. */
 /** A small bridge in a park, as over the Lake: one walks across at ground level. The great bridges are high up and not meant. */
@@ -107,9 +111,9 @@ export function tileField(t, sv = null) {
   const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), wood = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
   cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
   if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
-  if (real && hasWater) under(t, road, wet, streets);
+  const decks = real && hasWater ? under(t, road, wet, streets) : null;
   const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
-  return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, net: junctions(t, streets, real ? sampler(road) : null, sv) };
+  return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, decks, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
 export function solidMask(list, x0, y0) {
@@ -189,14 +193,13 @@ export function lanesOf(e) {
 }
 
 // ------------------------------------------------------------------ street dressing: paint and furniture, sorted into chunks
-const PAINT = { white: 0, yellow: 1, box: 2, green: 3, red: 4, hatch: 5, collar: 6, stone: 7 }; export const GLYPH = { bike: 10, ahead: 11, left: 12, right: 13, bus: 14, only: 15, stop: 16 };
 export function dress(t, F, solid) {
   const sv = F.sv;
-  const { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
+  const isles = islandsOf(sv), { edges, nodes } = F.net, at = sampler(F.road), g = [0, 0], bins = new Map(), q3 = [0, 0, 0];
   const bin = (x, y) => { if (!(x >= 0 && y >= 0 && x < SIZE && y < SIZE)) return null; const k = Math.floor(y / CS) * CH + Math.floor(x / CS); let b = bins.get(k); if (!b) bins.set(k, (b = { paint: [], cross: [], cars: [], lamps: [], hydrants: [], bins: [], mail: [], meters: [], racks: [], signals: [], signs: [], stops: [], manholes: [], steam: [], kiosks: [], sheds: [], boxes: [], bags: [], stands: [], shelters: [], benches: [], alarms: [], drains: [], poles: [], trees: [] })); return b; };
   const put = (k, x, y, ...v) => { const b = bin(x, y); if (b) b[k].push(x, y, ...v); };
-  // rectangle centred at x, y, `l` long in direction c, s and `w` wide
-  const mark = (x, y, c, s, l, w, col) => { const b = bin(x, y); if (b) b.paint.push(x, y, c, s, l, w, col); };
+  // paint: rectangle centred at x, y, `l` long in direction c, s and `w` wide; how worn it is 0..1 (`soft`: as the marks of this street are), ghost 0..1: scraped off long ago, a shade is left
+  let soft = 0.3; const mark = (x, y, c, s, l, w, col, wear = soft, ghost = 0) => { let b = bin(x, y); if (!b && l > 5) { const rx = (Math.abs(c) * l + Math.abs(s) * w) / 2, ry = (Math.abs(s) * l + Math.abs(c) * w) / 2; if (x > -rx && y > -ry && x < SIZE + rx && y < SIZE + ry) b = bin(clamp(x, 0, SIZE - 0.01), clamp(y, 0, SIZE - 0.01)); } /* a line from the next tile that reaches into this one */ if (b) b.paint.push(x, y, c, s, l, w, col, Math.max(0, Math.min(1, wear)), ghost); };
   // slides a point to the given distance from the kerb (positive = on the sidewalk); null when there is no such place near by
   const toKerb = (x, y, want, far = 4) => { let X = x, Y = y; for (let k = 0; k < 7; k++) { const d = at(X, Y, g), m = Math.hypot(g[0], g[1]); if (m < 0.3) return null; X += ((want - d) * g[0]) / (m * m); Y += ((want - d) * g[1]) / (m * m); } if (Math.abs(at(X, Y, g) - want) > 0.25 || Math.hypot(X - x, Y - y) > far || solid(X, Y)) return null; return [X, Y, Math.atan2(-g[1], -g[0])]; }; // heading looks at the road
   const green = sampler(F.green), parkSide = (p) => { for (const k of [2.5, 4, 6]) if (green(p[0] - Math.cos(p[2]) * k, p[1] - Math.sin(p[2]) * k) > 0.8) return true; return false; }; // a drive in a park has the lamps of the park
@@ -212,7 +215,9 @@ export function dress(t, F, solid) {
   }
   for (const e of edges) {
     if (e.bridge && e.rank > 4) continue; const L = e.len, La = lanesOf(e), half = e.w / 2, ends = [e.a.out.find((o) => o.e === e && !o.end), e.b.out.find((o) => o.e === e && o.end)], real = found.get(e) || [], stop = [0, L], cut = [0, L], seed = Math.round((t.x0 + e.pts[0]) * 7 + (t.y0 + e.pts[1]) * 13);
-    const name = e.name;
+    const name = e.name, look = character(e, t.x0, t.y0), old = clamp((9.4 - look.rate) / 4.4, 0, 1), mid = look.z === 'midtown'; soft = clamp(0.04 + 0.45 * old + 0.45 * hash(seed, 77) * hash(seed, 78), 0, 0.9); e.walks = [];
+    // the wheels of a lane run 0.8 m beside its middle: there the paint goes first
+    const rut = (o) => { const k = (half - Math.abs(o) - (o > 0 ? half - look.left : half + look.right)) / look.lane; if (k < 0) return 0; return Math.max(0, 1 - Math.abs(Math.abs((k % 1) - 0.5) * look.lane - 0.8) * 2.6); };
     for (const k of [0, 1]) {
       const o = ends[k], n = k ? e.b : e.a; if (!n.cross) { continue; } const from = (s) => (k ? L - s : s);
       cut[k] = from(o.set + 0.6); stop[k] = from(o.set + 1.2); if (o.set > L * 0.8) { stop[k] = cut[k] = L / 2; continue; }
@@ -221,26 +226,34 @@ export function dress(t, F, solid) {
       function crossing(s, m, node, out, side) {
         if (s < 1 || s > L - 1) return; along(e, s, q3); const [x, y, th] = q3, c = Math.cos(th), sn = Math.sin(th); let ux = m ? m.ux : -sn, uy = m ? m.uy : c; if (ux * -sn + uy * c < 0) { ux = -ux; uy = -uy; }
         let l0 = 0, l1 = 0; while (l0 < e.w && at(x - ux * (l0 + 0.4), y - uy * (l0 + 0.4)) < 0) l0 += 0.4; while (l1 < e.w && at(x + ux * (l1 + 0.4), y + uy * (l1 + 0.4)) < 0) l1 += 0.4; if (l0 + l1 < 3 || l0 + l1 > e.w * 1.5 + 2) return;
-        const len = l0 + l1, nb = Math.floor((len - 0.5) / 0.92), sk = Math.abs(ux * -sn + uy * c); for (let i = 0; i < nb; i++) { const d = -l0 + (len - (nb - 1) * 0.92) / 2 + i * 0.92; mark(x + ux * d, y + uy * d, c, sn, 3.1, 0.34 * sk, PAINT.white); }
+        bars(x, y, ux, uy, c, sn, l0, l1, hash(seed, side, 41), node.signal || !!m, side); e.walks.push({ s, half: 1.75 });
         const b = bin(x, y); if (b) b.cross.push(x - ux * (l0 + 0.9), y - uy * (l0 + 0.9), x + ux * (l1 + 0.9), y + uy * (l1 + 0.9), node.signal ? node.id : -1, out.group);
         const ds = from(s) + 1.55 + Math.min(9, Math.max(l0, l1) * Math.abs(ux * c + uy * sn)); // a slanted crossing pushes the stop line back
         cut[side] = from(ds + 0.6); stop[side] = from(ds + 1.5);
       }
     }
-    for (const c of real) if (c.s > (ends[0].set || 0) + 13 && c.s < L - (ends[1].set || 0) - 13) { along(e, c.s, q3); for (let d = -half + 0.7; d < half - 0.3; d += 0.92) mark(q3[0] + c.ux * d, q3[1] + c.uy * d, Math.cos(q3[2]), Math.sin(q3[2]), 3.1, 0.34, PAINT.white); const b = bin(q3[0], q3[1]); if (b) b.cross.push(q3[0] - c.ux * (half + 0.9), q3[1] - c.uy * (half + 0.9), q3[0] + c.ux * (half + 0.9), q3[1] + c.uy * (half + 0.9), -1, 0); }
+    // three ways to paint a crossing: bars of a foot with gaps of two, the broad bars of the busy avenues, and, at small corners, just two lines
+    function bars(x, y, ux, uy, c, sn, l0, l1, r, big, side) {
+      if (look.stone && hash(seed, side, 44) < 0.65) return; // between old stones the crossing is a way of smooth ones (ground/pieces.js), often without paint
+      const len = l0 + l1, sk = Math.abs(ux * -sn + uy * c), broad = mid && e.rank >= 2 && r < 0.6, lines = !big && r < 0.45, step = broad ? 1.22 : 0.92, w = broad ? 0.61 : 0.31, lb = 3.05 + 0.9 * hash(seed, side, 43), put2 = (d, wear, ghost, sh = 0) => { const X = x + ux * (d + sh), Y = y + uy * (d + sh); mark(X, Y, c, sn, lb, w * sk, PAINT.white, wear, ghost); };
+      if (lines) { for (const o of [-1, 1]) { const n = Math.max(1, Math.round(len / 5)); for (let i = 0; i < n; i++) { const d = -l0 + (len * (i + 0.5)) / n; mark(x + ux * d + c * o * 1.6, y + uy * d + sn * o * 1.6, ux, uy, len / n + 0.01, 0.31, PAINT.white, soft + 0.18 * hash(seed, side * 9 + i, o)); } } return; }
+      const nb = Math.floor((len - 0.5) / step), from0 = -l0 + (len - (nb - 1) * step) / 2, was = hash(seed, side, 47) < 0.14 ? 0.3 + 0.3 * hash(seed, side, 48) : 0; for (let i = 0; i < nb; i++) { const d = from0 + i * step, o = d * (ux * -sn + uy * c); if (was) put2(d, soft + 0.2, 0.4 + 0.6 * hash(seed, i, 49), was); put2(d, soft + 0.24 * rut(o) + 0.22 * (hash(seed, i * 3 + side, 45) - 0.4), 0); }
+    }
+    for (const c of real) if (c.s > (ends[0].set || 0) + 13 && c.s < L - (ends[1].set || 0) - 13) { along(e, c.s, q3); bars(q3[0], q3[1], c.ux, c.uy, Math.cos(q3[2]), Math.sin(q3[2]), half - 0.2, half - 0.2, hash(seed, 5, 41), true, 5); e.walks.push({ s: c.s, half: 1.75 }); const b = bin(q3[0], q3[1]); if (b) b.cross.push(q3[0] - c.ux * (half + 0.9), q3[1] - c.uy * (half + 0.9), q3[0] + c.ux * (half + 0.9), q3[1] + c.uy * (half + 0.9), -1, 0); }
     e.stop = stop; if (stop[1] - stop[0] < 6) continue;
     // ---- lines along the street
-    const line = (o, s0, s1, w, col) => { for (let s = s0; s < s1 - 0.05;) { let i = 1; while (i < e.s.length - 1 && e.s[i] <= s + 0.01) i++; const d = Math.min(s1, e.s[i] > s + 0.01 ? e.s[i] : s1, s + 12); along(e, (s + d) / 2, q3); const c = Math.cos(q3[2]), n = Math.sin(q3[2]); mark(q3[0] - n * o, q3[1] + c * o, c, n, d - s + 0.02, w, col); s = d; } };
-    const dash = (o) => { for (let s = Math.ceil((stop[0] + 2) / 12) * 12; s + 3 < stop[1] - 1; s += 12) line(o, s, s + 3.05, 0.14, PAINT.white); };
-    const A = cut[0] + 0.4, B = cut[1] - 0.4, Q = La.strips, glyph = (o, s, dir, g, l, w) => { if (s < stop[0] + 3 || s > stop[1] - 3) return; along(e, s, q3); const c = Math.cos(q3[2]) * dir, n = Math.sin(q3[2]) * dir; mark(q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, c, n, l, w, g); };
-    const quiet = e.w < 5.6 || (e.rank < 1 && !e.info);
+    const line = (o, s0, s1, w, col, wear, ghost) => { if (look.stone) return; for (let s = s0; s < s1 - 0.05;) { // nobody paints lines on granite blocks
+      let i = 1; while (i < e.s.length - 1 && e.s[i] <= s + 0.01) i++; const d = Math.min(s1, e.s[i] > s + 0.01 ? e.s[i] : s1, s + 12); along(e, (s + d) / 2, q3); const c = Math.cos(q3[2]), n = Math.sin(q3[2]), X = q3[0] - n * o, Y = q3[1] + c * o, rest = outside(isles, X, Y, c, n, d - s + 0.02, w < 0.3 ? 0.5 : 0, col === PAINT.yellow); if (rest) for (const [a, b] of rest) mark(X + c * (a + b) / 2, Y + n * (a + b) / 2, c, n, b - a, w, col, wear, ghost); else mark(X, Y, c, n, d - s + 0.02, w, col, wear, ghost); s = d; } };
+    const again = hash(seed, 81) < 0.32 ? (hash(seed, 82) - 0.5) * 0.9 : 0, dash = (o) => { for (let s = Math.ceil((stop[0] + 2) / 12) * 12; s + 3 < stop[1] - 1; s += 12) { if (again) line(o + again, s + 4 * hash(seed, 83), s + 4 * hash(seed, 83) + 3.05, 0.12, PAINT.white, 0.5, 0.55 + 0.4 * hash(seed, s, 84)); line(o, s, s + 3.05, 0.12, PAINT.white, soft + 0.2 * (hash(seed, s, 85) - 0.35)); } }; // the old lines beside the new ones
+    const A = cut[0] + 0.4, B = cut[1] - 0.4, Q = La.strips, glyph = (o, s, dir, g, l, w) => { if (look.stone || s < stop[0] + 3 || s > stop[1] - 3) return; along(e, s, q3); const c = Math.cos(q3[2]) * dir, n = Math.sin(q3[2]) * dir, X = q3[0] - Math.sin(q3[2]) * o, Y = q3[1] + Math.cos(q3[2]) * o; if (!within(isles, X, Y)) mark(X, Y, c, n, l, w, g); };
+    const quiet = e.w < 5.6 || (e.rank < 1 && !e.info); if (e.info?.bike === 3 && !Q.some((q) => q.kind === 'bike')) for (const q of Q) if (q.kind === 'lane') { for (let s = stop[0] + 11; s < stop[1] - 9; s += 52) glyph(q.o + (q.dir > 0 ? -0.35 : 0.35), q.dir > 0 ? s : L - s, q.dir, GLYPH.share, 2.8, 1.0); break; } // where bicycles share the lane
     for (const q of Q) { // coloured lanes lie under the lines
       if (q.kind === 'bike') { line(q.o, A, B, q.w - 0.1, PAINT.green); for (let s = stop[0] + 9; s < stop[1] - 8; s += 46) { const at2 = q.dir > 0 ? s : L - s; glyph(q.o, at2, q.dir, GLYPH.bike, 1.85, 0.95); glyph(q.o, at2 + 2.6 * q.dir, q.dir, GLYPH.ahead, 1.8, 0.6); } }
       else if (q.kind === 'bus') { if (e.info?.busRed) line(q.o, A, B, q.w - 0.1, PAINT.red); for (let s = stop[0] + 14; s < stop[1] - 12; s += 60) { const at2 = q.dir > 0 ? s : L - s; glyph(q.o, at2, q.dir, GLYPH.bus, 2.44, 2.1); glyph(q.o, at2 + 4.4 * q.dir, q.dir, GLYPH.only, 2.44, 2.5); } }
       else if (q.kind === 'gap') line(q.o, A, B, q.w, PAINT.hatch);
     }
     for (let k = 0; k + 1 < Q.length; k++) { const a = Q[k], b = Q[k + 1], o = a.b, pair = a.kind + '-' + b.kind; if (a.dir !== b.dir && a.kind !== 'gap' && b.kind !== 'gap') { if (!quiet) { line(o + 0.1, A, B, 0.1, PAINT.yellow); line(o - 0.1, A, B, 0.1, PAINT.yellow); } } else if (pair === 'lane-lane') dash(o); else if (pair.includes('bike') || pair.includes('bus') || pair.includes('gap')) line(o, A, B, pair.includes('bus') ? 0.2 : 0.11, PAINT.white); else if (pair.includes('park') && (e.rank >= 2 || e.info?.lanes > 1)) line(o, A + 3, B - 3, 0.1, PAINT.white); }
-    const drive = Q.filter((q) => q.kind === 'lane' || q.kind === 'bus' || q.kind === 'bike'), bar = (dir, s, n) => { const D = drive.filter((q) => q.dir === dir); if (!D.length || !n.cross || (!n.signal && !n.stops && sv)) return; const a = D[0].a, b = D[D.length - 1].b; along(e, s, q3); const o = (a + b) / 2; mark(q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, Math.cos(q3[2]), Math.sin(q3[2]), 0.32, Math.abs(a - b) - 0.35, PAINT.white); if (n.signal && dir > 0 ? e.rank >= 2 : e.rank >= 2) { const M = D.filter((q) => q.kind === 'lane'); if (M.length > 2) { glyph(M[0].o, s - 7 * dir, dir, dir > 0 ? GLYPH.left : GLYPH.right, 2.4, 1.1); } } };
+    const drive = Q.filter((q) => q.kind === 'lane' || q.kind === 'bus' || q.kind === 'bike'), bar = (dir, s, n) => { const D = drive.filter((q) => q.dir === dir); if (!D.length || !n.cross || (!n.signal && !n.stops && sv)) return; const a = D[0].a, b = D[D.length - 1].b; along(e, s, q3); const o = (a + b) / 2; const nb = Math.max(1, Math.round(Math.abs(a - b) / 3.2)), wide = hash(seed, 91) < 0.3 ? 0.6 : 0.31; for (let i = 0; i < nb; i++) { const v = b + 0.17 + ((Math.abs(a - b) - 0.34) * (i + 0.5)) / nb; mark(q3[0] - Math.sin(q3[2]) * v, q3[1] + Math.cos(q3[2]) * v, Math.cos(q3[2]), Math.sin(q3[2]), wide, (Math.abs(a - b) - 0.34) / nb + 0.01, PAINT.white, soft + 0.12 * hash(seed, i, 92)); } if (n.signal && dir > 0 ? e.rank >= 2 : e.rank >= 2) { const M = D.filter((q) => q.kind === 'lane'); if (M.length > 2) { glyph(M[0].o, s - 7 * dir, dir, dir > 0 ? GLYPH.left : GLYPH.right, 2.4, 1.1); } } };
     bar(1, stop[1], e.b); if (!e.one) bar(-1, stop[0], e.a);
     if (e.rank > 4) continue;
     // ---- furniture on both kerbs
@@ -259,12 +272,15 @@ export function dress(t, F, solid) {
         const flip = pk.dir < 0 ? Math.PI : 0; put('cars', x, y, q3[2] + flip + (r - 0.5) * 0.03, hash(seed, s * 3, sd + 9));
       }
     }
-    for (let s = stop[0] + 9; s < stop[1] - 6; s += 23 + hash(seed, s, 4) * 20) { along(e, s, q3); const o = (La.left + La.right) / 2 + (hash(seed, s, 12) - 0.5) * (La.inner - 1.6); const x = q3[0] - Math.sin(q3[2]) * o, y = q3[1] + Math.cos(q3[2]) * o; put('manholes', x, y, 0, hash(seed, s, 13)); if (hash(seed, s, 14) < 0.7) { const w = 1.25 + 0.5 * hash(seed, s, 15); mark(x, y, Math.cos(q3[2]), Math.sin(q3[2]), w, w, hash(seed, s, 16) < 0.3 ? PAINT.stone : PAINT.collar); } } // the frame was set anew: a collar of young asphalt or concrete
     if (busy && e.w > 13 && hash(seed, 3, 21) < 0.16 && inManhattan(t.x0 + e.pts[0], t.y0 + e.pts[1])) { along(e, (stop[0] + stop[1]) / 2, q3); const o = La.inner * 0.22; put('steam', q3[0] - Math.sin(q3[2]) * o, q3[1] + Math.cos(q3[2]) * o, q3[2], hash(seed, 1, 22)); }
   }
+  if (isles.length) { const ways = []; for (const b of bins.values()) for (let i = 0; i < b.cross.length; i += 6) ways.push(b.cross.slice(i, i + 4)); paintIslands(isles, ways, t.x0, t.y0, mark, PAINT.white, PAINT.yellow, hash); }
   // ---- signals, stop signs and street names at the junctions
   for (const n of nodes) {
     if (!n.cross || !(n.x > -5 && n.y > -5 && n.x < SIZE + 5 && n.y < SIZE + 5)) continue;
+    if (n.signal) for (const o of n.out) for (const p of n.out) { // short dashes that lead the lanes of an avenue across a wide junction
+      if (o.e.id >= p.e.id || o.e.rank < 3 || o.e.name !== p.e.name || Math.abs(turn(o.th - p.th - Math.PI)) > 0.3 || hash(n.id, o.e.id, 61) > 0.45) continue; const ends2 = [o, p].map((v) => { const e = v.e, s = v.end ? e.stop?.[1] : e.stop?.[0]; if (s === undefined) return null; along(e, s, q3); const [x, y, th] = q3; return lanesOf(e).strips.slice(1).map((q, i) => (q.kind === 'lane' && lanesOf(e).strips[i].kind === 'lane' ? [x - Math.sin(th) * q.a, y + Math.cos(th) * q.a] : null)).filter(Boolean); }); if (!ends2[0] || !ends2[1]) continue;
+      const nx = -Math.sin(o.th), ny = Math.cos(o.th); for (const a of ends2[0]) { let b = null, bd = 1.3; for (const v of ends2[1]) { const d = Math.abs((v[0] - a[0]) * nx + (v[1] - a[1]) * ny); if (d < bd) { bd = d; b = v; } } if (!b) continue; const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 16 || l > 60) continue; for (let s = 5.6; s < l - 5.6; s += 1.9) mark(a[0] + (dx * s) / l, a[1] + (dy * s) / l, dx / l, dy / l, 0.62, 0.12, PAINT.white, 0.25 + 0.5 * hash(n.id, s * 10, 62)); } }
     const corner = (th, w, s) => toKerb(n.x + Math.cos(th) * s - Math.sin(th) * w, n.y + Math.sin(th) * s + Math.cos(th) * w, 0.75, 6);
     if (sv && !n.signal) { for (const o of n.out) o.quiet = true; } const names = []; for (const o of n.out) if (o.e.name && !names.some((q) => q.name === o.e.name)) names.push({ name: o.e.name, th: o.th });
     for (const o of n.out) {
@@ -293,6 +309,15 @@ function items(sv, put, toKerb, bin, wet, at) {
 
 // ------------------------------------------------------------------ chunk geometry
 const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) if (F.wet[(cy * GN + j) * TN + cx * GN + i] > 0) return true; return false; };
+const shoreOf = (F, cx, cy) => (F.decks?.[cy * CH + cx] ? null : wetCells(F.wet, F.road, TN, cx * GN, cy * GN, GN));
+/** Is the ground of this block made from the city's outlines (or out of the grid)? */
+export const surveyed = (F, cx, cy) => !!F.geo && !F.old[cy * CH + cx] && (!wetChunk(F, cx, cy) || !!shoreOf(F, cx, cy));
+/** A piece of kerb belongs to the block in which its middle lies. A block with water close to a street, or with roads that only the map knows, makes kerbs of its own out of the grid: there a long piece must end at the border, or the part of it in the block next door would be missing. The same at the edge of the tile. */
+function ownKerbs(F) {
+  if (F.cutKerbs) return; F.cutKerbs = true; const own = new Map(), grid = (x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS), k = j * CH + i; if (i < 0 || j < 0 || i >= CH || j >= CH) return true; let v = own.get(k); if (v === undefined) own.set(k, (v = !surveyed(F, i, j))); return v; };
+  F.geo.kerbs = F.geo.kerbs.map((run) => { const o = [run[0]]; for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i], cut = [0]; for (const q of [0, 1]) { const d = b[q] - a[q]; for (let k = Math.ceil(Math.min(a[q], b[q]) / CS); d && k * CS < Math.max(a[q], b[q]); k++) { const f = (k * CS - a[q]) / d; if (f > 1e-6 && f < 1 - 1e-6) cut.push(f); } }
+    if (cut.length > 1) { cut.sort((p, q) => p - q); cut.push(1); const at = (f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (cut.some((f, k) => k && grid(...at((f + cut[k - 1]) / 2)))) for (const f of cut.slice(1, -1)) o.push(at(f)); } o.push(b); } if (run.closed) o.closed = true; return o; });
+}
 /** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls, rocks. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {
   const m = plainMesh(F, cx, cy); if (!F.rocks?.length) return m; const road = sampler(F.road), path = sampler(F.path), tar = sampler(F.tar), hard = sampler(F.plaza), up = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -301,16 +326,16 @@ export function chunkMesh(F, cx, cy) {
   m.pos = join(Float32Array, m.pos, r.pos); m.nor = join(Int8Array, m.nor, r.nor); m.kind = join(Uint8Array, m.kind, new Uint8Array(k).fill(9)); m.loc = join(Float32Array, m.loc, new Float32Array(k * 2)); m.idx = join(n + k < 65536 ? Uint16Array : Uint32Array, m.idx, r.idx.map((v) => v + n)); return m;
 }
 function plainMesh(F, cx, cy) {
-  if (F.geo && !F.old[cy * CH + cx] && !wetChunk(F, cx, cy)) return chunkGround(F.geo, F.sv, cx, cy, KERB);
+  let real = null, cells = null; if (F.geo) ownKerbs(F); if (surveyed(F, cx, cy)) { real = chunkGround(F.geo, (F.plain ||= { ...F.sv, polys: F.sv.polys.filter((g) => g.kind !== POLY.paint) }), cx, cy, KERB); /* painted islands are paint: ground/islands.js */ if (!wetChunk(F, cx, cy)) return real; cells = shoreOf(F, cx, cy); }
   const pos = [], nor = [], kind = [], idx = [], shore = [], I0 = cx * GN, J0 = cy * GN, V = (x, y, z, nx, ny, nz, k) => { pos.push(x, y, z); nor.push(nx * 127, ny * 127, nz * 127, 0); kind.push(k); return pos.length / 3 - 1; };
   const lvl = new Float32Array((GN + 1) * (GN + 1)), at = (i, j) => (J0 + j) * TN + I0 + i; let water = false;
   if (F.hasWater) for (let j = 0; j <= GN && !water; j++) for (let i = 0; i <= GN; i++) if (F.wet[at(i, j)] > 0) { water = true; break; }
-  const fill = (z, k, onEdge) => { // marching squares over lvl > 0
+  const fill = (z, k, onEdge, only = null) => { // marching squares over lvl > 0
     const W = GN + 1, P = new Float64Array(16);
     for (let j = 0; j < GN; j++) {
       let run = -1; const flush = (i) => { if (run < 0) return; const a = V(run * H, j * H, z, 0, 0, 1, k); V(i * H, j * H, z, 0, 0, 1, k); V(i * H, (j + 1) * H, z, 0, 0, 1, k); V(run * H, (j + 1) * H, z, 0, 0, 1, k); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); run = -1; };
       for (let i = 0; i < GN; i++) {
-        const a = lvl[j * W + i], b = lvl[j * W + i + 1], c = lvl[(j + 1) * W + i + 1], d = lvl[(j + 1) * W + i], m = (a > 0) + (b > 0) + (c > 0) + (d > 0);
+        const a = lvl[j * W + i], b = lvl[j * W + i + 1], c = lvl[(j + 1) * W + i + 1], d = lvl[(j + 1) * W + i], m = only && !only[j * GN + i] ? 0 : (a > 0) + (b > 0) + (c > 0) + (d > 0);
         if (m === 4) { if (run < 0) run = i; continue; } flush(i); if (!m) continue;
         const v = [a, b, c, d], X = [i, i + 1, i + 1, i], Y = [j, j, j + 1, j + 1]; let n = 0; const edge = [];
         for (let q = 0; q < 4; q++) { const r = (q + 1) & 3; if (v[q] > 0) { edge[n] = 0; P[n * 2] = X[q] * H; P[n * 2 + 1] = Y[q] * H; n++; } if (v[q] > 0 !== v[r] > 0) { const f = clamp(v[q] / (v[q] - v[r]), 0.002, 0.998); edge[n] = 1; P[n * 2] = (X[q] + (X[r] - X[q]) * f) * H; P[n * 2 + 1] = (Y[q] + (Y[r] - Y[q]) * f) * H; n++; } }
@@ -332,32 +357,22 @@ function plainMesh(F, cx, cy) {
     grad(F.road, ax, ay, g0); grad(F.road, bx, by, g1); const w = 0.17, z = KERB + 0.004, b = 0.02;
     const a = V(ax, ay, -0.02, -g0[0], -g0[1], 0.1, 1); V(bx, by, -0.02, -g1[0], -g1[1], 0.1, 1); V(bx + g1[0] * b, by + g1[1] * b, z - 0.015, -g1[0] * 0.8, -g1[1] * 0.8, 0.6, 1); V(ax + g0[0] * b, ay + g0[1] * b, z - 0.015, -g0[0] * 0.8, -g0[1] * 0.8, 0.6, 1); V(bx + g1[0] * (b + 0.02), by + g1[1] * (b + 0.02), z, 0, 0, 1, 1); V(ax + g0[0] * (b + 0.02), ay + g0[1] * (b + 0.02), z, 0, 0, 1, 1); V(bx + g1[0] * w, by + g1[1] * w, z, 0, 0, 1, 1); V(ax + g0[0] * w, ay + g0[1] * w, z, 0, 0, 1, 1);
     for (const q of [0, 2, 4]) { const [i, j, k, l] = q === 0 ? [0, 1, 2, 3] : q === 2 ? [3, 2, 4, 5] : [5, 4, 6, 7]; idx.push(a + i, a + j, a + k, a + i, a + k, a + l); }
-  });
-  let anyRoad = false; for (let j = 0; j <= GN && !anyRoad; j += 2) for (let i = 0; i <= GN; i += 2) if (F.road[at(i, j)] < 1.5) { anyRoad = true; break; }
+  }, cells);
+  let anyRoad = false; if (!real) for (let j = 0; j <= GN && !anyRoad; j += 2) for (let i = 0; i <= GN; i += 2) if (F.road[at(i, j)] < 1.5) { anyRoad = true; break; }
   if (anyRoad) { if (water) { for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) lvl[j * (GN + 1) + i] = 0.35 - F.road[at(i, j)]; fill(0, 0); } else { const n = 6, a = pos.length / 3; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) V((i / n) * CS, (j / n) * CS, 0, 0, 0, 1, 0); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = a + j * (n + 1) + i; idx.push(q, q + 1, q + n + 2, q, q + n + 2, q + n + 1); } } }
   let pond = null; if (water && F.lake) { // its water: up to one cell under the bank
     let any = false; for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) { let v = -1; for (let a = -1; a <= 1 && v < 0; a++) for (let b = -1; b <= 1; b++) { const u = I0 + i + a, w = J0 + j + b; if (u >= 0 && w >= 0 && u < TN && w < TN && F.lake[w * TN + u] > 0.02) { v = 1; any = true; break; } } lvl[j * (GN + 1) + i] = v; }
     if (any) { const v0 = pos.length / 3, i0 = idx.length; fill(POND, 8); const ix = idx.splice(i0).map((v) => v - v0); pond = { pos: new Float32Array(pos.splice(v0 * 3)), idx: new Uint32Array(ix) }; nor.splice(v0 * 4); kind.splice(v0); }
   }
-  const nv = pos.length / 3; return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water, shore, pond };
+  const nv = pos.length / 3; if (real) return withShore(real, cells, GN, H, { pos, nor, kind, idx, water, shore, pond }); return { pos: new Float32Array(pos), nor: new Int8Array(nor), kind: new Uint8Array(kind), loc: new Float32Array(nv * 2), idx: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), ramps: new Float32Array(0), water, shore, pond };
 }
 const F1 = new Float32Array(1), I1 = new Uint32Array(F1.buffer); export const half = (v) => { F1[0] = v; const b = I1[0], s = (b >>> 16) & 0x8000, e = ((b >>> 23) & 255) - 112; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) | ((b >>> 13) & 1023); };
-/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+, up to 2 in the woods) or sand (-), plaza paving (+) or asphalt (-). side, bytes: see paving(). */
+/** Textures of the chunk (97 x 97 points). tex, half floats: metres from the kerb, metres from a path, grass (+, up to 2 in the woods) or sand (-), plaza paving (+) or asphalt (-). side, bytes, three pictures one above the other: see stateMap(). */
 export function chunkTexture(F, cx, cy) {
   const n = GN + 1, o = new Uint16Array(n * n * 4), sdf = new Int8Array(n * n), X = cx * CS, Y = cy * CS;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q = (cy * GN + j) * TN + cx * GN + i, k = j * n + i, tar = Math.max(clamp(0.5 - F.tar[q] / 2.4, 0, 1), F.lot[q]);
     sdf[k] = clamp(Math.round(F.road[q] * 10), -127, 127); o[k * 4] = half(F.road[q]); o[k * 4 + 1] = half(F.path[q]); o[k * 4 + 2] = half(F.green[q] * (1 + F.wood[q]) * (1 - tar) - F.sand[q]); o[k * 4 + 3] = half(F.plaza[q] - tar);
   }
-  return { tex: o, sdf, side: paving(F.net, X, Y, n, H, F.x0, F.y0) };
-}
-/** Quads for the road paint of a chunk: position (chunk metres), place inside the quad (metres) and colour. */
-export function paintMesh(list, ox, oy) {
-  const n = list.length / 7, pos = new Float32Array(n * 8), uv = new Float32Array(n * 8), col = new Uint8Array(n * 4), idx = n * 4 < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
-  for (let i = 0; i < n; i++) {
-    const [x, y, c, s, l, w, k] = list.slice(i * 7, i * 7 + 7), a = l / 2, b = w / 2; let q = 0;
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = i * 8 + q * 2; pos[p] = x - ox + u * a * c - v * b * s; pos[p + 1] = y - oy + u * a * s + v * b * c; if (k > 9) { uv[p] = u / 2; uv[p + 1] = v / 2; } else { uv[p] = u * a; uv[p + 1] = v * b; } col[i * 4 + q++] = k; }
-    idx.set([0, 1, 2, 0, 2, 3].map((v) => v + i * 4), i * 6);
-  }
-  return { pos, uv, col, idx };
+  const { map, own } = stateMap(F, X, Y, n, H); return { tex: o, sdf, side: map, own };
 }

@@ -2,16 +2,14 @@
 import * as THREE from 'three';
 import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url';
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
-import { Kit, Herd, kitMaterial } from './kit.js';
-import { shade } from './shade.js';
+import { shortStreet } from './props.js';
+import { tag } from './tags.js';
+import { createPlates, hang, STICKERS } from './things/plates.js';
+import { aloft, armZ, blade, HEAD, hosted, parse } from './things/poles.js';
+export { parse };
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
-const isPark = (c, d) => c.startsWith('PS') || /^(R7|SP|SR)-/.test(c) && /NO (PARKING|STANDING|STOPPING)|HMP|METERED/.test(d) && !d.startsWith('BUS STOP');
-/** Reads one line of the list: code|width|height|arrow|words, sizes in inches. */
-export function parse(t) { let [code, w, h, arrow, ...d] = t.split('|'); w = +w; h = +h; d = d.join('|'); const park = isPark(code, d); if (!h) h = w; if (park && w > h && h >= 12) [w, h] = [h, w]; return { t, code, w, h, arrow, d, park, kind: kindOf(code, d, park, w, h) }; }
-function kindOf(c, d, park, w, h) {
-  if (c.startsWith('SN-')) return w > 50 ? 'none' : 'name'; if (c === 'R1-1') return 'stop'; if (c.startsWith('R6-1')) return 'oneway'; if (c.startsWith('R5-1')) return 'enter'; if (d.startsWith('BUS STOP SIGN')) return 'bus'; if (/MTA BUS (ROUTE|DESTINATION)|BOTTOM LOC/.test(d) || c === 'SI-584G') return 'busbar'; if (c === 'PS-9A') return 'cell'; if (park) return 'park'; if (/^W14-2/.test(c)) return 'blank'; if (/^(W|SW)/.test(c) && w === h && w >= 24) return 'warn'; if (/^NO (LEFT|RIGHT|U)[ -]?(TURN)?/.test(d) && /SYMBOL|TURN/.test(d) && abs(w - h) < 8) return 'noturn'; if (/SPEED LIMIT/.test(d)) return 'speed'; if (/BIKE \(SYMBOL\)/.test(d)) return 'bike'; return 'text';
-}
+const HUNG = new Set([2, 3, 7, 8]); // plates on a lamp, a signal, a bus pole or a wall need no post
 const RANK = { cell: 0, busbar: 0, park: 1, text: 2, noturn: 3, enter: 4, warn: 4, blank: 4, speed: 3, bike: 2, stop: 5, bus: 5, oneway: 6, name: 7 };
 
 // ------------------------------------------------------------------ painting, in inches
@@ -50,48 +48,91 @@ const PAINT = {
 const box2 = (g, c, w) => { g.fillStyle = INK; g.beginPath(); g.roundRect(c - w * 0.08, c - w * 0.21, w * 0.16, w * 0.42, 1); g.fill(); ['#d81f26', '#f7c21a', '#12a04b'].forEach((q, i) => { g.fillStyle = q; g.beginPath(); g.arc(c, c + (i - 1) * w * 0.13, w * 0.052, 0, 7); g.fill(); }); };
 const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 
-export function createSigns({ streets, quality, renderer }) {
+const SLAPS = ['NOPE', 'KRZ', 'OOZE 4', 'LATER', 'BLUR', 'TOFU', 'HUSH', 'GNAW', 'PLUM', 'EGGS', 'ZIP', 'MILK'], SHADES = ['#e8e4da', '#d9482b', '#1c1d20', '#f0c42e', '#2e6fb3', '#e07fa6', '#3f8f5b', '#efe9d8'];
+/** One sticker, w by h, as people slap them on signs: names, bands and shops that do not exist, a tag on a label, a barcode. */
+function slap(g, i, w, h) {
+  let q = 17 + i * 97; const R = () => (q = (q * 16807) % 2147483647) / 2147483647, c = SHADES[i % SHADES.length], dark = c === '#1c1d20' || c === '#2e6fb3' || c === '#d9482b' || c === '#3f8f5b', ink = dark ? '#f2efe6' : '#19191b', kind = i % 6; for (let k = 0; k < 9; k++) R(); g.fillStyle = c;
+  if (kind === 1) { g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.48, h * 0.48, 0, 0, 7); g.fill(); put(g, SLAPS[i % 12], w / 2, h / 2, h * 0.42, w * 0.8, { color: ink, w: 800 }); g.strokeStyle = ink; g.lineWidth = h * 0.04; g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.43, h * 0.42, 0, 0, 7); g.stroke(); return; }
+  g.beginPath(); g.roundRect(w * 0.02, h * 0.03, w * 0.96, h * 0.94, h * 0.07); g.fill();
+  if (kind === 0 || kind === 3) { g.fillStyle = kind ? '#b3202a' : '#1d4f9a'; g.fillRect(w * 0.02, h * 0.03, w * 0.96, h * 0.26); put(g, 'HELLO', w / 2, h * 0.16, h * 0.19, w * 0.8, { color: WHITE }); g.fillStyle = '#f3f1ea'; g.fillRect(w * 0.06, h * 0.32, w * 0.88, h * 0.58); tag(g, w * 0.12, h * 0.8, h * 0.4, R, { color: ['#17181a', '#8e2226', '#1c3f8c'][i % 3], pen: h * 0.05 }); }
+  else if (kind === 2) { put(g, SLAPS[i % 12], w / 2, h * 0.36, h * 0.5, w * 0.88, { color: ink, w: 800 }); put(g, SLAPS[(i * 5 + 3) % 12], w / 2, h * 0.76, h * 0.2, w * 0.7, { color: ink }); }
+  else if (kind === 4) { g.fillStyle = ink; g.beginPath(); g.arc(w * 0.32, h * 0.44, h * 0.27, 0, 7); g.fill(); g.fillRect(w * 0.32 - h * 0.15, h * 0.5, h * 0.3, h * 0.32); g.fillStyle = c; for (const x of [-0.11, 0.11]) { g.beginPath(); g.arc(w * 0.32 + h * x, h * 0.46, h * 0.07, 0, 7); g.fill(); } put(g, SLAPS[i % 12], w * 0.72, h / 2, h * 0.24, w * 0.4, { color: ink, w: 800 }); }
+  else { g.fillStyle = '#efeee8'; g.fillRect(w * 0.06, h * 0.08, w * 0.88, h * 0.84); g.fillStyle = '#1a1a1c'; for (let x = 0.14; x < 0.6; x += 0.012 + R() * 0.02) g.fillRect(w * x, h * 0.2, w * 0.008, h * 0.36); for (let k = 0; k < 3; k++) g.fillRect(w * 0.14, h * (0.64 + k * 0.08), w * (0.3 + R() * 0.4), h * 0.025); }
+}
+export function createSigns({ streets, quality, renderer, things = null }) {
   // All plates share one picture that lives on the graphics card only: four pages, and each new plate is painted by itself and sent by itself. A page that nobody near the player uses any more is given away when room is short.
   const low = quality === 'low', group = new THREE.Group(), SZ = low ? 1024 : 2048, PAGE = SZ / 2, FAR = low ? 60 : 120, one = document.createElement('canvas'), g = one.getContext('2d', { willReadFrequently: true }), oneT = new THREE.Texture(one), to = new THREE.Vector2();
   const tex = new THREE.DataTexture(null, SZ, SZ); tex.source.dataReady = false; tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.mipmapsAutoUpdate = false; tex.anisotropy = 8; tex.needsUpdate = true;
-  const spots = new Map(), parsed = new Map(), work = new Map(), todo = new Set(), pages = [0, 1, 2, 3].map((i) => ({ x: (i & 1) * PAGE, y: (i >> 1) * PAGE, px: 0, py: 0, row: 0, t: -1, keys: [] })); let page = pages[0], clock = 0, left = 0, full = null, ready = false; const read = (t) => { let s = parsed.get(t); if (!s) parsed.set(t, (s = parse(t))); return s; };
-  const bare = (w) => { if (!w.mesh) return; w.mesh.geometry.dispose(); w.mesh.removeFromParent(); w.mesh = null; };
+  const CELL = [Math.floor(PAGE / 12), Math.floor(PAGE / 16)], STRIP = CELL[1] * 2; let slaps = 0; // the stickers have the upper edge of the first page for themselves
+  const spots = new Map(), parsed = new Map(), work = new Map(), todo = new Set(), pages = [0, 1, 2, 3].map((i) => ({ x: (i & 1) * PAGE, y: (i >> 1) * PAGE + (i ? 0 : STRIP), high: PAGE - (i ? 0 : STRIP), px: 0, py: 0, row: 0, t: -1, keys: [] })); let page = pages[0], clock = 0, left = 0, full = null, ready = false, stale = true, seen = [1e9, 0]; const read = (t) => { let s = parsed.get(t); if (!s) parsed.set(t, (s = parse(t))); return s; };
+  const plates = createPlates({ tex, strip: [0, 0, (CELL[0] * 12) / SZ, STRIP / SZ], far: FAR * 1.25, rich: !low, group }), bare = (w) => { if (w.list) stale = true; w.list = null; };
   function turn() { // to the page that has not been looked at for longest
     const p = pages.reduce((a, b) => (b.t < a.t ? b : a)); if (p.t >= clock) return false; for (const k of p.keys) spots.delete(k); p.keys = []; p.px = p.py = p.row = 0; for (const [k, w] of work) if (w.pages?.has(p)) { bare(w); w.pages = null; todo.add(k); } page = p; return true;
   }
+  const paint = (w, h, x, y, f) => { one.width = w; one.height = h; f(); renderer.copyTextureToTexture(oneT, tex, null, to.set(x, y)); };
   /** Where the plate is on the sheet; painted the first time it is needed, a few in a frame. Null: not yet. */
   function spot(s, used) {
-    const had = spots.get(s.t); if (had) { had.p.t = clock; used.add(had.p); return had.uv; } if (left <= 0) return null; const dpi = Math.min((PAGE - 4) / max(s.w, s.h), low ? 4 : s.w * s.h > 500 ? 5 : s.kind === 'park' ? 8.5 : 7.5), w = round(s.w * dpi), h = round(s.h * dpi);
-    for (let i = 0; ; i++) { if (page.px + w + 2 > PAGE) { page.px = 0; page.py += page.row; page.row = 0; } if (page.py + h + 2 <= PAGE) break; if (i > 3 || !turn()) { left = 0; full = [0, 0]; return null; } }
-    one.width = w + 2; one.height = h + 2; g.setTransform(dpi, 0, 0, dpi, 1, 1); g.beginPath(); g.rect(0, 0, s.w, s.h); g.clip(); try { PAINT[s.kind](g, s, s.w, s.h); } catch { box(g, s.w, s.h, 1, WHITE, INK); }
-    const x = page.x + page.px, y = page.y + page.py; renderer.copyTextureToTexture(oneT, tex, null, to.set(x, y)); const o = { uv: [(x + 1) / SZ, (y + 1 + h) / SZ, (x + 1 + w) / SZ, (y + 1) / SZ], p: page }; spots.set(s.t, o); page.keys.push(s.t); page.px += w + 2; page.row = max(page.row, h + 2); page.t = clock; used.add(page); left--; return o.uv;
+    const had = spots.get(s.t); if (had) { had.p.t = clock; used.add(had.p); return had.uv; } if (left <= 0) return null; const dpi = Math.min((PAGE - STRIP - 4) / max(s.w, s.h), low ? 4 : s.w * s.h > 500 ? 5 : s.kind === 'park' ? 8.5 : 7.5), w = round(s.w * dpi), h = round(s.h * dpi);
+    for (let i = 0; ; i++) { if (page.px + w + 2 > PAGE) { page.px = 0; page.py += page.row; page.row = 0; } if (page.py + h + 2 <= page.high) break; if (i > 3 || !turn()) { left = 0; full = [0, 0]; return null; } }
+    const x = page.x + page.px, y = page.y + page.py; paint(w + 2, h + 2, x, y, () => { g.setTransform(dpi, 0, 0, dpi, 1, 1); g.beginPath(); g.rect(0, 0, s.w, s.h); g.clip(); try { PAINT[s.kind](g, s, s.w, s.h); } catch { box(g, s.w, s.h, 1, WHITE, INK); } });
+    const o = { uv: [(x + 1) / SZ, (y + 1 + h) / SZ, (x + 1 + w) / SZ, (y + 1) / SZ], p: page }; spots.set(s.t, o); page.keys.push(s.t); page.px += w + 2; page.row = max(page.row, h + 2); page.t = clock; used.add(page); left--; return o.uv;
   }
   function mips() { const gl = renderer.getContext(), t = renderer.properties.get(tex).__webglTexture; if (!t) return; renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture(); }
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0, alphaTest: 0.5 }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float back; varying float vBk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBk=back;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBk;').replace('#include <map_fragment>', '#include <map_fragment>\nif(vBk>.5) diffuseColor.rgb=vec3(.36,.37,.38);'); }; mat.customProgramCacheKey = () => 'plate'; shade(mat, { wet: 0.4 });
-  // posts: the city's drive rail (a U of steel with holes) and a round one for street names
-  const steel = kitMaterial(), rail = (c) => { const k = new Kit().set(c, 0.55, 0.45); k.box(-0.012, -0.022, 0, -0.008, 0.022, 1, 'b').box(-0.012, -0.024, 0, 0.018, -0.02, 1, 'b').box(-0.012, 0.02, 0, 0.018, 0.024, 1, 'b').box(0.015, -0.04, 0, 0.019, -0.02, 1, 'b').box(0.015, 0.02, 0, 0.019, 0.04, 1, 'b'); return k.done(); };
-  const H = { grey: new Herd(rail(0x8b9092), steel, group), green: new Herd(rail(0x2c4a3b), steel, group), round: new Herd(new Kit().set(0x868c8e, 0.5, 0.5).turn([[0.038, 0], [0.038, 1], [0, 1.004]], 10).done(), steel, group) };
+  // posts: the city's rolled rail with its holes, bare or green, and a round one for street names
+  const TALL = { rail: 3.05, round: 3.594 }; const shelf = () => { const rows = new Map(); return { rows, add: (k, R) => rows.set(k, R), drop: (k) => rows.delete(k), flush() {} }; }; let H = !things ? { rail: shelf(), round: shelf() } : { rail: things.sort('railpost', { turn: 0, size: 0, tone: 0.24 }), round: things.sort('post', { turn: 6, size: 0, tone: 0.2 }) }, plain = false;
+  const real = (n, R) => (plain ? R.map((r) => [r[0], r[1], r[2], r[3], 1, undefined, undefined, undefined, r[8] * TALL[n]]) : R);
+  const old = () => import('./things/old.js').then(({ oldPosts }) => { const was = H; plain = true; H = oldPosts(group); for (const [n, h] of Object.entries(was)) for (const [k, R] of h.rows) H[n].add(k, real(n, R)); for (const [k, w] of work) { bare(w); todo.add(k); } });
+  if (things) things.ready.then(() => { plates.grime = things.grime; if (!things.kindOf('railpost')) return old(); }); else old();
 
-  /** Decides the height and side of every plate on a pole. */
-  function layout(p) {
-    const L = [], names = [], sides = [], seen = new Set(); for (const q of p.plates) { const s = read(q.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let o = sides.find((v) => cos(v.a - q.a) > 0.8); if (!o) sides.push((o = { a: q.a, q: [] })); if (!o.q.some((v) => v.t === s.t)) o.q.push(s); }
-    let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : 0.03; for (const v of sides) { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.55 : 2.15; for (const s of v.q.slice(0, 5)) { const h = s.h * IN; L.push({ s, a: v.a, z: z + h / 2, off }); z += h + 0.03; } top = max(top, z); }
-    names.forEach(({ s, a }) => { const h = s.h * IN; top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: p.on === 2 || p.on === 3 ? 0.02 : 0, both: true }); top += h + 0.03; }); return { L, top: top + 0.04 };
+  /** How a post stands: [lean, which way], nearly all within a degree, one in twenty has met a bumper. Its plates lean with it. */
+  const leans = (p) => { if (plain || HUNG.has(p.on)) return [0, 0]; const u = round(p.x * 20), v = round(p.y * 20), a = (hash(`${u},${v}`) % 997) / 997; return [a > 0.95 ? 0.05 + (a - 0.95) * 1.1 : a * a * 0.02, ((hash(`${v};${u}`) % 991) / 991) * 2 * PI]; };
+  /** Blades on a lamp or signal pole reach out to one side, away from the cars. */
+  const side = (p, a) => (streets.kerb(p.x - sin(a) * 0.7, p.y + cos(a) * 0.7) >= streets.kerb(p.x + sin(a) * 0.7, p.y - cos(a) * 0.7) ? 1 : -1);
+  const late = new Map(); // blocks whose streets were not known yet when they came: the blades of their names are turned when they are
+  const arms = new Map(), signals = (c) => { const o = []; for (const q of new Set([c, ...streets.chunks.values()])) if (q.props?.signals && abs(q.i - c.i) < 2 && abs(q.j - c.j) < 2) { const S = q.props.signals; for (let i = 0; i < S.length; i += 6) o.push({ x: S[i], y: S[i + 1], h: S[i + 2], arm: S[i + 5] === 1 }); } return o; };
+  /** Puts a sign over the road: on the arm of a signal that looks the same way, names next to the pole, lanes between the two heads; a board too wide for that gets an arm of its own on the next lamp. Null: it hangs on its pole like the others. */
+  function over(p, s, a, c, S, k, more) {
+    const w = s.w * IN, h = s.h * IN, name = s.kind === 'name', slot = name ? 'n' : 'l'; let q = null, d = 38; if (name || w < 1.6) for (const o of S) { const e = Math.hypot(o.x - p.x, o.y - p.y); if (o.arm && e < d && abs(cos(o.h - a)) > 0.8 && !arms.has(`${round(o.x * 9)},${round(o.y * 9)}${slot}`)) { d = e; q = o; } }
+    const at = (x, y, z, A) => { const X = x - p.x, Y = y - p.y; return { s, a: A, z: z - 0.055 - h / 2, off: X * cos(A) + Y * sin(A), along: Y * cos(A) - X * sin(A), both: name, up: true }; };
+    if (q) { arms.set(`${round(q.x * 9)},${round(q.y * 9)}${slot}`, k); const u = name ? 0.36 + w / 2 : 4.075; return at(q.x + sin(q.h) * u, q.y - cos(q.h) * u, armZ(u), cos(q.h - a) > 0 ? q.h : q.h + PI); }
+    if (s.w < 60 || name) return null; let x = p.x, y = p.y, e = 11, lamp = false; const M = c.props?.lamps || []; for (let i = 0; i < M.length; i += 4) { const f = Math.hypot(M[i] - p.x, M[i + 1] - p.y); if (M[i + 3] !== 2 && f < e) { e = f; x = M[i]; y = M[i + 1]; lamp = true; } }
+    const r = streets.kerb(x - sin(a) * 2, y + cos(a) * 2) < streets.kerb(x + sin(a) * 2, y - cos(a) * 2) ? 1 : -1, ux = -sin(a) * r, uy = cos(a) * r, way = Math.atan2(uy, ux), l = w + 0.6, T = TALL.round, tie = Math.atan2(l * 0.8, 0.62);
+    if (!lamp) more.push([x, y, Z, 0, 2.3, 1, 1, 1, 6.3 / T, { lean: 0, way: 0 }]); more.push([x, y, Z + 5.55, 0, 1.4, 1, 1, 1, l / T, { lean: PI / 2, way }], [x, y, Z + 6.2, 0, 0.5, 1, 1, 1, Math.hypot(l * 0.8, 0.62) / T, { lean: PI - tie, way }]); return at(x + ux * (0.45 + w / 2), y + uy * (0.45 + w / 2), 5.55, a);
   }
-  function build(k) { // one mesh per chunk
-    const w = work.get(k); if (!w) return true; const P = [], N = [], U = [], B = [], I = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false; for (const { p, L } of w.poles) for (const v of L) { const uv = spot(v.s, used), c = cos(v.a), s = sin(v.a), hw = (v.s.w * IN) / 2, hh = (v.s.h * IN) / 2, blade = v.both, ox = p.x - w.x + c * v.off, oy = p.y - w.y + s * v.off; for (const f of [1, -1]) { const e = P.length / 3, t = 0.002 * f; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(ox + c * t - s * a * hw * f, oy + s * t + c * a * hw * f, Z + v.z + b * hh); N.push(c * f, s * f, 0); const u = f > 0 || blade ? a : -a; U.push(u < 0 ? uv[0] : uv[2], b < 0 ? uv[1] : uv[3]); B.push(f > 0 || blade ? 0 : 1); } I.push(e, e + 1, e + 2, e, e + 2, e + 3); } }
-    w.pages = used; if (!I.length) return true; const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); q.setAttribute('back', new THREE.Float32BufferAttribute(B, 1)); q.setIndex(I); q.computeBoundingSphere(); if (w.mesh) { w.mesh.geometry.dispose(); w.mesh.geometry = q; } else { w.mesh = new THREE.Mesh(q, mat); w.mesh.position.set(w.x, w.y, 0); w.mesh.castShadow = w.mesh.receiveShadow = true; group.add(w.mesh); }
-    return true;
+  /** Decides the height and side of every plate on a pole. → { L: plates, top: how high its post is, more: rows of arms } */
+  function layout(p, c, S, k) {
+    const L = [], up = [], more = [], names = [], sides = [], seen = new Set(), sig = p.sig, graph = streets.tiles?.get(c.tile); for (const o of p.plates) { const s = read(o.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; let q = o; if (s.kind === 'name') { if (graph?.edges) { const a = blade(graph.edges, s.d, p.x, p.y); if (a !== null) q = { t: o.t, a }; } else if (c.tile) late.set(k, c); } if (aloft(s)) { if (up.some((v) => v.s.t === s.t)) continue; const v = over(p, s, q.a, c, S, k, more); if (v) { up.push(v); continue; } if (s.kind === 'name' && s.w > 50) continue; } if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let f = sides.find((v) => cos(v.a - q.a) > 0.8); if (!f) sides.push((f = { a: q.a, q: [] })); if (!f.q.some((v) => v.t === s.t)) f.q.push(s); }
+    let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : p.on === 4 || p.on === 5 ? 0.036 : 0.005; sides.forEach((v, i) => { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.14 : 2.15; for (const o of sides.slice(0, i)) if (cos(o.a - v.a) > -0.8) z = max(z, o.top); // only back to back they share a height
+      for (const s of v.q.slice(0, 5)) { const h = s.h * IN; if (sig && z < HEAD[1] && z + h > HEAD[0] && cos(v.a - sig.h) > -0.8) z = HEAD[1]; L.push({ s, a: v.a, z: z + h / 2, off: i && off < 0.01 ? 0.044 : off }); z += h + 0.03; } v.top = z; top = max(top, z); });
+    const pole = p.on === 2 || p.on === 3, own = names.length && !pole ? max(top, 2.95) + 0.02 : 0; // a post of their own ends where the lowest blade begins
+    if (sig) top = max(HEAD[1], ...sides.map((v) => v.top)); names.forEach(({ s, a }, i) => { const h = s.h * IN; if (sig && i === 1 && abs(cos(a - names[0].a)) < 0.5) top -= names[0].s.h * IN + 0.03; /* two streets that cross: both blades at one height */ top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: 0, both: true, along: pole ? side(p, a) * ((s.w * IN) / 2 + (p.on === 2 ? 0.08 : 0.105)) : 0 }); top += h + (pole ? 0.03 : 0.006); }); return { L: [...L, ...up], top: own || top + 0.04, more };
   }
-  streets.on.add.push((c) => { if (!c.poles.length) return; const k = `${c.i},${c.j}`, poles = c.poles.map((p) => ({ p, ...layout(p) })).filter((q) => q.L.length), R = { grey: [], green: [], round: [] }; for (const { p, L, top } of poles) if (p.on !== 2 && p.on !== 3 && p.on !== 7 && p.on !== 8) R[p.on === 4 || p.on === 5 ? 'round' : hash(`${round(p.x)}`) % 5 < 2 ? 'green' : 'grey'].push([p.x, p.y, Z, L[0].a, 1, undefined, undefined, undefined, top]); for (const n of Object.keys(R)) H[n].add(k, R[n]); work.set(k, { x: c.ox, y: c.oy, cx: c.ox + 60, cy: c.oy + 60, poles, mesh: null }); todo.add(k); });
-  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`, w = work.get(k); for (const h of Object.values(H)) h.drop(k); if (w) bare(w); work.delete(k); todo.delete(k); });
+  /** Two blades on a post where the city's list has none: from the names of the streets. */
+  const corner = ([x, y, a, b, na, nb]) => ({ x, y, on: 5, plates: [[a, na], [b, nb]].map(([h, n]) => { const t = shortStreet(n); return { t: `SN-|${max(24, min(48, 6 + t.length * 2.15)).toFixed(0)}|8||${t.toUpperCase()}`, a: h + PI / 2 }; }) });
+  function build(k) { // the plates of a block as numbers for the one mesh
+    const w = work.get(k); if (!w) return true; const O = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false;
+    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const [x, y, tip] = hang(v, v.up ? 0 : l, way); O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tip, ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
+  }
+  const clear = (k) => { for (const [s, b] of arms) if (b === k) arms.delete(s); late.delete(k); const w = work.get(k); if (w) bare(w); work.delete(k); todo.delete(k); };
+  /** One bumps into a post where one is drawn: signs that moved to a signal or over the road leave none behind, and their new posts stand in the way. */
+  function solid(c, p, on) { const Q = c.posts; if (!Q) return; for (let i = 0; i < Q.length; i += 3) if (Q[i + 2] === 0.05 && Math.hypot(Q[i] - p.x, Q[i + 1] - p.y) < 0.01) { if (!on) Q[i] = 1e7; return; } if (on) Q.push(p.x, p.y, 0.05); }
+  function raise(c) {
+    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`; clear(k); const S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
+    for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on)) continue; if (L[0].up) { solid(c, p, more.some((r) => !r[9].lean && r[0] === p.x && r[1] === p.y)); continue; } solid(c, p, true); const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
+    for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
+  }
+  streets.on.add.push(raise);
+  streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const h of Object.values(H)) h.drop(k); clear(k); });
   Promise.all([[bold, 700], [heavy, 800]].map(([u, w]) => new FontFace('Overpass', `url(${u})`, { weight: w }).load().then((f) => document.fonts.add(f)))).catch(() => {}).then(() => { ready = true; });
   return {
-    group, get count() { return spots.size; }, parse,
+    group, plates, get count() { return spots.size; }, parse,
     update(ctx) {
-      for (const h of Object.values(H)) h.flush(0, 0, ctx.gaze); if (!ready) return; clock++; const { x, y } = ctx.player; let best = null, bd = FAR; for (const [k, w] of work) { const d = Math.hypot(max(0, abs(x - w.cx) - 60), max(0, abs(y - w.cy) - 60)); if (w.mesh) w.mesh.visible = d < FAR * 1.3; if (w.pages && d < FAR * 1.3) for (const p of w.pages) p.t = clock; if (d < bd && todo.has(k)) { bd = d; best = k; } } // nearest chunk first, one per frame
-      if (full && !full[0] && !full[1]) full = [x, y]; if (!best || (full && Math.hypot(x - full[0], y - full[1]) < 30)) return; full = null; const n = (left = low ? 3 : 6); if (build(best)) todo.delete(best); if (left < n) mips(); // all pages in use near by: again when the player has moved on
+      if (plain) for (const h of Object.values(H)) h.flush(0, 0, ctx.gaze); if (!ready) return; const { x, y } = ctx.player; if (slaps < STICKERS) { const i = slaps++; paint(...CELL, (i % 12) * CELL[0], Math.floor(i / 12) * CELL[1], () => { g.setTransform(1, 0, 0, 1, 1, 1); slap(g, i, CELL[0] - 2, CELL[1] - 2); }); if (slaps === STICKERS) mips(); return; }
+      if (late.size) for (const [k, c] of late) if (streets.tiles?.get(c.tile)) { raise(c); late.delete(k); break; }
+      clock++; let best = null, bd = FAR; for (const [k, w] of work) { const d = Math.hypot(max(0, abs(x - w.cx) - 60), max(0, abs(y - w.cy) - 60)), on = d < FAR * 1.3; if (w.list && w.on !== on) { w.on = on; stale = true; } if (w.pages && on) for (const p of w.pages) p.t = clock; if (d < bd && todo.has(k)) { bd = d; best = k; } } // nearest chunk first, one per frame
+      if (full && !full[0] && !full[1]) full = [x, y]; if (best && !(full && Math.hypot(x - full[0], y - full[1]) < 30)) { full = null; const n = (left = low ? 3 : 6); if (build(best)) todo.delete(best); if (left < n) mips(); } // all pages in use near by: again when the player has moved on
+      if (stale || Math.hypot(x - seen[0], y - seen[1]) > 3) { stale = false; seen = [x, y]; const all = []; for (const w of work.values()) if (w.list && (w.on ??= true)) all.push(w.list); plates.fill(all, x, y); }
     },
-    dispose() { tex.dispose(); oneT.dispose(); group.traverse((o) => o.geometry?.dispose()); },
+    dispose() { tex.dispose(); oneT.dispose(); plates.dispose(); },
   };
 }

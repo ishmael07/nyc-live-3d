@@ -1,6 +1,6 @@
 {
 "licence": "CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/",
-"about": "Scans by Poly Haven (polyhaven.com) and ambientCG (ambientcg.com), fetched from mirrors; origin is the address the mirror gives for each file",
+"about": "Scans by Poly Haven (polyhaven.com), ambientCG (ambientcg.com) and cgbookcase (cgbookcase.com), fetched from mirrors; origin is the address the mirror gives for each file",
 "files": {
 "asphalt_02__arm_1k.jpg": {
 "url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-asphalt-and-bitumen/HEAD/asphalt_02/1k/asphalt_02_arm_1k.jpg",
@@ -433,6 +433,48 @@
 "sha256": "44850c5bc35030a04c6bed84038e6a7415219eef197eb94ccc9763ec605cb03b",
 "origin": "",
 "asset": "https://ambientcg.com/a/Granite002A"
+},
+"MapleLeaf01_1K_BaseColor.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/MapleLeaf01/MapleLeaf01_1K_BaseColor.ktx2",
+"sha256": "676e7cfc96c95887a7c144bda645ef7f30764ad716f38f6609a05ea51cbf9860",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"OakLeaf01_1K_front_BaseColor.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/OakLeaf01/OakLeaf01_1K_front_BaseColor.ktx2",
+"sha256": "3ba6232dfdfd2fb9b0e627c0d345c1f6160f697219b0f6ef3bf37f770dbf28b9",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"OakLeaf01_1K_front_Opacity.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/OakLeaf01/OakLeaf01_1K_front_Opacity.ktx2",
+"sha256": "e2c79ea07193e9c0982cd7968e781b1b71142773be27e98be27ef4073998c288",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"GreenLeaf02_1K_front_BaseColor.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/GreenLeaf02/GreenLeaf02_1K_front_BaseColor.ktx2",
+"sha256": "8fb3eb4ff71cadf2318bd8c47501e5a07e6db0160ed3d3ee83880f8aa82c71a5",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"GreenLeaf02_1K_front_Opacity.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/GreenLeaf02/GreenLeaf02_1K_front_Opacity.ktx2",
+"sha256": "3b2597e4967de71f7ead49196bd2eaa083b4ac9b23e57c39acd4c5525d3e1927",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"GreenLeaf06_1K_front_BaseColor.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/GreenLeaf06/GreenLeaf06_1K_front_BaseColor.ktx2",
+"sha256": "a8211bf0b4152d239c28e6bdb5b8437d2596181cb9891e933c32c96afe07684f",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
+},
+"GreenLeaf06_1K_front_Opacity.ktx2": {
+"url": "https://raw.githubusercontent.com/Papyszoo/CC0-Public-Domain-Textures/fcc4ff97a5a843dc2e242ec9e195389bc46ed7d2/packs/cgbookcase-textures/textures/GreenLeaf06/GreenLeaf06_1K_front_Opacity.ktx2",
+"sha256": "fd6af4b0326d5270ff6377caffc5446118b143a7d41b32e51bec971f4ed45238",
+"origin": "",
+"asset": "https://www.cgbookcase.com/textures/"
 }
 }
 }

@@ -65,17 +65,41 @@ export function build(k, ax, ay, P, ox, oy, fine, { w = null, m = null, v = null
 }
 /** Height of the house behind a shed: from the fronts of the chunk that lie along it. */
 function heightOf(F, S) { const [ax, ay, bx, by] = S, L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L; let best = 0, top = 0; for (let i = 0; i < (F?.length || 0); i += 11) { const t0 = (F[i] - ax) * ux + (F[i + 1] - ay) * uy, t1 = (F[i + 2] - ax) * ux + (F[i + 3] - ay) * uy, d = Math.max(Math.abs((F[i] - ax) * uy - (F[i + 1] - ay) * ux), Math.abs((F[i + 2] - ax) * uy - (F[i + 3] - ay) * ux)), o = Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)); if (d < 1.2 && o > best) { best = o; top = F[i + 4]; } } return best > L * 0.6 ? top : 0; }
-export function createSheds({ streets, lamps, quality }) {
-  const group = new THREE.Group(), mat = kitMaterial(), made = new Map(), fine = quality !== 'low'; let count = 0;
-  const tex = (c, wrap) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-  const mats = [mat, shade(new THREE.MeshStandardMaterial({ map: tex(drawPrints(fine ? 1024 : 512)), roughness: 0.6, alphaTest: 0.5 }), { wet: 0.4 }), shade(new THREE.MeshStandardMaterial({ map: tex(drawMesh(), true), roughness: 0.45, metalness: 0.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }), { wet: 0.2 }), shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, transparent: true, opacity: 0.74, side: THREE.DoubleSide }), { wet: 0.2 })], FAR = fine ? [1e9, 90, 110, 1e9] : [1e9, 45, 50, 1e9];
+/** The same shed out of the models of things/: rows of posts, beams, strips of the roof, sheets of the fence, lamps, and storeys of the scaffold. L etc. as in plan(), top as in build(). */
+export function pieces(ax, ay, P, { top = 0, low = false } = {}) {
+  const { L, ux, uy, nx, ny, depth: D, n } = P, th = Math.atan2(ny, nx), way = (x, y) => Math.atan2(y, x), { R, style, tower, net, banner } = lookOf(ax, ay), rows = [], T = (i) => 0.12 + ((L - 0.24) * i) / n, F = D + 0.32, BAY = 2.7;
+  const put = (kind, t, q, z, h, k = 1, c = null, more = null) => rows.push([ax + ux * t + nx * q, ay + uy * t + ny * q, Z0 + z, h, k, ...(c || [1, 1, 1]), 1, { kind, lean: 0, way: 0, ...more }]), W0 = L + 0.24, q0 = 0.06, deep = F - q0;
+  for (let i = 0; i <= n; i++) for (const q of [0.32, D]) put('shedpost', T(i), q, 0, th + (R(200 + i + q) - 0.5) * 0.3, 1, null, { lean: 0.012 * R(220 + i + q), way: 6.28 * R(240 + i) });
+  const bay = (L - 0.24) / n; for (let i = 0; i < n; i++) { const t = (T(i) + T(i + 1)) / 2; for (const q of [0.32, D]) put('shedbeam', t, q, 0, th, bay / BAY); if (i % 2 === 0) { put('shedbrace', t, 0.32, 0, th, bay / BAY); put('shedlamp', t, D * 0.5, DECK - 0.1, th + 0.1 * (R(i + 260) - 0.5)); } else if (n > 3 && R(i + 270) < 0.45) put('shedbrace', t, D, 0, th + Math.PI, bay / BAY); }
+  // the roof: strips .9 m deep, each a little over the next
+  { const N = Math.max(1, Math.round(W0 / BAY)), k = W0 / N / BAY, m = Math.max(1, Math.ceil((deep + 0.06) / (0.9 * k) - 0.05)), step = m > 1 ? (deep + 0.06 - 0.9 * k) / (m - 1) : 0; for (let i = 0; i < N; i++) for (let j = 0; j < m; j++) put('sheddeck', -0.12 + ((i + 0.5) * W0) / N, q0 + 0.45 * k + j * step, (j & 1) * 0.004, th + (R(i * 7 + j + 280) < 0.5 ? Math.PI : 0), k); }
+  // the fence: whole sheets, some newer than the others
+  const C = { 0: [1, 1, 1], 1: [1, 1, 1], 2: [0.17, 0.42, 0.72], 3: [1, 1, 1] }[style], wall = (t0, q1, t1, q2, h) => { const l = Math.hypot(t1 - t0, q2 - q1), N = Math.max(1, Math.round(l / BAY)); for (let i = 0; i < N; i++) { const f = (i + 0.5) / N, r = R(300 + i + q1 * 3 + t0), g = 0.86 + 0.28 * r; put(style === 3 ? 'shedwall3' : style ? 'shedwall2' : r < 0.55 ? 'shedwall0' : 'shedwall1', t0 + (t1 - t0) * f, q1 + (q2 - q1) * f, 0, h, l / N / BAY, C.map((v) => v * g), { wear: 0.2 + 0.7 * R(330 + i) }); } };
+  wall(-0.12, F, L + 0.12, F, th); wall(-0.12, q0, -0.12, F, way(-ux, -uy)); wall(L + 0.12, q0, L + 0.12, F, way(ux, uy));
+  if (banner >= 0 && L > 5) put(`shedbanner${banner % 4}`, Math.min(L - 1.8, Math.max(1.8, L * (0.3 + 0.4 * R(7)))), F + 0.05, DECK + 0.1, th, Math.min(1, L / 5)); put('permit', R(8) < 0.5 ? T(0) : T(n), D + 0.05, 0, th, 1, null, null);
+  if (tower && top > DECK + 5) { const H = Math.min(top + 1.1, DECK + 62), N = Math.max(1, Math.round((L - 0.2) / 2.4)), k = (L - 0.2) / N / 2.4, S = Math.floor((H - DECK) / 2.05), c = net === null ? null : new THREE.Color(net).convertSRGBToLinear(), tint = c ? [c.r / 0.62, c.g / 0.62, c.b / 0.62].map((v) => Math.min(1.25, v)) : [1, 1, 1];
+    for (let r = 0; r < S; r++) for (let i = 0; i < N; i++) { const g = 0.86 + 0.28 * R(400 + r); put(net === null ? 'scaffb' : 'scaff', 0.1 + ((i + 0.5) * (L - 0.2)) / N, 0, DECK - 0.06 + r * 2.05, th, k, tint.map((v) => v * g)); } }
+  return low ? rows.filter((r) => r[9].kind !== 'shedlamp' || R(r[0]) < 0.6) : rows;
+}
+export function createSheds({ streets, lamps, quality, things = null }) {
+  const group = new THREE.Group(), made = new Map(), fine = quality !== 'low', FAR = fine ? [1e9, 90, 110, 1e9] : [1e9, 45, 50, 1e9], S = things?.sort('shedpost', { turn: 0, lean: 0, size: 0, tone: 0.1 }); let count = 0, mats = null, old = !things;
+  /** Without the models: everything as one mesh per block, as it was before them. */
+  function plain() {
+    const tex = (c, wrap) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+    return [kitMaterial(), shade(new THREE.MeshStandardMaterial({ map: tex(drawPrints(fine ? 1024 : 512)), roughness: 0.6, alphaTest: 0.5 }), { wet: 0.4 }), shade(new THREE.MeshStandardMaterial({ map: tex(drawMesh(), true), roughness: 0.45, metalness: 0.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }), { wet: 0.2 }), shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, transparent: true, opacity: 0.74, side: THREE.DoubleSide }), { wet: 0.2 })];
+  }
+  function raise(o) {
+    if (!old) return void S.add(o.key, o.L.flatMap(({ s, P, top }) => pieces(s[0], s[1], P, { top, low: !fine }))); mats ||= plain(); const kits = mats.map(() => new Kit()); for (const { s, P, top } of o.L) build(kits[0], s[0], s[1], P, o.c.ox, o.c.oy, fine, { w: kits[1], m: kits[2], v: kits[3], top });
+    o.M = kits.map((k, i) => { if (!k.i.length) return null; const m = new THREE.Mesh(k.done(), mats[i]); m.position.set(o.c.ox, o.c.oy, 0); m.castShadow = i === 0 || i === 3; m.receiveShadow = true; m.userData.still = true; if (i > 1) m.renderOrder = 5; group.add(m); return m; });
+  }
+  things?.ready.then(() => { if (things.kindOf('shedpost') && things.kindOf('shedwall0')) return; old = true; for (const o of made.values()) { S.drop(o.key); raise(o); } });
   streets.on.add.push((c) => {
-    if (!c.sheds?.length) return; const key = `${c.i},${c.j}`, kits = mats.map(() => new Kit()), S = c.sheds, light = []; let n = 0;
-    for (let i = 0; i < S.length; i += 4) { const s = S.subarray(i, i + 4), [ax, ay, bx, by] = s, P = plan(ax, ay, bx, by, (x, y) => streets.kerb(x, y)); if (!P) continue; build(kits[0], ax, ay, P, c.ox, c.oy, fine, { w: kits[1], m: kits[2], v: kits[3], top: heightOf(c.fronts, s) }); n++; for (const [x, y] of P.posts) c.posts.push(x, y, 0.07); for (let q = 0; q < P.n; q += 2) { const t = ((q + 1) * P.L) / P.n; light.push([ax + P.ux * t + P.nx * P.depth * 0.5, ay + P.uy * t + P.ny * P.depth * 0.5, 7, 2.6, 2.2, 1.6, 0, 0]); } }
-    if (!n) return; const M = kits.map((k, i) => { if (!k.i.length) return null; const m = new THREE.Mesh(k.done(), mats[i]); m.position.set(c.ox, c.oy, 0); m.castShadow = i === 0 || i === 3; m.receiveShadow = true; m.userData.still = true; if (i > 1) m.renderOrder = 5; group.add(m); return m; }); made.set(key, { M, n, x: c.ox + 60, y: c.oy + 60 }); count += n; if (light.length) lamps?.add(`shed${key}`, light);
+    if (!c.sheds?.length) return; const key = `${c.i},${c.j}`, o = { key, c, L: [], M: [], x: c.ox + 60, y: c.oy + 60 }, light = [];
+    for (let i = 0; i < c.sheds.length; i += 4) { const s = c.sheds.slice(i, i + 4), [ax, ay, bx, by] = s, P = plan(ax, ay, bx, by, (x, y) => streets.kerb(x, y)); if (!P) continue; o.L.push({ s, P, top: heightOf(c.fronts, s) }); for (const [x, y] of P.posts) c.posts.push(x, y, 0.07); for (let q = 0; q < P.n; q += 2) { const t = ((q + 1) * P.L) / P.n; light.push([ax + P.ux * t + P.nx * P.depth * 0.5, ay + P.uy * t + P.ny * P.depth * 0.5, 7, 2.6, 2.2, 1.6, 0, 0]); } }
+    if (!o.L.length) return; made.set(key, o); count += o.L.length; raise(o); if (light.length) lamps?.add(`shed${key}`, light);
   });
-  streets.on.drop.push((c) => { const key = `${c.i},${c.j}`, o = made.get(key); if (!o) return; made.delete(key); count -= o.n; for (const m of o.M) if (m) { m.removeFromParent(); m.geometry.dispose(); } lamps?.drop(`shed${key}`); });
+  streets.on.drop.push((c) => { const key = `${c.i},${c.j}`, o = made.get(key); if (!o) return; made.delete(key); count -= o.L.length; S?.drop(key); for (const m of o.M) if (m) { m.removeFromParent(); m.geometry.dispose(); } lamps?.drop(`shed${key}`); });
   return { group, get count() { return count; }, get triangles() { let t = 0; for (const o of made.values()) for (const m of o.M) t += m ? m.geometry.index.count / 3 : 0; return t; },
-    update(ctx) { const { x, y } = ctx.player; for (const o of made.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - o.x) - 60), Math.max(0, Math.abs(y - o.y) - 60)); o.M.forEach((m, i) => { if (m) m.visible = d < FAR[i]; }); } },
-    dispose() { for (const o of made.values()) for (const m of o.M) m?.geometry.dispose(); for (const m of mats) { m.map?.dispose(); m.dispose(); } } };
+    update(ctx) { if (!old) return; const { x, y } = ctx.player; for (const o of made.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - o.x) - 60), Math.max(0, Math.abs(y - o.y) - 60)); o.M.forEach((m, i) => { if (m) m.visible = d < FAR[i]; }); } },
+    dispose() { for (const o of made.values()) for (const m of o.M) m?.geometry.dispose(); for (const m of mats || []) { m.map?.dispose(); m.dispose(); } } };
 }

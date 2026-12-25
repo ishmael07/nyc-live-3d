@@ -87,8 +87,12 @@ export function createPool({ group, low, max = low ? 7 : 12 }) {
     dispose() { for (const s of sets.values()) for (const m of [s.body, s.front, s.wheels, s.crank, s.pedals]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } sets.clear(); },
   };
 }
-/** Docks, pay posts and ladders: they stand still, so three Herds do. */
-export function createStands({ group, mat }) { const docks = new Herd(dockModel(), mat, group, { max: 60 }), posts = new Herd(kiosk(), mat, group, { max: 6 }), ladders = new Herd(ladderModel(), mat, group, { max: 8 }); return { docks, posts, ladders, flush(x, y, gaze) { docks.flush(x, y, gaze); posts.flush(x, y, gaze); ladders.flush(x, y, gaze); } }; }
+/** Docks, pay posts and ladders: they stand still. Docks and posts come from the models of things/ where there are any; the plain ones made here are for the case that those did not load. */
+export function createStands({ group, mat, things = null }) {
+  const plain = () => [new Herd(dockModel(), mat, group, { max: 60 }), new Herd(kiosk(), mat, group, { max: 6 })], real = things && [things.sort('dock', { turn: 0, size: 0, lean: 0, tone: 0.08, wear: 0.5 }), things.sort('dockpost', { turn: 0, size: 0, lean: 0, tone: 0.05, wear: 0.4 })], ladders = new Herd(ladderModel(), mat, group, { max: 8 }); let own = real ? null : plain(); const kept = new Map();
+  const pair = (i) => ({ add(k, rows) { kept.set(k, Object.assign(kept.get(k) || [], { [i]: rows })); if (own) own[i].add(k, rows); else real[i].add(k, rows); }, drop(k) { kept.delete(k); if (own) own[i].drop(k); real?.[i].drop(k); } });
+  return { docks: pair(0), posts: pair(1), ladders, get plain() { return !!own; }, flush(x, y, gaze) { if (!own && things.state === 'none') { own = plain(); for (const [k, v] of kept) v.forEach((rows, i) => own[i].add(k, rows)); } if (own) for (const h of own) h.flush(x, y, gaze); ladders.flush(x, y, gaze); } };
+}
 /** White water round a swimmer: a ring that grows with every stroke. */
 export function foam() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), I = g.createImageData(128, 128); for (let i = 0; i < 128 * 128; i++) { const x = (i % 128) / 64 - 1, y = (i >> 7) / 64 - 1, r = Math.hypot(x, y), a = Math.atan2(y, x), n = 0.5 + 0.5 * sin(a * 9 + sin(a * 4) * 3 + r * 22) * sin(a * 17 - r * 31), e = Math.exp(-(((r - 0.72) / 0.13) ** 2)) + 0.5 * Math.exp(-(((r - 0.36) / 0.16) ** 2)); I.data[i * 4] = I.data[i * 4 + 1] = I.data[i * 4 + 2] = 255; I.data[i * 4 + 3] = 255 * Math.max(0, Math.min(1, e * (0.25 + 0.75 * n))) * (r < 0.98 ? 1 : 0); } g.putImageData(I, 0, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, roughness: 0.9 })); m.visible = false; m.renderOrder = 4; return m; }
 /** The light of the front lamp on the ground: one cone, brightest three metres ahead. */

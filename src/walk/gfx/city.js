@@ -6,13 +6,14 @@ import { W, OUT2, HEAD } from '../shade.js';
 import { CUT, GLSL_CUT } from './cut.js';
 import { SKY, GLSL_MIRROR } from './mirror.js';
 import { CROWN, GLSL_CROWN } from './crowns.js';
+import { HOURS } from '../city/skin/hours.js';
 
 const VS = BUILD_VS.replace(/\bvW\b/g, 'vWpos').replace('void main(){', `${GLSL_CROWN}\nvoid main(){`).replace(/\}\s*$/, ' crown(vWpos.xy,vTop);\n}');
 const WHOLE = VS.replace(GLSL_CUT, '').replace(/\n[^\n]*cutAt\([^\n]*/, '').replace('projectionMatrix*w', 'projectionMatrix*viewMatrix*w'); // for the mirror: also the houses that the new layer draws, and a camera of its own (the map's has the view inside its projection)
 const FS = /* glsl */ `
 #define vW vWpos
 varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying vec2 vH;
-uniform sampler2D uWords; flat varying vec4 vCrown;
+uniform sampler2D uWords; uniform vec2 uShare; flat varying vec4 vCrown; // uShare: how many homes and offices are lit at this hour
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 vec3 perturb(vec3 N, vec3 p, float h){ vec3 dx=dFdx(p), dy=dFdy(p), r1=cross(dy,N), r2=cross(N,dx); float d=dot(dx,r1); vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(d)*N-g); }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(V+L); float a=r*r, a2=a*a, nh=max(dot(N,H),0.), nl=max(dot(N,L),0.), nv=max(dot(N,V),.02), d=nh*nh*(a2-1.)+1., k=a*.5; return min(a2/(3.14159*d*d)*.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)),40.)*nl; }
@@ -79,9 +80,9 @@ void main(){
   if(win>.001){
     vec3 tint=st==3.?mix(vec3(.55,.62,.63),wc*2.4,.6):vec3(.9,.95,.93); float hp=hash2(id*vec2(5.3,2.9)+vSeed*.77+vH*19.); vec3 T=vec3(-Ng.y,Ng.x,0.);
     vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
-    float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=.08+.42*own*own; vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
+    float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=min((.08+.42*own*own)*uShare.y,.9); vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
 #ifndef CHEAP
-    if(office<.5){ float p=.13+.24*own; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
+    if(office<.5){ float p=(.13+.24*own)*uShare.x; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
     if(office>.5){ vec2 bn=offices(id,fract(vSeed*.0137),share,ks,vec2(fu,fv));
 #else
     if(office>.5){ vec2 bn=burns(id,fract(vSeed*.0137),share);
@@ -119,7 +120,7 @@ void main(){
 }`;
 /** Materials for buildings.walk(): list = in the picture, castList = in the shadow maps, cheap = in the mirror. Lists, because only some cells of a tile are drawn. */
 export function cityLooks(city, low) {
-  const U = { ...W, ...CUT, ...SKY, ...CROWN, uWords: city.uniforms.uWords }, side = THREE.DoubleSide, defines = low ? { OUT2_OFF: 1 } : {};
+  const U = { ...W, ...CUT, ...SKY, ...CROWN, ...HOURS, uWords: city.uniforms.uWords }, side = THREE.DoubleSide, defines = low ? { OUT2_OFF: 1 } : {};
   const solid = new THREE.ShaderMaterial({ name: 'old city', uniforms: U, defines, vertexShader: VS, fragmentShader: OUT2 + HEAD + GLSL_MIRROR + FS, side });
   const cheap = new THREE.ShaderMaterial({ name: 'old city, mirror', uniforms: U, defines: { CHEAP: 1, OUT2_OFF: 1 }, vertexShader: WHOLE, fragmentShader: HEAD + FS, side });
   const cast = new THREE.ShaderMaterial({ name: 'old city, shadow', uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', side, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });

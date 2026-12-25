@@ -133,7 +133,7 @@ export function createWheels(play) {
       if (rental && walk.active === false) lost(true); /* who closes the walk is not billed for the van */ else if (rental) rental.off ??= play.t || 0; const b = bike; if (b) { b.v = 0; b.still = true; b.down = 1; b.tiltNow = undefined; } vacate(); foot.reset(); move.now = null; move.reset(); F.ok = false; me.low = 0; if (me.mode === 'ride') me.mode = 'idle'; play.mark('ladder', null); for (const k of api.shown) play.mark(k, null); api.shown.length = 0; if (ring) ring.visible = false; if (light) light.visible = false; if (b) play.emit('bike-out', { bike: b });
     }, shown: [],
     update(dt, inside, ctx) {
-      docks.start(); if (!pool) { pool = createPool({ group, low }); stands = createStands({ group, mat: pool.mat }); hudBits(); } if (inside) return; const t = play.t || 0;
+      docks.start(); if (!pool) { pool = createPool({ group, low }); stands = createStands({ group, mat: pool.mat, things: walk.props?.things }); hudBits(); } if (inside) return; const t = play.t || 0;
       if (street()) stations(); if ((tick -= dt) <= 0) { tick = 0.5; if (street()) { chunks(); docks.refresh(me.x, me.y); } }
       for (let i = bikes.length - 1; i >= 0; i--) { const b = bikes[i]; if (b === bike) continue; if (b.fallen > 0 && !b.still) { if (!tumble(b, dt, W.height ? W : { height: streets.height })) b.still = true; } if (dist(b) > 190 && rental?.b !== b && !b.keep) drop(b); }
       if (rental && rental.b !== bike) { rental.t += dt; if (rental.hire ? dist(rental.b) > 6 || t - rental.off > 40 : dist(rental.b) > 130) lost(); }
