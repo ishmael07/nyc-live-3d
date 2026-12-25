@@ -11,12 +11,13 @@ float sunOut(vec3 w, vec3 n){
     vec3 b=blkAt(i,q,j)-w.z; float hi=b.x, far=0., eps=.012+abs(w.z)*.0012; int m=i;
     if(i<G){ vec4 g=uCsmS[G]; vec2 q2=(p.xy-g.xy)/g.z; if(max(abs(q2.x),abs(q2.y))<.97){ vec3 f=blkAt(G,q2,j)-w.z; if(f.z>.4) return 0.; if(f.x*wide>.1&&f.x>hi*.8){ far=f.x; if(f.x<hi*1.3) hi=max(b.y,f.y); m=C>3&&far*wide<.3?1:G; } } }
     bool near=hi>eps; if(far<=0.){ if(!near) return 1.; if(b.z>.05&&hi*wide<c.z*10./float(textureSize(uBlk,0).y)) return 0.; }
-    vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; float a=r1*6.2831, s=0., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*hi/up;
-    if(far<=0.){ int K=R>c.w*2.2&&C>3?8:5; R*=.5*T.z/c.z; for(int k=0;k<K;k++){ a+=2.39996; s+=texture(uCsm,vec3(t+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R,zn)); } return s/float(K); }
+    vec3 T=csmT(i); vec2 t=T.xy+(q*.5+.5)*T.z; vec2 u=vec2(cos(r1*6.2831),sin(r1*6.2831)); float s=0., R=max(hi*wide,c.w*1.15), zn=z+uCsmZ.x*.02*hi/up;
+    if(far<=0.){ int K=R>c.w*2.2&&C>3?8:5; R*=.5*T.z/c.z; for(int k=0;k<K;k++){ u=mat2(-.737369,.67549,-.67549,-.737369)*u; s+=texture(uCsm,vec3(t+u*sqrt((float(k)+.5)/float(K))*R,zn)); } return s/float(K); }
     vec4 g=uCsmS[m]; vec3 T2=csmT(m); vec2 t2=T2.xy+((p.xy-g.xy)/g.z*.5+.5)*T2.z; float R2=max(far*wide,g.w)*.5*T2.z/g.z, cut=(near?sqrt(max(hi,.5)*far):.3*far)/up, zf=p.z*uCsmZ.x+uCsmO[m]+uCsmZ.x*cut, zc=z+uCsmZ.x*cut; R*=.5*T.z/c.z; int K=C>3?8:4;
     // where the far thing covers the near one, the map does not know the near one: then the places beside it that the far one leaves free tell. The more of the sun is gone, the wider the near one is asked for, so that its edge fades into the far shade
-    float A=0., N=0.; for(int k=0;k<K;k++){ a+=2.39996; s+=texture(uCsm,vec3(t2+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R2,zf)); } s/=float(K); if(s<=0.||!near&&texture(uCsm,vec3(t,zc))>.5) return s;
-    R=mix(R,far*wide*.5*T.z/c.z,smoothstep(.65,.4,s)); if(s<.7) K*=2; for(int k=0;k<K;k++){ a+=2.39996; vec2 v=t+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/float(K))*R; float f=texture(uCsm,vec3(v,zc)); A+=f; N+=min(f,texture(uCsm,vec3(v,zn))); }
+    float A=0., N=0.; for(int k=0;k<K;k++){ u=mat2(-.737369,.67549,-.67549,-.737369)*u; s+=texture(uCsm,vec3(t2+u*sqrt((float(k)+.5)/float(K))*R2,zf)); } s/=float(K); if(s<=0.) return 0.;
+    if(s>=1.){ if(!near) return 1.; for(int k=0;k<K;k++){ u=mat2(-.737369,.67549,-.67549,-.737369)*u; N+=texture(uCsm,vec3(t+u*sqrt((float(k)+.5)/float(K))*R,zn)); } return N/float(K); } if(!near&&texture(uCsm,vec3(t,zc))>.5) return s; // the far one is not in the way: only the near one counts
+    R=mix(R,far*wide*.5*T.z/c.z,smoothstep(.65,.4,s)); if(s<.7&&C>3) K*=2; for(int k=0;k<K;k++){ u=mat2(-.737369,.67549,-.67549,-.737369)*u; vec2 v=t+u*sqrt((float(k)+.5)/float(K))*R; float f=texture(uCsm,vec3(v,zc)); A+=f; N+=min(f,texture(uCsm,vec3(v,zn))); }
     return A>0.?s*N/A:s; }
   return 1.; }
 // Aboard a bus or a train above ground: uCabW = its ceiling over the road or the rail (0: not aboard), half width, half length. The windows of both sides reach from 1.35 to .35 m below the ceiling: the sun gets in where its ray meets one
@@ -25,7 +26,7 @@ float sunVis(vec3 w, vec3 n){ vec3 q; if(uCabW.x<=0.||!aboard(w,q)) return sunOu
 float citySun(vec3 w){ return sunVis(w,uSunV); }
 vec4 gV[3]; float gVk=0.; // what volE read last: the light around this point (even part and direction for red, green, blue), which is also what a dull surface mirrors
 // the numbers of gfx/volume.js for this point: brightness, warmth (red less blue), shape of the brightness and green, shape of the warmth and green from above; one slice of the texture for every height. at: first slice of the grid, st: its heights
-vec4 gL[4]; void volAt(vec3 t, float at, float st, float w){ for(int c=0;c<4;c++) gL[c]+=w*texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); }
+vec4 gL[4]; void volAt(vec3 t, float at, float st){ for(int c=0;c<3;c++) gL[c]=texture(uVol,vec3(t.xy,(at+float(c)*st+t.z+.5)/52.)); gL[3]=uCsmZ.z>3.5?texture(uVol,vec3(t.xy,(at+3.*st+t.z+.5)/52.)):vec4(0.); } // a phone does without the last four
 // light on a surface that looks along n; b: n and 1, less what is hidden
 vec3 volR(vec4 b, vec3 n){ vec4 g=vec4(gL[2].w,0.,0.,gL[3].w); gV[0]=gL[0]+.405*gL[1]-.59*g; gV[1]=gL[0]-.095*gL[1]+.41*g; gV[2]=gL[0]-.595*gL[1]-.59*g; vec3 q=b.w*vec3(3.*n.z*n.z-1.,n.x*n.x-n.y*n.y,n.x*n.y);
   return max(dot(gL[0].yzwx,b)+dot(gL[2].xyz,q)+(dot(gL[1].yzwx,b)+dot(gL[3].xyz,q))*vec3(.405,-.095,-.595)+dot(g.yzwx,b)*vec3(-.59,.41,-.59),.05*b.w*vec3(gV[0].x,gV[1].x,gV[2].x)); }
@@ -48,7 +49,7 @@ vec3 gleam(vec3 p, vec3 n){
   return s>.001?uSunE*vec3(.97,1.,.985)*(s*cloudSun(p)):vec3(0.); }
 // daylight on somebody in a bus or a train: two rows of windows, seen as two long bright strips (their light on a surface is exact for endless ones), and what walls, seats and floor throw back of it. o: out of the window on that side
 vec3 cabDay(vec3 p, vec3 q, vec3 n){
-  vec2 t=(p.xy-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; for(int c=0;c<4;c++) gL[c]=vec4(0.); if(in1>0.) volAt(vec3(t,clamp(log2(1.+max(p.z,0.)*.5)*.87914,0.,5.)),0.,6.,1.); volR(vec4(n,1.),n); for(int c=0;c<3;c++) gV[c]=mix(uOpen[c]*.6,gV[c],in1);
+  vec2 t=(p.xy-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; volAt(vec3(t,clamp(log2(1.+max(p.z,0.)*.5)*.87914,0.,5.)),0.,6.); volR(vec4(n,1.),n); for(int c=0;c<3;c++) gV[c]=mix(uOpen[c]*.6,gV[c],in1);
   vec3 m=mat3(uCab)*n, y=vec3(uCab[0][1],uCab[1][1],uCab[2][1]), E=vec3(0.); for(int i=0;i<2;i++){ float s=i==0?1.:-1., d=max(uCabW.y-s*q.y,.12), u=(uCabW.x-1.35-q.z)/d, v=(uCabW.x-.35-q.z)/d, a=inversesqrt(1.+u*u), b=inversesqrt(1.+v*v); vec4 o=vec4(normalize(y*s+vec3(0.,0.,clamp(.5*(u+v),-2.,2.))),1.);
     E+=max(vec3(dot(gV[0].yzwx,o),dot(gV[1].yzwx,o),dot(gV[2].yzwx,o)),0.)*(.225*max(dot(m.yz,vec2(s*(v*b-u*a),a-b)),0.)+.055); }
   for(int c=0;c<3;c++) gV[c]=vec4(E[c],0.,0.,0.); gVk=1.; gCov=.6; return E; }
@@ -56,13 +57,13 @@ vec3 cabDay(vec3 p, vec3 q, vec3 n){
 vec3 volE(vec3 p, vec3 n){
   gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.; { vec3 q; if(uCabW.x>0.&&aboard(p,q)) return cabDay(p,q,n); }
   if(uUnder<.5){ float F=0., G=0., r1=ignW(gl_FragCoord.yx+17.); vec4 c=fldAt(2,p.xy+n.xy*.3,0.); if(c.z>0.){ float on=smoothstep(c.w,c.w-.7,p.z); hide(b,c,n,on,F); dn-=c.z*on*(.22-.22*n.z); }
-    vec4 s=fldAt(0,p.xy,.12*r1); if(s.z<0.) s=fldAt(1,p.xy,.12*r1); if(s.z>0.){ float h=p.z-s.w, on=n.z>.3?smoothstep(.44,.18,abs(h)):smoothstep(1.9,.7,abs(h)); if(on>0.){ hide(b,s,n,on*(1.-F),G); dn*=1.-s.z*smoothstep(1.1,.1,abs(h))*(.5-.5*n.z); } }
+    vec2 g=abs((p.xy-uFld[0].xy)*uFld[0].z); vec4 s=fldAt(uFld[0].w>.5&&max(g.x,g.y)<.96-.12*r1?0:1,p.xy,.12*r1); if(s.z>0.){ float h=p.z-s.w, on=n.z>.3?smoothstep(.44,.18,abs(h)):smoothstep(1.9,.7,abs(h)); if(on>0.){ hide(b,s,n,on*(1.-F),G); dn*=1.-s.z*smoothstep(1.1,.1,abs(h))*(.5-.5*n.z); } }
     gOc=G; gCov=1.-(1.-F)*(1.-G); }
   vec3 o=max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),.1*b.w*vec3(uOpen[0].x,uOpen[1].x,uOpen[2].x))*dn; if(uUnder>.5) return max(o,0.); o*=mix(.42,1.,smoothstep(0.,90.,p.z));
   vec2 t=(p.xy+n.xy*2.2-uVolB.xy)*uVolB.z, e=min(t,1.-t); float in1=smoothstep(.01,.07,min(e.x,e.y))*uVolB.w; if(in1<=0.) return o;
-  // the fine grid close by, the wide one farther off
-  vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); float near=uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z); for(int c=0;c<4;c++) gL[c]=vec4(0.);
-  if(near<1.) volAt(vec3(t,clamp(log2(1.+max(p.z+n.z*.6,0.)*.5)*.87914,0.,5.)),0.,6.,1.-near); if(near>0.) volAt(vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)),24.,5.,near);
+  // the fine grid close by, the wide one farther off. In the ring between them each point asks one of the two, now this, now that: the frames that are laid over each other mix them
+  vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); bool fine=uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z)>ignW(gl_FragCoord.xy+23.);
+  volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+n.z*.6,0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.);
   gVk=in1; return mix(o,volR(b,n)*dn,in1)+gleam(p,n)*(1.-gCov); }
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
-vec3 envL(vec3 p, vec3 R, float rough){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } vec3 c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
+vec3 envL(vec3 p, vec3 R, float rough){ float m=smoothstep(.45,.8,rough)*gVk*(1.-uDark); vec3 c=vec3(0.); if(m<1.){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
