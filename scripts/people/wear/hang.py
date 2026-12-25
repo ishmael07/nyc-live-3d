@@ -37,8 +37,13 @@ class Hung:
                     if k: D.x = f32(move(D.x, W, A0, A1)); D.v *= 0
                     A0 = A1; D.body(d.g, f); D.run(steps[lv][1] if k == len(fields) - 1 else steps[lv][0], dt[lv])
             else: D.x = f32(S.carry(*prev)); D.body(d.g, fields[-1][1]); D.run(steps[lv][1], dt[lv])
+            q, D.damp = D.damp, 60; D.run(200, dt[lv]); D.damp = q                    # comes to rest
             s.say(f'{h * 1000:.0f} mm', len(S.X), 'points', len(S.F), 'triangles, speed', round(D.speed, 2), 'touching', D.pairs); prev = S, D.x.astype(float)
         s.S, s.D, s.W, s.x, s.A, s.body = S, D, W, D.x.astype(float), fields[-1][0], fields[-1][2:]; return s
+    def light(s):
+        """Lets go of everything the finisher does not need, so that it can be kept in a file."""
+        for k in ('d', 'D', 'over', 'ties', 'log', 'stuff', 'extra'): setattr(s, k, None)
+        return s
 def mixed_(tri, B): return np.einsum('nk,nki->ni', B, tri)
 def lapped(names, under, edge=.035, amt=.007, extra=.007, top=1.13):
     """The upper front starts a little above the lower one, and above its lapel where that begins."""

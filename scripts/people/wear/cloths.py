@@ -49,12 +49,14 @@ def satin(c, color, seed=0): c.color[:] = np.clip(hexa(color) * (1 + noise(c, .0
 
 # ------------------------------------------------------------------ lines and parts
 def near(c, L, far=.03, closed=False):
-    """Distance of every pixel to a line through the points L, far where it is farther."""
+    """Distance of every pixel to a line through the points L (far where it is farther), and the way along the line at the nearest place."""
     L = np.asarray(L, float); L = np.concatenate([L, L[:1]]) if closed else L; q = [L[:1]]
     for a, b in zip(L[:-1], L[1:]): n = max(1, int(np.linalg.norm(b - a) * c.d * 2.5)); q.append(a + (b - a) * np.linspace(0, 1, n + 1)[1:, None])
-    q = np.concatenate(q); m = (c.U > q[:, 0].min() - far) & (c.U < q[:, 0].max() + far) & (c.V > q[:, 1].min() - far) & (c.V < q[:, 1].max() + far); D = np.full(c.U.shape, far, np.float32); W = np.zeros(c.U.shape, np.float32)
-    if m.any(): d, i = cKDTree(q).query(np.stack([c.U[m], c.V[m]], 1), distance_upper_bound=far, workers=1); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; D[m] = np.minimum(d, far); W[m] = s[np.minimum(i, len(q) - 1)]
-    return D, W                                                                  # W: way along the line at the nearest place
+    q = np.concatenate(q); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; D = np.full(c.U.shape, far, np.float32); W = np.zeros(c.U.shape, np.float32); p = c.px(q); k = int(far * c.d) + 2; x0, y0 = [max(0, int(v) - k) for v in p.min(0)]; x1, y1 = [int(v) + k + 1 for v in p.max(0)]; x1, y1 = min(x1, c.w), min(y1, c.h)
+    if x1 <= x0 or y1 <= y0: return D, W
+    g = np.full((y1 - y0 + 2 * k, x1 - x0 + 2 * k), -1, np.int32); r = np.floor(p - [x0 - k, y0 - k]).astype(int); m = (r[:, 0] >= 0) & (r[:, 1] >= 0) & (r[:, 0] < g.shape[1]) & (r[:, 1] < g.shape[0]); g[r[m, 1], r[m, 0]] = np.nonzero(m)[0]
+    if not m.any(): return D, W
+    i = nd.distance_transform_edt(g < 0, return_distances=False, return_indices=True); t = g[tuple(i)][k:k + y1 - y0, k:k + x1 - x0]; u, v = c.U[y0:y1, x0:x1], c.V[y0:y1, x0:x1]; D[y0:y1, x0:x1] = np.minimum(np.hypot(u - q[t, 0], v - q[t, 1]), far); W[y0:y1, x0:x1] = s[t]; return D, W
 def inside(c, L): 
     L = np.asarray(L, float); m = (c.U >= L[:, 0].min()) & (c.U <= L[:, 0].max()) & (c.V >= L[:, 1].min()) & (c.V <= L[:, 1].max()); r = np.zeros(c.U.shape, bool); u, v = c.U[m], c.V[m]; k = np.zeros(len(u), bool)
     for a, b in zip(L, np.roll(L, -1, 0)):
@@ -80,3 +82,34 @@ def disc(c, o, r, color, rough=.4, thick=.0026, holes=4, rim=.16):
 def wear(c, d, amount=.05, dirt=0, seed=0, wide=.02):
     """Rubbed edges (d: distance to the edge): a little lighter; dirt > 0: dust from the street."""
     e = np.exp(-(d / wide) ** 2) * (.6 + .5 * noise(c, .015, seed)); c.color[:] = np.clip(c.color * (1 + amount * e)[..., None] + (dirt * e)[..., None] * np.array([.10, .09, .075]), 0, 1)
+
+# ------------------------------------------------------------------ shapes a tailor draws
+def rect(o, w, h, turn=0, r=.008, up=None, n=5):
+    """A rectangle with round corners around o (flat), as a closed line; turn in degrees; r: one radius or four (lower left, lower right, upper right, upper left)."""
+    r = np.broadcast_to(r, 4); P = []; a = np.radians(turn); R = np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+    for k, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))): m = np.array([sx * (w / 2 - r[k]), sy * (h / 2 - r[k])]); t = np.radians(np.linspace(180, 270, n) + 90 * k); P.append(m + r[k] * np.stack([np.cos(t), np.sin(t)], 1))
+    return np.concatenate(P) @ R + np.asarray(o, float)
+def inset(L, d):
+    """A closed line drawn d further in (corners stay corners)."""
+    L = np.asarray(L, float); a, b = L - np.roll(L, 1, 0), np.roll(L, -1, 0) - L; a, b = [v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12) for v in (a, b)]; n = np.stack([-(a + b)[:, 1], (a + b)[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; c = np.maximum(.5, np.sqrt(np.clip((1 + (a * b).sum(1)) / 2, 0, 1)))[:, None]; return L + n * d / c * (1 if ((L[:, 0] * np.roll(L[:, 1], -1)) - (np.roll(L[:, 0], -1) * L[:, 1])).sum() > 0 else -1)
+def beside(c, L, d):
+    """A line that runs beside the border line L of the piece, d inside."""
+    L = np.asarray(L, float); t = np.gradient(L, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-12; n = np.stack([-t[:, 1], t[:, 0]], 1); n = np.stack([nd.gaussian_filter1d(n[:, k], 2, mode='nearest') for k in range(2)], 1); return L + n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12) * d   # (borders run counter-clockwise: inside is on the left)
+def flap(c, o, w, h, turn=0, r=.014, color=None, thick=.0022, edge=.006, gap=True, stitch_=True):
+    """A pocket with a flap; o: middle of the upper edge."""
+    a = np.radians(turn); m = np.asarray(o, float) + np.array([np.sin(a), -np.cos(a)]) * h / 2; L = rect(m, w, h, turn, [r, r, .002, .002]); i = patch(c, L, thick); e = np.array([np.cos(a), np.sin(a)]) * w / 2
+    if stitch_: M = inset(L, edge); stitch(c, np.concatenate([M[-1:], M[:len(M) // 2 + 1]]), color)
+    if gap: slot(c, np.asarray(o) - e, np.asarray(o) + e, .0016, .0012)
+    return i
+def welt(c, o, w, h, turn=0, color=None): """A slim lying pocket with a stitched edge."""; L = rect(o, w, h, turn, .002); i = patch(c, L, .0016); a = np.radians(turn); e, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]); slot(c, np.asarray(o) - e * w / 2 + n * h / 2, np.asarray(o) + e * w / 2 + n * h / 2, .0014, .0012); return i
+def buttonhole(c, o, w=.024, turn=0, color=None):
+    a = np.radians(turn); e = np.array([np.cos(a), np.sin(a)]) * w / 2; d, s = near(c, [np.asarray(o) - e, np.asarray(o) + e], .008); g = np.exp(-(d / .0021) ** 2); c.height += .0007 * g * (d > .0007); c.height -= .0012 * np.exp(-(d / .0006) ** 2); c.color *= (1 - .45 * np.exp(-(d / .0008) ** 2) - .12 * g)[..., None]
+def sew(c, shared, deep=.0008, rim=.0008, dark=.16, open_=.0025):
+    """Grooves along the borders that are sewn to other pieces (shared: their names), rounded edges along the open ones."""
+    for n, L in c.lines.items():
+        if n in shared: seam(c, L, deep=deep, dark=dark)
+        elif rim: d, _ = near(c, L, .012); c.height -= rim * np.exp(-(d / open_) ** 2)
+def finish_shade(c, tint=.25, dust=0, hem=None, seed=5):
+    """Folds and hollows (c.open: how much sky each place sees) into the shade picture, a little of it into the colour, too; dust: dirt from the street up to the height hem."""
+    a = np.clip(c.open / max(.6, np.percentile(c.open[c.inside], 90)), 0, 1.05) if hasattr(c, 'open') else 1; c.shade *= a; c.color *= (1 - tint * (1 - np.clip(a, 0, 1)))[..., None] if hasattr(c, 'open') else 1
+    if dust and hem: k = smooth(hem + .16, hem, c.X3[..., 2]) * np.clip(.5 + noise(c, .03, seed) + noise(c, .008, seed + 1) * .6, 0, 1.5); c.color[:] = c.color + (np.array([.30, .27, .23], np.float32) - c.color) * (dust * k)[..., None]
