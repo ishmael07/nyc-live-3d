@@ -49,6 +49,7 @@ test('the joined mesh: bare ground whole, every corner known, far, middle and ne
   let tris = 0; for (const [i, j] of [[2, 3], [3, 3], [4, 4]]) { const X = i * CS, Y = j * CS, bare = chunkMesh(SQUARE.F, i, j), nb = bare.idx.length, W = { ...SQUARE.W.get(j * CH + i) }; W.bits = litter(SQUARE, [], SQUARE.bins.get(j * CH + i), { X, Y, lie: 0.6 }); const M = layOut(bare, W, X, Y, () => KERBS.granite), n = M.pos.length / 3, [far, mid, near, start, count] = M.cuts;
     assert.ok(start + count === far && far <= mid && mid <= near && near === M.idx.length && count === nb); for (const [k, s] of [['nor', 4], ['kind', 1], ['loc', 2], ['tag', 4], ['ext', 4]]) assert.equal(M[k].length, n * s, k); for (const v of M.idx) assert.ok(v < n); for (const v of M.pos) assert.ok(Number.isFinite(v));
     for (let k = start; k < start + count; k++) assert.ok(M.kind[M.idx[k]] < K.patch); for (let k = mid; k < near; k++) assert.ok(M.kind[M.idx[k]] >= K.litter); tris += near / 3;
+    for (let v = 0; v < bare.kind.length; v++) if (bare.kind[v] === K.pad) { assert.ok([1, 2, 3].every((q) => M.kind[v + q] === K.pad && M.tag[(v + q) * 4 + 1] === M.tag[v * 4 + 1]), 'a plate has one colour'); v += 3; }
     // what lies on top comes first, so that nothing below it is worked out
     let last = 999; for (let k = 0; k < start; k += 3) { const v = M.tag[M.idx[k] * 4]; assert.ok(v <= last); last = v; } const o = layOver(W, X, Y); if (o) for (const v of o.idx) assert.ok(v < o.pos.length / 3); }
   assert.ok(tris < 15000, `${tris} triangles in three blocks`);
