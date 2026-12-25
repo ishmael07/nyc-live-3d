@@ -40,7 +40,7 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
-  if (e.ghost || e.bridge || e.bare > 1 || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
+  if (e.ghost || e.bridge || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
   while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) open(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
 }
