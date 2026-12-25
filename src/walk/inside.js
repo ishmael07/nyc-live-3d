@@ -1,5 +1,6 @@
 // Everything that is not the street: station halls, platforms, and the inside of live trains and buses.
 // Each is a `world` for the player (height, collide, clear). Platforms are walked in track coordinates: s along the line, l to the right of our track.
+import { pushed } from '../live/gates.js';
 import * as THREE from 'three';
 import { Path } from '../live/network.js';
 import { carClass, consist } from '../vehicles/fleet.js';
@@ -30,14 +31,15 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     const s = net.stops[id], P = ['N', 'S'].map((d) => ({ d, p: stopPath(id, d) })).filter((q) => q.p), c = net.cross(id), z = P[0] ? P[0].p.path.point(P[0].p.path.at[P[0].p.i], [0, 0, 0]) : [0, 0, -13], rise = z[2] > 3, label = (d) => s.dl?.[d] || { N: 'Northbound', S: 'Southbound' }[d], heads = (d) => (s.h?.[d] || []).slice(0, 2).map(nice).join(' · '), bullets = routesOf(s).slice(0, 5).map((r) => ({ r })), ar = { a: rise ? -Math.PI / 2 : Math.PI / 2 };
     const one = P.length > 1 && (c ? c.pl.length === 1 : P[0].p.path.side(P[0].p.i) === 'L'), downs = one ? [{ dir: 'N', both: true, items: [...bullets, { t: `${label('N')} & ${label('S')}` }, ar] }] : P.map(({ d }) => ({ dir: d, items: [...bullets, { t: label(d), two: heads(d) }, ar] }));
     const ways = Object.entries(net.stops).filter(([k, q]) => k !== id && q.c === s.c && q.r.length).map(([k, q]) => ({ id: k, items: [...routesOf(q).slice(0, 6).map((r) => ({ r })), { t: q.n === s.n ? 'Transfer' : nice(q.n) }, { a: -Math.PI / 2 }] })).slice(0, 4);
-    const b = st.buildHall(id, { downs, ways, day: env.altDeg > -3 ? 1 : 0, rise, routes: [s, ...ways.map((w) => net.stops[w.id])].flatMap(routesOf) }), group = new THREE.Group(); for (const m of b.meshes.meshes([0, 0, 0])) group.add(m); group.visible = false; sc.scene.add(group);
-    h = { ...b, id, group, X: 0, Y: 0 }; halls.set(id, h); while (halls.size > 4) { const [k, old] = halls.entries().next().value; if (old === S?.hall) break; halls.delete(k); old.group.removeFromParent(); for (const m of old.group.children) m.geometry.dispose(); } return h;
+    const b = st.buildHall(id, { downs, ways, day: env.altDeg > -3 ? 1 : 0, rise, routes: [s, ...ways.map((w) => net.stops[w.id])].flatMap(routesOf) }), group = new THREE.Group(); for (const m of [...b.meshes.meshes([0, 0, 0]), ...b.arms.meshes]) group.add(m); group.visible = false; sc.scene.add(group);
+    h = { ...b, id, group, X: 0, Y: 0, count: bullets.length + ways.length * 2 }; halls.set(id, h); while (halls.size > 4) { const [k, old] = halls.entries().next().value; if (old === S?.hall) break; halls.delete(k); old.group.removeFromParent(); for (const m of old.group.children) m.geometry.dispose(); } return h;
   }
   const hallWorld = {
     room: 2.7, get top() { const h = S.hall, s = me.y - h.Y; return HALL_Z + (s < h.S0 || s > h.S1 ? h.floor + 2.3 + this.climb(s) : h.H); },
     climb(s) { const h = S.hall; return s < h.S0 ? (h.S0 - s) * STAIR * (h.rise ? -1 : 1) : s > h.S1 ? (s - h.S1) * STAIR * (h.rise ? 1 : -1) : 0; },
     height(x, y) { return HALL_Z + S.hall.floor + this.climb(y - S.hall.Y); },
     collide(q, r) { const h = S.hall, p = { l: q[0] - h.X, s: q[1] - h.Y }, s0 = p.s; let hit = false; for (let k = 0; k < 2; k++) for (const b of h.boxes) hit = out4(p, b[0], b[1], b[2], b[3], Math.min(r, 0.27)) || hit;
+      if (walk.hallFolk) { const w = [p.l + h.X, p.s + h.Y]; walk.hallFolk.bump(w, r); p.l = w[0] - h.X; p.s = w[1] - h.Y; }
       if (Math.abs(s0) < 0.95 && Math.abs(p.s - s0) > 1e-5) { const d = h.gates.reduce((a, g) => (Math.abs(g - p.l) < Math.abs(a) ? g - p.l : a), 9); if (Math.abs(d) < 0.56) p.l += Math.sign(d) * Math.min(Math.abs(d), 0.022); } // walked into the front of a turnstile: over to the way through beside it
       p.s = clamp(p.s, h.S0 - 4.4, h.S1 + 4.4); q[0] = p.l + h.X; q[1] = p.s + h.Y; return hit; },
     clear(ax, ay, bx, by) { const h = S.hall, s = ay - h.Y, t = by - h.Y, lo = h.S0 + 0.35, hi = h.S1 - 0.35; let f = 1; if (s > lo && t < lo) f = (s - lo) / (s - t); else if (s < hi && t > hi) f = (hi - s) / (t - s); /* who is in the hall is seen from the hall, not through the beam over its door */ for (const b of h.boxes) if (!b[4]) f = Math.min(f, cut(ax - h.X, ay - h.Y, bx - h.X, by - h.Y, b[0], b[1], b[2], b[3])); return f; },
@@ -48,7 +50,8 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     S.side = Math.sign(q) || 1; me.place(h.X + l, h.Y + q, HALL_Z + h.floor, a); walk.place = { kind: 'station', id, title: nice(s.n), sub: 'Station hall' };
   }
   function inHall() {
-    const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; if (!(me.z > HALL_Z + h.floor + 0.22 && walk.play?.law?.leap?.())) app.toast(walk.play?.goods?.tap?.() || `Tapped in. ${FARE}`); } }
+    const h = S.hall, l = me.x - h.X, s = me.y - h.Y; { const T = h.crowd ? h.crowd.slice() : [], k = Math.abs(s) < 0.6 && me.z < HALL_Z + h.floor + 0.22 ? h.gates.findIndex((g) => Math.abs(g - l) < 0.42) : -1; if (k >= 0) T[k] = pushed(s); h.arms.turn(T); } // whoever goes through takes the arms along
+    const side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; if (!(me.z > HALL_Z + h.floor + 0.22 && walk.play?.law?.leap?.())) app.toast(walk.play?.goods?.tap?.() || `Tapped in. ${FARE}`); } }
     if (s < h.S0 - 2.2) return go(() => toStreet(S.door)); if (s > h.S1 + 2.2) { const d = h.downs.reduce((a, b) => (Math.abs(b.l - l) < Math.abs(a.l - l) ? b : a)); return go(() => platform(S.id, d.dir)); }
     for (const w of h.ways) if (l * w.sd > w.trigger * w.sd && Math.abs(s - w.s) < 1.3) { const { X, Y } = h, from = S.id; return go(() => hall(w.id, { at: 'way', from, x: X, y: Y })); }
   }
