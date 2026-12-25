@@ -99,8 +99,8 @@ void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
 `;
 /** For a program that calls lit() in many places. Whatever is called is written out in full at every place, here with all lamps, shadows and the sky (a program with twelve of them holds 95,000 operations: minutes for the compiler). With once() lit() only notes
  *  what it is asked for, and the light is worked out one time, when main() is through. What main() adds to gl_FragColor after lit() is kept; it must not read what lit() wrote. f: the whole program, HEAD in it. */
-export const once = (f) => f.replace('//lit\n', () => 'vec3 nA,nN; vec4 nP; bool nO;\nvoid note(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){ nA=alb; nN=n; nP=vec4(rough,metal,ao,glow); nO=true; gl_FragColor=vec4(0.); }\n#define lit note\n#define main surface\n')
-  + '\n#undef lit\n#undef main\nvoid main(){ nO=false; surface(); if(nO){ vec3 more=gl_FragColor.rgb; lit(nA,nN,nP.x,nP.y,nP.z,nP.w); gl_FragColor.rgb+=more; } }';
+export const once = (f) => f.replace('//lit\n', () => 'vec3 nA,nN; vec4 nP; bool nO;\nvoid note(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){ nA=alb; nN=n; nP=vec4(rough,metal,ao,glow); nO=true; gl_FragColor=vec4(0.); }\n#define lit note\n#undef main\n#define main surface\n')
+  + '\n#undef lit\n#undef main\nvoid main(){\n#ifdef TWO\n gC=vec4(0.);\n#endif\n nO=false; surface(); if(nO){ vec3 more=gl_FragColor.rgb; lit(nA,nN,nP.x,nP.y,nP.z,nP.w); gl_FragColor.rgb+=more; } }';
 /** Lets a program that was not written for the walk mode fill the second output as well: WebGL drops a draw that leaves one out. `ind` = share of its light that corners may darken. */
 export function second(f, ind = 0.5) {
   if (/out\s+highp\s+vec4\s+gB\b/.test(f)) return f; const at = f.lastIndexOf('}');
