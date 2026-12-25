@@ -5,6 +5,7 @@ import { fragile, usd, ride } from './work.js';
 import { track, clamp, dist } from './ground.js';
 import { SIGHTS } from './photo.js';
 import { roof } from './roof.js';
+import { alive } from './rides.js';
 const L = (J, p) => J.local(p);
 const chapter = (n, o) => ({ kind: 'story', n, id: `c${n}`, after: [`c${n - 1}`], ...o });
 
@@ -66,7 +67,7 @@ const paper = chapter(5, {
   async plan(J) { const w = [SPOT.conc, SPOT.conc2, SPOT.conc3, SPOT.conc4].map((q) => L(J, q)), pts = [w[0].x, w[0].y]; for (let i = 1; i < w.length; i++) { let r = null; try { r = await J.play.drive.path(w[i - 1], w[i]); } catch { /* straight */ } const q = r?.pts || [w[i].x, w[i].y]; for (let k = 0; k < q.length; k += 2) pts.push(Math.round(q[k]), Math.round(q[k + 1])); } return { pts }; },
   steps(J) {
     const T = track(J.data.pts); let car = null, bot = null, s = 0, by = 0;
-    const run = () => { if (car && !car.dead) return car; const from = T.at(clamp(s, 0, T.len), {}); car = J.play.drive.spawn(11, from.x, from.y, from.h, { col: 0xb01c22, locked: true, owned: false }); if (car) { bot = J.play.drive.bot(car, { path: { pts: J.data.pts }, v: 15, calm: false, done() { by = 1; } }); J.after.push(() => { bot?.stop?.(); car = null; }); } return car; };
+    const run = () => { if (alive(car)) return car; const from = T.at(clamp(s, 0, T.len), {}); car = J.play.drive.spawn(11, from.x, from.y, from.h, { col: 0xb01c22, locked: true, owned: false }); if (car) { bot = J.play.drive.bot(car, { path: { pts: J.data.pts }, v: 15, calm: false, done(ok) { by = ok === false ? 0 : 1; } }); J.after.push(() => { bot?.stop?.(); car = null; }); } return car; };
     return [
       { do: 'talk', who: 'vic', at: SPOT.conc, goal: 'Meet Vic at 149th Street and Grand Concourse', name: '149th and Grand Concourse', text: 'Talk to Vic', lines: [['vic', 'You are the great-niece, or the great-nephew. I do not mind which. I drove Josephine for thirty years. She never once told me an address. She said: up.'], ['vic', 'In that office there is a letter from her. It came last week. They want it in the shredder in Bedford Park.'], ['you', 'Last week? Then she is alive.'], ['vic', 'She would tell us otherwise. Take my wife’s car. It is faster than it looks. So is my wife.']] },
       { do: 'mount', by: 'car', ride: { type: 'sedan', col: 0x23406b }, at: SPOT.conc, goal: 'Take Vic’s wife’s car' },
