@@ -109,4 +109,4 @@ class Cycle extends Base {
   }
 }
 export const GAME = { 'nyc-engine': Engine, 'nyc-siren': Siren, 'nyc-heli': Heli, 'nyc-cycle': Cycle };
-if (globalThis.registerProcessor) for (const k in GAME) registerProcessor(k, GAME[k]);
+if (globalThis.registerProcessor) for (const k in GAME) registerProcessor(k, globalThis.nycDsp.safe(GAME[k]));

@@ -116,7 +116,7 @@ class Bus extends Base {
 const AUTO = [126, 74, 50, 37, 29, 24];
 class Car extends Base {
   constructor() {
-    super(); this.q = { v: 0, a: 0, dop: 1, wet: 0 }; this.s = { ...this.q }; this.big = 0; this.cyl = 4; this.ev = 0; this.hy = 0; this.loud = 1; this.sq = 0; this.pw = 0; this.eg = 1; this.sv = new Svf(); this.air = env(0.01, 0.16); this.ax = 0; this.axg = 0; this.je = 0; this.thud = new Ring([52, 96, 210, 470], [0.06, 0.04, 0.025, 0.012], [1, 0.8, 0.5, 0.35]); this.rpm = 720; this.g = 0; this.p = Math.random() * 4; this.n = 0; this.f = Array.from({ length: 6 }, () => new Svf()); this.t = 0; this.cy = [1, 0.93, 1.05, 0.96, 1.02, 0.94];
+    super(); this.q = { v: 0, a: 0, dop: 1, wet: 0 }; this.s = { ...this.q }; this.big = 0; this.cyl = 4; this.ev = 0; this.hy = 0; this.loud = 1; this.sq = 0; this.pw = 0; this.eg = 1; this.sv = new Svf(); this.air = env(0.01, 0.16); this.ax = 0; this.axg = 0; this.je = 0; this.thud = new Ring([52, 96, 210, 470], [0.06, 0.04, 0.025, 0.012], [1, 0.8, 0.5, 0.35]); this.rpm = 720; this.g = 0; this.p = Math.random() * 4; this.n = 0; this.f = Array.from({ length: 6 }, () => new Svf()); this.t = 0; this.cy = [1, 0.93, 1.05, 0.96, 1.02, 0.94, 1.04, 0.97];
     this.port.onmessage = ({ data: m }) => { if (m.set) Object.assign(this.q, m.set); if (m.big != null) this.big = m.big; if (m.cyl) this.cyl = m.cyl; for (const k of ['ev', 'hy', 'loud', 'sq']) if (m[k] != null) this[k] = m[k]; if (m.ev === 'air') this.air.on(); if (m.ev === 'bump') { this.je = m.g || 0.5; this.axg = this.je * 0.8; this.ax = Math.max(0.04, 2.7 / Math.max(3, this.q.v)); } if (m.ev === 'end') this.dead = true; };
   }
   process(_, [[out]]) {
@@ -134,4 +134,6 @@ class Car extends Base {
   }
 }
 export const TYPES = { 'nyc-train': Train, 'nyc-bus': Bus, 'nyc-car': Car };
-if (globalThis.registerProcessor) for (const k in TYPES) registerProcessor(k, TYPES[k]);
+/** One number that is none would silence every filter behind it for good: such a voice falls silent alone. */
+const safe = (C) => class extends C { process(i, o, p) { if (this.lost) return !this.dead; const go = super.process(i, o, p), a = o[0]?.[0]; if (a && !(Math.abs(a[a.length - 1]) < 8)) { this.lost = true; for (const c of o[0]) c.fill(0); } return go; } };
+globalThis.nycDsp.safe = safe; if (globalThis.registerProcessor) for (const k in TYPES) registerProcessor(k, safe(TYPES[k]));

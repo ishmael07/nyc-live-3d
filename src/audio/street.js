@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), STEP = 0.74;
 
 /** voice(key, type, init) makes a moving source as for buses; V holds them. */
 /** What a car that goes by sounds like. */
-const passing = (o) => { const no = o.no || 0, m = MOTORS[motorOf(o.t, no)], u = (no * 0.618) % 1; return { big: o.t === 5 ? 1 : 0, cyl: m.cyl || 4, ev: m.fuel === 'electric' ? 1 : 0, hy: m.fuel === 'hybrid' ? 1 : 0, loud: m.mute < 0.5 ? 1.9 : m.mute < 0.6 ? 1.35 : 1, sq: u < 0.16 ? 0.4 + u * 3.5 : 0 }; };
+export const passing = (o) => { const no = o.no || 0, m = MOTORS[motorOf(o.t, no)], u = (no * 0.618) % 1; return { big: o.t === 5 ? 1 : 0, cyl: m.cyl || 4, ev: m.fuel === 'electric' ? 1 : 0, hy: m.fuel === 'hybrid' ? 1 : 0, loud: m.mute < 0.5 ? 1.9 : m.mute < 0.6 ? 1.35 : 1, sq: u < 0.16 ? 0.4 + u * 3.5 : 0 }; };
 /** The New York way: a tap, two taps, the whole hand. [seconds on, seconds off, ...] */
 const HONKS = [[0.11], [0.13], [0.1, 0.09, 0.13], [0.26], [0.16, 0.12, 0.7], [0.9], [0.12, 0.08, 0.12, 0.08, 1.4], [2.3]]; export const honk = (anger, u = Math.random()) => HONKS[Math.min(HONKS.length - 1, Math.floor(anger * 4 + u * 3.6))];
 export function createStreet({ ctx, out, wet, voice, V, few, synth }) {
