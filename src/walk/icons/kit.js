@@ -15,9 +15,9 @@ export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic
 /** A surface: kind stone, brick, paint, glass, decal or lace (steel one can see through: `lace` holds [cell width, height, bar, rim | posts every, post, rails every, rail | height of the sheet]). `win` describes window bays: see README of the shader below. Returns its number. */
 export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
-  const t = TONES.tones[o.tone ?? 0], c = lin(o.c ?? null) || t.c[0], c2 = o.c ? [c[0] * 0.8, c[1] * 0.78, c[2] * 0.76] : t.c[1] || c, kind = { stone: 0, brick: 1, paint: 2, glass: 3, decal: 4, lace: 5 }[o.kind || (t.kind === 'brick' ? 'brick' : t.kind === 'stone' ? 'stone' : t.kind === 'none' ? 'stone' : 'paint')];
+  const t = TONES.tones[o.tone ?? 0], c = lin(o.c ?? null) || t.c[0], c2 = o.c ? [c[0] * 0.8, c[1] * 0.78, c[2] * 0.76] : t.c[1] || c, kind = { stone: 0, brick: 1, paint: 2, glass: 3, decal: 4, lace: 5, road: 6 }[o.kind || (t.kind === 'brick' ? 'brick' : t.kind === 'stone' ? 'stone' : t.kind === 'none' ? 'stone' : 'paint')];
   const joint = lin(o.joint ?? null) || (t.joint?.length ? t.joint : [0.27, 0.24, 0.19]), block = o.block || t.block || [0, 0], w = o.win, f = table, b = id * TX * 4, put = (k, a) => a.forEach((v, i) => (f[b + k * 4 + i] = v));
-  const sheet0 = kind > 1 && o.tone == null; // paint and metal without a tone of the city's list: the smooth tile, hardly any relief
+  const sheet0 = kind > 1 && kind < 6 && o.tone == null; // paint and metal without a tone of the city's list: the smooth tile, hardly any relief
   put(0, [...c, kind]); put(1, [...(kind === 1 ? c2 : joint), o.layer ?? (sheet0 ? 4 : t.layer) ?? 3]); put(2, [block[0] || 1e3, block[1] || 1e3, block[0] ? o.jw ?? t.jw ?? 0.005 : 0, o.vary ?? t.vary ?? 0.04]); put(3, [o.relief ?? t.relief ?? (sheet0 ? 0.35 : 1), o.rough ?? t.rough ?? 1, o.soot ?? t.soot ?? 0.35, o.metal ?? (t.kind === 'metal' ? 1 : 0)]);
   const cv = o.carve || [0, 1, 1, 0]; put(4, [CARVE[cv[0]] ?? 0, cv[1], cv[2] ?? cv[1], cv[3] ?? 0.02]);
   if (w) {
@@ -26,6 +26,7 @@ export function surface(name, o) {
     put(8, [...gl, w.refl ?? 0.06]); put(9, [...sp, CARVE[w.carve?.[0]] ?? 0]); put(10, [...fr, w.fm ?? 0]); put(11, [w.blind ?? 0.45, w.lit ?? 0.35, w.room ?? 1, w.sm ?? 0]); // sm: how metallic the spandrels are
   } else put(5, kind === 4 ? [0, ...(o.glow || [0, 0]), 0] : [0, 0, 0, o.rust || 0]); // glow of a picture at night and by day; rust: how much of the paint has gone
   if (o.lace) for (let i = 0; i < 9; i++) f[b + 24 + i] = o.lace[i] || 0;
+  if (o.road) for (let i = 0; i < 8; i++) f[b + 24 + i] = o.road[i] || 0; // carriageway: width, lanes, shoulder at its low side, at its high side | two ways, yellow line at the high side, -, -
   const fl = o.flood || [0, 0, 0]; put(12, [fl[0], fl[1], fl[2], o.band || (w?.shop ? -1 : 0)]); // flood: strength, from height, to height (metres above the street) of the light on the wall at night, height of a second row of lamps on the roof; band: how dark the wall is beside the windows, -1 a shop window with goods in it
   put(13, [...(lin(o.tint ?? null) || (fl[0] > 0 && fl[0] < 2 && fl[1] < 50 ? WARM : [1, 1, 1])), fl[3] || 0]); // tint: the colour of that light. Lamps in the street are warm unless told otherwise
   if (kind === 4 && o.behind) { put(6, [...lin(o.behind[0]), 1]); put(7, [o.behind[1] || 0, 0, 0, 0]); } // what shows through a cut out drawing, and how much it glows at night: far away both are drawn as one
@@ -261,7 +262,7 @@ export class Mason {
   done() {
     { const S = this.s, spec = (v) => S[v * 4] + 256 * S[v * 4 + 3], K = (id, k) => table[id * TX * 4 + k]; // floodlight: see flood.js
       let any = false; const lit = new Set(); for (let v = 0; v < S.length / 4; v++) { const id = spec(v), f = K(id, 48); if (f > 0 && f <= 2) { any = true; lit.add(id); } }
-      const oc = any && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) { const hi = S[v * 4 + 3]; S[v * 4 + 1] = (S[v * 4 + 1] & 254) | (hi >> 1); S[v * 4 + 3] = (hi & 1) + 2 * (oc ? oc[v] : 127); } }
+      const oc = any && !this.plain && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) { const hi = S[v * 4 + 3]; S[v * 4 + 1] = (S[v * 4 + 1] & 254) | (hi >> 1); S[v * 4 + 3] = (hi & 1) + 2 * (oc ? oc[v] : 127); } }
     const g = new THREE.BufferGeometry(), nv = this.p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n), 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('aS', new THREE.BufferAttribute(Uint8Array.from(this.s), 4)); g.setAttribute('aB', new THREE.Float32BufferAttribute(this.b, 2));
     g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
@@ -341,6 +342,16 @@ vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
 float lace(vec2 p, vec2 fw){ vec4 a=T(6), b=T(7); float o=1., h=T(8).x;
   if(a.x>0.){ float l=length(a.xy), P=a.x*a.y/l; vec2 s=vec2(p.y*a.x-p.x*a.y,p.y*a.x+p.x*a.y)/l, w=(abs(dFdx(s))+abs(dFdy(s)))*.8; o*=(1.-per(s.x+a.z*.5,P,0.,a.z,w.x))*(1.-per(s.y+a.z*.5,P,0.,a.z,w.y)); }
   if(b.y>0.) o*=1.-per(p.x+b.y*.5,b.x,0.,b.y,fw.x); if(b.w>0.) o*=1.-per(p.y+b.w*.5,b.z,0.,b.w,fw.y); if(a.w>0.) o*=band(p.y,a.w,h-a.w,fw.y); return 1.-o; }
+// a carriageway of a bridge: worn wheel tracks, oil between them, tar in the cracks, joints of steel, and its painted lines. p.x along, p.y across from the low side
+void roadway(inout Pix q, vec2 p, vec2 fw, float px){ vec4 a=T(6), b=T(7); float W=a.x, n=max(a.y,1.), y=p.y-a.z, S=W-a.z-a.w, lw=S/n, in1=band(y,0.,S,fw.y), l=(fract(y/lw)-.5)*lw, nz=m_vno(p*vec2(.045,.35),3.), track=exp(-pow((abs(l)-.86)/.3,2.))*in1, oil=exp(-pow(l/.42,2.))*in1;
+  q.c*=.86+.28*m_vno(p*vec2(.012,.09)+7.,5.); q.c*=mix(1.,.82,track*(.45+.55*nz)); q.c*=mix(1.,.72,oil*smoothstep(.35,.75,m_vno(p*vec2(.11,.8),9.)*.6+nz*.4)); q.c=mix(q.c,q.c*1.18,(1.-in1)*.7); q.r=mix(q.r,q.r*.86,track);
+  #ifndef PLAIN
+  if(px<.12){ float f=1.-smoothstep(.05,.12,px), wx=p.x+(m_vno(p*vec2(.3,.9),2.)-.5)*2.2, cr=m_hsh(vec2(floor(wx/9.),3.),5.), tar=band(abs(fract(wx/9.)-.5)*9.,0.,.03+.03*nz,fw.x)*step(.45,cr), ln=band(abs(fract(y/lw+.5)-.5)*lw-.16+(m_vno(p*vec2(.5,2.),4.)-.5)*.1,-.02,.03,fw.y)*step(.3,m_vno(p*vec2(.06,.0),6.)); float t=max(tar,ln)*f*in1; q.c=mix(q.c,vec3(.018),t*.8); q.r=mix(q.r,.45,t*.6); }
+  #endif
+  float J=36.6, j=per(p.x,J,0.,.5,fw.x), jt=per(p.x,J,.2,.3,fw.x); q.c=mix(q.c,vec3(.20,.195,.185),j*.75); q.r=mix(q.r,.55,j*.7); q.m=mix(q.m,.5,j*.5); q.c*=1.-.85*jt; // expansion joint
+  float wear=mix(1.,smoothstep(.12,.62,m_vno(p*vec2(1.1,6.),8.)*.5+m_vno(p*9.,7.)*.5+.16),1.-smoothstep(.03,.25,px)), edge=.14, w0=band(y,-.02,edge,fw.y), w1=band(y,S-edge,S+.02,fw.y), dash=per(y+.07,lw,0.,.14,fw.y)*band(y,lw*.5,S-lw*.5,fw.y)*per(p.x,12.2,0.,3.05,fw.x); vec3 Wh=vec3(.60,.60,.57), Ye=vec3(.60,.36,.045);
+  float hi=step(.5,b.y), two=step(.5,b.x), mid=two*max(band(y-S*.5,-.24,-.1,fw.y),band(y-S*.5,.1,.24,fw.y)); if(two>.5) dash*=1.-band(y-S*.5,-.4,.4,fw.y)*step(.5,1.-mod(n,2.)); float ye=max(two>.5?0.:mix(w0,w1,hi),mid), wh=max(max(two>.5?max(w0,w1):mix(w1,w0,hi),dash)*(1.-ye),0.); float pa=max(ye,wh)*wear*.92;
+  q.c=mix(q.c,mix(Wh,Ye,ye/max(ye+wh,1e-3)),pa); q.r=mix(q.r,.6,pa); q.n=normalize(mix(q.n,vec3(0.,0.,1.),pa*.5)); }
 float gGl=0.; vec3 gF0=vec3(0.);
 // what a pane mirrors: the sky above a rough skyline that sinks as one looks from higher up, sunlit fronts below it
 vec3 mirror(vec3 R, float bl){ float e=R.z, hz=mix(.60,.06,smoothstep(4.,170.,vWpos.z)); vec3 sky=uHaze.rgb*mix(vec3(1.02,1.02,1.),vec3(.40,.58,.84),smoothstep(0.,.8,e)); float k=1.;
@@ -358,8 +369,8 @@ void main(){
   vec3 Tg=abs(N.z)>.97?vec3(1.,0.,0.):normalize(cross(vec3(0.,0.,1.),N)), Bt=cross(N,Tg), V=normalize(uEyeW-vWpos); vec2 p=vP, fw=max(abs(dFdx(p)),abs(dFdy(p)))*1.1+1e-5; float px=max(fw.x,fw.y);
   int kind=int(k0.w+.5), cv=int(k4.x+.5); vec4 dec=texture2D(uDecal,kind==4?vP:vec2(0.)); if(kind==4) p=vWpos.xz; if(kind==5&&lace(vP,fw)<ignW(gl_FragCoord.xy)*.96+.02) discard;
   // the wall itself
-  Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { bool pl=kind==0&&k1.w==14.; /* boards: the grain of the scan runs upright, theirs along x */ s=stoneWall(pl?p.yx+vec2(0.,1960.):p,k1.w,k0.rgb,k1.rgb,pl?k2.yx:k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(pl) s.n.xy=s.n.yx; if(kind>=2) s.c=mix(s.c,k0.rgb,.6); }
-  Pix q=Pix(s.c,s.n,kind>=2?k3.y:s.r,k3.w,s.ao,1.,0.);
+  Surf s; if(kind==1) s=brickWall(p,k1.w,k0.rgb,k1.rgb,k0.rgb*1.16,vec3(.27,.24,.19),1.,k3.z,60.,sd); else { bool pl=kind==0&&k1.w==14.; /* boards: the grain of the scan runs upright, theirs along x */ s=stoneWall(pl?p.yx+vec2(0.,1960.):p,k1.w,k0.rgb,k1.rgb,pl?k2.yx:k2.xy,k2.z,k2.w,k3.x,k3.y,kind==0?k3.z:0.,sd); if(pl) s.n.xy=s.n.yx; if(kind>=2&&kind<6) s.c=mix(s.c,k0.rgb,.6); }
+  Pix q=Pix(s.c,s.n,kind>=2&&kind<6?k3.y:s.r,k3.w,s.ao,1.,0.);
   if(cv==16){ // bough of a fir: twigs that slant towards its tip, ragged with needles. vP: along and across in units of its half width, vB.y: 0 at its rim, 1 in the middle
     float f=abs(fract((p.x-abs(p.y)*.8)/k4.y)-.5)*2., fz=m_vno(p*19.,3.)*.6+m_vno(p*43.,5.)*.4, th=mix(.02,1.15,smoothstep(0.,.62,vB.y))+(fz-.5)*.75+smoothstep(.09,.04,abs(p.y)), far=smoothstep(.05,.22,px/k4.y); if(mix(step(f,th),clamp(th,0.,1.),far)<=ignW(gl_FragCoord.xy)*far*.96+.02) discard;
     float up=1.-smoothstep(.1,1.,f), rim=1.-vB.y; q.c*=mix(.5,1.25,up*(1.-far)+.55*far)*mix(.62,1.5,rim*rim)*(.8+.4*fz); q.n=normalize(vec3(q.n.xy+vec2(0.,(fz-.5)*.9),q.n.z)); q.ao*=mix(.45,1.,up*.6+rim*.4); }
@@ -368,6 +379,7 @@ void main(){
     float ru=m_vno(p*vec2(1.7,.45)+sd,7.)*.5+m_vno(p*vec2(7.,1.6)+sd,8.)*.32+m_vno(p*23.,9.)*.18, a=smoothstep(.74-.22*k5.w,.86-.20*k5.w,ru); q.c=mix(q.c,mix(vec3(.13,.055,.025),vec3(.24,.11,.05),m_vno(p*9.,4.)),a*.85); q.r=mix(q.r,.95,a); q.c*=1.-.25*k5.w*smoothstep(.35,.7,m_vno(p*vec2(.6,.25)+3.,5.)); }
   if(kind==4){ // cut out drawings: a sharp edge from near; bars thinner than a pixel show in as many frames as they cover, else they would run together or vanish
     float a=dec.a, tx=max(length(dFdx(vP)*vec2(2048.,3072.)),length(dFdy(vP)*vec2(2048.,3072.))); vec4 bh=T(6); float ig=ignW(gl_FragCoord.xy); bool one=bh.w>.5&&ig<smoothstep(1.3,2.6,tx); if(k3.x>5.&&!one&&a<mix(.5,ig*.96+.02,smoothstep(.7,1.6,tx))) discard; q.c=mix(q.c,min(dec.rgb/max(a,.04),vec3(1.))*k1.rgb,k3.x>5.?1.:a); if(one){ q.c=mix(bh.rgb,q.c,a); q.g+=T(7).x*uDark*(1.-a); } q.g=k5.y*uDark*a+k5.z*a; q.n=mix(q.n,vec3(0.,0.,1.),a*.7); }
+  if(kind==6) roadway(q,p,fw,px);
   if(vB.x>0.&&kind<4){ // windows: piers in front, spandrels behind them, glass behind those
     vec4 k6=T(6),k7=T(7),k8=T(8),k9=T(9),kA=T(10),kB=T(11); float P=vB.x, H=vB.y, nw=max(k5.z,1.), gap=k5.w, w=k6.w, ws=min(k5.x>0.?k5.x:nw*w+(nw-1.)*gap,P), d1=k5.y, a1=(P-ws)*.5, b1=a1+ws; w=(ws-(nw-1.)*gap)/nw; float ip=w+gap, y0=k6.x, h=min(k6.y,H-y0), d2=k6.z;
     vec3 vt=vec3(dot(V,Tg),dot(V,Bt),dot(V,N)), lt=vec3(dot(uSunV,Tg),dot(uSunV,Bt),dot(uSunV,N)); vec2 sl=clamp(vt.xy/max(vt.z,.09),-9.,9.), ls=clamp(lt.xy/max(lt.z,.04),-20.,20.); float day=step(0.,lt.z);
