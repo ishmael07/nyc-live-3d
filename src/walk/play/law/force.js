@@ -11,7 +11,7 @@ export const CARS = [0, 1, 2, 3, 4, 5], CARS_LOW = [0, 1, 1, 2, 2, 3], SPEED = [
 export function createForce(G) {
   const { play, streets, traffic, roads, heat, me, low, rnd } = G, units = [], cops = [], q = [0, 0], prey = { x: 0, y: 0, h: 0, v: 0, len: 0.6, w: 0.6, foot: true }, MAXC = low ? 4 : 8, WANT = low ? CARS_LOW : CARS;
   let next = 3, blockT = 9, seen = false, by = null, peopleT = 0.5, radioT = 8, first = true, sayT = 0;
-  const visible = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); if (d < 16) return true; if (abs(wrap(atan2(dy, dx) - me.yaw)) > 1.0) return false; return streets.clear(me.x, me.y, x, y) > 0.9; };
+  const visible = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); if (d < 16) return true; if (d > 240) return false; if (abs(wrap(atan2(dy, dx) - me.yaw)) > 1.0) return false; return streets.clear(me.x, me.y, x, y) > 0.9; };
   const say = (c, L, ms) => { if (sayT > 0 || c.d > 26) return; sayT = 2.6; c.p.say(pick(L, rnd), ms); };
 
   // ---------------------------------------------------------------- officers on foot
