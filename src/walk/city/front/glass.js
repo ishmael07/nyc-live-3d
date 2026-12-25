@@ -90,13 +90,13 @@ void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 
   if((fl&(1<<21))!=0&&(sd<.62||slot==20)){ // vacant: brown paper or old newspapers behind the glass, put up in sheets that overlap and have come loose at the corners
     vec2 z=sd<.4?vec2(.92,1.35):vec2(.58,.76), g=p/z+vec2(0.,floor(sd*7.)*.3), i=floor(g), f=fract(g); vec4 h=m_hs4(i,93.); float e=min(min(f.x,1.-f.x)*z.x,min(f.y,1.-f.y)*z.y), w=m_vno(p*vec2(1.6,2.3),sd*99.)*.6+m_vno(p*vec2(7.,5.),sd*31.)*.4; vec3 c=sd<.4?mix(vec3(.46,.33,.20),vec3(.38,.26,.15),w):vec3(.56,.53,.46)*(.72+.28*step(.35,fract(p.y*41.+h.x))*step(.06,fract(f.x*3.)))*(.9+.2*w); c*=(.88+.2*h.y)*(1.-.35*smoothstep(.018,.0,e)); 
     vec3 body=c*E*.27; if(slot==13&&rich){ vec4 k=stickers(vec2(vL.x,vL.y),vL.z,3.,23,0.,sd,floor(vP.w*2.+.5)); body=mix(body,k.rgb*E*.27,k.a); } float nv=clamp(dot(N,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),p,0.), R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 q=body*(1.-F)+across(vWpos,R,N)*F; lit(q*1e-3,n,.05,0.,0.,1e3); return; }
-  if(slot==20){ vec2 q=vec2(p.x+60.,vL.y); shopPane(shopRoom(q,400.,max(vL.w-.04,2.5),rm,-1.,0.,false,on,sd,v,N,T,E,false),q,vec2(0.,vL.y),2.,9.,rm,on,sd,N,N,E,false); return; }
+  if(slot==20){ vec2 q=vec2(p.x+60.,vL.y); shopPane(shopRoom(q,400.,max(vL.w-.04,2.5),rm,-1.,0.,false,on,sd,v,N,T,E,false)*mix(1.,2.6,uNight),q,vec2(0.,vL.y),2.,9.,rm,on,sd,N,N,E,false); return; }
   W=W>25.4?400.:max(W,1.5); int dk=(fl>>2)&31; vec2 q=vec2((rm==${ROOM.hall}?W*.5:vP.w)+vL.x,vL.y); float dx=dk==0?-1.:dk==31?vP.w:(float(dk)-1.)*W/29.; bool door=dk>0&&abs(vP.w-dx)<.3*vL.z, leaf=door&&abs(vL.x)<.5&&vL.y<2.2; if(door) dx=vP.w;
   vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.)+(leaf?50.:0.),sd*999.),5.),q,0.);
 #ifndef COARSE
   n=normalize(n+(T*(m_vno(q*vec2(1.1,.7)+sd*40.,94.)-.5)+B*(m_vno(q*vec2(.6,1.7)+sd*70.,94.)-.5))*.006); // big panes are never quite flat
 #endif
-  shopPane(shopRoom(q,W,vL.w-.03,rm,dx,leaf?.56:0.,door,on,sd,v,N,T,E,rich),q,vL.xy,door?1.:vL.z,door?(leaf?0.:3.):dx<0.?9.:(dx-vP.w)/vL.z,rm,on,sd,n,N,E,rich); }
+  shopPane(shopRoom(q,W,vL.w-.03,rm,dx,leaf?.56:0.,door,on,sd,v,N,T,E,rich)*mix(1.,2.6,uNight),q,vL.xy,door?1.:vL.z,door?(leaf?0.:3.):dx<0.?9.:(dx-vP.w)/vL.z,rm,on,sd,n,N,E,rich); }
 `;
 function set3() { return OPEN + 2 ** ROOM.empty; } // nothing stands further back in a hall, an office or an empty shop
 /** Puts the layers of one file to their place in the array; `room` is made from the first one. False when the file does not fit. */

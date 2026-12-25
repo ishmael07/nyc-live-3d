@@ -2,6 +2,7 @@
 // Each is a `world` for the player (height, collide, clear). Platforms are walked in track coordinates: s along the line, l to the right of our track.
 import { pushed } from '../live/gates.js';
 import * as THREE from 'three';
+import { coming } from '../live/tubes.js';
 import { Path } from '../live/network.js';
 import { carClass, consist } from '../vehicles/fleet.js';
 import { carLayout, lookOf } from '../vehicles/trains.js';
@@ -171,7 +172,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     /** Before the player moves: vehicles carry whoever is inside. */
     before(dt, now) {
       if (!S) return; if (S.kind === 'plat') { S.tick -= dt; const near = []; gates = []; cars = []; for (const tr of live.trains.values()) { if (!tr._d || !tr.pos || tr.asleep(now) || Math.hypot(tr.pos[0] - me.x, tr.pos[1] - me.y) > 170 || Math.abs(tr.pos[2] - S.z) > 2.5) continue; near.push(tr); }
-        for (const tr of near) { tr.step(now); app.trainDraw(tr, 1, now, 0); const d = tr._d; for (let i = 0; i < d.cars.length; i++) { const c = d.cars[i]; if (Math.hypot(c.x - me.x, c.y - me.y) > 16) continue; const P = pose(tr, i), r = P.room; cars.push({ x: P.x, y: P.y, h: P.h, l: c.len, w: r.hw * 2 }); if (d.doors > 0.8 && tr.speed < 0.1) { const sg = (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1); for (const u of r.doorX) gates.push({ tr, i, x: P.x, y: P.y, h: P.h, u, sg, hw: r.hw, half: r.dw / 2 }); } } } return; }
+        for (const tr of near) { tr.step(now); app.trainDraw(tr, 1, now, 0); const d = tr._d; for (let i = 0; i < d.cars.length; i++) { const c = d.cars[i]; if (Math.hypot(c.x - me.x, c.y - me.y) > 16) continue; const P = pose(tr, i), r = P.room; cars.push({ x: P.x, y: P.y, h: P.h, l: c.len, w: r.hw * 2 }); if (d.doors > 0.8 && tr.speed < 0.1) { const sg = (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1); for (const u of r.doorX) gates.push({ tr, i, x: P.x, y: P.y, h: P.h, u, sg, hw: r.hw, half: r.dw / 2 }); } } } st.front(coming(near, me)); return; }
       if (S.kind !== 'car' && S.kind !== 'bus') return; const P0 = S.P; let P;
       if (S.kind === 'car') { const { tr } = S; tr.step(now); app.trainDraw(tr, 1, now, 0); P = pose(tr, Math.min(S.i, tr._d.cars.length - 1)); const d = tr._d; S.openSide = d.doors > 0.8 && tr.speed < 0.1 ? (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1) : 0; if (S.path !== tr.path) S.path = tr.path; S.s = frame(tr.path, P.x, P.y, tr.dist, F).s; }
       else { const { b } = S; if (bus.map.get(b.id) !== b) return go(() => { app.toast('This bus is out of service'); offBus(); }); bus.step(b, now, dt, true); P = busPose(b); }

@@ -8,6 +8,7 @@ import { drawFirBoard, feast, firBoard } from './season.js';
 import { shade } from './shade.js';
 import { rockPosts } from './parks-set.js';
 import { litSteam } from './gfx/steam.js';
+import { lightBox } from './lamps.js';
 import { createThings } from './things/index.js';
 import { dressing, floorOf, learn, room, rubbing } from './things/rules.js';
 
@@ -78,7 +79,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     for (let i = 0; i < P.benches.length; i += 4) if (P.benches[i + 3] === 2) for (const o of [-0.8, 0.8]) c.tops[c.posts.length / 3] = 1.05, c.posts.push(P.benches[i] - Math.sin(P.benches[i + 2]) * o, P.benches[i + 1] + Math.cos(P.benches[i + 2]) * o, 0.42); // the ends of the long park benches
     jobs.set(k, dressUp(k, c));
     // light on the ground
-    const L = rows(P.lamps, 4, (a, i) => (a[i + 3] === 2 ? [a[i] + Math.cos(a[i + 2]) * 0.5, a[i + 1] + Math.sin(a[i + 2]) * 0.5, 13, 3.1, 2.4, 1.45, 0, 0, 0, 6.6, -Math.sin(a[i + 2]), Math.cos(a[i + 2])] : [a[i] + Math.cos(a[i + 2]) * 2.2, a[i + 1] + Math.sin(a[i + 2]) * 2.2, 20, LAMP[0], LAMP[1], LAMP[2], 0, 0, 0, 8.9, -Math.sin(a[i + 2]), Math.cos(a[i + 2])])); for (let i = 0; i < P.kiosks.length; i += 4) L.push([P.kiosks[i], P.kiosks[i + 1], 6, 1.6, 1.7, 2, 0, 0]); for (let i = 0; i < P.shelters.length; i += 4) L.push([P.shelters[i] + Math.sin(P.shelters[i + 2]) * 2.1, P.shelters[i + 1] - Math.cos(P.shelters[i + 2]) * 2.1, 6, 1.9, 1.9, 2, 0, 0]);
+    const L = rows(P.lamps, 4, (a, i) => (a[i + 3] === 2 ? [a[i], a[i + 1], 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0] : old ? [a[i] + Math.cos(a[i + 2]) * 1.25, a[i + 1] + Math.sin(a[i + 2]) * 1.25, 17, 4.4, 3.4, 2.05, 0, 0, 0, 5.33, 0, 0] : [a[i] + Math.cos(a[i + 2]) * 2.2, a[i + 1] + Math.sin(a[i + 2]) * 2.2, 20, LAMP[0], LAMP[1], LAMP[2], 0, 0, 0, 8.9, -Math.sin(a[i + 2]), Math.cos(a[i + 2])])); for (let i = 0; i < P.kiosks.length; i += 4) L.push(...lightBox(P.kiosks[i], P.kiosks[i + 1], P.kiosks[i + 2] + Math.PI / 2)); for (let i = 0; i < P.shelters.length; i += 4) L.push(...lightBox(P.shelters[i] + Math.sin(P.shelters[i + 2]) * 2.07, P.shelters[i + 1] - Math.cos(P.shelters[i + 2]) * 2.07, P.shelters[i + 2] + Math.PI / 2, { half: 0.52, z0: 0.44, z1: 2.45, off: 0.08, k: 0.8 }));
     const F = c.fronts, G = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 7)); for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, tone = Math.abs(Math.sin(ax * 3.1 + q * 7.7)); G.push([ax + (bx - ax) * f + nx * 0.3, ay + (by - ay) * f + ny * 0.3, 9, 2.6 + tone, 2.2 + tone * 0.6, 1.4 + (1 - tone) * 1.2, nx, ny]); } }
     lamps.add(k, L); if (G.length) { shops.set(k, { all: G, n: 0 }); shopT = 0; }
   });

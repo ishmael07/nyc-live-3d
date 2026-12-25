@@ -13,6 +13,7 @@ import { loadRooms } from './front/glass.js';
 import { inside } from './solids.js';
 import { cross } from '../icons/slice.js';
 import { createWork } from '../work.js';
+import { frontOf } from '../lamps.js';
 import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url';
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
 const KERB = 0.15, { max, min, abs, hypot, floor, round } = Math;
@@ -41,7 +42,7 @@ export function createSolids({ quality, base, renderer, streets, lamps, env, sam
     const like = (cap) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(new THREE.BufferAttribute(new M.idx.constructor(cap), 1).setUsage(THREE.DynamicDrawUsage)); q.boundingSphere = c.far.geometry.boundingSphere; q.setDrawRange(0, 0); return q; }, n = M.idx.length, n0 = min(n, 120000);
     c.nearM = mesh(like(n), mats.near, mats.nearDark, 0, c.x, c.y); c.walls3 = [c.nearM, mesh(like(n0), none3, mats.nearDark, 1, c.x, c.y), mesh(like(n), none3, mats.nearDark, low ? 6 : 2, c.x, c.y)]; for (const q of c.walls3) q.visible = false;
     c.near = { inst: m.inst, groups: m.groups, spans: m.spans, runs: m.runs, idx: M.idx, on: (k) => mats.level[c.row + k] > 0 || c.goal[k] > 0, shops: m.shops, doors: m.doors, boxes: m.boxes, tris: 0, bytes: M.n * 44 + (n * 2 + n0) * M.idx.BYTES_PER_ELEMENT, ms: m.ms }; bytes += c.near.bytes; dirty = dirty || 1;
-    const L = []; for (const s of m.shops) if (s.lit) { const n = max(1, round(s.w / 5)); for (let k = 0; k < n; k++) { const f = ((k + 0.5) / n - 0.5) * s.w, t = s.seed; L.push([c.x + s.x + s.tx * f + s.ty * 0.3, c.y + s.y + s.ty * f - s.tx * 0.3, 9, 2.7 + t, 2.2 + t * 0.5, 1.5 + (1 - t), s.ty, -s.tx]); } } for (let i = 0; i < m.lights.length; i += 3) L.push([c.x + m.lights[i], c.y + m.lights[i + 1], 5, 1.3, 0.9, 0.5, 0, 0]); lamps?.add(`sol${c.key}`, L);
+    const L = []; for (const s of m.shops) if (s.lit) L.push(frontOf(s, c.x, c.y)); for (let i = 0; i < m.lights.length; i += 3) L.push([c.x + m.lights[i], c.y + m.lights[i + 1], 5, 1.3, 0.9, 0.5, 0, 0]); lamps?.add(`sol${c.key}`, L);
   }
   function dropNear(c) { if (!c.near) return; bytes -= c.near.bytes; for (const q of c.walls3) { q.geometry.dispose(); q.removeFromParent(); } c.near = c.nearM = c.walls3 = null; mats.level.fill(0, c.row, c.row + c.n); c.goal.fill(0); mats.touch(); lamps?.drop(`sol${c.key}`); dirty = dirty || 1; }
   function drop(c) { dropNear(c); setCut(`sol${c.key}`, null); if (c.far) { c.far.geometry.dispose(); c.far.removeFromParent(); } mats.give(c.row, c.n); bytes -= c.bytes; for (const q of c.icons) icons.delete(q.bin); chunks.delete(c.key); }
