@@ -46,9 +46,9 @@ export function createRooms(play) {
     RM.uRmP.value.set(b ? b[1] - b[0] : 99, d.P || 0.03, d.T || 0, 1); if (b) RM.uRmG.value.set(r.door - 0.488, r.door + 0.488, 0.62, 2.17); else if (d.dw) RM.uRmG.value.set(r.door - d.dw / 2 - 0.02, r.door + d.dw / 2 + 0.02, max(0.03, r.niche - 0.14), d.dh + 0.03); else RM.uRmG.value.set(0, -1, 9, 0); if (o.more.holes) { RM.uRmP.value.w = 2; RM.uRmG.value.fromArray(o.more.holes); }
     for (let i = 0; i < 6; i++) { const l = r.lamps[i]; if (l) RM.uRmL.value[i].set(l.x, l.y, l.z, l.p); else RM.uRmL.value[i].set(0, 0, 0, 0); } RM.uRmF.value.fromArray(rgb(r.floor)); RM.uRmB.value.fromArray(rgb(r.wall));
   }
-  /** Lamps by day are weak against the street, at night they are all there is. */
+  /** Lamps by day are weak against the street, at night they are all there is. A lit shop or hall at night: as bright as the pictures behind the glass of its neighbours (city/front/glass.js), 1 = 4 lux; one that is dark, a flat and a roof are nobody's window. */
   function light(o) {
-    const d = o.d, dark = W.uDark.value, k = o.level * (o.more.air === 1 ? 0.3 * dark : lerp(0.46, 0.27, dark)), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); RM.uRmD.value.set(e[0], e[1], e[2]); if (look) { look.U.uRoom.value.x = k * 4; look.U.uRoom.value.y = o.outside || o.d.kind === 'home' ? 0 : wet; }
+    const d = o.d, dark = W.uDark.value, k = o.level * (o.more.air === 1 ? 0.3 * dark : lerp(0.46, d.lit ? 8 * d.lit : 0.27, dark)), c = o.r.light; RM.uRmC.value.set(c[0] * k, c[1] * k, c[2] * k); RM.uRmA.value.set(k * 0.95, k * 0.72, k * 0.45); const e = street(d.ox + d.tx * r2(o), d.oy + d.ty * r2(o), d.z + 1.2, d.ty, -d.tx, L3); RM.uRmD.value.set(e[0], e[1], e[2]); if (look) { look.U.uRoom.value.x = k * (d.lit ? lerp(4, 1.5, dark) : 4); look.U.uRoom.value.y = o.outside || o.d.kind === 'home' ? 0 : wet; }
   }
   const r2 = (o) => o.r.W / 2;
 
