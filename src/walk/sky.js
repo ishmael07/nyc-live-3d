@@ -41,8 +41,8 @@ const SEEN = /* glsl */ `varying vec2 vUv; uniform sampler2D tSky; uniform vec3 
 ${GLSL_SKY}
 ${GLSL_CLOUDS}
 void main(){ vec2 u=vUv*2.-1., q=vec2(u.x+u.y,u.x-u.y)*.5; vec3 d=normalize(vec3(q,1.-abs(q.x)-abs(q.y)+1e-4)), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,uLive),0.); c=cloudy(d,c); gl_FragColor=vec4(max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,.83333),0.),1.); }`; // as pale as the table: who reads either of them makes it livelier himself
-export function createSky(low) {
-  const air = [1, 1, 1], clouds = createClouds({ low, S: W.uCloudS }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uT: { value: 0 }, uLive: { value: 1.2 }, uSunD: V4(0, 0, 1, 1), uSunC: V3(), uMoon: V4(0, 0, -1, 0.0045), uMoonS: V3(1, 0, 0), uMoonN: V3(0, 0, 1), uMoonC: V3(), uMoonK: { value: new THREE.Vector2(0, 1) }, ...clouds.U };
+export function createSky(low, ultra = false) {
+  const air = [1, 1, 1], clouds = createClouds({ low, ultra, S: W.uCloudS }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uT: { value: 0 }, uLive: { value: 1.2 }, uSunD: V4(0, 0, 1, 1), uSunC: V3(), uMoon: V4(0, 0, -1, 0.0045), uMoonS: V3(1, 0, 0), uMoonN: V3(0, 0, 1), uMoonC: V3(), uMoonK: { value: new THREE.Vector2(0, 1) }, ...clouds.U };
   const vs = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; gl_Position.z*=.9999999; }';
   const mat = (defines, two) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: vs, fragmentShader: (two ? OUT2 : '') + DOME, side: THREE.BackSide, depthWrite: false, toneMapped: false });
   const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat(low ? { DISC: 1 } : { DISC: 1, CLOSE: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;

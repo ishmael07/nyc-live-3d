@@ -1,10 +1,17 @@
 // Rain, snow, fog and clouds: eases the sky and the ground towards the chosen weather and lets it fall around the camera.
 import * as THREE from 'three';
 import { W } from './shade.js';
-const KINDS = { clear: [0.22, 0, 0, 0, 0, 0], clouds: [0.85, 0, 0, 0, 0, 0], rain: [1, 1, 0, 1, 0, 0.15], snow: [0.95, 0, 1, 0.3, 1, 0.25], fog: [0.9, 0, 0, 0.35, 0, 1] };
-const COME = [0.6, 0.6, 0.6, 0.12, 0.08, 0.5], GO = [0.14, 0.5, 0.5, 0.008, 0.012, 0.12]; // shares per second. Bad weather comes quickly; the sky breaks up slowly, and the streets stay wet for minutes: sun on wet asphalt is the best light there is
-export function createWeather({ view, low, relight }) {
-  const w = view.weather, group = new THREE.Group(), now = [w.cloud, 0, 0, 0, 0, 0]; let kind = 'clear', lit = w.cloud, t = 0, age = 0;
+import { daytime } from './daytime.js';
+// what is chosen: clouds, rain, snow, wet ground, white ground, fog, high ice, a storm that comes up
+const KINDS = { clear: [0.22, 0, 0, 0, 0, 0, 0, 0], clouds: [0.85, 0, 0, 0, 0, 0, 0, 0], rain: [1, 1, 0, 1, 0, 0.15, 0, 0], snow: [0.95, 0, 1, 0.3, 1, 0.25, 0, 0], fog: [0.9, 0, 0, 0.35, 0, 1, 0, 0] };
+/** The skies that belong to a kind, one after another through the day: clouds, high ice, storm. A real clear day is rarely the same for three hours. */
+export const SKIES = { blue: [0.05, 0.1, 0], fair: [0.3, 0.12, 0], broken: [0.47, 0.25, 0], veil: [0.13, 0.95, 0], sheet: [0.86, 0, 0], lumps: [0.68, 0.2, 0], storm: [0.8, 0, 1] };
+const TURN = { clear: ['fair', 'blue', 'veil', 'fair', 'broken', 'blue', 'fair', 'veil'], clouds: ['sheet', 'lumps', 'sheet', 'broken', 'sheet', 'lumps'] }, STAY = 2.6 * 3600000;
+/** Which of them the sky wears at the moment t (ms). The same for everybody, and seldom the same two days running; storms come up on summer afternoons. */
+export function skyFor(kind, t) { const L = TURN[kind]; if (!L) return null; const n = Math.floor(t / STAY), h = Math.imul(n ^ (n >>> 7), 2654435761) >>> 0, d = new Date(t), m = d.getUTCMonth(), hr = d.getUTCHours(); return kind === 'clouds' && m > 4 && m < 9 && hr > 18 && hr < 23 && h % 3 === 0 ? 'storm' : L[(h >>> 8) % L.length]; }
+const COME = [0.6, 0.6, 0.6, 0.12, 0.08, 0.5, 0.6, 0.6], GO = [0.14, 0.5, 0.5, 0.008, 0.012, 0.12, 0.14, 0.14], DRIFT = 0.018; // shares per second. Bad weather comes quickly; the sky breaks up slowly, and the streets stay wet for minutes: sun on wet asphalt is the best light there is. Drift: from one sky to the next of the same weather
+export function createWeather({ view, low }) { // the light follows the clouds by itself: walk/light.js
+  const w = view.weather, group = new THREE.Group(), now = [w.cloud, 0, 0, 0, 0, 0, 0, 0], goal = [...KINDS.clear]; let kind = 'clear', sky = '', held = '', quick = 30, t = 0, age = 0, ask = 0;
   // Drops, flakes and the little crowns where drops hit the ground are drawn last, over the finished picture: sharp, in the picture's own colours, and never mixed with past frames.
   const N = low ? 1500 : 2600, NS = low ? 2400 : 6000, B = 26, H = 16, seed = new Float32Array(NS * 4); for (let i = 0; i < seed.length; i++) seed[i] = Math.random(); const at = { uEye: { value: new THREE.Vector3() }, uT: { value: 0 }, uCol: { value: new THREE.Color() }, uCab: { value: new THREE.Matrix4() }, uHalf: { value: 0 }, uPix: view.airPx, tDepth: view.airDepth, uCsm: W.uCsm, uCov: W.uCov, uLamp: W.uLamp, uLampB: W.uLampB, uTown: W.uTown, uDark: W.uDark };
   const COVER = 'uniform highp sampler2DShadow uCsm; uniform vec4 uCov; uniform mat4 uCab; uniform float uHalf; float open(vec3 p){ if(uHalf>0.){ vec3 k=(uCab*vec4(p,1.)).xyz; if(abs(k.y)<uHalf&&abs(k.x)<14.&&k.z<3.6) return 0.; } vec2 q=(p.xy-uCov.xy)/uCov.z; if(uCov.w<.5||max(abs(q.x),abs(q.y))>.97||p.z>24.) return 1.; return texture(uCsm,vec3(vec2(.75,.5)+(q*.5+.5)*.25,(74.6-p.z)/80.)); }';
@@ -30,16 +37,19 @@ export function createWeather({ view, low, relight }) {
         vec3 l = p - S.xyz, c = p - uEye; float d = length(c), h2 = dot(l, l) + .5; q = position.xy; a = S.w*uK*(${snow ? '9./h2 + .30' : '6./h2 + .16'})*smoothstep(-.05, .45, -l.z/sqrt(h2))*smoothstep(${low ? '6., 10.' : '9., 13.'}, d); if (a > .01) a *= open(p); vec3 R = normalize(cross(c, vec3(0.,0.,1.)));
         ${snow ? 'float s = .02 + .02*seed.w, w = max(s, d*uPix.z*1.1); a *= clamp(s*s/(w*w), .24, 1.); a = min(a, .95); p += (R*position.x + normalize(cross(R, c))*(position.y*2.-1.))*w;' : 'float s = .003, w = max(s, d*uPix.z*.7); a = min(a*max(s/w, .25), .7); p += R*position.x*w + vec3(.13,0.,-1.)*(-position.y*(.34 + .3*seed.w));'} gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); if (a < .012) gl_Position = vec4(2.,2.,2.,1.); }`,
     `varying vec2 q; varying float a; ${SEEN} void main(){ if (hid()) discard; float k = ${snow ? 'smoothstep(1., .3, length(vec2(q.x, q.y*2.-1.)))' : '(1.-abs(q.x))*(1.-abs(q.y*2.-1.))'}; gl_FragColor = vec4(1., .93, .82, a*k); }`, NL * (snow ? (low ? 140 : 420) : low ? 90 : 260), 19); o.material.uniforms.uSpot = { value: spots }; return o; };
-  const rain = body(false), snow = body(true), deep = body(true, 3), cones = [cone(false), cone(true)], town = new THREE.Vector3(), sky = new THREE.Vector3(-1); let look = 0;
+  const rain = body(false), snow = body(true), deep = body(true, 3), cones = [cone(false), cone(true)], town = new THREE.Vector3(), was = new THREE.Vector3(-1); let look = 0;
   /** The lamps nearest to the eye that get a cone. view.heads: what gfx/glare.js knows of them. */
   function pick(eye) { const H = view.heads || []; let n = 0; for (const s of spots) s.w = 0; for (const l of H) { if (l.lm !== 1 || l.z < 3) continue; const d = Math.hypot(l.x - eye.x, l.y - eye.y); if (d > 75) continue; let i = n < NL ? n++ : -1; if (i < 0) { let far = d; for (let k = 0; k < NL; k++) if (spots[k].d > far) { far = spots[k].d; i = k; } if (i < 0) continue; } spots[i].set(l.x, l.y, l.z, 1); spots[i].d = d; } }
   return {
-    group, get kind() { return kind; }, get fog() { return now[5]; }, set(k) { if (!KINDS[k]) return; if (k === 'snow' && kind !== 'snow' && age < 20) now[4] = Math.max(now[4], 0.6); kind = k; },
+    group, get kind() { return kind; }, get sky() { return sky; }, get fog() { return now[5]; },
+    /** k: one of the KINDS, or the name of one of the SKIES, which then stays. */
+    set(k) { held = SKIES[k] ? k : ''; if (held) k = SKIES[k][0] > 0.6 ? 'clouds' : 'clear'; if (!KINDS[k]) return; quick = 25; ask = 0; if (k === 'snow' && kind !== 'snow' && age < 20) now[4] = Math.max(now[4], 0.6); kind = k; },
     update({ dt, eye, env }, inside) {
-      const g = KINDS[kind]; for (let i = 0; i < 6; i++) now[i] += (g[i] - now[i]) * (1 - Math.exp(-dt * (g[i] < now[i] ? GO : COME)[i])); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog] = now; if (Math.abs(lit - now[0]) > 0.04) { lit = now[0]; relight(); }
+      if ((ask -= dt) <= 0) { ask = 2; const K = KINDS[kind], q = held || skyFor(kind, env.t || daytime.t); for (let i = 0; i < 8; i++) goal[i] = K[i]; if (q) [goal[0], goal[6], goal[7]] = SKIES[q]; sky = q || kind; }
+      quick = Math.max(0, quick - dt); const slow = quick > 0 ? 1e9 : DRIFT * (daytime.mode === 'cycle' ? 4 : 1); for (let i = 0; i < 8; i++) now[i] += (goal[i] - now[i]) * (1 - Math.exp(-dt * Math.min(i === 0 || i > 5 ? slow : 1e9, (goal[i] < now[i] ? GO : COME)[i]))); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog, w.ice, w.front] = now;
       t = (t + dt) % 600; age += dt; at.uEye.value.copy(eye); at.uT.value = t; const b = 0.8 - 0.16 * env.night; at.uCol.value.setRGB(0.92 * b, 0.96 * b, b); rain.material.uniforms.uK.value = now[1]; snow.material.uniforms.uK.value = now[2]; rain.visible = !inside && now[1] > 0.02; snow.visible = deep.visible = !inside && now[2] > 0.02; deep.material.uniforms.uK.value = now[2]; if (splash) { splash.visible = rain.visible; splash.material.uniforms.uK.value = now[1]; } const dark = W.uDark.value; for (const [i, o] of cones.entries()) { o.visible = !inside && dark > 0.1 && now[i + 1] > 0.02; o.material.uniforms.uK.value = now[i + 1] * dark; } if ((look -= dt) < 0 && (cones[0].visible || cones[1].visible)) { look = 0.5; pick(eye); }
       // a white town throws its own light back: snow on the ground and low cloud make the night a good half brighter. lamps.js writes the plain value now and then; what we made of it is told apart by comparing
-      const T = W.uTown.value; if (!T.equals(sky)) town.copy(T); T.copy(sky.copy(town).multiplyScalar(1 + 0.6 * now[4] + 0.15 * now[5])); const cab = view.cabin; at.uHalf.value = cab ? cab.hw : 0; if (cab) at.uCab.value.copy(cab.m).invert();
+      const T = W.uTown.value; if (!T.equals(was)) town.copy(T); T.copy(was.copy(town).multiplyScalar(1 + 0.6 * now[4] + 0.15 * now[5])); const cab = view.cabin; at.uHalf.value = cab ? cab.hw : 0; if (cab) at.uCab.value.copy(cab.m).invert();
     },
   };
 }

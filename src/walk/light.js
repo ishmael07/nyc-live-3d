@@ -34,7 +34,7 @@ export function createLight({ env = shared, weather, sky, open, canyon = null, L
     const n = T.w, row = (T.h / 2 + 5) * n * 4; let r = 0, g = 0, b = 0; for (let i = 0; i < n; i += 4) { const q = row + i * 4; r += min(T.data[q], 2); g += min(T.data[q + 1], 2); b += min(T.data[q + 2], 2); } const k = 4 / n; env.fogColor.setRGB(r * k, g * k, b * k);
     env.sunIntensity = 1; env.skyColor.setRGB(T.E[0] * 0.65, T.E[1] * 0.65, T.E[2] * 0.65); env.groundColor.setRGB(G[0] * 0.8, G[1] * 0.8, G[2] * 0.8); env.ambientIntensity = 1; age = 0;
   }
-  const keyed = () => { const a = env.altDeg, fast = daytime.mode === 'cycle' && !pinned, q = a < -9.5 ? 2 : fast ? (a > 6 ? 0.5 : 0.2) : 0.1; L.key = `${(round(a / q) * q).toFixed(1)}|${weather.cloud.toFixed(2)}|${a < -9.5 && moonE > 0.02 ? 'm' : ''}`; };
+  const keyed = () => { const a = env.altDeg, fast = daytime.mode === 'cycle' && !pinned, q = a < -9.5 ? 2 : fast ? (a > 6 ? 0.5 : 0.2) : 0.1; L.key = `${(round(a / q) * q).toFixed(1)}|${(round(weather.cloud * 25) / 25).toFixed(2)}|${a < -9.5 && moonE > 0.02 ? 'm' : ''}`; };
   return Object.assign(L, {
     /** Somebody chose another hour, or the light is needed at once. */
     now() { pinned = abs(env.t - daytime.t) > 120000 && env.t > 0; if (!pinned) heavensAt(new Date(daytime.t)); lastT = env.t; follow(); look(); follow(); keyed(); return L.key; }, // pinned: a part of the game holds the light at an hour of its own (env.js: updateEnv)
