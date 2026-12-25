@@ -75,11 +75,11 @@ export const LIFT = { on: false, at(p) {
 } };
 /** Is a place near enough to a bridge of the table to ask where along it? */
 export const beside = (b, x, y, m = 0) => !b.box || (x > b.box[0] - m && y > b.box[1] - m && x < b.box[2] + m && y < b.box[3] + m);
-const under = (list, x, y, m, low) => { for (const b of list) { if (!beside(b, x, y, m)) continue; along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < (b.reach || b.half) + m) { const z = b.deck(q[0]); if (z > low) return z; } } return 0; };
+const under = (list, x, y, m, low) => { for (const b of list) { if (!beside(b, x, y, m)) continue; along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < (b.reach || b.half) + m) { const z = b.deck(q[0]); if (z > (b.over || low)) return z; } } return 0; };
 /** How high the roadway of a great bridge hangs over a place (up to `m` metres beside it as well), 0 where none does. */
 export const overhead = (x, y, m = 0) => under(BRIDGES, x, y, m, -1) || under(CROSSINGS, x, y, m, 0);
 /** The laser that measured the roofs of the city saw the great bridges as well: a house below one carries pieces of the bridge in its record, as storeys. Takes off all that reaches higher than 3 m below the roadway.
- *  b: a record of walk/city/solids.js, changed in place; dx, dy: what leads from its own metres to those of the city. True if something was cut. */
+ *  over: from this height on a viaduct counts even where it lies low (markets and stations below the railway). b: a record of walk/city/solids.js, changed in place; dx, dy: what leads from its own metres to those of the city. True if something was cut. */
 export function lowered(b, dx, dy) {
   const S = b.solid, r = b.rings[0]; if (!r) return false; const c = Math.cos(S?.ang || 0), s = Math.sin(S?.ang || 0), X = r[0] + dx, Y = r[1] + dy, high = (x, y) => under(BRIDGES, x, y, 0, -1) || under(CROSSINGS, x, y, 0, 8), over = (x, y) => high(X + x * c - y * s, Y + x * s + y * c), mid = (p) => { let x = 0, y = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; } return [(x * 2) / p.length, (y * 2) / p.length]; };
   let cut = false, z = b.H; const [mx, my] = mid(r), h = high(mx + dx, my + dy); if (h && under(CROSSINGS, mx + dx, my + dy, 0, 8) && z + (S ? S.tiers.reduce((a, T) => a + T.dz, 0) : 0) > h + 14) return false; /* a tall house beside the roadway or on top of it, as the Bridge Apartments are */ if (h && z > h - 3) { z = b.H = max(3, h - 3); cut = true; } if (!S) return cut;
