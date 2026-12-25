@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { PAGE, SPAN } from '../src/walk/ground/cells.js';
 import { buildTree, SPECIES } from '../src/walk/treegen.js';
 import { KIND, Geo } from '../src/walk/city/parts.js';
+import { wires } from '../src/walk/city/front/doors.js';
 import { LAWN } from '../src/walk/ground/glsl.js';
 test('every page of the ground is in the four files, in the size each quality pays for', () => {
   const n = Object.keys(PAGE).length; assert.deepEqual(Object.values(PAGE), [...Array(n).keys()]); for (const k of Object.keys(SPAN)) assert.ok(k in PAGE && SPAN[k] > 0.4 && SPAN[k] < 1.3, k);
@@ -21,4 +22,8 @@ test('iron posts before old shops: true size, few triangles far off', () => {
 });
 test('blades of grass and the ground below ask the same colour', () => {
   assert.match(LAWN, /vec3 lawnTint\(vec4 ca, float thin, float winter\)/); assert.match(readFileSync(new URL('../src/walk/grass.js', import.meta.url), 'utf8'), /lawnTint\(/);
+});
+test('cables and tubes on a front stay on the wall and out of reach', () => {
+  for (let k = 0; k < 40; k++) { let s = k * 7919 + 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), l = Array.from({ length: 20 }, rnd), out = [], L = 3.6 + rnd() * 28, y = 3.4 + rnd(), top = y + 1.6 + rnd() * 12; wires((p, x, z, d, w, h) => out.push({ p, x, z, w, h }), { L, y, top, low: k % 2 ? 1.5 : 0, t: (i) => l[i] }); assert.ok(out.length); for (const q of out) { assert.ok(q.x - q.w / 2 > -0.01 && q.x + q.w / 2 < L + 0.01, `${q.p} at ${q.x} of ${L}`); assert.ok(q.z + q.h <= top && q.z >= 1.5, `${q.p} ${q.z}`); if (q.p === 'cables') assert.ok(q.z > 2.9 && q.w <= 15); } }
+  const g = new Geo(); KIND.find((q) => q.name === 'cables').f(g, 6, 0.2, 0.05, 0); assert.ok(g.tris < 500);
 });

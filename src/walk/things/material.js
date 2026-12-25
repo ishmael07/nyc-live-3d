@@ -14,7 +14,13 @@ export function copyVertex(v) {
 export const FRAG_HEAD = 'varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform float uGlow; uniform sampler2D tGr;';
 const DISSOLVE = '#ifdef FADES\n if(vFade!=0.){ float q_=ignW(gl_FragCoord.xy); if(vFade>0.?q_<vFade:q_>=-vFade) discard; }\n#endif\n';
 const LOOK = /* glsl */ `
- vec4 tA=texture2D(map,vMapUv), tN=texture2D(normalMap,vNormalMapUv); float tMe=smoothstep(.42,.58,tN.a), tAo=vMix.x*(tN.a>.5?clamp((tN.a-.58)/.42,0.,1.):clamp(tN.a/.42,0.,1.)), tRo=tN.b; vec3 tC=tA.rgb*(1.+(vTint-1.)*vMix.y);
+ vec4 tA=texture2D(map,vMapUv), tN=texture2D(normalMap,vNormalMapUv); float tMe=smoothstep(.42,.58,tN.a), tAo=vMix.x*(tN.a>.5?clamp((tN.a-.58)/.42,0.,1.):clamp(tN.a/.42,0.,1.)), tRo=tN.b; 
+ #ifdef CUT
+   float tK=max(vMix.y,step(.3,vTint.r)*step(vTint.r*2.,vTint.b)); /* old leaves: rules.js gives them a tone that nothing else has */
+ #else
+   float tK=vMix.y;
+ #endif
+ vec3 tC=tA.rgb*(1.+(vTint-1.)*tK);
  { vec4 g1=texture2D(tGr,vec2(vMapUv.x*11.+vCp.x,vMapUv.y*5.5+vCp.x*1.7));
  #ifdef RICH
    vec4 g2=texture2D(tGr,vec2(vMapUv.x*43.+vCp.x*3.,vMapUv.y*21.5));
@@ -32,7 +38,7 @@ export function thingMaterial(layer, files, pool, rich) {
   if (layer === 1) m.alphaToCoverage = true; // shade() takes that as the word for thin things: wires finer than a pixel show in some frames
   if (layer === 2) { m.forceSinglePass = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } // what a pane mirrors is not dimmed by how clear it is
   const copy = { get value() { return pool.more; } };
-  m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
+  m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(layer === 1 ? { CUT: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uGlow: GLOW, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`).replace('#include <map_fragment>', `${DISSOLVE}${LOOK} diffuseColor=vec4(tC,${layer ? 'tA.a' : '1.'});`)
