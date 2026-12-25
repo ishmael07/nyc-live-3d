@@ -78,3 +78,8 @@ test('chains that serve over a counter have no white cloth behind their glass', 
   for (const n of ['Starbucks Coffee', "Dunkin'", 'Blank Street Coffee']) assert.equal(served(n, 'restaurant'), 'cafe', n); for (const n of ['Balthazar', "Katz's Delicatessen", 'Lombardi Pizza', 'Digby Bistro', "Nathaniel's", '']) assert.equal(served(n, 'restaurant'), 'restaurant', n);
   for (const [n, k] of [['Duane Reade', 'pharmacy'], ['CVS/pharmacy', 'pharmacy'], ['Target Store T-3371', 'grocery'], ['Whole Foods Market', 'grocery'], ['Best Deli & Grill', 'deli']]) assert.equal(served(n, 'deli'), k, n); assert.equal(served('Subway Shoes', 'shoes'), 'shoes'); assert.equal(served("McDonald's Hardware", 'hardware'), 'hardware');
 });
+
+test('around Times Square the shops are open till after midnight, banks are not', () => {
+  const at = (hour, awake, kind = 'fashion') => { let n = 0; for (let i = 0; i < 60; i++) if (dressed({ text: 'Name', kind, real: true }, { b: { quarter: 'main', flags: 0, awake }, type: 'TNL' }, { w: 6, shut: 0 }, hour, i / 60).shut) n++; return n; };
+  assert.ok(at(23.2, false) > 10); assert.equal(at(23.2, true), 0); assert.ok(at(4, true) > 10); assert.equal(at(22, true, 'bank'), at(22, false, 'bank'));
+});
