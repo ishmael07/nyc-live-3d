@@ -9,12 +9,14 @@ const LAYERS = 11, NONE = [[0, 0, 0, 128], [0, 0, 0, 0], [0, 0, 0, 0], [0, 128, 
 const none = (() => { const t = new THREE.DataArrayTexture(new Uint8Array(NONE.flat()), 1, 1, LAYERS); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; })();
 /** Valid from the first frame. uSkinK.x goes from 0 to 1 when the pictures are up, .y = 1 on low quality. */
 export const SKIN = { uSkin: { value: none }, uSkinK: { value: new THREE.Vector2(0, 0) } };
-let busy = null, wait = [], tex = null, frame = -1, last = 0;
+let busy = null, wait = [], tex = null, frame = -1, last = 0, size = 0;
+/** Bytes the pictures take on the graphics card. */
+export const skinBytes = () => size;
 export function loadSkin({ renderer, quality }) {
   const low = quality === 'low'; SKIN.uSkinK.value.y = low ? 1 : 0; if (!renderer?.getContext) return null;
   return (busy ||= loadPicture(renderer, `walk/skin.${low ? 'low' : 'high'}.ktx2`, { srgb: false, repeat: true }).then((p) => {
     if (p.image.depth !== LAYERS) throw new Error(`${p.image.depth} layers`); const m = p.mipmaps;
-    tex = new THREE.CompressedArrayTexture(m, m[0].width, m[0].height, LAYERS, p.format, p.type); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.anisotropy = Math.min(low ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
+    size = m.reduce((a, q) => a + q.data.byteLength, 0); tex = new THREE.CompressedArrayTexture(m, m[0].width, m[0].height, LAYERS, p.format, p.type); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.anisotropy = Math.min(low ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
     wait = [...Array(LAYERS).keys()]; renderer.domElement?.addEventListener?.('webglcontextrestored', () => { wait = []; tex = null; busy = null; SKIN.uSkin.value = none; SKIN.uSkinK.value.x = 0; loadSkin({ renderer, quality }); }, { once: true }); return true;
   }).catch((e) => { console.info('The skin of the houses is missing, walls stay clean:', e?.message || e); return false; }));
 }

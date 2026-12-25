@@ -309,7 +309,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skin
   // the mouldings: ornament on the face of a belt, a frieze between the brackets of the cornice
   if(slot==1&&abs(N.z)<.4&&vY.x>0.&&kP<.05){ float be=float(vE.y&255u), z=float(vC.x>>16u)/50., h=.24, y=p.y-z; if(z<=0.||y<0.||y>h){ h=float((vE.y>>8u)&255u)*.005; float i=floor((p.y-y1+t+.13)/(t*max(be,1.))); y=be>0.?p.y-(y1+(i*be-1.)*t-.12):-1.; } if(h>0.) bandOf(s,p.x,(y/h-.5)/.42,.42*h,1.); }
   if(slot==11&&abs(N.z)<.4&&vY.x>0.){ float h=float(vE.z&255u)*.01; friezeOf(s,p.x,(p.y-vY.y+.9*h)/(.3*h),.3*h,float((vE.z>>16u)&255u)*.01); }
-  if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8);
+  if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8); if(slot==10) trodden(s,p,N.z,seed);
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }`;
 const PART_FS = FRAG + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
