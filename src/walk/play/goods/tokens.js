@@ -1,0 +1,76 @@
+// Sixty lost tokens at real places: well known ones, odd ones, islands, bridges, station halls and roofs. Every sentence about a place is true.
+// [id, borough, name, lng, lat, where to look, what is true here, more]   more: { hall: id of a stop } lies in the station hall, { roof: n } on the n-th different roof you stand on (the place in the street is there as long as there are no roofs)
+const T = [
+  // ---- Manhattan
+  ['cityhall', 'M', 'City Hall Park', -74.0068, 40.7129, 'Above a station nobody gets off at', 'The first subway ride began under this park on October 27, 1904. The station with the tiled arches has been closed since 1945.'],
+  ['terminal', 'M', 'Grand Central Terminal', -73.9777, 40.7521, 'In front of the clock on 42nd Street', 'The stars on the ceiling of the main hall are painted the wrong way round. Commuters noticed within months, and nobody has turned them.'],
+  ['flatiron', 'M', 'Flatiron Building', -73.9899, 40.7415, 'At the sharp end', 'The tip of this house from 1902 is only about six and a half feet wide.'],
+  ['triangle', 'M', 'The smallest property', -74.0030, 40.7337, 'Look down in front of the cigar store', 'When the city took the Hess family\'s building for the avenue, it overlooked 500 square inches. The family kept them and said so in mosaic.'],
+  ['narrow', 'M', '75½ Bedford Street', -74.0050, 40.7313, 'Breathe in', 'The narrowest house in the city is nine and a half feet wide. It stands where the carriages used to drive through.'],
+  ['earth', 'M', 'The Earth Room', -73.9999, 40.7260, 'Second floor, no furniture', 'Up there a loft has been filled with 280,000 pounds of soil since 1977. Somebody waters and rakes it.'],
+  ['island', 'M', 'Little Island', -74.0098, 40.7419, 'Tulips made of concrete', 'The park in the river stands on 132 concrete tulips, and each of them has its own height and load.'],
+  ['turkeys', 'M', 'The High Line', -74.0079, 40.7396, 'Under the old rails', 'The last train on this line ran in 1980. It pulled three cars of frozen turkeys.'],
+  ['lighthouse', 'M', 'The little red lighthouse', -73.9470, 40.8502, 'Under the big gray bridge', 'When the bridge made it useless, it was to be sold for scrap. Children who knew it from a picture book wrote letters until it was saved.'],
+  ['angel', 'M', 'Bethesda Fountain', -73.9709, 40.7741, 'An angel over the water', 'Emma Stebbins, who made the angel, was the first woman the city paid for a big work of public art.'],
+  ['balto', 'M', 'Balto', -73.9711, 40.7699, 'A good dog', 'When this statue of him was unveiled in 1925, Balto the sled dog came and watched.'],
+  ['seneca', 'M', 'Seneca Village', -73.9690, 40.7838, 'A village before the park', 'From 1825 a village stood here, most of its people Black New Yorkers who owned their homes. In 1857 it was cleared for the park.'],
+  ['republic', 'M', 'Washington Square Arch', -73.9972, 40.7310, 'There is a door in the arch', 'One night in January 1917 six friends climbed the arch with sandwiches and balloons and declared the Village a free republic.'],
+  ['skybridge', 'M', 'Staple Street', -74.0102, 40.7175, 'Look up between two houses', 'The small bridge over this alley once joined a hospital to its laundry.'],
+  ['doyers', 'M', 'Doyers Street', -73.9981, 40.7143, 'The street with a bend', 'It bends so sharply that you cannot see one end from the other. In the 1790s it was the way to the distillery of a man named Doyer.'],
+  ['hum', 'M', 'The humming grate', -73.9857, 40.7584, 'Listen between 45th and 46th', 'The deep tone from the grate on this traffic island is a work of art. It started in 1977, and most people never notice.'],
+  ['firebell', 'M', 'Harlem fire watchtower', -73.9437, 40.8044, 'On top of the rock', 'This is the last of the city\'s fire watchtowers. From 1857 a watchman stood up there and rang a five ton bell.'],
+  ['cloisters', 'M', 'The Cloisters', -73.9319, 40.8646, 'A piece of France', 'It is built of pieces of medieval abbeys. The man who paid for it also bought the cliffs across the river, so that the view would stay.'],
+  ['tram', 'M', 'Roosevelt Island tram', -73.9543, 40.7576, 'A ride through the air', 'The tram was built in 1976 as a stopgap until the subway came. The subway came in 1989, and nobody wanted to give up the tram.'],
+  ['ruin', 'M', 'Smallpox Hospital', -73.9593, 40.7520, 'South end of a narrow island', 'The architect of St. Patrick\'s Cathedral built this hospital in 1856. It is the city\'s only landmark that is a ruin.'],
+  ['governors', 'M', 'Governors Island', -74.0166, 40.6909, 'Take a boat to the hills', 'The southern half of this island is earth dug out for the subway under Lexington Avenue.'],
+  ['liberty', 'M', 'Liberty Island', -74.0451, 40.6900, 'She has been waiting for you', 'The statue came in 1885, in 350 pieces packed into 214 crates.'],
+  ['ellis', 'M', 'Ellis Island', -74.0393, 40.6988, 'Twelve million people came this way', 'The first of them was Annie Moore from Ireland, on January 1, 1892. She was seventeen, and they gave her a ten dollar gold piece.'],
+  // ---- Brooklyn
+  ['elephants', 'B', 'Brooklyn Bridge', -73.9936, 40.7033, 'Where the bridge comes down in Brooklyn', 'In May 1884 twenty-one elephants were led across to show that the bridge would hold. It held.'],
+  ['dumbo', 'B', 'Washington Street', -73.9896, 40.7032, 'Everybody takes the same picture', 'If you stand right, the Empire State Building fits exactly between the legs of the Manhattan Bridge.'],
+  ['fakehouse', 'B', '58 Joralemon Street', -73.9973, 40.6932, 'Nobody ever opens this door', 'The house with the black windows is not a house. Behind the front is a shaft that lets the subway breathe.'],
+  ['parrots', 'B', 'The gate of Green-Wood', -73.9953, 40.6583, 'Green, loud, not from here', 'Wild green parakeets nest in the spires of the cemetery gate. They have lived in Brooklyn since the 1960s or 70s.'],
+  ['wheel', 'B', 'Wonder Wheel', -73.9790, 40.5742, 'Salt air and fried dough', 'The wheel has turned since 1920, and most of its cars slide on rails while it does.'],
+  ['parachute', 'B', 'Parachute Jump', -73.9843, 40.5729, 'The Eiffel Tower of Brooklyn', 'The tower was built for the World\'s Fair in Queens in 1939. Two years later it was moved to the beach.'],
+  ['elm', 'B', 'The Camperdown Elm', -73.9651, 40.6605, 'A tree that grows sideways', 'The crooked elm by the boathouse was planted in 1872. In 1967 a poem by Marianne Moore helped to save it.'],
+  ['weeksville', 'B', 'Weeksville', -73.9257, 40.6742, 'Four wooden houses off the grid', 'A free Black community founded in 1838. Its last houses were found again in 1968 by two men looking down from a small plane.'],
+  ['oldest', 'B', 'Wyckoff House', -73.9206, 40.6445, 'Older than New York', 'The oldest house in the city was begun around 1652, when the place was still called New Netherland.'],
+  ['sugar', 'B', 'Domino Park', -73.9677, 40.7144, 'It smelled of caramel', 'In the 1880s the refinery behind this park was the largest in the world. It boiled sugar until 2004.'],
+  ['wrongway', 'B', 'Floyd Bennett Field', -73.8917, 40.5914, 'Miles of nothing, with stripes', 'In 1938 a pilot took off here for California and landed in Ireland. He always said that his compass was wrong.'],
+  ['redhook', 'B', 'Valentino Pier', -74.0180, 40.6783, 'She looks this way', 'The statue in the harbor faces southeast. Red Hook is where she looks you in the face.'],
+  // ---- Queens
+  ['unisphere', 'Q', 'Unisphere', -73.8450, 40.7461, 'The world, without plate tectonics', 'The steel globe is twelve floors high. It was built for the fair of 1964 to say that the space age had begun.'],
+  ['panorama', 'Q', 'The city in one room', -73.8466, 40.7463, 'You are in here twice', 'In the museum lies a model of all five boroughs with 895,000 buildings. The Empire State Building in it is fifteen inches tall.'],
+  ['satchmo', 'Q', 'Louis Armstrong\'s house', -73.8617, 40.7546, 'What a wonderful block', 'He could have lived anywhere. He lived in this brick house in Corona from 1943 until he died in 1971.'],
+  ['gantry', 'Q', 'Gantry Plaza', -73.9583, 40.7461, 'Two black giants at the water', 'The gantries lifted whole railroad cars on and off the barges that crossed the river. The last ones came in the 1960s.'],
+  ['socrates', 'Q', 'Socrates Sculpture Park', -73.9367, 40.7685, 'Mind the art', 'Until 1986 this was an illegal dump. Artists and neighbors carried it away and put up sculptures.'],
+  ['hellgate', 'Q', 'Hell Gate Bridge', -73.9225, 40.7791, 'Two bridges, one park', 'The red arch opened in 1916. The builders of the bridge in Sydney had a good look at it.'],
+  ['bowne', 'Q', 'Bowne House', -73.8251, 40.7629, 'A stubborn family', 'John Bowne let the Quakers meet in this house in 1662 and was thrown out of the colony for it. He came back, with the right to do so.'],
+  ['surf', 'Q', 'Rockaway Beach', -73.8143, 40.5838, 'Boards on the A train', 'The ocean off the Rockaways is the only place in the city where you may surf. People bring their boards on the subway.'],
+  // ---- the Bronx
+  ['homeplate', 'X', 'The old ballpark', -73.9277, 40.8272, 'Three ball fields and a lot of noise long gone', 'The first Yankee Stadium stood on this grass from 1923 until it was taken down in 2010. Now everybody can play here.'],
+  ['poe', 'X', 'Poe Cottage', -73.8944, 40.8653, 'A raven would fit in', 'Edgar Allan Poe rented this cottage in 1846 for the country air. It cost him about a hundred dollars a year.'],
+  ['party', 'X', '1520 Sedgwick Avenue', -73.9244, 40.8468, 'It began with a party', 'On August 11, 1973, Cindy Campbell gave a back-to-school party in this building. Her brother, Kool Herc, was the DJ, and hip-hop had a birthday.'],
+  ['aqueduct', 'X', 'The High Bridge', -73.9310, 40.8424, 'Walk where the water ran', 'The oldest bridge between two boroughs is from 1848. It carried drinking water, and people only on top.'],
+  ['arthur', 'X', 'Arthur Avenue', -73.8882, 40.8542, 'Follow the smell of bread', 'The market hall opened in 1940. The mayor wanted the pushcarts off the street, so they came inside, and some families are still there.'],
+  ['cityisland', 'X', 'City Island', -73.7864, 40.8471, 'A fishing village with a bus stop', 'Several of the sailing yachts that won the America\'s Cup were built on this island, which is a mile and a half long.'],
+  ['jazz', 'X', 'Woodlawn', -73.8739, 40.8893, 'The quietest jazz club in town', 'Duke Ellington lies in this cemetery, and Miles Davis, Lionel Hampton and Max Roach wanted to lie near him.'],
+  // ---- Staten Island
+  ['ferry', 'S', 'St. George', -74.0739, 40.6434, 'The best free boat ride there is', 'The ferry carries more than twenty million people a year. Since July 4, 1997, it costs nothing.'],
+  ['school', 'S', 'Historic Richmond Town', -74.1457, 40.5707, 'A town that time put in order', 'The little house of the Voorlezer is from about 1695. It is the oldest schoolhouse in the country that still stands.'],
+  ['range', 'S', 'The light on the hill', -74.1412, 40.5765, 'A lighthouse among lawns', 'This lighthouse stands on a hill between family houses. It was lit for the first time on April 15, 1912, the night the Titanic went down.'],
+  ['peace', 'S', 'Conference House', -74.2529, 40.5031, 'As far south as it goes', 'In September 1776 Benjamin Franklin and John Adams came here to talk peace with the British. Lunch was good, the war went on for seven years.'],
+  ['snug', 'S', 'Sailors\' Snug Harbor', -74.1027, 40.6438, 'Temples for old sailors', 'From 1833 this was a home for sailors who were too old for the sea. At its best there were a thousand of them.'],
+  // ---- under the street and above it
+  ['deep', 'M', '191st Street station', -73.9294, 40.8552, 'Take the elevator down', 'This is the deepest station of the subway, about 180 feet under the street, because the hill is on top of it.', { hall: '110' }],
+  ['little', 'M', '14th Street and Eighth Avenue', -74.0017, 40.7409, 'Small people of bronze, big bags of money', 'More than a hundred little bronze figures live in this station. One of them is being eaten by an alligator that comes out of a manhole.', { hall: 'A31' }],
+  ['tanks', 'M', 'A roof with a tank', -74.0003, 40.7221, 'Climb onto a roof, any roof', 'City water climbs about six floors by itself. Above that it takes a tank, and they are still built of wood, by hand, in about a day.', { roof: 1 }],
+  ['tarbeach', 'M', 'Tar beach', -73.9434, 40.8116, 'A second roof', 'On hot days whole houses used to lie up on the black roofs with towels and a radio. They called it tar beach.', { roof: 2 }],
+  ['henge', 'M', 'The view west', -73.9712, 40.7487, 'A third roof, or the bridge over 42nd Street', 'Twice a year, around May 29 and July 12, the sun sets exactly at the end of the cross streets.', { roof: 3 }],
+];
+// Where each of them lies in local metres: the free, dry place on foot nearest to the point above, looked for in the walls and the water of the game (test/play-goods.test.js checks some of them again).
+const XY = { cityhall: [-2260.4, -3016.1], terminal: [195.6, 1362], flatiron: [-833.2, 170.6], triangle: [-1935.7, -704], narrow: [-2098.4, -964.5], earth: [-1665, -1567.3], island: [-2527.3, 223.5], turkeys: [-2354.4, -44.5], lighthouse: [2783.4, 12277.6], angel: [767.5, 3797], balto: [750.7, 3329.2], seneca: [927.8, 4877.4], republic: [-1450.7, -1001.8], skybridge: [-2547.5, -2506.1], doyers: [-1522.1, -2853.8], hum: [-479.3, 2039.9], firebell: [3061.7, 7172.4], cloisters: [4046.8, 13867.8], tram: [2163.6, 1956.5], ruin: [1745.9, 1336], governors: [-3087, -5463.8], liberty: [-5490.8, -5563.9], ellis: [-5012.4, -4595.7], elephants: [-1147.1, -4085.3], dumbo: [-815.2, -4099.8], fakehouse: [-1459.2, -5207.9], parrots: [-1289.1, -9087.8], wheel: [84.3, -18433.8], parachute: [-362.7, -18578.2], elm: [1256.7, -8844.6], weeksville: [4579.9, -7321.1], oldest: [5010.1, -10623.4], sugar: [1037.4, -2849.2], wrongway: [7456.8, -16502.5], redhook: [-3205.1, -6865.2], unisphere: [11390.4, 666.2], panorama: [11256, 702.5], satchmo: [9977, 1628.7], gantry: [1830.3, 679.1], socrates: [3652.1, 3173.3], hellgate: [4849.8, 4353.9], bowne: [13065, 2549.7], surf: [13975.9, -17367.7], homeplate: [4411.2, 9713.4], poe: [7219.9, 13961.5], party: [4689.6, 11898.5], aqueduct: [4132.9, 11407.9], arthur: [7720, 12738.3], cityisland: [16335.1, 11931.9], jazz: [8948.9, 16638.7], ferry: [-7919.9, -10751.7], school: [-13975.9, -18822.5], range: [-13596.3, -18178.4], peace: [-23017.6, -26324.8], snug: [-10349.1, -10701.2], tanks: [-1712.2, -1992.4], tarbeach: [3093.9, 7989.2], henge: [746.7, 966.4] };
+const D2 = { M: 'Manhattan', B: 'Brooklyn', Q: 'Queens', X: 'the Bronx', S: 'Staten Island' };
+export const BOROUGH = D2, TOKENS = T.map(([id, b, name, lng, lat, hint, fact, o = {}]) => ({ id, b, name, lng, lat, hint, fact, xy: XY[id], ...o }));
+/** What is given for how many: [found, cents, things, title, text] */
+export const PRIZES = [[10, 25000, ['motorman'], 'Motorman', 'Ten tokens. A cap with a brass plate, and $250'], [25, 100000, ['mapcoat'], 'Straphanger', 'Twenty-five tokens. A coat in the blue of the old maps, and $1,000'], [60, 1000000, ['brasscrown'], 'Key to the city', 'All sixty tokens. A crown of brass, $10,000, and coffee from any cart for life']];

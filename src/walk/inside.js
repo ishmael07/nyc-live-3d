@@ -47,7 +47,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     S.side = Math.sign(q) || 1; me.place(h.X + l, h.Y + q, HALL_Z + h.floor, a); walk.place = { kind: 'station', id, title: nice(s.n), sub: 'Station hall' };
   }
   function inHall() {
-    const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; if (!(me.z > HALL_Z + h.floor + 0.22 && walk.play?.law?.leap?.())) app.toast(`Tapped in. ${FARE}`); } }
+    const h = S.hall, l = me.x - h.X, s = me.y - h.Y, side = s > 0.7 ? 1 : s < -0.7 ? -1 : S.side; if (side !== S.side) { S.side = side; if (side > 0 && !paid) { paid = true; if (!(me.z > HALL_Z + h.floor + 0.22 && walk.play?.law?.leap?.())) app.toast(walk.play?.goods?.tap?.() || `Tapped in. ${FARE}`); } }
     if (s < h.S0 - 2.2) return go(() => toStreet(S.door)); if (s > h.S1 + 2.2) { const d = h.downs.reduce((a, b) => (Math.abs(b.l - l) < Math.abs(a.l - l) ? b : a)); return go(() => platform(S.id, d.dir)); }
     for (const w of h.ways) if (l * w.sd > w.trigger * w.sd && Math.abs(s - w.s) < 1.3) { const { X, Y } = h, from = S.id; return go(() => hall(w.id, { at: 'way', from, x: X, y: Y })); }
   }
@@ -137,7 +137,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   // buses
   const busPose = (b) => ({ x: b.x, y: b.y, z: 0, h: b.h, p: 0, room: S?.P?.room || busRoom(app.busModelFor(b.id, b.route).id) });
   const heading = (b) => String(app.busDest(b) || '').split(/ via /i)[0]; // "South Ferry Via 7 Av" is too long for a title
-  function boardBus(b) { leave(); const room = busRoom(app.busModelFor(b.id, b.route).id), d = room.drs[0]; S = { kind: 'bus', b, P: { ...busPose(b), room }, u: Math.min(room.driver - 0.9, (d.x0 + d.x1) / 2 - 1.5), v: -0.2 }; walk.riding = b; const [x, y] = fromCar(S.P, S.u, S.v); me.place(x, y, room.fl, S.P.h + Math.PI); walk.place = { kind: 'bus', bus: b, id: b.id, get title() { return `${bus.route(b.route).n || b.route} to ${heading(b)}`; }, get sub() { return S?.stop ? 'Stop requested' : (b.vis ?? b.speed) < 0.4 ? 'Stopped' : 'Moving'; } }; }
+  function boardBus(b) { leave(); const room = busRoom(app.busModelFor(b.id, b.route).id), d = room.drs[0]; S = { kind: 'bus', b, P: { ...busPose(b), room }, u: Math.min(room.driver - 0.9, (d.x0 + d.x1) / 2 - 1.5), v: -0.2 }; walk.riding = b; const [x, y] = fromCar(S.P, S.u, S.v); me.place(x, y, room.fl, S.P.h + Math.PI); walk.place = { kind: 'bus', bus: b, id: b.id, get title() { return `${bus.route(b.route).n || b.route} to ${heading(b)}`; }, get sub() { return S?.stop ? 'Stop requested' : (b.vis ?? b.speed) < 0.4 ? 'Stopped' : 'Moving'; } }; const fare = walk.play?.goods?.tap?.('bus'); if (fare) app.toast(fare); }
   function offBus() { const { P, b } = S, r = P.room, i = r.drs.length > 1 && S.u < (r.drs[0].x0 + r.drs[1].x1) / 2 ? 1 : 0, d = r.drs[i], [x, y] = fromCar(P, (d.x0 + d.x1) / 2, -r.hw - 1.5), h = b.h; toStreet(null, { x, y, heading: h - Math.PI / 2 }); }
 
   // ---------------------------------------------------------------- the street again

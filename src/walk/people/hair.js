@@ -56,7 +56,7 @@ const slope = (H, p) => { const e = 0.8, d = H(p[0], p[1], p[2]); return [unit([
  * look, F (a woman), H: distance to the skin in mm, tier: see TIER in shape.js, wear(x, y, z): distance to the clothes in mm, for hair that hangs on them. Returns the parts: first what is solid, at the end the loose strands.
  */
 export function hairParts(look, F, H, tier, wear) {
-  const share = tier.hair, name = tier.paintEyes && look.hair === 'braids' ? 'long' : tier.paintEyes && look.hair === 'cornrows' ? 'crop' : look.hair, S = STYLES[name], hat = look.hat, solid = [], loose = [], line0 = hairline(look, F), line1 = STYLES[name]?.shell ? soft(F) : null, rim = hat === 'cap' ? (x) => 30 + x * 0.1 : hat === 'beanie' ? (x) => 24 + x * 0.16 : null, far = !!tier.paintEyes, skin = (x, y, z, w) => { const a = ss(1.42, 1.54, z); w[B.head] = a; w[B.chest] = 1 - a; };
+  const share = tier.hair, name = tier.paintEyes && look.hair === 'braids' ? 'long' : tier.paintEyes && look.hair === 'cornrows' ? 'crop' : look.hair, S = STYLES[name], hat = look.hat, solid = [], loose = [], line0 = hairline(look, F), line1 = STYLES[name]?.shell ? soft(F) : null, rim = hat === 'cap' || hat === 'brim' ? (x) => 30 + x * 0.1 : hat === 'beanie' ? (x) => 24 + x * 0.16 : null, far = !!tier.paintEyes, skin = (x, y, z, w) => { const a = ss(1.42, 1.54, z); w[B.head] = a; w[B.chest] = 1 - a; };
   if (hat === 'hijab') return { solid, loose };
   const O = strands(), r = rng(7717);
   if (S) {
