@@ -20,7 +20,7 @@ void main(){
     vec2 p=d.xy/(d.z+.09)*1.15+vec2(uT*.0035,uT*.0012); float n=fbm(p*1.05), cov=mix(.68,.20,uC.x), a=smoothstep(cov,cov+.26,n)*smoothstep(.01,.14,d.z);
     if(a>.001){ vec2 sd=normalize(uSunV.xy+1e-4)*.16; float th=smoothstep(cov,cov+.5,n), li=clamp((n-fbm(p*1.05+sd))*2.6+.62,0.,1.); vec3 am=skyAt(vec3(0.,0.,1.))*1.1+.35*skyAt(vec3(d.xy,.12)); vec3 k=am*mix(1.25,.72,th)+uSunE*.15*li*(1.-.55*th)*mix(1.,.2,uC.x)+uSunE*pow(max(mu,0.),12.)*.08*(1.-th); cl=a*mix(.9,1.,uC.x); c=mix(c,k,cl); } }
   #ifdef DISC
-  if(uC.w<.5) c+=uSunE*50.*smoothstep(.999962,.999975,mu)*(1.-cl)*(1.-.95*uC.x); // the sun itself
+  if(uC.w<.5&&mu>.98) c+=uSunE*(50.*smoothstep(.999962,.999975,mu)+.6*exp((mu-1.)*9000.)+.12*exp((mu-1.)*700.))*(1.-cl)*(1.-.95*uC.x); // the sun itself and the glow close around it
   else if(mu>.9997){ vec2 q=d.xy/.0092; c=mix(c,vec3(.82,.84,.88)*(.55+.45*vn(q*2.6+4.))*1.1,smoothstep(.999955,.99997,mu)*(1.-cl*.8)); } // the moon
   #endif
   gl_FragColor=vec4(c,1.);
