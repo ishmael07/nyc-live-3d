@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { W } from './shade.js';
 const KINDS = { clear: [0.22, 0, 0, 0, 0, 0], clouds: [0.85, 0, 0, 0, 0, 0], rain: [1, 1, 0, 1, 0, 0.15], snow: [0.95, 0, 1, 0.3, 1, 0.25], fog: [0.9, 0, 0, 0.35, 0, 1] };
+const COME = [0.6, 0.6, 0.6, 0.12, 0.08, 0.5], GO = [0.14, 0.5, 0.5, 0.008, 0.012, 0.12]; // shares per second. Bad weather comes quickly; the sky breaks up slowly, and the streets stay wet for minutes: sun on wet asphalt is the best light there is
 export function createWeather({ view, low, relight }) {
   const w = view.weather, group = new THREE.Group(), now = [w.cloud, 0, 0, 0, 0, 0]; let kind = 'clear', lit = w.cloud, t = 0, age = 0;
   // Drops, flakes and the little crowns where drops hit the ground are drawn last, over the finished picture: sharp, in the picture's own colours, and never mixed with past frames.
@@ -35,7 +36,7 @@ export function createWeather({ view, low, relight }) {
   return {
     group, get kind() { return kind; }, get fog() { return now[5]; }, set(k) { if (!KINDS[k]) return; if (k === 'snow' && kind !== 'snow' && age < 20) now[4] = Math.max(now[4], 0.6); kind = k; },
     update({ dt, eye, env }, inside) {
-      const g = KINDS[kind], r = [0.6, 0.6, 0.6, 0.12, 0.08, 0.5]; for (let i = 0; i < 6; i++) now[i] += (g[i] - now[i]) * (1 - Math.exp(-dt * r[i])); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog] = now; if (Math.abs(lit - now[0]) > 0.04) { lit = now[0]; relight(); }
+      const g = KINDS[kind]; for (let i = 0; i < 6; i++) now[i] += (g[i] - now[i]) * (1 - Math.exp(-dt * (g[i] < now[i] ? GO : COME)[i])); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog] = now; if (Math.abs(lit - now[0]) > 0.04) { lit = now[0]; relight(); }
       t = (t + dt) % 600; age += dt; at.uEye.value.copy(eye); at.uT.value = t; const b = 0.8 - 0.16 * env.night; at.uCol.value.setRGB(0.92 * b, 0.96 * b, b); rain.material.uniforms.uK.value = now[1]; snow.material.uniforms.uK.value = now[2]; rain.visible = !inside && now[1] > 0.02; snow.visible = deep.visible = !inside && now[2] > 0.02; deep.material.uniforms.uK.value = now[2]; if (splash) { splash.visible = rain.visible; splash.material.uniforms.uK.value = now[1]; } const dark = W.uDark.value; for (const [i, o] of cones.entries()) { o.visible = !inside && dark > 0.1 && now[i + 1] > 0.02; o.material.uniforms.uK.value = now[i + 1] * dark; } if ((look -= dt) < 0 && (cones[0].visible || cones[1].visible)) { look = 0.5; pick(eye); }
       // a white town throws its own light back: snow on the ground and low cloud make the night a good half brighter. lamps.js writes the plain value now and then; what we made of it is told apart by comparing
       const T = W.uTown.value; if (!T.equals(sky)) town.copy(T); T.copy(sky.copy(town).multiplyScalar(1 + 0.6 * now[4] + 0.15 * now[5])); const cab = view.cabin; at.uHalf.value = cab ? cab.hw : 0; if (cab) at.uCab.value.copy(cab.m).invert();

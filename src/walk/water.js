@@ -2,7 +2,7 @@
 // Close by the quays of the ground mesh stand in front of it; farther out a coarse picture of the shore (metres to land, 27 m per point) says where land begins.
 import * as THREE from 'three';
 import { W, HEAD, OUT2 } from './shade.js';
-import { GLSL_SKY } from './gfx/atmo.js';
+import { GLSL_SEEN as GLSL_SKY } from './gfx/atmo.js'; // the picture of the finished sky with its clouds
 
 export const TIDE = -1.45;
 const VERT = 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }';

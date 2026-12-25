@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { shade, W as shared } from '../src/walk/shade.js';
 import { createMotion } from '../src/walk/gfx/motion.js';
 import { createAtlas } from '../src/walk/gfx/atlas.js';
-import { LAST } from '../src/walk/gfx/passes.js';
+import { printOf, curve, develop } from '../src/walk/gfx/film.js';
 
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, box = (x0, y0, x1, y1, top, col = [150, 140, 130]) => ({ x0, y0, x1, y1, base: 0, top, style: 1, col, rings: [Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])] });
 test('the sky is finite and plausible from deep night to noon', () => {
@@ -58,9 +58,8 @@ test('riders of a fast train are not taken for their neighbours', () => {
   assert.equal(run(true), 1); assert.ok(run(false) > 1);
 });
 test('the film: sunny concrete stays below white, white cloth keeps its folds, shade is dark but not black', () => {
-  // the curve as the shader has it, read from its own text
-  const n = (re) => +(LAST.match(re) || [])[1], P = n(/float P=([\d.]+)/), a = n(/,a=([\d.]+),m=/), m = n(/,m=([\d.]+)/), l = n(/,l=([\d.]+);/), k = n(/\(top-\.5\)\*([\d.]+)\)/), c = 1.45; assert.ok([P, a, m, l, k].every((v) => v > 0), 'the curve is found');
-  const step = (x) => { const t = Math.max(0, Math.min(1, x / m)); return t * t * (3 - 2 * t); }, l0 = ((P - m) * l) / a, S0 = m + l0, S1 = m + a * l0, C2 = (a * P) / (P - S1), film = (v) => { const x = v > 0.5 ? 0.5 + Math.log(1 + (v - 0.5) * k) / k : v, w0 = 1 - step(x), w2 = x >= S0 ? 1 : 0, y = m * (x / m) ** c * w0 + (m + a * (x - m)) * (1 - w0 - w2) + (P - (P - S1) * Math.exp((-C2 / P) * (x - S0))) * w2; return y > 0.0031308 ? 1.055 * y ** (1 / 2.4) - 0.055 : y * 12.92; };
+  // the print as the table of the shader has it
+  const p = printOf(), print = curve(p.a, p.d, p.mid, p.top), film = (v) => develop(v, v, v, p, print, [])[1];
   const T = skyOf(24, 0.12), sy = T.sun[1], open = 6 / (sy * (0.5 * Math.sin(0.42) + 0.3 * Math.cos(0.42)) + T.E[1]), lit = (alb) => ((alb * (sy * Math.sin(0.42) + T.E[1] * 0.8)) / Math.PI) * open, shade = (alb) => ((alb * T.E[1] * 0.45) / Math.PI) * open;
   assert.ok(film(lit(0.33)) > 0.68 && film(lit(0.33)) < 0.86, `sunny pavement ${film(lit(0.33)).toFixed(2)}`); assert.ok(film(lit(0.7)) < 0.975, `white cloth ${film(lit(0.7)).toFixed(3)}`); assert.ok(film(lit(0.7)) - film(lit(0.55)) > 0.015, 'and light greys are still told apart');
   assert.ok(film(shade(0.33)) > 0.2 && film(shade(0.33)) < 0.5, `pavement in the shade ${film(shade(0.33)).toFixed(2)}`); assert.ok(film(shade(0.04)) < 0.12, `black cloth in the shade ${film(shade(0.04)).toFixed(2)}`); let last = -1; for (let v = 0; v < 40; v += 0.01) { const y = film(v); assert.ok(y >= last && y <= 1.0001); last = y; }

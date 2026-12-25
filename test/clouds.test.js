@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { cloudsOf, createClouds, SPAN } from '../src/walk/gfx/clouds.js';
+import { skyOf } from '../src/walk/gfx/atmo.js';
+
+test('more cloud covers more sky, and only a broken sky throws shadows of clouds on the streets', () => {
+  let last = -1; for (let c = 0; c <= 1.0001; c += 0.05) { const q = cloudsOf({ cloud: c }); assert.ok(q.cover >= last, `${c}`); last = q.cover; for (const k in q) assert.ok(Number.isFinite(q[k]), `${k} at ${c}`); assert.ok(q.gap >= 1 && q.gap <= 2.4 && q.kind >= 0 && q.kind <= 1 && q.thick > 0.3 && q.base > 0.3); }
+  assert.ok(cloudsOf({ cloud: 0 }).cover < 0.01); for (const w of [{ cloud: 1, rain: 1 }, { cloud: 0.95, snow: 1 }, { cloud: 0.9, fog: 1 }]) assert.ok(cloudsOf(w).cast < 0.01, 'no hard shadows under a closed sky');
+  // a gap lets in the sun of a clear day, not more: skyOf() has taken a share off already
+  for (const c of [0.22, 0.4, 0.5]) { const a = skyOf(25, c).sun[1] * cloudsOf({ cloud: c }).gap, b = skyOf(25, 0).sun[1]; assert.ok(Math.abs(a / b - 1) < 0.02, `${c}: ${(a / b).toFixed(3)}`); }
+});
+
+function run(low = false) {
+  const S = { value: new THREE.Vector4() }, C = createClouds({ low, S }), jobs = [], size = C.size[0]; let texels = 0, noise = 0;
+  const paint = (r, m, t, layer = 0) => { if (t.texture.isDataArrayTexture || t.isWebGLArrayRenderTarget) { const s = t.scissor; jobs.push([layer, s.y, s.w]); texels += s.z * s.w; } else if (!t.scissorTest) noise++; else texels += t.scissor.z * t.scissor.w; };
+  const eye = new THREE.Vector3(100, 200, 2), sun = new THREE.Vector3(0.5, -0.7, 0.42).normalize(), w = { cloud: 0.22 };
+  return { C, S, jobs, eye, sun, w, step(dt = 1 / 60, fresh = false) { texels = 0; noise = 0; C.update(null, paint, sun, w, eye, dt, fresh); return { texels, noise, k: C.U.uClK.value.clone(), a: C.U.uClA.value.clone() }; }, size };
+}
+test('the sky is there at once and then costs a thin strip per frame, on high and low', () => {
+  for (const low of [false, true]) { const R = run(low), f = R.step(1 / 60, true); assert.ok(f.noise > 90 && f.texels >= (R.size * R.size) / 4, 'the first picture shows clouds'); let most = 0, sum = 0; for (let i = 0; i < 1200; i++) { const q = R.step(); assert.equal(q.noise, 0); most = Math.max(most, q.texels); sum += q.texels; } const strip = (R.size * R.size) / (low ? 128 : 256); assert.ok(most <= strip * 2.2, `at most two strips: ${most / strip}`); assert.ok(sum / 1200 < strip * 1.3); }
+});
+test('clouds never jump: the pictures change places only when one of them is hidden, and nobody paints the ones that are seen', () => {
+  const R = run(); let q = R.step(1 / 60, true), shown = { a: q.k.y, b: q.k.z, f: q.k.x }, turns = 0; const weight = (s, l) => (s.a === l ? 1 - s.f : 0) + (s.b === l ? s.f : 0);
+  for (let i = 0; i < 4000; i++) {
+    if (i === 900) R.w.cloud = 0.6; if (i === 2000) { R.eye.x += 5000; } if (i === 2600) R.sun.set(0.8, -0.5, 0.2).normalize(); const before = R.jobs.length, dt = i % 97 === 0 ? 0.2 : 1 / 60; q = R.step(dt); const s = { a: q.k.y, b: q.k.z, f: q.k.x };
+    for (let l = 0; l < 3; l++) assert.ok(Math.abs(weight(s, l) - weight(shown, l)) < 0.06 + dt * 0.7, `step ${i}, picture ${l}: ${weight(shown, l).toFixed(2)} to ${weight(s, l).toFixed(2)}`);
+    for (const [l] of R.jobs.slice(before)) assert.ok(weight(shown, l) < 0.02, `step ${i}: picture ${l} is painted while it is seen`);
+    for (const v of q.a.toArray()) assert.ok(Math.abs(v) < 0.4, `step ${i}: moved by ${v} km since it was made`); if (s.a !== shown.a) turns++; shown = s;
+  }
+  assert.ok(turns > 8, `the sky goes on changing: ${turns}`);
+});
+test('the shadows of the clouds drift with the wind and fade out when the sun is low', () => {
+  const R = run(); R.step(1 / 60, true); const x = R.S.value.x; for (let i = 0; i < 600; i++) R.step(); const moved = Math.abs(((R.S.value.x - x + 1.5) % 1) - 0.5) * SPAN * 1000; assert.ok(moved > 40 && moved < 200, `${moved.toFixed(0)} m in ten seconds`); assert.ok(R.S.value.w > 0.9); R.sun.set(0.9, -0.4, 0.03).normalize(); R.step(); assert.equal(R.S.value.w, 0);
+});
