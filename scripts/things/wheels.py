@@ -29,7 +29,7 @@ def wheel(t, x, R, w, rim='#9a9fa2', y=0, turn=0, flat=0):
             P = [(R - w * 2.1, -w * .55), (R - w * .8, -w * 1.0), (R - w * .15, -w * .55), (R, 0), (R - w * .15, w * .55), (R - w * .8, w * 1.0), (R - w * 2.1, w * .55)] if t.L < 1 else [(R - w * 2.1, -w * .6), (R - w * .4, -w * .9), (R, 0), (R - w * .4, w * .9), (R - w * 2.1, w * .6)]
             for i in range(k): t.lathe(f'@tyre{int(w * 1000)}{int(R * 1000)}', P, n // (1 if t.L < 1 else 1) if t.L < 1 else 3, i * 90, i * 90 + 90, sharp=60)
             r = R - w * 2.0; h = min(w * .72, .013); t.use('alu', bright=.85, rough=.32, den=190, dirt=1.2) if rim[1:2] != '1' else t.use('enamel', color=rim, gloss=.35, den=190, dirt=1)
-            for i in range(k): t.lathe('@rim' + rim[1:] + str(int(R * 1000)), [(r + .002, -h), (r - .016, -h * .85), (r - .022, 0), (r - .016, h * .85), (r + .002, h)], 8 if t.L < 1 else 3, i * 90, i * 90 + 90, sharp=40)
+            for i in range(k): t.lathe('@rim' + rim[1:] + str(int(R * 1000)), [(r + .002, -h), (r - .016, -h * .85), (r - .022, 0), (r - .016, h * .85), (r + .002, h)][::-1], 8 if t.L < 1 else 3, i * 90, i * 90 + 90, sharp=40)
             t.use('chrome', den=200); t.tube('@hub', [(0, 0, -.052), (0, 0, .052)], .014, t.q(8, 5), caps=True); t.L < 1 and [t.lathe('@flange', [(.012, z), (.026, z), (.026, z + .003), (.012, z + .003)], 9) for z in (-.032, .028)]
         t.use('spokes', layer='cut', den=250, R=.29, hub=.022)
         for s in ((-1, 1) if t.L < 1 else (0,)):
@@ -169,7 +169,7 @@ def loft(t, key, secs, m, w, h, n=2.6):
     """A smooth body along x: sections (x, bottom, top, half width[, how boxy])."""
     G = []
     for s in secs: e = 2 / (s[4] if len(s) > 4 else n); f = lambda v: math.copysign(abs(v) ** e, v); G.append([(s[0], f(math.cos(a)) * s[3], (s[1] + s[2]) / 2 + f(math.sin(a)) * (s[2] - s[1]) / 2) for a in np.linspace(0, tau, m + 1)])
-    G = np.array([[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[:1]] + G + [[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[-1:]]); t.sheet(key, G, w, h, close=True)
+    G = np.array([[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[:1]] + G + [[(s[0], 0, (s[1] + s[2]) / 2)] * (m + 1) for s in secs[-1:]]); t.sheet(key, G[:, ::-1], w, h, close=True)
 @thing(den=146, far=(8, 30, 140), cast=3, uses='loft wheel arc')
 def moped(t):
     """Step-through moped with a crate, plate gone, both flanks scraped."""
@@ -177,7 +177,7 @@ def moped(t):
     for x in (R, F):
         if t.L > 1: wheel(t, x, r, .05); continue
         t.use('rubber', color='#19191a', den=150, dirt=1.4)
-        with t.at(x, 0, r, 0, 0, 90): [t.lathe('@tyremo', [(r - .075, -.035), (r - .03, -.05), (r - .004, -.028), (r, 0), (r - .004, .028), (r - .03, .05), (r - .075, .035)] if t.L < 1 else [(r - .075, -.035), (r - .02, -.05), (r, 0), (r - .02, .05), (r - .075, .035)], t.q(7, 3), i * 90, i * 90 + 90, sharp=60) for i in range(4)]; t.use('alu', bright=.7, dirt=1.4, den=150); [t.lathe('@rimmo', [(r - .07, s * -.034), (r - .085, s * -.02), (.05, s * -.030), (0, s * -.034)][::s], t.q(14, 8), sharp=30) for s in (1, -1)]
+        with t.at(x, 0, r, 0, 0, 90): [t.lathe('@tyremo', [(r - .075, -.035), (r - .03, -.05), (r - .004, -.028), (r, 0), (r - .004, .028), (r - .03, .05), (r - .075, .035)] if t.L < 1 else [(r - .075, -.035), (r - .02, -.05), (r, 0), (r - .02, .05), (r - .075, .035)], t.q(7, 3), i * 90, i * 90 + 90, sharp=60) for i in range(4)]; t.use('alu', bright=.7, dirt=1.4, den=150); [t.lathe('@rimmo', [(r - .07, s * -.034), (r - .085, s * -.02), (.05, s * -.030), (0, s * -.034)][::-s], t.q(14, 8), sharp=30) for s in (1, -1)]
     t.use('enamel', **P); loft(t, 'tail', [(-.93, .56, .66, .06), (-.86, .47, .71, .13), (-.62, .42, .735, .17), (-.36, .34, .73, .17), (-.12, .28, .69, .15), (-.03, .27, .42, .14)], m, .9, .9); loft(t, 'floor', [(-.08, .245, .325, .16, 5), (.10, .24, .325, .185, 5), (.30, .25, .34, .17, 5)], m, .5, .4)
     Z = [(.28, .27, .15), (.375, .42, .185), (.415, .62, .20), (.40, .80, .175), (.375, .94, .09)]; G = np.array([[(x - .045 * (1 - v * v) * -1 - .03 * v * v, v * w, z) for v in np.linspace(-1, 1, t.q(7, 4, 3))] for x, z, w in Z[::-1]]); t.sheet('shield', G, .38, .72, two=True)
     if t.L < 2: a = np.radians(np.linspace(20, 140, t.q(8, 4) + 1)); G = np.array([[(F + (r + .03 - .012 * abs(v)) * math.cos(q), v * .062, r + (r + .03 - .012 * abs(v)) * math.sin(q)) for v in (-1, 0, 1)] for q in a]); t.sheet('mud', G[::-1], .13, .55, two=True)
