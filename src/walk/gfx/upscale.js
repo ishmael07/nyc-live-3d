@@ -48,10 +48,11 @@ void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),iv
   float bu=1.-.5*dc; bu=min(bu,mix(bu,up.w*6.,clamp(10.*len,0.,1.))); bu=min(bu,mix(bu,up.w,clamp(len*.05,0.,1.))); float bs=max(dc*.6,clamp(len*.05,0.,1.)), sz=mix(sc*1.6,1.,bs); lo=max(lo,ctr-var*sz); hi3=min(hi3,ctr+var*sz);
   // What the last frame left here. Whole part 0 to 15: how sure it is that something thin stands here (twigs by their mark; wires, bars and railings because they differ from both of their sides), a frame that misses it may not wash it out. Fraction: how many frames agree, of 64. 60: the hair of somebody, -60: somebody or something on the move; where he has gone, nothing of him may be held on to
   RG(3,5) RG(1,7) RG(0,8) RG(2,6) float line=calm?smoothstep(.08,.2,rd):0.;
-  vec2 e=1.5/uOut, pc=clamp(pv,0.,1.); vec4 nb=vec4(texture2D(tH,pc+vec2(e.x,0.)).a,texture2D(tH,pc-vec2(e.x,0.)).a,texture2D(tH,pc+vec2(0.,e.y)).a,texture2D(tH,pc-vec2(0.,e.y)).a); float ha=texture2D(tH,pc).a, na=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w))), xa=max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)));
-  bool left=calm&&(na<-.5||xa>24.&&m.w<.3&&leaf<.5); float old=clamp(ha,0.,15.99), n=calm&&!left&&m.w<=0.&&old==ha?fract(old)*64.:0.; old=floor(old)*.0667;
+  vec4 hc=calm?texelFetch(tH,ivec2(gl_FragCoord.xy),0):vec4(0.,0.,0.,texture2D(tH,clamp(pv,0.,1.)).a); float ha=hc.a; bool left=false;
+  if(calm){ vec2 e=1.5/uOut; vec4 nb=vec4(texture2D(tH,pv+vec2(e.x,0.)).a,texture2D(tH,pv-vec2(e.x,0.)).a,texture2D(tH,pv+vec2(0.,e.y)).a,texture2D(tH,pv-vec2(0.,e.y)).a); left=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w)))<-.5||max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)))>24.&&m.w<.3&&leaf<.5; }
+  float old=clamp(ha,0.,15.99), n=calm&&!left&&m.w<=0.&&old==ha?fract(old)*64.:0.; old=floor(old)*.0667;
   leaf=max(max(leaf,line),left?0.:calm?old-.0667:old*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf;
-  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:hist(pv), ch=clamp(h,lo,hi3), h0=h; float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=calm?left?0.:mix(.65,1.,leaf*(1.-line))*(1.-m.w):.25*leaf;
+  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:calm?hc.rgb:hist(pv), ch=clamp(h,lo,hi3), h0=h; float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=calm?left?0.:mix(.65,1.,leaf*(1.-line))*(1.-m.w):.25*leaf;
   h=mix(ch,h,max(same,still)); if(calm&&m.w<=0.){ if(max(same,still)<.99){ vec3 q=abs(h0-ch); n*=clamp(1.-max(q.r,max(q.g,q.b))*2.,.2,1.); } bu=clamp(n*.027,.1,1.2); } else { bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7))); }
   float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,.012);
   // where the past cannot help (somebody walks, something was just uncovered) steps would show: smoothed along the edge

@@ -17,7 +17,7 @@ test('the past is read with weights that add up to one and leave a pixel alone t
 test('the fourth number of the past keeps its three meanings apart, also when two neighbours are read as one', () => {
   const half = (x) => { const e = Math.floor(Math.log2(Math.abs(x) || 1e-9)), s = 2 ** (e - 10); return Math.round(x / s) * s; }; // what a half float can hold
   for (const lock of [0, 1, 7, 8, 15]) for (const n of [0, 1, 17, 63]) { const a = half(lock + n / 64); assert.equal(Math.floor(a), lock); assert.equal(Math.round((a - Math.floor(a)) * 64), n); assert.ok(a < 16); }
-  assert.ok((60 + 0) / 2 > 24 && (60 + 15.98) / 2 > 24, 'hair is still known beside anything'); assert.ok((-60 + 15.98) / 2 < -0.5, 'and so is what moves'); for (const s of ['xa>24.', 'na<-.5', ':60.:len>.25?-60.']) assert.ok(TAA.includes(s), s);
+  assert.ok((60 + 0) / 2 > 24 && (60 + 15.98) / 2 > 24, 'hair is still known beside anything'); assert.ok((-60 + 15.98) / 2 < -0.5, 'and so is what moves'); for (const s of ['>24.&&m.w<.3', '<-.5||max(', ':60.:len>.25?-60.']) assert.ok(TAA.includes(s), s);
 });
 test('small shifts cover a pixel evenly; textures on high are as fine as the finished picture', () => {
   let x = 0, y = 0; for (let i = 1; i <= 18; i++) { x += halton(i, 2) - 0.5; y += halton(i, 3) - 0.5; } assert.ok(Math.abs(x / 18) < 0.04 && Math.abs(y / 18) < 0.04);
