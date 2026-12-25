@@ -37,7 +37,7 @@ void main(){ gl_FragColor=vec4(0.); vec4 g=texture2D(tG,vUv); if(g.a<.025||g.b>.
     last=l; st*=1.22; l+=st; } }`;
 /** How much of the air between the eye and what it sees stands in the sun: a few looks into the shadow maps on the way, at a quarter of the size, smoothed by the frames before. Out: share in the sun, distance.
  *  Near and far points of the 4 x 4 take turns like the fields of a chess board, so that the pass that puts it all together finds a fitting one on either side of an edge. */
-export const SHAFT = /* glsl */ `varying vec2 vUv; uniform sampler2D tDepth, tH, uLamp; uniform highp sampler2DShadow uCsm; uniform mat4 uCsmR, uRe; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uK, uS; uniform vec3 uF, uR, uU, uEyeW, uSunV; uniform float uE, uUnder; ${IGN}
+export const SHAFT = /* glsl */ `varying vec2 vUv; uniform sampler2D tDepth, tH, uLampM; uniform highp sampler2DShadow uCsm; uniform mat4 uCsmR, uRe; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uK, uS; uniform vec3 uF, uR, uU, uEyeW, uSunV; uniform float uE, uUnder; ${IGN}
 ${GLSL_CLOUD_SUN}
 float lin(float d){ return uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); }
 float seen(vec3 w){ vec3 p=(uCsmR*vec4(w,1.)).xyz; int C=int(uCsmZ.z); for(int i=0;i<C;i++){ vec4 c=uCsmS[i]; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.98) continue; float z=p.z*uCsmZ.x+uCsmO[i]; if(z<=0.||z>=1.) return 1.; vec3 T=i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,.5); return texture(uCsm,vec3(T.xy+(q*.5+.5)*T.z,z)); } return -1.; }

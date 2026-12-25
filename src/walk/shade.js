@@ -58,12 +58,12 @@ ${DAY}
 #undef sunVis
 #undef citySun
 #define sunVis sunVis0
-${GLSL_CLOUD_SUN}
-float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.; } // whatever asks for the sun gets the shadows of the clouds with it
-float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 vec2 envAB(float NV, float r){ vec4 a=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(a.x*a.x,exp2(-9.28*NV))*a.x+a.y; return vec2(-1.04,1.04)*k+a.zw; }
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 ${LAMPS}
+${GLSL_CLOUD_SUN}
+float sunVis(vec3 w, vec3 n){ float s=sunVisC(w,n); return s>0.?s*cloudSun(w):0.; } // whatever asks for the sun gets the shadows of the clouds with it
+float citySun(vec3 w){ float s=citySunC(w); return s>0.?s*cloudSun(w):0.; }
 ${RM_TAIL}
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light

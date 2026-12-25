@@ -65,9 +65,9 @@ vec3 cloudy(vec3 d, vec3 c){ gThru=1.; if(d.z<=.004||uClK.w<=0.) return c; vec3 
   if(uCi.x>0.){ vec2 p=d.xy*roofK(d.z,9.)+uCi.yz; float g=texture2D(tCi,p*vec2(.011,.014)+.37).g, f=texture2D(tCi,p*.043).r, h=texture2D(tCi,p.yx*.17+.2).g; float t=smoothstep(.36,.80,g)*(.12+f*f*1.25)*(.7+.6*h)*uCi.x; t=1.-exp(-t*1.1/max(d.z,.22)); t*=edge*.8*uClK.w; c=mix(c,uClI*(.055+.028*hgC(mu,.72)+.012*hgC(mu,.2))+uClT*.55,t*.82); gThru*=1.-t*.55; }
   vec4 q=clAt(d); q.rgb*=q.rgb; q.a*=edge; vec3 k=uClS*q.r*2.5+mix(uClT,c0*uClW.y,uClW.x)*q.g+uClG*q.b; float air=1.-exp(-roofK(d.z,uClL.x)*uCi.w); gThru*=1.-q.a; return c*(1.-q.a)+mix(k*edge,c0*q.a,air); }
 `;
-/** For the light in shade.js: how much of the average sun reaches w. By day the slot of the picture of the lamps is free, so this needs no texture unit of its own. S: where the picture lies, how much brighter a gap is than the average, strength. */
+/** For the light in shade.js: how much of the average sun reaches w. By day the slot of the picture of the lamps (uLampM) is free, so this needs no texture unit of its own; whoever uses this text declares it. S: where the picture lies, how much brighter a gap is than the average, strength. */
 export const GLSL_CLOUD_SUN = /* glsl */ `uniform vec4 uCloudS;
-float cloudSun(vec3 w){ if(uCloudS.w<=0.||uUnder>.5) return 1.; vec2 p=w.xy-uSunV.xy/max(uSunV.z,.06)*max(w.z,0.); float k=smoothstep(${SPAN * 490}.,${SPAN * 330}.,distance(p,uEyeW.xy)); return mix(1.,textureLod(uLamp,p*${(1 / (SPAN * 1000)).toFixed(7)}+uCloudS.xy,0.).r*uCloudS.z,uCloudS.w*k); }
+float cloudSun(vec3 w){ if(uCloudS.w<=0.||uUnder>.5) return 1.; vec2 p=w.xy-uSunV.xy/max(uSunV.z,.06)*max(w.z,0.); float k=smoothstep(${SPAN * 490}.,${SPAN * 330}.,distance(p,uEyeW.xy)); return mix(1.,textureLod(uLampM,p*${(1 / (SPAN * 1000)).toFixed(7)}+uCloudS.xy,0.).r*uCloudS.z,uCloudS.w*k); }
 `;
 const TRI = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', WRAP = 120 /* km: every noise of the field repeats within it */, V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = () => ({ value: new THREE.Vector3() }), V2 = (...a) => ({ value: new THREE.Vector2(...a) }), wrap = (v, m) => v - Math.floor(v / m) * m;
 /** `S`: the uniform uCloudS of the light. */

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { cloudsOf, createClouds, SPAN } from '../src/walk/gfx/clouds.js';
+import { cloudsOf, createClouds, SPAN, GLSL_CLOUD_SUN } from '../src/walk/gfx/clouds.js';
 import { skyOf } from '../src/walk/gfx/atmo.js';
+import { HEAD } from '../src/walk/shade.js';
 
 test('more cloud covers more sky, and only a broken sky throws shadows of clouds on the streets', () => {
   let last = -1; for (let c = 0; c <= 1.0001; c += 0.05) { const q = cloudsOf({ cloud: c }); assert.ok(q.cover >= last, `${c}`); last = q.cover; for (const k in q) assert.ok(Number.isFinite(q[k]), `${k} at ${c}`); assert.ok(q.gap >= 1 && q.gap <= 2.4 && q.kind >= 0 && q.kind <= 1 && q.thick > 0.3 && q.base > 0.3); }
@@ -32,4 +33,11 @@ test('clouds never jump: the pictures change places only when one of them is hid
 });
 test('the shadows of the clouds drift with the wind and fade out when the sun is low', () => {
   const R = run(); R.step(1 / 60, true); const x = R.S.value.x; for (let i = 0; i < 600; i++) R.step(); const moved = Math.abs(((R.S.value.x - x + 1.5) % 1) - 0.5) * SPAN * 1000; assert.ok(moved > 40 && moved < 200, `${moved.toFixed(0)} m in ten seconds`); assert.ok(R.S.value.w > 0.9); R.sun.set(0.9, -0.4, 0.03).normalize(); R.step(); assert.equal(R.S.value.w, 0);
+});
+
+test('the shadows of the clouds need no picture of their own: by day they lie in the slot of the lamps', () => {
+  assert.ok(GLSL_CLOUD_SUN.includes('textureLod(uLampM,') && !/uniform\s+(highp\s+)?sampler/.test(GLSL_CLOUD_SUN));
+  const at = HEAD.indexOf('uniform sampler2D uLampM'), use = HEAD.indexOf('textureLod(uLampM,'); assert.ok(at > 0 && use > at, 'declared before it is read');
+  const body = HEAD.replace(/\/\/[^\n]*/g, ''), names = [...body.matchAll(/uniform\s+(?:(?:highp|lowp|mediump)\s+)?(?:sampler2D|sampler2DArray|sampler2DShadow|sampler3D|samplerCube)\s+(\w+)/g)].map((m) => m[1]);
+  const read = names.filter((n) => (body.match(new RegExp(`\\b${n}\\b`, 'g')) || []).length > 1).sort(); assert.deepEqual(read, ['uCsm', 'uEnvC', 'uLampM', 'uVol'], 'four pictures for the light in every material, no more');
 });
