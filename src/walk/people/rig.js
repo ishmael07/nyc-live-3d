@@ -33,12 +33,14 @@ const mix = (a, b, k, out) => { for (let i = 0; i < out.length; i++) out[i] = a[
 export { mix };
 
 // ---------------------------------------------------------------- one step
-const ROLL = 46 * D, TAU = Math.PI * 2, STEP = [1.42, 2.1]; // from here on the toes lift too; metres per cycle at size 1, walking and running
+const TAU = Math.PI * 2, STEP = [1.42, 2.1]; // metres per cycle at size 1, walking and running
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), limit = (x, a, b) => (x < a ? a : x > b ? b : x);
-/** Where the ankle is over a foot that stands at 0 and is tipped by a: on its heel, on the ball, at last on the tips of the toes. o: x, z. */
+/** How far the toes are tipped while their ends are still on the ground and the foot is tipped by a: a shoe bends little by little (measured on the recorded steps). */
+export const roll = (a) => (a > 0 ? a * (0.25 + 0.2865 * a) : a);
+/** Where the ankle is over a foot that stands at 0 and is tipped by a: on its heel, over the ball and the ends of the toes. o: x, z. */
 export function ankle(a, o) {
   const c = Math.cos(a), s = Math.sin(a), { heel, ank, ball, tip } = G; if (a < 0) { o[0] = -heel + heel * c + ank * s; o[1] = -heel * s + ank * c; return o; }
-  const t = Math.max(0, a - ROLL), l = tip - ball; o[0] = tip - l * Math.cos(t) - ball * c + ank * s; o[1] = l * Math.sin(t) + ball * s + ank * c; return o;
+  const t = roll(a), l = tip - ball; o[0] = tip - l * Math.cos(t) - ball * c + ank * s; o[1] = l * Math.sin(t) + ball * s + ank * c; return o;
 }
 const reachOf = (knee) => Math.sqrt(G.LT * G.LT + G.LS * G.LS + 2 * G.LT * G.LS * Math.cos(knee * D)); // from hip to ankle with a bent knee
 /** Thigh and knee for an ankle x in front of the hip and z below it, in degrees. */
@@ -77,7 +79,7 @@ const goal = (P, side, x, y, l, f, turn, toe = f) => { const g = FEET + (side > 
 export function gait(kind, ph, P = pose(), o = {}) {
   P.fill(0); const run = kind === 'run', q = o.size ?? 1, S = STEP[run ? 1 : 0] * q, sway = o.sway ?? 1, k = run ? (S - 2.1) / 1.45 : limit(S / 1.42, 0, 1.3), wide = (run ? 0.034 : 0.058) * (o.wide ?? 1); plan(run, S, o.push, o.bob);
   const c = Math.cos(ph * TAU), s1 = Math.sin((ph + 0.03) * TAU), yaw = (run ? 8 + 2 * k : 5.5 * k) * c, tilt = (run ? 4.5 : 4.2) * s1 * sway, lean = run ? 7.5 + 4 * k : 1.5 + 1.2 * k, pitch = run ? 8 + 3 * k : 2, stoop = o.stoop || 0; P[N * 3 + 2] = hipAt(((ph % 1) + 1) % 1) - G.hip;
-  for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; footAt(ph + i * 0.5); const f = F.f, l = F.l, x = F.x, lie = f > 0 ? Math.max(0, f - 46) : f, toe = lie + ((f > 0 ? f * 0.45 : f * 1.15) - lie) * smooth(l / 0.05); goal(P, s, x, s * wide, l, f, s * (run ? 3 : 6), toe); ankle(f * D, A2); bend(x + A2[0], P[N * 3 + 2] + G.hip - l - A2[1], B2); legs(P, s, B2[0] + pitch, B2[1], B2[1] - B2[0] - f, f - toe, run ? 0 : -1.5); }
+  for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; footAt(ph + i * 0.5); const f = F.f, l = F.l, x = F.x, lie = roll(f * D) / D, toe = lie + ((f > 0 ? f * 0.45 : f * 1.15) - lie) * smooth(l / 0.05); goal(P, s, x, s * wide, l, f, s * (run ? 3 : 6), toe); ankle(f * D, A2); bend(x + A2[0], P[N * 3 + 2] + G.hip - l - A2[1], B2); legs(P, s, B2[0] + pitch, B2[1], B2[1] - B2[0] - f, f - toe, run ? 0 : -1.5); }
   set(P, B.pelvis, tilt, pitch, -yaw); set(P, B.spine, -tilt * 0.8, (lean - pitch * 0.6) * 0.5 + stoop * 0.4, yaw * 0.9); set(P, B.chest, -tilt * 0.35, (lean - pitch * 0.4) * 0.5 + stoop * 0.6, yaw * 0.95); set(P, B.neck, 0, -lean * 0.35 + stoop * 0.3, -yaw * 0.45); set(P, B.head, tilt * 0.15, -lean * 0.45 - stoop * 0.9, -yaw * 0.3); // the pelvis turns with the leg in front, the shoulders against it, the head stays quiet
   const w = ph * TAU - 0.25, big = run ? 1 + 0.28 * k : k * (1 - 0.35 * limit(stoop / 14, 0, 1)); grip(P, run ? 0.78 : 0.3); // elbow and wrist follow the shoulder a moment later, the hands swing a little toward the middle
   for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, a = w + (i ? 0 : Math.PI), f = Math.cos(a), e = Math.cos(a - 0.5), h = Math.cos(a - 1.5), hand = (s > 0 ? B.handL : B.handR) * 3; if (run) { arms(P, s, 1 + 37 * f * big, 92 + (e > 0 ? 17 : 9) * e * big, 8, -13 - 7 * f); P[hand + 1] = (-6 - 7 * h) * D; } else { arms(P, s, 1.5 + (f > 0 ? 18 : 21) * f * big, 13 + 15 * Math.max(0, e + 0.25) * big, 6 + (o.arm || 0), -4 - 6 * f); P[hand + 1] = (-3 - 7 * h * big) * D; } }
@@ -137,8 +139,34 @@ export function air(P = pose(), v = 0, run = 0, lead = 1) {
   set(P, B.pelvis, 0, m(2, 12, 8) + 6 * run, 0); set(P, B.spine, 0, m(-3, 11, 7), 5 * run * lead * (up - down)); set(P, B.chest, 0, m(-3, 7, 5), 8 * run * lead * up); set(P, B.neck, 0, m(-2, -4, 2), 0); set(P, B.head, 0, m(-5, -6, 6), 0); grip(P, 0.2 + 0.3 * run); P[N * 3] = P[N * 3 + 1] = 0; P[N * 3 + 2] = m(0.05, 0.02, -0.02); fk(P); stand(P, P[N * 3 + 2]); return P;
 }
 
+// ---------------------------------------------------------------- turns: the same pose as quaternions (x, y, z, w for every bone, against the bone it follows)
+// Recordings come like this and poses are mixed like this; angles run into trouble where an arm points straight forward. What is added to a mixed pose (a lean, a look, a breath) is a small pose vector again.
+/** Four numbers per bone, all at rest, then (from SLIP on) how far the root of the spine has slipped on the hips: x, y, z. */
+export const SLIP = N * 4, turns = () => { const Q = new Float32Array(SLIP + 3); for (let b = 0; b < N; b++) Q[b * 4 + 3] = 1; return Q; };
+const E4 = new Float64Array(4), V3 = new Float64Array(3);
+const quarter = (x, y, z) => { const cx = Math.cos(x / 2), sx = Math.sin(x / 2), cy = Math.cos(y / 2), sy = Math.sin(y / 2), cz = Math.cos(z / 2), sz = Math.sin(z / 2); E4[0] = sx * cy * cz - cx * sy * sz; E4[1] = cx * sy * cz + sx * cy * sz; E4[2] = cx * cy * sz - sx * sy * cz; E4[3] = cx * cy * cz + sx * sy * sz; };
+/** The angles of a whole pose as turns, the back, the collar bones and the fingers too. */
+export function toTurns(P, Q) {
+  for (let b = 0; b < 22; b++) {
+    const i = b * 3; let x = P[i], y = P[i + 1], z = P[i + 2]; if (b === B.back) { const k = 0.5 * (1 - P[OWN]), c = B.chest * 3; x += P[c] * k; y += P[c + 1] * k; z += P[c + 2] * k; } else if (b > B.back) { yoke(P, b); x += GI[0]; z += GI[1]; }
+    quarter(x, y, z); Q[i + b] = E4[0]; Q[i + b + 1] = E4[1]; Q[i + b + 2] = E4[2]; Q[i + b + 3] = E4[3];
+  }
+  for (let h = 0; h < 2; h++) for (let f = 0; f < 15; f++) { const b = (h ? B.fingR : B.fingL) + f, i = b * 3, j = b * 4; curl(P, h, f, V3); const [x, y, z] = V3, t = Math.sqrt(x * x + y * y + z * z), k = t > 1e-5 ? Math.sin(t / 2) / t : 0.5, w = Math.cos(t / 2), u = x * k, v = y * k, q = z * k; if (P[i] || P[i + 1] || P[i + 2]) { quarter(P[i], P[i + 1], P[i + 2]); const [a, c, d, e] = E4; Q[j] = e * u + a * w + c * q - d * v; Q[j + 1] = e * v - a * q + c * w + d * u; Q[j + 2] = e * q + a * v - c * u + d * w; Q[j + 3] = e * w - a * u - c * v - d * q; } else { Q[j] = u; Q[j + 1] = v; Q[j + 2] = q; Q[j + 3] = w; } }
+  Q[SLIP] = Q[SLIP + 1] = Q[SLIP + 2] = 0; return Q;
+}
+/** Q goes the share k of the way to T, bones a to z - 1. */
+export function toward(Q, T, k, a = 0, z = N) { if (k <= 0) return Q; for (let b = a; b < z; b++) turnBy(Q, b * 4, T, b * 4, k); if (a <= B.spine && z > B.spine) for (let i = SLIP; i < SLIP + 3; i++) Q[i] += (T[i] - Q[i]) * k; return Q; }
+const turnBy = (Q, i, T, j, k) => { const s = Q[i] * T[j] + Q[i + 1] * T[j + 1] + Q[i + 2] * T[j + 2] + Q[i + 3] * T[j + 3] < 0 ? -k : k, r = 1 - k, x = Q[i] * r + T[j] * s, y = Q[i + 1] * r + T[j + 1] * s, z = Q[i + 2] * r + T[j + 2] * s, w = Q[i + 3] * r + T[j + 3] * s, l = 1 / (Math.sqrt(x * x + y * y + z * z + w * w) || 1); Q[i] = x * l; Q[i + 1] = y * l; Q[i + 2] = z * l; Q[i + 3] = w * l; };
+/** One bone goes the share k of the way to the angles x, y, z. */
+export function toward1(Q, b, x, y, z, k) { quarter(x, y, z); turnBy(Q, b * 4, E4, 0, k); }
+/** Everything that belongs to one arm: 1 left, -1 right. With the collar bone and the fingers. */
+export function towardArm(Q, T, side, k) { if (k <= 0) return Q; const a = side > 0 ? B.armL : B.armR, f = side > 0 ? B.fingL : B.fingR; toward(Q, T, k, a, a + 3); toward(Q, T, k, f, f + 15); const c = side > 0 ? B.clavL : B.clavR; return toward(Q, T, k, c, c + 1); }
+/** Left and right change places, as in a mirror. */
+const OTHER = PARENT.map((_, b) => (b === B.clavL ? B.clavR : b === B.clavR ? B.clavL : b >= 37 ? b - 15 : b >= 22 ? b + 15 : b >= 15 && b < 19 ? b - 4 : b >= 11 && b < 15 ? b + 4 : b >= 8 && b < 11 ? b - 3 : b >= 5 && b < 8 ? b + 3 : b));
+export function mirror(Q) { for (let b = 0; b < N; b++) { const o = OTHER[b], i = b * 4, j = o * 4; if (o < b) continue; const x = Q[i], y = Q[i + 1], z = Q[i + 2], w = Q[i + 3]; Q[i] = -Q[j]; Q[i + 1] = Q[j + 1]; Q[i + 2] = -Q[j + 2]; Q[i + 3] = Q[j + 3]; Q[j] = -x; Q[j + 1] = y; Q[j + 2] = -z; Q[j + 3] = w; } Q[SLIP + 1] *= -1; return Q; }
+
 // ---------------------------------------------------------------- from angles to bones
-const rm = new Float64Array(N * 9), tr = new Float64Array(N * 3), L = new Float64Array(9), ORDER = [0, 1, 19, 2, 3, 4, 20, 21, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], SA = Math.sin(ARM), CA = Math.cos(ARM), GI = [0, 0]; let last = null; for (let b = 0; b < N; b++) rm[b * 9] = rm[b * 9 + 4] = rm[b * 9 + 8] = 1;
+const rm = new Float64Array(N * 9), tr = new Float64Array(N * 3), L = new Float64Array(9), ORDER = [0, 1, 19, 2, 3, 4, 20, 21, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], SA = Math.sin(ARM), CA = Math.cos(ARM), GI = [0, 0]; let last = null, lastT = null; for (let b = 0; b < N; b++) rm[b * 9] = rm[b * 9 + 4] = rm[b * 9 + 8] = 1;
 /** Three angles as a turn, into L. */
 const turned = (ax, ay, az) => { const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az); L[0] = cz * cy; L[1] = cz * sy * sx - sz * cx; L[2] = cz * sy * cx + sz * sx; L[3] = sz * cy; L[4] = sz * sy * sx + cz * cx; L[5] = sz * sy * cx - cz * sx; L[6] = -sy; L[7] = cy * sx; L[8] = cy * cx; };
 /** Bone b turns by L against bone p. */
@@ -147,19 +175,23 @@ const after = (b, p) => { const r = b * 9, q = p * 9; for (let i = 0; i < 9; i +
 const hung = (b) => { const p = CHAIN[b], q = p * 9, o = G.HANG[b]; for (let i = 0; i < 3; i++) tr[b * 3 + i] = tr[p * 3 + i] + rm[q + i * 3] * o[0] + rm[q + i * 3 + 1] * o[1] + rm[q + i * 3 + 2] * o[2]; };
 /** How a collar bone goes along with the arm: up once that is lifted by more than 30 degrees, a fifth of the way overhead, and forward when it reaches forward. s: side, x, z: where the upper arm points, seen from the chest. */
 const girdle = (s, x, z) => { GI[0] = s * 32 * D * smooth((Math.acos(limit(-z, -1, 1)) / D - 30) / 150); GI[1] = -s * (x > 0 ? 15 : 9) * D * x; };
-/** Forward kinematics into rm (a turn per bone) and tr (where each joint is), all but the fingers. */
-export function fk(P, build) {
-  use(build); last = P; for (let n = 0; n < 22; n++) {
+const yoke = (P, b) => { const s = b === B.clavL ? 1 : -1, a = (s > 0 ? B.armL : B.armR) * 3, k = 1 - P[OWN + b - B.back]; if (k < 0.001) { GI[0] = GI[1] = 0; return; } const cx = Math.cos(P[a]), sx = Math.sin(P[a]), cy = Math.cos(P[a + 1]), sy = Math.sin(P[a + 1]), v = s * SA * cx + CA * sx, w = s * SA * sx - CA * cx; girdle(s, Math.cos(P[a + 2]) * w * sy - Math.sin(P[a + 2]) * v, w * cy); GI[0] *= k; GI[1] *= k; };
+/** The turn that waits in L, then the one of bone b in Q. */
+const with_ = (Q, b) => { const i = b * 4, x = Q[i], y = Q[i + 1], z = Q[i + 2], w = Q[i + 3], a = 1 - 2 * (y * y + z * z), c = 2 * (x * y - z * w), d = 2 * (x * z + y * w), e = 2 * (x * y + z * w), f = 1 - 2 * (x * x + z * z), g = 2 * (y * z - x * w), h = 2 * (x * z - y * w), i2 = 2 * (y * z + x * w), j = 1 - 2 * (x * x + y * y); for (let r = 0; r < 9; r += 3) { const u = L[r], v = L[r + 1], t = L[r + 2]; L[r] = u * a + v * e + t * h; L[r + 1] = u * c + v * f + t * i2; L[r + 2] = u * d + v * g + t * j; } };
+/** Forward kinematics into rm (a turn per bone) and tr (where each joint is), all but the fingers. T: turns of a pose (see toTurns), the angles of P come on top of them. */
+export function fk(P, build, T = null) {
+  use(build); last = P; lastT = T; for (let n = 0; n < 22; n++) {
     const b = ORDER[n], i = b * 3; let x = P[i], y = P[i + 1], z = P[i + 2];
     if (b === B.back) { const k = 0.5 * (1 - P[OWN]), c = B.chest * 3; x += P[c] * k; y += P[c + 1] * k; z += P[c + 2] * k; } // half of what the chest turns
-    else if (b > B.back) { const k = 1 - P[OWN + b - B.back], s = b === B.clavL ? 1 : -1, a = (s > 0 ? B.armL : B.armR) * 3; if (k > 0.001) { const cx = Math.cos(P[a]), sx = Math.sin(P[a]), cy = Math.cos(P[a + 1]), sy = Math.sin(P[a + 1]), v = s * SA * cx + CA * sx, w = s * SA * sx - CA * cx; girdle(s, Math.cos(P[a + 2]) * w * sy - Math.sin(P[a + 2]) * v, w * cy); x += GI[0] * k; z += GI[1] * k; } }
-    turned(x, y, z); if (b) { after(b, PARENT[b]); hung(b); } else { for (let q = 0; q < 9; q++) rm[q] = L[q]; tr[0] = G.O[0] + P[N * 3]; tr[1] = G.O[1] + P[N * 3 + 1]; tr[2] = G.O[2]; }
+    else if (b > B.back) { yoke(P, b); x += GI[0]; z += GI[1]; }
+    turned(x, y, z); if (T) with_(T, b); if (b) { after(b, PARENT[b]); hung(b); if (T && b === B.spine) for (let r = 0; r < 3; r++) tr[3 + r] += rm[r * 3] * T[SLIP] + rm[r * 3 + 1] * T[SLIP + 1] + rm[r * 3 + 2] * T[SLIP + 2]; } else { for (let q = 0; q < 9; q++) rm[q] = L[q]; tr[0] = G.O[0] + P[N * 3]; tr[1] = G.O[1] + P[N * 3 + 1]; tr[2] = G.O[2]; }
   }
 }
-/** An arm has been moved in another way (reach): its collar bone goes along, and the whole arm with that. i: 0 left, 1 right. */
-function shrug(i, P) {
+const C4 = new Float64Array(4);
+/** An arm has been moved in another way (reach): its collar bone goes along, and the whole arm with that. i: 0 left, 1 right; much: how much of that. */
+function shrug(i, P, much = 1) {
   const a = i ? B.armR : B.armL, c = B.clavL + i, s = i ? -1 : 1, k = 1 - (P ? P[OWN + 1 + i] : 0); if (k < 0.01) return; const r = a * 9, q = B.chest * 9, u = s * SA, x = rm[r + 1] * u - rm[r + 2] * CA, y = rm[r + 4] * u - rm[r + 5] * CA, z = rm[r + 7] * u - rm[r + 8] * CA;
-  girdle(s, rm[q] * x + rm[q + 3] * y + rm[q + 6] * z, rm[q + 2] * x + rm[q + 5] * y + rm[q + 8] * z); turned(GI[0] * k + (P ? P[c * 3] : 0), P ? P[c * 3 + 1] : 0, GI[1] * k + (P ? P[c * 3 + 2] : 0)); after(c, B.chest); const j = a * 3, ox = tr[j], oy = tr[j + 1], oz = tr[j + 2]; hung(a);
+  girdle(s, rm[q] * x + rm[q + 3] * y + rm[q + 6] * z, rm[q + 2] * x + rm[q + 5] * y + rm[q + 8] * z); if (lastT) { const j = c * 4; for (let q = 0; q < 4; q++) C4[q] = lastT[j + q]; quarter(GI[0], 0, GI[1]); turnBy(C4, 0, E4, 0, much * k); turned(P ? P[c * 3] : 0, P ? P[c * 3 + 1] : 0, P ? P[c * 3 + 2] : 0); with_(C4, 0); } else turned(GI[0] * k + (P ? P[c * 3] : 0), P ? P[c * 3 + 1] : 0, GI[1] * k + (P ? P[c * 3 + 2] : 0)); after(c, B.chest); const j = a * 3, ox = tr[j], oy = tr[j + 1], oz = tr[j + 2]; hung(a);
   for (const b of [a + 1, a + 2]) { tr[b * 3] += tr[j] - ox; tr[b * 3 + 1] += tr[j + 1] - oy; tr[b * 3 + 2] += tr[j + 2] - oz; }
 }
 /** For whoever has set the turns and joints of the first 19 bones by himself: the middle of the back goes half way between the waist and the chest, the collar bones to the shoulders. */
@@ -175,12 +207,13 @@ const HINGE = [[0.156, 0.987, -0.03], [-0.999, 0.018, 0.04], [-0.961, -0.276, 0.
 const bent = (a, root) => { const v = new Float64Array(45); a.forEach((d, i) => HINGE[(i / 3) | 0].forEach((h, q) => (v[i * 3 + q] = h * d * D))); root.forEach((d, q) => (v[q] += d * D)); return v; };
 /** What a left hand can do: first a fist, then the SHAPES. A right hand is its mirror image. */
 export const HANDS = [bent([8, 34, 42, 62, 88, 52, 66, 92, 54, 68, 92, 54, 66, 88, 50], [16, 0, -38]), bent([4, 26, 34, -4, 6, 4, 62, 92, 54, 66, 92, 54, 64, 88, 50], [14, 0, -34]), bent([0, 14, 12, 20, 26, 16, 26, 40, 24, 30, 48, 28, 34, 52, 30], [10, -8, -30]), bent([0, 10, 16, 14, 34, 20, 20, 40, 24, 24, 44, 26, 26, 44, 26], [12, -10, -46]), bent([6, 26, 30, 44, 66, 34, 48, 70, 36, 50, 70, 36, 50, 68, 34], [16, -4, -44]), bent([4, 22, 30, 40, 48, 26, 46, 52, 28, 40, 48, 26, 34, 42, 24], [12, 2, -30])];
+/** How finger bone f (0 .. 14) of a hand (0 left, 1 right) is bent by the grip and the shapes of a pose, as a turn vector. */
+function curl(P, h, f, o) { const q = f * 3; let x = 0, y = 0, z = 0; for (let n = 0; n < 6; n++) { const w = n ? P[HAND + h * 5 + n - 1] : P[N * 3 + 3 + h]; if (w) { const v = HANDS[n]; x += v[q] * w; y += v[q + 1] * w; z += v[q + 2] * w; } } o[0] = h ? -x : x; o[1] = y; o[2] = h ? -z : z; }
 function digits(P) {
-  for (let h = 0; h < 2; h++) {
-    const s = h ? -1 : 1, first = h ? B.fingR : B.fingL; for (let f = 0; f < 15; f++) {
-      const b = first + f, i = b * 3, q = f * 3; let x = 0, y = 0, z = 0; for (let n = 0; n < 6; n++) { const w = n ? P[HAND + h * 5 + n - 1] : P[N * 3 + 3 + h]; if (w) { const v = HANDS[n]; x += v[q] * w; y += v[q + 1] * w; z += v[q + 2] * w; } }
-      x *= s; z *= s; const t = Math.sqrt(x * x + y * y + z * z), a = t > 1e-5 ? Math.sin(t) / t : 1, c = t > 1e-5 ? (1 - Math.cos(t)) / (t * t) : 0.5, own = P[i] || P[i + 1] || P[i + 2]; L[0] = 1 - c * (y * y + z * z); L[1] = c * x * y - a * z; L[2] = c * x * z + a * y; L[3] = c * x * y + a * z; L[4] = 1 - c * (x * x + z * z); L[5] = c * y * z - a * x; L[6] = c * x * z - a * y; L[7] = c * y * z + a * x; L[8] = 1 - c * (x * x + y * y);
-      after(b, own ? twist(b, P, i) : PARENT[b]); hung(b);
+  const T = P === last ? lastT : null; for (let h = 0; h < 2; h++) {
+    const first = h ? B.fingR : B.fingL; for (let f = 0; f < 15; f++) {
+      const b = first + f, i = b * 3; curl(P, h, f, V3); const x = V3[0], y = V3[1], z = V3[2], t = Math.sqrt(x * x + y * y + z * z), a = t > 1e-5 ? Math.sin(t) / t : 1, c = t > 1e-5 ? (1 - Math.cos(t)) / (t * t) : 0.5, own = P[i] || P[i + 1] || P[i + 2]; L[0] = 1 - c * (y * y + z * z); L[1] = c * x * y - a * z; L[2] = c * x * z + a * y; L[3] = c * x * y + a * z; L[4] = 1 - c * (x * x + z * z); L[5] = c * y * z - a * x; L[6] = c * x * z - a * y; L[7] = c * y * z + a * x; L[8] = 1 - c * (x * x + y * y);
+      if (T) with_(T, b); after(b, own ? twist(b, P, i) : PARENT[b]); hung(b);
     }
   }
 }
@@ -205,17 +238,26 @@ const G2 = [0, 0];
 function stand(P, dz = -lowest()) {
   P[N * 3 + 2] = dz; for (let i = 0; i < 2; i++) { const b = i ? B.footR : B.footL, r = b * 9, t = r + 9, j = b * 3, g = FEET + i * 6, f = Math.atan2(-rm[r + 6], Math.hypot(rm[r], rm[r + 3])), y = Math.atan2(-rm[r + 1], rm[r + 4]); ankle(f, G2); P[g] = tr[j] - Math.cos(y) * G2[0]; P[g + 1] = tr[j + 1] - Math.sin(y) * G2[0]; P[g + 2] = tr[j + 2] + dz - G2[1]; P[g + 3] = f; P[g + 4] = y; P[g + 5] = Math.atan2(-rm[t + 6], Math.hypot(rm[t], rm[t + 3])); }
 }
-/** Puts a foot down: x, y, z of the ground under the ankle of a flat foot, f how it is tipped, y its turn, toe: how its toes are tipped. The leg follows. Returns how much the leg was too short. */
-export function put(side, x, y, z, f, turn, toe) {
-  const leg = side > 0 ? B.thighL : B.thighR, b = leg + 2, c = Math.cos(turn), s = Math.sin(turn); ankle(f, G2); const far = reach(leg, x + c * G2[0], y + s * G2[0], z + G2[1], 1, wrapHalf(turn - Math.atan2(rm[leg * 9 + 3], rm[leg * 9]) ) * 0.7), r = b * 9, t = r + 9, cf = Math.cos(f), sf = Math.sin(f), ct = Math.cos(toe), st = Math.sin(toe), o = G.HANG[b + 1], j = b * 3;
+/** Hips and feet of a pose given by turns alone: hx, hy, hz (the shift of the hips) and where both feet are go into P. */
+export function soles(T, hx, hy, hz, P, build) {
+  use(build); for (let i = 0; i < 9; i++) L[i] = i % 4 ? 0 : 1; with_(T, 0); for (let i = 0; i < 9; i++) rm[i] = L[i]; tr[0] = G.O[0] + hx; tr[1] = G.O[1] + hy; tr[2] = G.O[2]; for (let b = B.thighL; b <= B.toeR; b++) { for (let i = 0; i < 9; i++) L[i] = i % 4 ? 0 : 1; with_(T, b); after(b, PARENT[b]); hung(b); } P[N * 3] = hx; P[N * 3 + 1] = hy; stand(P, hz);
+}
+/** Puts a foot down: x, y, z of the ground under the ankle of a flat foot, f how it is tipped, y its turn, toe: how its toes are tipped. The leg follows, the knee points knee (0 .. 1) of the way from where the thigh has it to where the foot looks, and yaw further. Returns how much the leg was too short. */
+export function put(side, x, y, z, f, turn, toe, knee = 0.7, yaw = 0) {
+  const leg = side > 0 ? B.thighL : B.thighR, b = leg + 2, c = Math.cos(turn), s = Math.sin(turn); ankle(f, G2); const far = reach(leg, x + c * G2[0], y + s * G2[0], z + G2[1], 1, wrapHalf(turn - Math.atan2(rm[leg * 9 + 3], rm[leg * 9])) * knee + yaw), r = b * 9, t = r + 9, cf = Math.cos(f), sf = Math.sin(f), ct = Math.cos(toe), st = Math.sin(toe), o = G.HANG[b + 1], j = b * 3;
   rm[r] = c * cf; rm[r + 1] = -s; rm[r + 2] = c * sf; rm[r + 3] = s * cf; rm[r + 4] = c; rm[r + 5] = s * sf; rm[r + 6] = -sf; rm[r + 7] = 0; rm[r + 8] = cf; rm[t] = c * ct; rm[t + 1] = -s; rm[t + 2] = c * st; rm[t + 3] = s * ct; rm[t + 4] = c; rm[t + 5] = s * st; rm[t + 6] = -st; rm[t + 7] = 0; rm[t + 8] = ct;
   for (let i = 0; i < 3; i++) tr[j + 3 + i] = tr[j + i] + rm[r + i * 3] * o[0] + rm[r + i * 3 + 1] * o[1] + rm[r + i * 3 + 2] * o[2]; return far;
 }
+/** After fk: how a planted foot (as for put) has to be tipped so that the leg is long enough: behind the body the heel comes up, in front the toes do (ball: the heel there too, as on the way down a stair). That is what people do before they go down in the knees. */
+export function tiptoe(side, x, y, z, f, turn, ball = false) {
+  const leg = (side > 0 ? B.thighL : B.thighR) * 3, c = Math.cos(turn), s = Math.sin(turn), L = (G.LT + G.LS) * 0.996, far = (a) => { ankle(a, G2); return Math.hypot(x + c * G2[0] - tr[leg], y + s * G2[0] - tr[leg + 1], z + G2[1] - tr[leg + 2]) - L; };
+  let d = far(f); if (d <= 0) return f; const way = ball || (tr[leg] - x) * c + (tr[leg + 1] - y) * s > 0 ? 0.05 : -0.05, n = way > 0 ? Math.ceil((1 - f) / 0.05) : Math.ceil((f + 0.42) / 0.05); let best = f, low = d; for (let i = 1, a = f; i <= n; i++) { a += way; const e = far(a); if (e <= 0) return a - (way * -e) / (d - e); if (e < low) { low = e; best = a; } d = e; } return best;
+}
 const wrapHalf = (a) => ((a + Math.PI * 3) % TAU) - Math.PI;
-/** Everything in one go: the bones, the feet to where the pose wants them, the hands to what they hold, then a whole row. full: false leaves the texels of the face alone. */
-export function solve(P, out, at = 0, full = true, build) { fk(P, build); const dz = P[N * 3 + 2]; for (let i = 0; i < 2; i++) { const g = FEET + i * 6; put(i ? -1 : 1, P[g], P[g + 1], P[g + 2] - dz, P[g + 3], P[g + 4], P[g + 5]); } hang(P, dz); if (full) hands(P, out, at); return emit(out, at, dz, P); }
+/** Everything in one go: the bones, the feet to where the pose wants them, the hands to what they hold, then a whole row. full: false leaves the texels of the face alone. T: turns the angles of P come on top of. */
+export function solve(P, out, at = 0, full = true, build, T = null) { fk(P, build, T); const dz = P[N * 3 + 2]; for (let i = 0; i < 2; i++) { const g = FEET + i * 6; put(i ? -1 : 1, P[g], P[g + 1], P[g + 2] - dz, P[g + 3], P[g + 4], P[g + 5], T ? 0 : 0.7); } hang(P, dz); if (full) hands(P, out, at); return emit(out, at, dz, P); }
 /** After fk: arms that hold on to something reach for it, and the shoulder goes along. dz: how far the hips are shifted. */
-export function hang(P, dz) { for (let i = 0; i < 2; i++) { const g = GRAB + i * 4, k = P[g + 3]; if (k < 0.01) continue; const a = i ? B.armR : B.armL, j = (a + 2) * 3, x = tr[j] * (1 - k) + P[g], y = tr[j + 1] * (1 - k) + P[g + 1], z = tr[j + 2] * (1 - k) + P[g + 2] - dz * k, w = i ? -0.35 : 0.35; reach(a, x, y, z, -1, w); shrug(i, P); reach(a, x, y, z, -1, w); } }
+export function hang(P, dz) { for (let i = 0; i < 2; i++) { const g = GRAB + i * 4, k = P[g + 3]; if (k < 0.01) continue; const a = i ? B.armR : B.armL, j = (a + 2) * 3, x = tr[j] * (1 - k) + P[g], y = tr[j + 1] * (1 - k) + P[g + 1], z = tr[j + 2] * (1 - k) + P[g + 2] - dz * k, w = i ? -0.35 : 0.35; reach(a, x, y, z, -1, w); shrug(i, P, k); reach(a, x, y, z, -1, w); } }
 /** The four texels after the bones: lids, eyes (across, up), smile, then six pairs of a face shape and how much of it (see face.js); at rest here. */
 export function hands(P, out, at = 0) { const k = at + FACE; if (k + 16 <= out.length) out.fill(0, k, k + 16); }
 /** Where a joint is after fk. */
