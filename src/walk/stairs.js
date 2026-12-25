@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Part } from '../live/parts.js';
 import { longName } from '../live/station.js';
 import { GLOW } from './kit.js';
+import { setWell } from './gfx/well.js';
 import { TOP as S, TREAD, RISER, KERBW, SLAB, AD, edges, foot, depth, stepAt, local } from './ground/pits.js';
 
 const IRON = 0, TILE = 1, STEP = 2, STEEL = 3, SIGN = 4, LAMP = 5, STONE = 6, BLACK = 7, SCREEN = 8, ROUGH = 9, FLOOR = 10, STAR = 11, FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -162,6 +163,8 @@ export function createStairs({ list, net, data, low = false, ads = null }) {
   return {
     group, at, /** For the simple models of live/entrances.js, which stand back where these are. */ real: { get v() { return version; }, has: (o) => near.has(key(o)) },
     /** The height of the steps where the sidewalk is open, else null. */
+    /** Every frame: the light of the flight next to one falls on whoever walks in it. Not in a station: there is none of it. */
+    light(x, y, inside) { let b = null, bd = low ? 9 : 16; if (!inside) for (const f of shown.keys()) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; b = f; } } setWell(b, b && measure(b), 0.25 + (26 - 0.25) * GLOW.value); },
     floor(x, y) { const f = at(x, y); return f && S - depth(f, uv[0]); },
     tread(x, y) { const f = at(x, y); return f && S - stepAt(f, uv[0]); }, // the step as it is drawn, for the feet
     update(x, y) {
