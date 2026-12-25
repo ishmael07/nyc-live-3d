@@ -50,7 +50,7 @@ def photograph(q, lit, charts, src, size, PART, rear='red', dark=(9, 9, 10)):
             f = np.full(len(o), 0 if c.kind == 'front' else 1); x = o[:, 0] - (0 if c.kind != 'side' else 0); f = np.where(o[:, 0] + d[:, 0] * T > 0, 0, 1)
             if L is not None: T3, m, _ = L.hit(o, d, 60); near = (m >= 0) & (np.abs(T3 - T) < .09); f = np.where(near, lit.lamp[np.maximum(m, 0)].astype(int), f)
             back = (o[:, 0] + d[:, 0] * T) < 0; tint = np.ones((len(o), 3)); base = np.zeros((len(o), 3)); red = back & np.isin(f, [1, 2]) | (back & np.isin(f, [3, 4]) & (rear == 'red')); amb = np.isin(f, [3, 4]) & ~red; tint[red] = (.75, .035, .03); base[red] = lin(np.array(RED, float)) * .55; tint[amb] = (.9, .42, .06); base[amb] = lin(np.array(AMBER, float)) * .5; wh = ~red & ~amb; base[wh] = .03; col[le] = srgb((far * 1.1 * tint + base)[le]); sh[le] = 1; rough[le] = 14
-        n = norm(mix(q.N)); n[(n @ d[0]) > 0] *= -1; keep = lambda A: A.reshape(c.h, 2, c.w, 2, -1).sum((1, 3)); w = keep(ok.astype(float)[:, None]); c.seen = w[..., 0] > 0; nn = uniform_filter(keep(n * ok[:, None]), (3, 3, 0)); c.slope = norm(nn); c.panes = keep((gl * 1.)[:, None])[..., 0] / 4
+        n = norm(mix(q.N)); n[(n @ d[0]) > 0] *= -1; keep = lambda A: A.reshape(c.h, 2, c.w, 2, -1).sum((1, 3)); w = keep(ok.astype(float)[:, None]); c.seen = w[..., 0] > 0; r = max(3, int(.075 * c.s) | 1); nn = uniform_filter(uniform_filter(keep(n * ok[:, None]), (r, r, 0)), (r, r, 0)); c.slope = norm(nn); c.panes = keep((gl * 1.)[:, None])[..., 0] / 4  # soft slopes: a few hundred corners cannot carry every crease
         c.lay(src[0], np.c_[col, sh * 255], ok); c.lay(src[1], np.c_[np.repeat(rough[:, None], 3, 1), le * 255.], ok); c.lay(src[2], np.c_[np.repeat(flat[:, None] * 255., 3, 1), gl * 255.], ok)
 def wheel_view(q, c, src, size, hub):
     """The picture of one wheel from its side, with its slopes; also how deep it is from the rim to the hub -> [(share of the radius, metres behind the outermost point)]."""
@@ -107,7 +107,7 @@ def shell(q, charts, wells, floor, levels):
     for e, (t,) in R:
         t = t.reshape(-1, 3); X = V[t]; f = norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])); k = which(f); M = np.zeros_like(X)
         for i in range(3):
-            n = looked(X[:, i] * .94 + X.mean(1) * .06, k, charts, 'slope'); s = X[:, i, 1] < 0; m = (k == 0) & (f[:, 1] < 0); n[m, 1] *= -1; bad = (n * f).sum(1) < .5; n[bad] = f[bad]; M[:, i] = n
+            n = looked(X[:, i] * .94 + X.mean(1) * .06, k, charts, 'slope'); s = X[:, i, 1] < 0; m = (k == 0) & (f[:, 1] < 0); n[m, 1] *= -1; bad = (n * f).sum(1) < .12; n[bad] = f[bad]; M[:, i] = n
         pane = g[t].mean(1) > .5; out.append((X, norm(M), f, pane)); print(f'  skin {len(T)} -> {len(t)} triangles, {e * 1000:.1f} mm, {int(pane.sum())} of glass', flush=True)
     return out
 def charted(X, f, charts):

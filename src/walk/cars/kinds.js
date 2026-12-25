@@ -3,7 +3,15 @@ import TABLE from './table.js';
 
 /** kind → [model, share]. A share that is missing in the sum falls to the computed body. Models that are not in table.js (not baked yet) are passed over. */
 export const LINES = {
-  3: [['crown', 1]],
+  0: [['mkz', 0.46], ['tesla', 0.24], ['charger', 0.14], ['prius', 0.16]], // private sedans
+  1: [['suv', 1]], // compact crossovers
+  2: [['suv', 1]], // the yellow cab of today
+  3: [['mkz', 0.62], ['prius', 0.2], ['crown', 0.18]], // yellow sedans, the old kind among them
+  4: [['van', 1]], 5: [['truck', 1]], // deliveries
+  6: [['patrol', 1]], // the big black ones
+  8: [['cop', 1]],
+  11: [['mini', 1]], 14: [['crown', 1]],
+  15: [['medic', 1]],
 };
 const spin = (no, k) => (((no * k + 0.137) % 1) + 1) % 1;
 const memo = new Map();

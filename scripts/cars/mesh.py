@@ -63,3 +63,32 @@ def thin(P, A, weights, groups, levels, I):
             for c in h['parts']: L.append(a[o:o + int(c) * 3].reshape(-1, 3)); o += int(c) * 3
             r.append((h['e'], L))
         return r
+def split(q, m, f):
+    """Cuts the triangles of the mask m where the function f of the corners (n, 3) -> (n, 3) changes its sign; every other array goes along. -> soup, True where f > 0"""
+    v = f(q); v = np.where(np.abs(v) < 1e-9, 1e-9, v); pos = (v > 0).sum(1); x = m & (pos > 0) & (pos < 3); keep = q.cut(~x); side = v[~x].sum(1) > 0; t = q.cut(x); w = v[x]
+    if not len(t): return keep, side
+    one = np.where((w > 0).sum(1) == 1, (w > 0).argmax(1), (w < 0).argmax(1)); i = np.arange(len(t)); a, b, c = one, (one + 1) % 3, (one + 2) % 3; ab = (w[i, a] / (w[i, a] - w[i, b]))[:, None]; ac = (w[i, a] / (w[i, a] - w[i, c]))[:, None]; O = [{}, {}, {}]
+    for n, A in t.k.items():
+        if A.ndim > 1 and A.shape[1] == 3 and n not in ('hinge',):
+            e = lambda s: s if A.ndim > 2 else s[:, 0]; pa, pb, pc = A[i, a], A[i, b], A[i, c]; p, r = pa + (pb - pa) * e(ab), pa + (pc - pa) * e(ac)
+            for o, T in zip(O, ((pa, p, r), (p, pb, pc), (p, pc, r))): o[n] = np.stack(T, 1)
+        else: [o.__setitem__(n, A) for o in O]
+    up = w[i, a] > 0; r = keep; S = [side]
+    for o, g in zip(O, (up, ~up, ~up)): r = r + Soup(**o); S.append(g)
+    return r, np.concatenate(S)
+def clip(q, m, rect):
+    """Of the triangles of the mask m only what lies in a rectangle of the picture stays."""
+    q = q.cut(np.ones(len(q), bool)); q.k['_m'] = m.copy()
+    for ax, at, s in ((0, rect[0], 1), (0, rect[2], -1), (1, rect[1], 1), (1, rect[3], -1)): q, up = split(q, q.k['_m'], lambda t: s * (t.UV[..., ax] - at)); q = q.cut(up | ~q.k['_m'])
+    del q.k['_m']; return q
+def within(x, z, poly):
+    """Which points lie in a polygon."""
+    r = np.zeros(np.shape(x), bool); n = len(poly)
+    for i in range(n): (a, b), (c, d) = poly[i], poly[(i + 1) % n]; r ^= ((b > z) != (d > z)) & (x < (c - a) * (z - b) / (d - b + 1e-12) + a)
+    return r
+def slab(q, m, poly):
+    """Cuts the triangles of the mask m along a polygon seen from the side -> soup, True for what lies in it."""
+    q = q.cut(np.ones(len(q), bool)); q.k['_m'] = m.copy(); n = len(poly)
+    for i in range(n):
+        (a, b), (c, d) = poly[i], poly[(i + 1) % n]; X, Z = q.P[..., 0], q.P[..., 2]; k = q.k['_m'] & (X.max(1) > min(a, c) - 1e-4) & (X.min(1) < max(a, c) + 1e-4) & (Z.max(1) > min(b, d) - 1e-4) & (Z.min(1) < max(b, d) + 1e-4); q, _ = split(q, k, lambda t: (t.P[..., 0] - a) * (d - b) - (t.P[..., 2] - b) * (c - a))
+    r = q.k.pop('_m') & within(q.C[:, 0], q.C[:, 2], poly); return q, r

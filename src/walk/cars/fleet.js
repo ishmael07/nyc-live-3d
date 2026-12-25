@@ -24,7 +24,7 @@ export class Row {
     if (this.n >= this.cap) return false; const i = this.n++, A = this.matrix.array, at = this.at, m = i * 16, ax = fround(cos(o.h)), ay = fround(sin(o.h)), x = fround(o.x), y = fround(o.y), z = fround(o.z);
     if (A[m + 12] !== x || A[m + 13] !== y || A[m] !== ax || A[m + 1] !== ay || A[m + 14] !== z || A[m + 15] !== 1) { A[m] = ax; A[m + 1] = ay; A[m + 4] = -ay; A[m + 5] = ax; A[m + 10] = 1; A[m + 12] = x; A[m + 13] = y; A[m + 14] = z; A[m + 15] = 1; if (i < at[0]) at[0] = i; at[1] = i; }
     if (this.own[i] !== o) { this.own[i] = o; o.col.toArray(this.color.array, i * 3); if (i < at[2]) at[2] = i; at[3] = i; } if (!this.extra.drive) return true;
-    const D = this.extra.drive.array, Q = this.extra.pose.array, F = this.extra.fade.array, k = i * 4, on = o.hire + 2 * o.no, pk = o.look + (o.sig && wink ? 2048 * (o.sig === 2 ? 3 : o.sig > 0 ? 1 : 2) : 0);
+    const D = this.extra.drive.array, Q = this.extra.pose.array, F = this.extra.fade.array, k = i * 4, on = o.hire + 2 * o.no, pk = o.look + (o.sig && wink ? 2048 * (o.sig === 2 ? 3 : o.sig > 0 ? 1 : 2) : 0) + (o.flash ? 16384 : 0);
     if (D[k] !== fround(o.roll) || D[k + 1] !== fround(o.brake) || D[k + 2] !== o.on || D[k + 3] !== on || Q[k + 3] !== pk || Q[k] !== fround(o.steer) || Q[k + 1] !== fround(o.dip) || Q[k + 2] !== fround(o.lean) || F[i] !== fround(fade)) { D[k] = o.roll; D[k + 1] = o.brake; D[k + 2] = o.on; D[k + 3] = on; Q[k] = o.steer; Q[k + 1] = o.dip; Q[k + 2] = o.lean; Q[k + 3] = pk; F[i] = fade; if (i < at[4]) at[4] = i; at[5] = i; }
     return true;
   }
