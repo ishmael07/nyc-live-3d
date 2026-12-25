@@ -10,7 +10,7 @@ const RAW = {
   library: ['the lions of the library', -73.98185, 40.7532, 22, 40, 260, [-73.98085, 40.75315], 'The lions are called Patience and Fortitude. Mayor La Guardia named them, in the Depression, for what the city needed.'],
   times: ['the tower with the New Year’s ball', -73.98643, 40.7564, 110, 15, 520, [-73.98495, 40.7588], 'The first ball came down in 1907: iron and wood, with a hundred light bulbs of 25 watts.'],
   rock: ['30 Rockefeller Plaza', -73.97935, 40.75905, 250, 40, 900, [-73.9776, 40.7582], 'The rink in front was meant to last one winter, 1936. Nobody took it away.'],
-  brooklynbridge: ['the Brooklyn Bridge', -73.9966, 40.70595, 84, 60, 1600, [-73.99095, 40.7036], 'In 1884 twenty-one elephants walked over it to show that it would hold.'],
+  brooklynbridge: ['the Brooklyn Bridge', -73.9966, 40.70595, 84, 60, 1600, [-73.9907, 40.70428], 'In 1884 twenty-one elephants walked over it to show that it would hold.'],
   manhattanbridge: ['the Manhattan Bridge', -73.99065, 40.70715, 98, 60, 1300, [-73.98955, 40.70315], 'Four subway tracks run along its outer edges, and it bent under them for most of a century before somebody fixed that.'],
   liberty: ['the Statue of Liberty', -74.0445, 40.68925, 93, 12, 4200, [-74.01735, 40.70265], 'She came in 350 pieces in 214 crates. The seven rays stand for the seven continents and seas.'],
   washington: ['the arch in Washington Square', -73.99709, 40.73121, 23, 10, 240, [-73.99634, 40.73208], 'There is a door in one of its legs. In 1917 six friends climbed up through it at night and declared the Village an independent republic.'],

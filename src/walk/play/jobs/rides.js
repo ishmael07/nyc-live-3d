@@ -18,7 +18,7 @@ export function createRides(play, { ground, boat }) {
     /** Makes sure there is one: near `at`, or near the player. */
     ensure(k, o, at) {
       if (live() && by === k && dist(T, me) < 260) return T; if (!play.jobs?.J?.street) return null; const now = play.t || 0; if (now - asked < 0.5) return null; asked = now; by = k; want = o; const c = at && dist(at, me) < 230 ? at : me; if (at && c !== at) return null;
-      const V = play.vehicle; if (V && !at) return null; let p; if (k === 'boat') p = boat.berth(c.x, c.y); else { const s = c === me ? 9 : 0; p = ground.road(c.x + Math.cos(me.heading) * s, c.y + Math.sin(me.heading) * s); if (p && k === 'bike') { const q = ground.stand(p.x, p.y, { edge: true, far: 16 }); if (q) p = { ...q, h: p.h }; } }
+      const V = play.vehicle; if (V && !at) return null; let p; if (k === 'boat') p = boat.berth(c.x, c.y); else { const s = c === me ? 9 : 0; p = ground.road(c.x + Math.cos(me.heading) * s, c.y + Math.sin(me.heading) * s); if (p && k === 'bike') { const q = ground.stand(p.x, p.y, { edge: true, far: 16 }); if (q) p = { ...q, h: p.h }; } else if (!p && k === 'bike') { const q = ground.stand(c.x + Math.cos(me.heading) * 3, c.y + Math.sin(me.heading) * 3, {}); if (q) p = { ...q, h: me.heading }; } } // on a path through the park there is no kerb
       if (!p) { if ((wait += 0.5) > 20) wait = 0; return null; } wait = 0; T = make(k, o, p) || null; return T;
     },
     set(t, k) { T = t; by = k; }, keep: () => (by && live() ? { by, o: want, x: T.x, y: T.y, h: T.h, in: !!play.vehicle && play.vehicle === T } : { by, o: want }),

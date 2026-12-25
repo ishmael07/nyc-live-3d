@@ -50,7 +50,7 @@ export function createContext(play, { scene, boat, props = null, screen = null }
     /** A hint, once in a lifetime. */
     tip(k) { if (tips[k] || play.store.flag?.(`tip-${k}`)) return; tips[k] = 1; play.store.flag?.(`tip-${k}`, 1); const t = TIPS[k]?.(!!play.ctl?.st?.touch); if (t) play.ui.note(t, { ms: 9000 }); },
     hour: () => { const h = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(Date.now()); return h; }, weekday: () => !/S/.test(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'narrow' }).format(Date.now())),
-    clean(how) { J.hush(); J.guide(null); J.hold = false; J.shutter = null; J.closeCamera(); actors.clean(how); rides.clean(); props?.clean(); J.arms = null; screen?.clear(); if (scene.on) scene.skip(); for (const f of J.after || []) try { f(how); } catch (e) { console.error(e); } J.after = []; loose.clear(); }, after: [],
+    clean(how) { J.hush(); play.ui.hush(); J.guide(null); J.hold = false; J.shutter = null; J.closeCamera(); actors.clean(how); rides.clean(); props?.clean(); J.arms = null; screen?.clear(); if (scene.on) scene.skip(); for (const f of J.after || []) try { f(how); } catch (e) { console.error(e); } J.after = []; loose.clear(); }, after: [],
     /** Everybody and everything vanishes when the player is put somewhere else; what is still wanted comes back near its place. */
     moved() { if (scene.on) scene.skip(); for (const r of actors.all.values()) r.p = null; },
     update(dt) {
