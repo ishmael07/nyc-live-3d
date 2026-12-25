@@ -36,7 +36,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
     end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
-      if (moving || (wait -= dt) > 0) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
+      if (moving || (wait -= dt) > 0 || (!L && icons?.aloft)) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
         const ms = now - L.t, ground = settled(open, streets, L.x, L.y, ms), lit = !view || view.ready || ms > MOST; if (!ground || !lit) {
           if (L.dark) card(ms, (ground ? 0.5 : streets.known(L.x, L.y, 30) ? 0.35 : 0.08) + 0.5 * (lit ? 1 : view.share)); if (ms > DARK && lit && L.dark) { L.dark = false; cover(false); } if (!ground && ms > SLOW && now - told > AGAIN) { told = now; app.toast(offline() ? 'No connection. The street appears as soon as you are online again.' : 'The street is still loading. The connection is slow.', 9000); } return;

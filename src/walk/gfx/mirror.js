@@ -38,14 +38,17 @@ vec4 mirrorRow(vec3 w, vec3 R, vec3 N, vec3 T, float rn, float d, float tall, fl
   vec3 a=mix(vec3(.21,.105,.075),vec3(.37,.31,.24),smoothstep(.3,.7,r2)); a=mix(a,mix(vec3(.13,.07,.05),vec3(.30,.29,.28),step(.5,r2)),step(.78,r)); a=mix(a,vec3(.10,.105,.11),gl); a*=1.-.22*step(.0,.05-abs(top-.9-h.z)); a*=.88+.24*r3;
   float nl=max(dot(-N,uSunV),0.); vec3 L=E+uSunE*nl*.75*smoothstep(-5.,5.,h.z-(H*.72-d*uSunV.z/max(nl,.06))); vec2 id=vec2(floor(x/bw)+c*31.,floor(h.z/fh)); float hw=hash2(id+key), on=mix(step(hw,.30)*(.25+hw*hw*9.),.16,far)*night;
   vec3 col=mix(a*L,mix(vec3(.05),vec3(.17,.20,.235),gl)*E*1.6+on*mix(vec3(1.,.66,.34),vec3(.95,.9,.8),step(.6,r3))*.6,win)*.3183; return vec4(col,cov); }
+// The ground, the parked cars and who walks before the pane: from the panorama, asked for the very place where the ray meets the ground or the row of cars 5 m off, so that they stand where they stand. xyz, w = how much of it hides what lies behind
+vec4 mirrorLow(vec3 w, vec3 R, float rn){ float on=smoothstep(46.,24.,distance(w.xy,uEnvP.xy))*step(uEnvP.z,8.); if(on<=0.||R.z>.5) return vec4(0.); float k=5.2/rn, g=R.z<-1e-3?max(w.z-.1,.05)/-R.z:1e3; k=min(k,g); vec3 h=w+R*k; on*=smoothstep(2.3,1.9,h.z); if(on<=0.) return vec4(0.);
+  vec3 d=h-uEnvP.xyz; float l=length(d); vec3 c=textureLod(uEnvC,d,clamp(log2(gAng*(k+distance(uEyeW,w))/l)+uEnvP.w+.35,.4,6.)).rgb; if(k==g) c*=mix(.85,1.8,smoothstep(5.,4.4,k*rn))*mix(1.,.6,uSnow); return vec4(c,on*smoothstep(.8,2.2,l)); } // the panorama knows one kind of ground; before a house lies the sidewalk, which is twice as light as the road
 /** What the pane at w, facing N, mirrors along R. H = height of its house: tall houses stand among tall ones. made = how sure it is that houses stand there at all. */
 vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){
-  vec3 c=mirrorSky(w,R); if(uUnder>.5||made<=0.) return c; vec3 T=vec3(-N.y,N.x,0.), E=volE(w,-N)*.8; float rn=max(dot(R,N),.03);
+  vec3 c=mirrorSky(w,R); if(uUnder>.5||made<=0.) return c; vec3 T=vec3(-N.y,N.x,0.), E=volE(w+N*(H>34.?23.:17.),-N); float rn=max(dot(R,N),.03);
 #ifndef OUT2_OFF
   if(H>22.){ vec4 b=mirrorRow(w,R,N,T,rn,96.,clamp(H*.85,24.,130.),23.,H,E,night,11.); c=mix(c,mix(b.rgb,skyAt(vec3(R.xy,.03)),.10),b.a*made); }
 #endif
-  float D=H>34.?25.:19., k=D/rn; if(w.z+R.z*k<0.) return mix(c,vec3(.075)*(E+uSunE*max(uSunV.z,0.)*.3)*.3183,made); // the street itself
+  float D=H>34.?25.:19., k=D/rn; vec4 lo=mirrorLow(w,R,rn); if(w.z+R.z*k<0.) return mix(c,mix(vec3(.12)*(E+uSunE*max(uSunV.z,0.)*.3)*.3183,lo.rgb,lo.a),made); // the street itself
   vec4 q=mirrorRow(w,R,N,T,rn,D,clamp(H*.5,12.,62.),H>34.?15.:7.6,H,E,night,5.); vec3 h=w+R*k; if(h.z<3.6){ float s=dot(h,T), px=gAng*(k+distance(uEyeW,w))*min(1./rn,5.), x=fract(s/2.53), r=hash2(vec2(floor(s/7.6),3.)), 
     m=smoothstep(.015,.05+px,x)*smoothstep(.985,.95-px,x)*smoothstep(.4,.55,h.z)*smoothstep(2.9,2.75,h.z)*step(.35,r); q.rgb=mix(q.rgb,vec3(.9,.66,.42)*(.45+.7*vno(vec2(s*.9,h.z*1.3)+r*40.))*(.04+.2*night),m*.85); } // its shops
-  return mix(c,q.rgb,q.a*made*smoothstep(900.,120.,k)); }
+  c=mix(c,q.rgb,q.a*made*smoothstep(900.,120.,k)); return mix(c,lo.rgb,lo.a*made); }
 `;

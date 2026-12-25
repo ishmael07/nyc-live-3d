@@ -16,6 +16,7 @@ export const REACH = 2.1;
 const half = THREE.DataUtils.fromHalfFloat;
 export function street(x, y, z, nx, ny, o = [0, 0, 0]) {
   const B = W.uVolB.value, im = W.uVol.value?.image, N = im?.width || 0; for (let c = 0; c < 3; c++) { const q = W.uOpen.value[c]; o[c] = max(q.y * nx + q.z * ny + q.x, 0) * 0.42; }
+  if (im?.light) im.light(x, y, z, nx, ny, 0, o); else // gfx/canyon.js knows how the volume is kept
   if (B.w > 0 && N > 4 && im.data) { const u = (x + nx * 2.2 - B.x) * B.z, v = (y + ny * 2.2 - B.y) * B.z; if (u > 0.02 && v > 0.02 && u < 0.98 && v < 0.98) { const i = Math.floor(u * N), j = Math.floor(v * N), L = im.depth / 3, k = Math.min(L - 1, Math.round(Math.log2(1 + max(z, 0) * 0.5))); for (let c = 0; c < 3; c++) { const a = ((c * L + k) * N * N + j * N + i) * 4, m = half(im.data[a]), p = half(im.data[a + 1]), q = half(im.data[a + 2]); o[c] = lerp(o[c], max(p * nx + q * ny + m, 0.15 * m), B.w); } } }
   const T = W.uTown.value, d = W.uDark.value; o[0] += d * (T.x * 1.1 + 0.05); o[1] += d * (T.y * 1.1 + 0.04); o[2] += d * (T.z * 1.1 + 0.027); return o;
 }

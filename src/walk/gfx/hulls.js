@@ -5,11 +5,11 @@ import * as THREE from 'three';
 const MAX = 192, IN = 0.07;
 /** scene: the walk mode's own. */
 export function createHulls(scene) {
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ visible: false }), MAX); mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.userData.cast = 7; scene.add(mesh);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ visible: false }), MAX); mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.userData.cast = 7; scene.add(mesh); const base = (mesh.userData.hull = new Float32Array(MAX)); // the height of the road under each box, for gfx/field.js
   const A = mesh.instanceMatrix.array; let n = 0, was = 0;
   /** A box along the heading (c, s) and slope p: middle, half length, half width, from z0 to z1 above the rail or road. */
   function box(x, y, z, c, s, p, at, hl, hw, z0, z1) {
-    if (n >= MAX) return; const q = Math.sqrt(1 - p * p), l = 2 * hl, w = 2 * hw, h = z1 - z0, m = (z0 + z1) / 2, o = n++ * 16;
+    if (n >= MAX) return; const q = Math.sqrt(1 - p * p), l = 2 * hl, w = 2 * hw, h = z1 - z0, m = (z0 + z1) / 2, o = n * 16; base[n++] = z + p * at;
     A[o] = c * q * l; A[o + 1] = s * q * l; A[o + 2] = p * l; A[o + 3] = 0; A[o + 4] = -s * w; A[o + 5] = c * w; A[o + 6] = 0; A[o + 7] = 0; A[o + 8] = -c * p * h; A[o + 9] = -s * p * h; A[o + 10] = q * h; A[o + 11] = 0;
     A[o + 12] = x + c * q * at - c * p * m; A[o + 13] = y + s * q * at - s * p * m; A[o + 14] = z + p * at + q * m; A[o + 15] = 1;
   }
