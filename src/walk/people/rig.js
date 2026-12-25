@@ -246,9 +246,11 @@ function stand(P, dz = -lowest()) {
 export function soles(T, hx, hy, hz, P, build) {
   use(build); for (let i = 0; i < 9; i++) L[i] = i % 4 ? 0 : 1; with_(T, 0); for (let i = 0; i < 9; i++) rm[i] = L[i]; tr[0] = G.O[0] + hx; tr[1] = G.O[1] + hy; tr[2] = G.O[2]; for (let b = B.thighL; b <= B.toeR; b++) { for (let i = 0; i < 9; i++) L[i] = i % 4 ? 0 : 1; with_(T, b); after(b, PARENT[b]); hung(b); } P[N * 3] = hx; P[N * 3 + 1] = hy; stand(P, hz);
 }
-/** Puts a foot down: x, y, z of the ground under the ankle of a flat foot, f how it is tipped, y its turn, toe: how its toes are tipped. The leg follows, the knee points knee (0 .. 1) of the way from where the thigh has it to where the foot looks, and yaw further. Returns how much the leg was too short. */
-export function put(side, x, y, z, f, turn, toe, knee = 0.7, yaw = 0) {
-  const leg = side > 0 ? B.thighL : B.thighR, b = leg + 2, c = Math.cos(turn), s = Math.sin(turn); ankle(f, G2); const far = reach(leg, x + c * G2[0], y + s * G2[0], z + G2[1], 1, wrapHalf(turn - Math.atan2(rm[leg * 9 + 3], rm[leg * 9])) * knee + yaw), r = b * 9, t = r + 9, cf = Math.cos(f), sf = Math.sin(f), ct = Math.cos(toe), st = Math.sin(toe), o = G.HANG[b + 1], j = b * 3;
+export const LEG = { d: 0 }; // from hip to ankle (or shoulder to wrist) after the last reach
+/** Puts a foot down: x, y, z of the ground under the ankle of a flat foot, f how it is tipped, y its turn, toe: how its toes are tipped. The leg follows, the knee points knee (0 .. 1) of the way from where the thigh has it to where the foot looks, and yaw further. Returns how much the leg was too short. last, most: from hip to ankle as LEG.d was the last time, and how far the knee may turn since then (0: as far as it takes); a leg that all but reaches its place in the air would else snap straight. */
+export function put(side, x, y, z, f, turn, toe, knee = 0.7, yaw = 0, last = 0, most = 0) {
+  let lo = 0, hi = 9; if (most && last) { const u = G.LT * G.LT + G.LS * G.LS, v = 2 * G.LT * G.LS, k = Math.acos(Math.max(-1, Math.min(1, (last * last - u) / v))); hi = Math.sqrt(u + v * Math.cos(Math.max(0, k - most))); lo = Math.sqrt(u + v * Math.cos(Math.min(2.7, k + most))); }
+  const leg = side > 0 ? B.thighL : B.thighR, b = leg + 2, c = Math.cos(turn), s = Math.sin(turn); ankle(f, G2); const far = reach(leg, x + c * G2[0], y + s * G2[0], z + G2[1], 1, wrapHalf(turn - Math.atan2(rm[leg * 9 + 3], rm[leg * 9])) * knee + yaw, lo, hi), r = b * 9, t = r + 9, cf = Math.cos(f), sf = Math.sin(f), ct = Math.cos(toe), st = Math.sin(toe), o = G.HANG[b + 1], j = b * 3;
   rm[r] = c * cf; rm[r + 1] = -s; rm[r + 2] = c * sf; rm[r + 3] = s * cf; rm[r + 4] = c; rm[r + 5] = s * sf; rm[r + 6] = -sf; rm[r + 7] = 0; rm[r + 8] = cf; rm[t] = c * ct; rm[t + 1] = -s; rm[t + 2] = c * st; rm[t + 3] = s * ct; rm[t + 4] = c; rm[t + 5] = s * st; rm[t + 6] = -st; rm[t + 7] = 0; rm[t + 8] = ct;
   for (let i = 0; i < 3; i++) tr[j + 3 + i] = tr[j + i] + rm[r + i * 3] * o[0] + rm[r + i * 3 + 1] * o[1] + rm[r + i * 3 + 2] * o[2]; return far;
 }
@@ -290,9 +292,9 @@ export const turnTo = (b, ux, uy, uz, vx, vy, vz) => {
   for (let j = 0; j < 3; j++) { const a = rm[r + j], d = rm[r + 3 + j], e = rm[r + 6 + j]; for (let i = 0; i < 3; i++) rm[r + i * 3 + j] = m[i * 3] * a + m[i * 3 + 1] * d + m[i * 3 + 2] * e; }
 };
 /** Two-bone reach: moves the joint at the end of a leg or an arm (root, root + 1, end = root + 2) to a point. bend: 1 knee forward, -1 elbow back; yaw turns that direction. Returns how much the target was out of reach. */
-export function reach(root, x, y, z, bend = 1, yaw = 0) {
+export function reach(root, x, y, z, bend = 1, yaw = 0, lo = 0, hi = 9) {
   const h = root * 3, k = h + 3, a = h + 6, hx = tr[h], hy = tr[h + 1], hz = tr[h + 2], kx = tr[k] - hx, ky = tr[k + 1] - hy, kz = tr[k + 2] - hz, ax = tr[a] - tr[k], ay = tr[a + 1] - tr[k + 1], az = tr[a + 2] - tr[k + 2], la = hypot(kx, ky, kz), lb = hypot(ax, ay, az);
-  let dx = x - hx, dy = y - hy, dz = z - hz; const far = hypot(dx, dy, dz) || 1e-6, d = Math.max(Math.abs(la - lb) + 0.03, Math.min((la + lb) * 0.9985, far)); dx /= far; dy /= far; dz /= far;
+  let dx = x - hx, dy = y - hy, dz = z - hz; const far = hypot(dx, dy, dz) || 1e-6, d = (LEG.d = Math.max(Math.abs(la - lb) + 0.03, lo, Math.min((la + lb) * 0.9985, hi, far))); dx /= far; dy /= far; dz /= far;
   const r = root * 9; let px = rm[r] * bend, py = rm[r + 3] * bend, pz = rm[r + 6] * bend; if (yaw) { const c = Math.cos(yaw), s = Math.sin(yaw), u = px; px = u * c - py * s; py = u * s + py * c; } const q = px * dx + py * dy + pz * dz; px -= dx * q; py -= dy * q; pz -= dz * q; const pl = hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
   const c = (la * la + d * d - lb * lb) / (2 * la * d), s = Math.sqrt(Math.max(0, 1 - c * c)), nx = (dx * c + px * s) * la, ny = (dy * c + py * s) * la, nz = (dz * c + pz * s) * la, ex = dx * d, ey = dy * d, ez = dz * d;
   turnTo(root, kx, ky, kz, nx, ny, nz); turnTo(root + 1, ax, ay, az, ex - nx, ey - ny, ez - nz); tr[k] = hx + nx; tr[k + 1] = hy + ny; tr[k + 2] = hz + nz;

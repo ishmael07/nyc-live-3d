@@ -23,6 +23,8 @@ function play(T, script, { ground = () => 0, fps = 60 } = {}) {
   r.rate = r.planted ? r.slide / r.planted : 0; r.hist = hist; r.m = m; r.s = s; return r;
 }
 const speed = (s, to, a, dt) => { s.speed += Math.max(-a * dt, Math.min(a * dt, to - s.speed)); s.mode = s.speed > 2.4 ? 'run' : s.speed > 0.2 ? 'walk' : 'idle'; };
+/** The largest turn of a joint of the legs from one row to the next, in degrees, and which joint it was. */
+const legs = (a, b) => { let far = 0, at = 0; for (let j = B.thighL; j <= B.toeR; j++) { const p = j === B.thighL || j === B.thighR ? 0 : j - 1; let q = 0; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) { let u = 0, w = 0; for (let l = 0; l < 3; l++) { u += a[p * 12 + l * 4 + i] * a[j * 12 + l * 4 + k]; w += b[p * 12 + l * 4 + i] * b[j * 12 + l * 4 + k]; } q += u * w; } const d = (Math.acos(Math.max(-1, Math.min(1, (q - 1) / 2))) * 180) / Math.PI; if (d > far) { far = d; at = j; } } return [far, at]; };
 
 /** Everything about moving is asked twice: of the computed movement, which people have until the recordings are here, and of the recorded one. */
 const moving = (how) => {
@@ -137,12 +139,25 @@ test('every foot keeps its own rhythm: no knee is torn round where a foot leaves
   const G = (up) => (x) => (x < 3 ? 0 : Math.min(9, Math.floor((x - 3) / 0.29) + 1) * 0.17 * up), slope = (up, x0 = 3) => (x) => Math.max(0, Math.min(3, x - x0)) * 0.5833 * up, D = 180 / Math.PI; // steps, and the plane through the steps of a station
   const most = (v, { style = '', ground = null, walk = '' } = {}) => { // the largest turn of a joint of the legs from one sixtieth of a second to the next, and how deep the toes are in a step
     const m = createMotion({ seed: 0.4, build, walk }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', style, near: 1, ground }, dt = 1 / 60, a = new Float32Array(ROW), b = new Float32Array(ROW), g = BODY[build]; let far = 0, deep = 0, at = '';
-    for (let n = 0; n < 60 * 7; n++) { speed(s, v, 5, dt); s.x += s.speed * dt; if (ground) s.z += (ground(s.x) - s.z) * (1 - Math.exp(-12 * dt)); m.update(dt, s, b); if (n > 60) { for (let j = B.thighL; j <= B.toeR; j++) { const p = j === B.thighL || j === B.thighR ? 0 : j - 1; let q = 0; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) { let u = 0, w = 0; for (let l = 0; l < 3; l++) { u += a[p * 12 + l * 4 + i] * a[j * 12 + l * 4 + k]; w += b[p * 12 + l * 4 + i] * b[j * 12 + l * 4 + k]; } q += u * w; } const d = Math.acos(Math.max(-1, Math.min(1, (q - 1) / 2))) * D; if (d > far) { far = d; at = `joint ${j} at ${(n / 60).toFixed(2)} s`; } }
+    for (let n = 0; n < 60 * 7; n++) { speed(s, v, 5, dt); s.x += s.speed * dt; if (ground) s.z += (ground(s.x) - s.z) * (1 - Math.exp(-12 * dt)); m.update(dt, s, b); if (n > 60) { const [d, j] = legs(a, b); if (d > far) { far = d; at = `joint ${j} at ${(n / 60).toFixed(2)} s`; }
         if (ground) for (const y of [1, -1]) { const p = spot(b, y > 0 ? B.toeL : B.toeR, [g.tip, y * 0.092, 0], 0, build); const h = s.z + p[2] - ground(s.x + p[0]); if (h < deep) deep = h; } } a.set(b); }
     return { far, deep, at };
   };
   for (const [v, top, o] of [[0.6, 15], [1.4, 15], [1.9, 17], [3.2, 24], [5.4, 24], [1.1, 17, { style: 'hurt' }], [5.4, 28, { style: 'hurt' }], [0.79, 25, { ground: G(1) }], [0.95, 25, { ground: G(1) }], [0.79, 25, { ground: G(-1) }], [0.95, 25, { ground: G(-1) }], [0.95, 25, { ground: G(-1), walk: 'old' }], [0.79, 27, { ground: slope(1) }], [0.79, 27, { ground: slope(-1) }], [0.79, 27, { ground: slope(-1, 3.1) }], [0.79, 27, { ground: slope(-1, 3.3) }], [2.05, 34, { ground: slope(-1, 3.1) }]]) { const r = most(v, o); assert.ok(r.far < top, `${build} ${v} m/s ${JSON.stringify(o?.style || o?.walk || '')} ${o?.ground ? (o.ground(9) > 0 ? 'up' : 'down') : ''}: ${r.far.toFixed(1)} degrees, ${r.at}`); assert.ok(r.deep > -0.05, `${build}: ${(r.deep * 100).toFixed(1)} cm in the step`); }
   for (const v of [0.7, 1.1, 1.4]) { const w = C.createSteps(build, 'hurt').pick(v); assert.ok(w.half > 0.4 && w.half < 0.6, `${build} at ${v} m/s the right foot comes down at ${w.half}`); } // one round of steps in a recording, not two
+}));
+test('no knee snaps straight where somebody stops out of a run or starts to run', () => both(() => { records(); const dt = 1 / 60;
+  for (let k = 0; k < 48; k += 6) { const m = createMotion({ seed: 0.4, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', style: '', near: 1, ground: null }, a = new Float32Array(ROW), b = new Float32Array(ROW), T = 3.2 + k / 60; let far = 0, at = 0;
+    for (let n = 0; n < 60 * (T + 2.4); n++) { const t = n * dt; speed(s, t > T && t < T + 1.5 ? 0 : 5.4, 9, dt); s.x += s.speed * dt; m.update(dt, s, b); if (t > T) { const d = legs(a, b)[0]; if (d > far) { far = d; at = t - T; } } a.set(b); }
+    assert.ok(far < 31, `${build}, ${k} frames later: ${far.toFixed(1)} degrees ${at.toFixed(2)} s after the stop`); }
+}));
+test('on the steps of a station: whoever stops has his whole feet on them, and goes on without a jerk', () => both(() => { records(); const g = BODY[build], dt = 1 / 60;
+  for (const up of [1, -1]) for (const x0 of [3, 3.12, 3.24]) {
+    const steps = (x) => (x > x0 ? Math.min(17, Math.floor((x - x0) / 0.3) + 1) * 0.175 * up : 0), plane = (x) => Math.max(0, x - x0) * 0.58333 * up, m = createMotion({ seed: 0.4, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', style: '', near: 1, ground: steps }, a = new Float32Array(ROW), b = new Float32Array(ROW), where = `${build} ${up > 0 ? 'up' : 'down'}, steps from ${x0}`; let far = 0, at = 0;
+    for (let n = 0; n < 60 * 8.5; n++) { const t = n * dt; speed(s, t > 5.5 && t < 7 ? 0 : 0.79, 9, dt); s.x += s.speed * dt; s.z = plane(s.x); m.update(dt, s, b); if (n > 60) { const d = legs(a, b)[0]; if (d > far) { far = d; at = t; } } a.set(b);
+      if (t > 6.6 && t < 7) for (const f of m.feet) if (f.on) { const z = steps(f.x + (g.tip - g.heel) / 2); assert.ok(Math.abs(z - f.z) < 0.01, `${where}: a foot stands ${((f.z - z) * 100).toFixed(1)} cm above its step`); /* the middle of the foot is on the step, a heel may hang over */ for (const e of [0.025 - g.heel, g.tip - 0.025]) assert.ok(steps(f.x + e) < f.z + 0.01, `${where}: ${e > 0 ? 'toes in the step before' : 'a heel in the step behind'} him`); } }
+    assert.ok(far < 42, `${where}: ${far.toFixed(1)} degrees at ${at.toFixed(2)} s`);
+  }
 }));
 test('hips point where they should again after walking all the way round, and a move by the game is not a step', () => both(() => { records();
   const yaw = (row) => { const L = loose(row, 0, build); return Math.atan2(L[B.pelvis * 12 + 4], L[B.pelvis * 12]); }, dt = 1 / 60;

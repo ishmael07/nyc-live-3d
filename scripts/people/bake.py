@@ -31,11 +31,25 @@ unit = lambda v: v / np.maximum(1e-9, np.linalg.norm(v, axis=-1, keepdims=True))
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 # ---------------------------------------------------------------- what is in the files
+def teeth(q, r):
+    """Dressing people takes away what nobody sees, and with the lips closed that is half of the mouth: whoever speaks would have gaps in his teeth. Puts it back from the undressed person r."""
+    def mouth(p):
+        h = next(i for i, m in enumerate(map(str, p['mats'])) if 'head' in m); t = np.where(p['M'] == h)[0]; uv = p['UV'][p['F'][t]]; mid = uv.mean(1); t = t[(mid[:, 0] < 0.205) & (mid[:, 1] < 0.38)]
+        return h, t, [tuple(sorted(map(tuple, np.rint(x * 8192).astype(int)))) for x in p['UV'][p['F'][t]]]
+    if list(map(str, q['bones'])) != list(map(str, r['bones'])) or list(map(str, q['shapes'])) != list(map(str, r['shapes'])): return
+    h, a, ka = mouth(q); _, b, kb = mouth(r); have = dict(zip(ka, a)); gone = b[[k not in have for k in kb]]; both = [(have[k], t) for k, t in zip(kb, b) if k in have]
+    if not len(gone) or len(both) < 20: return
+    d = np.median([q['P'][q['F'][i]].mean(0) - r['P'][r['F'][j]].mean(0) for i, j in both], 0)                 # a head may sit a little higher on another body
+    v, f = np.unique(r['F'][gone], return_inverse=True); n = len(q['P']); add = {'P': r['P'][v] + d, 'V': r['V'][v] + int(q['V'].max()) + 1}
+    for k in ('P', 'N', 'UV', 'V', 'BI', 'BW'): q[k] = np.concatenate([q[k], add.get(k, r[k][v]).astype(q[k].dtype)])
+    q['D'] = np.concatenate([q['D'], r['D'][:, v]], 1); q['F'] = np.concatenate([q['F'], f.reshape(-1, 3).astype(q['F'].dtype) + n]); q['M'] = np.concatenate([q['M'], np.full(len(gone), h, q['M'].dtype)]); print(f'mouth: {len(gone)} of {len(b)} triangles put back, moved by {np.linalg.norm(d) * 1000:.1f} mm')
+
 def load(raw, lib, look):
     """→ q (arrays of raw.py), pictures { material: { color, normal, specular or orm } }, info of the wardrobe"""
     wear = os.path.join(lib, 'person.npz')
     if os.path.exists(wear):
         q = dict(np.load(wear)); info = json.load(open(os.path.join(lib, 'look.json'))) if os.path.exists(os.path.join(lib, 'look.json')) else {}; base = info.get('base') or str(q['name']); folders = [lib]
+        if os.path.exists(f'{raw}/{base}.npz'): teeth(q, dict(np.load(f'{raw}/{base}.npz')))
     else: q = dict(np.load(f'{raw}/{look}.npz')); info, base, folders = {}, look, []
     info['base'] = base
     root = next((os.path.join(d, base, 'Textures') for d in (f'{lib}/Adults', f'{lib}/Professions', os.environ.get('ROCKETBOX', '') + '/Adults', os.environ.get('ROCKETBOX', '') + '/Professions') if os.path.isdir(os.path.join(d, base))), None); T = {}

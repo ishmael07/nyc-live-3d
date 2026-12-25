@@ -27,10 +27,11 @@ const apart = (a, b) => { const v = (h) => [1, 3, 5].map((i) => parseInt(h.slice
 export function wardrobe(l, n, r) {
   const out = []; for (let i = 0; i < n; i++) { let best = null, far = -1; for (let k = 0; k < 7; k++) { const c = colours(l, r); let d = 1e9; for (const o of out) d = Math.min(d, Math.min(60, apart(c[2][0], o[2][0])) * 2 + Math.min(40, apart(c[3][0], o[3][0])) + Math.min(30, apart(c[1][0], o[1][0])) + Math.min(40, apart(c[6][0], o[6][0])) + Math.min(30, apart(c.bag[0], o.bag[0]))); if (k && d <= far) continue; far = d; best = c; if (!out.length) break; } out.push(best); } return out;
 }
+const warmth = (l) => ({ tee: 0, shirt: 0, blouse: 0, dress: 0, sweater: 1, blazer: 1, vest: 1, hoodie: 2, jacket: 3, bomber: 3 })[l.top] ?? 4; // coats, parkas and quilted jackets stay at home from May to September, however few bodies there are
 export const season = (month) => (WINTER.includes(month) ? 'w' : MILD.includes(month) ? 'm' : 's');
 const crowds = new Map();
 /** Everybody who can be met in a month (0 to 11), always in the same order: first those who are simply about, then people on duty and the eight of the story, who are only there when somebody asks for them. */
-export function crowd(month) { let L = crowds.get(month); if (!L) { const s = season(month); L = LOOKS.filter((l) => l.share > 0 && !l.duty && l.season.includes(s)).map((l) => ({ ...l })); if (L.length < 6) for (const l of LOOKS) if (l.share > 0 && !l.duty && L.length < 8 && !L.some((o) => o.id === l.id)) L.push({ ...l }); crowds.set(month, (L = L.concat(DUTY, crew(month)))); } return L; }
+export function crowd(month) { let L = crowds.get(month); if (!L) { const s = season(month); L = LOOKS.filter((l) => l.share > 0 && !l.duty && l.season.includes(s)).map((l) => ({ ...l })); if (L.length < 6) for (const l of [...LOOKS].sort((a, b) => warmth(a) - warmth(b))) if (l.share > 0 && !l.duty && L.length < 8 && (s === 'w' || warmth(l) < 4) && !L.some((o) => o.id === l.id)) L.push({ ...l }); crowds.set(month, (L = L.concat(DUTY, crew(month)))); } return L; }
 /** Every look there is, for tests and trials. */
 export const ALL = () => LOOKS;
 
