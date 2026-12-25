@@ -5,7 +5,7 @@ import { miles } from '../../nav/format.js';
 import { hourOf } from '../../nav/eta.js';
 const { max, hypot, abs, cos } = Math, NEAR = 26;
 export function createGuide({ way, at, emit = () => {}, color = '#b07cff' }) {
-  let G = null, tick = 0, no = 0; const mem = () => here.mem, ms = () => (here.app?.live?.now?.() ?? Date.now() / 1000) * 1000, by = (p) => (/^(bike|scooter)$/.test(p.kind) ? 'bike' : 'car'), habit = (g) => (g.by === 'bike' ? 'bike' : g.to.quiet ? 'cab' : 'car'), call = (to) => (!to.name || to.name === 'Dropped pin' ? 'your pin' : to.name);
+  let G = null, tick = 0, no = 0, drawn = { T: null, i: -1, had: false, list: [] }; const mem = () => here.mem, ms = () => (here.app?.live?.now?.() ?? Date.now() / 1000) * 1000, by = (p) => (/^(bike|scooter)$/.test(p.kind) ? 'bike' : 'car'), habit = (g) => (g.by === 'bike' ? 'bike' : g.to.quiet ? 'cab' : 'car'), call = (to) => (!to.name || to.name === 'Dropped pin' ? 'your pin' : to.name);
   const api = {
     /** What the screen shows: see Follow.tells in nav/follow.js, with eta, min, arrive, note, lanes; or null. */ now: null, version: 0,
     get to() { return G?.to || null; }, get track() { return G?.track || null; }, get left() { return G?.track ? max(0, G.track.len - G.s) : G ? hypot(at().x - G.to.x, at().y - G.to.y) : 0; },
@@ -16,7 +16,7 @@ export function createGuide({ way, at, emit = () => {}, color = '#b07cff' }) {
       const n = ++no; api.version++; api.now = null; here.guide = api; if (to) here.bye = null; if (!to) { G = null; return true; } const p = at(); G = { to, track: null, s: 0, off: 0, back: 0, late: 0, busy: true, w: null, by: by(p), clock: null, f: null, note: null }; const g = G; w ||= g.by === 'car' ? chosen(to, [p.x, p.y]) : null;
       if (w) { take(g, w); g.busy = false; } else await find(g); return n === no && !!g.track;
     },
-    paths() { if (!G?.track) return []; const T = G.track, i = T.seg(G.s), o = []; if (G.s > 5) o.push({ pts: T.pts.slice(0, (i + 1) * 2), color: '#7d8693', done: true, car: true }); o.push({ pts: T.pts.slice((i + 1) * 2), color, lead: true, car: true }); return o; },
+    paths() { if (!G?.track) return []; const T = G.track, i = T.seg(G.s), had = G.s > 5; if (drawn.T === T && drawn.i === i && drawn.had === had) return drawn.list; const o = []; drawn = { T, i, had, list: o }; if (G.s > 5) o.push({ pts: T.pts.slice(0, (i + 1) * 2), color: '#7d8693', done: true, car: true }); o.push({ pts: T.pts.slice((i + 1) * 2), color, lead: true, car: true }); return o; },
     update(dt) {
       if (!G || (tick -= dt) > 0) return; const step = 0.2 - tick; tick = 0.2; const p = at(), d = hypot(p.x - G.to.x, p.y - G.to.y), T = G.track, v = abs(p.v || 0); if (d < (G.to.r || NEAR)) return there(p);
       if (!T) { api.now = { icon: 'flag', big: miles(d), small: call(G.to), name: call(G.to), plain: true, d }; if (!G.busy && (G.late += step) > 8) { G.late = 0; find(G); } return; }
