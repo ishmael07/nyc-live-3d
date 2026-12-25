@@ -4,6 +4,7 @@ import { W, HEAD, OUT2, once } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
 import { SHEET } from './shape.js';
 
+export const BOXES = 8; // so many cars and people near the player throw shade and light in a tube
 const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
 void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const COMMON = /* glsl */ `varying vec3 vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK; uniform sampler2D uSign; uniform float uLow;
@@ -15,12 +16,13 @@ vec3 sgnTex(vec2 u){ vec4 c=texture2D(uSign,u); return c.rgb; }
 /** The roadway: p = metres along and to the left. x: colour, n: relief in the frame of the road, r: roughness. deck 1: slabs on girders with joints, 3: in a tube. */
 void roadway(vec2 p, float w, float lanes, float deck, float flags, out vec3 c, out vec3 n, out float r){
   vec2 q=vWpos.xy*.5, dx=dFdx(q), dy=dFdy(q); vec4 a,m; m_free(q,dx,dy,9.,3.,a,m); vec2 fw=fwidth(p); float big=m_vno(p*vec2(.045,.35),4.), mid=m_vno(p*vec2(.4,1.7),5.), fin=m_vno(p*vec2(2.1,6.3),6.);
-  vec3 g=vec3(1.); m_fine(q,dx,dy,9.,3.7,max(fw.x,fw.y),.8,g,m); c=mix(vec3(.088,.087,.086),vec3(.128,.126,.122),big*.7+mid*.3)*a.rgb*g; r=m.z; n=vec3(m.xy,1.);
+  vec3 g=vec3(1.); m_fine(q,dx,dy,9.,3.7,max(fw.x,fw.y),.8,g,m); c=mix(vec3(.088,.087,.086),vec3(.128,.126,.122),big*.7+mid*.3)*a.rgb*g; r=m.z; n=vec3(m.xy*clamp(1.25-max(fw.x,fw.y)*7.,0.,1.),1.);
   float lw=(w-.7)/max(lanes,1.), x=(p.y+w*.5-.35)/lw, in_=fract(x), e=abs(p.y);
   float tr=exp(-pow((abs(in_-.5)*lw-.82)/.30,2.)); c*=1.-.17*tr*(.6+.8*mid); float oil=exp(-pow((in_-.5)*lw/.34,2.)); c*=1.-.24*oil*smoothstep(.25,.75,fin*.5+big*.5); r=mix(r,.62,oil*.35+tr*.12); // the tyres polish two bands, what drips stays between them
   // patches and sealed cracks
   vec2 pc=floor(vec2(p.x/9.3,x)); float ph=m_hsh(pc,41.); if(ph>.86&&lanes>.5){ vec2 f=vec2(fract(p.x/9.3)*9.3-1.5,in_*lw-.35); float k=bnd(f.x,0.,2.5+ph*4.,.06)*bnd(f.y,0.,lw-.7,.06); c=mix(c,vec3(.060,.060,.062)*(.8+.4*mid),k*.85); }
-  float ck=abs(m_vno(p*vec2(.9,1.3),61.)+m_vno(p*vec2(3.1,3.7),62.)*.35-.68); if(uLow<.5) c*=1.-.42*(1.-smoothstep(.004,.014+fw.x*.12,ck))*step(.45,m_vno(p*.13,63.));
+  if(uLow<.5&&deck<2.5){ // cracks: a joint of the paving machine along the lane, now and then one straight across, both sealed with a band of tar
+    float jl=abs((in_-(ph>.5?.02:.98))*lw+(m_vno(vec2(p.x*.5,x),61.)-.5)*.10), on=smoothstep(.52,.60,m_vno(vec2(p.x*.045,floor(x)),63.)); float cx=floor(p.x/7.7), hx=m_hsh(vec2(cx,3.),64.), jx=abs(p.x-(cx+hx)*7.7+(m_vno(vec2(p.y*.8,cx),65.)-.5)*.35)+step(hx,.62)*9.; float tw=.022+.02*m_vno(p*vec2(1.7),66.); float k=max((1.-smoothstep(tw,tw+.008+fw.y,jl))*on,1.-smoothstep(tw,tw+.008+fw.x,jx))*clamp(.05/max(max(fw.x,fw.y),.01),0.,1.); c=mix(c,vec3(.040,.040,.042),k*.8); r=mix(r,.58,k*.7); }
   if(deck>.5&&deck<2.5){ float per=deck<1.5?19.2:9.1, j=abs(fract(p.x/per+.5)-.5)*per, k=clamp((deck<1.5?.07:.022)/max(fw.x,.02),0.,1.)*(1.-smoothstep(deck<1.5?.06:.012,(deck<1.5?.075:.02)+fw.x,j)); c=mix(c,deck<1.5?vec3(.032,.030,.029):vec3(.05),k); if(deck<1.5){ float st=1.-smoothstep(.02,.05,abs(j-.115)); c=mix(c,vec3(.20,.19,.18),st*.6*clamp(.05/max(fw.x,.02),0.,1.)); r=mix(r,.45,st*.6); } c*=1.-.18*exp(-j*1.6); }
   // paint: worn by the tyres that cross it, dirty at the edges
   float wear=smoothstep(.20,.62,m_vno(p*vec2(1.1,9.),71.)*.55+m_vno(p*vec2(7.,23.),72.)*.45+.10), paint=0.; vec3 pc3=vec3(.62,.62,.60); bool one=mod(flags,2.)>.5, tube=mod(floor(flags/32.),2.)>.5; float le=w*.5-.28;
@@ -53,7 +55,9 @@ void main(){
   if(vK.w>.5&&k!=0&&k!=5) ao*=k==6?.55:.72;
   vec3 wn=normalize(T*n.x+B*n.y+N*n.z); float up=max(wn.z,0.), wet=uWet*.6*step(vK.w,.5); c*=1.-.35*wet; r=mix(r,r*.5,wet); float sn=uSnow*smoothstep(.5,.8,wn.z)*step(vK.w,.5); c=mix(c,vec3(.82,.85,.9),sn); lit(c,wn,r,m,ao,glow); }`;
 /** The tubes. Two rows of lamps run along the edges of the ceiling; what they give to a place follows from where it lies in the cross-section, so that a mile of tunnel costs no light at all. */
-const DEEP = /* glsl */ `precision highp float; varying vec3 vWpos; uniform vec3 uEyeW, uSunE; uniform vec4 uOpen[3], uCarA, uCarB, uRow; uniform float uDark, uWet, uTime, uPower;
+const DEEP = /* glsl */ `precision highp float;
+#define LAMPH .72
+ varying vec3 vWpos; uniform vec3 uEyeW, uSunE; uniform vec4 uOpen[3], uCarA, uCarB, uRow; uniform float uDark, uWet, uTime, uPower; uniform vec4 uBoxA[BOXES], uBoxB[BOXES];
 vec2 octN(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.); return n.xy*.5+.5; }
 ${GLSL_MAT}${COMMON}
 void main(){
@@ -78,21 +82,26 @@ void main(){
   else if(k==11){ vec2 p=vU/.4*1.; vec2 q=vec2(fract(p.x+.0),(vU.y-(H-.5))/.4); q=vec2((vU.x-floor(vU.x/.4+.5)*.4)/.4,q.y-.5); vec2 g=abs(fract(q*22.)-.5); float dot_=smoothstep(.42,.28,length(g)), sh=max(step(abs(q.x),.055)*step(-.30,q.y)*step(q.y,.34),step(abs(abs(q.x)-(q.y+.34)*.85),.075)*step(-.36,q.y)*step(q.y,.02)); float far=clamp(fwidth(q.x)*9.,0.,1.); c=vec3(.01); gl_FragColor=vec4(mix(c,vec3(.04,1.,.30)*uPower*9.*mix(dot_,.4,far),sh),0.); gB=vec4(octN(N),.6,.04); return; }
   vec3 wn=normalize(A*n.x+B*n.y+N*n.z), V=normalize(uEyeW-vWpos); float a=big?uRow.z*.5+w*.5:w*.5-1., hl=H-(big?.17:.13), E=0., no=dot(wn,L), nh=wn.z, ns=dot(wn,T);
   float ph=fract(s/uRow.x)-.5, duty=uRow.y/uRow.x; for(int i=0;i<2;i++){ float oo=i==0?a-.2:-a+.2, dO=oo-o, dH=hl-h; float d2=dO*dO+dH*dH+.03, d=sqrt(d2), cs=max((no*dO+nh*dH)/d,0.)*.92+.06; float wob=mix(smoothstep(duty*.5+d*.45,duty*.5-d*.45,abs(ph))/max(duty,.2),1.,clamp(d*.55,0.,1.)); E+=cs/d*wob; }
-  E=(E*.62+.34)*shut; vec3 lampC=sty>.5&&sty<4.5?vec3(1.,.965,.90):vec3(1.,.80,.52), I=lampC*E*uPower;
+  E=(E*.70+.20)*shut*(k==0?1.:mix(.78,1.,smoothstep(.0,2.2,h))); vec3 lampC=sty>.5&&sty<4.5?vec3(1.,.965,.90):vec3(1.,.80,.52), I=lampC*E*uPower;
   // daylight at the mouth: it comes level along the tube, and dies away within some widths of it
   float md=vX.w; vec4 bb=vec4(0.,0.,.25,1.); vec3 day=max(vec3(dot(uOpen[0].yzwx,bb),dot(uOpen[1].yzwx,bb),dot(uOpen[2].yzwx,bb)),0.)+uSunE*.22; I+=day*exp(-md/5.5)*(.55+.45*max(nh,0.))*.8+day*.35/(1.+md*md*.02);
   // the lamps of the car one drives: uCarA place and heading, uCarB: 1 when they burn
   if(uCarB.x>0.){ vec3 cd=vec3(cos(uCarA.w),sin(uCarA.w),0.), d=vWpos-uCarA.xyz; float fw2=dot(d,cd); if(fw2>.5){ float l=length(d), sd=dot(d,vec3(-cd.y,cd.x,0.)); I+=vec3(1.,.93,.80)*uCarB.x*exp(-pow(sd/fw2*2.3,2.))*exp(-pow((d.z/fw2+.06)*4.,2.))*max(dot(wn,-d/l),.05)*22./(l*l+16.); } }
-  float nv=max(dot(wn,V),1e-3); vec3 R=reflect(-V,wn), col=c*I*.31831;
+  // what stands or drives here: dark below it (two rows of lamps throw no hard shadow), the red of its tail lamps and the white of its headlamps on road and tiles. A: place, heading; B: half length, half width, red, white
+  vec3 R=reflect(-V,wn), glint=vec3(0.); float under=1.; for(int i=0;i<BOXES;i++){ vec4 a4=uBoxA[i], b4=uBoxB[i]; if(b4.x<=0.) continue; vec2 d=vWpos.xy-a4.xy; vec2 q=vec2(d.x*a4.z+d.y*a4.w,-d.x*a4.w+d.y*a4.z); if(abs(q.x)>26.||abs(q.y)>9.) continue;
+    if(nh>.6){ vec2 e2=max(abs(q)-b4.xy*.92,0.); float sd=length(e2), wide=b4.y>.5?.42:.16; under*=1.-(b4.y>.5?.80:.55)*exp(-sd*sd/(wide*wide)); }
+    if(b4.z>0.){ vec3 l=vec3(-b4.x-.02-q.x,clamp(q.y,-b4.y*.72,b4.y*.72)-q.y,LAMPH-h); float d2=dot(l,l), dd=sqrt(d2); vec3 lw=vec3(l.x*a4.z-l.y*a4.w,l.x*a4.w+l.y*a4.z,l.z)/dd; float back=smoothstep(.0,.35,-(q.x+b4.x)/dd); I+=vec3(1.,.035,.02)*b4.z*max(dot(wn,lw)*.85+.15,0.)*back/(d2+.35); if(uLow<.5) glint+=vec3(1.,.03,.02)*b4.z*back*pow(max(dot(R,lw),0.),mix(220.,14.,r))*mix(1.6,.25,r); }
+    if(b4.w>0.){ vec3 l=vec3(b4.x-q.x,-q.y,LAMPH-h); float d2=dot(l,l), dd=sqrt(d2), fwd=(q.x-b4.x)/dd; vec3 lw=vec3(l.x*a4.z-l.y*a4.w,l.x*a4.w+l.y*a4.z,l.z)/dd; float cone=exp(-pow(q.y/max(q.x-b4.x,.1)*2.1,2.))*step(b4.x,q.x)*exp(-pow((h/max(q.x-b4.x,.5)-.0)*5.,2.)); I+=vec3(1.,.95,.86)*b4.w*cone*max(dot(wn,lw),.05)*18./(d2+14.); if(uLow<.5) glint+=vec3(1.,.95,.86)*b4.w*max(fwd,0.)*pow(max(dot(R,lw),0.),mix(260.,16.,r))*mix(1.4,.2,r); } }
+  I*=under; float nv=max(dot(wn,V),1e-3); vec3 col=c*I*.31831;
   if(k!=5&&k!=7){ float Ro=dot(R,L), Rs=dot(R,T), F=f0+(1.-f0)*pow(1.-nv,5.)*(1.-r*.7), sp=0.; float bl=.05+r*r*1.1; if(R.z>.02){ float t=(hl-h)/max(R.z,.02); float x=o+Ro*t, z=s+Rs*t; float wd=bl*t*.5+.12; for(int i=0;i<2;i++){ float oo=i==0?a-.2:-a+.2; float g=exp(-pow((x-oo)/wd,2.)); float pz=abs(fract(z/uRow.x)-.5)*uRow.x, wz=max(bl*t*.35,.03); g*=mix(smoothstep(uRow.y*.5+wz,uRow.y*.5-wz,pz),duty,clamp(wz*1.1,0.,1.)); sp+=g*.12/wd; } }
-    col+=lampC*uPower*F*(sp*7.+.30*(1.-.6*r)*.4)*mix(1.,.5,r); col+=day*F*exp(-md/14.)*max(abs(Rs)-.3,0.)*.5; }
+    col+=glint*F*(.6+.4*under)*2.; col+=under*lampC*uPower*F*(sp*7.+.30*(1.-.6*r)*.4)*mix(1.,.5,r); col+=day*F*exp(-md/14.)*max(abs(Rs)-.3,0.)*.5; }
   if(k==5) col=lampC*uPower*(N.z<-.5?7.:4.5); if(k==7) col=c*(I*.31831+uPower*.10);
   gl_FragColor=vec4(col,.85); gB=vec4(octN(wn),r,.04); }`;
-export const LOOK = { uSign: { value: null }, uLow: { value: 0 }, uCarA: { value: new THREE.Vector4() }, uCarB: { value: new THREE.Vector4() }, uRow: { value: new THREE.Vector4(3.05, 2.5, 0.34, 0) }, uPower: { value: 0.5 } };
+export const LOOK = { uSign: { value: null }, uLow: { value: 0 }, uCarA: { value: new THREE.Vector4() }, uCarB: { value: new THREE.Vector4() }, uBoxA: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uBoxB: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uRow: { value: new THREE.Vector4(3.05, 2.5, 0.34, 0) }, uPower: { value: 0.5 } };
 export function materials({ low = false } = {}) {
   LOOK.uLow.value = low ? 1 : 0; const defs = low ? { OUT2_OFF: 1 } : {}, U = { ...W, ...MAT, ...LOOK };
   const open = new THREE.ShaderMaterial({ name: 'raised roads', defines: { ...defs, HAZE: 1 }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + once(HEAD + GLSL_MAT + OPEN), toneMapped: false });
-  const deep = new THREE.ShaderMaterial({ name: 'tunnels', defines: { ...defs }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + (low ? DEEP.replace(/gB=vec4\([^;]*;/g, '') : DEEP), toneMapped: false });
+  const deep = new THREE.ShaderMaterial({ name: 'tunnels', defines: { ...defs, BOXES: low ? 4 : BOXES }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + (low ? DEEP.replace(/gB=vec4\([^;]*;/g, '') : DEEP), toneMapped: false });
   return { open, deep };
 }
 
@@ -111,6 +120,7 @@ export function createSigns({ low }) {
   const limit = (i, v) => at(i, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(10, 10, 236, 236); text('SPEED', 128, 48, 44, '#111'); text('LIMIT', 128, 90, 44, '#111'); text(String(v), 128, 178, 120, '#111'); });
   plate(13, 'CLEARANCE', "12'-1\""); plate(14, 'CLEARANCE', "13'-0\""); plate(15, 'CLEARANCE', "12'-6\""); limit(16, 40); limit(17, 50); at(18, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(10, 10, 236, 236); text('STAY', 128, 66, 58, '#111'); text('IN', 128, 128, 58, '#111'); text('LANE', 128, 190, 58, '#111'); }); plate(19, 'CLEARANCE', "8'-11\"");
   at(20, () => { g.fillStyle = '#e8661c'; g.fillRect(0, 0, 256, 256); text('NO', 128, 80, 70, '#111'); text('TRUCKS', 128, 160, 60, '#111', 226); }); plate(21, 'CLEARANCE', "14'-6\"");
+  at(22, () => { for (const [y, t] of [[0, 'NEW JERSEY'], [86, 'NEW YORK']]) { g.fillStyle = '#ecebe4'; g.fillRect(0, y, 256, 85); g.strokeStyle = '#1c3f78'; g.lineWidth = 5; g.strokeRect(5, y + 5, 246, 75); text(t, 128, y + 44, 40, '#1c3f78', 226, 700); } }); // where the two states meet under the river
   // green ones, drawn for whoever comes near
   const slots = Array.from({ length: SIGNS.green }, () => ({ id: '', at: 0 })); let beat = 0;
   return {

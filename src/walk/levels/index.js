@@ -7,7 +7,7 @@ import { W } from '../shade.js';
 import { RM } from '../play/rooms/light.js';
 import { parse, ofDecks, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
 import { Bag, build, portal, stations, feetOf, K, LINING, cell } from './shape.js';
-import { materials, createSigns, LOOK } from './look.js';
+import { materials, createSigns, LOOK, BOXES } from './look.js';
 import { graphOf } from './graph.js';
 import { createTurn } from './jersey.js';
 const { min, max, abs, hypot, floor, sin, cos } = Math, CELL = 128, LONG = 64;
@@ -15,7 +15,7 @@ async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try {
 /** Lets the picture go on while a long job runs: takes 3 ms at a time. */
 function calm() { let t = performance.now(); return async () => { if (performance.now() - t < 3) return; await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }; }
 
-export function createLevels({ quality, me = null, lamps = null, car = () => null, view = null }) {
+export function createLevels({ quality, me = null, lamps = null, traffic = () => null, view = null }) {
   const low = quality === 'low', group = new THREE.Group(), cells = new Map(), NEAR = low ? 85 : 165, FAR = low ? 380 : 760; group.name = 'raised roads'; let net = null, M = null, S = null, job = null, scanX = 1e9, scanY = 0, on = null, inTube = null, beat = 0, lit = false; const want = [], none = { posts: [], boxes: [], hang: [] };
   const api = {
     group, ready: null, waiting: true, graph: null, get net() { return net; }, get edges() { return net?.edges || []; }, /** 0..1: how deep in a tunnel one is; 1: nothing of the city can be seen any more. */ dark: 0, get tube() { return inTube; }, get deep() { return api.dark >= 1; }, get building() { return !!job || want.length > 0; },
@@ -72,13 +72,19 @@ export function createLevels({ quality, me = null, lamps = null, car = () => nul
   function scan(x, y) {
     want.length = 0; for (const c of cells.values()) { c.d = hypot(max(0, abs(c.x - x) - CELL / 2), max(0, abs(c.y - y) - CELL / 2)); if (c.d > NEAR * 1.3 && c.near && c !== job?.c) wipe(c, 'near'); if (c.d > FAR * 1.12 && c.far && c !== job?.c) wipe(c, 'far'); if (c.d < NEAR + 25 && !c.near) want.push([c.d - 200, c, true]); if (c.d < FAR && !c.far) want.push([c.d, c, false]); } want.sort((a, b) => a[0] - b[0]);
   }
-  const turn = createTurn({ me, net: () => net, car, view });
+  const car = () => traffic()?.mine || null, turn = createTurn({ me, net: () => net, car, view }), rank = [];
+  /** The nearest cars and the player himself, for the shade and the light they give in a tube (look.js). */
+  function boxes(x, y, z) {
+    rank.length = 0; const T = traffic(), n = low ? 4 : BOXES, add = (c) => { if (c.off || c.gone || abs((c.z || 0) - z) > 4) return; const dx = c.x - x, dy = c.y - y, d = dx * dx + dy * dy; if (d > 3600) return; let i = rank.length; if (i >= n) { if (rank[i - 1].dT <= d) return; i--; } while (i > 0 && rank[i - 1].dT > d) { rank[i] = rank[i - 1]; i--; } rank[i] = c; c.dT = d; };
+    if (T) { for (const c of T.cars) add(c); for (const c of T.extra) add(c); } if (!car()) { me.dT = 0; add(me); }
+    for (let i = 0; i < n; i++) { const c = rank[i], A = LOOK.uBoxA.value[i], B = LOOK.uBoxB.value[i]; if (!c) { B.set(0, 0, 0, 0); continue; } if (c === me) { A.set(c.x, c.y, 1, 0); B.set(0.2, 0.2, 0, 0); continue; } A.set(c.x, c.y, cos(c.h), sin(c.h)); const lit = c.on === 0 ? 0 : 1; B.set((c.len || c.l || 4.8) / 2, (c.w || 1.9) / 2, lit * (0.35 + 1.1 * (c.brake || 0)), c === car() ? 0 : lit); }
+  }
   function frame(dt) {
     const x = me.x, y = me.y, z = me.z; beat++; if (hypot(x - scanX, y - scanY) > 14 || (!want.length && !job && beat % 90 === 0)) { scanX = x; scanY = y; scan(x, y); }
     if (!job && want.length) { const [, c, near] = want.shift(); job = { c, near, i: 0, bags: { road: new Bag(), deep: new Bag() }, green: [], lights: [] }; job.bags.road.lights = job.lights; } if (job && work(low ? 2.5 : 3)) job = null;
     const r = net.at(x, y, z), under = r && r.kind === TUBE && r.z < -2 ? r : null, far = under ? mouth(r.e, r.k, r.s) : 0; inTube = under ? r.e : null; api.dark = under ? min(1, far / 85) : 0; LOOK.uPower.value = 0.62 + (0.34 - 0.62) * W.uDark.value; const e = inTube, T = LINING[e?.tag || 0]; LOOK.uRow.value.set(T.step, T.long, T.in, 0);
     const down = z < -1.2; for (const c of cells.values()) { if (!c.near && !c.far) continue; const n = !!c.near && c.d < NEAR + (c.near.shown ? 12 : 0), F = c.far, N = c.near; if (N) { N.shown = n; if (N.road) N.road.visible = n && !api.deep; if (N.deep) N.deep.visible = n && (down || mouthNear(c, x, y)); } if (F) { const v = !n && c.d < FAR; if (F.road) F.road.visible = v && !api.deep; if (F.deep) F.deep.visible = v && (down ? c.d < 420 : c.d < 150); } }
-    box(under, x, y); turn.update(dt, under);
+    if (under) boxes(x, y, z); box(under, x, y); turn.update(dt, under);
   }
   const mouthNear = (c, x, y) => c.d < 110 && hypot(x - c.x, y - c.y) < 260;
   /** The light of the tunnel on whatever is in it: the same numbers a room has (play/rooms/light.js), a box that goes along with the player. */

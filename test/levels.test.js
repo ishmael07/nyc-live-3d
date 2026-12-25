@@ -24,6 +24,9 @@ test('pieces that follow each other meet without a step or a gap', () => {
   // every end that hangs in the air or under ground without a neighbour is an error, unless a tunnel leaves the city there
   let loose = []; for (const e of E) { if (e.bridge || e.ghost) continue; const m = e.x.length - 1; for (const [k, L] of [[0, e.prev], [m, e.next]]) if (!L?.length && abs(e.z[k]) > 0.6) { let near = false; net.all(e.x[k], e.y[k], 1.5, (q, i, z) => { if (q !== e && abs(z - e.z[k]) < 0.8) near = true; }); if (!near) loose.push(`${e.name || e.ref} ${e.i} z${e.z[k].toFixed(1)}`); } } assert.ok(loose.length < 60, `${loose.length} loose ends: ${loose.slice(0, 12).join(', ')}`);
 });
+test('every tube goes on at both ends, and the traffic can follow', async () => {
+  const G = await graphOf(net); for (const e of E) { if (e.ghost || !(e.tag > 0 && e.tag < 5)) continue; for (const k of [0, 1]) { if ((e.f[k ? e.f.length - 1 : 0] & 7) !== TUBE) continue; const L = k ? e.next : e.prev; assert.ok(L?.length, `${e.name} ${e.i} ends at ${k}`); if (k) { const g = G.edges[e.i]; assert.ok(!g.ways[0].length || G.out[g.b].some(([i]) => i !== e.i), `${e.name} ${e.i}: no way on for cars`); } } }
+});
 test('there is room for a truck under every deck', () => {
   let n = 0; const low = []; for (const e of E) { if (e.flat || e.ghost || e.bridge) continue; for (let s = 6; s < e.len - 6; s += 12) { const p = place(e, s); if (kindOf(e, p.k) !== PIERS) continue; net.all(p.x, p.y, -0.6, (q, k, z, o, at) => { if (q === e || q.ghost || at < 5 || at > q.len - 5 || abs(sin(place(q, at).h - p.h)) < 0.5) return; /* what runs alongside is about to join */ const d = p.z - DEEP - z; if (d < -DEEP + 0.5 || p.z - z < 1.2) return; n++; if (d < 3.6) low.push(`${e.name}/${q.name} ${d.toFixed(1)}`); }); } } assert.ok(n > 400, `only ${n} places looked at, ${low.length} low`); assert.ok(low.length < n * 0.05, `${low.length} of ${n} are low: ${low.slice(0, 8).join(', ')}`);
 });
