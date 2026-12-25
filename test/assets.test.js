@@ -14,3 +14,9 @@ test('the numbers themselves', () => {
   for (let i = 0; i < a.n; i++) near(Math.hypot(a.at.normal.a[i * 4], a.at.normal.a[i * 4 + 1], a.at.normal.a[i * 4 + 2]) / 127, 1, 0.02); for (const i of a.index) assert.ok(i < a.n);
 });
 test('nothing is shared, so everything can be handed over', () => { const l = buffers(m); assert.equal(new Set(l).size, l.length); assert.ok(l.every((x) => x instanceof ArrayBuffer)); });
+
+test('a picture leaves the memory once it is on the card and comes back when the card lost it', async () => {
+  const THREE = await import('three'), { lean } = await import('../src/walk/assets/index.js'), make = () => new THREE.CompressedTexture([{ data: new Uint8Array(32).fill(5), width: 8, height: 8 }, { data: new Uint8Array(8).fill(6), width: 4, height: 4 }], 8, 8); let asked = 0;
+  const t = lean(make(), async () => { asked++; return make(); }), v = t.version; t.onUpdate(t); assert.equal(t.mipmaps[0].data.length + t.mipmaps[1].data.length, 0); assert.ok(!t.source.dataReady && !asked); assert.equal(t.mipmaps[0].width, 8, 'its size stays known');
+  t.onUpdate(t); t.onUpdate(t); await new Promise((r) => setTimeout(r, 5)); assert.equal(asked, 1); assert.ok(t.source.dataReady && t.version > v && t.mipmaps[0].data[0] === 5 && t.mipmaps[1].data.length === 8); t.onUpdate(t); assert.equal(t.mipmaps[0].data.length, 0);
+});

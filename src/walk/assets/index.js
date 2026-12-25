@@ -17,9 +17,16 @@ const again = async (f, n = 3) => { for (let i = 0; ; i++) try { return await f(
 export function loadModel(path) {
   if (!got.has(path)) got.set(path, again(() => ask(address(path))).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; })); return got.get(path);
 }
-let ktx = null;
+let ktx = null; const none = new Uint8Array(0);
+/** Once the picture is on the card its copy in memory goes (70 MB in Times Square on a phone). Should the card ask for it again, because a phone slept and lost everything, it is fetched once more. */
+export function lean(t, fetchAgain) {
+  let busy = false; t.onUpdate = () => {
+    if (t.source.dataReady) { for (const m of t.mipmaps) m.data = none; t.source.dataReady = false; return; }
+    if (busy) return; busy = true; fetchAgain().then((f) => { t.mipmaps.forEach((m, i) => { m.data = f.mipmaps[i].data; }); t.source.dataReady = true; t.needsUpdate = true; }, () => {}).then(() => { busy = false; });
+  }; return t;
+}
 /** A .ktx2 file as a texture (or an array of textures). srgb: colours, not numbers. */
 export async function loadPicture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
   if (!ktx) { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); ktx = new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); }
-  const t = await again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
+  const fetchIt = () => again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }), t = lean(await fetchIt(), fetchIt); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 }
