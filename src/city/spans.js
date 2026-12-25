@@ -86,6 +86,8 @@ export function lowered(b, dx, dy) {
   for (let k = 0; k < S.tiers.length; k++) { const T = S.tiers[k], hit = (p) => { const o = over(...p); return o > 0 && z + T.dz > o - 3; }; if (T.polys.some((q) => { const p = q[0].pts; if (hit(mid(p))) return true; for (let i = 0; i < p.length; i += 2) if (hit([p[i], p[i + 1]])) return true; return false; })) { S.tiers = S.tiers.slice(0, k); cut = true; break; } z += T.dz; }
   const free = (x, y, top) => { const o = over(x, y); return !o || top <= o - 3; }, wings = S.wings.filter((w) => free((w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2, w.eave)), objects = S.objects.filter((o) => o.z0 <= z + 0.5 && free(o.x, o.y, o.top)); if (wings.length < S.wings.length || objects.length < S.objects.length) { cut = true; S.wings = wings; S.objects = objects; } return cut;
 }
+/** Bridges that carry an elevated line on their upper deck: over their span no post of that line stands, neither on the road nor in the river. */
+export const hangs = (x, y) => { for (const b of CROSSINGS) if (b.train && beside(b, x, y)) { along(b, x, y, q); if (q[0] > b.lift.t[0] - 9 && q[0] < b.lift.t[1] + 9 && abs(q[1]) < b.half) return true; } return false; };
 /** Streets of the map that lie high up on these bridges: on foot nothing of them belongs on the ground or the water. */
 export const RAISED = /^(Manhattan|Brooklyn|Williamsburg|Ed Koch Queensboro|Queensboro|George Washington|Verrazz?ano-Narrows|Bronx-Whitestone|Throgs Neck|Robert F\. Kennedy|Triborough|Kosciuszko) Bridge/;
 /** Does a piece of a street, or the greater part of it, lie on a bridge of the table? */
