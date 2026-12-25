@@ -11,8 +11,9 @@ const CLS = Object.keys(PACE), RAMP = 1, HIGH = 2, BRIDGE = 4, TUNNEL = 8, fast 
 const WHEELS = { bike: 1.12, cycleway: 1.12, path: 0.75, pedestrian: 0.7, track: 0.8, tertiary: 1.02, residential: 1, unclassified: 1, secondary: 0.95, primary: 0.9, living_street: 0.8, service: 0.6, trunk: 0.8 }; // how fast a bike gets on compared with its average, and with that where it likes to go
 /** Where a bike may go: lanes and paths, parks, and streets that are no highways. */
 export const cycles = (r) => r.s !== 't' && (r.k ? r.k in WHEELS : r.c in WHEELS && r.sub !== 'driveway' && r.sub !== 'parking_aisle' && !/Expressway/.test(r.name || '') && !(r.c === 'trunk' && (r.link || r.s === 'b' || /Drive|Highway|Bridge/.test(r.name || ''))));
-/** Where the walk mode has a roadway: no tunnels, no viaducts of the motorways, no yards behind gates. */
-export const drivable = (r) => r.c in PACE && r.s !== 't' && !(r.s === 'b' && (r.l || 1) > 0 && (r.c === 'motorway' || r.c === 'trunk')) && r.sub !== 'driveway' && r.sub !== 'parking_aisle';
+const FAST = (c) => c === 'motorway' || c === 'trunk';
+/** Where a car can go: everything but the yards behind gates. Highways on piers, the great bridges and the tunnels too (levels/net.js knows how high they run); not the passages under single houses. */
+export const drivable = (r) => r.c in PACE && (r.s !== 't' || FAST(r.c) || (r.l || 0) < 0 || /unnel|nderpass/.test(r.name || '')) && r.sub !== 'driveway' && r.sub !== 'parking_aisle';
 
 export class Roads {
   /** bike: the net for bikes; all: every road with a class, also those that cannot be driven here. */

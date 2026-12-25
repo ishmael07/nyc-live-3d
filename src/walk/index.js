@@ -4,7 +4,7 @@ import './walk.css';
 import { createPlay } from './play/index.js';
 import { toLngLat } from '../geo.js';
 import { createView } from './view.js';
-import { createStreets } from './streets.js';
+import { createStreets } from './streets.js'; import { createLevels } from './levels/index.js';
 import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
 import { createSight } from './eye.js';
@@ -74,7 +74,7 @@ export async function createWalk(app) {
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else if (!play.hooks.back()) walk.exit(); } if (!on) return;
       const street = !ins.state; boards3.near.value = !street && !me.first ? 2.6 : 0; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
       ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) me.walk(inp, dt, ground, jump); ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze, openings); ins.draw(now, view.cam); view.square = lamps.square; view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
-      if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside; for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); play.hooks.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
+      if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside && (!levels.deep || g === levels.group || g === traffic.group || g === scene); /* deep in a tunnel nothing of the street can be seen */ for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); play.hooks.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
@@ -85,6 +85,7 @@ export async function createWalk(app) {
   const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env, portals: roomOf(gates) }), icons = plain ? null : createIcons({ quality, solids, streets }); walk.solids = solids; walk.icons = icons; if (icons) streets.own = icons.own; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
   const sight = createSight({ streets, solids, icons, traffic: () => walk.traffic.near });
   icons?.raise(outdoors); // the paths of the great bridges lead up from the street
+  const levels = createLevels({ quality, me, lamps, view, traffic: () => walk.traffic }); streets.levels = walk.levels = levels; levels.raise(outdoors); view.scene.add(levels.group); parts.push(levels); // highways, ramps, tunnels
   const trees = createTrees({ streets, quality }); view.scene.add(trees.group); parts.push(trees); walk.trees = trees; streets.setSeason({ bare: 0.62, autumn: 0.3 }[trees.season] || 0); const signs = createSigns({ streets, quality, renderer: sc.renderer, things: props.things }); view.scene.add(signs.group); parts.push(signs); walk.signs = signs;
   const traffic = createTraffic({ streets, quality, buses: () => app.bus.list }); view.scene.add(traffic.group); parts.push(traffic); walk.traffic = traffic;
   let tick = -1; const water = createWater({ low, ultra: quality === 'ultra', base, sky: view.sky.U.tSeen, view }); view.scene.add(water.group); view.parts.motion.lawn = (x, y) => !walk.inside && Math.hypot(x - me.x, y - me.y) < 14 && streets.turf(x, y) > 0; parts.push({ group: water.group, update: () => { water.update(ctx, streets.reach); if (tick !== streets.loading) { tick = streets.loading; view.wide = false; for (const c of streets.chunks.values()) if (c.wet) { view.wide = true; break; } } } }); walk.water = water; streets.on.add.push(water.add); streets.on.drop.push(water.drop);
@@ -122,7 +123,7 @@ export async function createWalk(app) {
     const n = ++wish, wanted = () => n === wish && on, d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3; let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('The cab')); return; } if (!wanted()) return; if (!s) return app.toast('There is no street there to walk on');
     app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: s.look || [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${(to.fare ?? fare(d)).toFixed(2)}.`); if (nav.trip) nav.stop(); });
   }
-  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(() => (walk.play?.vehicle ? null : ins.offer())); walk.ins = ins; const outside = [...(solids ? [solids.group, icons.group] : []), streets.group, stairs.group, portals.group, water.group, grass.group, trees.group, signs.group, sheds.group, roofs.group, props.group, traffic.group, boards.group];
+  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(() => (walk.play?.vehicle ? null : ins.offer())); walk.ins = ins; const outside = [levels.group, ...(solids ? [solids.group, icons.group] : []), streets.group, stairs.group, portals.group, water.group, grass.group, trees.group, signs.group, sheds.group, roofs.group, props.group, traffic.group, boards.group];
   walk.outside = outside; // play/rooms hides them while no window shows the street
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   walk.phone = phone; // play/rooms: the closet at home and the settings are one
