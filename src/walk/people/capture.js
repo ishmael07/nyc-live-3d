@@ -48,10 +48,13 @@ export function tidy(dt) { clock += dt; if (recorded.keys < 6e6) return; for (co
 
 // ---------------------------------------------------------------- steps
 const Q0 = R.turns(), Q1 = R.turns(), M0 = new Float32Array(6), P1 = R.pose();
-/** What the engine has to know about a recorded step: D, the share of the cycle a foot stands; and for each foot where it stands, seen from the body when it comes down (x, y, turn), how far it is from there when it leaves the
+/** Nobody walks like a clock: the right foot comes down a little before or after half of the way from one step of the left foot to its next, with a limp a long time before. half: at which share of the way. In a phase the left foot comes down at 0 and the right one at
+ *  0.5; way() says which share of the way the body has come by then, phase() the other way round. */
+export const way = (p, half) => (p < 0.5 ? 2 * half * p : half + 2 * (1 - half) * (p - 0.5)), phase = (d, half) => (d < half ? d / (2 * half) : 0.5 + (d - half) / (2 * (1 - half)));
+/** What the engine has to know about a recorded step: D, the share of the cycle a foot stands; half: see way(); and for each foot where it stands, seen from the body when it comes down (x, y, turn), how far it is from there when it leaves the
  *  ground and when it comes down (a shoe settles and slips a little), and how high its sole is then. */
 function feel(c) {
-  const e = c.e; c.run = c.name.startsWith('run'); if (!c.run && e[0] > 0.5) e[0] = 0.004; const [rl, rs, ll] = e; c.D = c.run ? min(0.47, (ll + rl - rs) / 2) : max(0.53, (ll + rl + 1 - rs) / 2); c.foot = [];
+  const e = c.e; c.run = c.name.startsWith('run'); if (!c.run && e[0] > 0.5) e[0] = 0.004; const [rl, rs, ll] = e; c.D = c.run ? min(0.47, (ll + rl - rs) / 2) : max(0.53, (ll + rl + 1 - rs) / 2); c.half = rs; c.foot = [];
   for (let i = 0; i < 2; i++) {
     const g = FEET + i * 6, down = i ? rs : 0, off = i ? (c.run ? rl : rl + 1) : ll, at = (u) => { c.at(u, Q0, M0); R.soles(Q0, M0[0], M0[1], M0[2], P1, c.b); return [P1[g] + c.S * (u - down), P1[g + 1], P1[g + 4], P1[g + 2]]; }, some = [0.3, 0.4, 0.5, 0.6, 0.7].map((k) => at(down + (off - down) * k)), mid = [0, 1, 2].map((q) => some.map((v) => v[q]).sort((a, b) => a - b)[2]), a = at(off), z = at(down);
     c.foot.push({ x: mid[0], y: mid[1], turn: mid[2], off: [mid[0] - a[0], mid[1] - a[1], mid[2] - a[2], a[3]], on: [mid[0] - z[0], mid[1] - z[1], mid[2] - z[2], z[3]] });
@@ -60,11 +63,11 @@ function feel(c) {
 /** From phase p, where the left foot comes down at 0, leaves at D and the right one follows half a cycle later, to the time in the clip where the same happens. */
 function when(c, p, D) { const [rl, rs, ll] = c.e; let a, b, x, y; if (c.run) { if (p < D) [a, b, x, y] = [0, D, 0, ll]; else if (p < 0.5) [a, b, x, y] = [D, 0.5, ll, rs]; else if (p < 0.5 + D) [a, b, x, y] = [0.5, 0.5 + D, rs, rl]; else [a, b, x, y] = [0.5 + D, 1, rl, 1]; } else if (p < D - 0.5) [a, b, x, y] = [0, D - 0.5, 0, rl]; else if (p < 0.5) [a, b, x, y] = [D - 0.5, 0.5, rl, rs]; else if (p < D) [a, b, x, y] = [0.5, D, rs, ll]; else [a, b, x, y] = [D, 1, ll, 1]; return x + ((p - a) / (b - a)) * (y - x); }
 /** One clip at phase p: turns into Q, hips and feet into P. A foot that stands does not move and lies on the ground, whatever the recording says; what it is off by goes in and out while it is in the air. The clip runs a little faster and
- *  slower than the phase, but the body goes on evenly. */
-export function stepAt(c, p, D, Q, P, much = null) {
-  p -= floor(p); const u = when(c, p, D), lag = c.S * (u - p); c.at(u, Q, M0, much); R.soles(Q, M0[0] + lag, M0[1], M0[2], P, c.b);
+ *  slower than the phase, but the body goes on evenly. half: when the right foot comes down, if that is not up to this clip alone. */
+export function stepAt(c, p, D, Q, P, much = null, half = c.half) {
+  p -= floor(p); const u = when(c, p, D), d = way(p, half), lag = c.S * (u - d); c.at(u, Q, M0, much); R.soles(Q, M0[0] + lag, M0[1], M0[2], P, c.b);
   for (let i = 0; i < 2; i++) {
-    const f = c.foot[i], q = (p + i * 0.5) % 1, g = FEET + i * 6, lie = R.roll(P[g + 3]); if (q < D) { P[g] = f.x - c.S * q; P[g + 1] = f.y; P[g + 2] = 0; P[g + 4] = f.turn; P[g + 5] = P[g + 3] > 0 ? lie : P[g + 5]; continue; }
+    const f = c.foot[i], q = (p + i * 0.5) % 1, g = FEET + i * 6, lie = R.roll(P[g + 3]); if (q < D) { P[g] = f.x - c.S * (i ? (p < 0.5 ? d + 1 : d) - c.half : d); P[g + 1] = f.y; P[g + 2] = 0; P[g + 4] = f.turn; P[g + 5] = P[g + 3] > 0 ? lie : P[g + 5]; continue; }
     const s = (q - D) / (1 - D), a = 1 - ease(s / 0.6), b = ease((s - 0.4) / 0.6), k = 1 - ease(s / 0.2); P[g] += f.off[0] * a + f.on[0] * b; P[g + 1] += f.off[1] * a + f.on[1] * b; P[g + 2] = max(0, P[g + 2] - f.off[3] * (1 - s) - f.on[3] * s); P[g + 4] += f.off[2] * a + f.on[2] * b; if (P[g + 3] > 0) P[g + 5] += (lie - P[g + 5]) * k;
   } return P;
 }
@@ -80,16 +83,16 @@ const LADDER = { m: {}, f: {} };
 const ladder = (b, name) => { const L = LADDER[b]; if (L[name]) return L[name]; const l = (WALKS[b][name] || name).split(' ').map((n) => CLIPS[b].get(n)); if (l.some((c) => !c)) return null; return (L[name] = l.sort((a, c) => a.v - c.v)); };
 /** Whether the recordings of a way of walking are here. */
 export const walks = (build, name) => !!ladder(build, name);
-/** One person's own way: pick(v) finds the two recordings on both sides of a speed (metres a second for somebody of 1.78 m), then S: metres per cycle, D: share a foot stands, land: where the feet come down, and pose(). null while the clips are not here. */
+/** One person's own way: pick(v) finds the two recordings on both sides of a speed (metres a second for somebody of 1.78 m), then S: metres per cycle, D: share a foot stands, half: when the right one comes down, X: where each comes down, seen from the body, and pose(). null while the clips are not here. */
 export function createSteps(build, name) {
   const L = ladder(build, name); if (!L) return null; for (const c of L) if (!c.k) c.open();
   const me = {
-    name, a: L[0], b: L[0], k: 0, S: 1, D: 0.6, X: 0.3,
-    pick(v) { let i = 0; while (i < L.length - 2 && v > L[i + 1].v) i++; const a = (me.a = L[i]), b = (me.b = L[min(i + 1, L.length - 1)]), k = (me.k = a === b ? 0 : limit((v - a.v) / (b.v - a.v), 0, 1)), s = a.S + (b.S - a.S) * k; me.S0 = s; me.S = v < a.v ? s * (max(v, 0.12) / a.v) ** 0.55 : v > b.v ? s * (v / b.v) ** 0.5 : s; me.D = a.D + (b.D - a.D) * k; me.X = ((a.foot[0].x + a.foot[1].x) * (1 - k) + (b.foot[0].x + b.foot[1].x) * k) / 2; return me; },
-    /** Turns into Q, hips and feet into P, for a step of S metres. */
-    pose(p, S, Q, P, much = null) {
-      const { a, b, k, D } = me; stepAt(a, p, D, Q, P, much); if (k > 0.004) { stepAt(b, p, D, Q1, P1, much); R.toward(Q, Q1, k); for (let i = HX; i < FEET + 12; i++) P[i] += (P1[i] - P[i]) * k; }
-      const q = S / me.S0; if (abs(q - 1) > 0.002) { for (const g of [FEET, FEET + 6]) P[g] *= q; const h = limit((1 - q * q) * me.X * me.X * 0.6, -0.05, 0.03); P[HX + 2] += h * (0.5 + 0.5 * cos(4 * Math.PI * (p - 0.04))); } // a longer step lowers the hips while both feet are down
+    name, a: L[0], b: L[0], k: 0, S: 1, D: 0.6, half: 0.5, X: [0.3, 0.3],
+    pick(v) { let i = 0; while (i < L.length - 2 && v > L[i + 1].v) i++; const a = (me.a = L[i]), b = (me.b = L[min(i + 1, L.length - 1)]), k = (me.k = a === b ? 0 : limit((v - a.v) / (b.v - a.v), 0, 1)), s = a.S + (b.S - a.S) * k; me.S0 = s; me.S = v < a.v ? s * (max(v, 0.12) / a.v) ** 0.55 : v > b.v ? s * (v / b.v) ** 0.5 : s; me.D = a.D + (b.D - a.D) * k; me.half = (a.S * a.half * (1 - k) + b.S * b.half * k) / s; for (let i = 0; i < 2; i++) me.X[i] = a.foot[i].x * (1 - k) + b.foot[i].x * k; return me; },
+    /** Turns into Q, hips and feet into P, at phase p, for a step of S metres. half: when the right foot comes down, if somebody else says so. */
+    pose(p, S, Q, P, much = null, half = me.half) {
+      const { a, b, k, D } = me; stepAt(a, p, D, Q, P, much, half); if (k > 0.004) { stepAt(b, p, D, Q1, P1, much, half); R.toward(Q, Q1, k); for (let i = HX; i < FEET + 12; i++) P[i] += (P1[i] - P[i]) * k; }
+      const q = S / me.S0; if (abs(q - 1) > 0.002) { for (const g of [FEET, FEET + 6]) P[g] *= q; const x = (me.X[0] + me.X[1]) / 2, h = limit((1 - q * q) * x * x * 0.6, -0.05, 0.03); P[HX + 2] += h * (0.5 + 0.5 * cos(4 * Math.PI * (p - 0.04))); } // a longer step lowers the hips while both feet are down
       return P;
     },
   }; return me;
