@@ -192,7 +192,7 @@ async function boot() {
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
     onTunnel(v) { cityVisible(); markers.group.visible = !v; relight(); },
     onExit() { struct.setRide(false); cityVisible(); for (const [id, v] of hidden) map.setLayoutProperty(id, 'visibility', v); hidden = []; hud.hidden = true; document.body.classList.remove('riding'); panel.snap(1); panel.render(); } });
-  const fade = $('fade'), dip = (fn) => { fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => fade.classList.remove('on'), 160); }, 190); };
+  const fade = $('fade'), dip = (fn) => { fade.classList.add('on'); setTimeout(() => { try { fn(); } finally { setTimeout(() => fade.classList.remove('on'), 160); } }, 190); };
   app.ride = (o) => { noWalk(); dip(() => enter(o)); }; const enter = (o) => {
     app.following = null;
     if (!ride.active) { const order = map.getLayersOrder(), from = order.indexOf(sc.layer.id); hidden = order.filter((id, i) => i !== from && (i > from || map.getLayer(id).type === 'symbol' || /^(lines|busroute|stations)/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none'); }
