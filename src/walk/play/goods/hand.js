@@ -123,6 +123,6 @@ export function createHand(play, on = {}) {
     },
     /** Before the first thing is held the program is built, so that the first bite does not stop the picture. */
     warm() { if (spare) return; spare = mesh(new Clay().of(0xffffff).box(0, 0, 0, 0.001, 0.001, 0.001, '').done(), skin(null), false); spare.visible = true; spare.matrix.makeTranslation(me.x, me.y, me.z - 3); spare.matrixWorldNeedsUpdate = true; group.add(spare); setTimeout(() => spare.removeFromParent(), 6000); },
-    reset() { const f = G.act, q = G.todo; G.act = G.todo = null; G.on = false; H.reach = H.low = 0; f?.(true); q?.done(false); S.next = null; S.gone = false; if (S.id) { S.phase = ''; H.e = 0; S.go = 0; } H.dig = H.wave = 0; for (const f of fly.splice(0)) { f.m.removeFromParent(); f.m.material.dispose(); f.b.used--; } bits.length = 0; for (const L of [...lying]) if (!L.keep) gone(L); steam.visible = false; },
+    reset() { const f = G.act, q = G.todo; G.act = G.todo = null; G.on = false; H.reach = H.low = 0; f?.(true); q?.done(false); if (S.next !== null) { const n = S.next; S.next = null; build(n.id, n.full); H.kr = 0; } /* what was just put away or taken out is so at once */ S.gone = false; if (S.id) { S.phase = ''; H.e = 0; S.go = 0; } H.dig = H.wave = 0; for (const f of fly.splice(0)) { f.m.removeFromParent(); f.m.material.dispose(); f.b.used--; } bits.length = 0; for (const L of [...lying]) if (!L.keep) gone(L); steam.visible = false; },
   }; const T2 = new THREE.Matrix4(); return api;
 }
