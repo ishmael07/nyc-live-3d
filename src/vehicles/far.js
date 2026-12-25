@@ -34,7 +34,7 @@ export function farTrain(c, cab) {
 }
 export function farBus(s, x0, x1, livery) {
   const b = new Builder(), [v0, v1] = R5(livery), cell = (k) => [BUS[k][0], v0, BUS[k][1], v1], [t0, t1] = R5(4);
-  box(b, { x0, x1, w: s.w, h: s.h, zw: s.h - 0.42, lean: s.lean }, { right: cell('right'), left: cell('left'), front: cell('front'), rear: cell('rear'), top: [0, t0, 0.4, t1] }, 0, null);
+  box(b, { x0, x1, w: s.w, h: s.h, zw: s.h - 0.42, lean: s.lean && (s.far ?? s.lean) }, { right: cell('right'), left: cell('left'), front: cell('front'), rear: cell('rear'), top: [0, t0, 0.4, t1] }, 0, null);
   return toGeometry(b.raw());
 }
 

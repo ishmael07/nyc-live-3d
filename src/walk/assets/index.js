@@ -1,4 +1,5 @@
 // Models and pictures made by the scripts under scripts/assets: fetched once, when they are first needed. Everything here can fail: then the caller keeps what it has.
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as THREE from 'three';
 import { dataUrl } from '../../city/source.js';
 import { createWork } from '../work.js';
@@ -19,6 +20,6 @@ export function loadModel(path) {
 let ktx = null;
 /** A .ktx2 file as a texture (or an array of textures). srgb: colours, not numbers. */
 export async function loadPicture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
-  ktx ||= import('three/addons/loaders/KTX2Loader.js').then(({ KTX2Loader }) => { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); return new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); }).catch((e) => { ktx = null; throw e; });
-  const t = await again(async () => (await ktx).loadAsync(address(path))); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
+  if (!ktx) { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); ktx = new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); }
+  const t = await again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 }

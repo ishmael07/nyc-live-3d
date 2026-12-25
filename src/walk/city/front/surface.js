@@ -69,7 +69,7 @@ Surf f_door(vec2 p, vec4 L, bool metal, vec3 tint, float sd, float px, out float
   float d=f_dirt(p,y,sd); s.c=mix(s.c,vec3(.10,.09,.075),d*.40); s.r=mix(s.r,.75,d*.5); return s; }
 /** All of it: writes the pixel. */
 void shopFront(int slot, int fl, vec2 p, vec4 L, vec3 tint, float sd, vec3 N, vec3 T, vec3 B){
-  if(slot==32){ vec3 V=normalize(uEyeW-vWpos); if(dot(N,V)<0.) N=-N; float F=.04+.96*pow(1.-clamp(dot(N,V),.02,1.),5.), k; F=2.*F/(1.+F); k=clamp(F*1.5+.09,0.,1.); if(ignW(gl_FragCoord.xy)>k) discard; lit((across(vWpos,reflect(-V,N),N)*F+volE(vWpos,N)*.004)/k*1e-3,N,.05,0.,0.,1e3); return; } // seen through: a few of its points are drawn, the more the more it mirrors
+  if(slot==32){ vec3 V=normalize(uEyeW-vWpos); if(dot(N,V)<0.) N=-N; float F=.04+.96*pow(1.-clamp(dot(N,V),.02,1.),5.), k; F=2.*F/(1.+F); k=clamp(F*1.5+.09,0.,1.); if(ignW(gl_FragCoord.xy)>k) discard; lit((mir(reflect(-V,N),N,F/k)+gE*.004/k)*1e-3,N,.05,0.,0.,1e3); return; } // seen through: a few of its points are drawn, the more the more it mirrors
   float px=max(length(fwidth(p)),1e-4), m=0.; Surf s; if(slot==28&&(fl&4)!=0) tint=mix(tint,vec3(.018),smoothstep(-px*1.5,px*1.5,abs(fract((p.x+p.y)*2.3)-.5)-.25)); if(slot==23){ f_cloth(p,L.xy,L.zw,tint,sd,fl,px,N,T,B); return; }
   if(slot==22){ float cov; s=f_gate(p,L.xy,L.zw,(fl>>1)&3,tint,sd,px,m,cov); if(cov<.99&&ignW(gl_FragCoord.xy)>cov) discard; }
   else if(slot==21) s=f_foot(p,L.xy,tint,sd,px,m); else if(slot==24) s=f_frame(p,L.xy,(fl&1)!=0,tint,sd,px,m);

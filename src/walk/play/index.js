@@ -43,7 +43,7 @@ export function createPlay(deps) {
     /** Something the map shows: marks.set('job', { x, y, color, icon, name, ring: metres }) */
     mark(id, m) { if (m) marks.set(id, m); else marks.delete(id); },
     /** Puts the player somewhere else, behind a dip to black. to: { x, y, heading } anywhere on a street. */
-    move: (to, text) => new Promise((ok) => app.dip(() => { walk.enter({ stay: false, heading: 0, ...to }); if (text) app.toast(text); ok(); })),
+    move: (to, text) => new Promise((ok) => app.dip(() => { if (walk.active === false) return ok(); walk.enter({ stay: false, heading: 0, ...to }); if (text) app.toast(text); ok(); })),
     hooks: {
       steer(inp, dt, jump) { if (play.busy) { inp.x = inp.y = 0; } if (play.jobs?.first?.(inp, dt)) return true; for (const p of parts) if (p.move?.(inp, dt, jump)) return true; return me.mode === 'down'; },
       camera(dt, world, aspect, t) { if (play.jobs?.film?.(dt, world, aspect, t)) return true; for (const p of parts) if (p.camera?.(dt, world, aspect, t)) return true; return false; },

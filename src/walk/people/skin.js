@@ -67,7 +67,7 @@ vec3 eyeball(){
   float pu=mix(1.85,3.0,uDark), aa=max(px*.7,.10); iris=mix(vec3(.0035),iris,smoothstep(pu-aa,pu+.18+aa,ri));
   float cor=smoothstep(.45,1.,U), vein=0.; if(px<.45){ vec3 q=vec3(v.y*R*.32,v.z*R*1.6,sd*3.+vI.x*7.); vein=smoothstep(.60,.80,n3(q+n3(q*2.3)*1.2))*cor; } vec3 w=mix(vec3(.46,.425,.40),vec3(.38,.27,.235),cor*.75); w=mix(w,vec3(.40,.15,.12),vein*.38); if(u<0.) w=mix(w,vec3(.40,.17,.145),smoothstep(-.80,-.97,u)*.85); // the pink corner beside the nose
   vec3 c=mix(iris,w,smoothstep(5.75-aa,6.35+aa,r)); float in_=smoothstep(6.5,5.5,r); vec3 n=normalize(mix(v,normalize(v*R-g*(R-7.8)),in_)); gBall=n; gEye=1.; gRough=mix(.20,.055,in_);
-  gLid=smoothstep(-.4,3.4,up)*mix(.55,1.,smoothstep(0.,1.3,lo)); c*=mix(.16,1.,gLid)*mix(1.,.86,smoothstep(8.,13.,abs(d.x))); gOcc=mix(.35,1.,gLid); gWetK=exp(-pow((lo-.35)/max(.30,px*.6),2.))*step(U,1.)*(1.-vLook.x); return c; }
+  gLid=smoothstep(-.4,3.4,up)*mix(.55,1.,smoothstep(0.,1.3,lo)); c*=mix(.16,1.,gLid)*mix(1.,.86,smoothstep(8.,13.,abs(d.x))); gOcc=mix(.35,1.,gLid); float wl=(lo-.35)/max(.30,px*.6); gWetK=exp(-wl*wl)*step(U,1.)*(1.-vLook.x); return c; }
 vec3 paint(){
   int p=int(vI.z+.5); if(uNoHead>.5&&vP.z>1.455&&p!=12) discard; if(vI.y!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.y>0.?r<vI.y:r>=-vI.y) discard; }
   if(p==3) return eyeball()*vC;
@@ -85,7 +85,7 @@ vec3 paint(){
     #ifdef NEARBY
       if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
-    if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
+    if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; vec2 lp=(hu-vec2(.5,.412))/vec2(.066,.0195); float lip=hu.x<1.?exp(-pow(dot(lp,lp),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
   vec4 k=uKind[p]; gOcc*=vP.w; { vec3 t0=uTone[p]; float big=max(vC.r,max(vC.g,vC.b)), l=dot(c,vec3(.3,.6,.1))/max(dot(t0,vec3(.3,.6,.1)),1e-3); l=1.+(l-1.)*clamp(3./big,.2,1.); c=mix(c,t0*l,max(.7,smoothstep(2.,5.,big))*m.r); } /* plain cloth has one colour: packing leaves red and green specks in it, and a black coat that comes in red would show them ten times as strong */ c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
   #ifdef NEARBY
     { vec4 w=texture(uWeave,vec3(q/uSize.z*k.y,k.x)); float s=uStrong[p]; gT.xy+=(w.rg*2.-1.)*s; c*=1.+(w.b-.5)*1.5*s; gOcc*=mix(1.,.72+.28*w.a,s*smoothstep(.004,.001,px)); gRough+=(.5-w.a)*.10*s; }

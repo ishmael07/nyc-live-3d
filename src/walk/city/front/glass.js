@@ -39,24 +39,27 @@ vec3 g_sun; // direction to the sun in the frame of the wall: along it, up, out
 /** Light on something Y metres behind the glass: lamps, the sky through the window, and the sun where it comes in. */
 vec3 g_light(vec3 p, float W, float Hg, float lamp, vec3 E, float open, float face, vec3 T, vec3 N){ vec3 l=vec3(lamp)+E*open*(.155*exp(-p.z*.85)+.007); if(g_sun.z>.06&&uNight<.5){ vec2 g=p.xy+g_sun.xy/g_sun.z*p.z; float k=smoothstep(.0,.05,min(g.x,W-g.x))*smoothstep(.0,.04,Hg-g.y)*smoothstep(.0,.04,g.y-.3); if(k>.01) l+=uSunE*face*k*.26*sunVis(vWpos+T*(g.x-p.x)+vec3(0.,0.,g.y-p.y),N); } return l; }
 /** What one sees through the glass of a shop. q: place on the glass (from the left end of the shop, over the sidewalk), W, Hg: width and height of the glass, rm: which room, dx: middle of the door (below 0: none), y0: how far this pane stands back from the others, here: it is the pane of the door, on: 0..1 its lamps, r: a number of its own, v: direction to the eye in the frame of the wall (along, up, out), rich: close enough for every step. The halls behind house doors are two metres wide: three of them stand side by side in one picture (third) */
-vec3 shopRoom(vec2 q, float W, float Hg, int rm, float dx, float y0, bool here, float on, float r, vec3 v, vec3 N, vec3 T, vec3 E, bool rich){
+vec3 g_a, g_p, g_k; // what the look ends on, noted by roomIn for shopRoom, which lights it: its colour, its place, and lamp, open, face of g_light
+vec3 roomIn(vec2 q, float W, float Hg, int rm, float dx, float y0, bool here, float on, float r, vec3 v, vec3 N, vec3 T, vec3 E, bool rich){
   vec3 d=-v; d.z=min(d.z,-.05); vec2 s=d.xy/-d.z; g_x=dFdx(q); g_y=dFdy(q); g_h=max(distance(uEyeW,vWpos)*v.z,.3); float px=max(min(length(g_x),length(g_y)),.0004), R1=fract(r*7.31), R2=fract(r*17.77), R3=fract(r*41.3), lamp=mix(.17,2.1,uNight)*on*(.85+.3*R1), H=max(Hg+.12,3.05), D=5.2+4.2*R2; vec2 o=q-s*y0; bool hall=rm==${ROOM.hall}, fl=g_is(${FLIP}u,rm)||hall; float flip=fl&&R3<.5?-1.:1., third=floor(R2*2.99)*2.+(flip<0.?2.:0.); if(hall) D=3.75+.6*R1; g_sun=vec3(dot(uSunV,T),uSunV.z,dot(uSunV,N));
   if(uRoom.x<float(rm*3+${FIRST})+2.5){ float t=min(1./max(abs(s.x),.001)*(s.x>0.?W-o.x:o.x),min(D,s.y<0.?-o.y/s.y:(H-o.y)/max(s.y,.001))); return vec3(.42,.37,.31)*(lamp*.6+E*(.10*exp(-t*.7)+.004)); }
   vec2 gap=dx<0.?vec2(-9.,0.):vec2(dx,.66); float mid=float(rm*3+${FIRST});
   // what stands in the window, on its ledge
   float sill=(rm==4||rm==3||rm==2)?.42:.5; if(!g_is(${OPEN}u,rm)&&!(here&&abs(q.x-dx)<.5&&y0>.3)){ vec4 a=g_ray(mid,o-vec2(0.,sill),s,.05,vec2(4.,2.),vec4(.97815,.20791,-.02,1.),vec2(.04,W-.04),gap,vec3(floor(R1*40.)*.1,flip,1.4+R2),rich?ST_A:1,px);
-    if(a.w>0.&&a.w>=y0){ vec2 p=o+s*a.w; return a.rgb*g_light(vec3(p,a.w),W,Hg,lamp*(.8+.35*smoothstep(1.1,0.,abs(p.y-1.3))),E,1.15,.7,T,N)+a.rgb*smoothstep(.84,.98,a.g)*mix(.35,1.7,uNight)*on; } }
+    if(a.w>0.&&a.w>=y0){ vec2 p=o+s*a.w; g_a=a.rgb; g_p=vec3(p,a.w); g_k=vec3(lamp*(.8+.35*smoothstep(1.1,0.,abs(p.y-1.3))),1.15,.7); return a.rgb*smoothstep(.84,.98,a.g)*mix(.35,1.7,uNight)*on; } }
   // the middle of the room
-  float m0=1.12; vec4 b=g_ray(mid+1.,o,s,m0,vec2(6.,3.),vec4(.99027,.13917,0.,2.6),vec2(.05,W-.05),vec2(-9.,0.),vec3(hall?third:floor(R2*30.)*.2,flip,0.),rich?ST_M:1,px); if(b.w>0.){ vec2 p=o+s*b.w; if(p.y<.004) b.rgb*=2.*g_cell(rm,vec4(0.,.5,.25,.5),fract(vec2(p.x,b.w)/3.),vec2(.333),b.w); return b.rgb*g_light(vec3(p,b.w),W,Hg,lamp,E,1.,p.y<.03?max(uSunV.z,.1):.6,T,N)+b.rgb*smoothstep(.84,.98,b.g)*step(.01,p.y)*mix(.35,2.1,uNight)*on; }
+  float m0=1.12; vec4 b=g_ray(mid+1.,o,s,m0,vec2(6.,3.),vec4(.99027,.13917,0.,2.6),vec2(.05,W-.05),vec2(-9.,0.),vec3(hall?third:floor(R2*30.)*.2,flip,0.),rich?ST_M:1,px); if(b.w>0.){ vec2 p=o+s*b.w; if(p.y<.004) b.rgb*=2.*g_cell(rm,vec4(0.,.5,.25,.5),fract(vec2(p.x,b.w)/3.),vec2(.333),b.w); g_a=b.rgb; g_p=vec3(p,b.w); g_k=vec3(lamp,1.,p.y<.03?max(uSunV.z,.1):.6); return b.rgb*smoothstep(.84,.98,b.g)*step(.01,p.y)*mix(.35,2.1,uNight)*on; }
 #ifndef OUT2_OFF
   if(D>7.&&!g_is(${set3()}u,rm)){ float Y=m0+4.1; vec2 p=o+s*Y; if(p.x>.05&&p.x<W-.05&&p.y>.02&&p.y<2.95){ vec4 c=g_tex(mid+1.,vec2((p.x*flip+3.1+R1*3.)/6.,(p.y*.99027+.18)/3.),1./vec2(6.,3.),Y); if(c.a>.2&&p.y>.12) return c.rgb*lamp*.82+c.rgb*smoothstep(.84,.98,c.g)*mix(.3,1.8,uNight)*on; } }
 #endif
   // the walls, the floor and the ceiling
   float tx=s.x>0.?(W-o.x)/max(s.x,1e-4):o.x/max(-s.x,1e-4), ty=s.y<0.?-o.y/min(s.y,-1e-4):(H-o.y)/max(s.y,1e-4), t=max(min(D,min(tx,ty)),y0); vec3 p=vec3(o+s*t,t); float edge=smoothstep(0.,.35,min(min(p.x,W-p.x)+(t==tx?1.:0.),D-p.z+(t==D?1.:0.)))*.3+.7; vec3 c;
-  if(t==ty&&s.y<0.){ c=g_cell(rm,vec4(0.,.5,.25,.5),fract(p.xz/3.),vec2(.333),t); vec2 m=p.xz+vec2(s.x,1.)*(H/max(-s.y,.05)); vec3 up=m.y<D?g_cell(rm,vec4(.25,.5,.25,.5),fract(m/3.),vec2(1.4),t):vec3(0.); return c*g_light(p,W,Hg,lamp*.85,E,1.2,max(uSunV.z,.1),T,N)*edge+smoothstep(.5,1.,up)*mix(.1,.5,uNight)*on*(.04+.4*pow(1.-min(-s.y,1.),4.)); }
+  if(t==ty&&s.y<0.){ c=g_cell(rm,vec4(0.,.5,.25,.5),fract(p.xz/3.),vec2(.333),t); vec2 m=p.xz+vec2(s.x,1.)*(H/max(-s.y,.05)); vec3 up=m.y<D?g_cell(rm,vec4(.25,.5,.25,.5),fract(m/3.),vec2(1.4),t):vec3(0.); g_a=c*edge; g_p=p; g_k=vec3(lamp*.85,1.2,max(uSunV.z,.1)); return smoothstep(.5,1.,up)*mix(.1,.5,uNight)*on*(.04+.4*pow(1.-min(-s.y,1.),4.)); }
   if(t==ty){ c=g_cell(rm,vec4(.25,.5,.25,.5),fract(p.xz/3.),vec2(.333),t); float g=smoothstep(.90,.99,c.g); return c*(lamp*.5+E*.012)*edge+vec3(1.,.95,.86)*g*mix(1.1,3.4,uNight)*on; }
   if(t==D) c=g_cell(rm,vec4(0.,0.,.5,.5),vec2(fract((p.x*(fl?flip:1.)+(hall?third:R3*6.))/6.),p.y/3.),vec2(1./6.,1./3.),t); else c=g_cell(rm,vec4(.5,0.,.5,.5),vec2(hall?p.z*.5/D+(s.x>0.?.5:0.):fract(p.z/6.),p.y/3.),vec2(1./6.,1./3.),t);
   return c*(lamp*(.75+.25*smoothstep(0.,2.4,p.y))+E*(.05*exp(-p.z*.6)+.004))*edge+c*smoothstep(.84,.98,c.g)*mix(.3,1.9,uNight)*on; }
+vec3 shopRoom(vec2 q, float W, float Hg, int rm, float dx, float y0, bool here, float on, float r, vec3 v, vec3 N, vec3 T, vec3 E, bool rich){
+  g_a=vec3(0.); vec3 c=roomIn(q,W,Hg,rm,dx,y0,here,on,r,v,N,T,E,rich); return g_a.x+g_a.y+g_a.z>0.?c+g_a*g_light(g_p,W,Hg,g_k.x,E,g_k.y,g_k.z,T,N):c; }
 // ---- what sticks on the glass
 vec4 g_stick(int id, vec2 u, float size){ if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(0.); vec2 c=vec2(float(id&7),float(id>>3)); return textureGrad(uRooms,vec3((c+vec2(u.x,1.-u.y))*vec2(.125,.25),${f1(STICKERS)}),g_x/size*vec2(.125,.25),g_y/size*vec2(.125,.25)); }
 /** l: place on this pane from the middle of its foot; w its width; to: on which side the door is (0: this pane is the door); on, r as above */
@@ -78,10 +81,10 @@ void shopPane(vec3 body, vec2 q, vec2 l, float w, float to, int rm, float on, fl
     if(uRain>.05&&uUnder<.5){ vec2 g=l*vec2(34.,30.); g.y+=.3*m_vno(vec2(g.x*.4,uTime*.0),98.); vec4 c=m_hs4(floor(g),99.); vec2 f=fract(g)-.5-(c.xy-.5)*.55; float z=.10+.24*c.z, i=length(f*vec2(1.,.8)); if(c.w<uRain*.55&&i<z){ vec2 m=f/z; body=mix(body*1.15+E*.01,body*.6,smoothstep(-.6,.8,m.y)); vec3 T=vec3(-N.y,N.x,0.); n=normalize(n+(T*m.x+vec3(0.,0.,1.)*m.y)*.55); } }
 #endif
   }
-  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+across(vWpos,R,N)*F; lit(c*1e-3,n,.05,0.,0.,1e3); }
+  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+mir(R,N,F); lit(c*1e-3,n,.05,0.,0.,1e3); }
 /** Slot 13: glass of a shop bay, slot 20: the side panes of a door that stands back. fl: flags (front/rooms.js), p: place on the wall, sd: a number of the shop. */
 void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 B){
-  int rm=((fl>>8)&15)|((fl&2)<<3); float on=mix(1.,max(.09,float((fl>>20)&1)),uNight), W=float((fl>>12)&255)*.1, dist=distance(uEyeW,vWpos); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)), E=volE(vWpos,N);
+  int rm=((fl>>8)&15)|((fl&2)<<3); float on=mix(1.,max(.09,float((fl>>20)&1)),uNight), W=float((fl>>12)&255)*.1, dist=distance(uEyeW,vWpos); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)), E=gE;
 #ifdef COARSE
   bool rich=false;
 #else
@@ -89,14 +92,14 @@ void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 
 #endif
   if((fl&(1<<21))!=0&&(sd<.62||slot==20)){ // vacant: brown paper or old newspapers behind the glass, put up in sheets that overlap and have come loose at the corners
     vec2 z=sd<.4?vec2(.92,1.35):vec2(.58,.76), g=p/z+vec2(0.,floor(sd*7.)*.3), i=floor(g), f=fract(g); vec4 h=m_hs4(i,93.); float e=min(min(f.x,1.-f.x)*z.x,min(f.y,1.-f.y)*z.y), w=m_vno(p*vec2(1.6,2.3),sd*99.)*.6+m_vno(p*vec2(7.,5.),sd*31.)*.4; vec3 c=sd<.4?mix(vec3(.46,.33,.20),vec3(.38,.26,.15),w):vec3(.56,.53,.46)*(.72+.28*step(.35,fract(p.y*41.+h.x))*step(.06,fract(f.x*3.)))*(.9+.2*w); c*=(.88+.2*h.y)*(1.-.35*smoothstep(.018,.0,e)); 
-    vec3 body=c*E*.27; if(slot==13&&rich){ vec4 k=stickers(vec2(vL.x,vL.y),vL.z,3.,23,0.,sd,floor(vP.w*2.+.5)); body=mix(body,k.rgb*E*.27,k.a); } float nv=clamp(dot(N,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),p,0.), R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 q=body*(1.-F)+across(vWpos,R,N)*F; lit(q*1e-3,n,.05,0.,0.,1e3); return; }
-  if(slot==20){ vec2 q=vec2(p.x+60.,vL.y); shopPane(shopRoom(q,400.,max(vL.w-.04,2.5),rm,-1.,0.,false,on,sd,v,N,T,E,false)*mix(1.,2.6,uNight),q,vec2(0.,vL.y),2.,9.,rm,on,sd,N,N,E,false); return; }
-  W=W>25.4?400.:max(W,1.5); int dk=(fl>>2)&31; vec2 q=vec2((rm==${ROOM.hall}?W*.5:vP.w)+vL.x,vL.y); float dx=dk==0?-1.:dk==31?vP.w:(float(dk)-1.)*W/29.; bool door=dk>0&&abs(vP.w-dx)<.3*vL.z, leaf=door&&abs(vL.x)<.5&&vL.y<2.2; if(door) dx=vP.w;
-  vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.)+(leaf?50.:0.),sd*999.),5.),q,0.);
+    vec3 body=c*E*.27; if(slot==13&&rich){ vec4 k=stickers(vec2(vL.x,vL.y),vL.z,3.,23,0.,sd,floor(vP.w*2.+.5)); body=mix(body,k.rgb*E*.27,k.a); } float nv=clamp(dot(N,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),p,0.), R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 q=body*(1.-F)+mir(R,N,F); lit(q*1e-3,n,.05,0.,0.,1e3); return; }
+  bool deep=slot==20; if(deep) rich=false; // the side panes of a door that stands back: the same room and pane, written once
+  W=deep||W>25.4?400.:max(W,1.5); int dk=deep?0:(fl>>2)&31; vec2 q=vec2(deep?p.x+60.:(rm==${ROOM.hall}?W*.5:vP.w)+vL.x,vL.y); float dx=dk==0?-1.:dk==31?vP.w:(float(dk)-1.)*W/29.; bool door=dk>0&&abs(vP.w-dx)<.3*vL.z, leaf=door&&abs(vL.x)<.5&&vL.y<2.2; if(door) dx=vP.w;
+  vec3 n=deep?N:tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.)+(leaf?50.:0.),sd*999.),5.),q,0.);
 #ifndef COARSE
-  n=normalize(n+(T*(m_vno(q*vec2(1.1,.7)+sd*40.,94.)-.5)+B*(m_vno(q*vec2(.6,1.7)+sd*70.,94.)-.5))*.006); // big panes are never quite flat
+  if(!deep) n=normalize(n+(T*(m_vno(q*vec2(1.1,.7)+sd*40.,94.)-.5)+B*(m_vno(q*vec2(.6,1.7)+sd*70.,94.)-.5))*.006); // big panes are never quite flat
 #endif
-  shopPane(shopRoom(q,W,vL.w-.03,rm,dx,leaf?.56:0.,door,on,sd,v,N,T,E,rich)*mix(1.,2.6,uNight),q,vL.xy,door?1.:vL.z,door?(leaf?0.:3.):dx<0.?9.:(dx-vP.w)/vL.z,rm,on,sd,n,N,E,rich); }
+  shopPane(shopRoom(q,W,deep?max(vL.w-.04,2.5):vL.w-.03,rm,dx,leaf?.56:0.,door,on,sd,v,N,T,E,rich)*mix(vec3(1.),rm==${ROOM.hall}?vec3(1.30,1.02,.66):vec3(2.6),uNight),q,deep?vec2(0.,vL.y):vL.xy,deep?2.:door?1.:vL.z,door?(leaf?0.:3.):dx<0.?9.:(dx-vP.w)/vL.z,rm,on,sd,n,N,E,rich); }
 `;
 function set3() { return OPEN + 2 ** ROOM.empty; } // nothing stands further back in a hall, an office or an empty shop
 /** Puts the layers of one file to their place in the array; `room` is made from the first one. False when the file does not fit. */
