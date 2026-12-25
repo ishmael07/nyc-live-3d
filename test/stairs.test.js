@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { flight, depth, edges, foot, sides, onFlight, pierce, holesOf, local, world, RISER, SLAB, TOP, KERBW } from '../src/walk/ground/pits.js';
+import { flight, depth, stepAt, edges, foot, sides, onFlight, pierce, holesOf, local, world, RISER, SLAB, TOP, KERBW } from '../src/walk/ground/pits.js';
 import { build, createStairs } from '../src/walk/stairs.js';
 
 const E = [[100, 50, 0.7, 0, 1, 4.3, 1.93], [0, 0, 2, 0, 2, 0, 0], [-30, 12, 4.4, 10, 3, 7.5, 2.6], [5, 5, 1, 0, 4, 12, 5], [5, 5, 1, 0, 4, 2.6, 1.1]];
@@ -54,7 +54,7 @@ test('every flight in the city can be walked down as far as the station', () => 
   for (const f of list) {
     const edge = f.L / 2 - 0.1 - 0.3; let last = 0.15, deep = 0; // the closed end stops a body of 0.3 m
     for (let u = f.a + 0.01; u < edge; u += 0.05) { const [x, y] = world(f, u, 0), z = S.floor(x, y); if (z === null) assert.fail(`no step at ${u} of ${f.x},${f.y}`); assert.ok(z <= last + 1e-9 && last - z < 0.05, 'the steps lead evenly down'); last = z; deep = 0.15 - z; }
-    assert.ok(deep > 1.8, `${f.x},${f.y}: ${deep.toFixed(2)} m`); const [x, y] = world(f, -f.L / 2 - 0.4, 0), near = list.some((g) => g !== f && Math.hypot(g.x - x, g.y - y) < 6); if (!near) assert.equal(S.floor(x, y), null, 'the sidewalk before the steps is the sidewalk');
+    for (const [u, z] of edges(f)) { assert.ok(Math.abs(stepAt(f, u + 0.01) - z - RISER) < 1e-9 && Math.abs(stepAt(f, u - 0.01) - z) < 1e-9, 'the feet find the steps that are drawn'); const g = depth(f, u + 0.001); assert.ok(g > z - 0.01 && g < z + RISER, `${u}: ${g} for ${z}`); } assert.ok(deep > 1.8, `${f.x},${f.y}: ${deep.toFixed(2)} m`); const [x, y] = world(f, -f.L / 2 - 0.4, 0), near = list.some((g) => g !== f && Math.hypot(g.x - x, g.y - y) < 6); if (!near) assert.equal(S.floor(x, y), null, 'the sidewalk before the steps is the sidewalk');
   }
 });
 

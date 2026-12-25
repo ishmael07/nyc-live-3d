@@ -14,6 +14,8 @@ export function flight(e) {
 }
 /** Metres below the sidewalk at u (0 at the top): the slope through the edges of the steps, so that nobody hops down a stair. */
 export function depth(f, u) { let d = u - f.first; if (d <= 0) return 0; if (f.turn) { const t = f.turn * TREAD; if (d > t) d = Math.max(t, d - f.rest); } return Math.min(f.n * RISER, d * FALL); }
+/** Metres below the sidewalk of the step that lies at u, as it is drawn: for feet. */
+export function stepAt(f, u) { const d = u - f.first; if (d < 0) return 0; const k = f.turn && d < f.turn * TREAD + f.rest ? Math.min(f.turn, Math.floor(d / TREAD) + 1) : Math.floor((d - f.rest) / TREAD) + 1; return Math.min(f.n, k) * RISER; }
 /** Where the steps begin and end: [u, metres down] of each edge, the landing left out. */
 export function edges(f) { const o = []; let u = f.first, z = 0; for (let i = 0; i < f.n; i++) { if (f.turn && i === f.turn) u += f.rest; o.push([u, z]); z += RISER; u += TREAD; } return o; }
 /** Where the last step ends, metres along. */

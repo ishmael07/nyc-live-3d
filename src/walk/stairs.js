@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Part } from '../live/parts.js';
 import { longName } from '../live/station.js';
 import { GLOW } from './kit.js';
-import { TOP as S, TREAD, RISER, KERBW, SLAB, AD, edges, foot, depth, local } from './ground/pits.js';
+import { TOP as S, TREAD, RISER, KERBW, SLAB, AD, edges, foot, depth, stepAt, local } from './ground/pits.js';
 
 const IRON = 0, TILE = 1, STEP = 2, STEEL = 3, SIGN = 4, LAMP = 5, STONE = 6, BLACK = 7, SCREEN = 8, ROUGH = 9, FLOOR = 10, STAR = 11, FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 export const STONEH = 0.17, SIDE = [1.9, 2.4]; // height of the stone round the opening; width and length of the corridor into which the passage turns
@@ -163,6 +163,7 @@ export function createStairs({ list, net, data, low = false, ads = null }) {
     group, at, /** For the simple models of live/entrances.js, which stand back where these are. */ real: { get v() { return version; }, has: (o) => near.has(key(o)) },
     /** The height of the steps where the sidewalk is open, else null. */
     floor(x, y) { const f = at(x, y); return f && S - depth(f, uv[0]); },
+    tread(x, y) { const f = at(x, y); return f && S - stepAt(f, uv[0]); }, // the step as it is drawn, for the feet
     update(x, y) {
       const want = around(x, y, REACH).slice(0, MOST); for (const [f, q] of shown) if (Math.hypot(f.x - x, f.y - y) > REACH + 14 || (shown.size > MOST && !want.some((w) => w[1] === f))) { drop(f, q); version++; }
       for (const [, f] of want) if (!shown.has(f) && net.stops[f.id]) { const q = make(f); shown.set(f, q); near.add(key(f)); group.add(q); version++; break; } // one in a frame
