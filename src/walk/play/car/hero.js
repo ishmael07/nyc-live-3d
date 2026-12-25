@@ -48,6 +48,8 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
     list, trim,
     /** This car is drawn here from now on. keep: it is the one the player sits in. */
     show(c, { keep = false } = {}) { let H = c.hero; if (!H) { while (list.length >= most) { const old = list.filter((q) => !q.keep).sort((a, b) => a.seen - b.seen)[0]; if (!old) { if (!keep) return null; for (const q of list) q.keep = false; continue; } drop(old); } H = build(c, keep || !low); H.seen = performance.now(); list.push(H); c.own = true; c.hero = H; H.hits.push(...(c.hits || [])); H.hurtAt = -1; } if (keep) { for (const q of list) q.keep = false; H.keep = true; furnish(H); } H.seen = performance.now(); return H; },
+    /** The player stands at the door: makes what the car needs, one part per call, so that getting in costs nothing. */
+    warm(c) { const T = TYPES[c.t], no = c.no % 60, k = `${c.t}|${no % 15}`; if (c.hero) return true; if (!bodies.has(T.body)) body(T.body); else if (!wheels.has(c.t)) kept(wheels, c.t, () => helm(c.t)); else if (!insides.has(k)) kept(insides, k, () => cabin(c.t, no)); else return true; return false; },
     drop(c) { if (c.hero) drop(c.hero); },
     /** Where the feet of somebody are who sits in there: row 0 front, 1 back; side 1 left. */
     seatOf(c, row, side) { const s = sits(c, row, side), p = place(c, s[0], s[1], SP); SP[2] = (c.z || 0) + s[2] - 0.42; return p; },

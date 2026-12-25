@@ -2,7 +2,7 @@
 // a box around each one says where every point in it was a frame ago. Nobody has to report anything: a thing is found again by its place and size (or by userData.ids).
 import * as THREE from 'three';
 
-const MAX = 320, REACH = 110;
+const MAX = 640 /* 320 were full in every busy street, and what came last, the car one sits in, was smeared */, REACH = 110;
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
 void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;

@@ -9,6 +9,7 @@ export function mark(c, side, k, speed) {
   if (speed < 3.2) { c.scars = (c.scars || 0) + (speed > 1.2 || (c.scarT || 0) > 30 ? 1 : 0); c.scarT = ((c.scarT || 0) + 1) % 32; return; } const dx = k.x - c.x, dy = k.y - c.y, cs = cos(c.h), sn = sin(c.h), u = dx * cs + dy * sn, v = dy * cs - dx * sn, nx = side === 0 ? -1 : side === 2 ? 1 : 0, ny = side === 1 ? -1 : side === 3 ? 1 : 0, q = clamp((speed - 2.4) / 17, 0.06, 1), H = (c.hits ||= []), old = H.find((h) => hypot(h.u - u, h.v - v) < 0.55 && h.nx === nx); if (old) old.k = min(1, old.k + q * 0.6); else if (H.length < 7) H.push({ u, v, nx, ny, k: q }); c.scars = (c.scars || 0) + 1;
   if (speed > 5.5 && (side === 0 || side === 2 || abs(u) > (c.len || c.l) * 0.38)) { const l = (c.lost ||= [0, 0, 0, 0]), at = u > 0 ? 0 : 2; if (v > -0.3 || speed > 17) l[at] = 1; if (v < 0.3 || speed > 17) l[at + 1] = 1; }
 }
+const SAT = { gas: 0, brake: 0.8, steer: 0 };
 export function createSim({ streets, traffic, solids = null, icons = null, folks = () => [], weather = null, on = {} }) {
   const loose = new Set(), slope = [0, 0], near = [], boxes = [], out = { with: '', a: null, b: null, speed: 0, x: 0, y: 0, nx: 0, ny: 0, rub: 0, side: 0, lost: 0 }, W = { slick: 1, ground: null, height: null };
   /** The river: nobody drives into it, and no further than the ground is there. */
@@ -23,7 +24,7 @@ export function createSim({ streets, traffic, solids = null, icons = null, folks
   const tell = (a, b, kind, k, side, lost) => { out.with = kind; out.a = a; out.b = b; out.speed = k.speed; out.x = k.x; out.y = k.y; out.nx = k.nx; out.ny = k.ny; out.rub = k.rub; out.side = side; out.lost = lost; on.hit?.(out); };
   /** Takes a car out of the traffic, so that it can be pushed. */
   function free(o) { const n = traffic.take(o); body(n); n.loose = true; n.sat = !!n.driven; n.still = 0; loose.add(n); return n; }
-  const pushed = (q) => { if (q.loose) { loose.add(q); q.still = 0; q.asleep = false; } };
+  const pushed = (q) => { if (q.loose) { loose.add(q); q.still = q.rest = 0; q.asleep = false; } };
   /** One frame of one car. i: gas, brake, steer, hand. o.people: does it meet people? */
   function move(c, i, dt, o = {}) {
     const b = body(c), v = hypot(b.vx, b.vy), n = max(1, Math.round(dt / STEP), ceil((v * dt) / 0.25)), h = dt / n; W.slick = slick(weather?.() || null); c.z ??= 0; const half = (c.len || c.l) / 2; boxesAt(c.x, c.y); around(c, half + 9 + v * dt); c.rub = 0;
@@ -49,7 +50,7 @@ export function createSim({ streets, traffic, solids = null, icons = null, folks
     update(dt, P, most = 24) {
       let n = 0; for (const c of loose) {
         const d = hypot(c.x - P.x, c.y - P.y); n++; if (c.gone || c.mine || !traffic.extra.includes(c)) { loose.delete(c); continue; } if (c.bot || c.kept) continue; if (d > 190 || (n > most && d > 60)) { api.remove(c); continue; }
-        if (c.asleep) continue; const b = body(c); if (hypot(b.vx, b.vy) < 0.07 && abs(b.yr) < 0.06) { c.still += dt; if (c.still > 0.5) { c.asleep = true; b.vx = b.vy = b.yr = 0; c.v = 0; c.brake = 0; } } else c.still = 0; if (c.still < 0.5) move(c, c.sat ? { gas: 0, brake: 0.8, steer: 0 } : COAST, dt); if (b.back) { b.back = false; }
+        if (c.asleep) { c.rest = (c.rest || 0) + dt; continue; } const b = body(c); if (hypot(b.vx, b.vy) < 0.07 && abs(b.yr) < 0.06) { c.still += dt; if (c.still > 0.5) { c.asleep = true; b.vx = b.vy = b.yr = 0; c.v = 0; c.brake = 0; } } else c.still = 0; if (c.still < 0.5) { SAT.brake = hypot(b.vx, b.vy) > 1.8 ? 0.8 : 0.16; move(c, c.sat ? SAT : COAST, dt); } /* a foot on the brake while it slides; after that it can be shoved aside */ if (b.back) { b.back = false; }
       }
     },
     remove(c) { loose.delete(c); c.gone = true; c.off = true; const i = traffic.extra.indexOf(c); if (i >= 0) traffic.extra.splice(i, 1); if (traffic.mine === c) traffic.mine = null; },
