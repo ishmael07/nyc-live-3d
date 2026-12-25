@@ -124,6 +124,7 @@ class Look:
                 f = f'{o.dir}/Textures/{o.mats[k]}_{kind}.tga'
                 if os.path.exists(f): Image.open(f).convert('RGB').save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)
         for (m, kind), c in getattr(s.p, 'mine', {}).items(): Image.fromarray(c).save(f'{t}/{s.p.mats[m]}_{kind}.png', compress_level=6)      # what was dyed takes the place of the library's picture
+        tint = {k: v or [mean[k]] for k, v in (tint or {}).items() if v or k in mean}; [tint.setdefault(k, [mean[k]]) for k in ('coat', 'hat', 'scarf', 'bag') if k in mean]      # what comes in one colour only says so: the page would choose one from its own lists
         info = dict(base=base or s.p.name, build=s.p.build, season=list(season), tags=dict(female=s.p.build == 'f', **tags), tint=tint or {}, cloth=cloth or {}, mean=mean, alpha=[m for m, v in s.small.items() if v], triangles={str(m): int((a['M'] == i).sum()) for i, m in enumerate(a['mats'])}, **({'note': note} if note else {}), **more); json.dump(info, open(f'{t}/look.json', 'w'), indent=1)
         d = f'{OUT}/{s.name}'; old = f'{OUT}/.{s.name}.old'; shutil.rmtree(old, ignore_errors=True); os.path.exists(d) and os.rename(d, old); os.rename(t, d); shutil.rmtree(old, ignore_errors=True); print(s.name, 'handed over:', len(a['P']), 'points', len(a['F']), 'triangles', info['triangles'], f"{sum(os.path.getsize(f'{d}/{f}') for f in os.listdir(d)) / 1e6:.1f} MB"); return info
 def half(a, size):

@@ -333,3 +333,23 @@ def _(w):
     for c, l, L in edges(w, ('cuff',)): band(c, L, .075, white, .003)
     for c, l, L in edges(w, ('zip',)): c.name != 'collar' and band(c, L, .050 if c.name == 'frontL' else .012, white, .003)
     c = w['collar']; c.height[:] = 0; white(c); [finish_shade(c, .2, .04, .74) for c in w.cloth]; satin(w['lining'], '#5d1018'); w['lining'].shade *= .55; metal(w['snap'], '#1c1c1e'); return w.done(thick=.008, inner=dict(hem=.24, cuff=.06, collartop=.12), sink=.004)
+@variant('fpufferwine', 'fpuffer')
+def _(w): return down_paint(w, '#4f1822', (.062, .024), (.062, .022), (.035, 0), .135, 1.05, 1.485, pockets=.13)
+FPARKA = (1.055, 1.24, .895, .120, (1.40, 1.31, 1.21, 1.11, 1.01, .91, .81))
+@variant('fparkapolice', 'fparka')
+def _(w):
+    """The police jacket of a woman: POLICE on the back and small on the chest, nothing else."""
+    from more import letters
+    def cloth(c, i): nylon(c, '#111726', i, .8, .58); c.name == 'back' and letters(c, 'POLICE', (0, 1.262), .052); c.name == 'frontL' and letters(c, 'POLICE', (.092, 1.318), .0150, back=False)
+    return parka_paint(w, '#111726', '#1d2537', *FPARKA, cloth=cloth, snap='#2b2c2f', lining='#11151f')
+@variant('fparkamedic', 'fparka')
+def _(w):
+    """The coat of a woman of an ambulance crew."""
+    from more import letters, tape
+    def cloth(c, i):
+        nylon(c, '#141c30', i, .8, .60); z = c.X3[..., 2]
+        if c.name == 'collar': return
+        for h in ((1.125,) if c.name[:6] != 'sleeve' else (1.185, 1.03)): tape(c, z - h, .046, edge='#c3d42c')
+        if c.name in ('frontL', 'frontR', 'back'): tape(c, z - .845, .046, edge='#c3d42c')
+        c.name == 'back' and letters(c, 'EMT', (0, 1.258), .076); c.name == 'frontR' and letters(c, 'EMT', (-.092, 1.318), .018, back=False)
+    return parka_paint(w, '#141c30', '#24304a', *FPARKA, cloth=cloth, snap='#2b2c2f', tab=False)
