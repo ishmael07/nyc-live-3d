@@ -24,8 +24,8 @@ export const ARM = Math.PI / 8, JOINT = BODY.m.JOINT, SH = JOINT[5], HIP = JOINT
 /** A pose: three angles per bone (about x, y, z; applied z, y, x) in radians, then the shift of the hips, how far the left and the right hand are closed (0 the hand at rest, 1 a fist),
  *  for the left and the right foot where it goes: x, y, height, tip (forward over the ball, back on the heel), turn, tip of the toes, and for the left and the right hand a place
  *  it holds on to: x, y, z of the wrist above the ground between the feet, and how much it does (0 .. 1). OWN: how much the back, the left and the right collar bone follow the angles given here instead of the
- *  chest and the arms. HAND: what each hand does besides (see SHAPES), five numbers 0 .. 1 for the left one, five for the right one. The angles of the fingers come on top of all that. */
-export const FEET = N * 3 + 5, GRAB = FEET + 12, OWN = GRAB + 8, HAND = OWN + 3, SHAPES = { point: 0, phone: 1, cup: 2, bar: 3, pinch: 4 }, SIZE = HAND + 10, pose = () => new Float32Array(SIZE);
+ *  chest and the arms. RIDE: how much the places both hands hold on to go along with the hips (a pocket, a belt) instead of staying where they are. HAND: what each hand does besides (see SHAPES), five numbers 0 .. 1 for the left one, five for the right one. The angles of the fingers come on top of all that. */
+export const FEET = N * 3 + 5, GRAB = FEET + 12, OWN = GRAB + 8, RIDE = OWN + 3, HAND = RIDE + 2, SHAPES = { point: 0, phone: 1, cup: 2, bar: 3, pinch: 4 }, SIZE = HAND + 10, pose = () => new Float32Array(SIZE);
 const grip = (P, l, r = l) => { P[N * 3 + 3] = l; P[N * 3 + 4] = r; };
 /** One hand (1 left, -1 right) takes a shape by name, k: how much of it; what is left over stays with the grip. */
 export function shape(P, side, name, k = 1) { const h = HAND + (side > 0 ? 0 : 5), g = N * 3 + (side > 0 ? 3 : 4); for (let i = 0; i < 5; i++) P[h + i] *= 1 - k; P[h + SHAPES[name]] += k; P[g] *= 1 - k; return P; }
@@ -95,8 +95,10 @@ export function still(t, P = pose(), o = {}) {
 export function phone(P, k = 1) { blend(P, B.armR, 20, -34, 14, k); blend(P, B.foreR, 0, -88, 26, k); blend(P, B.handR, -10, 6, 0, k); blend(P, B.neck, 0, 12, 0, k); blend(P, B.head, 0, 16, -4, k); P[N * 3 + 4] += (0.62 - P[N * 3 + 4]) * k; return P; }
 const blend = (P, b, x, y, z, k) => { b *= 3; P[b] += (x * D - P[b]) * k; P[b + 1] += (y * D - P[b + 1]) * k; P[b + 2] += (z * D - P[b + 2]) * k; };
 export { blend, arms, grip, set };
-/** Arms in the pockets of a coat. */
-export function pockets(P) { arms(P, 1, -9, 40, 15, -18); arms(P, -1, -9, 40, 15, -18); grip(P, 0.5); return P; }
+/** Both arms by all their angles, for the left one: upper arm, forearm, hand, x, y, z each. */
+export function both(P, a, s = 0) { for (const k of s ? [s] : [1, -1]) for (let j = 0; j < 3; j++) set(P, (k > 0 ? B.armL : B.armR) + j, k * a[j * 3], a[j * 3 + 1], k * a[j * 3 + 2]); return P; }
+/** Hands in the pockets of trousers or a coat: the wrists stay where the pockets are. */
+export function pockets(P) { both(P, [-21, 25, -27, -3, -74, -12, 12, 18, 26]); for (const s of [1, -1]) { grab(P, s, 0.05, s * (G.half + 0.078), G.hip + 0.087, 1); P[s > 0 ? RIDE : RIDE + 1] = 1; } return grip(P, 0.42), P; }
 export function sit(t, P = pose(), o = {}) { const w = Math.PI / 15, br = Math.sin(t * w * 7 + (o.seed || 0)); P.fill(0); sitLegs(P); set(P, B.pelvis, 0, -8, 0); set(P, B.spine, 0, 6, 0); set(P, B.chest, 0, 6 - 0.6 * br, 0); set(P, B.neck, 0, 4, 0); set(P, B.head, 0, 0, 7 * Math.sin(t * w + (o.seed || 0)) + 3 * Math.sin(t * w * 2)); arms(P, 1, 24, 52, 7, -16); arms(P, -1, 24, 54, 7, -16); grip(P, 0.28); P[N * 3] = P[N * 3 + 1] = 0; if (!G.seat) { P[N * 3 + 2] = 0; fk(P); stand(P); for (let i = 0; i < 2; i++) P[FEET + i * 6 + 2] = P[FEET + i * 6 + 3] = P[FEET + i * 6 + 5] = 0; G.seat = P.slice(N * 3 + 2, GRAB); } P[N * 3 + 2] = G.seat[0]; for (let i = FEET; i < GRAB; i++) P[i] = G.seat[i - N * 3 - 2]; return P; }
 const sitLegs = (P) => { legs(P, 1, 86, 88, 2, 0, 5); legs(P, -1, 86, 86, 0, 0, 5); }; // hips and feet of somebody who sits are worked out once for each body
 /** Talking with the hands: bursts of small beats, now and then with both. t in seconds, repeats after 30 s. */
@@ -115,7 +117,7 @@ export function work(P, t) {
 /** On a bicycle; the origin is the ground between the wheels, x forward. ph: turn of the crank, 0 = left pedal on top. down: waiting off the saddle, the left foot on the asphalt. Writes the finished bones. */
 export const BIKE = { seat: [-0.27, 0.97], crank: [-0.06, 0.29, 0.17], grip: [0.27, 0.29, 1.06], pedal: 0.125 };
 export function ride(ph, P, out, at = 0, down = false, build) {
-  use(build); const lift = (down ? 0.9 : BIKE.seat[1] + 0.068) - G.hip, w = ph * 2 * Math.PI, c = Math.cos(w); P.fill(0); for (const [s, q] of [[1, w], [-1, w + Math.PI]]) legs(P, s, 58 + 20 * Math.cos(q), 74, 74 - 58 - 20 * Math.cos(q) - 9 - 7 * Math.sin(q + 0.8), 0, 4);
+  use(build); const lift = (down ? Math.min(0.9, G.hip - 0.035) : BIKE.seat[1] + 0.068) - G.hip, w = ph * 2 * Math.PI, c = Math.cos(w); P.fill(0); for (const [s, q] of [[1, w], [-1, w + Math.PI]]) legs(P, s, 58 + 20 * Math.cos(q), 74, 74 - 58 - 20 * Math.cos(q) - 9 - 7 * Math.sin(q + 0.8), 0, 4);
   set(P, B.pelvis, down ? 3 : 1.4 * c, 15, 0); set(P, B.spine, down ? -2 : -1.2 * c, 11, 0); set(P, B.chest, 0, 7, 0); set(P, B.neck, 0, -9, 0); set(P, B.head, 0, -17, down ? 14 : 0); for (const s of [1, -1]) { arms(P, s, 56, 42, 13); set(P, s > 0 ? B.foreL : B.foreR, 0, -42, -s * 36); set(P, s > 0 ? B.handL : B.handR, 0, -4, -s * 40); }
   P[N * 3] = BIKE.seat[0] + (down ? 0.2 : 0.02); P[N * 3 + 1] = down ? 0.05 : 0; for (const s of [1, -1]) shape(P, s, 'bar'); fk(P); for (const [s, q] of [[1, w], [-1, w + Math.PI]]) {
     if (down && s > 0) { put(1, -0.08, 0.3, -lift, 0, 0.2, 0); continue; } const f = (15 + 7 * Math.sin(q + 0.8)) * D, x = BIKE.crank[0] + Math.sin(q) * BIKE.crank[2], z = BIKE.crank[1] + Math.cos(q) * BIKE.crank[2] + 0.014; // the ball of the foot stays on the pedal, the heel above it
@@ -129,8 +131,8 @@ export function hold(P) { P[N * 3 + 4] = 0.97; set(P, B.armR, 8, -48, 4); set(P,
 export const grab = (P, side, x, y, z, k = 1) => { const g = GRAB + (side > 0 ? 0 : 4); P[g] = x * k; P[g + 1] = y * k; P[g + 2] = z * k; P[g + 3] = k; }; // the place times the share, so that two poses can be mixed
 /** A phone held out for a picture. */
 export function selfie(P) { P[N * 3 + 3] = 0.6; set(P, B.armL, -8, -74, 22); set(P, B.foreL, 0, -14, 0); set(P, B.handL, 0, -8, 0); return P; }
-/** A bag on the right shoulder: that arm stays close. */
-export function bag(P) { P[N * 3 + 4] = 0.8; set(P, B.armR, -10, 6, 0); set(P, B.foreR, 0, -72, 24); return P; }
+/** A bag on the right shoulder: the hand is on its strap. */
+export function bag(P) { both(P, [-9, 0, 36, -4, -112, -70, -14, -30, -20], -1); P[N * 3 + 4] = 0.85; const f = G.k === 'f'; grab(P, -1, f ? 0.12 : 0.13, f ? -0.14 : -0.165, f ? 1.265 : 1.25, 1); return P; }
 /** In the air. v: speed upwards in units of the jump (1 off the ground, 0 at the top, -1 coming down), run: 0 on the spot .. 1 over a gap, lead: which leg goes first. */
 export function air(P = pose(), v = 0, run = 0, lead = 1) {
   P.fill(0); const up = smooth((v - 0.25) / 0.75), down = smooth((-v - 0.2) / 0.8), top = 1 - up - down, m = (a, b, c) => a * up + b * top + c * down; for (const s of [1, -1]) { const f = s === lead ? 1 : -1; // off the ground stretched to the toes, knees up at the top, legs reaching for the ground
@@ -206,7 +208,7 @@ const HINGE = [[0.156, 0.987, -0.03], [-0.999, 0.018, 0.04], [-0.961, -0.276, 0.
 /** Degrees at every joint, and what the root of the thumb does besides (about x, y, z), as turns: axis times radians. */
 const bent = (a, root) => { const v = new Float64Array(45); a.forEach((d, i) => HINGE[(i / 3) | 0].forEach((h, q) => (v[i * 3 + q] = h * d * D))); root.forEach((d, q) => (v[q] += d * D)); return v; };
 /** What a left hand can do: first a fist, then the SHAPES. A right hand is its mirror image. */
-export const HANDS = [bent([8, 34, 42, 62, 88, 52, 66, 92, 54, 68, 92, 54, 66, 88, 50], [16, 0, -38]), bent([4, 26, 34, -4, 6, 4, 62, 92, 54, 66, 92, 54, 64, 88, 50], [14, 0, -34]), bent([0, 14, 12, 20, 26, 16, 26, 40, 24, 30, 48, 28, 34, 52, 30], [10, -8, -30]), bent([0, 10, 16, 14, 34, 20, 20, 40, 24, 24, 44, 26, 26, 44, 26], [12, -10, -46]), bent([6, 26, 30, 44, 66, 34, 48, 70, 36, 50, 70, 36, 50, 68, 34], [16, -4, -44]), bent([4, 22, 30, 40, 48, 26, 46, 52, 28, 40, 48, 26, 34, 42, 24], [12, 2, -30])];
+export const HANDS = [bent([8, 34, 42, 62, 88, 52, 66, 92, 54, 68, 92, 54, 66, 88, 50], [16, 0, -38]), bent([4, 26, 34, -4, 6, 4, 62, 92, 54, 66, 92, 54, 64, 88, 50], [14, 0, -34]), bent([0, 14, 12, 18, 28, 20, 20, 38, 30, 18, 42, 32, 12, 40, 30], [10, -8, -30]), bent([0, 10, 16, 14, 34, 20, 20, 40, 24, 24, 44, 26, 26, 44, 26], [12, -10, -46]), bent([6, 26, 30, 44, 66, 34, 48, 70, 36, 50, 70, 36, 50, 68, 34], [16, -4, -44]), bent([4, 22, 30, 40, 48, 26, 46, 52, 28, 40, 48, 26, 34, 42, 24], [12, 2, -30])];
 /** How finger bone f (0 .. 14) of a hand (0 left, 1 right) is bent by the grip and the shapes of a pose, as a turn vector. */
 function curl(P, h, f, o) { const q = f * 3; let x = 0, y = 0, z = 0; for (let n = 0; n < 6; n++) { const w = n ? P[HAND + h * 5 + n - 1] : P[N * 3 + 3 + h]; if (w) { const v = HANDS[n]; x += v[q] * w; y += v[q + 1] * w; z += v[q + 2] * w; } } o[0] = h ? -x : x; o[1] = y; o[2] = h ? -z : z; }
 function digits(P) {
@@ -257,7 +259,24 @@ const wrapHalf = (a) => ((a + Math.PI * 3) % TAU) - Math.PI;
 /** Everything in one go: the bones, the feet to where the pose wants them, the hands to what they hold, then a whole row. full: false leaves the texels of the face alone. T: turns the angles of P come on top of. */
 export function solve(P, out, at = 0, full = true, build, T = null) { fk(P, build, T); const dz = P[N * 3 + 2]; for (let i = 0; i < 2; i++) { const g = FEET + i * 6; put(i ? -1 : 1, P[g], P[g + 1], P[g + 2] - dz, P[g + 3], P[g + 4], P[g + 5], T ? 0 : 0.7); } hang(P, dz); if (full) hands(P, out, at); return emit(out, at, dz, P); }
 /** After fk: arms that hold on to something reach for it, and the shoulder goes along. dz: how far the hips are shifted. */
-export function hang(P, dz) { for (let i = 0; i < 2; i++) { const g = GRAB + i * 4, k = P[g + 3]; if (k < 0.01) continue; const a = i ? B.armR : B.armL, j = (a + 2) * 3, x = tr[j] * (1 - k) + P[g], y = tr[j + 1] * (1 - k) + P[g + 1], z = tr[j + 2] * (1 - k) + P[g + 2] - dz * k, w = i ? -0.35 : 0.35; reach(a, x, y, z, -1, w); shrug(i, P, k); reach(a, x, y, z, -1, w); } }
+export function hang(P, dz) { for (let i = 0; i < 2; i++) { const g = GRAB + i * 4, k = P[g + 3]; if (k < 0.01) continue; const a = i ? B.armR : B.armL, j = (a + 2) * 3, w = i ? -0.35 : 0.35; let x = P[g], y = P[g + 1], z = P[g + 2] - dz * k; if (P[RIDE + i] > 0.01) { const q = Math.min(1, P[RIDE + i] / k), u = x - G.O[0] * k, v = y - G.O[1] * k, t = P[g + 2] - G.O[2] * k; x += (tr[0] * k + rm[0] * u + rm[1] * v + rm[2] * t - x) * q; y += (tr[1] * k + rm[3] * u + rm[4] * v + rm[5] * t - y) * q; z += (tr[2] * k + rm[6] * u + rm[7] * v + rm[8] * t - z) * q; } if (k < 0.999) { // half way there: round the shoulder, not through it, so that the elbow keeps its side
+      const s = a * 3, sx = tr[s], sy = tr[s + 1], sz = tr[s + 2], u = tr[j] - sx, v = tr[j + 1] - sy, q = tr[j + 2] - sz, e = x / k - sx, f = y / k - sy, h = z / k - sz, l = Math.hypot(u, v, q) || 1, m = Math.hypot(e, f, h) || 1, c = Math.max(-1, Math.min(1, (u * e + v * f + q * h) / l / m)), o = Math.acos(c), r = l + (m - l) * k; let p = 1 - k, t = k; if (o > 0.05) { const n = Math.sin(Math.min(o, 3)); p = Math.sin((1 - k) * o) / n; t = Math.sin(k * o) / n; }
+      let X = (u / l) * p + (e / m) * t, Y = (v / l) * p + (f / m) * t, Z = (q / l) * p + (h / m) * t; if (c < -0.8) X += (-0.8 - c) * 5 * p * t; const n = r / (Math.hypot(X, Y, Z) || 1); x = sx + X * n; y = sy + Y * n; z = sz + Z * n;
+    } reach(a, x, y, z, -1, w); shrug(i, P, k); reach(a, x, y, z, -1, w); } }
+const CA9 = new Float64Array(9), CD9 = new Float64Array(9);
+/** After hang: upper arms and forearms turn no faster against the chest than `most` (radians since the last time), whatever two poses and a hand on its way make of them. M: 36 numbers of his own, how they were then; fresh: there is no last time. */
+export function calm(M, most, fresh) {
+  const c = B.chest * 9, A = CA9, E = CD9; for (let n = 0; n < 4; n++) {
+    const b = n < 2 ? B.armL + n : B.armR + n - 2, r = b * 9, m = n * 9; let t = 0; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const v = (A[i * 3 + j] = rm[c + i] * rm[r + j] + rm[c + 3 + i] * rm[r + 3 + j] + rm[c + 6 + i] * rm[r + 6 + j]); t += v * M[m + i * 3 + j]; }
+    const q = Math.max(-1, Math.min(1, (t - 1) / 2)); if (!fresh && q < Math.cos(Math.min(3, most))) {
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) E[i * 3 + j] = A[i * 3] * M[m + j * 3] + A[i * 3 + 1] * M[m + j * 3 + 1] + A[i * 3 + 2] * M[m + j * 3 + 2]; let x = E[7] - E[5], y = E[2] - E[6], z = E[3] - E[1], l = Math.hypot(x, y, z);
+      if (l < 0.02) { const k = E[0] > E[4] ? (E[0] > E[8] ? 0 : 2) : E[4] > E[8] ? 1 : 2; x = E[k] + (k === 0); y = E[3 + k] + (k === 1); z = E[6 + k] + (k === 2); l = Math.hypot(x, y, z) || 1; } x /= l; y /= l; z /= l;
+      const s = Math.sin(most), o = Math.cos(most), k = 1 - o, a0 = o + k * x * x, a1 = k * x * y - z * s, a2 = k * x * z + y * s, a3 = k * x * y + z * s, a4 = o + k * y * y, a5 = k * y * z - x * s, a6 = k * x * z - y * s, a7 = k * y * z + x * s, a8 = o + k * z * z;
+      for (let j = 0; j < 3; j++) { const u = M[m + j], v = M[m + 3 + j], w = M[m + 6 + j]; A[j] = a0 * u + a1 * v + a2 * w; A[3 + j] = a3 * u + a4 * v + a5 * w; A[6 + j] = a6 * u + a7 * v + a8 * w; } for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) rm[r + i * 3 + j] = rm[c + i * 3] * A[j] + rm[c + i * 3 + 1] * A[3 + j] + rm[c + i * 3 + 2] * A[6 + j];
+      if (n & 1) hung(b + 1); else { hung(b + 1); hung(b + 2); }
+    } for (let i = 0; i < 9; i++) M[m + i] = A[i];
+  }
+}
 /** The four texels after the bones: lids, eyes (across, up), smile, then six pairs of a face shape and how much of it (see face.js); at rest here. */
 export function hands(P, out, at = 0) { const k = at + FACE; if (k + 16 <= out.length) out.fill(0, k, k + 16); }
 /** Where a joint is after fk. */

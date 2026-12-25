@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
-const { lampsAlong, createLights, panes } = await import('../src/walk/gfx/glare.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+const { lampsAlong, createLights, panes, pane, SHINE } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
 
 test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
   const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
@@ -27,4 +27,11 @@ test('who sits on the red steps sits on one, looks down the square and leaves ro
 });
 test('the shops of a front lay one warm patch for every five metres on the wet sidewalk, a front without a shop none', () => {
   const F = Float32Array.from([0, 0, 15, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0]), P = panes(F); assert.deepEqual(P.map((p) => p.x.toFixed(1)), ['2.5', '7.5', '12.5']); for (const p of P) { assert.ok(p.dy === -1 && p.size === 0 && p.wide > 1.5 && p.r > p.b); }
+});
+test('a shop front as a pane on wet ground: its place, its size and as bright as the light it throws', () => {
+  const l = frontOf({ x: 10, y: 5, tx: 1, ty: 0, w: 6, h: 3.6, seed: 0.3, room: 7 }), p = pane(l); assert.ok(Math.abs(p.x - 10) < 0.1 && Math.abs(p.y - 5) < 0.1 && p.wide === l[12] && Math.abs(p.z - (l[13] + l[14]) / 2) < 1e-9 && Math.abs(p.high * 2 - (l[14] - l[13])) < 1e-9); assert.ok(p.size === 0, 'no halo');
+  const y = Math.max(l[3], l[4], l[5]); assert.ok(Math.abs(Math.max(p.r, p.g, p.b) - 1) < 1e-9 && Math.abs(p.k * p.lm * 9 * 1.1 - y * 1.5) < 1e-6, 'what the streaks multiply it with (9 and 1.1) gives back the glow of the glass');
+});
+test('lamps, signals and cars throw onto wet ground what they throw in lux: a street lamp most, a signal more than a tail lamp', () => {
+  const cd = (lm, k = 1) => lm * k * 270, under = (n, h) => cd(SHINE[n]) / h ** 2; assert.ok(under('lamps', 9) > 20 && under('lamps', 9) < 30, 'lux under a street lamp'); assert.ok(under('crooks', 6.6) > 8 && under('crooks', 6.6) < 16); assert.ok(under('parklamps', 3.35) > 6 && under('parklamps', 3.35) < 16); assert.ok(cd(SHINE.signal, 0.85) > 300 && cd(SHINE.signal, 0.85) < 450, 'a signal of 30 cm: 400 candelas'); assert.ok(SHINE.head * 1.5 > SHINE.signal && SHINE.signal > SHINE.tail);
 });

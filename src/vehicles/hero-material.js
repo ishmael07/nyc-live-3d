@@ -9,6 +9,7 @@ import { FRONT_GLSL } from './fronts.js';
 import { requestModel } from './models.js';
 import { adsTexture, POSTER_GLSL } from './ads.js';
 import { TAME_GLSL } from './material.js';
+import { ROOM_GLSL } from './room.js';
 
 export { H, KIND };
 
@@ -136,7 +137,7 @@ vec3 busPaint(vec3 p, vec3 n) {
   sb = mix(sb, wht, smoothstep(e, -e, abs(p.z - wv) - 0.055 - 0.05 * sin(x * 0.8))); sb = mix(sb, lin(vec3(0.10, 0.36, 0.72)), smoothstep(e, -e, p.z - wv2));
   return mix(c, sb, sbs * smoothstep(e, -e, p.z - 1.36) * side);
 }
-${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}
+${FRONT_GLSL}${POSTER_GLSL}${TAME_GLSL}${ROOM_GLSL}
 #ifdef GLASS
 #ifndef LITE
 uniform vec4 uFolk[48]; uniform int uFolkN; // the places: where, seated
@@ -144,7 +145,8 @@ uniform vec4 uFolk[48]; uniform int uFolkN; // the places: where, seated
 // What the panes of a lit vehicle mirror of it: lamps, car cards, the other windows, seats and whoever is there. p and d in the metres of the vehicle
 vec3 cabin(vec3 p, vec3 d) {
   d += (1.0 - step(1e-3, abs(d))) * 2e-3; float H = uIn.x, f = uIn.y, s = d.y < 0.0 ? -1.0 : 1.0, bus = step(0.5, uBus), ty = (s * H - p.y) / d.y, tz = ((d.z > 0.0 ? uIn.z : f) - p.z) / d.z, tx = ((d.x > 0.0 ? uIn.w : uXin.x) - p.x) / d.x, t = min(ty, min(tz, tx)); vec3 q = p + d * t, c = vec3(0.34); float h = q.z - f;
-  if (t == tz) { float y = abs(q.y); c = d.z > 0.0 ? mix(vec3(0.40) + 0.25 * smoothstep(0.5, 0.0, abs(y - H + 0.36)), vec3(2.6), smoothstep(H - 0.46, H - 0.44, y) * smoothstep(H - 0.27, H - 0.29, y)) : vec3(0.05); }
+  if (uRoom.x > 0.5) { c = (roomR(p, d, 0.02, 0.0) + rowsR(p.yz, d, 0.02) * TUBE) * 7.0; }
+  else { if (t == tz) { float y = abs(q.y); c = d.z > 0.0 ? mix(vec3(0.40) + 0.25 * smoothstep(0.5, 0.0, abs(y - H + 0.36)), vec3(2.6), smoothstep(H - 0.46, H - 0.44, y) * smoothstep(H - 0.27, H - 0.29, y)) : vec3(0.05); }
   else if (t == ty) {
     float w = 0.0; for (int i = 0; i < 16; i++) { if (i >= uHoleN) break; vec4 o = uHoles[i]; vec2 a = smoothstep(vec2(-0.015), vec2(0.015), q.xz - o.xz) * smoothstep(vec2(-0.015), vec2(0.015), o.yw - q.xz); w = max(w, a.x * a.y); }
     c = mix(vec3(0.34) * smoothstep(0.0, 0.5, h), vec3(0.012), w);
@@ -155,6 +157,7 @@ vec3 cabin(vec3 p, vec3 d) {
   float e = H - mix(0.46, 0.90, bus), per = f > 1.1 ? 0.80 : 0.76, x0 = uXin.x + 0.46, ta = (s * e - p.y) / d.y;
   if (ta > 0.0 && ta < t) { vec3 a = p + d * ta; float u = mod(a.x - x0, per), k = a.z - f; if (bus > 0.5 ? a.x < uXin.y - 0.6 && k < 0.98 && k > 0.38 && (u < 0.11 || (k < 0.46 && u < 0.54)) : k < 0.46 && k > 0.36) { t = ta; c = uSeatA * (bus > 0.5 ? 0.45 : 0.6); } }
   if (d.z < 0.0) for (int i = 0; i < 2; i++) { float b = (f + (i == 0 ? 0.98 : 0.455) - p.z) / d.z; if (b < 0.0 || b > t || (i == 0 && bus < 0.5)) continue; vec3 a = p + d * b; float u = mod(a.x - x0, per); if (abs(a.y) > e && (bus < 0.5 || (a.x < uXin.y - 0.6 && u < (i == 0 ? 0.12 : 0.56)))) { t = b; c = mix(uSeatB, uSeatA, bus > 0.5 ? step(0.5, float(1 - i)) : step(0.5, fract(a.x / 0.91))) * 0.95; } }
+  }
   if (bus > 0.5) for (int i = 0; i < 2; i++) { vec2 r = vec2(i == 0 ? H - 0.62 : 0.62 - H, uIn.z - 0.24) - p.yz, v = d.yz; float b = dot(r, v) / dot(v, v); if (b > 0.0 && b < t && length(r - v * b) < 0.022) { t = b; c = vec3(0.70, 0.47, 0.02); } } // yellow rails
   #ifndef LITE
   for (int i = 0; i < 48; i++) { // people: a head on a body, each with a colour of its own
@@ -199,13 +202,14 @@ void main() {
   vec3 col = lin(vCol.rgb), emit = vec3(0.0); float metal = 0.0, ro = 0.55, aniso = 0.0, spec = 0.04, ao = vX.x, dirtK = 0.35, groove = 0.0;
   vec4 nzA = texture2D(uNoise, vec2(vL.x + vL.y * 0.7, vL.z) * 0.23), nzB = texture2D(uNoise, vec2((vL.x + vL.y) * 0.9, vL.z * 0.13)), nzC = texture2D(uNoise, vec2((vL.x + vL.y) * 0.35, vL.z * 5.0));
   vec3 fwd = vF.xyz, up = vec3(0.0, 0.0, 1.0);
-  bool inside = abs(vL.y) < uIn.x + 0.022 && vL.z > uIn.y - 0.012 && vL.z < uIn.z + 0.012 && vL.x > uXin.x && vL.x < uIn.w && !(m == ${M.BUS} || (uBus > 0.5 && (m == ${H.CAST} || kind == ${KIND.WHEEL} || kind == ${KIND.STEER}))); // wheels and their arches reach into the box of the cabin, its light does not reach them
+  bool room = uRoom.x > 0.5, inside = abs(vL.y) < uIn.x + (room ? 0.047 : 0.022) && vL.z > uIn.y - 0.012 && vL.z < uIn.z + (room ? 0.04 : 0.012) && vL.x > uXin.x && vL.x < uIn.w && !(m == ${M.BUS} || (uBus > 0.5 && (m == ${H.CAST} || kind == ${KIND.WHEEL} || kind == ${KIND.STEER}))); // wheels and their arches reach into the box of the cabin, its light does not reach them
   if (uBus > 0.5 && inside && (m == ${H.LINER} || m == ${H.PLASTIC}) && abs(vL.y) > uIn.x - 0.005 && vL.z < 1.12 && sign(vL.y) * dot(V, vec3(-fwd.y, fwd.x, 0.0)) > 0.0) { inside = false; col = vec3(0.018); } // the back of the lining, seen through the arch of a wheel
   float lampOn = mix(0.34, 1.0, Night) * (uBus > 0.5 ? mix(1.0, 0.14, smoothstep(uXin.y - 1.3, uXin.y + 0.5, vL.x)) : 1.0), ends = max(bit(1.0), bit(2.0));
   float side = step(0.7, abs(dot(n, vec3(-fwd.y, fwd.x, 0.0))));
   if (m == ${M.STEEL} || m == ${M.RSTEEL} || m == ${M.FLUTE} || m == ${H.DOOR}) {
     metal = 1.0; ro = 0.34 + 0.06 * nzA.g; aniso = 1.0; spec = 0.0;
     float pan = floor((vL.x + 40.0) / 2.21 + 0.5), ph = h1(pan + floor((vL.z - uIn.y) / 0.70) * 13.0); col *= 0.965 + 0.05 * ph + 0.11 * (nzC.r - 0.5) * (1.0 - smoothstep(0.004, 0.02, fwidth(vL.z)));
+    if (m == ${M.STEEL} && inside && room && hs.x > 0.5) { float q = vL.x / 0.021, w = 1.0 - smoothstep(0.25, 0.7, fwidth(q)); n = normalize(n + fwd * sin(q * 2.0 * PI) * 0.55 * w); col *= 1.0 - 0.30 * smoothstep(0.55, 1.0, cos(q * 2.0 * PI)) * w; } /* ribbed sheet behind the pictures */
     if (m == ${M.STEEL} && !inside) { float sx = (fract((vL.x + 40.0) / 2.21 + 0.5) - 0.5) * 2.21; groove = line(sx, 0.0025) * side;
       float px = fwidth(vL.z) + fwidth(vL.x), near = 1.0 - smoothstep(0.004, 0.010, px); // spot welds along the seams
       if (side > 0.5 && near > 0.0) { vec2 g = vec2(abs(sx) - 0.024, (fract(vL.z / 0.05) - 0.5) * 0.05); float dd = length(g); n = normalize(n + (fwd * sign(sx) * g.x + up * g.y) * 26.0 * smoothstep(0.0075, 0.003, dd) * near); col *= 1.0 - 0.10 * smoothstep(0.0075, 0.005, dd) * near; }
@@ -227,6 +231,7 @@ void main() {
     float sx = (fract((vL.x + 40.0) / 1.42) - 0.5) * 1.42; groove = max(line(sx, 0.0025) * step(vL.z, uIn.y + 0.75), line(vL.z - uIn.y - 0.75, 0.0025)) * side; }
   else if (m == ${H.CAST}) { ro = 0.72; col = mix(col, lin(vec3(0.27, 0.215, 0.165)), 0.18 + 0.55 * smoothstep(0.35, 0.8, nzA.g)); dirtK = 0.0; }
   else if (m == ${H.TREAD}) { metal = 1.0; ro = 0.22; aniso = 0.5; dirtK = 0.0; }
+  else if (m == ${H.WOOD} && hs.x > 0.5) { float gr = texture2D(uNoise, vec2(vL.x + vL.y, vL.z * 0.06) * 2.6).r, fi = texture2D(uNoise, vec2(vL.x + vL.y, vL.z * 0.03) * 9.0).g; col *= 0.62 + 0.55 * gr + 0.25 * fi; ro = 0.24; spec = 0.045; dirtK = 0.0; } /* wood printed on laminate */
   else if (m == ${H.WOOD}) { ro = 0.8; col *= 0.7 + 0.5 * nzC.r; dirtK = 0.0; }
   else if (m == ${H.SPRING}) { float q = uv.x / 0.04, k = cos(q * 2.0 * PI); n = normalize(n + (hs.x > 0.5 ? up : fwd) * sin(q * 2.0 * PI) * 0.9); col *= 0.35 + 0.65 * smoothstep(-0.7, 0.4, k); ro = 0.6; dirtK = 0.0; }
   else if (m == ${H.RUBBER}) { ro = 0.62; spec = 0.035; dirtK = 0.5; }
@@ -244,15 +249,28 @@ void main() {
       col = mix(uSeatA * (0.90 + 0.12 * nzA.g), uSeatB * (0.92 + 0.35 * wear) + vec3(0.05, 0.09, 0.16) * mix(0.10, fl, near) * 0.7, pad); ro = mix(0.34, mix(0.50, 0.34, wear), pad); spec = 0.045; dirtK = 0.0;
       groove = 0.75 * smoothstep(0.016 + pw, 0.0, abs(d)) * step(uv.y, 1.5); ao *= 1.0 - 0.35 * step(uv.y, 1.5) * smoothstep(0.10, 0.0, abs(uv.y - 0.51)); n = normalize(n + fwd * g.x * 0.0 + vec3(-fwd.y, fwd.x, 0.0) * g.x * 0.5 * pad); }
     else { col = mix(uSeatA, uSeatB, hs.x > 0.5 ? step(0.5, fract(id * 0.5 + hs.y * 0.5)) : step(0.5, hs.y));
-    float e = min(sx, 1.0 - sx); ao *= 0.45 + 0.55 * smoothstep(0.0, 0.10, e); n = normalize(n + fwd * (sx - 0.5) * -0.55 * smoothstep(0.5, 0.1, e)); ro = 0.36; spec = 0.045; dirtK = 0.0; } }
+    if (room && hs.x > 2.5) { // single seats: a cream shell with the coloured seat set into it. uv = across from the middle, along from the front edge; hs = 3 + colour, width
+      vec2 g = vec2(uv.x, uv.y - 0.401), hf = vec2(hs.y * 0.5 - 0.0085 - 0.020 * smoothstep(0.40, 0.80, uv.y), 0.385); float r = uv.y > 0.4 ? 0.055 : 0.022, d = sdRR(g, hf, r), pw = fwidth(d) + 1e-4, in1 = smoothstep(pw, -pw, d), k = hs.x - 3.0;
+      vec3 hue = k < 0.5 ? vec3(0.80, 0.37, 0.022) : k < 1.5 ? vec3(0.76, 0.155, 0.014) : vec3(0.58, 0.050, 0.020); float rub = texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * 0.8).g; col = mix(lin(vec3(0.86, 0.81, 0.69)) * (0.90 + 0.14 * nzA.g), hue * (0.93 + 0.12 * rub), in1);
+      col = mix(col, lin(vec3(0.42, 0.36, 0.27)), (1.0 - in1) * 0.35 * smoothstep(0.55, 0.85, texture2D(uNoise, vec2(vL.x + vL.y, vL.z) * 1.7).g)); groove = 0.55 * smoothstep(0.0022 + pw, 0.0, abs(d)); ro = mix(0.36, 0.15 + 0.12 * rub, in1); spec = 0.05; dirtK = 0.0; }
+    else if (room) { ro = 0.13 + 0.10 * nzA.g + 0.10 * smoothstep(0.55, 0.8, texture2D(uNoise, vL.xy * 0.9).g); spec = 0.05; dirtK = 0.0; }
+    else { float e = min(sx, 1.0 - sx); ao *= 0.45 + 0.55 * smoothstep(0.0, 0.10, e); n = normalize(n + fwd * (sx - 0.5) * -0.55 * smoothstep(0.5, 0.1, e)); ro = 0.36; spec = 0.045; dirtK = 0.0; } } }
+  else if (m == ${H.FLOOR} && room) { // rubber with flecks of colour in it, polished down the middle where everybody walks, grey with dust along the edges
+    vec2 g = vL.xy / (hs.y > 1.5 ? 0.0085 : 0.011); float px = max(fwidth(g.x), fwidth(g.y)), near = 1.0 - smoothstep(0.35, 1.1, px), r = h1(dot(mod(floor(g), 1024.0), vec2(1.0, 57.31))), r2 = fract(r * 57.7), r3 = fract(r * 311.3); vec2 f = fract(g) - 0.5 - (vec2(r2, r3) - 0.5) * 0.5; float dots = step(1.0 - 0.17 * hs.x - 0.16 * min(hs.y, 1.0), r) * smoothstep(0.34, 0.20, length(f * vec2(1.0, 0.7 + r3)));
+    vec3 fl = hs.y > 1.5 ? vec3(0.085, 0.085, 0.09) * (0.6 + 0.9 * r3) : hs.y > 0.5 ? (r2 < 0.72 ? vec3(0.62, 0.40, 0.13) : vec3(0.50, 0.52, 0.66)) : mix(vec3(0.42, 0.39, 0.38), vec3(0.40, 0.30, 0.28), r2); float cl = texture2D(uNoise, vL.xy * 0.31).g, sc = texture2D(uNoise, vec2(vL.y * 0.55, vL.x * 0.07) + 0.3).b, edge = smoothstep(uIn.x - 0.62, uIn.x - 0.02, abs(vL.y));
+    col = mix(mix(col, fl, 0.045 * hs.x), mix(col, fl, dots), near); col = mix(col, vec3(0.105, 0.098, 0.090), 0.04 + 0.30 * edge * cl + 0.06 * smoothstep(0.55, 0.8, cl)); ro = 0.30 + 0.10 * cl + 0.18 * edge + 0.06 * smoothstep(0.6, 0.9, sc); spec = 0.04; dirtK = 0.0; }
   else if (m == ${H.FLOOR}) { float sp = texture2D(uNoise, vL.xy * 2.3).a; col = mix(col, vec3(0.35), step(0.86, sp) * 0.5); col *= 0.75 + 0.4 * texture2D(uNoise, vL.xy * 0.4).g; ro = 0.30; dirtK = 0.0; }
+  else if ((m == ${H.LINER} || m == ${H.PLASTIC}) && room) { ro = 0.30 + 0.10 * nzA.g; dirtK = 0.0; col *= 0.965 + 0.05 * nzA.g; float sm = smoothstep(0.35, 0.75, texture2D(uNoise, vec2(vL.x * 0.37, vL.z * 0.23)).g) * smoothstep(1.55, 0.95, vL.z - uIn.y); col = mix(col, col * vec3(0.80, 0.77, 0.71), 0.22 * sm * step(vL.z, uIn.y + 1.75)); } /* moulded plastic, a little handled at the height of hands */
   else if (m == ${H.LINER}) { ro = 0.38; dirtK = 0.0; float sx = fract(vL.x / 1.105) - 0.5; groove = line(sx * 1.105, 0.0025) * 0.6; }
   else if (m == ${H.PARTITION}) { ro = 0.4; dirtK = 0.0; vec2 g = fract(uv * 28.0) - 0.5; float w = fwidth(uv.x * 28.0); col *= 1.0 - 0.75 * mix(1.0 - smoothstep(0.26, 0.34, length(g)), 0.28, smoothstep(0.3, 0.8, w)); metal = 0.7; }
-  else if (m == ${H.POLE}) { metal = 1.0; ro = 0.14; dirtK = 0.0; }
-  else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0; }
+  else if (m == ${H.POLE}) { metal = 1.0; ro = room ? 0.33 + 0.10 * nzA.g : 0.14; dirtK = 0.0; }
+  else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = room ? TUBE * 7.0 * mix(0.34, 1.0, Night) * (0.94 + 0.08 * h1(floor((vL.x - uXin.x) / 1.5) + step(0.0, vL.y) * 31.0 + mod(vD.z, 97.0))) : vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0; }
   else if (m == ${H.ADS}) { // car cards in their metal rail, read from the seats across
-    vec2 gx = dFdx(uv), gy = dFdy(uv); float id = floor(uv.x), q = fract(uv.x), no = floor(h1(id * 3.1 + mod(vD.z, 97.0)) * 15.999), sg = vL.y < 0.0 ? -1.0 : 1.0; vec2 a = vec2(sg < 0.0 ? 1.0 - q : q, 1.0 - uv.y), k = vec2(0.985, 0.94), t = (a - 0.5) / k + 0.5, sc = vec2(0.25) / k;
-    col = lin(textureGrad(uAds, (vec2(mod(no, 4.0), floor(no / 4.0)) + clamp(t, 0.006, 0.994)) * 0.25, gx * sc, gy * sc).rgb); float edge = max(abs(t.x - 0.5), abs(t.y - 0.5)); col = mix(col, vec3(0.30), smoothstep(0.498, 0.503, edge)); ro = 0.25; dirtK = 0.0; }
+    vec2 gx = dFdx(uv), gy = dFdy(uv); if (room && hs.x != 0.0) { // upright posters, the map, small labels: the number of the picture is given, hs.y > 0 = read as it lies, else mirrored with the side
+      float sd = hs.y > 0.5 ? 1.0 : vL.y < 0.0 ? -1.0 : 1.0; vec2 a = vec2(sd < 0.0 ? 1.0 - uv.x : uv.x, 1.0 - uv.y), o, sc; if (hs.x > 0.0) { float hx = floor(hs.x + 0.5), no = hx > 50.0 ? 2.0 + floor(h1(hx * 3.1 + floor(mod(vD.z, 97.0) + 0.5)) * 4.999) : hx - 1.0; if (no > 4.5 && hx > 50.0) no = 6.0; o = vec2(no * 0.125, 0.6666667); sc = vec2(0.125, 0.3333333); } else { o = vec2(0.875, 0.6666667 + (-hs.x - 1.0) * 0.0208333); sc = vec2(0.125, 0.0208333); }
+      col = lin(textureGrad(uAds, o + clamp(a, 0.004, 0.996) * sc, gx * sc, gy * sc).rgb); ro = 0.20; dirtK = 0.0; }
+    else { float id = floor(uv.x), q = fract(uv.x), no = floor(h1(id * 3.1 + mod(vD.z, 97.0)) * 15.999), sg = vL.y < 0.0 ? -1.0 : 1.0; vec2 a = vec2(sg < 0.0 ? 1.0 - q : q, 1.0 - uv.y), k = vec2(0.985, 0.94), t = (a - 0.5) / k + 0.5, sc = vec2(0.25, 0.1666667) / k;
+    col = lin(textureGrad(uAds, (vec2(mod(no, 4.0), floor(no / 4.0)) + clamp(t, 0.006, 0.994)) * vec2(0.25, 0.1666667), gx * sc, gy * sc).rgb); float edge = max(abs(t.x - 0.5), abs(t.y - 0.5)); col = mix(col, vec3(0.30), smoothstep(0.498, 0.503, edge)); ro = 0.25; dirtK = 0.0; if (room && hs.y > 0.5) emit = col * TUBE * lampOn * 1.1 * smoothstep(1.15, 0.0, uv.y); } } // cards of thin paper, lit from behind
   else if (m == ${H.LEDMAP}) { float q = uv.x * 20.0, on = step(abs(fract(q) - 0.5), 0.16) * step(abs(uv.y), 0.35); col = vec3(0.012); emit = mix(vec3(1.0, 0.35, 0.05), vec3(0.2, 1.0, 0.25), step(uv.x, 0.4)) * on * 1.1; ro = 0.1; dirtK = 0.0; }
   else if (m == ${H.SCREEN}) { vec2 g = uv; float hd = step(0.72, g.y), tx = step(0.55, texture2D(uNoise, vec2(g.x * 0.35, floor(g.y * 9.0) * 0.31)).r) * step(0.35, fract(g.y * 9.0)) * step(0.08, g.x) * step(g.x, 0.8); emit = mix(mix(vec3(0.03, 0.05, 0.10), vec3(0.8), tx * 0.8), vC.rgb, hd) * 0.8; col = vec3(0.01); ro = 0.08; dirtK = 0.0; }
   else if (m == ${H.DIALS}) { // small lit things at the driver's place: 1 dials, 2 green display of the fare box, 3 reader for cards and phones, 4 row of switches
@@ -289,6 +307,7 @@ void main() {
     if (xx < bw) { vec2 q = vec2(xx / bw, uv.y / bw + 0.5), qq = q; if (led) { vec2 g = fract(q * 24.0) - 0.5; dt = mix(1.0 - smoothstep(0.3, 0.46, length(g)), 0.52, smoothstep(0.25, 0.8, fwidth(q.x * 24.0))); qq = (floor(q * 24.0) + 0.5) / 24.0; } vec4 b = texture(uBullets, vec3((qq - 0.5) * 1.15 + 0.5, vD.x)); if (max(abs(q.x - 0.5), abs(q.y - 0.5)) > 0.43) b.a = 0.0; e = b.rgb; a = smoothstep(0.35, 0.65, b.a); if (led && uSign.b < 0.5) { a *= step(0.34, distance(b.rgb, vC.rgb)); e = uSign; } }
     else { vec2 q = vec2((xx - bw) / (hs.x * 2.0 - bw), (uv.y / bw) * 1.35 + 0.5); vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = led ? (floor(q * N) + 0.5) / N : q; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vD.y), 0.0).r;
       if (led) dt = mix(1.0 - smoothstep(0.32, 0.5, length(g)), 0.55, smoothstep(0.3, 0.8, w)); else t = smoothstep(0.42, 0.62, t); e = led ? uSign : vec3(0.85); a = t; }
+    if (vCol.r > 0.5) { e = vec3(1.0, 0.055, 0.02) * 1.5; led = true; } /* the sign inside: red */
     if (uSideLed > 1.5) dt = 0.6;
     if (led) { col += 0.010 * dt; emit = e * a * dt * 1.9; } else { col = mix(vec3(0.010), e, a); emit = e * a * mix(0.10, 0.55, Night); ro = 0.4; }
   }
@@ -302,7 +321,7 @@ void main() {
   else if (m == ${M.POSTER}) { col = poster(uv / hs * 0.5 + 0.5, step(0.0, vL.y) + 2.0 * step(vL.x, 0.0), vD.z).rgb; ro = 0.30; dirtK = 0.35; }
   else if (m == ${M.SBSTEXT}) { if (vD.w < 1.5) discard; vec4 b = texture(uBullets, vec3(uv / hs * 0.5 + 0.5, floor(vCol.r * 255.0 + 0.5))); if (b.a < 0.5) discard; col = vec3(0.9); }
   else if (m == ${M.NUMBER}) { if (vD.z < 0.5) discard; float i = floor(uv.x), dv = pow(10.0, hs.x - 1.0 - i); if (vD.z < dv) discard; float dg = floor(mod(floor(vD.z / dv + 0.001), 10.0)); vec4 b = textureLod(uBullets, vec3((fract(uv.x) - 0.5) * 0.66 + 0.5, uv.y, ${DIGIT0}.0 + dg), max(0.0, log2(fwidth(uv.y) * 128.0) - 0.6)); if (b.a < 0.42) discard; if (uBus > 0.5 && hs.y > 0.5) col = mix(vec3(0.02), vec3(0.9), 1.0 - mod(vD.w, 2.0)); }
-  else if (m == ${M.DOORLED}) { col = vec3(0.5); float o = vL.y < 0.0 ? vE.x : vE.y; emit = mix(vec3(0.75, 0.85, 1.0) * (0.10 + 0.4 * Night), vec3(0.25, 1.0, 0.35) * 1.3, step(0.02, o)); dirtK = 0.0; }
+  else if (m == ${M.DOORLED}) { col = vec3(0.5); float o = vL.y < 0.0 ? vE.x : vE.y; emit = mix(vec3(0.75, 0.85, 1.0) * (0.10 + 0.4 * Night), vec3(0.10, 1.0, 0.30) * (room ? 3.6 : 1.3) * (room && inside ? 0.35 + 0.65 * step(abs(fract(vL.z / 0.17) - 0.5), 0.36) : 1.0), step(0.02, o)); dirtK = 0.0; }
   else if (m == ${M.GRILLE}) { float f = (vCol.b > 0.5 ? vL.y : vL.z) / 0.045, w = fwidth(f), k = 1.0 - smoothstep(0.3, 0.8, w); col = vec3(0.03) * mix(1.0, 0.15 + 1.5 * step(0.5, fract(f)), k); ro = 0.5; dirtK = 0.2; }
 
   // ---- dirt: brake dust from below, streaks under edges, grime in the grooves
@@ -343,8 +362,14 @@ void main() {
     float yy = vL.y / uIn.x; vec3 day = ((amb * (0.5 + 0.36 * yy) + ambR * (0.5 - 0.36 * yy)) * 0.15 + (amb * max(nl.y, 0.0) + ambR * max(-nl.y, 0.0)) * 0.15) * (1.0 - Tun); if (uBus > 0.5 && vL.x > uXin.y) day *= mix(2.6, 1.0, Night);
     vec3 E = (vec3(1.0, 0.955, 0.88) * lampOn * (2.05 + 1.5 * uBus * Night) * e * ao + day * ao + Sun * ndl);
     vec3 R = reflect(-V, n); float F = spec + (1.0 - spec) * pow(1.0 - max(dot(n, V), 0.0), 5.0) * (1.0 - ro);
+    if (room) {
+      vec3 Ln = vec3(dot(R, fwd), dot(R, vec3(-fwd.y, fwd.x, 0.0)), R.z), F0 = mix(vec3(spec), col, metal), Fr = F0 + (max(vec3((1.0 - ro) * (m == ${H.FLOOR} ? 0.62 : 1.0)), F0) - F0) * pow(1.0 - max(dot(n, V), 0.0), 5.0); float Le = 7.0 * lampOn, occ = ao * mix(1.0, ao, 0.6), rr = ro + 0.16 * aniso;
+      vec3 warm = mix(vec3(1.0), 0.62 + uSeatA * 0.95, 0.42 * smoothstep(1.45, 0.55, vL.z - uIn.y) * smoothstep(uIn.x - 1.1, uIn.x - 0.3, a)); // the benches colour what stands near them
+      E = TUBE * Le * roomE(vL, nl) * ao * (0.55 + 0.45 * ao) * warm + day * ao + Sun * ndl; vec3 mir = TUBE * warm * Le * (rowsR(vL.yz, Ln, rr) * smoothstep(0.25, 0.8, ao) + roomR(vL, Ln, rr, dot(amb, vec3(0.3, 0.6, 0.1)) * 0.02 * (1.0 - Tun)) * (0.35 + 0.65 * occ)); if (metal > 0.5 && aniso > 0.5) mir = mix(mir, TUBE * Le * roomE(vL, nl) / PI * (0.45 + 0.55 * occ) * mix(0.40, 1.30, smoothstep(0.1, 1.95, vL.z - uIn.y)), 0.34); /* brushed steel throws light wide */
+      sunny = col * Sun * ndl / PI * (1.0 - metal) + emit; c = col * E / PI * (1.0 - metal) + mir * Fr + emit;
+    } else {
     vec3 refl = vec3(1.0, 0.96, 0.9) * lampOn * mix(0.16, 0.50 + 1.4 * smoothstep(0.75, 0.95, R.z), smoothstep(-0.3, 0.8, R.z)) * (1.0 - 0.6 * ro);
-    sunny = col * Sun * ndl / PI * (1.0 - metal * 0.8) + emit; c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit;
+    sunny = col * Sun * ndl / PI * (1.0 - metal * 0.8) + emit; c = col * E / PI * (1.0 - metal * 0.8) + refl * mix(vec3(F), col, metal) + emit; }
   } else {
     vec3 R = reflect(-V, n), h = normalize(uSunDir + V), gr = abs(dot(n, fwd)) > 0.75 ? vec3(-fwd.y, fwd.x, 0.0) : fwd; /* direction of the grain */ float nv = max(dot(n, V), 0.0), nh = max(dot(n, h), 1e-3); vec3 e;
     if (aniso > 0.01) { vec3 B = normalize(cross(n, gr) + 1e-5); e = vec3(0.0); // brushed along the car: reflections smear up and down
@@ -386,7 +411,7 @@ export function heroUniforms(base, h) {
   const holes = Array.from({ length: 16 }, (_, i) => new THREE.Vector4(...(h.holes[i] ?? [0, 0, 0, 0])));
   const folk = Array.from({ length: 48 }, (_, i) => { const f = h.folk?.[i]; return new THREE.Vector4(f ? f[0] : 0, f ? f[1] : 0, f ? f[2] : 0, f ? f[5] : 0); });
   return { ...base, uDim: { value: new THREE.Vector4(...h.dim) }, uIn: { value: new THREE.Vector4(h.inn[0], h.inn[1], h.inn[2], h.inn[3] ?? h.xin[1]) }, uFolk: { value: folk }, uFolkN: { value: Math.min(48, h.folk?.length ?? 0) }, uXin: { value: new THREE.Vector2(...h.xin) }, uHoles: { value: holes }, uHoleN: { value: Math.min(16, h.holes.length) },
-    uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uNoise: { value: noiseTexture() }, uAds: { value: adsTexture() } };
+    uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uRoom: { value: new THREE.Vector4(...(h.room ?? [0, 0, 0, 0])) }, uWall: { value: new THREE.Vector3(...(h.wall ?? [0.8, 0.8, 0.8])) }, uDoors: { value: new THREE.Vector3(...(h.doors ?? [100, 50, 0])) }, uNoise: { value: noiseTexture() }, uAds: { value: adsTexture() } };
 }
 export function heroMaterial(uniforms, glass, lite = false) { // lite = fewer reflection samples, for phones
   const o = { uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(glass && { GLASS: 1 }), ...(lite && { LITE: 1 }) }, side: THREE.DoubleSide };

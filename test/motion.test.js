@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as C from '../src/walk/people/capture.js';
 import { createMotion, paceWalk, paceRun } from '../src/walk/people/motion.js';
+import { createFace, say, track } from '../src/walk/people/face.js';
 import { N, B, ROW, BODY, turns, use, spot, emit, fk, gait, still, solve, pose, duty, grab, shape, joint, UP } from '../src/walk/people/rig.js';
 import { BUILD } from '../src/walk/people/bones.js';
 
@@ -68,3 +69,70 @@ test('hands reach their goals, shoulders and collar bones help, fingers close', 
   const tip = (P) => { solve(P, out, 0, true, build); const a = at(B.fingL + 8), b = at(B.handL); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }, open = pose(), fist = pose(); fist[N * 3 + 3] = 1; const o = tip(open), f = tip(fist); assert.ok(f < o * 0.62, `the middle finger folds: ${o.toFixed(3)} to ${f.toFixed(3)}`);
   const point = shape(pose(), 1, 'point'); solve(point, out, 0, true, build); const i = at(B.fingL + 5), m = at(B.fingL + 8), w = at(B.handL); assert.ok(Math.hypot(i[0] - w[0], i[1] - w[1], i[2] - w[2]) > Math.hypot(m[0] - w[0], m[1] - w[1], m[2] - w[2]) + 0.05, 'pointing: only the index finger stays out');
 }));
+// ---- the table the crowd is drawn from (createPoses in moves.js), made of the recordings opened above
+const { createPoses, KINDS, HAS_PHONE, ARMS } = await import('../src/walk/people/moves.js'), tables = {}; const table = (low) => (tables[low] ||= (() => { const t = createPoses({ low }); let n = 0; while (t.left && n++ < 1e5) t.step(50); return t; })());
+const each = (t, f) => { for (const k in t.T) for (const b of ['m', 'f']) for (let v = 0; v < t.T[k].many; v++) f(k, b, v, t.T[k].at + (b === 'f' ? t.rows / 2 : 0) + v * t.T[k].n, t.T[k]); }, turn = (D, a, b, k) => { let s = 0; for (let i = 0; i < 12; i += 4) for (let j = 0; j < 3; j++) s += D[a * ROW + k * 12 + i + j] * D[b * ROW + k * 12 + i + j]; return Math.acos(Math.min(1, Math.max(-1, (s - 1) / 2))) * 57.3; };
+test('the table: every motion for both bodies, small enough, made in small steps', () => {
+  for (const [low, most] of [[false, 12e6], [true, 5e6]]) { const t = table(low); assert.ok(t.data.length * 4 <= most, `${(t.data.length * 4 / 1e6).toFixed(2)} MB`); assert.ok(t.data.every(Number.isFinite)); assert.equal(t.left, 0); assert.equal(t.data.length / ROW - t.rows, low ? 5 : 16, 'rows for those who are worked out in every frame'); for (const [k] of KINDS) assert.ok(t.T[k].n > 0, k); assert.ok(t.fresh.length > 0 && t.fresh.every(([a, n]) => n > 0 && a + n <= t.rows)); }
+  for (const k of ['walk', 'stroll', 'text', 'pocket', 'bag', 'run', 'stand', 'read', 'cold', 'hold', 'sit', 'talk', 'listen', 'work', 'sitread', 'ride', 'foot', 'photo', 'push', 'leash', 'umbrella', 'shelter', 'cup', 'cupstand', 'shop', 'shopstand', 'shuffle', 'hurry', 'smoke', 'hail', 'guide', 'gaze', 'guitar', 'lock', 'pose', 'rail', 'call', 'callstand']) assert.ok(table(false).T[k], `nobody can ${k}`);
+});
+test('the table: from row to row nothing jumps, and the end of a loop meets its beginning', () => {
+  const t = table(false); each(t, (k, b, v, at, T) => { let most = 0; for (let i = 0; i + 1 < T.n; i++) for (let q = 0; q < 22; q++) most = Math.max(most, turn(t.data, at + i, at + i + 1, q)); assert.ok(most < 70, `${k} ${b} ${v}: ${most.toFixed(0)} degrees between two rows`); if (T.n > 1) for (let q = 0; q < 22; q++) { const c = turn(t.data, at + T.n - 1, at, q); assert.ok(c < 20, `${k} ${b} ${v}: bone ${q} turns ${c.toFixed(0)} degrees at the end of the loop`); } });
+});
+test('the table: whoever stands stands on the ground, whoever walks does not slide', () => {
+  const t = table(false); each(t, (k, b, v, at, T) => {
+    if (T.sit || k === 'ride' || k === 'foot') return; const g = BODY[b], pts = [1, -1].flatMap((s) => { const f = s > 0 ? B.footL : B.footR; return [[f, -g.heel], [f, g.ball], [f + 1, g.tip]].map(([f_, x]) => [f_, [x, s * g.half, 0]]); }), rows = Array.from({ length: T.n }, (_, i) => pts.map(([f, p]) => spot(t.data, f, p, (at + i) * ROW, b)));
+    const low = rows.map((r) => Math.min(...r.map((p) => p[2]))); assert.ok(Math.min(...low) > -0.012, `${k} ${b} ${v}: ${(Math.min(...low) * 1000).toFixed(0)} mm in the ground`); if (!T.gait) { assert.ok(Math.max(...low) < 0.012, `${k} ${b} ${v} floats`); return; } if (k === 'run') return;
+    const S = t.stride(k, b, v); let slide = 0, n = 0; for (let i = 0; i < T.n; i++) { const a = rows[i], c = rows[(i + 1) % T.n]; let j = 0; for (let q = 1; q < 6; q++) if (a[q][2] < a[j][2]) j = q; if (a[j][2] < 0.006 && c[j][2] < 0.006) { slide += Math.abs(c[j][0] - a[j][0] + S / T.n); n++; } } assert.ok(slide / n < 0.012, `${k} ${b} ${v} slides ${((slide / n) * 1000).toFixed(1)} mm a row`);
+  });
+});
+test('the table: somebody is given two rows of his own body and goes on by himself', () => {
+  const t = table(false), p = { move: 'walk', r: 0.37, female: true, speed: 1.4, h: 1, ph: 0.2 }; let rows = new Set(); for (let i = 0; i < 200; i++) { t.place(p, 1 / 30); assert.ok(p.ra >= t.rows / 2 && p.ra < t.rows && p.rb >= t.rows / 2 && p.rf >= 0 && p.rf < 1); rows.add(p.ra); } assert.equal(rows.size, t.T.walk.n, 'every row of his way of walking, and no other');
+  const q = { move: 'talk', r: 0.61, female: false, h: 1 }, kinds = new Set(); for (let i = 0; i < 3000; i++) { t.place(q, 1 / 20); kinds.add(Math.floor((q.ra - t.T.talk.at) / t.T.talk.n)); assert.ok(q.ra < t.rows / 2); } assert.equal(kinds.size, t.T.talk.many, 'whoever talks for long does not repeat himself'); const o = { move: 'no such thing', r: 0.1, h: 1 }; t.place(o, 0.1); assert.ok(o.ra >= t.T.stand.at && o.ra < t.T.stand.at + t.T.stand.n * t.T.stand.many);
+  const l = { move: 'sit', table: true, ph: 0.5, r: 0.2, h: 1 }; t.place(l, 1); assert.equal(l.ph, 0.5, 'somebody else moves him on');
+});
+test('things are where the hands are: cups and umbrellas upright, bags hang, a phone at the ear', () => {
+  const t = table(false), H = {}; each(t, (k, b, v, at, T) => { for (let i = 0; i < T.n; i += 3) { const p = { female: b === 'f', ra: at + i, rb: at + i, rf: 0 }, side = (k === 'umbrella' || k === 'shelter') && v ? 1 : -1; t.hand(p, side, H); const w = spot(t.data, side > 0 ? B.handL : B.handR, null, (at + i) * ROW, b); assert.ok(Math.hypot(H.x - w[0], H.y - w[1], H.z - w[2]) < 0.13, `${k}: the fist is at the end of the arm`); for (const [x, y, z] of [[H.tx, H.ty, H.tz], [H.fx, H.fy, H.fz]]) assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 0.12);
+    if (k === 'umbrella' || k === 'shelter') assert.ok(H.tz > 0.8 && H.x > 0.05, `${k} ${b} ${v}: the shaft stands up (${H.tz.toFixed(2)})`); if (k === 'cup') assert.ok(H.tz > 0.85, `${k} ${b}: nothing is spilled (${H.tz.toFixed(2)})`); if (k === 'shop' || k === 'shopstand') assert.ok(H.fz < -0.75 && H.z < 0.95, `${k} ${b}: the arm hangs`);
+    if (k === 'call' || k === 'callstand') { const [x, y, z] = [H.x, H.y, H.z]; t.hand(p, 0, H); const d = Math.hypot(H.x - x, H.y - y, H.z - z); assert.ok(d < 0.085, `${k} ${b}: the hand is ${(d * 100).toFixed(0)} cm from the phone`); } } });
+  for (const k in HAS_PHONE) assert.ok(ARMS[k] && t.T[k], k);
+});
+
+test('sitting down and getting up as recorded: he turns his back to the seat first, nothing jumps, planted feet stay, he ends where the seat is', () => both(() => {
+  const go = (x, y, h, down, walk = 0) => {
+    const m = createMotion({ seed: 0.3, build }), soles = SOLE(), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: down ? null : true }, dt = 1 / 60, r = { jump: 0, slide: 0, planted: 0, T: 0 }; let last = null, feet = null, on = [false, false], end = 0; const hips = [];
+    for (let t = 0; t < 5; t += dt) {
+      if (t > 1 && !end) { s.seat = down ? true : null; s.x += x; s.y += y; s.heading += h; end = t; } if (walk && t > 1.1) { s.speed = Math.min(walk, s.speed + 4 * dt); s.x += Math.cos(s.heading) * s.speed * dt; s.y += Math.sin(s.heading) * s.speed * dt; } m.update(dt, s, out);
+      const w = Array.from({ length: 19 }, (_, b) => world(s, at(b))), f = soles.map(([b, u, v]) => world(s, at(b, [u, v, 0]))); if (last && t > 0.1) w.forEach((p, b) => { const v = Math.hypot(p[0] - last[b][0], p[1] - last[b][1], p[2] - last[b][2]) / dt; if (v > r.jump) { r.jump = v; r.bone = b; r.at = t; } });
+      if (feet) for (let i = 0; i < 2; i++) if (m.feet[i].on && on[i] && t > 0.1) { r.slide += Math.min(...[0, 1, 2].map((j) => Math.hypot(f[i * 3 + j][0] - feet[i * 3 + j][0], f[i * 3 + j][1] - feet[i * 3 + j][1]))); r.planted += dt; } on = m.feet.map((q) => q.on); last = w; feet = f; hips.push(w[0]); if (Math.abs(w[0][2] - hips[0][2]) < 0.25) r.T = t - 1;
+    } r.rate = r.slide / r.planted; r.hips = hips.at(-1); r.from = hips[0]; r.s = s; return r;
+  };
+  for (const [name, x, y, h, down, walk] of [['a bench behind him', -0.42, 0, 0, 1], ['a bench he stands in front of', 0.55, 0.1, Math.PI, 1], ['a seat to his right', 0.1, -0.5, Math.PI / 2, 1], ['gets up', 0.42, 0, 0, 0], ['gets up and walks off', 0.42, 0, 0, 0, 1.5]]) {
+    const r = go(x, y, h, down, walk), low = r.from[2] - r.hips[2]; assert.ok(r.jump < 8, `${build}, ${name}: joint ${r.bone} moves at ${r.jump.toFixed(1)} m/s after ${r.at.toFixed(2)} s`); assert.ok(r.rate < 0.02, `${build}, ${name}: feet slide ${r.rate.toFixed(3)} m/s`);
+    if (down) { assert.ok(low > 0.38 && low < 0.52, `${build}, ${name}: hips ${low.toFixed(2)} m lower`); assert.ok(Math.hypot(r.hips[0] - r.s.x, r.hips[1] - r.s.y) < 0.12, `${build}, ${name}: sits ${Math.hypot(r.hips[0] - r.s.x, r.hips[1] - r.s.y).toFixed(2)} m from the seat`); } else assert.ok(low < -0.38, `${build}, ${name}: stays down`);
+    assert.ok(r.T > 0.3 && r.T < 2.4, `${build}, ${name}: takes ${r.T.toFixed(1)} s`);
+  }
+}));
+test('everything people do can follow everything else, standing, walking and sitting: no joint is torn round', async () => {
+  await import('../src/walk/play/folk/poses.js'); const styles = [...Object.keys(ARMS), 'wait', ''], dt = 1 / 60; both(() => {
+    let r = 0.42; const dice = () => (r = (r * 9301.37 + 0.49297) % 1); for (const mode of ['stand', 'walk', 'sit']) {
+      const m = createMotion({ seed: 0.61, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: mode === 'sit' || null, style: '', near: 1 }, old = new Float32Array(ROW); let most = 0, who = ''; for (let n = 0; n < 110; n++) {
+        const was = s.style; s.style = styles[Math.floor(dice() * styles.length)]; if (mode === 'sit' && /^(guard|punch|shove|block|reel|fold|duckaside|hail|hurry|shuffle|push|leash|lock)$/.test(s.style)) s.style = 'sit'; if (mode === 'walk') s.speed = 1.3; for (let t = 0; t < 0.9 + dice(); t += dt) { s.x += s.speed * dt; m.update(dt, s, out); assert.ok(out.every(Number.isFinite), s.style); if (n || t > 0.1) for (const b of [B.pelvis, B.chest, B.head, B.armL, B.armR]) { let d = 0; for (let i = 0; i < 12; i += 4) for (let j = 0; j < 3; j++) d += out[b * 12 + i + j] * old[b * 12 + i + j]; const a = Math.acos(Math.min(1, Math.max(-1, (d - 1) / 2))) * 57.3; if (a > most) { most = a; who = `${was || 'nothing'} -> ${s.style || 'nothing'}, bone ${b} after ${t.toFixed(2)} s`; } } old.set(out); }
+      } assert.ok(most < 26, `${build} ${mode}: ${most.toFixed(0)} degrees in one frame, ${who}`);
+    } });
+});
+test('whoever waits at the kerb looks up and down the street, whoever is hurt limps', () => both(() => {
+  const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', style: 'wait', near: 1 }; let left = 0, right = 0; const head = () => Math.atan2(out[B.head * 12 + 4], out[B.head * 12]); for (let t = 0; t < 40; t += 1 / 30) { m.update(1 / 30, s, out); left = Math.max(left, head()); right = Math.min(right, head()); } assert.ok(left > 0.6 && right < -0.6, `${left.toFixed(2)} ${right.toFixed(2)}`);
+  const lop = (style) => { const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 1.1, mode: 'walk', style, near: 0 }, H = [[], []]; for (let t = 0; t < 14; t += 1 / 60) { s.x += 1.1 / 60; m.update(1 / 60, s, out); if (t > 4) H[Math.floor(m.phase * 2)].push(at(B.chest)[0]); } const [a, b] = H.map((h) => h.reduce((x, y) => x + y, 0) / h.length); return { lean: (a + b) / 2, odd: Math.abs(a - b) }; }, ill = lop('hurt'), well = lop(''); assert.ok(ill.odd > well.odd + 0.003 || ill.lean > well.lean + 0.02, `hurt: ${JSON.stringify(ill)} well: ${JSON.stringify(well)}`);
+}));
+
+test('words become shapes of the mouth: lips close for p, b and m, about fourteen letters a second, never longer than there is time', () => {
+  const T = track('Maybe the best pizza in Brooklyn, my friend. PUSH!'), of = (t) => [...track(t).id]; assert.ok(T.T > 2 && T.T < 5.5, `${T.T.toFixed(1)} s`); assert.ok(T.n / T.T > 6 && T.n / T.T < 16, `${(T.n / T.T).toFixed(1)} shapes a second`); assert.equal(T.loud, 1);
+  assert.equal(of('mom')[0], 1); assert.equal(of('mom').at(-1), 1); assert.deepEqual(of('time'), [4, 10, 12, 1]); assert.deepEqual(of('fish'), [2, 12, 6]); assert.deepEqual(of('you'), [12, 14]); assert.ok(of('42').length > 4); assert.ok(of('\u4f60\u597d').length >= 4); assert.equal(track('').n, 0); assert.ok(track('One very long sentence that has to be over soon, whatever it says.', 3.2).T < 3.4); for (let i = 1; i < T.n; i++) assert.ok(T.at[i] > T.at[i - 1]);
+});
+test('a face talks, blinks and looks: shapes flow into each other, the mouth is shut before and after, eyes stay on somebody while the head moves', () => {
+  let r = 0.3; const dice = () => (r = (r * 9301.37 + 0.49297) % 1), f = createFace({ dice, seed: 0.4 }), o = new Float32Array(16), c = { yaw: 0, tilt: 0, to: 0, up: 0, moving: false, effort: 0, breath: 0, clip: '', u: 0, phone: false, glad: 0 }, s = { style: '', look: 0.2, words: null }, sum = () => o[5] + o[7] + o[9], dt = 1 / 60; let last = null, step = 0, wide = 0, shut = 0, off = 0, spoke = 0;
+  const weight = (k) => [4, 6, 8, 10, 12, 14].reduce((w, i) => w + (o[i] === k ? o[i + 1] : 0), 0), go = (T) => { for (let t = 0; t < T; t += dt) { c.yaw = 0.25 * Math.sin(t * 3); c.tilt = 0.12 * Math.sin(t * 2.2); c.to = 0.2; f.update(dt, s, c, o, 0); assert.ok(o.every(Number.isFinite)); const now = Array.from({ length: 28 }, (_, k) => weight(k)); if (last) now.forEach((w, k) => (step = Math.max(step, Math.abs(w - last[k])))); last = now; wide = Math.max(wide, sum()); shut = Math.max(shut, o[0]); spoke += f.speaking ? dt : 0; if (!f.speaking) off = Math.max(off, Math.abs(c.yaw + o[1] - 0.2)); } };
+  go(3); assert.ok(wide < 0.02, 'opens his mouth for nothing'); assert.ok(off < 0.16, `looks ${off.toFixed(2)} rad past the one he looks at`); say(s, 'Hey, I know this place, my mother works here. Beautiful!'); go(5); assert.ok(wide > 0.5 && wide < 1.5, `mouth ${wide.toFixed(2)}`); assert.ok(spoke > 2 && spoke < 4.6, `${spoke.toFixed(1)} s`); assert.ok(step < 0.34, `a shape jumps by ${step.toFixed(2)}`); wide = 0; go(2); assert.ok(wide < 0.05, 'does not stop talking'); go(20); assert.ok(shut > 0.9, 'never blinks');
+  s.look = 0; s.words = null; s.style = 'talk'; spoke = 0; go(20); assert.ok(spoke > 10 && spoke < 19.5, `the crowd babbles ${spoke.toFixed(1)} of 20 s`); s.style = 'listen'; go(1); spoke = 0; go(5); assert.equal(spoke, 0); s.style = ''; s.mood = 'annoyed'; go(3); assert.ok(o[3] < -0.2 && weight(21) > 0.4, 'does not look annoyed'); s.mood = 'surprised'; go(1); assert.ok(weight(22) > 0.4 && weight(20) > 0.4); s.mood = ''; s.style = 'selfie'; go(3); assert.ok(o[3] > 0.5);
+});
