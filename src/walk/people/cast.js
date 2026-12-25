@@ -30,8 +30,11 @@ export function wardrobe(l, n, r) {
 const warmth = (l) => ({ tee: 0, shirt: 0, blouse: 0, dress: 0, sweater: 1, blazer: 1, vest: 1, hoodie: 2, jacket: 3, bomber: 3 })[l.top] ?? 4; // coats, parkas and quilted jackets stay at home from May to September, however few bodies there are
 export const season = (month) => (WINTER.includes(month) ? 'w' : MILD.includes(month) ? 'm' : 's');
 const crowds = new Map();
+const PARTS = /^(vendor|doorman|santa|crossing)$/;
 /** Everybody who can be met in a month (0 to 11), always in the same order: first those who are simply about, then people on duty and the eight of the story, who are only there when somebody asks for them. */
-export function crowd(month) { let L = crowds.get(month); if (!L) { const s = season(month); L = LOOKS.filter((l) => l.share > 0 && !l.duty && l.season.includes(s)).map((l) => ({ ...l })); if (L.length < 6) for (const l of [...LOOKS].sort((a, b) => warmth(a) - warmth(b))) if (l.share > 0 && !l.duty && L.length < 8 && (s === 'w' || warmth(l) < 4) && !L.some((o) => o.id === l.id)) L.push({ ...l }); crowds.set(month, (L = L.concat(DUTY, crew(month)))); } return L; }
+export function crowd(month) { let L = crowds.get(month); if (!L) { const s = season(month); L = LOOKS.filter((l) => l.share > 0 && !l.duty && l.season.includes(s)).map((l) => ({ ...l })); if (L.length < 6) for (const l of [...LOOKS].sort((a, b) => warmth(a) - warmth(b))) if (l.share > 0 && !l.duty && L.length < 8 && (s === 'w' || warmth(l) < 4) && !L.some((o) => o.id === l.id)) L.push({ ...l }); crowds.set(month, (L = L.concat(DUTY, crew(month), LOOKS.filter((l) => PARTS.test(l.duty) && l.season.includes(s))))); } return L; }
+/** People with a part in the street: the man at the cart in his apron, the doorman in his livery, a Santa on the square. They come when somebody asks for them, in the months their clothes are for. */
+export const part = (duty, month, other = null) => (duty && crowd(month).some((l) => l.duty === duty) ? Object.assign((l) => l.duty === duty, { duty }) : other);
 /** Every look there is, for tests and trials. */
 export const ALL = () => LOOKS;
 
@@ -53,7 +56,7 @@ const find = (...ids) => { for (const id of ids) { const l = LOOKS.find((q) => q
 const be = (name, l, wear = {}) => { const one = { ...l, wear }, cols = colours(one, () => 0.5); return { name, look: { ...plainly(l) }, cols, body: l }; };
 /** The people you can be. */
 export const YOU = [
-  be('Jacket', find('you-jacket-m', 'm-leather-hoodie', 'm-jacket', 'Male_Adult_07')), be('Coat', find('you-coat-f', 'f-belted-camel')), be('Hoodie', find('you-parka-m', 'Male_Adult_20', 'm-duck')), be('Puffer', find('you-puffer-f', 'f-puffer-orange')), be('Suit', find('you-coat-m', 'm-camel', 'm-overcoat-charcoal', 'Business_Male_01', 'Male_Adult_07')), be('T-shirt', find('you-summer-f', 'Female_Adult_17', 'Female_Adult_01')),
+  be('Jacket', find('you-jacket-m', 'm-leather-hoodie', 'm-jacket', 'Male_Adult_07')), be('Coat', find('you-coat-f', 'f-belted-camel')), be('Parka', find('you-parka-m', 'Male_Adult_20', 'm-duck')), be('Puffer', find('you-puffer-f', 'f-puffer-orange')), be('Overcoat', find('you-coat-m', 'm-camel', 'm-overcoat-charcoal', 'Business_Male_01', 'Male_Adult_07')), be('T-shirt', find('you-summer-f', 'Female_Adult_17', 'Female_Adult_01')),
 ];
 const NEAR = { coat: ['coat', 'parka'], parka: ['parka', 'coat'], puffer: ['puffer', 'parka', 'jacket'], jacket: ['jacket', 'hoodie', 'blazer'], hoodie: ['hoodie', 'sweater', 'jacket'], tee: ['tee', 'shirt', 'sweater'], shirt: ['shirt', 'blazer', 'tee'], blazer: ['blazer', 'jacket'], sweater: ['sweater', 'hoodie'] };
 /** What has to be drawn for one of YOU in what he has on now: the file of his head, the file of a body in such clothes (his own if he has not changed), and what each is multiplied with. */

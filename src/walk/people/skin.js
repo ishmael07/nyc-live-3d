@@ -53,7 +53,7 @@ float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mi
 float gRough=.8,gSheen=0.,gSkin=0.,gEye=0.,gHair=0.,gThin=0.,gSpec=1.,gOcc=1.,gLid=1.,gWetK=0.; vec3 gT=vec3(0.,0.,1.),gBall=vec3(0.),gSt=vec3(.5); vec2 gS=vec2(1.,0.); // gT: tilt from the pictures, gBall: normal of the eye in the head's frame, gS: direction of the strands
 /** The mirrored surroundings are a small cube with blocky low levels: rough things look at a slightly different place in every pixel and frame, or they shine like chrome. */
 vec3 blurR(vec3 R,float k){ if(k<.2) return R; float a=ignW(gl_FragCoord.xy)*6.2831,z=ignW(gl_FragCoord.yx+31.)*2.-1.,q=sqrt(1.-z*z); return normalize(R+vec3(cos(a)*q,sin(a)*q,z)*min(k,.8)*.75); }
-#ifdef FINE
+#ifdef NEARBY
 /** Single hairs: noise smeared along the direction they lie in, as fine as a pixel can show. q: place in tiles of 50 mm, px: metres in a pixel. Height, tilt, thickness of the lock, all around .5 */
 vec3 strands(vec2 q,vec2 cs,float px){ float l=max(0.,log2(px/.00024)),i=floor(l),f=l-i,k=exp2(-i),th=.5*atan(cs.y,cs.x); vec2 d=vec2(cos(th),-sin(th))*.0057; vec3 a=vec3(0.),b=vec3(0.); for(int j=-4;j<5;j++){ vec2 e=d*float(j); a+=textureLod(uWeave,vec3(q*k+e,8.),0.).rgb; b+=textureLod(uWeave,vec3(q*k*.5+e+.37,8.),0.).rgb; }
   return clamp((mix(a,b,f)/9.-.5)*2.8*smoothstep(.006,.0018,px)/sqrt((1.-f)*(1.-f)+f*f)+.5,0.,1.); }
@@ -73,28 +73,28 @@ vec3 paint(){
   if(p==3) return eyeball()*vC;
   vec4 t=texture2D(uMap,vU), m=texture2D(uMask,vU); vec3 c=t.rgb; {vec3 lo=texture2D(uMap,vU,2.).rgb; float a=dot(c,vec3(.3,.6,.1))+.002,b=dot(lo,vec3(.3,.6,.1))+.002; c=mix(c,lo*a/b,.8);} /* light and dark from the fine picture, colour from a coarser one: packing leaves specks of colour */  gRough=m.a; vec2 q=vU*uSize.xy; float px=max(length(dFdx(vP.xyz)),length(dFdy(vP.xyz))); vec4 nr=texture2D(uNor,vU); vec2 n=vec2(nr.r,nr.a)*2.-1.; gS=m.gb*2.-1.;
   if(p==2||p==4||p==15){ vec2 qx=dFdx(q),qy=dFdy(q); float lod=.5*log2(max(dot(qx,qx),dot(qy,qy))+1e-6), a=t.a*(1.+.20*max(lod,0.));
-    #ifdef FINE
+    #ifdef NEARBY
       if(p!=4&&px<.006){ gSt=strands(q/(uSize.z*1.2*.05),gS,px); a+=(gSt.x-.5)*1.1*smoothstep(.02,.3,a); }
     #endif
     a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return (p==15?c*vC:hairCol(c)*vH)*(1.+(gSt.x-.5)*.8); }
   gOcc=t.a; if(p==5){ float f=vP.w; gOcc=.02+.62*f*f*f; gRough=.24; gSpec=.7*f*f; gT=vec3(n,1.); return c*mix(vec3(.60,.26,.22),vec3(1.),f*f); } /* the mouth: teeth behind the lips in soft shade, dark and red further back */
   if(p<2){ gHair=p==1?1.:vU.x*uSize.x<1024.&&vP.z>1.3?smoothstep(.34,.62,m.r):0.; gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
-    #ifdef FINE
+    #ifdef NEARBY
       if(gSkin>.01&&px<.0011){ vec2 hq=vU.x*uSize.x<1024.?q/1700.:q/(uSize.z*1.7); vec4 w=texture(uWeave,vec3(hq*k.y,k.x)); float on=gSkin*smoothstep(.0011,.00035,px); gT.xy+=(w.rg*2.-1.)*.85*on; c*=1.+(w.b-.5)*.55*on; gRough+=(1.-w.a)*.16*on; }
     #endif
-    #ifdef FINE
+    #ifdef NEARBY
       if(gHair>.02&&px<.006){ gSt=mix(vec3(.5),strands(q/(vU.x*uSize.x<1024.&&p==0?1700.*.05:uSize.z*2.2*.05),gS,px),gHair); c*=1.+(gSt.x-.5)*.8; }
     #endif
     if(gSkin>.5){ vec2 hu=vU*uSize.xy/1024.; float lip=hu.x<1.?exp(-pow(pow((hu.x-.5)/.066,2.)+pow((hu.y-.412)/.0195,2.),3.)):0.; gRough=mix(gRough,.36,lip*.8); } else gRough=mix(gRough,.55,gHair); return c; }
   vec4 k=uKind[p]; gOcc*=vP.w; { vec3 t0=uTone[p]; float big=max(vC.r,max(vC.g,vC.b)), l=dot(c,vec3(.3,.6,.1))/max(dot(t0,vec3(.3,.6,.1)),1e-3); l=1.+(l-1.)*clamp(3./big,.2,1.); c=mix(c,t0*l,max(.7,smoothstep(2.,5.,big))*m.r); } /* plain cloth has one colour: packing leaves red and green specks in it, and a black coat that comes in red would show them ten times as strong */ c*=mix(vec3(1.),vC,m.r); gRough=mix(k.z,gRough,.35); gSheen=k.w; gT=vec3(n*1.1,1.); gSpec=mix(1.,.55,step(.8,k.z));
-  #ifdef FINE
+  #ifdef NEARBY
     { vec4 w=texture(uWeave,vec3(q/uSize.z*k.y,k.x)); float s=uStrong[p]; gT.xy+=(w.rg*2.-1.)*s; c*=1.+(w.b-.5)*1.5*s; gOcc*=mix(1.,.72+.28*w.a,s*smoothstep(.004,.001,px)); gRough+=(.5-w.a)*.10*s; }
   #endif
   return c; }`;
 const SUN = 'sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix))';
 /** u: uniforms of this body (see body.js: pictures, eyes, cloth); level: 'fine' with single hairs, pores and the weave | 'mid' the face still moves | 'lean'. Returns { mat, depth, U } */
 export function bodyMaterial(bones, outfits, u, level = 'fine') {
-  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define FINE\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
+  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define NEARBY\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
