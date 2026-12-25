@@ -11,7 +11,7 @@ import { bakeFlood } from './flood.js';
 const TX = 14, ROWS = 1024, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
 const lin = (c) => (typeof c === 'string' ? rgb(c) : c);
 /** Carved patterns the shader can draw. */
-export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15, needles: 16 };
+export const CARVE = { none: 0, flutes: 1, rosette: 2, egg: 3, leaves: 4, rustic: 5, key: 6, chevron: 7, wreath: 8, reeds: 9, diaper: 10, scales: 11, rolls: 12, slant: 13, girder: 14, rivets: 15, needles: 16, bolts: 17 };
 /** A surface: kind stone, brick, paint, glass, decal or lace (steel one can see through: `lace` holds [cell width, height, bar, rim | posts every, post, rails every, rail | height of the sheet]). `win` describes window bays: see README of the shader below. Returns its number. */
 export function surface(name, o) {
   if (names.has(name)) return names.get(name); const id = specs.length; if (id >= ROWS) throw new Error('too many surfaces'); names.set(name, id);
@@ -335,6 +335,7 @@ float carve(int t, vec2 p, vec2 k){
     return .25+.4*a+.35*r*max(smoothstep(.024,.008,length(u)),y>.12?smoothstep(.024,.008,length(v)):0.); }
   if(t==15){ // plate k.x wide with a row of rivets k.y apart along each edge
     float x=(.5-abs(fract(p.x/k.x+.5)-.5))*k.x-.045, r=1.-smoothstep(.006,.022,gPx); return .5+.5*r*smoothstep(.024,.008,length(vec2(x,(fract(p.y/k.y)-.5)*k.y))); }
+  if(t==17){ vec2 u=(fract(p/k)-.5)*k; return .5+.5*(1.-smoothstep(.006,.022,gPx))*smoothstep(.024,.008,length(u)); } // rivets or bolts in rows, k.x apart along the bar and k.y across it
   return 0.; }
 vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
   float f=min(k.y,k.z), fade=1.-smoothstep(.16,.5,px/f); if(t==0||fade<=0.) return vec3(0.,0.,.7); gPx=px; float e=t>13?max(.004,px*.6):max(f*.018,px*.6), h=carve(t,p,k.yz); vec2 g=vec2(carve(t,p+vec2(e,0.),k.yz),carve(t,p+vec2(0.,e),k.yz))-h; return vec3(-clamp(g/e*k.w,-1.6,1.6)*fade,mix(.7,h,fade)); }

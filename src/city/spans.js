@@ -94,7 +94,7 @@ const carried = (r, x0, y0) => { const p = r.pts; let n = 0, k = 0; for (let i =
 export const raised = (r, x0 = 0, y0 = 0) => { const up = r.s === 'b' && (r.l || 1) > 0; if (r.name !== 'Park Avenue') return up && (RAISED.test(r.name) || carried(r, x0, y0)); if (up) return true; const p = r.pts, n = p.length, x = (p[0] + p[n - 2]) / 2 + x0 - 135.5, y = (p[1] + p[n - 1]) / 2 + y0 - 1240; return abs(x * 0.875 - y * 0.485) < 4 && abs(x * 0.485 + y * 0.875) < 14; }; // the ramp itself, not the side streets left and right of it
 // ---------------------------------------------------------------- what one drives and walks on: read by src/walk/levels
 /** Carriageways of the four bridges above, in the frame of the bridge: [name of the part, middle, width, lanes, way (1 away from Manhattan, -1 towards it), more]. `up`: on the upper deck, `t`: only from here to there. */
-const LANES = {
+export const LANES = {
   manhattan: { ends: ['Canal Street', 'Flatbush Avenue'], w: [['lower', 0, 10.4, 3, -1], ['south upper', -10.4, 7.6, 2, 1, { up: 1 }], ['north upper', 10.4, 7.6, 2, -1, { up: 1 }]] },
   brooklyn: { ends: ['Park Row', 'Adams Street'], w: [['to Brooklyn', -8.05, 8.7, 3, 1], ['to Manhattan', 9.4, 6.2, 2, -1], ['bicycles', 4.85, 2.5, 0, 0, { bike: true }]] }, // the inner lane towards Manhattan belongs to cyclists since 2021
   queensboro: { ends: ['Second Avenue', 'Queens Plaza'], w: [['lower to Queens', -4.2, 7.6, 2, 1], ['lower to Manhattan', 4.2, 7.6, 2, -1], ['upper to Queens', -4.2, 7.4, 2, 1, { up: 1, t: [-262, 1260] }], ['upper to Manhattan', 4.2, 7.4, 2, -1, { up: 1, t: [-262, 1260] }]] },

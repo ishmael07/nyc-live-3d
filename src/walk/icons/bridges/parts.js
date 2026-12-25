@@ -19,14 +19,19 @@ export class Bender extends Smith {
 }
 // ---------------------------------------------------------------- surfaces
 const hex = (c, k) => '#' + [1, 3, 5].map((i) => round(clamp(parseInt(c.slice(i, i + 2), 16) * k, 0, 255)).toString(16).padStart(2, '0')).join(''), made = new Map();
-/** Colours of one bridge; bridges painted alike share them. flood: [strength, from, to] of the light on its towers at night. */
-export function paint(c, flood = null, tint = null) {
-  const key = `${c}${flood || ''}${tint || ''}`; if (made.has(key)) return made.get(key); const steel = (n, k, o = {}) => surface(`br ${key} ${n}`, { kind: 'paint', c: hex(c, k), rough: 0.62, relief: 0.5, soot: 0, rust: 0.14, ...o }), lace = (n, k, l, o = {}) => surface(`br ${key} ${n}`, { kind: 'lace', c: hex(c, k), rough: 0.7, relief: 0.3, soot: 0, rust: 0.08, lace: l, ...o }), F = flood ? { flood, ...(tint ? { tint } : {}) } : {}, all = (n, o) => surface(`br ${n}`, o);
-  const S = {
-    plate: steel('plate', 1, { carve: ['rivets', 2.1, 0.17, 0.012], ...F }), smooth: steel('smooth', 1.04, { rust: 0.08, ...F }), brace: steel('brace', 0.94, F), truss: steel('truss', 0.97, { carve: ['rivets', 0.62, 0.16, 0.01] }), girder: steel('girder', 0.9, { carve: ['girder', 1.8, 2.3, 0.4], rust: 0.22 }), under: steel('under', 0.68, { rust: 0.3 }), rail: lace('rail', 0.92, [0, 0, 0, 0.07, 2.4, 0.09, 0.36, 0.05, 1.15]), fence: lace('fence', 0.9, [0.07, 0.07, 0.006, 0.06, 2.4, 0.07, 0, 0, 2.4]), web: lace('web', 0.95, [18.3, 17.8, 0.8, 0.8, 18.3, 0.6, 0, 0, 8.9]), lacing: lace('lacing', 0.95, [1.5, 1.5, 0.15, 0.2, 0, 0, 0, 0, 1.6]),
-    cable: all('cable', { kind: 'paint', c: '#a3a59f', rough: 0.55, relief: 0.4, soot: 0, rust: 0.05 }), band: all('band', { kind: 'paint', c: '#777b7b', rough: 0.6, soot: 0, rust: 0.08 }), handrope: all('handrope', { kind: 'lace', c: '#7d8080', rough: 0.6, soot: 0, lace: [0, 0, 0, 0, 12, 0.05, 1.1, 0.035, 1.12] }),
+let shared = null; const all = (n, o) => surface(`br ${n}`, o);
+/** What all bridges have in common: ropes, roads, concrete, stone, lamps. */
+export const common = () => (shared ||= {
+    cable: all('cable', { kind: 'paint', c: '#a3a59f', rough: 0.55, relief: 0.4, soot: 0, rust: 0.05 }), band: all('band', { kind: 'paint', c: '#777b7b', rough: 0.6, soot: 0, rust: 0.08 }), guard: all('guard', { kind: 'lace', c: '#8f9494', rough: 0.5, soot: 0, rust: 0.05, lace: [0, 0, 0, 0.02, 2.4, 0.13, 0.4, 0.2, 0.8] }), handrope: all('handrope', { kind: 'lace', c: '#7d8080', rough: 0.6, soot: 0, lace: [0, 0, 0, 0, 12, 0.05, 1.1, 0.035, 1.12] }),
     road: all('road', { kind: 'road', c: '#4b4b4a', layer: 9, relief: 1, rough: 0.95 }), conc: all('concrete', { kind: 'stone', c: '#a29e95', layer: 6, relief: 0.8, soot: 0.5 }), barrier: all('barrier', { kind: 'stone', c: '#aeaaa1', layer: 6, relief: 0.6, soot: 0.35, block: [6, 2], jw: 0.02, vary: 0.05 }), path: all('path', { kind: 'stone', c: '#8f8d87', layer: 6, relief: 0.7, soot: 0.1, block: [3, 40], jw: 0.015, vary: 0.06 }), soffit: all('soffit', { kind: 'stone', c: '#77746d', layer: 6, relief: 0.6, soot: 0.2 }),
     granite: all('granite', { kind: 'stone', c: '#9a9184', layer: 5, block: [1.6, 0.72], jw: 0.02, vary: 0.14, relief: 1.3, soot: 0.6 }), dressed: all('dressed', { kind: 'stone', c: '#a69d8f', layer: 3, soot: 0.5 }), dark: all('dark', { kind: 'stone', c: '#26282a', layer: 3, soot: 0 }), pole: all('pole', { kind: 'paint', c: '#8c9091', rough: 0.45, soot: 0, rust: 0.03 }), glow: all('glow', { kind: 'paint', c: '#e8e4d8', rough: 0.4, flood: [3, -9, 400], soot: 0 }), wood: all('wood', { kind: 'stone', c: '#5a4c3c', layer: 14, block: [3, 0.3], jw: 0.02, vary: 0.25, soot: 0.5 }), ties: all('ties', { kind: 'lace', c: '#3d3732', rough: 0.9, relief: 0.4, soot: 0, rust: 0.2, lace: [0, 0, 0, 0, 0.56, 0.28, 0, 0, 40] }), steelrail: all('steel rail', { kind: 'paint', c: '#77706a', rough: 0.4, soot: 0, rust: 0.3 }), drain: all('drain', { kind: 'lace', c: '#2b2b2b', rough: 0.8, soot: 0, lace: [0, 0, 0, 0.05, 0.1, 0.05, 0, 0, 0.36] }), window: all('house window', { kind: 'paint', c: '#2a3238', rough: 0.15, soot: 0, flood: [2.2, -9, 400] }), red: all('red light', { kind: 'paint', c: '#b01a10', rough: 0.4, flood: [6, -9, 500], tint: '#ff2a16', soot: 0 }),
+  });
+/** Colours of one bridge; bridges painted alike share them. flood: [strength, from, to] of the light on its towers at night. */
+export function paint(c, flood = null, tint = null) {
+  const key = `${c}${flood || ''}${tint || ''}`; if (made.has(key)) return made.get(key); const steel = (n, k, o = {}) => surface(`br ${key} ${n}`, { kind: 'paint', c: hex(c, k), rough: 0.62, relief: 0.5, soot: 0, rust: 0.14, ...o }), lace = (n, k, l, o = {}) => surface(`br ${key} ${n}`, { kind: 'lace', c: hex(c, k), rough: 0.7, relief: 0.3, soot: 0, rust: 0.08, lace: l, ...o }), F = flood ? { flood, ...(tint ? { tint } : {}) } : {};
+  const S = {
+    plate: steel('plate', 1, { carve: ['rivets', 2.1, 0.17, 0.012], ...F }), smooth: steel('smooth', 1.04, { rust: 0.08, ...F }), brace: steel('brace', 0.94, { carve: ['bolts', 0.17, 0.2, 0.01], ...F }), truss: steel('truss', 0.97, { carve: ['bolts', 0.15, 0.21, 0.01] }), girder: steel('girder', 0.9, { carve: ['girder', 1.8, 2.3, 0.4], rust: 0.22 }), under: steel('under', 0.68, { rust: 0.3 }), rail: lace('rail', 0.92, [0, 0, 0, 0.07, 2.4, 0.09, 0.36, 0.05, 1.15]), fence: lace('fence', 0.9, [0.07, 0.07, 0.006, 0.06, 2.4, 0.07, 0, 0, 2.4]), web: lace('web', 0.95, [18.3, 17.8, 0.8, 0.8, 18.3, 0.6, 0, 0, 8.9]), lacing: lace('lacing', 0.95, [1.5, 1.5, 0.15, 0.2, 0, 0, 0, 0, 1.6]),
+    ...common(),
   };
   made.set(key, S); return S;
 }
@@ -36,6 +41,21 @@ const roadOf = (w, lanes, way) => surface(`road ${w.toFixed(1)} ${lanes} ${way}`
 export { roadOf };
 
 // ---------------------------------------------------------------- the roadways
+/** Concrete barrier along the bridge at o = q; a and c: height of the road at t0 and t1. */
+export function barrier(M, t0, t1, a, c, q, h = 0.86, w = 0.42) {
+  M.use(common().barrier); if (!M.near || M.low) { M.run(t0, t1, q - 0.2, q + 0.2, [a, a + h], [c, c + h], 'b01'); return; } const p = [[w / 2, 0], [w * 0.28, 0.36], [w * 0.2, h], [-w * 0.2, h], [-w * 0.28, 0.36], [-w / 2, 0]];
+  for (let i = 0; i < 5; i++) { const e = p[i], f = p[i + 1]; M.quad([t0, q + f[0], a + f[1]], [t0, q + e[0], a + e[1]], [t1, q + e[0], c + e[1]], [t1, q + f[0], c + f[1]], { uv: [[t0, f[1]], [t0, e[1]], [t1, e[1]], [t1, f[1]]] }); }
+}
+/** Steel rails on a kerb, as along the old bridges. e: the side on which the road lies, the other side of the kerb is not drawn. */
+export function guard(M, t0, t1, a, c, q, e = 0) {
+  const S = common(); M.use(S.barrier).run(t0, t1, q - 0.16, q + 0.16, [a, a + 0.22], [c, c + 0.22], e ? (e > 0 ? 'b01r' : 'b01l') : 'b01'); if (M.near) M.use(S.guard).veil(t0, t1, q, [a + 0.2, a + 1], [c + 0.2, c + 1]);
+}
+/** Roadways of one of the four old bridges, as their ribbons say (LANES in city/spans.js), on a deck from s0 to s1: asphalt with its lines, concrete between, drains by the kerb. walls: [o, 'c' concrete, 'k' a kerb, 's' steel rails] */
+export function laid(M, t0, t1, a, c, s0, s1, L, walls = [], drains = true) {
+  const S = common(), fine = M.near && !M.low, on = L.map((r) => [r[1] - r[2] / 2, r[1] + r[2] / 2, r]).sort((p, q) => p[0] - q[0]); let o = s0; const slab = (p, q) => { if (q > p + 0.02) M.use(S.path, 0.9).quad([t0, p, a], [t1, p, c], [t1, q, c], [t0, q, a], { uv: [[t0, p], [t1, p], [t1, q], [t0, q]] }); };
+  for (const [x0, x1, r] of on) { slab(o, x0); M.use(roadOf(r[2], r[3] || 2, r[4])).quad([t0, x0, a], [t1, x0, c], [t1, x1, c], [t0, x1, a], { uv: [[t0, 0], [t1, 0], [t1, x1 - x0], [t0, x1 - x0]] }); o = x1; if (fine && drains) for (const [q, k] of r[3] ? [[x0, 1], [x1, -1]] : []) { const z = a + 0.012, d = ((c - a) * 0.9) / (t1 - t0); M.use(S.drain).quad([t0 + 1, min(q, q + k * 0.36), z], [t0 + 1.9, min(q, q + k * 0.36), z + d], [t0 + 1.9, max(q, q + k * 0.36), z + d], [t0 + 1, max(q, q + k * 0.36), z]); } } slab(o, s1);
+  for (const [q, e] of walls) if (e === 'c') barrier(M, t0, t1, a, c, q); else if (e === 'k') M.use(S.barrier).run(t0, t1, q - 0.18, q + 0.18, [a, a + 0.3], [c, c + 0.3], 'b01'); else guard(M, t0, t1, a, c, q, q < (on[0][0] + on[on.length - 1][1]) / 2 ? 1 : -1);
+}
 /** Heights of level 0 (lower) or 1 (upper). */
 export const height = (b, up) => (up ? (t) => b.deck(t) + b.up(t) : b.deck);
 const levels = (b, t0, t1) => (b.drop && b.up((t0 + t1) / 2) > 0.4 ? [0, 1] : [b.drop ? 1 : 0]); // where both decks have come together only the main one is drawn
@@ -48,7 +68,7 @@ export function roadway(M, b, t0, t1, { thick = 0.3, floor = true, solid = false
       const on = Rd.filter((r) => r[1] > s0 && r[1] < s1).map((r) => [r[1] - r[2] / 2, r[1] + r[2] / 2, r]).sort((p, q) => p[0] - q[0]), ways = Ph.filter((p) => p[0] < s1 && p[1] > s0); let o = s0; const gaps = [];
       for (const [x0, x1, r] of on) { if (x0 > o + 0.02) gaps.push([o, x0]); M.use(roadOf(r[2], r[3], r[4])).quad([t0, x0, a], [t1, x0, c], [t1, x1, c], [t0, x1, a], { uv: [[t0, 0], [t1, 0], [t1, x1 - x0], [t0, x1 - x0]] }); o = x1; } if (s1 > o + 0.02) gaps.push([o, s1]);
       for (const [g0, g1] of gaps) flat(S.path, g0, g1, 0, 0.9); if (floor && !solid) M.use(S.soffit, 0.55).run(t0, t1, s0, s1, [a - thick, a], [c - thick, c], 't01'); else if (!solid) M.use(S.conc).run(t0, t1, s0, s1, [a - thick, a], [c - thick, c], 'tb01');
-      const wall = (q, h = 0.86, w = 0.42) => { M.use(S.barrier); if (fine) { const p = [[-w / 2, 0], [w / 2, 0], [w / 2, 0.1], [w * 0.28, 0.36], [w * 0.2, h], [-w * 0.2, h], [-w * 0.28, 0.36], [-w / 2, 0.1]]; for (let i = 1; i < 7; i++) { const e = p[i], f = p[i + 1]; M.quad([t0, q + f[0], a + f[1]], [t0, q + e[0], a + e[1]], [t1, q + e[0], c + e[1]], [t1, q + f[0], c + f[1]], { uv: [[t0, f[1]], [t0, e[1]], [t1, e[1]], [t1, f[1]]] }); } } else M.run(t0, t1, q - 0.2, q + 0.2, [a, a + h], [c, c + h], 'b01'); };
+      const wall = (q) => barrier(M, t0, t1, a, c, q);
       // barriers: one where two roadways meet, one along every outer edge of a roadway
       for (let i = 0; i < on.length; i++) { if (i && on[i][0] - on[i - 1][1] < 3) wall((on[i][0] + on[i - 1][1]) / 2); else { if (i || !gap(-1)) wall(on[i][0] - 0.25); if (i) wall(on[i - 1][1] + 0.25); } } if (on.length && !gap(1)) wall(on[on.length - 1][1] + 0.25);
       if (n) { M.use(S.pole); for (const e of on.length ? [gap(-1) ? null : on[0][0] - 0.25, gap(1) ? null : on[on.length - 1][1] + 0.25] : []) if (e != null) M.strut([t0, e, a + 1.12], [t1, e, c + 1.12], 0.09, 0.09); if (fine) { for (const e of on) for (const [q, k] of [[e[0], 1], [e[1], -1]]) M.use(S.drain).quad([t0 + 1, min(q, q + k * 0.36), a + 0.012], [t0 + 1.9, min(q, q + k * 0.36), a + 0.012 + ((c - a) * 0.9) / (t1 - t0)], [t0 + 1.9, max(q, q + k * 0.36), a + 0.012 + ((c - a) * 0.9) / (t1 - t0)], [t0 + 1, max(q, q + k * 0.36), a + 0.012]); } }
