@@ -1,12 +1,17 @@
 // The light between the houses and the table of the sky, as numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
 import { createSolver, lightAt, read, horizon, behind, sunAt, follow, zOf, nzOf, SPAN, N, STEP, LV, NLV, PARTS, MAT, MIR, MSTEP, TILE } from '../src/walk/gfx/volume.js';
 import { fromRecords, fromOutlines, front, panes } from '../src/walk/gfx/outlines.js';
 import { slabsOf, createField, kindOf } from '../src/walk/gfx/field.js';
+import { unpack } from '../src/walk/assets/format.js';
+import { geometryOf } from '../src/walk/assets/index.js';
+import { Batch, Pool } from '../src/walk/things/batch.js';
+import { kinds } from '../src/walk/things/index.js';
 import * as RIG from '../src/walk/people/rig.js';
 import * as THREE from 'three';
 import { shade, W as shared } from '../src/walk/shade.js';
@@ -71,6 +76,17 @@ test('the boxes that stand in for things around: a table is hollow, a post is fu
   const g = (...q) => { const P = []; for (const [x0, y0, z0, x1, y1, z1] of q) { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed().attributes.position.array; P.push(...b); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return m; };
   const [bin, ...more] = slabsOf(g([-0.3, -0.25, 0, 0.3, 0.25, 0.9])); assert.equal(more.length, 0); assert.ok(Math.abs(bin[2] - 0.3) < 0.02 && Math.abs(bin[3] - 0.25) < 0.02 && bin[4] < 0.02 && Math.abs(bin[5] - 0.9) < 0.02 && bin[6] > 0.9, bin.join(' '));
   const table = slabsOf(g([-1, -0.4, 0.7, 1, 0.4, 0.78], [-1, -0.4, 0, -0.94, -0.34, 0.7], [0.94, -0.4, 0, 1, -0.34, 0.7], [-1, 0.34, 0, -0.94, 0.4, 0.7], [0.94, 0.34, 0, 1, 0.4, 0.7])); assert.ok(table.some((b) => b[4] < 0.1 && b[6] < 0.3) && table.some((b) => b[4] > 0.6 && b[6] > 0.8), JSON.stringify(table)); assert.equal(slabsOf(g([-1, -1, 3, 1, 1, 3.1])).length, 0);
+  const [drum] = slabsOf(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 16).rotateX(Math.PI / 2).translate(0, 0, 0.45)); assert.ok(Math.abs(drum[2] - 0.228) < 0.012 && Math.abs(drum[3] - 0.228) < 0.012 && drum[6] > 0.95, `what is round hides less than a box as wide as it: ${drum.join(' ')}`);
+  const seat = slabsOf(g([0, -1, 0, 0.04, -0.96, 0.42], [0.42, 0.96, 0, 0.46, 1, 0.42], ...Array.from({ length: 8 }, (_, i) => [i * 0.06, -1, 0.42, i * 0.06 + 0.045, 1, 0.45]))), slats = seat.at(-1); assert.ok(slats[4] >= 0.4 - 1e-6 && slats[5] < 0.46 && (slats[5] - slats[4]) * slats[6] < 0.045, `eight slats behind one another are as thick as one: ${JSON.stringify(seat)}`);
+  const cart = slabsOf(g([-0.5, -1, 0.2, 0.5, 1, 1.2], [-0.03, -0.03, 1.2, 0.03, 0.03, 2], [-1.1, -1.6, 2, 1.1, 1.6, 2.7])); assert.ok(cart.every((b) => b[5] < 2.05), 'an umbrella is overhead, and what is overhead lies in the picture of the map from above');
+  const [foot, body] = slabsOf(g([-0.4, -0.4, 0, 0.4, 0.4, 0.3], [-0.2, -0.2, 0.3, 0.2, 0.2, 1.3])); assert.ok(foot[7] === 0 && body[7] > 0.95, 'the lower box hides the bottom of the upper one'); assert.ok(table.at(-1)[7] < 0.35, 'four legs do not hide the bottom of a table');
+});
+test('street things take light from the ground too: each copy of the one mesh that draws them all, where it stands, and nothing at the middle of the map', () => {
+  const m = unpack(fs.readFileSync(new URL('../public/data/walk/things/things.high.mdl', import.meta.url))), lods = m.lods.map(geometryOf), K = kinds({ info: m.info, lods }), pool = new Pool(16), at = (kind, x, y, z = 0.15, h = 0) => ({ kind: K[kind], x, y, z, h }), F = createField({ low: false }); F.ms = 1e9;
+  const mesh = (g, y) => new Batch(g, new THREE.MeshBasicMaterial(), pool, y), list = lods.slice(0, 2).flatMap((g, y) => [mesh(g, y), y ? 3 : 31]), aim = (...L) => { const b = pool.add(null, L), s = F.aim(0, list, 0, 0, 512), [A, B, C] = s.A; pool.drop(b); return Array.from({ length: s.n }, (_, i) => ({ x: A[i * 4], y: A[i * 4 + 1], turn: Math.atan2(A[i * 4 + 3], A[i * 4 + 2]), hx: B[i * 4], hy: B[i * 4 + 1], z0: B[i * 4 + 2], z1: B[i * 4 + 3], c: C[i * 4], base: C[i * 4 + 1], on: C[i * 4 + 3] })); };
+  const box = aim(at('mail', 4, 1, 0.15, Math.PI / 2)), top = Math.max(...box.map((b) => b.z1)); assert.ok(box.length > 0 && box.length < 4 && box.every((b) => Math.hypot(b.x - 4, b.y - 1) < 0.1 && Math.abs(b.turn - Math.PI / 2) < 0.02 && Math.abs(b.base - 0.15) < 1e-6 && b.hx > 0.2 && b.hx < 0.32), JSON.stringify(box)); assert.ok(top > 1.15 && top < 1.35, `a mailbox is 1.29 m high: ${top}`); assert.ok(box.some((b) => b.c > 0.9));
+  assert.equal(aim(at('head', 2, -4, 3.5), at('lens', 2, -4, 3.5), at('leaves0', 1, 1), at('mail', 60, 0)).length, 0, 'not the head of a signal, no leaves, nothing far away'); const pile = aim(at('box0', -5, -5), at('box0', -5, -5, 0.49)); assert.ok(pile.every((b) => Math.abs(b.base - 0.15) < 0.01) && pile.some((b) => b.z0 > 0.3 && b.z1 > 0.6), `a box on a box stands on the same ground: ${JSON.stringify(pile)}`); assert.equal(aim().length, 0);
+  const seat = aim(at('parkbench', 0, 6)); assert.ok(seat.some((b) => b.z0 >= 0.3 && b.hy > 1.1) && seat.filter((b) => b.z1 < 0.35).every((b) => b.c < 0.4), 'under a bench there is air'); const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new THREE.BoxGeometry(1, 1, 1).toNonIndexed().attributes.position.array, 3)); assert.equal(F.aim(0, [new THREE.Mesh(g, new THREE.MeshBasicMaterial()), 7], 0, 0, 512).n, 0, 'copies that only a shader places are left out'); F.dispose();
 });
 test('the blocks of the shadow maps know how high above the sea a thing stands, for every map and at every height of the sun', () => {
   const scene = new THREE.Scene(), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshStandardMaterial()), eye = new THREE.PerspectiveCamera(); box.castShadow = true; scene.add(box); eye.position.set(120, -40, 1.7); eye.up.set(0, 0, 1); eye.lookAt(130, -30, 1.7); eye.updateMatrixWorld(true); shared.uSunE.value.set(3, 3, 2); shared.uLn.value = 0; const seen = new Map();
