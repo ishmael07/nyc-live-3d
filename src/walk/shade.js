@@ -43,8 +43,11 @@ vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s
 #define textureGrad fineG
 #endif
 `;
-/** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
-export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
+/** What every opaque material writes besides its colour. gB: normal, roughness, reflectivity. gC: a = 0: the colour of its paint as sqrt (black: nobody said), for the light that comes back from what stands around (gfx/rays.js);
+ *  a = 1: what it shows of the panorama already, as sqrt(c / (1 + c)), so that a real mirror image can take its place. Goes in front of HEAD. */
+export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\nlayout(location=2) out highp vec4 gC;\n#endif\n';
+/** Whoever says nothing about the third output has said "nothing": some cards leave there what was in the memory before. */
+export const blank = (f) => (/out\s+highp\s+vec4\s+gC\b/.test(f) && !f.includes('gC=vec4(0.);') ? f.replace(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/g, '$&\n#ifdef TWO\n gC=vec4(0.);\n#endif\n') : f);
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
@@ -87,7 +90,7 @@ void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
   #endif
   vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c,clamp(dot(ind,lu)/max(dot(ind+dir,lu),1e-4),0.,1.)*seen());
   #ifdef TWO
-    gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y);
+    gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y); if(gC.a<.5) gC=vec4(sqrt(clamp(dif,0.,1.)),0.);
   #endif
 }
 //lit
@@ -99,7 +102,7 @@ export const once = (f) => f.replace('//lit\n', () => 'vec3 nA,nN; vec4 nP; bool
 /** Lets a program that was not written for the walk mode fill the second output as well: WebGL drops a draw that leaves one out. `ind` = share of its light that corners may darken. */
 export function second(f, ind = 0.5) {
   if (/out\s+highp\s+vec4\s+gB\b/.test(f)) return f; const at = f.lastIndexOf('}');
-  return OUT2 + f.slice(0, at).replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => `${m}\n#ifdef TWO\n gB=vec4(.5,.5,1.,0.);\n#endif\n`) + `\n#ifdef TWO\n gl_FragColor.a=${ind.toFixed(2)};\n#endif\n}` + f.slice(at + 1);
+  return blank(OUT2 + f.slice(0, at).replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => `${m}\n#ifdef TWO\n gB=vec4(.5,.5,1.,0.);\n#endif\n`) + `\n#ifdef TWO\n gl_FragColor.a=${ind.toFixed(2)};\n#endif\n}` + f.slice(at + 1));
 }
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition )', 'normalize( ( viewMatrix * vec4( uEyeW - vWpos, 0. ) ).xyz )') // the map's camera has its place baked in: only world positions tell where the eye is
   .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\n directLight.color=uSunE*sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix));\n#ifdef STANDARD\n gRk.x=material.roughness; material.roughness=max(gRk.x,uVeil);\n#ifdef USE_CLEARCOAT\n gRk.y=material.clearcoatRoughness; material.clearcoatRoughness=max(gRk.y,uVeil);\n#endif\n#endif\n#endif')
@@ -137,13 +140,16 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
       #ifdef OPAQUE
       { vec3 iq=reflectedLight.indirectDiffuse-min(gLd*material.diffuseContribution*.31831,reflectedLight.indirectDiffuse)+reflectedLight.indirectSpecular, lu=vec3(.3,.6,.1); gl_FragColor.a=clamp(dot(iq,lu)/max(dot(outgoingLight,lu),1e-4),0.,1.)*seen()${thin ? '+2.' : ''}; // + 2 marks leaves and twigs for the pass that lays the frames over each other
         #ifdef TWO
-          vec2 ab=envAB(max(dot(normal,geometryViewDir),1e-3),material.roughness); gB=vec4(octN(inverseTransformDirection(normal,viewMatrix)),material.roughness,mix(.04,1.,metalnessFactor)*ab.x+ab.y);
+          vec2 ab=envAB(max(dot(normal,geometryViewDir),1e-3),material.roughness); gB=vec4(octN(inverseTransformDirection(normal,viewMatrix)),material.roughness,mix(.04,1.,metalnessFactor)*ab.x+ab.y); gC=vec4(sqrt(clamp(material.diffuseContribution,0.,1.)),0.);
+          #ifdef USE_CLEARCOAT
+            if(material.clearcoat>.3){ vec2 cb=envAB(max(dot(geometryClearcoatNormal,geometryViewDir),1e-3),material.clearcoatRoughness); gB=vec4(octN(inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness,material.clearcoat*(.04*cb.x+cb.y)); vec3 q=max(clearcoatRadiance,0.); gC=vec4(sqrt(q/(1.+max(q.r,max(q.g,q.b)))),1.); } // lacquer: its mirror image counts, not the paint under it
+          #endif
         #endif
       }
       #else
         gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze.rgb*(gl_FragColor.a>0.?1.:0.),hazeAt(distance(vWpos,uEyeW)));
       #endif`);
-    s.fragmentShader = OUT2 + f.replace(/return vec3\(\.5\);(\s*#endif)/, 'return envL(vWpos,w,.3);$1'); // the cabins of the cars ask for scene.environment, which is now the captured panorama
+    s.fragmentShader = blank(OUT2 + f.replace(/return vec3\(\.5\);(\s*#endif)/, 'return envL(vWpos,w,.3);$1')); // the cabins of the cars ask for scene.environment, which is now the captured panorama
   };
   m.customProgramCacheKey = () => `walk|${wet}|${up}|${thin}|${thru}|${had ? key?.() ?? prev.toString() : ''}`; return m;
 }
