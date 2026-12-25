@@ -1,7 +1,7 @@
 // The streets as cars use them: one-way signs, faster and slower ones, turns that cost time. Joined across map tiles like the ways on foot (graph.js), and the quickest way through them, with what to do at each turn. Bikes have a net of their own of the same kind.
 import { SIZE, N } from '../tile.js';
 import { turn } from './graph.js';
-import { sideOf } from './format.js';
+import { sideOf, sameStreet } from './format.js';
 import { speed, partOf, FASTEST, RIDING } from './eta.js';
 const U = SIZE / 4096, HASH = 80;
 // metres per second one gets on in town, lights and all
@@ -101,7 +101,7 @@ export class Roads {
         s.lanes = this.lanes[sg[Math.max(0, r.i - 1)]]; s.high = !!q.high || q.ramp; steps.push(s);
       } forks(r, i);
     });
-    steps.push({ kind: 'arrive', name: '', at: Q }); for (const s of steps) [s.x, s.y] = pos(s.at); return { pts, at, wide, one, tt, len: Q, time: tt[n], steps };
+    steps.push({ kind: 'arrive', name: '', at: Q }); for (const s of steps) [s.x, s.y] = pos(s.at); return { pts, at, wide, one, tt, len: Q, time: tt[n], steps: sameStreet(steps) };
   }
   way(pts) {
     const n = pts.length / 2 - 1, at = [0]; for (let i = 1; i <= n; i++) at.push(at[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])); const L = at[n], pos = (s) => { let i = 1; while (i < n && at[i] < s) i++; const f = Math.max(0, Math.min(1, (s - at[i - 1]) / (at[i] - at[i - 1] || 1))); return [pts[i * 2 - 2] + (pts[i * 2] - pts[i * 2 - 2]) * f, pts[i * 2 - 1] + (pts[i * 2 + 1] - pts[i * 2 - 1]) * f]; };

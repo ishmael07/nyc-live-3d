@@ -2,7 +2,7 @@
 import { tell, sign, miles, voiceOf, shorten } from './format.js';
 import { Countdown, Truth, LIGHT } from './eta.js';
 /** What the directions know of the game around them: set once by the screen (hud.js). voice: spoken directions are on. */
-export const here = { app: null, streets: null, voice: false, chosen: null, mem: null };
+export const here = { app: null, streets: null, voice: false, chosen: null, mem: null, guide: null, bye: null };
 /** A way picked on the phone, for whoever starts the drive: it is used when the goal and the start still fit. */
 export const choose = (to, way) => { here.chosen = way ? { x: to.x, y: to.y, way, t: Date.now() } : null; };
 export function chosen(to, from) { const c = here.chosen; if (!c) return null; const p = c.way.pts, near = Math.hypot(p[0] - from[0], p[1] - from[1]) < 90; if (Math.hypot(c.x - to.x, c.y - to.y) > 3 || Date.now() - c.t > 1.5e6) return null; here.chosen = null; return near ? c.way : null; }
@@ -49,7 +49,7 @@ export class Follow {
   }
   /** Everything the screen needs: { icon, big: distance, small: the words, deed, name, then: { icon, text }, d, left, stage, turn: [x, y] }. target: what the goal is called; v: speed. */
   tells(target, v = 0) {
-    const [n, m] = this.next(), left = Math.max(0, this.way.len - this.s), d = Math.max(0, n.at - this.s), c = calls(this.by, v), stage = d <= c[2] ? 'now' : d <= c[1] ? 'near' : d <= (c[0] || 90) ? 'early' : ''; this.step = n; this.after = m;
+    const [n, m] = this.next(), left = Math.max(0, this.way.len - this.s), d = Math.max(0, n.at - this.s), c = calls(this.by, v), rank = d <= c[2] ? 3 : d <= c[1] ? 2 : d <= (c[0] || 90) ? 1 : 0; if (this.step !== n) this.rank = 0; this.rank = Math.max(rank, this.rank || 0); const stage = ['', 'early', 'near', 'now'][this.rank]; /* never back to an earlier call because one slows down */ this.step = n; this.after = m;
     if (n.kind === 'arrive') return { icon: 'flag', big: miles(left), small: `to ${target}`, deed: n.side && left < 60 ? `On your ${n.side}` : '', name: target, plain: true, d: left, left, stage, turn: null, side: n.side || '' };
     const w = sign(n, this.by); return { icon: n.what === 'ramp' || n.what === 'fork' ? `fork-${/right/.test(n.kind) ? 'right' : 'left'}` : n.what === 'merge' ? 'merge' : n.kind, big: miles(d), small: tell(n, this.by), deed: w.small || (w.big ? '' : ''), name: w.small ? w.big : '', words: w.small ? '' : w.big, high: !!n.high || /Expwy|Pkwy|Tunnel|Bridge|Hwy|FDR/.test(w.big), then: m ? { icon: m.kind === 'arrive' ? 'flag' : m.kind, text: m.kind === 'arrive' ? target : m.name ? shorten(m.name) : '' } : null, d, left, stage, turn: [n.x, n.y] };
   }

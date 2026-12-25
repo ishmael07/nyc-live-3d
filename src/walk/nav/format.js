@@ -39,3 +39,7 @@ export function voiceOf(s, by, when, d, target = '') {
 /** Which side the goal lies on, seen along the last piece of the way. h: heading there; dx, dy: from its end to the goal. */
 export const sideOf = (h, dx, dy) => (Math.hypot(dx, dy) < 4 ? '' : Math.cos(h) * dy - Math.sin(h) * dx > 0 ? 'left' : 'right');
 export const dollars = (v) => `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
+
+const plainName = (n) => (n || '').replace(/^(East|West|North|South) (?=\d|[A-Z])/, '');
+/** Straight on where West 16th Street becomes East 16th Street is nothing to say. */
+export function sameStreet(steps) { let was = ''; return steps.filter((s) => { const go = s.kind === 'ahead' && !s.what && s.name && plainName(s.name) === plainName(was); was = s.name || was; return !go; }); }

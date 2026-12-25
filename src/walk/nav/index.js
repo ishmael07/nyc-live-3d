@@ -1,6 +1,6 @@
 // Trips: what one can choose from (walk, subway, car, cab, bike), following along, and saying what to do next. The drive itself is followed by play/car/guide.js, with the same rules (follow.js).
 import { plan, patternTrips } from './transit.js';
-import { miles, mins, shorten } from './format.js';
+import { miles, mins, tell as words } from './format.js';
 import { Follow, Clock, here, say, lanesFor, changed, choose, saidAgo } from './follow.js';
 import { Pace, fare, cabWait, hourOf, partOf, LIGHT } from './eta.js';
 import { createMemory } from './memory.js';
@@ -30,9 +30,9 @@ export function createNav({ net, live, store, doors, me, place }) {
     await Promise.all(out.flatMap((o) => o.legs.filter((l) => l.kind === 'walk').map(walkLeg))); for (const o of out) { sum(o); o.to = to; } return out.sort((a, b) => a.dur - b.dur);
   }
   const single = (by, w, to, from) => ({ by, mode: by, to, start: live.now(), via: w.via, len: w.len, gap: w.gap || 0 });
-  let docks = null; const dockList = () => (docks ||= Promise.resolve(here.app?.walkPlay?.()?.wheels?.docks?.all).then((l) => l || []));
+  let mine = null; const dockList = async () => { const D = here.app?.walkPlay?.()?.wheels?.docks; await D?.start?.(); return D?.all || []; };
   /** The parked car of the player, if there is one: { x, y }. */
-  const parked = () => { const c = mem.car; return c && hypot(c.x - me.x, c.y - me.y) < 4000 ? c : null; };
+  const parked = () => { const c = mine; return c && !c.gone && hypot(c.x - me.x, c.y - me.y) < 4000 ? c : null; };
   /** Everything one can choose from: [{ by: 'walk' | 'subway' | 'drive' | 'cab' | 'bike', ways: [option, ...] }], in a fixed order, with the fastest marked. An option: { by, via, dur: seconds, len: metres, legs, fare?, wait?, gap: how far from the goal the streets end }. got(list) is called each time another kind of trip is ready. */
   async function choices(to, got = () => {}) {
     const from = start0(), P = [to.x, to.y], v = ride(), D = hypot(from[0] - P[0], from[1] - P[1]), now = live.now(), when = hourOf(now * 1000), part = partOf(...from), out = new Map(), z = v?.z ?? null, h = v && v.v > 2 ? v.h : null, order = ['walk', 'subway', 'drive', 'cab', 'bike'];
@@ -42,10 +42,12 @@ export function createNav({ net, live, store, doors, me, place }) {
     const car = async () => { if (D < 150) return; const W = await store.ways('car', from, P, { h, z, at: now * 1000, most: 3 }), k = mem.k.car, own = motor(v) ? null : parked(); if (!W.length || W[0].gap > 600) return;
       let first = []; if (own && !v) { const l = { kind: 'walk', from, to: [own.x, own.y], len: 0, dur: 0, car: true }; l.route = await store.route(from, l.to).catch(() => null) || straight(from, l.to); l.len = l.route.len; l.dur = afoot(l.route); first = [l]; const A = await store.ways('car', l.to, P, { at: now * 1000, most: 3 }); if (A.length) W.splice(0, W.length, ...A); }
       const lead = first.reduce((s, l) => s + l.dur, 0) + (motor(v) ? 0 : 20); put('drive', W.map((w) => ({ ...single('drive', w, to), dur: lead + w.time * k, legs: [...first, { kind: 'car', from: first[0]?.to || from, to: P, len: w.len, dur: w.time * k, route: w }] })));
-      if (!v || !motor(v)) { const w0 = cabWait(part, when); put('cab', W.slice(0, 1).map((w) => ({ ...single('cab', w, to), wait: w0, dur: w0 + w.time, fare: fare(w.len, { time: w.time, when, from, to: P }), legs: [{ kind: 'car', cab: true, from, to: P, len: w.len, dur: w.time, route: w }] }))); } };
+    };
+    const taxi = async () => { if (D < 150 || motor(v)) return; const W = await store.ways('cab', from, P, { at: now * 1000, most: 1 }), w0 = cabWait(part, when); if (!W.length || W[0].gap > 600) return; put('cab', W.slice(0, 1).map((w) => ({ ...single('cab', w, to), wait: w0, dur: w0 + w.time, fare: fare(w.len, { time: w.time, when, from, to: P }), legs: [{ kind: 'car', cab: true, from, to: P, len: w.len, dur: w.time, route: w }] }))); };
     const bike = async () => { if (D < 250 || D > 26000) return; let a = from, first = []; if (!bikes(v)) { const L = await dockList(); let d = null, bd = 900; for (const s of L) { const q = hypot(s.x - from[0], s.y - from[1]) + hypot(s.x - P[0], s.y - P[1]) * 0.15 - D * 0.15; if (q < bd) { bd = q; d = s; } } if (!d) return; a = [d.x, d.y]; const l = { kind: 'walk', from, to: a, len: 0, dur: 0, dock: d }; l.route = await store.route(from, a).catch(() => null) || straight(from, a); l.len = l.route.len; l.dur = afoot(l.route) + 40; /* unlocking it */ first = [l]; }
       const W = await store.ways('bike', a, P, { h: bikes(v) ? h : null, most: 3 }), k = mem.k.bike; if (!W.length || W[0].gap > 600) return; const lead = first.reduce((s, l) => s + l.dur, 0); put('bike', W.map((w) => ({ ...single('bike', w, to), dur: lead + w.time * k, legs: [...first, { kind: 'bike', from: a, to: P, len: w.len, dur: w.time * k, route: w }] }))); };
-    await foot().catch(() => {}); await Promise.all([rail(), store.ways ? car() : null, store.ways ? bike() : null].map((p) => p?.catch?.(() => {}))); return list();
+    if (motor(v)) { await car().catch(() => {}); return list(); } if (bikes(v)) { await bike().catch(() => {}); return list(); } // whoever sits in a car is told the way for cars
+    await foot().catch(() => {}); await Promise.all([rail(), ...(store.ways ? [car(), taxi(), bike()] : [])].map((p) => p?.catch?.(() => {}))); return list();
   }
   const leg = () => trip?.legs[trip.i];
   function start(o) { trip = { ...o, legs: o.legs.map((l) => ({ ...l })), i: 0, prog: 0, seg: 0, end0: o.end }; had = null; said = ''; clk = null; wrong = 0; const l = o.legs[o.legs.length - 1]; if (l?.kind === 'car') choose(o.to, l.route); api.version++; skip(); tick = 0; }
@@ -113,13 +115,12 @@ export function createNav({ net, live, store, doors, me, place }) {
   function pacing(dt) { const v = ride(), p = place(); if (v || p.kind !== 'street' || indoors() || me.mode === 'down') { spot = null; return; } if (!spot) { spot = [me.x, me.y]; spotT = 0; return; } spotT += dt; if (spotT < 1) return; pace.add(hypot(me.x - spot[0], me.y - spot[1]), spotT); spot[0] = me.x; spot[1] = me.y; spotT = 0; }
   let road = null, roadT = 0, asking = false, saveT = 20, over25 = 0; const lost = () => { road = null; };
   /** While driving: the street, its limit, and whether one goes against it. */
-  function streetWatch(dt) { const v = ride(); if (!motor(v) || !store.where || place().kind !== 'street') { lost(); api.road = null; return; } if ((roadT -= dt) < 0 && !asking) { roadT = 0.6; asking = true; store.where([v.x, v.y], v.h, v.z ?? null).then((r) => { asking = false; road = r; if (r) { r.v = v.v; over25 = r.wrong && Math.abs(v.v || 0) > 1.5 ? over25 + 1 : 0; r.against = over25 > 1; } api.road = r; }, () => { asking = false; }); } }
+  function streetWatch(dt) { const v = ride(); if (v?.kind === 'car') mine = v; if (!motor(v) || !store.where || place().kind !== 'street') { lost(); api.road = null; return; } if ((roadT -= dt) < 0 && !asking) { roadT = 0.6; asking = true; store.where([v.x, v.y], v.h, v.z ?? null).then((r) => { asking = false; road = r; if (r) { r.v = v.v; over25 = r.wrong && Math.abs(v.v || 0) > 1.5 ? over25 + 1 : 0; r.against = over25 > 1; } api.road = r; }, () => { asking = false; }); } }
   const api = {
-    version: 0, options, choices, start, stop, replan, line, mem, fare, get trip() { return trip; }, get leg() { return leg(); }, get pace() { return pace.v; }, now: null, road: null, /** "You have arrived", after a drive has ended: for some seconds. */ get bye() { return here.bye && Date.now() < here.bye.until ? here.bye : null; }, get voice() { return here.voice; }, set voice(v) { here.voice = v; }, say, saidAgo, lanesFor,
+    version: 0, options, choices, start, stop, replan, line, mem, fare, get trip() { return trip; }, /** The way of this part with the place on it (follow.js), or null. */ get following() { return trip && had && leg()?.route === had.way ? had : null; }, get leg() { return leg(); }, get pace() { return pace.v; }, now: null, road: null, /** "You have arrived", after a drive has ended: for some seconds. */ get bye() { return here.bye && Date.now() < here.bye.until ? here.bye : null; }, get voice() { return here.voice; }, set voice(v) { here.voice = v; }, say, saidAgo, lanesFor,
     /** The rest of the game, once it is there: { app, streets }. */
     wire(o) { Object.assign(here, o); },
-    /** The player left a car here, or drove it away. */
-    park(c) { mem.car = c ? { x: c.x, y: c.y } : null; },
+    /** The car the player got out of last, as long as it stands there. */ get car() { return parked(); }, afoot,
     update(dt) {
       streetWatch(dt); pacing(dt); if ((saveT -= dt) < 0) { saveT = 30; if (Math.abs(mem.pace - pace.v) > 0.03) { mem.pace = pace.v; mem.save(); } }
       if ((tick -= dt) > 0) return; const step = 0.2 - tick; tick = 0.2; if (!trip) { api.now = null; return; } advance(); const g = guide(step); if (!g || !trip) { api.now = g; return; } api.now = g; const l = leg(), now = live.now();
@@ -129,6 +130,8 @@ export function createNav({ net, live, store, doors, me, place }) {
       if (g.done && !trip.doneAt) { trip.doneAt = now; const T = trip; setTimeout(() => { if (trip === T) stop(); }, 7000); }
       if (g.words_) { say(g.words_); said = g.words_; } else { const key = g.done ? 'done' : g.d == null || g.near ? `${trip.i}|${g.big}` : ''; if (key && key !== said) { said = key; say(g.done ? `${g.big}${g.side ? `. ${trip.to.name === 'Dropped pin' ? 'Your pin' : trip.to.name} is on your ${g.side}` : g.small ? `. ${g.small}` : ''}.` : `${g.big}. ${g.small}`); } }
     },
+    /** The turns still ahead, for the list on the phone: [{ icon, text, d: metres from here }]. */
+    ahead() { const f = had && trip && leg()?.route === had.way ? had : here.guide?.follow || null; if (!f) return []; return f.way.steps.filter((s) => s.kind !== 'start' && s.at > f.s + 4 && !(s.kind === 'ahead' && s.stay)).slice(0, 14).map((s) => ({ icon: s.kind === 'arrive' ? 'flag' : s.what === 'ramp' || s.what === 'fork' ? `fork-${/right/.test(s.kind) ? 'right' : 'left'}` : s.what === 'merge' ? 'merge' : s.kind, text: s.kind === 'arrive' ? `Arrive${s.side ? `, on your ${s.side}` : ''}` : words(s, f.by), d: s.at - f.s })); },
     /** What to draw on a map: [{ pts, color, lead, ride, done }]. */
     paths() { if (!trip) return []; const o = []; trip.legs.forEach((l, i) => { if (l.kind === 'ride') { if (i >= trip.i) o.push({ pts: (l.pts ||= line(l)), color: routeOf(l).c, ride: true }); return; } if (!l.route) return; const cur = i === trip.i && had?.way === l.route; if (i < trip.i) return; if (cur && had.s > 5) o.push({ pts: l.route.pts.slice(0, had.i * 2 + 2), color: DONEC, done: true }); o.push({ pts: cur ? l.route.pts.slice(had.i * 2 + 2) : l.route.pts, color: WALKC, lead: cur }); }); return o; },
   };

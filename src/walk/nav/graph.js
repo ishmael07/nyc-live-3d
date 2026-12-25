@@ -1,7 +1,7 @@
 // Everything one can walk along, joined across map tiles, and the shortest way through it with turn-by-turn steps.
 import { SIZE, N } from '../tile.js';
 import { inManhattan, LIGHT } from './eta.js';
-import { sideOf } from './format.js';
+import { sideOf, sameStreet } from './format.js';
 import { Roads, name as nameWays } from './roads.js';
 const U = SIZE / 4096, HASH = 60, SKIP = new Set(['motorway', 'construction']);
 // how much longer a metre feels: named streets are preferred, so that directions stay simple
@@ -90,11 +90,11 @@ function finish(P, names) {
   for (let i = 0; i < runs.length; i++) if (runs.length > 1 && runs[i].b - runs[i].a < (runs[i].name ? 14 : 32)) { const p = runs[i - 1], q = runs[i + 1]; if (p && q && p.name === q.name) { p.b = q.b; runs.splice(i, 2); } else if (q) { q.a = runs[i].a; runs.splice(i, 1); } else { p.b = runs[i].b; runs.splice(i, 1); } i = Math.max(-1, i - 2); }
   const L = at[n], dirAt = (s, d) => { const a = pos(Math.max(0, Math.min(L, s))), b = pos(Math.max(0, Math.min(L, s + d))); return d > 0 ? Math.atan2(b[1] - a[1], b[0] - a[0]) : Math.atan2(a[1] - b[1], a[0] - b[0]); };
   const steps = [{ kind: 'start', name: runs[0].name, at: 0, dir: dirAt(0, 20) }], cut = (r) => { // bends within a stretch of one name, such as a park path
-    const out = []; for (let s = r.a + 24; s < r.b - 24; s += 4) { const a = turn(dirAt(s + 5, 16) - dirAt(s - 5, -16)); if (Math.abs(a) > 1.05) { out.push([s, a]); s += 30; } } return out; };
+    const out = []; for (let s = r.a + 24; s < r.b - 24; s += 4) { let a = turn(dirAt(s + 5, 16) - dirAt(s - 5, -16)); if (Math.abs(a) > 2.2) a = turn(dirAt(s + 17, 14) - dirAt(s - 5, -16)); /* a little zigzag is not a U-turn */ if (Math.abs(a) > 1.05) { out.push([s, a]); s += 30; } } return out; };
   runs.forEach((r, i) => { if (i) { const a = turn(dirAt(r.a + 3, 16) - dirAt(r.a - 3, -16)); steps.push({ kind: kindOf(a), name: r.name, at: r.a }); } for (const [s, a] of cut(r)) steps.push({ kind: kindOf(a), name: r.name, at: s, stay: true }); });
   // two turns within a few steps are one to somebody who walks: over the crosswalk and round the corner
   for (let i = 1; i < steps.length; i++) { const p = steps[i], q = steps[i + 1]; if (L - p.at < 14 && L > 60) { steps.splice(i--, 1); continue; } if (!q || q.at - p.at > 17) continue; const a = turn(dirAt(q.at + 3, 16) - dirAt(p.at - 3, -16)), o = { kind: kindOf(a), name: q.name, at: p.at }; if (p.stay && q.stay) o.stay = true; const was = steps[i - 1].name; if (o.kind === 'ahead' && (o.name === was || !o.name)) { steps.splice(i, 2); i--; continue; } steps.splice(i--, 2, o); }
-  steps.push({ kind: 'arrive', name: '', at: L }); for (const s of steps) [s.x, s.y] = pos(s.at); return { pts, at: [...at], len: L, steps };
+  steps.push({ kind: 'arrive', name: '', at: L }); for (const s of steps) [s.x, s.y] = pos(s.at); return { pts, at: [...at], len: L, steps: sameStreet(steps) };
 }
 const kindOf = (a) => { const m = Math.abs(a), s = a > 0 ? 'left' : 'right'; return m < 0.42 ? 'ahead' : m < 0.95 ? `slight-${s}` : m < 2.5 ? s : 'back'; };
 
