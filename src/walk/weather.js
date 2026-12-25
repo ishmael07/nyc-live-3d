@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { W } from './shade.js';
 import { daytime } from './daytime.js';
+import { wind } from './gfx/wind.js';
 // what is chosen: clouds, rain, snow, wet ground, white ground, fog, high ice, a storm that comes up
 const KINDS = { clear: [0.22, 0, 0, 0, 0, 0, 0, 0], clouds: [0.85, 0, 0, 0, 0, 0, 0, 0], rain: [1, 1, 0, 1, 0, 0.15, 0, 0], snow: [0.95, 0, 1, 0.3, 1, 0.25, 0, 0], fog: [0.9, 0, 0, 0.35, 0, 1, 0, 0] };
 /** The skies that belong to a kind, one after another through the day: clouds, high ice, storm. A real clear day is rarely the same for three hours. */
@@ -47,6 +48,7 @@ export function createWeather({ view, low }) { // the light follows the clouds b
     update({ dt, eye, env }, inside) {
       if ((ask -= dt) <= 0) { ask = 2; const K = KINDS[kind], q = held || skyFor(kind, env.t || daytime.t); for (let i = 0; i < 8; i++) goal[i] = K[i]; if (q) [goal[0], goal[6], goal[7]] = SKIES[q]; sky = q || kind; }
       quick = Math.max(0, quick - dt); const slow = quick > 0 ? 1e9 : DRIFT * (daytime.mode === 'cycle' ? 4 : 1); for (let i = 0; i < 8; i++) now[i] += (goal[i] - now[i]) * (1 - Math.exp(-dt * Math.min(i === 0 || i > 5 ? slow : 1e9, (goal[i] < now[i] ? GO : COME)[i]))); [w.cloud, w.rain, w.snow, w.wet, w.white, w.fog, w.ice, w.front] = now;
+      wind.set({ mean: 1.5 + 2.5 * now[1] + 8 * now[7] }); wind.step(dt, eye.x, eye.y); w.wind = wind.mean; // m/s: a calm day, rain, the front of a storm. The people on the street talk about more than 9
       t = (t + dt) % 600; age += dt; at.uEye.value.copy(eye); at.uT.value = t; const b = 0.8 - 0.16 * env.night; at.uCol.value.setRGB(0.92 * b, 0.96 * b, b); rain.material.uniforms.uK.value = now[1]; snow.material.uniforms.uK.value = now[2]; rain.visible = !inside && now[1] > 0.02; snow.visible = deep.visible = !inside && now[2] > 0.02; deep.material.uniforms.uK.value = now[2]; if (splash) { splash.visible = rain.visible; splash.material.uniforms.uK.value = now[1]; } const dark = W.uDark.value; for (const [i, o] of cones.entries()) { o.visible = !inside && dark > 0.1 && now[i + 1] > 0.02; o.material.uniforms.uK.value = now[i + 1] * dark; } if ((look -= dt) < 0 && (cones[0].visible || cones[1].visible)) { look = 0.5; pick(eye); }
       // a white town throws its own light back: snow on the ground and low cloud make the night a good half brighter. lamps.js writes the plain value now and then; what we made of it is told apart by comparing
       const T = W.uTown.value; if (!T.equals(was)) town.copy(T); T.copy(was.copy(town).multiplyScalar(1 + 0.6 * now[4] + 0.15 * now[5])); const cab = view.cabin; at.uHalf.value = cab ? cab.hw : 0; if (cab) at.uCab.value.copy(cab.m).invert();
