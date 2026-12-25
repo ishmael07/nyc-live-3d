@@ -1,0 +1,77 @@
+// The street things: the files hold every shape the street asks for, the batch draws each copy once in the right shape, and the rules leave room to walk.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { unpack } from '../src/walk/assets/format.js';
+import { geometryOf } from '../src/walk/assets/index.js';
+import { FADE, List, Pool, levelsAt, look } from '../src/walk/things/batch.js';
+import { copyVertex } from '../src/walk/things/material.js';
+import { kinds } from '../src/walk/things/index.js';
+import { dress, dressing, due, floorOf, heap, room, rubbish } from '../src/walk/things/rules.js';
+import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
+import { LISTS } from '../src/walk/props.js';
+import { pieces, plan } from '../src/walk/sheds.js';
+
+const DIR = new URL('../public/data/walk/things/', import.meta.url), model = (q) => { const m = unpack(fs.readFileSync(new URL(`things.${q}.mdl`, DIR))); return { info: m.info, lods: m.lods.map(geometryOf) }; }, M = { high: model('high'), low: model('low') }, K = { high: kinds(M.high), low: kinds(M.low, 0.5) };
+const ALSO = 'head lens walk hand d0 d9 railpost post news0 news1 news2 news3 news4 news5 cabinet cabinetp hydpost relay guard leaves0 leaves1 litter0 litter1 litter2 litter3 litter4 litter5 cone horse barricade drum plate net fence bollard banner bin0 bin1 bin2 board0 board1 board2 planter0 planter1 pallet goods truck table0 table1 table2 sprinkler crate chair mattress umbrella bundle box0 box1 box2 bag0 bag1 bag2 bag3 hotdog coffee nuts fruit hoopu bike0 bike1 bike2 bike3 ebike sharebike dock dockpost shedpost shedbeam sheddeck shedwall0 shedwall1 shedwall2 shedwall3 shedbrace shedlamp shedbanner0 shedbanner3 permit scaff scaffb'.split(' ');
+
+test('the files hold every thing the street asks for, on high and on low, and stay small', () => {
+  for (const q of ['high', 'low']) for (const n of [...Object.values(LISTS).map(([m]) => m), ...ALSO]) assert.ok(K[q][n], `${n} is missing on ${q}`);
+  const mb = (...n) => n.reduce((s, f) => s + fs.statSync(new URL(f, DIR)).size, 0) / 1e6; assert.ok(mb('a.high.ktx2', 'n.high.ktx2', 'g.ktx2', 'things.high.mdl') < 6, 'high'); assert.ok(mb('a.low.ktx2', 'n.low.ktx2', 'g.ktx2', 'things.low.mdl') < 2, 'low');
+});
+test('things have their real size, whole numbers, and cost less the farther they are', () => {
+  const box = (q, name, l) => { const b = new THREE.Box3(); M[q].lods.forEach((g) => { const p = g.userData.parts[`${name}.${l}`]; if (!p) return; const P = g.attributes.position.array, I = g.index.array; for (let i = p[0]; i < p[0] + p[1]; i++) { const v = I[i] * 3; b.expandByPoint(new THREE.Vector3(P[v], P[v + 1], P[v + 2])); } }); return b; };
+  const HIGH = { basket: 0.86, hydrant: 0.78, mail: 1.3, link: 2.95, shelter: 2.75, bench: 0.85, meter: 1.72, cone: 0.71, drum: 1.02, barricade: 1.31, shedpost: 2.55, stop: 2.95, lamp: 9.3, crook: 6.6, bike0: 1.05, halal: 2.88, cabinet: 1.37 };
+  for (const g of M.high.lods) for (const a of ['position', 'normal', 'uv']) assert.ok(g.attributes[a].array.every(Number.isFinite), a);
+  for (const [n, h] of Object.entries(HIGH)) { const b = box('high', n, 0); assert.ok(Math.abs(b.max.z - h) < Math.max(0.16, h * 0.09), `${n} is ${b.max.z.toFixed(2)} m high`); assert.ok(b.min.z > -0.12, `${n} starts at ${b.min.z}`); }
+  for (const [n, k] of Object.entries(K.high)) { const t = k.lv.map((v) => v.tris); for (let i = 1; i < t.length; i++) assert.ok(t[i] <= t[i - 1], `${n} ${t}`); assert.ok(t[0] < 7000 && t.at(-1) < 460, `${n} ${t}`); assert.ok(k.far[0] < k.far[1] && k.far[1] < k.far[2], n); assert.ok(k.r > 0 && k.r < 7, `${n} ${k.r}`); }
+});
+test('three still draws many pieces at once by the names the batch fills in', () => {
+  const src = fs.readFileSync(new URL('../node_modules/three/src/renderers/WebGLRenderer.js', import.meta.url), 'utf8'); for (const n of ['_multiDrawStarts', '_multiDrawCounts', '_multiDrawCount', '_matricesTexture', '_indirectTexture', '_colorsTexture', 'isBatchedMesh']) assert.ok(src.includes(n), `three no longer reads ${n}`);
+  const v = copyVertex('#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>'); assert.ok(v.includes('bCode&16777215u') && v.includes('uint bCode') && v.includes('tCopy'), 'the batching text of three has changed');
+});
+test('a level goes as the next one comes', () => {
+  const F = [10, 40, 160], o = []; assert.deepEqual(levelsAt(5, F, 0, o), [0, 1, 0]); assert.deepEqual(levelsAt(100, F, 0, o), [2, 1, 0]); assert.equal(levelsAt(172, F, 0, o).length, 0); assert.deepEqual(levelsAt(5, F, 1, o), [1, 1, 0]);
+  const m = levelsAt(10, F, 0, o); assert.equal(m.length, 6); assert.deepEqual([m[0], m[2], m[3], m[5]], [0, 0, 1, 1]); assert.ok(Math.abs(m[1] - m[4]) < 1e-9 && m[1] > 0.4 && m[1] < 0.6, 'half of each in the middle');
+});
+test('the list of a camera holds what it sees once, near before far', () => {
+  const kind = (r, far, cast = 3) => ({ name: 't', r, mid: 0, far, cast, from: 0, lv: [100, 40, 12].map((tris, i) => Object.assign([[i * 300, tris * 3], null, null], { tris })) }), P = new Pool(16), A = kind(1, [10, 40, 160]), at = (x, y = 0) => ({ x, y, z: 1, kind: A });
+  const a = P.add(null, [at(5), at(30), at(100), at(400), at(-20), at(60, 80)]), cam = new THREE.PerspectiveCamera(50, 1.8, 0.1, 1000); cam.up.set(0, 0, 1); cam.position.set(0, 0, 1.7); cam.lookAt(100, 0, 1.7); cam.updateMatrixWorld(); const e = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, L = new List();
+  look(P, L, e, cam.position); assert.equal(L.copies, 3); assert.equal(L.tris, 152); assert.deepEqual([...L.layers[0].ids.image.data.slice(0, 3)].map((v) => v & (2 ** FADE - 1)), a.ids.slice(0, 3)); assert.deepEqual([...L.layers[0].counts.slice(0, 3)], [300, 120, 36]); assert.equal(L.layers[1].n, 0);
+  look(P, L, e, cam.position, { bits: 4 }); assert.equal(L.copies, 0, 'throws no shadow into the far map'); look(P, L, e, cam.position, { bits: 2 }); assert.ok(L.copies >= 3); look(P, L, e, cam.position, { scale: 0.45 }); assert.ok(L.tris < 152, 'fewer triangles when there are too many');
+  const top = P.top; P.drop(a); assert.equal(P.count, 0); look(P, L, e, cam.position); assert.equal(L.copies, 0); P.add(null, [at(5), at(30)]); assert.equal(P.top, top, 'free places are used again'); for (let i = 0; i < 40; i++) P.add(null, [at(5 + i)]); assert.ok(P.max >= 42 && P.at[0] !== undefined); look(P, L, e, cam.position); assert.equal(L.copies, 42);
+});
+// a made-up street along x: the kerbs at y = -6 and 6, houses from 10.5 on
+const kerb = (x, y, g) => { const a = Math.abs(y) - 6; if (g) { g[0] = 0; g[1] = Math.sign(y); } return Math.min(a, 9); }, W = { kerb, blocked: (x, y) => Math.abs(y) > 10.5 };
+function block(i = 3, more = {}) {
+  const F = [], none = () => new Float32Array(0), props = Object.fromEntries(['cars', 'lamps', 'hydrants', 'bins', 'mail', 'boxes', 'kiosks', 'meters', 'racks', 'bags', 'signals', 'stops', 'manholes', 'steam', 'drains', 'stands', 'shelters', 'benches', 'alarms'].map((k) => [k, none()]));
+  for (const s of [1, -1]) for (let x = 0; x < 110; x += 7.5) { const a = [x, s * 10.5], b = [x + 7.5, s * 10.5], q = s > 0 ? [a, b] : [b, a]; F.push(...q[0], ...q[1], 10 + ((x * 7 + i * 5) % 23), 0, x % 15 ? 1 : 0, 3.5, 1, 1, 1); }
+  props.bins = new Float32Array([5, 7, -1.57, 0]); props.hydrants = new Float32Array([50, 6.6, -1.57, 0]); props.signals = new Float32Array([2, 7, 0, 0, 5, 1]); return { i, j: 4, ox: 0, oy: -58, props, trees: none(), wood: new Float32Array([30, 6.9, 0, 10, 60, 6.9, 0, 10, 80, 6.9, 0, 10]), poles: [{ x: 20, y: 6.6, on: 0 }, { x: 72, y: -6.6, on: 0 }], cross: none(), signs: [], fronts: new Float32Array(F), sheds: none(), ramps: none(), ...more };
+}
+test('the rules put the same things in the same places, leave room to walk, and keep the road free', () => {
+  for (let i = 0; i < 14; i++) {
+    const c = block(i), F = floorOf(c), D = dress(c, W, F), D2 = dress(block(i), W, floorOf(block(i))); assert.deepEqual(D.rows, D2.rows, 'same street, same things'); assert.ok(D.rows.length > 15, `${D.rows.length} things`);
+    for (const r of [...D.rows, ...D.day]) { const [x, y, z, , , , , , , m] = r, d = Math.abs(y) - 6; assert.ok(r.slice(0, 9).every(Number.isFinite), m.kind); assert.ok(K.high[m.kind], m.kind); if (d < 0) assert.ok(z === 0 && d > -0.7 && /^(litter|leaves|cone)/.test(m.kind), `${m.kind} in the road at ${d}`); }
+    const P = [...D.posts, ...D.day.filter((r) => r[9].room).map((r) => [r[0], r[1], r[9].room])], N = rubbish(c, W, room(F.list.slice()), { hour: 23, day: 3 }); P.push(...N.posts);
+    for (let x = 1; x < 109; x += 0.25) for (const s of [1, -1]) { let free = 0, best = 0; for (let d = 0.2; d < 4.3; d += 0.1) { const y = s * (6 + d); if (P.some(([a, b, r]) => Math.hypot(a - x, b - y) < r)) free = 0; else best = Math.max(best, (free += 0.1)); } assert.ok(best > 1.15, `only ${best.toFixed(1)} m free at ${x}, side ${s}, block ${i}`); }
+    for (const [x, y] of [...D.posts, ...N.posts]) if (Math.hypot(x - 50, y - 6.6) < 1.05) assert.ok(Math.hypot(x - 50, y - 6.6) < 0.9, 'only its own posts stand at the hydrant');
+  }
+  let steps = 0; for (const it = dressing(block(), W, floorOf(block())); !it.next().done; ) steps++; assert.ok(steps > 8, 'can be done in small bites');
+});
+test('rubbish comes out in the evening and is gone by noon', () => {
+  let night = 0, noon = 0, off = 0; for (let i = 0; i < 12; i++) { const c = block(i), n = (hour, day) => rubbish(c, W, floorOf(c), { hour, day }).rows.filter((r) => /^bag/.test(r[9].kind)).length, d = due(true, 1, 12) ? [0, 1, 2, 3, 4, 5, 6] : []; for (const day of d) { night += n(22, day); noon += n(13, day); off += n(17, day); } }
+  assert.ok(night > 400, `${night}`); assert.ok(noon < night * 0.08 && off < night * 0.08, `${noon} ${off} of ${night}`);
+  const H = heap([0, 0, 0, 1, 0], 18, 5); assert.ok(H.rows.length >= 18); const on = H.rows.filter((r) => /^bag/.test(r[9].kind)); assert.ok(on.every((r) => r[2] < 1.1) && on.some((r) => r[2] > 0.4), 'bags lie on bags');
+});
+test('a shed is put together without gaps between wall and kerb', () => {
+  for (const [ax, L] of [[0, 18], [3, 21], [7, 6], [40, 40]]) {
+    const P = plan(ax, 10.5, ax + L, 10.5, (x, y) => Math.abs(y) - 6), R = pieces(ax, 10.5, P, { top: 40 }), of = (n) => R.filter((r) => r[9].kind.startsWith(n)); assert.ok(R.every((r) => K.high[r[9].kind] && r.slice(0, 9).every(Number.isFinite)));
+    assert.equal(of('shedpost').length, P.posts.length); for (const r of of('shedpost')) assert.ok(P.posts.some(([x, y]) => Math.hypot(x - r[0], y - r[1]) < 1e-6), 'a post stands where one bumps into it');
+    const front = of('shedwall').filter((r) => Math.abs(Math.cos(r[3])) < 0.01), wide = front.reduce((s, r) => s + r[4] * 2.7, 0); assert.ok(Math.abs(wide - (L + 0.24)) < 0.02, `${wide} of ${L}`); const roof = of('sheddeck').map((r) => [r[1] - 0.45 * r[4], r[1] + 0.45 * r[4]]).sort((a, b) => a[0] - b[0]); let y = roof[0][0]; for (const [a, b] of roof) { assert.ok(a <= y + 1e-6, 'no gap in the roof'); y = Math.max(y, b); }
+  }
+});
+test('the plain shapes still stand in when the files are missing', () => {
+  for (const n of ['lamps', 'hydrants', 'mail', 'bins', 'benches', 'stops', 'head', 'news', 'carts', 'rails', 'signal1']) for (const low of [false, true]) { const q = oldShape(n, low); assert.ok(q.geos.length && q.geos.every((g) => g.index.count > 0), n); }
+  const G = new THREE.Group(), P = oldPosts(G); P.rail.add('0,0', [[1, 2, 0.15, 0, 1, undefined, undefined, undefined, 3.05]]); P.rail.flush(0, 0, null); assert.equal(G.children.length, 2, 'posts for the signs'); assert.ok(oldRow('news', [1, 2, 3, 0, 1, 1, 1, 1, 1, { kind: 'news2', paper: 2 }]).slice(0, 5).every(Number.isFinite));
+});

@@ -52,18 +52,53 @@ def paperfront(W, H, i=0):
         for y in np.arange(.38 if c[0] > .6 else .75, .97, .022): d.line([(w * c[0], h * y), (w * r.uniform(c[1] - .05, c[1]), h * y)], fill='#6a6862', width=max(1, int(h * .007)))
     return done(im, W, H)
 # ---------------------------------------------------------------- food
-DISH = [('#c98a3c', '#e4c46a', '#5f8a3a'), ('#8a4a22', '#f0e6c8', '#6d9f3a'), ('#a8602a', '#d9b04a', '#b8362a'), ('#d8a858', '#f4ead0', '#4f7a34'), ('#b06a30', '#e8d8a8', '#c8432a')]
-def dish(W, H, i=0, plate='#f2efe6'):
-    """A plate from above: rice, meat, salad, sauce."""
-    im, d, w, h = canvas(W, H, ['#2a1f18', '#7a1a14', '#1c2a3a', '#3a2a18'][i % 4]); r = random.Random(i + 9); a, b, c = DISH[i % 5]; d.ellipse([w * .05, h * .06, w * .95, h * .95], fill=plate); L = Image.new('L', im.size, 0); ImageDraw.Draw(L).ellipse([w * .10, h * .12, w * .90, h * .90], fill=255); q = Image.new('RGB', im.size, b); e = ImageDraw.Draw(q)
-    for _ in range(260): x, y = r.uniform(.05, .95) * w, r.uniform(.05, .95) * h; k = x / w + .25 * (y / h - .5); col = a if k < .52 else c if k > .74 else b; m = r.uniform(.7, 1.2); s = w * (r.uniform(.03, .07) if k < .52 or k > .74 else .015); t = tuple(min(255, int(int(col[j:j + 2], 16) * m)) for j in (1, 3, 5)); e.ellipse([x - s, y - s * .6, x + s, y + s * .6], fill=t)
-    [e.line([(w * r.uniform(.15, .5), h * r.uniform(.2, .8)), (w * r.uniform(.4, .85), h * r.uniform(.2, .8))], fill='#fbf8ee', width=max(1, int(w * .022))) for _ in range(5)]; e.line([(w * .2, h * .6), (w * .5, h * .4), (w * .7, h * .62)], fill='#b81e12', width=max(1, int(w * .02))); im.paste(q, (0, 0), L); return done(im.filter(ImageFilter.GaussianBlur(.6)), W, H)
+pi_ = math.pi
+def _blob(d, x, y, a, b, c, r, n=1, lit=1.25):
+    """One rounded piece with its shadow and its shine."""
+    f = lambda k: tuple(max(0, min(255, int(int(c[j:j + 2], 16) * k))) for j in (1, 3, 5)); d.ellipse([x - a, y - b * .9, x + a, y + b * 1.1], fill=f(.42)); d.ellipse([x - a * .94, y - b * .94, x + a * .9, y + b * .84], fill=f(.92 * n)); d.ellipse([x - a * .55, y - b * .66, x + a * .15, y - b * .05], fill=f(lit * n))
+def dish(W, H, i=0, name='CHICKEN OVER RICE'):
+    """What a cart sells, photographed from above on a dark or coloured cloth."""
+    S = 200; r = random.Random(i * 7 + 9); bg = ['#2a1f18', '#7a1a14', '#1c2a3a', '#3a2a18', '#23402c'][i % 5]; im = Image.new('RGB', (S, S), bg); d = ImageDraw.Draw(im); has = lambda *q: any(k in name for k in q); U = r.uniform
+    for _ in range(60): x, y = U(0, S), U(0, S); d.ellipse([x - 9, y - 6, x + 9, y + 6], fill=tuple(max(0, min(255, int(int(bg[j:j + 2], 16) * U(.75, 1.3)))) for j in (1, 3, 5)))
+    zig = lambda c, y, n=9, a=9: d.line([(24 + 152 * q / n, y + (a if q % 2 else -a)) for q in range(n + 1)], fill=c, width=6, joint='curve')
+    if has('HOT DOG', 'SAUSAGE', 'PHILLY'):
+        d.rounded_rectangle([10, 52, 190, 152], 14, fill='#f4f1e8'); _blob(d, 100, 88, 86, 34, '#d99a52', r); _blob(d, 100, 122, 86, 34, '#c98440', r)
+        if has('PHILLY'): [_blob(d, U(26, 174), U(88, 120), U(8, 17), U(5, 9), r.choice(['#6e3f22', '#8a5230', '#5a3018', '#f0d27a']), r) for _ in range(60)]
+        else: d.rounded_rectangle([8, 90, 192, 122], 16, fill='#7a2414' if has('HOT DOG') else '#5e2a14'); d.rounded_rectangle([12, 92, 188, 110], 10, fill='#b8432a' if has('HOT DOG') else '#8a4420'); d.line([(20, 97), (178, 97)], fill='#e58a62', width=4); zig('#f0c020', 106)
+        if has('SAUSAGE'): [d.arc([x, U(76, 100), x + 34, U(112, 130)], 0, 300, fill=r.choice(['#e8dcae', '#3f8a3a', '#b8322a']), width=5) for x in range(14, 160, 14)]
+    elif has('PRETZEL'):
+        for c, q in (('#4a240c', 27), ('#9a5a1e', 21), ('#c98434', 9)): d.arc([22, 34, 116, 136], 40, 320, fill=c, width=q); d.arc([84, 34, 178, 136], 220, 140, fill=c, width=q); d.line([(72, 158), (128, 92)], fill=c, width=q); d.line([(128, 158), (72, 92)], fill=c, width=q)
+        [d.rectangle([x, y, x + 5, y + 4], fill='#ffffff') for x, y in ((U(30, 170), U(40, 150)) for _ in range(46))]
+    elif has('KNISH'): d.rounded_rectangle([34, 40, 168, 164], 26, fill='#5e3410'); d.rounded_rectangle([36, 38, 162, 156], 26, fill='#c98a34'); d.rounded_rectangle([48, 46, 140, 112], 22, fill='#e3ac55'); [d.ellipse([x, y, x + 12, y + 7], fill='#a5661e') for x, y in ((U(40, 146), U(46, 140)) for _ in range(26))]; zig('#f0c020', 100, 7, 12)
+    elif has('KEBAB'):
+        for y in (66, 128): d.line([(6, y), (194, y - 8)], fill='#d9c9a0', width=5); [_blob(d, 24 + q * 22, y - 4 + U(-3, 3), 13, 17, ['#7a3a1c', '#c8322a', '#8a4a24', '#3f8a3a', '#6e3216', '#efe6c8', '#8a4a24', '#c8322a'][q % 8], r) for q in range(8)]
+    elif has('GYRO'):
+        d.polygon([(30, 190), (64, 24), (150, 24), (170, 190)], fill='#c9ced2'); [d.line([(U(34, 160), U(90, 190)), (U(34, 160), U(90, 190))], fill=r.choice(['#ffffff', '#8f979c']), width=4) for _ in range(16)]; d.ellipse([36, 14, 170, 104], fill='#d9ab68'); d.ellipse([46, 24, 160, 96], fill='#efd8a6')
+        [_blob(d, U(58, 148), U(34, 84), U(8, 16), U(5, 9), r.choice(['#6e3a1c', '#8a4a24', '#d8402a', '#5f9a3a', '#f4f0e4', '#7a4220']), r) for _ in range(46)]; zig('#fbf8ee', 58, 6, 8)
+    elif has('EGG'): _blob(d, 100, 118, 88, 58, '#c98440', r); d.ellipse([12, 78, 188, 140], fill='#f2c53a'); d.ellipse([22, 84, 176, 132], fill='#f7e08a'); d.polygon([(20, 100), (180, 100), (164, 150), (40, 146)], fill='#f0a92a'); _blob(d, 100, 78, 88, 44, '#d99a52', r); [d.ellipse([x, y, x + 6, y + 4], fill='#f6ecd0') for x, y in ((U(40, 160), U(46, 84)) for _ in range(30))]
+    elif has('BAGEL', 'DONUT'):
+        c = '#c98440' if has('BAGEL') else '#e8a0b4'; _blob(d, 100, 104, 84, 74, '#b87434', r); _blob(d, 98, 96, 78, 66, c, r); d.ellipse([72, 76, 128, 116], fill='#4a2a16'); d.ellipse([78, 84, 122, 114], fill=bg); [d.rectangle([x, y, x + 6, y + 4], fill=r.choice(['#f6ecd0', '#f6ecd0', '#2a1a10'] if has('BAGEL') else ['#ffffff', '#e23b2e', '#2a7ac8', '#f0c41b'])) for x, y in ((100 + math.cos(a) * u * 1.05, 92 + math.sin(a) * u * .85) for a, u in ((U(0, 6.28), U(40, 66)) for _ in range(70)))]
+    elif has('COFFEE'): d.polygon([(56, 40), (144, 40), (130, 190), (70, 190)], fill='#c9b090'); d.polygon([(60, 62), (140, 62), (129, 186), (71, 186)], fill='#5a3218'); [d.polygon([(x, y), (x + 20, y - 7), (x + 27, y + 12), (x + 7, y + 19)], fill=r.choice(['#8a5a34', '#a8754a'])) for x, y in ((U(66, 104), U(64, 130)) for _ in range(9))]; d.rounded_rectangle([50, 32, 150, 46], 6, fill='#e8ebec'); d.line([(112, 4), (100, 60)], fill='#2c7d4a', width=8)
+    elif has('NUT', 'CASHEW', 'ALMOND', 'PECAN'):
+        c = {'P': '#a8662e', 'C': '#dcae6a', 'A': '#8a4a22'}[name[0]] if not has('PECAN') else '#6a3416'; d.polygon([(40, 96), (160, 96), (140, 198), (60, 198)], fill='#f6f3ea'); d.polygon([(48, 130), (152, 130), (145, 165), (55, 165)], fill='#c3161c'); [_blob(d, 100 + U(-62, 62) * (1 - (96 - y) / 130), y, 13, 9, c, r, U(.8, 1.15)) for y in sorted(U(34, 104) for _ in range(74))]
+    elif has('FISH', 'FRIES'): d.ellipse([4, 14, 196, 190], fill='#f2efe6'); [d.line([(x, y), (x + U(-34, 34), y + U(-26, 26))], fill=r.choice(['#f0c24a', '#e0a52e', '#f6d676']), width=10) for x, y in ((U(100, 160), U(50, 150)) for _ in range(40))]; [_blob(d, 66 + q * 14, 74 + q * 26, 40, 17, '#c8822e', r) for q in range(3)]; d.pieslice([24, 130, 70, 176], 0, 360, fill='#f6e27a')
+    elif has('PIZZA'): d.polygon([(20, 34), (180, 34), (104, 192)], fill='#b8702a'); d.polygon([(30, 50), (170, 50), (104, 180)], fill='#f0c050'); [d.ellipse([x - 13, y - 11, x + 13, y + 11], fill='#b0301c') for x, y in ((64, 70), (106, 66), (142, 74), (88, 106), (118, 112), (104, 146))]
+    else: # rice, meat, salad, white sauce, a line of red
+        m = '#c98a3c' if has('CHICKEN') else '#7a4220' if has('LAMB') else '#9a4f1e' if has('FALAFEL') else '#a8602a'; d.ellipse([4, 12, 198, 194], fill='#f6f4ec'); d.ellipse([14, 22, 188, 184], fill='#e6c25a'); [d.line([(x, y), (x + U(-6, 6), y + U(-5, 5))], fill=r.choice(['#f4dc8c', '#d8ac3e', '#efe0a8']), width=4) for x, y in ((100 + math.cos(a) * u, 103 + math.sin(a) * u * .93) for a, u in ((U(0, 6.28), 82 * U(0, 1) ** .5) for _ in range(330)))]
+        for _ in range(90 if not has('FALAFEL') else 26):
+            a, u = U(1.7, 4.6), 76 * U(.05, 1) ** .5; k = r.random(); c = m if not has('MIX') or k < .5 else '#6e3a1c'; q = 11 if not has('FALAFEL') else 17; _blob(d, 100 + math.cos(a) * u, 103 + math.sin(a) * u * .9, q * U(.7, 1.3), q * .62 * U(.7, 1.2) if not has('FALAFEL') else q * .9, c, r, U(.8, 1.2))
+        for _ in range(60): a, u = U(-1.15, 1.1), 78 * U(.35, 1) ** .5; d.line([(100 + math.cos(a) * u, 103 + math.sin(a) * u * .9), (100 + math.cos(a) * u + U(-16, 16), 103 + math.sin(a) * u * .9 + U(-12, 12))], fill=r.choice(['#5f9a3a', '#8fc25a', '#4a7f2c', '#cfe3a0', '#d8402a']), width=6)
+        for c, v, o in (('#fbf9f2', 8, 0), ('#c21a12', 4, 7)): d.line([(34 + q * 2.7 + 5 * math.sin(q * .37 + i), 104 + o + 44 * math.sin(q * .56 + i * 1.3 + o * .06) * (1 - .55 * abs(q / 24 - 1))) for q in range(49)], fill=c, width=v, joint='curve')
+    return im.filter(ImageFilter.GaussianBlur(1.3)).resize((max(1, int(W)), max(1, int(H))), Image.LANCZOS)
+COST = {'CHICKEN OVER RICE': 8, 'LAMB OVER RICE': 9, 'MIX PLATTER': 10, 'GYRO': 7, 'FALAFEL': 6, 'FISH & FRIES': 9, 'PHILLY': 8, 'HOT DOG': 3, 'SAUSAGE': 5, 'KNISH': 4, 'PRETZEL': 4, 'SHISH KEBAB': 7, 'EGG & CHEESE': 4, 'BAGEL': 2, 'DONUT': 2, 'ICED COFFEE': 3, 'PEANUTS': 4, 'CASHEWS': 6, 'ALMONDS': 6, 'PECANS': 6}
 def menu(W, H, title='HALAL FOOD', items=('CHICKEN OVER RICE', 'LAMB GYRO', 'FALAFEL', 'MIX PLATTER', 'HOT DOG', 'PRETZEL'), back='#c8141b', ink='#ffd61f', pics=6, seed=0, prices=True):
-    """Board of a cart: a big word, pictures of dishes, prices."""
-    im, d, w, h = canvas(W, H, back); d.rectangle([0, 0, w, h * .03], fill=ink); d.rectangle([0, h * .97, w, h], fill=ink); top = .40 if pics else .62; fit(d, title, w / 2, h * top * .53, w * .92, h * top * .98, 'anton', ink)
+    """Board of a cart: a big word, below it photos side by side with their names and prices, as many as fit."""
+    im, d, w, h = canvas(W, H, back, 3); d.rectangle([0, 0, w, h * .025], fill=ink); top = .37 if pics else .62; dark = tuple(int(int(back[j:j + 2], 16) * .35) for j in (1, 3, 5)); fit(d, title, w / 2 + h * .012, h * top * .56 + h * .016, w * .93, h * top * .98, 'anton', dark); fit(d, title, w / 2, h * top * .56, w * .93, h * top * .98, 'anton', ink)
     if pics:
-        q = w / pics; s = min(q * .92, h * .40)
-        for i in range(pics): im.paste(dish(s, s * .92, i + seed), (int(q * i + (q - s) / 2), int(h * .41))); fit(d, items[i % len(items)], q * (i + .5), h * .86, q * .94, h * .085, 'roadb', '#ffffff'); prices and fit(d, f'${5 + (i * 3 + seed) % 7}', q * (i + .5), h * .93, q * .5, h * .07, 'roadb', ink)
+        q = w / pics; y0, y1 = h * .39, h * .975; g = h * .012
+        for i in range(pics):
+            n = items[i % len(items)]; x0, x1 = q * i + g, q * (i + 1) - g; s = max(x1 - x0, y1 - y0); a = dish(s, s, i + seed, n); u, v = (s - (x1 - x0)) / 2, (s - (y1 - y0)) / 2; im.paste(a.crop((int(u), int(v), int(u + x1 - x0), int(v + y1 - y0))), (int(x0), int(y0))); d.rectangle([x0, y1 - h * .125, x1, y1], fill=dark); fit(d, n, (x0 + x1) / 2, y1 - h * .062, (x1 - x0) * .94, h * .11, 'roadb', '#ffffff')
+            if prices: cx, cy, R = x1 - h * .085, y0 + h * .09, h * .088; d.polygon([(cx + math.cos(k * pi_ / 9) * R * (1 if k % 2 else .78), cy + math.sin(k * pi_ / 9) * R * (1 if k % 2 else .78)) for k in range(18)], fill='#ffe11f'); fit(d, f'${COST.get(n, 7)}', cx, cy, R * 1.5, R * 1.05, 'anton', '#c3121a')
     else: fit(d, '  '.join(items), w / 2, h * .78, w * .92, h * .22, 'roadb', '#ffffff')
     return done(im, W, H)
 def fruit(W, H, i=0, n=None):
