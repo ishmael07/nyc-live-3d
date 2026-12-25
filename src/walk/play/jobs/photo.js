@@ -13,7 +13,7 @@ const RAW = {
   brooklynbridge: ['the Brooklyn Bridge', -73.9966, 40.70595, 84, 60, 1600, [-73.99095, 40.7036], 'In 1884 twenty-one elephants walked over it to show that it would hold.'],
   manhattanbridge: ['the Manhattan Bridge', -73.99065, 40.70715, 98, 60, 1300, [-73.98955, 40.70315], 'Four subway tracks run along its outer edges, and it bent under them for most of a century before somebody fixed that.'],
   liberty: ['the Statue of Liberty', -74.0445, 40.68925, 93, 12, 4200, [-74.01735, 40.70265], 'She came in 350 pieces in 214 crates. The seven rays stand for the seven continents and seas.'],
-  washington: ['the arch in Washington Square', -73.99725, 40.73125, 23, 10, 240, [-73.99675, 40.7322], 'There is a door in one of its legs. In 1917 six friends climbed up through it at night and declared the Village an independent republic.'],
+  washington: ['the arch in Washington Square', -73.99709, 40.73121, 23, 10, 240, [-73.99634, 40.73208], 'There is a door in one of its legs. In 1917 six friends climbed up through it at night and declared the Village an independent republic.'],
   onewtc: ['One World Trade Center', -74.01325, 40.71295, 417, 30, 3200, [-74.0133, 40.71115], 'It is 1,776 feet to the tip, for the year of the Declaration of Independence.'],
   woolworth: ['the Woolworth Building', -74.00825, 40.7124, 241, 25, 900, [-74.0065, 40.71255], 'Mr. Woolworth paid for it in cash: 13.5 million dollars, made in nickels and dimes.'],
   unisphere: ['the Unisphere', -73.84505, 40.7464, 43, 18, 520, [-73.84505, 40.7478], 'Twelve stories of steel, left from the fair of 1964. The three rings are for the first man in space, the first American in orbit and the first satellite that passed on a phone call.'],
