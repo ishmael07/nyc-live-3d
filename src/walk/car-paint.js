@@ -37,7 +37,7 @@ vec3 skyTo(vec3 w){
 }
 /** A direction of the car in the world. */
 vec3 around(vec3 l){ return vec3(vWdir.x*l.x-vWdir.y*l.y,vWdir.y*l.x+vWdir.x*l.y,l.z); }
-vec4 cellPx(vec4 r,float i,float cols,vec2 q){ vec2 o=vec2(r.x+(mod(i,cols)+clamp(q.x,.012,.988))*r.z,r.y+(floor(i/cols)+1.-clamp(q.y,.02,.98))*r.w); return texture2D(uDecal,vec2(o.x/1024.,1.-o.y/1024.)); }
+vec4 cellPx(vec4 r,float i,float cols,vec2 q){ vec2 o=vec2(r.x+(mod(i,cols)+clamp(q.x,.012,.988))*r.z,r.y+(floor(i/cols)+1.-clamp(q.y,.02,.98))*r.w); return texture2D(uDecal,vec2(o.x/1024.,1.-o.y/1280.)); }
 bool in1(vec2 q){ return q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.; }
 /** What is behind the glass: seats, somebody at the wheel, a partition in cabs, and the street through the windows on the other side. */
 vec3 cabin(vec3 p,vec3 d){

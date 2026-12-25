@@ -1,8 +1,11 @@
 // The car you sit in, and the last ones that were badly hit: drawn one by one instead of with the traffic, so that they can have clear glass, a real inside, a nose that lifts over a kerb, dents, scratches and broken lamps.
+// Real models (cars/fleet.js) come with everything their driver sees; doors, steering wheel and dents are the work of their program. The computed bodies are for kinds without a model and as long as one is on its way.
 import * as THREE from 'three';
 import { BODIES, TYPES, carMaterial } from '../../cars.js';
 import { kitMaterial } from '../../kit.js';
-import { layout, cabin, helm, dials, needle } from './cabin.js';
+import { present, drawn, Row } from '../../cars/fleet.js';
+import { carPaint, numbers } from '../../cars/paint.js';
+import { layout, cabin, helm, dials, needle, fittings, name as call } from './cabin.js';
 import { sits, place } from './seat.js';
 const { min, max, abs, hypot, cos, sin, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), fract = (x) => x - Math.floor(x);
 /** Can the paint of the cars be opened for this? The words that are replaced have to be in the shader; when somebody changes them, the car keeps its dark glass and that is all. */
@@ -35,39 +38,56 @@ export function bend(P0, P, hits, S, seed = 0) {
   P.set(P0); const W = S.W; for (const h of hits) { const R = 0.55 + 0.75 * h.k, deep = 0.05 + 0.3 * h.k; for (let i = 0; i < P0.length; i += 3) { const x = P0[i], y = P0[i + 1], z = P0[i + 2], dx = x - h.u, dy = y - h.v, d2 = (dx * dx + dy * dy) / (R * R); if (d2 > 1 || z > 1.32) continue; const fold = 0.62 + 0.38 * sin(x * 9.1 + z * 13.7 + seed) * cos(y * 10.3 - z * 7.9 + seed * 2), f = (1 - d2) * (1 - d2) * (z < 0.95 ? 1 : max(0, (1.32 - z) / 0.37)) * deep * fold; P[i] += h.nx * f; P[i + 1] += h.ny * f; P[i + 2] += (abs(h.nx) > 0.6 && z > 0.6 ? 0.22 : -0.05) * f; } }
   return P;
 }
+/** The hits a program can show: the hardest ones. */
+export const worst = (hits, n = 8) => (hits.length <= n ? hits : [...hits].sort((a, b) => b.k - a.k).slice(0, n));
 export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
   const bodies = new Map(), insides = new Map(), wheels = new Map(), list = [], trim = kitMaterial({ side: THREE.DoubleSide }), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), A = new THREE.Matrix4(), S1 = new THREE.Matrix4(), H2 = new THREE.Matrix4(), V = new THREE.Vector3(), W1 = new THREE.Vector3(1, 1, 1), qq = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   const body = (b) => { let g = bodies.get(b); if (!g) bodies.set(b, (g = BODIES[b].geo(!low))); return g; }, kept = (map, k, f) => { let g = map.get(k); if (!g) map.set(k, (g = f())); return g; };
+  const one = (H, g, id, n = 1) => { const o = new THREE.InstancedMesh(g, trim, n); o.userData.ids = n > 1 ? [`${id}a${H.car.no}`, `${id}b${H.car.no}`] : [`${id}${H.car.no}`]; /* by name, or the smear of fast things takes it for a piece of the street */ o.frustumCulled = false; o.receiveShadow = true; H.own.add(o); return o; };
+  /** A real one. */
+  function dress(H) { const R = H.room, ids = [`hero${H.car.no}`]; for (const r of H.rows) r.dispose(); H.more = R.more; H.rows = [new Row(1, R.lod, [[H.mats[0], R.more ? 'shell' : 'solid', { ids }], [H.mats[1], 'glass', { still: true }]])]; H.rows[0].meshes[1].renderOrder = 5; if (R.more) H.rows.push(new Row(1, R.more, [[H.mats[0], null, { ids }]])); for (const r of H.rows) H.own.add(...r.meshes); }
+  function real(c, n) {
+    const F = present(), R = F.inside(n), U = numbers(R.I, R.pic, low), H = { car: c, t: c.t, real: n, room: R, L: layout(c), U, mats: ['near', 'glass'].map((w) => carPaint(w, U, { low, doors: true })), doors: [0, 0, 0, 0].map(() => ({ k: 0, to: 0 })), rows: [], more: null, seat: null, hits: [], own: new THREE.Group(), hurtAt: -1, seen: 0 }; U.uHurtS.value = (c.no % 97) * 0.37; dress(H); group.add(H.own); return H;
+  }
+  function follow(H, wink, dt, at) { // where it is, what turns, what is broken
+    const { car: c, U } = H, b = c.b, L = H.L; if (H.more !== H.room.more) dress(H); E.set(b?.tilt || 0, b?.nose || 0, c.h); qq.setFromEuler(E); M.compose(V.set(c.x, c.y, c.z || 0), qq, W1); for (const r of H.rows) { r.put(c, 1, wink); M.toArray(r.matrix.array); r.at[0] = r.at[1] = 0; r.flush(); }
+    U.uTurn.value = clamp((c.steer || 0) * 4.6, -4, 4); U.uCrew.value = H.keep || c.sat === false ? 0 : 1; const D = U.uDoor.value; for (let i = 0; i < 4; i++) { const d = H.doors[i]; if (d.k !== d.to) d.k += clamp(d.to - d.k, -dt * 3.4, dt * 4.2); D.setComponent(i, (i & 1 ? 1 : -1) * d.k * d.k * (3 - 2 * d.k) * 1.12); }
+    if (H.seat) { const r = L.r, dip = c.dip, lean = c.lean; A.set(1, 0, dip, -r * dip, 0, 1, -lean, r * lean, -dip, lean, 1, 0, 0, 0, 0, 1); S1.multiplyMatrices(M, A); H.seat.setMatrixAt(0, S1); H.seat.instanceMatrix.needsUpdate = true; if (H.pins) needles(H, at, dt); }
+    const n = (c.hits?.length || 0) + (c.scars || 0); if (n !== H.hurtAt) { H.hurtAt = n; U.uHurt.value.fromArray((b?.dents || [0, 0, 0, 0]).map((v) => min(1, v))); U.uLamp4.value.fromArray(c.lost || [0, 0, 0, 0]); const h = worst(c.hits || []); U.uHits.value = h.length; h.forEach((q, i) => { U.uHit.value[i].set(q.u, q.v, q.k, c.no); U.uPush.value[i].set(q.nx, q.ny, 0, 0); }); }
+  }
   function build(c, inside) {
-    const T = TYPES[c.t], g0 = body(T.body), g = new THREE.BufferGeometry(); for (const k in g0.attributes) if (k !== 'position') g.setAttribute(k, g0.attributes[k]); g.setIndex(g0.index); g.setAttribute('position', new THREE.BufferAttribute(g0.attributes.position.array.slice(), 3)); g.boundingSphere = g0.boundingSphere || (g0.computeBoundingSphere(), g0.boundingSphere); g0.computeBoundingBox(); g.boundingBox = g0.boundingBox;
+    const n = drawn(c); call(c.t, n); if (n) { const H = real(c, n); if (inside) furnish(H); return H; } const T = TYPES[c.t], g0 = body(T.body), g = new THREE.BufferGeometry(); for (const k in g0.attributes) if (k !== 'position') g.setAttribute(k, g0.attributes[k]); g.setIndex(g0.index); g.setAttribute('position', new THREE.BufferAttribute(g0.attributes.position.array.slice(), 3)); g.boundingSphere = g0.boundingSphere || (g0.computeBoundingSphere(), g0.boundingSphere); g0.computeBoundingBox(); g.boundingBox = g0.boundingBox;
     const at = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n), n).setUsage(THREE.DynamicDrawUsage), drive = at(4), pose = at(4); g.setAttribute('drive', drive); g.setAttribute('pose', pose);
     const U = { uHurt: { value: new THREE.Vector4() }, uLamp4: { value: new THREE.Vector4() }, uHurtS: { value: (c.no % 97) * 0.37 }, uTint: { value: T.taxi || T.police ? 0 : 1 }, uDoor: { value: new THREE.Vector4(0, 0, 1, 0) }, uPil: { value: new THREE.Vector4() }, uSill: { value: 0 } }, mats = (U) => { const a = open(carMaterial(T.body, { fine: !low, low }), U, false, true), b = open(carMaterial(T.body, { fine: !low, low }), U, true); a.side = THREE.DoubleSide; Object.assign(b, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide }); return [a, b]; }, [m1, m2] = mats(U);
     const make = (m) => { const o = new THREE.InstancedMesh(g, m, 1); o.frustumCulled = false; o.setColorAt(0, c.col); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.receiveShadow = true; return o; }, shell = make(m1), glass = make(m2); shell.castShadow = true; shell.userData.ids = [`hero${c.no}`]; glass.instanceMatrix = shell.instanceMatrix; glass.instanceColor = shell.instanceColor; glass.renderOrder = 5;
-    const L = layout(c.t); U.uPil.value.set(L.S.cab[0], L.S.cab[2], L.belt, L.high); U.uSill.value = L.sill; const H = { car: c, t: c.t, L, U, mats, make, door: null, leaf: null, g, g0, shell, glass, drive, pose, seat: null, helm: null, hits: [], own: new THREE.Group(), hurtAt: -1, seen: 0 }; H.own.add(shell, glass); if (inside) furnish(H); group.add(H.own); return H;
+    const L = layout(c); U.uPil.value.set(L.S.cab[0], L.S.cab[2], L.belt, L.high); U.uSill.value = L.sill; const H = { car: c, t: c.t, L, U, mats, make, door: null, leaf: null, g, g0, shell, glass, drive, pose, seat: null, helm: null, hits: [], own: new THREE.Group(), hurtAt: -1, seen: 0 }; H.own.add(shell, glass); if (inside) furnish(H); group.add(H.own); return H;
   }
-  function furnish(H) { if (H.seat) return; const c = H.car, no = c.no % 60; const one = (g, id, n = 1) => { const o = new THREE.InstancedMesh(g, trim, n); o.userData.ids = n > 1 ? [`${id}a${c.no}`, `${id}b${c.no}`] : [`${id}${c.no}`]; /* by name, or the smear of fast things takes it for a piece of the street */ o.frustumCulled = false; o.receiveShadow = true; H.own.add(o); return o; }; H.seat = one(kept(insides, `${c.t}|${no % 15}`, () => cabin(c.t, no)), 'seat'); H.helm = one(kept(wheels, c.t, () => helm(c.t)), 'helm'); H.pins = one(kept(wheels, 'needle', needle), 'pin', 2); H.pins.receiveShadow = false; H.turn = [-0.75 * PI, -0.75 * PI]; }
-  function drop(H) { const i = list.indexOf(H); if (i >= 0) list.splice(i, 1); H.own.removeFromParent(); H.g.deleteAttribute('drive'); H.g.deleteAttribute('pose'); H.g.dispose(); for (const o of [H.shell, H.glass, ...(H.leaf || [])]) { o.material.dispose(); o.dispose(); } H.seat?.dispose(); H.helm?.dispose(); H.pins?.dispose(); H.car.own = false; H.car.hero = null; }
-  return {
+  function furnish(H) { if (H.seat) return; const c = H.car, no = c.no % 60; if (H.real) { const g = kept(insides, `${H.real}|${c.t}`, () => fittings(c)); if (g) H.seat = one(H, g, 'seat'); if (H.L.dial) pins(H); return; } H.seat = one(H, kept(insides, `${c.t}|${no % 15}`, () => cabin(c, no)), 'seat'); H.helm = one(H, kept(wheels, c.t, () => helm(c)), 'helm'); pins(H); }
+  function pins(H) { H.pins = one(H, kept(wheels, 'needle', needle), 'pin', 2); H.pins.receiveShadow = false; H.turn = [-0.75 * PI, -0.75 * PI]; }
+  /** Revolutions and speed; S1 is where the body is. */
+  function needles(H, at, dt) { const c = H.car, b = c.b; if (!(H.pins.visible = !!H.keep && at.first)) return; const n = dials(H.L), on = b && b.health > 0 && b.on ? 1 : 0, to = [on * min(1, max(0.1, b?.rpm || 0)), min(1, abs(c.v) / 53.6)]; for (let i = 0; i < 2; i++) { H.turn[i] += ((to[i] - 0.5) * 1.5 * PI - H.turn[i]) * min(1, dt * 11); Q.makeRotationX(H.turn[i]).setPosition(0, n.y[i] - H.L.y, 0).premultiply(H2.makeRotationY(n.a).setPosition(n.x, H.L.y, n.z)).premultiply(S1); H.pins.setMatrixAt(i, Q); } H.pins.instanceMatrix.needsUpdate = true; }
+  function drop(H) { const i = list.indexOf(H); if (i >= 0) list.splice(i, 1); H.own.removeFromParent(); H.car.own = false; H.car.hero = null; H.seat?.dispose(); H.pins?.dispose(); if (H.real) { for (const r of H.rows) { r.dispose(); for (const o of r.meshes) o.dispose(); } for (const m of H.mats) m.dispose(); return; } H.g.deleteAttribute('drive'); H.g.deleteAttribute('pose'); H.g.dispose(); for (const o of [H.shell, H.glass, ...(H.leaf || [])]) { o.material.dispose(); o.dispose(); } H.helm?.dispose(); }
+  const api = {
     list, trim,
     /** This car is drawn here from now on. keep: it is the one the player sits in. */
     show(c, { keep = false } = {}) { let H = c.hero; if (!H) { while (list.length >= most) { const old = list.filter((q) => !q.keep).sort((a, b) => a.seen - b.seen)[0]; if (!old) { if (!keep) return null; for (const q of list) q.keep = false; continue; } drop(old); } H = build(c, keep || !low); H.seen = performance.now(); list.push(H); c.own = true; c.hero = H; H.hits.push(...(c.hits || [])); H.hurtAt = -1; } if (keep) { for (const q of list) q.keep = false; H.keep = true; furnish(H); } H.seen = performance.now(); return H; },
     /** The player stands at the door: makes what the car needs, one part per call, so that getting in costs nothing. */
-    warm(c) { const T = TYPES[c.t], no = c.no % 60, k = `${c.t}|${no % 15}`; if (c.hero) return true; if (!bodies.has(T.body)) body(T.body); else if (!wheels.has(c.t)) kept(wheels, c.t, () => helm(c.t)); else if (!insides.has(k)) kept(insides, k, () => cabin(c.t, no)); else return true; return false; },
+    warm(c) { const n = drawn(c); if (!c.hero) call(c.t, n); if (n) return present().inside(n).done; const T = TYPES[c.t], no = c.no % 60, k = `${c.t}|${no % 15}`; if (c.hero) return true; if (!bodies.has(T.body)) body(T.body); else if (!wheels.has(c.t)) kept(wheels, c.t, () => helm(c)); else if (!insides.has(k)) kept(insides, k, () => cabin(c, no)); else return true; return false; },
     drop(c) { if (c.hero) drop(c.hero); },
     /** Opens (1) or shuts (0) a door. row 0 front, 1 back; side 1 left. It swings by itself. */
-    door(c, row, side, to) { const H = c.hero; if (!H) return; const d = H.L.doors[min(H.L.doors.length - 1, row * 2 + (side > 0 ? 0 : 1))]; if (!H.door || H.door.d !== d) H.door = { d, k: 0, to }; H.door.to = to; },
-    shut(c) { if (c.hero?.door) c.hero.door.to = 0; },
+    door(c, row, side, to) { const H = c.hero; if (!H) return; if (H.real) { H.doors[(H.L.back ? row * 2 : 0) + (side > 0 ? 0 : 1)].to = to; return; } const d = H.L.doors[min(H.L.doors.length - 1, row * 2 + (side > 0 ? 0 : 1))]; if (!H.door || H.door.d !== d) H.door = { d, k: 0, to }; H.door.to = to; },
+    shut(c) { const H = c.hero; if (H?.real) for (const d of H.doors) d.to = 0; else if (H?.door) H.door.to = 0; },
     /** Where the feet of somebody are who sits in there: row 0 front, 1 back; side 1 left. */
     seatOf(c, row, side) { const s = sits(c, row, side), p = place(c, s[0], s[1], SP); SP[2] = (c.z || 0) + s[2] - 0.42; return p; },
     /** wink: the blinker is lit at this moment. at: the player, to forget what is far away. */
     update(at, wink, dt = 0.016) {
       for (let i = list.length - 1; i >= 0; i--) {
-        const H = list[i], c = H.car, b = c.b, d = hypot(c.x - at.x, c.y - at.y); H.own.visible = !c.off && d < 220; if (c.gone || (!H.keep && d > 230)) { drop(H); continue; } if (!H.own.visible) continue;
+        const H = list[i], c = H.car, b = c.b, d = hypot(c.x - at.x, c.y - at.y); H.own.visible = !c.off && d < 220; if (c.gone || (!H.keep && d > 230)) { drop(H); continue; } if (!H.own.visible) continue; if (!H.real && !H.door && drawn(c)) { const { keep } = H; drop(H); H.keep = false; api.show(c, { keep }); continue; } /* its model has come */ if (H.real) { follow(H, wink, dt, at); continue; }
         // ---- where it stands, with the slope under its wheels
         E.set(b?.tilt || 0, b?.nose || 0, c.h); qq.setFromEuler(E); M.compose(V.set(c.x, c.y, c.z || 0), qq, W1); H.shell.setMatrixAt(0, M); H.shell.instanceMatrix.needsUpdate = true;
         const D = H.drive.array, P = H.pose.array, pk = c.look + (c.sig && wink ? 2048 * (c.sig === 2 ? 3 : c.sig > 0 ? 1 : 2) : 0); D[0] = c.roll; D[1] = c.brake; D[2] = c.on; D[3] = (c.hire || 0) + 2 * c.no; P[0] = c.steer; P[1] = c.dip; P[2] = c.lean; P[3] = pk; H.drive.needsUpdate = H.pose.needsUpdate = true;
         if (H.seat) { const r = H.L.r, dip = c.dip, lean = c.lean; A.set(1, 0, dip, -r * dip, 0, 1, -lean, r * lean, -dip, lean, 1, 0, 0, 0, 0, 1); S1.multiplyMatrices(M, A); const w = H.L.wheel; Q.makeRotationFromEuler(E.set(-clamp(c.steer * 4.6, -4, 4), 0, 0)); H2.makeRotationY(w.tilt).multiply(Q); H2.premultiply(Q.makeTranslation(w.x, w.y, w.z)).premultiply(S1); H.seat.setMatrixAt(0, S1); H.helm.setMatrixAt(0, H2); H.seat.instanceMatrix.needsUpdate = H.helm.instanceMatrix.needsUpdate = true;
-          if ((H.pins.visible = !!H.keep && at.first)) { const n = dials(H.L), on = b && b.health > 0 && b.on ? 1 : 0, to = [on * min(1, max(0.1, b?.rpm || 0)), min(1, abs(c.v) / 53.6)]; for (let i = 0; i < 2; i++) { H.turn[i] += ((to[i] - 0.5) * 1.5 * PI - H.turn[i]) * min(1, dt * 11); Q.makeRotationX(H.turn[i]).setPosition(n.x, n.y[i], n.z).premultiply(S1); H.pins.setMatrixAt(i, Q); } H.pins.instanceMatrix.needsUpdate = true; } }
+          needles(H, at, dt); }
         // ---- the open door: the same car once more, of which only the door is drawn, turned about its hinge
         const q = H.door; if (q) {
           q.k += clamp(q.to - q.k, -dt * 3.4, dt * 4.2); const shut = q.k < 0.004 && !q.to; if (!H.leaf) { const U2 = { ...H.U, uDoor: { value: new THREE.Vector4() } }, m = H.mats(U2); H.leaf = m.map((o) => H.make(o)); H.leaf[1].renderOrder = 5; H.leaf[0].castShadow = true; H.leaf[0].userData.ids = [`leaf${c.no}`]; H.own.add(...H.leaf); H.doorU = U2.uDoor.value; }
@@ -79,4 +99,5 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
     },
     clear() { while (list.length) drop(list[0]); },
   };
+  return api;
 }

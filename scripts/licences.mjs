@@ -13,6 +13,7 @@ Trains, buses, stations: Metropolitan Transportation Authority real-time and sta
 Platform layouts, columns and tile colours: read from the station articles of the English Wikipedia, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 Tile colours of the IND stations: after the list "IND Station Tile Colors" on nycsubway.org
 Surfaces: made from scans by Poly Haven and ambientCG, CC0 1.0
+Cars: CARLA vehicle models (c) CARLA Team, Computer Vision Center (CVC), Universitat Autonoma de Barcelona (UAB), https://carla.org and https://github.com/carla-simulator/carla, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; changed: levels of detail, badges removed, repainted. The people in them: Microsoft Rocketbox avatars, (c) Microsoft Corporation, MIT License, https://github.com/microsoft/Microsoft-Rocketbox; changed: seated, few triangles, recoloured
 Voices: made with Kokoro 82M, Apache License 2.0
 Map lettering: made from Inter, (c) The Inter Project Authors, https://github.com/rsms/inter, SIL Open Font License 1.1 (text below, under Overpass)
 Decoders: Draco (c) Google LLC and Basis Universal (c) Binomial LLC, both Apache License 2.0 (text below, under 3d-tiles-renderer)`;
