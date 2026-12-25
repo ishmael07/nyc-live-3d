@@ -15,8 +15,10 @@ export const PAIRS = [[1, 1], [2, 1], [1, 2], [0, 0], [4, 1]].map(([w, h]) => { 
 const names = (b) => PAIRS[b.shape][b.pair]?.map((i) => POSTERS[i][3]) || [];
 /** Gives a new screen the pair that is farthest from being seen next to itself, and rather one of a brand that is not next door in another shape. */
 export function choose(b, all) {
-  const L = PAIRS[b.shape], by = []; for (const o of all) if (o !== b && o.shape !== NEWS) { const d = Math.hypot(o.x - b.x, o.y - b.y, (o.z - b.z) * 0.8); if (o.shape === b.shape) by.push([o.pair, 900 / (d * d + 30) + (d < 60 ? 0.3 : 0), null]); else if (d < 30) by.push([-1, 0.25, names(o)]); }
-  let best = 0, bs = 1e9; for (let i = 0; i < L.length; i++) { let s = hash(b.seed, i) * 0.02; const [p, q] = L[i]; for (const [k, v, n] of by) if (k === i || n?.includes(POSTERS[p][3]) || n?.includes(POSTERS[q][3])) s += v; if (s < bs) { bs = s; best = i; } } b.pair = best; return b;
+  const L = PAIRS[b.shape], by = [], size = Math.sqrt(b.w * b.H); for (const o of all) if (o !== b && o.shape !== NEWS) { const d = Math.hypot(o.x - b.x, o.y - b.y, (o.z - b.z) * 0.8), far = 1 - d / (40 + 5 * (size + Math.sqrt(o.w * o.H))); if (far > 0) by.push(o.shape === b.shape ? [o.pair, 900 / (d * d + 30) + 0.5 * far, null] : [-1, 0.3 * far * far, (o.brands ||= names(o))]); } // a large picture is seen from further away than a small one
+  let best = 0, bs = 1e9; for (let i = 0; i < L.length; i++) { let s = hash(b.seed, i) * 0.02; const p = POSTERS[L[i][0]][3], q = POSTERS[L[i][1]][3]; for (const [k, v, n] of by) if (k === i || n?.includes(p) || n?.includes(q)) s += v; if (s < bs) { bs = s; best = i; } } b.pair = best; b.look = b.seed; b.flip = false;
+  // there are more screens than pictures: where a pair comes back, the two keep the same time and show the opposite picture of the pair, so one never sees the same twice side by side
+  let votes = 0, dm = 240; for (const o of all) if (o !== b && o.look != null && o.shape === b.shape && o.pair === best) { const d = Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z); if (d > 240) continue; votes += (o.flip ? -1 : 1) / (d * d + 100); if (d < dm) { dm = d; b.look = o.look; } } b.flip = votes > 0; return b;
 }
 
 // ---------------------------------------------------------------- the great screens
@@ -105,7 +107,7 @@ vec3 pic(int i,vec2 u,vec4 fit,float at,float age,float sd){ vec4 r=uR[i], k=uC[
 export function fit(shape, aspect, [a, b] = [0, 1]) { const P = ASPECT[shape], w = Math.min(P, (b - a) * aspect); return [Math.min(1, aspect / P), Math.min(1, P / aspect), aspect / w, P / w, (a + b) / 2]; }
 
 /** What the shader has to know of a screen, written into rows of four numbers. */
-const rows = (b) => { const news = b.shape === NEWS, [i, j] = news ? [POSTERS.length + b.pair, POSTERS.length + b.pair] : PAIRS[b.shape][b.pair], f = news ? [1, 1, 1, 1, 0.5] : fit(b.shape, (b.len || b.w / (b.u1 - b.u0)) / b.H, b.flat); return [[b.seed, i, j, news ? 1 : 0], [b.u0, b.u1, (b.len || b.w) / b.H / 64, f[4]], f.slice(0, 4)]; };
+const rows = (b) => { const news = b.shape === NEWS, a = b.twin || b.mate || b, p = news ? [POSTERS.length + b.pair, POSTERS.length + b.pair] : PAIRS[b.shape][b.pair], [i, j] = a.flip ? [p[1], p[0]] : p, f = news ? [1, 1, 1, 1, 0.5] : fit(b.shape, (b.len || b.w / (b.u1 - b.u0)) / b.H, b.flat); return [[a.look ?? b.seed, i, j, news ? 1 : 0], [b.u0, b.u1, (b.len || b.w) / b.H / 64, f[4]], f.slice(0, 4)]; };
 /** Writes a screen into slot i of the streaks on wet ground. */
 export function fillScreen(b, k, U, i) { const [s, u, f] = (b.rows ||= rows(b.of || b)); U.b0.value[i].set(b.x + b.nx * b.D, b.y + b.ny * b.D, b.z, b.w); U.b1.value[i].set(b.tx, b.ty, b.H, k); U.b2.value[i].set(...s); U.b3.value[i].set(b.of ? b.u0 : u[0], b.of ? b.u1 : u[1], 0, 0); U.b4.value[i].set(...f); }
 

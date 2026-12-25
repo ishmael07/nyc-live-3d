@@ -29,3 +29,7 @@ test('between 43 and 47 St at least 70 % of the fronts on the square carry light
     for (let u = 0.5; u < len; u++) for (let z = 6; z < Math.min(h, 34); z++) { all++; const x = ax + tx * u, y = ay + ty * u; if (square.some((b) => Math.abs((x - b.x) * b.tx + (y - b.y) * b.ty) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.H / 2 + 0.3 && b.tx * tx + b.ty * ty > 0.8 && Math.abs((x - b.x) * b.nx + (y - b.y) * b.ny + 5) < 9)) lit++; } }
   assert.ok(all > 5000, `${all} square metres`); assert.ok(lit / all > 0.7, `${Math.round((lit / all) * 100)} %`);
 });
+test('no picture is shown twice at the same time within 25 metres on the square', () => {
+  const stock = [], S = square.filter((b) => b.shape !== NEWS); for (const b of S) { const a = b.twin || b.mate; if (a) b.pair = a.pair; else choose(b, stock); stock.push(b); } const M = S.filter((b) => !b.twin && !b.mate); let near = 1e9;
+  for (let i = 0; i < M.length; i++) for (let j = 0; j < i; j++) { const a = M[i], b = M[j]; if (a.shape === b.shape && a.pair === b.pair && a.flip === b.flip) near = Math.min(near, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)); } assert.ok(near > 25, `${near.toFixed(0)} m`);
+});
