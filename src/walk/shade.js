@@ -8,7 +8,10 @@ export { LAMP_TAN, LAMP_NEAR, LAMP_FAR };
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) }), tex = () => ({ value: null });
 export const W = { // one set of uniforms for all materials
   // the shadow atlas: turn into the light's frame | per map: centre x, y, half size, metres per texel | depth scale, offset, number of maps, frame noise
-  uCsm: tex(), uCov: v4(0, 0, 40, 0), uCsmR: { value: new THREE.Matrix4() }, uCsmS: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 1)) }, uCsmZ: v4(1, 0, 0, 0), uCsmO: v4(0.5, 0.5, 0.5, 0.5), // O: depth offset of each map (Z has the one of the last)
+  uCsm: tex(), uBlk: tex(), uCov: v4(0, 0, 40, 0), uCsmR: { value: new THREE.Matrix4() }, uCsmS: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 1)) }, uCsmZ: v4(1, 0, 0, 0), uCsmO: v4(0.5, 0.5, 0.5, 0.5), // O: depth offset of each map (Z has the one of the last)
+  // uBlk: the same maps in blocks of 8 x 8 points: how high the things are that throw shadows there (gfx/blocks.js)
+  // uFld: what stands and hangs around takes light away (gfx/field.js): near, far, overhead: middle x, y, 1 / half size, on | the same three: where they lie in the picture uBlk
+  uFld: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()) },
   // uCov: the same picture also holds a small map seen straight from above (centre x, y, half size, on): what is under a shed, an awning or a tree gets less sky
   // light between the houses: 3D texture, its corner, 1/size and strength | the sky without houses, per colour a0 and the slope toward x, y, z
   uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
@@ -27,7 +30,7 @@ export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
-uniform highp sampler2DShadow uCsm; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
+uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -41,14 +44,16 @@ ${LAMPS}
 ${RM_TAIL}
 float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*sqrt(t)-t*.35); }
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
+// what volE has already kept away from a place at the foot of a thing, the occlusion worked out from the picture must not take a second time
+float seen(){ return 1.-.85*smoothstep(0.,.45,gOc); }
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
   vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV); float nl=max(dot(n,uSunV),0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), rs=max(rough,uVeil), a=max(rs*rs,.002), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
   vec3 f0=mix(vec3(.04),alb,metal), dif=alb*(1.-metal), F=f0+(1.-f0)*pow(max(1.-vh,0.),5.), sun=nl>0.?uSunE*nl*sunVis(vWpos,n):vec3(0.); vec2 ab=envAB(nv,rough);
-  vec3 E=volE(vWpos,n); E+=lampE(vWpos,n)-gLd; vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y))*ao, dir=sun*(dif*.31831+F*min(D*G,40.))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
+  vec3 E=volE(vWpos,n); E+=(lampE(vWpos,n)-gLd)*(1.-.75*gOc); vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y))*ao, dir=sun*(dif*.31831+F*min(D*G,40.))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
   #ifdef HAZE
     c=mix(c,uHaze.rgb,hazeAt(distance(vWpos,uEyeW)));
   #endif
-  vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c,clamp(dot(ind,lu)/max(dot(ind+dir,lu),1e-4),0.,1.));
+  vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c,clamp(dot(ind,lu)/max(dot(ind+dir,lu),1e-4),0.,1.)*seen());
   #ifdef TWO
     gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y);
   #endif
@@ -75,7 +80,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
     // three.js has put the plain light of the sky into irradiance and radiance already: ours takes its place, or all things get a milky shine
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
         #if defined(RE_IndirectDiffuse)
-          irradiance=volE(vWpos,wn); irradiance=irradiance+lampE(vWpos,wn); // in this order: lampE asks what volE found overhead
+          irradiance=volE(vWpos,wn); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
         #endif
         #if defined(RE_IndirectSpecular)
           radiance=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampR(vWpos,reflect(-wv,wn),material.roughness))${thin ? '*.2' : ''};
@@ -91,7 +96,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
     f = f.replace('#include <opaque_fragment>', `#include <opaque_fragment>
       gl_FragColor.rgb=min(gl_FragColor.rgb,vec3(4e3)); // the sun in a polished bonnet is brighter than the picture can hold: it must not turn into "no number"
       #ifdef OPAQUE
-      { vec3 iq=reflectedLight.indirectDiffuse-min(gLd*material.diffuseContribution*.31831,reflectedLight.indirectDiffuse)+reflectedLight.indirectSpecular, lu=vec3(.3,.6,.1); gl_FragColor.a=clamp(dot(iq,lu)/max(dot(outgoingLight,lu),1e-4),0.,1.)${thin ? '+2.' : ''}; // + 2 marks leaves and twigs for the pass that lays the frames over each other
+      { vec3 iq=reflectedLight.indirectDiffuse-min(gLd*material.diffuseContribution*.31831,reflectedLight.indirectDiffuse)+reflectedLight.indirectSpecular, lu=vec3(.3,.6,.1); gl_FragColor.a=clamp(dot(iq,lu)/max(dot(outgoingLight,lu),1e-4),0.,1.)*seen()${thin ? '+2.' : ''}; // + 2 marks leaves and twigs for the pass that lays the frames over each other
         #ifdef TWO
           vec2 ab=envAB(max(dot(normal,geometryViewDir),1e-3),material.roughness); gB=vec4(octN(inverseTransformDirection(normal,viewMatrix)),material.roughness,mix(.04,1.,metalnessFactor)*ab.x+ab.y);
         #endif

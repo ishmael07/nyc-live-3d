@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { W, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from '../shade.js';
 import { squares, strip, coarse } from './split.js';
+import { createBlocks } from './blocks.js';
 
 const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both sides; how far ahead of the eye the middle of each map lies
 const noop = () => {};
 export function createAtlas({ low, scene, city }) {
   const N = low ? 1024 : 2048, R = low ? [11, 60, 300] : [9, 32, 120, 460], BITS = low ? [1, 6, 8] : [1, 2, 4, 8], C = R.length, LAMPS = low ? 1 : 4, LT = low ? 0.5 : 0.25;
-  const target = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat, type: THREE.UnsignedByteType }), dt = (target.depthTexture = new THREE.DepthTexture(N * 2, N * 2, THREE.UnsignedIntType)); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
+  const target = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat, type: THREE.UnsignedByteType }), dt = (target.depthTexture = new THREE.DepthTexture(N * 2, N * 2, THREE.UnsignedIntType)); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; const blocks = createBlocks(dt, N, low);
   const own = (o) => Object.assign(o, { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, side: THREE.DoubleSide }), plain = own(new THREE.MeshDepthMaterial()), holes = new WeakMap();
   const casts = new THREE.Scene(); casts.matrixWorldAutoUpdate = false; casts.matrixAutoUpdate = false; const cam = new THREE.Camera(), RM = new THREE.Matrix4(), PM = new THREE.Matrix4(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(), c3 = new THREE.Vector3(), IM = new THREE.Matrix4(), fw = new THREE.Vector3();
   // Only the depth is wanted. three.js always adds a colour picture of the same size (16 MB on high): it is taken off again, unless the driver minds.
@@ -74,18 +75,18 @@ export function createAtlas({ low, scene, city }) {
     const n = N / 2, tx = (2 * top.r) / n, cx = Math.round(eye.position.x / tx) * tx, cy = Math.round(eye.position.y / tx) * tx; if (frame - top.frame < 45 && Math.hypot(cx - top.x, cy - top.y) < 5) return; Object.assign(top, { x: cx, y: cy, frame }); const was = lz.clone(); lz.set(0, 0, 1);
     const kids = casts.children; kids.length = 0; for (let k = 0; k < list.length; k += 2) { const o = list[k], g = o.geometry, d = depthOf(o); if (g.attributes.aAnim || g.attributes.aBld || o.userData.cells || !(list[k + 1] & 7)) continue; const t = stand(o); let q = t.mesh;
       if (o.isInstancedMesh) { if (frameNo - t.hot < 90 || t.when < 0) continue; q = part(o, t, 4, top, above); if (!q.count) continue; } else { if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (!(S.radius > 0) || !above(S.center, S.radius, top, 0)) continue; } if (d !== plain && d.colorWrite) own(d); q.material = d; kids.push(q); } lz.copy(was);
-    cam.projectionMatrix.set(1 / top.r, 0, 0, -cx / top.r, 0, 1 / top.r, 0, -cy / top.r, 0, 0, -1 / 40, 0.875, 0, 0, 0, 1); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); target.viewport.set(N * 1.5, N, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); if (kids.length) { r.render(casts, cam); top.tris = r.info.render.triangles; } W.uCov.value.set(cx, cy, top.r, 1);
+    cam.projectionMatrix.set(1 / top.r, 0, 0, -cx / top.r, 0, 1 / top.r, 0, -cy / top.r, 0, 0, -1 / 40, 0.875, 0, 0, 0, 1); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); target.viewport.set(N * 1.5, N, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); if (kids.length) { r.render(casts, cam); top.tris = r.info.render.triangles; } W.uCov.value.set(cx, cy, top.r, 1); blocks.above(r, n, top.r, eye.position.z < 7 ? 0.1 : eye.position.z - 2.2); W.uFld.value[2].set(cx, cy, 1 / top.r, 1);
   }
   /** Boxes of the old city against one map: middle and half size in metres. */
   const box = (m) => (x, y, z, hx, hy, hz) => {
     const e = RM.elements, X = x * e[0] + y * e[4] + z * e[8], Y = x * e[1] + y * e[5] + z * e[9], w = Math.abs(e[0]) * hx + Math.abs(e[4]) * hy + Math.abs(e[8]) * hz, h = Math.abs(e[1]) * hx + Math.abs(e[5]) * hy + Math.abs(e[9]) * hz; if (Math.abs(X - m.x) > m.r + w || Math.abs(Y - m.y) > m.r + h) return false;
     const f = m.finer; if (!f) return true; const k = f.r * 0.89 - m.r * m.drift; return Math.abs(X - f.x) + w > k || Math.abs(Y - f.y) + h > k;
   };
-  W.uCsm.value = dt;
+  W.uCsm.value = dt; W.uBlk.value = blocks.texture; blocks.rects.forEach((q, i) => W.uFld.value[i + 3].set(...q));
   return {
-    target, maps, top, spots, tris: 0, calls: 0,
+    target, maps, top, spots, blocks, tris: 0, calls: 0,
     /** Puts the empty picture on the graphics card, so that no program ever meets a texture of the wrong kind. */
-    init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
+    init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); blocks.clear(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
     /** riding: in a train or a bus. */
     update(r, eye, sunDir, frame, riding = false) {
       lz.copy(sunDir); lx.set(-lz.y, lz.x, 0).normalize(); ly.crossVectors(lz, lx); RM.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); W.uCsmR.value.copy(RM); eye.getWorldDirection(fw); fw.z = 0; fw.normalize(); this.init(r); frameNo = frame;
@@ -99,16 +100,18 @@ export function createAtlas({ low, scene, city }) {
         let due = age < 0 || age > 1e8 || (i === 0 ? true : i === 1 ? frame % (2 * slow) === 0 || moved > m.r * 0.05 : far ? moved > m.r * 0.06 || (m.city !== cv && age > 20) || age > 240 : frame % (8 * slow) === 1 || moved > m.r * 0.05); if (!due && m.dir.dot(lz) < 0.9999995 && !forced) { due = true; forced = 1; } if (!due) continue;
         if (!got) { got = true; gather(); } m.x = cx; m.y = cy; m.frame = frame; m.city = cv; m.dir.copy(lz); m.mid.set(cx, cy, c3.z).applyMatrix4(IM.copy(RM).transpose()); const zo = 0.5 - zs * c3.z; W.uCsmO.value.setComponent(i, zo); W.uCsmS.value[i].set(cx, cy, m.r, tx); PM.set(1 / m.r, 0, 0, -cx / m.r, 0, 1 / m.r, 0, -cy / m.r, 0, 0, zs * 2, zo * 2 - 1, 0, 0, 0, 1); cam.projectionMatrix.multiplyMatrices(PM, RM); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
         target.viewport.set((i & 1) * N, (i >> 1) * N, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); m.tris = m.calls = 0; const add = () => { m.tris += r.info.render.triangles; m.calls += r.info.render.calls; };
-        if (city.cast(box(m), i)) { r.render(city.shadowScene, cam); add(); } fill(i, m, riding); if (casts.children.length) { r.render(casts, cam); add(); } this.tris += m.tris; this.calls += m.calls;
+        if (city.cast(box(m), i)) { r.render(city.shadowScene, cam); add(); } fill(i, m, riding); if (casts.children.length) { r.render(casts, cam); add(); } this.tris += m.tris; this.calls += m.calls; blocks.map(r, i, { cy, half: m.r, n, ly: ly.z, lz: lz.z, zs, zo });
       }
       W.uCsmZ.value.set(zs, W.uCsmO.value.getComponent(C - 1), C, frame % 64);
       if (night) { // two lamps a frame on a computer, one on a phone: what moves under them has moved by a few centimetres until its turn comes again
         const L = W.uLs.value, c = W.uLc.value, n = Math.min(LAMPS, W.uLn.value); for (let i = 0; i < LAMPS; i++) if (i >= n || !c[i].w) spots[i].frame = -1e9;
         let left = low ? 1 : 2; for (let k = 0; k < n; k++) { const s = spots[(turn + k) % n], fresh = s.frame < 0 || s.x !== L[s.i].x || s.y !== L[s.i].y; if (!c[s.i].w || (!fresh && left <= 0)) continue; if (!got) { got = true; gather(); } lamp(r, s, L[s.i], frame); left--; this.tris += s.tris; this.calls += s.calls; } turn = (turn + (low ? 1 : 2)) % Math.max(1, n); W.uLt.value = LT;
       } else W.uLt.value = 0;
+      // who and what stands around takes light from the ground: the near picture every time, the far one every second time
+      const F = W.uFld.value, on = W.uUnder.value < 0.5; for (let i = 0; i < 2; i++) { if (!on) { F[i].w = 0; continue; } if (i && frame & 1 && F[1].w) continue; if (!got) { got = true; gather(); } const h = blocks.field.sets[i].half * 0.6, s = blocks.around(r, i, list, eye.position.x + fw.x * h, eye.position.y + fw.y * h); F[i].set(s.x, s.y, 1 / s.half, 1); }
       if ((frame & 7) === 5 || frame - top.frame > 99) cover(r, eye, frame);
     },
     /** All maps are drawn again with the next frame. */
-    reset() { top.frame = -1e9; for (const m of maps) m.frame = -1e9; }, dispose() { target.dispose(); dt.dispose(); plain.dispose(); started = false; },
+    reset() { top.frame = -1e9; for (const m of maps) m.frame = -1e9; }, dispose() { target.dispose(); dt.dispose(); plain.dispose(); blocks.dispose(); started = false; },
   };
 }

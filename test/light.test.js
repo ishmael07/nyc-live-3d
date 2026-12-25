@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skyOf, skyAt, balance, whiteOf } from '../src/walk/gfx/atmo.js';
 import { raster, solve, lightAt, horizon, behind, SPAN, N, STEP } from '../src/walk/gfx/volume.js';
+import { slabsOf, createField } from '../src/walk/gfx/field.js';
 import * as THREE from 'three';
 import { shade, W as shared } from '../src/walk/shade.js';
 import { createMotion } from '../src/walk/gfx/motion.js';
@@ -27,6 +28,27 @@ test('a street between houses is darker at the ground than higher up, and warmer
   const sky = skyOf(35, 0), sun = [0, -0.819, 0.574], list = [box(-250, 10, 250, 60, 20), box(-250, -60, 250, -10, 20)], R = raster(list, -288, -288, 288, 2), S = solve(R, { sun, sunE: sky.sun, skyE: sky.E, skyL: (d) => skyAt(sky, d, sun), x0: -SPAN / 2, y0: -SPAN / 2 });
   const i = N / 2, j = N / 2, low = lum(lightAt(S.data, i, j, 0, 0, 0, 1)), high = lum(lightAt(S.data, i, j, 3, 0, 0, 1)); assert.ok(low < high * 0.9, `${low.toFixed(3)} at the ground, ${high.toFixed(3)} at 14 m`);
   const toSunny = lightAt(S.data, i, j, 2, 0, 1, 0), away = lightAt(S.data, i, j, 2, 0, -1, 0); assert.ok(lum(toSunny) > lum(away), 'the sunny wall gives light back'); assert.ok(toSunny[0] / toSunny[2] > away[0] / away[2], 'and it is warmer'); assert.equal(STEP * N, SPAN);
+});
+test('the boxes that stand in for things around: a table is hollow, a post is full, and one that hangs overhead is none', () => {
+  const g = (...q) => { const P = []; for (const [x0, y0, z0, x1, y1, z1] of q) { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed().attributes.position.array; P.push(...b); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return m; };
+  const [bin, ...more] = slabsOf(g([-0.3, -0.25, 0, 0.3, 0.25, 0.9])); assert.equal(more.length, 0); assert.ok(Math.abs(bin[2] - 0.3) < 0.02 && Math.abs(bin[3] - 0.25) < 0.02 && bin[4] < 0.02 && Math.abs(bin[5] - 0.9) < 0.02 && bin[6] > 0.9, bin.join(' '));
+  const table = slabsOf(g([-1, -0.4, 0.7, 1, 0.4, 0.78], [-1, -0.4, 0, -0.94, -0.34, 0.7], [0.94, -0.4, 0, 1, -0.34, 0.7], [-1, 0.34, 0, -0.94, 0.4, 0.7], [0.94, 0.34, 0, 1, 0.4, 0.7])); assert.ok(table.some((b) => b[4] < 0.1 && b[6] < 0.3) && table.some((b) => b[4] > 0.6 && b[6] > 0.8), JSON.stringify(table)); assert.equal(slabsOf(g([-1, -1, 3, 1, 1, 3.1])).length, 0);
+});
+test('the blocks of the shadow maps know how high above the sea a thing stands, for every map and at every height of the sun', () => {
+  const scene = new THREE.Scene(), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshStandardMaterial()), eye = new THREE.PerspectiveCamera(); box.castShadow = true; scene.add(box); eye.position.set(120, -40, 1.7); eye.up.set(0, 0, 1); eye.lookAt(130, -30, 1.7); eye.updateMatrixWorld(true); shared.uSunE.value.set(3, 3, 2); shared.uLn.value = 0; const seen = new Map();
+  const gl = { createSampler: () => ({}), samplerParameteri() {}, bindSampler() {} }, r = { setRenderTarget() {}, clear() {}, render(s) { const u = s.children[0]?.material?.uniforms; if (u?.uTo) seen.set(u.uAt.value.slice(0, 2).join(), u.uTo.value.clone()); }, info: { render: { triangles: 12, calls: 1 } }, properties: { get: () => ({}) }, getContext: () => gl };
+  for (const low of [false, true]) for (const alt of [6, 26, 70]) {
+    const a = (alt * Math.PI) / 180, sun = new THREE.Vector3(Math.cos(a) * 0.6, -Math.cos(a) * 0.8, Math.sin(a)), A = createAtlas({ low, scene, city: { cast: () => 0, castVersion: 0, shadowScene: new THREE.Scene() } }); seen.clear(); for (let f = 1; f < 12; f++) A.update(r, eye, sun, f); const C = low ? 3 : 4, NN = low ? 1024 : 2048; assert.equal(seen.size, C);
+    for (let i = 0; i < C; i++) for (const p of [[122, -36, 0], [118, -41, 3.5], [125, -38, -2], [140, 20, 88]]) {
+      const q = new THREE.Vector3(...p).applyMatrix4(shared.uCsmR.value), m = shared.uCsmS.value[i], n = i === 3 ? NN / 2 : NN, row = ((q.y - m.y) / m.z / 2 + 0.5) * n, d = q.z * shared.uCsmZ.value.x + shared.uCsmO.value.getComponent(i), to = seen.get([(i & 1) * NN, (i >> 1) * NN].join()); assert.ok(Math.abs(row * to.x + to.y + d * to.z - p[2]) < 1e-3, `map ${i}, sun ${alt}: ${(row * to.x + to.y + d * to.z).toFixed(3)} for ${p[2]}`);
+    } A.dispose();
+  }
+});
+test('who and what takes light from the ground: people as two boxes, nothing far away, no thin post in the coarse picture', () => {
+  const F = createField({ low: false }), herd = (g, at) => { const o = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial(), at.length), M = new THREE.Matrix4(); at.forEach(([x, y, h = 0, k = 1], i) => o.setMatrixAt(i, M.makeRotationZ(h).scale(new THREE.Vector3(k, k, k)).setPosition(x, y, 0.15))); o.updateMatrixWorld(); return o; };
+  const man = new THREE.BoxGeometry(0.5, 0.5, 1.8); man.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(man.attributes.position.count * 4), 4)); const post = new THREE.BoxGeometry(0.06, 0.06, 1).translate(0, 0, 0.5), bin = new THREE.BoxGeometry(0.6, 0.6, 1).translate(0, 0, 0.5), high = new THREE.BoxGeometry(3, 1, 0.1).translate(0, 0, 2.6);
+  F.ms = 1e9; const list = [herd(man, [[2, 1, Math.PI / 2], [500, 0]]), 7, herd(post, [[3, 3]]), 7, herd(bin, [[-4, 2]]), 7, herd(high, [[0, 0]]), 7], near = F.aim(0, list, 0.01, 0, 512); assert.equal(near.n, 4, 'two for the man, one for the post, one for the bin; the one 500 m away and what hangs overhead are left out');
+  const [A, B, C] = near.A; assert.ok(Math.abs(A[0] - 2) < 1e-6 && Math.abs(A[1] - 1) < 1e-6 && Math.abs(A[3] - 1) < 1e-6, 'he looks north'); assert.ok(B[2] === 0 && Math.abs(B[3] - 0.84) < 1e-6 && Math.abs(C[1] - 0.15) < 1e-6, 'and stands on the sidewalk'); const far = F.aim(1, list, 0, 0, 256); assert.equal(far.n, 3, 'the post is too thin for the coarse picture'); F.dispose();
 });
 test('what stands behind a row of houses is known to be hidden, what looks over it is not', () => {
   const n = 288, cell = 2, top = new Uint16Array(n * n); for (let j = 0; j < n; j++) for (let i = 152; i < 158; i++) top[j * n + i] = 200; // a wall 20 m high, 16 to 28 m east of the eye
