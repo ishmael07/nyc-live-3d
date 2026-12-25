@@ -1,0 +1,21 @@
+// Test page: a platform of the underground with the film curve of the walk. dev-vehicles.html?mode=station&id=D19&dir=N&cam=o,l,h,o2,l2,h2 (metres: along from the middle of the platform, right of our own track, above the rails)&fov=&ev=&w=&h=
+import * as THREE from 'three';
+import { Network, Path } from './network.js';
+import { createTunnel } from './tunnel.js';
+
+export async function station(root, q) {
+  const J = (n) => fetch(`data/${n}`).then((r) => r.json()), [sub, looks, plats] = await Promise.all(['subway.json', 'stations.json', 'platforms.json'].map(J)), net = new Network(sub); net.layouts = plats;
+  const W = +(q.get('w') ?? 960), H = +(q.get('h') ?? 640), id = q.get('id') ?? 'D19', dir = q.get('dir') ?? 'N', c = document.createElement('canvas'); root.append(c);
+  const r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); r.setSize(W, H); r.outputColorSpace = 'srgb-linear'; const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(+(q.get('fov') ?? 60), W / H, 0.05, 900); cam.up.set(0, 0, 1);
+  const env = { night: q.has('night') ? 1 : 0, golden: 0, sunDir: new THREE.Vector3(0.45, 0.62, 0.64) }, all = Object.keys(net.stops), pick = net.patterns.filter((p) => p[1] === dir && p[3].includes(id)).sort((a, b) => b[4] - a[4])[0];
+  const stops = pick[3], k = stops.indexOf(id), path = new Path(net, stops.slice(Math.max(0, k - 2), k + 3), dir), i = path.ids.indexOf(id), at = path.at[i], words = ['Coney Island', 'Forest Hills', 'Flatbush Av', 'Van Cortlandt Park'];
+  const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (a, d) => net.stops[a].r.slice(0, 2).map((x, n) => ({ r: x, m: 2 + n * 5, to: words[(n + (d === 'N' ? 1 : 0)) % 4] }))); scene.add(tunnel.group);
+  const t0 = performance.now(); for (let n = 0; n < 14; n++) tunnel.show(path, dir, at + +(q.get('o') ?? 0), 130, 130); const ms = performance.now() - t0; tunnel.stations.simple(q.has('folk'));
+  const A = [0, 0, 0], B = [0, 0, 0], world = (o, l, h) => { path.point(at + o - 1.5, A); path.point(at + o + 1.5, B); const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; return new THREE.Vector3((A[0] + B[0]) / 2 + ((B[1] - A[1]) / L) * l, (A[1] + B[1]) / 2 - ((B[0] - A[0]) / L) * l, (A[2] + B[2]) / 2 + h); };
+  const rt = new THREE.WebGLRenderTarget(W * 2, H * 2, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: rt.texture }, k: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `uniform sampler2D t;uniform float k;varying vec2 v;
+vec3 curve(vec3 x){ const float P=1.,a=1.,m=.22,l=.26; float l0=(P-m)*l/a,S0=m+l0,S1=m+a*l0,C2=a*P/(P-S1); vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2,T=m*pow(x/m,vec3(1.18)),S=P-(P-S1)*exp(-(C2/P)*(x-S0)),L=m+a*(x-m); return T*w0+L*w1+S*w2; }
+void main(){ vec3 c=vec3(0.); vec2 e=.25/vec2(${W}.,${H}.); for(int i=0;i<4;i++) c+=min(texture2D(t,v+e*vec2(i%2==0?-1.:1.,i<2?-1.:1.)).rgb,8.); c=curve(c*.25*k); gl_FragColor=vec4(pow(c,vec3(1./2.2)),1.); }` })), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
+  const shot = (v, ev = 0, fov = cam.fov) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.copy(world(v[0], v[1], v[2])); cam.lookAt(world(v[3], v[4], v[5])); cam.updateMatrixWorld(); const d = new THREE.Vector3(); cam.getWorldDirection(d); tunnel.light(cam.position, d, 0, 0); r.setRenderTarget(rt); r.setClearColor(0x050506); r.clear(); r.render(scene, cam); r.setRenderTarget(null); quad.material.uniforms.k.value = 2 ** ev; r.render(qs, qc); };
+  tunnel.stations.tick([id], 0); let tris = 0, meshes = 0; scene.traverse((o) => { if (o.isMesh) { tris += (o.geometry.index?.count ?? 0) / 3; meshes++; } }); const sec = tunnel.section(at); window.STATS = { id, name: net.stops[id].n, look: looks.look[id], plat: plats[id], tris, meshes, ms: Math.round(ms), sec: { tr: sec?.tr, pl: sec?.pl, lo: sec?.lo, hi: sec?.hi } }; console.warn(JSON.stringify(window.STATS));
+  await r.compileAsync(scene, cam); shot((q.get('cam') ?? '-20,4,2.7,10,4,2.4').split(',').map(Number), +(q.get('ev') ?? 0)); window.SHOT = (...o) => { shot(...o); return c.toDataURL('image/png'); }; window.READY = true;
+}
