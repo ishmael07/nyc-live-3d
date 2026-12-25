@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, along = (T, x) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < x) i++; const [a, u] = T[i], [b, v] = T[i + 1]; return mix(u, v, clamp((x - a) / (b - a), 0, 1)); };
 export const SPAN = 8; // km: size of the picture of the shadows, which repeats
-const COVER = [[0, 0], [0.12, 0.12], [0.25, 0.29], [0.5, 0.43], [0.7, 0.58], [0.85, 0.68], [0.95, 0.8], [1, 0.9]];
+const COVER = [[0, 0], [0.14, 0.02], [0.25, 0.29], [0.5, 0.43], [0.7, 0.58], [0.85, 0.68], [0.95, 0.8], [1, 0.9]];
 /** What stands in the sky in this weather. cover 0..1; kind: 0 single heaps, 1 one closed sheet; base, thick: km; veil: ice high up; plain, even: how far the sheet takes the even light of the grey sky, and how much of it, so that the sky one sees is as bright as the one that lights the streets; ice: more veil than that | front: a storm that comes up; cast: strength of the shadows; far: how open the horizon is: only through that gap can a low sun shine on a deck from below, and rain or snow closes it; gap: how much brighter a gap is than the average sun that skyOf() hands out for this cover. */
 export function cloudsOf({ cloud = 0.22, rain = 0, snow = 0, fog = 0, ice = 0, front = 0 } = {}, o = {}) {
   const k = step(0.42, 0.95, cloud); o.cover = along(COVER, cloud); o.kind = 0.88 * k; o.water = mix(1, 0.35, step(0.3, 0.8, cloud)) + 0.15 * rain; o.base = mix(1.2, 0.95, k) - 0.4 * rain - 0.2 * snow; o.thick = mix(1.5, 0.75, k) + 0.4 * rain + 0.5 * front; o.front = front;
@@ -30,7 +30,7 @@ float gD=0., gFine=1.; // how deep inside the plain shape the last point was; ho
 /** How dense the cloud is at p. m: -1 with all its frills, 0 the plain shape, above 0 the plain shape a little fatter, so that long steps notice what is thin. */
 float field(vec3 p, float m){ float h=(p.z-uLay.x)/uLay.y; if(h<=0.||h>=1.) return 0.; vec2 q=p.xy+p.z*vec2(.12,.05); float th=1.-uCl.x-.34*uCl.w*clamp(dot(p.xy-uWind.xy,vec2(-.9,.43))/16.,-1.,.9), c=rm(textureLod(uN1,vec3(q/8.,.13),0.).r*.6+textureLod(uN1,vec3(q/24.,.61),0.).r*.4,th*.92,th*.92+mix(.42,.20,uCl.y)); if(c<=0.) return 0.; vec3 s=vec3(p.xy,p.z+uWind.z);
   if(uCl.y<.35){ // heaps, in km: how far a point lies inside a dome that is the taller the wider it is, less round knobs of 600, 300, 150 metres and, near enough, of 100, 50 and 25, every size as deep as it is wide. That gives heads like a cauliflower on a flat base
-    float k=.95*c-.12*(1.-smoothstep(0.,.16,h))-uLay.y*h*(.12+.62*h)*(1.5-c)-1.1*max(h-.72,0.); if(k<=0.) return 0.; k-=(1.-textureLod(uN1,s/2.4,0.).g)*.62*smoothstep(-.05,.35,h+.12)-.08; k+=max(m,0.)*.35; gD=clamp(k*3.,0.,1.); if(k<=0.) return 0.; if(m>=0.) return min(1.,k*9.);
+    float k=.95*c-.12*(1.-smoothstep(0.,.16,h))-uLay.y*h*(.12+.62*h)*(1.5-c)-1.1*max(h-.72,0.); if(k<=0.) return 0.; k-=(1.-textureLod(uN1,s/2.4,0.).g)*.62*smoothstep(-.05,.35,h+.12)-.08*smoothstep(.04,.26,c); /* no lonely balls of wool */ k+=max(m,0.)*.35; gD=clamp(k*3.,0.,1.); if(k<=0.) return 0.; if(m>=0.) return min(1.,k*9.);
     float e=1.-textureLod(uN2,s/.42,0.).r; k-=mix(1.-e,e,smoothstep(.02,.2,h))*.13*gFine; return rm(k,0.,.05)*smoothstep(0.,.05,h); }
   float P=c*smoothstep(0.,.22,h)*(1.-smoothstep(.45,1.,h)); if(P<=.01) return 0.; P+=max(m,0.);
   float d=rm(textureLod(uN1,s/5.,0.).r,1.-P,1.); gD=d; if(d<=0.||m>=0.) return d;

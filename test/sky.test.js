@@ -41,3 +41,7 @@ test('the air changes with the day: thick in July, crystal after rain, and on so
   assert.ok(at('2026-07-10T16:00Z', 60, -1, { wet: 1 }).clear > 1.2 * at('2026-07-10T16:00Z', 60, -1).clear); let misty = 0; for (let d = 1; d <= 30; d++) { const t = `2026-09-${String(d).padStart(2, '0')}T10:45Z`, m = at(t, 1, 0.1).mist; assert.ok(m >= 0 && m <= 1); if (m > 0.4) misty++; assert.equal(at(t, 1, 3).mist, 0, 'not in the evening'); assert.equal(at(t, 16, 0.1).mist, 0, 'not by ten'); assert.equal(at(t, 1, 0.1, { rain: 1 }).mist, 0); } assert.ok(misty >= 6 && misty <= 22, `${misty} misty mornings in September`);
   for (let d = 0; d < 365; d++) { const q = airFor(Date.UTC(2026, 0, 1 + d, 15), 20, -1, {}); assert.ok(q.clear > 0.45 && q.clear < 1.9 && q.dust > 0.2 && q.dust < 1.8); }
 });
+test('after sunset the west burns through gold and not like neon, and the change to the colours of the night has no step', () => {
+  const at = (T, el) => { const a = (el * Math.PI) / 180; return skyAt(T, [Math.cos(a), 0, Math.sin(a)]); };
+  for (let alt = -1; alt >= -8; alt -= 0.5) { const [r, g, b] = at(skyOf(alt, 0, { az: 0 }), 3); assert.ok(r > g && g > b, `${alt}: ${[r, g, b]}`); assert.ok(b < 0.7 * g + 0.02 && r < 6 * g, `${alt}: ${[r, g, b]}`); }
+});

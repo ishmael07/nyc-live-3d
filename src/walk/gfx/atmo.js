@@ -45,6 +45,7 @@ export const glowAt = (alt) => Math.min(1, (unitOf(alt) * 150) / 1.6);
 
 export const SKY_W = 128, SKY_H = 2 * H0; // across: the whole round, from the west over south, east and north; up: signed root of the sine of the height
 const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; }, turn = (i) => ((i + 0.5) / SKY_W) * 2 * PI - PI, wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
+const FILM = [1.12, 1.04, 0.42]; // the west after sunset, too bright for the picture: it goes through gold and not through pink
 const UP = [0.0072, 0.0082, 0.0126], TOWN = [0.054, 0.0435, 0.0365], LID = [1.16, 1, 0.80]; // the city at night: straight up, over the roofs, and what its lamps paint on closed clouds (the white lamps of today, no longer the orange of 2010)
 /**
  * Everything the renderer needs for one moment. alt: height of the sun in degrees, cloud 0..1. o: az: where the sun stands over the ground (radians counter-clockwise from east; without it the table is made about the sun and skyAt() takes its direction from the caller);
@@ -60,9 +61,9 @@ export function skyOf(alt, cloud = 0, o = {}) {
   for (let i = 0; i < SKY_W; i++) {
     const a = turn(i), u = (Math.abs(wrap(a - az)) / PI) * (W0 - 1), p = Math.min(W0 - 2, u | 0), f = u - p, um = Q ? (Math.abs(wrap(a - M.az)) / PI) * (W0 - 1) : 0, pm = Math.min(W0 - 2, um | 0), fm = um - pm, tk = tz ? 1 + tz.k * (0.5 + 0.5 * Math.cos(a - tz.az)) ** 3 : 1;
     for (let j = 0; j < H0; j++) {
-      const el = EL[j], q = (j * W0 + p) * 3, qm = (j * W0 + pm) * 3, oc = (1 + 2 * el) / 3, low = (1 - el) ** 5, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(UP), lum(TOWN), tw) * mix(1, tk, 0.35 + 0.65 * low) * (1 + 1.1 * k * low) /* lit air below a lit deck: the last degrees over the roofs are the brightest */, to = (half + j * SKY_W + i) * 4, r = [0, 0, 0]; let l = 0;
-      for (let c = 0; c < 3; c++) r[c] = (R[q + c] * (1 - f) + R[q + 3 + c] * f) * S; l = lum(r); if (hold) { const h = 1 / (1 + l * hold); r[0] *= h; r[1] *= h; r[2] *= h; l *= h; }
-      for (let c = 0; c < 3; c++) data[to + c] = mix(mix(r[c], l, pale) + (Q ? (Q[qm + c] * (1 - fm) + Q[qm + 3 + c] * fm) * mfit : 0), grey[c] * Lz * oc, k) + glow * mix(mix(UP[c], TOWN[c] * mix(1, tk, 0.8), tw), LID[c] * tl, k); data[to + 3] = 1;
+      const el = EL[j], q = (j * W0 + p) * 3, qm = (j * W0 + pm) * 3, oc = (1 + 2 * el) / 3, low = (1 - el) ** 5, tw = clamp(low + 0.55 * k, 0, 1), tl = mix(lum(UP), lum(TOWN), tw) * mix(1, tk, 0.35 + 0.65 * low) * (1 + 1.1 * k * low) /* lit air below a lit deck: the last degrees over the roofs are the brightest */, to = (half + j * SKY_W + i) * 4, r = [0, 0, 0]; let l = 0, wan = pale;
+      for (let c = 0; c < 3; c++) r[c] = (R[q + c] * (1 - f) + R[q + 3 + c] * f) * S; l = lum(r); if (hold) { const h = 1 / (1 + l * hold); r[0] *= h; r[1] *= h; r[2] *= h; l *= h; wan += 0.38 * (1 - h) * dusk; /* and what is held back turns paler, as film has it: else the west burns like neon */ }
+      for (let c = 0; c < 3; c++) data[to + c] = mix(mix(r[c], l * mix(1, FILM[c], (wan - pale) * 2.6), wan) + (Q ? (Q[qm + c] * (1 - fm) + Q[qm + 3 + c] * fm) * mfit : 0), grey[c] * Lz * oc, k) + glow * mix(mix(UP[c], TOWN[c] * mix(1, tk, 0.8), tw), LID[c] * tl, k); data[to + 3] = 1;
     }
   }
   const E = [0, 0, 0]; for (const [a, f, w] of READ) for (let i = 0; i < SKY_W; i++) { const p = half * 4 + (a * SKY_W + i) * 4, q = p + SKY_W * 4; for (let c = 0; c < 3; c++) E[c] += (w / SKY_W) * (data[p + c] * (1 - f) + data[q + c] * f); }
