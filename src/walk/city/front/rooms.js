@@ -16,3 +16,5 @@ export const doorBits = (at, w) => (at == null || !(w > 0) || w >= WIDE / 10 ? 0
 export const HERE = 4 * 31;
 export const roomBits = (i) => 256 * (i & 15) + 2 * (i >> 4);
 export const doorAt = (f, w) => { const k = (f >> 2) & 31; return k && k < 31 ? ((k - 1) * w) / 29 : null; }, roomAt = (f) => ((f >> 8) & 15) + 16 * ((f >> 1) & 1);
+/** A colour '#rrggbb' as the signs take it: one number with red in the lowest byte, every part the root of its light. */
+export const pack = (s) => { const v = parseInt(s.slice(1), 16), f = (c) => { c = (c & 255) / 255; return Math.round(Math.sqrt(c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * 255); }; return f(v >> 16) | (f(v >> 8) << 8) | (f(v) << 16); };
