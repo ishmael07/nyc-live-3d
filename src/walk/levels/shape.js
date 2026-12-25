@@ -68,7 +68,7 @@ function terrace(M, e, T, near, my) {
 }
 const JERSEY = (w) => [[w, 0], [w + 0.05, 0.08], [w + 0.2, 0.33], [w + 0.26, 0.86], [w + 0.46, 0.86]];
 function open(M, e, T, f, t, near, low) {
-  const w = e.w / 2, L = (f >> 3) & 3, R = (f >> 5) & 3, my = kin(e), ext = [e.w, 0], lift = e.link ? 0.004 : 0.012, top = lift, flags = (e.one ? 1 : 0) | (e.hw ? 2 : 0) | (e.link ? 4 : 0) | (L === 2 ? 8 : 0) | (R === 2 ? 16 : 0), reach = (s) => w + (s === 1 ? 1.7 : s === 2 ? 0.05 : 0.02), wl = reach(L), wr = reach(R);
+  const w = e.w / 2, L = (f >> 3) & 3, R = (f >> 5) & 3, my = kin(e), ext = [e.w, 0], lift = e.lift ?? (e.link ? 0.004 : 0.012), top = lift, flags = (e.one ? 1 : 0) | (e.hw ? 2 : 0) | (e.link ? 4 : 0) | (L === 2 ? 8 : 0) | (R === 2 ? 16 : 0), reach = (s) => w + (s === 1 ? 1.7 : s === 2 ? 0.05 : 0.02), wl = reach(L), wr = reach(R);
   M.kind(K.ROAD, e.lanes, t === PIERS ? 1 : t === FILL ? 0 : 2, flags); band(M, T, [-wr, top], [wl, top], 'o', ext); if (e.bare) return; /* deck and railing belong to the house it lies on */
   for (const [side, sg] of [[L, 1], [R, -1]]) {
     if (side === 2) { if (t === PIERS) { M.kind(K.CONC, 7, 0, 0); profile(M, T, [[w, 0], [w, -0.5]], sg, 'h', ext); } if (t === FILL) { M.kind(K.CONC, 7, 0, 0); profile(M, T, [[w, 0], [w, (q) => -max(0, q.z)]], sg, 'z', ext); } continue; }
