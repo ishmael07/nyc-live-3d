@@ -246,6 +246,7 @@ D4 = lambda a, b: {1: (a[0], b[0]), 2: (a[1], b[1]), 3: (a[2], b[2]), 4: (a[3], 
 CAR = {
     # a yellow cab of the old kind; livery cars and civilians, too
     'crown': dict(
+        chrome=1,
         whole='parked/SM_FordCrown_parked', bones='cars/SK_Ford_Crown', lights='cars/SM_Lights_Ford_Crown', plates=('cars/SK_Ford_Crown', 'M_Lincoln_License1'), scale=(1, 1.09, 1),
         doors=D4(['cars/SM_Ford_CrownDoor_Front_L', 'cars/SM_Ford_CrownDoor_Front_R', 'cars/SM_Ford_CrownDoor_Rear_L', 'cars/SM_Ford_CrownDoor_Rear_R'], ['Door_Front_Left', 'Door_Front_Right', 'Door_Rear_Left', 'Door_Rear_Right']),
         slots={'Bodywork_Mat': 'paint', 'M_Details': 0, 'M_Glass_Ext': 'glass'}, atlas=['T_FordCrownParked_Details'], tyre=[(0, .82, .475, .995)], gone=[(.105, .455, .19, .525)],
@@ -263,6 +264,7 @@ CAR = {
         logos=[(.205, .600, .362, .624), (.57, .945, .72, .99), (.0095, .0, .0215, .73), (.0225, .262, .029, .30)]),
     # the electric one: hired cars and private ones
     'tesla': dict(
+        sit=[(.32, .47), (-.74, .55)],  # its seats are slid far back: nobody would reach the wheel from there
         whole='parked/SM_TeslaM3_parked', bones='cars/SM_TeslaM3_v2', lights='cars/SM_TeslaM3_v2_Lights', plates=('cars/SM_TeslaM3_v2', 'LicensePlate_Mat'),
         hang={1: dict(at=(1.03, .86, .7), poly=[(-.133, .30), (1.078, .285), (1.078, .90), (.99, .975), (.665, 1.178), (.40, 1.300), (.18, 1.365), (-.05, 1.398), (-.325, 1.405), (-.20, 1.03), (-.155, .99)]), 3: dict(at=(-.17, .89, .7), poly=[(-.133, .30), (-.155, .99), (-.20, 1.03), (-.325, 1.405), (-.55, 1.405), (-.88, 1.385), (-1.155, 1.34), (-1.135, 1.085), (-1.27, 1.075), (-1.305, .99), (-1.22, .84), (-1.05, .655), (-.97, .52), (-.85, .43), (-.74, .315)])},
         slots={'Bodywork_Mat': 'paint', 'MI_Interior_TeslaM3': 0, 'MI_glass_tesla': 'glass'}, atlas=['T_TeslaM3_Interior'], gone=[(.405, .765, .54, .87)], paintover=[(0, shade_of((0, .425, .42, .87), .30)), (0, shade_of((.69, .70, .875, .87), .30))],
@@ -317,10 +319,12 @@ CAR = {
         slots={'Bodywork_Mat': 'paint', 'M_Details_Sprinter': 0, 'M_Details2_Sprinter': 1, 'M_Glass_Ext_Sprinter': 'glass', 'M_LightGlass_Ext_Sprinter': 'lens'}, atlas=['T_Details_Sprinter', 'T_Details2_Sprinter'], logos=[(0, .838, .66, .852, 1), (0, .948, .66, .962, 1), (.045, .892, .075, .908, 1), (.115, .897, .14, .934, 1)],
         drop=[(2.82, -.13, .74, 2.94, .14, .99)], belt=1.35, info=dict(privacy=0, day=1, amber=1, firm=1, side=[-2.6, .25, 1.25, 2.15])),
     'medic': dict(
+        last=0,  # the box is all edges already, the coarse last level would crumple it
         make=medic, bones='trucks/SK_Ambulance', lights='trucks/SM_Ambulance_Lights', plates=('trucks/SK_Ambulance', 'M_Lincoln_License1'), doors={1: ('trucks/SM_Ambulance_DoorL', 'Door_L'), 2: ('trucks/SM_Ambulance_DoorR', 'Door_R')},
         slots={'Bodywork_Mat': 'paint', 'M_Details_Ambulance': 0, 'M_Details2_Amulance': 1, 'M_Glass_Ext': 'glass', 'M_Glass_LightsExt': 'lens', 'M_fakeGlasses_Ext': 'second'}, atlas=[dict(d='T_Details01_Ambulance_d', n='T_Details01_Ambulance_n', o='T_Details01_Ambulance_ORM'), dict(d='T_Details02_Ambulance_d', n='T_Details02_Ambulance_n', o='T_Details02_Ambulance_ORM')], beacon='M_Sirens_Ambulance',
         logos=[(.318, .727, .356, .800), (.646, .411, .704, .441, 1)], drop=[(2.77, -.11, .91, 2.86, .11, 1.035)], belt=1.35, info=dict(privacy=0, day=1, amber=0, medic=1, side=[-2.6, .5, .95, 2.05])),
     'truck': dict(
+        last=0,  # the box is all edges already, the coarse last level would crumple it
         make=box_truck, wide=2.30, bones='trucks/SK_Ambulance', lights=truck_lights, plates=('trucks/SK_Ambulance', 'M_Lincoln_License1'), plate_at={False: ((-3.76, .62, .66), 0)}, doors={1: ('trucks/SM_Ambulance_DoorL', 'Door_L'), 2: ('trucks/SM_Ambulance_DoorR', 'Door_R')},
         slots={'Bodywork_Mat': 'paint', 'own_paint': 'paint', 'own_roof': 'paint', 'own_alu': 0, 'own_dark': 0, 'M_Details_Ambulance': 0, 'M_Details2_Amulance': 1, 'M_Glass_Ext': 'glass', 'M_Glass_LightsExt': 'lens', 'M_fakeGlasses_Ext': 'second'}, atlas=[dict(d='T_Details01_Ambulance_d', n='T_Details01_Ambulance_n', o='T_Details01_Ambulance_ORM'), dict(d='T_Details02_Ambulance_d', n='T_Details02_Ambulance_n', o='T_Details02_Ambulance_ORM')],
         logos=[(.318, .727, .356, .800), (.646, .411, .704, .441, 1)], drop=[(2.77, -.11, .91, 2.86, .11, 1.035)], belt=1.35, info=dict(privacy=0, day=0, amber=0, firm=1, side=[-3.05, .95, 1.25, 2.95])),
@@ -329,5 +333,5 @@ CAR = {
         slots={'Bodywork_Mat': 'paint', 'M_Interior': 0, 'M_Window_Ext': 'glass'}, atlas=['T_MercedesCCC_parked_interior'], gone=[(.64, .165, .70, .30)], logos=[(.77, .132, .814, .187), (.455, .222, .497, .262)], drop=[(2.28, -.08, .59, 2.32, .08, .725), (-2.28, -.045, .80, -2.25, .045, .895)]),
     'mini': dict(
         whole='parked/SM_Mini2021_parked', bones='cars/SK_Mini2021', lights='cars/SM_Lights_Mini2021', plates=('cars/SK_Mini2021', 'M_License1'), scale=(.835, .835, .835), doors={1: ('cars/SM_DoorL_Mini2021', 'Door_L'), 2: ('cars/SM_DoorR_Mini2021', 'Door_R')},
-        slots={'Bodywork_Mat': 'paint', 'M_Interior': 0, 'M_GlassExt': 'glass'}, atlas=['T_Int_Mini2021_parked'], logos=[(.010, .060, .062, .095), (.728, .104, .756, .124)], drop=[(1.96, -.115, .90, 2.07, .115, .975)]),
+        slots={'Bodywork_Mat': 'paint', 'M_Interior': 0, 'M_GlassExt': 'glass'}, atlas=['T_Int_Mini2021_parked'], logos=[(.010, .060, .062, .095), (.728, .104, .756, .124)], drop=[(1.96, -.115, .90, 2.07, .115, .975), (2.08, .44, .685, 2.17, .535, .785)]),
 }
