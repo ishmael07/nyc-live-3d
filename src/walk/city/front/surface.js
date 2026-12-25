@@ -1,12 +1,12 @@
 // What a shop front is made of besides its glass: painted wood and aluminium with chips and dirt, the foot of the window in stone, tile or tread plate, rolled shutters with what has been painted on them, the cloth of awnings. GLSL for the parts of material.js.
 import { GRAFFITI } from './rooms.js';
 
-/** Slots of its own (parts.js): 21 foot of a window, 22 shutter, 23 cloth, 24 frame, 25 rubber and gaps, 26 steel worn bright. */
+/** Slots of its own (front/slots.js): 21 foot of a window, 22 shutter, 23 cloth, 24 frame, 25 rubber and gaps, 26 steel worn bright, 27 worn steps, 28 painted iron, 29 leaf of a door, 30 brass, 32 clear glass one looks through. */
 export const GLSL_FRONT = /* glsl */ `
 /** Dirt that splashes up from the sidewalk and dust in the lower corners. y: height over the sidewalk */
 float f_dirt(vec2 p, float y, float k){ return clamp(smoothstep(.75,.0,y)*(.35+.65*m_vno(p*vec2(7.,2.2)+k*40.,101.))+.35*smoothstep(.16,.0,y),0.,1.); }
 /** Chips and scratches, more of them low down where feet, carts and bikes come by: 0..1 */
-float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(11.,9.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.80-.13*smoothstep(1.3,.0,y)-.10*old)); }
+float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(11.,9.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.80-.11*smoothstep(1.3,.0,y)-.09*old)); }
 Surf f_frame(vec2 p, vec2 l, bool metal, vec3 tint, float sd, float px, out float m){
   float dirt=f_dirt(p,p.y,sd), old=fract(sd*23.7), chip=f_chip(p,p.y,sd,old,px), lum=dot(tint,vec3(.3,.6,.1)), sat=max(max(tint.r,tint.g),tint.b)-min(min(tint.r,tint.g),tint.b); Surf s; m=0.;
   if(metal){ bool bare=sat<.05&&lum>.12&&lum<.6; float br=m_vno(vec2(p.x*260.,p.y*3.),104.)*clamp(.004/px,0.,1.); s=Surf(tint*(.94+.10*m_vno(p*vec2(2.,.9)+sd*9.,105.)),vec3((br-.5)*.05,0.,1.),bare?.34+.12*br:.38,1.); m=bare?.8:0.; s.c=mix(s.c,bare?vec3(.30,.30,.29):vec3(.42,.42,.41),chip*(bare?.4:.8)); m=mix(m,.7,chip*.6); s.r=mix(s.r,.7,dirt*.8); }
@@ -52,11 +52,30 @@ void f_cloth(vec2 p, vec2 l, vec2 wh, vec3 tint, float sd, int fl, float px, vec
   vec3 n=normalize(vec3((m_vno(p*vec2(2.6,.7)+sd*31.,136.)-.5)*.26+.12*sin(p.x*6.2832/1.12)*slope,(w-.5)*.12,1.)); n=normalize(T*n.x+B*n.y+N*n.z);
   vec3 day=vec3(0.); if(uNight<.6){ vec3 up=vec3(0.,0.,1.); float s=max(dot(uSunV,under?-N:N),0.); day=c*c*(under?volE(vWpos+vec3(0.,0.,1.2),up)*.10+uSunE*max(uSunV.z,.0)*sunVis(vWpos+vec3(0.,0.,.25),up)*.17:vec3(0.)); } // light comes through the cloth and takes its colour
   float lit1=(fl&2)!=0?uNight:0.; if(under) c*=.75; vec3 back=lit1*(c*1.1+.05)*(box?.9:.5); gSh=1.; lay(c,n,N,.86,0.,under?.75:1.,0.); gl_FragColor.rgb+=(day+back)*(1.-hazeAt(distance(vWpos,uEyeW))); }
+/** Steps that people have used for a hundred and forty years: the middle hollow, pale and smooth, black dirt in the corner under the next riser, chips along the nose, patches of cement. L: from the middle of the step, up from its top, width, rise; nz: how much the face looks up. What looks up has p.y = how far out it lies */
+Surf f_step(vec2 p, vec4 L, float nz, float sd, float px){ Surf s=solid(10,p,vec3(.33)); float w=L.z*.5, mid=smoothstep(w*.95,w*.2,abs(L.x)), top=smoothstep(.45,.85,nz), no=floor(vWpos.z*5.3), a=m_rag(p*vec2(2.1,5.)+sd*30.+no*3.7,151.), g=m_vno(p*vec2(120.,130.)+no,152.), nose=smoothstep(.10,.0,-L.y)*(1.-top)+top*smoothstep(.07,.0,abs(L.w*0.+p.y-.28)); vec4 r=m_hs4(vec2(no,sd*771.),153.);
+  s.c*=(.90+.18*g*clamp(.004/px,0.,1.))*(1.+top*(.20*mid-.10)); s.r=mix(s.r,.62,mid*top*.7); // where the feet go
+  if(top>.5) s.c=mix(s.c,vec3(.050,.046,.038),clamp(.62*smoothstep(.075,.005,p.y)*(.45+.55*a)+.30*smoothstep(.70,1.,abs(L.x)/w)*a,0.,1.)); else s.c=mix(s.c,vec3(.055,.050,.040),.45*smoothstep(-L.w*.55,-L.w,L.y)*(.4+.6*a)+.26*smoothstep(.42,.80,m_rag(vec2(p.x*2.7,L.y*3.1)+no*5.,154.)));
+  float chip=smoothstep(.70,.76,m_rag(vec2(p.x*9.,no*7.+L.y*14.)+sd*50.,155.))*nose; s.c=mix(s.c,s.c*1.5+.03,chip*.8); s.n=normalize(s.n+vec3((g-.5)*.35*clamp(.004/px,0.,1.),chip*.5,0.)); // broken stone is fresh
+  if(r.x<.16){ vec2 q=vec2(p.x-L.x+(r.y-.5)*L.z*.7,0.); float e=abs(L.x-(r.y-.5)*L.z*.7)-.10-.22*r.z-.05*a, k=smoothstep(.012,-.012,e); s.c=mix(s.c,vec3(.27,.26,.235)*(.8+.3*a),k*.85); s.r=mix(s.r,.95,k); } // a corner that somebody has mended
+  return s; }
+/** Iron under many coats of paint, soft at the edges, with rust where water stands. */
+Surf f_iron(vec2 p, vec3 tint, float sd, float nz){ float a=m_vno(p*vec2(43.,17.)+sd*20.,156.), b=m_vno(p*vec2(110.),157.); Surf s=Surf(tint*(.82+.32*a)+.004,normalize(vec3((b-.5)*.30,(a-.5)*.28,1.)),.34+.22*a,1.); s.c=mix(s.c,vec3(.20,.19,.17),.22*smoothstep(.6,.95,nz)); rusty(s,p,nz,sd); return s; }
+/** Leaf and frame of a front door: varnished oak, lacquer in many coats, or bronze and aluminium. */
+Surf f_door(vec2 p, vec4 L, bool metal, vec3 tint, float sd, float px, out float m){ if(metal) return f_frame(p,L.xy,true,tint,sd,px,m); m=0.; float y=L.y, wear=f_chip(p,y,sd,fract(sd*23.7)*.8,px), low=smoothstep(.55,.0,y); Surf s;
+  if(tint.g>tint.b*1.7&&tint.r>tint.g*2.){ float v=m_vno(vec2(p.x*7.+m_vno(p*vec2(3.,.9),158.)*1.6,p.y*.55)+sd*40.,159.), f=m_vno(vec2(p.x*210.,p.y*5.)+sd*11.,160.)*clamp(.005/px,0.,1.)+.5*(1.-clamp(.005/px,0.,1.)), ring=.5+.5*sin(v*46.); float old=fract(sd*7.3); // oak: the varnish has yellowed, below it is gone and the wood grey
+    vec3 c=mix(vec3(.085,.030,.011),vec3(.27,.115,.038),.30*ring+.45*f+.18*old); s=Surf(c,normalize(vec3((f-.5)*.22,0.,1.)),.24+.25*f*(1.-old*.4),1.); float gone=clamp(low*1.2*old+wear*.6,0.,1.)*smoothstep(.30,.62,m_rag(p*vec2(9.,2.2)+sd*30.,161.)); s.c=mix(s.c,vec3(.235,.185,.135)*(.6+.6*f),gone*.8); s.r=mix(s.r,.85,gone); }
+  else { float o=m_vno(p*vec2(60.,46.)+sd*50.,162.), g=m_vno(vec2(p.x*160.,p.y*4.),163.)*clamp(.005/px,0.,1.); s=Surf(tint*(.93+.12*m_vno(p*vec2(3.,1.2)+sd*20.,164.)),normalize(vec3((o-.5)*.045+(g-.5)*.05*clamp(.005/px,0.,1.),(o-.5)*.03,1.)),.20+.10*o,1.); vec3 under=dot(tint,vec3(.33))>.2?vec3(.09,.11,.10):vec3(.42,.37,.29); s.c=mix(s.c,under,wear*.8); s.r=mix(s.r,.8,wear); }
+  float d=f_dirt(p,y,sd); s.c=mix(s.c,vec3(.10,.09,.075),d*.40); s.r=mix(s.r,.75,d*.5); return s; }
 /** All of it: writes the pixel. */
 void shopFront(int slot, int fl, vec2 p, vec4 L, vec3 tint, float sd, vec3 N, vec3 T, vec3 B){
-  float px=max(length(fwidth(p)),1e-4), m=0.; Surf s; if(slot==23){ f_cloth(p,L.xy,L.zw,tint,sd,fl,px,N,T,B); return; }
+  if(slot==32){ vec3 V=normalize(uEyeW-vWpos); if(dot(N,V)<0.) N=-N; float F=.04+.96*pow(1.-clamp(dot(N,V),.02,1.),5.), k; F=2.*F/(1.+F); k=clamp(F*1.5+.09,0.,1.); if(ignW(gl_FragCoord.xy)>k) discard; lit((across(vWpos,reflect(-V,N),N)*F+volE(vWpos,N)*.004)/k*1e-3,N,.05,0.,0.,1e3); return; } // seen through: a few of its points are drawn, the more the more it mirrors
+  float px=max(length(fwidth(p)),1e-4), m=0.; Surf s; if(slot==28&&(fl&4)!=0) tint=mix(tint,vec3(.018),smoothstep(-px*1.5,px*1.5,abs(fract((p.x+p.y)*2.3)-.5)-.25)); if(slot==23){ f_cloth(p,L.xy,L.zw,tint,sd,fl,px,N,T,B); return; }
   if(slot==22){ float cov; s=f_gate(p,L.xy,L.zw,(fl>>1)&3,tint,sd,px,m,cov); if(cov<.99&&ignW(gl_FragCoord.xy)>cov) discard; }
   else if(slot==21) s=f_foot(p,L.xy,tint,sd,px,m); else if(slot==24) s=f_frame(p,L.xy,(fl&1)!=0,tint,sd,px,m);
-  else if(slot==25) s=Surf(vec3(.014),vec3(0.,0.,1.),.7,.7); else { float w=m_vno(p*vec2(31.,3.)+sd*40.,141.); s=Surf(vec3(.56,.55,.52)*(.85+.2*w),vec3((w-.5)*.08,0.,1.),.24+.14*w,1.); m=.95; s.c=mix(s.c,vec3(.12,.11,.10),.35*f_dirt(p,p.y,sd)); }
+  else if(slot==25) s=Surf(vec3(.014),vec3(0.,0.,1.),.7,.7);
+  else if(slot==27) s=f_step(p,L,N.z,sd,px); else if(slot==28) s=f_iron(p,tint,sd,N.z); else if(slot==29) s=f_door(p,L,(fl&1)!=0,tint,sd,px,m);
+  else if(slot==30){ float a=m_vno(p*vec2(37.,29.)+sd*40.,165.), old=fract(sd*31.7); s=Surf(mix(vec3(.74,.50,.19),vec3(.27,.185,.095),clamp(old*1.3-.25+.35*(a-.5),0.,1.)),vec3((a-.5)*.05,0.,1.),.20+.28*old+.10*a,1.); m=.92; }
+  else { float w=m_vno(p*vec2(31.,3.)+sd*40.,141.); s=Surf(vec3(.56,.55,.52)*(.85+.2*w),vec3((w-.5)*.08,0.,1.),.24+.14*w,1.); m=.95; s.c=mix(s.c,vec3(.12,.11,.10),.35*f_dirt(p,p.y,sd)); }
   float lip=0.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,m,s.ao,0.,lip); }
 `;
