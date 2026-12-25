@@ -35,7 +35,11 @@ class Chart:
         a = np.pad(a, ((3, 3), (3, 3), (0, 0)), mode='edge'); a = a.transpose(1, 0, 2) if s.t else a; H, W = a.shape[:2]; layer[s.y - 3:s.y - 3 + H, s.x - 3:s.x - 3 + W] = np.clip(np.round(a), 0, 255)
 def sample(q, i, uv, src, size):
     """Colour and numbers of the pictures where a ray has met triangle i."""
-    a, e = uv[:, :1], uv[:, 1:]; mix = lambda A: A[i, 0] * (1 - a - e) + A[i, 1] * a + A[i, 2] * e; t = mix(q.UV); t = t - np.floor(t + 1e-9); x = np.clip((t[:, 0] * size).astype(int), 0, size - 1) + q.tex[i].astype(int) * size; y = np.clip((t[:, 1] * size).astype(int), 0, size - 1); return [L[y, x].astype(float) for L in src], mix
+    a, e = uv[:, :1], uv[:, 1:]; mix = lambda A: A[i, 0] * (1 - a - e) + A[i, 1] * a + A[i, 2] * e; t = mix(q.UV); t = t - np.floor(t + 1e-9); x = np.clip((t[:, 0] * size).astype(int), 0, size - 1) + q.tex[i].astype(int) * size; y = np.clip((t[:, 1] * size).astype(int), 0, size - 1); R = [L[y, x].astype(float) for L in src]
+    if 'part' in q.k:  # rubber is dark and grey, whatever the picture says
+        t = q.part[i].astype(int) == 3
+        if t.any(): c = (R[0][t, :3] / 255) ** 2.2; g = c.mean(1, keepdims=True); c = (g * .75 + c * .25) / (1 + g / .06); R[0][t, :3] = 255 * c ** (1 / 2.2)
+    return R, mix
 RED, AMBER = (118, 6, 8), (150, 62, 8)
 def photograph(q, lit, charts, src, size, PART, rear='red', dark=(9, 9, 10)):
     """Fills the charts. q: the whole car with shade in q.sh; what stands off the body (mirrors, wheels, plates, lamp patches, the lamp on the roof) is left out of the body's views."""
@@ -44,7 +48,7 @@ def photograph(q, lit, charts, src, size, PART, rear='red', dark=(9, 9, 10)):
         if c.kind == 'wheel': continue
         o, d = c.rays(); T, i, uv = full.hit(o, d, 60); ok = i >= 0; i0 = np.maximum(i, 0); g = p[i0]; S, mix = sample(q, i0, uv, src, size); sh = (q.sh[i0, 0] * (1 - uv[:, 0] - uv[:, 1]) + q.sh[i0, 1] * uv[:, 0] + q.sh[i0, 2] * uv[:, 1]); col, rough, metal = S[0][:, :3], S[2][:, 0], S[2][:, 3]
         flat = np.isin(g, [PART['paint']]); m = metal > 128; col[m] *= .78; rough[m] = np.minimum(rough[m], 45); rough[~m] = np.maximum(rough[~m], 85); col[flat] = 0; rough[flat] = 90; k = g == PART['second']; col[k] = dark; rough[k] = 70; k = g == PART['mirror']; col[k] = 150; k = g == PART['under']; col[k] = 14
-        T2, j, uv2 = clear.hit(o, d, 60); j0 = np.maximum(j, 0); S2, _ = sample(q, j0, uv2, src, size); sh2 = (q.sh[j0, 0] * (1 - uv2[:, 0] - uv2[:, 1]) + q.sh[j0, 1] * uv2[:, 0] + q.sh[j0, 2] * uv2[:, 1]); far = lin(S2[0][:, :3]); far[np.isin(p[j0], [PART['paint']])] = .25; far = far * sh2[:, None] * (j >= 0)[:, None]
+        T2, j, uv2 = clear.hit(o, d, 60); j0 = np.maximum(j, 0); S2, _ = sample(q, j0, uv2, src, size); sh2 = (q.sh[j0, 0] * (1 - uv2[:, 0] - uv2[:, 1]) + q.sh[j0, 1] * uv2[:, 0] + q.sh[j0, 2] * uv2[:, 1]); far = lin(S2[0][:, :3]); far = np.where(((q.lamp[j0] == 8) & (S2[2][:, 3] > 128))[:, None], np.maximum(far, .40), far); far[np.isin(p[j0], [PART['paint']])] = .25; far = far * sh2[:, None] * (j >= 0)[:, None]
         gl, le = (g == PART['glass']) & ok, (g == PART['lens']) & ok; col[gl] = srgb(far[gl]); sh[gl] = 1; rough[gl] = 12
         if le.any():
             f = np.full(len(o), 0 if c.kind == 'front' else 1); x = o[:, 0] - (0 if c.kind != 'side' else 0); f = np.where(o[:, 0] + d[:, 0] * T > 0, 0, 1)

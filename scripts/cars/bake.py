@@ -5,8 +5,8 @@
 CARLA_OUT: the converted packages, CARS_TMP: a folder for the compiled ray caster (needs gcc) with meshoptimizer in npm/node_modules, KTX: the ktx tool. models.py says what each car is made of."""
 import sys, os, json, time, subprocess, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../assets'))
-from scipy.ndimage import map_coordinates, distance_transform_edt, binary_closing; from mesh import *; from models import CAR; import model, skin; from skin import STRIP, SKIN
-DEST = os.path.join(HERE, '../../public/data/walk/cars'); PART = dict(paint=0, out=1, inside=2, tyre=3, rim=4, glass=5, lens=6, lamp=7, plate_front=8, plate_rear=9, roof=10, second=11, mirror=12, under=13, skin=SKIN, beacon=15)
+from scipy.ndimage import map_coordinates, distance_transform_edt, binary_closing; from mesh import *; from models import CAR; import model, skin, people; from skin import STRIP, SKIN
+DEST = os.path.join(HERE, '../../public/data/walk/cars'); PART = dict(paint=0, out=1, inside=2, tyre=3, rim=4, glass=5, lens=6, lamp=7, plate_front=8, plate_rear=9, roof=10, second=11, mirror=12, under=13, skin=SKIN, beacon=15, person=16)
 LAMP = dict(low=0, tail=1, brake=2, left=3, right=4, reverse=5, fog=6)  # what makes a lamp burn
 
 def eyes(lo, hi, n=260):
@@ -56,6 +56,18 @@ def roof_lamp(x, z, y=0):
     t = box((x - .082, y - .205, a), (x + .082, y + .205, c), (.032, .02), skip=(0, 3, 5)); t.k['UV'][:] = 2; o.append(t); r = b
     for k in o: r = r + k
     return r
+def housings(q):
+    """What sits behind the cover of a lamp says 8 where lamps say what they do: its mirrors are bright, and they shine when it burns."""
+    p = q.part.astype(int); k = np.flatnonzero(np.isin(p, [PART['out'], PART['inside']]) & (q.wheel == 0) & (np.abs(q.C[:, 0]) > 1.2)); s = np.sign(q.C[k, 0]); b = Bvh(q.P, p == PART['lamp']); o = q.C[k] + norm(q.N[k].mean(1)) * .003; n = np.zeros(len(k)); lamp = np.array(q.lamp)
+    for y in (0, .35, -.35): _, i, _ = b.hit(o, norm(np.c_[s, np.full(len(k), y), np.full(len(k), .1 * abs(y))]), .6); n += (i >= 0) & (p[np.maximum(i, 0)] == PART['lens'])
+    lamp[k[n > 1]] = 8; print(f'  {int((n > 1).sum())} behind the covers of lamps'); return lamp
+def roof_ad(q, I):
+    """The lit board that many cabs carry along the roof: two pictures leaning together over a black frame. Its corners say 1 (picture) or 2 (frame) where lamps say what they do; the program draws it on some cabs only and moves their lamp ahead."""
+    x1 = I['roof'][0] + .16; x0 = x1 - 1.16; m = np.isin(q.part.astype(int), [PART[k] for k in ('paint', 'second', 'out', 'glass')]) & ~q.off.astype(bool) & (q.wheel == 0); b = Bvh(q.P[m]); feet = [(x, max(3 - float(b.hit([[x, y, 3.]], [[0, 0, -1.]], 3)[0][0]) for y in (-.16, 0, .16))) for x in (x0 + .17, x1 - .17)]; z = max(f[1] for f in feet) + .045; h = .34; f = box((x0, -.19, z), (x1, .19, z + h), (.03, .155))
+    for x, a in feet: f = f + box((x - .02, -.21, a - .02), (x + .02, .21, z + .004))
+    f.put(lamp=2); n = norm(np.array([0, h, .155]))
+    for s in (1, -1): g = quad((x0 + .58, s * (.1125 + n[1] * .004), z + h / 2 + n[2] * .004), (-s * .535, 0, 0), (0, -s * .0775 * .9, h / 2 * .9)); g.put(lamp=1); f = f + g
+    f.put(part=PART['roof'], M='own', vis=True, sh=np.full((len(f), 3), .92)); [f.put(**{k: np.zeros((len(f), *v.shape[1:]), v.dtype)}) for k, v in q.k.items() if k not in f.k]; return f
 # ---------------------------------------------------------------- pictures
 def heal(a, r, how='ring'):
     """Takes a mark out of a picture: the rectangle becomes what lies round it."""
@@ -65,6 +77,10 @@ def pictures(c, size=2048):
     """The three layers of a car's picture: colour + shade, normal x + y, roughness + metal; several source pictures stand side by side."""
     L = []
     for k, a in enumerate(c['atlas']):
+        if isinstance(a, dict) and 'cells' in a:  # a colour for each field
+            s = size // 4; d, m, o = (np.full((size, size, 4), v, np.uint8) for v in (60, 128, 255))
+            for i, (rgb, rough, metal) in enumerate(a['cells'].values()): y, x = i // 4 * s, i % 4 * s; d[y:y + s, x:x + s, :3] = rgb; o[y:y + s, x:x + s, 1:3] = (rough * 255, metal * 255)
+            L.append([np.dstack([d[..., :3], o[..., 0]]), np.dstack([m[..., 0]] * 3 + [m[..., 1]]), np.dstack([o[..., 1]] * 3 + [o[..., 2]])]); continue
         n = a if isinstance(a, dict) else {'d': a + '_d', 'n': a + '_n', 'o': a + '_orm'}; d, m, o = (dds(n[x], size) if n.get(x) else None for x in 'dno'); d = np.full((size, size, 4), 128, np.uint8) if d is None else d; m = np.full_like(d, 128) if m is None else m; o = np.tile(np.array([255, 150, 0, 255], np.uint8), (size, size, 1)) if o is None else o
         for r in c['logos']:
             if (r[4] if len(r) > 4 else 0) == k: heal(d, r); heal(o, r); heal(m, r)
@@ -95,22 +111,49 @@ def card(q, spec, sel, src, size, tiles, at, mm):
         for k in range(nx + 1): a0, a1 = max(0, int((r - .5) * Y * ss / nz)), int((r + .5) * Y * ss / nz) + 1; b0, b1 = max(0, int((k - .5) * X * ss / nx)), int((k + .5) * X * ss / nx) + 1; m = g[a0:a1, b0:b1]; full[r, k] = there[a0 // 3:a1 // 3 + 1, b0 // 3:b1 // 3 + 1].mean(); m = m[m > -5]; E[r, k] = np.quantile(m, .97) if len(m) > 8 else np.nan
     if np.isnan(E).any(): ix = distance_transform_edt(np.isnan(E), return_distances=False, return_indices=True); E = E[tuple(ix)]
     dz, dy = np.gradient(E, h / nz, w / nx); Ns = norm(np.stack([np.ones_like(E), -dy, dz], -1)); E = E - .02 * np.clip(.7 - full, 0, .7) / .7  # in the frame of the picture: towards the eye, to its right, upwards
-    f = [map_coordinates(Ns[..., k], [V.ravel() * nz, U.ravel() * nx], order=1) for k in range(3)]; Nw = norm(np.stack(f, -1)); nl = np.c_[n[:, 0] * s, n[:, 1] * s, n[:, 2]]; R = norm(np.array([0, 1., 0]) - Nw * Nw[:, 1:2]); Dn = -np.cross(Nw, R); Dn = Dn * np.sign(-Dn[:, 2:3] + 1e-9); tn = np.c_[(nl * R).sum(1), (nl * Dn).sum(1)]
+    f = [map_coordinates(Ns[..., k], [V.ravel() * nz, U.ravel() * nx], order=1) for k in range(3)]; Nw = norm(np.stack(f, -1)); nl = np.c_[n[:, 0] * s, n[:, 1] * s, n[:, 2]]; R = norm(np.array([0, 1., 0]) - Nw * Nw[:, 1:2]); Dn = -np.cross(Nw, R); Dn = Dn * np.sign(-Dn[:, 2:3] + 1e-9); tn = np.c_[(nl * R).sum(1), (nl * Dn).sum(1)]; gone = np.exp(-np.maximum(0, map_coordinates(E, [V.ravel() * nz, U.ravel() * nx], order=1) - x * s - .010) / .022); sh = sh * (.12 + .88 * gone); col[:, :3] *= (.30 + .70 * gone)[:, None]  # behind the bars it is dark
+    if 'tone' in spec: k = col[:, :3].mean(1) < spec['tone'][0]; col[k, :3] *= spec['tone'][1]; rm[k] = (rm[k] * [1, 1, 1, 0] + 60).clip(0, 160) * [1, 1, 1, 0]  # bars of black plastic
     J = lambda A: A.reshape(Y, ss, X, ss, -1).mean((1, 3)); x0, y0, turned = at; x0 += tiles * size; wd = 3; tt = (lambda A: A.transpose(1, 0, 2)) if turned else (lambda A: A)
     def lay(L, A): B = tt(np.clip(np.pad(J(A), ((wd, wd), (wd, wd), (0, 0)), mode='edge'), 0, 255)); L[y0 - wd:y0 - wd + B.shape[0], x0 - wd:x0 - wd + B.shape[1]] = np.round(B)
     t0, t1 = (tn[:, 1:], tn[:, :1]) if turned else (tn[:, :1], tn[:, 1:]); lay(src[0], np.c_[col[:, :3], sh * 255]); lay(src[1], np.c_[np.repeat(t0 * 127.5 + 127.5, 3, 1), t1 * 127.5 + 127.5]); lay(src[2], rm)
     gy, gz = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); VP = np.stack([E * s, (lo[1] + w * gy) if not back else (hi[1] - w * gy), hi[2] - h * gz], -1).reshape(-1, 3); VN = np.stack([Ns[..., 0] * s, Ns[..., 1] * s, Ns[..., 2]], -1).reshape(-1, 3); a, b = gy * X, gz * Y; VU = np.stack([(x0 + (b if turned else a)) / size, (y0 + (a if turned else b)) / size], -1).reshape(-1, 2); q0 = lambda r, k: r * (nx + 1) + k; TT = np.array([t for r in range(nz) for k in range(nx) for t in ((q0(r, k), q0(r + 1, k), q0(r + 1, k + 1)), (q0(r, k), q0(r + 1, k + 1), q0(r, k + 1)))])
-    new = Soup(VP[TT], VN[TT], VU[TT]); new.put(M='card', part=PART['out'], tex=0, door=0, wheel=0, lamp=0, vis=True, off=False, sh=np.ones((len(TT), 3))); print(f'  card {X} x {Y} for {int(sel.sum())} triangles', flush=True); return q.cut(~sel) + new
+    new = Soup(VP[TT], VN[TT], VU[TT]); new.put(M='card', part=PART['out'], tex=0, door=0, wheel=0, lamp=0, vis=True, off=False, deep=False, sh=np.ones((len(TT), 3))); print(f'  card {X} x {Y} for {int(sel.sum())} triangles', flush=True); return q.cut(~sel) + new
 # ---------------------------------------------------------------- one car
 def tones(q):
     """Colour (0 red, 1 blue, 2 white, 3 amber) + 4 x turn of the lamps that blink on an ambulance: red ones take turns from side to side, the middle is white."""
     C = q.C; return np.where(np.abs(C[:, 1]) < .12, 2 + 8, np.where(C[:, 1] > 0, 0, 4))
+def helm_of(q):
+    """The steering wheel of the driver: the ring among the pieces of the inside, with what lies in it. -> (which triangles, middle, axis pointing ahead, radius) or None"""
+    on = np.flatnonzero(np.isin(q.part.astype(int), [PART['out'], PART['inside'], PART['under']]) & (q.wheel == 0)); a = q.cut(on); s = a.shells(3e-4); k = s.max() + 1; lo, hi = np.full((k, 3), 9.), np.full((k, 3), -9.); best = None
+    for i in range(3): np.minimum.at(lo[:, i], s, a.P[..., i].min(1)); np.maximum.at(hi[:, i], s, a.P[..., i].max(1))
+    n = np.bincount(s); d = hi - lo; m = (d[:, 1] > .25) & (d[:, 1] < .46) & (lo[:, 1] > .05) & (hi[:, 1] < .75) & (d[:, 2] > .16) & (d[:, 2] < .46) & (d[:, 0] < .45) & (n > 60) & ((lo + hi)[:, 0] > -.4)
+    for i in np.flatnonzero(m):
+        V = np.unique(np.round(a.P[s == i].reshape(-1, 3), 5), axis=0); c = (V.max(0) + V.min(0)) / 2; W = np.linalg.svd(V - V.mean(0), full_matrices=False)[2][2]; ax = W * (1 if W[0] > 0 else -1); r = np.linalg.norm(np.cross(V - c, ax), axis=1); R = np.quantile(r, .98); ring = (r > .78 * R).mean()
+        if best is None or ring > best[0]: best = ring, i, c, ax, R
+    if best is None: return None
+    _, i, c, ax, R = best; V = a.P - c; f = np.bincount(s, (np.abs(V @ ax).max(1) < .075) & (np.linalg.norm(np.cross(V, ax), axis=-1).max(1) < R * 1.01)) / n; return on[(f > .98)[s] | (s == i)], c, ax, float(R)
+def seats_of(q, y, x1, z1):
+    """Looks down along the middle of the driver's seat, from x1 backwards: a cushion, then a back that rises, then the seat behind it. -> the hips of the people: [(x, z)] in front, behind (or None)"""
+    a = q.cut(np.isin(q.part.astype(int), [PART['out'], PART['inside']]) & (q.wheel == 0)); x = np.arange(x1, x1 - 2.1, -.02); o = np.array([[X, y + d, z1] for d in (-.06, 0, .06) for X in x]); T, i, _ = Bvh(a.P).hit(o, np.tile([0, 0, -1.], (len(o), 1)), 3); z = np.median((z1 - T).reshape(3, -1), 0); r = []; k = 0; floor = np.sort(z)[:6].mean()
+    for row in (0, 1):
+        while k < len(x) and (z[k] < floor + .10 or (row and z[k] > r[0][1] + .15)): k += 1
+        low, n, hip = 9., 0, None
+        while k < len(x):
+            if z[k] > floor + .10:
+                if n > 3 and z[k] > low + .10: hip = (float(x[k] + .15), low); break
+                low = min(low, z[k]); n += 1
+            k += 1
+        if hip is None: r.append(None); break
+        r.append(hip); k0 = k
+        while k < len(x) and z[k] <= low + .28 and k - k0 < 16: k += 1  # up the back
+        while k < len(x) and (z[k] > low + .25 or x[k] > hip[0] - .45): k += 1  # and down behind it
+    return (r + [None, None])[:2]
 def fit_in(q, s, part, lamp=0, sh=.92):
     """Adds a piece of our own to a finished car."""
-    s.put(part=PART[part], door=0, tex=0, wheel=0, lamp=lamp, vis=True, off=False); s.k['sh'] = np.full((len(s), 3), sh); return q + s
+    s.put(part=PART[part], door=0, tex=0, wheel=0, lamp=lamp, vis=True, off=False, deep=False); s.k['sh'] = np.full((len(s), 3), sh); return q + s
 def gather(name, c):
     """All triangles of a car with what they are: part, door, wheel (+ number of the lamp's work)."""
-    q = carla(c['whole']) if 'whole' in c else c['make'](c); B = carla(c['bones']).bones if 'bones' in c else c['hubs']; role = np.array([c['slots'].get(m, 'drop') for m in q.M], object); u = q.UV.mean(1) % 1
+    q = carla(c['whole']) if 'whole' in c else c['make'](c); B = {k: v - [c.get('long', 0) if k.startswith('Wheel_Rear') else 0, 0, 0] for k, v in (carla(c['bones']).bones if 'bones' in c else c['hubs']).items()}; role = np.array([c['slots'].get(m, 'drop') for m in q.M], object); u = q.UV.mean(1) % 1
     for g in c.get('gone', []): role[(u[:, 0] > g[0]) & (u[:, 1] > g[1]) & (u[:, 0] < g[2]) & (u[:, 1] < g[3]) & (role == (g[4] if len(g) > 4 else 0))] = 'drop'  # by its place in the picture: the plates of the parked cars
     q, role = q.cut(role != 'drop'), role[role != 'drop']; glass = np.isin(role, ['glass', 'lens']); sh = q.shells()
     for b in c.get('drop', []):  # marks that are shapes of their own: every piece that lies in the box as a whole
@@ -118,6 +161,7 @@ def gather(name, c):
     if 'kill' in q.k: k = ~q.kill; q, role, glass, sh = q.cut(k), role[k], glass[k], sh[k]
     q.k['role'] = role; q.k['hang'] = np.zeros(len(q), int); rng = np.random.default_rng(1).dirichlet((1, 1, 1), 40)
     for t, a in enumerate(c['atlas']):  # stickers: where their picture is transparent there is nothing. Of the ones named in decals the solid middle stays
+        if isinstance(a, dict) and 'cells' in a: continue
         A = dds(a['d'] if isinstance(a, dict) else a + '_d')[..., 3]
         if A.min() > 127: continue
         u = np.einsum('kc,tcd->tkd', rng, q.UV) % 1; air = (A[(u[..., 1] * A.shape[0]).astype(int), (u[..., 0] * A.shape[1]).astype(int)] < 128).mean(1); m = q.role == t; ar = q.area * m; k = np.bincount(sh, ar * air) / np.maximum(np.bincount(sh, ar), 1e-9); bad = m & (k[sh] > .3); keep = np.zeros(len(q), bool)
@@ -158,10 +202,16 @@ def gather(name, c):
     for d, h in c.get('hang', {}).items():
         for e, s in ((d, 1), (d + 1, -1)): k = (hang == e) & (w == 0); door[k] = e; p = q.P[k].reshape(-1, 3); ours[e] = (np.array(h['at'], float) * [1, s, 1], p.min(0), p.max(0))
     part[lens] = PART['lens']; out, thr = look_at(q, glass & ~lens, 24000); near = lambda s: np.isin(vid, np.unique(vid[s])).any(1)
-    _, vid = np.unique(np.round(q.P.reshape(-1, 3) / 1e-4).astype(np.int64), axis=0, return_inverse=True); vid = vid.reshape(-1, 3); vis, dim = near(out > 0), near(thr > 0); inside = det & ~vis & dim & (w == 0); part[inside] = PART['inside']; keep = vis | dim | glass | (w > 0) & (near(near(out > 0) | (out > 0)) | (out > 0))
-    lamp = np.where(lens & (C[:, 0] < 0), LAMP['tail'], 0); q.put(part=part, door=door, wheel=w, lamp=lamp, vis=vis, off=False); q = q.cut(keep); print(f'  {n} triangles, {len(q)} seen, {inside.sum()} inside, wheel R {R:.3f}, doors {[int((door == d).sum()) for d in ours]}, lens {int(lens.sum())}')
-    def add(s, **k): nonlocal q; s.put(M='own', tex=0, door=0, wheel=0, lamp=0, vis=True, off=False, **k); q = q + s
-    if lit is not None: k = lit.k['lamp'].astype(int) if 'lamp' in lit.k else lamp_kind(lit); lit.k['P'] = lit.P + lit.N * c.get('lift', .012); lit.put(part=np.where(lit.M == c.get('beacon'), PART['beacon'], PART['lamp']), tex=0, door=0, wheel=0, vis=True, off=False); lit.k['lamp'] = np.where(lit.M == c.get('beacon'), tones(lit), k); keep = np.ones(len(lit), bool); [keep.__iand__(~((lit.P > np.array(b[:3])).all((1, 2)) & (lit.P < np.array(b[3:6])).all((1, 2)))) for b in c.get('unlit', [])]; q = q + lit.cut(keep)
+    _, vid = np.unique(np.round(q.P.reshape(-1, 3) / 1e-4).astype(np.int64), axis=0, return_inverse=True); vid = vid.reshape(-1, 3); vis, dim = near(out > 0), near(thr > 0); inside = det & ~vis & dim & (w == 0); part[inside] = PART['inside']; keep = vis | dim | glass | (w > 0) & (near(near(out > 0) | (out > 0)) | (out > 0)); q.put(part=part, wheel=w); helm = helm_of(q); seat = None; deep = np.zeros(n, bool)
+    if helm is not None:
+        seat = seats_of(q, helm[1][1], helm[1][0] - .12, helm[1][2] + .12); lo, hi = q.P.reshape(-1, 3).min(0), q.P.reshape(-1, 3).max(0); rng = np.random.default_rng(5); E = np.array([[x - .03, sd * helm[1][1], z + .68] for x, z in [s for s in seat if s] for sd in (1, -1)]); E = np.repeat(E, 14, 0) + rng.normal(0, .06, (len(E) * 14, 3)); deep |= near(Bvh(q.P, glass).seen(E, 30000, lo, hi) > 0)
+        P2 = q.P.copy()  # with the doors open one sees sills, edges, linings
+        for d, (h, _, _) in ours.items(): m = door == d; a = -1.1 * (1 if h[1] > 0 else -1); r = P2[m][..., :2] - h[:2]; P2[m] = np.concatenate([np.stack([r[..., 0] * np.cos(a) - r[..., 1] * np.sin(a), r[..., 0] * np.sin(a) + r[..., 1] * np.cos(a)], -1) + h[:2], P2[m][..., 2:]], -1)
+        if ours: E = eyes(lo, hi, 160)[:80]; E[:, 2] = np.clip(E[:, 2], 1.0, 2.2); deep |= near(Bvh(P2, glass).seen(E, 30000, lo, hi) > 0)
+        deep |= np.isin(np.arange(n), helm[0]); deep &= ~keep; part[deep & det & ~vis] = PART['inside']; w[helm[0]] = 5
+    lamp = np.where(lens & (C[:, 0] < 0), LAMP['tail'], 0); q.put(part=part, door=door, wheel=w, lamp=lamp, vis=vis, off=False, deep=deep); q = q.cut(keep | deep); print(f'  {n} triangles, {len(q)} seen, {inside.sum()} inside, {int(deep.sum())} more for the driver, wheel R {R:.3f}, doors {[int((door == d).sum()) for d in ours]}, lens {int(lens.sum())}')
+    def add(s, **k): nonlocal q; s.put(M='own', tex=0, door=0, wheel=0, lamp=0, vis=True, off=False, deep=False, **k); q = q + s
+    if lit is not None: k = lit.k['lamp'].astype(int) if 'lamp' in lit.k else lamp_kind(lit); lit.k['P'] = lit.P + lit.N * c.get('lift', .012); lit.put(part=np.where(lit.M == c.get('beacon'), PART['beacon'], PART['lamp']), tex=0, door=0, wheel=0, vis=True, off=False, deep=False); lit.k['lamp'] = np.where(lit.M == c.get('beacon'), tones(lit), k); keep = np.ones(len(lit), bool); [keep.__iand__(~((lit.P > np.array(b[:3])).all((1, 2)) & (lit.P < np.array(b[3:6])).all((1, 2)))) for b in c.get('unlit', [])]; q = q + lit.cut(keep)
     by_ = np.array(c.get('scale', (1, 1, 1)), float); warp = c.get('warp'); shape = lambda P: warp(np.asarray(P, float) * by_) if warp else np.asarray(P, float) * by_
     if (by_ != 1).any() or warp:  # to the size (and the lines) of the real car; wheels stay round
         def grow(q):
@@ -184,7 +234,9 @@ def gather(name, c):
     # the middle of the body becomes the middle of the car, its tyres stand on the road
     b = q.P[np.isin(q.part.astype(int), [0, 1, 11])].reshape(-1, 3); mid = (b[:, 0].min() + b[:, 0].max()) / 2; ty = q.P[q.wheel > 0].reshape(-1, 3)[:, 2].min() if (q.wheel > 0).any() else 0; by = np.array([-mid, 0, -ty - .004]); q.k['P'] = q.P + by
     if lit is not None: lit.k['P'] = lit.P + by
-    print(f'  middle at {mid:.3f}, tyres at {ty:.3f}, mirrors {int(q.off.sum())}', flush=True); return q, dict(hubs={k: v + by for k, v in B.items()}, R=R, doors={d: tuple(np.asarray(a) + by for a in v) for d, v in ours.items()}, plates={f: (np.asarray(g[0]) + by, g[1]) if g is not None and not hasattr(g, 'k') else None for f, g in pl.items()}, lit=lit, by=by, scale=by_, belt=belt + by[2], roof=top + by if 'roof' in c else None)
+    ring = None; seat = [None, None]
+    if (q.wheel == 5).any(): V = np.unique(np.round(q.P[q.wheel == 5].reshape(-1, 3), 5), axis=0); W = np.linalg.svd(V - V.mean(0), full_matrices=False)[2][2]; W = W * (1 if W[0] > 0 else -1); u = np.cross([0, 1., 0], W); s = [(V @ u).min() + (V @ u).max(), V[:, 1].min() + V[:, 1].max()]; mw = V @ W; ring = (np.array([0, s[1] / 2, 0]) + u / (u @ u) * s[0] / 2 + W * np.median(mw), W, float((V[:, 1].max() - V[:, 1].min()) / 2)); seat = seats_of(q, ring[0][1], ring[0][0] - .12, ring[0][2] + .12)
+    print(f'  middle at {mid:.3f}, tyres at {ty:.3f}, mirrors {int(q.off.sum())}', '' if ring is None else f'steering wheel {ring[0].round(3)} tilt {np.arcsin(-ring[1][2]):.2f} radius {ring[2]:.3f}, hips {[tuple(round(v, 2) for v in s) if s else None for s in seat]}', flush=True); return q, dict(helm=ring, seat=seat, hubs={k: v + by for k, v in B.items()}, R=R, doors={d: tuple(np.asarray(a) + by for a in v) for d, v in ours.items()}, plates={f: (np.asarray(g[0]) + by, g[1]) if g is not None and not hasattr(g, 'k') else None for f, g in pl.items()}, lit=lit, by=by, scale=by_, belt=belt + by[2], roof=top + by if 'roof' in c else None)
 def shaded(q, solid):
     """Shade in every corner. Outside: how open the place is within a metre, the road counts little. Inside: how much of the sky comes in through the panes."""
     n = len(q); P, N = q.P, q.N; g = q.part.astype(int); C = P.mean(1, keepdims=True); at = P * .86 + C * .14; ins = g == PART['inside']; see = np.isin(solid.part.astype(int), [PART['glass'], PART['lens'], PART['lamp'], PART['roof']]); b = Bvh(solid.P, see); A = np.ones((n, 3), np.float32)
@@ -192,7 +244,18 @@ def shaded(q, solid):
     if ins.any(): A[ins] = b.shade(at[ins].reshape(-1, 3), N[ins].reshape(-1, 3), 128, 30, .006, .22).reshape(-1, 3)
     k = np.c_[np.round(P.reshape(-1, 3) * 2e3), np.round(N.reshape(-1, 3) * 3)].astype(np.int32); _, v = np.unique(k, axis=0, return_inverse=True); w = np.repeat(q.area + 1e-9, 3); a = np.bincount(v, w * A.ravel()) / np.bincount(v, w); return a[v].reshape(n, 3)
 LEVELS = [(30000, dict(paint=1, second=1, out=1.3, inside=3.2, tyre=1.5, rim=1.3, glass=1.2, lens=1.2, lamp=2, mirror=1, under=1.2, beacon=1.5)), (9500, dict(paint=1, second=1, out=1.5, inside=7, tyre=1.8, rim=1.6, glass=1.2, lens=1.6, lamp=2.2, mirror=1.2, under=1.4, beacon=2))]
-def near_levels(c, q, tiles, levels):
+HERO = [(11000, dict(paint=1, second=1, out=1.2, inside=1, tyre=1.7, rim=1.4, glass=1, lens=1.2, lamp=2, mirror=1, under=1.3, beacon=1.5)), (3400, dict(paint=1.2, second=1.2, out=1.8, inside=1.2, tyre=2.4, rim=2.2, glass=1.2, lens=1.8, lamp=2.4, mirror=1.2, under=1.8, beacon=2))]  # the inside in full, for the car somebody is in: on a computer, on a phone
+def crew(c, q, I, counts):
+    """Who sits in the car: a man or a woman at the wheel, somebody behind on the right. counts: triangles of a driver, of a passenger, how many different drivers. The program shows one driver, and only in cars that are on their way."""
+    if not I.get('helm') or not I['seat'][0] or c.get('empty'): return None
+    h, ax, R = I['helm']; f, b = I['seat']; men = c.get('people', ('Male_Adult_07', 'Female_Adult_09', 'Male_Adult_02')); see = np.isin(q.part.astype(int), [PART['glass'], PART['lens'], PART['lamp'], PART['roof']]); L = []; floor = f[1] - .42; hull = Bvh(q.P, np.isin(q.part.astype(int), [PART['lens'], PART['lamp'], PART['roof']]))
+    for who, n, name, at, hold in ((0, counts[0], men[0], (f[0], h[1], f[1] + .07), (h, ax, R)), (1, counts[0] if counts[2] > 1 else 0, men[1], (f[0] + .01, h[1], f[1] + .06), (h, ax, R)), (2, counts[1] if b else 0, men[2], (b[0], -.37, b[1] + .07) if b else None, None)):
+        if not n: continue
+        s = people.few(people.fit(name, at, hold, hull), n, floor + (.10 if n > 500 else .20), n > 500); solid = Bvh(np.concatenate([q.P, s.P]), np.r_[see, np.zeros(len(s), bool)]); sh = solid.shade((s.P * .9 + s.P.mean(1, keepdims=True) * .1).reshape(-1, 3), s.N.reshape(-1, 3), 96, 30, .008, .22).reshape(-1, 3); k = lambda a: np.repeat(np.asarray(a, float)[:, None], 3, 1); s.k['kit'] = np.stack([k(np.full(len(s), PART['person'])), np.round(np.clip(sh, 0, 1) * 255), k(np.zeros(len(s))), k(s.zone + 8 * who)], 2) / 255; s.k['UV'][..., 0] = s.light / 2; L.append(Soup(s.P, s.N, s.UV, kit=s.kit))
+    r = L[0]
+    for s in L[1:]: r = r + s
+    return r
+def near_levels(c, q, tiles, levels, more=None):
     """The first two levels: all parts as they are, fewer triangles. Attributes: position, normal, uv (in the picture), kit = (part + 32 * door, shade, wheel, lamp)."""
     det = np.isin(q.part.astype(int), [PART[k] for k in ('out', 'inside', 'tyre', 'rim')]); w = q.UV[det]; own = (q.M[det] == 'card')[:, None, None]; w = np.where(own, w, w - np.floor(w.min(1, keepdims=True) + 1e-6)); w[..., 0] = (w[..., 0] + q.tex[det].astype(float)[:, None]) / (tiles + STRIP / 2048); U = q.UV.copy(); U[det] = w
     pa = np.isin(q.part.astype(int), [PART[k] for k in ('paint', 'second', 'glass', 'lens', 'lamp', 'mirror', 'under')]); U[pa] = 0; q = Soup(q.P, q.N, U, **{k: q.k[k] for k in ('part', 'door', 'wheel', 'lamp', 'sh')}); kit = np.stack([np.repeat((q.part + 32 * q.door)[:, None], 3, 1), np.round(q.sh * 255), np.repeat(q.wheel[:, None], 3, 1), np.repeat(q.lamp[:, None], 3, 1)], 2).astype(float); q.k['kit'] = kit / 255
@@ -206,14 +269,16 @@ def near_levels(c, q, tiles, levels):
         lv.append(dict(total=total, groups=g, most=.6))
     R = thin(P, att, [.35, .35, .35, .5, .5, 1], groups, lv, idx); lods = []
     for i, ((e, L), l) in enumerate(zip(R, lv)):
-        gl = [k for k, g in enumerate(l['groups']) if gname[g[0]] in ('glass', 'lens', 'lamp')]; op = [k for k in range(len(L)) if k not in gl]; J = np.concatenate([L[k] for k in op + gl]); m = sum(len(L[k]) for k in op); used = [('solid', 0, m), ('glass', m, len(J) - m)]
-        lods.append(model.lod(P, J, normal=N, uv=U, parts=used, kit=(np.round(K * 255), 'u8'))); print(f'  level {i}: {len(J)} triangles, error {e * 1000:.1f} mm,', ' '.join(f"{gname[l['groups'][k][0]]} {len(L[k])}" for k in range(len(L)) if len(L[k])), flush=True)
+        of = [gname[g[0]] for g in l['groups']]; gl = [k for k in range(len(L)) if of[k] in ('glass', 'lens', 'lamp')]; op = sorted([k for k in range(len(L)) if k not in gl], key=lambda k: of[k] == 'inside'); J = np.concatenate([L[k] for k in op + gl]); m = sum(len(L[k]) for k in op); out = sum(len(L[k]) for k in op if of[k] != 'inside'); used = [('solid', 0, m), ('glass', m, len(J) - m), ('shell', 0, out)]  # shell: without what is inside
+        A = (P, N, U, K); w = more[i] if more else None
+        if w is not None: n0 = len(P); f1, i1 = weld(w, ('kit',)); A = [np.concatenate([a, w.k[k].reshape(len(w) * 3, -1)[f1]]) for a, k in zip(A, ('P', 'N', 'UV', 'kit'))]; J = np.concatenate([J[:m], i1 + n0, J[m:]]); m += len(w); used = [('solid', 0, m), ('glass', m, len(J) - m), ('shell', 0, out)]
+        lods.append(model.lod(A[0], J, normal=A[1], uv=A[2], parts=used, kit=(np.round(A[3] * 255), 'u8'))); print(f'  level {i}: {len(J)} triangles, error {e * 1000:.1f} mm,', ' '.join(f"{gname[l['groups'][k][0]]} {len(L[k])}" for k in range(len(L)) if len(L[k])), flush=True)
     return lods
 def far_levels(c, q, I, charts, prof, tiles, size):
     """The skins of the far levels. Panes come first: without them the same triangles throw the shadow of a car one can look through."""
     p = q.part.astype(int); H = I['hubs']; W = (tiles + STRIP / 2048) * size; fit = lambda uv: uv / [W, size]; hubs = [(H[f'Wheel_{a}_{b}'], s, n) for a, n in (('Front', 1), ('Rear', 2)) for b, s in (('Left', 1), ('Right', -1))]; wc = next(k for k in charts if k.kind == 'wheel'); R, top, pr = prof; budget = c.get('far', (2600, 700)); lods = []
     solid = np.isin(p, [PART[k] for k in ('paint', 'second', 'out', 'glass', 'lens', 'under', 'mirror')]) & (q.wheel == 0) & ~q.off & q.vis; body = q.P[(p == PART['paint']) & (q.wheel == 0)]; I['floor'] = floor = c.get('floor', float(np.quantile(body[..., 2], .004)) + .01); S = skin.shell(q.cut(solid), charts, [(h[0], h[2], R * 1.3) for h, sd, n in hubs if sd > 0], floor, budget)
-    def soup(P, N, UV, part, wheel=0, lamp=0, sh=1.): n = len(P); return Soup(P, N, UV, kit=np.stack([np.full((n, 3), part), np.broadcast_to(np.round(np.asarray(sh) * 255), (n, 3)), np.full((n, 3), wheel), np.full((n, 3), lamp)], 2).astype(float) / 255)
+    def soup(P, N, UV, part, wheel=0, lamp=0, sh=1.): n = len(P); return Soup(P, N, UV, kit=np.stack([np.full((n, 3), part), np.broadcast_to(np.round(np.asarray(sh) * 255), (n, 3)), np.full((n, 3), wheel), np.repeat(np.broadcast_to(np.asarray(lamp, float), (n,))[:, None], 3, 1)], 2).astype(float) / 255)
     off = q.cut(q.off); few = lambda s, n: s.cut(np.zeros(len(s), bool)) if not len(s) else None
     for i, (X, N, f, pane) in enumerate(S):
         o = np.argsort(~pane, kind='stable'); X, N, f = X[o], N[o], f[o]; q2 = soup(X, N, fit(skin.charted(X, f, charts)), SKIN)
@@ -224,13 +289,18 @@ def far_levels(c, q, I, charts, prof, tiles, size):
         for k in ('plate_front', 'plate_rear'): m = p == PART[k]; g = q.cut(m); g = g.cut(np.abs(g.G[:, 0]) > .6); g = g.cut(np.arange(len(g)) < 2); q2 = q2 + soup(g.P, g.N, g.UV, PART[k]) if len(g) else q2
         g = q.cut(p == PART['beacon'])
         for k in np.unique(sb := g.shells(2e-3)) if len(g) else []: s1 = g.cut(sb == k); a, b = s1.P.min((0, 1)), s1.P.max((0, 1)); b = np.maximum(b, a + .004); bx = box(a, b); q2 = q2 + soup(bx.P, bx.N, bx.UV, PART['beacon'], lamp=int(s1.lamp[0]))
-        m = p == PART['roof']; g = q.cut(m); q2 = q2 + soup(g.P, g.N, g.UV, PART['roof']) if len(g) else q2; first, idx = weld(q2, ('kit',)); n3 = len(q2) * 3; V = [q2.k[k].reshape(n3, -1)[first] for k in ('P', 'N', 'UV', 'kit')]; lods.append(model.lod(V[0], idx, normal=V[1], uv=np.clip(V[2], 0, 1), parts=[('pane', 0, int(pane.sum())), ('solid', int(pane.sum()), len(idx) - int(pane.sum()))], kit=(np.round(V[3] * 255), 'u8'))); print(f'  level {i + 2}: {len(idx)} triangles', flush=True)
+        m = p == PART['roof']; g = q.cut(m); q2 = q2 + soup(g.P, g.N, g.UV, PART['roof'], lamp=np.where(g.lamp > 0, g.lamp, np.where(g.UV[:, 0, 0] < -.5, 3, np.where(g.UV[:, 0, 0] > 1.5, 4, 0)))) if len(g) else q2; first, idx = weld(q2, ('kit',)); n3 = len(q2) * 3; V = [q2.k[k].reshape(n3, -1)[first] for k in ('P', 'N', 'UV', 'kit')]; lods.append(model.lod(V[0], idx, normal=V[1], uv=np.clip(V[2], 0, 1), parts=[('pane', 0, int(pane.sum())), ('solid', int(pane.sum()), len(idx) - int(pane.sum()))], kit=(np.round(V[3] * 255), 'u8'))); print(f'  level {i + 2}: {len(idx)} triangles', flush=True)
     return lods
 def info(name, c, q, I):
     """What the program has to know about a car: sizes, wheels, hinges, lamps, places of people."""
-    r3 = lambda v: [round(float(x), 3) for x in v]; B = I['hubs']; m = ~q.off & (q.part.astype(int) != PART['roof']); b = q.P[np.isin(q.part.astype(int), [0, 1, 11]) & m].reshape(-1, 3); body = q.P[(q.part.astype(int) == 0) & m].reshape(-1, 3); lit = I['lit']; o = {'name': name, 'size': r3([b[:, 0].max() - b[:, 0].min(), 2 * np.abs(body[body[:, 2] < I['belt'] - .25][:, 1]).max(), body[:, 2].max()]), 'hub': r3([B['Wheel_Front_Left'][0], B['Wheel_Rear_Left'][0], abs(B['Wheel_Front_Left'][1]), abs(B['Wheel_Rear_Left'][1]), B['Wheel_Front_Left'][2]]), 'r': round(float(I['R']), 3)}
+    r3 = lambda v: [round(float(x), 3) for x in v]; B = I['hubs']; m = ~q.off & (q.part.astype(int) != PART['roof']); b = q.P[np.isin(q.part.astype(int), [0, 1, 11]) & m].reshape(-1, 3); body = q.P[(q.part.astype(int) == 0) & m].reshape(-1, 3); lit = I['lit']; wide = np.abs(body[(body[:, 2] > .35) & (body[:, 2] < .85)][:, 1])  # the mirrors do not count
+    o = {'name': name, 'size': r3([b[:, 0].max() - b[:, 0].min(), 2 * np.quantile(wide, .995), body[:, 2].max()]), 'hub': r3([B['Wheel_Front_Left'][0], B['Wheel_Rear_Left'][0], abs(B['Wheel_Front_Left'][1]), abs(B['Wheel_Rear_Left'][1]), B['Wheel_Front_Left'][2]]), 'r': round(float(I['R']), 3)}
     o['doors'] = {int(d): [r3(h), r3(lo), r3(hi)] for d, (h, lo, hi) in I['doors'].items()}; o['plates'] = [[r3(I['plates'][f][0]), round(I['plates'][f][1], 3)] if f in I['plates'] and I['plates'][f] is not None and not hasattr(I['plates'][f], 'k') else None for f in (True, False)]
     if 'roof' in c: o['roof'] = r3(I['roof'])
+    if I.get('helm'):  # the driver: middle, radius and tilt of the wheel in his hands, his hips, those of the people behind, how high the roof is above his eyes
+        h, ax, R = I['helm']; f, b_ = I['seat']; o['helm'] = r3([*h, R, np.arcsin(-ax[2])]); s_ = f or (h[0] - .42, h[2] - .37); o['seat'] = r3([s_[0], h[1], s_[1] + .03])
+        if b_: o['rear'] = r3([b_[0], .38, b_[1] + .03])
+        top = Bvh(q.P[~q.off]).hit([[s_[0] - .04, h[1], s_[1] + .35]], [[0, 0, 1.]], 3)[0][0]; o['room'] = round(float(s_[1] + .35 + min(top, 2)), 3); o['top'] = round(float(o['room'] - .12 - np.median(Bvh(q.P[~q.off]).hit([[h[0] + .19, y, o['room'] - .12] for y in (-.22, -.34, -.46, .22, .55)], [[0, 0, -1.]] * 5, 2)[0])), 3)
     if lit is not None:
         L = {}; k = lit.k['lamp'].astype(int); s = lit.C
         for n, v in LAMP.items():
@@ -240,19 +310,34 @@ def info(name, c, q, I):
         for n, m in (('head', front & (k == 0)), ('tail', ~front & np.isin(k, [1, 2])), ('turnF', front & np.isin(k, [3, 4])), ('turnR', ~front & np.isin(k, [3, 4]))):
             if m.any(): a = p[m].reshape(-1, 3); B4[n] = r3([np.abs(a[:, 1]).min(), np.abs(a[:, 1]).max(), a[:, 2].min(), a[:, 2].max()])
         o['boxes'] = B4
-    d = o['doors']; o['sill'] = round(float(I['floor']), 3)
-    if d: f = d[1]; r = d.get(3) or f; z = I['belt'] - .12; o['sign'] = [r3([f[1][0] + .12, f[2][0] - .16, z - .19, z]), r3([r[1][0] + .30, r[1][0] + .80, z - .17, z - .01]), r3([f[1][0] + .05, f[2][0] - .10, z - .22, z + .02])]; o['dash'] = r3([f[0][0] - .5, f[0][0] + .05, z - .15, z + .22])
+    d = o['doors']; o['sill'] = round(float(I['floor']), 3); o['belt'] = round(float(I['belt']), 3)
+    if d: f = d[1]; r = d.get(3) or f; z = I['belt'] - .12; o['sign'] = [r3([f[1][0] + .12, f[2][0] - .16, z - .19, z]), r3([r[1][0] - .36, r[1][0] - .10, z - .10, z + .02]), r3([f[1][0] + .05, f[2][0] - .10, z - .22, z + .02])]; o['dash'] = r3([f[0][0] - .5, f[0][0] + .05, z - .15, z + .22])
     g = q.cut(q.part.astype(int) == PART['beacon'])
     if len(g):  # where the lamps are that blink: place, colour, turn, size
         s = g.shells(2e-3); L = {}
         for k in np.unique(s): a = g.cut(s == k); L.setdefault((int(a.lamp[0]), a.C[:, 0].mean() > 0, abs(a.C[:, 0].mean()) > 1.5), []).append((a.P.reshape(-1, 3).mean(0), a.area.sum()))
         o['beacon'] = [[*r3(np.average([p for p, _ in v], 0, [w for _, w in v]) + [.03 * (1 if f else -1) if far else 0, 0, .02]), t % 4, t // 4, round(float(np.clip(1.1 * sum(w for _, w in v) ** .3 * 1.4, .45, 1.2)), 2)] for (t, f, far), v in L.items()]
     o.update(c.get('info', {})); return o
+def dial_of(q, I, J):
+    """Where the instruments are: what the driver sees through the upper half of his steering wheel -> [x, y, z, how far their glass leans back]; the program puts dials there whose needles move."""
+    h, ax, R = I['helm']; s = J['seat']; e = np.array([s[0] - .03, s[1], min(s[2] + .73, J['room'] - .10)]); u = np.array([-ax[2], 0, ax[0]]); b = Bvh(q.P, np.isin(q.part.astype(int), [PART[k] for k in ('glass', 'lens', 'lamp')]) | (q.wheel == 5))
+    g = np.array([h + u * v * R + [0, w, 0] for v in np.linspace(.12, .88, 26) for w in np.linspace(-.105, .105, 15)]); d = norm(g - e); T, i, _ = b.hit(np.repeat(e[None], len(d), 0), d, 3); ok = (i >= 0) & (e[0] + d[:, 0] * T > h[0] + .02) & (e[0] + d[:, 0] * T < h[0] + .60); X = (e + d * T[:, None])[ok]; d = d[ok]; n = q.G[i[ok]]; n *= np.where((n * d).sum(1) > 0, -1, 1)[:, None]; face = -(n * d).sum(1); best = None
+    for s in range(0, len(X), 3):  # the largest flat piece that looks at him
+        if face[s] < .55 or abs(n[s, 1]) > .3: continue
+        k = (np.abs((X - X[s]) @ n[s]) < .012) & (n @ n[s] > .97)
+        if best is None or k.sum() > best[0].sum(): best = (k, n[s])
+    if best is None or best[0].sum() < 25: print('  no instruments found', len(X), 0 if best is None else int(best[0].sum())); return None
+    k = best[0]; a = norm(n[k].mean(0)); lean = float(np.arctan2(a[2], -a[0])); c = X[k].mean(0); c[1] = h[1]; c = c + a * .012
+    print(f'  instruments at {c.round(3)}, lean {lean:.2f}, {int(k.sum())} of {len(X)} rays, seen {np.ptp(X[k][:, 1]) * 100:.0f} cm wide'); return [round(float(v), 3) for v in (*c, lean)]
 def bake(name):
     import pickle; c = {**CAR[name]}; t = time.time(); print(name, flush=True); os.makedirs(DEST, exist_ok=True); keep = f'{TMP}/{name}.gather'; size, tiles = 2048, len(c['atlas'])
     if os.environ.get('AGAIN') and os.path.exists(keep): q, I = pickle.load(open(keep, 'rb'))
     else: q, I = gather(name, c); q.k['sh'] = shaded(q, q); pickle.dump((q, I), open(keep, 'wb'))
+    if I.get('helm'): h = I['helm'][0]; I['seat'] = seats_of(q.cut(q.wheel != 5), h[1], h[0] - .12, h[2] + .12)
     if 'dress' in c: q = c['dress'](q, I, c)
+    if 'roof' in c: q = q + roof_ad(q, I)
+    q.k['lamp'] = housings(q)
+    qa = q; q = q.cut(~q.deep.astype(bool)); q.k['wheel'] = np.where(q.wheel == 5, 0, q.wheel)  # qa: with what only the driver sees
     src = pictures(c); p = q.part.astype(int); H = I['hubs']; R = I['R']; I['faces'] = {}
     for n, k in ((1, 'Front'), (2, 'Rear')): h = H[f'Wheel_{k}_Left']; m = (q.wheel == n) & (q.C[:, 1] > 0); I['faces'][n] = float(np.quantile(q.P[m][..., 1], .995) - h[1]) if m.any() else .1
     # what is photographed for the far levels, and the grilles: all of it has to fit into the strip
@@ -261,14 +346,14 @@ def bake(name):
         dens = 178 * k; charts = [skin.Chart(n, lo, hi, dens) for n in ('side', 'top', 'front', 'back')] + [skin.Chart('wheel', (h[0] - R * 1.01, h[1] - .3, h[2] - R * 1.01), (h[0] + R * 1.01, h[1] + .3, h[2] + R * 1.01), 480 * k)]; mm = [k2.get('mm', 1.3) / k for k2 in c.get('cards', [])]; r = skin.place([(a.w, a.h) for a in charts] + [(int(s[1] * 1000 / m), int(s[2] * 1000 / m)) for s, m in zip(sizes, mm)], STRIP, size, 10)
         if r: break
     print(f'  strip: {dens:.0f} pixels a metre', flush=True); [a.put(*r[i], tiles * size) for i, a in enumerate(charts)]; skin.photograph(q, I['lit'], charts, src, size, PART, c.get('rear', 'red'), c.get('dark', (9, 9, 10))); prof = skin.wheel_view(q, charts[-1], src, size, h); far = far_levels(c, q, I, charts, prof, tiles, size); q0 = q
-    for i, k in enumerate(c.get('cards', [])): q = card(q, k, pieces(q, k, I['by'], G), src, size, tiles, r[len(charts) + i], mm[i])
-    J = info(name, c, q0, I); L = near_levels(c, q, tiles, c.get('levels', LEVELS)); s = model.write(f'{DEST}/{name}.mdl', L + far, J); print('  model', s // 1024, 'KB', json.dumps(J)[:1200]); pack(name, src, c.get('size', 1024)); print(f'  {time.time() - t:.0f} s', flush=True)
+    for i, k in enumerate(c.get('cards', [])): q = card(q, k, pieces(q, k, I['by'], G), src, size, tiles, r[len(charts) + i], mm[i]); s = q.cut(q.M == 'card'); qa = qa.cut(~pieces(qa, k, I['by'], G)) + s.cut(np.arange(len(s)) >= len(s) - int(np.prod(k.get('grid', (9, 4)))) * 2)
+    J = info(name, c, q0, I); dial = dial_of(qa, I, J) if I.get('helm') else None; J.update({'dial': dial} if dial else {}); L = near_levels(c, q, tiles, c.get('levels', LEVELS), [crew(c, qa, I, n) for n in ((880, 620, 2), (300, 220, 1))]); s = model.write(f'{DEST}/{name}.mdl', L + far, J); print('  model', s // 1024, 'KB', json.dumps(J)[:1200]); s = model.write(f'{DEST}/{name}.in.mdl', near_levels(c, qa.cut((qa.part.astype(int) == PART['inside']) | qa.deep.astype(bool)), tiles, HERO, [crew(c, qa, I, n) for n in ((1700, 1150, 2), (880, 620, 1))]), {'name': name}); print('  for the driver', s // 1024, 'KB'); pack(name, src, c.get('size', 1024)); print(f'  {time.time() - t:.0f} s', flush=True)
 def table():
     """What all finished cars say about themselves, for the program: it has to know sizes and places before a model is loaded."""
     T = {}
     for n in CAR:
         f = f'{DEST}/{n}.mdl'
-        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('lamps', None); T[n] = i
+        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
     open(os.path.join(HERE, '../../src/walk/cars/table.js'), 'w').write('// Written by scripts/cars/bake.py: sizes and places of every model in metres, x ahead of the middle of the car, y to its left, z above the road. Not to be changed by hand.\nexport default {\n' + ''.join(f'  {n}: {json.dumps(i, separators=(", ", ": "))},\n' for n, i in T.items()) + '};\n')
 if __name__ == '__main__':
     for n in (CAR if sys.argv[1:] == ['all'] else sys.argv[1:]):

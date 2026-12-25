@@ -1,7 +1,8 @@
-// An ambulance and a fire engine for the street, drawn on the frames of the van and of the truck. They join the list of cars when this file is loaded, before the traffic is set up, and then look and move like every other car.
+// An ambulance and a fire engine for the street, drawn on the frames of the van and of the truck: the engine as it is, the ambulance until its real model has come (cars/table.js). They join the list of cars when this file is loaded, before the traffic is set up, and then look and move like every other car.
 // Our own livery: white with a red band, red with a white one. No badge of a real department.
 import { Kit } from '../../kit.js';
 import { BODIES, TYPES, WHEEL, SPEC, body, wheels, kindOf, lump } from '../../cars.js';
+import { TABLE } from '../../cars/kinds.js';
 const PI = Math.PI, RED = 0xa80f12, REFL = 0xd9d6c8, STEEL = 0x9a9fa3, BLACK = 0x101113;
 // letters of five by seven dots, as rows of bits
 const FONT = { A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [14, 17, 16, 23, 17, 17, 15], I: [14, 4, 4, 4, 4, 4, 14], L: [16, 16, 16, 16, 16, 16, 31], M: [17, 27, 21, 21, 17, 17, 17], N: [17, 25, 21, 19, 17, 17, 17], R: [30, 17, 17, 30, 20, 18, 17], S: [15, 16, 16, 14, 1, 1, 30], U: [17, 17, 17, 17, 17, 17, 14] };
@@ -49,9 +50,9 @@ function engine(fine) {
 const join = (spec, geo, size, name, len, w) => { let b = BODIES.findIndex((q) => q.spec === spec); if (b >= 0) return TYPES.findIndex((t) => t.body === b); b = BODIES.push({ spec, geo, far: BODIES.length, size }) - 1; WHEEL.push(SPEC[spec].r); return TYPES.push({ name, body: b, len, w }) - 1; };
 /** Their numbers in the list of kinds (see TYPES in cars.js). */
 export const AMBULANCE = join('ambu', ambulance, [6.5, 2.28, 2.92], 'ambulance', 6.5, 2.28), ENGINE = join('engine', engine, [8.3, 2.4, 2.5], 'engine', 8.3, 2.42);
-/** Where the lamps of each kind are that blink: [x, y, z, colour 0 red 1 blue 2 white 3 amber, which half: 0 or 1, size]. */
+/** Where the lamps of each kind are that blink: [x, y, z, colour 0 red 1 blue 2 white 3 amber, which half: 0 or 1, size]. A real model knows its own. */
 export const LAMPS = {
-  8: [[-0.02, 0.42, 1.93, 0, 0, 1.15], [-0.02, -0.42, 1.93, 1, 1, 1.15], [-0.02, 0.05, 1.93, 2, 2, 0.75], [2.42, 0.34, 0.76, 0, 1, 0.5], [2.42, -0.34, 0.76, 1, 0, 0.5], [-2.44, 0.45, 1.36, 0, 1, 0.55], [-2.44, -0.45, 1.36, 1, 0, 0.55]],
-  [AMBULANCE]: [[0.82, 0.93, 2.78, 0, 0, 0.9], [0.82, -0.93, 2.78, 0, 1, 0.9], [1.17, 0, 2.6, 2, 2, 0.9], [-3.46, 0.93, 2.78, 0, 1, 0.8], [-3.46, -0.93, 2.78, 0, 0, 0.8], [0.5, 1.18, 2.78, 0, 1, 0.7], [0.5, -1.18, 2.78, 0, 0, 0.7], [2.95, 0.4, 0.76, 0, 0, 0.45], [2.95, -0.4, 0.76, 2, 1, 0.45]],
+  8: TABLE.cop?.beacon || [[-0.02, 0.42, 1.93, 0, 0, 1.15], [-0.02, -0.42, 1.93, 1, 1, 1.15], [-0.02, 0.05, 1.93, 2, 2, 0.75], [2.42, 0.34, 0.76, 0, 1, 0.5], [2.42, -0.34, 0.76, 1, 0, 0.5], [-2.44, 0.45, 1.36, 0, 1, 0.55], [-2.44, -0.45, 1.36, 1, 0, 0.55]],
+  [AMBULANCE]: TABLE.medic?.beacon || [[0.82, 0.93, 2.78, 0, 0, 0.9], [0.82, -0.93, 2.78, 0, 1, 0.9], [1.17, 0, 2.6, 2, 2, 0.9], [-3.46, 0.93, 2.78, 0, 1, 0.8], [-3.46, -0.93, 2.78, 0, 0, 0.8], [0.5, 1.18, 2.78, 0, 1, 0.7], [0.5, -1.18, 2.78, 0, 0, 0.7], [2.95, 0.4, 0.76, 0, 0, 0.45], [2.95, -0.4, 0.76, 2, 1, 0.45]],
   [ENGINE]: [[2.62, 0.55, 2.5, 0, 0, 1.2], [2.62, -0.55, 2.5, 0, 1, 1.2], [2.70, 0, 2.5, 2, 2, 0.8], [-4.46, 1.0, 2.48, 0, 1, 0.9], [-4.46, -1.0, 2.48, 3, 0, 0.9], [3.44, 0.55, 1.0, 2, 1, 0.5], [3.44, -0.55, 1.0, 0, 0, 0.5]],
 };

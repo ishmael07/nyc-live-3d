@@ -3,13 +3,13 @@
 import * as THREE from 'three';
 
 const mul = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, A = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-/** Where things lie on the sheet, in 1024ths: [x, y, width, height] of the first cell and how many there are in a row. The shader has the same numbers. */
-export const SHEET = { plate: [0, 0, 128, 64, 8], taxi: [0, 256, 256, 64, 1], roof: [256, 256, 128, 64, 4], police: [768, 256, 256, 64, 1], sticker: [0, 384, 64, 64, 8], bumper: [512, 384, 128, 64, 4], trim: [0, 448, 128, 64, 8], sign: [0, 512, 512, 128, 2], tag: [0, 768, 512, 256, 2] };
+/** Where things lie on the sheet, which is 1024 wide and 1280 high: [x, y, width, height] of the first cell and how many there are in a row. The shader has the same numbers. */
+export const SHEET = { plate: [0, 0, 128, 64, 8], taxi: [0, 256, 256, 64, 1], roof: [256, 256, 128, 64, 4], police: [768, 256, 256, 64, 1], sticker: [0, 384, 64, 64, 8], bumper: [512, 384, 128, 64, 4], trim: [0, 448, 128, 64, 8], sign: [0, 512, 512, 128, 2], tag: [0, 768, 512, 256, 2], medic: [0, 1024, 512, 128, 2], ad: [0, 1152, 512, 128, 2] };
 export const NUMBERS = ['8K47', '2M61', '5G18', '7T93', '3W02', '9F75', '6J34', '1Y86'];
 let sheet = null, big = false;
 export function decals(low = false) {
-  if (sheet && (big || low)) return sheet; big = !low; const K = low ? 1 : 2, c = document.createElement('canvas'); c.width = c.height = 1024 * K; const g = c.getContext('2d'), r = mul(77), F = (s, w = 700, f = '"Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif') => { g.font = `${w} ${s}px ${f}`; }, box = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, say = (t, x, y, w) => g.fillText(t, x, y, w), L = () => A[Math.floor(r() * 23)], D = () => Math.floor(r() * 10);
-  g.scale(K, K); g.clearRect(0, 0, 1024, 1024); g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (sheet && (big || low)) return sheet; big = !low; const K = low ? 1 : 2, c = document.createElement('canvas'); c.width = 1024 * K; c.height = 1280 * K; const g = c.getContext('2d'), r = mul(77), F = (s, w = 700, f = '"Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif') => { g.font = `${w} ${s}px ${f}`; }, box = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, say = (t, x, y, w) => g.fillText(t, x, y, w), L = () => A[Math.floor(r() * 23)], D = () => Math.floor(r() * 10);
+  g.scale(K, K); g.clearRect(0, 0, 1024, 1280); g.textAlign = 'center'; g.textBaseline = 'middle';
   // ---- plates: 0-15 New York (new white one, older gold one), 16-19 New Jersey, 20-21 Connecticut, 22-23 Pennsylvania, 24-27 for hire (T&LC), 28-31 taxis
   for (let i = 0; i < 32; i++) {
     const x = (i % 8) * 128, y = (i >> 3) * 64, X = x + 64; g.save(); g.beginPath(); g.rect(x, y, 128, 64); g.clip();
@@ -36,6 +36,10 @@ export function decals(low = false) {
     g.save(); g.translate(i * 512, 768); g.beginPath(); g.rect(2, 2, 508, 252); g.clip(); const word = i ? 'SNOR' : 'KEZO', pal = i ? ['#7ec4d8', '#24324f', '#f2eee0'] : ['#d8638f', '#1b1b1f', '#f4f2ea']; g.lineJoin = 'round'; [...word].forEach((ch, k) => { g.save(); g.translate(82 + k * 116, 138); g.rotate((r() - 0.5) * 0.3); g.scale(1.05 + r() * 0.2, 1.1); F(170, 900, 'Arial Black, Arial, sans-serif'); g.lineWidth = 26; g.strokeStyle = pal[1]; g.strokeText(ch, 0, 0); g.lineWidth = 12; g.strokeStyle = pal[2]; g.strokeText(ch, 0, 0); g.fillStyle = pal[0]; g.fillText(ch, 0, 0); g.restore(); });
     for (let q = 0; q < 5; q++) { g.strokeStyle = ['#16161a', '#1f3fa0', '#a3201f'][q % 3]; g.lineWidth = 3 + r() * 2; g.beginPath(); let x = 20 + r() * 420, y = 30 + r() * 190; g.moveTo(x, y); for (let k = 0; k < 7; k++) { const nx = x + (r() - 0.25) * 60, ny = y + (r() - 0.5) * 70; g.quadraticCurveTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 80, nx, ny); x = nx; y = ny; } g.stroke(); } g.restore();
   }
+  // ---- ambulances
+  g.fillStyle = '#a3131a'; F(112, 800); say('AMBULANCE', 256, 1092, 496); g.fillStyle = '#14306b'; F(38, 700); say('EMERGENCY MEDICAL SERVICE', 768, 1062, 490); F(34, 800); say('IN AN EMERGENCY DIAL 911', 768, 1112, 420);
+  // ---- what the boards on the roofs of the cabs say
+  g.fillStyle = '#fbf3df'; F(66, 700, 'Georgia, "Times New Roman", serif'); say('THE LAST FERRY', 256, 1200, 480); F(25, 700, 'Arial, sans-serif'); say('A NEW MUSICAL   ·   NOW ON BROADWAY', 256, 1252, 450); F(60, 900, '"Arial Narrow", Arial, sans-serif'); say('MUSIC IN THE PARK', 768, 1196, 490); F(25, 700, 'Arial, sans-serif'); say('Free concerts, every Sunday at three', 768, 1250, 440);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; if (sheet) { sheet.image = c; sheet.needsUpdate = true; } else sheet = t; return sheet;
 }
 let grimeT = null;

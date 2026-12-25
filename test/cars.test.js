@@ -1,7 +1,15 @@
 // The cars themselves: every body is whole at every level and stays inside its budget, nobody drives a car that does not fit its own numbers, and the traffic is a New York mix that starts one after the other when the light turns green.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BODIES, TYPES, WHEEL, looks } from '../src/walk/cars.js';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import * as THREE from 'three';
+import { BODIES, TYPES, WHEEL, YELLOW, dims, looks } from '../src/walk/cars.js';
+import { TABLE, lampsOf, modelOf } from '../src/walk/cars/kinds.js';
+import { createFleet } from '../src/walk/cars/fleet.js';
+import { unpack } from '../src/walk/assets/format.js';
+import { geometryOf } from '../src/walk/assets/index.js';
+import { layout, fittings } from '../src/walk/play/car/cabin.js';
+import { worst } from '../src/walk/play/car/hero.js';
 import { city } from './fixtures/street.mjs';
 import { light, phase } from '../src/walk/signals.js';
 
@@ -22,4 +30,44 @@ test('traffic: a New York mix, queues that start one after the other, free junct
     n++; dip = Math.max(dip, Math.abs(c.dip)); if (c.turn && Math.abs(c.next.a) > 1) steer = Math.max(steer, Math.abs(c.steer)); assert.ok(Math.abs(c.dip) < 0.05 && Math.abs(c.lean) < 0.06 && Math.abs(c.steer) < 0.62); if (c.turn && c.v < 0.1 && !c.gone) box++; if (c.stay > 0 || c.turn) continue; const g = T.roads.get(c.k); if (!g) continue; const e = g.edges[c.e], nd = g.nodes[c.d > 0 ? e.b : e.a]; let lead = null; for (const o of T.cars) if (o !== c && !o.turn && o.k === c.k && o.e === c.e && o.d === c.d && o.lane === c.lane && o.u > c.u && (!lead || o.u < lead.u)) lead = o;
     if (lead && c.v < 0.05 && lead.v < 0.05) { gaps.push(lead.u - c.u - (lead.len + c.len) / 2); still++; } if (!lead && nd.signal) { const l = light(c.d > 0 ? e.gb : e.ga, phase(nd.x, nd.y, W.now / 1000)), left = T.roads.stopAt(e, c.d) - c.u - c.len / 2; if (l === 2 && c.v < 0.05 && left < 2.5) red.set(c, 0); else if (l === 0 && red.has(c)) { if (c.v > 0.2) { react.push(red.get(c)); red.delete(c); } else red.set(c, red.get(c) + 0.1); } } } });
   react.sort((a, b) => a - b); assert.ok(react.length > 0 && react[react.length >> 1] > 0.4, `starts after ${react.map((r) => r.toFixed(1))} s`); gaps.sort((a, b) => a - b); assert.ok(still > 20); assert.ok(gaps[Math.floor(gaps.length * 0.1)] > 1.2 && gaps[gaps.length >> 1] < 4.5, `gaps ${gaps[0]} to ${gaps[gaps.length - 1]}`); assert.ok(gaps[Math.floor(gaps.length * 0.85)] - gaps[Math.floor(gaps.length * 0.15)] > 0.3, 'not all the same'); assert.ok(box < n * 0.06, `${box} of ${n} stand in a junction`); assert.ok(dip > 0.008, `springs: ${dip}`); assert.ok(steer > 0.12, `steering: ${steer}`);
+});
+// ---------------------------------------------------------------- the real models (scripts/cars, src/walk/cars)
+const at = (f) => new URL(`../public/data/walk/cars/${f}`, import.meta.url), file = (f) => unpack(readFileSync(at(f))), of = (g, name) => g.attributes[name];
+test('every kind of car has a real model, always the same one for the same number', () => {
+  for (const [t, T] of TYPES.entries()) { const S = new Set(); for (let no = 0; no < 256; no++) {
+    const n = modelOf(t, no), I = TABLE[n], B = dims(t, no); assert.ok(I, `${T.name} ${no}: ${n}`); assert.equal(modelOf(t, no), n); S.add(n); assert.deepEqual([B.len, B.w, B.h], I.size); assert.ok(Math.abs(B.len - T.len) < 1.1 && Math.abs(B.w - T.w) < 0.35, `${n} is no ${T.name}: ${I.size}`);
+    const l = lampsOf(t, no); assert.ok(l && l[0] > B.len * 0.3 && l[3] < -B.len * 0.3 && l[1] > 0.35 && l[4] > 0.35 && l[1] < B.w / 2 && l[4] < B.w / 2 + 0.03 && l[2] > 0.4 && l[5] > 0.4, `${n}: lamps at ${l}`);
+  } if (['sedan', 'suv', 'cab3', 'wagon'].includes(T.name)) assert.ok(S.size >= 1); if (T.name === 'sedan') assert.ok(S.size >= 3, 'three faces at least'); }
+});
+test('the files of the real models: whole, on their wheels, inside their box, light enough', () => {
+  let all = 0; for (const [n, I] of Object.entries(TABLE)) {
+    let sum = 0; for (const f of ['.mdl', '.in.mdl', '.ktx2', '.s.ktx2']) { assert.ok(existsSync(at(n + f)), n + f); sum += statSync(at(n + f)).size; } all += sum; assert.ok(sum < 2.9e6, `${n}: ${sum} bytes`);
+    const [L, W, H] = I.size, street = file(`${n}.mdl`).lods, seat = file(`${n}.in.mdl`).lods; assert.equal(street.length, 4); assert.equal(seat.length, 2);
+    for (const [i, l] of [...street, ...seat].entries()) {
+      const g = geometryOf(l), p = of(g, 'position'), k = of(g, 'kit'), q = g.index.array, tri = q.length / 3, name = `${n} level ${i}`; assert.ok(tri < [36000, 12500, 4300, 1700, 24000, 9000][i], `${name}: ${tri} triangles`); { const { solid, glass, pane, shell } = g.userData.parts, all = [solid, glass, pane].filter(Boolean); assert.equal(all.reduce((s, [, c]) => s + c, 0), q.length, `${name}: ranges`); if (i < 2) assert.ok(shell[0] === 0 && shell[1] > 0 && shell[1] <= solid[1], `${name}: shell`); }
+      let lo = 9, hi = -9, wide = 0, floor = 9, top = 0; for (let j = 0; j < p.count; j++) { const x = p.getX(j), y = p.getY(j), z = p.getZ(j); assert.ok(Number.isFinite(x + y + z)); lo = Math.min(lo, x); hi = Math.max(hi, x); wide = Math.max(wide, Math.abs(y)); floor = Math.min(floor, z); top = Math.max(top, z); const part = Math.round(k.getX(j)) % 32, door = Math.round(k.getX(j)) >> 5; assert.ok(part < 17 && door < 5, `${name}: part ${part}, door ${door}`); }
+      if (i > 3) { assert.ok(lo > -L / 2 && hi < L / 2 && wide < W / 2 + 0.34 && floor > 0.05 && top < H + 0.06, `${name}: the inside is inside: ${[lo, hi, wide, floor, top]}`); continue; } // it brings the glass of the mirrors outside, too
+      assert.ok(Math.abs(hi - L / 2) < 0.12 && Math.abs(lo + L / 2) < 0.12, `${name}: from ${lo} to ${hi}, said to be ${L} long`); assert.ok(wide > W / 2 - 0.08 && wide < W / 2 + 0.34, `${name}: ${wide} to the side`); assert.ok(Math.abs(floor) < 0.045, `${name} stands ${floor} above the road`); assert.ok(top > H - 0.08 && top < H + 0.46, `${name}: ${top} high, said to be ${H}, and a board on the roof of some cabs`);
+    }
+    const [f, r, yf, yr, z] = I.hub; assert.ok(f > 0.9 && r < -0.9 && Math.abs(z - I.r) < 0.03 && yf < W / 2 && yr < W / 2 && f + I.r < L / 2 && r - I.r > -L / 2, `${n}: wheels`); assert.ok(Object.keys(I.doors || {}).length >= 2, `${n}: doors`);
+  } assert.ok(all < 25e6, `${(all / 1e6).toFixed(1)} MB in all`);
+});
+const jam = async (low) => { // every lane of an avenue full, both kerbs parked, the eye on the sidewalk
+  const group = new THREE.Group(), F = createFleet({ group, low, files: { loadModel: async (f) => ({ lods: file(f.replace('walk/cars/', '')).lods.map(geometryOf) }), loadPicture: async () => new THREE.Texture() } }), cars = []; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); F.renderer = {};
+  const mix = [0, 0, 2, 2, 2, 3, 3, 6, 6, 1, 1, 12, 4, 4, 5, 8, 10, 11, 7, 9]; for (let l = 0; l < 6; l++) for (let x = -70; x < 210; ) { const t = l % 5 ? mix[Math.floor(rnd() * 20)] : [0, 1, 6, 12, 11, 4, 0, 13][Math.floor(rnd() * 8)], no = Math.floor(rnd() * 256), B = dims(t, no); x += B.len / 2; if (cars.length < (low ? 116 : 330)) cars.push({ x, y: l * 3.2 + 2.6, z: 0, h: 0, t, no, col: YELLOW, roll: 0, brake: 0, on: 1, hire: 1, look: looks(t, no), steer: 0, dip: 0, lean: 0, sig: 0 }); x += B.len / 2 + (l % 5 ? 2.2 : 1); }
+  const cam = new THREE.PerspectiveCamera(50); cam.position.set(0, 0, 1.7); let bare = 0; for (let i = 0; i < 700; i++) { F.begin(cam, 0.016); bare = 0; for (const c of cars) if (Math.hypot(c.x, c.y) < (low ? 130 : 210) && !F.put(c, false)) bare++; F.end(); if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0)); }
+  let calls = 0, tri = 0; for (const o of group.children) if (o.visible && o.count && o.material.visible) { calls++; tri += (o.geometry.drawRange.count === Infinity ? o.geometry.index.count : o.geometry.drawRange.count) / 3 * o.count; } const used = F.used.slice(); F.dispose(); return { calls, tri, used, bare, cars: cars.length };
+};
+test('a jam from kerb to kerb stays inside the budget, and nobody is left without a model', async () => {
+  const a = await jam(false), b = await jam(true); console.log('# jam high', a, 'low', b); assert.equal(a.bare, 0); assert.equal(b.bare, 0); assert.ok(a.calls <= 60 && a.tri <= 400000, `high: ${a.calls} calls, ${a.tri} triangles`); assert.ok(b.calls <= 30 && b.tri <= 125000, `low: ${b.calls} calls, ${b.tri} triangles`);
+});
+test('who drives sits inside the car, behind its wheel, and sees over the dashboard', () => {
+  for (const [t, T] of TYPES.entries()) for (const no of [3, 77, 140, 201, 255]) {
+    const real = modelOf(t, no), c = { t, no, hero: { real } }, I = TABLE[real], q = layout(c), [ex, ey, ez] = q.eye; assert.equal(q.name, real); assert.ok(q.wheel.r > 0.16 && q.wheel.r < 0.27, `${T.name} ${no}: a wheel of ${q.wheel.r}`); assert.ok(Math.abs(ey) < I.size[1] / 2 - 0.25 && ey > 0.2, `${T.name} ${no}: eye at ${q.eye}`); assert.ok(ez < I.size[2] - 0.06 && ez > I.size[2] * 0.62, `${T.name} ${no}: eye ${ez} of ${I.size[2]}`); assert.ok(ex < q.wheel.x - 0.2 && ex > q.wheel.x - 0.95 && ez > q.wheel.z + 0.05, `${T.name} ${no}: eye ${ex} ${ez}, wheel ${q.wheel.x} ${q.wheel.z}`); assert.ok(q.top < ez && q.doors.length >= 2 && q.doors.every(([a, b]) => b - a > 0.6 && b - a < 1.7), `${T.name}: ${q.doors}`); assert.ok(Math.abs(q.back ? q.back.x - q.seat[0] + 0.9 : 0) < 0.45, `${real}: the seat behind`);
+  }
+  for (const [n, I] of Object.entries(TABLE)) { assert.ok(I.dial, `${n} has instruments`); const [x, y, z, a] = I.dial, h = I.helm; assert.ok(x > h[0] + 0.03 && x < h[0] + 0.6 && Math.abs(y - h[1]) < 0.02 && z > h[2] - 0.2 && z < h[2] + 0.2 && a > -0.1 && a < 1.3, `${n}: instruments at ${I.dial}, wheel ${h}`); }
+  const tri = (t, no) => fittings({ t, no, hero: { real: modelOf(t, no) } }).index.count / 3; for (const [t, no] of [[2, 1], [3, 9], [8, 4]]) assert.ok(tri(t, no) > tri(0, 1) + 50, 'a partition');
+});
+test('a car keeps its worst dents', () => {
+  const hits = Array.from({ length: 14 }, (_, i) => ({ x: i, y: 0, z: 0.5, k: (i * 37 % 14) / 14 })), w = worst(hits, 8); assert.equal(w.length, 8); const least = Math.min(...w.map((h) => h.k)); assert.equal(hits.filter((h) => h.k > least).length, 7);
 });
