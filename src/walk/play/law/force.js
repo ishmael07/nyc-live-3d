@@ -11,7 +11,7 @@ export const CARS = [0, 1, 2, 3, 4, 5], CARS_LOW = [0, 1, 1, 2, 2, 3], SPEED = [
 export function createForce(G) {
   const { play, streets, traffic, roads, heat, me, low, rnd } = G, units = [], cops = [], q = [0, 0], prey = { x: 0, y: 0, h: 0, v: 0, len: 0.6, w: 0.6, foot: true }, MAXC = low ? 4 : 8, WANT = low ? CARS_LOW : CARS;
   let next = 3, blockT = 9, seen = false, by = null, peopleT = 0.5, radioT = 8, first = true, sayT = 0;
-  const visible = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); if (d < 16) return true; if (abs(wrap(atan2(dy, dx) - me.yaw)) > 1.0) return false; return streets.clear(me.x, me.y, x, y) > 0.9; };
+  const visible = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); if (d < 16) return true; if (d > 240) return false; if (abs(wrap(atan2(dy, dx) - me.yaw)) > 1.0) return false; return streets.clear(me.x, me.y, x, y) > 0.9; };
   const say = (c, L, ms) => { if (sayT > 0 || c.d > 26) return; sayT = 2.6; c.p.say(pick(L, rnd), ms); };
 
   // ---------------------------------------------------------------- officers on foot
@@ -39,7 +39,7 @@ export function createForce(G) {
     if (p.goal) return; if ((c.wait -= dt) > 0) return; if (!c.edge) { c.wait = 9; return; } const E = c.edge, w = walkway(E.e, E.side, clamp(E.u + E.dir * 16, 4, E.e.len - 4)); E.u += E.dir * 16; if (!w || E.u < 5 || E.u > E.e.len - 5) { E.dir *= -1; c.wait = 9 + rnd() * 16; const P = traffic.roads.at(E.e, 1, 0, clamp(E.u, 1, E.e.len - 1)); p.turn({ x: P[0], y: P[1] }); return; } p.go(w.x, w.y, { near: 0.5 }).then((ok) => { if (!ok) { E.dir *= -1; c.wait = 3 + rnd() * 5; } else if (rnd() < 0.25) c.wait = 4 + rnd() * 9; });
   }
   function copStep(c, dt) {
-    const p = c.p, V = play.vehicle, L = heat.level; c.t += dt; c.d = hypot(me.x - p.x, me.y - p.y); if (c.reel > 0) { c.reel -= dt; if (p.goal) p.stop(); return; } nearer(c, dt); if (G.over?.()) { if (c.d < 6) { if (p.goal) p.stop(); p.turn(me); } return; }
+    const p = c.p, V = play.vehicle, L = heat.level; c.t += dt; c.d = hypot(me.x - p.x, me.y - p.y); if (c.reel > 0) { c.reel -= dt; if (p.goal) p.stop(); return; } if (!c.under) nearer(c, dt); /* the cars of the street above do not push whoever stands in the station below */ if (G.over?.()) { if (c.d < 6) { if (p.goal) p.stop(); p.turn(me); } return; }
     const known = c.sees || (seen && c.d < 60) || heat.unseen < 2; if (L && known && !(G.hidden() && !c.under) && c.d < 90) {
       const slow = V ? abs(V.v || 0) < 1.8 : me.speed < 2; if (V) { const s = (V.kind === 'car') !== !!c.flip ? 1 : -1, w = (V.w || 1.9) / 2 + 0.5; c.door.x = V.x - sin(V.h) * w * s + cos(V.h) * 0.2; c.door.y = V.y + cos(V.h) * w * s + sin(V.h) * 0.2; } const of = V ? c.door : me;
       if (L === 1) { if (c.state !== 'stop') { c.state = 'stop'; c.t = 0; say(c, V && !slow ? LINES.pull : LINES.stop); } if (c.unit && V && !slow && c.d > 14) return board(c.unit); if (V && !slow) { p.stop(); p.turn(me); } else follow(c, of, c.d > 8 || c.t > 7, V ? 0.6 : 1.7); if (c.d < 2.9 && slow) { if (p.goal) p.stop(); p.turn(me); G.talk(c); } return; }
