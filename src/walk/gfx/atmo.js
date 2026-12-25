@@ -14,7 +14,7 @@ export const NIGHT_UNIT = 0.212, DAY_UNIT = 5.5e-5; // picture's units for one l
 // what the light of the open sky shall come to on the picture as the sun goes down. The eye opens by twelve stops between sunset and night: it needs a quarter of an hour for the first half of it
 const DUSK = [[-9, 0.0246], [-8.25, 0.041], [-7.5, 0.063], [-6.75, 0.082], [-6, 0.098], [-5.25, 0.112], [-4.5, 0.124], [-3.75, 0.136], [-3, 0.148], [-2.25, 0.16], [-1.5, 0.172], [-0.75, 0.186], [0, 0.202], [0.75, 0.216], [1.5, 0.226], [2.25, 0.235], [4, 0.25], [6.5, 0.262], [9, 0.275]];
 // The glow over the place where the sun went down is up to sixty times as bright as the sky overhead, more than any picture holds while the streets can still be seen: it is held back, as a photographer's graduated filter does. 1 / the brightness it is halved at
-const HOLD = [[-12, 0], [-9, 0.75], [-7.5, 1.6], [-6, 2.05], [-5, 1.85], [-4, 1.4], [-3, 0.95], [-2, 0.62], [-1, 0.5], [1, 0.5], [6, 0.42], [14, 0.2], [24, 0]];
+const HOLD = [[-13, 0], [-10, 1.07], [-9, 3.51], [-8, 3.37], [-7, 3.72], [-6, 4.18], [-5, 3.76], [-4, 3.07], [-3, 2.42], [-2, 1.96], [-1, 1.82], [0, 1.7], [1, 1.64], [6, 1.4], [14, 0.7], [26, 0.25], [50, 0.1]];
 const W0 = T0.w, H0 = T0.h, NC = T0.n, NA = T0.alts.length;
 /** Row for row the clear sky for one height of the sun, in lux per unit of solid angle: H0 x W0 x 3, the angle to the sun across. */
 function rows(alt, out) {
@@ -56,7 +56,7 @@ export function skyOf(alt, cloud = 0, o = {}) {
   // the light of the sun itself. Very low it is so red that no screen can show it: a little white in it, as every camera sees it
   const soft = (c, q, a = 0.12) => { const l = lum(c); return c.map((v, i) => mix(v, l * [1 + 0.3 * dusk, 1, 1 - 0.38 * dusk][i], a) * q); }, sunC = soft(beam(alt, 0), S), high = soft(beam(alt, 1), S, 0.12 + 0.13 * dusk), ice = soft(beam(alt, 2), S, 0.12 + 0.3 * dusk);
   const M = o.moon && o.moon.lux > 0 ? o.moon : null, mk = M ? (M.lux * unit) / luxOf(Math.max(M.alt, 0)) : 0, Q = mk * lum([1, 1, 1]) > 1e-9 ? rows(M.alt, R2) : null, mfit = Q ? mk * fit(M.alt) : 0, moonC = M ? [0.92, 1, 1.12].map((v) => (v * M.lux * unit * 0.8) / Math.max(0.05, Math.sin((Math.max(M.alt, 2) * PI) / 180))) : [0, 0, 0], swap = step(-3.6, -5.2, alt); // swap: the moon takes the place of the sun as the light that throws shadows
-  const E0 = level(R).map((v) => v * S), total = (lum(E0) + lum(sunC) * smu) * 0.36, grey = [total * 0.97, total, total * 1.05], Lz = 9 / (7 * PI), pale = 0.12 + 0.12 * step(0, -4, alt) * step(-10, -7, alt) + 0.22 * step(-1, 12, alt) /* a camera's film is less blue than the true sky */, hold = along(HOLD, alt), lamps = unit / NIGHT_UNIT, glow = lamps * (1 + 1.6 * k) * (1 + 0.7 * (o.white || 0)), tz = o.town;
+  const E0 = level(R).map((v) => v * S), total = (lum(E0) + lum(sunC) * smu) * 0.36, grey = [total * 0.97, total, total * 1.05], Lz = 9 / (7 * PI), pale = 0.12 + 0.12 * step(0, -4, alt) * step(-10, -7, alt) + 0.24 * step(-1, 12, alt) /* a camera's film is less blue than the true sky */, hold = along(HOLD, alt), lamps = unit / NIGHT_UNIT, glow = lamps * (1 + 1.6 * k) * (1 + 0.7 * (o.white || 0)), tz = o.town;
   for (let i = 0; i < SKY_W; i++) {
     const a = turn(i), u = (Math.abs(wrap(a - az)) / PI) * (W0 - 1), p = Math.min(W0 - 2, u | 0), f = u - p, um = Q ? (Math.abs(wrap(a - M.az)) / PI) * (W0 - 1) : 0, pm = Math.min(W0 - 2, um | 0), fm = um - pm, tk = tz ? 1 + tz.k * (0.5 + 0.5 * Math.cos(a - tz.az)) ** 3 : 1;
     for (let j = 0; j < H0; j++) {
