@@ -18,7 +18,7 @@ export function createSounds(play) {
   const now = () => performance.now() / 1000, late = (n, s) => now() - (recent.get(n) ?? -99) > s, done = (n) => recent.set(n, now());
   /** One sound; twice the same within a blink counts once, because two parts of the game may tell of the same thing. */
   function hit(name, at, o = {}) {
-    if (!game || !bus || !late(name, o.gap ?? 0.09)) return null; done(name); const near = !at || at === me || Math.hypot(at.x - me.x, at.y - me.y) < 0.4; if (name === 'horn') { honk(at, o.gain); return null; } if (name === 'siren') { burst('nyc-siren', [{ mode: 'yelp' }], 1.6, at, o.gain, 40); return null; } if (name === 'engine-start') { if (!eng) burst('nyc-engine', [{ motor: game.MOTORS.four }, { set: { rpm: 760 } }, { ev: 'start' }], 3, at, o.gain, 7, 0.5); return null; }
+    if (!game || !bus || !late(name, o.gap ?? 0.09)) return null; done(name); const near = !at || at === me || Math.hypot(at.x - me.x, at.y - me.y) < 0.4; if (name === 'horn') { honk(at, o.gain); return null; } if (name === 'siren') { burst('nyc-siren', [{ mode: 'yelp' }], 1.6, at, o.gain, 40); return null; } if (name === 'engine-start') { if (!eng && !(play.vehicle && (near || byMe(at.x, at.y)))) burst('nyc-engine', [{ motor: game.MOTORS.four }, { set: { rpm: 760 } }, { ev: 'start' }], 3, at, o.gain, 7, 0.5); return null; }
     return game.hit(ALIAS[name] || name, near ? { ...o } : muff ? { ...o, x: at.x, y: at.y, z: at.z, cut: muff, gain: (o.gain ?? 1) * 0.55 } : { ...o, x: at.x, y: at.y, z: at.z });
   }
   function burst(type, posts, sec, at, gain = 1, far = 12, k = 0.7) { const s = game.source(type, posts, { far, wet: 0.3 }); at && at !== me ? s.at(at, gain * k) : s.set(gain * k); setTimeout(() => s.end(0.15), sec * 1000); }

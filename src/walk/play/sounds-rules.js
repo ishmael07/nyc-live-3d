@@ -2,7 +2,7 @@
 const cl = (x, a, b) => (x < a ? a : x > b ? b : x), num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null), wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 /** [name, gain, seconds later] for a blow at `speed` m/s against 'car', 'wall', 'post', 'person' or 'bus'. */
 export function crashSound(speed, what = 'wall') {
-  const v = Math.abs(speed), k = cl(v / 14, 0.12, 1.2); if (what === 'glass') return [['glass', 0.8, 0]]; if (what === 'person') return [['fall', cl(0.5 + v / 16, 0.5, 1), 0.02], ...(v > 3 ? [['punch', cl(v / 10, 0.4, 1), 0]] : [])]; if (v < 1) return [['scrape', 0.25, 0]]; const L = [];
+  const v = Number.isFinite(speed) ? Math.abs(speed) : 3, k = cl(v / 14, 0.12, 1.2); if (what === 'glass') return [['glass', 0.8, 0]]; if (what === 'person') return [['fall', cl(0.5 + v / 16, 0.5, 1), 0.02], ...(v > 3 ? [['punch', cl(v / 10, 0.4, 1), 0]] : [])]; if (v < 1) return [['scrape', 0.25, 0]]; const L = [];
   if (v < 5) L.push(['crash-small', 0.35 + v * 0.11, 0]); else if (v < 15) L.push(['crash', 0.55 + k * 0.4, 0]); else L.push(['crash-big', 0.9 + k * 0.15, 0], ['hubcap', 0.8, 0.5]); if (what === 'post') L.push(['post', cl(0.4 + v / 14, 0.4, 1.1), 0]); if (what === 'bus') L.push(['metal', 0.7, 0.04]); if (v > 7) L.push(['glass', cl(v / 20, 0.35, 0.9), 0.05]); if (v > 4 && what !== 'post') L.push(['scrape', cl(v / 18, 0.2, 0.7), 0.12]); return L;
 }
 const M = { gas: 0, brake: 0, slip: 0, side: 0, hand: 0, rough: 0, air: 0 };
