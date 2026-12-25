@@ -21,7 +21,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   const heard = async (ms) => { for (let i = 0; i < ms / 50 && ctx.state !== 'running'; i++) await new Promise((y) => setTimeout(y, 50)); return ctx.state === 'running'; };
   // one vehicle's synthesizer: on the audio thread, or on the page where there is none
   function synth(type, chs = 1) {
-    if (!own) { const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [chs] }); return { n, post: (m) => n.port.postMessage(m) }; }
+    if (!own) { const n = new AudioWorkletNode(ctx, type, { numberOfInputs: 0, outputChannelCount: [chs], processorOptions: { half: few } }); return { n, post: (m) => n.port.postMessage(m) }; }
     const p = new own.TYPES[type](), n = ctx.createScriptProcessor(2048, 1, chs), part = Array.from({ length: chs }, () => new Float32Array(128)); n.onaudioprocess = (e) => { for (let i = 0; i < 2048; i += 128) { p.process(null, [part]); for (let c = 0; c < chs; c++) e.outputBuffer.getChannelData(c).set(part[c], i); } };
     return { n, post: (m) => p.port.onmessage({ data: m }) };
   }
