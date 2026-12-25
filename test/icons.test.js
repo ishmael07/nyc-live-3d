@@ -75,6 +75,10 @@ test('floodlight from below: a wall shines, the wall just above a ledge lies in 
   const o = bakeFlood(p, n, i, () => true, () => true, { low: false }), at = (q) => [0, 1, 2, 3].reduce((s, k) => s + o[q * 4 + k], 0) / 4; for (const v of o) assert.ok(v >= 0 && v <= 127);
   assert.ok(at(0) > 80, `open wall ${at(0)}`); assert.ok(at(1) < 45, `above the ledge ${at(1)}`); assert.ok(at(2) > at(1) + 25, `far above it ${at(2)}`);
 });
+test('a hand-made shape of the map folds away where a model stands, else one would stand inside the other', async () => {
+  const { buildLandmarks } = await import('../src/city/landmarks.js'); let n = 0; for (const l of buildLandmarks()) for (const m of all) if (m.rings.some((r) => inside(r[0], l.x, l.y))) { n++; const o = l.mesh.own; for (let i = 0; i < o.length; i += 2) assert.ok(l.gone || (o[i] === 0 && o[i + 1] === 0), `${m.name}: the old shape stays`); }
+  assert.ok(n >= 2, 'the Statue of Liberty and the Vessel have such a shape');
+});
 test('nobody of the crowd walks over the sunken plaza', async () => {
   const { pitOf } = await import('../src/walk/icons/rock.js'), e = table.find((q) => q.closed), H = 1.2, n = 96, [ox, oy] = [e.at[0] - 110, e.at[1] - 10], c = { solid: new Uint8Array(n * n), ox, oy }, C = Math.cos(e.turn), S = Math.sin(e.turn); assert.ok(fence(c, H, table) > 500);
   const shut = (x, y) => c.solid[Math.floor((e.at[1] + x * S + y * C - oy) / H) * n + Math.floor((e.at[0] + x * C - y * S - ox) / H)] === 1, [a, b, d, f] = pitOf.rect; for (let k = 0; k <= 20; k++) for (let l = 0; l <= 20; l++) assert.ok(shut(a + ((d - a) * k) / 20, b + ((f - b) * l) / 20), `${k} ${l}`);

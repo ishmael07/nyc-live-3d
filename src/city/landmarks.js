@@ -131,7 +131,7 @@ export function buildLandmarks() {
   add(-73.92199, 40.78255, 11.5, (M, l) => { M.ox = UP; M.oy = 360; archBridge(M, l(-73.92338, 40.78359), l(-73.92061, 40.78151), 52, 10, STEEL.red); M.ox = UP + 1; for (const p of [l(-73.92338, 40.78359), l(-73.92061, 40.78151)]) M.box(p[0], p[1], 14, 30, Math.atan2(-231, 233), 0, 40, [176, 160, 136]); });
   add(-74.1422, 40.6417, 11.5, (M, l) => { M.ox = UP; M.oy = 400; archBridge(M, l(-74.1453, 40.6379), l(-74.1391, 40.6455), 58, 13, STEEL.grey, 24); });
   add(-73.9288, 40.7283, 12, (M, l) => stayed(M, l(-73.9299, 40.7267), l(-73.9279, 40.7301), 60, 18, STEEL.white, 9, 150, 27));
-  add(-74.04453, 40.68925, 12, (M) => liberty(M));
+  add(-74.04453, 40.68925, 12, (M) => { M.ox = M.oy = 0; liberty(M); }); // folds away on foot while her model stands, as the Vessel does
   add(-73.84507, 40.7464, 13, (M) => { // Unisphere
     const R = 18.3, z = 24.5, c = [176, 182, 186], S = (la, lo) => [R * Math.cos(la) * Math.cos(lo), R * Math.cos(la) * Math.sin(lo), z + R * Math.sin(la)], r = Math.PI / 180;
     for (let lo = 0; lo < 360; lo += 20) for (let la = -80; la < 80; la += 16) M.bar(S(la * r, lo * r), S((la + 16) * r, lo * r), 0.22, c);
