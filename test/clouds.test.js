@@ -51,3 +51,7 @@ test('the shadows of the clouds need no picture of their own: by day they lie in
   const body = HEAD.replace(/\/\/[^\n]*/g, ''), names = [...body.matchAll(/uniform\s+(?:(?:highp|lowp|mediump)\s+)?(?:sampler2D|sampler2DArray|sampler2DShadow|sampler3D|samplerCube)\s+(\w+)/g)].map((m) => m[1]);
   const read = names.filter((n) => (body.match(new RegExp(`\\b${n}\\b`, 'g')) || []).length > 1).sort(); assert.deepEqual(read, ['uBlk', 'uCsm', 'uEnvC', 'uLampM', 'uVol'], 'five pictures for the light in every material, no more');
 });
+test('a low sun lights a deck from below only while the west is open: rain and snow shut it out, a high sun shines on the tops in any weather', () => {
+  const at = (w, up) => { const C = createClouds({ low: true, S: { value: new THREE.Vector4() } }), T = skyOf(3, w.cloud); C.light(T, up); C.update({}, () => {}, new THREE.Vector3(0, Math.sqrt(1 - up * up), up), w, { x: 0, y: 0 }, 0.016, true); const l = C.U.uClS.value.y / T.high[1]; return l; };
+  assert.ok(at({ cloud: 0.3 }, 0.03) > 0.95); const deck = at({ cloud: 0.86 }, 0.03); assert.ok(deck > 0.2 && deck < 0.7, `${deck}`); for (const w of [{ cloud: 1, rain: 1 }, { cloud: 0.95, snow: 1 }]) assert.ok(at(w, 0.03) < 0.02); assert.ok(at({ cloud: 1, rain: 1 }, 0.5) > 0.95);
+});
