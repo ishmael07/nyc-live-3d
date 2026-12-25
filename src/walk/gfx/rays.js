@@ -7,7 +7,7 @@
 import { HEAD } from '../shade.js';
 const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; e-=clamp(e,-.004,.004); /* eight bits have no middle: without this, flat ground leans by a quarter of a degree and its mirror image does not cover the panorama below it */ vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.); return normalize(v); }';
 const IGN = 'float ign(vec2 p,float f){ return fract(52.9829189*fract(dot(p+f*5.588238,vec2(.06711056,.00583715)))); }';
-export const WORLD = 'varying vec2 vUv; varying vec3 vWpos; void main(){ vUv=uv; vWpos=vec3(0.); gl_Position=vec4(position.xy,0.,1.); }';
+export const WORLD = 'varying vec2 vUv; varying vec3 vWpos; void main(){ vUv=uv; vWpos=vec3(0.); /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }';
 /** uKnown: how much of what shines by itself counts: by day all of it, after dark lamps.js has given most of it to the street already. Out: light times share, share of the place that is not sky. */
 export const SRC = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tP, tZ; uniform vec2 uPx; uniform float uKnown, uMost; void main(){ vec4 s=vec4(0.); for(int i=0;i<4;i++){ vec2 u=vUv+vec2(i<2?-1.:1.,(i&1)==0?-1.:1.)*uPx; vec3 c=min(texture2D(tC,u).rgb,vec3(uMost)); vec4 q=texture2D(tP,u); if(texture2D(tZ,u).r>4e3) continue;
   if(q.r+q.g+q.b+q.a<.004) c*=uKnown; float k=1./(1.+max(c.r,max(c.g,c.b))/uMost*8.); s+=vec4(c*k,k); } float n=s.a; gl_FragColor=n>0.?vec4(s.rgb/n,1.)*min(n*1.5,1.):vec4(0.); }`;

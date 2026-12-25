@@ -50,7 +50,7 @@ const VERT = /* glsl */ `precision highp float; precision highp int; precision h
 uniform usampler2D uBld; uniform sampler2D uLvl; varying vec3 vWpos;${VARY}
 void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vS=texelFetch(uBld,o+ivec2(6,0),0); vI=ivec4(slot,flags,row,seed); }
 float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
-void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
+void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
 void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
 `;
 const FAR_VS = VERT + WARY + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld, aWay;

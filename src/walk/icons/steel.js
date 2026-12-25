@@ -23,7 +23,7 @@ export class Smith extends Mason {
   veil(t0, t1, o, [a, b], [c, d], u0 = t0, u1 = t1, one = false) { return this.sheet([t0, o, a], [t1, o, c], [t1, o, d], [t0, o, b], [[u0, 0], [u1, 0], [u1, d - c], [u0, b - a]], one); }
 }
 /** Shadows of the bridges: everything but the see-through sheets. */
-const DARK = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aS; void main(){ gl_Position=aS.z>254.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }' });
+const DARK = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aS; void main(){ /*hill:level*/gl_Position=aS.z>254.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }' });
 
 /** One model made of pieces in order along the bridge: [t0, t1, build(M)]. Works for a few milliseconds a call; true when the geometry is there. */
 export class Strip {

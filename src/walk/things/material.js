@@ -40,7 +40,7 @@ export function thingMaterial(layer, files, pool, rich) {
   if (layer === 2) { m.forceSinglePass = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } // what a pane mirrors is not dimmed by how clear it is
   const copy = { get value() { return pool.more; } };
   m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(layer === 1 ? { CUT: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
-  m.onBeforeCompile = (s) => {
+  /*hill:stand*/ m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uGlow: GLOW, uEyes: EYES, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`).replace('#include <map_fragment>', `${DISSOLVE}${LOOK} diffuseColor=vec4(tC,${layer ? 'tA.a' : '1.'});`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=tMe; roughnessFactor=max(.045,roughnessFactor*tRo);')

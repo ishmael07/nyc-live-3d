@@ -54,7 +54,7 @@ function joints(T, a, b, f) {
 
 // The share of a box: F = 1/(2 pi) * sum over the edges of its outline of (angle of the edge) * (normal of the plane through the edge and the point). Sides turned to the point show their upper edge, sides turned
 // away the lower one, so that a box in the air shows its bottom. If it stands on another box (vC.w: how much of its bottom that one hides), the two together hide what they cover both only once. The whole vector and not only its upward part is kept: it says at once how much an upright face loses.
-const VS = 'attribute vec4 aA, aB, aC; uniform vec3 uAt; varying vec2 vP; flat varying vec4 vA, vB, vC; void main(){ vec2 q=position.xy*(aB.xy+aC.z); vP=q; vA=aA; vB=aB; vC=aC; vec2 w=aA.xy+vec2(aA.z*q.x-aA.w*q.y,aA.w*q.x+aA.z*q.y); gl_Position=vec4((w-uAt.xy)*uAt.z,0.,1.); }';
+const VS = 'attribute vec4 aA, aB, aC; uniform vec3 uAt; varying vec2 vP; flat varying vec4 vA, vB, vC; void main(){ vec2 q=position.xy*(aB.xy+aC.z); vP=q; vA=aA; vB=aB; vC=aC; vec2 w=aA.xy+vec2(aA.z*q.x-aA.w*q.y,aA.w*q.x+aA.z*q.y); /*hill:none*/gl_Position=vec4((w-uAt.xy)*uAt.z,0.,1.); }';
 const FS = /* glsl */ `precision highp float; varying vec2 vP; flat varying vec4 vA, vB, vC;
 float arc(float x, float s2){ float y=abs(x), g=1.570661+y*(-.99217+y*(.711311+y*(-.400932+y*.111266))); return x<0.?3.1415927*inversesqrt(max(s2,1e-12))-g:g; } // angle over sine of two directions, from their cosine (and the square of the sine): a fit, 0.0001 off at most
 vec3 ed(vec3 a, vec3 b){ vec3 c=cross(a,b); return c*arc(dot(a,b),dot(c,c)); }

@@ -37,7 +37,7 @@ void main(){
   foot=step(.5,uCutK.z); cut=own.x>-32700.?cutAt(own*modelMatrix[0][0]+modelMatrix[3].xy):mark<-1.5?0.:mark<-.5?foot:mark>1.5?1.-foot:0.; // -32767: a great bridge, which has a model of its own on foot, near and far; -32764 and -32763: seen on foot only
   if(foot>.5&&mark>-.5&&mark<3.5&&(mod(mark,2.)<.5||w.z>.01)) w.z+=own.y*.1; vW=w.xyz; /* bridges hang high on foot: see landmarks.js */ vTop=position4.w*modelMatrix[2][2];
   vU=wall*.01; vN=nor.xyz/127.; vH=floor(nor.xy/8.); vC=look.rgb/255.; vC*=vC; float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; vSeed=nor.w; vStyle=look.a-128.*small;
-  gl_Position=projectionMatrix*w;
+  /*hill:level*/gl_Position=projectionMatrix*w;
   if(cut>mix(.8,.3,small)) gl_Position=vec4(2.,2.,2.,1.); // the new layer draws this building: every corner to one point outside the picture
 }`;
 
@@ -157,7 +157,7 @@ float glow=1., lit2=step(.3,hs);
   #include <colorspace_fragment>
 }`;
 
-export const GROUND_VS = /* glsl */ `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*w; }`;
+export const GROUND_VS = /* glsl */ `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; /*hill:drape*/gl_Position=projectionMatrix*w; }`;
 export const GROUND_FS = /* glsl */ `
 varying vec3 vW; uniform sampler2D uWater; uniform vec4 uWaterB;
 void main(){
@@ -177,7 +177,7 @@ void main(){
   float s=inst.z*.01*modelMatrix[2][2], a=inst.w*.35, c=cos(a), q=sin(a); vec3 p=position;
   p.xy=mat2(c,q,-q,c)*p.xy; p.xy*=1.+.25*sin(inst.w*1.7); p.z*=1.+.22*sin(inst.w*2.9);
   vec3 o=modelMatrix[3].xyz+vec3(inst.xy*modelMatrix[0][0],0.); vW=o+p*s*uGrow; vN=normal; vN.xy=mat2(c,q,-q,c)*vN.xy; vPart=part; vS=inst.w;
-  gl_Position=projectionMatrix*vec4(vW,1.); vNear=1.;
+  /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.); vNear=1.;
 #ifndef CAST
   if(fract(inst.w*.137)<uSeason.x){ vNear=smoothstep(uNearR*.8,uNearR,distance(o.xy,uEye.xy)); if(vNear<=0.) gl_Position=vec4(2.,2.,2.,1.); } // real branches are drawn there instead
 #endif
@@ -218,7 +218,7 @@ void main(){
   vec3 k=vec3(vec2(1.+.25*sin(inst.w*1.7)),1.+.22*sin(inst.w*2.9)); p.xy=R*p.xy; p*=k; d.xy=R*d.xy; d=normalize(d*k);
   vec3 o=vec3(inst.xy,0.), w=o+p*s; vV=uEye-w; float dist=length(vV); vV/=max(dist,.01); vT=normalize(cross(d,vV)+1e-5);
   float r=max(rad*s,dist*.00042)*(1.-smoothstep(uNearR*.86,uNearR,distance(o.xy,uEye.xy))); // never thinner than a fraction of a pixel, thins out towards the edge of the circle
-  vW=w+vT*side*r; vSide=side; vS=inst.w; gl_Position=projectionMatrix*vec4(vW,1.);
+  vW=w+vT*side*r; vSide=side; vS=inst.w; /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.);
 }`;
 export const TWIG_FS = /* glsl */ `
 varying vec3 vW; varying vec3 vT; varying vec3 vV; varying float vSide; varying float vS;

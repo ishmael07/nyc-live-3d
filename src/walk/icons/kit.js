@@ -298,7 +298,7 @@ void main(){ vP=uv; vB=aB; float hi=mod(floor(aS.w+.5),2.), h2=mod(floor(aS.y+.5
     P.x+=st*sign(P.y)*.24*max(0.,1.-P.z/.9); P.y=P.y+sign(P.y)*max(0.,-st*sign(P.y))*.12*max(0.,1.-P.z/.9)+P.z*(.05+.05*h); P.x+=P.z*P.z*.05; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a)); P.xy=r*P.xy+uRink.xy+vec2(cos(q)*rx,sin(q)*ry); P.z+=uRink.z; Nm.xy=r*Nm.xy; }
   vPm=P; vEye=(inverse(modelMatrix)*vec4(uEyeW,1.)).xyz;
   #endif
-  vN=mat3(modelMatrix)*Nm; vec4 w=modelMatrix*vec4(P,1.); vWpos=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+  vN=mat3(modelMatrix)*Nm; vec4 w=modelMatrix*vec4(P,1.); vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 // Window rows (texels 5-11): strip width, depth of the strip, windows in it, gap | sill height, window height, depth of the glass, window width | panes across, panes up, frame, bar |
 // glass colour, reflection | spandrel colour, carving | frame colour, metal | share of blinds, share lit at night, brightness of the rooms, metal of the spandrel.
 const FS = /* glsl */ `

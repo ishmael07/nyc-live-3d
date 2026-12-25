@@ -25,7 +25,7 @@ export function createStreets({ quality, base, pits = [] }) {
   const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...MAT };
   // Each block has materials of its own (the program is shared): three.js does not send new values between two things of the same material.
   const pool = [], own = () => ({ uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() } }), makeGround = (mine) => { const ground = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
-  ground.onBeforeCompile = (s) => {
+  /*hill:drape*/ ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, mine); const put = (k, a, b) => { s[k] = s[k].replace(a, b); }, V = 'vertexShader', P = 'fragmentShader';
     put(V, '#include <common>', `#include <common>\n${VERTEX.head}`); put(V, '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX.body}`); put(V, '#include <project_vertex>', `#include <project_vertex>\n${VERTEX.tail}`);
     put(P, '#include <common>', `#include <common>\n${text.head}`); put(P, '#include <map_fragment>', text.body); put(P, '#include <roughnessmap_fragment>', ROUGH); put(P, '#include <metalnessmap_fragment>', METAL); put(P, '#include <normal_fragment_maps>', NORMAL);

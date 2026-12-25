@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 const MAX = 640, BODIES = 40, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
-void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
+void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; /*hill:none*/gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2(i,j),ivec2(0),m),0).r); if(n>=.999999) discard;
   vec2 s=gl_FragCoord.xy/uSize*2.-1.; vec4 w=uInv*vec4(s,n*2.-1.,1.); w/=w.w; vec3 q=vec3(dot(vI0,w),dot(vI1,w),dot(vI2,w)); if(any(lessThan(q,vLo))||any(greaterThan(q,vHi))) discard;

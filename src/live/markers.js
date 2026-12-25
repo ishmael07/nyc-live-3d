@@ -13,7 +13,7 @@ export function createMarkers(atlas) {
     vertexShader: `attribute vec3 iPos; attribute vec4 iA; attribute vec3 iCol; uniform vec2 res, grid; varying vec2 q, vUv; varying float mode; varying vec3 col; varying vec2 dir;
       void main(){ vec4 c = projectionMatrix * vec4(iPos,1.); vec4 h = projectionMatrix * vec4(iPos + vec3(cos(iA.w), sin(iA.w), 0.)*8.,1.);
         vec2 d = (h.xy/h.w - c.xy/c.w)*res; dir = length(d) > 1e-4 ? normalize(d) : vec2(1.,0.); mode = iA.z; col = iCol; q = position.xy*1.5;
-        vec2 px = position.xy*1.5*iA.y; c.xy += px*2./res*c.w; gl_Position = c;
+        vec2 px = position.xy*1.5*iA.y; c.xy += px*2./res*c.w; /*hill:none*/gl_Position = c;
         vec2 cell = vec2(mod(iA.x, grid.x), floor(iA.x/grid.x)); vUv = (cell + .5)/grid; }`,
     fragmentShader: `uniform sampler2D map; uniform vec2 grid; varying vec2 q, vUv; varying float mode; varying vec3 col; varying vec2 dir;
       void main(){ float along = dot(q,dir), side = abs(dot(q, vec2(-dir.y,dir.x)));

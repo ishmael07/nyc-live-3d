@@ -35,7 +35,7 @@ function models() {
   return m;
 }
 const PIT = { // looks into a box with steps: x runs down the stairs
-  vertexShader: 'varying vec3 p, e; void main(){ vec4 w = instanceMatrix*vec4(position,1.); mat3 r = mat3(instanceMatrix); p = position; e = (uEye - w.xyz)*r/vec3(dot(r[0],r[0]),dot(r[1],r[1]),1.) + position; gl_Position = projectionMatrix*modelViewMatrix*w; }',
+  vertexShader: 'varying vec3 p, e; void main(){ vec4 w = instanceMatrix*vec4(position,1.); mat3 r = mat3(instanceMatrix); p = position; e = (uEye - w.xyz)*r/vec3(dot(r[0],r[0]),dot(r[1],r[1]),1.) + position; /*hill:stand*/gl_Position = projectionMatrix*modelViewMatrix*w; }',
   fragmentShader: `precision highp float; varying vec3 p, e; uniform float night; uniform vec3 day;
     void main(){ vec3 d = normalize(p - e); float L = ${L.toFixed(2)}, W = ${(W / 2).toFixed(3)}, s = 0.62; d.z = min(d.z, -1e-4);
       vec3 o = vec3(p.x + L*.5, p.y, 0.); float ty = ((d.y > 0. ? W : -W) - o.y)/(abs(d.y) < 1e-5 ? 1e-5 : d.y), q = d.z + s*d.x, ts = q < -1e-5 ? (-s*o.x)/q : 1e4, tx = d.x > 1e-5 ? (L - o.x)/d.x : 1e4; ts = max(ts, 0.);

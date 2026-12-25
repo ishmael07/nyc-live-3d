@@ -6,7 +6,7 @@ import { createBoats } from './icons/bridges/boats.js';
 import { GLSL_SEEN as GLSL_SKY } from './gfx/atmo.js'; // the picture of the finished sky with its clouds
 
 export const TIDE = -1.45;
-const VERT = 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }';
+const VERT = 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*q; }';
 const BOATS = 4;
 const FRAG = /* glsl */ `
 uniform sampler2D uShore, tSky; uniform vec4 uShoreB; uniform float uNear, uIce; uniform vec3 uWind; uniform vec4 uBoat[4], uBoatV[4];

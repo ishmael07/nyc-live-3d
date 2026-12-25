@@ -8,7 +8,7 @@ import { ENVAT } from './daylight.js';
 import { TUBE_AT } from './tube.js';
 import { GLSL_CLOUD_SUN } from './clouds.js';
 export { EVEN, SOFT, EYE, LAST } from './film.js';
-export const QUAD = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
+export const QUAD = 'varying vec2 vUv; void main(){ vUv=uv; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }';
 /** Half size, metres. Always the same corner of the four pixels: near and far in turn would make flat walls look rough. */
 export const LIN = /* glsl */ `uniform sampler2D tDepth; uniform vec4 uK; void main(){ float d=texelFetch(tDepth,ivec2(gl_FragCoord.xy)*2,0).r; gl_FragColor=vec4(d>=.999999?1e5:uK.x*uK.y/(uK.y-d*(uK.y-uK.x))); }`;
 /** Corners get less light (ground truth ambient occlusion, Jimenez 2016) and the last centimetres between a thing and the ground, which no shadow map holds. */

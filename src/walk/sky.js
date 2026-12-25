@@ -30,7 +30,7 @@ void main(){
 const STAR = { vs: /* glsl */ `attribute vec4 aC; uniform mat3 uTurn; uniform float uPt, uLight, uT; varying vec3 vC; uniform vec3 uSunV;
 ${GLSL_CLOUDS}
 void main(){ vec3 d=uTurn*position; float z=max(d.z,.02), X=1./(z+.025*exp(-11.*z)); d.z+=.0003/(z+.06); vC=vec3(0.); gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; if(d.z>.01){ cloudy(d,vec3(0.)); float tw=1.+.22*smoothstep(.5,.1,d.z)*step(aC.w,8.)*sin(uT*(7.+aC.w)+aC.w*40.); // low stars twinkle
-    float f=uLight*exp(-.26*X)*tw*gThru; vC=aC.rgb*f*vec3(1.,1.-.012*X,1.-.035*X); if(max(vC.r,vC.b)>.002){ vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*d,1.); gl_Position=p.xyww; gl_Position.z*=.9999998; gl_PointSize=uPt; } } }`,
+    float f=uLight*exp(-.26*X)*tw*gThru; vC=aC.rgb*f*vec3(1.,1.-.012*X,1.-.035*X); if(max(vC.r,vC.b)>.002){ vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*d,1.); /*hill:none*/gl_Position=p.xyww; gl_Position.z*=.9999998; gl_PointSize=uPt; } } }`,
   fs: /* glsl */ `varying vec3 vC; void main(){
   #ifdef TWO
     gB=vec4(.5,.5,1.,0.);
@@ -43,7 +43,7 @@ ${GLSL_CLOUDS}
 void main(){ vec2 u=vUv*2.-1., q=vec2(u.x+u.y,u.x-u.y)*.5; vec3 d=normalize(vec3(q,1.-abs(q.x)-abs(q.y)+1e-4)), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,uLive),0.); c=cloudy(d,c); gl_FragColor=vec4(max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,.83333),0.),1.); }`; // as pale as the table: who reads either of them makes it livelier himself
 export function createSky(low, ultra = false) {
   const air = [1, 1, 1], clouds = createClouds({ low, ultra, S: W.uCloudS }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uT: { value: 0 }, uLive: { value: 1.2 }, uSunD: V4(0, 0, 1, 1), uSunC: V3(), uMoon: V4(0, 0, -1, 0.0045), uMoonS: V3(1, 0, 0), uMoonN: V3(0, 0, 1), uMoonC: V3(), uMoonK: { value: new THREE.Vector2(0, 1) }, ...clouds.U };
-  const vs = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; gl_Position.z*=.9999999; }';
+  const vs = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); /*hill:none*/gl_Position=p.xyww; gl_Position.z*=.9999999; }';
   const mat = (defines, two) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: vs, fragmentShader: (two ? OUT2 : '') + DOME, side: THREE.BackSide, depthWrite: false, toneMapped: false });
   const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat(low ? { DISC: 1 } : { DISC: 1, CLOSE: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;
   // the stars: places in the sky's own frame, which one turn brings over the city
@@ -52,7 +52,7 @@ export function createSky(low, ultra = false) {
   stars.onBeforeRender = (r, _, cam) => { r.getCurrentViewport(vp); const a = 2 / (cam.projectionMatrix.elements[5] * vp.w), px = Math.max(5, vp.w / 150); SU.uPt.value = px; SU.uLight.value = (14 * 2.54e-6 * light) / (a * a * (px / 6) ** 2 * 3.49); }; let light = 0; // the light of a star of magnitude 0, in lux, over the points of the picture that it is spread over. Six times what a camera would catch: eyes that have got used to the dark see more
   function chart(t) { if (Math.abs(t - starT) > 3 * 86400000 || !starT) { starT = t; const D = new Date(t); [...starsAt(D), ...planetsAt(D)].forEach((q, i) => { const c = tint(q.bv), f = 10 ** (-0.4 * q.mag); SP.set(q.dir, i * 3); SC.set([c[0] * f, c[1] * f, c[2] * f, q.name ? 9 : (i * 0.618) % 1 * 6], i * 4); }); sg.attributes.position.needsUpdate = sg.attributes.aC.needsUpdate = true; } if (Math.abs(t - turnT) > 1500) { turnT = t; const G = toGround(days(new Date(t))); SU.uTurn.value.set(...G[0], ...G[1], ...G[2]); } }
   const probe = new THREE.Scene(), pd = new THREE.Mesh(geo, mat({}, false)); pd.frustumCulled = false; probe.add(pd);
-  const P = low ? 512 : 1024, seen = new THREE.WebGLRenderTarget(P, P, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }), picture = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SEEN, depthTest: false, depthWrite: false, toneMapped: false })); seen.scissorTest = true; U.tSeen = { value: seen.texture }; let row = 0, first = true;
+  const P = low ? 512 : 1024, seen = new THREE.WebGLRenderTarget(P, P, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }), picture = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SEEN, depthTest: false, depthWrite: false, toneMapped: false })); seen.scissorTest = true; U.tSeen = { value: seen.texture }; let row = 0, first = true;
   return { dome, probe, U, clouds, picture, programs: [...clouds.programs, picture.material], stars,
     dusk: clouds.dusk,
     /** One step per frame of the clouds and of the picture for the mirrors. sun: where it really stands. */

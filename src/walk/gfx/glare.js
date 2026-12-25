@@ -79,7 +79,7 @@ export function createGlare({ walk, view, boards, low }) {
       void main(){ vec3 v=aP.xyz-cameraPosition; float d=max(length(v),.01), h=max(0.,(d-uHazeK.x)*uHazeK.y), k=aN.w*exp(-.7*(h*sqrt(h)+h*.35)); q=position.xy; vec4 c=viewMatrix*vec4(aP.xyz,1.); vec2 R; float px=d*uPix;
         if(aN.z<-.5){ R=vec2(aP.w,aN.x); vK=vec2(-1.,0.); k*=smoothstep(4.,30.,d); } // the shine before a screen
         else { if(aN.z>0.) k*=.03+.97*pow(max(-dot(v.xy,aN.xy)/max(length(v.xy),.01),0.),aN.z); float r=max(aP.w*(.34+d*.019)*uHalo,px*3.); R=vec2(r); vK=vec2(max(.085*aP.w,px*.62)/r,min(1.,aP.w*.13/(px*.5))); c.xyz*=1.-min(.25,(.3+d*.01)/d); k*=1./(1.+d*d*1.6e-6); }
-        vC=aC.rgb*k; c.xy+=q*R; gl_Position=projectionMatrix*c; if(k<.003||c.z>-.3) gl_Position=vec4(2.,2.,2.,1.); }`,
+        vC=aC.rgb*k; c.xy+=q*R; /*hill:stand*/gl_Position=projectionMatrix*c; if(k<.003||c.z>-.3) gl_Position=vec4(2.,2.,2.,1.); }`,
     fragmentShader: `uniform float uAir; varying vec2 q; varying vec3 vC; flat varying vec2 vK;
       void main(){ float r2=dot(q,q), f; if(vK.x<0.){ vec2 e=1.-q*q; if(min(e.x,e.y)<=0.) discard; f=e.x*e.x*e.y*e.y; } else { if(r2>=1.) discard; float r=sqrt(r2), e=1.-r, c=r/vK.x; f=2.6*exp(-c*c)*vK.y+e*e*(.42/(1.+r2*34.)+.060+.10*uAir)+.10*e*e*e*exp(-min(abs(q.x),abs(q.y))*60.); } gl_FragColor=vec4(vC*f,1.); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 30; group.add(mesh); mesh.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); U.uPix.value = 2 / (cam.projectionMatrix.elements[5] * (t ? t.height : r.domElement.height)); };

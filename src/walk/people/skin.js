@@ -95,7 +95,7 @@ const SUN = 'sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix))'
 /** u: uniforms of this body (see body.js: pictures, eyes, cloth); level: 'fine' with single hairs, pores and the weave | 'mid' the face still moves | 'lean'. Returns { mat, depth, U } */
 export function bodyMaterial(bones, outfits, u, level = 'fine') {
   const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define NEARBY\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
-  mat.onBeforeCompile = (s) => {
+  /*hill:legs*/ mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
       .replace('#include <beginnormal_vertex>', `vec4 pX,pY,pZ; pose(pX,pY,pZ); int oRow=int(aAnim.w+.5); vec4 c0=texelFetch(uCols,ivec2(0,oRow),0); vec3 pRest=position;
@@ -134,10 +134,10 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if(gThin>.5) gl_FragColor.a+=2.; // strands thinner than a pixel: the frames together draw them');
   };
   mat.customProgramCacheKey = () => `body|${level}`; shade(mat, { wet: 0.35, up: false });
-  { const all = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { all(s, r); if (!s.fragmentShader.includes('envL(vWpos,reflect(-wv,wn),material.roughness)') || !s.fragmentShader.includes(SUN)) console.error('people: shade() changed, their skin and shadows need a look');
+  { const all = mat.onBeforeCompile; /*hill:legs*/ mat.onBeforeCompile = (s, r) => { all(s, r); if (!s.fragmentShader.includes('envL(vWpos,reflect(-wv,wn),material.roughness)') || !s.fragmentShader.includes(SUN)) console.error('people: shade() changed, their skin and shadows need a look');
     s.fragmentShader = s.fragmentShader.replace(SUN, 'sunVis(vWpos+uSunV*.026+inverseTransformDirection(geometryNormal,viewMatrix)*.014,inverseTransformDirection(geometryNormal,viewMatrix))') /* the body that throws the shadow is a rough one: it must not lie on the fine one in patches */
       .replace('envL(vWpos,reflect(-wv,wn),material.roughness)', 'envL(vWpos,blurR(reflect(-wv,wn),material.roughness),min(1.,material.roughness*1.75))').replace('//PAINT', '').replace('void main() {', `${PAINT}\nvoid main() {`); }; } // our painting uses what shade() brings
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,press(position)));'); }; depth.customProgramCacheKey = () => 'body-depth';
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); /*hill:legs*/ depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,press(position)));'); }; depth.customProgramCacheKey = () => 'body-depth';
   depth.userData.bones = bones; // gfx/field.js asks here where feet and knees are: the soft shade on the ground walks along
   return { mat, depth, U };
 }
@@ -151,11 +151,11 @@ vec3 corner(){ uvec4 d=texelFetch(uFar,ivec2(gl_VertexID,int(aBody.z+.5)),0); ve
 /** Everybody far away in one call: the card itself takes the corners of the right body out of a texture. */
 export function farMaterial(bones, outfits, u) {
   const U = { uBones: { value: bones }, uCols: { value: outfits }, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
-  mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, U);
+  /*hill:legs*/ mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FARVS}\nvarying vec3 vF; flat varying vec3 vC; flat varying vec2 vI;`).replace('#include <beginnormal_vertex>', 'vec3 at=corner(), objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=at;').replace('#include <fog_vertex>', '#include <fog_vertex>\n vF=gU.xyw; vC=texelFetch(uCols,ivec2(int(gU.z+.5),int(aAnim.w+.5)),0).rgb; vI=vec2(aBody.w,gU.z);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF; flat varying vec3 vC; flat varying vec2 vI; uniform mediump sampler2DArray uFarMap;//PAINT').replace('#include <color_fragment>', '{ if(vI.x!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.x>0.?r<vI.x:r>=-vI.x) discard; } vec4 t=texture(uFarMap,vF); diffuseColor.rgb=t.rgb*mix(vI.y<5.5?vC:vec3(1.),vC,t.a); }').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vI.y<.5?mix(.9,.55,smoothstep(.02,.16,diffuseColor.g)):.88;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectSpecular*=.4; reflectedLight.directSpecular*=.6;'); };
   mat.customProgramCacheKey = () => 'body|far'; shade(mat, { wet: 0.35, up: false });
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FARVS}`).replace('#include <begin_vertex>', 'vec3 transformed=corner();'); }; depth.customProgramCacheKey = () => 'body-far-depth'; return { mat, depth, U };
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); /*hill:legs*/ depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FARVS}`).replace('#include <begin_vertex>', 'vec3 transformed=corner();'); }; depth.customProgramCacheKey = () => 'body-far-depth'; return { mat, depth, U };
 }
 /** corners: how many the biggest of the bodies has; the others end in points. */
 export function farGeometry(corners, n) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(corners * 4), 4, true)); instanced(g, n); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.92), 1.15); g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.5, -0.6, 0), new THREE.Vector3(0.6, 0.6, 1.84)); return g; }

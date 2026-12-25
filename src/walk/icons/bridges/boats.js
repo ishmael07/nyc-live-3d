@@ -60,7 +60,7 @@ function tow() {
   Y.use('#17191a'); for (const e of BOTH) for (let i = 0; i < 5; i++) Y.box(-41 + i * 4, -39.4 + i * 4, e * 4.95 - 0.25, e * 4.95 + 0.25, 0.4, 1.6); /* old tyres */ Y.lamp(45, 0, 3.4, '#fff2d8', 0.2); return lights(Y, 2.35, -25.5, 9.3, [-26.9, 13.6]).done();
 }
 export const MAKE = [catamaran, orange, tow];
-const VS = 'attribute vec4 tone; varying vec3 vWpos, vNn, vP; varying vec4 vC; void main(){ vC=tone; vP=position; vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; vNn=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*q; }';
+const VS = 'attribute vec4 tone; varying vec3 vWpos, vNn, vP; varying vec4 vC; void main(){ vC=tone; vP=position; vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; vNn=mat3(modelMatrix)*normal; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*q; }';
 const FS = /* glsl */ `varying vec3 vNn, vP; varying vec4 vC;
 void main(){ vec3 N=normalize(vNn), V=normalize(uEyeW-vWpos), c=vC.rgb, emi=vec3(0.); float dist=distance(uEyeW,vWpos), px=dist*.0011, rough=.42, F=.04+.5*pow(1.-max(dot(N,V),0.),5.);
   float dirt=smoothstep(1.3,.0,vP.z)*step(vC.a,.5); c=mix(c,vec3(.05,.052,.035),dirt*.55*(.6+.4*sin(vP.x*3.1+sin(vP.x*.7)*4.))); c*=1.-.25*uWet;

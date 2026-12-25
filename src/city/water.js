@@ -4,7 +4,7 @@ import { MERC_PER_M, OX, OY } from '../geo.js';
 
 const VS = `#version 300 es
 in vec2 p; uniform mat4 M; uniform vec4 B; uniform vec4 G; out vec2 w; out vec2 t;
-void main(){ t=p; w=vec2(B.x+p.x*B.z,B.y-p.y*B.w); gl_Position=M*vec4(G.y+w.x*G.x,G.z-w.y*G.x,0.,1.); }`;
+void main(){ t=p; w=vec2(B.x+p.x*B.z,B.y-p.y*B.w); /*hill:level*/gl_Position=M*vec4(G.y+w.x*G.x,G.z-w.y*G.x,0.,1.); }`;
 const FS = `#version 300 es
 precision highp float; in vec2 w; in vec2 t; out vec4 o;
 uniform sampler2D D; uniform vec3 eye,sun,sunC,sky,fog; uniform vec4 K; // time, night, texel, detail

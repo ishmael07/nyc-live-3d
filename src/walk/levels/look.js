@@ -6,7 +6,7 @@ import { SHEET } from './shape.js';
 
 export const BOXES = 8; // so many cars and people near the player throw shade and light in a tube
 const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
-void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; gl_Position=projectionMatrix*viewMatrix*w; }`;
+void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 const COMMON = /* glsl */ `varying vec3 vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK; uniform sampler2D uSign; uniform float uLow;
 vec3 tint(float a){ return a<.5?vec3(.265,.275,.300):a<1.5?vec3(.135,.175,.155):a<2.5?vec3(.165,.200,.180):a<3.5?vec3(.150,.185,.170):a<4.5?vec3(.200,.215,.205):a<5.5?vec3(.115,.070,.050):a<6.5?vec3(.420,.405,.375):a<7.5?vec3(.330,.315,.290):vec3(.250,.240,.225); }
 float bnd(float x,float a,float b,float f){ return clamp((min(x,b)-max(x-f,a))/f,0.,1.); }
