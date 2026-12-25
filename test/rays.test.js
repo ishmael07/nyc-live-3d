@@ -33,3 +33,9 @@ test('inside a tube the light is that of its lamps, the mouth has no step, and t
   setTube(T, 5.5e-5, 1); const c = TUBE.uTuC.value; assert.equal(TUBE.uTuK.value.w, 3); assert.ok(Math.abs(0.3 * c.x + 0.6 * c.y + 0.1 * c.z - 0.0055) < 1e-4); setTube(null, 1, 0); assert.equal(TUBE.uTuK.value.w, 0);
   const a = lampColour(2100), b = lampColour(6500); assert.ok(a[0] > 1.2 && a[2] < 0.35 && Math.abs(b[0] - b[2]) < 0.15); const o = { goal: 0.53, lo: 0.3, hi: 64, say: 0.08, room: 1.3 }; aimIn(o, 0); assert.equal(o.hi, 64); aimIn(o, 1); assert.ok(o.hi > 200 && o.say === 0 && o.room > 10); const w = whiteIn(T, 1, { x: 1, y: 1, z: 1 }); assert.ok(w.z > 1.2 && w.x < 1);
 });
+test('the panorama stands in the street it was taken in: which way its walls lie, how far off and how high', async () => {
+  const { streetBox } = await import('../src/walk/gfx/daylight.js'), n = 720, up = new Float32Array(n), off = new Float32Array(n), S = { set(...v) { this.v = v; } }, H = { set(...v) { this.v = v; } }, dir = 0.5; // walls 6 m to the left and 12 m to the right, 20 and 30 m high
+  for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 2 * Math.PI, c = Math.cos(a - dir); const d = c > 0 ? 6 / c : 12 / -c; if (d < 200) { off[i] = d; up[i] = (c > 0 ? 17.4 : 27.4) / d; } else { off[i] = 1e9; up[i] = 0; } }
+  streetBox(up, off, 2.6, S, H); const [x, y, a, b] = S.v, s = Math.abs(Math.atan2(y, x) - dir) < 0.1; assert.ok(s || Math.abs(Math.atan2(-y, -x) - dir) < 0.1, `${S.v}`); const near = s ? a : b, far = s ? b : a; assert.ok(Math.abs(near - 6) < 0.5 && Math.abs(far - 12) < 0.8, `${near} ${far}`); assert.ok(Math.abs(H.v[s ? 0 : 1] - 20) < 1 && Math.abs(H.v[s ? 1 : 0] - 30) < 1.5, `${H.v}`);
+  up.fill(0); off.fill(1e9); streetBox(up, off, 2.6, S, H); assert.equal(S.v[2], 0, 'no street in a field');
+});

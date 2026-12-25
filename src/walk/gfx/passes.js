@@ -50,6 +50,7 @@ float rise(float z){ float u=clamp(z-uHigh.y,0.,uHigh.z); return z+uHigh.x*(u*u*
 // what the air shines with along v: the even light of the sky and the houses, and what the sun adds towards itself
 void airOf(vec3 v, float tall, out vec3 even, out vec3 beam){ float el=max(v.z,.02)+.02, m=dot(normalize(v.xy+1e-5),normalize(uSunV.xy+1e-5)); float y=(sqrt(el)*.5+.5)*(47./48.)+.5/48.; vec3 a=textureLod(tSky,vec2(acos(clamp(m,-1.,1.))*.3133389+.0078125,y),0.).rgb, b=m>0.?textureLod(tSky,vec2(.5,y),0.).rgb:a; even=mix(b,uMist.rgb,uMist.w)*mix(uAir.y,1.,tall); beam=max(a-even,0.)*(1.-uMist.w); }
 float dz(vec4 c){ return c.b; }
+uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVAT}
 uniform vec4 uTu[6], uTuK, uTuC;
 ${TUBE_AT}
@@ -61,7 +62,8 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
   float ind=c.a, ao=ac.x; vec3 a3=vec3(ao); float al=.28*uRay.z; a3=max(a3,((a3*(2.0404*al-.3324)+(-4.7951*al+.6417))*a3+(2.7552*al+.6903))*a3); // light that bounces inside the corner
   col*=ind*a3+(1.-ind)*min(ac.y,mix(1.,ao,.6*uDark)); // after dark the direct light comes from wide screens and many lamps: under a shoe or a car little of it is left
 #ifdef BOUNCE
-  vec4 pt=texture2D(tP,vUv); if(uRay.x>0.&&pt.a<.5&&pt.r+pt.g+pt.b>.01){ vec2 bs=vec2(textureSize(tB,0)), f=vUv*bs-.5, i=floor(f); f-=i; vec3 N=octD(texture2D(tG,vUv).rg), s=vec3(0.); float w=1e-4, m=texture2D(tB1,vUv).r, off=1./(z*uK.w*3.5/bs.y+.01); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); ivec2 h=clamp(ivec2(i+o),ivec2(0),ivec2(bs)-1); vec4 q=texelFetch(tB,h,0); vec2 e=(vec2(h)+.5)/bs*2.-1.; float r=(b.x*b.y+.01)*max(0.,1.-abs(dot(N,(uF+uR*e.x*uK.z+uU*e.y*uK.w)*q.a-D*z))*off); s+=q.rgb*r; w+=r; } // only points of the same plane: the floor takes nothing from the wall beside it
+  vec4 pt=texture2D(tP,vUv); if(uRay.x>0.&&pt.a<.5&&pt.r+pt.g+pt.b>.01){ vec2 bs=vec2(textureSize(tB,0)), f=vUv*bs-.5, i=floor(f); f-=i; vec3 N=octD(texture2D(tG,vUv).rg), s=vec3(0.); float w=1e-4, m=texture2D(tB1,vUv).r, off=1./(z*uK.w*3.5/bs.y+.01);
+    vec2 o=step(vec2(ign(gl_FragCoord.xy,uS.z),ign(gl_FragCoord.yx+11.,uS.z)),f); for(int k=0;k<4;k++){ ivec2 h=clamp(ivec2(i+o),ivec2(0),ivec2(bs)-1); vec4 q=texelFetch(tB,h,0); vec2 e=(vec2(h)+.5)/bs*2.-1.; float r=max(0.,1.-abs(dot(N,(uF+uR*e.x*uK.z+uU*e.y*uK.w)*q.a-D*z))*off); if(r>.3){ s=q.rgb; w=1.; break; } o=k==1?1.-o:vec2(1.-o.x,o.y); } // one of the four around by chance, the past frames make the mean; only a point of the same plane: the floor takes nothing from the wall beside it
     col=max(col+pt.rgb*pt.rgb*s/w*min(1.,w*20.)*uRay.x*mix(1.,clamp((1.-ao)/max(m,.02),.3,2.5),smoothstep(.02,.08,m)),col*.3); } // light that comes back from what stands around, less what the grid between the houses took to be there
 #endif
 #ifdef MIRROR

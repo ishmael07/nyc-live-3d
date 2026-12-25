@@ -14,7 +14,7 @@ export function createCanyon({ base }) {
   };
   /** The same for the sun: how much of what it gives a surface that faces it arrives on an upright one at (x, y, z) that looks along (nx, ny). 0 where houses stand before it. */
   tex.image.sun = (x, y, z, nx, ny) => { const s = W.uSunV.value, c = s.x * nx + s.y * ny; const o = map ? map.cell * 0.8 : 0; /* clear of the house it belongs to */ return map && c > 0 ? c * sunAt(map, x + nx * o, y + ny * o, z, [s.x, s.y, s.z]) : 0; };
-  let map = null, H = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
+  let map = null, H = null, R = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
   function start() { w = createWork(() => new Worker(new URL('./volume.worker.js', import.meta.url), { type: 'module' })); w.onmessage = ({ data }) => { busy = false; if (data.id !== job) return; if (data.error) { console.warn('Light between the houses:', data.error); retry = performance.now() + 4000; at.x = 1e9; return; } got = data; }; }
   return {
     at,
@@ -30,6 +30,8 @@ export function createCanyon({ base }) {
     },
     /** Looks around from the eye, if it has moved. */
     look(e) { if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(e.z - H.z) > 0.7)) H = horizon(map, e.x, e.y, e.z, H?.up, H?.off); },
+    /** Roofs all around any place: slope and distance for each direction (volume.js: horizon). */
+    round(x, y, z) { return map ? (R = horizon(map, x, y, z, R?.up, R?.off)) : null; },
     /** Is a box (middle and half size, metres) hidden by the houses around? */
     behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, z, hx, hy, hz); },
     get ready() { return at.version > 0 && W.uVolB.value.w >= 1; },

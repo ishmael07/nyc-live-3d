@@ -19,7 +19,7 @@ export const W = { // one set of uniforms for all materials
   // light between the houses: 3D texture, its corner, 1/size and strength | the sky without houses, per colour a0 and the slope toward x, y, z
   uVol: tex(), uVolB: v4(0, 0, 1 / 256, 0), uVolC: v4(0, 0, 1 / 64, 0), uGl: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uGlB: v4(), // Gl: sun thrown back by windows (volume.js: mirrors)
   uOpen: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
-  uEnvC: tex(), uEnvP: v4(0, 0, 3, 6), uSunE: v3(), uSunV: v3(0, 0, 1), // what windows mirror, where it was taken and its mip levels; sunlight, its direction
+  uEnvC: tex(), uEnvP: v4(0, 0, 3, 6), uEnvS: v4(1, 0, 0, 0), uEnvH: { value: new THREE.Vector2() }, /* the street that the panorama stands in: gfx/daylight.js */ uSunE: v3(), uSunV: v3(0, 0, 1), // what windows mirror, where it was taken and its mip levels; sunlight, its direction
   uLamp: tex(), uLampB: v4(0, 0, 0.005, 0), // light of street lamps and shop windows seen from above: corner, 1/size, strength
   // the few lights that throw shadows (lamps.js picks them, gfx/atlas.js draws their maps): place, reach | colour, faded in | direction of its road (z = 1) or of the wall, half width of the wall | how many, size of a map in the atlas
   uLs: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 9, 20)) }, uLc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uLd: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1, 0, 0, 0)) }, uLn: { value: 0 }, uLt: { value: 0.25 },

@@ -1,7 +1,15 @@
 import { TUBE_AT, TUBE_GLSL } from './tube.js';
 // Light by day, as every material of the walk mode reads it: the sun with its shadows, the light between the houses, and what a surface mirrors. GLSL, part of HEAD in shade.js, which also declares the uniforms.
-/** Where the panorama shows what a ray from p along R meets: once around a round street as before; whoever wants it exact asks the distances that the panorama keeps in its fourth number. */
-export const ENVAT = /* glsl */ `vec3 envAt(vec3 p, vec3 R){ if(uFog.z<.5) return R; vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
+/** Where the panorama shows what a ray from p along R meets. uEnvS: across the street, metres from the place of the panorama to the walls that way and the other way (0: no street, then a round place); uEnvH: how high those walls are. */
+export const ENVBOX = /* glsl */ `vec3 envBox(vec3 p, vec3 R){ vec3 d=p-uEnvP.xyz; if(uEnvS.z>0.){ float c=dot(R.xy,uEnvS.xy), o=dot(d.xy,uEnvS.xy), t=c>0.?(uEnvS.z-o)/max(c,1e-3):(uEnvS.w+o)/max(-c,1e-3), h=p.z+R.z*t; if(t<0.) return R; if(h>(c>0.?uEnvH.x:uEnvH.y)) return R; if(h<0.) t=max(p.z,0.)/max(-R.z,1e-3); return d+R*min(t,400.); }
+  float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
+export const ENVAT = ENVBOX + '\nvec3 envAt(vec3 p, vec3 R){ return uFog.z<.5?R:envBox(p,R); }';
+/** The street around (x, y), from distances and slopes of roofs all around (horizon() in volume.js). S: as uEnvS, H: as uEnvH. */
+export function streetBox(up, off, z, S, H) {
+  const n = up.length, m = n / 2, reach = (a) => { let d = 0, s = 0, e = 0; for (let k = -8; k <= 8; k += 2) { const i = (a + (k * n) / 360 + n) % n | 0, u = up[i] > 0 && off[i] < 90; d += (u ? off[i] : 90) * Math.cos((k * Math.PI) / 180); if (u) { s += up[i] * off[i]; e++; } } return [d / 9, e ? s / e : 0]; };
+  let best = 70, at = -1; for (let a = 0; a < m; a += 4) { const [d1] = reach(a), [d2] = reach(a + m), v = d1 + d2; if (v < best) { best = v; at = a; } } if (at < 0) { S.set(1, 0, 0, 0); return; }
+  const g = ((at + 0.5) / n) * 2 * Math.PI, [d1, h1] = reach(at), [d2, h2] = reach(at + m); S.set(Math.cos(g), Math.sin(g), d1, d2); H.set(z + h1, z + h2);
+}
 export const DAY = /* glsl */ `// the blocks of map i around the place q of it (-1..1): the highest thing that can throw a shadow there, the highest of what stands low beside it, the lowest point (gfx/blocks.js)
 vec3 blkAt(int i, vec2 q, vec2 j){ int B=textureSize(uBlk,0).y>>1, n=i==3?B>>1:B; return texelFetch(uBlk,ivec2(i&1,i>>1)*B+clamp(ivec2(floor((q*.5+.5)*float(n)+j)),ivec2(0),ivec2(n-1)),0).rgb; }
 vec3 csmT(int i){ return i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,.5); }
@@ -72,5 +80,7 @@ vec3 volO(vec3 p, vec3 n){
   volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+(cab?0.:n.z*.6),0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.); if(cab) return cabDay(qc,n,in1);
   gVk=in1; return mix(o,volR(b,n)*dn,in1)+gleam(p,n)*(1.-gCov); }
 vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
+uniform vec4 uEnvS; uniform vec2 uEnvH;
+${ENVBOX}
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
-vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=R; if(uUnder<.5){ vec3 d=p-uEnvP.xyz; float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r, t=-b+sqrt(max(b*b-c,0.)); q=d+R*t; } c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
+vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=uUnder<.5?envBox(p,R):R; c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
