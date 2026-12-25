@@ -28,8 +28,10 @@ export const along = (x, y) => (x - CX) * UP[0] + (y - CY) * UP[1];
 export const inManhattan = (x, y) => { let on = false; for (let i = 0, j = MAN.length - 1; i < MAN.length; j = i++) { const a = MAN[i], b = MAN[j]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 /** 0 midtown, 1 below 60th Street, 2 Manhattan above, 3 the other boroughs. */
 export function partOf(x, y) { if (!inManhattan(x, y)) return 3; const u = along(x, y); return u > 60 ? 2 : u > -2070 ? 0 : 1; }
-/** The hour in New York as a number (15.5) and whether it is a weekend. ms: a moment. */
-export function hourOf(ms = Date.now()) { const p = nyParts(ms), d = new Date(Date.UTC(+p.year, p.month - 1, +p.day)).getUTCDay(); return { h: (+p.hour % 24) + p.minute / 60, rest: d === 0 || d === 6 }; }
+/** Legal holidays, when the streets run as on a weekend and the meter knows no rush: New Year, King, Presidents, Memorial, Juneteenth, July 4, Labor, Columbus, Veterans, Thanksgiving, Christmas. m: 1 to 12, wd: 0 is Sunday. */
+export function holiday(y, m, d) { const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay(), k = m * 100 + d, nth = Math.ceil(d / 7), mon = wd === 1; return k === 101 || k === 619 || k === 704 || k === 1111 || k === 1225 || (mon && (((m === 1 || m === 2) && nth === 3) || (m === 5 && d > 24) || (m === 9 && nth === 1) || (m === 10 && nth === 2))) || (m === 11 && wd === 4 && nth === 4); }
+/** The hour in New York as a number (15.5) and whether it is a weekend or a holiday. ms: a moment. */
+export function hourOf(ms = Date.now()) { const p = nyParts(ms), d = new Date(Date.UTC(+p.year, p.month - 1, +p.day)).getUTCDay(); return { h: (+p.hour % 24) + p.minute / 60, rest: d === 0 || d === 6 || holiday(+p.year, +p.month, +p.day) }; }
 const at = (T, h) => { const i = Math.floor(h) % 24, f = h - Math.floor(h); return T[i] * (1 - f) + T[(i + 1) % 24] * f; };
 /** Metres per second on a street of class c in a part of town at an hour. link: a ramp. */
 export function speed(c, part, when, link = false) {
