@@ -60,3 +60,7 @@ export function table() { const T = {}; let at = 0; for (const [k, n] of KINDS) 
 /** A table that does not know a motion yet draws the nearest thing to it; people close by are worked out by their name in any case. */
 const LIKE = { umbrella: 'text', shelter: 'read', hurry: 'pocket', shuffle: 'walk', cup: 'text', cupstand: 'read', shop: 'bag', shopstand: 'stand', smoke: 'stand', hail: 'stand', guide: 'talk', gaze: 'stand', guitar: 'work', lock: 'work', pose: 'stand', rail: 'hold' };
 export function complete(T) { for (const k in LIKE) T[k] ||= T[LIKE[k]]; return T; }
+/** Both hands on a steering wheel. Where it is, seen from the hips of the driver (metres ahead, above his feet), and how far it is turned: set by whoever drives (play/drive.js). The hands go along with it and grip again. */
+export const WHEEL = { x: 0.43, z: 0.8, r: 0.185, tilt: 0.42, turn: 0 };
+export function wheel(P) { const W2 = WHEEL, a = max(-0.95, min(0.95, W2.turn * 0.75)); lift(P, 1, 1, 46, 58, 14); for (const s of [1, -1]) { const q = s * 0.95 + a, y = sin(q) * W2.r, u = cos(q) * W2.r; grab(P, s, W2.x - 0.045 + sin(W2.tilt) * u, y, W2.z + cos(W2.tilt) * u - 0.03, 1); } grip(P, 0.92); P[B.head * 3 + 2] += a * 0.16; P[B.chest * 3 + 2] += a * 0.05; return P; }
+OVER.wheel = wheel; ARMS.wheel = 'wheel';

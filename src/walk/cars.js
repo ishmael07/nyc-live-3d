@@ -186,3 +186,4 @@ export function carMaterial(b, { fine = true, low = false } = {}) {
   };
   m.customProgramCacheKey = () => `car|${fine}`; return shade(m, { wet: 0.4, up: true });
 }
+export { SPEC as SPECS }; // the measures of the bodies, for whoever builds the inside of one (play/car/hero.js)

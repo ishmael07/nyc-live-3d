@@ -3,6 +3,12 @@ import { openTiles } from '../../city/source.js';
 import { decodeTile, tileAt, Z } from '../tile.js';
 import { Graph, corridor } from './graph.js';
 import { paintTile } from './paint.js';
+import { Roads, drive } from './roads.js';
+let roads = new Roads(), driven = new Map(); // the same tiles as streets for cars
+async function paved(tiles) {
+  if (roads.tiles.size > 1400) { roads = new Roads(); driven = new Map(); } let i = 0; const g = roads, next = async () => { while (i < tiles.length) { const [x, y] = tiles[i++], k = `${x}/${y}`; let p = driven.get(k); if (!p) { driven.set(k, (p = raw(Z, x, y).then((d) => { if (d) g.add(decodeTile(d, x, y)); }))); p.catch(() => driven.delete(k)); } await p; } };
+  await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return g;
+}
 let src = null, graph = new Graph(); const have = new Map();
 const raw = (z, x, y) => src.getZxy(z, x, y).then((d) => d?.data || null);
 async function ready(tiles) {
@@ -14,6 +20,7 @@ onmessage = async ({ data: q }) => {
   if (q.base) { src = openTiles(q.base + 'basemap.pmtiles'); return; }
   try {
     if (q.do === 'route') { const t = corridor(...q.from, ...q.to, tileAt); postMessage({ id: q.id, r: t ? (await ready(t)).route(...q.from, ...q.to) : null }); return; }
+    if (q.do === 'drive') { postMessage({ id: q.id, r: await drive(q.from, q.to, tileAt, paved, q.h ?? null) }); return; }
     if (q.do === 'spot') { // a place on the pavement near a point, facing it
       const [x, y] = q.at, g = await ready(corridor(x, y, x, y, tileAt)), s = g.snap(x, y, 600); if (!s) { postMessage({ id: q.id, r: null }); return; }
       const e = s.e, a = Math.atan2(g.y[g.to[e]] - g.y[g.to[e + 1]], g.x[g.to[e]] - g.x[g.to[e + 1]]), side = Math.sign((x - s.x) * -Math.sin(a) + (y - s.y) * Math.cos(a)) || 1; postMessage({ id: q.id, r: { x: s.x, y: s.y, nx: -Math.sin(a) * side, ny: Math.cos(a) * side, a, street: g.names[g.name[e]] } }); return;
