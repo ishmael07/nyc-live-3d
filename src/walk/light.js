@@ -22,14 +22,14 @@ export function airFor(t, alt, az, w, o = {}) {
  * L (the light the renderer keeps): s: what skyOf() gave last, open: the opening for a sunny street, key: changes with the light, high: the sun (or the moon) as the clouds see it, also below the horizon.
  */
 export function createLight({ env = shared, weather, sky, open, canyon = null, L = {} }) {
-  const s = env.sunDir, o = { az: 0, moon: { alt: 0, az: 0, lux: 0 }, town: { az: 0, k: 0 }, white: 0 }, at = { alt: 99, az: 9, cloud: -1, white: -1, t: 0, tz: 9 }, beam = [0, 0, 0], full = [0, 0, 0], eye = { x: 0, y: 0 }, G = [0, 0, 0]; let pinned = false, lastT = -1, age = 0, version = -1, asked = 1, solved = 1, keyOf = '', moonE = 0, share = 1, change = 1;
+  const s = env.sunDir, o = { az: 0, moon: { alt: 0, az: 0, lux: 0 }, town: { az: 0, k: 0 }, white: 0 }, at = { alt: 99, az: 9, cloud: -1, white: -1, t: 0, tz: 9 }, beam = [0, 0, 0], top = [0, 0, 0], full = [0, 0, 0], eye = { x: 0, y: 0 }, G = [0, 0, 0]; let pinned = false, lastT = -1, age = 0, version = -1, asked = 1, solved = 1, keyOf = '', moonE = 0, share = 1, change = 1;
   L.s ||= null; L.high ||= new THREE.Vector3(0, 0, 1); L.key ||= '';
   /** Direction and strength of the light that throws shadows, and what else follows every picture. */
   function follow() {
     const alt = env.altDeg, m = env.moon, el = alt + lift(alt), ml = m.alt / RAD, day = alt > -1.6;
     if (day) { const a = max(el, 2.2) * RAD; s.set(cos(env.az) * cos(a), sin(env.az) * cos(a), sin(a)); } else if (ml > 1) { const a = max(m.alt, 5 * RAD); s.set(cos(m.az) * cos(a), sin(m.az) * cos(a), sin(a)); } else s.set(cos(env.az) * 0.64, sin(env.az) * 0.64, 0.77); // the change from one to the other happens while neither gives any light
     if (alt > -5) { const b = alt * RAD; L.high.set(cos(env.az) * cos(b), sin(env.az) * cos(b), sin(b)); } else L.high.copy(s);
-    sunBeam(alt, beam); const S = L.s, c = weather.cloud, u = sky.U; if (S) { for (let i = 0; i < 3; i++) full[i] = day ? beam[i] * share : S.sun[i]; W.uSunE.value.fromArray(full); env.sunColor.setRGB(...full); }
+    sunBeam(alt, beam); let more = 1; if (day && alt < 3) { sunBeam(alt + 0.5, top); for (let i = 0; i < 3; i++) beam[i] = max(beam[i], top[i] / 6); more = 1 + (min(6, top[0] / max(beam[0], 1e-6)) - 1) * step(2.9, 1.5, alt); } /* the tops of the towers see it half a degree higher */ sky.dusk?.(day && alt < 3.2 ? el : null, more); const S = L.s, c = weather.cloud, u = sky.U; if (S) { for (let i = 0; i < 3; i++) full[i] = day ? beam[i] * share : S.sun[i]; W.uSunE.value.fromArray(full); env.sunColor.setRGB(...full); }
     env.glow = S ? S.glow : env.glow; env.lamps = S ? S.lamps : env.lamps; airFor(env.t || daytime.t, alt, env.az, weather, env.air ||= {}); env.cloud = weather.cloud; env.pace = daytime.mode === 'cycle' && !pinned ? 30 : 1; lookUp(env); sky.place?.(env, beam, unitOf(alt), moonE);
     { const k = max(0, min(1, (c - 0.55) / 0.4)); W.uVeil.value = 0.85 * k * k * (3 - 2 * k); } W.uSunV.value.copy(s); if (canyon && S) { const now = lum(S.E) + lum(full) * s.z; if (canyon.at.key !== keyOf) { keyOf = canyon.at.key; asked = now; } if (canyon.at.version !== version) { version = canyon.at.version; solved = asked; } if (version > 0) W.uVolC.value.w = max(0.6, min(1.6, now / max(solved, 1e-4))); }
   }

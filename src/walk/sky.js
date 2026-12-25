@@ -54,6 +54,7 @@ export function createSky(low, ultra = false) {
   const probe = new THREE.Scene(), pd = new THREE.Mesh(geo, mat({}, false)); pd.frustumCulled = false; probe.add(pd);
   const P = low ? 512 : 1024, seen = new THREE.WebGLRenderTarget(P, P, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }), picture = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SEEN, depthTest: false, depthWrite: false, toneMapped: false })); seen.scissorTest = true; U.tSeen = { value: seen.texture }; let row = 0, first = true;
   return { dome, probe, U, clouds, picture, programs: [...clouds.programs, picture.material], stars,
+    dusk: clouds.dusk,
     /** One step per frame of the clouds and of the picture for the mirrors. sun: where it really stands. */
     update(r, paint, sun, w, eye, dt, fresh) { clouds.update(r, paint, sun, w, eye, dt, fresh); const n = P / 16, all = first || fresh; seen.scissor.set(0, all ? 0 : row * n, P, all ? P : n); paint(r, picture.material, seen); row = (row + 1) % 16; first = false; },
     /** For every picture: where sun, moon and stars stand and how bright they look. env: as in env.js; beam: light of the free sun; unit: the picture's units per lux; */

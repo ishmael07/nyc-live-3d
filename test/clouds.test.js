@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { cloudsOf, createClouds, SPAN, GLSL_CLOUD_SUN } from '../src/walk/gfx/clouds.js';
+import { cloudsOf, createClouds, SPAN, GLSL_CLOUD_SUN, lineOf } from '../src/walk/gfx/clouds.js';
 import { skyOf } from '../src/walk/gfx/atmo.js';
 import { HEAD } from '../src/walk/shade.js';
 
@@ -54,4 +54,9 @@ test('the shadows of the clouds need no picture of their own: by day they lie in
 test('a low sun lights a deck from below only while the west is open: rain and snow shut it out, a high sun shines on the tops in any weather', () => {
   const at = (w, up) => { const C = createClouds({ low: true, S: { value: new THREE.Vector4() } }), T = skyOf(3, w.cloud); C.light(T, up); C.update({}, () => {}, new THREE.Vector3(0, Math.sqrt(1 - up * up), up), w, { x: 0, y: 0 }, 0.016, true); const l = C.U.uClS.value.y / T.high[1]; return l; };
   assert.ok(at({ cloud: 0.3 }, 0.03) > 0.95); const deck = at({ cloud: 0.86 }, 0.03); assert.ok(deck > 0.2 && deck < 0.7, `${deck}`); for (const w of [{ cloud: 1, rain: 1 }, { cloud: 0.95, snow: 1 }]) assert.ok(at(w, 0.03) < 0.02); assert.ok(at({ cloud: 1, rain: 1 }, 0.5) > 0.95);
+});
+test('at sunset the shadow climbs the towers: the streets lie in it first, the tops last, and it begins and ends without a step', () => {
+  let last = -1e9; for (let h = 3.2; h > -1; h -= 0.05) { const z = lineOf(h); assert.ok(z > last, `${h}`); last = z; } assert.ok(lineOf(3) < -50 && lineOf(0.6) < 10 && lineOf(0) === 18 && lineOf(-0.3) > 80 && lineOf(-0.6) > 350);
+  const S = { value: new THREE.Vector4() }, C = createClouds({ low: true, S }), sun = (a) => { const r = (a * Math.PI) / 180; C.update({}, () => {}, new THREE.Vector3(0, Math.cos(r), Math.sin(r)), { cloud: 0.2 }, { x: 0, y: 0 }, 1 / 60, false); return S.value; }, lit = (z) => Math.max(0, Math.min(1, (z - S.value.x) / S.value.y));
+  C.dusk(0.3, 3); sun(0); assert.ok(S.value.w === -1 && lit(1.7) < 0.7 && lit(60) === 1); C.dusk(-0.3, 3); sun(-0.7); assert.ok(lit(1.7) === 0 && lit(40) < 0.4 && lit(400) === 1); C.dusk(3.1, 1.02); sun(2.8); assert.ok(lit(0) === 1); C.dusk(null, 1); sun(20); assert.ok(S.value.w > 0);
 });
