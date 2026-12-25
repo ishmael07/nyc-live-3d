@@ -109,8 +109,8 @@ export function createAtlas({ low, scene, city }) {
         const L = W.uLs.value, c = W.uLc.value, n = Math.min(LAMPS, W.uLn.value); for (let i = 0; i < LAMPS; i++) if (i >= n || !c[i].w) spots[i].frame = -1e9;
         let left = low ? 1 : 2; for (let k = 0; k < n; k++) { const s = spots[(turn + k) % n], fresh = s.frame < 0 || s.x !== L[s.i].x || s.y !== L[s.i].y; if (!c[s.i].w || (!fresh && left <= 0)) continue; if (!got) { got = true; gather(); } lamp(r, s, L[s.i], frame); left--; this.tris += s.tris; this.calls += s.calls; } turn = (turn + (low ? 1 : 2)) % Math.max(1, n); W.uLt.value = LT;
       } else W.uLt.value = 0;
-      // who and what stands around takes light from the ground: the near picture every time, the far one every second time
-      const F = W.uFld.value, on = W.uUnder.value < 0.5; for (let i = 0; i < 2; i++) { if (!on) { F[i].w = 0; continue; } if (i && frame & 1 && F[1].w) continue; if (!got) { got = true; gather(); } const h = blocks.field.sets[i].half * 0.6, s = blocks.around(r, i, list, eye.position.x + fw.x * h, eye.position.y + fw.y * h); F[i].set(s.x, s.y, 1 / s.half, 1); }
+      // who and what stands around takes light from the ground: the near picture every time, the far one every second time; on a phone they take turns
+      const F = W.uFld.value, on = W.uUnder.value < 0.5; for (let i = 0; i < 2; i++) { if (!on) { F[i].w = 0; continue; } if (F[i].w && (i ? frame & 1 : low && !(frame & 1))) continue; if (!got) { got = true; gather(); } const h = blocks.field.sets[i].half * 0.6, s = blocks.around(r, i, list, eye.position.x + fw.x * h, eye.position.y + fw.y * h); F[i].set(s.x, s.y, 1 / s.half, 1); }
       if ((frame & 7) === 5 || frame - top.frame > 99) cover(r, eye, frame);
     },
     /** All maps are drawn again with the next frame. */
