@@ -4,8 +4,8 @@ from PIL import Image
 from tex import save
 PARTS = [[0, 1, 2, 3, 7, 8, 9], [4, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17]]  # the same table as src/walk/mat/parts.js
 HERE = os.path.dirname(os.path.abspath(__file__))
-def fetch(d, ktx):
-    os.makedirs(d, exist_ok=True); L = json.load(open(os.path.join(HERE, 'scans.json')))['files']; ok = lambda f, h: os.path.exists(f) and hashlib.sha256(open(f, 'rb').read()).hexdigest() == h
+def fetch(d, ktx, names=None):  # all scans, or only these
+    os.makedirs(d, exist_ok=True); L = json.load(open(os.path.join(HERE, 'scans.json')))['files']; L = L if names is None else {n: L[n] for n in names}; ok = lambda f, h: os.path.exists(f) and hashlib.sha256(open(f, 'rb').read()).hexdigest() == h
     miss = [(n, x) for n, x in L.items() if not ok(os.path.join(d, n), x['sha256'])]
     if miss: subprocess.run(['curl', '-s', '-f', '--retry', '3', '--parallel', '--parallel-max', '4', '-K', '-'], input='\n'.join(f'url="{x["url"]}"\noutput="{os.path.join(d, n)}"\n' for n, x in miss).encode())
     bad = [n for n, x in miss if not ok(os.path.join(d, n), x['sha256'])]
