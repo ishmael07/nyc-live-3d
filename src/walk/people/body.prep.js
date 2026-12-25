@@ -34,10 +34,16 @@ export function rounder({ a, n, index, parts, heads, D, K = 0.72 }) {
   }
   const wide = all > 65535; return { a: O, n: all, index: (wide ? Uint32Array : Uint16Array).from(tri, (v) => (v < 0 ? number[-1 - v] : old[v])), parts: out, heads: h, D: D2, old };
 }
+/** One number of every four of a small picture, softened over 2 r + 1 points along and across, twice. The way the hairs lie is read out of a painted picture and jumps from lock to lock: as it is, the shine on hair falls into patches. */
+function soften(px, w, h, c, r = 3) {
+  let a = new Float32Array(w * h), b = new Float32Array(w * h); for (let i = 0; i < w * h; i++) a[i] = px[i * 4 + c]; const at = (v, n) => (v < 0 ? 0 : v >= n ? n - 1 : v), k = 1 / (2 * r + 1);
+  for (let q = 0; q < 4; q++) { const n = q % 2 ? h : w, lines = q % 2 ? w : h, one = q % 2 ? w : 1, next = q % 2 ? 1 : w; for (let l = 0; l < lines; l++) { const o = l * next; let s = 0; for (let i = -r; i <= r; i++) s += a[o + at(i, n) * one]; for (let i = 0; i < n; i++) { b[o + i * one] = s * k; s += a[o + at(i + r + 1, n) * one] - a[o + at(i - r, n) * one]; } } [a, b] = [b, a]; }
+  for (let i = 0; i < w * h; i++) px[i * 4 + c] = Math.round(a[i]);
+}
 /** bytes of a .mdl → everything body.js needs, and what can be handed over without a copy. fine: with one more level before the first, for the player */
 export function prepare(bytes, fine = false) {
   const { info, lods } = unpack(bytes), a = lods[0].at, n = lods[0].n, uv = new Uint16Array(n * 2), src = a.uv.a; for (let i = 0; i < n * 2; i++) uv[i] = Math.max(0, Math.min(65535, Math.round(src[i] * 65535)));
-  const k = lods.findIndex((l) => l.at.D), mask = lods.find((l) => l.at.mask).at.mask.a, px = new Uint8Array(mask.length); for (let i = 0; i < mask.length; i++) px[i] = i % 4 ? Math.min(255, mask[i] * 4 + 1) : mask[i];
+  const k = lods.findIndex((l) => l.at.D), mask = lods.find((l) => l.at.mask).at.mask.a, px = new Uint8Array(mask.length); for (let i = 0; i < mask.length; i++) px[i] = i % 4 ? Math.min(255, mask[i] * 4 + 1) : mask[i]; soften(px, info.mask[0], info.mask[1], 1); soften(px, info.mask[0], info.mask[1], 2);
   let at = { position: a.position.a, normal: a.normal.a, uv, tan: a.aTan.a, bone: a.aBone.a, weight: a.aWeight.a, part: a.aPart.a }, levels = lods.slice(0, k).map((l) => (l.index instanceof Uint16Array ? l.index : new Uint16Array(l.index))), heads = info.heads, D = lods[k].at.D.a, all = n;
   if (fine) { const r = rounder({ a: at, n, index: levels[0], parts: lods[0].parts, heads, D }); at = r.a; levels = [r.index, ...levels.map((l) => l.map((v) => r.old[v]))]; heads = r.heads; D = r.D; all = r.n; }
   const m = { info, n: all, heads, ...at, levels, fine, shape: shapes(D, heads, at.position, levels[0], info.move), mask: { data: px, w: info.mask[0], h: info.mask[1] } };
