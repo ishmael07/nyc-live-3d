@@ -1,6 +1,6 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
-import { judge } from './facts.js';
+import { judge, painted } from './facts.js';
 import { SIZE, CH, CS, N } from './tile.js';
 import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
@@ -236,8 +236,8 @@ export function dress(t, F, solid) {
     // three ways to paint a crossing: bars of a foot with gaps of two, the broad bars of the busy avenues, and, at small corners, just two lines
     function bars(x, y, ux, uy, c, sn, l0, l1, r, big, side) {
       if (look.stone && hash(seed, side, 44) < 0.65) return; // between old stones the crossing is a way of smooth ones (ground/pieces.js), often without paint
-      const len = l0 + l1, sk = Math.abs(ux * -sn + uy * c), broad = mid && e.rank >= 2 && r < 0.6, lines = !big && r < 0.45, step = broad ? 1.22 : 0.92, w = broad ? 0.61 : 0.31, lb = 3.05 + 0.9 * hash(seed, side, 43), put2 = (d, wear, ghost, sh = 0) => { const X = x + ux * (d + sh), Y = y + uy * (d + sh); mark(X, Y, c, sn, lb, w * sk, PAINT.white, wear, ghost); };
-      if (lines) { for (const o of [-1, 1]) { const n = Math.max(1, Math.round(len / 5)); for (let i = 0; i < n; i++) { const d = -l0 + (len * (i + 0.5)) / n; mark(x + ux * d + c * o * 1.6, y + uy * d + sn * o * 1.6, ux, uy, len / n + 0.01, 0.31, PAINT.white, soft + 0.18 * hash(seed, side * 9 + i, o)); } } return; }
+      const len = l0 + l1, sk = Math.abs(ux * -sn + uy * c), broad = mid && e.rank >= 2 && r < 0.6, said = painted(t, x, y), lines = said < 0 ? !big && r < 0.45 : said === 0, step = broad ? 1.22 : 0.92, w = broad ? 0.61 : 0.31, lb = 3.05 + 0.9 * hash(seed, side, 43), put2 = (d, wear, ghost, sh = 0) => { const X = x + ux * (d + sh), Y = y + uy * (d + sh); mark(X, Y, c, sn, lb, w * sk, PAINT.white, wear, ghost); };
+      if (lines || said === 2) for (const o of [-1, 1]) { const n = Math.max(1, Math.round(len / 5)); for (let i = 0; i < n; i++) { const d = -l0 + (len * (i + 0.5)) / n; mark(x + ux * d + c * o * 1.6, y + uy * d + sn * o * 1.6, ux, uy, len / n + 0.01, 0.31, PAINT.white, soft + 0.18 * hash(seed, side * 9 + i, o)); } } if (lines) return; // people who walked every street noted how each crossing is painted
       const nb = Math.floor((len - 0.5) / step), from0 = -l0 + (len - (nb - 1) * step) / 2, was = hash(seed, side, 47) < 0.14 ? 0.3 + 0.3 * hash(seed, side, 48) : 0; for (let i = 0; i < nb; i++) { const d = from0 + i * step, o = d * (ux * -sn + uy * c); if (was) put2(d, soft + 0.2, 0.4 + 0.6 * hash(seed, i, 49), was); put2(d, soft + 0.24 * rut(o) + 0.22 * (hash(seed, i * 3 + side, 45) - 0.4), 0); }
     }
     for (const c of real) if (c.s > (ends[0].set || 0) + 13 && c.s < L - (ends[1].set || 0) - 13) { along(e, c.s, q3); bars(q3[0], q3[1], c.ux, c.uy, Math.cos(q3[2]), Math.sin(q3[2]), half - 0.2, half - 0.2, hash(seed, 5, 41), true, 5); e.walks.push({ s: c.s, half: 1.75 }); const b = bin(q3[0], q3[1]); if (b) b.cross.push(q3[0] - c.ux * (half + 0.9), q3[1] - c.uy * (half + 0.9), q3[0] + c.ux * (half + 0.9), q3[1] + c.uy * (half + 0.9), -1, 0); }
