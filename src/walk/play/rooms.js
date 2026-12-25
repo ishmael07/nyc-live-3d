@@ -74,10 +74,10 @@ export function createRooms(play) {
   /** A room no door of the street leads to: an elevator, stairs or a key take one there, behind a dip to black. at(o) says where one stands then, in the metres of the room. -> the room, or null */
   const stage = (d, more, at) => new Promise((ok) => {
     want = null; const w = ask(d, { ...more, fast: true }), t0 = performance.now(); w.staged = true; const step = () => { if (want !== w || !walk.active) return ok(null); if (!w.r || !look?.ready) { if (performance.now() - t0 < 15000) return setTimeout(step, 50); want = null; return ok(null); } paper(w);
-      app.dip(() => { if (want !== w || !walk.active) return ok(null); want = null; way = null; drop(); const o = (A = make(w)); o.shown = 1; const s = at(o), p = out(d, s.x, s.y); o.inside = true; places.live = o; play.world = ground; me.place(p[0], p[1], d.z, o.turn + s.a); me.mode = 'idle'; api.room = o.room; uniforms(o); RM.uRmS.value.y = 1; light(o); play.emit('room-in', { room: o.room }); ok(o); }); }; step();
+      app.dip(() => { if (want !== w || !walk.active) return ok(null); want = null; way = null; drop(); const o = (A = make(w)); o.shown = 1; const s = at(o), p = out(d, s.x, s.y); o.inside = true; places.live = o; play.world = ground; me.place(p[0], p[1], d.z, o.turn + s.a); me.mode = 'idle'; api.room = o.room; uniforms(o); RM.uRmS.value.y = 1; light(o); view.snap?.(); play.emit('room-in', { room: o.room }); ok(o); }); }; step();
   });
   /** Back to the sidewalk, behind the same dip. */
-  const street2 = (x, y, h) => new Promise((ok) => app.dip(() => { if (!walk.active) return ok(); drop(); want = null; me.place(x, y, outdoors().height(x, y, KERB), h); ok(); }));
+  const street2 = (x, y, h) => new Promise((ok) => app.dip(() => { if (!walk.active) return ok(); drop(); want = null; me.place(x, y, outdoors().height(x, y, KERB), h); view.snap?.(); ok(); }));
   const places = createPlaces(play, { stage, street: street2, low, chunks });
   api.near = (r = 6) => nearest(chunks(), me.x, me.y, r, (d) => d.kind !== 'shut')?.door || null;
   function through(inp, dt) { // his own feet carry him along the way; the walls stay walls
