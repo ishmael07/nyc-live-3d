@@ -8,7 +8,7 @@ export { tex };
 
 // ---- the cross-sections of the stations near by: how light goes back and forth in them. A slot for each, the oldest one gives way
 export const SLOTS = 10; const data = new Uint16Array(NX * ROWS * SLOTS * 4), half = THREE.DataUtils.toHalfFloat, room = new THREE.DataTexture(data, NX, ROWS * SLOTS, THREE.RGBAFormat, THREE.HalfFloatType); room.magFilter = room.minFilter = THREE.LinearFilter; const v4s = (...a) => ({ value: Array.from({ length: SLOTS }, () => new THREE.Vector4(...a)) });
-export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uTubes: { value: 0 },
+export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uNear: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uTubes: { value: 0 },
   uRoom: { value: room }, uSec: v4s(-8, 8, -0.2, 4.7), uCols: v4s(999, 999, 999, 999), uTone: v4s(1, 0.95, 0.86, 99), uDeck: v4s(900, 900, 900, 900), ...HEAD };
 const slots = []; let clock = 0;
 /** The slot of a cross-section; it is worked out when it is asked for the first time. key: what tells it apart, sec: see outline() in bounce.js, rows: how far to the right the tubes hang, h: how high, cols: rows of columns, tone: colour of what comes back, beam: height of the underside of the beams (99: none). */
@@ -38,7 +38,7 @@ export const FRAG = `#if defined(WALK) && !defined(OUT2_OFF)
 /*OPEN*/
 #define BAY 1.524
 #define STEP 4.572
-uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead; uniform vec3 uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOut, uTubes; uniform vec4 uTile;
+uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead, uNear; uniform vec3 uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOut, uTubes; uniform vec4 uTile;
 #ifndef HEADED
 uniform float uTime; uniform vec3 uEyeW;
 vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.); return e * .5 + .5; }
@@ -46,6 +46,7 @@ vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.
 varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
 float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 4096.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+  float chips(vec2 m) { return vn(m * vec2(21., 13.) + 3.) * .55 + vn(m * 47.) * .28 + vn(m * 133. + 5.) * .17; } // where many coats of paint have come off
   float soft(vec2 p) { return .5 * (vn(mat2(.80, .60, -.60, .80) * p) + vn(mat2(.28, .96, -.96, .28) * p * 1.17 + 5.3)); } // without the squares one sees in a single lattice when a lamp is mirrored in it
 float tubes(float s, float soft) { float q = abs(fract(s / 3.048 + .5) - .5) * 3.048; return smoothstep(1.42 + soft, 1.42 - soft, q); } // 8 ft fixtures end to end with short gaps
 float share(float t) { return (t / (1. + t * t) + atan(t)) * .31831; } // of an endless row: how much of its light comes from its first piece, t times as long as it is far away; .5 is one half of the row
@@ -56,11 +57,14 @@ vec2 joint(vec2 g, vec2 w, vec2 k) { k = max(k, 1e-4); g += w; vec2 a = g + .5 *
 float back(vec3 p, vec3 n, int k) { vec4 q = uSec[k]; vec2 u = clamp(vec2((p.x - q.x) / (q.y - q.x), (p.z - q.z) / (q.w - q.z)), vec2(${(0.5 / NX).toFixed(5)}, ${(0.5 / NZ).toFixed(5)}), vec2(${(1 - 0.5 / NX).toFixed(5)}, ${(1 - 0.5 / NZ).toFixed(5)}));
   vec4 b = textureLod(uRoom, vec2(u.x, (float(k) + u.y * ${(NZ / ROWS).toFixed(6)}) / ${SLOTS}.), 0.); vec3 m = n * n; return m.x * (n.x > 0. ? b.x : b.y) + m.z * (n.z > 0. ? b.z : b.w) + m.y * dot(b, vec4(.25)); }
 // what a polished surface at p sees in direction R: ceiling, floor or a wall
-float mirror(vec3 p, vec3 R, float ro, int k) { vec4 q = uSec[k]; float a = abs(R.x) < 1e-4 ? 1e4 : ((R.x > 0. ? q.y : q.x) - p.x) / R.x, b = abs(R.z) < 1e-4 ? 1e4 : ((R.z > 0. ? q.w : p.z > ${DECK - 0.05} ? ${DECK} : q.z) - p.z) / R.z, t = max(min(a, b), 0.); bool side = a < b;
-  float u = side ? (p.z + R.z * t - q.z) / (q.w - q.z) : (p.x + R.x * t - q.x) / (q.y - q.x), row = side ? (R.x > 0. ? 3.5 : 2.5) : R.z > 0. ? .5 : 1.5; vec3 c = textureLod(uRoom, vec2(clamp(u, .011, .989), (float(k) + (row + ${NZ}.) / ${ROWS}.) / ${SLOTS}.), 0.).rgb; float w = ro * min(t, 6.) * 1.6; return mix(mix(c.x, c.y, smoothstep(.1, .8, w)), c.z, smoothstep(.8, 2.6, w)); }
+float mirror(vec3 p, vec3 R, float ro, int k) { vec4 q = uSec[k]; float a = abs(R.x) < 1e-4 ? 1e4 : ((R.x > 0. ? q.y : q.x) - p.x) / R.x, b = abs(R.z) < 1e-4 ? 1e4 : ((R.z > 0. ? q.w : p.z > ${DECK - 0.05} ? ${DECK} : q.z) - p.z) / R.z, t = max(min(a, b), 0.), w = ro * min(t, 6.) * 1.6;
+  float us = (p.z + R.z * t - q.z) / (q.w - q.z), uf = (p.x + R.x * t - q.x) / (q.y - q.x), far = w * 1.1 + .015; vec2 g = vec2(smoothstep(.1, .8, w), smoothstep(.8, 2.6, w)), at = vec2(clamp(us, .011, .989), clamp(uf, .011, .989)); // the corner between wall and ceiling is as soft as the surface is dull
+  float side = smoothstep(-far, far, clamp((b - a) * min(abs(R.x), abs(R.z)), -99., 99.)); vec3 c = side > .004 ? textureLod(uRoom, vec2(at.x, (float(k) + ((R.x > 0. ? 3.5 : 2.5) + ${NZ}.) / ${ROWS}.) / ${SLOTS}.), 0.).rgb : vec3(0.), d = side < .996 ? textureLod(uRoom, vec2(at.y, (float(k) + ((R.z > 0. ? .5 : 1.5) + ${NZ}.) / ${ROWS}.) / ${SLOTS}.), 0.).rgb : vec3(0.);
+  c = mix(d, c, side); return mix(mix(c.x, c.y, g.x), c.z, g.y); }
 void main() {
   vec3 P = vT.xyz, n = normalize(gl_FrontFacing ? vN : -vN); vec4 t = uMap > .5 ? texture2D(map, vUv) : vec4(1.); float kd = floor(vF.w + .004), par = max(vF.w - kd, 0.);
   #ifdef THINGS
+    if (kd > 15.5) { kd -= 16.; float nd = 1. / gl_FragCoord.w; if (nd < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uNear * .55, uNear, nd)) discard; }
     if (kd != 7.) t = vec4(1.);
   #endif
   if (t.a < .4) discard; int k = int(vF.z + .5); vec3 base = t.rgb * vC;
@@ -89,10 +93,19 @@ void main() {
         #endif
         base = mix(base, one, near); base *= 1. + ((a - .5) * .09 + (b > .985 ? .07 : 0.)) * near; vec2 j = joint(g, wj, pg); J = 1. - (1. - j.x) * (1. - j.y); vec2 e = min(q, 1. - q) * size, s = (step(.5, q) * 2. - 1.) * smoothstep(.0055, .001, e) * fine;
         #ifdef FLOOR
-          s *= .06; /* ground flat, joints and all */
+          s *= .06; /* ground flat, joints and all; no two batches of slabs alike, and some rows were laid anew over a trench */
+          { float v = h1(cc + 11.3), old2 = vn(c * vec2(.13, .11) + 2.), run = step(.80, vn(vec2(c.x * .06 + 3., c.y * .55 + 9.))) + step(.86, vn(vec2(c.x * .60 + 19., c.y * .05))); base *= 1. + ((v - .5) * .20 + (old2 - .5) * .16 + step(.93, v) * .20 - step(v, .06) * .18 + min(run, 1.) * step(.22, b) * .22) * near * (par > 0. ? par : .36); } /* the platforms were laid in one go, the halls (kind .9) patched for a hundred years */
         #endif
-        n = normalize(n + (Tu * ((a - .5) * uTile.w + s.x * .5) + Tv * ((b - .5) * uTile.w + s.y * .5)) * near + (Tu * (vn(vUv * uMetre.xy * 31.) - .5) + Tv * (vn(vUv * uMetre.xy * 31. + 40.) - .5)) * .022 * near);
-        float old = step(.9993, h1(cc + 3.7)) * near; base = mix(base, vec3(.17, .15, .125) * (.7 + .6 * vn(vUv * uMetre.xy * 90.)), old); gloss *= (1. - old) * (1. - .25 * near * h1(cc + 7.)); // one that has come off
+        n = normalize(n + (Tu * ((a - .5) * uTile.w + s.x * .5) + Tv * ((b - .5) * uTile.w + s.y * .5)) * near 
+        #ifndef FLOOR
+          + (Tu * (vn(vUv * uMetre.xy * 31.) - .5) + Tv * (vn(vUv * uMetre.xy * 31. + 40.) - .5)) * .022 * near
+        #endif
+        );
+        float old = step(.9993, h1(cc + 3.7)) * near;
+        #ifdef FLOOR
+          old = 0.;
+        #endif
+        base = mix(base, vec3(.17, .15, .125) * (.7 + .6 * vn(vUv * uMetre.xy * 90.)), old); gloss *= (1. - old) * (1. - .25 * near * h1(cc + 7.)); // one that has come off
         base = mix(base, base * .18 + vec3(.020, .017, .013), J * .92); gloss *= 1. - .8 * J; }
       else if (kind < 1.5) { // mosaic: stones of a finger's width, each of one colour
         vec2 m = vUv * uMetre.xy / uMetre.w, pc = pm / uMetre.w; float r2 = floor(m.y), s2 = h1(vec2(r2, 3.3)); m.x += s2; vec2 c2 = floor(m); float nr = 1. - smoothstep(.45, 1.2, max(pc.x, pc.y)); vec3 one = textureLod(map, vec2(c2.x + .5 - s2, c2.y + .5) * uMetre.w / uMetre.xy, 0.).rgb; float v = h1(mod(c2, 911.)), v2 = h1(mod(c2, 911.) + 5.5);
@@ -108,7 +121,7 @@ void main() {
   #ifdef FLOOR
     { float a = vn(P.yx * .33 + 3.), b = vn(P.yx * vec2(1.7, 2.3)), c = vn(P.yx * 7.); base *= .74 + .42 * a * (.55 + .45 * b) + .10 * c;
       #ifdef TILES
-        gloss *= .90 + .10 * a; base *= .93; // polished once a night
+        gloss *= .86 + .08 * a; base *= .93; // polished once a night
       #else
         gloss *= .55 + .9 * a * (.5 + .5 * b); // years of soles: some places shine, others are dull
       #endif
@@ -127,9 +140,9 @@ void main() {
   #ifdef THINGS
     { vec2 m = vUv; float fine = clamp(1.5 - max(px.x, px.y) / .004, 0., 1.), dust = vn(P.yx * 6. + P.z * 3.); gloss = .12;
       if (kd < 1.5) { // paint, many coats thick, over steel; 1: with rivets in two rows along the edges, half a width of par metres
-        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = vn(m * vec2(21., 13.) + 3.) * .6 + vn(m * 47.) * .4; if (peel > 0.) n += (Tu * (soft(m * 88. + 4.) - .5) + Tv * (soft(m * 88. + 51.) - .5)) * (.03 + .05 * gloss) * peel; n = normalize(n + (Tu * (soft(m * vec2(23., 15.) + 7.) - .5) + Tv * (soft(m * vec2(23., 15.) + 31.) - .5)) * .016); base *= .95 + .06 * a;
+        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = fine > 0. ? chips(m) : 0.; if (peel > 0.) n += (Tu * (soft(m * 88. + 4.) - .5) + Tv * (soft(m * 88. + 51.) - .5)) * (.03 + .05 * gloss) * peel; n = normalize(n + (Tu * (soft(m * vec2(23., 15.) + 7.) - .5) + Tv * (soft(m * vec2(23., 15.) + 31.) - .5)) * .016); base *= .95 + .06 * a;
         if (kd > .5) { vec2 q = vec2(abs(m.x) - par + .038, (fract(m.y / .152) - .5) * .152); q.x = min(abs(q.x), abs(abs(m.x) - .055)) * sign(q.x); float l = length(q), s = smoothstep(.0165, .0150, l), nr = clamp(1.6 - max(px.x, px.y) / .012, 0., 1.); n = normalize(n + (Tu * sign(m.x) * q.x + Tv * q.y) / .0165 * s * .85 * nr); base *= 1. - .35 * smoothstep(.0225, .0165, l) * (1. - s) * nr; }
-        float bare = smoothstep(.845, .865, chip + .05 * smoothstep(1.3, .0, abs(Z - .4))) * fine; base = mix(base, vec3(.075, .042, .024), bare); gloss *= 1. - .8 * bare; base *= 1. - .30 * smoothstep(.55, .0, Z) * step(0., Z) * dust; }
+        chip += .035 * smoothstep(1.3, .0, abs(Z - .4)) + .11 * (vn(m * 1.9 + 11.) - .55); /* more of it here than there */ float bare = smoothstep(.812, .822, chip) * fine, coat = smoothstep(.782, .790, chip) * fine; if (coat > .01 && peel > 0.) n = normalize(n + (Tu * (chip - chips(m + vec2(.0016, 0.))) + Tv * (chip - chips(m + vec2(0., .0016)))) * -5. * peel * (1. - bare * .6)); /* steel shows through, with the rim of an older, chalky coat round it */ base = mix(base, base * .62 + vec3(.060, .058, .052), coat); base = mix(base, vec3(.062, .036, .021) * (.7 + .6 * vn(m * 210.)), bare); gloss *= 1. - .55 * coat - .3 * bare; base *= 1. - .30 * smoothstep(.55, .0, Z) * step(0., Z) * dust; }
       else if (kd < 2.5) { metal = 1.; gloss = par; float a = vn(m * vec2(420., 6.)) + .6 * vn(m * vec2(900., 11.) + 5.); base *= .88 + .13 * a; gloss *= .85 + .2 * vn(m * 14.); n = normalize(n + Tu * (vn(m * vec2(500., 9.) + 3.) - .5) * .06 * fine); }
       else if (kd < 3.5) { float a = vn(vec2(m.x * 95. + 2.2 * vn(m * vec2(9., 1.3)), m.y * 2.1)), b = vn(m * vec2(330., 9.)); base *= (.62 + .62 * a) * (.86 + .24 * b); gloss = par * (.8 + .4 * vn(m * 7.)); n = normalize(n + Tu * (b - .5) * .10 * fine); }
       else if (kd < 4.5) { float a = vn(m * 3.1), b = vn(m * 61.), c = vn(m * 190.); base *= .70 + .36 * a + .16 * b + .10 * c; n = normalize(n + (Tu * (b - .5) + Tv * (vn(m * 61. + 9.) - .5)) * .22 * fine); gloss = .10; }
@@ -148,7 +161,16 @@ void main() {
         return; }
       else if (kd < 7.5) { gloss = .86; shine = par; }
       else if (kd < 8.5) { gloss = .04; base *= .85 + .2 * vn(m * 80.); }
-      else { metal = 1.; gloss = .93; }
+      else if (kd < 9.5) { metal = 1.; gloss = .93; }
+      else if (kd > 11.9) { // broken stone between the ties: near by every stone, from afar their mean
+        gloss = .06; float far = smoothstep(.009, .026, max(px.x, px.y)), low = vn(m * 2.3), mid = vn(m * 9.); vec3 stones = vec3(.86 + .28 * mid);
+        if (far < 1.) { vec2 q = m / .055, c = floor(q), e = fract(q), at = vec2(0.), who = vec2(0.); float d1 = 9., d2 = 9.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 g = vec2(float(i), float(j)), h = vec2(h1(c + g + 7.), h1(c + g + 41.)), v = g + .12 + .76 * h - e; float d = dot(v, v) * (.72 + .56 * h1(c + g + 93.)); if (d < d1) { d2 = d1; d1 = d; at = v; who = c + g; } else if (d < d2) d2 = d; }
+          float rim = smoothstep(.0, .30, sqrt(d2) - sqrt(d1)), a = h1(who + 17.), b = h1(who + 59.); vec3 near = mix(vec3(1.06, .98, .88), vec3(.94, 1., 1.06), b) * (.62 + .86 * a) * mix(.20, 1.08, rim) * (.88 + .24 * vn(m * 240.));
+          n = normalize(n + (Tu * (-at.x * 1.1 + (h1(who + 3.) - .5) * .9) + Tv * (-at.y * 1.1 + (h1(who + 5.) - .5) * .9)) * .85 * (1. - far)); stones = mix(near, stones, far); }
+        base *= stones * (.80 + .40 * low); base = mix(base, vec3(.070, .046, .030), .55 * smoothstep(.45, .85, vn(m * vec2(1.7, .5) + 13.) * .7 + .3 * mid)); }
+      else { // tread plate: lozenges by turns this way and that, worn bright on top
+        metal = .45; gloss = par; vec2 q = m / .036, c = floor(q), e = fract(q) - .5; float odd = mod(c.x + c.y, 2.), w = 1. - smoothstep(.25, .7, max(px.x, px.y) / .036); e = odd > .5 ? vec2(e.x + e.y, e.y - e.x) * .7071 : vec2(e.x - e.y, e.x + e.y) * .7071; vec2 h = vec2(e.x * 1.15, e.y * 3.6), t2 = vec2(e.x * 1.32, e.y * 13.) / max(length(h), 1e-3); float d = length(h), up = smoothstep(.56, .40, d), rim = up * (1. - up) * 4.;
+        t2 = odd > .5 ? vec2(t2.x - t2.y, t2.x + t2.y) * .7071 : vec2(t2.x + t2.y, t2.y - t2.x) * .7071; n = normalize(n + (Tu * t2.x + Tv * t2.y) * rim * .16 * w); base *= mix(1., (.62 + .75 * up) * (.8 + .4 * vn(m * 9.)), w); gloss *= mix(1., .7 + .5 * up, w); }
       if (metal < .5 && kd != 7.) base = mix(base, vec3(.13, .115, .095), smoothstep(.6, .95, n0.z) * (.25 + .5 * dust) * (1. - gloss * .5)); }
   #endif
   if (uBump < 0.) { vec2 q = vUv * -uBump; float e = .35, a = vn(q); n = normalize(n + (Tu * (vn(q + vec2(e, 0.)) - a) + Tv * (vn(q + vec2(0., e)) - a)) * .16); }
@@ -161,7 +183,7 @@ void main() {
     for (int i = 0; i < 2; i++) { float wx = i == 0 ? uCols[k].x : uCols[k].y, T = (wx - P.x) / (abs(sd.x) < 1e-3 ? 1e-3 : sd.x); if (wx > 800. || T < .06 || T > 60.) continue; vec2 q = vec2(P.y, P.z - ${DECK}) + sd.yz * T; float w = .01 + .006 * T, in1 = 1. - smoothstep(54. - w, 54. + w, abs(q.x)); // the wall at the back of the platform; light comes through its panes
       float bay = mod(floor(q.x / 2.5 + .5), 5.), pane = (bay > .5 && bay < 2.5 ? 1. : 0.) * smoothstep(1.28 - w, 1.28 + w, q.y) * (1. - smoothstep(2.44 - w, 2.44 + w, q.y)); sh *= 1. - in1 * (1. - smoothstep(2.54 - w, 2.54 + w, q.y)) * (1. - .5 * pane) * smoothstep(-.6, -.5, q.y); if (abs(q.x) >= 54. && abs(q.x) < 82.) sh *= 1. - .22 * (1. - smoothstep(1.1, 1.3, q.y)); }
     float wet = uWet * (1. - dry) * smoothstep(.3, .8, W.z); base *= 1. - .42 * wet; ro = mix(ro, max(.12, ro * .5), wet);
-    for (int i = 0; i < 4; i++) { float x = vR[i]; if (x > 900.) continue; vec2 d = vec2(x - P.x, H - P.z); float d2 = dot(d, d) + .05; L += white * (max(0., n.x * d.x + n.z * d.y) / d2 * 1.18 + .08 / (1. + d2 * .12)); if (R.z > .03) { float T = max(0., (H - P.z) / R.z), l = P.x + R.x * T - x, w = .07 + ro * T * .22; S += white * exp(-l * l / (w * w)) * tubes(P.y + R.y * T, .06 + ro * T * .3) * (.10 / (.10 + ro * T * .12)); } }
+    for (int i = 0; i < 4; i++) { float x = vR[i]; if (x > 900.) continue; vec2 d = vec2(x - P.x, H - P.z); float d2 = dot(d, d) + .05; L += white * (max(0., n.x * d.x + n.z * d.y) / d2 * 1.18 + .17 * abs(n.y) / sqrt(d2) + .08 / (1. + d2 * .12)); if (R.z > .03) { float T = max(0., (H - P.z) / R.z), l = P.x + R.x * T - x, w = .07 + ro * T * .22; S += white * exp(-l * l / (w * w)) * tubes(P.y + R.y * T, .06 + ro * T * .3) * (.10 / (.10 + ro * T * .12)); } }
     L = (L + white * .23 * (.75 + .25 * n.z)) * uTubes * roof * .30; S *= uTubes * roof * 2.4;
     if (st <= .5 && uTubes > 0. && vR.x < 900.) { if (abs(P.y) > 54.) { float q = (fract(P.y / 7.62) - .5) * 7.62, side = abs(vR.y - P.x) < abs(vR.x - P.x) ? vR.y : vR.x; vec3 d = vec3(side - P.x, -q, H - P.z); float d2 = dot(d, d) + .1; L += abs(P.y) < 86. ? vec3(1., .86, .66) * uTubes * (max(dot(n, d), 0.) / sqrt(d2) * 3.2 + .25) / d2 * smoothstep(-.1, .5, d.z) : vec3(0.); } // the lamp posts past the roof
       else for (int i = 0; i < 2; i++) { float x = vR[i], a = i == 0 ? uDeck[k].x : uDeck[k].z, b = i == 0 ? uDeck[k].y : uDeck[k].w, e = P.x < x ? a : b; if (x > 900.) continue; vec2 d = vec2(x - P.x, 3.98 - P.z); float g = abs(x - e) * max(${DECK} - P.z, 0.) / (3.98 - ${DECK}), w = smoothstep(g - .12, g + .12, P.x < x ? e - P.x : P.x - e); L += white * uTubes * .30 * w * (max(0., n.x * d.x + n.z * d.y) / (dot(d, d) + .05) * 1.18 + .02); } } // what the tubes throw over the edge onto the tracks
@@ -219,7 +241,11 @@ export const mat = (map, { gloss = 0, glow = 0, bump = 0, open = 0, tile = null,
 };
 
 /** The kinds of things that share one surface and one draw: the whole part of a number says which, what is behind the point how glossy (or, for rivets, how wide half the flange is). */
-export const THING = { paint: (g = 0.6) => g, rivet: (half) => 1 + half, metal: (g = 0.6) => 2 + g, wood: (g = 0.5) => 3 + g, stone: () => 4.1, plain: (g = 0.12) => 5 + g, light: (k) => 6 + k / 20, sign: (own = 0) => 7 + own, cloth: () => 8.1, mirror: () => 9.1 };
+export const THING = { paint: (g = 0.6) => g, rivet: (half) => 1 + half, metal: (g = 0.6) => 2 + g, wood: (g = 0.5) => 3 + g, stone: () => 4.1, plain: (g = 0.12) => 5 + g, light: (k) => 6 + k / 20, sign: (own = 0) => 7 + own, cloth: () => 8.1, mirror: () => 9.1, tread: (g = 0.5) => 10 + g, ballast: () => 12.1 };
+/** The same thing, but it dissolves where it hangs right before the lens (uNear): it carries 16 more in its kind. */
+export const HANG = 16;
+/** How fine the painted and the modelled things of the stations are (low: for slow machines). Parts are built once for each of the two. */
+export const detail = { low: false };
 
 const seeded = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; let rnd = seeded(7);
 const dots = (g, w, h, n, a, max = 5) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < 0.55 ? '0,0,0' : '255,246,230'},${rnd() * a})`; const s = 0.6 + rnd() * max; g.fillRect(rnd() * w, rnd() * h, s, s); } };
@@ -236,7 +262,7 @@ export function surfaces() {
     for (let i = 0; i < 130; i++) { const x = rnd() * w, y = rnd() * h, s = 1.8 + rnd() * rnd() * 6, e = 0.7 + rnd() * 0.5, a = rnd() * 3, k = rnd(); g.fillStyle = k < 0.8 ? `rgba(${24 + rnd() * 14},${21 + rnd() * 12},${19 + rnd() * 10},${0.55 + rnd() * 0.35})` : `rgba(150,138,124,${0.3 + rnd() * 0.3})`; g.beginPath(); g.ellipse(x, y, s, s * e, a, 0, 7); g.fill(); r.fillStyle = 'rgba(168,150,0,.8)'; r.beginPath(); r.ellipse(x, y, s, s * e, a, 0, 7); r.fill(); } // gum
     for (let i = 0; i < 3; i++) { const x = Math.floor(rnd() * 3) * u + 40, y = Math.floor(rnd() * 3) * u + 30, a = 60 + rnd() * 160, b = 40 + rnd() * 120, k = 0.8 + rnd() * 0.4; g.fillStyle = `rgba(${78 * k},${70 * k},${61 * k},.55)`; g.fillRect(x, y, a, b); g.strokeStyle = 'rgba(20,18,15,.4)'; g.lineWidth = 1.5; g.strokeRect(x, y, a, b); } // mended
     for (let i = 0; i <= 3; i++) for (const [c, s, lw] of [[g, 'rgba(24,20,16,.16)', 11], [g, 'rgba(20,16,13,.62)', 1.8], [r, 'rgb(48,40,0)', 2.6]]) { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); c.moveTo(i * u, 0); c.lineTo(i * u, h); c.moveTo(0, i * u); c.lineTo(w, i * u); c.stroke(); } });
-  const pave = tex(1024, 1024, (g, w, h) => { g.fillStyle = '#8f8b82'; g.fillRect(0, 0, w, h); blot(g, w, h, 60, '74,68,60', 0.20, 170); blot(g, w, h, 40, '178,173,163', 0.16, 140); dots(g, w, h, 26000, 0.10, 2); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(48,44,40,${0.2 + rnd() * 0.4})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 1.6 + rnd() * 4, 1.6 + rnd() * 3, rnd() * 3, 0, 7); g.fill(); } }); // 4.88 m of polished tiles, without their joints
+  const pave = tex(1024, 1024, (g, w, h) => { g.fillStyle = '#93877b'; g.fillRect(0, 0, w, h); blot(g, w, h, 60, '76,66,56', 0.20, 170); blot(g, w, h, 40, '180,168,154', 0.16, 140); dots(g, w, h, 26000, 0.10, 2); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(48,44,40,${0.2 + rnd() * 0.4})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 1.6 + rnd() * 4, 1.6 + rnd() * 3, rnd() * 3, 0, 7); g.fill(); } }); // 4.88 m of polished tiles, without their joints
   const edge = tex(512, 128, (g, w, h) => { // 2.44 m of the yellow strip, without its studs: those the shader puts on
     g.fillStyle = '#eab51c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2; i++) { g.fillStyle = ['rgba(255,236,170,.08)', 'rgba(80,56,10,.12)'][i]; g.fillRect(i * 256, 0, 256, h); } blot(g, w, h, 26, '88,66,20', 0.22, 70); blot(g, w, h, 14, '246,214,96', 0.3, 60); dots(g, w, h, 2600, 0.10, 2);
     let q = g.createLinearGradient(0, h, 0, h - 40); q.addColorStop(0, 'rgba(34,27,16,.55)'); q.addColorStop(1, 'rgba(34,27,16,0)'); g.fillStyle = q; g.fillRect(0, h - 40, w, 40); q = g.createLinearGradient(0, 0, 0, 34); q.addColorStop(0, 'rgba(34,27,16,.62)'); q.addColorStop(1, 'rgba(34,27,16,0)'); g.fillStyle = q; g.fillRect(0, 0, w, 34); });
@@ -249,7 +275,10 @@ export function surfaces() {
     for (let y = 0; y < h; y += 46 + Math.floor(rnd() * 14)) { r.fillStyle = `rgba(${rnd() < 0.5 ? 104 : 152},128,0,.5)`; r.fillRect(0, y, w, 2.5); g.fillStyle = 'rgba(80,66,44,.05)'; g.fillRect(0, y, w, 2); }
     for (let i = 0; i < 7; i++) { const x = rnd() * w, y = rnd() * h; for (let k = 0; k < 16; k++) { const a = rnd() * 6.3, d = rnd() * 90, R = 14 + rnd() * 44, q = g.createRadialGradient(x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d, 0, x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d, R); q.addColorStop(0, 'rgba(120,92,52,.016)'); q.addColorStop(0.85, 'rgba(120,92,52,.022)'); q.addColorStop(1, 'rgba(120,88,44,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); } } // where water came through
     for (let i = 0; i < 9; i++) { const pts = [[rnd() * w, rnd() * h]], a = rnd() * 6.3; for (let k = 0; k < 16; k++) { const q = pts[k]; pts.push([q[0] + Math.cos(a) * 17 + (rnd() - 0.5) * 20, q[1] + Math.sin(a) * 17 + (rnd() - 0.5) * 20]); } for (const [c, s, lw] of [[g, 'rgba(58,48,34,.34)', 1.1], [r, 'rgba(40,100,0,.8)', 1.6]]) { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); pts.forEach((q, k) => (k ? c.lineTo(...q) : c.moveTo(...q))); c.stroke(); } }
-    for (let i = 0; i < 26; i++) { const x = rnd() * w, y = rnd() * h, R = 3 + rnd() * rnd() * 26, o = []; for (let k = 0; k < 13; k++) { const q = R * (0.5 + rnd() * 0.8); o.push([x + Math.cos((k / 13) * 6.28) * q * 1.4, y + Math.sin((k / 13) * 6.28) * q]); } for (const [c, s] of [[g, i & 1 ? 'rgba(122,108,84,.62)' : 'rgba(150,140,118,.55)'], [r, 'rgba(70,90,0,.95)']]) { c.fillStyle = s; c.beginPath(); for (const q of o) c.lineTo(...q); c.fill(); } } });
+    { /* where the paint has come off: crumbs in clusters, the older coat first, cement in the middle of the large ones, a curled rim that catches the light */
+      const flake = (x, y, R, seed_) => { const o = [], n = 26, a = [0, 0, 0, 0].map(() => rnd() * 6.3); for (let k = 0; k < n; k++) { const t = (k / n) * 6.2832, q = R * (0.72 + 0.26 * Math.sin(t * 2 + a[0]) * seed_ + 0.20 * Math.sin(t * 3 + a[1]) + 0.12 * Math.sin(t * 7 + a[2]) + (rnd() - 0.5) * 0.34); o.push([x + Math.cos(t) * q * 1.25, y + Math.sin(t) * q]); } return o; };
+      const fill = (c, P, s, dx = 0, dy = 0) => { c.fillStyle = s; c.beginPath(); for (const q of P) c.lineTo(q[0] + dx, q[1] + dy); c.fill(); };
+      for (let i = 0; i < 17; i++) { const X = rnd() * w, Y = rnd() * h, big = rnd() < 0.3 ? 11 + rnd() * 12 : 2.5 + rnd() * 6, n = 3 + Math.floor(rnd() * 7); for (let k = 0; k < n; k++) { const e = k ? Math.pow(rnd(), 1.4) : 0, t = rnd() * 6.3, R = k ? 0.9 + rnd() * rnd() * big * 0.55 : big, P = flake(X + Math.cos(t) * e * big * 4.2, Y + Math.sin(t) * e * big * 3.2, R, rnd()); fill(g, P, 'rgba(232,226,208,.55)', -0.7, -0.8); fill(g, P, 'rgba(70,58,42,.40)', 0.8, 0.9); fill(g, P, rnd() < 0.5 ? 'rgb(171,162,140)' : 'rgb(158,152,134)'); fill(r, P, 'rgb(92,86,0)'); if (R > 7) { const Q = flake(P[0][0] * 0.02 + (X + Math.cos(t) * e * big * 4.2) * 0.98, Y + Math.sin(t) * e * big * 3.2, R * 0.52, rnd()); fill(g, Q, 'rgb(132,121,102)'); fill(r, Q, 'rgb(72,60,0)'); } } } } });
   const concrete = both(1024, 1024, (g, r, w, h) => { // 4 m x 4.75 m of tunnel wall
     g.fillStyle = '#57514a'; g.fillRect(0, 0, w, h); blot(g, w, h, 110, '20,16,12', 0.5, 170); blot(g, w, h, 36, '150,140,120', 0.2, 130); dots(g, w, h, 16000, 0.16, 3); dots(r, w, h, 16000, 0.22, 4); blot(r, w, h, 70, '80,128,0', 0.4, 100); for (let i = 0; i < 56; i++) { const x = rnd() * w, l = 120 + rnd() * 720, y = rnd() * 240, q = g.createLinearGradient(0, y, 0, y + l), c = rnd() < 0.25 ? '205,198,180' : '14,11,8'; q.addColorStop(0, `rgba(${c},.42)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x, y, 2 + rnd() * 20, l); }
     for (const x of [0, w / 2]) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x, 0, 5, h); r.fillStyle = 'rgb(20,60,0)'; r.fillRect(x, 0, 6, h); } for (let y = 0; y < h; y += 128) { r.fillStyle = 'rgba(80,120,0,.8)'; r.fillRect(0, y, w, 3); } });
@@ -267,16 +296,19 @@ class Buf {
   size(c) { const g = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.cap = c; this.p = g(Float32Array, 3, this.p); this.u = g(Float32Array, 2, this.u); this.t = g(Float32Array, 4, this.t); this.c = g(Uint8Array, 4, this.c); this.a = g(Int8Array, 4, this.a); this.r = g(Uint16Array, 4, this.r); this.f = g(Uint16Array, 4, this.f); }
   room(v, i) { if (this.n + v > this.cap) this.size(Math.max(this.cap * 2, this.n + v)); if (this.m + i > this.i.length) { const b = new Uint32Array(Math.max(this.i.length * 2, this.m + i)); b.set(this.i); this.i = b; } }
 }
+// Browsers without half floats of their own get whole ones; a table is far quicker than working each one out.
+let wide = null; const halves = (b) => { if (globalThis.Float16Array) return new globalThis.Float16Array(b.buffer); wide ||= Float32Array.from({ length: 65536 }, (_, i) => THREE.DataUtils.fromHalfFloat(i)); const o = new Float32Array(b.length); for (let i = 0; i < o.length; i++) o[i] = wide[b[i]]; return o; };
+const spare = new WeakMap(); // the arrays of the last stretch, used again for the next one
 export class Mesh3 {
   constructor(frames = null) { this.b = new Map(); this.folk = []; this.rows = [999, 999, 999, 999]; this.st = 0; this.base = 0; this.slot = 0; this.F = frames; }
   set rows(v) { this._r = v; this.hr = v.map(HF); } get rows() { return this._r; }
-  buf(m) { const k = m?.m ?? m; let q = this.b.get(k); if (!q) this.b.set(k, (q = new Buf())); return q; }
+  buf(m) { const k = m?.m ?? m; let q = this.b.get(k); if (!q) { q = spare.get(k); if (q) spare.delete(k); else q = new Buf(); this.b.set(k, q); } return q; }
   // corners: [frame, l, h, u, v, colour multiplier?, offset along?] ; n: normal in (across, along, up), or one for each corner
   quad(m, A, n, col = [1, 1, 1], kind = m?.k ?? 0) {
-    const q = this.buf(m), metres = m?.k !== undefined && (kind < 7 || kind >= 8); q.room(4, 6); const o = q.n, hk = HF(kind), hs = HF(this.slot), many = Array.isArray(n[0]), n0 = many ? n[0] : n, X = Math.abs(n0[0]), Y = Math.abs(n0[1]), Z = Math.abs(n0[2]);
+    const q = this.buf(m), K = kind % HANG, metres = m?.k !== undefined && (K < 7 || K >= 8), U = m?.uv; q.room(4, 6); const o = q.n, hk = HF(kind), hs = HF(this.slot), many = Array.isArray(n[0]), n0 = many ? n[0] : n, X = Math.abs(n0[0]), Y = Math.abs(n0[1]), Z = Math.abs(n0[2]);
     for (let j = 0; j < 4; j++) {
       const [f, l, h, u, v, g = 1, a = 0] = A[j], k = o + j, s = f.s + a - this.base; q.p[k * 3] = f.x + f.rx * l - f.ry * a; q.p[k * 3 + 1] = f.y + f.ry * l + f.rx * a; q.p[k * 3 + 2] = f.z + h;
-      if (metres) { q.u[k * 2] = X > Y && X > Z ? s : l; q.u[k * 2 + 1] = Z >= X && Z >= Y ? s : h; } else { q.u[k * 2] = u; q.u[k * 2 + 1] = v; } // things carry their size along: paint, grain and scratches are as big as they are
+      if (metres) { q.u[k * 2] = X > Y && X > Z ? s : l; q.u[k * 2 + 1] = Z >= X && Z >= Y ? s : h; } else if (U) { q.u[k * 2] = U[0] + (U[2] - U[0]) * u; q.u[k * 2 + 1] = U[1] + (U[3] - U[1]) * v; } else { q.u[k * 2] = u; q.u[k * 2 + 1] = v; } // uv: the piece of a larger picture that is this thing's own; things carry their size along: paint, grain and scratches are as big as they are
       q.t[k * 4] = l; q.t[k * 4 + 1] = s; q.t[k * 4 + 2] = h; q.t[k * 4 + 3] = this.st; q.c[k * 4] = C8(col[0] * g); q.c[k * 4 + 1] = C8(col[1] * g); q.c[k * 4 + 2] = C8(col[2] * g); const w = many ? n[j] : n; q.a[k * 4] = N8(w[0]); q.a[k * 4 + 1] = N8(w[1]); q.a[k * 4 + 2] = N8(w[2]);
       for (let e = 0; e < 4; e++) q.r[k * 4 + e] = this.hr[e]; q.f[k * 4] = HF(f.rx); q.f[k * 4 + 1] = HF(f.ry); q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = hk;
     }
@@ -284,12 +316,14 @@ export class Mesh3 {
   }
   /** Sets a finished part (parts.js) down at distance s, l to the right, h up. mir: -1 = as in a mirror, turn: quarter turns to the left, tint: colour of what the part leaves white (k 1), bend: follows the curve of the line. */
   put(m, part, s, l, h, { mir = 1, turn = 0, tint = null, bend = true } = {}) {
-    const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, a, u, c, k: kd } = part; let was = -1, fr = null, G = null, rx = 0, ry = 0;
+    part = part.of?.() ?? part; const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, u } = part, hr = this.hr, white = 127.5, T = tint ? tint.map((v) => Math.sqrt(Math.max(0, v)) * white) : null;
+    const kd = m?.k >= HANG ? (part.kh ||= Uint16Array.from(part.k, (v) => HF(THREE.DataUtils.fromHalfFloat(v) + HANG))) : part.k, a = (part.a8 ||= Int8Array.from(part.a, N8)), c = (part.cs ||= Float32Array.from(part.c, (v, i) => ((i & 3) === 3 ? v : Math.sqrt(Math.max(0, v))))); // normals as they are stored, roots of the colours: worked out once for each part
+    let was = -1, fr = null, G = null, rx = 0, ry = 0, hx = 0, hy = 0, lx = NaN, ly = NaN;
     for (let j = 0; j < N; j++) {
-      const x = p[j * 3] * mir, y = p[j * 3 + 1], pl = x * co - y * si, pa = x * si + y * co, S = s + (bend ? pa : 0), t0 = (S - F[0].s) / step, w = Math.max(0, Math.min(last, Math.floor(t0))), t = t0 - w; if (w !== was) { was = w; fr = F[w]; G = F[w + 1]; } const L = l + pl, k = o + j, z = p[j * 3 + 2]; rx = fr.rx + (G.rx - fr.rx) * t; ry = fr.ry + (G.ry - fr.ry) * t; const d = bend ? 0 : pa;
+      const x = p[j * 3] * mir, y = p[j * 3 + 1], pl = x * co - y * si, pa = x * si + y * co, t0 = (s + (bend ? pa : 0) - F[0].s) / step, w = Math.max(0, Math.min(last, Math.floor(t0))), t = t0 - w; if (w !== was) { was = w; fr = F[w]; G = F[w + 1]; } const L = l + pl, k = o + j, z = p[j * 3 + 2]; rx = fr.rx + (G.rx - fr.rx) * t; ry = fr.ry + (G.ry - fr.ry) * t; const d = bend ? 0 : pa; if (rx !== lx || ry !== ly) { hx = HF((lx = rx)); hy = HF((ly = ry)); }
       q.p[k * 3] = fr.x + (G.x - fr.x) * t + rx * L - ry * d; q.p[k * 3 + 1] = fr.y + (G.y - fr.y) * t + ry * L + rx * d; q.p[k * 3 + 2] = fr.z + (G.z - fr.z) * t + h + z; q.u[k * 2] = u[j * 2]; q.u[k * 2 + 1] = u[j * 2 + 1]; q.t[k * 4] = L; q.t[k * 4 + 1] = s + pa - this.base; q.t[k * 4 + 2] = h + z; q.t[k * 4 + 3] = this.st;
-      const n0 = a[j * 3] * mir, n1 = a[j * 3 + 1]; q.a[k * 4] = N8(n0 * co - n1 * si); q.a[k * 4 + 1] = N8(n0 * si + n1 * co); q.a[k * 4 + 2] = N8(a[j * 3 + 2]); const T = tint && c[j * 4 + 3] ? tint : null; q.c[k * 4] = C8(c[j * 4] * (T ? T[0] : 1)); q.c[k * 4 + 1] = C8(c[j * 4 + 1] * (T ? T[1] : 1)); q.c[k * 4 + 2] = C8(c[j * 4 + 2] * (T ? T[2] : 1));
-      for (let e = 0; e < 4; e++) q.r[k * 4 + e] = this.hr[e]; q.f[k * 4] = HF(rx); q.f[k * 4 + 1] = HF(ry); q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = kd[j];
+      const n0 = a[j * 3] * mir, n1 = a[j * 3 + 1], own = T && c[j * 4 + 3]; q.a[k * 4] = n0 * co - n1 * si; q.a[k * 4 + 1] = n0 * si + n1 * co; q.a[k * 4 + 2] = a[j * 3 + 2]; for (let e = 0; e < 3; e++) { const v = c[j * 4 + e] * (own ? T[e] : white) + 0.5; q.c[k * 4 + e] = v > 255 ? 255 : v; }
+      for (let e = 0; e < 4; e++) q.r[k * 4 + e] = hr[e]; q.f[k * 4] = hx; q.f[k * 4 + 1] = hy; q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = kd[j];
     }
     const I = part.i, e = q.m; for (let j = 0; j < I.length; j++) q.i[e + j] = o + I[j]; q.n += N; q.m += I.length;
   }
@@ -311,7 +345,7 @@ export class Mesh3 {
   /** The faces of four corners made of a material, for the tests: { p: 4 places, n, c }. */
   faces(m) { const q = this.b.get(m?.m ?? m), o = []; if (!q) return o; for (let e = 0; e < q.m; e += 6) { const k = q.i[e]; o.push({ p: [0, 1, 2, 3].map((j) => [...q.p.subarray((k + j) * 3, (k + j) * 3 + 3)]), n: [...q.a.subarray(k * 4, k * 4 + 3)].map((v) => v / 127), c: [...q.c.subarray(k * 4, k * 4 + 3)].map((v) => (v / 255) ** 2 * 4) }); } return o; }
   meshes(O) {
-    const out = []; for (const [m, q] of this.b) { if (!q.m) continue; const e = new THREE.BufferGeometry(), n = q.n, set = (k, a, s, norm = false) => e.setAttribute(k, new THREE.BufferAttribute(a.slice(0, n * s), s, norm)), half = (k, a) => { const b = a.slice(0, n * 4); e.setAttribute(k, new THREE.BufferAttribute(globalThis.Float16Array ? new globalThis.Float16Array(b.buffer) : Float32Array.from(b, THREE.DataUtils.fromHalfFloat), 4)); }; set('position', q.p, 3); set('uv', q.u, 2); set('tint', q.c, 4, true); set('nt', q.a, 4, true); set('tc', q.t, 4); half('rows', q.r); half('fr', q.f);
-      e.setIndex(new THREE.BufferAttribute(q.i.slice(0, q.m), 1)); const x = new THREE.Mesh(e, m); x.position.set(...O); e.computeBoundingSphere(); out.push(x); } return out;
+    const out = []; for (const [m, q] of this.b) { if (!q.m) continue; const e = new THREE.BufferGeometry(), n = q.n, set = (k, a, s, norm = false) => e.setAttribute(k, new THREE.BufferAttribute(a.slice(0, n * s), s, norm)), half = (k, a) => e.setAttribute(k, new THREE.BufferAttribute(halves(a.slice(0, n * 4)), 4)); set('position', q.p, 3); set('uv', q.u, 2); set('tint', q.c, 4, true); set('nt', q.a, 4, true); set('tc', q.t, 4); half('rows', q.r); half('fr', q.f);
+      e.setIndex(new THREE.BufferAttribute(q.i.slice(0, q.m), 1)); const x = new THREE.Mesh(e, m); x.position.set(...O); e.computeBoundingSphere(); out.push(x); q.n = q.m = 0; if (q.cap < 70000) spare.set(m, q); } this.b = new Map(); return out;
   }
 }
