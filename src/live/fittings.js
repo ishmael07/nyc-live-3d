@@ -2,8 +2,10 @@
 // A place is given as at(o) = [frame, offset along the track], o metres away from the start of the thing; so the same stair follows a curved platform and stands in a hall.
 // The walk mode computes places in metres from the middle of the city, so two faces less than about 2 cm apart fight for the same pixel from afar: nothing here lies on top of something else.
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16), f = (v) => Math.pow(v / 255, 2.2); return [f(n >> 16), f((n >> 8) & 255), f(n & 255)]; };
+/** Metres of wall that the picture of the white tiles shows, and metres of floor on that of the slabs. */
+export const WHITE = 2.438, SLAB = 4.572;
 export const GOING = 0.3, RISE = 0.175, PITCH = RISE / GOING, FIRST = -GOING / 2; // a step's middle lies at 0, .3, .6 ...; the first riser half a step before it
-const YELLOW = rgb('#e2b021'), LIP = rgb('#8b8e90'), CAP = rgb('#a9a493'), RAIL = rgb('#c3c8cb'), BASE = rgb('#5d5a52'), BLACK = rgb('#1b1c1e'), WOOD = [0.92, 0.9, 0.86], CAN = rgb('#34403b'), BAG = rgb('#0c0d0e');
+const YELLOW = rgb('#e2b021'), LIP = rgb('#8b8e90'), CAP = rgb('#a9a493'), RAIL = rgb('#c3c8cb'), BASE = rgb('#5d5a52'), BLACK = rgb('#1b1c1e'), WOOD = [0.92, 0.9, 0.86], CAN = rgb('#34403b'), BAG = rgb('#0c0d0e'), STEP = rgb('#857b6e');
 
 export function createFittings(S) {
   // cuts a line of points [o, value, value ...] into pieces short enough to follow a curve
@@ -29,8 +31,8 @@ export function createFittings(S) {
     const x = (a + b) / 2, lit = (i) => (k > 0 ? 1 : 1 - 0.012 * i);
     for (let i = i0; i < i1; i++) {
       const e = FIRST + i * GOING, lo = h + k * (i + (k > 0 ? 0 : 1)) * RISE, hi = lo + RISE, y = i === 0 || i === n - 1, c = y ? YELLOW : LIP; if (!own(e + 0.15)) continue;
-      across(M, S.floor, at, e, a, b, lo, hi - 0.035, -k, 9, [0.86, 0.85, 0.83], 0.6, 1, x - 1.5); // riser
-      deck(M, S.floor, at, a, b, 1, k > 0 ? [[e + 0.05, hi, 1], [e + GOING, hi, 0.7]] : [[e, lo, 0.7], [e + GOING - (i === n - 1 ? 0 : 0.05), lo, 1]], 9, [0.86 * lit(i), 0.85 * lit(i), 0.83 * lit(i)], all, x - 1.5); // tread, darker in the corner
+      across(M, S.stone, at, e, a, b, lo, hi - 0.035, -k, 9, STEP, 0.6, 1, x - 1.5); // riser
+      deck(M, S.stone, at, a, b, 1, k > 0 ? [[e + 0.05, hi, 1.15], [e + GOING, hi, 0.72]] : [[e, lo, 0.72], [e + GOING - (i === n - 1 ? 0 : 0.05), lo, 1.15]], 9, STEP.map((v) => v * lit(i)), all, x - 1.5); // tread, darker in the corner
       deck(M, S.flat, at, a, b, 1, k > 0 ? [[e - 0.012, hi + 0.005], [e + 0.05, hi + 0.005]] : [[e - 0.05, hi + 0.005], [e + 0.012, hi + 0.005]], 1, c); across(M, S.flat, at, e - k * 0.012, a, b, hi - 0.035, hi + 0.005, -k, 1, c, 0.8, 0.9);
     }
   }
@@ -50,23 +52,23 @@ export function createFittings(S) {
       const l = x + (d * w) / 2, L = l + d * 0.12;
       if (wall) {
         const Q = [[-0.3, P0 + RISE + up], [FIRST, P0 + RISE + up], [meet, TOP]];
-        face(M, S.white, at, L, d, [[-0.3, P0 + 0.14, Q[0][1], 0.72, 1], [FIRST, P0 + 0.14, Q[1][1], 0.72, 1], [meet, P0 + 0.14, TOP, 0.72, 1], [6.9, P0 + 0.14, TOP, 0.72, 1]], 1, [1, 1, 1], own); face(M, S.gloss, at, L + d * 0.012, d, [[-0.312, P0, P0 + 0.15, 0.6, 1], [6.912, P0, P0 + 0.15, 0.6, 1]], 1, BASE, own); // outside, with a stone base
-        face(M, S.white, at, l, -d, [[-0.3, P0, Q[0][1]], [FIRST, P0, Q[1][1], 0.7, 1]], 1, [1, 1, 1], own); face(M, S.white, at, l, -d, [[FIRST, P0, line(FIRST) + up, 0.7, 1], [from, line(from) - RISE, line(from) + up, 0.7, 1]], 1, [1, 1, 1], own); // inside
-        if (own(-0.3)) { across(M, S.white, at, -0.3, Math.min(l, L), Math.max(l, L), P0, Q[0][1], -1, 1, [1, 1, 1], 0.72, 1); }
+        face(M, S.white, at, L, d, [[-0.3, P0 + 0.14, Q[0][1], 0.72, 1], [FIRST, P0 + 0.14, Q[1][1], 0.72, 1], [meet, P0 + 0.14, TOP, 0.72, 1], [6.9, P0 + 0.14, TOP, 0.72, 1]], WHITE, [1, 1, 1], own); face(M, S.gloss, at, L + d * 0.012, d, [[-0.312, P0, P0 + 0.15, 0.6, 1], [6.912, P0, P0 + 0.15, 0.6, 1]], 1, BASE, own); // outside, with a stone base
+        face(M, S.white, at, l, -d, [[-0.3, P0, Q[0][1]], [FIRST, P0, Q[1][1], 0.7, 1]], WHITE, [1, 1, 1], own); face(M, S.white, at, l, -d, [[FIRST, P0, line(FIRST) + up, 0.7, 1], [from, line(from) - RISE, line(from) + up, 0.7, 1]], WHITE, [1, 1, 1], own); // inside
+        if (own(-0.3)) { across(M, S.white, at, -0.3, Math.min(l, L), Math.max(l, L), P0, Q[0][1], -1, WHITE, [1, 1, 1], 0.72, 1); }
         // the coping: a sloping stone, a little wider than the wall
         const c0 = Math.min(l, L) - 0.028, c1 = Math.max(l, L) + 0.028, C = [[-0.33, Q[0][1]], [FIRST, Q[1][1]], [meet - 0.02, TOP - 0.02]]; deck(M, S.gloss, at, c0, c1, 1, C.map(([o, h]) => [o, h + 0.055]), 1, CAP, own); for (const [q, s] of [[c0, -1], [c1, 1]]) face(M, S.gloss, at, q, s, C.map(([o, h]) => [o, h - 0.012, h + 0.055, 0.8, 1]), 1, CAP, own); if (own(-0.33)) across(M, S.gloss, at, -0.33, c0, c1, Q[0][1] - 0.012, Q[0][1] + 0.055, -1, 1, CAP);
-        deep(); face(M, S.white, at, l, -d, [[from, line(from) - RISE, line(from) + up, 0.7, 1], [meet, line(meet) - RISE, TOP + 0.001, 0.7, 1]], 1, [1, 1, 1], own); face(M, S.white, at, l, -d, [[meet, line(meet) - RISE, TOP, 0.7, 1], [end, line(end) - RISE, TOP + 0.05, 0.7, 1]], 1, [1, 1, 1], own);
+        deep(); face(M, S.white, at, l, -d, [[from, line(from) - RISE, line(from) + up, 0.7, 1], [meet, line(meet) - RISE, TOP + 0.001, 0.7, 1]], WHITE, [1, 1, 1], own); face(M, S.white, at, l, -d, [[meet, line(meet) - RISE, TOP, 0.7, 1], [end, line(end) - RISE, TOP + 0.05, 0.7, 1]], WHITE, [1, 1, 1], own);
       } else deep();
-      face(M, S.white, at, l, -d, [[from, TOP - 0.13, top(from)], [land, TOP - 0.13, top(land)], [land + 2.3, TOP, top(land)]], 1, [1, 1, 1], own); flat();
+      face(M, S.white, at, l, -d, [[from, TOP - 0.13, top(from)], [land, TOP - 0.13, top(land)], [land + 2.3, TOP, top(land)]], WHITE, [1, 1, 1], own); flat();
       handrail(M, at, l, -d, [[-0.28, P0 + 0.02], [FIRST, P0 + 0.09], [end, high]], own);
     }
     deep(); // the well: edge of the opening, sloping ceiling with a light, landing
     if (own(from)) { const [f, s] = at(from - 0.07); M.box(S.flat, f, x, s, TOP - 0.2, top(from) + 0.02, w, 0.14, rgb('#cfc9ba'), 1, false); }
-    deck(M, S.plaster, at, a, b, -1, [[from, top(from)], [land, top(land)], [land + 2.3, top(land)]], 4, [1.1, 1.08, 1.02], own); deck(M, S.floor, at, a, b, 1, [[end + GOING, high], [land + 2.3, high]], 9, [0.86, 0.85, 0.83], own, x - 1.5);
-    if (own(land + 2.3)) across(M, S.white, at, land + 2.3, a, b, high, top(land), -1, 1, [1, 1, 1]);
+    deck(M, S.plaster, at, a, b, -1, [[from, top(from)], [land, top(land)], [land + 2.3, top(land)]], 4, [1.1, 1.08, 1.02], own); deck(M, S.floor, at, a, b, 1, [[end + GOING, high], [land + 2.3, high]], SLAB, [1, 1, 1], own, x - 0.76);
+    if (own(land + 2.3)) across(M, S.white, at, land + 2.3, a, b, high, top(land), -1, WHITE, [1, 1, 1]);
     const lamp = (o0, o1) => { deck(M, S.flat, at, x - 0.11, x + 0.11, -1, [[o0 - 0.04, top(o0) - 0.05], [o1 + 0.04, top(o1) - 0.05]], 1, rgb('#d6d8d8'), own); deck(M, S.glow, at, x - 0.065, x + 0.065, -1, [[o0, top(o0) - 0.085], [o1, top(o1) - 0.085]], 1, [1, 0.97, 0.9], own); for (const d of [-1, 1]) face(M, S.glow, at, x + d * 0.065, d, [[o0, top(o0) - 0.085, top(o0) - 0.05], [o1, top(o1) - 0.085, top(o1) - 0.05]], 1, [0.9, 0.87, 0.8], own); }; lamp(from + 0.6, from + 1.9); lamp(land + 0.5, land + 1.8);
     flat();
-    { const o = 6.9; if (own(o - 0.01)) { across(M, S.white, at, o, a - 0.12, b + 0.12, P0 + 0.14, TOP, 1, 1, [1, 1, 1], 0.72, 1); across(M, S.gloss, at, o + 0.012, a - 0.13, b + 0.13, P0, P0 + 0.15, 1, 1, BASE, 0.6, 1); } } // the back
+    { const o = 6.9; if (own(o - 0.01)) { across(M, S.white, at, o, a - 0.12, b + 0.12, P0 + 0.14, TOP, 1, WHITE, [1, 1, 1], 0.72, 1); across(M, S.gloss, at, o + 0.012, a - 0.13, b + 0.13, P0, P0 + 0.15, 1, 1, BASE, 0.6, 1); } } // the back
   }
   /** Where the ceiling is open above such a stair: from, to, and the height of the sloping ceiling. */
   function well(P0, TOP, n) { const from = 1.7, land = FIRST + (n - 1) * GOING, top = (o) => TOP + 0.25 + Math.max(0, Math.min(o, land) - from) * 0.52; return { from, to: land, land, top }; }

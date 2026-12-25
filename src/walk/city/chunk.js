@@ -1,6 +1,7 @@
 // One chunk of the city, from records to buffers for the graphics card. Runs in the worker; pure, so the tests run it too.
 import raw from '../../../public/data/walk/tones.json' with { type: 'json' };
 import { parseTones, rgb } from '../mat/tones.js';
+import famous from '../../city/icons.json' with { type: 'json' };
 import { DIM, FLAG, TRADES, rnd, ironWin } from './grammar.js';
 import { SLOT, KID } from './parts.js';
 import { inside } from './lots.js';
@@ -10,8 +11,10 @@ import { SMALL, ends } from './cottage.js';
 import { settle, neat, trade, hourOf, festive } from './tenants.js';
 import { known, clock } from './names.js';
 import { chunkAt } from '../tile.js';
+import { lowered } from '../../city/spans.js';
 export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
+const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin)); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;
@@ -48,7 +51,7 @@ function meet(b, q) { if (!q) return; b.asked = true; b.quarter = q.quarter; b.g
 /** list: records that belong to this chunk, each with ox, oy = where the chunk's corner lies in the record's own metres. opt: { near, low, X, Y world place of the chunk's corner } */
 export function buildChunk(list, { near = false, low = false, X = 0, Y = 0, night = clock.night, now = new Date() } = {}) {
   const [ci, cj] = chunkAt(X + 1, Y + 1), who = known(ci, cj), feast = near && festive(now), month = now.getMonth(), winter = month > 9 || month < 4;
-  const houses = [], icons = [], keep = []; for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; if (who && !b.asked) meet(b, who(b)); const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.festive = feast; h.winter = winter; h.trees = feast && month === 11 && now.getDate() < 25; h.row = houses.length; h.world = world; houses.push(h); }
+  const houses = [], icons = [], keep = []; for (const b of list) lowered(b, X - b.ox, Y - b.oy); for (const b of list) { const world = () => b.rings.map((r) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - b.ox + X; a[i + 1] = r[i + 1] - b.oy + Y; } return a; }); if (b.flags & 0xc000 && b.rings.length) keep.push(world()); if (b.flags & 0x8000 || (OWN.has(b.bin) && !(b.flags & 0x4000))) continue; if (b.flags & 0x4000) { if (((b.more >> 1) & 3) === 1) icons.push({ bin: b.bin, rings: world(), H: b.H, front: b.front }); continue; } if (!b.rings.length || b.rings[0].length < 6 || !(b.H > 1.5)) continue; if (who && !b.asked) meet(b, who(b)); const h = plan(b, b.ox, b.oy, low ? 24 : 46); h.festive = feast; h.winter = winter; h.trees = feast && month === 11 && now.getDate() < 25; h.row = houses.length; h.world = world; houses.push(h); }
   const n = houses.length, bld = new Uint32Array(n * WORDS), out = { n, icons, keep }; for (const h of houses) { const A = h.A; h.zone = A.baseF && h.st.n > 1 && !A.curtain && !h.shop ? h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12 : 0; if (A.baseF > 1 && h.shop && h.st.n > 1) h.zone = h.st.up + h.st.g + (min(A.baseF, h.st.n - 1) - 1) * h.st.t - 0.12; state(h, bld, h.row * WORDS); }
   if (near) return nearChunk(houses, out, low, (ci + cj) & 1, hourOf(night, now));
   const M = new FarMesh(low), box = new Float32Array(n * 8); for (const h of houses) { const from = M.n; if (h.build) { site(M, h); } else { farWalls(M, h); roofs(M, h, h.b.ox, h.b.oy); } h.verts = [from, M.n]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const r = h.rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = min(x0, r[i]); x1 = max(x1, r[i]); y0 = min(y0, r[i + 1]); y1 = max(y1, r[i + 1]); } box.set([(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, h.top, h.build ? 0 : 1, 0, 0], h.row * 8); }

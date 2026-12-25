@@ -3,32 +3,39 @@
 import { rgb } from './geom.js';
 import { rrect } from './hero-geom.js';
 import { M, H } from './ids.js';
+import { seatPlan } from './seats.js';
 
-const { hypot, min, max, sin, cos, PI, abs, round, floor } = Math, K = { black: rgb('#0b0c0e'), dark: rgb('#1b1d20'), rail: rgb('#c9cdd1'), white: rgb('#f2f3f4'), yellow: rgb('#f0b52a'), navy: rgb('#23306f'), red: rgb('#c4161c'), rubber: rgb('#0b0b0b'), vent: rgb('#3a3c3f') };
+const { hypot, min, max, sin, cos, PI, abs, round, floor } = Math; export const K = { black: rgb('#0b0c0e'), dark: rgb('#1b1d20'), rail: rgb('#c9cdd1'), white: rgb('#f2f3f4'), yellow: rgb('#f0b52a'), navy: rgb('#23306f'), red: rgb('#c4161c'), rubber: rgb('#0b0b0b'), vent: rgb('#3a3c3f') };
 /** What differs from class to class. wall, trim: colours; metal: walls of brushed steel; rungs: bars at the end of a bench; loop: the pole parts in two; mid: rails under the middle of the ceiling. */
 export const KIT = {
   a: { wall: '#e6e7e8', trim: '#e2e4e5', floor: '#2a292c', fleck: 0.42, rungs: 5, base: '#3b3d41', wave: 1 },
   b: { wall: '#d6d8da', trim: '#d9dbdd', floor: '#2f2a2c', fleck: 0.5, rungs: 6, base: '#33363a', mid: 1 },
   c: { wall: '#e6e7ee', trim: '#dfe1e9', floor: '#2f356f', fleck: 0.9, rungs: 7, base: '#8f959b', patch: 1 },
+  d: { wall: '#a9a69e', trim: '#ddd3b8', floor: '#1c1d20', fleck: 0.5, top: '#c3ab8b', hues: [0, 0, 2, 2, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 2, 1, 0], old: 1 }, // R62, R62A: walls of steel
+  e: { wall: '#a8a59f', trim: '#d6cbb4', floor: '#1b1c1e', fleck: 0.6, top: '#b9a68f', hues: [1, 0, 1, 1, 1, 0, 0, 1, 0, 2, 1, 1, 0], glow: 1, old: 1 }, // R68, R68A
+  f: { wall: '#cdbb94', trim: '#d8c9a4', floor: '#4d463a', fleck: 0.7, top: '#d2c19c', hues: [1, 0, 1, 0, 0, 1, 1], old: 1 }, // R46, R44: beige melamine and wood
 };
 /** A path with its bends rounded: one more point on both sides of each corner that is sharper than about ten degrees. */
-const bend = (P, k = 0.34) => P.flatMap((p, i) => { if (!i || i === P.length - 1) return [p]; const a = P[i - 1], e = P[i + 1], u = a.map((v, j) => v - p[j]), w = e.map((v, j) => v - p[j]), lu = hypot(...u), lw = hypot(...w); if ((u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (lu * lw) < -0.94) return [p]; const r = k * min(lu, lw), A = p.map((v, j) => v + (u[j] / lu) * r), B = p.map((v, j) => v + (w[j] / lw) * r); return [A, p.map((v, j) => v * 0.5 + (A[j] + B[j]) * 0.25), B]; });
+export const bend = (P, k = 0.34) => P.flatMap((p, i) => { if (!i || i === P.length - 1) return [p]; const a = P[i - 1], e = P[i + 1], u = a.map((v, j) => v - p[j]), w = e.map((v, j) => v - p[j]), lu = hypot(...u), lw = hypot(...w); if ((u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (lu * lw) < -0.94) return [p]; const r = k * min(lu, lw), A = p.map((v, j) => v + (u[j] / lu) * r), B = p.map((v, j) => v + (w[j] / lw) * r); return [A, p.map((v, j) => v * 0.5 + (A[j] + B[j]) * 0.25), B]; });
 const smooth = (P, flip = 1) => P.map((_, i) => { const a = P[max(0, i - 1)], e = P[min(P.length - 1, i + 1)], l = hypot(e[0] - a[0], e[1] - a[1]) || 1; return [(flip * (e[1] - a[1])) / l, (-flip * (e[0] - a[0])) / l]; });
 // the seat shell from below the front edge over the seat to the top of the back: how far from the wall, how high
 const SHELL = [[0.10, 0.330], [0.36, 0.335], [0.455, 0.352], [0.492, 0.386], [0.487, 0.420], [0.455, 0.441], [0.36, 0.430], [0.24, 0.414], [0.155, 0.415], [0.108, 0.448], [0.078, 0.54], [0.050, 0.70], [0.030, 0.812], [0.016, 0.838], [0, 0.842]];
 
-export function saloon(X, kit) {
-  const { b, c, L, S, hi, hw, fl, zc, xb, xc, holes, doorX, dw, gaps, cab } = X, RV = 0.285, zr = fl + 1.805, Q = KIT[kit], W = rgb(Q.wall), T = rgb(Q.trim), WM = Q.metal ? M.STEEL : H.LINER, TM = Q.metal ? M.STEEL : H.GLOSS, zs = fl + 1.885, u0 = b.x.length / 4, seats = [], tube = (p, r, n = 6) => b.set(1).tube(p, r, n, K.rail, H.POLE);
-  // ---------------------------------------------------------------- floor: fine enough for the shade under the seats
+/** The floor, fine enough for the shade under the seats. */
+export function floorOf(b, Q, { hi, fl, xb, xc }, gold = 0) {
   const ys = [-hi, -hi + 0.2, -hi + 0.42, -hi + 0.56, -hi + 0.75, 0, hi - 0.75, hi - 0.56, hi - 0.42, hi - 0.2, hi], fx = round((xc - xb) / 0.7), F = rgb(Q.floor); b.set(1);
-  for (let i = 0; i < fx; i++) for (let j = 0; j + 1 < ys.length; j++) { const p = xb + ((xc - xb) * i) / fx, q = xb + ((xc - xb) * (i + 1)) / fx; b.quad([p, ys[j], fl], [q, ys[j], fl], [q, ys[j + 1], fl], [p, ys[j + 1], fl], [0, 0, 1], F, H.FLOOR, Array(4).fill([0, 0, Q.fleck, kit === 'c' ? 1 : 0])); }
+  for (let i = 0; i < fx; i++) for (let j = 0; j + 1 < ys.length; j++) { const p = xb + ((xc - xb) * i) / fx, q = xb + ((xc - xb) * (i + 1)) / fx; b.quad([p, ys[j], fl], [q, ys[j], fl], [q, ys[j + 1], fl], [p, ys[j + 1], fl], [0, 0, 1], F, H.FLOOR, Array(4).fill([0, 0, Q.fleck, gold])); }
+}
+export function saloon(X, kit) {
+  const { b, c, L, S, hi, hw, fl, zc, xb, xc, holes, doorX, dw, cab } = X, RV = 0.285, zr = fl + 1.805, Q = KIT[kit], W = rgb(Q.wall), T = rgb(Q.trim), WM = Q.metal ? M.STEEL : H.LINER, TM = Q.metal ? M.STEEL : H.GLOSS, zs = fl + 1.885, u0 = b.x.length / 4, seats = [], tube = (p, r, n = 6) => b.set(1).tube(p, r, n, K.rail, H.POLE);
+  floorOf(b, Q, { hi, fl, xb, xc }, kit === 'c' ? 1 : 0);
   if (Q.patch) for (const s of [1, -1]) for (const x of doorX) if (!cab || x < xc) { // yellow fields at the doors, with arrows for those who get in and out
     const y0 = s * (hi + 0.02), y1 = s * (hi - 0.36), w = dw / 2 - 0.1, z = fl + 0.0025, P = (o) => o.map(([a, e]) => [x + a, y0 + (y1 - y0) * e, z]), o = [[-w, 0], [-w, 0.72]]; for (let k = 0; k <= 4; k++) { const a = (k / 4) * PI / 2; o.push([-w + 0.09 - 0.09 * cos(a) + 0, 0.75 + 0.25 * sin(a)]); }
     const mir = o.map(([a, e]) => [-a, e]); for (let k = 0; k + 1 < o.length; k++) { const [a, e] = P([o[k], o[k + 1]]), [g, h] = P([mir[k + 1], mir[k]]); b.quad(a, e, g, h, [0, 0, 1], K.yellow, M.PAINT); }
     for (const d of [-1, 1]) { const m = d * w * 0.55, A = (pts) => { const q = pts.map(([a, e]) => [x + m + a, y0 + (y1 - y0) * (0.5 + e), z + 0.001]); b.quad(q[0], q[1], q[2], q[3], [0, 0, 1], K.navy, M.PAINT); }, k = d; A([[-0.022, -0.24], [0.022, -0.24], [0.022, 0.26], [-0.022, 0.26]]); for (const e of [-1, 1]) A([[0, k * 0.30], [e * 0.022, k * 0.30], [e * 0.105, k * 0.06], [e * 0.062, k * 0.06]]); }
   }
   // ---------------------------------------------------------------- the two sides
-  const rows = gaps.map(([p, q]) => [p + 0.13, q - 0.13]); rows.unshift([xb + 0.05, doorX[0] - dw / 2 - 0.13]); if (!cab && xc - doorX[doorX.length - 1] - dw / 2 > 0.8) rows.push([doorX[doorX.length - 1] + dw / 2 + 0.13, xc - 0.05]);
+  const plan = seatPlan(L, X, cab), rows = plan.rows; for (const q of plan.seats) if (q.rider) b.person(q.x, q.y, fl, q.a, q.rider, true);
   const frame = 0.062, big = holes.map((h) => (h.door ? h : h.cab ? null : { x0: h.x0 - frame, x1: h.x1 + frame, z0: h.z0 - frame - 0.02, z1: min(h.z1 + frame, zs - 0.03), h })).filter(Boolean);
   for (const s of [1, -1]) {
     b.set(1).wall(s, hi, xb, xc, [{ z0: fl, z1: fl + 0.11, mat: H.PLASTIC, col: K.dark }, { z0: fl + 0.11, z1: fl + 0.36, mat: M.PAINT, col: rgb(Q.base) }, ...[0.36, 0.60, 0.84, 0.90, 1.02, 1.30, 1.70, 1.885].flatMap((z, i, a) => (i ? [{ z0: fl + a[i - 1], z1: fl + z, mat: WM, col: W }] : []))], [...big, ...holes.filter((h) => h.cab)]);
@@ -46,8 +53,6 @@ export function saloon(X, kit) {
       bench(X, s, p + 0.02, q - 0.02, !!Q.patch && k === (s > 0 ? 1 : 3)); seats.push([p, q, s]); if (q - p > 1.9) post((p + q) / 2 + (Q.patch ? 0.24 : 0), s);
       for (const [x, d] of [[p + 0.05, 1], [q - 0.05, -1]]) { const x1 = x + d * 0.44; b.set(1).box(min(x, x1), max(x, x1), min(s * hi, s * (hi - 0.33)), max(s * hi, s * (hi - 0.33)), fl + 0.015, fl + 0.285, S, M.STEEL, 'zZ'); b.panel(-s, -(hi - 0.332), min(x, x1) + 0.05, max(x, x1) - 0.05, fl + 0.06, fl + 0.13, K.vent, M.GRILLE); }
       const first = k === 0, last = k === rows.length - 1 && !cab; for (const [x, d] of [[p, -1], [q, 1]]) if (!((first && d < 0) || (last && d > 0))) rungs(x, s, d);
-      // who sits here
-      const n = floor((q - p) / 0.46); for (let i = 0; i < n; i++) if ((i * 7 + k * 3 + (s > 0 ? 1 : 0)) % 2 === 0) b.person(p + (i + 0.5) * ((q - p) / n), s * (hi - 0.24), fl, s > 0 ? -PI / 2 : PI / 2, 1 + ((k * 31 + i * 7 + (s > 0 ? 50 : 0)) % 97), true);
     });
     // overhead: the rail on its hangers, cards, light, ceiling
     const runs = kit === 'c' ? rows.filter(([p, q]) => q - p > 0.85).map(([p, q]) => [p - 0.03, q + 0.03]) : [[xb, xc]];
@@ -93,14 +98,15 @@ function bench({ b, hi, fl, S }, s, x0, x1, second = false) {
 
 const DIRS = (() => { const o = []; for (let i = 0; i < 20; i++) { const z = 1 - (i + 0.5) / 20, a = i * 2.39996, r = Math.sqrt(1 - z * z); o.push([r * cos(a), r * sin(a), z]); } return o; })();
 /** How much of the room a point sees: rays against floor, ceiling, walls and benches, near things count more. Written into the first number of aX, times what is there. */
-function shade(b, u0, { hi, fl, zc, xb, xc, seats }) {
-  const FAR = 0.85, n = b.x.length / 4, memo = new Map(); for (let v = u0; v < n; v++) {
+export function shade(b, u0, { hi, fl, zc, xb, xc, seats, deep = 0.48 }) {
+  const FAR = 0.85, n = b.x.length / 4, memo = new Map(), bins = new Map(), boxes = seats.flatMap(([p, q, s, t]) => (t ? [[p, q, 0, 0.93, 0.335, 0.43, s], [t > 0 ? p : q - 0.07, t > 0 ? p + 0.07 : q, 0, 0.93, 0.43, 0.87, s]] : [[p, q, 0, deep, 0.335, 0.425, s], [p, q, 0, 0.07, 0.425, 0.83, s]])); for (let v = u0; v < n; v++) {
     const mt = round(b.c[v * 4 + 3] * 255); if (b.x[v * 4 + 1] || mt === H.LAMPIN || mt === H.POLE) continue; const px = b.p[v * 3], py = b.p[v * 3 + 1], pz = b.p[v * 3 + 2], nx = b.n[v * 3], ny = b.n[v * 3 + 1], nz = b.n[v * 3 + 2], key = `${round(px * 50)},${round(py * 100)},${round(pz * 100)},${round(nx * 4)},${round(ny * 4)},${round(nz * 4)}`; let k = memo.get(key);
     if (k === undefined) {
+      const bin = floor(px * 2); let close = bins.get(bin); if (!close) bins.set(bin, (close = boxes.filter(([p, q]) => q > bin / 2 - FAR - 0.02 && p < bin / 2 + 0.5 + FAR + 0.02))); // only what stands near
       const ux = abs(nz) > 0.9 ? 1 : -ny, uy = abs(nz) > 0.9 ? 0 : nx, l = hypot(ux, uy) || 1, tx = ux / l, ty = uy / l, bx = -nz * ty, by = nz * tx, bz = nx * ty - ny * tx, ox = px + nx * 0.012, oy = py + ny * 0.012, oz = pz + nz * 0.012; let sum = 0, all = 0;
       for (const [a, e, z] of DIRS) {
         const dx = tx * a + bx * e + nx * z, dy = ty * a + by * e + ny * z, dz = bz * e + nz * z; let t = FAR, dark = 1; const at = (v, k) => { if (v < t) { t = v; dark = k; } }; if (dz < 0) at((fl - oz) / dz, 1); else if (dz > 0) at((zc + 0.03 - oz) / dz, 0.42); if (dy > 0) at((hi + 0.01 - oy) / dy, 0.4); else if (dy < 0) at((-hi - 0.01 - oy) / dy, 0.4); t = max(t, 0); /* bright things nearby take less light away than dark ones */
-        for (const [p, q, s] of seats) { if (ox + dx * t < p - 0.01 && ox < p - 0.01) continue; if (ox + dx * t > q + 0.01 && ox > q + 0.01) continue; for (const [d0, d1, z0, z1] of [[0, 0.47, 0.335, 0.425], [0, 0.07, 0.425, 0.83]]) { const y0 = s > 0 ? hi - d1 : -hi + d0, y1 = s > 0 ? hi - d0 : -hi + d1; let a0 = 0, a1 = t; for (const [o, d, lo, up] of [[ox, dx, p, q], [oy, dy, y0, y1], [oz, dz, fl + z0, fl + z1]]) { if (abs(d) < 1e-6) { if (o < lo || o > up) a1 = -1; continue; } const m = (lo - o) / d, w = (up - o) / d; a0 = max(a0, min(m, w)); a1 = min(a1, max(m, w)); } if (a1 > a0 + 0.004 && a0 < t) { t = a0; dark = 0.75; } } }
+        for (const [p, q, d0, d1, z0, z1, s] of close) { if (ox + dx * t < p - 0.01 && ox < p - 0.01) continue; if (ox + dx * t > q + 0.01 && ox > q + 0.01) continue; { const y0 = s > 0 ? hi - d1 : -hi + d0, y1 = s > 0 ? hi - d0 : -hi + d1; let a0 = 0, a1 = t; for (const [o, d, lo, up] of [[ox, dx, p, q], [oy, dy, y0, y1], [oz, dz, fl + z0, fl + z1]]) { if (abs(d) < 1e-6) { if (o < lo || o > up) a1 = -1; continue; } const m = (lo - o) / d, w = (up - o) / d; a0 = max(a0, min(m, w)); a1 = min(a1, max(m, w)); } if (a1 > a0 + 0.004 && a0 < t) { t = a0; dark = 0.75; } } }
         const w = z * (0.6 + 0.8 * max(0, dz)); all += w; sum += w * (1 - dark * (1 - t / FAR) ** 2);
       } k = 0.16 + 0.84 * (sum / all) ** 1.25; memo.set(key, k);
     } b.x[v * 4] *= k;
@@ -109,22 +115,23 @@ function shade(b, u0, { hi, fl, zc, xb, xc, seats }) {
 
 /** The wall at the end of the room (x), seen by someone who looks along d: a steel door with a rounded pane, windows or notices beside it, the red sign over it. back = the wall of the cab. */
 export function endwall({ b, g, L, S, hi, fl, zc }, kit, x, d, back) {
-  const Q = KIT[kit], W = rgb(Q.wall), T = rgb(Q.trim), P = (r, xx = x) => r.map(([y, z]) => [xx, y, z]), V = (y0, y1, z0, z1, col, mat, xx = x, uv = null) => b.quad([xx, y0, z0], [xx, y1, z0], [xx, y1, z1], [xx, y0, z1], [-d, 0, 0], col, mat, uv);
+  const Q = KIT[kit], steel = Q.old && kit !== 'f', W = steel ? S : rgb(Q.wall), LN = steel ? M.STEEL : H.LINER, T = rgb(Q.trim), P = (r, xx = x) => r.map(([y, z]) => [xx, y, z]), V = (y0, y1, z0, z1, col, mat, xx = x, uv = null) => b.quad([xx, y0, z0], [xx, y1, z0], [xx, y1, z1], [xx, y0, z1], [-d, 0, 0], col, mat, uv);
   const pane = (y0, y1, z0, z1, w0, w1, v0, v1, r, col, mat, rim) => { // a panel with a rounded opening, its rubber, and the way through to the glass
     b.strip(P(rrect(y0, y1, z0, z1, 1e-4)), P(rrect(w0, w1, v0, v1, r)), col, mat); b.strip(P(rrect(w0, w1, v0, v1, r)), P(rrect(w0 + 0.006, w1 - 0.006, v0 + 0.006, v1 - 0.006, r), x - d * 0.006), rim, H.RUBBER); b.strip(P(rrect(w0 + 0.006, w1 - 0.006, v0 + 0.006, v1 - 0.006, r), x - d * 0.006), P(rrect(w0 + 0.022, w1 - 0.022, v0 + 0.022, v1 - 0.022, r - 0.01), x + d * 0.03), rim, H.RUBBER);
     g?.quad([x + d * 0.024, w0 + 0.01, v0 + 0.01], [x + d * 0.024, w1 - 0.01, v0 + 0.01], [x + d * 0.024, w1 - 0.01, v1 - 0.01], [x + d * 0.024, w0 + 0.01, v1 - 0.01], [-d, 0, 0], [0.7, 0, 0], 0); };
   const dy = 0.37, top = fl + 1.93, zt = zc + 0.03, label = (yc, w, z0, z1, no, xx = x - d * 0.004) => V(yc - w / 2, yc + w / 2, z0, z1, K.white, H.ADS, xx, (d > 0 ? [1, 0, 0, 1] : [0, 1, 1, 0]).map((u, i) => [u, i < 2 ? 0 : 1, no, 1]));
   b.set(0.92); for (const s of [1, -1]) {
-    const lo = min(s * dy, s * hi), up = max(s * dy, s * hi), z1 = fl + 0.92, z2 = fl + 1.78; V(lo, up, fl, fl + 0.22, S, M.STEEL); V(lo, up, fl + 0.22, z1, W, H.LINER); for (const z of [fl + 0.222, fl + 0.915]) V(lo + 0.05, up - 0.05, z, z + 0.004, K.vent, M.PAINT, x - d * 0.0015); { const yq = s * (hi - 0.13); V(yq - 0.022, yq + 0.022, fl + 0.55, fl + 0.61, S, M.STEEL, x - d * 0.003); V(yq - 0.022, yq + 0.022, fl + 0.30, fl + 0.36, S, M.STEEL, x - d * 0.003); } V(lo, up, z2, zt, W, H.LINER);
-    if (kit === 'b' && !back) { const w0 = min(s * 0.52, s * (hi - 0.17)), w1 = max(s * 0.52, s * (hi - 0.17)); pane(lo, up, z1, z2, w0, w1, fl + 1.0, fl + 1.68, 0.09, W, H.LINER, K.rubber); }
-    else { V(lo, up, z1, z2, W, H.LINER); const yc = s * (dy + (hi - dy) * 0.52); if (kit === 'c' && !back) { b.box(min(x, x - d * 0.03), max(x, x - d * 0.03), yc - 0.29, yc + 0.29, fl + 1.24, fl + 1.60, K.black, H.GLOSS, d > 0 ? 'X' : 'x'); label(yc, 0.0, 0, 0, 1); V(yc - 0.27, yc + 0.27, fl + 1.26, fl + 1.58, K.black, H.SCREEN, x - d * 0.031, (d > 0 ? [1, 0, 0, 1] : [0, 1, 1, 0]).map((u, i) => [u, i < 2 ? 0 : 1, 0, 0])); }
+    const lo = min(s * dy, s * hi), up = max(s * dy, s * hi), z1 = fl + 0.92, z2 = fl + 1.78; V(lo, up, fl, fl + 0.22, S, M.STEEL); V(lo, up, fl + 0.22, z1, W, LN); for (const z of [fl + 0.222, fl + 0.915]) V(lo + 0.05, up - 0.05, z, z + 0.004, K.vent, M.PAINT, x - d * 0.0015); { const yq = s * (hi - 0.13); V(yq - 0.022, yq + 0.022, fl + 0.55, fl + 0.61, S, M.STEEL, x - d * 0.003); V(yq - 0.022, yq + 0.022, fl + 0.30, fl + 0.36, S, M.STEEL, x - d * 0.003); } V(lo, up, z2, zt, W, LN);
+    if (kit === 'b' && !back) { const w0 = min(s * 0.52, s * (hi - 0.17)), w1 = max(s * 0.52, s * (hi - 0.17)); pane(lo, up, z1, z2, w0, w1, fl + 1.0, fl + 1.68, 0.09, W, LN, K.rubber); }
+    else { V(lo, up, z1, z2, W, LN); const yc = s * (dy + (hi - dy) * 0.52); if (kit === 'c' && !back) { b.box(min(x, x - d * 0.03), max(x, x - d * 0.03), yc - 0.29, yc + 0.29, fl + 1.24, fl + 1.60, K.black, H.GLOSS, d > 0 ? 'X' : 'x'); label(yc, 0.0, 0, 0, 1); V(yc - 0.27, yc + 0.27, fl + 1.26, fl + 1.58, K.black, H.SCREEN, x - d * 0.031, (d > 0 ? [1, 0, 0, 1] : [0, 1, 1, 0]).map((u, i) => [u, i < 2 ? 0 : 1, 0, 0])); }
       else { const w = 0.34; b.box(min(x, x - d * 0.012), max(x, x - d * 0.012), yc - w / 2 - 0.014, yc + w / 2 + 0.014, fl + 1.02 - 0.014, fl + 1.02 + w * 1.96 + 0.014, S, M.STEEL, d > 0 ? 'X' : 'x'); label(yc, w, fl + 1.02, fl + 1.02 + w * 1.96, s * d > 0 ? 1 : 2, x - d * 0.0135); } }
     V(s * (dy + 0.035) - 0.003, s * (dy + 0.035) + 0.003, fl, top + 0.04, K.vent, M.PAINT, x - d * 0.002); b.box(min(x, x - d * 0.012), max(x, x - d * 0.012), min(s * dy, s * (dy + 0.03)), max(s * dy, s * (dy + 0.03)), fl, top + 0.03, S, M.STEEL, d > 0 ? 'X' : 'x');
   }
   // the door
-  const dc = back ? T : S.map((v) => v * 0.98), dm = back ? H.LINER : H.DOOR, w = kit === 'a' ? 0.155 : 0.17; V(-dy, dy, fl, fl + 0.95, dc, dm); V(-dy, dy, fl + 1.76, top, dc, dm); if (back) V(-dy, dy, fl + 0.95, fl + 1.76, dc, dm); else pane(-dy, dy, fl + 0.95, fl + 1.76, -w, w, fl + 1.0, fl + 1.70, 0.1, dc, dm, K.rubber); V(-dy, dy, top, zt, W, H.LINER);
+  const dc = back ? T : S.map((v) => v * 0.98), dm = back ? LN : H.DOOR, w = kit === 'a' ? 0.155 : 0.17; V(-dy, dy, fl, fl + 0.95, dc, dm); V(-dy, dy, fl + 1.76, top, dc, dm); if (back) V(-dy, dy, fl + 0.95, fl + 1.76, dc, dm); else pane(-dy, dy, fl + 0.95, fl + 1.76, -w, w, fl + 1.0, fl + 1.70, 0.1, dc, dm, K.rubber); V(-dy, dy, top, zt, W, LN);
   if (!back) V(-0.14, 0.14, fl + 0.16, fl + 0.46, K.vent, M.GRILLE, x - d * 0.004);
   b.box(min(x, x - d * 0.02), max(x, x - d * 0.02), d * 0.30 - 0.05, d * 0.30 + 0.05, fl + 0.90, fl + 1.02, S, M.STEEL); tube2(b, [[x - d * 0.02, d * 0.30, fl + 0.98], [x - d * 0.06, d * 0.30, fl + 0.98], [x - d * 0.06, d * 0.21, fl + 0.965]], 0.011); if (!back) label(0, 0.30, fl + 0.80, fl + 0.838, -6); else label(0, 0.26, fl + 1.42, fl + 1.452, -4);
+  if (Q.old) { if (!back) { label(0, 0.17, fl + 1.52, fl + 1.52 + 0.09, -5, x - d * 0.0065); for (const s of [1, -1]) label(s * (dy + (hi - dy) * 0.5), 0.30, fl + 1.80, fl + 1.838, -4); } return; }
   // the sign
   const z0 = zc - 0.155, z1 = zc - 0.02, xs = x - d * 0.10; b.set(1).box(min(x, xs), max(x, xs), -0.52, 0.52, z0, z1, K.black, H.GLOSS, d > 0 ? 'X' : 'x'); const uv = [-0.48, 0.48].map((y) => -y * d); b.quad([xs - d * 0.002, -0.48, z0 + 0.02], [xs - d * 0.002, 0.48, z0 + 0.02], [xs - d * 0.002, 0.48, z1 - 0.02], [xs - d * 0.002, -0.48, z1 - 0.02], [-d, 0, 0], [1, 0, 0], M.SIDESIGN, [[uv[0], -0.0475, 0.48, 0.0475], [uv[1], -0.0475, 0.48, 0.0475], [uv[1], 0.0475, 0.48, 0.0475], [uv[0], 0.0475, 0.48, 0.0475]]);
 }
