@@ -33,6 +33,10 @@ export function createOpenway({ S, D }) {
       }
     }
     for (let k = 0; k + 1 < F.length; k++) { const f = F[k], n = F[k + 1]; if (f.kind === 'u' || n.kind === 'u') continue; light(n); for (const c of loose(f, n)) M.put(m, bumper, n.s - 0.4, c, 0); for (const c of loose(n, f)) M.put(m, bumper, n.s + 0.4, c, 0, { turn: 2 }); }
+    // the mouth of a tunnel: a front of concrete over the opening, walls that come down to the ground beside the tracks
+    for (let k = 0; k + 1 < F.length; k++) { const f = F[k], n = F[k + 1], w = f.kind === 'u' ? 1 : -1; if ((f.kind === 'u') === (n.kind === 'u')) continue; light(w > 0 ? n : f); const lo = Math.min(f.lo, n.lo), hi = Math.max(f.hi, n.hi), l = (lo + hi) / 2, W = hi - lo, old = slab(rgb('#8d877b')), top = slab(rgb('#a39d90'));
+      M.box(old, n, l, w * 0.3, 4.52, 6.1, W + 1.6, 0.6, old.c); M.box(top, n, l, w * 0.32, 6.1, 6.26, W + 1.84, 0.8, top.c); for (const s of sides) { const a = s > 0 ? hi : lo, x = a + s * 0.42, q = (o, h, d = 0) => [n, x + s * d, h, o / 3, h / 3, 1, w * o]; M.box(old, n, a + s * 0.4, w * 0.3, -0.5, 4.52, 0.8, 0.6, old.c);
+        const L = 13; M.quad(old, [q(0.6, -0.5), q(L, -0.5), q(L, 1), q(0.6, 5.6)], [-s, 0, 0], old.c); M.quad(old, [q(0.6, -0.5, 0.36), q(L, -0.5, 0.36), q(L, 1, 0.36), q(0.6, 5.6, 0.36)], [s, 0, 0], old.c); M.quad(top, [q(0.6, 5.6), q(L, 1), q(L, 1, 0.36), q(0.6, 5.6, 0.36)], [0, w * 0.35, 0.94], top.c); M.quad(old, [q(L, -0.5), q(L, -0.5, 0.36), q(L, 1, 0.36), q(L, 1)], [0, w, 0], old.c); } }
     // what comes again and again along the line
     const each = (step, fn) => { for (let i = Math.ceil(s0 / step - 1e-6); i * step < s1 - 1e-6; i++) { const s = i * step, f = near(s); if (f.kind === 'u') continue; light(f); fn(f, s, i); } }, by = (f, fn) => { const T = [...f.tr].sort((a, b) => a - b); sides.forEach((q, i) => { const c = i ? T[T.length - 1] : T[0]; if (!f.pl.some((p) => (q > 0 ? p.a > c && p.a - c < 3 : p.b < c && c - p.b < 3))) fn(c, q); }); };
     const T1 = once('tie', () => beam(true)), T2 = once('far', () => beam(false));

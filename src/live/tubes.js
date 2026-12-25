@@ -7,6 +7,8 @@ export const TUBES = { n: 0, p: Array.from({ length: 4 }, () => new THREE.Vector
 /** The train that comes in: middle between its head lamps and how bright they are, the way it goes. */
 export const HEAD = { uTrain: { value: new THREE.Vector4() }, uTrainV: { value: new THREE.Vector4(1, 0, 0, 0) } };
 export const DECK = 1.06; // height of the platform over the rails
+/** The house across the tracks of a station on the ground, metres from the middle of the platform: its front, the opening for the stairs from and to, its back; the height of its floor and roof over the rails. The model and the shade under it use the same numbers. */
+export const HOUSE = [21.4, 21.8, 25.92, 29.4], OVER = [4.36, 7.2];
 
 /** How much of a row at (x, h) reaches a spot (l, z) beside the tracks: the edge of the platform, `edge` metres to the side the row hangs on, stands in the way of what lies deep and close to it. */
 export const over = (l, z, x, h, edge) => { if (z >= DECK - 0.03) return 1; const p = l + ((x - l) * (DECK - z)) / (h - z), gap = (edge - p) * Math.sign(x - l), t = Math.max(0, Math.min(1, (gap + 0.12) / 0.24)); return t * t * (3 - 2 * t); };

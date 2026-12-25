@@ -6,6 +6,7 @@ import { TILES, tabletName } from '../src/live/walls.js';
 import { FIT, STEP, colsOf, stairOf, standing, overhead, rowsOf } from '../src/live/stretch.js';
 import { plateLines } from '../src/live/station.js';
 import { planOf } from '../src/live/tunnel.js';
+import * as EL from '../src/live/elevated.js';
 
 const S = Object.fromEntries(['floor', 'flat', 'white', 'gloss', 'plaster', 'glow', 'wood', 'steel', 'stone', 'things', 'concrete', 'iron', 'chrome'].map((k) => [k, k])), fit = createFittings(S), P0 = 1.06, TOP = 4.7, N = 21;
 const at = (sg = 1, s0 = 24) => (o) => [{ s: s0 + sg * o, x: 0, y: s0 + sg * o, z: 0, rx: 1, ry: 0 }, 0], stair = (own, sides = [[-1, true], [1, true]], sg = 1) => { const M = new Mesh3(); M.rows = [-1.5, 1.5, 999, 999]; M.st = 44.5; fit.platformStair(M, at(sg), own, { x: 0, w: 2, sides, n: N, P0, TOP }); return M; };
@@ -45,4 +46,9 @@ test('the plan of a station in the open: every track beside a platform or anothe
 });
 test('names as the walls and the columns write them', () => {
   assert.equal(tabletName('14 St'), '14TH STREET'); assert.equal(tabletName('Hoyt-Schermerhorn Sts'), 'HOYT-SCHERMERHORN'); assert.deepEqual(plateLines('14 St-Union Sq'), [['14', 'Street'], ['Union', 'Square']]); assert.deepEqual(plateLines('Astor Pl'), [['Astor', 'Place']]);
+});
+test('in the open no column stands in front of the stairs to the street, unless the platform has no room for stairs', () => {
+  const at = (p) => { const o = []; EL.standing(p, (s, x, ha, hl, top) => { if (hl < 0.2 && top === 3.1) o.push(Math.round(s)); }); return o; };
+  for (const p of [{ a: 1.62, b: 6.2, w: 1 }, { a: -8, b: -1.62, w: 0 }]) { const o = at(p); assert.ok(!o.includes(20) && !o.includes(-20)); for (const s of [-25, -15, 15, 25]) assert.ok(o.includes(s)); }
+  assert.ok(at({ a: 1.62, b: 4.6, w: 1 }).includes(20));
 });

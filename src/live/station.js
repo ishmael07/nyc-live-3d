@@ -27,7 +27,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   const S = surfaces(), copy = (m) => { const q = m.clone(); q.uniforms = { ...m.uniforms }; return q; }; S.folk = { m: copy(S.things), k: S.folk.k }; S.hang = { m: S.things, k: S.flat.k + HANG }; const fit = createFittings(S), cache = new Map(), black = rgb('#1b1c1e');
   /** A sign: enamel with a picture on it. own: how much it shines by itself. */
   const plateOf = (map, own = 0) => ({ m: mat(map, { has: ['THINGS'] }), k: THING.sign(own) + HANG });
-  const exit = plateOf(tex(512, 128, (g, w, h) => { g.fillStyle = '#c4161c'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 10, w, 4); g.font = `700 72px ${FONT}`; g.textBaseline = 'middle'; g.fillText('Exit', 34, 72); g.lineWidth = 11; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(410, 104); g.lineTo(410, 40); g.moveTo(382, 66); g.lineTo(410, 38); g.lineTo(438, 66); g.stroke(); }));
+  const exits = [], exit = (down) => (exits[+down] ||= plateOf(tex(512, 128, (g, w, h) => { g.fillStyle = '#c4161c'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 10, w, 4); g.font = `700 72px ${FONT}`; g.textBaseline = 'middle'; g.fillText('Exit', 34, 72); g.lineWidth = 11; g.strokeStyle = '#fff'; const y = (v) => (down ? 144 - v : v); g.beginPath(); g.moveTo(410, y(104)); g.lineTo(410, y(40)); g.moveTo(382, y(66)); g.lineTo(410, y(38)); g.lineTo(438, y(66)); g.stroke(); })));
   const lookOf = (id) => { const l = looks[id], p = plats[id]; if (!l) return l; return p?.w && l.guess ? { ...l, b: p.w[0], e: p.w[1], l: p.w[2], t: p.w[3] } : l; };
   const bullet = (g, r, x, y, R) => { const q = net.route(r), n = q.n === 'SIR' ? 'S' : q.n; g.fillStyle = q.c; g.beginPath(); if (/X$/.test(r)) { g.moveTo(x - R * 1.1, y); g.lineTo(x, y - R * 1.1); g.lineTo(x + R * 1.1, y); g.lineTo(x, y + R * 1.1); } else g.arc(x, y, R, 0, 7); g.fill(); g.fillStyle = q.t; g.font = `700 ${R * 1.34}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y + R * 0.09); };
   const enamel = (g, w, h, line = 0.075) => { g.fillStyle = '#0c0c0d'; g.fillRect(0, 0, w, h); g.fillStyle = '#f4f4f1'; g.fillRect(0, h * line, w, h * 0.028); };
@@ -198,7 +198,7 @@ export function createStations(net, looks, plats, routes, arrivals) {
   }
   /** Where the columns and the stairs of a platform are, for walking around them. */
   const buildOpen = EL.createElevated({ net, S, fit, look, rider, seed, plats, D, exit });
-  const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; return open ? { step: EL.COLS, cols: EL.colsOf, len: EL.LEN, r: 0.12, stairs: false, standing: EL.standing, overhead: EL.overhead } : { step: SPAN, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.31 : 0.18, stairs: true, standing, overhead }; };
+  const layout = (id, open) => { const T = look(id), mid = (p) => (p.a + p.b) / 2; return open ? { step: EL.COLS, cols: () => [], len: EL.LEN, r: 0.12, stairs: false, standing: EL.standing, overhead: EL.overhead } : { step: SPAN, cols: (p) => colsOf(T, p), len: 200, r: T.tiled ? 0.31 : 0.18, stairs: true, standing, overhead }; };
   return { build, buildOpen, buildHall, layout, nearRows, /** the head lamps of a train that comes in, or null */ front: headlamps, tick(ids, now) { for (const id of ids) for (const d of 'NS') drawClock(id, d, now); }, S,
     /** Show the simple figures or leave them out. */
     simple(on) { S.folk.m.visible = D(S.folk).m.visible = on; } };

@@ -41,12 +41,13 @@ const manhole = () => once('manhole', () => part((P) => { const n = P.low ? 14 :
 
 export function createStretch({ net, S, fit, look, rider, seed, posters }) {
   const black = rgb('#1b1c1e'), soot = rgb('#1a1917'), light = { flat: lamp(false), trough: lamp(true) }, T_ = THING;
-  const openings = (f, off) => { const W = fit.well(P0, TOP, RISERS), o = []; for (const p of f.pl) { const t = stairOf(p); if (t) for (const sg of [-1, 1]) { const a = off + sg * (STAIR + W.from), b = off + sg * (STAIR + W.to); o.push({ l0: t.x - t.w / 2, l1: t.x + t.w / 2, s0: Math.min(a, b), s1: Math.max(a, b) }); } } return o.sort((a, b) => a.l0 - b.l0); };
+  let dry = () => false; const Q = [0, 0, 0]; // dry: no stairs where the line has already come out into the open
+  const openings = (f, off) => { const W = fit.well(P0, TOP, RISERS), o = []; for (const p of f.pl) { const t = stairOf(p); if (t) for (const sg of [-1, 1]) { if (dry(off, sg)) continue; const a = off + sg * (STAIR + W.from), b = off + sg * (STAIR + W.to); o.push({ l0: t.x - t.w / 2, l1: t.x + t.w / 2, s0: Math.min(a, b), s1: Math.max(a, b) }); } } return o.sort((a, b) => a.l0 - b.l0); };
   const same = (a, b) => a.st === b.st && a.tr.length === b.tr.length && a.pl.length === b.pl.length;
 
   /** frames: [{ s, x, y, z, rx, ry, st, tr, pl, lo, hi, glow }], at(s): place and direction of the line, M: the mesh it goes into. */
   return function build(M, path, dir, F, at) {
-    const low = detail.low, used = new Set(), s0 = F[0].s, s1 = F[F.length - 1].s, dF = F.length > 1 ? F[1].s - s0 : 1; M.F = F;
+    dry = (off, sg) => [23, 33].some((o) => path.point(off + sg * o, Q)[2] > -1.2); const low = detail.low, used = new Set(), s0 = F[0].s, s1 = F[F.length - 1].s, dF = F.length > 1 ? F[1].s - s0 : 1; M.F = F;
     const row = (f) => rowsOf(f, f.st >= 0 && look(path.ids[f.st]).k); hang(F, row, LAMP);
     const set = (f) => { // the light that goes with this place: rows of tubes, and the slot with what walls and ceiling give back
       const T = f.st >= 0 ? look(path.ids[f.st]) : null, r = row(f); M.rows = r; M.st = Math.round(LAMP * 10) + (T ? 0.48 : 0.3 * f.glow); M.base = T ? path.at[f.st] : Math.round((s0 + s1) / 30) * 15;
@@ -198,7 +199,7 @@ export function createStretch({ net, S, fit, look, rider, seed, posters }) {
         const bar = (a0, a1, h0, h1) => { M.quad(S.gloss, [[f, D(fr), h0, 0, 0, 1, a0], [f, D(fr), h0, 0, 0, 1, a1], [f, D(fr), h1, 0, 0, 1, a1], [f, D(fr), h1, 0, 0, 1, a0]], [-d, 0, 0], black); for (const [a, n] of [[a0, -1], [a1, 1]]) M.quad(S.gloss, [[f, D(0), h0, 0, 0, 1, a], [f, D(fr), h0, 0, 0, 1, a], [f, D(fr), h1, 0, 0, 1, a], [f, D(0), h1, 0, 0, 1, a]], [0, n, 0], black); for (const [h, n] of [[h0, -1], [h1, 1]]) M.quad(S.gloss, [[f, D(0), h, 0, 0, 1, a0], [f, D(0), h, 0, 0, 1, a1], [f, D(fr), h, 0, 0, 1, a1], [f, D(fr), h, 0, 0, 1, a0]], [0, 0, n], black); }; bar(-0.415, -0.375, y0 - 0.035, y0 + 1.205); bar(0.375, 0.415, y0 - 0.035, y0 + 1.205); bar(-0.375, 0.375, y0 - 0.035, y0 + 0.005); bar(-0.375, 0.375, y0 + 1.165, y0 + 1.205); } }
       // stairs up to the street or the mezzanine
       for (const sg of [-1, 1]) for (const p of (F.find((f) => f.st === i && Math.abs(f.s - c - sg * 27) < 6) || f0).pl) {
-        const t = stairOf(p), memo = new Map(); if (!t) continue; const at1 = (o) => { let q = memo.get(o); if (!q) memo.set(o, (q = [near(c + sg * (STAIR + o)), 0])); return q; }, own = (o) => { const s = c + sg * (STAIR + o); return s >= s0 && s < s1; }; if (s1 < c + Math.min(sg * 23, sg * 34) || s0 > c + Math.max(sg * 23, sg * 34)) continue;
+        const t = stairOf(p), memo = new Map(); if (!t || dry(c, sg)) continue; const at1 = (o) => { let q = memo.get(o); if (!q) memo.set(o, (q = [near(c + sg * (STAIR + o)), 0])); return q; }, own = (o) => { const s = c + sg * (STAIR + o); return s >= s0 && s < s1; }; if (s1 < c + Math.min(sg * 23, sg * 34) || s0 > c + Math.max(sg * 23, sg * 34)) continue;
         set({ ...near(Math.max(s0, Math.min(s1, c + sg * 27))), st: i }); fit.platformStair(M, at1, own, { ...t, sides: p.w ? [[-p.w, true], [p.w, false]] : [[-1, true], [1, true]], n: RISERS, P0, TOP, open: T.open ? rgb('#4a4844') : null, low });
         const so = T.open && !p.w ? STAIR - 0.22 : 23.6, f = ok(sg * so); if (f) { set(f); fit.plate(M, T.exit, S.hang, f, t.x, 0, 3.55, 3.95, 1.6, true, 0.05); const r = so === 23.6 && hung('rod3', f, p, 3.95); if (r) for (const e of [-0.6, 0.6]) M.put(S.hang, r, c + sg * so, t.x + e, 3.95, { tint: black }); else M.box(S.hang, f, t.x, 0, 3.95, 4.0, t.w + 0.1, 0.05, black); }
       }
