@@ -2,6 +2,7 @@
 import { OX, OY, MERC_PER_M, tileToLocal } from '../../geo.js';
 import { paintTile } from './paint.js';
 import { createWork } from '../work.js';
+import { shorten } from './format.js';
 export function createMapStore({ base, low }) {
   const w = createWork(() => new Worker(new URL('./nav.worker.js', import.meta.url), { type: 'module' })), wait = new Map(), tiles = new Map(); let n = 0, clock = 0; w.postMessage({ base });
   w.onmessage = ({ data: d }) => { const p = wait.get(d.id); if (!p) return; wait.delete(d.id); d.error ? p[1](new Error(d.error)) : p[0](d); };
@@ -13,7 +14,7 @@ export function createMapStore({ base, low }) {
     if (tiles.size > KEEP) { const old = [...tiles].filter((q) => q[1].bmp).sort((a, b) => a[1].used - b[1].used).slice(0, tiles.size - KEEP); for (const [q, o] of old) { o.bmp.close?.(); tiles.delete(q); } }
     return null;
   }
-  const api = { version: 0, tile, route: (from, to) => ask({ do: 'route', from, to }).then((d) => d.r), drive: (from, to, h) => ask({ do: 'drive', from, to, h }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), dispose() { w.terminate(); } }; return api;
+  const api = { version: 0, tile, route: (from, to) => ask({ do: 'route', from, to }).then((d) => d.r), drive: (from, to, h, bike = !!h?.bike) => ask({ do: 'drive', from, to, h, bike }).then((d) => d.r), /** Several ways to choose from. o: { h, z, at: ms, most } */ ways: (by, from, to, o = {}) => ask({ do: 'ways', by, from, to, ...o }).then((d) => d.r), /** The street under the wheels: { name, one, wrong, cls, kind, limit, edge } or null. */ where: (at, h, z) => ask({ do: 'where', at, h, z }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), dispose() { w.terminate(); } }; return api;
 }
 /** view: centre x, y in metres, mpp metres per CSS pixel, rot: map turned so that this heading is up; cx, cy: where the centre goes on screen. */
 export function view(v) {
@@ -42,5 +43,4 @@ export function drawNames(g, V, seen, font) {
     g.save(); g.translate(q[0], q[1]); g.rotate(a); g.lineWidth = 3; g.strokeStyle = 'rgba(20,24,29,.85)'; g.strokeText(text, 0, 0); g.fillStyle = { park: '#9fc7a8', water: '#7fb2cc', poi: '#b9c0ca', street: '#dfe4ea', hood: '#a9b2bd' }[n.k] || '#eef1f4'; g.fillText(text, 0, 0); g.restore();
   }
 }
-const SHORT = [[/\b(\d+)(?:st|nd|rd|th)\b/gi, '$1'], [/\bStreet\b/g, 'St'], [/\bAvenue\b/g, 'Av'], [/\bBoulevard\b/g, 'Blvd'], [/\bPlace\b/g, 'Pl'], [/\bRoad\b/g, 'Rd'], [/\bSquare\b/g, 'Sq'], [/\bParkway\b/g, 'Pkwy'], [/\bExpressway\b/g, 'Expy'], [/^West /, 'W '], [/^East /, 'E '], [/^North /, 'N '], [/^South /, 'S '], [/\bDrive\b/g, 'Dr'], [/\bLane\b/g, 'Ln'], [/\bBrookyln\b/g, 'Brooklyn'], [/ \/ .*/, '']];
-export const shorten = (s) => { for (const [a, b] of SHORT) s = s.replace(a, b); return s; };
+export { shorten };
