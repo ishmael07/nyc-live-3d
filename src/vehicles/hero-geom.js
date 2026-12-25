@@ -20,7 +20,7 @@ export class HB extends Builder {
   strip(A, B, col, mat, closed = true, nA = null, nB = null, uv = null) { const n = A.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n; this.quad(A[i], A[j], B[j], B[i], [0, 0, 1], col, mat, uv ? uv(i, j) : null, nA ? [nA[i], nA[j], (nB ?? nA)[j], (nB ?? nA)[i]] : null); } }
   // frame in a side wall: fills the corners of a rectangular hole and puts a rubber gasket in it
   window(side, yw, h, r, col, mat, t = 0.02, yi = yw - 0.014) {
-    const P = (o, y) => o.map(([x, z]) => [x, side * y, z]), a = rrect(h.x0, h.x1, h.z0, h.z1, 0.0001), b = rrect(h.x0, h.x1, h.z0, h.z1, r), c = rrect(h.x0 + t, h.x1 - t, h.z0 + t, h.z1 - t, Math.max(0.01, r - t));
+    const up = h.rise ? ([x, z]) => [x, z + ((h.z1 - z) / (h.z1 - h.z0)) * h.rise * ((h.x1 - x) / (h.x1 - h.x0))] : (p) => p, P = (o, y) => o.map(([x, z]) => [x, side * y, z]), a = rrect(h.x0, h.x1, h.z0, h.z1, 0.0001), b = rrect(h.x0, h.x1, h.z0, h.z1, r).map(up), c = rrect(h.x0 + t, h.x1 - t, h.z0 + t, h.z1 - t, Math.max(0.01, r - t)).map(up); /* rise: how much higher the lower edge is at the back */
     this.strip(P(a, yw), P(b, yw), col, mat); this.strip(P(b, yw), P(b, yi), [0.05, 0.05, 0.05], H.RUBBER); this.strip(P(b, yi), P(c, yi - 0.003), [0.05, 0.05, 0.05], H.RUBBER);
   }
   // round bar through a list of points; r = number or one [ru, rv] per point
@@ -49,10 +49,10 @@ export class HB extends Builder {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]; this.quad(...q.map((p) => [c[0] + p[0] * rx, c[1] + p[1] * ry, c[2] + p[2] * rz]), [0, 0, 1], col, mat, null, q.map((p) => norm([p[0] / rx, p[1] / ry, p[2] / rz]))); }
   }
   // box with softened edges
-  bbox(x0, x1, y0, y1, z0, z1, col, mat, b = 0.015) {
+  bbox(x0, x1, y0, y1, z0, z1, col, mat, b = 0.015, open = 0) { // open: -1 or 1 leaves out the face that looks to that side of y, and the bottom: a cap over a wheel, seen from inside only
     const X = [x0, x1], Y = [y0, y1], Z = [z0, z1], s = [1, -1], q = (i, j, k, a) => [X[i] + (a === 0 ? 0 : s[i] * b), Y[j] + (a === 1 ? 0 : s[j] * b), Z[k] + (a === 2 ? 0 : s[k] * b)];
-    for (const i of [0, 1]) { this.quad(q(i, 0, 0, 0), q(i, 1, 0, 0), q(i, 1, 1, 0), q(i, 0, 1, 0), [i * 2 - 1, 0, 0], col, mat); this.quad(q(0, i, 0, 1), q(1, i, 0, 1), q(1, i, 1, 1), q(0, i, 1, 1), [0, i * 2 - 1, 0], col, mat); this.quad(q(0, 0, i, 2), q(1, 0, i, 2), q(1, 1, i, 2), q(0, 1, i, 2), [0, 0, i * 2 - 1], col, mat); }
-    for (const i of [0, 1]) for (const j of [0, 1]) { const a = i * 2 - 1, c = j * 2 - 1; this.quad(q(i, j, 0, 0), q(i, j, 1, 0), q(i, j, 1, 1), q(i, j, 0, 1), [a, c, 0], col, mat); this.quad(q(i, 0, j, 0), q(i, 1, j, 0), q(i, 1, j, 2), q(i, 0, j, 2), [a, 0, c], col, mat); this.quad(q(0, i, j, 1), q(1, i, j, 1), q(1, i, j, 2), q(0, i, j, 2), [0, a, c], col, mat); for (const k of [0, 1]) this.quad(q(i, j, k, 0), q(i, j, k, 1), q(i, j, k, 2), q(i, j, k, 2), [a, c, k * 2 - 1], col, mat); }
+    for (const i of [0, 1]) { this.quad(q(i, 0, 0, 0), q(i, 1, 0, 0), q(i, 1, 1, 0), q(i, 0, 1, 0), [i * 2 - 1, 0, 0], col, mat); if (open !== i * 2 - 1) this.quad(q(0, i, 0, 1), q(1, i, 0, 1), q(1, i, 1, 1), q(0, i, 1, 1), [0, i * 2 - 1, 0], col, mat); if (!open || i) this.quad(q(0, 0, i, 2), q(1, 0, i, 2), q(1, 1, i, 2), q(0, 1, i, 2), [0, 0, i * 2 - 1], col, mat); }
+    for (const i of [0, 1]) for (const j of [0, 1]) { const a = i * 2 - 1, c = j * 2 - 1; this.quad(q(i, j, 0, 0), q(i, j, 1, 0), q(i, j, 1, 1), q(i, j, 0, 1), [a, c, 0], col, mat); this.quad(q(i, 0, j, 0), q(i, 1, j, 0), q(i, 1, j, 2), q(i, 0, j, 2), [a, 0, c], col, mat); if (!open || (j && open !== a)) this.quad(q(0, i, j, 1), q(1, i, j, 1), q(1, i, j, 2), q(0, i, j, 2), [0, a, c], col, mat); for (const k of [0, 1]) this.quad(q(i, j, k, 0), q(i, j, k, 1), q(i, j, k, 2), q(i, j, k, 2), [a, c, k * 2 - 1], col, mat); }
   }
   // plate cut out along x: rows [[x, zLow, zHigh], ...]
   plate(rows, y0, y1, col, mat) {
@@ -89,6 +89,15 @@ export function skinCut(f, ys, zs, holes, col, mat, wrap) {
   }
   f.rows = zs; if (wrap !== undefined) f.wrap(wrap, typeof col === 'function' ? mat : () => ({ col, mat }));
 }
+/** A rounded rectangle whose straight edges also have a point at each of us and vs, so that it follows a curved skin. The same number of points whatever r is. */
+export const outline = (u0, u1, v0, v1, r, us, vs, n = 4) => { const o = rrect(u0, u1, v0, v1, r, n), q = n + 1, U = [...us].sort((a, b) => a - b), V = [...vs].sort((a, b) => a - b), at = (a, b, v) => Math.max(a, Math.min(b, v)); return [...o.slice(0, q), ...[...U].reverse().map((u) => [at(u0 + r, u1 - r, u), v1]), ...o.slice(q, 2 * q), ...[...V].reverse().map((v) => [u0, at(v0 + r, v1 - r, v)]), ...o.slice(2 * q, 3 * q), ...U.map((u) => [at(u0 + r, u1 - r, u), v0]), ...o.slice(3 * q), ...V.map((v) => [u1, at(v0 + r, v1 - r, v)])]; };
+/** A pane with round corners in a curved skin: what fills the corners, a gasket, the glass. at(u, v, off), nor(u, v): the skin; w = { u0, u1, v0, v1, us, vs }: the opening left in it and the lines of its net that cross it. r: radius, in both directions if it is a pair. */
+export function curvedPane(b, g, at, nor, w, r, { col, mat, tint, t = 0.018, depth = 0.012, parts }) {
+  const [ru, rv] = Array.isArray(r) ? r : [r, r], [tu, tv] = Array.isArray(t) ? t : [t, t], k = ru / rv, R3 = (iu, iv, q) => outline((w.u0 + iu) / k, (w.u1 - iu) / k, w.v0 + iv, w.v1 - iv, q, w.us.map((u) => u / k), w.vs).map(([u, v]) => [u * k, v]);
+  const on = (o, d) => o.map(([u, v]) => at(u, v, d)), N = (o) => o.map(([u, v]) => nor(u, v)), K = [0.045, 0.045, 0.05], a = R3(0, 0, 1e-4), c = R3(0, 0, rv), d = R3(tu, tv, Math.max(0.01, rv - tv)), e = R3(-tu * 0.6, -tv * 0.6, rv + tv * 0.6), nc = N(c);
+  b.strip(on(a, 0), on(c, 0), col, mat, true, N(a), nc); b.strip(on(e, 0.001), on(c, 0.006), K, H.RUBBER, true, nc); b.strip(on(c, 0.006), on(d, -depth * 0.6), K, H.RUBBER, true, nc);
+  for (const [v0, v1, tn] of parts ?? [[w.v0, w.v1, tint]]) { const U = [w.u0 + tu * 0.4, ...[...w.us].sort((p, q) => p - q), w.u1 - tu * 0.4], V = [v0, ...[...w.vs].sort((p, q) => p - q).filter((v) => v > v0 + 0.02 && v < v1 - 0.02), v1]; for (let i = 0; i + 1 < U.length; i++) for (let j = 0; j + 1 < V.length; j++) { const q = [[U[i], V[j]], [U[i + 1], V[j]], [U[i + 1], V[j + 1]], [U[i], V[j + 1]]]; g.quad(...q.map(([u, v]) => at(u, v, -depth * 0.55)), nor(q[0][0], q[0][1]), [tn, 0, 0], 0, null, N(q)); } }
+}
 const onFace = (f, pts, off) => pts.map(([y, z]) => f.P(y, z, off));
 export function faceWindow(f, g, h, r, tint, col, mat, depth = 0.02, t = 0.022, cols = 4) { // corner fill, gasket and pane
   const { b } = f, a = rrect(h.y0, h.y1, h.z0, h.z1, 0.0001), c = rrect(h.y0, h.y1, h.z0, h.z1, r), d = rrect(h.y0 + t, h.y1 - t, h.z0 + t, h.z1 - t, Math.max(0.01, r - t)), N = (o) => o.map(([y, z]) => f.N(y, z)), K = [0.045, 0.045, 0.05];
@@ -99,7 +108,7 @@ export function disc(f, y, z, r, off, col, mat, n = 16, ry = r) { // lens lying 
   const { b } = f, c = f.P(y, z, off), e = (k) => { const a = (k / n) * 2 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * ry]; }, N = f.N(y, z);
   for (let k = 0; k < n; k += 2) { const q = [e(k), e(k + 1), e(k + 2)]; b.quad(c, ...q.map((p) => f.P(y + p[0], z + p[1], off)), [f.dir, 0, 0], col, mat, [[0, 0, r, ry], ...q.map((p) => [p[0], p[1], r, ry])], [N, N, N, N]); }
 }
-export function lampOn(f, y, z, r, mat, bezel = [0.62, 0.64, 0.66], dark = 0) { // bezel, reflector rim, lens
+export function lampOn(f, y, z, r, mat, bezel = [0.62, 0.64, 0.66], dark = 0, lit = 0) { // bezel, reflector rim, lens; lit: an amber one that always burns
   const { b } = f, O = (q, off) => { const o = []; for (let k = 0; k < 16; k++) { const a = (k / 16) * 2 * Math.PI; o.push(f.P(y + Math.cos(a) * q, z + Math.sin(a) * q, off)); } return o; };
-  b.strip(O(r + 0.022, 0.002), O(r + 0.014, 0.020), bezel, H.RIM); b.strip(O(r + 0.014, 0.020), O(r, 0.016), bezel, H.RIM); b.strip(O(r, 0.016), O(r * 0.96, 0.004), bezel, H.RIM); disc(f, y, z, r * 0.97, 0.007, [1, dark, 0], mat);
+  b.strip(O(r + 0.022, 0.002), O(r + 0.014, 0.020), bezel, H.RIM); b.strip(O(r + 0.014, 0.020), O(r, 0.016), bezel, H.RIM); b.strip(O(r, 0.016), O(r * 0.96, 0.004), bezel, H.RIM); disc(f, y, z, r * 0.97, 0.007, [1, dark, lit], mat);
 }

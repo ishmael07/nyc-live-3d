@@ -4,11 +4,13 @@ import { Builder, Face, halfSection, halfWidthAt, roof, rgb, sideDigits } from '
 import { M } from './ids.js';
 import { busModel } from './fleet.js';
 import { layerOf } from './ids.js';
+import { waveOf } from './livery.js';
+import { noseSkin, noseParts, novaSides, wallEnd, ROOF_AT } from './nova.js';
 
-const K = { black: rgb('#0c0d0f'), dark: rgb('#1c1e21'), tyre: rgb('#17181a'), hub: rgb('#9da2a6'), roof: rgb('#d9dcdd'), bumper: rgb('#202225'), grey: rgb('#8d9296'), white: rgb('#e8ebec') };
+const K = { black: rgb('#0c0d0f'), dark: rgb('#1c1e21'), tyre: rgb('#17181a'), hub: rgb('#cbc5b9'), roof: rgb('#d9dcdd'), bumper: rgb('#202225'), grey: rgb('#8d9296'), white: rgb('#e8ebec') };
 const FRONT = [1, 0, 0], REAR = [0, 1, 0], SIDE = [0, 0, 0]; // paint zones for the shader
 const glass = (r = 0.12, outside = 0) => [0.5, r, outside];
-const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mono ?? 0];
+const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mono ?? 0], badge = [layerOf('mta') / 255, 0, 0.25]; // the badge is white where the paint is dark
 
 // Read through web search summaries only (December 2026), [m] = from general knowledge, worth checking against photos:
 //   livery since 2016: navy front and sides, light blue and yellow wave, yellow back; before: white with a blue stripe; SBS: light blue and white
@@ -16,10 +18,13 @@ const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mo
 //   Nova LFS: sloping front, windshield in one piece, lamps moved to the outer edges in 2008 (cptdb.ca wiki "Nova Bus LFS" and pages found with it)
 //   bike racks: see RACKS in fleet.js. Two-piece windshield of the Xcelsior, NG Orion and coaches, lamp shapes, roof units, exact curves of the wave: [m]
 // measurements per body; positions along x are given from the front bumper. seat: colours of a seat's shell and of its cushion
+/** The word on the flank that says what drives it, if it is painted navy. */
+export const wordOf = (m) => (m.shape === 'orion' ? null : m.roof === 'battery' ? 'hybrid' : m.roof === 'electric' ? 'electric' : null);
 export const SHAPES = {
   xcelsior: { w: 2.59, h: 3.02, skirt: 0.32, sill: 1.28, sill2: 1.58, top: 2.24, axles: [2.25, 9.45], doors: [[0.62, 1.68], [6.50, 7.38]], lean: 0.30, plan: 0.20, e: 0.42, ws: [0.98, 2.42], sign: [2.47, 2.80], pane: 1.42, r: 0.485, front: 'xc', seat: ['#8d9193', '#2f5190'] },
   c40lf: { w: 2.59, h: 2.98, skirt: 0.34, sill: 1.24, top: 2.28, axles: [2.25, 9.45], doors: [[0.62, 1.68], [5.9, 7.15]], lean: 0.12, plan: 0.22, e: 0.50, ws: [1.06, 2.30], sign: [2.40, 2.74], pane: 1.42, r: 0.485, front: 'lf', seat: ['#3f69a8', '#2a4f93'] },
-  lfs: { w: 2.59, h: 3.05, skirt: 0.33, sill: 1.28, sill2: 1.42, low: 0.9, top: 2.40, axles: [2.85, 9.05], doors: [[0.75, 1.88], [5.55, 6.85]], lean: 0.42, plan: 0.34, e: 0.55, ws: [0.92, 2.44], sign: [2.50, 2.82], pane: 1.55, r: 0.485, front: 'lfs', seat: ['#8f9499', '#2c4f92'] },
+  lfs: { w: 2.59, h: 3.05, skirt: 0.33, sill: 1.24, sill2: 1.37, low: 0.9, top: 2.24, axles: [2.85, 9.05], doors: [[0.75, 1.88], [5.55, 6.85]], lean: 0.42, plan: 0.34, e: 0.55, ws: [1.09, 2.10], sign: [2.13, 2.47], pane: 1.42, r: 0.485, front: 'lfs', seat: ['#8f9499', '#2c4f92'], band: [1.16, 2.33], far: 0.9,
+    sec: [[1.295, 0.33], [1.295, 2.62], [1.272, 2.70], [1.247, 2.825], [1.225, 2.85], [1.0, 2.98], [0.85, 3.01], [0.5, 3.04], [0, 3.05]], panes: [[2.13, 3.45], [3.55, 4.87], [4.97, 6.30], [6.50, 7.90]], tail: [[4.14, 2.72], [2.56, 1.18]] },
   orion: { w: 2.59, h: 3.10, skirt: 0.33, sill: 1.26, top: 2.38, axles: [2.3, 9.45], doors: [[0.66, 1.72], [5.8, 7.05]], lean: 0.46, plan: 0.24, e: 0.45, ws: [0.92, 2.48], sign: [2.54, 2.86], pane: 1.42, r: 0.485, front: 'orion', seat: ['#3f69a8', '#2a4f93'] },
   coach: { w: 2.59, h: 3.55, skirt: 0.32, sill: 2.02, top: 3.02, axles: [2.05, 9.75, 11.05], doors: [[0.72, 1.52]], lean: 0.42, plan: 0.26, e: 0.45, ws: [1.42, 2.98], sign: [3.03, 3.30], pane: 1.72, r: 0.51, front: 'coach', floor: 1.55, seat: ['#2a3552', '#33477a'] },
   mci: { w: 2.59, h: 3.45, skirt: 0.32, sill: 1.98, top: 2.92, axles: [1.95, 9.75, 11.05], doors: [[0.60, 1.40]], lean: 0.20, plan: 0.24, e: 0.40, ws: [1.40, 2.80], sign: [2.92, 3.20], pane: 1.40, r: 0.51, front: 'mci', floor: 1.55, seat: ['#2a3552', '#33477a'] },
@@ -34,10 +39,32 @@ export function posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront) {
   let p = xr + 1.15, best = null; for (const [a, c] of L) { if (a - p > 2.05 && (!best || a - p > best[1] - best[0])) best = [p, a]; p = Math.max(p, c); } if (!best) return null;
   const x = (best[0] + best[1]) / 2; return [x - 0.96, x + 0.96, s.skirt + 0.06, s.sill - 0.10];
 }
+/** Cross-section of a body; n: into how many pieces its round corner is cut. */
+export const sectionOf = (s, n) => s.sec ?? halfSection(s.w, s.h, s.skirt, s.h - 0.42, s.e, n);
+/** What both models need to know of the flanks of one part of a bus. end: where the wall ends in front on each side (1 left, -1 right). band: the black strip in which the windows lie, down from bandFront to bandEnd; panes: the windows (rise: how much higher the
+ *  lower edge is at the back; first: the driver's); doorTop; cuts: what is missing in the wall besides; wedge: where the paint reaches higher into the black strip, [x, from, to] and so on. xs: over the platform behind this place the panes are lower. */
+export function flanks({ s, m, L, at, xr, xf, drs, hasFront, hasRear, xs = -99 }) {
+  const coach = !!s.floor, nova = !!s.sec, nose = nova && hasFront, band = s.band ?? [s.sill - 0.05, s.top + 0.05], doorTop = coach ? 2.75 : s.top + (nova ? 0.02 : 0.02), door = drs.length ? drs[drs.length - 1].x1 : 0, back = (d) => at(L - d);
+  const bandEnd = !hasRear ? xr : nova ? back(1.10) : xr + (coach ? 0.9 : 0.75), end = { 1: nose ? at(1.36) : xf, [-1]: nose ? max(...drs.map((d) => d.x1)) : xf }, front = nova ? 0 : 0.02, panes = {}, free = (list, by, least) => { for (const d of drs) list = list.flatMap((q) => (d.x1 + by <= q.x0 || d.x0 - by >= q.x1 ? [q] : [{ ...q, x1: d.x0 - by }, { ...q, x0: d.x1 + by }])).filter((q) => q.x1 - q.x0 > least); return list; };
+  for (const side of [1, -1]) {
+    const row = (p, q, first) => { const n = Math.max(1, Math.round((q - p) / s.pane)), w = (q - p) / n; return Array.from({ length: n }, (_, i) => ({ x0: p + i * w + 0.03, x1: p + (i + 1) * w - 0.03, z0: s.sill, z1: s.top, first: !!first && i === n - 1 })); };
+    if (!nova) { let segs = [{ x0: bandEnd + 0.06, x1: xf - front - 0.04 }]; if (side < 0) segs = free(segs, 0.05, 0.35); panes[side] = segs.flatMap((q) => row(q.x0, q.x1, hasFront && q.x1 > xf - 0.22)); for (const h of panes[side]) if (h.x1 < xs + 0.35) h.z0 = s.sill2 ?? s.sill; continue; }
+    let list = m.artic ? row(hasRear ? back(s.tail[0][0]) + 0.07 : xr + 0.06, hasFront ? at(s.panes[0][0]) + 0.03 : xf - 0.06) : s.panes.map(([a, c]) => ({ x0: at(c), x1: at(a), z0: s.sill, z1: s.top })); if (side < 0) list = free(list, 0.10, 0.35);
+    if (hasRear) list.push(...s.tail.map(([a, c], i) => ({ x0: back(c), x1: back(a), z0: i ? s.sill2 - 0.01 : s.sill2, z1: s.top, rise: i ? 0.14 : 0 }))); panes[side] = list.sort((a, c) => a.x0 - c.x0);
+  }
+  return { band, bandEnd, bandFront: nova ? 99 : xf - 0.02, end, panes, doorTop, door, nose, nova, sec: s.sec, doorD: nose ? at(0) - max(...drs.map((d) => d.x1)) : 0, cuts: nose ? [{ x0: at(ROOF_AT), x1: 99, z0: doorTop, z1: 9 }] : [], wedge: nova && hasRear ? [[back(4.20), band[0], 1.30], [back(2.60), band[0], 1.30], [back(1.10) - 0.002, band[0], 1.47]] : [] };
+}
+const { max } = Math;
+/** A box on the roof with slanting ends. */
+export function roofUnit(b, x0, x1, wide, z0, z1, col, mat) {
+  const t = Math.min(0.35, (x1 - x0) * 0.2), i = 0.12; b.quad([x0 + t, -wide + i, z1], [x1 - t, -wide + i, z1], [x1 - t, wide - i, z1], [x0 + t, wide - i, z1], [0, 0, 1], col, mat);
+  for (const q of [1, -1]) b.quad([x0, q * wide, z0], [x1, q * wide, z0], [x1 - t, q * (wide - i), z1], [x0 + t, q * (wide - i), z1], [0, q, 0.3], col, mat);
+  b.quad([x1, -wide, z0], [x1, wide, z0], [x1 - t, wide - i, z1], [x1 - t, -wide + i, z1], [1, 0, 0.4], col, mat); b.quad([x0, -wide, z0], [x0, wide, z0], [x0 + t, wide - i, z1], [x0 + t, -wide + i, z1], [-1, 0, 0.4], col, mat);
+}
 export function busLook(id) {
   const m = busModel(id), s = SHAPES[m.shape];
   const coach = !!s.floor;
-  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: s.seat[0], seatB: s.seat[1], led: 1, bus: 1, len: m.len, xoff: 0 };
+  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: s.seat[0], seatB: s.seat[1], led: 1, bus: 1, wave: waveOf(m, s), len: m.len, xoff: 0 };
 }
 // joint position of an articulated bus relative to its middle (negative = behind)
 export const articJoint = (id) => { const m = busModel(id); return m.artic ? m.len / 2 - ARTIC.joint * (m.len / 18.6) : null; };
@@ -45,7 +72,7 @@ export const articJoint = (id) => { const m = busModel(id); return m.artic ? m.l
 // part 'front' (or the whole bus) in bus coordinates; part 'rear' has its origin in the joint
 export function buildBus(id, part = 'front') {
   const m = busModel(id), s = SHAPES[m.shape], b = new Builder(), L = m.len, k = m.artic ? L / 18.6 : 1, X = (d) => L / 2 - d;
-  const hw = s.w / 2, sec = halfSection(s.w, s.h, s.skirt, s.h - 0.42, s.e, 6), coach = !!s.floor;
+  const hw = s.w / 2, sec = sectionOf(s, 6), coach = !!s.floor;
   const dx = part === 'rear' ? -articJoint(id) : 0, at = (d) => X(d) + dx;
   const axles = (m.artic ? ARTIC.axles.map((a) => a * k) : s.axles).slice(), doors = m.artic ? ARTIC.doors.map((d) => d.map((v) => v * k)) : s.doors;
   const jf = m.artic ? (ARTIC.joint - ARTIC.half) * k : L, jr = m.artic ? (ARTIC.joint + ARTIC.half) * k : L;
@@ -54,28 +81,22 @@ export function buildBus(id, part = 'front') {
   const inside = (a) => a > d0 && a < d1, ax = axles.filter(inside).map(at), drs = doors.filter((d) => inside(d[0])).map(([a, c]) => ({ x0: at(c), x1: at(a) }));
 
   // ---- side walls
-  const archR = s.r + 0.10, zc = s.r, archTop = zc + archR + 0.02, band0 = s.sill - 0.05, band1 = s.top + 0.05;
+  const F = flanks({ s, m, L, at, xr, xf, drs, hasFront, hasRear }), { nose, nova, bandEnd } = F, [band0, band1] = F.band, archR = s.r + 0.10, zc = s.r, archTop = zc + archR + 0.02;
   for (const side of [1, -1]) {
+    const xe = F.end[side], bandFront = Math.min(F.bandFront, xe);
     const right = side < 0, holes = ax.map((x) => ({ x0: x - archR - 0.02, x1: x + archR + 0.02, z0: s.skirt, z1: archTop, arch: 1 }));
-    const dz1 = coach ? 2.75 : s.top + 0.10;
+    const dz1 = coach ? 2.75 : s.top + (nova ? 0.02 : 0.10); holes.push(...F.cuts);
     if (right) for (const d of drs) holes.push({ ...d, z0: s.skirt + 0.02, z1: dz1, door: 1 });
-    const bandEnd = hasRear ? xr + (coach ? 0.9 : m.shape === 'lfs' ? 0.5 : 0.75) : xr, bandFront = xf - 0.02;
-    b.wall(side, hw, xr, xf, [{ z0: s.skirt, z1: band0, mat: M.BUS, col: SIDE }, { z0: band0, z1: band1, mat: M.BUS, col: SIDE }, { z0: band1, z1: s.h - 0.42, mat: M.BUS, col: SIDE }], [...holes, { x0: bandEnd, x1: bandFront, z0: band0, z1: band1 }]);
+    b.wall(side, hw, xr, xe, [{ z0: s.skirt, z1: band0, mat: M.BUS, col: SIDE }, { z0: band0, z1: band1, mat: M.BUS, col: SIDE }, { z0: band1, z1: s.h - 0.42, mat: M.BUS, col: SIDE }], [...holes, { x0: bandEnd, x1: bandFront, z0: band0, z1: band1 }]);
     b.wall(side, hw, bandEnd, bandFront, [{ z0: band0, z1: band1, mat: M.PAINT, col: K.black }], holes); // black window band
     // panes
-    const cutsAt = right ? drs.map((d) => [d.x0 - 0.05, d.x1 + 0.05]) : [];
-    let segs = [[bandEnd + 0.06, bandFront - 0.04]];
-    for (const [a, c] of cutsAt) segs = segs.flatMap(([p, q]) => (c <= p || a >= q ? [[p, q]] : [[p, a], [c, q]])).filter(([p, q]) => q - p > 0.35);
-    for (const [p, q] of segs) {
-      const n = Math.max(1, Math.round((q - p) / s.pane)), w = (q - p) / n;
-      for (let i = 0; i < n; i++) {
-        const xa = p + i * w + 0.03, xb = p + (i + 1) * w - 0.03, first = hasFront && i === n - 1 && q > bandFront - 0.2;
-        const z0 = first && !coach && !right ? s.sill - (m.shape === 'lfs' ? 0.26 : 0.10) : s.sill; // the driver's window is deeper
-        if (z0 < s.sill) b.panel(side, hw + 0.004, xa - 0.03, xb + 0.03, z0 - 0.04, s.sill + 0.02, K.black, M.PAINT);
-        b.panel(side, hw + 0.008, xa, xb, z0, s.top, glass(0.14), M.GLASS);
-        if (!coach && !first) b.panel(side, hw + 0.011, xa + 0.03, xb - 0.03, s.top - 0.33, s.top - 0.315, K.black, M.PAINT); // opening upper sash
-      }
+    for (const { x0: xa, x1: xb, z0: zl, z1, first, rise = 0 } of F.panes[side]) {
+      const z0 = first && !coach && !right ? s.sill - 0.10 : zl, zm = (z0 + z1) / 2, hx = (xb - xa) / 2, hz = (z1 - z0) / 2; // the driver's window is deeper
+      if (z0 < s.sill) b.panel(side, hw + 0.004, xa - 0.03, xb + 0.03, z0 - 0.04, s.sill + 0.02, K.black, M.PAINT);
+      if (rise) b.quad([xa, side * (hw + 0.008), z0 + rise], [xb, side * (hw + 0.008), z0], [xb, side * (hw + 0.008), z1], [xa, side * (hw + 0.008), z1], [0, side, 0], glass(0.14), M.GLASS, [[side * hx, z0 - zm, hx, hz], [-side * hx, z0 - zm, hx, hz], [-side * hx, z1 - zm, hx, hz], [side * hx, z1 - zm, hx, hz]]); else b.panel(side, hw + 0.008, xa, xb, z0, z1, glass(0.14), M.GLASS);
+      if (!coach && !first) b.panel(side, hw + 0.011, xa + 0.03, xb - 0.03, s.top - 0.33, s.top - (nova ? 0.295 : 0.315), K.black, M.PAINT); // opening upper sash
     }
+    for (let i = 0; i + 1 < F.wedge.length; i++) { const [p, a, c] = F.wedge[i], [q, e, f] = F.wedge[i + 1], y = side * (hw + 0.004); b.quad([p, y, a], [q, y, e], [q, y, f], [p, y, c], [0, side, 0], SIDE, M.BUS); }
     // doors, right side only
     if (right) for (const d of drs) {
       const zA = s.skirt + 0.02, mid = (d.x0 + d.x1) / 2, yi = hw - 0.03;
@@ -89,39 +110,33 @@ export function buildBus(id, part = 'front') {
       b.panel(side, hw - 0.42, x - hwA, x + hwA, zA, archTop, K.black, M.PAINT);
       b.quad([x - hwA, y, archTop], [x + hwA, y, archTop], [x + hwA, side * (hw - 0.42), archTop], [x - hwA, side * (hw - 0.42), archTop], [0, 0, -1], K.black, M.PAINT);
       for (const e of [-1, 1]) b.quad([x + e * hwA, y, zA], [x + e * hwA, side * (hw - 0.42), zA], [x + e * hwA, side * (hw - 0.42), archTop], [x + e * hwA, y, archTop], [-e, 0, 0], K.black, M.PAINT);
-      b.wheel(x, side * (hw - 0.19), s.r, s.r, 0.30, side, 18, K.tyre, K.hub, s.r * 0.56, M.PAINT);
+      b.wheel(x, side * (hw - 0.19), s.r, s.r, 0.30, side, 18, K.tyre, K.hub, s.r * 0.65, M.PAINT); { const q = s.r * 0.29, y = side * (hw - 0.03), P = (i) => [x + q * Math.cos(i * Math.PI / 3), y, s.r + q * Math.sin(i * Math.PI / 3)]; for (const i of [0, 3]) b.quad(P(i), P(i + 1), P(i + 2), P(i + 3), [0, side, 0], hasFront && x === ax[0] ? K.dark : K.grey, M.PAINT); } // the hub
     }
-    b.panel(side, hw + 0.004, xr + 0.05, xr + (hasRear ? 1.1 : 0.2), s.skirt + 0.32, s.skirt + 0.62, [0, 0, 0], hasRear && side > 0 ? M.GRILLE : M.BUS);
-    for (const q of [0.25, 0.55, 0.85]) { const x = xr + (xf - xr) * q; if (!ax.some((a) => Math.abs(a - x) < archR + 0.1) && !(right && drs.some((d) => x > d.x0 - 0.1 && x < d.x1 + 0.1))) b.panel(side, hw + 0.006, x - 0.05, x + 0.05, s.skirt + 0.30, s.skirt + 0.35, [0.5, 0, 0], M.AMBER); }
-    const ad = posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront); if (ad) b.panel(side, hw + 0.010, ...ad, K.white, M.POSTER);
+    if (!nova) b.panel(side, hw + 0.004, xr + 0.05, xr + (hasRear ? 1.1 : 0.2), s.skirt + 0.32, s.skirt + 0.62, [0, 0, 0], hasRear && side > 0 ? M.GRILLE : M.BUS);
+    if (!nova) for (const q of [0.25, 0.55, 0.85]) { const x = xr + (xf - xr) * q; if (!ax.some((a) => Math.abs(a - x) < archR + 0.1) && !(right && drs.some((d) => x > d.x0 - 0.1 && x < d.x1 + 0.1))) b.panel(side, hw + 0.006, x - 0.05, x + 0.05, s.skirt + 0.30, s.skirt + 0.35, [0.5, 0, 0], M.AMBER); }
+    const ad = posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront); if (ad) b.panel(side, hw + 0.012, ...ad, K.white, M.POSTER);
     // logo, fleet number, SBS lettering, side destination sign next to the front door
-    if (hasFront) {
+    if (nova) novaSides(b, { s, m, L, at, side, drs, ax, hasFront, hasRear, xr, F }); if (hasFront && !nova) {
       const xl = right ? (drs[0]?.x0 ?? xf) - 0.45 : xf - 0.55, zl = coach ? 1.55 : band0 - 0.36, free = !ax.some((a) => Math.abs(a - xl) < archR + 0.16);
-      b.panel(side, hw + 0.006, xl - 0.15, xl + 0.15, free ? zl - 0.02 : band1 + 0.03, free ? zl + 0.28 : band1 + 0.27, decal('mta'), M.DECAL);
+      b.panel(side, hw + 0.006, xl - 0.15, xl + 0.15, free ? zl - 0.02 : band1 + 0.03, free ? zl + 0.28 : band1 + 0.27, badge, M.DECAL);
       if (right && drs[0]) { const x1 = drs[0].x0 - 0.10; b.panel(side, hw + 0.012, x1 - 1.25, x1, s.top - 0.26, s.top - 0.04, K.black, M.DEST); }
       sideDigits(b, side, hw + 0.005, xf - (right ? 2.9 : 0.9) , band1 + 0.05, 0.13, 4, K.black, 1);
       const xs = sbsAt(side, k, at); b.panel(side, hw + 0.007, xs - 0.18, xs + 0.18, band0 - 0.42, band0 - 0.06, decal('sbs'), M.SBSTEXT);
     }
   }
   // ---- roof and floor
-  roof(b, sec, xr, xf, (i) => (i > 3 ? { col: K.roof, mat: M.PAINT } : { col: SIDE, mat: M.BUS }));
-  b.quad([xr, -hw, s.skirt], [xf, -hw, s.skirt], [xf, hw, s.skirt], [xr, hw, s.skirt], [0, 0, -1], K.black, M.PAINT);
-  const unit = (dA, dB, wide, hgt, col = K.roof, mat = M.PAINT) => { // roof box with sloped ends
-    const x1 = at(dA), x0 = at(dB), z0 = s.h - 0.16, z1 = s.h + hgt, t = Math.min(0.35, (x1 - x0) * 0.2), i = 0.12;
-    b.quad([x0 + t, -wide + i, z1], [x1 - t, -wide + i, z1], [x1 - t, wide - i, z1], [x0 + t, wide - i, z1], [0, 0, 1], col, mat);
-    for (const q of [1, -1]) b.quad([x0, q * wide, z0], [x1, q * wide, z0], [x1 - t, q * (wide - i), z1], [x0 + t, q * (wide - i), z1], [0, q, 0.3], col, mat);
-    b.quad([x1, -wide, z0], [x1, wide, z0], [x1 - t, wide - i, z1], [x1 - t, -wide + i, z1], [1, 0, 0.4], col, mat); b.quad([x0, -wide, z0], [x0, wide, z0], [x0 + t, wide - i, z1], [x0 + t, -wide + i, z1], [-1, 0, 0.4], col, mat);
-  };
-  const paint = SIDE, eq = m.roof;
-  if (coach) { if (hasFront) unit(8.6, 10.4, 0.7, 0.03); } else if (!m.artic || hasRear) {
+  roof(b, sec, xr, nose ? at(ROOF_AT) : xf, (i) => (i > (nova ? 4 : 3) ? { col: K.roof, mat: M.PAINT } : { col: SIDE, mat: M.BUS }));
+  b.quad([xr, -hw, s.skirt], [nose ? at(0.62) : xf, -hw, s.skirt], [nose ? at(0.62) : xf, hw, s.skirt], [xr, hw, s.skirt], [0, 0, -1], K.black, M.PAINT);
+  const unit = (dA, dB, wide, hgt, col = K.roof, mat = M.PAINT) => roofUnit(b, at(dB), at(dA), wide, s.h - 0.16, s.h + hgt, col, mat), paint = SIDE, eq = m.roof;
+  if (coach) { if (hasFront) unit(8.6, 10.4, 0.7, 0.03); } else if (nova) { if (eq === 'electric') unit(2.6, L - 1.3, 0.98, 0.24, paint, M.BUS); else if (hasRear) unit(L - 5.15, L - 3.55, 0.92, 0.02); } else if (!m.artic || hasRear) {
     const e = L - 0.5;
     if (eq === 'cng') unit(1.6, e - 2.6, 1.12, 0.34, paint, M.BUS); else if (eq === 'electric') unit(m.artic ? jr + 0.4 : 2.2, e - 2.5, 1.10, 0.27, paint, M.BUS); else if (eq === 'battery') unit(m.artic ? jr + 0.4 : 3.4, m.artic ? jr + 2.8 : 6.6, 1.08, 0.26, paint, M.BUS);
     unit(e - 2.2, e - 0.1, 1.05, 0.20); b.quad([at(e - 0.4), -0.6, s.h + 0.206], [at(e - 1.8), -0.6, s.h + 0.206], [at(e - 1.8), 0.6, s.h + 0.206], [at(e - 0.4), 0.6, s.h + 0.206], [0, 0, 1], [0, 0, 1], M.GRILLE);
   }
-  if (m.artic && hasFront) { if (eq === 'electric') unit(2.2, jf - 1.0, 1.10, 0.27, paint, M.BUS); else unit(5.2, 7.2, 1.0, 0.16); }
-  if (!coach && hasFront) b.box(at(3.0), at(2.3), -0.35, 0.35, s.h - 0.05, s.h + 0.05, K.roof, M.PAINT, 'z');
+  if (m.artic && hasFront && !nova) { if (eq === 'electric') unit(2.2, jf - 1.0, 1.10, 0.27, paint, M.BUS); else unit(5.2, 7.2, 1.0, 0.16); }
+  if (!coach && hasFront && !nova) b.box(at(3.0), at(2.3), -0.35, 0.35, s.h - 0.05, s.h + 0.05, K.roof, M.PAINT, 'z');
 
-  if (hasFront) busFront(b, s, m, at, sec, xf);
+  if (nose) noseParts(b, noseSkin(b, null, { s, at, sec, door: F.doorD, doorTop: F.doorTop, band: F.band }), { s, word: wordOf(m) }); else if (hasFront) busFront(b, s, m, at, sec, xf);
   if (hasRear) busRear(b, s, m, at, sec, xr, L);
   if (m.artic) {
     const xj = articJoint(id) + dx;
@@ -144,7 +159,7 @@ export function buildBus(id, part = 'front') {
 const lean = (z, z0, z1, p) => Math.pow(Math.max(0, Math.min(1, (z - z0) / (z1 - z0))), p);
 function busFront(b, s, m, at, sec, xf) {
   const hw = s.w / 2, X = at(0) - 0.03, kind = s.front, H = s.h, coach = !!s.floor;
-  const f = new Face(b, { f: (y, z) => X - s.lean * lean(z, 0.75, H, kind === 'lfs' ? 1.5 : 1.25) - s.plan * Math.pow(Math.min(1, Math.abs(y) / hw), kind === 'lfs' ? 2.6 : 3.4) - 0.04 * lean(1.2 - z, 0, 0.9, 1), dir: 1, sec, zb: s.skirt, zt: H });
+  const f = new Face(b, { f: (y, z) => X - s.lean * lean(z, 0.75, H, 1.25) - s.plan * Math.pow(Math.min(1, Math.abs(y) / hw), 3.4) - 0.04 * lean(1.2 - z, 0, 0.9, 1), dir: 1, sec, zb: s.skirt, zt: H });
   const w = (z) => halfWidthAt(sec, z) * 0.985, P = { col: FRONT, mat: M.BUS };
   f.skin(9, 12, () => P).wrap(xf, () => ({ col: SIDE, mat: M.BUS }));
   const [w0, w1] = s.ws, [s0, s1] = s.sign;
@@ -153,7 +168,7 @@ function busFront(b, s, m, at, sec, xf) {
   f.shape(rows, 0.009, K.black, M.PAINT, 14);
   // windshield
   const g = (y0, y1, z0, z1, r) => f.patch(y0, y1, z0, z1, 0.016, glass(r), M.WINDSHIELD, 5, 5), q = hw - 0.09;
-  if (kind === 'lfs') f.patch(-q, q, w0, w1, 0.016, glass(0.16), M.WINDSHIELD, 12, 5); else if (kind === 'coach') { g(-q, -0.012, w0, w1, 0.16); g(0.012, q, w0, w1, 0.16); } else if (kind === 'orion') { g(-q, -0.02, w0, w1, 0.10); g(0.02, q, w0, w1, 0.10); } else { g(-q, -0.03, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); g(0.03, q, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); }
+  if (kind === 'coach') { g(-q, -0.012, w0, w1, 0.16); g(0.012, q, w0, w1, 0.16); } else if (kind === 'orion') { g(-q, -0.02, w0, w1, 0.10); g(0.02, q, w0, w1, 0.10); } else { g(-q, -0.03, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); g(0.03, q, w0, w1, kind === 'lf' || kind === 'mci' ? 0.36 : 0.12); }
   for (const t of [-0.55, 0.35]) f.shape([[w0 + 0.02, t * hw - 0.012, t * hw + 0.012], [w0 + 0.62, t * hw + 0.33, t * hw + 0.345]], 0.03, K.black, M.PAINT, 1); // wipers
   // destination sign
   const sw = Math.min(1.02, w(s1) - 0.16); f.patch(-sw, sw, s0, s1, 0.018, K.black, M.DEST, 10, 2);
@@ -163,8 +178,7 @@ function busFront(b, s, m, at, sec, xf) {
   const lamp = (y, z, a, c, mat, r = 1) => f.patch(y - a, y + a, z - c, z + c, 0.026, [r, 0, 0], mat);
   for (const t of [1, -1]) {
     const y = t * (hw - 0.34);
-    if (kind === 'lfs') { f.patch(y - 0.15, y + 0.15, 0.60, 0.92, 0.014, K.dark, M.RPAINT, 2, 1); lamp(y - t * 0.06, 0.80, 0.075, 0.075, M.HEAD); lamp(y + t * 0.03, 0.68, 0.065, 0.055, M.HEAD); lamp(y + t * 0.10, 0.81, 0.03, 0.05, M.AMBER, 0.5); }
-    else if (coach) { f.patch(y - 0.24, y + 0.24, 0.74, 1.02, 0.014, K.dark, M.RPAINT, 3, 1); lamp(y - 0.11, 0.88, 0.09, 0.09, M.HEAD); lamp(y + 0.11, 0.88, 0.09, 0.09, M.HEAD); lamp(y + t * 0.22, 1.08, 0.08, 0.03, M.AMBER, 0.5); }
+    if (coach) { f.patch(y - 0.24, y + 0.24, 0.74, 1.02, 0.014, K.dark, M.RPAINT, 3, 1); lamp(y - 0.11, 0.88, 0.09, 0.09, M.HEAD); lamp(y + 0.11, 0.88, 0.09, 0.09, M.HEAD); lamp(y + t * 0.22, 1.08, 0.08, 0.03, M.AMBER, 0.5); }
     else if (kind === 'orion') { f.patch(y - 0.22, y + 0.20, 0.62, 0.86, 0.014, K.dark, M.RPAINT, 3, 1); lamp(y - 0.10, 0.74, 0.085, 0.085, M.HEAD); lamp(y + 0.09, 0.74, 0.085, 0.085, M.HEAD); }
     else { f.patch(y - 0.23, y + 0.21, 0.66, 0.90, 0.014, K.dark, M.RPAINT, 3, 1); lamp(y - 0.11, 0.78, 0.085, 0.085, M.HEAD); lamp(y + 0.09, 0.78, 0.085, 0.085, M.HEAD); f.patch(y - 0.2, y + 0.2, 0.61, 0.645, 0.02, [0.5, 0, 0], M.AMBER); }
     for (const e of [0.95]) lamp(t * e * (w(H - 0.12) - 0.05), H - 0.12, 0.05, 0.02, M.AMBER, 0.5);
@@ -176,7 +190,7 @@ function busFront(b, s, m, at, sec, xf) {
     b.quad([xm - 0.055, ym - 0.10, zm - 0.20], [xm - 0.055, ym + 0.10, zm - 0.20], [xm - 0.055, ym + 0.10, zm + 0.20], [xm - 0.055, ym - 0.10, zm + 0.20], [-1, 0, 0], K.white, M.STEEL);
   }
   if (kind === 'coach') f.shape([[0.62, -0.62, 0.62], [0.80, -0.70, 0.70]], 0.012, K.dark, M.PAINT, 4);
-  f.patch(-0.13, 0.13, 0.70, 0.96, 0.014, decal('mta'), M.DECAL); f.digits(-0.56, w0 - 0.22, 0.12, 4, 0.016, K.black, 1);
+  f.patch(-0.13, 0.13, 0.70, 0.96, 0.014, badge, M.DECAL); f.digits(-0.56, w0 - 0.22, 0.12, 4, 0.016, K.black, 1);
   f.patch(-0.18, 0.18, s.skirt + 0.06, s.skirt + 0.22, 0.056, K.white, M.PAINT);
 }
 function busRear(b, s, m, at, sec, xr, L) {
@@ -184,7 +198,7 @@ function busRear(b, s, m, at, sec, xr, L) {
   const f = new Face(b, { f: (y, z) => X + 0.10 * lean(z, 1.4, H, 1.6) + 0.12 * Math.pow(Math.min(1, Math.abs(y) / hw), 4), dir: -1, sec, zb: s.skirt, zt: H });
   f.skin(6, 10, () => ({ col: REAR, mat: M.BUS })).wrap(xr, () => ({ col: SIDE, mat: M.BUS }));
   f.patch(-0.82, 0.82, 0.66, 1.42, 0.010, [0, 0, 0], M.GRILLE, 6, 2); // engine door
-  if (coach || m.shape === 'orion' || m.shape === 'lfs') f.patch(-0.85, 0.85, H - 1.45, H - 0.72, 0.012, coach ? K.black : glass(0.2), coach ? M.RPAINT : M.WINDSHIELD, 6, 3);
+  if (coach || m.shape === 'orion') f.patch(-0.85, 0.85, H - 1.45, H - 0.72, 0.012, coach ? K.black : glass(0.2), coach ? M.RPAINT : M.WINDSHIELD, 6, 3);
   f.patch(-0.42, 0.42, H - 0.56, H - 0.34, 0.018, [0.5, 0, 0], M.DEST, 4, 2); // route on the back
   f.shape([[s.skirt - 0.02, -(hw - 0.05), hw - 0.05], [s.skirt + 0.25, -(hw - 0.05), hw - 0.05]], 0.05, K.bumper, M.PAINT, 8);
   const lamp = (y, z, a, c, mat, r) => f.patch(y - a, y + a, z - c, z + c, 0.02, [r, 0, 0], mat);
