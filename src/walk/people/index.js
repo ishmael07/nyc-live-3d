@@ -1,4 +1,5 @@
 // People: your own figure, everybody who walks the sidewalks, and those who sit or stand in stations and vehicles.
+import { crew } from '../play/jobs/looks.js';
 import * as THREE from 'three';
 import { createWork } from '../work.js';
 import * as R from './rig.js';
@@ -10,7 +11,6 @@ import { createMotion } from './motion.js';
 import { KINDS, GAIT, HAS_PHONE as PHONE, table } from './moves.js';
 import { createScenes } from './scenes.js';
 import { createCrowd } from './crowd.js';
-import { crew } from '../play/jobs/looks.js';
 import { createCompany } from './company.js';
 import { DUTY } from '../play/law/uniform.js';
 import { heat } from './places.js';

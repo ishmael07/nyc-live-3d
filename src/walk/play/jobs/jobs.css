@@ -13,3 +13,4 @@
 @media (prefers-reduced-motion:reduce){.pj-bars>i,.pj-beat u{transition:none}}
 .pl-shop i>b,.pl-row i>b{font:800 22px/1 inherit;font-family:inherit;font-style:normal}
 @media (max-height:480px){.wk-hud.touch:has(.wk-act:not([hidden])) .pl-gauge{opacity:0}}
+.wk-hud.touch:has(.pl-top:not([hidden])) .wk-time{opacity:0}@media (max-height:480px){.wk-hud.touch .pl-card b{font-size:38px}}
