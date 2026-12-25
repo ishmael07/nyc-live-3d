@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { PMTiles } from 'pmtiles';
-import { KINDS, QUARTERS, LOOK, LIKELY, PANE, CHALK, namesOf, open } from '../src/walk/city/trades.js';
+import { KINDS, QUARTERS, LOOK, LIKELY, PANE, CHALK, namesOf, open, served } from '../src/walk/city/trades.js';
 import { readNames, writeNames, sumOf, setTile } from '../src/walk/city/names.js';
 import { hourOf, festive, dressed } from '../src/walk/city/tenants.js';
 import { TYPES, TRADES } from '../src/walk/city/grammar.js';
@@ -73,4 +73,8 @@ test('the file of shops belongs to these houses', { skip: !fs.existsSync(file) }
   for (const [lng, lat] of [[-74.0047, 40.7348], [-73.9772, 40.7585], [-73.8912, 40.7466], [-73.9762, 40.6716]]) { const [x, y] = tileAt(...toLocal(lng, lat)); let u = null; for (const f of solids) u ||= await read(f, x, y); const { list } = readSolids(u, SIZE), t = readNames(await read(names, x, y)); assert.equal(t.n, list.length); assert.equal(t.sum, sumOf(list)); assert.equal(t.depth.length, list.length); for (const [id, s] of t.shops) { assert.ok(id < list.length); assert.ok(s.fronts >= 1 && s.names.length + s.vacant <= Math.max(s.fronts, 1) + 0.5, `${s.names.length}+${s.vacant} of ${s.fronts}`); shops += s.names.length; for (const q of s.names) { assert.ok(q.text && q.text.length <= 30, q.text); assert.ok(!ADULT.test(q.text) && !/ARAMARK|SODEXO|CAFETERIA/i.test(q.text), q.text); } } }
   assert.ok(shops > 800, `${shops} real names in four squares`);
 });
-
+test('chains that serve over a counter have no white cloth behind their glass', () => {
+  for (const n of ["McDonald's", 'Panda Express', "Raising Cane's Chicken Fingers", 'KFC', 'Popeyes Louisiana Kitchen', 'The Halal Guys', 'Crown Fried Chicken', 'Subway', "Gray's Papaya"]) { assert.equal(served(n, 'restaurant'), 'fast', n); assert.equal(LOOK[served(n, 'restaurant')].room, 'fast'); }
+  for (const n of ['Starbucks Coffee', "Dunkin'", 'Blank Street Coffee']) assert.equal(served(n, 'restaurant'), 'cafe', n); for (const n of ['Balthazar', "Katz's Delicatessen", 'Lombardi Pizza', 'Digby Bistro', "Nathaniel's", '']) assert.equal(served(n, 'restaurant'), 'restaurant', n);
+  assert.equal(served('Subway Shoes', 'shoes'), 'shoes'); assert.equal(served("McDonald's Hardware", 'hardware'), 'hardware');
+});

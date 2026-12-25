@@ -134,7 +134,7 @@ export function layout(b) {
     const k = L < 10.5 ? 1 : L < 16 ? 2 : 3, side = L - k * 4.2 > 1.9, w = min(3.75, (L - (side ? 1.5 : 0) - 0.5) / k - 0.5), h = min(4.1, g - 0.62), x0 = b.doorEnd && side ? 1.7 : 0.25, l = (L - 0.5 - (side ? 1.45 : 0)) / k; if (w < 2) { out.holes.push([L / 2 - 0.55, 0, L / 2 + 0.55, 2.3]); put('door1', L / 2, 0, 0, 1.1, 2.3, 0.2, 'engine'); return; }
     for (let i = 0; i < k; i++) { const x = x0 + (i + 0.5) * l; out.holes.push([x - w / 2, 0, x + w / 2, h]); put('gateFire', x, 0, 0, w, h, 0.34, 'engine', roomBits(ROOM.empty) + FLAG.lit + FLAG.width * min(WIDE, round(w * 10)), B()); put('portal', x, 0, 0, w, h, 0.24, 'trim'); for (const s of [-1, 1]) put('lantern', x + s * (w / 2 + 0.2), 2.7, 0.1, 0.22, 0.46, 0.28, 'iron'); out.lights.push([x, 2.9, 0.9]); }
     if (side) { const x = b.doorEnd ? 0.95 : L - 0.95; out.holes.push([x - 0.5, 0, x + 0.5, 2.6]); doorway(put, 'GAR', { x, y: 0, w: 1, h: 2.6, deep: 0.26 }, E); put('slab', x, 2.6, 0, 1.3, 0.16, 0.06, 'trim'); out.doorAt = { x, y: 0, w: 1, h: 2.6, surround: 0 }; }
-    if (b.engine) out.marks.push({ x: x0 + (k * l) / 2, y: h + 0.27, w: min(k * l * 0.86, 0.26 * b.engine.length), h: min(0.34, g - h - 0.3), text: b.engine });
+    if (b.engine) out.marks.push({ x: x0 + (k * l) / 2, y: h + 0.5, w: min(k * l * 0.86, 0.27 * b.engine.length + 0.3), h: 0.42, text: b.engine, line: '', back: 0x8f1418, ink: 0xe9c45a, lit: false, trade: 'fire' }); // a red board with golden letters, over the ledge of the frame
   }
   /** Wooden rail between the posts of a porch, open where the steps come up. */
   function rails() {
