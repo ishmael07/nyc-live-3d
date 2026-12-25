@@ -2,6 +2,7 @@
 // Shapes and pictures come from things/ (one picture for all, three draw calls); what has no model there keeps its old shape (things/old.js).
 import * as THREE from 'three';
 import { Kit, Herd, Flock, kitMaterial, GLOW } from './kit.js';
+import { createDrifts } from './drifts.js';
 import { ADS, KINDS, adMaterial } from './newsbox.js';
 import { light, ped, phase } from './signals.js';
 import { drawFirBoard, feast, firBoard } from './season.js';
@@ -30,7 +31,7 @@ export { short as shortStreet };
 export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
-  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), S1 = new Map();
+  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), drifts = createDrifts({ streets, low, group }), S1 = new Map();
   for (const [k, [model, o]] of Object.entries(LISTS)) herds[k] = T.sort(model, o); let lamp = T.live(), ver = -1;
   herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
   T.ready.then(async () => {
@@ -127,7 +128,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     /** For looking at another hour than the real one: at(hour, day of the week); at() goes back. */
     at(hour, day2 = 1) { fixed = hour === undefined ? null : { hour, day: day2 }; clockT = 0; },
     update(ctx) {
-      let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
+      drifts.update(ctx.dt, ctx.player.x, ctx.player.y); let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
       if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }

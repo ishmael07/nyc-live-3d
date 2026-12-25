@@ -71,6 +71,7 @@ vec4 stickers(vec2 l, float w, float to, int rm, float on, float r, float no){ i
   if(bills&&h.w<.5){ for(int i=0;i<2;i++){ float z=.24+.05*g[i]; vec2 a=l-vec2(-(to<0.?-1.:1.)*(hw-.2-.3*float(i)*g.z),.98+.62*g[i]); vec4 k=g_stick(i==0&&g.w<.25?13:17+int(fract(g[i]*9.7)*4.99),a/z+.5,z); if(k.a>.1) return k; } }
   if(g.x<.16&&abs(to)<4.){ vec2 a=l-vec2((g.y-.5)*(w-.4),.82+.3*g.z); s=g_stick(g.w<.5?7:8,a/.13+.5,.13); if(s.a>.1) return s; }
   if(g.z<.10){ vec2 a=l-vec2((h.z-.5)*(w-.6),1.0+.4*h.x); s=g_stick(22+int(h.y*4.99),a/.55+.5,.55); s.a*=.75; } return s; }
+vec3 g_wall=vec3(0.); // the way out to the street, for the side panes of a door that stands back: what they mirror further in is the door and its floor, not the street
 /** The finished pane of a shop, written out. l: place on the pane from the middle of its foot; the other values as in shopRoom. */
 void shopPane(vec3 body, vec2 q, vec2 l, float w, float to, int rm, float on, float r, vec3 n, vec3 N, vec3 E, bool rich){
   vec3 V=normalize(uEyeW-vWpos), sun=uNight<.5&&dot(N,uSunV)>.02?uSunE*dot(N,uSunV)*sunVis(vWpos,N):vec3(0.); float no=floor((q.x-l.x)*2.+.5), lamp=mix(.04,2.1,uNight)*on;
@@ -81,7 +82,7 @@ void shopPane(vec3 body, vec2 q, vec2 l, float w, float to, int rm, float on, fl
     if(uRain>.05&&uUnder<.5){ vec2 g=l*vec2(34.,30.); g.y+=.3*m_vno(vec2(g.x*.4,uTime*.0),98.); vec4 c=m_hs4(floor(g),99.); vec2 f=fract(g)-.5-(c.xy-.5)*.55; float z=.10+.24*c.z, i=length(f*vec2(1.,.8)); if(c.w<uRain*.55&&i<z){ vec2 m=f/z; body=mix(body*1.15+E*.01,body*.6,smoothstep(-.6,.8,m.y)); vec3 T=vec3(-N.y,N.x,0.); n=normalize(n+(T*m.x+vec3(0.,0.,1.)*m.y)*.55); } }
 #endif
   }
-  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+mir(R,N,F); lit(c*1e-3,n,.05,0.,0.,1e3); }
+  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); float in1=smoothstep(.10,-.10,dot(R,g_wall)); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+mir(R,N,F*(1.-in1))+E*(F*in1*mix(.025,.075,smoothstep(.05,-.25,R.z))); lit(c*1e-3,n,.05,0.,0.,1e3); }
 /** Slot 13: glass of a shop bay, slot 20: the side panes of a door that stands back. fl: flags (front/rooms.js), p: place on the wall, sd: a number of the shop. */
 void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 B){
   int rm=((fl>>8)&15)|((fl&2)<<3); float on=mix(1.,max(.09,float((fl>>20)&1)),uNight), W=float((fl>>12)&255)*.1, dist=distance(uEyeW,vWpos); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)), E=gE;
@@ -93,7 +94,7 @@ void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 
   if((fl&(1<<21))!=0&&(sd<.62||slot==20)){ // vacant: brown paper or old newspapers behind the glass, put up in sheets that overlap and have come loose at the corners
     vec2 z=sd<.4?vec2(.92,1.35):vec2(.58,.76), g=p/z+vec2(0.,floor(sd*7.)*.3), i=floor(g), f=fract(g); vec4 h=m_hs4(i,93.); float e=min(min(f.x,1.-f.x)*z.x,min(f.y,1.-f.y)*z.y), w=m_vno(p*vec2(1.6,2.3),sd*99.)*.6+m_vno(p*vec2(7.,5.),sd*31.)*.4; vec3 c=sd<.4?mix(vec3(.46,.33,.20),vec3(.38,.26,.15),w):vec3(.56,.53,.46)*(.72+.28*step(.35,fract(p.y*41.+h.x))*step(.06,fract(f.x*3.)))*(.9+.2*w); c*=(.88+.2*h.y)*(1.-.35*smoothstep(.018,.0,e)); 
     vec3 body=c*E*.27; if(slot==13&&rich){ vec4 k=stickers(vec2(vL.x,vL.y),vL.z,3.,23,0.,sd,floor(vP.w*2.+.5)); body=mix(body,k.rgb*E*.27,k.a); } float nv=clamp(dot(N,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 n=tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.),sd*999.),5.),p,0.), R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); vec3 q=body*(1.-F)+mir(R,N,F); lit(q*1e-3,n,.05,0.,0.,1e3); return; }
-  bool deep=slot==20; if(deep) rich=false; // the side panes of a door that stands back: the same room and pane, written once
+  bool deep=slot==20; if(deep){ if(dot(N,V)<0.){ N=-N; T=-T; } v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)); rich=false; g_wall=vec3(-N.y,N.x,0.)*(vL.x>0.?1.:-1.); } // the side panes of a door that stands back: the same room and pane, written once
   W=deep||W>25.4?400.:max(W,1.5); int dk=deep?0:(fl>>2)&31; vec2 q=vec2(deep?p.x+60.:(rm==${ROOM.hall}?W*.5:vP.w)+vL.x,vL.y); float dx=dk==0?-1.:dk==31?vP.w:(float(dk)-1.)*W/29.; bool door=dk>0&&abs(vP.w-dx)<.3*vL.z, leaf=door&&abs(vL.x)<.5&&vL.y<2.2; if(door) dx=vP.w;
   vec3 n=deep?N:tilt(N,T,B,m_hs4(vec2(floor(vP.w*10.)+(leaf?50.:0.),sd*999.),5.),q,0.);
 #ifndef COARSE

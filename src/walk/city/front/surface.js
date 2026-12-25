@@ -6,12 +6,21 @@ export const GLSL_FRONT = /* glsl */ `
 /** Dirt that splashes up from the sidewalk and dust in the lower corners. y: height over the sidewalk */
 float f_dirt(vec2 p, float y, float k){ return clamp(smoothstep(.75,.0,y)*(.35+.65*m_vno(p*vec2(7.,2.2)+k*40.,101.))+.35*smoothstep(.16,.0,y),0.,1.); }
 /** Chips and scratches, more of them low down where feet, carts and bikes come by: 0..1 */
-float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(11.,9.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.80-.11*smoothstep(1.3,.0,y)-.09*old)); }
+float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec2(23.,14.)+k*70.,102.)*.72+m_vno(p*1.7+k*31.,103.)*.28; return smoothstep(.0,.03+px,n-(.835-.10*smoothstep(1.1,.0,y)-.075*old-.05*(m_vno(p*.55+k*17.,101.)-.5))); }
+/** What a hundred years of paint look like from a step away: laid on with the brush coat over coat, thick at the edges, dull where hands and rain have been, grey dust that ran down with the rain; iron: blisters that broke, the older colour round them, rust inside. High quality and close by only. */
+void f_coat(inout Surf s, vec2 p, float y, float sd, float px, float iron){
+#if !defined(COARSE) && !defined(OUT2_OFF)
+  if(px>.014) return; float q=clamp(.005/px,0.,1.)*(1.-smoothstep(.009,.014,px)), a=m_vno(p*vec2(105.,64.)+sd*31.,171.), b=m_vno(p*vec2(31.,8.)+sd*17.,172.), c=m_rag(p*vec2(6.3,4.1)+sd*23.,173.), run=smoothstep(.52,.86,m_vno(vec2(p.x*37.,p.y*.9)+sd*60.,174.)), k=1.-smoothstep(.009,.014,px);
+  s.n=normalize(s.n+vec3((a-.5)*.13*q+(b-.5)*.11*k,(a-.5)*.11*q+(b-.5)*.05*k,0.)); s.r=mix(s.r,clamp(max(s.r,.30)+(.16*(c-.42)+.10*(b-.5)+.12*run)*k,.26,.95),k);
+  s.c=mix(s.c,vec3(.135,.126,.112),k*(.03+.15*run*c+.13*smoothstep(.50,.80,c)+.10*smoothstep(.35,.0,y)));
+  if(iron>0.){ float d=c*.62+b*.18+a*.20*q+.10*(1.-q)-(.69-.10*smoothstep(.7,.0,y)-.06*fract(sd*23.7)), rim=smoothstep(-.035,-.010,d), in1=smoothstep(.0,.018+px,d); s.c=mix(s.c,mix(vec3(.20,.185,.155),vec3(.06,.085,.07),step(.5,fract(sd*41.))),rim*.55*iron*k); s.c=mix(s.c,mix(vec3(.085,.034,.016),vec3(.20,.088,.040),a),in1*iron*k); s.r=mix(s.r,.93,in1*iron*k); s.n=normalize(s.n+vec3(0.,(rim-in1)*.35*iron*k,0.)); }
+#endif
+}
 Surf f_frame(vec2 p, vec2 l, bool metal, vec3 tint, float sd, float px, out float m){
   float dirt=f_dirt(p,p.y,sd), old=fract(sd*23.7), chip=f_chip(p,p.y,sd,old,px), lum=dot(tint,vec3(.3,.6,.1)), sat=max(max(tint.r,tint.g),tint.b)-min(min(tint.r,tint.g),tint.b); Surf s; m=0.;
   if(metal){ bool bare=sat<.05&&lum>.12&&lum<.6; float br=m_vno(vec2(p.x*260.,p.y*3.),104.)*clamp(.004/px,0.,1.); s=Surf(tint*(.94+.10*m_vno(p*vec2(2.,.9)+sd*9.,105.)),vec3((br-.5)*.05,0.,1.),bare?.34+.12*br:.38,1.); m=bare?.8:0.; s.c=mix(s.c,bare?vec3(.30,.30,.29):vec3(.42,.42,.41),chip*(bare?.4:.8)); m=mix(m,.7,chip*.6); s.r=mix(s.r,.7,dirt*.8); }
   else { float br=m_vno(vec2(p.x*330.,p.y*7.),104.)*clamp(.004/px,0.,1.)-.5*clamp(.004/px,0.,1.), g=m_vno(vec2(p.x*90.,p.y*2.2)+sd*50.,106.); s=Surf(tint*(.90+.16*m_vno(p*vec2(5.,1.4)+sd*50.,105.)),normalize(vec3(br*.16,(g-.5)*.05,1.)),.42+.10*g,1.); // brush marks run along the wood
-    vec3 under=old>.5?mix(vec3(.36,.27,.18),vec3(.24,.17,.11),g):lum>.25?vec3(.10,.13,.12):vec3(.52,.50,.44); s.c=mix(s.c,under,chip); s.r=mix(s.r,.85,chip); float cr=smoothstep(.62,.7,old)*smoothstep(.70,.85,m_vno(vec2(p.x*120.,p.y*16.)+sd*90.,107.))*clamp(.006/px,0.,1.); s.c*=1.-.45*cr; }
+    vec3 under=old>.5?mix(vec3(.36,.27,.18),vec3(.24,.17,.11),g):lum>.25?vec3(.10,.13,.12):fract(sd*41.3)<.30?vec3(.40,.385,.34):fract(sd*41.3)<.62?vec3(.17,.075,.045):mix(vec3(.13,.16,.15),vec3(.19,.10,.055),smoothstep(.45,.6,g)); /* red lead, old green or cream, seldom white */ s.c=mix(s.c,under,chip); s.r=mix(s.r,.85,chip); float cr=smoothstep(.62,.7,old)*smoothstep(.70,.85,m_vno(vec2(p.x*120.,p.y*16.)+sd*90.,107.))*clamp(.006/px,0.,1.); s.c*=1.-.45*cr; f_coat(s,p,p.y,sd,px,lum<.06?.8:0.); }
   s.c=mix(s.c,vec3(.105,.095,.08),dirt*.55); s.c*=1.-.22*smoothstep(.55,.9,m_vno(vec2(p.x*13.,p.y*.5)+sd*20.,108.)); return s; }
 /** The foot of the window: sheet metal, polished granite, tile, tread plate or cement. */
 Surf f_foot(vec2 p, vec2 l, vec3 tint, float sd, float px, out float m){
@@ -60,12 +69,12 @@ Surf f_step(vec2 p, vec4 L, float nz, float sd, float px){ Surf s=solid(10,p,vec
   if(r.x<.16){ vec2 q=vec2(p.x-L.x+(r.y-.5)*L.z*.7,0.); float e=abs(L.x-(r.y-.5)*L.z*.7)-.10-.22*r.z-.05*a, k=smoothstep(.012,-.012,e); s.c=mix(s.c,vec3(.27,.26,.235)*(.8+.3*a),k*.85); s.r=mix(s.r,.95,k); } // a corner that somebody has mended
   return s; }
 /** Iron under many coats of paint, soft at the edges, with rust where water stands. */
-Surf f_iron(vec2 p, vec3 tint, float sd, float nz){ float a=m_vno(p*vec2(43.,17.)+sd*20.,156.), b=m_vno(p*vec2(110.),157.); Surf s=Surf(tint*(.82+.32*a)+.004,normalize(vec3((b-.5)*.30,(a-.5)*.28,1.)),.34+.22*a,1.); s.c=mix(s.c,vec3(.20,.19,.17),.22*smoothstep(.6,.95,nz)); rusty(s,p,nz,sd); return s; }
+Surf f_iron(vec2 p, vec3 tint, float sd, float nz){ float a=m_vno(p*vec2(43.,17.)+sd*20.,156.), b=m_vno(p*vec2(110.),157.); Surf s=Surf(tint*(.82+.32*a)+.004,normalize(vec3((b-.5)*.30,(a-.5)*.28,1.)),.34+.22*a,1.); s.c=mix(s.c,vec3(.20,.19,.17),.22*smoothstep(.6,.95,nz)); f_coat(s,p,9.,sd,kP,1.); rusty(s,p,nz,sd); return s; }
 /** Leaf and frame of a front door: varnished oak, lacquer in many coats, or bronze and aluminium. */
 Surf f_door(vec2 p, vec4 L, bool metal, vec3 tint, float sd, float px, out float m){ if(metal) return f_frame(p,L.xy,true,tint,sd,px,m); m=0.; float y=L.y, wear=f_chip(p,y,sd,fract(sd*23.7)*.8,px), low=smoothstep(.55,.0,y); Surf s;
   if(tint.g>tint.b*1.7&&tint.r>tint.g*2.){ float v=m_vno(vec2(p.x*7.+m_vno(p*vec2(3.,.9),158.)*1.6,p.y*.55)+sd*40.,159.), f=m_vno(vec2(p.x*210.,p.y*5.)+sd*11.,160.)*clamp(.005/px,0.,1.)+.5*(1.-clamp(.005/px,0.,1.)), ring=.5+.5*sin(v*46.); float old=fract(sd*7.3); // oak: the varnish has yellowed, below it is gone and the wood grey
     vec3 c=mix(vec3(.085,.030,.011),vec3(.27,.115,.038),.30*ring+.45*f+.18*old); s=Surf(c,normalize(vec3((f-.5)*.22,0.,1.)),.24+.25*f*(1.-old*.4),1.); float gone=clamp(low*1.2*old+wear*.6,0.,1.)*smoothstep(.30,.62,m_rag(p*vec2(9.,2.2)+sd*30.,161.)); s.c=mix(s.c,vec3(.235,.185,.135)*(.6+.6*f),gone*.8); s.r=mix(s.r,.85,gone); }
-  else { float o=m_vno(p*vec2(60.,46.)+sd*50.,162.), g=m_vno(vec2(p.x*160.,p.y*4.),163.)*clamp(.005/px,0.,1.); s=Surf(tint*(.93+.12*m_vno(p*vec2(3.,1.2)+sd*20.,164.)),normalize(vec3((o-.5)*.045+(g-.5)*.05*clamp(.005/px,0.,1.),(o-.5)*.03,1.)),.20+.10*o,1.); vec3 under=dot(tint,vec3(.33))>.2?vec3(.09,.11,.10):vec3(.42,.37,.29); s.c=mix(s.c,under,wear*.8); s.r=mix(s.r,.8,wear); }
+  else { float o=m_vno(p*vec2(60.,46.)+sd*50.,162.), g=m_vno(vec2(p.x*160.,p.y*4.),163.)*clamp(.005/px,0.,1.); s=Surf(tint*(.93+.12*m_vno(p*vec2(3.,1.2)+sd*20.,164.)),normalize(vec3((o-.5)*.045+(g-.5)*.05*clamp(.005/px,0.,1.),(o-.5)*.03,1.)),.20+.10*o,1.); vec3 under=dot(tint,vec3(.33))>.2?vec3(.09,.11,.10):vec3(.42,.37,.29); s.c=mix(s.c,under,wear*.8); s.r=mix(s.r,.8,wear); f_coat(s,p,y,sd,px,0.); }
   float d=f_dirt(p,y,sd); s.c=mix(s.c,vec3(.10,.09,.075),d*.40); s.r=mix(s.r,.75,d*.5); return s; }
 /** All of it: writes the pixel. */
 void shopFront(int slot, int fl, vec2 p, vec4 L, vec3 tint, float sd, vec3 N, vec3 T, vec3 B){

@@ -1,8 +1,8 @@
 // The pages of pictures for the ground (public/data/walk/mat/ground_*.ktx2, made by scripts/materials/ground.py, which reads this table): what lies where.
-/** The layers of the two arrays. The first three are tiles without an end, the others pages of single things. */
-export const PAGE = { "asphalt": 0, "sett": 1, "pebble": 2, "covers": 3, "irons": 4, "marks": 5, "sprays": 6, "leaves": 7, "trash": 8 };
+/** The layers of the two arrays. The first three and the last two are tiles without an end, the others pages of single things. */
+export const PAGE = { "asphalt": 0, "sett": 1, "pebble": 2, "covers": 3, "irons": 4, "marks": 5, "sprays": 6, "leaves": 7, "trash": 8, "turf": 9, "soil": 10 };
 /** Metres one tile covers. */
-export const SPAN = { "asphalt": 0.75, "sett": 1.12, "pebble": 0.9 };
+export const SPAN = { "asphalt": 0.75, "sett": 1.12, "pebble": 0.9, "turf": 0.62, "soil": 0.7 };
 /** page, left, top, right, bottom (512 to a side), then how long (left to right) and how wide the thing is, metres. */
 export const CELLS = {
   "sewer": [3, 0, 0, 256, 256, 0.82, 0.82], "electric": [3, 256, 0, 512, 256, 0.92, 0.92], "phone": [3, 0, 256, 256, 512, 0.80, 0.80], "steam": [3, 256, 256, 512, 512, 0.72, 0.72],

@@ -11,7 +11,7 @@ import { buildChunk } from '../src/walk/city/chunk.js';
 import { createParts, pickWalls } from '../src/walk/city/lod.js';
 import { Group, BufferAttribute } from 'three';
 import { CROWNS, CROWN, GLSL_CROWN } from '../src/walk/gfx/crowns.js';
-const { createMaterials } = await import('../src/walk/city/material.js'); // after the hook that reads .json files
+const { createMaterials, RETURNS, SUN } = await import('../src/walk/city/material.js'); // after the hook that reads .json files
 
 const b8 = (v) => Math.max(0, Math.min(255, Math.round(v))), win = (w) => (b8(w.w * 50) | (b8(w.h * 50) << 8) | (b8(w.sill * 100) << 16) | (b8((w.reveal || 0.1) * 200) << 24)) >>> 0;
 const house = (A, { top = 60, c = 0x6b7c8b, kind = 1, w = A.win, floors = 14, glass = 0 } = {}) => { const W = new Uint32Array(32); W[0] = W[1] = W[2] = (c | (kind << 24)) >>> 0; W[8] = Math.round(top * 50); W[9] = 3000 | (Math.round((A.t || 3.5) * 1000) << 16); W[10] = floors; W[11] = w ? win(w) : 0; W[14] = glass << 26; return W; };
@@ -60,3 +60,4 @@ test('firs stand behind the windows from the first of December to the sixth of J
   const { feast } = await import('../src/walk/city/material.js'), at = (s) => feast(new Date(s));
   assert.equal(at('2026-12-24T20:00:00Z'), 1); assert.equal(at('2026-12-01T03:00:00Z'), 0, 'still November there'); assert.equal(at('2027-01-07T03:00:00Z'), 1, 'still the sixth there'); assert.equal(at('2027-01-08T12:00:00Z'), 0); assert.equal(at('2026-07-04T12:00:00Z'), 0);
 });
+test('the sides of sills find their places in the light program', () => { for (const [a] of RETURNS) assert.equal(SUN.split(a).length, 2, a); });

@@ -57,6 +57,8 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     .then(([m, f]) => { start(m, f); return true; }, (err) => { state = 'none'; console.warn('street things: the models did not come', err); return false; });
   return {
     pool, sorts, ready, get state() { return state; }, get meshes() { return meshes; }, get list() { return eyeList; }, get share() { return share; }, kindOf, /** The small picture of dirt that repeats. */ get grime() { return grime; },
+    /** Copies of these models whose foot is within r metres, as they really stand (turned and leaning): for what signs.js sticks on posts. */
+    standing(names, x, y, r) { const o = []; for (const s of sorts) if (names.includes(s.name)) for (const L of s.rows.values()) for (const q of L) if (Math.abs(q[0] - x) < r && Math.abs(q[1] - y) < r) o.push([s.name, copyOf(s, q)]); return o; },
     /** o: lean, turn (radians), size, shift, tone, wear: how much copies differ; of: shapes to choose from. */
     sort(name, o = {}) { const s = new Sort(name, o); sorts.push(s); return s; },
     /** Copies that change from one moment to the next, the lamps of the signals for one: set(list) puts them all, at(i, copy) puts one anew. A copy without a kind is not drawn. */
