@@ -8,7 +8,7 @@ Written are <look>.mdl, <look>_c.ktx2 (colour; alpha = how open to the sky, for 
 
 One picture for the whole body: the left square is the library's picture of the head at half size (every head of the library has the same layout, so face, lips and eyes lie at the same place in all of them), the rest is packed around it by the area it covers on the body.
 The points are stored once, coarser levels are lists of triangles on the same points: position (bind pose, our frame), normal, uv, tan (along u, sign of the third axis), bone, weight, kind (part, how much hair or bare skin is painted there, roughness, thin) and flow (along the hairs)."""
-import json, os, subprocess, sys, tempfile, numpy as np
+import difflib, json, os, subprocess, sys, tempfile, numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 from scipy.signal import fftconvolve
@@ -42,6 +42,8 @@ def load(raw, lib, look):
     for f in [x for d in [root] + folders if d for x in sorted(os.scandir(d), key=lambda e: e.name)]:
         n, e = os.path.splitext(f.name)
         if e in ('.tga', '.png') and '_' in n: a, k = n.rsplit('_', 1); T.setdefault(a, {})[k] = f.path
+    for m in map(str, q['mats']):
+        if m not in T: T.update({m: T[near] for near in difflib.get_close_matches(m, T, 1, 0.8)})                 # the makers of the library misspelled one of their materials
     return q, T, info, base
 
 def shape_up(q):

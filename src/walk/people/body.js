@@ -29,8 +29,8 @@ export function makeBody(name, m, { path = `walk/people/${name}`, small = false,
     material(bones, outfits, level) { const k = `${level}|${bones.id}`; let q = body.mats.get(k); if (!q) body.mats.set(k, (q = bodyMaterial(bones, outfits, U, level))); return q; },
     /** The mesh of a level for up to n people. */
     crowd: (n, level) => crowdOf(g, n, index[Math.min(level, index.length - 1)]),
-    /** The triangles of a level whose first point keep(part, is it one of the head) says yes to. */
-    some(level, keep) { const I = index[Math.min(level, index.length - 1)].array, P = m.part, out = []; for (let i = 0; i < I.length; i += 3) if (keep(P[I[i] * 2], I[i] < m.heads)) out.push(I[i], I[i + 1], I[i + 2]); return new THREE.BufferAttribute(new I.constructor(out), 1); },
+    /** The triangles of a level whose first point keep(part, is it one of the head, height in the bind pose) says yes to. */
+    some(level, keep) { const I = index[Math.min(level, index.length - 1)].array, P = m.part, Z = m.position, out = []; for (let i = 0; i < I.length; i += 3) if (keep(P[I[i] * 2], I[i] < m.heads, Z[I[i] * 3 + 2])) out.push(I[i], I[i + 1], I[i + 2]); return new THREE.BufferAttribute(new I.constructor(out), 1); },
     /** Fetches the colours and the relief at half or full size; they are not worn before use(). → the two textures, to be sent to the graphics card one by one */
     async fetch(renderer, half = small) { const k = half ? 'half' : 'full', s = half ? '.s' : ''; if (body.pic[k]) return body.pic[k]; const [c, n] = await Promise.all([loadPicture(renderer, `${path}_c${s}.ktx2`, { srgb: true, aniso: half ? 4 : 8 }), loadPicture(renderer, `${path}_n${s}.ktx2`, { srgb: false, aniso: half ? 2 : 4 })]); if (body.dead) { c.dispose(); n.dispose(); return []; } return (body.pic[k] = [c, n]); },
     use(half = small) { const q = body.pic[half ? 'half' : 'full']; if (!q) return false; U.uMap.value = q[0]; U.uNor.value = q[1]; body.half = half; return (body.ready = true); },

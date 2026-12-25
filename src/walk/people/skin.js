@@ -33,6 +33,8 @@ vec3 turn(vec4 X,vec4 Y,vec4 Z,vec3 n){ return vec3(dot(X.xyz,n),dot(Y.xyz,n),do
 vec3 bodySize(vec3 p){ return p*vec3(aBody.y,aBody.y,1.)*aBody.x; }
 /** Everybody blinks every few seconds, now and then twice. */
 float blinkAt(float t,float s){ float r=.21+.10*fract(s*7.31),p=t*r+s*13.7,i=floor(p),f=(p-i)/r; f-=.4*fract(sin(i*12.9+s*78.2)*437.5); float a=smoothstep(0.,.07,f)*smoothstep(.24,.10,f),b=step(.8,fract(i*.618+s))*smoothstep(.34,.40,f)*smoothstep(.56,.43,f); return max(a,b); }
+uniform vec4 uHat; uniform vec3 uHatR; /* a hat is on: the hair under it lies flat. Middle, on or off; half its length, width, height */
+vec3 press(vec3 p){ if(uHat.w<.5) return p; vec3 d=(p-uHat.xyz)/uHatR; float l=length(d); return l>1.?mix(p,uHat.xyz+(p-uHat.xyz)/l,smoothstep(-.12,.06,d.z)):p; }
 #ifdef FACE
 uniform highp sampler2D uShape; // where each point of the head goes in 28 shapes of the face, 28 rows further on how its normal turns; both again for every uHead.z points
 void shape(float i,float w,inout vec3 d){ if(abs(w)<.004) return; int n=int(uHead.z); ivec2 q=ivec2(gl_VertexID%n,gl_VertexID/n*56+int(i+.5)); d+=texelFetch(uShape,q,0).xyz*w; gDn+=texelFetch(uShape,q+ivec2(0,28),0).xyz*w; }
@@ -92,7 +94,7 @@ vec3 paint(){
 const SUN = 'sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix))';
 /** u: uniforms of this body (see body.js: pictures, eyes, cloth); level: 'fine' with single hairs, pores and the weave | 'mid' the face still moves | 'lean'. Returns { mat, depth, U } */
 export function bodyMaterial(bones, outfits, u, level = 'fine') {
-  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define FINE\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
+  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define FINE\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
@@ -101,7 +103,7 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
           pRest=face(position,c0.a);
         #endif
         vec3 nRest=normalize(normal+gDn), objectNormal=normalize(turn(pX,pY,pZ,nRest));`)
-      .replace('#include <begin_vertex>', 'vec3 transformed=bodySize(put(pX,pY,pZ,pRest));')
+      .replace('#include <begin_vertex>', 'vec3 transformed=bodySize(put(pX,pY,pZ,press(pRest)));')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { int part=int(aPart.x+.5); vU=uv; vP=vec4(position,aPart.y/255.); vI=vec4(c0.a,aBody.w,aPart.x,aBody.z); vC=part==0||part==5?c0.rgb:texelFetch(uCols,ivec2(part,oRow),0).rgb; vH=texelFetch(uCols,ivec2(1,oRow),0).rgb; vec4 md=row(${MOOD},aAnim.x); vLook=vec3(gShut,md.yz); mat3 V3=mat3(viewMatrix)*mat3(instanceMatrix);
           if(part==3){ vT=vec4(V3*turn(pX,pY,pZ,vec3(1.,0.,0.)),1.); vE=V3*turn(pX,pY,pZ,vec3(0.,0.,1.)); } else { vT=vec4(V3*turn(pX,pY,pZ,aTan.xyz),aTan.w); vE=vec3(0.); } }`);
@@ -132,7 +134,7 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
   { const all = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { all(s, r); if (!s.fragmentShader.includes('envL(vWpos,reflect(-wv,wn),material.roughness)') || !s.fragmentShader.includes(SUN)) console.error('people: shade() changed, their skin and shadows need a look');
     s.fragmentShader = s.fragmentShader.replace(SUN, 'sunVis(vWpos+uSunV*.026+inverseTransformDirection(geometryNormal,viewMatrix)*.014,inverseTransformDirection(geometryNormal,viewMatrix))') /* the body that throws the shadow is a rough one: it must not lie on the fine one in patches */
       .replace('envL(vWpos,reflect(-wv,wn),material.roughness)', 'envL(vWpos,blurR(reflect(-wv,wn),material.roughness),min(1.,material.roughness*1.75))').replace('//PAINT', '').replace('void main() {', `${PAINT}\nvoid main() {`); }; } // our painting uses what shade() brings
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,position));'); }; depth.customProgramCacheKey = () => 'body-depth';
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#define LEAN\n${MOVE}`).replace('#include <begin_vertex>', 'vec4 pX,pY,pZ; pose(pX,pY,pZ); vec3 transformed=bodySize(put(pX,pY,pZ,press(position)));'); }; depth.customProgramCacheKey = () => 'body-depth';
   return { mat, depth, U };
 }
 const FARVS = /* glsl */ `
