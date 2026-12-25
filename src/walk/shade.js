@@ -48,7 +48,7 @@ vec4 fineG(highp sampler2DArray s, vec3 u, vec2 x, vec2 y){ return textureGrad(s
  *  a = 1: what it shows of the panorama already, as sqrt(c / (1 + c)), so that a real mirror image can take its place. Goes in front of HEAD. */
 export const OUT2 = FINE + '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\nlayout(location=2) out highp vec4 gC;\n#define main() main1(); void/**/main(){ gC=vec4(0.); main1(); } void main1()\n#endif\n'; // whoever says nothing about the third output has said "nothing": a program that leaves it out draws nothing at all in some browsers
 export const HEAD = /* glsl */ `
-#ifdef PLY /* the houses give main a name of their own (city/material.js) and end in lit(), which fills all three outputs */
+#ifdef PLY /* the houses give main a name of their own (city/material.js) and end in the function lit, which fills all three outputs */
 #undef main
 #endif
 #define LSP ${LAMP_TAN.toFixed(3)}
