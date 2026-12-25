@@ -47,6 +47,10 @@ vec3 beacE(vec3 w, vec3 n){ vec3 s=vec3(0.); if(uBeac[0].w>0.) for(int i=0;i<3;i
   if(uSpot.w>0.){ vec3 d=uSpot.xyz-w; float l=length(d), c=dot(d,-uSpotD.xyz)/l; s+=vec3(.93,.97,1.)*uSpot.w*smoothstep(uSpotD.w,mix(uSpotD.w,1.,.45),c)*max(dot(n,d)/l,0.); } return s; }
 // the light of a shop by its number 0..1 and its trade (-1: unknown): shopTone() in lamps.js. What is seen behind the glass and what falls on the sidewalk have the same colour
 vec3 shopTone(float r, int room){ int b=room<0?0:1<<room; float k=fract(r*91.7+.17), m=.55+.9*fract(r*47.3+.61); if((b&12327)!=0){ k*=.4; m*=.75; } else if((b&17800)!=0){ k=.6+.4*k; m*=1.2; } return vec3(1.36-.46*k,1.,.5+.62*k)*m; }
+// The walls of houses do without what follows: their shaders ask for light at twenty places, and every one of them would carry all of it (compiling took twice as long). No shop window shines on its own wall, and what falls on the house next door is in the picture. FADE: only the materials of houses have it
+#if defined(FADE) || defined(HOUSE)
+#define WALLS
+#else
 // ---- a shop front close by as what it is, an upright rectangle that glows: Lambert's formula for polygons, with the horizon as Heitz, Dupuy, Hill and Neubelt do it (Real-time polygonal-light shading, 2016)
 vec3 edgeF(vec3 a, vec3 b){ float x=dot(a,b), y=abs(x), v=(.8543985+(.4965155+.0145206*y)*y)/(3.417594+(4.1616724+y)*y); return cross(a,b)*(x>0.?v:.5*inversesqrt(max(1.-x*x,1e-7))-v); }
 float frontE(vec3 w, vec3 n, vec4 r, vec4 a){ vec3 p=vec3(r.xy-w.xy,a.z-w.z), X=vec3(-a.y,a.x,0.)*r.z, Z=vec3(0.,0.,a.w-a.z), A=normalize(p-X), B=normalize(p+X), C=normalize(p+X+Z), D=normalize(p-X+Z);
@@ -62,9 +66,13 @@ vec3 carE(int i, vec3 w, vec3 n){ vec4 a=uCa[i], b=uCb[i]; vec2 d=w.xy-a.xy; flo
   vec4 t=uCc[i]; X=-X-t.x; Y=abs(Y); if(t.y<=0.||X<0.||X>12.||Y>9.) return vec3(0.); vec3 to=vec3(X,min(Y,t.z)-Y,t.w-w.z); if(b.x*d.y-b.y*d.x<0.) to.y=-to.y; float q=dot(to,to), r=inversesqrt(q); return vec3(1.,.045,.025)*(t.y*max(dot(N,to)*r*.9+.1,0.)*X*r*smoothstep(.0,.35,X)/(q+.25)*smoothstep(12.,7.,X)*smoothstep(9.,5.,Y)); }
 // rows of tubes overhead, as endless lines with a housing above them: brow, shoulders and hair in the light, chin and hands in the shade
 vec3 tubeE(vec3 w, vec3 n){ float s=0.; for(int i=0;i<4;i++){ if(float(i)>=uFrN.w) break; vec4 a=uTb[i], b=uTd[i]; vec3 d=a.xyz-w; float t=dot(d.xy,b.xy); d.xy-=b.xy*t; float q=dot(d,d)+.06, D=sqrt(q), e=.5*((a.w+t)*inversesqrt((a.w+t)*(a.w+t)+q)+(a.w-t)*inversesqrt((a.w-t)*(a.w-t)+q)); s+=b.z*e*max(dot(n,d)/D*.94+.06,0.)/D*smoothstep(-.32,.12,d.z/D); } return vec3(1.,.975,.90)*s; }
+#endif
 // ---- all of it on one surface
-vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5){ if(uFrN.w<=0.) return vec3(0.); vec4 b=vec4(n.xy,n.z,1.); gLd=tubeE(w,n); return gLd-.55*max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); } // the even light of a station stands for its tubes: where one knows where they hang, half of it comes from there
-  if(uLampB.w<=0.) return vec3(0.); float on=uLampB.w, lv=length(n.xy), up=max(n.z,0.), wz=max(w.z,0.); vec2 t=(w.xy+n.xy*.35-uLampB.xy)*uLampB.z, m=min(t,1.-t); float in_=smoothstep(0.,.08,min(m.x,m.y));
+vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.);
+#ifndef WALLS
+  if(uUnder>.5){ if(uFrN.w<=0.) return vec3(0.); vec4 b=vec4(n.xy,n.z,1.); gLd=tubeE(w,n); return gLd-.55*max(vec3(dot(uOpen[0].yzwx,b),dot(uOpen[1].yzwx,b),dot(uOpen[2].yzwx,b)),0.); } // the even light of a station stands for its tubes: where one knows where they hang, half of it comes from there
+#endif
+  if(uUnder>.5||uLampB.w<=0.) return vec3(0.); float on=uLampB.w, lv=length(n.xy), up=max(n.z,0.), wz=max(w.z,0.); vec2 t=(w.xy+n.xy*.35-uLampB.xy)*uLampB.z, m=min(t,1.-t); float in_=smoothstep(0.,.08,min(m.x,m.y));
   vec4 a0=vec4(0.), f=vec4(0.), b0=vec4(0.); if(in_>0.){ a0=lampT(t,0.); f=lampT(t,1.)*on*in_; b0=lampT(t,2.)*on*in_; a0.rgb*=on*in_; } vec3 c=a0.rgb, l=b0.rgb, F=f.xyz; vec2 G=vec2(f.w,b0.w);
   vec3 away=beacE(w,n)+on*(vec3(1.,.88,.72)*.13*(1.-in_)*exp(-wz*.12)+uTown*(1.-.6*gCov)*(.75+.25*n.z)*exp(-wz*.012)) // the glow of a city that never sleeps
     +(c*.075*exp(-wz*.08)+l*.10*exp(-wz*.22))*(1.-.45*n.z); // and what the lit ground throws back
@@ -74,11 +82,13 @@ vec3 lampE(vec3 w, vec3 n){ gLd=vec3(0.); if(uUnder>.5){ if(uFrN.w<=0.) return v
     else if(a.z<.5){ if(to.z<=.3) continue; vec3 l2=to*inversesqrt(q); float u2=min(s.z/max(to.z,1.),2.2); g=poolAt((w.xy-s.xy)*u2,s,a)*u2*u2*min(max(dot(n,l2),0.)/max(l2.z,.3),2.2)*smoothstep(.06,.3,l2.z); }
     else { float u2=a.z>1.5?.32:0.; if(to.z>.08) u2=max(lampG(-to.xy/to.z,a),u2); g=u2*max(dot(n,to),0.)*s.z*s.z/(max(q,2.)*sqrt(max(q,2.)))*clamp(3.-dot(to.xy,to.xy)*1.5306/(s.w*s.w),0.,1.); } // a lamp as a point: brighter the nearer, dark above its shade
     if(g>.003){ vec3 v=col*g*lampVis(i,w,n,wide?min(a.w*1.3,7.):.42); if(wide) v*=uLm[i].rgb; gLd+=v; away+=v; } }
+#ifndef WALLS
   for(int i=0;i<4;i++){ if(float(i)>=uFrN.x) break; vec4 r=uFr[i], a=uFn[i]; float k=uFc[i].w; if(k<=0.) continue; vec2 T=vec2(-a.y,a.x), d=w.xy-r.xy; float x=dot(d,a.xy), s=dot(d,T); if(x<-.5||x>12.||abs(s)>r.z+12.) continue; vec3 col=uFc[i].rgb*on*k;
     if(r.w<.5){ d+=n.xy*.35; float x2=dot(d,a.xy), s2=dot(d,T), o=s2-clamp(s2,-r.z*.7,r.z*.7); vec2 A=frontAt(x2,s2,r.z,a.zw); l=max(l-col*A.x,0.); G+=dot(col,LUM)*A.y*(a.xy*x2+T*o)*inversesqrt(x2*x2+o*o+1e-4); }
     if(x<.015) continue; float e=frontE(w,n,r,a)*clamp(3.-x*.25,0.,1.); if(e>.0008){ vec3 v=col*e*folk(w.z,x,s,r,a); gLd+=v*.7; away+=v; } }
   for(int i=0;i<6;i++){ if(float(i)>=uFrN.z) break; vec3 v=carE(i,w,n); gLd+=v; away+=v; }
   if(uFrN.w>0.){ vec3 v=tubeE(w,n)*on*.67; gLd+=v; away+=v; } // a platform in the open
+#endif
   // the rest comes from the picture: level ground as it stands there, upright things by the side the light flows from; between two lamps it comes from both sides. Lamps light the lower floors and leave the rest of a house to the dark, shop windows only what stands on the street, screens reach high up
   float L=dot(c,LUM)+.004, S=length(F.xy), sd=min((max(dot(n.xy,F.xy),0.)+.318*max(F.z-S,0.)*lv)/L,3.), L2=dot(l,LUM)+.004, s2=min(max(dot(n.xy,G),0.)/L2,6.);
   return c*(up+sd)*mix(1.-.96*smoothstep(4.5,9.,w.z),exp(-max(w.z-6.,0.)*.05),a0.a)*(1.-.6*gCov*smoothstep(4.,2.5,w.z))+l*(up+s2)*smoothstep(4.2,2.3,w.z)+away; }
