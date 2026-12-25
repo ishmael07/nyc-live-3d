@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { shade } from '../shade.js';
 
+/** The last of the second four numbers of a plate: printed on both sides, and how it is tipped, in the sheet (to the left) and out of it (forward), radians. */
+export const tipped = (both, roll = 0, fore = 0) => { const n = (v) => Math.max(0, Math.min(255, Math.round((v + 0.128) * 1000))); return (both ? 1 : 0) + 2 * (n(roll) + 256 * n(fore)); };
 export const STICKERS = 24, NEAR = 15; // stickers in two rows along one edge of the picture; metres up to which a plate has enough corners to be bent
 /** A sheet with both sides, n by m squares: x says which side, y and z run from -1 to 1 as that side is seen. */
 function sheet(n, m) {
@@ -10,15 +12,15 @@ function sheet(n, m) {
 }
 const VERT = /* glsl */ `attribute vec4 pA, pC; attribute vec4 pB; varying vec4 vPa, vPb; uniform float uFar;
 void plate(vec3 q, out vec3 P, out vec3 N){
-  float s=pB.z, r1=fract(s*91.7), r2=fract(s*57.3), r3=fract(s*33.1), r4=fract(s*17.9), r5=fract(s*71.3); vec2 h=pB.xy, p=vec2(q.y*q.x,q.z)*h;
+  float k=floor(pB.w*.5), s=pB.z, r1=fract(s*91.7), r2=fract(s*57.3), r3=fract(s*33.1), r4=fract(s*17.9), r5=fract(s*71.3); vec2 h=pB.xy, p=vec2(q.y*q.x,q.z)*h;
   float bow=(r1-.5)*.016*min(1.,h.y/.25), d=bow*q.z*q.z; vec2 g=vec2(0.,2.*bow*q.z/h.y);
   vec2 c=vec2(r2<.5?-1.:1.,r3<.62?-1.:1.); float a=(r4>.84?.05:.007)*min(1.,h.x/.15)*(r1<.5?1.:-1.), t=max(0.,(dot(p/h,c)*.5-.3)/.7); d+=a*t*t; g+=a*2.*t*.714*c/h;
-  float ro=(r5-.5)*.045+(r5>.97?.16:0.), yw=pA.w+(fract(s*23.9)-.5)*.10, cr=cos(ro), sr=sin(ro), cy=cos(yw), sy=sin(yw); p=mat2(cr,sr,-sr,cr)*p; g=mat2(cr,sr,-sr,cr)*g;
+  vec2 tip=vec2(mod(k,256.),floor(k/256.))*.001-.128; float ro=(r5-.5)*.030+(r5>.97?.16:0.)+tip.x, yw=pA.w+(fract(s*23.9)-.5)*.10, cr=cos(ro), sr=sin(ro), cy=cos(yw), sy=sin(yw); p=mat2(cr,sr,-sr,cr)*p; g=mat2(cr,sr,-sr,cr)*g; d+=tip.y*p.y; g.y+=tip.y;
   #ifndef DEPTH_PACKING
   p*=1.-smoothstep(uFar*.9,uFar,distance(cameraPosition.xy,pA.xy));
   #endif
   d+=q.x*.0014; P=pA.xyz+vec3(cy*d-sy*p.x,sy*d+cy*p.x,p.y); vec3 n=normalize(vec3(1.,-g))*q.x; N=vec3(cy*n.x-sy*n.y,sy*n.x+cy*n.y,n.z);
-  bool own=q.x>0.||pB.w>.5; float u=own?q.y:-q.y; vPb=vec4(mix(pC.x,pC.z,u*.5+.5),mix(pC.y,pC.w,q.z*.5+.5),s,own?1.:0.); vPa=vec4(vec2(q.y,q.z)*h,h)*39.37;
+  bool own=q.x>0.||pB.w-k*2.>.5; float u=own?q.y:-q.y; vPb=vec4(mix(pC.x,pC.z,u*.5+.5),mix(pC.y,pC.w,q.z*.5+.5),s,own?1.:0.); vPa=vec4(vec2(q.y,q.z)*h,h)*39.37;
 }
 `;
 const FRAG = /* glsl */ `
@@ -26,7 +28,7 @@ const FRAG = /* glsl */ `
  vec4 g1=texture2D(tGr,pI*.017+pS*vec2(13.7,7.9)), g2=texture2D(tGr,pI*.071+pS*5.1), g3=texture2D(tGr,vec2(pI.x*.034+pS*3.3,pI.y*.0031+pS*9.));
  float pB=pH.y>2.6?min(length(pI-vec2(0.,pH.y-1.3)),length(pI+vec2(0.,pH.y-1.3))):9.;
  if(pF){
-  pC=mix(pT.rgb,pT.rgb*.70+vec3(.165,.155,.145)*(.4+dot(pT.rgb,vec3(.6))),pOld*pOld*.75); float dz=smoothstep(.62,1.05,g1.r*.62+g3.a*.55)*(.15+.75*pDi); pC=mix(pC,pC*vec3(.50,.45,.38)+vec3(.012),dz*.75); pRo+=.35*dz+.12*g2.g;
+  pC=mix(pT.rgb,pT.rgb*.84+vec3(.034,.032,.029)*(.4+dot(pT.rgb,vec3(.6))),pOld*pOld*.8); float dz=smoothstep(.62,1.05,g1.r*.62+g3.a*.55)*(.15+.75*pDi); pC=mix(pC,pC*vec3(.50,.45,.38)+vec3(.012),dz*.75); pRo+=.35*dz+.12*g2.g;
   float e=min(pH.x-abs(pI.x),pH.y-abs(pI.y)), ch=smoothstep(.30,.05,e+(g2.r-.62)*1.5)*smoothstep(.35,.75,pOld); ch=max(ch,smoothstep(.972,.985,g2.b)*smoothstep(.5,.9,pOld)*.8); pC=mix(pC,vec3(.30,.30,.295),ch); pMe=mix(0.,.7,ch);
  } else { pC=vec3(.40,.41,.415)*(.72+.42*g1.r); pMe=.72; pRo=.42+.28*g1.g; float ox=smoothstep(.55,.85,g1.b*.7+g3.a*.4); pC=mix(pC,vec3(.33,.325,.31),ox*.8); pMe*=1.-.8*ox; pRo+=.25*ox; }
  for(int i=0;i<STICK;i++){ float a=fract(pS*(41.3+float(i)*17.7)), b=fract(pS*(87.1+float(i)*29.3)), c=fract(pS*(63.7+float(i)*11.9)); if(a>(pF?.13:.62)||(pF&&i>0)) continue;

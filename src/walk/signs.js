@@ -4,7 +4,7 @@ import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url
 import heavy from '@fontsource/overpass/files/overpass-latin-800-normal.woff2?url';
 import { shortStreet } from './props.js';
 import { tag } from './tags.js';
-import { createPlates, STICKERS } from './things/plates.js';
+import { createPlates, STICKERS, tipped } from './things/plates.js';
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
 const isPark = (c, d) => c.startsWith('PS') || /^(R7|SP|SR)-/.test(c) && /NO (PARKING|STANDING|STOPPING)|HMP|METERED/.test(d) && !d.startsWith('BUS STOP');
@@ -13,6 +13,7 @@ export function parse(t) { let [code, w, h, arrow, ...d] = t.split('|'); w = +w;
 function kindOf(c, d, park, w, h) {
   if (c.startsWith('SN-')) return w > 50 ? 'none' : 'name'; if (c === 'R1-1') return 'stop'; if (c.startsWith('R6-1')) return 'oneway'; if (c.startsWith('R5-1')) return 'enter'; if (d.startsWith('BUS STOP SIGN')) return 'bus'; if (/MTA BUS (ROUTE|DESTINATION)|BOTTOM LOC/.test(d) || c === 'SI-584G') return 'busbar'; if (c === 'PS-9A') return 'cell'; if (park) return 'park'; if (/^W14-2/.test(c)) return 'blank'; if (/^(W|SW)/.test(c) && w === h && w >= 24) return 'warn'; if (/^NO (LEFT|RIGHT|U)[ -]?(TURN)?/.test(d) && /SYMBOL|TURN/.test(d) && abs(w - h) < 8) return 'noturn'; if (/SPEED LIMIT/.test(d)) return 'speed'; if (/BIKE \(SYMBOL\)/.test(d)) return 'bike'; return 'text';
 }
+const HUNG = new Set([2, 3, 7, 8]); // plates on a lamp, a signal, a bus pole or a wall need no post
 const RANK = { cell: 0, busbar: 0, park: 1, text: 2, noturn: 3, enter: 4, warn: 4, blank: 4, speed: 3, bike: 2, stop: 5, bus: 5, oneway: 6, name: 7 };
 
 // ------------------------------------------------------------------ painting, in inches
@@ -82,26 +83,31 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   }
   function mips() { const gl = renderer.getContext(), t = renderer.properties.get(tex).__webglTexture; if (!t) return; renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture(); }
   // posts: the city's rolled rail with its holes, bare or green, and a round one for street names
-  const TALL = { rail: 3.05, round: 3.594 }; const shelf = () => { const rows = new Map(); return { rows, add: (k, R) => rows.set(k, R), drop: (k) => rows.delete(k), flush() {} }; }; let H = !things ? { rail: shelf(), round: shelf() } : { rail: things.sort('railpost', { turn: 0.06, lean: 0.045, size: 0, tone: 0.24 }), round: things.sort('post', { turn: 6, lean: 0.035, size: 0, tone: 0.2 }) }, plain = false;
+  const TALL = { rail: 3.05, round: 3.594 }; const shelf = () => { const rows = new Map(); return { rows, add: (k, R) => rows.set(k, R), drop: (k) => rows.delete(k), flush() {} }; }; let H = !things ? { rail: shelf(), round: shelf() } : { rail: things.sort('railpost', { turn: 0, size: 0, tone: 0.24 }), round: things.sort('post', { turn: 6, size: 0, tone: 0.2 }) }, plain = false;
   const real = (n, R) => (plain ? R.map((r) => [r[0], r[1], r[2], r[3], 1, undefined, undefined, undefined, r[8] * TALL[n]]) : R);
-  const old = () => import('./things/old.js').then(({ oldPosts }) => { const was = H; plain = true; H = oldPosts(group); for (const [n, h] of Object.entries(was)) for (const [k, R] of h.rows) H[n].add(k, real(n, R)); });
+  const old = () => import('./things/old.js').then(({ oldPosts }) => { const was = H; plain = true; H = oldPosts(group); for (const [n, h] of Object.entries(was)) for (const [k, R] of h.rows) H[n].add(k, real(n, R)); for (const [k, w] of work) { bare(w); todo.add(k); } });
   if (things) things.ready.then(() => { plates.grime = things.grime; if (!things.kindOf('railpost')) return old(); }); else old();
 
+  /** How a post stands: [lean, which way], nearly all within a degree, one in twenty has met a bumper. Its plates lean with it. */
+  const leans = (p) => { if (plain || HUNG.has(p.on)) return [0, 0]; const u = round(p.x * 20), v = round(p.y * 20), a = (hash(`${u},${v}`) % 997) / 997; return [a > 0.95 ? 0.05 + (a - 0.95) * 1.1 : a * a * 0.02, ((hash(`${v};${u}`) % 991) / 991) * 2 * PI]; };
+  /** Blades on a lamp or signal pole reach out to one side, away from the cars. */
+  const side = (p, a) => (streets.kerb(p.x - sin(a) * 0.7, p.y + cos(a) * 0.7) >= streets.kerb(p.x + sin(a) * 0.7, p.y - cos(a) * 0.7) ? 1 : -1);
   /** Decides the height and side of every plate on a pole. */
   function layout(p) {
     const L = [], names = [], sides = [], seen = new Set(); for (const q of p.plates) { const s = read(q.t); if (s.kind === 'none' || !PAINT[s.kind]) continue; if (s.kind === 'name') { const a = ((q.a % PI) + PI) % PI, k = `${s.d}|${round(a * 4) % 13}`; if (seen.has(k)) continue; seen.add(k); names.push({ s, a: q.a }); continue; } let o = sides.find((v) => cos(v.a - q.a) > 0.8); if (!o) sides.push((o = { a: q.a, q: [] })); if (!o.q.some((v) => v.t === s.t)) o.q.push(s); }
     let top = 2.75; const off = p.on === 2 ? 0.105 : p.on === 3 ? 0.13 : p.on === 7 ? 0.24 : p.on === 4 || p.on === 5 ? 0.036 : 0.005; sides.forEach((v, i) => { v.q.sort((a, b) => RANK[a.kind] - RANK[b.kind]); let z = v.q.some((s) => s.kind === 'park' || s.kind === 'cell') ? 2.08 : p.on === 3 ? 2.55 : 2.15; for (const s of v.q.slice(0, 5)) { const h = s.h * IN; L.push({ s, a: v.a, z: z + h / 2, off: i && off < 0.01 ? 0.044 : off }); z += h + 0.03; } top = max(top, z); });
-    names.forEach(({ s, a }) => { const h = s.h * IN; top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: p.on === 2 || p.on === 3 ? 0.02 : 0, both: true }); top += h + 0.03; }); return { L, top: top + 0.04 };
+    const pole = p.on === 2 || p.on === 3, own = names.length && !pole ? max(top, 2.95) + 0.02 : 0; // a post of their own ends where the lowest blade begins
+    names.forEach(({ s, a }) => { const h = s.h * IN; top = max(top, 2.95); L.push({ s, a, z: top + h / 2, off: 0, both: true, along: pole ? side(p, a) * ((s.w * IN) / 2 + (p.on === 2 ? 0.08 : 0.105)) : 0 }); top += h + (pole ? 0.03 : 0.006); }); return { L, top: own || top + 0.04 };
   }
   /** Two blades on a post where the city's list has none: from the names of the streets. */
   const corner = ([x, y, a, b, na, nb]) => ({ x, y, on: 5, plates: [[a, na], [b, nb]].map(([h, n]) => { const t = shortStreet(n); return { t: `SN-|${max(24, min(48, 6 + t.length * 2.15)).toFixed(0)}|8||${t.toUpperCase()}`, a: h + PI / 2 }; }) });
   function build(k) { // the plates of a block as numbers for the one mesh
     const w = work.get(k); if (!w) return true; const O = [], used = new Set(); for (const { L } of w.poles) for (const v of L) if (!spot(v.s, used)) return false;
-    for (const { p, L } of w.poles) for (const v of L) O.push(p.x + cos(v.a) * v.off, p.y + sin(v.a) * v.off, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, v.both ? 1 : 0, ...spot(v.s, used)); w.pages = used; w.list = O; stale = true; return true;
+    for (const { p, L } of w.poles) { const [l, way] = leans(p); for (const v of L) { const c = cos(v.a), s = sin(v.a), along = v.along || 0, x = c * v.off - s * along + cos(way) * l * v.z, y = s * v.off + c * along + sin(way) * l * v.z; O.push(p.x + x, p.y + y, Z + v.z, v.a, (v.s.w * IN) / 2, (v.s.h * IN) / 2, (hash(`${round(p.x * 10)} ${round(p.y * 10)} ${round(v.z * 50)}`) % 9973) / 9973, tipped(v.both, -l * sin(way - v.a), l * cos(way - v.a)), ...spot(v.s, used)); } } w.pages = used; w.list = O; stale = true; return true;
   }
   streets.on.add.push((c) => {
     if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`, poles = [...c.poles, ...c.signs.map(corner)].map((p) => ({ p, ...layout(p) })).filter((q) => q.L.length), R = { rail: [], round: [] };
-    for (const { p, L, top } of poles) if (p.on !== 2 && p.on !== 3 && p.on !== 7 && p.on !== 8) { const pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail']]); }
+    for (const { p, L, top } of poles) if (!HUNG.has(p.on)) { const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
     for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
   });
   streets.on.drop.push((c) => { const k = `${c.i},${c.j}`, w = work.get(k); for (const h of Object.values(H)) h.drop(k); if (w) bare(w); work.delete(k); todo.delete(k); });

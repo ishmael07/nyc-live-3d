@@ -16,13 +16,16 @@ def face(d, x, y, s, r):
     d.ellipse([x - s * .13, y + s * .26, x + s * .13, y + s * .36], fill=r.choice(['#b03a3a', '#8a3030', '#c85a50']))
 TITLES = ['ORBIT', 'Parlor', 'BRICK', 'Tidal', 'NOON', 'Fig.', 'KICKS&CO', 'Loam', 'VERSO', 'Marrow', 'GLOSS!', 'Avenue C', 'STOOP', 'Hearth', 'SIX TRAINS', 'BOROUGH', 'Quill', 'RIVET', 'Plum', 'ECHO', 'Sundry', 'HALF COURT']
 def cover(W, H, i):
-    """Front of a magazine nobody prints."""
-    r = random.Random(i * 13 + 5); h = r.random(); c = lambda s, v: tuple(int(255 * q) for q in colorsys.hsv_to_rgb((h + r.uniform(-.06, .06)) % 1, s, v)); im, d, w, h2 = canvas(W, H, c(r.uniform(.15, .8), r.uniform(.45, .95))); k = r.random()
-    if k < .45: d.polygon([(w * .1, h2), (w * .24, h2 * .74), (w * .76, h2 * .74), (w * .9, h2)], fill=r.choice(INK)); face(d, w * .5, h2 * .52, w * .42, r)
-    elif k < .65: [d.ellipse([w * r.uniform(0, .7), h2 * r.uniform(.3, .75), w * r.uniform(.7, 1), h2 * r.uniform(.8, 1)], fill=r.choice(INK)) for _ in range(4)]
-    elif k < .82: [d.rectangle([w * q / 5, h2 * r.uniform(.35, .8), w * (q + .8) / 5, h2], fill=c(.5, r.uniform(.15, .5))) for q in range(5)]
-    else: d.ellipse([w * .14, h2 * .32, w * .86, h2 * .84], fill='#f4f1e8'); d.ellipse([w * .24, h2 * .40, w * .76, h2 * .76], fill=r.choice(['#c8502a', '#7a9a3a', '#d8a23a']))
-    fit(d, r.choice(TITLES), w / 2, h2 * .13, w * .92, h2 * .2, r.choice(['anton', 'dm', 'arch', 'montb', 'abril', 'play']), r.choice(['#ffffff', '#101010', '#ffe14a', '#e02a2a'])); [d.rectangle([w * .06, h2 * (.30 + .09 * j), w * r.uniform(.25, .42), h2 * (.325 + .09 * j)], fill='#ffffff') for j in range(r.randrange(2, 6))]; d.rectangle([w * .74, h2 * .9, w * .95, h2 * .97], fill='#ffffff')
+    """Front of a magazine nobody prints: mostly people before a plain ground, some food, houses, cars; a big name, lines of small print."""
+    r = random.Random(i * 13 + 5); g = r.random(); back = r.choice(['#e9e6df', '#dcdad4', '#c9c4ba', '#f3f1ea', '#23252b', '#8f9aa6', '#b9c4c9']) if g < .62 else '#%02x%02x%02x' % tuple(int(255 * q) for q in colorsys.hsv_to_rgb(r.choice([0, .02, .09, .13, .55, .6, .33]), r.uniform(.35, .72), r.uniform(.4, .85))); dark = back in ('#23252b',); im, d, w, h2 = canvas(W, H, back, 4); k = r.random(); cl = r.choice(['#16171b', '#7a1f24', '#e8e4da', '#23406e', '#b8a27c', '#3c4a3a', '#c8232c'])
+    if k < .62: # a head and shoulders
+        x, y, s = w * r.uniform(.42, .58), h2 * r.uniform(.44, .54), w * r.uniform(.40, .56); d.polygon([(x - s * 1.05, h2), (x - s * .8, y + s * 1.0), (x - s * .22, y + s * .74), (x + s * .22, y + s * .74), (x + s * .8, y + s * 1.0), (x + s * 1.05, h2)], fill=cl); face(d, x, y, s, r)
+    elif k < .74: d.ellipse([w * .06, h2 * .34, w * .94, h2 * .94], fill='#f4f1e8'); [d.ellipse([(q := w * r.uniform(.18, .62)), (z := h2 * r.uniform(.42, .72)), q + w * .22, z + h2 * .12], fill=r.choice(['#a8502a', '#6f8f3a', '#d8a23a', '#7a3a1c', '#e6d8b0'])) for _ in range(14)]
+    elif k < .88: [d.rectangle([w * q / 6, h2 * (v := r.uniform(.35, .75)), w * (q + .95) / 6, h2], fill=r.choice(['#4a5058', '#6a6660', '#2c3036', '#8a8276'])) for q in range(6)]
+    else: d.rounded_rectangle([w * .08, h2 * .55, w * .92, h2 * .76], h2 * .05, fill=cl); d.polygon([(w * .24, h2 * .56), (w * .36, h2 * .44), (w * .68, h2 * .44), (w * .80, h2 * .56)], fill='#1c2026'); [d.ellipse([w * q - w * .09, h2 * .69, w * q + w * .09, h2 * .82], fill='#101112') for q in (.27, .73)]
+    ink = '#ffffff' if dark else r.choice(['#c8161e', '#c8161e', '#101010', '#101010', '#ffffff', '#1b3f8c']); fit(d, r.choice(TITLES), w / 2, h2 * .12, w * .94, h2 * .21, r.choice(['anton', 'dm', 'arch', 'montb', 'abril', 'play']), ink); small = '#ffffff' if dark or ink == '#ffffff' else r.choice(['#101010', '#c8161e'])
+    for j in range(r.randrange(3, 7)): y = h2 * (.29 + .088 * j); d.rectangle([w * .05, y, w * r.uniform(.2, .40), y + h2 * .022], fill=small); r.random() < .6 and d.rectangle([w * .05, y + h2 * .034, w * r.uniform(.14, .32), y + h2 * .048], fill=small)
+    d.rectangle([w * .74, h2 * .89, w * .95, h2 * .97], fill='#ffffff'); [d.line([(w * (.76 + .022 * q), h2 * .9), (w * (.76 + .022 * q), h2 * .955)], fill='#101010', width=1) for q in range(8)]
     return done(im, W, H)
 def covers(W, H, cols, rows, seed=0, show=.72, back='#1a1a1c'):
     """A rack: rows of covers, each row hides the foot of the one behind it."""
