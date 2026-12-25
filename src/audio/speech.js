@@ -9,16 +9,18 @@ export function sentences(text, max = 180) { const out = []; let s = ''; for (co
 
 /** o: { murmur(text, who, volume, at): the own throat, enabled(): voices wanted? } */
 export function createSpeech({ murmur, enabled = () => true, synth = globalThis.speechSynthesis }) {
-  let S = null, now = null, n = 0, tried = 0; const load = () => { try { const l = synth?.getVoices?.() || []; if (l.length) S = sortVoices(l); } catch { S = null; } }; load(); try { synth?.addEventListener?.('voiceschanged', load); } catch { /* old browsers have none */ }
+  let S = null, now = null, n = 0, tried = 0, since = 0, last = 0; const load = () => { try { const l = synth?.getVoices?.() || []; if (l.length) S = sortVoices(l); } catch { S = null; } }; load(); try { synth?.addEventListener?.('voiceschanged', load); } catch { /* old browsers have none */ }
   const prime = () => { if (!enabled() || !S) return; removeEventListener('pointerup', prime); removeEventListener('keyup', prime); try { if (!synth.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch { /* it will murmur then */ } }; if (synth && globalThis.addEventListener) { addEventListener('pointerup', prime); addEventListener('keyup', prime); } // phones let a page speak only after a tap that asked for it
-  const stop = () => { if (!now) return; const q = now; now = null; try { synth.cancel(); } catch { /* nothing to stop */ } q.end?.(false); };
+  /** The directions speak with the same voice box: they are let finish. (Some browsers say they speak for ever, so not longer than nine seconds.) */
+  const taken = () => { const t = Date.now(); if (now || !synth?.speaking || t - last < 400) { since = 0; return false; } since ||= t; return t - since < 9000; };
+  const stop = () => { if (!now) return; const q = now; now = null; last = Date.now(); try { synth.cancel(); } catch { /* nothing to stop */ } q.end?.(false); };
   return {
     get able() { return !!S?.all.length && tried < 3; }, get busy() { return !!now; }, stop,
-    /** o: { who: { female, r, old }, volume 0..1, at, prio, rate, pitch, start(), end(whole) } -> true when a real voice speaks it. */
+    /** o: { who: { female, r, old }, volume 0..1, at, prio, rate, pitch, start(), end(whole) } -> true when a real voice speaks it; false: end() will not be called. only: nobody mumbles in its place. */
     say(text, o = {}) {
-      if (!enabled() || !text) return false; const V = S && tried < 3 ? voiceFor(S, o.who) : null, vol = Math.max(0, Math.min(1, o.volume ?? 1)); if (now && (o.prio || 0) < now.prio) { if (!o.only) murmur?.(text, o.who, vol, o.at); return false; } if (!V || vol < 0.05) { if (!o.only) murmur?.(text, o.who, vol, o.at); else o.end?.(false); return false; }
+      if (!enabled() || !text) return false; const V = S && tried < 3 ? voiceFor(S, o.who) : null, vol = Math.max(0, Math.min(1, o.volume ?? 1)); if (now && (o.prio || 0) < now.prio) { if (!o.only) murmur?.(text, o.who, vol, o.at); return false; } if (!V || vol < 0.05 || taken()) { if (!o.only) murmur?.(text, o.who, vol, o.at); return false; }
       stop(); const L = sentences(text), id = ++n, me = (now = { prio: o.prio || 0, end: o.end, id }); let i = 0, heard = false; o.start?.();
-      const next = () => { if (now !== me) return; if (i >= L.length) { now = null; tried = 0; o.end?.(true); return; } const u = new SpeechSynthesisUtterance(L[i++]); u.voice = V.voice; u.lang = V.voice.lang; u.pitch = o.pitch ?? V.pitch; u.rate = o.rate ?? V.rate; u.volume = vol; u.onstart = () => { heard = true; }; u.onend = () => next(); u.onerror = (e) => { if (now !== me) return; if (!/interrupted|canceled/.test(e.error || '')) tried++; now = null; o.end?.(false); }; me.u = u; /* kept: browsers forget utterances nobody holds */ try { synth.speak(u); } catch { tried++; now = null; o.end?.(false); } };
+      const next = () => { if (now !== me) return; if (i >= L.length) { now = null; last = Date.now(); tried = 0; o.end?.(true); return; } const u = new SpeechSynthesisUtterance(L[i++]); u.voice = V.voice; u.lang = V.voice.lang; u.pitch = o.pitch ?? V.pitch; u.rate = o.rate ?? V.rate; u.volume = vol; u.onstart = () => { heard = true; }; u.onend = () => next(); u.onerror = (e) => { if (now !== me) return; if (!/interrupted|canceled/.test(e.error || '')) tried++; now = null; o.end?.(false); }; me.u = u; /* kept: browsers forget utterances nobody holds */ try { synth.speak(u); } catch { tried++; now = null; o.end?.(false); } };
       next(); setTimeout(() => { if (now === me && !heard) { tried++; stop(); if (!o.only) murmur?.(text, o.who, vol, o.at); } }, 2500); return true;
     },
   };

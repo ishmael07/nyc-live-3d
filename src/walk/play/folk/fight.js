@@ -1,6 +1,7 @@
 // X: a shove, and what may come of it. A fist fight is short and fair: hit, block, step aside; whoever has had enough sits down on the kerb. Nobody is hurt for good.
 import { nerve, part } from './who.js';
 import { wrap } from './body.js';
+import { createRing } from './lens.js';
 
 const { hypot, cos, sin, atan2, min, max, abs, PI } = Math;
 export const HIT = 0.27, LEAD = 0.28, BLOW = 0.36, REACH = 1.42;
@@ -24,13 +25,14 @@ export function createBout({ rnd = Math.random, brave = 0.5, left = 3 + Math.rou
     } };
   return B;
 }
-const FIST = 'M7 11V7a2 2 0 0 1 4 0v3M11 9V6a2 2 0 0 1 4 0v4M15 9a2 2 0 0 1 4 0v5a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-3l-2-4a1.6 1.6 0 0 1 2.7-1.5L8 13', SHIELD = 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', STEP = 'M5 12h12M12 6l6 6-6 6';
+const FIST = 'M5 9.4a2.2 2.2 0 0 1 2.2-2.2h9.6a2.2 2.2 0 0 1 2.2 2.2V14a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zM8.5 7.2v4M12 7.2v4M15.5 7.2v4M5 13h7.3a1.7 1.7 0 0 1 0 3.4H9.5', SHIELD = 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', STEP = 'M5 12h12M12 6l6 6-6 6';
 /** The step at the edge of the road nearest to somebody, to sit down on: { x, y, face } or null. kerb(x, y): metres from the kerb, positive on the sidewalk. */
 export function kerbside(kerb, x, y, r = 6) { let b = null, bd = r; for (let a = 0; a < 16; a++) { const c = cos((a * PI) / 8), s = sin((a * PI) / 8); let was = kerb(x, y); for (let d = 0.25; d < bd; d += 0.25) { const k = kerb(x + c * d, y + s * d); if (was >= 0.22 && k < 0.22) { const e = d - 0.25, px = x + c * e, py = y + s * e, h = 0.3, gx = kerb(px + h, py) - kerb(px - h, py), gy = kerb(px, py + h) - kerb(px, py - h); if (hypot(gx, gy) < 0.3) break; const face = atan2(-gy, -gx), m = kerb(px, py) - 0.24; bd = d; b = { x: px + cos(face) * m, y: py + sin(face) * m, face }; break; } was = k; } } return b; }
 
 export function createFight(F) {
   const { play, bodies, voice, self, react } = F, { me, ui, store, ctl, walk } = play; let bout = null, H = null, foe = null, q = null, shoveT = -9, push = null; const w2 = [0, 0];
   const world = () => play.world || walk.ins?.world, kerb = (x, y) => walk.people.walkers.ground.kerb(x, y);
+  const ring = createRing(play, (a, b, x, y, z) => { try { return world()?.clear?.(a, b, x, y, z) ?? 1; } catch { return 1; } });
   const knock = (vx, vy) => { push = [vx, vy]; };
   /** Who stands in front of the hands. */
   function target(reach = 1.45) { let b = null, bd = reach; const h = me.first ? me.yaw : me.heading; for (const p of F.everyone()) { if (p.dead || p.place || (p.folk?.T)) continue; const dx = p.x - me.x, dy = p.y - me.y; if (abs(dx) > reach || abs(dy) > reach || abs(p.z - me.z) > 1) continue; const d = hypot(dx, dy); if (abs(wrap(atan2(dy, dx) - h)) < 0.95 && d < bd && (world()?.clear?.(me.x, me.y, p.x, p.y, me.z + 1.4) ?? 1) > 0.97) { bd = d; b = p; } } return b; }
@@ -57,7 +59,7 @@ export function createFight(F) {
     const p = foe, h = H, how = bout.over, a = atan2(p.y - me.y, p.x - me.x); finish(); const mine = () => !p.dead && h.why === 'beaten'; for (const o of react.near(p.x, p.y, 12, (c) => c.folk?.why === 'look')) o.folk.pose(part(o.r, 80) < 0.4 ? 'clap' : '', 3);
     if (p.dead) return; h.stop();
     if (how === 'won') { h.why = 'beaten'; q.beaten = true; h.look(null); h.face(null); h.fall({ vx: cos(a) * 1.3, vy: sin(a) * 1.3, kx: cos(a) * 1.1, ky: sin(a) * 1.1, high: 1 }, { stay: 1.2, then: () => { if (!mine()) return; voice.say(p, 'lost', { force: true, loose: true, far: 24 }); h.pose('sore', 60); const k = walk.inside ? null : kerbside(kerb, p.x, p.y); const sit = () => { if (!mine()) return; if (k) { h.ghost = true; } h.down_(k ? 'kerb' : 'sit'); F.after(26, () => { h.ghost = false; if (mine()) { h.then = null; h.up(); F.after(2.2, () => mine() && react.away(h, 'sore')); } }); }; if (k) h.go(k.x, k.y, { v: 0.95, near: 0.14, late: 9, face: k.face }).then(() => F.after(0.7, sit)); else F.after(1, sit); } }); store.add('wins'); play.sound('fall', p, 0.8); }
-    else if (how === 'lost') { h.why = 'after'; h.pose('akimbo', 4); knockdown(cos(a) * -2.4, sin(a) * -2.4, 'fight', 1.4); F.after(1.3, () => voice.say(p, 'won', { force: true, loose: true })); F.after(4.2, () => h.why === 'after' && react.away(h, '', 20)); }
+    else if (how === 'lost') { h.why = 'after'; h.pose('akimbo', 4); knockdown(cos(a) * -2.4, sin(a) * -2.4, 'fight', 0.8); F.after(1.3, () => voice.say(p, 'won', { force: true, loose: true })); F.after(4.2, () => h.why === 'after' && react.away(h, '', 20)); }
     else { h.why = 'after'; h.pose('folded', 2.4); voice.say(p, 'aftershove', { force: true, loose: true, far: 24 }); F.after(2.6, () => h.why === 'after' && h.free()); }
   }
   /** The player goes down himself: folk.fall */
@@ -67,7 +69,7 @@ export function createFight(F) {
   }
   const up = () => { if (me.mode === 'down') me.mode = 'idle'; me.speed = 0; };
   return {
-    get on() { return !!bout; }, get bout() { return bout; }, get foe() { return foe; }, shove, land, begin, knockdown, target,
+    get on() { return !!bout; }, get bout() { return bout; }, get foe() { return foe; }, shove, land, begin, knockdown, target, camera: (dt, world, aspect, t) => ring.camera(bout && me.mode !== 'down' ? foe : null, dt, world, aspect, t),
     /** The keys of a fight; true when the feet have nothing to do in this picture. */
     move(inp, dt, jump) {
       if (!bout) return false; inp.run = false; const m = hypot(inp.x, inp.y); if (m > 0.85) { inp.x *= 0.85 / m; inp.y *= 0.85 / m; } const d = foe ? hypot(foe.x - me.x, foe.y - me.y) : 9; let skip = false;
@@ -86,6 +88,6 @@ export function createFight(F) {
       if (bout) { if (!foe || foe.dead || H.T || play.vehicle || play.busy) { bout.over ||= 'left'; if (foe && !foe.dead && !H.T) end(); else finish(); return; } me.aim = !me.first; const e = wrap(atan2(foe.y - me.y, foe.x - me.x) - me.yaw); me.yaw = wrap(me.yaw + max(-3.4 * dt, min(3.4 * dt, e * min(1, dt * 6)))); if (!H.goal) H.go(0, 0, { of: me, near: 1.12, v: 1.9, late: 1e9 }); }
       else if (ctl.take('shove') && !play.tied && !me.seat) shove();
     },
-    reset() { bout = null; H = foe = null; push = null; me.aim = false; if (me.mode === 'down') me.mode = 'idle'; ui.pads(null); self.stop(); },
+    reset() { ring.reset(); bout = null; H = foe = null; push = null; me.aim = false; if (me.mode === 'down') me.mode = 'idle'; ui.pads(null); self.stop(); },
   };
 }

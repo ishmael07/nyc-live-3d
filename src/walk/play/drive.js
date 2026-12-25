@@ -10,7 +10,7 @@ import { createChase } from './car/camera.js';
 import { createHeroes } from './car/hero.js';
 import { createSeat, local, place, beside, sits } from './car/seat.js';
 import { layout } from './car/cabin.js';
-import { Track, createBrain, lights } from './car/bot.js';
+import { Track, createBrain, lights, past } from './car/bot.js';
 import { createGuide } from './car/guide.js';
 import { createCab, isCab } from './car/cab.js';
 import { createFx } from './car/fx.js';
@@ -31,9 +31,11 @@ export function createDrive(play) {
   function blocked(x, y, c) { probe[0] = x; probe[1] = y; if (sim.push(probe, 0.3)) { if (hypot(probe[0] - x, probe[1] - y) > 0.12) return true; } for (const o of sim.around({ x, y }, 9, [])) { if (o === c) continue; const l = local(o, x, y, probe); if (abs(l[0]) < (o.len || o.l) / 2 + 0.3 && abs(l[1]) < o.w / 2 + 0.3) return true; } const a = place(c, 0, 0, [0, 0]); return streets.clear(a[0], a[1], x, y) < 1; }
   const seat = createSeat({ me, blocked, height: (x, y) => streets.height(x, y) }), way = (a, b, h = null) => walk.store.drive(a, b, h);
   const guide = createGuide({ way, at: () => (play.vehicle && play.vehicle.h != null ? play.vehicle : { x: me.x, y: me.y, h: me.heading, v: 0 }), emit: play.emit }), red = lights(null, streets.tiles, (x, y) => { const [i, j] = tileAt(x, y); return [`${i}/${j}`]; }, { phase, light }, () => (T()?.clock != null ? play.now || Date.now() : play.now || Date.now()) / 1000);
+  const watched = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); return d < 16 || (d < 150 && cos(atan2(dy, dx) - me.yaw) > 0.5 && streets.clear(me.x, me.y, x, y) > 0.9); };
   const env = { around: sim.around, folks, red, way, clear: streets.clear, slick: () => slick(walk.view?.weather), rescue(c, T, st) {
-    // somebody who drives himself is put a little further along his own way, straight and in the lane that is free
-    if (T && st) { const free = sim.room(c), p = [0, 0, 0]; for (let d = 1 + min(4, st.lost) * 6; d < 60; d += 3) for (const side of [st.side, 0, 1.7, -1.7, 3.4, -3.4]) { T.pos(min(T.len - 1, st.s + d), side, p); if (!free(p[0], p[1], p[2])) continue; const b = body(c); [c.x, c.y, c.h] = p; b.vx = b.vy = b.yr = 0; c.v = 0; st.side = side; st.first = true; return true; } } return sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
+    // somebody who drives himself is put a little further along his own way, straight and in the lane that is free: behind a dip to black when the player rides along, else only where the player does not see it
+    const room = sim.room(c); if (play.vehicle === c) { if (st.dip) return false; st.dip = true; app.dip(() => { st.dip = false; if (!c.gone) past(c, T, st, room) || sim.rescue(c); }); return true; }
+    if (watched(c.x, c.y) && (hypot(c.x - me.x, c.y - me.y) < 60 || (st.shy = (st.shy || 0) + 1) < 4)) return false; st.shy = 0; return past(c, T, st, (x, y, h) => room(x, y, h) && !watched(x, y)) || sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
   /** How many traffic lights lie on a way. */
   const lamps = (w) => { let n = 0, lx = 1e9, ly = 0; const t = new Track(w), T0 = streets.tiles; for (let s = 9; s < w.len - 4; s += 7) { const p = t.pos(s); for (const g of T0.values()) if (g) for (const q of g.nodes) if (q?.signal && hypot(q.x - p[0], q.y - p[1]) < 7 && hypot(q.x - lx, q.y - ly) > 14) { n++; lx = q.x; ly = q.y; } } return n; };
   const cab = createCab({ play, sim, seat, bot, way, hero, chase, guide, road: (...a) => api.road(...a), lamps, free: outside, soon: (t, f) => later.push({ t, f }) });
@@ -48,7 +50,7 @@ export function createDrive(play) {
     for (const c of T().cars) see(c); for (const L of T().parked.values()) for (const c of L) if (!c.off) see(c); for (const c of T().extra) if (!c.off) see(c); if (b) near.d = bd; return b;
   }
   const label = (c) => (c.owned ? `Get in your ${NAMES[c.t]}` : isLocked(c) ? `Try the ${NAMES[c.t]}` : (T().cars.includes(c) || c.sat) ? `Take the ${NAMES[c.t]}` : `Get in the ${NAMES[c.t]}`);
-  function offer() { const g = cab.offer(); if (g) return g; if (play.vehicle) return car && !seat.busy && hypot(car.b.vx, car.b.vy) < 1.5 ? { text: 'Get out', d: 3, run: leave } : null; if (seat.on || cab.on || !outside() || me.mode === 'down' || me.mode === 'jump') return null; const c = near(); if (c) hero.warm(c); return c ? { text: label(c), d: 0.6 + near.d, run: () => enter(c) } : null; }
+  function offer() { const g = cab.offer(); if (g) return g; if (play.vehicle) return car && !seat.busy && !(ctl.st.touch && padOn) /* there is a button with a door */ && hypot(car.b.vx, car.b.vy) < 1.5 ? { text: 'Get out', d: 3, run: leave } : null; if (seat.on || cab.on || !outside() || me.mode === 'down' || me.mode === 'jump') return null; const c = near(); if (c) hero.warm(c); return c ? { text: label(c), d: 0.6 + near.d, run: () => enter(c) } : null; }
 
   // ================================================================ in and out
   function claim(c) { if (T().extra.includes(c)) return body(c), c; const n = sim.free(c); n.used = false; if (c.locked != null) n.locked = c.locked; else if (!n.driven) n.locked = isLocked(c); return n; }
@@ -101,24 +103,26 @@ export function createDrive(play) {
   function carryOn(n) { let some = 0; for (const B of bots) if (B.waved) some++; if (some > 3) return false; n.on = 1; const on = () => { if (n === car || n.kept || n.gone) return; if (hypot(n.x - me.x, n.y - me.y) > 90) { sim.remove(n); return; } const a = n.h; bot(n, { to: { x: n.x + cos(a) * 260, y: n.y + sin(a) * 260 }, v: 10, calm: true, done: (ok) => ok && on() }).waved = true; }; on(); return true; }
   /** A car of the traffic that has slept through its green light and blocks a bot: from here on its driver looks for himself. */
   env.wave = (q) => { if (T().cars.includes(q)) carryOn(sim.free(q)); };
-  function runBots(dt) { out.now = play.now || 0; for (const B of bots) { const c = B.car; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
+  let ran = false; // the car one is driven in moves before the camera is placed, or the view trails behind by a frame
+  function carry(dt) { out.now = play.now || 0; for (const B of bots) if (B.car === play.vehicle && B.car !== car && !B.car.gone && B.brain) { ran = true; sim.move(B.car, B.brain.think(dt), dt, out); return; } }
+  function runBots(dt) { const did = ran; ran = false; out.now = play.now || 0; for (const B of bots) { const c = B.car; if (did && c === play.vehicle) continue; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
 
   // ================================================================ the wheel in the player's hands
   function move(i, dt, jump) {
     if (!seat.on) { if (ctl.take('hail') && outside() && !play.busy && me.mode !== 'down' && me.grounded) cab.hail(); return false; }
     look.dx = i.dx; look.dy = i.dy; look.zoom = i.zoom; const bk = ctl.held('back'); if (play.vehicle) { if (bk && !wasBack) me.first = !me.first; look.back = bk || ctl.held('behind'); } wasBack = bk; ctl.take('hail'); ctl.take('shove'); i.x0 = i.x;
-    if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); seat.step(dt); return true; }
+    if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); carry(dt); seat.step(dt); return true; }
     const c = car; if (!c) { seat.step(dt); return true; } if (seat.busy) { inp.gas = inp.steer = 0; inp.brake = 1; inp.hand = true; if (hypot(c.b.vx, c.b.vy) > 0.02) sim.move(c, { ...inp, brake: 0.9 }, dt); setHorn(false); seat.step(dt); return true; }
     // ---- keys, stick, thumbs
     const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, !touch && ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, !touch && ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1); inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; }
     if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; const back = c.v < -0.3; inp.brake = back ? 0 : 1; if (back) inp.gas = 0.6; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
-    if (ctl.take('lights')) { c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
+    if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
     out.now = play.now || 0; sim.move(c, inp, dt, out); after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
-  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; return held; }
+  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }
   function setHorn(on) { if (on === hornOn) return; hornOn = on; const c = car || play.vehicle; if (!c) return; c.horn = on; play.emit('horn', { car: c, on }); if (on) { play.sound('horn', c); play.folk?.scare?.(c.x + cos(c.h) * 7, c.y + sin(c.h) * 7, 9, 'horn'); for (const o of T().cars) { const l = local(c, o.x, o.y, probe); if (l[0] > 1 && l[0] < 16 && abs(l[1]) < 2.4 && o.stay > 0.6) o.stay = 0.6; } } }
   /** What follows from having moved: lamps, tyres, steam, fear, a way out of a corner. */
   function after(c, dt, v0) {

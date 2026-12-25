@@ -4,8 +4,9 @@ import { toLocal } from '../../../geo.js';
 import { sights } from './here.js';
 import { label } from './voice.js';
 import { wrap } from './body.js';
+import { createLens } from './lens.js';
 
-const { hypot, cos, sin, atan2, min, max, abs, exp } = Math, cap = (s) => s && s[0].toUpperCase() + s.slice(1), who = label, ease = (k) => k * k * (3 - 2 * k), pickOf = (L, r) => L[Math.floor(r * L.length) % L.length];
+const { hypot, cos, sin, atan2, min, max, abs, exp } = Math, cap = (s) => s && s[0].toUpperCase() + s.slice(1), who = label, pickOf = (L, r) => L[Math.floor(r * L.length) % L.length];
 /** What you could say, by topic: a few ways to put it, and how the other one holds himself while he answers. */
 export const ASK = {
   how: [['How\'s it going?', 'How\'s your day?', 'You doing all right?'], ''], doing: [['What are you up to?', 'Waiting for somebody?'], 'shrug'], job: [['What do you do?', 'What keeps you busy?'], ''], vendorwork: [['How\'s business?', 'Been here long?', 'Busy today?', 'What\'s it like, this job?'], ''],
@@ -13,8 +14,8 @@ export const ASK = {
   opinion: [['What do you make of this city?', 'Anything on your mind?'], 'scold'], weather: [['Some weather, huh?', 'What about this weather?'], 'shrug'], advice: [['Any advice?', 'What should I know?'], ''], you: [['Why are you looking at me like that?'], 'folded'],
 };
 export function createTalk(F) {
-  const { play, bodies, book, here, self, voice } = F, { walk, me, ui } = play, stats = play.store; let open = null, w = 0, side = 1, side0 = 0, L = null, quit = 0, aimed = 0; const cam = walk.view.cam, keep = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, fov: 60 };
-  const rnd = Math.random, clear = (a, b, x, y, z) => { try { return (play.world || walk.ins?.world || walk.streets).clear?.(a, b, x, y, z) ?? 1; } catch { return 1; } };
+  const { play, bodies, book, here, self, voice } = F, { walk, me, ui } = play, stats = play.store; let open = null, w = 0, side = 1, side0 = 0, L = null, quit = 0, aimed = 0;
+  const rnd = Math.random, clear = (a, b, x, y, z) => { try { return (play.world || walk.ins?.world || walk.streets).clear?.(a, b, x, y, z) ?? 1; } catch { return 1; } }; const lens = createLens(play, clear);
   const free = (p) => !p.dead && !p.leave && !(p.gone > 0.4) && !p.lead?.dead && !(p.folk && (p.folk.T || p.folk.why === 'scene' || p.folk.why === 'fight')) && !p.place?.driver;
   /** The nearest one you look at. */
   function near(reach, wide) { let b = null, bd = reach; const h = me.first ? me.yaw : me.heading; for (const p of F.everyone()) { const dx = p.x - me.x, dy = p.y - me.y; if (dx > reach || dx < -reach || dy > reach || dy < -reach || abs(p.z - me.z) > 1.2 || !free(p)) continue; const d = hypot(dx, dy), a = abs(wrap(atan2(dy, dx) - h)); if (a > wide && d > 0.8) continue; const s = d * (1 + a * 0.45); if (s < bd && clear(me.x, me.y, p.x, p.y, me.z + 1.4) > 0.97) { bd = s; b = p; } } return b; }
@@ -70,9 +71,9 @@ export function createTalk(F) {
     /** Beside the shoulder, the other one's face on the third line; it comes and goes softly. In first person only the look turns. */
     camera(dt, world, aspect, t) {
       if (w <= 0 || !L) return false; const p = L.p, a = atan2(p.y - me.y, p.x - me.x); if (me.first) { if (open) { me.yaw = wrap(me.yaw + wrap(a - me.yaw) * (1 - exp(-dt * 5))); me.pitch += (0.02 - me.pitch) * (1 - exp(-dt * 4)); } return false; }
-      const k = ease(w); if (open) { me.yaw = wrap(me.yaw + wrap(a - me.yaw) * (1 - exp(-dt * 2.2))); } const y0 = me.yaw; me.camera(dt, world, aspect, t); me.yaw = y0; const tall = aspect < 0.8, back = tall ? 1.5 : 0.98, out = (tall ? 0.34 : 0.56) * side, c = cos(a), s = sin(a), seat = p.folk?.seated ? 0.42 : 0; let x = me.x - c * back + s * out, y = me.y - s * back - c * out, z = me.z + 1.66; const f = clear(me.x, me.y, x, y, z); if (f < 1) { x = me.x + (x - me.x) * max(0.25, f - 0.08); y = me.y + (y - me.y) * max(0.25, f - 0.08); }
-      const hx = p.x - s * -0.16 * side * (tall ? 0 : 1), hy = p.y + c * -0.16 * side * (tall ? 0 : 1), hz = p.z + (1.5 - seat) * p.h - (ui.busy ? (tall ? 0.5 : 0.4) : 0.1), aim = (aimed += (hz - aimed) * (abs(hz - aimed) > 1 ? 1 : 1 - exp(-dt * 6))), sway = sin(t * 0.7) * 0.008; const C = cam.position, q = cam.quaternion; keep.x = C.x; keep.y = C.y; keep.z = C.z; keep.qx = q.x; keep.qy = q.y; keep.qz = q.z; keep.qw = q.w; keep.fov = cam.fov; C.set(x, y, z + sway); cam.lookAt(hx, hy, aim);
-      const m = 1 - k; let sg = q.x * keep.qx + q.y * keep.qy + q.z * keep.qz + q.w * keep.qw < 0 ? -1 : 1; q.set(q.x * k + keep.qx * m * sg, q.y * k + keep.qy * m * sg, q.z * k + keep.qz * m * sg, q.w * k + keep.qw * m * sg).normalize(); C.set(C.x * k + keep.x * m, C.y * k + keep.y * m, C.z * k + keep.z * m); cam.fov = keep.fov * m + (tall ? 56 : 40) * k; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); if (k > 0.3) me.camNear = false; return true;
+      const k = lens.ease(w); if (open) { me.yaw = wrap(me.yaw + wrap(a - me.yaw) * (1 - exp(-dt * 2.2))); } const tall = aspect < 0.8, back = tall ? 1.5 : 0.98, out = (tall ? 0.34 : 0.56) * side, c = cos(a), s = sin(a), seat = p.folk?.seated ? 0.42 : 0; let x = me.x - c * back + s * out, y = me.y - s * back - c * out, z = me.z + 1.66; const f = clear(me.x, me.y, x, y, z); if (f < 1) { x = me.x + (x - me.x) * max(0.25, f - 0.08); y = me.y + (y - me.y) * max(0.25, f - 0.08); }
+      const hx = p.x - s * -0.16 * side * (tall ? 0 : 1), hy = p.y + c * -0.16 * side * (tall ? 0 : 1), hz = p.z + (1.5 - seat) * p.h - (ui.busy ? (tall ? 0.5 : 0.4) : 0.1), aim = (aimed += (hz - aimed) * (abs(hz - aimed) > 1 ? 1 : 1 - exp(-dt * 6))), sway = sin(t * 0.7) * 0.008;
+      lens.mix(k, dt, world, aspect, t, x, y, z + sway, hx, hy, aim, tall ? 56 : 40); return true;
     },
     reset() { const o = open; open = null; w = 0; L = null; self.eyes = null; if (o) { for (const h of o.pals) h.free(); o.H?.free(); if (ui.busy) ui.close(); } },
   };

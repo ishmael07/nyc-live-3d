@@ -11,12 +11,12 @@ export function stroll(J, r, w, dt, o = {}) {
 }
 /** How conspicuous one is to somebody at distance d. looking: he has turned round. */
 export function notice(d, { speed = 0, looking = false, seen = true, busy = false } = {}) {
-  if (!seen) return 0; let k = 0; if (d < 4.5) k += 0.34; if (speed > 3.2 && d < 14) k += 0.3; if (looking && d < 24) k += (speed > 0.6 ? 0.5 : busy ? 0.02 : 0.1) * (d < 10 ? 1.7 : 1); return k;
+  if (!seen) return 0; let k = 0; if (d < 4.5) k += 0.34; if (speed > 3.2 && d < 14) k += 0.3; if (looking && d < 24) k += (speed > 0.6 ? 0.3 : busy ? 0.02 : 0.1) * (d < 10 ? 1.8 : 1); return k;
 }
 
 export const TAIL = {
   /** who; way: [[lng, lat], ...] from where he stands to where he goes; near, far; lines: [[share of the way, line], ...] what one hears when close enough. */
-  tail: {
+  tail: { // the first 0.7 s of a look back are free: time enough to stand still. One slip is forgiven, two are not
     begin(s, J, n) {
       const way = val(s.way, J).map((q) => J.local(q)), key = s.who; n.r = J.actors.want(key, { at: way[0], ...s.as }); n.w = { s: 0, T: null }; n.sus = 0; n.gone = 0; n.look = 7; n.heard = 0;
       (async () => { const pts = [way[0].x, way[0].y]; for (let i = 1; i < way.length; i++) { const r = await J.ground.route(way[i - 1], way[i]).catch(() => null), L = r?.pts || [way[i].x, way[i].y]; for (let k = 0; k < L.length; k += 2) pts.push(L[k], L[k + 1]); } if (J.live(n)) n.w.T = track(pts); })(); J.tip('tail');
@@ -24,8 +24,8 @@ export const TAIL = {
     end(s, J, n) { J.meter(null); if (s.vanish) J.actors.hide(s.who); },
     run(s, J, n, dt) {
       const p = J.actors.body(s.who), me = J.me, d = dist(me, n.r), V = J.play.vehicle; n.d = d; if (!p) return n.t > 40 && J.street ? 'He was gone before you got here.' : false; const looking = n.back > 0, arrived = looking ? false : stroll(J, n.r, n.w, dt);
-      if (looking) { n.back -= dt; if (n.back <= 0) { p.move = p.style; n.look = 8 + ((n.k = (n.k || 0) + 1) * 37 % 7); } } else if ((n.look -= dt) < 0 && n.w.T && n.w.s < n.w.T.len - 20) { p.stop(); n.back = 2.6; p.move = p.rest = n.k % 2 ? 'text' : 'stand'; p.turn(wrap(p.heading + Math.PI + (n.k % 2 ? 0.4 : -0.3))); }
-      const a = Math.atan2(me.y - p.y, me.x - p.x), front = Math.abs(wrap(a - p.heading)) < 1.1, seen = d < 26 && J.clear(p, me); n.sus = clamp(n.sus + (notice(d, { speed: me.speed, looking: looking && front, seen, busy: J.play.walk.phone?.on }) - 0.045) * dt * (n.t < 5 ? 0 : 1), 0, 1); J.meter(n.sus, 'He notices you', true); if (V && d < 30) n.sus = clamp(n.sus + dt * 0.2, 0, 1);
+      if (looking) { n.back -= dt; if (n.back <= 0) { p.move = p.style; n.look = 8 + ((n.k = (n.k || 0) + 1) * 37 % 7); } } else if ((n.look -= dt) < 0 && n.w.T && n.w.s < n.w.T.len - 20 && J.walk.streets.kerb(p.x, p.y) > 0.2) { p.stop(); n.back = 2.6; p.move = p.rest = n.k % 2 ? 'text' : 'stand'; p.turn(wrap(p.heading + Math.PI + (n.k % 2 ? 0.4 : -0.3))); }
+      const a = Math.atan2(me.y - p.y, me.x - p.x), front = Math.abs(wrap(a - p.heading)) < 1.1, seen = d < 26 && J.clear(p, me); n.sus = clamp(n.sus + (notice(d, { speed: me.speed, looking: looking && front && n.back < 1.9, seen, busy: J.play.walk.phone?.on }) - 0.045) * dt * (n.t < 5 ? 0 : 1), 0, 1); J.meter(n.sus, 'He notices you', true); if (V && d < 30) n.sus = clamp(n.sus + dt * 0.2, 0, 1);
       J.data.sus = Math.max(J.data.sus || 0, n.sus); if (n.sus >= 1) { p.turn(me); return s.caught || 'He saw you.'; } n.gone = d > (s.far || 60) ? n.gone + dt : 0; n.hint = d > (s.far || 60) * 0.8 ? 'You are losing him' : looking && front && d < 26 ? 'He looks back. Stand still' : ''; if (n.gone > 9) return s.lost || 'He is gone.';
       const L = s.lines?.[n.heard]; if (L && n.w.T && n.w.s / n.w.T.len > L[0] && d < 26) { n.heard++; J.chat([[s.who, L[1]]]); } return arrived;
     },

@@ -1,6 +1,6 @@
 // The people in a room: who stands behind the counter, who waits, sits, looks at the goods, comes in and leaves again. They are play.cast people who know the way round the furniture.
 import { pathOf } from './path.js';
-import { out } from './doors.js';
+import { into, out } from './doors.js';
 import * as S from './stock.js';
 const SIT = 0.46; // how far the hips of a sitting body come down (people/index.js)
 /** play, the door's place d, the built room r. low: fewer of them. */
@@ -33,7 +33,7 @@ export function createCrew(play, d, r, { trade, layout, low = false, seed = 0.5,
       if (!stay && (come -= dt) < 0) { come = (night ? 22 : 11) + rnd() * 16; enter(); }
     },
     /** They make room for the player. q = [x, y] in the world. */
-    bump(q, r0) { for (const p of list) { const dx = q[0] - p.x, dy = q[1] - p.y, D = Math.hypot(dx, dy) || 0.01, o = r0 + 0.2 - D; if (o <= 0 || p.seat || p.v < 0) continue; q[0] += (dx / D) * o * 0.8; q[1] += (dy / D) * o * 0.8; } },
+    bump(q, r0) { for (const p of list) { const dx = q[0] - p.x, dy = q[1] - p.y, D = Math.hypot(dx, dy) || 0.01, o = r0 + 0.2 - D; if (o <= 0 || p.seat || p.v < 0) continue; q[0] += (dx / D) * o * 0.8; q[1] += (dy / D) * o * 0.8; if (p.staff || p.fixed || p.goal) continue; const side = p.seed < 0.5 ? 0.7 : -0.7, k = Math.min(0.02, o * 0.5), x = p.x + (-dx / D + (dy / D) * side) * k, y = p.y + (-dy / D - (dx / D) * side) * k, [u, v] = into(d, x, y), i = Math.floor(u / 0.2), j = Math.floor(v / 0.2); if (i > 0 && j > 0 && i < grid.n && j < grid.m && grid.a[j * grid.n + i]) { p.x = x; p.y = y; p.u = u; p.v = v; } } }, // whoever is leaned on takes a step aside
     nearest(x, y, m = 1.6) { let b = null, bd = m; for (const p of list) { const D = Math.hypot(p.x - x, p.y - y); if (D < bd) { bd = D; b = p; } } return b; },
     remove() { live = false; for (const p of list) { p.leave = true; p.gone = 1; p.trip = (p.trip || 0) + 1; p.goal?.done?.(false); p.goal = null; } list.length = 0; },
   };
