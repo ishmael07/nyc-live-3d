@@ -151,6 +151,7 @@ vec3 carSkin(vec3 paint){
     #endif
     if(part==2.){ gIn=1.; vec4 b=uDash; bool face_=p.x>b.x&&p.x<b.y&&p.z>b.z&&p.z<b.w;
       if(!face_&&(vFg.x+vFg.y>.5||sd.w<.62)){ float l=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(l*.13),smoothstep(.08,.26,l)); } // black leather, mostly; the rest as the picture has it
+      { float up=smoothstep(.80,.85,p.z/uCarSize.z)*smoothstep(-.1,-.45,n.z*(gl_FrontFacing?1.:-1.)); c=mix(c,vec3(.36,.35,.33)*(.9+.4*sqrt(dot(c,vec3(.33)))),up); gR=mix(gR,.95,up); gM*=1.-up; } /* the lining of the roof is light grey in nearly every car */
       if(vDr.y>.5&&face_){ float l=max(c.r,max(c.g,c.b)); gE+=c*smoothstep(.10,.5,l)*(.10+.75*uGlow); } } // the instruments shine
     else if(part==1.&&vK.w>7.5){ gSh=.5+.5*gSh; c=mix(c,max(c,vec3(.62)),smoothstep(.3,.7,gM)); if(vK.w>8.5&&p.x>0.){ c=vec3(.80); gM=.65; gR=.20; gSh=.4+.6*gSh; } gE+=(p.x>0.?WHITE_L*vDr.y*(.05*uCarKind.y+.7*uGlow)*heart(p):RED_L*(vDr.x*.7+vDr.y*uGlow*.22))*(.2+gM)*A.a; gIn=1.; } // the mirrors behind the cover of a lamp
     else { c*=1.+1.3*smoothstep(.6,.9,gM)*smoothstep(.34,.16,gR)*smoothstep(.09,.2,c.g); // chrome
