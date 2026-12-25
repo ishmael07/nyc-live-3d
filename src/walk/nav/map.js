@@ -42,8 +42,9 @@ export function drawPath(g, V, pts, color, width, dash, from = 0) {
   g.setLineDash([]); g.strokeStyle = 'rgba(10,12,16,.75)'; g.lineWidth = width + 3; if (!dash) g.stroke(); g.strokeStyle = color; g.lineWidth = width; if (dash) g.setLineDash(dash); g.stroke(); g.restore();
 }
 const SIZES = { boro: [15, 700], town: [12, 600], hood: [11.5, 700], park: [11, 500], water: [11, 500], poi: [10.5, 500], street: [10.5, 500] };
-export function drawNames(g, V, seen, font) {
-  const boxes = [], all = [], q = [0, 0]; for (const [t, o] of seen) for (const n of t.names) all.push([n, o.x0 + n.x * o.size, o.y0 - n.y * o.size, n.len * o.size]);
+/** taken: [x, y, half width, half height] on the screen where something else stands already. */
+export function drawNames(g, V, seen, font, taken = []) {
+  const boxes = taken.slice(), all = [], q = [0, 0]; for (const [t, o] of seen) for (const n of t.names) all.push([n, o.x0 + n.x * o.size, o.y0 - n.y * o.size, n.len * o.size]);
   const rank = { boro: 0, town: 1, hood: 2, park: 3, water: 4, street: 5, poi: 6 }; all.sort((a, b) => rank[a[0].k] - rank[b[0].k] || a[0].r - b[0].r); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   let count = 0; for (const [n, x, y, len] of all) {
     if (count > 70) break; if ((n.k === 'poi' && V.mpp > 1.3) || (n.k === 'street' && V.mpp > 2.6) || (n.k === 'boro' && V.mpp < 9) || (n.k === 'hood' && V.mpp < 0.9)) continue; V.to(x, y, q); const [size, wt] = SIZES[n.k] || SIZES.poi, text = n.k === 'hood' || n.k === 'boro' ? n.name.toUpperCase() : n.k === 'street' ? shorten(n.name) : n.name; g.font = `${wt} ${size}px ${font}`; const w = g.measureText(text).width; if (n.k === 'street' && len / V.mpp < w * 0.8) continue;
