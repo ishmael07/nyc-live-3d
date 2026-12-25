@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { KIND, KID, SLOT, Geo, compile } from '../src/walk/city/parts.js';
 import { DIM, TYPES, TRADES, layout, frontsOf } from '../src/walk/city/grammar.js';
-import { taste, stoopOf, doorway, fittings, services, driveIn } from '../src/walk/city/front/doors.js';
+import { taste, stoopOf, doorway, fittings, services, driveIn, tradeSign } from '../src/walk/city/front/doors.js';
 import { ROOMS, ROOM, LAYERS, FILES, FIRST, FLIP, TABLE, BILLS, OPEN, WIDE, doorBits, roomBits, doorAt, roomAt } from '../src/walk/city/front/rooms.js';
 import FIRE from '../src/walk/city/front/firehouses.json' with { type: 'json' };
 import { LOOK, KINDS } from '../src/walk/city/trades.js';
@@ -60,6 +60,14 @@ test('a garage has posts at its gate, a shop its alarm and camera above the sign
   const [a, put] = list(); driveIn(put, 5, 3, 3.3, 0.3, () => 0.1); assert.deepEqual(a.filter((p) => p.p === 'bollard').map((p) => +p.x.toFixed(2)), [3.37, 6.63]); assert.ok(a.some((p) => p.p === 'goose') && a.some((p) => p.p === 'ebox')); assert.equal(a.filter((p) => p.p === 'stripe').length, 3);
   const [b, put2] = list(), s = { x: 1, w: 5, h: 3, door: 2, style: 0, awning: 0, shut: 0 }; services(put2, s, 'deli', 4.1, () => 0.1); assert.deepEqual(b.map((p) => p.p).sort(), ['ac', 'alarm', 'eye', 'vent']); for (const p of b) assert.ok(p.x - p.w / 2 > 1 && p.x + p.w / 2 < 6, p.p); assert.ok(b.filter((p) => p.p !== 'ac').every((p) => p.y > 4)); const [c, put3] = list(); services(put3, { ...s, awning: 1 }, 'books', 0, () => 0.1); assert.equal(c.length, 0);
   for (const p of [...a, ...b]) assert.ok(KID[p.p] !== undefined, p.p);
+});
+test('garages and workshops say what they are, on a board that fits their wall and hangs above all heads', () => {
+  let park = 0, rates = 0, masts = 0, n = 0; for (const boro of [1, 3]) for (const use of [0, 4, 5]) for (const [L, H, floors] of [[5.2, 4.4, 1], [7.6, 5.4, 1], [15, 9.5, 2], [23, 19, 5]]) for (let i = 0; i < 25; i++) { const o = layout(wall('GAR', { L, H, floors, use, seed: boro * 1e6 + 90001 + i * 37 })), S = o.marks.filter((m) => m.trade); if (!use) { assert.equal(S.length, 0, 'nobody knows what it is'); continue; } n += S.length; assert.ok(S.length < 2); if (boro === 3 && H < 8.5) assert.ok(S.every((m) => m.trade === 'work'), 'low garages of Brooklyn mend cars'); if (use === 5) assert.ok(S.every((m) => m.trade === 'work'));
+    for (const m of S) { const G = o.parts.filter((p) => p.p === 'gate'); assert.ok(m.text.length > 3 && m.h > 0.35); assert.ok(m.y > G[0].h + 0.25 && m.y + m.h < H - 0.1, `${m.text} at ${m.y} on a wall of ${H} m`); assert.ok(m.x - m.w / 2 > 0 && m.x + m.w / 2 < L, 'wider than the house'); if (m.trade === 'park') park++; if (m.mast) { masts++; assert.ok(m.mast.z > 3 && m.mast.z + m.mast.h < H, 'the box hangs too low or too high'); assert.ok(m.x + m.mast.x > 0.05); } if (m.rates) { rates++; assert.ok(G.every((p) => Math.abs(p.x - m.x - m.rates) > p.w / 2 + 0.33), 'the rates hang in the gate'); assert.ok(!o.parts.some((p) => p.p === 'ebox' && Math.abs(p.x - m.x - m.rates) < 0.5), 'the rates hang on the meters'); } } }
+  assert.ok(park > 60 && masts > 25 && rates > 20 && n > 200, [park, masts, rates, n].join()); assert.equal(tradeSign(4, true, { x: 1, w: 1.5, h: 3, pier: 0.4, next: 0, roof: 9 }, () => 0.1), null, 'a door is no garage');
+});
+test('a corner house whose front is too narrow for a shop has the one round the corner, with a name and a door', () => {
+  const box = (x, y, w, d) => [x, y, x + w, y, x + w, y + d, x, y + d]; for (const w of [2.2, 2.8, 3.2, 3.6, 4.2]) { const b = { bin: 3063632, type: TYPES.indexOf('TNL'), floors: 4, H: 15.6, gz: 5, g: 0, rise: 0, bays: 0, shops: 1, use: 2, wall: 1, trim: 13, corn: 20, roof: 0, year: 1900, flags: 1, front: 2, rings: [box(20, 20, w, 22)], kinds: [0, 3, 3, 0], lows: [0, 0, 0, 0], names: ['Corner Thrift'], tenants: { names: [{ text: 'Corner Thrift', kind: 'thrift', all: false, x: 0, y: 0 }], vacant: 0 }, solid: null, more: 0, num: 300, ox: 0, oy: 0 }; const S = buildChunk([b], { near: true, now: new Date('2026-12-22T18:00:00Z') }).shops.filter((s) => !s.wall); assert.ok(S.length >= 1, `${w} m`); assert.ok(S.some((s) => s.text === 'Corner Thrift'), `${w} m: ${S.map((s) => s.text)}`); }
 });
 test('the room and the door of a shop survive in the bits of its panes', () => {
   assert.deepEqual(TRADES, ROOMS); assert.equal(LAYERS, FIRST + ROOMS.length * 3); assert.equal(FILES.reduce((a, b) => a + b, 0), LAYERS); assert.equal((FILES[0] - FIRST) % 3, 0, 'a room is in one file'); for (const n of FILES.slice(1)) assert.equal(n % 3, 0); for (const k of KINDS) assert.ok(LOOK[k].room in ROOM, k);

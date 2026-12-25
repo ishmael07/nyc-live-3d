@@ -47,7 +47,7 @@ const maker = (s, letters, out, ox, oy) => { const X = s.x + ox, Y = s.y + oy, n
 const un = (t) => [0, 8, 16].map((k) => (((t >> k) & 255) / 255) ** 2), mixed = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), WHITE = [0.8, 0.8, 0.76], BLACK = [0.012, 0.012, 0.014], NONE = [0, 0, 0];
 /** Boards and letters of one shop. s.board: p painted board, r raised letters on a board, l box lit from within, m metal letters on the wall itself, w the name on the awning (tenants.js). far: metres to the eye, small print is for near ones. */
 export function signsOf(s, letters, out, ox, oy, far = 0) {
-  if (s.wall) return painted(s, letters, out, ox, oy); const rec = maker(s, letters, out, ox, oy), R = rnd(floor(s.seed * 1e6) + 11), r = [R(), R(), R(), R(), R(), R(), R(), R()], back = un(s.back), ink = un(s.ink), hc = min(0.72, s.fascia - 0.14), y0 = s.y0 + 0.1, lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null);
+  if (s.trade) return works(s, letters, out, ox, oy, far); if (s.wall) return painted(s, letters, out, ox, oy); const rec = maker(s, letters, out, ox, oy), R = rnd(floor(s.seed * 1e6) + 11), r = [R(), R(), R(), R(), R(), R(), R(), R()], back = un(s.back), ink = un(s.ink), hc = min(0.72, s.fascia - 0.14), y0 = s.y0 + 0.1, lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null);
   if (s.shut === 2) return empty(s, rec, r, G, back, hc, y0, full);
   if (s.text) {
     const L = G(s.text, s.face), big = BIG.test(s.line || ''), line = full && s.line && (big || r[4] < { l: 0.8, w: 0.75, r: 0.45, p: 0.4 }[s.board]) ? G(s.line, big ? FACE.world : r[5] < 0.55 ? FACE.narrow : FACE.plain) : null, small = line && !big, ends = full && !big && s.w > 4.4 && (s.board === 'l' || s.board === 'w') && r[6] < 0.6, no = ends && s.no ? G(s.no, FACE.block) : null, tel = ends && s.phone ? G(s.phone, FACE.narrow) : null;
@@ -84,6 +84,14 @@ function hanging(s, rec, r, G, back, ink, lit, ox, oy, full) {
     else if (s.hang === 1) { const w = s.blade - 0.24, h = s.bladeH, t = 0.045, m = 0.22 + w / 2, icon = full ? G(ICON[s.kind], FACE.icon) : null, z = z0; rec(0, 0, z, w, h, t, back, 3, ink, 0, L, { fill: icon ? 0.2 : 0.34, fit: 0.8, cy: icon ? 0.26 : 0.5, f: at(m, -t / 2, d) }); if (icon) rec(0, 0, z + h * 0.4, w, h * 0.46, 0.002, NONE, 5.4, ink, 0, icon, { fill: 0.95, f: at(m, t / 2 + 0.001, d) }); }
     else { const w = s.blade - 0.28; rec(0, 0, z0 + 0.02, w, 0.46, 0.004, back, 0, ink, lit * 0.4, L, { fill: 0.42, f: at(0.26 + w / 2, 0.0445, d) }); }
   }
+}
+const RATES = [['Up to 1/2 hr', 11], ['Up to 1 hr', 19], ['Up to 2 hrs', 28], ['Up to 10 hrs', 41], ['Max to 24 hrs', 54]];
+/** The board over the gate of a garage or a workshop, with a small line under the word; for parking also a box of light on end, and the rates on the pier beside the gate. */
+function works(s, letters, out, ox, oy, far) {
+  const rec = maker(s, letters, out, ox, oy), back = un(s.back), ink = un(s.ink), lit = s.lit ? 1 : 0, full = letters.cells > 40 && far < 34, G = (t, f) => (t ? letters.get(t, f) : null), line = G(s.line, FACE.narrow), t = lit ? 0.17 : 0.035, nx = s.ty, ny = -s.tx;
+  rec(0.012, 0, s.y0, s.w, s.h, t, back, lit ? 2 : 0, ink, lit, G(s.text, s.trade === 'park' || s.seed < 0.6 ? FACE.block : FACE.plain), line ? { fill: 0.48, cy: 0.63 } : { fill: 0.62 }); if (line) rec(0.0145 + t, 0, s.y0 + s.h * 0.09, s.w * 0.88, s.h * 0.24, 0.004, NONE, 5.4, ink, lit, line, { fill: 0.74, fit: 1 });
+  if (s.mast) { const { x, z, h } = s.mast, w = 0.62, bx = s.x + ox + s.tx * x, by = s.y + oy + s.ty * x, m = 0.3 + w / 2, L = G('Park', FACE.stack); for (const d of [1, -1]) rec(0, 0, z, w, h, 0.1, back, 2.3, ink, 1, L, { fill: 0.74, fit: 0.9, f: [bx + nx * m - s.tx * 0.05 * d, by + ny * m - s.ty * 0.05 * d, nx * -d, ny * -d] }); }
+  if (s.rates && full) { const x = s.rates, k = 1 + (floor(s.seed * 7) - 3) * 0.06, row = (z, h, q, c, fill) => q && rec(0.0345, x, z, 0.6, h, 0.003, NONE, 5.4, c, 0, q, { fit: 1, fill }); rec(0.012, x, 1.3, 0.68, 1.02, 0.02, [0.74, 0.73, 0.68], 0, BLACK, 0, null); row(2.12, 0.14, G('Parking Rates', FACE.block), [0.5, 0.02, 0.02], 0.72); RATES.forEach(([a, b], i) => row(1.93 - i * 0.115, 0.1, G(`${a}  $${(b * k).toFixed(2)}`, FACE.narrow), [0.02, 0.02, 0.025], 0.7)); row(1.34, 0.07, G('Plus 18 3/8 % parking tax', FACE.narrow), [0.02, 0.02, 0.025], 0.7); }
 }
 /** Faded lettering on a bare brick wall, one to three rows one above the other. The box stands in the wall, only its face comes out. */
 function painted(s, letters, out, ox, oy) {
