@@ -111,7 +111,7 @@ const rows = (b) => { const news = b.shape === NEWS, a = b.twin || b.mate || b, 
 /** Writes a screen into slot i of the streaks on wet ground. */
 export function fillScreen(b, k, U, i) { const [s, u, f] = (b.rows ||= rows(b.of || b)); U.b0.value[i].set(b.x + b.nx * b.D, b.y + b.ny * b.D, b.z, b.w); U.b1.value[i].set(b.tx, b.ty, b.H, k); U.b2.value[i].set(...s); U.b3.value[i].set(b.of ? b.u0 : u[0], b.of ? b.u1 : u[1], 0, 0); U.b4.value[i].set(...f); }
 
-export function createBillboards({ streets, lamps, low, solids = null }) {
+export function createBillboards({ streets, lamps, low, solids = null, renderer = null }) {
   const group = new THREE.Group(), MAX = 720, tiles = new Map(), light = POSTERS.map((p) => new THREE.Color(p[2])), GREAT = great(); let tex = null, mesh = null, dirty = false, stock = [], asked = false;
   const U = { map: { value: null }, uR: { value: RECTS.map((r) => new THREE.Vector4(...r)) }, uC: { value: RECTS.map((r, i) => { const p = POSTERS[i], c = new THREE.Color(p?.[4] || '#fff'); return new THREE.Vector4(c.r, c.g, c.b, p?.[5] || 0); }) }, uSet: { value: 0 }, uLod: { value: low ? 4 : 5 }, uTime: W.uTime, uDark: W.uDark, uShine: { value: 5 }, uHaze: W.uHaze, uHazeK: W.uHazeK };
   function begin() { // built the first time somebody comes near
@@ -129,8 +129,10 @@ export function createBillboards({ streets, lamps, low, solids = null }) {
             vec2 g=fract(q*vQ.xy*26.)-.5; float px=max(fwidth(q.x)*vQ.x,fwidth(q.y)*vQ.y)*26.; c*=mix(1.5*smoothstep(.64,.18,length(g)),1.,smoothstep(.22,.7,px)); vec2 e=min(q,1.-q)*vQ.xy, o=mod(floor(vQ.ww/vec2(1.,2.)),2.); if(o.x>.5) e.x=(1.-q.x)*vQ.x; if(o.y>.5) e.x=o.x>.5?9.:q.x*vQ.x; c*=.82+.18*smoothstep(0.,.3,min(e.x,e.y)); c=max(c,vec3(.004))*mix(1.3,uShine,uDark)*uSet+vec3(.006); }
           else { vec3 m=textureLod(map,uR[a].xy+clamp(u,.1,.9)*uR[a].zw,uLod).rgb*uSet; c=vec3(.012)+vec3(.085,.09,.1)*day*(.55+.45*max(n.z,0.)+.25*max(dot(n.xy,vec2(.4,-.6)),0.)); if(vPart>3.5){ vec2 g=abs(fract(q*vQ.xy/vec2(1.4,2.1))-.5); c*=.5+.9*step(.44,max(g.x,g.y)); } else c+=m*(vPart>1.5?.42:vPart>.5?.045:.0); } // dark metal with ribs behind, and inside the frame the glow of the picture
           float h=max(0.,(vD-uHazeK.x)*uHazeK.y); c=mix(c,uHaze.rgb,1.-exp(-h*sqrt(h)-h*.35)); gl_FragColor=vec4(c,1.); }` });
-    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; group.add(mesh); mesh.onBeforeRender = (r) => { if (asked) return; asked = true; loadPosters({ renderer: r, low }).then((t) => { tex = U.map.value = t; }); };
+    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; group.add(mesh); mesh.onBeforeRender = ask;
   }
+  // asked for as soon as houses with boards are known: whoever looks up at once would see black screens otherwise
+  function ask(r) { if (asked || !r) return; asked = true; loadPosters({ renderer: r, low }).then((t) => { tex = U.map.value = t; }); }
   // The boards hang on the street fronts of the real houses; where there are none (plain walls), on the fronts of the map. F: five numbers a front, both ends and the height.
   /** A front of many small steps and corners gets one plane before it, as wide screens do. t runs along the square, v away from its middle. */
   function bridge(F) {
@@ -146,7 +148,7 @@ export function createBillboards({ streets, lamps, low, solids = null }) {
     const G = new Map(); for (const b of boards) { if (b.shape === NEWS) continue; if (b.twin || b.mate) b.pair = (b.twin || b.mate).pair; else choose(b, stock); stock.push(b); if (b.blade) continue; const [i, j] = PAIRS[b.shape][b.pair], k = `${Math.round(b.x / 2)},${Math.round(b.y / 2)}`, area = b.w * b.H; let g = G.get(k); if (!g) G.set(k, (g = { b, a: 0, r: 0, g: 0, b2: 0, z: 0, w: 0 })); const p = light[i], q = light[j], me = b.twin || b.mate || b; (g.all ||= []).push([area, me.look ?? me.seed, ...(me.flip ? [q, p] : [p, q])]); g.z += b.z * area; g.a += area; g.r += (p.r + q.r) * area; g.g += (p.g + q.g) * area; g.b2 += (p.b + q.b) * area; g.w = Math.max(g.w, b.w); }
     // every column of screens lights the street as one tall bright wall. A third of its light is white: a picture has bright and dark parts, and the bright ones carry the light
     const L = []; for (const g of G.values()) { const k = (GAIN * Math.min(2.2, 0.35 + g.a / 240)) / (2 * g.a), m = (g.r + g.g + g.b2) * 0.14, c = (v) => (v * 0.62 + m) * k; L.push([g.b.x + g.b.nx, g.b.y + g.b.ny, 46, c(g.r), c(g.g), c(g.b2), g.b.nx, g.b.ny, g.w / 2, g.z / g.a]); L.at(-1).pics = g.all; }
-    tiles.set(key, boards); lamps.add(`b${key}`, L); backs.set(key, bands); dirty = true;
+    ask(renderer); tiles.set(key, boards); lamps.add(`b${key}`, L); backs.set(key, bands); dirty = true;
   }
   const backs = new Map(), hung = new Set(), drop = (key) => { const L = tiles.get(key); if (!L) return; tiles.delete(key); const gone = new Set(L); stock = stock.filter((b) => !gone.has(b)); lamps.drop(`b${key}`); backs.delete(key); dirty = true; }; let wait = 0;
   if (!solids) { streets.on.add.push((c) => { const F = []; for (let i = 0; i < c.fronts.length; i += 11) F.push(...c.fronts.slice(i, i + 5)); hang(`${c.i},${c.j}`, F); }); streets.on.drop.push((c) => drop(`${c.i},${c.j}`)); }
