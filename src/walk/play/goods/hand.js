@@ -27,7 +27,7 @@ export function skin(tex = null) {
 const labels = new Map();
 export function label(svg) {
   let t = labels.get(svg); if (t) return t; const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 256, 240); t.needsUpdate = true; }; im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  labels.set(svg, t); if (labels.size > 24) { const [k, v] = labels.entries().next().value; labels.delete(k); setTimeout(() => v.dispose(), 60000); } return t;
+  labels.set(svg, t); if (labels.size > 24) { const [k, v] = labels.entries().next().value; labels.delete(k); setTimeout(() => v.dispose(), 60000).unref?.(); } return t;
 }
 // bodies are kept while something shows them, and the last few for a moment longer
 const bodies = new Map();
