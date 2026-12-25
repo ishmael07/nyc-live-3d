@@ -82,7 +82,7 @@ function open(M, e, T, f, t, near, low) {
       M.kind(my.wall, my.wall === 1 ? 7 : 0, 3, t === ROOF ? 1 : 0); profile(M, T, [[near ? w + 0.14 : w, (q) => min(near ? 0.72 : 0, up(q))], [w + 0.14, up]], sg, 'h', ext); if (t !== ROOF) { M.kind(K.CONC, 6, 2, 0); profile(M, T, [[w + 0.14, up], [w + 0.14 + 0.3, up], [w + 0.14 + 0.3, (q) => max(0, -q.z)]], sg, 'z', ext); }
     }
   }
-  if (t !== ROOF && (e.hw || e.link || t === PIERS) && (L === 0 || R === 0) && e.len > 40) poles(M, e, T, R === 0 ? -1 : 1, t, near);
+  if (t !== ROOF && (e.hw || e.link || t === PIERS) && (L < 2 || R < 2) && e.len > 40) poles(M, e, T, R === 0 ? -1 : L === 0 ? 1 : L === 1 ? 1 : -1, t, near); // where a ramp joins on the right they stand on the median
   if (t === PIERS) { if (!shelf(e)) under(M, e, T, f, near, low, my, wl, wr); else { terrace(M, e, T, near, my); if (shelf(e) === 'up') { const D = T.filter((q) => q.z <= HIGHUP + 0.5); if (D.length > 1) under(M, e, D, f, near, low, my, wl, wr); } } }
   if (t === ROOF) { M.kind(K.UNDER, my.steel, 1, 1); band(M, T, [wl + 0.2, (q) => -q.z - SLAB], [-wr - 0.2, (q) => -q.z - SLAB], 'o', ext); for (const q of [T[0], T[T.length - 1]]) { const end = q === T[0] ? -1 : 1; M.kind(K.CONC, 7, 2, 0); face(M, q, end, -wr - 0.2, wl + 0.2, -q.z - SLAB, -q.z + 0.95, ext); face(M, { ...q, x: q.x - q.ux * end * 0.3, y: q.y - q.uy * end * 0.3 }, -end, -wr - 0.2, wl + 0.2, -q.z, -q.z + 0.95, ext); M.kind(K.CONC, 6, 2, 0); const c = q.z; band(M, end > 0 ? [{ ...q, x: q.x - q.ux * 0.3, y: q.y - q.uy * 0.3 }, q] : [q, { ...q, x: q.x + q.ux * 0.3, y: q.y + q.uy * 0.3 }], [-wr - 0.2, -c + 0.95], [wl + 0.2, -c + 0.95], 'o', ext); if (near) lampRow(M, e, T, -q.z - SLAB - 0.12, w - 1.2, 9); } }
 }
@@ -138,8 +138,9 @@ function tube(M, e, T, f, near, low) {
   }
 }
 /** The front of a tunnel where it comes out into its cut: a wall from the ceiling up to the parapet at the street, with a frame of stone, and lamps. q: the station of the mouth, end: 1 when the road runs out there, -1 when it runs in. */
-export function portal(M, e, q, end) {
+export function portal(M, e, q, end, far = null) {
   const T = TUNNELS[e.tag], H = roomOf(e), w = e.w / 2, up = -q.z + 1.05, o = w + 1.05, big = e.tag > 0 && e.tag < 8, x = [e.w, H], at = (d) => ({ ...q, x: q.x + q.ux * end * d, y: q.y + q.uy * end * d }); M.kind(big ? K.STONE : K.CONC, big ? 1 : 7, 2, 0);
+  if (far) for (const [k, s] of [[0, 1], [1, -1]]) { const f = far[k]; if (f <= o + 0.05) continue; const a = min(s * (o - 0.1), s * f), b = max(s * (o - 0.1), s * f); face(M, at(0.06), end, a, b, -0.05, up, x); face(M, at(-0.3), -end, a, b, -q.z, up, x); const t2 = [at(0.06), at(-0.3)]; if (end > 0) t2.reverse(); band(M, t2, [a, up], [b, up], 'o', x); } /* the wall beside the opening, where the cut is wider */
   face(M, at(0.12), end, -o, o, H, up, x); for (const s of [-1, 1]) face(M, at(0.12), end, min(s * (w + 0.34), s * o), max(s * (w + 0.34), s * o), 0, H, x); face(M, at(-0.3), -end, -o, o, -q.z, up, x); const top = [at(0.12), at(-0.3)]; if (end > 0) top.reverse(); band(M, top, [-o, up], [o, up], 'o', x); if (big && up - H > 0.9) { M.kind(K.STONE, 2, 2, 0); const c = at(0.2), A = atan2(q.uy, q.ux); M.box(c.x, c.y, q.z + H - 0.02, q.z + H + 0.34, 0.12, o, q.ux, q.uy, [e.w, H, A, 200], 'abcdtu'); M.box(c.x, c.y, q.z + up - 0.2, q.z + up + 0.06, 0.2, o, q.ux, q.uy, [e.w, H, A, 200], 'abcdtu'); }
   return T;
 }
