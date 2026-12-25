@@ -31,7 +31,7 @@ vec2 offices(vec2 id, float seed, float share, vec3 k, vec2 px){ float f=id.y+fl
   return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(b.y,t*t*.95,.6+.35*max(k.y,k.z))); }
 #endif
 void main(){
-  float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
+  float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5); if(blank>.5&&((st==3.&&vTop>60.&&vW.z>22.)||(vTop>130.&&vW.z>60.))) blank=0.; // a tower beside a lower house has windows above its roof
   vec3 V=uEyeW-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N; vec3 Ng=N; float night=uDark, px=dist*.0011;
 #ifdef CHEAP
   // each map leaves out what a finer one shows, so the finest that holds the point is asked. The walls of the new houses do not stand where the old ones do to a hand's breadth: only what is 2.5 m away throws a shadow here
