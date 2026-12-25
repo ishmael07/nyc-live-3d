@@ -17,7 +17,7 @@ export const CRIMES = {
   flee: { w: 1, min: 2, cop: true, fine: 12000, name: 'running from the police' },
 };
 /** Heat that each number of stars needs, how long it takes until one is forgotten when nobody sees you (seconds), how wide they search (metres), and how long you must have been wanted before it can go that high: the first minute stays small. */
-export const LEVEL = [0, 1, 2, 3.4, 5.2, 7.6], COOL = [0, 13, 21, 30, 40, 50], RING = [0, 55, 85, 125, 170, 220], AFTER = [0, 0, 0, 22, 48, 80], STEP = 7;
+export const LEVEL = [0, 1, 2, 3.4, 5.2, 7.6], COOL = [0, 13, 21, 30, 40, 50], RING = [0, 55, 85, 125, 170, 220], AFTER = [0, 0, 0, 22, 60, 85], STEP = 7;
 const MAX = 9.5;
 
 export function createHeat({ rnd = Math.random, tell = () => {} } = {}) {
