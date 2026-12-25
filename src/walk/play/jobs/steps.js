@@ -106,8 +106,8 @@ export const KINDS = {
   /** In time with the band: E, Space or a tap on the beat. n: beats, bpm, ok: share that is enough. */
   beat: {
     begin(s, J, n) { n.k = -4; n.hits = 0; n.next = 60 / (s.bpm || 96) * 2; n.gap = 60 / (s.bpm || 96); n.last = -1; J.pulse(n, s); J.hold = true; }, end(s, J) { J.pulse(null); J.hold = false; },
-    tap(s, J, n) { const off = Math.min(Math.abs(n.next), Math.abs(n.gap - n.next)), k = n.next < n.gap / 2 ? n.k + 1 : n.k; if (k < 0 || k === n.last) return; n.last = k; const good = off < Math.min(0.17, n.gap * 0.27); if (good) n.hits++; n.flash = good ? 1 : -1; n.ft = 0.25; J.play.sound(good ? 'drum' : 'drum-off'); },
-    run(s, J, n, dt) { if (J.take('use') || J.take('jump')) KINDS.beat.tap(s, J, n); n.ft = Math.max(0, (n.ft || 0) - dt); n.next -= dt; if (n.next <= 0) { n.next += n.gap; n.k++; if (n.k < s.n) J.play.sound(n.k < 0 ? 'stick' : 'beat', J.me, 0.6); } J.pulse(n, s); if (n.k < s.n) return false; const share = n.hits / s.n; J.data.beat = share; if (share >= (s.ok || 0.55)) return true; n.k = -4; n.hits = 0; n.last = -1; J.chat([[s.judge || '', s.again || 'Almost. Once more, and listen this time.']]); return false; },
+    tap(s, J, n) { const off = Math.min(Math.abs(n.next), Math.abs(n.gap - n.next)), k = n.next < n.gap / 2 ? n.k + 1 : n.k; if (k < 0 || k === n.last) return; n.last = k; const good = off < Math.min(0.17, n.gap * 0.27); if (good) n.hits++; n.flash = good ? 1 : -1; n.ft = 0.25; },
+    run(s, J, n, dt) { if (J.take('use') || J.take('jump')) KINDS.beat.tap(s, J, n); n.ft = Math.max(0, (n.ft || 0) - dt); n.next -= dt; if (n.next <= 0) { n.next += n.gap; n.k++; } J.pulse(n, s); if (n.k < s.n) return false; const share = n.hits / s.n; J.data.beat = share; if (share >= (s.ok || 0.55)) return true; n.k = -4; n.hits = 0; n.last = -1; J.chat([[s.judge || '', s.again || 'Almost. Once more, and listen this time.']]); return false; },
     goal: (s) => 'Play on the beat',
   },
   /** Into a real room, when somebody has built one: kind or trade of it. */

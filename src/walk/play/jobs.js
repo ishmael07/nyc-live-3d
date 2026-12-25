@@ -34,7 +34,7 @@ export function createJobs(play) {
     },
     lost(R, why, at) { const j = R.job; play.ui.card('Not this time', why, 'lost', 4200); play.sound('lost'); play.emit('job', { id: j.id, state: 'lost', why }); later(J.quick ? 0 : 2.6, () => { if (engine.job) return; play.ui.ask({ who: j.title, text: why, options: [{ text: at.i ? 'Again, from the last checkpoint' : 'Again', value: 1 }, { text: 'Leave it', value: 0 }] }).then((v) => (v ? retry(j, at) : (delete D.run, store()))); }); },
   } });
-  J.engine = engine;
+  J.engine = engine; if (screen) screen.tap = () => { const s = engine.step; if (s?.do === 'beat') KINDS.beat.tap(s, J, engine.notes); };
   async function retry(j, at) { const p = at.at, V = play.vehicle; if (p && (dist(p, me) > 60 || !J.street) && !(at.ride?.by && V && dist(p, me) < 400)) await play.move({ x: p.x, y: p.y, heading: p.heading }); const ok = await engine.start(j, at); if (ok && at.ride?.by) J.rides.ensure(at.ride.by, at.ride.o, at.ride.x != null && dist(at.ride, me) < 200 ? { x: at.ride.x, y: at.ride.y } : null); return ok; }
   const wait = []; const later = (s, f) => wait.push([s, f]);
   // ---------------------------------------------------------------- the list
@@ -52,6 +52,7 @@ export function createJobs(play) {
   play.on('crash', (e) => { if (!engine.job || !(mine(e.car) || mine(e.who)) || bump > 0) return; if (e.with === 'person') { J.stat.hit++; bump = 1.5; } else if ((e.speed ?? 5) > 2) { J.stat.crash++; bump = 1; } }); play.on('wanted', ({ level, was: w }) => { if (engine.job && level > (w ?? 0)) J.stat.law++; }); play.on('fall', ({ who }) => { if (engine.job && (who === me || who === 'you')) J.stat.fall++; }); play.on('shove', () => { J.stat.shove++; });
   play.on('busted', () => engine.job && engine.lose('The police had other plans for you.')); play.on('down', () => engine.job && engine.lose('You need a minute. And a doctor.')); for (const n of ['car-in', 'bike-in', 'boat-in']) play.on(n, () => { if (!engine.job) return; J.rides.adopt(); J.lead(); }); for (const n of ['car-out', 'bike-out', 'boat-out']) play.on(n, () => { if (engine.job) later(0.3, J.lead); });
   play.on('photo', () => { const cam = W.view?.cam; if (!cam) return; const P = lensOf(cam, !!me.selfie), s = recognise(P, { clear: W.streets?.clear }); if (J.shutter) J.shutter(P); else if (s && J.street) { const n = (D.sights ||= {}); if (!n[s.key]) { n[s.key] = 1; S.add('sights'); play.ui.note(s.fact, { title: cap(s.name), ms: 9000 }); store(); } } });
+  play.on('sound', ({ name }) => band.cue(name));
   const mail = createMail({ play, D, done, can, by, start, engine, store }); let apps = false;
   // ---------------------------------------------------------------- the map
   function clearMap() { for (let i = 0; i < mapped; i++) play.mark(`job${i}`, null); mapped = 0; }
