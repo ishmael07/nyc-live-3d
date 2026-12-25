@@ -4,6 +4,7 @@ import { RM, RM_HEAD, RM_TAIL } from './play/rooms/light.js';
 import { DAY } from './gfx/daylight.js';
 import { LAMPS, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from './gfx/lamplight.js';
 export { LAMP_TAN, LAMP_NEAR, LAMP_FAR };
+import { NIGHT } from './gfx/lamplight.js'; // the picture of the lights with their direction, shop fronts, people and cars close by
 
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) }), tex = () => ({ value: null });
 export const W = { // one set of uniforms for all materials
@@ -20,18 +21,21 @@ export const W = { // one set of uniforms for all materials
   // the few lights that throw shadows (lamps.js picks them, gfx/atlas.js draws their maps): place, reach | colour, faded in | direction of its road (z = 1) or of the wall, half width of the wall | how many, size of a map in the atlas
   uLs: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 9, 20)) }, uLc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uLd: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1, 0, 0, 0)) }, uLn: { value: 0 }, uLt: { value: 0.25 },
   uBeac: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uBeacC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uSpot: v4(0, 0, 0, 0), uSpotD: v4(0, 0, -1, 1), // blinking lamps of up to three police cars and the searchlight of a helicopter: place and strength, colour | direction and edge (play/law/lights.js)
+  uCab: { value: new THREE.Matrix4() }, uCabB: v4(), uCabX: { value: 1e4 }, // the bus one rides in: into its own metres; half width, half length, ceiling, strength of its lamps; where they end
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
   uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
+Object.assign(W, NIGHT);
 /** The second output every opaque material writes: normal, roughness, reflectivity. Goes in front of HEAD. */
 export const OUT2 = '#ifndef OUT2_OFF\n#define TWO\nlayout(location=1) out highp vec4 gB;\n#endif\n';
 export const HEAD = /* glsl */ `
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
 uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uVolC, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
-uniform vec4 uLs[4], uLc[4], uLd[4]; uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
+uniform vec4 uLs[4], uLc[4], uLd[4]; uniform mat4 uCab; uniform vec4 uCabB; uniform float uCabX;
+uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
@@ -87,6 +91,7 @@ export function shade(m, { wet = 0.6, up = false } = {}) {
           #ifdef USE_CLEARCOAT
             { vec3 cn=inverseTransformDirection(geometryClearcoatNormal,viewMatrix), q=envL(vWpos,reflect(-wv,cn),mix(material.clearcoatRoughness,.34,.7*max(dot(wv,cn),0.))); // seen from the front lacquer mirrors softly, and never the burning sky of another street
               float most=1.3*max(gVk>0.?dot(vec3(gV[0].x+gV[0].w,gV[1].x+gV[1].w,gV[2].x+gV[2].w),vec3(.3,.6,.1)):0.,dot(irradiance,vec3(.3,.6,.1)))+.2*uSunE.y*uSunV.z+.02, lq=dot(q,vec3(.3,.6,.1)); clearcoatRadiance=q/(1.+max(lq-most*.5,0.)/most); }
+            clearcoatRadiance+=lampR(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness); // street lamps and shop windows run over the lacquer
           #endif
         #endif
       }`);
