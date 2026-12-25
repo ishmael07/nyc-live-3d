@@ -17,7 +17,7 @@ export const SPECIES = {
   conifer: { h: 12, cr: 2.9, cb: 0.07, lead: 0.98, ang: [96, 58], lift: 0.02, n1: 44, b1: 1.9, b2: 2, prof: (t) => 0.06 + 0.94 * pow(1 - t, 0.85), curl: 0.1, dbh: 0.3, card: 1.05, leaf: 'needle', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
   // the undergrowth of the parks: bare stems from the root up, and evergreens such as rhododendron and holly
   shrub: { h: 2.1, cr: 1.25, cb: 0.03, lead: 0.12, ang: [62, 14], lift: 0.22, n1: 15, b1: 3, b2: 3, prof: (t) => sqrt(max(0, sin(PI * cl(0.2 + t * 0.75, 0, 1)))), curl: 0.5, dbh: 0.05, card: 0.55, leaf: 'oval', bark: 'pear', wood: [0x6f655a, 0x574f47] },
-  laurel: { h: 1.8, cr: 1.2, cb: 0.02, lead: 0.2, ang: [80, 18], lift: 0.12, n1: 16, b1: 3.4, b2: 3, prof: (t) => sqrt(max(0, sin(PI * cl(0.36 + t * 0.6, 0, 1)))), curl: 0.3, dbh: 0.06, card: 0.5, leaf: 'oval', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
+  laurel: { h: 1.8, cr: 1.2, cb: 0.02, lead: 0.2, ang: [80, 18], lift: 0.12, n1: 16, b1: 3.4, b2: 3, prof: (t) => sqrt(max(0, sin(PI * cl(0.36 + t * 0.6, 0, 1)))), curl: 0.3, dbh: 0.06, card: 0.5, skirt: true, leaf: 'oval', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
 };
 /** Radius of a branch by its length, as botanists measure it: 5 m long = 9 cm thick, 1 m = 1 cm. */
 export const girth = (len) => 0.005 * pow(max(len, 0.05), 1.36);
@@ -76,6 +76,8 @@ export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false 
     L *= 0.78 + 0.32 * R(); limb(p, dir, L, min(max(girth(L) * 1.12, 0.007), rAt(z) * 0.92), 1);
   }
   if (!one) ends.push([stem.at(-1), [0, 0, 1]]);
+  // an evergreen bush is closed down to the ground: shoots all round its foot, those outside lie on the earth
+  if (S.skirt) for (let k = 0, m = [44, 34, 26][lod]; k < m; k++) { const a = k * 2.4 + R() * 0.6, z = H * 0.42 * pow((k + 0.5) / m, 1.2), q = max(0.12, crown(cos(a), sin(a), z) * (0.42 + 0.4 * R())); ends.push([[cos(a) * q, sin(a) * q, 0.03 + z * 0.85], norm([cos(a), sin(a), 0.05 + 0.75 * (z / H) + 0.3 * R()])]); }
   // the shoots: cards along the outer branches. In leaf their light is that of a round crown, so their normals point away from its middle
   const share = S.ever ? [1, 0.7, 0.42][lod] : leafy ? [1, 0.55, 0.2][lod] : [1, 0.62, 0.2][lod], size = min(H * 0.42, S.card * (S.ever ? [1.3, 1.5, 1.9][lod] : leafy ? [1.3, 1.75, 2.9][lod] : [1, 1.28, 2.2][lod])), cz = H * lerp(cb, 1, 0.45); let cards = 0, debt = 0; // evergreens keep small shoots further away too: with few large ones a fir is a bundle of giant leaves
   for (const [p, d] of ends) {

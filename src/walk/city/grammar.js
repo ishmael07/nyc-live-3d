@@ -170,7 +170,7 @@ export function layout(b) {
       if (t && !b.plain && !t.wrap) { const own = rnd(floor(id * 1e6) + 131), l = Array.from({ length: 7 }, own); services(put, S1, t.kind, (n > 1 || A.parapet) && b.type !== 'LFT' ? g + 0.12 : 0, (i) => l[i]); }
       if (b.festive && shut !== 2 && !t?.wrap) { const y = (id * 13) % 1; if (y < 0.3) put('string', xs + w / 2, 0, 0.09, w - 0.1, H - 0.06, 0.03, 'iron'); if (y > 0.62 && y < 0.9) for (const x of m > 2 ? [xs + 0.5 * q, xs + w - 0.5 * q] : [S1.door]) if (!(t && (t.words || t.neon || t.tube) && Math.abs(x - S1.pane) < q / 2)) put('wreath', x, H - 0.72, 0.02, 0.56, 0.56, 0.07, 'ribbon', 0, green(R())); }
     });
-    out.shopEnd = Ls < L ? Ls : 0; out.shopFrom = front.x0; if (b.type !== 'LFT' && !A.curtain) out.runs.push({ kind: 'belt', x: front.x0, w: Ls - front.x0, y: g - 0.2, h: 0.22, out: 0.13 }); if (b.type === 'LFT') { let last = -1; for (const p of posts.sort((a, c) => a - c)) if (p - last > 0.5) { last = p; put('column', min(L - 0.18, max(0.18, p)), 0, 0.01, 0.29, H0 + 0.02, 0.29, 'corn'); } } // iron posts between the windows, the sign board lies on them
+    out.shopEnd = Ls < L ? Ls : 0; out.shopFrom = front.x0; if (b.type !== 'LFT' && !A.curtain) out.runs.push({ kind: 'belt', x: front.x0, w: Ls - front.x0, y: g - 0.2, h: 0.22, out: 0.13 }); if (b.type === 'LFT') { let last = -1; for (const p of posts.sort((a, c) => a - c)) if (p - last > 0.5) { last = p; put('column', min(L - 0.18, max(0.18, p)), 0, 0.01, 0.29, H0 + 0.02, 0.29, 'post'); } } // iron posts between the windows, the sign board lies on them
   }
   /** Goods on the sidewalk under the window: fruit, flowers, firs before Christmas, a folding board. The door and the way down to the cellar stay free. */
   function before(S, t, id) {
