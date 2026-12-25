@@ -53,3 +53,12 @@ test('between a red wall in the sun and a blue sky a wall in the shade gets its 
   const A = [0, 0.9, 0.43589], B = [0, 0.2, 0.9798]; put(A, red); put(B, sky);
   for (const n of [[0, 1, 0], [0, 0, 1], [0.6, 0.8, 0]]) { const a = on(A, n), b = on(B, n), got = read(V, 0, ...n); got.forEach((v, c) => { const t = a * red[c] + b * sky[c]; assert.ok(Math.abs(v - t) < 0.02 * t, `${n} ${c}: ${v} ${t}`); }); }
 });
+
+test('a mirror image takes away exactly the panorama that the surface showed: the same sheen, and what things close by had taken from it', () => {
+  const lit = HEAD.slice(HEAD.indexOf('void lit(')); assert.ok(!lit.includes('uSheen') && !JOIN.includes('uSheen'), 'held back on one side only, bright sky stays in every dark mirror image'); assert.match(lit, /gC=vec4\(sqrt\(clamp\(dif,0\.,1\.\)\),\.48\*gCov\)/); assert.match(JOIN, /\(1\.-2\.\*pm\.a\)/); assert.match(JOIN, /s\.rgb-=m\*kept/);
+});
+test('light spreads between neighbours of the grid only in the open', async () => {
+  const { createSolver, N, PARTS, LV } = await import('../src/walk/gfx/volume.js'), S = createSolver(), o = { key: 'a', sun: [0.3, 0.7, 0.65], sunE: [3, 2.7, 2.2], skyE: [0.6, 0.8, 1.2], skyL: () => [0.2, 0.26, 0.38] }, H = [{ x0: -120, y0: 9, x1: 120, y1: 23, base: 0, top: 20, col: [0.4, 0.15, 0.1], rings: [Float64Array.from([-120, 9, 120, 9, 120, 23, -120, 23])], pane: 0, shop: false }, { x0: -120, y0: -23, x1: 120, y1: -9, base: 0, top: 18, col: [0.45, 0.4, 0.33], rings: [Float64Array.from([-120, -23, 120, -23, 120, -9, -120, -9])], pane: 0, shop: false }];
+  await S.solve(0, 0, o, (x0, y0, x1, y1) => H.filter((b) => b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1)); const at = (x, y, k) => S.data[(((PARTS * LV + k) * N + (y - S.fine.J)) * N + (x - S.fine.I)) * 4], row = []; for (let x = -12; x < 12; x++) row.push(at(x, 7, 1));
+  const step = Math.max(...row.slice(1).map((v, i) => Math.abs(v - row[i]) / v)); assert.ok(row.every((v) => v > 0.01) && step < 0.03, `stripes along the wall: ${step}`);
+});
