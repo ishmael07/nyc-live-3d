@@ -1,12 +1,12 @@
 // Things of a station that come again and again, modelled once and then set down along the platform (Mesh3.put in under.js): columns, lamps, ties, rail clips, benches, baskets, posts.
 // A part stands at its own origin: l to the right, a along the track, h up, in metres. What is left white takes the colour it is given when it is set down.
 import * as THREE from 'three';
-import { THING } from './under.js';
+import { THING, detail } from './under.js';
 const HF = THREE.DataUtils.toHalfFloat, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export const rgb = (hex) => { if (hex[0] === 'r') return hex.match(/\d+/g).map((v) => Math.pow(v / 255, 2.2)); const n = parseInt(hex.replace('#', ''), 16), f = (v) => Math.pow(v / 255, 2.2); return [f(n >> 16), f((n >> 8) & 255), f(n & 255)]; };
 
 export class Part {
-  constructor() { this.p = []; this.a = []; this.u = []; this.c = []; this.k = []; this.i = []; this.n = 0; this.col = [1, 1, 1, 1]; this.kind = THING.plain(); this.T = null; }
+  constructor() { this.low = detail.low; /* few corners: plain edges, bars of four or five sides, no rivets */ this.p = []; this.a = []; this.u = []; this.c = []; this.k = []; this.i = []; this.n = 0; this.col = [1, 1, 1, 1]; this.kind = THING.plain(); this.T = null; }
   /** Colour ('#rrggbb', numbers, or null: the colour it is given later) and kind of what follows. */
   as(kind, col = null, g = 1) { this.kind = kind; const c = col ? (typeof col === 'string' ? rgb(col) : col) : [1, 1, 1]; this.col = [c[0] * g, c[1] * g, c[2] * g, col ? 0 : 1]; return this; }
   /** What fn builds stands at (l, a, h), turned by t radians to the left; inside another at() it moves along with that one. */
@@ -19,6 +19,7 @@ export class Part {
   }
   /** A box with bevelled edges (b metres); skip: sides left out, 'lrfbud' (left, right, front = towards -a, back, up, down). */
   box(l0, l1, a0, a1, h0, h1, b = 0, skip = '') {
+    if (this.low) b = 0;
     const L = [l0, l1], A = [a0, a1], H = [h0, h1], s = [1, -1], P = (i, j, k, x) => [L[i] + (x === 0 ? 0 : s[i] * b), A[j] + (x === 1 ? 0 : s[j] * b), H[k] + (x === 2 ? 0 : s[k] * b)];
     if (!skip.includes('l')) this.quad(P(0, 1, 0, 0), P(0, 0, 0, 0), P(0, 0, 1, 0), P(0, 1, 1, 0), [-1, 0, 0]); if (!skip.includes('r')) this.quad(P(1, 0, 0, 0), P(1, 1, 0, 0), P(1, 1, 1, 0), P(1, 0, 1, 0), [1, 0, 0]);
     if (!skip.includes('f')) this.quad(P(0, 0, 0, 1), P(1, 0, 0, 1), P(1, 0, 1, 1), P(0, 0, 1, 1), [0, -1, 0]); if (!skip.includes('b')) this.quad(P(1, 1, 0, 1), P(0, 1, 0, 1), P(0, 1, 1, 1), P(1, 1, 1, 1), [0, 1, 0]);
@@ -30,13 +31,14 @@ export class Part {
   }
   /** A bar through points; r: its radius or one for each point, seg: sides, caps: closed ends. */
   tube(path, r, seg = 8, caps = false) {
-    let len = 0; const R = path.map((p, i) => { const t = norm(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])), ref = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm(cross(t, ref)), v = cross(u, t), q = Array.isArray(r) ? r[i] : r; if (i) len += Math.hypot(...sub(p, path[i - 1])); const o = []; for (let k = 0; k <= seg; k++) { const a = (k / seg) * 6.283185, c = Math.cos(a), s = Math.sin(a), n = [0, 1, 2].map((e) => u[e] * c + v[e] * s); o.push([[0, 1, 2].map((e) => p[e] + n[e] * q), n, [a * q, len]]); } return { o, t, p }; });
+    if (this.low) seg = Math.max(3, Math.ceil(seg * 0.55)); let len = 0; const R = path.map((p, i) => { const t = norm(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])), ref = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm(cross(t, ref)), v = cross(u, t), q = Array.isArray(r) ? r[i] : r; if (i) len += Math.hypot(...sub(p, path[i - 1])); const o = []; for (let k = 0; k <= seg; k++) { const a = (k / seg) * 6.283185, c = Math.cos(a), s = Math.sin(a), n = [0, 1, 2].map((e) => u[e] * c + v[e] * s); o.push([[0, 1, 2].map((e) => p[e] + n[e] * q), n, [a * q, len]]); } return { o, t, p }; });
     for (let i = 0; i + 1 < R.length; i++) { const k = this.n; for (const x of [R[i], R[i + 1]]) for (const [p, n, u] of x.o) this.vert(p, n, u); for (let j = 0; j < seg; j++) this.i.push(k + j, k + j + 1, k + seg + 2 + j, k + j, k + seg + 2 + j, k + seg + 1 + j); }
     if (caps) for (const [x, d] of [[R[0], -1], [R[R.length - 1], 1]]) { const n = x.t.map((e) => e * d), c = this.vert(x.p, n, [0, 0]), k = this.n; for (const [p] of x.o) this.vert(p, n, [0, 0]); for (let j = 0; j < seg; j++) this.i.push(c, k + j, k + j + 1); }
     return this;
   }
   /** A round body around an upright axis at (l, a): rings [height, radius], smooth unless a ring says so ([h, r, 1]: an edge). sq: how deep as a share of how wide. */
   lathe(l, a, rings, seg = 12, sq = 1) {
+    if (this.low) seg = Math.max(6, Math.ceil(seg * 0.55));
     for (let r = 0; r + 1 < rings.length; r++) { const [h0, r0, e0] = rings[r], [h1, r1, e1] = rings[r + 1], N = (i) => { const d = (j) => { const [x, y] = [rings[j], rings[j + 1]]; return norm([y[0] - x[0], x[1] - y[1], 0]); }, q = d(r); if (i === r ? e0 || r === 0 : e1 || r + 2 === rings.length) return q; const w = i === r ? d(r - 1) : d(r + 1); return norm([q[0] + w[0], q[1] + w[1], 0]); }, n0 = N(r), n1 = N(r + 1), k = this.n;
       for (const [h, R, n] of [[h0, r0, n0], [h1, r1, n1]]) for (let j = 0; j <= seg; j++) { const t = (j / seg) * 6.283185, c = Math.cos(t), s = Math.sin(t); this.vert([l + c * R, a + s * R * sq, h], [c * n[0], s * n[0], n[1]], [t * Math.max(r0, r1), h]); } for (let j = 0; j < seg; j++) this.i.push(k + j, k + j + 1, k + seg + 2 + j, k + j, k + seg + 2 + j, k + seg + 1 + j); }
     return this;
@@ -48,10 +50,11 @@ export class Part {
     return this;
   }
   /** Rivets with round heads on a face: places [l, a, h], n: the way the face looks. */
-  rivets(places, n, r = 0.016, seg = 6) { for (const p of places) { const ref = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm(cross(n, ref)), v = cross(n, u), at = (t, q, z) => [0, 1, 2].map((e) => p[e] + u[e] * Math.cos(t) * q + v[e] * Math.sin(t) * q + n[e] * z), top = this.vert(at(0, 0, r * 0.72), n, [0, 0]), k = this.n; for (const [q, z, w] of [[r * 0.72, r * 0.5, 0.75], [r, 0, 1.6]]) for (let j = 0; j < seg; j++) { const t = (j / seg) * 6.283185; this.vert(at(t, q, z), norm([0, 1, 2].map((e) => (u[e] * Math.cos(t) + v[e] * Math.sin(t)) * w + n[e])), [q * Math.cos(t), q * Math.sin(t)]); } for (let j = 0; j < seg; j++) { const e = (j + 1) % seg; this.i.push(top, k + j, k + e, k + j, k + seg + j, k + seg + e, k + j, k + seg + e, k + e); } } return this; }
+  rivets(places, n, r = 0.016, seg = 6) { if (this.low && r < 0.025) return this; for (const p of places) { const ref = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm(cross(n, ref)), v = cross(n, u), at = (t, q, z) => [0, 1, 2].map((e) => p[e] + u[e] * Math.cos(t) * q + v[e] * Math.sin(t) * q + n[e] * z), top = this.vert(at(0, 0, r * 0.72), n, [0, 0]), k = this.n; for (const [q, z, w] of [[r * 0.72, r * 0.5, 0.75], [r, 0, 1.6]]) for (let j = 0; j < seg; j++) { const t = (j / seg) * 6.283185; this.vert(at(t, q, z), norm([0, 1, 2].map((e) => (u[e] * Math.cos(t) + v[e] * Math.sin(t)) * w + n[e])), [q * Math.cos(t), q * Math.sin(t)]); } for (let j = 0; j < seg; j++) { const e = (j + 1) % seg; this.i.push(top, k + j, k + e, k + j, k + seg + j, k + seg + e, k + j, k + seg + e, k + e); } } return this; }
   done() { return { n: this.n, p: new Float32Array(this.p), a: new Float32Array(this.a), u: new Float32Array(this.u), c: new Float32Array(this.c), k: new Uint16Array(this.k), i: new Uint32Array(this.i) }; }
 }
-export const part = (fn) => { const p = new Part(); fn(p); return p.done(); }; const sides = [-1, 1];
+/** A part, built when it is first set down, once finely and once simply: { n, p, a, u, c, k, i }. */
+export const part = (fn) => { const q = [null, null], of = () => (q[detail.low ? 1 : 0] ||= (() => { const p = new Part(); fn(p); return p.done(); })()); return Object.defineProperties({ of }, Object.fromEntries(['n', 'p', 'a', 'u', 'c', 'k', 'i'].map((e) => [e, { get: () => of()[e] }]))); }; const sides = [-1, 1];
 
 /** A column of the platforms, built up from plates and angles as they were a hundred years ago (style irt, bmt) or rolled in one piece (ind). Its broad faces look along the track. z: height. */
 export function column(style, z) {
@@ -112,7 +115,7 @@ export const bench = (two, n = 5) => part((P) => {
   const b = two ? 0 : 0.245; for (const h of [0.52, 0.685]) P.box(b - 0.018, b + 0.018, -L, L, h, h + 0.15, 0.006); P.box(b - 0.034, b + 0.034, -L - 0.02, L + 0.02, 0.835, 0.872, 0.009); P.as(THING.wood(0.3), '#2c1a10'); for (let i = 1; i < n; i += 2) P.box(two ? -0.44 : -0.2, two ? 0.44 : 0.2, -L + i * U - 0.03, -L + i * U + 0.03, 0, 0.405, 0.004, 'u');
 });
 /** The litter basket: steel slats, a lid with a round hole, a bag. */
-export const basket = part((P) => { const n = 22, R = 0.285; P.as(THING.paint(0.42), '#17191a'); for (let i = 0; i < n; i++) P.at(0, 0, 0, (i / n) * 6.283185, () => P.box(R - 0.008, R + 0.004, -0.029, 0.029, 0.07, 0.83, 0.002, 'ud')); for (const [h, r, e] of [[0, R + 0.006, 0.07], [0.40, R + 0.008, 0.05], [0.80, R + 0.010, 0.05]]) P.lathe(0, 0, [[h, r, 1], [h + e, r, 1]], 22); P.as(THING.plain(0.6), '#0c0d0e').lathe(0, 0, [[0.06, 0.25], [0.82, 0.262]], 14); P.as(THING.plain(0.35), '#1c1f20').lathe(0, 0, [[0.83, R + 0.02, 1], [0.87, R + 0.022], [0.945, R - 0.02], [0.985, 0.17, 1], [0.93, 0.155, 1], [0.86, 0.15]], 22); });
+export const basket = part((P) => { const n = P.low ? 11 : 22, R = 0.285; P.as(THING.paint(0.42), '#17191a'); for (let i = 0; i < n; i++) P.at(0, 0, 0, (i / n) * 6.283185, () => P.box(R - 0.008, R + 0.004, P.low ? -0.058 : -0.029, P.low ? 0.058 : 0.029, 0.07, 0.83, 0.002, 'ud')); for (const [h, r, e] of [[0, R + 0.006, 0.07], [0.40, R + 0.008, 0.05], [0.80, R + 0.010, 0.05]]) P.lathe(0, 0, [[h, r, 1], [h + e, r, 1]], 22); P.as(THING.plain(0.6), '#0c0d0e').lathe(0, 0, [[0.06, 0.25], [0.82, 0.262]], 14); P.as(THING.plain(0.35), '#1c1f20').lathe(0, 0, [[0.83, R + 0.02, 1], [0.87, R + 0.022], [0.945, R - 0.02], [0.985, 0.17, 1], [0.93, 0.155, 1], [0.86, 0.15]], 22); });
 /** A rod from the ceiling with its plate and nut; z: how long. The lower end is the origin. */
 export const rod = (z) => part((P) => { P.as(THING.paint(0.45), '#141516').tube([[0, 0, -0.02], [0, 0, z]], 0.013, 8); P.box(-0.06, 0.06, -0.06, 0.06, z - 0.012, z, 0.003, 'u'); P.lathe(0, 0, [[z - 0.03, 0.026, 1], [z - 0.012, 0.026, 1]], 6); P.box(-0.022, 0.022, -0.03, 0.03, -0.02, 0.025, 0.004); });
 /** A clamp around a pipe of radius r that runs along the track, hung on two short rods. */
@@ -122,3 +125,25 @@ export const flange = (r) => part((P) => { P.as(THING.paint(0.5)); const n = 10,
 /** The black kiosk with a bright screen on both sides and the slim one that calls for help; the screens are pictures of their own (station.js). */
 export const totem = part((P) => { P.as(THING.metal(0.62), '#8e9295').box(-0.42, 0.42, -0.085, 0.085, 0.0, 2.02, 0.012, 'd'); P.as(THING.plain(0.7), '#0a0b0c'); for (const d of sides) P.quad([-0.385, d * 0.0862, 0.62], [0.385, d * 0.0862, 0.62], [0.385, d * 0.0862, 1.98], [-0.385, d * 0.0862, 1.98], [0, d, 0]); P.as(THING.metal(0.5), '#6d7072').box(-0.47, 0.47, -0.16, 0.16, 0, 0.03, 0.006, 'd'); });
 export const help = part((P) => { P.as(THING.plain(0.6), '#1c4fa0').box(-0.13, 0.13, -0.09, 0.09, 0.0, 2.25, 0.018, 'd'); P.as(THING.metal(0.6), '#b9bcbe'); for (const d of sides) { P.quad([-0.10, d * 0.0912, 1.02], [0.10, d * 0.0912, 1.02], [0.10, d * 0.0912, 1.46], [-0.10, d * 0.0912, 1.46], [0, d, 0]); P.as(THING.plain(0.5), '#a3171b'); P.at(-0.045, d * 0.092, 1.14, 0, () => P.rivets([[0, 0, 0]], [0, d, 0], 0.03, 12)); P.as(THING.plain(0.5), '#1d6a35'); P.at(0.045, d * 0.092, 1.14, 0, () => P.rivets([[0, 0, 0]], [0, d, 0], 0.03, 12)); P.as(THING.metal(0.6), '#b9bcbe'); } P.as(THING.light(9), [0.12, 0.35, 1.0]).lathe(0, 0, [[2.25, 0.05, 1], [2.36, 0.05], [2.40, 0.03], [2.41, 0.001]], 12); });
+/** A white board with red bars across it at a slant: w wide, h high, seen from both sides; the middle of its lower edge is the origin, it stands across the track. */
+export const barred = (w, h) => part((P) => {
+  const W = w / 2, t = 0.02, r = 0.145, cut = (Q, x, keep) => { const o = []; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length], A = keep * (a[0] - x) >= 0, B = keep * (b[0] - x) >= 0; if (A) o.push(a); if (A !== B) { const k = (x - a[0]) / (b[0] - a[0]); o.push([x, a[1] + (b[1] - a[1]) * k]); } } return o; };
+  P.as(THING.paint(0.45), '#cfcbc0').box(-W, W, -t, t, 0, h, 0, 'fb'); for (let i = 0, x = -W - h; x < W; x += r, i++) { P.as(THING.paint(0.5), i % 2 ? '#d9d5ca' : '#ae2219'); const Q = cut(cut([[x, 0], [x + r, 0], [x + r + h, h], [x + h, h]], -W, 1), W, -1); for (let e = 1; e + 1 < Q.length; e += 2) for (const d of sides) P.quad(...[0, e, e + 1, Math.min(e + 2, Q.length - 1)].map((q) => [Q[q][0], d * t, Q[q][1]]), [0, d, 0]); }
+  P.as(THING.paint(0.5), '#4c4f50'); for (const e of sides) P.box(e * (W - 0.09) - 0.02, e * (W - 0.09) + 0.02, -t - 0.045, -t, -0.1, h * 0.92, 0.003);
+});
+/** The rail across the end of a platform, w wide, in galvanized pipe; the middle of its foot is the origin. */
+export const stop = (w) => part((P) => { const W = w / 2, n = Math.max(1, Math.round(w / 1.25)), r = 0.021; P.as(THING.metal(0.42), '#8d9294'); for (const h of [0.55, 1.08]) P.tube([[-W, 0, h], [W, 0, h]], r, 8); for (let i = 0; i <= n; i++) { const x = -W + (i * w) / n; P.tube([[x, 0, 0], [x, 0, 1.08]], r, 8); P.lathe(x, 0, [[0, 0.055, 1], [0.012, 0.055], [0.02, 0.03, 1]], 10); P.lathe(x, 0, [[1.055, 0.027], [1.09, 0.027], [1.105, 0.012]], 8); } });
+/** The bridge that slides out to the door of a train where a platform is curved: tread plate round a grating, len long, d deep; its middle at the edge of the platform is the origin, the platform lies towards +l. */
+export const filler = (len = 2.6, d = 0.98) => part((P) => {
+  const L = len / 2, z = 0.026, R = 0.2, T = THING.tread(0.5), c = '#8d9294', s = (l0, l1, a0, a1) => P.quad([l0, a0, z], [l1, a0, z], [l1, a1, z], [l0, a1, z], [0, 0, 1]); P.as(T, c); s(0, d, -L, -L + R); s(0, d, L - R, L); s(d - 0.24, d, -L + R, L - R);
+  P.as(THING.metal(0.4), '#7e8284').quad([d, -L, z], [d, L, z], [d + 0.03, L + 0.01, 0.002], [d + 0.03, -L - 0.01, 0.002], [0.5, 0, 0.8]); for (const e of sides) P.quad([0, e * L, z], [d, e * L, z], [d + 0.03, e * (L + 0.02), 0.002], [0, e * (L + 0.02), 0.002], [0, e * 0.5, 0.8]);
+  P.as(THING.plain(0.1), '#0c0b0a').quad([0.085, -L + R, z - 0.014], [d - 0.24, -L + R, z - 0.014], [d - 0.24, L - R, z - 0.014], [0.085, L - R, z - 0.014], [0, 0, 1]); P.as(THING.plain(0.5), '#6d7274'); const g = P.low ? 0.075 : 0.034; for (let a = -L + R + g / 2; a < L - R; a += g) P.box(0.085, d - 0.24, a - g * 0.26, a + g * 0.26, z - 0.012, z, 0, P.low ? 'dlrfb' : 'dlr');
+  P.as(THING.plain(0.35), '#d8b21c').box(-0.004, 0.085, -L, L, -0.07, z + 0.001, 0.004, 'dr');
+});
+/** The panel between two lamps of the BMT where the voice comes out: a grey plate with an oval of slots; it looks down. */
+export const voice = part((P) => { P.as(THING.paint(0.5), '#74777b').box(-0.150, 0.150, -0.105, 0.105, -0.042, 0.02, 0.004, 'u'); P.as(THING.plain(0.1), '#0b0b0c'); for (let j = -3; j <= 3; j++) { const w = 0.108 * Math.sqrt(1 - (j / 4) ** 2), n = Math.max(2, Math.round(w / 0.016)); if (P.low) { P.quad([-w, j * 0.019 - 0.005, -0.050], [w, j * 0.019 - 0.005, -0.050], [w, j * 0.019 + 0.005, -0.050], [-w, j * 0.019 + 0.005, -0.050], [0, 0, -1]); continue; } for (let i = 0; i < n; i++) { const x = -w + ((i + 0.5) * 2 * w) / n, y = j * 0.019, q = w / n * 0.62; P.quad([x - q, y - 0.0045, -0.050], [x + q, y - 0.0045, -0.050], [x + q, y + 0.0045, -0.050], [x - q, y + 0.0045, -0.050], [0, 0, -1]); } } });
+/** A steel column that stands half in the wall behind the tracks, with the brace that holds the beam above; the wall is at l = 0, the track towards +l. h0, h1: from where to the beam. */
+export const pier = (h0, h1) => part((P) => {
+  const W = 0.09, d = 0.10; P.as(THING.rivet(0.09)).quad([d, -W, h0], [d, W, h0], [d, W, h1], [d, -W, h1], [1, 0, 0], [[-W, h0], [W, h0], [W, h1], [-W, h1]]); P.as(THING.paint(0.3)); for (const e of sides) { P.quad([0, e * W, h0], [d, e * W, h0], [d, e * W, h1], [0, e * W, h1], [0, e, 0]); P.quad([d, e * 0.012, h1 - 0.50], [d + 0.50, e * 0.012, h1], [d + 0.37, e * 0.012, h1], [d, e * 0.012, h1 - 0.37], [0, e, 0]); }
+  P.quad([d, -0.05, h1 - 0.50], [d, 0.05, h1 - 0.50], [d + 0.50, 0.05, h1], [d + 0.50, -0.05, h1], [0.7, 0, -0.7]);
+});

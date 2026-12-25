@@ -8,7 +8,7 @@ export { tex };
 
 // ---- the cross-sections of the stations near by: how light goes back and forth in them. A slot for each, the oldest one gives way
 export const SLOTS = 10; const data = new Uint16Array(NX * ROWS * SLOTS * 4), half = THREE.DataUtils.toHalfFloat, room = new THREE.DataTexture(data, NX, ROWS * SLOTS, THREE.RGBAFormat, THREE.HalfFloatType); room.magFilter = room.minFilter = THREE.LinearFilter; const v4s = (...a) => ({ value: Array.from({ length: SLOTS }, () => new THREE.Vector4(...a)) });
-export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uTubes: { value: 0 },
+export const uni = { uTime: { value: 0 }, uHead: { value: 0 }, uNear: { value: 0 }, uEyeW: { value: new THREE.Vector3() }, uDirW: { value: new THREE.Vector3(1, 0, 0) }, uSun: { value: new THREE.Vector3(0.4, 0.3, 0.8) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uTubes: { value: 0 },
   uRoom: { value: room }, uSec: v4s(-8, 8, -0.2, 4.7), uCols: v4s(999, 999, 999, 999), uTone: v4s(1, 0.95, 0.86, 99), uDeck: v4s(900, 900, 900, 900), ...HEAD };
 const slots = []; let clock = 0;
 /** The slot of a cross-section; it is worked out when it is asked for the first time. key: what tells it apart, sec: see outline() in bounce.js, rows: how far to the right the tubes hang, h: how high, cols: rows of columns, tone: colour of what comes back, beam: height of the underside of the beams (99: none). */
@@ -38,7 +38,7 @@ export const FRAG = `#if defined(WALK) && !defined(OUT2_OFF)
 /*OPEN*/
 #define BAY 1.524
 #define STEP 4.572
-uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead; uniform vec3 uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOut, uTubes; uniform vec4 uTile;
+uniform sampler2D map, uRel, uKind, uRoom; uniform vec4 uSec[${SLOTS}], uCols[${SLOTS}], uTone[${SLOTS}], uDeck[${SLOTS}]; uniform float uMap, uGloss, uGlow, uBump, uHead, uNear; uniform vec3 uDirW, uSun, uSunC, uSky; uniform vec4 uMetre; uniform float uOut, uTubes; uniform vec4 uTile;
 #ifndef HEADED
 uniform float uTime; uniform vec3 uEyeW;
 vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.); return e * .5 + .5; }
@@ -46,6 +46,7 @@ vec2 octN(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0. ? n.
 varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
 float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 4096.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+  float chips(vec2 m) { return vn(m * vec2(21., 13.) + 3.) * .55 + vn(m * 47.) * .28 + vn(m * 133. + 5.) * .17; } // where many coats of paint have come off
   float soft(vec2 p) { return .5 * (vn(mat2(.80, .60, -.60, .80) * p) + vn(mat2(.28, .96, -.96, .28) * p * 1.17 + 5.3)); } // without the squares one sees in a single lattice when a lamp is mirrored in it
 float tubes(float s, float soft) { float q = abs(fract(s / 3.048 + .5) - .5) * 3.048; return smoothstep(1.42 + soft, 1.42 - soft, q); } // 8 ft fixtures end to end with short gaps
 float share(float t) { return (t / (1. + t * t) + atan(t)) * .31831; } // of an endless row: how much of its light comes from its first piece, t times as long as it is far away; .5 is one half of the row
@@ -63,6 +64,7 @@ float mirror(vec3 p, vec3 R, float ro, int k) { vec4 q = uSec[k]; float a = abs(
 void main() {
   vec3 P = vT.xyz, n = normalize(gl_FrontFacing ? vN : -vN); vec4 t = uMap > .5 ? texture2D(map, vUv) : vec4(1.); float kd = floor(vF.w + .004), par = max(vF.w - kd, 0.);
   #ifdef THINGS
+    if (kd > 15.5) { kd -= 16.; float nd = 1. / gl_FragCoord.w; if (nd < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uNear * .55, uNear, nd)) discard; }
     if (kd != 7.) t = vec4(1.);
   #endif
   if (t.a < .4) discard; int k = int(vF.z + .5); vec3 base = t.rgb * vC;
@@ -92,9 +94,13 @@ void main() {
         base = mix(base, one, near); base *= 1. + ((a - .5) * .09 + (b > .985 ? .07 : 0.)) * near; vec2 j = joint(g, wj, pg); J = 1. - (1. - j.x) * (1. - j.y); vec2 e = min(q, 1. - q) * size, s = (step(.5, q) * 2. - 1.) * smoothstep(.0055, .001, e) * fine;
         #ifdef FLOOR
           s *= .06; /* ground flat, joints and all; no two batches of slabs alike, and some rows were laid anew over a trench */
-          { float v = h1(cc + 11.3), old2 = vn(c * vec2(.13, .11) + 2.), run = step(.80, vn(vec2(c.x * .06 + 3., c.y * .55 + 9.))) + step(.86, vn(vec2(c.x * .60 + 19., c.y * .05))); base *= 1. + ((v - .5) * .20 + (old2 - .5) * .16 + step(.93, v) * .20 - step(v, .06) * .18 + min(run, 1.) * step(.22, b) * .22) * near; }
+          { float v = h1(cc + 11.3), old2 = vn(c * vec2(.13, .11) + 2.), run = step(.80, vn(vec2(c.x * .06 + 3., c.y * .55 + 9.))) + step(.86, vn(vec2(c.x * .60 + 19., c.y * .05))); base *= 1. + ((v - .5) * .20 + (old2 - .5) * .16 + step(.93, v) * .20 - step(v, .06) * .18 + min(run, 1.) * step(.22, b) * .22) * near * (par > 0. ? par : .36); } /* the platforms were laid in one go, the halls (kind .9) patched for a hundred years */
         #endif
-        n = normalize(n + (Tu * ((a - .5) * uTile.w + s.x * .5) + Tv * ((b - .5) * uTile.w + s.y * .5)) * near + (Tu * (vn(vUv * uMetre.xy * 31.) - .5) + Tv * (vn(vUv * uMetre.xy * 31. + 40.) - .5)) * .022 * near);
+        n = normalize(n + (Tu * ((a - .5) * uTile.w + s.x * .5) + Tv * ((b - .5) * uTile.w + s.y * .5)) * near 
+        #ifndef FLOOR
+          + (Tu * (vn(vUv * uMetre.xy * 31.) - .5) + Tv * (vn(vUv * uMetre.xy * 31. + 40.) - .5)) * .022 * near
+        #endif
+        );
         float old = step(.9993, h1(cc + 3.7)) * near;
         #ifdef FLOOR
           old = 0.;
@@ -115,7 +121,7 @@ void main() {
   #ifdef FLOOR
     { float a = vn(P.yx * .33 + 3.), b = vn(P.yx * vec2(1.7, 2.3)), c = vn(P.yx * 7.); base *= .74 + .42 * a * (.55 + .45 * b) + .10 * c;
       #ifdef TILES
-        gloss *= .90 + .10 * a; base *= .93; // polished once a night
+        gloss *= .86 + .08 * a; base *= .93; // polished once a night
       #else
         gloss *= .55 + .9 * a * (.5 + .5 * b); // years of soles: some places shine, others are dull
       #endif
@@ -134,9 +140,9 @@ void main() {
   #ifdef THINGS
     { vec2 m = vUv; float fine = clamp(1.5 - max(px.x, px.y) / .004, 0., 1.), dust = vn(P.yx * 6. + P.z * 3.); gloss = .12;
       if (kd < 1.5) { // paint, many coats thick, over steel; 1: with rivets in two rows along the edges, half a width of par metres
-        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = vn(m * vec2(21., 13.) + 3.) * .6 + vn(m * 47.) * .4; if (peel > 0.) n += (Tu * (soft(m * 88. + 4.) - .5) + Tv * (soft(m * 88. + 51.) - .5)) * (.03 + .05 * gloss) * peel; n = normalize(n + (Tu * (soft(m * vec2(23., 15.) + 7.) - .5) + Tv * (soft(m * vec2(23., 15.) + 31.) - .5)) * .016); base *= .95 + .06 * a;
+        gloss = kd < .5 ? par : .62; float peel = clamp(1.5 - max(px.x, px.y) / .0028, 0., 1.), a = mix(.75, vn(m * 130.) + .5 * vn(m * 61. + 9.), peel), chip = fine > 0. ? chips(m) : 0.; if (peel > 0.) n += (Tu * (soft(m * 88. + 4.) - .5) + Tv * (soft(m * 88. + 51.) - .5)) * (.03 + .05 * gloss) * peel; n = normalize(n + (Tu * (soft(m * vec2(23., 15.) + 7.) - .5) + Tv * (soft(m * vec2(23., 15.) + 31.) - .5)) * .016); base *= .95 + .06 * a;
         if (kd > .5) { vec2 q = vec2(abs(m.x) - par + .038, (fract(m.y / .152) - .5) * .152); q.x = min(abs(q.x), abs(abs(m.x) - .055)) * sign(q.x); float l = length(q), s = smoothstep(.0165, .0150, l), nr = clamp(1.6 - max(px.x, px.y) / .012, 0., 1.); n = normalize(n + (Tu * sign(m.x) * q.x + Tv * q.y) / .0165 * s * .85 * nr); base *= 1. - .35 * smoothstep(.0225, .0165, l) * (1. - s) * nr; }
-        float bare = smoothstep(.845, .865, chip + .05 * smoothstep(1.3, .0, abs(Z - .4))) * fine; base = mix(base, vec3(.075, .042, .024), bare); gloss *= 1. - .8 * bare; base *= 1. - .30 * smoothstep(.55, .0, Z) * step(0., Z) * dust; }
+        chip += .035 * smoothstep(1.3, .0, abs(Z - .4)) + .11 * (vn(m * 1.9 + 11.) - .55); /* more of it here than there */ float bare = smoothstep(.812, .822, chip) * fine, coat = smoothstep(.782, .790, chip) * fine; if (coat > .01 && peel > 0.) n = normalize(n + (Tu * (chip - chips(m + vec2(.0016, 0.))) + Tv * (chip - chips(m + vec2(0., .0016)))) * -5. * peel * (1. - bare * .6)); /* steel shows through, with the rim of an older, chalky coat round it */ base = mix(base, base * .62 + vec3(.060, .058, .052), coat); base = mix(base, vec3(.062, .036, .021) * (.7 + .6 * vn(m * 210.)), bare); gloss *= 1. - .55 * coat - .3 * bare; base *= 1. - .30 * smoothstep(.55, .0, Z) * step(0., Z) * dust; }
       else if (kd < 2.5) { metal = 1.; gloss = par; float a = vn(m * vec2(420., 6.)) + .6 * vn(m * vec2(900., 11.) + 5.); base *= .88 + .13 * a; gloss *= .85 + .2 * vn(m * 14.); n = normalize(n + Tu * (vn(m * vec2(500., 9.) + 3.) - .5) * .06 * fine); }
       else if (kd < 3.5) { float a = vn(vec2(m.x * 95. + 2.2 * vn(m * vec2(9., 1.3)), m.y * 2.1)), b = vn(m * vec2(330., 9.)); base *= (.62 + .62 * a) * (.86 + .24 * b); gloss = par * (.8 + .4 * vn(m * 7.)); n = normalize(n + Tu * (b - .5) * .10 * fine); }
       else if (kd < 4.5) { float a = vn(m * 3.1), b = vn(m * 61.), c = vn(m * 190.); base *= .70 + .36 * a + .16 * b + .10 * c; n = normalize(n + (Tu * (b - .5) + Tv * (vn(m * 61. + 9.) - .5)) * .22 * fine); gloss = .10; }
@@ -155,7 +161,10 @@ void main() {
         return; }
       else if (kd < 7.5) { gloss = .86; shine = par; }
       else if (kd < 8.5) { gloss = .04; base *= .85 + .2 * vn(m * 80.); }
-      else { metal = 1.; gloss = .93; }
+      else if (kd < 9.5) { metal = 1.; gloss = .93; }
+      else { // tread plate: lozenges by turns this way and that, worn bright on top
+        metal = .45; gloss = par; vec2 q = m / .036, c = floor(q), e = fract(q) - .5; float odd = mod(c.x + c.y, 2.), w = 1. - smoothstep(.25, .7, max(px.x, px.y) / .036); e = odd > .5 ? vec2(e.x + e.y, e.y - e.x) * .7071 : vec2(e.x - e.y, e.x + e.y) * .7071; vec2 h = vec2(e.x * 1.15, e.y * 3.6), t2 = vec2(e.x * 1.32, e.y * 13.) / max(length(h), 1e-3); float d = length(h), up = smoothstep(.56, .40, d), rim = up * (1. - up) * 4.;
+        t2 = odd > .5 ? vec2(t2.x - t2.y, t2.x + t2.y) * .7071 : vec2(t2.x + t2.y, t2.y - t2.x) * .7071; n = normalize(n + (Tu * t2.x + Tv * t2.y) * rim * .16 * w); base *= mix(1., (.62 + .75 * up) * (.8 + .4 * vn(m * 9.)), w); gloss *= mix(1., .7 + .5 * up, w); }
       if (metal < .5 && kd != 7.) base = mix(base, vec3(.13, .115, .095), smoothstep(.6, .95, n0.z) * (.25 + .5 * dust) * (1. - gloss * .5)); }
   #endif
   if (uBump < 0.) { vec2 q = vUv * -uBump; float e = .35, a = vn(q); n = normalize(n + (Tu * (vn(q + vec2(e, 0.)) - a) + Tv * (vn(q + vec2(0., e)) - a)) * .16); }
@@ -226,7 +235,11 @@ export const mat = (map, { gloss = 0, glow = 0, bump = 0, open = 0, tile = null,
 };
 
 /** The kinds of things that share one surface and one draw: the whole part of a number says which, what is behind the point how glossy (or, for rivets, how wide half the flange is). */
-export const THING = { paint: (g = 0.6) => g, rivet: (half) => 1 + half, metal: (g = 0.6) => 2 + g, wood: (g = 0.5) => 3 + g, stone: () => 4.1, plain: (g = 0.12) => 5 + g, light: (k) => 6 + k / 20, sign: (own = 0) => 7 + own, cloth: () => 8.1, mirror: () => 9.1 };
+export const THING = { paint: (g = 0.6) => g, rivet: (half) => 1 + half, metal: (g = 0.6) => 2 + g, wood: (g = 0.5) => 3 + g, stone: () => 4.1, plain: (g = 0.12) => 5 + g, light: (k) => 6 + k / 20, sign: (own = 0) => 7 + own, cloth: () => 8.1, mirror: () => 9.1, tread: (g = 0.5) => 10 + g };
+/** The same thing, but it dissolves where it hangs right before the lens (uNear): it carries 16 more in its kind. */
+export const HANG = 16;
+/** How fine the painted and the modelled things of the stations are (low: for slow machines). Parts are built once for each of the two. */
+export const detail = { low: false };
 
 const seeded = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; let rnd = seeded(7);
 const dots = (g, w, h, n, a, max = 5) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < 0.55 ? '0,0,0' : '255,246,230'},${rnd() * a})`; const s = 0.6 + rnd() * max; g.fillRect(rnd() * w, rnd() * h, s, s); } };
@@ -283,10 +296,10 @@ export class Mesh3 {
   buf(m) { const k = m?.m ?? m; let q = this.b.get(k); if (!q) this.b.set(k, (q = new Buf())); return q; }
   // corners: [frame, l, h, u, v, colour multiplier?, offset along?] ; n: normal in (across, along, up), or one for each corner
   quad(m, A, n, col = [1, 1, 1], kind = m?.k ?? 0) {
-    const q = this.buf(m), metres = m?.k !== undefined && (kind < 7 || kind >= 8); q.room(4, 6); const o = q.n, hk = HF(kind), hs = HF(this.slot), many = Array.isArray(n[0]), n0 = many ? n[0] : n, X = Math.abs(n0[0]), Y = Math.abs(n0[1]), Z = Math.abs(n0[2]);
+    const q = this.buf(m), K = kind % HANG, metres = m?.k !== undefined && (K < 7 || K >= 8), U = m?.uv; q.room(4, 6); const o = q.n, hk = HF(kind), hs = HF(this.slot), many = Array.isArray(n[0]), n0 = many ? n[0] : n, X = Math.abs(n0[0]), Y = Math.abs(n0[1]), Z = Math.abs(n0[2]);
     for (let j = 0; j < 4; j++) {
       const [f, l, h, u, v, g = 1, a = 0] = A[j], k = o + j, s = f.s + a - this.base; q.p[k * 3] = f.x + f.rx * l - f.ry * a; q.p[k * 3 + 1] = f.y + f.ry * l + f.rx * a; q.p[k * 3 + 2] = f.z + h;
-      if (metres) { q.u[k * 2] = X > Y && X > Z ? s : l; q.u[k * 2 + 1] = Z >= X && Z >= Y ? s : h; } else { q.u[k * 2] = u; q.u[k * 2 + 1] = v; } // things carry their size along: paint, grain and scratches are as big as they are
+      if (metres) { q.u[k * 2] = X > Y && X > Z ? s : l; q.u[k * 2 + 1] = Z >= X && Z >= Y ? s : h; } else if (U) { q.u[k * 2] = U[0] + (U[2] - U[0]) * u; q.u[k * 2 + 1] = U[1] + (U[3] - U[1]) * v; } else { q.u[k * 2] = u; q.u[k * 2 + 1] = v; } // uv: the piece of a larger picture that is this thing's own; things carry their size along: paint, grain and scratches are as big as they are
       q.t[k * 4] = l; q.t[k * 4 + 1] = s; q.t[k * 4 + 2] = h; q.t[k * 4 + 3] = this.st; q.c[k * 4] = C8(col[0] * g); q.c[k * 4 + 1] = C8(col[1] * g); q.c[k * 4 + 2] = C8(col[2] * g); const w = many ? n[j] : n; q.a[k * 4] = N8(w[0]); q.a[k * 4 + 1] = N8(w[1]); q.a[k * 4 + 2] = N8(w[2]);
       for (let e = 0; e < 4; e++) q.r[k * 4 + e] = this.hr[e]; q.f[k * 4] = HF(f.rx); q.f[k * 4 + 1] = HF(f.ry); q.f[k * 4 + 2] = hs; q.f[k * 4 + 3] = hk;
     }
@@ -294,7 +307,8 @@ export class Mesh3 {
   }
   /** Sets a finished part (parts.js) down at distance s, l to the right, h up. mir: -1 = as in a mirror, turn: quarter turns to the left, tint: colour of what the part leaves white (k 1), bend: follows the curve of the line. */
   put(m, part, s, l, h, { mir = 1, turn = 0, tint = null, bend = true } = {}) {
-    const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, a, u, c, k: kd } = part; let was = -1, fr = null, G = null, rx = 0, ry = 0;
+    part = part.of?.() ?? part;
+    const q = this.buf(m), F = this.F, N = part.n; q.room(N, part.i.length); const o = q.n, step = F.length > 1 ? F[1].s - F[0].s : 1, last = F.length - 2, co = [1, 0, -1, 0][turn & 3], si = [0, 1, 0, -1][turn & 3], hs = HF(this.slot), { p, a, u, c } = part, kd = m?.k >= HANG ? (part.kh ||= Uint16Array.from(part.k, (v) => HF(THREE.DataUtils.fromHalfFloat(v) + HANG))) : part.k; let was = -1, fr = null, G = null, rx = 0, ry = 0;
     for (let j = 0; j < N; j++) {
       const x = p[j * 3] * mir, y = p[j * 3 + 1], pl = x * co - y * si, pa = x * si + y * co, S = s + (bend ? pa : 0), t0 = (S - F[0].s) / step, w = Math.max(0, Math.min(last, Math.floor(t0))), t = t0 - w; if (w !== was) { was = w; fr = F[w]; G = F[w + 1]; } const L = l + pl, k = o + j, z = p[j * 3 + 2]; rx = fr.rx + (G.rx - fr.rx) * t; ry = fr.ry + (G.ry - fr.ry) * t; const d = bend ? 0 : pa;
       q.p[k * 3] = fr.x + (G.x - fr.x) * t + rx * L - ry * d; q.p[k * 3 + 1] = fr.y + (G.y - fr.y) * t + ry * L + rx * d; q.p[k * 3 + 2] = fr.z + (G.z - fr.z) * t + h + z; q.u[k * 2] = u[j * 2]; q.u[k * 2 + 1] = u[j * 2 + 1]; q.t[k * 4] = L; q.t[k * 4 + 1] = s + pa - this.base; q.t[k * 4 + 2] = h + z; q.t[k * 4 + 3] = this.st;
