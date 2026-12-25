@@ -20,12 +20,12 @@ export const busText = (route, dest, sbs) => { const r = String(route ?? '').rep
 
 /**
  * createShowcase(canvas | container, { cls | busModel, route, dest, cab, night, autoRotate, number, livery, sbs, view:{az,el,zoom | eye,target,fov},
- *   hero = true (close-up model), doors 0..1, doorSide 'R'|'L', tunnel })
+ *   hero = true (close-up model), lite (fewer triangles, for phones), doors 0..1, doorSide 'R'|'L', tunnel })
  * -> { setVehicle(opts), resize(), dispose(), render(), canvas, ready }
  * The model is built and its shaders are compiled in the background; `ready` (also returned by setVehicle) resolves once it is shown.
  */
 export function createShowcase(target, opts = {}) {
-  const own = !(target instanceof HTMLCanvasElement), canvas = own ? document.createElement('canvas') : target;
+  const lite = !!opts.lite, own = !(target instanceof HTMLCanvasElement), canvas = own ? document.createElement('canvas') : target;
   if (own) { canvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:pan-y'; target.appendChild(canvas); }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -52,7 +52,7 @@ export function createShowcase(target, opts = {}) {
   let turn = 0, ready = Promise.resolve(), size = [18, 3.7];
   function setVehicle(n) { // the previous vehicle stays until the new one can be drawn
     const mine = ++turn, hero = n.hero !== false, bus = !!n.busModel, id = bus ? busModel(n.busModel).id : carClass(n.cls).name, kind = hero ? (bus ? 'heroBus' : 'heroCar') : bus ? 'bus' : 'car';
-    return (ready = Promise.all([requestModel(kind, id, bus ? 'front' : n.cab !== false ? 'cab' : 'mid'), bus && busModel(id).artic ? requestModel(kind, id, 'rear') : null, bulletsReady(), noiseReady()]).then(([first, second]) => {
+    return (ready = Promise.all([requestModel(kind, id, bus ? 'front' : n.cab !== false ? 'cab' : 'mid', lite), bus && busModel(id).artic ? requestModel(kind, id, 'rear', lite) : null, bulletsReady(), noiseReady()]).then(([first, second]) => {
       if (dead || mine !== turn) return; const old = [...group.children]; text.begin(); build({ ...n, busModel: bus ? id : undefined, cls: bus ? undefined : id }, first, second);
       const fresh = group.children.filter((m) => !old.includes(m)); for (const m of fresh) m.visible = false;
       return renderer.compileAsync(scene, cam).then(() => { if (dead) return; for (const m of old) if (m.parent) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } if (mine === turn) { for (const m of fresh) m.visible = true; fit(); render(); } });
@@ -65,8 +65,8 @@ export function createShowcase(target, opts = {}) {
       const m = busModel(o.busModel), look = busLook(o.busModel), liv = (o.livery === 'old' ? 1 : 0) + (o.sbs ? 2 : 0), bend = o.bend ?? 0;
       const d = [text.get(String(o.route ?? '').replace(/^.*_/, '')), text.get(busText(o.route, o.dest, o.sbs)), o.number ?? 0, liv], c = [col.r, col.g, col.b, 0];
       if (hero) {
-        addHero(heroBus(shared, o.busModel, 'front', first), [0, 0, 0, 1, 1, 0, 0, flags | (m.artic ? 0 : 2), ...c, ...d, open, 0, 0, 0]);
-        if (m.artic) addHero(heroBus(shared, o.busModel, 'rear', second), [articJoint(o.busModel), 0, 0, 1, Math.cos(bend), Math.sin(bend), 0, (flags & 8) | 2, ...c, ...d, open, -bend, 0, 0]);
+        addHero(heroBus(shared, o.busModel, 'front', first, lite), [0, 0, 0, 1, 1, 0, 0, flags | (m.artic ? 0 : 2), ...c, ...d, open, 0, 0, 0]);
+        if (m.artic) addHero(heroBus(shared, o.busModel, 'rear', second, lite), [articJoint(o.busModel), 0, 0, 1, Math.cos(bend), Math.sin(bend), 0, (flags & 8) | 2, ...c, ...d, open, -bend, 0, 0]);
       } else { add(first.raw[0], look, [0, 0, 0, 1], [1, 0, 0, flags | (m.artic ? 0 : 2)], c, d);
       if (m.artic) add(second.raw[0], { ...look, xoff: articJoint(o.busModel) }, [articJoint(o.busModel), 0, 0, 1], [Math.cos(bend), Math.sin(bend), 0, 2], c, d); }
       size = [m.len, m.shape === 'coach' ? 3.6 : 3.2];

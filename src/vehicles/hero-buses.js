@@ -6,33 +6,37 @@ import { H, KIND } from './ids.js';
 import { busModel } from './fleet.js';
 import { layerOf } from './ids.js';
 import { SHAPES, ARTIC, articJoint, posterPlace, sbsAt } from './buses.js';
+import { busPlan, furnish, lampRow, wallOf } from './coachwork.js';
 
-const C = { black: rgb('#0b0c0e'), dark: rgb('#1c1e21'), under: rgb('#232528'), roof: rgb('#d9dcdd'), bumper: rgb('#1d1f22'), grey: rgb('#8d9296'), wall: rgb('#c9ccce'), wall2: rgb('#7f868c'), white: rgb('#e8ebec'), rim: rgb('#c2c6c9'), yellow: rgb('#f2c21d'), floor: rgb('#3a3d42'), fold: rgb('#4b4f53'), pad: rgb('#23262a'), stop: rgb('#c8202a'), cab: rgb('#373c42'), cab2: rgb('#4c5259'), steel: rgb('#b4b8bb') };
+export { busRoom } from './coachwork.js';
+
+const C = { black: rgb('#0b0c0e'), dark: rgb('#1c1e21'), under: rgb('#232528'), roof: rgb('#d9dcdd'), bumper: rgb('#1d1f22'), grey: rgb('#8d9296'), wall: rgb('#c9ccce'), wall2: rgb('#7f868c'), white: rgb('#e8ebec'), rim: rgb('#c2c6c9'), yellow: rgb('#f2c21d'), floor: rgb('#3a3d42'), fold: rgb('#2c2e31'), pad: rgb('#23262a'), stop: rgb('#c8202a'), cab: rgb('#373c42'), cab2: rgb('#4c5259'), steel: rgb('#b4b8bb') };
 const FRONT = [1, 0, 0], REAR = [0, 1, 0], SIDE = [0, 0, 0];
 const decal = (key) => [layerOf(key) / 255, 0, 0];
 const lean = (z, z0, z1, p) => Math.pow(Math.max(0, Math.min(1, (z - z0) / (z1 - z0))), p);
 
-export function buildHeroBus(id, part = 'front') {
-  const m = busModel(id), s = SHAPES[m.shape], b = new HB(), g = new HB(), L = m.len, k = m.artic ? L / 18.6 : 1, hw = s.w / 2, coach = !!s.floor, sec = halfSection(s.w, s.h, s.skirt, s.h - 0.42, s.e, 9);
+/** lite: for phones, less than half of the triangles. */
+export function buildHeroBus(id, part = 'front', lite = false) {
+  const P = busPlan(id, part), m = busModel(id), s = SHAPES[m.shape], b = new HB(), g = new HB(), L = m.len, k = m.artic ? L / 18.6 : 1, hw = s.w / 2, coach = !!s.floor, sec = halfSection(s.w, s.h, s.skirt, s.h - 0.42, s.e, 9); b.lite = lite;
   const dx = part === 'rear' ? -articJoint(id) : 0, at = (d) => L / 2 - d + dx, axles = m.artic ? ARTIC.axles.map((a) => a * k) : s.axles, doors = m.artic ? ARTIC.doors.map((d) => d.map((v) => v * k)) : s.doors;
   const jf = m.artic ? (ARTIC.joint - ARTIC.half) * k : L, jr = m.artic ? (ARTIC.joint + ARTIC.half) * k : L, d0 = part === 'rear' ? jr : 0, d1 = part === 'rear' ? L : jf, hasFront = part !== 'rear', hasRear = part === 'rear' || !m.artic;
   const xf = at(hasFront ? s.lean + s.plan + 0.16 : d0), xr = at(hasRear ? L - 0.30 : d1), inside = (a) => a > d0 && a < d1, ax = axles.filter(inside).map(at), drs = doors.filter((d) => inside(d[0])).map(([a, c]) => ({ x0: at(c), x1: at(a) }));
-  const hi = hw - 0.075, fl = coach ? 1.5 : 0.40, zc = coach ? 3.33 : s.h - 0.42, xEnd = hasRear ? xr + (coach ? 0.9 : 1.15) : xr + 0.01, xi = hasFront ? xf + 0.12 : xf - 0.01;
-  const archR = s.r + 0.10, za = s.r, archTop = za + archR + 0.03, band0 = s.sill - 0.05, band1 = s.top + 0.05, doorTop = coach ? 2.75 : s.top + 0.08, sun = [];
+  const hi = hw - 0.075, { fl, zc, xEnd, xi } = P, rooms = { 1: [], [-1]: [] };
+  const archR = s.r + 0.10, za = s.r, archTop = za + archR + 0.03, band0 = s.sill - 0.05, band1 = s.top + 0.05, doorTop = coach ? 2.75 : s.top + 0.02, sun = [];
   const bandEnd = hasRear ? xr + (coach ? 0.9 : m.shape === 'lfs' ? 0.5 : 0.75) : xr, bandFront = xf - 0.02;
   // ---------------------------------------------------------------- sides
   for (const side of [1, -1]) {
     const right = side < 0, arches = ax.map((x) => ({ x0: x - archR - 0.02, x1: x + archR + 0.02, z0: s.skirt, z1: archTop, arch: x })), dh = right ? drs.map((d) => ({ ...d, z0: s.skirt + 0.02, z1: doorTop, door: 1 })) : [], wins = [];
     let segs = [[bandEnd + 0.06, bandFront - 0.04]]; for (const d of dh) segs = segs.flatMap(([p, q]) => (d.x1 + 0.05 <= p || d.x0 - 0.05 >= q ? [[p, q]] : [[p, d.x0 - 0.05], [d.x1 + 0.05, q]])).filter(([p, q]) => q - p > 0.35);
-    for (const [p, q] of segs) { const n = Math.max(1, Math.round((q - p) / s.pane)), w = (q - p) / n; for (let i = 0; i < n; i++) { const first = hasFront && i === n - 1 && q > bandFront - 0.2; wins.push({ x0: p + i * w + 0.03, x1: p + (i + 1) * w - 0.03, z0: s.sill, z1: s.top, first }); } }
+    for (const [p, q] of segs) { const n = Math.max(1, Math.round((q - p) / s.pane)), w = (q - p) / n; for (let i = 0; i < n; i++) { const first = hasFront && i === n - 1 && q > bandFront - 0.2; const xw = p + (i + 1) * w - 0.03; wins.push({ x0: p + i * w + 0.03, x1: xw, z0: P.step && xw < P.xs + 0.35 ? s.sill2 ?? s.sill : s.sill, z1: s.top, first }); } } /* over the platform at the back the panes are lower */ rooms[side].push(...wins);
     const holes = [...arches, ...dh, ...wins];
     b.set(1); b.wall(side, hw, xr, xf, [{ z0: s.skirt, z1: band0, mat: M.BUS, col: SIDE }, { z0: band0, z1: band1, mat: M.BUS, col: SIDE }, { z0: band1, z1: s.h - 0.42, mat: M.BUS, col: SIDE }], [...holes, { x0: bandEnd, x1: bandFront, z0: band0, z1: band1 }]);
     b.wall(side, hw, bandEnd, bandFront, [{ z0: band0, z1: band1, mat: H.GLOSS, col: C.black }], holes);
     b.quad([xr, side * hw, s.skirt], [xf, side * hw, s.skirt], [xf, side * (hw - 0.05), s.skirt], [xr, side * (hw - 0.05), s.skirt], [0, 0, -1], C.black, H.RUBBER);
     for (const h of wins) {
-      const drv = h.first; b.set(1).window(side, hw, h, 0.07, C.black, H.GLOSS, 0.014, hw - 0.007); b.set(drv ? 0.35 : 0.8).reveal(side, hw - 0.012, hi, h.x0, h.x1, h.z0, h.z1, C.wall2, H.LINER);
+      const drv = h.first; b.set(1).window(side, hw, h, 0.07, C.black, H.GLOSS, 0.014, hw - 0.007);
       g.set(1).panel(side, hw - 0.009, h.x0 + 0.01, h.x1 - 0.01, h.z0 + 0.01, h.z1 - 0.01, [coach ? 0.38 : drv ? 0.78 : 0.62, 0, 0], 0); if (!right) sun.push([h.x0, h.x1, h.z0, h.z1]);
-      if (!coach && !drv) { b.set(1).box(h.x0 + 0.01, h.x1 - 0.01, Math.min(side * (hw - 0.03), side * (hw - 0.002)), Math.max(side * (hw - 0.03), side * (hw - 0.002)), h.z1 - 0.345, h.z1 - 0.315, C.black, H.GLOSS); }
+      if (!coach && !drv) { b.set(1).box(h.x0 + 0.01, h.x1 - 0.01, Math.min(side * (hw - 0.03), side * (hw - 0.002)), Math.max(side * (hw - 0.03), side * (hw - 0.002)), h.z1 - 0.320, h.z1 - 0.282, C.black, H.RUBBER); }
       if (drv && !right && !coach) b.set(1).box((h.x0 + h.x1) / 2 - 0.012, (h.x0 + h.x1) / 2 + 0.012, hw - 0.03, hw - 0.004, h.z0, h.z1, C.black, H.GLOSS); // sliding driver's window
     }
     // wheel arches, wheels
@@ -75,58 +79,21 @@ export function buildHeroBus(id, part = 'front') {
   if (!coach && hasFront) b.bbox(at(3.0), at(2.3), -0.35, 0.35, s.h - 0.05, s.h + 0.06, C.roof, H.PLASTIC, 0.03);
   if (m.artic) {
     const O = (y, z0, z1, r) => { const o = []; for (const [cy, cz, a] of [[y - r, z1 - r, 0], [-y + r, z1 - r, 1], [-y + 0.05, z0 + 0.05, 2], [y - 0.05, z0 + 0.05, 3]]) for (let i = 0; i <= 3; i++) { const t = ((a + i / 3) * Math.PI) / 2, q = a < 2 ? r : 0.05; o.push([cy + q * Math.cos(t), cz + q * Math.sin(t)]); } return o; };
-    const xe = hasFront ? xr : xf, d = hasFront ? -1 : 1, big = O(hw - 0.004, s.skirt + 0.01, s.h - 0.02, 0.36), hole = O(0.86, fl, zc - 0.10, 0.12), P = (o, x) => o.map(([y, z]) => [x, y, z]); b.set(0.6).strip(P(big, xe), P(hole, xe), C.dark, H.PLASTIC);
+    const xe = hasFront ? xr : xf, d = hasFront ? -1 : 1, big = O(hw - 0.004, s.skirt + 0.01, s.h - 0.02, 0.36), hole = O(1.0, fl, zc - 0.06, 0.14), low = s.top + 0.17, edge = [[1.0, low], [0.95, low + (zc - 0.06 - low) * 0.42], [0.82, low + (zc - 0.06 - low) * 0.78], [0.60, zc - 0.06]], P = (o, x) => o.map(([y, z]) => [x, y, z]); for (let i = 0; i < 4; i++) { hole[i] = edge[i]; hole[7 - i] = [-edge[i][0], edge[i][1]]; } /* its upper corners follow the coving */ b.set(0.34).strip(P(big, xe), P(hole, xe), C.dark, H.PLASTIC);
     if (!hasFront) { // folds between both halves; the vertex shader spreads the bend over them
-      const N = 26, half = ARTIC.half * k; for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, r0 = i & 1 ? 0.075 : 0.012, r1 = i & 1 ? 0.012 : 0.075, ring = (t, r) => P(O(hw - r, s.skirt + 0.05 + r, s.h - 0.03 - r, 0.34), -half + 2 * half * t), A = ring(t0, r0), B = ring(t1, r1);
+      const N = 26, half = ARTIC.half * k; for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, r0 = i & 1 ? 0.075 : 0.012, r1 = i & 1 ? 0.012 : 0.075, ring = (t, r) => P(O(hw - r, s.skirt - 0.05 + r, s.h - 0.03 - r, 0.34), -half + 2 * half * t), A = ring(t0, r0), B = ring(t1, r1);
         for (let j = 0; j < A.length; j++) { const n = (j + 1) % A.length, u = b.x.length; b.set(1, KIND.FOLD, 0, 0); b.quad(A[j], A[n], B[n], B[j], [0, 0, 1], C.fold, H.FOLD); for (let q = u; q < b.x.length; q += 4) { const px = b.p[(q / 4) * 3]; b.x[q + 2] = (px + half) / (2 * half); b.x[q] = Math.abs(px - A[0][0]) < 1e-5 ? (i & 1 ? 0.45 : 1) : i & 1 ? 1 : 0.45; } } }
     }
   }
-  inside_(b, g, { m, s, k, hw, hi, fl, zc, coach, xi, xEnd, xf, xr, ax, drs, hasFront, hasRear, archR, doorTop, at });
-  if (hasFront) front(b, g, s, m, at, sec, xf); if (hasRear) rear(b, g, s, m, at, sec, xr, L);
+  furnish(b, g, { P, wins: rooms, lite, doorTop }); if (hasFront) { cabOf(b, g, { s, hw, hi, fl, zc, coach, at }); front(b, g, s, m, at, sec, xf); } if (hasRear) rear(b, g, s, m, at, sec, xr, L);
   const shell = b.seal();
-  return { solid: b, glass: g, tris: b.tris + g.tris, info: { shell, folk: b.folk || [], dim: [hw, fl, s.h, L / 2], inn: [hi, fl, zc, hasFront ? xf + 0.06 : xi + 0.01], xin: [xEnd - 0.01, hasFront ? at(1.9) : xi + 0.01], holes: sun, belly: s.skirt + 0.015, doorTop, face: 0, sideLed: 1 } };
-}
-
-const PROF = [[0.0, 0.40], [0.43, 0.40], [0.455, 0.43], [0.43, 0.46], [0.08, 0.44], [0.03, 0.56], [-0.05, 0.98], [-0.075, 1.0], [-0.10, 0.98], [-0.04, 0.42]], SEW = [[2, 2], [0, 0.03], [0.03, 0.06], [0.06, 0.46], [0.46, 0.58], [0.58, 0.97], [0.97, 1], [2, 2], [2, 2]]; // SEW: where each strip lies on the pad, 0 = front lip .. 1 = top of the back, 2 = bare shell
-function seat(b, x, ya, yb, z, q) { // a moulded shell with a thin pad in it; uv.x = seat number and how far across
-  const p = (i, y) => [x + PROF[i][0], y, z + PROF[i][1]], bare = Array(4).fill([q + 0.5, 2, 0, q]); b.set(1);
-  for (let i = 0; i + 1 < PROF.length; i++) { const [v, w] = SEW[i]; b.quad(p(i, ya), p(i, yb), p(i + 1, yb), p(i + 1, ya), [0.3, 0, 1], [1, 1, 1], H.SEAT, [[q + 0.002, v, 0, q], [q + 0.998, v, 0, q], [q + 0.998, w, 0, q], [q + 0.002, w, 0, q]]); }
-  for (const y of [ya + 0.01, yb - 0.01]) { b.quad([x - 0.04, y, z + 0.42], [x + 0.44, y, z + 0.40], [x + 0.44, y, z + 0.46], [x + 0.05, y, z + 0.46], [0, 1, 0], [1, 1, 1], H.SEAT, bare); b.quad([x - 0.05, y, z + 0.42], [x + 0.05, y, z + 0.46], [x - 0.05, y, z + 0.98], [x - 0.10, y, z + 0.98], [0, 1, 0], [1, 1, 1], H.SEAT, bare); }
-}
-function inside_(b, g, o) {
-  const { m, s, k, hw, hi, fl, zc, coach, xi, xEnd, ax, drs, hasFront, hasRear, archR, at } = o, xDrv = hasFront ? at(1.95) : xi, rearAx = hasRear ? ax[0] !== undefined ? Math.max(...ax.filter((x) => x < (hasFront ? 0 : xi))) : xEnd : null, step = !coach && hasRear && !m.artic ? 0.36 : !coach && hasRear ? 0.36 : 0, xs = step ? rearAx + archR + 0.75 : xEnd;
-  const floor = (x0, x1, z) => { if (x1 > x0) b.set(0.9).quad([x0, -hi, z], [x1, -hi, z], [x1, hi, z], [x0, hi, z], [0, 0, 1], C.floor, H.FLOOR); }; floor(xs, xi, fl + 0.002); if (step) { floor(xEnd, xs, fl + step); b.set(0.6).quad([xs, -hi, fl], [xs, hi, fl], [xs, hi, fl + step], [xs, -hi, fl + step], [1, 0, 0], C.yellow, H.STEP); }
-  for (const side of [1, -1]) {
-    const dh = side < 0 ? drs.map((d) => ({ ...d, z0: 0, z1: o.doorTop })) : [], x1 = xi - 0.05; b.set(0.9);
-    b.wall(side, hi, xEnd, x1, [{ z0: fl, z1: s.sill - 0.001, mat: H.LINER, col: C.wall2 }, { z0: s.sill, z1: s.top, mat: H.LINER, col: C.wall }, { z0: s.top + 0.001, z1: zc - 0.12, mat: H.LINER, col: C.wall }], [...dh, { x0: xEnd + 0.05, x1, z0: s.sill, z1: s.top }]);
-    const P = [[hi, zc - 0.12], [hi - 0.22, zc - 0.03], [hi - 0.27, zc - 0.012], [hi - 0.41, zc - 0.004], [0, zc]], Q = (i, col, mat, uv) => b.quad([xEnd, side * P[i][0], P[i][1]], [x1, side * P[i][0], P[i][1]], [x1, side * P[i + 1][0], P[i + 1][1]], [xEnd, side * P[i + 1][0], P[i + 1][1]], [0, -side, -1], col, mat, uv), n = Math.round((x1 - xEnd) / 0.8);
-    Q(0, C.white, coach ? H.LINER : H.ADS, [[0, 0, 0, 0], [n, 0, 0, 0], [n, 1, 0, 0], [0, 1, 0, 0]]); Q(1, C.wall, H.LINER); Q(2, C.white, H.LAMPIN); Q(3, C.wall, H.LINER);
-    b.set(1).tube([[xEnd + 0.4, side * (hi - 0.62), zc - 0.24], [xDrv - 0.4, side * (hi - 0.62), zc - 0.24]], 0.016, 6, C.yellow, H.GLOSS);
-    if (!coach) {
-      for (let x = xEnd + 1.1; x < xDrv - 0.7; x += 0.76) { const y = side * (hi - 0.62), z = zc - 0.245, D = C.pad; if (dh.some((d) => x > d.x0 - 0.1 && x < d.x1 + 0.1)) continue; b.set(1).box(x - 0.012, x + 0.012, y - 0.018, y + 0.018, z - 0.10, z + 0.019, D, H.PLASTIC, 'Z'); for (const q of [-1, 1]) b.quad([x - 0.008, y + q * 0.008, z - 0.095], [x + 0.008, y + q * 0.008, z - 0.095], [x + 0.008, y + q * 0.042, z - 0.17], [x - 0.008, y + q * 0.042, z - 0.17], [0, q, 0], D, H.PLASTIC); b.box(x - 0.010, x + 0.010, y - 0.045, y + 0.045, z - 0.187, z - 0.168, D, H.PLASTIC); } // straps to hold on to
-      const cord = []; for (let x = xEnd + 0.1, i = 0; x < xDrv - 0.3; x += s.pane / 2, i++) cord.push([x, side * (hi - 0.014), s.top + (i & 1 ? 0.028 : 0.058)]); let run = []; for (const p of [...cord, null]) { if (p && !dh.some((d) => p[0] > d.x0 - 0.05 && p[0] < d.x1 + 0.05)) { run.push(p); continue; } if (run.length > 1) b.set(1).tube(run, 0.0042, 4, C.yellow, H.GLOSS); run = []; } // the cord that rings for the next stop
-    }
-    // wheel housings
-    for (const x of ax) if (!(step && x < xs) && !coach) b.set(0.7).bbox(Math.max(xEnd, x - archR - 0.05), Math.min(x1, x + archR + 0.05), ...(side > 0 ? [hi - 0.42, hi] : [-hi, -hi + 0.42]), fl, s.r * 2 + 0.14, C.wall2, H.PLASTIC, 0.04);
-    // seats, two and two, looking forward
-    let id = side > 0 ? 7 : 40; for (let x = xEnd + 0.55; x < xDrv - 1.0; x += coach ? 0.80 : 0.76) {
-      if (dh.some((d) => x > d.x0 - 0.75 && x < d.x1 + 0.35)) continue; const nearAx = !coach && !(step && x < xs) && ax.some((a) => Math.abs(a - x - 0.2) < archR + 0.25); if (nearAx) continue;
-      const z = step && x < xs ? fl + step : fl, w = 0.88, y0 = side > 0 ? hi - w - 0.02 : -hi + 0.02; for (const q of [0, 1]) seat(b, x, y0 + (q * w) / 2, y0 + ((q + 1) * w) / 2, z, q);
-      b.tube([[x + 0.2, side * (hi - w * 0.55), z], [x + 0.2, side * (hi - w * 0.55), z + 0.41]], 0.03, 6, C.grey, H.POLE); b.tube([[x - 0.08, side * (hi - w + 0.02), z + 0.98], [x - 0.08, side * (hi - w + 0.02), z + 1.05], [x - 0.10, side * (hi - w * 0.5), z + 1.06]], 0.013, 5, C.yellow, H.GLOSS);
-      if (Math.round(x * 3) % 3 === 0) b.tube([[x - 0.10, side * (hi - w), z + 0.9], [x - 0.10, side * (hi - 0.62), zc - 0.24]], 0.015, 6, C.yellow, H.GLOSS);
-      b.person(x + 0.13, side * (hi - 0.25), z, 0, id++, true); if (id % 2) b.person(x + 0.13, side * (hi - 0.68), z, 0, id + 100, true);
-    }
-  }
-  if (!coach) for (const d of drs) { const x = (d.x0 + d.x1) / 2; for (const xx of [d.x0 - 0.05, d.x1 + 0.05]) b.set(1).tube([[xx, -hi + 0.5, fl], [xx, -hi + 0.5, zc - 0.02]], 0.017, 7, C.yellow, H.GLOSS); if (x < xDrv - 1) { b.set(1).box(x - 0.09, x + 0.09, -hi, -hi + 0.02, o.doorTop + 0.05, o.doorTop + 0.09, C.white, M.DOORLED); for (const xx of [d.x0 - 0.05, d.x1 + 0.05]) { b.bbox(xx - 0.026, xx + 0.026, -hi + 0.47, -hi + 0.53, fl + 1.12, fl + 1.22, C.pad, H.PLASTIC, 0.01); b.box(xx - 0.028, xx + 0.028, -hi + 0.486, -hi + 0.514, fl + 1.15, fl + 1.19, C.stop, H.GLOSS); } b.person(x + 0.4, 0.05, fl, 1.9, 200, false); b.person(x - 0.35, -0.1, fl, -1.3, 202, false); } }
-  if (hasRear) { b.set(0.9); const x = xEnd; b.quad([x, -hi, fl], [x, hi, fl], [x, hi, zc], [x, -hi, zc], [1, 0, 0], C.wall, H.LINER);
-    if (!coach) { const y = hi - 0.905, z = fl + step; seat(b, x + 0.55, -y, y, z, 1); b.set(0.6).box(x + 0.52, x + 0.92, -y + 0.03, y - 0.03, z, z + 0.40, C.cab, H.PLASTIC, 'zZ'); b.person(x + 0.68, 0, z, 0, 99, true); b.set(0.9).quad([x + 0.008, -0.62, zc - 0.62], [x + 0.008, 0.62, zc - 0.62], [x + 0.008, 0.62, zc - 0.30], [x + 0.008, -0.62, zc - 0.30], [1, 0, 0], [0, 0, 0], M.GRILLE); } } // the seat in the middle of the back row, the grille of the cooling
-  if (hasFront) cabOf(b, g, o);
+  return { solid: b, glass: g, tris: b.tris + g.tris, info: { shell, folk: b.folk || [], dim: [hw, fl, s.h, L / 2], inn: [hi, fl, zc, hasFront ? xf + 0.06 : 40], xin: [hasRear ? xEnd - 0.01 : -40, hasFront ? at(1.9) : 40] /* 40: open to the other half */, holes: sun, room: lampRow(P), wall: wallOf(P), belly: s.skirt + 0.015, doorTop, face: 0, sideLed: 1 } };
 }
 
 /** The driver's place, and what one passes on getting on: a wall with shields of glass, the instrument panel, the fare box, the card reader and the sign that says STOP REQUESTED. */
 function cabOf(b, g, { s, hw, hi, fl, zc, coach, at }) {
   const z = coach ? fl - 0.25 : fl + 0.12, x = at(coach ? 1.75 : 1.72), y = hw - 0.72, sx = x + 0.55, xw = x - 0.42, K = C.black, D = C.cab, PL = H.PLASTIC, w1 = s.ws[1];
-  b.set(0.8).bbox(x - 0.32, x - 0.20, y - 0.25, y + 0.25, z + 0.42, z + 1.06, C.pad, PL, 0.045); b.bbox(x - 0.32, x - 0.23, y - 0.13, y + 0.13, z + 1.08, z + 1.28, C.pad, PL, 0.035); b.bbox(x - 0.22, x + 0.28, y - 0.25, y + 0.25, z + 0.34, z + 0.47, C.pad, PL, 0.035); b.set(0.5).bbox(x - 0.16, x + 0.16, y - 0.16, y + 0.16, fl, z + 0.34, K, PL, 0.02); b.person(x - 0.05, y, z + 0.02, 0, 3, true, KIND.DRIVER);
+  b.set(0.8).bbox(x - 0.32, x - 0.20, y - 0.25, y + 0.25, z + 0.42, z + 1.06, C.pad, PL, 0.045); b.bbox(x - 0.32, x - 0.23, y - 0.13, y + 0.13, z + 1.08, z + 1.28, C.pad, PL, 0.035); b.bbox(x - 0.22, x + 0.28, y - 0.25, y + 0.25, z + 0.34, z + 0.47, C.pad, PL, 0.035); b.set(0.5).bbox(x - 0.16, x + 0.16, y - 0.16, y + 0.16, fl, z + 0.34, K, PL, 0.02);
   const W = (a, r = 1) => [sx + 0.09 * Math.cos(a) * r, y + 0.23 * Math.sin(a) * r, z + 0.78 + 0.20 * Math.cos(a) * r], ring = []; for (let i = 0; i <= 18; i++) ring.push(W((i / 18) * 2 * Math.PI)); b.set(1).tube(ring, 0.015, 6, K, PL); for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) b.tube([W(a, 0.2), W(a, 0.97)], 0.013, 5, C.pad, PL); b.tube([[sx - 0.015, y, z + 0.79], [sx + 0.03, y, z + 0.76], [sx + 0.2, y, z + 0.5]], [0.055, 0.045, 0.035], 8, K, PL, true);
   // instrument panel: low towards the door, a hood with dials and lamps in front of the driver, a row of switches under the side window
   b.set(0.75).bbox(sx + 0.10, at(0.62), -hw + 0.35, hw - 0.12, fl + 0.05, z + 0.46, D, PL, 0.05); b.bbox(sx + 0.13, at(0.66), y - 0.40, y + 0.36, z + 0.44, z + 0.76, C.pad, PL, 0.06);
@@ -136,7 +103,7 @@ function cabOf(b, g, { s, hw, hi, fl, zc, coach, at }) {
   b.set(1).box(at(0.86), at(0.85), 0.12, hi - 0.06, w1 - 0.22, w1 + 0.03, K, PL); b.bbox(at(0.90), at(0.86), -0.86, -0.56, w1 - 0.10, w1 + 0.06, K, H.GLOSS, 0.015); b.quad([at(0.903), -0.57, w1 - 0.09], [at(0.903), -0.85, w1 - 0.09], [at(0.903), -0.85, w1 + 0.05], [at(0.903), -0.57, w1 + 0.05], [-1, 0, 0], C.white, H.MIRROR); // sun visor, the mirror for looking back
   const xs = at(coach ? 1.9 : 1.02), z1 = zc - 0.055, z0 = z1 - 0.15; b.box(xs, xs + 0.07, -0.47, 0.47, z0, z1, K, H.GLOSS); face([[xs - 0.004, 0.43, z0 + 0.028], [xs - 0.004, -0.43, z0 + 0.028], [xs - 0.004, -0.43, z1 - 0.028], [xs - 0.004, 0.43, z1 - 0.028]], M.DEST, [0, 1, 0], [[-0.43, -0.047, 0.43, 0.047], [0.43, -0.047, 0.43, 0.047], [0.43, 0.047, 0.43, 0.047], [-0.43, 0.047, 0.43, 0.047]]);
   // fare box with its steel case, reader for cards and phones on a stalk
-  const xb = at(coach ? 1.30 : 1.36), yb = coach ? -0.05 : -0.08; b.set(0.9).bbox(xb - 0.12, xb + 0.12, yb - 0.13, yb + 0.12, fl, fl + 0.86, C.steel, M.RSTEEL, 0.02); b.set(1).bbox(xb - 0.145, xb + 0.145, yb - 0.16, yb + 0.14, fl + 0.86, fl + 1.05, K, H.GLOSS, 0.03); b.bbox(xb - 0.06, xb + 0.06, yb - 0.08, yb + 0.02, fl + 1.05, fl + 1.085, C.steel, H.RIM, 0.012);
+  const xb = at(coach ? 1.30 : 1.36), yb = coach ? -0.05 : -0.08; b.set(0.9).bbox(xb - 0.12, xb + 0.12, yb - 0.13, yb + 0.12, fl, fl + 0.86, C.steel, M.RSTEEL, 0.02); b.set(1).bbox(xb - 0.145, xb + 0.145, yb - 0.16, yb + 0.14, fl + 0.86, fl + 1.05, C.rim, PL, 0.03); b.bbox(xb - 0.06, xb + 0.06, yb - 0.08, yb + 0.02, fl + 1.05, fl + 1.085, C.steel, H.RIM, 0.012);
   b.quad([xb - 0.08, yb - 0.163, fl + 0.915], [xb + 0.08, yb - 0.163, fl + 0.915], [xb + 0.08, yb - 0.163, fl + 0.985], [xb - 0.08, yb - 0.163, fl + 0.985], [0, -1, 0], [2 / 255, 0, 0], H.DIALS, U);
   const xo = xb + 0.27, yo = yb - 0.13; b.tube([[xo, yo + 0.05, z + 0.40], [xo, yo + 0.05, fl + 0.98], [xo, yo + 0.01, fl + 1.06]], 0.02, 7, K, PL); b.bbox(xo - 0.075, xo + 0.075, yo - 0.03, yo + 0.012, fl + 1.00, fl + 1.24, K, H.GLOSS, 0.018); b.quad([xo - 0.055, yo - 0.033, fl + 1.045], [xo + 0.055, yo - 0.033, fl + 1.045], [xo + 0.055, yo - 0.033, fl + 1.205], [xo - 0.055, yo - 0.033, fl + 1.205], [0, -1, 0], [3 / 255, 0, 0], H.DIALS, U);
   if (coach) return;
@@ -192,13 +159,4 @@ function rear(b, g, s, m, at, sec, xr, L) {
   const small = (y, z, a, e, t) => { f.patch(y - a - 0.012, y + a + 0.012, z - e - 0.012, z + e + 0.012, 0.004, C.black, H.GLOSS); f.patch(y - a, y + a, z - e, z + e, 0.009, [1, 0, 0], t); };
   for (const t of [1, -1]) { const y = t * (hw - 0.17); lampOn(f, y, 1.36, 0.066, H.LENSR); lampOn(f, y, 1.18, 0.066, H.LENSR); lampOn(f, y, 1.00, 0.066, H.LENSA); lampOn(f, y, 0.82, 0.05, H.OPGLASS); small(t * (hw - 0.42), Ht - 0.42, 0.08, 0.02, H.LENSR); } small(0, Ht - 0.24, 0.16, 0.014, H.LENSR);
   f.digits(0.42, s.skirt + 0.10, 0.13, 4, 0.070, C.white); f.patch(-1.12, -0.90, Ht - 0.98, Ht - 0.76, 0.004, decal('mta'), M.DECAL); f.patch(-0.50, -0.18, s.skirt + 0.07, s.skirt + 0.21, 0.068, [0.93, 0.80, 0.35], H.PLASTIC);
-}
-
-/** Where one can walk and sit in the front part of a bus, in its own metres (x forward from the middle, y to the left). */
-export function busRoom(id) {
-  const m = busModel(id), s = SHAPES[m.shape], L = m.len, k = m.artic ? L / 18.6 : 1, hw = s.w / 2, coach = !!s.floor, at = (d) => L / 2 - d, ax = (m.artic ? ARTIC.axles.map((a) => a * k) : s.axles), jf = m.artic ? (ARTIC.joint - ARTIC.half) * k : L, axles = ax.filter((a) => a < jf).map(at);
-  const drs = (m.artic ? ARTIC.doors.map((d) => d.map((v) => v * k)) : s.doors).filter((d) => d[0] < jf).map(([a, c]) => ({ x0: at(c), x1: at(a) })), hi = hw - 0.075, fl = coach ? 1.5 : 0.40, zc = coach ? 3.33 : s.h - 0.42, xr = at(m.artic ? jf : L - 0.30), xEnd = m.artic ? xr + 0.01 : xr + (coach ? 0.9 : 1.15), xDrv = at(1.95), archR = s.r + 0.10;
-  const step = !coach && !m.artic ? 0.36 : 0, xs = step ? Math.max(...axles.filter((x) => x < 0)) + archR + 0.75 : xEnd, seats = [], rows = []; let first = xEnd;
-  for (const side of [1, -1]) { const dh = side < 0 ? drs : []; let n = side > 0 ? 7 : 40; for (let x = xEnd + 0.55; x < xDrv - 1.0; x += coach ? 0.80 : 0.76) { if (dh.some((d) => x > d.x0 - 0.75 && x < d.x1 + 0.35)) continue; if (!coach && !(step && x < xs) && axles.some((a) => Math.abs(a - x - 0.2) < archR + 0.25)) continue; first = Math.max(first, x + 0.5); rows.push([side, x - 0.1, x + 0.48]); n++; if (n % 2 === 0) seats.push({ u: x + 0.13, v: side * (hi - 0.68), z: step && x < xs ? fl + step : fl, h: 0 }); } }
-  return { hw, hi, fl, zc, step, xs, x0: xEnd + (coach || m.artic ? 0.3 : 1.15) /* in front of the back row */, x1: at(1.2), drs, rows, seats, axles, arch: archR, driver: at(1.72) - 0.42, len: L, coach };
 }

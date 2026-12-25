@@ -55,7 +55,7 @@ async function boot() {
   const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);
   const net = Object.assign(new Network(subway), { layouts: plats }), bus = new Buses(busJson, BASE);
   const busStops = busJson.stops; for (const s of busStops) { const [x, y] = toLocal(s[2], s[3]); s[5] = x; s[6] = y; }
-  const routeStops = new Map(); for (const s of busStops) for (const r of s[4]) { const id = bus.order[r]; if (!routeStops.has(id)) routeStops.set(id, []); routeStops.get(id).push([s[5], s[6]]); } bus.stopsOf = (id) => routeStops.get(id);
+  const routeStops = new Map(); busStops.forEach((s, i) => { for (const r of s[4]) { const id = bus.order[r]; if (!routeStops.has(id)) routeStops.set(id, []); routeStops.get(id).push([s[5], s[6], i]); } }); bus.stopsOf = (id) => routeStops.get(id);
   const stopIx = new Map(busStops.map((s, i) => [s[0], i]));
   const stopById = (id) => { const i = stopIx.get(String(id).replace(/^.*_/, '')); return i == null ? null : Object.assign([...busStops[i]], { i }); };
   $('bootmsg').textContent = 'Finding every train';
@@ -90,7 +90,7 @@ async function boot() {
     focusPoint() { return this.me ? { at: this.me, me: true } : { at: map.getCenter().toArray() }; },
     // the panel covers part of the map: keep the subject centred in what is left
     setPadding(b, l, still) { const same = pad.bottom === b && pad.left === l; pad = { bottom: b, left: l, top: 0, right: 0 }; if (same || ride?.active) return; if (!still) map.easeTo({ padding: pad, duration: 320 }); },
-    makeShowcase(node, opt) { return createShowcase(node, opt); },
+    makeShowcase(node, opt) { return createShowcase(node, { lite: quality === 'low', ...opt }); },
     follow(v) { this.following = v ? { ...v, t0: performance.now() } : null; if (v) { const o = this.object(v); if (o) flyTo(o, v, v.type === 'train' ? 18.2 : 19); } },
     object(v) { return v.type === 'train' ? live.trains.get(v.id) : bus.map.get(v.id); },
     onView(v, fly) {
@@ -175,10 +175,15 @@ async function boot() {
     d.doors = tr.door; d.doorSide = w.at ? tr.path.side(w.i) : 'R'; d.speed = tr.speed; d.inTunnel = below(); d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
     d.state = d.cars[0].ug > 0.5 ? 'underground' : d.cars[0].z > 4 ? 'elevated' : 'surface'; return d;
   }
+  /** For the signs inside: the stop the bus comes to, as it is announced, and the one after it on this way. */
+  function onward(b, d) {
+    d.nextId = b.nextStop; d.way = b.ss; if (b.ss) bus.stopsOn(b.ss); const i = stopIx.get(String(b.nextStop).replace(/^.*_/, '')), no = b.ss?.stopNo, k = no ? no.indexOf(i) : -1, name = (j) => (j == null ? '' : busStops[j][1]);
+    d.next = name(i); d.then = k >= 0 ? name(no[k + 1]) : '';
+  }
   function busDraw(b) {
     let d = b._d; const m = (b._m ||= busModelFor(b.id, b.route)); b.ln ||= busModel(m.id).len + 1.6;
     if (!d || d.route !== b.route) d = b._d = { id: b.id, route: b.route, model: m.id, livery: m.livery, color: bus.route(b.route).c, sbs: isSBS(b.route), dest: busDest(b), x: 0, y: 0, z: 0, heading: 0, headingRear: 0 };
-    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; { const v = d.speed, t = performance.now(), k = Math.min(0.2, (t - (b._pt || t)) / 1000); if (k > 0.004) { const a = Math.max(-2, Math.min(2, (v - (b._pv ?? v)) / k)); b._pv = v; b._pt = t; d.pitch = (d.pitch || 0) + (a * 0.0035 - (d.pitch || 0)) * Math.min(1, k * 3.5); } b._pt ||= t; } d.doors = b.dwell > 1.2 ? 1 : 0; d.z = real?.shown ? settle(b, 0, real.ground.street(b.x, b.y), Math.min(0.1, (performance.now() - (b._gt || 0)) / 1000)) : 0; b._gt = performance.now(); return d;
+    d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; { const v = d.speed, t = performance.now(), k = Math.min(0.2, (t - (b._pt || t)) / 1000); if (k > 0.004) { const a = Math.max(-2, Math.min(2, (v - (b._pv ?? v)) / k)); b._pv = v; b._pt = t; d.pitch = (d.pitch || 0) + (a * 0.0035 - (d.pitch || 0)) * Math.min(1, k * 3.5); } b._pt ||= t; } d.doors = b.dwell > 1.2 ? 1 : 0; d.bell = b.bell; if (d.nextId !== b.nextStop || d.way !== b.ss) onward(b, d); d.z = real?.shown ? settle(b, 0, real.ground.street(b.x, b.y), Math.min(0.1, (performance.now() - (b._gt || 0)) / 1000)) : 0; b._gt = performance.now(); return d;
   }
   const relight = () => {
     updateEnv(lightDate());

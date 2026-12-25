@@ -76,9 +76,9 @@ export class Buses {
     }
     return best;
   }
-  // where the stops of a route lie along one of its shapes, in metres
+  // where the stops of a route lie along one of its shapes, in metres; stopNo = their numbers in the list of all stops
   stopsOn(s) {
-    if (s.st) return s.st; const o = []; for (const q of s.near || []) { const h = this.along(s, q[0], q[1], 22); if (h != null) o.push(h); } o.sort((a, b) => a - b); return (s.st = o.filter((v, i) => !i || v - o[i - 1] > 25));
+    if (s.st) return s.st; const o = []; for (const q of s.near || []) { const h = this.along(s, q[0], q[1], 22); if (h != null) o.push([h, q[2]]); } o.sort((a, b) => a[0] - b[0]); const l = o.filter((v, i) => !i || v[0] - o[i - 1][0] > 25); s.stopNo = l.map((v) => v[1]); return (s.st = l.map((v) => v[0]));
   }
   along(s, x, y, r, any) { let bd = r * r, at = null; const f = s.f; for (let i = 0; i < f.length - 2; i += 2) { const ax = f[i], ay = f[i + 1], dx = f[i + 2] - ax, dy = f[i + 3] - ay, L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)), ex = x - ax - dx * u, ey = y - ay - dy * u, q = ex * ex + ey * ey; if (q < bd && (any || dx * ey - dy * ex < 0)) { bd = q; at = s.len[i / 2] + u * Math.sqrt(L); } } return at; }
   step(b, now, dt, detailed) {

@@ -15,16 +15,16 @@ const decal = (key, mono) => [layerOf(key) / 255, mono === undefined ? 0 : 1, mo
 //   wrap below the windows (en.wikipedia.org, MTA Regional Bus Operations)
 //   Nova LFS: sloping front, windshield in one piece, lamps moved to the outer edges in 2008 (cptdb.ca wiki "Nova Bus LFS" and pages found with it)
 //   bike racks: see RACKS in fleet.js. Two-piece windshield of the Xcelsior, NG Orion and coaches, lamp shapes, roof units, exact curves of the wave: [m]
-// measurements per body; positions along x are given from the front bumper
+// measurements per body; positions along x are given from the front bumper. seat: colours of a seat's shell and of its cushion
 export const SHAPES = {
-  xcelsior: { w: 2.59, h: 3.02, skirt: 0.32, sill: 1.16, top: 2.36, axles: [2.25, 9.45], doors: [[0.62, 1.68], [5.9, 7.15]], lean: 0.30, plan: 0.20, e: 0.42, ws: [0.98, 2.42], sign: [2.47, 2.80], pane: 1.42, r: 0.485, front: 'xc' },
-  c40lf: { w: 2.59, h: 2.98, skirt: 0.34, sill: 1.18, top: 2.24, axles: [2.25, 9.45], doors: [[0.62, 1.68], [5.9, 7.15]], lean: 0.12, plan: 0.22, e: 0.50, ws: [1.06, 2.30], sign: [2.40, 2.74], pane: 1.42, r: 0.485, front: 'lf' },
-  lfs: { w: 2.59, h: 3.05, skirt: 0.33, sill: 1.12, top: 2.34, axles: [2.85, 9.05], doors: [[0.75, 1.88], [5.55, 6.85]], lean: 0.42, plan: 0.34, e: 0.55, ws: [0.92, 2.44], sign: [2.50, 2.82], pane: 1.55, r: 0.485, front: 'lfs' },
-  orion: { w: 2.59, h: 3.10, skirt: 0.33, sill: 1.18, top: 2.38, axles: [2.3, 9.45], doors: [[0.66, 1.72], [5.8, 7.05]], lean: 0.46, plan: 0.24, e: 0.45, ws: [0.92, 2.48], sign: [2.54, 2.86], pane: 1.42, r: 0.485, front: 'orion' },
-  coach: { w: 2.59, h: 3.55, skirt: 0.32, sill: 2.02, top: 3.02, axles: [2.05, 9.75, 11.05], doors: [[0.72, 1.52]], lean: 0.42, plan: 0.26, e: 0.45, ws: [1.42, 2.98], sign: [3.03, 3.30], pane: 1.72, r: 0.51, front: 'coach', floor: 1.55 },
-  mci: { w: 2.59, h: 3.45, skirt: 0.32, sill: 1.98, top: 2.92, axles: [1.95, 9.75, 11.05], doors: [[0.60, 1.40]], lean: 0.20, plan: 0.24, e: 0.40, ws: [1.40, 2.80], sign: [2.92, 3.20], pane: 1.40, r: 0.51, front: 'mci', floor: 1.55 },
+  xcelsior: { w: 2.59, h: 3.02, skirt: 0.32, sill: 1.28, sill2: 1.58, top: 2.24, axles: [2.25, 9.45], doors: [[0.62, 1.68], [6.50, 7.38]], lean: 0.30, plan: 0.20, e: 0.42, ws: [0.98, 2.42], sign: [2.47, 2.80], pane: 1.42, r: 0.485, front: 'xc', seat: ['#8d9193', '#2f5190'] },
+  c40lf: { w: 2.59, h: 2.98, skirt: 0.34, sill: 1.24, top: 2.28, axles: [2.25, 9.45], doors: [[0.62, 1.68], [5.9, 7.15]], lean: 0.12, plan: 0.22, e: 0.50, ws: [1.06, 2.30], sign: [2.40, 2.74], pane: 1.42, r: 0.485, front: 'lf', seat: ['#3f69a8', '#2a4f93'] },
+  lfs: { w: 2.59, h: 3.05, skirt: 0.33, sill: 1.28, sill2: 1.42, low: 0.9, top: 2.40, axles: [2.85, 9.05], doors: [[0.75, 1.88], [5.55, 6.85]], lean: 0.42, plan: 0.34, e: 0.55, ws: [0.92, 2.44], sign: [2.50, 2.82], pane: 1.55, r: 0.485, front: 'lfs', seat: ['#8f9499', '#2c4f92'] },
+  orion: { w: 2.59, h: 3.10, skirt: 0.33, sill: 1.26, top: 2.38, axles: [2.3, 9.45], doors: [[0.66, 1.72], [5.8, 7.05]], lean: 0.46, plan: 0.24, e: 0.45, ws: [0.92, 2.48], sign: [2.54, 2.86], pane: 1.42, r: 0.485, front: 'orion', seat: ['#3f69a8', '#2a4f93'] },
+  coach: { w: 2.59, h: 3.55, skirt: 0.32, sill: 2.02, top: 3.02, axles: [2.05, 9.75, 11.05], doors: [[0.72, 1.52]], lean: 0.42, plan: 0.26, e: 0.45, ws: [1.42, 2.98], sign: [3.03, 3.30], pane: 1.72, r: 0.51, front: 'coach', floor: 1.55, seat: ['#2a3552', '#33477a'] },
+  mci: { w: 2.59, h: 3.45, skirt: 0.32, sill: 1.98, top: 2.92, axles: [1.95, 9.75, 11.05], doors: [[0.60, 1.40]], lean: 0.20, plan: 0.24, e: 0.40, ws: [1.40, 2.80], sign: [2.92, 3.20], pane: 1.40, r: 0.51, front: 'mci', floor: 1.55, seat: ['#2a3552', '#33477a'] },
 };
-export const ARTIC = { joint: 10.9, half: 0.42, axles: [2.25, 8.75, 15.35], doors: [[0.62, 1.68], [5.4, 6.65], [12.0, 13.25]] };
+export const ARTIC = { joint: 10.0, half: 0.60, axles: [2.2, 8.05, 15.45], doors: [[0.62, 1.68], [5.45, 6.70], [12.97, 13.70]] };
 
 /** Where the letters of the Select Bus Service stand. */
 export const sbsAt = (side, k, at) => at((side < 0 ? 3.32 : 4.6) * k);
@@ -37,7 +37,7 @@ export function posterPlace(side, s, k, ax, drs, xr, xf, at, hasFront) {
 export function busLook(id) {
   const m = busModel(id), s = SHAPES[m.shape];
   const coach = !!s.floor;
-  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: coach ? '#2a3552' : '#34475f', seatB: coach ? '#33477a' : '#1d3768', led: 1, bus: 1, len: m.len, xoff: 0 };
+  return { box: [s.w / 2 - 0.1, coach ? 1.5 : 0.42, coach ? 3.35 : 2.62, m.len / 2 - 0.3], seatA: s.seat[0], seatB: s.seat[1], led: 1, bus: 1, len: m.len, xoff: 0 };
 }
 // joint position of an articulated bus relative to its middle (negative = behind)
 export const articJoint = (id) => { const m = busModel(id); return m.artic ? m.len / 2 - ARTIC.joint * (m.len / 18.6) : null; };

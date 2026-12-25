@@ -122,7 +122,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     let set = heroes.get(id); if (!set) heroes.set(id, (set = [null, null])); let h = set[first ? 0 : 1];
     if (!h) {
       h = set[first ? 0 : 1] = { body: null, used: frame, set, i: first ? 0 : 1 }; const part = bus ? (first ? 'front' : 'rear') : first ? 'cab' : 'mid';
-      requestModel(bus ? 'heroBus' : 'heroCar', id, part).then((m) => jobs.push(() => { h.body = new HeroBody(bus ? heroBus(shared, id, part, m, Q.lite) : heroTrain(shared, id, m, Q.lite), group); h.body.folk = m.info.folk; h.used = frame; heroList.push(h); })).catch(() => {});
+      requestModel(bus ? 'heroBus' : 'heroCar', id, part, Q.lite).then((m) => jobs.push(() => { h.body = new HeroBody(bus ? heroBus(shared, id, part, m, Q.lite) : heroTrain(shared, id, m, Q.lite), group); h.body.folk = m.info.folk; h.used = frame; heroList.push(h); })).catch(() => {});
     }
     h.used = frame; return can.hero ? h.body : null;
   }
@@ -222,8 +222,8 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     const j = i * 2 + (bus === 2 ? 2 : 0); if (st.sit[j] < 0) { let p = 0, q = 0; hero.folk.forEach((f, k) => { if (f[6] ? driver : taken(key, k)) { if (k < 24) p += 2 ** k; else if (k < 48) q += 2 ** (k - 24); } }); st.sit[j] = p; st.sit[j + 1] = q; } tmpE[4] = st.sit[j]; tmpE[5] = st.sit[j + 1]; // for what the windows mirror
     folk.fill(key, hero.folk, a[0] + eye.x, a[1] + eye.y, a[2] + eye.z, a[4], a[5], a[6], driver); return 128;
   }
-  // the sign inside a bus: somebody has rung, or the time
-  function inSign(b) { const t = performance.now(); if (t - clockAt > 5000) { clockAt = t; clock = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); } tmpE[6] = text.get(b.bell ? 'STOP REQUESTED' : clock); }
+  // the signs inside a bus: the next stop and the one after it (or the time), and whether somebody has rung
+  function inSign(b) { const t = performance.now(); if (t - clockAt > 5000) { clockAt = t; clock = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); } tmpE[6] = text.get(b.next || clock, true); tmpE[7] = (b.bell ? 1 : 0) + 2 * (b.then ? text.get(b.then, true) : 0); }
   function drawTrain(t, ti) {
     const cars = t.cars, n = cars ? Math.min(CARS, cars.length) : 0; if (!n) return;
     // whole train first
@@ -262,7 +262,7 @@ export function createVehicles({ map, env, quality = 'high' } = {}) {
     fill(x, y, z, c, s, b.pitch || 0, col, ug, t0, t1, q.num, q.liv); const guests = aboard(st, 0, hero, `${b.id}/f`, true, 1); if (guests) inSign(b); emit(st, 0, k.front[q.liv], hero, fl + (k.artic ? 0 : 2) + guests, st.open, st.steer, ang, run);
     if (k.artic) {
       const h2 = b.heading - st.bend, c2 = Math.cos(h2), s2 = Math.sin(h2), xj = x + c * k.j * S, yj = y + s * k.j * S, lr = k.half + k.j;
-      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); emit(st, 0, k.rear[q.liv], heroR, fl + 2 + aboard(st, 0, heroR, `${b.id}/r`, false, 2), st.open, st.bend, ang, run);
+      fill(xj, yj, z, c2, s2, 0, col, ug, t0, t1, q.num, q.liv); const more = aboard(st, 0, heroR, `${b.id}/r`, false, 2); if (more) inSign(b); emit(st, 0, k.rear[q.liv], heroR, fl + 2 + more, st.open, st.bend, ang, run);
       lamps(xj, yj, z, -c2, -s2, lr, 1.2, 1.0, ug, ppm, 1, false);
       if (px > 12) { const fr = k.half - k.j; blob.add(x + c * (k.half - fr / 2) * S, y + s * (k.half - fr / 2) * S, z, c, s, fr * S, 2.6 * S, 0.7); blob.add(xj - c2 * lr * 0.5 * S, yj - s2 * lr * 0.5 * S, z, c2, s2, lr * S, 2.6 * S, 0.7); }
     } else { lamps(x, y, z, -c, -s, k.half, 1.2, 1.0, ug, ppm, 1, false); if (px > 12) blob.add(x, y, z, c, s, k.m.len * S, 2.6 * S, 0.7); }
