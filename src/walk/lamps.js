@@ -44,12 +44,13 @@ export const share = (l, x, y) => fall(l, x, y)[0];
 const reach = (l) => (l[8] ? l[2] + l[8] : l[12] ? 12 + l[12] : post(l) ? l[2] * 1.4 : l[2]);
 
 // ---- what others hand in, made fit
-/** The light of a shop by its number 0..1 and, if known, its trade (TRADES in city/grammar.js): bars, cafes and bakeries are warm and dim, a deli and a pharmacy white and bright, others as they like. shopTone() in gfx/lamplight.js is the same. */
+/** The light of a shop by its number 0..1 and, if known, the room behind its glass (ROOMS in city/front/rooms.js): the lamps are those in the pictures of the rooms (scripts/shops/rooms.py). */
 export function shopTone(r, room = -1) {
-  const u = r * 91.7 + 0.17, v = r * 47.3 + 0.61, m0 = MOOD[room] ?? 0; let k = u - Math.floor(u), m = 0.55 + 0.9 * (v - Math.floor(v)); if (m0 > 0) { k *= 0.4; m *= 0.75; } else if (m0 < 0) { k = 0.6 + 0.4 * k; m *= 1.2; }
-  return [(1.36 - 0.46 * k) * m, m, (0.5 + 0.62 * k) * m]; // from 2,700 K to 5,000 K, seen by a camera set to 4,000 K
+  const u = r * 91.7 + 0.17, v = r * 47.3 + 0.61, q = ROOM[room]; let k = u - Math.floor(u), m = v - Math.floor(v); if (q) { k = Math.max(0, q[0] + 0.2 * (k - 0.5)); m = q[1] * (0.85 + 0.3 * m); } else m = 0.55 + 0.9 * m;
+  return [(1.36 - 0.46 * k) * m, m, (0.5 + 0.62 * k) * m]; // from 2,700 K (k = 0) to 5,000 K (1), seen by a camera set to 4,000 K
 }
-const MOOD = [1, 1, 1, -1, 0, 1, 0, -1, -1, 0, -1, 0, 1, 1, -1, 0];
+// clothes, luxury, food, fast, cafe, bakery, bar, wine, deli, grocery, pharmacy, hair, nails, laundry, phone, hardware, books, flowers, home, gallery, office, gym, lobby, empty: how cool, how bright
+const ROOM = [[0.25, 1], [0.25, 1.3], [0.15, 0.7], [0.5, 1.05], [0.2, 0.85], [0.25, 1], [0, 0.4], [0.2, 0.8], [0.85, 1.2], [0.85, 1.2], [0.9, 1.35], [0.5, 1.05], [0.5, 1.15], [0.85, 1.2], [0.85, 1.3], [0.5, 1.05], [0.25, 0.95], [0.5, 1], [0.25, 0.95], [0.5, 1.25], [0.5, 1], [0.8, 1], [0.2, 0.8], [0.8, 0.35]];
 export const SHOP = 11; // how bright the windows are for the street before them
 /** A shop front as a light: middle of the pane on the wall, direction along it and width as in the list of the houses. A sign that is a box of light throws its own colour down with it. */
 export function frontOf(s, ox = 0, oy = 0) {

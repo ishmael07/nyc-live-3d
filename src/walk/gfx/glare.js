@@ -4,13 +4,17 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { light, phase } from '../signals.js';
 import { createStreaks, hold } from './streaks.js';
-import { createBeams } from './beams.js';
+import { createBeams, lampsOf } from './beams.js';
+import * as CARS from '../cars.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
 import { entranceLights } from '../lamps.js';
 
 const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
+const known = new Map();
+/** Where a car has its lamps (front x, half their distance, height, back x, half their distance, height): what it says itself, else what the table of its model knows (rowOf in cars.js, where there is one), else what its kind has. */
+export function lampsAt(c) { if (c.lamps) return c.lamps; if (c.t === undefined) return BUS; const k = c.t * 256 + (c.no & 255); let q = known.get(k); if (!q) known.set(k, (q = lampsOf(CARS.rowOf?.(c.t, c.no)) || CAR[c.t] || A1)); return q; }
 const make = (x, y, z, dx, dy, sharp, c, size, k, lm) => ({ x, y, z, dx, dy, sharp, r: c[0], g: c[1], b: c[2], size, k, lm, wide: 0, high: 1.1, kind: 0, sig: null, w: 0, slot: -1 }); // lm: how much light it throws on wet ground
 /** How much light each kind sends towards wet ground, times 270 candelas: lamps straight down (from the lux under them, see lamps.js), signals and head lamps to the front. */
 export const SHINE = { lamps: 7.5, crooks: 1.9, parklamps: 0.42, signal: 1.6, head: 4, tail: 0.2 };
@@ -55,7 +59,7 @@ export function createLights({ walk, low }) {
     const cs = Math.cos(c.h), sn = Math.sin(c.h), face = -(dx * cs + dy * sn), pair = d < 85, z = c.z || 0; for (let i = face > 0 ? 0 : 2, e = i + (pair ? 2 : 1); i < e; i++) { const l = q.l[i], a = T[i < 2 ? 0 : 3], b = pair ? T[i < 2 ? 1 : 4] * (i & 1 ? -1 : 1) : 0, s = i < 2 ? 1 : -1; l.x = c.x + cs * a - sn * b; l.y = c.y + sn * a + cs * b; l.z = z + T[i < 2 ? 2 : 5]; l.dx = cs * s; l.dy = sn * s; if (i > 1) { l.k = c.brake > 0 || c.v < 0.2 ? 1.25 : 0.42; l.lm = l.k * 0.55; } l.d = d; moving.push(l); }
   }
   return {
-    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, CAR[c.t] || A1, P, fx, fy, wide, false); for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); },
+    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, lampsAt(c), P, fx, fy, wide, false); for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); },
   };
 }
 
@@ -70,7 +74,7 @@ export function createGlare({ walk, view, boards, low }) {
     fragmentShader: `uniform float uAir; varying vec2 q; varying vec3 vC; flat varying vec2 vK;
       void main(){ float r2=dot(q,q), f; if(vK.x<0.){ vec2 e=1.-q*q; if(min(e.x,e.y)<=0.) discard; f=e.x*e.x*e.y*e.y; } else { if(r2>=1.) discard; float r=sqrt(r2), e=1.-r, c=r/vK.x; f=2.6*exp(-c*c)*vK.y+e*e*(.42/(1.+r2*34.)+.060+.10*uAir)+.10*e*e*e*exp(-min(abs(q.x),abs(q.y))*60.); } gl_FragColor=vec4(vC*f,1.); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 30; group.add(mesh); mesh.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); U.uPix.value = 2 / (cam.projectionMatrix.elements[5] * (t ? t.height : r.domElement.height)); };
-  view.heads = lights.still; /* weather.js hangs its cones of lit rain and snow under them */ const streaks = createStreaks({ walk, view, lights, boards, low }); group.add(streaks.group); const beams = createBeams({ walk, low, rowOf: (c) => c.lamps || (c.t === undefined ? BUS : CAR[c.t] || A1) }); group.add(beams.mesh); const cards = Array.from({ length: CARDS }, () => ({ b: null, w: 0, on: false })); let n = 0;
+  view.heads = lights.still; /* weather.js hangs its cones of lit rain and snow under them */ const streaks = createStreaks({ walk, view, lights, boards, low }); group.add(streaks.group); const beams = createBeams({ walk, low, rowOf: lampsAt }); group.add(beams.mesh); const cards = Array.from({ length: CARDS }, () => ({ b: null, w: 0, on: false })); let n = 0;
   const put = (l, k) => { if (n >= MAX) return; const i = n++ * 4, [p, c, d] = A; p.array[i] = l.x; p.array[i + 1] = l.y; p.array[i + 2] = l.z; p.array[i + 3] = l.size; c.array[i] = l.r; c.array[i + 1] = l.g; c.array[i + 2] = l.b; d.array[i] = l.dx; d.array[i + 1] = l.dy; d.array[i + 2] = l.sharp; d.array[i + 3] = l.k * k; };
   return {
     group, lights, streaks, beams, boards, update(ctx, inside) {
