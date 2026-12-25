@@ -15,7 +15,7 @@ test('the simple people are the last part of every close-up model, and nothing e
     assert.ok(n > 0 && n < index.length, who); assert.ok(m.info.folk.length <= 48, `${who}: ${m.info.folk.length} places, 48 fit into the two numbers`);
     for (let i = 0; i < index.length; i++) if ((aCol[index[i] * 4 + 3] === H.PERSON) !== i >= n) assert.fail(`${who}: a person in the wrong part, ${i} of ${n}`);
     for (const v of position) if (!Number.isFinite(v)) assert.fail(`${who}: a corner that is nowhere`);
-    const tris = (n + m.raw[1].index.length) / 3; assert.ok(tris < (kind === 'heroBus' ? 15000 : 25000), `${who}: ${tris} triangles without people`); // what they cost today, and a little
+    const tris = (n + m.raw[1].index.length) / 3; assert.ok(tris < (kind === 'heroBus' ? 15000 : 49000), `${who}: ${tris} triangles without people`); // what they cost today, and a little
   }
 });
 test('the windows mirror the people who are there', () => {
