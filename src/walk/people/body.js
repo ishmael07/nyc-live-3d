@@ -11,7 +11,7 @@ const plain = { value: null }, flat = { value: null }, weave = { value: null }; 
 const dot = (...c) => pixels(new Uint8Array(c), 1, 1, false);
 
 /** What each part is made of when the look does not say so: names of CLOTH. */
-const USUAL = { skin: 'skin', scalp: 'skin', card: 'skin', eye: 'skin', lash: 'skin', mouth: 'skin', top: 'cotton', bottom: 'cotton', shoe: 'leather', coat: 'wool', hat: 'knit', scarf: 'knit', bag: 'leather', hard: 'hard', glove: 'leather', thing: 'hard' };
+const USUAL = { skin: 'skin', scalp: 'skin', card: 'skin', eye: 'skin', lash: 'skin', mouth: 'skin', top: 'cotton', bottom: 'cotton', shoe: 'leather', coat: 'wool', hat: 'knit', scarf: 'knit', bag: 'leather', hard: 'hard', glove: 'leather', fur: 'fleece' };
 
 /** m: what the worker made of a .mdl. bones, outfits: textures shared by the crowd. small: half-size pictures. */
 export function makeBody(name, m, { path = `walk/people/${name}`, small = false } = {}) {

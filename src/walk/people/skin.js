@@ -6,7 +6,7 @@ import { shade, W } from '../shade.js';
 /** One row of the pose texture: 52 bones of three texels each (rows of a 3 x 4 matrix that takes a point of the bind pose to where it is now), then how far the lids are closed, where the eyes look (left, up) and a smile, then six pairs: number of a face shape and how much of it. */
 export const BONES = 52, MOOD = BONES * 3, SAY = MOOD + 1, WIDTH = SAY + 3;
 /** Parts of a body, the number every point carries. */
-export const PARTS = ['skin', 'scalp', 'card', 'eye', 'lash', 'mouth', 'top', 'bottom', 'shoe', 'coat', 'hat', 'scarf', 'bag', 'hard', 'glove', 'thing'], COLS = PARTS.length;
+export const PARTS = ['skin', 'scalp', 'card', 'eye', 'lash', 'mouth', 'top', 'bottom', 'shoe', 'coat', 'hat', 'scarf', 'bag', 'hard', 'glove', 'fur'], COLS = PARTS.length;
 /** Fine structures, one tile each in weave.ktx2 (scripts/people/weave.py): layer, tiles a metre, roughness, sheen of loose fibres, how strongly it shows. */
 export const CLOTH = { skin: [0, 1 / 0.026, 0.5, 0, 0.8], cotton: [1, 1 / 0.016, 0.86, 0.10, 0.7], denim: [2, 1 / 0.028, 0.84, 0.10, 0.9], wool: [3, 1 / 0.056, 0.95, 0.55, 1], knit: [4, 1 / 0.044, 0.92, 0.50, 0.9], nylon: [5, 1 / 0.15, 0.46, 0.05, 1], leather: [6, 1 / 0.042, 0.46, 0, 0.9], fleece: [7, 1 / 0.06, 0.97, 0.70, 1], suit: [1, 1 / 0.012, 0.80, 0.18, 0.35], hard: [6, 1 / 0.03, 0.34, 0, 0.12] };
 
@@ -67,14 +67,14 @@ vec3 eyeball(){
   vec3 c=mix(iris,w,smoothstep(5.75-aa,6.35+aa,r)); float in_=smoothstep(6.5,5.5,r); vec3 n=normalize(mix(v,normalize(v*R-g*(R-7.8)),in_)); gBall=n; gEye=1.; gRough=mix(.20,.055,in_);
   gLid=smoothstep(-.4,3.4,up)*mix(.55,1.,smoothstep(0.,1.3,lo)); c*=mix(.16,1.,gLid)*mix(1.,.86,smoothstep(8.,13.,abs(d.x))); gOcc=mix(.35,1.,gLid); gWetK=exp(-pow((lo-.35)/max(.30,px*.6),2.))*step(U,1.)*(1.-vLook.x); return c; }
 vec3 paint(){
-  int p=int(vI.z+.5); if(uNoHead>.5&&vP.z>1.455&&p<12) discard; if(vI.y!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.y>0.?r<vI.y:r>=-vI.y) discard; }
+  int p=int(vI.z+.5); if(uNoHead>.5&&vP.z>1.455&&p!=12) discard; if(vI.y!=0.){ float r=ignW(gl_FragCoord.yx); if(vI.y>0.?r<vI.y:r>=-vI.y) discard; }
   if(p==3) return eyeball()*vC;
   vec4 t=texture2D(uMap,vU), m=texture2D(uMask,vU); vec3 c=t.rgb; {vec3 lo=texture2D(uMap,vU,2.).rgb; float a=dot(c,vec3(.3,.6,.1))+.002,b=dot(lo,vec3(.3,.6,.1))+.002; c=mix(c,lo*a/b,.8);} /* light and dark from the fine picture, colour from a coarser one: packing leaves specks of colour */  gRough=m.a; vec2 q=vU*uSize.xy; float px=max(length(dFdx(vP.xyz)),length(dFdy(vP.xyz))); vec4 nr=texture2D(uNor,vU); vec2 n=vec2(nr.r,nr.a)*2.-1.; gS=m.gb*2.-1.;
-  if(p==2||p==4){ vec2 qx=dFdx(q),qy=dFdy(q); float lod=.5*log2(max(dot(qx,qx),dot(qy,qy))+1e-6), a=t.a*(1.+.20*max(lod,0.));
+  if(p==2||p==4||p==15){ vec2 qx=dFdx(q),qy=dFdy(q); float lod=.5*log2(max(dot(qx,qx),dot(qy,qy))+1e-6), a=t.a*(1.+.20*max(lod,0.));
     #ifdef FINE
-      if(p==2&&px<.006){ gSt=strands(q/(uSize.z*1.2*.05),gS,px); a+=(gSt.x-.5)*1.1*smoothstep(.02,.3,a); }
+      if(p!=4&&px<.006){ gSt=strands(q/(uSize.z*1.2*.05),gS,px); a+=(gSt.x-.5)*1.1*smoothstep(.02,.3,a); }
     #endif
-    a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return hairCol(c)*vH*(1.+(gSt.x-.5)*.8); }
+    a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return (p==15?c*vC:hairCol(c)*vH)*(1.+(gSt.x-.5)*.8); }
   gOcc=t.a; if(p==5){ gRough=.26; gSpec=.8; gT=vec3(n,1.); return c; }
   if(p<2){ gHair=p==1?1.:vU.x*uSize.x<1024.&&vP.z>1.3?smoothstep(.34,.62,m.r):0.; gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
     #ifdef FINE
