@@ -72,10 +72,12 @@ float hazeAt(float d){ float t=max(0.,(d-uHazeK.x)*uHazeK.y); return 1.-exp(-t*s
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
 // what volE has already kept away from a place at the foot of a thing, the occlusion worked out from the picture must not take a second time
 float seen(){ return 1.-.85*smoothstep(0.,.45,gOc); }
+// Sun: a round half degree of it is mirrored (so glass and chrome flash, however smooth they are), blurred by the grain and by how much the surface turns within one pixel (Kaplanyan and others 2016: no crawling sparks).
+// Rough ground, brick and stone throw more light back to where it came from than a chalk ball does (Oren and Nayar 1994, in the short form of Y. Fujii). What a surface mirrors it does not scatter; light that a rough metal throws from grain to grain is not lost.
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
-  vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV); float nl=max(dot(n,uSunV),0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), rs=max(rough,uVeil), a=max(rs*rs,.002), a2=a*a, dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
-  vec3 f0=mix(vec3(.04),alb,metal), dif=alb*(1.-metal), F=f0+(1.-f0)*pow(max(1.-vh,0.),5.), sun=nl>0.?uSunE*nl*sunVis(vWpos,n):vec3(0.); vec2 ab=envAB(nv,rough);
-  vec3 E=volE(vWpos,n); E+=(lampE(vWpos,n)-gLd)*(1.-.75*gOc); vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y))*ao, dir=sun*(dif*.31831+F*min(D*G,40.))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
+  vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV), dx=dFdx(n), dy=dFdy(n); float ns=dot(n,uSunV), nl=max(ns,0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), rs=max(rough,uVeil), a2=min(rs*rs*rs*rs+min(.5*(dot(dx,dx)+dot(dy,dy)),.18)+6e-6,1.), a=sqrt(a2), dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
+  vec2 ab=envAB(nv,rough); vec3 f0=mix(vec3(.04),alb,metal), dif=alb*(1.-metal)*(1.-.04*ab.x-ab.y), F=f0+(1.-f0)*pow(max(1.-vh,0.),5.), sun=nl>0.?uSunE*nl*sunVis(vWpos,n):vec3(0.), more=1.+f0*(1./max(ab.x+ab.y,.3)-1.); float sg=.3*rough, st=dot(V,uSunV)-ns*nv, on=(1.+sg*st/(st>0.?max(nl,nv):1.))/(1.+.288*sg);
+  vec3 E=volE(vWpos,n); E+=(lampE(vWpos,n)-gLd)*(1.-.75*gOc); vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y)*more)*ao, dir=sun*(dif*.31831*on+F*more*min(D*G,2e3))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
   #ifdef HAZE
     c=mix(c,uHaze.rgb,hazeAt(distance(vWpos,uEyeW)));
   #endif
