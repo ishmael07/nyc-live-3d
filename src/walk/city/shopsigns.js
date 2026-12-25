@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rnd } from './grammar.js';
 import { BIG } from './front/words.js';
+import { LOOK } from './trades.js';
 const { max, min, round, floor, sqrt } = Math;
 
 // ---------------------------------------------------------------- lettering
@@ -64,7 +65,7 @@ export function signsOf(s, letters, out, ox, oy, far = 0) {
   }
   if (!full) return; const glass = -0.1395, up = s.awning ? 1.42 : 1.68 + r[0] * 0.25, foot = s.style ? 0.32 : 0.5;
   if (s.no && !s.tall) rec(-0.757, s.door, 2.27, 0.8, 0.22, 0.004, NONE, 5.4, r[1] < 0.4 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.no, r[1] < 0.4 ? FACE.serif : FACE.plain), { fill: 0.62 }); // the number of the house over the door of the shop
-  if (s.pw > 1) { const P = (dx, z, w, h, dp, ...o) => rec(glass, s.pane + dx, z, w, h, dp, ...o); if (s.words) P(0, s.neon || s.tube ? foot + 0.42 : up, min(s.pw * 0.84, 1.7), 0.17, 0.012, NONE, 5.4, r[2] < 0.3 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.words, r[3] < 0.5 ? FACE.plain : FACE.serif), { fill: 0.8 });
+  if (s.pw > 1) { const P = (dx, z, w, h, dp, ...o) => rec(glass, s.pane + dx, z, w, h, dp, ...o); if (s.words) P(0, s.neon || s.tube || /clothes|home/.test(LOOK[s.kind]?.room) /* a red star may hang above them */ ? foot + 0.42 : up, min(s.pw * 0.84, 1.7), 0.17, 0.012, NONE, 5.4, r[2] < 0.3 ? [0.6, 0.42, 0.14] : WHITE, 0, G(s.words, r[3] < 0.5 ? FACE.plain : FACE.serif), { fill: 0.8 });
     const e = (r[4] - 0.5) * (s.pw - 0.9) * 0.7; if (s.neon) P(s.tube ? -s.pw * 0.2 : e, up - 0.02, 0.6, 0.3, 0.016, BLACK, 7, [1, 0.06, 0.02], 1, G('Open', r[5] < 0.7 ? FACE.plain : FACE.script), { fill: 0.44, fit: 0.72 }); if (s.tube) P(s.neon ? s.pw * 0.2 : e, up - 0.05, min(s.pw * (s.neon ? 0.5 : 0.8), 1.25), 0.36, 0.014, NONE, 7.5, [[1, 0.09, 0.04], [0.12, 0.42, 1], [1, 0.32, 0.62], [0.25, 1, 0.45], [1, 0.62, 0.12]][floor(r[6] * 5)], 1, G(s.tube, r[7] < 0.55 ? FACE.script : FACE.block), { fill: 0.8 });
     if (s.menu) P(s.pw * (r[1] < 0.5 ? -0.3 : 0.3), 1.12, 0.5, 0.36, 0.012, NONE, 10, NONE, lit, null); } // on the inside of the pane: a word in vinyl, tubes, the bill of fare
   if (s.pole) rec(0, (r[0] < 0.5 ? -1 : 1) * (s.w / 2 - 0.05), 1.62, 0.2, 0.82, 0.24, WHITE, 8, NONE, lit, null); // red, white and blue, turning since the barbers were surgeons
