@@ -11,7 +11,7 @@ float f_chip(vec2 p, float y, float k, float old, float px){ float n=m_rag(p*vec
 void f_coat(inout Surf s, vec2 p, float y, float sd, float px, float iron){
 #if !defined(COARSE) && !defined(OUT2_OFF)
   if(px>.014) return; float q=clamp(.005/px,0.,1.)*(1.-smoothstep(.009,.014,px)), a=m_vno(p*vec2(105.,64.)+sd*31.,171.), b=m_vno(p*vec2(31.,8.)+sd*17.,172.), c=m_rag(p*vec2(6.3,4.1)+sd*23.,173.), run=smoothstep(.52,.86,m_vno(vec2(p.x*37.,p.y*.9)+sd*60.,174.)), k=1.-smoothstep(.009,.014,px);
-  s.n=normalize(s.n+vec3((a-.5)*.13*q+(b-.5)*.11*k,(a-.5)*.11*q+(b-.5)*.05*k,0.)); s.r=clamp(s.r+(.34*(c-.42)+.12*(b-.5)+.10*run)*k,.16,.95);
+  s.n=normalize(s.n+vec3((a-.5)*.13*q+(b-.5)*.11*k,(a-.5)*.11*q+(b-.5)*.05*k,0.)); s.r=mix(s.r,clamp(max(s.r,.30)+(.16*(c-.42)+.10*(b-.5)+.12*run)*k,.26,.95),k);
   s.c=mix(s.c,vec3(.135,.126,.112),k*(.03+.15*run*c+.13*smoothstep(.50,.80,c)+.10*smoothstep(.35,.0,y)));
   if(iron>0.){ float d=c*.62+b*.18+a*.20*q+.10*(1.-q)-(.69-.10*smoothstep(.7,.0,y)-.06*fract(sd*23.7)), rim=smoothstep(-.035,-.010,d), in1=smoothstep(.0,.018+px,d); s.c=mix(s.c,mix(vec3(.20,.185,.155),vec3(.06,.085,.07),step(.5,fract(sd*41.))),rim*.55*iron*k); s.c=mix(s.c,mix(vec3(.085,.034,.016),vec3(.20,.088,.040),a),in1*iron*k); s.r=mix(s.r,.93,in1*iron*k); s.n=normalize(s.n+vec3(0.,(rim-in1)*.35*iron*k,0.)); }
 #endif
