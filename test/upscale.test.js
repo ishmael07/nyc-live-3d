@@ -1,0 +1,26 @@
+// The clean picture in numbers: the formulas are read from the text of the shaders, so that the test cannot go its own way.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TAA, MOVE, halton } from '../src/walk/gfx/upscale.js';
+import { LAST } from '../src/walk/gfx/film.js';
+import { OUT2 } from '../src/walk/shade.js';
+
+const js = (s) => s.replace(/(\d)\.(?!\d)/g, '$1').replace(/\b(sqrt|min|max|floor)\b/g, 'Math.$1');
+test('sharpening sharpens: a line stands out more, never by much, and a flat picture stays as it is', () => {
+  const m = /w=(-?sqrt\(.*?\))\*uP\.y; e=clamp\((.*?),0\.,\.998\);/.exec(LAST); assert.ok(m, 'the formula is there'); const f = new Function('e', 'a', 'b', 'c', 'd', 'S', `const clamp=(x,p,q)=>Math.max(p,Math.min(q,x)), mn=Math.min(a,b,c,d,e), mx=Math.max(a,b,c,d,e), w=${js(m[1])}*S; return ${js(m[2])};`);
+  for (const s of [0.05, 0.07]) { assert.ok(Math.abs(f(0.4, 0.4, 0.4, 0.4, 0.4, s) - 0.4) < 1e-9); const dark = f(0.3, 0.5, 0.5, 0.3, 0.3, s), bright = f(0.7, 0.5, 0.5, 0.7, 0.7, s); assert.ok(dark < 0.3 && dark > 0.25, `${dark}`); assert.ok(bright > 0.7 && bright < 0.75, `${bright}`); assert.ok(f(0.02, 0.9, 0.9, 0.02, 0.02, s) > -0.04, 'next to black nothing is torn open'); }
+});
+test('the past is read with weights that add up to one and leave a pixel alone that has not moved', () => {
+  const W = (f) => new Function('f', `return [${[0, 1, 2, 3].map((k) => js(new RegExp(`w${k}=(.*?)(?:, w${k + 1}=|, w12=)`).exec(TAA)[1])).join(',')}]`)(f);
+  for (let f = 0; f <= 1; f += 0.125) { const w = W(f), v = W(1 - f); assert.ok(Math.abs(w.reduce((a, b) => a + b) - 1) < 1e-9); assert.ok(Math.abs(w[1] - v[2]) < 1e-9 && Math.abs(w[0] - v[3]) < 1e-9, 'the same from both sides'); } assert.deepEqual(W(0).map((x) => Math.round(x * 1e6) / 1e6 + 0), [0, 1, 0, 0]);
+});
+test('the fourth number of the past keeps its three meanings apart, also when two neighbours are read as one', () => {
+  const half = (x) => { const e = Math.floor(Math.log2(Math.abs(x) || 1e-9)), s = 2 ** (e - 10); return Math.round(x / s) * s; }; // what a half float can hold
+  for (const lock of [0, 1, 7, 8, 15]) for (const n of [0, 1, 17, 63]) { const a = half(lock + n / 64); assert.equal(Math.floor(a), lock); assert.equal(Math.round((a - Math.floor(a)) * 64), n); assert.ok(a < 16); }
+  assert.ok((60 + 0) / 2 > 24 && (60 + 15.98) / 2 > 24, 'hair is still known beside anything'); assert.ok((-60 + 15.98) / 2 < -0.5, 'and so is what moves'); for (const s of ['xa>24.', 'na<-.5', ':60.:len>.25?-60.']) assert.ok(TAA.includes(s), s);
+});
+test('small shifts cover a pixel evenly; textures on high are as fine as the finished picture', () => {
+  let x = 0, y = 0; for (let i = 1; i <= 18; i++) { x += halton(i, 2) - 0.5; y += halton(i, 3) - 0.5; } assert.ok(Math.abs(x / 18) < 0.04 && Math.abs(y / 18) < 0.04);
+  assert.ok(/#ifdef FINE[\s\S]*#define texture2D fine2[\s\S]*#endif/.test(OUT2)); const b = +/return texture\(s,u,(-?[\d.]+)\)/.exec(OUT2)[1], g = +/textureGrad\(s,u,x\*([\d.]+)/.exec(OUT2)[1]; assert.ok(Math.abs(2 ** b - g) < 0.02, 'both ways of asking mean the same level'); assert.ok(b <= Math.log2(0.67) && b > -1.6);
+  for (const s of [TAA, MOVE]) { let d = 0; for (const c of s) d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.equal(d, 0); }
+});

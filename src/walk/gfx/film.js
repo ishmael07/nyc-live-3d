@@ -80,7 +80,7 @@ ${LENS}
 ${DROPS}
 float lin(float d){ return uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); }
 void main(){ vec3 e=texture2D(t,vUv).rgb, a=texture2D(t,vUv+vec2(uPx.x,0.)).rgb, b=texture2D(t,vUv-vec2(uPx.x,0.)).rgb, c=texture2D(t,vUv+vec2(0.,uPx.y)).rgb, d=texture2D(t,vUv-vec2(0.,uPx.y)).rgb;
-  vec3 mn=min(min(min(a,b),min(c,d)),e), mx=max(max(max(a,b),max(c,d)),e), w=sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.))*uP.y; e=clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,.998); // contrast-adaptive sharpening
+  vec3 mn=min(min(min(a,b),min(c,d)),e), mx=max(max(max(a,b),max(c,d)),e), w=-sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.))*uP.y; e=clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,.998); // contrast-adaptive sharpening (after AMD's CAS): the neighbours count against the pixel, least where it is nearly black or white already, so that no rims appear
   vec3 x=dec(e);
   { vec2 mv=texture2D(tM,vUv).xy*.5; float L=length(mv/uPx); if(L>5.){ // what rushes by is smeared as on film: past frames cannot help there and it would look torn
     vec2 st=mv*min(.34,26./L)*smoothstep(5.,11.,L); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uP.z*17.,vec2(.06711056,.00583715))))-.5, k=1.; vec3 s=x; for(int i=-6;i<=6;i++){ if(i==0) continue; vec2 q=vUv+st*(float(i)+j)/6.5; vec2 o=texture2D(tM,q).xy*.5-mv; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||length(o/uPx)>L*.4) continue; s+=dec(texture2D(t,q).rgb); k+=1.; } x=s/k; } }
