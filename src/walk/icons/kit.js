@@ -342,7 +342,7 @@ vec3 bump(int t, vec2 p, vec4 k, float px){ // normal.xy and height
 // steel one can see through: crossed lacing, posts, rails and a rim. A bar thinner than a pixel shows in as many frames as it covers, so ropes and trusses neither flicker nor grow fat far away
 float lace(vec2 p, vec2 fw){ vec4 a=T(6), b=T(7); float o=1., h=T(8).x;
   if(a.x>0.){ float l=length(a.xy), P=a.x*a.y/l; vec2 s=vec2(p.y*a.x-p.x*a.y,p.y*a.x+p.x*a.y)/l, w=(abs(dFdx(s))+abs(dFdy(s)))*.8; o*=(1.-per(s.x+a.z*.5,P,0.,a.z,w.x))*(1.-per(s.y+a.z*.5,P,0.,a.z,w.y)); }
-  if(b.y>0.) o*=1.-per(p.x+b.y*.5,b.x,0.,b.y,fw.x); if(b.w>0.) o*=1.-per(p.y+b.w*.5,b.z,0.,b.w,fw.y); if(a.w>0.) o*=band(p.y,a.w,h-a.w,fw.y); return 1.-o; }
+  if(b.y>0.) o*=1.-per(p.x+b.y*.5,b.x,0.,b.y,fw.x); if(b.w>0.) o*=1.-per(p.y+b.w*.5,b.z,0.,b.w,fw.y); if(a.w>0.) o*=band(p.y,a.w,h-a.w,fw.y); o=1.-o; return o*smoothstep(.02,.18,o); } // the faintest net would only be scattered dots: it fades out
 // a carriageway of a bridge: worn wheel tracks, oil between them, tar in the cracks, joints of steel, and its painted lines. p.x along, p.y across from the low side
 void roadway(inout Pix q, vec2 p, vec2 fw, float px){ vec4 a=T(6), b=T(7); float W=a.x, n=max(a.y,1.), y=p.y-a.z, S=W-a.z-a.w, lw=S/n, in1=band(y,0.,S,fw.y), l=(fract(y/lw)-.5)*lw, nz=m_vno(p*vec2(.045,.35),3.), track=exp(-pow((abs(l)-.86)/.3,2.))*in1, oil=exp(-pow(l/.42,2.))*in1;
   q.c*=.86+.28*m_vno(p*vec2(.012,.09)+7.,5.); q.c*=mix(1.,.82,track*(.45+.55*nz)); q.c*=mix(1.,.72,oil*smoothstep(.35,.75,m_vno(p*vec2(.11,.8),9.)*.6+nz*.4)); q.c=mix(q.c,q.c*1.18,(1.-in1)*.7); q.r=mix(q.r,q.r*.86,track);
