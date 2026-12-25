@@ -23,7 +23,7 @@ export function colours(l, r) {
   const rows = [[SKIN[s], k], [hair], top, low === 'jeans' || (low === 'shorts' && r() < 0.4) ? [pick(DENIM, r), 1] : low === 'leggings' ? [r() < 0.8 ? '#121315' : '#2a2c31', 2] : low === 'sweat' ? [pick(HOOD.slice(0, 6), r), 4] : [r() < 0.7 ? pick(DARK, r) : pick(TROU, r)], l.shoes === 'sneaker' ? [pick(SHOE, r)] : [l.shoes === 'dress' ? BOOT[Math.floor(r() * 4)] : pick(BOOT, r), 3], [l.shoes === 'sneaker' ? (r() < 0.75 ? '#dcdbd5' : '#1a1a1b') : '#0e0d0d'],
     [l.hat === 'hijab' ? pick(VEIL, r) : l.scarf ? pick(SCARF, r) : l.hat === 'cap' ? pick(CAP, r) : l.phones ? '#131314' : pick(KNIT, r)], [pick(low === 'skirt' ? ['#16171a'] : l.hood ? HOOD : ['#e2e0da', '#c9ced6', '#17181b', '#17181b', '#2a2d33', '#4c2529', '#8f8778'], r)]];
   rows.bag = l.bag === 'tote' ? [pick(BAG, r), r() < 0.35 ? 1 : 0] : [pick(PACK, r), 1];
-  rows.face = faceOf(l, s, r, { beard: k === 4 ? 3 : k === 2 ? 1 + Math.floor(r() * 2) : 0, age: old ? 0.6 + r() * 0.4 : undefined }); return l.duty ? uniform(l, rows) : rows;
+  rows.face = faceOf(l, s, r, { beard: k === 4 ? 3 : k === 2 ? 1 + Math.floor(r() * 2) : 0, age: old ? 0.6 + r() * 0.4 : undefined }); return l.own ? l.own(rows) : l.duty ? uniform(l, rows) : rows;
 }
 const apart = (a, b) => { const v = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), p = v(a), q = v(b); return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); };
 /** n sets of colours for one look, as unlike each other as the season allows. */

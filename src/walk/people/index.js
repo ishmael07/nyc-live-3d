@@ -10,6 +10,7 @@ import { createMotion } from './motion.js';
 import { KINDS, GAIT, HAS_PHONE as PHONE, table } from './moves.js';
 import { createScenes } from './scenes.js';
 import { createCrowd } from './crowd.js';
+import { crew } from '../play/jobs/looks.js';
 import { createCompany } from './company.js';
 import { DUTY } from '../play/law/uniform.js';
 import { heat } from './places.js';
@@ -46,7 +47,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
   const flat = () => 0, street = (x, y, z) => inside.world.height(x, y, z);
   function pose(dt) {
     const S = inside.state, V = S?.kind === 'car' || S?.kind === 'bus' ? S.P : null, phone = !me.selfie && !!stand?.(), off = wrap(me.yaw - me.heading), free = !me.first && !me.selfie; if (own.frame !== (V ? S.tr || S.b : null)) { own.frame = V ? S.tr || S.b : null; own.move.reset(); car.P = null; }
-    body.speed = me.speed; body.vz = me.vz; body.mode = me.mode; body.seat = me.seat; body.first = me.first; body.busy = me.selfie || phone; body.style = me.selfie ? 'selfie' : phone ? 'phone' : ''; body.look = free && Math.abs(off) < 2.3 ? off : 0; body.pitch = free ? me.pitch + 0.1 : me.first ? me.pitch * 0.5 : 0;
+    body.speed = me.speed; body.vz = me.vz; body.mode = me.mode; body.seat = me.seat; body.first = me.first; body.busy = me.selfie || phone; body.style = me.selfie ? 'selfie' : phone ? 'phone' : me.arms || ''; body.look = free && Math.abs(off) < 2.3 ? off : 0; body.pitch = free ? me.pitch + 0.1 : me.first ? me.pitch * 0.5 : 0;
     if (me.act && !me.selfie && !phone) body.style = me.act; // the hands do what a part of the game says: at a wheel, up for a cab
     if (me.selfie && last?.camera) { const c = last.camera.position, dx = c.x - me.x, dy = c.y - me.y; body.look = clamp(wrap(Math.atan2(dy, dx) - me.heading), -0.6, 0.6); body.pitch = clamp(Math.atan2(c.z - me.z - 1.64 * own.h, Math.hypot(dx, dy)), -0.4, 0.4); } // into the lens
     if (V) { // feet stand on the floor of the vehicle, the body gives when it brakes and turns
@@ -58,7 +59,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
     const only = me.first && !me.selfie; if (!only || me.pitch < -0.32) own.bare = true; else if (me.pitch > -0.26) own.bare = false; o.material = own.bare ? q.m.mat : UNSEEN; o.visible = !me.camNear || me.selfie; q.m.U.uNoHead.value = only ? 1 : 0; M.makeRotationZ(me.heading).setPosition(me.x, me.y, me.z); o.setMatrixAt(0, M); o.instanceMatrix.needsUpdate = true;
   }
   // ---------------------------------------------------------------- everybody else
-  const month = new Date().getMonth(), LOOKS = crowd(month).slice(0, low ? 8 : 16).concat(DUTY), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), moves = bake(), mats = personMaterial(moves, colourTexture(table), { fine: !low, cloth });
+  const month = new Date().getMonth(), LOOKS = crowd(month).slice(0, low ? 8 : 16).concat(DUTY, crew(month)), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), moves = bake(), mats = personMaterial(moves, colourTexture(table), { fine: !low, cloth });
   // the last level: 600 triangles for somebody 25 pixels high (plain.js)
   const LOD = low ? [[{ body: 0.026, fine: 0.012 }, 9], [{ body: 0.05, fine: 0.028 }, 25], [{ body: 0.075, fine: 0.045, plain: 1 }, 1e9]] : [[{ body: 0.017, fine: 0.0068, hair: 3 }, 6], [{ body: 0.038, fine: 0.0149 }, 13], [{ body: 0.05, fine: 0.028 }, 28], [{ body: 0.075, fine: 0.045, plain: 1 }, 1e9]], CAP = low ? [16, 40, 60] : [16, 40, 70, 150], LAST = LOD.length - 1;
   const cut = (l) => (l.female ? 1 : 0) + (/coat|parka/.test(l.top) || l.long || l.bottom === 'skirt' ? 2 : 0) + (l.bottom === 'shorts' ? 4 : 0), TWIN = LOOKS.map((l) => LOOKS.findIndex((q) => cut(q) === cut(l))), sets = LOOKS.map(() => LOD.map(() => null)), asked = new Set(); let ready = 0; // far away the outline is enough: one shape for each kind, everybody in their own colours, and few calls to draw them
@@ -66,7 +67,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
     const c = crowdOf(geometry(await build(LOOKS[i], LOD[q][0])), CAP[q]); c.instanceCount = 0; const o = new THREE.InstancedMesh(c, mats.mat, CAP[q]); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.customDepthMaterial = mats.depth; o.castShadow = q < LAST; if (o.castShadow) o.userData.shadowGeometry = coarse(c, (low ? [0.04, 0.09] : [0.024, 0.04, 0.07])[q]); /* a crowd throws shadows with a fifth of its triangles */ o.receiveShadow = true; o.frustumCulled = false; o.count = 0; group.add(o); sets[i][q] = o; ready++;
   }
   (async () => { await dress(prefs.me); for (let q = LAST; q > 0; q--) for (let i = 0; i < LOOKS.length; i++) if (!LOOKS[i].duty && (q < LAST || TWIN[i] === i)) await level_(i, q); })();
-  const called = new Set(), onDuty = async (i) => { if (called.has(i)) return; called.add(i); for (let q = LAST; q > 0; q--) if (q < LAST || TWIN[i] === i) await level_(i, q); }; // police and their like are built when the first of them is wanted
+  const called = new Set(), onDuty = async (i) => { if (called.has(i)) return; called.add(i); for (let q = LAST; q > 0; q--) if (q < LAST || TWIN[i] === i) await level_(i, q); }; // police and their like and the people of the story are built when the first of them is wanted
   const finest = (i) => { if (asked.has(i) || !sets[i][1]) return; asked.add(i); level_(i, 0); }; // the finest bodies are heavy: each is made when somebody who looks like that comes near
   /** Which colours are taken: nobody is given the clothes, the face and the hair of somebody who is about. */
   const owner = new Array(table.length).fill(null), taken = (k) => { const o = owner[k]; return !!o && !o.dead && now() - o.at < 6; }, now = () => last?.t || 0, crowded = LOOKS.map(() => 0);
@@ -79,7 +80,7 @@ export function createPeople({ streets, me, quality, view, traffic, prefs, env, 
   const walkers = createWalkers({ streets, me, make, traffic, low, env, sight: (...l) => inside?.world?.clear?.(...l) ?? streets.clear(...l) }), scenes = createScenes({ streets, me, make, low, hours: walkers.hours, env, ground: walkers.ground, heat }), company = createCompany({ low, height: streets.height }), distant = createCrowd({ streets, me, walkers, low }), riders = createRiders({ make, me, low, tunnel, vehicles, inside, moves: T }), cnt = LOOKS.map(() => LOD.map(() => 0)), FR = new THREE.Frustum(), VP = new THREE.Matrix4(), SP = new THREE.Sphere(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   /** People in the lens, or right between the camera and the player, step out of the picture within a sixth of a second and come back the same way. Nobody stays half see-through. */
   const blocks = (p) => { const c = last.camera.position, dx = me.x - c.x, dy = me.y - c.y, L = Math.hypot(dx, dy), ax = p.x - c.x, ay = p.y - c.y, d = Math.hypot(ax, ay), k = p.hid ? 1.18 : 1; if (Math.abs(p.z - me.z) > 1.5) return false; if (d < 0.78 * k) return true; if (me.first || L < 1) return false; const t = (ax * dx + ay * dy) / L, side = Math.abs(ax * dy - ay * dx) / L; return t > -0.2 && t < Math.min(L - 0.7, 1.9 * k) && side < (0.24 + 0.16 * t) * k; };
-  const inWay = (p, dt) => { p.hid = p.leave || blocks(p); const g = p.gone || 0; return (p.gone = p.hid ? Math.min(1, g + dt * 6) : Math.max(0, g - dt * 6)); };
+  const inWay = (p, dt) => { p.hid = p.leave || blocks(p) || !!me.lens?.(p); const g = p.gone || 0; return (p.gone = p.hid ? Math.min(1, g + dt * 6) : Math.max(0, g - dt * 6)); };
   const near = [], MAX = low ? 5 : LIVE, REACH = low ? 9 : 15, CLOSE = low ? 24 : 20; let liveRows = 0, sent = false; moves.onUpdate = () => { sent = true; }; // the first time the whole table goes out, then only the rows that changed
   /** The full engine for somebody close: planted feet, weight, kerbs. */
   function alive(p, dt, row) {

@@ -22,7 +22,7 @@ export function createUi({ root, ctl, me, play, app }) {
     /** A short message on the left: what you got, what somebody wrote. icon: svg string. */
     note(text, { title = '', icon: ic = '', ms = 5200 } = {}) { const d = el('pl-note', `${ic ? `<i>${ic}</i>` : ''}<div>${title ? `<b>${esc(title)}</b>` : ''}<span>${esc(text)}</span></div>`); d.hidden = false; feed.append(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => { d.classList.add('off'); setTimeout(() => d.remove(), 400); }, ms); },
     /** Somebody speaks: one line at the bottom. at: the person, so that a voice can come from there. */
-    say(who, text, ms = 0, at = null) { sub.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; sub.hidden = false; sayT = ms ? ms / 1000 : 1.6 + text.length * 0.055; play.emit('say', { who, text, at }); }, hush() { sayT = 0; },
+    say(who, text, ms = 0, at = null) { sub.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; sub.hidden = false; sayT = ms ? ms / 1000 : 1.6 + text.length * 0.055; play.emit('say', { who, text, at }); }, hush() { sayT = 0; sub.hidden = true; },
     /** What there is to do now. null takes it away. o: { left: seconds still to go, of: 0..1 how far } */
     goal(text, o = {}) { G = text ? { text, ...o } : null; }, get goalNow() { return G; },
     /** Big words over the whole screen: a job done, a place reached. kind: 'won' | 'lost' | '' */
