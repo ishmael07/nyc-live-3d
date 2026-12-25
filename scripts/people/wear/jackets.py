@@ -208,6 +208,8 @@ def fpuffer():
 def _(w): return down_paint(w, '#8e4a16', (.062, .024), (.062, .022), (.035, 0), .135, 1.05, 1.485, pockets=.13)
 @variant('fpufferblack', 'fpuffer')
 def _(w): return down_paint(w, '#17181b', (.062, .024), (.062, .022), (.035, 0), .135, 1.05, 1.485, pockets=.13, rough=.42)
+@variant('fpufferblue', 'fpuffer')
+def _(w): return down_paint(w, '#1d4a78', (.062, .024), (.062, .022), (.035, 0), .135, 1.05, 1.485, pockets=.13, rough=.42)
 @pattern(want=4900, extra=[('pull', (.02, .02), 1.5), ('buckle', (.07, .06), 1.6)])
 def fdown():
     """Down coat of a woman to the calves, with a belt."""

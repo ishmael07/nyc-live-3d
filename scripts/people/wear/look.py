@@ -26,7 +26,7 @@ def skirt(W, X, at, sleeve, top=1.02, full=.88, wide=.13, leg0=1.0, leg1=.62, mo
 
 class Look:
     def __init__(s, name, person, stand=None):
-        s.name = name; s.p = p = person if isinstance(person, Person) else Person(person); s.A = pose(p, **(stand or STAND)); s.X, s.N = skin(p.P, p.BI, p.BW, s.A, p.N); s.parts = []; s.pics = {}; s.small = {}; s.keep = np.ones(len(p.F), bool); s.skipmat = {}
+        s.name = name; s.p = p = person if isinstance(person, Person) else Person(person); s.A = pose(p, **(stand or STAND)); s.X, s.N = skin(p.P, p.BI, p.BW, s.A, p.N); s.parts = []; s.pics = {}; s.small = {}; s.keep = np.ones(len(p.F), bool); s.skipmat = {}; s.deep = None
     def wear(s, mat, mesh, color=None, normal=None, orm=None, cut=0, W4=None):
         """mesh: finish.Mesh in the standing pose with weights for all bones; pictures once per material."""
         bi, bw = four(mesh.W); s.parts.append((mat, mesh.P, mesh.N, mesh.F, mesh.UV, bi, bw, getattr(mesh, 'outer', 0)))
@@ -62,18 +62,23 @@ class Look:
         lead = np.array(b)[p.BI[np.arange(n), p.BW.argmax(1)]]; line = np.array([at(k) for k in ('Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head')]); o = np.argsort(line[:, 2]); Q = np.stack([np.interp(X[:, 2], line[o, 2], line[o, i]) for i in (0, 1)] + [X[:, 2]], 1)
         for a in 'LR':
             for k, e in (('UpperArm', 'Forearm'), ('Forearm', 'Hand'), ('Thigh', 'Calf'), ('Calf', 'Foot')): m = lead == f'{a} {k}'; u, v = at(f'{a} {k}'), at(f'{a} {e}') - at(f'{a} {k}'); t = np.clip((X[m] - u) @ v / (v @ v), 0 if k[0] != 'T' else -.1, 1); Q[m] = u + v * t[:, None]
+            u, v = at(f'{a} Forearm'), at(f'{a} Hand') - at(f'{a} Forearm'); C = [q[1][np.isin(q[5][np.arange(len(q[1])), q[6].argmax(1)], [p.at[f'{a} Forearm'], p.at[f'{a} Hand']])] for q in s.parts if q[0] in mats_]; C = np.concatenate(C) if C else np.zeros((0, 3))
+            if len(C): end = ((C - u) @ v / (v @ v)).max() - .03; t = (X - u) @ v / (v @ v); m = mine & hand & np.char.startswith(lead, a + ' ') & (t < end); todo |= m; Q[m] = u + v * t[m, None]      # wrists and cuffs of a shirt as far as the sleeve goes
         for mat, P, N, F, UV, bi, bw, outer in [q for q in s.parts if q[0] in mats_]:
             f = F[:outer] if outer else F; lo, hi = P[f].min((0, 1)), P[f].max((0, 1)); i = np.nonzero(todo & (X > lo - .03).all(1) & (X < hi + .03).all(1))[0]; d = X[i] - Q[i]; r = np.linalg.norm(d, axis=1); d /= np.maximum(r, 1e-6)[:, None]; hit = rays(P, f, Q[i], d, .30); go = (hit < .30) & (r > hit - depth); X[i[go]] = Q[i[go]] + d[go] * np.maximum(hit[go] - depth, .004)[:, None]
-        s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; return s
+            s.deep = X.copy() if s.deep is None else s.deep; j = i[hit < .30]; s.deep[j] = X[j] - (d * np.minimum(.012, r * .5)[:, None])[hit < .30]
+        s.X = X; p.P = p.P.copy(); p.P[todo] = unskin(X[todo], p.BI[todo], p.BW[todo], s.A); p.q['P'] = p.P; s.deep = None if s.deep is None else np.where(todo[:, None], unskin(s.deep, p.BI, p.BW, s.A), p.P); return s
     def hide(s, poses=('stride', 'other', 'up', 'look'), sides=110, margin=1, reach=.10, up=-.42, skip=None):
         """Takes away triangles of the body that nobody sees: neither standing nor, not farther than reach from the seen ones, in other poses. margin: so many rings around the seen ones stay. skip: triangles that go in any case (hair under a hat)."""
-        p = s.p; s.keep = np.ones(len(p.F), bool) if skip is None else ~skip; k0 = np.nonzero(s.keep)[0]; mid = s.X[p.F].mean(1); near = None
+        p = s.p; s.keep = np.ones(len(p.F), bool) if skip is None else ~skip; k0 = np.nonzero(s.keep)[0]; mid = s.X[p.F].mean(1); near = None; P0 = p.P
+        if s.deep is not None: p.P = s.deep                                       # looked at a little deeper than it lies: what would be seen only because it comes through the cloth goes as well
         for q in (None, *poses):
             L = s.all(q); k = 0; P, F, UV, M, mt = [], [], [], [], []
             for x, f, _, u, m, ms in L: P.append(x); F.append(f + k); UV.append(u); M.append(m + len(mt)); mt += ms; k += len(x)
             h = np.zeros(len(p.F), bool); h[k0] = visible(np.concatenate(P), np.concatenate(F), np.concatenate(UV), np.concatenate(M), mats(mt), sides, up=up)[:len(k0)] > 0
             if near is None: ok = h; near = cKDTree(mid[h]).query(mid)[0] < reach
             ok |= h & near
+        p.P = P0
         _, w = np.unique(np.round(p.P, 5), axis=0, return_inverse=True); w = w.ravel()
         for _ in range(margin): v = np.zeros(w.max() + 1, bool); v[w[p.F[ok]]] = True; ok |= v[w[p.F]].any(1)
         s.keep &= ok; return s

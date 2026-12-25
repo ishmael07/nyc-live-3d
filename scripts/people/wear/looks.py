@@ -1,53 +1,117 @@
 """The wardrobe: who wears what. Every look is a person of the library in winter clothes, handed over as a folder in WEAR_OUT:
     <look>/person.npz            arrays as in ../raw.py (same bones, same frame); more materials than the library has: coat, hat, scarf, glove, bag, fur, hard...; what nobody can see of the body is gone
-    <look>/<material>_color.png  _normal.png (OpenGL, green up)  _orm.png (shade, roughness, metal)      for the new materials; legs_body_{color,normal,specular}.png when the legs are somebody else's
+    <look>/<material>_color.png  _normal.png (OpenGL, green up)  _orm.png (shade, roughness, metal)      for the new materials; legs_body_{color,normal,specular}.png when the legs are somebody else's; <material of the library>_color.png where hair, skin or trousers have another colour here
     <look>/look.json             { base, build, season, tags (as in src/walk/people/cast.js), tint: { part: [other colours] }, cloth: { part: what it is made of }, mean: { part: its colour }, alpha: [parts with holes], triangles }
     python looks.py <look> ... | all | list        (garments are kept in WEAR_TMP, a look takes about a minute; WEAR_PICS: where the pictures to check go)"""
 import os, sys, time, numpy as np
-from garments import *; from extras import *; from more import *
+from garments import *; from extras import *; from more import *; import dye
 PICS = os.environ.get('WEAR_PICS', f'{SCR}/lab/pics/r4-wardrobe'); LOOKS = {}
 
 # ------------------------------------------------------------------ yarns and colours
 def tweedy(dark, light, checks=None, **k): return lambda c, i: (soft_wool(c, dark, light, i), checks and plaid(c, None, checks, seed=i))
 def chunky(color, light=None, stitch=.0085, rib=0): return lambda c, i: knit(c, color, light, stitch, rib, i, 1.2, .15)
 def fine(color, light=None): return lambda c, i: knit(c, color, light, .0045, 2, i, .8, .10)
-BLACK, NAVY, GREY, CAMEL, OLIVE, COLOUR = ['#17181b', '#1c1d20'], ['#1c2230', '#232c40'], ['#3a3c41', '#55585e'], ['#a07b52', '#8d6d49'], ['#3d4030', '#4a4a38'], ['#5a1f29', '#1f3f4a']
+def jersey(color): return lambda c, i: (fleece(c, color, i), c.height.__imul__(.35))
+def shell(color, rough=.5): return lambda c, i: nylon(c, color, i, .8, rough)
+def duck_(color): return lambda c, i: plain(c, color, None, i, .0014, 1.1, .85, fleck=.2)
+CHECK1 = [(.11, .02, .030, '#1d2536', .55), (.11, .055, .004, '#c9b48c', .6)]; CHECK2 = [(.09, .0, .022, '#17181b', .7), (.09, .045, .003, '#d8d2c4', .7)]; CHECK3 = [(.12, .0, .034, '#1f3a2e', .6), (.12, .034, .010, '#c9b27a', .5), (.12, .07, .004, '#7a2430', .7)]
 WOOLS = ['#17181b', '#1c2230', '#3a3c41', '#8d6d49', '#4a4038', '#43232a']; DOWNS = ['#17181b', '#1c2230', '#3c3f36', '#5a5d62', '#6e2027', '#23435a']; SCARVES = ['#6d1f2c', '#2b3450', '#8b8c92', '#c8bda8', '#2f4a3a', '#1b1c1f']; KNITS = ['#1b1c1f', '#23283a', '#5b5d62', '#c4bba9', '#6b2a2c', '#a8803a']
+SHELLS = ['#3d4030', '#17181b', '#1c2230', '#4a4a4c', '#6a5a3e', '#23333f']; HIDES = ['#1a1818', '#2a1c14', '#3d2719', '#14161a']; PILES = ['#8a6a48', '#c9b99e', '#5a4636', '#1d1c1c', '#6d6a66']; PACKS = ['#22252b', '#2c3a2f', '#3a3c41', '#5a2126', '#1c2230']; FUR = ('#2b2419', '#75624a', '#c3b08f'); FURDARK = ('#0f0e0d', '#2a2724', '#5a544d'); FURPALE = ('#6d6257', '#b5aa9b', '#ece6da')
+# garment: (top, cloth, other colours, long)
+KIND = dict(overcoat=('coat', 'wool', WOOLS, 1), overcamel=('coat', 'wool', ['#a07b52', '#17181b', '#1c2230', '#55585e', '#6a675f'], 1), peacoat=('coat', 'wool', ['#1c2230', '#17181b', '#3a3c41', '#4a4038'], 0), livery=('coat', 'wool', [], 1), puffer=('puffer', 'nylon', DOWNS, 0), downlong=('puffer', 'nylon', DOWNS, 1), parka=('parka', 'nylon', SHELLS, 0), parkablack=('parka', 'nylon', SHELLS, 0), duck=('jacket', 'cotton', ['#8a6238', '#1f2024', '#4a4a3a', '#2b3140'], 0), sherpa=('jacket', 'denim', [], 0), biker=('jacket', 'leather', HIDES, 0), bikerbrown=('jacket', 'leather', HIDES, 0), bomber=('jacket', 'nylon', SHELLS, 0), bomberblack=('jacket', 'nylon', SHELLS, 0), track=('jacket', 'nylon', ['#1c2a4a', '#17181b', '#5a1f26', '#23433a'], 0), barn=('jacket', 'nylon', SHELLS, 0), barnnavy=('jacket', 'nylon', SHELLS, 0), vest=('jacket', 'fleece', [], 0), vestblack=('jacket', 'fleece', [], 0),
+    belted=('coat', 'wool', ['#a07b52', '#17181b', '#55585e', '#1c2230', '#d8cdb8', '#5a1f29'], 1), flong=('coat', 'wool', ['#17181b', '#1c2230', '#3a3c41', '#4a4038', '#43232a'], 1), fwrap=('coat', 'wool', ['#6a6c72', '#17181b', '#8d6d49', '#2b3140'], 1), redcoat=('coat', 'wool', ['#7a1a22', '#17181b', '#1c2230', '#8d6d49', '#2f4a3a'], 1), trench=('coat', 'cotton', ['#a8916a', '#1f2024', '#1c2230', '#5a5a48'], 1), fpuffer=('puffer', 'nylon', ['#8e4a16', '#17181b', '#6e2027', '#23435a', '#c9c2b4', '#4a2f4a'], 0), fpufferblack=('puffer', 'nylon', DOWNS, 0), fpufferblue=('puffer', 'nylon', DOWNS, 0), fdown=('puffer', 'nylon', DOWNS, 1), fparka=('parka', 'nylon', SHELLS, 0), fparkamustard=('parka', 'nylon', [], 0), teddy=('coat', 'fleece', PILES, 0), teddycream=('coat', 'fleece', PILES, 0), fbiker=('jacket', 'leather', HIDES, 0), fquilt=('jacket', 'nylon', SHELLS, 0), fquiltolive=('jacket', 'nylon', SHELLS, 0))
 
-def look(name, who, *worn, tags, tint=None, legs=None, stand=None, base=None, note=None, cloth=None, **o):
-    """worn: garments (names) and functions of the look that return one."""
-    LOOKS[name] = dict(who=who, worn=worn, tags=tags, tint=tint or {}, legs=legs, note=note, cloth=cloth or {}, o=o)
+# ------------------------------------------------------------------ what goes with a coat: functions of the look with their tags, cloth and other colours
+class Part:
+    def __init__(s, f, tags=None, cloth=None, tint=None): s.f, s.tags, s.cloth, s.tint = f, tags or {}, cloth or {}, tint or {}
+    def __call__(s, L): return s.f(L)
+def knitcap(color, light=None, **k): return Part(lambda L: beanie(L, color, light, **k), dict(hat='beanie'), dict(hat='knit'), dict(hat=KNITS))
+def ballcap(color, **k): return Part(lambda L: cap(L, color, **k), dict(hat='cap'), dict(hat='cotton'), dict(hat=['#1c2230', '#17181b', '#4a4a3a', '#5a1f26', '#8b8c92']))
+def tweedcap(dark, light, **k): return Part(lambda L: flatcap(L, lambda c, i: herringbone(c, dark, light, .009, .0028, i), **k), dict(hat='cap'), dict(hat='wool'))
+def feltberet(color, light=None, **k): return Part(lambda L: beret(L, color, light, **k), dict(hat='beanie', beret=True), dict(hat='wool'), dict(hat=['#1a1a1d', '#6d1a24', '#c4bba9', '#1c2230']))
+def felthat(color, band='#17161a', **k): return Part(lambda L: fedora(L, color, band, **k), dict(hat='cap', brim=True), dict(hat='wool'))
+def muffs(color, light, band='#1a1a1c'): return Part(lambda L: headphones(L, band, mat='hatmuffs', fluff=(color, light)), dict(), dict(hatmuffs='fleece'))
+def phones(**k): return Part(lambda L: headphones(L, **k), dict(phones=True), dict(hardphones='hard'))
+def lenses(color='#15130f', size=(.0255, .0195), power=2.6, **k): return Part(lambda L: glasses(L, color, size, power, **k), dict(glasses=True), dict(hardglasses='hard'))
+def tucked(paint, kind='wool', **k): return Part(lambda L: scarf(L, paint, 'in', **k), dict(scarf=True), dict(scarf=kind), dict(scarf=SCARVES))
+def wrapped(paint, kind='wool', **k): return Part(lambda L: scarf(L, paint, 'over', **k), dict(scarf=True), dict(scarf=kind), dict(scarf=SCARVES))
+def mitts(color, kind='leather', **k): return Part(lambda L: gloves(L, color, kind, **k), dict(gloves=True), dict(glove=kind))
+def pack(color, second=None, **k): return Part(lambda L: backpack(L, color, second, **k), dict(bag='backpack'), dict(bag='cotton' if k.get('kind', 'canvas') == 'canvas' else k['kind']), dict(bag=PACKS))
+def carry(color, kind='canvas', handle=None, **k): return Part(lambda L: tote(L, color, kind, handle=handle or color, **k), dict(bag='tote', leather=kind == 'leather'), dict(bag='cotton' if kind == 'canvas' else kind), dict(bag=['#cdc3ad', '#1d1e21', '#5a4634'] if kind == 'canvas' else ['#3a2117', '#17161a', '#6d4427', '#5a1f26']))
+def sling(color, kind='leather', **k): return Part(lambda L: messenger(L, color=color, kind=kind, **k), dict(bag='messenger', leather=kind == 'leather'), dict(bag='cotton' if kind == 'canvas' else kind))
+def hood(paint, trim=None, up=False, kind='nylon', mat='coathood', **k): return Part(lambda L: (hood_up if up else hood_down)(L, paint, trim, mat=mat, **k), dict(hood=2 if up else 1), {mat: kind, **({'fur': 'fur'} if trim else {})})
+def hivis(color='#c6d92b', trim='#d9571c', **k): return Part(lambda L: vest_over(L, color, trim, **k), dict(vest=True), dict(coatvest='nylon'))
+
+def look(name, who, *worn, wear='', tags=None, tint=None, legs=None, note=None, cloth=None, dye=None, season=('winter',), **o):
+    """worn: garments (names) and parts. wear: trousers, shoes and hair as in cast.js ('jeans sneaker short'). dye: function of the person, before it is dressed."""
+    b, s, h = (wear.split() + ['jeans', 'sneaker', 'short'][len(wear.split()):])[:3]; t = dict(bottom=b, shoes=s, hair=None if h == 'none' else h); c, col = {}, {}
+    for w in worn:
+        if isinstance(w, str): k = KIND[w]; t['top'] = k[0]; c['coat'] = k[1]; k[2] and col.setdefault('coat', k[2]); t.update({'long': True} if k[3] else {}, **({'leather': True} if k[1] == 'leather' else {}))
+        else: t.update(w.tags); c.update(w.cloth); [col.setdefault(a, v) for a, v in w.tint.items()]
+    t.update(tags or {}); col.update(tint or {}); LOOKS[name] = dict(who=who, worn=worn, tags={k: v for k, v in t.items() if v is not False}, tint={k: v for k, v in col.items() if v}, legs=legs, note=note, cloth={**c, **(cloth or {})}, dye=dye, season=season, o=o)
 def make(name, check=True):
     q = LOOKS[name]; t = time.time(); p = Person(q['who'])
     if q['legs']: p.legs(q['legs'])
-    L = Look(name, p); skip = np.zeros(len(p.F), bool); cl = {}
+    if q['dye']: q['dye'](p)
+    L = Look(name, p); skip = np.zeros(len(p.F), bool); under = {'coatvest': dict(), 'coatapron': dict(reach=.03, edge=.02)}
     for w in q['worn']:
         for g in (lambda r: r if isinstance(r, (list, tuple)) else [r])(ALL[w]() if isinstance(w, str) else w(L)):
             if g is None: continue
             if 'hide' in g.o: skip |= g.o['hide']
-            L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); g.mat == 'coatvest' and cover(L, g.mat); cl.update(g.o.get('cloth', {}))
-    gone = ~L.keep; L.hide(skip=skip | gone); L.save(q['tags'], q['tint'], {**cl, **q['cloth']}, note=q['note'], **q['o'])
+            L.wear(g.mat, g.mesh, *g.pics, cut=g.cut); g.mat == 'coat' and L.tuck(hem=float(g.mesh.P[:, 2].min())); g.mat in under and cover(L, g.mat, **under[g.mat])
+    L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **q['o'])
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
 def small(L, path, size=(330, 800)):
-    """Six pictures: standing all round, near by, in the stride, sitting."""
+    """Seven pictures: standing all round, near by, in the stride, sitting."""
     top = L.p.build == 'm'; s = L.scene(sides=40); a = [shot(s, k, .93, 3.9, 50, size=size) for k in (20, 95, 200)] + [shot(s, k, 1.50 if top else 1.43, 1.35, 50, size=(480, 800)) for k in (28, 200)]; s = L.scene('stride', sides=24); a.append(shot(s, 35, .93, 3.9, 50, size=size)); s = L.scene('sit', sides=24); a.append(shot(s, 35, .80, 3.9, 50, size=size)); row(a, path, 88)
 
 # ------------------------------------------------------------------ men
-CHECK1 = [(.11, .02, .030, '#1d2536', .55), (.11, .055, .004, '#c9b48c', .6)]; CHECK2 = [(.09, .0, .022, '#17181b', .7), (.09, .045, .003, '#d8d2c4', .7)]; CHECK3 = [(.12, .0, .034, '#1f3a2e', .6), (.12, .034, .010, '#c9b27a', .5), (.12, .07, .004, '#7a2430', .7)]
-look('m-overcoat-charcoal', 'Business_Male_03', 'overcoat', tags=dict(top='coat', bottom='slacks', shoes='dress', hair='short', long=True), tint=dict(coat=WOOLS), cloth=dict(coat='wool'))
-look('m-overcoat-scarf', 'Business_Male_05', 'overcoat', lambda L: scarf(L, tweedy('#4a4b50', '#8b8c92', CHECK1)), lambda L: gloves(L, '#2a1d15'), lambda L: messenger(L, color='#3a2417', kind='leather'), tags=dict(top='coat', bottom='slacks', shoes='dress', hair='short', long=True, scarf=True, bag='messenger'), tint=dict(coat=['#8d6d49', '#17181b', '#1c2230', '#3a3c41', '#4a4038'], scarf=SCARVES), cloth=dict(coat='wool', scarf='wool', glove='leather', bag='leather'))
-look('m-overcoat-old', 'Male_Adult_03', 'overcoat', lambda L: scarf(L, tweedy('#5d1c26', '#8e3a45', CHECK2), seed=4), lambda L: beanie(L, '#2b2d31', cuff=.055, seed=3), lambda L: glasses(L, '#3a2a1c', (.0240, .0200), 2.2), lambda L: gloves(L, '#1b1a19'), tags=dict(top='coat', bottom='slacks', shoes='dress', hair='short', hat='beanie', long=True, scarf=True, old=True), tint=dict(coat=['#1c2230', '#17181b', '#4a4038', '#3a3c41'], scarf=SCARVES, hat=KNITS), cloth=dict(coat='wool', scarf='wool', hat='knit', glove='leather', hard='hard'))
-look('m-puffer-black', 'Male_Adult_02', 'puffer', lambda L: beanie(L, '#23262d'), lambda L: backpack(L, '#22252b'), lambda L: gloves(L, '#151516', 'nylon'), tags=dict(top='puffer', bottom='slacks', shoes='sneaker', hair='short', hat='beanie', bag='backpack'), tint=dict(coat=DOWNS, hat=KNITS, bag=['#22252b', '#2c3a2f', '#3a3c41', '#5a2126']), cloth=dict(coat='nylon', hat='knit', bag='cotton', glove='nylon'))
-look('m-puffer-phones', 'Male_Adult_12', 'puffer', lambda L: headphones(L), tags=dict(top='puffer', bottom='jeans', shoes='sneaker', hair='crop', phones=True), tint=dict(coat=['#3c3f36', '#17181b', '#1c2230', '#7a2a20', '#5a5d62']), cloth=dict(coat='nylon', hard='hard'))
-look('m-puffer-asian', 'Male_Adult_10', 'puffer', lambda L: scarf(L, chunky('#4b4d52'), 'over', seed=8, big=.85, fringe=False), tags=dict(top='puffer', bottom='sweat', shoes='sneaker', hair='short', scarf=True), tint=dict(coat=DOWNS, scarf=SCARVES), cloth=dict(coat='nylon', scarf='knit'))
+look('m-overcoat-charcoal', 'Business_Male_03', 'overcoat', wear='slacks dress short')
+look('m-overcoat-scarf', 'Business_Male_05', 'overcoat', tucked(tweedy('#4a4b50', '#8b8c92', CHECK1)), mitts('#2a1d15'), sling('#3a2417'), wear='slacks dress short')
+look('m-overcoat-old', 'Male_Adult_03', 'overcoat', tucked(tweedy('#5d1c26', '#8e3a45', CHECK2), seed=4), felthat('#33302d'), lenses('#3a2a1c', (.0240, .0200), 2.2), mitts('#1b1a19'), wear='slacks dress short', tags=dict(old=True))
+look('m-camel', 'Business_Male_02', 'overcamel', tucked(tweedy('#1c2538', '#3f4d6d'), seed=2), mitts('#1b1a19'), wear='slacks dress short')
+look('m-peacoat', 'Male_Adult_06', 'peacoat', knitcap('#20283a', seed=2), wear='jeans boot curly', legs='Male_Adult_13')
+look('m-puffer-black', 'Male_Adult_02', 'puffer', knitcap('#23262d'), pack('#22252b'), mitts('#151516', 'nylon'), wear='slacks sneaker short')
+look('m-puffer-phones', 'Male_Adult_12', 'puffer', phones(), wear='jeans sneaker crop', tint=dict(coat=['#3c3f36', '#17181b', '#1c2230', '#7a2a20', '#5a5d62']))
+look('m-puffer-asian', 'Male_Adult_10', 'puffer', wrapped(chunky('#4b4d52'), 'knit', seed=8, big=.85, fringe=False), wear='sweat sneaker short')
+look('m-down-long', 'Business_Male_07', 'downlong', knitcap('#1b1c1f', seed=5), mitts('#151516', 'nylon'), wear='jeans boot none', legs='Male_Adult_13')
+look('m-parka-hood', 'Male_Adult_15', 'parka', hood(duck_('#3f4636'), FUR, up=True, lining=jersey('#2a2c28')), wear='slacks dress short', note='long shirt of cotton under the parka')
+look('m-parka-black', 'Male_Adult_20', 'parkablack', hood(shell('#191b1f', .6), FURDARK, lining=jersey('#1c1d20')), pack('#39412f'), wear='jeans sneaker short', legs='Male_Adult_11')
+look('m-bomber', 'Male_Adult_16', 'bomber', ballcap('#1d2126'), wear='jeans sneaker short')
+look('m-duck', 'Wood_Male_01', 'duck', hood(jersey('#6d6f73'), None, kind='cotton', mat='hood', cords='#c9c7c0'), mitts('#6a4a2a'), wear='jeans boot short', tags=dict(hat='cap'))
+look('m-fleece-vest', 'Male_Adult_13', 'vest', lenses('#1a1a1c', (.0265, .0180), 3.4), wear='jeans dress short', tags=dict(old=True))
+look('m-barn', 'Male_Adult_05', 'barn', tweedcap('#3a352d', '#8a7f6c'), mitts('#3a2a1c'), wear='slacks boot short', tags=dict(old=True))
+look('m-track', 'Male_Adult_08', 'track', wrapped(chunky('#8b8c92'), 'knit', seed=3, big=.9, fringe=False), knitcap('#17181b', cuff=0, slouch=.05, tall=.045, brow=.045), wear='jeans sneaker short')
+look('m-sherpa', 'Male_Adult_07', 'sherpa', knitcap('#6b2a2c', stitch=.0075, seed=4), wear='jeans boot short')
+look('m-bomber-black', 'Delivery_Male_01', 'bomberblack', hood(jersey('#4a4c50'), None, kind='cotton', mat='hood', cords='#d0cec8'), wear='jeans boot short', tags=dict(hat='beanie'))
+look('m-vest-office', 'Business_Male_06', 'vestblack', phones(color='#e8e6e1', cup='#dedbd4', soft='#b9b5ac', big=.92), sling('#1f2226', 'canvas'), wear='slacks dress short')
+look('m-barn-navy', 'Male_Adult_14', 'barnnavy', tucked(tweedy('#6a5a44', '#a5927a'), seed=6), lenses('#5a5d62', (.0245, .0175), 2.4, metal=.8), wear='slacks dress short', tags=dict(old=True))
+look('m-leather-brown', 'Male_Adult_17', 'bikerbrown', wear='jeans boot short', tags=dict(hat='cap'))
+look('m-afro-down', 'Male_Adult_18', 'puffer', wear='jeans sneaker short', tags=dict(hood=2))
 # ------------------------------------------------------------------ women
-look('f-belted-camel', 'Female_Adult_13', 'belted', lambda L: scarf(L, chunky('#c8bda8'), 'over', seed=3), lambda L: tote(L, '#3a2117', 'leather', handle='#3a2117'), lambda L: gloves(L, '#2a1d15'), tags=dict(top='coat', bottom='jeans', shoes='boot', hair='short', long=True, scarf=True, bag='tote', leather=True), tint=dict(coat=['#a07b52', '#17181b', '#55585e', '#1c2230', '#d8cdb8', '#5a1f29'], scarf=SCARVES), cloth=dict(coat='wool', scarf='knit', glove='leather', bag='leather'))
-look('f-belted-tights', 'Business_Female_01', 'belted', lambda L: scarf(L, tweedy('#6d1f2c', '#a34152'), seed=5), lambda L: beanie(L, '#1d1e21', stitch=.0055, brow=.046), lambda L: gloves(L, '#151413'), tags=dict(top='coat', bottom='slacks', shoes='dress', hair='bob', hat='beanie', long=True, scarf=True), tint=dict(coat=['#1b1c20', '#a07b52', '#43232a', '#55585e'], scarf=SCARVES, hat=KNITS), cloth=dict(coat='wool', scarf='wool', hat='knit', glove='leather'))
-look('f-belted-phones', 'Female_Adult_15', 'belted', lambda L: scarf(L, tweedy('#8b8c92', '#c2c3c6', CHECK2), 'over', seed=9, big=.9), lambda L: tote(L, '#cdc3ad', 'canvas', handle='#cdc3ad'), tags=dict(top='coat', bottom='skirt', shoes='boot', hair='long', long=True, scarf=True, bag='tote'), tint=dict(coat=['#1c2230', '#17181b', '#6a675f', '#5a1f29'], scarf=SCARVES, bag=['#cdc3ad', '#1d1e21', '#5a4634']), cloth=dict(coat='wool', scarf='wool', bag='cotton'))
+look('f-belted-camel', 'Female_Adult_13', 'belted', wrapped(chunky('#c8bda8'), 'knit', seed=3), carry('#3a2117', 'leather'), mitts('#2a1d15'), wear='jeans boot short')
+look('f-long-black', 'Business_Female_01', 'flong', wrapped(tweedy('#6d1f2c', '#a34152', CHECK2), seed=5), knitcap('#1d1e21', stitch=.0055, brow=.046), mitts('#151413'), wear='slacks dress bob')
+look('f-wrap-grey', 'Business_Female_03', 'fwrap', feltberet('#1a1a1d'), carry('#17161a', 'leather', size=(.155, .055, .125)), mitts('#17161a'), wear='skirt dress bob', dye=lambda p: dye.tights(p), tags=dict(tights=True))
+look('f-trench', 'Business_Female_04', 'trench', tucked(tweedy('#8f8674', '#c9bfa8', CHECK3), seed=4), sling('#4a2a1a'), wear='slacks dress bun')
+look('f-puffer-orange', 'Female_Adult_01', 'fpuffer', knitcap('#c9c0b0', pom=('#d8d2c6', '#f2eee6', .040), tall=.022, stitch=.0075), mitts('#c9c0b0', 'knit'), wear='jeans sneaker tail')
+look('f-puffer-blue', 'Female_Adult_17', 'fpufferblue', muffs('#cfc8bb', '#f2eee6'), wear='jeans dress bun', legs='Female_Adult_07')
+look('f-puffer-black', 'Sports_Female_02', 'fpufferblack', ballcap('#17181b'), pack('#5a2f38', size=(.135, .070, .20)), wear='leggings sneaker tail')
+look('f-quilt-old', 'Female_Adult_02', 'fquiltolive', wrapped(tweedy('#8b8c92', '#c2c3c6', CHECK1), seed=9, big=.8), knitcap('#43232a', seed=6), wear='skirt dress tail', dye=lambda p: (dye.tights(p, '#1c1b20'), dye.hair(p, '#8f8b85')), tags=dict(old=True, tights=True))
+look('f-parka-hood', 'Female_Adult_03', 'fparka', hood(duck_('#4a4f3c'), FUR, up=True, lining=jersey('#2a2c28')), wear='slacks boot long', legs='Female_Adult_14')
+look('f-leather', 'Female_Adult_04', 'fbiker', wrapped(chunky('#d6cfc2', stitch=.010), 'knit', seed=11, fringe=False), wear='slacks boot bun')
+look('f-hijab', 'Female_Adult_06', 'flong', carry('#1d1e21', 'leather'), wear='slacks dress none', tags=dict(hat='hijab'))
+look('f-teddy', 'Female_Adult_07', 'teddy', muffs('#3a2f26', '#6a5745'), carry('#cdc3ad'), wear='jeans boot bun')
+look('f-down-long', 'Female_Adult_08', 'fdown', knitcap('#23262d', pom=('#4a4540', '#8a8178', .042), tall=.022, stitch=.0075), mitts('#17181a', 'nylon'), wear='jeans boot long')
+look('f-abaya', 'Female_Adult_10', 'fpufferblack', wear='skirt dress none', tags=dict(hat='hijab', long=True))
+look('f-red', 'Female_Adult_12', 'redcoat', feltberet('#17171a', side=-1), mitts('#17161a'), wear='slacks boot tail', legs='Female_Adult_14')
+look('f-teddy-cream', 'Female_Party_02', 'teddycream', tucked(chunky('#8a4a2a'), 'knit', seed=2), wear='slacks boot afro', legs='Female_Adult_08', dye=lambda p: (dye.skin_(p, '#8a6048'), dye.trousers(p, '#17181b')))
+look('f-knit-dress', 'Female_Adult_11', 'fquilt', wrapped(chunky('#7a7c80'), 'knit', seed=6, big=.9), carry('#3a2117', 'leather'), wear='skirt boot bun', dye=lambda p: (dye.skin_(p, '#a87a5c'), dye.tights(p, '#17161a')), tags=dict(tights=True))
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if not a or a[0] == 'list': print('\n'.join(f"{k}: {v['who']}, {[w if isinstance(w, str) else '+' for w in v['worn']]}" for k, v in LOOKS.items()))
-    import looks
-    for n in (list(LOOKS) if a[:1] == ['all'] else a if a[:1] != ['list'] else []): looks.make(n)
+    if not a or a[0] == 'list': print('\n'.join(f"{k}: {v['who']}, {[w if isinstance(w, str) else '+' for w in v['worn']]} {v['tags']}" for k, v in LOOKS.items()))
+    import looks, traceback
+    for n in (list(LOOKS) if a[:1] == ['all'] else a if a[:1] != ['list'] else []):
+        try: looks.make(n)
+        except Exception: traceback.print_exc(); print(n, 'FAILED', flush=True)

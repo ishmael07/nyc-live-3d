@@ -134,7 +134,7 @@ def cover(L, over, mats_=('coat',), reach=.045, edge=.014):
     P, F = [(q[1], q[3]) for q in L.parts if q[0] == over][-1]; w = weld(P)[F]; e = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); rim = P[u[k == 1]]; rim = np.concatenate([rim[:, 0] * (1 - t) + rim[:, 1] * t for t in (0, .33, .67)]); far = cKDTree(rim); n = 0
     for i, q in enumerate(L.parts):
         if q[0] not in mats_: continue
-        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); go = np.ones(len(f), bool)
+        x, f = q[1], q[3]; N = normals(x, f, weld(x)); S = [x[f].mean(1)] + [x[f[:, j]] * .8 + x[f].mean(1) * .2 for j in range(3)]; D = unit(N[f].mean(1)); go = np.abs(D[:, 2]) < .62
         for s_ in S: h = rays(P, F, s_ - D * .012, D, reach + .012); go &= h < reach + .011; go &= far.query(s_ + D * np.minimum(h, reach)[:, None])[0] > edge
         n += int(go.sum()); L.parts[i] = (*q[:3], f[~go], *q[4:7], int((~go[:q[7]]).sum()) if q[7] else 0)
     return n
@@ -143,7 +143,7 @@ def hanging(T, Z, wide=5, soft=4, slope=.10):
     D = nd.gaussian_filter(nd.minimum_filter(fill(T.front.D), wide), soft); r = T.front.res
     for i in range(D.shape[0] - 2, -1, -1): D[i] = np.minimum(D[i], D[i + 1] + slope * r)
     return D
-def apron(L, paint, top=1.30, waist=1.07, hem=.62, wide=(.25, .46, .47), T=1024, seed=0, mat='coatapron', pocket=True, strings=None):
+def apron(L, paint, top=1.30, waist=1.07, hem=.62, wide=(.25, .45, .43), T=1024, seed=0, mat='coatapron', pocket=True, strings=None):
     """Apron with a bib over whatever is worn, tied behind."""
     k = Trunk(L); p = L.p; f = p.build == 'f'; dz = -.05 if f else 0; top, waist = top + dz, waist + dz * .5; D = hanging(k, None); z = np.linspace(hem, top, 24); w = np.interp(z, [hem, waist - .02, waist + .05, top], [wide[2], wide[1], wide[1] * .72, wide[0]]); u = np.linspace(-.5, .5, 19); X = u * w[:, None]; Z = np.broadcast_to(z[:, None], X.shape); Y = k.front.at(X, Z, D) - .007; low = smooth(waist, hem, z)[:, None]; Y = Y - low * .010 * np.sin(u * 14 + seed) - low * .012 * np.abs(u); Y = np.maximum(Y, k.front.at(0 * X, Z, D) - .03); Y = Y + .085 * (2 * np.abs(u)) ** 2.6 * smooth(top, waist - .05, z)[:, None]; Y = np.minimum(Y, k.front.at(X, Z, D) - .007); P = np.stack([X, Y, Z], -1); W = from_body(L, P.reshape(-1, 3), quads(np.arange(P.shape[0] * P.shape[1]).reshape(P.shape[:2])), 8); W = skirt(W, P.reshape(-1, 3), p.at, np.zeros(len(W)), leg1=max(.55, hem)); t = Things(T); t.net('cloth', P, W, both=.0025); a, b = P[-1, 1], P[-1, -2]; S = joint(L, 'L UpperArm'); n = L.A[p.at['Neck']][:, :3] @ p.J[p.at['Neck']] + L.A[p.at['Neck']][:, 3]
     way = [a, a + [-.012, .01, .10], (-.082, n[1] - .035, n[2] - .005), (0, n[1] + .085, n[2] + .012), (.082, n[1] - .035, n[2] - .005), b + [.012, .01, .10], b]; G = strap(k, way, .020, .003, flat=3, thick=.0012); t.net('loop', G, from_body(L, G.reshape(-1, 3))); i = int(np.argmin(np.abs(z - waist))); a, b = P[i, 0], P[i, -1]; g = np.radians(np.linspace(62, 298, 9)); r = .19; way = [b] + [(np.sin(q) * r, .02 - np.cos(q) * r * .8, waist) for q in g] + [a]; G = strap(k, way, .020, .003, flat=3, thick=.0012); t.net('strings', G, from_body(L, G.reshape(-1, 3))); C = t.paint(); [paint(c, seed + i) for i, c in enumerate(C.values())]; c = C['cloth']
