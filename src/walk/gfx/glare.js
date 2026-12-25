@@ -9,9 +9,11 @@ import * as CARS from '../cars.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
 import { entranceLights } from '../lamps.js';
 
-const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], GLOBE = [0.62, 1, 0.72];
+const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
+/** Lamps of a bicycle in front (ahead, up) and behind, for the three kinds of cycles.js: the share bike, the e-bike of a rider who delivers, one's own. */
+const RIDE = [[0.72, 0.78, -0.54, 0.37], [0.44, 0.99, -0.78, 0.79], [0.4, 1.06, -0.29, 0.82]];
 const known = new Map();
 /** Where a car has its lamps (front x, half their distance, height, back x, half their distance, height): what it says itself, else what the table of its model knows (rowOf in cars.js, where there is one), else what its kind has. */
 export function lampsAt(c) { if (c.lamps) return c.lamps; if (c.t === undefined) return BUS; const k = c.t * 256 + (c.no & 255); let q = known.get(k); if (!q) known.set(k, (q = lampsOf(CARS.rowOf?.(c.t, c.no)) || CAR[c.t] || A1)); return q; }
@@ -35,11 +37,11 @@ export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
   const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0, gates = null;
-  const heads = (key, L, out, up, c, size) => { const k = `${key}${out}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => lamp(make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2, r[3])) })); q.at = tick; return q.list; };
+  const heads = (key, L, out, up, c, size) => { const k = `${key}|${up}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => lamp(make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2, r[3])) })); q.at = tick; return q.list; };
   function still(P, fx, fy, wide) {
     const R = Math.min(NEAR, (walk.streets.reach || NEAR) + 20);
     const { props, streets } = walk, H = props.herds, add = (l, max, near) => { const dx = l.x - P.x, dy = l.y - P.y, d = Math.hypot(dx, dy); if (d > max || d < near || (d > 20 && dx * fx + dy * fy < d * wide)) return; l.d = d; seen.push(l); }; seen.length = 0; tick++;
-    for (const [n, out, up, c, size] of [['lamps', 2.74, 9.05, LED, 1.15], ['crooks', 1.25, 6.6, OLD, 1.1], ['parklamps', 0, 3.35, WARM, 0.85]]) if (H[n]) for (const [k, L] of H[n].rows) if (L.length && Math.hypot(L[0][0] - P.x, L[0][1] - P.y) < NEAR + 170) for (const l of heads(n + k, L, out, up, c, size)) add(l, R, 0);
+    const made = props.things?.state === 'here'; /* the lanterns of the models in things/ hang lower than those of furniture.js */ for (const [n, out, up, c, size] of [['lamps', 2.74, 9.05, LED, 1.15], ['crooks', 1.25, made ? 5.33 : 6.6, OLD, 1.1], ['parklamps', 0, made ? 3.2 : 3.35, WARM, 0.85]]) if (H[n]) for (const [k, L] of H[n].rows) if (L.length && Math.hypot(L[0][0] - P.x, L[0][1] - P.y) < NEAR + 170) for (const l of heads(n + k, L, out, up, c, size)) add(l, R, 0);
     for (const c of streets.chunks.values()) { const S = c.props?.signals; if (!S?.length) continue; const nodes = streets.tiles.get(c.tile)?.nodes, k = `s${c.i},${c.j}`; let q = rows.get(k); if (!nodes) continue; if (q?.from !== nodes) { q = { from: nodes, list: [] }; rows.set(k, q); for (let i = 0; i < S.length; i += 6) { const [x, y, th, g, id, type] = S.subarray(i, i + 6), cs = Math.cos(th), sn = Math.sin(th), n = nodes[id]; if (!n) continue; for (const [a, b, z] of type === 1 ? [[0.32, 0, 3.5], [0.22, -5.25, 5.51], [0.22, -2.9, 5.47]] : [[0.32, 0, 3.5]]) { const l = make(x + cs * a - sn * b, y + sn * a + cs * b, z, cs, sn, 1.6, SIGN[2], 0.62, 0.85, SHINE.signal); l.sig = n; l.group = g; l.z0 = z; q.list.push(l); } } } q.at = tick;
       for (const l of q.list) { const v = light(l.group, phase(l.sig.x, l.sig.y, now)), s = SIGN[v]; l.r = s[0]; l.g = s[1]; l.b = s[2]; l.z = l.z0 + 0.36 * (v - 1); add(l, R, 0); } }
     add(BALL, 900, 0);
@@ -55,11 +57,18 @@ export function createLights({ walk, low }) {
   const dots = [];
   /** Front and back of whatever drives: two lamps each, from afar one. */
   function drive(c, T, P, fx, fy, wide, bus) {
-    const dx = c.x - P.x, dy = c.y - P.y, d = Math.hypot(dx, dy); if (d > NEAR || (d > 12 && dx * fx + dy * fy < d * wide) || c.gone || c.stay > 0) return; let q = cars.get(c); if (!q) cars.set(c, (q = { at: 0, l: [0, 1, 2, 3].map((i) => make(0, 0, 0, 0, 0, i < 2 ? 4 : 1.3, i < 2 ? ((c.id ?? 1) * 7) % 5 < 2 && !bus ? WARM : HEAD : TAIL, i < 2 ? 1.05 : 0.6, i < 2 ? 1.5 : 0.42, i < 2 ? SHINE.head : SHINE.tail)) })); q.at = tick;
+    const dx = c.x - P.x, dy = c.y - P.y, d = Math.hypot(dx, dy); if (d > NEAR || (d > 12 && dx * fx + dy * fy < d * wide) || c.gone || c.stay > 0 || c.off || c.on === 0) return; let q = cars.get(c); if (!q) cars.set(c, (q = { at: 0, l: [0, 1, 2, 3].map((i) => make(0, 0, 0, 0, 0, i < 2 ? 4 : 1.3, i < 2 ? ((c.id ?? 1) * 7) % 5 < 2 && !bus ? WARM : HEAD : TAIL, i < 2 ? 1.05 : 0.6, i < 2 ? 1.5 : 0.42, i < 2 ? SHINE.head : SHINE.tail)), turn: [make(0, 0, 0, 0, 0, 1.3, AMBER, 0.6, 1, SHINE.tail), make(0, 0, 0, 0, 0, 1.3, AMBER, 0.6, 1, SHINE.tail)] })); q.at = tick;
     const cs = Math.cos(c.h), sn = Math.sin(c.h), face = -(dx * cs + dy * sn), pair = d < 85, z = c.z || 0; for (let i = face > 0 ? 0 : 2, e = i + (pair ? 2 : 1); i < e; i++) { const l = q.l[i], a = T[i < 2 ? 0 : 3], b = pair ? T[i < 2 ? 1 : 4] * (i & 1 ? -1 : 1) : 0, s = i < 2 ? 1 : -1; l.x = c.x + cs * a - sn * b; l.y = c.y + sn * a + cs * b; l.z = z + T[i < 2 ? 2 : 5]; l.dx = cs * s; l.dy = sn * s; if (i > 1) { l.k = c.brake > 0 || c.v < 0.2 ? 1.25 : 0.42; l.lm = l.k * 0.55; } l.d = d; moving.push(l); }
+    // the indicator blinks: as long as traffic.js lights its lamps on the car, on the end one sees. sig: 1 left, -1 right, 2 all of them
+    if (c.sig && (now * 1.45 + (c.blink || 0)) % 1 < 0.52) { const f = face > 0 ? 0 : 3, s = f ? -1 : 1, a = T[f] - s * 0.06; for (let i = 0; i < 2; i++) { const e = i ? -1 : 1; if (c.sig !== 2 && c.sig !== e) continue; const l = q.turn[i], b = T[f + 1] * e * 1.12; l.x = c.x + cs * a - sn * b; l.y = c.y + sn * a + cs * b; l.z = z + T[f + 2]; l.dx = cs * s; l.dy = sn * s; l.d = d; moving.push(l); } }
+  }
+  /** Who rides a bicycle: a small white lamp ahead or a small red one behind. */
+  function ride(b, P, fx, fy, wide) {
+    const dx = b.x - P.x, dy = b.y - P.y, d = Math.hypot(dx, dy); if (d > 160 || (d > 8 && dx * fx + dy * fy < d * wide)) return; let q = cars.get(b); if (!q) cars.set(b, (q = { at: 0, l: [make(0, 0, 0, 0, 0, 3, HEAD, 0.42, 0.5, 0.25), make(0, 0, 0, 0, 0, 1.3, TAIL, 0.3, 0.32, 0.03)] })); q.at = tick;
+    const cs = Math.cos(b.h), sn = Math.sin(b.h), i = dx * cs + dy * sn > 0 ? 1 : 0, l = q.l[i], T = RIDE[b.t] || RIDE[2], a = T[i * 2], z = T[i * 2 + 1], o = z * Math.sin(b.lean || 0); l.x = b.x + cs * a + sn * o; l.y = b.y + sn * a - cs * o; l.z = (b.z || 0) + z; l.dx = i ? -cs : cs; l.dy = i ? -sn : sn; l.d = d; moving.push(l);
   }
   return {
-    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, lampsAt(c), P, fx, fy, wide, false); for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); },
+    still: seen, moving, update(ctx, fx, fy, wide) { const P = ctx.player; now = ctx.now / 1000; if ((wait -= ctx.dt) < 0) { wait = 0.35; still(P, fx, fy, wide); for (const [c, q] of cars) if (tick - q.at > 8) cars.delete(c); } moving.length = 0; for (const c of walk.traffic.cars) drive(c, lampsAt(c), P, fx, fy, wide, false); if (walk.traffic.extra) for (const c of walk.traffic.extra) drive(c, lampsAt(c), P, fx, fy, wide, false); /* one's own car, called cabs, the police */ for (const b of walk.traffic.buses) drive(b, BUS, P, fx, fy, wide, true); if (walk.traffic.cycles) for (const b of walk.traffic.cycles) ride(b, P, fx, fy, wide); },
   };
 }
 
