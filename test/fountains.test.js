@@ -6,10 +6,10 @@ import { readFileSync } from 'node:fs';
 import { dayOf } from '../src/year.js';
 
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } }); // Vite reads .json as a module, node does not
-const { FOUNTAINS, MOST, jetsOf, flight, runs, stoneOf } = await import('../src/walk/fountains.js'), { basins, inBasin } = await import('../src/walk/basins.js'), { Mason } = await import('../src/walk/icons/kit.js');
+const { FOUNTAINS, MOST, jetsOf, flight, runs, running, stoneOf } = await import('../src/walk/fountains.js'), { basins, inBasin } = await import('../src/walk/basins.js'), { Mason } = await import('../src/walk/icons/kit.js');
 
 test('the fountains run from April to October and stand still in the cold', () => {
-  for (const [m, d, on] of [[0, 25, false], [2, 20, false], [3, 18, true], [6, 15, true], [9, 30, true], [10, 5, false], [11, 26, false]]) assert.equal(runs(dayOf(m, d)), on, `${m + 1}/${d}`);
+  for (const [m, d, on] of [[0, 25, false], [2, 20, false], [3, 18, true], [6, 15, true], [9, 30, true], [10, 5, false], [11, 26, false]]) assert.equal(runs(dayOf(m, d)), on, `${m + 1}/${d}`); { const by = (n) => FOUNTAINS.find((f) => f.name === n); assert.ok(running(by('Bryant Park'), 20, 1), 'runs through snow and ice'); assert.ok(!running(by('City Hall Park'), 20, 0) && running(by('City Hall Park'), 200, 0) && !running(by('City Hall Park'), 110, 0.6)); }
 });
 test('every jet comes down inside its own basin, and none is longer than the buffer', () => {
   for (const f of FOUNTAINS) for (const few of [false, true]) { const J = jetsOf(f, few); assert.ok(J.length && J.length / 8 <= (f.arcs ? MOST : 64), `${f.name}: ${J.length / 8}`); for (let i = 0; i < J.length; i += 8) { const [x, y, z, , vx, vy, vz, w] = J.slice(i, i + 8), t = flight(vz, z - (f.pool ?? -0.28)), d = Math.hypot(x + vx * t - f.at[0], y + vy * t - f.at[1]); assert.ok(d < f.r - 0.6, `${f.name}: ${d.toFixed(2)} of ${f.r}`); assert.ok(z + vz * vz / 19.62 < 7 && w < 0.3); } }

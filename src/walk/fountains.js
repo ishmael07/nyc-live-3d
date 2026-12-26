@@ -13,6 +13,8 @@ export { FOUNTAINS };
 export const MOST = 104;
 /** Is the water on, on this day of the year? 105 = 15 April, 304 = 31 October. */
 export const runs = (day) => day >= 105 && day < 305;
+/** And in this basin, with so much snow on the ground? The one of Bryant Park is kept running all winter, which is why pictures of it frozen go round every January. */
+export const running = (f, day, white) => !!f.always || (runs(day) && !(white > 0.3));
 /** How long a drop is under way that leaves with w m/s upwards from h metres above the pool. */
 export const flight = (w, h, g = 9.81) => (w + sqrt(w * w + 2 * g * max(0, h))) / g;
 
@@ -111,11 +113,11 @@ export function createFountains({ low = false } = {}) {
     group, mat: m, list, get jets() { return g.instanceCount; },
     /** x, y: the player; eye: the camera; day: of the year; white: snow on the ground 0..1; blow: metres a second at two metres, dir: where to; night: 0..1 */
     update(dt, x, y, eye, day, white, blow, dir, night) {
-      const run = runs(day) && !(white > 0.3); m.uniforms.uEye.value.copy(eye); const k = min(2.2, blow * 0.09); m.uniforms.uBlow.value.set(dir[0] * k, dir[1] * k, 0); m.uniforms.uGlow.value.setRGB(1, 0.8, 0.55).multiplyScalar(0.09 * night); water.visible = !!on && run; foam.visible = water.visible && !on.f.arcs;
+      const run = !!on && running(on.f, day, white); m.uniforms.uEye.value.copy(eye); const k = min(2.2, blow * 0.09); m.uniforms.uBlow.value.set(dir[0] * k, dir[1] * k, 0); m.uniforms.uGlow.value.setRGB(1, 0.8, 0.55).multiplyScalar(0.09 * night); water.visible = run; foam.visible = run && !on.f.arcs;
       if ((wait -= dt) > 0 && !jobs.busy) return; wait = 0.4; let best = null, bd = NEAR; jobs.busy = false;
-      for (const e of list) { const d = hypot(e.f.at[0] - x, e.f.at[1] - y); if (d > 900) { if (e.mesh) free(e); continue; } if (d < bd) { bd = d; best = e; } const want = d < (e.kind === 0 ? 120 : 105) ? 0 : 1; if (!jobs.busy && (e.kind !== want || e.dry !== !run)) jobs.busy = !build(e, want, !run); }
+      for (const e of list) { const d = hypot(e.f.at[0] - x, e.f.at[1] - y); if (d > 900) { if (e.mesh) free(e); continue; } if (d < bd) { bd = d; best = e; } const dry = !running(e.f, day, white), want = d < (e.kind === 0 ? 120 : 105) ? 0 : 1; if (!jobs.busy && (e.kind !== want || e.dry !== dry)) jobs.busy = !build(e, want, dry); }
       if (best !== on) { on = best; if (on) { const J = jetsOf(on.f, low); store.array.set(J); store.needsUpdate = true; g.instanceCount = J.length / 8; const q = FOAM[on.f.jets]; m.uniforms.uPool.value = on.f.pool ?? SUNK; fm.uniforms.uFoam.value.set(on.f.at[0], on.f.at[1], q[0]); fm.uniforms.uRing.value.set(q[1], q[2]); } else g.instanceCount = 0; }
-      water.visible = !!on && run; foam.visible = water.visible && !on.f.arcs;
+      water.visible = !!on && running(on.f, day, white); foam.visible = water.visible && !on.f.arcs;
     },
     dispose() { for (const e of list) free(e); g.dispose(); m.dispose(); foam.geometry.dispose(); fm.dispose(); },
   };

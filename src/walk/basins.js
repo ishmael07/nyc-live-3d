@@ -8,7 +8,7 @@ export const FOUNTAINS = [
   { name: 'Bowling Green', at: [-2838.3, -3897.5], r: 6.75, stone: '#98938a', jets: 'plume', top: 4.2 },
   { name: 'Bethesda Terrace', at: [773.1, 3821], r: 14.12, stone: '#b3a489', jets: 'angel' },
   { name: 'Lincoln Center', at: [-286.4, 3597.3], r: 4.74, stone: '#2b2c2e', jets: 'ring', top: 5.4, pool: 0.5 },
-  { name: 'Bryant Park', at: [-346.3, 1556], r: 4.46, stone: '#a5847a', jets: 'bowl', pool: 0.45 },
+  { name: 'Bryant Park', at: [-346.3, 1556], r: 4.46, stone: '#a5847a', jets: 'bowl', pool: 0.45, always: true },
   { name: 'City Hall Park', at: [-2289.85, -3097.5], r: 7.05, half: 4.6, bay: 2.4, side: 0.558, stone: '#a2998b', jets: 'square' },
   { name: 'Columbus Circle', at: [-159.6, 3125.8], r: 22.1, inner: 14.55, stone: '#8d8880', jets: 'arcs', arcs: [[-0.29, 1.64], [2.02, 3.66], [4.03, 5.62]] },
   { name: 'Stuyvesant Square East', at: [-298.2, -725.3], r: 4.55, stone: '#97918a', jets: 'low', top: 1.6, pool: 0.4 },
