@@ -86,6 +86,9 @@ test('a shove may end in a fight, a fight ends on the kerb or in the dust, and t
   await quarrel(); assert.ok(crimes.includes('shove') && crimes.includes('fight')); const stood = await G.run(40, () => F.fight.on); assert.equal(stood, false, 'it ends'); assert.ok(G.store.health >= 15 && G.store.health < 100); assert.equal(me.mode, 'down'); await G.run(14, () => me.mode === 'down'); assert.equal(me.mode, 'idle'); assert.equal(G.bad, 0);
   const r = await quarrel(), u = F.voice.who(r); await G.run(50, () => { const B = F.fight.bout; if (!B) return false; if (B.foe.st === 'swing' && B.foe.t > 0.42) G.keys.add('+block'); else G.keys.delete('+block'); if (B.foe.st === 'open') G.keys.add('shove'); }); G.keys.clear(); assert.ok(u.beaten); assert.ok(r.dead || !(await G.run(26, () => !(r.folk?.T?.state === 'hold'))), 'he sits'); await G.run(40); assert.ok(!r.folk || r.folk.why !== 'beaten'); assert.equal(G.bad, 0);
 });
+test('a fall that is broken off by something else does not leave the player on the ground for good', async () => {
+  G.folk.reset(); G.store.heal(100); await G.run(1); assert.ok(F.fight.knockdown(2, 0, 'test')); await G.run(0.5); assert.equal(me.mode, 'down'); F.self.stop(); await G.run(1); assert.equal(me.mode, 'idle'); assert.ok(F.fight.knockdown(2, 0, 'test')); await G.run(14, () => me.mode === 'down'); assert.equal(me.mode, 'idle');
+});
 test('a wide thing between the two does not hold up a fight: he steps round it, or lets it be', async () => {
   let reached = 0; for (const [half, side] of [[0.45, 0], [0.7, 0.1], [0.7, -0.1], [3, 0]]) {
     const p = await quarrel(), W = G.walk.streets, old = W.collide, a = Math.atan2(p.y - me.y, p.x - me.x), c = Math.cos(a), n = Math.sin(a), mx = me.x + c * 1.1, my = me.y + n * 1.1; p.x = me.x + c * 1.75; p.y = me.y + n * 1.75; // too far for a fist
@@ -93,6 +96,14 @@ test('a wide thing between the two does not hold up a fight: he steps round it, 
     const taken = F.fight.bout.you.taken; try { await G.run(12, () => F.fight.on && F.fight.bout.you.taken === taken); const hit = F.fight.bout?.you.taken > taken; assert.ok(hit || !F.fight.on, `it goes on or ends, ${half * 2} m wide: ${p.x - me.x} ${p.y - me.y} ${F.fight.bout?.apart}`); if (half < 1 && hit) reached++; if (half > 1) assert.ok(!hit, 'nobody hits through a fence'); } finally { W.collide = old; } await G.run(40, () => F.fight.on); assert.equal(F.fight.on, false); await G.run(14, () => me.mode === 'down');
   }
   assert.ok(reached >= 1, 'he finds a way round'); // walls and people of the place may close one side
+});
+test('a parked car between the two: he comes round its bumper instead of standing behind it until the fight is over', async () => {
+  let reached = 0; for (const side of [0.4, -0.4, 0.9]) {
+    const p = await quarrel(), W = G.walk.streets, old = W.collide, a = Math.atan2(p.y - me.y, p.x - me.x), c = Math.cos(a), n = Math.sin(a), mx = me.x + c * 0.75, my = me.y + n * 0.75; p.x = me.x + c * 1.9; p.y = me.y + n * 1.9;
+    W.collide = (v, k, ...z) => { const o = old.call(W, v, k, ...z), u = (v[0] - mx) * c + (v[1] - my) * n, t = -(v[0] - mx) * n + (v[1] - my) * c - side, qx = Math.max(-0.2, Math.min(0.2, u)), qy = Math.max(-1.7, Math.min(1.7, t)); let ex = u - qx, ey = t - qy; const d = Math.hypot(ex, ey); if (d < 0.2 + k) { const l = d || 1e-6, m = 0.2 + k - d; if (!d) ex = l; v[0] += ((ex * c - ey * n) / l) * m; v[1] += ((ex * n + ey * c) / l) * m; } return o; };
+    const taken = F.fight.bout.you.taken; try { await G.run(12, () => F.fight.on && F.fight.bout.you.taken === taken); if (F.fight.bout?.you.taken > taken || F.fight.bout?.over === 'lost') reached++; } finally { W.collide = old; } await G.run(40, () => F.fight.on); await G.run(14, () => me.mode === 'down'); assert.equal(me.mode, 'idle');
+  }
+  assert.ok(reached >= 2, `he came round ${reached} times of 3`);
 });
 test('a letter: the one who waits stands on the sidewalk, takes it and pays', async () => {
   G.folk.reset(); const s = F.favours.stand(me.x + 12, me.y + 6, 25); F.favours.begin({ kind: 'letter', from: 'Rosa', to: { x: s[0], y: s[1], name: 'the corner' }, pay: 700, seed: 0.4 }); await G.run(1); const w = F.favours.now.who; assert.ok(w, 'somebody waits'); assert.ok(G.people.walkers.ground.kerb(w.x, w.y) > 0.8); F.voice.who(w).talks = true; face(w); const c = G.store.cash; G.answer = () => 'bye'; await G.folk.talk(w); await G.run(2); assert.equal(G.store.cash, c + 700); assert.equal(F.favours.now, null);
