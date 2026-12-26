@@ -74,11 +74,11 @@ export class Truth {
 }
 /** The number on the screen. It runs like a clock, a little faster when things go better than thought and slower when they go worse, and it never goes up: only a new way (set) may do that. */
 export class Countdown {
-  constructor() { this.left = null; this.min = null; this.end = null; }
+  constructor() { this.left = null; this.min = null; this.end = null; this.t = null; }
   set(s) { this.left = Math.max(0, s); this.min = null; this.end = null; }
   /** s: what the plan says now; dt: seconds since the last call; now: unix seconds. Returns { left, min: whole minutes, at: unix seconds of arrival, kept on its minute }. */
   step(s, dt, now) {
-    if (this.left == null) this.set(s); const e = s - (this.left - dt), rate = Math.min(3, 0.35 + Math.abs(e) / 45); this.left = Math.max(0, Math.min(this.left, this.left - dt + Math.max(-rate * dt, Math.min(rate * dt, e))));
+    if (this.left == null || (this.t != null && now - this.t > dt + 3 && s < this.left)) this.set(s); this.t = now; /* the page was asleep and the trains went on */ const e = s - (this.left - dt), rate = Math.min(3, 0.35 + Math.abs(e) / 45); this.left = Math.max(0, Math.min(this.left, this.left - dt + Math.max(-rate * dt, Math.min(rate * dt, e))));
     const m = this.left / 60; if (this.min == null || m < this.min - 0.62) this.min = Math.max(1, Math.round(m)); // half a minute of play, so that the figure does not flicker
     const end = now + this.left; if (this.end == null || Math.abs(end - this.end) > 50) this.end = end; return { left: this.left, min: this.min, at: this.end };
   }

@@ -14,7 +14,8 @@ import { readNames, sumOf } from '../city/names.js';
 // the same tiles as streets for cars, and once more with lanes and park paths for bikes
 const net = (o) => { let g = new Roads(o), had = new Map(); return async (tiles) => {
   if (g.tiles.size > 1400) { g = new Roads(o); had = new Map(); } let i = 0; const G = g, H = had, next = async () => { while (i < tiles.length) { const [x, y] = tiles[i++], k = `${x}/${y}`; let p = H.get(k); if (!p) { H.set(k, (p = raw(Z, x, y).then((d) => { if (d) G.add(decodeTile(d, x, y)); }))); p.catch(() => H.delete(k)); } await p; } };
-  await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return G; }; }, paved = net({}), cycled = net({ bike: true }), whole = drivable({ c: 'motorway', s: 'b', l: 1 }) ? paved : net({ all: true }); // whole: every road, for the time and price of a cab. A net of its own only as long as one cannot drive the highways oneself
+  await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return G; }; }, driven = net({}), cycled = net({ bike: true }), whole = drivable({ c: 'motorway', s: 'b', l: 1 }) ? driven : net({ all: true }); // whole: every road, for the time and price of a cab. A net of its own only as long as one cannot drive the highways oneself
+let paved = driven; // where the player drives
 let limits = null, asked = null, home = ''; const signs = () => (asked ||= fetch(new URL('../walk/limits.bin', home)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) limits = readLimits(new Uint8Array(b)); }, () => { /* 25 mph then, as nearly everywhere */ }));
 let src = null, graph = new Graph(); const have = new Map();
 const raw = (z, x, y) => src.getZxy(z, x, y).then((d) => d?.data || null);
@@ -44,6 +45,7 @@ async function near(x, y) {
   return { food: best((s) => FOOD.has(s.kind)), pharmacy: best((s) => s.kind === 'pharmacy'), park };
 }
 onmessage = async ({ data: q }) => {
+  if (q.flat) { paved = net({ flat: true }); return; }
   if (q.base) { home = new URL(q.base, globalThis.location.href).href; src = openTiles(q.base + 'basemap.pmtiles'); return; }
   try {
     if (q.do === 'route') { const t = corridor(...q.from, ...q.to, tileAt); postMessage({ id: q.id, r: t ? (await ready(t)).route(...q.from, ...q.to) : null }); return; }

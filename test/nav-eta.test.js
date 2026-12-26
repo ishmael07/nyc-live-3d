@@ -31,6 +31,7 @@ test('the pace is what the feet did in the last minute, not what they do this se
 });
 test('the number counts down smoothly and never up, whatever the plan says', () => {
   const c = new Countdown(); let now = 1e9, last = 1e9, lastMin = 99, flips = 0, real = 600, end = 0; c.set(600); for (let i = 0; i < 3500; i++) { real = Math.max(0, real - (i % 400 < 90 ? 0 : 0.25)); now += 0.2; const o = c.step(real + Math.sin(i / 5) * 25 + (i > 900 && i < 1100 ? 90 : 0), 0.2, now); assert.ok(o.left <= last + 1e-9, 'never up'); assert.ok(last === 1e9 || last - o.left <= 0.2 * 4.01, 'no jump'); if (o.min > lastMin) flips++; last = o.left; lastMin = o.min; end = o.at; } assert.equal(flips, 0); assert.ok(last < 45, `${last}`); assert.ok(Math.abs(end - now) < 120);
+  const d = new Countdown(); d.set(900); for (let i = 0; i < 50; i++) d.step(900 - i * 0.2, 0.2, 1e9 + i * 0.2); const o = d.step(290, 0.2, 1e9 + 610); assert.ok(Math.abs(o.left - 290) < 1 && o.min === 5 && Math.abs(o.at - 1e9 - 900) < 1, 'the page was in the background for ten minutes, the train was not');
   const k = new Clock('car', 1); k.fresh(300); assert.ok(Math.abs(k.fresh(420) - 120) < 1e-9); assert.equal(changed(120), 'New route, 2 min longer'); assert.equal(changed(-70), 'New route, 1 min shorter'); assert.equal(changed(12), 'New route');
 });
 test('a turn is called early, near and now, once each, with the one after it when it follows at once', () => {
