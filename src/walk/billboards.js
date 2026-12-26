@@ -153,7 +153,7 @@ export function createBillboards({ streets, lamps, low, solids = null, renderer 
   }
   const backs = new Map(), hung = new Set(), drop = (key) => { const L = tiles.get(key); if (!L) return; tiles.delete(key); const gone = new Set(L); stock = stock.filter((b) => !gone.has(b)); lamps.drop(`b${key}`); backs.delete(key); dirty = true; }; let wait = 0;
   if (!solids) { streets.on.add.push((c) => { const F = []; for (let i = 0; i < c.fronts.length; i += 11) F.push(...c.fronts.slice(i, i + 5)); hang(`${c.i},${c.j}`, F); }); streets.on.drop.push((c) => drop(`${c.i},${c.j}`)); }
-  function watch(dt) { if (!solids || (wait -= dt) > 0) return; wait = 0.4; for (const k of hung) if (!solids.chunks.has(k)) { hung.delete(k); drop(k); } for (const [k, c] of solids.chunks) if (!hung.has(k)) { hung.add(k); if (c.fronts?.length && near(c.x + 58, c.y + 58) < DOWN + 60) hang(k, c.fronts, c.x, c.y); } }
+  function watch(dt) { if (!solids || (wait -= dt) > 0) return; wait = 0.4; for (const k of hung) if (!solids.chunks.has(k)) { hung.delete(k); drop(k); } for (const [k, c] of solids.chunks) if (!hung.has(k)) { hung.add(k); if (c.fronts?.length && near(c.x + 58, c.y + 58) < DOWN + 60) { hang(k, c.fronts, c.x, c.y); wait = 0; return; } /* one square of the city in a picture */ } }
   function show() {
     const { aP, aQ, aS, aU, aF } = mesh.geometry.attributes; let n = 0; for (const L of tiles.values()) for (const b of L) if (n < MAX) { const [s, u, f] = (b.rows = rows(b)); aP.setXYZW(n, b.x, b.y, b.z, Math.atan2(b.ty, b.tx)); aQ.setXYZW(n, b.w, b.H, b.D, b.joint); aS.setXYZW(n, ...s); aU.setXYZW(n, ...u); aF.setXYZW(n++, ...f); }
     mesh.geometry.instanceCount = n; mesh.visible = n > 0; for (const a of [aP, aQ, aS, aU, aF]) a.needsUpdate = true;

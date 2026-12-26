@@ -57,12 +57,12 @@ export function createFleet({ group, low, files = { loadModel, loadPicture } }) 
   }
   function load() {
     if (busy > (low ? 0 : 1)) return; let best = null; for (const M of models.values()) if (!M.ready && !M.asked && time > M.wait && M.near < (time > idle ? 1e9 : NEAR[+low] ** 2) && (!best || M.near < best.near)) best = M; if (!best) return sharpen(); best.asked = true; busy++; idle = Math.max(idle, time + PAUSE); const f = `walk/cars/${best.name}`, small = low || best.near > FULL * FULL;
-    Promise.all([files.loadModel(`${f}.mdl`), files.loadPicture(renderer, `${f}${small ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8 })]).then(([m, t]) => { best.got = m; best.pic.value = t; best.full = !small; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = false; best.wait = time + 60; }).finally(() => { busy--; });
+    Promise.all([files.loadModel(`${f}.mdl`), files.loadPicture(renderer, `${f}${small ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8, whole: false })]).then(([m, t]) => { best.got = m; best.pic.value = t; best.full = !small; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = false; best.wait = time + 60; }).finally(() => { busy--; });
   }
   /** The full picture for the nearest model that has only the small one: it takes its place without a step, as the coarse levels of both are the same. */
   function sharpen() {
     if (low) return; let best = null; for (const M of models.values()) if (M.ready && !M.full && time > M.wait && (M.near < FULL * FULL || M.room) && (!best || M.near < best.near)) best = M; if (!best) return; best.full = true; busy++;
-    files.loadPicture(renderer, `walk/cars/${best.name}.ktx2`, { srgb: false, aniso: 8 }).then((t) => { if (live !== api) return t.dispose(); const was = best.pic.value; best.pic.value = t; was?.dispose(); }, () => { best.full = false; best.wait = time + 60; }).finally(() => { busy--; });
+    files.loadPicture(renderer, `walk/cars/${best.name}.ktx2`, { srgb: false, aniso: 8, whole: false }).then((t) => { if (live !== api) return t.dispose(); const was = best.pic.value; best.pic.value = t; was?.dispose(); }, () => { best.full = false; best.wait = time + 60; }).finally(() => { busy--; });
   }
   const of = (name) => { let M = models.get(name); if (!M) { models.set(name, (M = { name, I: TABLE[name], near: 1e9, wait: 0, asked: false, got: null, pic: { value: null }, full: false, ready: false, rows: [], sun: null, like: null })); if (TABLE[LIKE[name]]) M.like = of(LIKE[name]); } return M; };
   const api = {

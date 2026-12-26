@@ -2,13 +2,13 @@
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as THREE from 'three';
 import { dataUrl } from '../../city/source.js';
-import { createWork } from '../work.js';
+import { createWork } from '../work.js'; import { pour } from './pour.js';
 
 /** path: below public/data/ */
 export const address = (path) => dataUrl(new URL(`data/${path}`, document.baseURI).href);
 export function geometryOf(l) {
   const g = new THREE.BufferGeometry(); for (const [k, { a, k: n, unit }] of Object.entries(l.at)) g.setAttribute(k, new THREE.BufferAttribute(a, n, unit)); g.setIndex(new THREE.BufferAttribute(l.index, 1));
-  g.userData.parts = Object.fromEntries(l.parts.map(([p, i, n]) => [p, [i * 3, n * 3]])); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+  g.userData.parts = Object.fromEntries(l.parts.map(([p, i, n]) => [p, [i * 3, n * 3]])); if (l.ball) { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...l.ball), l.ball[3]); g.boundingBox = new THREE.Box3(new THREE.Vector3(...l.box), new THREE.Vector3(...l.box.slice(3))); } else { g.computeBoundingSphere(); g.computeBoundingBox(); } return g;
 }
 let work = null, no = 0; const wait = new Map(), got = new Map(), pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const ask = (url) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./model.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url }); });
@@ -35,7 +35,7 @@ function decoder(renderer) {
 /** For who opens the files himself: mat/index.js, posters.js. */
 export const pictures = (renderer) => { const k = decoder(renderer); return { loadAsync: (url) => count(k.loadAsync(url)) }; };
 export const loadPicture = (...a) => count(picture(...a));
-async function picture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
+async function picture(renderer, path, { srgb = true, repeat = false /* true, or 'x': only to the sides */, aniso = 4, whole = true /* false: it may go to the card a strip at a time before anybody gets it (pour.js); its bytes are gone then */ } = {}) {
   decoder(renderer);
-  const fetchIt = () => again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }), t = lean(await fetchIt(), fetchIt); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
+  const fetchIt = () => again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }), t = lean(await fetchIt(), fetchIt); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = repeat === true ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); if (!whole && await pour.add(t)) for (const m of t.mipmaps) m.data = none; else t.needsUpdate = true; return t;
 }

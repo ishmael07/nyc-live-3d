@@ -9,6 +9,7 @@ import { CUT, GLSL_CUT } from './gfx/cut.js';
 import { hills } from '../height.js';
 import { dataUrl as kept } from '../city/source.js';
 import { PACK, CROWNSNOW } from './pack.js';
+import { loadShore } from './shore.js';
 
 const G = 16, one = (f) => { const t = new THREE.DataTexture(new Uint8Array(f === THREE.RedFormat ? [0] : [0, 0]), 1, 1, f); t.needsUpdate = true; return t; };
 /** What the plate knows; the small panorama for mirrors (gfx/cube.js) uses it as well. */
@@ -28,12 +29,9 @@ vec4 farTone(vec2 p){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021),
 let asked = null;
 /** Loads the two pictures once; resolves with what the main thread reads itself: tree(x, y) 0..1. */
 function maps(base) {
-  return (asked ||= fetch(kept(`${base}water.json`)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (m) => {
-    const T = new THREE.TextureLoader(), get = (f) => new Promise((ok, no) => T.load(kept(base + f), ok, undefined, no)), [s, g] = await Promise.all([get('water.png'), get('green.png')]), N = g.image.width, c = document.createElement('canvas'); c.width = c.height = N;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g.image, 0, 0); const d = x.getImageData(0, 0, N, N).data, rg = new Uint8Array(N * N * 2); for (let i = 0; i < N * N; i++) { rg[i * 2] = d[i * 4]; rg[i * 2 + 1] = d[i * 4 + 1]; } g.dispose();
-    s.flipY = false; s.generateMipmaps = false; s.minFilter = THREE.LinearFilter; s.colorSpace = THREE.NoColorSpace; s.format = THREE.RedFormat; s.needsUpdate = true; // one byte per point
-    const t = new THREE.DataTexture(rg, N, N, THREE.RGFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; FAR.uShore.value = s; FAR.uGreen.value = t; FAR.uShoreB.value.set(m.x0, m.y1, m.w, m.h);
-    return { tree(px, py) { const i = Math.floor(((px - m.x0) / m.w) * N), j = Math.floor(((m.y1 - py) / m.h) * N); return i < 0 || j < 0 || i >= N || j >= N ? 0 : rg[(j * N + i) * 2 + 1] / 252; } };
+  return (asked ||= loadShore(base).then(({ m, shore, green, bytes, gn: N }) => {
+    FAR.uShore.value = shore; FAR.uGreen.value = green; FAR.uShoreB.value.set(m.x0, m.y1, m.w, m.h);
+    return { tree(px, py) { const i = Math.floor(((px - m.x0) / m.w) * N), j = Math.floor(((m.y1 - py) / m.h) * N); return i < 0 || j < 0 || i >= N || j >= N ? 0 : bytes[(j * N + i) * 2 + 1] / 252; } };
   }).catch(() => { asked = null; return null; }));
 }
 

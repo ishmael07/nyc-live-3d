@@ -54,7 +54,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
       for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
       for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }
       for (const e of E) { if ((e.tag !== 1 && e.tag !== 4) || !e.far || e.ghost) continue; for (const k of [0, e.x.length - 1]) { if (e.far[k] > 0.01 || (e.tag === 1 ? e.x[k] < 1000 : e.y[k] > -5600)) continue; let q = e, d = k ? 1 : -1, s = k ? e.len : 0, left = 95; /* the frame that takes the toll stands before the mouth on the side of Queens and Brooklyn */ for (let g = 0; g < 9 && left > 0; g++) { const room = d > 0 ? q.len - s : s; if (room > left) { s += d * left; left = 0; break; } left -= room; const o = (d > 0 ? q.next : q.prev)?.[0]; if (!o) break; q = o[0]; d = o[1] ? -1 : 1; s = d > 0 ? 0 : q.len; } if (!left && q.len > 2) { const c = add(q, s, s); c.parts.length -= 3; c.tolls.push([q, s]); } } }
-      api.graph = await graphOf(N, pause); M = materials({ low, bare }); S = createSigns({ low }); net = N;
+      api.graph = await graphOf(N, pause); M = materials({ low, bare }); S = createSigns({ low }); for (const draw of S.first) { await pause(); draw(); } net = N;
     } catch (e) { console.warn('Raised roads and tunnels are missing:', e?.message || e); } api.waiting = false; return api;
   })();
 
