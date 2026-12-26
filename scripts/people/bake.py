@@ -94,7 +94,7 @@ def picture(path, linear=False):
     a = np.asarray(Image.open(path), 'f4') / 255; a = a[..., None].repeat(3, 2) if a.ndim == 2 else a; return a if linear else np.concatenate([lin(a[..., :3]), a[..., 3:]], 2)
 
 # Signs that belong to nobody's clothes here: a comic face, a maker's mark, letters on an arm, the red cross on a card. Boxes in the picture (x0, y0, x1, y1), and from where cloth is taken instead (dx, dy)
-SIGNS = {'Male_Adult_09': [(0.44, 0.545, 0.60, 0.685, 0, -0.16), (0.53, 0.785, 0.615, 0.845, -0.12, 0), (0.085, 0.735, 0.135, 0.835, 0.07, 0)], 'Male_Adult_17': [(0.505, 0.475, 0.585, 0.535, 0, 0.0)], 'Medical_Female_02': [(0.565, 0.010, 0.59, 0.036, 0.03, 0)], 'Police_Male_03': [(0.108, 0.470, 0.176, 0.552, 0, 0), (0.828, 0.470, 0.896, 0.552, 0, 0), (0.545, 0.420, 0.592, 0.476, 0, 0)]}
+SIGNS = {'Male_Adult_09': [(0.44, 0.545, 0.60, 0.685, 0, -0.16), (0.53, 0.785, 0.615, 0.845, -0.12, 0), (0.085, 0.735, 0.135, 0.835, 0.07, 0)], 'on Male_Adult_16': [(0.420, 0.520, 0.578, 0.745, 0, -0.345)], 'on Female_Adult_08': [(0.415, 0.465, 0.575, 0.622, 0, -0.335)], 'Male_Adult_17': [(0.505, 0.475, 0.585, 0.535, 0, 0.0)], 'Medical_Female_02': [(0.565, 0.010, 0.59, 0.036, 0.03, 0)], 'Police_Male_03': [(0.108, 0.470, 0.176, 0.552, 0, 0), (0.828, 0.470, 0.896, 0.552, 0, 0), (0.545, 0.420, 0.592, 0.476, 0, 0)]}
 def clean(a, base):
     """The picture of a body without such signs: the fine grain comes from beside them, the broad colour grows in from their edge."""
     h, w = a.shape[:2]; a = a.copy(); c = a[..., :3]
@@ -276,7 +276,7 @@ def pictures(q, T, c, g, kind, W, H, place, head, info):
     F = q['F']; grp = g[c]; n = g.max() + 1; xy = np.zeros((len(F), 3, 2)); col = np.zeros((H, W, 3), 'f4'); alp = np.zeros((H, W), 'f4'); nor = np.zeros((H, W, 2), 'f4'); rough = np.full((H, W), 0.7, 'f4'); shade0 = np.ones((H, W), 'f4'); own = np.zeros((H, W), bool); real = np.zeros((H, W), bool); cache = {}
     def pics(m):
         if m not in cache:
-            t = T[q['mats'][m]]; a = picture(t['color']); a = clean(a, info['base']) if '_body' in q['mats'][m] else a; nm = picture(t['normal'], True)[..., :3] if 'normal' in t else None; orm = picture(t['orm'], True) if 'orm' in t else None; sp = picture(t['specular'], True)[..., :3].max(2) if 'specular' in t else None; cache.clear(); cache[m] = (a, nm, orm, sp)
+            t = T[q['mats'][m]]; borrowed = info.get('body', '') if q['mats'][m] == 'legs_body' else ''; a = picture(t['color']); a = clean(a, info['base'] if not borrowed else borrowed) if '_body' in q['mats'][m] else a; a = clean(a, 'on ' + borrowed) if borrowed else a; nm = picture(t['normal'], True)[..., :3] if 'normal' in t else None; orm = picture(t['orm'], True) if 'orm' in t else None; sp = picture(t['specular'], True)[..., :3].max(2) if 'specular' in t else None; cache.clear(); cache[m] = (a, nm, orm, sp)
         return cache[m]
     for i in sorted(range(n), key=lambda i: (q['M'][grp == i][0], i)):
         t = grp == i; m = int(q['M'][t][0]); a, nm, orm, sp = pics(m); hh, ww = a.shape[:2]; uv = q['UV'][F[t]].reshape(-1, 2); cards = kind[t][0] in SEE
