@@ -122,6 +122,10 @@ export const hills = {
   h(x, y) { if (!hills.on) return 0; if (hills.room && indoors(hills.room, x, y)) return hills.room.h; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : f; },
   /** The fine ground wherever the eye is: for heights that are worked out once and kept. */
   true(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : f; },
+  /** Open water? Its squares lie 1.44 m high, so that the water of the flat city, 1.45 m under the street, comes out at the height of the sea (scripts/17_height.py). */
+  wet(x, y) { return hills.on && Math.abs(hills.true(x, y) - 1.44) < 0.015; },
+  /** The water of the rivers as the walk sees it: how high over the ground at this place. */
+  tide(x, y) { return hills.on ? -hills.h(x, y) : -1.45; },
   grade(x, y, out = [0, 0]) {
     if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
