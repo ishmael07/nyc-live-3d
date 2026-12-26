@@ -5,6 +5,10 @@
 //   n: how many now, at most BODIES, nearest first (a getter if it changes); matrix: writes the place into a THREE.Matrix4, metres of the walk; box: { min, max } in the thing's own measures; id: the same OBJECT for the same body in every frame (no number, they are taken). Put them in place before view.render
 import * as THREE from 'three';
 
+import { hills } from '../../height.js';
+import { HILL, liftAt } from '../hills.js';
+
+const slope = [0, 0]; /** A thing where it stands in the picture: lifted and leaning with the ground under it (hills.js). */ const onHill = (e) => { if (!HILL.uHe.value.w) return; const x = e[12], y = e[13], [a, b] = hills.grade(x, y, slope); for (let k = 0; k < 12; k += 4) e[k + 2] += a * e[k] + b * e[k + 1]; e[14] += liftAt(x, y); };
 const MAX = 640, BODIES = 40, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
 void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; /*hill:none*/gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
@@ -25,7 +29,7 @@ export function createMotion() {
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
-    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
+    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; onHill(e); onHill(B.elements); D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
     for (let r = 0, k = i * 4; r < 3; r++) { const c = eye.getComponent(r), a = rowsM[r], q = rowsD[r]; a[k] = e[r]; a[k + 1] = e[r + 4]; a[k + 2] = e[r + 8]; a[k + 3] = e[r + 12] - c; q[k] = d[r]; q[k + 1] = d[r + 4]; q[k + 2] = d[r + 8]; q[k + 3] = d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z; }
     const p = bend ? 0.4 : 0.03, lo = A.aLo.array, hi = A.aHi.array, k = i * 3; lo[k] = b.min.x - p; lo[k + 1] = b.min.y - p; lo[k + 2] = b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0); hi[k] = b.max.x + p; hi[k + 1] = b.max.y + p; hi[k + 2] = b.max.z + (bend ? 0.15 : p); A.aW.array[i] = w;
   }
