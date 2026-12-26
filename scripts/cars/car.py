@@ -22,6 +22,21 @@ class Car:
     def repaint(c, box, M):
         """The paint of the bent body inside a box (x0, y0, z0, x1, y1, z1[, the way it has to look: x, y, z]) becomes something else: a field of CELLS. y without its sign."""
         c.paints.append((box, M)); return c
+    def window_line(c, belt=None, head=None, M='chrome', rest='gloss', w=.011, up=.004, side=.006):
+        """The base's 'trim' becomes rest; with belt and head (as they went into bend) a bright strip, w wide, runs round the side windows on top of it, side further in than the line."""
+        q = c.top; q.k['M'] = np.where(q.M == 'trim', rest, q.M).astype(object)
+        if belt is None: return c
+        pts = lambda L: curve([(p[0] if isinstance(p[0], str) else '', *p[-3:]) for p in L], .02)[0]; a = pts(belt); b = pts(head)[::-1]; O = np.r_[a[:-1], b[:-1]]; m = len(O); mid = O.mean(0); T = norm(np.roll(O, -1, 0) - np.roll(O, 1, 0)); T = norm(T + np.roll(T, 1, 0) * .5 + np.roll(T, -1, 0) * .5)
+        P = q.P[(np.abs(q.C[:, 1]) > .45) & (q.C[:, 1] > 0)]; N = norm(np.c_[0 * O[:, 0], 0 * O[:, 0] + 1, np.clip((O[:, 2] - mid[2] + .12) * 1.6, .1, .9)]); I = norm(np.cross(T, N)); I *= np.sign((I * (mid - O)).sum(1).mean())
+        def down(Q):
+            """Q laid onto the body from outside."""
+            o = np.full(len(Q), np.nan); e1, e2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+            for k, (p, d) in enumerate(zip(Q + N * .06, -N)):
+                h = np.cross(d, e2); det = (e1 * h).sum(1); det = np.where(np.abs(det) < 1e-12, np.nan, det); s = p - P[:, 0]; u = (s * h).sum(1) / det; g = np.cross(s, e1); v = g @ d / det; t = (e2 * g).sum(1) / det; ok = (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 0) & (t < .12); o[k] = t[ok].min() if ok.any() else np.nan
+            g = ~np.isnan(o); o = np.interp(np.arange(m), np.flatnonzero(g), o[g], period=m); o = np.min([np.roll(o, k) for k in (-1, 0, 1)], axis=0); o = sum(np.roll(o, k) for k in (-1, 0, 1)) / 3; return Q + N * (.06 - o + up)[:, None]
+        A, B = down(O + I * (side - w / 2)), down(O + I * (side + w / 2)); k = np.arange(m); n = (k + 1) % m
+        for p, x, r, y in ((A - N * .012, -I, A, -I), (A, N, B, N), (B, I, B - N * .012, I)): c.s.put(loose(np.r_[p, r], np.r_[x, y], np.r_[np.c_[k, n, n + m], np.c_[k, n + m, k + m]], M))
+        return c
     # ------------------------------------------------ where old and new meet
     def seam(c, line, hold=None, near=.03, zip_=()):
         """line: [(name, x, y, z), …] a little below the gap of the bonnet, the belt, round the rear quarter, to the foot of the rear window; hold: (x from, x to) where the sheet has to continue the bent body without a step."""
