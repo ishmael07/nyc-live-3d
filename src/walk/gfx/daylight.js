@@ -69,6 +69,9 @@ vec3 cabDay(vec3 q, vec3 n, float in1){
 // everything but the sun: sky seen between the houses, sunny walls across the street, the ground, less what people, cars, posts, awnings and trees around keep away
 ${TUBE_AT}
 ${TUBE_GLSL}
+// A road in an open cut: the light around is measured from the street upward, so what the sunny wall and the sunny floor of a cut throw onto the shaded side is worked out here. The air a few metres in front of the wall tells whether the sun reaches down there
+vec3 cutBack(vec3 p, vec3 n){ float up=length(n.xy), deep=smoothstep(0.,-3.2,p.z); vec2 s=normalize(uSunV.xy+1e-5), a=up>.4?n.xy/up:-s; float hit=max(dot(-a,uSunV.xy),0.); vec3 e=vec3(a*3.4,-p.z*.3), f=vec3(a*6.2,-p.z*.55); if(uSunV.z<.02) return vec3(0.);
+  float v=.5*(sunOut(p+e,vec3(0.))+sunOut(p+f,vec3(0.))); if(v<=0.) return vec3(0.); return uSunE*vec3(.43,.40,.35)*(deep*v*cloudSun(p)*(mix(.16,.38,up)*hit+.13*up*uSunV.z*smoothstep(.25,.75,uSunV.z))); }
 vec3 volO(vec3 p, vec3 n){
   gVk=0.; gCov=gOc=0.; vec4 b=vec4(n,1.); float dn=1.; vec3 qc; bool cab=uCabW.x>0.&&aboard(p,qc);
   if(uUnder<.5&&!cab){ float F=0., G=0., r1=ignW(gl_FragCoord.yx+17.); vec4 c=fldAt(2,p.xy+n.xy*.3,0.); if(c.z>0.){ float on=smoothstep(c.w,c.w-.7,p.z); hide(b,c,n,on,F); dn-=c.z*on*(.22-.22*n.z); }
@@ -79,7 +82,7 @@ vec3 volO(vec3 p, vec3 n){
   // the fine grid close by, the wide one farther off. In the ring between them each point asks one of the two, now this, now that: the frames that are laid over each other mix them
   vec2 t2=(p.xy+n.xy*.8-uVolC.xy)*uVolC.z; e=min(t2,1.-t2); bool fine=!cab&&uVolC.w*smoothstep(.02,.16,min(e.x,e.y))*smoothstep(13.,7.,p.z)>ignW(gl_FragCoord.xy+23.);
   volAt(fine?vec3(t2,clamp(log2(1.+max(p.z+n.z*.25,0.)),0.,4.)):vec3(t,clamp(log2(1.+max(p.z+(cab?0.:n.z*.6),0.)*.5)*.87914,0.,5.)),fine?24.:0.,fine?5.:6.); if(cab) return cabDay(qc,n,in1);
-  gVk=in1; return mix(o,volR(b,n)*dn+.2*gCov*vec3(gV[0].x,gV[1].x,gV[2].x),in1)+gleam(p,n)*(1.-gCov); } // cars and people are not black: a fifth of what falls on them they give back
+  gVk=in1; return mix(o,volR(b,n)*dn+.2*gCov*vec3(gV[0].x,gV[1].x,gV[2].x),in1)+gleam(p,n)*(1.-gCov)+(p.z<-.05?cutBack(p,n)*(1.-gCov):vec3(0.)); } // cars and people are not black: a fifth of what falls on them they give back
 vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
 uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVBOX}
