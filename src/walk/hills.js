@@ -12,6 +12,7 @@
 // A program may also hold lines of its own between #ifdef HILL_AT and #endif: they are read only here. While hills.on is false nothing of this happens: every program is the same text as before, to the letter.
 import * as THREE from 'three';
 import { W } from './shade.js';
+import { local, SLAB, TOP, KERBW } from './ground/pits.js';
 import { hills, CELL, CELLS, STEP, RING, MELT, OFFSET } from '../height.js';
 
 const { floor, max, min, abs, hypot, exp } = Math, B = 4, N = CELLS * B; // the window: 4 x 4 street tiles of 192 points, each at a place of its own, so that walking on changes only the tiles at its edge
@@ -128,15 +129,15 @@ export function createHills({ base, on, shared = false }) {
     if (!far) return; const X = x + OFFSET[0], Y = y + OFFSET[1], X0 = B * floor((floor(X / SIZE) - 2) / B), Y0 = B * floor((floor(Y / SIZE) - 2) / B); HILL.uHo.value.set(X0 * SIZE - OFFSET[0], Y0 * SIZE - OFFSET[1], 1 / CELL, STEP / (2 * CELL));
     for (let i = lo(X); i <= hi(X); i++) for (let j = lo(Y); j <= hi(Y); j++) { const t = hills.square(i, j), k = (((j % B) + B) % B) * B + (((i % B) + B) % B), id = `${i},${j},${t ? 1 : 0}`; if (slots[k] === id) continue; slots[k] = id; put(i, j, t); }
   }
-  const api = {
+  const WELL = [0, 0], api = {
     shared, look,
     /** Is the ground known for r metres round a place? */
     ready: (x, y, r = 120) => !hills.on || (!!hills.region && hills.settled(x, y, r)),
     /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
-     *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. */
-    follow(me, cam, dt, { ride = false, under = false } = {}) {
+     *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. well: the stairs to the subway in whose opening he stands: there the lens is in the hill, and may be. */
+    follow(me, cam, dt, { ride = false, under = false, well = null } = {}) {
       if (!hills.on) return; look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
-      e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
+      e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; if (well) { const p = cam.position; local(well, p.x, p.y, WELL); if (abs(WELL[1]) < well.half + KERBW && WELL[0] > well.a && (WELL[0] < well.end || p.z < TOP - SLAB)) return; } const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
     },
     /** A room behind a door: d its frame (play/rooms/doors.js), W wide, D deep. d.lift: the ground before its door; without one the level of the house it lies in. null: he is out again. */
     room(d, W = 0, D = 0, level = null) { if (!hills.on) return; if (!d) { hills.room = null; HILL.uHr.value[1].z = 0; return; } const v = D / 2 + 0.02, a = d.area /* a roof: the whole house */, x = a ? a.x : d.ox + (d.tx * W) / 2 - d.ty * v, y = a ? a.y : d.oy + (d.ty * W) / 2 + d.tx * v, h = d.lift ?? level ?? hills.true(x, y), tx = a ? 1 : d.tx, ty = a ? 0 : d.ty, hw = a ? a.hx : W / 2 + 0.05, hd = a ? a.hy : D / 2; hills.room = { x, y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(x, y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
