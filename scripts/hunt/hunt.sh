@@ -15,9 +15,9 @@ hunt() {
     ev "w&&(w.step=0); return 0" >/dev/null; load $x $y $lx $ly 0.02; [ "$wx" != - ] && ev "w.weather.set('$wx'); for(let i=0;i<4;i++) w.weather.update({dt:60,eye:w.view.cam.position,env:app.env},false); return 1"; ev "me.first=true; return 1" >/dev/null; clock $hour 0; frames 3
     T=110 ev "const M=await import('/scripts/hunt/page.js'); globalThis.__h?.end?.(); const H=globalThis.__h=M.hunter(app,{place:'$id',hour:$hour,q:'$q'}); H.arm(7); await H.run(30); for(const u of [...performance.getEntriesByType('resource').map((r)=>r.name).filter((n)=>/\/env\.js(\?|\$)/.test(n)),'/src/env.js']){ const m=await import(u).catch(()=>null); if(m&&m.env===app.env){ globalThis.__envm=m; break; } } return 'armed'"
     case $kind in
-      quick) step "H.alone(true); H.still(); return 1"; step "await H.rail({way:8}); return 1"; step "await H.event('scale',()=>w.view.setScale(.9)); w.view.setScale(1); return 1"; step "return (await H.turn()).jumps";;
+      quick) step "H.alone(true); H.still(); return 1"; step "await H.rail({way:8}); return 1"; step "await H.event('scale',()=>w.view.setScale(.9)); w.view.setScale(1); return 1"; step "H.alone(true); return (await H.turn()).jumps";;
       still) step "H.alone(true); H.still({shimmer:$([ $id = dumbo ] || [ $id = gwb ] || [ $id = roosevelt-74 ] && echo true || echo false)}); return 1";;
-      ways)  step "H.alone(true); await H.rail({way:12}); return 1"; step "await H.rail({way:12,back:-12}); H.alone(false); return 1"; step "return (await H.walk(20)).jumps"; step "return (await H.turn()).jumps";;
+      ways)  step "H.alone(true); await H.rail({way:12}); return 1"; step "await H.rail({way:12,back:-12}); H.alone(false); return 1"; step "return (await H.walk(20)).jumps"; step "H.alone(true); return (await H.turn()).jumps";;
       jumps) step "await H.event('scale down',()=>w.view.setScale(.8)); await H.event('scale up',()=>w.view.setScale(1)); return 1"; step "await H.event('hour',()=>{ __hour(19.5) }); return 1"; step "await H.event('rain',()=>w.weather.set('rain')); return 1"; step "await H.event('leap',()=>me.place(me.x+60,me.y,me.z,me.yaw)); return 1"; step "await H.event('view',()=>{me.first=!me.first}); return 1";;
       deep)  step "return await H.pace()"; step "return await H.long()";;
     esac
