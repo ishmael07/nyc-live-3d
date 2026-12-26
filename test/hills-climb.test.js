@@ -60,3 +60,6 @@ test('who else is about stands on the steps and on the earth behind a wall as th
     C.close(x, y); const t0 = performance.now(); for (let k = 0; k < 20000; k++) C.lift(x + (k % 90) - 45, y + (k % 71) - 35); const us = (performance.now() - t0) / 20; assert.ok(us < 25, `${us} us`); console.log(`# a look for somebody else ${us.toFixed(2)} us`); C.dispose(); }
   assert.ok(n > 30 && most > 0.5, `${n} ${most}`);
 });
+test('no bin stands on the bank beside a flight of steps', async () => {
+  const { steep } = await import('../src/walk/things/rules.js'), { join } = await import('../src/walk/climb/earth.js'); join(); const { hills: H } = await import('../src/height.js'), { toLocal: to } = await import('../src/geo.js'); const [x, y] = to(-73.9245, 40.8376); await H.around(x, y, 1300); let n = 0, m = 0; for (let u = -60; u < 60; u += 1.3) for (let v = -60; v < 60; v += 1.3) { const a = [H.land(x + u, y + v), H.land(x + u + 0.35, y + v), H.land(x + u, y + v + 0.35)]; if (steep(x + u, y + v)) n++; else if (Math.max(...a) - Math.min(...a) > 0.5) m++; } assert.ok(n > 20, `${n} steep places`); assert.equal(m, 0);
+});
