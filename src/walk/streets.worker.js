@@ -3,6 +3,7 @@ import { openTiles } from '../city/source.js';
 import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
 import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
 import { onCells, overCells } from './hillcut.js';
+import { waterCells } from './hillcut.js';
 import { tileField, dress, chunkMesh, chunkTexture, sampler, solidMask, lanesOf, paveFronts, GN, TN, H } from './build.js';
 import { readSurvey } from './survey.js';
 import { surfaces } from './surface.js';
@@ -86,7 +87,7 @@ async function chunk(i, j, open = null) {
     brim = new Uint8Array((GN + 1) * (GN + 1)); for (let q = 0; q <= GN; q++) for (let p = 0; p <= GN; p++) brim[q * (GN + 1) + p] = Math.round(Math.min(1, F.wet[(cy * GN + q) * TN + cx * GN + p]) * 255); // how much of the water covers each point: tells how far the bank is
     wet = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) wet[q * GN + p] = F.wet[(cy * GN + q) * TN + cx * GN + p] > 0.5 ? 1 : 0;
   }
-  const pond = mesh.pond || null; delete mesh.pond; delete mesh.shore;
+  const pond = hilly && mesh.pond ? waterCells(mesh.pond) : mesh.pond || null; delete mesh.pond; delete mesh.shore;
   // the railings round the stairs of the subway stop you as well, and nothing else stands there
   const stairs = T.stairs.filter((f) => f.x > ox - 7 && f.y > oy - 7 && f.x < x1 + 7 && f.y < y1 + 7), dig = open?.keep || [], taken = (x, y, room, tall) => dig.length > 0 && inTrench(dig, x, y, room, tall) /* where a highway runs, or so low above that the thing would stick into it */, clear = (L, n, room = 0.35, tall = 2.5) => { if (!stairs.length && !dig.length) return L; const o = []; for (let k = 0; k < L.length; k += n) if (!taken(L[k], L[k + 1], room, tall) && !stairs.some((f) => onFlight(f, L[k], L[k + 1], room, 1.3))) for (let q = 0; q < n; q++) o.push(L[k + q]); return o.length === L.length ? L : new L.constructor(o); };
   if (stairs.length) { if (tall < 0) tall = walls.length; for (const f of stairs) walls.push(...sides(f)); }

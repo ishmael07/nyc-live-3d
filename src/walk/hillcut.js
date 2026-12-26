@@ -50,3 +50,5 @@ export function onCells(mesh) {
 }
 /** Rubber, oil and wet patches over it. */
 export function overCells(over) { const o = cutCells(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], CELL); delete o.ends; return o; }
+/** The water of ponds and pools: one row of cells after the other, each as long as the water is wide there. */
+export function waterCells(pond) { const o = cutCells(pond, [['pos', 3, 'mix']], CELL); delete o.ends; return o; }

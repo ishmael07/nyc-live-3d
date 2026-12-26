@@ -27,3 +27,7 @@ test('the ground of a block lies on the hills everywhere, not only at its corner
     t.diagnostic(`${name}: ${a.worst.toFixed(2)} m off before, ${(b.worst * 1000).toFixed(1)} mm now; ${flat.idx.length / 3} triangles became ${m.idx.length / 3}, ${flat.pos.length / 3} corners ${n}; ${ms.toFixed(0)} ms`);
   }
 });
+test('the water of a pool lies on the hills without a slit: its rows are of unequal length, and each ran straight through the ground', async (t) => {
+  const { waterCells } = await import('../src/walk/hillcut.js'), [x, y] = toLocal(-73.98189, 40.76793); await hills.around(x, y, 700); const [i, j] = chunkAt(x, y), [ox, oy] = chunkOrigin(i, j); await block(-73.98189, 40.76793); const { F } = known.get(`${chunkTile(i, j).join(',')}`), flat = chunkMesh(F, i % CH, j % CH).pond; assert.ok(flat?.idx.length > 30, 'the pools of Columbus Circle');
+  const m = waterCells(flat), a = gap(flat, 0, flat.idx.length, ox, oy), b = gap(m, 0, m.idx.length, ox, oy); assert.ok(b.worst < 0.004, `${b.worst} m off the ground`); assert.ok(Math.abs(a.area - b.area) < 0.05, `${a.area} m2 became ${b.area}`); assert.ok(m.idx.length < flat.idx.length * 8); t.diagnostic(`${a.worst.toFixed(3)} m off before, ${(b.worst * 1000).toFixed(1)} mm now; ${flat.idx.length / 3} triangles became ${m.idx.length / 3}`);
+});
