@@ -11,9 +11,9 @@ const WIN = 512, MSK = WIN - 1, FAR = 128, BANDS = [0, 3, 6, 10, 15, 21, 28, 36,
 
 /** What the houses hide from an eye in the street: for each of `n` directions the steepest view up to a roof, and how far off that roof is. Tall houses count as less than they are, because many step back. */
 export const RAYS = 720;
-export function horizon({ top, n, cell, hx, hy }, ex, ey, ez, up = new Float32Array(RAYS), off = new Float32Array(RAYS)) {
+export function horizon({ top, n, cell, hx, hy, land = null, ln = 0 }, ex, ey, ez, up = new Float32Array(RAYS), off = new Float32Array(RAYS)) {
   const gx = (ex - hx) / cell, gy = (ey - hy) / cell; for (let a = 0; a < RAYS; a++) {
-    const p = ((a + 0.5) / RAYS) * 2 * Math.PI, ux = Math.cos(p) / cell, uy = Math.sin(p) / cell; let m = 0, f = 1e9; for (let t = cell * 1.5; ; t += cell * (0.8 + t * 0.004)) { const x = (gx + ux * t) | 0, y = (gy + uy * t) | 0; if (x < 0 || y < 0 || x >= n || y >= n) break; let h = top[y * n + x] / 10; if (!h) continue; if (h > 24) h = 24 + (h - 24) * 0.5; const k = (h - ez) / (t + cell); if (k > m) { m = k; f = t + cell; } }
+    const p = ((a + 0.5) / RAYS) * 2 * Math.PI, ux = Math.cos(p) / cell, uy = Math.sin(p) / cell; let m = 0, f = 1e9; for (let t = cell * 1.5; ; t += cell * (0.8 + t * 0.004)) { const x = (gx + ux * t) | 0, y = (gy + uy * t) | 0; if (x < 0 || y < 0 || x >= n || y >= n) break; let h = top[y * n + x] / 10; if (!h) continue; if (h > 24) h = 24 + (h - 24) * 0.5; if (land) h += land[((y + 4) >> 3) * ln + ((x + 4) >> 3)]; const k = (h - ez) / (t + cell); if (k > m) { m = k; f = t + cell; } }
     up[a] = m; off[a] = f;
   } return { up, off, x: ex, y: ey, z: ez };
 }

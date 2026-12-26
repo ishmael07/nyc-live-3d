@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt, follow } from './volume.js';
 import { createWork } from '../work.js';
+import { hills } from '../../height.js';
 
 export function createCanyon({ base }) {
   const tex = new THREE.Data3DTexture(new Uint16Array(N * N * DEPTH * 4), N, N, DEPTH); tex.format = THREE.RGBAFormat; tex.type = THREE.HalfFloatType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; W.uVol.value = tex; W.uVolB.value.set(0, 0, 1 / SPAN, 0); W.uVolC.value.set(0, 0, 1 / NSPAN, 0);
@@ -14,7 +15,9 @@ export function createCanyon({ base }) {
   };
   /** The same for the sun: how much of what it gives a surface that faces it arrives on an upright one at (x, y, z) that looks along (nx, ny). 0 where houses stand before it. */
   tex.image.sun = (x, y, z, nx, ny) => { const s = W.uSunV.value, c = s.x * nx + s.y * ny; const o = map ? map.cell * 0.8 : 0; /* clear of the house it belongs to */ return map && c > 0 ? c * sunAt(map, x + nx * o, y + ny * o, z, [s.x, s.y, s.z]) : 0; };
-  let map = null, H = null, R = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
+  /** On the hills one looks over the roofs of the streets below: the roofs get the height of their ground, a little too low rather than too high. */
+  const landed = (m) => { const ln = (m.n >> 3) + 2, land = new Float32Array(ln * ln); for (let j = 0; j < ln; j++) for (let i = 0; i < ln; i++) land[j * ln + i] = hills.h(m.hx + i * 8 * m.cell, m.hy + j * 8 * m.cell) - 2; return { ...m, land, ln }; };
+  let sight = null, map = null, H = null, R = null, w = null, job = 0, busy = false, got = null, retry = 0; const at = { x: 1e9, y: 0, key: '', ms: null, eye: null, version: 0 };
   function start() { w = createWork(() => new Worker(new URL('./volume.worker.js', import.meta.url), { type: 'module' })); w.onmessage = ({ data }) => { busy = false; if (data.id !== job) return; if (data.error) { console.warn('Light between the houses:', data.error); retry = performance.now() + 4000; at.x = 1e9; return; } got = data; }; }
   return {
     at,
@@ -25,15 +28,15 @@ export function createCanyon({ base }) {
     },
     /** Once per frame, before anything is drawn. */
     frame(dt) {
-      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, (q?.d.length || 0) / 2); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; H = null; } got = null; }
+      const B = W.uVolB.value, C = W.uVolC.value; if (got) { const far = Math.abs(got.vx - B.x) > SPAN * 0.7 || Math.abs(got.vy - B.y) > SPAN * 0.7; tex.image.data = got.data; tex.needsUpdate = true; B.set(got.vx, got.vy, 1 / SPAN, far ? 0 : B.w); C.set(got.nx, got.ny, 1 / NSPAN, 1); { const G = W.uGl.value, q = got.mir; for (let k = 0; k < 4; k++) if (q?.d[k]) G[k].set(...q.d[k]); else G[k].set(0, 0, 0, 0); W.uGlB.value.set(q?.x ?? 0, q?.y ?? 0, 1 / MSTEP, (q?.d.length || 0) / 2); } at.ms = got.ms; at.eye = got.eye; at.version++; if (got.top) { map = { top: got.top, n: got.n, cell: got.cell, hx: got.hx, hy: got.hy }; sight = hills.on ? landed(map) : map; H = null; } got = null; }
       if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2); follow(W.uGl.value, W.uSunV.value);
     },
     /** Looks around from the eye, if it has moved. */
-    look(e) { if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(e.z - H.z) > 0.7)) H = horizon(map, e.x, e.y, e.z, H?.up, H?.off); },
+    look(e) { const z = e.z + (hills.on ? hills.h(e.x, e.y) : 0); if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(z - H.z) > 0.7)) H = horizon(sight, e.x, e.y, z, H?.up, H?.off); },
     /** Roofs all around any place: slope and distance for each direction (volume.js: horizon). */
     round(x, y, z) { return map ? (R = horizon(map, x, y, z, R?.up, R?.off)) : null; },
     /** Is a box (middle and half size, metres) hidden by the houses around? */
-    behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, z, hx, hy, hz); },
+    behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, hills.on ? z + hills.h(x, y) + (hx + hy) * 0.06 : z, hx, hy, hz); },
     get ready() { return at.version > 0 && W.uVolB.value.w >= 1; },
     dispose() { w?.terminate(); w = map = H = got = null; tex.dispose(); busy = false; at.x = 1e9; at.version = 0; W.uVolB.value.w = W.uVolC.value.w = W.uGlB.value.w = 0; },
   };
