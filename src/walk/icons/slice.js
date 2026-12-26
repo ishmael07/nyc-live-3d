@@ -34,4 +34,4 @@ export function sight({ seg, grid }, ax, ay, bx, by) {
   return best;
 }
 /** Where the line a + f·u meets the wall p -> q: f, or 1 when it does not. */
-export function cross(ax, ay, ux, uy, px, py, qx, qy) { const vx = qx - px, vy = qy - py, den = ux * vy - uy * vx; if (Math.abs(den) < 1e-9) return 1; const X = px - ax, Y = py - ay, f = (X * vy - Y * vx) / den, h = (X * uy - Y * ux) / den; return f >= 0 && f < 1 && h >= -0.01 && h <= 1.01 ? f : 1; }
+export function cross(ax, ay, ux, uy, px, py, qx, qy) { const vx = qx - px, vy = qy - py, den = ux * vy - uy * vx; if (Math.abs(den) < 1e-9) return 1; const X = px - ax, Y = py - ay, f = (X * vy - Y * vx) / den, h = (X * uy - Y * ux) / den, e = Math.min(0.01, 0.15 / (Math.abs(vx) + Math.abs(vy))) /* closes the corner to the next wall: by centimetres, not by a share of a long wall */; return f >= 0 && f < 1 && h >= -e && h <= 1 + e ? f : 1; }
