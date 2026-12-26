@@ -10,7 +10,7 @@ export function createJet({ group, low, env, wind }) {
   const n = low ? 90 : 260, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const S = new Float32Array(n * 4); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) { S[i * 4] = r(); S[i * 4 + 1] = r(); S[i * 4 + 2] = r(); S[i * 4 + 3] = i / n; } g.setAttribute('seed', new THREE.InstancedBufferAttribute(S, 4)); g.instanceCount = n;
   const U = { uAt: { value: new THREE.Vector4() }, uT: { value: 0 }, uK: { value: 0 }, uAir: { value: new THREE.Vector2() }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uTo: { value: new THREE.Vector3(0, 0, 1) }, uDots: { value: low ? 7 : 11 } };
   const mat = new THREE.ShaderMaterial({ name: 'hydrant', transparent: true, depthWrite: false, uniforms: U,
-    vertexShader: `attribute vec4 seed; uniform vec4 uAt; uniform float uT,uK; uniform vec2 uAir; varying vec2 vU; varying float vA,vR; varying vec3 vW;
+    vertexShader: `attribute vec4 seed; uniform vec4 uAt; uniform float uT,uK; uniform vec2 uAir; varying vec2 vU; varying float vA,vR,vH; varying vec3 vW;
 void main(){
   float kind=seed.w, mist=step(.86,kind), ring=step(.68,kind)*(1.-mist), v=${SPEED.toFixed(1)}*uK*(.62+.38*sqrt(seed.y)), life=mist>.5?2.6:ring>.5?.55:2.*v/9.81*.93, age=fract(uT/max(life,.05)+seed.x), t=age*life, a=seed.z*6.2832+floor(uT/max(life,.05)+seed.x)*2.4;
   vec2 d=vec2(cos(a),sin(a)); float out0=mix(.16,.62,seed.x*seed.x)*(1.+.5*uK); vec3 p,q; float w,l;
@@ -18,12 +18,12 @@ void main(){
   else if(mist>.5){ p=vec3(d*(.3+.8*age)+uAir*t*.55,(1.2+4.2*seed.y)*uK+.5*sin(t*2.+a)-1.1*t); q=vec3(0.,0.,1.); w=.5+1.0*age; l=1.; vA=.085*sin(3.14159*age); }
   else { p=vec3(d*out0*t+uAir*t*t*.22,v*t-4.905*t*t*1.06); q=vec3(d*out0+uAir*t*.44,v-10.4*t); w=.045+.20*age+.05*seed.x; l=1.+.16*length(q); vA=.62*(1.-.62*age)*smoothstep(0.,.03,age)*(1.-smoothstep(.93,1.,age)); }
   p.z=max(p.z,-.0)+.03; vW=vec3(uAt.xy+p.xy,uAt.z+p.z); vec4 e=viewMatrix*vec4(vW,1.); vec3 b=(viewMatrix*vec4(q,0.)).xyz; vec2 dir=length(b.xy)>.02?normalize(b.xy):vec2(0.,1.); if(mist>.5) dir=vec2(cos(a),sin(a)); float across=max(w,-e.z*.0012);
-  e.xy+=dir*position.y*across*l+vec2(dir.y,-dir.x)*position.x*across; vU=position.xy; vR=seed.x*17.+floor(age*24.)*.37; vA*=uK>0.?1.:0.; vA*=smoothstep(.25,.9,-e.z); if(mist>.5) vR=-1.;
+  vec2 lay=dir*position.y*across*l+vec2(dir.y,-dir.x)*position.x*across; e.xy+=lay; vH=p.z+lay.y; vU=position.xy; vR=seed.x*17.+floor(age*24.)*.37; vA*=uK>0.?1.:0.; vA*=smoothstep(.25,.9,-e.z); if(mist>.5) vR=-1.;
   /*hill:stand*/gl_Position=projectionMatrix*e; }`,
-    fragmentShader: `uniform vec3 uSky,uSun; uniform float uDots; varying vec2 vU; varying float vA,vR; varying vec3 vW;
+    fragmentShader: `uniform vec3 uSky,uSun; uniform float uDots; varying vec2 vU; varying float vA,vR,vH; varying vec3 vW;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y); }
-void main(){ float r=dot(vU,vU); if(r>1.) discard; float body=1.-r, a=vA*body; if(vR>=0.){ float g=n(vU*vec2(uDots*.5,uDots*.8)+vR), f=n(vU*uDots+vR*3.1); a*=smoothstep(.18,.62,g*.65+f*.45+body*.22); a=min(1.,a*1.5); }
+void main(){ float r=dot(vU,vU); if(r>1.) discard; float body=1.-r, a=vA*body; if(vR>=0.){ float g=n(vU*vec2(uDots*.5,uDots*.8)+vR), f=n(vU*uDots+vR*3.1); a*=smoothstep(.18,.62,g*.65+f*.45+body*.22); a=min(1.,a*1.5); } else a*=smoothstep(0.,.7,vH); /* mist thins out towards the ground instead of being cut by it */
   vec3 V=normalize(cameraPosition-vW); gl_FragColor=vec4(uSky*(.92+.16*body)+uSun,a); if(a<.004) discard; }` });
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'hydrant'; mesh.frustumCulled = false; mesh.renderOrder = 19; mesh.visible = false; group.add(mesh); const air = [0, 0]; let on = null, t = 0;
   return {

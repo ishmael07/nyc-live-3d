@@ -20,6 +20,6 @@ test('at a real quay (under the Brooklyn Bridge): what falls into the river befo
 });
 
 test('a drop of the jet shows its face: its corners run the same way round as before it was turned, or the graphics card leaves it out', async () => {
-  const { createJet } = await import('../src/walk/phys/jet.js'), THREE = await import('three'), J = createJet({ group: new THREE.Group(), low: true, env: null, wind: { at() {} } }), m = J.mesh.material, sh = m.vertexShader.match(/e\.xy\+=dir\*position\.y\*across\*l\+vec2\((-?)dir\.y,(-?)dir\.x\)\*position\.x\*across/); assert.ok(sh, 'the line that lays the corners');
+  const { createJet } = await import('../src/walk/phys/jet.js'), THREE = await import('three'), J = createJet({ group: new THREE.Group(), low: true, env: null, wind: { at() {} } }), m = J.mesh.material, sh = m.vertexShader.match(/lay=dir\*position\.y\*across\*l\+vec2\((-?)dir\.y,(-?)dir\.x\)\*position\.x\*across/); assert.ok(sh, 'the line that lays the corners');
   const a = J.mesh.geometry.index.array, P = J.mesh.geometry.attributes.position; for (let k = 0; k < 12; k++) { const dx = Math.cos(k * 0.55), dy = Math.sin(k * 0.55), ax = (sh[1] ? -1 : 1) * dy, ay = (sh[2] ? -1 : 1) * dx, q = [0, 1, 2].map((i) => [dx * P.getY(a[i]) + ax * P.getX(a[i]), dy * P.getY(a[i]) + ay * P.getX(a[i])]); const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]); assert.ok(m.side === THREE.DoubleSide || area > 0, `turned by ${(k * 0.55).toFixed(2)}: ${area.toFixed(2)}`); }
 });
