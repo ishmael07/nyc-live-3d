@@ -613,6 +613,26 @@ def mend():
     for l in O['wall']: l = np.array(l); d = np.gradient(l, axis=0); d /= np.hypot(*d.T)[:, None]; wall.append(np.round(l + np.c_[d[:, 1], -d[:, 0]] * 3.5, 2).tolist())
     keep('mend.json', json.dumps(dict(strips=strips, decks=decks, wall=wall, squares=sorted(hit))).encode()); log('streets opened', len(low), 'decks', len(decks), 'cliffs', len(strips) - k0, 'most', round(float(np.abs(new - zz).max()), 1), 'm, squares', len(hit)); print(' '.join(f'{a}/{b}' for a, b in sorted(hit)), file=open(W + 'mend.txt', 'w'))
 
+# ------------------------------------------------------------------ ends: after the ground has been made again with mend.json. A deck of a street ends where the first pass had its bank taken away: the street beyond it is raised to the deck again, no steeper than 7 %, and the deck keeps its height to the end
+def ends():
+    M = json.load(open(W + 'mend.json')); assert not M.get('ends'), 'the ends are done'
+    H = grid('ground.i2', '<i2', SH); gx, gy = corner(TX0, TY1); g2 = 2 * CELL; new, worst = [], []
+    def h(x, y): u = np.clip((np.asarray(x) - gx) / g2, 0, SH[1] - 1.001); v = np.clip((np.asarray(y) - gy) / g2, 0, SH[0] - 1.001); i, j = u.astype(int), v.astype(int); a, b = u - i, v - j; return STEP * ((H[j, i] * (1 - a) + H[j, i + 1] * a) * (1 - b) + (H[j + 1, i] * (1 - a) + H[j + 1, i + 1] * a) * b)
+    for D in M['decks']:
+        if D['foot']: continue
+        for back in (False, True):
+            p = np.array(D['p'][::-1] if back else D['p'], float); at = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; at = at[-1] - at; far_ = at > 6.5
+            if far_.sum() < 2: continue
+            q = p[far_][-1]; o = p[at > min(at[0] * .6, 25)][-1]; l = max(3, np.hypot(*(q - o)[:2])); g = float(np.clip((q[2] - o[2]) / l, -.05, .05)); u = np.arange(0, at[far_][-1] + .01, 1.); z0 = q[2] + g * at[far_][-1]      # its own slope, carried on to the end
+            if abs(z0 - p[-1, 2]) > .4: p[~far_, 2] = q[2] + g * (at[far_][-1] - at[~far_])
+            d = p[-1, :2] - q[:2]; d /= np.hypot(*d) or 1; t = np.arange(0, 91, 3.); x, y = p[-1, 0] + d[0] * t, p[-1, 1] + d[1] * t; G = h(x, y); e = z0 - G[1]
+            D['p'] = [[round(float(v), 2) for v in w] for w in (p[::-1] if back else p)]
+            if abs(e) < .45: continue
+            Z = z0 + g * np.minimum(t, 12) - np.sign(e) * .07 * np.maximum(0, t - 3); done = np.flatnonzero((Z - G) * np.sign(e) < .1); k = int(done[0]) if len(done) else len(t) - 1; worst.append((round(e, 1), D['n'], round(float(p[-1, 0])), round(float(p[-1, 1])), k * 3))
+            new.append(dict(n=D['n'], h=round(D['w'] / 2 + 5, 1), g=0, p=[[round(float(x[i]), 2), round(float(y[i]), 2), round(float(Z[i] if i < k else G[i]), 2)] for i in range(k + 1)]))
+    hit = {(int((x + s_ * 60 + OX / MPM) // SIZE), N - 1 - int((y + t_ * 60 + (1 - OY) / MPM) // SIZE)) for g in new for x, y, _ in g['p'] for s_ in (-1, 0, 1) for t_ in (-1, 0, 1)}
+    M['strips'] = new + M['strips']; M['ends'] = len(new); open(W + 'mend.json', 'w').write(json.dumps(M)); print(' '.join(f'{a}/{b}' for a, b in sorted(hit)), file=open(W + 'mend.txt', 'w')); log('ends of decks raised', len(new), 'squares', len(hit)); print(sorted(worst, key=lambda q: -abs(q[0])))
+
 # ------------------------------------------------------------------ far: the whole region at 48.2 m, for the ground beyond 1.1 km and wherever no square is
 def sea(x, y):
     """metres inside the water, from the shoreline picture of the far city (5_aerial.py)"""
@@ -745,6 +765,6 @@ def feet():
         T.append((t, gzip.compress(nums([1, n, s]) + nums(base, True, True) + blk(bytes(low)) + blk(bytes(high)) + blk(bytes(fl)) + blk(bytes(int(m) for m in bits)), 9, mtime=0)))
     log('houses', len(tall), 'floors measured', got, 'ground differs round a house by', np.round(np.percentile(tall, [50, 90, 99]), 2)); save('feet.pmtiles', T, 'Ground at the houses of solids-*.pmtiles, for src/height.js')
 
-STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, far=far, tiles=tiles_, feet=feet)
+STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, ends=ends, far=far, tiles=tiles_, feet=feet)
 if __name__ == '__main__':
     for k in A.step or STEPS: log('---', k); STEPS[k]()

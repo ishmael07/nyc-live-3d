@@ -37,9 +37,31 @@ def add(c, v, b, w, k):
     if not m: return
     rows.append(np.repeat(np.arange(eq, eq + m), c.shape[1])); cols.append(node[c].ravel()); vals.append(np.broadcast_to(v, c.shape).ravel().astype(float)); rhs.append(np.broadcast_to(b, m).astype(float)); wgt.append(np.broadcast_to(w, m).astype(float)); cls.append(np.broadcast_to(k, m).astype(float)); eq += m
 idx = np.arange(n); I = lambda m: idx[m][:, None]
-tie = (kind == GROUND) | (rail & (np.abs(z) < 1.2)) | (rail & (z < 0)); add(I(tie), 1, (h + z)[tie], 1 / .03, 0)
+tie = (kind == GROUND) | (rail & (np.abs(z) < 1.2)) | (rail & (z < 0));
+# A highway on the ground does not climb the bank of the street that crosses over it, nor fall into the creek below: where the measured ground is steeper along the road than any road is built, the road leaves it
+import heapq
+def bumps(most=.12, off=.5):
+    nb = {}
+    for i, l in enumerate(L):
+        if l['kind'] != 'road': continue
+        for q in range(first[i], first[i + 1] - 1):
+            if kind[q] in (TUBE, GHOST) or kind[q + 1] in (TUBE, GHOST): continue
+            d = max(.5, np.hypot(x[q + 1] - x[q], y[q + 1] - y[q])); nb.setdefault(node[q], []).append((node[q + 1], d)); nb.setdefault(node[q + 1], []).append((node[q], d))
+    out = []
+    for sg in (1, -1):
+        v = {k: sg * (h[k] + z[k]) for k in nb}; heap = [(v[k], k) for k in nb]; heapq.heapify(heap)
+        while heap:
+            c, k = heapq.heappop(heap)
+            if c > v[k]: continue
+            for b, d in nb[k]:
+                if v[b] > c + most * d + 1e-6: v[b] = c + most * d; heapq.heappush(heap, (v[b], b))
+        out.append(v)
+    bad = np.zeros(n, bool)
+    for k in nb: bad[k] = abs((out[0][k] - out[1][k]) / 2 - h[k] - z[k]) > off
+    bad = bad[node]; return bad & (kind == GROUND) & np.isin(np.arange(n), [q for i, l in enumerate(L) if l['kind'] == 'road' for q in range(first[i], first[i + 1])])
+loose = bumps(); tie &= ~loose; print('points of roads that leave a bank or a creek', int(loose.sum())); add(I(tie), 1, (h + z)[tie], 1 / .03, 0)
 m = np.isin(kind, (FILL, CUT, ROOF)) & np.isfinite(raw); add(I(m), 1, raw[m], np.where(kind[m] == ROOF, 1 / .6, 1 / .3), 1)
-flow = np.isin(kind, (PIERS, FILL, CUT, ROOF, GHOST)) | (rail & ~tie); add(I(flow), 1, (h + z)[flow], np.where(rail[flow], 1 / 14., np.where(kind[flow] == PIERS, 1 / 20., 1 / 15.)), 0)
+flow = np.isin(kind, (PIERS, FILL, CUT, ROOF, GHOST)) | (rail & ~tie) | loose; add(I(flow), 1, (h + z)[flow], np.where(rail[flow], 1 / 14., np.where(kind[flow] == PIERS, 1 / 20., 1 / 15.)), 0)
 tag = np.array([l.get('tag', 0) for l in L])[line]; river = (kind == TUBE) & (tag > 0) & (tag < 5) | (kind == GHOST) & (z < -12); deep = river & (z < -12); add(I(deep), 1, z[deep] + 2.5, 1 / 1.5, 0)  # the four tunnels under the rivers: their published depths under the water
 m = (kind == TUBE) & ~river; add(I(m), 1, (h + z)[m], 1 / 6., 0); add(I(river & ~deep), 1, (h + z)[river & ~deep], 1 / 5., 0)
 for name, at_, up_ in (('Smith-9 Sts', (-1386., -7352.), 26.2),):  # the highest station of the city, 87 feet over the canal: no spot height on it
