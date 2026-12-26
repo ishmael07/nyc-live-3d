@@ -1,0 +1,51 @@
+// The ground of a block is made of large pieces: a flat street needs no more. On a hill only the corners of a piece get their height, and between far corners the ground would run straight through the hill. Here every piece is cut along the triangles in which the heights are given (hills.h: squares with a line from the south-east to the north-west corner), so that the ground one sees is, to the millimetre, the ground one stands on.
+// No browser and no three.js in here.
+import earcut from 'earcut';
+import { CELL } from '../height.js';
+import { K } from './ground/kinds.js';
+const { ceil, floor, max, min, abs } = Math, EPS = 1e-4;
+/** m: { pos, idx, ... }, A: [[name, numbers per corner, how]], how 'mix' for what runs on between the corners, 'keep' for what belongs to a piece (as in ground/pits.js). step: side of the squares, whose lines go through the corner of the mesh.
+ * ends: ends of the parts of the list of corners, returned anew. whole(k): the piece of corner k is never cut. plain(k): the piece of corner k is bare ground, level and without marks of its own: what lies in one triangle of the heights becomes one piece again.
+ * Two pieces with a common edge get the same new corner on it: nothing gapes. */
+export function cutCells(m, A, step, { ends = [m.idx.length], whole = () => false, plain = () => false, small = 0.6 } = {}) {
+  const I = m.idx, P = m.pos, n0 = P.length / 3, X = [[], [], []], Z = [], S = A.map(([k, z, how]) => ({ k, z, mix: how === 'mix', src: m[k], add: [] })), known = new Map(), out = [], stops = []; let n = n0, at = 0;
+  for (let i = 0; i < n0; i++) { const x = P[i * 3], y = P[i * 3 + 1]; X[0].push(x); X[1].push(y); X[2].push(x + y); Z.push(P[i * 3 + 2]); }
+  const get = (s, v, e) => (v < n0 ? s.src[v * s.z + e] : s.add[(v - n0) * s.z + e]);
+  const corner = (a, b, axis, k) => {
+    if (a > b) { const t = a; a = b; b = t; } const id = (a * 262144 + b) * 1024 + axis * 256 + k + 64, had = known.get(id); if (had !== undefined) return had; const C = X[axis], t = (k * step - C[a]) / (C[b] - C[a]); let x = X[0][a] + (X[0][b] - X[0][a]) * t, y = X[1][a] + (X[1][b] - X[1][a]) * t; if (axis === 0) x = k * step; else if (axis === 1) y = k * step; X[0].push(x); X[1].push(y); X[2].push(x + y);
+    for (const s of S) for (let e = 0; e < s.z; e++) { const u = get(s, a, e); s.add.push(s.mix ? u + (get(s, b, e) - u) * t : u); } known.set(id, n); return n++;
+  };
+  /** A convex piece into its strips along one axis; the third one is x + y. */
+  const strips = (Q, axis, f) => {
+    const C = X[axis]; let lo = 1e9, hi = -1e9; for (const v of Q) { if (C[v] < lo) lo = C[v]; if (C[v] > hi) hi = C[v]; } const k1 = floor((hi - EPS) / step);
+    for (let k = ceil((lo + EPS) / step); k <= k1; k++) { const L = k * step, below = [], above = []; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[i + 1 < Q.length ? i + 1 : 0], d = C[p] - L, e = C[q] - L, sd = d < -EPS ? -1 : d > EPS ? 1 : 0, se = e < -EPS ? -1 : e > EPS ? 1 : 0; if (sd <= 0) below.push(p); if (sd >= 0) above.push(p); if (sd * se < 0) { const c = corner(p, q, axis, k); below.push(c); above.push(c); } } if (below.length > 2) f(below); Q = above; if (Q.length < 3) return; }
+    f(Q);
+  };
+  const fan = (Q) => { for (let e = 1; e + 1 < Q.length; e++) out.push(Q[0], Q[e], Q[e + 1]); };
+  // bare ground: the slivers that lie in one triangle of the heights, put together again
+  const weld = new Map(), same = (v) => { const k = `${Math.round(X[0][v] * 500)},${Math.round(X[1][v] * 500)},${Math.round(Z[v] * 500)},${m.kind ? m.kind[v] : 0}`, w = weld.get(k); if (w !== undefined) return w; weld.set(k, v); return v; }; let field = new Map();
+  const lay = (Q) => { let x = 0, y = 0, s = 0; for (const v of Q) { x += X[0][v]; y += X[1][v]; } x /= Q.length; y /= Q.length; const i = floor(x / step), j = floor(y / step); if (x / step - i + y / step - j > 1) s = 1; const id = `${i},${j},${s},${Z[Q[0]] ?? get(S[0], Q[0], 2)},${kindOf(Q[0])}`, L = field.get(id); if (L) L.push(Q); else field.set(id, [Q]); };
+  const kindOf = (v) => { const s = S.find((q) => q.k === 'kind'); return s ? get(s, v, 0) : 0; }, cross = (a, b, c) => (X[0][b] - X[0][a]) * (X[1][c] - X[1][a]) - (X[0][c] - X[0][a]) * (X[1][b] - X[1][a]);
+  const join = () => { for (const L of field.values()) {
+    if (L.length === 1) { fan(L[0]); continue; } const next = new Map(); let ok = true; for (const Q of L) for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[i + 1 < Q.length ? i + 1 : 0]; if (p === q) continue; const b = next.get(q); if (b?.delete(p)) { if (!b.size) next.delete(q); } else { let a = next.get(p); if (!a) next.set(p, (a = new Set())); if (a.has(q)) ok = false; a.add(q); } }
+    for (const a of next.values()) if (a.size > 1) { ok = false; break; } const rings = []; while (ok && next.size) { const R = [], s = next.keys().next().value; let v = s; do { const a = next.get(v); if (!a) { ok = false; break; } R.push(v); next.delete(v); v = a.values().next().value; } while (v !== s); if (!ok) break;
+      let R2 = R; for (let again = true; again && R2.length > 3; ) { again = false; const K = []; for (let i = 0; i < R2.length; i++) { const a = K.length ? K[K.length - 1] : R2[R2.length - 1], b = R2[i], c = R2[(i + 1) % R2.length], l = max(abs(X[0][c] - X[0][a]), abs(X[1][c] - X[1][a])); if (R2.length - (i - K.length) > 3 && abs(cross(a, b, c)) < 2e-4 * l + 1e-7) { again = true; continue; } K.push(b); } R2 = K; }
+      let ar = 0; for (let i = 1; i + 1 < R2.length; i++) ar += cross(R2[0], R2[i], R2[i + 1]); if (ar < -1e-6) { ok = false; break; } /* a hole */ if (ar > 1e-6) rings.push(R2); }
+    if (!ok) { L.forEach(fan); continue; } for (const R of rings) { if (R.length === 3) { out.push(...R); continue; } const t = earcut(R.flatMap((v) => [X[0][v], X[1][v]]), null); for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [R[t[i]], R[t[i + 1]], R[t[i + 2]]]; if (cross(a, b, c) > 0) out.push(a, b, c); else out.push(a, c, b); } }
+  } field = new Map(); };
+  const wide = (a, b, c) => max(max(X[0][a], X[0][b], X[0][c]) - min(X[0][a], X[0][b], X[0][c]), max(X[1][a], X[1][b], X[1][c]) - min(X[1][a], X[1][b], X[1][c])) > small;
+  /** Two triangles side by side as one piece of four corners: half as many pieces when it is cut. null where they do not make one. */
+  const four = (t, a, b, c) => {
+    for (let i = 0; i < 3; i++) { const p = t[i], q = t[i < 2 ? i + 1 : 0], o = t[i ? i - 1 : 2], d = q === a && p === b ? c : q === b && p === c ? a : q === c && p === a ? b : -1; if (d < 0) continue; const Q = [p, d, q, o], w = [0, 1, 2, 3].map((k) => cross(Q[k], Q[(k + 1) & 3], Q[(k + 2) & 3])); if (w.every((v) => v > 0) || w.every((v) => v < 0) || w.every((v) => abs(v) < 1e-3)) return Q; /* the last: it stands upright */ return null; } return null;
+  };
+  for (const e of ends) { for (; at < e; at += 3) { let t = [I[at], I[at + 1], I[at + 2]]; const bare = plain(t[0]) && Z[t[0]] === Z[t[1]] && Z[t[0]] === Z[t[2]]; if (bare) { t = t.map(same); if (cross(...t) <= 1e-7) continue; } if (!bare && (whole(t[0]) || !wide(...t))) out.push(...t); else { if (!bare && at + 5 < e) { const q = four(t, I[at + 3], I[at + 4], I[at + 5]); if (q) { t = q; at += 3; } } strips(t, 0, (p) => strips(p, 1, (q) => strips(q, 2, bare ? lay : fan))); } } join(); stops.push(out.length); }
+  // corners nobody asks for any more are left out
+  const now = new Int32Array(n).fill(-1), used = []; const idx = new Uint32Array(out.length); for (let i = 0; i < out.length; i++) { const v = out[i]; if (now[v] < 0) { now[v] = used.length; used.push(v); } idx[i] = now[v]; }
+  const o = { ...m, ends: stops, idx: used.length < 65536 ? new Uint16Array(idx) : idx }; for (const s of S) { const t = new s.src.constructor(used.length * s.z); used.forEach((v, i) => { for (let e = 0; e < s.z; e++) t[i * s.z + e] = get(s, v, e); }); o[s.k] = t; } return o;
+}
+/** The ground of a block with all that lies on it (ground/lay.js): leaves and litter are too small to be cut, rocks have corners enough. */
+export function onCells(mesh) {
+  const [g, m, n, f] = mesh.cuts, k = mesh.kind, o = cutCells(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], CELL, { ends: [f, g, m, n], whole: (v) => k[v] >= K.litter || k[v] === K.rock, plain: (v) => k[v] === K.road || k[v] === K.walk }), e = o.ends; delete o.ends; return { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
+}
+/** Rubber, oil and wet patches over it. */
+export function overCells(over) { const o = cutCells(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], CELL); delete o.ends; return o; }

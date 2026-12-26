@@ -63,9 +63,10 @@ let base = '', files = {}, far = null, farAsked = null, last = -1, now = null, e
 /** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
 const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
 const mix = (a, b, c, d, u, v) => { const p = a + (b - a) * u; return p + (c + (d - c) * u - p) * v; };
+const plane = (a, b, c, d, u, v) => (u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)); // two flat triangles in each square: the mesh of the ground is cut along the same lines (walk/hillcut.js), so that no foot hangs over it
 function fine(x, y) { // NaN where nothing is loaded
   const gx = (x + AX) / CELL, gy = (y + AY) / CELL, i = floor(gx), j = floor(gy), X = floor(i / CELLS), Y = floor(j / CELLS), h = square(X, Y); if (!h) return NaN;
-  const k = (j - Y * CELLS + 1) * RING + i - X * CELLS + 1; return mix(h[k], h[k + 1], h[k + RING], h[k + RING + 1], gx - i, gy - j) * STEP;
+  const k = (j - Y * CELLS + 1) * RING + i - X * CELLS + 1; return plane(h[k], h[k + 1], h[k + RING], h[k + RING + 1], gx - i, gy - j) * STEP;
 }
 function coarse(x, y) {
   if (!far) return 0; const n = far.n, gx = max(0, min(n - 1.0001, (x - far.x) / far.cell)), gy = max(0, min(n - 1.0001, (y - far.y) / far.cell)), i = floor(gx), j = floor(gy), k = j * n + i, h = far.h; return mix(h[k], h[k + 1], h[k + n], h[k + n + 1], gx - i, gy - j) * STEP;

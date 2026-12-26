@@ -13,7 +13,7 @@ const stand = (L, x, y) => L.follow({ x, y, z: 0.15, grounded: true }, { positio
 function inShader(px, py) {
   const n = HILL.uHn.value.image, f = HILL.uHf.value.image, o = HILL.uHo.value, g = HILL.uHg.value, e = HILL.uHe.value, F = Math.fround, N = n.width, mix = (a, b, t) => a + (b - a) * t;
   const T = (i, j) => { assert.ok(i >= 0 && j >= 0, 'the window is counted from its own corner'); return n.data[(j % N) * N + (i % N)]; }, m = Math.min(1, Math.max(0, (Math.hypot(F(px) - F(e.x), F(py) - F(e.y)) - MELT[0]) / (MELT[1] - MELT[0]))); let h = 0;
-  if (m < 1) { const x = F(F(F(px) - F(o.x)) * F(o.z)), y = F(F(F(py) - F(o.y)) * F(o.z)), i = Math.floor(x), j = Math.floor(y); h = mix(mix(T(i, j), T(i + 1, j), x - i), mix(T(i, j + 1), T(i + 1, j + 1), x - i), y - j); }
+  if (m < 1) { const x = F(F(F(px) - F(o.x)) * F(o.z)), y = F(F(F(py) - F(o.y)) * F(o.z)), i = Math.floor(x), j = Math.floor(y); const b = T(i + 1, j), c = T(i, j + 1); if (x - i + y - j < 1) { const a = T(i, j); h = a + (b - a) * (x - i) + (c - a) * (y - j); } else { const d = T(i + 1, j + 1); h = d + (c - d) * (1 - x + i) + (b - d) * (1 - y + j); } }
   if (m > 0) { const c = (v) => Math.min(g.w - 1.0001, Math.max(0, v)), x = c(F(F(F(px) - F(g.x)) * F(g.z))), y = c(F(F(F(py) - F(g.y)) * F(g.z))), i = Math.floor(x), j = Math.floor(y), S = (a, b) => f.data[b * f.width + a]; h = mix(h, mix(mix(S(i, j), S(i + 1, j), x - i), mix(S(i, j + 1), S(i + 1, j + 1), x - i), y - j), m); }
   return h * STEP;
 }

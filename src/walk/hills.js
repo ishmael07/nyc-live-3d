@@ -25,7 +25,7 @@ int hillT(ivec2 i){ return texelFetch(uHn,i-(i/${N})*${N},0).r; }
 /* height of the ground over the sea: the same sum as hills.h */
 float hillAt(vec2 p){ vec2 r=p-uHr[0].xy; if(uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<uHr[1].x&&abs(dot(r,vec2(-uHr[0].w,uHr[0].z)))<uHr[1].y) return uHr[1].w;
   float m=clamp((distance(p,uHe.xy)-${MELT[0]}.)*${(1 / (MELT[1] - MELT[0])).toFixed(6)},0.,1.), h=0.;
-  if(m<1.){ vec2 g=(p-uHo.xy)*uHo.z; ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); h=mix(mix(float(hillT(i)),float(hillT(i+ivec2(1,0))),f.x),mix(float(hillT(i+ivec2(0,1))),float(hillT(i+ivec2(1,1))),f.x),f.y); }
+  if(m<1.){ vec2 g=(p-uHo.xy)*uHo.z; ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); float b=float(hillT(i+ivec2(1,0))), c=float(hillT(i+ivec2(0,1))); /* two flat triangles, as the ground is cut */ if(f.x+f.y<1.){ float a=float(hillT(i)); h=a+(b-a)*f.x+(c-a)*f.y; } else { float d=float(hillT(i+ivec2(1,1))); h=d+(c-d)*(1.-f.x)+(b-d)*(1.-f.y); } }
   if(m>0.){ vec2 g=clamp((p-uHg.xy)*uHg.z,vec2(0.),vec2(uHg.w-1.0001)); ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); float c=mix(mix(float(texelFetch(uHf,i,0).r),float(texelFetch(uHf,i+ivec2(1,0),0).r),f.x),mix(float(texelFetch(uHf,i+ivec2(0,1),0).r),float(texelFetch(uHf,i+ivec2(1,1),0).r),f.x),f.y); h=mix(h,c,m); }
   return h*${STEP}; }
 /* its slope, smooth, near the eye only */
