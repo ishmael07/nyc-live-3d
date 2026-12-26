@@ -4,7 +4,7 @@ import { hills, OFFSET, CELL, CELLS } from '../../height.js';
 import { Bag } from '../levels/shape.js';
 import { climbs, onto, heightAt } from './flights.js';
 import { stairs as drawStairs, wall as drawWall, planWall, rocks, ledge, LEDGE, T as THICK } from './shape.js';
-const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6;
+const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
 const STREET = /\b(St|Pl|Ave?|Avenue|Ter|Rd|Ln|Stwy|Way|Ct|Street|Place)$/i, OLD = /Park|Highbridge|Garvey|Path/i;
 
 /** material(): the look of raised roads (levels/look.js), once it is there. */
@@ -24,7 +24,7 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
   /** Where rock may show: not under stairs, not at a wall that holds the slope already. */
   const free = (c) => (x, y) => { let w = 1; for (const t of c.of) { const T = tiles.get(t); if (!T) continue; for (const D of T.S) if (onto(D, x, y, 1.6)) return 0; for (const L of T.W) for (const q of L) { if (min(q.ax, q.bx) > x + 5 || max(q.ax, q.bx) < x - 5 || min(q.ay, q.by) > y + 5 || max(q.ay, q.by) < y - 5) continue; const ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, a = max(0, min(q.l, (x - q.ax) * ux + (y - q.ay) * uy)); w = min(w, max(0, min(1, (hypot(x - q.ax - ux * a, y - q.ay - uy * a) - 2) / 2.5))); } } return w && w * (open(x, y) ?? 1); }, lone = { of: [''] }, loose = free(lone);
   /** The street round a piece is known, so that no rock lies on a sidewalk; after a while it is built all the same. */
-  const known = (c) => { const r = PIECE / 2; for (const [a, b] of [[0, 0], [r, r], [-r, r], [r, -r], [-r, -r]]) if (open(c.x + a, c.y + b) == null) return (c.wait = (c.wait || 0) + 1) > 12; return true; }, rise = [0, 0];
+  const known = (c) => { const r = PIECE / 2; for (const [a, b] of [[0, 0], [r, r], [-r, r], [r, -r], [-r, -r]]) if (open(c.x + a, c.y + b) == null) return (c.wait = (c.wait || 0) + 1) > 12; return true; }, rise = [0, 0], loose1 = (x, y) => { lone.of[0] = `${floor((x + OFFSET[0]) / SIZE)},${floor((y + OFFSET[1]) / SIZE)}`; return loose(x, y); };
   /** The cells of the ground in a piece that are steeper than earth can lie, and their neighbours. */
   function ledges(c) { if (c.rock) return c.rock; const n = Math.round(PIECE / CELL), i0 = Math.round((c.x - PIECE / 2) / CELL), j0 = Math.round((c.y - PIECE / 2) / CELL), on = new Set(); for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) if (steep((i0 + i + 0.5) * CELL, (j0 + j + 0.5) * CELL) > LEDGE) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < n && y < n) on.add(x * 4096 + y); } const o = []; for (const k of on) o.push(i0 + ((k / 4096) | 0), j0 + (k % 4096)); return (c.rock = o); }
   const over = (x, y, r, fn) => { for (let i = floor((x - r + OFFSET[0]) / SIZE); i <= floor((x + r + OFFSET[0]) / SIZE); i++) for (let j = floor((y - r + OFFSET[1]) / SIZE); j <= floor((y + r + OFFSET[1]) / SIZE); j++) { const t = tile(i, j); if (t) fn(t); } };
@@ -46,11 +46,12 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
       const t0 = performance.now(); do { if (!job) { const n = list.pop(); if (!n) break; const [, c, k] = n; if (k === 'near' && !known(c)) continue; if (!c[k] && c.of.size) job = { c, k, run: mesh(c, k === 'near') }; } if (job) { const r = job.run.next(); if (r.done) { const { c, k } = job; job = null; if (c.gone) r.value?.geometry?.dispose(), r.value?.removeFromParent(); else c[k] = r.value || new THREE.Object3D(); } } } while (performance.now() - t0 < (low ? 0.6 : 1)); for (const c of cells.values()) { const n = !!c.near && c.d < NEAR; if (c.near) c.near.visible = n; if (c.far) c.far.visible = !n && c.d < FAR; }
     },
     /** Height over the ground on the stairs, or null. foot: the tread itself. */
-    height(x, y, z = 1e9, foot = false) { for (const D of close(x, y)) { const q = onto(D, x, y, 0.04); if (!q) continue; const h = heightAt(D, q.s, foot) - ground(x, y) + 0.005; if (h < z + 1.3) return h; } const s = steep(x, y); if (s <= LEDGE * 0.8) return null; lone.of[0] = `${floor((x + OFFSET[0]) / SIZE)},${floor((y + OFFSET[1]) / SIZE)}`; ledge(x, y, s, loose(x, y), rise); return rise[0] > 0.02 && rise[0] < z + 1.3 ? rise[0] : null; },
-    /** Walls and the cheeks of stairs hold whoever walks: p = [x, y] is moved. z: how high he stands over the ground. */
-    collide(p, r, z) {
+    height(x, y, z = 1e9, foot = false) { for (const D of close(x, y)) { const q = onto(D, x, y, 0.04); if (!q) continue; const h = heightAt(D, q.s, foot) - ground(x, y) + 0.005; if (h < z + 1.3) return h; } const s = steep(x, y); if (s <= LEDGE * 0.8) return null; ledge(x, y, s, loose1(x, y), rise); return rise[0] > 0.02 && rise[0] < z + 1.3 ? rise[0] : null; },
+    /** Walls and the cheeks of stairs hold whoever walks: p = [x, y] is moved. z: how high he stands over the ground. x0, y0: where he comes from; up a rock face steeper than 48 degrees nobody walks, he goes along it or back down. */
+    collide(p, r, z, x0 = NaN, y0 = NaN) {
       let hit = false; const x = p[0], y = p[1], N2 = close(x, y), H = ground(x, y) + z; for (const D of N2) { const q = onto(D, p[0], p[1], 0.3 + r); if (!q) continue; const w = D.w / 2, h = heightAt(D, q.s), inn = abs(q.o) < w + 0.05 && H > h - 0.75, s = Math.sign(q.o) || 1; let o = q.o; if (inn) { if (abs(o) > w - r) o = s * (w - r); } else if (h + 0.9 > H + 0.45 && h > ground(p[0], p[1]) + 0.12) o = s * (w + 0.28 + r); if (o !== q.o) { p[0] -= q.uy * (o - q.o); p[1] += q.ux * (o - q.o); hit = true; } }
       for (const q of N2.W) { const ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, dx = p[0] - q.ax, dy = p[1] - q.ay, t = max(0, min(q.l, dx * ux + dy * uy)), top = q.za + ((q.zb - q.za) * t) / q.l; if (top < H + 0.35) continue; const ex = dx - ux * t, ey = dy - uy * t, d = hypot(ex, ey), R = r + THICK; if (d >= R || d < 1e-6) continue; p[0] += (ex / d) * (R - d); p[1] += (ey / d) * (R - d); hit = true; }
+      const dx = p[0] - x0, dy = p[1] - y0; if (dx * dx + dy * dy < 0.64 && (dx || dy)) { const h = 1.2, gx = (ground(p[0] + h, p[1]) - ground(p[0] - h, p[1])) / (2 * h), gy = (ground(p[0], p[1] + h) - ground(p[0], p[1] - h)) / (2 * h), g = hypot(gx, gy), up = g > SHEER ? (dx * gx + dy * gy) / (g * g) : 0; if (up > 0 && !N2.some((D) => onto(D, p[0], p[1], 0.6)) && z < 2.2 && loose1(p[0], p[1]) > 0.5) { p[0] -= gx * up; p[1] -= gy * up; hit = true; } }
       return hit;
     },
     /** For the worker that makes the ground: no pavement and no things where stairs stand. [x, y, c, s, from, to, half width, ...] */
