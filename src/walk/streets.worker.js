@@ -1,7 +1,7 @@
 // Builds the ground around the player piece by piece, away from the frame loop.
 import { openTiles } from '../city/source.js';
 import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
-import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
+import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin, tileAt } from './tile.js';
 import { onCells, overCells } from './hillcut.js';
 import { tileField, dress, chunkMesh, chunkTexture, sampler, solidMask, lanesOf, paveFronts, GN, TN, H } from './build.js';
 import { readSurvey } from './survey.js';
@@ -126,19 +126,21 @@ async function graph(tx, ty) {
 }
 self.onmessage = async ({ data: m }) => {
   if (m.base) { base = m.base; low = !!m.low; hilly = !!m.hills; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
-  if (m.at) { eye = m.at; reach = m.reach || 1e9; return; }
+  if (m.at) { eye = m.at; reach = m.reach || 1e9; mine = m.mine || mine; work(); return; }
   const [tx, ty] = m.graph || chunkTile(m.i, m.j); line.push(Object.assign(m, { tx, ty })); if (!tiles.has(`${tx}/${ty}`)) stock(tx, ty); work();
 };
 // One block after the other, the nearest to the visitor first, and each is sent off before the next is begun: forty of them made in one breath arrive all at once, after everybody has waited for the last one.
-const line = []; let busy = false, eye = null, reach = 1e9;
+const line = []; let busy = false, eye = null, reach = 1e9, mine = [0, 1], tried = '';
 const away = (q, x, y) => { const S = q.graph ? SIZE : CS, o = q.graph ? tileToLocal(Z, q.tx, q.ty) : null, [ox, oy] = o ? [o.x0, o.y0 - o.size] : chunkOrigin(q.i, q.j); return Math.hypot(Math.max(0, Math.abs(ox + S / 2 - x) - S / 2), Math.max(0, Math.abs(oy + S / 2 - y) - S / 2)); };
 /** Metres from the visitor or from the way he is about to go (eye: where he is, where he will be in a moment). The streets for the traffic come after the ground under his feet. */
 const rank = (q) => { if (!eye) return 0; const [x, y, u, v] = eye; let b = 1e9; for (const k of [0, 0.34, 0.67, 1]) b = Math.min(b, away(q, x + (u - x) * k, y + (v - y) * k) + k * 40); return b + (q.graph ? 30 : 0); };
+/** For whoever drives: the tile he comes to next. It takes longest to prepare, so that is done while there is nothing else to do. */
+const next = () => { if (!eye) return null; const dx = eye[2] - eye[0], dy = eye[3] - eye[1], l = Math.hypot(dx, dy); if (l < 40) return null; const f = (reach + 300) / l, t = tileAt(eye[0] + dx * f, eye[1] + dy * f), k = t.join('/'); return (t[0] + t[1]) % mine[1] !== mine[0] || tiles.has(k) || k === tried ? null : t; };
 async function work() {
   if (busy) return; busy = true;
   for (;;) {
     for (let k = line.length - 1; k >= 0; k--) if (line[k].graph === undefined && eye && away(line[k], eye[0], eye[1]) > reach * 1.25 + 21) self.postMessage({ id: line.splice(k, 1)[0].id, past: true }); // he has left: nobody will see this one
-    let at = -1, b = 1e9; for (let k = 0; k < line.length; k++) { const q = line[k], r = rank(q); if (r < b && (tiles.has(`${q.tx}/${q.ty}`) || stock(q.tx, q.ty).done)) { b = r; at = k; } } if (at < 0) break;
+    let at = -1, b = 1e9; for (let k = 0; k < line.length; k++) { const q = line[k], r = rank(q); if (r < b && (tiles.has(`${q.tx}/${q.ty}`) || stock(q.tx, q.ty).done)) { b = r; at = k; } } if (at < 0) { const t = line.length ? null : next(); if (!t || !stock(...t).done) break; tried = t.join('/'); await field(...t).catch(() => 0); await new Promise((r) => setTimeout(r)); continue; }
     const m = line.splice(at, 1)[0]; year.take(m.year); let there = false;
     try { await field(m.tx, m.ty); there = true; if (m.graph) self.postMessage({ id: m.id, graph: await graph(m.tx, m.ty) }); else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } }
     catch (e) { const error = String(e?.stack || e); self.postMessage({ id: m.id, error }); if (!there) for (let k = line.length - 1; k >= 0; k--) if (line[k].tx === m.tx && line[k].ty === m.ty) self.postMessage({ id: line.splice(k, 1)[0].id, error }); } // the map did not answer for the whole tile

@@ -31,6 +31,14 @@ test('each block of the street is sent as soon as it is made, the nearest first,
 
 globalThis.document ??= { createElement: () => { const on = new Set(); return { style: {}, setAttribute() {}, remove() {}, querySelector: () => ({ style: {} }), classList: { add: (k) => on.add(k), remove: (k) => on.delete(k), contains: (k) => on.has(k) } }; } };
 const { createArrival, stock, partOf, enough } = await import('../src/walk/nav/arrive.js');
+test('who drives finds the next tile prepared: while there is nothing to do it is made ahead of him', async () => {
+  const W = worker(), [x, y] = toLocal(-73.9855, 40.758), [i, j] = chunkAt(x, y); try {
+    W.say({ at: [x, y, x, y], reach: 210 }); W.say({ id: 1, i, j, open: null }); await W.until(() => W.got.length); // his own tile
+    W.say({ at: [x, y, x + 170, y], reach: 700 }); await new Promise((r) => setTimeout(r, 9000)); W.say({ at: [x, y, x, y], reach: 5000 }); const time = async (id, dx) => { const [a, b] = chunkAt(x + dx, y), t0 = performance.now(); W.say({ id, i: a, j: b, open: null }); await W.until(() => W.got.some(({ m }) => m.id === id)); assert.ok(W.got.find(({ m }) => m.id === id).m.chunk); return performance.now() - t0; }, ready = await time(2, 1000), not = await time(3, -900);
+    assert.ok(ready < not * 0.6, `the first block of the tile he drives to after ${ready.toFixed(0)} ms, of the one behind him after ${not.toFixed(0)} ms`);
+  } finally { await W.t.terminate(); }
+});
+
 /** A street of which more and more stands: what: { ground, wide, houses } */
 const scene = () => { const what = { ground: false, wide: false, houses: false, near: 0, lit: 0, painted: false }; return { what, streets: { known: (x, y, r) => (r > 90 ? what.wide : what.ground), ring: (x, y, r) => (r > 90 ? [what.wide ? 9 : what.ground ? 4 : 0, 9] : [what.ground ? 4 : 0, 4]), get painted() { return what.painted; }, around: () => [], get: () => (what.ground ? {} : null), dry: () => 9, shore: () => null, height: () => 0.15, kerb: () => 3, collide: () => false }, solids: { known: () => what.houses, around: () => [], has: () => false, collide: () => false }, view: { get ready() { return what.lit === 1; }, get share() { return what.lit; } } }; };
 test('the picture stays covered until ground, houses, near things and programs are there; without ground for ever', () => {
@@ -40,7 +48,7 @@ test('the picture stays covered until ground, houses, near things and programs a
     let S = scene(), R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); assert.ok(R.dark()); R.go(60000); assert.ok(R.dark() && R.A.waiting && R.A.blind && R.A.hold, 'a minute without ground: still covered');
     S.what.ground = true; S.what.lit = 1; R.go(600); assert.ok(!R.dark(), 'so long after the start only the ground counts');
     S = scene(); R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); S.what.ground = true; R.go(3000); assert.ok(R.dark(), 'the ground alone is not a street'); assert.ok(!R.A.blind, 'but now there is something to draw'); S.what.wide = S.what.houses = S.what.painted = true; S.what.near = 1; R.go(2000); assert.ok(R.dark(), 'the programs are missing'); S.what.lit = 1; R.go(600); assert.ok(!R.dark() && !R.A.waiting, 'everything stands');
-    S = scene(); R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); S.what.ground = S.what.wide = S.what.houses = true; S.what.lit = 1; R.go(13000); assert.ok(R.dark(), 'near things are waited for'); R.go(2500); assert.ok(!R.dark(), 'but not for ever');
+    S = scene(); R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); S.what.ground = S.what.wide = S.what.houses = true; S.what.lit = 1; R.go(9500); assert.ok(R.dark(), 'near things are waited for'); R.go(2500); assert.ok(!R.dark(), 'but not for ever');
   } finally { performance.now = was; }
 });
 test('the bar never lies: it grows with what is there and is full only when all of it is', () => {
