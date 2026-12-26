@@ -1,6 +1,6 @@
 // Who stands behind which shop front: real names where they are known (names.js), else what is likely in that street (trades.js), and what follows from the trade: board, awning, lamp, shutter.
 import { DIM, rnd, TRADES, frontsOf, slim } from './grammar.js';
-import { LOOK, LIKELY, FAMILY, CANTEEN, PANE, CHALK, namesOf, plainOf, chain, served, open } from './trades.js';
+import { LOOK, LIKELY, FAMILY, CANTEEN, PANE, CHALK, namesOf, isPlain, chain, served, open } from './trades.js';
 import { lineOf, TUBES, GONE } from './front/words.js';
 import { pack } from './front/rooms.js';
 const { max, min, round, floor, sqrt, hypot, abs } = Math, VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
@@ -15,7 +15,7 @@ export function trade(s, i, h, used = [], x = 0, y = 0, odd = -1) {
   if (n && !h.b.tenants && !CANTEEN.test(n)) { const U = n.toUpperCase(); return done({ text: neat(n), kind: served(n, WORD.find(([, r]) => r.test(U))[0]), real: true }); }
   const no = h.b.num > 0 && h.b.num < 100000 ? h.b.num : 0, Q = h.b.quarter || 'main', L = LIKELY[Q], K = Object.keys(L).filter((k) => !h.b.tenants || !/deli|grocery|restaurant|fast|cafe|bar|bakery/.test(k) || R() < 0.45), sum = K.reduce((a, k) => a + L[k], 0), kindOf = () => { let r = R() * sum; for (const k of K) if ((r -= L[k]) <= 0) return k; return K[0]; }; // food shops are in the lists nearly always: an unknown front is rather something else
   const fill = (t) => t.replace('%', FAMILY[floor(R() * FAMILY.length)]).replace('#', no), draw = (l) => { const n = floor(R() * l.length), t = l[odd < 0 || (n & 1) === odd ? n : n + 1 < l.length ? n + 1 : max(0, n - 1)]; return !no && t.includes('#') ? l[min(l.length - 1, max(0, odd))].replace('#', '') : fill(t); };
-  let best = null, low = 1e9; for (let k = 0; k < 14 && low > 0; k++) { const kind = food && i === 0 ? (R() < 0.2 ? 'cafe' : 'restaurant') : kindOf(), P = k < 9 && R() < 0.75 ? plainOf(Q, kind) : [], text = draw(P.length ? P : namesOf(Q, kind)); let bad = 0; for (const u of used) { const d = hypot(u[0] - x, u[1] - y); if (d < 130 && u[2] === text) bad += 4; if (d < 14 && u[3] === kind) bad++; else if (d < 34 && u[3] === kind && Q !== 'luxury') bad += 0.4; } if (bad < low) { low = bad; best = { text, kind }; } }
+  let best = null, low = 1e9; for (let k = 0; k < 14 && low > 0; k++) { const kind = food && i === 0 ? (R() < 0.2 ? 'cafe' : 'restaurant') : kindOf(), N = namesOf(Q, kind), P = k < 9 && R() < 0.5 ? N.filter((t, n) => isPlain(t) && (odd < 0 || (n & 1) === odd)) : [], text = P.length ? P[floor(R() * P.length)] : draw(N); let bad = 0; for (const u of used) { const d = hypot(u[0] - x, u[1] - y); if (d < 130 && u[2] === text) bad += 4; if (d < 14 && u[3] === kind) bad++; else if (d < 34 && u[3] === kind && Q !== 'luxury') bad += 0.4; } if (bad < low) { low = bad; best = { text, kind }; } }
   return done(best);
 }
 /** The hour in New York that the shops go by. night: how dark the picture is, if the page says so: at noon by its light no shop is shut, whatever the clock says. */
