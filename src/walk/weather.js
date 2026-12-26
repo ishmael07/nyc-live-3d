@@ -54,7 +54,7 @@ export function createWeather({ view, low, dates = year, report = createReport({
   }
   const to = (a, b, k) => a + (b - a) * k; let ask = 0;
   return {
-    group, forecast: F, report, get kind() { return N.kind; }, get sky() { return sky; }, get choice() { return F.choice; }, /** what was set for this visit, or null */ get held() { return F.held; }, now: w, get fog() { return w.fog; }, /** C, the air outside */ get temp() { return w.temp ?? N.T; }, /** f({ far, x, y, wait, bolt }) at each flash: the thunder comes after `wait` seconds */ onFlash: (f) => storm.on(f),
+    group, forecast: F, report, get kind() { return N.kind; }, get sky() { return sky; }, get choice() { return F.choice; }, /** what was set for this visit, or null */ get held() { return F.held; }, now: w, date: dates, clock: daytime, /** a flash at once, for a scene or a picture: { far, x, y, bolt } */ strike: (o) => storm.strike(N, settings.get('softflash'), o), get fog() { return w.fog; }, /** C, the air outside */ get temp() { return w.temp ?? N.T; }, /** f({ far, x, y, wait, bolt }) at each flash: the thunder comes after `wait` seconds */ onFlash: (f) => storm.on(f),
     /** A weather for this visit only, begun on bare ground: jobs, pictures, tests. One of WORDS; null: back to what the panel says. The choice of the visitor is year.set({ weather }). */
     set(k) { if (k !== null && !WORDS.includes(k)) return; F.hold(k); },
     dispose() { for (const f of ends) f?.(); },

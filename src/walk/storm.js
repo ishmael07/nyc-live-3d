@@ -13,13 +13,15 @@ export const GAP = 3.2, MOST = 3; // seconds at least between two flashes, and s
  * soft: no flicker at all, one slow glow behind the clouds, a third as strong.
  */
 export function createLightning({ random = Math.random } = {}) {
-  const heard = new Set(), P = []; let next = 4, t = 0, glow = 0, n = 0;
-  const api = { at: { x: 0, y: 0, far: 3000, bolt: false, seed: 0 }, light: 0, get count() { return n; }, on(f) { heard.add(f); return () => heard.delete(f); }, reset() { P.length = 0; next = 4; glow = 0; api.light = 0; },
+  const heard = new Set(), P = []; let next = 4, t = 0, n = 0;
+  const api = { at: { x: 0, y: 0, far: 3000, bolt: false, seed: 0 }, light: 0, get count() { return n; }, on(f) { heard.add(f); return () => heard.delete(f); }, reset() { P.length = 0; next = 4; api.light = 0; },
+    /** One flash now. s: { far }, more: what is known already of { far (m), x, y, bolt, seed } */
+    strike(s, soft = false, more = {}) {
+      n++; const km = more.far ? more.far / 1000 : max(0.35, s.far * (0.35 + 1.3 * random())), a = random() * 6.2832; Object.assign(api.at, { far: km * 1000, x: Math.cos(a) * km * 1000, y: Math.sin(a) * km * 1000, bolt: !soft && random() < 0.42, seed: 1 + ((random() * 1e6) | 0) }, more);
+      const k = min(1, (1.6 / (0.6 + km)) ** 0.8) * (api.at.bolt ? 1 : 0.7); if (soft) P.push([t, 0.35 * k, true]); else { const m = 1 + ((random() * MOST) | 0); let at = t; for (let i = 0; i < m; i++) { P.push([at, k * (i ? 0.45 + 0.55 * random() : 1), false]); at += 0.07 + 0.19 * random(); } } for (const f of heard) f({ far: api.at.far, x: api.at.x, y: api.at.y, wait: api.at.far / 343, bolt: api.at.bolt });
+    },
     step(dt, s, soft = false) {
-      t += dt; if (s && s.anger > 0.04) { next -= dt; if (next <= 0) { // one flash in 7 seconds over the heart of a strong storm, in half a minute at its edge
-        next = GAP + (4 + 22 * (1 - s.anger)) * -log(1 - 0.95 * random()); n++; const km = max(0.35, s.far * (0.35 + 1.3 * random())), a = random() * 6.2832; Object.assign(api.at, { far: km * 1000, x: Math.cos(a) * km * 1000, y: Math.sin(a) * km * 1000, bolt: !soft && random() < 0.42, seed: 1 + ((random() * 1e6) | 0) });
-        const k = min(1, (1.6 / (0.6 + km)) ** 0.8) * (api.at.bolt ? 1 : 0.7); if (soft) P.push([t, 0.35 * k, true]); else { const m = 1 + ((random() * MOST) | 0); let at = t; for (let i = 0; i < m; i++) { P.push([at, k * (i ? 0.45 + 0.55 * random() : 1), false]); at += 0.07 + 0.19 * random(); } } for (const f of heard) f({ far: api.at.far, x: api.at.x, y: api.at.y, wait: api.at.far / 343, bolt: api.at.bolt });
-      } } else next = max(next, 2);
+      t += dt; if (s && s.anger > 0.04) { next -= dt; if (next <= 0) { next = GAP + (4 + 22 * (1 - s.anger)) * -log(1 - 0.95 * random()); api.strike(s, soft); } } else next = max(next, 2); // one flash in 7 seconds over the heart of a strong storm, in half a minute at its edge
       let v = 0; for (let i = P.length - 1; i >= 0; i--) { const [at, k, slow] = P[i], u = t - at; if (u > 3) { P.splice(i, 1); continue; } if (u < 0) continue; v += slow ? k * S(0, 0.45, u) * exp(-max(0, u - 0.45) / 0.5) : k * (u < 0.045 ? 1 : exp(-(u - 0.045) / 0.055) * 0.85 + 0.15 * exp(-u / 0.3)); } return (api.light = min(1, v));
     } };
   return api;

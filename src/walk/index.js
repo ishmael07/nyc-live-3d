@@ -22,6 +22,8 @@ import { createCycles } from './cycles.js';
 import { createBirds } from './birds.js';
 import { createBillboards } from './billboards.js';
 import { createWeather } from './weather.js';
+import { underfoot } from './play/weathersounds.js';
+import { year } from '../year.js';
 import { createBreath } from './gfx/breath.js';
 import { createDoors } from './doors.js';
 import { createMapStore } from './nav/map.js';
@@ -66,7 +68,7 @@ export async function createWalk(app) {
     /** What can be heard from here: for audio/sound.js. */
     get ear() {
       const S = ins.state, k = S?.kind, w = view.weather, f = walk.people?.own.move.feet || [], g = S ? 0 : streets.kerb(me.x, me.y); let up = 0; if (!S) for (const b of walk.birds.list) if (b.st === 3 && b.d < 16) up++;
-      return { below: walk.inside, train: k === 'car' ? S.tr : null, bus: k === 'bus' ? S.b : null, stop: k === 'plat' ? { id: S.id, dir: S.dir } : null, tapped: k === 'hall' && ins.paid ? S.id : '', floor: k === 'car' || k === 'bus' ? 'floor' : S ? 'tile' : g < 0 ? 'road' : streets.lawn(me.x, me.y) ? 'grass' : 'stone', feet: f.map((q) => q.on), speed: me.seat ? 0 : me.speed, grounded: me.grounded, player: me, walkers: S ? [] : walk.people.walkers.list, cars: S && k !== 'bus' ? [] : walk.traffic.cars, rain: w.rain || 0, wet: w.wet || 0, wings: up };
+      return { below: walk.inside, train: k === 'car' ? S.tr : null, bus: k === 'bus' ? S.b : null, stop: k === 'plat' ? { id: S.id, dir: S.dir } : null, tapped: k === 'hall' && ins.paid ? S.id : '', floor: k === 'car' || k === 'bus' ? 'floor' : S ? 'tile' : g < 0 ? 'road' : streets.lawn(me.x, me.y) ? 'grass' : 'stone', underfoot: S ? null : (b, u) => underfoot(b, w, year.state, walk.treesBy || 0, u), feet: f.map((q) => q.on), speed: me.seat ? 0 : me.speed, grounded: me.grounded, player: me, walkers: S ? [] : walk.people.walkers.list, cars: S && k !== 'bus' ? [] : walk.traffic.cars, rain: w.rain || 0, wet: w.wet || 0, wings: up };
     },
     relight() { if (on) { if (walk.inside) view.under(2.5); else view.relight(); } },
     frame(now, t) {
