@@ -28,3 +28,8 @@ test('ponds freeze in winter and never in summer, and snow on the lawns means th
 test('where no water is near its waves are not drawn', () => {
   const n = 64, d = new Uint8Array(n * n), b = { x: -3200, y: 3200, z: 6400, w: 6400 }; d[10 * n + 40] = 128; const x = -3200 + 40.5 * 100, y = 3200 - 10.5 * 100; assert.ok(wetNear(d, n, b, x, y)); assert.ok(wetNear(d, n, b, x + 100, y - 100)); assert.ok(!wetNear(d, n, b, x + 250, y)); assert.ok(wetNear(null, n, b, 0, 0), 'not known yet'); assert.ok(wetNear(d, n, b, 9000, 0), 'beyond the edge of the map');
 });
+test('spray: only where a wall stands in water, only when it blows, most where the wind drives the waves against it', async () => {
+  const { wallsOf, hits } = await import('../src/walk/gfx/spray.js'), n = 21, brim = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) brim[j * n + i] = i >= 10 ? 255 : 0; const wall = []; for (let y = 2; y < 18; y += 2) wall.push(100 + 9.6, 200 + y, 100 + 9.6, 200 + y + 2);
+  const c = { ox: 100, oy: 200, brim, tall: 4, walls: Float32Array.from([101, 201, 105, 201, ...wall, 103, 202, 103, 214]) }, L = wallsOf(c, 1, n); assert.ok(L.length >= 3 && L.length <= 5, `${L.length}`); assert.ok(L.every((w) => w[2] > 0.99 && Math.abs(w[3]) < 0.01 && Math.abs(w[0] - 109.6) < 0.01), 'they look out over the water'); assert.deepEqual(wallsOf({ ...c, brim: null }), []);
+  assert.equal(hits(5, 1, 0, -1, 0), 0); assert.ok(hits(12, 1, 0, -1, 0) > 2.5 * hits(12, 1, 0, 1, 0)); assert.ok(hits(12, 1, 0, 1, 0) > 0);
+});
