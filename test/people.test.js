@@ -93,3 +93,10 @@ test('a dog has hair, not a smooth skin: shells that stand out from it, none on 
   const K = createCompany({ low: false, height: () => 0 }), at = (r, eye) => { const p = { x: 0, y: 0, z: 0, heading: 0, speed: 1, r, h: 1, eye }; p.with = bring('dog', p); return p; }; K.begin(0.02); for (const [r, e] of [[0.1, 3], [0.3, 40], [0.6, 50]]) K.draw(at(r, e)); K.end();
   const packs = K.group.children.filter((o) => o.isInstancedMesh && o.geometry.attributes.fur); assert.deepEqual(packs.map((o) => o.count), [1, 2]); assert.ok(packs[0].geometry.index.count > packs[1].geometry.index.count * 6);
 });
+test('a baseball cap is a cap: not as high as a riding helmet, close to the back of the head, and no scalp comes through it', () => {
+  for (const f of ['f-tank', 'm-tee-cap', 'm-bomber', 'vendor-warm', 'crossing-warm', 'f-puffer-black']) {
+    const [m] = prepare(read(`${f}.mdl`)), P = m.position, Q = m.part, hat = [], head = []; for (let i = 0; i < m.n; i++) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; if (Q[i * 2] === 10) hat.push(p); else if (Q[i * 2] < 3 && p[2] > 1.6) head.push(p); }
+    const low = Math.min(...hat.map((p) => p[2])), high = Math.max(...hat.map((p) => p[2])), back = Math.min(...hat.map((p) => p[0])); assert.ok(high - low < 0.135, `${f}: ${high - low} high`); const near = Math.min(...head.filter((p) => p[2] < low + 0.03 && Math.abs(p[1]) < 0.05 && p[0] > back - 0.03).map((p) => p[0])); assert.ok(near - back < 0.034, `${f}: ${near - back} behind the head`);
+    const K = 24, rim = (A) => { const r = new Float32Array(K); for (const [x, y, z] of A) if (z > low + 0.035 && z < low + 0.07) { const dx = x - back - 0.11, b = Math.floor((Math.atan2(y, dx) / (2 * Math.PI) + 1) * K) % K; r[b] = Math.max(r[b], Math.hypot(dx, y)); } return r; }, a = rim(hat), b = rim(head); for (let k = 6; k < 18; k++) if (a[k]) assert.ok(b[k] < a[k] + 0.002, `${f}: scalp ${b[k]} outside the cap ${a[k]}`);
+  }
+});
