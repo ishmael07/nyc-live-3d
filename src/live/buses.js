@@ -29,7 +29,7 @@ export class Buses {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, px: 0, py: 0, seen: false /* was on its street in the step before */, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
@@ -63,7 +63,7 @@ export class Buses {
   }
   // a point of the bus's own wheel track: corners are rounded, the lane is the real one, and it swings to the kerb around a stop
   wheel(b, s, d, o) {
-    const p = this.at(s, d - 4, (this._a ||= [0, 0])), q = this.at(s, d + 4, (this._b ||= [0, 0])), m = this.at(s, d, (this._c ||= [0, 0])); let dx = q[0] - p[0], dy = q[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const p = this.at(s, d - 6, (this._a ||= [0, 0])), q = this.at(s, d + 6, (this._b ||= [0, 0])), m = this.at(s, d, (this._c ||= [0, 0])); let dx = q[0] - p[0], dy = q[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
     const u = Math.max(0, Math.min(s.lane.length - 1.001, d / 25)), i = Math.floor(u); let r = s.lane.length > 1 ? s.lane[i] + (s.lane[i + 1] - s.lane[i]) * (u - i) : s.lane[0], k = 0;
     const st = this.stopsOn(s); if (b.nx > 0) k = 1 - (d - st[b.nx - 1]) / 26; if (b.nx < st.length) k = Math.max(k, 1 - (st[b.nx] - d) / 34); k = Math.max(0, Math.min(1, k * 1.25)); r += 2 * k * k * (3 - 2 * k);
     o[0] = (p[0] + q[0]) / 4 + m[0] / 2 + dy * r; o[1] = (p[1] + q[1]) / 4 + m[1] / 2 - dx * r; return o;
@@ -110,7 +110,7 @@ export class Buses {
         th = Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5 ? Math.atan2(p[1] - q[1], p[0] - q[0]) : b.h; thr = Math.hypot(q[0] - r[0], q[1] - r[1]) > 0.5 ? Math.atan2(q[1] - r[1], q[0] - r[0]) : th; tx = (p[0] + q[0]) / 2; ty = (p[1] + q[1]) / 2;
         // whatever is left of a correction glides away instead of showing as a jump
         const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > go * 1.3 + 0.12) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 140 || !b.shown) b.ox = b.oy = 0; }
-        const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (11 * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
+        const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (Math.max(3, 15 - v) * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)) /* with its own speed no faster than a bus */; b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
     b.astray = th == null; if (th == null) {
@@ -118,6 +118,8 @@ export class Buses {
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
     const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;
-    b.h = turn(b.h, th, Math.min(1, dt * (b.on ? 9 : 4))); b.hr = turn(b.hr ?? b.h, thr ?? th, Math.min(1, dt * (b.on ? 8 : 3)));
+    // where its way changes under it (another variant of the route, the loop at the end) it comes round as it rolls: six metres of way for each radian, never on the spot
+    const h0 = b.h, r0 = b.hr ?? b.h, most = b.on && b.seen ? Math.max(0.12 * dt, Math.hypot(b.x - b.px, b.y - b.py) / 6) : 9, held = (a, t, k) => { const w = turn(a, t, k), d = w - a; return a + (d > most ? most : d < -most ? -most : d); }; b.px = b.x; b.py = b.y; b.seen = b.on;
+    b.h = held(h0, th, Math.min(1, dt * (b.on ? 9 : 4))); b.hr = held(r0, thr ?? th, Math.min(1, dt * (b.on ? 8 : 3)));
   }
 }
