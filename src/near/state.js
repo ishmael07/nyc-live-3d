@@ -17,7 +17,7 @@ export function createState(R = RULE) {
     walk(t) { go('far', t); left = null; close = null; }, land(t) { go('near', t); left = null; close = t; },
     tick({ t, dist, moving = false, may = true, ready = false, drawn = false, tired = false }) {
       const todo = []; if (tired && !off) off = true; const ok = may && !off, here = ok && dist < (at === 'far' ? R.close : R.away); if (moving) calm = null; else calm ??= t; const quiet = calm !== null && t - calm >= R.still; if (!here) close = null; else close ??= t;
-      if (at === 'far') { if (here && t - close >= R.wait) { go('load', t); left = null; next = 0; todo.push('load'); } else if (left !== null && t - left > R.keep) { left = null; todo.push('rest'); } }
+      if (at === 'far') { if (here && quiet && t - close >= R.wait) /* not in the middle of a move: the first time the walk itself has to be made */ { go('load', t); left = null; next = 0; todo.push('load'); } else if (left !== null && t - left > R.keep) { left = null; todo.push('rest'); } }
       else if (at === 'load') { if (!here) { go('far', t); left = t; todo.push('drop'); } else if (ready && quiet && t >= next) { go('try', t); todo.push('begin'); } }
       else if (at === 'try') { n++; if (!here || moving || (n > 3 && t - since > R.cover)) { if (drawn && here) { go('in', t); todo.push('show'); } else { next = t + R.again * Math.min(8, ++fails) /* programs are built meanwhile; who needs long for them is asked less and less */; go(here ? 'load' : 'far', t); if (!here) left = t; todo.push('undo'); } } else if (drawn) { fails = 0; go('in', t); todo.push('show'); } }
       else if (at === 'in' || at === 'near') { if (!here) { go('out', t); left = t; todo.push('end'); } else if (at === 'in' && t - since >= R.fadeIn) go('near', t); }
@@ -26,10 +26,10 @@ export function createState(R = RULE) {
     },
   };
 }
-/** Too slow? took(ms of a picture) -> 0: fine, 1: draw coarser, 2: give up. was: how long the pictures of the map took just before; who is slow anyway is not slow because of this. */
-export function createEffort({ slow = 42, many = 24, steps = 4 } = {}) {
-  let sum = 0, n = 0, step = 0, was = 0; return {
-    get step() { return step; }, map(ms) { if (ms < 400) was = was ? was + (ms - was) * 0.06 : ms; }, reset() { sum = n = 0; },
-    took(ms) { if (ms > 1500) { sum = n = 0; return 0; } sum += Math.min(ms, 400); if (++n < many) return 0; const avg = sum / n; sum = n = 0; if (avg <= Math.max(slow, was * 1.35)) return 0; if (step < steps) { step++; return 1; } return 2; },
+/** Too slow? The map may not get slower by this. map(ms, moving): how long its own pictures take, while it lies still and while it is moved (it is drawn less often when still). took(ms, moving) -> 0: fine, 1: draw coarser, 2: give up. */
+export function createEffort({ slow = [42, 24], more = 1.2, many = 24, steps = 4 } = {}) {
+  let sum = [0, 0], n = [0, 0], step = 0, was = [0, 0]; const reset = () => { sum = [0, 0]; n = [0, 0]; }; return {
+    get step() { return step; }, reset, /** The most a picture may take, ms. */ limit: (moving) => (was[+moving] ? Math.max(slow[+moving], was[+moving] * more + 3) : slow[+moving] * 1.2), map(ms, moving = false) { const i = +moving; if (ms < 400) was[i] = was[i] ? was[i] + (ms - was[i]) * 0.06 : ms; },
+    took(ms, moving = false) { const i = +moving; if (ms > 1500) { reset(); return 0; } sum[i] += Math.min(ms, 400); if (++n[i] < many) return 0; const avg = sum[i] / n[i]; if (avg <= this.limit(moving)) { sum[i] = n[i] = 0; return 0; } reset(); if (step < steps) { step++; return 1; } return 2; },
   };
 }
