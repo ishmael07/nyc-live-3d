@@ -198,7 +198,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       known1 = true; mark(); if (meter && !perf) meter.mark(); for (const o of out) o.visible = true; out.length = 0; fresh = false; [r.shadowMap.enabled, r.toneMapping, r.outputColorSpace, r.autoClear] = was; r.resetState(); gl.depthRange(dr[0], dr[1]);
     },
     /** Can everything that is there be shown? share: how much of it, 0 to 1. */
-    get ready() { return warm.ready && !warm.left; }, get share() { return warm.share; }, prepare, warm,
+    get ready() { return warm.ready && !warm.left; }, /** The same after snap(): has the new place been drawn, with nothing left out? */ get settled() { return !fresh && warm.ready && !warm.left; }, get share() { return warm.share; }, prepare, warm,
     /** Fits a group at once instead of in the next frame. shared: the map shows it too. */
     adopt(o, { shared: s = false } = {}) { o.traverse(s ? (on ? shared : () => {}) : own); return o; }, enter, leave,
     /** Is a box (middle, half size, metres) hidden by the houses around the eye? For whoever draws a lot. */
