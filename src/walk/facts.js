@@ -4,6 +4,7 @@ import { sampler, along, lanesOf, KERB, TN, H } from './build.js';
 import { SIZE, CS, CH } from './tile.js';
 import { K, INK, LAY } from './ground/kinds.js';
 import { KIT } from './courts.js';
+import { year } from '../year.js';
 const { hypot, abs, min, max, sin, cos, atan2, round, floor, ceil, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => max(a, min(b, x)), turn = (a) => { a %= TAU; return a > PI ? a - TAU : a < -PI ? a + TAU : a; };
 /** Bits of a crossing, see scripts/facts/controls.py. */
 export const CTL = { light: 1, early: 2, button: 4, all: 8, bike: 16, arm: 32, stops: 64, allstop: 128, known: 256 };
@@ -54,7 +55,7 @@ const rnd = (a, b, k = 0) => { const v = sin(a * 12.9898 + b * 78.233 + k * 37.7
  * Puts what the lists know into a finished tile: more heads and stop signs into bins, humps and lines of courts into W (the lists of ground/pieces.js), and gives back, by block,
  * { bumps, rows: [name of a thing, x, y, z, heading, size], posts: [x, y, radius, height], walls: [ax, ay, bx, by] }, places in metres of the tile. month: 0 January; the tables on the roadway are there from April to November.
  */
-export function lay(t, F, bins, W, solid, { month = new Date().getMonth(), low = false } = {}) {
+export function lay(t, F, bins, W, solid, { month = year.month, low = false } = {}) {
   const X = new Map(); if (!t.facts) return X; const at = sampler(F.road), g = [0, 0], q3 = [0, 0, 0], q = t.facts, { nodes, edges } = F.net, ok = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE, key = (x, y) => floor(y / CS) * CH + floor(x / CS), home = (x, y) => { if (!ok(x, y)) return null; const k = key(x, y); let b = X.get(k); if (!b) X.set(k, (b = { bumps: [], rows: [], posts: [], walls: [] })); return b; };
   const thing = (name, x, y, z, h, k = 1, r = 0, top = 1) => { const b = home(x, y); if (!b) return false; b.rows.push(name, x, y, z, h, k); if (r) b.posts.push(x, y, r, top); return true; };
   const list = (x, y) => { if (!ok(x, y)) return null; const k = key(x, y); let b = W.get(k); if (!b) W.set(k, (b = { box: [], free: [], over: [], cellar: [] })); return b; }; let count = 0; const set = []; /* tables outside, x, y */
