@@ -35,13 +35,10 @@ def solve(name):
     idx = {n: i for i, n in enumerate(names)}; ph = list(marks); X0 = []; EY = dict(fl=(6, 4.5, 1.6), fr=(6, -4.5, 1.6), l=(1, 6.5, 1.5), r=(1, -6.5, 1.5), rl=(-6, 4.5, 1.6), rr=(-6, -4.5, 1.6), f=(8, .3, 1.5), b=(-8, .3, 1.5))
     for p in ph: X0.append(start(np.array(EY[from_[p]], float), (0, 0, .7), sizes[p][0] * 1.2))
     guess = M.get('GUESS', {}); G = np.array([guess.get(n, (0, 0 if n.endswith('_C') else .75, .8)) for n in names], float).reshape(-1, 3); nc = len(ph); lens = np.zeros(nc)
-    def place(n, X): 
-        if n in K: return K[n]
-        if n.endswith('_C'): q = X[idx[n]]; return np.array([q[0], 0, q[2]])
-        q = X[idx[n[:-2]]]; return q * [1, 1 if n.endswith('_L') else -1, 1]
+    want = [(np.array([idx.get(n if n.endswith('_C') else n[:-2], 0) for n in marks[p]]), np.array([[1, 0 if n.endswith('_C') else 1 if n.endswith('_L') else -1, 1] for n in marks[p]]), np.array([n in K for n in marks[p]]), np.array([K.get(n, np.zeros(3)) for n in marks[p]]), np.array(list(marks[p].values()), float)) for p in ph]
     def err(v, full=False):
         C = v[:7 * nc].reshape(nc, 7); k = v[7 * nc:8 * nc]; X = v[8 * nc:].reshape(-1, 3); r = []
-        for i, p in enumerate(ph): c = Camera(C[i], sizes[p], k[i]); r.append((c(np.array([place(n, X) for n in marks[p]])) - np.array(list(marks[p].values()), float)) / sizes[p][0] * 1280)
+        for i, p in enumerate(ph): j, m, fix, at, uv = want[i]; P = X[j] * m; P[fix] = at[fix]; r.append((Camera(C[i], sizes[p], k[i])(P) - uv) / sizes[p][0] * 1280)
         e = np.concatenate(r); return r if full else np.r_[e.ravel(), (X - G).ravel() * .8, k * 60]
     v = np.r_[np.concatenate(X0), lens, G.ravel()]; r = least_squares(err, v, loss='soft_l1', f_scale=4, x_scale='jac', max_nfev=400); r = least_squares(err, r.x, loss='soft_l1', f_scale=3, x_scale='jac', max_nfev=400); X = r.x[8 * nc:].reshape(-1, 3); E = err(r.x, True); cam = {}
     for i, p in enumerate(ph): cam[p] = dict(v=r.x[7 * i:7 * i + 7].tolist(), k=float(r.x[7 * nc + i]), size=list(sizes[p])); e = np.linalg.norm(E[i], axis=1); print(f'{p}: eye {np.round(r.x[7 * i:7 * i + 3], 2)}, focal {np.exp(r.x[7 * i + 6]) / sizes[p][0]:.2f} of the width, lens {cam[p]["k"]:.3f}, off by {np.sqrt((e ** 2).mean()):.1f} px of 1280; worst', ', '.join(f'{n} {q:.0f}' for q, n in sorted(zip(e, marks[p]), reverse=True)[:3]))
