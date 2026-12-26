@@ -38,7 +38,7 @@ float hillLift(float h){ return uHe.w*(h-uHe.z); }
 `;
 
 // ------------------------------------------------------------------ the gate
-const LOOK = [[/\b(uEyeW|uEye)\s*-\s*(vWpos|vW)\b(?!\.)/g, '($1-$2-vec3(0.,0.,vHill))'], [/\b(vWpos|vW)\s*-\s*(uEyeW|uEye)\b(?!\.)/g, '($1-$2+vec3(0.,0.,vHill))'], [/distance\(\s*(uEyeW|uEye)\s*,\s*(vWpos|vW)\s*\)/g, 'length($1-$2-vec3(0.,0.,vHill))'], [/distance\(\s*(vWpos|vW)\s*,\s*(uEyeW|uEye)\s*\)/g, 'length($2-$1-vec3(0.,0.,vHill))']];
+const LOOK = [[/\b(uEyeW|uEye)\s*-\s*(vWpos|vW)\b(?!\.)/g, '($1-$2-vec3(0.,0.,vHill))'], [/\b(vWpos|vW)\s*-\s*(uEyeW|uEye)\b(?!\.)/g, '($1-$2+vec3(0.,0.,vHill))'], [/distance\(\s*(uEyeW|uEye)\s*,\s*(vWpos|vW)\s*\)/g, 'length($1-$2-vec3(0.,0.,vHill))'], [/distance\(\s*(vWpos|vW)\s*,\s*(uEyeW|uEye)\s*\)/g, 'length($2-$1-vec3(0.,0.,vHill))'], [/uVP\*vec4\(w,1\.\)/g /* is this window in the picture? gfx/streaks.js */, 'uVP*vec4(w+vec3(0.,0.,vHill),1.)']];
 /** The line from a point to the eye: the place of a point (vWpos) stays flat, for the shadows and the light, so the lift comes back in where one looks along it. */
 export const looking = (f) => LOOK.reduce((a, [re, to]) => a.replace(re, to), f);
 const split = (s) => { const o = []; let d = 0, a = ''; for (const c of s.trim()) { if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (/\s/.test(c) && !d) { if (a) o.push(a); a = ''; } else a += c; } if (a) o.push(a); return o; };

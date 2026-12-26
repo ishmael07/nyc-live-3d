@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
-const { lampsAlong, lampsAt, createLights, panes, pane, SHINE, aglow, lendBeacon } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+const { lampsAlong, lampsAt, createLights, panes, pane, SHINE, aglow, lendBeacon, FAR } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
 
 test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
   const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
@@ -57,4 +57,7 @@ test('a traffic light throws its colour on whoever stands before it, never behin
 test('a lamp draws no streak over grass or sand, only over what is smooth when wet', () => {
   const s = readFileSync(new URL('../src/walk/gfx/streaks.js', import.meta.url), 'utf8'); assert.match(s, /texture2D\(uLot/); assert.match(s, /uLot\.value = c\.lot/); assert.match(s, /lot: c\.map/); assert.match(s, /film\*=\.4\*bare/);
   assert.doesNotMatch(s, /polygonOffset/, 'the shine lies on the ground and not over the shoes that stand on it'); assert.match(s, /VERTEX\.tail\.replace\('\(floor', '\(\.5\+floor'\)/);
+});
+test('in the rain far head lamps are dots with a little glow, near ones have their halo, and in dry air nothing changes', () => {
+  const left = (d) => new Function('d', `return ${FAR.replace(/(\d)\.(?!\d)/g, '$1')}`)(d); assert.ok(left(12) > 0.95); assert.ok(left(60) > 0.65 && left(60) < 0.8); assert.ok(left(150) < 0.32 && left(300) < 0.1); const s = readFileSync(new URL('../src/walk/gfx/glare.js', import.meta.url), 'utf8'); assert.match(s, /mix\(1\.,\$\{FAR\},uAir\)/); assert.match(s, /vK\.z\*\(e\*e/, 'only the halo, never the point itself');
 });

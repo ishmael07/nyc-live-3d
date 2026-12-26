@@ -38,3 +38,6 @@ test('the river mirrors the shore where it is seen, however high one stands', as
 test('the last pass asks the panorama and the tunnel about the flat city', async () => {
   const { JOIN } = await import('../src/walk/gfx/passes.js'), m = { fragmentShader: JOIN, uniforms: {} }; hillPass(m); assert.equal(m.fragmentShader.split('envAt(flatAt(').length, 2); assert.equal(m.fragmentShader.split('tubeAt(flatAt(').length, 2); assert.ok(m.uniforms.uHe);
 });
+test('whether a window is in the picture is asked where the hills put it', async () => {
+  const { looking } = await import('../src/walk/hills.js'), src = readFile('../src/walk/gfx/streaks.js'), f = looking(src); assert.equal(src.split('vHill').length, 1); assert.equal(f.split('uVP*vec4(w+vec3(0.,0.,vHill),1.)').length, 2);
+});
