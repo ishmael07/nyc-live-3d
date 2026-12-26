@@ -35,3 +35,9 @@ test('whoever walks gets up and down all three flights, and through no wall and 
   // a landing at the head: no dip between the last step and the terrace
   for (const u of [-17.9, 17.9]) for (let v = -56.9; v > -59.5; v -= 0.1) { const [x, y] = world(u, v), h = hills.land(x, y) + Math.max(B.KERB, C.lift(x, y)); assert.ok(Math.abs(h - 23.27) < 0.09, `${u} ${v.toFixed(1)}: ${h}`); }
 });
+test('the risers are marked, so that snow lies in their corners; the treads are not', async () => {
+  const { stairs } = await import('../src/walk/climb/shape.js'), { Bag } = await import('../src/walk/levels/shape.js'), M = new Bag(), D = { ...FLIGHTS[0], stone: true }; stairs(M, D, (x, y) => hills.true(x, y), true, false); const d = M.done(); let up = 0, face = 0;
+  for (let i = 0; i < d.kind.length / 4; i++) { const riser = d.kind[i * 4 + 2] === 9, flat = d.nor[i * (d.nor.length / (d.kind.length / 4)) + 2] > 60; assert.ok(!(riser && flat) && (riser || flat), `corner ${i}`); assert.equal(d.kind[i * 4 + 1], 2); riser ? face++ : up++; }
+  assert.equal(face, D.n * 8); assert.ok(up >= D.n * 4);
+  assert.match(readFileSync(new URL('../src/walk/levels/look.js', import.meta.url), 'utf8'), /vK\.z>8\.5&&\(k==1\|\|k==8\)\) sn=uSnow/);
+});

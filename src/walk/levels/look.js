@@ -45,7 +45,7 @@ void main(){
     vec3 col=tint(vK.y); float pour=vK.z>2.5?3.05:6.1; Surf s=stoneWall(vU,6.,col,col*.45,vec2(pour,vK.z>2.5?40.:60.),.018,.06,1.,1.,.5,vK.y*7.+1.); c=s.c; n=s.n; r=s.r; ao*=s.ao;
     float run=m_vno(vec2(vU.x*2.3,vU.y*.22),21.)*.6+m_vno(vec2(vU.x*9.,vU.y*.5),22.)*.4; c*=1.-.38*smoothstep(.45,.85,run); c=mix(c,vec3(.17,.105,.060),smoothstep(.80,.93,m_vno(vec2(vU.x*1.3,vU.y*.18),23.))*.55);
     if(vK.z>.5&&vK.z<1.5){ float sc=scrape(vU,24.)*bnd(vU.y,.12,.62,.1); c*=1.-.5*sc; c=mix(c,vec3(.05,.045,.04),smoothstep(.16,.0,vU.y)*.6); }
-    if(vK.z>2.5){ float h=mod(vU.x,6.1)-3.05; float hole=bar(length(vec2(h,vU.y-1.1)),.12); c=mix(c,vec3(.02),hole); c*=1.-.35*bar(h,.3)*smoothstep(1.1,.2,vU.y); }
+    if(vK.z>2.5&&vK.z<8.5){ float h=mod(vU.x,6.1)-3.05; float hole=bar(length(vec2(h,vU.y-1.1)),.12); c=mix(c,vec3(.02),hole); c*=1.-.35*bar(h,.3)*smoothstep(1.1,.2,vU.y); }
     c=mix(c,vec3(.06,.055,.048),smoothstep(.5,0.,vWpos.z)*step(-.5,vWpos.z)*.4*(1.-abs(N.z))); }
   else if(k==2){ vec3 col=tint(vK.y); Surf s=plain(vU,13.,col,1.,.62); c=s.c; n=s.n; r=s.r; m=0.;
     if(vK.z>.5&&vK.z<1.5&&px<.12){ float x=abs(fract(vU.x/1.52)-.5)*1.52; float rib=1.-smoothstep(.02,.02+max(px,.01),x); n.x+=sign(fract(vU.x/1.52)-.5)*(1.-smoothstep(.0,.05,abs(x-.03)))*.7; c*=1.-.25*(1.-smoothstep(.03,.12,x))+.12*rib; }
@@ -61,12 +61,12 @@ void main(){
     vec3 q=vWpos+vec3(0.,0.,m_vno(vWpos.xy*.21,31.)*2.), P3=q+vec3(m_vno(q.xy*.5,32.),m_vno(q.yz*.5,33.),0.)*.7; float u=dot(P3.xy,vec2(.4976,.8674)), v=dot(P3.xy,vec2(-.8674,.4976))+P3.z*.9, l1=m_vno(vec2(u*.33,v*2.7),34.), l2=m_vno(vec2(u*1.5,v*12.),35.), sp=m_vno(q.xy*5.3+q.z*4.,36.), fd=clamp(1.3-px*9.,0.,1.);
     vec2 fc=abs(N.z)>.6?vWpos.xy:vec2(dot(vWpos.xy,vec2(-N.y,N.x)/max(length(N.xy),.01)),vWpos.z), dx=dFdx(fc), dy=dFdy(fc); vec4 a,m1; m_free(fc*.6,dx*.6,dy*.6,5.,37.,a,m1); c=mix(vec3(.052,.050,.050),vec3(.135,.127,.116),l1*.55+mix(.5,l2,fd)*.45)*(.55+.85*a.g); float rw=floor(v*.8), bu=u*.42+m_hsh(vec2(rw,7.),41.)*3.; vec2 bk=vec2(floor(bu),rw), bf=vec2(bu-bk.x,v*.8-rw), be=min(bf,1.-bf)/vec2(.42,.8); float b1=m_hsh(bk,42.), b2=m_hsh(bk,43.), jn=1.-smoothstep(.02,.09+px*.6,min(be.x,be.y)); /* it breaks in blocks: each leans its own way and has its own tone, dark in the joints */ c*=(.68+.62*b1)*(1.-.55*jn*clamp(1.4-px*4.,0.,1.)); float crk=1.-smoothstep(.02,.07+px,abs(fract(v*.72+m_vno(vec2(u*.6,floor(v)),38.)*.4)-.5)*.9); c*=1.-.6*crk*fd;
     c=mix(c,vec3(.165,.165,.130)*(.7+.6*a.g),smoothstep(.64,.86,m_vno(q.xy*1.1+q.z,39.)*.7+sp*.3)*.4); c=mix(c,vec3(.060,.070,.030)*(.6+.9*sp),smoothstep(.62,.9,N.z)*smoothstep(.35,.7,m_vno(q.xy*.7,40.))*.8); n=normalize(vec3(m1.xy*fd*1.1+vec2(l2-.5,l1-.5)*.35*fd+(vec2(b1,b2)-.5)*.75,1.)); r=.84; ao=.72+.28*smoothstep(.0,.5,l1); }
-  else if(k==8){ vec3 col=vK.y>1.5?vec3(.40,.375,.335):vK.y>.5?vec3(.35,.325,.285):vec3(.245,.235,.215); Surf s=stoneWall(vU,5.,col,col*.4,vec2(1.16,.58),vK.y>1.5?0.:.016,.12,1.1,1.,.6,5.); c=s.c; n=s.n; r=s.r; ao=s.ao; float run=m_vno(vec2(vU.x*1.7,vU.y*.2),51.); c*=1.-.4*smoothstep(.5,.9,run); }
+  else if(k==8){ vec3 col=vK.y>1.5?vec3(.40,.375,.335):vK.y>.5?vec3(.35,.325,.285):vec3(.245,.235,.215); Surf s=stoneWall(vU,5.,col,col*.4,vec2(1.16,.58),vK.y>1.5?0.:.016,.12,1.1,1.,.6,5.); c=s.c; n=s.n; r=s.r; ao=s.ao; float run=m_vno(vec2(vU.x*1.7,vU.y*.2),51.); c*=1.-(vK.z>8.5?.12:.4)*smoothstep(.5,.9,run); }
   else if(k==9){ c=vec3(.38,.385,.39)*(.75+.4*m_vno(vU*vec2(3.,9.),52.)); r=.48; m=.75; }
   else if(k==5){ c=vec3(.7); glow=vK.w>.5?1.9:4.5*uDark+.25; r=.4; }
   else if(k==7){ c=sgnTex(vU); r=.35; glow=.45*uDark; }
   if(vK.w>.5&&k!=0&&k!=5) ao*=k==6?.55:.72;
-  vec3 wn=normalize(T*n.x+B*n.y+N*n.z); float up=max(wn.z,0.), wet=uWet*.6*step(vK.w,.5); c*=1.-.35*wet; r=mix(r,r*.5,wet); float sn=uSnow*smoothstep(.5,.8,wn.z)*step(vK.w,.5); c=mix(c,vec3(.82,.85,.9),sn); lit(c,wn,r,m,ao,glow); }`;
+  vec3 wn=normalize(T*n.x+B*n.y+N*n.z); float up=max(wn.z,0.), wet=uWet*.6*step(vK.w,.5); c*=1.-.35*wet; r=mix(r,r*.5,wet); float sn=uSnow*smoothstep(.5,.8,wn.z)*step(vK.w,.5); if(vK.z>8.5&&(k==1||k==8)) sn=uSnow*(1.-smoothstep(.055,.085,vU.y-uSnow*.025*m_vno(vU*vec2(2.3,0.),53.))); /* steps: it lies in the corner of the riser and hangs over the nose */ c=mix(c,vec3(.82,.85,.9),sn); lit(c,wn,r,m,ao,glow); }`;
 /** The tubes. Two rows of lamps run along the edges of the ceiling; what they give to a place follows from where it lies in the cross-section, so that a mile of tunnel costs no light at all. */
 const DEEP = /* glsl */ `precision highp float;
 #define LAMPH .72

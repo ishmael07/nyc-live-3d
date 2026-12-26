@@ -8,12 +8,12 @@ const ext = (q, w = 0) => [w, 0, atan2(q.uy, q.ux), 200];
 
 /** Stairs. near: every step; otherwise an even slope, that far away nobody counts them. */
 export function stairs(M, D, ground, near, low) {
-  const half = D.w / 2, C = 0.26, P = (q, o, z) => [q.x - q.uy * o, q.y + q.ux * o, z], wide = D.w > WIDE, stone = D.stone, floorKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 1 : 8, 0, 0), sideKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 0 : 6, 2, 0);
+  const half = D.w / 2, C = 0.26, P = (q, o, z) => [q.x - q.uy * o, q.y + q.ux * o, z], wide = D.w > WIDE, stone = D.stone, floorKind = (riser = 0) => M.kind(stone ? K.STONE : K.CONC, D.built ? 2 : stone ? 1 : 8, riser ? 9 : 0, 0) /* 9: a riser, snow lies in its corner (levels/look.js) */, sideKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 0 : 6, 2, 0);
   for (const p of D.parts) {
     const cuts = [p.a, ...(p.n ? [] : D.s.filter((s) => s > p.a + 0.3 && s < p.b - 0.3)), p.b], e = ext(at(D, (p.a + p.b) / 2), D.w); floorKind();
     if (!p.n || !near) for (let i = 0; i + 1 < cuts.length; i++) { const a = at(D, cuts[i] + 1e-4), b = at(D, cuts[i + 1] - 1e-4), za = p.za, zb = p.zb; M.quad(P(a, -half, za), P(b, -half, zb), P(b, half, zb), P(a, half, za), [[cuts[i], -half], [cuts[i + 1], -half], [cuts[i + 1], half], [cuts[i], half]], e); }
     else { const g = (p.b - p.a) / p.n, r = (p.zb - p.za) / p.n; for (let i = 0; i < p.n; i++) { const s = p.a + i * g, a = at(D, s + 1e-4), b = at(D, s + g + 0.004), f = at(D, s - 0.022), z0 = p.za + i * r, z1 = z0 + r; // the riser stands back under its nose
-      M.quad(P(a, half, z0 - 0.02), P(a, -half, z0 - 0.02), P(a, -half, z1 - 0.045), P(a, half, z1 - 0.045), [[half, 0], [-half, 0], [-half, r - 0.03], [half, r - 0.03]], e); M.quad(P(f, half, z1 - 0.045), P(f, -half, z1 - 0.045), P(f, -half, z1), P(f, half, z1), [[half, 0], [-half, 0], [-half, 0.045], [half, 0.045]], e); M.quad(P(f, -half, z1), P(b, -half, z1), P(b, half, z1), P(f, half, z1), [[s, -half], [s + g, -half], [s + g, half], [s, half]], e); } }
+      floorKind(1); M.quad(P(a, half, z0 - 0.02), P(a, -half, z0 - 0.02), P(a, -half, z1 - 0.045), P(a, half, z1 - 0.045), [[half, 0], [-half, 0], [-half, r - 0.03], [half, r - 0.03]], e); M.quad(P(f, half, z1 - 0.045), P(f, -half, z1 - 0.045), P(f, -half, z1), P(f, half, z1), [[half, 0], [-half, 0], [-half, 0.045], [half, 0.045]], e); floorKind(); M.quad(P(f, -half, z1), P(b, -half, z1), P(b, half, z1), P(f, half, z1), [[s, -half], [s + g, -half], [s + g, half], [s, half]], e); } }
   }
   if (D.built) return; // Bethesda Terrace: the stone round the steps is a model of its own (../arcade.js)
   // cheeks: a low wall on both sides that goes with the flight, down to the ground beside it
