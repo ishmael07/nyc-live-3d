@@ -7,6 +7,7 @@ DATA
 Map: (c) OpenStreetMap contributors, Open Database License 1.0, https://www.openstreetmap.org/copyright
 Map and buildings: Overture Maps Foundation, https://overturemaps.org, ODbL 1.0 and CDLA Permissive 2.0
 Streets, trees, street furniture, building records: NYC Open Data, https://opendata.cityofnewyork.us, modified
+Traffic lights, stop signs, speed humps, plazas, tables outside, rain gardens, courts, house numbers, houses finished since 2017 (DCP Housing Database): NYC Open Data, modified. Bike share stations: OpenStreetMap by way of Overture Maps (base), ODbL 1.0
 Shops: Overture Maps Places, https://docs.overturemaps.org/attribution, CDLA Permissive 2.0, with places from Foursquare OS Places, (c) Foursquare Labs, Inc., Apache License 2.0, AllThePlaces, CC0 1.0, and Microsoft; NYC Open Data and data.ny.gov (storefront register, inspections, licences, food stores), modified
 Roof shapes: 2017 NYC topobathymetric lidar, City of New York and NOAA Digital Coast, modified
 Trains, buses, stations: Metropolitan Transportation Authority real-time and static feeds, https://new.mta.info/developers; data.ny.gov. Not affiliated with the MTA
