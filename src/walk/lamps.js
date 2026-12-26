@@ -76,15 +76,23 @@ export function fit(L) {
   };
   for (const l of L) {
     if (!l[8] && !l[12] && (l[6] || l[7])) { const p = run?.at(-1); if (p && (Math.abs(p[6] - l[6]) + Math.abs(p[7] - l[7]) > 0.02 || Math.abs((l[0] - p[0]) * l[6] + (l[1] - p[1]) * l[7]) > 0.4 || Math.hypot(l[0] - p[0], l[1] - p[1]) > 9)) flush(); (run ||= []).push(l); continue; } flush();
-    if (post(l) && l[9] === 6.6 && l[2] === 13) { const q = [...l]; q[0] -= l[11] * 0.5; q[1] += l[10] * 0.5; q[9] = 3.35; q[10] = q[11] = 0; out.push(q); } else out.push(roadLamp(l) ? [...l] : l); // a copy: its colour is worked out here
+    if (post(l) && l[9] === 6.6 && l[2] === 13) { const q = [...l]; q[0] -= l[11] * 0.5; q[1] += l[10] * 0.5; q[9] = 3.35; q[10] = q[11] = 0; out.push(lantern(q)); } else if (post(l) && l[9] > 0 && l[9] < 6) out.push(lantern([...l])); else out.push(roadLamp(l) ? [...l] : l); // a copy: its colour is worked out here
   } flush(); return out;
 }
 
+/** Lanterns of the parks and bishop's crooks are never two alike: another lamp in each, glass that has yellowed or was wiped last week. From two thirds to a quarter more than their record says; most have warm diodes now, a few still sodium. */
+function lantern(l) { const h = mix32(Math.floor(l[0] * 2), Math.floor(l[1] * 2), 0x1b873593), a = (h & 1023) / 1023, b = ((h >>> 10) & 1023) / 1023, m = lum(l) * (0.68 + 0.58 * a), c = sodium(l[0], l[1]) ? SODIUM : [1.33 - 0.2 * b, 0.93 + 0.04 * b, 0.46 + 0.32 * b]; for (let i = 0; i < 3; i++) l[3 + i] = m * c[i]; return l; }
+
 /** Every street lamp has an eye of its own for the light of the sky. At a tenth of what a sunny street has left after sunset the first one burns, a quarter of an hour later the last, and in the morning they go out a little brighter than they came: the height of the sun, in degrees, below which the lamp at (x, y) burns. */
-export const sensor = (x, y) => { let h = Math.imul(Math.floor(x / 12), 0x9e3779b1) ^ Math.imul(Math.floor(y / 12), 0x85ebca77); h ^= h >>> 15; h = Math.imul(h, 0xc2b2ae3d); h ^= h >>> 13; return -1.5 - (2.6 * (h >>> 8)) / 16777216; }; // x, y: the foot of its post. By squares of 12 m and in whole numbers, so that the card comes to the very same lamp
+export const sensor = (x, y) => { let h = Math.imul(Math.floor(x / 12), 0x9e3779b1) ^ Math.imul(Math.floor(y / 12), 0x85ebca77); h ^= h >>> 15; h = Math.imul(h, 0xc2b2ae3d); h ^= h >>> 13; return -1.5 - (2.6 * (h >>> 8)) / 16777216; }; // x, y: the foot of its post. By squares of 12 m and in whole numbers, so that the card comes to the very same lamp.
 /** What those eyes see now, for the glass of the lamps in things/material.js: height of the sun as it seems to them, and how many degrees pass while a lamp comes up. */
 export const EYES = { value: new THREE.Vector2(-90, 0.006) };
-export const GLSL_SENSOR = /* glsl */ `float sensor(vec2 p){ ivec2 c=ivec2(floor(p/12.)); uint h=(uint(c.x)*0x9e3779b1u)^(uint(c.y)*0x85ebca77u); h^=h>>15; h*=0xc2b2ae3du; h^=h>>13; return -1.5-2.6*float(h>>8)/16777216.; }`;
+const mix32 = (x, y, s) => { let h = Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77) ^ s; h ^= h >>> 15; h = Math.imul(h, 0xc2b2ae3d); return (h ^ (h >>> 13)) >>> 0; };
+/** The city changed its quarter of a million street lamps to diodes between 2013 and 2017. Here and there an orange one with sodium still burns: a lamp that was overlooked (one in seventy), or all of a block whose posts belong to somebody else (one in fifty). x, y: the foot of the post. The same sum stands in GLSL_SENSOR for its glass. */
+export const sodium = (x, y) => (mix32(Math.floor(x / 12), Math.floor(y / 12), 0x5bd1e995) & 1023) < 14 || (mix32(Math.floor(x / 170), Math.floor(y / 170), 0x27d4eb2f) & 1023) < 20;
+export const SODIUM = [1.52, 0.86, 0.19]; // its colour for a camera set to 4,000 K, as bright to the eye as 1, 1, 1
+export const GLSL_SENSOR = /* glsl */ `float sensor(vec2 p){ ivec2 c=ivec2(floor(p/12.)); uint h=(uint(c.x)*0x9e3779b1u)^(uint(c.y)*0x85ebca77u); h^=h>>15; h*=0xc2b2ae3du; h^=h>>13; return -1.5-2.6*float(h>>8)/16777216.; }
+bool sodium(vec2 p){ ivec2 c=ivec2(floor(p/12.)), b=ivec2(floor(p/170.)); uint h=(uint(c.x)*0x9e3779b1u)^(uint(c.y)*0x85ebca77u)^0x5bd1e995u, g=(uint(b.x)*0x9e3779b1u)^(uint(b.y)*0x85ebca77u)^0x27d4eb2fu; h^=h>>15; h*=0xc2b2ae3du; h^=h>>13; g^=g>>15; g*=0xc2b2ae3du; g^=g>>13; return (h&1023u)<14u||(g&1023u)<20u; }`;
 const seemsTo = (env) => env.altDeg - 1.7 * (env.cloud || 0) ** 2 - (env.az > -Math.PI / 2 && env.az < Math.PI / 2 ? 0.4 : 0), warmUp = (env) => 0.006 * (env.pace || 1); // in the east the sun is on its way up
 /** 0 off, 1 on, between them the second in which its diodes come up. env: as in env.js, cloud: a closed sky is five times darker, which is as if the sun stood 1.7 degrees lower. */
 export const burning = (env, x, y) => Math.max(0, Math.min(1, (sensor(x, y) - seemsTo(env)) / warmUp(env)));
@@ -139,7 +147,7 @@ export function createLamps({ low }) {
   // ---- 4,000 K and 26 lux on an avenue, 3,000 K and 17 lux in a street of homes: a lamp with shop fronts around it stands on an avenue
   const burnt = []; let eyesAt = 0, eyesOf = -4.2; /* the street lamps of the picture and how they burned when it was painted: at dusk it is painted again whenever one of them has come on */ let dressAt = -1; function dress() {
     if (dressAt === count) return; dressAt = count; const P = [], Q = []; for (const L of sets.values()) for (const l of L) if (l[12]) P.push(l); else if (roadLamp(l)) Q.push(l);
-    for (const l of Q) { let a = 0; for (const p of P) if ((p[0] - l[0]) ** 2 + (p[1] - l[1]) ** 2 < 900) a += 2 * p[12]; const k = Math.max(0, Math.min(1, (a - 6) / 16)), m = (l[15] ||= lum(l)) * (0.757 + 0.366 * k) * (0.92 + 0.16 * Math.abs(Math.sin(l[0] * 12.9 + l[1] * 7.7))); l[3] = m * (1.257 - 0.172 * k); l[4] = m * (0.952 + 0.034 * k); l[5] = m * (0.552 + 0.296 * k); }
+    for (const l of Q) { let a = 0; for (const p of P) if ((p[0] - l[0]) ** 2 + (p[1] - l[1]) ** 2 < 900) a += 2 * p[12]; const k = Math.max(0, Math.min(1, (a - 6) / 16)), m = (l[15] ||= lum(l)) * (0.757 + 0.366 * k) * (0.92 + 0.16 * Math.abs(Math.sin(l[0] * 12.9 + l[1] * 7.7))); const c = sodium(l[0] - 2.2 * l[11], l[1] + 2.2 * l[10]) ? SODIUM : null; l[3] = m * (c ? c[0] : 1.257 - 0.172 * k); l[4] = m * (c ? c[1] : 0.952 + 0.034 * k); l[5] = m * (c ? c[2] : 0.552 + 0.296 * k); }
   }
   const api = {
     square: 0, // 0..1: how far one stands in the light of great screens; the eye closes for them (film.js)

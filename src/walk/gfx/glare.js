@@ -7,9 +7,9 @@ import { createStreaks, hold } from './streaks.js';
 import { createBeams } from './beams.js';
 import { lampsOf } from '../cars/kinds.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
-import { entranceLights, burning, driving } from '../lamps.js';
+import { entranceLights, burning, driving, sodium } from '../lamps.js';
 
-const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
+const LED = [1, 0.84, 0.62], OLD = [1, 0.72, 0.42], ORANGE = [1, 0.5, 0.1], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
 /** Lamps of a bicycle in front (ahead, up) and behind, for the three kinds of cycles.js: the share bike, the e-bike of a rider who delivers, one's own. */
@@ -37,7 +37,7 @@ export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
   const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0, gates = null;
-  const foot = (r, l, kind) => { l.px = r[0]; l.py = r[1]; return lamp(l, kind, r[3]); }, heads = (key, L, out, up, c, size) => { const k = `${key}|${up}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => foot(r, make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2)) })); q.at = tick; return q.list; };
+  const foot = (r, l, kind) => { l.px = r[0]; l.py = r[1]; if (sodium(r[0], r[1])) [l.r, l.g, l.b] = ORANGE; return lamp(l, kind, r[3]); }, heads = (key, L, out, up, c, size) => { const k = `${key}|${up}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => foot(r, make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2)) })); q.at = tick; return q.list; };
   function still(P, fx, fy, wide) {
     const R = Math.min(NEAR, (walk.streets.reach || NEAR) + 20);
     const { props, streets } = walk, H = props.herds, add = (l, max, near) => { const dx = l.x - P.x, dy = l.y - P.y, d = Math.hypot(dx, dy); if (d > max || d < near || (d > 20 && dx * fx + dy * fy < d * wide)) return; l.d = d; seen.push(l); }; seen.length = 0; tick++;
@@ -50,7 +50,7 @@ export function createLights({ walk, low }) {
     if (walk.lamps?.panes.length) for (const l of walk.lamps.panes) { if (Math.abs(l[0] - P.x) > 70 || Math.abs(l[1] - P.y) > 70) continue; add((l.wet ||= pane(l)), 70, 0); }
     else for (const c of streets.chunks.values()) { const F = c.fronts, k = `w${c.i},${c.j}`; if (!F?.length) continue; let q = rows.get(k); if (q?.from !== F) rows.set(k, (q = { from: F, list: panes(F) })); q.at = tick; for (const l of q.list) add(l, 70, 0); }
     // beyond the streets that stand there: dots where the lamps of the map's streets would be. Houses hide them like anything else
-    let n = low ? 70 : 230; for (const [k, t] of streets.tiles) { if (!t) continue; let q = far.get(k); if (q?.from !== t) far.set(k, (q = { from: t, list: null })); if (!q.list) { const p = lampsAlong(t.edges); q.list = []; for (let i = 0; i < p.length; i += 2) { const l = make(p[i], p[i + 1], 9.1, 0, 0, 0, LED, 1.1, 0.9, 0); l.px = p[i]; l.py = p[i + 1]; q.list.push(l); } break; } for (const l of q.list) { const dx = l.x - P.x, dy = l.y - P.y, a = dx * fx + dy * fy; if (a > FAR) continue; const d = Math.hypot(dx, dy); if (d < R || a < d * Math.max(0.94, wide)) continue; l.d = d; dots.push(l); } }
+    let n = low ? 70 : 230; for (const [k, t] of streets.tiles) { if (!t) continue; let q = far.get(k); if (q?.from !== t) far.set(k, (q = { from: t, list: null })); if (!q.list) { const p = lampsAlong(t.edges); q.list = []; for (let i = 0; i < p.length; i += 2) { const l = make(p[i], p[i + 1], 9.1, 0, 0, 0, sodium(p[i], p[i + 1]) ? ORANGE : LED, 1.1, 0.9, 0); l.px = p[i]; l.py = p[i + 1]; q.list.push(l); } break; } for (const l of q.list) { const dx = l.x - P.x, dy = l.y - P.y, a = dx * fx + dy * fy; if (a > FAR) continue; const d = Math.hypot(dx, dy); if (d < R || a < d * Math.max(0.94, wide)) continue; l.d = d; dots.push(l); } }
     dots.sort((p, q) => p.d - q.d); for (const l of dots) if (n-- > 0) seen.push(l); dots.length = 0;
     for (const [k, q] of rows) if (tick - q.at > 40) rows.delete(k); for (const k of far.keys()) if (!streets.tiles.has(k)) far.delete(k);
   }
