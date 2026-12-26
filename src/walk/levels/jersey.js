@@ -1,5 +1,6 @@
 // The Holland and the Lincoln Tunnel lead to New Jersey, and there the city of this map ends. Whoever drives past the state line sees the light of the far mouth, it gets dark for a moment, and he comes back through the tube of the other direction, as far from the mouth as he was.
 import { TUBE, mouth } from './net.js';
+import { settle } from '../play/car/physics.js';
 const { hypot, cos, sin, atan2, abs, max } = Math, WEST = { 2: -2000, 3: -3000 }, NEAR = 170; // west of this x (metres, src/geo.js) lies the New Jersey half
 /** The place a car goes on at when it reaches the far mouth: { x, y, z, h, key } or null. r: what levels.at says about where it is, way: 1 along the edge, -1 against it. */
 export function back(edges, r, way) {
@@ -16,7 +17,7 @@ export function createTurn({ me, net, car, view = null }) {
   return {
     get busy() { return T > 0; },
     update(dt, r) {
-      if (T > 0) { T -= dt; if (to && T < 0.75) { const c = car(), p = to; to = null; if (c) { const v = max(6, hypot(c.b?.vx || 0, c.b?.vy || 0)); c.x = p.x; c.y = p.y; c.z = p.z; c.h = p.h; c.lv = p.key; if (c.safe) c.safe.on = false; if (c.b) { c.b.z = p.z; c.b.w?.fill(p.z); c.b.vx = cos(p.h) * v; c.b.vy = sin(p.h) * v; c.b.yr = c.b.vz = 0; } } me.x = p.x; me.y = p.y; me.z = p.z; me.heading = me.yaw = p.h; view?.snap?.(); } if (T <= 0.3) show(false); return; }
+      if (T > 0) { T -= dt; if (to && T < 0.75) { const c = car(), p = to; to = null; if (c) { const v = max(6, hypot(c.b?.vx || 0, c.b?.vy || 0)); c.x = p.x; c.y = p.y; c.z = p.z; c.h = p.h; c.lv = p.key; if (c.safe) c.safe.on = false; if (c.b) { settle(c, p.z); c.b.vx = cos(p.h) * v; c.b.vy = sin(p.h) * v; c.b.yr = c.b.vz = 0; } } me.x = p.x; me.y = p.y; me.z = p.z; me.heading = me.yaw = p.h; view?.snap?.(); } if (T <= 0.3) show(false); return; }
       if (!r) return; const c = car(), h = c ? c.h : me.heading, v = c ? hypot(c.b?.vx || 0, c.b?.vy || 0) : me.speed || 0; if (v < 0.5) return; const a = cos(h) * r.ux + sin(h) * r.uy; if (abs(a) < 0.4) return; const p = back(net().edges, r, a > 0 ? 1 : -1); if (p) { to = p; T = 1.15; show(true); }
     },
     dispose() { veil?.remove(); veil = null; },
