@@ -1,8 +1,9 @@
 // What a driver in the traffic knows and does, without anything of the street itself: how hard he brakes and how soon, who is on the roadway in front of him, who waits for whom. The cars of traffic.js, the buses and the bicycles share it.
+import { slick } from './play/car/tyre.js';
 const { min, max, abs, hypot, cos, sin } = Math;
 export const G = 9.81;
 /** What the tyres of an ordinary car give before the wheels stand (fraction of g): from what lies on the road, 0 .. 1 each. */
-export const gripOf = (W) => { const wet = W?.wet || 0, white = W?.white || 0, ice = W?.ice || 0; let mu = 0.95 - 0.27 * min(1, wet * 1.4); mu += (0.3 - mu) * min(1, white * 1.15); return mu + (0.12 - mu) * min(1, ice); };
+export const gripOf = (W) => 0.95 * slick(W); // the same road as under the car one drives: play/car/tyre.js
 /** Metres one needs to stand still from v, with the moment before the foot is on the brake. */
 export const stopping = (v, mu, react = 0.6) => v * react + (v * v) / (2 * mu * G * 0.85);
 /** The usual rule for following a car: free road, desired gap, comfortable brakes; and what the last metres ask for when that is not enough. Gives the change of speed one wants, in m/s². gap: metres to the thing ahead, lead: its speed. */

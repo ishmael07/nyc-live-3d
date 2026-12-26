@@ -20,7 +20,7 @@ export const keep = (T, s) => { const i = T.seg(s), w = T.wide ? T.wide[i] : 4, 
  *  env: { around(c, r) -> cars and buses, folks() -> lists of people, red(x, y, h, left) -> must it wait there?, way(from, to, h) -> Promise<path>, clear(ax, ay, bx, by) 0..1, slick() } */
 export function createBrain(c, plan, env) {
   const b = body(c), K = b.K, i = { gas: 0, brake: 0, steer: 0, hand: false }, st = { track: plan.path ? new Track(plan.path) : null, s: 0, side: 0, want: null, tick: Math.random() * 0.2, stuck: 0, back: 0, tries: 0, ask: 0, busy: false, off: 0, done: false, wait: 0, gap: 99, lost: 0, horn: 0, first: true }, near = []; b.on = true; c.on = 1;
-  const calm = !!plan.calm, half = (c.len || 4.8) / 2, dec = calm ? 2.6 : 6.2, lat = calm ? 2.3 : 6.4;
+  const calm = !!plan.calm, half = (c.len || 4.8) / 2, dec0 = calm ? 2.6 : 6.2, lat = calm ? 2.3 : 6.4;
   async function find({ x, y, z }) { if (st.busy || !env.way) return; st.busy = true; try { const w = await env.way([c.x, c.y, c.z || 0], [x, y, z], c.h); if (w && !st.done) { st.track = new Track(w); st.first = true; st.off = 0; } } catch { /* the map does not answer: straight on */ } st.busy = false; }
   /** What stands in the way of the lane `side` metres right of the line: how far it is, and how fast it goes. */
   function lane(T, side, reach, o) {
@@ -40,8 +40,10 @@ export function createBrain(c, plan, env) {
   const A = { gap: 99, v: 0, who: null }, C = { gap: 99, v: 0, who: null }, B = { gap: 99, v: 0, who: null };
   Track.prototype.near2 ||= function (x, y, s0, reach) { const P = this.pts, o = (this.q ||= { s: 0, d: 0, side: 0, h: 0 }); let bd = 1e9; for (let k = this.seg(s0); k < this.n - 1 && this.at[k] < s0 + reach; k++) { const ax = P[k * 2], ay = P[k * 2 + 1], dx = P[k * 2 + 2] - ax, dy = P[k * 2 + 3] - ay, l2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1), d = hypot(x - ax - dx * t, y - ay - dy * t); if (d < bd) { bd = d; o.s = this.at[k] + sqrt(l2) * t; o.d = d; o.side = ((x - ax) * dy - (y - ay) * dx) / sqrt(l2); o.h = atan2(dy, dx); } } if (bd > 1e8) { o.s = -1; o.d = 1e9; } return o; };
   /** Turns the wheel towards a point. */
-  const aim = (x, y, u) => { const dx = x - c.x, dy = y - c.y, a = wrap(atan2(dy, dx) - c.h), d = max(3, hypot(dx, dy)), e = atan((2 * K.L * sin(clamp(a, -1.5, 1.5))) / d); return clamp(-e / locked(K, u), -1, 1) * (abs(a) > 1.6 ? 1.2 : 1); };
+  const aim = (x, y, u) => { const dx = x - c.x, dy = y - c.y, a = wrap(atan2(dy, dx) - c.h), d = max(3, hypot(dx, dy)), e = atan((2 * K.L * sin(clamp(a, -1.5, 1.5))) / d); return clamp(-e / locked(K, u, mu * K.grip), -1, 1) * (abs(a) > 1.6 ? 1.2 : 1); };
+  let mu = 1, dec = dec0; // he knows how slippery it is, and brakes sooner
   function think(dt) {
+    mu = env.slick?.() ?? 1; dec = min(dec0, mu * K.grip * 9.81 * (calm ? 0.55 : 0.7));
     const u = c.v, v = hypot(b.vx, b.vy); i.gas = i.brake = 0; i.hand = false; if (st.done) { i.brake = u > 0.3 ? 0.7 : 0; i.hand = true; return i; } if (b.health <= 0) { i.hand = true; return i; }
     // ---- a hunt: straight at it when it is near and in sight, through the streets otherwise
     let direct = null; if (plan.chase) { const q = plan.chase, d = hypot(q.x - c.x, q.y - c.y); st.far = d; st.ask -= dt; const see = d < 9 || (d < 55 && (st.eye ??= 0, (st.eyeT = (st.eyeT || 0) - dt) > 0 ? st.eye : ((st.eyeT = 0.35), (st.eye = (env.clear?.(c.x, c.y, q.x, q.y) ?? 1) > 0.97 && open(q, d))))); if (see) direct = q; else if (st.ask <= 0) { st.ask = 2.5 + Math.random(); find({ x: q.x, y: q.y, z: q.z || 0 }); } }
@@ -49,7 +51,7 @@ export function createBrain(c, plan, env) {
     let T = st.track; if (plan.chase) { const q = plan.chase; let L = st.trail; if (!L || L.n > 700) L = st.trail = L ? new Track({ pts: L.pts.slice(700) }) : new Track({ pts: [q.x, q.y, q.x + 0.1, q.y] }); const e = L.pts.length; if (hypot(q.x - L.pts[e - 2], q.y - L.pts[e - 1]) > 2.5) L.add(q.x, q.y); if (!direct) { const n = L.near(c.x, c.y, st.on !== L); if (n.d < 20 && L.len - n.s > 3) T = L; } if (!direct && T !== st.on) { st.on = T; st.first = true; } }
     // ---- in a corner: back, with the wheel the other way
     if (st.back > 0) { st.back -= dt; if (calm && behind()) { st.back = 0; i.hand = true; return i; } i.brake = calm ? 0.45 : 0.8; i.steer = st.turn; if (u > 0.5) { i.brake = 1; } return i; }
-    let goal = plan.v || (calm ? 11 : K.top * 0.72), x, y; if (goal > K.top * 0.95) goal = K.top * 0.95;
+    let goal = (plan.v || (calm ? 11 : K.top * 0.72)) * (0.55 + 0.45 * min(1, mu * 1.4)), x, y; if (goal > K.top * 0.95) goal = K.top * 0.95;
     if (direct) { const q = direct, d = max(0.1, hypot(q.x - c.x, q.y - c.y)), qv = q.v || 0, t = min(1.1, d / max(8, v)), lead = plan.ram ? 0 : 0; x = q.x + cos(q.h ?? 0) * qv * t + lead; y = q.y + sin(q.h ?? 0) * qv * t; if (!plan.ram) { const side = (plan.slot || 0) * 2.4, back = q.len ? half + q.len / 2 + 2.6 : 5; x += -cos(q.h ?? c.h) * back * (d > back ? 1 : 0.3) - sin(q.h ?? c.h) * side; y += -sin(q.h ?? c.h) * back * (d > back ? 1 : 0.3) + cos(q.h ?? c.h) * side; goal = min(goal, max(0, qv) + sqrt(max(0, 2 * 4.5 * (d - back - 0.5)))); } const a = abs(wrap(atan2(y - c.y, x - c.x) - c.h)); goal = min(goal, max(5, 26 - a * 17)); if (a > 1.9 && d < 14) goal = min(goal, 5); st.side = 0; }
     else if (T) {
       const n = T.near(c.x, c.y, st.first); if (st.first) { st.first = false; st.side = clamp(n.side, -5, 5); } st.s = n.s; st.off = n.d > 14 ? st.off + dt : 0; if (st.off > 2.5 && plan.to && env.way) { st.off = 0; find(plan.to); }
