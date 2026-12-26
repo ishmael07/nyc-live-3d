@@ -46,7 +46,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     i = clamp(Math.round(i) || 0, 0, YOU.length - 1); if (own.look === i) return; own.look = i; const no = ++own.no, D = dressed(YOU[i]); own.base = D.base; let f = null; for (let k = 0; !f && k < 4; k++) try { f = await figure(D); } catch (e) { console.warn('people: your figure is missing', e?.message || e); await new Promise((ok) => setTimeout(ok, 1500 * 2 ** k)); } if (!f) return;
     if (own.no !== no) { strip(f); return; } const was = own.body; own.body = f; own.h = own.move.h = f.h; own.move.build = self.build = f.build; self.female = f.build === 'f'; self.h = f.h; own.fit.copy(f.fit); own.mesh = f.o; strip(was); // sewn in the background, the old one stays until then
   }
-  const flat = () => 0, tread = (x, y, z) => { const W = inside.world; return W.tread ? W.tread(x, y, z) : W.height(x, y, z); }, street = (x, y, z) => (me.speed < 1.5 ? tread(x, y, z) : inside.world.height(x, y, z)); // on stairs the feet find the steps as they are drawn; who runs takes them as a slope
+  const give = [0, 0], grasp = { s: 1, x: 0, y: 0, z: 0, k: 0 }, flat = () => 0, tread = (x, y, z) => { const W = inside.world; return W.tread ? W.tread(x, y, z) : W.height(x, y, z); }, street = (x, y, z) => (me.speed < 1.5 ? tread(x, y, z) : inside.world.height(x, y, z)); // on stairs the feet find the steps as they are drawn; who runs takes them as a slope
   function pose(dt) {
     const S = inside.state, V = S?.kind === 'car' || S?.kind === 'bus' ? S.P : null, phone = !me.selfie && !!stand?.(), off = wrap(me.yaw - me.heading), free = !me.first && !me.selfie; if (own.frame !== (V ? S.tr || S.b : null)) { own.frame = V ? S.tr || S.b : null; own.move.reset(); car.P = null; }
     body.speed = me.speed; body.vz = me.vz; body.mode = me.mode; body.seat = me.seat; body.first = me.first; body.busy = me.selfie || phone; body.style = me.selfie ? 'selfie' : phone ? 'phone' : me.arms || ''; body.look = free && Math.abs(off) < 2.3 ? off : 0; body.pitch = free ? me.pitch + 0.1 : me.first ? me.pitch * 0.5 : 0; body.words = me.words || null; body.mood = me.mood;
@@ -55,7 +55,8 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     if (V) { // feet stand on the floor of the vehicle, the body gives when it brakes and turns
       if (car.P) { const d = Math.max(dt, 1e-3), v = Math.min(40, ((V.x - car.x) * Math.cos(V.h) + (V.y - car.y) * Math.sin(V.h)) / d), a0 = car.v; car.v += (v - car.v) * damp(5, dt); car.a += (clamp((car.v - a0) / d, -4, 4) - car.a) * damp(6, dt); car.b += (clamp(car.v * (wrap(V.h - car.h) / d), -4, 4) - car.b) * damp(5, dt); } car.P = V; car.x = V.x; car.y = V.y; car.h = V.h;
       const h = me.heading - V.h, c = Math.cos(h), s = Math.sin(h); body.x = S.u; body.y = S.v; body.z = 0; body.heading = h; body.ground = flat; body.slide = [-(car.a * c + car.b * s), -(-car.a * s + car.b * c)];
-    } else { body.x = me.x; body.y = me.y; body.z = me.z; body.heading = me.heading; body.ground = street; body.slide = null; }
+    } else { body.x = me.x; body.y = me.y; body.z = me.z; body.heading = me.heading; body.ground = street; const w = me.sway; if (w && (w[0] || w[1])) { const c = Math.cos(me.heading), s = Math.sin(me.heading); give[0] = w[0] * c + w[1] * s; give[1] = -w[0] * s + w[1] * c; body.slide = give; } else body.slide = null; }
+    body.hand = null; if (me.hand && !V && !me.selfie) { const h = me.hand, c = Math.cos(me.heading), s = Math.sin(me.heading), x = h.x - me.x, y = h.y - me.y; grasp.s = h.s; grasp.k = h.k; grasp.x = x * c + y * s; grasp.y = -x * s + y * c; grasp.z = h.z - me.z; body.hand = grasp; } // where it meets something: phys/contact.js
     me.gait = V || me.seat ? null : own.move; /* the camera goes with these steps */
     own.move.update(dt, body, moves.image.data, OWN * ROW); dirty(OWN); self.phone = phone; if (!own.body) return; const f = own.body, o = f.o;
     // in first person one sees oneself only when looking down; the shadow stays
@@ -121,7 +122,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     bump(q, r) {
       for (let k = 0; k < 2; k++) for (const p of k ? scenes.list : walkers.list) {
         const dx = q[0] - p.x, dy = q[1] - p.y; if (dx > 0.7 || dx < -0.7 || dy > 0.7 || dy < -0.7 || p.fixed || Math.abs(me.z - p.z) > 1) continue; const d = Math.hypot(dx, dy) || 0.01, over = r + 0.2 - d; if (over <= 0) continue; const own = p.seat ? 0 : k ? 0.3 : 0.45;
-        q[0] += (dx / d) * over * (1 - own); q[1] += (dy / d) * over * (1 - own); if (!own) continue; p.x -= (dx / d) * over * own; p.y -= (dy / d) * over * own; const v = me.speed; if (k || v < 0.8 || p.hit > 0.3) continue;
+        q[0] += (dx / d) * over * (1 - own); q[1] += (dy / d) * over * (1 - own); if (!own) continue; p.x -= (dx / d) * over * own; p.y -= (dy / d) * over * own; const v = me.speed; if (p.hit > 0.3) continue; me.shove?.(dx / d, dy / d, Math.min(v, -(me.vx * dx + me.vy * dy) / d) + 0.4 * (p.speed || 0) * Math.max(0, (Math.cos(p.heading) * dx + Math.sin(p.heading) * dy) / d), p); if (k || v < 0.8) continue;
         p.hit = clamp(v * 0.3, 0.35, 1.35); p.hx = -(dx / d) * Math.min(2.6, v * 0.8); p.hy = -(dy / d) * Math.min(2.6, v * 0.8); if (v > 2.6 && !(p.mad > 0)) p.mad = 1.4 + p.r * 1.6;
       }
     },

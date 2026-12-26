@@ -36,7 +36,7 @@ test('a run through a heap of bags, a basket, a box: they move, are heard and fe
 const lay = (G, name, x, y) => { const b = G.P.toss(name, { x, y, z: G.P.ground.ground(x, y, 0, [0, 0, 1, 9, 0, 0, 0]) + 0.05 }); G.step(60); return b; };
 test('a can is kicked away and rolls; a man cannot push over what is bolted down', () => {
   const x = C.me.x, y = C.me.y; let free = null; for (let r = 2; r < 40 && !free; r += 1) for (let a = 0; a < 6.3 && !free; a += 0.4) { const u = x + cos(a) * r, v = y + sin(a) * r; if (C.streets.kerb(u, v) < -2.5 && C.streets.kerb(u + 6, v) < -1) free = [u, v]; } assert.ok(free);
-  A.P.reset(); A.put(free[0] - 3, free[1]); const b = lay(A, 'can', free[0], free[1]); A.go(1.4, 0); A.step(120); A.go(0, 0); A.step(420); const W = A.P.world, d = W.P[b.i * 3] - free[0]; assert.ok(d > 0.8 && d < 16, `the can went ${d.toFixed(2)} m`); assert.ok(A.P.kicked > 0 && A.log.some((l) => l[1] === 'can'));
+  A.P.reset(); A.put(free[0] - 3, free[1]); const b = lay(A, 'can', free[0], free[1]); A.go(1.4, 0); A.step(120); A.go(0, 0); A.step(420); const W = A.P.world, d = W.P[b.i * 3] - free[0]; assert.ok(d > 0.8 && d < 16, `the can went ${d.toFixed(2)} m`); assert.ok(A.P.kicked > 0 && A.log.some((l) => l[1].name === 'can'));
   const m = where(A, /^(hydrant|meter|mail)$/, 1)[0]; if (m) { A.P.reset(); A.put(m.x - 1.5, m.y); A.go(4, 0); A.step(60); assert.ok(!A.P.list.some((q) => /hydrant|meter|mail/.test(q.name))); } A.P.reset();
 });
 test('a car: cones and bags fly, a news box is torn off and costs it way, a hydrant holds below 5 m/s and sprays above it', () => {

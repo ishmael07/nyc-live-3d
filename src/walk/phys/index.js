@@ -11,12 +11,13 @@ import { DT, createWorld, shape, turnOf } from './world.js';
 import { FREE, KINDS, SMALL, formed, upTo } from './kinds.js';
 import { createGround } from './street.js';
 import { createDraw, createSmall } from './draw.js';
+import { createContact } from './contact.js';
 
 const { abs, atan2, cos, hypot, max, min, sin, sqrt, floor } = Math, clamp = (x, a, b) => max(a, min(b, x));
 settings.register({ key: 'loose', label: 'Things that can be knocked over', kind: 'choice', default: 'all', options: [['none', 'None'], ['few', 'Few'], ['all', 'All']], group: 'Feel', note: 'Cones, bags, boxes, baskets, cans. Few saves power.' });
 const MAN = shape({ box: [-0.15, -0.21, 0.02, 0.15, 0.21, 1.72] }), HEAVY = 4.6;
 export function createPhys(play) {
-  const { walk, me, low, group } = play, streets = walk.streets, props = walk.props, W = createWorld({ bodies: low ? 64 : 160, movers: low ? 20 : 48, contacts: low ? 160 : 420, awake: low ? 14 : 48 }), ground = createGround({ streets, solids: () => walk.solids, icons: () => walk.icons, wind, stairs: (x, y) => walk.stairs?.floor(x, y) }), draw = createDraw({ things: props.things, group, low, room: low ? 64 : 160 }), bits = createSmall({ group, low });
+  const { walk, me, low, group } = play, streets = walk.streets, props = walk.props, W = createWorld({ bodies: low ? 64 : 160, movers: low ? 20 : 48, contacts: low ? 160 : 420, awake: low ? 14 : 48 }), ground = createGround({ streets, solids: () => walk.solids, icons: () => walk.icons, wind, stairs: (x, y) => walk.stairs?.floor(x, y) }), draw = createDraw({ things: props.things, group, low, room: low ? 64 : 160 }), bits = createSmall({ group, low }), touch = createContact({ me, play });
   const L = [], of = new Array(W.N).fill(null), out = [0, 0, 0], g = [0, 0], M16 = new Float32Array(16), seenBins = new Map(), hulls = new Map(), BUDGET = low ? 0.6 : 1.2; let acc = 0, turn = 0, mark = 0, ms = 0, over = 0, scanT = 0, beat = 0, noise = 0, busy = false, kicked = 0;
   const amount = () => settings.get('loose'), most = () => (amount() === 'all' ? (low ? 64 : 160) : 24), outside = (inside) => !inside && !walk.inside && !play.world && abs(me.z) < 1.6;
   /** An obstacle for those who walk: the player and the crowd go round heavy things, cars push them (streets.js, collide). */
@@ -74,11 +75,11 @@ export function createPhys(play) {
         if (vn < min(1.1, w * 0.7)) { b.moved = true; const J = min(250 * dt * along, m * (1.1 - vn) * 0.5); W.hit(b.i, nx * J, ny * J, 0, x + me.x - nx * R, y + me.y - ny * R, W.P[p + 2] + 0.02); } }
     }
   }
-  function sound(name, b, k) { if (noise > 3 || k < 0.05) return; const now = play.t || 0; if (now - b.hitT < 0.1) return; b.hitT = now; noise++; const p = b.i * 3; api.hit ? api.hit(name, { x: W.P[p], y: W.P[p + 1] }, k) : play.sound(name, { x: W.P[p], y: W.P[p + 1] }, k); }
+  function sound(name, b, k) { if (noise > 3 || k < 0.05) return; const now = play.t || 0; if (now - b.hitT < 0.1) return; b.hitT = now; noise++; const p = b.i * 3; api.hit ? api.hit(name, { x: W.P[p], y: W.P[p + 1] }, k) : play.emit('sound', { name, x: W.P[p], y: W.P[p + 1], gain: k, sure: true }); }
   /** What was hit: its sound, those it hit, and what falls out of a basket that goes over. */
   function told(b) {
     W.struck(b.i, out); const J = out[0], v = out[1], by = out[2], m = 1 / W.IM[b.i], p = b.i * 3; if (J > 0.004 && v > 0.45) { const E = 0.5 * m * v * v; sound(b.q.snd, b, clamp(0.09 * E ** 0.32 + (m > 5 ? 0.08 : 0), 0, 0.9)); }
-    if (by >= 0 && W.st[by] === 3 && J > 0.5) { const w = W.V[p] ** 2 + W.V[p + 1] ** 2, id = W.idOf(by); if (id === me && v > 3 && m > 0.3) me.jolt?.(W.V[p] * -0.02 * min(m, 10), W.V[p + 1] * -0.02 * min(m, 10), 0); else if (id && id !== me && id.heading !== undefined && id.look !== undefined && w > 9 && v > 3 && m > 1.5 && !id.dead) play.folk?.struck?.(id, { vx: (W.V[p] * m) / 70, vy: (W.V[p + 1] * m) / 70, by: b }); }
+    if (by >= 0 && W.st[by] === 3 && J > 0.5) { const w = W.V[p] ** 2 + W.V[p + 1] ** 2, id = W.idOf(by); if (id === me && b.kickT < (play.t || 0) - 1 && v > 3 && m > 0.3) { const J = out[0], l = hypot(me.x - W.P[p], me.y - W.P[p + 1]) || 1, x = (me.x - W.P[p]) / l, y = (me.y - W.P[p + 1]) / l; me.jolt?.(x * min(0.4, J * 0.01), y * min(0.4, J * 0.01), 0); /* something heavy flies at him: he staggers, or goes down and gets up again */ if (J > 130 && play.folk?.fall) play.folk.fall(x * min(3.5, J / 60), y * min(3.5, J / 60), 'thing', 0.4); else if (J > 25) me.stumble?.(x, y, clamp(J / 130, 0.2, 1)); } else if (id && id !== me && id.heading !== undefined && id.look !== undefined && w > 9 && v > 3 && m > 1.5 && !id.dead) play.folk?.struck?.(id, { vx: (W.V[p] * m) / 70, vy: (W.V[p + 1] * m) / 70, by: b }); }
     if (!b.moved && hypot(W.V[p], W.V[p + 1], W.V[p + 2]) > 0.12) b.moved = true;
     if (b.q.spill && !b.spilt && W.R[b.i * 9 + 8] < 0.42) { b.spilt = true; const R = W.R, o = b.i * 9, h = W.H[p + 2] * 1.05, n = low ? Math.ceil(b.q.spill / 2) : b.q.spill, V = W.V; for (let k = 0; k < n; k++) { const r = hash(b.x0 + k, b.y0, k), u = hash(b.y0, b.x0 + k, k) - 0.5, side = hash(k, b.x0, 7) - 0.5; toss(r < 0.45 ? 'can' : r < 0.75 ? 'cup' : 'bottle', { x: W.C[p] + R[o + 2] * (h + k * 0.05) + R[o] * u * 0.3, y: W.C[p + 1] + R[o + 5] * (h + k * 0.05) + R[o + 3] * u * 0.3, z: W.C[p + 2] + R[o + 8] * h + side * 0.12, vx: V[p] + R[o + 2] * (0.8 + r), vy: V[p + 1] + R[o + 5] * (0.8 + r), vz: 0.2, wx: u * 9, wy: side * 9, q: [r - 0.5, u, side, 0.3 + r] }); } }
   }
@@ -97,7 +98,8 @@ export function createPhys(play) {
     /** Somebody knocks what stands within reach: kg m/s. */ knock(x, y, jx, jy, reach = 0.6, jz = 0) { let b = loosen(x, y, FREE, reach); if (!b) { let d = reach; for (const o of L) { const e = hypot(W.P[o.i * 3] - x, W.P[o.i * 3 + 1] - y); if (e < d) { d = e; b = o; } } } if (!b) return null; b.moved = true; const p = b.i * 3; W.hit(b.i, jx, jy, jz, W.P[p], W.P[p + 1], W.P[p + 2] + W.H[p + 2] * 0.4); return b.name; },
     /** Before anything moves: the way of a car is made free of what it can knock over. */
     move(inp, dt) { const V = play.vehicle; if (V && V.kind !== 'cab' && V.kind !== 'boat' && abs(V.v || 0) > 0.8 && outside(false) && amount() !== 'none') ahead(V, V.v, dt, true); return false; },
-    update(dt, inside) {
+    touch, update(dt, inside) {
+      touch.update(dt);
       if (!outside(inside) || amount() === 'none') { if (L.length && amount() === 'none') api.reset(); return; } const t0 = performance.now(); beat++; noise = 0; ground.tick(dt); const T = walk.traffic;
       if (T?.extra) for (const c of T.extra) if (!c.off && c !== T.mine && abs(c.v || 0) > 3 && abs(c.x - me.x) < 50 && abs(c.y - me.y) < 50 && (streets.kerb(c.x, c.y) > -1.2)) ahead(c, c.v, dt, false);
       // what one comes close to is loose from now on
@@ -109,7 +111,7 @@ export function createPhys(play) {
       if (shown.length > 1) shown.sort(near2); if (!ended && L.length) ended = walk.view?.moves?.(moving) || null; bits.begin(); for (const b of L) if (b.small) { W.matrix(b.i, W.st[b.i] === 1 ? k : 1, M16, 0, 1, 1); bits.put(b.name, M16, b.tint, b); } bits.end(); draw.flush(me.x, me.y);
       const spent = performance.now() - t0; ms += (spent - ms) * 0.05; if (ms > BUDGET) { if (++over > 20) { over = 0; calm(); } } else over = 0;
     },
-    reset() { while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
+    reset() { touch.reset(); while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
   };
   const NEWSY = ['news0', 'news1', 'news2', 'news3', 'news4', 'news5'];
   const moving = { get n() { return shown.length; }, matrix: (i, M) => { const b = shown[i]; M.fromArray(draw.pool.mats.image.data, b.d * 16); }, box: (i) => shown[i].box, id: (i) => shown[i] };
