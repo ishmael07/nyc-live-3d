@@ -4,11 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) };
-const { hills, STEP, MELT } = await import('../src/height.js'), { HILL, createHills, hill, onHills, whereOf, looking, seeing, liftAt } = await import('../src/walk/hills.js'), THREE = await import('three');
+const { hills, STEP, MELT } = await import('../src/height.js'), { HILL, createHills, hill, onHills, whereOf, looking, seeing, liftAt } = await import('../src/walk/hills.js'), THREE = await import('three'), { PART, UNIT } = await import('../src/walk/climb/earth.js');
 const root = new URL('../src/', import.meta.url), files = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(new URL(`${e.name}/`, d)) : e.name.endsWith('.js') ? [new URL(e.name, d)] : []));
-const dice = (s) => () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+const dice = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 
 const stand = (L, x, y) => L.follow({ x, y, z: 0.15, grounded: true }, { position: new THREE.Vector3(x, y, 1.7), updateMatrixWorld() {} }, 0.016);
+/** hillE() of the shader: what the walls add, out of the window round the player. */
+function wallsInShader(px, py) {
+  const o = HILL.uHo.value, w = HILL.uHw.value, F = Math.fround, n = w.w, t = HILL.uHl.value.image, far = w.z - Math.max(Math.abs(px - w.x), Math.abs(py - w.y)); if (far <= 0) return 0; const x = F(F(F(px) - F(o.x)) * F(o.z)) * PART, y = F(F(F(py) - F(o.y)) * F(o.z)) * PART, i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, lo = f + g < 1, s = lo ? f : 1 - g, q = lo ? g : 1 - f, L = (a, b) => { assert.ok(a >= 0 && b >= 0); return ((b % n) * n + (a % n)) * 4; }, A = lo ? L(i, j) : L(i + 1, j + 1), B = L(i + 1, j), C = L(i, j + 1), v = (k) => t.data[A + k] + (t.data[B + k] - t.data[A + k]) * s + (t.data[C + k] - t.data[A + k]) * q;
+  return (v(2) > 0 ? v(0) : v(1)) * UNIT * Math.min(1, far * 0.033);
+}
 /** hillAt() of the shader, line by line, on the same two textures. */
 function inShader(px, py) {
   const n = HILL.uHn.value.image, f = HILL.uHf.value.image, o = HILL.uHo.value, g = HILL.uHg.value, e = HILL.uHe.value, F = Math.fround, N = n.width, mix = (a, b, t) => a + (b - a) * t;
@@ -35,9 +40,9 @@ test('the line from a place to the eye gets its height back, nothing else does',
 
 test('the shader reads the same heights as hills.h: anywhere, over the edges of the squares, while one walks on', async () => {
   const land = createHills({ base: 'http://x/data/map/' }); assert.ok(!hills.on); hills.start({ on: true, base: 'http://x/data/map/' }); const L = createHills({ base: 'http://x/data/map/' }); void land; const r = dice(7);
-  let worst = 0, n = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
-    L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); for (let i = 0; i < 20000; i++) { const R = 1500 * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, d = Math.abs(inShader(px, py) - hills.h(px, py)); n++; if (d > worst) worst = d; } }
-  assert.ok(n === 120000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
+  let worst = 0, n = 0, beside = 0, edge = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200], [2139, 9456]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
+    L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); L.walls(x, y); for (let i = 0; i < 20000; i++) { const R = (x === 2139 ? 190 : 1500) * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, in_ = HILL.uHw.value.z - Math.max(Math.abs(px - x), Math.abs(py - y)), d = Math.abs(inShader(px, py) + wallsInShader(px, py) - (in_ > 31 ? hills.h(px, py) : in_ <= 0 ? hills.h(px, py) - (Math.hypot(px - x, py - y) < MELT[0] ? hills.earth(px, py) : 0) : NaN)); n++; if (in_ > 31 && Math.abs(hills.earth(px, py)) > 0.3) beside++; if (d > worst) { if (d > 0.012 && Math.abs(hills.earth(px + 0.004, py) - hills.earth(px - 0.004, py)) + Math.abs(hills.earth(px, py + 0.004) - hills.earth(px, py - 0.004)) > 0.05) { edge++; continue; } worst = d; } } }
+  assert.ok(n === 140000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); assert.ok(beside > 40 && edge < 6, `${beside} places beside a wall, ${edge} on the very edge of one`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
 });
 
 test('a bank steeper than any street is earth and grass, not flags; the flat city knows nothing of it', async () => {

@@ -5,6 +5,7 @@
 //   await hills.load(tx, ty)         the square of 926 m, before its ground is shown;  await hills.around(x, y): all squares within 1.1 km, and the far picture
 //   hills.h(x, y)                    metres; bilinear between points 4.82 m apart, the same sum as in the shader
 //   hills.grade(x, y, out)           [dz/dx, dz/dy], smooth: from differences at the points
+//   hills.earth(x, y)                how much of that a retaining wall makes: a grid of 4.82 m cannot hold a step (walk/climb/earth.js brings it, on foot; without it 0). hills.true is the bare grid, for meshes that are drawn as 'base'; hills.land the grid with the walls
 //   hills.eye(x, y)                  where the camera stands: from 1.0 to 1.1 km the fine ground melts into the far one (48 m). Without an eye (workers, tests) the fine one holds wherever it is loaded
 import { decompressSync } from 'fflate';
 import { OX, OY, MERC_PER_M } from './geo.js';
@@ -59,7 +60,7 @@ export function readFeet(bytes) {
 
 // ------------------------------------------------------------------ the ground
 const none = new Set(), tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
-let base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0;
+let step = null, base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0;
 /** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
 const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
 const mix = (a, b, c, d, u, v) => { const p = a + (b - a) * u; return p + (c + (d - c) * u - p) * v; };
@@ -86,7 +87,7 @@ export const melt = (x, y) => (eyed ? max(0, min(1, (hypot(x - ex, y - ey) - MEL
 const two = [0, 0];
 const drop = () => { if (tiles.size <= KEEP) return; for (const k of tiles.keys()) { if (tiles.size <= KEEP) break; tiles.delete(k); asked.delete(k); } last = -1; };
 const forget = (m, k, p) => { p.catch(() => { if (m.get(k) === p) m.delete(k); }); return p; };
-const indoors = (r, x, y) => { const u = x - r.x, v = y - r.y; return Math.abs(u * r.tx + v * r.ty) < r.hw && Math.abs(v * r.tx - u * r.ty) < r.hd; };
+const bare = (x, y, o) => fineSlope(x, y, o) || coarseSlope(x, y, o), indoors = (r, x, y) => { const u = x - r.x, v = y - r.y; return Math.abs(u * r.tx + v * r.ty) < r.hw && Math.abs(v * r.tx - u * r.ty) < r.hd; };
 const open = (name) => (files[name] ||= openTiles(base + name));
 
 export const hills = {
@@ -114,22 +115,27 @@ export const hills = {
   wide: (x, y) => coarse(x, y),
   /** The fine ground, NaN where it is not there yet. */
   near: (x, y) => (hills.on ? fine(x, y) : NaN),
+  /** The same with the walls: what stands high is counted from here. */
+  under: (x, y) => (hills.on ? fine(x, y) + (step ? step.earth(x, y) : 0) : NaN),
   /** The square as it was read: for the texture of the shader and for the walls and stairs in it. */
   tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
   feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > FEET) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
   eye(x, y) { if (x === undefined) eyed = false; else { eyed = true; ex = x; ey = y; } },
   /** A room one stands in, or null: { x, y the middle, tx, ty its direction, hw, hd half its size, h its height }. In there the ground is level, here and in the shader. */
   room: null,
-  h(x, y) { if (!hills.on) return 0; if (hills.room && indoors(hills.room, x, y)) return hills.room.h; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : f; },
+  h(x, y) { if (!hills.on) return 0; if (hills.room && indoors(hills.room, x, y)) return hills.room.h; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : step ? f + step.earth(x, y) : f; },
   /** The fine ground wherever the eye is: for heights that are worked out once and kept. */
   true(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : f; },
+  /** The same with the walls. */
+  land(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : step ? f + step.earth(x, y) : f; },
+  earth: (x, y) => (hills.on && step ? step.earth(x, y) : 0), join(s) { step = s; }, get joined() { return !!step; }, bare, /** Is it known that a square has no file? */ none: (X, Y) => none.has(key(X, N - 1 - Y)),
   /** Open water? Its squares lie 1.44 m high, so that the water of the flat city, 1.45 m under the street, comes out at the height of the sea (scripts/17_height.py). */
   wet(x, y) { return hills.on && Math.abs(hills.true(x, y) - 1.44) < 0.015; },
   /** The water of the rivers as the walk sees it: how high over the ground at this place. */
   tide(x, y) { return hills.on ? -hills.h(x, y) : -1.45; },
   grade(x, y, out = [0, 0]) {
-    if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
+    if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (step && !w && step.lean(x, y, out)) return out; if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
   /** Forgets everything (tests, a closed walk). */
-  clear() { none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
+  clear() { step?.forget(); none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
 };

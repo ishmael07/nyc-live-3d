@@ -2,7 +2,7 @@
 import { openTiles } from '../city/source.js';
 import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
 import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
-import { onCells, overCells } from './hillcut.js';
+import { onCells, overCells, groundAt, overAt } from './hillcut.js'; import { hills, CELLS } from '../height.js'; import { square } from './climb/earth.js';
 import { tileField, dress, chunkMesh, chunkTexture, sampler, solidMask, lanesOf, paveFronts, GN, TN, H } from './build.js';
 import { readSurvey } from './survey.js';
 import { surfaces } from './surface.js';
@@ -106,10 +106,10 @@ async function chunk(i, j, open = null) {
     const holes = [...holesOf(stairs, ox, oy), ...trenches(open?.cuts || [], ox, oy)], [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
     if (over) { over = pierce(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], holes); delete over.ends; if (!over.idx.length) over = null; }
   }
-  if (hilly) { mesh = onCells(mesh); if (over) over = overCells(over); } // on the hills the ground is cut along the triangles of the heights
+  if (hilly) { const [X0, Y0] = [Math.floor(i / CH), Math.floor(j / CH)], jobs = []; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) jobs.push(hills.load(X0 + a, 2 ** Z - 1 - Y0 - c)); await Promise.all(jobs); const E = square(X0, Y0), q = CELLS / CH; mesh = groundAt(onCells(mesh), E, cx * q, cy * q); if (over) over = overAt(overCells(over), E, cx * q, cy * q); } // on the hills the ground is cut along the triangles of the heights
   const f = T.facts.get(cy * CH + cx), bumps = shift(f?.bumps || [], 6), facts = f?.rows || [], extra = shift(f?.posts || [], 4); if (f) for (let k = 0; k < facts.length; k += 6) if (!f.done) { facts[k + 1] += T.t.x0; facts[k + 2] += T.t.y0; } if (f) f.done = true; if (f?.walls.length) { const [u, v] = [T.t.x0, T.t.y0]; if (tall < 0) tall = walls.length; for (let k = 0; k < f.walls.length; k += 4) walls.push(f.walls[k] + u, f.walls[k + 1] + v, f.walls[k + 2] + u, f.walls[k + 3] + v); }
   const out = { bumps, facts, extra, i, j, tile: `${tx}/${ty}`, ox, oy, mesh, over, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
-  const tr = [...['pos', 'nor', 'kind', 'loc', 'tag', 'ext', 'idx'].map((k) => mesh[k].buffer), tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (over) tr.push(over.pos.buffer, over.loc.buffer, over.tag.buffer, over.idx.buffer);
+  const tr = [...['pos', 'nor', 'kind', 'loc', 'tag', 'ext', 'idx'].map((k) => mesh[k].buffer), tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (mesh.rise) tr.push(mesh.rise.buffer); if (over?.rise) tr.push(over.rise.buffer); if (over) tr.push(over.pos.buffer, over.loc.buffer, over.tag.buffer, over.idx.buffer);
   return [out, tr];
 }
 // junctions and lanes of a whole tile, for the traffic
@@ -120,6 +120,6 @@ async function graph(tx, ty) {
   return { trees, tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
 }
 self.onmessage = async ({ data: m }) => {
-  if (m.base) { base = m.base; low = !!m.low; hilly = !!m.hills; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
+  if (m.base) { base = m.base; low = !!m.low; hilly = !!m.hills; if (hilly) hills.start(m.hills); pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
   year.take(m.year); try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
 };

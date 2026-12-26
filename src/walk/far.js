@@ -143,7 +143,7 @@ export function farNet(low) {
 }
 export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
   const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() }, uWinter: bare }; mask.unpackAlignment = 1; mask.needsUpdate = true;
-  const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*q; }',
+  const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:base*/gl_Position=projectionMatrix*viewMatrix*q; }',
     fragmentShader: OUT2 + HEAD + GLSL_FAR + /* glsl */ `uniform sampler2D uMask; uniform vec4 uGrid; uniform float uWinter;
     void main(){ ivec2 k=ivec2(floor((vWpos.xy-uGrid.xy)/${CS.toFixed(6)})); if(max(abs(k.x),abs(k.y))<${G / 2}&&texelFetch(uMask,(k+ivec2(uGrid.zw))&${G - 1},0).r>.5) discard; // a piece of street stands here
       if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy,uWinter); vec3 n=vec3(0.,0.,1.), amb=volE(vWpos,n)*mix(1.,1.7,(c.w-.4)*1.67)+lampE(vWpos,n), dir=uSunE*max(uSunV.z,0.)*c.w*sunVis(vWpos,n); // between houses most of the street lies in the shade
@@ -153,7 +153,7 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
       #endif
     }` });
   if (hills.on) { const put = (k, a, b) => { if (!mat[k].includes(a)) throw new Error(`far: ${a}`); mat[k] = mat[k].replace(a, b); }; mat.side = THREE.DoubleSide; // slopes to the sun are brighter; a lake up in the hills is not the river that lies far below
-    put('vertexShader', 'varying vec3 vWpos;', 'varying vec3 vWpos, vLand;'); put('vertexShader', '/*hill', '\n#ifdef HILL_AT\n vec2 e=vec2(clamp(distance(q.xy,uEyeW.xy)*.02,8.,60.),0.); vLand=vec3(hillAt(q.xy+e)-hillAt(q.xy-e),hillAt(q.xy+e.yx)-hillAt(q.xy-e.yx),hillAt(q.xy)); vLand.xy/=2.*e.x;\n#endif\n /*hill');
+    put('vertexShader', 'varying vec3 vWpos;', 'varying vec3 vWpos, vLand;'); put('vertexShader', '/*hill', '\n#ifdef HILL_AT\n vec2 e=vec2(clamp(distance(q.xy,uEyeW.xy)*.02,8.,60.),0.); vLand=vec3(hillR(q.xy+e)-hillR(q.xy-e),hillR(q.xy+e.yx)-hillR(q.xy-e.yx),hillR(q.xy)); vLand.xy/=2.*e.x;\n#endif\n /*hill');
     put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy,uWinter); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy,uWinter); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
   const mesh = new THREE.Mesh(hills.on ? farNet(low) : new THREE.RingGeometry(0.01, 12000, 40, 1), mat), grid = mesh.geometry.userData.step || 0; mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
