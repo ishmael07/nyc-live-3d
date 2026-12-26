@@ -24,18 +24,24 @@ export function banks(kerb, x0, y0, size, gaps, z = 0) {
   }
   return o;
 }
+/** What is dug free in block c, for banks(): its crossings, the ramps in the kerb, hydrants, stops and what else stands there. near: c and the blocks around it, for a crossing is kept by one block and may end in the next. */
+export function dug(c, near) {
+  const G = [], put = (x, y, r) => { if (x > c.ox - r && y > c.oy - r && x < c.ox + CS + r && y < c.oy + CS + r) G.push([x, y, r]); };
+  for (const b of near) { if (!b) continue; const P = b.props || {}, X = b.cross || [], R = b.ramps || []; for (const [k, r] of [['hydrants', 2.4], ['stops', 5], ['shelters', 5], ['mail', 1], ['racks', 1.6], ['meters', 0.8], ['stands', 2]]) { const a = P[k]; if (a) for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], r); } for (let i = 0; i < X.length; i += 6) { put(X[i], X[i + 1], 3.6); put(X[i + 2], X[i + 3], 3.6); } for (let i = 0; i < R.length; i += 6) put(R[i], R[i + 1], R[i + 3] + 1.3); } // half a heap beside the ramp
+  return G;
+}
 export function createDrifts({ streets, low, group }) {
   const mat = kitMaterial({ extra: (q) => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { vec3 w=vec3(mod(vWpos.xy,512.),vWpos.z); float a=vno(w.xy*9.+w.z*5.), b=vno(w.xy*31.-w.z*17.), c=vno(w.xy*110.+w.z*60.), hi=smoothstep(.10,.42,vWpos.z-.10+(a-.5)*.18); // salt, sand and soot sink to the foot; lumps of broken ice
       vec3 s=mix(vec3(.150,.140,.125),vec3(.60,.62,.65),clamp(hi*.8+a*.34-.10,0.,1.)); s*=.72+.30*b+.22*c; s=mix(s,vec3(.045,.042,.038),smoothstep(.70,.80,c*.55+b*.45)*(1.-.6*hi)); diffuseColor.rgb=s; }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { vec2 w=mod(vWpos.xy,512.); vec2 l=vec2(vno(w*7.+vWpos.z*9.),vno(w*7.+31.-vWpos.z*9.))-.5, f=vec2(vno(w*26.+vWpos.z*30.),vno(w*26.+57.))-.5; normal=normalize(normal+mat3(viewMatrix)*vec3(l*1.1+f*.8*smoothstep(9.,3.,length(vViewPosition)),0.)); }`); } });
   let kinds = null, left = 0, t = 0, ver = -1, x0 = 1e9, y0 = 0, was = 0; const made = new Map();
-  const list = (c) => { let L = made.get(c); if (!L) { const G = [], P = c.props || {}; for (const [k, r] of [['hydrants', 2.4], ['stops', 5], ['shelters', 5], ['mail', 1], ['racks', 1.6], ['meters', 0.8], ['stands', 2]]) { const a = P[k]; if (a) for (let i = 0; i < a.length; i += 4) G.push([a[i], a[i + 1], r]); } if (c.cross) for (let i = 0; i < c.cross.length; i += 6) G.push([c.cross[i], c.cross[i + 1], 3.6], [c.cross[i + 2], c.cross[i + 3], 3.6]); made.set(c, (L = banks((x, y, g) => streets.kerb(x, y, g), c.ox, c.oy, CS, G))); } return L; };
-  streets.on.drop.push((c) => { made.delete(c); ver = -1; });
+  const list = (c, near, n) => { const L = banks((x, y, g) => streets.kerb(x, y, g), c.ox, c.oy, CS, dug(c, near)); L.n = n; made.set(c, L); return L; }; // n: how many blocks it knew of; made again when more of them have come
+  streets.on.add.push(() => { ver = -1; }); streets.on.drop.push((c) => { made.delete(c); ver = -1; });
   return { get left() { return left; },
     update(dt, x, y) {
       const s = W.uUnder.value > 0.5 ? 0 : W.uSnow.value, want = max(0, min(1, (s - 0.3) / 0.45)); left = want > left ? min(want, left + dt * 0.4) : max(want, left - dt / 240); if (left < 0.03) { if (kinds) for (const h of kinds) h.mesh.visible = false; was = 0; return; }
       if ((t -= dt) > 0 && hypot(x - x0, y - y0) < 9 && ver === streets.version && abs(was - left) < 0.04) return; if (t > 0 && ver !== streets.version) return; t = 0.6; ver = streets.version; x0 = x; y0 = y; was = left; kinds ||= [1, 2, 3].map((q) => new Herd(heap(q, low), mat, group, { cast: !low }));
-      const R = [[], [], []]; let few = 0; for (const c of streets.chunks.values()) { if (!c?.ox || abs(c.ox + CS / 2 - x) > REACH + CS || abs(c.oy + CS / 2 - y) > REACH + CS) continue; if (!made.has(c) && few++) { ver = -1; continue; } for (const q of list(c)) { const d = hypot(q[0] - x, q[1] - y); if (d > REACH) continue; const e = left * min(1, (REACH - d) / 14); R[floor(hash(Math.round(q[0]), Math.round(q[1]), 9) * 3)].push([q[0], q[1], q[2] - (1 - e) * 0.04, q[3], q[4] * (0.7 + 0.3 * left), undefined, 0, 0, q[5] * e * 2]); } }
+      const R = [[], [], []]; let few = 0; for (const c of streets.chunks.values()) { if (!c?.ox || abs(c.ox + CS / 2 - x) > REACH + CS || abs(c.oy + CS / 2 - y) > REACH + CS) continue; const near = streets.around(c.ox + CS / 2, c.oy + CS / 2, CS), n = near.filter(Boolean).length; let L = made.get(c); if (!L || L.n < n) { if (few++) ver = -1; else L = list(c, near, n); } for (const q of L || []) { const d = hypot(q[0] - x, q[1] - y); if (d > REACH) continue; const e = left * min(1, (REACH - d) / 14); R[floor(hash(Math.round(q[0]), Math.round(q[1]), 9) * 3)].push([q[0], q[1], q[2] - (1 - e) * 0.04, q[3], q[4] * (0.7 + 0.3 * left), undefined, 0, 0, q[5] * e * 2]); } }
       kinds.forEach((h, i) => { h.drop('all'); h.add('all', R[i]); h.flush(); }); } };
 }

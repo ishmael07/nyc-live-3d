@@ -12,6 +12,8 @@ import { graphOf } from './graph.js';
 import { createTurn } from './jersey.js'; import { central } from './central.js';
 const { min, max, abs, hypot, floor, sin, cos } = Math, CELL = 128, LONG = 64;
 async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try { return await new Response(new Response(z).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { const d = decompressSync(new Uint8Array(z)); return d.buffer.slice(d.byteOffset, d.byteOffset + d.length); } }
+/** Four tries, each with an end, like for the pieces of the map (city/source.js): what is missing here is missing for the whole visit, and no street is built before. */
+export async function load(url, wait = 250) { for (let k = 0; ; k++) { const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 12000 + 6000 * k); try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); return await r.arrayBuffer(); } catch (e) { if (k >= 3) throw e; } finally { clearTimeout(late); } await new Promise((r) => setTimeout(r, wait * 2.2 ** k)); } }
 /** Lets the picture go on while a long job runs: takes 3 ms at a time. */
 function calm() { let t = performance.now(); return async () => { if (performance.now() - t < 3) return; await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }; }
 
@@ -30,7 +32,8 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
     /** Lets everything on foot stand on the levels. Takes the place of the street in `world`. */
     raise(world) {
       const { height, collide, clear, things, tread } = world, q = [0, 0];
-      const onto = (x, y, z) => { const r = net?.at(x, y, z ?? 0); return r && (r.z > 0.02 || r.z < -0.02) && !r.e.bridge ? r : null; };
+      const path = (x, y, z) => { const s = height(x, y, -99); return height(x, y, z) !== s; }; /* on the footpath of a great bridge, whatever road passes beside or below it: icons/bridges.js */
+      const onto = (x, y, z = 0) => { const r = net?.at(x, y, z); return r && (r.z > 0.02 || r.z < -0.02) && r.z < z + 1.3 && !path(x, y, z) ? r : null; };
       world.height = (x, y, z) => { const r = onto(x, y, z); on = r ? r.e : null; if (r) { const w = r.e.w / 2, s = LINING[r.e.tag]?.walk, up = r.kind === TUBE && s && r.o * s > w ? 0.92 : 0; return r.z + 0.01 + up; } return height(x, y, z); };
       if (tread) world.tread = (x, y, z) => { const r = onto(x, y, z); return r ? r.z + 0.01 : tread(x, y, z); };
       world.collide = (p, r) => { if (!net) return collide(p, r); const z = me?.z ?? 0; q[0] = p[0]; q[1] = p[1]; if (on) { const k = net.keep(p, r, z); if (k) return k > 1; } const hit = collide(p, r), b = z > -1 && z < 1.4 && net.bar(p, r); return hit || b; };
@@ -44,7 +47,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   };
   api.ready = (async () => {
     try {
-      const pause = calm(), r = await fetch(address('walk/levels.bin')); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); const E = whole(await parse(await unzip(await r.arrayBuffer()), pause), decks(), central()), signs = E.signs; await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
+      const pause = calm(), E = whole(await parse(await unzip(await load(address('walk/levels.bin'))), pause), decks(), central()), signs = E.signs; await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
       const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [], tolls: [] })); c.parts.push(e, a, b); return c; };
       for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
       for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }

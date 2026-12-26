@@ -70,7 +70,7 @@ export function createScenes({ streets, me, make, low, hours, env, ground, heat 
   streets.on.add.push((c) => all.set(`${c.i},${c.j}`, { c, people: null })); streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const p of all.get(k)?.people || []) { p.leave = true; p.d = 1e9; } all.delete(k); });
   /** Who stands in one square of the map. False while the ground is not known yet. */
   function fill(s) {
-    const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: streets.blocked, lane: ground.lane }) : [])]) {
+    const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: (x, y) => streets.blocked(x, y) || !!ground.sea?.(x, y), lane: ground.lane }) : [])]) {
       L.push(one(q, L)); } for (const p of L) if (p.talk) p.crew = L.filter((o) => o.talk === p.talk); s.people = L; return true;
   }
   /** Somebody for a place of the plan. L: who is there already. */

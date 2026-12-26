@@ -29,8 +29,10 @@ export function createGround(streets) {
       if (g) { g[0] = ((b - a) * (1 - k) + (e - d) * k) / H; g[1] = ((d - a) * (1 - f) + (e - b) * f) / H; } return (a * (1 - f) + b * f) * (1 - k) + (d * (1 - f) + e * f) * k;
     },
     blocked(x, y) { const r = find(x, y); if (!r) return false; const i = ((x - r.ox) / H) | 0, j = ((y - r.oy) / H) | 0; return r.c.solid[(j < 0 ? 0 : j >= GN ? GN - 1 : j) * GN + (i < 0 ? 0 : i >= GN ? GN - 1 : i)] > 0; },
+    /** Over open water? Paths of the map run out past the bank here and there. The small bridges in the parks count as land. */
+    sea(x, y, room = 0.6) { const r = find(x, y); return !!r?.c.brim && !!streets.dry && streets.dry(x, y) < room; },
     /** What one walks on away from the streets: 1 a path, 2 a square, 3 a drive in a park, 0 none of them. */
-    kind(x, y) { const r = find(x, y); if (!r || api.blocked(x, y)) return 0; const a = value(r, x, y, 3); if (a > 0.5) return 2; if (value(r, x, y, 1) < 0.1) return 1; return a < -0.5 ? 3 : 0; },
+    kind(x, y) { const r = find(x, y); if (!r || api.blocked(x, y) || api.sea(x, y)) return 0; const a = value(r, x, y, 3); if (a > 0.5) return 2; if (value(r, x, y, 1) < 0.1) return 1; return a < -0.5 ? 3 : 0; },
     /** Pushes a circle out of walls and posts; p is changed in place. True when something was touched. */
     push(p, rad) {
       const r = find(p[0], p[1]); if (!r) return false; const q = cell(r, p[0], p[1]), W = r.walls, P = r.c.posts; let hit = false;

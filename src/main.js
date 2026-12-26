@@ -1,5 +1,5 @@
 import { createPace } from './pace.js';
-import { CAP, createRoom, sharpness } from './ultra.js';
+import { CAP, EASE, createRoom, sharpness } from './ultra.js';
 import { createBack } from './back.js';
 import { createStay, watchGraphics } from './stay.js';
 import * as maplibregl from 'maplibre-gl';
@@ -7,7 +7,7 @@ import mlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import * as THREE from 'three';
 import { toLocal, toLngLat } from './geo.js';
 import { env, updateEnv } from './env.js';
-import { daytime } from './walk/daytime.js';
+import { daytime, lightButtons } from './walk/daytime.js';
 import { createSceneLayer } from './scene.js';
 import { buildStyle, applyEnv, registerProtocol } from './city/style.js';
 import { dataUrl, tidy } from './city/source.js';
@@ -47,7 +47,7 @@ async function boot() {
   let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
   const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.choice } : null) });
   addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
-  const lighting = { get mode() { return daytime.light; }, set mode(v) { daytime.light = v; } }; { const v = stay.kept?.light || params.get('light'); if (v) lighting.mode = v; } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
+  const lighting = { get mode() { return daytime.light; } }; { const v = stay.kept?.light || params.get('light'); if (v) daytime.show(v); } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
   let real = null; // the photographed city, while it is switched on
   const lightDate = () => {
     if (!real?.shown) return daytime.date; const p = nyParts(year.now()); return new Date(year.now() + (13 - (+p.hour + +p.minute / 60)) * 3600000); // Google's photos are taken by day
@@ -303,8 +303,9 @@ async function boot() {
   // Ultra: asked about once, only when the card was measured to have room; one that is too slow for it goes back by itself and is not asked again
   const chance = createRoom({ store: localStorage, gauge: (n) => walk?.view.gauge(n), then: () => { const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight; return Math.min(CAP.ultra, w * h * sharpness('ultra', devicePixelRatio, w, h) ** 2); }, name: () => walk?.view.card || '', ask: () => { toast('This computer has room for a finer picture. Tap here for Ultra.', 12000); $('toast').onclick = () => setGraphics('ultra'); } });
   let gone = false; const stepBack = () => { if (gone) return; gone = true; chance.never(); toast('Ultra is too much for this computer right now. Going back to the Laptop picture.', 6000); setTimeout(() => setGraphics('high'), 2200); };
-  let onFoot = false; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => { if (quality === 'ultra' && v < 0.75) return stepBack(); walk?.view.setScale(v); }, busy: () => map.isMoving(), tired: () => { if (quality === 'low') return; if (quality === 'ultra') return stepBack(); if (params.get('q')) return toast('Running slowly? In the phone, under Settings, choose the picture "Phone".'); toast('Switching to the smoother picture. You can change it back in the phone, under Settings.', 6000); setTimeout(() => setGraphics('low'), 2200); } });
-  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0') { pacer.frame(t, w); if (quality === 'high') chance.frame(t, w, pacer.scale < 1); } }; addEventListener('resize', () => pacer.fit(onFoot));
+  let onFoot = false; const pacer = createPace({ ...EASE[quality], cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'low') return; if (quality === 'ultra') return stepBack(); if (params.get('q')) return toast('Running slowly? In the phone, under Settings, choose the picture "Phone".'); toast('Switching to the smoother picture. You can change it back in the phone, under Settings.', 6000); setTimeout(() => setGraphics('low'), 2200); } });
+  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0' && !(w && walk.arrival.waiting)) { // behind the veil, while the street loads, nothing is judged
+    pacer.frame(t, w); if (quality === 'high') chance.frame(t, w, pacer.scale < 1); } }; addEventListener('resize', () => pacer.fit(onFoot));
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
@@ -328,7 +329,7 @@ async function boot() {
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
   $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
-  pick('v-light', lighting.mode); $('v-light').onclick = (e) => { const v = e.target.dataset.v; if (v) { lighting.mode = v; pick('v-light', v); } };
+  lightButtons($('v-light'), $('v-lit'));
   setInterval(() => { if (!document.hidden && (daytime.mode === 'cycle' ? !walk?.active : ++minutes % 15 === 0)) relight(); }, 4000); let minutes = 0;
   // ------------------------------------------------------------------ real city and Street View (Google)
   let hiddenBase = [], restT = 0;
@@ -363,7 +364,7 @@ async function boot() {
   const startWalk = (at) => {
     if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
     wanted = true; toast('Getting ready to walk', 60000);
-    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) { lighting.mode = v; pick('v-light', v); relight(); } return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), graphics: setGraphics, onExit: () => { wanted = false; panel.snap(1); panel.render(); }, gaveUp: () => { wanted = false; } })).then((w) => { const enter = w.enter; w.enter = (to) => { if (wanted || w.active) enter(to); }; return (walk = w); });
+    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, struct, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) daytime.show(v); return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), graphics: setGraphics, onExit: () => { wanted = false; panel.snap(1); panel.render(); }, gaveUp: () => { wanted = false; } })).then((w) => { const enter = w.enter; w.enter = (to) => { if (wanted || w.active) enter(to); }; return (walk = w); });
     return walkLoading.then(() => { if (walk.active) $('toast').hidden = true; if (!wanted || walk.active) return walk; const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at && !at[3]) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; wanted = false; toast(navigator.onLine === false ? 'No connection. Walking needs the internet.' : 'Walking could not start on this device'); });
   };
   $('t-walk').onclick = () => startWalk(); app.walk = startWalk;

@@ -31,7 +31,7 @@ export const slick = (w) => 1 - 0.3 * clamp(w?.wet || 0, 0, 1) - 0.36 * clamp(w?
 /** Gives a car (anything with x, y, h, t) what it needs to be driven. */
 export function body(c) {
   const K = KINDS[c.t] || SEDAN; if (c.b?.K === K) return c.b; const long = c.len || c.l || 4.8, wide = c.w || 1.85;
-  return (c.b = { K, vx: cos(c.h) * (c.v || 0), vy: sin(c.h) * (c.v || 0), yr: 0, m: K.m, i: (K.m * (long * long + wide * wide)) / 12 * 1.05, z: c.z || 0, vz: 0, air: 0, gear: 1, shift: 0, rpm: K.idle, load: 0, spin: 0, slipF: 0, slipR: 0, skid: 0, ax: 0, ay: 0, dipV: 0, leanV: 0, dip: 0, lean: 0, nose: 0, tilt: 0, hop: 0, w: [0, 0, 0, 0], on: false, health: 100, still: 0, slide: 0, wheel: 0, ground: 'road', back: false });
+  return (c.b = { K, vx: cos(c.h) * (c.v || 0), vy: sin(c.h) * (c.v || 0), yr: 0, m: K.m, i: (K.m * (long * long + wide * wide)) / 12 * 1.05, z: c.z || 0, vz: 0, air: 0, gear: 1, shift: 0, rpm: K.idle, load: 0, spin: 0, slipF: 0, slipR: 0, skid: 0, ax: 0, ay: 0, dipV: 0, leanV: 0, dip: 0, lean: 0, nose: 0, tilt: 0, hop: 0, w: [0, 0, 0, 0].fill(c.z || 0), on: false, health: 100, still: 0, slide: 0, wheel: 0, ground: 'road', back: false });
 }
 /** How far the front wheels turn at most at this speed (radians), for grip mu. */
 export const locked = (K, u, mu = 1.2 * K.grip) => min(K.lock, atan((K.L * mu * G * 1.5) / max(6, u * u)) + 0.028);
