@@ -34,6 +34,6 @@ const tile = (tx, ty) => { const k = `${tx}/${ty}`; let p = tiles.get(k); if (p)
 self.onmessage = async ({ data: m }) => {
   if (m.base !== undefined) { base = m.base; sample = m.sample || ''; low = m.low; portals = m.portals || null; if (m.hills?.on) hills.start(m.hills); return; } const { id, i, j, near } = m; year.take(m.year);
   try {
-    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j), t = performance.now(), o = buildChunk(l, { near, low, X, Y, portals }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
+    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j); if (hills.on) await hills.around(X + CS / 2, Y + CS / 2, CS).catch(() => 0); const t = performance.now(), o = buildChunk(l, { near, low, X, Y, portals, ground: hills.on ? (x, y) => hills.true(X + x, Y + y) : null }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
   } catch (e) { self.postMessage({ id, i, j, near, error: String(e?.message || e) }); }
 };

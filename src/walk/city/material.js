@@ -53,7 +53,7 @@ float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
 void put(vec3 p){
 #ifdef HILL_AT
   // the house stands level at the height of its door. Where the ground beside it is lower, the wall goes on down to it; where it is higher, the ground lies against the wall
-  uvec4 hw=texelFetch(uBld,ivec2((vI.z&7)*8+7,vI.z>>3),0); vec2 hx=(modelMatrix*vec4(p,1.)).xy; float hg=hillAt(hx), hb=hw.w>0u?uintBitsToFloat(hw.x):hg; if(p.z<-.15&&p.z>-1.){ float d=min(hg-hb,0.)-.4; p.z+=d; vP.y+=d-(vP.y<0.?0.:.2); }
+  uvec4 hw=texelFetch(uBld,ivec2((vI.z&7)*8+7,vI.z>>3),0); vec2 hx=(modelMatrix*vec4(p,1.)).xy; float hg=hillAt(hx), hb=hw.w>0u?uintBitsToFloat(hw.x):hg; if(p.z<-.15&&p.z>-.25){ float d=min(hg-hb,0.)-.4; p.z+=d; vP.y+=d-(vP.y<0.?0.:.2); }
 #endif
   vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; /*hill:level hb*/gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
 void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
