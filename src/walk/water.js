@@ -6,6 +6,7 @@ import { createBoats } from './icons/bridges/boats.js';
 import { GLSL_SEEN as GLSL_SKY } from './gfx/atmo.js'; // the picture of the finished sky with its clouds
 import { DEC } from './gfx/film.js';
 import { createWaves, swell, GLSL_SWELL } from './gfx/waves.js';
+import { year } from '../year.js';
 
 export const TIDE = -1.45;
 const SHORE = 'uniform sampler2D uShore; uniform vec4 uShoreB; float shoreAt(vec2 p){ vec2 t=vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; }\n';
@@ -98,7 +99,7 @@ void main(){
   if(uRain>.05){ if(px<.045){ for(int i=0;i<2;i++){ vec2 p=w*(3.2+float(i)*1.9)+float(i)*7.7, c=floor(p); vec2 h=vec2(hash2(c),hash2(c+31.)); float t=fract(T*1.35+h.x*17.), r; vec2 d=fract(p)-.25-.5*h.yx; r=length(d); float a=step(fract(h.x*91.7+floor(T*1.35+h.x*17.)*.37),uRain*.8); g+=d/max(r,1e-3)*sin((r-t*.42)*70.)*exp(-abs(r-t*.42)*26.)*(1.-t)*.62*a; } } lost+=.010*uRain; }
   float white=0.;
 #ifdef POND
-  white=uIce; if(uIce>0.){ float rim=wn(w*.17).x*.7+wn(w*.9).x*.3; white=smoothstep(.25,.5,uIce*1.25-rim*.5); g*=1.-white*.97; lost*=1.-white*.9; } // a thin skin of ice
+  white=uIce; if(uIce>0.){ float rim=wn(w*.17).x*.7+wn(w*.9).x*.3; white=smoothstep(.25,.5,uIce*1.25-rim*.5); g=mix(g,(wn(w*.9).yz*.010+wn(w*5.).yz*.006)*(1.-smoothstep(.1,.8,px)),white); lost=mix(lost,.0045,white); } // a skin of ice, with water left open where it moves
 #endif
   float sg2=lost*.5+.0003, gx=length(g); vec3 N=normalize(vec3(-g,1.));
   float nv=max(dot(N,V),.03), sg=sqrt(sg2), F; // sg: how much the slopes scatter that are too small to be seen, each way
@@ -125,7 +126,9 @@ void main(){
   float thin=pow(clamp(1.-nv,0.,1.),2.)*max(0.,dot(normalize(vec3(uSunV.xy,.25)),-V))*smoothstep(.02,.16,gx); vec3 body=deep*(E+uSunE*max(uSunV.z,0.)*sun)*.3183*(1.25+2.2*max(0.,dot(g,uSunV.xy)))+vec3(.010,.030,.018)*uSunE*thin*sun*.6, spark=uSunE*nl*sun*min(D*G,40.)*(.02+.98*pow(max(1.-vh,0.),5.));
   vec3 col=body*(1.-F)+m+spark, dry=(E+uSunE*max(uSunV.z,0.)*sun)*.3183; float al=.4;
 #ifdef POND
-  if(white>0.) col=mix(col,mix(col,vec3(.42,.46,.48)*dry,.42+.3*wn(w*1.3).x+.5*uSnow),white);
+  if(white>0.){ float b1=wn(w*.23+9.).x, b2=wn(w*1.3).x, b3=wn(w*7.).x, near=1.-smoothstep(.02,.12,px), milk=smoothstep(.30,.72,b1*.55+b2*.30+b3*.15), crack=(1.-smoothstep(.004,.012+px*.6,abs(wn(w*.31+wn(w*1.1).x*.35+40.).x-.5)))*smoothstep(.3,.6,b2); // black ice where it froze in one night, milky where snow froze into it, cracks that healed white
+    vec3 ice=mix(vec3(.030,.040,.042),vec3(.27,.31,.33),milk); ice+=.16*crack*near+.03*near*smoothstep(.76,.86,wn(w*23.).x); float lies=smoothstep(.42,.60,uSnow*1.15-.45*b1-.20*b2-.08*b3+.12); ice=mix(ice,vec3(.74,.78,.84)*(.94+.10*b3),lies); // the wind has swept the snow into drifts and left the ice bare between them
+    col=mix(col,ice*dry+(m+spark*.3)*(1.-lies)*mix(.85,.35,milk),white); }
 #endif
   foam=min(foam,1.); col=mix(col,vec3(.62,.64,.62)*dry,foam*.8); gl_FragColor=vec4(col,0.);
   #ifdef TWO
@@ -139,19 +142,25 @@ function sheet(low) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g;
 }
 
+/** Ice on the ponds and lakes of the parks, 0..1, by the day of the year and the snow that lies (0..1): a skin at the rims after the first cold nights, half of the water around the end of January, nothing from the middle of March on. A park whose lawns are white has been cold for days. day: 1..366. */
+export function pondIce(day, white = 0) { const d = ((day + 200) % 365) - 200, s = (a, b) => { const t = Math.max(0, Math.min(1, (d - a) / (b - a))); return t * t * (3 - 2 * t); }, cold = s(-14, 24) * (1 - s(34, 70)); return Math.max(cold * 0.62, white > 0.3 ? Math.min(1, (white - 0.3) * 1.6) * (0.35 + 0.65 * s(-45, -10) * (1 - s(60, 90))) : 0); }
+
+/** Is there water within some 230 m, by the coarse picture of the shores? d: its bytes, n x n, from north-west; b: where it lies. While nobody knows, yes. */
+export function wetNear(d, n, b, x, y) { if (!d) return true; const i = Math.floor(((x - b.x) / b.z) * n), j = Math.floor(((b.y - y) / b.w) * n); for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const a = i + p, c = j + q; if (a < 0 || c < 0 || a >= n || c >= n || d[c * n + a] > 24) return true; } return false; }
+
 export function createWater({ low, ultra = false, base, sky, view = null }) {
   const waves = createWaves({ low, ultra }); if (view) view.waves = waves; const U = { ...W, ...waves.uniforms, uShore: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uNear: { value: 1 }, tSky: sky, uIce: { value: 0 }, uWind: { value: new THREE.Vector3(0.83, -0.56, 4.6) }, uBoat: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, uBoatV: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, tPast: { value: null }, tLin: { value: null }, uPast: { value: new THREE.Matrix4() }, uPastOn: { value: 0 } }, was = new THREE.Matrix4(), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; U.tPast.value = U.tLin.value = blank; let calm = 4.6; U.uShore.value.needsUpdate = true;
   const defines = { BOATS, RAYS: ultra ? 9 : 6, TILES: waves.n }; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
-  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; let dead = false, fleet = null;
+  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; let dead = false, fleet = null, coarse = null, pools = 0;
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
-  const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
+  const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; try { const c = document.createElement('canvas'), k = 512; c.width = c.height = k; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, k, k); const q = g.getImageData(0, 0, k, k).data; coarse = new Uint8Array(k * k); for (let i = 0; i < k * k; i++) coarse[i] = q[i * 4]; } catch { coarse = null; } })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   const api = {
     group, mat, waves, /** How high the water stands at a place now: for what floats and swims. */ level: (x, y) => TIDE + swell(x, y, U.uEyeP.value.x, U.uEyeP.value.y), get fleet() { return fleet; },
-    add(c) { if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); c.pond = null; },
-    drop(c) { if (c.pool) { c.pool.removeFromParent(); c.pool.geometry.dispose(); c.pool = null; } },
+    add(c) { if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); pools++; c.pond = null; },
+    drop(c) { if (c.pool) { c.pool.removeFromParent(); c.pool.geometry.dispose(); c.pool = null; pools--; } },
     /** reach: how far around the player the ground mesh stands. */
     update(ctx, reach) {
-      mesh.position.set(ctx.player.x, ctx.player.y, TIDE); U.uNear.value = reach; const w = view?.weather, want = 4.6 + 4 * (w?.rain || 0) + 3 * (w?.cloud || 0) * (1 - (w?.fog || 0)) - 2.6 * (w?.fog || 0); calm += (want - calm) * 0.01; U.uWind.value.z = calm; waves.set(ctx.player.x, ctx.player.y, calm, U.uWind.value.x, U.uWind.value.y, W.uTime.value); U.uIce.value = w && w.white > 0.3 ? Math.min(1, (w.white - 0.3) * 1.6) : 0;
+      mesh.position.set(ctx.player.x, ctx.player.y, TIDE); U.uNear.value = reach; const w = view?.weather, want = 4.6 + 4 * (w?.rain || 0) + 3 * (w?.cloud || 0) * (1 - (w?.fog || 0)) - 2.6 * (w?.fog || 0); calm += (want - calm) * 0.01; waves.on = pools > 0 || ctx.camera.position.z > 25 || wetNear(coarse, 512, U.uShoreB.value, ctx.player.x, ctx.player.y); /* where no water is near, its waves need not be drawn */ U.uWind.value.z = calm; waves.set(ctx.player.x, ctx.player.y, calm, U.uWind.value.x, U.uWind.value.y, W.uTime.value); U.uIce.value = pondIce(year.day, w?.white || 0);
       fleet?.update(ctx.player.x, ctx.player.y); if (low || !view) return; const P = view.parts, at = P.RT?.lin, h = P.hist?.[0]; U.uPast.value.copy(was); U.uPastOn.value = at && h && !view.off.past && was.elements[15] !== 1 ? 1 : 0; U.tLin.value = at?.texture || blank; U.tPast.value = h?.texture || blank; was.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse); // the picture of the last frame and the eye it was taken with
     },
     /** Boats that draw a wake: [x, y, heading, length, half its width, speed] each, the nearest first. */

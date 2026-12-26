@@ -38,7 +38,7 @@ export function createWaves({ low, ultra = false }) {
   const mat = new THREE.ShaderMaterial({ name: 'waves', depthTest: false, depthWrite: false, uniforms: { uM: { value: tiles[0].u }, uL: { value: 1 } }, vertexShader: 'varying vec2 q; void main(){ q=uv*6.2831853; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 q; uniform vec4 uM[${M}]; uniform float uL; void main(){ vec2 p=q; ${low ? '' : `vec2 D=vec2(0.); for(int i=0;i<${M};i++){ vec4 m=uM[i]; D+=m.xy*inversesqrt(dot(m.xy,m.xy))*m.z*cos(dot(m.xy,q)-m.w); } p-=D*uL*.9;`} /* the points of a wave go round in circles: that makes its crest narrow and its trough wide */
       vec2 g=vec2(0.); float h=0.; for(int i=0;i<${M};i++){ vec4 m=uM[i]; float a=dot(m.xy,p)-m.w; g+=m.xy*(m.z*cos(a)); h+=m.z*sin(a); } g*=uL; gl_FragColor=vec4(g,h,dot(g,g)); }` });
-  const dir = [0.83, -0.56], want = [0.83, -0.56], at = { x: 0, y: 0 }; let last = -1, turned = 1, U = 4.6, first = true, t0 = 0;
+  const dir = [0.83, -0.56], want = [0.83, -0.56], at = { x: 0, y: 0 }; let last = -1, turned = 1, U = 4.6, first = true, t0 = 0, drawn = false;
   const uniforms = { ...SWELL, uTile: { value: tiles.map((q) => q.t.texture) }, uTileO: { value: tiles.map((q) => new THREE.Vector3(0, 0, 1 / q.T.L)) }, uTileR: { value: tiles.map(() => new THREE.Vector2(1, 0)) }, uTileW: { value: new THREE.Vector4(dir[0], dir[1], 1, 1) }, uEyeP: { value: new THREE.Vector2() } };
   const api = {
     uniforms, tiles, dir, n: tiles.length, on: true,
@@ -51,7 +51,7 @@ export function createWaves({ low, ultra = false }) {
     },
     /** Before the picture of a frame is drawn. */
     paint(r) {
-      if (!api.on || last < 0) return; const was = r.getRenderTarget(); quad.material = mat; for (const q of tiles) { q.w.forEach((m, i) => { const p = m.w * t0 + m.ph; q.u[i].w = p - TAU * floor(p / TAU); }); mat.uniforms.uM.value = q.u; mat.uniforms.uL.value = TAU / q.T.L; mat.uniformsNeedUpdate = true; r.setRenderTarget(q.t); r.render(scene, cam); } r.setRenderTarget(was);
+      if ((!api.on && drawn) || last < 0) return; drawn = true; const was = r.getRenderTarget(); quad.material = mat; for (const q of tiles) { q.w.forEach((m, i) => { const p = m.w * t0 + m.ph; q.u[i].w = p - TAU * floor(p / TAU); }); mat.uniforms.uM.value = q.u; mat.uniforms.uL.value = TAU / q.T.L; mat.uniformsNeedUpdate = true; r.setRenderTarget(q.t); r.render(scene, cam); } r.setRenderTarget(was);
     },
     dispose() { for (const q of tiles) q.t.dispose(); mat.dispose(); quad.geometry.dispose(); },
   };

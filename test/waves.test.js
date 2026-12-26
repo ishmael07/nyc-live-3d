@@ -1,6 +1,7 @@
 // The waves of the water: they run as water runs, they lift what floats by the same amount the shader draws, and nothing races or jumps when the wind turns.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pondIce, wetNear } from '../src/walk/water.js';
 import { createWaves, modes, runs, swell, heave, chop, LONG, TILES, SWELL, GLSL_SWELL } from '../src/walk/gfx/waves.js';
 
 test('waves run as fast as waves of their length do, and the slopes of a picture are those that were measured', () => {
@@ -19,4 +20,11 @@ test('what floats rises and falls with the water one sees', () => {
 test('a wave stays where it is when the player walks, and nothing races when the wind turns', () => {
   const W = createWaves({ low: true }), at = (t) => swell(5000, 7000, W.uniforms.uEyeP.value.x, W.uniforms.uEyeP.value.y); W.set(4990, 7003, 5, 1, 0, 20); const a = at(); W.set(5010, 6990, 5, 1, 0, 20); assert.ok(Math.abs(at() - a) < 1e-9, 'seen from another place it is the same');
   let was = at(), most = 0; for (let i = 1; i < 60 * 90; i++) { const t = 20 + i / 60, g = Math.min(2.6, i / 1200); W.set(5010, 6990, 5 + 3 * Math.sin(i / 700), Math.cos(g), Math.sin(g), t); const h = at(); most = Math.max(most, Math.abs(h - was)); was = h; } assert.ok(most < 0.006, `at most ${(most * 1000).toFixed(1)} mm from one picture to the next while the wind goes round`); assert.ok(Math.hypot(W.dir[0] - Math.cos(2.6), W.dir[1] - Math.sin(2.6)) < 0.9, 'and in the end the waves have gone round too'); W.dispose();
+});
+test('ponds freeze in winter and never in summer, and snow on the lawns means that the ice is thicker', () => {
+  assert.equal(pondIce(196), 0); assert.equal(pondIce(309), 0); assert.equal(pondIce(108), 0); assert.ok(pondIce(25) > 0.5 && pondIce(25) < 0.7); assert.ok(pondIce(360) > 0.02 && pondIce(360) < 0.3, `${pondIce(360)}`); assert.ok(pondIce(25, 1) >= 0.99); assert.ok(pondIce(196, 1) < 0.4);
+  let was = pondIce(1); for (let d = 1; d < 366; d++) { const v = pondIce(d); assert.ok(Math.abs(v - was) < 0.04, `day ${d}`); was = v; } assert.ok(Math.abs(was - pondIce(1)) < 0.04, 'no step at New Year');
+});
+test('where no water is near its waves are not drawn', () => {
+  const n = 64, d = new Uint8Array(n * n), b = { x: -3200, y: 3200, z: 6400, w: 6400 }; d[10 * n + 40] = 128; const x = -3200 + 40.5 * 100, y = 3200 - 10.5 * 100; assert.ok(wetNear(d, n, b, x, y)); assert.ok(wetNear(d, n, b, x + 100, y - 100)); assert.ok(!wetNear(d, n, b, x + 250, y)); assert.ok(wetNear(null, n, b, 0, 0), 'not known yet'); assert.ok(wetNear(d, n, b, 9000, 0), 'beyond the edge of the map');
 });
