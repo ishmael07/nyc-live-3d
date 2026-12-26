@@ -180,12 +180,12 @@ ${low ? '' : `
   const clothes = (a) => { let D = dressed.get(a); if (!D) { D = new Float32Array((a.length / 4) * DN); for (let i = 0, o = 0; i < a.length; i += 4, o += DN) clothe(D, o, a[i + 2] & 63, a[i], a[i + 1]); dressed.set(a, D); } return D; };
   // ---- who stands where. Everything goes through a few long rows of numbers, so that a walk through a wood leaves nothing behind to tidy up
   const D = R[3], MANY = 16384, NB = D + 1, tx = new Float32Array(MANY), ty = new Float32Array(MANY), tk = new Uint8Array(MANY), tb = new Array(MANY), td = new Uint16Array(MANY), tc = new Array(MANY), to = new Uint32Array(MANY), next = new Int32Array(MANY), headOf = new Int32Array(NB), order = new Int32Array(MANY), ringD = new Float32Array(FAR[2] * DN);
-  const was = new Map(); let came = -1e9, cold = true, px0 = 1e9, py0 = 0; // the level a tree is drawn at, for those that have one: key -> { l, to, t, q }
+  const was = new Map(); let came = -1e9, first = -1e9, cold = true, px0 = 1e9, py0 = 0; // the level a tree is drawn at, for those that have one: key -> { l, to, t, q }
   function place(x0, y0) {
     // the trees around, sorted by distance to the metre
     let n = 0, wild = 0; const time = W.uTime.value + 1e-3; headOf.fill(-1); for (const t of streets.tiles.values()) { const a = t?.trees; if (!a) continue; const C = clothes(a), G = bodyOf(a); for (let i = 0; i < a.length; i += 4) { const dx = a[i] - x0, dy = a[i + 1] - y0, d2 = dx * dx + dy * dy, k = a[i + 2] & 63; if (d2 >= (k < 40 ? D * D : low ? 2500 : 12100) || n >= MANY) continue; const b = floor(sqrt(d2)); tx[n] = a[i]; ty[n] = a[i + 1]; tk[n] = a[i + 2]; td[n] = b; tc[n] = C; tb[n] = G; to[n] = i / 4; next[n] = headOf[b]; headOf[b] = n++; if (k < 40) wild++; } }
     let m = 0; for (let b = 0; b < NB; b++) for (let i = headOf[b]; i >= 0; i = next[i]) order[m++] = i;
-    if (hypot(x0 - px0, y0 - py0) > 30) { cold = true; was.clear(); } if (cold || time < came) came = time; px0 = x0; py0 = y0; atlas.turn++; due = Infinity; let pairs = 0; for (const e of was.values()) { e.seen = false; if (e.t) { if (time - e.t >= BLEND || time < e.t) { e.l = e.to; e.t = 0; } else { pairs++; due = min(due, e.t + BLEND); } } }
+    if (hypot(x0 - px0, y0 - py0) > 30) { cold = true; was.clear(); } if (cold || time < came) first = came = time; let lacks = atlas.todo.length > 0; px0 = x0; py0 = y0; atlas.turn++; due = Infinity; let pairs = 0; for (const e of was.values()) { e.seen = false; if (e.t) { if (time - e.t >= BLEND || time < e.t) { e.l = e.to; e.t = 0; } else { pairs++; due = min(due, e.t + BLEND); } } }
     for (const K of kinds.values()) for (const L of K.levels.values()) for (const r of L.rows) r.n = 0; const used = [0, 0, 0], low1 = [0, 0, 0]; let nt = 0, nb = 0, cards = 0; const beds = []; waiting = false; thinDeck.n = fullDeck.n = 0; const [sure, chance] = thin(wild, CAP[3]);
     for (let q = 0; q < m; q++) {
       const i = order[q], x = tx[i], y = ty[i], kind = tk[i] & 63, bush = kind >= 40, d = hypot(x - x0, y - y0), few = !bush && nt >= sure; if (few) { nt++; if (tb[i][to[i] * BN + 5] >= chance) continue; } else if (!bush) nt++;
@@ -193,7 +193,7 @@ ${low ? '' : `
       if (d < 34 && (bush || tk[i] < STREET)) beds.push([x, y, Z + 0.004, yaw, G[g + 7]]);
       // the level it should have; who has a level keeps it a little longer than others get it, so that nobody goes to and fro
       let l = 3, E = null; if (d < D1[2] * 1.08 + 1) { const key = Math.round(x * 20) * 4194304 + Math.round(y * 20); E = was.get(key); const cur = E ? (E.t ? E.to : E.l) : 3; l = 0; while (l < 3 && (d > D1[l] * (cur <= l ? 1.07 : 1) || u[l] >= C[l] * (cur === l ? 1.15 : 1))) l++; if (l < 3) u[l]++;
-        if (l < 3 && !level(name, l, l === 2 ? (v === 2 ? 2 : 0) : v)) { l = cur < 3 && level(name, cur, cur === 2 ? (v === 2 ? 2 : 0) : v) ? cur : 3; }
+        if (l < 3 && !level(name, l, l === 2 ? (v === 2 ? 2 : 0) : v)) { lacks = true; l = cur < 3 && level(name, cur, cur === 2 ? (v === 2 ? 2 : 0) : v) ? cur : 3; }
         if (E || l < 3) { if (!E) was.set(key, (E = { l: cold ? l : 3, to: 3, t: 0, seen: true })); E.seen = true; const say = meltOr(E, l, time - came, pairs < PAIRS, l < 3 || E.l === 3 || card(no, v, S, C0, o)); if (say === 'jump') { E.l = l; E.t = 0; } else if (say === 'melt') { pairs++; E.to = l; E.t = time; due = min(due, time + BLEND); } else if (say === 'wait') due = min(due, time + 0.1); if (!E.t && E.l === 3) was.delete(key); } }
       for (let half = 0; half < 2; half++) {
         let lv = l, when = 0; if (E) { if (half && !E.t) break; lv = half ? E.to : E.l; when = E.t ? (half ? E.t : -E.t) : 0; } else if (half) break;
@@ -205,7 +205,7 @@ ${low ? '' : `
         if (any) { if (bush) nb++; else cards++; }
       }
     }
-    for (const [k, e] of was) if (!e.seen) was.delete(k); cold = false;
+    for (const [k, e] of was) if (!e.seen) was.delete(k); cold = false; if (lacks && time - first < 20) came = time; // shapes and pictures are still on their way: whoever gets his takes it at once
     if (far.ready && hypot(x0 - rx, y0 - ry) > 60) { rx = x0; ry = y0; ring = far.trees(x0, y0, D, FAR[1], FAR[2]).sort((a, b) => a[4] - b[4]); ring.day = -1; }
     if (ring) { if (ring.day !== day) { ring.day = day; ring.forEach(([x, y, r], i) => clothe(ringD, i * DN, FARK[(r * 997) & 7], x, y)); } for (let i = 0; i < ring.length; i++) { const [x, y, r, big] = ring[i], o = i * DN, kind = FARK[(r * 997) & 7], name = shape(kind), no = NAMES.indexOf(name), S = ALL[name], v = r < 0.5 || low ? 2 : 1, veil = !S.ever && ringD[o] < VEIL, A0 = !S.ever && ringD[o] < 0.985 ? pic(no, v, 0, 0) : null, B0 = ringD[o] > 0.004 ? pic(no, v, 0, 1) : null, c = B0 || A0; if (!c || (!S.ever && ringD[o] < 0.985 && !A0)) continue; const h = (0.95 + 0.4 * r) * big * 12; (veil ? thinDeck : fullDeck).put(x, y, (c.X / c.top) * h * 1.15, h, A0, B0, (r * 57) % 1 < 0.5, (r * 31) % 1, 2, ringD, o, 0); } }
     for (const K of kinds.values()) for (const L of K.levels.values()) for (let j = 0; j < 3; j++) hand(L, j);
