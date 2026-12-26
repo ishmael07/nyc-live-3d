@@ -180,3 +180,7 @@ test('what comes out from behind a corner is asked for every fourth frame, and o
   wall = () => false; for (let k = 0; k < 8; k++, f++) T.update(0, 0); assert.equal(near(), 0, 'and they are back at once');
   wall = () => true; for (let k = 0; k < 90; k++, f++) T.update(0, 0); assert.equal(near(), 60); wall = (x, y) => y > -5.5; let y = 0; for (let k = 0; k < 40; k++, f++) { y += 0.05; T.update(0, y); } let out = 0; for (let i = 0; i < T.pool.top; i++) if (T.pool.at[i * 4] < 40 && T.pool.at[i * 4 + 1] < -4.2 && !T.pool.hid[i]) out++; assert.ok(out >= 12, `${out} are shown before the eye is there`);
 });
+test('heaps of leaves lie at the kerb when leaves lie in the streets, a few old ones the rest of the year', async () => {
+  const tex = () => new THREE.Texture(), T = createThings({ quality: 'high', group: new THREE.Group(), load: async () => [M.high, { a: tex(), n: tex(), g: tex() }] }), S = T.sort('mixed'); await T.ready; S.add('a', Array.from({ length: 200 }, (_, i) => [i * 1.7, 3 + (i % 5), 0.15, 0, 1, 1, 1, 1, 1, { kind: i < 160 ? 'leaves0' : 'basket' }]));
+  const n = () => { T.update(0, 0); let a = 0; for (let i = 0; i < T.pool.top; i++) if (T.pool.kind[i]) a++; return a; }; assert.equal(n(), 200); T.fallen(0); const few = n(); assert.ok(few >= 41 && few < 60, `${few}`); T.fallen(0.5); const half = n(); assert.ok(half > 100 && half < 140, `${half}`); T.fallen(1); assert.equal(n(), 200);
+});

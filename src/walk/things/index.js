@@ -32,11 +32,12 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     const [x, y, z, h, k = 1, R, G, B, sz] = r, more = r[9] || {}, o = s.o, a = hash(x, y), b = hash(y, x, 1), c = hash(x, y, 2), d = hash(y, x, 3), tone = 1 + (b - 0.5) * (o.tone ?? 0.16), free = more.way === undefined; // `lean` with a `way` is meant exactly, alone it says how much of the usual
     return { x: x + (a - 0.5) * (o.shift || 0), y: y + (d - 0.5) * (o.shift || 0), z, h: h + (c - 0.5) * (o.turn ?? 0.05), k: k * (1 + (d - 0.5) * (o.size ?? 0.02)), sz: (sz ?? k) * (1 + (a - 0.5) * (o.size ?? 0.02)), r: (R ?? 1) * tone, g: (G ?? 1) * tone, b: (B ?? 1) * tone, seed: a, wear: (o.wear ?? 0.5) + (c - 0.5) * 0.7, dust: 0.45 + d * 1.0, glow: 1, ...more, lean: free ? (o.lean ?? 0.012) * (more.lean ?? 1) * a * a * 1.5 : more.lean ?? 0, way: free ? b * 6.283 : more.way, kind: kindOf(more.kind || (o.of ? o.of[Math.floor(hash(x, y, 5) * o.of.length)] : s.name)) };
   }
+  let leaves = 1; const heap = (r) => r[9]?.kind?.startsWith('leaves'), there = (r) => !heap(r) || hash(r[0], r[1], 12) < leaves; // heaps of leaves lie at the kerb when leaves lie in the streets, a few old ones all year
   const marks = new Map(), name = (M, q, kind) => `${kind.name}|${M[q + 12]}|${M[q + 13]}`; // what was taken: name and place -> its handle
   /** Every copy of a block of rows that is marked is gone again. */
   const strike = (ids) => { const M = pool.mats.image.data; for (const i of ids) if (marks.has(name(M, i * 16, pool.kind[i]))) pool.gone[i] = 1; };
   function sync() { // new and changed blocks of rows become copies
-    let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
+    let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.filter(there).map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
   }
   const same = (a, b, t) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > t) return false; return true; };
   /** The list of the eye, made anew when the eye has moved, turned or something has come. */
@@ -80,6 +81,9 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     live(reach = 420) { let block = null; const make = (c) => ({ ...c, kind: kindOf(c.kind) }); return { set(list) { if (block) pool.drop(block); block = K && list.length ? pool.add(null, list.map(make), reach) : null; }, at(i, c) { if (block) pool.put(block.ids[i], kindOf(c.kind), c); } }; },
     set hide(f) { hide = f; },
     /** Once per frame, before drawing. → something came or went */
+    /** How much of the year's leaves lies in the streets, 0..1 (ground/season.js): so many of the heaps are there. */
+    fallen(v) { const w = Math.max(0.05, Math.min(1, Math.round(v * 16) / 16)); if (w === leaves) return; leaves = w; for (const s of sorts) for (const [key, rows] of s.rows) if (rows.some(heap)) s.dirty.add(key); },
+    get leaves() { return leaves; },
     update(x, y) {
       frame++; if (!K) { let any = false; for (const s of sorts) if (s.dirty.size) any = true; return any; } const did = sync();
       if (hide && pool.top) { // What was behind a house and is nearer than forty metres is asked first and every few frames, those in the way of walking before the others: it must be there when the corner opens. Hidden is only what is hidden from here and from where the eye will be in half a second: a step of the eye is a step of the thing the other way
