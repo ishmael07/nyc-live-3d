@@ -44,7 +44,7 @@ function hollow(lod, by) {
 }
 export function createFleet({ group, low, files = { loadModel, loadPicture } }) {
   // for each level: room for one model, how far it reaches in metres seen through the usual lens, how many cars of all models at most
-  const CAP = low ? [0, 4, 30, 160] : [5, 20, 70, 400], FAR = low ? [0, 9, 34] : [8, 24, 62], MOST = low ? [0, 2, 9] : [2, 6, 17], reach = FAR.slice(), used = [0, 0, 0, 0], models = new Map(), unseen = new THREE.MeshBasicMaterial({ visible: false });
+  const CAP = low ? [0, 4, 30, 160] : [5, 20, 70, 400], FAR = low ? [0, 9, 34] : [8, 24, 62], MOST = low ? [0, 2, 9] : [2, 6, 17], reach = FAR.slice(), used = [0, 0, 0, 0], more = [0, 0, 0] /* how many would come in if a level reached one step farther */, step1 = (i) => min(FAR[i], reach[i] * 1.01 + 0.02), models = new Map(), unseen = new THREE.MeshBasicMaterial({ visible: false });
   // The programs are built beside the page (gfx/warm.js), and what wears one that is not ready is left out of the picture. So somebody wears them all from the start: no car goes missing when the first of its kind comes round the corner.
   const some = numbers(Object.values(TABLE)[0], null, low), wardrobe = [['near'], ['glass'], ['far'], ['near', true], ['glass', true]].map(([what, doors]) => { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['kit', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const o = new THREE.InstancedMesh(g, carPaint(what, some, { low, doors }), 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.count = 0; o.visible = false; o.frustumCulled = false; o.userData.still = true; group.add(o); return o; });
   let renderer = null, busy = 0, frame = 0, lens = 1, ex = 0, ey = 0, ez = 0, dt = 0.016, time = 0;
@@ -70,17 +70,17 @@ export function createFleet({ group, low, files = { loadModel, loadPicture } }) 
     /** Only the shadow of a car that somebody else draws. */
     shade(o) { const M = models.get(modelOf(o.t, o.no)); if (M?.ready) M.sun[0].put(o, 1, false); }, get renderer() { return renderer; }, set renderer(r) { renderer = r; },
     /** Start of a frame: where the eye is and how long its lens. */
-    begin(cam, step) { frame++; dt = step; time += step; const p = cam.position; ex = p.x; ey = p.y; ez = p.z; lens = cam.fov ? Math.tan((cam.fov * Math.PI) / 360) / 0.4663 : 1; used.fill(0); for (const M of models.values()) M.near = 1e9; },
+    begin(cam, step) { frame++; dt = step; time += step; const p = cam.position; ex = p.x; ey = p.y; ez = p.z; lens = cam.fov ? Math.tan((cam.fov * Math.PI) / 360) / 0.4663 : 1; used.fill(0); more.fill(0); for (const M of models.values()) M.near = 1e9; },
     /** Draws a car if its model is there. false: somebody else has to. */
     put(o, wink) {
       const name = o.model === undefined ? (o.model = modelOf(o.t, o.no)) : o.model; if (!name) return false; const M = of(name), dx = o.x - ex, dy = o.y - ey, dz = o.z + 0.8 - ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 < M.near) M.near = d2; if (!M.ready) return false;
       const d = sqrt(d2) * lens, on = o.seen === frame - 1; let L = d < reach[0] ? 0 : d < reach[1] ? 1 : d < reach[2] ? 2 : 3; if (on && L !== o.lv && (L > o.lv ? d < reach[o.lv] * 1.06 + 0.3 : d > reach[L] * 0.95 - 0.2)) L = o.lv;
-      if (!on || low) { o.lv = L; o.lf = 1; } else if (o.lf < 1) o.lf = min(1, o.lf + dt / FADE); else if (L !== o.lv) { o.lw = o.lv; o.lv = L; o.lf = 0.04; } o.seen = frame;
+      if (!on || low) { o.lv = L; o.lf = 1; } else if (o.lf < 1) o.lf = min(1, o.lf + dt / FADE); else if (L !== o.lv) { o.lw = o.lv; o.lv = L; o.lf = 0.04; } o.seen = frame; for (let k = 0; k < 3; k++) if (o.lv > k && d < step1(k) * 0.96) more[k]++;
       const F = M.like?.ready ? M.like : M; let i = o.lv; while (i < 4 && !(i > 2 ? F : M).rows[i]?.put(o, o.lf, wink)) i++; if (i < 4) used[i]++; if (o.lf < 1) (o.lw > 2 ? F : M).rows[o.lw]?.put(o, -o.lf, wink); if (!(d2 < 900 && M.sun[0].put(o, 1, false)) && d2 < 22500) F.sun[1].put(o, 1, false); return true;
     },
     end() {
       if (renderer) load(); let one = true; for (const M of models.values()) { if (M.got && !M.ready && one) { build(M); one = false; } if (M.ready) { for (const r of M.rows) r?.flush(); for (const r of M.sun) r.flush(); } }
-      for (let i = 0; i < 3; i++) reach[i] = used[i] > MOST[i] ? reach[i] * 0.97 : min(FAR[i], reach[i] * 1.01 + 0.02); // a jam brings more cars near than one can pay for: the levels draw closer
+      for (let i = 0; i < 3; i++) if (used[i] > MOST[i]) reach[i] *= 0.97; else if (used[i] + more[i] <= MOST[i]) reach[i] = step1(i); // a jam brings more cars near than one can pay for: the levels draw closer. Farther again only if nobody comes in who would be one too many: else cars that stand still changed their level all the time, each time as two sets of dots
     },
     dispose() { if (live === api) live = null; for (const o of wardrobe) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } for (const M of models.values()) { for (const r of M.rows) r?.dispose(); for (const r of M.sun || []) r.dispose(); M.pic?.dispose(); for (const k in M.mats) M.mats[k].dispose(); } models.clear(); unseen.dispose(); },
   };
