@@ -33,7 +33,7 @@ export function layOut(mesh, W, X, Y, kerbOf, round = 14) {
   }
   // leaves and litter: thousands of small pictures, each a little bent
   const L = W?.bits || [], base = LAY.loose * 16; for (let i = 0; i < L.length; i += BIT) {
-    const C = CELLS[NAMES[L[i + 5]]], z = L[i + 2], w = L[i + 3], h = C[5] * L[i + 4] * 0.5, c = Math.cos(w) * h, s = Math.sin(w) * h, seed = L[i + 7], T = [base + (z > 0 ? 8 : 0) + ((i / BIT) & 7), seed, Math.round((w / (2 * Math.PI)) * 256) & 255, 0], k = K.litter + C[0] - PAGE.leaves, f = pos.length / 3, up = L[i + 6] * h * 0.22;
+    const C = CELLS[NAMES[L[i + 5]]], z = L[i + 2], w = L[i + 3], h = C[5] * L[i + 4] * 0.5, c = Math.cos(w) * h, s = Math.sin(w) * h, seed = L[i + 7] & 255, T = [base + (z > 0 ? 8 : 0) + ((i / BIT) & 7), seed, Math.round((w / (2 * Math.PI)) * 256) & 255, L[i + 7] >> 8], k = K.litter + C[0] - PAGE.leaves, f = pos.length / 3, up = L[i + 6] * h * 0.22;
     for (let q = 0; q < 4; q++) { const u = q === 1 || q === 2 ? 1 : -1, v = q > 1 ? 1 : -1, dx = u * c - v * s, dy = u * s + v * c; add(L[i] - X + dx, L[i + 1] - Y + dy, z + up * (((seed >> (q * 2)) & 3) / 3), UP, k, T, (u > 0 ? C[3] : C[1]) / 512, (v > 0 ? C[2] : C[4]) / 512, [fit(dx), fit(dy), 0, 0]); }
     loose.push([T[0], seed & 1 ? [f, f + 1, f + 2, f, f + 2, f + 3] : [f, f + 1, f + 3, f + 1, f + 2, f + 3]]);
   }

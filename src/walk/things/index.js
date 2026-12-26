@@ -25,18 +25,19 @@ class Sort {
   flush() { if (!this.dirty.size) return false; this.changed = true; return true; }
 }
 export function createThings({ quality, group, renderer = null, load = null }) {
-  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null, grime = null;
+  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null, grime = null; const soon = [], was = { x: 0, y: 0, vx: 0, vy: 0 };
   const kindOf = (n) => K?.[n] || null;
   /** What varies from copy to copy follows from its place alone, so that it is the same after every walk around the block. */
   function copyOf(s, r) {
     const [x, y, z, h, k = 1, R, G, B, sz] = r, more = r[9] || {}, o = s.o, a = hash(x, y), b = hash(y, x, 1), c = hash(x, y, 2), d = hash(y, x, 3), tone = 1 + (b - 0.5) * (o.tone ?? 0.16), free = more.way === undefined; // `lean` with a `way` is meant exactly, alone it says how much of the usual
     return { x: x + (a - 0.5) * (o.shift || 0), y: y + (d - 0.5) * (o.shift || 0), z, h: h + (c - 0.5) * (o.turn ?? 0.05), k: k * (1 + (d - 0.5) * (o.size ?? 0.02)), sz: (sz ?? k) * (1 + (a - 0.5) * (o.size ?? 0.02)), r: (R ?? 1) * tone, g: (G ?? 1) * tone, b: (B ?? 1) * tone, seed: a, wear: (o.wear ?? 0.5) + (c - 0.5) * 0.7, dust: 0.45 + d * 1.0, glow: 1, ...more, lean: free ? (o.lean ?? 0.012) * (more.lean ?? 1) * a * a * 1.5 : more.lean ?? 0, way: free ? b * 6.283 : more.way, kind: kindOf(more.kind || (o.of ? o.of[Math.floor(hash(x, y, 5) * o.of.length)] : s.name)) };
   }
+  let leaves = 1; const heap = (r) => r[9]?.kind?.startsWith('leaves'), there = (r) => !heap(r) || hash(r[0], r[1], 12) < leaves; // heaps of leaves lie at the kerb when leaves lie in the streets, a few old ones all year
   const marks = new Map(), name = (M, q, kind) => `${kind.name}|${M[q + 12]}|${M[q + 13]}`; // what was taken: name and place -> its handle
   /** Every copy of a block of rows that is marked is gone again. */
   const strike = (ids) => { const M = pool.mats.image.data; for (const i of ids) if (marks.has(name(M, i * 16, pool.kind[i]))) pool.gone[i] = 1; };
   function sync() { // new and changed blocks of rows become copies
-    let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
+    let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.filter(there).map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
   }
   const same = (a, b, t) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > t) return false; return true; };
   /** The list of the eye, made anew when the eye has moved, turned or something has come. */
@@ -80,9 +81,16 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     live(reach = 420) { let block = null; const make = (c) => ({ ...c, kind: kindOf(c.kind) }); return { set(list) { if (block) pool.drop(block); block = K && list.length ? pool.add(null, list.map(make), reach) : null; }, at(i, c) { if (block) pool.put(block.ids[i], kindOf(c.kind), c); } }; },
     set hide(f) { hide = f; },
     /** Once per frame, before drawing. → something came or went */
+    /** How much of the year's leaves lies in the streets, 0..1 (ground/season.js): so many of the heaps are there. */
+    fallen(v) { const w = Math.max(0.05, Math.min(1, Math.round(v * 16) / 16)); if (w === leaves) return; leaves = w; for (const s of sorts) for (const [key, rows] of s.rows) if (rows.some(heap)) s.dirty.add(key); },
+    get leaves() { return leaves; },
     update(x, y) {
       frame++; if (!K) { let any = false; for (const s of sorts) if (s.dirty.size) any = true; return any; } const did = sync();
-      if (hide && pool.top) for (let i = 0; i < 90; i++) { turn = (turn + 1) % pool.top; const k = pool.kind[turn], a = turn * 4, A = pool.at; if (!k) continue; const d = Math.hypot(A[a] - x, A[a + 1] - y), was = pool.hid[turn], h = d > 22 && d < k.far[2] * 1.1 && hide(A[a], A[a + 1], A[a + 2], k.r + 1.2, k.r + 1.2, k.r + 1.2) ? 1 : 0; if (h !== was) { pool.hid[turn] = h; seen.v = -1; } }
+      if (hide && pool.top) { // What was behind a house and is nearer than forty metres is asked first and every few frames, those in the way of walking before the others: it must be there when the corner opens. Hidden is only what is hidden from here and from where the eye will be in half a second: a step of the eye is a step of the thing the other way
+        const vx = Math.abs(x - was.x) < 2 ? x - was.x : 0, vy = Math.abs(y - was.y) < 2 ? y - was.y : 0; was.x = x; was.y = y; was.vx += (vx - was.vx) * 0.15; was.vy += (vy - was.vy) * 0.15; const A = pool.at, ax = was.vx * 30, ay = was.vy * 30, l = Math.hypot(ax, ay) || 1;
+        const ask = (i) => { const k = pool.kind[i], a = i * 4; if (!k) return; const d = Math.hypot(A[a] - x, A[a + 1] - y), r = k.r + 1.2, h = d > 22 && d < k.far[2] * 1.1 && hide(A[a], A[a + 1], A[a + 2], r, r, r) && (l < 0.05 || hide(A[a] - ax, A[a + 1] - ay, A[a + 2], r, r, r)) ? 1 : 0; if (h !== pool.hid[i]) { pool.hid[i] = h; seen.v = -1; } };
+        if (frame % 4 === 0) { soon.length = 0; const late = []; for (let i = 0; i < pool.top; i++) if (pool.hid[i] && pool.kind[i]) { const dx = A[i * 4] - x, dy = A[i * 4 + 1] - y; if (dx * dx + dy * dy < 1600) ((dx * ax + dy * ay) / l >= -4 ? soon : late).push(i); } for (const i of late) soon.push(i); } const n = Math.min(60, Math.ceil(soon.length / 4)), from = (frame % 4) * n; for (let q = from; q < Math.min(soon.length, from + n); q++) ask(soon[q]); for (let i = 0; i < 90 - n; i++) { turn = (turn + 1) % pool.top; ask(turn); }
+      }
       return did;
     },
     dispose() { eyeList.dispose(); for (const l of [...sun.values(), ...cams.values()]) l.dispose(); pool.mats.dispose(); pool.more.dispose(); for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); } },

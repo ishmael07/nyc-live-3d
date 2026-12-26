@@ -5,11 +5,15 @@ import { CS, chunkAt, chunkOrigin, tileAt } from './tile.js';
 import { GN, H, KERB } from './build.js';
 import { shade } from './shade.js';
 import { LAYERS } from './surface.js';
-import { VERTEX, HEAD, BODY, ROUGH, METAL, NORMAL } from './ground/glsl.js';
+import { VERTEX, HEAD, BODY, ROUGH, METAL, NORMAL, GLOSS } from './ground/glsl.js';
 import { createFilm } from './ground/film.js';
 import { cutVersion, lost, folded, setCut } from './gfx/cut.js';
 import { lines } from '../live/structure.js';
 import { createWork } from './work.js';
+import { flight } from './ground/pits.js';
+import { PACK } from './pack.js';
+import { AREA } from './snowfield.js';
+import { SEASON } from './ground/season.js';
 import { year } from '../year.js';
 import { hills } from '../height.js';
 
@@ -23,13 +27,13 @@ export function createStreets({ quality, base, pits = [], land = null }) {
 
   // ---------------------------------------------------------------- materials
   const dots = new Uint8Array(256 * 256 * 4); { let s = 7; for (let i = 0; i < dots.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; dots[i] = s >>> 24; } } const noi = new THREE.DataTexture(dots, 256, 256); noi.wrapS = noi.wrapT = THREE.RepeatWrapping; noi.magFilter = noi.minFilter = THREE.LinearFilter; noi.needsUpdate = true; // loose numbers; one look between four of them is the soft noise that used to cost four hashes
-  const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...MAT };
+  const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...PACK, ...AREA, ...SEASON, ...MAT };
   // Each block has materials of its own (the program is shared): three.js does not send new values between two things of the same material.
   const pool = [], own = () => ({ uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() } }), makeGround = (mine) => { const ground = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 }); ground.userData.hill = 'drape hq.xy ((kind>2.5&&kind<3.5&&hq.z<-1.)?1.6:1e4)'; /* the foot of a quay lies under the water, however high its wall stands on the hills */
   /*hill:drape*/ ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, mine); const put = (k, a, b) => { s[k] = s[k].replace(a, b); }, V = 'vertexShader', P = 'fragmentShader';
     put(V, '#include <common>', `#include <common>\n${VERTEX.head}`); put(V, '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX.body}`); put(V, '#include <project_vertex>', `#include <project_vertex>\n${VERTEX.tail}`);
-    put(P, '#include <common>', `#include <common>\n${text.head}`); put(P, '#include <map_fragment>', text.body); put(P, '#include <roughnessmap_fragment>', ROUGH); put(P, '#include <metalnessmap_fragment>', METAL); put(P, '#include <normal_fragment_maps>', NORMAL);
+    put(P, '#include <common>', `#include <common>\n${text.head}`); put(P, '#include <map_fragment>', text.body); put(P, '#include <roughnessmap_fragment>', ROUGH); put(P, '#include <metalnessmap_fragment>', METAL); put(P, '#include <normal_fragment_maps>', NORMAL); put(P, '#include <lights_physical_fragment>', GLOSS);
   };
   ground.customProgramCacheKey = () => (low ? 'ground low' : 'ground'); return shade(ground, { wet: 0 }); }, text = { head: HEAD(low), body: BODY(low) };
   const coat = () => { const c = pool.pop(); if (c) return c; const mine = own(); return { mine, ground: makeGround(mine) }; }, film = low ? null : createFilm(G);
@@ -105,7 +109,7 @@ export function createStreets({ quality, base, pits = [], land = null }) {
   function wantTile(tx, ty) { const k = `${tx}/${ty}`; if (tiles.has(k)) return; tiles.set(k, null); ask({ graph: [tx, ty] }, {}, tx + ty).then((g) => { if (tiles.has(k)) { tiles.set(k, g); api.version++; api.levels?.fell?.(g.trees, tx, ty, () => api.version++); } }, () => tiles.delete(k)); }
   let lx = 1e9, ly = 0, vx = 0, vy = 0; const detail = (c) => { if (!c.floor) return; const d = Math.hypot(Math.max(0, Math.abs(c.ox + CS / 2 - vx) - CS / 2), Math.max(0, Math.abs(c.oy + CS / 2 - vy) - CS / 2)); c.floor.geometry.drawRange.count = c.cuts[d < VIEW[0] ? 2 : d < VIEW[1] ? 1 : 0]; if (c.film) c.film.visible = d < 60; }; // how much of a block is drawn: sprayed marks, cracks and litter only near by
   const api = {
-    group, chunks, tiles, version: 0, on, levels: null /* highways above and below, once index.js has made them: levels/index.js */, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, dry, bank, around, H, get, G, get reach() { return R; },
+    group, chunks, tiles, flights: pits.map(flight).filter(Boolean) /* the stairs of the subway */, version: 0, on, levels: null /* highways above and below, once index.js has made them: levels/index.js */, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, dry, bank, around, H, get, G, get reach() { return R; },
     /** In the river? */
     wet(x, y) { const c = get(x, y); return !!c?.wet && c.wet[Math.min(GN - 1, Math.max(0, ((y - c.oy) / H) | 0)) * GN + Math.min(GN - 1, Math.max(0, ((x - c.ox) / H) | 0))] > 0; },
     /** The nearest place on dry land, as far as it is loaded. */

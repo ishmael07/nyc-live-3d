@@ -14,7 +14,8 @@ import { works, BOX, FREE, OVER } from '../src/walk/ground/pieces.js';
 import { trim, layOut, layOver } from '../src/walk/ground/lay.js';
 import { crossings, islandsOf, outside, within, paintIslands } from '../src/walk/ground/islands.js';
 import { dryRects } from '../src/walk/ground/shores.js';
-import { litter, fallen, leavesOf, BIT, NAMES } from '../src/walk/ground/litter.js';
+import { GROUPS, groupOf, lying } from '../src/walk/ground/season.js';
+import { litter, leavesOf, BIT, NAMES } from '../src/walk/ground/litter.js';
 import { WALK, KERBS, zone, walkOf, kerbOf, crowdOf } from '../src/walk/ground/where.js';
 
 const root = new URL('../public/data/map/', import.meta.url), open = (f) => { const b = readFileSync(new URL(f, root)); return new PMTiles({ getKey: () => f, getBytes: async (o, l) => ({ data: b.buffer.slice(b.byteOffset + o, b.byteOffset + o + l) }) }, undefined, async (d) => (d.byteLength && new Uint8Array(d)[0] === 31 ? new Uint8Array(gunzipSync(Buffer.from(d))).slice().buffer : d)); };
@@ -101,7 +102,7 @@ test('lanes are counted across the street without a step from point to point', (
   assert.ok(n > 3000 && bad < n * 0.02, `${bad} steps at ${n} points`);
 });
 test('leaves follow the trees and the month, butts follow the people', () => {
-  assert.ok(fallen(new Date(2026, 10, 20)) > 3 * fallen(new Date(2026, 3, 20)) && fallen(new Date(2026, 11, 25)) > 0.3 && fallen(new Date(2026, 6, 1)) < 0.12); assert.deepEqual(leavesOf(5), ['ginkgo1', 'ginkgo2']); assert.equal(leavesOf(26).length, 0);
+  const on = (d) => GROUPS.map((g) => lying(g, d)); assert.ok(on(324).every((v, i) => i === 3 || v > 0.35), `${on(324)}`); assert.ok(on(182).every((v) => v < 0.12) && on(110).every((v) => v < 0.2)); assert.ok(on(300)[0] > on(300)[2], 'locusts are early, planes late'); assert.equal(groupOf(5), 4); assert.deepEqual(leavesOf(5), ['ginkgo1', 'ginkgo2']); assert.equal(leavesOf(26).length, 0);
   const T = SQUARE, at = sampler(T.F.road), sum = (lie) => { let n = 0, leaf = 0; for (let j = 1; j < 6; j++) for (let i = 1; i < 6; i++) { const L = litter(T, [], T.bins.get(j * CH + i), { X: i * CS, Y: j * CS, lie }); assert.equal(L.length % BIT, 0); for (let k = 0; k < L.length; k += BIT) { const [x, y, z, , size, no] = L.slice(k, k + BIT), d = at(x, y); assert.ok(x >= i * CS && x < (i + 1) * CS && y >= j * CS && y < (j + 1) * CS && size > 0.3 && size < 1.6 && NAMES[no]); assert.equal(z, d > 0 ? KERB : 0); n++; if (CELLS[NAMES[no]][0] === PAGE.leaves) leaf++; } } return [n, leaf]; };
   const nov = sum(1), jul = sum(0.07); assert.ok(nov[1] > 4 * jul[1] && nov[1] > 100, `${nov} and ${jul}`); assert.ok(jul[0] - jul[1] > 300); assert.deepEqual(litter(T, [], undefined, { X: CS, Y: CS, lie: 1 }), litter(T, [], undefined, { X: CS, Y: CS, lie: 1 })); assert.ok(litter(T, [], undefined, { X: CS, Y: CS, lie: 1, low: true }).length <= 260 * BIT);
 });

@@ -15,7 +15,7 @@ import { layout } from '../src/walk/city/grammar.js';
 import { env, updateEnv } from '../src/env.js';
 import { onPost, POSTS, CELLS } from '../src/walk/things/slaps.js';
 import { LAWN } from '../src/walk/ground/glsl.js';
-const { createGrass } = await import('../src/walk/grass.js'); // after the hook that reads .json files
+const { createGrass, DULL } = await import('../src/walk/grass.js'); // after the hook that reads .json files
 test('every page of the ground is in the four files, in the size each quality pays for', () => {
   const n = Object.keys(PAGE).length; assert.deepEqual(Object.values(PAGE), [...Array(n).keys()]); for (const k of Object.keys(SPAN)) assert.ok(k in PAGE && SPAN[k] > 0.4 && SPAN[k] < 1.3, k);
   let all = 0; for (const q of ['high', 'low']) for (const k of ['a', 'n']) { const b = readFileSync(new URL(`../public/data/walk/mat/ground_${k}.${q}.ktx2`, import.meta.url)); assert.equal(b.readUInt32LE(20), q === 'high' ? 512 : 256); assert.equal(b.readUInt32LE(32), n, `${k}.${q}: pages`); all += b.length; } assert.ok(all < 4.2e6, `${all} bytes`);
@@ -61,3 +61,6 @@ test('stickers on posts lie on the shaft, at the height of hands, always the sam
   for (const n of Object.keys(POSTS)) { const c = { x: 5, y: 7, z: 0.15, h: 1, k: 1, sz: 1, lean: 0.02, way: 0 }, a = onPost([], n, c); assert.equal(a.length % 8, 0); assert.ok(a.length > 30 && a.every(Number.isFinite)); assert.deepEqual(a, onPost([], n, c));
     for (let i = 0; i < a.length; i += 8) { assert.ok(a[i + 2] > 0.8 && a[i + 2] < 2.5); assert.ok(a[i + 4] > 0.05 && a[i + 4] < 0.12 && a[i + 5] / a[i + 4] < 1.5); assert.ok(a[i] > 5 && a[i] < 5.06 && a[i + 7] >= 0 && a[i + 7] < CELLS); } }
 });
+
+test('the picture of the lawn that the blades read is smooth, and it knows the kerb', () => { const G = createGrass({ low: true, bare: { value: 0 }, streets: { G: { uTurf: { value: new THREE.Vector4() } }, turf: () => -1, kerb: (x) => x, get: () => null, loading: 0, H: 1.2 } }), u = G.fall.material.uniforms.uMask.value; assert.equal(u.magFilter, THREE.LinearFilter); assert.equal(G.fall.material.uniforms.uCrowns.value.magFilter, THREE.LinearFilter); G.update({ player: { x: 0, y: 0, z: 0 } }); const M = u.image.data, n = Math.sqrt(M.length / 4), row = Array.from({ length: n }, (_, i) => M[(n * (n >> 1) + i) * 4 + 3]); assert.ok(row[0] < 45 && row[n - 1] === 255 && Math.abs(row[n >> 1] - 140) < 20, `${row[0]} ${row[n >> 1]} ${row[n - 1]}`); });
+test('blades of grass do not mirror a low sun', () => { assert.ok(DULL.includes('F=f0*.2+.05*pow(') && DULL.includes('.05*ab.y)*more')); });

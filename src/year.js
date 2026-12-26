@@ -8,9 +8,11 @@
 //   year.month, year.parts(t)   0..11, and { y, m: 0..11, d: 1..31 } of the shown day
 //   year.season             'winter' | 'spring' | 'summer' | 'autumn' of the shown day;  year.at('summer') = 196, its day
 //   year.set({ season: 'autumn' })   'date' (today), a season, or a day 1..365. Also weather: '' (nothing chosen) | 'real' | 'date' | a word walk/weather.js knows, and ground: 'auto' | 'none' | 'fresh' | 'old'. These two are only kept here: walk/weather.js and the snow act on them
+//   year.state              what that day does to trees, lawns, beds, insects and air: { leaf, bare, young, colour, dry, fallen, blossom, petals, litter, grass, beds, heat, hot, cold, haze ... }, all told in pheno.js;  year.tree(species, x, y, out): one tree [leaf, young, colour, dry, blossom, lying, petals, row]
 //   year.jump({ ... })      the same without the four seconds: tests, pictures, a reload
 //   year.on((year, what) => {})   what: 'date' when another day was chosen, 'run' at most four times a second until year.day has arrived, 'weather' for the other two. Gives back what ends it. Midnight is not told: ask again now and then
 //   worker.postMessage({ ..., year: year.plain() }), in the worker year.take(m.year): a worker has no localStorage and would show today
+import { cityOn, treeOf } from './pheno.js';
 const DAY = 86400000, HOUR = 3600000, KEY = 'year', RUN = 4000, { floor, abs, min, max } = Math;
 /** The day in the middle of each season's best weeks: coldest; Kwanzan cherries open; high summer; the week of the colours. */
 export const DAYS = { winter: 25, spring: 108, summer: 196, autumn: 309 };
@@ -43,7 +45,9 @@ export function createYear({ now = Date.now, store = null, wait = (f, ms) => { c
     const was = api.day, before = JSON.stringify(C), date = read(o); if (JSON.stringify(C) === before) return; try { store?.setItem(KEY, JSON.stringify(C)); } catch { /* a private window */ }
     if (!date) return tell('weather'); from = was; t0 = slow ? now() : -1e15; const n = ++turn; tell('date'); const step = () => { if (n !== turn) return; tell('run'); if (api.running) wait(step, 250); }; if (slow) wait(step, 250);
   }
+  const S = { day: -1 }; // the city of the day, worked out anew when the day has moved by a fortieth
   const api = {
+    get state() { const d = api.day; return abs(d - S.day) < 0.025 ? S : cityOn(d, S); }, tree: (no, x, y, out) => treeOf(no, x, y, api.day, out),
     get choice() { return { ...C }; }, get weather() { return C.weather; }, get ground() { return C.ground; }, /** Is it today's date? */ get real() { return C.season === 'date'; },
     now(t = now()) { return t + shift(t); }, get date() { return new Date(api.now()); }, get running() { return now() - t0 < RUN; },
     get day() { const d = dayAt(api.now()), k = max(0, min(1, (now() - t0) / RUN)); if (k >= 1) return d; const way = ((((from - d + 182.5) % 365) + 365) % 365) - 182.5; return round(d + way * (1 - k * k * (3 - 2 * k))); }, // the shorter way round the year

@@ -104,8 +104,8 @@ void main(){ float d=distance(aP.xy,uBk.xy), tree=step(1.5,position4.w), at=mix(
   float pitch=(1.-tree)*step(aS.x,13.)*step(aP.w,8.)*step(.3,vR), low=mix(1.,.70,pitch), z=tree>.5?position4.z*aS.x:(position4.z<.5?0.:position4.z<1.5?low:1.)*(aS.x-.35); vec3 n=normal; if(vPart>.5&&vPart<1.5) n=normalize(vec3(0.,normal.y*(1.-low)*aS.x,aP.w)); vNn=vec3(R*n.xy,n.z);
   vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; /*hill:stand aP.xy*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
 const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT; uniform float uWinter;
-void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
-  if(vPart>1.5){ c=mix(mix(vec3(.048,.070,.022),vec3(.075,.094,.030),vR),mix(vec3(.078,.069,.062),vec3(.118,.103,.090),vR),uWinter*step(.12,fract(vR*9.7))); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
+uniform vec4 uCrown, uTurn; /* the green of the crowns and how full they are; the colour of autumn and how many have it */ void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
+  if(vPart>1.5){ float own=fract(vR*9.7), hue=fract(vR*23.1); vec3 turned=uTurn.rgb*mix(vec3(1.25,.62,.55),vec3(1.,1.15,.9),hue); c=mix(mix(vec3(.078,.069,.062),vec3(.118,.103,.090),vR),mix(uCrown.rgb*(.8+.45*vR),turned,smoothstep(own-.12,own+.12,uTurn.w*1.24-.12)),own<.08?1.:smoothstep(hue*.5,hue*.5+.5,uCrown.w)); if(own<.08) c=vec3(.030,.046,.026); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
   else if(vPart>.5) c=mix(vec3(.095,.088,.082),vec3(.200,.180,.160),fract(vR*7.3));
   else { float l=mod(vT,4.), warm=step(3.5,vT); c=mix(vec3(.30,.31,.31),vec3(.33,.19,.13),warm)*(.62+.34*l)*(.85+.3*fract(vR*5.1)); vec2 g=vec2(vL.x/2.7+vR*9.,vL.y/3.), f=abs(fract(g)-.5), i=floor(g); float see=1.-smoothstep(.5,1.6,px), w=mix(.19,step(f.x,.2)*step(f.y,.28),see)*step(vL.y,vL.z-.8), h=fract(sin(dot(i,vec2(12.98,78.23))+vR*631.)*43758.5); c=mix(c,vec3(.035,.042,.05),w*.8);
     glow=uDark*w*mix(.24,step(.70,h)*(.5+h*.5),1.-smoothstep(1.6,4.,px))*(see>.5?1.:.8); }
@@ -115,8 +115,10 @@ void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0
   #endif
 }`;
 /** cells: from readBank. Drawn only when wide water is near or the eye is high; the squares in view are copied over when the look has turned or the player has moved. */
+/** What the crowns beyond the water wear; trees.js sets it by the day. */
+export const CROWNS = { uCrown: { value: new THREE.Vector4(0.060, 0.098, 0.030, 1) }, uTurn: { value: new THREE.Vector4(0.24, 0.13, 0.03, 0) } };
 export function createBank({ low, cells, bare }) {
-  const FROM = low ? 950 : 1500, REACH = low ? 2300 : 4600, U = { ...W, ...CUT, uWinter: bare, uBk: { value: new THREE.Vector4(0, 0, FROM, REACH) } }, mat = new THREE.ShaderMaterial({ name: 'other bank', uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: BANK_VS, fragmentShader: OUT2 + HEAD + BANK_FS, side: THREE.DoubleSide }), group = new THREE.Group(), near = [], order = (a, b) => a.d - b.d;
+  const FROM = low ? 950 : 1500, REACH = low ? 2300 : 4600, U = { ...W, ...CUT, ...CROWNS, uWinter: bare, uBk: { value: new THREE.Vector4(0, 0, FROM, REACH) } }, mat = new THREE.ShaderMaterial({ name: 'other bank', uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: BANK_VS, fragmentShader: OUT2 + HEAD + BANK_FS, side: THREE.DoubleSide }), group = new THREE.Group(), near = [], order = (a, b) => a.d - b.d;
   const sets = (low ? [700, 900] : [3600, 5200]).map((most, k) => { const g = bankShape(k), P = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), Q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); P.setUsage(THREE.DynamicDrawUsage); Q.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', P); g.setAttribute('aS', Q); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; group.add(m); return { most, g, P, Q, m }; }); let sx = 1e9, sy = 0, sa = 9, wide = 0;
   return {
     group, stats: () => ({ houses: sets[0].g.instanceCount, trees: sets[1].g.instanceCount, triangles: sets.reduce((n, s) => n + (s.m.visible ? (s.g.index.count / 3) * s.g.instanceCount : 0), 0) }),
