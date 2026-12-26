@@ -25,8 +25,9 @@ import { createLaw } from './law.js';
 import { createGoods } from './goods.js';
 import { createJobs } from './jobs.js';
 import { createSounds } from './sounds.js';
+import { createPhys } from '../phys/index.js';
 
-export const PARTS = { drive: createDrive, wheels: createWheels, rooms: createRooms, folk: createFolk, law: createLaw, goods: createGoods, jobs: createJobs, sounds: createSounds };
+export const PARTS = { phys: createPhys, drive: createDrive, wheels: createWheels, rooms: createRooms, folk: createFolk, law: createLaw, goods: createGoods, jobs: createJobs, sounds: createSounds };
 export function events() { const L = new Map(); return { on(n, f) { let s = L.get(n); if (!s) L.set(n, (s = new Set())); s.add(f); return () => s.delete(f); }, emit(n, d = {}) { for (const f of L.get(n) || []) try { f(d); } catch (e) { console.error(n, e); } } }; }
 /** deps: { app, walk, ctl, me, low, root, group: what is seen in the street and through the windows, set(name, text) ... } */
 export function createPlay(deps) {

@@ -1,5 +1,6 @@
 // The material of a person: a mesh moved by the bones and the face shapes of a row of the pose texture, with skin that lets light in, eyes that are real balls, hair in strands and cloth with a weave.
 // The bodies come from scripts/people/bake.py, see body.js; what a row of the pose texture holds is written down at WIDTH.
+import { GLSL_WIND, WIND } from '../gfx/wind.js';
 import * as THREE from 'three';
 import { shade, W } from '../shade.js';
 
@@ -43,6 +44,11 @@ vec3 face(vec3 p,float seed){
   shape(15.,gShut,d); shape(16.,gShut,d); shape(17.,max(m.w,0.),d); shape(18.,max(-m.w,0.),d); if(m.y>0.) shape(24.,m.y*2.,d); else shape(25.,-m.y*2.,d); if(m.z>0.) shape(26.,m.z*3.2*(1.-gShut),d); else shape(27.,-m.z*1.5*(1.-gShut),d); // the lids go along with the eyes
   for(int k=0;k<3;k++){ vec4 s=row(${SAY}+k,aAnim.x); shape(s.x,s.y,d); shape(s.z,s.w,d); } return p+d*uHead.y; }
 #endif`;
+/** The hem of a long coat and the ends of a scarf in the wind: only the side away from it lifts, so that no leg comes through the cloth. n: normal in the body's frame, z: height in the rest pose, part: see PARTS, s: a number of his own. */
+const BLOWN = /* glsl */ `
+vec3 blown(vec3 n, float z, float part, float s){
+  float hem=part>8.5&&part<9.5?smoothstep(.96,.50,z):part>10.5&&part<11.5?.5*smoothstep(1.36,1.12,z):0.; if(hem<=0.) return vec3(0.); vec2 w=windAt(instanceMatrix[3].xy), l=vec2(dot(instanceMatrix[0].xy,w),dot(instanceMatrix[1].xy,w)); float v=length(w); if(v<.6) return vec3(0.); l/=max(length(l),1e-4);
+  float way=uWindR.z/1248., k=hem*max(0.,dot(n.xy,l))*min(.17,.0065*v*v/(1.+.03*v*v)); k*=.62+.28*sin(6.2832*(430.*way+s)-z*7.)+.16*sin(6.2832*(710.*way+s*3.)+z*11.); return vec3(l*k,k*.28); }`;
 const PAINT = /* glsl */ `
 varying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH; // vP: place in the bind pose, thin. vT: along u (view) and which side the third axis is; eyes: the head's x axis. vE: eyes: the head's z axis. vI: number of its own, gone, part, thing in hand. vLook: lids, eyes. vC, vH: tint of the part, of the hair
 uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2], uTone[16]; uniform float uNoHead, uStrong[16];
@@ -96,14 +102,14 @@ const SUN = 'sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix))'
 export function bodyMaterial(bones, outfits, u, level = 'fine') {
   const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define NEARBY\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
   /*hill:legs*/ mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
+    Object.assign(s.uniforms, U, WIND);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\n${level === 'lean' ? '' : GLSL_WIND + BLOWN}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
       .replace('#include <beginnormal_vertex>', `vec4 pX,pY,pZ; pose(pX,pY,pZ); int oRow=int(aAnim.w+.5); vec4 c0=texelFetch(uCols,ivec2(0,oRow),0); vec3 pRest=position;
         #ifdef FACE
           pRest=face(position,c0.a);
         #endif
         vec3 nRest=normalize(normal+gDn), objectNormal=normalize(turn(pX,pY,pZ,nRest));`)
-      .replace('#include <begin_vertex>', 'vec3 transformed=bodySize(put(pX,pY,pZ,press(pRest)));')
+      .replace('#include <begin_vertex>', `vec3 transformed=bodySize(put(pX,pY,pZ,press(pRest)));${level === 'lean' ? '' : '\n transformed+=blown(objectNormal,position.z,aPart.x,c0.a);'}`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { int part=int(aPart.x+.5); vU=uv; vP=vec4(position,aPart.y/255.); vI=vec4(c0.a,aBody.w,aPart.x,aBody.z); vC=part==0||part==5?c0.rgb:texelFetch(uCols,ivec2(part,oRow),0).rgb; vH=texelFetch(uCols,ivec2(1,oRow),0).rgb; vec4 md=row(${MOOD},aAnim.x); vLook=vec3(gShut,md.yz); mat3 V3=mat3(viewMatrix)*mat3(instanceMatrix);
           if(part==3){ vT=vec4(V3*turn(pX,pY,pZ,vec3(1.,0.,0.)),1.); vE=V3*turn(pX,pY,pZ,vec3(0.,0.,1.)); } else { vT=vec4(V3*turn(pX,pY,pZ,aTan.xyz),aTan.w); vE=vec3(0.); } }`);

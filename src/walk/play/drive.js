@@ -14,6 +14,7 @@ import { Track, createBrain, lights, past } from './car/bot.js';
 import { createGuide } from './car/guide.js';
 import { createCab, isCab } from './car/cab.js';
 import { createFx } from './car/fx.js';
+import { buzz as thrum } from './buzz.js';
 const { min, max, abs, hypot, cos, sin, sign, atan2, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), pick = (L) => L[Math.floor(Math.random() * L.length)];
 /** What people call it: the button says "Take the cab". */
 export const NAMES = ['sedan', 'SUV', 'cab', 'cab', 'van', 'box truck', 'big SUV', 'cab', 'police car', 'pickup', 'minivan', 'hatchback', 'wagon', 'off-roader', 'old sedan'];
@@ -92,7 +93,7 @@ export function createDrive(play) {
     const b = c.b, d = { vx: b.vx, vy: b.vy, by: c === car ? me : c }; if (c === car) { chase.jolt(min(4, v * 0.5)); buzz(60, 0.4); } play.sound('thud', p, min(1, v / 8)); play.emit('crash', { car: c, speed: v, with: 'person', x: p.x, y: p.y, who: p }); if (play.folk?.struck) play.folk.struck(p, d); else { p.hit = v > 3 ? 1.2 : 0.6; p.hx = (b.vx || 0) * 0.35; p.hy = (b.vy || 0) * 0.35; p.mad = 3; }
     if (c === car && v > 1.6) play.law?.crime?.('hit', { x: p.x, y: p.y, who: p });
   }
-  function buzz(ms, k) { try { if (ctl.st.touch) navigator.vibrate?.(ms); const g = navigator.getGamepads?.()?.[0]; g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k * 0.6 }); } catch { /* no motor */ } }
+  function buzz(ms, k) { thrum(ms, k); } // play/buzz.js: one motor for everything, and one switch
 
   // ================================================================ others at the wheel
   function bot(c0, plan = {}) {

@@ -1,5 +1,6 @@
 // How the houses look: one table with the colours and measures of every building, and the shaders that read it.
 // far = flat walls, windows drawn in the shader; near = walls with real openings; part = windows, trim, iron, shops; sign = lettering.
+import { WIND } from '../gfx/wind.js';
 import * as THREE from 'three';
 import { W, HEAD, OUT2 } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
@@ -75,7 +76,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF
   if(L<=.001){ gone(); return; } house(row,slot,int(aBld.y+.5),0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position); }`;
-const PART_VS = VERT + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine;
+const PART_VS = VERT + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine; uniform vec4 uWindV, uWindR;
 // position.x = number of the corner in its piece, iP = piece << 16 | record of the part (lod.js)
 void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2 ra=ivec2((rc&255)*4,rc>>8), va=ivec2((vn&255)*4,vn>>8); vec4 iC=texelFetch(uRec,ra+ivec2(2,0),0), iD=texelFetch(uRec,ra+ivec2(3,0),0), P0=texelFetch(uPiece,va,0); int slot=int(P0.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); if(iD.w>.5) L=min(L,1.); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
 #ifdef DEPTH
@@ -88,6 +89,7 @@ void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2
   house(row,slot==13&&abs(aNor.x)>90.?20:slot==0&&(fl&(1<<23))!=0?16:slot,fl,int(iC.y+.5)); // jambs of side windows: the bricks of the side
 #endif
   vec3 q=P0.xyz+P1.xyz*iB.z+P2.xyz*iB.w+P3.xyz*iC.x, T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y;
+  if(slot==23&&q.y<-.2&&q.z>.4){ float w=min(uWindV.z,14.), t=6.2831853*uWindR.z/1248.; p.xy+=N.xy*(.0045*w)*(.7*sin(t*500.+iA.x+q.x*3.7)+.4*sin(t*830.+iA.y-q.x*6.1)); p.z+=.0012*w*sin(t*500.+iA.x+q.x*3.7); } // the valance of an awning flaps
 #ifndef DEPTH
   vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vO=N.xy*(1.-n.z*n.z)*clamp(.5-q.z,0.,.5); vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
 #endif
@@ -371,7 +373,7 @@ export function once(fs) {
 /** Table of the houses and all materials. rows(n) hands out n neighbouring rows, or -1. */
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
-  const U = { ...W, ...MAT, ...SKY, ...SKIN, ...HOURS, uBld: { value: bld }, uPiece: { value: null }, uRec: { value: null }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uCold: { value: cold() }, ...ROOMU, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1, HOUSE: 1 } : { FADE: 1 };
+  const U = { ...W, ...WIND, ...MAT, ...SKY, ...SKIN, ...HOURS, uBld: { value: bld }, uPiece: { value: null }, uRec: { value: null }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uCold: { value: cold() }, ...ROOMU, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1, HOUSE: 1 } : { FADE: 1 };
   const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
     U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, once(PART_FS), { side: THREE.DoubleSide }, F1), make(PART_VS, once(PART_FS), { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, once(SIGN_FS)), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
