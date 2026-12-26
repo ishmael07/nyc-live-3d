@@ -7,18 +7,24 @@ const arch = (a, b, p) => (t) => pow(sin(PI * cl(a + t * b, 0, 1)), p);
 export const SPECIES = {
   plane: { h: 17, cr: 6.4, cb: 0.27, lead: 0.62, ang: [64, 30], lift: 0.34, n1: 13, b1: 1.25, b2: 1.55, prof: arch(0.16, 0.8, 0.55), curl: 0.34, dbh: 0.55, card: 1.25, leaf: 'plane', bark: 'plane', wood: [0x847b6a, 0x6b6355] },
   locust: { h: 12.5, cr: 5.2, cb: 0.27, lead: 0.3, ang: [52, 26], lift: 0.2, n1: 7, b1: 1.35, b2: 1.5, prof: arch(0.25, 0.68, 0.6), curl: 0.5, dbh: 0.3, card: 1.1, leaf: 'locust', bark: 'locust', wood: [0x6d665d, 0x59534c] },
-  pear: { h: 9.5, cr: 2.9, cb: 0.22, lead: 0.45, ang: [36, 13], lift: 0.4, n1: 17, b1: 2.1, b2: 2.3, prof: (t) => arch(0.17, 0.8, 0.8)(t) * (1 - 0.18 * t), curl: 0.18, dbh: 0.25, card: 0.8, leaf: 'oval', bark: 'pear', wood: [0x66605a, 0x4f4a46] },
+  pear: { h: 9.5, cr: 2.9, cb: 0.22, lead: 0.45, ang: [36, 13], lift: 0.4, n1: 17, b1: 2.1, b2: 2.3, prof: (t) => arch(0.17, 0.8, 0.8)(t) * (1 - 0.18 * t), curl: 0.18, dbh: 0.25, card: 0.8, leaf: 'oval', bark: 'pear', wood: [0x66605a, 0x4f4a46], flower: true },
   pinoak: { h: 17, cr: 5.2, cb: 0.2, lead: 0.97, ang: [101, 36], lift: 0.03, n1: 34, b1: 1.8, b2: 2, prof: (t) => 0.18 + 0.86 * pow(1 - t, 0.75), curl: 0.17, dbh: 0.48, card: 1, leaf: 'oak', bark: 'pinoak', wood: [0x756d63, 0x5d564f] },
   ginkgo: { h: 12.5, cr: 3.4, cb: 0.24, lead: 0.92, ang: [62, 32], lift: 0.2, n1: 17, b1: 1.35, b2: 1.5, prof: (t) => 0.35 + 0.65 * arch(0.2, 0.72, 0.9)(t), curl: 0.13, dbh: 0.3, card: 1, leaf: 'fan', bark: 'ginkgo', wood: [0x8b8375, 0x736b5f] },
   maple: { h: 12, cr: 4.7, cb: 0.24, lead: 0.42, ang: [57, 22], lift: 0.28, n1: 13, b1: 1.7, b2: 1.9, prof: arch(0.17, 0.78, 0.5), curl: 0.22, dbh: 0.38, card: 0.95, leaf: 'maple', bark: 'maple', wood: [0x767069, 0x5f5953] },
   zelkova: { h: 12, cr: 4.9, cb: 0.22, lead: 0.24, ang: [38, 14], lift: 0.1, n1: 11, b1: 1.9, b2: 2.1, prof: (t) => pow(cl(0.12 + t * 1.05, 0, 1), 0.75) * pow(cl(1.12 - t, 0, 1), 0.32), curl: 0.17, dbh: 0.34, card: 0.95, leaf: 'oval', bark: 'zelkova', wood: [0x736a63, 0x5a534e] },
-  pagoda: { h: 12.5, cr: 5.4, cb: 0.24, lead: 0.34, ang: [60, 28], lift: 0.25, n1: 10, b1: 1.5, b2: 1.7, prof: arch(0.2, 0.74, 0.5), curl: 0.5, dbh: 0.36, card: 1.05, leaf: 'locust', bark: 'maple', wood: [0x6c6d5c, 0x55554a] },
+  pagoda: { h: 12.5, cr: 5.4, cb: 0.24, lead: 0.34, ang: [60, 28], lift: 0.25, n1: 10, b1: 1.5, b2: 1.7, prof: arch(0.2, 0.74, 0.5), curl: 0.5, dbh: 0.36, card: 1.05, leaf: 'locust', bark: 'maple', wood: [0x6c6d5c, 0x55554a], flower: true },
   linden: { h: 11.5, cr: 3.7, cb: 0.2, lead: 0.8, ang: [66, 24], lift: 0.3, n1: 22, b1: 1.9, b2: 2.1, prof: (t) => arch(0.22, 0.76, 0.62)(t) * (1 - 0.25 * t), curl: 0.18, dbh: 0.32, card: 0.85, leaf: 'maple', bark: 'maple', wood: [0x6d655d, 0x554e49] },
   conifer: { h: 12, cr: 2.9, cb: 0.07, lead: 0.98, ang: [96, 58], lift: 0.02, n1: 44, b1: 1.9, b2: 2, prof: (t) => 0.06 + 0.94 * pow(1 - t, 0.85), curl: 0.1, dbh: 0.3, card: 1.05, leaf: 'needle', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
+  // low, wide and crooked, with bark that shines like metal and is ringed across: cherries, crab apples, magnolias, dogwoods
+  cherry: { h: 6.6, cr: 3.5, cb: 0.22, lead: 0.24, ang: [58, 24], lift: 0.16, n1: 10, b1: 2, b2: 2.2, prof: (t) => pow(cl(0.2 + t * 1.1, 0, 1), 0.6) * pow(cl(1.1 - t, 0, 1), 0.4), curl: 0.34, dbh: 0.24, card: 0.8, leaf: 'oval', bark: 'cherry', wood: [0x6a5a54, 0x50443f], flower: true },
+  gum: { h: 15.5, cr: 4.1, cb: 0.2, lead: 0.95, ang: [78, 30], lift: 0.12, n1: 28, b1: 1.8, b2: 2, prof: (t) => 0.16 + 0.88 * arch(0.3, 0.72, 0.8)(t) * (1 - 0.2 * t), curl: 0.18, dbh: 0.4, card: 0.95, leaf: 'star', bark: 'maple', wood: [0x7a7065, 0x5f574e] },
+  elm: { h: 16.5, cr: 6.8, cb: 0.26, lead: 0.26, ang: [36, 16], lift: 0.02, n1: 9, b1: 1.3, b2: 1.55, prof: (t) => pow(cl(0.08 + t * 1.12, 0, 1), 0.9) * pow(cl(1.14 - t, 0, 1), 0.36), curl: 0.32, dbh: 0.52, card: 1.05, leaf: 'oval', bark: 'maple', wood: [0x6c645b, 0x544d46] },
+  redwood: { h: 17, cr: 3.3, cb: 0.1, lead: 0.98, ang: [88, 50], lift: 0.06, n1: 40, b1: 1.8, b2: 1.9, prof: (t) => 0.06 + 0.94 * pow(1 - t, 0.8), curl: 0.14, dbh: 0.42, card: 1, leaf: 'feather', bark: 'redwood', wood: [0x7a6250, 0x5e4a3c] },
   // the undergrowth of the parks: bare stems from the root up, and evergreens such as rhododendron and holly
   shrub: { h: 2.1, cr: 1.25, cb: 0.03, lead: 0.12, ang: [62, 14], lift: 0.22, n1: 15, b1: 3, b2: 3, prof: (t) => sqrt(max(0, sin(PI * cl(0.2 + t * 0.75, 0, 1)))), curl: 0.5, dbh: 0.05, card: 0.55, leaf: 'oval', bark: 'pear', wood: [0x6f655a, 0x574f47] },
   laurel: { h: 1.8, cr: 1.2, cb: 0.02, lead: 0.2, ang: [80, 18], lift: 0.12, n1: 16, b1: 3.4, b2: 3, prof: (t) => sqrt(max(0, sin(PI * cl(0.36 + t * 0.6, 0, 1)))), curl: 0.3, dbh: 0.06, card: 0.5, skirt: true, leaf: 'oval', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
 };
+export const SIZE = [1.2, 1.6, 2.5]; // how much longer than its shoots a card is, by level: with fewer cards each of them has to show more
 /** Radius of a branch by its length, as botanists measure it: 5 m long = 9 cm thick, 1 m = 1 cm. */
 export const girth = (len) => 0.005 * pow(max(len, 0.05), 1.36);
 const dice = (seed) => { let q = (seed * 7919 + 13) % 2147483647; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
@@ -27,7 +33,7 @@ const dice = (seed) => { let q = (seed * 7919 + 13) % 2147483647; return () => (
  * One tree. lod 0 near, 1 up to 50 m, 2 leafy ones up to 125 m. street: the crown starts at a height the city prunes to, or it hangs low as in a park.
  * wood: tubes { p, n, u, i }. fine: bands and cards { p, n, u, w, t, i }: a band has its axis in p, its direction in n, side and metres along in u and its half width in w (0 = card); t = tone 0..1.
  */
-export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false } = {}) {
+export function buildTree(S, seed = 1, lod = 0, { street = false } = {}) {
   street = street && S.h > 3; // nobody prunes a bush from below: it is closed down to the ground
   const R = dice(seed), wood = { p: [], n: [], u: [], i: [] }, fine = { p: [], n: [], u: [], w: [], t: [], i: [] }, ends = [], cb = street ? max(S.cb, 0.38) : S.cb, H = S.h;
   const TUBE = [0.021, 0.05, 0.08][lod], BAND = [0.0018, 0.004, 0.02][lod], lop = 1 + 0.16 * R(), f1 = R() * 6.28, f2 = R() * 6.28; // no crown is round
@@ -80,10 +86,10 @@ export function buildTree(S, seed = 1, lod = 0, { street = false, leafy = false 
   if (!one) ends.push([stem.at(-1), [0, 0, 1]]);
   // an evergreen bush is closed down to the ground: shoots all round its foot, those outside lie on the earth
   if (S.skirt) for (let k = 0, m = [60, 46, 34][lod]; k < m; k++) { const a = k * 2.4 + R() * 0.6, z = H * 0.30 * pow((k + 0.5) / m, 1.7), q = crown(cos(a), sin(a), H * 0.12) * (0.50 + 0.42 * Math.sqrt(R())); ends.push([[cos(a) * q, sin(a) * q, 0.02 + z * 0.8], norm([cos(a + 0.9), sin(a + 0.9), 0.05 + 0.4 * R()])]); }
-  // the shoots: cards along the outer branches. In leaf their light is that of a round crown, so their normals point away from its middle
-  const share = S.ever ? [1, 0.7, 0.42][lod] : leafy ? [1, 0.55, 0.2][lod] : [1, 0.62, 0.2][lod], size = min(H * 0.42, S.card * (S.ever ? [1.3, 1.5, 1.9][lod] : leafy ? [1.3, 1.75, 2.9][lod] : [1, 1.28, 2.2][lod])), cz = H * lerp(cb, 1, 0.45); let cards = 0, debt = 0; // evergreens keep small shoots further away too: with few large ones a fir is a bundle of giant leaves
+  // the shoots: cards along the outer branches, the same ones all the year. The light on leaves is that of a round crown, so the normals point away from its middle
+  const share = S.ever ? [1, 0.7, 0.42][lod] : [1, 0.6, 0.24][lod], size = min(H * 0.42, S.card * (S.ever ? [1.3, 1.5, 1.9] : SIZE)[lod]), cz = H * lerp(cb, 1, 0.45); let cards = 0, debt = 0; // evergreens keep small shoots further away too: with few large ones a fir is a bundle of giant leaves
   for (const [p, d] of ends) {
-    debt += share; if (debt < 1) continue; debt -= 1; cards++; const sz = size * (0.72 + 0.5 * R()), sd = norm(cross(d, [R() - 0.5, R() - 0.5, (R() - 0.5) * 0.7])), b = fine.w.length, cell = floor(R() * 2), out = leafy ? cl(hypot(p[0], p[1]) / (crown(p[0], p[1], p[2]) + 0.3), 0, 1) * 0.55 + cl((p[2] / H - cb) / (1 - cb), 0, 1) * 0.45 : 0, col = leafy ? cl(out * 1.15 - 0.15 + (R() - 0.5) * 0.36, S.skirt ? 0.22 : 0, 1) : R(); // in leaf the tone is how much daylight gets there: little inside and below, all of it on top
+    debt += share; if (debt < 1) continue; debt -= 1; cards++; const sz = size * (0.72 + 0.5 * R()), sd = norm(cross(d, [R() - 0.5, R() - 0.5, (R() - 0.5) * 0.7])), b = fine.w.length, cell = floor(R() * 2), out = cl(hypot(p[0], p[1]) / (crown(p[0], p[1], p[2]) + 0.3), 0, 1) * 0.55 + cl((p[2] / H - cb) / (1 - cb), 0, 1) * 0.45, col = cl(out * 1.15 - 0.15 + (R() - 0.5) * 0.36, S.skirt ? 0.22 : 0, 1); // the tone is how much daylight gets there: little inside and below, all of it on top
     for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { const v = (y - 0.02) * sz; fine.p.push(p[0] + sd[0] * x * sz + d[0] * v, p[1] + sd[1] * x * sz + d[1] * v, p[2] + sd[2] * x * sz + d[2] * v); const X = p[0] + sd[0] * x * sz * 1.4 + d[0] * v, Y = p[1] + sd[1] * x * sz * 1.4 + d[1] * v, q = norm([X, Y, (p[2] + sd[2] * x * sz + d[2] * v - cz) * 0.8]); q[2] += 0.25; fine.n.push(...norm(q)); fine.u.push((x + 0.5 + cell) * 0.5, y); fine.w.push(0); fine.t.push(col); }
     fine.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
@@ -108,55 +114,83 @@ class Sheet {
     for (let y = max(0, floor(y0)); y <= min(this.h - 1, floor(y1)); y++) {
       let a = this.w, b = -1; for (let s = 0; s < 4; s++) { const Y = y + (s + 0.5) / 4; xs.length = 0; for (let i = 0, j = n - 2; i < n; j = i, i += 2) if (P[i + 1] > Y !== P[j + 1] > Y) xs.push(P[i] + ((Y - P[i + 1]) * (P[j] - P[i])) / (P[j + 1] - P[i + 1])); xs.sort((p, q) => p - q);
         for (let k = 0; k + 1 < xs.length; k += 2) { const u = max(this.clip[0], xs[k]), v = min(this.clip[1], xs[k + 1]); for (let x = floor(u); x < v; x++) { row[x] += max(0, min(v, x + 1) - max(u, x)) / 4; a = min(a, x); b = max(b, x); } } }
-      for (let x = a; x <= b; x++) { if (row[x]) { const t = shade ? shade(x, y) : 1; this.dot(y * this.w + x, row[x], t === 1 ? c : [c[0] * t, c[1] * t, c[2] * t]); row[x] = 0; } }
+      for (let x = a; x <= b; x++) { if (row[x]) { const t = shade ? shade(x, y) : 1; this.dot(y * this.w + x, row[x], t.length ? t : t === 1 ? c : [c[0] * t, c[1] * t, c[2] * t]); row[x] = 0; } }
     }
+  }
+  /** What lies under an outline gets darker: the shadow of a leaf on the leaves behind it. Only the first number is light. */
+  dim(P, k) { const a = this.a, was = this.dot; this.dot = (i, q) => { if (a[i] > 0) this.c[i * 3] *= 1 - k * q; }; this.fill(P, [0, 0, 0]); this.dot = was; }
+  /** Bytes with numbers instead of a colour: put down the way the graphics card reads colours back, so that it finds the numbers. Empty points take over what lies next to them: a leaf that has gone must not leave a rim. */
+  numbers() {
+    const { w, h, a, c } = this, o = new Uint8Array(w * h * 4), v = new Float32Array(w * h * 3), code = (x) => round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055)), done = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { const k = a[i]; if (k > 0.02) { done[i] = 1; for (let e = 0; e < 3; e++) v[i * 3 + e] = c[i * 3 + e] / k; } else { v[i * 3] = 0.7; v[i * 3 + 1] = 0.5; } }
+    for (let pass = 0; pass < 3; pass++) { const add = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (done[i]) continue; const j = x && done[i - 1] ? i - 1 : x < w - 1 && done[i + 1] ? i + 1 : y && done[i - w] ? i - w : y < h - 1 && done[i + w] ? i + w : -1; if (j >= 0) add.push(i, j); } for (let q = 0; q < add.length; q += 2) { done[add[q]] = 1; for (let e = 0; e < 3; e++) v[add[q] * 3 + e] = v[add[q + 1] * 3 + e]; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, q = ((h - 1 - y) * w + x) * 4; for (let e = 0; e < 3; e++) o[q + e] = code(cl(v[i * 3 + e], 0, 1)); o[q + 3] = round(a[i] * 255); } return o;
   }
   /** Bytes, sRGB, first row = bottom of the card; empty points carry the mean colour. */
   bytes(bg) { const { w, h, a, c } = this, o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, q = ((h - 1 - y) * w + x) * 4, k = a[i]; for (let e = 0; e < 3; e++) o[q + e] = round(cl(k > 0.004 ? lerp(bg[e], c[i * 3 + e] / k, min(1, k * 3)) : bg[e], 0, 1) * 255); o[q + 3] = round(k * 255); } return o; }
 }
 const ring = (n, f) => { const o = []; for (let i = 0; i < n; i++) o.push(...f((i / n) * 2 * PI)); return o; };
 // outlines of the leaves: base at 0, 0, the tip towards +y, one unit long; how many metres long, how wide a blade lies open to the eye
-const blade = (lobes, cut, p, wide = 1) => ring(44, (a) => { const r = 0.5 * (1 - cut + cut * pow(abs(cos((a * lobes) / 2)), p)) * (0.86 + 0.14 * cos(a)); return [sin(a) * r * wide, 0.42 + cos(a) * r * 1.12]; });
+const blade = (lobes, cut, p, wide = 1) => ring(50, (a) => { const r = 0.5 * (1.06 - cut + cut * pow(1 - abs(sin((a * lobes) / 2)), p)) * (0.84 + 0.18 * cos(a)); return [sin(a) * r * wide, 0.42 + cos(a) * r * 1.12]; });
 const LEAVES = {
-  plane: [0.15, blade(5, 0.42, 0.8, 1.15)], maple: [0.12, blade(5, 0.46, 1.1, 1.12)], oval: [0.075, ring(20, (a) => [sin(a) * 0.27 * (1 - 0.25 * cos(a)), 0.5 + cos(a) * 0.5])],
+  plane: [0.16, blade(5, 0.50, 0.85, 1.18)], maple: [0.125, blade(5, 0.58, 0.95, 1.14)], oval: [0.075, ring(20, (a) => [sin(a) * 0.27 * (1 - 0.25 * cos(a)), 0.5 + cos(a) * 0.5])],
   oak: [0.12, ring(52, (a) => { const b = 0.36 + 0.64 * pow(abs(sin(a * 3.5)), 0.7); return [sin(a) * 0.36 * b, 0.5 + cos(a) * 0.5 * (0.8 + 0.2 * b)]; })],
+  star: [0.115, ring(50, (a) => { const r = 0.5 * (0.30 + 0.74 * pow(1 - abs(sin(a * 2.5)), 0.9)); return [sin(a) * r * 1.12, 0.40 + cos(a) * r * 1.12]; })], // sweetgum: five points
   fan: [0.065, [0, 0, ...Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 2.5, r = 0.98 - (abs(i - 6) < 0.6 ? 0.22 : 0) - 0.05 * (i & 1); return [sin(a) * r, cos(a) * r]; }).flat()]],
 };
 const TWIG = { // sh: shoots per metre, len: their share of the card, an: angle, zig: how much the axis breaks at each bud, two: buds in pairs, sub: shoots on shoots, bud: metres, spur: short knobs instead of shoots
   plane: { sh: 11, len: 0.42, an: 0.95, zig: 0.2, sub: 0.55, bud: 0.004, ball: true }, locust: { sh: 9, len: 0.4, an: 1, zig: 0.34, sub: 0.35, bud: 0.003 }, oval: { sh: 16, len: 0.4, an: 0.8, zig: 0.1, sub: 0.65, bud: 0.004, spur: 0.35 },
+  star: { sh: 13, len: 0.42, an: 0.9, zig: 0.08, sub: 0.55, bud: 0.005, ball: true }, feather: { sh: 13, len: 0.36, an: 0.95, zig: 0.05, sub: 0.35, bud: 0.002, two: true },
   oak: { sh: 16, len: 0.4, an: 1.05, zig: 0.12, sub: 0.7, bud: 0.004, kept: true }, fan: { sh: 13, len: 0.3, an: 1, zig: 0.05, sub: 0.1, bud: 0.004, spur: 0.75 }, maple: { sh: 13, len: 0.44, an: 0.85, zig: 0.07, sub: 0.6, bud: 0.004, two: true }, needle: { sh: 22, len: 0.42, an: 0.95, zig: 0.04, sub: 0.8, bud: 0.002, two: true },
 };
-/** Two sprays side by side, RGBA bytes (sRGB, cover in alpha), 2W x W points. season: 'bare' | 'leaf' | 'flower' */
-export function twigs(S, season, W = 512) {
-  const T = TWIG[S.leaf], s = new Sheet(W * 2, W), R = dice(77 + S.h * 10), px = W / S.card, base = rgb(S.wood[0]), leaf = LEAVES[S.leaf], ends = [], tone = (k) => base.map((v) => v * k);
-  for (let cell = 0; cell < 2; cell++) {
-    s.clip = [cell * W, cell * W + W]; ends.length = 0;
+const RIBS = { plane: 5, maple: 5, star: 5, oak: 1, oval: 1, fan: 0 }; // main veins of a leaf
+/** What is drawn on the cards of a species: two sprays side by side, in rows one above the other, 2W x W points each. RGBA bytes.
+ *  Row 0 (at the bottom): the bare twigs, colour (sRGB) and cover. Row 1: the leaves alone: how light each point is, the number of its leaf (0..1: which leaves turn and fall first), how near it is to a vein, cover. Row 2, for shapes with S.flower: the flowers in the same way, 1 = the eye of a flower.
+ *  scale: how many times the length of its shoots a card shows; further away the cards are fewer and bigger, and the leaves on them must not grow with them. */
+export function twigs(S, W = 512, scale = SIZE[0]) {
+  const T = TWIG[S.leaf], thin = min(1, SIZE[0] / scale), rows = S.ever ? [1] : S.flower ? [0, 1, 2] : [0, 1], M = S.card * scale, px = W / M, base = rgb(S.wood[0]), leaf = LEAVES[S.leaf], tone = (k) => base.map((v) => v * k), out = new Uint8Array(W * 2 * W * 4 * (S.ever ? 2 : rows.length)), bare = new Sheet(W * 2, W), all = [[], []]; let cover = 0, cover1 = 0;
+  { const s = bare, R = dice(77 + S.h * 10); for (let cell = 0; cell < 2; cell++) {
+    s.clip = [cell * W, cell * W + W]; const ends = all[cell];
     const shoot = (x, y, a, len, r, lv) => { // len, r in metres; a = 0 points up the card
       const n = max(2, round(len * T.sh)), step = (len / n) * px, k0 = 0.86 + 0.26 * R(), c = tone(k0 * (lv ? 1.06 : 1)); let sg = R() < 0.5 ? -1 : 1, bend = (R() - 0.5) * 0.12; const tip = 0.0011;
       for (let i = 0; i < n; i++) {
         const f = (i + 1) / n, u = x + sin(a) * step, v = y - cos(a) * step, r1 = lerp(r, tip, f); s.line(x, y, u, v, lerp(r, tip, i / n) * px, r1 * px, c, 1); x = u; y = v; ends.push([x, y, a, lv]); if (T.bud) s.line(x, y, x + sin(a) * 0.004 * px, y - cos(a) * 0.004 * px, (r1 + T.bud * 0.32) * px, 0.4, tone(k0 * 0.8), 1);
-        if (i < n - 1) for (const g of T.two ? [-1, 1] : [sg]) {
+        if (i < n - 1 && (!lv || S.ever || R() < 0.4 + 0.6 * thin)) for (const g of T.two ? [-1, 1] : [sg]) {
           const an = a + g * T.an * (0.75 + 0.5 * R()); if (T.spur && R() < T.spur) { const q = 0.008 + 0.018 * R(); s.line(x, y, x + sin(an) * q * px, y - cos(an) * q * px, 0.0026 * px, 0.0034 * px, tone(k0 * 0.86), 1); ends.push([x + sin(an) * q * px, y - cos(an) * q * px, an, lv]); }
-          else if (lv < 1 || (lv < 2 && R() < T.sub)) { const l = (lv ? len * 0.42 : S.card * T.len * (1.05 - 0.75 * f)) * (0.55 + 0.7 * R()); if (l > 0.03) shoot(x, y, an, l, max(0.0012, min(girth(l) * 1.15, r1 * 0.8)), lv + 1); }
+          else if (lv < 1 || (lv < 2 && R() < T.sub * thin)) { const l = (lv ? len * 0.42 : M * T.len * (1.05 - 0.75 * f)) * (0.55 + 0.7 * R()); if (l > 0.03) shoot(x, y, an, l, max(0.0012, min(girth(l) * 1.15, r1 * 0.8)), lv + 1); }
         }
         a += (R() - 0.5) * (0.06 + S.curl * 0.22) + sg * T.zig * (lv ? 0.8 : 0.6) + bend - a * (lv ? 0.05 : 0.10); sg = -sg;
       }
     };
-    shoot(cell * W + W / 2, W * 0.985, (R() - 0.5) * 0.1, S.card * 0.9, girth(S.card) * 1.05, 0);
-    if (T.ball && season !== 'flower') for (let k = 0; k < 5; k++) { const [x, y] = ends[floor(R() * ends.length)], l = (0.05 + 0.05 * R()) * px, u = x + (R() - 0.5) * l * 0.5; s.line(x, y, u, y + l, 0.0008 * px, 0.0008 * px, tone(0.9)); s.line(u, y + l, u + 0.1, y + l + 0.1, 0.0135 * px, 0.0135 * px, season === 'bare' ? [0.40, 0.33, 0.25] : [0.45, 0.47, 0.27], 0.8); } // the seed balls that hang on planes all winter
-    const put = (x, y, a, size, k, c) => { const q = cos(a), z = sin(a), P = leaf[1], o = new Float32Array(P.length), sx = size * px * (0.55 + 0.45 * R()), sy = size * px * (0.62 + 0.38 * R()); for (let i = 0; i < P.length; i += 2) { const u = P[i] * sx, v = P[i + 1] * sy; o[i] = x + u * q + v * z; o[i + 1] = y + u * z - v * q; } s.fill(o, c.map((v) => v * k), (X, Y) => 1 + 0.10 * Math.sign((X - x) * q + (Y - y) * z)); }; // the two halves of a blade stand at a slight angle
-    if (T.kept && season === 'bare') for (const [x, y, a] of ends) if (R() < 0.007) put(x, y, a + PI + (R() - 0.5) * 1.4, leaf[0] * 0.62, 0.8 + 0.3 * R(), [0.43, 0.335, 0.245]); // a few brown leaves that a pin oak never lets go
-    if (season === 'flower') for (const [x, y] of ends) for (let j = 0; j < 7; j++) { const u = x + (R() - 0.5) * 0.07 * px, v = y + (R() - 0.5) * 0.07 * px, k = 0.86 + 0.14 * R(); s.line(u, v, u + 0.1, v, 0.009 * px, 0.009 * px, [k, k, k * 0.97]); }
-    else if (season !== 'bare') {
-      const all = ends.slice().sort((p, q) => p[1] - q[1]); // the lower ones lie on top, as tiles do
-      for (const [x, y, a] of all) {
-        if (S.leaf === 'needle') { const k = 0.7 + 0.42 * R(), c = [k, k, k * 0.95]; for (let j = 0; j < 9; j++) { const b = a + (j / 8 - 0.5) * 2.6, l = (0.05 + 0.03 * R()) * px; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0014 * px, 0.0009 * px, c); } continue; }
-        if (S.leaf === 'locust') { const b = a + (R() - 0.5) * 2.4 + (R() < 0.5 ? 1 : -1) * 0.5, l = (0.13 + 0.08 * R()) * px, k = 0.78 + 0.3 * R(), c = [k, k, k * 0.96]; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0009 * px, 0.0006 * px, c); for (let j = 1; j < 11; j++) for (const g of [-1, 1]) { const f = j / 10.5, u = x + sin(b) * l * f, v = y - cos(b) * l * f, e = b + g * 1.25, q = 0.026 * px; s.line(u, v, u + sin(e) * q, v - cos(e) * q, 0.0052 * px, 0.0042 * px, c); } continue; } // small leaflets in two rows
-        for (let m = S.leaf === 'plane' || S.leaf === 'maple' ? 2 : 3; m > 0; m--) { const k = 0.74 + 0.36 * R(); put(x + (R() - 0.5) * 0.03 * px, y + (R() - 0.5) * 0.03 * px, a + (R() - 0.5) * 2.8 + (R() < 0.4 ? PI : 0), leaf[0] * (0.7 + 0.45 * R()), k, [1, 1, 0.97]); }
+    shoot(cell * W + W / 2, W * 0.985, (R() - 0.5) * 0.1, M * 0.9, girth(M) * 1.05, 0);
+    if (T.ball) for (let k = 0; k < 5 * scale; k++) { const [x, y] = ends[floor(R() * ends.length)], l = (0.05 + 0.05 * R()) * px, u = x + (R() - 0.5) * l * 0.5; s.line(x, y, u, y + l, 0.0008 * px, 0.0008 * px, tone(0.9)); s.line(u, y + l, u + 0.1, y + l + 0.1, 0.0135 * px, 0.0135 * px, S.leaf === 'star' ? [0.30, 0.22, 0.16] : [0.40, 0.33, 0.25], 0.8); } // the seed balls that hang on planes and sweetgums all winter
+  } }
+  const place = (D, row) => { out.set(D, row * W * 2 * W * 4); }; { const m = [0, 0, 0], s = bare; let n = 0; for (let i = 0; i < s.a.length; i++) if (s.a[i] > 0.5) { n += s.a[i]; for (let k = 0; k < 3; k++) m[k] += s.c[i * 3 + k]; } if (!S.ever) place(s.bytes(n ? m.map((v) => v / n) : base), 0); cover = s.a.reduce((p, q) => p + q, 0) / s.a.length; }
+  for (const row of rows) {
+    if (!row) continue; const s = new Sheet(W * 2, W), R = dice(131 + row * 17 + S.h * 10);
+    for (let cell = 0; cell < 2; cell++) {
+      s.clip = [cell * W, cell * W + W]; const ends = all[cell].slice().sort((p, q) => p[1] - q[1]); // the lower ones lie on top, as tiles do
+      const put = (x, y, a, size) => { // a blade that lies open to the eye more or less: its halves stand at an angle, its veins are paler, it shades what is behind it
+        const q = cos(a), z = sin(a), P = leaf[1], o = new Float32Array(P.length), d = new Float32Array(P.length), sx = size * px * (0.5 + 0.5 * R()), sy = size * px * (0.6 + 0.4 * R()), k = 0.62 + 0.46 * R(), num = R(), g = R() < 0.5 ? 1 : -1, nr = RIBS[S.leaf], lx = 0.010 * px, ly = 0.016 * px;
+        for (let i = 0; i < P.length; i += 2) { const u = P[i] * sx, v = P[i + 1] * sy; o[i] = x + u * q + v * z; o[i + 1] = y + u * z - v * q; d[i] = o[i] + lx; d[i + 1] = o[i + 1] + ly; }
+        s.dim(d, 0.34); s.fill(o, [0, 0, 0], (X, Y) => { const ex = X + 0.5 - x, ey = Y + 0.5 - y, u = (ex * q + ey * z) / sx, v = (ex * z - ey * q) / sy; let e = abs(u) * sx; if (nr > 1) { const an = Math.atan2(u, max(v - 0.05, 1e-3)), w = 0.62, r = hypot(u, v - 0.05), b = abs(((an / w + 0.5) % 1 + 1) % 1 - 0.5) * w; e = min(e, b * r * sx); } else if (nr === 1) { const t = v * 7 - abs(u) * 5, b = abs(((t % 1) + 1) % 1 - 0.5); e = min(e, (0.5 - b) * sy * 0.14 + sx * 0.02); } const vein = cl(1 - e / max(0.9, 0.0016 * px), 0, 1); return [k * (1 + 0.13 * g * (u > 0 ? 1 : -1)) * (0.88 + 0.20 * cl(v, 0, 1)) + vein * 0.10, num, vein]; });
+      };
+      if (row === 2) { // flowers in bunches all along the shoots, five petals round a darker eye
+        for (const [x, y, , lv] of ends) { if (lv === 0 && R() < 0.4) continue; const n = 5 + floor(R() * 4), num = R(); for (let j = 0; j < n; j++) { const u = x + (R() - 0.5) * 0.085 * px, v = y + (R() - 0.5) * 0.085 * px, k = 0.66 + 0.36 * R(), r = (0.011 + 0.004 * R()) * px, a = R() * 6.28, f = 0.55 + 0.45 * R(), P = r > 2 ? ring(20, (t) => { const q = r * (0.72 + 0.34 * abs(cos(t * 2.5))); return [u + cos(t + a) * q, v + sin(t + a) * q * f]; }) : ring(6, (t) => [u + cos(t) * r, v + sin(t) * r * f]);
+          s.dim(P.map((e, i) => e + (i & 1 ? 0.008 : 0.004) * px), 0.22); s.fill(P, [0, 0, 0], (X, Y) => { const d = hypot(X + 0.5 - u, (Y + 0.5 - v) / f) / r; return [k * (0.84 + 0.18 * min(1, d)), num, cl(1.4 - d * 3.6, 0, 1)]; }); } }
+        continue;
+      }
+      for (const [x, y, a, lv] of ends) {
+        if (S.leaf === 'needle') { const k = 0.62 + 0.5 * R(), num = R(); for (let j = 0; j < 9; j++) { const b = a + (j / 8 - 0.5) * 2.6, l = (0.05 + 0.03 * R()) * px; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0014 * px, 0.0009 * px, [k, num, 0]); } continue; }
+        if (S.leaf === 'locust' || S.leaf === 'feather') { // small leaflets in two rows
+          const soft = S.leaf === 'feather'; if (soft && R() < 0.2) continue; const b = a + (R() - 0.5) * 2.4 + (R() < 0.5 ? 1 : -1) * 0.5, l = (soft ? 0.10 + 0.06 * R() : 0.14 + 0.09 * R()) * px, k = 0.66 + 0.42 * R(), num = R(), c = [k, num, 0], N = soft ? 15 : 11; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0009 * px, 0.0006 * px, [k * 0.8, num, 1]);
+          for (let j = 1; j < N; j++) for (const g of [-1, 1]) { const f = j / (N - 0.5), u = x + sin(b) * l * f, v = y - cos(b) * l * f, e = b + g * (soft ? 1.0 : 1.25), q = (soft ? 0.018 : 0.027) * px * (0.7 + 0.5 * sin(f * 3)), w = k * (g > 0 ? 1.06 : 0.9); s.line(u + 0.004 * px, v + 0.006 * px, u + sin(e) * q + 0.004 * px, v - cos(e) * q + 0.006 * px, 0.001 * px, 0.001 * px, [k * 0.5, num, 0]); s.line(u, v, u + sin(e) * q, v - cos(e) * q, (soft ? 0.0012 : 0.0054) * px, (soft ? 0.0009 : 0.0042) * px, [w, num, 0]); } continue; }
+        const many = S.leaf === 'plane' || S.leaf === 'maple' || S.leaf === 'star' ? 1.4 : S.leaf === 'fan' ? 5 : S.leaf === 'oak' ? 1.5 : 3.1; for (let m = (many / (0.45 + 0.55 * thin)) * (lv === 0 ? 0.6 : 1); m > 0; m--) { if (m < 1 && R() > m) break; put(x + (R() - 0.5) * 0.04 * px, y + (R() - 0.5) * 0.04 * px, a + (R() - 0.5) * 2.4 + (R() < 0.3 ? PI : 0), leaf[0] * (0.66 + 0.5 * R())); }
       }
     }
+    place(s.numbers(), row); if (row === 1) cover1 = s.a.reduce((p, q) => p + q, 0) / s.a.length;
   }
-  const m = [0, 0, 0]; let n = 0; for (let i = 0; i < s.a.length; i++) if (s.a[i] > 0.5) { n += s.a[i]; for (let k = 0; k < 3; k++) m[k] += s.c[i * 3 + k]; } return { data: s.bytes(n ? m.map((v) => v / n) : base), w: W * 2, h: W, cover: s.a.reduce((p, q) => p + q, 0) / s.a.length };
+  return { data: out, w: W * 2, h: W * (S.ever ? 2 : rows.length), rows: S.ever ? 2 : rows.length, cover, leaves: cover1 };
 }
 
 /** Which trees get a picture when there are more of them than `cap`: the near ones all, of the far ones a share, picked by a number of their own, so that the same ones stay. at(i) = distance of the i-th nearest. Returns the number of the first one that has to draw lots, and its chance. */
