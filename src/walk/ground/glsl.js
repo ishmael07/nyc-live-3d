@@ -209,4 +209,6 @@ const WEATHER = (low) => /* glsl */ `
     sn*=1.-.6*melt; c=mix(c,wc,sn); gR=mix(gR,.82,sn); gM*=1.-sn; tilt=mix(tilt,clamp(-gh,-1.2,1.2),sn); }`;
 
 export const ROUGH = 'float roughnessFactor=gR;', METAL = 'float metalnessFactor=gM;';
+/** What a flat light mirrors. A polished floor mirrors everything at a flat angle; between blades of grass and grains of dust that light is lost again. Without this a lawn against the low sun is white, not green: the mirror gave eighteen times what the green gives. */
+export const GLOSS = '#include <lights_physical_fragment>\n { float dull=smoothstep(.40,.80,gR); material.specularF90=mix(mix(1.,.45,dull),.05,gD); material.specularColor*=mix(1.,.35,gD); }';
 export const NORMAL = 'if(vKind<.5||vKind>1.5&&vKind<2.5||vKind>4.5&&vKind<8.5||vKind>15.5&&vKind<20.5||vKind>21.5) normal=normalize((viewMatrix*vec4(gN,0.)).xyz); else if(vKind>8.5&&vKind<9.5){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), flatN=normalize(cross(sx,sy)), q=normalize(mix(normal,flatN,.20)), r1=cross(sy,q), r2=cross(q,sx); float det=dot(sx,r1); normal=normalize(abs(det)*q-sign(det)*(dFdx(gH)*r1+dFdy(gH)*r2)); normal=normalize(normal+(viewMatrix*vec4(gN.xy,0.,0.)).xyz*.3); } else normal=normalize(normal+(viewMatrix*vec4(gN.xy,0.,0.)).xyz*.6);';

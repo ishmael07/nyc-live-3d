@@ -5,7 +5,7 @@ import { CS, chunkAt, chunkOrigin, tileAt } from './tile.js';
 import { GN, H, KERB } from './build.js';
 import { shade } from './shade.js';
 import { LAYERS } from './surface.js';
-import { VERTEX, HEAD, BODY, ROUGH, METAL, NORMAL } from './ground/glsl.js';
+import { VERTEX, HEAD, BODY, ROUGH, METAL, NORMAL, GLOSS } from './ground/glsl.js';
 import { createFilm } from './ground/film.js';
 import { cutVersion, lost, folded, setCut } from './gfx/cut.js';
 import { lines } from '../live/structure.js';
@@ -32,7 +32,7 @@ export function createStreets({ quality, base, pits = [] }) {
   /*hill:drape*/ ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, mine); const put = (k, a, b) => { s[k] = s[k].replace(a, b); }, V = 'vertexShader', P = 'fragmentShader';
     put(V, '#include <common>', `#include <common>\n${VERTEX.head}`); put(V, '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX.body}`); put(V, '#include <project_vertex>', `#include <project_vertex>\n${VERTEX.tail}`);
-    put(P, '#include <common>', `#include <common>\n${text.head}`); put(P, '#include <map_fragment>', text.body); put(P, '#include <roughnessmap_fragment>', ROUGH); put(P, '#include <metalnessmap_fragment>', METAL); put(P, '#include <normal_fragment_maps>', NORMAL);
+    put(P, '#include <common>', `#include <common>\n${text.head}`); put(P, '#include <map_fragment>', text.body); put(P, '#include <roughnessmap_fragment>', ROUGH); put(P, '#include <metalnessmap_fragment>', METAL); put(P, '#include <normal_fragment_maps>', NORMAL); put(P, '#include <lights_physical_fragment>', GLOSS);
   };
   ground.customProgramCacheKey = () => (low ? 'ground low' : 'ground'); return shade(ground, { wet: 0 }); }, text = { head: HEAD(low), body: BODY(low) };
   const coat = () => { const c = pool.pop(); if (c) return c; const mine = own(); return { mine, ground: makeGround(mine) }; }, film = low ? null : createFilm(G);
