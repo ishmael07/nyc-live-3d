@@ -17,6 +17,7 @@ export function createContact({ me, play }) {
   const v = [0, 0], sway = (me.sway = [0, 0]), uv = [0, 0], hand = { s: 1, x: 0, y: 0, z: 0, k: 0 }; let want = null, left = 0, railed = 0, shoveT = 9, wallT = 9, tripT = 9, tick = 0; me.hand = null;
   /** Metres a second squared at the start, along (x, y): the body gives and comes back. */
   const push = (x, y) => { v[0] += x * 14; v[1] += y * 14; }, name = (n, at, k) => play.emit('sound', { name: n, x: at.x, y: at.y, gain: k, sure: true });
+  const v2 = (x, y) => { v[0] += x; v[1] += y; };
   const side = (x, y) => (-(x - me.x) * sin(me.heading) + (y - me.y) * cos(me.heading) >= 0 ? 1 : -1);
   function put(x, y, z, secs) { if (!want || hand.k < 0.2) hand.s = side(x, y); want = { x, y, z }; left = secs; }
   me.shove = (nx, ny, close, who) => {
@@ -35,6 +36,7 @@ export function createContact({ me, play }) {
     /** He went over a kerb while running: once in a while a toe catches it. */
     update(dt) {
       shoveT += dt; wallT += dt; tripT += dt; trip.t += dt; if (tripT < 0.62 && !me.act) me.act = 'trip'; else if (me.act === 'trip' && tripT >= 0.62) me.act = null; if (++tick % 2 === 0 || railed) rail();
+      if (!play.vehicle && !me.seat) for (const c of play.walk.traffic?.near || []) { const v = abs(c.v || 0); if (v < 7 || !(c.l > 6 || c.len > 6)) continue; const C = cos(c.h), D = sin(c.h), dx = me.x - c.x, dy = me.y - c.y, u = dx * C + dy * D, w = -dx * D + dy * C, gap = abs(w) - (c.w || 2.5) / 2; if (abs(u) > (c.l || c.len) / 2 + 1 || gap < 0 || gap > 2.2) continue; const a = 196 * min(0.6, 0.05 * (v - 7)) * (1 - gap / 2.2) * (w < 0 ? -1 : 1) * dt; v2(-D * a, C * a); } // the air a bus or a lorry pushes aside
       for (let h = min(dt, 0.1); h > 1e-6; h -= 1 / 120) { const q = min(h, 1 / 120); for (const i of [0, 1]) { v[i] += (-196 * sway[i] - 15.4 * v[i]) * q; sway[i] = clamp(sway[i] + v[i] * q, -4, 4); } } if (abs(sway[0]) + abs(sway[1]) < 1e-3 && abs(v[0]) + abs(v[1]) < 1e-2) sway[0] = sway[1] = v[0] = v[1] = 0;
       left -= dt; const on = want && left > 0 && !me.seat && me.mode !== 'down'; if (on) { const k = hand.k < 0.03 ? 1 : 1 - exp(-dt * 16); hand.x += (want.x - hand.x) * k; hand.y += (want.y - hand.y) * k; hand.z += (want.z - hand.z) * k; } hand.k += ((on ? 1 : 0) - hand.k) * (1 - exp(-dt * (on ? 15 : 7))); if (!on && hand.k < 0.02) { hand.k = 0; want = null; } me.hand = hand.k > 0 ? hand : null;
     },

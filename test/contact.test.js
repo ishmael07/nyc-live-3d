@@ -26,3 +26,7 @@ test('no blood, no wounds, no children: not in what falls and is hit, and everyb
   for (const d of ['../src/walk/people', '../src/walk/play', '../src/walk/phys']) for (const [f, s] of dir(d)) { const m = /\b(blood|bloody(?! \w)|bleed\w*|wound(s|ed)?|gore|corpse|guns?(?! Hill)|pistol|rifle)\b/i.exec(s.replace(/\/\/.*$/gm, '').replace(/\/\*[^]*?\*\//g, '')); assert.ok(!m, `${d}/${f}: ${m?.[0]}`); }
   const { crowd, YOU } = await import('../src/walk/people/cast.js'); for (const m of [0, 6]) for (const L of [...crowd(m), ...(YOU || []).map((y) => y.look || y)]) if (L) { assert.ok(!(L.h < 0.86), 'too small for a grown-up'); assert.ok(!/child|kid|baby|toddler/i.test(JSON.stringify(L)), JSON.stringify(L).slice(0, 80)); }
 });
+test('a bus that passes a foot away at 12 m/s is felt, a car or a bus at the lights is not', () => {
+  const pass = (c, y) => { const { me, C } = born(), o = { h: 0, y, x: -20, ...c }; let m = 0; const play = { vehicle: null, emit() {}, walk: { traffic: { near: [o] } } }, K = createContact({ me, play }); void C; for (let t = 0; t < 4; t += DT) { o.x += o.v * DT; K.update(DT); m = Math.max(m, Math.hypot(...me.sway)); assert.ok(me.sway[1] > -0.12, 'away from it'); } assert.ok(Math.hypot(...me.sway) < 0.02); return m; };
+  const near = pass({ v: 12, l: 12, w: 2.6 }, -1.7); assert.ok(near > 0.1 && near < 0.6, `${near}`); assert.equal(pass({ v: 12, l: 4.6, w: 1.9 }, -1.7), 0); assert.equal(pass({ v: 3, l: 12, w: 2.6 }, -1.7), 0); assert.equal(pass({ v: 12, l: 12, w: 2.6 }, -5), 0);
+});
