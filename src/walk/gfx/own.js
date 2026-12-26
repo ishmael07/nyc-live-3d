@@ -1,0 +1,2 @@
+/** Takes a mesh away whose corners belong to somebody else and are still worn by others: only the attributes named in `own` (and its places and colours) are given back to the graphics card. Without dispose() their buffers stay there for ever: three keeps them by the attribute, not by the geometry. */
+export function letGo(o, own) { const g = o.geometry; o.removeFromParent(); g.setIndex(null); for (const k of Object.keys(g.attributes)) if (!own.includes(k)) g.deleteAttribute(k); g.dispose(); o.dispose?.(); }
