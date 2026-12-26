@@ -7,6 +7,10 @@ import { KIT } from './courts.js';
 import { POLY } from './survey.js';
 import { year } from '../year.js';
 const { hypot, abs, min, max, sin, cos, atan2, round, floor, ceil, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => max(a, min(b, x)), turn = (a) => { a %= TAU; return a > PI ? a - TAU : a < -PI ? a + TAU : a; };
+/** Do the restaurants have their tables in the parking lane? April to November. */
+export const outside = (month = year.month) => month > 2 && month < 11;
+/** Is a parked car in the way of one of these tables? D: x, y, z, heading of each */
+export const held = (D, x, y) => { for (let i = 0; D && i < D.length; i += 4) if (hypot(D[i] - x, D[i + 1] - y) < 6.2) return true; return false; };
 /** Bits of a crossing, see scripts/facts/controls.py. */
 export const CTL = { light: 1, early: 2, button: 4, all: 8, bike: 16, arm: 32, stops: 64, allstop: 128, known: 256 };
 export const readFacts = (u8) => JSON.parse(new TextDecoder().decode(u8));
@@ -61,8 +65,8 @@ const rnd = (a, b, k = 0) => { const v = sin(a * 12.9898 + b * 78.233 + k * 37.7
  * Puts what the lists know into a finished tile: more heads and stop signs into bins, humps and lines of courts into W (the lists of ground/pieces.js), and gives back, by block,
  * { bumps, rows: [name of a thing, x, y, z, heading, size], posts: [x, y, radius, height], walls: [ax, ay, bx, by] }, places in metres of the tile. month: 0 January; the tables on the roadway are there from April to November.
  */
-export function lay(t, F, bins, W, solid, { month = year.month, low = false } = {}) {
-  const X = new Map(); if (!t.facts) return X; const at = sampler(F.road), g = [0, 0], q3 = [0, 0, 0], q = t.facts, { nodes, edges } = F.net, ok = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE, key = (x, y) => floor(y / CS) * CH + floor(x / CS), home = (x, y) => { if (!ok(x, y)) return null; const k = key(x, y); let b = X.get(k); if (!b) X.set(k, (b = { bumps: [], rows: [], posts: [], walls: [] })); return b; };
+export function lay(t, F, bins, W, solid, { low = false } = {}) {
+  const X = new Map(); if (!t.facts) return X; const at = sampler(F.road), g = [0, 0], q3 = [0, 0, 0], q = t.facts, { nodes, edges } = F.net, ok = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE, key = (x, y) => floor(y / CS) * CH + floor(x / CS), home = (x, y) => { if (!ok(x, y)) return null; const k = key(x, y); let b = X.get(k); if (!b) X.set(k, (b = { bumps: [], rows: [], posts: [], walls: [], decks: [] })); return b; };
   const thing = (name, x, y, z, h, k = 1, r = 0, top = 1) => { const b = home(x, y); if (!b) return false; b.rows.push(name, x, y, z, h, k); if (r) b.posts.push(x, y, r, top); return true; };
   const list = (x, y) => { if (!ok(x, y)) return null; const k = key(x, y); let b = W.get(k); if (!b) W.set(k, (b = { box: [], free: [], over: [], cellar: [] })); return b; }; let count = 0; const set = []; /* tables outside, x, y */
   const toKerb = (x, y, want, far) => { let u = x, v = y; for (let k = 0; k < 7; k++) { const d = at(u, v, g), m = hypot(g[0], g[1]); if (m < 0.3) return null; u += ((want - d) * g[0]) / (m * m); v += ((want - d) * g[1]) / (m * m); } if (abs(at(u, v, g) - want) > 0.25 || hypot(u - x, v - y) > far || solid(u, v)) return null; return [u, v, atan2(-g[1], -g[0])]; };
@@ -132,12 +136,12 @@ export function lay(t, F, bins, W, solid, { month = year.month, low = false } = 
     const e = edgeAt(x, y, th, 60); if (!e) return; along(e.e, e.s, q3); const dx = q3[0] - x, dy = q3[1] - y, d = hypot(dx, dy); if (d < 2) return; const c = dx / d, s = dy / d, tx = -s, ty = c, luck = rnd(x + t.x0, y + t.y0, 7), clear = (u, v, r) => at(u, v) > 2.4 && !solid(u, v) && ![...(F.sv?.points || []), ...(F.sv?.poles || []), ...(F.sv?.trees || [])].some((p) => abs(p.x - u) < r && abs(p.y - v) < r);
     if (!road) { let n = 0; for (const o of [0, 1.9, -1.9, 3.8, -3.8]) { // the wall of the drawn house can stand a little before or behind the official one
         let k = -3; while (k < 1.5 && !solid(x + c * k + tx * o, y + s * k + ty * o)) k += 0.25; if (k >= 1.5) continue; while (k < d && solid(x + c * k + tx * o, y + s * k + ty * o)) k += 0.25; k = max(k, 0); if (k > 4 || k >= d - 2) continue;
-        const u = x + c * (k + 0.95) + tx * o, v = y + s * (k + 0.95) + ty * o; if (!clear(u, v, 0.95) || taken(u, v, 1.8)) continue; const h = atan2(s, c); set.push(u, v); thing('cafe', u, v, KERB, h, 1, 0.42, 0.75); if (luck > 0.4) thing('shade', u, v, KERB, h); if (++n > 3) break; } return; }
-    if (month < 3 || month > 10) return; const E = e.e, sd = (x - q3[0]) * -sin(q3[2]) + (y - q3[1]) * cos(q3[2]) > 0 ? 1 : -1, pk = sd > 0 ? lanesOf(E).parkL : lanesOf(E).parkR, [s0, s1] = E.stop || [0, E.len]; if (!pk) return;
+        const u = x + c * (k + 0.95) + tx * o, v = y + s * (k + 0.95) + ty * o; if (!clear(u, v, 0.95) || taken(u, v, 1.8)) continue; const h = atan2(s, c); set.push(u, v); if (thing('cafe', u, v, KERB, h, 1, 0.42, 0.75)) for (const q of [-0.64, 0.64]) home(u, v).posts.push(u - s * q, v + c * q, 0.27, 0.9); /* its two chairs: nobody walks through them */ if (luck > 0.4) thing('shade', u, v, KERB, h); if (++n > 3) break; } return; }
+    const E = e.e, sd = (x - q3[0]) * -sin(q3[2]) + (y - q3[1]) * cos(q3[2]) > 0 ? 1 : -1, pk = sd > 0 ? lanesOf(E).parkL : lanesOf(E).parkR, [s0, s1] = E.stop || [0, E.len]; if (!pk) return;
     for (const o of [0, 2, -2, 4, -4, 6, -6]) { // as near to the door as hydrants, trunks at the kerb, crossings and the neighbours let it stand
       const at2 = e.s + o; if (at2 < s0 + 5 || at2 > s1 - 5) continue; along(E, at2, q3); const h = q3[2], c2 = cos(h), s2 = sin(h), u = q3[0] - s2 * pk.o, v = q3[1] + c2 * pk.o, hit = (p, r) => abs((p.x - u) * c2 + (p.y - v) * s2) < 3.1 + r && abs(-(p.x - u) * s2 + (p.y - v) * c2) < 1.1 + r;
       if (at(u, v) > -0.6 || taken(u, v, 6.8) || F.sv?.points.some((p) => p.kind === 1 && hypot(p.x - u, p.y - v) < 8) || F.sv?.trees.some((p) => hit(p, 0.35)) || F.sv?.poles.some((p) => hit(p, 0.1)) || [-3, 3].some((k) => at(u + c2 * k, v + s2 * k) > -0.6)) continue;
-      set.push(u, v); if (!thing('dineout', u, v, 0, h + (sd > 0 ? 0 : PI), 1)) return; const B = bins.get(key(u, v)); if (B) for (let i = B.cars.length - 4; i >= 0; i -= 4) if (hypot(B.cars[i] - u, B.cars[i + 1] - v) < 6.2) B.cars.splice(i, 4); for (const k of [-2.4, -1.2, 0, 1.2, 2.4]) home(u, v).posts.push(u + c2 * k, v + s2 * k, 1.0, 1.1); return;
+      set.push(u, v); home(u, v)?.decks.push(u, v, 0, h + (sd > 0 ? 0 : PI)); /* they come and go with the season: facts-set.js, and the cars in their place: traffic.js */ return;
     }
   }
 }

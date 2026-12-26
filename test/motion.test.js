@@ -28,6 +28,10 @@ const legs = (a, b) => { let far = 0, at = 0; for (let j = B.thighL; j <= B.toeR
 
 /** Everything about moving is asked twice: of the computed movement, which people have until the recordings are here, and of the recorded one. */
 const moving = (how) => {
+test('an arm that holds something has its elbow beside the ribs, not in them', async () => {
+  const R = await import('../src/walk/people/rig.js'), M = await import('../src/walk/people/moves.js'), { B } = R, out = new Float32Array(R.ROW), q = [0, 0, 0], both = ['photo', 'warm', 'pockets'], one = { warm: (P) => M.warm(P, 0.12), photo: (P) => M.photo(P), cup: (P) => M.cup(P), umbrella: (P) => M.umbrella(P), guitar: (P) => M.guitar(P, 1), pockets: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P) };
+  try { for (const b of ['m', 'f']) for (const n in one) { R.use(b); R.solve(one[n](R.still(0)), out, 0, true, b); for (const s of both.includes(n) ? [-1, 1] : [-1]) { R.joint(s > 0 ? B.foreL : B.foreR, q); assert.ok((q[0] / 0.13) ** 2 + (q[1] / 0.15) ** 2 > 1 && q[1] * s > 0.05, `${n}, ${b}: the elbow at ${q.map((v) => v.toFixed(2))}`); } } } finally { R.use('m'); }
+});
 test(how + 'planted feet do not slide: standing, walking, starting, stopping, running', () => both(() => {
   const walk = play(8, (t, s, dt) => speed(s, t > 1 && t < 6 ? 1.5 : 0, 4, dt)); assert.ok(walk.rate < 0.01, `walk slides ${walk.rate.toFixed(3)} m/s`); assert.ok(walk.off < 0.012, `a foot with weight hangs ${walk.off.toFixed(3)} m over the ground`); assert.ok(walk.steps >= 8, `${walk.steps} steps`);
   const run = play(6, (t, s, dt) => speed(s, t > 0.5 && t < 5 ? 4.8 : 0, 6, dt)); assert.ok(run.rate < 0.02, `run slides ${run.rate.toFixed(3)} m/s`);
@@ -189,4 +193,13 @@ test('whoever starts in the middle of a step, or is stopped and set going again,
     const m = createMotion({ h: 1, seed: 1 }), out = new Float32Array(ROW), s = { x: X, y: Y, z, heading: 0.7, speed: v, vz: 0, mode: '', style: 'walk', ground: () => z, near: 1 }, step = (dt) => { s.x += Math.cos(s.heading) * s.speed * dt; s.y += Math.sin(s.heading) * s.speed * dt; m.update(dt, s, out, 0); };
     if (again) { for (let i = 0; i < 20; i++) step(1 / 30); m.reset(); s.x += 40; } m.phase = ph; for (let i = 0; i < 40; i++) { step(1 / 30); if (again && i === 6) s.speed = 0; if (again && i === 22) s.speed = v; for (const f of m.feet) assert.ok(Math.hypot(f.x - s.x, f.y - s.y) < 1.3 && Math.abs(f.z - z) < 0.5, `phase ${ph.toFixed(2)}, ${v} m/s, picture ${i}${again ? ', started again' : ''}: a foot is ${Math.hypot(f.x - s.x, f.y - s.y).toFixed(1)} m away`); }
   }
+});
+test('whoever sits holds the head up: it neither drops on the shoulder of the neighbour nor hangs between the knees', () => {
+  records(); both(() => { for (const style of ['sit', 'sittalk', 'sitlisten']) for (const look of [0, -1.2, 1.2]) for (const seed of [0.13, 2.4, 4.8]) { const m = createMotion({ seed, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'idle', seat: true, style, look, pitch: 0, ground: () => 0 }; let side = 0, down = 0, over = 0, n = 0; for (let i = 0; i < 1200; i++) { m.update(1 / 30, s, out, 0); if (i < 60) continue; const o = B.head * 12, r = Math.abs(Math.asin(out[o + 9])), p = Math.asin(-out[o + 8]); n++; side = Math.max(side, r); down = Math.max(down, p); if (r > 0.27) over++; } assert.ok(side < 0.5 && over < n * 0.02, `${build} ${style} ${look}: ${side} to the side, ${over} of ${n} pictures`); assert.ok(down < 0.62, `${build} ${style} ${look}: ${down} down`); } });
+});
+test('a bumped shoulder is seen: it goes back, the body gives way, and a second later he walks as before', async () => {
+  const { shock } = await import('../src/walk/people/motion.js'); records(); both(() => { for (const side of [1, -1]) {
+    const run = (hit) => { const m = createMotion({ seed: 0.3, build }), s = { x: 0, y: 0, z: 0, heading: 0, speed: 1.3, mode: '', ground: () => 0 }, p = { heading: 0 }, L = []; for (let i = 0; i < 240; i++) { s.x += 1.3 / 60; if (hit && i === 120) p.shock = { t: 0, k: 0.55, x: -0.75, y: -0.66 * side }; shock(p, 1 / 60); s.slide = p.shock ? p.jolt : null; s.twist = p.shock ? p.twist : 0; m.update(1 / 60, s, out, 0); const o = B.chest * 12, h = at(B.head, [0, 0, 1.6]), q = at(0, [0, 0, 1]); L.push([Math.atan2(out[o + 4], out[o]), h[1] - q[1], h[0] - q[0]]); } return L; }, a = run(false), b = run(true);
+    let turn = 0, lean = 0, late = 0; for (let i = 0; i < 240; i++) { const d = (b[i][0] - a[i][0]) * side, l = (a[i][1] - b[i][1]) * side; if (i < 160) { turn = Math.max(turn, d); lean = Math.max(lean, l); } if (i > 205) late = Math.max(late, Math.abs(d), Math.abs(l)); } assert.ok(turn > 0.12 && turn < 0.6, `${build} the shoulders turn by ${turn}`); assert.ok(lean > 0.035 && lean < 0.2, `${build} the head goes ${lean} m aside`); assert.ok(late < 0.03, `${build} a second later still ${late}`);
+  } });
 });

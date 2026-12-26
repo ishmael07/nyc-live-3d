@@ -29,3 +29,8 @@ test('there is a crowd: men and women, and nobody who is rare all over the place
   assert.ok(w >= 12 && street.length - w >= 12, `${w} women, ${street.length - w} men`); assert.ok(new Set(street.map((r) => r.who)).size >= 30);
   for (const r of street) assert.ok(r.share <= 1, r.id); assert.ok(by.get('f-abaya').share < .5 && by.get('w-builder').share < .5);
 });
+test('who wears something one remembers, a straw hat or a cap in summer, does not meet his twins at every corner', async () => {
+  const { often } = await import('../src/walk/people/cast.js'), { LOOKS } = await import('../src/walk/people/looks.js'), S = LOOKS.filter((l) => l.share > 0 && !l.duty && /s/.test(l.season || '')).slice(0, 40), odd = S.filter((l) => l.hat); assert.ok(odd.length >= 2 && S.length > 12); let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), n = S.map(() => 0);
+  for (let k = 0; k < 120; k++) { const a = Math.floor(r() * S.length), b = Math.floor(r() * S.length); n[often(S[b], n[b]) < often(S[a], n[a]) ? b : a]++; }
+  const plain = S.map((l, i) => (l.hat || l.share < 1 ? 0 : n[i])).filter(Boolean), mean = plain.reduce((a, b) => a + b, 0) / plain.length; for (const l of odd) assert.ok(n[S.indexOf(l)] < mean * 0.62, `${l.id}: ${n[S.indexOf(l)]} of 120, the others ${mean}`); assert.ok(Math.min(...plain) > 0);
+});

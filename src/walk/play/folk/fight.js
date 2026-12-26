@@ -25,6 +25,7 @@ export function createBout({ rnd = Math.random, brave = 0.5, left = 3 + Math.rou
     } };
   return B;
 }
+const STEPS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 const FIST = 'M5 9.4a2.2 2.2 0 0 1 2.2-2.2h9.6a2.2 2.2 0 0 1 2.2 2.2V14a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zM8.5 7.2v4M12 7.2v4M15.5 7.2v4M5 13h7.3a1.7 1.7 0 0 1 0 3.4H9.5', SHIELD = 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', STEP = 'M5 12h12M12 6l6 6-6 6';
 /** The step at the edge of the road nearest to somebody, to sit down on: { x, y, face } or null. kerb(x, y): metres from the kerb, positive on the sidewalk. */
 export function kerbside(kerb, x, y, r = 6) { let b = null, bd = r; for (let a = 0; a < 16; a++) { const c = cos((a * PI) / 8), s = sin((a * PI) / 8); let was = kerb(x, y); for (let d = 0.25; d < bd; d += 0.25) { const k = kerb(x + c * d, y + s * d); if (was >= 0.22 && k < 0.22) { const e = d - 0.25, px = x + c * e, py = y + s * e, h = 0.3, gx = kerb(px + h, py) - kerb(px - h, py), gy = kerb(px, py + h) - kerb(px, py - h); if (hypot(gx, gy) < 0.3) break; const face = atan2(-gy, -gx), m = kerb(px, py) - 0.24; bd = d; b = { x: px + cos(face) * m, y: py + sin(face) * m, face }; break; } was = k; } } return b; }
@@ -54,10 +55,14 @@ export function createFight(F) {
     if (ctl.st.touch) ui.pads([{ k: 'shove', label: 'Hit', icon: ui.icon(FIST), big: true }, { k: 'block', label: 'Block', icon: ui.icon(SHIELD), hold: true }, { k: 'jump', label: 'Step aside', icon: ui.icon(STEP) }]); if ((store.flag('fightkeys') || 0) < 3) { store.flag('fightkeys', (store.flag('fightkeys') || 0) + 1); ui.note(ctl.st.touch ? 'The fist hits, the shield blocks, the arrow steps aside. Or just walk away.' : 'X hits, Shift blocks, Space steps aside. Or just walk away.', { title: 'Fists', ms: 8000 }); }
     F.after(0.6, () => bout && react.scare(p.x, p.y, 15, 'fight')); F.after(5, () => { if (!bout) return; const o = react.near(p.x, p.y, 15, (c) => c !== p && c.folk?.why === 'look')[0]; if (o) { o.folk.pose('call', 14); voice.say(o, 'copcall', { force: true, loose: true, far: 20 }); play.emit('copcall', { x: p.x, y: p.y }); } });
   }
-  /** Something stands between the two (a bin, a pole): he takes a step round it, to where he sees the player and there is room. */
+  /** Something stands between the two (a bin, a pole, a parked car): the short way round it, from corner to corner, on squares of a foot; longer than three steps aside he does not go. */
+  const G = 0.3, HALF = 10, WIDE = HALF * 2 + 1, from = new Int16Array(WIDE * WIDE), line = [];
   function around(p) {
-    const W = world() || walk.streets; if (!W?.collide) return; const a = atan2(p.y - me.y, p.x - me.x), free = (x, y) => { w2[0] = x; w2[1] = y; W.collide(w2, 0.24); return hypot(w2[0] - x, w2[1] - y) < 0.05; }, way = (ax, ay, bx, by) => { for (let k = 1; k <= 6; k++) if (!free(ax + ((bx - ax) * k) / 6, ay + ((by - ay) * k) / 6)) return false; return true; };
-    for (const r of [1.7, 2.2, 1.35]) for (const o of [0.6, -0.6, 1.1, -1.1, 1.7, -1.7, 2.3, -2.3]) { const x = me.x + cos(a + o) * r, y = me.y + sin(a + o) * r; if (way(p.x, p.y, x, y) && way(x, y, me.x + cos(a + o) * 1.1, me.y + sin(a + o) * 1.1)) { H.go(x, y, { near: 0.2, v: 1.9, late: 1.8 }); return; } }
+    const W = world() || walk.streets; if (!W?.collide) return; const x0 = me.x, y0 = me.y, free = (x, y) => { w2[0] = x; w2[1] = y; W.collide(w2, 0.24); return hypot(w2[0] - x, w2[1] - y) < 0.05; }, way = (ax, ay, bx, by) => { const n = max(1, Math.ceil(hypot(bx - ax, by - ay) / 0.2)); for (let k = 1; k <= n; k++) if (!free(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n)) return false; return true; };
+    const at = (v) => Math.round(v / G) + HALF, X = (c) => x0 + ((c % WIDE) - HALF) * G, Y = (c) => y0 + (((c / WIDE) | 0) - HALF) * G, i0 = at(p.x - x0), j0 = at(p.y - y0); if (min(i0, j0) < 0 || max(i0, j0) >= WIDE) return; from.fill(-1); const first = j0 * WIDE + i0; from[first] = first; line.length = 0; line.push(first); let goal = -1;
+    for (let n = 0; n < line.length && goal < 0; n++) { const c = line[n], i = c % WIDE, j = (c / WIDE) | 0; if (hypot(i - HALF, j - HALF) * G < 1.2 && way(X(c), Y(c), x0 + (X(c) - x0) * 0.5, y0 + (Y(c) - y0) * 0.5)) { goal = c; break; } for (const [a, b] of STEPS) { const q = i + a, r = j + b, e = r * WIDE + q; if (hypot(q - HALF, r - HALF) > HALF + 0.5 || from[e] >= 0 || !free(x0 + (q - HALF) * G, y0 + (r - HALF) * G)) continue; from[e] = c; line.push(e); } }
+    if (goal < 0 || goal === first) return; const P = []; for (let c = goal; c !== first; c = from[c]) P.unshift([X(c), Y(c)]); let x = p.x, y = p.y; const C = []; for (let k = 0; k < P.length;) { let m = P.length - 1; while (m > k && !way(x, y, ...P[m])) m--; C.push(P[m]); [x, y] = P[m]; k = m + 1; } // only the corners of it
+    const h = H, on = (k) => { if (!bout || H !== h || k >= C.length) return; h.go(C[k][0], C[k][1], { near: 0.12, v: 1.9, sure: true, late: 1.5 + hypot(C[k][0] - p.x, C[k][1] - p.y) / 1.2 }).then((ok) => ok && on(k + 1)); }; on(0);
   }
   function finish() { const b = bout; bout = null; if (!b) return; self.eyes = null; me.aim = false; self.pose(''); ui.pads(null); play.emit('fight', { who: foe, on: false, over: b.over }); }
   function end() {
@@ -89,6 +94,7 @@ export function createFight(F) {
       if (store.health <= 16 && !bout.over) bout.over = 'lost'; if (bout.over) end(); else { if (!H.arm) H.pose('guard'); if (bout.you.st === 'block') { if (self.arm !== 'block') self.pose('block'); } else if (!self.arm || self.arm === 'block') self.pose('guard'); } return skip;
     },
     update(dt) {
+      if (me.mode === 'down' && !self.T) up(); // whatever has ended his fall before its time: nobody stays on the ground for good
       if (push) { const k = Math.exp(-dt * 6); w2[0] = me.x + push[0] * dt; w2[1] = me.y + push[1] * dt; if (me.mode !== 'down') { world()?.collide?.(w2, 0.32); me.x = w2[0]; me.y = w2[1]; } push[0] *= k; push[1] *= k; if (hypot(push[0], push[1]) < 0.08) push = null; }
       if (bout) { if (!foe || foe.dead || H.T || play.vehicle || play.busy) { bout.over ||= 'left'; if (foe && !foe.dead && !H.T) end(); else finish(); return; } me.aim = !me.first; const e = wrap(atan2(foe.y - me.y, foe.x - me.x) - me.yaw); me.yaw = wrap(me.yaw + max(-3.4 * dt, min(3.4 * dt, e * min(1, dt * 6)))); if (bout.apart < 0.1) round = 0; else if (bout.apart > round + 1.2 && hypot(foe.x - me.x, foe.y - me.y) < 4) { round = bout.apart + 1; around(foe); } if (!H.goal) H.go(0, 0, { of: me, near: 1.12, v: 1.9, late: 1e9 }); }
       else if (ctl.take('shove') && !play.tied && !me.seat) shove();

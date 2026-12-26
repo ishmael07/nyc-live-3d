@@ -2,12 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { city } from './fixtures/street.mjs';
-import { airOf, comfort, fits, level, nearest, off, suits } from '../src/walk/people/clothes.js';
+import { airOf, comfort, fits, frosty, level, nearest, off, suits } from '../src/walk/people/clothes.js';
 import { EVERYBODY, YOU, crowd, dressed, part, rota } from '../src/walk/people/cast.js';
 import { LOOKS } from '../src/walk/people/looks.js';
 import { onDuty } from '../src/walk/play/law/uniform.js';
 import { is } from '../src/walk/play/jobs/looks.js';
 import { COATS } from '../src/walk/people/company.js';
+import { mitts, outfitTexture, PARTS } from '../src/walk/people/skin.js';
+import { topOf, wrapOf } from '../src/walk/play/goods/wear.js';
 
 const { createPeople } = await import('../src/walk/people/index.js'), THICK = ['coat', 'parka', 'puffer'], day = (T, o = {}) => ({ T, wet: 0, sun: 1, ...o }), rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647), warmly = (l) => THICK.includes(l.top) || l.gloves || l.scarf || l.hat === 'beanie';
 test('each look knows the air it is made for', () => {
@@ -28,11 +30,18 @@ test('you yourself: a coat in the cold, none in the heat, always your own face, 
   for (const y of YOU) { const look = (d) => LOOKS.find((l) => l.file === dressed(y, d).body), cold = look('cold'), hot = look('hot'); assert.ok(THICK.includes(cold.top) || cold.top === 'jacket', `${y.name}: ${cold.id} in the cold`); assert.ok(['tee', 'shirt'].includes(hot.top) && !warmly(hot), `${y.name}: ${hot.id} in the heat`); for (const d of ['cold', 'mild', 'hot']) { const D = dressed(y, d); assert.equal(D.base, y.body.base); assert.equal(D.build, y.body.build); assert.equal(LOOKS.find((l) => l.file === D.head).base, y.body.base, `${y.name} keeps his face`); }
     const bought = { ...y, look: { ...y.look, top: 'coat' }, cols: Object.assign([...y.cols], { 2: ['#123456'], bag: y.cols.bag }) }; assert.equal(LOOKS.find((l) => l.file === dressed(bought, 'hot').body).top, 'coat'); }
 });
+test('frost: a cap where there is no hat, gloves where the hands are bare, something round the neck, and none of it on a mild day', () => {
+  assert.ok(frosty(false, -5) && !frosty(false, 3) && frosty(true, 3) && !frosty(true, 5)); const of = (f) => LOOKS.find((l) => l.file === f);
+  for (const y of YOU) { const D = dressed(y, 'cold', true), l = of(D.body); assert.ok(D.cap && D.hat, `${y.name}: something on the head`); assert.ok(l.gloves || l.mean.glove || D.mitts, `${y.name}: gloves`); assert.ok(l.scarf || ['parka', 'puffer'].includes(l.top) || D.wrap, `${y.name}: the neck`); const M = dressed(y, 'cold'), H = dressed(y, 'hot'); for (const q of [M, H]) assert.ok(!q.cap && !q.wrap && !q.mitts); }
+  const hat = { ...YOU[0], look: { ...YOU[0].look, hat: 'cap' } }; assert.equal(dressed(hat, 'cold', true).cap, null, 'your own hat stays on'); const tex = outfitTexture([{ mitts: mitts([0.1, 0.2, 0.3], 4, 2) }, {}]).image.data, G = PARTS.indexOf('glove') * 4, row = PARTS.length * 4; assert.deepEqual([...tex.slice(G, G + 4)].map((v) => +v.toFixed(3)), [0.1, 0.2, 0.3, 254]); assert.equal(tex[row + G + 3], 1);
+});
+test('a cap and a scarf are bodies without holes in their numbers, and lie where the head and the neck are', () => { for (const [g, lo, hi] of [[topOf('beanie', '#222222'), 1.64, 1.83], [wrapOf('#444444'), 1.26, 1.56]]) { const p = g.attributes.position.array; let a = 9, b = -9; for (let i = 0; i < p.length; i += 3) { assert.ok(Number.isFinite(p[i] + p[i + 1] + p[i + 2])); a = Math.min(a, p[i + 2]); b = Math.max(b, p[i + 2]); } assert.ok(a > lo && b < hi, `${a} to ${b}`); } });
+test('gloves are on below their temperature and off above it, whatever number is asked for', () => { for (const [T, chill, on] of [[60, -5, true], [60, 30, true], [3, -5, true], [3, 5, false], [-4, -5, true], [-4, 0, false]]) for (const kind of [1, 2]) { const a = mitts([0, 0, 0], T, kind)[3]; assert.equal(a > 20 && (a % 100) - 50 > chill, on, `${T} at ${chill}`); assert.equal(Math.floor(a / 100), kind); } });
 test('dogs have coats of dogs: nothing glows orange', () => { for (const h of COATS) { const c = [h >> 16, (h >> 8) & 255, h & 255], hi = Math.max(...c), lo = Math.min(...c); assert.ok((hi - lo) / Math.max(hi, 60) < 0.56, h.toString(16)); assert.ok(hi - lo < 64, h.toString(16)); } });
 
 const W = await city(-74.0107, 40.7069), view = { weather: { temp: 0, rain: 0, snow: 0, cloud: 0 }, melt() {} }, idle = () => {};
 const P = createPeople({ streets: W.streets, me: Object.assign(W.me, { mode: 'idle', vx: 0, vy: 0, vz: 0 }), quality: 'high', view, traffic: W.traffic, prefs: { me: 0 }, env: W.env, tunnel: { group: { visible: false }, folk: [], stations: { simple: idle } }, vehicles: { setFolk: idle }, inside: { state: null, world: W.streets, gates: [] } });
-let now = 1.8e12, t = 100; const run = (s, each) => { for (let i = 0; i < s * 30; i++) { now += 1000 / 30; t += 1 / 30; each?.(); P.update({ dt: 1 / 30, now, t, player: W.me, env: W.env, weather: view.weather, camera: null }, false); for (const p of P.walkers.list) p.gone = p.leave ? Math.min(1, p.gone + 0.2) : Math.max(0, p.gone - 0.2); } }, lookOf = (p) => EVERYBODY[p.look], street = () => [...P.walkers.list, ...P.scenes.list];
+let now = 1.8e12, t = 100; const run = (s, each) => { for (let i = 0; i < s * 30; i++) { now += 1000 / 30; t += 1 / 30; each?.(); P.update({ dt: 1 / 30, now, t, player: W.me, env: W.env, weather: view.weather, camera: null }, false); for (const p of street()) if (p.change) p.gone = Math.min(1, (p.gone || 0) + 0.2); for (const p of street()) if (!p.change) p.gone = p.leave ? Math.min(1, p.gone + 0.2) : Math.max(0, p.gone - 0.2); } }, lookOf = (p) => EVERYBODY[p.look], street = () => [...P.walkers.list, ...P.scenes.list];
 test('summer comes while one plays: who is out of sight has changed within seconds, who is in view has not, and nobody is left in a coat once he has been out of sight', () => {
   P.walkers.clock = 13; run(6); let L = street(); assert.ok(L.length > 30, `${L.length} people`); for (const p of L) assert.ok(Math.abs(off(lookOf(p), 0)) < 8, `${lookOf(p).id} at 0 degrees`); assert.ok(L.filter((p) => warmly(lookOf(p))).length > L.length * 0.6);
   const watched = L.filter((_, i) => i % 3 === 0), before = new Map(watched.map((p) => [p, `${p.look}/${p.set}`])), stare = () => { for (const p of watched) { p.seen = t; p.eye = 12; } }; view.weather.temp = 33; run(4, stare); let kept = 0; for (const p of watched) if (!p.dead) { kept++; assert.equal(`${p.look}/${p.set}`, before.get(p), 'changed before our eyes'); } assert.ok(kept > 5);
@@ -52,4 +61,8 @@ test('in mild air nobody new is sent for all the time: once dressed for it, the 
 });
 test('people go round the low iron fence of a tree, they do not walk through it', () => {
   const x0 = W.me.x, y0 = W.me.y, G = P.walkers.ground, q = [0, 0]; let pits = 0; for (const c of W.streets.chunks.values()) if (c.posts && c.ox) { c.posts.push(x0 + 1.2, y0, 0.72); c.tops[c.posts.length / 3 - 1] = 0.5; pits++; break; } assert.ok(pits); q[0] = x0 + 1.2 + 0.3; q[1] = y0 + 0.1; assert.ok(G.push(q, 0.24)); assert.ok(Math.hypot(q[0] - x0 - 1.2, q[1] - y0) > 0.9);
+});
+test('another day is chosen in the panel: those in view fade out for a moment and are back in the clothes of that day, and nobody stays away', async () => {
+  const { year } = await import('../src/year.js'), stare = () => { for (const p of street()) { p.seen = t; p.eye = 12; } }; view.weather.temp = -4; view.weather.snow = 0; for (const p of street()) p.eye = 1e9; run(5); assert.ok(street().filter((p) => warmly(lookOf(p))).length > 15);
+  const has = P.stock.has; P.stock.has = () => true; /* no pictures are fetched here */ try { year.jump({ season: 'summer' }); view.weather.temp = 31; let most = 0; run(9, () => { stare(); most = Math.max(most, street().filter((p) => p.change).length); }); assert.ok(most > 3, `${most} at once`); assert.deepEqual(street().filter((p) => !p.dead && !p.leave && warmly(lookOf(p))).map((p) => lookOf(p).id), [], 'coats in July'); run(9, stare); assert.equal(street().filter((p) => p.change || (!p.leave && p.gone > 0)).length, 0, 'everybody is back'); } finally { P.stock.has = has; year.jump({ season: 'date' }); }
 });
