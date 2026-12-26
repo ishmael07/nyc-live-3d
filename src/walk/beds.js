@@ -28,7 +28,7 @@ function mound(low, C, n, R, heads, r, leaves) {
     const H = low > 1 ? round(heads * 0.2) : low ? round(heads * 0.45) : heads; for (let i = 0; i < H; i++) { const z = min(1, max(0.12, 0.16 + 0.84 * (1 - (i + 0.5) / H) + (rnd(i, q, 9) - 0.5) * 0.16)), a = i * 2.39996 + 1 + (rnd(i, q, 10) - 0.5) * 0.7, c = Math.sqrt(max(0, 1 - z * z)), t = 0.60 + 0.55 * rnd(i, q, 5), px = x + cos(a) * c * s * 1.02, py = y + sin(a) * c * s * 1.02, pz = 0.022 + z * s * 0.92 * up; k.set(rgb(col[0] * t * 0.6, col[1] * t * 0.6, col[2] * t * 0.6), 0.7); const m = k.vert(px, py, pz + 0.004, cos(a) * c, sin(a) * c, z), id = []; k.set(rgb(col[0] * t, col[1] * t, col[2] * t), 0.7); const e = r * (0.75 + 0.95 * rnd(i, q, 6)) * (low > 1 ? 2.2 : low ? 1.5 : 1); for (let j = 0; j < 6; j++) { const b = (j / 6) * 6.283 + i; id.push(k.vert(px + cos(b) * e * (0.35 + 0.65 * z), py + sin(b) * e * (0.35 + 0.65 * z), pz - (cos(b) * cos(a) + sin(b) * sin(a)) * e * c * 0.8, cos(a) * c + cos(b) * 0.4, sin(a) * c + sin(b) * 0.4, z + 0.2)); } for (let j = 0; j < 6; j++) k.i.push(m, id[j], id[(j + 1) % 6]); }
   } return k.done();
 }
-export const FAR = { fine: [22, 62, 1e9], low: [40, 1e9] }; // where each form ends, in metres. They were all fine at every distance: 48 beds of July, 264,000 triangles, a third of the whole street
+export const FAR = { fine: [36, 80, 1e9], low: [40, 1e9] }; // where each form ends, in metres. They were all fine at every distance: 48 beds of July, 264,000 triangles, a third of the whole street
 export function createBeds({ material, group, low }) {
   const herds = {}, all = new Map(); let now = '';
   const fill = (h, key, rows) => h.add(key, rows.map((r) => [...r.slice(0, 4), 1]));
