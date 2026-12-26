@@ -42,3 +42,7 @@ test('trains on the great bridges ride on the bridge', async () => {
   const b = BRIDGES[0], q = [0, 0]; for (const t of [-200, 0, 224, 448, 700]) { place(b, t, 9, q); await hills.around(q[0], q[1], 60); const p = [q[0], q[1], 8.6]; LIFT.on = true; assert.ok(LIFT.at(p)); LIFT.on = false; assert.ok(abs(p[2] + hills.h(q[0], q[1]) - b.high(t) - 0.35) < 0.6, `${t}: ${p[2]}`); }
 });
 void along; void min;
+test('a great bridge meets the street it comes down to, on both its sides', async () => {
+  const bad = []; let n = 0; for (const b of [...BRIDGES, ...CROSSINGS]) { if (!b.high || (b.half || 10) > 20 || (b.roads && !b.roads.length && !b.names)) continue; for (const t of [b.from, b.to]) { if (abs(b.deck(t)) > 0.6) continue; n++; let off = 0; for (const o of [-0.7, 0, 0.7]) { const q = place(b, t, o * (b.half || 10), [0, 0]) || [0, 0]; await hills.around(q[0], q[1], 60); off = max(off, abs(hills.true(q[0], q[1]) - b.high(t))); } if (off > 1.6) bad.push(`${b.key} ${off.toFixed(1)}`); } }
+  assert.ok(n > 40, `${n}`); assert.ok(bad.length < 3, bad.join(', '));
+});
