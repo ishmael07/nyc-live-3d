@@ -229,7 +229,7 @@ ${low ? '' : `
   }
   let asOf = 0; const tell = () => streets.setSeason?.({ bare: 0.62, autumn: 0.3 }[word] || 0), crown = () => { const [a, b] = crowns(day); CROWNS.uCrown.value.set(...a); CROWNS.uTurn.value.set(...b); }; crown();
   const api = {
-    group, count: [0, 0, 0, 0], uPx, /** Is the picture still dark (the visitor has only just come here)? Then trees change without a melt: walk/index.js */ dark: null, get season() { return word; }, get busy() { return waiting || atlas.todo.length > 0; }, /** how many trees are between two levels just now */ get melting() { let k = 0; for (const e of was.values()) if (e.t) k++; return k; },
+    group, count: [0, 0, 0, 0], uPx, /** What stands in the pits: beds.js */ beds, /** Is the picture still dark (the visitor has only just come here)? Then trees change without a melt: walk/index.js */ dark: null, get season() { return word; }, get busy() { return waiting || atlas.todo.length > 0; }, /** how many trees are between two levels just now */ get melting() { let k = 0; for (const e of was.values()) if (e.t) k++; return k; },
     /** Called with the renderer before the picture is drawn. */
     prepare(renderer) { for (let k = portion(took, 4); k-- && atlas.todo.length && !come.length;) snap(renderer); },
     update(ctx) {
