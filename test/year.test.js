@@ -36,7 +36,7 @@ test('after a choice the number of the day runs there in four seconds the shorte
 test('a choice outlives a reload, nonsense does not come in, and a worker is told', () => {
   const store = box(), { y } = fresh({ store }); y.set({ season: 'spring', weather: 'rain', ground: 'none' }); assert.deepEqual(fresh({ store }).y.choice, { season: 'spring', weather: 'rain', ground: 'none' }); const w = fresh().y; w.take(structuredClone(y.plain())); assert.equal(+w.date, +y.date); assert.equal(w.at('autumn'), 309); w.take(undefined);
   for (const o of [{ season: 'never' }, { season: 0 }, { season: 400 }, { season: null }, { season: '' }, { ground: 'mud' }, { weather: 3 }, null]) { y.set(o); assert.equal(y.choice.season, 'spring'); assert.equal(y.ground, 'none'); assert.equal(y.weather, 'rain'); }
-  for (const bad of ['{', '3', 'null', '{"season":{}}']) assert.ok(fresh({ store: box(bad) }).y.real, bad); y.set({ weather: 'real' }); assert.equal(y.weather, 'date', 'the real weather belongs to the real date'); y.set({ season: 'date', weather: 'real' }); assert.equal(y.weather, 'real');
+  for (const bad of ['{', '3', 'null', '{"season":{}}', '{"season":"constructor"}', '{"season":"toString","ground":"x"}']) assert.ok(fresh({ store: box(bad) }).y.real, bad); y.set({ weather: 'real' }); assert.equal(y.weather, 'date', 'the real weather belongs to the real date'); y.set({ season: 'date', weather: 'real' }); assert.equal(y.weather, 'real');
 });
 
 // ---- nobody but year.js asks the computer which month it is

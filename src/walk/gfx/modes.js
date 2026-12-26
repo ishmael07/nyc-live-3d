@@ -3,6 +3,7 @@
 //   in its text, right before the write:      ... /*hill:stand*/gl_Position=projectionMatrix*viewMatrix*w;
 //   before a patch of one of three's shaders:  /*hill:legs*/ mat.onBeforeCompile = (s) => { ... };
 //
+// The word in a shader's text is still there in the published page. The one before a patch is not: the build throws comments away, so it is for the reader and the test, and a program has to be told in another way (an argument of shade(), a define).
 // The words are below. A new shader without one makes test/modes.test.js fail; nothing reads them while the walk runs yet. A way out of the picture (gl_Position=vec4(2.,2.,2.,1.)) needs none.
 export const MODES = {
   drape: 'the height at each corner: ground, paint, litter, grass, puddles, light and way on the ground',

@@ -17,6 +17,7 @@ export const DAYS = { winter: 25, spring: 108, summer: 196, autumn: 309 };
 const GROUND = ['auto', 'none', 'fresh', 'old'], NAMES = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
 /** Is a moment in the summer time of New York (second Sunday in March to first Sunday in November, two in the morning)? Milliseconds between its clocks and universal time. */
 export function zone(t) { const y = new Date(t - 5 * HOUR).getUTCFullYear(), sunday = (m, n) => { const d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + ((7 - d) % 7) + 7 * (n - 1)); }; return t >= sunday(2, 2) + 7 * HOUR && t < sunday(10, 1) + 6 * HOUR ? -4 * HOUR : -5 * HOUR; }
+const known = (s) => (Object.hasOwn(DAYS, s) ? DAYS[s] : 0);
 const wall = (t) => t + zone(t), leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; // what the clocks and calendars of the city say, as if it were universal time
 const round = (d) => ((((d - 1) % 365) + 365) % 365) + 1;
 /** Number of a day of the year: dayOf(10, 5) = 309, 5 November (months from 0). */
@@ -31,11 +32,11 @@ export function onDay(t, n) {
 /** now(): the real time in milliseconds; store: where the choice is kept (localStorage), or null; wait: setTimeout, for the tests. */
 export function createYear({ now = Date.now, store = null, wait = (f, ms) => { const h = setTimeout(f, ms); h?.unref?.(); return h; } } = {}) {
   const C = { season: 'date', weather: '', ground: 'auto' }, heard = new Set(); let from = 0, t0 = -1e15, turn = 0, kept = { key: '', shift: 0 };
-  const chosen = () => (C.season === 'date' ? 0 : DAYS[C.season] || C.season), tell = (what) => { for (const f of heard) f(api, what); };
+  const chosen = () => (C.season === 'date' ? 0 : known(C.season) || C.season), tell = (what) => { for (const f of heard) f(api, what); };
   /** How far the shown moment is from the real one. It holds for a minute: only midnight and the change of the clocks alter it. */
   const shift = (t) => { const n = chosen(); if (!n) return 0; const key = `${n}|${floor(t / 60000)}`; if (kept.key !== key) kept = { key, shift: onDay(t, n) - t }; return kept.shift; };
   function read(o) {
-    const s = o?.season, n = +s; let date = false; if (s !== undefined) { const v = s === 'date' || DAYS[s] ? s : s !== '' && n >= 1 && n < 366 ? floor(n) : C.season; date = v !== C.season; C.season = v; }
+    const s = o?.season, n = +s; let date = false; if (s !== undefined) { const v = s === 'date' || known(s) ? s : s !== '' && n >= 1 && n < 366 ? floor(n) : C.season; date = v !== C.season; C.season = v; }
     if (typeof o?.weather === 'string') C.weather = o.weather; if (GROUND.includes(o?.ground)) C.ground = o.ground; if (C.season !== 'date' && C.weather === 'real') C.weather = 'date'; /* the real weather of December makes no sense in July */ return date;
   }
   function set(o, slow) {
@@ -46,7 +47,7 @@ export function createYear({ now = Date.now, store = null, wait = (f, ms) => { c
     get choice() { return { ...C }; }, get weather() { return C.weather; }, get ground() { return C.ground; }, /** Is it today's date? */ get real() { return C.season === 'date'; },
     now(t = now()) { return t + shift(t); }, get date() { return new Date(api.now()); }, get running() { return now() - t0 < RUN; },
     get day() { const d = dayAt(api.now()), k = max(0, min(1, (now() - t0) / RUN)); if (k >= 1) return d; const way = ((((from - d + 182.5) % 365) + 365) % 365) - 182.5; return round(d + way * (1 - k * k * (3 - 2 * k))); }, // the shorter way round the year
-    parts(t) { const d = new Date(wall(api.now(t))); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; }, get month() { return api.parts().m; }, get season() { return NAMES[api.month]; }, at: (name) => DAYS[name] || floor(api.day),
+    parts(t) { const d = new Date(wall(api.now(t))); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; }, get month() { return api.parts().m; }, get season() { return NAMES[api.month]; }, at: (name) => known(name) || floor(api.day),
     set(o) { set(o, true); }, jump(o) { set(o, false); }, plain: () => ({ ...C }), take(p) { if (p) read(p); },
     on(f) { heard.add(f); return () => heard.delete(f); },
   };
