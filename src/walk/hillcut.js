@@ -7,7 +7,7 @@ const { ceil, floor, max, min, abs } = Math, EPS = 1e-4;
 /** m: { pos, idx, ... }, A: [[name, numbers per corner, how]], how 'mix' for what runs on between the corners, 'keep' for what belongs to a piece (as in ground/pits.js). step: side of the squares, whose lines go through the corner of the mesh.
  * ends: ends of the parts of the list of corners, returned anew. whole(k): the piece of corner k is never cut. plain(k): the piece of corner k is bare ground, level and without marks of its own: what lies in one triangle of the heights becomes one piece again.
  * Two pieces with a common edge get the same new corner on it: nothing gapes. */
-export function cutCells(m, A, step, { ends = [m.idx.length], whole = () => false, plain = () => false, small = 0.6 } = {}) {
+export function cutCells(m, A, step, { ends = [m.idx.length], whole = () => false, plain = () => false, small = 0.15 } = {}) {
   const I = m.idx, P = m.pos, n0 = P.length / 3, X = [[], [], []], Z = [], S = A.map(([k, z, how]) => ({ k, z, mix: how === 'mix', src: m[k], add: [] })), known = new Map(), out = [], stops = []; let n = n0, at = 0;
   for (let i = 0; i < n0; i++) { const x = P[i * 3], y = P[i * 3 + 1]; X[0].push(x); X[1].push(y); X[2].push(x + y); Z.push(P[i * 3 + 2]); }
   const get = (s, v, e) => (v < n0 ? s.src[v * s.z + e] : s.add[(v - n0) * s.z + e]);
@@ -31,7 +31,8 @@ export function cutCells(m, A, step, { ends = [m.idx.length], whole = () => fals
     for (const a of next.values()) if (a.size > 1) { ok = false; break; } const rings = []; while (ok && next.size) { const R = [], s = next.keys().next().value; let v = s; do { const a = next.get(v); if (!a) { ok = false; break; } R.push(v); next.delete(v); v = a.values().next().value; } while (v !== s); if (!ok) break;
       let R2 = R; for (let again = true; again && R2.length > 3; ) { again = false; const K = []; for (let i = 0; i < R2.length; i++) { const a = K.length ? K[K.length - 1] : R2[R2.length - 1], b = R2[i], c = R2[(i + 1) % R2.length], l = max(abs(X[0][c] - X[0][a]), abs(X[1][c] - X[1][a])); if (R2.length - (i - K.length) > 3 && abs(cross(a, b, c)) < 2e-4 * l + 1e-7) { again = true; continue; } K.push(b); } R2 = K; }
       let ar = 0; for (let i = 1; i + 1 < R2.length; i++) ar += cross(R2[0], R2[i], R2[i + 1]); if (ar < -1e-6) { ok = false; break; } /* a hole */ if (ar > 1e-6) rings.push(R2); }
-    if (!ok) { L.forEach(fan); continue; } for (const R of rings) { if (R.length === 3) { out.push(...R); continue; } const t = earcut(R.flatMap((v) => [X[0][v], X[1][v]]), null); for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [R[t[i]], R[t[i + 1]], R[t[i + 2]]]; if (cross(a, b, c) > 0) out.push(a, b, c); else out.push(a, c, b); } }
+    const from = out.length; if (ok) for (const R of rings) { if (R.length === 3) { out.push(...R); continue; } const t = earcut(R.flatMap((v) => [X[0][v], X[1][v]]), null); for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [R[t[i]], R[t[i + 1]], R[t[i + 2]]]; if (cross(a, b, c) > 0) out.push(a, b, c); else out.push(a, c, b); } }
+    let gone = 0; for (const Q of L) for (let i = 1; i + 1 < Q.length; i++) gone += cross(Q[0], Q[i], Q[i + 1]); for (let i = from; i < out.length; i += 3) gone -= cross(out[i], out[i + 1], out[i + 2]); if (abs(gone) > 2e-3) { out.length = from; L.forEach(fan); } // where something would be missing the slivers stay as they are
   } field = new Map(); };
   const wide = (a, b, c) => max(max(X[0][a], X[0][b], X[0][c]) - min(X[0][a], X[0][b], X[0][c]), max(X[1][a], X[1][b], X[1][c]) - min(X[1][a], X[1][b], X[1][c])) > small;
   /** Two triangles side by side as one piece of four corners: half as many pieces when it is cut. null where they do not make one. */
