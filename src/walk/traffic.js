@@ -10,7 +10,7 @@ import { light, phase, untilGreen } from './signals.js';
 import { heat, core, share, hourOf } from './people/places.js';
 import { rise } from './levels/graph.js';
 import { tileAt } from './tile.js';
-import { want as pedal, foot, gripOf, boxes, draw, rings, createMen } from './drivers.js';
+import { iced } from './play/car/tyre.js'; import { want as pedal, foot, gripOf, boxes, draw, rings, createMen } from './drivers.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), hyp = (x, y) => Math.sqrt(x * x + y * y); // several times as quick as Math.hypot
 export function createTraffic({ streets, quality, buses }) {
@@ -285,7 +285,7 @@ export function createTraffic({ streets, quality, buses }) {
     group, fleet: real, cars, walkers: [], cycles: [], bodies, men, buses: nearBus, parked, roads: { get: G, prep, at, stopAt, startAt, own, cutOf, seam, lineAt }, clock: null /* set an hour here to see the street at that time */, get still() { return still; }, get want() { return want; }, get near() { return near; },
     update(ctx) {
       const P = ctx.player, now = ctx.now / 1000, dt = Math.min(0.1, ctx.dt), hour = api.clock ?? hourOf(ctx.env?.night); beat++; turnOf++; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw ?? P.heading ?? 0; if (Math.hypot(P.x - lx, P.y - ly) > 260 && lx < 1e8) api.clear(); lx = P.x; ly = P.y;
-      const sky = ctx.weather || ctx.env || {}; mu0 = gripOf(sky); mu1 = Math.min(1, mu0 / 0.95); tame = 1 - 0.1 * Math.min(1, (sky.rain || 0) + (sky.wet || 0) * 0.4) - 0.38 * Math.min(1, sky.white || 0) - 0.3 * Math.min(1, sky.ice || 0); tame *= Math.min(1, Math.sqrt(mu0 / 0.3)); /* on ice one creeps */
+      const sky = ctx.weather || ctx.env || {}; mu0 = gripOf(sky); mu1 = Math.min(1, mu0 / 0.95); tame = 1 - 0.1 * Math.min(1, (sky.rain || 0) + (sky.wet || 0) * 0.4) - 0.38 * Math.min(1, sky.white || 0) - 0.3 * iced(sky); tame *= Math.min(1, Math.sqrt(mu0 / 0.3)); /* on ice one creeps */
       let nb = 0; for (const b of buses()) if (!b.astray && Math.abs(b.x - P.x) < R && Math.abs(b.y - P.y) < R) nearBus[nb++] = guide(b, dt, now, me, nb); nearBus.length = nb; bodies.length = 0; for (const b of nearBus) bodies.push(b); for (const c of api.extra) if (!c.off) bodies.push(c);
       if (streets.near >= 1) { if (!nc || beat % 45 === 0 || (first && beat % 6 === 0)) survey(P.x, P.y, hour); if (nc) { let n = 0; while (cars.length - away < want && n++ < (first ? 40 : 2)) { const c = spawn(P.x, P.y, me.yaw, first, now, hour); if (c) { c.id = id++; cars.push(c); } } if (cars.length > want * 0.85 || beat > 200) first = false; } }
       gather(P); knots(dt); temper.tick(dt); hourNow = hour; tick++;
