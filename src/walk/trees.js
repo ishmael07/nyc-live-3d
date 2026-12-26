@@ -47,8 +47,8 @@ const FURROW = `float furrow(vec2 u, vec2 f){ vec2 w=vec2(vno(u*vec2(5.,2.3)+3.)
 
 /** How many shapes and pictures are taken over in one drawn picture: one at sixty pictures a second, more on a machine that draws fewer. Counted by pictures, a slow laptop stood for half a minute before trees that were still blurred cards. */
 export const portion = (ms, most = 6) => max(1, min(most, round((ms || 0) / 16.7)));
-/** With fewer leaves than this a crown is laid over the picture with the share of each point that its twigs cover, never as single dots. A pin oak, every eighth street tree of the city, keeps 12 % of its leaves until February: with a limit of 11.5 % all of them stood in dots against the winter sky. */
-export const VEIL = 0.3;
+/** With fewer leaves than this a crown is laid over the picture with the share of each point that its twigs cover, never as single dots. A pin oak, every eighth street tree of the city, keeps 12 % of its leaves until February: with a limit of 11.5 % all of them stood in dots against the winter sky. In November nearly every crown is half empty, and whole woods stood in dots: so only a full crown is cut out. */
+export const VEIL = 0.9;
 /** What a tree does that should be drawn at level l: 'jump' to it (one has only just come here, its shape arrives from the worker, and a whole street in dots would be worse), 'melt' into it, 'wait' (too many are melting, or the picture it would turn into is not drawn yet: it must not melt into nothing), or nothing. */
 export const meltOr = (E, l, here, room, ready) => (E.t || E.l === l ? '' : !ready ? 'wait' : here < 2.5 ? 'jump' : room ? 'melt' : 'wait');
 export function createTrees({ streets, quality }) {
