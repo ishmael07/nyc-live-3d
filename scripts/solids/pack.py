@@ -13,7 +13,7 @@ What the numbers mean (z in metres above the building's own ground, which is the
 These five came last: readers of before skip them, and a tile without them reads as 0"""
 from common import *
 KINDS = dict(tank=0, bulkhead=1, chimney=2, unit=3)
-FORM = dict(CAPE=1, BUNG=2, RANCH=3, SIT=4, NEWV=5, FED=6, TUD=7, PWB=8, PWD=9, BOW=10, SUN=11, ENG=12, FRR=13, FSQ=14, GAB=15, COL=16, TEN=20, CARR=21, BANK=22, STAGE=23, MANS=24, NAVE=30, SPIRE=31); GARAGE, UNDER, HALF, TOWER, POLES = 1, 2, 4, 8, 16
+FORM = dict(CAPE=1, BUNG=2, RANCH=3, SIT=4, NEWV=5, FED=6, TUD=7, PWB=8, PWD=9, BOW=10, SUN=11, ENG=12, FRR=13, FSQ=14, GAB=15, COL=16, HIGH=17, SPLIT=18, TEN=20, CARR=21, BANK=22, STAGE=23, MANS=24, NAVE=30, SPIRE=31); GARAGE, UNDER, HALF, TOWER, POLES = 1, 2, 4, 8, 16
 class Solid:
     """a roof model of roofs.py, seen from the building's ground g (NAVD88)"""
     def __init__(s, m, R, g):

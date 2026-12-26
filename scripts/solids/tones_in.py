@@ -1,4 +1,4 @@
-"""Which of the 48 tones of public/data/walk/tones.json a building's walls, trim and cornice get: landmark reports, facade filings and class codes first, a measured mix per type, borough and time after that."""
+"""Which of the 54 tones of public/data/walk/tones.json a building's walls, trim and cornice get: landmark reports, facade filings and class codes first, a measured mix per type, borough and time after that."""
 import re
 from common import json, MAP, pick
 TJ = json.load(open(f'{MAP}../walk/tones.json')); TYPES = TJ['types']; T = {n: i for i, n in enumerate(TYPES)}; KIND = {t['id']: t['kind'] for t in TJ['tones']}; MIX = {T[k]: v for k, v in TJ['mix'].items()}
@@ -10,7 +10,29 @@ PRIOR = {(T['ITL'], 1, 1): [(1, 32), (2, 6), (34, 5), (35, 5), (11, 23), (12, 9)
     (T['ITL'], 3, 1): [(11, 40), (12, 15), (1, 26), (2, 6), (34, 3), (35, 3)], (T['NGQ'], 3, 2): [(11, 44), (12, 14), (1, 15), (2, 5), (4, 4), (13, 8), (15, 2)], (T['NGQ'], 3, 3): [(13, 39), (11, 22), (12, 7), (1, 12), (4, 10)],
     (T['PWA'], 2, 4): [(4, 32), (5, 16), (6, 12), (1, 20), (3, 20)], (T['PWA'], 4, 4): [(1, 48), (3, 26), (2, 16), (4, 10)], (T['TNL'], 4, 3): [(5, 40), (4, 20), (8, 17), (1, 13), (3, 10)], (T['TNL'], 2, 3): [(1, 30), (4, 26), (5, 20), (3, 14), (8, 10)], (T['RWB'], 4, 3): [(5, 44), (8, 30), (4, 12), (3, 14)],
     (T['LFT'], 1, 1): [(18, 18), (19, 7), (1, 48), (31, 8), (13, 7), (2, 6), (34, 6)], (T['LFT'], 1, 2): [(18, 17), (19, 8), (1, 45), (4, 8), (11, 8), (13, 8), (2, 6)]}
-def mix_of(ty, boro, y): return PRIOR.get((ty, boro, ERA(y))) or MIX.get(ty) or PLAIN
+BUFF = (4, 5, 6, 8); REDS = {T['TNL'], T['PWA']}
+def mix_of(ty, boro, y, listed=True):
+    """listed: in a landmark district, where the shares were counted. Outside, tenements and apartment houses are more often red: 15 points go from the buff bricks to the red ones"""
+    m = PRIOR.get((ty, boro, ERA(y))) or MIX.get(ty) or PLAIN
+    if listed or ty not in REDS: return m
+    b = sum(p for t, p in m if t in BUFF); r = sum(p for t, p in m if t in (1, 2)); return [(t, p * (1 - 15 / b) if t in BUFF else p * (1 + 15 / r) if t in (1, 2) else p) for t, p in m] if b > 20 and r else m
+# what the assessor's words mean on a wall (fetch.WALLS). Compared with 17,744 landmark houses: siding .97 right, brick or stone .95, stucco .83
+VINYL, BOARD, WOOD, CREAM, FAUX, SPLIT = [(27, 46), (28, 27), (29, 27)], [(30, 20), (29, 30), (28, 28), (27, 22)], [(27, 40), (28, 24), (29, 28), (30, 8)], [(17, 46), (51, 28), (52, 26)], [(53, 60), (17, 20), (4, 20)], [(27, 40), (28, 20), (29, 20), (51, 8), (52, 12)]
+# town houses that the assessor calls brick or stone, by style and time, as counted on the landmark houses of the same record: row, or none of the two; those he calls brownstones follow the shares of the landmark districts
+BRICKROW = {1: [(1, 55), (2, 13), (11, 17), (12, 5), (34, 5), (35, 5)], 2: [(1, 44), (2, 12), (4, 9), (11, 19), (12, 5), (13, 5), (15, 6)], 3: [(1, 24), (4, 14), (2, 4), (13, 32), (11, 14), (12, 4), (15, 8)]}
+FINE = {1: [(11, 40), (15, 18), (13, 10), (17, 12), (1, 20)], 2: [(11, 34), (13, 20), (15, 12), (1, 24), (4, 10)], 3: [(13, 50), (15, 12), (1, 28), (11, 10)]}
+def assessed(o, ty, boro, y, s, own):
+    """(wall, tone of the foot) from the assessor's record, or (0, 0). s: the dice of the row, own: of the house - bricks are the builder's, siding and stucco the owner's"""
+    w = int(o['wall']); e = min(3, max(1, ERA(y)))
+    if w == 1: return (pick(BRICKROW[e], s) if int(o['style']) != 5 and boro in (1, 3) and y >= 1850 else pick([q for q in mix_of(ty, boro, y) if KIND[q[0]] != 'siding' and q[0] != 17], s) if boro in (1, 3) else brick(ty, boro, y, s)) if ty in ROWS else brick(ty, boro, y, s), 0
+    if w == 8: return pick(FINE[e], s) if ty in ROWS else pick([(15, 45), (13, 20), (1, 35)], own), 0
+    if w == 4: return pick(CREAM if own < .8 and 1919 < y < 1946 and int(o['style']) == 12 else SPLIT, own), brick(ty if ty != T['FRM'] else T['RWB'], boro, y, s)
+    return (pick({2: VINYL, 3: BOARD, 5: CREAM, 6: WOOD, 7: FAUX}[w], own) if w else 0), 0
+# new houses where nobody has written down the wall, by form (pack.FORM): SIT, NEWV, FED. (wall, foot)
+def unwritten(form, boro, s, own):
+    if form == 4: return pick(SPLIT, own), pick([(7, 45), (1, 25), (3, 30)], s)
+    if form == 5: return (pick(CREAM, own) if own < .4 else pick([(7, 40), (1, 35), (10, 25)], own)), 0
+    return (pick(CREAM, own) if s < .3 else pick([(7, 45), (1, 25), (10, 30)], s)), 0
 def brick(ty, boro, y, s):
     m = [q for q in mix_of(ty, boro, y) if KIND[q[0]] in BRICKY]; return pick(m if sum(p for _, p in m) >= 8 else PLAIN, s)
 def words(t, ty, boro, y, s):
@@ -18,7 +40,7 @@ def words(t, ty, boro, y, s):
     t = (t or '').lower()
     if not t or t in ('0', 'none', 'not determined', 'undetermined'): return 0
     has = lambda *k: any(q in t for q in k)
-    if has('brick') and not has('brick veneer') or has('masonry') and not has('concrete', 'rock'):
+    if has('brick') and not has('brick veneer') or has('masonry') and not has('concrete', 'rock') and not (t.strip() == 'masonry' and (TYPES[ty] in ('CIV', 'CHU', 'SCH') or ty in ROWS)):
         if has('parged'): return 17
         if has('glazed', 'white', 'light gray'): return 9
         if has('orange', 'amber', 'salmon'): return 7
@@ -47,7 +69,7 @@ def words(t, ty, boro, y, s):
     if has('steel', 'metal', 'alumin'): return 26
     if has('bronze'): return 25
     if has('brick'): return brick(ty, boro, y, s)
-    if has('stone', 'masonry'): return 11 if y and y < 1888 else 13
+    if has('stone', 'masonry'): return (13 if has('masonry') else 15) if TYPES[ty] in ('CIV', 'CHU', 'SCH') and y < 1888 else 11 if y and y < 1888 and has('stone') else 13
     return 0
 def glass(y, s): return pick([(41, 45), (43, 30), (44, 25)] if y < 1976 else [(41, 30), (42, 25), (44, 45)] if y < 2000 else [(41, 48), (42, 46), (43, 6)], s)
 def filing(tx):

@@ -32,7 +32,7 @@ function solid(d) {
   return { ang, parapet, tiers, wings, objects };
 }
 
-const FORMS = new Set([...Array(17).keys(), 20, 21, 22, 23, 24, 30, 31]);
+const FORMS = new Set([...Array(19).keys(), 20, 21, 22, 23, 24, 30, 31]);
 const area = (a) => { let s = 0; const n = a.length / 2; for (let k = 0; k < n; k++) { const j = (k + 1) % n; s += a[k * 2] * a[j * 2 + 1] - a[j * 2] * a[k * 2 + 1]; } return s / 2; };
 function sound(T, name) {
   const n = T.list.length; assert.equal(T.chunks.reduce((a, c) => a + Math.max(0, c), 0), n); let bad = 0, corners = 0, openFront = 0, tiers = 0;

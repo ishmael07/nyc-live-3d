@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NYC map pipeline, step 8: the real building behind every official footprint, as z15 tiles -> public/data/map/solids-m.pmtiles (tiles that touch Manhattan), solids-x.pmtiles (all others) and solids.json.
 
-Shape and height from the city's footprints and the 2017 lidar (scripts/solids/roofs.py), kind, storeys, materials, shops, names, fire escapes, stoops, tanks from the city's lists. Run 6_city_data.py and scripts/solids/fetch.py first,
+Shape and height from the city's footprints and the 2017 lidar (scripts/solids/roofs.py), kind, storeys, materials, shops, names, fire escapes, stoops, tanks from the city's lists. Run 6_city_data.py, scripts/solids/fetch.py and scripts/solids/survey.py first,
 then roofs.py for the tiles that should get their real roofs; without them a building is a plain box, or keeps the old city's shape when that is the better one (flag 14).
 Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      or: 8_solids.py new   (only what newer.py changes)      or: 8_solids.py bronx|brooklyn|queens|staten   (a file of its own for a borough with measured roofs, taken out of solids-x).   env JOBS (2), OUT (folder), TILES ("9645_12329 9668_12323": only these; what reaches in from next door comes from the records of the last run, .cache/solids/rec). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
 import collections, multiprocessing as mp, os, sys
@@ -79,6 +79,8 @@ def records(key):
     if not home.any(): return key, []
     # the lot's record knows a new building, the footprint still has the height and year of the one before it (277 lots): height from the storeys
     f = (lot['nb'] == 1) & (b['fc'] != 5110) & (b['area'] > 60) & (lot['yb'] >= 2015) & (b['year'] < lot['yb'] - 1) & (lot['nf'] * 2.6 > 1.5 * b['h']) & ((lot['nf'] >= 5) | (b['h'] <= 0) & (lot['nf'] >= 1)); b['h'][f] = (lot['nf'] * np.where(np.char.startswith(lot['cls'], b'O') | np.char.startswith(lot['cls'], b'H'), 3.7, 3.15) + 1.2)[f]; b['year'][f] = lot['yb'][f]
+    # rows and series: what one builder put up together (kin.py). They share one throw of the dice wherever the records are silent. MEND: what the row says about each small house
+    TX = S['O'][I]; MEND = {}; KIN = kin.rows_of(F, J, L, *key, S['O'], MEND); MEND = {i: MEND[int(q)] for i, q in enumerate(I) if int(q) in MEND}
     new = {i: F.new[int(q)] for i, q in enumerate(I) if int(q) in F.new} if hasattr(F, 'new') else {}      # finished since the lidar flight: newer.py
     R = [F.rings(i) for i in I]; G = np.array([polygon(r) for r in R], object); tree = shapely.STRtree(G); fc = b['fc']; main_fc = fc != 5110
     # ---- the old city's parts, by the footprint their inner point lies in
@@ -100,7 +102,7 @@ def records(key):
     # ---- lidar roofs, floors, and which buildings keep their old shape
     sol = [None] * n; why = [''] * n; H = np.zeros(n); Ht = np.zeros(n); GZ = np.zeros(n); keep = np.zeros(n, int)
     for i in range(n):
-        r = b[i]; m = roofs(int(r['tx']), int(r['ty'])).get((int(r['bin']), round(float(r['cx']) * 10), round(float(r['cy']) * 10))); h = float(r['h']); GZ[i] = door[i]['grade'] if door[i]['ok'] and door[i]['grade'] else r['gz']
+        r = b[i]; m = roofs(int(r['tx']), int(r['ty'])).get((int(r['bin']), round(float(r['cx']) * 10), round(float(r['cy']) * 10))); h = float(i in MEND and MEND[i]['h'] or r['h']); GZ[i] = door[i]['grade'] if door[i]['ok'] and door[i]['grade'] else r['gz']
         if i in new:
             m = None
             if new[i]['m']: sol[i] = pack.Solid(newer.on(new[i]['m'], GZ[i]), R[i], GZ[i]); H[i] = sol[i].H; Ht[i] = sol[i].main()
@@ -137,6 +139,13 @@ def records(key):
     z = z.reshape(3, -1).min(0); up = np.zeros(len(A))
     for i in np.flatnonzero(home): e = np.arange(st[i], st[i + 1]); up[e] = np.max([height(i, A[e] + D[e] * (EL[e] * s)[:, None] - NO[e] * .45) for s in (.12, .5, .88)], 0) if keep[i] or sol[i] else H[i]; up[e] = np.where(up[e] > 0, up[e], H[i])
     kind[z > 1] = 2; kind[(z >= up - .4) & (z > 1)] = 1; low = np.where(kind == 2, z, 0); kind[(kind != 1) & (st_of >= 0)] = 3; low[kind == 3] = 0
+    # a bay is one front: its slanted and short pieces see no street of their own, but they stand in the line of the front beside them (2.6 m), turn less than 70 degrees from it and nobody is built against them
+    bay = np.flatnonzero((st_of < 0) & (kind == 0) & (EL >= .5) & main_fc[own]); face = np.flatnonzero((st_of >= 0) & (EL > 1.2) & (kind == 3)); f0 = np.searchsorted(own[face], np.arange(n + 1)); add = []
+    for k in bay:
+        c = face[f0[own[k]]:f0[own[k] + 1]]
+        if len(c): c = c[(NO[c] @ NO[k] > .342) & (np.abs(((M[k] - M[c]) * NO[c]).sum(1)) < 2.6)]
+        if len(c): add.append((k, st_of[c[np.hypot(*(M[c] - M[k]).T).argmin()]]))
+    if add: k, v = np.array(add).T; kind[k] = 3; st_of[k] = v
     # ---- main entrance: the longest front on the street of the address, else the longest front; other buildings: the longest open wall, garages: the one that faces the street
     front = np.full(n, -1); width = np.zeros(n)
     for i in range(n):
@@ -152,12 +161,11 @@ def records(key):
     top = collections.defaultdict(float)
     for i in np.flatnonzero(main_fc): top[int(b[i]['bbl'])] = max(top[int(b[i]['bbl'])], Ht[i])
     touch = np.zeros(n, int); p, q = tree.query(G, predicate='dwithin', distance=.45); f = (p != q) & main_fc[p] & main_fc[q]; p, q = p[f], q[f]; np.add.at(touch, p, 1); P = [None] * n
-    # ---- rows and series: what one builder put up together (kin.py). They share one throw of the dice wherever the records are silent: the pitched roof and its direction, brick, trim, cornice
-    KIN = kin.rows_of(F, J, L, *key)
     for i in range(n):
         r, l, d = b[i], lot[i], door[i]; bn = int(r['bin']); lm = L['landmark'].get(bn); y, known = rules.year(r, l, lm); boro = bn // 1000000; kn = KIN.get(int(I[i]), (0, 1))[0]
         if lm and r['h'] > 75 * FT and max(int(r['year']), int(l['yb']) if l['yb'] != 1931 else 0) - (lm[0] or 1900) > 40 and r['year']: lm = None; y, known = rules.year(r, l, None)      # the report is about an old front that was kept
-        c = l['cls'].decode(); big = l['nb'] <= 1 or Ht[i] >= .8 * top[int(r['bbl'])]; nf = float(l['nf']) if big and fc[i] != 5110 else 0.; ok = nf > 0 and (2.7 if nf > 12 else 2.4) < Ht[i] / nf < (12 if c[:1] in 'MJPYQ' else 6.5)
+        c = l['cls'].decode(); big = l['nb'] <= 1 or Ht[i] >= .8 * top[int(r['bbl'])]; nf = float(l['nf']) if big and fc[i] != 5110 else 0.; ok = nf > 0 and (2.7 if nf > 12 else 2.4) < Ht[i] / nf < (12 if c[:1] in 'MJPYQ' else 6.5); mend = MEND.get(i) if big and i not in new and fc[i] != 5110 else None; tax = TX[i] if big and i not in new and (not TX[i]['yb'] or not y or abs(int(TX[i]['yb']) - y) < 12 or y < 1946 and TX[i]['yb'] < 1946) else S['none']
+        if mend and ok and mend['nf'] and abs(mend['nf'] - nf) < 1.1 and int(I[i]) in KIN and (2.4 < Ht[i] / mend['nf'] < 6.5): nf = mend['nf']      # one of a row: as many storeys as the others
         if nf > 7 and not ok and sol[i]:         # a tower that steps back all the way up: the record counts to the top, floors here to the top of the main mass
             t = [v / nf for v in (float(r['h']), sol[i].top()) if 2.8 < v / nf < 5]
             if t: nf, ok = max(1., round(Ht[i] / t[0])), True
@@ -169,13 +177,24 @@ def records(key):
             ty = rules.base_type(c, y if l['yb'] != 1931 or known > 1 else 1925, g_n, w, boro, int(l['ur']), bool(l['ha']), int(l['lot']), int(l['nb']), hd, touch[i] == 0, glass)
             if ty == '': ty = 'TAX' if g_n < 3 else 'NGQ' if y and y < 1910 and g_n < 6 else 'BRH' if g_n < 5 else 'LIM' if y and y < 1917 else 'SET' if y and y < 1946 and g_n > 11 else 'PWA' if y and y < 1946 else 'WBA' if y and y < 1976 else 'GLS' if g_n > 11 else 'NYB'
             if ty == 'none' and r['area'] > 60 and Ht[i] > 4.5: ty = 'CIV' if c[:1] in 'QTUZ' else 'GAR'
+            if mend and not lm and boro > 1: ty = rules.small_type(ty, c, y, g_n, mend['prox'], mend['fr'])
             if lm: ty = rules.report_type(lm, ty, y, g_n, w, boro, 'iron' in f'{lm[2]} {lm[3]}'.lower().replace('iron-spot', '')) or ty
-        wing = None; n_ = Ht[i]
-        if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and rules.gable(c, y, g_n, int(touch[i]), boro, seed(kn or (int(r['bbl']) & 0xffffffff if touch[i] else bn), 21)): wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), ty in ('RWB', 'BRH', 'INF'), kn or bn); n_ = wing[1]
+            if c[:1] == 'M' and not lm: ty = parish(ty, c, y, big, w, touch[i], r['area'], Ht[i], boro)
+        wing = None; n_ = Ht[i]; form = 0 if fc[i] == 5110 or i in new and boro == 1 else rules.form_of(ty, c, y, (mend and mend['nf']) or nf or g_n, mend['prox'] if mend else 1 if touch[i] == 0 else 2, w, boro, mend['style'] if mend else int(tax['style']), int(tax['wall']) == 4, lm)
+        if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and mend and big and g_n <= 3 and ty in rules.SMALL and mend['score'] > 0 and not (mend['prox'] == 3 and y < 1975):
+            v = kn or bn; e4 = rules.ERA4(y); a = rules.WAY.get((mend['prox'], e4, int(mend['w'] >= 7.2))) or rules.WAY.get((mend['prox'], e4, 0)) or (50, 25, 25); way = pick(list(enumerate(a)), seed(v, 70)); half = mend['nf'] % 1 > .05 or form in (1, 2); low_ = 2.5 if half or g_n < 1.6 else max(2.5, .6 * Ht[i])
+            wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), way, NO[front[i]] if front[i] >= 0 else None, rules.slope_of(y, mend['style'], seed(v, 71)), low_); n_ = wing[1]
         if sol[i] and Ht[i] > 70 and Ht[i] > 2.2 * r['h'] + 10 and ty not in ('CHU', 'INT', 'PMO', 'GLS', 'SET', 'NYB', 'PWT', 'WBA', 'HSP'): ty, y, known, lm, tx_ = 'GLS', 1995, 0, None, ''      # the record is of the old house, a tower stands over it
         if (nf if ok else Ht[i] / 3.6) >= 12 and fc[i] != 5110 and not (lm and y < 1946): ty = rules.tall(ty, y, c)
         if i in new and ty == 'GLS' and not (new[i]['look'] or {}).get('type') and c[:1] not in 'OH' and seed(bn, 78) < .5: ty = 'NYB'      # half of the new flats stand behind brick and panels
-        t = T[(new[i]['look'] or {}).get('type', ty)] if i in new else T[ty]; P[i] = dict(wing=wing, i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, n_, rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn)
+        t = T[(new[i]['look'] or {}).get('type', ty)] if i in new else T[ty]; P[i] = dict(wing=wing, i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, n_, rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn, form=form, nf=(mend and mend['nf']) or nf, tax=tax, mend=mend)
+    # an old row house that was made over from the cellar up has a young year in the records; the neighbours on both sides and its own height say what stands there
+    near = collections.defaultdict(list); [near[i].append(j) for i, j in zip(p.tolist(), q.tolist())]
+    for i in np.flatnonzero(home):
+        a = P[i]
+        if a['y'] < 1946 or i in new or a['lm'] or sol[i] is None and b[i]['year'] >= 1946 or not 6 < width[i] + 1.5 < 11 or a['c'][:1] not in 'ABCSR': continue
+        v = [j for j in near[i] if P[j]['t'] in (*ROWS, T['TOL'], T['RWB']) and 0 < P[j]['y'] < 1925 and abs(Ht[j] - Ht[i]) < 1.1 and front[i] >= 0 and front[j] >= 0 and abs(NO[front[i]] @ (M[front[j]] - M[front[i]])) < 1]
+        if len(v) > 1: a['t'], a['y'], a['known'], a['form'], a['tax'] = P[v[0]]['t'], P[v[0]]['y'], 1, 0, S['none']
     # ---- runs: neighbours built together look alike
     up_ = list(range(n))
     def root(i):
@@ -185,25 +204,33 @@ def records(key):
         if i < j and P[i]['y'] and P[i]['y'] == P[j]['y'] and P[i]['c'] == P[j]['c'] and abs(Ht[i] - Ht[j]) <= .5 and abs(width[i] - width[j]) <= .4 and width[i] > 0 and b[i]['bbl'] // 10000 == b[j]['bbl'] // 10000: up_[root(i)] = root(j)
     run = collections.defaultdict(list); [run[root(i)].append(P[i]['bin']) for i in range(n)]; RUN = {k: (min(v), len(v)) for k, v in run.items()}
     # ---- the rest of the record
+    yard = collections.Counter(b['bbl'][~main_fc].tolist())
     out = []
     for i in np.flatnonzero(home):
-        q = P[i]; r, l, d = b[i], lot[i], door[i]; bn, t, y = q['bin'], q['t'], q['y']; ty = TYPES[t]; lm = q['lm']; rk, rn = KIN.get(int(I[i]), RUN[root(i)])[:2]; e0 = st[i]; e = np.arange(st[i], st[i + 1]); fronts = e[kind[e] == 3]
+        q = P[i]; r, l, d = b[i], lot[i], door[i]; bn, t, y = q['bin'], q['t'], q['y']; ty = TYPES[t]; lm = q['lm']; rk, rn = KIN.get(int(I[i]), RUN[root(i)])[:2]; tax, form, two, split = q['tax'], q['form'], 0, 0; e0 = st[i]; e = np.arange(st[i], st[i + 1]); fronts = e[kind[e] == 3]
         wall = trim = src = 0; s1, s2, s3 = seed(rk, 1), seed(rk, 2), seed(rk, 3)
         if fc[i] == 5110: wall = pick([(1, 26), (3, 12), (7, 14), (16, 18), (17, 16), (27, 14)], seed(int(r['bbl']) & 0xffffffff, 5)) if q['boro'] > 1 else pick([(1, 60), (3, 20), (16, 20)], s1)
         if i in new and new[i]['look']: wall = new[i]['look'].get('wall', 0)
         if lm and not wall:
             wall = tn.words(lm[2], t, q['boro'], y, s1); src = 3 if wall else 0; w2 = [tn.words(v, t, q['boro'], y, s2) for v in lm[3:6]]; trim = next((v for v in w2 if v and tn.KIND[v] == 'stone' and v != wall), 0)
-            if wall and re.search('concrete|steel|frame', lm[2].lower()) and any(tn.KIND.get(v) == 'brick' for v in w2): wall = next(v for v in w2 if tn.KIND.get(v) == 'brick')
+            if wall and re.search('concrete|steel', lm[2].lower()) and not re.search('stone|marble|granite|terra', lm[2].lower()) and any(tn.KIND.get(v) == 'brick' for v in w2): wall = next(v for v in w2 if tn.KIND.get(v) == 'brick')
+            if q['n'] >= 9 and ty in ('PWA', 'PWT', 'WBA', 'SET') and tn.KIND.get(wall) == 'stone' and any(tn.KIND.get(v) == 'brick' for v in w2): two, wall, trim, split = wall, next(v for v in w2 if tn.KIND.get(v) == 'brick'), wall, 3 if ty in ('SET', 'PWT') and s3 < .6 or s3 < .25 else 1      # the reports name what one sees from the ground up: a stone foot, a brick shaft
         if not wall and q['tx']: wall, trim = tn.filed(q['tx'], t, q['boro'], y, s1); src = 2 if wall else 0
-        if not wall and q['c'] == 'B2' and t != T['INF']: wall = pick(tn.MIX[T['FRM']], s1); src = 1
+        if not wall and tax['wall'] and t and ty not in ('GAR', 'CHU') and q['n'] < 9: wall, two = tn.assessed(tax, t, q['boro'], y, s1, seed(bn, 1)); src = 1 if wall else 0
+        if not wall and ty == 'FRM': wall = pick(tn.MIX[t], seed(bn, 1)); src = 1
         if not wall and q['c'] == 'B1': wall = tn.brick(t, q['boro'], y, s1); src = 1
-        if not wall: wall = pick(tn.mix_of(t, q['boro'], y) if t else [(16, 40), (1, 30), (17, 30)], s1)
+        if not wall and ty == 'INF' and form in (4, 5, 6): wall, two = tn.unwritten(form, q['boro'], s1, seed(bn, 1))
+        if not wall: wall = pick(tn.mix_of(t, q['boro'], y, q['hd']) if t else [(16, 40), (1, 30), (17, 30)], s1)
+        if t in tn.CURTAIN and q['n'] <= 7 and 0 < y < 1960 and not q['glass'] and i not in new: t = T['TAX' if q['n'] < 3 else 'LFB']; ty = TYPES[t]; wall = wall if wall not in range(41, 45) else pick([(4, 32), (1, 28), (13, 25), (10, 15)], s1)      # small offices of before 1960 are brick or stone with windows, not glass
+        if ty == 'PWA' and not two and tn.KIND[wall] == 'brick' and seed(rk, 11) < .5: two, split = 13 if seed(rk, 12) < .7 else 14, 1      # a light stone foot under about half of them
+        if two and split: split = min(250, round(10 * (max(0, q['rise'] if q['rise'] < 3.4 else 1.5) + rules.STOREY[ty][0] + (split - 1) * rules.STOREY[ty][1])))
+        elif two: split = round(10 * (min(q['rise'], 1.6) + 2.9)); two, split = (two, split) if (q['wing'] or sol[i] and sol[i].m['pitched'] or split < H[i] * 10 - 12) and split > 0 else (0, 0)      # brick around the ground floor, something light above
         if rn > 1 and t in (*ROWS, T['TOL']) and tn.KIND[wall] == 'brick' and seed(bn, 9) < .13: wall = pick([(35, 40), (34, 30), (37, 8), (36, 7), (39, 8), (38, 7)], seed(bn, 10))      # one owner of a row painted the front
         trim, corn = tn.trim_corn(t, wall, trim, s2, s3); shops, vacant = L['shops'].get(bn, (0, 0)); food = L['food'].get(bn, [])[:15]; ret = int(l['ret']) if q['big'] and len(fronts) else 0
         if not shops and (ret > 250 or food and q['c'][:1] in 'KSCDORLH') and len(fronts) and fc[i] != 5110: shops = max(1, round(min(width[i], ret / 2.5 if ret else 8) / 7.5))
         if not len(fronts): shops = 0
         use = rules.ground_use(q['c'], t, shops, food, ret, len(fronts), fc[i], q['n']); esc = L['escape'].get(bn, 0); flats = q['n'] >= 3 and ty in ('TOL', 'TNL', 'LFT'); s = seed(bn, 4)
-        fe1 = bool(esc & 1) or flats and (bool(esc & 4) and not esc & 2 and s < .9 or bool(esc & 2) and s < .5 or not esc and s < .7); fe2 = bool(esc & 2) or flats and s > .45 and not esc & 3; rise = q['rise'] if q['rise'] < 3.4 else 1.5
+        fe1 = bool(esc & 1) or flats and (bool(esc & 4) and not esc & 2 and s < .9 or bool(esc & 2) and s < .5 or not esc and s < (.18 if q['n'] == 3 else .5 if q['n'] == 4 else .7)); fe2 = bool(esc & 2) or flats and s > .45 and not esc & 3; rise = q['rise'] if q['rise'] < 3.4 else 1.5
         row = ty in ('FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'RWB', 'BRH', 'FRM', 'TNL', 'INF') and not shops and len(fronts) > 0; place, seen, up2 = steps(sol[i].m if sol[i] else None, front[i] - e0, bool(d['ok']) and rise)
         if row and seen and place and not d['ok'] and .5 < up2 < 2.4: rise = min(2.4, 1.3 * up2)
         stoop = row and rise >= (.6 if place else .9) and (place > 0 or not seen and bool(d['ok'])); place = place if stoop else 0
@@ -212,13 +239,32 @@ def records(key):
         pitched = bool(sol[i] and sol[i].m['pitched']); rec = b''; h = max(1, round(H[i] * 10))
         if sol[i] and not keep[i]: h, rec = pack.solid(sol[i])
         elif not keep[i] and fc[i] != 5110:
-            ang, par, objs = rules.roof_things(R[i], EL[e], t, q['n'], float(Ht[i]), y, L['tanks'].get(bn, 0), L['cooling'].get(bn, []), bn)
+            ang, par, objs = rules.roof_things(R[i], EL[e], t, q['n'], float(Ht[i]), y, L['tanks'].get(bn, 0), L['cooling'].get(bn, []), bn, [(x, y_, w, z1 - GZ[i]) for x, y_, w, _, z1 in S['tanks'].get(bn, [])])
             if q['wing']: ang, e_, w_ = q['wing']; pitched = True; h = max(20, round(e_ * 10)); rec = pack.flat(ang, 0, [rules.on_slope(o, w_[0]) for o in objs if o[0] == 'chimney'][:1], w_)
             elif objs: rec = pack.flat(ang, par, objs)
+        bits = (pack.GARAGE if tax['garage'] else 0) | (pack.HALF if ty in rules.SMALL and (q['nf'] % 1 > .05 or form == pack.FORM['CAPE']) else 0) | (pack.TOWER if form in (30, 31) and tower(sol[i], old.get(i), float(Ht[i]), r['area']) else 0); form = 31 if bits & pack.TOWER else form
+        if ty in rules.SMALL and front[i] >= 0 and yard.get(int(r['bbl']), 0) == 0 and (bits & 1 or y >= 1920) and not shops and cut_before(A[front[i]], Z_[front[i]], NO[front[i]]): bits |= pack.GARAGE | pack.UNDER      # no garage in the yard and the curb is cut right before the house: one drives in under it
         no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old or i in new else 1) | int(keep[i]) << 1 | place << 3
-        out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else '', q['boro']), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
-            kind=kind[e].tolist(), low=low[e].tolist(), solid=rec, names=food if use == 3 else [], more=m_, door=no, kin=kin.seed_of(KIN[int(I[i])][0]) if int(I[i]) in KIN and t else 0, form=0, two=0, split=0, bits=0, why=why[i], Ht=round(Ht[i], 1), city=round(float(r['h']), 1), old=(round(old[i].top, 1), round(old[i].step, 1), round(old[i].vol)) if i in old else None, vol=volume(sol[i], H[i], r['area']), area=float(r['area']), w=float(width[i]), src=src, cls=q['c']))
+        out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(rk if pitched else bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else '', q['boro']), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
+            kind=kind[e].tolist(), low=low[e].tolist(), solid=rec, names=food if use == 3 else [], more=m_, door=no, kin=kin.seed_of(KIN[int(I[i])][0]) if int(I[i]) in KIN and t else 0, form=form, two=two, split=split, bits=bits, why=why[i], Ht=round(Ht[i], 1), city=round(float(r['h']), 1), old=(round(old[i].top, 1), round(old[i].step, 1), round(old[i].vol)) if i in old else None, vol=volume(sol[i], H[i], r['area']), area=float(r['area']), w=float(width[i]), src=src, cls=q['c']))
     return key, out
+def parish(ty, c, y, big, w, touch, a, H, boro):
+    """a lot of a church holds more than the church: the priest's house (M3), convents and halls (M4, M9), the school beside it; and many a small church meets in an old row house or a store"""
+    if c == 'M3' or not big and a < 260 and H < 13: return 'NGQ' if y and y < 1910 and boro in (1, 3) else 'RWB' if y < 1932 else 'BRH'
+    if c in ('M4', 'M9') or not big: return 'SCH' if a > 350 else 'CIV'
+    if touch and 0 < w < 8.5 and a < 260: return ('NGQ' if boro in (1, 3) else 'RWB') if y and y < 1925 and H > 7 else 'TAX' if H < 7 else 'BRH'
+    return ty
+def tower(s, o, H, a):
+    """does something much smaller than the nave stand well above it?"""
+    if s: return any(z > s.H + 5 and 6 < g.area < .3 * s.shapes[0].area for (z, _, _), g in zip(s.levels[1:], s.shapes[1:])) or bool(s.m.get('mast') and s.m['mast'][2] - s.g > s.top() + 4)
+    return bool(o and o.top > H + 5)
+def cut_before(a, z, nrm):
+    """is the curb cut for a car in front of this wall, and is it this house's own cut?"""
+    C, tree = S['cuts']; m = (a + z) / 2; k = tree.query_ball_point(m + nrm * 6, 9); L_ = np.hypot(*(z - a)); d = (z - a) / max(L_, 1e-6)
+    for q in k:
+        u = (C[q] - m) @ d; v = (C[q] - m) @ nrm
+        if 1.5 < v < 14 and abs(u) < L_ / 2 - .2: return True
+    return False
 def steps(m, e, rise):
     """the lidar in the two metres before the entrance wall: (where the steps stand: 0 nowhere, 1 2 3 = first, middle, last third of the wall, could it see the ground at all, height reached)"""
     v = np.array((m or {}).get('steps', {}).get(e, []))[:-1]
@@ -244,7 +290,11 @@ def tiles_of(what, box):
         return sorted(k for k in K - m if n[k].most_common(1)[0][0] == BORO[what]), m
     return sorted(K & m) if what == 'm' else sorted(K - m) if what == 'x' else sorted(K), m
 def setup():
-    F = S['F'] = footprints(); S['J'] = fetch.joined(F); S['L'] = fetch.listed(); S['F'], S['J'] = newer.apply(F, S['J'], newer.found(F, S['J'], old_near)) if os.path.exists(newer.SRC) and not os.environ.get('PLAIN') else (F, S['J']); S['ways'] = shapely.from_wkb(S['J']['ways']); S['wtree'] = shapely.STRtree(S['ways'])
+    F = S['F'] = footprints(); S['J'] = fetch.joined(F); S['L'] = fetch.listed(); S['F'], S['J'] = newer.apply(F, S['J'], newer.found(F, S['J'], old_near)) if os.path.exists(newer.SRC) and not os.environ.get('PLAIN') else (F, S['J']); S['ways'] = shapely.from_wkb(S['J']['ways']); S['wtree'] = shapely.STRtree(S['ways']); survey()
+def survey():
+    """the assessor's record, the water tanks and the cuts in the curbs: survey.py"""
+    from scipy.spatial import cKDTree
+    O, S['tanks'] = fetch.surveyed(); S['O'] = fetch.of_lot(O, S['F'].b['bbl']); S['none'] = np.zeros(1, fetch.OFFICE)[0]; c = np.load(f'{OWN}cuts.npy').astype(float); l = np.hypot(c[:, 2] - c[:, 0], c[:, 3] - c[:, 1]); c = c[(l > 1.8) & (l < 9)]; C = (c[:, :2] + c[:, 2:]) / 2 + DATUM; S['cuts'] = C, cKDTree(C)
 def reach(r, key):
     """tiles next door that a building reaches more than a chunk into: they get a copy (flag 15)"""
     a, z = r['rings'][0].min(0), r['rings'][0].max(0); x0, y0 = corner(*key); X = [d for d, v in ((-1, x0 - a[0]), (0, 1e9), (1, z[0] - x0 - SIZE)) if v > CS]; Y = [d for d, v in ((1, y0 - a[1]), (0, 1e9), (-1, z[1] - y0 - SIZE)) if v > CS]; return [(key[0] + i, key[1] + j) for i in X for j in Y if i or j]

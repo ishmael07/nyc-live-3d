@@ -53,11 +53,11 @@ u8 = lambda L: bytes(max(0, min(255, int(v))) for v in L)
 def area(r): x, y = r[:, 0], r[:, 1]; return .5 * float(np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
 def inner(R):
     """a point that surely lies inside: middle of the widest run on 7 scan lines (same rule as the browser's cut mask)"""
-    r = R[0]; y0, y1 = r[:, 1].min(), r[:, 1].max(); best = (0, r[0, 0], r[0, 1])
+    r = R[0]; y0, y1 = r[:, 1].min(), r[:, 1].max(); best = (0, r[0, 0], r[0, 1]); B = [np.concatenate([q[-1:], q[:-1]]) for q in R]
     for k in range(1, 8):
         y = y0 + (y1 - y0) * k / 8 + 1e-4; X = []
-        for q in R:
-            p = np.roll(q, 1, 0); m = (q[:, 1] > y) != (p[:, 1] > y); q, p = q[m], p[m]; X += ((p[:, 0] - q[:, 0]) * (y - q[:, 1]) / (p[:, 1] - q[:, 1]) + q[:, 0]).tolist()
+        for q, p in zip(R, B):
+            m = (q[:, 1] > y) != (p[:, 1] > y); q, p = q[m], p[m]; X += ((p[:, 0] - q[:, 0]) * (y - q[:, 1]) / (p[:, 1] - q[:, 1]) + q[:, 0]).tolist()
         X.sort()
         for a, b in zip(X[::2], X[1::2]):
             if b - a > best[0]: best = (b - a, (a + b) / 2, y)
