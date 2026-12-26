@@ -16,6 +16,7 @@ test('the hours of a day add up to what was measured, and nothing jumps from hou
 });
 test('snow lies as deep as Central Park measured it, and is gone when it was gone', () => {
   let bad = 0, n = 0; for (let t = at('2026-01-20T12:00Z'); t < at('2026-03-20T12:00Z'); t += 24 * H) { const P = history(t, hourAt), m = on(dayNo(t)).lying, h = (P.depth[0] + P.depth[1]) / 2; n++; if (Math.abs(h - m) > 0.09) bad++; if (m > 0.1) assert.ok(h > 0.03, `${new Date(t).toISOString()} ${h} for ${m}`); } assert.ok(bad < n * 0.15, `${bad} days of ${n}`);
+  for (const [d, off] of [['2026-01-26', 0.05], ['2026-02-22', 0.03], ['2026-02-23', 0.06], ['2026-02-25', 0.07]]) { const t = at(`${d}T12:00Z`), P = history(t, hourAt), h = (P.depth[0] + P.depth[1]) / 2, m = on(dayNo(t)).lying; assert.ok(Math.abs(h - m) < off, `the great snows, ${d}: ${h.toFixed(3)} for ${m}`); } // measured at seven in the morning: that tells whether it fell before or after
   const P = history(at('2026-07-20T12:00Z'), hourAt, 4); assert.equal(P.depth[1], 0); const a = past(at('2026-02-01T12:00Z'), hourAt); let k = 0; while (!a.next().done) k++; assert.ok(k > 800); assert.deepEqual(a.P.depth, history(at('2026-02-01T12:00Z'), hourAt).depth);
 });
 test('snow falls, settles, gets dirty, melts sooner in the sun, and leaves water; steps of any length agree', () => {

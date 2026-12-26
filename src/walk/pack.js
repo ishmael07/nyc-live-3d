@@ -26,7 +26,7 @@ export function step(P, q, up, dt) {
   if (P.fell > 0 && P.since > 1) { const k = 1 - exp(-dt / 3), d = P.fell * k; P.fell -= d; if (P.fell < 1e-4) P.fell = 0; P.bankA += (P.depth[1] > 0.02 || d > 0.002 ? 3.3 * d * 0.22 : 0) * S(0.03, 0.05, P.fell + d + P.depth[1]); } // the ploughs push the lane of 3.3 metres to the kerb, five times as dense; from five centimetres on
   for (let i = 0; i < 2; i++) {
     if (!(P.swe[i] > 0)) { P.swe[i] = P.depth[i] = 0; continue; } const m = (DEG[i] * max(0, T) + (i ? 0.06 : 0.5) * sun * clamp((T + 4) / 4) * (0.6 + P.dirt)) * dt + rain * 0.0125 * max(0, T), melt = min(P.swe[i], m); run += melt / 2;
-    const rho = P.swe[i] / max(P.depth[i], 1e-6), r = min(420, rho + max(0, 340 - rho) * (1 - exp(-dt * (T > 0 ? 0.035 : 0.011)))); P.swe[i] -= melt; P.depth[i] = P.swe[i] / max(r, 30); if (P.swe[i] < 0.05) P.swe[i] = P.depth[i] = 0; /* kg/m3 are mm of water a metre */
+    const rho = P.swe[i] / max(P.depth[i], 1e-6), r = min(420, rho + max(0, 310 - rho) * (1 - exp(-dt * (0.010 + 0.025 * clamp(T / 5))))); P.swe[i] -= melt; P.depth[i] = P.swe[i] / max(r, 30); if (P.swe[i] < 0.05) P.swe[i] = P.depth[i] = 0; /* kg/m3 are mm of water a metre */
   }
   if (P.bankA > 0) P.bankA = max(0, P.bankA - ((DEG[1] * max(0, T) + 0.12 * sun * clamp((T + 4) / 4)) * dt * 0.9) / 500); if (P.depth[1] > 0 || P.bankA > 0) P.dirt = min(1, P.dirt + 0.006 * dt * (P.since > 6 ? 1 : 0)); else P.dirt = 0;
   // water, ice, salt on the street
