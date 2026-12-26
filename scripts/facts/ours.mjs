@@ -10,7 +10,7 @@ if (WHAT === 'city') {
   for (const f of solids) for (let x = f.z15[0]; x <= f.z15[2]; x++) for (let y = f.z15[1]; y <= f.z15[3]; y++) { const u = await get(`map/${f.url}`, x, y); if (!u) continue; const { list } = So.readSolids(u, T.SIZE), q = await get('walk/shops.pmtiles', x, y), t = g.tileToLocal(15, x, y); if (q && Na.readNames(q).sum !== Na.sumOf(list)) lost++; let s = ''; for (const b of list) { if (b.flags & 0x8000) continue; n++; const c = So.centre(b.rings[0]); s += `${b.bin},${(c[0] + t.x0).toFixed(1)},${(c[1] + t.y0 - t.size).toFixed(1)},${b.H.toFixed(1)},${top(b).toFixed(1)},${b.floors},${b.year},${b.flags >> 11 & 1},${b.solid ? 1 : 0},${b.solid?.wings.length || 0},${b.num}\n`; } w.write(s); }
   w.end(() => { console.log(JSON.stringify({ houses: n, 'tiles without shop names': lost })); process.exit(0); });
 } else {
-  const A = JSON.parse(fs.readFileSync(new URL('areas.json', import.meta.url))), R = 150, all = {}, st = json('stations.json');
+  const A = JSON.parse(fs.readFileSync(process.env.AREAS || new URL('areas.json', import.meta.url))), R = 150, all = {}, st = json('stations.json');
   for (const [name, ll] of Object.entries(A)) {
     const [X, Y] = g.toLocal(...ll), at = (x, y) => Math.abs(x - X) < R && Math.abs(y - Y) < R, o = { box: [X - R, Y - R, X + R, Y + R], b: [], nodes: [], edges: [], props: {}, trees: [], things: {}, doors: [], shops: [], listed: { lit: 0, dark: 0, stop: 0, open: 0 }, ent: st.entrances.filter((e) => at(e[0], e[1])).map((e) => [e[0], e[1]]) }, [c0, d0] = T.chunkAt(X - R, Y - R), [c1, d1] = T.chunkAt(X + R, Y + R), tiles = new Set(); for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) tiles.add(T.chunkTile(i, j).join('/'));
     for (const k of tiles) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """How true is the city? Compares what the walk builds with the records of the city in twelve boxes of 300 m (scripts/facts/areas.json) and, for a few things, in the whole city, and prints one table.
-Usage: python3 scripts/truth.py [--fresh] [--city] [--keep]
+Usage: python3 scripts/truth.py [--fresh] [--city] [--keep]      AREAS=file.json: other places, {name: [lng, lat]}, to see whether the twelve are only better because they were looked at
   --fresh  asks for every list again (else a list is used again for 30 days)     --city  also the rows about all houses (about two minutes more)     --keep  writes the numbers of today to scripts/facts/truth.json
 Ends with code 1 when a share is more than two points lower than in scripts/facts/truth.json: something got lost. Lists: NYC Open Data and data.ny.gov, neutral name, no key. Our side is read by scripts/facts/ours.mjs through the app's own code. Needs numpy, scipy, shapely, node."""
 import collections, csv, gzip, json, math, os, re, subprocess, sys, time, urllib.parse, urllib.request
@@ -9,7 +9,7 @@ from common import *
 from newer import biggest
 from scipy.spatial import cKDTree
 from shapely.geometry import shape
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = f'{ROOT}/.cache/truth/'; AREAS = json.load(open(f'{HERE}/facts/areas.json')); AGE = 0 if '--fresh' in sys.argv else 30; BORO = {1: 'Manhattan', 2: 'Bronx', 3: 'Brooklyn', 4: 'Queens', 5: 'Staten Island'}
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = f'{ROOT}/.cache/truth/'; AREAS = json.load(open(os.environ.get('AREAS') or f'{HERE}/facts/areas.json')); AGE = 0 if '--fresh' in sys.argv else 30; BORO = {1: 'Manhattan', 2: 'Bronx', 3: 'Brooklyn', 4: 'Queens', 5: 'Staten Island'}
 # what: (dataset, column with the place, columns, filter)
 BOX = {
     'houses': ('5zhs-2jue', 'the_geom', 'the_geom,bin,height_roof,construction_year,feature_code', None), 'numbers': ('uf93-f8nk', 'the_geom', 'the_geom,bin,house_number', None), 'hydrants': ('5bgh-vtsn', 'the_geom', 'the_geom', None), 'meters': ('693u-uax6', 'location', 'location as the_geom,status', "status='Active'"),
