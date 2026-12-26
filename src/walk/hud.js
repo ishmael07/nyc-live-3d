@@ -2,6 +2,7 @@
 import { parkAt } from './parks.js';
 import { view, drawTiles, drawPath, drawTurn, shorten } from './nav/map.js';
 import { miles, mins, clock } from './nav/format.js';
+import { clocks } from './daypanel.js';
 import { dataUrl } from '../city/source.js';
 const FONT = '"Helvetica Neue",Helvetica,Arial,sans-serif';
 const P = { left: 'M9 20v-7a3 3 0 0 1 3-3h7M9 5 4 10l5 5', right: '', ahead: 'M12 20V5m-6 6 6-6 6 6', back: 'M7 20V9a5 5 0 0 1 10 0v5m-4-4 4 4 4-4', 'slight-left': 'M15 20v-7L6 5m0 6V5h6', 'slight-right': '', flag: 'M6 21V4h12l-3 4 3 4H6', down: 'M4 5h4v4h4v4h4v4h4M4 13v6h6', up: 'M4 19h4v-4h4v-4h4V7h4M14 5h6v6', station: 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM5 11h14M8 21l2-4m6 4-2-4', change: 'M5 9h13l-4-4M19 15H6l4 4', out: 'M10 4H5v16h5M14 8l4 4-4 4m4-4H9' };
@@ -60,7 +61,7 @@ export function createHud({ root, app, ctl, me, nav, store, streets, place, low 
     const e = line ? `${line.min ? mins(line.min * 60) : mins(line.eta)}|${line.left ? miles(line.left) : ''}|${clock((line.arrive || app.live.now() + line.eta) * 1000)}` : ''; if (e !== etaKey) { etaKey = e; eta.hidden = !e; eta.classList.toggle('fixed', !nav.trip && !!app.walkPlay?.()?.drive?.goal?.quiet); root.classList.toggle('eta-on', !!e); if (e) { const [a, b, c] = e.split('|'); eta.querySelector('b').textContent = a; eta.querySelector('span').textContent = [b, c].filter(Boolean).join(' · '); } foot = e && getComputedStyle(eta).position === 'absolute' && !ctl.st.touch ? eta.offsetHeight : 0; }
     // the limit stands beside the speed: black on white, red once one is over it
     const lim = road?.limit && carrier() ? road.limit : 0, over = lim && Math.abs(carrier()?.v || 0) * 2.23694 > lim + 1.5, lk = `${lim}|${over}`; if (lk !== limKey) { const G = el.querySelector('.pl-gauge'); if (G) { limKey = lk; if (!limit) { limit = document.createElement('div'); limit.className = 'sp-lim'; G.append(limit); } limit.hidden = !lim; limit.textContent = lim || ''; limit.setAttribute('aria-label', `Speed limit ${lim} miles an hour`); G.classList.toggle('over', !!over); } }
-    /* real New York time, also when another light is chosen: the trains are live */ time.textContent = clock(); const p = place(); let a = '', b = '';
+    /* real New York time, also when another light is chosen: the trains are live */ time.textContent = clock(); time.dataset.real = clocks().real; const p = place(); let a = '', b = '';
     if (p.kind === 'street') { a = streetAt(me.x, me.y); b = areas?.(me.x, me.y) || ''; const park = parkAt(me.x, me.y); if (park && a) b = park; else if (park) a = park; else if (!a) [a, b] = [b, '']; } else if (p.title) { a = p.title; b = p.sub || ''; }
     const k = a + '|' + b; if (k !== street) { street = k; where.firstChild.textContent = a; where.lastChild.textContent = b; shown = a ? 6 : 0; } where.classList.toggle('on', shown > 0);
   }

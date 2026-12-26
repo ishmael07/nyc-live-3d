@@ -15,6 +15,8 @@ export const dateOf = (n) => { const d = new Date(Date.UTC(2025, 0, n)); return 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], from = (a) => POINTS[round((((a % 360) + 360) % 360) / 45) % 8];
 /** Degrees, wind and so on as people here say them. */
 export const words = (N, kind) => `${round(N.T * 1.8 + 32)}°F (${round(N.T)}°C), ${(NAMES[kind] || 'Clear').toLowerCase()}, ${N.mean * 2.237 < 2 ? 'calm' : `wind ${from(N.from)} ${round(N.mean * 2.237)} mph`}`;
+/** Trains, buses and the clocks on the phone keep the real time, the sky may show another day and hour. Whenever the two part, this says so: { real: what stands under a clock that shows the real time, sky: 'July 15, 1:00 PM', whole: the same as a sentence }, all empty as long as they agree. */
+export function clocks(clock = daytime, date = year) { const day = !date.real, hour = clock.mode !== 'live'; if (!day && !hour) return { real: '', sky: '', whole: '' }; const sky = [day ? dateOf(floor(date.day)) : '', hour ? say(clock.hour) : ''].filter(Boolean).join(', '); return { real: 'real time', sky, whole: `Real time, for trains and buses. Outside it is ${sky}` }; }
 /** The moon at a moment: { k, wax, name } and its disc as a path for a circle of radius 10 around 0,0. */
 export function moonOf(t) {
   const m = moonAt(new Date(t)), k = m.k, name = k < 0.03 ? 'New moon' : k > 0.97 ? 'Full moon' : abs(k - 0.5) < 0.06 ? (m.wax ? 'First quarter' : 'Last quarter') : `${m.wax ? 'Waxing' : 'Waning'} ${k < 0.5 ? 'crescent' : 'gibbous'}`, r = 10 * (1 - 2 * k), side = m.wax ? 1 : 0;
