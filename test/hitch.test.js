@@ -137,3 +137,8 @@ test('the stairs of a subway station come in three pictures: sign, advertisement
     S.reset(); S.update(0, 0); S.reset(); assert.equal(S.group.children.length, 0);
   } finally { globalThis.document = doc; }
 });
+
+test('the stone of a fountain is laid in one picture and finished in the next ones, and stands there whole', async () => {
+  const { createFountains } = await import('../src/walk/fountains.js'), S = createFountains({}), e = S.list.find((q) => q.f.name === 'Lincoln Center'), eye = { x: 0, y: 0, z: 0 }; let n = 0; const go = () => S.update(0.5, e.f.at[0] + 30, e.f.at[1], eye, 180, 0, 0, [1, 0], 0);
+  while (!e.last && n++ < 2000) go(); assert.ok(e.last, 'laid'); assert.equal(e.mesh, null); while (e.kind !== 0 && n++ < 4000) go(); assert.ok(e.mesh && !e.last); assert.ok(e.mesh.geometry.index.count > 1000);
+});
