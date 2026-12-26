@@ -28,6 +28,10 @@ const legs = (a, b) => { let far = 0, at = 0; for (let j = B.thighL; j <= B.toeR
 
 /** Everything about moving is asked twice: of the computed movement, which people have until the recordings are here, and of the recorded one. */
 const moving = (how) => {
+test('an arm that holds something has its elbow beside the ribs, not in them', async () => {
+  const R = await import('../src/walk/people/rig.js'), M = await import('../src/walk/people/moves.js'), { B } = R, out = new Float32Array(R.ROW), q = [0, 0, 0], both = ['photo', 'warm', 'pockets'], one = { warm: (P) => M.warm(P, 0.12), photo: (P) => M.photo(P), cup: (P) => M.cup(P), umbrella: (P) => M.umbrella(P), guitar: (P) => M.guitar(P, 1), pockets: (P) => R.pockets(P), bag: (P) => R.bag(P), hold: (P) => R.hold(P) };
+  try { for (const b of ['m', 'f']) for (const n in one) { R.use(b); R.solve(one[n](R.still(0)), out, 0, true, b); for (const s of both.includes(n) ? [-1, 1] : [-1]) { R.joint(s > 0 ? B.foreL : B.foreR, q); assert.ok((q[0] / 0.13) ** 2 + (q[1] / 0.15) ** 2 > 1 && q[1] * s > 0.05, `${n}, ${b}: the elbow at ${q.map((v) => v.toFixed(2))}`); } } } finally { R.use('m'); }
+});
 test(how + 'planted feet do not slide: standing, walking, starting, stopping, running', () => both(() => {
   const walk = play(8, (t, s, dt) => speed(s, t > 1 && t < 6 ? 1.5 : 0, 4, dt)); assert.ok(walk.rate < 0.01, `walk slides ${walk.rate.toFixed(3)} m/s`); assert.ok(walk.off < 0.012, `a foot with weight hangs ${walk.off.toFixed(3)} m over the ground`); assert.ok(walk.steps >= 8, `${walk.steps} steps`);
   const run = play(6, (t, s, dt) => speed(s, t > 0.5 && t < 5 ? 4.8 : 0, 6, dt)); assert.ok(run.rate < 0.02, `run slides ${run.rate.toFixed(3)} m/s`);

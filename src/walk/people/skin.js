@@ -15,7 +15,7 @@ const plain = (t, near = true) => { t.minFilter = t.magFilter = near ? THREE.Nea
 export const boneTexture = (rows, data = new Float32Array(WIDTH * rows * 4)) => plain(new THREE.DataTexture(data, WIDTH, rows, THREE.RGBAFormat, THREE.FloatType));
 const GLOVE = PARTS.indexOf('glove');
 /** For whoever has bare hands on his picture: gloves of a colour (linear) that are on while it is colder than T degrees. kind: 1 knitted, 2 leather. A number in the place of the glove that is read in the shader, see hands there. */
-export const mitts = ([r, g, b], T, kind = 1) => [r, g, b, 100 * kind + 50 + T];
+export const mitts = ([r, g, b], T, kind = 1) => [r, g, b, 100 * kind + 50 + Math.max(-49, Math.min(49, T))]; // more than 49 would run into the kind
 /** How cold the hands have it, Celsius: people/index.js moves it on in steps, so that nobody's gloves come and go with every tenth of a degree. */
 export const CHILL = { value: 12 };
 /** One row per outfit: what the colours of each part are multiplied with (linear), then in the fourth number of the first texel a number of its own for this person. rows: [{ part: [r, g, b] }] */
