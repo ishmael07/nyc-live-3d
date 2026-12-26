@@ -8,7 +8,7 @@ import { loadBody } from './body.js';
 import { createStock } from './stock.js';
 import { createWalkers } from './walkers.js';
 import { createRiders } from './riders.js';
-import { createMotion } from './motion.js';
+import { createMotion, shock } from './motion.js';
 import { createPoses } from './moves.js';
 import { createScenes } from './scenes.js';
 import { createCrowd } from './crowd.js';
@@ -124,7 +124,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
   function alive(p, dt, row) {
     let m = p.live; if (!m) { m = p.live = createMotion({ h: p.h, wide: p.wide, seed: p.r * 6, sway: p.move === 'stroll' || p.move === 'bag' ? 1.4 : 1, age: table[p.set]?.face?.[8] ?? 0, load: LOOKS[p.look].bag === 'backpack' ? 0.8 : 0, build: p.build, walk: p.way }); m.phase = p.ph; } const s = m.s || (m.s = {}); s.x = p.x; s.y = p.y; s.z = p.z; s.heading = p.heading; s.speed = p.speed; s.mode = ''; s.seat = T[p.move]?.sit; s.style = p.move; s.near = clamp((REACH - (p.eye ?? 0)) / 4, 0, 1); s.ground = p.leg?.kind === 'stairs' || p.hall ? tread : p.street && !(p.z > 0.6) ? streets.height : null; s.words = p.words; s.mood = p.mood; s.cold = air.T < 1 && !p.room && !still; const d = Math.hypot(me.x - p.x, me.y - p.y); // eyes on you when you come close
     s.look = d < 2.6 && p.r > 0.35 ? wrap(Math.atan2(me.y - p.y, me.x - p.x) - p.heading) : 0; if (Math.abs(s.look) > 1.3) s.look = 0; const pal = p.lead || p.pal; if (!s.look && pal && !pal.dead && Math.sin(last.t * 0.55 + p.r * 9) > 0.25) { s.look = wrap(Math.atan2(pal.y - p.y, pal.x - p.x) - p.heading); if (Math.abs(s.look) > 1.75) s.look = 0; else s.look = clamp(s.look, -1.1, 1.1); } // friends look at each other while they walk
-    if (p.hit > 0) { const c = Math.cos(p.heading), n = Math.sin(p.heading); p.jolt ||= [0, 0]; p.jolt[0] = (p.hx * c + p.hy * n) * p.hit * 1.4; p.jolt[1] = (-p.hx * n + p.hy * c) * p.hit * 1.4; s.slide = p.jolt; } else s.slide = null; const at = poses.rows + row; m.update(dt, s, moves.image.data, at * ROW); dirty(at); p.ph = m.phase; p.ra = p.rb = at; p.rf = 0;
+    shock(p, dt); s.slide = p.shock ? p.jolt : null; s.twist = p.shock ? p.twist : 0; const at = poses.rows + row; m.update(dt, s, moves.image.data, at * ROW); dirty(at); p.ph = m.phase; p.ra = p.rb = at; p.rf = 0;
   }
   const place3 = (p) => { if (p.pitch || p.roll) M.makeRotationFromEuler(E.set(p.roll || 0, -(p.pitch || 0), p.heading)); else M.makeRotationZ(p.heading); return M.setPosition(p.x, p.y, p.z); };
   function put(p, dt, dist, row = -1, rank = 0) {
@@ -159,7 +159,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
       for (let k = 0; k < 2; k++) for (const p of k ? scenes.list : walkers.list) {
         const dx = q[0] - p.x, dy = q[1] - p.y; if (dx > 0.7 || dx < -0.7 || dy > 0.7 || dy < -0.7 || p.fixed || Math.abs(me.z - p.z) > 1) continue; const d = Math.hypot(dx, dy) || 0.01, over = r + 0.2 - d; if (over <= 0) continue; const own = p.seat ? 0 : k ? 0.3 : 0.45;
         q[0] += (dx / d) * over * (1 - own); q[1] += (dy / d) * over * (1 - own); if (!own) continue; p.x -= (dx / d) * over * own; p.y -= (dy / d) * over * own; const v = me.speed; if (p.hit > 0.3) continue; me.shove?.(dx / d, dy / d, Math.min(v, -(me.vx * dx + me.vy * dy) / d) + 0.4 * (p.speed || 0) * Math.max(0, (Math.cos(p.heading) * dx + Math.sin(p.heading) * dy) / d), p); if (k || v < 0.8) continue;
-        p.hit = clamp(v * 0.3, 0.35, 1.35); p.hx = -(dx / d) * Math.min(2.6, v * 0.8); p.hy = -(dy / d) * Math.min(2.6, v * 0.8); if (v > 2.6 && !(p.mad > 0)) p.mad = 1.4 + p.r * 1.6;
+        p.hit = clamp(v * 0.3, 0.35, 1.35); p.shock = { t: 0, k: clamp(v / 2.6, 0.5, 1), x: -dx / d, y: -dy / d }; p.hx = -(dx / d) * Math.min(2.6, v * 0.8); p.hy = -(dy / d) * Math.min(2.6, v * 0.8); if (v > 2.6 && !(p.mad > 0)) p.mad = 1.4 + p.r * 1.6;
       }
     },
     /** Fills the crowd's instances and lets bodies come and go; called when everything that moves has been placed, right before the picture. */
