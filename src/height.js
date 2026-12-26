@@ -12,7 +12,7 @@ import { openTiles, dataUrl } from './city/source.js';
 
 const { floor, hypot, max, min } = Math, Z = 15, N = 2 ** Z, SIZE = 1 / N / MERC_PER_M;
 export const CELLS = 192, RING = CELLS + 3, CELL = SIZE / CELLS, STEP = 0.02, MELT = [1000, 1100]; // cells per side of a street tile; its points with one more all round; metres; metres per whole number in the files
-const AX = OX / MERC_PER_M, AY = (1 - OY) / MERC_PER_M, KEEP = 40; // the world's south-west corner; squares kept (76 KB each)
+const AX = OX / MERC_PER_M, AY = (1 - OY) / MERC_PER_M, KEEP = 120, FEET = 40; // the world's south-west corner; squares kept (76 KB each): the map asks for four to a square of its own, sixteen of those at a time
 
 /** From the world's metres to those of its grid, whose squares are the street tiles counted from the south-west. */
 export const OFFSET = [AX, AY];
@@ -115,7 +115,7 @@ export const hills = {
   near: (x, y) => (hills.on ? fine(x, y) : NaN),
   /** The square as it was read: for the texture of the shader and for the walls and stairs in it. */
   tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
-  feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > KEEP) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
+  feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > FEET) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
   eye(x, y) { if (x === undefined) eyed = false; else { eyed = true; ex = x; ey = y; } },
   /** A room one stands in, or null: { x, y the middle, tx, ty its direction, hw, hd half its size, h its height }. In there the ground is level, here and in the shader. */
   room: null,
