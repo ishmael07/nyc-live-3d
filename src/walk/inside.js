@@ -165,6 +165,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   function leave() { me.seat = null; if (S?.hall) S.hall.group.visible = false; if (S && S.kind !== 'hall') tunnel.hide(); struct.setRide(false); walk.hall = false; walk.riding = null; gates = []; cars = []; if (S) S.out = null; }
 
   // ---------------------------------------------------------------- every frame
+  live.aboard = () => (S?.kind === 'car' ? S.tr : S?.kind === 'bus' ? S.b : null); // the feed does not take it away under the player: live/feeds.js
   const api = {
     get world() { return !S ? outdoors : S.kind === 'hall' ? hallWorld : S.kind === 'plat' ? platWorld : vehWorld; }, get state() { return S; }, get paid() { return paid; }, get gates() { return gates; }, hall, platform, board, boardBus, toStreet, go,
     /** For the people on the platform: track coordinates, the stairs, and a line to walk along. */

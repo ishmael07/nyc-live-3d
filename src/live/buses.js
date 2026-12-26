@@ -8,9 +8,12 @@ export class Buses {
   route(id) { return this.routes[id] || { n: id, l: '', d: '', c: '#1d59b3', t: '#ffffff' }; }
   file(id) { return `${this.base}data/bus/${id.replace('+', '_SBS')}.json`; }
   loadShape(id) {
-    if (this.shapes.has(id)) return this.shapes.get(id);
-    const e = { list: null }; this.shapes.set(id, e);
-    e.ready = fetch(dataUrl(this.file(id))).then((r) => (r.ok ? r.json() : [])).then((v) => {
+    const had = this.shapes.get(id); if (had) { if (had.again && Date.now() > had.again) this.ask(id, had); return had; }
+    const e = { list: null, bad: 0, again: 0 }; this.shapes.set(id, e); this.ask(id, e); return e;
+  }
+  /** The way of a route. One that did not come is asked for again after 20 s, then twice as long each time, to five minutes. */
+  ask(id, e) {
+    e.again = 0; e.ready = fetch(dataUrl(this.file(id))).then((r) => { if (r.ok) return r.json(); if (r.status === 404) return []; throw new Error(`HTTP ${r.status}`); }).then((v) => {
       e.list = v.map((q) => {
         const f = [], ll = []; let X = 0, Y = 0;
         for (let i = 0; i < q.p.length; i += 2) { X += q.p[i]; Y += q.p[i + 1]; const c = [X / 1e5, Y / 1e5]; ll.push(c); f.push(...toLocal(...c)); }
@@ -18,26 +21,26 @@ export class Buses {
         const lane = new Float32Array(q.r?.length || 1).fill(3.2); if (q.r) { let v = 0; for (let i = 0; i < q.r.length; i++) lane[i] = (v += q.r[i]) / 10; } // baked by scripts/build_bus_lanes.py
         return { lane, d: q.d, h: q.h, s: q.s, f, len: d, ll, near: this.stopsOf?.(id) };
       }); return e.list;
-    }).catch(() => (e.list = []));
-    return e;
+    }).catch(() => { e.again = Date.now() + 2e4 * 2 ** Math.min(4, e.bad++); return e.list; });
   }
-  apply(vehicles, ts) {
+  apply(vehicles, ts, now = ts, held = null) {
     const seen = new Set();
     for (const v of vehicles) {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
       if (b.route !== v.trip?.routeId) b.sh = null;
-      b.fx = x; b.fy = y; b.ft = t; b.route = v.trip?.routeId || ''; b.tripId = v.trip?.tripId; b.dir = v.trip?.dirId; b.nextStop = v.stop; b.occ = v.occupancy; b.fresh = true;
+      b.fx = x; b.fy = y; b.ft = t; b.route = v.trip?.routeId || ''; b.tripId = v.trip?.tripId; b.dir = v.trip?.dirId; b.nextStop = v.stop; b.occ = v.occupancy; b.fresh = true; b.lost = 0;
       // MTA bearings are counter-clockwise from east
       if (v.bearing != null) b.fh = v.bearing * D2R;
       if (!b.init) { b.h = b.hr = b.fh || 0; b.init = true; }
     }
-    for (const id of this.map.keys()) if (!seen.has(id)) this.map.delete(id); this.list.length = 0; for (const b of this.map.values()) this.list.push(b);
+    for (const b of this.map.values()) if (!seen.has(b.id)) { b.lost ||= now; const t = now - b.lost; if (b === held ? t > 90 && (b.dwell > 1 || (b.vis ?? b.speed) < 0.1) : t > (b.shown ? 240 : 90)) this.map.delete(b.id); } // one that is missing from an answer drives on by itself; whoever sits in it gets to a stop first
+    this.list.length = 0; for (const b of this.map.values()) this.list.push(b);
   }
   snap(b, list) {
     let best = null, bd = 32 * 32;
@@ -82,12 +85,12 @@ export class Buses {
   }
   along(s, x, y, r, any) { let bd = r * r, at = null; const f = s.f; for (let i = 0; i < f.length - 2; i += 2) { const ax = f[i], ay = f[i + 1], dx = f[i + 2] - ax, dy = f[i + 3] - ay, L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)), ex = x - ax - dx * u, ey = y - ay - dy * u, q = ex * ex + ey * ey; if (q < bd && (any || dx * ey - dy * ex < 0)) { bd = q; at = s.len[i / 2] + u * Math.sqrt(L); } } return at; }
   step(b, now, dt, detailed) {
-    const age = Math.min(35, Math.max(0, now - b.ft)); let tx, ty, th = null, thr = null;
+    const age = b.lost ? Math.max(0, now - b.ft) : Math.min(35, Math.max(0, now - b.ft)), pace = b.lost ? Math.max(5, b.speed) : b.speed; let tx, ty, th = null, thr = null;
     if (detailed && b.route) {
       const e = this.loadShape(b.route);
-      if (e.list?.length && (b.fresh || !b.sh)) { const s = this.snap(b, e.list); b.sh = s; b.fresh = false; }
+      if (e.list?.length && (b.fresh || !b.sh)) { const s = this.snap(b, e.list); b.sh = s || (b.shown && b.ss && b.sd != null && e.list.includes(b.ss) ? { s: b.ss, at: b.sd + 60 } : null); /* reported beside its street, and somebody is looking: it follows its street on */ b.fresh = false; }
       if (b.sh) {
-        const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + b.speed * age * 0.9); let v = b.vis || 0;
+        const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + pace * age * 0.9); let v = b.vis || 0;
         if (b.sd != null && b.ss !== s) { const h = this.along(s, b.x, b.y, 60, true); b.sd = h; b.nx = null; } // a different variant of the route: carry on from the same spot
         if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; b.born = now; }
         else if (b.dwell > 0) { b.dwell -= dt; b.bell = b.asked = false; v = 0; if (d - b.sd > 160) b.dwell = 0; }
@@ -110,8 +113,8 @@ export class Buses {
         const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (11 * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
-    if (th == null) {
-      if (!detailed) b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const gone = Math.hypot(tx - b.x, ty - b.y), k = gone > (detailed ? 150 : 900) ? 1 : Math.min(1, dt / 4, detailed ? (14 * dt) / (gone || 1) : 1); // seen from the street no bus is faster than a bus
+    b.astray = th == null; if (th == null) {
+      b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const gone = Math.hypot(tx - b.x, ty - b.y), k = gone > (detailed ? 150 : 900) ? 1 : Math.min(1, dt / 4, detailed ? (14 * dt) / (gone || 1) : 1); // seen from the street no bus is faster than a bus
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
     const turn = (a, t, k) => a + Math.atan2(Math.sin(t - a), Math.cos(t - a)) * k;

@@ -147,6 +147,7 @@ async function boot() {
         const mine = b === walk?.riding; let bdt = dt, by = 1e9; if (walk?.active) { const dx = b.x - EX, dy = b.y - EY; by = dx * dx + dy * dy; if (!mine && by > 8.1e5 && b !== tracked) { if (k++ % 120 === turn) { bus.step(b, now, Math.min(8, (t - (b.tk || t)) / 1000), false); b.tk = t; } continue; } bdt = Math.min(1, (t - (b.tk || t)) / 1000); b.tk = t; } // no bus further than 900 m is drawn or asks for its route
         const q0 = project(P, b.x, b.y, 0), seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || by < 3600;
         if (!mine) bus.step(b, now, bdt, (seen || by < 62500) && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
+        if (b.astray && !mine && walk?.active) continue; // its street is not known yet: it would glide through the houses
         if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;
         const s = near ? 15 : zoom > 13 ? 4.6 : 3; markers.add('b:' + b.route, b.x, b.y, near ? 6.5 * scale : 0, b.h, near ? 9.5 : s, isSBS(b.route) ? '#21b1ea' : '#2f6fd6', near ? 'label' : 'dot');
         const m = project(P, b.x, b.y, near ? 6.5 * scale : 0); if (m && zoom > 12.8) hits.push([m[0], m[1], 'bus', b.id, 12]);
