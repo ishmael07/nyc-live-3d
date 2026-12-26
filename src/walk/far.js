@@ -132,12 +132,12 @@ export function createBank({ low, cells, bare }) {
   };
 }
 
-// On the hills the plate is a net that lies on the land: fine meshes near, wide ones far off, with a hem that hangs down where two sizes meet. It moves in steps of its widest mesh, so that no corner ever slides over a hill.
+// On the hills the plate is a net that lies on the land: fine meshes near, wide ones far off, with a hem that hangs down where two sizes meet. It moves in steps of 192 m, so that no corner within 2.3 km ever slides over a hill and the fine part always reaches 480 m.
 export function farNet(low) {
-  const L = low ? [[768, 48], [3072, 192], [12288, 768]] : [[576, 24], [2304, 96], [12288, 384]], p = [], idx = []; let hole = 0; for (const [r, c] of L) {
+  const L = low ? [[576, 32], [1152, 64], [3072, 192], [12288, 768]] : [[576, 16], [1152, 32], [2304, 96], [12288, 384]], p = [], idx = []; let hole = 0; for (const [r, c] of L) {
     const n = (2 * r) / c + 1, v0 = p.length / 3; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) p.push(i * c - r, j * c - r, 0); for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const x = (i + 0.5) * c - r, y = (j + 0.5) * c - r; if (Math.max(Math.abs(x), Math.abs(y)) < hole) continue; const a = v0 + j * n + i; if ((i + j) & 1) idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); else idx.push(a, a + 1, a + n + 1, a, a + n + 1, a + n); }
     for (let k = 0; k + 1 < n; k++) for (const [a, b] of [[k, k + 1], [k * n + n - 1, (k + 1) * n + n - 1], [(n - 1) * n + k + 1, (n - 1) * n + k], [(k + 1) * n, k * n]]) { const q = p.length / 3; for (const [v, z] of [[a, 0], [b, 0], [b, -24], [a, -24]]) p.push(p[(v0 + v) * 3], p[(v0 + v) * 3 + 1], z); idx.push(q, q + 1, q + 2, q, q + 2, q + 3); } hole = r;
-  } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.userData.step = L[2][1]; return g;
+  } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.userData.step = 192; return g;
 }
 export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
   const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() }, uWinter: bare }; mask.unpackAlignment = 1; mask.needsUpdate = true;
