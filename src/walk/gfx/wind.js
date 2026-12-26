@@ -4,7 +4,7 @@
 //   wind.mean, wind.here    m/s: the mean, and what blows at the eye now (sound, one flag);  wind.dir: where it blows to, length 1;  wind.from: where it comes from, degrees from north clockwise, as in a weather report
 //   wind.set({ mean, from, gusty })   only the weather calls this, as often as it likes: nothing jumps. gusty: 1 as usual, 0 for a steady wind. wind.step(dt, x, y): once in a frame, x, y = the eye
 //
-// In a shader: { ...uniforms, ...WIND } and GLSL_WIND in front of main(). The numbers are the same as in at():
+// In a shader: { ...uniforms, ...WIND } and GLSL_WIND in front of main(); twice in one shader (two patches of the same material) does no harm. The numbers are the same as in at():
 //   vec2 windAt(vec2 p)     m/s at the place p;  float gustAt(vec2 p)
 //   uWindV                  xy where it blows to, z the mean in m/s, w gusty
 //   uWindR                  xy how far the air has come since the start (metres), z how long that way was, w = here. All three start again after BOX metres, so:
@@ -19,11 +19,15 @@ export const WIND = { uWindV: { value: new THREE.Vector4(0, 0, 0, 1) }, uWindR: 
 /** -1..1, one number for each point of a net of n x n that repeats. Whole numbers, so that the graphics chip and we agree to the last bit. */
 const roll = (i, j) => { let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) & 65535) / 32767.5 - 1; };
 function noise(x, y, n) { const i = floor(x), j = floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = mod(i, n), b = mod(j, n), c = (a + 1) % n, d = (b + 1) % n, p = roll(a, b) + (roll(c, b) - roll(a, b)) * u, q = roll(a, d) + (roll(c, d) - roll(a, d)) * u; return p + (q - p) * v; }
-export const GLSL_WIND = /* glsl */ `uniform vec4 uWindV, uWindR;
+export const GLSL_WIND = /* glsl */ `
+#ifndef WIND_AT
+#define WIND_AT
+uniform vec4 uWindV, uWindR;
 float windRoll(vec2 c, float n){ uvec2 u=uvec2(mod(c+.5,n)); uint h=u.x*73856093u^u.y*19349663u^0x5bd1e995u; h=(h^(h>>13u))*1274126177u; return float((h^(h>>16u))&65535u)/32767.5-1.; }
 float windNoise(vec2 q, float n){ vec2 i=floor(q), f=q-i; f=f*f*(3.-2.*f); return mix(mix(windRoll(i,n),windRoll(i+vec2(1.,0.),n),f.x),mix(windRoll(i+vec2(0.,1.),n),windRoll(i+vec2(1.,1.),n),f.x),f.y); }
 float gustAt(vec2 p){ p-=uWindR.xy; return 1.+uWindV.w*(${SHARE[0].toFixed(3)}*windNoise(p*${(1 / WAVES[0]).toFixed(9)},${N[0]}.)+${SHARE[1].toFixed(3)}*windNoise(p*${(1 / WAVES[1]).toFixed(9)},${N[1]}.)); }
 vec2 windAt(vec2 p){ return uWindV.xy*uWindV.z*gustAt(p); }
+#endif
 `;
 export function createWind({ U = WIND } = {}) {
   const V = U.uWindV.value, R = U.uWindR.value, dir = [0.83, -0.56]; let from = 0; // from the west-north-west: the water of the harbour runs with it too (walk/water.js)

@@ -28,6 +28,10 @@ test('the mean is what was asked for, gusts are felt, a steady wind is steady', 
   const { w } = make(); w.set({ mean: 6, from: 270 }); near(w.dir[0], 1, 1e-9); near(w.dir[1], 0, 1e-9); assert.equal(w.from, 270); let s = 0, lo = 9, hi = 0, n = 0; for (let x = 0; x < BOX; x += 7.7) for (let y = 0; y < BOX; y += 9.1) { const g = w.gust(x, y); s += g; n++; lo = Math.min(lo, g); hi = Math.max(hi, g); } near(s / n, 1, 0.02); assert.ok(lo > 1 - SHARE[0] - SHARE[1] && lo < 0.65 && hi > 1.35 && hi < 1.61, `${lo} ${hi}`);
   const v = w.at(10, 20); near(v[0], 6 * w.gust(10, 20), 1e-9); near(v[1], 0, 1e-9); w.set({ gusty: 0 }); assert.deepEqual(w.at(99, 3).map((q) => +q.toFixed(9) + 0), [6, 0]); w.set({ mean: NaN }); assert.equal(w.mean, 6); w.set({ mean: -4 }); assert.equal(w.mean, 0);
 });
-test('the weather feeds it, and those who asked for a wind that was not there find it', async () => {
-  const src = fs.readFileSync(new URL('../src/walk/weather.js', import.meta.url), 'utf8'); assert.ok(/w\.wind = wind\.mean/.test(src) && /wind\.step\(dt/.test(src)); const { words } = await import('../src/walk/play/folk/say.js'); assert.ok(!words({ W: { wind: 1.5 } }).has('wind')); assert.ok(words({ W: { wind: 1.5 + 8 } }).has('wind'), 'the front of a storm is something to talk about');
+test('the weather feeds it, and nobody on the street notices yet', async () => {
+  const src = fs.readFileSync(new URL('../src/walk/weather.js', import.meta.url), 'utf8').replace(/\/\/.*/g, ''); assert.ok(/wind\.set\(\{ mean/.test(src) && /wind\.step\(dt/.test(src)); assert.ok(!/w\.wind/.test(src), 'bubbles and talk are as they were'); const { words } = await import('../src/walk/play/folk/say.js'); assert.ok(!words({ W: { wind: 1.5 } }).has('wind')); assert.ok(words({ W: { wind: 1.5 + 8 } }).has('wind'), 'the front of a storm would be something to talk about');
+});
+test('its text may stand twice in one shader', () => {
+  const run = (s) => { const def = new Set(), on = [true]; return s.split('\n').filter((l) => { const m = /^#(\w+) ?(\w*)/.exec(l); if (!m) return on.at(-1); if (m[1] === 'ifndef') on.push(on.at(-1) && !def.has(m[2])); else if (m[1] === 'endif') on.pop(); else if (on.at(-1)) def.add(m[2]); return false; }).join('\n'); };
+  const one = run(GLSL_WIND), two = run(`void a(){}${GLSL_WIND}void b(){}${GLSL_WIND}`); for (const w of ['uniform vec4 uWindV', 'float windRoll(', 'float windNoise(', 'float gustAt(', 'vec2 windAt(']) { assert.equal(one.split(w).length, 2, w); assert.equal(two.split(w).length, 2, w); } assert.ok(two.includes('void b(){}'));
 });
