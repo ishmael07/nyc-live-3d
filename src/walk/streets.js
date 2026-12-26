@@ -14,7 +14,7 @@ import { year } from '../year.js';
 
 const n1 = GN + 1;
 const VIEW = [52, 115]; // litter and hair cracks are drawn as far as this, metres
-export function createStreets({ quality, base, pits = [] }) {
+export function createStreets({ quality, base, pits = [], land = null }) {
   const low = quality === 'low', group = new THREE.Group(), chunks = new Map(), tiles = new Map(), pending = new Map(), on = { add: [], drop: [] }, told = []; let nextId = 1, R = low ? 210 : 330, homeTiles = new Set();
   const workers = Array.from({ length: low ? 1 : 2 }, () => createWork(() => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' })));
   workers.forEach((w, i) => { w.postMessage({ base, low, surfaces: i === 0, pits }); w.onmessage = ({ data: m }) => { if (m.surfaces) { surf.image.data.set(m.surfaces); surf.needsUpdate = true; return; } const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
@@ -122,6 +122,7 @@ export function createStreets({ quality, base, pits = [] }) {
       if (told.length) tell(this.near < 9 ? 12 : 3); else if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(), had = chunks.get(`${c.i},${c.j}`); if (had && !had.ox) { build(c); tidied = -1; } } // one per frame; walking away and back asks twice, the second answer is not needed
       if (!(++beat % 20)) tidy();
       vx = x; vy = y; chunks.forEach(detail);
+      if (land) { land.look(x, y); if (!land.ready(x, y)) return; } // the ground waits for its heights
       if (api.levels?.waiting) return; // what is cut out of the ground has to be known before the ground is made
       if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }
