@@ -12,7 +12,7 @@ export const VERTEX = { head: 'uniform vec3 uEyeW; uniform vec4 uLie; attribute 
   tail: 'gl_Position.z+=projectionMatrix[3][2]*.0006*(floor(tag.x/16.)+mod(tag.x,8.)*.1);' };
 
 /** The colour of a lawn before its blades are drawn: the day's green (season.js), and as much straw as the day has, by clouds of 4 and 9 metres. The blades in grass.js ask the same. ca = surface.js layer 0 at P / 37; thin = how worn, 0..1. */
-export const LAWN = `uniform vec4 uLawn; vec3 lawnTint(vec4 ca, float thin, float winter){ vec3 fresh=uLawn.rgb*mix(vec3(.80,.82,.84),vec3(1.20,1.16,1.12),ca.z), dry=mix(vec3(.142,.123,.082),vec3(.098,.093,.058),ca.z); return mix(fresh,dry,clamp(winter*(.25+1.10*ca.x+.45*(ca.y-.5))+thin*.32*(.4+winter),0.,1.)); }`;
+export const LAWN = `uniform vec4 uLawn; vec3 lawnTint(vec4 ca, float thin, float winter){ vec3 fresh=uLawn.rgb*mix(vec3(.80,.82,.84),vec3(1.20,1.16,1.12),ca.z), dry=mix(vec3(.142,.123,.082),vec3(.098,.093,.058),ca.z); return mix(fresh,dry,clamp(winter*(.12+.95*ca.x+.45*(ca.y-.5))+thin*.32*(.4+winter),0.,1.)); }`;
 
 export const HEAD = (low) => /* glsl */ `
 ${low ? '#define LOW' : ''}
@@ -176,9 +176,9 @@ const WALK = (low) => /* glsl */ `
         ${low ? '' : `{ mat2 R=mat2(.8,.6,-.6,.8)*(S*.83); vec4 v,vn; gt(R*P+.37,R*gX,R*gY,${PAGE.turf}.,v,vn); vn.xy=vn.xy*mat2(.8,.6,-.6,.8); float k=smoothstep(-.18,.18,(cb.x-.5)*1.3+(cb.y-.5)*.6+(v.a-u.a)*.45); u=mix(u,v,k); un=mix(un,vn,k); }
         `}gt(P*Z,gX*Z,gY*Z,${PAGE.soil}.,e,en); }
       // where feet have been the longer blades go first, then the short ones, then the earth is bare
-      float bald=(use-.60)*2.9+(cb.y-.5)*.5+(cb.z-.5)*.25+.25*wood, gone=smoothstep(bald-.16,bald+.10,mix(.5,u.a,nt)*.86+.10);
-      vec3 cg=lawnTint(ca,thin,uLawn.w)*mix(vec3(1.),u.rgb*2.*mix(.70,1.30,smoothstep(.22,.78,u.g)),mix(.45,1.,nt))*mix(1.,.90,turf)*(.86+.28*cb.x), soil=mix(vec3(.082,.062,.044),vec3(.128,.102,.074),b2*.6+cb.x*.4)*mix(vec3(1.),e.rgb*2.,nt);
-      float lf=smoothstep(.02,.004,px), lh=hash2(floor(P*21.+vec2(nz(P*9.),nz(P*9.+7.))*2.)), litter=max(uLieC.w*(.22+.78*wood),.45*wood)*smoothstep(.34,.66,wood*.75+nz(P*.37+61.)*.30+cb.y*.18-.12)*step(.35,mix(.6,lh,lf)); vec3 lb=mix(uLieC.rgb,vec3(.150,.098,.058),.35+.35*wood), lc=mix(lb*vec3(.42,.38,.42),lb*vec3(.98,.92,.95),mix(.5,fract(lh*7.),lf))*(.58+.44*b3)*mix(1.,e.g*2.,nt*.6);
+      float bald=(use-.60)*2.9+(cb.y-.5)*.5+(cb.z-.5)*.25+.25*wood*min(1.,.45+uLieC.w), gone=smoothstep(bald-.16,bald+.10,mix(.5,u.a,nt)*.86+.10);
+      vec3 cg=lawnTint(ca,thin,uLawn.w)*mix(vec3(1.),u.rgb*2.*mix(.70,1.30,smoothstep(.22,.78,u.g)),mix(.45,1.,nt))*mix(1.,.90,turf)*(.86+.28*cb.x), soil=mix(vec3(.080,.064,.046),vec3(.124,.104,.079),b2*.6+cb.x*.4)*mix(vec3(1.),mix(vec3(e.g),e.rgb,.6)*2.,nt);
+      float lf=smoothstep(.02,.004,px), lh=hash2(floor(P*21.+vec2(nz(P*9.),nz(P*9.+7.))*2.)), litter=max(uLieC.w*(.22+.78*wood),.26*wood)*smoothstep(.34,.66,wood*.75+nz(P*.37+61.)*.30+cb.y*.18-.12)*step(.35,mix(.6,lh,lf)); vec3 lb=mix(uLieC.rgb,vec3(.138,.100,.066),.35+.35*wood), lc=mix(lb*vec3(.42,.38,.42),lb*vec3(.98,.92,.95),mix(.5,fract(lh*7.),lf))*(.58+.44*b3)*mix(1.,e.g*2.,nt*.6);
       cg=mix(soil,cg,gone); float hg=gone*(1.-litter*.8); cg=mix(cg,lc,litter*(.45+.45*wood)); float fz1=uFrost*smoothstep(.30,.95,u.a+(cb.y-.5)*.45+(ca.z-.5)*.5)*gone; cg=mix(cg,vec3(.44,.49,.50),fz1*.36); /* hoar frost sits on the tips */
       gT=mix(gT,vec4(.502,.502,.5,.9),wg); tilt=mix(tilt,mix(en.xy*.9,un.xy*.85+uSunV.xy*.09,hg)*max(nt,.35*hg),wg); /* standing blades take a low sun as no flat ground does */ gR=mix(gR,mix(1.,.80,uFrost*.5*gone),wg); gA=mix(gA,mix(1.,mix(en.w,.55+.45*un.w,hg),nt),wg); c=mix(c,cg,wg); gD=wg; }
     if(hrd>.01){ float cop=smoothstep(.155+px,.145,-gle)*smoothstep(-.005,.005+px,-gle)*hrd*smoothstep(.5,.75,kd); c=mix(c,vec3(.262,.246,.222)*(.72+.36*cb.y+.25*cb.w)*(.85+.3*ca.x),cop); c*=1.-.45*smoothstep(.030+px,.0,abs(gle+.15)-.004)*hrd*smoothstep(.5,.75,kd); gR=mix(gR,.85,cop); tilt=mix(tilt,vec2(0.),cop*.6); }
