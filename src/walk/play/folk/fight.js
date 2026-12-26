@@ -74,7 +74,7 @@ export function createFight(F) {
   }
   /** The player goes down himself: folk.fall */
   function knockdown(vx = 0, vy = 0, why = '', stay = 0.9) {
-    if (me.mode === 'down' || me.seat || play.vehicle) return false; if (bout && why !== 'fight') { bout.over = 'left'; } const v = hypot(vx, vy), ok = self.fall({ vx: vx * 0.5, vy: vy * 0.5, kx: vx * 0.6, ky: vy * 0.6, high: why === 'car' ? 0.25 : 0.85, up: min(2.2, v * 0.2) }, { stay: stay + min(1.6, v * 0.12), then: up }); if (!ok) return false; me.mode = 'down'; me.vx = me.vy = me.vz = 0; F.last.fell = play.t; play.sound('fall', me, 0.9); play.emit('fall', { who: 'me', by: why }); me.shake?.(min(1, v * 0.12)); play.goods?.hold?.(null);
+    if (me.mode === 'down' || me.seat || play.vehicle || play.drive?.seat?.busy) return false; if (bout && why !== 'fight') { bout.over = 'left'; } const v = hypot(vx, vy), ok = self.fall({ vx: vx * 0.5, vy: vy * 0.5, kx: vx * 0.6, ky: vy * 0.6, high: why === 'car' ? 0.25 : 0.85, up: min(2.2, v * 0.2) }, { stay: stay + min(1.6, v * 0.12), then: up }); if (!ok) return false; me.mode = 'down'; me.vx = me.vy = me.vz = 0; F.last.fell = play.t; play.sound('fall', me, 0.9); play.emit('fall', { who: 'me', by: why }); me.shake?.(min(1, v * 0.12)); play.goods?.hold?.(null);
     F.after(1.5, () => { const o = react.near(me.x, me.y, 7, react.loose)[0]; if (o && why !== 'fight') { const h = bodies.hold(o, 'look'); h.why = 'look'; h.face(me).look(me); h.pose('gasp', 1.2); voice.say(o, 'youfell', { loose: true }); F.after(4.5, () => h.why === 'look' && h.free()); } }); return true;
   }
   const up = () => { if (me.mode === 'down') me.mode = 'idle'; me.speed = 0; };

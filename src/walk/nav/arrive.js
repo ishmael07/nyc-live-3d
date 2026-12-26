@@ -17,7 +17,7 @@ export const partOf = (s) => Object.keys(PART).reduce((n, k) => n + PART[k] * s[
 export const enough = (s, ms) => (s.ground === 1 || (ms > LAST && !!s.foot)) && (s.lit === 1 || ms > MOST) && ((s.wide === 1 && s.houses === 1 && s.near === 1) || (ms > FULL && s.houses >= 0.6) || ms > BARE);
 export const offline = () => globalThis.navigator?.onLine === false;
 
-export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, near = null, touch = () => false, flights = [], out = null }) {
+export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, near = null, touch = () => false, flights = [], out = null, riding = () => !!me.seat }) {
   const open = createOpen({ streets, solids, icons, flights }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'opacity:0;visibility:hidden'); veil.innerHTML = '<div><b></b><span></span><i><u></u></i><p></p><button type="button" hidden>Back to the map</button></div>'; root.prepend(veil); const gate = veil.querySelector?.('button') || null; if (gate?.addEventListener) { gate.addEventListener('click', () => { gate.hidden = true; out?.(); }); for (const e of ['pointerdown', 'mousedown', 'touchstart']) gate.addEventListener(e, (q) => q.stopPropagation(), { passive: true }); }
   const [name, area, bar, tip] = ['b', 'span', 'u', 'p'].map((q) => veil.querySelector?.(q) || {}); let known = 0, way = 0;
   let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0, calm = 0;
@@ -30,7 +30,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
   /** Puts the visitor somewhere else. Someone who would see the jump gets a short fade over it. */
   function move(p, heading, seen) {
     if (!p || Math.hypot(p[0] - me.x, p[1] - me.y) < 0.02) { if (heading != null) me.heading = me.yaw = heading; return; } const go = () => { moving = false; look = true; me.place(p[0], p[1], streets.height(p[0], p[1]), heading ?? me.heading); };
-    if (!seen) return go(); const at = L; moving = true; app.dip(() => { if (moving && L === at) go(); });
+    if (!seen) return go(); const at = L, x0 = me.x, y0 = me.y; moving = true; app.dip(() => { if (!moving || L !== at) return; if (riding() || Math.hypot(me.x - x0, me.y - y0) > 3) { moving = false; look = true; return; } /* meanwhile he has gone on: the place that was found is no longer his */ go(); });
   }
   /** Looks where it is meant to, unless there is a wall right in front of the nose: then to the side with the long view. */
   const aim = (p, a) => { const far = open.sees(p[0], p[1]); if (Math.min(far(a), far(a - 0.1), far(a + 0.1)) >= 12) return a; let b = a, most = -1; for (let k = -36; k <= 36; k++) { const q = a + (k * Math.PI) / 36, d = Math.min(far(q), far(q - 0.12), far(q + 0.12), 45) * (1 - Math.abs(k) / 100); if (d > most) { most = d; b = q; } } return b; };
@@ -49,6 +49,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
     /** Every frame on the street. */
     frame(dt) {
       if (L) { const t = performance.now(), took = t - (L.last ?? t); if (L.drew && took > 100) L.rest = t + Math.min(took, 1500); L.last = t; L.drew = !this.blind; }
+      if (!L && riding()) { look = true; return; } /* a car keeps itself out of walls: nobody is lifted out of it, and the picture does not go dark; whoever gets out is looked at then */
       if (moving || (wait -= dt) > 0 || (!L && (icons?.aloft || me.z < -0.3 /* on the way down some stairs, or in an underpass */))) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
         if (Math.hypot(me.x - L.x, me.y - L.y) > AFAR) { L.x = me.x; L.y = me.y; L.heading = me.heading; L.to = null; L.up = undefined; L.stay = true; } /* the street is made round the player: where he is no longer it never comes */

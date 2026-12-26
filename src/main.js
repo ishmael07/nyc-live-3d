@@ -321,13 +321,14 @@ async function boot() {
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE, few: quality === 'low' }); app.sound = sound;
-  const setSound = async (v, quiet) => {
+  let asked = false; // somebody has chosen: the remembered choice has no say any more
+  const setSound = async (v, quiet) => { asked = true;
     $('t-snd').setAttribute('aria-pressed', v); localStorage.setItem('sound', v ? '1' : '0');
     try { const ok = await sound.set(v); if (v && sound.on && !(ok && quiet)) toast(!ok ? 'Tap anywhere once to start the sound' : 'Sound on. You should hear two chimes; if not, check your volume'); }
     catch (e) { console.error(e); $('t-snd').setAttribute('aria-pressed', false); toast(`The sound could not start: ${e?.message || e}`, 9000); } hudText();
   };
   $('t-snd').onclick = () => setSound(!sound.on);
-  if (localStorage.getItem('sound') === '1') { $('t-snd').setAttribute('aria-pressed', true); addEventListener('pointerup', (e) => { if (!sound.on && !e.target.closest?.('#t-snd,.snd')) setSound(true, true); }, { once: true }); }
+  if (localStorage.getItem('sound') === '1') { $('t-snd').setAttribute('aria-pressed', true); const first = (e) => { if (!asked && !sound.on && !e.target.closest?.('#t-snd,.wk-snd,[data-m="snd"]')) setSound(true, true); }; addEventListener('pointerup', first, { once: true }); }
   $('t-north').onclick = () => { if (app.following) app.following.rel = null; map.easeTo({ bearing: 0, duration: 600 }); };
   map.on('rotate', () => ($('needle').style.transform = `rotate(${-map.getBearing()}deg)`)); $('needle').style.transform = `rotate(${-map.getBearing()}deg)`;
   const pick = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };

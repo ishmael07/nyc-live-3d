@@ -79,3 +79,13 @@ test('the cover never hangs: whoever is carried on arrives where he is, one bloc
 test('whoever is put into a station, a train or a bus sits in no car any more', () => {
   const s = readFileSync(new URL('../src/walk/inside.js', import.meta.url), 'utf8'), f = /function leave\(\) \{[^\n]*|const leave = [^\n]*/.exec(s)?.[0]; assert.ok(f, 'leave()'); assert.match(f, /walk\.play\?\.vehicle\) walk\.play\.hooks\.reset\(\)/, 'the car would carry him on, away from the place that is being made round him'); for (const k of ['boardBus', 'hallOf']) assert.ok(s.includes(k)); assert.ok((s.match(/\bleave\(\)/g) || []).length >= 5);
 });
+
+test('nobody is lifted out of a car, the picture does not go dark on a drive, and nobody is put where he was before he drove on', () => {
+  const S = scene(); Object.assign(S.what, { ground: true, wide: true, houses: true, near: 1, lit: 1, painted: true }); let now = 1000; const real = performance.now, dips = []; performance.now = () => now;
+  try {
+    const me = { x: 5, y: 5, z: 0.15, heading: 0, seat: null, place(x, y) { this.x = x; this.y = y; } }, A = createArrival({ me, streets: S.streets, solids: S.solids, near: () => 1, app: { dip: (f) => dips.push(f), toast() {} }, root: { prepend() {} } }), go = (n) => { for (let i = 0; i < n; i++) { now += 100; A.frame(0.1); } };
+    A.open.changed = () => true; A.open.find = (x, y) => [x + 1, y]; // new walls all the time, and always too close to one
+    me.seat = { car: {} }; go(60); assert.equal(dips.length, 0, 'at the wheel the picture stays'); me.seat = null; go(10); assert.equal(dips.length, 1, 'on foot he is set free, once');
+    me.seat = { car: {} }; me.x = 90; dips.pop()(); assert.equal(me.x, 90, 'got in and drove off while it went dark: he stays in the car'); me.seat = null; go(10); assert.equal(dips.length, 1); me.x = 200; dips.pop()(); assert.equal(me.x, 200, 'he is not taken back'); go(10); assert.equal(dips.length, 1); dips.pop()(); assert.equal(me.x, 201, 'and is looked at again where he is');
+  } finally { performance.now = real; }
+});
