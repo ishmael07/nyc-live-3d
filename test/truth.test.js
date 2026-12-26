@@ -44,3 +44,11 @@ test('the towers built since 2017 stand in the walk and in the map view, equally
     assert.ok(Math.abs(walk - h) < 2, `${bin}: ${walk} m in the walk instead of ${h}`); assert.ok(Math.abs(map - walk) < 2.5, `${bin}: ${map} m in the map view, ${walk} m in the walk`); assert.ok(steps, `${bin} is a plain box`);
   }
 });
+test('new houses drawn from the size of their lot stand on it, not in the street', async () => {
+  await import('./lib/hook.mjs'); const { openTiles } = await import('../src/city/source.js'), { readSolids, inside } = await import('../src/walk/city/solids.js'), T = await import('../src/walk/tile.js'), B = await import('../src/walk/build.js'), S = await import('../src/walk/survey.js'), { gunzipSync } = await import('node:zlib');
+  const get = async (f, x, y) => { const r = await openTiles(`http://x/data/map/${f}`).getZxy(15, x, y); if (!r) return null; const u = new Uint8Array(r.data); return u[0] === 31 && u[1] === 139 ? gunzipSync(u) : u; }, files = json('map/solids.json').files; let seen = 0;
+  for (const [bin, px, py] of [[2001020, 4218, 8244], [4623245, 17865, -16027], [3426095, -737, -5389], [2000890, 4899, 8538], [2130831, 10650, 9736], [4020640, 4123, 3915], [3076057, 4816, -5536], [3177549, 1344, -14792], [4624942, 3848, 1829]]) { const [tx, ty] = T.tileAt(px, py), t = T.decodeTile(await get('basemap.pmtiles', tx, ty), tx, ty), sd = await get('streets.pmtiles', tx, ty), road = B.sampler(B.tileField(t, sd && S.readSurvey(sd)).road);
+    for (const f of files) { const d = await get(f.url, tx, ty); if (!d) continue; for (const b of readSolids(d, T.SIZE).list) { if (b.bin !== bin || b.flags & 0x8000) continue; const r = b.rings[0], X = r.filter((_, i) => !(i & 1)), Y = r.filter((_, i) => i & 1); let bad = 0; seen++; for (let x = Math.min(...X); x < Math.max(...X); x += 1) for (let y = Math.min(...Y); y < Math.max(...Y); y += 1) if (inside(r, x, y) && x > 0 && y > 0 && x < T.SIZE && y < T.SIZE && road(x, y) < -0.5) bad++; assert.ok(bad < 4, `${bin}: ${bad} m² in the roadway`); } }
+  }
+  assert.ok(seen >= 8, `${seen} houses found`);
+});

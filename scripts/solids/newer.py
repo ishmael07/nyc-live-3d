@@ -97,7 +97,7 @@ def changes(F, J, old_near):
     for r in rows('pluto'):
         k = ident(r['bbl'])
         if k in need: lots[k] = {n: num(r.get(n)) for n in ('lotfront', 'lotdepth', 'bldgfront', 'bldgdepth', 'latitude', 'longitude', 'numfloors')}
-    log(sum(map(len, by.values())), 'finished new houses in', len(by), 'tiles'); used = set(); n = 0
+    log(sum(map(len, by.values())), 'finished new houses in', len(by), 'tiles'); used = set(); n = 0; land = street_land([(q['x'], q['y']) for Q in by.values() for q in Q]); lt = shapely.STRtree(land)
     for key in sorted(by):
         I = F.near(*key, 60); at = shapely.STRtree(shapely.points([(q['x'], q['y']) for q in by[key]])); close = lambda P: np.unique(at.query(shapely.points(P), predicate='dwithin', distance=150)[0]) if len(P) else np.zeros(0, int); I = I[close(np.column_stack([b['cx'][I], b['cy'][I]]).astype(float))]; G = np.array([polygon(F.rings(i)) for i in I], object); t = shapely.STRtree(G); O = old_near(*key, 60); O = [O[k] for k in close([o[0] for o in O])]; OG = np.array([shapely.make_valid(shapely.transform(polygon(o[1]), lambda c: c + DATUM)) for o in O], object); ot = shapely.STRtree(OG) if len(O) else None; n += 1
         if n % 100 == 0: log(n, 'tiles', len(out), 'changes')
@@ -120,11 +120,13 @@ def changes(F, J, old_near):
             elif hi is not None and O[hi][2] < 4 and fl >= 7 and (k is None or b['year'][I[k]] < 2015 and shapely.area(G[k].intersection(OG[hi])) < .6 * OG[hi].area): ring = biggest(OG[hi]); how += ', outline of the map'
             elif k is None or b['year'][I[k]] < 2010 and k not in own: ring = lot_house(q, lots.get(q['bbl']), ways, wt); how += ', outline from the lot'
             if known and known.get('size'): ring = box_at(p, *known['size'], ways, wt); how = 'published'
-            gone = []; keep = [j for j in t.query(p, predicate='dwithin', distance=90)]
+            gone = []; keep = []
             if ring is not None:
-                for j in keep:
+                lot_ = 'lot' in how or how == 'published' and known and known.get('size'); L_ = shapely.union_all(land[lt.query(ring, predicate='dwithin', distance=22)]) if lot_ else None; keep = [int(j) for j in t.query(ring, predicate='dwithin', distance=22)]
+                if lot_: ring = settle(ring, road_at(p, ways, wt)[0], L_, [G[j] for j in keep if b['h'][I[j]] >= .6 * H or b['year'][I[j]] >= q['year'] - 3])
+                for j in keep if ring is not None else ():
                     if G[j].area and G[j].intersection(ring).area > .5 * G[j].area and (b['h'][I[j]] < .6 * H or b['year'][I[j]] < q['year'] - 3) and b['year'][I[j]] < q['year']: gone.append(int(I[j]))
-                rest = [G[j] for j in keep if int(I[j]) not in gone and int(I[j]) not in used]; rest += [polygon(c['rings']).buffer(.05) for c in out[-40:] if c['rings'] is not None]; ring = biggest(ring.difference(shapely.union_all(rest).buffer(.05, join_style='mitre'))) if rest else ring; ring = None if ring is None else biggest(ring.buffer(-.8, join_style='mitre').buffer(.8, join_style='mitre'))
+                rest = [G[j] for j in keep if int(I[j]) not in gone and int(I[j]) not in used]; rest += [polygon(c['rings']).buffer(.05) for c in out[-40:] if c['rings'] is not None]; ring = biggest(ring.difference(shapely.union_all(rest).buffer(.05, join_style='mitre'))) if rest and ring is not None else ring; ring = None if ring is None else biggest(ring.buffer(-.8, join_style='mitre').buffer(.8, join_style='mitre'))
                 if ring is None or ring.area < (90 if fl >= 7 else 30): ring = None; gone = []
             if ring is None and (k is None or int(I[k]) in used): continue
             same = whole is not None and ring is not None and ring.area > .97 * base.area; R = rings_of(ring) if ring is not None else F.rings(I[k]); i = -1 if ring is not None else int(I[k]); used.add(i) if i >= 0 else used.update(gone); s = seed(q['bin'] or round(q['x']), 77)
@@ -136,6 +138,30 @@ def found(F, J, old_near):
     C = changes(F, J, old_near); pickle.dump(C, open(f + '.t', 'wb'), 4); os.replace(f + '.t', f); return C
 def road_at(p, ways, wt):
     w = ways[int(wt.nearest(p))]; c = shapely.get_coordinates(shapely.shortest_line(p, w)); d = c[1] - c[0]; return d / max(1e-6, math.hypot(*d)), math.hypot(*d)
+def street_land(P):
+    """roadways and sidewalks near these places, one polygon each: no house stands on them"""
+    f = f'{OWN}street-land.pkl'
+    if os.path.exists(f): return np.array(shapely.from_wkb(pickle.load(open(f, 'rb'))), object)
+    from scipy.spatial import cKDTree
+    T = cKDTree(np.array(P)); first = re.compile(r'\[\[\[+(-7\d\.\d+),\s*(4\d\.\d+)'); out = []
+    for name in ('roadbed', 'sidewalk'):
+        with gzip.open(f'{IN}{name}.jsonl.gz', 'rt') as o:
+            for l in o:
+                m = first.search(l)
+                if not m or T.query(loc(np.array([[float(m[1]), float(m[2])]]))[0])[0] > 700: continue      # a piece is as long as a block
+                g = shapely.transform(shapely.force_2d(shapely.from_geojson(json.dumps(json.loads(l)['the_geom']))), loc); g = shapely.get_parts(shapely.make_valid(g)); x0, y0, x1, y1 = shapely.bounds(g).T; i = [k for k, c in enumerate(zip((x0 + x1) / 2, (y0 + y1) / 2, np.hypot(x1 - x0, y1 - y0) / 2)) if shapely.area(g[k]) and T.query(c[:2])[0] < c[2] + 60]; out += [q for q in g[i] if q.geom_type == 'Polygon']
+        log(name, len(out), 'pieces near new houses')
+    pickle.dump(shapely.to_wkb(np.array(out, object)).tolist(), open(f, 'wb'), 4); return np.array(out, object)
+def settle(ring, n, street, others):
+    """a house drawn from the size of its lot is moved off the street and its neighbours, as little as it takes, and what still stands in the street is cut off. n: the way to the street"""
+    bad = shapely.union_all([street, *[g.buffer(.05) for g in others]]) if others else street; t = np.array([-n[1], n[0]]); best = None
+    if shapely.area(shapely.intersection(ring, bad)) > .02 * ring.area:
+        for d in range(0, 21, 1):
+            for u in (0, 1.5, -1.5, 3, -3, 5, -5, 8, -8, 12, -12):
+                g = shapely.transform(ring, lambda c: c - n * d + t * u); a = g.area - shapely.area(shapely.intersection(g, bad)) - ring.area * .004 * (d + abs(u))
+                if best is None or a > best[0]: best = a, g
+        ring = best[1]
+    return biggest(ring.difference(street.buffer(.05)))
 def box_at(p, l, w, ways, wt):
     n, _ = road_at(p, ways, wt); t = np.array([-n[1], n[0]]); c = np.array(p.coords[0]); return shapely.Polygon([c + t * a * l / 2 + n * e * w / 2 for a, e in ((-1, -1), (1, -1), (1, 1), (-1, 1))]).normalize()
 def lot_house(q, lot, ways, wt):

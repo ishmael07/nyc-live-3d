@@ -56,7 +56,7 @@ def agree(F, skip, edit, tile, place, unit, old):
     for l in range(3):                     # all pieces that begin at the ground, by the z15 tile they lie in
         z, _, f = LEVELS[l]
         for k in [k for k in old[f] if k[0] == z]:
-            x0, y0, u = unit(l, *k[1:]); E = edit.get(k); B = E[1] if E else read(gzip.decompress(old[f][k]))[0]; P = [(np.array(inner([w * u + (x0, y0) + DATUM for w in b['R']]), 'f4'), i, l, k, b['top'] / 10, polygon([w * float(u) for w in b['R']]).area) for i, b in enumerate(B) if not b.get('new')]
+            x0, y0, u = unit(l, *k[1:]); E = edit.get(k); B = E[1] if E else read(gzip.decompress(old[f][k]))[0]; P = [(tuple(map(float, inner([w * u + (x0, y0) + DATUM for w in b['R']]))), i, l, k, b['top'] / 10, polygon([w * float(u) for w in b['R']]).area) for i, b in enumerate(B) if not b.get('new')]
             if P: tx, ty = tile_of(*np.array([p[0] for p in P]).T); [H[a, c].append(p) for a, c, p in zip(tx.tolist(), ty.tolist(), P)]
     lift = collections.defaultdict(list); doubt = []; J = fetch.joined(F)['lot']; floors = {int(b): float(l) for b, l, k in zip(F.b['bin'], J['nf'], J['nb']) if k < 2 and l > 0}
     for k in sorted(F.at):
