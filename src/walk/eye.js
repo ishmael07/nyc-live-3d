@@ -4,6 +4,7 @@
 import { CS } from './tile.js';
 import { cross } from './icons/slice.js';
 import { plan } from './sheds.js';
+import { TOP as S, SLAB, KERBW, depth, foot, local } from './ground/pits.js';
 
 const { min, max, abs, hypot, cos, sin, sign } = Math, clamp = (x, a, b) => max(a, min(b, x)), soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const LOW = 2.1; // what is lower than this is looked over; higher things are walls
@@ -20,14 +21,36 @@ const beside = (b, x, y) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y =
 /** Moves v[0] (its speed in v[1]) towards a goal without a jolt; tau: about the time it takes, seconds. */
 function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
 
+/** On the stairs down to the subway. f: the flight (ground/pits.js) in whose opening the player stands, z: how high his shoulder is. From the sidewalk the lens looks over railings and sign; farther down the tiled walls hold it in the well, then the edge of the sidewalk over the stairs does, and at last it goes under that edge, into the passage. Each of them comes and goes little by little. */
+export function createWell() {
+  const p = [0, 0], q = [0, 0], LID = S - SLAB, RAIL = S + 1.24; let f = null, z = 0, side = 0, edge = 0, far = 0, gate = 0; const W = {
+    get on() { return f; }, get deep() { return f && z < S + 1.35; }, /** Between two walls it stays nearer to the middle. */ get arm() { return f ? SHOULDER - 0.27 * side : SHOULDER; },
+    set(g, h) { f = g || null; z = h; if (!f) return; side = 1 - soft(S + 1, S + 1.55, z); edge = soft(LID + 0.6, LID + 1.3, z) * side; far = z < LID ? 1 : 0; gate = f.gate ? S + 2.2 : 1e9; },
+    /** 0..1: how far one sees from a to b. */
+    clear(ax, ay, bx, by) {
+      if (!f) return 1; local(f, ax, ay, p); local(f, bx, by, q); const du = q[0] - p[0], dv = q[1] - p[1]; let r = 1, t;
+      if (side && abs(p[1]) < f.half && abs(q[1]) > f.half) { t = (f.half * sign(q[1]) - p[1]) / dv; r = min(r, 1 - side * soft(f.a - 0.1, f.a + 0.7, p[0] + du * t) * (1 - t)); }
+      if (edge && p[0] < f.end && q[0] > f.end) { t = (f.end - p[0]) / du; r = min(r, 1 - edge * (1 - t)); } const e = max(foot(f), f.end) + 4.2; if (far && p[0] < e && q[0] > e) r = min(r, (e - p[0]) / du); return r;
+    },
+    /** The ground under the lens where the sidewalk lies over the stairs, else null. */
+    floor(x, y) { if (!f || z > LID + 1.3) return null; local(f, x, y, p); return p[0] >= f.end && abs(p[1]) < f.half + KERBW ? S - depth(f, p[0]) : null; },
+    /** How high the lens may be at (x, y) so that it sees the player at (X, Y, Z) under the edge, and under the sign over the way in. */
+    lid(X, Y, Z, x, y) {
+      if (!f) return 1e9; let o = 1e9; local(f, X, Y, p); local(f, x, y, q); const du = q[0] - p[0], lo = LID - 0.16; if (edge < 1 && z < LID + 1.3 && p[0] < f.end + 0.3 && q[0] > f.end - 0.6) { const t = q[0] > f.end ? clamp((f.end - p[0]) / (du || 1), 0.2, 1) : 1; o = (Z > lo ? Z - (Z - lo) / t : lo) + 2 * max(0, f.end - q[0]); } else if (p[0] >= f.end + 0.3) o = lo;
+      const g = f.a + 0.04; if (z < gate && du < 0 && p[0] > g && q[0] < g + 0.6) { const t = clamp((g - p[0]) / du, 0.2, 1); o = min(o, Z + (gate - 0.2 - Z) / t); } return o;
+    },
+  }; return W;
+}
+
 export function createEye() {
+  const well = createWell();
   const d = [2, 0], side = [0.55, 0], up = [0, 0], slip = [0, 0], cut = [0, 0], none = { posts: [], boxes: [], hang: [] }; let free = 1, zLast = null, hand = 0, held = 0, wish = 0, px0 = null, py0 = 0, pace = 0, yaw0 = null, spin = 0; const R = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, gap: 9, dist: 2 }; // gap: from the lens to the player's head
   const reset = (v = 1.6) => { d[0] = v; hand = 0; px0 = yaw0 = null; pace = spin = 0; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
   return {
     R, reset,
     /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance). world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
     update(dt, world, o) {
-      const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = world.things?.(o.x, o.y, o.D) || none, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = world.clear(ax, ay, bx, by, o.z + o.h); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
+      const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = (well.set(world.well?.(o.x, o.y), o.z + o.h), well.deep) ? none : world.things?.(o.x, o.y, o.D) || none /* below the sidewalk nothing of the street is in the way */, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = min(well.clear(ax, ay, bx, by), world.clear(ax, ay, bx, by, o.z + o.h)); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
       // the shoulder with the freer view: it changes over only when the other one has been clearly better for a moment. Nearer to the player where a wall is close
       if (px0 != null && dt > 0) { const v = hypot(o.x - px0, o.y - py0) / dt; if (v < 12) pace += (v - pace) * min(1, dt * 6); } px0 = o.x; py0 = o.y;
       if (yaw0 != null && dt > 0) { const e = Math.atan2(sin(o.yaw - yaw0), cos(o.yaw - yaw0)) / dt; spin += (clamp(e, -6, 6) - spin) * min(1, dt * 14); } yaw0 = o.yaw; // how fast the view turns: the lens at the end of the arm sweeps sideways with it
@@ -35,7 +58,7 @@ export function createEye() {
         const x = o.x + s * h * SHOULDER, y = o.y - c * h * SHOULDER, lx = x - c * back, ly = y - s * back; let k = 1.4 * (1 - min(1, r / 0.6)) + 1.2 * (1 - wall(x, y, lx, ly));
         for (const b of boxes) if (!b.plate && b.top - ground > 0.9 && b.top - ground <= LOW) { k += 0.7 * max(0, 1 - beside(b, x - c * back * 0.5, y - s * back * 0.5) / 1.3) + 0.5 * max(0, 1 - beside(b, lx, ly) / 1.3); if (through(b, 0.2, x, y, lx, ly, cut)) k += 0.5; } return k; };
       const kr = load(1, rr), kl = load(-1, rl); if (!hand) { hand = kl + 0.2 < kr ? -1 : 1; side[0] = hand * min(0.5, hand > 0 ? rr : rl); side[1] = 0; held = 0; } held += dt; wish = pace < 3.2 && (hand > 0 ? kl + 0.35 < kr : kr + 0.2 < kl) ? wish + dt : 0; if (wish > 0.3 && held > 1.6) { hand = -hand; held = wish = 0; }
-      ease(side, clamp(hand * (d[0] < 1.5 ? 0.28 : SHOULDER), -rl, rr), held < 1.2 ? 0.45 : 0.22, dt); side[0] = clamp(side[0], -rl, rr); const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
+      ease(side, clamp(hand * (d[0] < 1.5 ? 0.28 : well.arm), -rl, rr), held < 1.2 ? 0.45 : 0.22, dt); side[0] = clamp(side[0], -rl, rr); const X = o.x - o.lagX + s * side[0], Y = o.y - o.lagY - c * side[0];
       const Z = min(o.z + o.h + 0.16 * (1 - min(1, abs(side[0]) / SHOULDER)) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
       // walls: the feelers in the middle are the lens itself, the others only warn
       const L = o.D * cp + LENS; let wide = o.D * 1.25, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), l = k === 1 ? L * 1.25 : L, f = max(0, (wall(X, Y, X + bx * l, Y + by * l) * l - LENS) / max(cp, 0.2)); if (k === 1) wide = min(wide, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
@@ -60,12 +83,12 @@ export function createEye() {
       } else { slip[0] = aside; slip[1] = 0; }
       const x = bx + s * slip[0], y = by - c * slip[0];
       // roofs below and things that hang above: over the one, under the other
-      let base = world.height(x, y, o.z) + 0.26, over = -9, under = ceil - 0.18; const aim = ground + AIM, soon = o.yaw + spin * 0.1, xs = x + (c - cos(soon)) * far, ys = y + (s - sin(soon)) * far; for (const b of boxes) {
+      let base = (well.floor(x, y) ?? world.height(x, y, o.z)) + 0.26, over = -9; const lid = well.lid(X, Y, Z, x, y); let under = min(ceil - 0.18, lid); const aim = ground + AIM, soon = o.yaw + spin * 0.1, xs = x + (c - cos(soon)) * far, ys = y + (s - sin(soon)) * far; for (const b of boxes) {
         const t = b.top; if (t - ground > LOW) continue; const q = min(beside(b, x, y), beside(b, xs, ys)), /* also where the lens will be in a moment, when the view turns fast */ v = abs(b.v || 0), fast = v > 1 || pace > 3.2; if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : fast ? OVER * min(1, (t - ground) / 1.4) : ROOF) - (fast ? 1.2 : 1.8) * max(0, q - v * 0.22)); if (beside(b, x, y) < 0.1) base = max(base, t + 0.17);
         if (!b.plate && through(b, 0.1, X, Y, x, y, cut) && cut[1] > 0.1) over = max(over, aim + (t + 0.1 - aim) / max(cut[0], 0.24));
       }
       for (const b of hang) { const q = beside(b, x, y); if (q < 0.9 && zc < b.hi + 0.3) under = min(under, b.lo - 0.2 + q * 1.1); if (through(b, 0.1, X, Y, x, y, cut) && zc < b.hi + 1) under = min(under, max(b.lo - 0.12, aim + 0.2 + (b.lo - 0.1 - aim - 0.2) / max(cut[1], 0.2))); }
-      let to = max(base, over); to = to > zc ? min(to - zc, max(ceil < 1e8 ? 0.45 : RISE, base - zc)) : 0; to = min(to, under - zc); ease(up, to, to > up[0] ? 0.2 : 0.5, dt); let z = zc + up[0]; const most = dt * 14; if (z < base) z = zLast == null ? base : min(base, max(z, zLast + most)); if (z > ceil - 0.14) z = ceil - 0.14; up[0] = z - zc; zLast = z;
+      let to = max(base, over); to = to > zc ? min(to - zc, max(ceil < 1e8 ? 0.45 : RISE, base - zc)) : 0; to = min(to, under - zc); ease(up, to, to > up[0] ? 0.2 : lid < 1e8 ? 0.16 : 0.5, dt); let z = zc + up[0]; const most = dt * 14; if (z > lid + 0.06) z = zLast == null ? lid + 0.06 : max(lid + 0.06, min(z, zLast - most / 3)); if (z < base) z = zLast == null ? base : min(base, max(z, zLast + most)); if (z > ceil - 0.14) z = ceil - 0.14; up[0] = z - zc; zLast = z;
       // it goes on looking at the same place some metres ahead of the player
       const A = 3, tx = X + c * cp * A - x, ty = Y + s * cp * A - y, tz = Z + sp * A - z, tl = hypot(tx, ty, tz) || 1; R.x = x; R.y = y; R.z = z; R.dx = tx / tl; R.dy = ty / tl; R.dz = tz / tl; R.gap = hypot(x - o.x, y - o.y, z - o.z - o.h - 0.05); R.dist = d[0]; return R;
     },
