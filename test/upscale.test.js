@@ -19,6 +19,14 @@ test('the fourth number of the past keeps its three meanings apart, also when tw
   const half = (x) => { const e = Math.floor(Math.log2(Math.abs(x) || 1e-9)), s = 2 ** (e - 10); return Math.round(x / s) * s; }; // what a half float can hold
   for (const lock of [0, 1, 7, 8, 15]) for (const n of [0, 1, 17, 63]) { const a = half(lock + n / 64); assert.equal(Math.floor(a), lock); assert.equal(Math.round((a - Math.floor(a)) * 64), n); assert.ok(a < 16); }
   assert.ok((60 + 0) / 2 > 24 && (60 + 15.98) / 2 > 24, 'hair is still known beside anything'); assert.ok((-60 + 15.98) / 2 < -0.5, 'and so is what moves'); for (const s of ['>24.&&m.w<.3', '<-.5||max(', ':60.:len>.25?-60.']) assert.ok(TAA.includes(s), s);
+  assert.ok(Math.abs(half(-0.25)) < 0.5 && half(-0.25) < -0.02 && (-0.25 + 0) / 2 < -0.02, 'who stands still in the picture is known to the pixel he leaves, and does not make those beside him forget');
+});
+/** The part of the shader that decides about the past, run as plain numbers for one pixel of one grey. leaf: thin foliage now, ha0: what the past says of who stood here, len: how far the picture moved, mw: is somebody here now. A past of `past` on foliage of 0.2: what is shown. */
+test('foliage that a walker uncovers keeps nothing of his red cap', () => {
+  const body = TAA.slice(TAA.indexOf('float ha=hc.a;'), TAA.indexOf('// where the past cannot help')), code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').replace(/vec2 e=1\.5\/uOut; vec4 nb=[^;]*; left=[^;]*;/, 'left=ha<-.5||ha>24.&&m.w<.3&&leaf<.5;').replace(/vec2 in_=[^;]*; bool off=[^;]*; pv=in_; vec3 h=[^;]*; if\(odd\(h\)\)[^;]*; vec3 ch=/, 'float h=past, off=false; vec3 ch=').replace(/float same=\([^?]*\?/, 'float same=(lo>h||h>hi3)?').replace(/vec3 q=abs\(h0-ch\); n\*=[^;]*;/, 'n*=.5;').replace(/\b(float|bool|vec3)\b/g, 'let').replace(/(\d)\.(?![\d.])/g, '$1').replace(/\bvar\b/g, 'vr');
+  const run = new Function('leaf', 'ha0', 'calm', 'len', 'mw', 'past', `const min=Math.min,max=Math.max,floor=Math.floor,fract=(x)=>x-Math.floor(x),clamp=(x,a,b)=>min(b,max(a,x)),mix=(a,b,t)=>a+(b-a)*t; const m={w:mw}, hc={a:ha0}, up={w:0.3}, uE=0, line=0, vr=0.12; let ctr=0.2, lo=0.14, hi3=0.26, bu=calm?0.5:0.3; ${code} return al*0.2+(1-al)*h;`);
+  for (const calm of [false, true]) for (const mark of [-60, -0.25, ...(calm ? [] : [60])]) { const v = run(1, mark, calm, calm ? 0 : 3, 0, 0.9); assert.ok(v < 0.27, `${calm ? 'standing' : 'walking'}, mark ${mark}: ${v.toFixed(2)}`); }
+  assert.ok(run(1, 15 + 40 / 64, true, 0, 0, 0.5) > 0.4, 'but a twig that a single picture misses stays');
 });
 test('small shifts cover a pixel evenly; textures on high are as fine as the finished picture', () => {
   let x = 0, y = 0; for (let i = 1; i <= 18; i++) { x += halton(i, 2) - 0.5; y += halton(i, 3) - 0.5; } assert.ok(Math.abs(x / 18) < 0.04 && Math.abs(y / 18) < 0.04);
