@@ -10,8 +10,8 @@ let much = 1; const read = () => { much = { none: 0, little: 0.35, some: 1, full
 export const moves = () => much;
 
 const speed = (() => { try { const v = +JSON.parse(globalThis.localStorage?.getItem('walk') || '{}').look; return v >= 0.4 && v <= 2.5 ? v : 1; } catch { return 1; } })(); // one speed for all: what the phone kept before
-settings.register({ key: 'mouse', label: 'Look speed: mouse', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
-settings.register({ key: 'thumb', label: 'Look speed: thumb and gamepad', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
+settings.register({ key: 'mouse', label: 'Mouse speed', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
+settings.register({ key: 'thumb', label: 'Thumb, gamepad', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
 settings.register({ key: 'reach', label: 'Camera distance', kind: 'range', default: 4.15, options: { min: 2.55, max: 6.55, step: 0.05 }, group: 'Controls' });
 /** Lets through what a hand does and holds back what only the browser says: Chrome now and then tells of a mouse that leaps half a screen and back. A sample many times as wide as all before it waits for the next one: when that goes on the same way it was a quick hand, and both count. push(x, y) → [x, y] to turn by. */
 export function createSift() {
