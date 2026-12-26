@@ -1,12 +1,13 @@
 // Graphics programs take their time to build: on some laptops a second each, and there are dozens. They are asked for all at once and built beside the page;
 // what wears a program that is not ready yet sits these pictures out instead of holding the whole city up.
+const FEW = 3, MS = 5; // asking alone costs the page a millisecond or two each: so many at a time, and in a picture no new ones after so many milliseconds
 const LATE = 9000; // ms: then it is drawn, ready or not
 
 /** Which program a thing needs besides its material: three builds one for each of these. */
 export const kind = (o) => { const g = o.geometry, a = g?.attributes || {}; return (o.isInstancedMesh ? 1 : 0) | (o.isSkinnedMesh ? 2 : 0) | (o.isBatchedMesh ? 4 : 0) | (o.instanceColor || o._colorsTexture ? 8 : 0) | (a.tangent ? 16 : 0) | (g?.morphAttributes?.position ? 32 : 0) | (o.morphTexture ? 64 : 0) | (a.color?.itemSize === 4 ? 128 : 0) | (o.isPoints ? 256 : 0); };
 
 export function createWarm({ now = () => performance.now() } = {}) {
-  const extra = new WeakMap(), soon = []; const seen = new WeakMap(), fine = new WeakMap(), waiting = new Set(), held = [], out = [], list = [], asked1 = new WeakSet(), failed = []; let able = null, core = null, asked = 0, one = [null];
+  const extra = new WeakMap(), soon = [], later = []; const seen = new WeakMap(), fine = new WeakMap(), waiting = new Set(), held = [], out = [], list = [], asked1 = new WeakSet(), failed = []; let able = null, core = null, asked = 0, one = [null];
   /** Does this renderer tell when a program is ready? Without that everything is as it always was: built at the first use. */
   const can = (r) => (able ??= !!r.extensions?.has('KHR_parallel_shader_compile'));
   /** Asks for the programs of a list of { o, m, e }. No picture is touched by this: three only has to believe that it draws into one of ours. */
@@ -33,9 +34,9 @@ export function createWarm({ now = () => performance.now() } = {}) {
     extra(o, m, scene, linear = true) {
       if (!able) return true; const k = kind(o); let a = extra.get(m); if (!a) extra.set(m, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0, more: true })); soon.push({ o, m, e, scene, linear }); } return e.ok;
     }, /** Some of these have come: shadows that were left out can be drawn now. */ news: false,
-    /** After all of a scene were seen: asks for what is new, and takes out of this picture what is not ready. */
-    hold(r, scene, cam) {
-      if (!can(r)) return 0; if (list.length) ask(r, scene, cam, list.splice(0)); while (soon.length) { const q = soon[0], L = []; for (let i = 0; i < soon.length; ) if (soon[i].scene === q.scene && soon[i].linear === q.linear) L.push(...soon.splice(i, 1)); else i++; if (!q.linear) r.setRenderTarget(null); ask(r, q.scene, cam, L, q.linear); } if (waiting.size) settle(); let n = 0;
+    /** After all of a scene were seen: asks for what is new, for about ms and the rest in the next pictures, and takes out of this picture what is not ready. */
+    hold(r, scene, cam, ms = MS) {
+      if (!can(r)) return 0; const end = now() + ms; for (const q of list.splice(0)) { q.scene = scene; later.push(q); } for (let i = 0; i < later.length; ) { if (later[i].scene !== scene) { i++; continue; } const L = later.splice(i, FEW), rest = L.filter((q) => q.scene !== scene); ask(r, scene, cam, L.filter((q) => q.scene === scene)); later.splice(i, 0, ...rest); if (now() >= end) break; } while (soon.length) { const q = soon[0], L = []; for (let i = 0; i < soon.length; ) if (soon[i].scene === q.scene && soon[i].linear === q.linear) L.push(...soon.splice(i, 1)); else i++; if (!q.linear) r.setRenderTarget(null); ask(r, q.scene, cam, L, q.linear); } if (waiting.size) settle(); let n = 0;
       for (const o of held) { const m = o.material, k = kind(o); if ((Array.isArray(m) ? m : [m]).every((q) => seen.get(q)?.get(k)?.ok)) continue; o.userData.warm = o.layers.mask; o.layers.mask = 0; out.push(o); n++; } held.length = 0; return (api.left = n);
     },
     release() { for (const o of out) { o.layers.mask = o.userData.warm; delete o.userData.warm; } out.length = 0; },
@@ -44,7 +45,7 @@ export function createWarm({ now = () => performance.now() } = {}) {
     broken(r) { const gl = r.getContext(), t = now(); api.due = false; for (const p of r.info.programs || []) if (!asked1.has(p) && p.isReady()) { if (now() - t > 2) { api.due = true; break; } asked1.add(p); if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) failed.push(p.name || p.type || 'program'); } return failed; },
     get ready() { if (able === false || !core) return able === false; if (waiting.size) settle(); return core.every((e) => e.ok); },
     /** How much of what was asked for is there, 0 to 1. */
-    get share() { return asked ? 1 - waiting.size / asked : 0; }, get asked() { return asked; }, left: 0, due: false,
+    get share() { const all = asked + later.length; return all ? 1 - (waiting.size + later.length) / all : 0; }, get asked() { return asked; }, left: 0, due: false,
   };
   return api;
 }

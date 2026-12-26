@@ -103,7 +103,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
   const gone = (q) => { q.mesh?.removeFromParent(); q.herd?.dispose(); };
   let on = false, cityScene = null;
   /** Asks for every program that is known so far: before the first picture, while the map is still shown. */
-  atlas.may = cube.may = motion.may = warm.extra; /* no shadow, no shower and no mirrored car makes the picture wait for its program */ Object.values(m).forEach(hillPass); const passes = [...Object.values(m).filter(Boolean), ...sky.programs], prepare = (r) => { warm.begin(r); warm.passes(r, qs, qc, quad, passes, m.last); scene.traverse(own); warm.hold(r, scene, cam); warm.release(); };
+  atlas.may = cube.may = motion.may = warm.extra; /* no shadow, no shower and no mirrored car makes the picture wait for its program */ Object.values(m).forEach(hillPass); const passes = [...Object.values(m).filter(Boolean), ...sky.programs], prepare = (r) => { warm.begin(r); warm.passes(r, qs, qc, quad, passes, m.last); scene.traverse(own); warm.hold(r, scene, cam, Infinity); warm.release(); };
   function enter() { if (on) return; on = true; known1 = false; city.walk(looks); atlas.reset(); cube.reset(); fresh = true; }
   function leave() { if (!on) return; on = false; wear.clear(); for (const q of stands.values()) gone(q); stands.clear(); city.walk(null); }
 
