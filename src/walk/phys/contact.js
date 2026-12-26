@@ -26,9 +26,14 @@ export function createContact({ me, play }) {
   me.wall = (nx, ny, lost) => { if (wallT < 0.6 || shoveT < 0.15 || lost < 2.5 || me.mode === 'down' || me.first === undefined) return; wallT = 0; const k = clamp(lost / 5.4, 0.3, 1); push(-nx * k * 1.6, -ny * k * 1.6); me.jolt(-nx * 0.3 * k, -ny * 0.3 * k, 0); buzz('wall', k); name('bump', me, 0.25 + 0.35 * k); put(me.x - nx * 0.46 - ny * 0.16, me.y - ny * 0.46 + nx * 0.16, me.z + 1.24, 0.2 + 0.18 * k); };
   me.stumble = (nx, ny, k = 0.5) => { if (tripT < 1.4 || !me.grounded || me.mode === 'down' || play.vehicle) return false; tripT = 0; trip.t = 0; trip.k = clamp(k, 0, 1); push(nx * (1.2 + 1.6 * k), ny * (1.2 + 1.6 * k)); const c = 1 - 0.38 * clamp(k, 0, 1); me.vx *= c; me.vy *= c; me.jolt(nx * 0.18, ny * 0.18, -0.35 * k); return true; };
   me.hold = (x, y, z, secs = 0.4) => put(x, y, z, secs);
+  /** On a step street too. */
+  const G = { x: 0, y: 0, z: 0, o: 9, ux: 1, uy: 0 }; function railing() {
+    const c = play.walk.levels?.climb; if (!c?.grip || me.speed < 0.35 || me.speed > 3.4 || play.vehicle || !c.grip(me.x, me.y, 0, G, hand.k > 0.1 ? railAt : 9)) { railed = max(0, railed - 1); return; } const up = me.vx * G.ux + me.vy * G.uy; if (abs(up) < 0.25) return; const s = side(G.x, G.y), o = G.o;
+    if (!c.grip(me.x, me.y, up > 0 ? 0.24 : -0.24, G, o) || G.o !== o) return; railAt = o; hand.s = s; want = { x: G.x, y: G.y, z: G.z }; left = 0.12; railed = 1;
+  }
   /** On a flight down to the subway the nearer rail is taken, by whoever goes there quietly. */
   function rail() {
-    const f = play.walk.stairs?.at?.(me.x, me.y); if (!f || me.speed < 0.35 || me.speed > 3.4 || play.vehicle) { railed = max(0, railed - 1); return; } local(f, me.x, me.y, uv); const [u, w] = uv, foot = f.first + f.n * 0.27 + f.rest; if (u < f.first - 0.35 || u > foot + 0.1) return; const R0 = [f.half - 0.075, -(f.half - 0.075), ...(f.half > 1.2 ? [0] : [])]; let b = 9, r = 0; for (const q of R0) { const d = abs(q - w) - (hand.k > 0.1 && abs(q - railAt) < 0.05 ? 0.12 : 0); if (d < b) { b = d; r = q; } } if (abs(r - w) > 0.72) return; railAt = r;
+    const f = play.walk.stairs?.at?.(me.x, me.y); if (!f || me.speed < 0.35 || me.speed > 3.4 || play.vehicle) return f ? void (railed = max(0, railed - 1)) : railing(); local(f, me.x, me.y, uv); const [u, w] = uv, foot = f.first + f.n * 0.27 + f.rest; if (u < f.first - 0.35 || u > foot + 0.1) return; const R0 = [f.half - 0.075, -(f.half - 0.075), ...(f.half > 1.2 ? [0] : [])]; let b = 9, r = 0; for (const q of R0) { const d = abs(q - w) - (hand.k > 0.1 && abs(q - railAt) < 0.05 ? 0.12 : 0); if (d < b) { b = d; r = q; } } if (abs(r - w) > 0.72) return; railAt = r;
     const down = (me.vx * f.c + me.vy * f.s) > 0 ? 1 : -1, U = u + down * 0.24, X = f.x + U * f.c - r * f.s, Y = f.y + U * f.s + r * f.c; hand.s = side(f.x + u * f.c - r * f.s, f.y + u * f.s + r * f.c); want = { x: X, y: Y, z: S - depth(f, U) + 0.935 }; left = 0.12; railed = 1;
   } let railAt = 9;
   return {
