@@ -15,6 +15,7 @@ import { TYPES } from '../src/walk/city/grammar.js';
 import { QUARTERS, KIND_ID } from '../src/walk/city/trades.js';
 import { sumOf, writeNames } from '../src/walk/city/names.js';
 import { sign, kindOf, same, key, person, byWords, ADULT, INSIDE, RARE } from './shops/trade.mjs';
+import { archive } from './shops/archive.mjs';
 
 const HERE = new URL('../', import.meta.url).pathname, FROM = process.argv.slice(2).length ? process.argv.slice(2) : [`${HERE}.cache/nyc`], OUT = process.env.OUT || `${HERE}public/data/walk/shops.pmtiles`, { max, min, round, floor, hypot } = Math, t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(4), ...a);
 const open = (f) => { const fd = fs.openSync(`${HERE}public/data/map/${f}`); return new PMTiles({ getKey: () => f, getBytes: async (o, l) => { const b = Buffer.alloc(l), n = fs.readSync(fd, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + n) }; } }, undefined, async (b, c) => { if (c < 2) return b; const u = zlib.gunzipSync(Buffer.from(b)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); }); };
@@ -122,10 +123,3 @@ for (const T of tiles) {
   const u = zlib.gzipSync(writeNames({ sum: T.sum, quarter: Q, depth: D, shops: S.sort((a, b) => a[0] - b[0]) }), { level: 9 }); out.push([zxyToTileId(15, T.tx, T.ty), u]);
 }
 say(JSON.stringify(stat)); for (const l of (globalThis.shown || []).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1])) console.log(l.join(' | ')); archive(OUT, out); say('written', OUT, fs.statSync(OUT).size);
-
-/** A small tile archive (PMTiles, version 3): head, one list of tiles, a word about it, the tiles. */
-function archive(file, tiles) {
-  tiles.sort((a, b) => a[0] - b[0]); const vi = (o, v) => { while (v > 127) { o.push((v % 128) | 128); v = floor(v / 128); } o.push(v); }, d = []; vi(d, tiles.length); let last = 0, at = 0; for (const [id] of tiles) { vi(d, id - last); last = id; } for (const _ of tiles) vi(d, 1); for (const [, u] of tiles) vi(d, u.length); tiles.forEach((_, i) => vi(d, i ? 0 : 1));
-  const root = zlib.gzipSync(Buffer.from(d)), meta = zlib.gzipSync(Buffer.from(JSON.stringify({ name: 'shops', attribution: 'NYC Open Data, New York State, Overture Maps Foundation (CDLA-Permissive-2.0), Foursquare OS Places (Apache 2.0)' }))), leaf = zlib.gzipSync(Buffer.alloc(0)), data = Buffer.concat(tiles.map((t) => t[1])), h = Buffer.alloc(127), u64 = (o, v) => h.writeBigUInt64LE(BigInt(v), o); h.write('PMTiles'); h[7] = 3; at = 127; u64(8, at); u64(16, root.length); at += root.length; u64(24, at); u64(32, meta.length); at += meta.length; u64(40, at); u64(48, 0); void leaf; u64(56, at); u64(64, data.length); u64(72, tiles.length); u64(80, tiles.length); u64(88, tiles.length); h[96] = 1; h[97] = 2; h[98] = 2; h[99] = 0; h[100] = 15; h[101] = 15;
-  [-74.26, 40.49, -73.69, 40.92].forEach((v, i) => h.writeInt32LE(round(v * 1e7), 102 + i * 4)); h[118] = 15; h.writeInt32LE(round(-73.98 * 1e7), 119); h.writeInt32LE(round(40.74 * 1e7), 123); if (root.length > 16257) throw new Error('too many tiles for one list'); fs.writeFileSync(file, Buffer.concat([h, root, meta, data]));
-}
