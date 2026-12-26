@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { W, HEAD, OUT2, once } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
 import { SHEET } from './shape.js';
+import { LAWN } from '../ground/glsl.js';
 
 export const BOXES = 8; // so many cars and people near the player throw shade and light in a tube
 const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
@@ -33,7 +34,8 @@ void roadway(vec2 p, float w, float lanes, float deck, float flags, out vec3 c, 
     bool openL=mod(floor(flags/8.),2.)>.5, openR=mod(floor(flags/16.),2.)>.5; if(!openL){ float k=bar(p.y-le,.13); if(k>0.){ paint=max(paint,k); if(one) pc3=vec3(.60,.41,.07); } } if(!openR){ float k=bar(p.y+le,.13); if(k>0.){ paint=max(paint,k); pc3=vec3(.62,.62,.60); } } }
   c=mix(c,pc3*(.72+.4*a.g),paint*wear*.92); r=mix(r,.55,paint*wear*.8); float gut=smoothstep(w*.5-.9,w*.5+.05,e); c=mix(c,vec3(.085,.074,.060),gut*(.35+.5*fin)); }
 `;
-const OPEN = /* glsl */ `${COMMON}
+const OPEN = /* glsl */ `${COMMON}uniform float uBare;
+${LAWN}
 void main(){
   int k=int(vK.x+.5); vec3 N=normalize(vN), T=vec3(cos(vX.z),sin(vX.z),0.), B; vec3 c=vec3(.3), n=vec3(0.,0.,1.); float r=.8, m=0., ao=1., glow=0., px=length(fwidth(vU));
   if(abs(N.z)>.7) B=cross(N,T); else { T=normalize(cross(vec3(0.,0.,1.),N)); B=cross(N,T); }
@@ -51,8 +53,9 @@ void main(){
   else if(k==6){ // the underside: slabs on steel forms, stained along the girders; farther away the girders are only painted
     vec3 col=vec3(.21,.200,.185); if(vK.z>1.5){ float g=abs(fract(vU.y/2.5)-.5)*2.; col=mix(tint(vK.y)*.8,col*.55,smoothstep(.16,.20,1.-g)); } else { float rib=abs(fract(vU.x/.61)-.5)*2.; col*=mix(1.,.72+.42*smoothstep(.2,.8,rib),clamp(1.2-fwidth(vU.x)/.3,0.,1.)); }
     float st=m_vno(vU*vec2(.25,.6),42.)*.6+m_vno(vU*vec2(1.4,2.2),43.)*.4; c=col*(.62+.62*st); c=mix(c,vec3(.14,.085,.05),smoothstep(.72,.86,m_vno(vU*vec2(.5,.9),44.))*.6); c=mix(c,vec3(.50,.49,.46),smoothstep(.80,.90,m_vno(vU*vec2(.9,1.5),45.))*.5); r=.93; }
-  else if(k==8&&vK.y>3.5){ // earth and grass behind a wall
-    vec2 q=vWpos.xy; float a=m_vno(q*.35,41.), b=m_vno(q*2.3,42.), d=m_vno(q*19.,43.), fd=clamp(1.2-px*14.,0.,1.), bald=smoothstep(.55,.78,a*.6+b*.4); d=mix(.5,d,fd); vec3 gr=mix(vec3(.040,.062,.018),vec3(.085,.100,.034),b*.6+d*.4), er=mix(vec3(.090,.068,.046),vec3(.150,.120,.085),d); c=mix(gr,er,bald)*(.75+.5*d); n=normalize(vec3((d-.5)*.5*fd,(b-.5)*.3,1.)); r=.92; ao=.8+.2*d; }
+  else if(k==8&&vK.y>3.5){ // earth and grass behind a wall, in the tone of the lawns of the season, and flags where the ground is paved
+    vec2 q=vWpos.xy; float a=m_vno(q*.35,41.), b=m_vno(q*2.3,42.), d=m_vno(q*19.,43.), fd=clamp(1.2-px*14.,0.,1.), bald=smoothstep(.55,.78,a*.6+b*.4); d=mix(.5,d,fd); vec3 gr=lawnTint(vec4(m_vno(q*.21,44.),m_vno(q*.5,45.),m_vno(q*.13,46.),b),smoothstep(.4,.7,a)*.6,uBare)*(.72+.56*d), er=mix(vec3(.090,.068,.046),vec3(.150,.120,.085),d); c=mix(gr,er,bald)*(.75+.5*d); n=normalize(vec3((d-.5)*.5*fd,(b-.5)*.3,1.)); r=.92; ao=.8+.2*d;
+    float pv=step(.5,vX.x+(b-.5)*.25+(d-.5)*.12); if(pv>.5){ vec2 f=vU/1.524, i=floor(f), e=abs(fract(f)-.5); float h=m_hsh(i,47.), jt=1.-smoothstep(.004,.008+px*1.2,(.5-max(e.x,e.y))*1.524); c=mix(vec3(.248,.239,.222),vec3(.205,.197,.182),h)*(.86+.18*a+.10*d); c=mix(c,vec3(.055,.048,.040),jt*.8*clamp(1.3-px*9.,0.,1.)); n=vec3(0.,0.,1.); r=.9; ao=1.; } }
   else if(k==8&&vK.y>2.5){ // living rock: grey schist in thin layers, stood on edge, lichen where it lies open, earth in the seams
     vec3 q=vWpos+vec3(0.,0.,m_vno(vWpos.xy*.21,31.)*2.), P3=q+vec3(m_vno(q.xy*.5,32.),m_vno(q.yz*.5,33.),0.)*.7; float u=dot(P3.xy,vec2(.4976,.8674)), v=dot(P3.xy,vec2(-.8674,.4976))+P3.z*.9, l1=m_vno(vec2(u*.33,v*2.7),34.), l2=m_vno(vec2(u*1.5,v*12.),35.), sp=m_vno(q.xy*5.3+q.z*4.,36.), fd=clamp(1.3-px*9.,0.,1.);
     vec2 fc=abs(N.z)>.6?vWpos.xy:vec2(dot(vWpos.xy,vec2(-N.y,N.x)/max(length(N.xy),.01)),vWpos.z), dx=dFdx(fc), dy=dFdy(fc); vec4 a,m1; m_free(fc*.6,dx*.6,dy*.6,5.,37.,a,m1); c=mix(vec3(.052,.050,.050),vec3(.135,.127,.116),l1*.55+mix(.5,l2,fd)*.45)*(.55+.85*a.g); float rw=floor(v*.8), bu=u*.42+m_hsh(vec2(rw,7.),41.)*3.; vec2 bk=vec2(floor(bu),rw), bf=vec2(bu-bk.x,v*.8-rw), be=min(bf,1.-bf)/vec2(.42,.8); float b1=m_hsh(bk,42.), b2=m_hsh(bk,43.), jn=1.-smoothstep(.02,.09+px*.6,min(be.x,be.y)); /* it breaks in blocks: each leans its own way and has its own tone, dark in the joints */ c*=(.68+.62*b1)*(1.-.55*jn*clamp(1.4-px*4.,0.,1.)); float crk=1.-smoothstep(.02,.07+px,abs(fract(v*.72+m_vno(vec2(u*.6,floor(v)),38.)*.4)-.5)*.9); c*=1.-.6*crk*fd;
@@ -107,8 +110,8 @@ void main(){
   if(k==5) col=lampC*uPower*(N.z<-.5?7.:4.5); if(k==7) col=c*(I*.31831+uPower*.10);
   gl_FragColor=vec4(col,.85); gB=vec4(octN(wn),r,.04); }`;
 export const LOOK = { uSign: { value: null }, uLow: { value: 0 }, uCarA: { value: new THREE.Vector4() }, uCarB: { value: new THREE.Vector4() }, uBoxA: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uBoxB: { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }, uRow: { value: new THREE.Vector4(3.05, 2.5, 0.34, 0) }, uPower: { value: 0.5 } };
-export function materials({ low = false } = {}) {
-  LOOK.uLow.value = low ? 1 : 0; const defs = low ? { OUT2_OFF: 1 } : {}, U = { ...W, ...MAT, ...LOOK };
+export function materials({ low = false, bare = null } = {}) {
+  LOOK.uLow.value = low ? 1 : 0; const defs = low ? { OUT2_OFF: 1 } : {}, U = { ...W, ...MAT, ...LOOK, uBare: bare || { value: 0 } };
   const open = new THREE.ShaderMaterial({ name: 'raised roads', defines: { ...defs, HAZE: 1 }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + once(HEAD + GLSL_MAT + OPEN), toneMapped: false });
   const deep = new THREE.ShaderMaterial({ name: 'tunnels', defines: { ...defs, BOXES: low ? 4 : BOXES }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + (low ? DEEP.replace(/gB=vec4\([^;]*;/g, '') : DEEP), toneMapped: false });
   return { open, deep };

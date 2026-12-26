@@ -75,7 +75,7 @@ const front = (s, t) => (/^\s*precision\b/.test(s) ? s.replace(/^\s*(precision[^
 // herds that know their places themselves, not by a matrix: the number that holds the foot
 const SEATS = [[/attribute vec4 pA, pC/, 'stand (modelMatrix*vec4(pA.xy,0.,1.)).xy'], [/attribute vec4 sA, sB/, 'stand (modelMatrix*vec4(sA.xy,0.,1.)).xy'], [/attribute vec4 cell, seat, tone/, 'stand (modelMatrix*vec4(seat.xy,0.,1.)).xy'], [/attribute vec4 (aBone, aWeight, aTan, )?aAnim, aBody/, 'legs']];
 // nobody lays flags on a bank that no street is as steep as: behind the sidewalk (ground/glsl.js, kd metres from the kerb) earth, grass and old leaves lie there, as in a wood (gr over 1.05)
-export const BARE = 'gr=max(0.,m.b)', BANK = 'gr=max(max(0.,m.b),1.5*smoothstep(.29,.39,length(vHillG)+(nz(P*.33)-.5)*.12+(nz(P*1.9)-.5)*.05)*smoothstep(3.4,4.6,m.r+(nz(P*.8+7.)-.5)*.9))';
+export const BARE = 'gr=max(0.,m.b)', BANK = 'gr=max(max(0.,m.b),1.5*step(.31+(nz(P*.33)-.5)*.05+(nz(P*4.1)-.5)*.034+(nz(P*19.)-.5)*.022,length(vHillG))*step(4.,m.r+(nz(P*1.3+7.)-.5)*.5))'; // at once and not by and by: half grass is a front garden to that shader, and gets a kerb of stone
 /** Both texts of a program on the hills, or the same when it has nothing to do with them. */
 export function onHills(s, word = '') {
   let v = lifted(s.vertexShader), f = s.fragmentShader; const own = !!v;
