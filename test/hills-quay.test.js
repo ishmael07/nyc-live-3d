@@ -12,3 +12,8 @@ test('out of the river up a sea wall of ten metres, without a jump', async () =>
     for (let t = 0; t < 30 && !(told.includes('ashore') && !foot.state); t += 1 / 60) { Object.assign(i, { x: 0, y: foot.state === 'swim' ? 1 : 0, run: false }); me.yaw = Math.atan2(l.y + 0.4 * s - me.y, l.x + 0.4 * c - me.x); if (!foot.step(i, 1 / 60, false)) me.walk(i, 1 / 60, wd, false); const z = me.z + hills.true(me.x, me.y); if (was !== null) far = Math.max(far, Math.abs(z - was)); was = z; }
     assert.ok(told.includes('ladder') && told.includes('ashore'), told.join()); assert.ok(Math.abs(me.z - S.height(me.x, me.y)) < 0.2 && S.dry(me.x, me.y) > 0.3); assert.ok(far < 0.3, `a jump of ${far}`); }
 });
+test('no rock stands in the river before a sea wall, however steep the grid of heights falls there', async () => {
+  const { createClimb, room } = await import('../src/walk/climb/index.js'), W = await city(-73.942914, 40.774774), S = W.streets, { x, y } = W.me; await hills.around(x, y, 900); const C = createClimb({ low: false, material: () => ({}), open: room(S.kerb, S.dry) }); for (let i = 0; i < 5000; i++) C.update(x + (i % 2) * 0.01, y);
+  let n = 0; for (const m of C.group.children) { const p = m.geometry?.attributes.position?.array; if (!p || !m.visible) continue; for (let i = 0; i < p.length; i += 3) { const X = p[i] + m.position.x, Y = p[i + 1] + m.position.y; if (Math.hypot(X - x, Y - y) < 90 && S.dry(X, Y) < 0.2 && p[i + 2] > 0.05) n++; } } assert.equal(n, 0, `${n} corners of rock over the water`);
+  const o = room(S.kerb, S.dry); assert.equal(o(x + 14, y - 8), 0); assert.equal(o(x + 5000, y), null, 'nobody knows yet'); assert.equal(room(() => 9)(0, 0), 1); assert.equal(room(() => 2)(0, 0), 0);
+});

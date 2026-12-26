@@ -8,6 +8,8 @@ import { stairs as drawStairs, wall as drawWall, fill, rocks, ledge, LEDGE, WIDE
 const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
 const CHEEK = 0.28, OLD = /Park|Highbridge|Garvey|Path/i;
 
+/** How much rock may show at a place: none on pavement and none in open water, where the grid of heights still falls from the quay to the river; null as long as the street there is not known. kerb, dry: walk/streets.js */
+export const room = (kerb, dry = null, g = [0, 0]) => (x, y) => { const k = kerb(x, y, g); return k === 3 && !g[0] && !g[1] ? null : dry && dry(x, y) < 0.5 ? 0 : max(0, min(1, (k - 4.2) / 2)); };
 /** material(): the look of raised roads (levels/look.js), once it is there. */
 export function createClimb({ low, material, lamps = null, open = () => 1 /* how much rock may show at a place, 0 on pavement; null as long as nobody knows */, paved = () => 0 /* 1 where the ground is paved, 0 on grass */ }) {
   const group = new THREE.Group(), tiles = new Map(), cells = new Map(), NEAR = low ? 45 : 110, SEEN = low ? 210 : 330 /* so far the streets are loaded */, FAR = low ? 260 : 620; group.name = 'step streets and walls'; let more = false, last = [1e9, 0], list = [], beat = 0, job = null, near = [], nx = 1e9, ny = 0; near.W = [];
