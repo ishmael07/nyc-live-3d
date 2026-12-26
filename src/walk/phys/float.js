@@ -1,7 +1,7 @@
 // The surface of the water as loose things and swimmers feel it: the mean height of the tide and the four long waves. Where the picture of the water works out its own long waves once a frame (view.waves, uniforms uLong and uEyeP: kx, ky, height, phase now), those very numbers are used; else quiet small ones.
 import { hills } from '../../height.js';
 import { TIDE } from '../water.js';
-const { sin, cos, sqrt, max, min } = Math;
+const { sin, cos, sqrt } = Math;
 const OWN = [[0.265, 0.021], [0.385, 0.017], [0.528, 0.013], [0.757, 0.01]].map(([k, a], i) => ({ x: k * cos(-0.6 + i * 0.3), y: k * sin(-0.6 + i * 0.3), z: a, w: 0, run: sqrt(9.81 * k) }));
 export function createSurface({ streets, view = () => null }) {
   let t = 0, waves = null; const at = { x: 0, y: 0 };
@@ -10,6 +10,6 @@ export function createSurface({ streets, view = () => null }) {
   return {
     swell, tick(dt) { t += dt; for (const q of OWN) q.w = (q.run * t) % 6.283185307; const u = view()?.waves?.uniforms; waves = u?.uLong && u.uEyeP ? u : null; },
     /** Height of the water at a place, as solid things have their heights; NaN where there is none. */
-    height(x, y) { const d = streets.dry ? streets.dry(x, y) : 9; if (!(d < -0.05) || !streets.get(x, y)) return NaN; return TIDE + swell(x, y, max(0.25, min(1, -d / 25))) + (hills.on ? hills.h(x, y) : 0); },
+    height(x, y) { const d = streets.dry ? streets.dry(x, y) : 9; if (!(d < -0.05) || !streets.get(x, y)) return NaN; return TIDE + swell(x, y, 0.5) + (hills.on ? hills.h(x, y) : 0); },
   };
 }
