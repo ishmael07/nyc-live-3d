@@ -63,3 +63,14 @@ test('one arrives with a view: at a famous place it can be seen, elsewhere no wa
   }
   const [x, y] = T.geo.toLocal(-73.9852, 40.7524), s = await town.store.spot([x, y]), d = await go({ x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: 0, to: [x, y], stay: false }); assert.ok(d >= 12, `a pin inside a block: ${d.toFixed(1)} m`); assert.equal(viewOf(x, y), null);
 });
+test('whoever goes down to the subway by himself is left alone when late walls come up beside him; on the sidewalk he is still brought out of a house', async () => {
+  const me = { x: 0, y: 0, z: 0.15, heading: 0, pitch: 0, moved: 0, place(x, y, z, h) { Object.assign(this, { x, y, z, heading: h }); this.moved++; } }, { world, depth } = await import('../src/walk/ground/pits.js'), [X, Y] = T.geo.toLocal(-73.9897, 40.7414), f = T.flights.filter((q) => Math.hypot(q.x - X, q.y - Y) < 900).sort((a, b) => Math.hypot(a.x - X, a.y - Y) - Math.hypot(b.x - X, b.y - Y))[0]; assert.ok(f);
+  const streets = { ...S, known: (...a) => S.known(...a) }, A = createArrival({ me, streets, solids: town.solids, icons: town.icons, flights: T.flights, app: { dip: (g) => g(), toast() {} }, root: { prepend() {} } }); await town.load(f.x, f.y); const top = world(f, -f.L / 2 - 1.2, 0);
+  me.place(...top, 0.15, f.h); A.begin({ x: top[0], y: top[1], heading: f.h, stay: true }); for (let i = 0; A.waiting && i < 4000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(2); } assert.ok(!A.waiting);
+  // he walks down; meanwhile a block of streets nearby gets one more post, as if it had just arrived
+  for (const u of [f.first + 0.2, f.first + 1.2, f.first + 2.4]) { const p = world(f, u, 0.1); me.moved = 0; me.x = p[0]; me.y = p[1]; me.z = 0.15 - depth(f, u); const c = S.get(p[0], p[1]); c.posts.push(1e7, 0, 0); for (let i = 0; i < 8; i++) A.frame(0.5); assert.equal(me.moved, 0, `taken off the stairs at ${u.toFixed(1)} m to ${me.x.toFixed(1)}, ${me.y.toFixed(1)}`); }
+  // the same while the place he was sent to is still arriving: he has walked on and is on the stairs already
+  const p = world(f, f.first + 1.5, 0); A.begin({ x: top[0], y: top[1], heading: f.h, stay: true }); me.moved = 0; me.x = p[0]; me.y = p[1]; me.z = 0.15 - depth(f, f.first + 1.5); for (let i = 0; i < 40; i++) A.frame(0.5); assert.ok(!A.waiting); assert.equal(me.moved, 0, 'set down again although he is on his way');
+  // back on the sidewalk the rule holds again
+  const house = T.geo.toLocal(-73.9857, 40.7484); await town.load(...house); A.begin({ x: house[0], y: house[1], heading: 0, stay: true }); me.x = house[0]; me.y = house[1]; me.z = 0.15; me.moved = 0; for (let i = 0; A.waiting && i < 4000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(2); } assert.ok(me.moved > 0 && !open.taken(me.x, me.y), 'out of the house');
+});
