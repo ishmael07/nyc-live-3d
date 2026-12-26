@@ -1,5 +1,7 @@
 // 3D New York: streams baked building tiles, draws them with procedural facades, real sun shadows and trees.
 //   const b = createBuildings({ map, env, quality: 'high' | 'low' });  sceneLayer.addModule(b);
+import { hills } from '../height.js';
+import { liftAt } from '../walk/hills.js';
 import { wordTexture } from './words.js';
 import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
@@ -9,6 +11,7 @@ import { createWater } from './water.js';
 import { CUT, cutVersion, folded } from '../walk/gfx/cut.js';
 import { year } from '../year.js';
 
+const HIGHEST = 125; // metres: the hills of the city
 const base = () => new URL('data/map/', document.baseURI).href;
 const LEVELS = [
   { z: 12, extent: 40000, file: 'buildings-tall.pmtiles', from: 10.2, full: 11 },
@@ -127,7 +130,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   }
 
   const frustum = new THREE.Frustum(), bx = new THREE.Box3(), TOP = [420, 56, 22];
-  function inView(t, m) { const h = t.size / 2 + m; bx.min.set(t.cx - h, t.cy - h, -1); bx.max.set(t.cx + h, t.cy + h, t.top || TOP[t.li]); return frustum.intersectsBox(bx); }
+  function inView(t, m) { const h = t.size / 2 + m; const g = hills.on ? HIGHEST : 0; bx.min.set(t.cx - h, t.cy - h, -1 - g); bx.max.set(t.cx + h, t.cy + h, (t.top || TOP[t.li]) + g); return frustum.intersectsBox(bx); }
   function select(zoom, eye, fx, fy, D) {
     for (let i = 0; i < list.length; i++) list[i].seen = false;
     for (let li = 0; li < 3; li++) {
@@ -224,7 +227,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   }
   // ---------------------------------------------------------------- on foot: cells instead of whole tiles
   let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
-  const eyeTest = (x, y, z, hx, hy, hz) => { bx.min.set(x - hx, y - hy, z - hz); bx.max.set(x + hx, y + hy, z + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
+  const eyeTest = (x, y, z, hx, hy, hz) => { const g = liftAt(x, y); bx.min.set(x - hx, y - hy, z + g - hz); bx.max.set(x + hx, y + hy, z + g + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
   /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
   function pick(o, t, g, test, whole) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
@@ -303,7 +306,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       map.triggerRepaint();
     },
     /** The thing being followed (metres), or nothing: buildings in front of it open up. */
-    setAim(p, dt) { const a = U.uAim.value; if (p) { a.x = p[0]; a.y = p[1]; a.z = p[2] + 2; } a.w = Math.max(0, Math.min(1, a.w + (p ? dt : -dt) / 0.5)); },
+    setAim(p, dt) { const a = U.uAim.value; if (p) { a.x = p[0]; a.y = p[1]; a.z = p[2] + 2 + (hills.on ? liftAt(p[0], p[1]) : 0); } a.w = Math.max(0, Math.min(1, a.w + (p ? dt : -dt) / 0.5)); },
     setVisible(v) { visible = !!v; selStale = true; map.triggerRepaint(); },
     setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, year.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },

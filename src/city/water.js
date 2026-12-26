@@ -1,5 +1,6 @@
 // Moving harbour water: sky reflection, ripples and sun / moon glitter on top of the flat water polygons.
 // A small raw WebGL layer placed right above the water fill, so piers, bridges and labels stay on top of it.
+import { hills } from '../height.js';
 import { MERC_PER_M, OX, OY } from '../geo.js';
 
 const VS = `#version 300 es
@@ -32,7 +33,7 @@ void main(){
 export function createWater({ env, dataUrl }) {
   let prog, buf, tex, vao, U, map, meta, ready = false; const f3 = (c) => [c.r, c.g, c.b];
   return {
-    id: 'city-water', type: 'custom', renderingMode: '2d',
+    id: 'city-water', type: 'custom', renderingMode: hills.on ? '3d' : '2d', // among hills a river can be hidden by one
     async onAdd(m, gl) {
       map = m;
       const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; };
@@ -58,7 +59,7 @@ export function createWater({ env, dataUrl }) {
       gl.uniformMatrix4fv(U.M, false, M); gl.uniform4f(U.B, meta.x0, meta.y1, meta.w, meta.h); gl.uniform4f(U.G, MERC_PER_M, OX, OY, 0); gl.uniform3fv(U.eye, eye); gl.uniform3f(U.sun, env.sunDir.x, env.sunDir.y, env.sunDir.z);
       gl.uniform3fv(U.sunC, f3(env.sunColor).map((c) => c * env.sunIntensity)); gl.uniform3fv(U.sky, f3(env.skyColor)); gl.uniform3fv(U.fog, f3(env.fogColor));
       gl.uniform4f(U.K, (performance.now() / 1000) % 3600, env.night, 0.67 / (tr?.height || 800), 1);
-      gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 16 * 16 * 6); gl.bindVertexArray(null);
+      if (hills.on && map.terrain) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); } else gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 16 * 16 * 6); gl.bindVertexArray(null);
     },
     onRemove(m, gl) { gl.deleteProgram(prog); gl.deleteBuffer(buf); gl.deleteTexture(tex); gl.deleteVertexArray(vao); },
   };

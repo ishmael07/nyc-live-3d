@@ -30,8 +30,8 @@ export function createSceneLayer({ id = 'scene3d', env }) {
       sun.color.copy(env.sunColor); sun.intensity = env.sunIntensity;
       hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity;
       const ctx = { map, zoom: api.override ? api.override.zoom : map.getZoom(), tunnel, dt, now: Date.now(), env, eye, camera, renderer };
-      for (const mod of modules) mod.update?.(ctx);
-      if (api.pipe) api.pipe(renderer, scene, camera, ctx); else api.draw(scene);
+      api.relief?.update(ctx); for (const mod of modules) mod.update?.(ctx);
+      if (api.pipe) api.pipe(renderer, scene, camera, ctx); else if (api.relief) api.relief.around(() => api.draw(scene)); else api.draw(scene);
     },
   };
   let begun = false, eye;
@@ -49,7 +49,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     }
     return { camera, eye, tunnel: !!o?.clear };
   }
-  const api = { override: null, pipe: null /* walk mode draws the scene itself */, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  const api = { override: null, relief: null /* the hills under the map: city/relief.js */, pipe: null /* walk mode draws the scene itself */, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
   return api;
 }
 

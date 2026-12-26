@@ -225,6 +225,7 @@ async function boot() {
   const mul = (k) => ['interpolate', ['exponential', 1.35], ['zoom'], ...[9, 1.3, 11, 2.2, 13, 3.6, 15, 5, 17, 7, 20, 14].map((v, i) => (i % 2 ? ['*', v, k] : v))];
   const fontOf = () => map.getStyle().layers.find((l) => l.type === 'symbol' && l.layout?.['text-font'])?.layout['text-font'] || ['Inter Medium'];
   function addLayers() {
+    if (hills.on) import('./city/relief.js').then((m) => { sc.relief = m.createRelief({ map, maplibregl, sc, low: quality === 'low', base: `${BASE}data/map/`, walking: () => !!walk?.active }); map.triggerRepaint(); }).catch((e) => console.warn('relief', e));
     const top = map.getLayer('labels-anchor') ? 'labels-anchor' : undefined, font = fontOf();
     map.addSource('lines', { type: 'geojson', data: linesGeo, attribution: 'Transit data: MTA', tolerance: 0.2 });
     const byC = new Map(); for (const id in net.routes) { const c = net.routes[id].c; if (!byC.has(c)) byC.set(c, []); byC.get(c).push(id); } app.byColor = byC;

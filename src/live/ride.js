@@ -2,6 +2,7 @@
 // Above ground the map's own camera is placed there; below ground the scene is drawn with its own camera (see scene.js override).
 import * as THREE from 'three';
 import { toLngLat } from '../geo.js';
+import { hills } from '../height.js';
 import { Path } from './network.js';
 const V = () => new THREE.Vector3(); const UP = new THREE.Vector3(0, 0, 1);
 export function createRide({ map, sc, net, tunnel, trainOf, lengthOf, clock, onTunnel, onExit }) {
@@ -40,7 +41,7 @@ export function createRide({ map, sc, net, tunnel, trainOf, lengthOf, clock, onT
       cam.far = under ? 1400 : 12000; cam.position.copy(eye); cam.lookAt(eye.x + Math.sin(az) * Math.cos(alt), eye.y + Math.cos(az) * Math.cos(alt), eye.z + Math.sin(alt)); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
       sc.override = { matrix: new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), zoom: 21, clear: under ? [0.012, 0.012, 0.016] : null };
       if (under) { tunnel.light(eye, cam.getWorldDirection(t3), R.stop ? 0 : R.mode === 'cab' ? 1 : 0.12, now); map.triggerRepaint(); }
-      else { map.setVerticalFieldOfView?.(cam.fov); map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation(toLngLat(eye.x, eye.y), eye.z, (az * 180) / Math.PI, 90 + (alt * 180) / Math.PI)); }
+      else { map.setVerticalFieldOfView?.(cam.fov); map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation(toLngLat(eye.x, eye.y), eye.z + hills.h(eye.x, eye.y), (az * 180) / Math.PI, 90 + (alt * 180) / Math.PI)); }
     },
   };
 }
