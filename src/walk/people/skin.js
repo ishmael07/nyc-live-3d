@@ -48,7 +48,7 @@ vec3 face(vec3 p,float seed){
 const BLOWN = /* glsl */ `
 vec3 blown(vec3 n, float z, float part, float s){
   float hem=part>8.5&&part<9.5?smoothstep(.96,.50,z):part>10.5&&part<11.5?.5*smoothstep(1.36,1.12,z):0.; if(hem<=0.) return vec3(0.); vec2 w=windAt(instanceMatrix[3].xy), l=vec2(dot(instanceMatrix[0].xy,w),dot(instanceMatrix[1].xy,w)); float v=length(w); if(v<.6) return vec3(0.); l/=max(length(l),1e-4);
-  float way=uWindR.z/1248., k=hem*max(0.,dot(n.xy,l))*min(.17,.0065*v*v/(1.+.03*v*v)); k*=.62+.28*sin(6.2832*(1390.*way+s)-z*7.)+.16*sin(6.2832*(2310.*way+s*3.)+z*11.); return vec3(l*k,k*.28); }`;
+  float way=uWindR.z/1248., k=hem*max(0.,dot(n.xy,l))*min(.17,.0065*v*v/(1.+.03*v*v)); k*=.62+.28*sin(6.2832*(430.*way+s)-z*7.)+.16*sin(6.2832*(710.*way+s*3.)+z*11.); return vec3(l*k,k*.28); }`;
 const PAINT = /* glsl */ `
 varying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH; // vP: place in the bind pose, thin. vT: along u (view) and which side the third axis is; eyes: the head's x axis. vE: eyes: the head's z axis. vI: number of its own, gone, part, thing in hand. vLook: lids, eyes. vC, vH: tint of the part, of the hair
 uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2], uTone[16]; uniform float uNoHead, uStrong[16];
