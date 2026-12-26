@@ -517,6 +517,7 @@ def block(C, tx, ty, full=False):
     if st.any(): d, (j, i) = nd.distance_transform_edt(~st, return_indices=True); d = d * CELL; e = z[j, i]; g = .2 + np.maximum(0, d - 4.8); z = np.where((d > 0) & (d < 11) & ~fixed & ~tide, e + np.clip(z - e, -g, g), z)
     c = z[::2, ::2]; return (c, dict(z=z, road=road, walk=walk, house=house, tide=tide, fixed=fixed, band=band, odd=odd, x0=x0, y0=y0)) if full else c
 SH = (NY * F // 2, NX * F // 2); STEP = .02
+SEA = 1.44      # what is shipped where open water lies: in the flat city the water stands 1.45 m under the street, so swimmers, boats, ladders and the walls of the quays come out right by themselves; the water is drawn at 0. ground.i2 keeps its bed at -3
 def wanted():
     """squares with surveyed streets or houses, and all round them those that the margins need"""
     f = [Pieces(MAP + k) for k in ('streets.pmtiles', 'solids-m.pmtiles', 'solids-x.pmtiles')]; return {t for t in tiles() if any(p.get(*t) for p in f)}
@@ -648,7 +649,7 @@ def far():
         if not len(r): continue
         h = np.asarray(H[r[0]:r[-1] + 1]) * STEP; w = own[r // G][:, np.arange(H.shape[1]) // G]; dry = w & (h > -1.2); c = (np.arange(H.shape[1]) + i0 + K // 2) // K
         for o, v in ((seen, w), (land, dry), (mean, np.where(dry, h, 0))): o[j] += np.bincount(c, v.sum(0).astype(float), FN)
-    full = K * K; z = np.where(land > .34 * seen, mean / np.maximum(land, 1), -3); t = np.clip(seen / full, 0, 1); g = np.where(seen > .5 * full, z, g); a = np.round(g / STEP).astype(np.int16)
+    full = K * K; z = np.where(land > .34 * seen, mean / np.maximum(land, 1), -3); t = np.clip(seen / full, 0, 1); g = np.where(seen > .5 * full, z, g); g = np.where((g < -1.2) | (g < 1) & (sea(X, Y) > 12), SEA, g); a = np.round(g / STEP).astype(np.int16)
     np.save(W + 'far.npy', a); lo, hi = folded(a); d = gzip.compress(struct.pack('<4sIddd', b'HFR1', FN, XF, YF, FAR) + lo + hi, 9, mtime=0); open(MAP + 'height-far.bin', 'wb').write(d); log('far', len(d) // 1024, 'KB, highest', round(float(g.max()), 1), 'm')
 def coarse(x, y):
     global _far
@@ -686,9 +687,9 @@ def shipped():
     H = grid('ground.i2', '<i2', SH); G = F // 2; own = np.zeros((NY + 2, NX + 2), bool); S = wanted()
     for x, y in S: own[TY1 - y + 1, x - TX0 + 1] = True
     def tile(x, y):
-        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
+        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; q = corner(x, y); C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); wet = (h < -2.5 / STEP) | (h < 1 / STEP) & (sea(q[0] + C * CELL * 2, q[1] + Q * CELL * 2) > 12); wet = nd.binary_dilation(np.pad(wet, 2, 'edge'), np.ones((3, 3)), 2)[2:-2, 2:-2]; h = np.where(wet & (h < SEA / STEP), SEA / STEP, h); o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
         if not o.all():
-            C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); d = np.full(h.shape, 99.)
+            d = np.full(h.shape, 99.)
             for a in range(3):
                 for b in range(3):
                     if not o[a, b]: d = np.minimum(d, np.hypot(np.maximum(0, np.maximum((b - 1) * G - C, C - b * G)), np.maximum(0, np.maximum((a - 1) * G - Q, Q - a * G))))

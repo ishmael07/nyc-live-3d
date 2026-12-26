@@ -3,7 +3,7 @@
 //
 // How a thing stands is said by one word before the place where its corners go to the eye, with the numbers it needs (src/walk/gfx/modes.js):
 // Without numbers whereOf() reads them out of the sum itself: the place that is handed to viewMatrix is the corner, and the foot is the point a picture turns about, the instance or the thing's own place.
-//   /*hill:drape w.xy*/gl_Position=...;         the ground under each corner          w.xy: the corner in the world, metres
+//   /*hill:drape w.xy*/gl_Position=...;         the ground under each corner          w.xy: the corner in the world, metres; a second number: at most so high over the sea
 //   /*hill:stand o.xy*/gl_Position=...;         the ground at the foot                o.xy: the foot
 //   /*hill:legs w.xyz o.xy*/gl_Position=...;    near the ground as drape, from the hips up as stand
 //   /*hill:tilt o.xyz*/gl_Position=...;         as stand, and it leans with the slope: what stands on wheels
@@ -44,7 +44,7 @@ export const looking = (f) => LOOK.reduce((a, [re, to]) => a.replace(re, to), f)
 const split = (s) => { const o = []; let d = 0, a = ''; for (const c of s.trim()) { if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (/\s/.test(c) && !d) { if (a) o.push(a); a = ''; } else a += c; } if (a) o.push(a); return o; };
 /** What a word adds, in GLSL: metres. p, o: the corner and the foot in the world, when the word names none. */
 export function liftOf(mode, args, p = 'vWpos.xyz', o = 'modelMatrix[3].xy') {
-  const a = split(args); if (mode === 'drape') return `hillLift(hillAt((${a[0] || `(${p}).xy`})))`; if (mode === 'stand' ) return `hillLift(hillAt((${a[0] || o})))`; if (mode === 'tilt') return `hillLift(hillAt((${a.length ? a.join('') : o}).xy))`;
+  const a = split(args); if (mode === 'drape') return a[1] ? `hillLift(min(hillAt((${a[0]})),${a[1]}))` : `hillLift(hillAt((${a[0] || `(${p}).xy`})))`; if (mode === 'stand' ) return `hillLift(hillAt((${a[0] || o})))`; if (mode === 'tilt') return `hillLift(hillAt((${a.length ? a.join('') : o}).xy))`;
   if (mode === 'legs') { const q = a[0] || p; return `hillLift(mix(hillAt((${q}).xy),hillAt((${a[1] || o})),smoothstep(.12,.95,(${q}).z)))`; }
   if (mode === 'level') return a[0] ? `hillLift(${a.join('')})` : `hillLift(hillAt(${o}))`; return '';
 }

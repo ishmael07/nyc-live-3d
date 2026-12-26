@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { W, HEAD, OUT2 } from './shade.js';
 import { CS, chunkAt, chunkOrigin } from './tile.js';
 import { CUT, GLSL_CUT } from './gfx/cut.js';
+import { hills } from '../height.js';
 
 const G = 16, one = (f) => { const t = new THREE.DataTexture(new Uint8Array(f === THREE.RedFormat ? [0] : [0, 0]), 1, 1, f); t.needsUpdate = true; return t; };
 /** What the plate knows; the small panorama for mirrors (gfx/cube.js) uses it as well. */
@@ -131,6 +132,13 @@ export function createBank({ low, cells, bare }) {
   };
 }
 
+// On the hills the plate is a net that lies on the land: fine meshes near, wide ones far off, with a hem that hangs down where two sizes meet. It moves in steps of its widest mesh, so that no corner ever slides over a hill.
+export function farNet(low) {
+  const L = low ? [[768, 48], [3072, 192], [12288, 768]] : [[576, 24], [2304, 96], [12288, 384]], p = [], idx = []; let hole = 0; for (const [r, c] of L) {
+    const n = (2 * r) / c + 1, v0 = p.length / 3; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) p.push(i * c - r, j * c - r, 0); for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const x = (i + 0.5) * c - r, y = (j + 0.5) * c - r; if (Math.max(Math.abs(x), Math.abs(y)) < hole) continue; const a = v0 + j * n + i; if ((i + j) & 1) idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); else idx.push(a, a + 1, a + n + 1, a, a + n + 1, a + n); }
+    for (let k = 0; k + 1 < n; k++) for (const [a, b] of [[k, k + 1], [k * n + n - 1, (k + 1) * n + n - 1], [(n - 1) * n + k + 1, (n - 1) * n + k], [(k + 1) * n, k * n]]) { const q = p.length / 3; for (const [v, z] of [[a, 0], [b, 0], [b, -24], [a, -24]]) p.push(p[(v0 + v) * 3], p[(v0 + v) * 3 + 1], z); idx.push(q, q + 1, q + 2, q, q + 2, q + 3); } hole = r;
+  } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.userData.step = L[2][1]; return g;
+}
 export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
   const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() }, uWinter: bare }; mask.unpackAlignment = 1; mask.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*q; }',
@@ -142,7 +150,10 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
         gB=vec4(octN(n),.96,.04);
       #endif
     }` });
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.01, 12000, 40, 1), mat); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
+  if (hills.on) { const put = (k, a, b) => { if (!mat[k].includes(a)) throw new Error(`far: ${a}`); mat[k] = mat[k].replace(a, b); }; mat.side = THREE.DoubleSide; // slopes to the sun are brighter; a lake up in the hills is not the river that lies far below
+    put('vertexShader', 'varying vec3 vWpos;', 'varying vec3 vWpos, vLand;'); put('vertexShader', '/*hill', '\n#ifdef HILL_AT\n vec2 e=vec2(clamp(distance(q.xy,uEyeW.xy)*.02,8.,60.),0.); vLand=vec3(hillAt(q.xy+e)-hillAt(q.xy-e),hillAt(q.xy+e.yx)-hillAt(q.xy-e.yx),hillAt(q.xy)); vLand.xy/=2.*e.x;\n#endif\n /*hill');
+    put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy,uWinter); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy,uWinter); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
+  const mesh = new THREE.Mesh(hills.on ? farNet(low) : new THREE.RingGeometry(0.01, 12000, 40, 1), mat), grid = mesh.geometry.userData.step || 0; mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
   const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
   let sky = null; const roofs = (wait) => fetch(`${base}skyline.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; sky = createSkyline({ low, cells: readSkyline(b) }); mesh.add(sky.group); }).catch(() => { if (!dead) setTimeout(roofs, wait, Math.min(60000, wait * 1.6)); }); roofs(5000);
@@ -151,7 +162,7 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
     mesh, get ready() { return !!know; }, get skyline() { return sky; }, get bank() { return bank; },
     /** Trees beyond the loaded streets, or null while the map is still coming. */
     trees: (x, y, from, to, most) => know && farTrees(know.tree, x, y, from, to, most),
-    update({ player: p, camera }) { if (camera) { sky?.update(camera, p.x, p.y); bank?.update(camera, p.x, p.y); } const [i, j] = chunkAt(p.x, p.y), [ox, oy] = chunkOrigin(i, j); mesh.position.x = p.x; mesh.position.y = p.y; U.uGrid.value.set(ox, oy, ((i % G) + G) % G, ((j % G) + G) % G); },
+    update({ player: p, camera }) { if (camera) { sky?.update(camera, p.x, p.y); bank?.update(camera, p.x, p.y); } const [i, j] = chunkAt(p.x, p.y), [ox, oy] = chunkOrigin(i, j); mesh.position.x = grid ? Math.round(p.x / grid) * grid : p.x; mesh.position.y = grid ? Math.round(p.y / grid) * grid : p.y; if (grid) for (const g of [sky?.group, bank?.group]) if (g) { g.position.x = -mesh.position.x; g.position.y = -mesh.position.y; } U.uGrid.value.set(ox, oy, ((i % G) + G) % G, ((j % G) + G) % G); },
     dispose() { dead = true; sky?.dispose(); bank?.dispose(); mesh.geometry.dispose(); mat.dispose(); mask.dispose(); },
   };
 }
