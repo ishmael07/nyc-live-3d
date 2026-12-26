@@ -60,11 +60,6 @@ export function hunter(app, { place = '?', hour = '?', q = 'high' } = {}) {
       for (const T of first) { const tied = () => at().some((q2) => Math.hypot(q2.x - T.x, q2.y - T.y) < 20 && q2.n > T.n * 0.4), got = []; for (let turn = 0; turn < 2; turn++) { let L = leaves.filter((o) => !got.includes(o)); while (L.length > 1) { const half = L.slice(0, L.length >> 1); for (const o of half) o.visible = false; const still = tied(); for (const o of half) o.visible = true; L = still ? L.slice(L.length >> 1) : half; await raf(1); } if (L[0]) got.push(L[0]); } out.push(`${Math.round(T.x)},${Math.round(T.y)} ${T.n} points: ${got.map(name).join('  AND  ')}`); }
       return out;
     },
-    /** Who paints this piece of the picture (from the bottom, in points), or throws a shadow on it? Leaves out one branch of the scene after the other and goes down into the one that changes it most. */
-    async who(x0, y0, x1, y1, deep = 6) {
-      const cut = () => { const a = api.draw(), o = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * a.w + x) * 4; o.push(a.p[k] * 0.3 + a.p[k + 1] * 0.6 + a.p[k + 2] * 0.1); } return o; }, tell = (o) => `${o.name || o.type}${o.material ? ` (${o.material.name || o.material.type})` : ''} of ${o.children.length}`, all = cut(), out = []; let p = v.scene;
-      for (let k = 0; k < deep && p?.children.length; k++) { const L = []; for (const c of [...p.children]) { if (!c.visible) continue; c.visible = false; const b = cut(); c.visible = true; let d = 0; for (let i = 0; i < b.length; i++) d += Math.abs(b[i] - all[i]); L.push([d / b.length, c]); await raf(1); } L.sort((q, r2) => r2[0] - q[0]); if (!L.length) break; out.push(L.slice(0, 3).map(([d, c]) => `${tell(c)} #${p.children.indexOf(c)} ${d.toFixed(2)}`).join(', ')); p = L[0][1]; } return out;
-    },
     /** Pops without any reprojection: the PLAYER goes down the street in steps, the camera of the step before draws both. What differs is what came, went or changed. */
     async rail({ way = 24, step = 2, back = 0 } = {}) {
       const a = me.yaw, x0 = me.x - Math.cos(a) * back, y0 = me.y - Math.sin(a) * back; let worst = 0; me.first = true; for (let s = 0; s < way; s += step) {
