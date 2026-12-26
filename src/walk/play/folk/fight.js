@@ -4,18 +4,18 @@ import { wrap } from './body.js';
 import { createRing } from './lens.js';
 
 const { hypot, cos, sin, atan2, min, max, abs, PI } = Math;
-export const HIT = 0.27, LEAD = 0.28, BLOW = 0.36, REACH = 1.42;
+export const HIT = 0.27, LEAD = 0.28, BLOW = 0.36, REACH = 1.42, GIVE = 9; // GIVE: so many seconds he tries to get near, then he lets it be
 /** The rules alone, without any picture. update(dt, { hit, block, dodge, d: metres apart }) -> list of [who 'you' | 'foe', what]: step, swing, hit, blocked, missed, dodge, perfect; B.over: '' | 'won' | 'lost' | 'left' */
 export function createBout({ rnd = Math.random, brave = 0.5, left = 3 + Math.round(brave * 3), stand = 5 } = {}) {
-  const you = { st: '', t: 9, held: 0, taken: 0, side: -1, spam: 0, landed: 0, row: 0, last: -9 }, foe = { st: 'guard', t: 0, wait: 1.1, left, side: -1, done: false }, out = []; let far = 0;
+  const you = { st: '', t: 9, held: 0, taken: 0, side: -1, spam: 0, landed: 0, row: 0, last: -9 }, foe = { st: 'guard', t: 0, wait: 1.1, left, side: -1, done: false }, out = []; let far = 0, apart = 0;
   const go = (o, st, wait = 0) => { o.st = st; o.t = 0; o.wait = wait; o.done = false; }, say = (a, b) => out.push([a, b]);
-  const B = { you, foe, over: '', t: 0,
+  const B = { you, foe, over: '', t: 0, apart: 0,
     update(dt, { hit = false, block = false, dodge = false, d = 1 } = {}) {
       out.length = 0; if (B.over) return out; B.t += dt; you.t += dt; foe.t += dt; you.spam = max(0, you.spam - dt * 0.55); you.held = block && (you.st === '' || you.st === 'block') ? you.held + dt : 0; if (you.held) you.st = 'block'; else if (you.st === 'block') you.st = '';
       if (you.st === 'swing') { if (!you.done && you.t >= HIT) { you.done = true; if (d > REACH) say('you', 'missed'); else { const open = foe.st === 'open', busy = foe.st === 'swing' && (foe.t > LEAD || you.row > 1); if (B.t - you.last > 1) you.row = 0; if (!open && !busy && rnd() < (foe.st === 'reel' ? (you.row > 1 ? 0.85 : 0.12) : min(0.8, 0.16 + you.spam * 0.22 + brave * 0.12))) { say('foe', 'blocked'); go(foe, 'guard', 0.12 + rnd() * 0.15); } else { foe.left -= open ? 2 : busy ? 0.5 : 1; you.landed++; you.row++; you.last = B.t; say('you', 'hit'); if (!busy) go(foe, 'reel'); /* a blow on its way is not stopped: both get one */ if (foe.left <= 0) { B.over = 'won'; return out; } } } } if (you.t > 0.47) go(you, ''); }
       else if (you.st === 'dodge' && you.t > 0.5) go(you, ''); else if (you.st === 'reel' && you.t > 0.4) go(you, '');
       if (you.st === '' || you.st === 'block') { if (dodge) { go(you, 'dodge'); you.held = 0; say('you', 'dodge'); } else if (hit) { you.side = -you.side; you.spam += 1; you.held = 0; go(you, 'swing'); say('you', 'swing'); } }
-      far = d > 6 ? far + dt : 0; if (far > 1.6) { B.over = 'left'; return out; }
+      far = d > 6 ? far + dt : 0; apart = d > REACH - 0.06 ? apart + dt : 0; /* at arm's length his blows only miss */ B.apart = apart; if (far > 1.6 || apart > GIVE) { B.over = 'left'; return out; }
       if (foe.st === 'guard') { if (foe.t > foe.wait && d < REACH + 0.05) { foe.side = -foe.side; go(foe, 'swing'); foe.shown = false; say('foe', 'step'); } }
       else if (foe.st === 'swing') {
         if (!foe.shown && foe.t >= LEAD) { foe.shown = true; say('foe', 'swing'); }
@@ -30,7 +30,7 @@ const FIST = 'M5 9.4a2.2 2.2 0 0 1 2.2-2.2h9.6a2.2 2.2 0 0 1 2.2 2.2V14a5 5 0 0 
 export function kerbside(kerb, x, y, r = 6) { let b = null, bd = r; for (let a = 0; a < 16; a++) { const c = cos((a * PI) / 8), s = sin((a * PI) / 8); let was = kerb(x, y); for (let d = 0.25; d < bd; d += 0.25) { const k = kerb(x + c * d, y + s * d); if (was >= 0.22 && k < 0.22) { const e = d - 0.25, px = x + c * e, py = y + s * e, h = 0.3, gx = kerb(px + h, py) - kerb(px - h, py), gy = kerb(px, py + h) - kerb(px, py - h); if (hypot(gx, gy) < 0.3) break; const face = atan2(-gy, -gx), m = kerb(px, py) - 0.24; bd = d; b = { x: px + cos(face) * m, y: py + sin(face) * m, face }; break; } was = k; } } return b; }
 
 export function createFight(F) {
-  const { play, bodies, voice, self, react } = F, { me, ui, store, ctl, walk } = play; let bout = null, H = null, foe = null, q = null, shoveT = -9, push = null; const w2 = [0, 0];
+  const { play, bodies, voice, self, react } = F, { me, ui, store, ctl, walk } = play; let bout = null, round = 0, H = null, foe = null, q = null, shoveT = -9, push = null; const w2 = [0, 0];
   const world = () => play.world || walk.ins?.world, kerb = (x, y) => walk.people.walkers.ground.kerb(x, y);
   const ring = createRing(play, (a, b, x, y, z) => { try { return world()?.clear?.(a, b, x, y, z) ?? 1; } catch { return 1; } });
   const knock = (vx, vy) => { push = [vx, vy]; };
@@ -53,6 +53,11 @@ export function createFight(F) {
     if (bout) return h.free(); foe = p; H = h; q = voice.who(p); H.why = 'fight'; bout = createBout({ brave: q.brave }); H.pose('guard', 0).face(me).look(me); H.go(0, 0, { of: me, near: 1.12, v: 1.9, late: 1e9 }); voice.say(p, 'fight', { force: true, loose: true }); self.eyes = p; ctl.take('jump'); ctl.take('shove'); play.emit('fight', { who: p, on: true }); play.law?.crime?.('fight', { x: p.x, y: p.y, who: p }); store.add('fights'); play.sound('gasp', p, 0.6);
     if (ctl.st.touch) ui.pads([{ k: 'shove', label: 'Hit', icon: ui.icon(FIST), big: true }, { k: 'block', label: 'Block', icon: ui.icon(SHIELD), hold: true }, { k: 'jump', label: 'Step aside', icon: ui.icon(STEP) }]); if ((store.flag('fightkeys') || 0) < 3) { store.flag('fightkeys', (store.flag('fightkeys') || 0) + 1); ui.note(ctl.st.touch ? 'The fist hits, the shield blocks, the arrow steps aside. Or just walk away.' : 'X hits, Shift blocks, Space steps aside. Or just walk away.', { title: 'Fists', ms: 8000 }); }
     F.after(0.6, () => bout && react.scare(p.x, p.y, 15, 'fight')); F.after(5, () => { if (!bout) return; const o = react.near(p.x, p.y, 15, (c) => c !== p && c.folk?.why === 'look')[0]; if (o) { o.folk.pose('call', 14); voice.say(o, 'copcall', { force: true, loose: true, far: 20 }); play.emit('copcall', { x: p.x, y: p.y }); } });
+  }
+  /** Something stands between the two (a bin, a pole): he takes a step round it, to where he sees the player and there is room. */
+  function around(p) {
+    const W = world() || walk.streets; if (!W?.collide) return; const a = atan2(p.y - me.y, p.x - me.x), free = (x, y) => { w2[0] = x; w2[1] = y; W.collide(w2, 0.24); return hypot(w2[0] - x, w2[1] - y) < 0.05; }, way = (ax, ay, bx, by) => { for (let k = 1; k <= 6; k++) if (!free(ax + ((bx - ax) * k) / 6, ay + ((by - ay) * k) / 6)) return false; return true; };
+    for (const r of [1.7, 2.2, 1.35]) for (const o of [0.6, -0.6, 1.1, -1.1, 1.7, -1.7, 2.3, -2.3]) { const x = me.x + cos(a + o) * r, y = me.y + sin(a + o) * r; if (way(p.x, p.y, x, y) && way(x, y, me.x + cos(a + o) * 1.1, me.y + sin(a + o) * 1.1)) { H.go(x, y, { near: 0.2, v: 1.9, late: 1.8 }); return; } }
   }
   function finish() { const b = bout; bout = null; if (!b) return; self.eyes = null; me.aim = false; self.pose(''); ui.pads(null); play.emit('fight', { who: foe, on: false, over: b.over }); }
   function end() {
@@ -85,7 +90,7 @@ export function createFight(F) {
     },
     update(dt) {
       if (push) { const k = Math.exp(-dt * 6); w2[0] = me.x + push[0] * dt; w2[1] = me.y + push[1] * dt; if (me.mode !== 'down') { world()?.collide?.(w2, 0.32); me.x = w2[0]; me.y = w2[1]; } push[0] *= k; push[1] *= k; if (hypot(push[0], push[1]) < 0.08) push = null; }
-      if (bout) { if (!foe || foe.dead || H.T || play.vehicle || play.busy) { bout.over ||= 'left'; if (foe && !foe.dead && !H.T) end(); else finish(); return; } me.aim = !me.first; const e = wrap(atan2(foe.y - me.y, foe.x - me.x) - me.yaw); me.yaw = wrap(me.yaw + max(-3.4 * dt, min(3.4 * dt, e * min(1, dt * 6)))); if (!H.goal) H.go(0, 0, { of: me, near: 1.12, v: 1.9, late: 1e9 }); }
+      if (bout) { if (!foe || foe.dead || H.T || play.vehicle || play.busy) { bout.over ||= 'left'; if (foe && !foe.dead && !H.T) end(); else finish(); return; } me.aim = !me.first; const e = wrap(atan2(foe.y - me.y, foe.x - me.x) - me.yaw); me.yaw = wrap(me.yaw + max(-3.4 * dt, min(3.4 * dt, e * min(1, dt * 6)))); if (bout.apart < 0.1) round = 0; else if (bout.apart > round + 1.2 && hypot(foe.x - me.x, foe.y - me.y) < 4) { round = bout.apart + 1; around(foe); } if (!H.goal) H.go(0, 0, { of: me, near: 1.12, v: 1.9, late: 1e9 }); }
       else if (ctl.take('shove') && !play.tied && !me.seat) shove();
     },
     reset() { ring.reset(); bout = null; H = foe = null; push = null; me.aim = false; if (me.mode === 'down') me.mode = 'idle'; ui.pads(null); self.stop(); },
