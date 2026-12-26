@@ -59,6 +59,9 @@ test('on the stairs down to the subway the lens stays in the well and sees the p
     }
   }
 });
+test('a long wall ends where it ends: one sees past its corner', () => {
+  assert.equal(cross(-1, 0.3, 4, 0, 0, -60, 0, 0), 1, 'a wall of 60 m reaches 0.3 m beyond its end'); assert.ok(cross(-1, 0.05, 4, 0, 0, -60, 0, 0) < 1, 'a gap at the corner'); assert.ok(cross(-1, 0.02, 4, 0, 0, -3, 0, 0) < 1);
+});
 test('turning the view against a house, the lens gives way before the wall and not all at once', () => {
   let most = 0, where = ''; for (const w of [1.2, 2.2, 3]) for (const m of [1.6, 2.4, 3.2]) for (const g of [1, -1]) { const E = createEye(), world = { height: () => 0.15, clear: (ax, ay, bx, by) => cross(ax, ay, bx - ax, by - ay, -40, m, 40, m), things: () => ({ posts: [], boxes: [], hang: [] }) }; let last = null, turn = 0;
     for (let t = 0; t < 14; t += DT) { const v = w * min(1, t / 0.3); turn += v * DT * g; const e = E.update(DT, world, { x: 0, y: 0, z: 0.15, h: 1.55, lagX: 0, lagY: 0, yaw: turn, pitch: -0.1, D: 4.15 }); if (last && t > 0.5) { const d = max(0, last - e.dist); if (d > most) { most = d; where = `${w} rad/s, wall ${m} m away`; } } last = e.dist; } }
