@@ -26,3 +26,11 @@ test('the light between the houses knows no house where the terrace stands, and 
   assert.match(readFileSync(new URL('../src/walk/gfx/volume.worker.js', import.meta.url), 'utf8'), /fromRecords\(q\.list\.filter\(\(b\) => !TERRACE\.bins\.includes\(b\.bin\)\)/);
   for (let v = -58.7; v < -53; v += 0.1) for (const s of [-1, 1]) for (const u of [10.1, 10.6, 11.2]) { const z = v < -56.4 ? 23.26 + ((v + 58.8) / 2.4) * 0.04 : v < -55.4 ? 23.3 + (v + 56.4) * 0.07 : 23.37; const up = L(s * u, v) - z; assert.ok(up < 0.01, `${s * u} ${v.toFixed(1)}: ${up}`); }
 });
+test('whoever walks gets up and down all three flights, and through no wall and over no balustrade', async () => {
+  const { createClimb } = await import('../src/walk/climb/index.js'), C = createClimb({ low: false, material: () => ({}) });
+  const walk = (a, b) => { const p = world(...a), q = world(...b), P = [...p]; for (let i = 0; i < 3000; i++) { const d = Math.hypot(q[0] - P[0], q[1] - P[1]), o = [...P]; if (d < 0.06) return true; P[0] += ((q[0] - P[0]) / d) * 0.05; P[1] += ((q[1] - P[1]) / d) * 0.05; C.collide(P, 0.3, Math.max(B.KERB, C.lift(...o)), ...o); } return false; };
+  for (const [a, b] of [[[-17.9, -38], [-17.9, -61]], [[17.9, -61], [17.9, -38]], [[0.6, -105], [0.6, -80.5]], [[0.6, -80.5], [0.6, -105]], [[-20, -61], [20, -61]]]) assert.ok(walk(a, b), `from ${a} to ${b} he is held`);
+  for (const [a, b] of [[[0, -45], [0, -60]], [[0, -60], [0, -45]], [[-13, -50], [-9, -50]], [[0.6, -70], [0.6, -85]], [[-6, -90], [2, -90]], [[-28, -50], [-20, -50]]]) assert.ok(!walk(a, b), `from ${a} to ${b} he goes through the stone`);
+  // a landing at the head: no dip between the last step and the terrace
+  for (const u of [-17.9, 17.9]) for (let v = -56.9; v > -59.5; v -= 0.1) { const [x, y] = world(u, v), h = hills.land(x, y) + Math.max(B.KERB, C.lift(x, y)); assert.ok(Math.abs(h - 23.27) < 0.09, `${u} ${v.toFixed(1)}: ${h}`); }
+});

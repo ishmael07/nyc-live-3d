@@ -8,7 +8,7 @@ export const world = (u, v) => [AT[0] + u * cos(AT[2]) - v * sin(AT[2]), AT[1] +
 export const frame = (x, y) => { const a = x - AT[0], b = y - AT[1]; return [a * cos(AT[2]) + b * sin(AT[2]), b * cos(AT[2]) - a * sin(AT[2])]; };
 /** A straight flight from (u, v0) along v (way: 1 or -1), steps in runs with landings between them: what flights.js plans for the step streets, here as it was built. */
 function flight(u, v0, way, w, z0, z1, runs, rest, go) {
-  const n = runs.reduce((a, b) => a + b, 0), r = (z1 - z0) / n, parts = []; z0 += KERB; z1 += KERB; let s = 0, z = z0; runs.forEach((k, i) => { if (i) { parts.push({ a: s, b: s + rest, za: z, zb: z, n: 0 }); s += rest; } parts.push({ a: s, b: s + k * go, za: z, zb: z + k * r, n: k }); s += k * go; z += k * r; }); parts[parts.length - 1].zb = z1;
+  const n = runs.reduce((a, b) => a + b, 0), r = (z1 - z0) / n, parts = []; z0 += KERB; z1 += KERB; let s = 0, z = z0; runs.forEach((k, i) => { if (i) { parts.push({ a: s, b: s + rest, za: z, zb: z, n: 0 }); s += rest; } parts.push({ a: s, b: s + k * go, za: z, zb: z + k * r, n: k }); s += k * go; z += k * r; }); parts[parts.length - 1].zb = z1; parts.push({ a: s, b: s + 1.4, za: z1, zb: z1, n: 0 }); s += 1.4; // a landing at the head, over the last of the slope
   const a = world(u, v0), b = world(u, v0 + way * s), x = [a[0], b[0]], y = [a[1], b[1]]; return { L: s, w, x, y, s: [0, s], parts, r, go, z0, z1, n, deep: 0, dig: 0, built: true, name: 'Bethesda Terrace, Central Park', x0: Math.min(...x) - w, x1: Math.max(...x) + w, y0: Math.min(...y) - w, y1: Math.max(...y) + w };
 }
 /** West and east of the front, then the one from the Mall. */
