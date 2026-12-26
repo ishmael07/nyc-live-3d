@@ -19,7 +19,7 @@ hunt() {
     case $kind in
       quick) step "H.alone(true); H.still(); return 1"; step "return await H.rail({way:8})"; step "await H.event('scale',()=>w.view.setScale(.9)); w.view.setScale(1); return 1"; step "H.alone(true); const o=await H.turn(); return [o.jumps, o.light.join(' ')]";;
       still) step "H.alone(true); H.still({shimmer:$([ $id = dumbo ] || [ $id = gwb ] || [ $id = roosevelt-74 ] && echo true || echo false)}); return 1";;
-      ways)  step "H.alone(true); return await H.rail({way:12})"; step "const o=await H.rail({way:12,back:-12}); H.alone(false); return o"; step "return (await H.walk(20)).jumps"; step "H.alone(true); return (await H.turn()).jumps";;
+      ways)  step "H.alone(true); return await H.rail({way:12})"; step "const o=await H.rail({way:12,back:-12}); H.alone(false); return o"; step "H.alone(true); const o=(await H.walk(20)).jumps; H.alone(false); return o"; step "return (await H.walk(12)).jumps"; step "H.alone(true); return (await H.turn()).jumps";;
       jumps) step "await H.event('scale down',()=>w.view.setScale(.8)); await H.event('scale up',()=>w.view.setScale(1)); return 1"; step "await H.event('hour',()=>{ __hour(19.5) }); return 1"; step "await H.event('rain',()=>w.weather.set('rain')); return 1"; step "await H.event('leap',()=>me.place(me.x+60,me.y,me.z,me.yaw)); return 1"; step "await H.event('view',()=>{me.first=!me.first}); return 1";;
       ties)  ST=560 step "H.alone(true); return await H.blame(${TIES:-2})";;
       deep)  step "return await H.pace()"; step "return await H.long()";;

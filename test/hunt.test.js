@@ -10,6 +10,7 @@ test('a clean pair with a step of noise is no finding of any kind', () => {
   const a = base(), b = noise(a), c = noise(a), d = plain(); assert.equal(X.unequal(a, b, 1), 0); assert.equal(X.pop(a, b, W, H).score, 0); assert.equal(X.holes(d, W, H).length, 0); assert.equal(X.dots(b, W, H).length, 0); assert.equal(X.grain(b, W, H).length, 0);
   assert.equal(X.dead(a, d, W, H).length, 0); assert.equal(X.shimmer(a, b, c, W, H).length, 0); assert.equal(X.ties(a, b, d, W, H).length, 0);
 });
+test('the share of the picture that has lost its past', () => { const m = new Float32Array(40); assert.equal(X.doubt(m), 0); m[3] = 0.35; m[7] = 0.6; assert.equal(X.doubt(m), 0.2); });
 test('a thing that pops up is found with its place', () => { const q = X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H); assert.ok(q.score > 1, `score ${q.score}`); assert.deepEqual([q.tiles[0].x, q.tiles[0].y], [4, 2]); assert.equal(X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H, { far: () => 3, past: 4 }).score, 0, 'he has gone past it'); assert.equal(X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H, { far: () => 5, past: 4 }).score, q.score); });
 test('a crack in the ground is a hole, a wire before the sky is none', () => {
   const d = plain(12); for (let x = 40; x < 60; x++) d[50 * W + x] = 900; const L = X.holes(d, W, H); assert.equal(L.length, 1); assert.equal(L[0].n, 20); const s = plain(1e5); for (let x = 0; x < W; x++) s[30 * W + x] = 15; assert.equal(X.holes(s, W, H).length, 0, 'sky round a wire');
