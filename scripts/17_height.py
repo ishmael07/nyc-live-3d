@@ -683,11 +683,11 @@ def save(name, T, what):
     os.replace(W + name, MAP + name); n = [len(d) for _, d in T]; log(name, len(n), 'squares', round(os.path.getsize(MAP + name) / 1e6, 2), 'MB, mean', int(np.mean(n)), 'largest', max(n))
 def shipped():
     """the points as they are shipped: in the last 60 m before a square that nobody has, the ground runs into the far one. The laser's own noise is calmed: a point within 12 cm of the mean round it takes the mean, which makes the file a tenth smaller"""
-    from scipy.ndimage import convolve; K = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
+    from scipy.ndimage import convolve; from scipy import ndimage as nd; K = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
     H = grid('ground.i2', '<i2', SH); G = F // 2; own = np.zeros((NY + 2, NX + 2), bool); S = wanted()
     for x, y in S: own[TY1 - y + 1, x - TX0 + 1] = True
     def tile(x, y):
-        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; q = corner(x, y); C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); wet = (h < -2.5 / STEP) | (h < 1 / STEP) & (sea(q[0] + C * CELL * 2, q[1] + Q * CELL * 2) > 12); wet = nd.binary_dilation(np.pad(wet, 2, 'edge'), np.ones((3, 3)), 2)[2:-2, 2:-2]; h = np.where(wet & (h < SEA / STEP), SEA / STEP, h); o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
+        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; q = corner(TX0, TY1); v = np.arange(-4, G + 5); C, Q = np.meshgrid(v + i + 2, v + j + 2); w = np.asarray(H[np.clip(v + j + 2, 0, SH[0] - 1)][:, np.clip(v + i + 2, 0, SH[1] - 1)]).astype(float); wet = nd.binary_dilation((w < -2.5 / STEP) | (w < 1 / STEP) & (sea(q[0] + C * CELL * 2, q[1] + Q * CELL * 2) > 12), np.ones((3, 3)), 2)[3:-3, 3:-3]; C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); h = np.where(wet & (h < SEA / STEP), SEA / STEP, h); o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
         if not o.all():
             d = np.full(h.shape, 99.)
             for a in range(3):
