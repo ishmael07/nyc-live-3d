@@ -70,7 +70,7 @@ async function boot() {
   registerProtocol(maplibregl);
   const map = new maplibregl.Map({
     container: 'map', style: buildStyle(env, { baseUrl: BASE, quality }), center: [-73.9855, 40.7485], zoom: phone ? 14.2 : 14.8, pitch: 58, bearing: -24,
-    minZoom: 9, maxZoom: 23, maxPitch: 80, maxBounds: [[-74.75, 40.25], [-73.2, 41.15]], attributionControl: { compact: true }, canvasContextAttributes: { antialias: quality !== 'low' }, pixelRatio: sharpness(quality, devicePixelRatio, innerWidth, innerHeight), fadeDuration: 150,
+    minZoom: 9, maxZoom: 23, maxPitch: 80, maxBounds: [[-74.75, 40.25], [-73.2, 41.15]], attributionControl: { compact: true }, canvasContextAttributes: { antialias: quality !== 'low' && (devicePixelRatio < 1.75 || power.kind > 1) /* four samples for each point of a fine screen are a tenth of what a laptop's memory can carry, and the walk, which smooths its edges itself, pays for them too */ }, pixelRatio: sharpness(quality, devicePixelRatio, innerWidth, innerHeight), fadeDuration: 150,
   });
   map.touchZoomRotate.enableRotation(); map.dragRotate.enable();
   const live = new Live({ net, bus, loadTimetable: async () => new Timetable(await J('timetable.json'), net) });
