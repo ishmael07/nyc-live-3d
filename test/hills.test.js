@@ -60,3 +60,7 @@ test('a room behind a door is level, in the shader and for the feet, and the hil
   L.room(d, 6, 10); const at = (u, v) => [d.ox + d.tx * u - d.ty * v, d.oy + d.ty * u + d.tx * v]; for (const [u, v] of [[0.1, 0.1], [5.9, 9.9], [3, 5]]) assert.equal(hills.h(...at(u, v)), 12.5); for (const [u, v] of [[3, -0.3], [3, 10.4], [-0.4, 5], [6.4, 5]]) assert.notEqual(hills.h(...at(u, v)), 12.5); assert.deepEqual(hills.grade(...at(3, 5)), [0, 0]); assert.equal(HILL.uHr.value[1].z, 1);
   L.room(null); assert.equal(hills.room, null); assert.equal(HILL.uHr.value[1].z, 0); assert.notEqual(hills.h(...at(3, 5)), 12.5); hills.on = was;
 });
+test('the ground under the player is asked for again when others have pushed it out', async () => {
+  const x = 4636, y = 13494, L = createHills({ base: 'http://x/data/map/' }); L.look(x, y); await hills.around(x, y); L.look(x, y); assert.ok(L.ready(x, y)); // the map, the great bridges and the relief ask for squares of the whole city, and only so many are kept
+  for (let i = 0; i < 14; i++) await hills.around(-9000 + 2800 * (i % 5), -16000 + 2800 * Math.floor(i / 5)); assert.ok(!hills.settled(x, y, 120), 'they are gone: this test asks for enough'); let k = 0; for (; k < 240 && !L.ready(x, y); k++) { L.look(x, y); await new Promise((r) => setTimeout(r, 5)); } assert.ok(L.ready(x, y), 'no street comes any more'); console.log(`  back after ${k} pictures`);
+});

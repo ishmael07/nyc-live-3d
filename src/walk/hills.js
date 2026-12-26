@@ -151,8 +151,9 @@ export function createHills({ base, on, shared = false, low = false }) {
     else { const ox = X * SIZE - OFFSET[0], oy = Y * SIZE - OFFSET[1]; for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) cells[(y0 + j) * N + x0 + i] = Math.round(hills.wide(ox + i * CELL, oy + j * CELL) / STEP); } near.needsUpdate = true;
   }
   const R = MELT[1] + 30, lo = (v) => floor((v - R) / SIZE), hi = (v) => floor((v + R) / SIZE);
+  let beat = 0;
   function look(x, y) {
-    if (!hills.on) return; if (abs(x - ax) + abs(y - ay) > 40) { ax = x; ay = y; hills.around(x, y).catch(() => { ax = 1e9; }); }
+    if (!hills.on) return; if (abs(x - ax) + abs(y - ay) > 40 || (++beat > 3 && (beat > 40 || !hills.settled(x, y, 160)))) { beat = 0; /* also where he stands still: only so many squares are kept, and the map and the great bridges ask for those of the whole city */ ax = x; ay = y; hills.around(x, y).catch(() => { ax = 1e9; }); }
     const f = hills.region; if (f && f !== far) { far = f; HILL.uHf.value.dispose(); HILL.uHf.value = texture(f.h, f.n); HILL.uHg.value.set(f.x, f.y, 1 / f.cell, f.n); slots.fill(''); }
     if (!far) return; const X = x + OFFSET[0], Y = y + OFFSET[1], X0 = B * floor((floor(X / SIZE) - 2) / B), Y0 = B * floor((floor(Y / SIZE) - 2) / B); HILL.uHo.value.set(X0 * SIZE - OFFSET[0], Y0 * SIZE - OFFSET[1], 1 / CELL, STEP / (2 * CELL));
     for (let i = lo(X); i <= hi(X); i++) for (let j = lo(Y); j <= hi(Y); j++) { const t = hills.square(i, j), k = (((j % B) + B) % B) * B + (((i % B) + B) % B), id = `${i},${j},${t ? 1 : 0}`; if (slots[k] === id) continue; slots[k] = id; put(i, j, t); }
