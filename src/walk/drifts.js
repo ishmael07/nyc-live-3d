@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit, Herd, kitMaterial } from './kit.js';
 import { W } from './shade.js';
 import { CS } from './tile.js';
+import { PACK } from './pack.js';
 const { min, max, hypot, atan2, abs, floor, exp, sin, cos, PI } = Math, REACH = 46, STEP = 1.9;
 const hash = (a, b = 0, c = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483587 | 0); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const soft = (x, y, k) => { const i = floor(x), j = floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = hash(i, j, k), b = hash(i + 1, j, k), c = hash(i, j + 1, k), d = hash(i + 1, j + 1, k); return a + (b - a) * u + (c - a + (a - b - c + d) * u) * v; };
@@ -40,7 +41,7 @@ export function createDrifts({ streets, low, group }) {
   streets.on.add.push(() => { ver = -1; }); streets.on.drop.push((c) => { made.delete(c); ver = -1; });
   return { get left() { return left; },
     update(dt, x, y) {
-      const s = W.uUnder.value > 0.5 ? 0 : W.uSnow.value, want = max(0, min(1, (s - 0.3) / 0.45)); left = want > left ? min(want, left + dt * 0.4) : max(want, left - dt / 240); if (left < 0.03) { if (kinds) for (const h of kinds) h.mesh.visible = false; was = 0; return; }
+      left = W.uUnder.value > 0.5 ? 0 : max(0, min(1, PACK.uPlow.value.y / 0.3)); /* the bank of the one snow store (pack.js): it grows, melts and goes with the season */ if (left < 0.03) { if (kinds) for (const h of kinds) h.mesh.visible = false; was = 0; return; }
       if ((t -= dt) > 0 && hypot(x - x0, y - y0) < 9 && ver === streets.version && abs(was - left) < 0.04) return; if (t > 0 && ver !== streets.version) return; t = 0.6; ver = streets.version; x0 = x; y0 = y; was = left; kinds ||= [1, 2, 3].map((q) => new Herd(heap(q, low), mat, group, { cast: !low }));
       const R = [[], [], []]; let few = 0; for (const c of streets.chunks.values()) { if (!c?.ox || abs(c.ox + CS / 2 - x) > REACH + CS || abs(c.oy + CS / 2 - y) > REACH + CS) continue; const near = streets.around(c.ox + CS / 2, c.oy + CS / 2, CS), n = near.filter(Boolean).length; let L = made.get(c); if (!L || L.n < n) { if (few++) ver = -1; else L = list(c, near, n); } for (const q of L || []) { const d = hypot(q[0] - x, q[1] - y); if (d > REACH) continue; const e = left * min(1, (REACH - d) / 14); R[floor(hash(Math.round(q[0]), Math.round(q[1]), 9) * 3)].push([q[0], q[1], q[2] - (1 - e) * 0.04, q[3], q[4] * (0.7 + 0.3 * left), undefined, 0, 0, q[5] * e * 2]); } }
       kinds.forEach((h, i) => { h.drop('all'); h.add('all', R[i]); h.flush(); }); } };
