@@ -33,7 +33,7 @@ export class Row {
     return true;
   }
   flush() { const a = this.at, n = this.n; for (const m of this.meshes) { m.count = n; m.visible = n > 0; } send(this.matrix, a[0], a[1]); send(this.color, a[2], a[3]); for (const k in this.extra) send(this.extra[k], a[4], a[5]); a[0] = a[2] = a[4] = 1e9; a[1] = a[3] = a[5] = -1; for (let i = n; i < this.cap && this.own[i]; i++) this.own[i] = null; this.n = 0; }
-  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); } }
+  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); /* gives the buffers of the places and colours back, which belong to no geometry */ } }
 }
 /** The body as the sun sees it: a finger's width inside the one we see, or it would throw shadows on its own doors. */
 function hollow(lod, by) {
@@ -42,27 +42,34 @@ function hollow(lod, by) {
   for (const [k, [a, b]] of Object.entries(lod.userData.parts).sort((p, q) => p[1][0] - q[1][0])) { const s = L.length; for (let i = a; i < a + b; i += 3) if (K.getX(I[i]) !== 10) L.push(I[i], I[i + 1], I[i + 2]); P[k] = [s, L.length - s]; }
   g.setIndex(L); g.userData.parts = P; g.boundingSphere = lod.boundingSphere; g.boundingBox = lod.boundingBox; return g;
 }
+/** Fetched when the first of its kind comes this near, in metres (before that the computed body stands in, out there nobody sees the difference); from FULL metres on with its full picture. Whatever has not come near is fetched one by one once the street has been quiet for a while: at the start everything else is waiting for the same line. */
+export const NEAR = [90, 55], FULL = 20, QUIET = 90, PAUSE = 6;
 export function createFleet({ group, low, files = { loadModel, loadPicture } }) {
   // for each level: room for one model, how far it reaches in metres seen through the usual lens, how many cars of all models at most
   const CAP = low ? [0, 4, 30, 160] : [5, 20, 70, 400], FAR = low ? [0, 9, 34] : [8, 24, 62], MOST = low ? [0, 2, 9] : [2, 6, 17], reach = FAR.slice(), used = [0, 0, 0, 0], more = [0, 0, 0] /* how many would come in if a level reached one step farther */, step1 = (i) => min(FAR[i], reach[i] * 1.01 + 0.02), models = new Map(), unseen = new THREE.MeshBasicMaterial({ visible: false });
   // The programs are built beside the page (gfx/warm.js), and what wears one that is not ready is left out of the picture. So somebody wears them all from the start: no car goes missing when the first of its kind comes round the corner.
   const some = numbers(Object.values(TABLE)[0], null, low), wardrobe = [['near'], ['glass'], ['far'], ['near', true], ['glass', true]].map(([what, doors]) => { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['kit', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const o = new THREE.InstancedMesh(g, carPaint(what, some, { low, doors }), 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.count = 0; o.visible = false; o.frustumCulled = false; o.userData.still = true; group.add(o); return o; });
-  let renderer = null, busy = 0, frame = 0, lens = 1, ex = 0, ey = 0, ez = 0, dt = 0.016, time = 0;
+  let renderer = null, busy = 0, idle = QUIET, frame = 0, lens = 1, ex = 0, ey = 0, ez = 0, dt = 0.016, time = 0;
   function build(M) { // a level a frame, so that nothing stops
-    const { lods } = M.got, U = (M.U ||= numbers(M.I, M.pic, low)), mats = (M.mats ||= { near: carPaint('near', U, { low }), glass: carPaint('glass', U, { low }), far: carPaint('far', U, { low }) }), i = M.rows.length;
+    const { lods } = M.got, U = (M.U ||= Object.assign(numbers(M.I, null, low), { uCarPic: M.pic })), mats = (M.mats ||= { near: carPaint('near', U, { low }), glass: carPaint('glass', U, { low }), far: carPaint('far', U, { low }) }), i = M.rows.length;
     if (i < 4) { const r = CAP[i] ? new Row(CAP[i], lods[i], i < 2 ? [[mats.near, 'solid'], [mats.glass, 'glass', { still: true }]] : [[mats.far, null]]) : null; M.rows.push(r); if (r) for (const m of r.meshes) group.add(m); return; }
     M.sun = [new Row(low ? 12 : 40, hollow(lods[2], 0.022), [[unseen, 'solid', { cast: 7, still: true }]]), new Row(low ? 160 : 300, hollow(lods[3], 0.03), [[unseen, null, { cast: 6, still: true }]])]; for (const r of M.sun) for (const m of r.meshes) group.add(m); M.ready = true; M.got = null;
   }
   function load() {
-    if (busy > (low ? 0 : 1)) return; let best = null; for (const M of models.values()) if (!M.ready && !M.asked && time > M.wait && M.near < 1e9 && (!best || M.near < best.near)) best = M; if (!best) return; best.asked = true; busy++; const f = `walk/cars/${best.name}`;
-    Promise.all([files.loadModel(`${f}.mdl`), files.loadPicture(renderer, `${f}${low ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8 })]).then(([m, t]) => { best.got = m; best.pic = t; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = false; best.wait = time + 60; }).finally(() => { busy--; });
+    if (busy > (low ? 0 : 1)) return; let best = null; for (const M of models.values()) if (!M.ready && !M.asked && time > M.wait && M.near < (time > idle ? 1e9 : NEAR[+low] ** 2) && (!best || M.near < best.near)) best = M; if (!best) return sharpen(); best.asked = true; busy++; idle = Math.max(idle, time + PAUSE); const f = `walk/cars/${best.name}`, small = low || best.near > FULL * FULL;
+    Promise.all([files.loadModel(`${f}.mdl`), files.loadPicture(renderer, `${f}${small ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8 })]).then(([m, t]) => { best.got = m; best.pic.value = t; best.full = !small; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = false; best.wait = time + 60; }).finally(() => { busy--; });
   }
-  const of = (name) => { let M = models.get(name); if (!M) { models.set(name, (M = { name, I: TABLE[name], near: 1e9, wait: 0, asked: false, got: null, ready: false, rows: [], sun: null, like: null })); if (TABLE[LIKE[name]]) M.like = of(LIKE[name]); } return M; };
+  /** The full picture for the nearest model that has only the small one: it takes its place without a step, as the coarse levels of both are the same. */
+  function sharpen() {
+    if (low) return; let best = null; for (const M of models.values()) if (M.ready && !M.full && time > M.wait && (M.near < FULL * FULL || M.room) && (!best || M.near < best.near)) best = M; if (!best) return; best.full = true; busy++;
+    files.loadPicture(renderer, `walk/cars/${best.name}.ktx2`, { srgb: false, aniso: 8 }).then((t) => { if (live !== api) return t.dispose(); const was = best.pic.value; best.pic.value = t; was?.dispose(); }, () => { best.full = false; best.wait = time + 60; }).finally(() => { busy--; });
+  }
+  const of = (name) => { let M = models.get(name); if (!M) { models.set(name, (M = { name, I: TABLE[name], near: 1e9, wait: 0, asked: false, got: null, pic: { value: null }, full: false, ready: false, rows: [], sun: null, like: null })); if (TABLE[LIKE[name]]) M.like = of(LIKE[name]); } return M; };
   const api = {
     models, used, reach, low,
     /** Has the model of that name been fetched, so that it can be drawn? */
     ready: (name) => !!models.get(name)?.ready,
-    /** What the car one sits in is drawn with: { I: its row in table.js, pic, lod: the model of the street, more: all that a driver sees of the inside, null while it is on its way (then the street's own has to do), done: nothing more will come }. null as long as there is nothing. */
+    /** What the car one sits in is drawn with: { I: its row in table.js, pic: { value } the picture, a finer one may take its place, lod: the model of the street, more: all that a driver sees of the inside, null while it is on its way (then the street's own has to do), done: nothing more will come }. null as long as there is nothing. */
     inside(name) {
       const M = models.get(name); if (!M?.ready) return null; let R = M.room; if (R) return R; R = M.room = { I: M.I, pic: M.pic, lod: (M.rows[0] || M.rows[1]).lod, more: null, done: false };
       files.loadModel(`walk/cars/${name}.in.mdl`).then(({ lods }) => { R.more = lods[0]; /* the one car somebody sits in: in full on a phone too, the file is here anyway */ }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
@@ -82,7 +89,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture } }) 
       if (renderer) load(); let one = true; for (const M of models.values()) { if (M.got && !M.ready && one) { build(M); one = false; } if (M.ready) { for (const r of M.rows) r?.flush(); for (const r of M.sun) r.flush(); } }
       for (let i = 0; i < 3; i++) if (used[i] > MOST[i]) reach[i] *= 0.97; else if (used[i] + more[i] <= MOST[i]) reach[i] = step1(i); // a jam brings more cars near than one can pay for: the levels draw closer. Farther again only if nobody comes in who would be one too many: else cars that stand still changed their level all the time, each time as two sets of dots
     },
-    dispose() { if (live === api) live = null; for (const o of wardrobe) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } for (const M of models.values()) { for (const r of M.rows) r?.dispose(); for (const r of M.sun || []) r.dispose(); M.pic?.dispose(); for (const k in M.mats) M.mats[k].dispose(); } models.clear(); unseen.dispose(); },
+    dispose() { if (live === api) live = null; for (const o of wardrobe) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } for (const M of models.values()) { for (const r of M.rows) r?.dispose(); for (const r of M.sun || []) r.dispose(); M.pic.value?.dispose(); for (const k in M.mats) M.mats[k].dispose(); } models.clear(); unseen.dispose(); },
   };
   return (live = api);
 }

@@ -8,6 +8,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { TilesRenderer, WGS84_ELLIPSOID } from '3d-tiles-renderer';
 import { GoogleCloudAuthPlugin, GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { createPhotoGround } from './photo-ground.js';
+import { dataUrl as kept } from './source.js';
 import { MERC_PER_M, OX, OY, ORIGIN, toLocal } from '../geo.js';
 
 const RAD = Math.PI / 180, PUSH = 0.7; // metres the photo surface gives way, so wheels are not buried in a bumpy street
@@ -131,7 +132,7 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, 
 }
 
 async function loadTerrain(url) {
-  const [meta, img] = await Promise.all([fetch(url + 'terrain.json').then((r) => r.json()), fetch(url + 'terrain.png').then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
+  const [meta, img] = await Promise.all([fetch(kept(url + 'terrain.json')).then((r) => r.json()), fetch(kept(url + 'terrain.png')).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
   const { w, h, z } = meta, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); img.close();
   const px = g.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; c.width = c.height = 0;
   const texture = new THREE.DataTexture(d, w, h, THREE.RedFormat); texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;

@@ -61,3 +61,6 @@ test('firs stand behind the windows from the first of December to the sixth of J
   assert.equal(at('2026-12-24T20:00:00Z'), 1); assert.equal(at('2026-12-01T03:00:00Z'), 0, 'still November there'); assert.equal(at('2027-01-07T03:00:00Z'), 1, 'still the sixth there'); assert.equal(at('2027-01-08T12:00:00Z'), 0); assert.equal(at('2026-07-04T12:00:00Z'), 0);
 });
 test('the sides of sills find their places in the light program', () => { for (const [a] of RETURNS) assert.equal(SUN.split(a).length, 2, a); });
+test('the sun that falls into a shop asks for its shadow with the same taps in every pixel, and nothing else does', () => {
+  const m = createMaterials({ low: false }), glass = Object.values(m).flat().map((q) => q?.fragmentShader || '').filter((s) => s.includes('vec3 g_light(')); assert.ok(glass.length); for (const s of glass) { assert.match(s, /gStill=1\.; l\+=uSunE\*face\*k\*\.26\*sunVis\([^;]*; gStill=0\.;/); assert.equal(s.match(/gStill=1\./g).length, 1); assert.match(s, /float r1=gStill>0\.\?\.5:ignW\(/); }
+});

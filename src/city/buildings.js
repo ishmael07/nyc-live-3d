@@ -1,6 +1,7 @@
 // 3D New York: streams baked building tiles, draws them with procedural facades, real sun shadows and trees.
 //   const b = createBuildings({ map, env, quality: 'high' | 'low' });  sceneLayer.addModule(b);
 import { hills } from '../height.js';
+import { dataUrl as kept } from './source.js';
 import { liftAt } from '../walk/hills.js';
 import { wordTexture } from './words.js';
 import * as THREE from 'three';
@@ -57,7 +58,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
   U.uWater.value.needsUpdate = true;
-  fetch(dataUrl + 'water.json').then((r) => r.json()).then((m) => new THREE.TextureLoader().load(dataUrl + 'water.png', (t) => { t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; U.uWater.value = t; U.uWaterB.value.set(m.x0, m.y1, m.w, m.h); map.triggerRepaint(); })).catch(() => {});
+  fetch(kept(dataUrl + 'water.json')).then((r) => r.json()).then((m) => new THREE.TextureLoader().load(kept(dataUrl + 'water.png'), (t) => { t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; U.uWater.value = t; U.uWaterB.value.set(m.x0, m.y1, m.w, m.h); map.triggerRepaint(); })).catch(() => {});
   let waterLayer = null, wantWater = water; // added on the first frame, when the style is certainly there
   const addWater = () => { if (!map.getLayer(waterLayer.id)) map.addLayer(waterLayer, 'water-anchor'); };
 

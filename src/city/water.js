@@ -1,6 +1,7 @@
 // Moving harbour water: sky reflection, ripples and sun / moon glitter on top of the flat water polygons.
 // A small raw WebGL layer placed right above the water fill, so piers, bridges and labels stay on top of it.
 import { hills } from '../height.js';
+import { dataUrl as kept } from './source.js';
 import { MERC_PER_M, OX, OY } from '../geo.js';
 
 const VS = `#version 300 es
@@ -43,7 +44,7 @@ export function createWater({ env, dataUrl }) {
       const N = 16, v = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = x / N, b = y / N, c = (x + 1) / N, d = (y + 1) / N; v.push(a, b, c, b, c, d, a, b, c, d, a, d); }
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(prevVao);
       try {
-        meta = await (await fetch(dataUrl + 'water.json')).json(); const img = await createImageBitmap(await (await fetch(dataUrl + 'water.png')).blob(), { colorSpaceConversion: 'none' });
+        meta = await (await fetch(kept(dataUrl + 'water.json'))).json(); const img = await createImageBitmap(await (await fetch(kept(dataUrl + 'water.png'))).blob(), { colorSpaceConversion: 'none' });
         this.pending = img; map.triggerRepaint();
       } catch (e) { console.warn('water', e); }
     },

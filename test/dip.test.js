@@ -1,0 +1,10 @@
+// The dip to black over a jump lasts until what comes after it can be shown.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createDip } from '../src/ui/dip.js';
+const bench = () => { let t = 0; const Q = [], on = new Set(), el = { classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } }; return { dark: () => on.has('on'), run(to) { for (;;) { Q.sort((a, b) => a.t - b.t); if (!Q.length || Q[0].t > to) break; const q = Q.shift(); t = q.t; q.f(); } t = to; }, dip: createDip(el, { now: () => t, later: (f, ms) => Q.push({ t: t + ms, f }) }) }; };
+test('a jump is done in the dark, and the picture comes back', () => { const b = bench(); let at = 0; b.dip(() => { at = b.dark() ? 1 : 2; }); assert.ok(b.dark()); b.run(180); assert.equal(at, 0); b.run(200); assert.equal(at, 1); assert.ok(b.dark()); b.run(400); assert.ok(!b.dark()); });
+test('it stays dark while something is missing, but not for ever', () => { const b = bench(); let left = true; b.dip(() => () => left); b.run(2000); assert.ok(b.dark()); left = false; b.run(2100); assert.ok(!b.dark()); const c = bench(); c.dip(() => () => true); c.run(5000); assert.ok(c.dark()); c.run(5600); assert.ok(!c.dark()); });
+test('a jump that fails leaves nobody in the dark', () => { const b = bench(); b.dip(() => { throw new Error('x'); }); assert.throws(() => b.run(200)); b.run(1000); assert.ok(!b.dark()); const c = bench(); c.dip(() => () => { throw new Error('y'); }); assert.throws(() => c.run(1000)); assert.ok(!c.dark()); });
+test('every way into and through the stations waits for its programs', () => { const s = readFileSync(new URL('../src/walk/inside.js', import.meta.url), 'utf8'), v = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.match(s, /walk\.view\.snap\(\); return \(\) => walk\.active && walk\.inside && !walk\.view\.settled;/); assert.match(v, /get settled\(\) \{ return !fresh && warm\.ready && !warm\.left; \}/); });

@@ -10,6 +10,7 @@ import { Kit, Herd, kitMaterial } from './kit.js';
 import { createFar, CROWNS, FAR as LAND, winterOf, woodsOf } from './far.js';
 import { createWork } from './work.js';
 import { PAGE, SPAN } from './ground/cells.js';
+import { letGo } from './gfx/own.js';
 import { WIND, GLSL_WIND } from './gfx/wind.js';
 import { PACK, CROWNSNOW } from './pack.js';
 import { today, crowns, tree as phaseOf, dress, shape, season, hash as rnd } from './wear.js';
@@ -225,7 +226,7 @@ ${low ? '' : `
   /** Gives one row of trees to the graphics card: j = 0 the wood, 1 what is on the cards cut out, 2 the same laid over the picture. */
   function hand(L, j) {
     const r = L.rows[j], K = L.K; let h = L.mesh[j]; if (!r.n) { if (h) { h.count = 0; h.visible = false; } return; }
-    if (!h || h.userData.max < r.n) { if (h) { h.removeFromParent(); h.dispose(); for (const k of ['sea', 'tin']) h.geometry.deleteAttribute(k); } const max1 = Math.ceil(r.n * 1.5) + 2, src = j ? L.fine : L.wood, g = new THREE.BufferGeometry(), P = L.lod ? K.wide : K.near; g.setIndex(src.index); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.setAttribute('sea', new THREE.InstancedBufferAttribute(new Float32Array(max1 * 4), 4)); if (j) g.setAttribute('tin', new THREE.InstancedBufferAttribute(new Float32Array(max1 * 3), 3));
+    if (!h || h.userData.max < r.n) { if (h) letGo(h, ['sea', 'tin']); const max1 = Math.ceil(r.n * 1.5) + 2, src = j ? L.fine : L.wood, g = new THREE.BufferGeometry(), P = L.lod ? K.wide : K.near; g.setIndex(src.index); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.setAttribute('sea', new THREE.InstancedBufferAttribute(new Float32Array(max1 * 4), 4)); if (j) g.setAttribute('tin', new THREE.InstancedBufferAttribute(new Float32Array(max1 * 3), 3));
       h = L.mesh[j] = new THREE.InstancedMesh(g, j ? (j === 1 ? P.cut : P.veil) : K.bark, max1); h.userData = { max: max1, still: true /* it sways, but goes nowhere: gfx/motion.js would doubt the past of whole crowns while one of them melts */ }; h.frustumCulled = false; h.castShadow = L.lod < 2 || low; h.receiveShadow = L.lod < 2; if (j) { h.customDepthMaterial = P.deep; h.renderOrder = j === 2 ? 24 - L.lod : 0; h.onBeforeRender = seen; } group.add(h); }
     if (j === 2) r.turn(); h.count = r.n; h.visible = true; for (const [a, s, w] of [[h.instanceMatrix, r.m, 16], [h.geometry.attributes.sea, r.s, 4], ...(j ? [[h.geometry.attributes.tin, r.t, 3]] : [])]) { a.array.set(s.subarray(0, r.n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, r.n * w); a.needsUpdate = true; }
   }

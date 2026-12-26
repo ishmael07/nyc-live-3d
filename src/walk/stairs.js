@@ -8,11 +8,15 @@ import { GLOW } from './kit.js';
 import { setWell } from './gfx/well.js';
 import { TOP as S, TREAD, RISER, KERBW, SLAB, AD, edges, foot, depth, stepAt, local } from './ground/pits.js';
 
-const IRON = 0, TILE = 1, STEP = 2, STEEL = 3, SIGN = 4, LAMP = 5, STONE = 6, BLACK = 7, SCREEN = 8, ROUGH = 9, FLOOR = 10, STAR = 11, FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const IRON = 0, TILE = 1, STEP = 2, STEEL = 3, SIGN = 4, LAMP = 5, STONE = 6, BLACK = 7, SCREEN = 8, ROUGH = 9, FLOOR = 10, STAR = 11, PAPER = 12, FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 export const STONEH = 0.17, SIDE = [1.9, 2.4]; // height of the stone round the opening; width and length of the corridor into which the passage turns
 const GREEN = [0.05, 0.105, 0.092], GREY = [0.072, 0.07, 0.066], INK = [0.008, 0.0085, 0.0095], KERB = [0.02, 0.019, 0.018], WHITE = [0.62, 0.6, 0.545], CONC = [0.3, 0.288, 0.264];
 /** Where things of a flight stand, for the model and for the lamps. */
 export const measure = (f) => { const ft = foot(f); return { K: S + STONEH, o: f.half + KERBW, mid: f.half + KERBW / 2, u0: -f.L / 2, u1: f.L / 2, top: S - SLAB, deep: S - f.n * RISER, ft, far: Math.max(ft, f.end) + 4.4, turn: f.seed < 0.5 ? 1 : -1 }; };
+
+/** Three sheets hang behind glass at the closed end, where everybody who goes down looks at them; one or two where the stairs are narrow. → [middle v, height, which poster][]. All posters lie on one picture, eight by two, that every flight shares. */
+export const SHEET = 390 / 600, PAPERS = 16, papers = (f) => { const half = Math.min(f.half - 0.05, 0.82), h = 0.78, w = h * SHEET + 0.025, n = Math.max(1, Math.min(3, Math.floor((2 * half - 0.02) / w))); return Array.from({ length: n }, (_, i) => [(i - (n - 1) / 2) * -w, h, (Math.floor(f.seed * 7919) + i * 5) % PAPERS]); };
+const place = (i) => { const x = i % 8, y = (i / 8) | 0, e = 0.002; return [x / 8 + e, 1 - (y + 1) / 2 + e, (x + 1) / 8 - e, 1 - y / 2 - e]; };
 
 /** The model of one flight in its own frame (u down the stairs, v to the left, heights above the road). */
 export function build(f, low = false) {
@@ -48,6 +52,7 @@ export function build(f, low = false) {
   const T = S + 1.24, x = u1 - 0.05; for (const s of sides) post(u1 - 0.1, s * mid, T - 0.01);
   P.as(BLACK, GREY).box(x - 0.09, x, -w - 0.02, w + 0.02, K + 0.005, T, b, 'd'); const half = Math.min(w - 0.05, 0.82), z1 = T - 0.115; P.as(BLACK, INK).box(x, x + 0.012, -half, half, K + 0.03, z1, 0, 'l'); P.as(SIGN, [1, 1, 1]).quad([x + 0.0125, -half, K + 0.03], [x + 0.0125, half, K + 0.03], [x + 0.0125, half, z1], [x + 0.0125, -half, z1], [1, 0, 0], [[0, 0.25], [1, 0.25], [1, 1], [0, 1]]);
   P.as(BLACK, INK).box(x - 0.1, x - 0.09, -half, half, K + 0.03, z1, 0, 'r');
+  for (const [v, h, i] of papers(f)) { const z = K + 0.03 + (z1 - K - 0.03 - h) / 2, d = (h * SHEET) / 2, [a, b1, c, e] = place(i); P.as(PAPER, [1, 1, 1]).quad([x - 0.102, v + d, z], [x - 0.102, v - d, z], [x - 0.102, v - d, z + h], [x - 0.102, v + d, z + h], [-1, 0, 0], [[a, b1], [c, b1], [c, e], [a, e]]); }
   // ---- the way in: a gate with a sign across it, or two lamps
   const g0 = u0 + 0.1; if (f.gate) {
     for (const s of sides) post(g0, s * mid, S + 2.62, 0.066); P.as(IRON, GREEN); const R = 0.2, m = low ? 5 : 9, y = o + 0.03, zz = S + 2.6; for (let i = 0; i < m; i++) { const q = (i / m) * Math.PI, r = ((i + 1) / m) * Math.PI, A = [Math.cos(q), Math.sin(q)], B = [Math.cos(r), Math.sin(r)], U = (k) => g0 + k[0] * 0.17, Z = (k) => zz + 0.05 + k[1] * (R - 0.05); P.quad([U(A), -y, Z(A)], [U(A), y, Z(A)], [U(B), y, Z(B)], [U(B), -y, Z(B)], [[A[0], 0, A[1]], [A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], 0, B[1]]]); for (const s of sides) P.quad([g0, s * y, zz + 0.05], [U(A), s * y, Z(A)], [U(B), s * y, Z(B)], [g0, s * y, zz + 0.05], [0, s, 0]); }
@@ -65,7 +70,7 @@ const VERT = `attribute vec4 tint; varying vec3 vWpos, vP, vN; varying vec2 vU; 
 const FRAG = `precision highp float;
 #ifdef WALK
 /*WALK*/
-uniform vec2 uDir; uniform vec4 uHole; /* the opening: from, to along the stairs, half its width, the first step */ uniform vec4 uPit; /* foot, depth of the floor, height of the ceiling, end of the passage */ uniform vec4 uRest; /* landing: where, how long, width of the corridor, its side */ uniform vec3 uBand; uniform float uGlow; uniform sampler2D uSign, uAd; uniform vec4 uAdAt;
+uniform vec2 uDir; uniform vec4 uHole; /* the opening: from, to along the stairs, half its width, the first step */ uniform vec4 uPit; /* foot, depth of the floor, height of the ceiling, end of the passage */ uniform vec4 uRest; /* landing: where, how long, width of the corridor, its side */ uniform vec3 uBand; uniform float uGlow; uniform sampler2D uSign, uAd, uPaper; uniform vec4 uAdAt;
 varying vec3 vP, vN; varying vec2 vU; varying vec4 vT;
 const float S=${S.toFixed(3)}, FALL=${(RISER / TREAD).toFixed(4)};
 vec3 toW(vec3 v){ return vec3(v.xy.x*uDir.x-v.y*uDir.y, v.x*uDir.y+v.y*uDir.x, v.z); }
@@ -97,13 +102,14 @@ void main(){
   else if(k==${FLOOR}){ vec2 c=P.xy/.61, f=fract(c); float g=max(smoothstep(.985,.995,f.x),smoothstep(.985,.995,f.y)); alb*=(.75+.35*n1)*(1.-.5*g); ro=.55; ao=.6+.4*smoothstep(0.,.3,min(uHole.z-abs(P.y),uPit.w-P.x)); }
   else if(k==${STEEL}){ me=1.; ro=.26+.12*n2; alb*=.88+.16*n1; }
   else if(k==${SIGN}){ vec3 c=texture2D(uSign,vU).rgb; alb=mix(${'vec3(' + INK.join(',') + ')'},vec3(.72),c.r); alb=c*c*(c*.305306+.682171)+.0125*c; alb=max(alb*.82,${'vec3(' + INK.join(',') + ')'}); ro=.46; }
+  else if(k==${PAPER}){ vec3 c=texture2D(uPaper,vU).rgb; c=c*c*(c*.305306+.682171)+.0125*c; alb=max(c*.8,vec3(.004)); ro=.16; }
   else if(k==${SCREEN}){ vec3 c=texture2D(uAd,uAdAt.xy+vU*uAdAt.zw).rgb; c=c*c*(c*.305306+.682171)+.0125*c; alb=max(c,vec3(.002)); ro=.12; glow=mix(.22,4.2,uGlow); }
   else if(k==${LAMP}){ float up=smoothstep(S+2.4,S+2.8,P.z); glow=P.z<uPit.z?mix(.4,14.,uGlow):mix(.02,7.,uGlow); ro=.18; if(P.z>S+2.9) glow=mix(.12,6.,uGlow); }
   else if(k==${STONE}){ alb*=.75+.5*n1+.5*(fine-.5); alb=mix(alb,vec3(.15,.145,.135),smoothstep(.62,.9,n2)*.18+.3*smoothstep(.5,1.,L.z)*n1); ro=.62; if(P.z<S+.02) ao*=.8; }
   else if(k==${BLACK}){ alb*=.9+.3*n1; ro=.3+.15*n1; alb=mix(alb,vec3(.12,.115,.105),.35*smoothstep(.6,1.,L.z)); }
   else { alb*=.72+.4*n1; alb*=.93+.14*fine; ro=.82; if(L.z<-.5) ao=.75+.25*smoothstep(0.,.5,uHole.z-abs(P.y)); }
   if(!well){ // on the street: rain and snow lie on what is flat
-    float flat_=smoothstep(.6,.95,L.z); if(k!=${LAMP}&&k!=${SCREEN}){ alb*=1.-.35*uWet*(me>.5?0.:1.)*(k==${SIGN}?.2:1.); ro=mix(ro,.12,uWet*.7); if(uSnow>0.){ float s=uSnow*flat_*smoothstep(.2,.5,n1+uSnow*.5); alb=mix(alb,vec3(.82,.84,.88),s); ro=mix(ro,.9,s); me*=1.-s; } }
+    float flat_=smoothstep(.6,.95,L.z); if(k!=${LAMP}&&k!=${SCREEN}){ alb*=1.-.35*uWet*(me>.5?0.:1.)*(k==${SIGN}||k==${PAPER}?.2:1.); ro=mix(ro,.12,uWet*.7); if(uSnow>0.){ float s=uSnow*flat_*smoothstep(.2,.5,n1+uSnow*.5); alb=mix(alb,vec3(.82,.84,.88),s); ro=mix(ro,.9,s); me*=1.-s; } }
     lit(alb,normalize(toW(L)),ro,me,ao,glow); return; }
   // ---- below the sidewalk
   vec3 N=normalize(toW(L)), up=vec3(0.,0.,1.), V=normalize(uEyeW-vWpos), VL=toL(V), mid=vWpos+toW(vec3((uHole.x+uHole.y)*.5-P.x,-P.y,S+.5-P.z)); if(P.z>S-.7&&uWet>0.) { alb*=1.-.3*uWet; ro=mix(ro,.2,uWet*.6); }
@@ -146,16 +152,18 @@ export const signText = (f, net, data) => { const s = net.stops[f.id]; return { 
 
 const linear = (hex) => new THREE.Color(hex);
 /** list: all flights (ground/pits.js). near(x, y, r): those in reach. update(): builds what stands near the walker, one at a time, and lets go of what lies behind. */
-export function createStairs({ list, net, data, low = false, ads = null }) {
+export function createStairs({ list, net, data, low = false, ads = null, poster = null }) {
   const group = new THREE.Group(), cells = new Map(), C = 80, shown = new Map(), REACH = low ? 34 : 58, MOST = low ? 3 : 7, near = new Set(), key = (o) => `${o.x},${o.y}`; group.matrixAutoUpdate = false;
   for (const f of list) { const k = `${Math.floor(f.x / C)},${Math.floor(f.y / C)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(f); }
   const around = (x, y, r) => { const o = [], a = Math.floor((x - r) / C), b = Math.floor((x + r) / C), c = Math.floor((y - r) / C), d = Math.floor((y + r) / C); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const f of cells.get(`${i},${j}`) || []) { const q = Math.hypot(f.x - x, f.y - y); if (q < r) o.push([q, f]); } return o.sort((p, q) => p[0] - q[0]); };
   const blank = new THREE.DataTexture(new Uint8Array([20, 22, 26, 255]), 1, 1); blank.needsUpdate = true;
+  // the sheets are painted one in a frame, once for all flights, as soon as the first stairs stand there
+  const PX = low ? 128 : 224, PY = Math.round(PX / SHEET), paper = { value: blank }; let sheet = null, drawn = 0; function print() { if (!sheet) { sheet = document.createElement('canvas'); sheet.width = PX * 8; sheet.height = PY * 2; } sheet.getContext('2d').drawImage(poster(drawn, PX), (drawn % 8) * PX, ((drawn / 8) | 0) * PY, PX, PY); if (++drawn < PAPERS) return; const t = new THREE.CanvasTexture(sheet); t.anisotropy = low ? 2 : 6; paper.value = t; sheet = null; }
   function signOf(f) {
     const w = low ? 384 : 768, h = Math.round(w * 0.8), c = document.createElement('canvas'); c.width = w; c.height = h; drawSigns(c.getContext('2d'), w, h, signText(f, net, data)); const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 8; return t;
   }
   function make(f) {
-    const m = measure(f), look = data.look?.[f.id], ad = f.ad ? adOf(f) : null, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uDir: { value: new THREE.Vector2(f.c, f.s) }, uHole: { value: new THREE.Vector4(f.a, f.end, f.half, f.first) }, uPit: { value: new THREE.Vector4(m.ft, m.deep, m.top, m.far) }, uRest: { value: new THREE.Vector4(f.turn * TREAD, f.rest, SIDE[0], m.turn) }, uBand: { value: linear(look?.b || '#2f5a4e') }, uGlow: GLOW, uSign: { value: signOf(f) }, uAd: { value: ad?.map || blank }, uAdAt: { value: new THREE.Vector4(...(ad?.at || [0, 0, 1, 1])) } } });
+    const m = measure(f), look = data.look?.[f.id], ad = f.ad ? adOf(f) : null, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uDir: { value: new THREE.Vector2(f.c, f.s) }, uHole: { value: new THREE.Vector4(f.a, f.end, f.half, f.first) }, uPit: { value: new THREE.Vector4(m.ft, m.deep, m.top, m.far) }, uRest: { value: new THREE.Vector4(f.turn * TREAD, f.rest, SIDE[0], m.turn) }, uBand: { value: linear(look?.b || '#2f5a4e') }, uGlow: GLOW, uSign: { value: signOf(f) }, uAd: { value: ad?.map || blank }, uPaper: paper, uAdAt: { value: new THREE.Vector4(...(ad?.at || [0, 0, 1, 1])) } } });
     const q = new THREE.Mesh(build(f, low), mat); q.position.set(f.x, f.y, 0); q.rotation.z = f.h; q.updateMatrix(); q.matrixAutoUpdate = false; q.updateMatrixWorld(true); q.castShadow = true; q.userData.still = true; q.name = 'stairs'; return q;
   }
   const adOf = (f) => { const c = ads?.(f); if (!c) return null; const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 6; return { map: t }; };
@@ -178,6 +186,7 @@ export function createStairs({ list, net, data, low = false, ads = null }) {
     update(x, y) {
       const want = around(x, y, REACH).slice(0, MOST); for (const [f, q] of shown) if (Math.hypot(f.x - x, f.y - y) > REACH + 14 || (shown.size > MOST && !want.some((w) => w[1] === f))) { drop(f, q); version++; }
       for (const [, f] of want) if (!shown.has(f) && net.stops[f.id]) { const q = make(f); shown.set(f, q); near.add(key(f)); group.add(q); version++; break; } // one in a frame
+      if (poster && drawn < PAPERS && shown.size) print();
     },
     reset() { for (const [f, q] of shown) drop(f, q); version++; },
   };

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { flight, depth, stepAt, edges, foot, sides, onFlight, pierce, holesOf, local, world, RISER, SLAB, TOP, KERBW } from '../src/walk/ground/pits.js';
-import { build, createStairs } from '../src/walk/stairs.js';
+import { build, createStairs, papers, SHEET, PAPERS } from '../src/walk/stairs.js';
 
 const E = [[100, 50, 0.7, 0, 1, 4.3, 1.93], [0, 0, 2, 0, 2, 0, 0], [-30, 12, 4.4, 10, 3, 7.5, 2.6], [5, 5, 1, 0, 4, 12, 5], [5, 5, 1, 0, 4, 2.6, 1.1]];
 const areaOf = (p, I, a = 0, b = I.length) => { let s = 0; for (let k = a; k < b; k += 3) { const [i, j, l] = [I[k], I[k + 1], I[k + 2]]; s += ((p[j * 3] - p[i * 3]) * (p[l * 3 + 1] - p[i * 3 + 1]) - (p[l * 3] - p[i * 3]) * (p[j * 3 + 1] - p[i * 3 + 1])) / 2; } return s; };
@@ -63,4 +63,9 @@ test('the model of a flight stays inside its outline and has no broken corners',
     const f = flight([100, 50, 1, 0, 'x', l, w]), g = build(f, low), P = g.attributes.position.array, N = g.attributes.normal.array, n = g.index.count / 3; assert.ok(n < (low ? 3200 : 6500), `${n} triangles`);
     for (let i = 0; i < P.length; i += 3) { assert.ok(Number.isFinite(P[i] + P[i + 1] + P[i + 2] + N[i] + N[i + 1] + N[i + 2])); if (P[i + 2] > 0.2) assert.ok(Math.abs(P[i]) < f.L / 2 + 0.12 && Math.abs(P[i + 1]) < f.W / 2 + 0.5, `${P[i]},${P[i + 1]},${P[i + 2]}`); }
   }
+});
+
+test('at the closed end hang posters, not a black board: inside their frame, side by side, each another one', () => {
+  for (const e of E) { const f = flight(e), L = papers(f), half = Math.min(f.half - 0.05, 0.82); assert.ok(L.length >= 1 && L.length <= 3); if (f.half > 0.87) assert.equal(L.length, 3); assert.equal(new Set(L.map((p) => p[2])).size, L.length); for (const [v, h, i] of L) { assert.ok(Math.abs(v) + (h * SHEET) / 2 <= Math.max(half, 0.27) + 1e-6, `${v} in ${half}`); assert.ok(i >= 0 && i < PAPERS); } for (let i = 1; i < L.length; i++) assert.ok(Math.abs(L[i][0] - L[i - 1][0]) >= L[i][1] * SHEET, 'none lies over another'); }
+  const f = flight(E[0]), g = build(f), T = g.attributes; let n = 0; const kinds = Object.values(T).find((a) => a.itemSize === 4); for (let i = 0; i < kinds.count; i++) if (Math.round(kinds.getW(i)) === 12) n++; assert.equal(n, papers(f).length * 4, 'four corners each');
 });

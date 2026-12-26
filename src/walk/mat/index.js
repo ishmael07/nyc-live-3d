@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import raw from '../../../public/data/walk/tones.json';
 import { pictures } from '../assets/index.js';
+import { dataUrl as kept } from '../../city/source.js';
 import { parseTones } from './tones.js';
 import { PARTS, LAYERS, roomFor, place } from './parts.js';
 import { PAGE } from '../ground/cells.js';
@@ -22,14 +23,14 @@ export function loadMaterials(o, n = 0) { return (busy ||= load(o).catch((e) => 
 async function load({ renderer, base, quality }) {
   const mine = ++round;
   const q = quality === 'low' ? 'low' : 'high', ld = pictures(renderer), room = [null, null];
-  const get = async (k, part) => { const t = await ld.loadAsync(`${base}mat/${k}${part}.${q}.ktx2`); return { format: t.format, type: t.type, mipmaps: t.mipmaps, layers: t.image.depth }; };
+  const get = async (k, part) => { const t = await ld.loadAsync(kept(`${base}mat/${k}${part}.${q}.ktx2`)); return { format: t.format, type: t.type, mipmaps: t.mipmaps, layers: t.image.depth }; };
   const part = async (p) => {
     const t = await Promise.all(['a', 'n'].map((k) => get(k, p))); t.forEach((x, i) => { room[i] ||= roomFor(x); }); if (!t.every((x, i) => place(room[i], x, p))) throw new Error(`part ${p} does not fit`);
     wait.push({ p, i: 0, room, low: q === 'low' }, { p, i: 1, room, low: q === 'low' });
   };
   await part(0);
   // irons, marks, sprayed signs, leaves: without them the streets are only plainer
-  const floor = async () => { for (const [k, slot] of [['a', MAT.uGndA], ['n', MAT.uGndN]]) { const t = await ld.loadAsync(`${base}mat/ground_${k}.${q}.ktx2`); if (mine !== round) return t.dispose(); t.colorSpace = k === 'a' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(q === 'low' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; wait.push({ tex: t, slot }); } };
+  const floor = async () => { for (const [k, slot] of [['a', MAT.uGndA], ['n', MAT.uGndN]]) { const t = await ld.loadAsync(kept(`${base}mat/ground_${k}.${q}.ktx2`)); if (mine !== round) return t.dispose(); t.colorSpace = k === 'a' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(q === 'low' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; wait.push({ tex: t, slot }); } };
   try { await floor(); } catch (e) { console.info('Covers and road marks are missing:', e?.message || e); }
   const rest = (n) => part(1).catch((e) => { if (mine !== round) return; console.info('Some surface tiles are missing:', e?.message || e); if (n < TRIES) return setTimeout(rest, pause(n), n + 1); wait.push({ room, end: true }); }); rest(0);
   // a lost context takes the pictures with it: fetch them again (the files come out of the cache)

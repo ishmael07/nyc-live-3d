@@ -7,6 +7,7 @@ import { W, HEAD, OUT2 } from './shade.js';
 import { CS, chunkAt, chunkOrigin } from './tile.js';
 import { CUT, GLSL_CUT } from './gfx/cut.js';
 import { hills } from '../height.js';
+import { dataUrl as kept } from '../city/source.js';
 import { PACK, CROWNSNOW } from './pack.js';
 
 const G = 16, one = (f) => { const t = new THREE.DataTexture(new Uint8Array(f === THREE.RedFormat ? [0] : [0, 0]), 1, 1, f); t.needsUpdate = true; return t; };
@@ -27,8 +28,8 @@ vec4 farTone(vec2 p){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021),
 let asked = null;
 /** Loads the two pictures once; resolves with what the main thread reads itself: tree(x, y) 0..1. */
 function maps(base) {
-  return (asked ||= fetch(`${base}water.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (m) => {
-    const T = new THREE.TextureLoader(), get = (f) => new Promise((ok, no) => T.load(base + f, ok, undefined, no)), [s, g] = await Promise.all([get('water.png'), get('green.png')]), N = g.image.width, c = document.createElement('canvas'); c.width = c.height = N;
+  return (asked ||= fetch(kept(`${base}water.json`)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (m) => {
+    const T = new THREE.TextureLoader(), get = (f) => new Promise((ok, no) => T.load(kept(base + f), ok, undefined, no)), [s, g] = await Promise.all([get('water.png'), get('green.png')]), N = g.image.width, c = document.createElement('canvas'); c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g.image, 0, 0); const d = x.getImageData(0, 0, N, N).data, rg = new Uint8Array(N * N * 2); for (let i = 0; i < N * N; i++) { rg[i * 2] = d[i * 4]; rg[i * 2 + 1] = d[i * 4 + 1]; } g.dispose();
     s.flipY = false; s.generateMipmaps = false; s.minFilter = THREE.LinearFilter; s.colorSpace = THREE.NoColorSpace; s.format = THREE.RedFormat; s.needsUpdate = true; // one byte per point
     const t = new THREE.DataTexture(rg, N, N, THREE.RGFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; FAR.uShore.value = s; FAR.uGreen.value = t; FAR.uShoreB.value.set(m.x0, m.y1, m.w, m.h);
@@ -165,8 +166,8 @@ export function createFar({ low, streets, base = `${import.meta.env?.BASE_URL ||
   const mesh = new THREE.Mesh(hills.on ? farNet(low) : new THREE.RingGeometry(0.01, 12000, 40, 1), mat), grid = mesh.geometry.userData.step || 0; mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
   const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
-  let sky = null; const roofs = (wait) => fetch(`${base}skyline.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; sky = createSkyline({ low, cells: readSkyline(b) }); mesh.add(sky.group); }).catch(() => { if (!dead) setTimeout(roofs, wait, Math.min(60000, wait * 1.6)); }); roofs(5000);
-  let bank = null; const shores = (wait) => fetch(`${base}bank.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; bank = createBank({ low, cells: readBank(b) }); mesh.add(bank.group); }).catch(() => { if (!dead) setTimeout(shores, wait, Math.min(60000, wait * 1.6)); }); shores(6000);
+  let sky = null; const roofs = (wait) => fetch(kept(`${base}skyline.bin`)).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; sky = createSkyline({ low, cells: readSkyline(b) }); mesh.add(sky.group); }).catch(() => { if (!dead) setTimeout(roofs, wait, Math.min(60000, wait * 1.6)); }); roofs(5000);
+  let bank = null; const shores = (wait) => fetch(kept(`${base}bank.bin`)).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; bank = createBank({ low, cells: readBank(b) }); mesh.add(bank.group); }).catch(() => { if (!dead) setTimeout(shores, wait, Math.min(60000, wait * 1.6)); }); shores(6000);
   return {
     mesh, get ready() { return !!know; }, get skyline() { return sky; }, get bank() { return bank; },
     /** Trees beyond the loaded streets, or null while the map is still coming. */

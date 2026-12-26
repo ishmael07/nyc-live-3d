@@ -18,6 +18,11 @@ test('a file of data/ has one address, whoever asks for it', () => {
   const root = new URL('../src/', import.meta.url), bad = []; for (const f of readdirSync(root, { recursive: true })) if (/\.js$/.test(f) && !/dev/.test(f)) { const s = readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8'); for (const m of s.matchAll(/fetch\(([^;]{0,60}?data\/(stations|areas|places|subway|bus|platforms|structure|timetable|canopies)\.json)/g)) if (!/dataUrl\(/.test(m[1])) bad.push(`${f}: ${m[1]}`); }
   assert.deepEqual(bad, []);
 });
+test('whatever is fetched from data/ or audio/ has the version of its contents in its address', () => {
+  // without one it is asked for again on every visit: the picture of the shores alone weighs 565 KB, the materials of the ground more
+  const root = new URL('../src/', import.meta.url), bad = []; for (const f of readdirSync(root, { recursive: true })) if (/\.js$/.test(f) && !/dev/.test(f)) { const s = readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8'); for (const m of s.matchAll(/(?:fetch|loadAsync|\.load)\((?!kept\(|dataUrl\(|address\()([^;]{0,70}?\.(?:json|png|bin|ktx2|mp3)[`'"])/g)) if (!/^https:/.test(m[1].slice(1)) && !/^load\w*\(|FEED/.test(m[1])) bad.push(`${f}: ${m[1]}`); }
+  assert.deepEqual(bad, []);
+});
 test('one decoder of pictures for the whole page', () => {
   const root = new URL('../src/', import.meta.url), L = readdirSync(root, { recursive: true }).filter((f) => /\.js$/.test(f) && /new KTX2Loader\(/.test(readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8'))); assert.deepEqual(L, ['walk/assets/index.js'], 'every other one fetches its program again and starts workers of its own');
 });

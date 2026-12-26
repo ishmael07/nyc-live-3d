@@ -6,12 +6,12 @@ import { loadBody, loadCrowd, loadWeave } from './body.js';
 /** Levels: the material, which list of triangles, up to how many metres, how many of one look. After the last one everybody is a far body. */
 export const LEVELS = { high: [['fine', 0, 7, 6], ['mid', 1, 14, 14], ['lean', 2, 30, 30]], low: [['mid', 0, 3.4, 3], ['mid', 1, 9, 8], ['lean', 2, 20, 16]] };
 const RANK = { high: [3, 13], low: [1, 5] }; // in a crowd only the first few are drawn with everything, however many stand around you
-const KEEP = 120, TWICE = 25; // seconds: how long a body stays that nobody wears any more, how long the full pictures of somebody who was close
+const KEEP = 120, TWICE = 25, STAY = 1.2; // seconds: how long a body stays that nobody wears any more, how long the full pictures of somebody who was close; how long one has to stay close to be worth them: they weigh three times what the small ones do
 const now = () => performance.now() / 1000;
 
 /** looks: [{ file, cloth }] in the order of the numbers that people carry in p.look. moves, outfits: the textures all share. */
 export function createStock({ low, group, moves, outfits, looks, invisible, load = loadBody, crowd = loadCrowd, weave = loadWeave }) {
-  const LV = LEVELS[low ? 'low' : 'high'], FAR = LV.length, R = RANK[low ? 'low' : 'high'], MOST = low ? 130 : 360, files = new Map(), of = looks.map((l) => { let e = files.get(l.file); if (!e) files.set(l.file, (e = { file: l.file, cloth: l.cloth, st: 0, body: null, up: [], full: 0, seen: 0, near: 0, want: 1e9, sets: LV.map(() => null), n: LV.map(() => 0), tries: 0, at: 0 })); return e; });
+  const LV = LEVELS[low ? 'low' : 'high'], FAR = LV.length, R = RANK[low ? 'low' : 'high'], MOST = low ? 130 : 360, files = new Map(), of = looks.map((l) => { let e = files.get(l.file); if (!e) files.set(l.file, (e = { file: l.file, cloth: l.cloth, st: 0, body: null, up: [], full: 0, seen: 0, near: -9, since: 0, want: 1e9, sets: LV.map(() => null), n: LV.map(() => 0), tries: 0, at: 0 })); return e; });
   const dyn = (o) => { o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.count = 0; o.visible = false; group.add(o); return o; };
   let far = null, busy = 0, renderer = null, started = false, packs = 0;
   // ---------------------------------------------------------------- far bodies: seen, and once more only for the sun, with everybody who is about
@@ -35,7 +35,7 @@ export function createStock({ low, group, moves, outfits, looks, invisible, load
     FAR, LV, files, get far() { return !!far; }, get pack() { return far; }, get renderer() { return renderer; }, get ready() { let n = 0; for (const e of files.values()) if (e.st === 3) n++; return n; },
     /** Is the body of this look there? */ has: (look) => of[look].st === 3, /** How far away the next one of this look was in the last picture. */ near: (look) => of[look].want, /** Nothing is being fetched. */ get calm() { return busy === 0; },
     /** Somebody with this look is about, d metres from the eye. Far away the pack is enough. */
-    want(look, d) { const e = of[look]; if (d < e.want && d < LV[FAR - 1][2] * 1.6) e.want = d; },
+    want(look, d) { const e = of[look]; if (d < e.want && d < LV[FAR - 1][2] * 1.3) e.want = d; },
     begin() { for (const e of files.values()) { e.n.fill(0); e.want = 1e9; } if (far) far.seen.n = far.sun.n = 0; if (far?.close) far.close.n = 0; },
     /** How finely this person is drawn; whoever has a level keeps it a little longer, so that nobody flickers between two. rank: how many are closer. */
     level(p, dist, rank) { const e = of[p.look], was = p.q ?? -1; if (e.st !== 3) return FAR; let q = rank < R[0] + (was === 0 ? 1 : 0) ? 0 : rank < R[1] + (was === 1 ? 2 : 0) ? 1 : 2; while (q < FAR && (dist > LV[q][2] * (was >= 0 && was <= q ? 1.07 : 1) || e.n[q] >= LV[q][3])) q++; return q; },
@@ -57,7 +57,7 @@ export function createStock({ low, group, moves, outfits, looks, invisible, load
       renderer = r; if (!r) return; if (!started) { started = true; weave(r); } if (!packs) pack().catch((x) => { console.warn('people: the pack of far bodies is missing', x?.message || x); setTimeout(() => { packs = 0; }, 8000); }); const t = now();
       let e = null; for (const q of files.values()) if (q.up.length && (!e || q.want < e.want)) e = q; /* the nearest first: at a change of season twenty bodies come at once */ if (e) { r.initTexture(e.up.shift()); if (!e.up.length) { if (e.st === 2) { e.body.use(true); e.st = 3; e.seen = t; } else if (e.full === 2) { e.body.use(false); e.full = 3; } } }
       let best = null, bw = 1e9, sharpest = null, full = 0; for (const i of first) { const e = of[i]; if (e.want > 900) e.want = 900; }
-      for (const e of files.values()) { if (e.want < 200) e.seen = t; if (e.want < sharp) e.near = t; if (e.full) full++; if (e.st === 0 && e.want < bw && t > e.at) { bw = e.want; best = e; } if (e.st === 3 && !e.full && e.want < sharp && t > (e.soft || 0) && (!sharpest || e.want < sharpest.want)) sharpest = e; if (e.full === 3 && t - e.near > TWICE) { e.full = 0; e.body.use(true); e.body.drop(false); } if (e.st === 3 && e.want > 800 && !first.some((i) => of[i] === e) && t - e.seen > KEEP) drop(e); }
+      for (const e of files.values()) { if (e.want < 200) e.seen = t; if (e.want < sharp) { if (t - e.near > 0.6) e.since = t; e.near = t; } if (e.full) full++; if (e.st === 0 && e.want < bw && t > e.at) { bw = e.want; best = e; } if (e.st === 3 && !e.full && e.want < sharp && t - e.since > STAY && t > (e.soft || 0) && (!sharpest || e.want < sharpest.want)) sharpest = e; if (e.full === 3 && t - e.near > TWICE) { e.full = 0; e.body.use(true); e.body.drop(false); } if (e.st === 3 && e.want > 800 && !first.some((i) => of[i] === e) && t - e.seen > KEEP) drop(e); }
       if (busy < 2 && best) fetch(best); if (!low && busy < 2 && sharpest && full < 8 && !(best && bw < sharpest.want)) sharpen(sharpest);
     },
     dispose() { for (const e of files.values()) drop(e); },

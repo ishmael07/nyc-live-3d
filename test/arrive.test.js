@@ -65,3 +65,17 @@ test('where a picture takes long, the loading gets as much time in between while
     S.what.near = 0; A.begin({ x: 5, y: 5, heading: 0 }); const [, none] = go(20, 5000); assert.equal(none, 0);
   } finally { performance.now = was; }
 });
+test('the cover never hangs: whoever is carried on arrives where he is, one block that never comes does not hold it, and without any ground there is a way back', () => {
+  const was = performance.now; let now = 1000; performance.now = () => now;
+  try {
+    const at = { x: 0, y: 0 }, S = scene(), near = (x, y) => Math.hypot(x - at.x, y - at.y) < 200, me = { x: 0, y: 0, z: 0.15, heading: 0, place(x, y) { this.x = x; this.y = y; } }, button = { hidden: true, on: {}, addEventListener(e, f) { this.on[e] = f; } }, veil = { style: {}, classList: { add() {}, remove() {}, contains: () => false }, setAttribute() {}, remove() {}, querySelector: (q) => (q === 'button' ? button : { style: {} }) }, make = document.createElement; let left = 0; document.createElement = () => veil;
+    const streets = { ...S.streets, known: (x, y) => near(x, y) && S.what.ground, ring: (x, y) => [near(x, y) && S.what.ground ? 4 : 0, 4], get: (x, y) => (near(x, y) && S.what.foot ? {} : null), painted: true }, A = createArrival({ me, streets, solids: { ...S.solids, known: () => true }, near: () => 1, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} }, out: () => left++ }); document.createElement = make;
+    const go = (ms, v = 0) => { const end = now + ms; while (now < end) { now += 100; me.x += v * 0.1; at.x = me.x; at.y = me.y; A.frame(0.1); } };
+    Object.assign(S.what, { ground: true, foot: true }); me.x = 900; at.x = 900; A.begin({ x: 0, y: 0, heading: 0 }); go(3000, 8); assert.ok(!A.waiting, 'he sits in a car that drives on, and the street is made round the car'); assert.ok(me.x > 900, 'he stays where he is');
+    S.what.ground = false; A.begin({ x: me.x, y: me.y, heading: 0 }); go(30000); assert.ok(A.waiting); assert.ok(button.hidden); go(12000); assert.ok(!A.waiting, 'the ground under the feet is enough in the end');
+    S.what.foot = false; A.begin({ x: me.x, y: me.y, heading: 0 }); go(39000); assert.ok(A.waiting && button.hidden); go(3000); assert.ok(A.waiting && !button.hidden, 'nothing at all: the way back is offered'); button.on.click(); assert.equal(left, 1); A.end(); assert.ok(button.hidden);
+  } finally { performance.now = was; }
+});
+test('whoever is put into a station, a train or a bus sits in no car any more', () => {
+  const s = readFileSync(new URL('../src/walk/inside.js', import.meta.url), 'utf8'), f = /function leave\(\) \{[^\n]*|const leave = [^\n]*/.exec(s)?.[0]; assert.ok(f, 'leave()'); assert.match(f, /walk\.play\?\.vehicle\) walk\.play\.hooks\.reset\(\)/, 'the car would carry him on, away from the place that is being made round him'); for (const k of ['boardBus', 'hallOf']) assert.ok(s.includes(k)); assert.ok((s.match(/\bleave\(\)/g) || []).length >= 5);
+});

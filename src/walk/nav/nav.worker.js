@@ -1,5 +1,5 @@
 // Map pictures and walking routes, away from the frame loop.
-import { openTiles } from '../../city/source.js';
+import { openTiles, dataUrl as kept } from '../../city/source.js';
 import { decodeTile, tileAt, Z, SIZE } from '../tile.js';
 import { Graph, corridor } from './graph.js';
 import { paintTile } from './paint.js';
@@ -16,7 +16,7 @@ const net = (o) => { let g = new Roads(o), had = new Map(); return async (tiles)
   if (g.tiles.size > 1400) { g = new Roads(o); had = new Map(); } let i = 0; const G = g, H = had, next = async () => { while (i < tiles.length) { const [x, y] = tiles[i++], k = `${x}/${y}`; let p = H.get(k); if (!p) { H.set(k, (p = raw(Z, x, y).then((d) => { if (d) G.add(decodeTile(d, x, y)); }))); p.catch(() => H.delete(k)); } await p; } };
   await Promise.all([next(), next(), next(), next(), next(), next(), next(), next()]); return G; }; }, driven = net({}), cycled = net({ bike: true }), whole = drivable({ c: 'motorway', s: 'b', l: 1 }) ? driven : net({ all: true }); // whole: every road, for the time and price of a cab. A net of its own only as long as one cannot drive the highways oneself
 let paved = driven; // where the player drives
-let limits = null, asked = null, home = ''; const signs = () => (asked ||= fetch(new URL('../walk/limits.bin', home)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) limits = readLimits(new Uint8Array(b)); }, () => { /* 25 mph then, as nearly everywhere */ }));
+let limits = null, asked = null, home = ''; const signs = () => (asked ||= fetch(kept(new URL('../walk/limits.bin', home).href)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) limits = readLimits(new Uint8Array(b)); }, () => { /* 25 mph then, as nearly everywhere */ }));
 let src = null, graph = new Graph(); const have = new Map();
 const raw = (z, x, y) => src.getZxy(z, x, y).then((d) => d?.data || null);
 async function ready(tiles) {
@@ -34,7 +34,7 @@ function houses(X, Y) {
 const FOOD = new Set(['restaurant', 'deli', 'fast', 'cafe', 'bakery']), shopTiles = new Map(); let shopFile = null, lists = null;
 const flat = (d) => { const u = new Uint8Array(d.data); return u[0] === 31 && u[1] === 139 ? gunzipSync(u) : u; };
 function shops(X, Y) {
-  const key = `${X}/${Y}`; let p = shopTiles.get(key); if (p) return p; lists ||= fetch(home + 'solids.json').then((r) => r.json()).then((j) => j.files.map((f) => ({ z: f.z15, t: openTiles(new URL(f.url, home).href) }))).catch(() => { lists = null; return []; }); shopFile ||= openTiles(new URL('../walk/shops.pmtiles', home).href);
+  const key = `${X}/${Y}`; let p = shopTiles.get(key); if (p) return p; lists ||= fetch(kept(home + 'solids.json')).then((r) => r.json()).then((j) => j.files.map((f) => ({ z: f.z15, t: openTiles(new URL(f.url, home).href) }))).catch(() => { lists = null; return []; }); shopFile ||= openTiles(new URL('../walk/shops.pmtiles', home).href);
   p = (async () => { const F = (await lists).find((f) => !f.z || (X >= f.z[0] && X <= f.z[2] && Y >= f.z[1] && Y <= f.z[3])); if (!F) return []; const [a, b] = await Promise.all([F.t.getZxy(Z, X, Y), shopFile.getZxy(Z, X, Y)]); if (!a || !b) return []; const { list } = readSolids(flat(a), SIZE), T = readNames(flat(b)), o = tileToLocal(Z, X, Y), out = []; if (T.sum !== sumOf(list)) return [];
     for (const [i, s] of T.shops) { const r = list[i]?.rings[0]; if (!r) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let k = 0; k < r.length; k += 2) { x0 = Math.min(x0, r[k]); x1 = Math.max(x1, r[k]); y0 = Math.min(y0, r[k + 1]); y1 = Math.max(y1, r[k + 1]); } for (const n of s.names) if (n.text && (FOOD.has(n.kind) || n.kind === 'pharmacy')) out.push({ kind: n.kind, name: n.text, x: o.x0 + x0 + (x1 - x0) * n.x, y: o.y0 - o.size + y0 + (y1 - y0) * n.y }); } return out; })().catch(() => { shopTiles.delete(key); return []; });
   shopTiles.set(key, p); if (shopTiles.size > 8) shopTiles.delete(shopTiles.keys().next().value); return p;

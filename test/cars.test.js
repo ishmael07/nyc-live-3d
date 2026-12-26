@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { BODIES, TYPES, WHEEL, YELLOW, dims, looks } from '../src/walk/cars.js';
 import { TABLE, lampsOf, modelOf } from '../src/walk/cars/kinds.js';
-import { createFleet } from '../src/walk/cars/fleet.js';
+import { Row, createFleet } from '../src/walk/cars/fleet.js';
 import { unpack } from '../src/walk/assets/format.js';
 import { geometryOf } from '../src/walk/assets/index.js';
 import { layout, fittings } from '../src/walk/play/car/cabin.js';
@@ -55,7 +55,7 @@ test('the files of the real models: whole, on their wheels, inside their box, li
 const jam = async (low) => { // every lane of an avenue full, both kerbs parked, the eye on the sidewalk
   const group = new THREE.Group(), F = createFleet({ group, low, files: { loadModel: async (f) => ({ lods: file(f.replace('walk/cars/', '')).lods.map(geometryOf) }), loadPicture: async () => new THREE.Texture() } }), cars = []; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); F.renderer = {};
   const mix = [0, 0, 2, 2, 2, 3, 3, 6, 6, 1, 1, 12, 4, 4, 5, 8, 10, 11, 7, 9]; for (let l = 0; l < 6; l++) for (let x = -70; x < 210; ) { const t = l % 5 ? mix[Math.floor(rnd() * 20)] : [0, 1, 6, 12, 11, 4, 0, 13][Math.floor(rnd() * 8)], no = Math.floor(rnd() * 256), B = dims(t, no); x += B.len / 2; if (cars.length < (low ? 116 : 330)) cars.push({ x, y: l * 3.2 + 2.6, z: 0, h: 0, t, no, col: YELLOW, roll: 0, brake: 0, on: 1, hire: 1, look: looks(t, no), steer: 0, dip: 0, lean: 0, sig: 0 }); x += B.len / 2 + (l % 5 ? 2.2 : 1); }
-  const cam = new THREE.PerspectiveCamera(50); cam.position.set(0, 0, 1.7); let bare = 0, turns = 0, dots = 0; for (let i = 0; i < 1300; i++) { const was = i > 700 ? cars.map((c) => c.lv) : null; F.begin(cam, 0.016); bare = 0; for (const c of cars) if (Math.hypot(c.x, c.y) < (low ? 130 : 210) && !F.put(c, false)) bare++; F.end(); if (was) cars.forEach((c, k) => { if (c.lv !== was[k]) turns++; if (c.lf < 1) dots++; }); if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0)); }
+  const cam = new THREE.PerspectiveCamera(50); cam.position.set(0, 0, 1.7); let bare = 0, turns = 0, dots = 0; for (let i = 0; i < 1300; i++) { const was = i > 700 ? cars.map((c) => c.lv) : null; F.begin(cam, i < 400 ? 0.5 : 0.016 /* what is far away is fetched only after a quiet while */); bare = 0; for (const c of cars) if (Math.hypot(c.x, c.y) < (low ? 130 : 210) && !F.put(c, false)) bare++; F.end(); if (was) cars.forEach((c, k) => { if (c.lv !== was[k]) turns++; if (c.lf < 1) dots++; }); if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0)); }
   let calls = 0, tri = 0; for (const o of group.children) if (o.visible && o.count && o.material.visible) { calls++; tri += (o.geometry.drawRange.count === Infinity ? o.geometry.index.count : o.geometry.drawRange.count) / 3 * o.count; } const used = F.used.slice(); F.dispose(); return { calls, tri, used, bare, turns, dots, cars: cars.length };
 };
 test('a jam from kerb to kerb stays inside the budget, and nobody is left without a model', async () => {
@@ -71,4 +71,14 @@ test('who drives sits inside the car, behind its wheel, and sees over the dashbo
 });
 test('a car keeps its worst dents', () => {
   const hits = Array.from({ length: 14 }, (_, i) => ({ x: i, y: 0, z: 0.5, k: (i * 37 % 14) / 14 })), w = worst(hits, 8); assert.equal(w.length, 8); const least = Math.min(...w.map((h) => h.k)); assert.equal(hits.filter((h) => h.k > least).length, 7);
+});
+test('only the kinds of cars that come near are fetched at the start, far ones with the small picture; whoever comes close gets the full one', async () => {
+  const asked = [], gone = [], F = createFleet({ group: new THREE.Group(), low: false, files: { loadModel: async (f) => { asked.push(f); return { lods: file(f.replace('walk/cars/', '')).lods.map(geometryOf) }; }, loadPicture: async (r, f) => { asked.push(f); const t = new THREE.Texture(); t.addEventListener('dispose', () => gone.push(f)); return t; } } }), cam = new THREE.PerspectiveCamera(50); F.renderer = {}; cam.position.set(0, 0, 1.7);
+  const one = (t, x) => ({ x, y: 0, z: 0, h: 0, t, no: 7, col: YELLOW, roll: 0, brake: 0, on: 1, hire: 1, look: 0, steer: 0, dip: 0, lean: 0, sig: 0 }), near = one(2, 40), far = one(6, 160), run = async (n, dt = 0.016) => { for (let i = 0; i < n; i++) { F.begin(cam, dt); F.put(near, false); F.put(far, false); F.end(); await new Promise((r) => setTimeout(r, 0)); } }, A = modelOf(2, 7), B = modelOf(6, 7);
+  assert.notEqual(A, B); await run(30); assert.ok(asked.includes(`walk/cars/${A}.s.ktx2`)); assert.ok(!asked.includes(`walk/cars/${A}.ktx2`), 'nobody sees the difference at 40 m'); assert.ok(F.ready(A)); assert.ok(!asked.some((f) => f.startsWith(`walk/cars/${B}.`)), 'nobody asks for what is 160 m away');
+  near.x = 12; await run(20); assert.ok(asked.includes(`walk/cars/${A}.ktx2`)); assert.deepEqual(gone, [`walk/cars/${A}.s.ktx2`]); far.x = 80; await run(20); assert.ok(F.ready(B), 'it is there long before it is close'); F.dispose();
+});
+test('a row of cars that is taken away gives back the buffers of its places and colours too', () => {
+  const lod = new THREE.BoxGeometry(); lod.userData.parts = {}; const r = new Row(3, lod, [[new THREE.MeshBasicMaterial(), null, {}], [new THREE.MeshBasicMaterial(), null, {}]]); let geo = 0, own = 0; for (const m of r.meshes) { m.geometry.addEventListener('dispose', () => geo++); m.addEventListener('dispose', () => own++); }
+  r.dispose(); assert.equal(geo, 2); assert.equal(own, 2, 'only this event makes three delete instanceMatrix and instanceColor');
 });

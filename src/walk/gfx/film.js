@@ -78,16 +78,16 @@ const LENS = `vec3 lens(vec2 uv,float free){ vec2 k=vec2(uK.z,uK.w)*2., p=(uv-uS
 const DROPS = `vec4 h4(vec2 p){ vec4 q=fract(vec4(p.xyxy)*vec4(.1031,.1030,.0973,.1099)); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
 vec3 drops(vec2 uv,float asp,float t,float k){ vec3 r=vec3(0.); for(int l=0;l<2;l++){ vec2 g=vec2(uv.x*asp,uv.y)*(l==0?3.1:6.7)+float(l)*17.3, c=floor(g); vec4 h=h4(c+float(l)*41.); float T=t*(.05+.05*h.z)+h.x*7., age=fract(T); vec4 e=h4(c+floor(T)*vec2(3.7,9.1)+float(l)*41.); if(e.w>k*(l==0?.07:.24)) continue;
   float R=(l==0?.15:.12)*(.5+e.z), big=step(.62,e.z); vec2 f=g-c-vec2(mix(.27,.73,e.x),mix(.45,.75,e.y)-big*.3*age*age); f.y*=1.-.22*big; float q=length(f)/R; if(q>=1.) continue; float a=smoothstep(1.,.66,q)*smoothstep(0.,.015,age)*smoothstep(1.,.5,age); if(a>r.z) r=vec3(-f/R*vec2(1./asp,1.)*(.08+.15*q*q),a); } return r; }`;
-/** uP: glow, sharpen, time, vignette; uV: see EVENING; uD: focus distance, blur strength, how bright a glow can be on the screen, rain on the lens. */
-export const LAST = /* glsl */ `varying vec2 vUv; uniform sampler2D t,tB,tE,tG,tDepth,tM; uniform highp sampler3D tF; uniform vec2 uPx; uniform vec4 uP,uV,uD,uK,uSun; uniform vec3 uWB,uSunC; uniform float uTime; ${DEC} ${LUM} ${EVENING}
+/** uP: glow, sharpen, time, vignette; uV: see EVENING; uD: focus distance, blur strength, how bright a glow can be on the screen, rain on the lens; uShut: how long the film is open, see shutter() in melt.js. */
+export const LAST = /* glsl */ `varying vec2 vUv; uniform sampler2D t,tB,tE,tG,tDepth,tM; uniform highp sampler3D tF; uniform vec2 uPx; uniform vec4 uP,uV,uD,uK,uSun; uniform vec3 uWB,uSunC; uniform float uTime,uShut; ${DEC} ${LUM} ${EVENING}
 ${LENS}
 ${DROPS}
 float lin(float d){ return uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); }
 void main(){ vec3 e=texture2D(t,vUv).rgb, a=texture2D(t,vUv+vec2(uPx.x,0.)).rgb, b=texture2D(t,vUv-vec2(uPx.x,0.)).rgb, c=texture2D(t,vUv+vec2(0.,uPx.y)).rgb, d=texture2D(t,vUv-vec2(0.,uPx.y)).rgb;
   vec3 mn=min(min(min(a,b),min(c,d)),e), mx=max(max(max(a,b),max(c,d)),e), w=-sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.))*uP.y; e=clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,.998); // contrast-adaptive sharpening (after AMD's CAS): the neighbours count against the pixel, least where it is nearly black or white already, so that no rims appear
   vec3 x=dec(e);
-  { vec2 mv=texture2D(tM,vUv).xy*.5; float L=length(mv/uPx); if(L>5.){ // what rushes by is smeared as on film: past frames cannot help there and it would look torn
-    vec2 st=mv*min(.34,26./L)*smoothstep(5.,11.,L); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uP.z*17.,vec2(.06711056,.00583715))))-.5, k=1.; vec3 s=x; for(int i=-6;i<=6;i++){ if(i==0) continue; vec2 q=vUv+st*(float(i)+j)/6.5; vec2 o=texture2D(tM,q).xy*.5-mv; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||length(o/uPx)>L*.4) continue; s+=dec(texture2D(t,q).rgb); k+=1.; } x=s/k; } }
+  { vec2 mv=texture2D(tM,vUv).xy*.5; float L=length(mv/uPx); if(L>5.&&uShut>0.){ // what rushes by is smeared as on film: past frames cannot help there and it would look torn
+    vec2 st=mv*min(uShut,26./L)*smoothstep(5.,11.,L); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uP.z*17.,vec2(.06711056,.00583715))))-.5, k=1.; vec3 s=x; for(int i=-6;i<=6;i++){ if(i==0) continue; vec2 q=vUv+st*(float(i)+j)/6.5; vec2 o=texture2D(tM,q).xy*.5-mv; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||length(o/uPx)>L*.4) continue; s+=dec(texture2D(t,q).rgb); k+=1.; } x=s/k; } }
   if(uD.y>0.){ float z=lin(texture2D(tDepth,vUv).r), r=clamp(abs(z-uD.x)/max(z,.3)*uD.y,0.,1.)*9.; if(r>.7){ vec3 s=x; float k=1.; for(int i=0;i<22;i++){ float g=float(i)*2.39996, q=sqrt((float(i)+.5)/22.)*r; vec3 y=dec(texture2D(t,vUv+vec2(cos(g),sin(g))*q*uPx*1.6).rgb); float m=1.+max(max(y.r,y.g),y.b); s+=y*m; k+=m; } x=s/k; } }
   if(uD.w>0.){ vec3 o=drops(vUv,uPx.y/uPx.x,uTime,uD.w); if(o.z>0.) x=mix(x,texture2D(tB,vUv+o.xy).rgb*(1.+.6*max(-o.y,0.)),o.z*.5); }
   vec4 ee=texture2D(tE,vec2(.5)); float ex=ee.r, own=lg(x); vec2 ab=texture2D(tG,vUv).rg; float bs=ab.x*own+ab.y; // brightness of the surroundings

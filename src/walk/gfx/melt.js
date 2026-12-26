@@ -19,5 +19,7 @@ export function jumps(a, b, ride = false) {
 }
 /** Has the eye left the head, or gone back into it, in one step? Asked only when view.close has just changed. */
 export const hops = (a, b) => a.inside === b.inside && hypot(b.x - a.x, b.y - a.y) > 0.8;
+/** How long the film is open, as a share of the way from the last picture to this one. A camera opens for the same short time however many pictures a second there are: 1/120 s, and never for more than a third of the way. Measured by the way alone, a slow telephone smeared ten times as much as a fast one, and with it everybody who walked by. n: how many pictures since the last cut; the first ones stand still: what they know of the way is little. */
+export const shutter = (dt, n = 9) => (n < 4 ? 0 : min(0.34, 1 / 120 / max(dt, 0.001)));
 /** How much of the last picture still shows t seconds after the jump. secs: how long it melts; ready: when the light between the houses was there again (seconds after the jump), or -1 while it is still being worked out: until then, but not for longer than 0.4 s, the old picture stays nearly whole. */
 export function shareOf(t, secs, ready = 0) { const from = ready < 0 ? min(t, 0.4) : min(ready, 0.4), hold = from > 0 ? 1 - 0.12 * min(1, t / 0.4) : 1, u = max(0, min(1, (t - from) / max(secs, 0.01))); return hold * (0.5 + 0.5 * Math.cos(PI * u)); }

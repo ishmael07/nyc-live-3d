@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Mesh3 } from '../src/live/under.js';
 import { createFittings, GOING, RISE, PITCH, FIRST } from '../src/live/fittings.js';
 import { TILES, tabletName } from '../src/live/walls.js';
@@ -50,4 +51,7 @@ test('in the open no column stands in front of the stairs to the street, unless 
   const at = (p) => { const o = []; EL.standing(p, (s, x, ha, hl, top) => { if (hl < 0.2 && top === 3.1) o.push(Math.round(s)); }); return o; };
   for (const p of [{ a: 1.62, b: 6.2, w: 1 }, { a: -8, b: -1.62, w: 0 }]) { const o = at(p); assert.ok(!o.includes(20) && !o.includes(-20)); for (const s of [-25, -15, 15, 25]) assert.ok(o.includes(s)); }
   assert.ok(at({ a: 1.62, b: 4.6, w: 1 }).includes(20));
+});
+test('the ground of a hall and of a platform can be asked for by itself: whoever falls there is handed height alone', () => {
+  const s = readFileSync(new URL('../src/walk/inside.js', import.meta.url), 'utf8'); for (const n of ['hallWorld', 'platWorld']) { const w = new RegExp(`const ${n} = \\{[\\s\\S]*?\\n  \\};`).exec(s)?.[0]; assert.ok(w, n); assert.ok(!/\bthis\./.test(w), `${n}: play/folk/body.js passes on W.height without its owner`); }
 });
