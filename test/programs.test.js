@@ -22,3 +22,11 @@ test('no program defines a name twice', () => {
     assert.ok(all.length > 6); for (const p of all) for (const k of ['fragmentShader', 'vertexShader']) assert.deepEqual(twice(p[k], p.defines), [], `${p.name || 'a program of the houses'}, ${k}${low ? ', low' : ''}`);
   }
 });
+/** Uniforms a program reads and nobody gives it: they are nought on the card, without a word of complaint. */
+function forgotten(m) {
+  const out = []; for (const k of ['fragmentShader', 'vertexShader']) { const src = m[k].replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ''); for (const [all, , list] of src.matchAll(/\buniform\s+((?:(?:high|medium|low)p\s+)?\w+)\s+([^;]+);/g)) for (const q of list.split(',')) { const name = /^\s*(\w+)/.exec(q)[1]; if (!m.uniforms[name] && src.replaceAll(all, '').search(new RegExp(`\\b${name}\\b`)) >= 0) out.push(name); } } return [...new Set(out)];
+}
+test('what a program asks for it is given: the lawns on the walls of the highways have the green of the day', () => {
+  assert.deepEqual(forgotten({ fragmentShader: 'uniform vec4 uA, uB[4]; uniform float uC; void main(){ gl_FragColor=uA*uB[1]; }', vertexShader: '', uniforms: { uA: 1 } }), ['uB']);
+  for (const low of [false, true]) { const l = materials({ low }); for (const [k, v] of Object.entries(l)) for (const p of [v].flat()) if (p?.fragmentShader) assert.deepEqual(forgotten(p), [], `${p.name || k}${low ? ', low' : ''}`); }
+});
