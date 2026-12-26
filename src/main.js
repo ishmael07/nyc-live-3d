@@ -31,6 +31,7 @@ import { buildAtlas, drawBullet, bulletSVG } from './ui/bullets.js';
 import { buildSearch } from './ui/search.js';
 import { createPanel, isSBS, esc } from './ui/panel.js';
 import { year } from './year.js';
+import { everyPicture } from './every.js';
 
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
 const params = new URLSearchParams(location.search);
@@ -308,6 +309,7 @@ async function boot() {
     pacer.frame(t, w); if (quality === 'high') chance.frame(t, w, pacer.scale < 1); } }; addEventListener('resize', () => pacer.fit(onFoot));
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
+  everyPicture(map, () => !document.hidden && !graphics.lost && !!(app.following || ride.active || walk?.active)); // the loop alone gets every second tick where nobody else asks: below ground
   let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
