@@ -1,7 +1,7 @@
 // What stands on the hills between two heights: step streets with their cheeks and rails, retaining walls of stone and concrete. Corners in metres over the sea; climb/index.js takes the ground off again.
 import { K } from '../levels/shape.js';
 import { at, heightAt } from './flights.js';
-const { max, min, abs, round, ceil, hypot, atan2, sin, cos } = Math;
+const { max, min, abs, round, ceil, hypot, atan2, sin } = Math;
 /** 0..1 out of a place, the same on every visit. */
 export const dice = (x, y, k = 0) => { const s = sin(round(x) * 127.1 + round(y) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 const ext = (q, w = 0) => [w, 0, atan2(q.uy, q.ux), 200];
@@ -38,4 +38,14 @@ export function wall(M, L, near) {
     M.quad(P(0, -t, w.za + h), P(1, -t, w.zb + h), P(1, t, w.zb + h), P(0, t, w.za + h), [[s, 0], [s + w.l, 0], [s + w.l, 2 * t], [s, 2 * t]], e); if (near) { for (const o of [t, -t]) { const f = o > 0 ? [1, 0] : [0, 1], z = (q) => (q ? w.zb : w.za); M.quad(P(f[0], o, z(f[0])), P(f[1], o, z(f[1])), P(f[1], o, z(f[1]) + h), P(f[0], o, z(f[0]) + h), [[0, 0], [w.l, 0], [w.l, h], [0, h]], e); M.quad(P(f[1], o, z(f[1])), P(f[0], o, z(f[0])), P(f[0], o * 0.7, z(f[0])), P(f[1], o * 0.7, z(f[1])), [[0, 0], [w.l, 0], [w.l, 0.1], [0, 0.1]], e); } }
     for (const [q, on] of [[0, !L[i - 1] || hypot(L[i - 1].bx - w.ax, L[i - 1].by - w.ay) > 0.1], [1, !L[i + 1] || hypot(L[i + 1].ax - w.bx, L[i + 1].ay - w.by) > 0.1]]) if (on) { const z = q ? w.zb : w.za, f = q ? w.fb : w.fa, a = q ? -T : T; M.quad(P(q, a, f), P(q, -a, f), P(q, -a, z + h), P(q, a, z + h), [[0, f], [2 * T, f], [2 * T, z], [0, z]], e); } s += w.l; }
 }
-void cos;
+/** Rock that comes out where the land is steeper than earth can lie: the schist of the ridges, in ledges that run north-east. A net over the cells of the ground (4.8 m), finer near by; it grows out of the slope and dips under it at its edges.
+ *  cells: [i, j, ...] of a lattice with this side; ground(x, y), steep(x, y): slope as a number, free(x, y): 0..1, how much of the rock may show there. */
+export const LEDGE = 0.72;
+export function rock(...a) { for (const _ of rocks(...a)) void _; }
+/** The same bit by bit: gives way after every few cells. */
+export function* rocks(M, cells, side, ground, steep, free, fine) {
+  const n = fine ? 5 : 2, at_ = new Map(), noise = (x, y, f, k) => { const u = x * f, v = y * f, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b), q = (p, r) => dice(i + p, j + r, k); return q(0, 0) * (1 - s) * (1 - t) + q(1, 0) * s * (1 - t) + q(0, 1) * (1 - s) * t + q(1, 1) * s * t; };
+  const point = (I, J) => { const k = I * 65537 + J; let p = at_.get(k); if (p) return p; const h = side / n, jx = (dice(I, J, 1) - 0.5) * h * 0.55, jy = (dice(I, J, 2) - 0.5) * h * 0.55, x = I * h + jx, y = J * h + jy, s = steep(x, y), w = max(0, min(1, (s - LEDGE * 0.8) / 0.32)) * free(x, y);
+    const u = x * 0.4976 + y * 0.8674, v = y * 0.4976 - x * 0.8674, ledge = noise(u * 0.28, v, 0.42, 5), big = noise(x, y, 0.13, 6), z = w * (0.12 + 1.15 * ledge * (0.35 + big) + 0.35 * noise(x, y, 0.8, 7)) - 0.3 * (1 - w); at_.set(k, (p = [x, y, ground(x, y) + z, w])); return p; };
+  for (let c = 0; c < cells.length; c += 2) { if (c % 8 === 6) yield 0; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const I = cells[c] * n + a, J = cells[c + 1] * n + b, p = point(I, J), q = point(I + 1, J), r = point(I + 1, J + 1), t = point(I, J + 1); if (p[3] + q[3] + r[3] + t[3] < 0.05) continue; for (const [A, B, C] of (I + J) & 1 ? [[p, q, r], [p, r, t]] : [[p, q, t], [q, r, t]]) { const X = B[0] - A[0], Y = B[1] - A[1], Z = B[2] - A[2], O = C[0] - A[0], P = C[1] - A[1], Q = C[2] - A[2], nx = Y * Q - Z * P, ny = Z * O - X * Q, nz = X * P - Y * O, l = hypot(nx, ny, nz) || 1; M.kind(K.STONE, 3, 0, 0); const i = M.c; for (const v of [A, B, C]) M.v(v[0], v[1], v[2], nx / l, ny / l, nz / l, v[0], v[1], [0, 0, 0, 200]); M.i.push(i, i + 1, i + 2); } } }
+}
