@@ -1,7 +1,7 @@
 // Snow with a thickness: what lies where, and the marks in it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Marks, TILE, heaps, skin, sole } from '../src/walk/snowfield.js';
+import { Marks, TILE, createSnowfield, heaps, sheltered, skin, sole } from '../src/walk/snowfield.js';
 import { lie, sink } from '../src/walk/ground/snow.js';
 const fresh = [{ x: 0.15, y: 0.15, z: 0.03, w: 0 }, { x: 2, y: 0.2, z: 0, w: 0.5 }], old = [{ x: 0.05, y: 0.09, z: 0.7, w: 0.62 }, { x: 120, y: 0.155, z: 0.2, w: 0.7 }], N = [0, 0, 0, 0], V = (q) => [[q[0].x, q[0].y, q[0].z, q[0].w], [q[1].x, q[1].y, q[1].z, q[1].w]];
 const at = (kd, pd, gr, F, [p, q]) => lie(kd, pd, gr, F, p, q);
@@ -17,3 +17,10 @@ test('a sole is pressed in, thrown up at its rim, and found again', () => {
 test('the oldest marks go first', () => { const M = new Marks(16, 3), put = (x) => M.paint(x, 1, x + 0.1, 1.1, (X, Y, o) => { o[0] = 1; }); for (const i of [0, 1, 2]) put(i * TILE + 1); put(1); put(3 * TILE + 1); assert.ok(M.read(1.05, 1.05) > 0.9); assert.equal(M.read(TILE + 1.05, 1.05), 0); assert.equal(M.at.size, 3); });
 test('squares of the skin meet without holes', () => { const g = skin([[0.105, 1.26], [0.42, 5.04]]), p = g.attributes.place, I = g.index.array; let area = 0; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i], I[i + 1], I[i + 2]], A = ((p.getX(b) - p.getX(a)) * (p.getY(c) - p.getY(a)) - (p.getX(c) - p.getX(a)) * (p.getY(b) - p.getY(a))) / 2; assert.ok(A > 0, 'all look up'); area += A; } assert.ok(Math.abs(area - 10.08 ** 2) < 0.01); });
 test('heaps lie at the kerb beside a crossing', () => { const X = []; for (let i = 0; i < 40; i++) X.push(i * 30, 0.4, i * 30, 9.6, i, 0); const L = heaps({ cross: X }, (x, y, g) => { if (g) { g[0] = 0; g[1] = -1; } return -y; }); assert.ok(L.length > 40); for (const [, y, r, t] of L) { assert.ok(Math.abs(y) < 1.6 || Math.abs(y - 9.6) < 12, `${y}`); assert.ok(r > 0.6 && t > 0.4 && t <= 1); } });
+test('under the roof over a sidewalk the ground stays free, at its open edge the wind blows a little in', async () => {
+  const THREE = await import('three'), { PACK } = await import('../src/walk/pack.js'), r = [0, 0, 1, 0, 0, 1, 30, 4]; assert.ok(sheltered(r, 15, 1) > 0.9); assert.ok(sheltered(r, 15, 3.9) < 0.5); assert.equal(sheltered(r, 15, 5), 0); assert.equal(sheltered(r, -1, 1), 0);
+  const { CS } = await import('../src/walk/tile.js'), n = 200, half = THREE.DataUtils.toHalfFloat, img = new Uint16Array(n * n * 4); for (let i = 0; i < img.length; i += 4) { img[i] = half(3); img[i + 1] = half(1); img[i + 2] = 0; }
+  const chunks = new Map(); for (let i = -2; i < 2; i++) for (let j = -2; j < 2; j++) chunks.set(`${i},${j}`, { i, j, ox: i * CS, oy: j * CS, map: { image: { data: img } }, props: { hydrants: [], stops: [] }, cross: [], posts: [] }); const c = chunks.get('0,0'); c.under = [[2, 20, 1, 0, 0, 1, 30, 4]];
+  const streets = { chunks, loading: 0, around: () => [...chunks.values()], kerb: () => 3, clear: () => 1, flights: [], blocked: () => false, G: {}, on: { add: [], drop: [] } }, S = createSnowfield({ streets, low: true, group: new THREE.Group() }), was = [PACK.uPack.value.toArray(), PACK.uPlow.value.toArray()];
+  try { PACK.uPack.value.set(0.15, 0.15, 0.03, 0); PACK.uPlow.value.set(2, 0.2, 0, 0.5); for (let i = 0; i < 400; i++) S.update({ player: { x: 17, y: 20, z: 0 } }); assert.ok(S.on); assert.equal(S.under(17, 21.5).snow, 0, 'dry under the planks'); assert.ok(S.under(17, 27).snow > 0.03, 'white beside them'); } finally { PACK.uPack.value.set(...was[0]); PACK.uPlow.value.set(...was[1]); S.dispose(); }
+});
