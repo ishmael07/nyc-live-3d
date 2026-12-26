@@ -6,6 +6,7 @@ import { Kit, kitMaterial } from './kit.js';
 import { shade } from './shade.js';
 
 const Z0 = 0.15, STEEL = [0x7e8588, 0.42, 0.7], DECK = 2.92, WALL = 1.07;
+export const UNDER = Z0 + DECK - 0.1; // the lower side of the planks, metres over the road
 /** Ground plan of one shed: origin at the front's first corner, ux/uy along the front, nx/ny toward the road. `kerb` gives metres to the kerb. */
 export function plan(ax, ay, bx, by, kerb) {
   const L = Math.hypot(bx - ax, by - ay); if (L < 3) return null; const ux = (bx - ax) / L, uy = (by - ay) / L, mx = (ax + bx) / 2, my = (ay + by) / 2, side = kerb(mx + uy * 1.5, my - ux * 1.5) < kerb(mx - uy * 1.5, my + ux * 1.5) ? 1 : -1, nx = uy * side, ny = -ux * side;

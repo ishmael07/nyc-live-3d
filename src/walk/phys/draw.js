@@ -4,23 +4,39 @@ import { Batch, List, Pool, look } from '../things/batch.js';
 import { thingMaterial, thingShadow } from '../things/material.js';
 import { shade } from '../shade.js';
 import { hills } from '../../height.js';
+import { KINDS } from './kinds.js';
+
+/** Street things have no underside: nobody sees it as long as they stand. Tipped over, one looked right through them. The rims that are open below are closed: more triangles on the corners that are there. P, I: places and corners; from, n: the part. → numbers of corners */
+export function underside(P, I, from, n) {
+  let open = 0; const at = (i) => `${Math.round(P[i * 3] * 1e3)},${Math.round(P[i * 3 + 1] * 1e3)},${Math.round(P[i * 3 + 2] * 1e3)}`, E = new Map(), out = [];
+  for (let i = from; i < from + n; i += 3) for (let k = 0; k < 3; k++) { const a = I[i + k], b = I[i + ((k + 1) % 3)], c = I[i + ((k + 2) % 3)]; if (!k) open += ((P[b * 3] - P[a * 3]) * (P[c * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[c * 3] - P[a * 3])) / 2; const f = at(a), g = at(b); if (f === g) continue; const r = E.get(`${g}|${f}`); if (r?.length) r.pop(); else { const q = `${f}|${g}`; E.has(q) ? E.get(q).push([a, b, f, g]) : E.set(q, [[a, b, f, g]]); } }
+  if (open < 0.012) return out; const next = new Map(); for (const l of E.values()) for (const e of l) if (Math.abs(P[e[0] * 3 + 2] - P[e[1] * 3 + 2]) < 0.05) next.has(e[2]) ? next.get(e[2]).push(e) : next.set(e[2], [e]);
+  for (const [s, l] of next) while (l.length) { const ring = []; let e = l.pop(); while (e) { ring.push(e[0]); if (e[3] === s || ring.length > 200) break; e = next.get(e[3])?.pop(); } if (!e || e[3] !== s || ring.length < 3) continue; let area = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < ring.length; i++) { const a = ring[i] * 3, b = ring[(i + 1) % ring.length] * 3; lo = Math.min(lo, P[a + 2]); hi = Math.max(hi, P[a + 2]); area += (P[a] * P[b + 1] - P[b] * P[a + 1]) / 2; } if (area < 0.003 || hi - lo > 0.07) continue; /* a hole in the underside, or a rim that looks up */ for (let i = 1; i + 1 < ring.length; i++) out.push(ring[0], ring[i + 1], ring[i]); }
+  return out;
+}
+
+/** The solid layer once more with undersides, only of what can come loose: { index, lv: { name: the levels of things/index.js with the new places } } */
+export function closed(g) {
+  const I = g.index.array, P = g.attributes.position.array, w = I.BYTES_PER_ELEMENT, out = [], at = {}; let n = 0; for (const [key, [from, c]] of Object.entries(g.userData.parts)) { if (!c || !KINDS[key.slice(0, key.lastIndexOf('.'))]) continue; const more = underside(P, I, from, c); at[key] = [n * w, c + more.length]; out.push(I.subarray(from, from + c), more); n += c + more.length; }
+  const index = new I.constructor(n); n = 0; for (const a of out) { index.set(a, n); n += a.length; } return { index, at, /** a kind of things/index.js, as it is drawn here */ of(k) { if (!KINDS[k.name]) return null; const o = Object.create(k); o.lv = k.lv.map((l, i) => { if (!l) return l; const q = [at[`${k.name}.${i}`] || null, l[1], l[2]]; q.tris = l.tris; return q; }); return o; } };
+}
 
 const ORDER = [0, 0, 6];
 export function createDraw({ things, group, low, room = 160 }) {
-  const pool = new Pool(room), block = { ids: [], x: 0, y: 0, z: 0, r: 1e4, far: 1e5, cast: 31 }, eyeList = new List(), maps = new Map(), E = new THREE.Matrix4(), eye = new THREE.Vector3(), mid = new THREE.Vector3(); pool.blocks.add(block); let meshes = null, frame = 0, dirty = false;
+  const pool = new Pool(room), block = { ids: [], x: 0, y: 0, z: 0, r: 1e4, far: 1e5, cast: 31 }, eyeList = new List(), maps = new Map(), E = new THREE.Matrix4(), eye = new THREE.Vector3(), mid = new THREE.Vector3(); pool.blocks.add(block); let meshes = null, solid = null, frame = 0, dirty = false;
   const lay = (list, camera, o) => { if (list.at === frame && list.v === pool.v && list.of === camera) return list; list.at = frame; list.of = camera; E.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); return look(pool, list, E.elements, o.eye, o); }, kept = (key) => { let l = maps.get(key); if (!l) { if (maps.size > 20) { const [k, q] = maps.entries().next().value; q.dispose(); maps.delete(k); } maps.set(key, (l = new List())); } return l; };
   const forEye = (camera) => { eye.setFromMatrixPosition(camera.matrixWorld); if (camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1) { mid.copy(eye); return lay(eyeList, camera, { eye, sure: 0.3, fade: !low, back: true }); } return lay(kept(camera), camera, { eye, scale: 0.5, from: 2, fade: false }); };
   const forMap = (camera) => { const m = camera.projectionMatrix.elements, flat = m[3] === 0 && m[7] === 0 && m[11] === 0, r = flat ? 1 / Math.hypot(m[0], m[4], m[8]) : 0, l = kept(flat ? Math.round(r * 4) : `l${Math.round(m[12] * 8)},${Math.round(m[13] * 8)}`); if (l.at === frame && l.v === pool.v) return l; l.at = frame; return look(pool, l, m, mid, { eye: mid, from: r > 0 && r < 20 ? 1 : flat ? 2 : 1, bits: !flat || r < 20 ? 1 : r < 70 ? 2 : r < 200 ? 4 : 8, fade: false, scale: 1.3 }); }; // as in things/index.js
   function start() {
-    const M = things.meshes; if (meshes || M.length < 3) return !!meshes; const a = M[0].material, files = { a: a.map, n: a.normalMap, g: things.grime };
-    meshes = M.map((o, y) => { const g = o.geometry.clone === undefined ? o.geometry : share(o.geometry), mat = thingMaterial(y, files, pool, !low), m = new Batch(g, mat, pool, y, ORDER[y]); mat.userData.hill = 'stand'; /* the solver has turned it as it lies */ m.name = `loose ${y}`; m.onBeforeRender = (r, s, camera) => m.show(forEye(camera)); if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } m.visible = false; group.add(m); return m; }); return true;
+    const M = things.meshes; if (meshes || M.length < 3) return !!meshes; const a = M[0].material, files = { a: a.map, n: a.normalMap, g: things.grime }; solid = closed(M[0].geometry); solid.kinds = new Map();
+    meshes = M.map((o, y) => { const g = o.geometry.clone === undefined ? o.geometry : share(o.geometry); if (!y) g.setIndex(new THREE.BufferAttribute(solid.index, 1)); const mat = thingMaterial(y, files, pool, !low), m = new Batch(g, mat, pool, y, ORDER[y]); mat.userData.hill = 'stand'; /* the solver has turned it as it lies */ m.name = `loose ${y}`; m.onBeforeRender = (r, s, camera) => m.show(forEye(camera)); if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } m.visible = false; group.add(m); return m; }); return true;
   }
   /** The numbers are those of the street things; only what three keeps beside them is our own. */
   const share = (g) => { const o = new THREE.BufferGeometry(); o.setIndex(g.index); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.userData = g.userData; return o; };
   return {
     pool, start, get ready() { return !!meshes; },
     /** One more copy: t as from props.take(). → its number, or -1 when the models are not there yet. */
-    add(t) { if (!start()) return -1; if (!pool.free.length && pool.top >= pool.max) return -1; const i = pool.slot(); pool.kind[i] = t.kind; pool.hid[i] = pool.gone[i] = 0; pool.mats.image.data.set(t.matrix, i * 16); pool.more.image.data.set(t.look, i * 8); pool.more.needsUpdate = true; block.ids.push(i); this.moved(i); return i; },
+    add(t) { if (!start()) return -1; let kind = solid.kinds.get(t.kind); if (!kind) { kind = solid.of(t.kind); if (!kind) return -1; solid.kinds.set(t.kind, kind); } if (!pool.free.length && pool.top >= pool.max) return -1; const i = pool.slot(); pool.kind[i] = kind; pool.hid[i] = pool.gone[i] = 0; pool.mats.image.data.set(t.matrix, i * 16); pool.more.image.data.set(t.look, i * 8); pool.more.needsUpdate = true; block.ids.push(i); this.moved(i); return i; },
     /** Its matrix (pool.mats, from i * 16 on) has been written anew, heights as they really are: the hill is taken off again, the shader puts it back. */
     moved(i, k = 1) { const M = pool.mats.image.data, q = i * 16, A = pool.at, a = i * 4, K = pool.kind[i], m = K?.mid || 0; A[a] = M[q + 12] + M[q + 8] * m; A[a + 1] = M[q + 13] + M[q + 9] * m; A[a + 2] = M[q + 14] + M[q + 10] * m; A[a + 3] = (K?.r || 1) * k * 1.05; dirty = true; },
     drop(i) { const n = block.ids.indexOf(i); if (n < 0) return; block.ids.splice(n, 1); pool.kind[i] = null; pool.free.push(i); dirty = true; },

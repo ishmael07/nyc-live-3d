@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { hills, OFFSET, CELL, CELLS } from '../../height.js';
 import { Bag } from '../levels/shape.js';
-import { onto, heightAt } from './flights.js';
+import { onto, heightAt, at } from './flights.js';
+import { cross } from '../icons/slice.js';
 import { stairs as drawStairs, wall as drawWall, fill, rocks, ledge, LEDGE, WIDE, T as THICK } from './shape.js'; import { wallsOf, stairsOf } from './earth.js';
 const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
 const CHEEK = 0.28, OLD = /Park|Highbridge|Garvey|Path/i;
@@ -63,6 +64,10 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
     /** The same for the player, or null; also on rock. foot: the tread itself. */
     height(x, y, z = 1e9, foot = false) { const e = made(close(x, y), x, y, z, foot); if (e !== null) return e;
       const s = steep(x, y); if (s <= LEDGE * 0.8) return null; if (abs(hills.earth(x, y)) > 0.12) return null; ledge(x, y, s, loose1(x, y), rise); return rise[0] > 0.02 && rise[0] < z + 1.3 ? rise[0] : null; },
+    /** How far the lens sees from a to b (0..1) before a retaining wall that is higher than the shoulder. z: how high that is over the ground at a. */
+    clear(ax, ay, bx, by, z) { const W = close(ax, ay).W; if (!W.length) return 1; const H = ground(ax, ay) + z + 0.12, ux = bx - ax, uy = by - ay; let f = 1; for (const q of W) { if (min(q.ax, q.bx) > max(ax, bx) || max(q.ax, q.bx) < min(ax, bx) || min(q.ay, q.by) > max(ay, by) || max(q.ay, q.by) < min(ay, by)) continue; const k = cross(ax, ay, ux, uy, q.ax, q.ay, q.bx, q.by); if (k >= f) continue; const x = ax + ux * k, y = ay + uy * k, t = max(0, min(1, hypot(x - q.ax, y - q.ay) / (q.l || 1))); if (q.za + (q.zb - q.za) * t > H) f = max(0, k - THICK / (hypot(ux, uy) || 1)); } return f; },
+    /** The rail of a step street next to a place, `ahead` metres up (or down: < 0) the way: writes x, y, and z over the ground at the place, and returns o; null out of reach. held: how far to the left of the middle the rail is that the hand has already. */
+    grip(x, y, ahead, o, held = 9) { for (const D of close(x, y)) { const q = onto(D, x, y, 0.05); if (!q) continue; const w = D.w / 2 + 0.13, s = q.s + ahead; if (s < D.parts[0].a || s > D.L) continue; const mid = D.w > WIDE && D.parts.some((f) => f.n && s > f.a && s < f.b); let b = 0.72, r = null; for (const k of mid ? [w, -w, 0] : [w, -w]) { const d = abs(k - q.o) - (abs(k - held) < 0.05 ? 0.12 : 0); if (d < b) { b = d; r = k; } } if (r === null) continue; const p = at(D, s); let z = D.z0; for (const f of D.parts) if (s >= f.a - 1e-6) z = f.n ? f.za + ((f.zb - f.za) * min(1, (s - f.a) / (f.b - f.a))) : f.za; o.x = p.x - p.uy * r; o.y = p.y + p.ux * r; o.z = z + 0.92 - ground(x, y); o.o = r; o.ux = p.ux; o.uy = p.uy; return o; } return null; },
     /** Walls and the cheeks of stairs hold whoever walks: p = [x, y] is moved. z: how high he stands over the ground. x0, y0: where he comes from; up a rock face steeper than 48 degrees nobody walks, he goes along it or back down. */
     collide(p, r, z, x0 = NaN, y0 = NaN) {
       let hit = false; const x = p[0], y = p[1], N2 = close(x, y), H = (x0 === x0 ? land(x0, y0) : land(x, y)) + z /* how high he really is, wherever this step would take him */; for (const D of N2) { const q = onto(D, p[0], p[1], 0.3 + r); if (!q) continue; const w = D.w / 2, h = heightAt(D, q.s), inn = abs(q.o) < w + 0.05 && H > h - 0.75, s = Math.sign(q.o) || 1; let o = q.o; if (inn) { if (abs(o) > w - r) o = s * (w - r); else if (D.w > WIDE && abs(o) < r + 0.04 && D.parts.some((f) => f.n && q.s > f.a && q.s < f.b)) o = s * min(r + 0.04, abs(o) + 0.05); /* the rail in the middle of a flight: he goes round it, bit by bit */ } else if (h + 0.9 > H + 0.45 && h > ground(p[0], p[1]) + 0.12) o = s * (w + 0.28 + r); if (o !== q.o) { p[0] -= q.uy * (o - q.o); p[1] += q.ux * (o - q.o); hit = true; } }

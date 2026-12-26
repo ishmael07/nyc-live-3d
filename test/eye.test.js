@@ -2,7 +2,7 @@
 import './lib/hook.mjs';
 import test from 'node:test'; import assert from 'node:assert/strict';
 const { createEye } = await import('../src/walk/eye.js'), { cross } = await import('../src/walk/icons/slice.js');
-const DT = 1 / 60, { hypot, cos, sin, abs, max, min, PI } = Math;
+const DT = 1 / 60, { hypot, cos, sin, abs, max, min, sign, PI } = Math;
 /** A street along x: house fronts at y = 4 and y = -14, a passage at x = 20..21.6, parked cars at the kerb (y = 0), posts and trees between. */
 function town() {
   const walls = [[-30, 4, 20, 4], [20, 4, 20, 9], [20, 9, 21.6, 9], [21.6, 9, 21.6, 4], [21.6, 4, 70, 4], [-30, -14, 70, -14]], posts = [], boxes = [], hang = [{ x: 45, y: 2, h: 0, l: 10, w: 4.6, lo: 2.66, hi: 4.2 }];
@@ -46,4 +46,21 @@ test('a bin does not stand in front of the legs', () => {
 test('a thin post does not shorten the distance, a wall does', () => {
   const T = town(); T.walls.length = 0; T.boxes.length = 0; T.hang.length = 0; T.posts.splice(0, 99, -3.2, 0.05, 0.1, 4); let e; const r = film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(min(...r.dist.slice(150)) > 3.6); const side = abs((-3.2 - e.x) * sin(0) - (0.05 - e.y)); assert.ok(hypot(e.x + 3.2, e.y - 0.05) > 0.4, `slides aside (${side.toFixed(2)})`);
   T.walls.push([-2, -5, -2, 5]); film(() => [0, 0, 0, -0.1], T, 3, (q) => (e = { ...q })); assert.ok(e.x > -1.85 && e.x < -1, `in front of the wall: ${e.x.toFixed(2)}`);
+});
+test('on the stairs down to the subway the lens stays in the well and sees the player: down and up, looking along, aslant, to the side and back', async () => {
+  const P = await import('../src/walk/ground/pits.js'), S = P.TOP, LID = S - P.SLAB, l = [0, 0], w = [0, 0];
+  for (const [L, W] of [[3.9, 1.62], [5, 1.93], [5, 3], [7.5, 1.93]]) {
+    const f = P.flight([100, 50, 0.7, 0, 'x', L, W]), into = (u, v) => u > f.a && u < f.end && abs(v) < f.half, world = { height: (x, y) => { P.local(f, x, y, l); return into(l[0], l[1]) ? S - P.depth(f, l[0]) : S; }, clear: () => 1, well: (x, y) => { P.local(f, x, y, l); return into(l[0], l[1]) ? f : null; } };
+    const stone = (u, v, z, rail) => { const h = rail ? S + 1.2 : S; if (z > h) return false; if (u < f.a) return z < S; if (abs(v) > f.half) return true; return z < S - P.depth(f, u) || (u >= f.end && z > LID); }; // what one cannot see through; rail: nor be behind
+    for (const [name, from, to] of [['down', -f.L / 2 - 2, min(P.foot(f) - 0.1, f.end - 0.02)], ['up', min(P.foot(f) - 0.1, f.end - 0.02), -f.L / 2 - 2]]) for (const [off, pitch] of [[0, -0.1], [0, -0.5], [0, 0.3], [0.6, -0.1], [0.6, -0.5], [PI / 2, -0.1], [PI / 2, -0.5], [PI, -0.1], [PI, -0.5]]) {
+      const E = createEye(), dir = sign(to - from), T = abs(to - from) / 1.2; let n = 0, blind = 0, out = 0, step = 0, last = null;
+      for (let t = -1; t < T; t += DT) { const u = from + dir * 1.2 * max(0, t); P.world(f, u, 0, w); const z = world.height(w[0], w[1]), e = E.update(DT, world, { x: w[0], y: w[1], z, h: 1.55, lagX: 0, lagY: 0, yaw: f.h + (dir > 0 ? 0 : PI) + off, pitch, D: 4.15 }); P.local(f, e.x, e.y, l); const [a, b] = l; if (last && t > 0.2) step = max(step, hypot(a - last[0], b - last[1], e.z - last[2])); last = [a, b, e.z]; n++; if (into(u, 0) && z < S - 0.6 && stone(a, b, e.z, true)) out++; else if (stone(a, b, e.z)) out++; for (let k = 1; k < 30; k++) { const q = k / 30; if (stone(a + (u - a) * q, b - b * q, e.z + (z + 1.3 - e.z) * q)) { blind++; break; } } }
+      const at = `${L} x ${W} m, ${name}, view ${off.toFixed(1)}, ${pitch}`; assert.ok(out <= n * 0.03, `${at}: in the stone or behind the railing in ${out} of ${n} pictures`); assert.ok(blind <= n * 0.05, `${at}: does not see him in ${blind} of ${n}`); assert.ok(step < 0.23, `${at}: a jump of ${step.toFixed(2)} m`);
+    }
+  }
+});
+test('turning the view against a house, the lens gives way before the wall and not all at once', () => {
+  let most = 0, where = ''; for (const w of [1.2, 2.2, 3]) for (const m of [1.6, 2.4, 3.2]) for (const g of [1, -1]) { const E = createEye(), world = { height: () => 0.15, clear: (ax, ay, bx, by) => cross(ax, ay, bx - ax, by - ay, -40, m, 40, m), things: () => ({ posts: [], boxes: [], hang: [] }) }; let last = null, turn = 0;
+    for (let t = 0; t < 14; t += DT) { const v = w * min(1, t / 0.3); turn += v * DT * g; const e = E.update(DT, world, { x: 0, y: 0, z: 0.15, h: 1.55, lagX: 0, lagY: 0, yaw: turn, pitch: -0.1, D: 4.15 }); if (last && t > 0.5) { const d = max(0, last - e.dist); if (d > most) { most = d; where = `${w} rad/s, wall ${m} m away`; } } last = e.dist; } }
+  assert.ok(most < 0.2, `pulled in by ${most.toFixed(2)} m in one frame: ${where}`);
 });

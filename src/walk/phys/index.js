@@ -12,10 +12,10 @@ import { FREE, KINDS, SMALL, formed, upTo } from './kinds.js';
 import { createGround } from './street.js';
 import { createDraw, createSmall } from './draw.js';
 import { createContact } from './contact.js';
-import { createJet, height } from './jet.js';
+import { createJet, height, roofOver } from './jet.js';
 import { createSurface } from './float.js';
 
-const { abs, atan2, cos, hypot, max, min, sin, sqrt, floor } = Math, clamp = (x, a, b) => max(a, min(b, x));
+const { abs, atan2, cos, max, min, sin, sqrt, floor } = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c), clamp = (x, a, b) => max(a, min(b, x));
 settings.register({ key: 'loose', label: 'Things that can be knocked over', kind: 'choice', default: 'all', options: [['none', 'None'], ['few', 'Few'], ['all', 'All']], group: 'Feel', note: 'Cones, bags, boxes, baskets, cans. Few saves power.' });
 const MAN = shape({ box: [-0.15, -0.21, 0.02, 0.15, 0.21, 1.72] }), HEAVY = 4.6;
 export function createPhys(play) {
@@ -94,10 +94,10 @@ export function createPhys(play) {
     if (b.d >= 0) { const A = draw.pool.mats.image.data; W.matrix(b.i, k, A, b.d * 16, b.k, b.kz); if (hills.on) A[b.d * 16 + 14] -= hills.h(A[b.d * 16 + 12], A[b.d * 16 + 13]); draw.moved(b.d, max(b.k, b.kz)); }
   }
   let jetT = 0, soundT = 0; /** Water out of the ground where a hydrant stood. Others hear of it: on('hydrant', { x, y, on }): puddles, people. */
-  function spray(o) { jet.open(o); jetT = 0; soundT = 0; play.emit('hydrant', { ...o, on: true }); play.sound('splash', o, 0.9); play.folk?.F?.react?.gather?.(o.x, o.y, 16, low ? 3 : 6); }
+  function spray(o) { jet.open({ roof: roofOver(streets, o.x, o.y, o.z), ...o }); jetT = 0; soundT = 0; play.emit('hydrant', { ...o, on: true }); play.sound('splash', o, 0.9); play.folk?.F?.react?.gather?.(o.x, o.y, 16, low ? 3 : 6); }
   function fountain(dt) {
-    const J = jet.on, k = jet.update(dt, me.x, me.y); if (!J) return; if (!jet.on) { play.emit('hydrant', { ...J, on: false }); return; } if ((soundT -= dt) < 0) { soundT = 0.55; play.emit('sound', { name: 'water', x: J.x, y: J.y, gain: 0.15 + 0.6 * k, sure: true }); } const z0 = J.z + hills.h(J.x, J.y), top = height(k);
-    for (const b of L) { const p = b.i * 3, dx = W.P[p] - J.x, dy = W.P[p + 1] - J.y, r = hypot(dx, dy); if (r > 0.6 || W.P[p + 2] - z0 > top) continue; const F = jet.push(W.P[p + 2] - z0, r), m = 1 / W.IM[b.i]; if (F > 0) { b.moved = true; const v = min(F * dt, m * 1.2); W.hit(b.i, ((dx + 0.02) / (r + 0.05)) * v * 0.35, (dy / (r + 0.05)) * v * 0.35, v, W.P[p] + 0.02, W.P[p + 1], W.P[p + 2]); } }
+    const J = jet.on, k = jet.update(dt, me.x, me.y); if (!J) return; if (!jet.on) { play.emit('hydrant', { ...J, on: false }); return; } if ((soundT -= dt) < 0) { soundT = 0.55; play.emit('sound', { name: 'water', x: J.x, y: J.y, gain: 0.15 + 0.6 * k, sure: true }); } const z0 = J.z + hills.h(J.x, J.y), top = min(height(k), J.roof);
+    for (const b of L) { const p = b.i * 3, dx = W.P[p] - J.x, dy = W.P[p + 1] - J.y, r = hypot(dx, dy), under = z0 + J.roof - W.S[b.i].rad; if (r < 3 && W.P[p + 2] > under && W.P[p + 2] < under + 1) { W.P[p + 2] = under; W.V[p + 2] = min(0, W.V[p + 2]); continue; } /* the planks */ if (r > 0.6 || W.P[p + 2] - z0 > top) continue; const F = jet.push(W.P[p + 2] - z0, r), m = 1 / W.IM[b.i]; if (F > 0) { b.moved = true; const v = min(F * dt, m * 1.2); W.hit(b.i, ((dx + 0.02) / (r + 0.05)) * v * 0.35, (dy / (r + 0.05)) * v * 0.35, v, W.P[p] + 0.02, W.P[p + 1], W.P[p + 2]); } }
     const d = hypot(me.x - J.x, me.y - J.y); if (d < 0.75 && k > 0.2 && !play.vehicle && me.grounded && (jetT -= dt) < 0) { jetT = 0.35; const l = d || 1; me.vx += ((me.x - J.x) / l) * 1.6 * k; me.vy += ((me.y - J.y) / l) * 1.6 * k; me.jolt?.(((me.x - J.x) / l) * 0.2, ((me.y - J.y) / l) * 0.2, 0.1); }
   }
   /** Where the river is near: a bottle, a can, a crate of boards on the water by the quay. */
