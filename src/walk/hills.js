@@ -106,7 +106,7 @@ export function hill(m) {
 
 /** The passes that work out a place from the depth of the picture and ask the flat fields about it (rays in the haze, light that comes back): the ground is taken off again. */
 export function hillPass(m) {
-  if (!hills.on || !m?.fragmentShader) return m; const f = m.fragmentShader, g = f.replace('w=uEyeW+D*z, P=', 'w=flatAt(uEyeW+D*z), P=').replace('g=seen(w);', 'g=seen(flatAt(w));');
+  if (!hills.on || !m?.fragmentShader) return m; const f = m.fragmentShader, g = f.replace('w=uEyeW+D*z, P=', 'w=flatAt(uEyeW+D*z), P=').replace('g=seen(w);', 'g=seen(flatAt(w));').replace('envAt(uEye+D*z,', 'envAt(flatAt(uEye+D*z),').replace('tubeAt(uEye+D*z,', 'tubeAt(flatAt(uEye+D*z),');
   if (g !== f) { m.fragmentShader = `${GLSL_HILL}vec3 flatAt(vec3 w){ return w-vec3(0.,0.,hillLift(hillAt(w.xy))); }\n${g}`; Object.assign(m.uniforms, HILL); } return m;
 }
 
@@ -115,7 +115,7 @@ const texture = (a, n) => { const t = new THREE.DataTexture(a, n, n, THREE.RedIn
 /** The window of heights round the eye, and the height that is 0 in the picture. */
 let alive = null; // one for the map and the walk
 export function createHills({ base, on, shared = false }) {
-  hills.start({ base, on }); if (alive && hills.on && (shared || alive.shared)) return alive; const cells = hills.on ? new Int16Array(N * N) : null, slots = new Array(B * B).fill(''), near = hills.on ? texture(cells, N) : null, SIZE = CELL * CELLS; let far = null, ax = 1e9, ay = 0, last = null, lx = 0, ly = 0; if (near) HILL.uHn.value = near; if (near) HILL.uHf.value = texture(new Int16Array(4), 2);
+  hills.start({ base, on }); if (alive && hills.on && (shared || alive.shared)) return alive; const cells = hills.on ? new Int16Array(N * N) : null, slots = new Array(B * B).fill(''), near = hills.on ? texture(cells, N) : null, SIZE = CELL * CELLS; let far = null, ax = 1e9, ay = 0, last = null, lx = 0, ly = 0, cab = false; if (near) HILL.uHn.value = near; if (near) HILL.uHf.value = texture(new Int16Array(4), 2);
   /** One street tile into its place. A tile that does not exist (open water) gets the far heights. */
   function put(X, Y, t) {
     const sx = ((X % B) + B) % B, sy = ((Y % B) + B) % B, x0 = sx * CELLS, y0 = sy * CELLS; if (t) for (let j = 0; j < CELLS; j++) cells.set(t.h.subarray((j + 1) * RING + 1, (j + 1) * RING + 1 + CELLS), (y0 + j) * N + x0);
@@ -135,11 +135,13 @@ export function createHills({ base, on, shared = false }) {
     /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
      *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. */
     follow(me, cam, dt, { ride = false, under = false } = {}) {
-      if (!hills.on) return; look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
+      if (!hills.on) return; look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || cab || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
       e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
     },
     /** A room behind a door: d its frame (play/rooms/doors.js), W wide, D deep. d.lift: the ground before its door; without one the level of the house it lies in. null: he is out again. */
     room(d, W = 0, D = 0, level = null) { if (!hills.on) return; if (!d) { hills.room = null; HILL.uHr.value[1].z = 0; return; } const v = D / 2 + 0.02, a = d.area /* a roof: the whole house */, x = a ? a.x : d.ox + (d.tx * W) / 2 - d.ty * v, y = a ? a.y : d.oy + (d.ty * W) / 2 + d.tx * v, h = d.lift ?? level ?? hills.true(x, y), tx = a ? 1 : d.tx, ty = a ? 0 : d.ty, hw = a ? a.hx : W / 2 + 0.05, hd = a ? a.hy : D / 2; hills.room = { x, y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(x, y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
+    /** The train or bus he rides in, above the ground, or null: its floor is level from end to end and rides at the height of its middle, however the street lies under its wheels. P: x, y, h, room (vehicles). Right before follow(). */
+    cabin(P) { if (!hills.on || (!P && !cab)) return; cab = !!P; if (!P) { hills.room = null; HILL.uHr.value[1].z = 0; return; } hills.room = null; const h = hills.h(P.x, P.y), r = P.room, tx = Math.cos(P.h), ty = Math.sin(P.h), hw = (r.len ? r.len / 2 : max(-r.x0, r.x1)) + 0.3, hd = r.hw + 0.3; hills.room = { x: P.x, y: P.y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(P.x, P.y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
     /** He moves in the flat city; who flies or walks on a deck keeps his height over the sea. */
     carry(me, x, y) { if (hills.on && (!me.grounded || abs(me.z) > 0.5)) me.z += hills.h(x, y) - hills.h(me.x, me.y); },
     dispose() { alive = null; hills.room = null; HILL.uHr.value[1].z = 0; near?.dispose(); HILL.uHf.value?.dispose(); },

@@ -28,8 +28,8 @@ export function createMotion() {
   let old = new Map(), now = new Map(), said = new Set(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, focus = 580, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
-  function put(geo, bend, w) { // M = where it is, B = where it was
-    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (api.lift) { const q = B.elements; q[14] += api.lift(q[12], q[13]); e[14] += api.lift(e[12], e[13]); } if (!b || !(b.max.x >= b.min.x)) return; onHill(e); onHill(B.elements); D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
+  function put(geo, bend, w, on = false) { // M = where it is, B = where it was
+    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (api.lift) { const q = B.elements; q[14] += api.lift(q[12], q[13]); e[14] += api.lift(e[12], e[13]); } if (!b || !(b.max.x >= b.min.x)) return; if (on) B.elements[14] -= ride.climb || 0; /* in a cabin all stands on one floor (hills.js: cabin), only the ground that counts as 0 went on */ else { onHill(e); onHill(B.elements); } D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
     for (let r = 0, k = i * 4; r < 3; r++) { const c = eye.getComponent(r), a = rowsM[r], q = rowsD[r]; a[k] = e[r]; a[k + 1] = e[r + 4]; a[k + 2] = e[r + 8]; a[k + 3] = e[r + 12] - c; q[k] = d[r]; q[k + 1] = d[r + 4]; q[k + 2] = d[r + 8]; q[k + 3] = d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z; }
     const p = bend ? 0.4 : 0.03, lo = A.aLo.array, hi = A.aHi.array, k = i * 3; lo[k] = b.min.x - p; lo[k + 1] = b.min.y - p; lo[k + 2] = b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0); hi[k] = b.max.x + p; hi[k + 1] = b.max.y + p; hi[k + 2] = b.max.z + (bend ? 0.15 : p); A.aW.array[i] = w;
   }
@@ -44,7 +44,7 @@ export function createMotion() {
     const e = M.elements; if (!near(e, size)) return; const on = aboard(), was = on ? P.elements : e, x = was[12], y = was[13], z = was[14]; let hit = null;
     if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { for (let q = old.get(key(x + i * 3, y + j * 3)); q; q = q.next) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
     const q = pool || { m: new Float64Array(16), size: 0, next: null, all: null }; pool = pool && pool.all; q.all = chain; chain = q; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); q.next = id !== undefined ? null : now.get(k) || null; now.set(k, q);
-    if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if ((!same && !bend) || !seen(hit.m, e)) return; B.fromArray(hit.m); put(geo, bend, w);
+    if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if ((!same && !bend) || !seen(hit.m, e)) return; B.fromArray(hit.m); put(geo, bend, w, on);
   }
   const api = {
     /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
@@ -62,7 +62,7 @@ export function createMotion() {
         for (let i = 0; i < geo.instanceCount; i++) { const k = i * st, s = a[k + 3], C = a[k + 4], S = a[k + 5], p = a[k + 6], q = Math.sqrt(Math.max(0, 1 - p * p)); M.set(C * q * s, -S * s, -C * p * s, a[k] + c.x, S * q * s, C * s, -S * p * s, a[k + 1] + c.y, p * s, 0, q * s, a[k + 2] + c.z, 0, 0, 0, 1); piece(o, geo, size, undefined, false, Math.max(w0, 0.15)); }
       } else {
         const e = o.matrixWorld.elements; let s = state.get(o); if (!s) { state.set(o, { m: Float64Array.from(e), at: frame }); return; } let moved = w0 > 0; for (let i = 0; i < 16 && !moved; i++) if (Math.abs(s.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) moved = true; if (!moved) { s.at = frame; return; }
-        M.copy(o.matrixWorld); const on = aboard(), was = on ? P.elements : e, hop = Math.abs(s.m[12] - was[12]) + Math.abs(s.m[13] - was[13]) + Math.abs(s.m[14] - was[14]); if (!(on && still(s.m, was)) && frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30) && seen(s.m, e)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
+        M.copy(o.matrixWorld); const on = aboard(), was = on ? P.elements : e, hop = Math.abs(s.m[12] - was[12]) + Math.abs(s.m[13] - was[13]) + Math.abs(s.m[14] - was[14]); if (!(on && still(s.m, was)) && frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30) && seen(s.m, e)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0, on); } } s.m.set(e); s.at = frame;
       }
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */
