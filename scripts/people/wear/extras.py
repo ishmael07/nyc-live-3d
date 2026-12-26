@@ -204,8 +204,11 @@ def glasses(L, color='#15130f', size=(.0255, .0195), power=2.6, wire=.0019, gap=
         c = C(s); P = tube_net(np.concatenate([c, c[1:2]]), np.array([[wire, wire * 1.15]] * 26), 6, (0, 1, 0)); t.net('rim' + n, P, W); a = Round(X, F, mid[1] + .10, mid[2] - .05, mid[2] + .05, far=True, reach=.2).fill(); ys = np.linspace(y + .004, mid[1] + .115, 9); xs = [];
         for q in ys: g = np.linspace(.02, .12, 80); r = np.hypot(g, q - (mid[1] + .10)); an = np.degrees(np.arctan2(g * s, -(q - (mid[1] + .10)))); ok = a.at(an, np.full(80, mid[2] + .004)) < r - .0015; xs.append(g[np.argmax(ok)] if ok.any() else .08)
         xs = np.maximum(nd.gaussian_filter1d(np.array(xs), 1), cx + size[0] + .001); xs[0] = cx + size[0] - .001; zt = mid[2] - drop + size[1] * .55 + np.r_[np.zeros(7), -.004, -.018]; t.net('arm' + n, tube_net(np.stack([mid[0] + s * xs, ys, zt], 1), np.array([[wire * .7, wire * 1.5]] * 9), 6), W)
-    b = np.linspace(-1, 1, 7); t.net('bridge', tube_net(np.stack([mid[0] + b * (cx - size[0] + .001), np.full(7, y) - .0015 * (1 - b ** 2), mid[2] - drop + size[1] * .35 + .003 * (1 - b ** 2)], 1), wire * .9, 6, (0, 1, 0)), W); Ca = t.paint()
-    for c in Ca.values(): c.color[:] = hexa(color) * (1 + noise(c, .004, 1) * .12)[..., None]; c.rough[:] = rough; c.metal[:] = metal
+    b = np.linspace(-1, 1, 7); t.net('bridge', tube_net(np.stack([mid[0] + b * (cx - size[0] + .001), np.full(7, y) - .0015 * (1 - b ** 2), mid[2] - drop + size[1] * .35 + .003 * (1 - b ** 2)], 1), wire * .9, 6, (0, 1, 0)), W)
+    if lens:                                                                       # dark glass: a shallow bowl in each rim
+        for s, n in ((1, 'l'), (-1, 'r')): c = C(s)[::s]; o = c[:-1].mean(0); t.net('lens' + n, np.stack([o + (c - o) * r + [0, -.0022 * (1 - r * r), 0] for r in (.02, .35, .7, 1.0)]), W)
+    Ca = t.paint()
+    for k, c in Ca.items(): dark = k[:4] == 'lens'; c.color[:] = hexa(lens if dark else color) * (1 + (0 if dark else 1) * noise(c, .004, 1) * .12)[..., None]; c.rough[:] = .07 if dark else rough; c.metal[:] = 0 if dark else metal
     return t.done(mat)
 def headphones(L, color='#17181a', cup='#222326', mat='hardphones', soft='#0f0f10', big=1.0, fluff=None):
     """Closed headphones over the ears, the band over hair or cap."""

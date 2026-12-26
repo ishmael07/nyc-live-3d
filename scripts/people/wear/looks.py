@@ -44,6 +44,7 @@ def felthat(color, band='#17161a', **k): return Part(lambda L: fedora(L, color, 
 def muffs(color, light, band='#1a1a1c'): return Part(lambda L: headphones(L, band, mat='hatmuffs', fluff=(color, light)), dict(), dict(hatmuffs='fleece'))
 def phones(**k): return Part(lambda L: headphones(L, **k), dict(phones=True), dict(hardphones='hard'))
 def lenses(color='#15130f', size=(.0255, .0195), power=2.6, **k): return Part(lambda L: glasses(L, color, size, power, **k), dict(glasses=True), dict(hardglasses='hard'))
+def shades(color='#141210', size=(.0275, .0215), power=2.7, lens='#0d0e10', **k): return Part(lambda L: glasses(L, color, size, power, lens=lens, **k), dict(glasses=True, shades=True), dict(hardglasses='hard'))
 def tucked(paint, kind='wool', **k): return Part(lambda L: scarf(L, paint, 'in', **k), dict(scarf=True), dict(scarf=kind), dict(scarf=SCARVES))
 def wrapped(paint, kind='wool', **k): return Part(lambda L: scarf(L, paint, 'over', **k), dict(scarf=True), dict(scarf=kind), dict(scarf=SCARVES))
 def mitts(color, kind='leather', **k): return Part(lambda L: gloves(L, color, kind, **k), dict(gloves=True), dict(glove=kind))
@@ -56,16 +57,17 @@ def plaited(**k): return Part(lambda L: braids(L, **k), dict(hair='braids'), dic
 def thing(f, tags=None, cloth=None, **k): return Part(lambda L: f(L, **k), tags, cloth)
 def hivis(color='#c6d92b', trim='#d9571c', **k): return Part(lambda L: vest_over(L, color, trim, **k), dict(vest=True), dict(coatvest='nylon'))
 
-def look(name, who, *worn, wear='', tags=None, tint=None, legs=None, note=None, cloth=None, dye=None, season=('winter',), **o):
-    """worn: garments (names) and parts. wear: trousers, shoes and hair as in cast.js ('jeans sneaker short'). dye: function of the person, before it is dressed. tint: other colours of a part; an empty list: only as it is. share: how many of them there are next to others (1), kind: where they go about (../all.py)."""
+def look(name, who, *worn, wear='', tags=None, tint=None, legs=None, body=None, note=None, cloth=None, dye=None, season=('winter',), **o):
+    """body: his head on what this one wears, down to the shoes (summer). worn: garments (names) and parts. wear: trousers, shoes and hair as in cast.js ('jeans sneaker short'). dye: function of the person, before it is dressed. tint: other colours of a part; an empty list: only as it is. share: how many of them there are next to others (1), kind: where they go about (../all.py)."""
     b, s, h = (wear.split() + ['jeans', 'sneaker', 'short'][len(wear.split()):])[:3]; t = dict(bottom=b, shoes=s, hair=None if h == 'none' else h); c, col = {}, {}
     for w in worn:
         if isinstance(w, str): k = KIND.get(w) or KIND[ALL[w].of]; t['top'] = k[0]; c['coat'] = k[1]; k[2] and col.setdefault('coat', k[2]); t.update({'long': True} if k[3] else {}, **({'leather': True} if k[1] == 'leather' else {}))
         else: t.update(w.tags); c.update(w.cloth); [col.setdefault(a, v) for a, v in w.tint.items()]
-    t.update(tags or {}); col.update(tint or {}); LOOKS[name] = dict(who=who, worn=worn, tags={k: v for k, v in t.items() if v is not False}, tint=col, legs=legs, note=note, cloth={**c, **(cloth or {})}, dye=dye, season=season, o=o)
+    t.update(tags or {}); col.update(tint or {}); LOOKS[name] = dict(who=who, worn=worn, tags={k: v for k, v in t.items() if v is not False}, tint=col, legs=legs, body=body, note=note, cloth={**c, **(cloth or {})}, dye=dye, season=season, o=o)
 def make(name, check=True):
     q = LOOKS[name]; t = time.time(); p = Person(q['who'])
     if q['legs']: p.legs(q['legs'])
+    if q['body']: p.body(q['body'])
     if q['dye']: q['dye'](p)
     L = Look(name, p); shut = q['o'].get('shut'); skip = np.isin(p.M, [m for m in range(len(p.mats)) if 'stetoskop' in p.mats[m]]); under = {'coatvest': dict(), 'coatapron': dict(reach=.03, edge=.02)}
     for w in q['worn']:
@@ -89,7 +91,7 @@ def make(name, check=True):
     if q['tags'].get('hair') == 'long' and q['tags'].get('scarf') and max(float(x[1][:, 1].max()) for x in L.parts if x[0] == 'scarf') > p.J[p.at['Neck']][1] + .10:      # long hair goes into a scarf that is wrapped outside of the coat, and does not come out below it like a tongue
         for x in L.parts:
             if x[0] == 'scarf': ny = p.J[p.at['Neck']][1]; back = x[1][x[1][:, 1] > ny + .05]; mid = L.X[p.F].mean(1); skip |= (bare_head(p) | dye.tresses(p, next(m for m in range(len(p.mats)) if p.part(m) == 'head'), True)) & (mid[:, 2] < np.percentile(back[:, 2], 55)) & (mid[:, 1] > ny - .02)
-    L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **{k: v for k, v in q['o'].items() if k != 'shut'})
+    L.hide(skip=skip) if L.parts else setattr(L, 'keep', ~skip); L.save(q['tags'], q['tint'], q['cloth'], q['season'], note=q['note'], **({'body': q['body']} if q['body'] else {}), **{k: v for k, v in q['o'].items() if k != 'shut'})
     if check: small(L, f'{PICS}/look-{name}.jpg')
     print(name, f'{time.time() - t:.0f} s', flush=True); return L
 def small(L, path, size=(330, 800)):
@@ -172,6 +174,49 @@ look('you-coat-f', 'Female_Adult_08', 'belted', wrapped(chunky('#d6cfc2', stitch
 look('you-parka-m', 'Male_Adult_12', 'parka', hood(duck_('#3f4636'), FUR, lining=jersey('#2a2c28')), mitts('#1a1a1b', 'nylon'), wear='jeans sneaker short', tint=dict(coat=[]))
 look('you-puffer-f', 'Female_Adult_01', 'fpufferwine', mitts('#1d1d20', 'knit'), wear='jeans boot tail', legs='Female_Adult_13', tint=dict(coat=[]))
 look('you-coat-m', 'Business_Male_02', 'overcoat', tucked(tweedy('#4a1a22', '#7d3a45'), seed=5), mitts('#1b1a19'), wear='slacks dress short', tint=dict(coat=[], scarf=[]))
+# ------------------------------------------------------------------ the warm months: what the library's people wear themselves, on more faces than it has them on. top: as in cast.js
+SUN, WARM, ANY = ('summer',), ('summer', 'mild'), ('mild',); on = lambda f=None: (lambda p: (f and f(p), dye.match(p)))
+look('m-tee-crop', 'Male_Adult_12', body='Male_Adult_16', wear='jeans sneaker crop', dye=on(), tags=dict(top='tee'), kind='young home', season=SUN)
+look('m-tee-ink', 'Male_Adult_10', shades(), body='Male_Adult_09', wear='jeans sneaker short', dye=on(), tags=dict(top='tee'), kind='young tour', season=SUN)
+look('m-tee-cap', 'Male_Adult_16', ballcap('#1d2126'), wear='jeans sneaker short', tags=dict(top='tee'), kind='home tour', season=SUN)
+look('m-polo', 'Male_Adult_01', shades('#3a2418', (.0265, .0220), 2.3), wear='shorts sneaker short', tags=dict(top='tee'), kind='tour home', season=SUN)
+look('m-polo-dark', 'Business_Male_05', body='Male_Adult_01', wear='shorts sneaker short', dye=on(), tags=dict(top='tee'), kind='home tour', season=SUN)
+look('m-short-sleeve', 'Male_Adult_11', wear='jeans boot short', tags=dict(top='shirt'), kind='home office', season=SUN)
+look('m-office-white', 'Business_Male_05', sling('#2a1d15'), body='Business_Male_06', wear='slacks dress short', dye=on(), tags=dict(top='shirt'), kind='office rich', season=WARM)
+look('m-old-straw', 'Male_Adult_14', felthat('#c9b78f', '#3a2a1c'), lenses('#3a2a1c', (.0240, .0200), 2.2), wear='slacks dress short', tags=dict(top='shirt', old=True), kind='old home', season=SUN, share=0.7)
+look('m-tank-run', 'Sports_Male_04', wear='shorts sneaker crop', dye=lambda p: dye.skin_(p, '#8a6048'), tags=dict(top='tee'), kind='sport young', season=SUN, share=0.6)
+look('w-bib', 'Construction_Male_04', wear='slacks boot short', tags=dict(top='tee', hat='hard'), kind='work', season=WARM, share=.3)
+look('f-tee-grey', 'Female_Adult_08', shades('#2a1a12', (.0290, .0240), 2.2), carry('#cdc3ad'), wear='jeans boot long', tags=dict(top='tee'), kind='young tour', season=SUN)
+look('f-tee-green', 'Female_Adult_17', wear='jeans dress bun', dye=lambda p: (dye.hair(p, '#2a1d16'), dye.skin_(p, '#b0805f')), tags=dict(top='tee'), kind='young home', season=SUN)
+look('f-tee-dark', 'Business_Female_01', body='Female_Adult_17', wear='jeans dress bun', dye=on(), tags=dict(top='tee'), kind='home office', season=SUN)
+look('f-top-plum', 'Female_Adult_03', wear='slacks dress bob', tags=dict(top='tee'), kind='young home', season=SUN)
+look('f-top-shades', 'Female_Adult_11', shades(), body='Female_Adult_03', wear='slacks dress bun', dye=on(lambda p: dye.skin_(p, '#7a5240')), tags=dict(top='tee'), kind='young rich', season=SUN)
+look('f-vest-old', 'Female_Adult_13', lenses('#5a2a22', (.0250, .0190), 2.4), wear='jeans boot short', dye=lambda p: dye.hair(p, '#b9b5ad'), tags=dict(top='tee', old=True), kind='old home', season=SUN, share=0.8)
+look('f-curls', 'Female_Party_02', wear='skirt dress curly', dye=lambda p: dye.skin_(p, '#8a6048'), tags=dict(top='tee'), kind='young rich', season=SUN)
+look('f-tank', 'Sports_Female_02', ballcap('#d8d5cc'), wear='sweat sneaker tail', tags=dict(top='tee'), kind='sport young', season=SUN, share=0.7)
+look('f-skirt', 'Female_Adult_14', body='Female_Party_02', wear='skirt dress bob', dye=on(), tags=dict(top='tee'), kind='young tour', season=SUN)
+# on duty, and the eight of the story, in the warm months
+look('police-m-warm', 'Male_Adult_15', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), body='Police_Male_05', wear='slacks dress short', dye=on(lambda p: (dye.top(p, '#1b2540', contrast=.6, net=1), dye.trousers(p, '#141a27', net=1))), tags=dict(duty='police', top='shirt'), season=WARM, tint=dict(top=[], hat=[]))
+look('police-f-warm', 'Medical_Female_02', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#10151f', corners=8, shield='#b9bcc0'), body='Female_Adult_01', wear='slacks boot tail', dye=on(lambda p: (dye.top(p, '#1b2540', contrast=.6, net=1), dye.trousers(p, '#141a27', net=1))), tags=dict(duty='police', top='shirt'), season=WARM, tint=dict(top=[], hat=[]))
+look('medic-m-warm', 'Police_Male_07', body='Male_Adult_08', wear='slacks boot short', dye=on(lambda p: (dye.top(p, '#26324a', contrast=.7, net=1), dye.trousers(p, '#141a27', net=1))), tags=dict(duty='medic', top='shirt'), season=WARM, tint=dict(top=[]))
+look('medic-f-warm', 'Medical_Female_01', wear='slacks sneaker bun', dye=lambda p: (dye.top(p, '#26324a', contrast=.6, net=1, bare=True), dye.trousers(p, '#141a27', net=1)), tags=dict(duty='medic', top='shirt'), season=WARM, tint=dict(top=[]))
+look('doorman-warm', 'Business_Male_04', thing(peaked, dict(hat='cap'), dict(hat='wool'), color='#1a2136', band='#141826', strap_='#b08a3a', piping='#b08a3a'), wear='slacks dress none', tags=dict(duty='doorman', top='shirt'), season=WARM, tint=dict(hat=[]))
+look('vendor-warm', 'Male_Adult_07', thing(apron, dict(apron=True), dict(coatapron='cotton'), paint=lambda c, i: plain(c, '#d8d5cc', '#efede6', i, .0016, 1.0, .85)), ballcap('#23283a'), body='Male_Adult_16', wear='jeans boot short', dye=on(), tags=dict(duty='vendor', top='tee'), season=WARM)
+look('music-warm', 'Male_Adult_09', thing(guitarbag, dict(bag='guitar'), dict(bag='nylon')), wear='jeans sneaker tail', tags=dict(duty='music', top='tee'), season=WARM, tint=dict(bag=[]))
+look('crossing-warm', 'Female_Adult_02', ballcap('#141b2b'), body='Female_Adult_13', wear='jeans boot tail', dye=on(lambda p: (dye.hair(p, '#8a8580'), dye.top(p, '#c6d92b', contrast=.7, net=1, bare=True))), tags=dict(duty='crossing', top='tee', old=True), season=WARM, tint=dict(top=[], hat=[]))
+look('teddy-warm', 'Male_Adult_04', body='Male_Adult_09', wear='jeans sneaker afro', dye=on(lambda p: (dye.skin_(p, '#6e4c3a'), dye.top(p, '#2b4a6e', net=1, bare=True))), tags=dict(duty='teddy', top='tee'), season=WARM, tint=dict(top=[]))
+look('imani-warm', 'Female_Adult_11', plaited(), body='Female_Adult_08', wear='jeans boot braids', dye=on(lambda p: (dye.skin_(p, '#684635'), dye.top(p, '#a8602a', net=1, bare=True))), tags=dict(duty='imani', top='tee'), season=WARM, tint=dict(top=[]))
+look('vic-warm', 'Delivery_Male_01', body='Male_Adult_11', wear='jeans boot short', dye=on(lambda p: dye.top(p, '#4c3a2a', net=1)), tags=dict(duty='vic', top='shirt', hat='beanie', beard=True), season=WARM, tint=dict(top=[]))
+look('lou-warm', 'Female_Adult_15', body='Female_Adult_01', wear='jeans sneaker long', dye=on(lambda p: (dye.hair(p, '#93836b'), dye.top(p, '#b98f2c', net=1))), tags=dict(duty='lou', top='shirt', old=True), season=WARM, tint=dict(top=[]))
+look('pell-warm', 'Business_Male_01', lenses('#24211d', (.0250, .0170), 3.0), body='Business_Male_06', wear='slacks dress short', dye=on(lambda p: (dye.hair(p, '#7a7772'), dye.top(p, '#3a3c41', net=1))), tags=dict(duty='pell', top='shirt', old=True), season=WARM, tint=dict(top=[]))
+look('jo-warm', 'Female_Adult_09', body='Female_Adult_13', wear='jeans boot bun', dye=on(lambda p: (dye.hair(p, '#d6d2ca', solid=2.5), dye.top(p, '#2f6b58', net=1, bare=True))), tags=dict(duty='jo', top='tee', old=True), season=WARM, tint=dict(top=[]))
+look('may-warm', 'Female_Adult_05', carry('#b5a78c'), body='Female_Adult_17', wear='jeans dress bob', dye=on(lambda p: dye.top(p, '#cbbfa6', net=1, bare=True)), tags=dict(duty='may', top='tee'), season=WARM, tint=dict(top=[], bag=[]))
+look('roz-warm', 'Business_Female_02', lenses('#3a2418', (.0240, .0180), 2.6), carry('#3d2618', 'leather'), body='Female_Adult_01', wear='jeans sneaker bob', dye=on(lambda p: (dye.hair(p, '#a5a29d'), dye.top(p, '#7a2a40', net=1))), tags=dict(duty='roz', top='shirt', old=True), season=WARM, tint=dict(top=[], bag=[]))
+# the player without his coat (people/cast.js: lighter)
+look('you-warm-m', 'Male_Adult_11', wear='jeans boot short', tags=dict(top='shirt'), season=SUN, tint=dict(top=[]), share=0)
+look('you-warm-f', 'Female_Adult_08', wear='jeans boot long', tags=dict(top='tee'), season=SUN, tint=dict(top=[]), share=0)
+look('you-warm-crop', 'Male_Adult_12', body='Male_Adult_16', wear='jeans sneaker crop', dye=on(), tags=dict(top='tee'), season=SUN, tint=dict(top=[]), share=0)
+look('you-warm-office', 'Business_Male_02', body='Business_Male_06', wear='slacks dress short', dye=on(), tags=dict(top='shirt'), season=SUN, tint=dict(top=[]), share=0)
 
 if __name__ == '__main__':
     a = sys.argv[1:]

@@ -8,7 +8,7 @@ import { createTubs } from './things/tubs.js';
 import { year } from '../year.js';
 import { ADS, KINDS, adMaterial } from './newsbox.js';
 import { light, ped, phase } from './signals.js';
-import { drawFirBoard, feast, firBoard } from './season.js';
+import { drawFirBoard, feastNow, firBoard } from './season.js';
 import { shade } from './shade.js';
 import { rockPosts } from './parks-set.js';
 import { litSteam } from './gfx/steam.js';
@@ -71,10 +71,10 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
   T.ready.then(async () => {
     const miss = Object.entries(LISTS).filter(([, [m]]) => !T.kindOf(m)).map(([k]) => k); ver = -1; if (!miss.length) return; const { oldShape, oldRow, oldLights } = await import('./things/old.js'); if (!T.kindOf('lens')) lamp = oldLights(group);
-    if (day.firs && miss.includes('firs')) { herds.firboard = new Herd(firBoard(), shade(new THREE.MeshStandardMaterial({ map: canvas(512, 208, drawFirBoard), roughness: 0.85 }), { wet: 0.4 }), group, { cast: false, max: 8 }); for (const [key, R] of herds.firs.rows) herds.firboard.add(key, R); }
+    if (miss.includes('firs')) { herds.firboard = new Herd(firBoard(), shade(new THREE.MeshStandardMaterial({ map: canvas(512, 208, drawFirBoard), roughness: 0.85 }), { wet: 0.4 }), group, { cast: false, max: 8 }); for (const [key, R] of herds.firs.rows) herds.firboard.add(key, R); }
     for (const k of miss) { const q = oldShape(k, low), h = herds[k]; if (!q) continue; const f = (herds[k] = new Flock(q.geos, mat, group, q)); for (const [key, R] of h.rows) f.add(key, R.map((r) => oldRow(k, r))); } ver = -1;
   });
-  const day = feast();
+  let day = feastNow();
   let lights = [], walkers = [], stamp = -1; // the lamps of the signals and the walk signs that are lit now
 
   // posters in the kiosks and the bus shelters: one lit pane each, x looks out of it
@@ -132,16 +132,27 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   function* dressUp(k, c) { const F = floorOf(c); yield; const D = yield* dressing(c, streets, F, { low, banners: !herds.feast0.rows.has(k) && !herds.feast1.rows.has(k), taken }); for (const t of c.stalls || []) D.day.push(t); S1.set(k, { c, day: D.day, F: F.list }); put(c, 'stay', k, D.rows, D.posts); yield; yield* hourly(k); }
   function* hourly(k) { const q = S1.get(k); if (!q) return; const { c } = q, day2 = q.day.filter(open); c.trade = day2.filter((r) => TRADES[r[9].kind]); /* people/trade.js: who sells there */ const B = yield* rubbing(c, streets, room(q.F.slice()), clock); yield; put(c, 'day', k, day2, day2.filter((r) => r[9].room).map((r) => [r[0], r[1], r[9].room, r[9].top || 1])); put(c, 'bags', k, B.rows, B.posts); }
   const STALLS = [null, null, null, ['hotdog', [9, 21], 0.6], ['hotdog', [9, 21], 0.6], ['coffee', [5, 15], 0.8], ['coffee', [5, 15], 0.8], ['nuts', [11, 21], 0.6], ['fruit', [8, 20], 0.9], ['fruit', [8, 20], 0.9]]; // null: the big cart, which play/goods.js sells from; [model, hours, room it takes]
-  function vendors(k, c) {
-    c.stalls = []; const F = c.fronts, pipes = [], carts = [], g = [0, 0], R = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+  function vendors(k, c, late = false) { // late: the block stands already, only the fir trees come
+    if (!late) c.stalls = []; const F = c.fronts, pipes = [], carts = [], g = [0, 0], R = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
     for (let i = 0; i < F.length; i += 11) { const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay); if (F[i + 4] < 19 || l < 9 || R(ax, ay) > 0.55) continue; const f = R(ay, ax) < 0.5 ? 0.9 / l : 1 - 0.9 / l, nx = (by - ay) / l, ny = -(bx - ax) / l; pipes.push([ax + (bx - ax) * f + nx * 0.16, ay + (by - ay) * f + ny * 0.16, Z, Math.atan2(ny, nx), 1]); }
     const busy = []; for (const [n, st] of [['kiosks', 4], ['boxes', 4], ['bins', 4], ['mail', 4], ['hydrants', 4], ['racks', 4], ['stops', 4], ['stands', 4], ['shelters', 4], ['benches', 4], ['alarms', 4], ['trees', 0]]) { const A = st ? c.props[n] : null; if (A) for (let i = 0; i < A.length; i += st) busy.push(A[i], A[i + 1]); }
-    const firs = [];
+    const firs = [], n0 = c.posts.length;
     let shops = 0; for (let i = 6; i < F.length; i += 11) if (F[i] > 0) shops++; const crowd = 0.26 + 0.4 * Math.min(1, (shops * 13) / Math.max(44, F.length)); // the more shops, the more corners with a cart
-    const S = c.props.signals; if (F.length / 11 > 3) for (let i = 0; i < S.length; i += 6) { const luck = R(S[i], S[i + 1]), wood = day.firs && luck > 0.86; if (luck > crowd && !wood) continue; const th = S[i + 2]; for (const s of wood ? [17, -17, 21, -21, 26, -26, 31, -31] : [9, -9, 12, -12, 15, -15, 19, -19, 24, -24]) { const x = S[i] + Math.cos(th) * s, y = S[i + 1] + Math.sin(th) * s, d = streets.kerb(x, y, g), l = Math.hypot(g[0], g[1]) || 1, px = x + (g[0] / l) * (1.25 - d), py = y + (g[1] / l) * (1.25 - d); if (Math.abs(d) > 2.5 || streets.kerb(px + (g[0] / l) * 3, py + (g[1] / l) * 3) < 3.4 || streets.blocked(px + (g[0] / l) * 3, py + (g[1] / l) * 3)) continue; if (c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 2) || busy.some((v, q) => q % 2 === 0 && Math.hypot(v - px, busy[q + 1] - py) < (wood ? 4.1 : 2.6))) continue; if (wood) { const tx = -g[1] / l, ty = g[0] / l; if ([-3, 3].some((o) => { const a = px + tx * o, b = py + ty * o, e = streets.kerb(a, b); return e < 0.7 || e > 2.2 || streets.blocked(a + (g[0] / l) * 2.4, b + (g[1] / l) * 2.4); }) || c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 3.8)) continue; firs.push([px, py, Z, Math.atan2(-g[1], -g[0]), 1]); for (let o = -2.8; o < 3; o += 1.4) { c.tops[c.posts.length / 3] = 2.3; c.posts.push(px + tx * o, py + ty * o, 0.72); } break; } const kind = STALLS[Math.floor(R(S[i + 1], S[i]) * STALLS.length)], h = Math.atan2(-g[1], -g[0]); if (kind) { c.stalls.push([px, py, Z, h, 1, 1, 1, 1, 1, { kind: kind[0], open: kind[1], room: kind[2], top: 1.6 }]); break; } carts.push([px, py, Z, h, 1]); c.posts.push(px - (g[1] / l) * 0.8, py + (g[0] / l) * 0.8, 0.85, px + (g[1] / l) * 0.8, py - (g[0] / l) * 0.8, 0.85); break; } }
-    c.firs = firs; if (day.firs) { herds.firs.add(k, firs); herds.firboard?.add(k, firs); if (firs.length) lamps.add(`${k}f`, firs.map(([x, y]) => [x, y, 7, 2.8, 2.1, 1.1, 0, 0])); }
-    if (day.lights) { let n = 0; for (let i = 0; i < F.length; i += 11) if (F[i + 6]) n++; if (n > 5 && R(Math.floor(c.i / 4), Math.floor(c.j / 4)) < 0.7) { const t = R(Math.floor(c.j / 4), Math.floor(c.i / 4)) < 0.6 ? 0 : 1; herds[`feast${t}`].add(k, rows(c.props.lamps, 4, (a, i) => (a[i + 3] === 2 ? null : [a[i], a[i + 1], Z, a[i + 2], 1, 1, 1, 1, 1, { glow: 4 }]))); } } // a string of small lamps is brighter for its size than any other lamp here
-    herds.pipes.add(k, pipes); herds.carts.add(k, carts); c.carts = carts;
+    const S = c.props.signals; if (F.length / 11 > 3) for (let i = 0; i < S.length; i += 6) { const luck = R(S[i], S[i + 1]), wood = day.firs && luck > 0.86; if ((late || luck > crowd) && !wood) continue; const th = S[i + 2]; for (const s of wood ? [17, -17, 21, -21, 26, -26, 31, -31] : [9, -9, 12, -12, 15, -15, 19, -19, 24, -24]) { const x = S[i] + Math.cos(th) * s, y = S[i + 1] + Math.sin(th) * s, d = streets.kerb(x, y, g), l = Math.hypot(g[0], g[1]) || 1, px = x + (g[0] / l) * (1.25 - d), py = y + (g[1] / l) * (1.25 - d); if (Math.abs(d) > 2.5 || streets.kerb(px + (g[0] / l) * 3, py + (g[1] / l) * 3) < 3.4 || streets.blocked(px + (g[0] / l) * 3, py + (g[1] / l) * 3)) continue; if (c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 2) || busy.some((v, q) => q % 2 === 0 && Math.hypot(v - px, busy[q + 1] - py) < (wood ? 4.1 : 2.6))) continue; if (wood) { const tx = -g[1] / l, ty = g[0] / l; if ([-3, 3].some((o) => { const a = px + tx * o, b = py + ty * o, e = streets.kerb(a, b); return e < 0.7 || e > 2.2 || streets.blocked(a + (g[0] / l) * 2.4, b + (g[1] / l) * 2.4); }) || c.posts.some((v, q) => q % 3 === 0 && Math.hypot(v - px, c.posts[q + 1] - py) < 3.8)) continue; firs.push([px, py, Z, Math.atan2(-g[1], -g[0]), 1]); for (let o = -2.8; o < 3; o += 1.4) { c.tops[c.posts.length / 3] = 2.3; c.posts.push(px + tx * o, py + ty * o, 0.72); } break; } const kind = STALLS[Math.floor(R(S[i + 1], S[i]) * STALLS.length)], h = Math.atan2(-g[1], -g[0]); if (kind) { c.stalls.push([px, py, Z, h, 1, 1, 1, 1, 1, { kind: kind[0], open: kind[1], room: kind[2], top: 1.6 }]); break; } carts.push([px, py, Z, h, 1]); c.posts.push(px - (g[1] / l) * 0.8, py + (g[0] / l) * 0.8, 0.85, px + (g[1] / l) * 0.8, py - (g[0] / l) * 0.8, 0.85); break; } }
+    c.firs = firs; c.firPosts = c.posts.length > n0 && firs.length ? c.posts.map((v, q) => q).filter((q) => q >= n0 && q % 3 === 0 && c.posts[q + 2] === 0.72) : []; if (day.firs) { herds.firs.add(k, firs); herds.firboard?.add(k, firs); if (firs.length) lamps.add(`${k}f`, firs.map(([x, y]) => [x, y, 7, 2.8, 2.1, 1.1, 0, 0])); }
+    if (late) return; festoon(k, c); herds.pipes.add(k, pipes); herds.carts.add(k, carts); c.carts = carts;
+  }
+  /** Wreaths or stars on the lamp posts of a shopping street. */
+  function festoon(k, c) {
+    const F = c.fronts, R = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }; if (day.lights) { let n = 0; for (let i = 0; i < F.length; i += 11) if (F[i + 6]) n++; if (n > 5 && R(Math.floor(c.i / 4), Math.floor(c.j / 4)) < 0.7) { const t = R(Math.floor(c.j / 4), Math.floor(c.i / 4)) < 0.6 ? 0 : 1; herds[`feast${t}`].add(k, rows(c.props.lamps, 4, (a, i) => (a[i + 3] === 2 ? null : [a[i], a[i + 1], Z, a[i + 2], 1, 1, 1, 1, 1, { glow: 4 }]))); } } // a string of small lamps is brighter for its size than any other lamp here
+  }
+  /** Another day was chosen: the feast comes to the streets or leaves them, with its obstacles and its light. */
+  function feasting() {
+    const was = day; day = feastNow(); for (const c of streets.chunks.values()) { if (!c.carts) continue; /* still on its way: it will be dressed for the new day at once */
+      const k = `${c.i},${c.j}`; if (was.lights !== day.lights) { if (day.lights) festoon(k, c); else { herds.feast0.drop(k); herds.feast1.drop(k); } }
+      if (was.firs !== day.firs) { if (day.firs) vendors(k, c, true); else { herds.firs.drop(k); herds.firboard?.drop(k); lamps.drop(`${k}f`); for (const q of c.firPosts || []) { c.posts[q] = 1e7; c.posts[q + 2] = 0; } c.firs = []; c.firPosts = []; } c.posts.push(1e7, 0, 0); }
+      if (S1.has(k)) jobs.set(k, dressUp(k, c)); // banners make room for the wreaths, rubbish for the trees
+    }
   }
   const node = (o) => streets.tiles.get(o.tile)?.nodes[o.id], ON = [[0.15, 5.5, 2.4], [6.5, 3.2, 0.25], [7.5, 0.35, 0.22]], HAND = [6.4, 2.5, 0.3], MAN = [4.6, 4.9, 5.3]; let puffN = -1;
   const lens = (l, v) => { const [x, y, z, th] = l.h; return { kind: 'lens', x: x + Math.cos(th) * 0.096, y: y + Math.sin(th) * 0.096, z: z + 0.36 * (v - 1), h: th, r: ON[v][0], g: ON[v][1], b: ON[v][2] }; };
@@ -168,7 +179,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = ctx.env.glow; lamps.update(ctx.player.x, ctx.player.y, ctx.env.lamps > 0.004 ? ctx.env.lamps * 1.5 : 0);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
-      if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
+      if (day !== feastNow()) feasting(); if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
       if (jobs.size) { const t0 = performance.now(); do { const [k, g] = jobs.entries().next().value; if (g.next().done) jobs.delete(k); } while (jobs.size && performance.now() - t0 < BITE); }
       let pn = 0; if (stacks.size) { for (const a of stacks.values()) for (let i = 0; i < a.length && pn < 16; i += 4, pn++) if (puffN !== stacks.size) for (let q = 0; q < PUFF; q++) puffA.array.set([a[i], a[i + 1], 2.45, (q + 0.37 * pn) / PUFF], (pn * PUFF + q) * 4); if (puffN !== stacks.size) { puffN = stacks.size; puffA.needsUpdate = true; } } puffs.visible = pn > 0; puffG.instanceCount = pn * PUFF; puffM.uniforms.uT.value = ctx.t; const e = ctx.env; puffM.uniforms.uC.value.setRGB(0.5, 0.5, 0.52).multiply(e.skyColor).addScalar(0.02 + 0.3 * GLOW.value * 0.4 + e.sunIntensity * 0.12);
     },

@@ -6,6 +6,10 @@ const TAU = Math.PI * 2;
 /** What hangs and stands about today, by New York's calendar: { lights: 23 November to 6 January, firs: 25 November to 24 December }. */
 export function feast(now = year.date) { const [m, d] = now.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).split('/').map(Number), k = m * 100 + d; return { lights: k >= 1123 || k <= 106, firs: k >= 1125 && k <= 1224 }; }
 
+let asked = -1, kept = { lights: false, firs: false };
+/** The same for the day that is shown now, cheap enough for every picture: the same object as long as nothing has changed. */
+export function feastNow() { const t = Math.floor(year.now() / 6e5); if (t !== asked) { asked = t; const f = feast(); if (f.lights !== kept.lights || f.firs !== kept.firs) kept = f; } return kept; }
+
 /** Fir garland on a ring at a lamp post, beside the pole on the side of the road, with bulbs and a red bow (kind 0); a star of bulbs on a steel frame (kind 1). The post stands at the origin, +x is the road. */
 export function ornament(kind, l) {
   const k = new Kit(), X = 0.62, H = 4.15, n = l ? 12 : 26; k.set(0x4b5052, 0.5, 0.6).box(0.05, -0.015, H + 0.42, X + 0.02, 0.015, H + 0.45); let q = 9; const R = () => (q = (q * 16807) % 2147483647) / 2147483647;

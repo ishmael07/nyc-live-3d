@@ -14,7 +14,7 @@ const WHO = {
   jo: [1, ['jo', 'Female_Adult_09'], ['jo-warm', 'Female_Adult_09'], { top: '#1f5a49' }, { old: 1 }], // eighty, white bun, a green coat
   may: [1, ['may', 'Female_Adult_05', 'f-belted-phones'], ['may-warm', 'Female_Adult_05'], { top: '#b3a48c' }], // young, black bob, beige coat
 };
-/** The eight, dressed for the month (0 to 11). */
-export function crew(month) {
-  const hot = month >= 4 && month <= 8; return Object.entries(WHO).map(([duty, [f, cold, warm, wear, more = {}]]) => { const ids = hot ? [...warm, ...cold] : [...cold, ...warm], id = ids.find((q) => LOOKS.some((l) => l.id === q)), l = LOOKS.find((q) => q.id === id) || LOOKS.find((q) => !!q.female === !!f) || LOOKS[0]; return { ...l, ...more, id: duty, duty, share: 0, wear: id === duty || id === `${duty}-warm` ? {} : { ...wear } }; });
-}
+/** The eight, each in what they wear in the cold and in the warm months: who comes is dressed for the day (people/index.js). */
+export const CREW = Object.entries(WHO).flatMap(([duty, [f, cold, warm, wear, more = {}]]) => [[cold, duty], [warm, `${duty}-warm`]].map(([ids, id], k) => {
+  const own = LOOKS.find((l) => l.id === id); if (k && !own) return null; const l = own || ids.map((q) => LOOKS.find((o) => o.id === q)).find(Boolean) || LOOKS.find((q) => !!q.female === !!f) || LOOKS[0]; return { ...l, ...more, id, duty, share: 0, wear: own ? {} : { ...wear } };
+})).filter(Boolean);

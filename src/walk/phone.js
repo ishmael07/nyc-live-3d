@@ -6,7 +6,7 @@ import { fare, speed, partOf, hourOf } from './nav/eta.js';
 import { clock, esc } from './hud.js';
 import { toLocal } from '../geo.js';
 import { ATTRIBUTION } from '../city/style.js';
-import { renderDay } from './daypanel.js';
+import { clocks, renderDay } from './daypanel.js';
 import { PICTURES } from '../ultra.js';
 import { settings } from '../settings.js';
 const A = (c, d, f = 0) => `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="${c}"/><path d="${d}" ${f ? 'fill="#fff"' : 'fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
@@ -22,7 +22,7 @@ export function createPhone({ root, app, ctl, me, nav, store, weather, place, ca
   const find = (it) => { if (it.type === 'station') { const s = net.stops[it.id]; return { x: s.x, y: s.y, name: it.name, sub: 'Subway station', r: [...new Set((net.complexes[s.c] || [it.id]).flatMap((i) => net.stops[i].r))].filter((r) => !/X$/.test(r)) }; } if (it.type === 'area') { const p = places[it.id], [x, y] = toLocal(p[2], p[3]); return { x, y, name: p[0], sub: it.sub }; } if (it.type === 'busstop') { const s = busStops[it.id], [x, y] = toLocal(s[2], s[3]); return { x, y, name: s[1], sub: 'Bus stop' }; } return null; };
 
   const screens = {
-    ''() { scr.className = 'ph-screen home'; scr.innerHTML = `<div class="ph-clock"><b></b><span></span></div><div class="ph-apps">${APPS.map(([k, n, s, b]) => `<button data-app="${k}">${s}<span>${n}</span>${b?.() ? `<u>${b()}</u>` : ''}</button>`).join('')}</div>`; const [b, s] = scr.querySelector('.ph-clock').children; return { tick() { b.textContent = clock().replace(/ [AP]M/, ''); s.textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' }).format(Date.now()); } }; },
+    ''() { scr.className = 'ph-screen home'; scr.innerHTML = `<div class="ph-clock"><b></b><span></span><small></small></div><div class="ph-apps">${APPS.map(([k, n, s, b]) => `<button data-app="${k}">${s}<span>${n}</span>${b?.() ? `<u>${b()}</u>` : ''}</button>`).join('')}</div>`; const [b, s, o] = scr.querySelector('.ph-clock').children; return { tick() { o.textContent = clocks().whole; b.textContent = clock().replace(/ [AP]M/, ''); s.textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' }).format(Date.now()); } }; },
     maps() { return createMaps({ scr, app, me, nav, store, find, close, cab, M }); },
     trains() {
       scr.className = 'ph-screen list'; scr.innerHTML = `<header>${back}<h2>Trains near you</h2></header><div class="ph-body"></div>`; const body = scr.querySelector('.ph-body'); let l = [];
@@ -56,6 +56,6 @@ export function createPhone({ root, app, ctl, me, nav, store, weather, place, ca
   scr.addEventListener('click', (e) => { const b = e.target.closest('button[data-app]'); if (b) open(b.dataset.app); else if (e.target.closest('.ph-back')) open(''); });
   function open(k) { cur?.off?.(); name = k; el.dataset.app = k; cur = screens[k](); if (!on) { on = true; el.hidden = false; root.classList.add('phone'); ctl.free(); requestAnimationFrame(() => el.classList.add('on')); } tick = 0; return cur; }
   function close() { if (!on) return; on = false; cur?.off?.(); cur = null; name = ''; el.classList.remove('on'); root.classList.remove('phone'); setTimeout(() => { if (!on) el.hidden = true; }, 260); root.focus?.({ preventScroll: true }); }
-  return { el, prefs, open, close, addApp, tile: A, get on() { return on; }, get app() { return name; }, toggle(k = '') { on && (name === k || !k) ? close() : open(k); }, update(dt) { if (!on) return; if ((tick -= dt) < 0) { tick = 1; bar.textContent = clock(); cur?.tick?.(); } cur?.draw?.(dt); }, dispose() { cur?.off?.(); el.remove(); } };
+  return { el, prefs, open, close, addApp, tile: A, get on() { return on; }, get app() { return name; }, toggle(k = '') { on && (name === k || !k) ? close() : open(k); }, update(dt) { if (!on) return; if ((tick -= dt) < 0) { tick = 1; bar.textContent = clock(); bar.dataset.real = clocks().real; cur?.tick?.(); } cur?.draw?.(dt); }, dispose() { cur?.off?.(); el.remove(); } };
 }
 export { fare };

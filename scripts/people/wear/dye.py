@@ -13,6 +13,13 @@ def isles(p, m, top=.30):
     """Triangles of a material that belong to shoes: pieces of the net that end below this height."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; hi = np.full(c.max() + 1, -9.0); np.maximum.at(hi, c[f.ravel()], p.P[f.ravel(), 2]); return hi[c[f[:, 0]]] < top
+def reach(p, m):
+    """How high the piece of the net goes to which each triangle of a material belongs: a shirt ends at the shoulders, trousers at the waist, whatever bones carry the hem."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1]; hi = np.full(c.max() + 1, -9.0); np.maximum.at(hi, c[f.ravel()], p.P[f.ravel(), 2]); return hi[c[f[:, 0]]]
+def arms(p, m, a, bare=False):
+    """The skin of the arms, told by the colour of the hands: below the elbow, and above it as well for whoever wears no real sleeves (bare)."""
+    w = region(p, m, [f'{q} Hand' for q in 'LR'], (-1, 3), a.shape[1], grow=0) > .9; c = np.median(a[w], 0); v = np.maximum(a.sum(-1, keepdims=True), 1e-4); d = np.linalg.norm(a / v - c / c.sum(), axis=-1); return smooth(.17, .12, d) * smooth(.06, .16, lum(a) / lum(c)) * region(p, m, [f'{q} {b}' for q in 'LR' for b in ('Forearm', 'Hand', *(['UpperArm'] if bare else []))], (-1, 3), a.shape[1])
 def paint(p, F, h, w, grow=3):
     """The pixels of these triangles, a little wider."""
     im = Image.new('L', (w, h)); d = ImageDraw.Draw(im)
@@ -22,9 +29,9 @@ def tresses(p, m, where=False):
     """Triangles of the head that are nothing but hair: pieces of the net behind the face (eyes and mouth are pieces of their own too, in front), and what is below the ears and wider than a neck."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     f = p.F[p.M == m]; n = len(p.P); e = np.concatenate([f[:, :2], f[:, 1:]]); c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1][f[:, 0]]; y = p.P[f][:, :, 1].mean(1); ids, i, size = np.unique(c, return_inverse=True, return_counts=True); mean = np.bincount(i, y) / size; eye = p.J[p.at['LEye']][1]; at = p.P[f].mean(1); nk = p.J[p.at['Neck']]; k = (size[i] < size.max()) & (mean[i] > eye + .075) | (at[:, 1] > eye + .075) & (at[:, 2] < p.J[p.at['LEye']][2] - .03) & (at[:, 2] > nk[2] - .02) & (np.hypot(at[:, 0], at[:, 1] - nk[1]) > .088); mask = p.M == m; mask[mask] = k; return mask if where else f[k]
-def region(p, m, names, z=(-1, 3), size=2048, grow=3, shoes=None):
+def region(p, m, names, z=(-1, 3), size=2048, grow=3, shoes=None, net=None):
     """Which pixels of the picture belong to triangles of these bones between two heights. shoes: only them (True) or all but them (False)."""
-    lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; F = p.F[p.M == m]; k = np.isin(lead, [p.at[n] for n in names])[F].sum(1) >= 2; k &= True if shoes is None else isles(p, m) == shoes; f = F[k]; h = p.P[f][:, :, 2].mean(1); f = f[(h > z[0]) & (h < z[1])]; a = p.picture(m, 'color', size); im = Image.new('L', (a.shape[1], a.shape[0])); d = ImageDraw.Draw(im)
+    lead = p.BI[np.arange(len(p.P)), p.BW.argmax(1)]; F = p.F[p.M == m]; k = np.isin(lead, [p.at[n] for n in names])[F].sum(1) >= 2; k &= True if shoes is None else isles(p, m) == shoes; k &= True if net is None else (reach(p, m) > 1.2) == (net > 0); f = F[k]; h = p.P[f][:, :, 2].mean(1); f = f[(h > z[0]) & (h < z[1])]; a = p.picture(m, 'color', size); im = Image.new('L', (a.shape[1], a.shape[0])); d = ImageDraw.Draw(im)
     for t in p.UV[f] * [1, -1] * [a.shape[1], a.shape[0]] + [0, a.shape[0]]: d.polygon([tuple(q) for q in t], fill=255)
     k = np.asarray(im, np.float32) / 255; return nd.gaussian_filter(nd.maximum_filter(k, grow * 2 + 1), 1.0)
 def skin_like(p, a, tol=(.16, .30)):
@@ -33,10 +40,10 @@ def skin_like(p, a, tol=(.16, .30)):
 def recolor(a, k, color, keep=.0, contrast=1.0, mid=None, low=.12):
     """a: linear picture, k: where. The new colour carries the light and shade of the old one."""
     l = lum(a); w = k > .5; mid = mid or (float(np.median(l[w])) if w.any() else .1); c = lin_(hexa(color) * 255); r = np.clip(l / max(mid, 1e-4), low, 3.2) ** contrast; r = np.where(r > 1.6, 1.6 + (r - 1.6) * .4, r); n = c * r[..., None]; n = n * (1 - keep) + a * keep; return a + (n - a) * k[..., None]
-def trousers(p, color, contrast=.9, keep=.0, shoes=False, z=1.0):
+def trousers(p, color, contrast=.9, keep=.0, shoes=False, z=1.0, net=None):
     """Trousers (not bare legs) in another colour."""
     for m in mats_of(p, 'body'):
-        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, LEGS + ['Pelvis'] + FEET, (-1, z), c.shape[1], shoes=None if shoes else False); k *= 1 - skin_like(p, a); c[..., :3] = out(recolor(a, k, color, keep, contrast))
+        c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, LEGS + ['Pelvis'] + FEET, (-1, z), c.shape[1], shoes=None if shoes else False, net=None if net is None else 0); k *= 1 - skin_like(p, a); c[..., :3] = out(recolor(a, k, color, keep, contrast))
     return p
 def tights(p, color='#141416', sheer=.10, feet=False):
     """Thick tights on bare legs (feet: socks in open shoes as well)."""
@@ -50,10 +57,10 @@ def shoes(p, color, contrast=.8, sole=None, z=(-1, .5)):
         if sole: a = recolor(a, region(p, m, FEET, (-1, .024), c.shape[1], 1), sole, 0, .5)
         c[..., :3] = out(a)
     return p
-def top(p, color, z=(.8, 1.7), contrast=.9, keep=0, names=None):
-    """What is worn on the trunk and arms."""
+def top(p, color, z=(.8, 1.7), contrast=.9, keep=0, names=None, net=None, bare=False):
+    """What is worn on the trunk and arms. net: the whole piece that hangs from the shoulders, its hem as well; bare: no real sleeves. The skin of a borrowed body is told by the face it came from."""
     names = names or ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck'] + [f'{a} {b}' for a in 'LR' for b in ('Clavicle', 'UpperArm', 'Forearm', 'Thigh')]
-    for m in mats_of(p, 'body'): c = p.own(m); a = lin_(c[..., :3]); k = region(p, m, names, z, c.shape[1]) * (1 - skin_like(p, a)); c[..., :3] = out(recolor(a, k, color, keep, contrast))
+    for m in mats_of(p, 'body'): c = p.own(m); a = lin_(c[..., :3]); q = p.other[m][0] if m in getattr(p, 'other', {}) else p; k = region(p, m, names, (.4, 1.7) if net else z, c.shape[1], net=net) * (1 - skin_like(q, a)) * (1 - arms(p, m, a, bare)); p.__dict__.setdefault('dyed', {})[m] = k; c[..., :3] = out(recolor(a, k, color, keep, contrast))
     return p
 def hair(p, color, keep=.0, contrast=.75, brows=.6, light=1.0, solid=1.0):
     """Hair in another colour: the cards, and on the head all that is hair (found by its colour, away from the face; what is much darker than the skin over the brows is the shade between the roots)."""
@@ -78,6 +85,11 @@ def skin_(p, color, even=.15):
         c = p.own(m); a = lin_(c[..., :3]); y, x = np.mgrid[0:c.shape[0], 0:c.shape[1]] / c.shape[0]
         k = nd.gaussian_filter(smooth(.10, .5, skin_like(p, a, (.24, .50))), 2) if m != h else 1 - ((y > .585) & ((x < .205) | (x < .345) & (y > .855))).astype(np.float32)
         l = lum(a) / lum(f); n = a * g; n = n * np.clip(l, .2, 3)[..., None] ** (even * .5); c[..., :3] = out(a + (n - a) * k[..., None])
+    return p
+def match(p, even=.15, arms=.92):
+    """The bare arms and legs of a borrowed body (Person.body) in the tone of this face; arms: how much darker than the cheeks."""
+    h = lin_(p.picture(mats_of(p, 'head')[0], 'color', 1024)[..., :3]); s = h.shape[0]; to = np.median(h[int(.31 * s):int(.40 * s), int(.41 * s):int(.59 * s)].reshape(-1, 3), 0)
+    for m, (o, _) in p.other.items(): c = p.own(m); a = lin_(c[..., :3]); k = skin_like(o, a, (.24, .50)) * (1 - getattr(p, 'dyed', {}).get(m, 0)); w = region(p, m, [f'{a_} {b}' for a_ in 'LR' for b in ('Forearm', 'UpperArm', 'Hand')], (-1, 3), c.shape[1]) * k > .6; f = np.median(a[w if w.sum() > 500 else k > .6], 0); k = nd.gaussian_filter(smooth(.10, .5, k), 2); n = a * (to * arms / np.maximum(f, 1e-4)); n = n * np.clip(lum(a) / lum(f), .2, 3)[..., None] ** (even * .5); c[..., :3] = out(a + (n - a) * k[..., None])
     return p
 def wipe(p, name, box, level, paint, seed=0, flat=False):
     """Letters away: what is brighter than level inside the box (x0, y0, x1, y1) of the picture of this material gets the colour paint."""

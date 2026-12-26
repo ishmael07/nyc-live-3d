@@ -150,5 +150,5 @@ export const MODELS = [
   { key: 'intl', bin: 1083860, name: 'International Building', at: AT, top: 159.5, yard: [[70, -3, 92, 24]], rings: [[world([52, -1.4, 72.2, -1.4, 72.2, 10.8, 89.6, 10.8, 89.6, -1.4, 109.8, -1.4, 110.8, 89.5, 106.8, 93.8, 59.6, 94.2, 59.4, 69, 55, 69, 54.9, 59.4, 52.2, 59.4])]], build: intl },
   { key: 'britain', bin: 1075692, name: 'British Empire Building', at: AT, top: 35.2, rings: [[world([10.4, 0, 32.5, 0, 32.5, 59.3, 10.4, 59.3])]], build: (M) => low(M, 1) },
   { key: 'france', bin: 1082656, name: 'La Maison Francaise', at: AT, top: 35.2, rings: [[world([-29, 0, -6.9, 0, -6.9, 59.3, -29, 59.3])]], build: (M) => low(M, -1) },
-  { key: 'plaza', bin: 1090167, name: 'Rockefeller Plaza', at: AT, get top() { return season().tree ? 26.4 : 7.4; }, yard: [[-29, 0, 34, 112]], rings: [[K1], [K0]], build: plaza, more },
+  { key: 'plaza', bin: 1090167, name: 'Rockefeller Plaza', at: AT, get when() { const s = season(); return `${s.tree}${s.ice}`; }, get top() { return season().tree ? 26.4 : 7.4; }, yard: [[-29, 0, 34, 112]], rings: [[K1], [K0]], build: plaza, more },
 ];

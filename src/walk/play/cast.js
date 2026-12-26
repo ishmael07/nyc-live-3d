@@ -14,7 +14,7 @@ export function createCast({ people, streets, me, ui }) {
     /** A person. o: { x, y, z, heading, move: what they do while they stand ('stand', 'talk', 'work', 'sit' ... see KINDS in people/index.js), seed: always the same person, look(l): which looks fit, name, street: false inside a room }
      * Afterwards: p.goal = p.go(x, y, { run, near, face }) -> Promise<arrived>, p.follow(thing, { run, near }), p.stop(), p.turn(angle or thing), p.say(text), p.remove(). Everything else (x, y, z, heading, move, speed, pitch) may be set directly. */
     add(o) {
-      const p = people.make(o.seed, o.look); Object.assign(p, { v: 0, gone: 0, leave: false, on: true, seed: o.seed ?? p.r, rest: o.move || 'stand', street: true, z: 0.15, goal: null, turnTo: null, name: '' }, o, { look: p.look, seed: o.seed ?? p.r }); p.move = p.rest;
+      const p = people.make(o.seed, o.look, o.street === false); Object.assign(p, { v: 0, gone: 0, leave: false, on: true, seed: o.seed ?? p.r, rest: o.move || 'stand', street: true, z: 0.15, goal: null, turnTo: null, name: '' }, o, { look: p.look, seed: o.seed ?? p.r }); p.move = p.rest;
       p.go = (x, y, g = {}) => new Promise((done) => { p.goal?.done?.(false); p.goal = { x, y, near: 0.25, t: 0, ...g, done }; }); p.follow = (of, g = {}) => { p.goal = { of, near: 1.6, t: 0, ...g }; }; p.stop = () => { const g = p.goal; p.goal = null; p.move = p.rest; p.speed = 0; g?.done?.(false); };
       p.turn = (to) => { p.turnTo = typeof to === 'number' ? to : Math.atan2(to.y - p.y, to.x - p.x); }; p.say = (text, ms) => ui.say(p.name, text, ms, p); p.remove = () => { p.leave = true; }; list.push(p); return p;
     },

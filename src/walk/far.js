@@ -2,6 +2,7 @@
 // It is cut out where a piece of street stands and where water lies (the same picture of the shore as the river uses), and takes its tone from a coarse map of parks and woods.
 // The same map says where the far trees of the parks stand.
 import * as THREE from 'three';
+import { SEASON } from './ground/season.js';
 import { W, HEAD, OUT2 } from './shade.js';
 import { CS, chunkAt, chunkOrigin } from './tile.js';
 import { CUT, GLSL_CUT } from './gfx/cut.js';
@@ -10,12 +11,12 @@ import { PACK, CROWNSNOW } from './pack.js';
 
 const G = 16, one = (f) => { const t = new THREE.DataTexture(new Uint8Array(f === THREE.RedFormat ? [0] : [0, 0]), 1, 1, f); t.needsUpdate = true; return t; };
 /** What the plate knows; the small panorama for mirrors (gfx/cube.js) uses it as well. */
-export const FAR = { uShore: { value: one(THREE.RedFormat) }, uGreen: { value: one(THREE.RGFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) } };
-export const GLSL_FAR = /* glsl */ `uniform sampler2D uShore, uGreen; uniform vec4 uShoreB;
+export const FAR = { uShore: { value: one(THREE.RedFormat) }, uGreen: { value: one(THREE.RGFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLawn: SEASON.uLawn /* the green of the day, as on the ground */ };
+export const GLSL_FAR = /* glsl */ `uniform sampler2D uShore, uGreen; uniform vec4 uShoreB, uLawn;
 vec2 farAt(vec2 p){ return vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; }
 float farWater(vec2 p){ vec2 t=farAt(p); return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; } // metres from the shore, above 0 in the water
 // mean colour of the ground from far off: roadways, sidewalks and yards together, or lawns and woods; w = how open to the sun
-vec4 farTone(vec2 p, float winter){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021), b=vno(p*.006+9.); vec3 town=mix(vec3(.120,.118,.113),vec3(.176,.171,.160),a*.6+b*.4), lawn=mix(vec3(.070,.102,.029),vec3(.129,.121,.061),winter*(.4+.6*b))*(.95+.3*a), wood=mix(vec3(.052,.070,.026),vec3(.098,.078,.052),winter);
+vec4 farTone(vec2 p, float winter){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021), b=vno(p*.006+9.); vec3 town=mix(vec3(.120,.118,.113),vec3(.176,.171,.160),a*.6+b*.4), lawn=mix(mix(uLawn.rgb,vec3(.120,.108,.070),clamp(uLawn.w*(.35+.5*b)+.05,0.,1.)),vec3(.100,.083,.062),.10)*(.82+.3*a), wood=mix(vec3(.052,.070,.026),vec3(.098,.078,.052),winter);
   vec3 c=mix(town,mix(lawn,wood,smoothstep(.45,.95,g.g)),smoothstep(.12,.7,g.r)); float white=uSnow*mix(.42,.9,g.r); return vec4(mix(c*(1.-.38*uWet*(1.-g.r*.5)),vec3(.76,.79,.84),white),mix(.4,1.,g.r)); }`;
 
 let asked = null;
