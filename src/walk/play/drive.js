@@ -4,6 +4,7 @@ import { TYPES } from '../cars.js';
 import { phase, light } from '../signals.js';
 import { tileAt } from '../tile.js';
 import { WHEEL } from '../people/moves.js';
+import { settings } from '../../settings.js';
 import { body, slick, locked, wrap } from './car/physics.js';
 import { createSim } from './car/sim.js';
 import { createChase } from './car/camera.js';
@@ -24,6 +25,7 @@ const quiet = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)'), DIE = 
 export function createDrive(play) {
   const { walk, me, ctl, ui, low, app } = play, T = () => walk.traffic, streets = walk.streets, folkLists = [], ear = {};
   const folks = () => { folkLists.length = 0; const p = walk.people; if (p?.walkers?.list) folkLists.push(p.walkers.list); if (p?.scenes?.list) folkLists.push(p.scenes.list); if (T()?.cycles) folkLists.push(T().cycles); if (play.cast?.list.length) folkLists.push(play.cast.list); return folkLists; };
+  settings.register({ key: 'grip', label: 'Slippery roads', kind: 'switch', default: true, group: 'Driving', note: 'Off: your own car always finds some hold in snow and on ice.' });
   const sim = createSim({ streets, solids: walk.solids, icons: walk.icons, folks, weather: () => walk.view?.weather, on: { hit, person: struck }, traffic: walk.traffic });
   const chase = createChase(), hero = createHeroes({ group: play.group, low }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
   let soonHero = null; // hit hard: drawn from near as soon as its inside is made
@@ -37,6 +39,8 @@ export function createDrive(play) {
     // somebody who drives himself is put a little further along his own way, straight and in the lane that is free: behind a dip to black when the player rides along, else only where the player does not see it
     const room = sim.room(c); if (play.vehicle === c) { if (st.dip) return false; st.dip = true; app.dip(() => { st.dip = false; if (!c.gone) past(c, T, st, room) || sim.rescue(c); }); return true; }
     if (watched(c.x, c.y) && (hypot(c.x - me.x, c.y - me.y) < 60 || (st.shy = (st.shy || 0) + 1) < 4)) return false; st.shy = 0; return past(c, T, st, (x, y, h) => room(x, y, h) && !watched(x, y)) || sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
+  // the drivers of the traffic honk by themselves (temper.js); whoever honks behind somebody wakes him up
+  if (T()) T().onHorn = (c, s, who, why) => { if (hypot(c.x - me.x, c.y - me.y) > 85) return; c.toot = s; play.sound('horn', c, why === 'near' ? 0.8 : 0.55); if (why === 'near' || s > 0.5) play.folk?.scare?.(c.x + cos(c.h) * 5, c.y + sin(c.h) * 5, 6, 'horn'); }; play.on('horn', (e) => { const c = e.car; if (e.on !== false && !e.bell && c && c.h != null) T()?.hear?.(c); });
   /** How many traffic lights lie on a way. */
   const lamps = (w) => { let n = 0, lx = 1e9, ly = 0; const t = new Track(w), T0 = streets.tiles; for (let s = 9; s < w.len - 4; s += 7) { const p = t.pos(s); for (const g of T0.values()) if (g) for (const q of g.nodes) if (q?.signal && hypot(q.x - p[0], q.y - p[1]) < 7 && hypot(q.x - lx, q.y - ly) > 14) { n++; lx = q.x; ly = q.y; } } return n; };
   const cab = createCab({ play, sim, seat, bot, way, hero, chase, guide, road: (...a) => api.road(...a), lamps, free: outside, soon: (t, f) => later.push({ t, f }) });
@@ -79,7 +83,7 @@ export function createDrive(play) {
   // ================================================================ knocks
   function hit(k) {
     const c = k.a, now = play.now || 0, mine = !!car && c === car, other = k.b, his = !!car && other === car, v = k.speed; if (his) chase.jolt(v, -k.nx, -k.ny);
-    const D = hypot(k.x - me.x, k.y - me.y); if (D < 70 && now - (c.noiseT || -9e9) > 140) { c.noiseT = now; if (v > 1.6) play.sound('crash', k, clamp(v / 9, 0.12, 1.6)); if (v > 9) play.sound('glass', k, 0.7); } if (v > 3 && D < 60) { const z = c.z || 0; fx.spark(k.x, k.y, z + 0.55, k.nx, k.ny, v, min(8, 2 + v * 0.4)); if (v > 6) for (let i = 0; i < 4; i++) fx.smoke(k.x, k.y, z + 0.5, k.nx + (Math.random() - 0.5) * 2, k.ny + (Math.random() - 0.5) * 2, 0.5, { r: 0.2, grow: 1.3, a: 0.2, c: 0.5, T: 0.9 }); }
+    const D = hypot(k.x - me.x, k.y - me.y); if (D < 70 && now - (c.noiseT || -9e9) > 140) { c.noiseT = now; if (v > 1.6) play.sound('crash', k, clamp(v / 9, 0.12, 1.6)); if (v > 9) play.sound('glass', k, 0.7); } if (v > 3 && D < 60) { const z = c.z || 0; fx.spark(k.x, k.y, z + 0.55, k.nx, k.ny, v, min(8, 2 + v * 0.4)); if (v > 4 && now - (c.crumbT || -9e9) > 350) { c.crumbT = now; fx.crumbs(k.x, k.y, 0.62, z, (c.b?.vx || 0) * 0.5 + k.nx * v * 0.2, (c.b?.vy || 0) * 0.5 + k.ny * v * 0.2, v, Math.round(min(low ? 16 : 54, (v - 3) * 5)), c.col); } if (v > 6) for (let i = 0; i < 4; i++) fx.smoke(k.x, k.y, z + 0.5, k.nx + (Math.random() - 0.5) * 2, k.ny + (Math.random() - 0.5) * 2, 0.5, { r: 0.2, grow: 1.3, a: 0.2, c: 0.5, T: 0.9 }); }
     if (v > 4.5 && other && !other.fixed && D < 60 && (mine || his)) soonHero = mine ? other : c; if (v > 0.9 && D < 90 && (mine || his) || v > 4) play.emit('crash', { car: c, speed: v, with: k.with, x: k.x, y: k.y, who: other });
     if (mine || his) {
       if (mine) chase.jolt(v, k.nx, k.ny); knockT = now; if (v > 2) buzz(min(180, 25 + v * 9), min(1, v / 12)); if (v > 10 && now - (car.painT || -9e9) > 900) { car.painT = now; play.store.hurt?.(Math.round((v - 9) * 1.5), 'crash'); } if (v > 6) play.folk?.scare?.(k.x, k.y, 12, 'crash'); if (car.b.health <= 0 && !car.dead) { car.dead = true; play.sound('engine-dead', car); ui.note(DIE); }
@@ -120,7 +124,7 @@ export function createDrive(play) {
     if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
-    out.now = play.now || 0; sim.move(c, inp, dt, out); after(c, dt, v); seat.step(dt); return true;
+    out.now = play.now || 0; out.least = settings.get('grip') ? 0 : 0.5; sim.move(c, inp, dt, out); out.least = 0; after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
   function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }

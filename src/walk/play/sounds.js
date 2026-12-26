@@ -25,7 +25,7 @@ export function createSounds(play) {
     return game.hit(ALIAS[name] || name, near ? { ...o } : muff ? { ...o, x: at.x, y: at.y, z: at.z, cut: muff, gain: (o.gain ?? 1) * 0.55 } : { ...o, x: at.x, y: at.y, z: at.z });
   }
   function burst(type, posts, sec, at, gain = 1, far = 12, k = 0.7) { const s = game.source(type, posts, { far, wet: 0.3 }); at && at !== me ? s.at(at, gain * k) : s.set(gain * k); setTimeout(() => s.end(0.15), sec * 1000); }
-  function honk(at, gain = 1) { const c = nearCar(at) || { t: 0, no: 3 }, h = game.horn(c.t, c.no, at && at !== me ? { x: at.x, y: at.y, gain: 0.5 * gain } : { gain: 0.5 * gain }); h.off(0.12 + Math.random() * 0.3); }
+  function honk(at, gain = 1) { const c = nearCar(at) || { t: 0, no: 3 }, h = game.horn(c.t, c.no, at && at !== me ? { x: at.x, y: at.y, gain: 0.5 * gain } : { gain: 0.5 * gain }); h.off(at?.toot || 0.12 + Math.random() * 0.3); }
   const nearCar = (at) => { let b = null, d = 9; if (at) for (const l of [walk.traffic?.extra, walk.traffic?.near]) for (const c of l || []) { const e = (c.x - at.x) ** 2 + (c.y - at.y) ** 2; if (e < d && c.t != null) { d = e; b = c; } } return b; };
   const someone = (x, y) => { let b = null, d = 2.5; for (const l of [play.cast?.list, walk.people?.walkers?.list]) for (const p of l || []) { const e = (p.x - x) ** 2 + (p.y - y) ** 2; if (e < d) { d = e; b = p; } } return b; }, self = () => ({ female: !!YOU[walk.phone?.prefs?.me || 0]?.look?.female, r: 0.37 });
   /** Someone calls out: his own voice, from where he stands. */

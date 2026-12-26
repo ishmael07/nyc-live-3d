@@ -12,6 +12,7 @@ import { createMail, addApps, art } from './jobs/phone.js';
 import { lensOf, recognise } from './jobs/photo.js';
 import { roof } from './jobs/roof.js';
 import { KINDS } from './jobs/steps.js';
+import { within, tick } from './within.js';
 import { PEOPLE } from './jobs/people.js';
 import { WORK } from './jobs/work.js';
 import { RACE } from './jobs/race.js';
@@ -35,7 +36,7 @@ export function createJobs(play) {
     lost(R, why, at) { const j = R.job; play.ui.card('Not this time', why, 'lost', 4200); play.sound('lost'); play.emit('job', { id: j.id, state: 'lost', why }); later(J.quick ? 0 : 2.6, () => { if (engine.job) return; play.ui.ask({ who: j.title, text: why, options: [{ text: at.i ? 'Again, from the last checkpoint' : 'Again', value: 1 }, { text: 'Leave it', value: 0 }] }).then((v) => (v ? retry(j, at) : v === 0 && (delete D.run, store()))); }); },
   } });
   J.engine = engine; if (screen) screen.tap = () => { const s = engine.step; if (s?.do === 'beat') KINDS.beat.tap(s, J, engine.notes); };
-  async function retry(j, at) { const p = at.at, V = play.vehicle; if (p && (dist(p, me) > 60 || !J.street) && !(at.ride?.by && V && dist(p, me) < 400)) await play.move({ x: p.x, y: p.y, heading: p.heading }); const ok = await engine.start(j, at); if (ok && at.ride?.by) J.rides.ensure(at.ride.by, at.ride.o, at.ride.x != null && dist(at.ride, me) < 200 ? { x: at.ride.x, y: at.ride.y } : null); return ok; }
+  async function retry(j, at) { const p = at.at, V = play.vehicle; if (p && (dist(p, me) > 60 || !J.street) && !(at.ride?.by && V && dist(p, me) < 400)) await within(play.move({ x: p.x, y: p.y, heading: p.heading }), 12, 'move'); const ok = await engine.start(j, at); if (ok && at.ride?.by) J.rides.ensure(at.ride.by, at.ride.o, at.ride.x != null && dist(at.ride, me) < 200 ? { x: at.ride.x, y: at.ride.y } : null); return ok; }
   const wait = []; const later = (s, f) => wait.push([s, f]);
   // ---------------------------------------------------------------- the list
   const away = (j) => { const p = j.at && J.local(typeof j.at === 'function' ? j.at(J) : j.at); return p ? dist(p, me) : 0; }, mi = (d) => (d < 160 ? 'here' : `${(d / 1609.34).toFixed(1)} mi`);
@@ -76,12 +77,12 @@ export function createJobs(play) {
       return near ? { text: `Race: ${near.title}`, d: 3.2, run: () => start(near.id) } : null;
     },
     update(dt, inside) {
-      bump -= dt; if (!apps && W.phone?.addApp && root) { apps = true; addApps({ play, api, mail, list, start, engine, D, by, mi }); } if (play.ctl.take('jobs') && !play.busy && !scene.on) open(); for (let i = wait.length - 1; i >= 0; i--) if ((wait[i][0] -= dt) <= 0) wait.splice(i, 1)[0][1]();
+      tick(dt);       bump -= dt; if (!apps && W.phone?.addApp && root) { apps = true; addApps({ play, api, mail, list, start, engine, D, by, mi }); } if (play.ctl.take('jobs') && !play.busy && !scene.on) open(); for (let i = wait.length - 1; i >= 0; i--) if ((wait[i][0] -= dt) <= 0) wait.splice(i, 1)[0][1]();
       scene.update(dt); J.update(dt); const s0 = engine.step; engine.update(dt); boat.update(dt); leash.update(dt); const beat = engine.step?.do === 'beat'; if (J.roofed) roof.update(J, dt, beat || scene.on); if (beat) { const n = engine.notes; if (n.k !== beatOn) { beatOn = n.k; if (n.k < engine.step.n) band.beat(n.k, n.gap, n.k < 4 ? 0.2 : n.hits / Math.max(1, n.k) > 0.4 ? 1 : 0.35); } if (n.ft > 0.24 && n.ft <= 0.25) band.hit(n.flash > 0); } else if (J.roofed && scene.on) { beatOn = 0; play.jobs.tune = (play.jobs.tune || 0) + dt; const g = 60 / 104, k = Math.floor(play.jobs.tune / g); if (k !== first) { first = k; band.beat(k, g, 0.9); } }
       const go = engine.job; if ((slowT -= dt) < 0) { slowT = go ? 0.1 : 0.7; if (go) { aims = engine.aim(); if (idle) idle = null; mapAll(); offMap(); } else town(); } if (go && ((goalT -= dt) < 0 || engine.step !== s0)) { goalT = 0.2; word(); } mail.update(dt, inside);
       marks.draw(go && !inside && !scene.on && !play.world && !play.busy ? aims : NONE, me, dt);
     },
-    reset() { J.moved(); boat.reset(); leash.reset(); if (J.roofed) roof.leave(J, true); idle = null; J.hold = false; }, prepare() {},
+    reset() { engine.asked = {}; /* a plan that is still being made is for another place */ J.moved(); boat.reset(); leash.reset(); if (J.roofed) roof.leave(J, true); idle = null; J.hold = false; }, prepare() {},
   };
   return api;
 }

@@ -30,7 +30,7 @@ export function createRooms(play) {
   // ---------------------------------------------------------------- making and throwing away
   const ready = () => { lib ||= import('./rooms/look.js').then((m) => { look = m.createLook({ low }); api.look = look; }).catch(() => { lib = null; }); return !!look; };
   function ask(d, more = {}) { if (want?.d === d) return want; ready(); const id = ++seq; want = { d, id, more }; work.postMessage({ id, o: { ...(more.plan?.whole ? null : planOf(d, { low })), rain: view.weather.wet > 0.3 ? 0.6 : 0, ...more.plan } }); return want; }
-  work.onmessage = ({ data }) => { if (!want || data.id !== want.id) return; const w = want; if (!data.r) { console.warn('A room could not be furnished:', data.error); want = null; w.d.bad = true; return; } w.r = data.r; };
+  work.onmessage = ({ data }) => { if (!want || data.id !== want.id) return; const w = want; if (!data.r) { console.warn('A room could not be furnished:', data.error); want = null; w.d.bad = true; w.d.tries = (w.d.tries || 0) + 1; if (w.d.tries < 4) setTimeout(() => { w.d.bad = false; }, 30000); return; } /* a bad day of the worker is no reason to shut the shop for good: three more tries */ w.r = data.r; };
   /** Its menu, its name, its hours: painted one frame before the rest, so that no frame has to do everything. */
   const paper = (w) => { const d = w.d, h = hoursOf(d.trade, d.shop?.kind || 'shop', d.seed); w.sheet = look.paper(S.sheetOf(d.trade, d.name || 'Shop', [clock(h[0]), clock(h[1])], d.seed, w.more.tint)); };
   function make(w) { // from the arrays of the worker to meshes in their place
