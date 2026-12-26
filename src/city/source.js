@@ -7,9 +7,11 @@ import { decompressSync } from 'fflate';
 /* global __DATA__ */
 const DATA = typeof __DATA__ === 'undefined' ? { v: '', map: {} } : __DATA__; // filled in by vite.config.js: contents and size of each file
 /** Address of a file under data/ that changes when its contents do, so it can be kept for good. */
-export const dataUrl = (url) => (DATA.v ? `${url}?v=${DATA.v}` : url);
+export const dataUrl = (url) => (DATA.v ? `${url}?v=${versionOf(url)}` : url);
+/** The timetables are built anew every week: whatever did not change keeps its address, so nobody fetches all the cars and people again. DATA.of: a version for each file or folder. */
+function versionOf(url) { const [, a, b] = /(?:^|\/)data\/([^/?]+)(?:\/([^/?]+))?/.exec(url) || [], of = DATA.of || {}; return of[`${a}/${b}`] || of[a] || DATA.v; }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(`map-${DATA.v}`).catch(() => null));
+const STORE = 'map-pieces'; let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
 
 // A file on the server that has changed means that the site has been published again. src/update.js listens on the page; a worker has to call over to it.
 const LINE = 'nyc-live-3d', page = typeof document !== 'undefined'; let line = null; const phone = () => { try { line ||= new BroadcastChannel(LINE); } catch { /* none here */ } return line; };
@@ -55,7 +57,7 @@ export class Forgetful extends SharedPromiseCache {
 }
 export const openTiles = (url) => new PMTiles(new RangeSource(url), new Forgetful(), inflate);
 /** Forgets the pieces of earlier versions of the map. */
-export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== `map-${DATA.v}`) await caches.delete(k); };
+export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== STORE) await caches.delete(k); const c = await openStore(), good = new Map(Object.entries(DATA.map).map(([f, i]) => [f, i.v])); for (const r of (await c?.keys()) || []) { const u = new URL(r.url); if (good.get(u.pathname.split('/').pop()) !== u.searchParams.get('v')) await c.delete(r); } };
 
 /** Handler for maplibregl.addProtocol('pmtiles', ...) */
 export function tileProtocol() {
