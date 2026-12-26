@@ -5,6 +5,7 @@ import { frame, wheel, crank, pedal } from '../../cycles.js';
 import { BIKE } from '../../people/rig.js';
 import { KINDS, tilt } from './cycle.js';
 import { PITCH } from './docks.js';
+import { hills } from '../../../height.js';
 const ALU = [0xa4a8ab, 0.32, 0.8], BLACK = [0x17181a, 0.5, 0.1], RUB = [0x101011, 0.82, 0], GREY = [0x3a3d41, 0.5, 0.3], PAINT = [0xffffff, 0.3, 0.05], sin = Math.sin, cos = Math.cos, TAU = Math.PI * 2;
 
 /** Cuts a model into what stays and what turns with the bars: each piece that hangs together goes to the side its middle lies on. */
@@ -54,7 +55,7 @@ export function kiosk() { const k = new Kit(); k.set(0x74797d, 0.55, 0.5).box(-0
   k.set(0x8d9296, 0.42, 0.55).box(-0.05, 0.20, 0.03, 0.05, 1.16, 2.12, ''); for (const s of [1, -1]) { const x = s * 0.052, a = Math.min(x, x + s * 0.003), b = Math.max(x, x + s * 0.003); k.set(0xe8ece8, 0.35, 0, 0.5).box(a, 0.26, 0.55, b, 1.10, 1.86, ''); k.set(0x0b4f9e, 0.4).box(a, 0.26, 1.88, b, 1.10, 2.06, ''); const o = s * 0.0045, A = (p, q) => [Math.min(p, q), Math.max(p, q)]; const [c, d] = A(x, x + o * 1.3); k.set(0xb9d8ea, 0.4).box(c, 0.26, 0.55, d, 0.40, 1.86, ''); k.set(0xbfdcb0, 0.4).box(c, 0.62, 1.20, d, 0.80, 1.62, ''); const [e, f] = A(x, x + o * 1.6); k.set(0xffffff, 0.5); for (let i = 0; i < 6; i++) k.box(e, 0.42, 0.66 + i * 0.2, f, 1.08, 0.675 + i * 0.2, ''); for (let i = 0; i < 5; i++) k.box(e, 0.50 + i * 0.13, 0.57, f, 0.515 + i * 0.13, 1.84, ''); k.set(0xd8453a, 0.4); const [g, h] = A(x, x + o * 2); k.box(g, 0.70, 1.05, h, 0.74, 1.09, ''); }
   return k.done(); }
 /** On the wall of the quay: x points at the land, z 0 is the surface of the street. */
-export function ladderModel() { const k = new Kit(); k.set(0x8a7a2c, 0.6, 0.35); for (const s of [1, -1]) k.tube([[-0.09, s * 0.21, -2.6], [-0.09, s * 0.21, 0.55], [-0.02, s * 0.21, 0.80], [0.20, s * 0.21, 0.82], [0.32, s * 0.21, 0.66], [0.34, s * 0.21, 0.0]], 0.022, 6); for (let z = -2.5; z < 0.05; z += 0.3) k.tube([[-0.09, -0.21, z], [-0.09, 0.21, z]], 0.016, 5); return k.done(); }
+export function ladderModel(deep = hills.on ? 4.7 : 2.6 /* on the hills some quays are higher */) { const k = new Kit(); k.set(0x8a7a2c, 0.6, 0.35); for (const s of [1, -1]) k.tube([[-0.09, s * 0.21, -deep], [-0.09, s * 0.21, 0.55], [-0.02, s * 0.21, 0.80], [0.20, s * 0.21, 0.82], [0.32, s * 0.21, 0.66], [0.34, s * 0.21, 0.0]], 0.022, 6); for (let z = 0.1 - deep; z < 0.05; z += 0.3) k.tube([[-0.09, -0.21, z], [-0.09, 0.21, z]], 0.016, 5); return k.done(); }
 
 const LOOK = { citibike: 0, 'share-e': 1, courier: 2, moped: 3, scooter: 4 }, [GX] = BIKE.grip, [CX, CZ, CR] = BIKE.crank;
 /** Paint for what is not lacquered in the colours of a company. */
