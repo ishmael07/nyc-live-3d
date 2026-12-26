@@ -12,3 +12,7 @@ test('no fallen leaf on the water beside the quay', () => { let n = 0; maskOf(st
 test('a leaf that comes down over an opening or over water goes on down', () => {
   const S = streets({ height: () => 0.15, tiles: new Map(), wet: (x) => x < -3 }), L = createLeaves({ low: true, streets: S, map: null }), ends = (x, y) => L.floor(x, y); assert.ok(Math.abs(ends(0, 9) - 0.15) < 1e-9); assert.ok(ends(4, 2) < -2); assert.ok(ends(-5, 0) < -1.5);
 });
+test('on a bank blades and leaves look the way the ground looks there', async () => {
+  const { onHills } = await import('../src/walk/hills.js'), src = (await import('node:fs')).readFileSync(new URL('../src/walk/grass.js', import.meta.url), 'utf8'); assert.equal(src.split('${LEAN}').length - 1, 2, 'blades and leaves');
+  const s = { uniforms: {}, fragmentShader: 'void main(){}', vertexShader: 'attribute vec3 position; varying vec3 vWpos, vN; void main(){ vWpos=position; vN=vec3(0.,0.,1.);' + eval(/const LEAN = ('[^']*')/.exec(src)[1]) + ' /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }' }; assert.ok(onHills(s)); assert.match(s.vertexShader, /vec2 hillG\(/); assert.ok(s.vertexShader.indexOf('vec2 hillG(') < s.vertexShader.indexOf('vN=normalize(vN-vec3(hillG(')); assert.match(s.vertexShader, /uniform[^;]*uHe/);
+});
