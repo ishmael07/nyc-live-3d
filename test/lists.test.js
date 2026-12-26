@@ -8,6 +8,7 @@ import { geometryOf } from '../src/walk/assets/index.js';
 import { createThings, kinds } from '../src/walk/things/index.js';
 import { FADE, List, Pool, look } from '../src/walk/things/batch.js';
 import { createField } from '../src/walk/gfx/field.js';
+import { createMarkers } from '../src/live/markers.js';
 
 const m = unpack(fs.readFileSync(new URL('../public/data/walk/things/things.high.mdl', import.meta.url))), M = { info: m.info, lods: m.lods.map(geometryOf) }, tex = () => new THREE.Texture();
 const spread = (n, w) => Array.from({ length: n }, (_, i) => [((i * 7.31) % w) - w / 2, ((i * 3.77) % w) - w / 2, 0.15, i, 1]);
@@ -28,4 +29,8 @@ test('the light field finds the same street things from its short list as from a
   const K = kinds(M), pool = new Pool(16), names = ['basket', 'lamp', 'parkbench', 'news0']; pool.add(null, spread(900, 90).map(([x, y, z, h], i) => ({ kind: K[names[i % 4]], x, y, z, h }))); const o = { isBatchedMesh: true, pool, layer: 0, geometry: M.lods[0], userData: {} }, F = createField({ low: false }); F.ms = 1e9; let some = 0;
   for (let k = 0; k < 90; k++) { if (k === 40) pool.add(null, [{ kind: K.basket, x: 3, y: 0, z: 0.15, h: 0 }]); const G = k % 9 ? null : createField({ low: false }), x = k * 0.21, y = k * -0.13; if (G) G.ms = 1e9; for (let i = 0; i < F.sets.length; i++) { const s = F.aim(i, [o, 31], x, y, 64); if (!G) continue; const q = G.aim(i, [o, 31], x, y, 64); assert.equal(s.n, q.n); some += s.n; s.B.forEach((b, j) => assert.deepEqual(b.array.slice(0, s.n * 4), q.B[j].array.slice(0, s.n * 4))); } }
   assert.ok(some > 100, `${some} boxes`);
+});
+test('without labels nothing goes to the graphics card, with some only those', () => {
+  const m = createMarkers({ index: new Map([['a', 1]]), texture: null, tex: null, grid: 8 }), B = Object.values(m.group.geometry.attributes).filter((a) => a.isInstancedBufferAttribute), v = () => B.map((a) => a.version); assert.equal(B.length, 3); const v0 = v(); for (let k = 0; k < 5; k++) { m.begin(9, 9); m.end(); } assert.deepEqual(v(), v0); assert.equal(m.group.geometry.instanceCount, 0);
+  m.begin(9, 9); m.add('a', 1, 2, 3, 0, 9, '#fff', 'dot'); m.end(); assert.ok(v().every((x, i) => x > v0[i])); assert.deepEqual(B.map((a) => [a.updateRanges.length, a.updateRanges[0].count / a.itemSize]), B.map(() => [1, 1]));
 });

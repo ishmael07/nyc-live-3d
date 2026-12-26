@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { BIKE } from './people/rig.js';
-import { light, phase } from './signals.js'; import { boxes } from './drivers.js';
+import { light, phase } from './signals.js'; import { boxes } from './drivers.js'; import { firstOf } from './gfx/quiet.js';
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), hyp = (x, y) => Math.sqrt(x * x + y * y), pick = (l, ...v) => v[Math.min(l, v.length - 1)];
 const TYRE = [0x121314, 0.85, 0], RIM = [0x1c1d1f, 0.4, 0.4], ALU = [0x9a9ea1, 0.3, 0.85], BLACK = [0x141517, 0.45, 0.15], RUB = [0x101011, 0.8, 0];
@@ -116,7 +116,7 @@ export function createCycles({ streets, traffic, people, quality, env, moves, th
       beat++; for (let i = list.length - 1; i >= 0; i--) { const b = list[i]; if (!drive(b, dt, now, P) || hyp(b.x - P.x, b.y - P.y) > REACH * 1.25) list.splice(i, 1); } folk.length = 0; for (const b of list) { const p = b.p; p.x = b.x; p.y = b.y; p.heading = b.h; p.roll = b.lean; const st = b.down > 0.5; p.move = st ? 'foot' : 'ride'; if (st) { b.turn = TAU * 0.75; p.ph = 0; } else p.ph = b.turn / TAU; folk.push(p); }
       FR.setFromProjectionMatrix(M.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse)); for (const c of n2) c[0] = c[1] = 0; nc[0] = nc[1] = np = nh = 0; const e = ctx.eye || P; for (const b of list) put(b, hyp(b.x - e.x, b.y - e.y)); if (stands) { for (const [k, L] of locked) if (docked.get(k) !== L) { docked.set(k, L); stands.share.add(k, L.map(rowOf)); } for (const k of docked.keys()) if (!locked.has(k)) { docked.delete(k); stands.share.drop(k); } }
       if (!here) for (const M2 of [racked, locked]) for (const L of M2.values()) for (const b of L) { const d = hyp(b.x - e.x, b.y - e.y); if (d < FAR[1] * 1.3) put(b, d); }
-      const done = (m, n) => { m.count = Math.min(n, m.instanceMatrix.count); m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }; KIND.forEach((_, t) => N.forEach((_, l) => { done(frames[t][l], n2[t][l]); done(wheels[t][l], n2[t][l] * 2); })); N.forEach((_, l) => done(cranks[l], nc[l])); done(pedals, np); done(hats, nh);
+      const done = (m, n) => { m.count = Math.min(n, m.instanceMatrix.count); m.visible = m.count > 0; firstOf(m, m.count); }; KIND.forEach((_, t) => N.forEach((_, l) => { done(frames[t][l], n2[t][l]); done(wheels[t][l], n2[t][l] * 2); })); N.forEach((_, l) => done(cranks[l], nc[l])); done(pedals, np); done(hats, nh);
     },
     dispose() { group.traverse((o) => { o.geometry?.dispose(); }); mat.dispose(); },
   };

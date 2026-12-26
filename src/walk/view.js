@@ -20,7 +20,7 @@ import { createFilm, eyeOf } from './gfx/film.js';
 import { MOVE, TAA, halton } from './gfx/upscale.js';
 import { risen } from './gfx/past.js';
 import { CARRY, CARRY2, MELT, hops, jumps, shareOf, shutter } from './gfx/melt.js';
-import { createMotion } from './gfx/motion.js'; import { settle, createFlat } from './gfx/settle.js';
+import { createMotion } from './gfx/motion.js'; import { settle, createFlat } from './gfx/settle.js'; import { createQuiet } from './gfx/quiet.js';
 import { createWear } from './gfx/wear.js';
 import { SKY } from './gfx/mirror.js';
 import { createHulls } from './gfx/hulls.js';
@@ -89,7 +89,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
     c.opacity = mt.opacity; c.visible = mt.visible; c.transparent = mt.transparent; if (mt.map !== c.map) { c.map = mt.map; c.needsUpdate = true; } if (mt.emissiveIntensity !== undefined) c.emissiveIntensity = mt.emissiveIntensity; fit(c); return c;
   }
   { const m0 = looks.list[0]; m0.polygonOffset = true; m0.polygonOffsetFactor = 1; m0.polygonOffsetUnits = 2; } // where an old house and a new one share a wall, the new one shows
-  const flat = createFlat(), wear = createWear(plainOf, copyOf);
+  const flat = createFlat(), quiet = createQuiet(), wear = createWear(plainOf, copyOf);
   const own = (o) => { if (!o.material || o === hulls.mesh) return; if (Array.isArray(o.material)) { for (const q of o.material) fit(q); warm.see(o); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); warm.see(o); };
   // big things of the whole city: a stand-in in our scene draws the part that matters, the thing itself sits out this picture
   const stands = new Map(), stage = new THREE.Group(), out = []; stage.matrixAutoUpdate = false; scene.add(stage); let seen = null;
@@ -157,7 +157,7 @@ export function createView({ env, quality, city, base = new URL('data/map/', doc
       // a small shift, the same for both cameras, so that the frames together know more than one of them
       const n = Math.max(8, Math.ceil(8 / (s * s))), ji = 1 + (frame % n), still = api.off.taa, jx = still ? 0 : halton(ji, 2) - 0.5, jy = still ? 0 : halton(ji, 3) - 0.5; VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (fresh) prev.copy(VP); /* a picture that starts again has not moved: measured against the view before the leap it was put together with the hard kernel for things that move, and stood there for one frame as a grid of dots */ JM.makeTranslation((2 * jx) / w, (2 * jy) / h, 0); p0.copy(cam.projectionMatrix); c0.copy(cityCam.projectionMatrix); cam.projectionMatrix.premultiply(JM); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cityCam.projectionMatrix.multiplyMatrices(JM, VP); cityCam.projectionMatrixInverse.copy(cityCam.projectionMatrix).invert();
       for (const [v, m0] of eyes) v.value.multiplyMatrices(JM, m0);
-      api.beacon?.(inside, focusAt.x, focusAt.y, dt); /* the red or green of a traffic light on faces and coats before it */ if (!inside && api.waves) { mark('waves'); api.waves.paint(r); } SHOW.value = ex[0].texture; mark('solid'); seeing(true); warm.hold(r, scene, cam); r.setRenderTarget(rt); r.setClearColor(inside ? 0x050506 : grey.setRGB(env.fogColor.r, env.fogColor.g, env.fogColor.b), 1); r.clear(true, true, true); flat.render(r, scene, cam); count(r); r.render(citys, cityCam); count(r); /* what is near hides what is far, and the sky only fills what is left open */ if (!inside) { r.render(heaven, cam); count(r); }
+      api.beacon?.(inside, focusAt.x, focusAt.y, dt); /* the red or green of a traffic light on faces and coats before it */ if (!inside && api.waves) { mark('waves'); api.waves.paint(r); } SHOW.value = ex[0].texture; mark('solid'); seeing(true); quiet(r); warm.hold(r, scene, cam); r.setRenderTarget(rt); r.setClearColor(inside ? 0x050506 : grey.setRGB(env.fogColor.r, env.fogColor.g, env.fogColor.b), 1); r.clear(true, true, true); flat.render(r, scene, cam); count(r); r.render(citys, cityCam); count(r); /* what is near hides what is far, and the sky only fills what is left open */ if (!inside) { r.render(heaven, cam); count(r); }
       mark('corners'); const ty = Math.tan((cam.fov * Math.PI) / 360); uK.value.set(cam.near, cam.far, ty * cam.aspect, ty); const mir = !!Q.mirror && !api.off.ssr, join = m.join.uniforms; { const e = cam.matrixWorld.elements; axes.uR.value.set(e[0], e[1], e[2]); axes.uU.value.set(e[4], e[5], e[6]); axes.uF.value.set(-e[8], -e[9], -e[10]); }
       if (!low) {
         uS.value.set(1 / RT.lin.width, 1 / RT.lin.height, frame % 64, api.cabin ? 0.8 : 1.6 /* how far corners reach, metres: in a cabin seats and poles are near */); m.lin.uniforms.tDepth.value = rt.depthTexture; paint(r, m.lin, RT.lin);

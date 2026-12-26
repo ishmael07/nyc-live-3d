@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import * as R from './rig.js';
 import { umbrella, cup, shop, guide, HAS_PHONE } from './moves.js';
-import { holds } from './capture.js';
+import { holds } from './capture.js'; import { firstOf } from '../gfx/quiet.js';
 
 /** Where the closed right hand of the computed poses is, for somebody whose rows are not known. Worked out once for each body ('m', 'f'). */
 const HELD = { umbrella, cup, shop, guide }, AT = { m: {}, f: {} };
@@ -91,6 +91,6 @@ export function createGear({ low }) {
   }
   const me = {
     hands: null, one, hand, holdPhone, H, group, tops, small, thing, get count() { return [n, g, m]; }, begin() { m = 0; },
-    draw() { n = g = 0; if (stage.fresh) { const far = low ? 40 : 80; if (stage.walkers) for (const p of stage.walkers) one(p, far); if (stage.still) for (const p of stage.still) one(p, far); } stage.fresh = false; for (const [o, k] of [[tops, n], [guitars, g], [small, m]]) if (o) { o.count = k; o.visible = k > 0; if (k) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; } } if (n) held.needsUpdate = true; if (m) kinds.needsUpdate = true; },
+    draw() { n = g = 0; if (stage.fresh) { const far = low ? 40 : 80; if (stage.walkers) for (const p of stage.walkers) one(p, far); if (stage.still) for (const p of stage.still) one(p, far); } stage.fresh = false; for (const [o, k] of [[tops, n], [guitars, g], [small, m]]) if (o) { o.count = k; o.visible = k > 0; firstOf(o, k); } if (n) held.needsUpdate = true; if (m) kinds.needsUpdate = true; },
   }; return me;
 }
