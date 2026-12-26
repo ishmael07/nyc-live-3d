@@ -24,7 +24,7 @@ test('lights, humps, courts, gardens and tables stand where the lists have them,
       for (let i = 0; i < c.rows.length; i += 6) { const [n, x, y, z] = c.rows.slice(i, i + 4); assert.ok(SHAPES[n], n); if (n === 'basket') { hoops++; assert.ok(road(x, y) > 0.5); } if (n.startsWith('bed')) { beds++; assert.equal(z, B.KERB); assert.ok(road(x, y) > 0.6 && road(x, y) < 2); } }
       for (let i = 0; i < c.decks.length; i += 4) { const [x, y] = c.decks.slice(i, i + 2); tables++; assert.ok(road(x, y) < -0.6, 'in the parking lane'); for (const p of points) assert.ok(Math.hypot(p.x - x, p.y - y) > 4.5, 'tables at a hydrant'); }
     }
-    for (const c of F.lay(t, D, bins, works(t, D, bins), (x, y) => road(x, y) > 3.8).values()) for (let i = 0; i < c.rows.length; i += 6) { if (c.rows[i] === 'cafe') { cafes++; assert.ok(road(c.rows[i + 1], c.rows[i + 2]) > 2); } }
+    for (const c of F.lay(t, D, bins, works(t, D, bins), (x, y) => road(x, y) > 3.8).values()) for (let i = 0; i < c.rows.length; i += 6) { if (c.rows[i] === 'cafe') { cafes++; assert.ok(road(c.rows[i + 1], c.rows[i + 2]) > 2); let held = 0; for (let q = 0; q < c.posts.length; q += 4) if (Math.hypot(c.posts[q] - c.rows[i + 1], c.posts[q + 1] - c.rows[i + 2]) < 0.7) held++; assert.ok(held >= 3, `table and both chairs are in the way: ${held}`); } }
   }
   assert.ok(tables > 8 && cafes > 20, `${tables} places in the parking lane, ${cafes} tables on the sidewalk`); assert.ok(lit > 60 && dark <= lit * 0.05, `${dark} of ${lit + dark} listed lights are missing`); assert.ok(humps > 50 && hoops > 25 && beds > 10, `${humps} humps, ${hoops} hoops, ${beds} beds`);
 });
