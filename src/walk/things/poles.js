@@ -4,7 +4,7 @@ const isPark = (c, d) => c.startsWith('PS') || /^(R7|SP|SR)-/.test(c) && /NO (PA
 /** Reads one line of the list: code|width|height|arrow|words, sizes in inches. */
 export function parse(t) { let [code, w, h, arrow, ...d] = t.split('|'); w = +w; h = +h; d = d.join('|'); const park = isPark(code, d); if (!h) h = w; if (park && w > h && h >= 12) [w, h] = [h, w]; return { t, code, w, h, arrow, d, park, kind: kindOf(code, d, park, w, h) }; }
 function kindOf(c, d, park, w, h) {
-  if (c.startsWith('SN-')) return 'name'; if (c === 'R1-1') return 'stop'; if (c.startsWith('R6-1')) return 'oneway'; if (c.startsWith('R5-1')) return 'enter'; if (d.startsWith('BUS STOP SIGN')) return 'bus'; if (/MTA BUS (ROUTE|DESTINATION)|BOTTOM LOC/.test(d) || c === 'SI-584G') return 'busbar'; if (c === 'PS-9A') return 'cell'; if (park) return 'park'; if (/^W14-2/.test(c)) return 'blank'; if (/^(W|SW)/.test(c) && w === h && w >= 24) return 'warn'; if (/^NO (LEFT|RIGHT|U)[ -]?(TURN)?/.test(d) && /SYMBOL|TURN/.test(d) && abs(w - h) < 8) return 'noturn'; if (/SPEED LIMIT/.test(d)) return 'speed'; if (/BIKE \(SYMBOL\)/.test(d)) return 'bike'; return 'text';
+  if (c.startsWith('SN-')) return 'name'; if (c === 'R1-1') return 'stop'; if (c.startsWith('R6-1')) return 'oneway'; if (c.startsWith('R5-1')) return 'enter'; if (d.startsWith('BUS STOP SIGN')) return 'bus'; if (/MTA BUS (ROUTE|DESTINATION)|BOTTOM LOC/.test(d) || c === 'SI-584G' || /^SI-.*G$/.test(c) && d.startsWith('=')) return 'busbar'; if (c === 'PS-9A') return 'cell'; if (park) return 'park'; if (/^W14-2/.test(c)) return 'blank'; if (/^(W|SW)/.test(c) && w === h && w >= 24) return 'warn'; if (/^NO (LEFT|RIGHT|U)[ -]?(TURN)?/.test(d) && /SYMBOL|TURN/.test(d) && abs(w - h) < 8) return 'noturn'; if (/SPEED LIMIT/.test(d)) return 'speed'; if (/BIKE \(SYMBOL\)/.test(d)) return 'bike'; return 'text';
 }
 export const HEAD = [2.76, 3.94]; // from here to here a signal's lamps hang before its pole
 /** Signs that hang over the road: the long street names, and the boards that say which lane is for whom. */
@@ -27,3 +27,15 @@ export function blade(E, text, x, y) {
     const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = dx * dx + dy * dy; if (l < 0.04) continue; const u = Math.max(0, Math.min(1, ((x - P[i]) * dx + (y - P[i + 1]) * dy) / l)), d = Math.hypot(P[i] + dx * u - x, P[i + 1] + dy * u - y); if (d < bd) { bd = d; best = Math.atan2(dy, dx) + Math.PI / 2; }
   } } return best;
 }
+/** The panels under a bus stop sign. The city's list only knows their kind, and its catalogue shows one example for all of them ("14 Street & Union Sq"): what stands on them comes from the stops and lines of the bus company.
+ *  stops: [id, name, , , numbers of the lines, x, y], lines: id -> { n, l }, order: number -> id. Gives back panels(x, y, plates): the plates with their own words. */
+export function createPanels({ stops, routes, order }) {
+  const G = new Map(), C = 64, key = (i, j) => `${i},${j}`, KIND = { 1878: 'local', 1880: 'express', 1882: 'limited', 1910: 'select', 2776: 'rush', 1879: 'local', 1881: 'express', 1883: 'limited', 1911: 'select' }; for (const s of stops) { const k = key(Math.floor(s[5] / C), Math.floor(s[6] / C)); let L = G.get(k); if (!L) G.set(k, (L = [])); L.push(s); }
+  const sort = (id) => { const r = routes[id]; return id.endsWith('+') ? 'select' : /^(BM|BXM|QM|SIM|X\d)/i.test(id) ? 'express' : /\b(ltd|limited|rush)\b/i.test(`${r?.l || ''} ${r?.d || ''}`) ? 'limited' : 'local'; }, name = (id) => (routes[id]?.n || id).replace(/\+$|-SBS$/, ' SBS');
+  return (x, y, plates) => {
+    if (!plates.some((p) => PANEL.test(p.t))) return plates; let best = null, bd = 60; const ids = new Set(), i = Math.floor(x / C), j = Math.floor(y / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const s of G.get(key(i + a, j + b)) || []) { const d = Math.hypot(s[5] - x, s[6] - y); if (d < bd) { bd = d; best = s; } } if (best) for (const n of best[4]) ids.add(order[n]);
+    const all = [...ids], pick = (k) => { const L = all.filter((id) => sort(id) === (k === 'rush' ? 'limited' : k)); return L.length ? L : k === 'local' || !all.length ? all.filter((id) => sort(id) !== 'select') : []; }, out = [];
+    for (const p of plates) { if (!PANEL.test(p.t)) { out.push(p); continue; } const [code, w, h, arrow] = p.t.split('|'), k = KIND[/\d+/.exec(code)[0]]; let t = ''; if (code === 'SI-584G') t = best ? best[1] : ''; else if (!k) t = /ROUTE/.test(p.t) ? 'Bus' : ''; else { const L = pick(k); t = /ROUTE/.test(p.t) ? L.slice(0, 4).map(name).join('  ') : L.length ? (routes[L[0]]?.l || '').replace(/\s*\(.*$|\s+(Ltd|Limited|Rush)$/i, '') : ''; } if (t) out.push({ ...p, t: `${code}|${w}|${h}|${arrow}|=${t}` }); } return out;
+  };
+}
+const PANEL = /^SI-584G\||\bBUS (SERVICE )?(ROUTE|DESTINATION) PANEL/;
