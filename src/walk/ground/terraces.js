@@ -18,3 +18,8 @@ export function basins(t, F) {
   for (const [X, Y, r] of BASINS) { const x = X - t.x0, y = Y - t.y0, R = r + 2, a = Math.max(0, Math.ceil((x - R) / H)), b = Math.min(TN - 1, Math.floor((x + R) / H)), c = Math.max(0, Math.ceil((y - R) / H)), d = Math.min(TN - 1, Math.floor((y + R) / H));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * TN + i, e = Math.hypot(i * H - x, j * H - y); if (e > R) continue; F.green[k] = 0; F.plaza[k] = Math.max(1, F.plaza[k]); F.wet[k] = Math.max(0, Math.min(1, 0.5 - (e - r + 0.1) / H)); F.hasWater = true; } }
 }
+/** Where a square goes down to a pond its edge is stone: no strip of lawn between the paving and the water. The park lies under the lake in the map, and the slope of the bank showed it. */
+export function edges(F, reach = 2) {
+  if (!F.hasWater) return 0; const { wet, plaza, green } = F, hit = []; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const k = j * TN + i; if (!(wet[k] > 0) || !(green[k] > 0)) continue; let near = false; for (let b = Math.max(0, j - reach); b <= Math.min(TN - 1, j + reach) && !near; b++) for (let a = Math.max(0, i - reach); a <= Math.min(TN - 1, i + reach); a++) { const q = b * TN + a; if (plaza[q] > 0.5 && wet[q] < 0.5 && green[q] < 0.5) { near = true; break; } } if (near) hit.push(k); }
+  for (const k of hit) { green[k] = 0; plaza[k] = Math.max(1, plaza[k]); } return hit.length;
+}
