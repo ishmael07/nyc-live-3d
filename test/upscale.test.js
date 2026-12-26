@@ -39,3 +39,9 @@ test('small shifts cover a pixel evenly; textures on high are as fine as the fin
   const [, ultra, high] = /FINE = ultra \? '([\d.]+)' : '([\d.]+)'/.exec(readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8')); for (const [g, scale] of [[+high, 0.67], [+ultra, 1]]) assert.ok(Math.log2(g) <= Math.log2(scale) && Math.log2(g) > Math.log2(scale) - 1, `${g} at ${scale}`);
   for (const s of [TAA, MOVE]) { let d = 0; for (const c of s) d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.equal(d, 0); }
 });
+test('single light points on dark cloth are held back, edges, seams and eyes are not', () => {
+  const at = TAA.indexOf('if(m.w>0.){ vec3 mu='), code = at < 0 ? '' : TAA.slice(at, TAA.indexOf('\n', at)).replace(/\/\/.*$/, '').replace(/up\.rgb/g, 'up').replace(/vec3\(([\d.]+)\)/g, '$1').replace(/\bvec3\b/g, 'let').replace(/(\d)\.(?![\d.])/g, '$1');
+  const run = new Function('P', `const {sqrt,max,min}=Math, mix=(a,b,t)=>a+(b-a)*t, m={w:1}; let nine=0, sq=0, up=P[4]; for(const s of P){ nine+=s; sq+=s*s; } ${code} return up;`), D = 0.15, L = 0.5, grid = (s) => [...s].map((c) => (c === '#' ? L : D));
+  assert.ok(run(grid('....#....')) < D + (L - D) * 0.5, 'a single point'); assert.ok(run(grid('#...#....')) < D + (L - D) * 0.7, 'two of them');
+  for (const [s, what] of [['.##.##.##', 'an edge'], ['.#..#..#.', 'a seam one point wide'], ['....##.##', 'a corner']]) assert.ok(run(grid(s)) > D + (L - D) * 0.79, what); assert.equal(run(grid('####.####')), D, 'an eye is dark and stays so');
+});
