@@ -1,8 +1,8 @@
 // The street as loose things feel it: true heights (with the hills, when they are on), kerbs with an edge, walls and posts. Asked some hundred times a step, so whatever is near is kept in squares of two metres and nothing here leaves rubbish behind.
 import { hills } from '../../height.js';
-const { abs, floor, hypot, max, min, sqrt, sin, cos } = Math, KERB = 0.15, SIZE = 2, REACH = 3, KEEP = 96;
+const { abs, floor, max, min, sqrt, sin, cos } = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c), KERB = 0.15, SIZE = 2, REACH = 3, KEEP = 96;
 /** streets: walk/streets.js; solids, icons: functions that give the new houses and the famous buildings, once they are there; wind: gfx/wind.js; floor(x, y): the stairs of the subway or null */
-export function createGround({ streets, solids = () => null, icons = () => null, wind = null, stairs = null, surface = null }) {
+export function createGround({ streets, solids = () => null, icons = () => null, wind = null, stairs = null, climb = null, surface = null }) {
   const g = [0, 0], s = [0, 0], q = [0, 0], cells = new Map(), spare = [], around = [], near = []; let time = 0, age = 0, last = null, H = streets.H;
   /** Metres from the kerb, positive on the sidewalk, the way up in g; the block of the last question is kept. */
   function kerb(x, y) {
@@ -24,7 +24,7 @@ export function createGround({ streets, solids = () => null, icons = () => null,
     /** Height of the water, NaN on land. */ water(x, y) { return surface ? surface.height(x, y) : NaN; },
     /** For the solver (world.js): see step(env) there. */
     ground(x, y, z, o) {
-      const up = hills.on ? hills.h(x, y) : 0; if (hills.on) { hills.grade(x, y, q); const l = 1 / hypot(q[0], q[1], 1); o[0] = -q[0] * l; o[1] = -q[1] * l; o[2] = l; } else { o[0] = o[1] = 0; o[2] = 1; } o[3] = 9;
+      const up = hills.on ? hills.h(x, y) : 0; if (hills.on) { hills.grade(x, y, q); const l = 1 / hypot(q[0], q[1], 1); o[0] = -q[0] * l; o[1] = -q[1] * l; o[2] = l; } else { o[0] = o[1] = 0; o[2] = 1; } o[3] = 9; if (climb && hills.on) { const h = climb(x, y); if (h !== null) return h + up; } /* step streets, and the earth behind a wall */
       const d = kerb(x, y); if (last?.brim) { const w = streets.dry(x, y, q); if (w < 0.75 && last.brim) { const l = hypot(q[0], q[1]) || 1; o[3] = -w; o[4] = -q[0] / l; o[5] = -q[1] / l; o[6] = KERB + up; return w > 0 ? streets.height(x, y) + up : up - 7; } } /* the quay: a face down to the bottom of the water */ if (d > 0.75 && !last?.ramps) { return (stairs?.(x, y) ?? KERB) + up; } if (d > 1.75) return (stairs?.(x, y) ?? KERB) + up; if (d < -0.75) return up; const l = hypot(g[0], g[1]), nx = l > 0.2 ? g[0] / l : 0, ny = l > 0.2 ? g[1] / l : 0;
       if (last?.ramps) { const h = streets.height(x, y), flat = d > 0.1 ? KERB : d < -0.1 ? 0 : KERB * (d + 0.1) * 5; if (abs(h - flat) > 1e-4) return h + up; if (abs(d) < 0.75 && streets.height(x + nx * (0.14 - d), y + ny * (0.14 - d)) < KERB - 0.012) return h + up; } // on a ramp, or before one: no edge here
       if (l <= 0.2 || abs(d) >= 0.75) return (d > 0 ? KERB : 0) + up; o[3] = -d; o[4] = -nx; o[5] = -ny; o[6] = KERB + up; return (d > 0 ? KERB : 0) + up;
