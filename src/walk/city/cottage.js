@@ -17,8 +17,8 @@ export function look(b, type) {
   const R = rnd(kinOf(b) * 23 + 41), O = rnd(b.bin * 29 + 7), q = Array.from({ length: 12 }, R), own = Array.from({ length: 6 }, O), f = b.form || 0, flat = !b.solid?.wings?.length, y = b.year || 1925, even = ((b.num % 100 >> 1) & 1) === 1, W = frontOf(b), o = { form: f, shut: q[10] < 0.25 && own[0] < 0.8, hood: false, porch: null, back: 0 }; void type;
   const porch = (kind, depth, more) => { o.porch = { kind, depth, gable: false, craft: false, brick: y > 1920 && f !== F.FSQ, ...more }; }, under = !!(b.bits & BITS.under), row = b.kinds?.some((k) => k === 1), deep = b.front >= 0 && b.rings[0].length > 7;
   o.garage = under || !!(b.bits & BITS.garage) && !b.yardGarage && W > 5.4 && (f === F.SIT || f === F.FED || f === F.NEWV || f === F.HIGH || f === F.SPLIT || f === F.RANCH || f === F.PWB);
-  if (f === F.PWB) { o.crown = flat && y < 1957 && q[0] < 0.5 ? { rise: 0.75, low: 1.0 } : null; o.stack = even; if (q[1] < 0.15) porch('portico', 1.2, { gable: q[2] < 0.5, brick: true }); else o.hood = own[1] < 0.42; }
-  else if (f === F.TUD || f === F.ENG) { o.crown = flat && (f === F.TUD || q[0] < 0.55) ? { rise: 0.9, low: 1.15, peak: q[3] < 0.85 && (even || q[3] < 0.12) ? 1 + (q[4] < 0.5 ? 1 : 0) : 0 } : null; o.stack = !even; if (q[1] < (f === F.TUD ? 0.7 : 0.35)) porch('terrace', 1.35, { brick: true, cloth: own[1] < 0.45 }); else if (q[5] < 0.3) porch('vest', 1, { gable: true, brick: true, wide: 1.9 }); else o.hood = own[1] < 0.35; }
+  if (f === F.PWB) { o.crown = flat && y < 1957 && q[0] < 0.5 ? { rise: 0.75, low: 1.0, tile: q[7] < 0.12 } : null; o.stack = even; if (q[1] < 0.15) porch('portico', 1.2, { gable: q[2] < 0.5, brick: true }); else o.hood = own[1] < 0.42; }
+  else if (f === F.TUD || f === F.ENG) { o.crown = flat && (f === F.TUD || q[0] < 0.55) ? { rise: 0.9, low: 1.15, tile: q[7] < 0.3, peak: q[3] < 0.85 && (even || q[3] < 0.12) ? 1 + (q[4] < 0.5 ? 1 : 0) : 0 } : null; o.stack = !even; if (q[1] < (f === F.TUD ? 0.7 : 0.35)) porch('terrace', 1.35, { brick: true, cloth: own[1] < 0.45 }); else if (q[5] < 0.3) porch('vest', 1, { gable: true, brick: true, wide: 1.9 }); else o.hood = own[1] < 0.35; }
   else if (f === F.SUN) { if (!flat && q[0] < 0.62) porch('room', row ? 1.8 : 2.4, { rail: true, brick: true }); else if (q[0] < 0.1) porch('full', 1.7, { brick: true, craft: q[1] < 0.5 }); else o.hood = own[1] < 0.34; }
   else if (f === F.GAB) { if (q[0] < 0.34) porch('room', 2, { gable: q[1] < 0.6, brick: false }); else if (q[0] < 0.62) porch('full', 2, { craft: q[1] < 0.4 }); else if (q[0] < 0.85) porch('portico', 1.2, { gable: q[1] < 0.6 }); else o.hood = own[1] < 0.5; o.back = 2; o.shut = own[0] < 0.2; }
   else if (f === F.FSQ) { if (q[0] < 0.72) porch('full', 2.3, { craft: q[1] < 0.45 && y > 1905 }); else if (q[0] < 0.86) porch('room', 2.2, {}); else porch('portico', 1.4, { gable: q[1] < 0.5 }); o.back = 2.2; o.shut = q[10] < 0.3; }
@@ -41,7 +41,7 @@ export function look(b, type) {
 export function pitched(b, type, area) {
   if (type === 'GAR' && b.yard) return shed(b, area); if (!SMALL.test(type) || !b.rings[0] || b.rings[0].length < 6) return b;
   const up = max(0.2, min(b.rise || 0, 1.7)), pitch = riseOf(b); let n = max(1, b.floors); if (pitch > 1.2 && n > 1 && (b.bits & BITS.half || b.form === F.CAPE || b.form === F.BUNG)) n--; while (n > 1 && !b.shops && (b.H - up) / n < (pitch > 1.2 ? 2.36 : 2.3) && b.H / n < 2.72) n--;
-  const l = look(b, type), c = { ...b, floors: n, loft: pitch > 1.2 && n < max(1, b.floors), look: l, rise0: pitch }; return l.back ? setBack(c, l.back) : c;
+  const l = look(b, type), c = { ...b, floors: n, loft: pitch > 1.2 && n < max(1, b.floors), look: l, rise0: pitch, ...(l.crown ? { roof: l.crown.tile ? 5 : 7 } : {}) }; return l.back ? setBack(c, l.back) : c;
 }
 /** The front moved D metres into the house, together with the roof over it; the record as it was where the outline does not allow it. */
 function setBack(b, D) {
