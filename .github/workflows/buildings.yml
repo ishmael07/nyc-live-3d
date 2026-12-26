@@ -1,5 +1,8 @@
 # Builds the real houses of the walk mode (public/data/map/solids-*.pmtiles) from the city's current records. Started by hand only. The result is kept as a download of the run and never pushed: look at it first, then commit it.
 # A borough: first measures its roofs from the 2017 lidar (scripts/solids/roofs.py), then bakes a file of its own for it and takes its tiles out of solids-x. The measuring stops after 230 minutes; start it again with the same choice and it goes on.
+# How long and how large, from one tile each of Brooklyn, Queens and Staten Island measured on 2026-12-26 (13 s of computing and 45 s of waiting per tile for 14 to 17 million points, 0.012 s per house) and four workers:
+#   staten 202 tiles, 123,000 houses: 45 min, +2 MB     bronx 156 tiles, 86,000: 35 min, +1.5 MB     brooklyn 225 tiles, 267,000: 55 min, +2.5 MB     queens 375 tiles, 327,000: 1 h 25 min, +3.5 MB
+#   and for every run about 25 min for the lists of the city and 15 to 30 min for the bake. Read: about 99 GB in all, nothing of it is kept; memory up to 2 GB per worker. "main" saves little time (a tile is read whole), but bytes: about +5 MB for all four boroughs instead of +9 to 13 MB.
 # "outside Manhattan, no roofs": plain bodies as before. Manhattan's roofs are measured already; without them `8_solids.py m` would turn all its setbacks into plain boxes, so it is not offered here.
 name: Bake buildings
 on:
