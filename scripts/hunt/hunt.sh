@@ -5,6 +5,7 @@
 #     hunt ways 0 3             a way of 24 m, a run, a turn of 90 degrees
 #     hunt jumps 5 6            scale, window, hour, weather, season, view, a leap: is any of them a cut?
 #     JOIN=1 hunt still 0 5     only the five places marked "join" (five kinds of place, on the hills)
+#     hunt ties 1 2             which two things tie there (slow: some minutes for each)
 #     hunt deep                 the pictures under the street, and the work on the main thread
 #   HILLS=0 before it: the flat city. $OUT: where the pictures of the findings go. Every finding is one line, worst first; a finding that scripts/hunt/known.txt does not accept makes the last line say NEW.
 hunt() {
@@ -20,6 +21,7 @@ hunt() {
       still) step "H.alone(true); H.still({shimmer:$([ $id = dumbo ] || [ $id = gwb ] || [ $id = roosevelt-74 ] && echo true || echo false)}); return 1";;
       ways)  step "H.alone(true); await H.rail({way:12}); return 1"; step "await H.rail({way:12,back:-12}); H.alone(false); return 1"; step "return (await H.walk(20)).jumps"; step "H.alone(true); return (await H.turn()).jumps";;
       jumps) step "await H.event('scale down',()=>w.view.setScale(.8)); await H.event('scale up',()=>w.view.setScale(1)); return 1"; step "await H.event('hour',()=>{ __hour(19.5) }); return 1"; step "await H.event('rain',()=>w.weather.set('rain')); return 1"; step "await H.event('leap',()=>me.place(me.x+60,me.y,me.z,me.yaw)); return 1"; step "await H.event('view',()=>{me.first=!me.first}); return 1";;
+      ties)  ST=560 step "H.alone(true); return await H.blame(${TIES:-2})";;
       deep)  step "return await H.pace()"; step "return await H.long()";;
     esac
     ev "const H=globalThis.__h; const L=H.end(); globalThis.__shots=H.shots; return L" > /tmp/hunt.l; node -e 'const L=JSON.parse(require("fs").readFileSync("/tmp/hunt.l","utf8")||"[]");const K=require("fs").readFileSync(process.argv[1],"utf8").split("\n").map((l)=>l.replace(/#.*/,"").trim()).filter(Boolean).map((l)=>l.split(/\s+/)); let n=0; for(const l of L){ const w=l.split(/\s+/), ok=K.some(([k,p,...v])=>(k==="*"||k===w[0])&&(p==="*"||p===w[2])&&v.every((x)=>l.includes(x))); if(!ok) n++; console.log((ok?"known ":"")+l); } console.log(n?"NEW: "+n:"nothing new")' "$HERE/known.txt"; ev "return globalThis.__shots" > /tmp/hunt.s
