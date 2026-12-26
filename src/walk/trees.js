@@ -1,6 +1,8 @@
 // The street and park trees around the player: every one where the city lists it, with its species and trunk size, dressed for the day of the year (wear.js).
 // Four levels: limbs, twigs and bark near by, simpler ones further off, and beyond that a picture of the tree that turns to the eye. A tree that changes its level is drawn at both for a third of a second and melts from one into the other. Shapes and twigs come from a worker (treegen.js).
 import * as THREE from 'three';
+import { year } from '../year.js';
+import { createBeds } from './beds.js';
 import { SPECIES as ALL, SIZE, thin } from './treegen.js';
 import { MAT, GLSL_MAT } from './mat/index.js';
 import { shade, W } from './shade.js';
@@ -159,8 +161,8 @@ ${low ? '' : `
   const pitG = [stones(new Kit(), 0x43362a, 1).done(), (() => { const k = stones(new Kit(), 0x37291f, 5); for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const t = 0.40 + rnd(i, s, 1) * 0.2; k.set(new THREE.Color(t, t * 0.97, t * 0.93).multiplyScalar(0.62), 0.85); const x = -1.35 + i * 0.226; k.box(x, s * 0.72 - 0.055, -0.02, x + 0.21, s * 0.72 + 0.055, 0.035); if (i < 6) k.box(s * 1.35 - 0.055, -0.70 + i * 0.236, -0.02, s * 1.35 + 0.055, -0.48 + i * 0.236, 0.035); } return k.done(); })(), (() => { const k = stones(new Kit(), 0x35281e, 9); lily(k);  k.set(0x15171a, 0.5, 0.6); const bar = (x0, y0, x1, y1) => { for (const z of [0.12, 0.44]) k.tube([[x0, y0, z], [x1, y1, z]], 0.011, 5); const n = Math.round(hypot(x1 - x0, y1 - y0) / 0.13); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n; k.tube([[x, y, 0], [x, y, i % 4 ? 0.44 : 0.52]], i % 4 ? 0.007 : 0.013, 4); } }; bar(-1.33, 0.70, 1.33, 0.70); bar(-1.33, -0.70, -1.33, 0.70); bar(1.33, -0.70, 1.33, 0.70); return k.done(); })()], pits = pitG.map((g) => new Herd(g, pitM, group, { cast: false }));
   // bare earth lies under every bush and round every tree of a park, so that they stand in the ground and not on a carpet
   const bed = new Herd((() => { const k = new Kit(), n = low ? 8 : 12; k.set(0x44372a, 0.99, 0, 0.002); const c = k.vert(0, 0, 0.012, 0, 0, 1), id = []; k.set(0x5c4c39, 0.99, 0, 1); for (let i = 0; i < n; i++) { const a = (i / n) * 2 * PI; id.push(k.vert(cos(a), sin(a), 0.002, 0, 0, 1)); } for (let i = 0; i < n; i++) k.i.push(c, id[i], id[(i + 1) % n]); return k.done(); })(), pitM, group, { cast: false });
-  streets.on.add.push((c) => { const rows = [[], [], []], g = [0, 0]; for (let i = 0; i < c.wood.length; i += 4) { const x = c.wood[i], y = c.wood[i + 1], k = streets.kerb(x, y, g); if (k < 0.45 || k > 2.6) continue; const a = Math.atan2(-g[1], -g[0]), r = rnd(x, y, 4); rows[r < 0.55 ? 0 : r < 0.84 ? 1 : 2].push([x - cos(a) * (0.92 - k > 0 ? 0.92 - k : 0), y - sin(a) * (0.92 - k > 0 ? 0.92 - k : 0), Z + 0.004, a - PI / 2, 1]); } rows.forEach((q, i) => pits[i].add(`${c.i},${c.j}`, q)); });
-  streets.on.drop.push((c) => { for (const h of pits) h.drop(`${c.i},${c.j}`); });
+  streets.on.add.push((c) => { const rows = [[], [], []], g = [0, 0]; for (let i = 0; i < c.wood.length; i += 4) { const x = c.wood[i], y = c.wood[i + 1], k = streets.kerb(x, y, g); if (k < 0.45 || k > 2.6) continue; const a = Math.atan2(-g[1], -g[0]), r = rnd(x, y, 4); rows[r < 0.55 ? 0 : r < 0.84 ? 1 : 2].push([x - cos(a) * (0.92 - k > 0 ? 0.92 - k : 0), y - sin(a) * (0.92 - k > 0 ? 0.92 - k : 0), Z + 0.004, a - PI / 2, 1]); } rows.forEach((q, i) => pits[i].add(`${c.i},${c.j}`, q)); beds.add(`${c.i},${c.j}`, rows.flat()); });
+  const beds = createBeds({ material: pitM, group, low }); streets.on.drop.push((c) => { for (const h of pits) h.drop(`${c.i},${c.j}`); beds.drop(`${c.i},${c.j}`); });
   const far = createFar({ low, streets, bare: streets.G.uWinter }); group.add(far.mesh); let ring = null, rx = 1e9, ry = 0, stamp = null, ver = -1, due = Infinity; const FARK = [11, 4, 9, 1, 7, 10, 14, 26]; // species of the trees beyond the streets that are loaded
   const NAMES = Object.keys(ALL), quick = new Array(NAMES.length * 32).fill(null), wished = new Int32Array(NAMES.length * 32).fill(-1), stands = new Array(NAMES.length * 32).fill(null), quickAt = (no, v, side, mode) => no * 32 + v * 8 + side * 4 + mode; // the same pictures by number: a wood asks ten thousand times
   const pic = (no, v, side, mode) => { const i = quickAt(no, v, side, mode), q = quick[i]; if (q && !q.gone) { q.used = atlas.turn; return q; } if (wished[i] === atlas.turn) return stands[i]; wished[i] = atlas.turn; return (stands[i] = seek(no, v, side, mode)); };
@@ -218,7 +220,7 @@ ${low ? '' : `
     /** Called with the renderer before the picture is drawn. */
     prepare(renderer) { if (atlas.todo.length && !come.length) snap(renderer); },
     update(ctx) {
-      land(); for (const h of pits) h.flush(); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; far.update(ctx);
+      land(); for (const h of pits) h.flush(); beds.update(year.state); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; far.update(ctx);
       const now = today(); if (abs(now - day) > (++asOf % 12 ? 1e9 : 0.24)) { day = now; dressed = new WeakMap(); waiting = true; const was1 = word; word = season(day); if (word !== was1) tell(); crown(); } // another day: everybody gets dressed again
       if (stamp && !waiting && ver === streets.version && W.uTime.value < due && hypot(x - stamp[0], y - stamp[1]) < 4) return; ver = streets.version; place(x, y); stamp = [x, y];
     },

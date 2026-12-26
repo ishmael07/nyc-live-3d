@@ -63,7 +63,7 @@ export function makeWay(streets, T, room = 0.35, own = 0.12) {
 export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
-  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), snow = createSnowfield({ streets, low, group, inside: own }), caps = createCaps({ things: T, group, low, uNoi: streets.G.uNoi }), S1 = new Map();
+  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), snow = createSnowfield({ streets, low, group, inside: own }), caps = createCaps({ things: T, group, low, uNoi: streets.G?.uNoi }), S1 = new Map();
   for (const [k, [model, o]] of Object.entries(LISTS)) herds[k] = T.sort(model, o); let lamp = T.live(), ver = -1;
   herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
   T.ready.then(async () => {

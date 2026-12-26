@@ -25,7 +25,7 @@ class Sort {
   flush() { if (!this.dirty.size) return false; this.changed = true; return true; }
 }
 export function createThings({ quality, group, renderer = null, load = null }) {
-  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null, grime = null;
+  const low = quality === 'low', q = low ? 'low' : 'high', pool = new Pool(low ? 1024 : 3072), sorts = [], eyeList = new List(), sun = new Map(), cams = new Map(), e = new THREE.Matrix4(), BUDGET = low ? 45e3 : 150e3, eye = new THREE.Vector3(); let K = null, meshes = [], frame = 0, share = 1, seen = { v: -1, x: 1e9, y: 0, z: 0, e: new Float64Array(16) }, state = 'wait', turn = 0, hide = null, grime = null; const soon = [], was = { x: 0, y: 0, vx: 0, vy: 0 };
   const kindOf = (n) => K?.[n] || null;
   /** What varies from copy to copy follows from its place alone, so that it is the same after every walk around the block. */
   function copyOf(s, r) {
@@ -82,7 +82,11 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     /** Once per frame, before drawing. → something came or went */
     update(x, y) {
       frame++; if (!K) { let any = false; for (const s of sorts) if (s.dirty.size) any = true; return any; } const did = sync();
-      if (hide && pool.top) for (let i = 0; i < 90; i++) { turn = (turn + 1) % pool.top; const k = pool.kind[turn], a = turn * 4, A = pool.at; if (!k) continue; const d = Math.hypot(A[a] - x, A[a + 1] - y), was = pool.hid[turn], h = d > 22 && d < k.far[2] * 1.1 && hide(A[a], A[a + 1], A[a + 2], k.r + 1.2, k.r + 1.2, k.r + 1.2) ? 1 : 0; if (h !== was) { pool.hid[turn] = h; seen.v = -1; } }
+      if (hide && pool.top) { // What was behind a house and is nearer than forty metres is asked first and every few frames, those in the way of walking before the others: it must be there when the corner opens. Hidden is only what is hidden from here and from where the eye will be in half a second: a step of the eye is a step of the thing the other way
+        const vx = Math.abs(x - was.x) < 2 ? x - was.x : 0, vy = Math.abs(y - was.y) < 2 ? y - was.y : 0; was.x = x; was.y = y; was.vx += (vx - was.vx) * 0.15; was.vy += (vy - was.vy) * 0.15; const A = pool.at, ax = was.vx * 30, ay = was.vy * 30, l = Math.hypot(ax, ay) || 1;
+        const ask = (i) => { const k = pool.kind[i], a = i * 4; if (!k) return; const d = Math.hypot(A[a] - x, A[a + 1] - y), r = k.r + 1.2, h = d > 22 && d < k.far[2] * 1.1 && hide(A[a], A[a + 1], A[a + 2], r, r, r) && (l < 0.05 || hide(A[a] - ax, A[a + 1] - ay, A[a + 2], r, r, r)) ? 1 : 0; if (h !== pool.hid[i]) { pool.hid[i] = h; seen.v = -1; } };
+        if (frame % 4 === 0) { soon.length = 0; const late = []; for (let i = 0; i < pool.top; i++) if (pool.hid[i] && pool.kind[i]) { const dx = A[i * 4] - x, dy = A[i * 4 + 1] - y; if (dx * dx + dy * dy < 1600) ((dx * ax + dy * ay) / l >= -4 ? soon : late).push(i); } for (const i of late) soon.push(i); } const n = Math.min(60, Math.ceil(soon.length / 4)), from = (frame % 4) * n; for (let q = from; q < Math.min(soon.length, from + n); q++) ask(soon[q]); for (let i = 0; i < 90 - n; i++) { turn = (turn + 1) % pool.top; ask(turn); }
+      }
       return did;
     },
     dispose() { eyeList.dispose(); for (const l of [...sun.values(), ...cams.values()]) l.dispose(); pool.mats.dispose(); pool.more.dispose(); for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); } },

@@ -28,7 +28,7 @@ export function dress(row, r, s) {
 
 // Lawns are fescue, rye and bluegrass, which grow in the cool: dull and thin in January though never without green, fresh in April, deep in May, tired and tipped with straw in the heat, green again in October.
 // Measured on photographs of the lawns of Brooklyn Bridge Park, Washington Square and the Sheep Meadow, the green of a lawn is always the strongest of the three: red is .60 (May) to .88 (January) of it, blue .22 to .42
-const FRESH = [0.062, 0.104, 0.024], DEEP = [0.044, 0.078, 0.020], COLD = [0.056, 0.064, 0.027], STRAW = [0.135, 0.118, 0.062], C = {};
+const FRESH = [0.063, 0.099, 0.029], DEEP = [0.048, 0.078, 0.025], COLD = [0.056, 0.064, 0.027], STRAW = [0.135, 0.118, 0.062], C = {};
 export function lawn(day) {
   const g = cityOn(day, C).grass, flush = S(84, 106, day) * (1 - S(130, 165, day)), cold = clamp(1 - S(76, 104, day) + S(318, 356, day)), straw = clamp(0.30 * cold + g.dry * 0.75 * (1 - cold));
   return { green: g.green, grow: g.grow, straw, height: g.height * (1 - 0.3 * cold), flowers: max(g.dandelion, g.clover), colour: mix(mix(mix(DEEP, FRESH, flush), COLD, cold), STRAW, straw * 0.35) };

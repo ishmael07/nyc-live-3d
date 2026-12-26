@@ -13,6 +13,7 @@ import { createWork } from './work.js';
 import { flight } from './ground/pits.js';
 import { PACK } from './pack.js';
 import { AREA } from './snowfield.js';
+import { SEASON } from './ground/season.js';
 import { year } from '../year.js';
 
 const n1 = GN + 1;
@@ -25,7 +26,7 @@ export function createStreets({ quality, base, pits = [] }) {
 
   // ---------------------------------------------------------------- materials
   const dots = new Uint8Array(256 * 256 * 4); { let s = 7; for (let i = 0; i < dots.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; dots[i] = s >>> 24; } } const noi = new THREE.DataTexture(dots, 256, 256); noi.wrapS = noi.wrapT = THREE.RepeatWrapping; noi.magFilter = noi.minFilter = THREE.LinearFilter; noi.needsUpdate = true; // loose numbers; one look between four of them is the soft noise that used to cost four hashes
-  const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...PACK, ...AREA, ...MAT };
+  const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...PACK, ...AREA, ...SEASON, ...MAT };
   // Each block has materials of its own (the program is shared): three.js does not send new values between two things of the same material.
   const pool = [], own = () => ({ uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() } }), makeGround = (mine) => { const ground = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   /*hill:drape*/ ground.onBeforeCompile = (s) => {
