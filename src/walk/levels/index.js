@@ -32,7 +32,8 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
     /** Lets everything on foot stand on the levels. Takes the place of the street in `world`. */
     raise(world) {
       const { height, collide, clear, things, tread } = world, q = [0, 0];
-      const onto = (x, y, z) => { const r = net?.at(x, y, z ?? 0); return r && (r.z > 0.02 || r.z < -0.02) && !r.e.bridge ? r : null; };
+      const path = (x, y, z) => { const s = height(x, y, -99); return height(x, y, z) !== s; }; /* on the footpath of a great bridge, whatever road passes beside or below it: icons/bridges.js */
+      const onto = (x, y, z = 0) => { const r = net?.at(x, y, z); return r && (r.z > 0.02 || r.z < -0.02) && r.z < z + 1.3 && !path(x, y, z) ? r : null; };
       world.height = (x, y, z) => { const r = onto(x, y, z); on = r ? r.e : null; if (r) { const w = r.e.w / 2, s = LINING[r.e.tag]?.walk, up = r.kind === TUBE && s && r.o * s > w ? 0.92 : 0; return r.z + 0.01 + up; } return height(x, y, z); };
       if (tread) world.tread = (x, y, z) => { const r = onto(x, y, z); return r ? r.z + 0.01 : tread(x, y, z); };
       world.collide = (p, r) => { if (!net) return collide(p, r); const z = me?.z ?? 0; q[0] = p[0]; q[1] = p[1]; if (on) { const k = net.keep(p, r, z); if (k) return k > 1; } const hit = collide(p, r), b = z > -1 && z < 1.4 && net.bar(p, r); return hit || b; };

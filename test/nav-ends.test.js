@@ -9,7 +9,8 @@ const make = (o) => { const g = new Roads(o); return async (ts) => { for (const 
 const round = (x, y) => { const T = []; for (const a of [-300, 0, 300]) for (const b of [-300, 0, 300]) { const k = tileAt(x + a, y + b); if (!T.some((q) => q[0] === k[0] && q[1] === k[1])) T.push(k); } return T; };
 test('a way ends on the street, not on the highway above it, unless the goal is up there', async () => {
   const B = toLocal(-74.003, 40.7061), from = toLocal(-73.9985, 40.7125), w = await drive(from, B, tileAt, car, null, { when }), g = await car([]), on = (r) => g.names[g.name[r.edges.at(-1)]]; assert.equal(on(w), 'South Street'); assert.ok(!w.up && w.gap < 30, `${w.gap}`);
-  const high = await drive(from, [...B, 7], tileAt, car, null, { when }); assert.equal(on(high), 'FDR Drive'); assert.ok(high.up, 'a chase on the viaduct goes up'); const deck = await drive(from, toLocal(-73.9969, 40.7061), tileAt, car, null, { when }); assert.equal(on(deck), 'Brooklyn Bridge'); assert.ok(deck.up);
+  const high = await drive(from, [...B, 7], tileAt, car, null, { when }); assert.equal(on(high), 'FDR Drive'); assert.ok(high.up, 'a chase on the viaduct goes up'); const deck = await drive(from, [...toLocal(-73.9969, 40.7061), 40], tileAt, car, null, { when }); assert.equal(on(deck), 'Brooklyn Bridge'); assert.ok(deck.up);
+  const near = await drive(from, toLocal(-73.9969, 40.7061), tileAt, car, null, { when }); assert.ok(!near.up && !/Bridge|Tunnel|FDR/.test(on(near)), `to the bridge as a sight: where one can get out, not ${on(near)}`);
   const flat = await make({ flat: true })(round(...B)), s = flat.snap(...B, 1200); assert.equal(flat.names[flat.name[s.e]], 'South Street'); assert.ok(flat.to.every((_, e) => !flat.up(e)), 'without the shapes of the levels no way goes over them');
 });
 test('one has not arrived while one drives over the goal on a bridge', async () => {
