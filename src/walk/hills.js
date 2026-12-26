@@ -99,7 +99,7 @@ const done = new WeakSet();
 /** Lets one material stand on the hills. After everybody else has had his turn with it: whatever they wrote is read here. */
 export function hill(m) {
   if (!hills.on || !m || done.has(m)) return m; done.add(m); const own = Object.prototype.hasOwnProperty, prev = own.call(m, 'onBeforeCompile') ? m.onBeforeCompile : null, key = own.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : null, word = m.userData?.hill || '';
-  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); onHills(s, m.userData?.hill || ''); }; m.customProgramCacheKey = () => `hill ${word}|${key ? key.call(m) : prev ? prev.toString() : ''}`; m.needsUpdate = true; return m;
+  m.onBeforeCompile = function (s, r) { const me = this?.isMaterial ? this : m; prev?.call(me, s, r); if (me === m || !done.has(me)) onHills(s, me.userData?.hill || ''); }; /* a copy that wears this and has had its own turn does it itself, at the end */ m.customProgramCacheKey = () => `hill ${word}|${key ? key.call(m) : prev ? prev.toString() : ''}`; m.needsUpdate = true; return m;
 }
 
 /** The passes that work out a place from the depth of the picture and ask the flat fields about it (rays in the haze, light that comes back): the ground is taken off again. */

@@ -19,3 +19,9 @@ test('programs that know the eye only on foot get it on the map too: the vehicle
   const { onHills } = await import('../src/walk/hills.js'), { vehicleMaterial, classUniforms, sharedUniforms } = await import('../src/vehicles/material.js'), was = hills.on; hills.on = true; const m = vehicleMaterial(classUniforms(sharedUniforms(), { box: [1, 0, 1, 1], seatA: '#fff', seatB: '#fff' }), 'near'), s = { vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {} }; assert.ok(onHills(s)); hills.on = was;
   assert.match(s.vertexShader, /#ifndef WALK\n#define uEyeW uHEye\nuniform vec3 uHEye;\n#endif/); assert.ok(s.uniforms.uHEye);
 });
+test('a thing of the map that the walk wears as a copy stands on the hills once, not twice', async () => {
+  const THREE = await import('three'), { hill } = await import('../src/walk/hills.js'), was = hills.on; hills.on = true; const once = (s) => { for (const k of ['vertexShader', 'fragmentShader']) for (const q of [/^float vHill;/gm, /^varying vec2 vHillG;/gm]) assert.ok((s[k].match(q) || []).length <= 1, `${k} ${q}`); assert.equal((s.vertexShader.match(/vHill=/g) || []).length, one); };
+  const text = () => ({ vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }), m = new THREE.MeshStandardMaterial(); let ran = 0; m.onBeforeCompile = () => { ran++; }; hill(m); const s0 = text(); m.onBeforeCompile(s0); const one = (s0.vertexShader.match(/vHill=/g) || []).length; assert.ok(one > 0);
+  const bare = m.clone(); bare.onBeforeCompile = m.onBeforeCompile; const s1 = text(); bare.onBeforeCompile(s1); once(s1); // a copy nobody has touched: as the thing itself
+  const c = m.clone(), prev = (c.onBeforeCompile = m.onBeforeCompile); c.onBeforeCompile = (s, r) => { prev.call(c, s, r); s.vertexShader = `// walk\n${s.vertexShader}`; }; hill(c); const s2 = text(); c.onBeforeCompile(s2); once(s2); assert.equal(ran, 3); hills.on = was;
+});
