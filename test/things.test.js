@@ -207,6 +207,6 @@ test('the parasols of the restaurants open in May and are away in winter, also w
   try { year.jump({ season: 'winter' }); const F = createFacts({ streets, quality: 'high' }), ctx = { player: { x: 0, y: 0 } }; streets.on.add.forEach((f) => f(c)); F.update(ctx); assert.deepEqual(there(F), [true, false]); year.jump({ season: 'summer' }); F.update(ctx); assert.deepEqual(there(F), [true, true]); year.jump({ season: 'winter' }); F.update(ctx); assert.deepEqual(there(F), [true, false]); F.dispose(); } finally { year.jump({ season: 'date' }); }
 });
 test('the iron fence round a tree bed is in the way of whoever walks there: he goes round it', () => {
-  const wood = new Float32Array(Array.from({ length: 24 }, (_, i) => [6 + i * 23, 6.9, 0, 10]).flat()), D = dress(block({ wood }), W, floorOf(block({ wood }))), G = D.rows.filter((r) => r[9].kind === 'guard'); assert.ok(G.length > 3, `${G.length} fences`);
+  const wood = new Float32Array(Array.from({ length: 24 }, (_, i) => [6 + i * 3.7, 6.9, 0, 10]).flat()), D = dress(block(3, { wood }), W, floorOf(block(3, { wood }))), G = D.rows.filter((r) => r[9].kind === 'guard'); assert.ok(G.length > 3, `${G.length} fences`);
   for (const [x, y, , h] of G) for (let u = -0.45; u <= 0.45; u += 0.15) for (let v = -1.15; v <= 1.15; v += 0.23) { const a = x + Math.cos(h) * u - Math.sin(h) * v, b = y + Math.sin(h) * u + Math.cos(h) * v; assert.ok(D.posts.some((p) => Math.hypot(p[0] - a, p[1] - b) < p[2]), `${u} ${v} is open`); }
 });
