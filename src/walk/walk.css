@@ -134,3 +134,8 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 .set .col small{flex-basis:100%}
 .ph-back{width:44px;height:44px}
 .phone .wk-hud.touch :is(.wk-act,.wk-keys){visibility:hidden}
+/* what people say stands in the free part beside the phone, never half behind it */
+.phone .wk-hud .pl-say,.phone .wk-hud.touch .pl-say{left:calc(50% - 191px);max-width:calc(100vw - 440px)}
+@media (max-width:760px){.phone .wk-hud .pl-say,.phone .wk-hud.touch .pl-say{visibility:hidden}}
+@media (max-height:620px) and (min-width:600px){.phone .wk-hud:has(~ .wk-phone[data-app=maps]) .pl-say{visibility:hidden}}
+@media (pointer:coarse){.set .seg button{height:44px}}
