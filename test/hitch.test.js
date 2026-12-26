@@ -109,3 +109,8 @@ test('the picture of the lawn keeps what it knows when one walks on, and has the
   const G = make(); G.update(at(0, 0)); assert.equal(asked, 4096); let most = 0; for (let i = 1; i < 200; i++) { asked = 0; G.update(at(i * 0.23, i * 0.11)); most = Math.max(most, asked); } assert.ok(most < 1500, `${most} places asked for in a picture`);
   wall = true; sq[0] = { ox: 2 }; for (let i = 0; i < 80; i++) G.update(at(46, 22)); const F = make(); F.update(at(...of(G).slice(0, 2))); assert.deepEqual(of(G), of(F));
 });
+
+test('the picture of the shores is unpacked beside the page, byte for byte as the page did it', async () => {
+  const { shorePictures } = await import('../src/walk/shorebits.js'), pic = (n) => ({ n, at: (k) => Uint8ClampedArray.from({ length: k * k * 4 }, (_, i) => (i * 7) % 251) }), o = shorePictures(pic(8), pic(4)), d = pic(8).at(8), g = pic(4).at(4); assert.equal(o.n, 8); assert.equal(o.gn, 4); assert.equal(o.water.length, 64); assert.equal(o.green.length, 32); assert.equal(o.coarse.length, 512 * 512); for (let i = 0; i < 64; i++) assert.equal(o.water[i], d[i * 4]); for (let i = 0; i < 16; i++) { assert.equal(o.green[i * 2], g[i * 4]); assert.equal(o.green[i * 2 + 1], g[i * 4 + 1]); }
+  const text = ['far', 'water'].map((f) => fs.readFileSync(new URL(`../src/walk/${f}.js`, import.meta.url), 'utf8')); for (const t of text) assert.ok(!/TextureLoader|water\.png/.test(t));
+});
