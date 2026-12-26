@@ -51,8 +51,22 @@ export function decal(key, w, h, draw) {
 }
 /** Places taken so far, for the tests. */
 export const drawings = cells;
-function paint(c) { const g = decTex.image.getContext('2d'); g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); decTex.needsUpdate = true; }
-function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = DEC; cv.height = DEH; decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); return decTex; }
+function paint(c) { late.push(c); const g = decTex.image.getContext('2d'); if (c.pix) { g.putImageData(new ImageData(c.pix.data, c.pix.width, c.pix.height), c.x, c.y); return; } g.save(); g.translate(c.x, c.y); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); c.draw(g, c.w, c.h); g.restore(); }
+function sheet() { if (decTex || typeof document === 'undefined') return decTex; const cv = document.createElement('canvas'); cv.width = DEC; cv.height = DEH; cv.getContext('2d', { willReadFrequently: true }); /* flush() reads what the page has drawn itself */ decTex = new THREE.CanvasTexture(cv); decTex.colorSpace = THREE.SRGBColorSpace; decTex.anisotropy = 8; decTex.premultiplyAlpha = false; for (const c of cells) paint(c); late.length = 0; decTex.needsUpdate = true; return decTex; }
+const late = [], corner = new THREE.Vector2(); // drawn on the sheet, not on the card yet
+/** The sheet between the page and the worker that builds the models (worker.js). One of them alone gives out the places: the page says how its sheet is taken, the worker answers with what it has added, and if the page has drawn something itself meanwhile the model is built once more. */
+export const pages = {
+  get size() { return cells.length; }, state: (from = -1) => ({ cells: cells.slice(Math.max(0, from)).map(({ key, x, y, w, h, uv, draw }) => (from >= 0 ? { key, x, y, w, h, uv, draw } : { key, x, y, w, h, uv })), sky: sky.map((q) => [...q]), foot: [...foot] }),
+  take(s) { cells.splice(0, cells.length, ...s.cells); sky.splice(0, sky.length, ...s.sky.map((q) => [...q])); foot.splice(0, 2, ...s.foot); },
+  /** What a drawing looks like, painted off the page. Its painter stays behind: a function cannot be sent. */
+  pixels(c) { const { draw } = c; delete c.draw; if (typeof OffscreenCanvas === 'undefined') throw new Error('nothing to draw on'); const g = new OffscreenCanvas(c.w, c.h).getContext('2d', { willReadFrequently: true }); draw?.(g, c.w, c.h); const p = g.getImageData(0, 0, c.w, c.h); return { data: p.data, width: c.w, height: c.h }; },
+  /** The page takes in what the worker has drawn. false: the sheet is not as the worker thought. */
+  add(s, from) { if (from !== cells.length) return false; sky.splice(0, sky.length, ...s.sky); foot.splice(0, 2, ...s.foot); for (const c of s.cells) { cells.push(c); if (decTex) paint(c); } return true; },
+  /** Sends what is new, one drawing at a time: the whole sheet is 25 MB. */
+  flush(r) { if (!late.length) return; if (!r.properties.get(decTex).__webglTexture) { late.length = 0; decTex.needsUpdate = true; return; } const c = late.shift(), p = c.pix || decTex.image.getContext('2d').getImageData(c.x, c.y, c.w, c.h), t = new THREE.DataTexture(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), c.w, c.h); r.copyTextureToTexture(t, decTex, null, corner.set(c.x, DEH - c.y - c.h)); },
+};
+/** The number of a surface as done() has packed it into the corners of a finished model, and the same corners with another number. */
+export const sidOf = (s, v) => s[v] + 256 * ((s[v + 3] & 1) + 2 * (s[v + 1] & 1)), renumber = (s, of) => { for (let v = 0; v < s.length; v += 4) { const id = of.get(sidOf(s, v)); s[v] = id & 255; s[v + 1] = (s[v + 1] & 254) | (id >> 9); s[v + 3] = (s[v + 3] & 254) | ((id >> 8) & 1); } };
 /** Eight turned posts side by side, shaded as if round. */
 const posts = (g, w, h) => { const p = w / 8; for (let i = 0; i < 8; i++) for (let y = 0; y < h; y++) { const t = 1 - y / h, r = p * (t < 0.08 || t > 0.93 ? 0.4 : t < 0.42 ? 0.2 + 0.24 * Math.sin(((t - 0.08) / 0.34) * Math.PI) ** 0.8 : t < 0.5 ? 0.17 : 0.17 + 0.09 * ((t - 0.5) / 0.43)), G = g.createLinearGradient((i + 0.5) * p - r, 0, (i + 0.5) * p + r, 0); G.addColorStop(0, '#888'); G.addColorStop(0.45, '#fff'); G.addColorStop(1, '#777'); g.fillStyle = G; g.fillRect((i + 0.5) * p - r, y, r * 2, 1); } };
 /** Stone tracery of a pointed window, drawn as holes in a sheet: n lights with trefoil heads and a wheel over them. */
