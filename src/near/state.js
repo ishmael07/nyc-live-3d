@@ -1,0 +1,35 @@
+// When the map shows the world of the walk. Plain numbers in, plain words out, so that tests can play somebody who zooms in and out, a weak device and a walk in between.
+//   far    the map as it always is
+//   load   close for a moment: the streets are fetched and built behind the map; nothing of it is seen
+//   try    everything that is in view stands: the walk draws under a picture of the map that stays on top, until all its programs are there
+//   in     that picture goes away, from the middle outwards
+//   near   the world of the walk
+//   out    the map draws again, under a last picture of the walk that fades
+export const RULE = { close: 300 /* metres to the middle of the picture: from here on */, away: 390 /* and until there */, wait: 350 /* ms close before anything is fetched */, still: 260 /* ms without a move before the picture changes */, cover: 420 /* ms a picture of the map may stand still */, again: 900, fadeIn: 750, fadeOut: 350, keep: 45000 /* ms what was loaded stays in memory after one has gone away */ };
+/** see: { t (ms), dist, moving, may (nothing else is on, and the device can), ready (all there), drawn (the picture of the walk is whole), tired } -> what to do now, a list of: load, drop, begin, undo, show, end, rest */
+export function createState(R = RULE) {
+  let at = 'far', since = 0, close = null, calm = null, left = null, next = 0, off = false, n = 0 /* pictures of this try */, fails = 0; const go = (s, t) => { at = s; since = t; n = 0; };
+  return {
+    get at() { return at; }, get since() { return since; }, /** Is the world of the walk being drawn? */ get drawn() { return at === 'try' || at === 'in' || at === 'near'; }, get off() { return off; },
+    /** How far the change is, 0 to 1. */
+    share(t) { return at === 'in' ? Math.min(1, (t - since) / R.fadeIn) : at === 'out' ? Math.min(1, (t - since) / R.fadeOut) : at === 'near' ? 1 : 0; },
+    /** The walk begins or ends: it takes over, or gives back a world that is already on the screen. */
+    walk(t) { go('far', t); left = null; close = null; }, land(t) { go('near', t); left = null; close = t; },
+    tick({ t, dist, moving = false, may = true, ready = false, drawn = false, tired = false }) {
+      const todo = []; if (tired && !off) off = true; const ok = may && !off, here = ok && dist < (at === 'far' ? R.close : R.away); if (moving) calm = null; else calm ??= t; const quiet = calm !== null && t - calm >= R.still; if (!here) close = null; else close ??= t;
+      if (at === 'far') { if (here && t - close >= R.wait) { go('load', t); left = null; next = 0; todo.push('load'); } else if (left !== null && t - left > R.keep) { left = null; todo.push('rest'); } }
+      else if (at === 'load') { if (!here) { go('far', t); left = t; todo.push('drop'); } else if (ready && quiet && t >= next) { go('try', t); todo.push('begin'); } }
+      else if (at === 'try') { n++; if (!here || moving || (n > 3 && t - since > R.cover)) { if (drawn && here) { go('in', t); todo.push('show'); } else { next = t + R.again * Math.min(8, ++fails) /* programs are built meanwhile; who needs long for them is asked less and less */; go(here ? 'load' : 'far', t); if (!here) left = t; todo.push('undo'); } } else if (drawn) { fails = 0; go('in', t); todo.push('show'); } }
+      else if (at === 'in' || at === 'near') { if (!here) { go('out', t); left = t; todo.push('end'); } else if (at === 'in' && t - since >= R.fadeIn) go('near', t); }
+      else if (at === 'out' && t - since >= R.fadeOut) go('far', t);
+      return todo;
+    },
+  };
+}
+/** Too slow? took(ms of a picture) -> 0: fine, 1: draw coarser, 2: give up. was: how long the pictures of the map took just before; who is slow anyway is not slow because of this. */
+export function createEffort({ slow = 42, many = 24, steps = 4 } = {}) {
+  let sum = 0, n = 0, step = 0, was = 0; return {
+    get step() { return step; }, map(ms) { if (ms < 400) was = was ? was + (ms - was) * 0.06 : ms; }, reset() { sum = n = 0; },
+    took(ms) { if (ms > 1500) { sum = n = 0; return 0; } sum += Math.min(ms, 400); if (++n < many) return 0; const avg = sum / n; sum = n = 0; if (avg <= Math.max(slow, was * 1.35)) return 0; if (step < steps) { step++; return 1; } return 2; },
+  };
+}
