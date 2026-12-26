@@ -74,7 +74,7 @@ export function createStreets({ quality, base, pits = [] }) {
           const ax = L[k], ay = L[k + 1], bx = L[k + 2], by = L[k + 3]; if (Math.min(ax, bx) - r > p[0] || Math.max(ax, bx) + r < p[0] || Math.min(ay, by) - r > p[1] || Math.max(ay, by) + r < p[1]) continue;
           const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / l2)), ex = p[0] - ax - dx * t, ey = p[1] - ay - dy * t, d = Math.hypot(ex, ey); if (d >= r || d < 1e-6) continue; p[0] += (ex / d) * (r - d); p[1] += (ey / d) * (r - d); moved = hit = true;
         }
-        const Q = c.posts; for (let k = 0; k < Q.length; k += 3) { const ex = p[0] - Q[k], ey = p[1] - Q[k + 1], R = Q[k + 2] + r, d2 = ex * ex + ey * ey; if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2); p[0] += (ex / d) * (R - d); p[1] += (ey / d) * (R - d); moved = hit = true; } }
+        const Q = c.posts; for (let k = 0; k < Q.length; k += 3) { const ex = p[0] - Q[k], ey = p[1] - Q[k + 1], R = Q[k + 2] + r, d2 = ex * ex + ey * ey; if (d2 < R * R && d2 > 1e-6) { if (r > 0.4 && c.free?.has(k)) continue; /* loose, and a car pushes it: phys/index.js */ const d = Math.sqrt(d2); p[0] += (ex / d) * (R - d); p[1] += (ey / d) * (R - d); moved = hit = true; } }
       }
       if (extra) for (const b of extra) { const c = Math.cos(b.h), s = Math.sin(b.h), dx = p[0] - b.x, dy = p[1] - b.y, u = dx * c + dy * s, v = -dx * s + dy * c, a = b.l / 2 + r, w = b.w / 2 + r; if (Math.abs(u) >= a || Math.abs(v) >= w) continue; let U = u, V = v; if (a - Math.abs(u) < w - Math.abs(v)) U = Math.sign(u) * a; else V = Math.sign(v || 1) * w; p[0] = b.x + U * c - V * s; p[1] = b.y + U * s + V * c; moved = hit = true; }
       if (!moved) break;

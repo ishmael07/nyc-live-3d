@@ -31,6 +31,6 @@ export function createGround({ streets, solids = () => null, icons = () => null,
     walls(x, y, r) { const c = gather(x, y), W = c.walls; W.n = c.own; if (c.icon) { s[0] = x; s[1] = y; const R = r + 0.4; if (icons().collide(s, R)) { const dx = s[0] - x, dy = s[1] - y, l = hypot(dx, dy); if (l > 1e-4 && l < R) { const nx = dx / l, ny = dy / l, px = x - nx * (R - l), py = y - ny * (R - l), o = W.n++ * 4; W.a[o] = px - ny * 1.5; W.a[o + 1] = py + nx * 1.5; W.a[o + 2] = px + ny * 1.5; W.a[o + 3] = py - nx * 1.5; } } } return W; },
     posts(x, y) { return gather(x, y).posts; },
     wind(x, y, o) { if (wind) { wind.at(x, y, o); o[0] *= 0.55; o[1] *= 0.55; } else o[0] = o[1] = 0; }, // near the ground it blows about half as hard as where it is measured
-    get cells() { return cells.size; },
+    get cells() { return cells.size; }, /** The way up of the last kerb(). */ way(o) { o[0] = g[0]; o[1] = g[1]; return o; },
   }; return api;
 }
