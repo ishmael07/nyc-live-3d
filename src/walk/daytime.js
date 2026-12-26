@@ -15,8 +15,8 @@ export function marksOf(t) {
 }
 /** now(): the real time in milliseconds; store: where the choice is kept (localStorage), or null. */
 export function createDaytime({ now = Date.now, store = null } = {}) {
-  let mode = 'live', hour = 12, t0 = 0, real0 = 0, name = 'auto'; const heard = new Set();
-  const wrap = (h) => ((h % 24) + 24) % 24, day0 = (t) => floor((t + zone(t)) / DAY) * DAY - zone(t), tell = () => { try { store?.setItem(KEY, api.light); } catch {} for (const f of heard) f(api); };
+  let mode = 'live', hour = 12, t0 = 0, real0 = 0, name = 'auto', quiet = false; const heard = new Set();
+  const wrap = (h) => ((h % 24) + 24) % 24, day0 = (t) => floor((t + zone(t)) / DAY) * DAY - zone(t), tell = () => { if (!quiet) try { store?.setItem(KEY, api.light); } catch {} for (const f of heard) f(api); };
   const api = {
     get mode() { return mode; },
     /** The moment whose sky is shown, in milliseconds. */
@@ -27,6 +27,8 @@ export function createDaytime({ now = Date.now, store = null } = {}) {
     /** All of it as one word, for whoever keeps it or puts it back: auto, cycle, day, golden, night or h and the hour. */
     get light() { return name === 'cycle' ? `cycle${api.hour.toFixed(2)}` : name || `h${hour.toFixed(2)}`; },
     set light(v) { v = String(v || 'auto'); const n = +(/^(?:h|cycle)([\d.]+)$/.exec(v)?.[1] ?? NaN); if (v.startsWith('cycle')) return api.cycle(Number.isFinite(n) ? n : undefined); if (v[0] === 'h' && Number.isFinite(n)) return api.fix(n); if (v === 'day' || v === 'golden' || v === 'night') { mode = 'fixed'; name = v; hour = v === 'night' ? 23 : 13; return tell(); } api.live(); },
+    /** Another light for this visit only: a job, a bed, a link. The next visit opens with what the visitor chose himself. */
+    show(v) { quiet = true; try { api.light = v; } finally { quiet = false; } },
     /** Calls f whenever somebody chooses another time; gives back what ends that. */
     on(f) { heard.add(f); return () => heard.delete(f); },
   };
@@ -37,6 +39,11 @@ export const daytime = createDaytime({ store: box() });
 
 const two = (n) => String(n).padStart(2, '0'); /** 16.5 as 4:30 PM. */
 export const say = (h) => { const m = floor((((h % 24) + 24) % 24) * 60 + 0.5) % 1440, a = floor(m / 60); return `${a % 12 || 12}:${two(m % 60)} ${a < 12 ? 'AM' : 'PM'}`; };
+/** The buttons of the map's panel: they choose, and show what was chosen anywhere else. An hour or a day cycle, for which there is no button, stands in the title. */
+export function lightButtons(el, title, clock = daytime) {
+  const show = () => { for (const b of el.children) b.setAttribute('aria-pressed', b.dataset.v === clock.light); title.textContent = clock.mode === 'cycle' ? 'Light: day cycle' : /^h/.test(clock.light) ? `Light: ${say(clock.hour)}` : 'Light'; };
+  el.onclick = (e) => { const v = e.target.dataset.v; if (v) clock.light = v; }; show(); return clock.on(show);
+}
 const CSS = `.dt{display:flex;flex-direction:column;gap:14px;padding:4px 16px 20px;color:inherit;font:inherit}.dt-now{text-align:center;padding:6px 0 0}.dt-now b{display:block;font-size:40px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.dt-now span{opacity:.65;font-size:13px}
 .dt-seg{display:flex;background:rgba(127,127,127,.18);border-radius:10px;padding:2px}.dt .dt-seg button{flex:1;text-align:center;border:0;background:none;color:inherit;font:inherit;font-size:14px;padding:9px 4px;border-radius:8px;cursor:pointer}.dt .dt-seg button[aria-pressed=true]{background:rgba(255,255,255,.92);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .dt-sky{position:relative;height:84px;border-radius:14px;overflow:hidden}.dt-sky svg{position:absolute;inset:0;width:100%;height:100%}.dt input[type=range]{width:100%;margin:0;height:32px;accent-color:#ffb340;cursor:pointer;touch-action:none}

@@ -73,3 +73,6 @@ test('leaving the walk and coming back: the job goes on, nobody from the scene i
 test('people of the story always look the same, in January and in July, and their looks can travel to a worker', () => {
   for (const month of [0, 3, 6]) { const L = crew(month); assert.deepEqual(L.map((l) => l.duty).sort(), Object.keys(PEOPLE).sort()); for (const l of L) { structuredClone(l); const W = wardrobe(l, 4, Math.random); for (const w of W) { assert.deepEqual([...w], [...W[0]]); assert.equal(w.length, 8); assert.equal(w.face.length, 20); assert.ok(w.bag); for (const c of w) assert.match(c[0], /^#[0-9a-f]{6}$/); } assert.ok(L.filter(PEOPLE[l.duty].look).length === 1); } }
 });
+test('after a job the light is what it was, unless somebody chose another hour meanwhile', async () => {
+  const j = STORY.find((q) => q.light === 'night'); for (const mine of [null, 'h9.00']) { const C = city({ wet: harbor }), app = C.play.app; for (const k of STORY) if (k.n < j.n) C.store.data.jobs.done[k.id] = { n: 1, stars: 3 }; at(C, j.at?.x == null && j.at ? j.at : [-73.99, 40.74]); app.lightMode('golden'); assert.ok(await C.play.jobs.start(j.id)); assert.equal(app.lightMode(), 'night'); if (mine) app.lightMode(mine); C.play.jobs.quit(); assert.equal(app.lightMode(), mine || 'golden'); }
+});

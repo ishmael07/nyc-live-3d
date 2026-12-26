@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { cloudsOf, createClouds, SPAN, GLSL_CLOUD_SUN, lineOf } from '../src/walk/gfx/clouds.js';
 import { skyOf } from '../src/walk/gfx/atmo.js';
 import { HEAD } from '../src/walk/shade.js';
+import { readFileSync } from 'node:fs';
 
 test('more cloud covers more sky, and only a broken sky throws shadows of clouds on the streets', () => {
   let last = -1; for (let c = 0; c <= 1.0001; c += 0.05) { const q = cloudsOf({ cloud: c }); assert.ok(q.cover >= last, `${c}`); last = q.cover; for (const k in q) assert.ok(Number.isFinite(q[k]), `${k} at ${c}`); assert.ok(q.gap >= 1 && q.gap <= 2.4 && q.kind >= 0 && q.kind <= 1 && q.thick > 0.3 && q.base > 0.3); }
@@ -59,4 +60,8 @@ test('at sunset the shadow climbs the towers: the streets lie in it first, the t
   let last = -1e9; for (let h = 3.2; h > -1; h -= 0.05) { const z = lineOf(h); assert.ok(z > last, `${h}`); last = z; } assert.ok(lineOf(3) < -50 && lineOf(0.6) < 10 && lineOf(0) === 18 && lineOf(-0.3) > 80 && lineOf(-0.6) > 350);
   const S = { value: new THREE.Vector4() }, C = createClouds({ low: true, S }), sun = (a) => { const r = (a * Math.PI) / 180; C.update({}, () => {}, new THREE.Vector3(0, Math.cos(r), Math.sin(r)), { cloud: 0.2 }, { x: 0, y: 0 }, 1 / 60, false); return S.value; }, lit = (z) => Math.max(0, Math.min(1, (z - S.value.x) / S.value.y));
   C.dusk(0.3, 3); sun(0); assert.ok(S.value.w === -1 && lit(1.7) < 0.7 && lit(60) === 1); C.dusk(-0.3, 3); sun(-0.7); assert.ok(lit(1.7) === 0 && lit(40) < 0.4 && lit(400) === 1); C.dusk(3.1, 1.02); sun(2.8); assert.ok(lit(0) === 1); C.dusk(null, 1); sun(20); assert.ok(S.value.w > 0);
+});
+test('Ultra gets its finer clouds, and the view asks for them', () => {
+  const of = (o) => { const c = createClouds(o); return [c.size[0], +c.programs[1].defines.STEPS]; }, [high, ultra] = [of({}), of({ ultra: true })]; assert.ok(ultra[0] > high[0] && ultra[1] > high[1], `${high} ${ultra}`);
+  assert.match(readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'), /createSky\(low, ultra\)/);
 });
