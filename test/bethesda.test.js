@@ -1,10 +1,10 @@
 // Bethesda Terrace in Central Park: the court below, the terrace above, the steps between them and the stone round them fit together, and the two plain blocks of the city's list are gone.
-import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+process.env.HILLS ||= '1'; await import('./lib/hook.mjs');
 const { hills } = await import('../src/height.js'), B = await import('../src/walk/climb/built.js'), F = await import('../src/walk/climb/flights.js'), { build, SOLID } = await import('../src/walk/arcade.js'), { Mason } = await import('../src/walk/icons/kit.js');
-const { AT, FLIGHTS, HIGH, LOW, TERRACE, frame, stepsAt, world } = B; hills.start?.(true); await hills.around(AT[0], AT[1] - 40, 1900);
+const { AT, FLIGHTS, HIGH, LOW, TERRACE, frame, stepsAt, world } = B; await hills.around(AT[0], AT[1] - 40, 1900);
 const L = (u, v) => hills.land(...world(u, v));
 test('the frame of the terrace goes there and back', () => { for (const [u, v] of [[0, 0], [11, -52], [-24, -100]]) { const q = frame(...world(u, v)); assert.ok(Math.hypot(q[0] - u, q[1] - v) < 1e-6); } });
 test('the court lies level up to the arches, the terrace behind them too', () => {
@@ -21,3 +21,4 @@ test('the stone: whole numbers, every face looks out, light enough far off', () 
     for (const G of [M.done(), I.done()]) { const p = G.attributes.position.array, q = G.attributes.normal.array, x = G.index.array; n += x.length / 3; for (const v of p) assert.ok(Number.isFinite(v)); let bad = 0; for (let i = 0; i < x.length; i += 3) { const [a, b, c] = [x[i] * 3, x[i + 1] * 3, x[i + 2] * 3], u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), w = [0, 1, 2].map((k) => p[c + k] - p[a + k]), s = G.attributes.normal.itemSize, m = x[i] * s; if ((u[1] * w[2] - u[2] * w[1]) * q[m] + (u[2] * w[0] - u[0] * w[2]) * q[m + 1] + (u[0] * w[1] - u[1] * w[0]) * q[m + 2] < -1e-3) bad++; } assert.equal(bad, 0); }
     assert.ok(n > 500 && n < (near ? 20000 : 3000), `${n} triangles`); } });
 test('the plain blocks of the list are not built', () => { assert.match(readFileSync(new URL('../src/walk/city/chunk.js', import.meta.url), 'utf8'), /TERRACE\.bins/); assert.deepEqual(TERRACE.bins, [1090516, 1091041]); assert.ok(!SOLID.some((r) => r[0] < -18 && r[2] > -18 && r[1] < -45 && r[3] > -45), 'the crowd may use the steps'); });
+test('the shader of the stone lets itself be put on the bare grid, and the hall into the shade', async () => { const { material } = await import('../src/walk/icons/kit.js'), m = material({ low: false }), src = readFileSync(new URL('../src/walk/arcade.js', import.meta.url), 'utf8'); for (const [, a] of src.matchAll(/Shader\.replace\('([^']+)'/g)) assert.ok(m.vertexShader.includes(a) || m.fragmentShader.includes(a), a); assert.equal([...src.matchAll(/Shader\.replace\('/g)].length, 2); });
