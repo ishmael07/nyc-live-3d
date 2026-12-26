@@ -36,7 +36,7 @@ export function readTile(bytes) {
  *  stairs  step streets { name, w, p: [x, y, z, ...] }, from the lower end up; a street that crosses a border belongs to the square of its middle
  *  gaps    streets on small bridges: two streets, one over the other, and a grid has room for one. { name, w, p: [x, y, z, ...], other, kind }
  *          kind 0  the grid was closed up to this deck (or a deck that stood in it was taken away); other: the lowest real ground under it
- *          kind 1  a street runs below: the grid keeps that one, this deck is missing in it;  kind 2  the grid keeps the hill above (its top: other), this street goes through it and needs a tunnel */
+ *          kind 1  a street or water runs below: the grid keeps that, this deck is missing in it;  kind 2  the grid keeps the hill above (its top: other), this street goes through it and needs a tunnel */
 function readLines([a, b, c]) {
   const U = SIZE / 32768, path = (q, zs, step) => { const n = q.nums(), x = q.nums(true, true), y = q.nums(true, true), z = Array.from({ length: zs }, () => q.nums(true, true)); let k = 0; return n.map((m) => { const p = new Float32Array(m * (2 + zs)); for (let i = 0; i < m; i++, k++) { p[i * (2 + zs)] = x[k] * U; p[i * (2 + zs) + 1] = y[k] * U; for (let s = 0; s < zs; s++) p[i * (2 + zs) + 2 + s] = z[s][k] * step; } return p; }); };
   const named = (d, extra) => { const q = reader(d), names = new TextDecoder().decode(q.block()).split('\n'), w = q.nums(), u = extra ? q.nums(true) : null, k = extra ? q.nums() : null; return path(q, 1, 0.02).map((p, i) => ({ name: names[i], w: w[i] / 10, p, ...(u ? { other: u[i] * 0.05, kind: k[i] } : {}) })); };

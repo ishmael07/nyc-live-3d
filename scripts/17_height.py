@@ -272,6 +272,38 @@ def chains():
         for j, f in seq:
             w = L[j]; q = w['p'] if f == 0 else w['p'][::-1]; q = q if not pts else q[1:]; pts += q; nm.add(w['n']); up += [max(w['a'], w['b'], 13.5 if w['t'] == 3 else 0)] * len(q); wd += [2.5 if w['t'] == 6 else max(w['w'], 6) / 2 + 4] * len(q)
         yield np.array(pts), L[seq[0][0]]['n'], np.array(up), np.array(wd), nm
+def sorted_out(L):
+    """second look at the gaps: (gap, why, verdict). 'hill': a trail over a hill, nothing runs there that it could bridge; 'spots': the city measured this street itself on the bare ground; 'water': it bridges a river or a creek, where a bank from shore to shore would be a dam; 'under': a street runs through below, level and unbroken, though the city's list gives both the same level"""
+    from scipy.spatial import cKDTree
+    import shapely
+    ways = json.load(open(W + 'ways.json')); G = [shapely.LineString(w['p']) for w in ways]; T = shapely.STRtree(G); S = np.load(W + 'spots.npy'); z = raw(S[:, 0], S[:, 1]); ok = np.abs(S[:, 2] - np.nan_to_num(z, nan=1e9)) < .6; S = S[ok]; K = cKDTree(S[:, :2]); rib = json.load(open(W + 'ribbons.json')); R = shapely.STRtree([shapely.LineString([a[:2], a[2:4]]) for a in rib]); wet = Shapes('water'); sea_ = np.array([shapely.make_valid(shapely.Polygon(q[0], q[1:])) for i in np.flatnonzero(wet.d['k'] == 0) for q in [wet.rings(i)]]); TS = shapely.STRtree(sea_)
+    for g in L:
+        p = np.array(g['p']); ln = shapely.LineString(p[:, :2]); at = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; mid = ln.interpolate(.5, normalized=True); mine = [ways[i] for i in T.query(mid, 'dwithin', 2) if ways[i]['n'] == g['n']]; trail = bool(mine) and all(w['t'] == 6 for w in mine); other = [i for i in T.query(ln, 'crosses') if ways[i]['n'] != g['n'] and ways[i]['t'] in (1, 2, 3, 9, 10, 13)]
+        if g['g'] > 0 and trail and not other and not len(R.query(ln, 'intersects')): yield g, '', 'hill'; continue
+        near = [G[i] for i in T.query(ln, 'dwithin', 8) if ways[i]['n'] != g['n'] and ways[i]['t'] != 6]; no = yes = 0
+        for k in sorted({k for l in K.query_ball_point(p[:, :2], 3) for k in l}):
+            q = shapely.Point(S[k, :2]); u = ln.project(q)
+            if 3 < u < ln.length - 3 and abs(S[k, 2] - np.interp(u, at, p[:, 2])) > 1.5 and not any(q.distance(o) < 9 for o in near): no += 1
+        if no and (trail or g['g'] < 0) and not len(R.query(ln, 'intersects')):      # on a street that dives under a railway the one point may lie on the tracks
+            yield g, no, 'spots'; continue
+        if g['g'] < 0 and (river := ln.intersection(shapely.union_all(sea_[TS.query(ln, 'intersects')]))).length > 12 and (q := shapely.line_interpolate_point(ln, np.arange(1, ln.length, 3))) is not None:
+            q = q[shapely.intersects(q, shapely.buffer(river, .1))]; h = raw(shapely.get_x(q), shapely.get_y(q)) if len(q) else np.zeros(0); deck = np.interp(shapely.line_locate_point(ln, q), at, p[:, 2])
+            if ((h < 1) & (deck - h > 1.5)).sum() * 3 > 12: yield g, 'the water', 'water'; continue
+        if g['g'] < 0:
+            for i in other:
+                w = ways[i]
+                if w['t'] not in (1, 13) or w['n'][:9] == g['n'][:9] or re.search(r'DYER|TUNN?E?L|PKWY|PARKWAY|EXPY|\bE[NT]\b|EXIT|HUDSON BL', w['n']) or 2 * g['h'] - 8 >= 1.3 * max(w['w'], 9): continue
+                c = shapely.get_parts(ln.intersection(G[i]))[0].representative_point(); u = ln.project(c); v = G[i].project(c)
+                if not 6 < u < ln.length - 6: continue
+                t = np.arange(-24, 25, 4.) + v; t = t[(t >= 0) & (t <= G[i].length)]; q = np.array([G[i].interpolate(a).coords[0] for a in t]); h = raw(q[:, 0], q[:, 1])
+                if t[0] < v - 7 and t[-1] > v + 7 and np.interp(u, at, p[:, 2]) - np.median(h) > 3.4 and np.abs(np.diff(h)).max() < .5: yield g, w['n'], 'under'; break
+def second_look(d):
+    out = {id(g): (w, v) for g, w, v in sorted_out(d['patches'])}; keep_ = []; n = collections.Counter(v for _, v in out.values())
+    for g in d['patches']:
+        w, v = out.get(id(g), ('', ''))
+        if v in ('under', 'water'): g['by'] = w; d['cross'].append(g)
+        elif not v: keep_.append(g)
+    d['patches'] = keep_; log('gaps at a second look', dict(n)); return d
 def bridges():
     if os.path.exists(W + 'patches.json'): return
     from scipy.spatial import cKDTree
@@ -312,7 +344,7 @@ def bridges():
                 if j: u = np.array([ln.project(shapely.Point(S[r, :2])) for r in j]); o = np.argsort(u); u, v = u[o], S[np.array(j)[o], 2]; ok = (u > 4) & (u < ln.length - 4); u, v = u[ok], v[ok]; chord = np.interp(np.arange(b - i + 1) * D, np.r_[0, u, (b - i) * D], np.r_[za, v, zb]); w = np.ones(9) / 9; chord = np.r_[chord[:1], np.convolve(np.pad(chord, 4, 'edge'), w, 'valid')[1:-1], chord[-1:]]
             half = float(np.interp(t[(i + b) // 2], s, wd)); (cross if under else out).append(dict(n=name, h=round(half, 1), g=int(g), d=round(dip, 1), p=np.round(np.c_[q, chord], 2).tolist(), by=under[0] if under else '')); i = max(b, i0 + 4)
         if n % 20000 == 0: log(n, 'streets', len(out), 'gaps')
-    keep('patches.json', json.dumps(dict(patches=out, cross=cross)).encode()); log(len(out), 'gaps closed,', sum(p['g'] > 0 for p in out), 'of them decks taken away;', len(cross), 'streets that run under another street')
+    d = second_look(dict(patches=out, cross=cross)); out, cross = d['patches'], d['cross']; keep('patches.json', json.dumps(d).encode()); log(len(out), 'gaps closed,', sum(p['g'] > 0 for p in out), 'of them decks taken away;', len(cross), 'streets that run under another street')
 
 # ------------------------------------------------------------------ ground: worked out at 2.41 m, kept at 4.82 m, without houses, kerbs, noise and what does not belong to it
 def houses(d):
@@ -399,14 +431,38 @@ class City:
         lakes(); s.wall = walls(); s.road, s.walk, s.wet, s.pier, s.lake = (Shapes(k) for k in ('roads', 'walks', 'water', 'piers', 'lakes')); s.gaps = json.load(open(W + 'patches.json'))['patches']
         for g in s.gaps: g['p'] = np.array(g['p'])
         s.gb = np.array([[*g['p'][:, :2].min(0) - g['h'], *g['p'][:, :2].max(0) + g['h']] for g in s.gaps]); s.rib = np.array(json.load(open(W + 'ribbons.json')) or np.zeros((0, 6)))
-        q = []      # the direction of the street every few metres
+        q, e7 = [], []      # the direction of the street every few metres; step streets apart, nobody drives a mean along them
         for w in json.load(open(W + 'ways.json')):
-            if w['t'] in (6, 7): continue
+            if w['t'] == 6: continue
             p = np.array(w['p']); d = np.diff(p, axis=0); L = np.hypot(*d.T) + 1e-9
-            for a, e, l in zip(p, d, L): k = max(1, int(l / 5)); t = (np.arange(k) + .5) / k; q.append(np.column_stack([a[0] + e[0] * t, a[1] + e[1] * t, np.full(k, e[0] / l), np.full(k, e[1] / l)]))
-        s.way = np.concatenate(q)
+            for a, e, l in zip(p, d, L): k = max(1, int(l / 5)); t = (np.arange(k) + .5) / k; (e7 if w['t'] == 7 else q).append(np.column_stack([a[0] + e[0] * t, a[1] + e[1] * t, np.full(k, e[0] / l), np.full(k, e[1] / l)]))
+        s.way = np.concatenate(q); s.dirs = np.concatenate(q + e7)
+def spikes(C, z, st, X, Y):
+    """what sticks up or down on a street for less than 17 m along its axis (a deck or a car park's ramp left standing, a hole), or is narrower than 7 m. Not what is only narrow across: an underpass between its walls and a street on a bank are real"""
+    from scipy import ndimage as nd
+    from scipy.spatial import cKDTree
+    jump = lambda foot: (z - nd.grey_opening(z, footprint=foot) > 1) | (nd.grey_closing(z, footprint=foot) - z > 1); may = st & jump(np.ones((7, 7))); odd = may & jump(np.ones((3, 3)))
+    if not (may & ~odd).any(): return odd
+    j, i = np.nonzero(may & ~odd); x, y = X[j, i], Y[j, i]; w = C.dirs[(C.dirs[:, 0] > x.min() - 40) & (C.dirs[:, 0] < x.max() + 40) & (C.dirs[:, 1] > y.min() - 40) & (C.dirs[:, 1] < y.max() + 40)]
+    if not len(w): odd[j, i] = True; return odd
+    d, k = cKDTree(w[:, :2]).query(np.c_[x, y], distance_upper_bound=30); lost = ~np.isfinite(d); odd[j[lost], i[lost]] = True; j, i, k = j[~lost], i[~lost], k[~lost]; way = np.round(np.arctan2(w[k, 3], w[k, 2]) / (math.pi / 8)).astype(int) % 8
+    for a in np.unique(way):
+        foot = np.zeros((7, 7), bool); u = np.arange(-3, 4); c, s = math.cos(a * math.pi / 8), math.sin(a * math.pi / 8); m = max(abs(c), abs(s)); foot[3 + np.round(u * s / m).astype(int), 3 + np.round(u * c / m).astype(int)] = True; m = way == a; odd[j[m], i[m]] |= jump(foot)[j[m], i[m]]
+    return odd
+def pits(z, st, may):
+    """building sites of 2010 and shafts: deeper than 8 m, upright walls, shorter than 43 m, no street in them. A cut of a railway is longer or a street runs through it, a ravine has slopes"""
+    from scipy import ndimage as nd
+    deep = nd.grey_closing(z, size=(17, 17)) - z; low = (deep > 5) & may; out = np.zeros(z.shape, bool)
+    if not (low & (deep > 8)).any(): return out
+    wall = nd.maximum_filter(z, 3) - nd.minimum_filter(z, 3); lab, k = nd.label(low, np.ones((3, 3)))
+    for q, w in enumerate(nd.find_objects(lab)):
+        if max(w[0].stop - w[0].start, w[1].stop - w[1].start) >= 18: continue
+        w = tuple(slice(max(0, a.start - 2), a.stop + 2) for a in w); m = lab[w] == q + 1; rim = nd.binary_dilation(m, np.ones((3, 3))) & ~m
+        if deep[w][m].max() > 8 and (m & st[w]).sum() < 4 and np.median(wall[w][rim]) > 4: out[w] |= nd.binary_dilation(m, np.ones((3, 3)), 2) & may[w] & ~st[w]
+    return out
 EDGE = 64
 SITES = [[(-74.0142, 40.7138), (-74.0098, 40.7121), (-74.0121, 40.7086), (-74.0152, 40.7098)]]      # built over since the flight: the World Trade Center and the block south of it
+UPPER = (40.8436, 40.93, -73.885, -73.84)      # the Bronx River above the dam at E 180 St: the map calls it tidal and the lidar grid holds half a metre below the sea for it, but it runs at 5 to 20 m
 def block(C, tx, ty, full=False):
     from scipy import ndimage as nd
     from scipy.spatial import cKDTree
@@ -418,24 +474,28 @@ def block(C, tx, ty, full=False):
     pick = lambda S: [S.rings(i) for i in S.near(x0, y0, x0 + m, y0 + m)]
     road = paint(pick(C.road), x0, y0, n) > 0; walk = paint(pick(C.walk), x0, y0, n) > 0; pier = paint(pick(C.pier), x0, y0, n) > 0; house = paint([h for a in (-1, 0, 1) for b in (-1, 0, 1) for h in outlines(tx + a, ty + b) if near(h[0], x0, y0, m)], x0, y0, n) > 0
     k = C.wet.near(x0, y0, x0 + m, y0 + m); salt = paint([C.wet.rings(i) for i in k if C.wet.d['k'][i] == 0], x0, y0, n) > 0
-    fixed = np.zeros((n, n), bool); river = no | (nd.median_filter(np.where(salt, z, 0), 5) < 1.2)
+    u, v = lnglat(X, Y); upper = (salt | nd.binary_dilation(z < 1, np.ones((3, 3)), 2)) & (v > UPPER[0]) & (v < UPPER[1]) & (u > UPPER[2]) & (u < UPPER[3]); salt &= ~upper; fixed = np.zeros((n, n), bool); river = no | (nd.median_filter(np.where(salt, z, 0), 5) < 1.2)
     for i in np.flatnonzero((C.gb[:, 2] > x0) & (C.gb[:, 0] < x0 + m) & (C.gb[:, 3] > y0) & (C.gb[:, 1] < y0 + m)): strip(z, fixed, x0, y0, n, C.gaps[i]['p'], C.gaps[i]['h'])
-    tide = salt & river & ~pier & ~fixed; z = z - KERB * (~road & ~fixed)
+    low = salt & river; tide = (low | salt & (nd.distance_transform_edt(salt) * CELL > 7) & (nd.distance_transform_edt(~low) * CELL < 80 if low.any() else False)) & ~pier & ~fixed & ~((road | walk) & (z > 1));      # piers that are gone from the map are water, quays that its shoreline leaves out keep their ground; the Bronx River above its last dam is no tide
+    z = z - KERB * (~road & ~fixed)
     for i in C.lake.near(x0, y0, x0 + m, y0 + m):
-        if not np.isnan(C.lake.d['z'][i]): z[(paint([C.lake.rings(i)], x0, y0, n) > 0) & ~fixed & ~pier] = C.lake.d['z'][i] - KERB
+        if not np.isnan(l := C.lake.d['z'][i]): z[(paint([C.lake.rings(i)], x0, y0, n) > 0) & ~fixed & ~pier & ((np.abs(z - l) < 1) | (z < .5))] = l - KERB      # pools joined by a brook, as in the ravine of Prospect Park, each keep their own level; a level of zero is a hole in the grid
     band = np.zeros((n, n), bool); R = C.rib
     if len(R):
         for a in R[(np.maximum(R[:, 0], R[:, 2]) > x0 - 30) & (np.minimum(R[:, 0], R[:, 2]) < x0 + m + 30) & (np.maximum(R[:, 1], R[:, 3]) > y0 - 30) & (np.minimum(R[:, 1], R[:, 3]) < y0 + m + 30)]: strip(z, band, x0, y0, n, np.array([[a[0], a[1]], [a[2], a[3]]]), a[4] / 2 + 1.4)
     if band.any():      # a cut or a bank is a little wider than its road: what lies beside it on the same level goes too
         d, (j, i) = nd.distance_transform_edt(~band, return_indices=True); big = nd.maximum_filter(z, 7) - nd.minimum_filter(z, 7); band |= (d < 4) & (big > 1.8) & (np.abs(z - z[j, i]) < .6 * big) & ~road & ~walk
-    st = road | walk; box = np.ones((7, 7)); odd = st & ((z - nd.grey_opening(z, footprint=box) > 1) | (nd.grey_closing(z, footprint=box) - z > 1)) & ~fixed      # what sticks up or down for less than 17 m on a street
+    st = road | walk; odd = spikes(C, z, st & ~fixed, X, Y)
     if (deep := (z < -3) & ~tide & ~fixed).any():      # pits: the building site of the World Trade Center in 2010, dry docks. Nothing in the city that one can walk on lies that low
         lab, k = nd.label((z < 0) & ~tide & ~fixed); big = np.bincount(lab[deep], minlength=k + 1) * CELL ** 2 > 150; big[0] = False; odd |= nd.binary_dilation(big[lab], np.ones((7, 7))) & ~fixed & ~tide
+    odd |= pits(z, st, ~fixed & ~tide & ~salt & ~upper & ~band)
     for q in SITES:
         if near(g := loc(q), x0, y0, m): odd |= (paint([[g]], x0, y0, n) > 0) & ~fixed & ~tide
-    link = cuts([r for h in pick(C.wall) for r in h], x0, y0, n); big = nd.binary_dilation(house) & ~road & ~fixed; hole = big | odd | tide | band & ~fixed | pier & (z < 1.2) & ~fixed
+    link = cuts([r for h in pick(C.wall) for r in h], x0, y0, n); roof = nd.binary_erosion(walk, np.ones((3, 3))); big = nd.binary_dilation(house & ~roof) & ~road & ~fixed & ~roof;      # a park or plaza on the roof of a garage is the ground there
+    hole = big | odd | upper & ~fixed | tide | band & ~fixed | pier & (z < 1.2) & ~fixed
     lab, k = nd.label(~hole & ~st & ~fixed); hole |= (np.bincount(lab.ravel()) < 16)[lab] & (lab > 0)      # yards of a few cells between houses know nothing better than the street
     z = fill(z, hole, link)
+    if upper.any(): z = z - np.clip(nd.distance_transform_edt(upper & ~fixed) * CELL / 5, 0, 1)      # its bed a metre below the banks
     # streets: a mean along the axis over 10 m, across over 5
     if st.any():
         w = C.way[(C.way[:, 0] > x0 - 40) & (C.way[:, 0] < x0 + m + 40) & (C.way[:, 1] > y0 - 40) & (C.way[:, 1] < y0 + m + 40)]
