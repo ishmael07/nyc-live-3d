@@ -162,7 +162,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     const f = walk.stairs?.at(me.x, me.y); if (!f || PAVED - me.z < 1.7 || walk.play?.vehicle) return; if (f.exit) { const [u] = toStairs(f, me.x, me.y), lim = f.first + 9 * TREAD; if (u > lim) { const [x, y] = onStairs(f, lim, toStairs(f, me.x, me.y)[1]); me.x = x; me.y = y; me.z = PAVED - depthAt(f, lim); } if (performance.now() - told > 9000) { told = performance.now(); app.toast('These stairs are an exit only. Use another entrance.'); } return; }
     const d = doors.list.find((q) => q.f && q.x === f.x && q.y === f.y); if (d) go(() => hall(d.id, { x: d.x, y: d.y, door: d }));
   } let told = -1e9;
-  function leave() { me.seat = null; if (S?.hall) S.hall.group.visible = false; if (S && S.kind !== 'hall') tunnel.hide(); struct.setRide(false); walk.hall = false; walk.riding = null; gates = []; cars = []; if (S) S.out = null; }
+  function leave() { if (walk.play?.vehicle) walk.play.hooks.reset(); /* nobody goes into a station, or out of one, sitting in a car: it would carry him on while the street is waited for elsewhere */ me.seat = null; if (S?.hall) S.hall.group.visible = false; if (S && S.kind !== 'hall') tunnel.hide(); struct.setRide(false); walk.hall = false; walk.riding = null; gates = []; cars = []; if (S) S.out = null; }
 
   // ---------------------------------------------------------------- every frame
   live.aboard = () => (S?.kind === 'car' ? S.tr : S?.kind === 'bus' ? S.b : null); // the feed does not take it away under the player: live/feeds.js
