@@ -1,6 +1,7 @@
 // MapLibre style for the 2D ground of the city. Colours come from env (see ../env.js): day, golden hour, night.
 import { tileProtocol } from './source.js';
 import { MERC_PER_M } from '../geo.js';
+import { year } from '../year.js';
 
 export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>, <a href="https://opendata.cityofnewyork.us" target="_blank">NYC Open Data</a>, roofs: <a href="https://coast.noaa.gov/digitalcoast/" target="_blank">NYC lidar 2017, NOAA Digital Coast</a>';
 let registered = false;
@@ -18,7 +19,7 @@ const NIGHT = { water: '#0a1826', fresh: '#0c1b26', pool: '#1f6f7f', mark: '#7d7
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 // New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter (real date unless setGroundSeason is called)
 const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
-let winter = (() => { const d = new Date(), y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })();
+let winter = (() => { const d = year.date, y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })();
 export function setGroundSeason(w) { winter = w === 'summer' ? 0 : w === 'winter' ? 1 : +w; }
 const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(',')},${+a.toFixed(3)})`;
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);

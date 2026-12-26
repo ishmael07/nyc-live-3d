@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { surface, sculpt, decal, letters, rect, grow, TAU, sunken } from './kit.js';
 import { lamps } from './lamps.js';
+import { year } from '../../year.js';
 
 const { sin, cos, PI, hypot, max, min, round, abs } = Math, AT = [201.35, 2035.75, 1.07468], side = (r, i) => { const n = r.length / 2, j = (i + 1) % n; return [r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1]]; };
 const world = (r) => { const c = cos(AT[2]), s = sin(AT[2]), o = []; for (let i = 0; i < r.length; i += 2) o.push(+(AT[0] + r[i] * c - r[i + 1] * s).toFixed(2), +(AT[1] + r[i] * s + r[i + 1] * c).toFixed(2)); return o; };
 const rnd = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 /** The tree stands from the middle of November to the middle of January, the ice lies from October to April. */
-export const season = (d = new Date()) => { const m = d.getMonth(), k = d.getDate(); return { tree: m === 11 || (m === 10 && k > 14) || (m === 0 && k < 16), ice: m > 8 || m < 4 }; };
+export const season = (d = year.date) => { const m = d.getMonth(), k = d.getDate(); return { tree: m === 11 || (m === 10 && k > 14) || (m === 0 && k < 16), ice: m > 8 || m < 4 }; };
 
 /** Limestone with the center's grey aluminium spandrels, bronze shop fronts, gilded panels: the same for all houses. */
 function stuff() {

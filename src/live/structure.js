@@ -1,6 +1,7 @@
 // The elevated lines themselves: steel deck, girders, columns, rails and station platforms.
 import * as THREE from 'three';
 import earcut from 'earcut';
+import { hangs } from '../city/spans.js';
 const TOP = 8.1, DEPTH = 1.5, CELL = 64;
 /** The lines that stand now, for the pieces the walk mode puts in their place near the walker (src/walk/icons/elevated.js). */
 export const lines = { now: null };
@@ -46,7 +47,7 @@ export function createStructure({ data, net, env }) {
   }
   const g = packed(pos, nor, col, idx);
   const deck = new THREE.Mesh(g, steel); deck.frustumCulled = false;
-  const C = data.columns, cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
+  const C = data.columns.filter((_, i, a) => !hangs(a[i & ~1], a[i | 1])), cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
   const cm = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 }), C.length / 2), m = new THREE.Matrix4();
   for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeScale(1, 1, 1 + lift(C[i], C[i + 1]) / (TOP - 0.6)).setPosition(C[i], C[i + 1], 0));
   cm.frustumCulled = false;

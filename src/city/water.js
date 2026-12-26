@@ -4,7 +4,7 @@ import { MERC_PER_M, OX, OY } from '../geo.js';
 
 const VS = `#version 300 es
 in vec2 p; uniform mat4 M; uniform vec4 B; uniform vec4 G; out vec2 w; out vec2 t;
-void main(){ t=p; w=vec2(B.x+p.x*B.z,B.y-p.y*B.w); gl_Position=M*vec4(G.y+w.x*G.x,G.z-w.y*G.x,0.,1.); }`;
+void main(){ t=p; w=vec2(B.x+p.x*B.z,B.y-p.y*B.w); /*hill:level*/gl_Position=M*vec4(G.y+w.x*G.x,G.z-w.y*G.x,0.,1.); }`;
 const FS = `#version 300 es
 precision highp float; in vec2 w; in vec2 t; out vec4 o;
 uniform sampler2D D; uniform vec3 eye,sun,sunC,sky,fog; uniform vec4 K; // time, night, texel, detail
@@ -19,10 +19,12 @@ void main(){
   vec2 q=mat2(.8,.6,-.6,.8)*w;
   g+=n(q*.013+T*vec2(.05,.03)).yz*.35*smoothstep(55.,14.,px); g+=n(w*.045+T*vec2(-.12,.1)).yz*.6*smoothstep(30.,6.,px);
   g+=n(q*.17+T*vec2(.35,.2)).yz*.75*smoothstep(8.,1.5,px); g+=n(w*.6+T*vec2(-.6,.7)).yz*.6*smoothstep(2.,.4,px);
+  float gust=n(q*vec2(.0042,.0019)+T*vec2(.012,.0)).x, slick=smoothstep(.58,.78,n(q.yx*vec2(.0011,.0068)+T*.0015).x); g*=mix(.65,1.35,gust)*(1.-.7*slick); // gusts darken it in fields, smooth streets lie between them
   vec3 N=normalize(vec3(g*.16,1.)); float nv=max(dot(N,V),0.); float F=.03+.97*pow(1.-nv,5.);
   vec3 R=reflect(-V,N); vec3 S=mix(fog,sky*mix(.85,.6,K.y),smoothstep(0.,.55,max(R.z,0.)));
+  S+=vec3(.060,.046,.030)*K.y*(1.-smoothstep(0.,.5,R.z))*(1.-smoothstep(20.,250.,s)); // the glow of the banks at night
   float rough=mix(260.,38.,smoothstep(2.,60.,px)); vec3 H=normalize(V+sun); float spec=pow(max(dot(N,H),0.),rough)*rough*.012*mix(1.,.16,K.y); spec=.75*spec/(1.+1.3*spec);
-  float tone=n(w*.0021+T*.004).x; vec3 body=mix(vec3(.028,.075,.095),vec3(.045,.105,.115),tone)*(1.-K.y*.86);
+  float tone=n(w*.0021+T*.004).x; vec3 body=mix(vec3(.028,.075,.095),vec3(.045,.105,.115),tone); body=mix(vec3(.066,.082,.052),body,smoothstep(0.,150.,s))*(1.-K.y*.86); /* muddy green along the banks */
   vec3 c=S*F+sunC*spec*.5; float a=clamp(F*1.1+.25,0.,1.)*e; c+=body*(a-F*.9);
   o=vec4(srgb(max(c/max(a,.01),0.))*a,a)+vec4(srgb(sunC*spec*.2)*.6,0.)*e;
 }`;

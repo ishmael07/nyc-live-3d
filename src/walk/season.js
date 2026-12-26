@@ -1,9 +1,10 @@
 // The weeks before the new year: lit wreaths and stars on the lamp posts of the shopping streets, and the stands on the sidewalk where fir trees are sold.
 import { Kit } from './kit.js';
+import { year } from '../year.js';
 
 const TAU = Math.PI * 2;
 /** What hangs and stands about today, by New York's calendar: { lights: 23 November to 6 January, firs: 25 November to 24 December }. */
-export function feast(now = new Date()) { const [m, d] = now.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).split('/').map(Number), k = m * 100 + d; return { lights: k >= 1123 || k <= 106, firs: k >= 1125 && k <= 1224 }; }
+export function feast(now = year.date) { const [m, d] = now.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).split('/').map(Number), k = m * 100 + d; return { lights: k >= 1123 || k <= 106, firs: k >= 1125 && k <= 1224 }; }
 
 /** Fir garland on a ring at a lamp post, beside the pole on the side of the road, with bulbs and a red bow (kind 0); a star of bulbs on a steel frame (kind 1). The post stands at the origin, +x is the road. */
 export function ornament(kind, l) {

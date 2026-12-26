@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Draws what lies on the ground of the walk mode: close-up of asphalt, tops of paving stones, pebbles in concrete, iron covers, road marks, sprayed signs, leaves and litter (public/data/walk/mat/ground_*.ktx2).
+# Draws what lies on the ground of the walk mode: close-up of asphalt, grass and earth, tops of paving stones, pebbles in concrete, iron covers, road marks, sprayed signs, leaves and litter (public/data/walk/mat/ground_*.ktx2).
 #   python3 -I scripts/materials/ground.py [--scans DIR] [--work DIR] [--ktx DIR with bin and lib] [--only covers,leaves] [--no-encode | --encode-only]
 # Everything is drawn here except the leaves and the grain of the granite: those come from CC0 scans (scans.json, fetched when they are missing). Where each thing lies is read from src/walk/ground/cells.js. Needs numpy, scipy, Pillow and the Khronos `ktx` tool.
 import sys, os, re, json, argparse, subprocess, math
@@ -19,6 +19,7 @@ def pic(rgb, alpha, n2, rough, high):
     """The two pictures of a page: colour (linear) with cover or height, and slope (x to the right, y down the picture), roughness, height."""
     return np.concatenate([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)[..., None]], -1).astype(np.float32), np.concatenate([np.clip(n2 * .5 + .5, 0, 1), np.clip(rough, 0, 1)[..., None], np.clip(high, 0, 1)[..., None]], -1).astype(np.float32)
 def slope(h, mm, k=1.): n = normal(h, mm, k); return np.stack([n[..., 0], -n[..., 1]], -1)
+def even(c): return c * (.5 / np.maximum(1e-6, c.mean((0, 1))))  # the same for each colour by itself: the shader gives the tint, the picture only says how one blade differs from the next
 def level(c): return c * (.5 / max(1e-6, float((c @ np.array([.2126, .7152, .0722])).mean())))  # a factor that is one half on the average
 
 # ---------------------------------------------------------------- tiles
@@ -54,6 +55,33 @@ def sett():
             dome = 13 * (1 - np.exp(-np.maximum(e, 0) / (8 + 7 * r.random()))) - 5 * (np.abs(Y) / hy) ** 2.4 - 3 * (np.abs(X) / hx) ** 4; H[S] = np.where(e > 0, dome + rough1[S] * (.5 + 1.3 * r.random()) - .5 * np.maximum(pits[S] - 1.2, 0), -9 + 1.5 * wob2[S]); a, b = r.integers(0, g.shape[0] - 200), r.integers(0, g.shape[1] - 400) if g.shape[1] > 400 else 0
             q = np.asarray(Image.fromarray((np.clip(g[a:a + 190, b:b + 380] * .5, 0, 1) * 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)).astype(np.float32) / 255 * 2; q = 1 + (q - 1) * .85; C[S] = q * (.94 + .12 * r.random()) * ss(-2, 9, e)[..., None] * (1 + .10 * rough1[S])[..., None]
     return pic(level(np.clip(C, .02, 3)), norm01(H), slope(blur(H, .7), mm, .75), .62 + .2 * ss(4, -8, H) + .05 * pits, ao(H, mm, (3, 8, 20)))
+def blades(n, mm, lots, seed, wide):
+    """Grass seen from above, the lowest blades first; lots = [(how many, length from, to in mm, how steep 0..1, colour kind)]. Returns the number of the blade at each point (0: ground), how far up the blade, 0..1, and how far from its middle, -1..1."""
+    r = Rng(seed); im = Image.new('I', (n, n), 0); d = ImageDraw.Draw(im); P = [(0,) * 7]; no = 0
+    for cnt, a, b, steep in lots:
+        for _ in range(cnt):
+            no += 1; x, y, t, l, w, k = r.random() * n, r.random() * n, r.random() * 6.283, (a + (b - a) * r.random()) / mm, wide * (.6 + .8 * r.random()) / mm / 2, (r.random() - .5) * 1.1; q = 1 - steep * r.random(); pts = [(x, y, t)]
+            for i in range(4): u, v, z = pts[-1]; z += k * .25; pts.append((u + math.cos(z) * l * q / 4, v + math.sin(z) * l * q / 4, z))
+            side = lambda s: [(u - math.sin(z) * w * s * e, v + math.cos(z) * w * s * e) for (u, v, z), e in zip(pts, (.75, 1, .95, .7, .1))]; poly = side(1) + side(-1)[::-1]; P.append((x, y, pts[-1][0], pts[-1][1], w, r.random(), q))
+            for ox in ([0, n, -n] if x < 90 or x > n - 90 else [0]):
+                for oy in ([0, n, -n] if y < 90 or y > n - 90 else [0]): d.polygon([(u + ox, v + oy) for u, v in poly], fill=no)
+    I = np.asarray(im).astype(np.int32); P = np.array(P, np.float32)[I]; y, x = np.mgrid[0:n, 0:n].astype(np.float32); wrap = lambda v: (v + n / 2) % n - n / 2; dx, dy = P[..., 2] - P[..., 0], P[..., 3] - P[..., 1]; l2 = dx * dx + dy * dy + 1e-3; px, py = wrap(x - P[..., 0]), wrap(y - P[..., 1])
+    t = np.clip((px * dx + py * dy) / l2, 0, 1); return I, t * (I > 0), np.clip((-px * dy + py * dx) / np.sqrt(l2) / np.maximum(P[..., 4], .5), -1, 1), P[..., 5], P[..., 6]
+def earth(n, mm, seed, wet=1.):
+    """Trodden soil: crumbs, small stones, bits of leaf and straw."""
+    I, e, no = pebbles(n, mm, [(26000, 1.2, 3.2), (4200, 3, 7), (320, 6, 13)], seed, (5, 9), .7, .25); r = Rng(seed + 1); up = r.random(no + 1).astype(np.float32); a, b = spectral(n, seed + 2, 2, 14, 1.), spectral(n, seed + 3, 30, 300, .5); k = ss(0, .8, e)
+    c = paint(I, no, [(40, .072, .051, .035), (30, .098, .072, .050), (14, .050, .036, .026), (3, .125, .115, .100), (4, .115, .080, .048)], seed + 4, .2) * (1 + .22 * a + .14 * b)[..., None]; c = mix(np.array([.046, .033, .023], np.float32), c, k); h = 2.2 * a + .8 * b + k * up[I] * 1.7 + ss(.5, 4, e) * 1.1; return c, h
+def turf():
+    """A lawn that is mown, walked on and in its winter rest: short blades lying every way, a third of them straw, earth between them. The height of a point says what stays when the grass is thin."""
+    mm = SPAN['turf'] * 1000 / N; c, h0 = earth(N, mm, 611); I, t, q, v, flat = blades(N, mm, [(5200, 16, 40, .3), (9000, 18, 46, .55), (6500, 14, 38, .85)], 613, 2.6); no = I.max(); r = Rng(615); p = r.random(no + 1).astype(np.float32); on = I > 0
+    pick = np.array([(.058, .088, .026), (.078, .108, .034), (.098, .118, .044), (.128, .122, .056), (.205, .165, .088), (.290, .235, .135), (.120, .082, .044)], np.float32); w = np.array([.24, .24, .16, .10, .12, .09, .05]); C = pick[r.choice(7, no + 1, p=w)] * (1 + .16 * r.standard_normal((no + 1, 1))).astype(np.float32)
+    g = np.clip(C[I], .01, .6) * ((.34 + .80 * t ** .7) * (1 - .22 * np.abs(q) ** 2 + .16 * np.exp(-(q / .22) ** 2)))[..., None]; g = mix(g, np.array([.27, .215, .12], np.float32), .55 * ss(.86, 1., t) * (p[I] > .35)); low = I / max(1, no); hh = np.where(on, 6 + 20 * low + 14 * t * (1 - flat * .8) + 1.0 * (1 - q * q), 0) + h0
+    o = ao(blur(hh, 1.), mm, (2.5, 6, 14), .30); out = np.where(on[..., None], g, c * .8) * (.45 + .55 * o)[..., None]; return pic(even(out), norm01(hh), slope(blur(hh, .8), mm, .16), .88 - .14 * on, o)
+def soil():
+    """Bare earth of tree pits and worn lawns, with last autumn's crumbs of leaves, straws and twigs."""
+    mm = SPAN['soil'] * 1000 / N; c, h = earth(N, mm, 631); I, e, no = pebbles(N, mm, [(2600, 2.5, 9), (420, 8, 24)], 633, (3, 6), 1., .2); k = ss(0, .7, e); f = paint(I, no, [(34, .078, .048, .027), (22, .108, .068, .038), (7, .118, .084, .052), (26, .046, .030, .020)], 635, .18) * (1 + .15 * spectral(N, 637, 60, 400, .3))[..., None]; bend = spectral(N, 638, 10, 50, 1.); c = mix(c, f, k); h = h + k * (3.2 + 1.8 * bend)
+    J, t, q, v, flat = blades(N, mm, [(300, 12, 46, .3), (34, 40, 110, .1)], 639, 1.8); on = J > 0; s = np.where((v > .5)[..., None], np.array([.128, .100, .064], np.float32), np.array([.052, .037, .026], np.float32)) * (1.1 - .4 * q * q)[..., None]; c = np.where(on[..., None], s, c); h = np.where(on, h + 2.4 * (1 - q * q) + 1.2, h)
+    o = ao(h, mm, (1.5, 4, 10)); return pic(even(c * (.5 + .5 * o)[..., None]), norm01(h), slope(blur(h, .6), mm, .60), .93 - .05 * k, o)
 def scan(n):
     f = os.path.join(ARG.scans, n + '.png'); return np.asarray(Image.open(f).convert('RGBA')).astype(np.float32) / 255
 
@@ -246,13 +274,13 @@ def shade(a, k):  # what lies loose darkens the ground around it a little: a sof
         S = np.s_[y0 * 2:y1 * 2, x0 * 2:x1 * 2]; c = a[S]; h, w = c.shape[:2]; m = c[..., 3]; r = min(9., .0085 / (L / w)) if n not in ('grit', 'glass') else 1.6; y, x = np.mgrid[0:h, 0:w]
         rim = np.clip(np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / 8, 0, 1); s = np.clip(ND.gaussian_filter(m, r, mode='constant') * 1.25, 0, 1) * .62 * rim * (1 - m); t = m + s; o[S][..., :3] = c[..., :3] * (m / np.maximum(t, 1e-4))[..., None]; o[S][..., 3] = t
     return o
-DRAW = {'asphalt': asphalt, 'sett': sett, 'pebble': pebble, 'covers': covers, 'irons': irons, 'marks': marks, 'sprays': sprays, 'leaves': leaves, 'trash': trash}
+DRAW = {'asphalt': asphalt, 'sett': sett, 'pebble': pebble, 'covers': covers, 'irons': irons, 'marks': marks, 'sprays': sprays, 'leaves': leaves, 'trash': trash, 'turf': turf, 'soil': soil}
 if __name__ == '__main__':
     import time
     if not ARG.encode_only and not all(os.path.exists(f'{ARG.scans}/{n}.png') for n in NEED): PK.fetch(ARG.scans, ARG.ktx, [n + '.ktx2' for n in NEED])
     for k in [] if ARG.encode_only else ([x for x in ARG.only.split(',') if x] or list(PAGE)):
-        t = time.time(); a, b = DRAW[k](); i = PAGE[k]; a = bleed(a) if i > 2 else a; a = shade(a, k) if k in ('leaves', 'trash') else a
-        for n in (512, 256): a, b = halve(a, i > 2), halve(b, False); save(f'{W}/a{n}_{i}.png', np.concatenate([srgb(a[..., :3]), a[..., 3:]], -1)); save(f'{W}/n{n}_{i}.png', b)
+        t = time.time(); a, b = DRAW[k](); i = PAGE[k]; tile = k in SPAN; a = bleed(a) if not tile else a; a = shade(a, k) if k in ('leaves', 'trash') else a
+        for n in (512, 256): a, b = halve(a, not tile), halve(b, False); save(f'{W}/a{n}_{i}.png', np.concatenate([srgb(a[..., :3]), a[..., 3:]], -1)); save(f'{W}/n{n}_{i}.png', b)
         print(k, f'{time.time() - t:.1f} s', flush=True)
     if not ARG.no_encode:
         exe, env = PK.tool(ARG.ktx); out = os.path.join(ROOT, 'public/data/walk/mat'); com = ['--generate-mipmap', '--threads', '2', '--layers', str(len(PAGE))]; S, U = ['--format', 'R8G8B8A8_SRGB', '--assign-tf', 'srgb'], ['--format', 'R8G8B8A8_UNORM', '--assign-tf', 'linear']

@@ -14,6 +14,8 @@ const FS = /* glsl */ `
 #define vW vWpos
 varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying vec2 vH;
 uniform sampler2D uWords; uniform vec2 uShare; flat varying vec4 vCrown; // uShare: how many homes and offices are lit at this hour
+/* Midtown with Hudson Yards, and the old downtown: towers of glass have desks behind them there. The ones along the rivers, in Brooklyn and in Queens are homes, whose rooms are lit one by one and warm */
+bool works(vec2 p){ float up=p.x*.485+p.y*.875, east=p.x*.875-p.y*.485; return (up>240.&&up<2950.&&east>-2300.&&east<-150.)||(p.x>-3100.&&p.x<-1850.&&p.y>-4350.&&p.y<-2550.); }
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 vec3 perturb(vec3 N, vec3 p, float h){ vec3 dx=dFdx(p), dy=dFdy(p), r1=cross(dy,N), r2=cross(N,dx); float d=dot(dx,r1); vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(d)*N-g); }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(V+L); float a=r*r, a2=a*a, nh=max(dot(N,H),0.), nl=max(dot(N,L),0.), nv=max(dot(N,V),.02), d=nh*nh*(a2-1.)+1., k=a*.5; return min(a2/(3.14159*d*d)*.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)),40.)*nl; }
@@ -33,7 +35,7 @@ vec2 offices(vec2 id, float seed, float share, vec3 k, vec2 px, float flats){ fl
   return vec2(mix(mix(mix(b.x,group,k.x),fl,k.y),whole,k.z),mix(mix(b.y,fract(g*71.3)*mix(1.,.25,flats),k.x),t*t*mix(.95,.25,flats),.35*k.x+.6*max(k.y,k.z))); }
 #endif
 void main(){
-  float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5);
+  float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;} st=floor(st+.5); if(blank>.5&&((st==3.&&vTop>60.&&vW.z>22.)||(vTop>130.&&vW.z>60.))) blank=0.; // a tower beside a lower house has windows above its roof
   vec3 V=uEyeW-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N; vec3 Ng=N; float night=uDark, px=dist*.0011;
 #ifdef CHEAP
   // each map leaves out what a finer one shows, so the finest that holds the point is asked. The walls of the new houses do not stand where the old ones do to a hand's breadth: only what is 2.5 m away throws a shadow here
@@ -51,6 +53,7 @@ void main(){
   else {
     float bay=2.,fh=3.3,x0=.26,x1=.74,y0=.26,y1=.78;
     if(st==2.){bay=2.5;fh=3.5;x0=.24;x1=.76;y0=.24;y1=.75;} else if(st==3.){bay=1.6;fh=3.9;x0=.035;x1=.965;y0=.24;y1=.97;office=1.;} else if(st==4.){bay=3.6;fh=2.9;x0=.17;x1=.83;y0=.3;y1=.8;} else if(st==5.){bay=3.;fh=3.8;x0=.02;x1=.98;y0=.34;y1=.86;office=1.;} else if(st==6.){bay=2.9;fh=2.8;x0=.32;x1=.68;y0=.32;y1=.8;} else if(st==7.){bay=4.2;fh=4.4;x0=.12;x1=.88;y0=.28;y1=.82;office=1.;} else if(st==8.){bay=4.7;fh=4.7;x0=.18;x1=.82;y0=.18;y1=.82;} else if(st==9.){bay=2.6;fh=3.7;x0=.24;x1=.76;y0=.2;y1=.84;office=1.;}
+    if(st==3.&&!works(vW.xy)){ office=0.; fh=3.2; bay=2.4; }
     float len=max(vU.y,.01), nb=floor(len/bay+.25), z=max(vW.z,0.); if(st==3.||st==5.) nb=max(1.,floor(len/bay+.5)); glz=shop>.5&&z<4.3?1.:0.;
     if(glz>.5){ fh=4.3; nb=max(1.,floor(len/3.2+.5)); x0=.05; x1=.95; y0=.11; y1=.72; }
     cell=vec2(len/max(nb,1.),fh); float cu=vU.x/cell.x, cv=z/fh; fu=fwidth(cu)*.6; fv=fwidth(cv)*.6; id=vec2(floor(cu),floor(cv)); vec2 f=fract(vec2(cu,cv)); hw=hash2(id*vec2(1.7,3.1)+vec2(vSeed*1.37+vH.x*7.,vH.y*13.+floor(vU.y*3.+.005)));

@@ -6,7 +6,7 @@ import { createField } from './field.js';
 import { W } from '../shade.js';
 
 export const NONE = -99; // where the sun shines to the ground
-const VS = 'void main(){ gl_Position=vec4(position.xy,0.,1.); }';
+const VS = 'void main(){ /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }';
 // one block: half of its points, in a chequered pattern that no thin line slips through. uAt: first point of the map in the atlas, first block of the map; uTo: height = row * x + depth * z + y
 const FIND = /* glsl */ `precision highp sampler2D; uniform sampler2D t; uniform ivec4 uAt; uniform vec3 uTo;
 void main(){ ivec2 b=(ivec2(gl_FragCoord.xy)-uAt.zw)*8; float h[32], c[16], hi=${NONE}., rows=1e4, cols=1e4; int k=0; for(int i=0;i<16;i++) c[i]=1e4; // the lowest point: a gap one point wide, as between two roofs, is none

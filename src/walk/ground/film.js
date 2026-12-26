@@ -7,7 +7,7 @@ export function createFilm(G) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     uniforms: { uSurf: G.uSurf, uEyeW: W.uEyeW, uWet: W.uWet, uSnow: W.uSnow },
-    vertexShader: 'attribute vec2 loc; attribute vec4 tag; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vP=mod(modelMatrix[3].xy,4096.)+position.xy; vL=loc; vT=tag; gl_Position=projectionMatrix*viewMatrix*w; }',
+    vertexShader: 'attribute vec2 loc; attribute vec4 tag; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vP=mod(modelMatrix[3].xy,4096.)+position.xy; vL=loc; vT=tag; /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray uSurf; uniform vec3 uEyeW; uniform float uWet, uSnow; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT;
       vec4 sf(vec2 p, float k){ return texture(uSurf,vec3(p,k)); }
       void main(){

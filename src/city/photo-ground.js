@@ -10,7 +10,7 @@ export function createPhotoGround(U, bend) {
   const cam = new THREE.Camera(), uC = { value: new THREE.Vector2() };
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { ...U, uC },
-    vertexShader: `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec2 uC; varying float vH; void main() { vec4 mvPosition = modelMatrix * vec4(position, 1.); ${bend} vH = mvPosition.z; gl_Position = vec4((mvPosition.xy - uC) * ${(2 / SPAN).toFixed(8)}, 1. - 2. * clamp((vH - (${LO}.)) / ${RANGE}., 0., 1.), 1.); }`,
+    vertexShader: `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec2 uC; varying float vH; void main() { vec4 mvPosition = modelMatrix * vec4(position, 1.); ${bend} vH = mvPosition.z; /*hill:none*/gl_Position = vec4((mvPosition.xy - uC) * ${(2 / SPAN).toFixed(8)}, 1. - 2. * clamp((vH - (${LO}.)) / ${RANGE}., 0., 1.), 1.); }`,
     fragmentShader: `varying float vH; void main() { float k = clamp((vH - (${LO}.)) / ${RANGE}., 0., .9999) * 255.; gl_FragColor = vec4(floor(k) / 255., fract(k), 0., 1.); }`,
   });
   let H = null, cx = 0, cy = 0, cells = new Map(), busy = false, last = 0, seen = -1, dead = false; const buf = new Uint8Array(N * N * 4);

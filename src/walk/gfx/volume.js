@@ -38,10 +38,16 @@ const azOf = (ph, a) => ((a + ph / PH) / AZ) * 2 * Math.PI, phase = (i, j) => ((
 const share = (x, y, z, w) => [0.25 * w, 0.5 * w * x, 0.5 * w * y, 0.5 * w * z, 0.785398 * 0.315392 ** 2 * w * (3 * z * z - 1), 0.785398 * 0.546274 ** 2 * w * (x * x - y * y), 0.785398 * 1.092548 ** 2 * w * x * y];
 /** Red, green, blue to brightness, warmth, green, and back. */
 const toY = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b, toG = (r, g, b) => g - 0.5 * (r + b), back = (y, w, g, out) => { out[0] = y + 0.405 * w - 0.59 * g; out[1] = y - 0.095 * w + 0.41 * g; out[2] = y - 0.595 * w - 0.59 * g; return out; };
+/** How the green goes with brightness and warmth at a point: out of its even part and its upward one. Where the light has two colours (a red wall in the sun, the blue sky) this is exact, and what is not kept of the green, its share from the sides and
+ *  its shape, follows from the other two. Without it shaded walls across from a red one lose a quarter of their blue. */
+export function tied(y0, w0, g0, y3, w3, g3, out = [0, 0]) {
+  const l = 1e-3 * (y0 * y0 + w0 * w0 + y3 * y3 + w3 * w3) + 1e-20, a = y0 * y0 + y3 * y3 + l, b = y0 * w0 + y3 * w3, d = w0 * w0 + w3 * w3 + l, p = y0 * g0 + y3 * g3, q = w0 * g0 + w3 * g3, D = a * d - b * b; out[0] = max(-1, min(1, (p * d - q * b) / D)); out[1] = max(-1, min(1, (q * a - p * b) / D)); return out;
+}
+const TY = [0, 0];
 /** Light on a surface that looks along (x, y, z) from the numbers of one point; volE in daylight.js does the same. */
 export function read(v, o, x, y, z, out = [0, 0, 0]) {
-  const a = 3 * z * z - 1, b = x * x - y * y, c = x * y; back(v[o], v[o + 4], v[o + 11], out); const r = 0.05 * out[0], g = 0.05 * out[1], u = 0.05 * out[2];
-  back(v[o] + v[o + 1] * x + v[o + 2] * y + v[o + 3] * z + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c, v[o + 4] + v[o + 5] * x + v[o + 6] * y + v[o + 7] * z + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c, v[o + 11] + v[o + 15] * z, out); out[0] = max(out[0], r); out[1] = max(out[1], g); out[2] = max(out[2], u); return out;
+  const a = 3 * z * z - 1, b = x * x - y * y, c = x * y; back(v[o], v[o + 4], v[o + 11], out); const r = 0.05 * out[0], g = 0.05 * out[1], u = 0.05 * out[2]; tied(v[o], v[o + 4], v[o + 11], v[o + 3], v[o + 7], v[o + 15], TY); const k0 = TY[0], k1 = TY[1];
+  back(v[o] + v[o + 1] * x + v[o + 2] * y + v[o + 3] * z + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c, v[o + 4] + v[o + 5] * x + v[o + 6] * y + v[o + 7] * z + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c, v[o + 11] + v[o + 15] * z + k0 * (v[o + 1] * x + v[o + 2] * y + v[o + 8] * a + v[o + 9] * b + v[o + 10] * c) + k1 * (v[o + 5] * x + v[o + 6] * y + v[o + 12] * a + v[o + 13] * b + v[o + 14] * c), out); out[0] = max(out[0], r); out[1] = max(out[1], g); out[2] = max(out[2], u); return out;
 }
 
 export function createSolver() {
@@ -139,11 +145,19 @@ export function createSolver() {
       for (let t = 2.5; t < 90; t += 1 + t * 0.05) { const v = h[slot(floor(x + 0.5 + ux * t), floor(y + 0.5 + uy * t))] / 10; if (!v) continue; for (let k = 0; k < LV; k++) V7[k] = seen(v, ZS[k], t, V7[k]); for (let e = 0; e < n; e++) mid[e] = seen(v, (BANDS[e] + min(BANDS[e + 1], H)) / 2, t, mid[e]); }
       for (let k = 0; k < LV; k++) V7[k] = 1 - V7[k] / sqrt(1 + V7[k] * V7[k]); for (let e = 0; e < n; e++) { const m = mid[e], fz = levelOf((BANDS[e] + min(BANDS[e + 1], H)) / 2), k = floor(fz); over[w * NB + e] = 0.5 * (1 - m / sqrt(1 + m * m) - V7[k] - (V7[k + 1] - V7[k]) * (fz - k)); } }
   }
+  /** Neighbours of a grid look around in directions of their own, four kinds by turns: each takes the mean of all four, or walls show upright stripes. */
+  const calm = new Float32Array(N * N * LV * C); function soften(g) {
+    const { v, ok, I, J } = g; for (let k = 0; k < g.lv; k++) for (let j = J; j < J + N; j++) for (let i = I; i < I + N; i++) {
+      const p = (k * N + (j & 63)) * N + (i & 63), o = p * C; if (!ok[p]) continue; for (let e = 0; e < C; e++) calm[o + e] = 0; let sum = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = i + a, y = j + b; if (x < I || y < J || x >= I + N || y >= J + N) continue; const q = (k * N + (y & 63)) * N + (x & 63); if (!ok[q]) continue; const w = (a ? 1 : 2) * (b ? 1 : 2); sum += w; for (let e = 0, f = q * C; e < C; e++) calm[o + e] += w * v[f + e]; }
+      for (let e = 0; e < C; e++) calm[o + e] /= sum; }
+    return calm;
+  }
   /** Points inside houses take the numbers of the open ones beside them, so that walls do not read black. out: floats, slice by slice as the texture has them. first: its first slice */
-  function pack(g, out, first) {
+  function pack(g, out, first, v = g.v) {
     const n2 = N * N, know = new Uint8Array(n2); for (let k = 0; k < g.lv; k++) {
       const put = (i, j, p, v) => { for (let c = 0; c < PARTS; c++) { const o = (((first + c * g.lv + k) * N + j) * N + i) * 4; for (let e = 0; e < 4; e++) out[o + e] = v[p * C + c * 4 + e]; } }, zero = new Float32Array(C);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = (k * N + ((g.J + j) & 63)) * N + ((g.I + i) & 63); know[j * N + i] = g.ok[p]; if (g.ok[p]) put(i, j, p, g.v); else put(i, j, 0, zero); }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = (k * N + ((g.J + j) & 63)) * N + ((g.I + i) & 63); know[j * N + i] = g.ok[p]; if (g.ok[p]) put(i, j, p, v); else put(i, j, 0, zero); }
       for (let it = 0; it < 3; it++) { const was = know.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (was[j * N + i]) continue; let q = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x >= N || y >= N || !was[y * N + x]) continue; q++; for (let c = 0; c < PARTS; c++) { const s = (first + c * g.lv + k) * n2, o = (s + j * N + i) * 4, f = (s + y * N + x) * 4; for (let e = 0; e < 4; e++) out[o + e] += out[f + e]; } } if (!q) continue; know[j * N + i] = 1; for (let c = 0; c < PARTS; c++) { const o = ((first + c * g.lv + k) * n2 + j * N + i) * 4; for (let e = 0; e < 4; e++) out[o + e] /= q; } } } }
   }
   /** Sunny windows throw the sun back across the street. Most walls around stand in two directions, so two mirrored suns are enough. For each and for every place on the ground: which wall one sees looking toward
@@ -169,7 +183,7 @@ export function createSolver() {
     /** Everything for a place and a light. o: sun, sunE, skyE, skyL(direction), key (changes with the light), snow and wet 0..1 */
     async solve(x, y, o, houses, t = {}) {
       const now = () => performance.now(), t0 = now(), far = !wide.on || abs(x / STEP - wide.I - N / 2) > 6 || abs(y / STEP - wide.J - N / 2) > 6; let fresh = !wide.on; if (far) { if (await around(x, y, houses)) fresh ||= !wide.on; } const t1 = now(); if (far) t.wide = look(wide, x, y); const t2 = now(); const nx = floor(x), ny = floor(y); if (!fine.on || abs(nx - fine.I - N / 2) > 3 || abs(ny - fine.J - N / 2) > 3) t.fine = look(fine, x, y); const t3 = now(), key = `${o.key}|${ox}|${oy}`;
-      if (far || key !== lit) { shadows(o.sun); if (o.key !== heavens) { heaven(o.skyL); heavens = o.key; } const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), wet = 1 - 0.4 * (o.wet || 0), L = { ...o, road: mix((o.ground || ROAD).map((v) => v * wet), SNOW, o.snow || 0), walk: mix((o.ground || WALK).map((v) => v * wet), SNOW, o.snow || 0) }; for (let k = 0, n = fresh ? 5 : 2; k < n; k++) { shine(L, fresh && !k); gather(wide); } shine(L, false); lit = key; } gather(fine); const t4 = now(); pack(wide, data, 0); pack(fine, data, PARTS * LV); mir = max(...o.sunE) > 0.3 ? mirrors(x, y, o.sun, data) : { x: 0, y: 0, d: [] }; Object.assign(t, { map: t1 - t0, wideMs: t2 - t1, fineMs: t3 - t2, light: t4 - t3, pack: now() - t4 }); return this;
+      if (far || key !== lit) { shadows(o.sun); if (o.key !== heavens) { heaven(o.skyL); heavens = o.key; } const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), wet = 1 - 0.4 * (o.wet || 0), L = { ...o, road: mix((o.ground || ROAD).map((v) => v * wet), SNOW, o.snow || 0), walk: mix((o.ground || WALK).map((v) => v * wet), SNOW, o.snow || 0) }; for (let k = 0, n = fresh ? 5 : 2; k < n; k++) { shine(L, fresh && !k); gather(wide); } shine(L, false); lit = key; } gather(fine); const t4 = now(); pack(wide, data, 0, soften(wide)); pack(fine, data, PARTS * LV, soften(fine)); mir = max(...o.sunE) > 0.3 ? mirrors(x, y, o.sun, data) : { x: 0, y: 0, d: [] }; Object.assign(t, { map: t1 - t0, wideMs: t2 - t1, fineMs: t3 - t2, light: t4 - t3, pack: now() - t4 }); return this;
     },
     /** the light at a place from the nearest point of the wide grid */
     even(x, y, k = 1) { const i = floor(x / STEP), j = floor(y / STEP), p = (k * N + (j & 63)) * N + (i & 63); return back(wide.v[p * C], wide.v[p * C + 4], wide.v[p * C + 11], [0, 0, 0]); },

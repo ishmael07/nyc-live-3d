@@ -1,12 +1,14 @@
 // The Queensboro Bridge, 1909, by Gustav Lindenthal and Henry Hornbostel: no cables but a cantilever of steel trusses, 18.3 m apart, that rise to spires over four towers of steel on granite piers; two decks,
 // paths outside the trusses, and on the Manhattan side the granite arcade of Bridgemarket. Published: spans 360, 192 and 300 m with arms of 143 and 140 m, trusses 13.7 to 56 m deep, 40 m of air over the river.
 import { surface, rect, lerp } from './kit.js';
+import { laid } from './bridges/parts.js';
+import { LANES } from '../../city/spans.js';
 
 const { abs, max, min, round, sin, cos, PI } = Math, BOTH = [-1, 1], W = 9.15;
 let paint = null; function buff() {
   if (paint) return paint; const steel = (n, c, o = {}) => surface(`qb ${n}`, { kind: 'paint', c, rough: 0.7, relief: 0.5, soot: 0, rust: 0.14, ...o }), lace = (n, c, l, o = {}) => surface(`qb ${n}`, { kind: 'lace', c, rough: 0.7, relief: 0.3, soot: 0, rust: 0.08, lace: l, ...o });
   return (paint = {
-    chord: steel('chord', '#6f6350', { carve: ['rivets', 1.4, 0.2, 0.012] }), web: steel('web', '#675c4a'), leg: steel('leg', '#6b604d', { carve: ['rivets', 1.1, 0.18, 0.012], flood: [0.3, 38, 104] }), brace: steel('brace', '#5d5343'), under: steel('under', '#433c31', { rust: 0.3 }), spire: steel('spire', '#7a6e59', { flood: [0.6, 38, 110] }), girder: steel('girder', '#5f5545', { carve: ['girder', 1.8, 2.3, 0.4], rust: 0.2 }),
+    chord: steel('chord', '#6f6350', { carve: ['rivets', 1.4, 0.2, 0.012] }), web: steel('web', '#675c4a', { carve: ['bolts', 0.15, 0.21, 0.01] }), leg: steel('leg', '#6b604d', { carve: ['rivets', 1.1, 0.18, 0.012], flood: [0.3, 38, 104] }), brace: steel('brace', '#5d5343', { carve: ['bolts', 0.17, 0.2, 0.01] }), under: steel('under', '#433c31', { rust: 0.3 }), spire: steel('spire', '#7a6e59', { flood: [0.6, 38, 110] }), girder: steel('girder', '#5f5545', { carve: ['girder', 1.8, 2.3, 0.4], rust: 0.2 }),
     laced: lace('laced', '#675c4a', [1.2, 1.2, 0.13, 0.16, 0, 0, 0, 0, 1.1]), rail: lace('rail', '#5a5142', [0, 0, 0, 0.09, 1.4, 0.09, 0.3, 0.05, 1.25]), fence: lace('fence', '#6a5f4d', [0, 0, 0, 0.09, 1.4, 0.09, 0.3, 0.045, 2.4]),
     road: surface('qb road', { kind: 'stone', c: '#4a4a49', layer: 3, relief: 0.8, soot: 0, rough: 0.95 }), walk: surface('qb walk', { kind: 'stone', c: '#86837c', layer: 3, relief: 0.7, soot: 0 }), granite: surface('qb granite', { kind: 'stone', c: '#8b8376', block: [1.8, 0.8], jw: 0.018, vary: 0.13, soot: 0.7, relief: 1.2, layer: 3, flood: [0.3, 0, 32] }), smooth: surface('qb granite smooth', { kind: 'stone', c: '#958c7e', soot: 0.55, layer: 3, flood: [0.3, 0, 32] }),
     vault: surface('qb tiles', { kind: 'stone', c: '#a8977c', block: [0.3, 0.15], jw: 0.006, vary: 0.08, soot: 0.1, layer: 3, flood: [0.8, 0, 14] }), glass: surface('qb arcade glass', { kind: 'paint', c: '#3a3d3c', metal: 0.5, rough: 0.4, win: { w: 60, h: 60, y0: 0, d: 0, mx: 6, my: 6, fw: 0.12, bw: 0.07, frame: '#3f4442', glass: '#5e6a6e', refl: 0.07, blind: 0, lit: 0.8, room: 5 } }), foot: surface('qb foot', { kind: 'stone', c: '#8f8b84', soot: 0.5, layer: 3 }),
@@ -44,8 +46,8 @@ function panel(M, b, t0, t1) {
 /** Both roadways and the two paths. */
 function decks(M, b, t0, t1, fine, wall = false) {
   const S = buff(), n = M.near, c0 = b.deck(t0), c1 = b.deck(t1), U0 = c0 + b.up(t0), U1 = c1 + b.up(t1), two = b.up(t0) + b.up(t1) > 1, tm = (t0 + t1) / 2, cm = b.deck(tm);
-  M.use(S.road).run(t0, t1, -8.5, 8.5, [c0 - 0.3, c0], [c1 - 0.3, c1], 'blr01'); if (!wall) M.use(S.under, 0.5).run(t0, t1, -14.8, 14.8, [c0 - 0.5, c0 - 0.3], [c1 - 0.5, c1 - 0.3], 'tlr01');
-  if (two) { M.use(S.road).run(t0, t1, -8.3, 8.3, [U0 - 0.4, U0], [U1 - 0.4, U1], 'blr01'); M.use(S.under, 0.5).run(t0, t1, -8.3, 8.3, [U0 - 0.4, U0], [U1 - 0.4, U1], 't01'); for (const e of BOTH) M.use(S.rail).veil(t0, t1, e * 8.3, [U0, U0 + 1.25], [U1, U1 + 1.25]); }
+  laid(M, t0, t1, c0, c1, -8.5, 8.5, LANES.queensboro.w.filter((r) => !r[5]?.up), n ? [[0, 'c'], [-8.2, 'c'], [8.2, 'c']] : []); if (!wall) M.use(S.under, 0.5).run(t0, t1, -14.8, 14.8, [c0 - 0.5, c0 - 0.3], [c1 - 0.5, c1 - 0.3], 'tlr01');
+  if (two) { laid(M, t0, t1, U0, U1, -8.3, 8.3, LANES.queensboro.w.filter((r) => r[5]?.up), n ? [[0, 'c'], [-8.1, 'c'], [8.1, 'c']] : []); M.use(S.under, 0.5).run(t0, t1, -8.3, 8.3, [U0 - 0.4, U0], [U1 - 0.4, U1], 't01'); for (const e of BOTH) M.use(S.rail).veil(t0, t1, e * 8.3, [U0, U0 + 1.25], [U1, U1 + 1.25]); }
   for (const e of BOTH) { const s = (p, q) => [min(e * p, e * q), max(e * p, e * q)]; M.use(S.walk).run(t0, t1, ...s(9.9, 14.8), [c0 - 0.3, c0], [c1 - 0.3, c1], 'blr01'); M.use(S.fence).veil(t0, t1, e * 14.7, [c0, c0 + 2.4], [c1, c1 + 2.4]); if (fine) M.use(S.rail).veil(t0, t1, e * 9.95, [c0, c0 + 1.25], [c1, c1 + 1.25]); if (!wall) M.use(S.girder).strut([t0, e * 14.8, c0 - 0.65], [t1, e * 14.8, c1 - 0.65], 0.3, 1.2, n ? '' : e > 0 ? 'tbr' : 'tbl'); }
   if (n && !wall) { M.use(S.under, 0.8); for (const [t, c, q] of [[t0 + 0.02, c0, U0], [tm, cm, cm + b.up(tm)]]) { M.strut([t, -14.6, c - 0.95], [t, 14.6, c - 0.95], 0.36, 0.95, 't'); if (two && fine) M.strut([t, -8.6, q - 0.75], [t, 8.6, q - 0.75], 0.3, 0.7, 't'); } if (fine) for (const o of [-6, -2, 2, 6]) M.strut([t0, o, c0 - 0.75], [t1, o, c1 - 0.75], 0.25, 0.5, 't'); }
 }

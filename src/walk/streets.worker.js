@@ -14,7 +14,8 @@ import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
 import { readFacts, lay, between, pads } from './facts.js';
 import { KERBS } from './ground/where.js';
-import { flight, pierce, holesOf, sides, onFlight } from './ground/pits.js';
+import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
+import { year } from '../year.js';
 
 let base = '', low = false, pits = []; /* the stairs of the subway in the whole city */ const files = new Map(), tiles = new Map(), homes = new Map();
 const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
@@ -62,7 +63,7 @@ function spread(R) {
   for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) { const x = x0 + ((i + 0.5) / 6) * (x1 - x0), y = y0 + ((j + 0.5) / 6) * (y1 - y0); let on = false; for (const q of R) for (let a = 0, n = q.length / 2, b = n - 1; a < n; b = a++) if (q[a * 2 + 1] > y !== q[b * 2 + 1] > y && x < ((q[b * 2] - q[a * 2]) * (y - q[a * 2 + 1])) / (q[b * 2 + 1] - q[a * 2 + 1]) + q[a * 2]) on = !on; if (on) o.push(x, y); }
   return o;
 }
-async function chunk(i, j) {
+async function chunk(i, j, open = null) {
   const [tx, ty] = chunkTile(i, j), T = await field(tx, ty), cx = ((i % CH) + CH) % CH, cy = ((j % CH) + CH) % CH, [ox, oy] = chunkOrigin(i, j), b = T.bins.get(cy * CH + cx);
   let mesh = chunkMesh(T.F, cx, cy); const { tex, sdf, side, own } = chunkTexture(T.F, cx, cy), X = cx * CS, Y = cy * CS, shift = (a, st) => { const o = new Float32Array(a); for (let k = 0; k < o.length; k += st) { o[k] += T.t.x0; o[k + 1] += T.t.y0; } return o; };
   // walls to bump into, and the fronts that face a street
@@ -86,22 +87,22 @@ async function chunk(i, j) {
   }
   const pond = mesh.pond || null; delete mesh.pond; delete mesh.shore;
   // the railings round the stairs of the subway stop you as well, and nothing else stands there
-  const stairs = T.stairs.filter((f) => f.x > ox - 7 && f.y > oy - 7 && f.x < x1 + 7 && f.y < y1 + 7), clear = (L, n, room = 0.35) => { if (!stairs.length) return L; const o = []; for (let k = 0; k < L.length; k += n) if (!stairs.some((f) => onFlight(f, L[k], L[k + 1], room, 1.3))) for (let q = 0; q < n; q++) o.push(L[k + q]); return o.length === L.length ? L : new L.constructor(o); };
+  const stairs = T.stairs.filter((f) => f.x > ox - 7 && f.y > oy - 7 && f.x < x1 + 7 && f.y < y1 + 7), dig = open?.keep || [], taken = (x, y, room, tall) => dig.length > 0 && inTrench(dig, x, y, room, tall) /* where a highway runs, or so low above that the thing would stick into it */, clear = (L, n, room = 0.35, tall = 2.5) => { if (!stairs.length && !dig.length) return L; const o = []; for (let k = 0; k < L.length; k += n) if (!taken(L[k], L[k + 1], room, tall) && !stairs.some((f) => onFlight(f, L[k], L[k + 1], room, 1.3))) for (let q = 0; q < n; q++) o.push(L[k + q]); return o.length === L.length ? L : new L.constructor(o); };
   if (stairs.length) { if (tall < 0) tall = walls.length; for (const f of stairs) walls.push(...sides(f)); }
   let ang = 0, best = 0; for (const e of T.F.net.edges) for (let k = 0; k + 3 < e.pts.length; k += 2) { const ax = e.pts[k], ay = e.pts[k + 1], dx = e.pts[k + 2] - ax, dy = e.pts[k + 3] - ay, l = Math.hypot(dx, dy), d = Math.max(0, Math.hypot(ax + dx / 2 - X - CS / 2, ay + dy / 2 - Y - CS / 2) - l / 2), w = l / (30 + d); if (w > best) { best = w; ang = Math.atan2(dy, dx); } }
-  const trees = [], G = T.grown; for (let k = 0; k < G.length; k += 4) if (G[k] >= ox && G[k] < x1 && G[k + 1] >= oy && G[k + 1] < y1) { if (!stairs.some((f) => onFlight(f, G[k], G[k + 1], 0.5, 1.3))) trees.push(G[k], G[k + 1], G[k + 3]); }
-  const solid = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) solid[q * GN + p] = T.mask[(cy * GN + q) * TN + cx * GN + p] || (stairs.length && stairs.some((f) => onFlight(f, ox + (p + 0.5) * H, oy + (q + 0.5) * H, 0.45)) ? 1 : 0);
-  const kinds = { cars: 4, lamps: 4, hydrants: 4, bins: 4, mail: 4, boxes: 4, kiosks: 4, meters: 4, racks: 4, bags: 4, signals: 6, stops: 4, manholes: 4, steam: 4, drains: 4, stands: 4, shelters: 4, benches: 4, alarms: 4 }, props = {}; for (const k in kinds) props[k] = clear(shift(b ? b[k] : [], kinds[k]), kinds[k]);
+  const trees = [], G = T.grown; for (let k = 0; k < G.length; k += 4) if (G[k] >= ox && G[k] < x1 && G[k + 1] >= oy && G[k + 1] < y1) { if (!taken(G[k], G[k + 1], 1.2, 11) && !stairs.some((f) => onFlight(f, G[k], G[k + 1], 0.5, 1.3))) trees.push(G[k], G[k + 1], G[k + 3]); }
+  const solid = new Uint8Array(GN * GN); for (let q = 0; q < GN; q++) for (let p = 0; p < GN; p++) solid[q * GN + p] = T.mask[(cy * GN + q) * TN + cx * GN + p] || (stairs.length && stairs.some((f) => onFlight(f, ox + (p + 0.5) * H, oy + (q + 0.5) * H, 0.45))) || taken(ox + (p + 0.5) * H, oy + (q + 0.5) * H, 0, 2) ? 1 : 0;
+  const kinds = { cars: 4, lamps: 4, hydrants: 4, bins: 4, mail: 4, boxes: 4, kiosks: 4, meters: 4, racks: 4, bags: 4, signals: 6, stops: 4, manholes: 4, steam: 4, drains: 4, stands: 4, shelters: 4, benches: 4, alarms: 4 }, props = {}; for (const k in kinds) props[k] = clear(shift(b ? b[k] : [], kinds[k]), kinds[k], 0.35, k === 'lamps' || k === 'signals' ? 9.6 : 3);
   if (rails?.length) { // benches that look out over the water, every fifth panel
     const B = []; for (let k = 8; k < rails.length; k += 20) { const a = rails[k + 2], x = rails[k] - Math.sin(a) * 3.4, y = rails[k + 1] + Math.cos(a) * 3.4, u = x - T.t.x0, v = y - T.t.y0; if (T.at(u, v) < 2.5 || T.solid(u, v) || x < ox || y < oy || x >= x1 || y >= y1) continue; let ok = true; for (let q = 0; q < trees.length; q += 3) if (Math.hypot(trees[q] - x, trees[q + 1] - y) < 1.7) ok = false; if (ok) B.push(x, y, a - Math.PI / 2, 0); } props.benches = Float32Array.from([...props.benches, ...B]);
   }
-  const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = clear(shift(b ? b.trees : [], 4), 4, 0.5), poles = (b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : []).filter((q) => !stairs.some((f) => onFlight(f, q.x, q.y, 0.2, 1))), ramps = shift(mesh.ramps, 6); delete mesh.ramps;
+  const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = clear(shift(b ? b.trees : [], 4), 4, 1.2, 11), poles = (b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : []).filter((q) => !taken(q.x, q.y, 0.3, 4) && !stairs.some((f) => onFlight(f, q.x, q.y, 0.2, 1))), ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
   // the ground and all that lies on it, joined
   const E = T.F.net.edges, kerbOf = (x, y) => { const q = Math.min(GN, Math.max(0, Math.round(y / H))) * (GN + 1) + Math.min(GN, Math.max(0, Math.round(x / H))), k = E[own.e[q] - 1]?.look?.kerbs; return k ? k[own.o[q] > 0 ? 0 : 1] : KERBS.steel; }, L = porches(T.works.get(cy * CH + cx), T, fronts, { X, Y, low }); L.bits = litter(T, fronts, b, { X, Y, low });
-  mesh = layOut(mesh, L, X, Y, kerbOf, low ? 10 : 14); let over = layOver(L, X, Y); if (stairs.length) { // the openings of the stairs
-    const holes = holesOf(stairs, ox, oy), [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
+  mesh = layOut(mesh, L, X, Y, kerbOf, low ? 10 : 14); let over = layOver(L, X, Y); if (stairs.length || open?.cuts.length) { // the openings of the stairs, and of the roads that go down
+    const holes = [...holesOf(stairs, ox, oy), ...trenches(open?.cuts || [], ox, oy)], [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
     if (over) { over = pierce(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], holes); delete over.ends; if (!over.idx.length) over = null; }
   }
   const f = T.facts.get(cy * CH + cx), bumps = shift(f?.bumps || [], 6), facts = f?.rows || [], extra = shift(f?.posts || [], 4); if (f) for (let k = 0; k < facts.length; k += 6) if (!f.done) { facts[k + 1] += T.t.x0; facts[k + 2] += T.t.y0; } if (f) f.done = true; if (f?.walls.length) { const [u, v] = [T.t.x0, T.t.y0]; if (tall < 0) tall = walls.length; for (let k = 0; k < f.walls.length; k += 4) walls.push(f.walls[k] + u, f.walls[k + 1] + v, f.walls[k + 2] + u, f.walls[k + 3] + v); }
@@ -118,5 +119,5 @@ async function graph(tx, ty) {
 }
 self.onmessage = async ({ data: m }) => {
   if (m.base) { base = m.base; low = !!m.low; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
-  try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
+  year.take(m.year); try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
 };

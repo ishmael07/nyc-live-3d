@@ -7,12 +7,12 @@ import { unpack } from '../src/walk/assets/format.js';
 import { geometryOf } from '../src/walk/assets/index.js';
 import { FADE, List, Pool, levelsAt, look } from '../src/walk/things/batch.js';
 import { copyVertex } from '../src/walk/things/material.js';
-import { kinds } from '../src/walk/things/index.js';
+import { createThings, kinds } from '../src/walk/things/index.js';
 import { dress, dressing, due, floorOf, frontsOf, heap, learn, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
 import { hang, tipped } from '../src/walk/things/plates.js';
 import { aloft, blade, hosted, parse, spell } from '../src/walk/things/poles.js';
-import { LISTS } from '../src/walk/props.js';
+import { LISTS, makeWay } from '../src/walk/props.js';
 import { pieces, plan } from '../src/walk/sheds.js';
 
 const DIR = new URL('../public/data/walk/things/', import.meta.url), model = (q) => { const m = unpack(fs.readFileSync(new URL(`things.${q}.mdl`, DIR))); return { info: m.info, lods: m.lods.map(geometryOf) }; }, M = { high: model('high'), low: model('low') }, K = { high: kinds(M.high), low: kinds(M.low, 0.5) };
@@ -131,7 +131,11 @@ test('a block is done again when its houses come, and only then', async () => {
     const run = () => { for (let i = 0; i < 60; i++) { ctx.now += 300; ctx.t += 0.3; P.update(ctx); } assert.equal(P.left, 0); return { stay: P.herds.stay.rows.get('4,4') || [], day: P.herds.day.rows.get('4,4') || [] }; }; P.at(12, 3); streets.on.add.forEach((f) => f(c)); await P.things.ready; const a = run(); assert.ok(a.stay.length > 15);
     H = { shops: () => (asked++, said(c)), near: (x, y) => said(c).filter((s) => Math.hypot(s.x - x, s.y - y) < 12).map((s) => ({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5, h: 0, l: 4, w: 0.9 })) }; const b = run(), n = c.posts.length; assert.ok(b.day.length > a.day.length + 3, `${a.day.length} ${b.day.length}`); assert.ok(asked > 3);
     for (const r of [...b.stay, ...b.day]) if (WALL.test(r[9].kind)) assert.ok(!H.near(r[0], r[1]).some((q) => Math.abs(r[0] - q.x) < q.l / 2 && Math.abs(r[1] - q.y) < q.w / 2), `${r[9].kind} stands in a stand`);
-    const d = run(); assert.equal(d.stay, b.stay, 'nothing new, nothing done'); assert.equal(c.posts.length, n); streets.on.drop.forEach((f) => f(c)); P.dispose();
+    const d = run(); assert.equal(d.stay, b.stay, 'nothing new, nothing done'); assert.equal(c.posts.length, n);
+    // taken through props, with the block laid again hour by hour: gone in every list, and at the end all is as it was
+    const solid = () => { const o = []; for (let i = 0; i < c.posts.length; i += 3) if (c.posts[i + 2] > 0 && c.posts[i] < 1e6) o.push(`${c.posts[i].toFixed(3)} ${c.posts[i + 1].toFixed(3)} ${c.posts[i + 2].toFixed(3)}`); return o.sort(); }, drawn = () => { let k = 0; for (const s of P.things.sorts) for (const q of s.blocks.values()) for (const i of q.ids) if (!P.things.pool.gone[i]) k++; return k; }, was = solid(), all = drawn();
+    const T = []; for (let x = 0; x < 110; x += 4) for (const y of [7, -7]) { const t = P.take(x, y, null, 3); if (t) T.push(t); } assert.ok(T.length > 25 && solid().length < was.length && drawn() === all - T.length); const less = solid(); P.at(23, 3); run(); P.at(12, 3); run(); assert.deepEqual(solid(), less, 'laid twice again, still gone'); assert.equal(drawn(), all - T.length); assert.equal(P.giveBack(), T.length); assert.deepEqual(solid(), was); assert.equal(drawn(), all);
+    streets.on.drop.forEach((f) => f(c)); P.dispose();
   } finally { globalThis.document = had; }
 });
 test('nothing is put onto small carts and fir stands', () => {
@@ -141,4 +145,32 @@ test('nothing is put onto small carts and fir stands', () => {
 test('the plain shapes still stand in when the files are missing', () => {
   for (const n of ['lamps', 'hydrants', 'mail', 'bins', 'benches', 'stops', 'head', 'news', 'carts', 'rails', 'signal1']) for (const low of [false, true]) { const q = oldShape(n, low); assert.ok(q.geos.length && q.geos.every((g) => g.index.count > 0), n); }
   const G = new THREE.Group(), P = oldPosts(G); P.rail.add('0,0', [[1, 2, 0.15, 0, 1, undefined, undefined, undefined, 3.05]]); P.rail.flush(0, 0, null); assert.equal(G.children.length, 2, 'posts for the signs'); assert.ok(oldRow('news', [1, 2, 3, 0, 1, 1, 1, 1, 1, { kind: 'news2', paper: 2 }]).slice(0, 5).every(Number.isFinite));
+});
+test('a thing that was taken is gone for every camera, stays gone when its block is laid again, and comes back as it was', async () => {
+  const group = new THREE.Group(), tex = () => new THREE.Texture(), T = createThings({ quality: 'high', group, load: async () => [M.high, { a: tex(), n: tex(), g: tex() }] }), bins = T.sort('basket', { turn: 6.28, lean: 0.07, shift: 0.1 }), bags = T.sort('bag0'); assert.equal(await T.ready, true);
+  const rows = [[5, 0, 0.15, 0, 1], [8, 1, 0.15, 0, 1], [11, -1, 0.15, 0, 1]], sacks = [[8.4, 1.3, 0.15, 0, 1, 1, 1, 1, 1, { kind: 'bag1' }]]; bins.add('a', rows); bags.add('a', sacks); T.update(0, 0);
+  const cam = new THREE.PerspectiveCamera(60, 1.8, 0.1, 500); cam.up.set(0, 0, 1); cam.position.set(0, 0, 1.7); cam.lookAt(10, 0, 1); cam.updateMatrixWorld(); const e = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, L = new List(), sees = (o) => look(T.pool, L, e, cam.position, o).copies, eye = sees({}), sun = sees({ bits: 1 }); assert.equal(eye, 4); assert.equal(sun, 4);
+  assert.equal(T.take(8, 1, 'basket', 0.01), null); assert.equal(T.take(8, 1, 'hydrant', 5), null); const v = T.pool.v, t = T.take(8, 1, 'basket'); assert.equal(t.name, 'basket'); assert.ok(Math.hypot(t.x - 8, t.y - 1) < 0.1 && T.pool.v > v); assert.equal(t.matrix.length, 16); assert.equal(t.look.length, 8); assert.ok(Math.abs(t.matrix[14] - 0.15) < 1e-6); assert.equal(sees({}), 3); assert.equal(sees({ bits: 1 }), 3); assert.equal(sees({ from: 2, scale: 0.5 }), 3, 'the mirror too'); assert.equal(T.standing(['basket'], 8, 1, 6).length, 2); assert.notEqual(T.take(8, 1, null, 1).name, 'basket', 'not twice'); assert.equal(T.taken.length, 2);
+  T.update(0, 0); T.pool.hid.fill(0); assert.equal(sees({}), 2, 'its flag is another than the one of the houses'); bins.add('a', rows.map((r) => [...r])); T.update(0, 0); assert.equal(sees({}), 2, 'the block was laid again'); bins.drop('a'); T.update(0, 0); bins.add('a', rows); for (let i = 0; i < 40; i++) T.pool.grow(T.pool.max + 16); T.update(0, 0); assert.equal(sees({}), 2, 'gone and come back, and more room');
+  assert.equal(t.giveBack(), true); assert.equal(t.giveBack(), false); assert.equal(sees({}), 3); assert.deepEqual(T.take(8, 1, ['basket', 'better']).matrix, t.matrix, 'exactly where it was'); assert.equal(T.giveBack(), 2); assert.equal(sees({}), 4); assert.equal(T.giveBack(), 0);
+});
+test('its round obstacle goes with it, also the one of a list laid anew, and none comes back that its list has given up', () => {
+  const near = (c, x, y) => { let n = 0; for (let i = 0; i < c.posts.length; i += 3) if (Math.hypot(c.posts[i] - x, c.posts[i + 1] - y) < 0.3) n++; return n; }, chunk = () => ({ posts: [5, 0, 0.3, 8, 1, 0.3, 8.6, 1, 0.3], tops: [] }), c = chunk(), chunks = new Map([['a', c]]), things = []; const T = { take(x, y) { const t = { name: 'cone', x, y, z: 0, matrix: [1, 0], giveBack: () => things.includes(t) && !!things.splice(things.indexOf(t), 1) }; things.push(t); return t; }, giveBack() { for (const t of [...things]) t.giveBack(); }, standing: () => [] }, way = makeWay({ chunks }, T);
+  let t = way.take(8, 1); assert.deepEqual([near(c, 8, 1), near(c, 8.6, 1), near(c, 5, 0)], [0, 1, 1], 'only its own'); const n = c.posts.length; t.giveBack(); assert.deepEqual(c.posts.slice(0, 9), chunk().posts); assert.ok(c.posts.length > n, 'the block is sorted again'); assert.equal(t.giveBack(), false);
+  t = way.take(8, 1); const d = chunk(); chunks.set('a', d); way.clear(d); assert.equal(near(d, 8, 1), 0, 'the block came anew'); d.posts[3] = 1e7; d.posts[5] = 0; d.posts.push(8, 1, 0.3); way.clear(d); assert.equal(near(d, 8, 1), 0, 'the list was laid anew'); t.giveBack(); assert.equal(near(d, 8, 1), 1, 'one, not two'); assert.equal(d.posts[3], 1e7);
+});
+test('what still stands keeps its obstacle: the tree over the leaves, the pole of a bicycle, the rest of a heap; and nothing invisible is left behind', async () => {
+  const tex = () => new THREE.Texture(), T = createThings({ quality: 'high', group: new THREE.Group(), load: async () => [M.high, { a: tex(), n: tex(), g: tex() }] }), lists = Object.fromEntries(['basket', 'lamp', 'parkbench', 'news', 'bag0', 'cone'].map((n) => [n, T.sort(n, { turn: 0.03, lean: 0 })])); assert.equal(await T.ready, true);
+  const c = { posts: [], tops: [], wood: new Float32Array([0, 0, 0, 10]), trees: new Float32Array(0), poles: [{ x: 10, y: 0, on: 0 }] }, way = makeWay({ chunks: new Map([['a', c]]) }, T), post = (...p) => c.posts.push(...p), at = (x, y, r = 0.05) => { let n = 0; for (let i = 0; i < c.posts.length; i += 3) if (c.posts[i + 2] > 0 && Math.hypot(c.posts[i] - x, c.posts[i + 1] - y) < r) n++; return n; }, put = (n, rows) => { lists[n].add(n, rows); T.update(0, 0); };
+  post(0, 0, 0.2, 10, 0, 0.05, 20, 0, 0.2); put('cone', [[0, 0.02, 0.15, 0, 1, 1, 1, 1, 1, { kind: 'leaves0' }], [10, 0.17, 0.15, 0, 1, 1, 1, 1, 1, { kind: 'bike0' }], [20.2, 0.1, 0.15, 0, 1, 1, 1, 1, 1, { kind: 'bag0' }]]); put('lamp', [[20, 0, 0.15, 0, 1]]);
+  assert.ok(way.take(0, 0, 'leaves0') && way.take(10, 0, 'bike0') && way.take(20.2, 0.1, 'bag0')); assert.deepEqual([at(0, 0), at(10, 0), at(20, 0)], [1, 1, 1], 'tree, pole and lamp are still solid'); way.giveBack();
+  // a park bench across the way: an obstacle at each end
+  const h = 0.7, ends = [-0.8, 0.8].map((o) => [30 - Math.sin(h) * o, Math.cos(h) * o]); post(30, 0, 0.5); for (const e of ends) post(...e, 0.42); put('parkbench', [[30, 0, 0.15, h, 1]]); let t = way.take(30, 0, 'parkbench'); assert.ok(t && !at(30, 0, 1.2), 'nothing invisible stays'); t.giveBack(); assert.equal(at(30, 0, 1.2), 3);
+  // two newspaper boxes: one obstacle for the pair, one each
+  post(40, 0, 0.4, 39.73, 0, 0.27, 40.27, 0, 0.27); put('news', [-1, 1].map((s) => [40 + s * 0.27, 0, 0.15, 0, 1, 1, 1, 1, 1, { kind: 'news1' }])); t = way.take(39.73, 0, 'news1'); assert.deepEqual([at(39.73, 0), at(40, 0), at(40.27, 0)], [0, 0, 1]); t.giveBack(); assert.deepEqual([at(39.73, 0), at(40, 0), at(40.27, 0)], [1, 1, 1]);
+  // heaps of all sizes: something is in the way while one of its bags is there, nothing when all are gone, and all of it again in the end
+  for (let n = 1; n < 16; n++) for (let q = 0; q < 6; q++) {
+    const H = heap([60 + n, q, 0, 0, 1], n, q, { extras: false }), n0 = c.posts.length; put('bag0', H.rows); for (const p of H.posts) post(p[0], p[1], p[2]); const all = () => H.posts.filter((p) => at(p[0], p[1], 1e-6)).length, k = all(), kinds = ['bag0', 'bag1', 'bag2', 'bag3'], first = way.take(H.rows[0][0], H.rows[0][1], kinds, 0.2); assert.ok(first); if (n > 6) assert.equal(all(), k, `one of ${n} bags is not the heap`);
+    for (let i = 1; i < n; i++) assert.ok(way.take(60 + n, q, kinds, 6), `bag ${i} of ${n}`); assert.equal(all(), 0, `a heap of ${n} leaves something invisible`); first.giveBack(); way.giveBack(); assert.equal(all(), k); c.posts.length = n0; put('bag0', []);
+  }
 });

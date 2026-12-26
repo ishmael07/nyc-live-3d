@@ -51,7 +51,7 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, 
     sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform sampler2D uT; uniform vec4 uTk, uAnchor; uniform vec3 uEye; varying vec3 vP;\nvoid main() {`).replace('#include <project_vertex>', `
       vec4 mvPosition = modelMatrix * vec4(transformed, 1.);
       ${BEND}
-      vP = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
+      vP = mvPosition.xyz; /*hill:level*/gl_Position = projectionMatrix * mvPosition;
       vec4 back = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz - uEye) * ${PUSH.toFixed(1)}, 1.);
       if (gl_Position.w > .5) gl_Position.z = back.z / back.w * gl_Position.w;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
@@ -68,7 +68,7 @@ export async function createPhotoCity({ map, sc, key, baseUrl, low, onProgress, 
   };
   const dress = (o) => {
     if (!o.material) return; const was = o.material, m = new THREE.MeshBasicMaterial({ map: was.map, side: was.side, vertexColors: was.vertexColors, color: was.color });
-    m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'photo'; if (m.map) { m.map.anisotropy = low ? 2 : 8; m.map.needsUpdate = true; } o.material = m; o.frustumCulled = false; was.map = null; was.dispose();
+    /*hill:level*/ m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'photo'; if (m.map) { m.map.anisotropy = low ? 2 : 8; m.map.needsUpdate = true; } o.material = m; o.frustumCulled = false; was.map = null; was.dispose();
   };
   const ground = createPhotoGround(U, BEND); let version = 0; tiles.addEventListener('tile-visibility-change', () => version++);
   tiles.addEventListener('load-model', (e) => { e.scene.traverse(dress); map.triggerRepaint(); });

@@ -11,9 +11,10 @@ import { createLife } from './folk/life.js';
 import { createKeepers } from './folk/keepers.js';
 import { createFavours } from './folk/favours.js';
 import { createTalk } from './folk/talk.js';
+import { year } from '../../year.js';
 
 export function createFolk(play) {
-  const { walk, me, store, low } = play, people = walk.people; if (!people) return {}; let timers = [], saveT = 20, beat = 0, drop = 0; const LOOKS = crowd(new Date().getMonth());
+  const { walk, me, store, low } = play, people = walk.people; if (!people) return {}; let timers = [], saveT = 20, beat = 0, drop = 0; const LOOKS = crowd(year.date.getMonth());
   const F = { play, last: { ran: -999, fell: -999, wreck: -999, shoved: -999, fought: -999 } }, ground = (p) => (p.leg || p.ox != null || p.out ? walk.streets : play.world || walk.ins?.world || walk.streets), below = () => play.world || walk.inside || !!walk.ins?.state; let where = '';
   /** Calls f in so many seconds of the game; forgotten when the player is put somewhere else. */
   F.after = (sec, f) => { timers.push({ t: sec, f }); }; F.wait = (sec) => new Promise((ok) => { timers.push({ t: sec, f: () => ok(true), no: () => ok(false) }); }); F.lookOf = (p) => LOOKS[p.look] || {};

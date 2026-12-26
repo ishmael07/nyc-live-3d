@@ -31,17 +31,17 @@ export const slick = (w) => 1 - 0.3 * clamp(w?.wet || 0, 0, 1) - 0.36 * clamp(w?
 /** Gives a car (anything with x, y, h, t) what it needs to be driven. */
 export function body(c) {
   const K = KINDS[c.t] || SEDAN; if (c.b?.K === K) return c.b; const long = c.len || c.l || 4.8, wide = c.w || 1.85;
-  return (c.b = { K, vx: cos(c.h) * (c.v || 0), vy: sin(c.h) * (c.v || 0), yr: 0, m: K.m, i: (K.m * (long * long + wide * wide)) / 12 * 1.05, z: c.z || 0, vz: 0, air: 0, gear: 1, shift: 0, rpm: K.idle, load: 0, spin: 0, slipF: 0, slipR: 0, skid: 0, ax: 0, ay: 0, dipV: 0, leanV: 0, dip: 0, lean: 0, nose: 0, tilt: 0, hop: 0, w: [0, 0, 0, 0], on: false, health: 100, still: 0, slide: 0, wheel: 0, ground: 'road', back: false });
+  return (c.b = { K, vx: cos(c.h) * (c.v || 0), vy: sin(c.h) * (c.v || 0), yr: 0, m: K.m, i: (K.m * (long * long + wide * wide)) / 12 * 1.05, z: c.z || 0, vz: 0, air: 0, gear: 1, shift: 0, rpm: K.idle, load: 0, spin: 0, slipF: 0, slipR: 0, skid: 0, ax: 0, ay: 0, dipV: 0, leanV: 0, dip: 0, lean: 0, nose: 0, tilt: 0, hop: 0, w: [0, 0, 0, 0].fill(c.z || 0), on: false, health: 100, still: 0, slide: 0, wheel: 0, ground: 'road', back: false });
 }
 /** How far the front wheels turn at most at this speed (radians), for grip mu. */
 export const locked = (K, u, mu = 1.2 * K.grip) => min(K.lock, atan((K.L * mu * G * 1.5) / max(6, u * u)) + 0.028);
 const tq = (r) => 0.62 + 0.38 * sin(min(1, max(0.06, r)) * PI * 0.72); // torque over the revs, 0..1
 const TOPS = [0, 0.19, 0.33, 0.49, 0.67, 0.84, 1.04], TOPS4 = [0, 0.3, 0.55, 0.82, 1.06]; // where each gear runs out, share of the top speed
 
-/** One sixtieth of a second (or less). i: { gas 0..1, brake 0..1, steer -1 (left) .. 1 (right), hand } ; w: { slick 0..1, ground(x, y) -> 'road' | 'walk' | 'grass', height(x, y) }. */
+/** One sixtieth of a second (or less). i: { gas 0..1, brake 0..1, steer -1 (left) .. 1 (right), hand } ; w: { slick 0..1, ground(x, y, z) -> 'road' | 'walk' | 'grass', height(x, y, z), slope(c): how steeply the road climbs ahead of the car }. */
 export function drive(c, i, dt, w) {
   const b = c.b || body(c), K = b.K, cs = cos(c.h), sn = sin(c.h); let u = b.vx * cs + b.vy * sn, v = -b.vx * sn + b.vy * cs; const sp = hypot(b.vx, b.vy), A = K.a, B = K.L - K.a;
-  b.ground = w.ground ? w.ground(c.x, c.y) : 'road'; const [gg, roll] = GROUND[b.ground] || GROUND.road, mu = 1.2 * K.grip * gg * (w.slick ?? 1) * (b.air > 0.06 ? 0.05 : 1);
+  const hill = w.slope ? w.slope(c) : 0; b.ground = w.ground ? w.ground(c.x, c.y, b.z) : 'road'; const [gg, roll] = GROUND[b.ground] || GROUND.road, mu = 1.2 * K.grip * gg * (w.slick ?? 1) * (b.air > 0.06 ? 0.05 : 1);
   // ---- the pedals: the brake is the way back once the car stands
   let gas = clamp(i.gas || 0, 0, 1), brake = clamp(i.brake || 0, 0, 1); const hand = !!i.hand; if (b.back) { if (gas > 0.05 && u > -0.6) b.back = false; } else if (brake > 0.05 && gas < 0.05 && u < 0.45 && !hand) b.back = true; if (b.back && brake < 0.05 && abs(u) < 0.3) b.back = false;
   let push = b.back ? -brake : gas, stop = b.back ? gas : brake; if (!b.on) push = 0; const dead = b.health <= 0 || !b.on;
@@ -52,7 +52,7 @@ export function drive(c, i, dt, w) {
   const tops = K.gears === 4 ? TOPS4 : TOPS, n = tops.length - 1, au = abs(u); if (b.shift > 0) b.shift -= dt; let g = b.gear; const topOf = (q) => tops[q] * K.top; const revs = b.back ? au / (0.2 * K.top) : au / topOf(g);
   if (!b.back && b.shift <= 0) { const up = 0.62 + 0.33 * gas; if (g < n && revs > up) { b.gear = ++g; b.shift = K.gears === 4 ? 0.34 : 0.2; } else if (g > 1 && au / topOf(g - 1) < (gas > 0.9 ? 0.72 : 0.44)) { b.gear = --g; b.shift = 0.12; } }
   const r = clamp(b.back ? au / (0.2 * K.top) : au / topOf(g), 0, 1.02), P = K.hp * 746 * 0.86; let F = 0; if (!dead && push) { const f = min(P / max(au, 4.2), K.m * G * 0.62) * tq(max(r, 0.35)) * (b.health < 30 ? 0.55 : 1) * (b.shift > 0 ? 0.12 : 1); F = push > 0 ? (u > K.top * 1.02 ? 0 : f * push) : u < -K.top * 0.2 ? 0 : f * 0.62 * push; }
-  const drag = -(0.42 * u * au * (K.m / 1500) ** 0.7 + (roll * K.m * G + (push || dead ? 0 : K.m * 0.38)) * clamp(u / 0.4, -1, 1)); // air, tyres, the engine that holds back
+  const drag = -(0.42 * u * au * (K.m / 1500) ** 0.7 + (roll * K.m * G + (push || dead ? 0 : K.m * 0.38)) * clamp(u / 0.4, -1, 1)) - K.m * G * 0.96 * hill * (au < 0.25 && !push ? 0 : 1); // on a ramp the weight pulls, and a car left alone on it stands in gear; air, tyres, the engine that holds back
   // ---- how the weight sits on the axles: forward on the brakes, back on the gas
   const load = (K.m * b.ax * K.low) / K.L, Nf = max(0.12, (K.m * G * B) / K.L - load), Nr = max(0.12, (K.m * G * A) / K.L + load), brk = stop * K.brake * K.m * G * 1.3;
   // what each axle would do along the car: the drive, the brakes, the locked back wheels
@@ -75,12 +75,13 @@ export function drive(c, i, dt, w) {
   b.slipF += (sf - b.slipF) * min(1, dt * 16); b.slipR += (sr - b.slipR) * min(1, dt * 16); b.slide = slipAng; const lockup = stop > 0.92 && au > 4 && b.ax < -5 ? 0.35 : 0; b.skid = b.air > 0.05 ? 0 : clamp(max(b.slipF / 5.5, b.slipR / 4.2, b.spin * 0.8, lockup) - 0.12, 0, 1);
   const Rw = c.r || 0.35; c.roll = ((c.roll || 0) + ((hand ? 0 : u) * dt) / Rw + (u > -1 && push > 0 ? b.spin * dt * 26 * (K.rear ? 1 : 0.6) : 0)) % TAU;
   const target = dead ? 0 : max(K.idle, K.idle + (K.red - K.idle) * clamp(max(r, b.spin * 0.9, au < 3 ? abs(push) * 0.34 : 0), 0, 1)); b.rpm += (target - b.rpm) * min(1, dt * (b.shift > 0 ? 9 : 14)); b.load += ((dead ? 0 : abs(push)) - b.load) * min(1, dt * 10); c.brake = stop > 0.05 || (b.back && stop) ? 1 : max(0, (c.brake || 0) - dt * 9);
-  springs(c, b, dt, w); return c;
+  springs(c, b, dt, w, hill * u); return c;
 }
 /** The body on its springs, and the four wheels on what they stand on. */
-function springs(c, b, dt, w) {
+function springs(c, b, dt, w, climb = 0) {
+  if (climb && b.air <= 0) { b.z += climb * dt; for (let k = 0; k < 4; k++) b.w[k] += climb * dt; } // up and down a ramp with the road, not after it
   const K = b.K, cs = cos(c.h), sn = sin(c.h), W = 9.6 / sqrt(K.soft), soft = K.soft, f = K.a, r = -(K.L - K.a), q = (c.w || 1.85) / 2 - 0.14; let z0 = 0;
-  if (w.height) { let jolt = 0; for (let k = 0; k < 4; k++) { const x = k < 2 ? f : r, y = k & 1 ? -q : q, z = w.height(c.x + x * cs - y * sn, c.y + x * sn + y * cs), d = z - b.w[k]; b.w[k] += clamp(d, -dt * 9, dt * 9); if (d > 0.02 || d < -0.02) jolt = max(jolt, abs(d)); } z0 = (b.w[0] + b.w[1] + b.w[2] + b.w[3]) / 4; const v = hypot(b.vx, b.vy); if (jolt > 0.05 && v > 3 && b.air <= 0) { b.hop = max(b.hop, min(1, v / 16) * min(1, jolt / 0.12)); } }
+  if (w.height) { let jolt = 0; for (let k = 0; k < 4; k++) { const x = k < 2 ? f : r, y = k & 1 ? -q : q, z = w.height(c.x + x * cs - y * sn, c.y + x * sn + y * cs, b.w[k]), d = z - b.w[k]; b.w[k] += clamp(d, -dt * 9, dt * 9); if (d > 0.02 || d < -0.02) jolt = max(jolt, abs(d)); } z0 = (b.w[0] + b.w[1] + b.w[2] + b.w[3]) / 4; const v = hypot(b.vx, b.vy); if (jolt > 0.05 && v > 3 && b.air <= 0) { b.hop = max(b.hop, min(1, v / 16) * min(1, jolt / 0.12)); } }
   const nose = (b.w[2] + b.w[3] - b.w[0] - b.w[1]) / 2 / K.L, tilt = (b.w[0] + b.w[2] - b.w[1] - b.w[3]) / 2 / (2 * q); // which way the ground tips it
   // over a kerb at speed the whole car is thrown up a little
   const up = z0 - b.z; if (b.air <= 0 && up > 0.03 && hypot(b.vx, b.vy) > 9) { b.vz = max(b.vz, min(1.5, hypot(b.vx, b.vy) * 0.055)); } if (b.vz > 0 || b.z > z0 + 0.015) { b.vz -= G * dt; b.z += b.vz * dt; if (b.z <= z0) { b.z = z0; if (b.vz < -0.5) { b.leanV += (b.vz * (c.x % 1 > 0.5 ? 1 : -1)) * 0.05; b.dipV -= b.vz * 0.25; b.hop = max(b.hop, min(1, -b.vz / 2)); } b.vz = 0; b.air = 0; } else if (b.z > z0 + 0.03) b.air += dt; } else { b.z += (z0 - b.z) * min(1, dt * 22); b.vz = 0; b.air = 0; }

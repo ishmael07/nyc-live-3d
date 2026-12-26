@@ -12,6 +12,10 @@ test('a walk in a park gets rows of benches that look at it, and lamps', () => {
   for (let i = 1; i < B.length; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot(B[i][1] - B[k][1], B[i][2] - B[k][2]) > BENCH - 0.9);
   assert.equal(furnish({ ...t, land: [sq('yard', 0, 0, 600)] }, F, () => assert.fail()), 0);
 });
+test('where walks meet and run side by side no bench stands in another', () => {
+  const path = (k, a, b, c, d) => ({ k: 'path', name: k, pts: Float64Array.from([a, b, c, d]) }), t = { x0: 0, y0: 0, land: [sq('park', 0, 0, 600)], roads: [], paths: [path('A', 20, 300, 580, 300), path('B', 20, 302, 580, 340), path('C', 300, 20, 310, 580)] }, out = [], all = { at: () => 50, path: () => 0.8, green: () => 1, plaza: () => 0, wet: () => 0, solid: () => false, taken: () => false };
+  furnish(t, all, (...q) => out.push(q)); const B = out.filter((q) => q[0] === 'benches'); assert.ok(B.length > 30); for (let i = 1; i < B.length; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot(B[i][1] - B[k][1], B[i][2] - B[k][2]) > BENCH - 0.9);
+});
 test('outcrops rise from the lawn, stay off the path, meet at the edges of the chunks', () => {
   const R = rocksOf([sq('rock', 90, 20, 50)]), clear = (x, y) => (Math.abs(y - 45) < 2 ? 0 : 1), a = rockMesh(R, 0, 0, 116, 1000, 2000, clear, 0.15), b = rockMesh(R, 116, 0, 116, 1000, 2000, clear, 0.15); assert.ok(a && b); assert.equal(rockMesh(R, 232, 0, 116, 1000, 2000, clear, 0.15), null);
   let top = 0; for (const m of [a, b]) { assert.ok(m.pos.every(Number.isFinite)); for (let i = 0; i < m.pos.length; i += 3) { top = Math.max(top, m.pos[i + 2]); if (Math.abs(m.pos[i + 1] - 45) < 1.4) assert.ok(m.pos[i + 2] < 0.15); } assert.ok(Math.max(...m.idx) < m.pos.length / 3); } assert.ok(top > 1.5 && top < 6.5, `${top}`);

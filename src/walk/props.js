@@ -2,6 +2,7 @@
 // Shapes and pictures come from things/ (one picture for all, three draw calls); what has no model there keeps its old shape (things/old.js).
 import * as THREE from 'three';
 import { Kit, Herd, Flock, kitMaterial, GLOW } from './kit.js';
+import { createDrifts } from './drifts.js';
 import { ADS, KINDS, adMaterial } from './newsbox.js';
 import { light, ped, phase } from './signals.js';
 import { drawFirBoard, feast, firBoard } from './season.js';
@@ -26,11 +27,42 @@ export const LISTS = {
 };
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
+/** Long things have an obstacle at each end: how far those lie from the foot, across the heading. */
+const ENDS = { parkbench: [-0.8, 0.8], halal: [-0.8, 0.8], fence: [-0.75, 0.75], firstand: [-2.8, -1.4, 1.4, 2.8] }, FLAT = /^(litter|leaves|plate|banner|guard|sprinkler|railing)/; // FLAT: nothing of them is in the way, nor of what hangs higher than a metre
+const feet = (name, x, y, h) => [[x, y], ...(ENDS[name] || []).map((o) => [x - Math.sin(h) * o, y + Math.cos(h) * o])];
+/** The round obstacles of what was taken. One goes when it lies at the foot of a thing that was taken by take(), and stays while it also belongs to something that still stands: the tree over the leaves, the pole the bicycle leans on, the other
+ *  bags of a heap (they share one). It is worked out anew from what is taken now, whenever something is taken, given back or laid anew. An obstacle that is out of the way lies at x = 1e7 (as in play/wheels.js); one that its own list has given up
+ *  has no radius either and never comes back. A pushed row makes people/ground.js sort the block again. */
+export function makeWay(streets, T, room = 0.35, own = 0.12) {
+  const mine = new Set(), away = new WeakMap(), dist = (F, x, y) => { let d = 1e9; for (const f of F) d = Math.min(d, Math.hypot(f[0] - x, f[1] - y)); return d; }; // away: block -> Map(number of an obstacle -> its x)
+  const near = (r) => (r < 0.6 ? Math.max(r, room) : room); // the bags of a heap lie anywhere on its obstacles; a big one (a stand, a rock) is only that of what stands in its middle
+  const fixed = (c, x, y) => { const at = (A, n) => { if (A) for (let i = 0; i < A.length; i += n) if (Math.abs(A[i] - x) < 0.02 && Math.abs(A[i + 1] - y) < 0.02) return true; return false; }; return at(c.wood, 4) || at(c.trees, 3) || !!c.poles?.some((p) => Math.abs(p.x - x) < 0.02 && Math.abs(p.y - y) < 0.02); };
+  /** Does the obstacle i of block c, which belongs at (x, y), go with what was taken? */
+  function goes(c, i, x, y, gone) {
+    if (fixed(c, x, y)) return false; for (const [name, k] of T.standing(null, x, y, 4)) { if (k.z > 1 || FLAT.test(k.kind?.name || name)) continue; const F = feet(k.kind?.name || name, k.x, k.y, k.h), d = dist(F, x, y); if (d < own) return false; if (d > near(c.posts[i + 2])) continue;
+      let has = false; for (let j = 0; j < c.posts.length && !has; j += 3) has = j !== i && c.posts[j + 2] > 0 && dist(F, gone?.get(j) ?? c.posts[j], c.posts[j + 1]) < own; if (!has) return false; } return true; // it has none of its own: this one is shared
+  }
+  /** Puts the obstacles of a block right; only those near t, if it is given. */
+  function clear(c, t = null) {
+    const P = c.posts; let gone = away.get(c), back = false; if (!mine.size && !gone?.size) return; const G = [...mine].filter((q) => !(q.z > 1) && !FLAT.test(q.name)).map((q) => q.feet);
+    for (let i = 0; i < P.length; i += 3) {
+      if (t && Math.abs(P[i + 1] - t.y) > 4) continue; if (!(P[i + 2] > 0)) { gone?.delete(i); continue; } const was = gone?.get(i); if (P[i] > 1e6 && was === undefined) continue; const x = P[i] > 1e6 ? was : P[i], y = P[i + 1]; if (t && Math.abs(x - t.x) > 4) continue;
+      if (G.some((F) => dist(F, x, y) < near(P[i + 2])) && goes(c, i, x, y, gone)) { if (!gone) away.set(c, (gone = new Map())); gone.set(i, x); P[i] = 1e7; } else if (was !== undefined) { gone.delete(i); if (P[i] > 1e6) { P[i] = x; back = true; } }
+    }
+    if (back) P.push(1e7, 0, 0);
+  }
+  const all = (t) => { for (const c of streets.chunks.values()) if (c.posts) clear(c, t); };
+  const take = (x, y, kind = null, r = 0.6) => {
+    const t = T.take(x, y, kind, r); if (!t) return null; t.feet = feet(t.name, t.x, t.y, Math.atan2(t.matrix[1], t.matrix[0])); mine.add(t); all(t);
+    const back = t.giveBack; t.giveBack = () => { if (!back()) return false; mine.delete(t); all(t); return true; }; return t;
+  };
+  return { clear, take, giveBack: () => T.giveBack() };
+}
 
 export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
-  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), S1 = new Map();
+  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), drifts = createDrifts({ streets, low, group }), S1 = new Map();
   for (const [k, [model, o]] of Object.entries(LISTS)) herds[k] = T.sort(model, o); let lamp = T.live(), ver = -1;
   herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
   T.ready.then(async () => {
@@ -48,7 +80,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   // steam: soft balls that rise, grow and drift
   const PUFF = low ? 10 : 22, puffT = canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,.5)'); r.addColorStop(0.5, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
   const puffG = new THREE.InstancedBufferGeometry(); puffG.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); puffG.setIndex([0, 1, 2, 0, 2, 3]); const puffA = new THREE.InstancedBufferAttribute(new Float32Array(16 * PUFF * 4), 4); puffG.setAttribute('seat', puffA); puffG.instanceCount = 0;
-  const puffM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: puffT }, uT: { value: 0 }, uC: { value: new THREE.Color() } }, vertexShader: 'attribute vec4 seat; uniform float uT; varying vec2 vU; varying float vA; void main(){ float k=fract(uT*.16+seat.w), s=.25+k*1.7; vec3 p=seat.xyz+vec3(sin(seat.w*40.+uT*.7)*.25*k+k*k*1.6,cos(seat.w*31.+uT*.5)*.25*k+k*k*.7,k*4.2); vec4 v=viewMatrix*vec4(p,1.); float a=seat.w*20.+uT*.2; v.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*s; vU=position.xy*.5+.5; vA=smoothstep(0.,.08,k)*(1.-k)*(1.-k)*smoothstep(.4,2.,-v.z); gl_Position=projectionMatrix*v; }', fragmentShader: 'uniform sampler2D t; uniform vec3 uC; varying vec2 vU; varying float vA; void main(){ gl_FragColor=vec4(uC,texture2D(t,vU).a*vA*.85); }' }); litSteam(puffM); const puffs = new THREE.Mesh(puffG, puffM); puffs.frustumCulled = false; puffs.renderOrder = 20; group.add(puffs); const stacks = new Map();
+  const puffM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: puffT }, uT: { value: 0 }, uC: { value: new THREE.Color() } }, vertexShader: 'attribute vec4 seat; uniform float uT; varying vec2 vU; varying float vA; void main(){ float k=fract(uT*.16+seat.w), s=.25+k*1.7; vec3 p=seat.xyz+vec3(sin(seat.w*40.+uT*.7)*.25*k+k*k*1.6,cos(seat.w*31.+uT*.5)*.25*k+k*k*.7,k*4.2); vec4 v=viewMatrix*vec4(p,1.); float a=seat.w*20.+uT*.2; v.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*s; vU=position.xy*.5+.5; vA=smoothstep(0.,.08,k)*(1.-k)*(1.-k)*smoothstep(.4,2.,-v.z); /*hill:stand*/gl_Position=projectionMatrix*v; }', fragmentShader: 'uniform sampler2D t; uniform vec3 uC; varying vec2 vU; varying float vA; void main(){ gl_FragColor=vec4(uC,texture2D(t,vU).a*vA*.85); }' }); litSteam(puffM); const puffs = new THREE.Mesh(puffG, puffM); puffs.frustumCulled = false; puffs.renderOrder = 20; group.add(puffs); const stacks = new Map();
 
   const LAMP = [4.1, 3.85, 3.3], rows = (a, st, f) => { const o = []; for (let i = 0; i < a.length; i += st) { const r = f ? f(a, i) : [a[i], a[i + 1], Z, a[i + 2], 1]; if (r) o.push(r); } return o; }, posts = new Map();
   streets.on.add.push((c) => {
@@ -64,7 +96,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     if (W2.length) { herds.walkbox.add(k, W2.map((w) => [w.x, w.y, Z + 2.55, w.th, 1])); herds.post.add(`${k}w`, W2.map((w) => [w.x - Math.cos(w.th) * 0.12, w.y - Math.sin(w.th) * 0.12, Z - 0.75, 0, 1])); c.walkSigns = W2; }
     { const B = c.body.geometry, A = B.attributes, R = rockPosts(A.position.array, A.kind.array, B.index.array); for (let i = 0; i < R.length; i += 3) c.posts.push(R[i] + c.ox, R[i + 1] + c.oy, R[i + 2]); }
     for (let i = 0; i < P.benches.length; i += 4) if (P.benches[i + 3] === 2) for (const o of [-0.8, 0.8]) c.tops[c.posts.length / 3] = 1.05, c.posts.push(P.benches[i] - Math.sin(P.benches[i + 2]) * o, P.benches[i + 1] + Math.cos(P.benches[i + 2]) * o, 0.42); // the ends of the long park benches
-    jobs.set(k, dressUp(k, c));
+    jobs.set(k, dressUp(k, c)); clear(c);
     // light on the ground
     const L = rows(P.lamps, 4, (a, i) => (a[i + 3] === 2 ? [a[i], a[i + 1], 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0] : old ? [a[i] + Math.cos(a[i + 2]) * 1.25, a[i + 1] + Math.sin(a[i + 2]) * 1.25, 17, 4.4, 3.4, 2.05, 0, 0, 0, 5.33, 0, 0] : [a[i] + Math.cos(a[i + 2]) * 2.2, a[i + 1] + Math.sin(a[i + 2]) * 2.2, 20, LAMP[0], LAMP[1], LAMP[2], 0, 0, 0, 8.9, -Math.sin(a[i + 2]), Math.cos(a[i + 2])])); for (let i = 0; i < P.kiosks.length; i += 4) L.push(...lightBox(P.kiosks[i], P.kiosks[i + 1], P.kiosks[i + 2] + Math.PI / 2)); for (let i = 0; i < P.shelters.length; i += 4) L.push(...lightBox(P.shelters[i] + Math.sin(P.shelters[i + 2]) * 2.07, P.shelters[i + 1] - Math.cos(P.shelters[i + 2]) * 2.07, P.shelters[i + 2] + Math.PI / 2, { half: 0.52, z0: 0.44, z1: 2.45, off: 0.08, k: 0.8 }));
     const F = c.fronts, G = []; for (let i = 0; i < F.length; i += 11) { if (!F[i + 6]) continue; const ax = F[i], ay = F[i + 1], bx = F[i + 2], by = F[i + 3], l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, n = Math.max(1, Math.round(l / 7)); for (let q = 0; q < n; q++) { const f = (q + 0.5) / n, tone = Math.abs(Math.sin(ax * 3.1 + q * 7.7)); G.push([ax + (bx - ax) * f + nx * 0.3, ay + (by - ay) * f + ny * 0.3, 9, 2.6 + tone, 2.2 + tone * 0.6, 1.4 + (1 - tone) * 1.2, nx, ny]); } }
@@ -82,7 +114,8 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23', weekday: 'short' }), DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], when = (ms) => { let hour = 12, day2 = 1; for (const q of NY.formatToParts(ms)) if (q.type === 'hour') hour = +q.value; else if (q.type === 'weekday') day2 = DAYS.indexOf(q.value); return { hour, day: day2 }; };
   let clock = when(Date.now()), clockT = 0, fixed = null; const BITE = low ? 0.7 : 1.1; // milliseconds a frame may give to the rules
   /** Rows into a list and their round obstacles into the block; what the same list put there before goes first. */
-  function put(c, list, k, rows, P = []) { const q = c.mine || (c.mine = {}), was = q[list]; if (was) for (let i = was[0]; i < was[1]; i++) c.posts[i * 3] = 1e7; const from = c.posts.length / 3; for (const [x, y, r, top] of P) { c.tops[c.posts.length / 3] = top; c.posts.push(x, y, r); } q[list] = [from, c.posts.length / 3]; herds[list].add(k, rows); }
+  function put(c, list, k, rows, P = []) { const q = c.mine || (c.mine = {}), was = q[list]; if (was) for (let i = was[0]; i < was[1]; i++) { c.posts[i * 3] = 1e7; c.posts[i * 3 + 2] = 0; } const from = c.posts.length / 3; for (const [x, y, r, top] of P) { c.tops[c.posts.length / 3] = top; c.posts.push(x, y, r); } q[list] = [from, c.posts.length / 3]; herds[list].add(k, rows); clear(c); }
+  const lifted = makeWay(streets, T), { clear } = lifted;
   const open = (r) => { const [a, b] = r[9].open || [8, 20], h = clock.hour; return a < b ? h >= a && h < b : h >= a || h < b; };
   /** What the rules add to a block: what always stands there, what stands there in the day, what was put out for the lorry. */
   const jobs = new Map(); // block -> the work that is left there, done in small bites: a block costs more than one frame has
@@ -123,12 +156,12 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     walkers.forEach((w, i) => { const [v, left] = ped(w.g, phase(w.n.x, w.n.y, T2)), n = Math.ceil(left), q = v === 1 ? `1${n}${s & 1}` : `${v}`; if (q === w.s) return; w.s = q; for (let p = 0; p < 3; p++) lamp.at(lights.length + i * 3 + p, face(w, p, v, n, v === 1 && s & 1)); });
   }
   return {
-    group, herds, things: T, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
+    group, herds, things: T, /** Takes one thing off the street and out of the way; its use is explained at the top of things/index.js. */ take: lifted.take, giveBack: lifted.giveBack, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
     /** For looking at another hour than the real one: at(hour, day of the week); at() goes back. */
     at(hour, day2 = 1) { fixed = hour === undefined ? null : { hour, day: day2 }; clockT = 0; },
     update(ctx) {
-      let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
-      if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = Math.max(0, Math.min(1, (n - 0.15) / 0.35)); lamps.update(ctx.player.x, ctx.player.y, GLOW.value * 1.5);
+      drifts.update(ctx.dt, ctx.player.x, ctx.player.y); let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
+      if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = ctx.env.glow; lamps.update(ctx.player.x, ctx.player.y, ctx.env.lamps > 0.004 ? ctx.env.lamps * 1.5 : 0);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
       if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }

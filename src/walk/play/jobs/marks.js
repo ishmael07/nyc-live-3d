@@ -1,7 +1,7 @@
 // Where to go, in the world: a ring on the ground and a soft column of light over it, and a small pointer over people and vehicles. Three meshes, drawn once each.
 import * as THREE from 'three';
 export const GOLD = '#ffd23c', BLUE = '#5aa8ff', RED = '#ff6a55', GREEN = '#7ddc7a';
-const MAX = 24, VERT = 'varying vec3 q; varying vec3 c; void main(){ q=position; c=instanceColor; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }';
+const MAX = 24, VERT = 'varying vec3 q; varying vec3 c; void main(){ q=position; c=instanceColor; /*hill:stand*/gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }';
 export function createMarks(group) {
   let made = null; const M = new THREE.Matrix4(), C = new THREE.Color(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1); let t = 0;
   function make() {

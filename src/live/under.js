@@ -23,7 +23,7 @@ varying vec2 vUv; varying vec3 vN, vC, vW; varying vec4 vT, vR; varying vec4 vF;
 #ifdef OPEN
 varying vec3 vWpos;
 #endif
-void main() { vUv = uv; vN = nt.xyz; vC = tint.rgb * tint.rgb * 4.; vT = tc; vR = rows; vF = fr; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+void main() { vUv = uv; vN = nt.xyz; vC = tint.rgb * tint.rgb * 4.; vT = tc; vR = rows; vF = fr; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; /*hill:level*/gl_Position = projectionMatrix * viewMatrix * w;
 #ifdef OPEN
   vWpos = vW;
 #endif

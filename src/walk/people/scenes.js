@@ -4,6 +4,7 @@
 import { stage } from './gear.js';
 import { tradesmen } from './trade.js';
 import { part } from './cast.js';
+import { year } from '../../year.js';
 const TAU = Math.PI * 2, Z = 0.15;
 const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 
@@ -55,7 +56,7 @@ export function square(c, open, hot, { kerb, blocked, lane }) {
       if (A.length < count * 0.6) continue; add(x, y, a, move, need, { fixed: true, as }); for (const [u, v, h, k] of A) add(u, v, h + (hash(u, v, 3) - 0.5) * 0.5, does[Math.floor(hash(u, v, 4) * does.length)], need + 0.02 * k, move === 'guitar' ? { song: hash(x, y, 6), claps: hash(u, v, 5) < 0.82 } : undefined); return; }
   };
   if (hot > 0.3 && n > 24) { act(200, 'guide', 7 + Math.floor(hash(c.i, c.j, 57) * 6), 1.7, 3.2, 3.4, 0.4, ['listen', 'gaze', 'stand', 'photo', 'gaze', 'cold', 'listen', 'read']); if (hash(c.i, c.j, 58) < 0.35 + hot * 0.4) act(300, 'guitar', 5 + Math.floor(hash(c.i, c.j, 59) * 5), 2.5, 4, 2.6, 0.45, ['stand', 'cold', 'stand', 'photo', 'listen', 'stand'], 'music'); }
-  if (new Date().getMonth() === 11 && hot > 0.4 && n > 16 && hash(c.i, c.j, 61) < 0.3 + hot * 0.4) act(400, 'pose', 3 + Math.floor(hash(c.i, c.j, 62) * 3), 1.5, 2.6, 1.7, 0.35, ['photo', 'stand', 'photo', 'listen'], 'santa'); // before Christmas a Santa stands on the busy squares
+  if (year.date.getMonth() === 11 && hot > 0.4 && n > 16 && hash(c.i, c.j, 61) < 0.3 + hot * 0.4) act(400, 'pose', 3 + Math.floor(hash(c.i, c.j, 62) * 3), 1.5, 2.6, 1.7, 0.35, ['photo', 'stand', 'photo', 'listen'], 'santa'); // before Christmas a Santa stands on the busy squares
   for (let m = 0, step = n > 9 ? 7919 % n || 1 : 1; m < n && out.length < 46; m++) { const i = ((m * step) % n) * 2;
     const r = hash(open[i], open[i + 1], 51) / (0.012 + 0.10 * hot); if (r > 1) continue; const x = open[i] + (hash(open[i], open[i + 1], 52) - 0.5) * 2, y = open[i + 1] + (hash(open[i], open[i + 1], 53) - 0.5) * 2, a0 = hash(x, y, 54) * TAU, kind = hash(x, y, 55), need = 0.28 + r * 0.8;
     if (kind < 0.46) { const n = kind < 0.24 ? 2 : kind < 0.39 ? 3 : 4, R = 0.34 + n * 0.09, id = `s${c.i},${c.j},${i}`, A = []; for (let k = 0; k < n; k++) A.push([x + Math.cos(a0 + (k / n) * TAU) * R, y + Math.sin(a0 + (k / n) * TAU) * R]); if (A.every((q) => free(...q))) A.forEach((q, k) => add(...q, a0 + (k / n) * TAU + Math.PI + (n === 2 ? 0.22 : 0), 'listen', need, { talk: id, turn: k, of: n, tune: hash(x, y, 57) })); }
@@ -69,12 +70,12 @@ export function createScenes({ streets, me, make, low, hours, env, ground, heat 
   streets.on.add.push((c) => all.set(`${c.i},${c.j}`, { c, people: null })); streets.on.drop.push((c) => { const k = `${c.i},${c.j}`; for (const p of all.get(k)?.people || []) { p.leave = true; p.d = 1e9; } all.delete(k); });
   /** Who stands in one square of the map. False while the ground is not known yet. */
   function fill(s) {
-    const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: streets.blocked, lane: ground.lane }) : [])]) {
+    const r = ground?.find(s.c.ox + 58, s.c.oy + 58), hot = heat ? heat(s.c.ox + 58, s.c.oy + 58)[0] : 0; if (r && ground.calm && !ground.calm(r)) return false; const L = []; for (const q of [...plan(s.c, streets, hot), ...(r ? square(s.c, ground.spots(r).open, hot, { kerb: streets.kerb, blocked: (x, y) => streets.blocked(x, y) || !!ground.sea?.(x, y), lane: ground.lane }) : [])]) {
       L.push(one(q, L)); } for (const p of L) if (p.talk) p.crew = L.filter((o) => o.talk === p.talk); s.people = L; return true;
   }
   /** Somebody for a place of the plan. L: who is there already. */
   function one(q, L) {
-    const near = (d) => L.some((o) => o.as && o.as === q.as && Math.abs(o.x - q.x) < d && Math.abs(o.y - q.y) < d), look = near(45) ? null : part(q.as, new Date().getMonth()); /* the same man is not at two carts of a corner */ let p = null; for (let k = 0; k < 6; k++) { p = make((q.seed + k * 0.1371) % 1, look); if (!L.some((o) => o.set === p.set && Math.abs(o.x - q.x) < 25 && Math.abs(o.y - q.y) < 25)) break; } // nobody has a double next to him
+    const near = (d) => L.some((o) => o.as && o.as === q.as && Math.abs(o.x - q.x) < d && Math.abs(o.y - q.y) < d), look = near(45) ? null : part(q.as, year.date.getMonth()); /* the same man is not at two carts of a corner */ let p = null; for (let k = 0; k < 6; k++) { p = make((q.seed + k * 0.1371) % 1, look); if (!L.some((o) => o.set === p.set && Math.abs(o.x - q.x) < 25 && Math.abs(o.y - q.y) < 25)) break; } // nobody has a double next to him
     Object.assign(p, { ...q, top: 0, v: 0, speed: 0, busy: q.move, ox: q.x, oy: q.y, luck: hash(q.x, q.y, 71), open: 0, on: false, leave: false, gone: 1 }); if (!q.seat && !q.small && !q.raised) p.z = streets.height?.(q.x, q.y) ?? q.z; if (q.small) p.h = Math.min(p.h, 0.92); p.ph = q.seed; if (q.move === 'cold' && p.style !== 'pocket' && !p.female) p.move = p.busy = 'stand'; if (q.tall < 1) p.h = Math.min(p.h, q.tall); return p;
   }
   /** The small carts and tables come later than the street and go in the evening, and with them whoever sells there and whoever looks at the wares. */

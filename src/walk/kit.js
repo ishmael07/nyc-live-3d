@@ -33,7 +33,7 @@ export class Kit {
 export const GLOW = { value: 0 };
 export function kitMaterial(o = {}) {
   const { extra, ...rest } = o, m = new THREE.MeshStandardMaterial({ vertexColors: true, ...rest });
-  m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit;');
+  /*hill:stand*/ m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit; uniform float uGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vKit.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow;'); extra?.(s); };
   m.customProgramCacheKey = () => `kit${extra || ''}`; return shade(m, { wet: 0.5, up: true });
 }

@@ -1,0 +1,118 @@
+// How high the ground of New York lies, in metres over the sea (NAVD88). The logic of the walk mode stays flat: its z is the height above this ground, which is only added when things are drawn.
+// Files and their making: scripts/17_height.py. No three.js in here, so the page, its workers and the tests ask the same numbers. While `hills.on` is false every answer is 0 and nothing is fetched.
+//
+//   hills.start({ base })            base: address of data/map/. A worker gets { base, on } from the page: hills.plain()
+//   await hills.load(tx, ty)         the square of 926 m, before its ground is shown;  await hills.around(x, y): all squares within 1.1 km, and the far picture
+//   hills.h(x, y)                    metres; bilinear between points 4.82 m apart, the same sum as in the shader
+//   hills.grade(x, y, out)           [dz/dx, dz/dy], smooth: from differences at the points
+//   hills.eye(x, y)                  where the camera stands: from 1.0 to 1.1 km the fine ground melts into the far one (48 m). Without an eye (workers, tests) the fine one holds wherever it is loaded
+import { decompressSync } from 'fflate';
+import { OX, OY, MERC_PER_M } from './geo.js';
+import { openTiles, dataUrl } from './city/source.js';
+
+const { floor, hypot, max, min } = Math, Z = 15, N = 2 ** Z, SIZE = 1 / N / MERC_PER_M;
+export const CELLS = 192, RING = CELLS + 3, CELL = SIZE / CELLS, STEP = 0.02, MELT = [1000, 1100]; // cells per side of a street tile; its points with one more all round; metres; metres per whole number in the files
+const AX = OX / MERC_PER_M, AY = (1 - OY) / MERC_PER_M, KEEP = 40; // the world's south-west corner; squares kept (76 KB each)
+
+// ------------------------------------------------------------------ files
+const reader = (d) => {
+  let p = 0; const vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r += (b & 127) * 2 ** s; s += 7; } while (b & 128); return r; };
+  const block = () => { const l = vi(), a = d.subarray(p, p + l); p += l; return a; };
+  return { block, nums: (zig, sum) => { const q = reader(block()), o = []; let t = 0; while (q.more()) { const r = q.vi(), v = zig ? (r % 2 ? -(r + 1) / 2 : r / 2) : r; o.push(sum ? (t += v) : v); } return o; }, vi, more: () => p < d.length };
+};
+const plainBytes = (d) => { const u = d instanceof Uint8Array ? d : new Uint8Array(d); return u[0] === 31 && u[1] === 139 ? decompressSync(u) : u; };
+/** n x n whole numbers: every one is guessed from its three older neighbours, the low halves of what is left come first, then the high ones. */
+export function unfold(lo, hi, n) {
+  const h = new Int16Array(n * n); for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { const r = lo[k] | (hi[k] << 8), v = (r >> 1) ^ -(r & 1), l = i ? h[k - 1] : 0, b = j ? h[k - n] : 0; h[k] = v + (i && j ? l + b - h[k - n - 1] : l + b); }
+  return h;
+}
+/** One square: { h: RING x RING heights in steps of 2 cm, rows from the south-west, first row and column one cell outside, lines() }. */
+export function readTile(bytes) {
+  const q = reader(plainBytes(bytes)), [version, n] = q.nums(); if (version !== 1 || n !== RING) throw new Error(`height: version ${version}`);
+  const h = unfold(q.block(), q.block(), n), rest = [q.block(), q.block(), q.block()]; return { h, lines: () => readLines(rest) };
+}
+/** What does not fit on a grid, for meshes of its own (metres from the tile's south-west corner, heights over the sea):
+ *  walls   retaining walls { p: [x, y, left, right, ...] }: the ground 2.5 m to the left and to the right of the line, seen along it
+ *  stairs  step streets { name, w, p: [x, y, z, ...] }, from the lower end up; a street that crosses a border belongs to the square of its middle
+ *  gaps    streets on small bridges: two streets, one over the other, and a grid has room for one. { name, w, p: [x, y, z, ...], other, kind }
+ *          kind 0  the grid was closed up to this deck (or a deck that stood in it was taken away); other: the lowest real ground under it
+ *          kind 1  a street or water runs below: the grid keeps that, this deck is missing in it;  kind 2  the grid keeps the hill above (its top: other), this street goes through it and needs a tunnel */
+function readLines([a, b, c]) {
+  const U = SIZE / 32768, path = (q, zs, step) => { const n = q.nums(), x = q.nums(true, true), y = q.nums(true, true), z = Array.from({ length: zs }, () => q.nums(true, true)); let k = 0; return n.map((m) => { const p = new Float32Array(m * (2 + zs)); for (let i = 0; i < m; i++, k++) { p[i * (2 + zs)] = x[k] * U; p[i * (2 + zs) + 1] = y[k] * U; for (let s = 0; s < zs; s++) p[i * (2 + zs) + 2 + s] = z[s][k] * step; } return p; }); };
+  const named = (d, extra) => { const q = reader(d), names = new TextDecoder().decode(q.block()).split('\n'), w = q.nums(), u = extra ? q.nums(true) : null, k = extra ? q.nums() : null; return path(q, 1, 0.02).map((p, i) => ({ name: names[i], w: w[i] / 10, p, ...(u ? { other: u[i] * 0.05, kind: k[i] } : {}) })); };
+  return { walls: path(reader(a), 2, 0.05).map((p) => ({ p })), stairs: named(b), gaps: named(c, true) };
+}
+/** The whole region: { n, x, y, cell, h }. */
+export function readFar(bytes) {
+  const d = plainBytes(bytes), v = new DataView(d.buffer, d.byteOffset, d.length); if (v.getUint32(0, true) !== 0x31524648) throw new Error('height-far: another file'); const n = v.getUint32(4, true), m = n * n;
+  return { n, x: v.getFloat64(8, true), y: v.getFloat64(16, true), cell: v.getFloat64(24, true), h: unfold(d.subarray(32, 32 + m), d.subarray(32 + m, 32 + 2 * m), n) };
+}
+/** Feet of the houses of one square, in the order of its records (src/walk/city/solids.js). sum: the check number of names.js; another sum means that the houses were baked anew and these numbers belong to others.
+ *  of(i) = { base: ground at the door, low, high: lowest and highest ground round the house (all in metres over the sea), floor: lowest floor in use over the ground at the door or null when nobody measured it, cellar: true | false | null } */
+export function readFeet(bytes) {
+  const q = reader(plainBytes(bytes)), [version, n, sum] = q.nums(); if (version !== 1) throw new Error(`feet: version ${version}`); const base = q.nums(true, true), low = q.block(), high = q.block(), fl = q.block(), bits = q.block();
+  return { n, sum, of: (i) => (i >= 0 && i < n ? { base: base[i] * STEP, low: base[i] * STEP - low[i] / 20, high: base[i] * STEP + high[i] / 20, floor: fl[i] === 255 ? null : (fl[i] - 100) / 20, cellar: bits[i] & 1 ? !!(bits[i] & 2) : null } : null) };
+}
+
+// ------------------------------------------------------------------ the ground
+const tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
+let base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0;
+/** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
+const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
+const mix = (a, b, c, d, u, v) => { const p = a + (b - a) * u; return p + (c + (d - c) * u - p) * v; };
+function fine(x, y) { // NaN where nothing is loaded
+  const gx = (x + AX) / CELL, gy = (y + AY) / CELL, i = floor(gx), j = floor(gy), X = floor(i / CELLS), Y = floor(j / CELLS), h = square(X, Y); if (!h) return NaN;
+  const k = (j - Y * CELLS + 1) * RING + i - X * CELLS + 1; return mix(h[k], h[k + 1], h[k + RING], h[k + RING + 1], gx - i, gy - j) * STEP;
+}
+function coarse(x, y) {
+  if (!far) return 0; const n = far.n, gx = max(0, min(n - 1.0001, (x - far.x) / far.cell)), gy = max(0, min(n - 1.0001, (y - far.y) / far.cell)), i = floor(gx), j = floor(gy), k = j * n + i, h = far.h; return mix(h[k], h[k + 1], h[k + n], h[k + n + 1], gx - i, gy - j) * STEP;
+}
+function slope(h, k, n, u, v, c, o) { // differences over two cells at the four points round the place, k = the south-west one
+  const s = STEP / (2 * c), a = k, b = k + 1, d = k + n, e = k + n + 1;
+  o[0] = mix(h[a + 1] - h[a - 1], h[b + 1] - h[b - 1], h[d + 1] - h[d - 1], h[e + 1] - h[e - 1], u, v) * s; o[1] = mix(h[a + n] - h[a - n], h[b + n] - h[b - n], h[d + n] - h[d - n], h[e + n] - h[e - n], u, v) * s; return o;
+}
+function fineSlope(x, y, o) {
+  const gx = (x + AX) / CELL, gy = (y + AY) / CELL, i = floor(gx), j = floor(gy), X = floor(i / CELLS), Y = floor(j / CELLS), h = square(X, Y); return h ? slope(h, (j - Y * CELLS + 1) * RING + i - X * CELLS + 1, RING, gx - i, gy - j, CELL, o) : null;
+}
+function coarseSlope(x, y, o) {
+  if (!far) { o[0] = o[1] = 0; return o; } const n = far.n, gx = max(1, min(n - 2.0001, (x - far.x) / far.cell)), gy = max(1, min(n - 2.0001, (y - far.y) / far.cell)), i = floor(gx), j = floor(gy); return slope(far.h, j * n + i, n, gx - i, gy - j, far.cell, o);
+}
+/** How much of the far ground is in the picture at a place: 0 near the eye, 1 from 1.1 km. The shader takes the same straight line. */
+export const melt = (x, y) => (eyed ? max(0, min(1, (hypot(x - ex, y - ey) - MELT[0]) / (MELT[1] - MELT[0]))) : 0);
+const two = [0, 0];
+const drop = () => { if (tiles.size <= KEEP) return; for (const k of tiles.keys()) { if (tiles.size <= KEEP) break; tiles.delete(k); asked.delete(k); } last = -1; };
+const forget = (m, k, p) => { p.catch(() => { if (m.get(k) === p) m.delete(k); }); return p; };
+const open = (name) => (files[name] ||= openTiles(base + name));
+
+export const hills = {
+  on: typeof document !== 'undefined' && /[?&]hills=(1|check)\b/.test(globalThis.location?.search || ''), // off for players until houses, things and rails stand on it
+  /** `files`: for the tests, open PMTiles by file name, and `far`: the bytes of height-far.bin. */
+  start(o = {}) { if (o.base !== undefined) base = new URL(o.base, globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/').href; /* whole, because a worker lives at another address */ if (o.on !== undefined) hills.on = !!o.on; if (o.files) files = { ...files, ...o.files }; if (o.far) far = readFar(o.far); return hills; },
+  /** What a worker needs to give the same answers. */
+  plain: () => ({ base, on: hills.on }),
+  load(tx, ty) {
+    if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
+    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? readTile(r.data) : null; if (t && asked.has(k)) hills.set(tx, ty, t); return t; }); asked.set(k, p); return forget(asked, k, p);
+  },
+  far() {
+    if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;
+  },
+  /** Everything the ground needs round a place. */
+  around(x, y, r = MELT[1] + 30) {
+    if (!hills.on) return Promise.resolve([]); const jobs = [hills.far()], a = floor((x + AX - r) / SIZE), b = floor((x + AX + r) / SIZE), c = floor((y + AY - r) / SIZE), d = floor((y + AY + r) / SIZE); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) jobs.push(hills.load(i, N - 1 - j)); return Promise.all(jobs);
+  },
+  set(tx, ty, t) { const k = key(tx, ty); tiles.delete(k); if (t) tiles.set(k, t); last = -1; drop(); },
+  has: (tx, ty) => tiles.has(key(tx, ty)),
+  /** The square as it was read: for the texture of the shader and for the walls and stairs in it. */
+  tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
+  feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > KEEP) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
+  eye(x, y) { if (x === undefined) eyed = false; else { eyed = true; ex = x; ey = y; } },
+  h(x, y) { if (!hills.on) return 0; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : f; },
+  /** The fine ground wherever the eye is: for heights that are worked out once and kept. */
+  true(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : f; },
+  grade(x, y, out = [0, 0]) {
+    if (!hills.on) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
+  },
+  /** Forgets everything (tests, a closed walk). */
+  clear() { tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
+};

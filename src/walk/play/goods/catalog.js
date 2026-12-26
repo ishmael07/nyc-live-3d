@@ -1,5 +1,6 @@
 // Everything one can buy, find, carry, eat and wear: about two hundred things with what they cost in New York today. Pure tables, no browser needed.
 // All titles, shops and makers are invented. Prices in cents.
+import { year } from '../../../year.js';
 /** price: usual price | heal: health it gives back | n: bites or sips | caf: how awake it makes | rich: how sleepy much of it makes | hot: it steams | waste: what stays in the hand | crumbs: pigeons care | m: [first, last month, 1..12] it is sold
  *  here: eaten at the counter, not carried out | slot, wear: where it is worn and what that changes on the body | use: what the bag offers | art: [shape, ...colors], drawn in icons.js and built in models.js */
 const F = (name, price, heal, art, note, o) => ({ name, price, kind: 'food', heal, n: 5, waste: 'napkin', crumbs: 1, art, note, ...o }), D = (name, price, heal, art, note, o) => ({ name, price, kind: 'drink', heal, n: 6, waste: 'cup', art, note, ...o });
@@ -348,7 +349,7 @@ export const seasonal = (q, month) => !q.m || (q.m[0] <= q.m[1] ? month >= q.m[0
 /** Which kitchen a place has: its name says it, or its number does. */
 export function kitchen(trade, seed = 0, name = '') { for (const [re, k] of NAMES) if (re.test(name)) return k; const L = trade === 'fast' ? QUICK : COOKS; return L[Math.floor(hash(seed) * L.length)]; }
 /** What a shop has today: ids. The same shop always has the same things, only the season and the hour change them. */
-export function stock(trade, seed = 0, { month = new Date().getMonth() + 1, hour = 14, name = '' } = {}) {
+export function stock(trade, seed = 0, { month = year.date.getMonth() + 1, hour = 14, name = '' } = {}) {
   let L = trade === 'restaurant' || trade === 'fast' ? KITCHEN[kitchen(trade, seed, name)] : trade === 'cart' && hour < 10 ? [...TRADE.morning, ...TRADE.cart.slice(0, 5)] : TRADE[trade] || TRADE.deli;
   if (L === KITCHEN.pizza && hash(seed + 5) < 0.3) L = ['dollar', ...L.slice(1)]; // two for three dollars, standing
   if (trade === 'cafe' || trade === 'bakery') { const k = NAMES.find(([re]) => re.test(name))?.[1]; if (k === 'bagels' || k === 'tea' || k === 'sweets') L = [...KITCHEN[k], ...L.slice(0, 5)]; } L = [...new Set(L)].filter((id) => ITEMS[id] && seasonal(ITEMS[id], month));

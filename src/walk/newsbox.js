@@ -44,7 +44,7 @@ export function boxFaces() { const k = new Kit(), w = 0.21, m = 1 - 150 / 384; k
 /** A material for a sheet of pictures: which one is shown stands in the red of the instance colour; faces drawn with u above 2 show the one three further on. `lit`: how strongly it shines at night. */
 function sheet(canvas, cols, rows, lit, o) {
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map, ...o }), n = cols * rows;
-  m.onBeforeCompile = (s) => {
+  /*hill:stand*/ m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       #ifdef USE_INSTANCING_COLOR
       { float f=step(1.5,uv.x), n=mod(floor(instanceColor.r+.5)+f*3.,${n}.); vMapUv=vec2((uv.x-2.*f+mod(n,${cols}.))/${cols}.,1.-(floor(n/${cols}.)+1.-uv.y)/${rows}.); }
@@ -59,7 +59,7 @@ const UPRIGHT = POSTERS.map((p, i) => i).filter((i) => POSTERS[i][0] === 1 && PO
 export const ADS = UPRIGHT.length;
 export function adMaterial(low) {
   const none = new THREE.DataTexture(new Uint8Array([16, 17, 20, 0]), 1, 1); none.colorSpace = THREE.SRGBColorSpace; none.needsUpdate = true; const m = new THREE.MeshStandardMaterial({ map: none, roughness: 0.18 }), U = { uAd: { value: UPRIGHT.map((i) => new THREE.Vector4(...RECTS[i])) }, uInk: { value: UPRIGHT.map((i) => new THREE.Color(POSTERS[i][4])) } }; let asked = false;
-  m.onBeforeCompile = (s) => {
+  /*hill:stand*/ m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uGlow: GLOW }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec4 uAd[${ADS}]; uniform vec3 uInk[${ADS}]; varying vec3 vInk;`).replace('#include <uv_vertex>', `#include <uv_vertex>
       #ifdef USE_INSTANCING_COLOR
       { float f=step(1.5,uv.x); int n=int(mod(floor(instanceColor.r+.5)+f*7.,${ADS}.)+.5); vec4 r=uAd[n]; vInk=uInk[n]; vMapUv=r.xy+vec2(.004+.992*(uv.x-2.*f),.996-.992*uv.y)*r.zw; }

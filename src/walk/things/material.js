@@ -3,18 +3,25 @@
 import * as THREE from 'three';
 import { GLOW } from '../kit.js';
 import { shade } from '../shade.js';
+import { EYES, GLSL_SENSOR } from '../lamps.js';
 
 const PARS = THREE.ShaderChunk.batching_pars_vertex.replace('return float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );', 'bCode=texelFetch(batchingIdTexture,ivec2(x,y),0).r; return float(bCode&16777215u);').replace('#ifdef USE_BATCHING\n', '#ifdef USE_BATCHING\nuint bCode=0u;\n');
 if (!PARS.includes('bCode&16777215u') || !PARS.includes('uint bCode')) console.error('street things: three.js changed its batching code, things/material.js needs a look');
 /** Vertex side: what is special about this copy. */
 export function copyVertex(v) {
-  return v.replace('#include <common>', '#include <common>\nattribute vec4 mixA; uniform highp sampler2D tCopy; varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade;').replace('#include <batching_pars_vertex>', PARS)
-    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; }');
+  return v.replace('#include <common>', `#include <common>\nattribute vec4 mixA; uniform highp sampler2D tCopy; varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform vec2 uEyes; ${GLSL_SENSOR}`).replace('#include <batching_pars_vertex>', PARS)
+    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; if(mixA.z>.75&&vUp>2.75) vCp.w*=clamp((sensor(batchingMatrix[3].xy)-uEyes.x)/uEyes.y,0.,1.); }'); // glass that hangs high belongs to a street lamp, and each has its own moment
 }
 export const FRAG_HEAD = 'varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform float uGlow; uniform sampler2D tGr;';
 const DISSOLVE = '#ifdef FADES\n if(vFade!=0.){ float q_=ignW(gl_FragCoord.xy); if(vFade>0.?q_<vFade:q_>=-vFade) discard; }\n#endif\n';
 const LOOK = /* glsl */ `
- vec4 tA=texture2D(map,vMapUv), tN=texture2D(normalMap,vNormalMapUv); float tMe=smoothstep(.42,.58,tN.a), tAo=vMix.x*(tN.a>.5?clamp((tN.a-.58)/.42,0.,1.):clamp(tN.a/.42,0.,1.)), tRo=tN.b; vec3 tC=tA.rgb*(1.+(vTint-1.)*vMix.y);
+ vec4 tA=texture2D(map,vMapUv), tN=texture2D(normalMap,vNormalMapUv); float tMe=smoothstep(.42,.58,tN.a), tAo=vMix.x*(tN.a>.5?clamp((tN.a-.58)/.42,0.,1.):clamp(tN.a/.42,0.,1.)), tRo=tN.b; 
+ #ifdef CUT
+   float tK=max(vMix.y,step(.3,vTint.r)*step(vTint.r*2.,vTint.b)); /* old leaves: rules.js gives them a tone that nothing else has */
+ #else
+   float tK=vMix.y;
+ #endif
+ vec3 tC=tA.rgb*(1.+(vTint-1.)*tK);
  { vec4 g1=texture2D(tGr,vec2(vMapUv.x*11.+vCp.x,vMapUv.y*5.5+vCp.x*1.7));
  #ifdef RICH
    vec4 g2=texture2D(tGr,vec2(vMapUv.x*43.+vCp.x*3.,vMapUv.y*21.5));
@@ -32,9 +39,9 @@ export function thingMaterial(layer, files, pool, rich) {
   if (layer === 1) m.alphaToCoverage = true; // shade() takes that as the word for thin things: wires finer than a pixel show in some frames
   if (layer === 2) { m.forceSinglePass = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } // what a pane mirrors is not dimmed by how clear it is
   const copy = { get value() { return pool.more; } };
-  m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uGlow: GLOW, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
+  m.defines = { ...m.defines, ...(layer === 0 ? { SOLID: 1 } : {}), ...(layer === 1 ? { CUT: 1 } : {}), ...(rich ? { RICH: 1, FADES: 1 } : {}) };
+  /*hill:stand*/ m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uGlow: GLOW, uEyes: EYES, tGr: { value: files.g }, tCopy: copy }); s.vertexShader = copyVertex(s.vertexShader);
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`).replace('#include <map_fragment>', `${DISSOLVE}${LOOK} diffuseColor=vec4(tC,${layer ? 'tA.a' : '1.'});`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=tMe; roughnessFactor=max(.045,roughnessFactor*tRo);')
       .replace('#include <normal_fragment_maps>', 'vec3 tM=vec3(tN.xy*2.-1.,0.); tM.z=sqrt(max(0.,1.-dot(tM.xy,tM.xy))); normal=normalize(tbn*tM);')

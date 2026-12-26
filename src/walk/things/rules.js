@@ -6,7 +6,7 @@ export const hash = (x, y, k = 0) => { const v = sin(x * 12.9898 + y * 78.233 + 
 /** How much room things of the city's lists take, metres round them. */
 const ROOM = { lamps: 0.45, hydrants: 1.2, bins: 0.6, mail: 0.7, boxes: 1.1, kiosks: 0.9, meters: 0.4, racks: 1.1, stops: 0.4, stands: 2.2, shelters: 2.9, benches: 1.4, alarms: 0.5, drains: 0.8 }, WIDE = { hydrants: 2.4 };
 const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; }; // the long rules come as generators that stop often: props.js gives them a millisecond per frame
-const at = (x, y, h, z = Z, k = 1, more = null) => [x, y, z, h, k, 1, 1, 1, k, more || {}];
+const at = (x, y, h, z = Z, k = 1, more = null) => { const o = [x, y, z, h, k, 1, 1, 1, k, more || {}]; if (more?.kind?.[2] === 'a' && /^leaves/.test(more.kind)) { const q = 0.42 + 0.26 * hash(x, y, 9); o[5] = q; o[6] = q * 1.12; o[7] = q * 2.5; } return o; }; // leaves on the street are weeks old: brown and grey, not gold
 
 /** What already stands on a block. W: { kerb(x, y, g), blocked(x, y) } */
 export function floorOf(c) {

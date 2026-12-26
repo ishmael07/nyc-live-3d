@@ -6,9 +6,10 @@ import { parkAt } from '../../parks.js';
 import { words, borough } from './say.js';
 import { SIGHTS, open as openStories } from './places.js';
 import { subway, isGrid, sight } from './ways.js';
+import { year } from '../../../year.js';
 
 export const sights = SIGHTS.map(([name, lng, lat]) => { const [x, y] = toLocal(lng, lat); return { name, x, y }; }), stories = () => openStories(toLocal);
-const MEAN = [33, 35, 42, 53, 63, 72, 77, 76, 69, 57, 48, 39], DAY = typeof Intl === 'undefined' ? null : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' });
+const MEAN = [33, 35, 42, 53, 63, 72, 77, 76, 69, 57, 48, 39], DAY = typeof Intl === 'undefined' ? null : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
 /** What it is likely to be outside, in Fahrenheit: the month, the hour and the sky. */
 export const degrees = (month, hour, W = {}) => { const f = MEAN[month] + 9 * Math.cos(((hour - 15) / 24) * Math.PI * 2) + (W.rain > 0.3 ? -5 : 0) + (W.cloud < 0.35 && hour > 9 && hour < 18 ? 3 : 0); return W.snow > 0.2 ? Math.min(f, 31) : f; };
 /** Trouble on the lines that stop near here: the letter of the first one with an alert that says so. */
@@ -18,10 +19,10 @@ export function createHere(play, you) {
   let asked = false;
   /** { street, cross, hood, boro, station, hour, W, lng, lat, x, y, hot, grid, under } looked up again when you have moved on or some seconds have passed. */
   function now() {
-    if (!asked) { asked = true; load(); } const t = play.t || 0; if (C && t - at < 4 && Math.hypot(me.x - C.x, me.y - C.y) < 12) return C; at = t; const [lng, lat] = toLngLat(me.x, me.y), S = walk.ins?.state, env = app.env || {}, W = { ...(walk.view?.weather || {}) }, hour = walk.people?.walkers.clock ?? hourOf(env.night), D = {}; for (const p of DAY?.formatToParts(play.now || Date.now()) || []) D[p.type] = p.value; const month = +D.month - 1 || 0; W.temp = (degrees(month, hour, W) - 32) / 1.8;
+    if (!asked) { asked = true; load(); } const t = play.t || 0; if (C && t - at < 4 && Math.hypot(me.x - C.x, me.y - C.y) < 12) return C; at = t; const [lng, lat] = toLngLat(me.x, me.y), S = walk.ins?.state, env = app.env || {}, W = { ...(walk.view?.weather || {}) }, hour = walk.people?.walkers.clock ?? hourOf(env.night), D = {}; for (const p of DAY?.formatToParts(play.now || Date.now()) || []) D[p.type] = p.value; const S0 = year.parts(play.now || Date.now()), month = S0.m; W.temp = (degrees(month, hour, W) - 32) / 1.8;
     const under = S ? S.kind : '', boro = borough(lng, lat); let street = '', cross = ''; if (!under) { street = walk.hud?.streetAt?.(me.x, me.y) || ''; for (let r = 16; r < 70 && !cross; r += 13) for (let a = 0; a < 8 && !cross; a++) { const s = walk.hud?.streetAt?.(me.x + Math.cos(a * 0.785) * r, me.y + Math.sin(a * 0.785) * r); if (s && s !== street) cross = s; } }
     const hood = areas?.(me.x, me.y) || '', park = under ? '' : parkAt(me.x, me.y) || '', sub = subway(walk.doors?.list || walk.doors || [], app.net, me.x, me.y), id = S?.id && app.net.stops[S.id] ? S.id : sub?.id, routes = id ? app.net.stops[id].r : [], live = app.live; const bad = live?.activeAlerts ? trouble((r) => live.activeAlerts(r), routes) : '';
-    return (C = { x: me.x, y: me.y, lng, lat, hour, day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(D.weekday), month, date: +D.day, W, boro, street, cross, hood: park || hood, park, sub, bad: bad && (app.net.route?.(bad)?.n || bad), live: live?.status?.subway === 'live', under, hot: heat(me.x, me.y)[0], grid: isGrid(lng, lat, boro) });
+    return (C = { x: me.x, y: me.y, lng, lat, hour, day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(D.weekday), month, date: S0.d, W, boro, street, cross, hood: park || hood, park, sub, bad: bad && (app.net.route?.(bad)?.n || bad), live: live?.status?.subway === 'live', under, hot: heat(me.x, me.y)[0], grid: isGrid(lng, lat, boro) });
   }
   return {
     now, forget() { C = null; },

@@ -49,7 +49,7 @@ export function build(f, low = false) {
 }
 
 const VERT = `attribute vec4 tint; varying vec3 vWpos, vP, vN; varying vec2 vU; varying vec4 vT;
-  void main(){ vP=position; vN=normal; vU=uv; vT=tint; vWpos=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+  void main(){ vP=position; vN=normal; vU=uv; vT=tint; vWpos=(modelMatrix*vec4(position,1.)).xyz; /*hill:stand*/gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 const v3 = (a) => `vec3(${a.join(',')})`, f3 = (x) => x.toFixed(4);
 export const FRAG = `precision highp float;
 #ifdef WALK

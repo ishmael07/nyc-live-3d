@@ -32,7 +32,7 @@ const HAND = { x: 0.27, y: -0.24, z: 0.93 }; // where the hand with the leash is
 export function createCompany({ low, height }) {
   const MAX = low ? 5 : 14, group = new THREE.Group(), M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1); let nd = 0, np = 0, time = 0;
   const many = (g, m, cast) => { const o = new THREE.InstancedMesh(g, m, MAX); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, C.set(0xffffff)); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.visible = false; group.add(o); return o; };
-  const G = dog(low), gait = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); G.setAttribute('gait', gait); const dogs = many(G, kitMaterial({ extra, side: THREE.DoubleSide }), true), dark = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dark.onBeforeCompile = extra; dogs.customDepthMaterial = dark; dogs.userData.reactive = true;
+  const G = dog(low), gait = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); G.setAttribute('gait', gait); const dogs = many(G, kitMaterial({ extra, side: THREE.DoubleSide }), true), dark = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); /*hill:legs*/ dark.onBeforeCompile = extra; dogs.customDepthMaterial = dark; dogs.userData.reactive = true;
   const chairs = many(pushchair(low), kitMaterial(), true);
   const gear = createGear({ low }); group.add(gear.group);
   return {

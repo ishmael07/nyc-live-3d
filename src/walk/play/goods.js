@@ -15,10 +15,11 @@ import { createToys } from './goods/toys.js';
 import * as L from './goods/lines.js';
 import { handOf } from './goods/lost.js';
 import { dollars } from './store.js';
+import { year } from '../../year.js';
 
 for (const q of Object.values(ITEMS)) if (!('icon' in q)) Object.defineProperty(q, 'icon', { get: () => picture(q.art), enumerable: true }); // drawn when somebody looks
 const PAID = ['Here you go.', 'Next!', 'Have a good one.', 'Napkins are over there.', 'You are all set.', 'Anything else?', 'Good choice.', 'Exact change. I like you.'];
-const { min, max, hypot, cos, sin } = Math, rnd = Math.random, nyHour = () => { try { return +new Date().toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }) % 24; } catch { return 12; } }, nyMonth = () => { try { return +new Date().toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric' }); } catch { return new Date().getMonth() + 1; } };
+const { min, max, hypot, cos, sin } = Math, rnd = Math.random, nyHour = () => { try { return +new Date().toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }) % 24; } catch { return 12; } }, nyMonth = () => { try { return +year.date.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric' }); } catch { return year.date.getMonth() + 1; } };
 const FLOWER = /^(rose|carnation|sunflower|bouquet|tulips|peonies|poinsettia|basil|tinytree)$/;
 
 export function createGoods(play) {

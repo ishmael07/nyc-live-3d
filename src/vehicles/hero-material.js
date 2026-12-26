@@ -42,7 +42,7 @@ void main() {
     vWpos = w + uEyeW;
   #endif
   vN = R * n; vV = uEye - w; vL = p; vCol = vec4(aCol.rgb, 1.0); vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vX = aX; vC = iC; vD = iD; vE = iE; vG = iF; vF = vec4(R[0], iB.w); vSL = uSunDir * R;
-  gl_Position = hide > 0.5 ? vec4(2.0, 2.0, 2.0, 0.0) : uVP * vec4(w, 1.0);
+  /*hill:level*/gl_Position = hide > 0.5 ? vec4(2.0, 2.0, 2.0, 0.0) : uVP * vec4(w, 1.0);
 }`;
 
 const FRAG = /* glsl */`

@@ -10,8 +10,8 @@ const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both si
 const noop = () => {};
 /** Everything that throws a shadow in this frame: object, in which maps. */
 export const CASTS = [];
-export function createAtlas({ low, scene, city }) {
-  const N = low ? 1024 : 2048, R = low ? [11, 60, 300] : [9, 32, 120, 460], BITS = low ? [1, 6, 8] : [1, 2, 4, 8], C = R.length, LAMPS = low ? 1 : 4, LT = low ? 0.5 : 0.25;
+export function createAtlas({ low, ultra = false, scene, city }) {
+  const N = low ? 1024 : ultra ? 3072 : 2048, R = low ? [11, 60, 300] : [9, 32, 120, 460], BITS = low ? [1, 6, 8] : [1, 2, 4, 8], C = R.length, LAMPS = low ? 1 : 4, LT = low ? 0.5 : 0.25;
   const target = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat, type: THREE.UnsignedByteType }), dt = (target.depthTexture = new THREE.DepthTexture(N * 2, N * 2, THREE.UnsignedIntType)); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; const blocks = createBlocks(dt, N, low);
   const own = (o) => Object.assign(o, { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, side: THREE.DoubleSide }), plain = own(new THREE.MeshDepthMaterial()), holes = new WeakMap();
   const casts = new THREE.Scene(); casts.matrixWorldAutoUpdate = false; casts.matrixAutoUpdate = false; const cam = new THREE.Camera(), RM = new THREE.Matrix4(), PM = new THREE.Matrix4(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(), c3 = new THREE.Vector3(), IM = new THREE.Matrix4(), fw = new THREE.Vector3();

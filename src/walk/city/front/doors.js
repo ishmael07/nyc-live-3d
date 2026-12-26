@@ -30,6 +30,11 @@ export function fittings(put, type, q, t, floors) {
   if (flats && t.own(6) < 0.45 && h > 2.2) put('eye', x - s * (w / 2 + e), y + h - 0.05, z, 0.12, 0.12, 0.24, 'white'); if (/RWB|BRH|FRM|INF/.test(type) && t.own(7) < 0.5) { const m = x > L / 2 ? 0.55 : L - 0.55; if (Math.abs(m - x) > w / 2 + 0.6) put('meter', m, 0, 0, 0.5, 1.15 + 0.3 * t.own(8), 0, 'ac0'); }
   if (/ITL|NGQ|GRK|FED|RWB|BRH/.test(type) && t.own(9) < 0.4) { const m = x > L / 2 ? 0.32 : L - 0.32; if (Math.abs(m - x) > w / 2 + 0.5) put('tap', m, 0.42, 0.0, 0.1, 0.1, 0.1, 'ribbon'); }
 }
+/** Cables along the front between the first two storeys, tubes with a box at the end of the wall: every tenement and most small shops have them, offices and landmarks hide them. y: height of the run, top: where the wall ends, low: how far down the tubes come (0: they start at the run) */
+export function wires(put, { L, y, top, low, t }) {
+  const w = Math.min(14, L - 0.3), n = Math.max(1, Math.round((L - 0.3) / 14)), l = (L - 0.3) / n; for (let i = 0; i < n; i++) put('cables', 0.15 + l * (i + 0.5), y, 0.002, Math.min(w, l), 0.13 + 0.09 * t(1 + i), 0.05, t(0) < 0.75 ? 'cable' : 'ac1', 0, t(2 + i));
+  const e = t(5) < 0.5 ? 0.13 : L - 0.24; if (low > 0 && t(6) < 0.6) put('conduit', e, low, 0.002, 0.13 + 0.05 * t(7), y - low + 0.05, 0.075, t(8) < 0.6 ? 'ac1' : 'pipe', 0, t(9)); const up = top(L - e) - y; if (t(10) < 0.45 && up > 3) put('conduit', L - e, y + 0.2, 0.002, 0.11, up - 0.5, 0.06, t(11) < 0.5 ? 'cable' : 'ac1', 0, t(12));
+}
 const COOL = /deli|grocery|laundry|nails|hair|fast|restaurant|phone|tailor|post|smoke|discount|pets|hardware|spa/, SMOKE = /restaurant|fast|deli|bakery|laundry|bar/;
 /** What hangs on the wall over a shop: an alarm box, a camera on an arm, the mouth of a kitchen; in the light over the door the machine that cools it. s: the shop as layout() lists it, kind: its trade, z: where bare wall begins above the sign (0: nowhere), t: numbers of its own from 0 to 1. */
 export function services(put, s, kind, z, t) {

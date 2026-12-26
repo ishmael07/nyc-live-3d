@@ -349,7 +349,7 @@ function spriteBatch(shared, group) {
     uniforms: { uVP: shared.uVP, uPlane: shared.uPlane },
     vertexShader: `attribute vec4 a, b; uniform mat4 uVP; uniform float uPlane; varying vec2 u; varying vec4 c;
       void main() { u = position.xy; c = b; vec3 f = normalize(-a.xyz), r = normalize(cross(vec3(0.0, 0.0, 1.0), f) + vec3(1e-5, 0.0, 0.0)), t = cross(f, r); vec3 p = a.xyz + f * a.w * 0.6 + (r * u.x + t * u.y) * a.w * 1.5;
-        gl_Position = uVP * vec4(p, 1.0); if (b.z > 0.02) { if (uPlane < -1.0 && p.z < uPlane) { vec4 g = uVP * vec4(p * (uPlane / p.z), 1.0); gl_Position.z = (g.z / g.w - 1e-5) * gl_Position.w; } else gl_Position.z = (gl_Position.z / gl_Position.w * 0.02 - 0.972) * gl_Position.w; } }`,
+        /*hill:level*/gl_Position = uVP * vec4(p, 1.0); if (b.z > 0.02) { if (uPlane < -1.0 && p.z < uPlane) { vec4 g = uVP * vec4(p * (uPlane / p.z), 1.0); gl_Position.z = (g.z / g.w - 1e-5) * gl_Position.w; } else gl_Position.z = (gl_Position.z / gl_Position.w * 0.02 - 0.972) * gl_Position.w; } }`,
     fragmentShader: `varying vec2 u; varying vec4 c; void main() { float d = length(u); if (d > 1.0) discard; float k = pow(1.0 - d, 2.4) + 0.9 * smoothstep(0.30, 0.10, d); vec3 l = c.y > 0.5 ? vec3(1.0, 0.07, 0.04) : vec3(1.0, 0.93, 0.78); gl_FragColor = vec4(l * k * c.x, 1.0); }`,
   }, 8, { blending: THREE.AdditiveBlending });
   q.begin = () => { q.n = 0; };
@@ -368,7 +368,7 @@ export function shadowBatch(shared, group) { // what lies dark under a train or 
         #ifdef WALK
           vH = vec2(a.w, b.z) * 0.5; p = position.xy * (vH + 1.4); u = p; vWpos = uEyeW + a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04);
         #endif
-        gl_Position = uVP * vec4(a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04), 1.0); }`,
+        /*hill:drape*/gl_Position = uVP * vec4(a.xyz + vec3(b.x * p.x - b.y * p.y, b.y * p.x + b.x * p.y, 0.04), 1.0); }`,
     fragmentShader: `uniform sampler2D uMap;
       #ifdef WALK
         flat varying vec2 vH;

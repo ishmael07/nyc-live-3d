@@ -23,12 +23,12 @@ export class Smith extends Mason {
   veil(t0, t1, o, [a, b], [c, d], u0 = t0, u1 = t1, one = false) { return this.sheet([t0, o, a], [t1, o, c], [t1, o, d], [t0, o, b], [[u0, 0], [u1, 0], [u1, d - c], [u0, b - a]], one); }
 }
 /** Shadows of the bridges: everything but the see-through sheets. */
-const DARK = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aS; void main(){ gl_Position=aS.z>254.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }' });
+const DARK = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aS; void main(){ /*hill:level*/gl_Position=aS.z>254.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }' });
 
 /** One model made of pieces in order along the bridge: [t0, t1, build(M)]. Works for a few milliseconds a call; true when the geometry is there. */
 export class Strip {
-  constructor(pieces, o) { this.pieces = pieces; this.M = new Smith(o); this.cuts = []; this.geo = null; this.tris = 0; }
-  step(ms = 4) { if (this.geo) return true; const end = performance.now() + ms; while (this.cuts.length < this.pieces.length) { const [a, b, f] = this.pieces[this.cuts.length], s = this.M.i.length; f(this.M); this.cuts.push([a, b, s, this.M.i.length]); if (performance.now() > end) return false; } this.geo = this.M.done(); this.tris = this.geo.index.count / 3; this.solid = [this.geo.attributes.position.array, this.geo.index.array]; this.M = null; return true; }
+  constructor(pieces, o) { this.pieces = pieces; this.M = o.smith || new Smith(o); this.cuts = []; this.geo = null; this.tris = 0; }
+  step(ms = 4) { if (this.geo) return true; const end = performance.now() + ms; while (this.cuts.length < this.pieces.length) { const [a, b, f] = this.pieces[this.cuts.length], s = this.M.i.length; f(this.M); this.cuts.push([a, b, s, this.M.i.length]); if (performance.now() > end) return false; } if (this.M.warp?.()) return false; /* laid along a bend in a frame of its own */ this.geo = this.M.done(); this.tris = this.geo.index.count / 3; this.solid = [this.geo.attributes.position.array, this.geo.index.array]; this.M = null; return true; }
   /** First and last index of the pieces that touch [t0, t1]. */
   span(t0, t1) { let a = -1, b = 0; for (const c of this.cuts) if (c[1] > t0 && c[0] < t1) { if (a < 0) a = c[2]; b = c[3]; } return a < 0 ? [0, 0] : [a, b]; }
   /** Another view of the same buffers with a range of its own. */

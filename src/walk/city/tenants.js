@@ -3,6 +3,7 @@ import { DIM, rnd, TRADES, frontsOf, slim } from './grammar.js';
 import { LOOK, LIKELY, FAMILY, CANTEEN, PANE, CHALK, namesOf, isPlain, chain, served, open } from './trades.js';
 import { lineOf, TUBES, GONE } from './front/words.js';
 import { pack } from './front/rooms.js';
+import { year } from '../../year.js';
 const { max, min, round, floor, sqrt, hypot, abs } = Math, VALUE = /^(MR|MRS|THE|AND|OF|DE|LA|EL|NYC|BBQ|II|III)$/;
 const from = (R, l) => l[floor(R() * l.length)], hex = pack;
 /** Records keep 24 letters; a last word that was cut off is left out. */
@@ -19,9 +20,9 @@ export function trade(s, i, h, used = [], x = 0, y = 0, odd = -1) {
   return done(best);
 }
 /** The hour in New York that the shops go by. night: how dark the picture is, if the page says so: at noon by its light no shop is shut, whatever the clock says. */
-export function hourOf(night, now = new Date()) { let h = 14; try { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now), v = (t) => +p.find((q) => q.type === t).value; h = v('hour') + v('minute') / 60; } catch { /* a browser without time zones */ } if (night === undefined) return h; return night < 0.4 && (h < 8 || h > 18) ? 13 : night > 0.7 && h > 8 && h < 16 ? 20.5 : h; }
+export function hourOf(night, now = year.date) { let h = 14; try { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now), v = (t) => +p.find((q) => q.type === t).value; h = v('hour') + v('minute') / 60; } catch { /* a browser without time zones */ } if (night === undefined) return h; return night < 0.4 && (h < 8 || h > 18) ? 13 : night > 0.7 && h > 8 && h < 16 ? 20.5 : h; }
 /** From the first of December to the sixth of January the city is lit up. */
-export function festive(now = new Date()) { try { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d < 7; } catch { return false; } }
+export function festive(now = year.date) { try { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d < 7; } catch { return false; } }
 
 /** The one word on a box that hangs on end. */
 const SORT = { deli: 'Deli', grocery: 'Food', pharmacy: 'Drugs', bar: 'Bar', fast: 'Pizza', restaurant: 'Diner', cafe: 'Cafe', nails: 'Nails', hair: 'Hair', wine: 'Liquor', laundry: 'Laundry', jewelry: 'Gold', pawn: 'Pawn', shoes: 'Shoes', optical: 'Eyes', phone: 'Phones', smoke: 'Cigars', hardware: 'Tools', bank: 'Bank', hotel: 'Hotel', gym: 'Gym', medical: 'Clinic', bakery: 'Bakery', garage: 'Park', tailor: 'Tailor', music: 'Music', books: 'Books', home: 'Beds', spa: 'Spa' };

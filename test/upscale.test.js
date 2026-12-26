@@ -1,6 +1,7 @@
 // The clean picture in numbers: the formulas are read from the text of the shaders, so that the test cannot go its own way.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { TAA, MOVE, halton } from '../src/walk/gfx/upscale.js';
 import { LAST } from '../src/walk/gfx/film.js';
 import { OUT2 } from '../src/walk/shade.js';
@@ -21,6 +22,7 @@ test('the fourth number of the past keeps its three meanings apart, also when tw
 });
 test('small shifts cover a pixel evenly; textures on high are as fine as the finished picture', () => {
   let x = 0, y = 0; for (let i = 1; i <= 18; i++) { x += halton(i, 2) - 0.5; y += halton(i, 3) - 0.5; } assert.ok(Math.abs(x / 18) < 0.04 && Math.abs(y / 18) < 0.04);
-  assert.ok(/#ifdef FINE[\s\S]*#define texture2D fine2[\s\S]*#endif/.test(OUT2)); const b = +/return texture\(s,u,(-?[\d.]+)\)/.exec(OUT2)[1], g = +/textureGrad\(s,u,x\*([\d.]+)/.exec(OUT2)[1]; assert.ok(Math.abs(2 ** b - g) < 0.02, 'both ways of asking mean the same level'); assert.ok(b <= Math.log2(0.67) && b > -1.6);
+  assert.ok(/#ifdef FINE[\s\S]*#define texture2D fine2[\s\S]*#endif/.test(OUT2)); assert.ok(/return texture\(s,u,log2\(FINE\)\)/.test(OUT2) && (OUT2.match(/textureGrad\(s,u,x\*FINE,y\*FINE\)/g) || []).length === 2, 'both ways of asking mean the same level');
+  const [, ultra, high] = /FINE = ultra \? '([\d.]+)' : '([\d.]+)'/.exec(readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8')); for (const [g, scale] of [[+high, 0.67], [+ultra, 1]]) assert.ok(Math.log2(g) <= Math.log2(scale) && Math.log2(g) > Math.log2(scale) - 1, `${g} at ${scale}`);
   for (const s of [TAA, MOVE]) { let d = 0; for (const c of s) d += c === '{' ? 1 : c === '}' ? -1 : 0; assert.equal(d, 0); }
 });

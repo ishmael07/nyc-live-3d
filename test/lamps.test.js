@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP } from '../src/walk/lamps.js';
+import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP, sensor, EYES, GLSL_SENSOR } from '../src/walk/lamps.js';
 import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
 import { W, HEAD, OUT2, once } from '../src/walk/shade.js';
 
@@ -74,3 +74,13 @@ test('the light of a place stands after a few frames, also on a slow computer: i
   try { const [a, b] = run(16), [c, d, e] = run(5000), s = run(100); assert.ok(a < 40, `a new place: ${a} frames`); assert.ok(b > a && b < 200, `on the way: ${b} frames in small slices`); assert.ok(c <= 8 && d <= 8 && e <= 8, `one frame in five seconds: ${c}, ${d}, ${e} frames`); assert.ok(s[1] * 100 < 6000, `ten frames a second: ${s[1]} frames`); } finally { performance.now = now; }
 });
 test('a great screen higher than the map of its shadows lights the ground on every card', () => { assert.match(LAMPS, /texture\(uCsm,vec3\(c,min\(\.5\+\.5\*\(LFN\.x-LFN\.y\/z\),1\.\)\)\)/); });
+
+test('the pool under a lamp comes with its glass: at dusk one burns while its neighbour is still dark, and by night all do', () => {
+  const at = []; for (let x = -130; x < 130; x += 40) at.push([x, 5]); at.sort((a, b) => sensor(...b) - sensor(...a)); const mid = (sensor(...at[2]) + sensor(...at[3])) / 2, L = createLamps({ low: false }); EYES.value.set(mid, 0.006);
+  L.add('a', at.map(([x, y]) => [x, y, 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0])); settle(L); const on = () => at.map(([x, y]) => read(L, x, y)[1] > 1); assert.deepEqual(on(), at.map((_, i) => i < 3)); assert.ok(L.slots.filter((s, i) => s.l && W.uLc.value[i].w > 0.5).every((s) => sensor(s.l[0], s.l[1]) > mid));
+  EYES.value.set(-30, 0.006); const now = performance.now; let t = now.call(performance) + 1000; performance.now = () => (t += 0.02); try { settle(L); } finally { performance.now = now; } assert.ok(on().every(Boolean), 'painted again'); EYES.value.set(-90, 0.006); L.dispose();
+});
+test('the card finds the same moment for a lamp as the script does', () => {
+  const U = (v) => BigInt.asUintN(32, v), card = (x, y) => { let h = U(BigInt(Math.floor(x / 12)) * 0x9e3779b1n) ^ U(BigInt(Math.floor(y / 12)) * 0x85ebca77n); h ^= h >> 15n; h = U(h * 0xc2b2ae3dn); h ^= h >> 13n; return -1.5 - (2.6 * Number(h >> 8n)) / 16777216; };
+  for (const c of ['0x9e3779b1u', '0x85ebca77u', '0xc2b2ae3du', 'h>>15', 'h>>13', 'h>>8']) assert.ok(GLSL_SENSOR.includes(c)); for (let i = 0; i < 3000; i++) { const x = Math.sin(i) * 9000, y = Math.cos(i * 1.7) * 12000; assert.equal(sensor(x, y), card(x, y)); }
+});

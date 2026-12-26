@@ -5,7 +5,7 @@ import { GLSL_MAT, MAT } from '../../mat/index.js';
 import { paint, paintOwn, SHEET, OWN } from './pictures.js';
 
 const VS = /* glsl */ `attribute vec4 aCol, aMat, aLit; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vC, vL; varying vec3 vM; flat varying int vP;
-void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=mat3(modelMatrix)*normal; vU=uv; vC=vec4(aCol.rgb*aCol.rgb,aCol.a); vM=aMat.xyz; vP=int(aMat.w*255.+.5); vL=vec4(aLit.xy*aLit.xy*4.,aLit.zw*aLit.zw); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=mat3(modelMatrix)*normal; vU=uv; vC=vec4(aCol.rgb*aCol.rgb,aCol.a); vM=aMat.xyz; vP=int(aMat.w*255.+.5); vL=vec4(aLit.xy*aLit.xy*4.,aLit.zw*aLit.zw); /*hill:level*/gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 const COMMON = /* glsl */ `precision highp float; precision highp int; ${HEAD} varying vec3 vN; varying vec2 vU; varying vec4 vC, vL; varying vec3 vM; flat varying int vP; uniform sampler2D uPic, uOwn; uniform vec4 uRoom; // glow, how wet it is under the door, 1 under the open sky, -`;
 const FS = OUT2 + COMMON + GLSL_MAT + /* glsl */ `
 float lineAt(float x, float w, float px){ return 1.-smoothstep(w*.5-px*.5,w*.5+px,abs(x)); }

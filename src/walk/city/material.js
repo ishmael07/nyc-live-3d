@@ -11,13 +11,15 @@ import { HOURS } from './skin/hours.js';
 import { GLSL_GLASS, ROOMU } from './front/glass.js';
 import { GLSL_FRONT } from './front/surface.js';
 import { SIGN_VS, SIGN_FS } from './front/signs.js';
+import { GATE } from '../levels/central.js';
+import { year } from '../../year.js';
 
 const VARY = /* glsl */ `
 flat varying uvec4 vA, vB, vC, vD, vS; flat varying ivec4 vI; flat varying vec2 vF; varying vec4 vP, vL; varying vec3 vN;`, WARY = /* glsl */ `
 flat varying vec4 vW; flat varying uvec4 vE; flat varying vec2 vY; // the windows of this wall: first, spacing, columns + 256 x storeys, unit; its trim (relief.js); its length and top
 `;
 // walls let less sun through where something stands out of them: gSh, next to the shadow maps, which are too coarse for a pier
-const SUN = HEAD.replace(/sunVis\(vWpos,\s*n\)/g, 'sunVis(vWpos,n)*gSh');
+export const SUN = HEAD.replace(/sunVis\(vWpos,\s*n\)/g, 'sunVis(vWpos,n)*gSh');
 // Of a house up to three surfaces share a pixel: metal, panel and pane, or wall and window. lay() and pane() only note them, each with its share nW; the end of the program lights them. lit() and the mirror are very long, and a program holds every call written out in full
 const PLIES = /* glsl */ `
 #ifdef PLY
@@ -48,7 +50,7 @@ const VERT = /* glsl */ `precision highp float; precision highp int; precision h
 uniform usampler2D uBld; uniform sampler2D uLvl; varying vec3 vWpos;${VARY}
 void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vS=texelFetch(uBld,o+ivec2(6,0),0); vI=ivec4(slot,flags,row,seed); }
 float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
-void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
+void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
 void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
 `;
 const FAR_VS = VERT + WARY + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld, aWay;
@@ -68,7 +70,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF
   if(L<=.001){ gone(); return; } house(row,slot,int(aBld.y+.5),0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position); }`;
-const PART_VS = VERT + /* glsl */ `attribute uint iP; uniform highp sampler2D uPiece, uRec; uniform float uFine;
+const PART_VS = VERT + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine;
 // position.x = number of the corner in its piece, iP = piece << 16 | record of the part (lod.js)
 void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2 ra=ivec2((rc&255)*4,rc>>8), va=ivec2((vn&255)*4,vn>>8); vec4 iC=texelFetch(uRec,ra+ivec2(2,0),0), iD=texelFetch(uRec,ra+ivec2(3,0),0), P0=texelFetch(uPiece,va,0); int slot=int(P0.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); if(iD.w>.5) L=min(L,1.); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
 #ifdef DEPTH
@@ -82,7 +84,7 @@ void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2
 #endif
   vec3 q=P0.xyz+P1.xyz*iB.z+P2.xyz*iB.w+P3.xyz*iC.x, T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y;
 #ifndef DEPTH
-  vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
+  vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vO=N.xy*(1.-n.z*n.z)*clamp(.5-q.z,0.,.5); vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
 #endif
   put(p); }`;
 
@@ -91,7 +93,7 @@ const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; floa
 uniform float uNight, uMade, uFeast, uCold; uniform vec2 uShare;
 vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u))/255.; return c*c; }
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
-void fade(){
+${GATE}void fade(){ if(gate(vWpos)) discard; // Park Avenue runs through the house at 46th Street
 #ifdef FADE
   if(vF.x>0.||vF.y<1.){ float d=ignW(gl_FragCoord.xy); if(d<vF.x||d>=vF.y) discard; }
 #endif
@@ -319,7 +321,9 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skin
   if(slot==11&&abs(N.z)<.4&&vY.x>0.){ float h=float(vE.z&255u)*.01; friezeOf(s,p.x,(p.y-vY.y+.9*h)/(.3*h),.3*h,float((vE.z>>16u)&255u)*.01); }
   if(slot==1||slot==11) ledged(s,p,N.z,slot==1?1.:.8); if(slot==10) trodden(s,p,N.z,seed);
   lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao*(slot<1?1.-.25*smoothstep(H-1.6,H-.4,p.y):1.),0.,lip*.9); }` + LIGHT_PLIES;
-const PART_FS = FRAG + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
+/** The narrow sides and undersides of sills, frames and hoods. They lie half inside the last cell of the light grid, which the dark of the house fills: they ask up to half a metre out into the street (vO). And the sunny wall beside them, half of all they see, shines on them; without it they stood on the fronts like lines of ink. The sun is asked for just before the wall, once for both: the edge of a stone four centimetres thick is finer than the map of shadows. */
+export const RETURNS = [['void lit(', 'flat varying vec2 vO;\nvoid lit('], ['vec3 E=volE(vWpos,n);', 'vec3 E=volE(vWpos+vec3(vO,0.),n)+bnc;'], [' sun=nl>0.?uSunE*nl*sunVis(vWpos,n)*gSh:vec3(0.),', ' wd=vec3(dot(vO,vO)>.01&&(nl<=0.||dot(vO,vO)<.249)?1.:0.), wn=wd.x>0.?normalize(vec3(vO,0.)):n, sv=uSunE*max(dot(wn,uSunV),0.), vs=sv.x+sv.z>0.?vec3(sunVis(vWpos+wn*wd*.12,wn)*gSh):vec3(0.), sun=uSunE*max(nl,0.)*vs, bnc=sv*vs*alb*wd*(.9*min(length(vO),.5)),']], returns = (f) => RETURNS.reduce((q, [x, y]) => q.replace(x, y), f);
+const PART_FS = returns(FRAG) + GLSL_TRIM + GLSL_GLASS + GLSL_FRONT + /* glsl */ `
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V)); int slot=vI.x, fl=vI.y; vec2 p=vP.xy; skinned(p); uint tb=uint(vI.w); vec3 tint=sq(tb); float sd=vP.z;
   if(rmFront(vWpos,slot==3||slot==13||slot==20)) discard; // the shop one walks into: play/rooms
   if(slot==3||slot==13||slot==20||slot==32) gE=volE(vWpos,slot==32&&dot(N,V)<0.?-N:N);
@@ -341,7 +345,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
     vec3 n=tilt(N,T,B,r+vec4(q.y>wh.y*.5?.4:0.,q.y>wh.y*.5?.3:0.,0.,0.)-vec4(.2,.15,0.,0.),gz,1.); if(scr>0.){ body*=.5; Surf s=Surf(vec3(.05),N,.8,1.); lit(vec3(.045)+body*.0,N,.75,0.,.8,0.); gl_FragColor.rgb+=body*.9; return; } pane(body,n,N,vec3(.95,1.,.98),1.2); return; }
   float metal=0., ao=1., glow=0.; vec3 em=vec3(0.); Surf s;
   if(slot==2&&(vS.w>>24u&1u)!=0u) s=solid(0,p,vec3(0.));
-  else if(slot==2) { s=plain(p,4.,tint,.5,.5); s.c*=.9+.12*m_vno(p*vec2(9.,3.),sd*50.); }
+  else if(slot==2) { s=plain(p,4.,tint,.5,.5); s.c*=.9+.12*m_vno(p*vec2(9.,3.),sd*50.); f_coat(s,p,p.y,sd,max(length(fwidth(p)),1e-4),.35); }
   else if(slot==7){ float st=step(.62,sd)*step(.5,fract(p.x/.36)); vec3 c=mix(tint,vec3(.62,.58,.48),st); float w=m_vno(p*vec2(5.,1.5),sd*70.); s=Surf(c*(.86+.2*w),normalize(vec3((m_vno(p*vec2(3.,.8),sd*31.)-.5)*.22,(w-.5)*.1,1.)),.85,1.); if(!gl_FrontFacing) s.c*=.6; }
   else if(slot==8) s=Surf(vec3(.018),vec3(0,0,1),.8,.8);
   else if(slot==19){ s=Surf(vec3(.7,.62,.5),vec3(0,0,1),.4,1.); glow=uNight*5.+.05; s.c=vec3(1.,.72,.42)*.7; }
@@ -351,9 +355,9 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
     if(slot==6&&(fl&(1<<22))!=0&&N.z>.7){ vec2 q=p/.055, c=floor(q); q=fract(q)-.5; float o=mod(c.x+c.y,2.)>.5?1.:-1.; vec2 u=vec2(q.x+o*q.y,q.x-o*q.y)*.7071; float k=clamp(1.-fwidth(p.x)/.03,0.,1.), h=smoothstep(.12,.05,abs(u.x))*smoothstep(.42,.3,abs(u.y))*k; s.c*=.8+.6*h; s.r=mix(.55,.35,h); s.n=normalize(vec3(u.x*h*2.*vec2(1.,o),1.)); s.c=mix(s.c,vec3(.15,.085,.05),.5*smoothstep(.55,.8,m_vno(p*2.1,sd*40.))); } }
   float lip=slot==1||(slot==6&&vL.w<.6)||slot==11?smoothstep(vL.w-.085,vL.w-.055,vL.y)*step(abs(N.z),.5)*step(vL.w,1.2)*.85:0.; lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,metal,s.ao*ao,glow,lip); }`;
 /** 1 from the first of December to the sixth of January in New York: firs and candles stand behind some windows. */
-export function feast(now = new Date()) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
+export function feast(now = year.date) { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || (m === 1 && d < 7) ? 1 : 0; }
 /** How cold it is outside, 0..1 from the calendar of New York: from December to March the panes of warm rooms mist over. */
-export function cold(now = new Date()) { const m = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(now); return m === 12 || m < 3 ? 1 : m === 3 || m === 11 ? 0.5 : 0; }
+export function cold(now = year.date) { const m = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(now); return m === 12 || m < 3 ? 1 : m === 3 || m === 11 ? 0.5 : 0; }
 /** The light comes last and is written out once. Compilers write a function out at every place that calls it, and `lit` at a dozen places made the program of the signs four times as long. Only for programs that draw one surface in a pixel. */
 export function once(fs) {
   const a = fs.indexOf('void lit('), b = fs.indexOf('\n}\n', a) + 3, m = fs.lastIndexOf('void main(){'), MIR = 'vec3 mir(vec3 R, vec3 N, float k){ return across(vWpos,R,N)*k; }', pane = fs.includes(MIR); if (a < 0 || b < 3 || m < b) return fs;
