@@ -1,6 +1,9 @@
 // Parts for the great bridges: struts, slabs that follow a sloping deck, see-through sheets of trusses and ropes, and long models cut into pieces, of which only the ones round the player are drawn in full.
 import * as THREE from 'three';
 import { Mason, material } from './kit.js';
+import { hills } from '../../height.js';
+import { HILL, GLSL_HILL } from '../hills.js';
+import { bridgeUp } from '../levels/true.js';
 
 export class Smith extends Mason {
   /** Four-sided member between two points: w across (level), h upwards. skip: letters of faces to leave out: t top, b bottom, l left, r right. */
@@ -25,13 +28,21 @@ export class Smith extends Mason {
 /** Shadows of the bridges: everything but the see-through sheets. */
 const DARK = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aS; void main(){ /*hill:level*/gl_Position=aS.z>254.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }' });
 
+/** The same for shapes that hold their height over the sea: shadows know no hills. */
+let dark = null; export const DARK_HIGH = () => (dark ||= new THREE.ShaderMaterial({ uniforms: HILL, vertexShader: `${GLSL_HILL}${DARK.vertexShader.replace('/*hill:level*/', 'vec4 w=modelMatrix*vec4(position,1.); w.z-=hillAt(w.xy); /*hill:none*/').replace('modelMatrix*vec4(position,1.); }', 'w; }')}`, fragmentShader: DARK.fragmentShader }));
 /** One model made of pieces in order along the bridge: [t0, t1, build(M)]. Works for a few milliseconds a call; true when the geometry is there. */
 export class Strip {
-  constructor(pieces, o) { this.pieces = pieces; this.M = o.smith || new Smith(o); this.cuts = []; this.geo = null; this.tris = 0; }
-  step(ms = 4) { if (this.geo) return true; const end = performance.now() + ms; while (this.cuts.length < this.pieces.length) { const [a, b, f] = this.pieces[this.cuts.length], s = this.M.i.length; f(this.M); this.cuts.push([a, b, s, this.M.i.length]); if (performance.now() > end) return false; } if (this.M.warp?.()) return false; /* laid along a bend in a frame of its own */ this.geo = this.M.done(); this.tris = this.geo.index.count / 3; this.solid = [this.geo.attributes.position.array, this.geo.index.array]; this.M = null; return true; }
+  /** o.up: brings the finished corners to their true heights (rises). */
+  constructor(pieces, o) { this.pieces = pieces; this.M = o.smith || new Smith(o); this.up = o.up || null; this.cuts = []; this.geo = null; this.tris = 0; }
+  step(ms = 4) { if (this.geo) return true; const end = performance.now() + ms; while (this.cuts.length < this.pieces.length) { const [a, b, f] = this.pieces[this.cuts.length], s = this.M.i.length; f(this.M); this.cuts.push([a, b, s, this.M.i.length]); if (performance.now() > end) return false; } if (this.up) { this.up(this.M.p); this.up = null; return false; } if (this.M.warp?.()) return false; /* laid along a bend in a frame of its own */ this.geo = this.M.done(); this.tris = this.geo.index.count / 3; this.solid = [this.geo.attributes.position.array, this.geo.index.array]; this.M = null; return true; }
   /** First and last index of the pieces that touch [t0, t1]. */
   span(t0, t1) { let a = -1, b = 0; for (const c of this.cuts) if (c[1] > t0 && c[0] < t1) { if (a < 0) a = c[2]; b = c[3]; } return a < 0 ? [0, 0] : [a, b]; }
   /** Another view of the same buffers with a range of its own. */
   twin() { const g = new THREE.BufferGeometry(), s = this.geo; for (const k in s.attributes) g.setAttribute(k, s.attributes[k]); g.setIndex(s.index); g.boundingSphere = s.boundingSphere; g.boundingBox = s.boundingBox; return g; }
 }
-export function piece(geo, low, name) { const m = new THREE.Mesh(geo, material({ low })); m.customDepthMaterial = DARK; m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1110; m.name = name; return m; }
+/** Whether a bridge stands at its true height, and what takes its shape there; t0: where along it the shape begins. */
+export const rises = (b, place, t0 = 0) => (hills.on && b?.high ? (p) => bridgeUp(p, b, place, t0) : null);
+/** On the hills nothing near is built before the ground below it is known. */
+export function known(b, place, t0, t1) { if (!hills.on) return true; if (!b.high) return false; const q = [0, 0]; let ok = true; for (let t = t0; ; t = Math.min(t1, t + 400)) { place(b, t, 0, q); if (!hills.settled(q[0], q[1], 60)) { ok = false; hills.around(q[0], q[1], 60).catch(() => 0); } if (t >= t1) break; } return ok; }
+/** high: the corners hold their height over the sea. */
+export function piece(geo, low, name, high = false) { const m = new THREE.Mesh(geo, material({ low, high })); m.customDepthMaterial = high ? DARK_HIGH() : DARK; if (high && !geo.userData.high) { geo.userData.high = true; geo.computeBoundingSphere(); geo.boundingSphere.radius += 45; } /* the ball round it counts from the sea */ m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1110; m.name = name; return m; }

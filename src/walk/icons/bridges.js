@@ -1,7 +1,7 @@
 // The great bridges of the East River as one meets them on foot: towers, trusses, cables, anchorages and the viaducts that carry them over the streets.
 // Their numbers stand in src/city/spans.js. Everything is built in the frame of the bridge (x along it, y across, z up) the first time somebody comes near; far away a light model with the same outline stands in.
 import * as THREE from 'three';
-import { BRIDGES, CROSSINGS, LANES, along, place, beside, tread, keep, LIFT } from '../../city/spans.js';
+import { BRIDGES, CROSSINGS, LANES, along, place, beside, tread, keep, LIFT, aloft } from '../../city/spans.js';
 import { createCrossings } from './bridges/index.js';
 import { createTram } from './bridges/tram.js';
 import { laid, traveller } from './bridges/parts.js';
@@ -10,7 +10,9 @@ import { piecesQ, towerQ, lampsQ, BENTS_Q } from './queensboro.js';
 import { piecesW, towerW, BENTS_W } from './williamsburg.js';
 import { lamps } from './lamps.js';
 import { surface, rect } from './kit.js';
-import { Smith, Strip, piece } from './steel.js';
+import { Smith, Strip, piece, rises, known } from './steel.js';
+import { bridgeUp, bridgeDown } from '../levels/true.js';
+import { hills } from '../../height.js';
 import { slice, press, sight } from './slice.js';
 import { setCut } from '../gfx/cut.js';
 
@@ -165,9 +167,11 @@ for (const [key, spots] of Object.entries(CREWS)) { const k = KINDS[key], own = 
 
 // ---------------------------------------------------------------- around the walker
 export function createBridges({ low = false } = {}) {
-  const group = new THREE.Group(), WIN = low ? 95 : 175, TOWER = low ? 170 : 520, list = BRIDGES.filter((b) => KINDS[b.key]).map((b) => ({ b, kind: KINDS[b.key], far: new Strip(KINDS[b.key].pieces(b, false), { near: false, low }), near: null, view: null, win: [1, 0], solid: null })), q = [0, 0]; let own = 0, on = null; const others = createCrossings({ low }), tram = createTram({ low }), all = [...BRIDGES, ...CROSSINGS]; group.name = 'bridges'; group.add(others.group, tram.group);
+  const group = new THREE.Group(), WIN = low ? 95 : 175, TOWER = low ? 170 : 520, list = BRIDGES.filter((b) => KINDS[b.key]).map((b) => ({ b, kind: KINDS[b.key], far: null, near: null, view: null, win: [1, 0], solid: null })), q = [0, 0]; let own = 0, on = null; const others = createCrossings({ low }), tram = createTram({ low }), all = [...BRIDGES, ...CROSSINGS]; group.name = 'bridges'; group.add(others.group, tram.group);
+  /** Lamps, eight numbers each, at their true height. */
+  const high = (L, b) => { if (!b.high) return L; const p = []; for (let i = 0; i < L.length; i += 8) p.push(L[i], L[i + 1], L[i + 2]); bridgeUp(p, b, place); for (let i = 0; i < L.length; i += 8) L[i + 2] = p[(i / 8) * 3 + 2]; return L; };
   const stand = (e, m, t = 0) => { place(e.b, t, 0, q); m.position.set(q[0], q[1], 0); m.rotation.z = e.b.turn; group.add(m); return m; };
-  const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), m = stops(e.b).map((t) => stand(e, piece(g, low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
+  const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), high = !!e.b.high, at = (t) => { if (!high) return g; const G = g.clone(); bridgeUp(G.attributes.position.array, e.b, place, t); G.boundingSphere = null; return G; }, m = stops(e.b).map((t) => stand(e, piece(at(t), low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`, high), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
   function range(m, [a, b]) { m.geometry.setDrawRange(a, b - a); m.visible = b > a; }
   /** The far model leaves a gap in which the near one stands. */
   const core = (b) => b.ends || [b.anchor[0][0], b.anchor[1][1]]; // from afar the ramps are hidden behind houses: only what stands over the water is drawn
@@ -183,9 +187,9 @@ export function createBridges({ low = false } = {}) {
     update(x, y) {
       let busy = false; for (const e of list) {
         const { b } = e; along(b, x, y, q); const t = q[0], o = q[1], d = hypot(max(b.from - t, 0, t - b.to), o);
-        if (!e.view) { if (busy) continue; busy = true; if (!e.towers) { e.towers = [null, tower(e, false)]; continue; } if (!e.far.step(low ? 6 : 5)) continue; const G = e.far.geo, m = (g, n) => stand(e, piece(g, low, `bridge ${b.key} ${n}`)); e.view = { a: m(G, 'far'), b: m(e.far.twin(), 'far'), n: null }; stand(e, lamps(e.kind.lamps(b), `bridge ${b.key} lamps`)); for (const v of e.towers[1].m) v.visible = true; windowed(e, t, false); }
-        if (d < WIN + 260 && !e.near) e.near = new Strip(e.kind.pieces(b, true), { near: true, low });
-        if (e.near && !e.view.n && !busy) { busy = true; if (e.near.step(low ? 5 : 4)) { const N = e.near; e.view.n = stand(e, piece(N.geo, low, `bridge ${b.key} near`)); e.view.n.userData.cast = 0b1111; e.view.n.visible = false; const idx = []; N.pieces.forEach((p, i) => { if (p[3]) for (let k = N.cuts[i][2]; k < N.cuts[i][3]; k++) idx.push(N.solid[1][k]); }); place(b, 0, 0, q); e.solid = slice(N.solid[0], idx, [q[0], q[1], b.turn]); N.solid = null; own++; setCut('bridge:' + b.key, e.kind.fold(b).map((r) => r.map((ring) => { const w = new Float32Array(ring.length); for (let i = 0; i < ring.length; i += 2) { place(b, ring[i], ring[i + 1], q); w[i] = q[0]; w[i + 1] = q[1]; } return w; }))); } }
+        if (!e.view) { if (busy || (hills.on && !b.high)) continue; busy = true; if (!e.towers) { e.towers = [null, tower(e, false)]; continue; } e.far ||= new Strip(e.kind.pieces(b, false), { near: false, low, up: rises(b, place) }); if (!e.far.step(low ? 6 : 5)) continue; const G = e.far.geo, m = (g, n) => stand(e, piece(g, low, `bridge ${b.key} ${n}`, !!b.high)); e.view = { a: m(G, 'far'), b: m(e.far.twin(), 'far'), n: null }; stand(e, lamps(high(e.kind.lamps(b), b), `bridge ${b.key} lamps`, !!b.high)); for (const v of e.towers[1].m) v.visible = true; windowed(e, t, false); }
+        if (d < WIN + 260 && !e.near && known(b, place, b.from, b.to)) e.near = new Strip(e.kind.pieces(b, true), { near: true, low, up: rises(b, place) });
+        if (e.near && !e.view.n && !busy) { busy = true; if (e.near.step(low ? 5 : 4)) { const N = e.near; e.view.n = stand(e, piece(N.geo, low, `bridge ${b.key} near`, !!b.high)); e.view.n.userData.cast = 0b1111; e.view.n.visible = false; const idx = []; N.pieces.forEach((p, i) => { if (p[3]) for (let k = N.cuts[i][2]; k < N.cuts[i][3]; k++) idx.push(N.solid[1][k]); }); place(b, 0, 0, q); e.solid = slice(bridgeDown(N.solid[0], (t, o, w) => place(b, t, o, w)), idx, [q[0], q[1], b.turn]); N.solid = null; own++; setCut('bridge:' + b.key, e.kind.fold(b).map((r) => r.map((ring) => { const w = new Float32Array(ring.length); for (let i = 0; i < ring.length; i += 2) { place(b, ring[i], ring[i + 1], q); w[i] = q[0]; w[i + 1] = q[1]; } return w; }))); } }
         windowed(e, t, !!e.view.n && d < WIN * (e.view.n.visible ? 1.1 : 1), d);
         for (let k = 0; k < e.towers[1].m.length; k++) { const dt = hypot(t - stops(b)[k], o), nearT = dt < TOWER * (e.towers[0]?.m[k].visible ? 1.06 : 1); if (nearT && !e.towers[0] && !busy) { busy = true; e.towers[0] = tower(e, true); } const n = nearT && !!e.towers[0]; if (e.towers[0]) e.towers[0].m[k].visible = n; e.towers[1].m[k].visible = !n; }
       }
@@ -197,7 +201,7 @@ export function createBridges({ low = false } = {}) {
     /** Who walks up a path of a bridge stands on its deck and not on the street below. Takes the place of the street in `world` as long as that lasts. */
     raise(world) {
       const { height, collide, clear, things } = world, none = { posts: [], boxes: [], hang: [] };
-      world.height = (x, y, z) => { on = null; for (const b of all) { if (!lane(b, x, y)) continue; const h = tread(b, q[0]) + 0.02; if (abs((z ?? 0) - h) > 1.3) continue; if (h > 0.6) on = b; return h; } return height(x, y, z); };
+      world.height = (x, y, z) => { on = null; for (const b of all) { if (!lane(b, x, y)) continue; const h = aloft(b, q[0], x, y) + (b.path ? b.up(q[0]) : 0) + 0.02; if (abs((z ?? 0) - h) > 1.3) continue; if (h > 0.6) on = b; return h; } return height(x, y, z); };
       world.collide = (p, r) => { if (!on) return collide(p, r); along(on, p[0], p[1], q); const [t, o] = q; if (!keep(on, q, r) || abs(q[1] - o) + abs(q[0] - t) < 1e-6) return false; place(on, q[0], q[1], p); return true; };
       world.clear = (...a) => (on ? 1 : clear(...a)); if (things) world.things = (...a) => (on ? none : things(...a));
     },

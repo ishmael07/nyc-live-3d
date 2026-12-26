@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { lines } from '../../live/structure.js';
 import { BRIDGES, place } from '../../city/spans.js';
 import { Mason, material, surface, decal } from './kit.js';
+import { hills } from '../../height.js';
+import { DARK_HIGH } from './steel.js';
 
 const PI = Math.PI, BASE = import.meta.env?.BASE_URL || '/';
 const Z = { rail: 8.32, tie: 8.17, seat: 7.97, foot: 6.87, girder: 7.72, low: 6.42 }; // top of rail, top and underside of the ties, underside of the track girders, cross girders
@@ -153,7 +155,13 @@ export function createElevated({ low = false } = {}) {
   const over = new Set(); for (const b of BRIDGES) if (b.rails) for (let t = b.from; t <= (b.rails.el ? b.rails.to : b.to); t += 6) for (let o = -16; o <= 16; o += 8) { const p = place(b, t, o); over.add(`${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`); }
   /** The steel is drawn for rails 8.32 m above the street; here it takes the height at which the trains really run. */
   function raise(p) { for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 0.45) p[i + 2] += (0.28 + L.lift(p[i], p[i + 1])) * Math.min(1, (p[i + 2] - 0.45) / (Z.low - 0.45)); }
-  function build(key, n, f, x, y, cell) { const M = new Mason({ near: n, low }); f(M, n); if (!M.i.length) return null; const p = M.p; if (cell) raise(p); for (let i = 0; i < p.length; i += 3) { p[i] -= x; p[i + 1] -= y; } const m = new THREE.Mesh(M.done(), material({ low })); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.name = `elevated ${key}`; m.visible = false; group.add(m); return m; }
+  /** On the hills the corners hold their height over the sea. Squares: posts stand in the ground, everything from the cross girders up goes with the rails; platforms and the houses below them go with the rails as a whole; a landing keeps its foot on the street and its floor level with the house. */
+  function sea(p, how, x, y) {
+    const H = L.lift.high, g0 = hills.true(x, y), up = how === 'e' ? H(x, y) - 8.6 : 0;
+    for (let i = 0; i < p.length; i += 3) { const X = p[i], Y = p[i + 1], z = p[i + 2]; if (how === 's') p[i + 2] = z + H(X, Y) - 8.6; else if (how === 'e') p[i + 2] = z > 0.45 ? z + up + (g0 - up) * (1 - Math.min(1, (z - 0.45) / 4.8)) : hills.true(X, Y) + z - 0.4; else { const k = Math.max(0, Math.min(1, (z - 0.45) / (Z.low - 0.45))), h = hills.true(X, Y); p[i + 2] = z > 0.45 ? (h + z) * (1 - k) + (z + 0.28 + H(X, Y) - 8.6) * k : h + z - (z < 0.05 ? 0.4 : 0); } }
+  }
+  const HOW = { s: 's', h: 's', e: 'e' };
+  function build(key, n, f, x, y, cell) { const high = hills.on && !!L.lift.high; if (high && !hills.settled(x, y, 100)) return undefined; const M = new Mason({ near: n, low }); f(M, n); if (!M.i.length) return null; const p = M.p; if (high) sea(p, cell ? '' : HOW[key[0]], x, y); else if (cell) raise(p); for (let i = 0; i < p.length; i += 3) { p[i] -= x; p[i + 1] -= y; } const m = new THREE.Mesh(M.done(), material({ low, high })); m.position.set(x, y, 0); if (high) { m.customDepthMaterial = DARK_HIGH(); m.geometry.computeBoundingSphere(); m.geometry.boundingSphere.radius += 45; } m.castShadow = m.receiveShadow = true; m.userData.cast = 0b1111; m.name = `elevated ${key}`; m.visible = false; group.add(m); return m; }
   const middle = (t) => [t.x + (t.dx * t.l) / 2, t.y + (t.dy * t.l) / 2];
   function gather(x, y, way) { // what stands within reach: squares, platforms, houses, landings
     mine = []; const C = L.CELL, want = []; for (let i = Math.floor((x - reach) / C); i <= Math.floor((x + reach) / C); i++) for (let j = Math.floor((y - reach) / C); j <= Math.floor((y + reach) / C); j++) { const k = `${i},${j}`; if (over.has(k) || (!G.tracks.has(k) && !G.posts.has(k) && !G.edges.has(k))) continue; const d = Math.hypot(Math.max(i * C - x, 0, x - (i + 1) * C), Math.max(j * C - y, 0, y - (j + 1) * C)); if (d > reach) continue;

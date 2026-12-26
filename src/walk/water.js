@@ -6,7 +6,7 @@ import { createBoats } from './icons/bridges/boats.js';
 import { GLSL_SEEN as GLSL_SKY } from './gfx/atmo.js'; // the picture of the finished sky with its clouds
 
 export const TIDE = -1.45;
-const VERT = 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*q; }';
+const VERT = 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:level 1.45*/gl_Position=projectionMatrix*viewMatrix*q; }';
 const BOATS = 4;
 const FRAG = /* glsl */ `
 uniform sampler2D uShore, tSky; uniform vec4 uShoreB; uniform float uNear, uIce; uniform vec3 uWind; uniform vec4 uBoat[4], uBoatV[4];
@@ -106,7 +106,7 @@ void main(){
 export function createWater({ low, ultra = false, base, sky, view = null }) {
   const U = { ...W, uShore: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uNear: { value: 1 }, tSky: sky, uIce: { value: 0 }, uWind: { value: new THREE.Vector3(0.83, -0.56, 4.6) }, uBoat: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, uBoatV: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, tPast: { value: null }, tLin: { value: null }, uPast: { value: new THREE.Matrix4() }, uPastOn: { value: 0 } }, was = new THREE.Matrix4(), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; U.tPast.value = U.tLin.value = blank; let calm = 4.6; U.uShore.value.needsUpdate = true;
   const defines = { BOATS, RAYS: ultra ? 4 : 2 }; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
-  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(new THREE.RingGeometry(0.01, 15000, 48, 1), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; let dead = false, fleet = null;
+  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(new THREE.RingGeometry(0.01, 15000, 48, 1), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT.replace('level 1.45', 'drape q.xy'), fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; let dead = false, fleet = null;
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
   const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   const api = {

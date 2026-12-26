@@ -24,8 +24,8 @@ export function trueHeights(base = null) {
 }
 /** For the tests. */
 export function give(bytes) { const D = readDecks(bytes); spans(D); asked = Promise.resolve(D); return D; }
-/** The great bridges: b.over(t) = height of the lower roadway over the sea, b.clear(t): over the ground or the water below its middle. */
-function spans(D) { for (const b of [...BRIDGES, ...CROSSINGS]) { const q = D.bridges.get(b.key); if (!q) continue; const read = (V) => { let at = 0; return (t) => { const T = q.t, n = T.length; if (t <= T[0]) return V[0]; if (t >= T[n - 1]) return V[n - 1]; while (at > 0 && T[at] > t) at--; while (at < n - 2 && T[at + 1] < t) at++; return V[at] + ((V[at + 1] - V[at]) * (t - T[at])) / (T[at + 1] - T[at]); }; }; b.over = read(q.Z); b.clear = read(q.z); } }
+/** The great bridges: b.high(t) = height of the lower roadway over the sea, b.air(t): over the ground or the water below its middle. */
+function spans(D) { for (const b of [...BRIDGES, ...CROSSINGS]) { const q = D.bridges.get(b.key); if (!q) continue; const read = (V) => { let at = 0; return (t) => { const T = q.t, n = T.length; if (t <= T[0]) return V[0]; if (t >= T[n - 1]) return V[n - 1]; while (at > 0 && T[at] > t) at--; while (at < n - 2 && T[at + 1] < t) at++; return V[at] + ((V[at + 1] - V[at]) * (t - T[at])) / (T[at + 1] - T[at]); }; }; b.high = read(q.Z); b.air = read(q.z); } }
 /** How high over the ground at x, y something lies that is Z metres over the sea. far: what to say where the ground is not known yet. */
 export const above = (Z, x, y, far) => { const g = hills.near(x, y); return g === g ? Z - g : far; };
 /** A road of the flat city gets its true heights: more points, the same line, the same length. */
@@ -37,7 +37,7 @@ export function applyRoad(e, q) {
 /** Roads that lie on a house or lead up to one (Park Avenue round the terminal): level at the height of its door, at their ends on the street. at: the ground at that door. */
 export function applyHouse(e, at) { const n = e.x.length, Z = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { const h = hills.true(e.x[i], e.y[i]), t = max(0, min(1, e.z[i] / 4)), w = t * t * (3 - 2 * t); z[i] = e.z[i] + (at - h) * w; Z[i] = z[i] + h; } e.z = z; e.Z = Z; return done(e); }
 /** A carriageway of a great bridge: as far over the sea as the bridge, and as far over its lower roadway as before. */
-export function applySpan(e, b, along) { if (!b?.over) return false; const n = e.x.length, Z = new Float32Array(n), o = [0, 0]; for (let i = 0; i < n; i++) { along(b, e.x[i], e.y[i], o); const up = e.z[i] - b.deck(o[0]); Z[i] = b.over(o[0]) + up; e.z[i] = b.clear(o[0]) + up; } e.Z = Z; return done(e); }
+export function applySpan(e, b, along) { if (!b?.high) return false; const n = e.x.length, Z = new Float32Array(n), o = [0, 0]; for (let i = 0; i < n; i++) { along(b, e.x[i], e.y[i], o); const up = e.z[i] - b.deck(o[0]); Z[i] = b.high(o[0]) + up; e.z[i] = b.air(o[0]) + up; } e.Z = Z; return done(e); }
 function done(e) { let lo = 1e9, hi = -1e9; for (const z of e.z) { lo = min(lo, z); hi = max(hi, z); } e.lo = lo; e.hi = hi; e.flat = e.f.every((f) => (f & 7) === GROUND); return true; }
 /** A track: [x, y, z, ...] with the true heights, F: the same with the height over the sea. */
 export function applyRail(f, q) { const n = q.k.length, m = f.length / 3, o = new Array(n * 3), F = new Float32Array(n); if (m !== q.corners) return null; for (let i = 0; i < n; i++) { const a = q.k[i] * 3, b = min(m - 1, q.k[i] + 1) * 3, t = q.t[i]; o[i * 3] = f[a] + (f[b] - f[a]) * t; o[i * 3 + 1] = f[a + 1] + (f[b + 1] - f[a + 1]) * t; o[i * 3 + 2] = q.z[i]; F[i] = q.Z[i]; } return { f: o, F }; }
@@ -49,4 +49,16 @@ export function settle(p, from, e, a, b) {
     const x = p[i], y = p[i + 1]; let d = 1e18, cx = x, cy = y, Z = 0; for (let k = k0; k <= k1; k++) { const dx = e.x[k + 1] - e.x[k], dy = e.y[k + 1] - e.y[k], t = max(0, min(1, ((x - e.x[k]) * dx + (y - e.y[k]) * dy) / (dx * dx + dy * dy || 1))), qx = e.x[k] + dx * t, qy = e.y[k] + dy * t, D = (qx - x) ** 2 + (qy - y) ** 2; if (D < d) { d = D; cx = qx; cy = qy; Z = e.Z[k] + (e.Z[k + 1] - e.Z[k]) * t; } }
     if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - 0.35; continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
   }
+}
+/** The tracks of the elevated and of the lines in cuts, once, before anything is built along them (src/main.js). f: x, y, height above the ground; F: height over the sea. */
+export async function trueRails(net, base) {
+  if (!hills.on || net.high) return net; const D = await trueHeights(base); if (!D) return net;
+  for (const [k, e] of net.edges) { const q = D.rails.get(k); if (!q) continue; const r = applyRail(e.f, q); if (!r) continue; const f = r.f, n = f.length / 3, d = new Float32Array(n); for (let i = 1; i < n; i++) d[i] = d[i - 1] + hypot(f[i * 3] - f[i * 3 - 3], f[i * 3 + 1] - f[i * 3 - 2]); Object.assign(e, { f, F: r.F, d, len: d[n - 1] }); const [a, b] = k.split('>'); for (const [id, z] of [[a, f[2]], [b, f[n * 3 - 1]]]) { const s = net.stops[id]; if (s && s.z > -1.2) s.z = z; } }
+  net.high = true; return net;
+}
+/** The other way: a copy whose z counts from the ground again, for what one bumps into. at(x, y, out): where a corner lies in the city. */
+export function bridgeDown(p, at) { if (!hills.on) return p; const o = Float32Array.from(p), q = [0, 0]; for (let i = 0; i < o.length; i += 3) { at(o[i], o[i + 1], q); o[i + 2] -= hills.true(q[0], q[1]); } return o; }
+/** A shape drawn along a bridge of the flat city (t along it, o across, z over the street) gets its heights over the sea: what is below the roadway is stretched between the ground and the true roadway, what is above it goes along with it. */
+export function bridgeUp(p, b, place, t0 = 0) {
+  const q = [0, 0]; for (let i = 0; i < p.length; i += 3) { const t = p[i] + t0, z = p[i + 2]; place(b, t, p[i + 1], q); const d = max(0.3, b.deck(t)), T = b.high(t), g = hills.true(q[0], q[1]); p[i + 2] = z >= d ? z - d + T : z > 0 ? g + (z / d) * (T - g) : g + z - 0.5; }
 }

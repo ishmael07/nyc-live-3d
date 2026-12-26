@@ -3,6 +3,7 @@
 // The city of the map is flat, so the ends come down to the street more steeply than they do in reality. Heights are the published ones above high water, less 3 m for the bank.
 import { curve, cable } from '../walk/icons/bridges/frame.js';
 import { CROSSINGS } from '../walk/icons/bridges/table.js';
+import { hills } from '../height.js';
 const { hypot, abs, max, min } = Math;
 
 export { curve } from '../walk/icons/bridges/frame.js';
@@ -55,6 +56,8 @@ export const BRIDGES = [MB, BB, QB, WB];
 export { CROSSINGS };
 /** Height of the path one walks on. */
 export const tread = (b, t) => b.deck(t) + (b.path ? b.up(t) : 0);
+/** Height of the lower roadway over the ground at a place below it; b.high: over the sea, on the hills only (src/walk/levels/true.js). */
+export const aloft = (b, t, x, y) => (b.high ? b.high(t) - hills.h(x, y) : b.deck(t));
 /** Keeps a walker of radius r on the paths of a bridge: moves at = [t, o] to the nearest place on one of them, so that the end of a platform stops him like a wall. False beyond the ends of the bridge. */
 export function keep(b, at, r = 0) {
   const [t, o] = at; if (t < b.from || t > b.to) return false; let best = 1e9;
@@ -70,12 +73,12 @@ const q = [0, 0], smooth = (x) => { const s = max(0, min(1, x)); return s * s * 
 /** Lifts a point of a train on to the real height of the bridge it crosses. p: x, y, z in the city, changed in place. Off while the map is seen from above, where bridges lie at the height of the streets. */
 export const LIFT = { on: false, at(p) {
   for (const b of BRIDGES) { const r = b.rails; if (!r) continue; along(b, p[0], p[1], q); const [t, o] = q; if (t < r.from - r.down || t > r.to + r.down || abs(o) > 16 || p[2] < -9) continue;
-    const k = t < r.from ? smooth(1 - (r.from - t) / r.down) : t > r.to ? smooth(1 - (t - r.to) / r.down) : 1, w = o + (r.o(o) - o) * k, z = b.deck(t) + r.z; p[2] = z * k + (r.el && t > 0 ? p[2] : -9) * (1 - k); place(b, t, w, q); p[0] = q[0]; p[1] = q[1]; return true; }
+    const k = t < r.from ? smooth(1 - (r.from - t) / r.down) : t > r.to ? smooth(1 - (t - r.to) / r.down) : 1, w = o + (r.o(o) - o) * k, z = aloft(b, t, p[0], p[1]) + r.z; p[2] = z * k + (r.el && t > 0 ? p[2] : -9) * (1 - k); place(b, t, w, q); p[0] = q[0]; p[1] = q[1]; return true; }
   return false;
 } };
 /** Is a place near enough to a bridge of the table to ask where along it? */
 export const beside = (b, x, y, m = 0) => !b.box || (x > b.box[0] - m && y > b.box[1] - m && x < b.box[2] + m && y < b.box[3] + m);
-const under = (list, x, y, m, low) => { for (const b of list) { if (!beside(b, x, y, m)) continue; along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < (b.reach || b.half) + m) { const z = b.deck(q[0]); if (z > (b.over || low)) return z; } } return 0; };
+const under = (list, x, y, m, low) => { for (const b of list) { if (!beside(b, x, y, m)) continue; along(b, x, y, q); if (q[0] > b.from && q[0] < b.to && abs(q[1]) < (b.reach || b.half) + m) { const z = aloft(b, q[0], x, y); if (z > (b.over || low)) return z; } } return 0; };
 /** How high the roadway of a great bridge hangs over a place (up to `m` metres beside it as well), 0 where none does. */
 export const overhead = (x, y, m = 0) => under(BRIDGES, x, y, m, -1) || under(CROSSINGS, x, y, m, 0);
 /** The laser that measured the roofs of the city saw the great bridges as well: a house below one carries pieces of the bridge in its record, as storeys. Takes off all that reaches higher than 3 m below the roadway.

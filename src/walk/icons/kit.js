@@ -298,7 +298,7 @@ void main(){ vP=uv; vB=aB; float hi=mod(floor(aS.w+.5),2.), h2=mod(floor(aS.y+.5
     P.x+=st*sign(P.y)*.24*max(0.,1.-P.z/.9); P.y=P.y+sign(P.y)*max(0.,-st*sign(P.y))*.12*max(0.,1.-P.z/.9)+P.z*(.05+.05*h); P.x+=P.z*P.z*.05; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a)); P.xy=r*P.xy+uRink.xy+vec2(cos(q)*rx,sin(q)*ry); P.z+=uRink.z; Nm.xy=r*Nm.xy; }
   vPm=P; vEye=(inverse(modelMatrix)*vec4(uEyeW,1.)).xyz;
   #endif
-  vN=mat3(modelMatrix)*Nm; vec4 w=modelMatrix*vec4(P,1.); vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*w; }`;
+  vN=mat3(modelMatrix)*Nm; vec4 w=modelMatrix*vec4(P,1.); HIGH_AT vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 // Window rows (texels 5-11): strip width, depth of the strip, windows in it, gap | sill height, window height, depth of the glass, window width | panes across, panes up, frame, bar |
 // glass colour, reflection | spandrel colour, carving | frame colour, metal | share of blinds, share lit at night, brightness of the rooms, metal of the spandrel.
 const FS = /* glsl */ `
@@ -441,8 +441,11 @@ export function sunHead(head = HEAD) { const i = head.indexOf('void lit('); if (
 /** The same material for a place below the street: rect = the opening in the frame of the model, whose z = 0 is the ground; rink: middle and height of the ice for the skaters. */
 export function sunken({ low = false, rect: r, rink = [0, 0, 0] }) { const a = material({ low }), m = new THREE.ShaderMaterial({ name: 'icons, sunken', defines: { ...a.defines, PIT: 1 }, uniforms: { ...a.uniforms, uPit: { value: new THREE.Vector4(...r) }, uRink: { value: new THREE.Vector3(...rink) } }, vertexShader: a.vertexShader, fragmentShader: a.fragmentShader, toneMapped: false }); m.onBeforeRender = a.onBeforeRender; return m; }
 let made = null;
-export function material({ low = false } = {}) {
+/** high: for bridges and railways on the hills, whose corners hold their height over the sea (levels/true.js): only here it becomes one over the ground. */
+let lofty = null; export const HIGH = (v) => v.replace('HIGH_AT ', 'w.z-=hillAt(w.xy);').replace('/*hill:level*/', '/*hill:drape w.xy*/');
+export function material({ low = false, high = false } = {}) {
+  if (high) { if (lofty) return lofty; const a = material({ low }); lofty = new THREE.ShaderMaterial({ name: 'icons, over the sea', defines: { ...a.defines }, uniforms: a.uniforms, vertexShader: HIGH(VS), fragmentShader: a.fragmentShader, toneMapped: false }); lofty.onBeforeRender = a.onBeforeRender; return lofty; }
   if (made) return made; const D = {}; if (low) D.PLAIN = 1;
-  made = new THREE.ShaderMaterial({ name: 'icons', defines: { ...D, ...(low ? { OUT2_OFF: 1 } : {}) }, uniforms: { ...W, ...MAT, uSurf: { value: tex }, uDecal: { value: null } }, vertexShader: VS, fragmentShader: OUT2 + sunHead() + GLSL_MAT + FS, toneMapped: false });
+  made = new THREE.ShaderMaterial({ name: 'icons', defines: { ...D, ...(low ? { OUT2_OFF: 1 } : {}) }, uniforms: { ...W, ...MAT, uSurf: { value: tex }, uDecal: { value: null } }, vertexShader: VS.replace('HIGH_AT ', ''), fragmentShader: OUT2 + sunHead() + GLSL_MAT + FS, toneMapped: false });
   made.onBeforeRender = () => { if (!made.uniforms.uDecal.value) made.uniforms.uDecal.value = sheet(); }; tex.needsUpdate = true; return made;
 }

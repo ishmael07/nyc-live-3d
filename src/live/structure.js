@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { hangs } from '../city/spans.js';
+import { hills } from '../height.js';
 const TOP = 8.1, DEPTH = 1.5, CELL = 64;
 /** The lines that stand now, for the pieces the walk mode puts in their place near the walker (src/walk/icons/elevated.js). */
 export const lines = { now: null };
@@ -11,8 +12,18 @@ export function squares(P, put, size = CELL) {
   const rows = (Q, k, f) => { let lo = 1e9, hi = -1e9; for (const q of Q) { lo = Math.min(lo, q[k]); hi = Math.max(hi, q[k]); } const a = Math.floor(lo / size), b = Math.max(a, Math.ceil(hi / size) - 1); if (a === b) return f(Q, a); let rest = Q; for (let i = a; i <= b; i++) { const one = i < b ? cut(rest, k, (i + 1) * size, -1) : rest; if (one.length > 2) f(one, i); if (i < b) rest = cut(rest, k, (i + 1) * size, 1); if (rest.length < 3) break; } };
   rows(P, 0, (Q, i) => rows(Q, 1, (R, j) => put(`${i},${j}`, R)));
 }
+/** The same on the hills. lift(x, y): as below, over the ground there; high(x, y): the rails over the sea, ground(x, y): the land under them, both at the nearest track. */
+function above(net, usual, G) {
+  const at = new Map(), cell = (x, y) => (Math.floor(x / G) + 8192) * 16384 + Math.floor(y / G), pad = 26, now = [0, 0]; let lx = NaN, ly = NaN;
+  for (const e of net.edges.values()) { const p = e.f; if (!e.F) continue; for (let i = 0; i + 5 < p.length; i += 3) { if (p[i + 2] < -1 && p[i + 5] < -1) continue; const q = [p, i, e.F]; for (let a = Math.floor((Math.min(p[i], p[i + 3]) - pad) / G); a <= Math.floor((Math.max(p[i], p[i + 3]) + pad) / G); a++) for (let b = Math.floor((Math.min(p[i + 1], p[i + 4]) - pad) / G); b <= Math.floor((Math.max(p[i + 1], p[i + 4]) + pad) / G); b++) { const k = (a + 8192) * 16384 + b, l = at.get(k); if (l) l.push(q); else at.set(k, [q]); } } }
+  const ask = (x, y) => { if (x === lx && y === ly) return; lx = x; ly = y; let best = pad * pad; now[0] = NaN; for (const [p, i, F] of at.get(cell(x, y)) || []) { const dx = p[i + 3] - p[i], dy = p[i + 4] - p[i + 1], u = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))), a = p[i] + dx * u - x, b = p[i + 1] + dy * u - y, d = a * a + b * b + (p[i + 2] < 3 ? 40 : 0); if (d < best) { best = d; const j = i / 3, Z = F[j] + (F[j + 1] - F[j]) * u; now[0] = Z; now[1] = Z - p[i + 2] - (p[i + 5] - p[i + 2]) * u; } } if (now[0] !== now[0]) { now[1] = hills.true(x, y); now[0] = now[1] + usual; } };
+  const lift = (x, y) => { ask(x, y); return now[0] - hills.true(x, y) - usual; }; lift.high = (x, y) => { ask(x, y); return now[0]; }; lift.ground = (x, y) => { ask(x, y); return now[1]; };
+  lift.dense = (f, closed = false) => { const o = [], n = f.length / 2; for (let i = 0; i < n; i++) { const x = f[i * 2], y = f[i * 2 + 1]; o.push(x, y); if (!closed && i === n - 1) break; const j = (i + 1) % n, dx = f[j * 2] - x, dy = f[j * 2 + 1] - y, m = Math.ceil(Math.hypot(dx, dy) / 12); for (let k = 1; k < m; k++) o.push(x + (dx * k) / m, y + (dy * k) / m); } return o; };
+  return lift;
+}
 /** How much higher (or lower) than the usual 8.6 m the rails lie at a place: viaducts, stations on two levels, ramps. Taken from the ways of the trains. */
 export function heights(net, usual = 8.6, G = 32) {
+  if (net.high) return above(net, usual, G);
   const odd = new Set(), at = new Map(), cell = (x, y) => (Math.floor(x / G) + 8192) * 16384 + Math.floor(y / G), runs = (f) => { for (const e of net.edges.values()) { const p = e.f; for (let i = 0; i + 5 < p.length; i += 3) if (p[i + 2] > 3 && p[i + 5] > 3) f(p, i); } };
   const over = (p, i, pad, f) => { for (let a = Math.floor((Math.min(p[i], p[i + 3]) - pad) / G); a <= Math.floor((Math.max(p[i], p[i + 3]) + pad) / G); a++) for (let b = Math.floor((Math.min(p[i + 1], p[i + 4]) - pad) / G); b <= Math.floor((Math.max(p[i + 1], p[i + 4]) + pad) / G); b++) f((a + 8192) * 16384 + b); };
   runs((p, i) => { if (Math.abs(p[i + 2] - usual) > 0.1 || Math.abs(p[i + 5] - usual) > 0.1) over(p, i, 24, (k) => odd.add(k)); }); runs((p, i) => over(p, i, 24, (k) => { if (odd.has(k)) (at.get(k) || at.set(k, []).get(k)).push([p, i]); }));
@@ -28,8 +39,9 @@ function packed(p, n, c, i) {
   p.length = n.length = c.length = i.length = 0; return g;
 }
 export function createStructure({ data, net, env }) {
-  const group = new THREE.Group(), lift = heights(net);
-  const steel = new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true });
+  const group = new THREE.Group(), own = heights(net), real = !!own.high; // on the hills everything here is drawn at its height over the sea
+  const lift = real ? Object.assign((x, y) => own.high(x, y) - 8.6, own) : own, over = (m) => { if (real) m.userData.hill = 'level 0.'; return m; };
+  const steel = over(new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true }));
   // decks: polygons extruded downwards
   const pos = [], nor = [], col = [], idx = [];
   const v = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
@@ -48,24 +60,25 @@ export function createStructure({ data, net, env }) {
   const g = packed(pos, nor, col, idx);
   const deck = new THREE.Mesh(g, steel); deck.frustumCulled = false;
   const C = data.columns.filter((_, i, a) => !hangs(a[i & ~1], a[i | 1])), cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
-  const cm = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 }), C.length / 2), m = new THREE.Matrix4();
-  for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeScale(1, 1, 1 + lift(C[i], C[i + 1]) / (TOP - 0.6)).setPosition(C[i], C[i + 1], 0));
+  const cm = new THREE.InstancedMesh(cg, over(new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 })), C.length / 2), m = new THREE.Matrix4();
+  const foot = (x, y) => (real ? lift.ground(x, y) - 1.2 : 0), tall = (x, y) => 1 + (lift(x, y) - foot(x, y)) / (TOP - 0.6);
+  for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeScale(1, 1, tall(C[i], C[i + 1])).setPosition(C[i], C[i + 1], foot(C[i], C[i + 1])));
   cm.frustumCulled = false;
   // rails: thin ribbons per track
   const ribbon = (lists, z, half, gauge) => {
-    const p = [], ix = [], el = z > 5; if (el) lists = lists.map((f) => lift.dense(f));
+    const p = [], ix = [], el = z > 5; if (el || (real && z > 0)) lists = lists.map((f) => lift.dense(f));
     for (const f of lists) for (const off of gauge) {
       const n = f.length / 2; let s = p.length / 3;
       for (let i = 0; i < n; i++) {
         const j = Math.min(i, n - 2), k = Math.max(0, i - 1); let dx = f[j * 2 + 2] - f[k * 2], dy = f[j * 2 + 3] - f[k * 2 + 1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
         const x = f[i * 2] - dy * off, y = f[i * 2 + 1] + dx * off;
-        const h = el ? z + lift(f[i * 2], f[i * 2 + 1]) : z; p.push(x - dy * half, y + dx * half, h, x + dy * half, y - dx * half, h);
+        const h = el ? z + lift(f[i * 2], f[i * 2 + 1]) : real && z > 0 ? z + own.high(f[i * 2], f[i * 2 + 1]) : z; p.push(x - dy * half, y + dx * half, h, x + dy * half, y - dx * half, h);
         if (i) { const a = s + i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); }
       }
     }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setIndex(ix); return q;
   };
-  const railM = new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, color: 0xb9c0c6, side: THREE.DoubleSide }), bedM = new THREE.MeshBasicMaterial({ color: 0x6d655c, side: THREE.DoubleSide });
+  const railM = over(new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, color: 0xb9c0c6, side: THREE.DoubleSide })), bedM = over(new THREE.MeshBasicMaterial({ color: 0x6d655c, side: THREE.DoubleSide }));
   const rails = new THREE.Group();
   for (const [k, z] of [['bridge', TOP + 0.22], ['surface', 0.35]]) {
     if (k === 'surface') { const b = new THREE.Mesh(ribbon(data.tracks[k], 0.18, 1.5, [0]), bedM); b.frustumCulled = false; rails.add(b); }
@@ -82,17 +95,19 @@ export function createStructure({ data, net, env }) {
     quad(P(x, y, w0, z1), P(x, y, w1, z1), P(X, Y, w1, z1), P(X, Y, w0, z1), [0, 0, 1], k);
     for (const [w, s] of [[w0, -1], [w1, 1]]) quad(P(x, y, w, z0), P(X, Y, w, z0), P(X, Y, w, z1), P(x, y, w, z1), [nx * s, ny * s, 0], k);
   };
+  /** What was just built for a track at height z goes along with the true one: b, where its corners begin in both bags. */
+  const follow = (b, z) => [platG, roofG].forEach((g, k) => { for (let i = b[k]; i < g.p.length; i += 3) g.p[i + 2] += own.high(g.p[i], g.p[i + 1]) - z; });
   const stations = [], houses = [], from = () => [platG.i.length, roofG.i.length]; // which triangles belong to which station
   const done = new Set(), plates = [], mids = new Map(), GR = [0.24, 0.42, 0.36], CR = [0.80, 0.78, 0.68];
   const post = (x, y, z0, z1, r, k) => { for (const [a, b, n] of [[[-r, -r], [r, -r], [0, -1, 0]], [[r, -r], [r, r], [1, 0, 0]], [[r, r], [-r, r], [0, 1, 0]], [[-r, r], [-r, -r], [-1, 0, 0]]]) quad([x + a[0], y + a[1], z0], [x + b[0], y + b[1], z0], [x + b[0], y + b[1], z1], [x + a[0], y + a[1], z1], n, k); };
   for (const id in net.stops) for (const dir of 'NS') {
     const s = net.stops[id]; if (s.z < 0 || done.has(id + dir)) continue;
     const nxt = net.way(id, dir).next; if (!nxt) continue; done.add(id + dir);
-    const e = net.edges.get(`${id}>${nxt}>${dir}`), f = e.f; const x = f[0], y = f[1], z = f[2]; let k = 1; while (k < e.d.length - 1 && e.d[k] < 40) k++;
+    const e = net.edges.get(`${id}>${nxt}>${dir}`), f = e.f; const x = f[0], y = f[1], z = real && f[2] > 5 ? 8.6 : f[2]; let k = 1; while (k < e.d.length - 1 && e.d[k] < 40) k++;
     const L = Math.hypot(f[k * 3] - x, f[k * 3 + 1] - y) || 1, dx = (f[k * 3] - x) / L, dy = (f[k * 3 + 1] - y) / L, H = /^[1-7GS]/.test(s.r[0] || '') && s.r[0] !== 'G' ? 78 : s.r[0] === 'SI' ? 45 : 90;
     const a = [x - dx * H, y - dy * H], b = [x + dx * H, y + dy * H];
     const isl = net.platformSide(id, dir) === 'L', W = (p, q) => (isl ? [-Math.min(q, 4.2), -p] : [p, q]); // island platforms sit between the two directions
-    const i0 = from(); G = platG; slab(...a, ...b, ...W(1.75, 5.2), z - 0.9, z + 1.05, [0.78, 0.77, 0.73]); slab(...a, ...b, ...W(1.72, 2.2), z + 1.04, z + 1.08, [0.95, 0.76, 0.16]);           // platform with yellow edge
+    const i0 = from(), b0 = [platG.p.length, roofG.p.length], n0 = plates.length; G = platG; slab(...a, ...b, ...W(1.75, 5.2), z - 0.9, z + 1.05, [0.78, 0.77, 0.73]); slab(...a, ...b, ...W(1.72, 2.2), z + 1.04, z + 1.08, [0.95, 0.76, 0.16]);           // platform with yellow edge
     const at = (o, w) => [x + dx * o + dy * w, y + dy * o - dx * w], sgn = isl ? -1 : 1, hd = Math.atan2(dy, dx), C0 = H * 0.55;
     if (!isl) { // windscreen: green below, pale panes above, posts between; name signs hang on it
       slab(...at(-C0, 0), ...at(C0, 0), 5.1, 5.22, z + 1.05, z + 2.15, GR); slab(...at(-C0, 0), ...at(C0, 0), 5.12, 5.20, z + 2.15, z + 3.55, CR); slab(...at(-C0, 0), ...at(C0, 0), 5.08, 5.24, z + 3.55, z + 3.70, GR);
@@ -103,18 +118,20 @@ export function createStructure({ data, net, env }) {
     for (let o = -C0 + 3; o <= C0 - 2; o += 6) { const r = at(o, sgn * 3.3); post(r[0], r[1], z + 1.05, z + 4.4, 0.10, GR); }
     for (let o = -H + 6; o <= H; o += 12) if (Math.abs(o) > C0) { const r = at(o, sgn * 4.7); post(r[0], r[1], z + 1.05, z + 5.0, 0.05, [0.35, 0.38, 0.38]); post(r[0], r[1], z + 5.0, z + 5.22, 0.17, [0.95, 0.93, 0.85]); } // platform lamps
     G = roofG; const c0 = at(-C0, 0), c1 = at(C0, 0); slab(...c0, ...c1, ...W(1.9, 5.5), z + 4.42, z + 4.54, [0.40, 0.45, 0.43]); slab(...c0, ...c1, ...W(1.86, 1.96), z + 4.22, z + 4.56, GR); // canopy with its fascia
+    if (real) { follow(b0, z); for (let i = n0; i < plates.length; i++) { const q = plates[i]; q.z += own.high(q.x, q.y) - z - own.ground(q.x, q.y); } }
     stations.push({ key: id + dir, id, x, y, z, dx, dy, H, C0, isl, el: s.st === 'e' && z > 5, name: s.n, from: i0, to: from() });
     if (s.st === 'e' && z > 5) { const m = mids.get(id) || mids.set(id, []).get(id); m.push([x, y, dx, dy, isl]); }
   }
   // the station house hangs below the tracks of an elevated station
   G = platG; for (const [id, m] of mids) {
-    const [x, y, dx, dy] = m[0], q = m[1] || m[0], cx = (x + q[0]) / 2, cy = (y + q[1]) / 2, w = Math.min(8, Math.abs((q[0] - x) * dy - (q[1] - y) * dx) / 2 + 3.2), A = [cx - dx * 9, cy - dy * 9, cx + dx * 9, cy + dy * 9], z0 = TOP - DEPTH - 2.75, z1 = TOP - DEPTH + 0.02, i0 = from();
+    const [x, y, dx, dy] = m[0], q = m[1] || m[0], cx = (x + q[0]) / 2, cy = (y + q[1]) / 2, w = Math.min(8, Math.abs((q[0] - x) * dy - (q[1] - y) * dx) / 2 + 3.2), A = [cx - dx * 9, cy - dy * 9, cx + dx * 9, cy + dy * 9], z0 = TOP - DEPTH - 2.75, z1 = TOP - DEPTH + 0.02, i0 = from(), b0 = [platG.p.length, roofG.p.length];
     slab(...A, -w, w, z0 - 0.18, z0, [0.40, 0.42, 0.42]); slab(...A, -w + 0.1, w - 0.1, z0, z0 + 1.0, GR); slab(...A, -w + 0.16, w - 0.16, z0 + 1.0, z0 + 1.95, [0.70, 0.76, 0.76]); slab(...A, -w + 0.1, w - 0.1, z0 + 1.95, z1, GR);
     for (const e of [-1, 1]) { const X = cx + dx * 9 * e, Y = cy + dy * 9 * e, nx = dy, ny = -dx, P = (o, z) => [X + nx * o, Y + ny * o, z]; quad(P(-w, z0 - 0.18), P(w, z0 - 0.18), P(w, z1), P(-w, z1), [dx * e, dy * e, 0], GR); }
     for (let o = -9; o <= 9; o += 2.25) for (const e of [-1, 1]) post(cx + dx * o + dy * e * (w - 0.08), cy + dy * o - dx * e * (w - 0.08), z0, z1, 0.06, GR);
+    if (real) follow(b0, 8.6);
     houses.push({ key: id, id, x: cx, y: cy, dx, dy, w, z0, z1, el: true, from: i0, to: from() });
   }
-  const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; return m; };
+  const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), over(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o }))); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
   let ug = 0, want = 0, riding = false, way = null; const plainly = () => riding && !way; // a ride on the map keeps the plain slab; on foot the built steel stays while one stands above the street
@@ -141,9 +158,9 @@ export function createStructure({ data, net, env }) {
       const no = new Set(L), left = [...stations, ...houses].filter((q) => !no.has(q)); [plat, roof].forEach((m, k) => fill(near[k + 1], by(left, k ? ROOF : FAR).map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
     }
     const E = cm.instanceMatrix, now = new Set(); if (set) for (let i = 0; i < C.length; i += 2) if (set.has(`${Math.floor(C[i] / CELL)},${Math.floor(C[i + 1] / CELL)}`)) now.add(i / 2);
-    const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = v; E.array[i * 16 + 10] = v && 1 + lift(C[i * 2], C[i * 2 + 1]) / (TOP - 0.6); E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
+    const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = v; E.array[i * 16 + 10] = v && tall(C[i * 2], C[i * 2 + 1]); E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
   }
-  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
+  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift: own, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
   return {
     group, plates, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {

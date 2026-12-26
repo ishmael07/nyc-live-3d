@@ -53,6 +53,6 @@ test('Park Avenue is level round the terminal', async () => {
   const H = E.filter((e) => e.hall); assert.ok(H.length >= 5); const [x, y] = spot(0, -24); await land(x, y); const L = []; for (const e of H) for (let k = 0; k < e.x.length; k++) if (e.Z[k] > e.Z.at(-1) - 99 && hypot(e.x[k] - x, e.y[k] - y) < 90 && hypot(e.x[k] - x, e.y[k] - y) < 90) L.push(e.Z[k]); assert.ok(L.length > 10); assert.ok(max(...L) - min(...L) < 1.3, `${min(...L)} to ${max(...L)}`);
 });
 test('the great bridges stand at their height over the sea', () => {
-  const Z = (k, t) => [...BRIDGES, ...CROSSINGS].find((b) => b.key === k).over(t); const top = (k) => { let m = 0; for (let t = -900; t < 900; t += 10) m = max(m, Z(k, t)); return m; };
+  const Z = (k, t) => [...BRIDGES, ...CROSSINGS].find((b) => b.key === k).high(t); const top = (k) => { let m = 0; for (let t = -900; t < 900; t += 10) m = max(m, Z(k, t)); return m; };
   for (const [k, lo, hi] of [['brooklyn', 38, 47], ['manhattan', 39, 48]]) assert.ok(top(k) > lo && top(k) < hi, `${k}: ${top(k).toFixed(1)} m`);
 });
