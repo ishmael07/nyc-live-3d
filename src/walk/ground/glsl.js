@@ -17,7 +17,7 @@ export const LAWN = `uniform vec4 uLawn; vec3 lawnTint(vec4 ca, float thin, floa
 export const HEAD = (low) => /* glsl */ `
 ${low ? '#define LOW' : ''}
 precision highp sampler2DArray; uniform sampler2DArray uMatA, uMatN, uSurf, uGndA, uGndN; uniform highp sampler2D uNoi; uniform sampler2D uMap, uSide; uniform vec4 uMatK, uGndK, uOrg, uTurf; uniform float uFrost; uniform vec4 uLieC;
-flat varying float vKind; flat varying vec4 vT, vE; varying vec2 vP, vL; vec3 gN; float gR, gM=0., gD=0., gH=0., gA=1.; vec2 gX, gY;
+flat varying float vKind; flat varying vec4 vT, vE; varying vec2 vP, vL, vGr; vec3 gN; float gR, gM=0., gD=0., gH=0., gA=1.; vec2 gX, gY;
 ${NOISE}
 ${GLSL_SNOW}
 uniform vec4 uSkin;
