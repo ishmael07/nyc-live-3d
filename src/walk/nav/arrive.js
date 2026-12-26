@@ -45,7 +45,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
     end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
-      if (moving || (wait -= dt) > 0 || (!L && icons?.aloft)) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
+      if (moving || (wait -= dt) > 0 || (!L && (icons?.aloft || me.z < -0.3 /* on the way down some stairs, or in an underpass */))) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
         const ms = now - L.t, s = stock(open, streets, L.x, L.y, { near, lit: !view || view.ready ? 1 : Math.min(0.98, view.share) }); L.ground = s.ground === 1; if (enough(s, ms)) calm++; else calm = 0; if (calm < (near ? 3 : 1)) { // three looks in a row: whatever is only just there wants to be drawn once, and that asks for its programs
           card(ms, partOf(s)); if (!L.ground && ms > SLOW && now - told > AGAIN) { told = now; app.toast(offline() ? 'No connection. The street appears as soon as you are online again.' : 'The street is still loading. The connection is slow.', 9000); } return;

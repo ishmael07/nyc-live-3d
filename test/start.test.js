@@ -63,3 +63,8 @@ test('one arrives with a view: at a famous place it can be seen, elsewhere no wa
   }
   const [x, y] = T.geo.toLocal(-73.9852, 40.7524), s = await town.store.spot([x, y]), d = await go({ x: s.x + s.nx * 7.5, y: s.y + s.ny * 7.5, heading: 0, to: [x, y], stay: false }); assert.ok(d >= 12, `a pin inside a block: ${d.toFixed(1)} m`); assert.equal(viewOf(x, y), null);
 });
+test('who has gone down some steps of the subway stairs is left alone there', async () => {
+  const me = { x: 0, y: 0, z: 0.15, heading: 0, pitch: 0, place(x, y, z) { Object.assign(this, { x, y, z }); this.moved = true; } }, A = createArrival({ me, streets: S, solids: town.solids, icons: town.icons, flights: T.flights, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} } }), P = T.geo.toLocal(-73.9845, 40.7550);
+  const f = T.flights.map((q) => [Math.hypot(q.x - P[0], q.y - P[1]), q]).sort((a, b) => a[0] - b[0])[0][1]; await town.load(f.x, f.y); me.place(f.x + 6, f.y + 6, 0.15); A.begin({ x: f.x + 6, y: f.y + 6, heading: 0 }); for (let i = 0; A.waiting && i < 12000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(3); } assert.ok(!A.waiting);
+  const look = async (z) => { Object.assign(me, { x: f.x, y: f.y, z, moved: false }); for (let i = 0; i < 30 && !me.moved; i++) { town.tick(me.x, me.y); A.frame(0.5); await pause(2); } return me.moved; }; assert.equal(await look(-1.6), false, 'taken out of the stairwell'); assert.equal(await look(0.15), true, 'on the sidewalk over the stairs nobody can stand');
+});
