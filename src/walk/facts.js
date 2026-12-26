@@ -4,6 +4,7 @@ import { sampler, along, lanesOf, KERB, TN, H } from './build.js';
 import { SIZE, CS, CH } from './tile.js';
 import { K, INK, LAY } from './ground/kinds.js';
 import { KIT } from './courts.js';
+import { POLY } from './survey.js';
 import { year } from '../year.js';
 const { hypot, abs, min, max, sin, cos, atan2, round, floor, ceil, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => max(a, min(b, x)), turn = (a) => { a %= TAU; return a > PI ? a - TAU : a < -PI ? a + TAU : a; };
 /** Bits of a crossing, see scripts/facts/controls.py. */
@@ -37,6 +38,11 @@ export const between = (e) => !!(e.len < 32 && e.a.plan && e.b.plan && hypot(e.a
 /** How the crossing at a place of the tile is painted: 0 two lines, 1 bars, 2 both, -1 not noted. */
 export function painted(t, x, y) { const m = t.facts?.m || []; let b = -1, bd = 7; for (let i = 0; i + 2 < m.length; i += 3) { const dx = m[i] / 10 - x, dy = m[i + 1] / 10 - y; if (dx < bd && dx > -bd && dy < bd && dy > -bd) { const d = hypot(dx, dy); if (d < bd) { bd = d; b = m[i + 2]; } } } return b; }
 const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > y !== P[j + 1] > y && x < ((P[j] - P[i]) * (y - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) o = !o; return o; };
+/** Has the city made this piece of a street into a plaza? Then no car drives or stands there. p: its points, metres in the tile. The plazas come from the list of the city and from its survey; a street that only touches one, or shares its breadth with one, stays open. */
+export function shut(t, sv, p) {
+  const L = (t.plazas ||= [...(t.facts?.p || []).map((r) => r.map((v) => v / 10)), ...(sv ? sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => g.rings[0].p) : [])]); if (!L.length) return false; let n = 0, k = 0, run = 0, most = 0;
+  for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = hypot(dx, dy), m = max(1, round(l / 3)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; n += l / m; if (L.some((P) => inside(P, x, y))) { k += l / m; run += l / m; if (run > most) most = run; } else run = 0; } } return most > 60 || (k > 18 && k > n * 0.6);
+}
 /** The ground under the courts is asphalt, not the lawn of the park round them, and that of the city's plazas is paved. Changes the fields of a tile before anything is put on them. */
 export function pads(t, F) {
   const q = t.facts; if (!q) return; const each = (x0, y0, x1, y1, fn) => { for (let j = max(0, ceil(y0 / H)); j <= min(TN - 1, y1 / H); j++) for (let i = max(0, ceil(x0 / H)); i <= min(TN - 1, x1 / H); i++) fn(i * H, j * H, j * TN + i); };
@@ -70,13 +76,13 @@ export function lay(t, F, bins, W, solid, { month = year.month, low = false } = 
   function heads() {
     const S = []; for (const b of bins.values()) for (let i = 0; i < b.signals.length; i += 6) S.push([b, i]); const plates = F.sv ? F.sv.poles.filter((p) => p.plates.some((v) => v.t.startsWith('R1-1|'))) : [];
     for (const n of nodes) {
-      if (!n.cross || !(n.x > -5 && n.y > -5 && n.x < SIZE + 5 && n.y < SIZE + 5)) continue; const corner = (th, w, s) => toKerb(n.x + cos(th) * s - sin(th) * w, n.y + sin(th) * s + cos(th) * w, 0.75, 6), mine = S.filter(([b, i]) => b.signals[i + 4] === n.id);
+      if (!n.cross || !(n.x > -5 && n.y > -5 && n.x < SIZE + 5 && n.y < SIZE + 5)) continue; const corner = (th, w, s, far = 6) => toKerb(n.x + cos(th) * s - sin(th) * w, n.y + sin(th) * s + cos(th) * w, 0.75, far), mine = S.filter(([b, i]) => b.signals[i + 4] === n.id);
       if (n.signal) { let arm = mine.some(([b, i]) => b.signals[i + 5] === 1); if (n.arm && !arm) for (const [b, i] of mine) if (!b.signals[i + 3] && !b.signals[i + 5]) { b.signals[i + 5] = 1; arm = true; }
         for (const o of n.out) { if (!(o.end === 1 || !o.e.one) || (o.e.one && o.e.w > 9) || (o.e.w < 7 && o.e.rank < 2)) continue; const other = o.end ? o.e.a : o.e.b; if (o.e.len < 32 && other.signal) continue; // the short piece between two halves of an avenue
           const far = max(4, ...n.out.filter((p) => p.group !== o.group).map((p) => p.e.w / 2)), p = corner(o.th + PI, o.e.w / 2 + 0.8, far + 1.2); if (!p || !ok(p[0], p[1])) continue; let at2 = null, bd = 5.5; for (const [b, i] of mine) { const d = hypot(b.signals[i] - p[0], b.signals[i + 1] - p[1]); if (d < bd && b.signals[i + 3] !== o.group) { bd = d; at2 = [b.signals[i], b.signals[i + 1]]; } } const [x, y] = at2 || p, b = bins.get(key(x, y)); if (b) b.signals.push(x, y, o.th, o.group, n.id, 2); }
         // a way in that no far corner had a place for (streets under a highway, wide squares) gets its light before the crossing
-        for (const o of n.out) { if (!(o.end === 1 || !o.e.one) || between(o.e)) continue; const S2 = [...bins.values()]; if (S2.some((b) => { for (let i = 0; i < b.signals.length; i += 6) if (b.signals[i + 4] === n.id && abs(turn(b.signals[i + 2] - o.th)) < 0.4) return true; return false; })) continue;
-          for (const [th, w, s] of [[o.th, o.e.w / 2 + 0.8, (o.set || 5) + 0.8], [o.th, -o.e.w / 2 - 0.8, (o.set || 5) + 0.8], [o.th, o.e.w / 2 + 0.8, (o.set || 5) + 4]]) { const p = corner(th, w, s); if (!p || !ok(p[0], p[1]) || (p[0] - n.x) * cos(th) + (p[1] - n.y) * sin(th) > (o.set || 5) + 4.5) continue; bins.get(key(p[0], p[1]))?.signals.push(p[0], p[1], o.th, o.group, n.id, 0); break; } } }
+        for (const o of n.out) { if (!(o.end === 1 || !o.e.one) || between(o.e)) continue; const S2 = [...bins.values()], z = max(2, o.end ? o.e.len - (o.e.stop?.[1] ?? o.e.len - (o.set || 5)) : o.e.stop?.[0] ?? (o.set || 5)) /* where the stop line is */; if (S2.some((b) => { for (let i = 0; i < b.signals.length; i += 6) if (b.signals[i + 4] === n.id && abs(turn(b.signals[i + 2] - o.th)) < 0.4 && (b.signals[i] - n.x) * cos(o.th) + (b.signals[i + 1] - n.y) * sin(o.th) < z - 0.4 /* not behind whoever waits at the line */) return true; return false; })) continue;
+          const h = o.e.w / 2 + 0.8; for (const [th, w, s, far = 6] of [[o.th, h, z - 1.2], [o.th, -h, z - 1.2], [o.th, h, z - 4], [o.th, -h, z - 4], [o.th, h, 0, 9], [o.th, -h, 0, 9], [o.th, h, -z * 0.6, 12], [o.th, -h, -z * 0.6, 12], [o.th, h, z * 0.5, 16], [o.th, -h, z * 0.5, 16], [o.th, h, z - 8, 24], [o.th, -h, z - 8, 24], [o.th, h, z + 0.8], [o.th, -h, z + 0.8], [o.th, h, z + 4]]) { const p = corner(th, w, s, far), on = p && (p[0] - n.x) * cos(th) + (p[1] - n.y) * sin(th); if (!p || !ok(p[0], p[1]) || on > (s > z ? z + 4.5 : z - 0.5) || on < -26) continue; bins.get(key(p[0], p[1]))?.signals.push(p[0], p[1], o.th, o.group, n.id, 0); break; } } }
       else if (n.stops && F.sv) for (const o of n.out) { if (!o.halt || !(o.end === 1 || !o.e.one)) continue; const p = corner(o.th, o.e.w / 2 + 0.7, (o.set || 5) + 3); if (!p || !ok(p[0], p[1]) || plates.some((v) => hypot(v.x - p[0], v.y - p[1]) < 11)) continue; bins.get(key(p[0], p[1]))?.stops.push(p[0], p[1], o.th, 0); }
     }
   }

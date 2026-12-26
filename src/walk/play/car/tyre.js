@@ -2,8 +2,10 @@
 const { min, max, sin, atan } = Math;
 /** How well the road holds: B how soon, C how far it falls after the top, D the top itself, E its shape. Dry, wet, packed snow, ice. */
 const ROADS = [[0.1, 4, 2, 1], [0.25, 5, 2, 1], [0.72, 12, 2.3, 1], [1, 10, 1.9, 0.97]];
+/** How much of the road is ice, 0 .. 1. In the weather of the page `ice` means the clouds of ice high up; what has frozen on the ground is in its pack, and lies in patches. Whoever has no pack (tests) says it with `ice`. */
+export const iced = (w) => min(1, max(0, (w?.pack ? 0.7 * w.pack.ice : w?.ice) || 0));
 /** Grip of the road itself, 1 dry .. 0.1 bare ice, from the weather: wet, white (snow that lies), ice: 0 .. 1 each. The traffic asks the same number (drivers.js). */
-export function slick(w) { const wet = min(1, (w?.wet || 0) * 1.25), white = min(1, max(0, w?.white || 0)), ice = min(1, max(0, w?.ice || 0)); let d = 1 - 0.28 * wet; d += (0.25 - d) * white; return d + (0.1 - d) * ice; }
+export function slick(w) { const wet = min(1, (w?.wet || 0) * 1.25), white = min(1, max(0, w?.white || 0)), ice = iced(w); let d = 1 - 0.28 * wet; d += (0.25 - d) * white; return d + (0.1 - d) * ice; }
 /** The curve for a road that holds this well, kept for the last few that were asked: { B, C, E, top (the slip at which it holds most), abs (where the brakes keep the wheel) }. */
 const kept = new Map();
 export function curve(d) {

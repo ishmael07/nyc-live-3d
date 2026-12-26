@@ -136,7 +136,7 @@ async function boot() {
       TL.length = BL.length = hits.length = 0; markers.begin(w, h);
       const riding = ride.active || !!walk?.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
       const EX = ctx.eye.x, EY = ctx.eye.y, tracked = app.following && app.object(app.following); let k = 0; turn = (turn + 1) % 120; // on foot only what is near moves in every picture, the rest of the city takes turns
-      for (const tr of live.trains.values()) {
+      live.keepApart(now); for (const tr of live.trains.values()) {
         if (riding && k++ % 120 !== turn && tr.dist != null && tr !== tracked) { const p = tr.pos, dx = p[0] - EX, dy = p[1] - EY; if (dx * dx + dy * dy > 6.25e6 || (p[2] < -3 && walk?.active && !walk.inside)) continue; }
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos; if (riding) { if (Math.hypot(p[0] - EX, p[1] - EY) > 2500) continue; } else { const q = project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue; }
@@ -176,7 +176,7 @@ async function boot() {
     const G = real?.shown && !below() ? real.ground : null;
     if (G) { for (let i = 0; i < n; i++) { const c = d.cars[i]; if (c.z < -3) { settle(tr, i, 0, dt); continue; } const h = G.rail(c.x, c.y, c.z, Math.cos(c.heading), Math.sin(c.heading)); settle(tr, i, h == null ? null : h - c.z, dt); } const g = tr._g; for (let i = 0; i < n; i++) d.cars[i].z += ((g[i - 1] ?? g[i]) + 2 * g[i] + (g[i + 1] ?? g[i])) / 4; }
     // doors: open on arrival, close before departure
-    const w = tr.where(now), want = w.at && tr.speed < 0.15 && tr.times[w.i][1] - now > 4 ? 1 : 0; tr.door = (tr.door || 0) + Math.max(-dt / 2.2, Math.min(dt / 1.8, want - (tr.door || 0)));
+    const w = tr.where(now), want = w.at && tr.speed < 0.15 && Math.abs(tr.path.at[w.i] - tr.dist) < 3 && tr.times[w.i][1] - now > 4 ? 1 : 0; tr.door = (tr.door || 0) + Math.max(-dt / 2.2, Math.min(dt / 1.8, want - (tr.door || 0)));
     d.doors = tr.door; d.doorSide = w.at ? tr.path.side(w.i) : 'R'; d.speed = tr.speed; d.inTunnel = below(); d.inStation = !!w.at || tr.path.at.some((q) => Math.abs(q - tr.dist) < 90); d.dest = net.stops[tr.last].n;
     d.state = d.cars[0].ug > 0.5 ? 'underground' : d.cars[0].z > 4 ? 'elevated' : 'surface'; return d;
   }

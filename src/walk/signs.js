@@ -6,7 +6,7 @@ import { shortStreet } from './props.js';
 import { tag } from './tags.js';
 import { createPlates, hang, STICKERS } from './things/plates.js';
 import { createSlaps, onPost, POSTS, REACH } from './things/slaps.js';
-import { aloft, armZ, blade, HEAD, hosted, parse } from './things/poles.js';
+import { aloft, armZ, blade, createPanels, HEAD, hosted, parse } from './things/poles.js';
 export { parse };
 
 const IN = 0.0254, Z = 0.15, F = 'Overpass, "Highway Gothic", Arial, sans-serif', RED = '#b5121b', GREEN = '#00703c', NAVY = '#0b3a82', INK = '#111', WHITE = '#f3f3f0', YELLOW = '#f7b500', LIME = '#c8e23a', { max, min, cos, sin, PI, abs, round } = Math;
@@ -30,7 +30,7 @@ const PAINT = {
   oneway(g, s, w, h) { box(g, w, h, 1.2, '#0d0d0e', WHITE, 0.3); const r = s.arrow === 'R', x = (v) => (r ? v : w - v); g.fillStyle = WHITE; g.beginPath(); [[2, h * 0.3], [w - 9, h * 0.3], [w - 9, h * 0.12], [w - 1.8, h / 2], [w - 9, h * 0.88], [w - 9, h * 0.7], [2, h * 0.7]].forEach(([a, b]) => g.lineTo(x(a), b)); g.fill(); put(g, 'ONE WAY', x(w / 2 - 3), h / 2, h * 0.34, w * 0.62, {}); },
   enter(g, s, w) { box(g, w, w, 1.4, WHITE); g.fillStyle = '#b01020'; g.beginPath(); g.arc(w / 2, w / 2, w * 0.47, 0, 7); g.fill(); g.fillStyle = WHITE; g.fillRect(w * 0.14, w * 0.43, w * 0.72, w * 0.14); put(g, 'DO NOT', w / 2, w * 0.3, w * 0.15, w * 0.5, { color: WHITE }); put(g, 'ENTER', w / 2, w * 0.71, w * 0.15, w * 0.5, { color: WHITE }); },
   bus(g, s, w) { const c = w / 2; g.fillStyle = WHITE; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill(); g.fillStyle = NAVY; g.beginPath(); g.arc(c, c, c * 0.95, 0, 7); g.fill(); g.fillStyle = WHITE; g.beginPath(); g.roundRect(c - 4.4, c - 5.6, 8.8, 8.4, 1.1); g.fill(); g.fillStyle = NAVY; g.beginPath(); g.roundRect(c - 3.5, c - 4.4, 7, 3.7, 0.4); g.fill(); for (const x of [-2.7, 2.7]) { g.beginPath(); g.arc(c + x, c + 1.3, 0.75, 0, 7); g.fill(); g.fillStyle = WHITE; g.fillRect(c + x - 0.8, c + 2.6, 1.6, 1.1); g.fillStyle = NAVY; } put(g, 'BUS STOP', c, c + 5.7, 2.5, 11, { color: WHITE }); },
-  busbar(g, s, w, h) { box(g, w, h, 0.6, NAVY); const t = /MTA BUS/.test(s.d) ? (/ROUTE/.test(s.d) ? 'Bus' : 'Local') : title(clean(s.d)); put(g, t, w / 2, h / 2, h * 0.5, w - 1.5, { color: WHITE }); },
+  busbar(g, s, w, h) { box(g, w, h, 0.6, NAVY); const t = s.d.startsWith('=') ? s.d.slice(1) : /MTA BUS/.test(s.d) ? (/ROUTE/.test(s.d) ? 'Bus' : 'Local') : title(clean(s.d)); put(g, t, w / 2, h / 2, h * 0.5, w - 1.5, { color: WHITE }); },
   cell(g, s, w, h) { box(g, w, h, 0.6, WHITE, GREEN, 0.22); g.fillStyle = GREEN; g.fillRect(0.6, 0.6, 5, h - 1.2); put(g, 'P', 3.1, h / 2, h * 0.7, 4, { color: WHITE, w: 800 }); put(g, 'ParkNYC', 11.6, h * 0.3, h * 0.26, 10, { color: GREEN }); put(g, String(100000 + (hash(s.t) % 9000)), 11.6, h * 0.66, h * 0.36, 10, {}); },
   blank(g, s, w) { g.fillStyle = YELLOW; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w, w / 2); g.lineTo(w / 2, w); g.lineTo(0, w / 2); g.fill(); },
   warn(g, s, w) { const c = w / 2, soft = /SCHOOL|PED|BICYC|BIKE|CHILD/.test(s.d); g.save(); g.translate(c, c); g.rotate(PI / 4); g.translate(-c * 0.985, -c * 0.985); g.scale(0.985 * Math.SQRT1_2 * 1.41, 0.985 * Math.SQRT1_2 * 1.41); g.scale(1, 1); g.restore(); g.fillStyle = soft ? LIME : YELLOW; const dia = (r) => { g.beginPath(); g.moveTo(c, c - r); g.lineTo(c + r, c); g.lineTo(c, c + r); g.lineTo(c - r, c); g.closePath(); }; dia(c); g.fill(); g.strokeStyle = INK; g.lineWidth = 0.4; dia(c - 1); g.stroke();
@@ -60,7 +60,8 @@ function slap(g, i, w, h) {
   else if (kind === 4) { g.fillStyle = ink; g.beginPath(); g.arc(w * 0.32, h * 0.44, h * 0.27, 0, 7); g.fill(); g.fillRect(w * 0.32 - h * 0.15, h * 0.5, h * 0.3, h * 0.32); g.fillStyle = c; for (const x of [-0.11, 0.11]) { g.beginPath(); g.arc(w * 0.32 + h * x, h * 0.46, h * 0.07, 0, 7); g.fill(); } put(g, SLAPS[i % 12], w * 0.72, h / 2, h * 0.24, w * 0.4, { color: ink, w: 800 }); }
   else { g.fillStyle = '#efeee8'; g.fillRect(w * 0.06, h * 0.08, w * 0.88, h * 0.84); g.fillStyle = '#1a1a1c'; for (let x = 0.14; x < 0.6; x += 0.012 + R() * 0.02) g.fillRect(w * x, h * 0.2, w * 0.008, h * 0.36); for (let k = 0; k < 3; k++) g.fillRect(w * 0.14, h * (0.64 + k * 0.08), w * (0.3 + R() * 0.4), h * 0.025); }
 }
-export function createSigns({ streets, quality, renderer, things = null }) {
+export function createSigns({ streets, quality, renderer, things = null, bus = null }) {
+  const panels = bus ? createPanels(bus) : (x, y, L) => L;
   // All plates share one picture that lives on the graphics card only: four pages, and each new plate is painted by itself and sent by itself. A page that nobody near the player uses any more is given away when room is short.
   const low = quality === 'low', group = new THREE.Group(), SZ = low ? 1024 : 2048, PAGE = SZ / 2, FAR = low ? 60 : 120, one = document.createElement('canvas'), g = one.getContext('2d', { willReadFrequently: true }), oneT = new THREE.Texture(one), to = new THREE.Vector2();
   const tex = new THREE.DataTexture(null, SZ, SZ); tex.source.dataReady = false; tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.mipmapsAutoUpdate = false; tex.anisotropy = 8; tex.needsUpdate = true;
@@ -119,7 +120,7 @@ export function createSigns({ streets, quality, renderer, things = null }) {
   /** One bumps into a post where one is drawn: signs that moved to a signal or over the road leave none behind, and their new posts stand in the way. */
   function solid(c, p, on) { const Q = c.posts; if (!Q) return; for (let i = 0; i < Q.length; i += 3) if (Q[i + 2] === 0.05 && Math.hypot(Q[i] - p.x, Q[i + 1] - p.y) < 0.01) { if (!on) Q[i] = 1e7; return; } if (on) Q.push(p.x, p.y, 0.05); }
   function raise(c) {
-    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`; clear(k); const S = signals(c), poles = [...hosted(c.poles, S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
+    if (!c.poles.length && !c.signs.length) return; const k = `${c.i},${c.j}`; clear(k); const S = signals(c), poles = [...hosted(c.poles.map((p) => { const L = panels(p.x, p.y, p.plates); return L === p.plates ? p : { ...p, plates: L }; }), S, (x, y) => streets.kerb(x, y)), ...c.signs.map(corner)].map((p) => ({ p, ...layout(p, c, S, k) })).filter((q) => q.L.length), R = { rail: [], round: [] };
     for (const { p, L, top, more } of poles) { R.round.push(...more); if (HUNG.has(p.on)) continue; if (L[0].up) { solid(c, p, more.some((r) => !r[9].lean && r[0] === p.x && r[1] === p.y)); continue; } solid(c, p, true); const [lean, way] = leans(p), pipe = p.on === 4 || p.on === 5, q = hash(`${round(p.x)}`) % 5 < 2 && !pipe; R[pipe ? 'round' : 'rail'].push([p.x, p.y, Z, L[0].a, 1, q ? 0.21 : 1, q ? 0.36 : 1, q ? 0.28 : 1, top / TALL[pipe ? 'round' : 'rail'], { lean, way }]); }
     for (const n of Object.keys(R)) H[n].add(k, real(n, R[n])); work.set(k, { cx: c.ox + 60, cy: c.oy + 60, poles, list: null }); todo.add(k);
   }

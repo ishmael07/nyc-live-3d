@@ -4,6 +4,7 @@ import { decodeFeed } from './gtfsrt.js';
 import { Train, readSubwayFeed } from './trains.js';
 import { Clock, serverTime } from './clock.js';
 import { Fleet, sameTrain, linesOf } from './fleet.js';
+import { follow } from './apart.js';
 const AGAIN = [5, 15, 45, 120], KEEP = 90 /* so long a train or bus that is missing from the answers drives on by its last forecast, seconds */;
 
 async function grab(url, ms = 12000) {
@@ -64,7 +65,7 @@ export class Live extends EventTarget {
     this.apply(this.tt.running(now, 5400), now);
   }
   apply(list, now) {
-    const seen = new Set(), held = this.aboard?.(), fresh = []; this.upcoming = [];
+    this._ap = 0; const seen = new Set(), held = this.aboard?.(), fresh = []; this.upcoming = [];
     for (const u of list) {
       const first = u.stops[0], end = u.stops[u.stops.length - 1];
       if ((end.arr || end.dep) < now - 60) continue;
@@ -80,6 +81,8 @@ export class Live extends EventTarget {
       for (const u of fresh) { let t = new Train(this.net, u.id); t.update(u, now); const p = t.path.point(t.target(now), [0, 0, 0]) || t.pos, old = lost.size ? sameTrain(u, p, lost) : null; if (old) { lost.delete(old); this.trains.rename(old, u.id); old.lost = 0; old.update(u, now); } else { t.born = performance.now(); this.trains.set(u.id, t); } } } // the same train under a new number stays the same train
     for (const t of [...this.trains.values()]) if (!seen.has(t.id)) { t.lost ||= now; const end = t.stops?.[t.stops.length - 1], over = !end || (end.arr || end.dep) < now - 60, stands = t.times && t.where(now).at && !(t.speed > 0.1); if (t === held ? now - t.lost > KEEP && stands : over || now - t.lost > (t.source === this.status.subway || t.source === 'live' && this.status.subway === 'live' ? KEEP : t._d ? 30 : 0)) this.trains.delete(t.id); } // whoever sits in it gets to a platform first
   }
+  /** Once per picture: every two seconds each train learns which one is before it on its track. */
+  keepApart(now) { if (Math.abs(now - (this._ap || 0)) < 2) return; this._ap = now; follow(this.trains.values(), now); }
   // next departures from a set of parent stations, both directions
   arrivals(ids, limit = 40) {
     const set = new Set(ids), now = this.now(), out = [];

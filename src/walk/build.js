@@ -1,6 +1,6 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
-import { judge, painted } from './facts.js';
+import { judge, painted, shut } from './facts.js';
 import { SIZE, CH, CS, N } from './tile.js';
 import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
@@ -107,7 +107,7 @@ export function mendRamps(sv) {
   return sv;
 }
 export function tileField(t, sv = null) {
-  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0)); // motorway viaducts and the great bridges stay out of the way of the streets below
+  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0) && !(RANK[r.c] < 4 && r.s !== 'b' && shut(t, sv, r.pts))); // motorway viaducts and the great bridges stay out of the way of the streets below
   const o = sv && outline(mendRamps(sv)), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
     let n = 0, k = 0; const p = r.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], m = Math.max(1, Math.round(Math.hypot(dx, dy) / 8)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; if (x < 0 || y < 0 || x > SIZE || y > SIZE) continue; n++; if (S0(x, y) < 1.5) k++; } } return n ? k / n : 1; };
   const bare = real ? streets.filter((r) => { const c = covered(r); return c < 0.35 && !(r.s === 'b' && c > 0.08); }) : streets;
@@ -145,12 +145,12 @@ export function junctions(t, streets, at = null, sv = null) {
   for (const r of streets) {
     const p = r.pts; let from = 0;
     for (let k = 2; k < p.length; k += 2) if (k === p.length - 2 || use.get(key(p[k], p[k + 1])) > 2) {
-      const pts = p.slice(from, k + 2), a = node(pts[0], pts[1]), b = node(pts[pts.length - 2], pts[pts.length - 1]); from = k; if (a === b) continue;
+      const pts = p.slice(from, k + 2); if (RANK[r.c] < 4 && r.s !== 'b' && shut(t, sv, pts)) { from = k; continue; } /* a plaza of today */ const a = node(pts[0], pts[1]), b = node(pts[pts.length - 2], pts[pts.length - 1]); from = k; if (a === b) continue;
       const s = new Float64Array(pts.length / 2); for (let i = 1; i < s.length; i++) s[i] = s[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
       const e = { id: edges.length, a, b, pts, s, len: s[s.length - 1], w: r.w, c: r.c, rank: RANK[r.c], one: !!r.one, ln: r.ln || 2, name: r.name || '', link: !!r.link, bridge: r.s === 'b' }; edges.push(e); a.out.push({ e, end: 0 }); b.out.push({ e, end: 1 });
     }
   }
-  if (at) for (const e of edges) measure(e, at); if (sv) known(edges, sv.ways);
+  if (at) { const way = edges.filter((e) => e.one && e.len > 12).map(line); for (const e of edges) measure(e, at, way); } if (sv) known(edges, sv.ways);
   // short pieces inside a junction see the whole junction: they take the width of the rest of the street
   if (at) { const by = new Map(); for (const e of edges) if (e.real && e.name && e.len > 30) { if (!by.has(e.name)) by.set(e.name, []); by.get(e.name).push(e.w); } for (const e of edges) { const l = (by.get(e.name) || []).sort((p, q) => p - q), m = l.length ? l[l.length >> 1] : e.info?.w || 0; if (m > 3 && (e.real ? e.w > m * 1.45 + 1 && e.len < 70 : true)) e.w = m; } }
   const evidence = sv ? sv.poles.map((p) => [p.x, p.y, p.on === 3, p.plates.some((q) => q.t.startsWith('R1-1|'))]).filter((p) => p[2] || p[3]) : null;
@@ -172,12 +172,16 @@ export function along(e, s, out = [0, 0, 0]) {
   const S = e.s, p = e.pts; let i = 1; while (i < S.length - 1 && S[i] < s) i++; const f = (s - S[i - 1]) / (S[i] - S[i - 1] || 1), ax = p[i * 2 - 2], ay = p[i * 2 - 1], bx = p[i * 2], by = p[i * 2 + 1];
   out[0] = ax + (bx - ax) * f; out[1] = ay + (by - ay) * f; out[2] = Math.atan2(by - ay, bx - ax); return out;
 }
-/** Finds how wide the roadway really is along a street and moves the line to its middle. */
-function measure(e, at) {
-  const p = [], L = e.len, m = Math.max(2, Math.ceil(L / 12) + 1), q = [0, 0, 0], W = [], O = []; for (let i = 1; i < e.s.length - 1; i++) p.push(e.s[i]); for (let i = 0; i < m; i++) p.push((L * i) / (m - 1)); p.sort((a, b) => a - b); const S = p.filter((v, i) => !i || v - p[i - 1] > 0.5 || i === p.length - 1);
+/** A one-way street as the map draws it, before its line is moved, with the box around it. */
+const line = (e) => { const p = Float64Array.from(e.pts), b = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); } return { e, p, b }; };
+/** How far it is from x, y along the ray nx, ny to the street that comes the other way: 1e9 where there is none. */
+function opposite(L, x, y, nx, ny) { let best = 1e9; for (const { p } of L) for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i] - x, ay = p[i + 1] - y, dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], D = nx * dy - ny * dx; if (Math.abs(D) < 1e-9 || dx * ny - dy * nx > -0.94 * Math.hypot(dx, dy)) continue; const d = (ax * dy - ay * dx) / D, f = (ax * ny - ay * nx) / D; if (d > 1.5 && d < best && f >= 0 && f <= 1) best = d; } return best; }
+/** Finds how wide the roadway really is along a street and moves the line to its middle. Where the map draws the two directions of one roadway as two streets, with nothing but paint between them, each gets its own half. */
+function measure(e, at, way = []) {
+  const p = [], L = e.len, m = Math.max(2, Math.ceil(L / 12) + 1), q = [0, 0, 0], W = [], O = []; let shared = 0; const b0 = e.one && way.length ? line(e).b : null, twins = b0 ? way.filter((o) => o.e !== e && o.b[0] < b0[2] + 26 && o.b[2] > b0[0] - 26 && o.b[1] < b0[3] + 26 && o.b[3] > b0[1] - 26) : []; for (let i = 1; i < e.s.length - 1; i++) p.push(e.s[i]); for (let i = 0; i < m; i++) p.push((L * i) / (m - 1)); p.sort((a, b) => a - b); const S = p.filter((v, i) => !i || v - p[i - 1] > 0.5 || i === p.length - 1);
   const reach = (x, y, nx, ny) => { let d = 0; for (let k = 0; k < 60; k++) { const f = at(x + nx * d, y + ny * d); if (f >= -0.02) return d; d += Math.max(0.12, -f * 0.98); if (d > 26) return 0; } return 0; };
-  for (const s of S) { along(e, s, q); const nx = -Math.sin(q[2]), ny = Math.cos(q[2]), far = Math.min(s, L - s); let w = 0, o = 0; if (at(q[0], q[1]) < -0.4) { const a = reach(q[0], q[1], nx, ny), b = reach(q[0], q[1], -nx, -ny); if (a && b) { w = a + b; o = (a - b) / 2; } } W.push(far > 9 || L < 30 ? w : 0); O.push(o); }
-  const known = W.filter((w) => w > 2.4).sort((a, b) => a - b); if (!known.length) return; const mid = known[known.length >> 1]; if (mid > 34) return; e.w = mid; e.real = true;
+  for (const s of S) { along(e, s, q); const nx = -Math.sin(q[2]), ny = Math.cos(q[2]), far = Math.min(s, L - s); let w = 0, o = 0; if (at(q[0], q[1]) < -0.4) { let a = reach(q[0], q[1], nx, ny); const b = reach(q[0], q[1], -nx, -ny); if (a && twins.length) { const d = opposite(twins, q[0], q[1], nx, ny) / 2; if (d < a) { a = d; shared++; } } if (a && b) { w = a + b; o = (a - b) / 2; } } W.push(far > 9 || L < 30 ? w : 0); O.push(o); }
+  const known = W.filter((w) => w > 2.4).sort((a, b) => a - b); if (!known.length) return; const mid = known[known.length >> 1]; if (mid > 34) return; e.w = mid; e.real = true; e.twin = shared > S.length * 0.5;
   const good = W.map((w, i) => (w > 2.4 && Math.abs(w - mid) < Math.max(1.4, mid * 0.2) ? O[i] : null)), first = good.findIndex((v) => v !== null); if (first < 0) return; let last = good[first]; const off = good.map((v) => (v === null ? last : (last = v))); for (let i = off.length - 2; i >= 0; i--) if (good[i] === null && good[i + 1] !== null && i < first) off[i] = off[i + 1];
   const pts = new Float64Array(S.length * 2); S.forEach((s, i) => { along(e, s, q); const o = Math.max(-6, Math.min(6, off[i])); pts[i * 2] = q[0] - Math.sin(q[2]) * o; pts[i * 2 + 1] = q[1] + Math.cos(q[2]) * o; }); const sn = new Float64Array(S.length); for (let i = 1; i < sn.length; i++) sn[i] = sn[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]); e.pts = pts; e.s = sn; e.len = sn[sn.length - 1];
 }
@@ -189,14 +193,14 @@ function known(edges, ways) {
 export function lanesOf(e) {
   if (e.plan) return e.plan; const i = e.info, fast = e.rank >= 5 || e.link, L = [], R = [], bike = !fast && i && e.w > 7 ? i.bike : 0, bus = !fast && i && e.w > 9 ? i.bus : 0; let parks = fast || e.w < 5.4 ? 0 : i && i.lanes ? Math.min(2, i.park) : e.w < 7.4 ? 0 : 2; if (bus === 1 && parks === 2) parks = 1;
   const PK = 2.3, add = (a, kind, w, dir = 1) => a.push({ kind, w, dir }), left = e.one ? 1 : -1; // direction of the lanes on the left half
-  const bk = bike === 1 ? 1.65 : bike === 2 ? 1.75 : 0, bl = e.one && (i?.bikeLeft || !bus); // one-way avenues have the bike lane on the left
+  const bk = bike === 1 ? 1.65 : bike === 2 ? 1.75 : 0, bl = e.one && !e.twin && (i?.bikeLeft || !bus); // one-way avenues have the bike lane on the left
   if (bk) { const both = !e.one, sides = both ? [L, R] : [bl ? L : R]; for (const a of sides) { const dir = a === L ? left : 1; if (bike === 2 && parks) { add(a, 'bike', i.bikeTwo && !both ? 2.7 : bk, dir); add(a, 'gap', 0.9, dir); } else a.later = [bk, dir]; } }
-  const pl = parks === 2 || (parks === 1 && (bus === 1 || (hash(Math.round(e.pts[0]), Math.round(e.pts[1]), 3) < 0.5 && !(bus === 2)))), pr = parks === 2 || (parks === 1 && !pl); if (pl) add(L, 'park', PK, left); if (pr) add(R, 'park', PK, 1);
+  const pl = !e.twin && (parks === 2 || (parks === 1 && (bus === 1 || (hash(Math.round(e.pts[0]), Math.round(e.pts[1]), 3) < 0.5 && !(bus === 2))))), pr = parks === 2 || (parks === 1 && !pl); if (pl) add(L, 'park', PK, left); if (pr) add(R, 'park', PK, 1);
   for (const a of [L, R]) if (a.later) { add(a, 'bike', a.later[0], a.later[1]); a.later = null; } if (bus) { add(R, 'bus', 3.2, 1); if (!e.one) add(L, 'bus', 3.2, -1); }
   const sum = (a) => a.reduce((s, q) => s + q.w, 0); while (e.w - sum(L) - sum(R) < (e.one ? 2.7 : 5) && (L.length || R.length)) (sum(L) >= sum(R) && L.length ? L : R).pop();
-  const inner = e.w - sum(L) - sum(R), extra = bus ? (e.one ? 1 : 2) : 0, want = i && i.lanes ? i.lanes - extra : 0; let n = want > 0 ? want : Math.round(inner / 3.35); if (e.one) { n = Math.max(1, Math.min(n, Math.floor(inner / 2.65))); if (inner / n > 5.2) n = Math.round(inner / 3.6); } else { n = Math.max(1, Math.min(Math.round(n / 2), Math.floor(inner / 2 / 2.5))); if (inner / 2 / n > 5.2) n = Math.round(inner / 2 / 3.6); }
+  const inner = e.w - sum(L) - sum(R), extra = bus ? (e.one ? 1 : 2) : 0, said = i && i.lanes ? i.lanes - extra : 0, want = e.twin && said * 2.95 > inner ? Math.round(said / 2) : said; /* the city counts both halves together */ let n = want > 0 ? want : Math.round(inner / 3.35); if (e.one) { n = Math.max(1, Math.min(n, Math.floor(inner / 2.65))); if (inner / n > 5.2) n = Math.round(inner / 3.6); } else { n = Math.max(1, Math.min(Math.round(n / 2), Math.floor(inner / 2 / 2.5))); if (inner / 2 / n > 5.2) n = Math.round(inner / 2 / 3.6); }
   const w = e.one ? inner / n : inner / 2 / n, strips = [...L]; for (let k = 0; k < (e.one ? n : 2 * n); k++) strips.push({ kind: 'lane', w, dir: e.one || k >= n ? 1 : -1 }); strips.push(...R.reverse()); let o = e.w / 2; for (const q of strips) { q.a = o; q.o = o - q.w / 2; o -= q.w; q.b = o; }
-  const drive = strips.filter((q) => q.kind === 'lane' || q.kind === 'bus'), mid = strips.filter((q) => q.kind === 'lane'), parkL = strips.find((q) => q.kind === 'park' && q.o > 0), parkR = strips.find((q) => q.kind === 'park' && q.o < 0);
+  const drive = strips.filter((q) => q.kind === 'lane' || q.kind === 'bus'), mid = strips.filter((q) => q.kind === 'lane'), parkL = L.find((q) => q.kind === 'park'), parkR = R.find((q) => q.kind === 'park');
   return (e.plan = { park: parkL || parkR ? PK : 0, parkL, parkR, inner, w, n, strips, left: mid[0].a, right: mid[mid.length - 1].b, lanes: drive.map((q) => ({ o: q.o, dir: q.dir, bus: q.kind === 'bus', w: q.w })), bikes: strips.filter((q) => q.kind === 'bike').map((q) => ({ o: q.o, dir: q.dir, w: q.w })) });
 }
 
@@ -233,8 +237,8 @@ export function dress(t, F, solid) {
       if (map || wide) crossing(map ? map.s : from(o.set + 2.3), map, n, o, k);
       function crossing(s, m, node, out, side) {
         if (s < 1 || s > L - 1) return; along(e, s, q3); const [x, y, th] = q3, c = Math.cos(th), sn = Math.sin(th); let ux = m ? m.ux : -sn, uy = m ? m.uy : c; if (ux * -sn + uy * c < 0) { ux = -ux; uy = -uy; }
-        let l0 = 0, l1 = 0; while (l0 < e.w && at(x - ux * (l0 + 0.4), y - uy * (l0 + 0.4)) < 0) l0 += 0.4; while (l1 < e.w && at(x + ux * (l1 + 0.4), y + uy * (l1 + 0.4)) < 0) l1 += 0.4; if (l0 + l1 < 3 || l0 + l1 > e.w * 1.5 + 2) return;
-        bars(x, y, ux, uy, c, sn, l0, l1, hash(seed, side, 41), node.signal || !!m, side); e.walks.push({ s, half: 1.75 });
+        const reach = e.twin ? e.w * 2 + 2 : e.w; let l0 = 0, l1 = 0; while (l0 < e.w && at(x - ux * (l0 + 0.4), y - uy * (l0 + 0.4)) < 0) l0 += 0.4; while (l1 < reach && at(x + ux * (l1 + 0.4), y + uy * (l1 + 0.4)) < 0) l1 += 0.4; if (l0 + l1 < 3 || l0 + l1 > (e.twin ? e.w * 2.6 : e.w * 1.5) + 2) return;
+        bars(x, y, ux, uy, c, sn, l0, e.twin ? Math.min(l1, half) : l1 /* the other half paints its own */, hash(seed, side, 41), node.signal || !!m, side); e.walks.push({ s, half: 1.75 });
         const b = bin(x, y); if (b) b.cross.push(x - ux * (l0 + 0.9), y - uy * (l0 + 0.9), x + ux * (l1 + 0.9), y + uy * (l1 + 0.9), node.signal ? node.id : -1, out.group);
         const ds = from(s) + 1.55 + Math.min(9, Math.max(l0, l1) * Math.abs(ux * c + uy * sn)); // a slanted crossing pushes the stop line back
         cut[side] = from(ds + 0.6); stop[side] = from(ds + 1.5);
@@ -261,6 +265,7 @@ export function dress(t, F, solid) {
       else if (q.kind === 'gap') line(q.o, A, B, q.w, PAINT.hatch);
     }
     for (let k = 0; k + 1 < Q.length; k++) { const a = Q[k], b = Q[k + 1], o = a.b, pair = a.kind + '-' + b.kind; if (a.dir !== b.dir && a.kind !== 'gap' && b.kind !== 'gap') { if (!quiet) { line(o + 0.1, A, B, 0.1, PAINT.yellow); line(o - 0.1, A, B, 0.1, PAINT.yellow); } } else if (pair === 'lane-lane') dash(o); else if (pair.includes('bike') || pair.includes('bus') || pair.includes('gap')) line(o, A, B, pair.includes('bus') ? 0.2 : 0.11, PAINT.white); else if (pair.includes('park') && (e.rank >= 2 || e.info?.lanes > 1)) line(o, A + 3, B - 3, 0.1, PAINT.white); }
+    if (e.twin && !quiet) line(half - 0.1, A, B, 0.1, PAINT.yellow); // the other direction paints the second of the two
     const drive = Q.filter((q) => q.kind === 'lane' || q.kind === 'bus' || q.kind === 'bike'), bar = (dir, s, n) => { const D = drive.filter((q) => q.dir === dir); if (!D.length || !n.cross || (!n.signal && !(ends[dir > 0 ? 1 : 0]?.halt ?? n.stops) && sv)) return; const a = D[0].a, b = D[D.length - 1].b; along(e, s, q3); const o = (a + b) / 2; const nb = Math.max(1, Math.round(Math.abs(a - b) / 3.2)), wide = hash(seed, 91) < 0.3 ? 0.6 : 0.31; for (let i = 0; i < nb; i++) { const v = b + 0.17 + ((Math.abs(a - b) - 0.34) * (i + 0.5)) / nb; mark(q3[0] - Math.sin(q3[2]) * v, q3[1] + Math.cos(q3[2]) * v, Math.cos(q3[2]), Math.sin(q3[2]), wide, (Math.abs(a - b) - 0.34) / nb + 0.01, PAINT.white, soft + 0.12 * hash(seed, i, 92)); } if (n.signal && dir > 0 ? e.rank >= 2 : e.rank >= 2) { const M = D.filter((q) => q.kind === 'lane'); if (M.length > 2) { glyph(M[0].o, s - 7 * dir, dir, dir > 0 ? GLYPH.left : GLYPH.right, 2.4, 1.1); } } };
     bar(1, stop[1], e.b); if (!e.one) bar(-1, stop[0], e.a);
     if (e.rank > 4) continue;

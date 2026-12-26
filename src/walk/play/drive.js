@@ -11,7 +11,7 @@ import { createChase } from './car/camera.js';
 import { createHeroes } from './car/hero.js';
 import { createSeat, local, place, beside, sits } from './car/seat.js';
 import { layout } from './car/cabin.js';
-import { Track, createBrain, lights, past } from './car/bot.js';
+import { Track, createBrain, lights, past, WINTER } from './car/bot.js';
 import { createGuide } from './car/guide.js';
 import { createCab, isCab } from './car/cab.js';
 import { createFx } from './car/fx.js';
@@ -35,7 +35,7 @@ export function createDrive(play) {
   const seat = createSeat({ me, blocked, height: (x, y) => walk.levels?.at(x, y, me.z || 0)?.z ?? streets.height(x, y) }), way = (a, b, h = null) => walk.store.drive(a, b, h);
   const guide = createGuide({ way, at: () => (play.vehicle && play.vehicle.h != null ? play.vehicle : { x: me.x, y: me.y, h: me.heading, v: 0 }), emit: play.emit }), red = lights(null, streets.tiles, (x, y) => { const [i, j] = tileAt(x, y); return [`${i}/${j}`]; }, { phase, light }, () => (T()?.clock != null ? play.now || Date.now() : play.now || Date.now()) / 1000);
   const watched = (x, y) => { const dx = x - me.x, dy = y - me.y, d = hypot(dx, dy); return d < 16 || (d < 150 && cos(atan2(dy, dx) - me.yaw) > 0.5 && streets.clear(me.x, me.y, x, y) > 0.9); };
-  const env = { around: sim.around, folks, red, way, clear: streets.clear, slick: () => slick(walk.view?.weather), rescue(c, T, st) {
+  const TILT = [0, 0], env = { around: sim.around, folks, red, way, clear: streets.clear, slick: () => max(WINTER, slick(walk.view?.weather)), hill: (c) => { TILT[0] = TILT[1] = 0; sim.W.hill(c, TILT); return TILT[0] + sim.W.slope(c); } /* how steeply the road climbs ahead of him */, rescue(c, T, st) {
     // somebody who drives himself is put a little further along his own way, straight and in the lane that is free: behind a dip to black when the player rides along, else only where the player does not see it
     const room = sim.room(c); if (play.vehicle === c) { if (st.dip) return false; st.dip = true; app.dip(() => { st.dip = false; if (!c.gone) past(c, T, st, room) || sim.rescue(c); }); return true; }
     if (watched(c.x, c.y) && (hypot(c.x - me.x, c.y - me.y) < 60 || (st.shy = (st.shy || 0) + 1) < 4)) return false; st.shy = 0; return past(c, T, st, (x, y, h) => room(x, y, h) && !watched(x, y)) || sim.rescue(c); }, horn: (c) => { if (hypot(c.x - me.x, c.y - me.y) < 90) play.sound('horn', c, 0.6); }, turn(c, g) { const k = streets.kerb(c.x, c.y, g); if (hypot(g[0], g[1]) < 1e-3 || k < -3) return -sign(c.steer || 1) * -1; const l = -g[0] * sin(c.h) + g[1] * cos(c.h); return l > 0 ? -1 : 1; } };
@@ -109,8 +109,8 @@ export function createDrive(play) {
   /** A car of the traffic that has slept through its green light and blocks a bot: from here on its driver looks for himself. */
   env.wave = (q) => { if (T().cars.includes(q)) carryOn(sim.free(q)); };
   let ran = false; // the car one is driven in moves before the camera is placed, or the view trails behind by a frame
-  function carry(dt) { out.now = play.now || 0; for (const B of bots) if (B.car === play.vehicle && B.car !== car && !B.car.gone && B.brain) { ran = true; sim.move(B.car, B.brain.think(dt), dt, out); return; } }
-  function runBots(dt) { const did = ran; ran = false; out.now = play.now || 0; for (const B of bots) { const c = B.car; if (did && c === play.vehicle) continue; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
+  function carry(dt) { out.now = play.now || 0; out.least = WINTER; for (const B of bots) if (B.car === play.vehicle && B.car !== car && !B.car.gone && B.brain) { ran = true; sim.move(B.car, B.brain.think(dt), dt, out); return; } }
+  function runBots(dt) { const did = ran; ran = false; out.now = play.now || 0; out.least = WINTER; for (const B of bots) { const c = B.car; if (did && c === play.vehicle) continue; if (c.gone || c === car) { B.stop(); continue; } const D = hypot(c.x - me.x, c.y - me.y); if (D > 330 && !B.brain.plan.chase) { B.stop(); if (!c.kept) sim.remove(c); continue; } const i = B.brain.think(dt); sim.move(c, i, dt, out); if (c.b.skid > 0.25 && D < 50) trail(c, dt); } }
 
   // ================================================================ the wheel in the player's hands
   function move(i, dt, jump) {
