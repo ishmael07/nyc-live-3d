@@ -33,7 +33,7 @@ export function jetsOf(f, few = false) {
 }
 /** The stone: a round kerb that covers the bank of the basin, its floor in winter, and what stands in it. M: Mason */
 export function stoneOf(M, f, dry) {
-  const n = M.near, lo = M.low, r = f.r, G = surface('fo ' + f.name, { tone: 14, kind: 'stone', c: f.stone, joint: '#6d675d', block: [1.5, 0.5], jw: 0.006, relief: 0.45, rough: 0.82, soot: 0.4 }), m = n ? (lo ? 28 : 56) : 20;
+  const n = M.near, lo = M.low, r = f.r, G = surface('fo ' + f.name, { tone: 14, kind: 'stone', c: f.stone, joint: '#6d675d', block: [1.5, 0.5], jw: 0.006, relief: 0.45, rough: 0.82, soot: 0.4 }), m = n ? (lo ? 40 : 56) : 20;
   M.use(G).turn(n ? [[r + 0.5, -0.05], [r + 0.5, 0.14], [r + 0.3, 0.14], [r + 0.3, 0.4], [r + 0.36, 0.44], [r + 0.36, 0.56], [r - 0.52, 0.56], [r - 0.52, 0.5], [r - 0.44, 0.46], [r - 0.44, POOL - KERB - 0.2]] : [[r + 0.36, 0], [r + 0.36, 0.56], [r - 0.52, 0.56], [r - 0.52, POOL - KERB]], m, {});
   if (dry) M.use(surface('fo floor', { tone: 14, kind: 'stone', c: '#77736a', joint: '#4b4841', block: [2.4, 2.4], jw: 0.012, relief: 0.6, rough: 0.9, soot: 0.7 })).turn([[r - 0.4, POOL - KERB + 0.05], [0.01, POOL - KERB + 0.09]], m, {});
   if (f.jets !== 'angel') { M.use(G).turn([[0.42, POOL - KERB], [0.42, POOL - KERB + 0.14], [0.2, POOL - KERB + 0.18], [0, POOL - KERB + 0.18]], n ? 14 : 6, {}); return; }
