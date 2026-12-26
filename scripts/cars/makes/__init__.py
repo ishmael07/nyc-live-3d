@@ -6,7 +6,7 @@ A file says:   LONG, WIDE, HIGH   measures of the real car in metres (without mi
 import os, importlib, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (os.path.dirname(HERE),) if p not in sys.path]
 LINCOLN = ('parked/SM_LincolnParked', 'M_Interior_Lincoln', (-1.45, -.83, .24, 1.29, .83, 1.40))  # the seats, the dashboard, the steering wheel of a big sedan
-LEVELS = [(34000, dict(paint=2.2, second=2.2, out=1, inside=3.2, tyre=1.6, rim=1.4, glass=1.2, lens=1.2, lamp=2, mirror=1, under=1.2)), (10500, dict(paint=1.8, second=1.8, out=1.2, inside=7, tyre=1.9, rim=1.7, glass=1.2, lens=1.6, lamp=2.2, mirror=1.2, under=1.4))]
+LEVELS = [(31000, dict(paint=.45, second=.45, out=2.5, inside=4, tyre=1.6, rim=.9, glass=1, lens=.8, lamp=1.5, mirror=1, under=1.2)), (10500, dict(paint=.6, second=.6, out=2.4, inside=8, tyre=2.2, rim=2, glass=1.2, lens=1.2, lamp=2.2, mirror=1.2, under=1.4))]  # a small number: finer; the paint carries the light, dark plastic does not
 NAMES = sorted(f[:-3] for f in os.listdir(HERE) if f.endswith('.py') and not f.startswith('_'))
 def entry(name):
     """The entry of a car as models.py has them, made only when it is asked for."""

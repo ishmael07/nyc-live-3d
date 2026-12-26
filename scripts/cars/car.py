@@ -48,7 +48,7 @@ class Car:
         g = shapely.make_valid(shapely.simplify(c.s.sym(g), .0004)); r = g if c.taken is None else shapely.difference(g, c.taken); c.taken = g if c.taken is None else unary_union([c.taken, g]); c.s.cut(g); return r.buffer(0)
     def back(c, x0=-9, x1=-1.7, wide=.035, d=.022, M='dark'):
         """A dark strip behind the seam between the bent body and the sheet: no light comes through where they do not quite touch."""
-        P = c.s.at(c.uz)[0]; m = (P[:, 0] > x0) & (P[:, 0] < x1); [c.s.plate(LineString(c.uz[i]).buffer(wide), d, M, .03) for i in np.split(np.flatnonzero(m), np.flatnonzero(np.diff(np.flatnonzero(m)) > 1) + 1) if len(i) > 1]
+        P = c.s.at(c.uz)[0]; m = (P[:, 0] > x0) & (P[:, 0] < x1); [c.s.plate(shapely.intersection(LineString(c.uz[i]).buffer(wide), c.low.buffer(.009)), d, M, .03) for i in np.split(np.flatnonzero(m), np.flatnonzero(np.diff(np.flatnonzero(m)) > 1) + 1) if len(i) > 1]
     def gap(c, view, line, w=.0045, deep=.016, closed=False):
         """The gap between two panels: a line seen from 'front', 'side' or 'back'."""
         p = c.s.path(view, line) if not closed else c.s.area(view, line).exterior; g = c.take(p.buffer(w / 2, cap_style='flat')); c.s.wall(g, 0, deep, 'dark', lip=.0012); c.s.plate(g, deep, 'dark', .03); return p
@@ -104,7 +104,7 @@ class Car:
         """All together: -> triangles, those that burn. maps: 'trim', 'rail', 'fin' … -> what they are here."""
         s = c.s; s.skin(c.low); top = c.trim_top()
         for b, M in c.paints: C = top.C; b = np.array(b, float); m = (top.M == 'paint') & (np.abs(C) * [0, 1, 0] + C * [1, 0, 1] > b[:3]).all(1) & (np.abs(C) * [0, 1, 0] + C * [1, 0, 1] < b[3:6]).all(1) & ((top.G @ b[6:9] > .3) if len(b) > 6 else True); top.k['M'] = np.where(m, M, top.M)
-        rules = dict(paint='paint', glass='glass', dark='dark', trim='chrome', rail='silver', fin='paint'); rules.update(maps); rules.update({n: n for n in CELLS if n not in rules}); L = [named(top, rules)] + s.q + c.extra; q = snap(join(L)); w = put_wheels(wheel, {k: v for k, v in c.hubs.items() if 'Front' in k}) + put_wheels(wheel_rear or wheel, {k: v for k, v in c.hubs.items() if 'Rear' in k}); w.k.pop('still', None); return join([q, w]), join(s.lit), c
+        rules = dict(paint='paint', glass='glass', dark='dark', trim='chrome', rail='silver', fin='paint'); rules.update(maps); rules.update({n: n for n in CELLS if n not in rules}); L = [named(top, rules)] + s.q + c.extra; q = snap(join(L)); w = put_wheels(wheel, {k: v for k, v in c.hubs.items() if 'Front' in k}) + put_wheels(wheel_rear or wheel, {k: v for k, v in c.hubs.items() if 'Rear' in k}); w.k.pop('still', None); return join([q, w]), join(s.lit) if s.lit else None, c
 def _edge(s, g, i, d0, d1, M, lip=.002, step=.03):
     """The rounded outer edge of a raised piece: from its face i, lip smaller than g, down to d1."""
     s.wall(i, d0, d1, M, lip=lip, out=True, step=step)
