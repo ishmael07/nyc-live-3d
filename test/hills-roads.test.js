@@ -41,6 +41,14 @@ test('decks are straight and level across, their piers and walls reach the groun
     assert.ok(n > 4, `${name}: ${n}`); assert.ok(road < 0.45, `${name}: the roadway lies ${road.toFixed(2)} m off`);
   }
 });
+test('a deck that lies low over the ground stands on a wall that reaches it, on the side where the hill falls away, too', async () => {
+  let n = 0; for (const [name, x, y, r] of [['City Hall, before the Brooklyn Bridge', -2020, -3125, 60], ['Tudor City Place', 822, 1022, 40], ['Crotona Avenue', 8302, 13112, 40], ['Margaret Corbin Drive', 4001, 13716, 40]]) {
+    await land(x, y); const hang = []; for (const e of E) { if (!e.Z || e.ghost || e.bridge || !e.f.includes(PIERS) || e.x0 > x + r || e.x1 < x - r || e.y0 > y + r || e.y1 < y - r) continue; const B = { road: new Bag(), deep: new Bag() }, M = B.road, m = new Map(), w = e.w / 2; build(B, e, 0, e.len, true, false); settle(M.p, 0, e, 0, e.len);
+      for (let i = 0; i < M.c; i++) { if (M.k[i * 4] !== 1 && M.k[i * 4] !== 8) continue; const s = M.u[i * 2], X = M.p[i * 3], Y = M.p[i * 3 + 1]; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < s - 1e-3) k++; const l = e.s[k + 1] - e.s[k] || 1, ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, o = (Y - e.y[k]) * ux - (X - e.x[k]) * uy, up = e.Z[k] + ((e.Z[k + 1] - e.Z[k]) * (s - e.s[k])) / l; if ((e.f[k] & 7) !== PIERS || (o > 0 ? (e.f[k] >> 3) & 3 : (e.f[k] >> 5) & 3) || e.span?.[k] || abs(o) < w - 0.1 || abs(o) > w + 0.6 || abs((X - e.x[k]) * ux + (Y - e.y[k]) * uy - s + e.s[k]) > 0.3 || hypot(X - x, Y - y) > r || up - hills.true(e.x[k] + ux * (s - e.s[k]), e.y[k] + uy * (s - e.s[k])) > 1.6) continue; const q = `${e.i} ${o > 0} ${s.toFixed(1)}`; m.set(q, min(m.get(q) ?? 1e9, M.p[i * 3 + 2])); }
+      for (const z of m.values()) { n++; if (z > 0.05) hang.push(z.toFixed(2)); } }
+    assert.equal(hang.length, 0, `${name}: the wall ends ${hang.slice(0, 6)} m over the ground`); }
+  assert.ok(n > 40, `${n}`);
+});
 test('a car on a deck feels the deck, not the ground below it', async () => {
   const o = [0, 0], G = await graphOf(net); for (const [name, x, y] of SPOTS) {
     const [e, k] = close(name, x, y); await land(e.x[k], e.y[k]); let last = null, jump = 0, off = 0, n = 0; for (let s = max(0, e.s[k] - 60); s < min(e.len, e.s[k] + 60); s += 0.5) {

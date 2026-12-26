@@ -6,7 +6,7 @@ import { decks, along, BRIDGES, CROSSINGS } from '../../city/spans.js';
 import { W } from '../shade.js';
 import { RM } from '../play/rooms/light.js';
 import { parse, whole, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
-import { Bag, build, portal, arch, stations, feetOf, shelf, K, LINING, cell } from './shape.js'; import { trueHeights, applyRoad, applySpan, applyHouse, settle, streetsOver, lay } from './true.js';
+import { Bag, build, portal, arch, stations, feetOf, shelf, K, LINING, cell } from './shape.js'; import { trueHeights, applyRoad, applySpan, applyHouse, settle, streetsOver, lay, spanning } from './true.js';
 import { materials, createSigns, LOOK, BOXES } from './look.js';
 import { graphOf } from './graph.js';
 import { createClimb } from '../climb/index.js'; import { createTurn } from './jersey.js'; import { central, spot } from './central.js'; import { hills } from '../../height.js';
@@ -15,7 +15,7 @@ async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try {
 /** Four tries, each with an end, like for the pieces of the map (city/source.js): what is missing here is missing for the whole visit, and no street is built before. */
 export async function load(url, wait = 250) { for (let k = 0; ; k++) { const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 12000 + 6000 * k); try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); return await r.arrayBuffer(); } catch (e) { if (k >= 3) throw e; } finally { clearTimeout(late); } await new Promise((r) => setTimeout(r, wait * 2.2 ** k)); } }
 /** On the hills every road that does not lie on the ground gets its true height (true.js). */
-export async function truly(E) { const D = await trueHeights(); if (!D) return E; const door = spot(0, -24); await hills.around(...door, 400).catch(() => 0); const at = hills.true(...door), B = new Map([...BRIDGES, ...CROSSINGS].map((b) => [b.key, b])); for (const e of E) { if (e.bridge) applySpan(e, B.get(e.bridge), along); else if (e.hall) applyHouse(e, at); else if (D.roads.has(e.i)) { shelf(e); applyRoad(e, D.roads.get(e.i)); } } E.push(...(E.over = streetsOver(D, E.length))); return E; }
+export async function truly(E) { const D = await trueHeights(); if (!D) return E; const door = spot(0, -24); await hills.around(...door, 400).catch(() => 0); const at = hills.true(...door), B = new Map([...BRIDGES, ...CROSSINGS].map((b) => [b.key, b])); for (const e of E) { if (e.bridge) applySpan(e, B.get(e.bridge), along); else if (e.hall) applyHouse(e, at); else if (D.roads.has(e.i)) { shelf(e); applyRoad(e, D.roads.get(e.i)); } } E.push(...(E.over = streetsOver(D, E.length))); return spanning(E); }
 /** Lets the picture go on while a long job runs: takes 3 ms at a time. */
 function calm() { let t = performance.now(); return async () => { if (performance.now() - t < 3) return; await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }; }
 
