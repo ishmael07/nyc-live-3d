@@ -429,7 +429,7 @@ def sample(z, u, v):
 class City:
     def __init__(s):
         lakes(); s.wall = walls(); s.road, s.walk, s.wet, s.pier, s.lake = (Shapes(k) for k in ('roads', 'walks', 'water', 'piers', 'lakes')); s.gaps = json.load(open(W + 'patches.json'))['patches']
-        more = json.load(open(W + 'mend.json')) if os.path.exists(W + 'mend.json') else dict(strips=[], wall=[]); s.gaps += more['strips']; s.cliff = [np.array(q) for q in more['wall']]
+        more = json.load(open(W + 'mend.json')) if os.path.exists(W + 'mend.json') else dict(strips=[], wall=[]); k = more.get('ends', 0); s.gaps = more['strips'][:k] + s.gaps + more['strips'][k:]; s.cliff = [np.array(q) for q in more['wall']]
         for g in s.gaps: g['p'] = np.array(g['p'])
         s.gb = np.array([[*g['p'][:, :2].min(0) - g['h'], *g['p'][:, :2].max(0) + g['h']] for g in s.gaps]); s.rib = np.array(json.load(open(W + 'ribbons.json')) or np.zeros((0, 6)))
         q, e7 = [], []      # the direction of the street every few metres; step streets apart, nobody drives a mean along them
@@ -702,10 +702,13 @@ def things():
     import shapely
     from shapely.ops import linemerge
     A_, B, C = (collections.defaultdict(list) for _ in range(3)); home = lambda x, y: (int((x + OX / MPM) // SIZE), N - 1 - int((y + (1 - OY) / MPM) // SIZE)); ground = lambda x, y: np.where(np.isnan(r := raw(x, y)), region(x, y), r)
+    RL = [w for w in json.load(open(W + 'ways.json')) if w['t'] in (1, 6, 10, 13) and len(w['p']) > 1]; RW = [shapely.LineString(w['p']) for w in RL]; RB = [max(w['w'] or 0, 3) / 2 + 1 for w in RL]; RT = shapely.STRtree(RW)
     for r in json.load(open(W + 'walls.json')):
         for p in lines(r.get('the_geom')):
             g = shapely.LineString(p).simplify(.12)
             if g.length < 2: continue
+            for k in RT.query(g, 'crosses'): g = shapely.difference(g, RW[k].buffer(RB[k], cap_style='flat'))      # no wall across a street
+            if g.is_empty: continue
             x0, y0, x1, y1 = g.bounds; a, b = home(x0, y0), home(x1, y1)
             for tx in range(a[0], b[0] + 1):
                 for ty in range(b[1], a[1] + 1):
