@@ -198,7 +198,14 @@ for i, l in enumerate(L):
 G_ = H.grid('ground.i2', '<i2', H.SH); gx, gy = H.corner(H.TX0, H.TY1); count['street'] = 0
 for q in json.load(open(W + 'mend.json'))['decks'] if os.path.exists(W + 'mend.json') else []:
     p = np.array(q['p'], float); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; w = np.ones(5) / 5; T_ = p[:, 2].copy(); T_[2:-2] = np.convolve(T_, w, 'valid') if len(T_) > 6 else T_[2:-2]
-    e = [p[0, :2] + (p[0, :2] - p[1, :2]) / max(.1, s[1]) * 3, p[-1, :2] + (p[-1, :2] - p[-2, :2]) / max(.1, s[-1] - s[-2]) * 3]; p = np.r_[[[*e[0], 0]], p, [[*e[1], 0]]]; g_ = H.STEP * H.sample(G_, (p[:, 0] - gx) / (2 * H.CELL), (p[:, 1] - gy) / (2 * H.CELL)); T_ = np.r_[g_[0], T_, g_[-1]]; s = np.r_[0, s + 3, s[-1] + 6]      # it begins and ends 3 m behind the edge, level with the street
+    ground = lambda x, y: H.STEP * H.sample(G_, (np.asarray(x) - gx) / (2 * H.CELL), (np.asarray(y) - gy) / (2 * H.CELL))
+    # it begins and ends 3 m behind the edge, level with the street; where the street below runs aslant one side of the deck is still in the air there: it goes on until both sides lie on the ground, but no further than it is wide
+    for back in (False, True):
+        if back: p, T_ = p[::-1], T_[::-1]
+        d = p[0, :2] - p[1, :2]; d = d / max(.1, np.hypot(*d)); o = np.array([-d[1], d[0]]) * q['w'] * .42; U = np.arange(3, max(4.6, min(24, q['w'] + 6)), 1.5); c, l, r = (ground(*(p[0, :2] + d * U[:, None] + v).T) for v in (0 * o, o, -o)); off = np.maximum(np.maximum(abs(l - c), abs(r - c)), .5 * np.maximum(0, abs(c - T_[0]) - .06 * U)); u = float(U[np.argmax(off < .22)] if (off < .22).any() else U[np.argmin(off + .02 * U)])
+        m = max(1, int(round(u / 3))); x = p[0, :2] + d * (u * np.arange(m, 0, -1) / m)[:, None]; z0 = float(ground(*x[0])); t = np.arange(m) / m; T_ = np.r_[z0 + (T_[0] - z0) * t, T_]; p = np.r_[np.c_[x, np.zeros(m)], p]
+        if back: p, T_ = p[::-1], T_[::-1]
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; g_ = ground(p[:, 0], p[:, 1])
     k = thin(s, [T_, p[:, 0], p[:, 1]], np.zeros(len(s), bool), 14, .06); name = q['n'].title().encode(); body.append(vs([3, len(name)]) + name + vs([len(k), round(q['w'] * 10), q['foot']]) + b''.join(vs(zig(diff(v[k]))) for v in (p[:, 0], p[:, 1], T_, T_ - g_))); count['street'] += 1; kept += len(k)
 raw_ = vs([0x4b, 1, len(body)]) + b''.join(body); out = gzip.compress(raw_, 9, mtime=0); open(A.out + '.t', 'wb').write(out); os.replace(A.out + '.t', A.out)
 print('written', count, 'points', kept, 'bytes', len(raw_), len(out)); print('kinds, from the flat city (rows) to the true one (columns)'); print(changed); print('a street over a cut that is no longer deep enough:', len(shallow), shallow[::max(1, len(shallow) // 25)])

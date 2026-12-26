@@ -56,3 +56,11 @@ test('the great bridges stand at their height over the sea', () => {
   const Z = (k, t) => [...BRIDGES, ...CROSSINGS].find((b) => b.key === k).high(t); const top = (k) => { let m = 0; for (let t = -900; t < 900; t += 10) m = max(m, Z(k, t)); return m; };
   for (const [k, lo, hi] of [['brooklyn', 38, 47], ['manhattan', 39, 48]]) assert.ok(top(k) > lo && top(k) < hi, `${k}: ${top(k).toFixed(1)} m`);
 });
+test('one walks and drives over every deck of a street from the ground to the ground, and under it goes the street below', async (t) => {
+  const Q = E.filter((e) => e.street); assert.ok(Q.length > 70, `${Q.length}`); let mid = 0, side = 0, walks = 0, shut = 0; for (const e of Q) {
+    const N = e.x.length, m = N - 1, P = [], U = (a, b) => { const l = hypot(e.x[a] - e.x[b], e.y[a] - e.y[b]) || 1; return [(e.x[a] - e.x[b]) / l, (e.y[a] - e.y[b]) / l]; }, u0 = U(1, 0), u1 = U(m, m - 1); for (const k of [0, N >> 1, m]) await land(e.x[k], e.y[k]);
+    for (let s = 20; s > 0; s -= 0.4) P.push([e.x[0] - u0[0] * s, e.y[0] - u0[1] * s, ...u0]); for (let k = 0; k < m; k++) { const u = U(k + 1, k), l = e.s[k + 1] - e.s[k]; for (let s = 0; s < l; s += 0.4) P.push([e.x[k] + u[0] * s, e.y[k] + u[1] * s, ...u]); } for (let s = 0; s < 20; s += 0.4) P.push([e.x[m] + u1[0] * s, e.y[m] + u1[1] * s, ...u1]);
+    for (const off of [0, 0.35, -0.35]) for (const R of [P, [...P].reverse()]) { let H = null, worst = 0; walks++; for (const [x0, y0, ux, uy] of R) { const x = x0 - uy * off * e.w, y = y0 + ux * off * e.w, g = hills.true(x, y), z = H === null ? 0 : H - g, r = net.at(x, y, z), h = g + (r && abs(r.z) > 0.02 && r.z < z + 1.3 ? r.z + 0.01 : 0); if (H !== null) worst = max(worst, abs(h - H)); H = h; } if (worst > 1.3) off ? side++ : mid++; }
+    const k = N >> 1, r = e.z[k] > 3.5 && net.at(e.x[k], e.y[k], 0); if (r && r.z > 0.05 && r.z < 1.3) shut++;
+  } t.diagnostic(`${Q.length} decks, ${walks} walks: ${mid} falls in the middle, ${side} at a side, ${shut} streets below shut`); assert.equal(mid, 0); assert.ok(side < walks * 0.04); assert.ok(shut < 3);
+});
