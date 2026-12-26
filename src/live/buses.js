@@ -104,12 +104,12 @@ export class Buses {
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
           if (rm < 0 && now - b.born < 1.6) { b.sd = Math.max(0, b.sd + rm - 1); v = 0; b.shown = false; } // two buses that turn up on the same spot: the one behind takes its place in the queue
         }
-        b.vis = v; b.sd = Math.min(max, b.sd + v * dt);
+        b.vis = v; const sd0 = b.sd, go = v * dt; b.sd = Math.min(max, b.sd + go);
         b.ss = s; b.nx ??= this.stopsOn(s).filter((h) => h < b.sd + 6).length;
-        const p = this.wheel(b, s, Math.min(max, b.sd + 3.1), (b._p ||= [0, 0])), q = this.wheel(b, s, Math.max(0, b.sd - 3.1), (b._q ||= [0, 0])), r = this.wheel(b, s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
+        const p = this.wheel(b, s, Math.min(max, b.sd + 3.1), (b._p ||= [0, 0])), q = this.wheel(b, s, Math.max(0, b.sd - 3.1), (b._q ||= [0, 0])); if (b.on && b.lx != null) { const m = Math.hypot((p[0] + q[0]) / 2 - b.lx, (p[1] + q[1]) / 2 - b.ly); if (m > go * 1.08 + 0.01 && m < 3 + 24 * dt) { b.sd = sd0 + (b.sd - sd0) * ((go * 1.03) / m); this.wheel(b, s, Math.min(max, b.sd + 3.1), p); this.wheel(b, s, Math.max(0, b.sd - 3.1), q); } } /* on the outside of a bend the way is longer than the line of the route */ const r = this.wheel(b, s, Math.max(0, b.sd - 11), (b._r ||= [0, 0]));
         th = Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5 ? Math.atan2(p[1] - q[1], p[0] - q[0]) : b.h; thr = Math.hypot(q[0] - r[0], q[1] - r[1]) > 0.5 ? Math.atan2(q[1] - r[1], q[0] - r[0]) : th; tx = (p[0] + q[0]) / 2; ty = (p[1] + q[1]) / 2;
         // whatever is left of a correction glides away instead of showing as a jump
-        const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > 3 + 24 * dt) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 140 || !b.shown) b.ox = b.oy = 0; }
+        const px = b.lx == null ? tx : b.lx, py = b.lx == null ? ty : b.ly; if (!b.on || Math.hypot(tx - px, ty - py) > go * 1.3 + 0.12) { b.ox = b.x - tx; b.oy = b.y - ty; if (Math.hypot(b.ox, b.oy) > 140 || !b.shown) b.ox = b.oy = 0; }
         const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (11 * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)); b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
