@@ -111,8 +111,9 @@ export function hillPass(m) {
 // ------------------------------------------------------------------ the numbers of the moment
 const texture = (a, n) => { const t = new THREE.DataTexture(a, n, n, THREE.RedIntegerFormat, THREE.ShortType); t.internalFormat = 'R16I'; t.unpackAlignment = 2; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
 /** The window of heights round the eye, and the height that is 0 in the picture. */
-export function createHills({ base, on }) {
-  hills.start({ base, on }); const cells = hills.on ? new Int16Array(N * N) : null, slots = new Array(B * B).fill(''), near = hills.on ? texture(cells, N) : null, SIZE = CELL * CELLS; let far = null, ax = 1e9, ay = 0, last = null, lx = 0, ly = 0; if (near) HILL.uHn.value = near; if (near) HILL.uHf.value = texture(new Int16Array(4), 2);
+let alive = null; // one for the map and the walk
+export function createHills({ base, on, shared = false }) {
+  hills.start({ base, on }); if (alive && hills.on && (shared || alive.shared)) return alive; const cells = hills.on ? new Int16Array(N * N) : null, slots = new Array(B * B).fill(''), near = hills.on ? texture(cells, N) : null, SIZE = CELL * CELLS; let far = null, ax = 1e9, ay = 0, last = null, lx = 0, ly = 0; if (near) HILL.uHn.value = near; if (near) HILL.uHf.value = texture(new Int16Array(4), 2);
   /** One street tile into its place. A tile that does not exist (open water) gets the far heights. */
   function put(X, Y, t) {
     const sx = ((X % B) + B) % B, sy = ((Y % B) + B) % B, x0 = sx * CELLS, y0 = sy * CELLS; if (t) for (let j = 0; j < CELLS; j++) cells.set(t.h.subarray((j + 1) * RING + 1, (j + 1) * RING + 1 + CELLS), (y0 + j) * N + x0);
@@ -125,8 +126,8 @@ export function createHills({ base, on }) {
     if (!far) return; const X = x + OFFSET[0], Y = y + OFFSET[1], X0 = B * floor((floor(X / SIZE) - 2) / B), Y0 = B * floor((floor(Y / SIZE) - 2) / B); HILL.uHo.value.set(X0 * SIZE - OFFSET[0], Y0 * SIZE - OFFSET[1], 1 / CELL, STEP / (2 * CELL));
     for (let i = lo(X); i <= hi(X); i++) for (let j = lo(Y); j <= hi(Y); j++) { const t = hills.square(i, j), k = (((j % B) + B) % B) * B + (((i % B) + B) % B), id = `${i},${j},${t ? 1 : 0}`; if (slots[k] === id) continue; slots[k] = id; put(i, j, t); }
   }
-  return {
-    look,
+  const api = {
+    shared, look,
     /** Is the ground known for r metres round a place? */
     ready: (x, y, r = 120) => !hills.on || (!!hills.region && hills.settled(x, y, r)),
     /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
@@ -139,8 +140,8 @@ export function createHills({ base, on }) {
     room(d, W = 0, D = 0, level = null) { if (!hills.on) return; if (!d) { hills.room = null; HILL.uHr.value[1].z = 0; return; } const v = D / 2 + 0.02, a = d.area /* a roof: the whole house */, x = a ? a.x : d.ox + (d.tx * W) / 2 - d.ty * v, y = a ? a.y : d.oy + (d.ty * W) / 2 + d.tx * v, h = d.lift ?? level ?? hills.true(x, y), tx = a ? 1 : d.tx, ty = a ? 0 : d.ty, hw = a ? a.hx : W / 2 + 0.05, hd = a ? a.hy : D / 2; hills.room = { x, y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(x, y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
     /** He moves in the flat city; who flies or walks on a deck keeps his height over the sea. */
     carry(me, x, y) { if (hills.on && (!me.grounded || abs(me.z) > 0.5)) me.z += hills.h(x, y) - hills.h(me.x, me.y); },
-    dispose() { hills.room = null; HILL.uHr.value[1].z = 0; near?.dispose(); HILL.uHf.value?.dispose(); },
-  };
+    dispose() { alive = null; hills.room = null; HILL.uHr.value[1].z = 0; near?.dispose(); HILL.uHf.value?.dispose(); },
+  }; if (hills.on) alive = api; return api;
 }
 
 // ------------------------------------------------------------------ what is in the picture
