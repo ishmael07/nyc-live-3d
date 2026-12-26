@@ -56,4 +56,5 @@ test('a traffic light throws its colour on whoever stands before it, never behin
 });
 test('a lamp draws no streak over grass or sand, only over what is smooth when wet', () => {
   const s = readFileSync(new URL('../src/walk/gfx/streaks.js', import.meta.url), 'utf8'); assert.match(s, /texture2D\(uLot/); assert.match(s, /uLot\.value = c\.lot/); assert.match(s, /lot: c\.map/); assert.match(s, /film\*=\.4\*bare/);
+  assert.doesNotMatch(s, /polygonOffset/, 'the shine lies on the ground and not over the shoes that stand on it'); assert.match(s, /VERTEX\.tail\.replace\('\(floor', '\(\.5\+floor'\)/);
 });
