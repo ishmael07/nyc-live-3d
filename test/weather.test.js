@@ -20,3 +20,7 @@ test('the season changes under one eye: what lies and falls goes within seconds,
   assert.ok(WIND.uWindV.value.z > 0);
 });
 test('what a job sets for this visit goes back to what the panel says, and nonsense is not taken', () => { const q = make(); q.date.jump({ weather: 'fog' }); q.go(2); assert.equal(q.w.choice, 'fog'); assert.equal(q.w.held, null); q.w.set('snow'); q.w.set('no such'); q.go(9); assert.ok(q.w.choice === 'snow' && q.w.held === 'snow' && q.w.kind === 'snow'); q.w.set(null); q.go(9); assert.ok(q.w.choice === 'fog' && q.n.fog > 0.9); let told = 0; q.w.onFlash(() => told++); q.w.strike({ far: 900 }); assert.equal(told, 1); });
+test('the channel of a lightning is known to the graphics card before the first flash, and only seen during one', () => {
+  const q = make(); let m = null; const find = (o) => { if (/uFl;/.test(o.material?.fragmentShader || '')) m = o; }; q.w.group.traverse(find); assert.ok(m); q.go(2); assert.equal(m.visible, false, 'no storm: nothing'); q.w.set('storm'); let up = 0, seen = 0; q.w.onFlash((f) => { seen ||= f.bolt ? up : 0; });
+  q.go(60, 1 / 30, () => { if (m.visible) up++; if (!(q.w.now.flash > 0.04 && q.w.now.flashAt.bolt)) assert.equal(m.geometry.drawRange.count, 0); }); assert.ok(up > 60 && (!seen || seen > 60), `${seen} pictures before the first`); q.w.strike({ far: 1500, x: 1500, y: 0, bolt: true, seed: 7 }); q.go(0.034, 1 / 60); assert.ok(m.visible && m.geometry.drawRange.count > 60);
+});
