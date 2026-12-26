@@ -64,3 +64,9 @@ test('turning the view against a house, the lens gives way before the wall and n
     for (let t = 0; t < 14; t += DT) { const v = w * min(1, t / 0.3); turn += v * DT * g; const e = E.update(DT, world, { x: 0, y: 0, z: 0.15, h: 1.55, lagX: 0, lagY: 0, yaw: turn, pitch: -0.1, D: 4.15 }); if (last && t > 0.5) { const d = max(0, last - e.dist); if (d > most) { most = d; where = `${w} rad/s, wall ${m} m away`; } } last = e.dist; } }
   assert.ok(most < 0.2, `pulled in by ${most.toFixed(2)} m in one frame: ${where}`);
 });
+test('coming past the end of a wall, the lens has begun to move before the wall is between it and the player', () => {
+  const bad = []; for (const v of [1.4, 3.5, 5.4]) for (const [name, w, at] of [['a wall comes in between', [-2.2, 2, -2.2, 40], (d) => [0, d - 8, 0]], ['a corner, the view aslant', [0, 1.2, 40, 1.2], (d) => [d - 14, 0.4, -0.5]], ['a wall begins beside the shoulder', [0, -0.42, 40, -0.42], (d) => [d - 9, 0, 0]]]) { const E = createEye(), world = { height: () => 0.15, clear: (ax, ay, bx, by) => cross(ax, ay, bx - ax, by - ay, ...w), things: () => ({ posts: [], boxes: [], hang: [] }) }; let last = null, most = 0;
+    for (let t = 0; t * v < 30; t += DT) { const [x, y, yaw] = at(v * t), e = E.update(DT, world, { x, y, z: 0.15, h: 1.55, lagX: 0, lagY: 0, yaw, pitch: -0.1, D: 4.15 }), R = [e.x - x, e.y - y, e.z]; if (last && t > 0.5) most = max(most, hypot(R[0] - last[0], R[1] - last[1], R[2] - last[2])); last = R; }
+    if (process.env.SHOW) console.log(name, v, most.toFixed(2)); if (most > 0.42) bad.push(`${name}, ${v} m/s: ${most.toFixed(2)} m in one picture`); }
+  assert.deepEqual(bad, []);
+});
