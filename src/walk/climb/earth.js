@@ -3,6 +3,7 @@
 // Pure numbers. earth.js gives hills.earth its answers (src/height.js); hills.h is the ground with them, hills.true the bare grid.
 import { hills, CELL, CELLS, RING, STEP, OFFSET } from '../../height.js';
 import { planWall } from './shape.js';
+import { climbs, heightAt, at, onto } from './flights.js';
 const { floor, max, min, abs, hypot, round } = Math, SIZE = CELL * CELLS, N = 32768;
 export const PART = 4, FINE = CELL / PART, REACH = 9.6, FULL = 2.5, UNIT = 0.01, ACROSS = 1.75; // points per side of a cell; metres between them; so far from a wall the grid is right again; so far the measured height holds; metres per whole number; nearer than this a point knows both sides (a triangle that a wall goes through has no corner farther from it)
 const NUM = 4, STRIDE = PART * PART * NUM; // per point: the ground on the left of the wall, on its right, how far to the left it lies (all in cm), its slope
@@ -18,6 +19,14 @@ export function wallsOf(X, Y) {
   runs.set(t, W); return W;
 }
 export const STREET = /\b(St|Pl|Ave?|Avenue|Ter|Rd|Ln|Stwy|Way|Ct|Street|Place)$/i;
+/** The step streets of one square, planned (flights.js). dig: where the hill lies higher than the steps they lead through a cutting: this much of it goes, metres at the most. */
+const flights = new WeakMap(), DIG = 1.3;
+export function stairsOf(X, Y) {
+  const t = hills.square(X, Y); if (!t) return null; const [x0, y0] = xy(X, Y), sure = hills.settled(x0 + SIZE / 2, y0 + SIZE / 2, SIZE / 2 + 60), had = flights.get(t); if (had && (had.sure || !sure)) return had; const S = []; S.sure = sure; const ground = (x, y) => hills.true(x, y);
+  for (const s of t.lines().stairs) { const p = Array.from(s.p); for (let i = 0; i < p.length; i += 3) { p[i] += x0; p[i + 1] += y0; } for (const D of climbs(p, STREET.test(s.name) ? max(5.2, s.w) : s.w, ground)) { D.name = s.name; D.dig = 0; for (let a = D.parts[0].a; a < D.s[D.s.length - 1]; a += 0.4) { const q = at(D, a), z = heightAt(D, a, true); for (const o of [-0.5, 0, 0.5]) D.dig = max(D.dig, ground(q.x - q.uy * o * D.w, q.y + q.ux * o * D.w) - z); } S.push(D); } }
+  flights.set(t, S); return S;
+}
+const room = (D) => 0.35 + (D.dig + 0.3) / DIG, digs = (D) => D.dig > 0.08;
 
 /** Do two lines cross? */
 const cross = (ax, ay, bx, by, q) => { const ux = bx - ax, uy = by - ay, vx = q.bx - q.ax, vy = q.by - q.ay, d = ux * vy - uy * vx; if (abs(d) < 1e-9) return false; const px = q.ax - ax, py = q.ay - ay, s = (px * vy - py * vx) / d, t = (px * uy - py * ux) / d; return s > 1e-4 && s < 1 - 1e-4 && t > -1e-6 && t < 1 + 1e-6; };
@@ -37,18 +46,23 @@ export function rise(L, x, y, g, o) {
 
 // ------------------------------------------------------------------ the finer grid, made where somebody asks
 const NEXT = [[1, 0], [0, 1], [-1, 1]], lone = new Uint8Array((PART + 2) ** 2), V = new Float64Array((PART + 2) ** 2), D = new Float32Array(V.length), W = new Float32Array(V.length), far = new Float64Array(V.length), squares = new Map(), O = [0, 0, 0, 0, 0, 0], P2 = [0, 0, 0, 0, 0, 0], G = [0, 0]; let lx = NaN, ly = NaN, le = null;
+/** Is the line of a flight nearer than r? */
+const nigh = (D, x, y, r) => { for (let k = 0; k + 1 < D.x.length; k++) { const dx = D.x[k + 1] - D.x[k], dy = D.y[k + 1] - D.y[k], t = max(0, min(1, ((x - D.x[k]) * dx + (y - D.y[k]) * dy) / (dx * dx + dy * dy || 1))); if (hypot(x - D.x[k] - dx * t, y - D.y[k] - dy * t) < r) return true; } return false; };
+/** The highest the ground may lie beside and under the steps in a list. */
+const under = (S, x, y) => { let z = 1e9; for (const D of S) { const q = onto(D, x, y, room(D)); if (q) z = min(z, heightAt(D, q.s) - 0.17 + max(0, abs(q.o) - D.w / 2 - 0.35) * DIG); } return z; };
 /** One square: { of: for each cell 0 (nothing), 65535 (walls near by, not worked out yet) or the number of its block + 1, near: cell -> its walls, a: the blocks }; null as long as the squares round it are not there. */
 export function square(X, Y) {
-  if (X === lx && Y === ly && le) return le; const k = X * 65536 + Y; let E = squares.get(k); if (!E) { if (!hills.square(X, Y)) return null; const all = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const W = wallsOf(X + i, Y + j); if (W) all.push(W); else if (!hills.none(X + i, Y + j)) return null; }
+  if (X === lx && Y === ly && le) return le; const k = X * 65536 + Y; let E = squares.get(k); if (!E) { if (!hills.square(X, Y)) return null; const all = [], cuts = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const W = wallsOf(X + i, Y + j); for (const D of (W && stairsOf(X + i, Y + j)) || []) if (digs(D)) cuts.push(D); if (W) all.push(W); else if (!hills.none(X + i, Y + j)) return null; }
     const of = new Uint16Array(CELLS * CELLS), near = new Map(), [x0, y0] = xy(X, Y), r = REACH + 0.1; for (const W of all) for (const R of W) for (let q = 0; q < R.length; q++) { const p = R[q]; if (max(p.ax, p.bx) < x0 - r || min(p.ax, p.bx) > x0 + SIZE + r || max(p.ay, p.by) < y0 - r || min(p.ay, p.by) > y0 + SIZE + r) continue;
       const i0 = max(0, floor((min(p.ax, p.bx) - r - x0) / CELL)), i1 = min(CELLS - 1, floor((max(p.ax, p.bx) + r - x0) / CELL)), j0 = max(0, floor((min(p.ay, p.by) - r - y0) / CELL)), j1 = min(CELLS - 1, floor((max(p.ay, p.by) + r - y0) / CELL)), ux = (p.bx - p.ax) / p.l, uy = (p.by - p.ay) / p.l;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cx = x0 + (i + 0.5) * CELL - p.ax, cy = y0 + (j + 0.5) * CELL - p.ay, t = max(0, min(p.l, cx * ux + cy * uy)); if (hypot(cx - ux * t, cy - uy * t) > r + CELL * 0.72 + 1.4) continue; const c = j * CELLS + i; of[c] = 65535; let L = near.get(c); if (!L) near.set(c, (L = [])); let a = L.length && L[L.length - 1].run === R ? L[L.length - 1] : null; if (!a) { a = []; a.run = R; L.push(a); } a.push(p); } }
+    for (const D of cuts) { const r = room(D) + D.w / 2 + FINE; for (let j = max(0, floor((D.y0 - r - y0) / CELL)); j <= min(CELLS - 1, floor((D.y1 + r - y0) / CELL)); j++) for (let i = max(0, floor((D.x0 - r - x0) / CELL)); i <= min(CELLS - 1, floor((D.x1 + r - x0) / CELL)); i++) { if (!nigh(D, x0 + (i + 0.5) * CELL, y0 + (j + 0.5) * CELL, r + CELL * 0.72)) continue; const c = j * CELLS + i; of[c] = 65535; let L = near.get(c); if (!L) near.set(c, (L = [])); (L.cut ||= []).push(D); } }
     E = { X, Y, x0, y0, of, near, n: 0, a: new Int16Array(near.size * STRIDE), born: near.size }; squares.set(k, E); if (squares.size > 24) for (const q of squares.keys()) { if (squares.size <= 16) break; if (q !== k) squares.delete(q); } } lx = X; ly = Y; return (le = E);
 }
 /** The block of a cell: 4 x 4 points from its south-west corner; -1: no wall is near. */
 export function block(E, i, j) {
   const c = j * CELLS + i, v = E.of[c]; if (v !== 65535) return v - 1; const L = E.near.get(c), at = E.n++; E.of[c] = at + 1; const x1 = E.x0 + i * CELL, y1 = E.y0 + j * CELL, m = PART + 2;
-  for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const x = x1 + (a - 1) * FINE, y = y1 + (b - 1) * FINE, g = hills.true(x, y), k = b * m + a; V[k] = rise(L, x, y, g, O); D[k] = O[1] < ACROSS ? max(abs(O[5]), 0.01) * O[2] : 0; W[k] = O[0]; far[k] = g; if (a && b && a <= PART && b <= PART) { const q = (at * PART * PART + (b - 1) * PART + a - 1) * NUM; let left = V[k], right = V[k]; if (O[1] < ACROSS) { const s = O[2], d = max(O[1], 1e-6), fx = O[3], fy = O[4], ex = O[1] > 1e-4 ? (fx - x) / d : 0, ey = O[1] > 1e-4 ? (fy - y) / d : 0, u = fx + ex * 0.06, v2 = fy + ey * 0.06, z = O[1] > 1e-4 ? rise(L, u, v2, hills.true(u, v2), P2) : V[k]; if (P2[2] === -s) { if (s > 0) right = z; else left = z; } } E.a[q] = round(left / UNIT); E.a[q + 1] = round(right / UNIT); E.a[q + 2] = round(D[k] / UNIT); } }
+  for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const x = x1 + (a - 1) * FINE, y = y1 + (b - 1) * FINE, g = hills.true(x, y), k = b * m + a, most = L.cut ? under(L.cut, x, y) - g : 1e9; V[k] = min(most, rise(L, x, y, g, O)); if (V[k] === most) O[0] = 1; D[k] = O[1] < ACROSS ? max(abs(O[5]), 0.01) * O[2] : 0; W[k] = O[0]; far[k] = g; if (a && b && a <= PART && b <= PART) { const q = (at * PART * PART + (b - 1) * PART + a - 1) * NUM; let left = V[k], right = V[k]; if (O[1] < ACROSS) { const s = O[2], d = max(O[1], 1e-6), fx = O[3], fy = O[4], ex = O[1] > 1e-4 ? (fx - x) / d : 0, ey = O[1] > 1e-4 ? (fy - y) / d : 0, u = fx + ex * 0.06, v2 = fy + ey * 0.06, z = O[1] > 1e-4 ? rise(L, u, v2, hills.true(u, v2), P2) : V[k]; if (P2[2] === -s) { if (s > 0) right = min(z, most); else left = min(z, most); } } E.a[q] = round(left / UNIT); E.a[q + 1] = round(right / UNIT); E.a[q + 2] = round(D[k] / UNIT); } }
   // two neighbours on different sides, but no wall between them: they belong to two walls, or the wall ends here. The one farther from its wall then knows only its own side, or a ridge would grow between the two
   for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * m + a, d = D[k]; if (!d) continue; for (const [u, v] of NEXT) { if (a + u >= m || a + u < 0 || b + v >= m) continue; const e = k + v * m + u, f = D[e]; if (d * f >= 0) continue; const x = x1 + (a - 1) * FINE, y = y1 + (b - 1) * FINE, x2 = x + u * FINE, y2 = y + v * FINE; if (L.some((R) => R.some((q) => cross(x, y, x2, y2, q)))) continue; if (abs(d) >= abs(f)) lone[k] = 1; if (abs(f) >= abs(d)) lone[e] = 1; } }
   for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * m + a; if (!lone[k]) continue; lone[k] = 0; if (a && b && a <= PART && b <= PART) { const q = (at * PART * PART + (b - 1) * PART + a - 1) * NUM; E.a[q] = E.a[q + 1] = round(V[k] / UNIT); E.a[q + 2] = 0; } }

@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { hills, OFFSET, CELL, CELLS } from '../../height.js';
 import { Bag } from '../levels/shape.js';
-import { climbs, onto, heightAt } from './flights.js';
-import { stairs as drawStairs, wall as drawWall, fill, rocks, ledge, LEDGE, WIDE, T as THICK } from './shape.js'; import { wallsOf, STREET } from './earth.js';
+import { onto, heightAt } from './flights.js';
+import { stairs as drawStairs, wall as drawWall, fill, rocks, ledge, LEDGE, WIDE, T as THICK } from './shape.js'; import { wallsOf, stairsOf } from './earth.js';
 const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
 const CHEEK = 0.28, OLD = /Park|Highbridge|Garvey|Path/i;
 
@@ -13,8 +13,8 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
   const ground = (x, y) => hills.true(x, y), land = (x, y) => hills.land(x, y), xy = (X, Y) => [X * SIZE - OFFSET[0], Y * SIZE - OFFSET[1]];
   /** What lies in one square, once the heights in it and round it are there; null before. */
   function tile(X, Y) {
-    const k = `${X},${Y}`; let t = tiles.get(k); if (t) return t; const q = hills.tile(X, N - 1 - Y), [x0, y0] = xy(X, Y); if (!q || !hills.settled(x0 + SIZE / 2, y0 + SIZE / 2, SIZE / 2 + 60)) return null; const l = q.lines(), S = [], W = wallsOf(X, Y) || [];
-    for (const s of l.stairs) { const p = Array.from(s.p); for (let i = 0; i < p.length; i += 3) { p[i] += x0; p[i + 1] += y0; } const w = STREET.test(s.name) ? max(5.2, s.w) : s.w; for (const D of climbs(p, w, ground)) { D.name = s.name; D.stone = OLD.test(s.name) || D.n > 60; S.push(D); } }
+    const k = `${X},${Y}`; let t = tiles.get(k); if (t) return t; const q = hills.tile(X, N - 1 - Y), [x0, y0] = xy(X, Y); if (!q || !hills.settled(x0 + SIZE / 2, y0 + SIZE / 2, SIZE / 2 + 60)) return null; const S = stairsOf(X, Y) || [], W = wallsOf(X, Y) || [];
+    for (const D of S) D.stone = OLD.test(D.name) || D.n > 60;
     stale = true; tiles.set(k, (t = { x: x0 + SIZE / 2, y: y0 + SIZE / 2, S, W })); const cell = (x, y) => { const i = floor(x / PIECE), j = floor(y / PIECE), c = `${i},${j}`; let o = cells.get(c); if (!o) cells.set(c, (o = { x: (i + 0.5) * PIECE, y: (j + 0.5) * PIECE, S: [], W: [], near: null, far: null, bank: null, of: new Set() })); o.of.add(k); return o; };
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) cell(x0 + (i + 0.5) * PIECE, y0 + (j + 0.5) * PIECE); // rock may come out anywhere
     for (const D of S) { const n = D.x.length >> 1; cell(D.x[n], D.y[n]).S.push(D); } for (const L of W) { let c = null, run = null; for (const q of L) { const o = cell((q.ax + q.bx) / 2, (q.ay + q.by) / 2); if (o !== c) { o.W.push((run = [])); c = o; } run.push(q); } } return t;
