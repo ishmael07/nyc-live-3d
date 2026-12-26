@@ -41,3 +41,4 @@ test('the risers are marked, so that snow lies in their corners; the treads are 
   assert.equal(face, D.n * 8); assert.ok(up >= D.n * 4);
   assert.match(readFileSync(new URL('../src/walk/levels/look.js', import.meta.url), 'utf8'), /vK\.z>8\.5&&\(k==1\|\|k==8\)\) sn=uSnow/);
 });
+test('no patches of earth in the paving at the head of the steps: the ground there counts as no bank', () => { const o = [0, 0]; let most = 0; for (const k of [-1, 1]) for (let u = 12.5; u < 23; u += 0.25) for (let v = -60.6; v < -58.7; v += 0.2) { hills.grade(...world(k * u, v), o); most = Math.max(most, Math.hypot(o[0], o[1])); } assert.ok(most * 1.35 < 0.31 /* BANK in hills.js */, `the slope is ${most}`); });
