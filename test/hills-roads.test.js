@@ -64,3 +64,7 @@ test('one walks and drives over every deck of a street from the ground to the gr
     const k = N >> 1, r = e.z[k] > 3.5 && net.at(e.x[k], e.y[k], 0); if (r && r.z > 0.05 && r.z < 1.3) shut++;
   } t.diagnostic(`${Q.length} decks, ${walks} walks: ${mid} falls in the middle, ${side} at a side, ${shut} streets below shut`); assert.equal(mid, 0); assert.ok(side < walks * 0.04); assert.ok(shut < 3);
 });
+test('where the deck of a street over a street lands, the ground is there on both its sides', async () => {
+  let n = 0; const bad = []; for (const e of E.over) { const m = e.x.length; await hills.around(e.x[0], e.y[0], e.s[m - 1] + 60); for (const k of [0, m - 1]) { const a = max(0, k - 1), b = min(m - 1, k + 1), l = hypot(e.x[b] - e.x[a], e.y[b] - e.y[a]), ux = (e.x[b] - e.x[a]) / l, uy = (e.y[b] - e.y[a]) / l; n++; let off = 0; for (const o of [-0.45, 0, 0.45]) off = max(off, abs(hills.true(e.x[k] - uy * o * e.w, e.y[k] + ux * o * e.w) - e.Z[k])); if (off > 0.6) bad.push(`${e.name} ${off.toFixed(1)}`); } }
+  assert.ok(n > 150); assert.ok(bad.length < 9, `${bad.length} of ${n}: ${bad.join('; ')}`);
+});
