@@ -47,7 +47,7 @@ export function createMotion() {
     if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if ((!same && !bend) || !seen(hit.m, e)) return; B.fromArray(hit.m); put(geo, bend, w, on);
   }
   const api = {
-    /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
+    may: () => true, /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
     begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; focus = 350 / Math.tan(((cam.fov || 62) * Math.PI) / 360); eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; for (const s of said) for (let i = 0, k = Math.min(BODIES, s.n); i < k; i++) { const b = s.box(i); s.matrix(i, M); if (b) piece(null, { boundingBox: b }, 1, s.id(i), false, 0); } },
     /** Bodies that no mesh knows of, see the top. → ends it */ moves(s) { said.add(s); return () => said.delete(s); },
@@ -67,7 +67,7 @@ export function createMotion() {
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */
     draw(r, target, depth, vp, prev, w, h) {
-      g.instanceCount = n; if (!n) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; D.makeTranslation(eye); u.uVP.value.multiplyMatrices(vp, D); u.uInv.value.copy(u.uVP.value).invert(); u.uPrev.value.multiplyMatrices(prev, D); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
+      const there = api.may(mesh, mat, scene); g.instanceCount = n; if (!n || !there) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; D.makeTranslation(eye); u.uVP.value.multiplyMatrices(vp, D); u.uInv.value.copy(u.uVP.value).invert(); u.uPrev.value.multiplyMatrices(prev, D); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
     },
     get count() { return n; }, dispose() { g.dispose(); cube.dispose(); mat.dispose(); },
   };

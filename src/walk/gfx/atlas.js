@@ -55,8 +55,8 @@ export function createAtlas({ low, ultra = false, scene, city }) {
       const o = list[k]; if (!(list[k + 1] & BITS[i]) || (riding && i && (o.geometry.attributes.aBone || o.geometry.attributes.aBody))) continue; // in a train the shadows of the riders stay in the car
       const c = o.userData.cells; if (c) { const q = (c.sun ||= Object.assign(new THREE.Mesh(c.geoC, [plain]), { frustumCulled: false, matrixAutoUpdate: false })); if (squares(c, o, c.geoC, box(m))) { q.matrixWorld.copy(o.matrixWorld); kids.push(q); } continue; }
       const t = stand(o), d = depthOf(o); let q;
-      if (o.isInstancedMesh) { q = part(o, t, i, m); if (!q.count) continue; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (Number.isFinite(S.radius) && S.radius >= 0 && !reach(S.center, S.radius, m, 0)) continue; q = t.mesh; const me = o.matrixWorld.elements, c2 = me[0] === 1 && me[5] === 1 && me[10] === 1 ? strip(g) : null; if (c2) { if (!squares(c2, o, c2.geoC, box(m), 5)) continue; q = t.cut; if (!q) { q = t.cut = Object.create(t.mesh); for (const [k, value] of [['material', null], ['geometry', c2.geoC]]) Object.defineProperty(q, k, { value, writable: true, configurable: true }); } q.geometry = c2.geoC; if (d !== plain && d.colorWrite) own(d); q.material = [d]; kids.push(q); continue; } }
-      q.material = d; if (d !== plain && d.colorWrite) own(d); kids.push(q);
+      if (o.isInstancedMesh) { q = part(o, t, i, m); if (!q.count) continue; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (Number.isFinite(S.radius) && S.radius >= 0 && !reach(S.center, S.radius, m, 0)) continue; q = t.mesh; const me = o.matrixWorld.elements, c2 = me[0] === 1 && me[5] === 1 && me[10] === 1 ? strip(g) : null; if (c2) { if (!squares(c2, o, c2.geoC, box(m), 5)) continue; q = t.cut; if (!q) { q = t.cut = Object.create(t.mesh); for (const [k, value] of [['material', null], ['geometry', c2.geoC]]) Object.defineProperty(q, k, { value, writable: true, configurable: true }); } q.geometry = c2.geoC; if (d !== plain) { if (d.colorWrite) own(d); if (!api.may(q, d, casts)) continue; } q.material = [d]; kids.push(q); continue; } }
+      q.material = d; if (d !== plain) { if (d.colorWrite) own(d); if (!api.may(q, d, casts)) continue; } kids.push(q);
     }
   }
   /** What stands between a lamp and the ground: a cone under it. The houses themselves are left out, their awnings and signs are not. */
@@ -67,8 +67,8 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     for (let k = 0; k < list.length; k += 2) {
       const o = list[k]; if (!(list[k + 1] & 1) || o.userData.cells) continue; const t = stand(o), d = depthOf(o); let q;
       if (o.isInstancedMesh) { q = part(o, t, 5 + s.i, s, under); if (!q.count) continue; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (Number.isFinite(S.radius) && S.radius >= 0 && !under(S.center, S.radius, s, 0)) continue; q = t.mesh;
-        const me = o.matrixWorld.elements, c2 = me[0] === 1 && me[5] === 1 && me[10] === 1 ? strip(g) : null; if (c2) { if (!squares(c2, o, c2.geoC, test, 4)) continue; q = t.cut; if (!q) { q = t.cut = Object.create(t.mesh); for (const [k2, value] of [['material', null], ['geometry', c2.geoC]]) Object.defineProperty(q, k2, { value, writable: true, configurable: true }); } q.geometry = c2.geoC; if (d !== plain && d.colorWrite) own(d); q.material = [d]; kids.push(q); continue; } }
-      q.material = d; if (d !== plain && d.colorWrite) own(d); kids.push(q);
+        const me = o.matrixWorld.elements, c2 = me[0] === 1 && me[5] === 1 && me[10] === 1 ? strip(g) : null; if (c2) { if (!squares(c2, o, c2.geoC, test, 4)) continue; q = t.cut; if (!q) { q = t.cut = Object.create(t.mesh); for (const [k2, value] of [['material', null], ['geometry', c2.geoC]]) Object.defineProperty(q, k2, { value, writable: true, configurable: true }); } q.geometry = c2.geoC; if (d !== plain) { if (d.colorWrite) own(d); if (!api.may(q, d, casts)) continue; } q.material = [d]; kids.push(q); continue; } }
+      q.material = d; if (d !== plain) { if (d.colorWrite) own(d); if (!api.may(q, d, casts)) continue; } kids.push(q);
     }
     const k = 1 / LAMP_TAN, e = (LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR), f = (2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR); cam.projectionMatrix.set(k, 0, 0, -s.x * k, 0, k, 0, -s.y * k, 0, 0, -e, e * s.z - f, 0, 0, -1, s.z); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     target.viewport.set((s.i & 1) * n, (s.i >> 1) * n, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); s.tris = s.calls = 0; if (kids.length) { r.render(casts, cam); s.tris = r.info.render.triangles; s.calls = r.info.render.calls; }
@@ -78,7 +78,7 @@ export function createAtlas({ low, ultra = false, scene, city }) {
   function cover(r, eye, frame) {
     const n = N / 2, tx = (2 * top.r) / n, cx = Math.round(eye.position.x / tx) * tx, cy = Math.round(eye.position.y / tx) * tx; if (frame - top.frame < 45 && Math.hypot(cx - top.x, cy - top.y) < 5) return; Object.assign(top, { x: cx, y: cy, frame }); const was = lz.clone(); lz.set(0, 0, 1);
     const kids = casts.children; kids.length = 0; for (let k = 0; k < list.length; k += 2) { const o = list[k], g = o.geometry, d = depthOf(o); if (g.attributes.aAnim || g.attributes.aBld || o.userData.cells || !(list[k + 1] & 7)) continue; const t = stand(o); let q = t.mesh;
-      if (o.isInstancedMesh) { if (frameNo - t.hot < 90 || t.when < 0) continue; q = part(o, t, 4, top, above); if (!q.count) continue; } else { if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (!(S.radius > 0) || !above(S.center, S.radius, top, 0)) continue; } if (d !== plain && d.colorWrite) own(d); q.material = d; kids.push(q); } lz.copy(was);
+      if (o.isInstancedMesh) { if (frameNo - t.hot < 90 || t.when < 0) continue; q = part(o, t, 4, top, above); if (!q.count) continue; } else { if (!g.boundingSphere) g.computeBoundingSphere(); S.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (!(S.radius > 0) || !above(S.center, S.radius, top, 0)) continue; } if (d !== plain) { if (d.colorWrite) own(d); if (!api.may(q, d, casts)) continue; } q.material = d; kids.push(q); } lz.copy(was);
     cam.projectionMatrix.set(1 / top.r, 0, 0, -cx / top.r, 0, 1 / top.r, 0, -cy / top.r, 0, 0, -1 / 40, 0.875, 0, 0, 0, 1); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); target.viewport.set(N * 1.5, N, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); if (kids.length) { r.render(casts, cam); top.tris = r.info.render.triangles; } W.uCov.value.set(cx, cy, top.r, 1); blocks.above(r, n, top.r, eye.position.z < 7 ? 0.1 : eye.position.z - 2.2); W.uFld.value[2].set(cx, cy, 1 / top.r, 1);
   }
   /** Boxes of the old city against one map: middle and half size in metres. */
@@ -87,8 +87,8 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     const f = m.finer; if (!f) return true; const k = f.r * 0.89 - m.r * m.drift; return Math.abs(X - f.x) + w > k || Math.abs(Y - f.y) + h > k;
   };
   W.uCsm.value = dt; W.uBlk.value = blocks.texture; blocks.rects.forEach((q, i) => W.uFld.value[i + 3].set(...q));
-  return {
-    target, maps, top, spots, blocks, tris: 0, calls: 0,
+  const api = {
+    target, maps, top, spots, blocks, tris: 0, calls: 0, /** (thing, material, scene) → may its shadow be drawn yet? See warm.js. */ may: () => true, /** Shadows were left out: the maps are drawn again, one in each picture. */ again() { for (const m of maps) if (m.frame >= 0) m.dir.set(0, 0, 0); top.frame = -1e9; for (const s of spots) s.frame = -1e9; },
     /** Puts the empty picture on the graphics card, so that no program ever meets a texture of the wrong kind. */
     init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); blocks.clear(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
     /** riding: in a train or a bus. */
@@ -118,4 +118,5 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     /** All maps are drawn again with the next frame. */
     reset() { top.frame = -1e9; for (const m of maps) m.frame = -1e9; }, dispose() { target.dispose(); dt.dispose(); plain.dispose(); blocks.dispose(); started = false; },
   };
+  return api;
 }

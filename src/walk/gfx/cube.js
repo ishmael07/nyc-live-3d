@@ -45,6 +45,7 @@ export function createCube({ low, sky, city, looks }) {
     flow++; if (all || flow >= FLOWS) { flow = -1; W.uEnvP.value.copy(at); } else W.uEnvP.value.lerpVectors(from, at, flow / FLOWS);
   }
   const api = {
+    may: () => true, // (thing, material, scene) → is its program there? See warm.js
     wide: false, // by the water: the skyline on the other side too
     get texture() { return shown.texture; }, get flowing() { return flow >= 0; }, at: done,
     /** `now`: all six sides at once (a new place). */
@@ -52,7 +53,7 @@ export function createCube({ low, sky, city, looks }) {
       if (!coords) { coords = true; eyes.coordinateSystem = r.coordinateSystem; eyes.updateCoordinateSystem(); }
       if (!inside && side < 0 && ++ticks - since > 49) { if (bare) { bare = false; key = ''; } else if (ticks - since > 99) { (crowd ||= bodies()).note(eye.x, eye.y); since = ticks; } } // the first panorama of a place does not know yet who stands and who drives
       if (Math.hypot(eye.x - lx, eye.y - ly) > 8) leapt = true; lx = eye.x; ly = eye.y; // set down somewhere else (out of a shop, up from a station): what he saw there must not be mirrored here
-      const kk = `${inside ? 'in' : k}`, moved = Math.hypot(eye.x - done.x, eye.y - done.y); if (flow >= 0 && !now) { pour(r, false); return; } if (side < 0) { if (kk === key && (inside || moved < (low ? 12 : 9))) return; if (!inside && !now && moved < 60 && !bare && !leapt && ticks - since < 25) return; side = 0; leapt = false; key = kk; if (inside) at.set(0, 0, 0, at.w); else { at.set(eye.x, eye.y, eye.z < 8 ? EYE : eye.z + 1, at.w); crowd ||= bodies(); bare = crowd.noted < 0 || moved > 60; some = bare ? 0 : crowd.list(at.x, at.y); if (bare) { crowd.note(eye.x, eye.y); since = ticks; } } eyes.position.set(at.x, at.y, inside ? 0.6 : at.z); eyes.updateMatrixWorld(true); }
+      const kk = `${inside ? 'in' : k}`, moved = Math.hypot(eye.x - done.x, eye.y - done.y); if (flow >= 0 && !now) { pour(r, false); return; } if (side < 0) { if (kk === key && (inside || moved < (low ? 12 : 9))) return; if (!inside && !now && moved < 60 && !bare && !leapt && ticks - since < 25) return; side = 0; leapt = false; key = kk; if (inside) at.set(0, 0, 0, at.w); else { at.set(eye.x, eye.y, eye.z < 8 ? EYE : eye.z + 1, at.w); crowd ||= bodies(); const may = api.may(crowd.scene.children[0], crowd.scene.children[0].material, crowd.scene); bare = crowd.noted < 0 || moved > 60; some = bare || !may ? 0 : crowd.list(at.x, at.y); if (bare) { crowd.note(eye.x, eye.y); since = ticks; } } eyes.position.set(at.x, at.y, inside ? 0.6 : at.z); eyes.updateMatrixWorld(true); }
       const all = now || moved > 60 || inside || done.x > 1e8, was = r.getClearColor(tone), wa = r.getClearAlpha(); r.setClearColor(0x000000, 1); plate.position.set(at.x, at.y, 0); plate.updateMatrixWorld();
       do { face(r, side, next, inside); side++; } while (all && side < 6); r.setClearColor(was, wa);
       if (side >= 6) { side = -1; W.uEnvC.value = shown.texture; flow = 0; from.copy(W.uEnvP.value); done.copy(at); if (inside) done.x = 1e9; if (all) pour(r, true); }

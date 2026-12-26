@@ -33,3 +33,25 @@ test('the famous buildings are built by the worker, the nearest first, one at a 
   for (let i = 0; i < 400 && !(I.known(x - 40, y, 60) && log.length > 4); i++) { I.update(x - 200, y); await wait(15); }
   assert.equal(most, 1); assert.ok(log.some(([b, near]) => b === hall.bin && near), 'the near model is asked for from 200 m on'); assert.ok(I.on.some((e) => e.bin === hall.bin)); I.dispose();
 });
+
+test('the slab of the elevated lines is cut into squares a little at a time, long before one stands under it, and into the same squares', async () => {
+  const { createStructure, lines } = await import('../src/live/structure.js'), { Network } = await import('../src/live/network.js'), { readFileSync } = await import('node:fs'), J = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url)));
+  const make = () => createStructure({ data: J('structure'), net: new Network(J('subway')), env: { night: 0 } }), small = (st) => st.group.children.filter((m) => m.geometry?.index?.array.length === 11900 * 3).map((m) => [m.geometry.index.count, m.geometry.index.array, m.geometry.attributes.position.array]);
+  const a = make(), L = lines.now, s = L.stations.find((q) => q.el); let n = 1; while (!L.early(0)) n++; assert.ok(n > 40, `${n} pieces`); assert.ok(L.early(0)); L.gone(new Set([`${Math.floor(s.x / L.CELL)},${Math.floor(s.y / L.CELL)}`]), [s], s.x, s.y);
+  const b = make(); lines.now.gone(new Set([`${Math.floor(s.x / L.CELL)},${Math.floor(s.y / L.CELL)}`]), [lines.now.stations.find((q) => q.key === s.key)], s.x, s.y); assert.equal(small(a).length, 3); assert.ok(small(a)[0][0] > 100); assert.deepEqual(small(a), small(b)); lines.now = null;
+});
+
+test('the letters of a sign are measured only where there are any, with the same result', async () => {
+  const { field } = await import('../src/walk/city/shopsigns.js'), w = 128, h = 64, GAP = 9; for (const [cx, r] of [[64, 14], [6, 5], [120, 20], [0, 0]]) {
+    const a = new Uint8ClampedArray(w * h * 4); if (r) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[(y * w + x) * 4 + 3] = 255 * Math.max(0, Math.min(1, 3.5 - Math.abs(Math.hypot(x - cx, y - 32) - r))); const o = field(a, w, h, new Uint8Array(w * h).fill(3));
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) { let out = 1e12, ins = 1e12; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = a[(j * w + i) * 4 + 3] / 255, d = (i - x) ** 2 + (j - y) ** 2; out = Math.min(out, d + (v >= 1 ? 0 : v <= 0 ? 1e12 : Math.max(0, 0.5 - v) ** 2)); ins = Math.min(ins, d + (v <= 0 ? 0 : v >= 1 ? 1e12 : Math.max(0, v - 0.5) ** 2)); } const want = r ? Math.max(0, Math.min(255, Math.round(127.5 + ((Math.sqrt(ins) - Math.sqrt(out)) / GAP) * 127.5))) : 0; assert.equal(o[y * w + x], want, `${x},${y}`); }
+  }
+});
+
+test('shadows, showers and mirrored cars do without their program until it is there: no picture waits for it', async () => {
+  const { createWarm } = await import('../src/walk/gfx/warm.js'), asked = []; let ready = false; const P = new Map(), r = { extensions: { has: () => true }, outputColorSpace: 'srgb', toneMapping: 4, target: 'mine', getRenderTarget() { return this.target; }, setRenderTarget(t) { this.target = t; }, properties: { get: (m) => P.get(m) || P.set(m, {}).get(m) },
+    compile(things, cam, scene) { things.traverse((o) => { asked.push([o.material, scene, this.outputColorSpace, this.target]); P.get(o.material)?.x; this.properties.get(o.material).currentProgram = { isReady: () => ready }; }); } };
+  const W = createWarm({ now: () => 0 }), sun = {}, air = {}, depth = { n: 'depth' }, rain = { n: 'rain' }, car = { material: { n: 'paint' }, layers: { mask: 1 }, userData: {} }, drops = { material: rain, layers: { mask: 1 }, userData: {} };
+  assert.ok(W.extra(car, depth, sun), 'a card that cannot build beside the page draws as ever'); W.begin(r); assert.ok(!W.extra(car, depth, sun)); assert.ok(!W.extra(drops, rain, air, false)); W.hold(r, 'street', {}); assert.deepEqual(asked, [[depth, sun, 'srgb', 'mine'], [rain, air, 'srgb', null]]); assert.equal(r.outputColorSpace, 'srgb'); assert.equal(r.toneMapping, 4); assert.ok(!W.extra(car, depth, sun)); assert.ok(!W.news);
+  ready = true; W.hold(r, 'street', {}); assert.ok(W.news && W.extra(car, depth, sun) && W.extra(drops, rain, air, false)); assert.equal(asked.length, 2, 'each is asked for once');
+});
