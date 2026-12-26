@@ -16,3 +16,8 @@ test('a new panorama for windows and cars flows over the old one in even steps a
   const { share, FLOW } = await import('../src/walk/gfx/cube.js'); let shown = 3, last = 3; for (let i = 0; i < 12; i++) { shown += (0 - shown) * share(i, 12); assert.ok(Math.abs(last - shown - 0.25) < 1e-9, `step ${i}`); last = shown; } assert.equal(shown, 0);
   const D = [...FLOW.fragmentShader.matchAll(/vec3\(([^()]*)\)/g)].slice(0, 6).map((m) => m[1]); assert.equal(D.length, 6, 'a direction for every side'); assert.equal(new Set(D).size, 6);
 });
+test('the film is open for the same short time at sixty pictures a second and at five, and not at all right after a cut', async () => {
+  const { shutter } = await import('../src/walk/gfx/melt.js'), way = (fps, speed) => shutter(1 / fps) * (speed / fps); // speed in pixels a second, the answer in pixels
+  for (const fps of [30, 20, 10, 5]) assert.ok(Math.abs(way(fps, 1200) - 10) < 0.01, `${fps}: ${way(fps, 1200)}`); assert.ok(way(60, 1200) <= 10 && way(60, 1200) > 6, 'and no more than a third of the way'); for (let n = 0; n < 4; n++) assert.equal(shutter(1 / 60, n), 0); assert.ok(shutter(1 / 60, 4) > 0);
+  const film = readFileSync(new URL('../src/walk/gfx/film.js', import.meta.url), 'utf8'), view = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.match(film, /mv\*min\(uShut,26\.\/L\)/); assert.match(view, /uShut\.value = shutter\(dt, since\)/); assert.match(view, /since = fresh \? 0 : since \+ 1/);
+});
