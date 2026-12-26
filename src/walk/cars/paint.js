@@ -215,7 +215,7 @@ export function carPaint(what, U, { low = false, doors = false, soft = !low } = 
   const glass = what === 'glass', coat = !glass && !low, m = new (coat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ envMapIntensity: 1 }); if (coat) { m.clearcoat = 1; m.clearcoatRoughness = 0.05; } if (doors && !glass) m.side = THREE.DoubleSide;
   if (what !== 'far') m.defines.NEAR = 1; if (doors) m.defines.DOORS = 1; if (soft) m.defines.SOFT = 1;
   if (glass) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: doors ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, forceSinglePass: true });
-  /*hill:stand*/ m.onBeforeCompile = (s) => {
+  m.userData.hill = 'tilt'; /*hill:tilt*/ m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD_V).replace('#include <beginnormal_vertex>', NORMAL_V).replace('#include <begin_vertex>', BODY_V).replace('#include <project_vertex>', PULL_V);
     let f = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + HEAD_F)
       .replace('#include <color_fragment>', `#ifdef SOFT\n { float q=ignW(gl_FragCoord.xy); if(vDr.w>=0.?q>vDr.w:q<=-vDr.w) discard; } // one level fades into the next\n#endif\n ${glass ? 'diffuseColor=vec4(carGlass(),gA);' : 'diffuseColor.rgb=carSkin(vColor.rgb);'}`)

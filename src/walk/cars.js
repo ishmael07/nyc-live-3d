@@ -161,7 +161,7 @@ export function looks(t, no) { const T = TYPES[t], S = SPEC[BODIES[T.body].spec]
 export function carMaterial(b, { fine = true, low = false } = {}) {
   const S = SPEC[BODIES[b].spec], belt = curve(S.belt), H = max(...S.roof.map((q) => q[1])), m = new (fine ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ vertexColors: true, envMapIntensity: 1 }), v4 = (...a) => new THREE.Vector4(...a), on = (x) => (x ? 1 : 0); if (fine) { m.clearcoat = 1; m.clearcoatRoughness = 0.06; m.defines.NEAR = 1; }
   const uC = { value: [v4(S.xf, S.xb, S.W, H), v4(S.ax[0], S.ax[1], S.r, S.floor), v4(S.door[0], S.door[1], S.door[2], belt((S.door[0] + S.door[2]) / 2)), v4(...S.cab), v4(S.Wb, S.Wr, S.dlo[0], S.dlo[1]), v4(...S.lampF), v4(...S.lampR), v4(...S.grille, 0), v4(...S.back.slice(0, 3), S.back[3] || 0)] }, uKa = { value: v4(on(S.van), on(S.truck), on(S.clad), on(S.bed)) }, uKb = { value: v4(on(S.slide), on(S.gate), on(S.rough), on(S.old)) };
-  /*hill:stand*/ m.onBeforeCompile = (s) => {
+  m.userData.hill = 'tilt'; /*hill:tilt*/ m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uGlow: GLOW, uC, uKa, uKb, uDecal: { value: decals(low) }, uGrime: { value: grime() } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; attribute vec4 drive, pose; uniform vec4 uC[9]; varying vec3 vKit, vCp, vCn, vCe; varying vec2 vCu; varying vec4 vDrive; varying float vWhat; flat varying vec2 vCs; varying vec3 vWdir; flat varying vec4 vFlag, vPick;\nmat2 turn2(float a){ return mat2(cos(a),sin(a),-sin(a),cos(a)); }')
       .replace('#include <color_vertex>', 'vColor=vec4(color,1.);\n#ifdef USE_INSTANCING_COLOR\n if(kit.z>.5||(uv.x>.5&&uv.y<.5)) vColor.rgb*=instanceColor.rgb;\n#endif')

@@ -24,7 +24,7 @@ vec3 hurt(vec3 c){ vec3 p=vCp; float W=uC[0].z, xf=uC[0].x, xb=uC[0].y; vec4 z=v
 /** glass: draw only the panes; otherwise everything but them, and the back of the sheet as dark lining. */
 function open(mat, U, glass, first) {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-  /*hill:stand*/ mat.onBeforeCompile = (s, r) => {
+  mat.userData.hill = 'tilt'; /*hill:tilt*/ mat.onBeforeCompile = (s, r) => {
     prev.call(mat, s, r); Object.assign(s.uniforms, U); let f = s.fragmentShader; if (!f.includes(GLASS) || !f.includes(PAINT) || !f.includes('vec3 paintCar(')) { if (first) console.warn('driving: the paint of the cars has changed, the glass stays dark'); if (glass) s.fragmentShader = f.replace(/\}\s*$/, 'discard;}'); return; }
     f = f.replace('vec3 paintCar(', `${DAMAGE}\nvec3 paintCar(`).replace(GLASS, `gSee=g; ${GLASS}`); if (glass) f = f.split(SEAT).join('vec3(0.)');
     const cut = '\n if(uDoor.w!=0.&&((uDoor.w>0.)==atDoor(vCp)||uDoor.w<0.&&vCp.z<uPil.z-.03&&abs(vCp.y)<.85*uC[0].z)) discard;'; // a door is a sheet, not the whole side of the car

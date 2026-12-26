@@ -31,7 +31,10 @@ void main() {
   #endif
   vN = R * normal; vV = uEye - w; vL = position; vLE = (uEye - iA.xyz) * R / iA.w;
   vCol = aCol.rgb; vMat = int(aCol.a * 255.0 + 0.5); vUv = aUv; vC = iC; vD = iD; vFlags = iB.w;
-  /*hill:level*/gl_Position = uVP * vec4(w, 1.0);
+  /*hill:tilt iA.xyz+uEyeW*/gl_Position = uVP * vec4(w, 1.0);
+#ifdef HILL_AT
+  vV.z -= vHill;
+#endif
   #ifdef GHOST
     if (uPlane < -1.0 && w.z < uPlane) { // seen through the pavement: as deep as the street above it, so houses in front hide it
       vec4 g = uVP * vec4(w * (uPlane / w.z), 1.0); float d = g.z / max(g.w, 1e-4); gl_Position.z = (d + (gl_Position.z / max(gl_Position.w, 1e-4) - d) * 0.02) * gl_Position.w;
