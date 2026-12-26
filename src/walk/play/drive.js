@@ -4,6 +4,7 @@ import { TYPES } from '../cars.js';
 import { phase, light } from '../signals.js';
 import { tileAt } from '../tile.js';
 import { WHEEL } from '../people/moves.js';
+import { settings } from '../../settings.js';
 import { body, slick, locked, wrap } from './car/physics.js';
 import { createSim } from './car/sim.js';
 import { createChase } from './car/camera.js';
@@ -23,6 +24,7 @@ const quiet = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)'), DIE = 
 export function createDrive(play) {
   const { walk, me, ctl, ui, low, app } = play, T = () => walk.traffic, streets = walk.streets, folkLists = [], ear = {};
   const folks = () => { folkLists.length = 0; const p = walk.people; if (p?.walkers?.list) folkLists.push(p.walkers.list); if (p?.scenes?.list) folkLists.push(p.scenes.list); if (T()?.cycles) folkLists.push(T().cycles); if (play.cast?.list.length) folkLists.push(play.cast.list); return folkLists; };
+  settings.register({ key: 'grip', label: 'Slippery roads', kind: 'switch', default: true, group: 'Driving', note: 'Off: your own car always finds some hold in snow and on ice.' });
   const sim = createSim({ streets, solids: walk.solids, icons: walk.icons, folks, weather: () => walk.view?.weather, on: { hit, person: struck }, traffic: walk.traffic });
   const chase = createChase(), hero = createHeroes({ group: play.group, low }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
   let soonHero = null; // hit hard: drawn from near as soon as its inside is made
@@ -121,7 +123,7 @@ export function createDrive(play) {
     if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
-    out.now = play.now || 0; sim.move(c, inp, dt, out); after(c, dt, v); seat.step(dt); return true;
+    out.now = play.now || 0; out.least = settings.get('grip') ? 0 : 0.5; sim.move(c, inp, dt, out); out.least = 0; after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
   function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }

@@ -1,6 +1,6 @@
 // Somebody else at the wheel: follows a way through the streets, keeps to the right, goes round what stands there, waits at red lights when he is calm, and hunts a thing when he is told to.
 // It only decides about gas, brake and steering; the same physics as for the player does the rest, so a police car can miss a bend like everybody else.
-import { body, locked, wrap } from './physics.js';
+import { body, locked, settle, wrap } from './physics.js';
 const { min, max, abs, hypot, cos, sin, sign, atan2, atan, sqrt, PI } = Math, clamp = (x, a, b) => max(a, min(b, x));
 
 /** A line of points as something to drive along. */
@@ -91,5 +91,5 @@ export function lights(roads, tiles, tileKeys, { phase, light }, now) {
 }
 /** Stuck for good: the next free place along its own way, further on each time. free(x, y, h): is there room? */
 export function past(c, T, st, free) {
-  if (!T || !st) return false; const p = [0, 0, 0]; for (let d = 1 + min(4, st.lost) * 6; d < 60; d += 3) for (const side of [st.side, 0, 1.7, -1.7, 3.4, -3.4]) { T.pos(min(T.len - 1, st.s + d), side, p); if (!free(p[0], p[1], p[2])) continue; const b = body(c); [c.x, c.y, c.h] = p; b.vx = b.vy = b.yr = 0; c.v = 0; st.side = side; st.first = true; return true; } return false;
+  if (!T || !st) return false; const p = [0, 0, 0]; for (let d = 1 + min(4, st.lost) * 6; d < 60; d += 3) for (const side of [st.side, 0, 1.7, -1.7, 3.4, -3.4]) { T.pos(min(T.len - 1, st.s + d), side, p); if (!free(p[0], p[1], p[2])) continue; const b = body(c); [c.x, c.y, c.h] = p; settle(c); b.vx = b.vy = b.yr = 0; c.v = 0; st.side = side; st.first = true; return true; } return false;
 }

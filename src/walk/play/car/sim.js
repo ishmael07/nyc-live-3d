@@ -21,7 +21,7 @@ export function createSim({ streets, traffic, solids = null, icons = null, folks
   const g2 = [0, 0]; W.hill = (c, o) => { if (!hills.on || up(c.x, c.y, c.z || 0)) return; hills.grade(c.x, c.y, g2); const k = cos(c.h), n = sin(c.h); o[0] = g2[0] * k + g2[1] * n; o[1] = g2[1] * k - g2[0] * n; };
   /** What lies under one wheel. The plough has been through the middle of the wide streets and left its bank along the kerb; side streets keep their snow; it does not rain or snow in a tunnel. */
   let wetG = 1, midG = 1, sideG = 1, edgeG = 1; function road(w) { const wet = now.wet = min(1, w?.wet || 0), white = now.white = min(1, w?.white || 0), ice = now.ice = min(1, w?.ice || 0); W.slick = slick(w); wetG = slick({ wet, ice }); midG = slick({ wet: max(wet, white * 0.6), white: white * 0.45, ice }); sideG = slick({ wet, white: white * 0.8, ice }); edgeG = W.slick; }
-  W.grip = (x, y, z) => { const lv = up(x, y, z ?? cz); if (lv) return z < -2 ? 0.97 : now.white > 0.02 ? midG : wetG; const k = streets.kerb(x, y); if (k >= 0) return streets.lawn(x, y) ? GROUND.grass[0] * min(1, W.slick * 1.1) : GROUND.walk[0] * (now.white > 0.02 ? sideG : wetG); return now.white < 0.02 ? wetG : k > -1.4 ? edgeG : k < -4.6 ? midG : sideG; };
+  let least = 0; /* easy driving: the player's own tyres never hold less than this */ const lies = (x, y, z) => { const lv = up(x, y, z ?? cz); if (lv) return z < -2 ? 0.97 : now.white > 0.02 ? midG : wetG; const k = streets.kerb(x, y); if (k >= 0) return streets.lawn(x, y) ? GROUND.grass[0] * min(1, W.slick * 1.1) : GROUND.walk[0] * (now.white > 0.02 ? sideG : wetG); return now.white < 0.02 ? wetG : k > -1.4 ? edgeG : k < -4.6 ? midG : sideG; }; W.grip = (x, y, z) => max(least, lies(x, y, z));
   const boxesAt = (x, y) => { boxes.length = 0; const o = solids?.near?.(x, y); if (o) for (const b of o) boxes.push(b); };
   /** All cars and buses within r metres, without c itself. */
   function around(c, r, o = near) {
@@ -33,7 +33,7 @@ export function createSim({ streets, traffic, solids = null, icons = null, folks
   const pushed = (q) => { if (q.loose) { loose.add(q); q.still = q.rest = 0; q.asleep = false; } };
   /** One frame of one car. i: gas, brake, steer, hand. o.people: does it meet people? */
   function move(c, i, dt, o = {}) {
-    const b = body(c), v = hypot(b.vx, b.vy), n = max(1, Math.round(dt / STEP), ceil((v * dt) / 0.25)), h = dt / n; road(weather?.() || null); c.z ??= 0; cz = c.z; stay = c.lv ?? -1; const half = (c.len || c.l) / 2; boxesAt(c.x, c.y); around(c, half + 9 + v * dt); c.rub = 0;
+    const b = body(c), v = hypot(b.vx, b.vy), n = max(1, Math.round(dt / STEP), ceil((v * dt) / 0.25)), h = dt / n; road(weather?.() || null); least = o.least || 0; c.z ??= 0; cz = c.z; stay = c.lv ?? -1; const half = (c.len || c.l) / 2; boxesAt(c.x, c.y); around(c, half + 9 + v * dt); c.rub = 0;
     for (let s = 0; s < n; s++) {
       drive(c, i, h, W); cz = c.z; const w = walls(c, touch); if (w) { c.rub = max(c.rub, w.rub); if (w.speed > 0.7) { const d = hurt(c, w, b.K.tough); mark(c, d.side, w, w.speed); tell(c, null, 'wall', w, d.side, d.lost); } else if (w.rub > 2) { const d = hurt(c, w, b.K.tough); mark(c, d.side, w, 0); } }
       for (let q = 0; q < near.length; q++) {
