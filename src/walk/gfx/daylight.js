@@ -1,5 +1,8 @@
 import { TUBE_AT, TUBE_GLSL } from './tube.js';
 // Light by day, as every material of the walk mode reads it: the sun with its shadows, the light between the houses, and what a surface mirrors. GLSL, part of HEAD in shade.js, which also declares the uniforms.
+/** Lightning in what mirrors the sky. uFlash: where the clouds are lit from within, how strongly (sky.js; 0: no flash). STRUCK: of that light, how much comes from the direction d. litSky: a look at the finished picture of the sky, brighter by what the dome shows at this moment; litAll: a look at the panorama, in which sky and houses stand as they were before the flash: both are lit, as volE is (light.js). */
+export const STRUCK = '(.10+1.1*exp(-7.*(1.-dot(d,uFlash.xyz))))';
+export const FLASH = `vec3 litSky(vec3 c, vec3 d){ return uFlash.w>0.?c+(c*2.+vec3(.62,.69,.84))*(uFlash.w*.62*${STRUCK}):c; } vec3 litAll(vec3 c, vec3 d){ return uFlash.w>0.?c*(1.+uFlash.w*(4.+11.*${STRUCK})):c; }`;
 /** Where the panorama shows what a ray from p along R meets. uEnvS: across the street, metres from the place of the panorama to the walls that way and the other way (0: no street, then a round place); uEnvH: how high those walls are. */
 export const ENVBOX = /* glsl */ `vec3 envBox(vec3 p, vec3 R){ vec3 d=p-uEnvP.xyz; if(uEnvS.z>0.){ float c=dot(R.xy,uEnvS.xy), o=dot(d.xy,uEnvS.xy), t=c>0.?(uEnvS.z-o)/max(c,1e-3):(uEnvS.w+o)/max(-c,1e-3), h=p.z+R.z*t; if(t<0.) return R; if(h<0.) t=max(p.z,0.)/max(-R.z,1e-3); else t*=exp2(8.*smoothstep(.8,1.3,h/max(c>0.?uEnvH.x:uEnvH.y,1.))); /* over the roofs it goes on into the sky: bit by bit, or a line is drawn across the wet road */ return d+R*min(t,2000.); }
   float r=max(length(d.xy)*1.25,34.), b=dot(d,R), c=dot(d,d)-r*r; return d+R*(-b+sqrt(max(b*b-c,0.))); }`;
@@ -86,5 +89,6 @@ vec3 volO(vec3 p, vec3 n){
 vec3 volE(vec3 p, vec3 n){ vec3 E=volO(p,n); gTu=0.; if(uTuK.w>1.){ float in1; E=inTube(p,n,E,in1); gTu=1.-in1; } return E; }
 uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVBOX}
+${FLASH}
 // mirror light from the captured cube, moved to where the ray really meets the street walls. Asphalt, stone and cloth gather it from half the street: the light measured at the point itself knows better what that is than a picture taken some way off
-vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=uUnder<.5?envBox(p,R):R; c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;
+vec3 envL(vec3 p, vec3 R, float rough){ float m=max(smoothstep(.45,.8,rough)*gVk*(1.-uDark),gTu); vec3 c=vec3(0.); if(m<1.){ vec3 q=uUnder<.5?envBox(p,R):R; c=textureLod(uEnvC,q,sqrt(rough)*uEnvP.w).rgb; if(uUnder<.5) c=litAll(c,normalize(R)); } if(m>0.){ vec4 b=vec4(R,1.); c=mix(c,max(vec3(dot(gV[0].yzwx,b),dot(gV[1].yzwx,b),dot(gV[2].yzwx,b)),0.)*.31831,m); } return c*(1.-gCov*mix(.68,.97,smoothstep(-.2,.3,R.z))); }`;

@@ -32,7 +32,7 @@ export const W = { // one set of uniforms for all materials
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 Object.assign(W, NIGHT, TUBE);
-W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
+W.uFlash = v4(0, 0, 1, 0); W.uCloudS = v4(0, 0, 1, 0); // shadows of the clouds: gfx/clouds.js
 // The picture is drawn at two thirds of the size and put together from many frames: textures may be as fine as the finished picture and a little finer. FINE is set on high (view.js); who asks for a level of his own keeps it
 const FINE = `#ifdef FINE
 vec4 fine2(highp sampler2D s, vec2 u){ return texture(s,u,log2(FINE)); }
@@ -53,7 +53,7 @@ export const HEAD = /* glsl */ `
 #endif
 #define LSP ${LAMP_TAN.toFixed(3)}
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
-uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uVolB, uVolC, uGl[4], uGlB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
+uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uFlash, uVolB, uVolC, uGl[4], uGlB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform mat4 uCab; uniform vec4 uCabB, uCabW; uniform float uCabX;
 uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
 varying vec3 vWpos;

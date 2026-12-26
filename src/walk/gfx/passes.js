@@ -5,7 +5,7 @@ const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; e-=clamp(e,-.004,.004); /* eight bits
 // colours between the passes are kept as sqrt(c/(1+max)), so that one bright pixel cannot flicker
 import { DEC } from './film.js';
 import { SANE } from './melt.js';
-import { ENVAT } from './daylight.js';
+import { ENVAT, FLASH } from './daylight.js';
 import { TUBE_AT } from './tube.js';
 import { GLSL_CLOUD_SUN } from './clouds.js';
 export { EVEN, SOFT, EYE, LAST } from './film.js';
@@ -45,7 +45,7 @@ void main(){ ivec2 b=ivec2(gl_FragCoord.xy), hi=textureSize(tDepth,0)-1; bool fa
   if(uE<1.){ vec4 w=uRe*vec4(q,d*2.-1.,1.); vec2 u=w.xy/w.w*.5+.5; float wz=w.w*z; if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 S=vec2(textureSize(tH,0)), f=u*S-.5, c=floor(f); f-=c; float h=0., W=0.; for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), g=mix(1.-f,f,o); vec2 e=texelFetch(tH,clamp(ivec2(c+o),ivec2(0),ivec2(S)-1),0).rg; float r=(g.x*g.y+.01)*(step(abs(e.g-wz),wz*.12+.1)+.0001); h+=e.r*r; W+=r; } if(W>.004) x=mix(h/W,x,.07); } }
   gl_FragColor=vec4(x,z,0.,1.); }`;
 /** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night; the dull street around them is mirrored as it is, or wet asphalt turns milky). */
-export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uDark; uniform vec4 uRay; uniform sampler2D tV, tP, tB, tB1; uniform vec4 uAir, uMist, uHigh; ${IGN} ${OCT} ${GLSL_SKY}
+export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP, uFlash; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uDark; uniform vec4 uRay; uniform sampler2D tV, tP, tB, tB1; uniform vec4 uAir, uMist, uHigh; ${IGN} ${OCT} ${GLSL_SKY}
 // uAir: how thick the sunlit air is (1/m), how open the sky is above the street, march on; uMist: the even light inside thick weather, its share; uHigh: how the haze changes with height: by how much, from, over how many metres
 float rise(float z){ float u=clamp(z-uHigh.y,0.,uHigh.z); return z+uHigh.x*(u*u*.5/uHigh.z+max(z-uHigh.y-uHigh.z,0.)); }
 // what the air shines with along v: the even light of the sky and the houses, and what the sun adds towards itself
@@ -53,6 +53,7 @@ void airOf(vec3 v, float tall, out vec3 even, out vec3 beam){ float el=max(v.z,.
 float dz(vec4 c){ return c.b; } ${SANE}
 uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVAT}
+${FLASH}
 uniform vec4 uTu[6], uTuK, uTuC;
 ${TUBE_AT}
 void main(){ vec4 c=texture2D(tC,vUv); if(odd(c.rgb)) c.rgb=texelFetch(tC,max(ivec2(gl_FragCoord.xy)-1,ivec2(0)),0).rgb; if(odd(c.rgb)) c.rgb=vec3(0.); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ vec3 v=normalize(D); if(uAir.z>.5){ vec3 e, m; airOf(v,1.,e,m); c.rgb=max(c.rgb-m*(1.-texture2D(tV,vUv).r)*(1.-exp(-REACH*uAir.x)),c.rgb*.4); } // before the open sky only what the houses take away from it
@@ -76,7 +77,7 @@ void main(){ vec4 c=texture2D(tC,vUv); if(odd(c.rgb)) c.rgb=texelFetch(tC,max(iv
     s=max(texelFetch(tS,ivec2(gl_FragCoord.xy),0),0.);
 #endif
     if(s.a>.004){ s.rgb/=s.a; vec3 Nm=octD(g.rg); float up=Nm.z; float wide=smoothstep(.07,.15,g.b)*smoothstep(.8,.95,up)*clamp(uFog.w-1.,0.,1.); /* by night what shines is mirrored sharply only in puddles: the rough wet road has its streaks already. What stands dark before it is mirrored everywhere, or people float over the wet ground */ float ex=max(texelFetch(tE,ivec2(0),0).r,1e-3); s.rgb=min(s.rgb*(1.+(uFog.w-1.)*smoothstep(.2,.9,max(s.r,max(s.g,s.b))*ex)),vec3(3./ex)); 
-      vec4 pm=texture2D(tP,vUv); vec3 m; if(pm.a>.5){ m=pm.rgb*pm.rgb; m/=max(1.-max(m.r,max(m.g,m.b)),.004); } else m=textureLod(uEnvC,envAt(uEye+D*z,reflect(normalize(D),Nm)),sqrt(g.b)*uEnvP.w).rgb*(1.-2.*pm.a); /* what the surface shows of the panorama already */ if(uTuK.w>1.&&pm.a<.5){ vec2 at, T; float s1, d1=tubeAt(uEye+D*z,at,s1,T); if(d1>-6.) m=mix(m,uTuC.rgb*.31831*(.75+.3*reflect(normalize(D),Nm).z)*smoothstep(-6.,1.5,d1),1.-exp(-max(d1,0.)/(uTuK.y*1.1))); }
+      vec4 pm=texture2D(tP,vUv); vec3 m; if(pm.a>.5){ m=pm.rgb*pm.rgb; m/=max(1.-max(m.r,max(m.g,m.b)),.004); } else m=textureLod(uEnvC,envAt(uEye+D*z,reflect(normalize(D),Nm)),sqrt(g.b)*uEnvP.w).rgb*(1.-2.*pm.a); if(uFog.z>.5) m=litAll(m,reflect(normalize(D),Nm)); /* what the surface shows of the panorama already */ if(uTuK.w>1.&&pm.a<.5){ vec2 at, T; float s1, d1=tubeAt(uEye+D*z,at,s1,T); if(d1>-6.) m=mix(m,uTuC.rgb*.31831*(.75+.3*reflect(normalize(D),Nm).z)*smoothstep(-6.,1.5,d1),1.-exp(-max(d1,0.)/(uTuK.y*1.1))); }
       s.rgb-=m*kept; /* what a ray has met needs no guess about corners */ col=max(col+(max(s.rgb,0.)*mix(1.,.2,wide)+min(s.rgb,0.)*mix(1.,.85,wide))*s.a*g.a,col*.08); } } }
 #endif
 #endif
