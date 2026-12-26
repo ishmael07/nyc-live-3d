@@ -146,7 +146,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   }
   /** Another day was chosen: the feast comes to the streets or leaves them, with its obstacles and its light. */
   function feasting() {
-    const was = day; day = feastNow(); for (const c of streets.chunks.values()) {
+    const was = day; day = feastNow(); for (const c of streets.chunks.values()) { if (!c.carts) continue; /* still on its way: it will be dressed for the new day at once */
       const k = `${c.i},${c.j}`; if (was.lights !== day.lights) { if (day.lights) festoon(k, c); else { herds.feast0.drop(k); herds.feast1.drop(k); } }
       if (was.firs !== day.firs) { if (day.firs) vendors(k, c, true); else { herds.firs.drop(k); herds.firboard?.drop(k); lamps.drop(`${k}f`); for (const q of c.firPosts || []) { c.posts[q] = 1e7; c.posts[q + 2] = 0; } c.firs = []; c.firPosts = []; } c.posts.push(1e7, 0, 0); }
       if (S1.has(k)) jobs.set(k, dressUp(k, c)); // banners make room for the wreaths, rubbish for the trees
