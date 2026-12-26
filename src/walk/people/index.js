@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import * as R from './rig.js';
 import { bodyMaterial, boneTexture, outfitTexture, crowdOf } from './skin.js';
-import { crowd, wardrobe, rota, dressed, YOU } from './cast.js';
+import { EVERYBODY, MEAN, wardrobe, rota, dressed, YOU } from './cast.js';
+import { airOf, comfort, level, fits, nearest, off as amiss, suits } from './clothes.js';
 import { loadBody } from './body.js';
 import { createStock } from './stock.js';
 import { createWalkers } from './walkers.js';
@@ -42,9 +43,9 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     const mx = fem ? -0.041 : 0.02, rx = clamp((x1 - x0) / 2, 0.096, 0.106) + 0.003, ry = clamp(y1, 0.076, 0.088) + 0.003, cx = x1 > x0 ? clamp((x0 + x1) / 2, mx - 0.012, mx + 0.012) : mx; f.fit = new THREE.Matrix4().makeScale(rx / 0.108, ry / 0.0885, 1).setPosition(cx + (0.014 * rx) / 0.108, 0, e[2] - 1.6635); const U = (f.more || f).m.U; if (hat && U.uHat) { U.uHat.value.set(cx, 0, z0, 1); U.uHatR.value.set(rx - 0.002, ry - 0.002, 0.085); }
   }
   const strip = (f) => { if (!f) return null; for (const q of [f, f.more]) if (q) { group.remove(q.o); q.o.userData.shadowGeometry.dispose(); q.g.dispose(); q.m.mat.dispose(); q.m.depth.dispose(); q.o.dispose(); q.body.dispose(); } f.cols.dispose(); return null; };
-  async function dress(i) {
-    i = clamp(Math.round(i) || 0, 0, YOU.length - 1); if (own.look === i) return; own.look = i; const no = ++own.no, D = dressed(YOU[i]); own.base = D.base; let f = null; for (let k = 0; !f && k < 4; k++) try { f = await figure(D); } catch (e) { console.warn('people: your figure is missing', e?.message || e); await new Promise((ok) => setTimeout(ok, 1500 * 2 ** k)); } if (!f) return;
-    if (own.no !== no) { strip(f); return; } const was = own.body; own.body = f; own.h = own.move.h = f.h; own.move.build = self.build = f.build; self.female = f.build === 'f'; self.h = f.h; own.fit.copy(f.fit); own.mesh = f.o; strip(was); // sewn in the background, the old one stays until then
+  async function dress(i, now_ = false) {
+    i = clamp(Math.round(i) || 0, 0, YOU.length - 1); if (own.look === i && !now_) return; own.look = i; const no = ++own.no, D = dressed(YOU[i], own.clad = level(own.clad, air.T)); own.want = own.clad; own.file = D.body; own.base = D.base; let f = null; for (let k = 0; !f && k < 4; k++) try { f = await figure(D); } catch (e) { console.warn('people: your figure is missing', e?.message || e); await new Promise((ok) => setTimeout(ok, 1500 * 2 ** k)); } if (!f) return;
+    if (own.no !== no) { strip(f); return; } const was = own.body; if (was && now_ && own.mesh?.visible) view?.melt?.(0.6); own.body = f; own.h = own.move.h = f.h; own.move.build = self.build = f.build; self.female = f.build === 'f'; self.h = f.h; own.fit.copy(f.fit); own.mesh = f.o; strip(was); // sewn in the background, the old one stays until then
   }
   const give = [0, 0], grasp = { s: 1, x: 0, y: 0, z: 0, k: 0 }, flat = () => 0, tread = (x, y, z) => { const W = inside.world; return W.tread ? W.tread(x, y, z) : W.height(x, y, z); }, street = (x, y, z) => (me.speed < 1.5 ? tread(x, y, z) : inside.world.height(x, y, z)); // on stairs the feet find the steps as they are drawn; who runs takes them as a slope
   function pose(dt) {
@@ -64,21 +65,52 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
     o.userData.ids = me.seat ? SELF : undefined; // in a fast car: known by name, not looked for near its last place
   }
   // ---------------------------------------------------------------- everybody else
-  const month = year.date.getMonth(), LOOKS = crowd(month), SETS = low ? 10 : 14, r0 = rng(4242), table = LOOKS.flatMap((l) => wardrobe(l, SETS, r0)), outfits = outfitTexture(table.map((c) => ({ ...c.tint, seed: c.seed }))), unseen = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false }), stock = createStock({ low, group, moves, outfits, looks: LOOKS, invisible: unseen });
+  const LOOKS = EVERYBODY, SETS = low ? 10 : 14, table = new Array(LOOKS.length * SETS).fill(null), outfits = outfitTexture(Array.from(table, () => ({}))), unseen = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false }), stock = createStock({ low, group, moves, outfits, looks: LOOKS, invisible: unseen }), air = { T: 12, wet: 0, sun: 1 }, ROOM = { T: 21, wet: 0, sun: 0.3 }, cut = (look) => { if (table[look * SETS]) return; const W = wardrobe(LOOKS[look], SETS, rng(4242 + look * 97)), n = outfits.image.width * 4; outfits.image.data.set(outfitTexture(W.map((c) => ({ ...c.tint, seed: c.seed }))).image.data, look * SETS * n); W.forEach((c, k) => { table[look * SETS + k] = c; }); outfits.needsUpdate = true; } /* the colours of a look are chosen when somebody first wears it: all at once would take a good part of a second */; for (const l of LOOKS) l.comfort = comfort(l);
+  const breathe = () => { const w = view?.weather; airOf(w, env?.night || 0, air); if (!Number.isFinite(w?.temp)) air.T = MEAN[year.date.getMonth()]; }; breathe();
   /** Who is about at this place and hour. So many bodies stay loaded; every half minute somebody new comes and the one who has been longest goes. */
   const ABOUT = low ? 8 : 20, turn = [], drawn = { x: 1e9, y: 0, t: 0 };
   function renew(t) {
-    const away = Math.hypot(me.x - drawn.x, me.y - drawn.y) > 700; if (!away && t < drawn.t + 26 && turn.length) return; const at = { x: me.x, y: me.y, hour: walkers.clock ?? hourOf(env?.night) }; drawn.t = t; if (away || !turn.length) { const keep = turn.filter((i) => stock.near(i) < 60); turn.splice(0, turn.length, ...rota(LOOKS, ABOUT, at, rnd, keep, [own.base])); drawn.x = me.x; drawn.y = me.y; } else if (stock.calm) turn.splice(0, turn.length, ...rota(LOOKS, ABOUT, at, rnd, turn.slice(1), [own.base]));
+    const away = Math.hypot(me.x - drawn.x, me.y - drawn.y) > 700; const wrong = turn.some((i) => !fits(LOOKS[i], air)); if (!away && t < drawn.t + (wrong ? 0.5 : 26) && turn.length) return; const at = { x: me.x, y: me.y, hour: walkers.clock ?? hourOf(env?.night), air }; drawn.t = t; if (away || !turn.length) { const keep = turn.filter((i) => stock.near(i) < 60 && fits(LOOKS[i], air)); turn.splice(0, turn.length, ...rota(LOOKS, ABOUT, at, rnd, keep, [own.base])); drawn.x = me.x; drawn.y = me.y; } else if (wrong) turn.splice(0, turn.length, ...rota(LOOKS, ABOUT, at, rnd, turn.filter((i) => fits(LOOKS[i], air)), [own.base])); else if (stock.calm) turn.splice(0, turn.length, ...rota(LOOKS, ABOUT, at, rnd, turn.slice(1), [own.base]));
   }
   /** Which colours are taken: nobody is given the clothes, the face and the hair of somebody who is about. */
   const owner = new Array(table.length).fill(null), taken = (k) => { const o = owner[k]; return !!o && !o.dead && now() - o.at < 6; }, now = () => last?.t || 0, busy = (i) => { let n = 0; for (let k = 0; k < SETS; k++) if (taken(i * SETS + k)) n++; return n; }, all = LOOKS.map((l, i) => i), plain = all.filter((i) => !LOOKS[i].duty && LOOKS[i].share > 0), some = [];
-  /** A new person: what they look like is fixed, where they are and what they do changes. pickLook: which looks fit; whole: out of everybody, always the same for the same number, instead of those who are about just now. */
-  const person = (s, pickLook, whole) => {
-    const r = rng(Math.floor(s * 2e9) + 11); r(); renew(now()); some.length = 0; const from = pickLook?.duty ? all : whole || !turn.length ? plain : turn; for (const i of from) if (LOOKS[i].duty === pickLook?.duty && (!pickLook || pickLook(LOOKS[i])) && LOOKS[i].base !== own.base) some.push(i); if (some.length < 2 && from !== all && from !== plain) { some.length = 0; for (const i of plain) if (!pickLook || pickLook(LOOKS[i])) some.push(i); } if (!some.length) some.push(...(pickLook?.duty ? all.filter((i) => LOOKS[i].duty === pickLook.duty) : plain)); if (!some.length) some.push(...plain);
+  /** Which looks can be had for somebody, in `some`. pick: which looks fit, .duty: a part he has; whole: out of everybody instead of those who are about just now; A: the air he is dressed for; face: somebody with this face if there is one. */
+  function choices(pick, whole, A, face = '') {
+    const from = pick?.duty ? all : whole || !turn.length ? plain : turn, ok = (i) => LOOKS[i].duty === pick?.duty && (!pick || pick(LOOKS[i])); some.length = 0; for (const i of from) if (ok(i) && LOOKS[i].base !== own.base && (pick?.duty || (whole ? suits(LOOKS[i], A) > 0.02 : fits(LOOKS[i], A)))) some.push(i);
+    if (some.length < 2 && from !== all) { some.length = 0; for (const i of plain) if (ok(i) && suits(LOOKS[i], A) > 0.02) some.push(i); } // nobody like that among those who are about
+    if (pick?.duty || !some.length) { if (!some.length) for (const i of pick?.duty ? all : plain) if (ok(i)) some.push(i); if (!some.length) for (const i of pick?.duty ? all : plain) if (LOOKS[i].duty === pick?.duty) some.push(i); if (some.length) some.splice(0, some.length, ...nearest(LOOKS, some, A)); }
+    if (face) { let n = 0; for (const i of some) if (LOOKS[i].base === face && fits(LOOKS[i], A)) n++; if (n) for (let k = some.length - 1; k >= 0; k--) if (LOOKS[some[k]].base !== face) some.splice(k, 1); }
     if (!whole) { let n = 0; for (const i of some) if (stock.has(i)) n++; if (n > Math.min(5, some.length * 0.6)) for (let i = some.length - 1; i >= 0; i--) if (!stock.has(some[i])) some.splice(i, 1); } // somebody whose body is there comes before one who has to be fetched
-    const one = some[Math.floor(r() * some.length)], two = some[Math.floor(r() * some.length)], look = !whole && busy(two) < busy(one) ? two : one, L = LOOKS[look], h = (L.female ? 0.90 : 0.965) + r() * 0.09, k0 = Math.floor(r() * SETS); let set = look * SETS + k0; if (!whole || !L.duty) for (let k = 0; k < SETS; k++) { const q = look * SETS + ((k0 + k) % SETS); if (!taken(q)) { set = q; break; } }
-    const u = r(), p = { look, set, h, wide: 0.96 + r() * 0.08, ph: r(), move: 'stand', x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, r: r(), female: !!L.female, base: L.base, hood: L.hood === 2, build: L.build, age: table[set].face[8], at: now(), style: L.bag === 'tote' ? 'bag' : u < 0.19 ? 'text' : u < 0.36 && L.top !== 'tee' && L.top !== 'shirt' ? 'pocket' : L.female ? 'stroll' : 'walk' }; owner[set] = p; return p;
+    return some;
+  }
+  const dice = (s, i) => { let h = Math.imul(s ^ Math.imul(i + 1, 0x9e3779b1), 0x85ebca6b); h ^= h >>> 15; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 13; return ((h >>> 0) + 1) / 4294967297; };
+  /** The same number gets the same look every time, and another one only when the air no longer suits the first. */
+  const steady = (s, A) => { let one = some[0], best = Infinity; for (const i of some) { const v = -Math.log(dice(s, i)) / Math.max(1e-3, suits(LOOKS[i], A)); if (v < best) { best = v; one = i; } } return one; };
+  const free = (look, k0) => { cut(look); for (let k = 0; k < SETS; k++) { const q = look * SETS + ((k0 + k) % SETS); if (!taken(q)) return q; } return look * SETS + k0; };
+  /** A new person: what they look like is fixed, where they are and what they do changes. pickLook: which looks fit; whole: out of everybody, always the same for the same number, instead of those who are about just now; room: he is at home in a room and dressed for that. */
+  const person = (s, pickLook, whole, room = false) => {
+    const no = Math.floor(s * 2e9) + 11, r = rng(no), A = room ? ROOM : air; r(); renew(now()); choices(pickLook, whole, A); const a = r(), b = r(), one = whole && !pickLook?.duty ? steady(no, A) : some[Math.floor(a * some.length)], two = some[Math.floor(b * some.length)], look = !whole && busy(two) < busy(one) ? two : one, L = LOOKS[look], h = (L.female ? 0.90 : 0.965) + r() * 0.09, k0 = Math.floor(r() * SETS), set = !whole || !L.duty ? free(look, k0) : (cut(look), look * SETS + k0);
+    const u = r(), p = { look, set, h, wide: 0.96 + r() * 0.08, ph: r(), move: 'stand', x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, r: r(), female: !!L.female, base: L.base, hood: L.hood === 2, build: L.build, age: table[set].face[8], at: now(), style: L.bag === 'tote' ? 'bag' : u < 0.19 ? 'text' : u < 0.36 && L.top !== 'tee' && L.top !== 'shirt' ? 'pocket' : L.female ? 'stroll' : 'walk', pick: pickLook, whole, room }; owner[set] = p; return p;
   };
+  /** You dress for the day too. At a season chosen in the panel at once, as the picture melts anyway; when the day itself has grown warm or cold as soon as you do not see yourself, or after a minute. */
+  let ownT = null, late = 0;
+  function mirror(dt) {
+    if (own.look < 0 || !own.body) { ownT = air.T; return; } const jump = Math.abs(air.T - ownT) > 3.5, to = level(own.clad, air.T); ownT += (air.T - ownT) * Math.min(1, dt * 0.15); if (to === own.clad || dressed(YOU[own.look], to).body === own.file) { late = 0; if (to !== own.clad) own.clad = to; return; }
+    late += dt; if (jump ? late > 0.8 : late > 60 || !own.mesh?.visible || own.mesh.material === UNSEEN) { late = 0; dress(own.look, true); }
+  }
+  // ---------------------------------------------------------------- the weather turns: whoever is out of sight comes back in what one wears now, whoever is in view keeps his things until he is out of sight
+  const soon = []; let pool = [], poolAt = 0;
+  const hidden = (p) => p.dead || now() - (p.seen ?? -9) > 0.3 || p.eye > 110;
+  function redress(p) {
+    const L = LOOKS[p.look], A = p.room ? ROOM : air, up = A.wet > 0.4 && A.T < 17 && !p.room && !p.pick && !L.old && !L.duty && L.hood !== 2 && p.r < 0.3 && p.style !== 'umbrella'; /* it has begun to rain: every fifth or so has a hood to put up */ if (p.dead || (fits(L, A, 4) && !up) || !hidden(p)) return false; const same = (l) => !!l.female === p.female && !!l.old === !!L.old && (!p.pick || p.pick(l)) && (!up || l.hood === 2); if (p.pick?.duty) same.duty = p.pick.duty; choices(same, p.whole, A, L.base); if (!some.length) return false; const look = p.whole ? steady(Math.floor((p.seed ?? p.r) * 2e9) + 11, A) : some[Math.floor(rnd() * some.length)], N = LOOKS[look];
+    if (look === p.look || (!up && Math.abs(amiss(N, A.T)) >= Math.abs(amiss(L, A.T)) - 0.5 && L.hood !== 2 && !L.shades) || (up && (N.hood !== 2 || busy(look) > 7))) return false; if (!stock.has(look) && p.eye < 60) { if (!soon.includes(look) && soon.length < 6) soon.push(look); return false; } // his new things are fetched first
+    if (owner[p.set] === p) owner[p.set] = null; p.look = look; p.set = free(look, Math.floor(p.r * 997) % SETS); owner[p.set] = p; p.base = N.base; p.hood = N.hood === 2; p.build = N.build; p.age = table[p.set].face[8]; const bag = (s) => (N.bag === 'tote' ? (s === 'walk' || s === 'stroll' || s === 'pocket' ? 'bag' : s) : s === 'bag' ? (p.female ? 'stroll' : 'walk') : s === 'pocket' && (N.top === 'tee' || N.top === 'shirt') ? 'walk' : s); if (p.style) p.style = bag(p.style); if (p.dry) p.dry = bag(p.dry); p.q = undefined; p.mix = 0; p.live = null; return true;
+  }
+  /** A few people a frame: nobody waits longer than about a second for his turn, and no frame has much to do. */
+  function wardens(dt = 0) {
+    breathe(); mirror(dt); for (let i = soon.length - 1; i >= 0; i--) if (stock.has(soon[i]) || !fits(LOOKS[soon[i]], air, 4)) soon.splice(i, 1); if (poolAt >= pool.length) { poolAt = 0; pool = [...walkers.list, ...riders.wait.values(), ...riders.out]; for (const s of scenes.all.values()) if (s.people) pool.push(...s.people); for (const v of riders.cars.values()) pool.push(...v.people); for (const L of api.others) pool.push(...L); }
+    for (let n = 0, m = 0; poolAt < pool.length && n < 16 && m < 3; n++) if (redress(pool[poolAt++])) m++;
+  }
   const near = [], make = (s = rnd(), pickLook = null) => person(s, pickLook, false), walkers = createWalkers({ streets, flights, me, make, traffic, low, env, sight: (...l) => inside?.world?.clear?.(...l) ?? streets.clear(...l) }), scenes = createScenes({ streets, me, make, low, hours: walkers.hours, env, ground: walkers.ground, heat }), company = createCompany({ low, height: streets.height }), distant = createCrowd({ streets, me, walkers, low }), riders = createRiders({ make, me, low, tunnel, vehicles, inside, moves: T }), FR = new THREE.Frustum(), VP = new THREE.Matrix4(), SP = new THREE.Sphere(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   company.gear.hands = poses;
   /** People in the lens, or right between the camera and the player, step out of the picture within a sixth of a second and come back the same way. Nobody stays half see-through. */
@@ -109,15 +141,15 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
   /** The crowd at the end of the street wears the same clothes as everybody else. */
   function crowdFar() {
     const mesh = distant.group.children[0]; if (low || !stock.far || !mesh || still) return; mesh.visible = false; for (const o of distant.list) {
-      if (!o.on || o.gone >= 1 || o.x == null) continue; SP.center.set(o.x, o.y, o.z + 0.9); SP.radius = 1.3; if (!FR.intersectsSphere(SP)) continue; const p = (o.who ||= { move: 'walk', luck: -1, way: '' }); if (p.luck !== o.luck) { p.luck = p.r = o.luck; p.way = ''; const i = turn.length ? turn[Math.floor(o.luck * 997) % turn.length] : plain[0], L = LOOKS[i]; p.look = i; p.set = i * SETS + (Math.floor(o.luck * 9973) % SETS); p.build = L.build; p.female = !!L.female; p.h = (L.female ? 0.90 : 0.965) + ((o.luck * 53) % 1) * 0.09; p.ph = o.ph; }
+      if (!o.on || o.gone >= 1 || o.x == null) continue; SP.center.set(o.x, o.y, o.z + 0.9); SP.radius = 1.3; if (!FR.intersectsSphere(SP)) continue; const p = (o.who ||= { move: 'walk', luck: -1, way: '' }); if (p.luck !== o.luck || !fits(LOOKS[p.look], air, 4)) { p.luck = p.r = o.luck; p.way = ''; const i = turn.length ? turn[Math.floor(o.luck * 997) % turn.length] : plain[0], L = LOOKS[i]; cut(i); p.look = i; p.set = i * SETS + (Math.floor(o.luck * 9973) % SETS); p.build = L.build; p.female = !!L.female; p.h = (L.female ? 0.90 : 0.965) + ((o.luck * 53) % 1) * 0.09; p.ph = o.ph; }
       p.speed = o.v; poses.place(p, dt); M.makeRotationZ(o.a + (o.d < 0 ? Math.PI : 0)).setPosition(o.x, o.y, o.z); stock.dot(M, p.rf < 0.5 ? p.ra : p.rb, p.look, p.set, p.h, o.gone);
     }
   }
   const byEye = (a, b) => a.eye - (a.folk ? 6 : 0) - b.eye + (b.folk ? 6 : 0), held = (p) => { if (p.eye > SHOWN || p.seen !== last.t) return; const d = p.d; p.d = p.eye; company.gear.one(p, SHOWN); p.d = d; };
   const api = {
-    group, walkers, riders, scenes, company, distant, stock, others: [], head: Object.assign([headOf(false, 'm'), headOf(true, 'm')], { f: [headOf(false, 'f'), headOf(true, 'f')] }), make: (s = rnd(), pickLook = null) => person(s, pickLook, true), moves: T, SIT, dress, YOU, get ready() { return stock.ready; }, own,
+    group, walkers, riders, scenes, company, distant, stock, others: [], head: Object.assign([headOf(false, 'm'), headOf(true, 'm')], { f: [headOf(false, 'f'), headOf(true, 'f')] }), make: (s = rnd(), pickLook = null, room = false) => person(s, pickLook, true, room), looks: LOOKS, air, /** a look at everybody's clothes, for tests */ wardens, moves: T, SIT, dress, YOU, get ready() { return stock.ready; }, own,
     update(ctx, inside) {
-      last = ctx; still = inside; pose(ctx.dt); if (!inside) { scenes.update(ctx); walkers.still = scenes.list; walkers.update(ctx); distant.update(ctx.dt); } else distant.group.visible = false; riders.update(ctx.dt); },
+      last = ctx; still = inside; wardens(ctx.dt); pose(ctx.dt); if (!inside) { scenes.update(ctx); walkers.still = scenes.list; walkers.update(ctx); distant.update(ctx.dt); } else distant.group.visible = false; riders.update(ctx.dt); },
     /** You do not walk through people: both give way, who sits stays put. Whoever is run into stumbles aside, looks round and, if it was hard, stops and complains. q = [x, y] of the player, changed in place. */
     bump(q, r) {
       for (let k = 0; k < 2; k++) for (const p of k ? scenes.list : walkers.list) {
@@ -135,7 +167,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
       company.begin(dt); if (!still) for (const p of walkers.list) if (p.with) { company.move(p, dt); if (p.d < (low ? 34 : 62) && !(p.gone > 0.5) && p.ra >= 0) company.draw(p); } for (const p of R1) held(p); for (const L of api.others) for (const p of L) if (!still || p.under) held(p);
       const f = own.body; if (f) { const seen = own.mesh.visible, eye = own.mesh.material !== UNSEEN; if (f.more) { f.more.o.visible = seen; f.more.o.material = eye && f.m.U.uNoHead.value < 0.5 ? f.more.m.mat : UNSEEN; } if (self.phone && seen && eye) { self.x = me.x; self.y = me.y; self.z = me.z; self.heading = me.heading; self.ra = self.rb = OWN; self.rf = 0; self.move = 'text'; company.gear.one(self, 1); } } company.end();
       if ((still || dark) && !me.first) under(me.x, me.y, me.z, me.heading, me.seat); feet.count = nf; feet.visible = nf > 0; if (nf) feet.instanceMatrix.needsUpdate = true;
-      const H = renderer?.domElement?.height || 720; stock.end(still); stock.tick(renderer, turn, Math.min(9, H / (2 * Math.tan((cam.fov * Math.PI) / 360) * 230)));
+      const H = renderer?.domElement?.height || 720; stock.end(still); stock.tick(renderer, soon.length ? turn.concat(soon) : turn, Math.min(9, H / (2 * Math.tan((cam.fov * Math.PI) / 360) * 230)));
     },
   };
   dress(prefs.me); return api;

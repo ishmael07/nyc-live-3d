@@ -1,6 +1,6 @@
 // The people of the city as people: they talk, know the way, react to what you do, fall and get up again, have their own small scenes, and now and then a small job for you.
 // Each file in folk/ does one thing; what they share is the object F below. Everybody in it is an ordinary passer-by of src/walk/people, taken by the hand for a while (body.js).
-import { crowd } from '../people/cast.js';
+import { EVERYBODY } from '../people/cast.js';
 import { createBodies, createSelf } from './folk/body.js';
 import { createBook } from './folk/say.js';
 import { createHere, stories } from './folk/here.js';
@@ -11,13 +11,12 @@ import { createLife } from './folk/life.js';
 import { createKeepers } from './folk/keepers.js';
 import { createFavours } from './folk/favours.js';
 import { createTalk } from './folk/talk.js';
-import { year } from '../../year.js';
 
 export function createFolk(play) {
-  const { walk, me, store, low } = play, people = walk.people; if (!people) return {}; let timers = [], saveT = 20, beat = 0, drop = 0; const LOOKS = crowd(year.date.getMonth());
+  const { walk, me, store, low } = play, people = walk.people; if (!people) return {}; let timers = [], saveT = 20, beat = 0, drop = 0;
   const F = { play, last: { ran: -999, fell: -999, wreck: -999, shoved: -999, fought: -999 } }, ground = (p) => (p.leg || p.ox != null || p.out ? walk.streets : play.world || walk.ins?.world || walk.streets), below = () => play.world || walk.inside || !!walk.ins?.state; let where = '';
   /** Calls f in so many seconds of the game; forgotten when the player is put somewhere else. */
-  F.after = (sec, f) => { timers.push({ t: sec, f }); }; F.wait = (sec) => new Promise((ok) => { timers.push({ t: sec, f: () => ok(true), no: () => ok(false) }); }); F.lookOf = (p) => LOOKS[p.look] || {};
+  F.after = (sec, f) => { timers.push({ t: sec, f }); }; F.wait = (sec) => new Promise((ok) => { timers.push({ t: sec, f: () => ok(true), no: () => ok(false) }); }); F.lookOf = (p) => EVERYBODY[p.look] || {};
   F.bodies = createBodies({ me, ground, low, now: () => play.t || 0 }); people.others.push(F.bodies.own); people.walkers.more = F.bodies.own; F.self = createSelf({ me, own: people.own, ground: () => play.world || walk.ins?.world || walk.streets, health: () => store.health });
   F.book = createBook({ kept: store.flag('said') }); F.book.extra = stories();
   F.here = createHere(play, () => { const t = play.t || 0, L = F.last, o = []; if (t - L.wreck < 300) o.push('wreck'); if (store.health < 45) o.push('hurt'); if ((play.law?.level || 0) > 0) o.push('wanted'); if (t - L.fought < 240) o.push('fought'); if (t - L.fell < 120) o.push('fell'); if (t - L.ran < 40) o.push('ran'); if (store.data.worn) o.push('wear'); if (store.cash > 200000) o.push('rich'); if (store.cash < 500) o.push('broke'); return o; });
@@ -27,7 +26,7 @@ export function createFolk(play) {
   /** Gone for good, whoever he belongs to: the stream forgets him, and the bench or the platform stays empty. */
   F.vanish = (p) => { p.dead = true; if (p.ox != null) p.x = p.ox = 1e6; else if (p.home) { p.state = 'gone'; p.wait = 60; p.dead = false; } };
   /** A new person who is nobody's: { x, y, z, heading, look(l), seed, move, ... } */
-  F.add = (o) => { const p = people.make(o.seed, o.look); Object.assign(p, { v: 0, gone: 0, leave: false, on: true, open: 0, style: 'walk', cup: false, out: !below() }, o, { look: p.look }); F.bodies.own.push(p); return p; };
+  F.add = (o) => { const p = people.make(o.seed, o.look, !!play.world); Object.assign(p, { v: 0, gone: 0, leave: false, on: true, open: 0, style: 'walk', cup: false, out: !below() }, o, { look: p.look }); F.bodies.own.push(p); return p; };
   F.react = createReact(F); F.fight = createFight(F); F.favours = createFavours(F); F.talk = createTalk(F); F.life = createLife(F); F.keepers = createKeepers(F);
 
   play.on('crash', (e) => { if ((e.speed || 0) > 7) F.last.wreck = play.t; if (e.with === 'person') F.last.wreck = play.t; }); play.on('car-in', (e) => { if (e.stolen) { const c = e.car; if (c) F.react.scare(c.x, c.y, 14, 'siren'); } }); play.on('fight', (e) => { if (!e.on) F.last.fought = play.t; });
