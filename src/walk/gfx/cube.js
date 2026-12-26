@@ -1,4 +1,4 @@
-// What windows, cars and puddles mirror: a small panorama of sky, houses and street taken where you stand, one side per frame.
+// What windows, cars and puddles mirror: a small panorama of sky, houses and street taken where you stand, one side per frame. When all six are done the panorama flows over into the one that is shown, over a dozen pictures: swapped whole it made every window of a street and every car jump at once.
 import * as THREE from 'three';
 import { W, HEAD } from '../shade.js';
 import { FAR, GLSL_FAR } from '../far.js';
@@ -22,10 +22,16 @@ function bodies() {
     mesh.count = n; mesh.instanceMatrix.needsUpdate = at.needsUpdate = true; return n; } };
 }
 
+/** The last steps of a flow: how much of the new goes over what is there with step i of n, so that all shares come out even and the last step leaves nothing of the old. */
+export const share = (i, n) => 1 / (n - i);
+/** Lays one side of a panorama over the same side of another, point on point. */
+export const FLOW = { vertexShader: 'varying vec2 q; void main(){ q=position.xy; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform samplerCube uNew; uniform float uK; uniform int uSide; varying vec2 q; void main(){ vec3 d=uSide==0?vec3(1.,-q.y,-q.x):uSide==1?vec3(-1.,-q.y,q.x):uSide==2?vec3(q.x,1.,q.y):uSide==3?vec3(q.x,-1.,-q.y):uSide==4?vec3(q.x,-q.y,1.):vec3(-q.x,-q.y,-1.); gl_FragColor=vec4(textureLod(uNew,d,0.).rgb,uK); }' };
+
 export function createCube({ low, sky, city, looks }) {
-  const EYE = 2.6, S = low ? 128 : 256, make = () => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), two = [make(), make()], eyes = new THREE.CubeCamera(0.5, 6000, two[0]), at = new THREE.Vector4(1e9, 0, EYE, Math.log2(S) - 1), done = new THREE.Vector4(1e9, 0, 0, 0);
+  const EYE = 2.6, S = low ? 128 : 256, make = () => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), shown = make(), next = make(), FLOWS = 12, eyes = new THREE.CubeCamera(0.5, 6000, next), at = new THREE.Vector4(1e9, 0, EYE, Math.log2(S) - 1), done = new THREE.Vector4(1e9, 0, 0, 0);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShaderMaterial({ uniforms: { ...W, ...FAR }, vertexShader: 'varying vec3 vWpos; void main(){ vWpos=(modelMatrix*vec4(position,1.)).xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }', fragmentShader: HEAD + GLSL_FAR + 'void main(){ vec3 g=mix(vec3(.15,.148,.145),vec3(.72,.75,.80),uSnow*.45); if(uShoreB.z>1.){ g=mix(farTone(vWpos.xy,.6).rgb,vec3(.035,.045,.045),smoothstep(-4.,4.,farWater(vWpos.xy))); } gl_FragColor=vec4(g*(uSunE*max(uSunV.z,0.)*sunVis(vWpos,vec3(0.,0.,1.))+volE(vWpos,vec3(0.,0.,1.))+lampE(vWpos,vec3(0.,0.,1.)))*.3183,1.); }' })), ground = new THREE.Scene(); plate.frustumCulled = false; ground.add(plate);
-  let side = -1, key = '', back = 1, room = null, coords = false, crowd = null, some = 0, ticks = 0, since = -99, bare = false, lx = 1e9, ly = 0, leapt = false;
+  const over = new THREE.Scene(), flowM = new THREE.ShaderMaterial({ ...FLOW, uniforms: { uNew: { value: next.texture }, uK: { value: 1 }, uSide: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false }), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flowM), flat = new THREE.Camera(), from = new THREE.Vector4(); sheet.frustumCulled = false; over.add(sheet);
+  let side = -1, flow = -1, key = '', room = null, coords = false, crowd = null, some = 0, ticks = 0, since = -99, bare = false, lx = 1e9, ly = 0, leapt = false;
   // a room with rows of tubes: what metal and tiles reflect inside a station
   function makeRoom() { const s = new THREE.Scene(), b = (w, d, h, x, y, z, c, k = 1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); }; b(20, 10, 5, 0, 0, 1, 0x3a3732); for (let i = -4; i <= 4; i++) for (const y of [-2.4, 2.4]) b(1.4, 0.12, 0.04, i * 2.1, y, 3.3, 0xfff4e0, 9); return s; }
   function face(r, i, target, inside) {
@@ -33,20 +39,25 @@ export function createCube({ low, sky, city, looks }) {
     if (inside) { r.render(room ||= makeRoom(), cam); return; } r.render(sky.probe, cam); r.render(ground, cam);
     if (city.mirror(cam, at, looks.cheap, api.wide)) r.render(city.shadowScene, cam); if (some && i !== 4) r.render(crowd.scene, cam);
   }
+  /** One step of the flow. The place the panorama is thought to be taken from goes along. all: at once. */
+  function pour(r, all) {
+    const k = all ? 1 : share(flow, FLOWS), was = r.autoClear; r.autoClear = false; flowM.uniforms.uK.value = k; for (let i = 0; i < 6; i++) { shown.texture.generateMipmaps = i === 5; flowM.uniforms.uSide.value = i; flowM.uniformsNeedUpdate = true; r.setRenderTarget(shown, i); r.render(over, flat); } r.autoClear = was;
+    flow++; if (all || flow >= FLOWS) { flow = -1; W.uEnvP.value.copy(at); } else W.uEnvP.value.lerpVectors(from, at, flow / FLOWS);
+  }
   const api = {
     wide: false, // by the water: the skyline on the other side too
-    get texture() { return two[1 - back].texture; }, at: done,
+    get texture() { return shown.texture; }, get flowing() { return flow >= 0; }, at: done,
     /** `now`: all six sides at once (a new place). */
     update(r, eye, k, inside, now) {
       if (!coords) { coords = true; eyes.coordinateSystem = r.coordinateSystem; eyes.updateCoordinateSystem(); }
       if (!inside && side < 0 && ++ticks - since > 49) { if (bare) { bare = false; key = ''; } else if (ticks - since > 99) { (crowd ||= bodies()).note(eye.x, eye.y); since = ticks; } } // the first panorama of a place does not know yet who stands and who drives
       if (Math.hypot(eye.x - lx, eye.y - ly) > 8) leapt = true; lx = eye.x; ly = eye.y; // set down somewhere else (out of a shop, up from a station): what he saw there must not be mirrored here
-      const kk = `${inside ? 'in' : k}`, moved = Math.hypot(eye.x - done.x, eye.y - done.y); if (side < 0) { if (kk === key && (inside || moved < (low ? 12 : 9))) return; if (!inside && !now && moved < 60 && !bare && !leapt && ticks - since < 25) return; side = 0; leapt = false; key = kk; if (inside) at.set(0, 0, 0, at.w); else { at.set(eye.x, eye.y, eye.z < 8 ? EYE : eye.z + 1, at.w); crowd ||= bodies(); bare = crowd.noted < 0 || moved > 60; some = bare ? 0 : crowd.list(at.x, at.y); if (bare) { crowd.note(eye.x, eye.y); since = ticks; } } eyes.position.set(at.x, at.y, inside ? 0.6 : at.z); eyes.updateMatrixWorld(true); }
+      const kk = `${inside ? 'in' : k}`, moved = Math.hypot(eye.x - done.x, eye.y - done.y); if (flow >= 0 && !now) { pour(r, false); return; } if (side < 0) { if (kk === key && (inside || moved < (low ? 12 : 9))) return; if (!inside && !now && moved < 60 && !bare && !leapt && ticks - since < 25) return; side = 0; leapt = false; key = kk; if (inside) at.set(0, 0, 0, at.w); else { at.set(eye.x, eye.y, eye.z < 8 ? EYE : eye.z + 1, at.w); crowd ||= bodies(); bare = crowd.noted < 0 || moved > 60; some = bare ? 0 : crowd.list(at.x, at.y); if (bare) { crowd.note(eye.x, eye.y); since = ticks; } } eyes.position.set(at.x, at.y, inside ? 0.6 : at.z); eyes.updateMatrixWorld(true); }
       const all = now || moved > 60 || inside || done.x > 1e8, was = r.getClearColor(new THREE.Color()), wa = r.getClearAlpha(); r.setClearColor(0x000000, 1); plate.position.set(at.x, at.y, 0); plate.updateMatrixWorld();
-      do { face(r, side, two[back], inside); side++; } while (all && side < 6); r.setClearColor(was, wa);
-      if (side >= 6) { side = -1; W.uEnvC.value = two[back].texture; W.uEnvP.value.copy(at); done.copy(at); if (inside) done.x = 1e9; back = 1 - back; }
+      do { face(r, side, next, inside); side++; } while (all && side < 6); r.setClearColor(was, wa);
+      if (side >= 6) { side = -1; W.uEnvC.value = shown.texture; flow = 0; from.copy(W.uEnvP.value); done.copy(at); if (inside) done.x = 1e9; if (all) pour(r, true); }
     },
-    first() { W.uEnvC.value = two[1 - back].texture; }, reset() { key = ''; bare = true; }, dispose() { for (const t of two) t.dispose(); crowd?.dispose(); crowd = null; some = 0; done.x = 1e9; side = -1; key = ''; coords = false; },
+    first() { W.uEnvC.value = shown.texture; }, reset() { key = ''; bare = true; }, dispose() { shown.dispose(); next.dispose(); flowM.dispose(); sheet.geometry.dispose(); flow = -1; crowd?.dispose(); crowd = null; some = 0; done.x = 1e9; side = -1; key = ''; coords = false; },
   };
   return api;
 }

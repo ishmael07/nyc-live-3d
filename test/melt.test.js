@@ -9,3 +9,8 @@ test('the last picture fades without a step and is gone at the end', () => {
 });
 test('every pass that remembers asks whether a number is one', () => { for (const [k, f] of Object.entries({ SRC, LAY, SETTLE, TAA, JOIN, CARRY })) { assert.ok(f.includes(SANE), k); assert.ok(f.split('odd(').length > 2, k); } assert.match(EYE, /o\.r<1e6/); assert.ok(!/w\.z\/w\.w/.test(LAY + KEEP), 'how far away something was is asked in a way that holds when the near plane moves'); });
 test('a changed size does not start the picture again', () => { const f = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.ok(!/return \(fresh = true\)/.test(f)); assert.match(f, /fresh = !old/); assert.match(f, /moveIn\(r\)/); });
+
+test('a new panorama for windows and cars flows over the old one in even steps and nothing of the old is left', async () => {
+  const { share, FLOW } = await import('../src/walk/gfx/cube.js'); let shown = 3, last = 3; for (let i = 0; i < 12; i++) { shown += (0 - shown) * share(i, 12); assert.ok(Math.abs(last - shown - 0.25) < 1e-9, `step ${i}`); last = shown; } assert.equal(shown, 0);
+  const D = [...FLOW.fragmentShader.matchAll(/vec3\(([^()]*)\)/g)].slice(0, 6).map((m) => m[1]); assert.equal(D.length, 6, 'a direction for every side'); assert.equal(new Set(D).size, 6);
+});
