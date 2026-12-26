@@ -2,6 +2,8 @@
 import { dist, wrap, clamp } from './ground.js';
 import { GOLD, BLUE, RED } from './marks.js';
 import { TAIL } from './tail.js';
+import { within, LATE } from '../within.js';
+const told = (J, p) => within(p, 90, 'talk', () => J.scene.on), chosen = async (J, A) => { const v = await within(J.play.ui.ask(A), 60, 'ask', () => J.play.busy); return v === LATE ? null : v; }; // what is said counts as said after a minute and a half, a question nobody could see may be asked again
 const val = (v, J, n) => (typeof v === 'function' ? v(J, n) : v), near = (J, p) => (J.street ? dist(J.me, p) : 1e9);
 const theName = (J, who) => J.nameOf(who);
 
@@ -21,8 +23,8 @@ export const KINDS = {
   talk: {
     begin(s, J, n) { n.p = J.actors.want(s.who, s.at ? { at: val(s.at, J), ...s.as } : s.as); if (s.guide !== false && near(J, n.p) > 45) J.guide(n.p, s); },
     async open(s, J, n) {
-      if (n.busy) return; n.busy = true; const lines = val(s.lines, J) || [], p = J.actors.body(s.who); if (lines.length) await J.talk(lines, p, s); if (!J.live(n)) return;
-      if (s.ask) { const A = val(s.ask, J), v = await J.play.ui.ask({ who: A.who ?? theName(J, s.who), at: p, text: A.text, options: A.options }); if (!J.live(n)) return; const at = A.options.findIndex((o, i) => (typeof o === 'string' ? i : o.value ?? i) === v), o = A.options[at]; if (v == null && !A.may) { n.busy = false; return; } if (A.key) J.data[A.key] = v; const more = o?.say || A.after; if (more) await J.talk(more, p, { ...s, shots: null }); if (!J.live(n)) return; }
+      if (n.busy) return; n.busy = true; const lines = val(s.lines, J) || [], p = J.actors.body(s.who); if (lines.length) await told(J, J.talk(lines, p, s)); if (!J.live(n)) return;
+      if (s.ask) { const A = val(s.ask, J), v = await chosen(J, { who: A.who ?? theName(J, s.who), at: p, text: A.text, options: A.options }); if (!J.live(n)) return; const at = A.options.findIndex((o, i) => (typeof o === 'string' ? i : o.value ?? i) === v), o = A.options[at]; if (v == null && !A.may) { n.busy = false; return; } if (A.key) J.data[A.key] = v; const more = o?.say || A.after; if (more) await told(J, J.talk(more, p, { ...s, shots: null })); if (!J.live(n)) return; }
       if (s.gives) J.carry(s.gives); if (s.takes) J.carry(null); n.busy = false; n.done = true;
     },
     run(s, J, n) { if (J.actors.body(s.who)) n.hint = ''; if (!n.done && s.auto && near(J, n.p) < (s.auto === true ? 3 : s.auto) && J.actors.body(s.who)) KINDS.talk.open(s, J, n); return !!n.done && !n.busy; },
@@ -40,7 +42,7 @@ export const KINDS = {
   give: {
     begin(s, J, n) { n.p = s.who ? J.actors.want(s.who, s.at ? { at: val(s.at, J), ...s.as } : s.as) : J.where(val(s.at, J), { edge: s.edge }); if (s.guide !== false && near(J, n.p) > 45) J.guide(n.p, s); },
     run: (s, J, n) => !!n.done && !n.busy, goal: (s) => `Hand over ${s.name || 'it'}`, end(s, J) { J.guide(null); if (s.leaves) J.actors.leave(s.who); },
-    offer(s, J, n) { const p = s.who ? J.actors.body(s.who) : n.p; if (!p || n.busy || n.done) return null; const d = near(J, p); return d < 2.8 && !J.play.vehicle ? { text: s.text || `Hand over ${s.name || 'it'}`, d: d * 0.4, async run() { n.busy = true; J.play.sound(s.sound || 'paper'); J.carry(null); if (s.lines) await J.talk(val(s.lines, J), s.who && p, s); if (!J.live(n)) return; n.busy = false; n.done = true; } } : null; },
+    offer(s, J, n) { const p = s.who ? J.actors.body(s.who) : n.p; if (!p || n.busy || n.done) return null; const d = near(J, p); return d < 2.8 && !J.play.vehicle ? { text: s.text || `Hand over ${s.name || 'it'}`, d: d * 0.4, async run() { n.busy = true; J.play.sound(s.sound || 'paper'); J.carry(null); if (s.lines) await told(J, J.talk(val(s.lines, J), s.who && p, s)); if (!J.live(n)) return; n.busy = false; n.done = true; } } : null; },
     aim: (s, J, n) => KINDS.talk.aim(s, J, n),
   },
   /** Get on or into something: by: 'car' | 'bike' ..., ride: { type, kind, col }; it waits at `at` or at the nearest kerb. */
@@ -51,13 +53,13 @@ export const KINDS = {
   /** Only words: over the radio, on the phone, from the back seat. The job goes on meanwhile, unless hold is set. */
   say: { begin(s, J, n) { J.chat(val(s.lines, J), s.hold ? () => (n.done = true) : null); }, run: (s, J, n) => !s.hold || !!n.done },
   /** A question. key: where the answer is kept. */
-  ask: { begin(s, J, n) { n.busy = true; const A = { who: theName(J, s.who) || '', at: J.actors.body(s.who), text: val(s.text, J), options: val(s.options, J) }; J.play.ui.ask(A).then(async (v) => { if (!J.live(n)) return; if (v == null) v = A.options[0].value ?? 0; if (s.key) J.data[s.key] = v; const o = A.options.find((q, i) => (q.value ?? i) === v); if (o?.say) J.chat(o.say); n.busy = false; n.done = true; }); }, run: (s, J, n) => !!n.done },
+  ask: { begin(s, J, n) { n.busy = true; const A = { who: theName(J, s.who) || '', at: J.actors.body(s.who), text: val(s.text, J), options: val(s.options, J) }; chosen(J, A).then(async (v) => { if (!J.live(n)) return; if (v == null) v = A.options[0].value ?? 0; if (s.key) J.data[s.key] = v; const o = A.options.find((q, i) => (q.value ?? i) === v); if (o?.say) J.chat(o.say); n.busy = false; n.done = true; }); }, run: (s, J, n) => !!n.done },
   /** A scene with a camera. lines, shots, with, light, card: [big words, small words] at its start. */
-  scene: { begin(s, J, n) { n.busy = true; const w = s.with && J.actors.body(s.with); if (s.card?.[0]) J.play.ui.card(s.card[0], s.card[1] || '', '', 4600); J.talk(val(s.lines, J), w || null, { ...s, at: J.roofed?.at || (s.at ? J.where(val(s.at, J), { exact: true }) : null) }).then(() => { if (!J.live(n)) return; n.busy = false; n.done = true; }); }, run: (s, J, n) => !!n.done },
+  scene: { begin(s, J, n) { n.busy = true; const w = s.with && J.actors.body(s.with); if (s.card?.[0]) J.play.ui.card(s.card[0], s.card[1] || '', '', 4600); told(J, J.talk(val(s.lines, J), w || null, { ...s, at: J.roofed?.at || (s.at ? J.where(val(s.at, J), { exact: true }) : null) })).then(() => { if (!J.live(n)) return; n.busy = false; n.done = true; }); }, run: (s, J, n) => !!n.done },
   wait: { run: (s, J, n) => (s.till ? !!s.till(J, n) : n.t >= (s.s || 1)), goal: (s) => s.text || '', begin(s, J, n) { if (s.at) n.at = J.where(val(s.at, J), {}); }, aim: (s, J, n) => (n.at ? [{ ...n.at, r: 2, color: GOLD, stay: true, main: true }] : null) },
   do: { begin(s, J, n) { s.run?.(J, n); }, run: () => true },
   /** Something that has to be worked out first: run(J) -> Promise of true, or of a sentence when it is not to be. */
-  plan: { begin(s, J, n) { Promise.resolve(s.run(J, n)).then((v) => { if (J.live(n)) n.v = v || 'Nothing to do here right now.'; }, (e) => { console.error(e); if (J.live(n)) n.v = 'Something went wrong. Not your fault.'; }); }, run: (s, J, n) => (n.v === true ? true : typeof n.v === 'string' ? n.v : false) },
+  plan: { begin(s, J, n) { within(s.run(J, n), 30, 'step', () => J.scene.on).then((v) => { if (v === LATE) { J.hold = false; v = 'Called off. Nobody came.'; } if (J.live(n)) n.v = v || 'Nothing to do here right now.'; }, (e) => { console.error(e); if (J.live(n)) n.v = 'Something went wrong. Not your fault.'; }); }, run: (s, J, n) => (n.v === true ? true : typeof n.v === 'string' ? n.v : false) },
   /** Something to eat, drink or carry from a shop or from `who`. want: the kind; item: this very thing. */
   buy: {
     begin(s, J, n) { if (s.who) { n.p = J.actors.want(s.who, s.at ? { at: val(s.at, J), ...s.as } : s.as); if (near(J, n.p) > 45) J.guide(n.p, s); } n.off = J.play.on('bag', ({ id, n: k }) => { if (k > 0 && J.isA(id, s.want, s.item)) { n.got = (n.got || 0) + k; n.id = id; } }); }, end(s, J, n) { n.off?.(); J.guide(null); },

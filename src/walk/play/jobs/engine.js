@@ -4,6 +4,7 @@
 //          style: [[words, (J) => true], ...] one star each, won(J), lost(J), end(J, how), light, sky }
 // A step: { do: 'go' and so on, goal: what stands on the screen, time: seconds for this step ('on': the clock of the one before goes on), check: true for a checkpoint, by: what one has to ride, rules: [(J, dt) => a sentence when it is over], if: (J) => take this step at all, begin(J), done(J) }
 import { KINDS } from './steps.js';
+import { within, LATE } from '../within.js';
 const val = (v, J) => (typeof v === 'function' ? v(J) : v), copy = (o) => JSON.parse(JSON.stringify(o ?? {}));
 
 export function createEngine(J, { on = {} } = {}) {
@@ -22,7 +23,7 @@ export function createEngine(J, { on = {} } = {}) {
     get job() { return R?.job || null; }, get step() { return step() || null; }, get notes() { return R?.n; }, get left() { return R?.left ?? null; }, get run() { return R; },
     /** Starts a job, or goes on with a saved one: at = { i, data, left }. False when there is nothing to do right now. */
     async start(job, at = null) {
-      if (R) api.quit(); const t = (api.asked = {}); let data = at ? copy(at.data) : null; J.data = data || {}; if (!data && job.plan) { try { data = await job.plan(J); } catch (e) { console.warn('job', job.id, e?.message || e); data = null; } if (api.asked !== t) return false; if (!data) return false; }
+      if (R) api.quit(); const t = (api.asked = {}); let data = at ? copy(at.data) : null; J.data = data || {}; if (!data && job.plan) { try { data = await within(job.plan(J), 20, job.id); if (data === LATE) data = null; } catch (e) { console.warn('job', job.id, e?.message || e); data = null; } if (api.asked !== t) return false; if (!data) return false; }
       J.data = data || {}; J.fresh(); let steps; try { steps = val(job.steps, J); } catch (e) { console.error('job', job.id, e); return false; } R = { job, steps, i: -1, left: at?.left ?? null, n: null, open: false, saved: null, first: at?.i || 0 }; if (at?.stat) Object.assign(J.stat, at.stat); on.start?.(R); if (at?.ride) J.rides?.back(at.ride); enter(Math.min(at?.i || 0, steps.length - 1)); return true;
     },
     quit() { if (!R) return; const r = close('quit'); on.quit?.(r); }, lose, win: () => R && win(), next: () => R && enter(R.i + 1), goto(name) { const i = R ? R.steps.findIndex((s) => s.id === name) : -1; if (i >= 0) enter(i); },
