@@ -60,3 +60,8 @@ test('who else is about stands on the steps and on the earth behind a wall as th
     C.close(x, y); const t0 = performance.now(); for (let k = 0; k < 20000; k++) C.lift(x + (k % 90) - 45, y + (k % 71) - 35); const us = (performance.now() - t0) / 20; assert.ok(us < 25, `${us} us`); console.log(`# a look for somebody else ${us.toFixed(2)} us`); C.dispose(); }
   assert.ok(n > 30 && most > 0.5, `${n} ${most}`);
 });
+test('before the street is there no rock lies where it may come, and once it is there the rock comes out beside it', async () => {
+  const x = 4300, y = 11300; await hills.around(x, y, 900); let here = false; const road = (X) => abs(X - x) < 25, C = createClimb({ low: false, material: () => ({}), open: (X) => (here ? (road(X) ? 0 : 1) : null) }), turn = (n) => { for (let i = 0; i < n; i++) C.update(x + (i % 2) * 0.01, y); };
+  const rock = () => { let all = 0, on = 0; for (const m of C.group.children) { const P = m.geometry?.attributes.position.array, K = m.geometry?.attributes.kind.array; if (!P || !m.visible) continue; for (let i = 0; i < P.length; i += 3) if (K[(i / 3) * 4 + 1] === 3 && hypot(P[i] + m.position.x - x, P[i + 1] + m.position.y - y) < 160 && P[i + 2] > 0.15) { all++; if (road(P[i] + m.position.x)) on++; } } return [all, on]; };
+  turn(5000); const early = rock(); assert.equal(early[1], 0, `${early[1]} points of rock on ground nobody knows`); here = true; turn(5000); const late = rock(); assert.ok(late[0] > 300, `${late[0]} points of rock beside the street`); assert.equal(late[1], 0, `${late[1]} on it`);
+});
