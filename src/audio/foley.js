@@ -8,12 +8,16 @@ export const FLOORS = {
   road: { ring: [[105, 0.018, 1], [230, 0.011, 0.6], [560, 0.005, 0.28], [1400, 0.0025, 0.16]], scrape: 0.24, tone: 0.34, toe: 0.5 },
   grass: { ring: [[82, 0.022, 0.6], [150, 0.012, 0.25]], scrape: 0.42, tone: 0.16, toe: 0.8 },
   tile: { ring: [[132, 0.022, 0.9], [310, 0.016, 0.8], [780, 0.010, 0.6], [2100, 0.006, 0.42], [3900, 0.003, 0.28]], scrape: 0.12, tone: 0.55, toe: 0.6 },
+  // what weather puts on the ground. grain: [how many small breaks, first and last second, samples each lasts, how strong, how bright 0..1]
+  snow: { ring: [[70, 0.024, 0.35], [140, 0.012, 0.15]], scrape: 0.30, tone: 0.30, toe: 0.5, grain: [170, 0.012, 0.2, 34, 0.5, 0.42] }, slush: { ring: [[90, 0.020, 0.6], [210, 0.011, 0.3]], scrape: 0.42, tone: 0.3, toe: 0.8, grain: [90, 0.02, 0.23, 60, 0.4, 0.22] },
+  wet: { ring: [[118, 0.018, 0.9], [265, 0.012, 0.6], [640, 0.006, 0.4]], scrape: 0.34, tone: 0.62, toe: 0.7, grain: [46, 0.03, 0.22, 26, 0.34, 0.85] }, leaves: { ring: [[100, 0.016, 0.6], [240, 0.010, 0.3]], scrape: 0.26, tone: 0.5, toe: 0.7, grain: [110, 0.004, 0.24, 18, 0.7, 0.95] },
   floor: { ring: [[74, 0.040, 1.1], [142, 0.030, 0.8], [318, 0.014, 0.4], [900, 0.005, 0.14]], scrape: 0.09, tone: 0.30, toe: 0.45 }, // the sheet floor of a train or a bus
 };
 /** One footfall: heel, roll of the sole, toe. */
 export function footfall(kind, SR, seed) {
   const K = FLOORS[kind], r = rngOf(seed * 7919 + 13), n = Math.floor(SR * 0.26), d = new Float32Array(n), k = 0.9 + r() * 0.2, body = ring(K.ring.map(([f, t, g]) => [f * k, t * (0.85 + r() * 0.3), g * (0.8 + r() * 0.4)]), SR), toe = 0.075 + r() * 0.03; let lp = 0, l2 = 0, pk = 0;
   for (let i = 0; i < n; i++) { const t = i / SR, w = r() * 2 - 1, heel = Math.exp(-t / 0.0022) * Math.min(1, t / 0.0006), tt = t - toe, tip = tt > 0 ? Math.exp(-tt / 0.004) * Math.min(1, tt / 0.002) * K.toe * 0.45 : 0; lp += (w - lp) * K.tone; l2 += (lp - l2) * 0.045; const roll = Math.exp(-(((t - 0.055) / 0.034) ** 2)) * K.scrape * (0.6 + 0.4 * Math.sin(t * 900 + seed)); d[i] = body(w * (heel + tip) * 0.55) * 0.5 + (lp - l2) * (roll + heel * 0.2 * K.tone); pk = Math.max(pk, Math.abs(d[i])); }
+  if (K.grain) { const [N, t0, t1, len, g, bright] = K.grain, L = (len * SR) / 22050, top = pk; for (let q = 0; q < N; q++) { const at = Math.floor(SR * (t0 + (t1 - t0) * (0.5 + 0.5 * (r() - r()))) ), s = top * g * r() ** 2.2; let l = 0; for (let i = 0; i < L * 6 && at + i < n; i++) { const w = r() * 2 - 1; l += (w - l) * bright; d[at + i] += l * s * Math.exp(-i / L); } } pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); }
   const e = Math.floor(SR * 0.03); for (let i = 0; i < n; i++) d[i] *= (0.9 / pk) * Math.min(1, (n - i) / e); return d;
 }
 const VOWELS = [[730, 1090, 2440], [270, 2290, 3010], [300, 870, 2240], [530, 1840, 2480], [570, 840, 2410], [440, 1020, 2240], [490, 1350, 1690], [660, 1720, 2410]];

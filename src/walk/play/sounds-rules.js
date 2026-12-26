@@ -36,11 +36,11 @@ const near = [];
 export function crossing(st, x, y, now, o) {
   let d = 6.5, hit = null; for (const c of st?.around?.(x, y, 7, near) || []) for (const w of c?.walkSigns || []) { const e = Math.hypot(w.x - x, w.y - y); if (e < d) { const n = st.tiles?.get(w.tile)?.nodes?.[w.id]; if (n && Math.abs(Math.round(n.x * 0.37 + n.y * 0.53)) % 3 === 0) { d = e; o.x = w.x; o.y = w.y; o.go = ped(w.g, phase(n.x, n.y, now))[0] === 0; hit = o; } } } return hit;
 }
-/** Which animal can be heard there now, and how long until the next: [name, metres away at least, and up to that much more, seconds] or null. month 1..12, u and w: 0..1. */
-export function wildlife(month, hour, o, u, w = 0.5) {
+/** Which animal can be heard there now, and how long until the next: [name, metres away at least, and up to that much more, seconds] or null. month 1..12, u and w: 0..1. S: { birds, cicada, katydid, cricket (0..1, year.state), T: C }; without it the month alone says it. */
+export function wildlife(month, hour, o, u, w = 0.5, S = null) {
   const day = hour >= 6 && hour < (month > 4 && month < 9 ? 20 : 17), green = Math.min(1, o.trees / 14) * 0.6 + o.lawn * 0.6, L = []; if (o.water < 50 && day) L.push(['gull', 14, 50, 2]);
-  if (day && green > 0.08) { L.push(['sparrow', 4, 16, 4]); if (green > 0.5) L.push(['jay', 14, 30, 0.7]); if (month > 2 && month < 8 && green > 0.3) L.push(['robin', 8, 22, hour < 10 || hour > 17 ? 3 : 1]); if ((month === 7 || month === 8) && hour > 9 && green > 0.2) L.push(['cicada', 9, 25, 2.5]); }
-  if (!day && (hour > 19 || hour < 5) && month > 6 && month < 11 && green > 0.15) { L.push(['cricket', 3, 12, 3]); if (month < 10 && green > 0.4) L.push(['katydid', 7, 16, 4]); }
+  if (day && green > 0.08) { L.push(['sparrow', 4, 16, 4]); if (green > 0.5) L.push(['jay', 14, 30, 0.7]); if ((S ? S.birds > 0.25 : month > 2 && month < 8) && green > 0.3) L.push(['robin', 8, 22, (hour < 10 || hour > 17 ? 3 : 1) * (S ? 0.4 + S.birds : 1)]); if ((S ? S.cicada > 0.05 && S.T > 21 : month === 7 || month === 8) && hour > 9 && green > 0.2) L.push(['cicada', 9, 25, S ? 5 * S.cicada : 2.5]); }
+  if (!day && (hour > 19 || hour < 5) && (S ? S.cricket > 0.05 && S.T > 9 : month > 6 && month < 11) && green > 0.15) { L.push(['cricket', 3, 12, S ? 4 * S.cricket : 3]); if ((S ? S.katydid > 0.05 && S.T > 14 : month < 10) && green > 0.4) L.push(['katydid', 7, 16, S ? 5 * S.katydid : 4]); }
   if (!L.length) return null; let s = 0; for (const e of L) s += e[3]; let x = u * s; for (const e of L) if ((x -= e[3]) <= 0) return [e[0], e[1], e[2], (day ? 2.5 : 0.7) + w * (day ? 13 - 8 * Math.min(1, green) : 2.5)]; return null;
 }
 /** Other words for the same thing. */

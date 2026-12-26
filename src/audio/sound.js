@@ -135,7 +135,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
     }
     for (const [k, v] of V) if (k[0] !== 'c' && k !== 'y' && !keep.has(k)) { V.delete(k); v.end(); }
     // the space itself
-    if (foot) { afoot ||= createStreet({ ctx, out: world, wet, voice, V, few: !!own || few, synth }); if (foot.tapped && foot.tapped !== cardT) afoot.tap(); cardT = foot.tapped; if (api.floor) foot.floor = api.floor; Object.assign(foot, { eye, rx, ry, aboard: !!aboard, more: api.more, cycles: api.cycles, riding: api.riding }); afoot.frame(foot, clamp(dt, 0, 0.1)); } else afoot?.quiet();
+    if (foot) { afoot ||= createStreet({ ctx, out: world, wet, voice, V, few: !!own || few, synth }); if (foot.tapped && foot.tapped !== cardT) afoot.tap(); cardT = foot.tapped; if (api.floor) { foot.floor = api.floor; foot.underfoot = null; } Object.assign(foot, { eye, rx, ry, aboard: !!aboard, more: api.more, cycles: api.cycles, riding: api.riding }); afoot.frame(foot, clamp(dt, 0, 0.1)); } else afoot?.quiet();
     street(now, tunnel ? 0 : R ? 0.5 : 1);
     const city = tunnel ? 0 : aboard ? 0.14 : foot ? 0.44 : R ? 0.34 : 0.34 + clamp((zoom - 11.5) / 6, 0, 1) * 0.3; amb.setTargetAtTime(city, c, 0.5); room.setTargetAtTime(tunnel ? 0.5 : 0, c, 0.4); wet.gain.setTargetAtTime(tunnel ? 0.8 : 0.12, c, 0.3);
     const talk = fid && live.trains.get(fid); if (talk?.path) onboard(talk, now); else { if (brd) hush(); brd = null; } if (R?.stop) platform(R.stop, now); else { if (plt) hush(); plt = null; } if (bid && bus.map.get(bid)) busSay(bus.map.get(bid)); else { if (bz) hush(); bz = null; }

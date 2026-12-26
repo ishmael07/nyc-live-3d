@@ -9,6 +9,7 @@ import { KIND, Geo } from '../src/walk/city/parts.js';
 import { wires } from '../src/walk/city/front/doors.js';
 import * as THREE from 'three';
 import { banks, heap, dug, createDrifts } from '../src/walk/drifts.js';
+import { PACK } from '../src/walk/pack.js';
 import { W } from '../src/walk/shade.js';
 import { CS } from '../src/walk/tile.js';
 import { layout } from '../src/walk/city/grammar.js';
@@ -48,8 +49,8 @@ test('snow banks lie along the kerb, turned with it, and leave crossings free', 
 test('snow banks leave the ramps free, and the crossings that the next block keeps', () => {
   const blank = (i) => ({ ox: i * CS, oy: 0 }), a = blank(1), b = { ...blank(2), cross: [2 * CS - 4, 20, 2 * CS - 4, 40, -1, 0] }; a.ramps = [CS + 30, 20, Math.PI / 2, 1.5, 1.6, 0.6]; const kerb = (x, y, g) => { if (g) { g[0] = 0; g[1] = 1; } return y - 20; };
   assert.equal(dug(a, [a, null, b]).length, 2 + 1); assert.equal(dug(blank(4), [a, b]).length, 0);
-  const all = new Map(), on = { add: [], drop: [] }, group = new THREE.Group(), was = W.uSnow.value, streets = { on, chunks: all, version: 0, kerb, around: () => [a, all.get(2) || null] }, D = createDrifts({ streets, low: true, group }), m = new THREE.Matrix4(), run = () => { for (let i = 0; i < 40; i++) D.update(0.1, 2 * CS, 20); const o = []; for (const q of group.children) for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); o.push([m.elements[12], m.elements[13]]); } return o; }, off = (L, x) => Math.min(...L.map((q) => Math.hypot(q[0] - x, q[1] - 20)));
-  try { W.uSnow.value = 1; all.set(1, a); const one = run(); assert.ok(one.length > 4, `${one.length}`); all.set(2, b); for (const f of on.add) f(b); const two = run(); /* standing still */ assert.ok(two.length > one.length * 1.3, `${one.length} ${two.length}`); assert.ok(off(one, 2 * CS - 4) < 3.6 && off(two, 2 * CS - 4) >= 3.6, 'made again when the next block has come'); } finally { W.uSnow.value = was; }
+  const all = new Map(), on = { add: [], drop: [] }, group = new THREE.Group(), was = PACK.uPlow.value.y, streets = { on, chunks: all, version: 0, kerb, around: () => [a, all.get(2) || null] }, D = createDrifts({ streets, low: true, group }), m = new THREE.Matrix4(), run = () => { for (let i = 0; i < 40; i++) D.update(0.1, 2 * CS, 20); const o = []; for (const q of group.children) for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); o.push([m.elements[12], m.elements[13]]); } return o; }, off = (L, x) => Math.min(...L.map((q) => Math.hypot(q[0] - x, q[1] - 20)));
+  try { PACK.uPlow.value.y = 1; all.set(1, a); const one = run(); assert.ok(one.length > 4, `${one.length}`); all.set(2, b); for (const f of on.add) f(b); const two = run(); /* standing still */ assert.ok(two.length > one.length * 1.3, `${one.length} ${two.length}`); assert.ok(off(one, 2 * CS - 4) < 3.6 && off(two, 2 * CS - 4) >= 3.6, 'made again when the next block has come'); } finally { PACK.uPlow.value.y = was; }
   for (const q of banks(kerb, a.ox, 0, CS, dug(a, [a]))) assert.ok(Math.abs(q[0] - CS - 30) > 2.7, 'on the ramp');
 });
 test('frost lies on the lawns after midnight and in the morning, and comes and goes slowly, whoever lights the night', () => {
