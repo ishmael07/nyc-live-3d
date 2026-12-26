@@ -121,3 +121,10 @@ test('the picture of the shores is unpacked beside the page, byte for byte as th
   const { shorePictures } = await import('../src/walk/shorebits.js'), pic = (n) => ({ n, at: (k) => Uint8ClampedArray.from({ length: k * k * 4 }, (_, i) => (i * 7) % 251) }), o = shorePictures(pic(8), pic(4)), d = pic(8).at(8), g = pic(4).at(4); assert.equal(o.n, 8); assert.equal(o.gn, 4); assert.equal(o.water.length, 64); assert.equal(o.green.length, 32); assert.equal(o.coarse.length, 512 * 512); for (let i = 0; i < 64; i++) assert.equal(o.water[i], d[i * 4]); for (let i = 0; i < 16; i++) { assert.equal(o.green[i * 2], g[i * 4]); assert.equal(o.green[i * 2 + 1], g[i * 4 + 1]); }
   const text = ['far', 'water'].map((f) => fs.readFileSync(new URL(`../src/walk/${f}.js`, import.meta.url), 'utf8')); for (const t of text) assert.ok(!/TextureLoader|water\.png/.test(t));
 });
+
+test('a great bridge is finished in short pieces while somebody comes near, and is the same as at one go', async () => {
+  const { model } = await import('../src/walk/icons/bridges.js'), { slice, slicing } = await import('../src/walk/icons/slice.js'), { flooding, bakeFlood } = await import('../src/walk/icons/flood.js'), run = (g) => { let n = 0, r; while (!(r = g.next()).done) n++; return [r.value, n]; };
+  const m = model('brooklyn'), [pos, idx] = m.deck.solid, at = [3, 4, 0.2], [a, n] = run(slicing(pos, idx, at)), b = slice(pos, idx, at); assert.ok(n > 10, `${n} pieces`); assert.deepEqual(a.body.seg, b.body.seg); assert.deepEqual(a.view.seg, b.view.seg);
+  const g = m.tower, P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index.array, yes = () => true, [f, k] = run(flooding(P, N, I, yes, yes)); assert.ok(k > 16, `${k} pieces`); assert.deepEqual(f, bakeFlood(P, N, I, yes, yes));
+  const text = fs.readFileSync(new URL('../src/walk/icons/bridges.js', import.meta.url), 'utf8'); assert.ok(!/\bslice\(bridgeDown/.test(text)); assert.equal(text.match(/M\.done\(\)/g).length, 1, 'only model() finishes at one go');
+});

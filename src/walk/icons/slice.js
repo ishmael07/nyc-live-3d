@@ -2,11 +2,13 @@
 // So one stops at the lowest steps, walks between columns and through an open arch, without a list of boxes made by hand.
 const CELL = 6;
 /** pos: x, y, z ...; idx: triangles; at: [x, y, turn] of the model. heights are above the pavement. -> { body: walls one bumps into, view: walls that stop the camera } */
-export function slice(pos, idx, at, body = [0.3, 1.1], view = 1.55) {
-  const c = Math.cos(at[2]), s = Math.sin(at[2]), cut = (heights) => {
+export function slice(...a) { const g = slicing(...a); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** The same in short pieces, for the deck of a great bridge. */
+export function* slicing(pos, idx, at, body = [0.3, 1.1], view = 1.55) {
+  const c = Math.cos(at[2]), s = Math.sin(at[2]), cut = function* (heights) {
     const seg = [], seen = new Set(), grid = new Map(), q = [0, 0, 0, 0];
     for (const h of heights) for (let t = 0; t < idx.length; t += 3) {
-      const a = idx[t] * 3, b = idx[t + 1] * 3, d = idx[t + 2] * 3, A = pos[a + 2] - h, B = pos[b + 2] - h, D = pos[d + 2] - h; if ((A < 0) === (B < 0) && (B < 0) === (D < 0)) continue;
+      if (t % 12288 === 12285) yield; const a = idx[t] * 3, b = idx[t + 1] * 3, d = idx[t + 2] * 3, A = pos[a + 2] - h, B = pos[b + 2] - h, D = pos[d + 2] - h; if ((A < 0) === (B < 0) && (B < 0) === (D < 0)) continue;
       let n = 0; for (const [i, j, I, J] of [[a, b, A, B], [b, d, B, D], [d, a, D, A]]) if (I < 0 !== J < 0 && n < 4) { const f = I / (I - J), x = pos[i] + (pos[j] - pos[i]) * f, y = pos[i + 1] + (pos[j + 1] - pos[i + 1]) * f; q[n++] = at[0] + x * c - y * s; q[n++] = at[1] + x * s + y * c; }
       if (n < 4) continue; const l = Math.hypot(q[2] - q[0], q[3] - q[1]); if (l < 0.04) continue; // slivers: their neighbours are there too
       const r = (v) => Math.round(v * 12), k1 = `${r(q[0])},${r(q[1])}`, k2 = `${r(q[2])},${r(q[3])}`, key = k1 < k2 ? `${k1}/${k2}` : `${k2}/${k1}`; if (seen.has(key)) continue; seen.add(key);
@@ -14,7 +16,7 @@ export function slice(pos, idx, at, body = [0.3, 1.1], view = 1.55) {
     }
     return { seg: Float32Array.from(seg), grid };
   };
-  return { body: cut(body), view: cut([view]) };
+  return { body: yield* cut(body), view: yield* cut([view]) };
 }
 /** Pushes a circle out of the walls. */
 export function press({ seg, grid }, p, r) {

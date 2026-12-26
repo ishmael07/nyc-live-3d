@@ -6,7 +6,7 @@ import earcut from 'earcut';
 import { W, HEAD, OUT2 } from '../shade.js';
 import { GLSL_MAT, MAT, TONES } from '../mat/index.js';
 import { rgb } from '../mat/tones.js';
-import { bakeFlood } from './flood.js';
+import { flooding } from './flood.js';
 
 // ---------------------------------------------------------------- surfaces: one row of numbers each, read by the shader
 const TX = 14, ROWS = 1024, table = new Float32Array(TX * ROWS * 4), names = new Map(), specs = [];
@@ -274,12 +274,14 @@ export class Mason {
   /** Carved figure from soft blobs, see sculpt(). */
   figure(g) { const b = this.p.length / 3; for (let i = 0; i < g.p.length; i += 3) this.v(g.p[i], g.p[i + 1], g.p[i + 2], g.n[i], g.n[i + 1], g.n[i + 2], g.p[i], g.p[i + 2]); for (const k of g.i) this.i.push(b + k); return this; }
 
-  done() {
+  done() { const g = this.closing(); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+  /** done() in short pieces, for whoever builds while somebody walks past. */
+  *closing() {
     { const S = this.s, spec = (v) => S[v * 4] + 256 * S[v * 4 + 3], K = (id, k) => table[id * TX * 4 + k]; // floodlight: see flood.js
-      let any = false; const lit = new Set(); for (let v = 0; v < S.length / 4; v++) { const id = spec(v), f = K(id, 48); if (f > 0 && f <= 2) { any = true; lit.add(id); } }
-      const oc = any && !this.plain && bakeFlood(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low }); for (let v = 0; v < S.length / 4; v++) { const hi = S[v * 4 + 3]; S[v * 4 + 1] = (S[v * 4 + 1] & 254) | (hi >> 1); S[v * 4 + 3] = (hi & 1) + 2 * (oc ? oc[v] : 127); } }
-    const g = new THREE.BufferGeometry(), nv = this.p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n), 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('aS', new THREE.BufferAttribute(Uint8Array.from(this.s), 4)); g.setAttribute('aB', new THREE.Float32BufferAttribute(this.b, 2));
-    g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+      let any = false; const lit = new Set(); for (let v = 0; v < S.length / 4; v++) { if ((v & 16383) === 16383) yield; const id = spec(v), f = K(id, 48); if (f > 0 && f <= 2) { any = true; lit.add(id); } }
+      yield; const oc = any && !this.plain && (yield* flooding(this.p, this.n, this.i, (v) => lit.has(spec(v)), (v) => K(spec(v), 3) < 4, { low: this.low })); for (let v = 0; v < S.length / 4; v++) { if ((v & 32767) === 32767) yield; const hi = S[v * 4 + 3]; S[v * 4 + 1] = (S[v * 4 + 1] & 254) | (hi >> 1); S[v * 4 + 3] = (hi & 1) + 2 * (oc ? oc[v] : 127); } }
+    yield; const g = new THREE.BufferGeometry(), nv = this.p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); yield; g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n), 4, true)); yield; g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); yield; g.setAttribute('aS', new THREE.BufferAttribute(Uint8Array.from(this.s), 4)); g.setAttribute('aB', new THREE.Float32BufferAttribute(this.b, 2));
+    yield; g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); yield; g.computeBoundingBox(); yield; g.computeBoundingSphere(); return g;
   }
 }
 

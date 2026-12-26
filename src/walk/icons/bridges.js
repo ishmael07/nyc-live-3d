@@ -13,7 +13,7 @@ import { surface, rect } from './kit.js';
 import { Smith, Strip, piece, rises, known } from './steel.js';
 import { bridgeUp, bridgeDown } from '../levels/true.js';
 import { hills } from '../../height.js';
-import { slice, press, sight } from './slice.js';
+import { slicing, press, sight } from './slice.js';
 import { setCut } from '../gfx/cut.js';
 
 const { hypot, abs, max, min, round, sin, cos, PI } = Math, lerp = (a, b, k) => a + (b - a) * k, BOTH = [-1, 1];
@@ -171,7 +171,10 @@ export function createBridges({ low = false } = {}) {
   /** Lamps, eight numbers each, at their true height. */
   const high = (L, b) => { if (!b.high) return L; const p = []; for (let i = 0; i < L.length; i += 8) p.push(L[i], L[i + 1], L[i + 2]); bridgeUp(p, b, place); for (let i = 0; i < L.length; i += 8) L[i + 2] = p[(i / 8) * 3 + 2]; return L; };
   const stand = (e, m, t = 0) => { place(e.b, t, 0, q); m.position.set(q[0], q[1], 0); m.rotation.z = e.b.turn; group.add(m); return m; };
-  const tower = (e, near) => { const M = new Smith({ near, low }); e.kind.tower(M, e.b); const g = M.done(), high = !!e.b.high, at = (t) => { if (!high) return g; const G = g.clone(); bridgeUp(G.attributes.position.array, e.b, place, t); G.boundingSphere = null; return G; }, m = stops(e.b).map((t) => stand(e, piece(at(t), low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`, high), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
+  /** What one bumps into on it, in short pieces. */
+  function* wall({ b, near: N }) { const idx = []; for (let i = 0; i < N.pieces.length; i++) if (N.pieces[i][3]) { for (let k = N.cuts[i][2]; k < N.cuts[i][3]; k++) idx.push(N.solid[1][k]); yield; } const o = [0, 0]; place(b, 0, 0, o); return yield* slicing(bridgeDown(N.solid[0], (t, o, w) => place(b, t, o, w)), idx, [o[0], o[1], b.turn]); }
+  /** null: not finished yet, it goes on in the next picture. */
+  const tower = (e, near) => { if (!e.rising) { const M = new Smith({ near, low }); e.kind.tower(M, e.b); e.rising = M.closing(); return null; } const end = performance.now() + (low ? 5 : 4); let r; while (!(r = e.rising.next()).done) if (performance.now() > end) return null; e.rising = null; const g = r.value, high = !!e.b.high, at = (t) => { if (!high) return g; const G = g.clone(); bridgeUp(G.attributes.position.array, e.b, place, t); G.boundingSphere = null; return G; }, m = stops(e.b).map((t) => stand(e, piece(at(t), low, `bridge ${e.b.key} tower ${near ? 'near' : 'far'}`, high), t)); for (const v of m) v.visible = false; return { m, g, tris: g.index.count / 3 }; };
   function range(m, [a, b]) { m.geometry.setDrawRange(a, b - a); m.visible = b > a; }
   /** The far model leaves a gap in which the near one stands. */
   const core = (b) => b.ends || [b.anchor[0][0], b.anchor[1][1]]; // from afar the ramps are hidden behind houses: only what stands over the water is drawn
@@ -187,9 +190,9 @@ export function createBridges({ low = false } = {}) {
     update(x, y) {
       let busy = false; for (const e of list) {
         const { b } = e; along(b, x, y, q); const t = q[0], o = q[1], d = hypot(max(b.from - t, 0, t - b.to), o);
-        if (!e.view) { if (busy || (hills.on && !b.high)) continue; busy = true; if (!e.towers) { e.towers = [null, tower(e, false)]; continue; } e.far ||= new Strip(e.kind.pieces(b, false), { near: false, low, up: rises(b, place) }); if (!e.far.step(low ? 6 : 5)) continue; const G = e.far.geo, m = (g, n) => stand(e, piece(g, low, `bridge ${b.key} ${n}`, !!b.high)); e.view = { a: m(G, 'far'), b: m(e.far.twin(), 'far'), n: null }; stand(e, lamps(high(e.kind.lamps(b), b), `bridge ${b.key} lamps`, !!b.high)); for (const v of e.towers[1].m) v.visible = true; windowed(e, t, false); }
+        if (!e.view) { if (busy || (hills.on && !b.high)) continue; busy = true; if (!e.towers) { const w = tower(e, false); if (w) e.towers = [null, w]; continue; } e.far ||= new Strip(e.kind.pieces(b, false), { near: false, low, up: rises(b, place) }); if (!e.far.step(low ? 6 : 5)) continue; const G = e.far.geo, m = (g, n) => stand(e, piece(g, low, `bridge ${b.key} ${n}`, !!b.high)); e.view = { a: m(G, 'far'), b: m(e.far.twin(), 'far'), n: null }; stand(e, lamps(high(e.kind.lamps(b), b), `bridge ${b.key} lamps`, !!b.high)); for (const v of e.towers[1].m) v.visible = true; windowed(e, t, false); }
         if (d < WIN + 260 && !e.near && known(b, place, b.from, b.to)) e.near = new Strip(e.kind.pieces(b, true), { near: true, low, up: rises(b, place) });
-        if (e.near && !e.view.n && !busy) { busy = true; if (e.near.step(low ? 5 : 4)) { const N = e.near; e.view.n = stand(e, piece(N.geo, low, `bridge ${b.key} near`, !!b.high)); e.view.n.userData.cast = 0b1111; e.view.n.visible = false; const idx = []; N.pieces.forEach((p, i) => { if (p[3]) for (let k = N.cuts[i][2]; k < N.cuts[i][3]; k++) idx.push(N.solid[1][k]); }); place(b, 0, 0, q); e.solid = slice(bridgeDown(N.solid[0], (t, o, w) => place(b, t, o, w)), idx, [q[0], q[1], b.turn]); N.solid = null; own++; setCut('bridge:' + b.key, e.kind.fold(b).map((r) => r.map((ring) => { const w = new Float32Array(ring.length); for (let i = 0; i < ring.length; i += 2) { place(b, ring[i], ring[i + 1], q); w[i] = q[0]; w[i + 1] = q[1]; } return w; }))); } }
+        if (e.near && !e.view.n && !busy) { busy = true; if (e.near.step(low ? 5 : 4)) { const N = e.near, end = performance.now() + (low ? 5 : 4); let r; e.walling ||= wall(e); while (!(r = e.walling.next()).done) if (performance.now() > end) break; if (r.done) { e.walling = null; e.view.n = stand(e, piece(N.geo, low, `bridge ${b.key} near`, !!b.high)); e.view.n.userData.cast = 0b1111; e.view.n.visible = false; e.solid = r.value; N.solid = null; own++; setCut('bridge:' + b.key, e.kind.fold(b).map((r) => r.map((ring) => { const w = new Float32Array(ring.length); for (let i = 0; i < ring.length; i += 2) { place(b, ring[i], ring[i + 1], q); w[i] = q[0]; w[i + 1] = q[1]; } return w; }))); } } }
         windowed(e, t, !!e.view.n && d < WIN * (e.view.n.visible ? 1.1 : 1), d);
         for (let k = 0; k < e.towers[1].m.length; k++) { const dt = hypot(t - stops(b)[k], o), nearT = dt < TOWER * (e.towers[0]?.m[k].visible ? 1.06 : 1); if (nearT && !e.towers[0] && !busy) { busy = true; e.towers[0] = tower(e, true); } const n = nearT && !!e.towers[0]; if (e.towers[0]) e.towers[0].m[k].visible = n; e.towers[1].m[k].visible = !n; }
       }
