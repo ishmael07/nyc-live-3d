@@ -11,5 +11,5 @@ vec3 steamL(vec3 w){ float m=dot(normalize(w-uEyeW),uSunV); vec3 l=vec3(uOpen[0]
 export function litSteam(m) {
   const at = 'gl_Position=projectionMatrix*v;'; if (!m.vertexShader.includes(at) || !m.fragmentShader.includes('vec4(uC,')) return m;
   for (const k of ['uCsm', 'uCsmR', 'uCsmS', 'uCsmZ', 'uCsmO', 'uOpen', 'uLampB', 'uSunE', 'uSunV', 'uEyeW', 'uTown', 'uUnder', 'uDark', 'uLamp']) m.uniforms[k] = W[k];
-  m.vertexShader = LIGHT + m.vertexShader.replace(at, 'vL=steamL(p+(vec4(v.xyz-(viewMatrix*vec4(p,1.)).xyz,0.)*viewMatrix).xyz); ' + at); m.fragmentShader = 'varying vec3 vL; ' + m.fragmentShader.replace('vec4(uC,', 'vec4(vL+uC*1e-6,'); return m;
+  m.vertexShader = LIGHT + m.vertexShader.replace(/(\/\*hill:[^*]*\*\/\s*)?gl_Position=projectionMatrix\*v;/ /* before the word about the hills: between it and the write nobody would find it (hills.js) */, (q) => `vL=steamL(p+(vec4(v.xyz-(viewMatrix*vec4(p,1.)).xyz,0.)*viewMatrix).xyz); ${q}`); m.fragmentShader = 'varying vec3 vL; ' + m.fragmentShader.replace('vec4(uC,', 'vec4(vL+uC*1e-6,'); return m;
 }

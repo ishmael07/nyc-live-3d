@@ -1,6 +1,7 @@
 // What stands around the player as the light sees it (volume.js): outlines with the height of their roof and the mean colour of their walls. From the records of the real houses, with every step of a tower;
 // where there are none, from the outlines of the old city. Pure: lists in, lists out.
 import { turner } from '../city/solids.js';
+import { TERRACE } from '../climb/built.js';
 
 const GLASS = [0.062, 0.07, 0.078], PANES = { INT: 0.6, PMO: 0.5, GLS: 0.8, LFT: 0.36, LFB: 0.36, GAR: 0.3 }; // window panes give little back in all directions, whatever they mirror; share of them in a front
 const lin = (v) => { const x = v / 255; return x * x; };
@@ -14,7 +15,7 @@ function piece(rings, top, col, shop, pane) { let x0 = 1e9, y0 = 1e9, x1 = -1e9,
 /** list: records as readSolids() gives them; X, Y: corner of their tile. */
 export function fromRecords(list, X, Y, tones) {
   const out = [], put = (r, f) => { const a = new Float32Array(r.length); for (let i = 0; i < r.length; i += 2) { const [u, v] = f ? f(r[i], r[i + 1]) : [r[i], r[i + 1]]; a[i] = u + X; a[i + 1] = v + Y; } return a; };
-  for (const b of list) { if (b.H < 2) continue; const col = front(b, tones), pane = panes(b, tones); out.push(piece(b.rings.map((r) => put(r)), b.H, col, b.shops > 0 || (b.flags & 1) > 0, pane)); if (!b.solid) continue; const f = turner(b); let z = b.H; for (const t of b.solid.tiers) { z += t.dz; for (const P of t.polys) if (P.length && P[0].pts.length > 5) out.push(piece(P.map((q) => put(q.pts, f)), z, col, false, pane)); } }
+  for (const b of list) { if (b.H < 2 || TERRACE.bins.includes(b.bin) /* two outlines in the park that are no houses: where they lay it was pitch dark */) continue; const col = front(b, tones), pane = panes(b, tones); out.push(piece(b.rings.map((r) => put(r)), b.H, col, b.shops > 0 || (b.flags & 1) > 0, pane)); if (!b.solid) continue; const f = turner(b); let z = b.H; for (const t of b.solid.tiers) { z += t.dz; for (const P of t.polys) if (P.length && P[0].pts.length > 5) out.push(piece(P.map((q) => put(q.pts, f)), z, col, false, pane)); } }
   return out;
 }
 /** list: as readBuildings() gives them. Their colours are those of a map, a little too strong. */

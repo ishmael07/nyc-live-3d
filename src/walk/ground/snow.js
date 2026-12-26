@@ -14,10 +14,12 @@ uint uh(uint x){ x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; x^=x>>16; r
 vec4 h4(vec2 p, float k){ ivec2 i=ivec2(floor(p)); uint h=uh(uint(i.x)*73856093u^uh(uint(i.y)*19349663u^uint(int(k))*83492791u)), g=uh(h^0x9e3779b9u); return vec4(h&65535u,h>>16,g&65535u,g>>16)/65535.; }`;
 export const LOTS = 7.62; // metres of sidewalk one house clears
 export const GLSL_SNOW = `${GLSL_PACK}
+float snFine=1.; /* 0 where the points that ask lie too far apart to carry ripples as wide as a hand: they would come out as dunes */
 float snowLie(vec2 P, float kd, float pd, float gr, vec4 F, out vec4 S){
   float d=mix(uPack.x,uPack.y,F.z), n1=nz(P*.42+5.), n2=nz(P*1.35+11.), n3=nz(P*4.3+2.), n4=nz(P*2.1+37.), lawn=smoothstep(.4,.6,gr)*smoothstep(-.12,.16,pd+(n3-.5)*.22); S=vec4(0.);
   // as it fell: it follows the unevenness of the ground, the wind has piled it a little, and where it gets thin the ground shows in patches
-  float h=d*(.80+.28*n1+.12*n2)+(n2*.72+n3*.28-.52)*min(.030,d*.9);
+  // deep snow is smooth: it fills the hollows, and the unevenness does not grow with its depth
+  float un=min(d,.02), h=d-un+un*(.80+.28*n1+.12*mix(.5,n2,snFine))+(n1*.30+mix(.5,n2,snFine)*.46+mix(.5,n3,snFine)*.24-.52)*min(.026,d*.9)*mix(1.,.3,smoothstep(.03,.10,d))+(nz(P*.17+41.)-.5)*min(.10,d*.5);
   if(lawn<1.&&kd>-.2){ // sidewalks, paths and squares
     vec2 lp=P+(vec2(n1,nz(P*.3+71.))-.5)*2.4; vec4 lot=h4(lp/${LOTS.toFixed(2)},71.); float path=smoothstep(.4,.6,gr), when=mix(4.+10.*lot.x*lot.x,3.+3.*lot.x,path), done=smoothstep(when,when+1.2,uPlow.x), outer=mix(2.7+3.6*lot.y+step(.55,lot.z)*6.,99.,path), inner=mix(.95+.35*lot.w,-1.,path);
     float at=path>.5?-pd:kd, way=smoothstep(inner-.10,inner+.10,at+(n3-.5)*.20+(n2-.5)*.24)*smoothstep(outer+.12,outer-.12,at+(n3-.5)*.24+(n2-.5)*.4), walked=smoothstep(.7,1.3,at+(n2-.5)*.6)*smoothstep(4.8,3.0,at+(n1-.5)*1.6)*(1.-path)+path*smoothstep(-.1,.4,at);
@@ -31,7 +33,7 @@ float snowLie(vec2 P, float kd, float pd, float gr, vec4 F, out vec4 S){
 // soles in trodden snow, one over the other: how deep, and the slope
 vec3 dents(vec2 P){ vec3 o=vec3(0.); for(int i=0;i<3;i++){ float t=float(i)*1.9+.4; vec2 q=mat2(cos(t),-sin(t),sin(t),cos(t))*P*(2.3+.35*float(i))+float(i)*7.7, c=floor(q); vec4 r=h4(c,47.+float(i)); vec2 f=(q-c-.5-(r.xy-.5)*.4)/(2.3+.35*float(i)); float a=r.z*6.28+t, ca=cos(a), sa=sin(a); vec2 u=vec2(f.x*ca+f.y*sa,f.y*ca-f.x*sa), e=vec2(.145,u.x>.01?.052:.040), g=u/(e*e); float d=length(u/e), k=1.-smoothstep(.45,1.25,d); if(r.w>.75) continue; float s=exp(-pow((d-.86)/.34,2.))*(.35+.65*r.z); vec2 w=normalize(g+1e-5)*s; o+=vec3(k,vec2(w.x*ca-w.y*sa,w.x*sa+w.y*ca))*(1.-.25*float(i)); } return vec3(min(o.x,1.3),o.yz); }
 vec3 snowTone(vec4 S, float n1, float n2, float n3){
-  vec3 c=mix(vec3(.84,.865,.90),vec3(.70,.71,.73),uPack.z); c*=.95+.10*n1; // fresh; coarse after some days
+  vec3 c=mix(vec3(.84,.865,.90),vec3(.70,.71,.73),uPack.z); c*=1.+(n1-.5)*mix(.03,.10,uPack.z); // fresh: even; coarse after some days
   c=mix(c,mix(vec3(.40,.405,.41),vec3(.62,.63,.65),smoothstep(.3,.7,n2*.6+n3*.4)),S.x*.80); // trodden: grey, whiter where the crust has broken
   c=mix(c,mix(vec3(.55,.56,.58),vec3(.74,.75,.77),n2*.5+n3*.5),S.y*.6); // broken by plough and shovel: lumps
   float soot=smoothstep(.95,.25,n2*.45+n3*.35+n1*.2+(1.-S.z)*.62-.06); c=mix(c,mix(vec3(.105,.098,.088),vec3(.23,.22,.205),n3),soot*S.z*.92); // sand, salt and soot stay on top as it melts
