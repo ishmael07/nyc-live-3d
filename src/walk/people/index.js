@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as R from './rig.js';
 import { bodyMaterial, boneTexture, outfitTexture, crowdOf, mitts, CHILL } from './skin.js';
-import { EVERYBODY, MEAN, wardrobe, rota, dressed, YOU } from './cast.js';
+import { EVERYBODY, MEAN, wardrobe, rota, dressed, often, YOU } from './cast.js';
 import { airOf, comfort, frosty, level, fits, nearest, off as amiss, suits } from './clothes.js';
 import { loadBody } from './body.js';
 import { createStock } from './stock.js';
@@ -90,7 +90,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
   const free = (look, k0) => { cut(look); for (let k = 0; k < SETS; k++) { const q = look * SETS + ((k0 + k) % SETS); if (!taken(q)) return q; } return look * SETS + k0; };
   /** A new person: what they look like is fixed, where they are and what they do changes. pickLook: which looks fit; whole: out of everybody, always the same for the same number, instead of those who are about just now; room: he is at home in a room and dressed for that. */
   const person = (s, pickLook, whole, room = false) => {
-    const no = Math.floor(s * 2e9) + 11, r = rng(no), A = room ? ROOM : air; r(); renew(now()); choices(pickLook, whole, A); const a = r(), b = r(), one = whole && !pickLook?.duty ? steady(no, A) : some[Math.floor(a * some.length)], two = some[Math.floor(b * some.length)], look = !whole && busy(two) < busy(one) ? two : one, L = LOOKS[look], h = (L.female ? 0.90 : 0.965) + r() * 0.09, k0 = Math.floor(r() * SETS), set = !whole || !L.duty ? free(look, k0) : (cut(look), look * SETS + k0);
+    const no = Math.floor(s * 2e9) + 11, r = rng(no), A = room ? ROOM : air; r(); renew(now()); choices(pickLook, whole, A); const a = r(), b = r(), one = whole && !pickLook?.duty ? steady(no, A) : some[Math.floor(a * some.length)], two = some[Math.floor(b * some.length)], look = !whole && often(LOOKS[two], busy(two)) < often(LOOKS[one], busy(one)) ? two : one, L = LOOKS[look], h = (L.female ? 0.90 : 0.965) + r() * 0.09, k0 = Math.floor(r() * SETS), set = !whole || !L.duty ? free(look, k0) : (cut(look), look * SETS + k0);
     const u = r(), p = { look, set, h, wide: 0.96 + r() * 0.08, ph: r(), move: 'stand', x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, r: r(), female: !!L.female, base: L.base, hood: L.hood === 2, build: L.build, age: table[set].face[8], at: now(), style: L.bag === 'tote' ? 'bag' : u < 0.19 ? 'text' : u < 0.36 && L.top !== 'tee' && L.top !== 'shirt' ? 'pocket' : L.female ? 'stroll' : 'walk', pick: pickLook, whole, room }; owner[set] = p; return p;
   };
   /** You dress for the day too. At a season chosen in the panel at once, as the picture melts anyway; when the day itself has grown warm or cold as soon as you do not see yourself, or after a minute. */
