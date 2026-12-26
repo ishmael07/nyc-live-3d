@@ -13,7 +13,7 @@ export const SPECIES = {
   maple: { h: 12, cr: 4.7, cb: 0.24, lead: 0.42, ang: [57, 22], lift: 0.28, n1: 13, b1: 1.7, b2: 1.9, prof: arch(0.17, 0.78, 0.5), curl: 0.22, dbh: 0.38, card: 0.95, leaf: 'maple', bark: 'maple', wood: [0x767069, 0x5f5953] },
   zelkova: { h: 12, cr: 4.9, cb: 0.22, lead: 0.24, ang: [38, 14], lift: 0.1, n1: 11, b1: 1.9, b2: 2.1, prof: (t) => pow(cl(0.12 + t * 1.05, 0, 1), 0.75) * pow(cl(1.12 - t, 0, 1), 0.32), curl: 0.17, dbh: 0.34, card: 0.95, leaf: 'oval', bark: 'zelkova', wood: [0x736a63, 0x5a534e] },
   pagoda: { h: 12.5, cr: 5.4, cb: 0.24, lead: 0.34, ang: [60, 28], lift: 0.25, n1: 10, b1: 1.5, b2: 1.7, prof: arch(0.2, 0.74, 0.5), curl: 0.5, dbh: 0.36, card: 1.05, leaf: 'locust', bark: 'maple', wood: [0x6c6d5c, 0x55554a], flower: true },
-  linden: { h: 11.5, cr: 3.7, cb: 0.2, lead: 0.8, ang: [66, 24], lift: 0.3, n1: 22, b1: 1.9, b2: 2.1, prof: (t) => arch(0.22, 0.76, 0.62)(t) * (1 - 0.25 * t), curl: 0.18, dbh: 0.32, card: 0.85, leaf: 'maple', bark: 'maple', wood: [0x6d655d, 0x554e49] },
+  linden: { h: 11.5, cr: 3.7, cb: 0.2, lead: 0.8, ang: [66, 24], lift: 0.3, n1: 22, b1: 1.9, b2: 2.1, prof: (t) => arch(0.22, 0.76, 0.62)(t) * (1 - 0.25 * t), curl: 0.18, dbh: 0.32, card: 0.85, leaf: 'heart', bark: 'maple', wood: [0x6d655d, 0x554e49] },
   conifer: { h: 12, cr: 2.9, cb: 0.07, lead: 0.98, ang: [96, 58], lift: 0.02, n1: 44, b1: 1.9, b2: 2, prof: (t) => 0.06 + 0.94 * pow(1 - t, 0.85), curl: 0.1, dbh: 0.3, card: 1.05, leaf: 'needle', bark: 'pear', wood: [0x5f564c, 0x4c443c], ever: true },
   // low, wide and crooked, with bark that shines like metal and is ringed across: cherries, crab apples, magnolias, dogwoods
   cherry: { h: 6.6, cr: 3.5, cb: 0.22, lead: 0.24, ang: [58, 24], lift: 0.16, n1: 10, b1: 2, b2: 2.2, prof: (t) => pow(cl(0.2 + t * 1.1, 0, 1), 0.6) * pow(cl(1.1 - t, 0, 1), 0.4), curl: 0.34, dbh: 0.24, card: 0.8, leaf: 'oval', bark: 'cherry', wood: [0x6a5a54, 0x50443f], flower: true },
@@ -135,15 +135,17 @@ const blade = (lobes, cut, p, wide = 1) => ring(50, (a) => { const r = 0.5 * (1.
 const LEAVES = {
   plane: [0.16, blade(5, 0.50, 0.85, 1.18)], maple: [0.125, blade(5, 0.58, 0.95, 1.14)], oval: [0.075, ring(20, (a) => [sin(a) * 0.27 * (1 - 0.25 * cos(a)), 0.5 + cos(a) * 0.5])],
   oak: [0.12, ring(52, (a) => { const b = 0.36 + 0.64 * pow(abs(sin(a * 3.5)), 0.7); return [sin(a) * 0.36 * b, 0.5 + cos(a) * 0.5 * (0.8 + 0.2 * b)]; })],
+  heart: [0.095, ring(30, (a) => { const c = cos(a), r = 0.47 * (1 + 0.16 * pow(max(0, c), 6)) * (c < -0.8 ? 1 - (-0.8 - c) * 0.9 : 1); return [sin(a) * r * 0.92, 0.44 + c * r]; })], // linden
   star: [0.115, ring(50, (a) => { const r = 0.5 * (0.30 + 0.74 * pow(1 - abs(sin(a * 2.5)), 0.9)); return [sin(a) * r * 1.12, 0.40 + cos(a) * r * 1.12]; })], // sweetgum: five points
   fan: [0.065, [0, 0, ...Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 2.5, r = 0.98 - (abs(i - 6) < 0.6 ? 0.22 : 0) - 0.05 * (i & 1); return [sin(a) * r, cos(a) * r]; }).flat()]],
 };
 const TWIG = { // sh: shoots per metre, len: their share of the card, an: angle, zig: how much the axis breaks at each bud, two: buds in pairs, sub: shoots on shoots, bud: metres, spur: short knobs instead of shoots
   plane: { sh: 11, len: 0.42, an: 0.95, zig: 0.2, sub: 0.55, bud: 0.004, ball: true }, locust: { sh: 9, len: 0.4, an: 1, zig: 0.34, sub: 0.35, bud: 0.003 }, oval: { sh: 16, len: 0.4, an: 0.8, zig: 0.1, sub: 0.65, bud: 0.004, spur: 0.35 },
+  heart: { sh: 18, len: 0.42, an: 0.85, zig: 0.16, sub: 0.6, bud: 0.004 },
   star: { sh: 13, len: 0.42, an: 0.9, zig: 0.08, sub: 0.55, bud: 0.005, ball: true }, feather: { sh: 13, len: 0.36, an: 0.95, zig: 0.05, sub: 0.35, bud: 0.002, two: true },
   oak: { sh: 16, len: 0.4, an: 1.05, zig: 0.12, sub: 0.7, bud: 0.004, kept: true }, fan: { sh: 13, len: 0.3, an: 1, zig: 0.05, sub: 0.1, bud: 0.004, spur: 0.75 }, maple: { sh: 13, len: 0.44, an: 0.85, zig: 0.07, sub: 0.6, bud: 0.004, two: true }, needle: { sh: 22, len: 0.42, an: 0.95, zig: 0.04, sub: 0.8, bud: 0.002, two: true },
 };
-const RIBS = { plane: 5, maple: 5, star: 5, oak: 1, oval: 1, fan: 0 }; // main veins of a leaf
+const RIBS = { plane: 5, maple: 5, star: 5, heart: 3, oak: 1, oval: 1, fan: 0 }; // main veins of a leaf
 /** What is drawn on the cards of a species: two sprays side by side, in rows one above the other, 2W x W points each. RGBA bytes.
  *  Row 0 (at the bottom): the bare twigs, colour (sRGB) and cover. Row 1: the leaves alone: how light each point is, the number of its leaf (0..1: which leaves turn and fall first), how near it is to a vein, cover. Row 2, for shapes with S.flower: the flowers in the same way, 1 = the eye of a flower.
  *  scale: how many times the length of its shoots a card shows; further away the cards are fewer and bigger, and the leaves on them must not grow with them. */
@@ -170,22 +172,22 @@ export function twigs(S, W = 512, scale = SIZE[0]) {
     if (!row) continue; const s = new Sheet(W * 2, W), R = dice(131 + row * 17 + S.h * 10);
     for (let cell = 0; cell < 2; cell++) {
       s.clip = [cell * W, cell * W + W]; const ends = all[cell].slice().sort((p, q) => p[1] - q[1]); // the lower ones lie on top, as tiles do
-      const put = (x, y, a, size) => { // a blade that lies open to the eye more or less: its halves stand at an angle, its veins are paler, it shades what is behind it
-        const q = cos(a), z = sin(a), P = leaf[1], o = new Float32Array(P.length), d = new Float32Array(P.length), sx = size * px * (0.5 + 0.5 * R()), sy = size * px * (0.6 + 0.4 * R()), k = 0.62 + 0.46 * R(), num = R(), g = R() < 0.5 ? 1 : -1, nr = RIBS[S.leaf], lx = 0.010 * px, ly = 0.016 * px;
+      const put = (x, y, a, size, deep = 1) => { // a blade that lies open to the eye more or less: its halves stand at an angle, its veins are paler, it shades what is behind it
+        const q = cos(a), z = sin(a), P = leaf[1], o = new Float32Array(P.length), d = new Float32Array(P.length), sx = size * px * (0.5 + 0.5 * R()), sy = size * px * (0.6 + 0.4 * R()), k = (0.70 + 0.42 * R()) * deep, num = R(), g = R() < 0.5 ? 1 : -1, nr = RIBS[S.leaf], lx = 0.010 * px, ly = 0.016 * px;
         for (let i = 0; i < P.length; i += 2) { const u = P[i] * sx, v = P[i + 1] * sy; o[i] = x + u * q + v * z; o[i + 1] = y + u * z - v * q; d[i] = o[i] + lx; d[i + 1] = o[i + 1] + ly; }
-        s.dim(d, 0.34); s.fill(o, [0, 0, 0], (X, Y) => { const ex = X + 0.5 - x, ey = Y + 0.5 - y, u = (ex * q + ey * z) / sx, v = (ex * z - ey * q) / sy; let e = abs(u) * sx; if (nr > 1) { const an = Math.atan2(u, max(v - 0.05, 1e-3)), w = 0.62, r = hypot(u, v - 0.05), b = abs(((an / w + 0.5) % 1 + 1) % 1 - 0.5) * w; e = min(e, b * r * sx); } else if (nr === 1) { const t = v * 7 - abs(u) * 5, b = abs(((t % 1) + 1) % 1 - 0.5); e = min(e, (0.5 - b) * sy * 0.14 + sx * 0.02); } const vein = cl(1 - e / max(0.9, 0.0016 * px), 0, 1); return [k * (1 + 0.13 * g * (u > 0 ? 1 : -1)) * (0.88 + 0.20 * cl(v, 0, 1)) + vein * 0.10, num, vein]; });
+        s.dim(d, 0.42); s.fill(o, [0, 0, 0], (X, Y) => { const ex = X + 0.5 - x, ey = Y + 0.5 - y, u = (ex * q + ey * z) / sx, v = (ex * z - ey * q) / sy; let e = abs(u) * sx; if (nr > 1) { const an = Math.atan2(u, max(v - 0.05, 1e-3)), w = 0.62, r = hypot(u, v - 0.05), b = abs(((an / w + 0.5) % 1 + 1) % 1 - 0.5) * w; e = min(e, b * r * sx); } else if (nr === 1) { const t = v * 7 - abs(u) * 5, b = abs(((t % 1) + 1) % 1 - 0.5); e = min(e, (0.5 - b) * sy * 0.14 + sx * 0.02); } const vein = cl(1 - e / max(0.9, 0.0016 * px), 0, 1); return [k * (1 + 0.13 * g * (u > 0 ? 1 : -1)) * (0.88 + 0.20 * cl(v, 0, 1)) + vein * 0.10, num, vein]; });
       };
       if (row === 2) { // flowers in bunches all along the shoots, five petals round a darker eye
         for (const [x, y, , lv] of ends) { if (lv === 0 && R() < 0.4) continue; const n = 5 + floor(R() * 4), num = R(); for (let j = 0; j < n; j++) { const u = x + (R() - 0.5) * 0.085 * px, v = y + (R() - 0.5) * 0.085 * px, k = 0.66 + 0.36 * R(), r = (0.011 + 0.004 * R()) * px, a = R() * 6.28, f = 0.55 + 0.45 * R(), P = r > 2 ? ring(20, (t) => { const q = r * (0.72 + 0.34 * abs(cos(t * 2.5))); return [u + cos(t + a) * q, v + sin(t + a) * q * f]; }) : ring(6, (t) => [u + cos(t) * r, v + sin(t) * r * f]);
           s.dim(P.map((e, i) => e + (i & 1 ? 0.008 : 0.004) * px), 0.22); s.fill(P, [0, 0, 0], (X, Y) => { const d = hypot(X + 0.5 - u, (Y + 0.5 - v) / f) / r; return [k * (0.84 + 0.18 * min(1, d)), num, cl(1.4 - d * 3.6, 0, 1)]; }); } }
         continue;
       }
-      for (const [x, y, a, lv] of ends) {
+      for (const deep of S.leaf === 'needle' || S.leaf === 'locust' || S.leaf === 'feather' ? [0.8] : [0.36, 1]) for (const [x, y, a, lv] of ends) { // the leaves at the back first, in the shade of those in front
         if (S.leaf === 'needle') { const k = 0.62 + 0.5 * R(), num = R(); for (let j = 0; j < 9; j++) { const b = a + (j / 8 - 0.5) * 2.6, l = (0.05 + 0.03 * R()) * px; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0014 * px, 0.0009 * px, [k, num, 0]); } continue; }
         if (S.leaf === 'locust' || S.leaf === 'feather') { // small leaflets in two rows
           const soft = S.leaf === 'feather'; if (soft && R() < 0.2) continue; const b = a + (R() - 0.5) * 2.4 + (R() < 0.5 ? 1 : -1) * 0.5, l = (soft ? 0.10 + 0.06 * R() : 0.14 + 0.09 * R()) * px, k = 0.66 + 0.42 * R(), num = R(), c = [k, num, 0], N = soft ? 15 : 11; s.line(x, y, x + sin(b) * l, y - cos(b) * l, 0.0009 * px, 0.0006 * px, [k * 0.8, num, 1]);
           for (let j = 1; j < N; j++) for (const g of [-1, 1]) { const f = j / (N - 0.5), u = x + sin(b) * l * f, v = y - cos(b) * l * f, e = b + g * (soft ? 1.0 : 1.25), q = (soft ? 0.018 : 0.027) * px * (0.7 + 0.5 * sin(f * 3)), w = k * (g > 0 ? 1.06 : 0.9); s.line(u + 0.004 * px, v + 0.006 * px, u + sin(e) * q + 0.004 * px, v - cos(e) * q + 0.006 * px, 0.001 * px, 0.001 * px, [k * 0.5, num, 0]); s.line(u, v, u + sin(e) * q, v - cos(e) * q, (soft ? 0.0012 : 0.0054) * px, (soft ? 0.0009 : 0.0042) * px, [w, num, 0]); } continue; }
-        const many = S.leaf === 'plane' || S.leaf === 'maple' || S.leaf === 'star' ? 1.4 : S.leaf === 'fan' ? 5 : S.leaf === 'oak' ? 1.5 : 3.1; for (let m = (many / (0.45 + 0.55 * thin)) * (lv === 0 ? 0.6 : 1); m > 0; m--) { if (m < 1 && R() > m) break; put(x + (R() - 0.5) * 0.04 * px, y + (R() - 0.5) * 0.04 * px, a + (R() - 0.5) * 2.4 + (R() < 0.3 ? PI : 0), leaf[0] * (0.66 + 0.5 * R())); }
+        const many = S.leaf === 'plane' || S.leaf === 'maple' || S.leaf === 'star' ? 1.4 : S.leaf === 'fan' ? 5 : S.leaf === 'oak' ? 1.5 : S.leaf === 'heart' ? 2.6 : 3.1; for (let m = (many * (deep < 1 ? 0.46 : 0.44) / (0.45 + 0.55 * thin)) * (lv === 0 ? 0.6 : 1); m > 0; m--) { if (m < 1 && R() > m) break; put(x + (R() - 0.5) * 0.04 * px, y + (R() - 0.5) * 0.04 * px, a + (R() - 0.5) * 2.4 + (R() < 0.3 ? PI : 0), leaf[0] * (0.66 + 0.5 * R()), deep); }
       }
     }
     place(s.numbers(), row); if (row === 1) cover1 = s.a.reduce((p, q) => p + q, 0) / s.a.length;

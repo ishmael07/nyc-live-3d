@@ -18,11 +18,12 @@ export const shape = (kind) => SHAPE[kind] || 'maple';
 export const tree = treeOf;
 // light that a full grown leaf gives back in June, by species; the others as a maple's. A leaf seen from above is dark: 5 to 9 % of the red, 9 to 14 % of the green
 const GREEN = { 0: [0.060, 0.104, 0.032], 1: [0.084, 0.124, 0.036], 2: [0.104, 0.150, 0.034], 3: [0.044, 0.086, 0.024], 4: [0.058, 0.102, 0.028], 5: [0.088, 0.138, 0.040], 6: [0.058, 0.106, 0.032], 7: [0.060, 0.104, 0.030], 8: [0.062, 0.110, 0.034], 9: [0.062, 0.110, 0.034], 10: [0.050, 0.090, 0.026], 14: [0.056, 0.098, 0.028], 15: [0.054, 0.100, 0.030], 17: [0.060, 0.108, 0.032], 18: [0.054, 0.096, 0.030], 19: [0.078, 0.126, 0.036], 23: [0.078, 0.126, 0.036], 24: [0.070, 0.120, 0.036], 28: [0.080, 0.130, 0.040], 29: [0.080, 0.130, 0.040], 31: [0.068, 0.116, 0.034], 26: [0.030, 0.050, 0.026], 27: [0.030, 0.052, 0.030], 30: [0.032, 0.050, 0.024], 40: [0.060, 0.106, 0.032], 41: [0.024, 0.044, 0.020], 50: [0.062, 0.110, 0.030], 51: [0.066, 0.108, 0.030], 52: [0.056, 0.022, 0.030] };
+const calm = (c, k, l) => { const m = 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]; return c.map((v) => (v + (m - v) * k) * l); }; // a leaf is less green than one thinks: red is two thirds of the green, blue four tenths
 const USUAL = [0.42, 0.28, 0.07];
 /** Do its flowers sit on the twigs in bunches (drawn), or are they only a haze of colour round them? By shape. */
 export function dress(row, r, s) {
   const g = GREEN[row] || GREEN[0], A = LEAF.autumn[row] || [USUAL], q = r * A.length, i = min(A.length - 1, floor(q)), own = mix(A[i], A[(i + 1) % A.length], (q - i) * 0.45).map((v, k) => v * (0.88 + 0.24 * ((r * 7.31 + k * 0.13) % 1)));
-  const young = LEAF.youngOf[row] || LEAF.young, green = mix(mix(g, young, clamp(s[1]) * 0.8), [0.12, 0.128, 0.034], S(0, 1, s[2]) * 0.2), turned = mix(own, LEAF.lying, s[3] * (ROWS[row]?.drop ? 0.08 : 0.55)); return { green, turned, petal: LEAF.blossom[row] || [0.76, 0.75, 0.7] };
+  const young = LEAF.youngOf[row] || LEAF.young, green = mix(mix(g, young, clamp(s[1]) * 0.8), [0.12, 0.128, 0.034], S(0, 1, s[2]) * 0.2), turned = mix(own, LEAF.lying, s[3] * (ROWS[row]?.drop ? 0.08 : 0.55)); return { green: calm(green, ROWS[row]?.ever ? 0.05 : 0.24, 0.92), turned: calm(turned, 0.14, 1), petal: LEAF.blossom[row] || [0.76, 0.75, 0.7] };
 }
 
 // Lawns are fescue, rye and bluegrass, which grow in the cool: dull and thin in January though never without green, fresh in April, deep in May, tired and tipped with straw in the heat, green again in October.
