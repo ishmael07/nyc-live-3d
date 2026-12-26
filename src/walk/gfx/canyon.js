@@ -20,7 +20,7 @@ export function createCanyon({ base }) {
     at,
     /** key changes with the light, x and y with the player. */
     want(x, y, key, sun, sunE, sky) {
-      const snow = Math.round(W.uSnow.value * 4) / 4, wet = Math.round(W.uWet.value * 2) / 2, k = `${key}|${snow}|${wet}|${Math.round(Math.atan2(sun[1], sun[0]) * 100)}`; /* around noon the sun goes on sideways, not up */ if (busy || got || performance.now() < retry || (Math.hypot(x - at.x, y - at.y) < 6 && k === at.key)) return; if (!w) start();
+      if (busy || got) return; const snow = Math.round(W.uSnow.value * 4) / 4, wet = Math.round(W.uWet.value * 2) / 2, k = `${key}|${snow}|${wet}|${Math.round(Math.atan2(sun[1], sun[0]) * 100)}`; /* around noon the sun goes on sideways, not up */ if (performance.now() < retry || (Math.hypot(x - at.x, y - at.y) < 6 && k === at.key)) return; if (!w) start();
       busy = true; at.x = x; at.y = y; at.key = k; w.postMessage({ id: ++job, base, x, y, key: k, sun, sunE, snow, wet, sky: { data: sky.data, w: sky.w, h: sky.h, E: sky.E } });
     },
     /** Once per frame, before anything is drawn. */
