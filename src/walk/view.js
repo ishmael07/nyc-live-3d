@@ -93,7 +93,8 @@ export function createView({ env, quality, city, most = 0, base = new URL('data/
   }
   { const m0 = looks.list[0]; m0.polygonOffset = true; m0.polygonOffsetFactor = 1; m0.polygonOffsetUnits = 2; } // where an old house and a new one share a wall, the new one shows
   const wear = createWear(plainOf, copyOf);
-  const own = (o) => { if (!o.material || o === hulls.mesh) return; if (Array.isArray(o.material)) { for (const q of o.material) fit(q); warm.see(o); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); warm.see(o); };
+  /** userData.tiles: { cells: [{ start, count, b: box }] }: a big flat thing around the eye whose maker has laid its triangles out in tiles. Only those in the picture are drawn. */
+  const own = (o) => { if (!o.material || o === hulls.mesh) return; if (o.userData.tiles && seen) squares(o.userData.tiles, o, o.geometry, seen, 6); if (Array.isArray(o.material)) { for (const q of o.material) fit(q); warm.see(o); return; } fit(o.material); o.layers.mask = o.material.transparent ? 2 : 1; if (o !== sky.dome) motion.see(o); warm.see(o); };
   // big things of the whole city: a stand-in in our scene draws the part that matters, the thing itself sits out this picture
   const stands = new Map(), stage = new THREE.Group(), out = []; stage.matrixAutoUpdate = false; scene.add(stage); let seen = null;
   function standIn(o, kind) {
