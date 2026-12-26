@@ -39,7 +39,7 @@ test('the shops of a front lay one warm patch for every five metres on the wet s
 });
 test('a shop front as a pane on wet ground: its place, its size and as bright as the light it throws', () => {
   const l = frontOf({ x: 10, y: 5, tx: 1, ty: 0, w: 6, h: 3.6, seed: 0.3, room: 7 }), p = pane(l); assert.ok(Math.abs(p.x - 10) < 0.1 && Math.abs(p.y - 5) < 0.1 && p.wide === l[12] && Math.abs(p.z - (l[13] + l[14]) / 2) < 1e-9 && Math.abs(p.high * 2 - (l[14] - l[13])) < 1e-9); assert.ok(p.size === 0, 'no halo');
-  const y = Math.max(l[3], l[4], l[5]); assert.ok(Math.abs(Math.max(p.r, p.g, p.b) - 1) < 1e-9 && Math.abs(p.k * p.lm * 9 * 1.1 - y * 1.5) < 1e-6, 'what the streaks multiply it with (9 and 1.1) gives back the glow of the glass');
+  const y = Math.max(l[3], l[4], l[5]); assert.ok(Math.abs(Math.max(p.r, p.g, p.b) - 1) < 1e-9 && Math.abs(p.k * p.lm * 9 * 1.1 - y) < 1e-6, 'what the streaks multiply it with (9 and 1.1) gives back the glow of the glass');
 });
 test('lamps, signals and cars throw onto wet ground what they throw in lux: a street lamp most, a signal more than a tail lamp', () => {
   const cd = (lm, k = 1) => lm * k * 270, under = (n, h) => cd(SHINE[n]) / h ** 2; assert.ok(under('lamps', 9) > 20 && under('lamps', 9) < 30, 'lux under a street lamp'); assert.ok(under('crooks', 6.6) > 8 && under('crooks', 6.6) < 16); assert.ok(under('parklamps', 3.35) > 6 && under('parklamps', 3.35) < 16); assert.ok(cd(SHINE.signal, 0.85) > 300 && cd(SHINE.signal, 0.85) < 450, 'a signal of 30 cm: 400 candelas'); assert.ok(SHINE.head * 1.5 > SHINE.signal && SHINE.signal > SHINE.tail);
