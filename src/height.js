@@ -35,6 +35,13 @@ export function readTile(bytes) {
   const q = reader(plainBytes(bytes)), [version, n] = q.nums(); if (version !== 1 || n !== RING) throw new Error(`height: version ${version}`);
   const h = unfold(q.block(), q.block(), n), rest = [q.block(), q.block(), q.block()]; return { h, lines: () => readLines(rest) };
 }
+/** Where two by two cells are flat to EASE steps (6 cm), they are made quite flat, for everybody: the mesh of the ground then needs one large piece there instead of four (walk/hillcut.js). An edge is asked for its own three points alone, so that neighbours, also those of the next square, come to the same answer. t.wide: 1 for each pair of cells that is one piece. */
+const EASE = 3, HALF = CELLS / 2; export function ease(t) {
+  const h = t.h, wide = (t.wide = new Uint8Array(HALF * HALF)), at = (i, j) => (j + 1) * RING + i + 1; for (let j = 0; j <= CELLS; j += 2) for (let i = 0; i <= CELLS; i += 2) h[at(i, j)] = 2 * Math.round(h[at(i, j)] / 2);
+  const mid = (k, d) => { const m = (h[k - d] + h[k + d]) / 2; if (Math.abs(h[k] - m) > EASE) return 0; h[k] = m; return 1; }, X = new Uint8Array(HALF * (HALF + 1)), Y = new Uint8Array(HALF * (HALF + 1)); for (let a = 0; a <= HALF; a++) for (let b = 1; b < HALF - 1; b++) /* not next to the border: the next square has these points too, for its slopes */ { X[a * HALF + b] = mid(at(2 * b + 1, 2 * a), 1); Y[a * HALF + b] = mid(at(2 * a, 2 * b + 1), RING); }
+  for (let b = 0; b < HALF; b++) for (let a = 0; a < HALF; a++) { if (!(X[b * HALF + a] && X[(b + 1) * HALF + a] && Y[a * HALF + b] && Y[(a + 1) * HALF + b])) continue; const k = at(2 * a + 1, 2 * b + 1), m = (h[k + 1 - RING] + h[k - 1 + RING]) / 2; if (Math.abs(h[k] - m) <= EASE) { h[k] = Math.round(m); wide[b * HALF + a] = 1; } }
+  return t;
+}
 /** What does not fit on a grid, for meshes of its own (metres from the tile's south-west corner, heights over the sea):
  *  walls   retaining walls { p: [x, y, left, right, ...] }: the ground 2.5 m to the left and to the right of the line, seen along it
  *  stairs  step streets { name, w, p: [x, y, z, ...] }, from the lower end up; a street that crosses a border belongs to the square of its middle
@@ -98,7 +105,7 @@ export const hills = {
   plain: () => ({ base, on: hills.on }),
   load(tx, ty) {
     if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
-    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? readTile(r.data) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) none.add(k); return t; }); asked.set(k, p); return forget(asked, k, p);
+    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(readTile(r.data)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) none.add(k); return t; }); asked.set(k, p); return forget(asked, k, p);
   },
   far() {
     if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;
