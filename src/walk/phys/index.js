@@ -122,7 +122,7 @@ export function createPhys(play) {
       if (shown.length > 1) shown.sort(near2); if (!ended && L.length) ended = walk.view?.moves?.(moving) || null; bits.begin(); for (const b of L) if (b.small) { W.matrix(b.i, W.st[b.i] === 1 ? k : 1, M16, 0, 1, 1); bits.put(b.name, M16, b.tint, b); } bits.end(); draw.flush(me.x, me.y);
       const spent = performance.now() - t0; ms += (spent - ms) * 0.05; if (ms > BUDGET) { if (++over > 20) { over = 0; calm(); } } else over = 0;
     },
-    reset() { touch.reset(); jet.stop(); while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
+    reset() { touch.reset(); const J = jet.on; jet.stop(); if (J) play.emit('hydrant', { ...J, on: false }); /* the puddle under it dries */ while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
   };
   const NEWSY = ['news0', 'news1', 'news2', 'news3', 'news4', 'news5'];
   const moving = { get n() { return shown.length; }, matrix: (i, M) => { const b = shown[i]; M.fromArray(draw.pool.mats.image.data, b.d * 16); }, box: (i) => shown[i].box, id: (i) => shown[i] };

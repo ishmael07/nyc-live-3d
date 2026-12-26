@@ -3,7 +3,7 @@
 import { LOOKS } from './looks.js';
 import { DUTY } from '../play/law/uniform.js';
 import { CREW } from '../play/jobs/looks.js';
-import { suits, nearest } from './clothes.js';
+import { suits, fits, nearest } from './clothes.js';
 import { toLocal } from '../../geo.js';
 
 const DENIM = ['#2c3b52', '#25344a', '#1f2a3b', '#46597a', '#1c212b', '#15171b', '#5d7390'], DARK = ['#16171a', '#1d1f23', '#24262b', '#2b2c30', '#35302b', '#232836', '#3b3a36', '#6b6250'], HOOD = ['#17181b', '#1f2126', '#6b7075', '#8b8f92', '#232c3d', '#3a4236', '#4c2529', '#a49c8b'], SWEAT = ['#17181b', '#2a2c31', '#6b7075', '#232c3d', '#3a3d42'];
@@ -49,7 +49,7 @@ const HOUR = { office: (h) => (h > 6.5 && h < 19.5 ? 1.35 : h < 23 && h > 6 ? 0.
 export function likely(l, x, y, h) { if (!(l.share > 0) || l.duty) return 0; const K = (l.kind || 'home').split(' '); let w = 0; for (const k of K) { let f = HOUR[k]?.(h) ?? 1; for (const [ax, ay, r, m] of AT) { const d = Math.hypot(x - ax, y - ay); if (d < r * 1.5) f *= 1 + ((m[k] ?? 1) - 1) * Math.max(0, Math.min(1, (r * 1.5 - d) / (r * 0.6))); } w += f; } return (l.share * w) / K.length; }
 /** Draws n numbers of looks for a place and the air there (air: see clothes.js): nobody with the face of another one, about as many women as men. keep: numbers that stay; not: faces that must not come. */
 export function rota(L, n, { x = 0, y = 0, hour = 13, air = null } = {}, r = Math.random, keep = [], not = []) {
-  const out = [...keep], face = new Set([...out.map((i) => L[i].base || L[i].id), ...not]); let women = out.filter((i) => L[i].female).length; const W = L.map((l) => likely(l, x, y, hour) * (air ? suits(l, air) : 1)); while (out.length < n) {
+  const out = [...keep], face = new Set([...out.map((i) => L[i].base || L[i].id), ...not]); let women = out.filter((i) => L[i].female).length; const W = L.map((l) => likely(l, x, y, hour) * (air ? suits(l, air) * (fits(l, air) ? 1 : 1e-4) : 1)); /* who would be changed again at once comes only when nobody else is left */ while (out.length < n) {
     let sum = 0; const w = W.map((v, i) => { const l = L[i]; if (!v || face.has(l.base || l.id)) return 0; const more = l.female ? women - out.length / 2 : out.length / 2 - women; return v * (more > 1.4 ? 0.12 : more > 0.6 ? 0.5 : 1); }); for (const v of w) sum += v; if (!sum) break; let q = r() * sum, i = 0; while (i < w.length - 1 && (q -= w[i]) >= 0) i++; if (!w[i]) i = w.findIndex((v) => v > 0); out.push(i); face.add(L[i].base || L[i].id); if (L[i].female) women++; } return out;
 }
 

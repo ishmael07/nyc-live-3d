@@ -57,7 +57,7 @@ test('snow leaves the crowns after a day and a half, fresh snow is all there', a
 test('on a slope the earth round a tree lies on the ground and its roots reach it on every side', async () => {
   await import('./lib/hook.mjs'); const THREE = await import('three'), { onHills } = await import('../src/walk/hills.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
   assert.match(src, /pitM\.userData\.hill = 'drape'/); assert.match(src, /bark\.userData\.hill = 'legs'/);
-  for (const [word, re] of [['drape', /vHill=hillLift\(hillAt\(\(+hq\.xyz\)\.xy\)+;/], ['legs', /hillAt\(\(+hq\.xyz\)\.xy\)[^;]*smoothstep\(\.12,\.95/]]) { const s = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; assert.ok(onHills(s, word)); assert.match(s.vertexShader, re, word); }
+  for (const [word, re] of [['drape', /vHill=hillLift\(hillAt\(\(+hq\.xyz\)\.xy\)+;/], ['legs', /vHill=hillLift\(hillF\(\(+hq\.xyz/]]) { const s = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; assert.ok(onHills(s, word)); assert.match(s.vertexShader, re, word); }
 });
 test('while a tree melts into another level its crown keeps its past: a tree goes nowhere', async () => {
   await import('./lib/hook.mjs'); const THREE = await import('three'), { createMotion } = await import('../src/walk/gfx/motion.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
