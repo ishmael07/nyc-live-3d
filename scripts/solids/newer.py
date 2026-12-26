@@ -1,4 +1,4 @@
-"""Houses finished since the lidar flight of 2017 that the outline list of the city lacks, or holds with a height from the building site. 8_solids.py calls apply() before it builds; map_view.py puts the same bodies into the map tiles.
+"""Houses finished since the lidar flight of 2017 that the outline list of the city lacks, or holds with a height from the building site. 8_solids.py calls apply() before it builds; map_view.py puts the same bodies into the map tiles, and shops/rehouse.mjs hands the shops over to the new list of houses.
 
 What is new comes from the city's Housing Database (.cache/facts/newer.json.gz, fetched by scripts/facts/fetch.py): place, floors, class, year. Rules:
   there already   something at least 2.3 m a floor high stands on the spot (30 m around for seven floors and more, 10 m for lower ones): nothing is done
