@@ -21,13 +21,16 @@ export class RangeSource {
   getKey() { return this.url; }
   async getBytes(offset, length, signal) {
     const c = await openStore(), key = `${this.full}${this.info ? '&' : '?'}r=${offset}-${length}`;
-    if (c) { const hit = await c.match(key).catch(() => null); if (hit) { const data = await hit.arrayBuffer(); if (data.byteLength) return { data }; } }
-    for (let k = 0; ; k++) {
+    const kept = async () => { const hit = c && (await c.match(key).catch(() => null)), data = hit && (await hit.arrayBuffer()); return data?.byteLength ? { data } : null; };
+    const get = async (put) => { for (let k = 0; ; k++) {
       signal?.throwIfAborted();
       try {
-        const data = await this.load(offset, length, signal, k); if (c) c.put(key, new Response(data.slice(0))).catch(() => {}); return { data };
+        const data = await this.load(offset, length, signal, k); if (c) put(c.put(key, new Response(data.slice(0))).catch(() => {})); return { data };
       } catch (e) { if (signal?.aborted || k >= 4) throw e; await pause(250 * 2.2 ** k * (0.7 + Math.random() * 0.6)); }
-    }
+    } };
+    const had = await kept(); if (had) return had; const locks = c && globalThis.navigator?.locks; if (!locks) return get(() => {});
+    // The page and its workers often want the same piece at the same moment: one of them fetches it, the others wait until it is kept.
+    return new Promise((ok, no) => { locks.request(key, signal ? { signal } : {}, async () => { let saved = null; try { ok((await kept()) || (await get((p) => { saved = p; }))); } catch (e) { no(e); } await saved; }).catch(no); });
   }
   async load(offset, length, signal, k) {
     const ctl = new AbortController(), stop = () => ctl.abort(), late = setTimeout(stop, 12000 + 6000 * k); signal?.addEventListener('abort', stop, { once: true });

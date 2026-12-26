@@ -6,7 +6,7 @@ import { parkAt } from '../../parks.js';
 import { words, borough } from './say.js';
 import { SIGHTS, open as openStories } from './places.js';
 import { subway, isGrid, sight } from './ways.js';
-import { year } from '../../../year.js';
+import { year } from '../../../year.js'; import { dataUrl } from '../../../city/source.js';
 
 export const sights = SIGHTS.map(([name, lng, lat]) => { const [x, y] = toLocal(lng, lat); return { name, x, y }; }), stories = () => openStories(toLocal);
 const MEAN = [33, 35, 42, 53, 63, 72, 77, 76, 69, 57, 48, 39], DAY = typeof Intl === 'undefined' ? null : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
@@ -15,7 +15,7 @@ export const degrees = (month, hour, W = {}) => { if (Number.isFinite(W.temp)) r
 /** Trouble on the lines that stop near here: the letter of the first one with an alert that says so. */
 export const trouble = (alerts, routes) => { for (const r of routes || []) for (const a of alerts(r)) if (/delay|suspend|no .{0,30}(service|trains)|slow|skip/i.test(a.header || '')) return r; return ''; };
 export function createHere(play, you) {
-  const { walk, me, app } = play; let areas = null, at = 0, C = null; const base = import.meta.env?.BASE_URL || '/'; const load = async () => { try { const r = await fetch(`${base}data/areas.json`); areas = openAreas(r.ok ? await r.json() : []); } catch { areas = () => ''; } };
+  const { walk, me, app } = play; let areas = null, at = 0, C = null; const base = import.meta.env?.BASE_URL || '/'; const load = async () => { try { const r = await fetch(dataUrl(`${base}data/areas.json`)); areas = openAreas(r.ok ? await r.json() : []); } catch { areas = () => ''; } };
   let asked = false;
   /** { street, cross, hood, boro, station, hour, W, lng, lat, x, y, hot, grid, under } looked up again when you have moved on or some seconds have passed. */
   function now() {
