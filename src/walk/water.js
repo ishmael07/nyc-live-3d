@@ -9,6 +9,7 @@ import { createWaves, swell, GLSL_SWELL } from './gfx/waves.js';
 import { year } from '../year.js';
 import { wind } from './gfx/wind.js';
 import { createSpray } from './gfx/spray.js';
+import { hills } from '../height.js';
 
 export const TIDE = -1.45;
 const SHORE = 'uniform sampler2D uShore; uniform vec4 uShoreB; float shoreAt(vec2 p){ vec2 t=vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; }\n';
@@ -21,7 +22,7 @@ void main(){ vec4 q=modelMatrix*vec4(position,1.); vRel=q.xy-uEyeP;
 #ifndef POND
   float r=length(vRel); if(r<120.) q.z+=swell(vRel,(1.-smoothstep(35.,115.,r))*mix(.35,1.,smoothstep(4.,120.,shoreAt(q.xy)))).z;
 #endif
-  vWpos=q.xyz; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*q; }`;
+  vWpos=q.xyz; /*hill:level 1.45*/gl_Position=projectionMatrix*viewMatrix*q; }`;
 const BOATS = 4;
 const FRAG = /* glsl */ `
 uniform sampler2D tSky, uTile[TILES]; uniform vec3 uTileO[TILES]; uniform vec2 uTileR[TILES]; uniform vec4 uTileW; varying vec2 vRel; uniform float uNear, uIce; uniform vec3 uWind; uniform vec4 uBoat[4], uBoatV[4];
@@ -156,7 +157,7 @@ export const overWater = (mean) => Math.min(14, 1.8 + 1.25 * mean);
 export function createWater({ low, ultra = false, base, sky, view = null }) {
   const waves = createWaves({ low, ultra }); if (view) view.waves = waves; const U = { ...W, ...waves.uniforms, uShore: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uNear: { value: 1 }, tSky: sky, uIce: { value: 0 }, uWind: { value: new THREE.Vector3(0.83, -0.56, 4.6) }, uBoat: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, uBoatV: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, tPast: { value: null }, tLin: { value: null }, uPast: { value: new THREE.Matrix4() }, uPastOn: { value: 0 } }, was = new THREE.Matrix4(), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; U.tPast.value = U.tLin.value = blank; let calm = 4.6; U.uShore.value.needsUpdate = true;
   const defines = { BOATS, RAYS: ultra ? 9 : 6, TILES: waves.n }; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
-  const mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT, fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; const spray = createSpray({ low, W, tide: TIDE }); group.add(spray.mesh); let dead = false, fleet = null, coarse = null, pools = 0, jets = null; const ready = import('./fountains.js').then((q) => { if (dead) return; jets = q.createFountains({ low }); group.add(jets.group); }).catch(() => {}); // the stone of the fountains needs the kit of the famous buildings: not before the walk stands
+  const text = hills.on ? FRAG.replace('h>1.42', 'h>9.') : FRAG, /* banks are higher on the hills; the land that stands behind them hides what is too much */ mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + text }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT.replace('level 1.45', 'drape q.xy'), fragmentShader: OUT2 + HEAD + FRAG }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; const spray = createSpray({ low, W, tide: TIDE }); group.add(spray.mesh); let dead = false, fleet = null, coarse = null, pools = 0, jets = null; const ready = import('./fountains.js').then((q) => { if (dead) return; jets = q.createFountains({ low }); group.add(jets.group); }).catch(() => {}); // the stone of the fountains needs the kit of the famous buildings: not before the walk stands
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
   const load = (wait = 4000) => { if (!dead) fetch(`${base}data/map/water.json`).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(`${base}data/map/water.png`).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; try { const c = document.createElement('canvas'), k = 512; c.width = c.height = k; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, k, k); const q = g.getImageData(0, 0, k, k).data; coarse = new Uint8Array(k * k); for (let i = 0; i < k * k; i++) coarse[i] = q[i * 4]; } catch { coarse = null; } })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   const api = {
