@@ -8,6 +8,8 @@ import { shade, W } from '../shade.js';
 export const BONES = 52, MOOD = BONES * 3, SAY = MOOD + 1, WIDTH = SAY + 3;
 /** Parts of a body, the number every point carries. */
 export const PARTS = ['skin', 'scalp', 'card', 'eye', 'lash', 'mouth', 'top', 'bottom', 'shoe', 'coat', 'hat', 'scarf', 'bag', 'hard', 'glove', 'fur'], COLS = PARTS.length;
+/** How far (m) an eyeball draws back while the lids close over it. */
+export const SINK = 0.0022;
 /** Fine structures, one tile each in weave.ktx2 (scripts/people/weave.py): layer, tiles a metre, roughness, sheen of loose fibres, how strongly it shows. */
 export const CLOTH = { skin: [0, 1 / 0.026, 0.5, 0, 0.8], cotton: [1, 1 / 0.016, 0.86, 0.10, 0.7], denim: [2, 1 / 0.028, 0.84, 0.10, 0.9], wool: [3, 1 / 0.056, 0.95, 0.55, 1], knit: [4, 1 / 0.044, 0.92, 0.50, 0.9], nylon: [5, 1 / 0.15, 0.57, 0.05, 0.42], shell: [1, 1 / 0.02, 0.74, 0.08, 0.5], leather: [6, 1 / 0.042, 0.46, 0, 0.9], fleece: [7, 1 / 0.06, 0.97, 0.70, 1], suit: [1, 1 / 0.012, 0.80, 0.18, 0.35], hard: [6, 1 / 0.03, 0.34, 0, 0.12] };
 
@@ -47,7 +49,7 @@ vec3 press(vec3 p){ if(uHat.w<.5) return p; vec3 d=(p-uHat.xyz)/uHatR; float l=l
 uniform highp sampler2D uShape; // where each point of the head goes in 28 shapes of the face, 28 rows further on how its normal turns; both again for every uHead.z points
 void shape(float i,float w,inout vec3 d){ if(abs(w)<.004) return; int n=int(uHead.z); ivec2 q=ivec2(gl_VertexID%n,gl_VertexID/n*56+int(i+.5)); d+=texelFetch(uShape,q,0).xyz*w; gDn+=texelFetch(uShape,q+ivec2(0,28),0).xyz*w; }
 vec3 face(vec3 p,float seed){
-  vec4 m=row(${MOOD},aAnim.x); gShut=clamp(max(blinkAt(uTime,seed),m.x),0.,1.); if(gl_VertexID>=int(uHead.x)) return p; vec3 d=vec3(0.);
+  vec4 m=row(${MOOD},aAnim.x); gShut=clamp(max(blinkAt(uTime,seed),m.x),0.,1.); if(abs(aPart.x-3.)<.5) return p-vec3(${SINK.toFixed(4)}*min(1.,gShut/.6),0.,0.); /* some lids close exactly on the ball: both would flicker through each other */ if(gl_VertexID>=int(uHead.x)) return p; vec3 d=vec3(0.);
   shape(15.,gShut,d); shape(16.,gShut,d); shape(17.,max(m.w,0.),d); shape(18.,max(-m.w,0.),d); if(m.y>0.) shape(24.,m.y*2.,d); else shape(25.,-m.y*2.,d); if(m.z>0.) shape(26.,m.z*3.2*(1.-gShut),d); else shape(27.,-m.z*1.5*(1.-gShut),d); // the lids go along with the eyes
   for(int k=0;k<3;k++){ vec4 s=row(${SAY}+k,aAnim.x); shape(s.x,s.y,d); shape(s.z,s.w,d); } return p+d*uHead.y; }
 #endif`;

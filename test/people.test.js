@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { LOOKS } from '../src/walk/people/looks.js';
 import { prepare, prepareCrowd, FAR } from '../src/walk/people/body.prep.js';
+import { SINK } from '../src/walk/people/skin.js';
 import { crowd, colours, wardrobe, rota, likely, dressed, tint, YOU } from '../src/walk/people/cast.js';
 import { createStock, LEVELS } from '../src/walk/people/stock.js';
 import { DUTY, onDuty } from '../src/walk/play/law/uniform.js';
@@ -98,5 +99,12 @@ test('a baseball cap is a cap: not as high as a riding helmet, close to the back
     const [m] = prepare(read(`${f}.mdl`)), P = m.position, Q = m.part, hat = [], head = []; for (let i = 0; i < m.n; i++) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; if (Q[i * 2] === 10) hat.push(p); else if (Q[i * 2] < 3 && p[2] > 1.6) head.push(p); }
     const low = Math.min(...hat.map((p) => p[2])), high = Math.max(...hat.map((p) => p[2])), back = Math.min(...hat.map((p) => p[0])); assert.ok(high - low < 0.135, `${f}: ${high - low} high`); const near = Math.min(...head.filter((p) => p[2] < low + 0.03 && Math.abs(p[1]) < 0.05 && p[0] > back - 0.03).map((p) => p[0])); assert.ok(near - back < 0.034, `${f}: ${near - back} behind the head`);
     const K = 24, rim = (A) => { const r = new Float32Array(K); for (const [x, y, z] of A) if (z > low + 0.035 && z < low + 0.07) { const dx = x - back - 0.11, b = Math.floor((Math.atan2(y, dx) / (2 * Math.PI) + 1) * K) % K; r[b] = Math.max(r[b], Math.hypot(dx, y)); } return r; }, a = rim(hat), b = rim(head); for (let k = 6; k < 18; k++) if (a[k]) assert.ok(b[k] < a[k] + 0.002, `${f}: scalp ${b[k]} outside the cap ${a[k]}`);
+  }
+});
+test('when somebody blinks the lids cover the eye, and never lie in the same depth as the ball: that is a flicker of red and white speckles', () => {
+  for (const f of ['f-tank', 'f-curls', 'you-warm-m', 'Female_Adult_01', 'jo-warm']) {
+    const [m] = prepare(read(`${f}.mdl`)), w = m.shape.w, P = m.position.slice(), Q = m.part, I = m.levels[0]; for (let i = 0; i < m.n; i++) if (Q[i * 2] === 3) P[i * 3] -= SINK; for (let i = 0; i < m.heads; i++) for (const s of [15, 16]) for (let c = 0; c < 3; c++) P[i * 3 + c] += (m.shape.data[((Math.floor(i / w) * 56 + s) * w + (i % w)) * 4 + c] / 127) * m.info.move;
+    let seen = 0, same = 0, all = 0; for (const e of m.info.eyes) for (let a = -8; a <= 8; a++) for (let b = -4; b <= 4; b++) { const y = e[1] + a * 0.00135, z = e[2] + b * 0.0013; let ball = -9, lid = -9; for (let t = 0; t < I.length; t += 3) { const p = Q[I[t] * 2]; if (p !== 0 && p !== 3) continue; const [A, B, C] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], d = (P[B + 1] - P[A + 1]) * (P[C + 2] - P[A + 2]) - (P[C + 1] - P[A + 1]) * (P[B + 2] - P[A + 2]); if (Math.abs(d) < 1e-12) continue; const u = ((y - P[A + 1]) * (P[C + 2] - P[A + 2]) - (P[C + 1] - P[A + 1]) * (z - P[A + 2])) / d, v = ((P[B + 1] - P[A + 1]) * (z - P[A + 2]) - (y - P[A + 1]) * (P[B + 2] - P[A + 2])) / d; if (u < 0 || v < 0 || u + v > 1) continue; const x = P[A] + u * (P[B] - P[A]) + v * (P[C] - P[A]); if (p === 3) ball = Math.max(ball, x); else if (x > e[0]) lid = Math.max(lid, x); } if (ball < -8) continue; all++; if (ball > lid) seen++; if (Math.abs(ball - lid) < 6e-4) same++; }
+    assert.ok(all > 80, `${f}: ${all}`); assert.ok(seen < all * 0.06, `${f}: ${seen} of ${all} points of the eye come through the closed lids`); assert.ok(same < all * 0.08, `${f}: ${same} of ${all} in the same depth`);
   }
 });
