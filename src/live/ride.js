@@ -33,6 +33,7 @@ export function createRide({ map, sc, net, tunnel, trainOf, lengthOf, clock, onT
         else if (R.mode === 'front') { lateral(path, s + 9.5, -1.5, 2.3, eye); lateral(path, s - 1, 0.1, 1.85, look); }
         else { lateral(path, s + 3.5, -4.3, 2.5, eye); lateral(path, s - 12, 0, 1.8, look); }
       }
+      if (hills.on && railZ >= -1.2) look.z += hills.h(look.x, look.y) - hills.h(eye.x, eye.y); /* both count from the ground at their own place */
       dir.subVectors(look, eye).normalize(); let az = Math.atan2(dir.x, dir.y) - yaw, alt = Math.asin(dir.z) + pitch;
       bear = (az * 180) / Math.PI; const under = railZ < -1.2; setTunnel(under);
       tunnel.show(path, pd, s, R.mode === 'cab' && !R.stop ? 60 : 330, R.mode === 'cab' && !R.stop ? 380 : R.stop ? 260 : 120);
