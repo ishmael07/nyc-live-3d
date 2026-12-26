@@ -1,5 +1,5 @@
 import { createPace } from './pace.js';
-import { CAP, EASE, createRoom, sharpness } from './ultra.js';
+import { CAP, createRoom, nameOf, sharpness } from './ultra.js'; import { pictureFor, power as powerOf } from './power.js'; import { RUNGS, createGovernor } from './walk/gfx/govern.js'; import { createRate } from './walk/rate.js';
 import { createBack } from './back.js';
 import { createStay, watchGraphics } from './stay.js';
 import * as maplibregl from 'maplibre-gl';
@@ -33,7 +33,7 @@ import { buildSearch } from './ui/search.js';
 import { createPanel, isSBS, esc } from './ui/panel.js';
 import { createDip } from './ui/dip.js';
 import { year } from './year.js';
-import { everyPicture } from './every.js';
+import { ask, everyPicture, quiet } from './every.js';
 
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
 const params = new URLSearchParams(location.search);
@@ -42,7 +42,8 @@ const J = (f) => fetch(dataUrl(`${BASE}data/${f}`)).then((r) => { if (!r.ok) thr
 const phone = matchMedia('(max-width:760px)').matches;
 const hand = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 760; // a phone, also when it is held sideways
 const chosen = (() => { try { return localStorage.getItem('graphics'); } catch { return null; } })(); // what was chosen here before, by the visitor or because the device was too slow
-const quality = params.get('q') || chosen || (phone || hand || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high');
+const power = powerOf.look({ store: (() => { try { return localStorage; } catch { return null; } })(), touch: phone || hand, memory: navigator.deviceMemory || 8 }), auto = !params.get('q') && !chosen;
+const quality = params.get('q') || chosen || pictureFor({ kind: power.kind, phone: phone || hand, cores: navigator.hardwareConcurrency || 8, memory: navigator.deviceMemory || 8 }); power.begin(quality);
 
 let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent = m; t.hidden = false; t.onclick = null; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
@@ -91,6 +92,7 @@ async function boot() {
   let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null;
   const below = () => !!ride?.inTunnel || !!walk?.inside;
   const app = {
+    finest: RUNGS[quality]?.[power.top][0], autoGraphics: auto,
     net, bus, live, places, busStops, search, vehicles: vehiclesInfo, busDest, stopById, toast, following: null, me: null,
     focusPoint() { return this.me ? { at: this.me, me: true } : { at: map.getCenter().toArray() }; },
     // the panel covers part of the map: keep the subject centred in what is left
@@ -306,18 +308,24 @@ async function boot() {
   }
   const graphics = watchGraphics(map, { keep: stay.keep, reload: () => location.reload(), ask() { toast('The 3D graphics stopped. Tap here to load the city again', 1e9); $('toast').onclick = () => location.reload(); } });
   /** Another graphics setting: the page loads again at the same corner. */
-  const setGraphics = (v) => { try { localStorage.setItem('graphics', v); } catch { /* only for this visit */ } const u = new URL(location.href); u.searchParams.set('q', v); stay.keep(); try { history.replaceState(history.state, '', u); location.reload(); } catch { location.href = u; } };
+  const setGraphics = (v) => { const u = new URL(location.href), own = v !== 'auto'; try { if (own) localStorage.setItem('graphics', v); else localStorage.removeItem('graphics'); } catch { /* only for this visit */ } if (own) u.searchParams.set('q', v); else u.searchParams.delete('q'); stay.keep(); try { history.replaceState(history.state, '', u); location.reload(); } catch { location.href = u; } };
   settings.on('hills', () => { stay.keep(); try { history.replaceState(history.state, '', without(location.href)); location.reload(); } catch { location.href = without(location.href); } });
   // Ultra: asked about once, only when the card was measured to have room; one that is too slow for it goes back by itself and is not asked again
-  const chance = createRoom({ store: localStorage, gauge: (n) => walk?.view.gauge(n), then: () => { const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight; return Math.min(CAP.ultra, w * h * sharpness('ultra', devicePixelRatio, w, h) ** 2); }, name: () => walk?.view.card || '', ask: () => { toast('This computer has room for a finer picture. Tap here for Ultra.', 12000); $('toast').onclick = () => setGraphics('ultra'); } });
-  let gone = false; const stepBack = () => { if (gone) return; gone = true; chance.never(); toast('Ultra is too much for this computer right now. Going back to the Laptop picture.', 6000); setTimeout(() => setGraphics('high'), 2200); };
-  let onFoot = false; const pacer = createPace({ ...EASE[quality], cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), setScale: (v) => walk?.view.setScale(v), busy: () => map.isMoving(), tired: () => { if (quality === 'low') return; if (quality === 'ultra') return stepBack(); if (params.get('q')) return toast('Running slowly? In the phone, under Settings, choose the picture "Phone".'); toast('Switching to the smoother picture. You can change it back in the phone, under Settings.', 6000); setTimeout(() => setGraphics('low'), 2200); } });
-  const pace = (t) => { const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); } if (params.get('pace') !== '0' && !(w && walk.arrival.waiting)) { // behind the veil, while the street loads, nothing is judged
-    pacer.frame(t, w); if (quality === 'high') chance.frame(t, w, pacer.scale < 1); } }; addEventListener('resize', () => pacer.fit(onFoot));
+  const chance = createRoom({ store: localStorage, gauge: (n) => walk?.view.gauge(n), then: () => { const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight; return Math.min(CAP.ultra, w * h * sharpness('ultra', devicePixelRatio, w, h) ** 2); }, name: () => walk?.view.card || '', ask: () => { toast('This computer has room for a finer picture. Tap here for the picture "Best".', 12000); $('toast').onclick = () => setGraphics('ultra'); } });
+  // on foot the picture follows the card (walk/gfx/govern.js); only when an even 30 is out of reach with the lightest one is the next lighter setting offered, and never taken by itself in the middle of the street
+  const fixed = params.get('pace') === '0', gov = createGovernor({ rungs: RUNGS[quality], start: power.start, top: power.top, told() { if (quality === 'low') return; if (quality === 'ultra') chance.never(); const less = quality === 'ultra' ? 'high' : 'low'; toast(`Running slowly? Tap here for the picture "${nameOf(less)}".`, 12000); $('toast').onclick = () => setGraphics(less); } });
+  let onFoot = false, begun = false, rate = null; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), busy: () => map.isMoving() });
+  /** Once for every turn of the screen. → draw a picture in this one? */
+  const pace = (t) => {
+    const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); gov.hold(1500); rate?.on(w); } if (fixed) return true; if (!w) { pacer.frame(t); return true; }
+    if (!begun) { begun = true; gov.begin(t); walk.view.gov = gov; } if (walk.arrival.waiting) gov.hold(900); // behind the veil, while the street loads, nothing is judged
+    const go = gov.tick(t) > 0; walk.view.draw(gov.lines, gov.cut); if (quality === 'high') chance.frame(t, w, gov.rung > gov.top || gov.gear > 1); if (auto) power.watch(gov, t); if (go) (rate ||= createRate(document.body)).frame(t, gov, quality); return go || walk.arrival.waiting;
+  }; addEventListener('resize', () => pacer.fit(onFoot));
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
-  everyPicture(map, () => !document.hidden && !graphics.lost && !!(app.following || ride.active || walk?.active)); // the loop alone gets every second tick where nobody else asks: below ground
-  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
+  const resting = () => onFoot && gov.gear > 1 && !fixed; quiet(map, resting); // when only every second turn of the screen gets a picture, nobody but the loop may ask for one
+  everyPicture(map, () => !document.hidden && !graphics.lost && !resting() && !!(app.following || ride.active || walk?.active)); // the loop alone gets every second tick where nobody else asks: below ground
+  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); const go = pace(t); if (!go) return; frameNow = live.now(); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; ask(map); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE, few: quality === 'low' }); app.sound = sound;
