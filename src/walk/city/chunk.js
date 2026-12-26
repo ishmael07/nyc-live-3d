@@ -17,11 +17,11 @@ import { CS, chunkAt } from '../tile.js';
 import { toLngLat } from '../../geo.js';
 import { tongueAt, areaAt } from './front/words.js';
 import { lowered } from '../../city/spans.js';
-import { stand } from './slope.js';
+import { stand } from './slope.js'; import { TERRACE } from '../climb/built.js';
 import { year } from '../../year.js';
 export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
-export const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin).concat(FOUNTAINS.map((f) => f.bin || -1))); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
+export const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin).concat(FOUNTAINS.map((f) => f.bin || -1), TERRACE.bins)); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;
