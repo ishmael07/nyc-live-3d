@@ -19,7 +19,7 @@ function through(b, e, ax, ay, bx, by, o) {
 /** How far a point lies outside a box, 0 inside. */
 const beside = (b, x, y) => { const c = cos(b.h), s = sin(b.h), X = x - b.x, Y = y - b.y; return hypot(max(0, abs(X * c + Y * s) - b.l / 2), max(0, abs(Y * c - X * s) - b.w / 2)); };
 /** Moves v[0] (its speed in v[1]) towards a goal without a jolt; tau: about the time it takes, seconds. */
-function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
+export function ease(v, goal, tau, dt) { const w = 2 / tau, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v[0] - goal, t = (v[1] + w * c) * dt; v[1] = (v[1] - w * t) * e; v[0] = goal + (c + t) * e; }
 
 /** On the stairs down to the subway. f: the flight (ground/pits.js) in whose opening the player stands, z: how high his shoulder is. From the sidewalk the lens looks over railings and sign; farther down the tiled walls hold it in the well, then the edge of the sidewalk over the stairs does, and at last it goes under that edge, into the passage. Each of them comes and goes little by little. */
 export function createWell() {
@@ -50,7 +50,7 @@ export function createEye() {
   const reset = (v = 1.6) => { d[0] = v; hand = 0; px0 = yaw0 = null; pace = spin = gx = gy = 0; up[0] = slip[0] = d[1] = side[1] = up[1] = slip[1] = 0; free = 1; zLast = null; };
   return {
     R, reset,
-    /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance). world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
+    /** o: x, y, z (feet), h (height of the shoulder), lagX, lagY, yaw, pitch, D (wanted distance), turn: see the end, quick: the distance was just chosen. world: clear(ax, ay, bx, by, z) 0..1 to the next wall, height, top, things(x, y) -> { posts: x, y, radius, top ...; boxes: x, y, h, l, w, top, v, plate (a board on a post: only the lens keeps off it); hang: x, y, h, l, w, lo, hi }. */
     update(dt, world, o) {
       const c = cos(o.yaw), s = sin(o.yaw), cp = cos(o.pitch), sp = sin(o.pitch), T = (well.set(world.well?.(o.x, o.y), o.z + o.h), well.deep) ? none : world.things?.(o.x, o.y, o.D) || none /* below the sidewalk nothing of the street is in the way */, { posts, boxes, hang } = T, ceil = world.top ?? 1e9, ground = o.z, wall = (ax, ay, bx, by) => { let f = min(well.clear(ax, ay, bx, by), world.clear(ax, ay, bx, by, o.z + o.h)); for (const b of boxes) if (b.top - ground > LOW && beside(b, ax, ay) > 0 && through(b, 0.05, ax, ay, bx, by, cut)) f = min(f, cut[0]); return f; };
       // the shoulder with the freer view: it changes over only when the other one has been clearly better for a moment. Nearer to the player where a wall is close
@@ -76,7 +76,7 @@ export function createEye() {
         const px = posts[k] - X, py = posts[k + 1] - Y, u = -(px * c + py * s), r = posts[k + 2], ahead = d[0] * cp - u; if (u < 0.9 || abs(ahead) > r + 0.45 || posts[k + 3] < Z) continue; const q = px * s - py * c - slip[0], gap = abs(q) - r - (q * spin > 0 ? min(1.3, abs(spin) * u * 0.21) : 0); if (gap > 0.5) continue; // what the sweep brings nearer counts early
         const back = (u + r + 0.36) / max(cp, 0.2), to = ahead > 0 && back < wide && (back < hard || !boxes.some((b) => b.top - ground > 0.9 && beside(b, X - c * back * cp, Y - s * back * cp) < 0.5)) ? back : (u - r - 0.32) / max(cp, 0.2); goal += (min(to, wide) - goal) * (1 - soft(0.1, 0.5, gap)); hurry = true;
       }
-      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || free > 0.15) ease(d, goal, hurry || (goal < d[0] && walls < d[0]) ? 0.14 : goal < d[0] ? 0.32 : 0.55, dt); else d[1] = 0; if (d[0] > wide) { d[0] = wide; d[1] = 0; } d[0] = max(0.06, d[0]);
+      free = goal > d[0] + 0.05 ? min(1, free + dt) : 0; if (goal < d[0] || hurry || o.quick || free > (pace > 3.2 ? 0.15 : 0.4)) ease(d, goal, hurry ? (pace > 3.2 ? 0.14 : 0.2) : goal < d[0] && walls < d[0] ? 0.14 : goal < d[0] ? 0.45 : o.quick ? 0.3 : pace > 3.2 ? 0.55 : 0.9 /* back again without haste: along parked cars it would go in and out all the time; at once when somebody asks for another distance */, dt); else d[1] = 0; if (d[0] > wide) { d[0] = wide; d[1] = 0; } d[0] = max(0.06, d[0]);
       const far = d[0] * cp, zc = Z - sp * d[0];
       // posts, trees, columns: aside, to where they are not in front of the lens
       let lo = -9, hi = 9; for (let k = 0; k < posts.length; k += 4) {
@@ -95,8 +95,8 @@ export function createEye() {
       }
       for (const b of hang) { const q = beside(b, x, y); if (q < 0.9 && zc < b.hi + 0.3) under = min(under, b.lo - 0.2 + q * 1.1); if (through(b, 0.1, X, Y, x, y, cut) && zc < b.hi + 1) under = min(under, max(b.lo - 0.12, aim + 0.2 + (b.lo - 0.1 - aim - 0.2) / max(cut[1], 0.2))); }
       let to = max(base, over); to = to > zc ? min(to - zc, max(ceil < 1e8 ? 0.45 : RISE, base - zc)) : 0; to = min(to, under - zc); ease(up, to, to > up[0] ? 0.2 : lid < 1e8 ? 0.16 : 0.5, dt); let z = zc + up[0]; const most = dt * 14; if (z > lid + 0.06) z = zLast == null ? lid + 0.06 : max(lid + 0.06, min(z, zLast - most / 3)); if (z < base) z = zLast == null ? base : min(base, max(z, zLast + most)); if (z > ceil - 0.14) z = ceil - 0.14; up[0] = z - zc; zLast = z;
-      // it goes on looking at the same place some metres ahead of the player
-      const A = 3, tx = X + c * cp * A - x, ty = Y + s * cp * A - y, tz = Z + sp * A - z, tl = hypot(tx, ty, tz) || 1; R.x = x; R.y = y; R.z = z; R.dx = tx / tl; R.dy = ty / tl; R.dz = tz / tl; R.gap = hypot(x - o.x, y - o.y, z - o.z - o.h - 0.05); R.dist = d[0]; return R;
+      // it goes on looking at the same place some metres ahead of the player; but where it steps aside (a tree, a sign) the view keeps the direction of the hand: only on a narrow screen it turns a part of the way (o.turn), so that he stays in the picture
+      const A = 3, turn = (1 - (o.turn ?? 0)) * slip[0], tx = X + s * turn + c * cp * A - x, ty = Y - c * turn + s * cp * A - y, tz = Z + sp * A - z, tl = hypot(tx, ty, tz) || 1; R.x = x; R.y = y; R.z = z; R.dx = tx / tl; R.dy = ty / tl; R.dz = tz / tl; R.gap = hypot(x - o.x, y - o.y, z - o.z - o.h - 0.05); R.dist = d[0]; return R;
     },
   };
 }

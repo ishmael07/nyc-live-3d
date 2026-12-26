@@ -127,7 +127,7 @@ export function createDrive(play) {
     out.now = play.now || 0; out.least = settings.get('grip') ? 0 : 0.5; sim.move(c, inp, dt, out); out.least = 0; after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
-  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }
+  function pad() { const g = [...(navigator.getGamepads?.() || [])].find((q) => q); held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const side = !!g?.buttons[15]?.pressed; if (side && !held.side) held.lamp = true; held.side = side; return held; }
   function setHorn(on) { if (on === hornOn) return; hornOn = on; const c = car || play.vehicle; if (!c) return; c.horn = on; play.emit('horn', { car: c, on }); if (on) { play.sound('horn', c); play.folk?.scare?.(c.x + cos(c.h) * 7, c.y + sin(c.h) * 7, 9, 'horn'); for (const o of T().cars) { const l = local(c, o.x, o.y, probe); if (l[0] > 1 && l[0] < 16 && abs(l[1]) < 2.4 && o.stay > 0.6) o.stay = 0.6; } } }
   /** What follows from having moved: lamps, tyres, steam, fear, a way out of a corner. */
   function after(c, dt, v0) {

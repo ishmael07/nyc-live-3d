@@ -3,16 +3,27 @@ import { settings } from '../settings.js';
 const { abs, cos, exp, hypot, max, min, sin, PI } = Math, clamp = (x, a, b) => max(a, min(b, x));
 const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-settings.register({ key: 'cam', label: 'Camera moves', kind: 'choice', default: () => (calm ? 'none' : 'some'), options: [['none', 'None'], ['some', 'Some'], ['full', 'Full']], group: 'Feel', note: 'How much the picture goes with your steps, your landings and with what hits you.' });
+settings.register({ key: 'cam', label: 'Camera moves', kind: 'choice', default: () => (calm ? 'none' : 'little'), options: [['none', 'None'], ['little', 'Little'], ['some', 'Some'], ['full', 'Full']], group: 'Feel', note: 'How much the picture goes with your steps, your landings and with what hits you.' });
 settings.register({ key: 'buzz', label: 'Vibration', kind: 'switch', default: !calm, group: 'Feel', note: 'Phones and gamepads that can do it.' });
-let much = 1; const read = () => { much = { none: 0, some: 1, full: 1.6 }[settings.get('cam')] ?? 1; }; read(); settings.on('cam', read);
-/** How much the camera may move by itself: 0 not at all, 1 as built, 1.6 full. */
+let much = 1; const read = () => { much = { none: 0, little: 0.35, some: 1, full: 1.6 }[settings.get('cam')] ?? 0.35; }; read(); settings.on('cam', read);
+/** How much the camera may move by itself: 0 not at all, 0.35 unless somebody wants more, 1.6 full. */
 export const moves = () => much;
 
+const speed = (() => { try { const v = +JSON.parse(globalThis.localStorage?.getItem('walk') || '{}').look; return v >= 0.4 && v <= 2.5 ? v : 1; } catch { return 1; } })(); // one speed for all: what the phone kept before
+settings.register({ key: 'mouse', label: 'Look speed: mouse', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
+settings.register({ key: 'thumb', label: 'Look speed: thumb and gamepad', kind: 'range', default: speed, options: { min: 0.4, max: 2.5, step: 0.1 }, group: 'Controls' });
+settings.register({ key: 'reach', label: 'Camera distance', kind: 'range', default: 4.15, options: { min: 2.55, max: 6.55, step: 0.05 }, group: 'Controls' });
+/** Lets through what a hand does and holds back what only the browser says: Chrome now and then tells of a mouse that leaps half a screen and back. A sample many times as wide as all before it waits for the next one: when that goes on the same way it was a quick hand, and both count. push(x, y) → [x, y] to turn by. */
+export function createSift() {
+  const O = [0, 0]; let a = 0, b = 0, c = 0, hx = 0, hy = 0, held = false;
+  return { reset() { a = b = c = 0; held = false; }, push(x, y) { const m = hypot(x, y); O[0] = x; O[1] = y; if (held) { held = false; if (m > hypot(hx, hy) * 0.15 && x * hx + y * hy > 0) { O[0] += hx; O[1] += hy; } } else if (m > 90 && m > 7 * max(a, b, c, 8)) { held = true; hx = x; hy = y; O[0] = O[1] = 0; return O; } a = b; b = c; c = m; return O; } };
+}
+/** Radians for a dot of the thumb's way, by how fast it goes (dots a second): fine while it feels its way, farther when it sweeps. */
+export const sweepOf = (v) => 0.0062 * (0.82 + 0.18 * clamp(v / 350, 0, 1) + 0.6 * clamp((v - 500) / 1500, 0, 1));
 /** A stick: what the thumb does (x, y in -1 .. 1) without the slack in the middle and without a jump where that ends. Writes [x, y] with a length of 0 .. 1. */
 export function stick(x, y, out = [0, 0]) { const l = hypot(x, y), r = clamp((l - 0.12) / 0.83, 0, 1); out[0] = l > 1e-6 ? (x / l) * r : 0; out[1] = l > 1e-6 ? (y / l) * r : 0; return out; }
 /** Metres a second on foot for a stick pushed r of the way: a stroll, a walk, and near the rim a jog. on: whether he jogs already (some slack, so that a thumb at the border does not flicker). */
-export const JOG = 0.9, stroll = (r, on = false) => (r > (on ? 0.8 : JOG) ? 2.6 + 0.6 * clamp((r - 0.8) / 0.2, 0, 1) : 0.7 + 1.05 * min(1, r / 0.85));
+export const JOG = 0.9, stroll = (r, on = false) => (r > (on ? 0.8 : JOG) ? 2.6 + 0.6 * clamp((r - 0.8) / 0.2, 0, 1) : 0.6 + 1.35 * min(1, r / 0.88));
 /** The right stick turns slowly near the middle and fast at the rim; held there, faster still. t: seconds at the rim so far. Radians a second. */
 export const sweep = (r, t = 0) => (r > 0 ? r ** 1.7 * (3.2 + clamp((t - 0.25) / 0.4, 0, 1)) : 0);
 

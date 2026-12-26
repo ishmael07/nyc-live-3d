@@ -66,7 +66,7 @@ test('a hydrant is vaulted, a mailbox climbed, a lamp post neither', () => {
   const l = town({ posts: [[0, 1, 0.2, 9]] }); l.run(0.6, { y: 1 }); l.run(0.2, { y: 1 }, true); assert.equal(l.told.length, 0);
 });
 test('over a hood in a run, onto the car from a stand, off with a moving car', () => {
-  const car = { x: 0, y: 3.5, h: 0, l: 4.63, w: 1.85, top: 1.5, v: 0 }, t = town({ cars: [car] }); t.me.place(1.7, 0, 0.15, Math.PI / 2); t.run(0.75, { y: 1, run: true }); t.run(1.3, { y: 1, run: true }, true); assert.ok(t.told.some((q) => q[0] === 'slide'), JSON.stringify(t.told.map((q) => q[0]))); assert.ok(t.me.y > 4.7);
+  const car = { x: 0, y: 3.5, h: 0, l: 4.63, w: 1.85, top: 1.5, v: 0 }, t = town({ cars: [car] }); t.me.place(1.7, 0, 0.15, Math.PI / 2); t.run(0.55 /* he is off faster than he used to be: the same place in front of the car */, { y: 1, run: true }); t.run(1.3, { y: 1, run: true }, true); assert.ok(t.told.some((q) => q[0] === 'slide'), JSON.stringify(t.told.map((q) => q[0]))); assert.ok(t.me.y > 4.7);
   const s = town({ cars: [car] }); s.me.place(1.7, 1.9, 0.15, Math.PI / 2); s.run(0.2, { y: 0.4 }); s.run(2.2, {}, true); assert.ok(s.me.z > 0.85 && s.me.z < 1.1, `on the hood at ${s.me.z}`); s.me.yaw = s.me.heading = Math.PI; s.run(1.2, {}, true); assert.ok(s.me.z > 1.4, `on the roof at ${s.me.z}`);
   const x = s.me.x; for (let i = 0; i < 60; i++) { car.v = 2; car.x += 2 * DT; s.run(DT * 0.9); } assert.ok(s.me.x - x > 1.6, 'carried along'); let fell = false; for (let i = 0; i < 300 && !fell; i++) { car.v = 9; car.x += 9 * DT; s.run(DT * 0.9); fell = s.told.some((q) => q[0] === 'fall'); } assert.ok(fell, 'nobody stands on a fast car for long');
 });
