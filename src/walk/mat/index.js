@@ -1,4 +1,5 @@
 // Surface tiles for walls, roofs and ground: two arrays of 18 layers shared by every material. Grey until the files are there.
+import { pour } from '../assets/pour.js';
 import * as THREE from 'three';
 import raw from '../../../public/data/walk/tones.json';
 import { pictures } from '../assets/index.js';
@@ -39,7 +40,7 @@ async function load({ renderer, base, quality }) {
 }
 /** Waiting uploads, one texture a frame; then the relief fades in. Called by the view once per frame after resetState(). */
 export function flush(renderer) {
-  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), K = MAT.uMatK.value; last = now; if (up[0] && K.x < 1) K.x = Math.min(1, K.x + dt * 2.5); if (up[1] && K.y < 1) K.y = Math.min(1, K.y + dt * 2.5);
+  pour.step(renderer);   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), K = MAT.uMatK.value; last = now; if (up[0] && K.x < 1) K.x = Math.min(1, K.x + dt * 2.5); if (up[1] && K.y < 1) K.y = Math.min(1, K.y + dt * 2.5);
   const w = wait.shift(); if (!w) return; if (w.end) { w.room.forEach(free); return; } if (w.tex) { renderer.initTexture(w.tex); w.slot.value = w.tex; free({ tex: w.tex, mipmaps: w.tex.mipmaps }); return; } const slot = w.i ? MAT.uMatN : MAT.uMatA, r = w.room[w.i]; K.z = w.low ? 1 : 0;
   let t = r.tex; if (!t) {
     t = r.tex = new THREE.CompressedArrayTexture(r.mipmaps, r.mipmaps[0].width, r.mipmaps[0].height, LAYERS, r.format, r.type); t.colorSpace = w.i ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = Math.min(w.low ? 4 : 8, renderer.capabilities.getMaxAnisotropy());

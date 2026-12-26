@@ -62,7 +62,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
       if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } group.add(m); return m;
     }); for (const s of sorts) for (const k of s.rows.keys()) s.dirty.add(k); state = 'here';
   }
-  const ready = (load || (async () => { const at = 'walk/things/', [m, a, n, g] = await Promise.all([loadModel(`${at}things.${q}.mdl`), loadPicture(renderer, `${at}a.${q}.ktx2`, { aniso: low ? 2 : 8 }), loadPicture(renderer, `${at}n.${q}.ktx2`, { srgb: false, aniso: low ? 1 : 4 }), loadPicture(renderer, `${at}g.ktx2`, { srgb: false, repeat: true })]); return [m, { a, n, g }]; }))()
+  const ready = (load || (async () => { const at = 'walk/things/', [m, a, n, g] = await Promise.all([loadModel(`${at}things.${q}.mdl`), loadPicture(renderer, `${at}a.${q}.ktx2`, { aniso: low ? 2 : 8, whole: false }), loadPicture(renderer, `${at}n.${q}.ktx2`, { srgb: false, aniso: low ? 1 : 4, whole: false }), loadPicture(renderer, `${at}g.ktx2`, { srgb: false, repeat: true })]); return [m, { a, n, g }]; }))()
     .then(([m, f]) => { start(m, f); return true; }, (err) => { state = 'none'; console.warn('street things: the models did not come', err); return false; });
   /** The numbers of all copies within some metres: asked for many times a second about the same place (phys/index.js). */
   const close = { v: -1, x: 1e9, y: 0, ids: [] }; function round(x, y, r) {
