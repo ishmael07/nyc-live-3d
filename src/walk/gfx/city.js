@@ -85,7 +85,7 @@ void main(){
   if(door>0.){ vec2 d=vec2(g.x-.5*cell.x,max(vW.z,0.)); vec3 dc=mix(vec3(.09,.05,.03),mix(vec3(.05,.07,.06),vec3(.12,.02,.02),step(.7,fract(vSeed*.37))),step(.45,fract(vSeed*.71)))*(1.-.45*step(abs(abs(d.x)-.2),.012)*step(.25,d.y)); float pane=step(1.95,d.y); ind=mix(ind,mix(dc,vec3(.03),pane)*amb*.3183*.8,door); dir=mix(dir,dc*sunc*.3183*(1.-pane),door); emi+=night*vec3(1.,.7,.4)*.5*pane*door; }
   if(win>.001){
     vec3 tint=st==3.?mix(vec3(.55,.62,.63),wc*2.4,.6):vec3(.9,.95,.93); float hp=hash2(id*vec2(5.3,2.9)+vSeed*.77+vH*19.); vec3 T=vec3(-Ng.y,Ng.x,0.);
-    vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
+    vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); w*=1.-smoothstep(.5,1.4,max(fu,fv)); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
     float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=min((.08+.42*own*own)*uShare.y,.9); vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
 #ifndef CHEAP
     if(office<.5){ float p=(.13+.24*own)*uShare.x; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
@@ -97,7 +97,7 @@ void main(){
 #ifdef CHEAP
     rf=volE(vW+vec3(0.,0.,40.),vec3(0.,0.,1.))*.12;
 #else
-    vec3 R=reflect(-V,Gn); R.z=abs(R.z)*sign(R.z+.001); rf=st==3.&&dist<1600.?mirrored(vW,R,Gn,vTop,night,1.):mirrorSky(vW,R);
+    vec3 R=reflect(-V,Gn); R.z=abs(R.z)*sign(R.z+.001); rf=st==3.&&dist<1600.?mirrored(vW,R,Gn,vTop,night,barred(R,V,dist)):mirrorSky(vW,R);
     if(dist<240.&&glz<.5) rc=room(g,cell,normalize(vec3(rel,1.)),hw+fract(vSeed*.13),rk);
     else if(glz>.5&&dist<150.){ vec2 bp=vec2(vU.x,vW.z)+rel*2.6; float shelf=step(.12,fract(bp.y*1.6))*vno(vec2(bp.x*5.+vSeed,floor(bp.y*1.6)*7.)); rc=mix(vec3(.5,.42,.33),mix(vec3(.6,.25,.2),vec3(.25,.4,.5),hash2(floor(vec2(bp.x*3.,bp.y*1.6)))),.45)*(.25+.9*shelf); rc=mix(rc,vec3(.3,.27,.24),step(bp.y,.15)); rk=.5; } // goods on shelves
 #endif
