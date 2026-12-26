@@ -21,6 +21,7 @@ import { Buses } from './live/buses.js';
 import { Timetable, nyParts } from './live/timetable.js';
 import { createMarkers } from './live/markers.js';
 import { createStructure } from './live/structure.js';
+import { trueRails } from './walk/levels/true.js'; import { hills } from './height.js';
 import { createEntrances } from './live/entrances.js';
 import { createTunnel } from './live/tunnel.js';
 import { createParked } from './city/parked.js';
@@ -116,6 +117,7 @@ async function boot() {
   // ------------------------------------------------------------------ 3D scene
   const sc = createSceneLayer({ env });
   const buildings = createBuildings({ map, env, quality, dataUrl: `${BASE}data/map/` });
+  hills.start({ base: `${BASE}data/map/`, on: /[?&]hills=1/.test(location.search) }); await trueRails(net, `${BASE}data/map/`).catch(() => 0); // on the hills only: the tracks at their true heights
   const struct = createStructure({ data: structure, net, env }), entrances = createEntrances({ data: looks, net, env, plates: struct.plates, low: quality === 'low' });
   const parked = createParked({ map, low: quality === 'low', stops: busStops });
   const vehicles = createVehicles({ map, env, quality });

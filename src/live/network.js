@@ -1,4 +1,5 @@
 // Static subway network: stations, track geometry between stops, stopping patterns.
+import { hills } from '../height.js';
 import { LIFT } from '../city/spans.js'; // on foot trains cross the great bridges as high as the real ones
 /* Stations in the open that platforms.json does not have and that differ from two tracks with a platform on either side: tracks, platforms between them, platforms beside them (from the lie of the tracks in OpenStreetMap). */
 const OPEN = {}; for (const [p, l] of [[[3, 2, 0], '208 213 409 608 F35'], [[2, 1, 0], '257 401 718 R09 L28 M04 M06 S09 S20 S29 S30 F39'], [[2, 0, 2], '201 251 252 254 255 J20 J22 M09'], [[3, 0, 2], 'M16'], [[4, 0, 2], 'D29 D30 D38 N08'], [[4, 2, 0], 'D31 D35 D40']]) for (const id of l.split(' ')) OPEN[id] = p;
@@ -184,7 +185,7 @@ export class Path {
     const w = d[i + 1] - d[i] || 1, u = (s - d[i]) / w, a = i * 3;
     out[0] = f[a] + (f[a + 3] - f[a]) * u; out[1] = f[a + 1] + (f[a + 4] - f[a + 1]) * u;
     const uz = u < 0 ? 0 : u > 1 ? 1 : u;
-    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on) LIFT.at(out);
+    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on && !LIFT.at(out) && this.net.high && out[2] > 1.2) out[2] = (f[a + 2] + hills.h(f[a], f[a + 1])) * (1 - uz) + (f[a + 5] + hills.h(f[a + 3], f[a + 4])) * uz - hills.h(out[0], out[1]); /* on the hills straight from point to point, whatever the ground does below */
     return out;
   }
 }
