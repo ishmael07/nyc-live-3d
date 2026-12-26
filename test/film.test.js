@@ -49,6 +49,12 @@ test('the blue of a clear sky has the hue it has on photos, not a violet one; as
     for (const [r, b] of [[0.87, 1.12], [0.84, 1.25], [0.78, 1.4], [0.7, 1.7]]) for (const k of [0.3, 0.6, 1]) { const q = g(r * k, k, b * k), h = hue(q); assert.ok(h > 199 && h < 217, `sky ${r} ${b} at ${k}: hue ${h.toFixed(0)}, ${q.map((v) => (v * 255).toFixed(0))}`); if (b === 1.4 && k < 0.5) assert.ok(sat(q) > 0.27 && sat(q) < 0.6, `sky as blue as on photos: ${sat(q).toFixed(2)}`); }
     const paint = hue(g(0.02, 0.05, 0.4)); assert.ok(paint > 214 && paint < 236, `a blue car stays blue: ${paint.toFixed(0)}`); const skin = hue(g(0.3, 0.17, 0.11)); assert.ok(skin > 8 && skin < 32, `skin ${skin.toFixed(0)}`); }
 });
+test('jeans in the shade are a muted blue, grass under a lamp is no neon, a bright red screen is red and not pink', () => {
+  const o = [0, 0, 0], sat = (c) => 1 - Math.min(...c) / Math.max(...c), film = (s) => { const p = printOf(s), f = curve(p.a, p.d, p.mid, p.top); return (k, ...c) => develop(...c.map((v) => v * k), p, f, o).slice(); }, day = film({}), night = film({ night: 1 });
+  for (const c of [[0.0252, 0.0437, 0.0844], [0.0185, 0.0343, 0.0685]]) for (const k of [1, 2, 3]) { const q = day(k, c[0] * 0.85, c[1], c[2] * 1.25); assert.ok(sat(q) < 0.7 && q[0] > 0.06, `jeans ${q.map((v) => (v * 255).toFixed(0))}`); }
+  for (const k of [0.1, 0.2, 0.4]) { const q = night(k, 0.6, 0.8, 0.25); assert.ok(sat(q) < 0.68 && q[1] > q[2], `grass ${q.map((v) => (v * 255).toFixed(0))}`); }
+  for (const k of [1, 1.5, 2]) { const q = night(k, 1, 0.03, 0.02); assert.ok(q[0] > 0.85 && Math.max(q[1], q[2]) < 0.4, `red ${q.map((v) => (v * 255).toFixed(0))}`); }
+});
 test('at dusk the lamps already burn while the sky says it is dark: the eye may close as far as their light asks for', () => {
   let last = 1; for (const night of [0, 0.1, 0.3, 0.5, 0.7, 0.82, 0.95, 1]) { const a = eyeOf({ night, open: night ? 6 / Math.max(0.12, 0.6 * (1 - night) ** 3) : 3 }), low = a.open / 2 ** a.room; assert.ok(a.goal <= last + 1e-9, `never brighter for less light: ${night}`); last = a.goal; if (night > 0.6) assert.ok(low < 2.2, `at ${night} the eye cannot close below ${low.toFixed(2)}`); assert.ok(a.hi >= 8 - 1e-9 && a.lo <= 0.3); }
   const n = picture({ ...SHOTS.night, night: 0.82, open: 50 }); assert.ok(n.mean > 0.2 && n.mean < 0.38, `a lamplit street a quarter of an hour after sunset: ${n.mean.toFixed(3)}`);
