@@ -20,7 +20,7 @@ export function walls(c, touch, rough = 0.32) {
   const b = c.b || body(c), H = hull(c), im = 1 / b.m, ii = 1 / b.i; Q[0] = c.x; Q[1] = c.y; if (!touch(Q, hypot((c.len || c.l) / 2, c.w / 2) + 0.05)) return null; let any = false; blow.speed = blow.rub = 0;
   for (let it = 0; it < 2; it++) { let hit = false; for (let k = 0; k < H.length; k += 3) {
     const cs = cos(c.h), sn = sin(c.h), ox = H[k] * cs - H[k + 1] * sn, oy = H[k] * sn + H[k + 1] * cs, r = H[k + 2]; Q[0] = c.x + ox; Q[1] = c.y + oy; if (!touch(Q, r)) continue; const dx = Q[0] - c.x - ox, dy = Q[1] - c.y - oy, d = hypot(dx, dy); if (d < 1e-5) continue; hit = any = true; const nx = dx / d, ny = dy / d, rx = ox - nx * r, ry = oy - ny * r, cr = rx * ny - ry * nx, soft = im + cr * cr * ii;
-    const p = min(d, 0.6) / soft; c.x += nx * p * im; c.y += ny * p * im; c.h += clamp(p * cr * ii, -0.12, 0.12); // out of it: partly by moving, partly by turning
+    const p = min(d, 0.6) / soft; c.x += nx * p * im; c.y += ny * p * im; c.h += clamp(p * cr * ii, -0.015, 0.015); // out of it: partly by moving, partly by turning
     const ux = b.vx - b.yr * ry, uy = b.vy + b.yr * rx, vn = ux * nx + uy * ny; if (vn >= 0) continue; const e = vn < -0.8 ? springy(vn) : 0, j = (-(1 + e) * vn) / soft, tx = -ny, ty = nx, vt = ux * tx + uy * ty, ct = rx * ty - ry * tx, jt = clamp(-vt / (im + ct * ct * ii), -rough * j, rough * j);
     shove(b, nx * j + tx * jt, ny * j + ty * jt, rx, ry, im, ii); b.yr = clamp(b.yr, -5, 5); blow.rub = max(blow.rub, abs(vt)); if (-vn > blow.speed) { blow.speed = -vn; blow.x = c.x + rx; blow.y = c.y + ry; blow.nx = nx; blow.ny = ny; }
   } if (!hit) break; }
