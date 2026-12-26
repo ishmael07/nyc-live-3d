@@ -1,7 +1,7 @@
 // Surface tiles for walls, roofs and ground: two arrays of 18 layers shared by every material. Grey until the files are there.
 import * as THREE from 'three';
 import raw from '../../../public/data/walk/tones.json';
-import { dataUrl } from '../../city/source.js';
+import { pictures } from '../assets/index.js';
 import { parseTones } from './tones.js';
 import { PARTS, LAYERS, roomFor, place } from './parts.js';
 import { PAGE } from '../ground/cells.js';
@@ -21,18 +21,17 @@ const wait = [], up = [0, 0], TRIES = 6, pause = (n) => 5000 * 1.7 ** n; let las
 export function loadMaterials(o, n = 0) { return (busy ||= load(o).catch((e) => { console.info('Surface tiles are missing, walls stay plain:', e?.message || e); busy = null; if (n < TRIES) setTimeout(() => loadMaterials(o, n + 1), pause(n)); return false; })); }
 async function load({ renderer, base, quality }) {
   const mine = ++round;
-  const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js'), q = quality === 'low' ? 'low' : 'high', mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (/^(blob|data):/.test(u) ? u : dataUrl(u)));
-  const ld = new KTX2Loader(mgr).setTranscoderPath(`${base}basis/`).setWorkerLimit(2).detectSupport(renderer), room = [null, null];
+  const q = quality === 'low' ? 'low' : 'high', ld = pictures(renderer), room = [null, null];
   const get = async (k, part) => { const t = await ld.loadAsync(`${base}mat/${k}${part}.${q}.ktx2`); return { format: t.format, type: t.type, mipmaps: t.mipmaps, layers: t.image.depth }; };
   const part = async (p) => {
     const t = await Promise.all(['a', 'n'].map((k) => get(k, p))); t.forEach((x, i) => { room[i] ||= roomFor(x); }); if (!t.every((x, i) => place(room[i], x, p))) throw new Error(`part ${p} does not fit`);
     wait.push({ p, i: 0, room, low: q === 'low' }, { p, i: 1, room, low: q === 'low' });
   };
-  try { await part(0); } catch (e) { ld.dispose(); throw e; }
+  await part(0);
   // irons, marks, sprayed signs, leaves: without them the streets are only plainer
   const floor = async () => { for (const [k, slot] of [['a', MAT.uGndA], ['n', MAT.uGndN]]) { const t = await ld.loadAsync(`${base}mat/ground_${k}.${q}.ktx2`); if (mine !== round) return t.dispose(); t.colorSpace = k === 'a' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(q === 'low' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; wait.push({ tex: t, slot }); } };
   try { await floor(); } catch (e) { console.info('Covers and road marks are missing:', e?.message || e); }
-  const rest = (n) => part(1).then(() => ld.dispose(), (e) => { if (mine !== round) return ld.dispose(); console.info('Some surface tiles are missing:', e?.message || e); if (n < TRIES) return setTimeout(rest, pause(n), n + 1); wait.push({ room, end: true }); ld.dispose(); }); rest(0);
+  const rest = (n) => part(1).catch((e) => { if (mine !== round) return; console.info('Some surface tiles are missing:', e?.message || e); if (n < TRIES) return setTimeout(rest, pause(n), n + 1); wait.push({ room, end: true }); }); rest(0);
   // a lost context takes the pictures with it: fetch them again (the files come out of the cache)
   renderer.domElement.addEventListener('webglcontextrestored', () => { wait.length = 0; up.fill(0); MAT.uMatK.value.set(0, 0, 0, 0); MAT.uMatA.value = plainA; MAT.uMatN.value = plainN; MAT.uGndA.value = bareA; MAT.uGndN.value = bareN; busy = null; loadMaterials({ renderer, base, quality }); }, { once: true });
   return true;

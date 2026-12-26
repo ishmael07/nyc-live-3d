@@ -28,8 +28,14 @@ export function lean(t, fetchAgain) {
   }; return t;
 }
 /** A .ktx2 file as a texture (or an array of textures). srgb: colours, not numbers. */
+/** The one decoder of .ktx2 files for the whole page: every other would fetch the same program again and start workers of its own. */
+function decoder(renderer) {
+  if (!ktx) { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); ktx = new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); } return ktx;
+}
+/** For who opens the files himself: mat/index.js, posters.js. */
+export const pictures = (renderer) => { const k = decoder(renderer); return { loadAsync: (url) => count(k.loadAsync(url)) }; };
 export const loadPicture = (...a) => count(picture(...a));
 async function picture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
-  if (!ktx) { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); ktx = new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); }
+  decoder(renderer);
   const fetchIt = () => again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }), t = lean(await fetchIt(), fetchIt); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 }
