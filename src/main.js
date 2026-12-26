@@ -149,6 +149,7 @@ async function boot() {
       if ((walk?.active || (showBuses && !focus)) && zoom > 11.2 && !ctx.tunnel && !walk?.inside) for (const b of bus.list) {
         const mine = b === walk?.riding; let bdt = dt, by = 1e9; if (walk?.active) { const dx = b.x - EX, dy = b.y - EY; by = dx * dx + dy * dy; if (!mine && by > 8.1e5 && b !== tracked) { if (k++ % 120 === turn) { bus.step(b, now, Math.min(8, (t - (b.tk || t)) / 1000), false); b.tk = t; } continue; } bdt = Math.min(1, (t - (b.tk || t)) / 1000); b.tk = t; } // no bus further than 900 m is drawn or asks for its route
         const q0 = project(P, b.x, b.y, 0), seen = mine || (q0 && Math.abs(q0[0]) < 1.4 && Math.abs(q0[1]) < 1.4) || by < 3600;
+        b.eyed = mine ? 40 : seen && (!walk?.active || by < 90000) ? 240 : 0; if (b.rest && !b.eyed) { const g = project(P, b.gx, b.gy, 0); if (g && Math.abs(g[0]) < 1.1 && Math.abs(g[1]) < 1.1 && Math.hypot(b.gx - EX, b.gy - EY) < 300) b.eyed = 240; } // one that has to start anew elsewhere waits until nobody looks
         if (!mine) bus.step(b, now, bdt, (seen || by < 62500) && zoom > 14.2); if (!seen) continue; const near = zoom > 15.4;
         if (b.astray && !mine && walk?.active) continue; // its street is not known yet: it would glide through the houses
         if (sc3) BL.push(busDraw(b)); if (riding || near && Math.hypot(b.x - ctx.eye.x, b.y - ctx.eye.y) > busReach) continue;

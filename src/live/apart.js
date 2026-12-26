@@ -4,6 +4,8 @@ import { pickClass, carClass } from '../vehicles/fleet.js';
 const SEE = 1600 /* metres ahead */, TAIL = 270 /* so long a train that has left still counts at the stop */, AIR = 25 /* metres between two trains */;
 /** Half the length of a train, metres. */
 export const halfLong = (t) => (t._half ||= (() => { const f = (t._fleet ||= pickClass(t.route, t.tripId || t.id)); return (f.cars * carClass(f.cls).len) / 2; })());
+/** Two stops that lie on the same rails under two names (Queensboro Plaza has one for the 7 and one for the N and W) are one stop here. */
+const same = (net, id) => { const s = net?.stops[id]; if (!s) return id; if (!s.on) { s.on = id; for (const o of net.complexes?.[s.c] || []) { const q = net.stops[o]; if (o < s.on && q.x === s.x && q.y === s.y && q.z === s.z && s.z > 0) s.on = o; } } return s.on; };
 /** Gives each train its forerunner: t.lead = { o, j: common stop on the way of o, i: on the way of t, gap }. Call it every one or two seconds. */
 export function follow(trains, now) {
   const all = [...trains];
@@ -12,7 +14,7 @@ export function follow(trains, now) {
     t.lead = null; const P = t.path; if (!P || !t.times) continue; const d = (t._at = t.dist ?? t.target(now)), n = P.ids.length; let seen = 0;
     for (let i = 0; i < n; i++) {
       const go = P.at[i] - d; if (go < -TAIL) continue; if (go > SEE && seen) break; if (go > -2) seen++;
-      const key = `${P.ids[i]}${t.dir}${P.cs[i] ? P.cs[i].own : ''}`, l = at.get(key) || at.set(key, []).get(key), here = Math.abs(go) < 100 || go < 0;
+      const key = `${same(P.net, P.ids[i])}${t.dir}${P.cs[i] ? P.cs[i].own : ''}`, l = at.get(key) || at.set(key, []).get(key), here = Math.abs(go) < 100 || go < 0;
       l.push({ t, i, go, here: here && !(i === 0 && t.times[0][1] - now > 60), out: t.times[i][1] });
     }
   }

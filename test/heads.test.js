@@ -14,3 +14,4 @@ async function count(...ll) {
 }
 test('Park Avenue in Brooklyn, under the highway: every way in has its light', async () => { for (const p of [[-73.9745, 40.6975], [-73.9615, 40.6968], [-73.9803, 40.6978]]) { const [all, none, behind] = await count(...p); assert.ok(all > 20); assert.equal(none, 0); assert.equal(behind, 0); } });
 test('Morningside Avenue, Bedford Avenue: the light hangs beyond the line, not behind whoever waits at it', async () => { for (const p of [[-73.952778, 40.803172], [-73.953253, 40.714195]]) { const [all, none, behind] = await count(...p); assert.ok(all > 20); assert.deepEqual([none, behind], [0, 0]); } });
+test('3rd Avenue under the highway in Brooklyn, the terminal of the ferry on Staten Island: no crossing without a light', async () => { for (const p of [[-74.018586, 40.643714], [-74.075183, 40.642328]]) { const [all, none, behind] = await count(...p); assert.ok(all > 20); assert.deepEqual([none, behind], [0, 0]); } });

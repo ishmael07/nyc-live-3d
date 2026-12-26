@@ -1,0 +1,5 @@
+// The street is filled with cars at once when it opens, some of them at speed: nobody may begin inside another, whatever the dice say.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { city } from './fixtures/street.mjs';
+test('nobody stands in anybody at Times Square, however the dice fall', async () => { // one who came along at speed two metres behind a queue slid into its last car: 38 to 50 looks at two cars in each other, now and then
+  const real = Date.now; for (const seed of [3, 4]) { Date.now = () => 1798300000000 + seed * 7919; try { const W = await city(-73.98565, 40.75795, { yaw: 1.25, buses: () => [] }); W.clock(14); let hits = 0; W.run(9, (i) => { if (i % 30) return; const T = W.traffic.cars; for (let a = 0; a < T.length; a++) for (let b = a + 1; b < T.length; b++) if (Math.hypot(T[a].x - T[b].x, T[a].y - T[b].y) < (T[a].len + T[b].len) / 2 - 0.8 && Math.cos(T[a].h - T[b].h) > 0.9 && Math.abs((T[b].x - T[a].x) * Math.sin(T[a].h) - (T[b].y - T[a].y) * Math.cos(T[a].h)) < 1) hits++; }); assert.ok(W.traffic.cars.length > 30); assert.equal(hits, 0, `seed ${seed}`); } finally { Date.now = real; } }
+});
