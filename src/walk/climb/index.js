@@ -8,7 +8,7 @@ const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PI
 const STREET = /\b(St|Pl|Ave?|Avenue|Ter|Rd|Ln|Stwy|Way|Ct|Street|Place)$/i, OLD = /Park|Highbridge|Garvey|Path/i;
 
 /** material(): the look of raised roads (levels/look.js), once it is there. */
-export function createClimb({ low, material, open = () => 1 /* how much rock may show at a place, 0 on pavement; null as long as nobody knows */ }) {
+export function createClimb({ low, material, lamps = null, open = () => 1 /* how much rock may show at a place, 0 on pavement; null as long as nobody knows */ }) {
   const group = new THREE.Group(), tiles = new Map(), cells = new Map(), NEAR = low ? 45 : 110, FAR = low ? 260 : 620; group.name = 'step streets and walls'; let more = false, last = [1e9, 0], list = [], beat = 0, job = null, near = [], nx = 1e9, ny = 0;
   const ground = (x, y) => hills.true(x, y), xy = (X, Y) => [X * SIZE - OFFSET[0], Y * SIZE - OFFSET[1]];
   /** What lies in one square, once the heights in it and round it are there; null before. */
@@ -32,11 +32,11 @@ export function createClimb({ low, material, open = () => 1 /* how much rock may
   function close(x, y) { if (abs(x - nx) + abs(y - ny) > 12) { nx = x; ny = y; near = []; near.W = []; over(x, y, 170, (t) => { for (const D of t.S) if (x > D.x0 - 25 && x < D.x1 + 25 && y > D.y0 - 25 && y < D.y1 + 25) near.push(D); for (const L of t.W) for (const q of L) if (min(q.ax, q.bx) < x + 25 && max(q.ax, q.bx) > x - 25 && min(q.ay, q.by) < y + 25 && max(q.ay, q.by) > y - 25) near.W.push(q); }); } return near; }
   /** One piece, bit by bit, so that no picture waits for it. */
   function* mesh(c, fine) {
-    const M = new Bag(); for (const D of c.S) { drawStairs(M, D, ground, fine, low); yield 0; } for (const L of c.W) { drawWall(M, L, fine); yield 0; } if (!low || fine) { const L = ledges(c); yield 0; yield* rocks(M, L, CELL, ground, steep, free(c), fine); } if (!M.c) return null; const d = M.done(), g = new THREE.BufferGeometry(), P = d.pos; yield 0; for (let i = 0; i < P.length; i += 3) { if (i % 6000 === 5997) yield 0; P[i + 2] -= ground(P[i], P[i + 1]); P[i] -= c.x; P[i + 1] -= c.y; }
+    const M = new Bag(), light = (M.lights = []); for (const D of c.S) { drawStairs(M, D, ground, fine, low); yield 0; } for (const L of c.W) { drawWall(M, L, fine); yield 0; } if (!low || fine) { const L = ledges(c); yield 0; yield* rocks(M, L, CELL, ground, steep, free(c), fine); } if (!M.c) return null; const d = M.done(), g = new THREE.BufferGeometry(), P = d.pos; yield 0; for (let i = 0; i < P.length; i += 3) { if (i % 6000 === 5997) yield 0; P[i + 2] -= ground(P[i], P[i + 1]); P[i] -= c.x; P[i + 1] -= c.y; }
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('kind', new THREE.BufferAttribute(d.kind, 4)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('ext', new THREE.BufferAttribute(d.ext, 4)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material()); m.position.set(c.x, c.y, 0); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.userData.still = true; m.castShadow = m.receiveShadow = true; m.userData.cast = fine ? 0b1111 : 0b1100; m.name = `slope ${c.x | 0} ${c.y | 0}`; m.visible = false; group.add(m); return m;
+    const m = new THREE.Mesh(g, material()); m.position.set(c.x, c.y, 0); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.userData.still = true; m.castShadow = m.receiveShadow = true; m.userData.cast = fine ? 0b1111 : 0b1100; m.name = `slope ${c.x | 0} ${c.y | 0}`; m.visible = false; group.add(m); if (fine && light.length) lamps?.add(name(c), light); return m;
   }
-  const wipe = (c, k) => { if (!c[k]) return; c[k].removeFromParent(); c[k].geometry?.dispose(); c[k] = null; };
+  const name = (c) => `stairs ${c.x | 0} ${c.y | 0}`, wipe = (c, k) => { if (!c[k]) return; if (k === 'near') lamps?.drop?.(name(c)); c[k].removeFromParent(); c[k].geometry?.dispose(); c[k] = null; };
   const api = {
     group, close,
     /** Goes with the player: a millisecond of building in a frame at the most. */
