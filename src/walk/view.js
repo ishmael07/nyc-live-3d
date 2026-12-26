@@ -27,8 +27,8 @@ import { createTimer } from './gfx/timer.js';
 import { createWarm } from './gfx/warm.js';
 import { big, cut, squares, inView, around } from './gfx/split.js';
 
-/** From how near things are drawn, metres. close: something may stand right before the eye (first person, a cabin, a room, a wall behind the player). Elsewhere the depth is two and a half times finer, so that what lies on a wall far away does not flicker. */
-export const nearest = (close) => (close ? 0.12 : 0.3);
+/** From how near things are drawn, metres. close: something may stand right before the eye (first person, a cabin, a room, a wall behind the player). Elsewhere the depth is 1.7 times finer, so that what lies on a wall far away does not flicker. Not more: eye.js keeps the lens 22 cm from every wall, and the corner of the picture must not reach into it. */
+export const nearest = (close) => (close ? 0.12 : 0.2);
 const TIER = { high: { shaft: { SHS: 12, REACH: '420.' }, scale: 0.65 /* two hundredths less than before pay for the light that bounces */, ao: { AO: 1, SL: 2, ST: 4, CT: 10 }, bloom: 6, glow: 1 /* the finest picture of the glow that is put together: half of a half is fine enough for something that is soft */,
     bounce: { DIV: 2, RAYS: 1, STEPS: 9, TINT: '.6' }, lay: { LONG: '24.' }, spread: { TAPS: 8, WIDE: '5.' }, reach: 9, mirror: { SK: 2, ITER: 48 }, rough: 0.42 },
   // for strong graphics cards: every point of the screen, more and longer rays, mirror images as fine as the picture
