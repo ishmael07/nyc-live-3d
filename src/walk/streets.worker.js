@@ -14,6 +14,7 @@ import { works, porches } from './ground/pieces.js';
 import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
 import { readFacts, lay, between, pads } from './facts.js';
+import { terraces } from './ground/terraces.js';
 import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
 import { year } from '../year.js';
@@ -52,7 +53,7 @@ function forest(t, F, mapped, solid) {
 const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`; try { const d = await file('streets.pmtiles').getZxy(Z, tx, ty); tries.delete(k); return d; } catch (e) { const n = (tries.get(k) || 0) + 1; tries.set(k, n); if (n < 4) throw e; setTimeout(() => tiles.delete(k), 60000); return null; } }
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   const [d, sd, fd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty), file('facts.pmtiles').getZxy(Z, tx, ty).catch(() => null)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
-  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); const near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); terraces(t, F); const near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
   const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
   const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };

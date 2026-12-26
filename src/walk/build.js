@@ -106,6 +106,12 @@ export function mendRamps(sv) {
   });
   return sv;
 }
+/** A square inside a park is paved: the map gives the whole park as park and the square on top of it, and grass grew on the terraces round the fountains. A bed or a lawn that is smaller than the square it lies in stays green. */
+function pavedSquares(t, squares, green) {
+  if (!squares.length) return; const M = TN * TN, m = new Float32Array(M), box = (g) => { const r = g.rings[0], b = [1e9, 1e9, -1e9, -1e9]; let a = 0; for (let i = 0, n = r.length, p = n - 2; i < n; p = i, i += 2) { b[0] = Math.min(b[0], r[i]); b[1] = Math.min(b[1], r[i + 1]); b[2] = Math.max(b[2], r[i]); b[3] = Math.max(b[3], r[i + 1]); a += r[p] * r[i + 1] - r[i] * r[p + 1]; } return [...b, Math.abs(a / 2)]; };
+  cover(squares, m); const B = squares.map(box), own = t.land.filter((g) => { if (g.k === 'park' || g.k === 'yard' || !GREEN.has(g.k) && !(g.k === 'pitch' && g.s !== 'court')) return false; const [a, b, c, d, area] = box(g), x = (a + c) / 2, y = (b + d) / 2; return B.some((q) => q[4] > area && x > q[0] && x < q[2] && y > q[1] && y < q[3]); }), keep = new Float32Array(M); if (own.length) cover(own, keep);
+  for (let i = 0; i < M; i++) if (m[i] > 0 && green[i] > 0) green[i] = Math.min(green[i], Math.max(1 - m[i], keep[i]));
+}
 export function tileField(t, sv = null) {
   const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0)); // motorway viaducts and the great bridges stay out of the way of the streets below
   const o = sv && outline(mendRamps(sv)), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
@@ -118,9 +124,9 @@ export function tileField(t, sv = null) {
   const tar = new Float32Array(M).fill(3); strips(t.roads.filter((r) => !isStreet(r) && r.c !== 'pedestrian' && r.s !== 't'), (r) => (r.w || 4) / 2, 3, { a: tar });
   const zero = () => new Float32Array(M), green = zero(), sand = zero(), plaza = zero(), lot = zero(), wet = zero(), wood = zero(), L = (...k) => t.land.filter((g) => k.includes(g.k));
   cover(t.land.filter((g) => GREEN.has(g.k) || (g.k === 'pitch' && g.s !== 'court')), green); pave(green, road); cover(L('sand'), sand); cover(L('wood', 'scrub'), wood); cover(L('plaza', 'pier'), plaza); cover(L('parking', 'playground').concat(t.land.filter((g) => g.k === 'pitch' && g.s === 'court')), lot); cover(t.water.filter((w) => w.k !== 'pool'), wet);
-  if (sv) cover(sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p) })), plaza); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
+  const squares = L('plaza').concat(sv ? sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => ({ rings: g.rings.map((q) => q.p), city: true })) : []); cover(squares.filter((g) => g.city), plaza); pavedSquares(t, squares, green); const pier = zero(); cover(L('pier'), pier); const span = new Float32Array(M).fill(1); strips(t.paths.filter(footbridge), () => 1.7, 1, { a: span }); const fresh = t.water.filter((w) => w.k === 'fresh'), lake = fresh.length ? zero() : null; if (lake) cover(fresh, lake); let hasWater = false; for (let i = 0; i < M; i++) { if (pier[i]) wet[i] = Math.max(0, wet[i] - pier[i]); if (span[i] < H) wet[i] = Math.min(wet[i], clamp(0.5 + span[i] / H, 0, 1)); if (wet[i] > 0) hasWater = true; }
   const decks = real && hasWater ? under(t, road, wet, streets) : null;
-  const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) plaza[i] = 1;
+  const mall = new Float32Array(M).fill(0.6); strips(t.roads.filter((r) => r.c === 'pedestrian'), (r) => (r.w || 6) / 2, 0.6, { a: mall }); for (let i = 0; i < M; i++) if (mall[i] < 0) { plaza[i] = 1; green[i] = 0; }
   return { x0: t.x0, y0: t.y0, rocks: rocksOf(t.land), road, path, tar, green, wood, sand, plaza, lot, wet, lake, hasWater, geo: o, sv, old, decks, net: junctions(t, streets, real ? sampler(road) : null, sv) };
 }
 /** 1 where a building stands (tile grid), slightly generous so that nothing is placed inside a wall. */
