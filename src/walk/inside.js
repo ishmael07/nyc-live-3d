@@ -38,9 +38,9 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
     h = { ...b, id, group, X: 0, Y: 0, count: bullets.length + ways.length * 2 }; halls.set(id, h); while (halls.size > 4) { const [k, old] = halls.entries().next().value; if (old === S?.hall) break; halls.delete(k); bin(old); } return h;
   }
   const hallWorld = {
-    room: 2.7, get top() { const h = S.hall, s = me.y - h.Y; return HALL_Z + (s < h.S0 || s > h.S1 ? h.floor + 2.3 + this.climb(s) : h.H); },
+    room: 2.7, get top() { const h = S.hall, s = me.y - h.Y; return HALL_Z + (s < h.S0 || s > h.S1 ? h.floor + 2.3 + hallWorld.climb(s) : h.H); },
     climb(s) { const h = S.hall; return s < h.S0 ? (h.S0 - s) * STAIR * (h.rise ? -1 : 1) : s > h.S1 ? (s - h.S1) * STAIR * (h.rise ? 1 : -1) : 0; },
-    height(x, y) { return HALL_Z + S.hall.floor + this.climb(y - S.hall.Y); },
+    height(x, y) { return HALL_Z + S.hall.floor + hallWorld.climb(y - S.hall.Y); },
     /** The step as it is drawn, for the feet: the player himself goes up and down on a plane. */
     tread(x, y) { const h = S.hall, s = y - h.Y, a = s < h.S0 ? h.S0 - s : s - h.S1; return HALL_Z + h.floor + (a > 0 ? Math.min(17, Math.floor(a / GOING) + 1) * RISE * (s < h.S0 === !h.rise ? 1 : -1) : 0); },
     collide(q, r) { const h = S.hall, p = { l: q[0] - h.X, s: q[1] - h.Y }, s0 = p.s; let hit = false; for (let k = 0; k < 2; k++) for (const b of h.boxes) hit = out4(p, b[0], b[1], b[2], b[3], Math.min(r, 0.27)) || hit;
@@ -68,8 +68,8 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
   const platWorld = {
     get room() { return 2.6; }, get top() { return S.open ? null : S.z + (S.up ? 6.6 : 4.35); },
     onStair(q) { if (S.open) return null; const sec = tunnel.section(q.s), p = sec && stripOf(S, sec), t = p && stairOf(p, false), a = q.s - S.at; return t && Math.abs(q.l - t.x) < t.w / 2 + 0.05 && Math.abs(a) > 23.9 && Math.abs(a) < 30.6 ? Math.abs(a) - 24 : null; },
-    height(x, y) { frame(S.path, x, y, S.s, F); const k = this.onStair(F); return F.z + S.floor + (k != null && S.up ? Math.max(0, k + 0.25) * STAIR : 0); },
-    tread(x, y) { frame(S.path, x, y, S.s, F); const k = this.onStair(F); return F.z + S.floor + (k != null && S.up ? Math.min(21, Math.floor((k - FIRST) / GOING) + 1) * RISE : 0); },
+    height(x, y) { frame(S.path, x, y, S.s, F); const k = platWorld.onStair(F); return F.z + S.floor + (k != null && S.up ? Math.max(0, k + 0.25) * STAIR : 0); },
+    tread(x, y) { frame(S.path, x, y, S.s, F); const k = platWorld.onStair(F); return F.z + S.floor + (k != null && S.up ? Math.min(21, Math.floor((k - FIRST) / GOING) + 1) * RISE : 0); },
     collide(q, r) {
       const lane = gateAt(q[0], q[1], S.lane); S.lane = null;
       if (lane && lane.v < lane.g.hw + 0.3) { const { g, c, s } = lane, u = clamp(lane.u, g.u - g.half + 0.27, g.u + g.half - 0.27), v = lane.v * g.sg; q[0] = g.x + c * u - s * v; q[1] = g.y + s * u + c * v; S.lane = g; if (lane.v < g.hw - 0.28) S.enter = g; return false; }
