@@ -1,13 +1,14 @@
 // How a car moves: engine and gears, four wheels that each turn, carry their share of the weight and hold as well as the road lets them (tyre.js), brakes with ABS, a hand brake that lets the back step out, four springs with the body on them.
 // No browser and no three.js in here: numbers in, numbers out, so that the tests can drive every type for minutes in a blink.
 import { slick, curve, hold, loaded } from './tyre.js';
+import { modelOf, TABLE } from '../../cars/kinds.js'; import { MODELS } from '../../cars/models.js';
 const { min, max, abs, hypot, cos, sin, sign, atan2, atan, exp, sqrt, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), TAU = PI * 2;
 export const wrap = (a) => ((((a + PI) % TAU) + TAU) % TAU) - PI, STEP = 1 / 60;
 const G = 9.81;
 export { slick };
 /** What makes one car another. m kg, L between the axles, a from the middle to the front axle, hp, top m/s, grip of the tyres on dry asphalt, back: grip of the back tyres against the front ones (under 1 the tail is loose),
- *  low: height of the weight, steer: how far the wheels turn (radians) and how quickly, soft: springs, drive: share of the back axle, gears, thirst for revs. */
-const kind = (o) => ({ m: 1500, L: 2.82, a: 1.44, hp: 170, top: 50, grip: 1.06, back: 1.03, low: 0.54, lock: 0.62, quick: 1, soft: 1, rear: 0, gears: 6, brake: 1, idle: 750, red: 6200, tough: 1, ...o });
+ *  low: height of the weight, steer: how far the wheels turn (radians) and how quickly, soft: springs, drive: share of the back axle, gears (1: electric), thirst for revs, bite: how hard it can pull from a stand, in g. */
+const kind = (o) => ({ m: 1500, L: 2.82, a: 1.44, hp: 170, top: 50, grip: 1.06, back: 1.03, low: 0.54, lock: 0.62, quick: 1, soft: 1, rear: 0, gears: 6, brake: 1, idle: 750, red: 6200, tough: 1, bite: 0.5, ...o });
 const SEDAN = kind({}), SUV = kind({ m: 1720, L: 2.69, a: 1.33, hp: 180, top: 48, grip: 1.0, low: 0.64, soft: 1.15 });
 export const KINDS = [
   SEDAN, SUV,
@@ -24,13 +25,22 @@ export const KINDS = [
   kind({ m: 1640, L: 2.76, a: 1.44, hp: 182, top: 50, grip: 1.03, low: 0.58, rear: 0.4 }),
   kind({ m: 1950, L: 2.62, a: 1.4, hp: 270, top: 42, grip: 0.9, back: 0.97, low: 0.78, soft: 1.5, rear: 0.5, tough: 1.5 }),
   kind({ m: 1850, L: 2.92, a: 1.5, hp: 220, top: 47, grip: 0.88, back: 0.9, low: 0.58, lock: 0.66, quick: 0.8, soft: 1.75, rear: 1, gears: 4, red: 4800, tough: 1.25 }), // the old one: a boat on rubber springs, and it likes to go sideways
+  kind({ m: 1760, L: 2.72, a: 1.4, hp: 400, top: 66, grip: 1.12, back: 0.97, low: 0.5, quick: 1.12, soft: 0.95, rear: 1, bite: 0.6 }), // a coupe
+  kind({ m: 1590, L: 2.45, a: 1.24, hp: 380, top: 80, grip: 1.26, back: 1.08, low: 0.44, quick: 1.35, soft: 0.7, rear: 1, bite: 0.8, brake: 1.15 }), // a sports car
 ];
+const own = new Map(), PLAIN = { sedan: 0, small: 1, large: 6, coupe: 15, sports: 16, pickup: 9 };
+/** The numbers of one model (cars/models.js): what is usual for its class, then what it alone has, on the axles its drawing has. A cab has tired springs and a driver who knows its brakes. Those that work keep the numbers of their kind. */
+export function made(name, t) {
+  const M = MODELS[name], I = TABLE[name], cab = t === 2 || t === 3 || t === 7, k = `${name} ${cab}`; if (!M || M.cls === 'work') return null; let K = own.get(k); if (K) return K; const P = KINDS[PLAIN[M.cls]], wb = I ? { L: I.hub[0] - I.hub[1], a: I.hub[0] } : {}; own.set(k, (K = { ...P, m: M.kg, hp: M.hp, top: M.top, ...M.drive, ...wb })); if (cab) { K.soft *= 1.2; K.quick = Math.max(K.quick, 1.12); K.brake = 1.05; } return K;
+}
+/** The numbers of a car: those of its model, or of its kind when it carries no number. */
+export const numbersOf = (c) => (c.no === undefined ? null : made(modelOf(c.t, c.no), c.t)) || KINDS[c.t] || SEDAN;
 /** What lies under the wheels: how much grip is left, and what rolls hard. */
 export const GROUND = { road: [1, 0.013], walk: [0.96, 0.016], grass: [0.62, 0.09] };
 
 /** Gives a car (anything with x, y, h, t) what it needs to be driven. */
 export function body(c) {
-  const K = KINDS[c.t] || SEDAN; if (c.b?.K === K) return c.b; const long = c.len || c.l || 4.8, wide = c.w || 1.85, z = c.z || 0, k = (K.m / 4) * (TAU * 1.3) ** 2 / K.soft, big = K.m > 4000;
+  const K = numbersOf(c); if (c.b?.K === K) return c.b; const long = c.len || c.l || 4.8, wide = c.w || 1.85, z = c.z || 0, k = (K.m / 4) * (TAU * 1.3) ** 2 / K.soft, big = K.m > 4000;
   const b = { K, vx: cos(c.h) * (c.v || 0), vy: sin(c.h) * (c.v || 0), yr: 0, m: K.m, i: (K.m * (long * long + wide * wide)) / 12 * 1.05, z, vz: 0, air: 0, gear: 1, shift: 0, rpm: K.idle, load: 0, spin: 0, slipF: 0, slipR: 0, skid: 0, ax: 0, ay: 0, dipV: 0, leanV: 0, dip: 0, lean: 0, nose: 0, tilt: 0, hop: 0, w: [z, z, z, z], on: false, health: 100, still: 0, slide: 0, wheel: 0, ground: 'road', back: false,
     // springs: stiffness of one, of its damper in and out, of the tyre; roll bars front and back; mass of a wheel with its axle end; the body's own turning mass
     k, cIn: 0.6 * sqrt((k * K.m) / 4), cOut: 0.72 * sqrt((k * K.m) / 4), kt: big ? 5e5 : 2e5, barF: 0.8 * k, barR: 0.5 * k, mu: big ? 90 : 40, iP: K.m * (K.L * K.L * 0.21 + 0.25), iR: K.m * (wide * wide * 0.1 + 0.02), q: wide / 2 - 0.14, up: z, pitch: 0, roll: 0,
@@ -42,7 +52,7 @@ export function settle(c, z = c.z || 0) { const b = c.b; if (!b) return; b.z = b
 /** How far the front wheels turn at most at this speed (radians), for tyres that give mu: a little more than they can hold, so that one can feel where it ends. */
 export const locked = (K, u, mu = K.grip) => min(K.lock, atan((K.L * mu * G) / max(6, u * u)) + 0.02 + curve(mu / K.grip).top * 0.6);
 const tq = (r) => 0.62 + 0.38 * sin(min(1, max(0.06, r)) * PI * 0.72); // torque over the revs, 0..1
-const TOPS = [0, 0.19, 0.33, 0.49, 0.67, 0.84, 1.04], TOPS4 = [0, 0.3, 0.55, 0.82, 1.06]; // where each gear runs out, share of the top speed
+const TOPS = [0, 0.19, 0.33, 0.49, 0.67, 0.84, 1.04], TOPS4 = [0, 0.3, 0.55, 0.82, 1.06], TOPS1 = [0, 1.06]; // where each gear runs out, share of the top speed
 const HILL = [0, 0];
 
 /** One sixtieth of a second (or less). i: { gas 0..1, brake 0..1, steer -1 (left) .. 1 (right), hand } ; w: what the street is like. slick 0.1..1: how well the road holds; grip(x, y, z): the same for the place under one wheel, with what it stands on;
@@ -58,9 +68,9 @@ export function drive(c, i, dt, w) {
   const fast = max(0, au), most = locked(K, u, mu), slipAng = sp > 3 && u > 1 ? atan2(v, u) : 0, free = clamp(-(i.steer || 0) * most + clamp(slipAng, -0.6, 0.6) * (hand ? 0.35 : 0.72) * clamp((sp - 3) / 5, 0, 1), -K.lock, K.lock), way = u > 5 && !hand ? atan2(v + b.yr * A, u) : 0, feel = curve(mean).top * 1.25 + clamp((9 - u) * 0.05, 0, 0.3), want = u > 5 && !hand ? clamp(free, min(way, 0) - feel, max(way, 0) + feel) : free /* the wheel gets light in the hands where the front tyres have no more to give */, rate = (abs(want) < abs(c.steer) ? 5.2 : 3.1) * K.quick * (1 - 0.35 * clamp(fast / 35, 0, 1)) * dt;
   c.steer = (c.steer || 0) + clamp(want - (c.steer || 0), -rate, rate); b.wheel = i.steer || 0;
   // ---- engine and gears
-  const tops = old ? TOPS4 : TOPS, n = tops.length - 1; if (b.shift > 0) b.shift -= dt; let g = b.gear; const topOf = (z) => tops[z] * K.top; const revs = b.back ? au / (0.2 * K.top) : au / topOf(g);
+  const tops = K.gears === 1 ? TOPS1 : old ? TOPS4 : TOPS, n = tops.length - 1; if (b.shift > 0) b.shift -= dt; let g = b.gear; const topOf = (z) => tops[z] * K.top; const revs = b.back ? au / (0.2 * K.top) : au / topOf(g);
   if (!b.back && b.shift <= 0) { const up = 0.62 + 0.33 * gas; if (g < n && revs > up) { b.gear = ++g; b.shift = old ? 0.34 : 0.2; } else if (g > 1 && au / topOf(g - 1) < (gas > 0.9 ? 0.72 : 0.44)) { b.gear = --g; b.shift = 0.12; } }
-  const r = clamp(b.back ? au / (0.2 * K.top) : au / topOf(g), 0, 1.02), P = K.hp * 746 * 0.86; let F = 0; if (!dead && push) { const f = min((P / max(au, 4.2)) * tq(max(r, 0.35)), m * G * 0.5) /* the converter gives it all it can hold from a stand, also up a steep ramp */ * (b.health < 30 ? 0.55 : 1) * (b.shift > 0 ? 0.12 : 1); F = push > 0 ? (u > K.top * 1.02 ? 0 : f * push) : u < -K.top * 0.2 ? 0 : f * 0.62 * push; }
+  const r = clamp(b.back ? au / (0.2 * K.top) : au / topOf(g), 0, 1.02), P = K.hp * 746 * 0.86, pull = K.gears === 1 ? 1 - 0.3 * r /* a motor without gears pulls from the first turn */ : tq(max(r, 0.35)); let F = 0; if (!dead && push) { const f = min((P / max(au, 4.2)) * pull, m * G * K.bite) /* the converter gives it all it can hold from a stand, also up a steep ramp */ * (b.health < 30 ? 0.55 : 1) * (b.shift > 0 ? 0.12 : 1); F = push > 0 ? (u > K.top * 1.02 ? 0 : f * push) : u < -K.top * 0.2 ? 0 : f * 0.62 * push; }
   const still = au < 0.12 && abs(v) < 0.12 && !push && (stop || hand || dead || au < 0.03) && hypot(hill, side) < mu * 0.95, flat = -G * hill, across = -G * side; // it stands, as long as the ground holds it
   // air, what rolls hard, and the engine that holds back; the last two never push it the other way
   const air = -0.42 * u * au * (m / 1500) ** 0.7, holds = roll * m * G + (push || dead || stop ? 0 : m * 0.38 * min(1, 0.2 + 0.8 * mu));
