@@ -1,7 +1,7 @@
 // Map pipeline, step 11: which shops stand in which house. Joins the city's storefront register, the restaurant inspections, the premises licences, the state's lists of food stores and liquor licences
 // and the places of Overture Maps to the house records, and writes public/data/walk/shops.pmtiles: per square and house the names with their trades, how many fronts there are, how many are empty,
 // what kind of shopping street it is, and how deep the sidewalk is before the door.
-//   python3 scripts/shops/fetch.py && node scripts/11_shops.mjs [folders with the lists, .cache/nyc if none]      about 15 minutes, most of it for the depth of the sidewalks (kept in shops-depth.bin)
+//   python3 scripts/shops/fetch.py && node scripts/11_shops.mjs [folders with the lists, .cache/nyc if none]      about 15 minutes, most of it for the depth of the sidewalks (kept in shops-depth.json per square, as long as its houses stay the same)
 import fs from 'node:fs'; import zlib from 'node:zlib'; import readline from 'node:readline';
 import { PMTiles, zxyToTileId } from 'pmtiles';
 import { toLocal } from '../src/geo.js';
@@ -15,6 +15,7 @@ import { TYPES } from '../src/walk/city/grammar.js';
 import { QUARTERS, KIND_ID } from '../src/walk/city/trades.js';
 import { sumOf, writeNames } from '../src/walk/city/names.js';
 import { sign, kindOf, same, key, person, byWords, ADULT, INSIDE, RARE } from './shops/trade.mjs';
+import { archive } from './shops/archive.mjs';
 
 const HERE = new URL('../', import.meta.url).pathname, FROM = process.argv.slice(2).length ? process.argv.slice(2) : [`${HERE}.cache/nyc`], OUT = process.env.OUT || `${HERE}public/data/walk/shops.pmtiles`, { max, min, round, floor, hypot } = Math, t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(4), ...a);
 const open = (f) => { const fd = fs.openSync(`${HERE}public/data/map/${f}`); return new PMTiles({ getKey: () => f, getBytes: async (o, l) => { const b = Buffer.alloc(l), n = fs.readSync(fd, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + n) }; } }, undefined, async (b, c) => { if (c < 2) return b; const u = zlib.gunzipSync(Buffer.from(b)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); }); };
@@ -32,7 +33,7 @@ function address(a) { // "210-12 W 35th St Fl 5" -> number, street, what comes a
 const floorOf = (u) => (!u ? 0 : /FRNT|FRONT|STORE|GROUND|GRND|(FL|FLOOR|FLR) ?1\b|1ST FL|RETAIL/.test(u) ? 1 : /^(STE|SUITE|UNIT|#) ?([A-D]|1|1?[A-D]|10[0-9]|S\d*|R\d*)$/.test(u) ? 0 : /CONCOURSE|SPC|KIOSK/.test(u) ? -0.5 : -1);
 
 // ---------------------------------------------------------------- the houses
-const files = [open('solids-m.pmtiles'), open('solids-x.pmtiles')], bytes = async (tx, ty) => { for (const f of files) { const r = await f.getZxy(15, tx, ty); if (r) { let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = zlib.gunzipSync(u); return u; } } return null; };
+const files = JSON.parse(fs.readFileSync(`${HERE}public/data/map/solids.json`)).files.map((f) => open(f.url)), bytes = async (tx, ty) => { for (const f of files) { const r = await f.getZxy(15, tx, ty); if (r) { let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = zlib.gunzipSync(u); return u; } } return null; };
 const tiles = [], byBin = new Map(), grid = new Map(), CELL = 60, put = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); }; const seen = new Set();
 for (const f of files) { const h = await f.getHeader(), y = (la) => floor(((1 - Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / Math.PI) / 2) * WORLD), x = (lo) => floor(((lo + 180) / 360) * WORLD); for (let tx = x(h.minLon); tx <= x(h.maxLon); tx++) for (let ty = y(h.maxLat); ty <= y(h.minLat); ty++) { const k = `${tx}/${ty}`, u = seen.has(k) ? null : await bytes(tx, ty); if (!u) continue; seen.add(k);
   const { list } = readSolids(u, SIZE), [x0, y0] = [tx * SIZE - 0, 0], T = { tx, ty, n: list.length, sum: sumOf(list), house: [] }, [ox, oy] = origin(tx, ty); void x0; void y0; tiles.push(T);
@@ -95,10 +96,11 @@ function quarter(h) {
 }
 
 // ---------------------------------------------------------------- how deep the sidewalk is: from the middle of the front to the kerb
-const cache = `${FROM.at(-1)}/shops-depth.bin`; let depths = null; try { const u = fs.readFileSync(cache); if (u.length === tiles.reduce((a, T) => a + T.n, 0)) depths = u; } catch { /* first time */ }
-if (!depths) { const A = open('basemap.pmtiles'), B = open('streets.pmtiles'); depths = new Uint8Array(tiles.reduce((a, T) => a + T.n, 0)); let o = 0, k = 0; for (const T of tiles) {
+const cache = `${process.env.DEPTH || FROM.at(-1)}/shops-depth.json`; let kept = {}, depths; try { kept = JSON.parse(fs.readFileSync(cache)); } catch { /* first time */ }
+{ const A = open('basemap.pmtiles'), B = open('streets.pmtiles'); depths = new Uint8Array(tiles.reduce((a, T) => a + T.n, 0)); let o = 0, k = 0; for (const T of tiles) {
+  const id = `${T.tx}/${T.ty}`, ok = kept[id]; if (ok && ok[0] === T.sum) { depths.set(Buffer.from(ok[1], 'base64'), o); o += T.n; continue; }
   const d = await A.getZxy(15, T.tx, T.ty), s = await B.getZxy(15, T.tx, T.ty), sv = s ? readSurvey(new Uint8Array(s.data)) : null; if (d && sv) { const F = tileField(decodeTile(d.data, T.tx, T.ty), sv), road = sampler(F.road), { list } = await plans(T); for (const h of T.house) { const b = list[h.i]; if (!(h.shop || b.rise > 0.25) || b.H < 1.6 || b.rings[0].length < 6) continue; const w = plan(b, 0, 0, 24).walls.find((q) => q.main); if (!w) continue; let least = 25.5; for (const f of [0.2, 0.5, 0.8]) { const x = w.ax + w.tx * w.L * f, y = w.ay + w.ty * w.L * f; for (let z = 0.3; z < 25; z += 0.2) { const px = x + w.ty * z, py = y - w.tx * z; if (px < 0 || py < 0 || px > SIZE || py > SIZE) break; if (road(px, py) <= 0) { least = min(least, z); break; } } } if (least < 25) depths[o + h.i] = round(least * 10); } }
-  o += T.n; if (++k % 100 === 0) say('sidewalks', k, 'of', tiles.length); } try { fs.writeFileSync(cache, depths); } catch { /* only a cache */ } }
+  kept[id] = [T.sum, Buffer.from(depths.subarray(o, o + T.n)).toString('base64')]; o += T.n; if (++k % 50 === 0) { say('sidewalks', k); try { fs.writeFileSync(cache, JSON.stringify(kept)); } catch { /* only a cache */ } } } try { fs.writeFileSync(cache, JSON.stringify(kept)); } catch { /* only a cache */ } }
 
 // ---------------------------------------------------------------- one list of names per house
 // the lists put one shop into two houses side by side now and then: it stays where the better word for it is
@@ -112,7 +114,7 @@ for (const T of tiles) {
     for (const e of L) { e.w *= RARE[e.kind] ?? 1; if (e.legal && e.src.length < 2) e.w -= 0.25; }
     const sure = L.filter((e) => e.src.some((s) => SURE.has(s)) && e.w > 0.7 || e.w > 1.02), use = h.shop || !!h.reg; // a house without shops in its record gets one only when an inspector has been there or the lists agree
     if (!use && (/HSP|SCH|CHU|FRM/.test(h.type) && !sure.some((e) => e.w > 1) || !sure.length || h.use === 1 && !sure.some((e) => e.src.length > 1))) continue;
-    const room = max(1, floor((Math.sqrt(h.area) * 1.7) / 4)), reg = h.reg?.n || 0, base = use ? max(1, reg || h.shops) : 0, good = L.filter((e) => e.w > (use ? 0.5 : 0.85)).sort((a, b) => b.w - a.w), fronts = min(40, max(base, min(room, use ? sure.length : min(3, sure.length)))), names = good.slice(0, fronts); if (!use && !names.length) continue;
+    const room = max(1, floor((Math.sqrt(h.area) * 1.7) / 4)), reg = h.reg?.n || 0, base = use ? max(1, reg || h.shops) : 0, fed = L.filter((e) => e.src.includes('food') && e.w > 0.7), good = L.filter((e) => e.w > (use ? 0.5 : 0.85)).sort((a, b) => fed.includes(b) - fed.includes(a) || b.w - a.w), fronts = min(40, max(base, min(room, use ? sure.length : min(3, sure.length)), min(fed.length, room + 2))) /* whoever was inspected has a front of its own */, names = good.slice(0, fronts); if (!use && !names.length) continue;
     if (!h.shop) stat.added++; const gone = min(h.reg?.vacant || 0, max(0, fronts - names.length)), only = names.length && names[0].big && names.length <= 3; box ||= (await plans(T)); const r = box.list[h.i].rings[0], b = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < r.length; i += 2) { b[0] = min(b[0], r[i]); b[1] = min(b[1], r[i + 1]); b[2] = max(b[2], r[i]); b[3] = max(b[3], r[i + 1]); }
     const pos = (v, o, a, z) => max(0, min(1, (v - o - a) / (z - a || 1))); S.push([h.i, { fronts: only ? max(1, min(fronts, 12)) : fronts, vacant: only ? 0 : gone, names: (only ? names.slice(0, 1) : names).map((e, i) => ({ text: e.text, kind: e.kind, all: only && !i, x: Number.isNaN(e.x) ? 0.5 : pos(e.x, box.ox, b[0], b[2]), y: Number.isNaN(e.y) ? 0.5 : pos(e.y, box.oy, b[1], b[3]) })) }]);
     stat.houses++; stat.names += names.length; stat.vacant += gone; stat.fronts += fronts; stat.quarters[q] = (stat.quarters[q] || 0) + fronts; for (const e of names) { stat.kinds[e.kind] = (stat.kinds[e.kind] || 0) + 1; if (!(e.kind in KIND_ID)) throw new Error(e.kind); }
@@ -121,10 +123,3 @@ for (const T of tiles) {
   const u = zlib.gzipSync(writeNames({ sum: T.sum, quarter: Q, depth: D, shops: S.sort((a, b) => a[0] - b[0]) }), { level: 9 }); out.push([zxyToTileId(15, T.tx, T.ty), u]);
 }
 say(JSON.stringify(stat)); for (const l of (globalThis.shown || []).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1])) console.log(l.join(' | ')); archive(OUT, out); say('written', OUT, fs.statSync(OUT).size);
-
-/** A small tile archive (PMTiles, version 3): head, one list of tiles, a word about it, the tiles. */
-function archive(file, tiles) {
-  tiles.sort((a, b) => a[0] - b[0]); const vi = (o, v) => { while (v > 127) { o.push((v % 128) | 128); v = floor(v / 128); } o.push(v); }, d = []; vi(d, tiles.length); let last = 0, at = 0; for (const [id] of tiles) { vi(d, id - last); last = id; } for (const _ of tiles) vi(d, 1); for (const [, u] of tiles) vi(d, u.length); tiles.forEach((_, i) => vi(d, i ? 0 : 1));
-  const root = zlib.gzipSync(Buffer.from(d)), meta = zlib.gzipSync(Buffer.from(JSON.stringify({ name: 'shops', attribution: 'NYC Open Data, New York State, Overture Maps Foundation (CDLA-Permissive-2.0), Foursquare OS Places (Apache 2.0)' }))), leaf = zlib.gzipSync(Buffer.alloc(0)), data = Buffer.concat(tiles.map((t) => t[1])), h = Buffer.alloc(127), u64 = (o, v) => h.writeBigUInt64LE(BigInt(v), o); h.write('PMTiles'); h[7] = 3; at = 127; u64(8, at); u64(16, root.length); at += root.length; u64(24, at); u64(32, meta.length); at += meta.length; u64(40, at); u64(48, 0); void leaf; u64(56, at); u64(64, data.length); u64(72, tiles.length); u64(80, tiles.length); u64(88, tiles.length); h[96] = 1; h[97] = 2; h[98] = 2; h[99] = 0; h[100] = 15; h[101] = 15;
-  [-74.26, 40.49, -73.69, 40.92].forEach((v, i) => h.writeInt32LE(round(v * 1e7), 102 + i * 4)); h[118] = 15; h.writeInt32LE(round(-73.98 * 1e7), 119); h.writeInt32LE(round(40.74 * 1e7), 123); if (root.length > 16257) throw new Error('too many tiles for one list'); fs.writeFileSync(file, Buffer.concat([h, root, meta, data]));
-}

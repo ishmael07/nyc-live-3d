@@ -32,9 +32,9 @@ export function surroundings(st, x, y, o) {
   for (const c of st?.around?.(x, y, 26, near) || []) { const s = c?.props?.steam; if (s) for (let i = 0; i < s.length; i += 4) { const d = Math.hypot(s[i] - x, s[i + 1] - y); if (d < o.steam) { o.steam = d; o.sx = s[i]; o.sy = s[i + 1]; } } for (const t of c?.carts || []) { const d = Math.hypot(t[0] - x, t[1] - y); if (d < o.cart) { o.cart = d; o.cx = t[0]; o.cy = t[1]; } } } return o;
 }
 const near = [];
-/** The crossing you stand at, if it is one of the third that knock for those who cannot see the light: { x, y, go } or null. st: walk.streets, now: seconds. */
+/** The crossing you stand at, if it is one of those that knock for whoever cannot see the light (the city's list; a third of the others): { x, y, go } or null. st: walk.streets, now: seconds. */
 export function crossing(st, x, y, now, o) {
-  let d = 6.5, hit = null; for (const c of st?.around?.(x, y, 7, near) || []) for (const w of c?.walkSigns || []) { const e = Math.hypot(w.x - x, w.y - y); if (e < d) { const n = st.tiles?.get(w.tile)?.nodes?.[w.id]; if (n && Math.abs(Math.round(n.x * 0.37 + n.y * 0.53)) % 3 === 0) { d = e; o.x = w.x; o.y = w.y; o.go = ped(w.g, phase(n.x, n.y, now))[0] === 0; hit = o; } } } return hit;
+  let d = 6.5, hit = null; for (const c of st?.around?.(x, y, 7, near) || []) for (const w of c?.walkSigns || []) { const e = Math.hypot(w.x - x, w.y - y); if (e < d) { const n = st.tiles?.get(w.tile)?.nodes?.[w.id]; if (n && (n.button ?? Math.abs(Math.round(n.x * 0.37 + n.y * 0.53)) % 3 === 0)) { d = e; o.x = w.x; o.y = w.y; o.go = ped(w.g, phase(n.x, n.y, now))[0] === 0; hit = o; } } } return hit;
 }
 /** Which animal can be heard there now, and how long until the next: [name, metres away at least, and up to that much more, seconds] or null. month 1..12, u and w: 0..1. S: { birds, cicada, katydid, cricket (0..1, year.state), T: C }; without it the month alone says it. */
 export function wildlife(month, hour, o, u, w = 0.5, S = null) {

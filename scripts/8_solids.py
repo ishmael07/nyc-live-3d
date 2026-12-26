@@ -3,14 +3,14 @@
 
 Shape and height from the city's footprints and the 2017 lidar (scripts/solids/roofs.py), kind, storeys, materials, shops, names, fire escapes, stoops, tanks from the city's lists. Run 6_city_data.py and scripts/solids/fetch.py first,
 then roofs.py for the tiles that should get their real roofs; without them a building is a plain box, or keeps the old city's shape when that is the better one (flag 14).
-Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      env JOBS (2), OUT (folder). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
+Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      or: 8_solids.py new   (only what newer.py changes)      or: 8_solids.py bronx|brooklyn|queens|staten   (a file of its own for a borough with measured roofs, taken out of solids-x).   env JOBS (2), OUT (folder). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
 import collections, multiprocessing as mp, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solids'))
 from common import *
 from pmtiles.reader import Reader, MmapSource
 from pmtiles.writer import Writer
 from pmtiles.tile import zxy_to_tileid, TileType, Compression
-import fetch, pack, rules, tones_in as tn
+import fetch, newer, pack, rules, tones_in as tn
 from tones_in import T, TYPES, ROWS
 ICONS = {int(r['bin']) for r in json.load(open(f'{ROOT}/src/city/icons.json'))['list']}; NOLIDAR, ROOFS = os.environ.get('NOLIDAR'), os.environ.get('ROOFS', 'roofs'); S = {}
 
@@ -79,6 +79,7 @@ def records(key):
     if not home.any(): return key, []
     # the lot's record knows a new building, the footprint still has the height and year of the one before it (277 lots): height from the storeys
     f = (lot['nb'] == 1) & (b['fc'] != 5110) & (b['area'] > 60) & (lot['yb'] >= 2015) & (b['year'] < lot['yb'] - 1) & (lot['nf'] * 2.6 > 1.5 * b['h']) & ((lot['nf'] >= 5) | (b['h'] <= 0) & (lot['nf'] >= 1)); b['h'][f] = (lot['nf'] * np.where(np.char.startswith(lot['cls'], b'O') | np.char.startswith(lot['cls'], b'H'), 3.7, 3.15) + 1.2)[f]; b['year'][f] = lot['yb'][f]
+    new = {i: F.new[int(q)] for i, q in enumerate(I) if int(q) in F.new} if hasattr(F, 'new') else {}      # finished since the lidar flight: newer.py
     R = [F.rings(i) for i in I]; G = np.array([polygon(r) for r in R], object); tree = shapely.STRtree(G); fc = b['fc']; main_fc = fc != 5110
     # ---- the old city's parts, by the footprint their inner point lies in
     parts = collections.defaultdict(list); O = old_near(tx, ty, MARGIN + 60)
@@ -100,6 +101,9 @@ def records(key):
     sol = [None] * n; why = [''] * n; H = np.zeros(n); Ht = np.zeros(n); GZ = np.zeros(n); keep = np.zeros(n, int)
     for i in range(n):
         r = b[i]; m = roofs(int(r['tx']), int(r['ty'])).get((int(r['bin']), round(float(r['cx']) * 10), round(float(r['cy']) * 10))); h = float(r['h']); GZ[i] = door[i]['grade'] if door[i]['ok'] and door[i]['grade'] else r['gz']
+        if i in new:
+            m = None
+            if new[i]['m']: sol[i] = pack.Solid(newer.on(new[i]['m'], GZ[i]), R[i], GZ[i]); H[i] = sol[i].H; Ht[i] = sol[i].main()
         if m:
             why[i] = fits(m, r, lot[i])
             if not why[i] and i in old and since(old[i], m, r, lot[i]): why[i] = 'a taller one was built since'
@@ -109,7 +113,8 @@ def records(key):
                 sol[i] = pack.Solid(m, R[i], gz); GZ[i] = gz; H[i] = sol[i].H; Ht[i] = sol[i].main()
         if sol[i] is None: H[i] = Ht[i] = h if h > 0 else 3. if fc[i] == 5110 or r['area'] < 40 else 0
         o = old.get(i)
-        if int(r['bin']) in ICONS: keep[i] = 1
+        if i in new: pass
+        elif int(r['bin']) in ICONS: keep[i] = 1
         elif sol[i] is None and o and h <= 0: keep[i] = 3
         elif sol[i] is None and o and (o.step > 3 or o.top > h + 6): keep[i] = 2
         if H[i] <= 0: H[i] = Ht[i] = 3.5 if r['area'] < 60 else 6.
@@ -167,7 +172,8 @@ def records(key):
         if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and rules.gable(c, y, g_n, int(touch[i]), boro, seed(int(r['bbl']) & 0xffffffff if touch[i] else bn, 21)): wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), ty in ('RWB', 'BRH', 'INF'), bn); n_ = wing[1]
         if sol[i] and Ht[i] > 70 and Ht[i] > 2.2 * r['h'] + 10 and ty not in ('CHU', 'INT', 'PMO', 'GLS', 'SET', 'NYB', 'PWT', 'WBA', 'HSP'): ty, y, known, lm, tx_ = 'GLS', 1995, 0, None, ''      # the record is of the old house, a tower stands over it
         if (nf if ok else Ht[i] / 3.6) >= 12 and fc[i] != 5110 and not (lm and y < 1946): ty = rules.tall(ty, y, c)
-        t = T[ty]; P[i] = dict(wing=wing, i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, n_, rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn)
+        if i in new and ty == 'GLS' and not (new[i]['look'] or {}).get('type') and c[:1] not in 'OH' and seed(bn, 78) < .5: ty = 'NYB'      # half of the new flats stand behind brick and panels
+        t = T[(new[i]['look'] or {}).get('type', ty)] if i in new else T[ty]; P[i] = dict(wing=wing, i=i, bin=bn, y=y, known=known, t=t, ok=ok, n=round(nf) if ok else rules.storeys(ty, n_, rise), rise=rise, lm=lm, tx=tx_, glass=glass, boro=boro, c=c, w=w, hd=bool(l['hd']) or bool(lm), big=big, run=bn)
     # ---- runs: neighbours built together look alike
     up_ = list(range(n))
     def root(i):
@@ -182,6 +188,7 @@ def records(key):
         q = P[i]; r, l, d = b[i], lot[i], door[i]; bn, t, y = q['bin'], q['t'], q['y']; ty = TYPES[t]; lm = q['lm']; rk, rn = RUN[root(i)]; e0 = st[i]; e = np.arange(st[i], st[i + 1]); fronts = e[kind[e] == 3]
         wall = trim = src = 0; s1, s2, s3 = seed(rk, 1), seed(rk, 2), seed(rk, 3)
         if fc[i] == 5110: wall = pick([(1, 26), (3, 12), (7, 14), (16, 18), (17, 16), (27, 14)], seed(int(r['bbl']) & 0xffffffff, 5)) if q['boro'] > 1 else pick([(1, 60), (3, 20), (16, 20)], s1)
+        if i in new and new[i]['look']: wall = new[i]['look'].get('wall', 0)
         if lm and not wall:
             wall = tn.words(lm[2], t, q['boro'], y, s1); src = 3 if wall else 0; w2 = [tn.words(v, t, q['boro'], y, s2) for v in lm[3:6]]; trim = next((v for v in w2 if v and tn.KIND[v] == 'stone' and v != wall), 0)
             if wall and re.search('concrete|steel|frame', lm[2].lower()) and any(tn.KIND.get(v) == 'brick' for v in w2): wall = next(v for v in w2 if tn.KIND.get(v) == 'brick')
@@ -199,14 +206,14 @@ def records(key):
         if row and seen and place and not d['ok'] and .5 < up2 < 2.4: rise = min(2.4, 1.3 * up2)
         stoop = row and rise >= (.6 if place else .9) and (place > 0 or not seen and bool(d['ok'])); place = place if stoop else 0
         if not stoop and ty not in ('CHU', 'CIV', 'SCH'): rise = min(rise, .6)       # a raised floor without steps outside: they are inside the door
-        f = (use in (2, 3)) | fe1 << 1 | fe2 << 2 | (wall in range(41, 45)) << 3 | (vacant > 0) << 4 | stoop << 5 | (34 <= wall <= 39) << 6 | bool(lm and lm[8]) << 7 | src << 8 | q['ok'] << 10 | (sol[i] is not None) << 11 | q['hd'] << 12 | bool(l['lm']) << 13 | (keep[i] > 0) << 14
+        f = (use in (2, 3)) | fe1 << 1 | fe2 << 2 | (wall in range(41, 45)) << 3 | (vacant > 0) << 4 | stoop << 5 | (34 <= wall <= 39) << 6 | bool(lm and lm[8]) << 7 | src << 8 | q['ok'] << 10 | (sol[i] is not None and i not in new) << 11 | q['hd'] << 12 | bool(l['lm']) << 13 | (keep[i] > 0) << 14
         pitched = bool(sol[i] and sol[i].m['pitched']); rec = b''; h = max(1, round(H[i] * 10))
         if sol[i] and not keep[i]: h, rec = pack.solid(sol[i])
         elif not keep[i] and fc[i] != 5110:
             ang, par, objs = rules.roof_things(R[i], EL[e], t, q['n'], float(Ht[i]), y, L['tanks'].get(bn, 0), L['cooling'].get(bn, []), bn)
             if q['wing']: ang, e_, w_ = q['wing']; pitched = True; h = max(20, round(e_ * 10)); rec = pack.flat(ang, 0, [rules.on_slope(o, w_[0]) for o in objs if o[0] == 'chimney'][:1], w_)
             elif objs: rec = pack.flat(ang, par, objs)
-        no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old else 1) | int(keep[i]) << 1 | place << 3
+        no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old or i in new else 1) | int(keep[i]) << 1 | place << 3
         out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else '', q['boro']), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
             kind=kind[e].tolist(), low=low[e].tolist(), solid=rec, names=food if use == 3 else [], more=m_, door=no, why=why[i], Ht=round(Ht[i], 1), city=round(float(r['h']), 1), old=(round(old[i].top, 1), round(old[i].step, 1), round(old[i].vol)) if i in old else None, vol=volume(sol[i], H[i], r['area']), area=float(r['area']), w=float(width[i]), src=src, cls=q['c']))
     return key, out
@@ -224,12 +231,17 @@ def safe(k):
     except Exception: import traceback; log('FAILED', k, traceback.format_exc()[-900:]); return k, None
 
 # ------------------------------------------------------------------ files
+BORO = dict(bronx=2, brooklyn=3, queens=4, staten=5)
 def tiles_of(what, box):
     F = S['F']; m = {(int(a), int(c)) for a, c in {(int(q['tx']), int(q['ty'])) for q in F.b[(F.b['bin'] // 1000000) == 1][['tx', 'ty']]}}; K = set(F.at)
     if box: a, z = ([int(v) for v in tile_of(*loc(np.array([q]))[0])] for q in (box[:2], box[2:])); K = {k for k in K if a[0] <= k[0] <= z[0] and z[1] <= k[1] <= a[1]}
+    if what in BORO:                       # a tile belongs to the borough most of its houses are in; what touches Manhattan stays in m
+        n = collections.defaultdict(collections.Counter)
+        for x, y, o in zip(F.b['tx'].tolist(), F.b['ty'].tolist(), (F.b['bin'] // 1000000).tolist()): n[x, y][o] += 1
+        return sorted(k for k in K - m if n[k].most_common(1)[0][0] == BORO[what]), m
     return sorted(K & m) if what == 'm' else sorted(K - m) if what == 'x' else sorted(K), m
 def setup():
-    F = S['F'] = footprints(); S['J'] = fetch.joined(F); S['L'] = fetch.listed(); S['ways'] = shapely.from_wkb(S['J']['ways']); S['wtree'] = shapely.STRtree(S['ways'])
+    F = S['F'] = footprints(); S['J'] = fetch.joined(F); S['L'] = fetch.listed(); S['F'], S['J'] = newer.apply(F, S['J'], newer.found(F, S['J'], old_near)) if os.path.exists(newer.SRC) and not os.environ.get('PLAIN') else (F, S['J']); S['ways'] = shapely.from_wkb(S['J']['ways']); S['wtree'] = shapely.STRtree(S['ways'])
 def reach(r, key):
     """tiles next door that a building reaches more than a chunk into: they get a copy (flag 15)"""
     a, z = r['rings'][0].min(0), r['rings'][0].max(0); x0, y0 = corner(*key); X = [d for d, v in ((-1, x0 - a[0]), (0, 1e9), (1, z[0] - x0 - SIZE)) if v > CS]; Y = [d for d, v in ((1, y0 - a[1]), (0, 1e9), (-1, z[1] - y0 - SIZE)) if v > CS]; return [(key[0] + i, key[1] + j) for i in X for j in Y if i or j]
@@ -240,8 +252,28 @@ def write(name, out):
         for (tx, ty) in sorted(out, key=lambda k: zxy_to_tileid(Z, *k)): w.write_tile(zxy_to_tileid(Z, tx, ty), out[tx, ty])
         w.finalize(dict(tile_type=TileType.UNKNOWN, tile_compression=Compression.GZIP, min_zoom=Z, max_zoom=Z, min_lon_e7=int(-74.27e7), min_lat_e7=int(40.49e7), max_lon_e7=int(-73.68e7), max_lat_e7=int(40.93e7), center_zoom=Z, center_lon_e7=int(-73.98e7), center_lat_e7=int(40.74e7)), dict(credit='Building data: NYC Open Data (OTI, DCP, LPC, DOB, DOHMH, DOF, HPD), modified. Roof shapes from the 2017 NYC topobathymetric lidar (City of New York, NOAA Digital Coast), modified'))
     os.replace(p + '.t', p); jp = f'{d}/solids.json'; J = json.load(open(jp)) if os.path.exists(jp) else dict(version=1, files=[]); k = list(out); J['files'] = sorted([f for f in J['files'] if f['url'] != f'solids-{name}.pmtiles'] + [dict(url=f'solids-{name}.pmtiles', z15=[min(a for a, _ in k), min(b for _, b in k), max(a for a, _ in k), max(b for _, b in k)], tiles=len(k))], key=lambda f: f['url']); json.dump(J, open(jp, 'w')); return os.path.getsize(p)
+def renew():
+    """only the tiles in which newer.py changes something; all others are copied as they are. The records of the tiles next door come from the last full run (rec/). One process, goes on where it stopped: rec-new/"""
+    setup(); d = f'{OWN}rec-new/'; os.makedirs(d, exist_ok=True); F = S['F']; A = set()
+    for i, c in F.new.items():
+        b = F.b[i]; x, y = tile_of(np.array([b['x0'] - 35, b['x1'] + 35]), np.array([b['y1'] + 35, b['y0'] - 35])); A |= {(q, w) for q in range(x[0], x[1] + 1) for w in range(y[0], y[1] + 1)}
+    A = sorted(A & set(F.at)); log(len(A), 'tiles to build'); rec = lambda k: pickle.load(open(next(p for p in (f'{d}{k[0]}_{k[1]}.pkl', f'{OWN}rec/{k[0]}_{k[1]}.pkl') if os.path.exists(p)), 'rb')) if k in F.at else []
+    for n, k in enumerate(A):
+        if os.path.exists(f'{d}{k[0]}_{k[1]}.pkl'): continue
+        _, v = records(k); pickle.dump(v, open(f'{d}t', 'wb'), 4); os.replace(f'{d}t', f'{d}{k[0]}_{k[1]}.pkl')
+        if n % 20 == 19: log(n + 1, 'of', len(A))
+    big = {}
+    def reaching(k):
+        if k not in big: big[k] = [(q, {**r, 'flags': r['flags'] | 1 << 15}) for r in rec(k) if r['area'] > 900 for q in reach(r, k)]
+        return big[k]
+    _, man = tiles_of('all', None); E = set(A) | {q for k in A for q, _ in reaching(k)}; E &= set(F.at); done = {'m': {}, 'x': {}}
+    for k in sorted(E):
+        extra = [r for i in (-1, 0, 1) for j in (-1, 0, 1) if (i or j) for q, r in reaching((k[0] + i, k[1] + j)) if q == k]; done['m' if k in man else 'x'][k] = gzip.compress(pack.encode(rec(k) + extra, *corner(*k))[0], 9, mtime=0)
+    for f, o in done.items():
+        r = Reader(MmapSource(open(f'{MAP}solids-{f}.pmtiles', 'rb'))); from pmtiles.reader import all_tiles; every = {(x, y): v for (z, x, y), v in all_tiles(r.get_bytes)}; every.update(o); log(f, len(o), 'of', len(every), 'tiles new'); write(f, every)
 def main(a):
-    what = a.pop(0) if a and a[0] in ('m', 'x', 'all') else 'all'; box = [float(v) for v in a[:4]] if len(a) > 3 else None; setup(); keys, man = tiles_of(what, box); near = keys if box else sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} & set(S['F'].at)); d = f'{OWN}rec/'; os.makedirs(d, exist_ok=True); log(len(keys), 'tiles'); extra = collections.defaultdict(list); done = 0
+    if a and a[0] == 'new': return renew()
+    what = a.pop(0) if a and a[0] in ('m', 'x', 'all', *BORO) else 'all'; box = [float(v) for v in a[:4]] if len(a) > 3 else None; setup(); keys, man = tiles_of(what, box); near = keys if box else sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} & set(S['F'].at)); d = f'{OWN}rec/'; os.makedirs(d, exist_ok=True); log(len(keys), 'tiles'); extra = collections.defaultdict(list); done = 0
     # first the records, one file per tile, so that the whole city never has to fit in memory; then the bytes: a tile's own buildings and what reaches in from next door
     with mp.get_context('fork').Pool(int(os.environ.get('JOBS', 2)), maxtasksperchild=40) as pool:
         for i, (k, v) in enumerate(pool.imap_unordered(safe, near, 1)):
@@ -254,8 +286,11 @@ def main(a):
             if i % 20 == 19: log(i + 1, 'of', len(near), 'tiles,', done, 'buildings')
     size = collections.Counter(); files = {'m': {}, 'x': {}}; num = collections.Counter()
     for k in keys:
-        rec = pickle.load(open(f'{d}{k[0]}_{k[1]}.pkl', 'rb')); raw, bl = pack.encode(rec + extra[k], *corner(*k)); f = 'm' if k in man else 'x'; files[f][k] = gzip.compress(raw, 9, mtime=0); num[f] += len(rec)
+        rec = pickle.load(open(f'{d}{k[0]}_{k[1]}.pkl', 'rb')); raw, bl = pack.encode(rec + extra[k], *corner(*k)); f = what if what in BORO else 'm' if k in man else 'x'; files.setdefault(f, {})[k] = gzip.compress(raw, 9, mtime=0); num[f] += len(rec)
         for q, v in bl.items(): size[q] += len(gzip.compress(v, 6)) - 20
+    if what in BORO:                       # a borough with measured roofs gets a file of its own, and its tiles leave solids-x: no file grows past 45 MB
+        from pmtiles.reader import all_tiles
+        files['x'] = {(x, y): v for (_, x, y), v in all_tiles(Reader(MmapSource(open(f'{MAP}solids-x.pmtiles', 'rb'))).get_bytes) if (x, y) not in files[what]}; num['x'] = 1
     log('bytes per building by block:', {q: round(v / sum(num.values()), 2) for q, v in size.most_common()})
     for q, o in files.items():
         if o: z = write(q, o); log(f'solids-{q}: {len(o)} tiles, {z / 1e6:.2f} MB, {num[q]} buildings, {z / num[q]:.1f} bytes each, largest tile {max(map(len, o.values())) / 1e3:.0f} KB')

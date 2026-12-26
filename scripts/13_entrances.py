@@ -3,7 +3,7 @@
 The list of entrances (build_station_look.py, "MTA Subway Entrances and Exits") knows one point for each; the city's planimetric survey ("NYC Planimetric Database: Transportation Structures", feature 2485, transit entrance)
 has the outline of most of them, drawn from the air: place, direction, length and width. The nearest outline is given to each entrance; the smallest rectangle around it counts.
 Which end is the way in no list says. The hall of a station lies under the crossing, so the stairs lead down towards it and one walks in from the side turned away from the corner; a photograph of 23rd Street and 6th Avenue (F, M) shows just that.
-Rewrites `entrances` in public/data/stations.json: [x, y, heading down (or up) the stairs, kind, station, length, width]; the last two are 0 where nobody measured. Needs the downloads of 7_streets.py and 3_buildings.py in .cache/nyc; runs after build_station_look.py, which writes that file."""
+Rewrites `entrances` in public/data/stations.json: [x, y, heading down (or up) the stairs, kind, station, length, width]; the last two are 0 where nobody measured. Rows that have all seven numbers already are done and stay (build_station_look.py --add brings only new ones). Needs the downloads of 7_streets.py and 3_buildings.py in .cache/nyc; runs after build_station_look.py, which writes that file."""
 import collections, gzip, json, math, os, pickle, re, sys
 import numpy as np, shapely, shapely.affinity
 from shapely import STRtree
@@ -49,11 +49,13 @@ def towards(x, y, a):
     return a if best and best[1] > 0 else a + math.pi if best else None
 
 # ---- each entrance gets the nearest outline that is still free. An entrance to an elevated line and one that lies in a house keep their own point where the outline is only a sign for one (4.3 x 2.1 m)
-pairs = sorted((math.hypot(e[0] - s[0], e[1] - s[1]), i, j) for i, e in enumerate(E) for j, s in enumerate(S) if abs(e[0] - s[0]) < 22 and abs(e[1] - s[1]) < 22); A, B = {}, set()
+done = [len(e) > 5 for e in E]; flat = [e for e, d in zip(E, done) if d and e[5]]; free = [all(math.hypot(s[0] - e[0], s[1] - e[1]) > 1.5 for e in flat) for s in S] if any(done) else [True] * len(S)
+pairs = sorted((math.hypot(e[0] - s[0], e[1] - s[1]), i, j) for i, e in enumerate(E) if not done[i] for j, s in enumerate(S) if free[j] and abs(e[0] - s[0]) < 22 and abs(e[1] - s[1]) < 22); A, B = {}, set()
 for d, i, j in pairs:
     if i not in A and j not in B and d < 22: A[i] = j; B.add(j)
 n = collections.Counter(); new = []
 for i, e in enumerate(E):
+    if done[i]: new.append(e); continue
     x, y, h, k, st = e[:5]; s = stops[data['ids'][st]]; L = W = 0
     if i in A:
         sx, sy, a, L, W, code = S[A[i]]; sign = abs(L - 4.29) < .06 and abs(W - 2.13) < .06; kind = k % 10; far = math.hypot(sx - x, sy - y); n[(kind, 'sign' if sign else 'measured')] += 1
@@ -73,7 +75,7 @@ for i, e in enumerate(E):
     new.append([x, y, h, k, st, L, W])
 print(sorted(n.items()))
 # ---- no flight of stairs stands in a house, on the road or in another one. A little too far is moved out of the way; what cannot be moved is an entrance in a house. And nobody goes in from a wall
-I = sorted((i for i, e in enumerate(new) if e[3] % 10 == 0), key=lambda i: not new[i][5]); size = lambda e: (e[5] or 4.3, e[6] or 1.93); cells = {(int(new[i][0] // 80) + a, int(new[i][1] // 80) + b) for i in I for a in (-1, 0, 1) for b in (-1, 0, 1)}
+I = sorted((i for i, e in enumerate(new) if e[3] % 10 == 0 and not done[i]), key=lambda i: not new[i][5]); size = lambda e: (e[5] or 4.3, e[6] or 1.93); cells = {(int(new[i][0] // 80) + a, int(new[i][1] // 80) + b) for i in I for a in (-1, 0, 1) for b in (-1, 0, 1)}
 G, _ = pickle.load(open(f'{IN}parsed/roadbed-all.pkl', 'rb')); roads = shapely.make_valid(shapely.from_wkb(G)); houses = []
 with gzip.open(f'{IN}footprints.jsonl.gz', 'rt') as f:
     for l in f:
@@ -81,7 +83,7 @@ with gzip.open(f'{IN}footprints.jsonl.gz', 'rt') as f:
         if not m: continue
         p = loc(float(m[1]), float(m[2]))
         if (int(p[0] // 80), int(p[1] // 80)) in cells and (g := json.loads(l).get('the_geom')): houses += [shapely.Polygon([loc(*c[:2]) for c in q[0]]) for q in g['coordinates']]
-houses = shapely.make_valid(np.array(houses, object)); R1, R2 = STRtree(roads), STRtree(houses); print(len(houses), 'houses'); placed = []; m = collections.Counter()
+houses = shapely.make_valid(np.array(houses, object)); R1, R2 = STRtree(roads), STRtree(houses); print(len(houses), 'houses'); placed = [box(*e[:3], *size(e)).buffer(.15) for e, d in zip(new, done) if d and e[3] % 10 == 0]; m = collections.Counter()
 for i in I:
     x, y, h, k, st, L, W = new[i]; l, w = size(new[i]); b = box(x, y, h, l, w); r = b.buffer(4.5); near2 = [roads[q] for q in R1.query(r)] + [houses[q] for q in R2.query(r)] + [q for q in placed if q.intersects(r)]; U = shapely.union_all(near2); over = lambda q: shapely.area(shapely.intersection(U, q)) / shapely.area(q)
     if over(b) > .015:
@@ -98,4 +100,4 @@ for i in I:
     new[i] = [x, y, h, k, st, L, W]; placed.append(b.buffer(.15))
 print(dict(m))
 if '--dry' not in sys.argv:
-    data['entrances'] = [[round(x, 1), round(y, 1), round(h % (2 * math.pi), 2), k, st, round(L, 1), round(W, 1)] for x, y, h, k, st, L, W in new]; json.dump(data, open(OUT, 'w'), separators=(',', ':'))
+    data['entrances'] = [[round(x, 1), round(y, 1), round(h % (2 * math.pi), 2), k, st, round(L, 1), round(W, 1)] if not d else e for d, e in zip(done, new) for x, y, h, k, st, L, W in [e]]; json.dump(data, open(OUT, 'w'), separators=(',', ':'))

@@ -1,6 +1,9 @@
 """Roofs from the 2017 city lidar: clean solids per building = levels (footprint cut at real roof heights), wings (pitched tops: lowest of a few planes), roof objects.
 Everything in the app's frame (common.py), heights NAVD88. One pickle per map tile in .cache/solids/roofs/, so a stopped run goes on where it was; several runs may share the work.
-Usage: python3 roofs.py [--depth 9] x,y [x,y ...]      points: https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com (NOAA Digital Coast, 2017 NYC topobathymetric lidar, City of New York)"""
+Usage: python3 roofs.py [--depth 9] x,y [x,y ...]
+       python3 roofs.py --boro 3 [--part main] [--workers 4] [--minutes 320]     all tiles of a borough (1 Manhattan, 2 Bronx, 3 Brooklyn, 4 Queens, 5 Staten Island); main = only what one sees from the street (chosen() below);
+       stops by itself after so many minutes and goes on at the next call. 1 to 2 GB of memory per worker.
+     points: https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com (NOAA Digital Coast, 2017 NYC topobathymetric lidar, City of New York)"""
 import os, sys
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'RAYON_NUM_THREADS'): os.environ.setdefault(k, '1')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,7 +13,7 @@ from shapely.geometry import Polygon
 from scipy import ndimage as nd
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-EPT = 'https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/entwine/geoid18/9306'; DIR = f'{OWN}roofs/'
+EPT = 'https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/entwine/geoid18/9306'; DIR = f"{OWN}{os.environ.get('ROOFS', 'roofs')}/"
 C = 0.4                                    # raster cell
 FOUR = np.array([[0,1,0],[1,1,1],[0,1,0]], bool)
 
@@ -340,8 +343,13 @@ def solve(R, P, city, grid=0):
         if (o > 5).sum() > 2: k = np.flatnonzero(o > 5); a = k[hi[k, 2].argmax()]; r = np.hypot(hi[k, 0] - hi[a, 0], hi[k, 1] - hi[a, 1]) < 2; mast = [round(float(v), 2) for v in (np.median(hi[k[r], 0]), np.median(hi[k[r], 1]), hi[a, 2])] + [int(r.sum())]; t = hi[a, 2] - m['levels'][-1][0]; mast.append(round(len(set(((hi[a, 2] - hi[k[r], 2]) // 1.5).tolist())) / max(1, math.ceil(t / 1.5)), 2))      # share of its height with returns
     return dict(mast=mast, ang=m['ang'], c=m['c'], ground=gz, front=front, steps=steps, levels=[(round(float(h), 2), round(m['parapet'][i], 2), ring_list(p) if i else []) for i, (h, p) in enumerate(m['levels'])],
         pitched=[dict(box=[round(v, 2) for v in p['g'].bounds], eave=round(p['lo'], 2), planes=[[float(v) for v in t] for t in p['planes']]) for p in m['pitched']], objects=[{k: (v if isinstance(v, str) else round(float(v), 2)) for k, v in o.items()} for o in m['objects']], err=err(e[:, 2], top), n=len(e), cover=round(m['cover'], 2), veg=round(m['veg'], 2), area=round(m['area'], 1))
-def tile(F, tx, ty, depth, T):
+FLOORS = {}                                # building number: four floors or more, a church, a school. Filled by borough()
+def chosen(b, i):
+    """the first part of a borough: tall, large or public. Houses of 2017 and later are not in the lidar as they are now"""
+    return FLOORS.get(int(b['bin'][i]), False) or b['area'][i] > 400 or b['h'][i] > 11.5
+def tile(F, tx, ty, depth, T, part=None, had=()):
     I = np.array(F.of(tx, ty)); b = F.b
+    if part: I = np.array([i for i in I if b['year'][i] < 2017 and (part != 'main' or chosen(b, i)) and (int(b['bin'][i]), round(float(b['cx'][i]) * 10), round(float(b['cy'][i]) * 10)) not in had], int)
     if not len(I): return {}
     X0, Y0 = corner(tx, ty); x0, y0, x1, y1 = map(float, (min(X0, b['x0'][I].min()) - 12, min(Y0, b['y0'][I].min()) - 12, max(X0 + SIZE, b['x1'][I].max()) + 12, max(Y0 + SIZE, b['y1'][I].max()) + 12)); t1 = time.time(); A = points(x0, y0, x1, y1, depth, T); out = {}
     if A is None: return out
@@ -355,7 +363,37 @@ def tile(F, tx, ty, depth, T):
         else: bad += 1; bad < 4 and log('   no model for', key, why)
         if m: out[key] = m
     log(f'{tx},{ty}: {len(out)} of {len(I)} buildings, {n / 1e6:.1f} M points, read {t2 - t1:.0f} s, model {time.time() - t2:.0f} s, {bad} failed'); return out
+def borough(F, no):
+    """tiles of a borough, the fullest first; and who is tall, a church or a school by the tax lots"""
+    b = F.b; k = np.flatnonzero(b['bin'] // 1000000 == no); n = {}
+    for t in zip(b['tx'][k].tolist(), b['ty'][k].tolist()): n[t] = n.get(t, 0) + 1
+    lots = {}; p = f'{ROOT}/.cache/nyc/pluto.jsonl.gz'
+    for l in gzip.open(p, 'rt'):
+        r = json.loads(l)
+        if r.get('bbl', '')[:1] == str(no) and (float(r.get('numfloors') or 0) >= 4 or (r.get('bldgclass') or ' ')[0] in 'MW'): lots[int(float(r['bbl']))] = 1
+    for i in k: FLOORS[int(b['bin'][i])] = int(b['bbl'][i]) in lots
+    return sorted(n, key=lambda t: -n[t])
+def work(q):
+    """one tile of a borough in its own process. A tile holds ('part', 0, 0): 'main' until the rest is measured too"""
+    (tx, ty), depth, part, end = q; f = f'{DIR}{tx}_{ty}.pkl'
+    if time.time() > end: return 0
+    old = pickle.load(open(f, 'rb')) if os.path.exists(f) else {}; P = ('part', 0, 0)
+    if old and (P not in old or old[P] == part): return 1
+    try:
+        from pyproj import Transformer
+        v = {**old, **tile(BORO['F'], tx, ty, depth, Transformer.from_crs(6318, 6347, always_xy=True), part, old)}; v[P] = part
+        with open(f + '.t', 'wb') as o: pickle.dump(v, o, 4)
+        os.replace(f + '.t', f); return 1
+    except Exception as e: log(tx, ty, 'FAILED', type(e).__name__, str(e)[:200]); return 0
+BORO = {}
+def by_borough(a):
+    import argparse, multiprocessing as mp
+    p = argparse.ArgumentParser(); p.add_argument('--boro', type=int); p.add_argument('--part', default='all'); p.add_argument('--workers', type=int, default=1); p.add_argument('--minutes', type=float, default=1e6); p.add_argument('--depth', type=int, default=10); p.add_argument('--only', type=int, default=10**6); a = p.parse_args(a)
+    F = BORO['F'] = footprints(); os.makedirs(DIR, exist_ok=True); K = borough(F, a.boro)[:a.only]; end = time.time() + a.minutes * 60
+    with mp.get_context('fork').Pool(a.workers, maxtasksperchild=4) as pool: n = sum(pool.imap_unordered(work, [(k, a.depth, a.part, end) for k in K], 1))
+    log(f'borough {a.boro}: {n} of {len(K)} tiles are measured' + ('' if n == len(K) else ', run again for the rest')); sys.exit(0 if n == len(K) else 3)
 def main(a):
+    if a[0] == '--boro' or '--boro' in a: return by_borough(a)
     from pyproj import Transformer
     depth = 10
     if a[0] == '--depth': depth = int(a[1]); a = a[2:]

@@ -3,8 +3,8 @@
 Entrances: "MTA Subway Entrances and Exits", data.ny.gov/d/i9wp-a4ja. Street directions: Overture Maps (.cache/overture).
 Wall colours of the IND stations: the published list "IND Station Tile Colors" (nycsubway.org, W. Whitehorne and B. Sklar), colour names turned into hex by eye.
 IRT and BMT mosaics differ at every station and no list of them exists: those get the right style with a palette picked by station id ('guess')."""
-import json, math, os, urllib.request, collections
-import pyarrow.parquet as pq, pyarrow.compute as pc, shapely
+import gzip, json, math, os, re, sys, urllib.request, collections
+import shapely
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, '..')
 O, R = (-73.98, 40.74), 40075016.68557849; K = 1 / (R * math.cos(math.radians(O[1])))
 mx = lambda v: (180 + v) / 360; my = lambda v: (180 - (180 / math.pi) * math.log(math.tan(math.pi / 4 + v * math.pi / 360))) / 360
@@ -33,9 +33,13 @@ look = {k: v for k, v in look.items() if k in stops}
 
 # ---- entrances
 rows = json.load(urllib.request.urlopen('https://data.ny.gov/resource/i9wp-a4ja.json?$limit=5000', timeout=60))
-T = pq.read_table(f'{ROOT}/.cache/overture/segment.parquet', columns=['subtype', 'class', 'geometry'])
-T = T.filter(pc.and_(pc.equal(T['subtype'], 'road'), pc.is_in(T['class'], value_set=__import__('pyarrow').array('motorway trunk primary secondary tertiary residential unclassified living_street pedestrian'.split()))))
-q = [[p for p in shapely.from_wkb(g).coords] for g in T['geometry'].to_pylist()]
+if os.path.exists(f'{ROOT}/.cache/overture/segment.parquet'):
+    import pyarrow.parquet as pq, pyarrow.compute as pc
+    T = pq.read_table(f'{ROOT}/.cache/overture/segment.parquet', columns=['subtype', 'class', 'geometry'])
+    T = T.filter(pc.and_(pc.equal(T['subtype'], 'road'), pc.is_in(T['class'], value_set=__import__('pyarrow').array('motorway trunk primary secondary tertiary residential unclassified living_street pedestrian'.split()))))
+    q = [[p for p in shapely.from_wkb(g).coords] for g in T['geometry'].to_pylist()]
+else: # the city's own centre lines do as well (6_city_data.py centerline)
+    q = [l for r in map(json.loads, gzip.open(os.environ.get('NYC', f'{ROOT}/.cache/nyc') + '/centerline.jsonl.gz', 'rt')) if r.get('the_geom') and r.get('rw_type') in ('1', '3', '13') for l in r['the_geom']['coordinates']]
 G = collections.defaultdict(list); S = 60
 for g in q:
     c = [loc(*p[:2]) for p in g]
@@ -50,10 +54,13 @@ def near(x, y):
         L2 = (c - a) ** 2 + (d - b) ** 2; t = max(0, min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / L2)); p = (a + (c - a) * t, b + (d - b) * t)
         out.append((math.hypot(x - p[0], y - p[1]), p, math.atan2(d - b, c - a)))
     return sorted(out)
-ids, E, far = [], [], 0
+def stop_ids(r): return [i for i in re.split(r'[;,\s]+', r.get('gtfs_stop_id', '')) if i]   # one door can lead to two stations of a complex: "A32; D20"
+ids, E, far = [], [], 0; OUT = os.path.join(ROOT, 'public/data/stations.json')
+ADD = json.load(open(OUT)) if '--add' in sys.argv else None   # --add: the entrances that are there stay as they are (13 and 14 have put them in place), only stations without any get theirs
+if ADD: ids, E = ADD['ids'], ADD['entrances']; has = {stops[ids[e[4]]]['c'] for e in E}
 for r in rows:
-    i = r.get('gtfs_stop_id', '').split(',')[0].strip()
-    if i not in stops or 'entrance_latitude' not in r: continue
+    i = next((i for i in stop_ids(r) if i in stops), '')
+    if i not in stops or 'entrance_latitude' not in r or (ADD and stops[i]['c'] in has): continue
     x, y = loc(float(r['entrance_longitude']), float(r['entrance_latitude'])); s = stops[i]; t = r['entrance_type']; N = near(x, y); h = 0
     if N and N[0][0] < 45:
         h = N[0][2]; cross = [n for n in N if abs(math.sin(n[2] - h)) > 0.6][:1]
@@ -65,8 +72,10 @@ for r in rows:
     kind = 1 if t == 'Elevator' else 2 if t in ('Station House', 'Overpass', 'Walkway', 'Ramp', 'Underpass') or t.startswith('Easement') else (3 if s.get('st') == 'e' else 0) if s.get('st') != 'o' else 2
     E.append([round(x, 1), round(y, 1), round(h % (2 * math.pi), 2), kind + (10 if r.get('entry_allowed') != 'YES' else 0), ids.index(i)])
 own = {s['gtfs_stop_id']: s['daytime_routes'].split() for s in st}; comp = {}
-for r in rows: comp.setdefault(r.get('gtfs_stop_id', '').split(',')[0].strip(), r.get('daytime_routes', '').split())
+for r in rows:
+    for i in stop_ids(r): comp.setdefault(i, r.get('daytime_routes', '').split())
 def fix(l, i): return ['SI' if r == 'SIR' else next((q for q in stops[i]['r'] if q in ('GS', 'FS', 'H')), 'GS') if r == 'S' else r for r in l]
 routes = {i: [fix(own[i], i), fix(comp.get(i, own[i]), i)] for i in stops if i in own}  # shown on the platform, shown at the street
-json.dump({'ids': ids, 'routes': routes, 'entrances': E, 'look': look}, open(os.path.join(ROOT, 'public/data/stations.json'), 'w'), separators=(',', ':'))
+if ADD: routes, look = {**ADD['routes'], **{i: v for i, v in routes.items() if len(v[1]) > len(ADD['routes'].get(i, v)[1])}}, ADD['look']
+json.dump({'ids': ids, 'routes': routes, 'entrances': E, 'look': look}, open(OUT, 'w'), separators=(',', ':'))
 print(len(rows), 'rows', len(E), 'entrances', far, 'without a street', collections.Counter(e[3] for e in E), collections.Counter(v['k'] for v in look.values()), sum('guess' in v for v in look.values()), 'guessed')

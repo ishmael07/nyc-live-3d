@@ -117,6 +117,9 @@ export const OWN = {
 };
 export const FAMILY = ['Rossi', 'Kim', 'Lopez', 'Singh', 'Chen', 'Murphy', 'Costa', 'Petrov', 'Ahmed', 'Nguyen', 'Morales', 'Levy', 'Santos', 'Russo', 'Rivera', 'Haddad', 'Novak', 'Park', 'Greco', 'Diaz', 'Weiss', 'Conti', 'Reyes', 'Doyle', 'Zhang', 'Ortiz', 'Katz', 'Marino'];
 /** All names a trade can have in that part of the city: its own first, then those one finds everywhere. */
+/** Signs that only say what is sold: honest where nobody has written the name down. */
+const PLAIN = /^(?:(?:24|hour|convenience|store|deli|grocery|gourmet|mini|corner|market|super|best|&|grill|food|fruit|vegetables|meat|fish|family|supermarket|coffee|shop|espresso|bar|bubble|tea|house|juice|barber|unisex|salon|hair|studio|beauty|braiding|dry|cleaners|french|wash|fold|hand|laundry|laundromat|express|boutique|ladies|kids|wear|menswear|fashion|jeans|denim|outlet|bakery|noodle|restaurant|seafood|mediterranean|nails|spa|foot|massage|waxing|pharmacy|discount|hardware|paint|locksmith|phone|repair|wireless|smoke|vape|tobacco|cigars|wines?|liquors|spirits|gold|watch|we|buy|optical|eyewear|shoes?|gifts|cards|toys|party|florist|flowers?|pet|grooming|supplies|supply|gym|fitness|yoga|boxing|furniture|mattress|lighting|antiques|thrift|vintage|used|books|print|records|tailor|alterations|insurance|travel|gallery|art|framing|fabrics|halal|gyro|auto|parts|tires|pawn|cosmetics|perfume|computer|electronics|pub)(?: |$))+$/i;
+export const isPlain = (t) => PLAIN.test(t);
 export const namesOf = (quarter, kind) => [...(OWN[quarter]?.[kind] || []), ...(OWN[quarter]?.[kind]?.length > 7 && quarter !== 'main' ? [] : COMMON[kind] || COMMON.shop)];
 /** Kitchens inside buildings, which the inspectors' lists are full of: no shop has that over its door. */
 /** What is written on the panes, in white or gold letters that the whole trade shares; the last word: does a tube with "Open" hang beside it. */

@@ -3,7 +3,7 @@
 // The walls, the kerbs and what stands in the way come from the page's own code, so a person who walks there finds the same.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const OUT = new URL('../public/data/stations.json', import.meta.url), keep = process.argv[2], data = JSON.parse(readFileSync(OUT)), E = data.entrances, FRAME = 0.32, GAP = 1.1, NEAR = 12, DEEP = 30, rnd = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
-const rows = E.map((e, i) => [e, i]).filter(([e]) => e[3] % 10 === 2), spots = keep && existsSync(keep) ? JSON.parse(readFileSync(keep)) : {};
+const rows = E.map((e, i) => [e, i]).filter(([e, i]) => e[3] % 10 === 2 && i >= +(process.env.FROM || 0) /* FROM: only the rows from there on, after build_station_look.py --add */), spots = keep && existsSync(keep) ? JSON.parse(readFileSync(keep)) : {};
 const todo = rows.filter(([, i]) => !spots[i]);
 for (let k = 1; k < todo.length; k++) { const [a] = todo[k - 1]; let best = k, m = 1e9; for (let j = k; j < todo.length; j++) { const d = Math.hypot(todo[j][0][0] - a[0], todo[j][0][1] - a[1]); if (d < m) { m = d; best = j; } } [todo[k], todo[best]] = [todo[best], todo[k]]; } todo.length = Math.min(todo.length, +(process.env.MOST || 1e9)); // from each to the nearest: the walls stay loaded
 if (todo.length) {
@@ -35,10 +35,10 @@ if (todo.length) {
   if (keep) writeFileSync(keep, JSON.stringify(spots)); await close();
 }
 // who lies nearest to its wall comes first; two openings keep a metre of wall between them
-const put = []; let gone = 0;
+const put = E.filter((e, i) => i < +(process.env.FROM || 0) && e[3] % 10 === 2 && e[6]).map((e) => [e[0], e[1], e[2], e[6], 0, 0]), old = put.length; let gone = 0;
 for (const [e, i] of rows.filter(([, i]) => spots[i]).sort((a, b) => (spots[a[1]][0]?.[4] ?? 99) - (spots[b[1]][0]?.[4] ?? 99))) {
   const s = spots[i].find((s) => put.every((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) > (q[3] + s[3]) / 2 + 2 * FRAME + GAP)); if (!s) { gone++; e[5] = e[6] = 0; continue; }
   put.push(s); e.splice(0, 7, s[0], s[1], +((s[2] + 2 * Math.PI) % (2 * Math.PI)).toFixed(3), e[3], e[4], 0, s[3]);
 }
-const D = put.map((s) => s[5]).sort((a, b) => a - b); console.log(`${put.length} in walls, ${gone} on posts; moved ${D[D.length >> 1]} m in the middle, ${D.at(-1)} m at most`);
+const D = put.slice(old).map((s) => s[5]).sort((a, b) => a - b); console.log(`${put.length - old} in walls, ${gone} on posts; moved ${D[D.length >> 1]} m in the middle, ${D.at(-1)} m at most`);
 if (process.env.DRY) process.exit(0); writeFileSync(OUT, JSON.stringify(data)); process.exit(0);

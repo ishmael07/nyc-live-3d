@@ -1,4 +1,4 @@
-// The city's bike share: where the stations stand (public/data/walk/docks.json, made from NYC DOT's list by scripts/12_docks.py), how they lie along the kerb, how many bikes wait there. When the operator's open feed
+// The city's bike share: where the stations stand (public/data/walk/docks.json, made by scripts/12_docks.py), how they lie along the kerb, how many bikes wait there. When the operator's open feed
 // answers, today's stations and their real number of bikes take the place of the list. No three.js, no page in here.
 import { toLocal } from '../../../geo.js';
 import { clamp, wrap } from './pose.js';
@@ -36,7 +36,7 @@ export function createDocks({ hour = () => 12, load = () => fetch('data/walk/doc
   const make = (name, x, y, o) => ({ name, x, y, site: undefined, tried: 0, slots: null, cap: 0, ...o });
   const api = {
     get all() { return all; }, get live() { return live > 0; },
-    async start() { if (started) return; started = true; try { const d = await load(); if (!all.length) all = d.stations.map(([n, lng, lat, a, w, b]) => { const [x, y] = toLocal(lng, lat); return make(n, x, y, { a: b == null ? [dir(a)] : [dir(a), dir(b)], w }); }); } catch { /* no list: no stations */ } },
+    async start() { if (started) return; started = true; try { const d = await load(); if (!all.length) all = d.stations.map(([n, lng, lat, a, w, b]) => { const [x, y] = toLocal(lng, lat); return make(n, x, y, a == null ? { cap: w || 0 } /* the place itself and how many docks */ : { a: b == null ? [dir(a)] : [dir(a), dir(b)], w }); }); } catch { /* no list: no stations */ } },
     /** The operator's feed, at most every four minutes. Fails without a word: then the guess has to do. x, y: where the player is; stations he can see stay where they are. */
     async refresh(x, y) {
       if (!feed || now() - asked < 240000) return false; asked = now(); try {

@@ -1,6 +1,6 @@
 // Pedestrians: they follow the sidewalks, turn corners, wait for the walk signal in rows, cross on the right, walk in pairs, look into shop windows, stroll through squares and parks, and step around each other and you.
 // How many there are follows from the place (kind of street, shops, height of the houses, the busy spots of the city), the hour and the weather. Nobody appears or vanishes in plain view.
-import { G0, G1, phase } from '../signals.js';
+import { FLASH, crossing, phase } from '../signals.js';
 import { createGround } from './ground.js';
 import { heat, share, hourOf, crowded } from './places.js';
 import { stage } from './gear.js';
@@ -10,7 +10,7 @@ import { world, local, depth, foot, TOP } from '../ground/pits.js';
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), { abs, sin, cos, hypot, sqrt, atan2, min, max } = Math;
 const BASE = [0.05, 0.04, 0.075, 0.11, 0.10], FAN = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2], BODY = 0.5; // people per metre of an ordinary sidewalk in the busiest hour, by rank of the street
 /** Seconds until the cars get green if people may set out now, 0 while the hand is up. */
-export const walkFor = (group, p) => { const q = group ? p : p - G0 - 4, g = group ? G0 : G1; return q >= 0 && q < g - 15 ? g - q : 0; };
+export const walkFor = (group, p) => { const l = crossing(group, p); return l > FLASH ? l : 0; };
 /** flights: the stairs down to the subway (ground/pits.js); people go down there and come up in groups when a train has come in. */
 export function createWalkers({ streets, me, make, traffic, low, env, sight = streets.clear, flights = [] }) {
   const N = low ? 40 : 160, FAR = low ? 60 : 80, HIDE = low ? 44 : 60, list = [], pose = [0, 0, 0], q = [0, 0], g2 = [0, 0], ground = createGround(streets), rnd = Math.random, G = (k) => streets.tiles.get(k); let first = true, beat = 0, lx = 1e9, ly = 0, aim = 0, due = 0, born = 0, idle = 0;
@@ -197,7 +197,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
       if (!L.go) {
         tx = L.sx; ty = L.sy; const D = hypot(tx - w.x, ty - w.y); if (D < 0.6 || (D < 6 && (w.behind || L.hold || w.stuck > 0.6))) { halt = true; if (D > 0.6 && !L.hold) L.hold = true; wait = true; const need = hypot(L.bx - w.x, L.by - w.y) / 1.35, t = L.sig ? walkFor(L.group, phase(nd.x, nd.y, now)) : 99; if (t > 0 && (w.wait -= dt) <= 0 && t > need - 4 && !(w.behind && w.wait > -3) && (L.sig || free(w, dir))) { L.go = true; halt = false; } if (halt && w.pal && !w.pal.dead && w.pal.halt) { pose_ = turnOf(w, now) ? 'talk' : 'listen'; dir += 0.42 * Math.sign(w.pal.slot); } } else if (D > 0.9) dir = atan2(ty - w.y, tx - w.x);
       }
-      if (L.go) { tx = L.bx; ty = L.by; const D = hypot(tx - w.x, ty - w.y); dir = atan2(ty - w.y, tx - w.x); if (L.sig) { const p = phase(nd.x, nd.y, now), left = (L.group ? G0 : G0 + 4 + G1) - p; want = left > 0 && left < D / 1.35 ? 2.3 : max(want, 1.35); } if (D < 0.9) { w.cross = false; choose(w, g, w.node, L.to, null, L.X, now); } }
+      if (L.go) { tx = L.bx; ty = L.by; const D = hypot(tx - w.x, ty - w.y); dir = atan2(ty - w.y, tx - w.x); if (L.sig) { const p = phase(nd.x, nd.y, now), left = crossing(L.group, p); want = left > 0 && left < D / 1.35 ? 2.3 : max(want, 1.35); } if (D < 0.9) { w.cross = false; choose(w, g, w.node, L.to, null, L.X, now); } }
     } else if (L.kind === 'shop') { // at a window
       tx = L.x; ty = L.y; const D = hypot(tx - w.x, ty - w.y); if (D < 0.35 || (L.late -= dt) < 0) { halt = true; dir = L.face; if (!w.pal) pose_ = w.luck < 0.16 ? 'folded' : w.luck > 0.9 ? 'akimbo' : null; if (!w.behind || L.t < 3) L.t -= dt; if (L.t < 0) { w.leg = L.back; dir = w.dir; } } else { dir = atan2(ty - w.y, tx - w.x); want = min(want, 0.5 + D); }
     } else {
