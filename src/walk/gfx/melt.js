@@ -17,5 +17,7 @@ export function jumps(a, b, ride = false) {
   for (const k of ['white', 'wet', 'rain', 'snow', 'cloud', 'fog']) if (abs((b[k] || 0) - (a[k] || 0)) > 0.2) return 'light';
   return 0;
 }
+/** Has the eye left the head, or gone back into it, in one step? Asked only when view.close has just changed. */
+export const hops = (a, b) => a.inside === b.inside && hypot(b.x - a.x, b.y - a.y) > 0.8;
 /** How much of the last picture still shows t seconds after the jump. secs: how long it melts; ready: when the light between the houses was there again (seconds after the jump), or -1 while it is still being worked out: until then, but not for longer than 0.4 s, the old picture stays nearly whole. */
 export function shareOf(t, secs, ready = 0) { const from = ready < 0 ? min(t, 0.4) : min(ready, 0.4), hold = from > 0 ? 1 - 0.12 * min(1, t / 0.4) : 1, u = max(0, min(1, (t - from) / max(secs, 0.01))); return hold * (0.5 + 0.5 * Math.cos(PI * u)); }
