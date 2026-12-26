@@ -12,12 +12,14 @@ import { FREE, KINDS, SMALL, formed, upTo } from './kinds.js';
 import { createGround } from './street.js';
 import { createDraw, createSmall } from './draw.js';
 import { createContact } from './contact.js';
+import { createJet, height } from './jet.js';
+import { createSurface } from './float.js';
 
 const { abs, atan2, cos, hypot, max, min, sin, sqrt, floor } = Math, clamp = (x, a, b) => max(a, min(b, x));
 settings.register({ key: 'loose', label: 'Things that can be knocked over', kind: 'choice', default: 'all', options: [['none', 'None'], ['few', 'Few'], ['all', 'All']], group: 'Feel', note: 'Cones, bags, boxes, baskets, cans. Few saves power.' });
 const MAN = shape({ box: [-0.15, -0.21, 0.02, 0.15, 0.21, 1.72] }), HEAVY = 4.6;
 export function createPhys(play) {
-  const { walk, me, low, group } = play, streets = walk.streets, props = walk.props, W = createWorld({ bodies: low ? 64 : 160, movers: low ? 20 : 48, contacts: low ? 160 : 420, awake: low ? 14 : 48 }), ground = createGround({ streets, solids: () => walk.solids, icons: () => walk.icons, wind, stairs: (x, y) => walk.stairs?.floor(x, y) }), draw = createDraw({ things: props.things, group, low, room: low ? 64 : 160 }), bits = createSmall({ group, low }), touch = createContact({ me, play });
+  const { walk, me, low, group } = play, streets = walk.streets, props = walk.props, W = createWorld({ bodies: low ? 64 : 160, movers: low ? 20 : 48, contacts: low ? 160 : 420, awake: low ? 14 : 48 }), surface = createSurface({ streets, view: () => walk.view }), ground = createGround({ surface, streets, solids: () => walk.solids, icons: () => walk.icons, wind, stairs: (x, y) => walk.stairs?.floor(x, y) }), draw = createDraw({ things: props.things, group, low, room: low ? 64 : 160 }), bits = createSmall({ group, low }), touch = createContact({ me, play }), jet = createJet({ group, low, env: play.app?.env, wind });
   const L = [], of = new Array(W.N).fill(null), out = [0, 0, 0], g = [0, 0], M16 = new Float32Array(16), seenBins = new Map(), hulls = new Map(), BUDGET = low ? 0.6 : 1.2; let acc = 0, turn = 0, mark = 0, ms = 0, over = 0, scanT = 0, beat = 0, noise = 0, busy = false, kicked = 0;
   const amount = () => settings.get('loose'), most = () => (amount() === 'all' ? (low ? 64 : 160) : 24), outside = (inside) => !inside && !walk.inside && !play.world && abs(me.z) < 1.6;
   /** An obstacle for those who walk: the player and the crowd go round heavy things, cars push them (streets.js, collide). */
@@ -29,13 +31,13 @@ export function createPhys(play) {
   /** One thing out of the street's list, asleep where it stands. */
   function loosen(x, y, names, r) {
     if (!draw.start() || L.length >= most() && !evict()) return null; const t = props.take(x, y, names, r); if (!t) return null; const q = KINDS[t.name], m = t.matrix, kx = hypot(m[0], m[1], m[2]), kz = hypot(m[8], m[9], m[10]), d = q ? draw.add(t) : -1; if (d < 0) { t.giveBack(); return null; }
-    const z = t.z + hills.h(t.x, t.y), i = W.add({ shape: formed(q, kx, kz), mass: q.m * kx * kx * kz, x: t.x, y: t.y, z, q: turnOf(m), mu: q.mu, rest: q.e, roll: q.roll, drag: q.drag, asleep: true }); if (i < 0) { draw.drop(d); t.giveBack(); return null; }
+    const z = t.z + hills.h(t.x, t.y), i = W.add({ shape: formed(q, kx, kz), mass: q.m * kx * kx * kz, x: t.x, y: t.y, z, q: turnOf(m), mu: q.mu, rest: q.e, roll: q.roll, drag: q.drag, dense: q.dense, asleep: true }); if (i < 0) { draw.drop(d); t.giveBack(); return null; }
     if (/^news/.test(t.name)) paper(t); const b = { i, q, t, d, k: kx, kz, name: t.name, x0: t.x, y0: t.y, moved: false, post: null, told: false, hitT: 0, kickT: 0, born: play.t || 0, box: { min: { x: q.form.box[0], y: q.form.box[1], z: q.form.box[2] }, max: { x: q.form.box[3], y: q.form.box[4], z: q.form.box[5] } } }; W.wet[i] = 0; L.push(b); of[i] = b; ground.changed(); block(b); return b;
   }
   /** The paper behind the window of a box that lies on its face is not for sale (play/goods/stands.js). */
   function paper(t) { const R = props.herds?.newsface?.rows; if (!R) return; for (const [k, rows] of R) { const n = rows.findIndex((r) => abs(r[0] - t.x) < 0.1 && abs(r[1] - t.y) < 0.1); if (n >= 0) { const row = rows[n]; R.set(k, rows.filter((r) => r !== row)); t.paper = () => { const now = R.get(k); if (now && !now.includes(row)) R.set(k, [...now, row]); }; return; } } }
   /** One of the small things. */
-  function toss(name, o) { const q = SMALL[name]; if (!q || L.length >= most() && !evict()) return null; let n = 0; for (const b of L) if (b.small) n++; if (n >= (low ? 12 : 36)) { const old = L.find((b) => b.small && hypot(W.P[b.i * 3] - me.x, W.P[b.i * 3 + 1] - me.y) > 12) || L.find((b) => b.small && W.st[b.i] === 2); if (!old) return null; leave(old); } const i = W.add({ shape: (q.shape ||= formed(q)), mass: q.m, mu: q.mu, rest: q.e, roll: q.roll, drag: q.drag, ...o }); if (i < 0) return null; const r = hash(o.x * 3.1, o.y * 2.3), b = { i, q, t: null, d: -1, k: 1, kz: 1, name, small: true, tint: bits.tint(name, r), x0: o.x, y0: o.y, moved: true, home: !!o.home, post: null, hitT: 0, kickT: 0, born: play.t || 0 }; L.push(b); of[i] = b; return b; }
+  function toss(name, o) { const q = SMALL[name]; if (!q || L.length >= most() && !evict()) return null; let n = 0; for (const b of L) if (b.small) n++; if (n >= (low ? 12 : 36)) { const old = L.find((b) => b.small && hypot(W.P[b.i * 3] - me.x, W.P[b.i * 3 + 1] - me.y) > 12) || L.find((b) => b.small && W.st[b.i] === 2); if (!old) return null; leave(old); } const i = W.add({ shape: (q.shape ||= formed(q)), mass: q.m, mu: q.mu, rest: q.e, roll: q.roll, drag: q.drag, dense: q.dense, ...o }); if (i < 0) return null; const r = hash(o.x * 3.1, o.y * 2.3), b = { i, q, t: null, d: -1, k: 1, kz: 1, name, small: true, tint: bits.tint(name, r), x0: o.x, y0: o.y, moved: true, home: !!o.home, post: null, hitT: 0, kickT: 0, born: play.t || 0 }; L.push(b); of[i] = b; return b; }
   /** Out of the world; what came from the street stands there again. */
   function leave(b) { const n = L.indexOf(b); if (n < 0) return; L[n] = L[L.length - 1]; L.pop(); unblock(b); if (of[b.i] === b) { if (W.st[b.i]) W.drop(b.i); of[b.i] = null; } if (b.d >= 0) draw.drop(b.d); if (b.t) { b.t.giveBack(); b.t.paper?.(); ground.changed(); } }
   /** Room for something nearer: first what never moved, then what is far away and out of the picture. */
@@ -50,7 +52,7 @@ export function createPhys(play) {
   /** A bolted thing tears off: it costs the car some way, and it is thrown. */
   function torn(b, c, v, mine) {
     b.moved = true; const p = b.i * 3, m = c.b?.m || 1500, dv = min(abs(v) * 0.7, b.q.break / m); if (c.b && abs(v) > 0.1) { const k = 1 - dv / abs(v); c.b.vx *= k; c.b.vy *= k; } sound(b.q.snd, b, clamp(0.4 + abs(v) / 16, 0.4, 1)); if (mine) { me.jolt?.(cos(c.h) * v * 0.02, sin(c.h) * v * 0.02, 0); buzz('wall', clamp(abs(v) / 12, 0.3, 1)); if (b.q.break > 250 && abs(v) > 3) play.emit('crash', { car: c, speed: min(abs(v) * 0.45, 6), with: 'post', x: W.P[p], y: W.P[p + 1], loose: b.name }); }
-    if (b.q.jet) api.jet?.({ x: b.x0, y: b.y0, z: b.t.z, h: atan2(b.t.matrix[1], b.t.matrix[0]) });
+    if (b.q.jet) spray({ x: b.x0, y: b.y0, z: b.t.z });
   }
   const hullOf = (c, wide) => { const l = c.len || c.l || 1.8, w = c.w || 0.6, k = `${l.toFixed(2)}|${w.toFixed(2)}|${wide}`; let h = hulls.get(k); if (!h) { const bike = w < 1.1; h = wide ? shape({ box: [-l * 0.3, -w * 0.42, 0.7, l * 0.2, w * 0.42, 1.42] }) : shape({ box: [-l / 2, -w / 2, bike ? 0.1 : 0.17, l / 2, w / 2, bike ? 0.9 : l > 6.5 ? 2.9 : 0.78] }); hulls.set(k, h); } return h; };
   const cabins = new WeakMap(), cabinOf = (c) => { let o = cabins.get(c); if (!o) cabins.set(c, (o = {})); return o; };
@@ -91,9 +93,18 @@ export function createPhys(play) {
   function write(b, k) {
     if (b.d >= 0) { const A = draw.pool.mats.image.data; W.matrix(b.i, k, A, b.d * 16, b.k, b.kz); if (hills.on) A[b.d * 16 + 14] -= hills.h(A[b.d * 16 + 12], A[b.d * 16 + 13]); draw.moved(b.d, max(b.k, b.kz)); }
   }
+  let jetT = 0, soundT = 0; /** Water out of the ground where a hydrant stood. Others hear of it: on('hydrant', { x, y, on }): puddles, people. */
+  function spray(o) { jet.open(o); jetT = 0; soundT = 0; play.emit('hydrant', { ...o, on: true }); play.sound('splash', o, 0.9); play.folk?.F?.react?.gather?.(o.x, o.y, 16, low ? 3 : 6); }
+  function fountain(dt) {
+    const J = jet.on, k = jet.update(dt, me.x, me.y); if (!J) return; if (!jet.on) { play.emit('hydrant', { ...J, on: false }); return; } if ((soundT -= dt) < 0) { soundT = 0.55; play.emit('sound', { name: 'water', x: J.x, y: J.y, gain: 0.15 + 0.6 * k, sure: true }); } const z0 = J.z + hills.h(J.x, J.y), top = height(k);
+    for (const b of L) { const p = b.i * 3, dx = W.P[p] - J.x, dy = W.P[p + 1] - J.y, r = hypot(dx, dy); if (r > 0.6 || W.P[p + 2] - z0 > top) continue; const F = jet.push(W.P[p + 2] - z0, r), m = 1 / W.IM[b.i]; if (F > 0) { b.moved = true; const v = min(F * dt, m * 1.2); W.hit(b.i, ((dx + 0.02) / (r + 0.05)) * v * 0.35, (dy / (r + 0.05)) * v * 0.35, v, W.P[p] + 0.02, W.P[p + 1], W.P[p + 2]); } }
+    const d = hypot(me.x - J.x, me.y - J.y); if (d < 0.75 && k > 0.2 && !play.vehicle && me.grounded && (jetT -= dt) < 0) { jetT = 0.35; const l = d || 1; me.vx += ((me.x - J.x) / l) * 1.6 * k; me.vy += ((me.y - J.y) / l) * 1.6 * k; me.jolt?.(((me.x - J.x) / l) * 0.2, ((me.y - J.y) / l) * 0.2, 0.1); }
+  }
+  /** Where the river is near: a bottle, a can, a crate of boards on the water by the quay. */
+  function drift() { let n = 0; for (const b of L) if (b.sea) n++; if (n >= (low ? 2 : 4)) return; const a = hash(floor(me.x / 9), floor(me.y / 9), beat) * 6.283, r = 6 + 16 * hash(beat, me.x), x = me.x + cos(a) * r, y = me.y + sin(a) * r, h = surface.height(x, y); if (!(h === h)) return; const d = streets.dry(x, y); if (d > -0.6 || d < -7) return; const u = hash(x, y), b = toss(u < 0.45 ? 'bottle' : u < 0.7 ? 'can' : u < 0.9 ? 'cup' : 'ball', { x, y, z: h + 0.02, q: [0.7, 0.1, 0, 0.7] }); if (b) b.sea = true; }
   const shown = []; let ended = null; const near2 = (a, b) => a.far - b.far;
   const api = {
-    world: W, ground, draw, list: L, toss, leave, jet: null, hit: null, get ms() { return ms; }, get kicked() { return kicked; },
+    world: W, ground, draw, list: L, toss, leave, jet, surface, spray, hit: null, get ms() { return ms; }, get kicked() { return kicked; },
     /** What is loose within r metres, the nearest first: [{ name, x, y, z, m }] */ near(x, y, r = 2) { return L.map((b) => ({ b, name: b.name, x: W.P[b.i * 3], y: W.P[b.i * 3 + 1], z: W.P[b.i * 3 + 2], m: 1 / W.IM[b.i] })).filter((o) => hypot(o.x - x, o.y - y) < r).sort((p, q) => hypot(p.x - x, p.y - y) - hypot(q.x - x, q.y - y)); },
     /** Somebody knocks what stands within reach: kg m/s. */ knock(x, y, jx, jy, reach = 0.6, jz = 0) { let b = loosen(x, y, FREE, reach); if (!b) { let d = reach; for (const o of L) { const e = hypot(W.P[o.i * 3] - x, W.P[o.i * 3 + 1] - y); if (e < d) { d = e; b = o; } } } if (!b) return null; b.moved = true; const p = b.i * 3; W.hit(b.i, jx, jy, jz, W.P[p], W.P[p + 1], W.P[p + 2] + W.H[p + 2] * 0.4); return b.name; },
     /** Before anything moves: the way of a car is made free of what it can knock over. */
@@ -104,22 +115,22 @@ export function createPhys(play) {
       if (T?.extra) for (const c of T.extra) if (!c.off && c !== T.mine && abs(c.v || 0) > 3 && abs(c.x - me.x) < 50 && abs(c.y - me.y) < 50 && (streets.kerb(c.x, c.y) > -1.2)) ahead(c, c.v, dt, false);
       // what one comes close to is loose from now on
       if (!play.vehicle && beat % 3 === 0 && (me.speed > 0.3 || hypot(me.wx || 0, me.wy || 0) > 0.3)) { const k = 0.35 + dt * 3; if (!loosen(me.x + me.vx * k, me.y + me.vy * k, FREE, 1.05)) loosen(me.x + me.vx * k, me.y + me.vy * k, NEWSY, 0.75); }
-      if (L.length) { const b = L[turn++ % L.length]; if (W.st[b.i] === 1) for (let q = 0; q < 3; q++) if (!loosen(W.P[b.i * 3], W.P[b.i * 3 + 1], FREE, W.S[b.i].rad + 0.42)) break; } if ((scanT -= dt) < 0) { scanT = 1.1; litter(); tidy(); }
+      if (L.length) { const b = L[turn++ % L.length]; if (W.st[b.i] === 1) for (let q = 0; q < 3; q++) if (!loosen(W.P[b.i * 3], W.P[b.i * 3 + 1], FREE, W.S[b.i].rad + 0.42)) break; } if ((scanT -= dt) < 0) { scanT = 1.1; litter(); drift(); tidy(); }
       // the world goes on in steps of its own; the picture shows the moment between two of them
-      mark = W.ticks; const some = movers(dt); feet(dt); acc = min(acc + dt, DT * 4.999); busy = W.awake > 0 || some; let n = floor(acc / DT + 1e-6); acc -= n * DT; if (busy) for (let k = 0; k < n; k++) { W.step(ground); W.drift(DT); } W.clean(mark); back();
+      mark = W.ticks; const some = movers(dt); feet(dt); acc = min(acc + dt, DT * 4.999); fountain(dt); busy = W.awake > 0 || some; let n = floor(acc / DT + 1e-6); acc -= n * DT; if (busy) for (let k = 0; k < n; k++) { W.step(ground); W.drift(DT); } W.clean(mark); back();
       const k = clamp(acc / DT, 0, 1); shown.length = 0; for (let j = L.length - 1; j >= 0; j--) { const b = L[j]; if (of[b.i] !== b || !W.st[b.i]) { leave(b); continue; } const on = W.st[b.i] === 1; if (on || b.was) { write(b, k); if (b.q.block) block(b); if (on) { told(b); b.far = (W.P[b.i * 3] - me.x) ** 2 + (W.P[b.i * 3 + 1] - me.y) ** 2; if (b.d >= 0) shown.push(b); } b.was = on; if (!on) b.told = false; } }
       if (shown.length > 1) shown.sort(near2); if (!ended && L.length) ended = walk.view?.moves?.(moving) || null; bits.begin(); for (const b of L) if (b.small) { W.matrix(b.i, W.st[b.i] === 1 ? k : 1, M16, 0, 1, 1); bits.put(b.name, M16, b.tint, b); } bits.end(); draw.flush(me.x, me.y);
       const spent = performance.now() - t0; ms += (spent - ms) * 0.05; if (ms > BUDGET) { if (++over > 20) { over = 0; calm(); } } else over = 0;
     },
-    reset() { touch.reset(); while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
+    reset() { touch.reset(); jet.stop(); while (L.length) leave(L[L.length - 1]); W.clean(1e12); seenBins.clear(); acc = 0; bits.begin(); bits.end(); draw.flush(me.x, me.y); },
   };
   const NEWSY = ['news0', 'news1', 'news2', 'news3', 'news4', 'news5'];
   const moving = { get n() { return shown.length; }, matrix: (i, M) => { const b = shown[i]; M.fromArray(draw.pool.mats.image.data, b.d * 16); }, box: (i) => shown[i].box, id: (i) => shown[i] };
   /** The push the things gave back slows the car. */
   function back() { const V = play.vehicle; if (!V) return; const c = V.b ? V : play.drive?.car; if (!c?.b) return; for (let i = W.bodies; i < W.N; i++) if (W.st[i] === 3 && W.idOf(i) === V) { W.back(i, out); const m = c.b.m || 1500; c.b.vx += clamp(out[0] / m, -0.6, 0.6); c.b.vy += clamp(out[1] / m, -0.6, 0.6); } }
   /** Things whose hour has passed go back: untouched ones soon, moved ones when they are far away or nobody looks. */
-  function tidy() { for (let j = L.length - 1; j >= 0; j--) { const b = L[j], p = b.i * 3; if (W.st[b.i] === 1) { const d = hypot(W.P[p] - me.x, W.P[p + 1] - me.y); if (d > 90) leave(b); continue; } const dx = W.P[p] - me.x, dy = W.P[p + 1] - me.y, d = hypot(dx, dy), seen = cos(atan2(dy, dx) - me.yaw) > 0.2; if (!b.moved ? d > 9 : d > 75 || (d > 42 && !seen) || (b.small && d > 34)) { if (b.home) for (const k of seenBins.keys()) { const [x, y] = k.split(',').map(Number); if (hypot(x - b.x0, y - b.y0) < 6) seenBins.delete(k); } leave(b); } } }
+  function tidy() { for (let j = L.length - 1; j >= 0; j--) { const b = L[j], p = b.i * 3; if (W.st[b.i] === 1) { const d = hypot(W.P[p] - me.x, W.P[p + 1] - me.y); if (d > (b.sea ? 40 : 90) || W.P[p + 2] - hills.h(W.P[p], W.P[p + 1]) < -5) leave(b); continue; } const dx = W.P[p] - me.x, dy = W.P[p + 1] - me.y, d = hypot(dx, dy), seen = cos(atan2(dy, dx) - me.yaw) > 0.2; if (!b.moved ? d > 9 : d > 75 || (b.sea && d > 40) || W.P[p + 2] - hills.h(W.P[p], W.P[p + 1]) < -5 || (d > 42 && !seen) || (b.small && d > 34)) { if (b.home) for (const k of seenBins.keys()) { const [x, y] = k.split(',').map(Number); if (hypot(x - b.x0, y - b.y0) < 6) seenBins.delete(k); } leave(b); } } }
   /** Too much is going on for this machine: what is far away and slow stops where it is. */
   function calm() { let best = null, d = 0; for (const b of L) if (W.st[b.i] === 1) { const p = b.i * 3, e = hypot(W.P[p] - me.x, W.P[p + 1] - me.y) - hypot(W.V[p], W.V[p + 1], W.V[p + 2]) * 4; if (e > d) { d = e; best = b; } } if (best) W.quiet[best.i] = 0.6; }
-  streets.on.drop.push((c) => { for (let j = L.length - 1; j >= 0; j--) if (L[j].post?.c === c || streets.get(W.P[L[j].i * 3], W.P[L[j].i * 3 + 1]) === c) leave(L[j]); }); return api;
+  streets.on.drop.push((c) => { for (let j = L.length - 1; j >= 0; j--) if (L[j].post?.c === c || streets.get(W.P[L[j].i * 3], W.P[L[j].i * 3 + 1]) === c) leave(L[j]); }); me.swell = (x, y) => surface.swell(x, y, 0.8); return api;
 }
