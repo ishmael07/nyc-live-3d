@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hills, OFFSET, CELL, CELLS } from '../../height.js';
 import { Bag } from '../levels/shape.js';
 import { climbs, onto, heightAt } from './flights.js';
-import { stairs as drawStairs, wall as drawWall, fill, fillAt, FILL, planWall, rocks, ledge, LEDGE, T as THICK } from './shape.js';
+import { stairs as drawStairs, wall as drawWall, fill, fillAt, FILL, planWall, rocks, ledge, LEDGE, WIDE, T as THICK } from './shape.js';
 const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
 const STREET = /\b(St|Pl|Ave?|Avenue|Ter|Rd|Ln|Stwy|Way|Ct|Street|Place)$/i, OLD = /Park|Highbridge|Garvey|Path/i;
 
@@ -60,7 +60,7 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
       const s = steep(x, y); if (s <= LEDGE * 0.8) return null; ledge(x, y, s, loose1(x, y), rise); return rise[0] > 0.02 && rise[0] < z + 1.3 ? rise[0] : null; },
     /** Walls and the cheeks of stairs hold whoever walks: p = [x, y] is moved. z: how high he stands over the ground. x0, y0: where he comes from; up a rock face steeper than 48 degrees nobody walks, he goes along it or back down. */
     collide(p, r, z, x0 = NaN, y0 = NaN) {
-      let hit = false; const x = p[0], y = p[1], N2 = close(x, y), H = ground(x, y) + z; for (const D of N2) { const q = onto(D, p[0], p[1], 0.3 + r); if (!q) continue; const w = D.w / 2, h = heightAt(D, q.s), inn = abs(q.o) < w + 0.05 && H > h - 0.75, s = Math.sign(q.o) || 1; let o = q.o; if (inn) { if (abs(o) > w - r) o = s * (w - r); } else if (h + 0.9 > H + 0.45 && h > ground(p[0], p[1]) + 0.12) o = s * (w + 0.28 + r); if (o !== q.o) { p[0] -= q.uy * (o - q.o); p[1] += q.ux * (o - q.o); hit = true; } }
+      let hit = false; const x = p[0], y = p[1], N2 = close(x, y), H = ground(x, y) + z; for (const D of N2) { const q = onto(D, p[0], p[1], 0.3 + r); if (!q) continue; const w = D.w / 2, h = heightAt(D, q.s), inn = abs(q.o) < w + 0.05 && H > h - 0.75, s = Math.sign(q.o) || 1; let o = q.o; if (inn) { if (abs(o) > w - r) o = s * (w - r); else if (D.w > WIDE && abs(o) < r + 0.04 && D.parts.some((f) => f.n && q.s > f.a && q.s < f.b)) o = s * min(r + 0.04, abs(o) + 0.05); /* the rail in the middle of a flight: he goes round it, bit by bit */ } else if (h + 0.9 > H + 0.45 && h > ground(p[0], p[1]) + 0.12) o = s * (w + 0.28 + r); if (o !== q.o) { p[0] -= q.uy * (o - q.o); p[1] += q.ux * (o - q.o); hit = true; } }
       for (const q of N2.W) { const ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, dx = p[0] - q.ax, dy = p[1] - q.ay, t = max(0, min(q.l, dx * ux + dy * uy)), top = q.za + ((q.zb - q.za) * t) / q.l; if (top < H + 0.35) continue; const ex = dx - ux * t, ey = dy - uy * t, d = hypot(ex, ey), R = r + THICK; if (d >= R || d < 1e-6) continue; p[0] += (ex / d) * (R - d); p[1] += (ey / d) * (R - d); hit = true; }
       const dx = p[0] - x0, dy = p[1] - y0; if (dx * dx + dy * dy < 0.64 && (dx || dy)) { const h = 1.2, gx = (ground(p[0] + h, p[1]) - ground(p[0] - h, p[1])) / (2 * h), gy = (ground(p[0], p[1] + h) - ground(p[0], p[1] - h)) / (2 * h), g = hypot(gx, gy), up = g > SHEER ? (dx * gx + dy * gy) / (g * g) : 0; if (up > 0 && !N2.some((D) => onto(D, p[0], p[1], 0.6)) && z < 2.2 && loose1(p[0], p[1]) > 0.5) { p[0] -= gx * up; p[1] -= gy * up; hit = true; } }
       return hit;

@@ -8,7 +8,7 @@ const ext = (q, w = 0) => [w, 0, atan2(q.uy, q.ux), 200];
 
 /** Stairs. near: every step; otherwise an even slope, that far away nobody counts them. */
 export function stairs(M, D, ground, near, low) {
-  const half = D.w / 2, C = 0.26, P = (q, o, z) => [q.x - q.uy * o, q.y + q.ux * o, z], wide = D.w > 3.4, stone = D.stone, floorKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 1 : 8, 0, 0), sideKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 0 : 6, 2, 0);
+  const half = D.w / 2, C = 0.26, P = (q, o, z) => [q.x - q.uy * o, q.y + q.ux * o, z], wide = D.w > WIDE, stone = D.stone, floorKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 1 : 8, 0, 0), sideKind = () => M.kind(stone ? K.STONE : K.CONC, stone ? 0 : 6, 2, 0);
   for (const p of D.parts) {
     const cuts = [p.a, ...(p.n ? [] : D.s.filter((s) => s > p.a + 0.3 && s < p.b - 0.3)), p.b], e = ext(at(D, (p.a + p.b) / 2), D.w); floorKind();
     if (!p.n || !near) for (let i = 0; i + 1 < cuts.length; i++) { const a = at(D, cuts[i] + 1e-4), b = at(D, cuts[i + 1] - 1e-4), za = p.za, zb = p.zb; M.quad(P(a, -half, za), P(b, -half, zb), P(b, half, zb), P(a, half, za), [[cuts[i], -half], [cuts[i + 1], -half], [cuts[i + 1], half], [cuts[i], half]], e); }
@@ -35,6 +35,7 @@ export function planWall(p, ground, most = 9) {
   for (let i = 0; i < n; i++) { const a = V[max(0, i - 1)], b = V[i], c = V[min(n - 1, i + 1)]; b.top = max(b.hi, (a.hi + b.hi + c.hi) / 3) + k; }
   for (let i = 0; i + 1 < n; i++) { const a = V[i], b = V[i + 1], l = hypot(b.x - a.x, b.y - a.y); if (l < 0.3 || max(abs(a.d), abs(b.d)) < 0.7) continue; o.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, l, za: a.top, zb: b.top, fa: a.lo - 0.7, fb: b.lo - 0.7, d: (a.d + b.d) / 2, ha: min(b_(a), a.hi), hb: min(b_(b), b.hi) }); } return o;
 }
+export const WIDE = 3.4; // from here on a flight has a rail in the middle too
 export const T = 0.24; // half as thick as a wall
 /** Two pieces of a wall that meet at an angle share one slanting joint: how far along it lies for each metre to the left. */
 const mitre = (a, b) => { if (!a || !b || hypot(a.bx - b.ax, a.by - b.ay) > 0.1) return 0; const ux = (a.bx - a.ax) / a.l, uy = (a.by - a.ay) / a.l, vx = (b.bx - b.ax) / b.l, vy = (b.by - b.ay) / b.l; return max(-1.6, min(1.6, (ux * vy - uy * vx) / max(0.1, 1 + ux * vx + uy * vy))); };
