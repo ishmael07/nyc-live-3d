@@ -7,7 +7,7 @@ import { WHEEL } from '../people/moves.js';
 import { settings } from '../../settings.js';
 import { body, slick, locked, wrap } from './car/physics.js';
 import { createSim } from './car/sim.js';
-import { createChase } from './car/camera.js';
+import { createChase } from './car/camera.js'; import { moves } from '../feel.js';
 import { createHeroes } from './car/hero.js';
 import { createSeat, local, place, beside, sits } from './car/seat.js';
 import { layout } from './car/cabin.js';
@@ -128,7 +128,7 @@ export function createDrive(play) {
     out.now = play.now || 0; out.least = settings.get('grip') ? 0 : 0.5; sim.move(c, inp, dt, out); out.least = 0; after(c, dt, v); seat.step(dt); return true;
   }
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
-  function pad() { const g = navigator.getGamepads?.()?.[0]; held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const up = !!g?.buttons[12]?.pressed || !!g?.buttons[11]?.pressed, side = !!g?.buttons[15]?.pressed; if (up && !held.up) me.first = !me.first; if (side && !held.side) held.lamp = true; held.up = up; held.side = side; return held; }
+  function pad() { const g = [...(navigator.getGamepads?.() || [])].find((q) => q); held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const side = !!g?.buttons[15]?.pressed; if (side && !held.side) held.lamp = true; held.side = side; return held; }
   function setHorn(on) { if (on === hornOn) return; hornOn = on; const c = car || play.vehicle; if (!c) return; c.horn = on; play.emit('horn', { car: c, on }); if (on) { play.sound('horn', c); play.folk?.scare?.(c.x + cos(c.h) * 7, c.y + sin(c.h) * 7, 9, 'horn'); for (const o of T().cars) { const l = local(c, o.x, o.y, probe); if (l[0] > 1 && l[0] < 16 && abs(l[1]) < 2.4 && o.stay > 0.6) o.stay = 0.6; } } }
   /** What follows from having moved: lamps, tyres, steam, fear, a way out of a corner. */
   function after(c, dt, v0) {
@@ -160,7 +160,7 @@ export function createDrive(play) {
   const world = () => play.world || walk.outdoors || { height: streets.height, clear: streets.clear };
   function camera(dt, w, aspect) {
     const cam = walk.view.cam, c = play.vehicle; if (seat.on?.st === 'out') { hold(cam); blend = 1; return true; } /* it waits until he stands beside the car, and only then goes to him: halfway out he has no seat any more, and it must not jump there and back */ if (c && me.seat && (c === car || c.kind === 'cab')) {
-      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : L.eye; R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
+      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches, much: moves() }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : L.eye; R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
       cam.position.set(R.x, R.y, R.z); cam.up.set(0, 0, 1); cam.lookAt(R.tx, R.ty, R.tz); if (first && R.roll) cam.rotateZ(R.roll); cam.fov = R.fov; cam.aspect = aspect; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); me.camNear = false; me.yaw = look.back ? c.h : chase.k.yaw + chase.k.ox; me.pitch = first ? -0.34 : -0.12; look.dx = look.dy = look.zoom = 0; return true;
     }
     if (blend > 0) { me.camera(dt, w, aspect, play.t || 0); blend = max(0, blend - dt / 0.75); const q = blend * blend * (3 - 2 * blend); cam.position.set(cam.position.x + (from.x - cam.position.x) * q, cam.position.y + (from.y - cam.position.y) * q, cam.position.z + (from.z - cam.position.z) * q); FQ.set(from.qx, from.qy, from.qz, from.qw); cam.quaternion.slerp(FQ, q); cam.fov += (from.fov - cam.fov) * q; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return true; }
