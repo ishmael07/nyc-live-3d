@@ -60,7 +60,7 @@ export function signsOf(s, letters, out, ox, oy, far = 0) {
       if (s.board === 'p') face(0.022, y0, s.w, hc, 0.05, s.goose ? 0.3 : 0, lit, 0.58); else if (s.board === 'r') face(0.012, y0, s.w, hc, 0.1, 1, lit, 0.58); else if (s.board === 'l') face(0.004, y0, s.w * (s.text.length > 13 || small || no || tel || r[0] < 0.6 ? 0.985 : 0.76), hc, 0.17 + 0.07 * r[1], 2, lit, 0.66);
       else { const h = s.tall ? min(0.42, hc) : hc; rec(0.025, 0, y0 + (hc - h) / 2, s.w, h, 0.05, back, 4, s.tall ? (ink[0] + ink[1] > 0.9 ? [0.5, 0.38, 0.16] : ink) : r[2] < 0.55 && !s.dark /* black on black glass */ ? BLACK : [0.52, 0.5, 0.46], lit, L, { fill: s.tall ? 0.7 : 0.6 }); }
     }
-    if (s.awning === 1) { const c = un(s.cloth), k = r[4] < 0.45 && full && s.line && !BIG.test(s.line) ? G(s.line, FACE.narrow) : G(s.text, s.board === 'p' ? s.face : 0); rec(1.2305, 0, s.h - 0.6 - 0.212, min(s.w * 0.92, 5.2), 0.2, 0.004, NONE, 5.4, c[0] + c[1] + c[2] > 0.9 ? [0.02, 0.02, 0.025] : [0.78, 0.75, 0.66], 0, k, { fill: 0.68 }); }
+    if (s.awning === 1) { const c = un(s.cloth), k = r[4] < 0.45 && full && s.line && !BIG.test(s.line) ? G(s.line, FACE.narrow) : G(s.text, s.board === 'p' ? s.face : 0); rec(1.2305, 0, s.h - 0.6 - 0.212, min(s.w * 0.92, 5.2), 0.2, 0.004, NONE, 5.45, c[0] + c[1] + c[2] > 0.9 ? [0.02, 0.02, 0.025] : [0.78, 0.75, 0.66], 0, k, { fill: 0.68 }); }
     if (s.blade) hanging(s, rec, r, G, back, ink, lit, ox, oy, full);
   }
   if (!full) return; const glass = -0.1395, up = s.awning ? 1.42 : 1.68 + r[0] * 0.25, foot = s.style ? 0.32 : 0.5;

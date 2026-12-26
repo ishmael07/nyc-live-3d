@@ -11,7 +11,7 @@ import { SKIN, GLSL_SKIN, GLSL_TRIM, GLSL_WALLS, GLSL_ROOF } from './skin/index.
 import { HOURS } from './skin/hours.js';
 import { GLSL_GLASS, ROOMU } from './front/glass.js';
 import { GLSL_FRONT } from './front/surface.js';
-import { SIGN_VS, SIGN_FS } from './front/signs.js';
+import { SIGN_VS, SIGN_FS, SWING } from './front/signs.js';
 import { GATE } from '../levels/central.js';
 import { year } from '../../year.js';
 
@@ -76,7 +76,7 @@ void main(){ int slot=int(aNor.w+.5), row=int(aBld.x+.5); float L=level(row); vF
   if(L<=.001){ gone(); return; } house(row,slot,int(aBld.y+.5),0); vE=texelFetch(uBld,ivec2((row&7)*8+5,row>>3),0); vN=aNor.xyz/32767.; vP=vec4(aUV,0.,0.); vL=vec4(0.); vW=vec4(aWin.xy*.01,aWin.z,aWin.w*.01); vY=vec2(aWay.x*.01,aWay.y*.02);
 #endif
   put(position); }`;
-const PART_VS = VERT + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine; uniform vec4 uWindV, uWindR;
+const PART_VS = VERT + SWING + /* glsl */ `attribute uint iP; flat varying vec2 vO; uniform highp sampler2D uPiece, uRec; uniform float uFine; uniform vec4 uWindV, uWindR;
 // position.x = number of the corner in its piece, iP = piece << 16 | record of the part (lod.js)
 void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2 ra=ivec2((rc&255)*4,rc>>8), va=ivec2((vn&255)*4,vn>>8); vec4 iC=texelFetch(uRec,ra+ivec2(2,0),0), iD=texelFetch(uRec,ra+ivec2(3,0),0), P0=texelFetch(uPiece,va,0); int slot=int(P0.w+.5), row=int(iC.z+.5), fl=int(iC.w+.5); float L=level(row); if(iD.w>.5) L=min(L,1.); vF=uFine>.5?vec2(0.,L-1.):vec2(max(0.,L-1.),min(L,1.));
 #ifdef DEPTH
@@ -89,7 +89,7 @@ void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2
   house(row,slot==13&&abs(aNor.x)>90.?20:slot==0&&(fl&(1<<23))!=0?16:slot,fl,int(iC.y+.5)); // jambs of side windows: the bricks of the side
 #endif
   vec3 q=P0.xyz+P1.xyz*iB.z+P2.xyz*iB.w+P3.xyz*iC.x, T=vec3(iB.xy,0.), N=vec3(iB.y,-iB.x,0.), p=iA.xyz+T*q.x+N*q.z; p.z+=q.y;
-  if(slot==23&&q.y<-.2&&q.z>.4){ float w=min(uWindV.z,14.), t=6.2831853*uWindR.z/1248.; p.xy+=N.xy*(.0045*w)*(.7*sin(t*500.+iA.x+q.x*3.7)+.4*sin(t*830.+iA.y-q.x*6.1)); p.z+=.0012*w*sin(t*500.+iA.x+q.x*3.7); } // the valance of an awning flaps
+  if(slot==23&&q.y<-.2&&q.z>.4){ vec2 s=swing(dot((modelMatrix*vec4(iA.xy,0.,1.)).xy,T.xy),q.x,1.,uWindV,uWindR); p+=N*s.x; p.z+=s.y; } // the valance of an awning swings, and the name on it with it (front/signs.js)
 #ifndef DEPTH
   vec3 n=aNor.xyz/127.; vN=T*n.x+vec3(0.,0.,n.y)+N*n.z; vO=N.xy*(1.-n.z*n.z)*clamp(.5-q.z,0.,.5); vec2 g=abs(n.y)>.7?vec2(q.x,q.z):abs(n.x)>.7?vec2(q.z,iD.z+q.y):vec2(q.x,iD.z+q.y); vP=vec4(iD.x+g.x,g.y,iA.w,iC.x); vL=vec4(q.x,q.y,iB.z,iB.w);
 #endif
