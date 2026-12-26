@@ -45,3 +45,6 @@ test('every name that is used is declared somewhere', () => {
   assert.ok(files.length > 300); const bad = files.flatMap((f) => loose(f, readFileSync(f, 'utf8')).map((m) => `${f.slice(root.length)}: ${m}`)); assert.deepEqual(bad, []);
   assert.deepEqual(loose('a.js', 'const { a, b: [c = 1] } = q; function f(x, ...y) { let z = x; return z + y.length + g(); } export { f }; for (const i of [1]) i; try { a; } catch { c; }'), ['q (line 1)', 'g (line 1)']);
 });
+test('no name stands twice in one object: the second would silence the first', () => {
+  const bad = []; for (const f of files) { const src = readFileSync(f, 'utf8'); (function go(n) { if (n.type === 'ObjectExpression') { const seen = new Set(); for (const q of n.properties) { if (q.type !== 'Property' || q.computed || q.kind !== 'init') continue; const k = q.key.name ?? String(q.key.value); if (seen.has(k)) bad.push(`${f.slice(root.length)}:${src.slice(0, q.start).split('\n').length} ${k}`); seen.add(k); } } for (const k in n) { const v = n[k]; if (Array.isArray(v)) { for (const q of v) if (q?.type) go(q); } else if (v?.type) go(v); } })(parse(f, src).program); } assert.deepEqual(bad, []);
+});

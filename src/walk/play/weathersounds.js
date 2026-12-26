@@ -16,7 +16,7 @@ export function underfoot(base, w, S, trees = 0, u = 0.5) {
 /** Something now and then: → [name, metres away at least, up to that much more, loudness, seconds until the next] or null. hour: of the day that is shown. */
 export function oddment(w, hour, u, r = 0.5) {
   const P = w.pack || {}, d = P.shade || 0, L = []; if (d > 0.035 && P.since < 6) L.push(['plough', 45, 80, 1, 55, 1]); if (d > 0.02 && P.since > 0.4 && P.since < 14 && hour > 5.5 && hour < 23) L.push(['shovel', 9, 30, 0.9, 9, 3]);
-  if ((w.rain || 0) < 0.12 && ((w.wet || 0) > 0.5 || (d > 0.005 && (w.temp ?? 0) > 0.5))) L.push(['drip', 1.5, 6, 0.8, 1.6, 9]); if (d > 0.05 && (w.temp ?? 0) > 1) L.push(['slide', 8, 25, 0.8, 40, 0.5]);
+  if ((w.rain || 0) < 0.12 && ((w.wet || 0) > 0.5 || (d > 0.005 && (w.temp ?? 0) > 0.5))) L.push(['eaves', 1.5, 6, 0.8, 1.6, 9]); if (d > 0.05 && (w.temp ?? 0) > 1) L.push(['slip', 8, 25, 0.8, 40, 0.5]);
   if (!L.length) return null; let s = 0; for (const e of L) s += e[5]; let x = u * s; for (const e of L) if ((x -= e[5]) <= 0) return [e[0], e[1], e[2], e[3], e[4] * (0.5 + r)]; return null;
 }
 /** Thunder for a flash: which sound, how loud, where its top ends (Hz), and how many metres away the mixer has to put it. */
