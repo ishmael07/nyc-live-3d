@@ -12,7 +12,7 @@ const way = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) 
 test('whoever looks straight at a pane from far away proves that no house stands before it', () => {
   assert.ok(barred(way(N), way(N), 1200) < 0.02, 'a tower across the river, straight on'); assert.ok(barred(way(12), way(-12), 400) < 0.12, 'nearly straight on, down a long street');
   assert.ok(barred(way(N), way(N), 20) > 0.98, 'from the other side of the street the house behind one is mirrored'); assert.ok(barred(way(70), way(-70), 300) > 0.98, 'along an avenue the houses opposite are');
-  assert.ok(barred(way(70), way(-70), 1590) < 0.02, 'and where the row ends for good (1600 m) nothing is left of it that could be seen to go');
+  assert.ok(barred(way(70), way(-70), 1000) < 0.02, 'a tower across the river seen from the side: its row of houses was torn into rags');
 });
 test('both cities ask for it, and a pane smaller than a point hangs true: the torn edge was noise', () => {
   const old = readFileSync(new URL('../src/walk/gfx/city.js', import.meta.url), 'utf8'), near = readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8');

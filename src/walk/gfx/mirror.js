@@ -43,7 +43,7 @@ vec4 mirrorLow(vec3 w, vec3 R, float rn){ float on=smoothstep(46.,24.,distance(w
   vec3 d=h-uEnvP.xyz; float l=length(d); vec3 c=textureLod(uEnvC,d,clamp(log2(gAng*(k+distance(uEyeW,w))/l)+uEnvP.w+.35,.4,6.)).rgb; c=litAll(c,normalize(d)); if(k==g) c*=mix(.85,1.8,smoothstep(5.,4.4,k*rn))*mix(1.,.6,uSnow); return vec4(c,on*smoothstep(.8,2.2,l)); } // the panorama knows one kind of ground; before a house lies the sidewalk, which is twice as light as the road
 float flatDot(vec3 a, vec3 b){ return dot(a.xy,b.xy)/max(length(a.xy)*length(b.xy),1e-4); }
 /** Can a row of houses stand before a pane that is seen from d metres away along V? Not if the mirrored ray goes back about the way one looks from: that way is free, or the pane would not be seen. From far off nobody could tell, and there it shows the sky. */
-float barred(vec3 R, vec3 V, float d){ return smoothstep(1500.,600.,d)*(1.-smoothstep(60.,200.,d)*smoothstep(.72,.90,flatDot(R,V))); }
+float barred(vec3 R, vec3 V, float d){ return smoothstep(900.,350.,d)*(1.-smoothstep(60.,200.,d)*smoothstep(.72,.90,flatDot(R,V))); }
 /** What the pane at w, facing N, mirrors along R. H = height of its house: tall houses stand among tall ones. made = how sure it is that houses stand there at all. */
 vec3 mirrored0(vec3 w, vec3 R, vec3 N, float H, float night, float made){
   vec3 c=mirrorSky(w,R); if(uUnder>.5||made<=0.) return c; vec3 T=vec3(-N.y,N.x,0.), E=volE(w+N*(H>34.?23.:17.),-N); float rn=max(dot(R,N),.03);
