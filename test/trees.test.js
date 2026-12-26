@@ -40,3 +40,8 @@ test('a tree melts between two levels, but not on arrival and never into a pictu
   assert.equal(meltOr(E(3), 0, 0.4, true, true), 'jump'); assert.equal(meltOr(E(3), 0, 9, true, true), 'melt');
   assert.equal(meltOr(E(3), 0, 9, false, true), 'wait'); assert.equal(meltOr(E(2), 3, 0.4, true, false), 'wait'); assert.equal(meltOr(E(2), 3, 9, true, false), 'wait');
 });
+test('while a tree melts into another level its crown keeps its past: a tree goes nowhere', async () => {
+  await import('./lib/hook.mjs'); const THREE = await import('three'), { createMotion } = await import('../src/walk/gfx/motion.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
+  const cam = new THREE.PerspectiveCamera(); cam.position.set(0, 0, 1.7); cam.up.set(0, 0, 1); cam.lookAt(10, 0, 1.7); cam.updateMatrixWorld(); const herd = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 6, 8), new THREE.MeshBasicMaterial(), 4); herd.customDepthMaterial = new THREE.MeshDepthMaterial(); herd.count = 1; herd.setMatrixAt(0, new THREE.Matrix4().makeTranslation(12, 0, 6)); herd.updateMatrixWorld();
+  const film = () => { const m = createMotion(); let n = 0; for (let k = 0; k < 8; k++) { herd.instanceMatrix.needsUpdate = true; m.begin(cam, 1 / 60, false); m.see(herd); n = Math.max(n, m.count); } return n; }; assert.equal(film(), 1, 'what bends is told as moving, with doubts about its past, whenever its list is written again'); Object.assign(herd.userData, eval('(' + (src.match(/h\.userData = (\{[^}]*\})/)?.[1] || '{}').replace('max1', '9') + ')')); assert.equal(film(), 0);
+});
