@@ -19,8 +19,9 @@ vec3 csmT(int i){ return i==3?vec3(.5,.5,.25):vec3(float(i&1)*.5,float(i>>1)*.5,
 // sun: the first map that holds the point; the borders are dithered, so nobody sees where one map ends. Half a degree of sun (behind thin cloud, a glow of a few): the farther away the thing in between, the wider the taps lie. Something far off
 // (a roof) and something close by (a person, a car) keep an edge of their own each: the near one is asked for in its map, the far one in a coarser map, and only for what is higher than halfway
 // rise: how fast the surface climbs on the way across the light. On a wall the sunny part lies above the shade, so a block is all shade only if its lowest thing is higher up than the soft edge reaches
+float gStill=0.; // above 0: the same taps in every pixel. Behind a shop window the sun is so much brighter than the room that taps turned from pixel to pixel stand there as glittering dots
 float sunOut(vec3 w, vec3 n){
-  if(uUnder>.5) return 0.; float r1=ignW(gl_FragCoord.xy), up=max(uSunV.z,.04), wide=(.00465+.04*uVeil*uVeil)/up, nl=dot(n,uSunV), lift=.6+min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.), rise=length(vec3(0.,0.,1.)-n*(uSunV.z/max(nl,.1))); int C=int(uCsmZ.z), G=C>3?2:1; vec2 j=vec2(r1,ignW(gl_FragCoord.yx+41.))-.5;
+  if(uUnder>.5) return 0.; float r1=gStill>0.?.5:ignW(gl_FragCoord.xy), up=max(uSunV.z,.04), wide=(.00465+.04*uVeil*uVeil)/up, nl=dot(n,uSunV), lift=.6+min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.), rise=length(vec3(0.,0.,1.)-n*(uSunV.z/max(nl,.1))); int C=int(uCsmZ.z), G=C>3?2:1; vec2 j=vec2(r1,gStill>0.?.5:ignW(gl_FragCoord.yx+41.))-.5;
   for(int i=0;i<C;i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(w+n*c.w*.6+uSunV*c.w*lift,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.985-.09*r1) continue;
     float z=p.z*uCsmZ.x+uCsmO[i]; if(z<0.||z>1.) return 1.;
     vec3 b=blkAt(i,q,j)-w.z; float hi=b.x, far=0., eps=.012+abs(w.z)*.0012; int m=i;
