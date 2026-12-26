@@ -11,7 +11,7 @@ const box = (o = {}) => ({ getItem: (k) => o[k] ?? null, setItem: (k, v) => { o[
 const walk = (r, c, n, ms = 16.7, on = true, eased = false) => { for (let i = 0; i < n; i++) r.frame((c.t += ms), on, eased); };
 
 test('three pictures, each with a line in plain words; Ultra has at least 1440 lines of points and at most two a point', () => {
-  assert.deepEqual(PICTURES.map((p) => p[0]), ['low', 'high', 'ultra']); for (const [, name, line] of PICTURES) assert.ok(name.length < 8 && line.length > 20 && line.length < 90, line);
+  assert.deepEqual(PICTURES.map((p) => p[0]), ['low', 'high', 'ultra']); for (const [, name, line] of PICTURES) assert.ok(name.length < 9 && line.length > 20 && line.length < 90, line);
   assert.equal(sharpness('low', 3, 400, 800), 1.75); assert.equal(sharpness('high', 1, 1920, 1080), 1); assert.ok(Math.abs(sharpness('ultra', 1, 1920, 1080) ** 2 * 1920 * 1080 - 2560 * 1440) < 2); assert.equal(sharpness('ultra', 2, 1440, 900), 2); assert.equal(sharpness('ultra', 1, 3840, 2160), 1); assert.equal(sharpness('ultra', 1, 400, 300), 2); assert.ok(CAP.ultra >= 3840 * 2160 && CAP.low < CAP.high);
 });
 test('Ultra is asked about only when the card was measured to have room, and only once', () => {

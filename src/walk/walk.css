@@ -14,6 +14,7 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 .wk-hud,.wk-hud *{box-sizing:border-box}
 .wk-hud{position:absolute;inset:0;pointer-events:none;cursor:default;font-size:15px}
 .wk-hud button{pointer-events:auto;font:inherit;color:inherit;border:0;cursor:pointer}
+.wk-rate{position:fixed;z-index:60;left:50%;top:calc(4px + env(safe-area-inset-top));transform:translateX(-50%);padding:2px 8px;border-radius:7px;background:#0009;color:#e8edf2;font:600 11px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 .wk-map{position:absolute;left:max(22px,env(safe-area-inset-left));bottom:calc(22px + var(--safe-b));width:250px;height:172px;border-radius:14px;background:#262b32;box-shadow:0 0 0 2px #0b0d10b0,0 6px 24px #0007;pointer-events:auto;cursor:pointer}
 .nomap .wk-map{display:none}
 .wk-nav{position:absolute;left:50%;top:calc(16px + var(--safe-t));transform:translateX(-50%);min-width:236px;max-width:min(460px,calc(100vw - 330px));border-radius:18px;background:#101216ea;box-shadow:0 6px 24px #0007;overflow:hidden;text-align:left}

@@ -236,7 +236,7 @@ ${low ? '' : `
     /** Called with the renderer before the picture is drawn. */
     prepare(renderer) { for (let k = portion(took, 4); k-- && atlas.todo.length && !come.length;) snap(renderer); },
     update(ctx) {
-      { const t = performance.now(); took = t - last; last = t; for (let k = portion(took); k--;) land(); } for (const h of pits) h.flush(); beds.update(year.state); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; far.update(ctx);
+      { const t = performance.now(); took = t - last; last = t; for (let k = portion(took); k--;) land(); } for (const h of pits) h.flush(); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; beds.update(year.state, x, y, ctx.gaze); far.update(ctx);
       const now = today(); if (abs(now - day) > (++asOf % 12 ? 1e9 : 0.24)) { day = now; dressed = new WeakMap(); waiting = true; word = season(day); crown(); } // another day: everybody gets dressed again
       if (stamp && !waiting && ver === streets.version && W.uTime.value < due && hypot(x - stamp[0], y - stamp[1]) < 4) return; ver = streets.version; place(x, y); stamp = [x, y];
     },

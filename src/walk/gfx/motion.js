@@ -15,7 +15,8 @@ void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),v
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2(i,j),ivec2(0),m),0).r); if(n>=.999999) discard;
   vec2 s=gl_FragCoord.xy/uSize*2.-1.; vec4 w=uInv*vec4(s,n*2.-1.,1.); w/=w.w; vec3 q=vec3(dot(vI0,w),dot(vI1,w),dot(vI2,w)); if(any(lessThan(q,vLo))||any(greaterThan(q,vHi))) discard;
-  vec4 b=uPrev*vec4(dot(vD0,w),dot(vD1,w),dot(vD2,w),1.); o=vec4(s-b.xy/b.w,(c-n)>.02*(1.-n)?1.:0.,vW); }`;
+  // the last number .05: it goes its own way, not only because the view turns
+  vec4 b=uPrev*vec4(dot(vD0,w),dot(vD1,w),dot(vD2,w),1.), a=uPrev*w; o=vec4(s-b.xy/b.w,(c-n)>.02*(1.-n)?1.:0.,max(vW,length((b.xy/b.w-a.xy/a.w)*uSize)>.5?.05:0.)); }`;
 
 export function createMotion() {
   const g = new THREE.InstancedBufferGeometry(), cube = new THREE.BoxGeometry(1, 1, 1); g.index = cube.index; g.setAttribute('position', cube.attributes.position); g.instanceCount = 0;
