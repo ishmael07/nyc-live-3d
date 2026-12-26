@@ -54,3 +54,6 @@ test('a traffic light throws its colour on whoever stands before it, never behin
   const B = [0, 1, 2].map(() => ({ x: 0, y: 0, z: 0, w: 0, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } })), K = [0, 1, 2].map(() => ({ x: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } })), lend = lendBeacon(B, K); let was = 0;
   aglow([l], 4, 0); for (let i = 0; i < 40; i++) { lend(l, 1, 1 / 60); assert.ok(K[0].x - was < 4, 'comes softly'); was = K[0].x; } assert.ok(B[0].w > 0 && B[1].w === 0 && was > 10); B[0].set(50, 50, 1, 1); lend(l, 1, 1 / 60); assert.ok(B[0].x === 50 && B[1].w > 0 && B[2].w === 0, 'the police came: one place on'); B[0].w = 0; lend(l, 1, 1 / 60); assert.ok(B[0].w > 0 && B[1].w === 0); for (let i = 0; i < 40; i++) lend(null, 1, 1 / 60); assert.ok(B.every((b) => b.w === 0), 'gone again');
 });
+test('a lamp draws no streak over grass or sand, only over what is smooth when wet', () => {
+  const s = readFileSync(new URL('../src/walk/gfx/streaks.js', import.meta.url), 'utf8'); assert.match(s, /texture2D\(uLot/); assert.match(s, /uLot\.value = c\.lot/); assert.match(s, /lot: c\.map/); assert.match(s, /film\*=\.4\*bare/);
+});
