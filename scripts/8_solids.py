@@ -152,8 +152,10 @@ def records(key):
     top = collections.defaultdict(float)
     for i in np.flatnonzero(main_fc): top[int(b[i]['bbl'])] = max(top[int(b[i]['bbl'])], Ht[i])
     touch = np.zeros(n, int); p, q = tree.query(G, predicate='dwithin', distance=.45); f = (p != q) & main_fc[p] & main_fc[q]; p, q = p[f], q[f]; np.add.at(touch, p, 1); P = [None] * n
+    # ---- rows and series: what one builder put up together (kin.py). They share one throw of the dice wherever the records are silent: the pitched roof and its direction, brick, trim, cornice
+    KIN = kin.rows_of(F, J, L, *key)
     for i in range(n):
-        r, l, d = b[i], lot[i], door[i]; bn = int(r['bin']); lm = L['landmark'].get(bn); y, known = rules.year(r, l, lm); boro = bn // 1000000
+        r, l, d = b[i], lot[i], door[i]; bn = int(r['bin']); lm = L['landmark'].get(bn); y, known = rules.year(r, l, lm); boro = bn // 1000000; kn = KIN.get(int(I[i]), (0, 1))[0]
         if lm and r['h'] > 75 * FT and max(int(r['year']), int(l['yb']) if l['yb'] != 1931 else 0) - (lm[0] or 1900) > 40 and r['year']: lm = None; y, known = rules.year(r, l, None)      # the report is about an old front that was kept
         c = l['cls'].decode(); big = l['nb'] <= 1 or Ht[i] >= .8 * top[int(r['bbl'])]; nf = float(l['nf']) if big and fc[i] != 5110 else 0.; ok = nf > 0 and (2.7 if nf > 12 else 2.4) < Ht[i] / nf < (12 if c[:1] in 'MJPYQ' else 6.5)
         if nf > 7 and not ok and sol[i]:         # a tower that steps back all the way up: the record counts to the top, floors here to the top of the main mass
@@ -169,7 +171,7 @@ def records(key):
             if ty == 'none' and r['area'] > 60 and Ht[i] > 4.5: ty = 'CIV' if c[:1] in 'QTUZ' else 'GAR'
             if lm: ty = rules.report_type(lm, ty, y, g_n, w, boro, 'iron' in f'{lm[2]} {lm[3]}'.lower().replace('iron-spot', '')) or ty
         wing = None; n_ = Ht[i]
-        if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and rules.gable(c, y, g_n, int(touch[i]), boro, seed(int(r['bbl']) & 0xffffffff if touch[i] else bn, 21)): wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), ty in ('RWB', 'BRH', 'INF'), bn); n_ = wing[1]
+        if boro > 1 and sol[i] is None and not keep[i] and fc[i] != 5110 and ty != 'none' and r['area'] > 40 and Ht[i] > 3.6 and rules.gable(c, y, g_n, int(touch[i]), boro, seed(kn or (int(r['bbl']) & 0xffffffff if touch[i] else bn), 21)): wing = rules.pitched(R[i], EL[st[i]:st[i + 1]], float(Ht[i]), ty in ('RWB', 'BRH', 'INF'), kn or bn); n_ = wing[1]
         if sol[i] and Ht[i] > 70 and Ht[i] > 2.2 * r['h'] + 10 and ty not in ('CHU', 'INT', 'PMO', 'GLS', 'SET', 'NYB', 'PWT', 'WBA', 'HSP'): ty, y, known, lm, tx_ = 'GLS', 1995, 0, None, ''      # the record is of the old house, a tower stands over it
         if (nf if ok else Ht[i] / 3.6) >= 12 and fc[i] != 5110 and not (lm and y < 1946): ty = rules.tall(ty, y, c)
         if i in new and ty == 'GLS' and not (new[i]['look'] or {}).get('type') and c[:1] not in 'OH' and seed(bn, 78) < .5: ty = 'NYB'      # half of the new flats stand behind brick and panels
@@ -182,12 +184,10 @@ def records(key):
     for i, j in zip(p.tolist(), q.tolist()):
         if i < j and P[i]['y'] and P[i]['y'] == P[j]['y'] and P[i]['c'] == P[j]['c'] and abs(Ht[i] - Ht[j]) <= .5 and abs(width[i] - width[j]) <= .4 and width[i] > 0 and b[i]['bbl'] // 10000 == b[j]['bbl'] // 10000: up_[root(i)] = root(j)
     run = collections.defaultdict(list); [run[root(i)].append(P[i]['bin']) for i in range(n)]; RUN = {k: (min(v), len(v)) for k, v in run.items()}
-    # ---- rows and series: what one builder put up together (kin.py)
-    KIN = kin.rows_of(F, J, L, *key)
     # ---- the rest of the record
     out = []
     for i in np.flatnonzero(home):
-        q = P[i]; r, l, d = b[i], lot[i], door[i]; bn, t, y = q['bin'], q['t'], q['y']; ty = TYPES[t]; lm = q['lm']; rk, rn = RUN[root(i)]; e0 = st[i]; e = np.arange(st[i], st[i + 1]); fronts = e[kind[e] == 3]
+        q = P[i]; r, l, d = b[i], lot[i], door[i]; bn, t, y = q['bin'], q['t'], q['y']; ty = TYPES[t]; lm = q['lm']; rk, rn = KIN.get(int(I[i]), RUN[root(i)])[:2]; e0 = st[i]; e = np.arange(st[i], st[i + 1]); fronts = e[kind[e] == 3]
         wall = trim = src = 0; s1, s2, s3 = seed(rk, 1), seed(rk, 2), seed(rk, 3)
         if fc[i] == 5110: wall = pick([(1, 26), (3, 12), (7, 14), (16, 18), (17, 16), (27, 14)], seed(int(r['bbl']) & 0xffffffff, 5)) if q['boro'] > 1 else pick([(1, 60), (3, 20), (16, 20)], s1)
         if i in new and new[i]['look']: wall = new[i]['look'].get('wall', 0)
