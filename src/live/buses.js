@@ -39,7 +39,7 @@ export class Buses {
       if (v.bearing != null) b.fh = v.bearing * D2R;
       if (!b.init) { b.h = b.hr = b.fh || 0; b.init = true; }
     }
-    for (const b of this.map.values()) if (!seen.has(b.id)) { b.lost ||= now; const t = now - b.lost; if (b === held ? t > 90 && (b.dwell > 1 || (b.vis ?? b.speed) < 0.1) : t > (b.shown ? 240 : 90)) this.map.delete(b.id); } // one that is missing from an answer drives on by itself; whoever sits in it gets to a stop first
+    for (const b of this.map.values()) if (!seen.has(b.id)) { b.lost ||= now; const t = now - b.lost; if (b === held ? t > 90 && (b.dwell > 1 || (b.vis ?? b.speed) < 0.1) : !b.shown || t > 240) this.map.delete(b.id); } // one that is missing from an answer and stands in somebody's view drives on by itself, all others go; whoever sits in it gets to a stop first
     this.list.length = 0; for (const b of this.map.values()) this.list.push(b);
   }
   snap(b, list) {
