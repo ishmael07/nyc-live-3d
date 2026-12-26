@@ -108,8 +108,8 @@ export function createPhys(play) {
     /** What is loose within r metres, the nearest first: [{ name, x, y, z, m }] */ near(x, y, r = 2) { return L.map((b) => ({ b, name: b.name, x: W.P[b.i * 3], y: W.P[b.i * 3 + 1], z: W.P[b.i * 3 + 2], m: 1 / W.IM[b.i] })).filter((o) => hypot(o.x - x, o.y - y) < r).sort((p, q) => hypot(p.x - x, p.y - y) - hypot(q.x - x, q.y - y)); },
     /** Somebody knocks what stands within reach: kg m/s. */ knock(x, y, jx, jy, reach = 0.6, jz = 0) { let b = loosen(x, y, FREE, reach); if (!b) { let d = reach; for (const o of L) { const e = hypot(W.P[o.i * 3] - x, W.P[o.i * 3 + 1] - y); if (e < d) { d = e; b = o; } } } if (!b) return null; b.moved = true; const p = b.i * 3; W.hit(b.i, jx, jy, jz, W.P[p], W.P[p + 1], W.P[p + 2] + W.H[p + 2] * 0.4); return b.name; },
     /** Before anything moves: the way of a car is made free of what it can knock over. */
-    move(inp, dt) { const V = play.vehicle; if (V && V.kind !== 'cab' && V.kind !== 'boat' && abs(V.v || 0) > 0.8 && outside(false) && amount() !== 'none') ahead(V, V.v, dt, true); return false; },
-    touch, update(dt, inside) {
+    move(inp, dt) { if (!(dt > 0)) return; const V = play.vehicle; if (V && V.kind !== 'cab' && V.kind !== 'boat' && abs(V.v || 0) > 0.8 && outside(false) && amount() !== 'none') ahead(V, V.v, dt, true); return false; },
+    touch, update(dt, inside) { if (!(dt > 0)) dt = 0;
       touch.update(dt);
       if (!outside(inside) || amount() === 'none') { if (L.length && amount() === 'none') api.reset(); return; } const t0 = performance.now(); beat++; noise = 0; ground.tick(dt); const T = walk.traffic;
       if (T?.extra) for (const c of T.extra) if (!c.off && c !== T.mine && abs(c.v || 0) > 3 && abs(c.x - me.x) < 50 && abs(c.y - me.y) < 50 && (streets.kerb(c.x, c.y) > -1.2)) ahead(c, c.v, dt, false);

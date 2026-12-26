@@ -34,7 +34,7 @@ export function createContact({ me, play }) {
   return {
     get hand() { return hand; }, get want() { return want; }, trip,
     /** He went over a kerb while running: once in a while a toe catches it. */
-    update(dt) {
+    update(dt) { if (!(dt > 0)) return;
       shoveT += dt; wallT += dt; tripT += dt; trip.t += dt; if (tripT < 0.62 && !me.act) me.act = 'trip'; else if (me.act === 'trip' && tripT >= 0.62) me.act = null; if (++tick % 2 === 0 || railed) rail();
       if (!play.vehicle && !me.seat) for (const c of play.walk.traffic?.near || []) { const v = abs(c.v || 0); if (v < 7 || !(c.l > 6 || c.len > 6)) continue; const C = cos(c.h), D = sin(c.h), dx = me.x - c.x, dy = me.y - c.y, u = dx * C + dy * D, w = -dx * D + dy * C, gap = abs(w) - (c.w || 2.5) / 2; if (abs(u) > (c.l || c.len) / 2 + 1 || gap < 0 || gap > 2.2) continue; const a = 196 * min(0.6, 0.05 * (v - 7)) * (1 - gap / 2.2) * (w < 0 ? -1 : 1) * dt; v2(-D * a, C * a); } // the air a bus or a lorry pushes aside
       for (let h = min(dt, 0.1); h > 1e-6; h -= 1 / 120) { const q = min(h, 1 / 120); for (const i of [0, 1]) { v[i] += (-196 * sway[i] - 15.4 * v[i]) * q; sway[i] = clamp(sway[i] + v[i] * q, -4, 4); } } if (abs(sway[0]) + abs(sway[1]) < 1e-3 && abs(v[0]) + abs(v[1]) < 1e-2) sway[0] = sway[1] = v[0] = v[1] = 0;
