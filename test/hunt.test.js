@@ -33,3 +33,7 @@ test('what is accepted is named with its reason, and every place of the hunt has
   const ok = X.accepted(fs.readFileSync(new URL('../scripts/hunt/known.txt', import.meta.url), 'utf8') + '\nPOP mott trees # test'); const q = { kind: 'POP', place: 'mott', hour: 10, q: 'high', what: 'trees at 52 m', score: 4 }; assert.ok(ok(q)); assert.ok(!ok({ ...q, place: 'dumbo' })); const P = JSON.parse(fs.readFileSync(new URL('../scripts/hunt/places.json', import.meta.url), 'utf8')); assert.ok(P.length >= 20);
   for (const p of P) { assert.ok(p.id && p.why && p.hour >= 0 && p.hour < 24, p.id); for (const [a, b] of [p.at, p.look]) assert.ok(a > -74.3 && a < -73.6 && b > 40.45 && b < 40.95, p.id); }
 });
+test('a cut is told, one place that melts into another is not', () => {
+  const a = base(), b = noise(base(110), 60), at = (k) => a.map((v, i) => (i % 4 < 3 ? Math.round(v + (b[i] - v) * k) : 255)), film = (K) => X.cut(K.map(at), W, H); const melt = Array.from({ length: 14 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * Math.min(i, 10)) / 10));
+  assert.equal(film(melt).cut, false); assert.ok(film(melt).step > 0.1, 'though every picture of it changes most of the tiles'); assert.deepEqual([film([0, 0, 0, 1, 1, 1]).cut, film([0, 0, 0, 1, 1, 1]).at], [true, 3]); assert.equal(film([0, 0.1, 0.2, 0.7, 0.8, 0.9, 1]).at, 3); assert.ok(film([0, 0.1, 0.2, 0.7, 0.8, 0.9, 1]).cut); assert.equal(X.cut([a, noise(a), noise(a)], W, H).cut, false);
+});
