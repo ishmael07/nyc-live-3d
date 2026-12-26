@@ -55,3 +55,13 @@ test('the bar never lies: it grows with what is there and is full only when all 
   const S = scene(), open = { known: (x, y, r) => S.what.ground && S.what.houses }, at = () => partOf(stock(open, S.streets, 0, 0, { near: () => S.what.near, lit: S.what.lit })); const o = [at()]; for (const [k, v] of [['ground', true], ['wide', true], ['houses', true], ['painted', true], ['near', 1], ['lit', 1]]) { S.what[k] = v; o.push(at()); }
   assert.equal(o[0], 0); for (let i = 1; i < o.length; i++) assert.ok(o[i] >= o[i - 1], o.join(' ')); assert.ok(Math.abs(o.at(-1) - 1) < 1e-9 && o.at(-2) < 0.8); assert.ok(!enough({ ground: 0.95, wide: 1, houses: 1, near: 1, lit: 1 }, 1e9));
 });
+test('where a picture takes long, the loading gets as much time in between while the street is still covered; whoever draws fast draws always', () => {
+  const was = performance.now; let now = 1000; performance.now = () => now;
+  try {
+    const S = scene(), me = { x: 5, y: 5, heading: 0, place() {} }; S.what.ground = true; const A = createArrival({ me, streets: S.streets, solids: S.solids, view: S.view, near: () => S.what.near, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} } });
+    const go = (slow, ms) => { let drawn = 0, free = 0; const end = now + ms; while (now < end && A.waiting) { A.frame(0.1); const d = A.blind ? 16 : slow; if (A.blind) free += d; else drawn++; now += d; } return [drawn, free]; };
+    A.begin({ x: 5, y: 5, heading: 0 }); const [n, free] = go(1000, 9000); assert.ok(n >= 4 && n <= 6, `${n} pictures`); assert.ok(free > 3000, `${free} ms for the loading`);
+    Object.assign(S.what, { wide: true, houses: true, painted: true, near: 1, lit: 1 }); const [last] = go(1000, 9000); assert.ok(!A.waiting && last >= 2, `${last}: what is only just there is drawn before it is shown`);
+    S.what.near = 0; A.begin({ x: 5, y: 5, heading: 0 }); const [, none] = go(20, 5000); assert.equal(none, 0);
+  } finally { performance.now = was; }
+});

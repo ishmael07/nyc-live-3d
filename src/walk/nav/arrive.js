@@ -36,15 +36,16 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
   const place = (x, y, how) => { const p = open.find(x, y, how); if (p) return p; const s = streets.dry(x, y) < 0.3 && streets.shore(x, y); return s ? open.find(s[0], s[1], { how: 'walk' }) || s : null; };
   return {
     open, get waiting() { return !!L; },
-    /** Is the picture still covered, and there is not even ground yet? Then nothing has to be drawn. */
-    get blind() { return !!L?.dark && !L.ground; },
+    /** Is the picture still covered, and there is not even ground yet? Then nothing has to be drawn. And where drawing is slow, the loading gets as much time in between as a picture took, until everything is there. */
+    get blind() { return !!L?.dark && (!L.ground || (calm === 0 && performance.now() < L.rest)); },
     /** The ground is not there yet: nobody can walk on it. */
     get hold() { return !!L && !streets.get(me.x, me.y); },
     /** to: what one has come to see (looks there from wherever one ends up). stay: this very place is meant, if one can stand there. */
-    begin({ x, y, heading, to = null, stay = true, up }) { L = { x, y, heading, to, stay, up, t: performance.now(), dark: true, ground: false }; calm = 0; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
+    begin({ x, y, heading, to = null, stay = true, up }) { L = { x, y, heading, to, stay, up, t: performance.now(), dark: true, ground: false, rest: 0 }; calm = 0; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
     end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
+      if (L) { const t = performance.now(), took = t - (L.last ?? t); if (L.drew && took > 100) L.rest = t + Math.min(took, 1500); L.last = t; L.drew = !this.blind; }
       if (moving || (wait -= dt) > 0 || (!L && (icons?.aloft || me.z < -0.3 /* on the way down some stairs, or in an underpass */))) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
         const ms = now - L.t, s = stock(open, streets, L.x, L.y, { near, lit: !view || view.ready ? 1 : Math.min(0.98, view.share) }); L.ground = s.ground === 1; if (enough(s, ms)) calm++; else calm = 0; if (calm < (near ? 3 : 1)) { // three looks in a row: whatever is only just there wants to be drawn once, and that asks for its programs
