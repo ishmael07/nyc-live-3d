@@ -1,5 +1,6 @@
 // Mason's kit for the famous buildings: walls with real arches, mouldings swept round corners, columns, carved figures, and one material
 // whose pixels know about window recesses, piers, frames, blinds and lit rooms, so that a tower needs few triangles and still looks built.
+import { WIND } from '../gfx/wind.js';
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { W, HEAD, OUT2 } from '../shade.js';
@@ -286,13 +287,13 @@ function* carve3(blobs, { k = 0.08, n = 40 } = {}) {
 
 // ---------------------------------------------------------------- the material
 const VS = /* glsl */ `
-attribute vec4 aS; attribute vec2 aB; uniform float uTime; varying vec3 vWpos;
+attribute vec4 aS; attribute vec2 aB; uniform float uTime; uniform vec4 uWindV; varying vec3 vWpos;
 #ifdef PIT
 uniform vec3 uEyeW, uRink; varying vec3 vPm; varying vec3 vEye;
 #endif
 varying vec3 vN; varying vec2 vP; varying vec2 vB; varying float vAo; varying float vOc; flat varying ivec2 vS;
 void main(){ vP=uv; vB=aB; float hi=mod(floor(aS.w+.5),2.), h2=mod(floor(aS.y+.5),2.); vOc=(aS.w-hi)/254.; vAo=(aS.y-h2)/254.; vS=ivec2(int(aS.x+.5)+256*int(hi+h2*2.+.5),int(aS.z+.5)); vec3 P=position, Nm=normal;
-  if(aB.x<0.&&aB.x>-1.) P.xy-=Nm.xy*sign(dot(Nm.xy,vec2(-.45,.9)))*aB.x*(sin(uTime*2.6+aB.y*5.-uv.x*2.4)+.5*sin(uTime*4.3+aB.y*3.-uv.x*4.1))*.45; // a flag in the wind: aB.x says how far this corner may swing
+  if(aB.x<0.&&aB.x>-1.) P.xy-=Nm.xy*sign(dot(Nm.xy,vec2(-.45,.9)))*aB.x*(sin(uTime*2.6+aB.y*5.-uv.x*2.4)+.5*sin(uTime*4.3+aB.y*3.-uv.x*4.1))*.45*clamp(.22+.2*uWindV.z,.3,1.5); // a flag in the wind (gfx/wind.js): aB.x says how far this corner may swing, in still air it hardly does
   #ifdef PIT
   if(aB.x<-1.5){ float id=-aB.x-2., h=fract(sin(id*12.99+4.1)*43758.5), l=fract(id*.618+.13), rx=16.6*(.45+.53*l), ry=7.6*(.35+.62*l), v=(1.5+1.9*h)*1.4/(rx+ry), q=uTime*v+id*2.399, a=atan(ry*cos(q),-rx*sin(q)), st=sin(uTime*(2.4+h)+id*3.); // SKATE: every skater on an oval of its own, leaning into the bend, pushing off to the sides
     P.x+=st*sign(P.y)*.24*max(0.,1.-P.z/.9); P.y=P.y+sign(P.y)*max(0.,-st*sign(P.y))*.12*max(0.,1.-P.z/.9)+P.z*(.05+.05*h); P.x+=P.z*P.z*.05; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a)); P.xy=r*P.xy+uRink.xy+vec2(cos(q)*rx,sin(q)*ry); P.z+=uRink.z; Nm.xy=r*Nm.xy; }
@@ -444,5 +445,5 @@ let made = null;
 export function material({ low = false } = {}) {
   if (made) return made; const D = {}; if (low) D.PLAIN = 1;
   made = new THREE.ShaderMaterial({ name: 'icons', defines: { ...D, ...(low ? { OUT2_OFF: 1 } : {}) }, uniforms: { ...W, ...MAT, uSurf: { value: tex }, uDecal: { value: null } }, vertexShader: VS, fragmentShader: OUT2 + sunHead() + GLSL_MAT + FS, toneMapped: false });
-  made.onBeforeRender = () => { if (!made.uniforms.uDecal.value) made.uniforms.uDecal.value = sheet(); }; tex.needsUpdate = true; return made;
+  made.uniforms.uWindV = WIND.uWindV; made.onBeforeRender = () => { if (!made.uniforms.uDecal.value) made.uniforms.uDecal.value = sheet(); }; tex.needsUpdate = true; return made;
 }
