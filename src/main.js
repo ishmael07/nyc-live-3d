@@ -56,6 +56,7 @@ async function boot() {
   updateEnv(lightDate());
   const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);
   const net = Object.assign(new Network(subway), { layouts: plats }), bus = new Buses(busJson, BASE);
+  hills.start({ base: `${BASE}data/map/`, on: /[?&]hills=1/.test(location.search) }); await trueRails(net, `${BASE}data/map/`).catch(() => 0); // on the hills only: the tracks at their true heights
   const busStops = busJson.stops; for (const s of busStops) { const [x, y] = toLocal(s[2], s[3]); s[5] = x; s[6] = y; }
   const routeStops = new Map(); busStops.forEach((s, i) => { for (const r of s[4]) { const id = bus.order[r]; if (!routeStops.has(id)) routeStops.set(id, []); routeStops.get(id).push([s[5], s[6], i]); } }); bus.stopsOf = (id) => routeStops.get(id);
   const stopIx = new Map(busStops.map((s, i) => [s[0], i]));
@@ -117,7 +118,6 @@ async function boot() {
   // ------------------------------------------------------------------ 3D scene
   const sc = createSceneLayer({ env });
   const buildings = createBuildings({ map, env, quality, dataUrl: `${BASE}data/map/` });
-  hills.start({ base: `${BASE}data/map/`, on: /[?&]hills=1/.test(location.search) }); await trueRails(net, `${BASE}data/map/`).catch(() => 0); // on the hills only: the tracks at their true heights
   const struct = createStructure({ data: structure, net, env }), entrances = createEntrances({ data: looks, net, env, plates: struct.plates, low: quality === 'low' });
   const parked = createParked({ map, low: quality === 'low', stops: busStops });
   const vehicles = createVehicles({ map, env, quality });
