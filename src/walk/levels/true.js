@@ -5,7 +5,8 @@ import { gunzipSync } from 'fflate';
 import { hills } from '../../height.js';
 import { dataUrl } from '../../city/source.js';
 import { BRIDGES, CROSSINGS } from '../../city/spans.js';
-import { GROUND, PIERS, edge } from './net.js';
+import { GROUND, PIERS, CUT, edge } from './net.js';
+import { FOOT } from './shape.js';
 const { max, min, abs, hypot } = Math;
 /** The file as it comes out of the sum: { roads: number -> line, rails: name -> line, bridges: key -> { t, Z, z }, streets: decks of streets that cross over something and that only the hills know }. A line: k (corner it lies behind), t (how far to the next, 0..1), Z, z, f. */
 export function readDecks(u) {
@@ -49,6 +50,12 @@ export function lay(e, decks) {
   for (let i = 0; i + 1 < n; i++) { const x = p[i * 2], y = p[i * 2 + 1], dx = p[i * 2 + 2] - x, dy = p[i * 2 + 3] - y, l = hypot(dx, dy) || 1, m = max(1, Math.ceil(l / 3)); for (let j = 0; j < m + (i === n - 2 ? 1 : 0); j++) { const X = x + (dx * j) / m, Y = y + (dy * j) / m, h = on(X, Y, dx / l, dy / l), g = hills.land(X, Y); o.push(X, Y); Z.push(h === h ? h : g); z.push(h === h && abs(h - g) > 0.02 ? h - g : 0); if (z[z.length - 1]) any = true; } }
   if (!any) return false; e.pts = Float32Array.from(o); e.z = Float32Array.from(z); e.Z = Float32Array.from(Z); return true;
 }
+/** Marks the pieces of the roads on piers that run over a road in a cut: there no wall goes down to the ground, however low they lie (shape.js, skirt). */
+export function spanning(E) {
+  const G = new Map(), C = 60, key = (i, j) => i * 65536 + j; for (const e of E) for (let k = 0; k < e.f.length; k++) if ((e.f[k] & 7) === CUT) { const x0 = min(e.x[k], e.x[k + 1]) - 25, x1 = max(e.x[k], e.x[k + 1]) + 25, y0 = min(e.y[k], e.y[k + 1]) - 25, y1 = max(e.y[k], e.y[k + 1]) + 25; for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(y0 / C); j <= Math.floor(y1 / C); j++) { const q = key(i, j); if (!G.has(q)) G.set(q, []); G.get(q).push(e, k); } }
+  const gap = (x, y, e, k) => { const dx = e.x[k + 1] - e.x[k], dy = e.y[k + 1] - e.y[k], t = max(0, min(1, ((x - e.x[k]) * dx + (y - e.y[k]) * dy) / (dx * dx + dy * dy || 1))); return hypot(x - e.x[k] - dx * t, y - e.y[k] - dy * t); };
+  for (const e of E) { if (!e.Z || e.bridge || e.street || e.ghost) continue; for (let k = 0; k < e.f.length; k++) { if ((e.f[k] & 7) !== PIERS) continue; let free = true; const l = hypot(e.x[k + 1] - e.x[k], e.y[k + 1] - e.y[k]), n = max(1, Math.ceil(l / 8)); for (let i = 0; i <= n && free; i++) { const x = e.x[k] + ((e.x[k + 1] - e.x[k]) * i) / n, y = e.y[k] + ((e.y[k + 1] - e.y[k]) * i) / n, L = G.get(key(Math.floor(x / C), Math.floor(y / C))); if (L) for (let q = 0; q < L.length && free; q += 2) if (L[q] !== e && gap(x, y, L[q], L[q + 1]) < (e.w + L[q].w) / 2 + 1) free = false; } if (!free) (e.span ||= new Uint8Array(e.f.length))[k] = 1; } } return E;
+}
 function done(e) { let lo = 1e9, hi = -1e9; for (const z of e.z) { lo = min(lo, z); hi = max(hi, z); } e.lo = lo; e.hi = hi; e.flat = e.f.every((f) => (f & 7) === GROUND); return true; }
 /** A track: [x, y, z, ...] with the true heights, F: the same with the height over the sea. */
 export function applyRail(f, q) { const n = q.k.length, m = f.length / 3, o = new Array(n * 3), F = new Float32Array(n); if (m !== q.corners) return null; for (let i = 0; i < n; i++) { const a = q.k[i] * 3, b = min(m - 1, q.k[i] + 1) * 3, t = q.t[i]; o[i * 3] = f[a] + (f[b] - f[a]) * t; o[i * 3 + 1] = f[a + 1] + (f[b + 1] - f[a + 1]) * t; o[i * 3 + 2] = q.z[i]; F[i] = q.Z[i]; } return { f: o, F }; }
@@ -58,7 +65,7 @@ export function settle(p, from, e, a, b) {
   if (!e.Z) return; const n = e.x.length; let k0 = 0, k1 = n - 2; while (k0 < n - 2 && e.s[k0 + 1] < a - 30) k0++; while (k1 > k0 && e.s[k1] > b + 30) k1--;
   for (let i = from * 3; i < p.length; i += 3) {
     const x = p[i], y = p[i + 1]; let d = 1e18, cx = x, cy = y, Z = 0; for (let k = k0; k <= k1; k++) { const dx = e.x[k + 1] - e.x[k], dy = e.y[k + 1] - e.y[k], t = max(0, min(1, ((x - e.x[k]) * dx + (y - e.y[k]) * dy) / (dx * dx + dy * dy || 1))), qx = e.x[k] + dx * t, qy = e.y[k] + dy * t, D = (qx - x) ** 2 + (qy - y) ** 2; if (D < d) { d = D; cx = qx; cy = qy; Z = e.Z[k] + (e.Z[k + 1] - e.Z[k]) * t; } }
-    if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - (hills.wet(x, y) ? 4 : 0.35) + min(0, hills.earth(x, y)); continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
+    if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (r > -0.3 && abs(z + FOOT) < 0.004) { p[i + 2] = z - (hills.wet(x, y) ? 4 : 0) + min(0, hills.earth(x, y)); continue; } /* the foot of a wall (shape.js) stands in the ground of its own place */ if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - (hills.wet(x, y) ? 4 : 0.35) + min(0, hills.earth(x, y)); continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
   }
 }
 /** The tracks of the elevated and of the lines in cuts, once, before anything is built along them (src/main.js). f: x, y, height above the ground; F: height over the sea. */
