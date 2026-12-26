@@ -32,8 +32,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     const [x, y, z, h, k = 1, R, G, B, sz] = r, more = r[9] || {}, o = s.o, a = hash(x, y), b = hash(y, x, 1), c = hash(x, y, 2), d = hash(y, x, 3), tone = 1 + (b - 0.5) * (o.tone ?? 0.16), free = more.way === undefined; // `lean` with a `way` is meant exactly, alone it says how much of the usual
     return { x: x + (a - 0.5) * (o.shift || 0), y: y + (d - 0.5) * (o.shift || 0), z, h: h + (c - 0.5) * (o.turn ?? 0.05), k: k * (1 + (d - 0.5) * (o.size ?? 0.02)), sz: (sz ?? k) * (1 + (a - 0.5) * (o.size ?? 0.02)), r: (R ?? 1) * tone, g: (G ?? 1) * tone, b: (B ?? 1) * tone, seed: a, wear: (o.wear ?? 0.5) + (c - 0.5) * 0.7, dust: 0.45 + d * 1.0, glow: 1, ...more, lean: free ? (o.lean ?? 0.012) * (more.lean ?? 1) * a * a * 1.5 : more.lean ?? 0, way: free ? b * 6.283 : more.way, kind: kindOf(more.kind || (o.of ? o.of[Math.floor(hash(x, y, 5) * o.of.length)] : s.name)) };
   }
-  let leaves = 1, out = true; const heap = (r) => r[9]?.kind?.startsWith('leaves'), table = (r) => r[9]?.kind?.startsWith('table'), there = (r) => (heap(r) ? hash(r[0], r[1], 12) < leaves : out || !table(r)); // heaps of leaves lie at the kerb when leaves lie in the streets, a few old ones all year; tables stand before the cafes in the warm half
-  const again = (what) => { for (const s of sorts) for (const [key, rows] of s.rows) if (rows.some(what)) s.dirty.add(key); };
+  let leaves = 1; const heap = (r) => r[9]?.kind?.startsWith('leaves'), there = (r) => !heap(r) || hash(r[0], r[1], 12) < leaves; // heaps of leaves lie at the kerb when leaves lie in the streets, a few old ones all year
   const marks = new Map(), name = (M, q, kind) => `${kind.name}|${M[q + 12]}|${M[q + 13]}`; // what was taken: name and place -> its handle
   /** Every copy of a block of rows that is marked is gone again. */
   const strike = (ids) => { const M = pool.mats.image.data; for (const i of ids) if (marks.has(name(M, i * 16, pool.kind[i]))) pool.gone[i] = 1; };
@@ -83,9 +82,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     set hide(f) { hide = f; },
     /** Once per frame, before drawing. → something came or went */
     /** How much of the year's leaves lies in the streets, 0..1 (ground/season.js): so many of the heaps are there. */
-    fallen(v) { const w = Math.max(0.05, Math.min(1, Math.round(v * 16) / 16)); if (w === leaves) return; leaves = w; again(heap); },
-    /** Do the cafes have their tables out? */
-    tables(v) { if (v !== out) { out = v; again(table); } },
+    fallen(v) { const w = Math.max(0.05, Math.min(1, Math.round(v * 16) / 16)); if (w === leaves) return; leaves = w; for (const s of sorts) for (const [key, rows] of s.rows) if (rows.some(heap)) s.dirty.add(key); },
     get leaves() { return leaves; },
     update(x, y) {
       frame++; if (!K) { let any = false; for (const s of sorts) if (s.dirty.size) any = true; return any; } const did = sync();
