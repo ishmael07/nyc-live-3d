@@ -12,3 +12,4 @@ test('each season has its own flowers, the worst of winter none, and a tub that 
   const n = T.count; things.pool.gone.fill(1); things.pool.v++; for (let i = 0; i < 20; i++) T.update(40, 3, 'greens'); assert.ok(n > 0); assert.equal(T.count, 0);
 });
 test('the street asks for them every frame', () => { const s = readFileSync(new URL('../src/walk/props.js', import.meta.url), 'utf8'); assert.match(s, /tubs\.update\(ctx\.player\.x, ctx\.player\.y, year\.state\.beds\)/); });
+test('the boxes at the windows have no flowers in the cold months', () => { const s = readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), m = /if\(h>\.86&&fract\(sd\*7\.\)>(\.4)\+uCold\*([\d.]+)\)/.exec(s); assert.ok(m); assert.ok(+m[1] + 0.5 * +m[2] > 1, 'none in March and November either'); });
