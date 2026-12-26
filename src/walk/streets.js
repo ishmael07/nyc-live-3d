@@ -20,11 +20,13 @@ import { year } from '../year.js';
 import { hills } from '../height.js';
 
 const n1 = GN + 1;
+const LOOK = 6000; // ms: how far ahead of a driver the ground is asked for first
 const VIEW = [52, 115]; // litter and hair cracks are drawn as far as this, metres
 export function createStreets({ quality, base, pits = [], land = null }) {
-  const low = quality === 'low', group = new THREE.Group(), chunks = new Map(), tiles = new Map(), pending = new Map(), on = { add: [], drop: [] }, told = []; let nextId = 1, R = low ? 210 : 330, homeTiles = new Set();
+  const low = quality === 'low', group = new THREE.Group(), chunks = new Map(), tiles = new Map(), pending = new Map(), on = { add: [], drop: [] }, told = []; let nextId = 1, painted = false, R = low ? 210 : 330, homeTiles = new Set();
   const workers = Array.from({ length: low ? 1 : 2 }, () => createWork(() => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' })));
-  workers.forEach((w, i) => { w.postMessage({ base, low, surfaces: i === 0, pits, hills: hills.on }); w.onmessage = ({ data: m }) => { if (m.surfaces) { surf.image.data.set(m.surfaces); surf.needsUpdate = true; return; } const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
+  const painter = createWork(() => new Worker(new URL('./streets.worker.js', import.meta.url), { type: 'module' })); painter.postMessage({ base, low, surfaces: true }); painter.onmessage = ({ data: m }) => { surf.image.data.set(m.surfaces); surf.needsUpdate = true; painted = true; painter.terminate(); }; // the pictures of asphalt and stone take a second: made beside the first blocks, not before them
+  workers.forEach((w) => { w.postMessage({ base, low, pits, hills: hills.on }); w.onmessage = ({ data: m }) => { const p = pending.get(m.id); pending.delete(m.id); if (!p) return; if (m.past) { (p.fail || (() => {}))(); return; } if (m.error) { console.warn('walk', m.error); setTimeout(() => (p.fail || (() => {}))(), 1500); return; } if (m.chunk) ready.push(m.chunk); else p.done(m.graph); }; });
   const ready = [], TEX = low ? 256 : 512, surf = new THREE.DataArrayTexture(new Uint8Array(TEX * TEX * LAYERS * 4).fill(128), TEX, TEX, LAYERS); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.generateMipmaps = true; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.anisotropy = low ? 4 : 8; surf.needsUpdate = true;
 
   // ---------------------------------------------------------------- materials
@@ -110,7 +112,7 @@ export function createStreets({ quality, base, pits = [], land = null }) {
   function around(x, y, r, o = []) { o.length = 0; const [i0, j0] = chunkAt(x - r, y - r), [i1, j1] = chunkAt(x + r, y + r); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = chunks.get(`${i},${j}`); o.push(c?.ox ? c : null); } return o; }
   const ask = (msg, ok, i = 0) => new Promise((done, fail) => { const id = nextId++; pending.set(id, { done, fail, ...ok }); workers[i % workers.length].postMessage({ id, ...msg }); });
   function wantTile(tx, ty) { const k = `${tx}/${ty}`; if (tiles.has(k)) return; tiles.set(k, null); ask({ graph: [tx, ty] }, {}, tx + ty).then((g) => { failed.delete(k); if (tiles.has(k)) { for (const n of g.nodes) if (n.plan) plan(n.x, n.y, ...n.plan); tiles.set(k, g); api.version++; api.levels?.fell?.(g.trees, tx, ty, () => api.version++); } }, () => { tiles.delete(k); const n = failed.get(k) || 0; failed.set(k, n + 1); setTimeout(() => { lx = 1e9; }, 1500 * 2 ** Math.min(n, 5)); }); } const failed = new Map(); // roads that did not come are asked for again, without anybody having to walk
-  let lx = 1e9, ly = 0, vx = 0, vy = 0; const detail = (c) => { if (!c.floor) return; const d = Math.hypot(Math.max(0, Math.abs(c.ox + CS / 2 - vx) - CS / 2), Math.max(0, Math.abs(c.oy + CS / 2 - vy) - CS / 2)); c.floor.geometry.drawRange.count = c.cuts[d < VIEW[0] ? 2 : d < VIEW[1] ? 1 : 0]; if (c.film) c.film.visible = d < 60; }; // how much of a block is drawn: sprayed marks, cracks and litter only near by
+  let lx = 1e9, ly = 0, vx = 0, vy = 0, ax = 1e9, ay = 0, at = 0; const detail = (c) => { if (!c.floor) return; const d = Math.hypot(Math.max(0, Math.abs(c.ox + CS / 2 - vx) - CS / 2), Math.max(0, Math.abs(c.oy + CS / 2 - vy) - CS / 2)); c.floor.geometry.drawRange.count = c.cuts[d < VIEW[0] ? 2 : d < VIEW[1] ? 1 : 0]; if (c.film) c.film.visible = d < 60; }; // how much of a block is drawn: sprayed marks, cracks and litter only near by
   const api = {
     group, chunks, tiles, flights: pits.map(flight).filter(Boolean) /* the stairs of the subway */, version: 0, on, levels: null /* highways above and below, once index.js has made them: levels/index.js */, own: () => true, retidy() { tidied = -1; }, kerb, blocked, collide, clear, dry, bank, around, H, get, G, get reach() { return R; },
     /** In the river? */
@@ -122,24 +124,28 @@ export function createStreets({ quality, base, pits = [], land = null }) {
     /** The same with exact edges, for the blades: how far inside the lawn, metres (negative: outside). */
     turf(x, y) { const c = get(x, y); if (!c?.map || api.levels?.hole(x, y)) return -1; const d = c.map.image.data, u = Math.min(GN - 0.001, Math.max(0, (x - c.ox) / H)), v = Math.min(GN - 0.001, Math.max(0, (y - c.oy) / H)), i = u | 0, j = v | 0, f = u - i, k = v - j, q = (j * n1 + i) * 4, s = (o) => { const F = THREE.DataUtils.fromHalfFloat; return (F(d[q + o]) * (1 - f) + F(d[q + 4 + o]) * f) * (1 - k) + (F(d[q + n1 * 4 + o]) * (1 - f) + F(d[q + n1 * 4 + 4 + o]) * f) * k; }; const g = s(2); return g < 0.3 ? -1 : Math.min((g - 0.5) * H, s(1), s(0) - 0.35); },
     height: (x, y) => { const d = kerb(x, y); if (d > -0.4 && d < 1.7) { const R = get(x, y)?.ramps; if (R) for (let k = 0; k < R.length; k += 6) { const dx = x - R[k], dy = y - R[k + 1]; if (Math.abs(dx) > 2.6 || Math.abs(dy) > 2.6) continue; const c = Math.cos(R[k + 2]), s = Math.sin(R[k + 2]), u = dx * c + dy * s, v = Math.abs(-dx * s + dy * c) - R[k + 3], dp = R[k + 4]; if (u < -0.35 || u > dp || v > R[k + 5]) continue; if (u < 0) return 0; return Math.max(0.012 + (KERB - 0.012) * u / dp, v > 0 ? KERB * v / R[k + 5] : 0); } } const up = d < 0.1 ? rise(get(x, y)?.bumps, x, y) : 0; return d > 0.1 ? KERB : Math.max(up, d < -0.1 ? 0 : KERB * (d + 0.1) * 5); }, // over the humps, down the ramps at the corners
-    get loading() { return pending.size + ready.length + told.length / 2; }, get near() { let n = 0; const [i, j] = chunkAt(lx, ly); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (chunks.get(`${i + a},${j + b}`)?.ox) n++; return n; },
+    get painted() { return painted; }, get loading() { return pending.size + ready.length + told.length / 2; }, get near() { let n = 0; const [i, j] = chunkAt(lx, ly); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (chunks.get(`${i + a},${j + b}`)?.ox) n++; return n; },
     /** Is everything that stands within r metres there, with the old walls gone where new ones stand? */
+    /** How many of the blocks within r metres are there, and how many there are: [n, all]. */
+    ring(x, y, r) { let n = 0, all = 0; const [i0, j0] = chunkAt(x - r, y - r), [i1, j1] = chunkAt(x + r, y + r); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const [ox, oy] = chunkOrigin(i, j); if (Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)) > r) continue; all++; if (chunks.get(`${i},${j}`)?.ox) n++; } return [n, all]; },
+    /** Blocks that stand but that not everybody has heard of yet. */
+    get untold() { return told.length / 2; },
     known(x, y, r) { tidy(); return around(x, y, r).every(Boolean); },
     ask, setRadius(r) { R = r; lx = 1e9; },
     update(x, y) {
-      if (told.length) tell(this.near < 9 ? 12 : 3); else if (ready.length) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(), had = chunks.get(`${c.i},${c.j}`); if (had && !had.ox) { build(c); tidied = -1; } } // one per frame; walking away and back asks twice, the second answer is not needed
+      if (told.length) tell(this.near < 9 ? 12 : 3); else if (ready.length) for (const t0 = performance.now(); ready.length;) { ready.sort((a, b) => (a.d ??= Math.hypot(a.ox + CS / 2 - x, a.oy + CS / 2 - y)) - (b.d ??= Math.hypot(b.ox + CS / 2 - x, b.oy + CS / 2 - y))); const c = ready.shift(), had = chunks.get(`${c.i},${c.j}`); if (had && !had.ox) { build(c); tidied = -1; } if (this.near > 8 || performance.now() - t0 > 14) break; } // one per frame, more while somebody waits for the ground; walking away and back asks twice, the second answer is not needed
       if (!(++beat % 20)) tidy();
       vx = x; vy = y; chunks.forEach(detail);
       if (land) { land.look(x, y); if (!land.ready(x, y)) return; } // the ground waits for its heights
       if (api.levels?.waiting) return; // what is cut out of the ground has to be known before the ground is made
-      if (Math.hypot(x - lx, y - ly) < 18) return; lx = x; ly = y;
+      if (Math.hypot(x - lx, y - ly) < 18) return; const now = performance.now(), jump = Math.hypot(x - ax, y - ay), k0 = jump > 120 ? 0 : Math.min(LOOK / Math.max(1, now - at), 200 / Math.max(1, jump)); for (const w of workers) w.postMessage({ at: [x, y, x + (x - ax) * k0, y + (y - ay) * k0], reach: R }); lx = ax = x; ly = ay = y; at = now; // where he is, and where he will be in a few seconds: those blocks first
       const [ci, cj] = chunkAt(x, y), k = Math.ceil(R / CS), want = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) { const [ox, oy] = chunkOrigin(i, j), d = Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); if (d < R && !chunks.has(`${i},${j}`)) want.push([d, i, j]); }
       want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { const key = `${i},${j}`; chunks.set(key, { i, j }); const id = nextId++; pending.set(id, { fail: () => { if (!chunks.get(key)?.ox) chunks.delete(key); lx = 1e9; } }); const [tx, ty] = tileAt(...chunkOrigin(i, j).map((v) => v + 5)); workers[(tx + ty) % workers.length].postMessage({ id, i, j, year: year.plain(), open: api.levels?.around([...chunkOrigin(i, j), CS]) || null }); }
       for (const [key, c] of chunks) { const [ox, oy] = chunkOrigin(c.i, c.j); if (Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)) > R * 1.25 + 20) drop(key, c); }
       homeTiles = new Set(); for (const dx of [-260, 260]) for (const dy of [-260, 260]) { const [tx, ty] = tileAt(x + dx, y + dy); homeTiles.add(`${tx}/${ty}`); wantTile(tx, ty); } if (tiles.size > 9) for (const key of tiles.keys()) if (!homeTiles.has(key)) { tiles.delete(key); api.version++; }
     },
     setSeason(bare) { G.uWinter.value = bare; },
-    dispose() { for (const [k, c] of [...chunks]) drop(k, c); workers.forEach((w) => w.terminate()); surf.dispose(); noi.dispose(); film?.dispose(); for (const l of pool) l.ground.dispose(); },
+    dispose() { for (const [k, c] of [...chunks]) drop(k, c); workers.forEach((w) => w.terminate()); painter.terminate(); surf.dispose(); noi.dispose(); film?.dispose(); for (const l of pool) l.ground.dispose(); },
   };
   return api;
 }

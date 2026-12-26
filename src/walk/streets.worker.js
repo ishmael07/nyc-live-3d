@@ -50,9 +50,14 @@ function forest(t, F, mapped, solid) {
 }
 // The survey of the kerbs makes the street the real one. If it cannot be read, the block is asked for again; only after some tries it is drawn from the plain map, and not kept for long.
 const tries = new Map(); async function survey(tx, ty) { const k = `${tx}/${ty}`; try { const d = await file('streets.pmtiles').getZxy(Z, tx, ty); tries.delete(k); return d; } catch (e) { const n = (tries.get(k) || 0) + 1; tries.set(k, n); if (n < 4) throw e; setTimeout(() => tiles.delete(k), 60000); return null; } }
+// What the ground of a tile is made from, asked for the moment somebody wants a block of it: all of it travels at once, while other blocks are being made.
+const goods = new Map(); function stock(tx, ty) {
+  const k = `${tx}/${ty}`; let g = goods.get(k); if (g) return g; const o = tileToLocal(Z, tx, ty); g = { done: false, p: Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty), file('facts.pmtiles').getZxy(Z, tx, ty).catch(() => null), near(o.x0, o.y0 - o.size, SIZE)]) };
+  goods.set(k, g); const end = () => { g.done = true; work(); }; g.p.then(end, end); return g;
+}
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
-  const [d, sd, fd] = await Promise.all([file('basemap.pmtiles').getZxy(Z, tx, ty), survey(tx, ty), file('facts.pmtiles').getZxy(Z, tx, ty).catch(() => null)]), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
-  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); const near2 = await near(t.x0, t.y0, SIZE), houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  const [d, sd, fd, near2] = await stock(tx, ty).p.finally(() => goods.delete(`${tx}/${ty}`)), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
+  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); const houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
   const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
   const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };
@@ -121,5 +126,23 @@ async function graph(tx, ty) {
 }
 self.onmessage = async ({ data: m }) => {
   if (m.base) { base = m.base; low = !!m.low; hilly = !!m.hills; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
-  year.take(m.year); try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
+  if (m.at) { eye = m.at; reach = m.reach || 1e9; return; }
+  const [tx, ty] = m.graph || chunkTile(m.i, m.j); line.push(Object.assign(m, { tx, ty })); if (!tiles.has(`${tx}/${ty}`)) stock(tx, ty); work();
 };
+// One block after the other, the nearest to the visitor first, and each is sent off before the next is begun: forty of them made in one breath arrive all at once, after everybody has waited for the last one.
+const line = []; let busy = false, eye = null, reach = 1e9;
+const away = (q, x, y) => { const S = q.graph ? SIZE : CS, o = q.graph ? tileToLocal(Z, q.tx, q.ty) : null, [ox, oy] = o ? [o.x0, o.y0 - o.size] : chunkOrigin(q.i, q.j); return Math.hypot(Math.max(0, Math.abs(ox + S / 2 - x) - S / 2), Math.max(0, Math.abs(oy + S / 2 - y) - S / 2)); };
+/** Metres from the visitor or from the way he is about to go (eye: where he is, where he will be in a moment). The streets for the traffic come after the ground under his feet. */
+const rank = (q) => { if (!eye) return 0; const [x, y, u, v] = eye; let b = 1e9; for (const k of [0, 0.34, 0.67, 1]) b = Math.min(b, away(q, x + (u - x) * k, y + (v - y) * k) + k * 40); return b + (q.graph ? 30 : 0); };
+async function work() {
+  if (busy) return; busy = true;
+  for (;;) {
+    for (let k = line.length - 1; k >= 0; k--) if (line[k].graph === undefined && eye && away(line[k], eye[0], eye[1]) > reach * 1.25 + 21) self.postMessage({ id: line.splice(k, 1)[0].id, past: true }); // he has left: nobody will see this one
+    let at = -1, b = 1e9; for (let k = 0; k < line.length; k++) { const q = line[k], r = rank(q); if (r < b && (tiles.has(`${q.tx}/${q.ty}`) || stock(q.tx, q.ty).done)) { b = r; at = k; } } if (at < 0) break;
+    const m = line.splice(at, 1)[0]; year.take(m.year); let there = false;
+    try { await field(m.tx, m.ty); there = true; if (m.graph) self.postMessage({ id: m.id, graph: await graph(m.tx, m.ty) }); else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } }
+    catch (e) { const error = String(e?.stack || e); self.postMessage({ id: m.id, error }); if (!there) for (let k = line.length - 1; k >= 0; k--) if (line[k].tx === m.tx && line[k].ty === m.ty) self.postMessage({ id: line.splice(k, 1)[0].id, error }); } // the map did not answer for the whole tile
+    await new Promise((r) => setTimeout(r)); // news of where he is now gets its turn
+  }
+  busy = false; for (const k of goods.keys()) if (goods.size > 6 && goods.get(k).done && !line.some((q) => `${q.tx}/${q.ty}` === k)) goods.delete(k);
+}

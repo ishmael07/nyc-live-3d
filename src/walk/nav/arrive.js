@@ -3,16 +3,23 @@
 // Whoever has to wait for more than a moment gets the name of the place, how far it is, and something worth knowing.
 import { createOpen } from './open.js';
 
-const DARK = 5000, SLOW = 7000, AGAIN = 20000, CARD = 450, MOST = 30000; // ms: at the latest then the picture is shown; when to say that the street is slow; and how often; when the card with the name comes; how long the graphics card may take
+const FULL = 14000, BARE = 22000, SLOW = 7000, AGAIN = 20000, CARD = 450, MOST = 30000; // ms: so long one waits for everything near by; and so long for the houses (the ground itself is waited for until it is there); when to say that the street is slow; and how often; when the card with the name comes; how long the graphics card may take
 const KNOW = [['Hold Shift to run, press Space to jump', 'Push the stick further to run'], ['E does what the prompt says: doors, trains, shops, cars', 'Tap the prompt for doors, trains, shops and cars'], ['P opens your phone: map, rides, jobs, money', 'The phone has the map, rides, jobs and your money'], ['V changes between your own eyes and the view behind you', 'The eye button changes between your own eyes and the view behind you'], ['The trains and buses are the real ones, right where they are now', 'The trains and buses are the real ones, right where they are now'], ['Choose a place on the phone map to get a route on the street', 'Choose a place on the phone map to get a route on the street'], ['H stops a cab', 'Walk up to the kerb to stop a cab']];
-/** Has everything that decides where one can stand arrived, or was it waited for long enough? */
-export const settled = (open, streets, x, y, ms) => streets.known(x, y, 30) && (open.known(x, y, 30) || ms > 3500);
+/** What has to stand before the picture is shown: [how much of it is there, 0 to 1; how much of the bar it is]. The ground under the feet, the ground around it, the houses, whatever else is near (near(), 0 to 1), the programs of the graphics card. */
+export const stock = (open, streets, x, y, { near = null, lit = 1 } = {}) => {
+  const of = (r) => { const [n, all] = streets.ring?.(x, y, r) || [streets.known(x, y, r) ? 1 : 0, 1]; return n / Math.max(1, all); }, ground = streets.known(x, y, RINGS[0]) ? 1 : Math.min(0.95, of(RINGS[0]));
+  return { ground, wide: of(RINGS[1]), houses: open.known(x, y, 60) ? 1 : open.known(x, y, 30) ? 0.6 : 0, near: Math.min(near?.() ?? 1, streets.painted === false ? 0.5 : 1), lit };
+};
+const RINGS = [60, 110], PART = { ground: 0.3, wide: 0.2, houses: 0.15, near: 0.1, lit: 0.25 }; // m; the shares of the bar
+export const partOf = (s) => Object.keys(PART).reduce((n, k) => n + PART[k] * s[k], 0);
+/** Enough for a picture? Never without the ground; the rest is waited for as long as that makes sense. */
+export const enough = (s, ms) => s.ground === 1 && (s.lit === 1 || ms > MOST) && ((s.wide === 1 && s.houses === 1 && s.near === 1) || (ms > FULL && s.houses >= 0.6) || ms > BARE);
 export const offline = () => globalThis.navigator?.onLine === false;
 
-export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, touch = () => false, flights = [] }) {
+export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, near = null, touch = () => false, flights = [] }) {
   const open = createOpen({ streets, solids, icons, flights }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'opacity:0;visibility:hidden'); veil.innerHTML = '<div><b></b><span></span><i><u></u></i><p></p></div>'; root.prepend(veil);
   const [name, area, bar, tip] = ['b', 'span', 'u', 'p'].map((q) => veil.querySelector?.(q) || {}); let known = 0, way = 0;
-  let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0;
+  let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0, calm = 0;
   const cover = (on) => { clearTimeout(off); if (!on && !veil.classList.contains('on')) veil.style.transitionDuration = '.35s'; veil.style.transition = on ? 'none' : 'opacity .35s'; veil.style.opacity = on ? 1 : 0; if (on) veil.style.visibility = 'visible'; else off = setTimeout(() => { veil.style.visibility = 'hidden'; veil.classList.remove('on'); }, 400); };
   /** The card with the name of the place, for whoever has to wait. part: 0 to 1, never goes back. */
   function card(ms, part) {
@@ -29,17 +36,19 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
   const place = (x, y, how) => { const p = open.find(x, y, how); if (p) return p; const s = streets.dry(x, y) < 0.3 && streets.shore(x, y); return s ? open.find(s[0], s[1], { how: 'walk' }) || s : null; };
   return {
     open, get waiting() { return !!L; },
+    /** Is the picture still covered, and there is not even ground yet? Then nothing has to be drawn. */
+    get blind() { return !!L?.dark && !L.ground; },
     /** The ground is not there yet: nobody can walk on it. */
     get hold() { return !!L && !streets.get(me.x, me.y); },
     /** to: what one has come to see (looks there from wherever one ends up). stay: this very place is meant, if one can stand there. */
-    begin({ x, y, heading, to = null, stay = true, up }) { L = { x, y, heading, to, stay, up, t: performance.now(), dark: true }; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
+    begin({ x, y, heading, to = null, stay = true, up }) { L = { x, y, heading, to, stay, up, t: performance.now(), dark: true, ground: false }; calm = 0; wait = 0; told = -1e9; look = true; moving = false; cover(true); },
     end() { L = null; moving = false; look = true; cover(false); },
     /** Every frame on the street. */
     frame(dt) {
       if (moving || (wait -= dt) > 0 || (!L && icons?.aloft)) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
-        const ms = now - L.t, ground = settled(open, streets, L.x, L.y, ms), lit = !view || view.ready || ms > MOST; if (!ground || !lit) {
-          if (L.dark) card(ms, (ground ? 0.5 : streets.known(L.x, L.y, 30) ? 0.35 : 0.08) + 0.5 * (lit ? 1 : view.share)); if (ms > DARK && lit && L.dark) { L.dark = false; cover(false); } if (!ground && ms > SLOW && now - told > AGAIN) { told = now; app.toast(offline() ? 'No connection. The street appears as soon as you are online again.' : 'The street is still loading. The connection is slow.', 9000); } return;
+        const ms = now - L.t, s = stock(open, streets, L.x, L.y, { near, lit: !view || view.ready ? 1 : Math.min(0.98, view.share) }); L.ground = s.ground === 1; if (enough(s, ms)) calm++; else calm = 0; if (calm < (near ? 3 : 1)) { // three looks in a row: whatever is only just there wants to be drawn once, and that asks for its programs
+          card(ms, partOf(s)); if (!L.ground && ms > SLOW && now - told > AGAIN) { told = now; app.toast(offline() ? 'No connection. The street appears as soon as you are online again.' : 'The street is still loading. The connection is slow.', 9000); } return;
         }
         const gone = Math.hypot(me.x - L.x, me.y - L.y) > 0.5, { heading, to } = L, [x, y] = gone ? [me.x, me.y] : [L.x, L.y]; let p = place(x, y, { how: 'walk', stay: gone || L.stay, inside: true }) || [x, y]; // gone: the visitor has already walked on
         if (!gone && L.stay && streets.kerb(p[0], p[1]) < -1.5) { const q = open.find(p[0], p[1], { how: 'walk' }); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 15) p = q; } // stairs or a bus door in the middle of the roadway: over to the sidewalk

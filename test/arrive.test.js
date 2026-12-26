@@ -1,0 +1,49 @@
+// Nobody sees the city half built: the nearest ground is made first, each block is sent off as soon as it is there, and the picture stays covered until enough of it stands.
+import './lib/hook.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Worker as Thread } from 'node:worker_threads';
+import { readFileSync } from 'node:fs';
+import { toLocal } from '../src/geo.js';
+import { chunkAt, chunkOrigin, CS } from '../src/walk/tile.js';
+
+const pits = JSON.parse(readFileSync(new URL('../public/data/stations.json', import.meta.url))).entrances;
+/** One worker of the street as the page starts it. */
+function worker(low = true) {
+  const t = new Thread(new URL('./lib/boot.mjs', import.meta.url), { workerData: new URL('../src/walk/streets.worker.js', import.meta.url).href }), got = [], wait = []; t.postMessage({ base: 'http://x/data/map/', low, surfaces: false, pits, hills: false });
+  t.on('message', (m) => { got.push({ m, at: performance.now() }); for (const w of wait.splice(0)) w(); });
+  return { t, got, say: (m) => t.postMessage(m), until: async (f, ms = 60000) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ms) throw new Error('no answer'); await new Promise((r) => { wait.push(r); setTimeout(r, 500); }); } } };
+}
+const dist = (i, j, x, y) => { const [ox, oy] = chunkOrigin(i, j); return Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); };
+const ring = (x, y, k) => { const [ci, cj] = chunkAt(x, y), o = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) o.push([i, j]); return o; };
+
+test('each block of the street is sent as soon as it is made, the nearest first, and what lies behind a jump does not hold it up', async () => {
+  const W = worker(), [x, y] = toLocal(-73.9855, 40.758), [u, v] = toLocal(-73.9862, 40.7612); let id = 0; const who = new Map(), ask = (L) => { for (const [i, j] of L) { who.set(++id, [i, j]); W.say({ id, i, j, open: null }); } };
+  try {
+    W.say({ at: [x, y, x, y], reach: 210 }); ask(ring(x, y, 1).reverse()); await W.until(() => W.got.length >= 9); // asked in the wrong order on purpose
+    const first = W.got.slice(0, 9), D = first.map(({ m }) => dist(...who.get(m.id), x, y)); assert.ok(first.every(({ m }) => m.chunk), 'nine blocks'); assert.equal(D[0], 0, 'the block one stands on comes first');
+    for (let k = 1; k < 9; k++) assert.ok(D[k] >= D[k - 1] - 1e-6, `nearest first: ${D.map((d) => d.toFixed(0))}`);
+    const span = first[8].at - first[0].at; assert.ok(first[1].at - first[0].at > span / 40 && span > 60, `one after the other, not all at once at the end: ${first.map((q) => (q.at - first[0].at).toFixed(0))}`);
+    W.got.length = 0; const [a, b] = toLocal(-73.9855, 40.7552); ask(ring(a, b, 1)); W.say({ at: [u, v, u, v], reach: 210 }); const from = id; ask(ring(u, v, 0)); await W.until(() => W.got.some(({ m }) => m.id > from)); // the visitor is somewhere else by now
+    const at = W.got.findIndex(({ m }) => m.id > from); assert.ok(W.got.slice(0, at).filter(({ m }) => m.chunk).length <= 2, `${at} old blocks were made before the new one`);
+    await W.until(() => W.got.length >= 10); for (const { m } of W.got) if (m.id <= from) assert.ok(m.chunk || m.past, 'every question gets an answer');
+  } finally { await W.t.terminate(); }
+});
+
+globalThis.document ??= { createElement: () => { const on = new Set(); return { style: {}, setAttribute() {}, remove() {}, querySelector: () => ({ style: {} }), classList: { add: (k) => on.add(k), remove: (k) => on.delete(k), contains: (k) => on.has(k) } }; } };
+const { createArrival, stock, partOf, enough } = await import('../src/walk/nav/arrive.js');
+/** A street of which more and more stands: what: { ground, wide, houses } */
+const scene = () => { const what = { ground: false, wide: false, houses: false, near: 0, lit: 0, painted: false }; return { what, streets: { known: (x, y, r) => (r > 90 ? what.wide : what.ground), ring: (x, y, r) => (r > 90 ? [what.wide ? 9 : what.ground ? 4 : 0, 9] : [what.ground ? 4 : 0, 4]), get painted() { return what.painted; }, around: () => [], get: () => (what.ground ? {} : null), dry: () => 9, shore: () => null, height: () => 0.15, kerb: () => 3, collide: () => false }, solids: { known: () => what.houses, around: () => [], has: () => false, collide: () => false }, view: { get ready() { return what.lit === 1; }, get share() { return what.lit; } } }; };
+test('the picture stays covered until ground, houses, near things and programs are there; without ground for ever', () => {
+  const was = performance.now; let now = 1000; performance.now = () => now;
+  try {
+    const run = (S, near = () => S.what.near) => { const me = { x: 5, y: 5, heading: 0, place(x, y) { this.x = x; this.y = y; } }; let veil = null; const A = createArrival({ me, streets: S.streets, solids: S.solids, view: S.view, near, app: { dip: (f) => f(), toast() {} }, root: { prepend: (v) => { veil = v; } } }); return { A, me, dark: () => veil.style.opacity === 1, go(ms) { const end = now + ms; while (now < end) { now += 100; A.frame(0.1); } } }; };
+    let S = scene(), R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); assert.ok(R.dark()); R.go(60000); assert.ok(R.dark() && R.A.waiting && R.A.blind && R.A.hold, 'a minute without ground: still covered');
+    S.what.ground = true; S.what.lit = 1; R.go(600); assert.ok(!R.dark(), 'so long after the start only the ground counts');
+    S = scene(); R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); S.what.ground = true; R.go(3000); assert.ok(R.dark(), 'the ground alone is not a street'); assert.ok(!R.A.blind, 'but now there is something to draw'); S.what.wide = S.what.houses = S.what.painted = true; S.what.near = 1; R.go(2000); assert.ok(R.dark(), 'the programs are missing'); S.what.lit = 1; R.go(600); assert.ok(!R.dark() && !R.A.waiting, 'everything stands');
+    S = scene(); R = run(S); R.A.begin({ x: 5, y: 5, heading: 0 }); S.what.ground = S.what.wide = S.what.houses = true; S.what.lit = 1; R.go(13000); assert.ok(R.dark(), 'near things are waited for'); R.go(2500); assert.ok(!R.dark(), 'but not for ever');
+  } finally { performance.now = was; }
+});
+test('the bar never lies: it grows with what is there and is full only when all of it is', () => {
+  const S = scene(), open = { known: (x, y, r) => S.what.ground && S.what.houses }, at = () => partOf(stock(open, S.streets, 0, 0, { near: () => S.what.near, lit: S.what.lit })); const o = [at()]; for (const [k, v] of [['ground', true], ['wide', true], ['houses', true], ['painted', true], ['near', 1], ['lit', 1]]) { S.what[k] = v; o.push(at()); }
+  assert.equal(o[0], 0); for (let i = 1; i < o.length; i++) assert.ok(o[i] >= o[i - 1], o.join(' ')); assert.ok(Math.abs(o.at(-1) - 1) < 1e-9 && o.at(-2) < 0.8); assert.ok(!enough({ ground: 0.95, wide: 1, houses: 1, near: 1, lit: 1 }, 1e9));
+});

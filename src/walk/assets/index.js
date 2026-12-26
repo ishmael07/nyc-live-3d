@@ -12,10 +12,12 @@ export function geometryOf(l) {
 }
 let work = null, no = 0; const wait = new Map(), got = new Map(), pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const ask = (url) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./model.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url }); });
+let open = 0; /** How many models and pictures are on their way just now. */ export const onTheWay = () => open;
+const count = (p) => { open++; const end = () => { open--; }; p.then(end, end); return p; };
 const again = async (f, n = 3) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i >= n - 1) throw e; await pause(1500 * 2.5 ** i); } };
 /** → { info, lods: [BufferGeometry with userData.parts = { name: [first index, how many] }] }. The same promise for everybody who asks for it. */
 export function loadModel(path) {
-  if (!got.has(path)) got.set(path, again(() => ask(address(path))).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; })); return got.get(path);
+  if (!got.has(path)) got.set(path, count(again(() => ask(address(path))).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; }))); return got.get(path);
 }
 let ktx = null; const none = new Uint8Array(0);
 /** Once the picture is on the card its copy in memory goes (70 MB in Times Square on a phone). Should the card ask for it again, because a phone slept and lost everything, it is fetched once more. */
@@ -26,7 +28,8 @@ export function lean(t, fetchAgain) {
   }; return t;
 }
 /** A .ktx2 file as a texture (or an array of textures). srgb: colours, not numbers. */
-export async function loadPicture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
+export const loadPicture = (...a) => count(picture(...a));
+async function picture(renderer, path, { srgb = true, repeat = false, aniso = 4 } = {}) {
   if (!ktx) { const m = new THREE.LoadingManager(); m.setURLModifier((u) => (/^(blob|data):|\?v=/.test(u) ? u : dataUrl(u))); ktx = new KTX2Loader(m).setTranscoderPath(new URL('data/walk/basis/', document.baseURI).href).setWorkerLimit(2).detectSupport(renderer); }
   const fetchIt = () => again(async () => { const p = ktx.init(); try { await p; } catch (e) { if (ktx.transcoderPending === p) ktx.transcoderPending = null; throw e; } /* a decoder that did not arrive is asked for again */ return ktx.loadAsync(address(path)); }), t = lean(await fetchIt(), fetchIt); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 }
