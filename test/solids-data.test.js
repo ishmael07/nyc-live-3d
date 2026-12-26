@@ -4,16 +4,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { PMTiles } from 'pmtiles';
+import { readSolids as browser } from '../src/walk/city/solids.js';
 
 function readSolids(d, size) {
   let p = 0; const U = size / 32768, vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r >>> 0; };
-  const block = () => { const l = vi(), a = d.subarray(p, p + l); p += l; return a; }, nums = (zig, sum) => { const a = block(), o = []; let i = 0, t = 0; while (i < a.length) { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); const v = zig ? (r >>> 1) ^ -(r & 1) : r >>> 0; o.push(sum ? (t += v) : v); } return o; };
+  const block = () => { if (p === d.length) return []; const l = vi(), a = d.subarray(p, p + l); p += l; return a; }, nums = (zig, sum) => { const a = block(), o = []; let i = 0, t = 0; while (i < a.length) { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); const v = zig ? (r >>> 1) ^ -(r & 1) : r >>> 0; o.push(sum ? (t += v) : v); } return o; };
   const [version, n] = nums(); if (version !== 1) throw new Error('solids version ' + version);
-  const chunks = nums().map((c) => c - 1), /* buildings per chunk, row by row from the south-west; -1 = no official data here, keep the old city */ type = block(), floors = block(), H = nums(), gz = nums(true, true), g = block(), rise = block(), bays = block(), use = block(), wall = block(), trim = block(), corn = block(), roof = block(), year = block(), lo = block(), hi = block(), bin = block(), front = nums(), nr = nums(), rl = nums(), X = nums(true, true), Y = nums(true, true), kind = block(), low = nums(), len = nums(), body = block(), nn = block(), ni = nums(), text = new TextDecoder().decode(block()), names = text ? text.split('\n') : [], more = block(), door = nums();
+  const chunks = nums().map((c) => c - 1), /* buildings per chunk, row by row from the south-west; -1 = no official data here, keep the old city */ type = block(), floors = block(), H = nums(), gz = nums(true, true), g = block(), rise = block(), bays = block(), use = block(), wall = block(), trim = block(), corn = block(), roof = block(), year = block(), lo = block(), hi = block(), bin = block(), front = nums(), nr = nums(), rl = nums(), X = nums(true, true), Y = nums(true, true), kind = block(), low = nums(), len = nums(), body = block(), nn = block(), ni = nums(), text = new TextDecoder().decode(block()), names = text ? text.split('\n') : [], more = block(), door = nums(), kin = block(), form = block(), two = block(), split = block(), bits = block(); assert.equal(p, d.length, 'nothing is left over');
   const list = []; let v = 0, r = 0, q = 0, s = 0, w = 0;
   for (let i = 0; i < n; i++) {
     const rings = [], kinds = [], lows = []; for (let k = 0; k < nr[i]; k++) { const L = rl[r++], a = new Float64Array(L * 2); for (let j = 0; j < L; j++, v++) { a[j * 2] = X[v] * U; a[j * 2 + 1] = Y[v] * U; const e = (kind[v >> 2] >> ((v & 3) * 2)) & 3; kinds.push(e); lows.push(e === 2 ? low[q++] / 10 : 0); } rings.push(a); }
-    const b = { bin: bin[i] | (bin[n + i] << 8) | (bin[2 * n + i] << 16), type: type[i], floors: floors[i], H: H[i] / 10, gz: gz[i] / 10, g: g[i] / 20, rise: rise[i] / 10, bays: bays[i], shops: use[i] >> 4, use: use[i] & 15, wall: wall[i], trim: trim[i], corn: corn[i], roof: roof[i], year: year[i] ? 1800 + year[i] : 0, flags: lo[i] | (hi[i] << 8), front: front[i] - 1, rings, kinds, lows, names: Array.from({ length: nn[i] }, () => names[ni[w++]]), solid: null, more: more[i], door: door[i] };
+    const b = { bin: bin[i] | (bin[n + i] << 8) | (bin[2 * n + i] << 16), type: type[i], floors: floors[i], H: H[i] / 10, gz: gz[i] / 10, g: g[i] / 20, rise: rise[i] / 10, bays: bays[i], shops: use[i] >> 4, use: use[i] & 15, wall: wall[i], trim: trim[i], corn: corn[i], roof: roof[i], year: year[i] ? 1800 + year[i] : 0, flags: lo[i] | (hi[i] << 8), front: front[i] - 1, rings, kinds, lows, names: Array.from({ length: nn[i] }, () => names[ni[w++]]), solid: null, more: more[i], door: door[i], kin: kin[i] || 0, form: form[i] || 0, two: two[i] || 0, split: (split[i] || 0) / 10, bits: bits[i] || 0 };
     if (len[i]) { b.solid = solid(body.subarray(s, s + len[i])); s += len[i]; } list.push(b);
   }
   return { chunks, list };
@@ -31,11 +32,12 @@ function solid(d) {
   return { ang, parapet, tiers, wings, objects };
 }
 
+const FORMS = new Set([...Array(17).keys(), 20, 21, 22, 23, 24, 30, 31]);
 const area = (a) => { let s = 0; const n = a.length / 2; for (let k = 0; k < n; k++) { const j = (k + 1) % n; s += a[k * 2] * a[j * 2 + 1] - a[j * 2] * a[k * 2 + 1]; } return s / 2; };
 function sound(T, name) {
   const n = T.list.length; assert.equal(T.chunks.reduce((a, c) => a + Math.max(0, c), 0), n); let bad = 0, corners = 0, openFront = 0, tiers = 0;
   for (const b of T.list) {
-    const id = `${name} ${b.bin}`; assert.ok(b.H > 0.5 && b.H < 560 && b.floors > 0 && b.type < 28 && b.wall < 64 && b.trim < 64 && b.corn < 64 && b.roof < 9, id); assert.ok(area(b.rings[0]) > 3, `${id} outer ring runs against the clock`); for (const h of b.rings.slice(1)) assert.ok(area(h) < 0, `${id} hole runs with the clock`);
+    const id = `${name} ${b.bin}`; assert.ok(b.H > 0.5 && b.H < 560 && b.floors > 0 && b.type < 28 && b.wall < 64 && b.trim < 64 && b.corn < 64 && b.roof < 9, id); assert.ok(FORMS.has(b.form) && b.two < 64 && b.bits < 32 && b.two > 0 === b.split > 0, `${id} form ${b.form}, second wall ${b.two} up to ${b.split}`); assert.ok(area(b.rings[0]) > 3, `${id} outer ring runs against the clock`); for (const h of b.rings.slice(1)) assert.ok(area(h) < 0, `${id} hole runs with the clock`);
     for (const r of b.rings) { assert.ok(r.length >= 6, id); corners += r.length / 2; } assert.equal(b.kinds.length, b.rings.reduce((s, r) => s + r.length / 2, 0));
     assert.ok(b.front < b.kinds.length, id); if (b.front >= 0) { if (b.kinds.includes(3)) assert.equal(b.kinds[b.front], 3, `${id} entrance not on the street`); else openFront++; } else bad++;
     b.kinds.forEach((k, e) => { if (k === 2) assert.ok(b.lows[e] >= 0.9 && b.lows[e] < 560, id); }); for (const t of b.names) assert.ok(t.length > 1 && t.length <= 24, t);
@@ -48,6 +50,12 @@ for (const [k, limit] of [['v', 115], ['m', 280]]) test(`fixture ${k} decodes to
   const u = new URL(`./fixtures/solids-${k}`, import.meta.url), m = JSON.parse(readFileSync(`${u.pathname}.json`)), z = readFileSync(`${u.pathname}.bin`), T = readSolids(new Uint8Array(gunzipSync(z)), m.size); assert.equal(T.list.length, m.buildings); const s = sound(T, k); assert.equal(s.corners, m.vertices); assert.ok(T.list.filter((b) => b.flags >> 11 & 1).length === m.lidar && m.lidar > 0);
   for (const c of m.check) { const b = T.list.filter((q) => q.bin === c.bin).find((q) => Math.hypot(q.rings[0][0] + m.x0 - c.ring[0][0], q.rings[0][1] + m.y0 - c.ring[0][1]) < 0.05); assert.ok(b, `${c.bin} is there`); assert.ok(Math.abs(b.H - c.H) < 0.051); c.ring.forEach((p, i) => assert.ok(Math.hypot(b.rings[0][i * 2] + m.x0 - p[0], b.rings[0][i * 2 + 1] + m.y0 - p[1]) < 0.021, `${c.bin} corner ${i}`)); }
   console.log(`# ${k}: ${s.n} buildings, ${(z.length / s.n).toFixed(0)} bytes each, ${s.tiers} upper roof levels`); assert.ok(z.length / s.n < limit);
+});
+test('a tile from before the rows and forms still reads: 0 in the five last blocks, all else the same', () => {
+  const m = JSON.parse(readFileSync(new URL('./fixtures/solids-v.json', import.meta.url))), u = new Uint8Array(gunzipSync(readFileSync(new URL('./fixtures/solids-v.bin', import.meta.url)))), size = (v) => { const o = []; while (v > 127) { o.push((v & 127) | 128); v >>>= 7; } return [...o, v]; };
+  let p = 0; for (let k = 0; k < 32; k++) { let l = 0, s = 0, b; do { b = u[p++]; l |= (b & 127) << s; s += 7; } while (b & 128); p += l; } const old = u.subarray(0, p), n = m.buildings, NEW = ['kin', 'form', 'two', 'split', 'bits'], make = [(i) => i % 256, (i) => [0, 7, 31][i % 3], (i) => (i % 4 ? 0 : 13), (i) => (i % 4 ? 0 : 29), (i) => i % 32];
+  const now = Uint8Array.from([...old, ...make.flatMap((f) => [...size(n), ...Array.from({ length: n }, (_, i) => f(i))])]), bare = (b) => { const q = { ...b }; for (const k of NEW) delete q[k]; return q; };
+  for (const read of [readSolids, browser]) { const a = read(old, m.size).list, b = read(now, m.size).list; assert.equal(a.length, n); a.forEach((q, i) => { for (const k of NEW) assert.equal(q[k], 0, k); assert.deepEqual(NEW.map((k) => b[i][k]), make.map((f, k) => (k === 3 ? f(i) / 10 : f(i)))); if (i % 7 === 0) assert.deepEqual(bare(b[i]), bare(q)); }); }
 });
 test('tiles of the city: the list names the file, dense tiles decode', async () => {
   const root = new URL('../public/data/map/', import.meta.url), J = JSON.parse(readFileSync(new URL('solids.json', root))); assert.equal(J.version, 1); const size = 40075016.68557849 * Math.cos((40.74 * Math.PI) / 180) / 2 ** 15;

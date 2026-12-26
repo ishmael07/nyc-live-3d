@@ -2,6 +2,7 @@
 // x along the wall, y up, z out of the wall (z = 0 is its face). Metres. Every part is built once and drawn many times: each corner knows how it moves with width, height and depth, so a frame keeps its thickness on any window.
 import { SLOT } from './front/slots.js';
 import { tread, pale, tube, cast, newel, post1, grate, door, pair, leaf6, steel1, plank, wrought, gateFire, revolve, canopy, bells, eye, alarm, meter, ebox, vent, tap, bollard, hedge } from './front/entry.js';
+import { HOUSE } from './parts-house.js'; import { FRONT } from './parts-front.js'; import { SHOP as STORE } from './parts-shop.js';
 export { SLOT };
 const [WALL, TRIM, PAINT, GLASS, IRON, DOOR, METAL, CANVAS, DARK, , STEP, CORN, , SHOP] = Array.from({ length: 14 }, (_, i) => i), WOOD = 17, LEAF = 18, LAMP = 19, FOOT = 21, SHUT = 22, CLOTH = 23, FRAME = 24, GAP = 25, BRIGHT = 26, { cos, sin, PI, hypot, abs } = Math;
 export class Geo {
@@ -238,6 +239,7 @@ export const KIND = Object.entries({
   bells: [bells, 0, [0.15, 0.34, 0.012]], eye: [eye, 0, [0.12, 0.12, 0.24]], alarm: [alarm, 0, [0.24, 0.3, 0.1]], meter: [meter, 1, [0.5, 1.3, 0]], ebox: [ebox, 1, [0.34, 1.6, 0.15]], vent: [vent, 0, [0.6, 0.4, 0.06]], tap: [tap, 0, [0.1, 0.1, 0.1]],
   bollard: [bollard, 3, [0.17, 0.95, 0.3]], stripe: [(g, w, h, d, lod) => g.box(-w / 2, w / 2, 0, h, 0, d, SLOT.black, lod ? 'f' : 'flrtb'), 1, [0.24, 3.2, 0.015]], hedge: [hedge, 1, [1.2, 0.8, 0.5]],
   cables: [cables, 0, [6, 0.2, 0.05]], conduit: [conduit, 0, [0.16, 3, 0.09]],
+  ...HOUSE, ...FRONT, ...STORE,
 }).map(([name, [f, cast, size]], id) => ({ id, name, f, cast, size }));
 export const KID = Object.fromEntries(KIND.map((k) => [k.name, k.id]));
 /** The part in one level of detail: corners, how they move per metre of width, height and depth, normals with the slot in w. All windows share one far shape. */
