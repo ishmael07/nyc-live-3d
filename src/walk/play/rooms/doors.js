@@ -2,6 +2,7 @@
 import { KID } from '../../city/parts.js';
 import { inside } from '../../city/lots.js';
 import { LOOK } from '../../city/trades.js';
+import { hills } from '../../../height.js';
 import { TRADE, canEnter, tradeOf } from './stock.js';
 const { min, max, abs, hypot, round, floor } = Math;
 export const KERB = 0.15, SHOPS = new Set([KID.shopDoor, KID.shopDoorT]), PANES = new Set([KID.shopGlass, KID.shopGlassT]), HOUSE = new Set([KID.door1, KID.door2]), TALL = 21; // from this height on a house has a lobby with somebody in it
@@ -29,6 +30,7 @@ export function doorsOf(c) {
   // the entrance of an apartment house: a door in the wall, no window
   entries.forEach((q, j) => { const top = c.box[q.row * 8 + 4] || 0; if (top < TALL || q.w < 1 || o.some((d) => d.row === q.row && d.kind === 'lobby')) return; const W = q.w > 1.7 ? 6.4 : 5.2, x0 = q.x, y0 = q.y, r = ring(q.row, x0 - q.ty * 1.2, y0 + q.tx * 1.2); if (!r) return; let e = W; const near = (s) => { for (let u = 0.6; u < W; u += 0.4) if (!inside(r[0], c.x + x0 + q.tx * u * s - q.ty * 0.8, c.y + y0 + q.ty * u * s + q.tx * 0.8)) return u - 0.5; return W; }, a = near(-1), b = near(1); let l = min(a, W / 2), k = min(b, W / 2); if (l + k < 2.6) return; e = l + k; const D = depthOf(r, c.x + x0 + (q.tx * (k - l)) / 2, c.y + y0 + (q.ty * (k - l)) / 2, q.tx, q.ty, e * 0.9); if (D < 4) return;
     o.push({ key: `${c.i},${c.j}:h${j}`, kind: 'lobby', lit: 0.4, trade: 'lobby', name: '', seed: hash(q.x * 3 + q.y * 7 + c.i), ox: c.x + x0 - q.tx * l, oy: c.y + y0 - q.ty * l, tx: q.tx, ty: q.ty, z: KERB + 0.012 + q.z, W: e, deep: D, bays: null, door: l, row: q.row, top, h: min(q.h, 2.6), dw: q.w, dh: q.h, recess: q.deep, two: q.two || q.w > 1.35, fascia: 0 }); });
+  if (hills.on && c.foot) for (const d of o) if (d.kind !== 'shut') { const [x, y] = out(d, d.door, -0.4), lift = hills.true(x, y); d.z += c.foot[d.row * 4] - lift; d.lift = lift; } // on a hill: the room stands level on the ground before its own door
   return o;
 }
 const DEEP = { deli: 13, grocery: 22, pizza: 12, coffee: 11, diner: 13, restaurant: 15, bar: 15, bakery: 10, pharmacy: 16, clothes: 15, shoes: 11, books: 15, flowers: 9, barber: 10, nails: 12, laundry: 14, phone: 10, hardware: 17, bank: 13, gym: 18, gallery: 15, jewelry: 9, gifts: 13, office: 11, fast: 12, cleaners: 11 }; // metres a shop of this kind likes to be deep
