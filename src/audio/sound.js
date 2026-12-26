@@ -3,6 +3,7 @@ import dspSource from './dsp.js?raw';
 import gameSource from './game-dsp.js?raw';
 import { slug } from './slug.js';
 import { createStreet } from './street.js';
+import { dataUrl as kept } from '../city/source.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
 const driveOf = (c) => (c === 'R142' ? 'onix' : /^R160/.test(c) ? 'r160' : /^R211/.test(c) ? 'r211' : isNew(c) ? 'mitrac' : 'dc');
 const isNew = (c) => NEW.has(c) || /^(R142|R143|R160|R179|R188|R211)/.test(c);
@@ -57,7 +58,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
 
   // ------------------------------------------------------------------ announcements
   let q = [], playing = 0, node = null;
-  const clip = (n) => { let c = clips.get(n); if (!c) { c = fetch(`${base}audio/voice/${n}.mp3`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((b) => new Promise((y, z) => ctx.decodeAudioData(b, y, z))).catch(() => null); clips.set(n, c); if (clips.size > 160) clips.delete(clips.keys().next().value); } return c; };
+  const clip = (n) => { let c = clips.get(n); if (!c) { c = fetch(kept(`${base}audio/voice/${n}.mp3`)).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((b) => new Promise((y, z) => ctx.decodeAudioData(b, y, z))).catch(() => null); clips.set(n, c); if (clips.size > 160) clips.delete(clips.keys().next().value); } return c; };
   function say(ch, list, prio = 0) { list = list.filter(Boolean); if (!on || !list.length) return; if (prio) { q = q.filter((x) => x.prio); } if (q.length > 2) return; q.push({ ch, list, prio, t: performance.now() }); list.forEach((x) => typeof x === 'string' && clip(x)); next(); }
   async function next() {
     if (playing || !q.length) return; const j = q.shift(); if (performance.now() - j.t > 9000) return next(); playing = 1;
@@ -87,7 +88,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   }
   let bz = null;
   async function busSay(b) {
-    if (bz?.id === b.id && bz.s === b.nextStop) return; const first = bz?.id !== b.id; bz = { id: b.id, s: b.nextStop }; if (first) hush(); if (!b.nextStop) return; streets ||= fetch(`${base}audio/voice/bus.json`).then((r) => r.json()).then((l) => new Set(l)).catch(() => new Set());
+    if (bz?.id === b.id && bz.s === b.nextStop) return; const first = bz?.id !== b.id; bz = { id: b.id, s: b.nextStop }; if (first) hush(); if (!b.nextStop) return; streets ||= fetch(kept(`${base}audio/voice/bus.json`)).then((r) => r.json()).then((l) => new Set(l)).catch(() => new Set());
     const S = await streets, s = stopById(b.nextStop); if (!s || bz?.id !== b.id) return; const p = s[1].split('/').map((x) => slug(x.trim())).filter((x) => S.has(x)); if (!p.length) return; say('bus', ['b/next', `b/${p[0]}`, ...(p[1] ? ['b/at', `b/${p[1]}`] : [])]);
     if (!first && Math.random() < 0.6) setTimeout(() => { if (V.has('b' + b.id) && bz?.id === b.id) { V.get('b' + b.id).post({ ev: 'request' }); say('bus', [0.45, 'b/request']); } }, 5200);
   }

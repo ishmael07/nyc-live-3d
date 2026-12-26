@@ -2,6 +2,7 @@
 // answers, today's stations and their real number of bikes take the place of the list. No three.js, no page in here.
 import { toLocal } from '../../../geo.js';
 import { clamp, wrap } from './pose.js';
+import { dataUrl as kept } from '../../../city/source.js';
 export const PITCH = 0.78, FACE = 0.93; // metres from dock to dock; from the middle of a bike to the post that holds its front wheel
 const D = Math.PI / 180, dir = (deg) => deg * D, hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 /** How full a station is at an hour, when nobody tells: offices fill in the morning and empty after five, homes the other way round. */
@@ -31,7 +32,7 @@ export function* search(st, W, { most = 19, least = 7 } = {}) {
 export function dock(s, i, o = {}) { const t = (i - (s.n - 1) / 2) * PITCH, c = Math.cos(s.h), n = Math.sin(s.h); o.x = s.x - n * t; o.y = s.y + c * t; o.bx = o.x - c * FACE; o.by = o.y - n * FACE; o.h = s.h; return o; }
 
 /** All stations. list: docks.json, or null until it is there. */
-export function createDocks({ hour = () => 12, load = () => fetch('data/walk/docks.json').then((r) => r.json()), feed = null, now = () => Date.now(), most = 19 } = {}) {
+export function createDocks({ hour = () => 12, load = () => fetch(kept('data/walk/docks.json')).then((r) => r.json()), feed = null, now = () => Date.now(), most = 19 } = {}) {
   let all = [], live = 0, asked = 0, started = false; const byId = new Map();
   const make = (name, x, y, o) => ({ name, x, y, site: undefined, tried: 0, slots: null, cap: 0, ...o });
   const api = {

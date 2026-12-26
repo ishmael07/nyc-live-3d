@@ -1,6 +1,6 @@
 // Works out the light between the houses off the main thread (see volume.js). The houses come from the same files as those on the screen.
 import { gunzipSync } from 'fflate';
-import { openTiles } from '../../city/source.js';
+import { openTiles, dataUrl as kept } from '../../city/source.js';
 import { tileToLocal } from '../../geo.js';
 import { LEVELS, readBuildings } from '../homes.js';
 import { readSolids } from '../city/solids.js';
@@ -14,7 +14,7 @@ import { skyAt } from './atmo.js';
 const files = {}, tiles = new Map(), TONES = parseTones(raw), open = (u) => (files[u] ||= openTiles(u)); let base = '', list = null, S = null, map = '';
 /** Houses of one zoom-15 tile: the records, and where the city has none the old outlines. */
 async function load(tx, ty) {
-  const { x0, y0, size } = tileToLocal(Z, tx, ty), Y0 = y0 - size, out = []; let has = null; list ||= fetch(`${base}solids.json`).then((r) => (r.ok ? r.json() : { files: [] })).catch(() => { list = null; return { files: [] }; });
+  const { x0, y0, size } = tileToLocal(Z, tx, ty), Y0 = y0 - size, out = []; let has = null; list ||= fetch(kept(`${base}solids.json`)).then((r) => (r.ok ? r.json() : { files: [] })).catch(() => { list = null; return { files: [] }; });
   for (const f of (await list).files) { const [a, b, c, d] = f.z15 || [0, 0, 1e9, 1e9]; if (tx < a || tx > c || ty < b || ty > d) continue; const r = await open(new URL(f.url, base).href).getZxy(Z, tx, ty); if (!r) continue; let u = new Uint8Array(r.data); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); const q = readSolids(u, SIZE); has = q.chunks; out.push(...fromRecords(q.list, x0, Y0, TONES)); break; }
   if (!has || has.some((n) => n < 0)) for (const l of LEVELS) { const k = 2 ** (Z - l.z), a = Math.floor(tx / k), b = Math.floor(ty / k), d = await open(base + l.file).getZxy(l.z, a, b); if (!d) continue; const old = readBuildings(new Uint8Array(d.data), { ...tileToLocal(l.z, a, b), extent: l.extent }).list.filter((h) => { const x = (h.x0 + h.x1) / 2 - x0, y = (h.y0 + h.y1) / 2 - Y0; return x >= 0 && y >= 0 && x < size && y < size && (!has || has[Math.floor(y / CS) * CH + Math.floor(x / CS)] < 0); }); out.push(...fromOutlines(old)); }
   return out;

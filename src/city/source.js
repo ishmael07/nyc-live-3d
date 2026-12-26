@@ -9,7 +9,7 @@ const DATA = typeof __DATA__ === 'undefined' ? { v: '', map: {} } : __DATA__; //
 /** Address of a file under data/ that changes when its contents do, so it can be kept for good. */
 export const dataUrl = (url) => (DATA.v ? `${url}?v=${versionOf(url)}` : url);
 /** The timetables are built anew every week: whatever did not change keeps its address, so nobody fetches all the cars and people again. DATA.of: a version for each file or folder. */
-function versionOf(url) { const [, a, b] = /(?:^|\/)data\/([^/?]+)(?:\/([^/?]+))?/.exec(url) || [], of = DATA.of || {}; return of[`${a}/${b}`] || of[a] || DATA.v; }
+function versionOf(url) { const [, a, b] = /(?:^|\/)(?:data\/|(?=audio\/))([^/?]+)(?:\/([^/?]+))?/.exec(url) || [], of = DATA.of || {}; return of[`${a}/${b}`] || of[a] || DATA.v; }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const STORE = 'map-pieces'; let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
 
