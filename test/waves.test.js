@@ -1,6 +1,7 @@
 // The waves of the water: they run as water runs, they lift what floats by the same amount the shader draws, and nothing races or jumps when the wind turns.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { pondIce, wetNear } from '../src/walk/water.js';
 import { createWaves, modes, runs, swell, heave, chop, LONG, TILES, SWELL, GLSL_SWELL } from '../src/walk/gfx/waves.js';
 
@@ -32,4 +33,8 @@ test('spray: only where a wall stands in water, only when it blows, most where t
   const { wallsOf, hits } = await import('../src/walk/gfx/spray.js'), n = 21, brim = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) brim[j * n + i] = i >= 10 ? 255 : 0; const wall = []; for (let y = 2; y < 18; y += 2) wall.push(100 + 9.6, 200 + y, 100 + 9.6, 200 + y + 2);
   const c = { ox: 100, oy: 200, brim, tall: 4, walls: Float32Array.from([101, 201, 105, 201, ...wall, 103, 202, 103, 214]) }, L = wallsOf(c, 1, n); assert.ok(L.length >= 3 && L.length <= 5, `${L.length}`); assert.ok(L.every((w) => w[2] > 0.99 && Math.abs(w[3]) < 0.01 && Math.abs(w[0] - 109.6) < 0.01), 'they look out over the water'); assert.deepEqual(wallsOf({ ...c, brim: null }), []);
   assert.equal(hits(5, 1, 0, -1, 0), 0); assert.ok(hits(12, 1, 0, -1, 0) > 2.5 * hits(12, 1, 0, 1, 0)); assert.ok(hits(12, 1, 0, 1, 0) > 0);
+});
+test('no grid of dots on the water: far out every pixel takes the same rays, and no pixel has steps of its own', () => {
+  const s = readFileSync(new URL('../src/walk/water.js', import.meta.url), 'utf8'), grain = [...s.matchAll(/ignW\(/g)].length;
+  assert.match(s, /even=smoothstep\(40\.,220\.,dist\)/); assert.equal(grain, [...s.matchAll(/mix\(ignW\([^)]*\),\.5,even/g)].length, 'grain that is not taken back far out'); assert.match(s, /float reach\(vec3 P, vec3 R\)/);
 });
