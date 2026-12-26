@@ -19,7 +19,7 @@ void main(){
   else { p=vec3(d*out0*t+uAir*t*t*.22,v*t-4.905*t*t*1.06); q=vec3(d*out0+uAir*t*.44,v-10.4*t); w=.045+.20*age+.05*seed.x; l=1.+.16*length(q); vA=.62*(1.-.62*age)*smoothstep(0.,.03,age)*(1.-smoothstep(.93,1.,age)); }
   p.z=max(p.z,-.0)+.03; vW=vec3(uAt.xy+p.xy,uAt.z+p.z); vec4 e=viewMatrix*vec4(vW,1.); vec3 b=(viewMatrix*vec4(q,0.)).xyz; vec2 dir=length(b.xy)>.02?normalize(b.xy):vec2(0.,1.); if(mist>.5) dir=vec2(cos(a),sin(a)); float across=max(w,-e.z*.0012);
   e.xy+=dir*position.y*across*l+vec2(-dir.y,dir.x)*position.x*across; vU=position.xy; vR=seed.x*17.+floor(age*24.)*.37; vA*=uK>0.?1.:0.; vA*=smoothstep(.25,.9,-e.z); if(mist>.5) vR=-1.;
-  /*hill:stand*/gl_Position=projectionMatrix*e; }`,
+  /*hill:stand uAt.xy*/gl_Position=projectionMatrix*e; }`,
     fragmentShader: `uniform vec3 uSky,uSun; uniform float uDots; varying vec2 vU; varying float vA,vR; varying vec3 vW;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y); }

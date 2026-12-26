@@ -46,7 +46,7 @@ export function small(low) {
 const TINTS = { can: [[0.5, 0.02, 0.03], [0.02, 0.08, 0.3], [0.03, 0.26, 0.08], [0.62, 0.62, 0.62], [0.55, 0.2, 0.02], [0.04, 0.04, 0.05]], cup: [[1, 1, 1], [0.94, 0.95, 1], [1, 0.95, 0.9]], bottle: [[0.65, 0.72, 0.82], [0.75, 0.82, 0.7], [0.8, 0.8, 0.8]], ball: [[0.42, 0.13, 0.035], [0.38, 0.1, 0.03], [0.3, 0.03, 0.03]] };
 export function createSmall({ group, low, most = low ? 12 : 40 }) {
   const all = {}, M = new THREE.Matrix4(), C = new THREE.Color(), shapes = small(low);
-  for (const [name, [g, rough, metal]] of Object.entries(shapes)) { const m = new THREE.InstancedMesh(g, shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }), { wet: 0.6 }), most); m.name = `small ${name}`; m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.cast = 1; m.userData.ids = []; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C.set(1, 1, 1)); group.add(m); all[name] = m; }
+  for (const [name, [g, rough, metal]] of Object.entries(shapes)) { const m = new THREE.InstancedMesh(g, shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }), { wet: 0.6 }), most); m.name = `small ${name}`; m.material.userData.hill = 'stand'; m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.cast = 1; m.userData.ids = []; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C.set(1, 1, 1)); group.add(m); all[name] = m; }
   return {
     all, tint: (name, r) => TINTS[name][Math.floor(r * TINTS[name].length)],
     begin() { for (const m of Object.values(all)) { m.count = 0; m.userData.ids.length = 0; } },
