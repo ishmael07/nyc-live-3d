@@ -67,7 +67,7 @@ export function hunter(app, { place = '?', hour = '?', q = 'high' } = {}) {
     /** Pops without any reprojection: the PLAYER goes down the street in steps, the camera of the step before draws both. What differs is what came, went or changed. */
     async rail({ way = 24, step = 2, back = 0 } = {}) {
       const a = me.yaw, x0 = me.x - Math.cos(a) * back, y0 = me.y - Math.sin(a) * back, all = api.free(a, way - back) + back; if (all < way) way = Math.max(0, Math.floor(all / step) * step); let worst = 0; me.first = true; for (let s = 0; s < way; s += step) {
-        let K0 = null; const go = async (d) => { me.place(x0 + Math.cos(a) * d, y0 + Math.sin(a) * d, me.z, a); await api.run(20, 1 / 30); await api.settle(5, K0, 8); }; await go(s); const K = (K0 = api.camera()), A = api.draw({ cam: K, frame: 1000 + s }), za = api.depth(); await go(s + step); const B = api.draw({ cam: K, frame: 1000 + s }), q2 = X.pop(A.p, B.p, A.w, A.h); worst = Math.max(worst, q2.score);
+        let K0 = null; const go = async (d) => { me.place(x0 + Math.cos(a) * d, y0 + Math.sin(a) * d, me.z, a); await api.run(20, 1 / 30); await api.settle(5, K0, 8); }; await go(s); const K = (K0 = api.camera()), A = api.draw({ cam: K, frame: 1000 + s }), za = api.depth(); await go(s + step); const B = api.draw({ cam: K, frame: 1000 + s }), q2 = X.pop(A.p, B.p, A.w, A.h, { far: (x, y) => api.zAt(za, A, x, y), past: step + 2 }); worst = Math.max(worst, q2.score);
         if (q2.score > 1) { const t = q2.tiles[0], x = t.x * 16 + 8, y = t.y * 16 + 8; api.say(q2.score > 3 ? 'POP' : 'pop', q2.score, `between ${s} and ${s + step} m, ${q2.tiles.length} tiles`, { at: `${x},${y}`, z: api.zAt(za, A, x, y) }); api.keep(`pop-${s}-${x}-${y}`, A, B, x, y); }
       } return [`${way} m`, worst];
     },

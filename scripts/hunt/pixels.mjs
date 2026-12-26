@@ -14,7 +14,8 @@ export function tiles(a, b, w, h, size = TILE) {
   return out;
 }
 /** Something came, went or changed its shape between two pictures from the same camera. score: the difference summed over what jumps, in ten-thousandths of a picture that turns from black to white. */
-export function pop(a, b, w, h, { mean = 6, share = 0.08 } = {}) { const L = tiles(a, b, w, h).filter((t) => t.mean > mean && t.share > share).sort((p, q) => q.mean - p.mean), k = (TILE * TILE) / (w * h); return { score: L.reduce((s, t) => s + t.mean / 255, 0) * k * 1e4, tiles: L }; }
+/** far(x, y): metres to what the first picture shows there. What the player has already gone past he no longer sees, and the finest shadows have gone on with him: nearer than past is left out. */
+export function pop(a, b, w, h, { mean = 6, share = 0.08, far = null, past = 0 } = {}) { const L = tiles(a, b, w, h).filter((t) => t.mean > mean && t.share > share && !(far && far(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2) < past)).sort((p, q) => q.mean - p.mean), k = (TILE * TILE) / (w * h); return { score: L.reduce((s, t) => s + t.mean / 255, 0) * k * 1e4, tiles: L }; }
 
 /** Groups of marked points that touch each other, also over a corner. */
 export function clusters(mask, w, h) {
