@@ -8,6 +8,7 @@ test('the last picture fades without a step and is gone at the end', () => {
   for (const ready of [0, 0.15, 0.4]) { let was = shareOf(0, 0.6, ready ? -1 : 0); assert.equal(was, 1); for (let t = 0; t < 1.2; t += 1 / 60) { const v = shareOf(t, 0.6, t < ready ? -1 : ready); assert.ok(v <= was + 0.03 && was - v < 0.08, `${ready} ${t}: ${was} -> ${v}`); was = v; } assert.ok(was < 1e-6); }
 });
 test('every pass that remembers asks whether a number is one', () => { for (const [k, f] of Object.entries({ SRC, LAY, SETTLE, TAA, JOIN, CARRY })) { assert.ok(f.includes(SANE), k); assert.ok(f.split('odd(').length > 2, k); } assert.match(EYE, /o\.r<1e6/); assert.ok(!/w\.z\/w\.w/.test(LAY + KEEP), 'how far away something was is asked in a way that holds when the near plane moves'); });
+test('the first picture after a leap is no moving one', () => { assert.match(readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'), /if \(fresh\) prev\.copy\(VP\);/); });
 test('a changed size does not start the picture again', () => { const f = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.ok(!/return \(fresh = true\)/.test(f)); assert.match(f, /fresh = !old/); assert.match(f, /moveIn\(r\)/); });
 
 test('a new panorama for windows and cars flows over the old one in even steps and nothing of the old is left', async () => {
