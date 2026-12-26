@@ -22,7 +22,7 @@ export function createCaps({ things, group, low, uNoi }) {
   const kinds = new Map(), REACH = low ? 14 : 30, U = { ...PACK, uNoi }; let mat = null, lx = 1e9, ly = 0, v = -1, wait = 0, hid = true; const m4 = new THREE.Matrix4();
   function material() {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0 });
-    /*hill:stand*/ m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U);
+    m.userData.hill = 'legs'; /*hill:legs*/ m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform highp sampler2D uNoi; ${NOISE}\nattribute vec3 edge; uniform vec4 uPack; varying vec4 vCap;`)
         .replace('#include <beginnormal_vertex>', 'vec2 at0=instanceMatrix[3].xy-4096.*floor(instanceMatrix[3].xy/4096.)+(mat3(instanceMatrix)*position).xy; float cn=nz(at0*7.)*.6+nz(at0*19.)*.4, cd=max(uPack.x,uPack.y*.8)*(.86-.30*uPack.z)*(.72+.56*cn), cr=.55*cd+.010, cu=1.-min(1.,max(0.,edge.x-.004)/cr), ch=cd*sqrt(max(0.,1.-cu*cu))-.02*uPack.z*cn; vCap=vec4(at0,position.z,ch); vec3 objectNormal=normalize(vec3(-edge.yz*cu*1.6,sqrt(max(.03,1.-cu*cu))));')
         .replace('#include <begin_vertex>', 'vec3 transformed=position+vec3(0.,0.,max(ch,0.)+.002);');

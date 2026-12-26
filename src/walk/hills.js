@@ -36,6 +36,8 @@ float hillR(vec2 p){ vec2 r=p-uHr[0].xy; if(uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<u
 bool hillIn(vec2 p){ vec2 r=p-uHr[0].xy; return uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<uHr[1].x&&abs(dot(r,vec2(-uHr[0].w,uHr[0].z)))<uHr[1].y; }
 /* and with the walls: hills.h */
 float hillAt(vec2 p){ return hillR(p)+(hillIn(p)?0.:hillE(p)); }
+/* near the ground as it lies there, from the hips up as at the foot o; never up the step of a wall */
+float hillF(vec3 p,vec2 o){ float h=hillAt(o); if(p.z>.95) return h; float m=.06+.55*distance(p.xy,o); return h+clamp(hillAt(p.xy)-h,-m,m)*(1.-smoothstep(.12,.95,p.z)); }
 /* its slope, smooth, near the eye only */
 vec2 hillG(vec2 p){ vec2 r=p-uHr[0].xy; if(distance(p,uHe.xy)>${MELT[0]}.||uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<uHr[1].x&&abs(dot(r,vec2(-uHr[0].w,uHr[0].z)))<uHr[1].y) return vec2(0.);
   vec2 q=abs(p-uHw.xy); if(max(q.x,q.y)<uHw.z){ vec2 g=(p-uHo.xy)*uHo.z*${PART}.; ivec4 e=hillL(ivec2(floor(g+.5))); if(e.w!=0) return vec2((e.w+32768)>>8,(e.w+32768)&255)/60.-2.13333; } /* beside a wall: the ground without the step */
@@ -55,7 +57,7 @@ const split = (s) => { const o = []; let d = 0, a = ''; for (const c of s.trim()
 export function liftOf(mode, args, p = 'vWpos.xyz', o = 'modelMatrix[3].xy') {
   const a = split(args); if (mode === 'drape') return a[1] ? `hillLift(min(hillAt((${a[0]})),${a[1]}))` : `hillLift(hillAt((${a[0] || `(${p}).xy`})))`; if (mode === 'stand' ) return `hillLift(hillAt((${a[0] || o})))`; if (mode === 'tilt') return `hillLift(hillAt((${a.length ? a.join('') : o}).xy))`;
   if (mode === 'base') return `hillLift(${a[1] ? `min(hillR((${a[0]})),${a[1]})` : `hillR((${a[0] || `(${p}).xy`}))`}${a[2] ? `+${a[2]}` : ''})`;
-  if (mode === 'legs') { const q = a[0] || p; return `hillLift(mix(hillAt((${q}).xy),hillAt((${a[1] || o})),smoothstep(.12,.95,(${q}).z)))`; }
+  if (mode === 'legs') { const q = a[0] || p; return `hillLift(hillF((${q}).xyz,(${a[1] || o})))`; }
   if (mode === 'level') return a[0] ? `hillLift(${a.join('')})` : `hillLift(hillAt(${o}))`; return '';
 }
 /** Where a corner and the foot of its thing are in the world, read out of the sum that brings it before the eye: [corner, foot], GLSL. v: the text up to that sum. */
