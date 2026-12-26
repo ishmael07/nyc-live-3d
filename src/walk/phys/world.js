@@ -11,7 +11,7 @@
 //   w.step(env)   env: ground(x, y, z, out) -> height, out = [nx, ny, nz, d, gx, gy, top]: normal, and near a kerb (9: none) how far it is to its face, below 0 on top of it, the way down to the street and how high its edge lies; walls(x, y, r) -> { n, a: [x0, y0, x1, y1, ...], t: how high each is, left out: without end }; posts(x, y, r) -> { n, a: [x, y, r, top, ...] }; wind(x, y, out)
 //   env may also have water(x, y): the height of the water there, NaN where there is none
 //   w.place(i, out, k)  its place and turns between the last two steps (k 0 .. 1)
-const { abs, max, min, sqrt, hypot, PI } = Math;
+const { abs, max, min, sqrt, PI } = Math, hypot = (a, b, c = 0, d = 0) => sqrt(a * a + b * b + c * c + d * d); // five times as fast as the one of Math, which minds numbers nobody has here
 export const DT = 1 / 120, G = 9.81; const SUB = 2, H_ = DT / SUB, SLOP = 0.0015, SPEC = 0.012, CW = 64, MOST = 45;
 const HZ = min(60, 0.25 / H_), OM = 2 * PI * HZ, A1 = 2 * 10 + H_ * OM, A2 = H_ * OM * A1, A3 = 1 / (1 + A2), BIAS = OM / A1, MASS = A2 * A3, PULL = A3;
 
