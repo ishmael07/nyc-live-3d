@@ -31,10 +31,12 @@ POSSIBILITY OF SUCH DAMAGE.
 
 SPDX-License-Identifier: BSD-3-Clause
 */
+import { SANE } from './melt.js';
 /** Where was this pixel in the last frame? From the depth and both cameras; things that move by themselves are drawn over it (motion.js). z = edge in front of something, w = distrust of the past. */
 export const MOVE = /* glsl */ `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uRe, uReC, uCab; uniform vec2 uSize, uHalf; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int i=0;i<4;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2((i&1)*2-1,(i&2)-1),ivec2(0),m),0).r); /* the corners are enough: every edge goes past one of them */ vec2 s=vUv*2.-1.; vec4 w=vec4(s,n*2.-1.,1.), q=uRe*w; if(uHalf.x>0.){ vec4 k=uCab*w; vec3 b=abs(k.xyz/k.w-vec3(0.,0.,1.9)); if(b.y<uHalf.x&&b.x<uHalf.y&&b.z<2.2) q=uReC*w; } vec2 v=s-q.xy/q.w; gl_FragColor=vec4(v,(c-n)>.02*(1.-n)?1.:0.,0.); }`;
 export const TAA = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tM, tH; uniform vec2 uIn, uOut, uJ; uniform float uE; // uE: 1 = start again
-vec3 enc(vec3 c){ c=max(c,0.); return sqrt(c/(1.+max(c.r,max(c.g,c.b)))); }
+${SANE}
+vec3 enc(vec3 c){ c=odd(c)?vec3(0.):max(c,0.); return sqrt(c/(1.+max(c.r,max(c.g,c.b)))); }
 float lz(float b){ float y=b-1., y2=y*y, t=.75*y+y2; return t*y2; }
 vec3 enq(vec4 c, inout float f){ f=max(f,step(1.5,c.a)); return enc(c.rgb); }
 // the past between its pixels: a cubic a little sharper than Catmull and Rom's, because every look softens a little
@@ -53,7 +55,7 @@ void main(){ vec2 ju=vUv+uJ/uIn; ivec2 hi=ivec2(uIn)-1, p=clamp(ivec2(ju*uIn),iv
   if(calm){ vec2 e=1.5/uOut; vec4 nb=vec4(texture2D(tH,pv+vec2(e.x,0.)).a,texture2D(tH,pv-vec2(e.x,0.)).a,texture2D(tH,pv+vec2(0.,e.y)).a,texture2D(tH,pv-vec2(0.,e.y)).a); left=min(ha,min(min(nb.x,nb.y),min(nb.z,nb.w)))<-.5||max(ha,max(max(nb.x,nb.y),max(nb.z,nb.w)))>24.&&m.w<.3&&leaf<.5; }
   float old=clamp(ha,0.,15.99), n=calm&&!left&&m.w<=0.&&old==ha?fract(old)*64.:0.; old=floor(old)*.0667;
   leaf=max(max(leaf,line),left?0.:calm?old-.0667:old*.8-.02)*(1.-m.w); lo-=var*.6*leaf; hi3+=var*.6*leaf;
-  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:calm?hc.rgb:hist(pv), ch=clamp(h,lo,hi3), h0=h; float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=calm?left?0.:mix(.65,1.,leaf*(1.-line))*(1.-m.w):.25*leaf;
+  vec2 in_=clamp(pv,.5/uOut,1.-.5/uOut); bool off=any(greaterThan(abs(pv-in_)*uOut,vec2(2.5))); pv=in_; vec3 h=off?up.rgb:calm?hc.rgb:hist(pv); if(odd(h)) h=up.rgb; vec3 ch=clamp(h,lo,hi3), h0=h; float same=(any(greaterThan(lo,h))||any(greaterThan(h,hi3)))?0.:1., still=calm?left?0.:mix(.65,1.,leaf*(1.-line))*(1.-m.w):.25*leaf;
   h=mix(ch,h,max(same,still)); if(calm&&m.w<=0.){ if(max(same,still)<.99){ vec3 q=abs(h0-ch); n*=clamp(1.-max(q.r,max(q.g,q.b))*2.,.2,1.); } bu=clamp(n*.027,.1,1.2); } else { bu=mix(min(bu,.1+still*.7),bu,same); bu=mix(bu,min(bu,.12),m.w); bu=mix(bu,.8,leaf*(1.-clamp(len*.03,0.,.7))); }
   float al=clamp(up.w/max(1e-6,bu+up.w)+uE+(off?1.:0.),0.,1.); al=max(al,calm?.004:.012);
   // where the past cannot help (somebody walks, something was just uncovered) the dots of a single frame would show: soft shadows are asked for at places that change from pixel to pixel, in a pattern (Jimenez 2014) that is even over three by three of them

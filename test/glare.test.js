@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } });
-const { lampsAlong, lampsAt, createLights, panes, pane, SHINE } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
+const { lampsAlong, lampsAt, createLights, panes, pane, SHINE, aglow, lendBeacon } = await import('../src/walk/gfx/glare.js'), { frontOf } = await import('../src/walk/lamps.js'), { sheen, hold } = await import('../src/walk/gfx/streaks.js'), { seats, STEPS, MODELS } = await import('../src/walk/icons/timessquare.js');
 
 test('lamps along a street: every 34 m, on both sides in turn, none on a bridge or a path', () => {
   const pts = Float32Array.from([0, 0, 100, 0, 200, 0]), e = { pts, len: 200, w: 12, rank: 3 }, L = lampsAlong([e]), P = []; for (let i = 0; i < L.length; i += 2) P.push([L[i], L[i + 1]]); assert.equal(P.length, 6); P.forEach(([x, y], i) => { assert.ok(Math.abs(x - (17 + i * 34)) < 1e-3, `${x}`); assert.ok(Math.abs(Math.abs(y) - 3.8) < 1e-3); if (i) assert.ok(y * P[i - 1][1] < 0); });
@@ -47,4 +47,14 @@ test('lamps, signals and cars throw onto wet ground what they throw in lux: a st
 test('every car has its lamps somewhere: where it says so itself, else where its kind has them, a bus its own', () => {
   const own = [2.5, 0.8, 0.7, -2.4, 0.7, 0.9]; assert.equal(lampsAt({ t: 0, lamps: own }), own); const bus = lampsAt({ x: 0 }); assert.ok(bus[0] > 5 && bus[3] < -5);
   for (let t = 0; t < 16; t++) for (const no of [0, 77, undefined]) { const L = lampsAt({ t, no }); assert.equal(L.length, 6); assert.ok(L[0] > 1.5 && L[0] < 3.5 && L[3] < -1.5 && L[1] > 0.4 && L[1] < 1.1 && L[2] > 0.4 && L[2] < 1.2, `${t}: ${L}`); assert.equal(lampsAt({ t, no }), L, 'no new list every frame'); }
+});
+
+test('a traffic light throws its colour on whoever stands before it, never behind it, and takes no place from a police car', () => {
+  const l = { x: 0, y: 0, z: 3.5, dx: 1, dy: 0, sig: {}, r: 1, g: 0.1, b: 0.05 }, m = { ...l, x: 14, dx: -1, r: 0.1, g: 1 }; assert.equal(aglow([l], 4, 0), l); assert.equal(aglow([l], -4, 0), null); assert.equal(aglow([l, m], 11, 0), m); assert.equal(aglow([l], 60, 0), null); assert.equal(aglow([{ ...l, sig: null }], 4, 0), null);
+  const B = [0, 1, 2].map(() => ({ x: 0, y: 0, z: 0, w: 0, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } })), K = [0, 1, 2].map(() => ({ x: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } })), lend = lendBeacon(B, K); let was = 0;
+  aglow([l], 4, 0); for (let i = 0; i < 40; i++) { lend(l, 1, 1 / 60); assert.ok(K[0].x - was < 4, 'comes softly'); was = K[0].x; } assert.ok(B[0].w > 0 && B[1].w === 0 && was > 10); B[0].set(50, 50, 1, 1); lend(l, 1, 1 / 60); assert.ok(B[0].x === 50 && B[1].w > 0 && B[2].w === 0, 'the police came: one place on'); B[0].w = 0; lend(l, 1, 1 / 60); assert.ok(B[0].w > 0 && B[1].w === 0); for (let i = 0; i < 40; i++) lend(null, 1, 1 / 60); assert.ok(B.every((b) => b.w === 0), 'gone again');
+});
+test('a lamp draws no streak over grass or sand, only over what is smooth when wet', () => {
+  const s = readFileSync(new URL('../src/walk/gfx/streaks.js', import.meta.url), 'utf8'); assert.match(s, /texture2D\(uLot/); assert.match(s, /uLot\.value = c\.lot/); assert.match(s, /lot: c\.map/); assert.match(s, /film\*=\.4\*bare/);
+  assert.doesNotMatch(s, /polygonOffset/, 'the shine lies on the ground and not over the shoes that stand on it'); assert.match(s, /VERTEX\.tail\.replace\('\(floor', '\(\.5\+floor'\)/);
 });

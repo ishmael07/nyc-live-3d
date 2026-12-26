@@ -1,0 +1,22 @@
+[
+  {"id":"dumbo","at":[-73.98955,40.7032],"look":[-73.99055,40.707],"hour":16,"why":"bridge over a street, thin steel"},
+  {"id":"fifth-57","at":[-73.974,40.7625],"look":[-73.9787,40.756],"hour":12,"why":"towers, glass, far depth"},
+  {"id":"mott","at":[-73.9984,40.715],"look":[-73.9973,40.718],"hour":10,"why":"signs, fire escapes"},
+  {"id":"times-sq","at":[-73.9857,40.7575],"look":[-73.9863,40.756],"hour":21,"why":"screens, glow, lamps"},
+  {"id":"grand-c","at":[-73.978,40.751],"look":[-73.9772,40.7527],"hour":15,"why":"raised road over a street"},
+  {"id":"slope-7av","at":[-73.978,40.6725],"look":[-73.9745,40.671],"hour":15,"why":"stoops, trees, slope"},
+  {"id":"washhts","at":[-73.938,40.8515],"look":[-73.933,40.849],"hour":17,"why":"hill, blue hour"},
+  {"id":"gwb","at":[-73.943,40.849],"look":[-73.952,40.8517],"hour":12,"why":"cables, 1 to 2 km of depth"},
+  {"id":"verraz","at":[-74.033,40.612],"look":[-74.045,40.6066],"hour":12,"why":"cables, water, far depth"},
+  {"id":"hellgate","at":[-73.9245,40.779],"look":[-73.9225,40.7825],"hour":14,"why":"arch over a park"},
+  {"id":"bk-bridge","at":[-73.9925,40.704],"look":[-73.999,40.7075],"hour":8,"why":"river at a low sun, wires"},
+  {"id":"holland","at":[-74.0095,40.7258],"look":[-74.0115,40.7262],"hour":20,"why":"tunnel mouth, night"},
+  {"id":"fdr-34","at":[-73.9715,40.744],"look":[-73.9725,40.748],"hour":9,"why":"raised road, river"},
+  {"id":"bqe","at":[-73.9975,40.697],"look":[-73.999,40.703],"hour":18,"why":"three decks on a slope"},
+  {"id":"sheep","at":[-73.975,40.7717],"look":[-73.98,40.769],"hour":13,"season":"summer","why":"lawn, tree line"},
+  {"id":"stair-72","at":[-73.9819,40.7785],"look":[-73.9815,40.7795],"hour":11,"why":"subway stair, 58 m"},
+  {"id":"canal-rain","at":[-74.001,40.7195],"look":[-73.997,40.7178],"hour":22,"wx":"rain","why":"rain, mirrors, streaks"},
+  {"id":"village-snow","at":[-74.002,40.7325],"look":[-74.0,40.7315],"hour":12,"wx":"snow","why":"snow on parts and trees"},
+  {"id":"tudor-42","at":[-73.9712,40.7489],"look":[-73.99,40.757],"hour":16,"why":"sun low in the street"},
+  {"id":"roosevelt-74","at":[-73.8913,40.7468],"look":[-73.885,40.7475],"hour":14,"why":"elevated line, stripes of shade"}
+]

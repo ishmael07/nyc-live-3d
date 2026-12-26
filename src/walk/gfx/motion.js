@@ -9,7 +9,7 @@ import { hills } from '../../height.js';
 import { HILL, liftAt } from '../hills.js';
 
 const slope = [0, 0]; /** A thing where it stands in the picture: lifted and leaning with the ground under it (hills.js). */ const onHill = (e) => { if (!HILL.uHe.value.w) return; const x = e[12], y = e[13], [a, b] = hills.grade(x, y, slope); for (let k = 0; k < 12; k += 4) e[k + 2] += a * e[k] + b * e[k + 1]; e[14] += liftAt(x, y); };
-const MAX = 640, BODIES = 40, REACH = 62; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees
+const MAX = 640, BODIES = 40, REACH = 62, FAR = 230, LARGE = 1.3; // metres: farther off a step is less than a pixel, and the movement of the camera is all one sees. Cars and trains (LARGE: radius) are followed to FAR, for as long as they go more than half a pixel from one picture to the next: a car on an avenue at 100 m goes two, and wore a tail
 const VS = /* glsl */ `in vec4 aM0, aM1, aM2, aD0, aD1, aD2; in vec3 aLo, aHi; in float aW; uniform mat4 uVP; flat out vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat out vec3 vLo, vHi; flat out float vW;
 void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),vec4(aM0.z,aM1.z,aM2.z,0.),vec4(aM0.w,aM1.w,aM2.w,1.)), i=transpose(inverse(m)); vI0=i[0]; vI1=i[1]; vI2=i[2]; vD0=aD0; vD1=aD1; vD2=aD2; vLo=aLo; vHi=aHi; vW=aW; /*hill:none*/gl_Position=uVP*(m*vec4(mix(aLo,aHi,position+.5),1.)); }`;
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
@@ -25,15 +25,17 @@ export function createMotion() {
   const mesh = new THREE.Mesh(g, mat), scene = new THREE.Scene(), eyeless = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh);
   const state = new WeakMap(), M = new THREE.Matrix4(), D = new THREE.Matrix4(), B = new THREE.Matrix4(), box = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
   // pieces of one patch of ground hang together in a chain (next), so that no frame has to make lists
-  let old = new Map(), now = new Map(), said = new Set(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
+  let old = new Map(), now = new Map(), said = new Set(), pool = null, past = null, chain = null, n = 0, frame = 0, step = 0.5, focus = 580, reset = true, ride = null; const P = new THREE.Matrix4(), C = new THREE.Matrix4(); const key = (x, y) => Math.floor(x / 3) * 100003 + Math.floor(y / 3);
   const boxOf = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox; };
   // measured from the eye: miles from the middle of the map, a number of the graphics chip is only good to 2 mm, which is two pixels on things close by
   function put(geo, bend, w) { // M = where it is, B = where it was
-    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (!b || !(b.max.x >= b.min.x)) return; onHill(e); onHill(B.elements); D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
+    if (n >= MAX) return; const b = boxOf(geo), e = M.elements; if (api.lift) { const q = B.elements; q[14] += api.lift(q[12], q[13]); e[14] += api.lift(e[12], e[13]); } if (!b || !(b.max.x >= b.min.x)) return; onHill(e); onHill(B.elements); D.copy(M).invert().premultiply(B); const d = D.elements, i = n++; if (!Number.isFinite(d[0])) { n--; return; }
     for (let r = 0, k = i * 4; r < 3; r++) { const c = eye.getComponent(r), a = rowsM[r], q = rowsD[r]; a[k] = e[r]; a[k + 1] = e[r + 4]; a[k + 2] = e[r + 8]; a[k + 3] = e[r + 12] - c; q[k] = d[r]; q[k + 1] = d[r + 4]; q[k + 2] = d[r + 8]; q[k + 3] = d[r + 12] - c + d[r] * eye.x + d[r + 4] * eye.y + d[r + 8] * eye.z; }
     const p = bend ? 0.4 : 0.03, lo = A.aLo.array, hi = A.aHi.array, k = i * 3; lo[k] = b.min.x - p; lo[k + 1] = b.min.y - p; lo[k + 2] = b.min.z + (bend ? (api.lawn?.(e[12], e[13]) ? 0.1 : 0.004) : 0); hi[k] = b.max.x + p; hi[k + 1] = b.max.y + p; hi[k + 2] = b.max.z + (bend ? 0.15 : p); A.aW.array[i] = w;
   }
-  const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y; return x * x + y * y < REACH * REACH && x * look.x + y * look.y > -4 - size; };
+  const near = (e, size) => { const x = e[12] - eye.x, y = e[13] - eye.y, r = size > LARGE ? FAR : REACH; return x * x + y * y < r * r && x * look.x + y * look.y > -4 - size; };
+  /** Half a pixel or more between two places that far away? Close by everything counts. */
+  const seen = (a, b) => { const x = b[12] - eye.x, y = b[13] - eye.y, d = x * x + y * y; if (d < REACH * REACH) return true; const u = b[12] - a[12], v = b[13] - a[13], w = b[14] - a[14]; return (u * u + v * v + w * w) * focus * focus > 0.25 * d; };
   /** In a moving train the riders sit in rows and pass the place of their neighbour within a frame or two. So what is on board is looked for where the car has carried it: P = its place a frame ago if it did not stir. */
   function aboard() { if (!ride) return false; const e = M.elements, c = C.elements, x = e[12], y = e[13], z = e[14], u = c[0] * x + c[4] * y + c[8] * z + c[12], v = c[1] * x + c[5] * y + c[9] * z + c[13], h = c[2] * x + c[6] * y + c[10] * z + c[14]; if (Math.abs(v) > ride.cab.hw + 0.5 || Math.abs(u) > (ride.cab.len || 14) + 1 || h < -1.5 || h > 5) return false; P.multiplyMatrices(ride.carry, M); return true; }
   const still = (a, b) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > (i > 11 ? 3e-3 : 1e-3)) return false; return true; };
@@ -42,12 +44,12 @@ export function createMotion() {
     const e = M.elements; if (!near(e, size)) return; const on = aboard(), was = on ? P.elements : e, x = was[12], y = was[13], z = was[14]; let hit = null;
     if (id !== undefined) hit = old.get(id); else { let best = step * step; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { for (let q = old.get(key(x + i * 3, y + j * 3)); q; q = q.next) { const f = q.m, dx = f[12] - x, dy = f[13] - y, dz = f[14] - z, d = dx * dx + dy * dy + dz * dz; if (d < best && Math.abs(q.size - size) < size * 0.3) { best = d; hit = q; } } } }
     const q = pool || { m: new Float64Array(16), size: 0, next: null, all: null }; pool = pool && pool.all; q.all = chain; chain = q; q.m.set(e); q.size = size; const k = id !== undefined ? id : key(e[12], e[13]); q.next = id !== undefined ? null : now.get(k) || null; now.set(k, q);
-    if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if (!same && !bend) return; B.fromArray(hit.m); put(geo, bend, w);
+    if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if ((!same && !bend) || !seen(hit.m, e)) return; B.fromArray(hit.m); put(geo, bend, w);
   }
   const api = {
-    /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null,
+    /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
-    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; for (const s of said) for (let i = 0, k = Math.min(BODIES, s.n); i < k; i++) { const b = s.box(i); s.matrix(i, M); if (b) piece(null, { boundingBox: b }, 1, s.id(i), false, 0); } },
+    begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; focus = 350 / Math.tan(((cam.fov || 62) * Math.PI) / 360); eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; for (const s of said) for (let i = 0, k = Math.min(BODIES, s.n); i < k; i++) { const b = s.box(i); s.matrix(i, M); if (b) piece(null, { boundingBox: b }, 1, s.id(i), false, 0); } },
     /** Bodies that no mesh knows of, see the top. → ends it */ moves(s) { said.add(s); return () => said.delete(s); },
     /** Every solid thing one can see comes by here. */
     see(o) {
@@ -60,7 +62,7 @@ export function createMotion() {
         for (let i = 0; i < geo.instanceCount; i++) { const k = i * st, s = a[k + 3], C = a[k + 4], S = a[k + 5], p = a[k + 6], q = Math.sqrt(Math.max(0, 1 - p * p)); M.set(C * q * s, -S * s, -C * p * s, a[k] + c.x, S * q * s, C * s, -S * p * s, a[k + 1] + c.y, p * s, 0, q * s, a[k + 2] + c.z, 0, 0, 0, 1); piece(o, geo, size, undefined, false, Math.max(w0, 0.15)); }
       } else {
         const e = o.matrixWorld.elements; let s = state.get(o); if (!s) { state.set(o, { m: Float64Array.from(e), at: frame }); return; } let moved = w0 > 0; for (let i = 0; i < 16 && !moved; i++) if (Math.abs(s.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) moved = true; if (!moved) { s.at = frame; return; }
-        M.copy(o.matrixWorld); const on = aboard(), was = on ? P.elements : e, hop = Math.abs(s.m[12] - was[12]) + Math.abs(s.m[13] - was[13]) + Math.abs(s.m[14] - was[14]); if (!(on && still(s.m, was)) && frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
+        M.copy(o.matrixWorld); const on = aboard(), was = on ? P.elements : e, hop = Math.abs(s.m[12] - was[12]) + Math.abs(s.m[13] - was[13]) + Math.abs(s.m[14] - was[14]); if (!(on && still(s.m, was)) && frame - s.at < 2 && hop < step * 1.5 && !reset && near(e, 30) && seen(s.m, e)) { if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere?.radius < 30) { M.copy(o.matrixWorld); B.fromArray(s.m); put(geo, false, w0); } } s.m.set(e); s.at = frame;
       }
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */

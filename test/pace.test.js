@@ -42,3 +42,8 @@ test('Ultra: a slow spell while the street loads throws nobody out, a computer t
   for (const [w, h, dpr] of [[1920, 1080, 1], [2560, 1440, 1], [3840, 2160, 1], [1728, 1117, 2]]) { const go = (spells) => { const log = { tired: 0, scale: [1] }, c = { t: 1000 }, p = createPace({ ...EASE.ultra, cap: CAP.ultra, size: () => [w, h], ratio: sharpness('ultra', dpr, w, h), setRatio() {}, setScale: (v) => log.scale.push(v), tired: () => log.tired++ }); p.fit(true); for (const [ms, s] of spells) run(p, c, Math.ceil((s * 1000) / ms), ms, true); return { ...log, p }; };
     for (const spell of [[50, 4], [80, 1.7], [100, 2], [400, 4]]) { const r = go([spell, [8, 60]]); assert.equal(r.tired, 0, `${w}x${h}: ${spell}`); assert.equal(r.p.scale, 1); } for (const ms of [27, 32, 50, 120]) { const r = go([[ms, 40]]); assert.equal(r.tired, 1, `${w}x${h}: ${ms} ms a picture for good`); assert.ok(Math.min(...r.scale) >= 0.8); } }
 });
+test('on foot a size that was too much is not tried again for five minutes: no picture that goes up and down all the time', () => {
+  const [p, log, c] = make(); run(p, c, 91, 26, true); const less = p.ratio * p.scale; let ups = 0, was = less; // a laptop that manages this size and not the next one
+  for (let i = 0; i < 90 * 180; i++) { const now = p.ratio * p.scale; if (now > was + 0.001) ups++; was = now; run(p, c, 1, now > less + 0.001 ? 27 : 16, true); } assert.equal(ups, 1, `${ups} times up in ${(c.t / 60000).toFixed(1)} minutes`);
+  for (let i = 0; i < 90 * 120; i++) { const now = p.ratio * p.scale; if (now > was + 0.001) ups++; was = now; run(p, c, 1, now > less + 0.001 ? 27 : 16, true); } assert.equal(ups, 2, 'after five minutes once more: the street may be lighter now');
+});

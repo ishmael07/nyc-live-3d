@@ -4,6 +4,7 @@ const IGN = 'float ign(vec2 p,float f){ return fract(52.9829189*fract(dot(p+f*5.
 const OCT = 'vec3 octD(vec2 e){ e=e*2.-1.; e-=clamp(e,-.004,.004); /* eight bits have no middle: without this, flat ground leans by a quarter of a degree and its mirror image does not cover the panorama below it */ vec3 v=vec3(e,1.-abs(e.x)-abs(e.y)); if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.); return normalize(v); }';
 // colours between the passes are kept as sqrt(c/(1+max)), so that one bright pixel cannot flicker
 import { DEC } from './film.js';
+import { SANE } from './melt.js';
 import { ENVAT } from './daylight.js';
 import { TUBE_AT } from './tube.js';
 import { GLSL_CLOUD_SUN } from './clouds.js';
@@ -28,7 +29,7 @@ export const BLURA = /* glsl */ `uniform sampler2D t; float dz(vec4 c){ return (
 /** Corners remembered from the frames before, looked up by depth: without this the grain of the search would dance on every edge. uE: 1 = start again. out: corners, contact, distance. */
 export const KEEP = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tH; uniform vec4 uK; uniform mat4 uRe; uniform float uE; float dz(vec4 c){ return (c.b+c.a/255.)*400.; }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(t,0)-1; vec4 c=texelFetch(t,p,0); float z=dz(c); vec2 a=c.rg, lo=a, hi=a; if(uE<1.&&z<390.){ for(int i=1;i<9;i+=2){ vec2 q=texelFetch(t,clamp(p+ivec2(i%3-1,i/3-1),ivec2(0),m),0).rg; lo=min(lo,q); hi=max(hi,q); }
-    float nd=(uK.y+uK.x)/(uK.y-uK.x)-2.*uK.x*uK.y/((uK.y-uK.x)*z); vec4 w=uRe*vec4(vUv*2.-1.,nd,1.); vec2 u=w.xy/w.w*.5+.5; float wz=2.*uK.x*uK.y/(uK.y+uK.x-w.z/w.w*(uK.y-uK.x)); if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 f=u*vec2(m+1)-.5, b=floor(f), h=vec2(0.); f-=b; float s=0.;
+    float nd=(uK.y+uK.x)/(uK.y-uK.x)-2.*uK.x*uK.y/((uK.y-uK.x)*z); vec4 w=uRe*vec4(vUv*2.-1.,nd,1.); vec2 u=w.xy/w.w*.5+.5; float wz=w.w*z; if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 f=u*vec2(m+1)-.5, b=floor(f), h=vec2(0.); f-=b; float s=0.;
       for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), g=mix(1.-f,f,o); vec3 q=texelFetch(tH,clamp(ivec2(b+o),ivec2(0),m),0).rgb; float r=(g.x*g.y+.02)*step(abs(q.b-wz),.06+wz*.05); h+=q.rg*r; s+=r; } if(s>.01) a=mix(clamp(h/s,lo-.2,hi+.2),a,.08); } }
   gl_FragColor=vec4(a,z,1.); }`;
 /** How much of the air between the eye and what it sees stands in the sun: a few looks into the shadow maps on the way, at a quarter of the size, smoothed by the frames before. Out: share in the sun, distance.
@@ -49,12 +50,12 @@ export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, 
 float rise(float z){ float u=clamp(z-uHigh.y,0.,uHigh.z); return z+uHigh.x*(u*u*.5/uHigh.z+max(z-uHigh.y-uHigh.z,0.)); }
 // what the air shines with along v: the even light of the sky and the houses, and what the sun adds towards itself
 void airOf(vec3 v, float tall, out vec3 even, out vec3 beam){ float el=max(v.z,.02)+.02, y=(sqrt(el)*.5+.5)*(47./48.)+.5/48.; vec3 a=textureLod(tSky,vec2(skyU(v.xy),y),0.).rgb, b=uAir.z>.5&&dot(v.xy,uSunV.xy)>0.?textureLod(tSky,vec2(skyU(vec2(-uSunV.y,uSunV.x)),y),0.).rgb:a; even=mix(b,uMist.rgb,uMist.w)*mix(uAir.y,1.,tall); beam=max(a-even,0.)*(1.-uMist.w); }
-float dz(vec4 c){ return c.b; }
+float dz(vec4 c){ return c.b; } ${SANE}
 uniform vec4 uEnvS; uniform vec2 uEnvH;
 ${ENVAT}
 uniform vec4 uTu[6], uTuK, uTuC;
 ${TUBE_AT}
-void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ vec3 v=normalize(D); if(uAir.z>.5){ vec3 e, m; airOf(v,1.,e,m); c.rgb=max(c.rgb-m*(1.-texture2D(tV,vUv).r)*(1.-exp(-REACH*uAir.x)),c.rgb*.4); } // before the open sky only what the houses take away from it
+void main(){ vec4 c=texture2D(tC,vUv); if(odd(c.rgb)) c.rgb=texelFetch(tC,max(ivec2(gl_FragCoord.xy)-1,ivec2(0)),0).rgb; if(odd(c.rgb)) c.rgb=vec3(0.); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,vUv).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ vec3 v=normalize(D); if(uAir.z>.5){ vec3 e, m; airOf(v,1.,e,m); c.rgb=max(c.rgb-m*(1.-texture2D(tV,vUv).r)*(1.-exp(-REACH*uAir.x)),c.rgb*.4); } // before the open sky only what the houses take away from it
     if(uAir.w>0.){ float L=min(1100./max(v.z,.02),2e4), t=max(0.,(L-uFog.x)*uFog.y), z1=uEye.z+v.z*L; c.rgb=mix(c.rgb,uMist.rgb,uAir.w*(1.-exp(-(t*sqrt(t)+t*.35)*mix(1.,(rise(z1)-rise(max(uEye.z,0.)))/max(z1-uEye.z,1.),step(.5,z1-uEye.z))))); } /* rain, snow and fog stand in front of the clouds as well */ gl_FragColor=vec4(c.rgb,1.); return; }
   float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=min(c.rgb,vec3(4e3));
 #ifdef AO
@@ -87,7 +88,7 @@ void main(){ vec4 c=texture2D(tC,vUv); float leaf=step(1.5,c.a); c.a-=leaf*2.; f
       ivec2 i=ivec2(p+vec2(ign(gl_FragCoord.xy,uS.z),ign(gl_FragCoord.yx+11.,uS.z))); vec2 e=texelFetch(tV,i,0).rg; if(abs(e.g-z)>z*.12+.3) e=texelFetch(tV,i+ivec2(1,0),0).rg; V=e.r; // one of the four by chance, the past frames make the mean; its neighbour knows the other depth
 #endif
     }
-    float tall=smoothstep(4.,70.,(z0+z1)*.5); vec3 even, beam; airOf(v,tall,even,beam); col=col*(1.-f)+even*f+beam*V*g; } // the sun lights the air from eight metres on (nearer it would be a hundredth of nothing, and a third of the picture is spared the work), the even haze only counts further off
+    float tall=smoothstep(4.,70.,(z0+z1)*.5); vec3 even, beam; airOf(v,tall,even,beam); col=col*(1.-f)+even*f+beam*V*g; } if(odd(col)) col=min(c.rgb,vec3(4e3)); // the sun lights the air from eight metres on (nearer it would be a hundredth of nothing, and a third of the picture is spared the work), the even haze only counts further off
   gl_FragColor=vec4(col,1.+leaf); }`;
 export const DOWN = `varying vec2 vUv; uniform sampler2D t; uniform vec2 uPx; uniform float uFirst; ${DEC} vec3 g(vec2 o){ vec3 c=texture2D(t,vUv+o*uPx).rgb; return uFirst>.5?min(dec(c),vec3(60.)):c; } void main(){ vec3 o=(g(vec2(-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+g(vec2(1.))+g(vec2(0.))*2.)/6.; gl_FragColor=vec4(o,1.); }`;
 export const UP = `varying vec2 vUv; uniform sampler2D t; uniform vec2 uPx; uniform float uK; void main(){ vec3 s=texture2D(t,vUv).rgb*4.; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?-1.:1.,i==0||i==2?-1.:1.); s+=texture2D(t,vUv+o*uPx).rgb*2.; } s+=texture2D(t,vUv+vec2(1.6,0.)*uPx).rgb+texture2D(t,vUv-vec2(1.6,0.)*uPx).rgb+texture2D(t,vUv+vec2(0.,1.6)*uPx).rgb+texture2D(t,vUv-vec2(0.,1.6)*uPx).rgb; gl_FragColor=vec4(s/16.*uK,uK); }`;

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP, sensor, EYES, GLSL_SENSOR } from '../src/walk/lamps.js';
+import { createLamps, pool, share, cobra, fall, front, facing, frontOf, fit, shopTone, mood, awake, lightBox, entranceLights, PANE, SHOP, sensor, EYES, GLSL_SENSOR, sodium, SODIUM } from '../src/walk/lamps.js';
 import { NIGHT, LAMPS } from '../src/walk/gfx/lamplight.js';
 import { W, HEAD, OUT2, once } from '../src/walk/shade.js';
 
@@ -83,4 +83,12 @@ test('the pool under a lamp comes with its glass: at dusk one burns while its ne
 test('the card finds the same moment for a lamp as the script does', () => {
   const U = (v) => BigInt.asUintN(32, v), card = (x, y) => { let h = U(BigInt(Math.floor(x / 12)) * 0x9e3779b1n) ^ U(BigInt(Math.floor(y / 12)) * 0x85ebca77n); h ^= h >> 15n; h = U(h * 0xc2b2ae3dn); h ^= h >> 13n; return -1.5 - (2.6 * Number(h >> 8n)) / 16777216; };
   for (const c of ['0x9e3779b1u', '0x85ebca77u', '0xc2b2ae3du', 'h>>15', 'h>>13', 'h>>8']) assert.ok(GLSL_SENSOR.includes(c)); for (let i = 0; i < 3000; i++) { const x = Math.sin(i) * 9000, y = Math.cos(i * 1.7) * 12000; assert.equal(sensor(x, y), card(x, y)); }
+});
+test('most street lamps are white diodes, a few still burn orange, single ones and whole blocks, and the card picks the same ones', () => {
+  const U = (v) => BigInt.asUintN(32, v), mix = (x, y, z) => { let h = U(BigInt(x) * 0x9e3779b1n) ^ U(BigInt(y) * 0x85ebca77n) ^ z; h ^= h >> 15n; h = U(h * 0xc2b2ae3dn); return h ^ (h >> 13n); }, card = (x, y) => (mix(Math.floor(x / 12), Math.floor(y / 12), 0x5bd1e995n) & 1023n) < 14n || (mix(Math.floor(x / 170), Math.floor(y / 170), 0x27d4eb2fn) & 1023n) < 20n;
+  let n = 0; for (let i = 0; i < 20000; i++) { const x = Math.sin(i) * 9000, y = Math.cos(i * 1.7) * 12000, s = sodium(x, y); assert.equal(s, card(x, y)); n += s; } assert.ok(n / 20000 > 0.015 && n / 20000 < 0.06, `${(n / 200).toFixed(1)} of a hundred are orange`);
+  for (const c of ['0x5bd1e995u', '0x27d4eb2fu', 'p/170.', '&1023u)<14u', '&1023u)<20u']) assert.ok(GLSL_SENSOR.includes(c)); assert.ok(Math.abs(SODIUM[0] * 0.34 + SODIUM[1] * 0.52 + SODIUM[2] * 0.14 - 1) < 0.02, 'orange, not brighter');
+});
+test('no two lanterns of a park shine alike', () => {
+  const rec = (x) => [x, 40, 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0], L = fit(Array.from({ length: 60 }, (_, i) => rec(i * 11))), b = L.map((l) => l[3] * 0.34 + l[4] * 0.52 + l[5] * 0.14), m = b.reduce((a, v) => a + v, 0) / 60; assert.ok(Math.max(...b) / Math.min(...b) > 1.6 && Math.max(...b) / Math.min(...b) < 2.1); assert.ok(Math.abs(m / 2.62 - 0.97) < 0.12, 'together as bright as before'); assert.ok(L.every((l) => l[3] > l[4] && l[4] > l[5]), 'all of them warm');
 });

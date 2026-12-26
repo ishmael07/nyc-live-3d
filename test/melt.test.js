@@ -1,0 +1,18 @@
+// When hour, weather, place or size jump, the picture goes on softly, and one broken number does not live on in the passes that remember.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { hops, jumps, shareOf, SANE, CARRY } from '../src/walk/gfx/melt.js'; import { SRC, LAY, SETTLE } from '../src/walk/gfx/rays.js'; import { TAA } from '../src/walk/gfx/upscale.js'; import { JOIN, EYE, KEEP } from '../src/walk/gfx/passes.js';
+const day = { x: 0, y: 0, inside: false, alt: 30, night: 0, white: 0, wet: 0, rain: 0, snow: 0, cloud: 0.2, fog: 0 };
+test('walking, driving, a day in fast motion and weather that draws in are no jumps', () => { assert.equal(jumps(day, { ...day, x: 1.4 }), 0); assert.equal(jumps(day, { ...day, x: 9 }), 0, '35 m/s at four pictures a second'); assert.equal(jumps(day, { ...day, alt: 30.13, cloud: 0.21, wet: 0.02 }), 0); assert.equal(jumps(day, { ...day, x: 60 }, true), 0, 'on a train'); });
+test('a button, a leap: the picture melts; a door is a cut', () => { assert.equal(jumps(day, { ...day, alt: -20, night: 1 }), 'light'); assert.equal(jumps(day, { ...day, snow: 0.6 }), 'light'); assert.equal(jumps(day, { ...day, white: 1 }), 'light'); assert.equal(jumps(day, { ...day, x: 200 }), 'place'); assert.equal(jumps(day, { ...day, inside: true, night: 1 }), 0); });
+test('the last picture fades without a step and is gone at the end', () => {
+  for (const ready of [0, 0.15, 0.4]) { let was = shareOf(0, 0.6, ready ? -1 : 0); assert.equal(was, 1); for (let t = 0; t < 1.2; t += 1 / 60) { const v = shareOf(t, 0.6, t < ready ? -1 : ready); assert.ok(v <= was + 0.03 && was - v < 0.08, `${ready} ${t}: ${was} -> ${v}`); was = v; } assert.ok(was < 1e-6); }
+});
+test('every pass that remembers asks whether a number is one', () => { for (const [k, f] of Object.entries({ SRC, LAY, SETTLE, TAA, JOIN, CARRY })) { assert.ok(f.includes(SANE), k); assert.ok(f.split('odd(').length > 2, k); } assert.match(EYE, /o\.r<1e6/); assert.ok(!/w\.z\/w\.w/.test(LAY + KEEP), 'how far away something was is asked in a way that holds when the near plane moves'); });
+test('from the eyes of the player to behind his back the picture melts, a step does not', () => { assert.ok(hops(day, { ...day, x: 1.6 })); assert.ok(!hops(day, { ...day, x: 0.3 })); assert.ok(!hops(day, { ...day, x: 1.6, inside: true })); });
+test('the first picture after a leap is no moving one', () => { assert.match(readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'), /if \(fresh\) prev\.copy\(VP\);/); });
+test('a changed size does not start the picture again', () => { const f = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.ok(!/return \(fresh = true\)/.test(f)); assert.match(f, /fresh = !old/); assert.match(f, /moveIn\(r\)/); });
+
+test('a new panorama for windows and cars flows over the old one in even steps and nothing of the old is left', async () => {
+  const { share, FLOW } = await import('../src/walk/gfx/cube.js'); let shown = 3, last = 3; for (let i = 0; i < 12; i++) { shown += (0 - shown) * share(i, 12); assert.ok(Math.abs(last - shown - 0.25) < 1e-9, `step ${i}`); last = shown; } assert.equal(shown, 0);
+  const D = [...FLOW.fragmentShader.matchAll(/vec3\(([^()]*)\)/g)].slice(0, 6).map((m) => m[1]); assert.equal(D.length, 6, 'a direction for every side'); assert.equal(new Set(D).size, 6);
+});

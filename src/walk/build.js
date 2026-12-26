@@ -319,11 +319,11 @@ const wetChunk = (F, cx, cy) => { if (F.hasWater) for (let j = 0; j <= GN; j++) 
 const shoreOf = (F, cx, cy) => (F.decks?.[cy * CH + cx] ? null : wetCells(F.wet, F.road, TN, cx * GN, cy * GN, GN));
 /** Is the ground of this block made from the city's outlines (or out of the grid)? */
 export const surveyed = (F, cx, cy) => !!F.geo && !F.old[cy * CH + cx] && (!wetChunk(F, cx, cy) || !!shoreOf(F, cx, cy));
-/** A piece of kerb belongs to the block in which its middle lies. A block with water close to a street, or with roads that only the map knows, makes kerbs of its own out of the grid: there a long piece must end at the border, or the part of it in the block next door would be missing. The same at the edge of the tile. */
+/** A piece of kerb belongs to the block in which its middle lies, and with it it is left out of the picture when the block is behind the eye. So a long piece ends at every border: else 25 m of kerb vanished while one turned the head, and a block that makes kerbs of its own out of the grid lacked the part of its neighbour's. */
 function ownKerbs(F) {
-  if (F.cutKerbs) return; F.cutKerbs = true; const own = new Map(), grid = (x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS), k = j * CH + i; if (i < 0 || j < 0 || i >= CH || j >= CH) return true; let v = own.get(k); if (v === undefined) own.set(k, (v = !surveyed(F, i, j))); return v; };
-  F.geo.kerbs = F.geo.kerbs.map((run) => { const o = [run[0]]; for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i], cut = [0]; for (const q of [0, 1]) { const d = b[q] - a[q]; for (let k = Math.ceil(Math.min(a[q], b[q]) / CS); d && k * CS < Math.max(a[q], b[q]); k++) { const f = (k * CS - a[q]) / d; if (f > 1e-6 && f < 1 - 1e-6) cut.push(f); } }
-    if (cut.length > 1) { cut.sort((p, q) => p - q); cut.push(1); const at = (f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (cut.some((f, k) => k && grid(...at((f + cut[k - 1]) / 2)))) for (const f of cut.slice(1, -1)) o.push(at(f)); } o.push(b); } if (run.closed) o.closed = true; return o; });
+  if (F.cutKerbs) return; F.cutKerbs = true;
+  F.geo.kerbs = F.geo.kerbs.map((run) => { const o = [run[0]]; for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i], cut = []; for (const q of [0, 1]) { const d = b[q] - a[q]; for (let k = Math.ceil(Math.min(a[q], b[q]) / CS); d && k * CS < Math.max(a[q], b[q]); k++) { const f = (k * CS - a[q]) / d; if (f > 1e-6 && f < 1 - 1e-6) cut.push(f); } }
+    for (const f of cut.sort((p, q) => p - q)) o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); o.push(b); } if (run.closed) o.closed = true; return o; });
 }
 /** Ground mesh of chunk (cx, cy) inside the tile: road plane, raised walkway, granite kerbs, quay walls, rocks. Positions relative to the chunk's south-west corner. */
 export function chunkMesh(F, cx, cy) {

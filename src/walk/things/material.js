@@ -10,7 +10,7 @@ if (!PARS.includes('bCode&16777215u') || !PARS.includes('uint bCode')) console.e
 /** Vertex side: what is special about this copy. */
 export function copyVertex(v) {
   return v.replace('#include <common>', `#include <common>\nattribute vec4 mixA; uniform highp sampler2D tCopy; varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform vec2 uEyes; ${GLSL_SENSOR}`).replace('#include <batching_pars_vertex>', PARS)
-    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; if(mixA.z>.75&&vUp>2.75) vCp.w*=clamp((sensor(batchingMatrix[3].xy)-uEyes.x)/uEyes.y,0.,1.); }'); // glass that hangs high belongs to a street lamp, and each has its own moment
+    .replace('#include <batching_vertex>', '#include <batching_vertex>\n{ int c_=int(getIndirectIndex(gl_DrawID))*2, w_=textureSize(tCopy,0).x; vec4 a_=texelFetch(tCopy,ivec2(c_%w_,c_/w_),0), b_=texelFetch(tCopy,ivec2(c_%w_+1,c_/w_),0); vTint=a_.rgb; vCp=vec4(a_.a,b_.xyz); vMix=mixA; uint f_=(bCode>>24)&63u; vFade=f_==0u?0.:(float(f_)-.5)/63.*(((bCode>>30)&1u)==1u?-1.:1.); vUp=(batchingMatrix*vec4(position,1.)).z-batchingMatrix[3].z; if(mixA.z>.75&&vUp>2.75) vCp.w*=clamp((sensor(batchingMatrix[3].xy)-uEyes.x)/uEyes.y,0.,1.)*(sodium(batchingMatrix[3].xy)?-1.:1.); }'); // glass that hangs high belongs to a street lamp, and each has its own moment
 }
 export const FRAG_HEAD = 'varying vec4 vMix, vCp; varying vec3 vTint; varying float vUp; flat varying float vFade; uniform float uGlow; uniform sampler2D tGr;';
 const DISSOLVE = '#ifdef FADES\n if(vFade!=0.){ float q_=ignW(gl_FragCoord.xy); if(vFade>0.?q_<vFade:q_>=-vFade) discard; }\n#endif\n';
@@ -45,7 +45,7 @@ export function thingMaterial(layer, files, pool, rich) {
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`).replace('#include <map_fragment>', `${DISSOLVE}${LOOK} diffuseColor=vec4(tC,${layer ? 'tA.a' : '1.'});`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=tMe; roughnessFactor=max(.045,roughnessFactor*tRo);')
       .replace('#include <normal_fragment_maps>', 'vec3 tM=vec3(tN.xy*2.-1.,0.); tM.z=sqrt(max(0.,1.-dot(tM.xy,tM.xy))); normal=normalize(tbn*tM);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=(vMix.z>.75?tA.rgb*uGlow*7.:vMix.z>.25?tA.rgb*vTint:vec3(0.))*vCp.w;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=(vMix.z>.75?tA.rgb*uGlow*7.:vMix.z>.25?tA.rgb*vTint:vec3(0.))*(vCp.w<0.?-vCp.w*vec3(1.3,.62,.13):vec3(vCp.w));')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=tAo; reflectedLight.indirectSpecular*=mix(1.,tAo,.8); reflectedLight.directDiffuse*=mix(1.,tAo,.25);');
     if (layer === 2) f = f.replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', 'vec3 outgoingLight = totalDiffuse*diffuseColor.a + totalSpecular + totalEmissiveRadiance; diffuseColor.a=max(diffuseColor.a,min(.9,dot(totalSpecular,vec3(.33))/(dot(totalSpecular,vec3(.33))+.6)*.5));');
     s.fragmentShader = f;

@@ -7,9 +7,9 @@ import { createStreaks, hold } from './streaks.js';
 import { createBeams } from './beams.js';
 import { lampsOf } from '../cars/kinds.js';
 import { HEAD as COMING, headNow } from '../../live/tubes.js';
-import { entranceLights, burning, driving } from '../lamps.js';
+import { entranceLights, burning, driving, sodium } from '../lamps.js';
 
-const LED = [1, 0.84, 0.62], OLD = [1, 0.7, 0.4], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
+const LED = [1, 0.84, 0.62], OLD = [1, 0.72, 0.42], ORANGE = [1, 0.5, 0.1], SIGN = [[0.12, 1, 0.55], [1, 0.6, 0.08], [1, 0.1, 0.05]], HEAD = [0.93, 0.96, 1], WARM = [1, 0.86, 0.66], TAIL = [1, 0.05, 0.025], AMBER = [1, 0.42, 0.03], GLOBE = [0.62, 1, 0.72];
 /** Lights of a car: front x, half width and height, back x, half width and height; one row for each kind in traffic.js. */
 const A1 = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88], A2 = [2.22, 0.68, 0.86, -2.32, 0.74, 0.98], A3 = [2.35, 0.7, 0.91, -2.5, 0.76, 0.99], A4 = [2.52, 0.7, 0.8, -2.55, 0.78, 0.99], A5 = [2.8, 0.74, 1, -2.98, 0.86, 1.1], A6 = [2.85, 0.74, 0.9, -2.97, 0.9, 1.2], A7 = [3.3, 0.8, 0.76, -3.55, 0.95, 0.86], CAR = [A1, A2, A2, A1, A6, A7, A3, A4, A3, A5, A4], BUS = [6.05, 0.98, 0.82, -6.05, 1.08, 1.3];
 /** Lamps of a bicycle in front (ahead, up) and behind, for the three kinds of cycles.js: the share bike, the e-bike of a rider who delivers, one's own. */
@@ -37,7 +37,7 @@ export function pane(l) { const y = Math.max(l[3], l[4], l[5], 1e-3), m = make(l
 /** Everything that shines, as objects that live as long as the thing they belong to. */
 export function createLights({ walk, low }) {
   const rows = new Map(), far = new Map(), cars = new Map(), seen = [], moving = [], NEAR = low ? 200 : 420, FAR = low ? 700 : 1500; let wait = 0, now = 0, tick = 0, gates = null;
-  const foot = (r, l, kind) => { l.px = r[0]; l.py = r[1]; return lamp(l, kind, r[3]); }, heads = (key, L, out, up, c, size) => { const k = `${key}|${up}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => foot(r, make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2)) })); q.at = tick; return q.list; };
+  const foot = (r, l, kind) => { l.px = r[0]; l.py = r[1]; if (sodium(r[0], r[1])) [l.r, l.g, l.b] = ORANGE; return lamp(l, kind, r[3]); }, heads = (key, L, out, up, c, size) => { const k = `${key}|${up}`; let q = rows.get(k); if (q?.from !== L) rows.set(k, (q = { from: L, at: tick, list: L.map((r) => foot(r, make(r[0] + Math.cos(r[3]) * out, r[1] + Math.sin(r[3]) * out, r[2] + up, 0, 0, 0, c, size, 1, SHINE[key] ?? 1), key === 'lamps' ? 1 : 2)) })); q.at = tick; return q.list; };
   function still(P, fx, fy, wide) {
     const R = Math.min(NEAR, (walk.streets.reach || NEAR) + 20);
     const { props, streets } = walk, H = props.herds, add = (l, max, near) => { const dx = l.x - P.x, dy = l.y - P.y, d = Math.hypot(dx, dy); if (d > max || d < near || (d > 20 && dx * fx + dy * fy < d * wide)) return; l.d = d; seen.push(l); }; seen.length = 0; tick++;
@@ -50,7 +50,7 @@ export function createLights({ walk, low }) {
     if (walk.lamps?.panes.length) for (const l of walk.lamps.panes) { if (Math.abs(l[0] - P.x) > 70 || Math.abs(l[1] - P.y) > 70) continue; add((l.wet ||= pane(l)), 70, 0); }
     else for (const c of streets.chunks.values()) { const F = c.fronts, k = `w${c.i},${c.j}`; if (!F?.length) continue; let q = rows.get(k); if (q?.from !== F) rows.set(k, (q = { from: F, list: panes(F) })); q.at = tick; for (const l of q.list) add(l, 70, 0); }
     // beyond the streets that stand there: dots where the lamps of the map's streets would be. Houses hide them like anything else
-    let n = low ? 70 : 230; for (const [k, t] of streets.tiles) { if (!t) continue; let q = far.get(k); if (q?.from !== t) far.set(k, (q = { from: t, list: null })); if (!q.list) { const p = lampsAlong(t.edges); q.list = []; for (let i = 0; i < p.length; i += 2) { const l = make(p[i], p[i + 1], 9.1, 0, 0, 0, LED, 1.1, 0.9, 0); l.px = p[i]; l.py = p[i + 1]; q.list.push(l); } break; } for (const l of q.list) { const dx = l.x - P.x, dy = l.y - P.y, a = dx * fx + dy * fy; if (a > FAR) continue; const d = Math.hypot(dx, dy); if (d < R || a < d * Math.max(0.94, wide)) continue; l.d = d; dots.push(l); } }
+    let n = low ? 70 : 230; for (const [k, t] of streets.tiles) { if (!t) continue; let q = far.get(k); if (q?.from !== t) far.set(k, (q = { from: t, list: null })); if (!q.list) { const p = lampsAlong(t.edges); q.list = []; for (let i = 0; i < p.length; i += 2) { const l = make(p[i], p[i + 1], 9.1, 0, 0, 0, sodium(p[i], p[i + 1]) ? ORANGE : LED, 1.1, 0.9, 0); l.px = p[i]; l.py = p[i + 1]; q.list.push(l); } break; } for (const l of q.list) { const dx = l.x - P.x, dy = l.y - P.y, a = dx * fx + dy * fy; if (a > FAR) continue; const d = Math.hypot(dx, dy); if (d < R || a < d * Math.max(0.94, wide)) continue; l.d = d; dots.push(l); } }
     dots.sort((p, q) => p.d - q.d); for (const l of dots) if (n-- > 0) seen.push(l); dots.length = 0;
     for (const [k, q] of rows) if (tick - q.at > 40) rows.delete(k); for (const k of far.keys()) if (!streets.tiles.has(k)) far.delete(k);
   }
@@ -72,6 +72,15 @@ export function createLights({ walk, low }) {
   };
 }
 
+/** The traffic light whose colour falls on whoever stands before it: the one that throws most to (x, y), in the units of a blinking lamp (shade.js: uBeac). Its visor sends the light down the road, little of it to the sides, none back. */
+export function aglow(list, x, y) {
+  let most = 0.25, best = null; for (const l of list) { if (!l.sig) continue; const dx = x - l.x, dy = y - l.y, h = Math.hypot(dx, dy), f = h > 0.3 ? (dx * l.dx + dy * l.dy) / h : 1; if (h > 26 || f <= 0.05) continue; const dz = l.z - 1.4, q = h * h + dz * dz, k = (42 * f * f * (0.2 + 0.8 * Math.max(0, 1 - Math.abs(dz) / (h + 0.1)))) * (1 - h / 26); if (k / (5 + q) > most / 40) { most = (k / (5 + q)) * 40; best = l; aglow.k = k; } } return best;
+}
+/** Hands that light to a place among the blinking lamps that no police car needs. Called for every picture, after everybody has moved. */
+export function lendBeacon(B, K) { // B, K: uBeac, uBeacC
+  const has = { i: -1, x: 0, w: 0 }; let from = null, k = 0; return (lit, night, dt) => { if (has.i >= 0 && B[has.i].x === has.x && B[has.i].w === has.w) B[has.i].w = 0; has.i = -1; if (lit !== from) { k = Math.max(0, k - dt * 5); if (k <= 0) from = lit; } else k = Math.min(1, k + dt * 5); if (!from || k * night < 0.02) return; const i = B.findIndex((b) => b.w <= 0); if (i < 0) return; const l = from, g = (l.glow = lit === from ? aglow.k : l.glow || 0) * k * night; B[i].set(l.x + l.dx * 0.3, l.y + l.dy * 0.3, l.z, 0.5); K[i].set(l.r * g, l.g * g, l.b * g); has.i = i; has.x = B[i].x; has.w = 0.5; };
+}
+
 export function createGlare({ walk, view, boards, low }) {
   const MAX = low ? 240 : 640, CARDS = low ? 3 : 8, group = new THREE.Group(), lights = createLights({ walk, low }), g = new THREE.InstancedBufferGeometry(), dir = new THREE.Vector3(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   const A = ['aP', 'aC', 'aN'].map((n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }), U = { uPix: { value: 0.002 }, uHalo: { value: 1 }, uAir: { value: 0 }, uHaze: W.uHaze, uHazeK: W.uHazeK };
@@ -85,12 +94,13 @@ export function createGlare({ walk, view, boards, low }) {
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 30; group.add(mesh); mesh.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); U.uPix.value = 2 / (cam.projectionMatrix.elements[5] * (t ? t.height : r.domElement.height)); };
   view.heads = lights.still; /* weather.js hangs its cones of lit rain and snow under them */ const streaks = createStreaks({ walk, view, lights, boards, low }); group.add(streaks.group); const beams = createBeams({ walk, low, rowOf: lampsAt }); group.add(beams.mesh); const cards = Array.from({ length: CARDS }, () => ({ b: null, w: 0, on: false })); let n = 0;
   const put = (l, k) => { if (n >= MAX) return; const i = n++ * 4, [p, c, d] = A; p.array[i] = l.x; p.array[i + 1] = l.y; p.array[i + 2] = l.z; p.array[i + 3] = l.size; c.array[i] = l.r; c.array[i + 1] = l.g; c.array[i + 2] = l.b; d.array[i] = l.dx; d.array[i + 1] = l.dy; d.array[i + 2] = l.sharp; d.array[i + 3] = l.k * k; };
+  const lend = lendBeacon(W.uBeac.value, W.uBeacC.value); let shone = 0; view.beacon = (inside, x, y, dt) => lend(inside || shone < 0.05 ? null : aglow(lights.still, x, y), shone, dt);
   return {
     group, lights, streaks, beams, boards, update(ctx, inside) {
       if (inside) { beams.below(ctx); streaks.group.visible = false; n = 0; const t = headNow(), v = COMING.uTrainV.value; // below ground nothing glares but the lamps of the train that comes in
         if (t.w > 0) { U.uHalo.value = 1.6; U.uAir.value = 0.35; for (const o of [0.78, -0.78]) { TRAIN.x = t.x - v.y * o; TRAIN.y = t.y + v.x * o; TRAIN.z = t.z; TRAIN.dx = v.x; TRAIN.dy = v.y; put(TRAIN, 1); } } g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } return; }
       streaks.group.visible = true; const cam = ctx.camera, P = ctx.player; cam.getWorldDirection(dir); const l = Math.hypot(dir.x, dir.y) || 1, fx = dir.x / l, fy = dir.y / l, half = Math.atan(1 / cam.projectionMatrix.elements[0]), wide = Math.abs(dir.z) > 0.7 ? -1 : Math.cos(Math.min(Math.PI, half * 1.15 + 0.12)), dark = ctx.env.glow ?? ctx.env.night, w = view.weather, air = Math.min(1, 0.8 * (w.rain || 0) + 0.8 * (w.snow || 0) + (w.fog || 0));
-      lights.update(ctx, fx, fy, wide); U.uHalo.value = 1.45 + 1.4 * air; U.uAir.value = air; n = 0; const seen = Math.min(1, dark * 3) /* a lamp is twenty times brighter than a window: one sees its point while the windows are still pale */, lampK = seen * 0.95, carK = Math.max(seen, 0.5 * (w.rain || 0), 0.4 * (w.fog || 0)) * 0.9, sigK = 0.16 + 0.5 * dark;
+      shone = ctx.env.lamps ?? dark; lights.update(ctx, fx, fy, wide); U.uHalo.value = 1.45 + 1.4 * air; U.uAir.value = air; n = 0; const seen = Math.min(1, dark * 3) /* a lamp is twenty times brighter than a window: one sees its point while the windows are still pale */, lampK = seen * 0.95, carK = Math.max(seen, 0.5 * (w.rain || 0), 0.4 * (w.fog || 0)) * 0.9, sigK = 0.16 + 0.5 * dark;
       if (dark > 0.02) hold(boards.shine(P.x, P.y, fx, fy), cards, 'b', CARDS); for (const s of cards) { const b = s.b; s.w = Math.max(0, Math.min(1, s.w + (s.on && dark > 0.02 ? ctx.dt : -ctx.dt) * 2)); if (!b || s.w <= 0 || n >= MAX) continue; const i = n++ * 4, [p, c, d] = A; p.array[i] = b.x + b.nx * 1.5; p.array[i + 1] = b.y + b.ny * 1.5; p.array[i + 2] = b.z; p.array[i + 3] = b.R; c.array[i] = b.cr; c.array[i + 1] = b.cg; c.array[i + 2] = b.cb; d.array[i] = b.H * 0.95; d.array[i + 1] = 0; d.array[i + 2] = -1; d.array[i + 3] = (0.085 + 0.13 * air) * dark * s.w; }
       const dusk = ctx.env.altDeg > -9; if (carK > 0.02) for (const q of lights.moving) put(q, dusk && !w.rain && q.id !== undefined ? carK * driving(ctx.env, q.id) : carK); for (const q of lights.still) { const k = !q.size ? 0 : q.sig ? sigK : dusk && q.px !== undefined ? lampK * burning(ctx.env, q.px, q.py) : lampK; if (k > 0.02) put(q, k); }
       g.instanceCount = n; mesh.visible = n > 0; if (n) for (const a of A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } streaks.update(ctx, fx, fy, wide, dark); beams.update(ctx, fx, fy, ctx.env.lamps ?? dark);
