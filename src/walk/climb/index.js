@@ -5,7 +5,7 @@ import { Bag } from '../levels/shape.js';
 import { climbs, onto, heightAt } from './flights.js';
 import { stairs as drawStairs, wall as drawWall, fill, rocks, ledge, LEDGE, WIDE, T as THICK } from './shape.js'; import { wallsOf, STREET } from './earth.js';
 const { max, min, abs, hypot, floor } = Math, SIZE = CELL * CELLS, N = 32768, PIECE = SIZE / 6, SHEER = 1.1;
-const OLD = /Park|Highbridge|Garvey|Path/i;
+const CHEEK = 0.28, OLD = /Park|Highbridge|Garvey|Path/i;
 
 /** material(): the look of raised roads (levels/look.js), once it is there. */
 export function createClimb({ low, material, lamps = null, open = () => 1 /* how much rock may show at a place, 0 on pavement; null as long as nobody knows */, paved = () => 0 /* 1 where the ground is paved, 0 on grass */ }) {
@@ -54,6 +54,11 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
     },
     /** Height over the ground on the stairs for whoever is about, however far from the player: 0 where there is only ground. */
     lift(x, y, foot = false) { const L = sorted().get(floor(x / 24) * 65536 + floor(y / 24)); return L ? made(L, x, y, 1e9, foot) ?? 0 : 0; },
+    /** The stairs for things that roll and slide: the height of the tread over the sea, NaN where there are none; from o[3] on the riser or the side that is nearest, like a kerb (phys/street.js). */
+    loose(x, y, o) {
+      const L = sorted().get(floor(x / 24) * 65536 + floor(y / 24)); if (!L) return NaN; for (const D of L) { const q = onto(D, x, y, CHEEK); if (!q) continue; let h = heightAt(D, q.s, true), best = 0.75; o[0] = o[1] = 0; o[2] = 1; const face = (d, ux, uy, top) => { if (abs(d) >= best) return; best = abs(d); o[3] = d; o[4] = ux; o[5] = uy; o[6] = top; };
+        const p = D.parts.find((f) => q.s <= f.b + 1e-6) || D.parts[D.parts.length - 1]; if (p.n) { const T = (p.b - p.a) / p.n, r = (p.zb - p.za) / p.n, i = max(0, min(p.n - 1, floor((q.s - p.a) / T + 1e-6))), w = r > 0 ? 1 : -1; if (r > 0) { if (i + 1 < p.n) face(p.a + (i + 1) * T - q.s, -q.ux, -q.uy, h + r); face(p.a + i * T - q.s, -q.ux, -q.uy, h); } else { h = p.za + r * i; face(q.s - p.a - (i + 1) * T, q.ux * -w, q.uy * -w, h); if (i) face(q.s - p.a - i * T, q.ux * -w, q.uy * -w, h - r); } }
+        const s = q.o < 0 ? -1 : 1; if (h - land(x, y) > 0.1) face(abs(q.o) - D.w / 2 - CHEEK, -q.uy * s, q.ux * s, h); return h; } return NaN; },
     /** The same for the player, or null; also on rock. foot: the tread itself. */
     height(x, y, z = 1e9, foot = false) { const e = made(close(x, y), x, y, z, foot); if (e !== null) return e;
       const s = steep(x, y); if (s <= LEDGE * 0.8) return null; if (abs(hills.earth(x, y)) > 0.12) return null; ledge(x, y, s, loose1(x, y), rise); return rise[0] > 0.02 && rise[0] < z + 1.3 ? rise[0] : null; },
@@ -61,6 +66,7 @@ export function createClimb({ low, material, lamps = null, open = () => 1 /* how
     collide(p, r, z, x0 = NaN, y0 = NaN) {
       let hit = false; const x = p[0], y = p[1], N2 = close(x, y), H = (x0 === x0 ? land(x0, y0) : land(x, y)) + z /* how high he really is, wherever this step would take him */; for (const D of N2) { const q = onto(D, p[0], p[1], 0.3 + r); if (!q) continue; const w = D.w / 2, h = heightAt(D, q.s), inn = abs(q.o) < w + 0.05 && H > h - 0.75, s = Math.sign(q.o) || 1; let o = q.o; if (inn) { if (abs(o) > w - r) o = s * (w - r); else if (D.w > WIDE && abs(o) < r + 0.04 && D.parts.some((f) => f.n && q.s > f.a && q.s < f.b)) o = s * min(r + 0.04, abs(o) + 0.05); /* the rail in the middle of a flight: he goes round it, bit by bit */ } else if (h + 0.9 > H + 0.45 && h > ground(p[0], p[1]) + 0.12) o = s * (w + 0.28 + r); if (o !== q.o) { p[0] -= q.uy * (o - q.o); p[1] += q.ux * (o - q.o); hit = true; } }
       for (const q of N2.W) { const ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, dx = p[0] - q.ax, dy = p[1] - q.ay, t = max(0, min(q.l, dx * ux + dy * uy)), top = q.za + ((q.zb - q.za) * t) / q.l; if (top < H + 0.25) continue; const ex = dx - ux * t, ey = dy - uy * t, d = hypot(ex, ey), R = r + THICK; if (d >= R || d < 1e-6) continue; p[0] += (ex / d) * (R - d); p[1] += (ey / d) * (R - d); hit = true; }
+      if (x0 === x0 && land(p[0], p[1]) - land(x0, y0) > 0.6 + 1.4 * hypot(p[0] - x0, p[1] - y0) + max(0, z)) { p[0] = x0; p[1] = y0; return true; } /* where a wall ends the earth may still be as steep as one */
       const dx = p[0] - x0, dy = p[1] - y0; if (dx * dx + dy * dy < 0.64 && (dx || dy)) { const h = 1.2, gx = (ground(p[0] + h, p[1]) - ground(p[0] - h, p[1])) / (2 * h), gy = (ground(p[0], p[1] + h) - ground(p[0], p[1] - h)) / (2 * h), g = hypot(gx, gy), up = g > SHEER ? (dx * gx + dy * gy) / (g * g) : 0; if (up > 0 && !N2.some((D) => onto(D, p[0], p[1], 0.6)) && z < 2.2 && loose1(p[0], p[1]) > 0.5) { p[0] -= gx * up; p[1] -= gy * up; hit = true; } }
       return hit;
     },

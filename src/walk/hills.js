@@ -162,7 +162,7 @@ export function createHills({ base, on, shared = false, low = false }) {
     /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
      *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. */
     follow(me, cam, dt, { ride = false, under = false } = {}) {
-      if (!hills.on) return; look(me.x, me.y); afoot().look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
+      if (!hills.on) return; look(me.x, me.y); afoot().look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += hills.drop(lx, ly, me.x, me.y), last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
       e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
     },
     /** A room behind a door: d its frame (play/rooms/doors.js), W wide, D deep. d.lift: the ground before its door; without one the level of the house it lies in. null: he is out again. */

@@ -70,6 +70,13 @@ export function earth(x, y) {
   const gx = (x + OFFSET[0]) / SIZE, gy = (y + OFFSET[1]) / SIZE, X = floor(gx), Y = floor(gy), E = square(X, Y); if (!E || !E.born) return 0; const u = (gx - X) * CELLS, v = (gy - Y) * CELLS, i = min(CELLS - 1, u | 0), j = min(CELLS - 1, v | 0); if (!E.of[j * CELLS + i]) return 0;
   const U = u * PART, V = v * PART, a = min(CELLS * PART - 1, U | 0), b = min(CELLS * PART - 1, V | 0), f = U - a, k = V - b, low = f + k < 1; point(E, a + 1, b, Q[1]); point(E, a, b + 1, Q[2]); point(E, low ? a : a + 1, low ? b : b + 1, Q[0]); const s = low ? f : 1 - k, t = low ? k : 1 - f, d = 1 - s - t, A = Q[0], B = Q[1], C = Q[2], n = A[2] * d + B[2] * s + C[2] * t > 0 ? 0 : 1; return (A[n] * d + B[n] * s + C[n] * t) * UNIT;
 }
+/** Close beside a wall, for what rolls and slides: writes to o from n on how far it is to the face of the step (over 0: at its foot, under 0: on top of it), the way down (x, y) and how high the edge lies over the bare grid; false where there is none within r metres. */
+const R3 = [0, 0, 0, 0], N2 = [0, 0];
+export function edge(x, y, o, n = 3, r = 0.75) {
+  const gx = (x + OFFSET[0]) / SIZE, gy = (y + OFFSET[1]) / SIZE, X = floor(gx), Y = floor(gy), E = square(X, Y); if (!E || !E.born) return false; const u = (gx - X) * CELLS, v = (gy - Y) * CELLS, i = min(CELLS - 1, u | 0), j = min(CELLS - 1, v | 0); if (!E.of[j * CELLS + i]) return false;
+  const U = u * PART, V = v * PART, a = min(CELLS * PART - 1, U | 0), b = min(CELLS * PART - 1, V | 0), f = U - a, k = V - b, low = f + k < 1; point(E, a + 1, b, Q[1]); point(E, a, b + 1, Q[2]); point(E, low ? a : a + 1, low ? b : b + 1, Q[0]); const s = low ? f : 1 - k, t = low ? k : 1 - f, q = 1 - s - t, A = Q[0], B = Q[1], C = Q[2]; if (!A[2] || !B[2] || !C[2]) return false;
+  for (let e = 0; e < 3; e++) R3[e] = A[e] * q + B[e] * s + C[e] * t; if (low) { N2[0] = B[2] - A[2]; N2[1] = C[2] - A[2]; } else { N2[0] = A[2] - C[2]; N2[1] = A[2] - B[2]; } const l = hypot(N2[0], N2[1]); if (l < 1 || abs(R3[0] - R3[1]) < 20) return false; const d = (R3[2] / l) * FINE, w = R3[0] > R3[1] ? -1 : 1; if (abs(d) > r) return false; o[n] = d * w; o[n + 1] = (N2[0] / l) * w; o[n + 2] = (N2[1] / l) * w; o[n + 3] = max(R3[0], R3[1]) * UNIT; return true;
+}
 /** Its slope, with the hill: written to o; false where no wall is near. */
 export function lean(x, y, o) {
   const gx = (x + OFFSET[0]) / SIZE, gy = (y + OFFSET[1]) / SIZE, X = floor(gx), Y = floor(gy), E = square(X, Y); if (!E || !E.born) return false; const u = (gx - X) * CELLS, v = (gy - Y) * CELLS, i = min(CELLS - 1, u | 0), j = min(CELLS - 1, v | 0); if (!E.of[j * CELLS + i]) return false;
@@ -78,4 +85,4 @@ export function lean(x, y, o) {
 }
 export function forget() { squares.clear(); le = null; lx = ly = NaN; }
 /** From now on the hills have their walls. */
-export function join() { hills.join({ earth, lean, forget }); }
+export function join() { hills.join({ earth, lean, forget, edge }); }

@@ -128,7 +128,9 @@ export const hills = {
   true(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : f; },
   /** The same with the walls. */
   land(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : step ? f + step.earth(x, y) : f; },
-  earth: (x, y) => (hills.on && step ? step.earth(x, y) : 0), join(s) { step = s; }, get joined() { return !!step; }, bare, /** Is it known that a square has no file? */ none: (X, Y) => none.has(key(X, N - 1 - Y)),
+  earth: (x, y) => (hills.on && step ? step.earth(x, y) : 0), /** The step of a wall close by, for the physics: see edge() in walk/climb/earth.js. */ edge: (x, y, o, n, r) => (hills.on && step?.edge ? step.edge(x, y, o, n, r) : false),
+  /** Going from one place to the next: by how much the ground jumped, 0 where it only sloped. Whoever goes over the edge of a wall is that much higher over the ground than before. */
+  drop(x0, y0, x, y) { if (!hills.on || !step || (x === x0 && y === y0)) return 0; const e = step.earth(x, y) - step.earth(x0, y0); return Math.abs(e) > 0.45 + 1.2 * Math.hypot(x - x0, y - y0) ? e : 0; }, join(s) { step = s; }, get joined() { return !!step; }, bare, /** Is it known that a square has no file? */ none: (X, Y) => none.has(key(X, N - 1 - Y)),
   /** Open water? Its squares lie 1.44 m high, so that the water of the flat city, 1.45 m under the street, comes out at the height of the sea (scripts/17_height.py). */
   wet(x, y) { return hills.on && Math.abs(hills.true(x, y) - 1.44) < 0.015; },
   /** The water of the rivers as the walk sees it: how high over the ground at this place. */
