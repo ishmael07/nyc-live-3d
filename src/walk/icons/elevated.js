@@ -178,7 +178,7 @@ export function createElevated({ low = false } = {}) {
     update(x, y) {
       if (lines.now !== L) { L = lines.now; G = null; } if (!L) return; if (L.riding) { group.visible = false; return; } const way = L.way; if (way === null) return;
       if (!G) { S = surfaces(); G = sort(L); } if (!asked) { asked = true; fetch(dataUrl(`${BASE}data/stations.json`)).then((r) => r.json()).then((d) => { stairs = d.entrances.filter((e) => e[3] % 10 === 3).map((e) => e.slice(0, 3)); at = [1e9, 1e9]; }).catch(() => {}); }
-      frame++; if (Math.hypot(x - at[0], y - at[1]) > 4 || way?.key !== known) { at = [x, y]; known = way?.key; want = gather(x, y, way); for (const w of want) w.n = w.d < near * (made.get(w.key)?.lod === 1 ? 1.15 : 1); }
+      L.early?.(); frame++; if (Math.hypot(x - at[0], y - at[1]) > 4 || way?.key !== known) { at = [x, y]; known = way?.key; want = gather(x, y, way); for (const w of want) w.n = w.d < near * (made.get(w.key)?.lod === 1 ? 1.15 : 1); }
       let busy = false; const cells = new Set(over), gone = [...mine]; for (const w of want) {
         let m = made.get(w.key); if (!m) made.set(w.key, (m = { mesh: [undefined, undefined], lod: -1 })); const k = w.n ? 1 : 0; if (m.mesh[k] === undefined && !busy) { m.mesh[k] = build(w.key, w.n, w.f, w.x, w.y, w.cell); busy = true; }
         const use = m.mesh[k] !== undefined ? k : m.mesh[1 - k] !== undefined ? 1 - k : -1; m.used = frame; m.lod = use; if (use < 0) continue; m.mesh.forEach((q, i) => { if (q) q.visible = i === use; }); if (w.cell) cells.add(w.cell); if (w.st) gone.push(w.st);
