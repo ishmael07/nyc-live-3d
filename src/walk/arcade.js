@@ -3,7 +3,7 @@
 // Heights in here are metres over the sea; at the end the bare ground is taken off again, as with the walls of climb/index.js, and the shader puts it back.
 import * as THREE from 'three';
 import { Mason, material, surface } from './icons/kit.js';
-import { AT, FLIGHTS, HIGH, LOW, TERRACE, stepsAt, world } from './climb/built.js';
+import { AT, FLIGHTS, HIGH, KERB, LOW, TERRACE, stepsAt, world } from './climb/built.js';
 import { setCut } from './gfx/cut.js';
 import { hills } from '../height.js';
 const { max, min, hypot, round } = Math, { half: H, front: F, arm: A, back: B, mid: C, narrow, side, wide, foot } = TERRACE, REACH = 760, SOUTH = -103.1, END = -57.6, HEAD = foot - FLIGHTS[0].L, BAYS = 7, PITCH = (2 * H) / BAYS, FACE = F + 0.3, HALL = -75.4, W = narrow / 2;
@@ -55,7 +55,7 @@ export function createArcade({ quality, streets }) {
   const look = (dark) => { const a = material({ low }), m = new THREE.ShaderMaterial({ name: dark ? 'terrace, hall' : 'terrace', defines: { ...a.defines }, uniforms: a.uniforms, vertexShader: a.vertexShader.replace('/*hill:level*/', '/*hill:base w.xy*/'), fragmentShader: dark ? a.fragmentShader.replace('gSun=q.s;', 'gSun=0.;') : a.fragmentShader, toneMapped: false }); m.onBeforeRender = a.onBeforeRender; return m; };
   function make(k) {
     mats ||= [look(false), look(true)]; const M = new Mason({ near: !k, low }), I = new Mason({ near: !k, low }), g = new THREE.Group(); M.plain = I.plain = true; build(M, I); const c = Math.cos(AT[2]), s = Math.sin(AT[2]);
-    [M, I].forEach((q, i) => { const G = q.done(), P = G.attributes.position.array; for (let v = 0; v < P.length; v += 3) { const x = AT[0] + P[v] * c - P[v + 1] * s, y = AT[1] + P[v] * s + P[v + 1] * c; P[v + 2] -= hills.true(x, y); } G.computeBoundingSphere(); const m = new THREE.Mesh(G, mats[i]); m.position.set(AT[0], AT[1], 0); m.rotation.z = AT[2]; m.castShadow = !i; m.receiveShadow = true; m.userData.still = true; m.userData.cast = 0b1111; m.name = `terrace ${i ? 'hall' : 'stone'} ${k ? 'far' : 'near'}`; g.add(m); }); g.visible = false; group.add(g); return g;
+    [M, I].forEach((q, i) => { const G = q.done(), P = G.attributes.position.array; for (let v = 0; v < P.length; v += 3) { const x = AT[0] + P[v] * c - P[v + 1] * s, y = AT[1] + P[v] * s + P[v + 1] * c; P[v + 2] += KERB - hills.true(x, y); } G.computeBoundingSphere(); const m = new THREE.Mesh(G, mats[i]); m.position.set(AT[0], AT[1], 0); m.rotation.z = AT[2]; m.castShadow = !i; m.receiveShadow = true; m.userData.still = true; m.userData.cast = 0b1111; m.name = `terrace ${i ? 'hall' : 'stone'} ${k ? 'far' : 'near'}`; g.add(m); }); g.visible = false; group.add(g); return g;
   }
   return { group,
     update(x, y) { if (dead || !hills.on) return; const d = hypot(x - mx, y - my); if (d > REACH) { if (on >= 0) { on = -1; for (const g of kinds) if (g) g.visible = false; } return; } if (!hills.settled(mx, my, 60)) return; const k = d < (on === 0 ? 170 : 150) ? 0 : 1; kinds[k] ||= make(k); if (k !== on) { on = k; kinds.forEach((g, i) => { if (g) g.visible = i === k; }); } },
