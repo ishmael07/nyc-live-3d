@@ -32,6 +32,10 @@ jobs:
           case "$WHERE" in bronx) n=2;; brooklyn) n=3;; queens) n=4;; staten) n=5;; esac
           code=0; python scripts/solids/roofs.py --boro $n --part "$PART" --workers 4 --minutes 230 || code=$?
           if [ $code = 3 ]; then echo "::notice::Not all tiles are measured yet. Start the same run again, it goes on where it stopped."; echo "more=1" >> "$GITHUB_OUTPUT"; elif [ $code != 0 ]; then exit $code; fi
+      - name: Keep the measured roofs  # so that a later bake with other rules needs no lidar
+        if: ${{ !startsWith(inputs.where, 'outside') }}
+        uses: actions/upload-artifact@v4
+        with: { name: 'roofs-${{ inputs.where }}', path: .cache/solids/roofs/*.pkl, retention-days: 14 }
       - name: Bake
         if: ${{ !steps.roofs.outputs.more }}
         run: if [ "${WHERE#outside}" = "$WHERE" ]; then python scripts/8_solids.py "$WHERE"; else python scripts/8_solids.py x; fi
