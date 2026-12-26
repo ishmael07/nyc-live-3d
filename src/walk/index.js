@@ -4,7 +4,7 @@ import './walk.css';
 import { createPlay } from './play/index.js';
 import { toLngLat } from '../geo.js';
 import { createView } from './view.js';
-import { createStreets } from './streets.js'; import { createLevels } from './levels/index.js';
+import { createHills } from './hills.js'; import { hills } from '../height.js'; import { createStreets } from './streets.js'; import { createLevels } from './levels/index.js';
 import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
 import { createSight } from './eye.js';
@@ -43,14 +43,14 @@ import { LIFT } from '../city/spans.js'; import { viewOf } from './nav/views.js'
 
 export async function createWalk(app) {
   const { map, sc, env, quality, base, buildings, entrances } = app, low = quality === 'low', el = document.getElementById('walk'); stationDetail.low = low;
-  const view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/`, pits: app.looks.entrances }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
+  const land = createHills({ base: `${base}data/map/`, on: /[?&]hills=1/.test(globalThis.location?.search || '') || undefined /* a trial: for everybody they are off */ }), view = createView({ env, quality, city: buildings }), streets = createStreets({ quality, base: `${base}data/map/`, pits: app.looks.entrances, land }), ctl = createControls(el), me = createPlayer({ cam: view.cam }), inp = { x: 0, y: 0, run: false, dx: 0, dy: 0, zoom: 0 };
   view.map = map; view.scene.add(streets.group); let on = false, lastT = 0, time = 0, seen = [1e9, 0], hidden = [], saved = null, probe = 0, told = 0; /* probe, told: which graphics programs failed */ const VP = new THREE.Matrix4(), focus = new THREE.Vector3(), parts = [];
   let wish = 0; // counts what the visitor has asked for: an answer that comes after the next wish is not wanted any more
   const outdoors = { height: (x, y) => walk.stairs?.floor(x, y) ?? streets.height(x, y), tread: (x, y, z) => walk.stairs?.tread(x, y) ?? outdoors.height(x, y, z), collide: (q, r) => { walk.people?.bump(q, r); const own = walk.solids?.near(q[0], q[1]); const hit = streets.collide(q, r, own?.length ? [...walk.traffic.near, ...own] : walk.traffic.near); const a = walk.solids?.collide(q, r), b = walk.icons?.collide(q, r), c = walk.portals?.collide(q, r); return streets.bank(q, r) || a || b || c || hit; }, clear: (...l) => sight.clear(...l), things: (...l) => sight.things(...l), room: 0, top: null }; let ins = null;
   const ctx = { dt: 0, t: 0, eye: view.cam.position, player: me, camera: view.cam, env, weather: view.weather, streets, gaze: createGaze({ near: low ? 20 : 34 }) };
   const handlers = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'keyboard', 'boxZoom'];
   const walk = {
-    view, streets, me, ctl, inside: false, hall: false, riding: null, place: { kind: 'street' }, get active() { return on; },
+    view, streets, me, ctl, land, inside: false, hall: false, riding: null, place: { kind: 'street' }, get active() { return on; },
     enter({ x, y, heading = 1, to = null, stay = true, up }) {
       if (!on) {
         on = true; LIFT.on = !!icons; for (const h of handlers) map[h]?.disable(); map.stop(); saved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
@@ -73,7 +73,7 @@ export async function createWalk(app) {
       if (!on) return; const dt = walk.step /* a fixed step, for pictures on a slow machine */ || lastT ? walk.step || Math.max(0.001, Math.min(0.1, (t - lastT) / 1000)) * (walk.pace ?? 1) : 0.016; lastT = t; time += dt; if (t > probe) { probe = t + 2500; const bad = view.warm.broken(sc.renderer); if (bad.length > told) { told = bad.length; console.error(`this graphics card could not build: ${bad.join(', ')}`); if (!low) { probe = 1e15; app.toast('This graphics card cannot draw the full picture. Loading the simpler one…', 6000); setTimeout(() => app.graphics('low'), 1600); } } } ctx.dt = dt; ctx.t = time; ctx.now = now * 1000; // `now` is in seconds, ctx.now in milliseconds
       ctl.read(inp, dt); me.look(inp); if (ctl.take('view')) me.first = !me.first; if (ctl.take('phone')) phone.toggle(); if (ctl.take('map')) phone.toggle('maps'); if (ctl.take('back')) { if (phone.on) phone.close(); else if (!play.hooks.back()) walk.exit(); } if (!on) return;
       const street = !ins.state; boards3.near.value = !street && !me.first ? 2.6 : 0; if (street) arrival.frame(dt); else if (arrival.waiting) arrival.end(); const hold = street && arrival.hold; if (hold) inp.x = inp.y = 0;
-      ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) me.walk(inp, dt, ground, jump); ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze, openings); ins.draw(now, view.cam); view.square = lamps.square; view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
+      ins.before(dt, now); const jump = ctl.take('jump') && !hold; const ground = play.world || ins.world; const fx = me.x, fy = me.y; if (!play.hooks.steer(inp, dt, jump) && !ins.sit(inp)) { me.walk(inp, dt, ground, jump); land.carry(me, fx, fy); } ins.after(now); const cv = map.getCanvas(); if (!play.hooks.camera(dt, ground, cv.width / cv.height, time)) me.camera(dt, ground, cv.width / cv.height, time); land.follow(me, view.cam, dt, { ride: !!play.vehicle, under: walk.inside }); ctx.gaze.from(view.cam); entrances.look(me.x, me.y, ctx.gaze, openings); ins.draw(now, view.cam); view.square = lamps.square; view.boost = !walk.inside && (ins.state?.kind === 'car' || ins.state?.kind === 'bus') ? 1.3 : 1;
       if (!walk.inside) streets.update(me.x, me.y); for (const g of outside) g.visible = !walk.inside && (!levels.deep || g === levels.group || g === traffic.group || g === scene); /* deep in a tunnel nothing of the street can be seen */ for (const p of parts) if (!walk.inside || !p.group || !outside.includes(p.group)) p.update(ctx, walk.inside); play.hooks.update(ctx, walk.inside); acts(dt); nav.update(dt); hud.update(dt); phone.update(dt);
       if (Math.hypot(me.x - seen[0], me.y - seen[1]) > 5) { seen = [me.x, me.y]; map.jumpTo({ center: toLngLat(me.x, me.y), zoom: 17, pitch: 0, bearing: 0 }); }
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
