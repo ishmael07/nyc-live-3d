@@ -14,9 +14,9 @@ export function createJet({ group, low, env, wind }) {
 void main(){
   float kind=seed.w, mist=step(.86,kind), ring=step(.68,kind)*(1.-mist), v=${SPEED.toFixed(1)}*uK*(.62+.38*sqrt(seed.y)), life=mist>.5?2.6:ring>.5?.55:2.*v/9.81*.93, age=fract(uT/max(life,.05)+seed.x), t=age*life, a=seed.z*6.2832+floor(uT/max(life,.05)+seed.x)*2.4;
   vec2 d=vec2(cos(a),sin(a)); float out0=mix(.16,.62,seed.x*seed.x)*(1.+.5*uK); vec3 p,q; float w,l;
-  if(ring>.5){ float R=.35+1.5*seed.y*uK+.25*seed.x; p=vec3(d*(R+t*1.1),2.1*t*(.5+seed.x)-4.905*t*t); q=vec3(d*1.1,2.1*(.5+seed.x)-9.81*t); w=.05+.10*t; l=1.2; vA=.42*(1.-age); }
+  if(ring>.5){ float R=.35+1.5*seed.y*uK+.25*seed.x; p=vec3(d*(R+t*1.1),2.1*t*(.5+seed.x)-4.905*t*t); q=vec3(d*1.1,2.1*(.5+seed.x)-9.81*t); w=.014+.05*t; l=1.+.9*length(q); vA=.34*(1.-age); }
   else if(mist>.5){ p=vec3(d*(.3+.8*age)+uAir*t*.55,(1.2+4.2*seed.y)*uK+.5*sin(t*2.+a)-1.1*t); q=vec3(0.,0.,1.); w=.5+1.0*age; l=1.; vA=.085*sin(3.14159*age); }
-  else { p=vec3(d*out0*t+uAir*t*t*.22,v*t-4.905*t*t*1.06); q=vec3(d*out0+uAir*t*.44,v-10.4*t); w=.045+.20*age+.05*seed.x; l=1.+.16*length(q); vA=.62*(1.-.62*age)*smoothstep(0.,.03,age)*(1.-smoothstep(.93,1.,age)); }
+  else { p=vec3(d*out0*t+uAir*t*t*.22,v*t-4.905*t*t*1.06); q=vec3(d*out0+uAir*t*.44,v-10.4*t); w=.045+.13*age+.05*seed.x; l=1.35+.17*length(q); vA=.55*(1.-.72*smoothstep(.15,.6,age))*smoothstep(0.,.03,age)*(1.-smoothstep(.93,1.,age)); }
   p.z=max(p.z,-.0)+.03; vW=vec3(uAt.xy+p.xy,uAt.z+p.z); vec4 e=viewMatrix*vec4(vW,1.); vec3 b=(viewMatrix*vec4(q,0.)).xyz; vec2 dir=length(b.xy)>.02?normalize(b.xy):vec2(0.,1.); if(mist>.5) dir=vec2(cos(a),sin(a)); float across=max(w,-e.z*.0012);
   vec2 lay=dir*position.y*across*l+vec2(dir.y,-dir.x)*position.x*across; e.xy+=lay; vH=p.z+lay.y; vU=position.xy; vR=seed.x*17.+floor(age*24.)*.37; vA*=uK>0.?1.:0.; vA*=smoothstep(.25,.9,-e.z); if(mist>.5) vR=-1.;
   /*hill:stand*/gl_Position=projectionMatrix*e; }`,
@@ -32,7 +32,7 @@ void main(){ float r=dot(vU,vU); if(r>1.) discard; float body=1.-r, a=vA*body; i
     push(dz, off) { const k = on ? force(t) : 0, top = height(k); if (!k || off > 0.55 || dz > top || dz < -0.3) return 0; return 750 * k * (1 - max(0, dz) / top) * (1 - off / 0.55) ** 0.5; },
     update(dt, x, y) {
       if (!on) return 0; t += dt; const k = force(t); if (k <= 0 && t > 1 || hypot(on.x - x, on.y - y) > 160) { this.stop(); return 0; } mesh.visible = true; U.uAt.value.set(on.x, on.y, on.z, 0); U.uT.value = t % 1000; U.uK.value = k * (0.97 + 0.03 * Math.sin(t * 9.1)); wind.at(on.x, on.y, air); U.uAir.value.set(air[0], air[1]);
-      const e = env || {}, sky = e.skyColor, sun = max(0, e.sunIntensity || 0), night = e.night || 0; if (sky) U.uSky.value.set(0.52, 0.56, 0.6).multiply(sky).multiplyScalar(1).addScalar(0.02 + 0.05 * night); U.uSun.value.setRGB(1, 0.95, 0.86).multiplyScalar(sun * 0.16); return k;
+      const e = env || {}, sky = e.skyColor, sun = max(0, e.sunIntensity || 0), night = e.night || 0; if (sky) U.uSky.value.set(0.52, 0.56, 0.6).multiply(sky).multiplyScalar(1).addScalar(0.02 + 0.05 * night); U.uSun.value.setRGB(1, 0.95, 0.86).multiplyScalar(sun * 0.07); return k;
     },
     dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); },
   };
