@@ -40,3 +40,22 @@ test('a tree melts between two levels, but not on arrival and never into a pictu
   assert.equal(meltOr(E(3), 0, 0.4, true, true), 'jump'); assert.equal(meltOr(E(3), 0, 9, true, true), 'melt');
   assert.equal(meltOr(E(3), 0, 9, false, true), 'wait'); assert.equal(meltOr(E(2), 3, 0.4, true, false), 'wait'); assert.equal(meltOr(E(2), 3, 9, true, false), 'wait');
 });
+
+test('seen from further off no clump of leaves hangs in the air beside the crown', () => {
+  for (const [name, S] of big) for (const lod of [1, 2]) for (const seed of [3, 14, 25]) { const F = buildTree(S, seed, lod, { street: false }).fine, C = []; for (let i = 0; i < F.w.length; i += F.w[i] ? 1 : 4) if (!F.w[i]) { const at = (k, j) => F.p[(i + j) * 3 + k]; C.push([...[0, 1, 2].map((k) => (at(k, 0) + at(k, 2)) / 2), Math.hypot(at(0, 0) - at(0, 1), at(1, 0) - at(1, 1), at(2, 0) - at(2, 1))]); }
+    const g = C.map((_, i) => i), top = (i) => { while (g[i] !== i) i = g[i]; return i; }, m = {}; for (let i = 0; i < g.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(C[i][0] - C[j][0], C[i][1] - C[j][1], C[i][2] - C[j][2]) < 0.4 * (C[i][3] + C[j][3])) g[top(i)] = top(j); g.forEach((_, i) => { m[top(i)] = (m[top(i)] || 0) + 1; });
+    const few = Object.values(m).filter((n) => n < 4).length; assert.equal(few, 0, `${name}, level ${lod}, seed ${seed}: ${few} loose clumps`); assert.ok(g.length > 60, name); }
+});
+test('shapes and pictures of trees come by the clock, not by the picture', async () => {
+  await import('./lib/hook.mjs'); const { portion } = await import('../src/walk/trees.js'); assert.equal(portion(16.7), 1); assert.equal(portion(8), 1); assert.equal(portion(undefined), 1); assert.equal(portion(50), 3); assert.equal(portion(4000), 6); assert.equal(portion(4000, 4), 4);
+});
+test('snow leaves the crowns after a day and a half, fresh snow is all there', async () => {
+  await import('./lib/hook.mjs'); const { CROWNSNOW, ageOf } = await import('../src/walk/pack.js'), at = (hours) => new Function('uSnow', 'z', `const smoothstep=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); }; return ${CROWNSNOW.replace('uPack.z', 'z')};`)(1, ageOf({ age: hours }));
+  assert.ok(at(0) === 1 && at(6) > 0.98 && at(18) < 0.75 && at(18) > 0.2 && at(40) === 0 && at(150) === 0);
+  const { readFileSync } = await import('node:fs'); for (const f of ['trees', 'far']) { const s = readFileSync(new URL(`../src/walk/${f}.js`, import.meta.url), 'utf8'); assert.ok(s.includes('${CROWNSNOW}'), f); if (f === 'trees') assert.ok(!/uSnow\*over_|uSnow\*\.42|uSnow\*\.6\)/.test(s)); }
+});
+test('on a slope the earth round a tree lies on the ground and its roots reach it on every side', async () => {
+  await import('./lib/hook.mjs'); const THREE = await import('three'), { onHills } = await import('../src/walk/hills.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
+  assert.match(src, /pitM\.userData\.hill = 'drape'/); assert.match(src, /bark\.userData\.hill = 'legs'/);
+  for (const [word, re] of [['drape', /vHill=hillLift\(hillAt\(\(+hq\.xyz\)\.xy\)+;/], ['legs', /hillAt\(\(+hq\.xyz\)\.xy\)[^;]*smoothstep\(\.12,\.95/]]) { const s = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; assert.ok(onHills(s, word)); assert.match(s.vertexShader, re, word); }
+});

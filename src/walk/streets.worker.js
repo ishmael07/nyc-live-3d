@@ -14,6 +14,7 @@ import { works, porches } from './ground/pieces.js';
 import { layOut, layOver } from './ground/lay.js';
 import { litter } from './ground/litter.js';
 import { readFacts, lay, between, pads } from './facts.js';
+import { basins, edges, terraces } from './ground/terraces.js';
 import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
 import { year } from '../year.js';
@@ -57,7 +58,7 @@ const goods = new Map(); function stock(tx, ty) {
 }
 const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   const [d, sd, fd, near2] = await stock(tx, ty).p.finally(() => goods.delete(`${tx}/${ty}`)), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
-  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); const houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
+  if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); terraces(t, F); basins(t, F); edges(F); const houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
   const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
   const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };
@@ -106,7 +107,7 @@ async function chunk(i, j, open = null) {
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
   // the ground and all that lies on it, joined
-  const E = T.F.net.edges, kerbOf = (x, y) => { const q = Math.min(GN, Math.max(0, Math.round(y / H))) * (GN + 1) + Math.min(GN, Math.max(0, Math.round(x / H))), k = E[own.e[q] - 1]?.look?.kerbs; return k ? k[own.o[q] > 0 ? 0 : 1] : KERBS.steel; }, L = porches(T.works.get(cy * CH + cx), T, fronts, { X, Y, low }); L.bits = litter(T, fronts, b, { X, Y, low });
+  const E = T.F.net.edges, kerbOf = (x, y) => { const q = Math.min(GN, Math.max(0, Math.round(y / H))) * (GN + 1) + Math.min(GN, Math.max(0, Math.round(x / H))), k = E[own.e[q] - 1]?.look?.kerbs; return k ? k[own.o[q] > 0 ? 0 : 1] : KERBS.steel; }, L = porches(T.works.get(cy * CH + cx), T, fronts, { X, Y, low }); L.bits = litter(stairs.length ? { ...T, solid: (x, y) => T.solid(x, y) || stairs.some((f) => onFlight(f, x + T.t.x0, y + T.t.y0, 0.1)) } : T, fronts, b, { X, Y, low });
   mesh = layOut(mesh, L, X, Y, kerbOf, low ? 10 : 14); let over = layOver(L, X, Y); if (stairs.length || open?.cuts.length) { // the openings of the stairs, and of the roads that go down
     const holes = [...holesOf(stairs, ox, oy), ...trenches(open?.cuts || [], ox, oy)], [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
     if (over) { over = pierce(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], holes); delete over.ends; if (!over.idx.length) over = null; }

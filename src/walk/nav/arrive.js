@@ -2,7 +2,7 @@
 // So the picture stays dark until the ground is there and the graphics card is ready for it, the visitor is then put on open ground, and as long as walls keep coming it is checked that nobody got shut in by them.
 // Whoever has to wait for more than a moment gets the name of the place, how far it is, and something worth knowing.
 import { createOpen } from './open.js';
-import { onFlight } from '../ground/pits.js';
+import { onFlight, depth, local } from '../ground/pits.js';
 
 const FULL = 10000, BARE = 20000, SLOW = 7000, AGAIN = 20000, CARD = 450, MOST = 30000; // ms: so long one waits for everything near by; and so long for the houses (the ground itself is waited for until it is there); when to say that the street is slow; and how often; when the card with the name comes; how long the graphics card may take
 const KNOW = [['Hold Shift to run, press Space to jump', 'Push the stick further to run'], ['E does what the prompt says: doors, trains, shops, cars', 'Tap the prompt for doors, trains, shops and cars'], ['P opens your phone: map, rides, jobs, money', 'The phone has the map, rides, jobs and your money'], ['V changes between your own eyes and the view behind you', 'The eye button changes between your own eyes and the view behind you'], ['The trains and buses are the real ones, right where they are now', 'The trains and buses are the real ones, right where they are now'], ['Choose a place on the phone map to get a route on the street', 'Choose a place on the phone map to get a route on the street'], ['H stops a cab', 'Walk up to the kerb to stop a cab']];
@@ -36,7 +36,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
   const aim = (p, a) => { const far = open.sees(p[0], p[1]); if (Math.min(far(a), far(a - 0.1), far(a + 0.1)) >= 12) return a; let b = a, most = -1; for (let k = -36; k <= 36; k++) { const q = a + (k * Math.PI) / 36, d = Math.min(far(q), far(q - 0.12), far(q + 0.12), 45) * (1 - Math.abs(k) / 100); if (d > most) { most = d; b = q; } } return b; };
   const place = (x, y, how) => { const p = open.find(x, y, how); if (p) return p; const s = streets.dry(x, y) < 0.3 && streets.shore(x, y); return s ? open.find(s[0], s[1], { how: 'walk' }) || s : null; };
   /** He is on his way down to the subway, in a tunnel or up on a deck: whatever is found out about the sidewalk is no reason to put him there. */
-  const away = () => me.z < -0.12 || me.z > 1 || flights.some((f) => Math.abs(f.x - me.x) < 7 && Math.abs(f.y - me.y) < 7 && onFlight(f, me.x, me.y, 0.05));
+  const away = () => me.z < -0.12 || me.z > 1 || flights.some((f) => Math.abs(f.x - me.x) < 7 && Math.abs(f.y - me.y) < 7 && onFlight(f, me.x, me.y, 0.05) && Math.abs(0.15 - depth(f, local(f, me.x, me.y, spot)[0]) - me.z) < 0.3), spot = [0, 0]; // at the height of the steps there: who floats over the opening is not on his way down
   return {
     open, get waiting() { return !!L; },
     /** Is the picture still covered, and there is not even ground yet? Then nothing has to be drawn. And where drawing is slow, the loading gets as much time in between as a picture took, until everything is there. */
