@@ -8,7 +8,7 @@ import { TOP as S, SLAB, KERBW, depth, foot, local } from './ground/pits.js';
 
 const { min, max, abs, hypot, cos, sin, sign } = Math, clamp = (x, a, b) => max(a, min(b, x)), soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const LOW = 2.1; // what is lower than this is looked over; higher things are walls
-const LENS = 0.22, SHOULDER = 0.55, OVER = 0.95, ROOF = 0.45, NEAR = 2.1, AIM = 1.25, RISE = 1.4, SLIDE = 1.15, FAN = [[0, 1], [0.06, 1], [-0.06, 1], [0.16, 0.8], [-0.16, 0.8], [0.32, 0.45], [-0.32, 0.45], [0.62, 0.2], [-0.62, 0.2]]; // m: room round the lens; beside the player; above the roof of a passing and of a parked car; how far back it stands over a roof; height of the player that should stay in sight; the most it rises and slides. Feelers: angle, weight
+const SOON = [0.08, 0.16, 0.24, 0.32], LENS = 0.22, SHOULDER = 0.55, OVER = 0.95, ROOF = 0.45, NEAR = 2.1, AIM = 1.25, RISE = 1.4, SLIDE = 1.15, FAN = [[0, 1], [0.06, 1], [-0.06, 1], [0.16, 0.8], [-0.16, 0.8], [0.32, 0.45], [-0.32, 0.45], [0.62, 0.2], [-0.62, 0.2]]; // m: room round the lens; beside the player; above the roof of a passing and of a parked car; how far back it stands over a roof; height of the player that should stay in sight; the most it rises and slides. Feelers: angle, weight
 
 /** Where the line a -> b enters and leaves a turned box (grown by e): writes o[0], o[1] in 0..1 and returns true when it crosses it. */
 function through(b, e, ax, ay, bx, by, o) {
@@ -62,6 +62,7 @@ export function createEye() {
       const Z = min(o.z + o.h + 0.16 * (1 - min(1, abs(side[0]) / SHOULDER)) + 0.2 * (1 - soft(0.5, 1.4, d[0])), ceil - 0.24);
       // walls: the feelers in the middle are the lens itself, the others only warn
       const L = o.D * cp + LENS; let wide = o.D * 1.25, goal = o.D; for (const [a, k] of FAN) { const C = cos(a), S = sin(a), bx = -(c * C - s * S), by = -(s * C + c * S), l = k === 1 ? L * 1.25 : L, f = max(0, (wall(X, Y, X + bx * l, Y + by * l) * l - LENS) / max(cp, 0.2)); if (k === 1) wide = min(wide, f); else goal = min(goal, o.D - (o.D - min(o.D, f)) * k); }
+      if (abs(spin) > 0.5) for (const t of SOON) { const a = o.yaw + spin * t, C = cos(a), D = sin(a), f = max(0, (wall(X, Y, X - C * L, Y - D * L) * L - LENS) / max(cp, 0.2)); goal = min(goal, f + max(0, t - 0.12) * 4); } // the view turns: the lens gives way before it gets to the wall, not in one frame when it is there
       const hard = min(o.D, wide), walls = min(goal, hard); // hard: as far as it may stand; wide: as far as it may step back for a moment, to let a post pass
       for (const b of boxes) { const h = b.top - ground; if (b.plate || h > LOW || h < 0.9) continue; // a parked car behind: in front of it where there is room for the lens, otherwise close over its roof; for a runner things go by too fast for that
         if (abs(b.v || 0) > 1 || pace > 3.2) { goal = min(goal, o.D * (0.84 + 0.16 * soft(0, 1, beside(b, X - c * back, Y - s * back)))); continue; } if (!through(b, LENS + 0.12, X, Y, X - c * L, Y - s * L, cut)) continue; const f = (cut[0] * L) / max(cp, 0.2); goal = min(goal, f > 1.5 ? f : NEAR); }
