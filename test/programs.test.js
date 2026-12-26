@@ -30,3 +30,6 @@ test('what a program asks for it is given: the lawns on the walls of the highway
   assert.deepEqual(forgotten({ fragmentShader: 'uniform vec4 uA, uB[4]; uniform float uC; void main(){ gl_FragColor=uA*uB[1]; }', vertexShader: '', uniforms: { uA: 1 } }), ['uB']);
   for (const low of [false, true]) { const l = materials({ low }); for (const [k, v] of Object.entries(l)) for (const p of [v].flat()) if (p?.fragmentShader) assert.deepEqual(forgotten(p), [], `${p.name || k}${low ? ', low' : ''}`); }
 });
+test('the land beyond the loaded streets has the green of the day too: no bright strip behind a lawn in March', async () => {
+  const { FAR, GLSL_FAR } = await import('../src/walk/far.js'), { SEASON } = await import('../src/walk/ground/season.js'); assert.equal(FAR.uLawn, SEASON.uLawn); assert.match(GLSL_FAR, /lawn=mix\(mix\(uLawn\.rgb/);
+});
