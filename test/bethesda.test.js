@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 process.env.HILLS ||= '1'; await import('./lib/hook.mjs');
-const { hills } = await import('../src/height.js'), B = await import('../src/walk/climb/built.js'), F = await import('../src/walk/climb/flights.js'), { build, SOLID } = await import('../src/walk/arcade.js'), { Mason } = await import('../src/walk/icons/kit.js');
+const { hills } = await import('../src/height.js'), B = await import('../src/walk/climb/built.js'), F = await import('../src/walk/climb/flights.js'), { build, SOLID } = await import('../src/walk/arcade.js'), { Mason } = await import('../src/walk/icons/kit.js'), { fromRecords } = await import('../src/walk/gfx/outlines.js'), { parseTones } = await import('../src/walk/mat/tones.js');
 const { AT, FLIGHTS, HIGH, LOW, TERRACE, frame, stepsAt, world } = B; await hills.around(AT[0], AT[1] - 40, 1900);
 const L = (u, v) => hills.land(...world(u, v));
 test('the frame of the terrace goes there and back', () => { for (const [u, v] of [[0, 0], [11, -52], [-24, -100]]) { const q = frame(...world(u, v)); assert.ok(Math.hypot(q[0] - u, q[1] - v) < 1e-6); } });
@@ -23,7 +23,8 @@ test('the stone: whole numbers, every face looks out, light enough far off', () 
 test('the plain blocks of the list are not built', () => { assert.match(readFileSync(new URL('../src/walk/city/chunk.js', import.meta.url), 'utf8'), /TERRACE\.bins/); assert.deepEqual(TERRACE.bins, [1090516, 1091041]); assert.ok(!SOLID.some((r) => r[0] < -18 && r[2] > -18 && r[1] < -45 && r[3] > -45), 'the crowd may use the steps'); });
 test('the shader of the stone lets itself be put on the bare grid, and the hall into the shade', async () => { const { material } = await import('../src/walk/icons/kit.js'), m = material({ low: false }), src = readFileSync(new URL('../src/walk/arcade.js', import.meta.url), 'utf8'); for (const [, a] of src.matchAll(/Shader\.replace\('([^']+)'/g)) assert.ok(m.vertexShader.includes(a) || m.fragmentShader.includes(a), a); assert.equal([...src.matchAll(/Shader\.replace\('/g)].length, 2); });
 test('the light between the houses knows no house where the terrace stands, and the flags lie on the ground', () => {
-  assert.match(readFileSync(new URL('../src/walk/gfx/volume.worker.js', import.meta.url), 'utf8'), /fromRecords\(q\.list\.filter\(\(b\) => !TERRACE\.bins\.includes\(b\.bin\)\)/);
+  const tones = parseTones(JSON.parse(readFileSync(new URL('../public/data/walk/tones.json', import.meta.url), 'utf8'))), house = (bin) => ({ bin, H: 6, wall: 1, type: 0, shops: 0, flags: 0, rings: [[0, 0, 20, 0, 20, 20, 0, 20]] });
+  assert.equal(fromRecords([...TERRACE.bins, 1000001].map(house), 0, 0, tones).length, 1);
   for (let v = -58.7; v < -53; v += 0.1) for (const s of [-1, 1]) for (const u of [10.1, 10.6, 11.2]) { const z = v < -56.4 ? 23.26 + ((v + 58.8) / 2.4) * 0.04 : v < -55.4 ? 23.3 + (v + 56.4) * 0.07 : 23.37; const up = L(s * u, v) - z; assert.ok(up < 0.01, `${s * u} ${v.toFixed(1)}: ${up}`); }
 });
 test('whoever walks gets up and down all three flights, and through no wall and over no balustrade', async () => {
