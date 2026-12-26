@@ -42,6 +42,10 @@ export function createGround(streets) {
         if (!moved) break; hit = true; }
       return hit;
     },
+    /** Does the step from x, y to p lead through a wall? Whoever goes fast or is asked only now and then could be on the other side of it before push() feels it. */
+    through(x, y, p) {
+      const r = find(p[0], p[1]); if (!r) return false; const q = cell(r, p[0], p[1]), W = r.walls, ux = p[0] - x, uy = p[1] - y; for (let n = r.head[q], end = r.head[q + 1]; n < end; n++) { const k = r.items[n]; if (k < 0) continue; const ax = W[k] - x, ay = W[k + 1] - y, dx = W[k + 2] - W[k], dy = W[k + 3] - W[k + 1], D = ux * dy - uy * dx; if (D === 0) continue; const t = (ax * dy - ay * dx) / D, s = (ax * uy - ay * ux) / D; if (t >= 0 && t <= 1 && s >= 0 && s <= 1) return true; } return false;
+    },
     /** The next post in the way within `reach` metres: how far aside one has to step to pass it (left positive), 0 when the way is free. c, s: direction. */
     post(x, y, c, s, reach = 2) {
       const r = find(x + c, y + s); if (!r) return 0; const q = cell(r, x + c, y + s), P = r.c.posts; let best = reach, out = 0;
