@@ -11,7 +11,7 @@ import { year } from '../../../year.js';
 export const sights = SIGHTS.map(([name, lng, lat]) => { const [x, y] = toLocal(lng, lat); return { name, x, y }; }), stories = () => openStories(toLocal);
 const MEAN = [33, 35, 42, 53, 63, 72, 77, 76, 69, 57, 48, 39], DAY = typeof Intl === 'undefined' ? null : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
 /** What it is likely to be outside, in Fahrenheit: the month, the hour and the sky. */
-export const degrees = (month, hour, W = {}) => { const f = MEAN[month] + 9 * Math.cos(((hour - 15) / 24) * Math.PI * 2) + (W.rain > 0.3 ? -5 : 0) + (W.cloud < 0.35 && hour > 9 && hour < 18 ? 3 : 0); return W.snow > 0.2 ? Math.min(f, 31) : f; };
+export const degrees = (month, hour, W = {}) => { if (Number.isFinite(W.temp)) return W.temp * 1.8 + 32; /* the weather knows it: walk/weather.js */ const f = MEAN[month] + 9 * Math.cos(((hour - 15) / 24) * Math.PI * 2) + (W.rain > 0.3 ? -5 : 0) + (W.cloud < 0.35 && hour > 9 && hour < 18 ? 3 : 0); return W.snow > 0.2 ? Math.min(f, 31) : f; };
 /** Trouble on the lines that stop near here: the letter of the first one with an alert that says so. */
 export const trouble = (alerts, routes) => { for (const r of routes || []) for (const a of alerts(r)) if (/delay|suspend|no .{0,30}(service|trains)|slow|skip/i.test(a.header || '')) return r; return ''; };
 export function createHere(play, you) {

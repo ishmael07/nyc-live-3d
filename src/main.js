@@ -45,7 +45,7 @@ let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent =
 
 async function boot() {
   let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
-  const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.choice } : null) });
+  const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.held } : null) });
   addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
   const lighting = { get mode() { return daytime.light; } }; { const v = stay.kept?.light || params.get('light'); if (v) daytime.show(v); } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
   let real = null; // the photographed city, while it is switched on
@@ -329,7 +329,7 @@ async function boot() {
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
   $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
-  lightButtons($('v-light'), $('v-lit'));
+  lightButtons($('v-light'), $('v-lit')); import('./walk/daypanel.js').then((m) => m.dayRow($('v-day'), $('v-seas'), { walk: () => walk })).catch(() => {}); // season, date and weather
   setInterval(() => { if (!document.hidden && (daytime.mode === 'cycle' ? !walk?.active : ++minutes % 15 === 0)) relight(); }, 4000); let minutes = 0;
   // ------------------------------------------------------------------ real city and Street View (Google)
   let hiddenBase = [], restT = 0;

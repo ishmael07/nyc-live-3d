@@ -5,7 +5,7 @@ import { lift, starsAt, planetsAt, toGround, days, tint } from './gfx/heavens.js
 import { GLSL_CLOUDS, createClouds } from './gfx/clouds.js';
 import { W, OUT2 } from './shade.js';
 
-export const DOME = /* glsl */ `varying vec3 vD; uniform sampler2D tSky; uniform vec3 uSunV, uSunE; uniform float uLive; // uLive: how much livelier than the table: a photo of a blue sky is, one of a sunset is colourful enough
+export const DOME = /* glsl */ `varying vec3 vD; uniform sampler2D tSky; uniform vec3 uSunV, uSunE; uniform float uLive; uniform vec4 uFlash; // uLive: how much livelier than the table: a photo of a blue sky is, one of a sunset is colourful enough. uFlash: where lightning lights the clouds from within, how strongly
 uniform vec4 uSunD, uMoon; uniform vec3 uSunC, uMoonS, uMoonN, uMoonC; uniform vec2 uMoonK; // the sun one sees: where, how flat the air has pressed it, how bright | the moon: where, half its width; towards its sun; its north; how bright; the light the earth throws on its dark side, how flat
 ${GLSL_SKY}
 ${GLSL_CLOUDS}
@@ -18,7 +18,7 @@ void main(){
   #ifdef TWO
     gB=vec4(.5,.5,1.,0.);
   #endif
-  vec3 d=normalize(vD), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,uLive),0.); c=cloudy(d,c);
+  vec3 d=normalize(vD), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,uLive),0.); c=cloudy(d,c); if(uFlash.w>0.){ float n=texture2D(tCi,d.xy/(.35+d.z)*.31).r, k=(.10+1.1*exp(-7.*(1.-dot(d,uFlash.xyz))))*(.35+1.1*n*n); c+=(c*2.+vec3(.78,.86,1.05)*(1.-.8*gThru))*uFlash.w*k; }
   #ifdef DISC
   float mu=dot(d,uSunD.xyz);
   if(uSunC.x>0.&&mu>.97){ vec3 r=normalize(vec3(-uSunD.y,uSunD.x,0.)), u=cross(uSunD.xyz,r); u*=sign(u.z); vec2 q=vec2(dot(d,r),dot(d,u)/uSunD.w)/.00465; float e=length(q), w=fwidth(e)*.7; c+=(uSunC*(1.-.45*(1.-sqrt(max(1.-e*e,0.))))*smoothstep(1.+w,1.-w,e)+uSunC*(.008*exp((mu-1.)*12000.)+.0014*exp((mu-1.)*900.)))*gThru*smoothstep(-.006,-.001,d.z); } // the sun itself and the glow close around it
@@ -42,7 +42,7 @@ ${GLSL_SKY}
 ${GLSL_CLOUDS}
 void main(){ vec2 u=vUv*2.-1., q=vec2(u.x+u.y,u.x-u.y)*.5; vec3 d=normalize(vec3(q,1.-abs(q.x)-abs(q.y)+1e-4)), c=skyAt(d); c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,uLive),0.); c=cloudy(d,c); gl_FragColor=vec4(max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,.83333),0.),1.); }`; // as pale as the table: who reads either of them makes it livelier himself
 export function createSky(low, ultra = false) {
-  const air = [1, 1, 1], clouds = createClouds({ low, ultra, S: W.uCloudS }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uT: { value: 0 }, uLive: { value: 1.2 }, uSunD: V4(0, 0, 1, 1), uSunC: V3(), uMoon: V4(0, 0, -1, 0.0045), uMoonS: V3(1, 0, 0), uMoonN: V3(0, 0, 1), uMoonC: V3(), uMoonK: { value: new THREE.Vector2(0, 1) }, ...clouds.U };
+  const air = [1, 1, 1], clouds = createClouds({ low, ultra, S: W.uCloudS }), V4 = (...a) => ({ value: new THREE.Vector4(...a) }), V3 = (...a) => ({ value: new THREE.Vector3(...a) }), U = { tSky: { value: null }, uSunV: W.uSunV, uSunE: W.uSunE, uT: { value: 0 }, uLive: { value: 1.2 }, uFlash: V4(0, 0, 1, 0), uSunD: V4(0, 0, 1, 1), uSunC: V3(), uMoon: V4(0, 0, -1, 0.0045), uMoonS: V3(1, 0, 0), uMoonN: V3(0, 0, 1), uMoonC: V3(), uMoonK: { value: new THREE.Vector2(0, 1) }, ...clouds.U };
   const vs = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); /*hill:none*/gl_Position=p.xyww; gl_Position.z*=.9999999; }';
   const mat = (defines, two) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: vs, fragmentShader: (two ? OUT2 : '') + DOME, side: THREE.BackSide, depthWrite: false, toneMapped: false });
   const geo = new THREE.SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), dome = new THREE.Mesh(geo, mat(low ? { DISC: 1 } : { DISC: 1, CLOSE: 1 }, true)); dome.frustumCulled = false; dome.renderOrder = 50;
@@ -56,7 +56,7 @@ export function createSky(low, ultra = false) {
   return { dome, probe, U, clouds, picture, programs: [...clouds.programs, picture.material], stars,
     dusk: clouds.dusk,
     /** One step per frame of the clouds and of the picture for the mirrors. sun: where it really stands. */
-    update(r, paint, sun, w, eye, dt, fresh) { clouds.update(r, paint, sun, w, eye, dt, fresh); const n = P / 16, all = first || fresh; seen.scissor.set(0, all ? 0 : row * n, P, all ? P : n); paint(r, picture.material, seen); row = (row + 1) % 16; first = false; },
+    update(r, paint, sun, w, eye, dt, fresh) { const F = U.uFlash.value, f = w.flash || 0; if (f > 0.002) { const q = w.flashAt; F.set(q.x, q.y, 1400 + 0.25 * q.far, 0).normalize(); F.w = f * w.flashLight; } else F.w = 0; clouds.update(r, paint, sun, w, eye, dt, fresh); const n = P / 16, all = first || fresh; seen.scissor.set(0, all ? 0 : row * n, P, all ? P : n); paint(r, picture.material, seen); row = (row + 1) % 16; first = false; },
     /** For every picture: where sun, moon and stars stand and how bright they look. env: as in env.js; beam: light of the free sun; unit: the picture's units per lux; */
     place(env, beam, unit) {
       const a = env.altDeg, h = ((a + lift(a)) * Math.PI) / 180, l = beam[0] * 0.2126 + beam[1] * 0.7152 + beam[2] * 0.0722, k = 60 * Math.min(1, 1.1 / Math.max(l, 1e-6)) * clouds.c.far /* behind a deck that rains nobody sees it, not even low in the west */; U.uSunD.value.set(Math.cos(env.az) * Math.cos(h), Math.sin(env.az) * Math.cos(h), Math.sin(h), Math.max(0.78, 1 + (lift(a + 0.2) - lift(a - 0.2)) / 0.4)); U.uSunC.value.set(beam[0] * k, beam[1] * k, beam[2] * k);
