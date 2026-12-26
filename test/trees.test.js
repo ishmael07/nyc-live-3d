@@ -33,3 +33,10 @@ test('the straw round a trunk is no yellower than dry grass', async () => {
   const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
   const m = /so=mix\(so,vec3\(([.\d]+),([.\d]+),([.\d]+)\)\*\(\.55\+\.9\*dot\(g\.rgb/.exec(src); assert.ok(m, 'the turf gives brightness only'); assert.ok(m[1] / m[3] < 1.8);
 });
+
+test('a tree melts between two levels, but not on arrival and never into a picture that is not there', async () => {
+  await import('./lib/hook.mjs'); const { meltOr } = await import('../src/walk/trees.js'), E = (l, t = 0) => ({ l, to: 3, t });
+  assert.equal(meltOr(E(3), 3, 9, true, true), ''); assert.equal(meltOr(E(3, 5), 1, 9, true, true), '', 'one at a time');
+  assert.equal(meltOr(E(3), 0, 0.4, true, true), 'jump'); assert.equal(meltOr(E(3), 0, 9, true, true), 'melt');
+  assert.equal(meltOr(E(3), 0, 9, false, true), 'wait'); assert.equal(meltOr(E(2), 3, 0.4, true, false), 'wait'); assert.equal(meltOr(E(2), 3, 9, true, false), 'wait');
+});
