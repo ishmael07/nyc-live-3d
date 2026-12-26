@@ -25,7 +25,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]; q = raw(a[0]); views = (a[2] if len(a) > 2 else 'fl,side,br,front,back,lamp').split(','); paint = tuple(map(float, a[3].split('/'))) if len(a) > 3 else (.09, .11, .14); W = int(os.environ.get('WIDE', 640)); ims = []
     for v in views:
         if v[0] == '@':
-            import photo; c = photo.camera(a[0], v[1:]); im = Image.open(photo.find(a[0], v[1:])).convert('RGB'); w, h = c.size; o = Image.fromarray(render(q, [(c.e, c.e + c.R[2] * 5, 2 * np.degrees(np.arctan(w / 2 / c.f)), (w // 2 * 2, h // 2 * 2))], paint)[0]).rotate(np.degrees(np.arcsin(c.R[0][2])), Image.BILINEAR)
+            import photo; c = photo.camera(a[0], v[1:]); im = Image.open(photo.find(a[0], v[1:])).convert('RGB'); w, h = c.size; z = min(1, W / w); o = Image.fromarray(render(q, [(c.e, c.e + c.R[2] * 5, 2 * np.degrees(np.arctan(w / 2 / c.f)), (int(w * z) // 2 * 2, int(h * z) // 2 * 2))], paint)[0]).rotate(np.degrees(np.arcsin(c.R[0][2])), Image.BILINEAR)
             for i in (im, o): i = i.convert('RGB'); s = min(W / i.width, int(W * .6) / i.height); k = i.resize((int(i.width * s), int(i.height * s)), Image.LANCZOS); p = Image.new('RGB', (W, int(W * .6))); p.paste(k, ((W - k.width) // 2, 0)); ims.append(np.asarray(p))
         else: ims += render(q, [v], paint, W, int(W * .6))
     grid(ims, int(os.environ.get('COLS', 2)), a[1]) if len(ims) else 0
