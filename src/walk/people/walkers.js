@@ -166,9 +166,10 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
   }
   /** Somebody new, dressed like nobody close by: of a few people the one whose double is farthest away, clothes first, then the face. */
   const up = (l) => l.hood === 2, wet = () => { let n = 0, h = 0; for (const o of list) { n++; if (o.hood) h++; } return h < n * 0.24; }; // in the rain about every fourth has the hood up
+  const LATER = 'top way v gone d due mad over hit tries push stuck age vy vx vo sub lead slot hid leave cross halt with corner k leg lat dir dry asked pit behind edge road tin node wait side2 pal back said words hasten hy hx'.split(' '); /* what they get later is there from the start: thirty different makes of object threw the compiled code away again and again */
   function fresh(x, y) {
     let best = null, bv = -1; for (let k = 0; k < 7; k++) { const w = sky.rain > 0.25 && !(sky.T > 17) && k < 2 && wet() ? make(rnd(), up) : make(); let v = 30; for (let j = 0; j < 2; j++) for (const o of j ? api.still : list) { if (o.base ? o.base !== w.base : o.look !== w.look) continue; const d = max(abs(o.x - x), abs(o.y - y)); if (o.set === w.set) v = min(v, d); else if (d < 16) v = min(v, 9 + d); } if (v > bv) { bv = v; best = w; } if (v >= 25) break; }
-    best.luck = rnd(); best.open = best.ex = best.ey = best.ux = best.uy = 0; best.pace = 1; return best;
+    best.luck = rnd(); best.open = best.ex = best.ey = best.ux = best.uy = 0; best.pace = 1; for (const k of LATER) if (!(k in best)) best[k] = undefined; return best;
   }
   /** Friends, couples, colleagues: whoever comes along walks beside or just behind the first. */
   function mate(w, i) {
