@@ -4,9 +4,9 @@
 // MELT   the last finished picture lies over the new one and fades, when hour, weather or place jump
 export const SANE = 'bool odd(vec3 c){ return !(abs(c.r)+abs(c.g)+abs(c.b)<1e6); }';
 /** Colour between the points of the old picture, the fourth number (what kind of thing stands there, how many frames agree) from the nearest one: codes have no mean. */
-export const CARRY = `varying vec2 vUv; uniform sampler2D t; ${SANE} void main(){ vec4 c=texture2D(t,vUv); ivec2 s=textureSize(t,0); c.a=texelFetch(t,min(ivec2(vUv*vec2(s)),s-1),0).a; if(odd(c.rgb)) c.rgb=vec3(0.); gl_FragColor=c; }`;
+export const CARRY = `varying vec2 vUv; uniform sampler2D t; ${SANE} void main(){ vec4 c=texture2D(t,VQ(vUv)); ivec2 s=SQ(t); c.a=texelFetch(t,min(ivec2(vUv*vec2(s)),s-1),0).a; if(odd(c.rgb)) c.rgb=vec3(0.); gl_FragColor=c; }`;
 /** The same for two pictures at once. */
-export const CARRY2 = 'varying vec2 vUv; uniform sampler2D t, t1; layout(location=1) out highp vec4 gT; void main(){ gl_FragColor=texture2D(t,vUv); gT=texture2D(t1,vUv); }';
+export const CARRY2 = 'varying vec2 vUv; uniform sampler2D t, t1; layout(location=1) out highp vec4 gT; void main(){ gl_FragColor=texture2D(t,VQ(vUv)); gT=texture2D(t1,VQ(vUv)); }';
 export const MELT = 'varying vec2 vUv; uniform sampler2D t; uniform float uK; void main(){ gl_FragColor=vec4(texture2D(t,vUv).rgb,uK); }';
 const { max, min, abs, hypot, PI } = Math;
 /** Does the light or the place jump from one picture to the next? Two snapshots { x, y, inside, alt (sun, degrees), night, white, wet, rain, snow, cloud, fog }. → 0: no, 'light': something chosen by a button, 'place': set down somewhere else */
