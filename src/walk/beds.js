@@ -18,7 +18,7 @@ export const MAKE = {
   tulip(low) { const k = new Kit(); places(low ? 12 : 30, 3).forEach(([x, y], i) => { const h = 0.24 + 0.12 * rnd(i, 1), lx = (rnd(i, 2) - 0.5) * 0.06, ly = (rnd(i, 3) - 0.5) * 0.06; stem(k, x, y, h, lx, ly); for (let j = 0; j < (low ? 2 : 3); j++) { const a = rnd(i, j, 4) * 6.283, t = 0.8 + 0.4 * rnd(i, j, 5); k.set(rgb(0.072 * t, 0.118 * t, 0.066 * t), 0.6); blade(k, [x, y, 0], [cos(a) * 0.09, sin(a) * 0.09, 0.20 + 0.05 * rnd(i, j, 6)], 0.016, 0.03); } if (i % 7 === 6) { k.set(rgb(0.60, 0.46, 0.03), 0.6); for (let j = 0; j < 6; j++) blade(k, [x + lx, y + ly, h], [cos(j * 1.047) * 0.034, sin(j * 1.047) * 0.034, 0.008], 0.011); cup(k, x + lx, y + ly, h, 0.011, 0.022, [0.62, 0.30, 0.02], 6); } else cup(k, x + lx, y + ly, h, 0.024, 0.052, TULIP[i % 5 < 3 ? 0 : (i * 3) % 5], low ? 5 : 6); }); return k.done(); },
   crocus(low) { const k = new Kit(); places(low ? 14 : 40, 8).forEach(([x, y], i) => { const h = 0.045 + 0.03 * rnd(i, 1); for (let j = 0; j < 3; j++) { const a = rnd(i, j, 4) * 6.283; k.set(rgb(0.060, 0.105, 0.040), 0.6); blade(k, [x, y, 0], [cos(a) * 0.05, sin(a) * 0.05, 0.07], 0.003, 0.02); } cup(k, x, y, h * 0.6, 0.013, 0.042, CROCUS[Math.floor(rnd(i, 7) * 3)], low ? 4 : 6); }); return k.done(); },
   mum(low) { return mound(low, MUM, 7, 0.17, 84, 0.0135, 34); },
-  begonia(low) { return mound(low, BEGONIA, 9, 0.13, 26, 0.0105, 54); },
+  begonia(low) { return mound(low, BEGONIA, 9, 0.16, 38, 0.0125, 64); },
 };
 /** Round plants with many heads: leaves that stand out of a dome, flowers on top of them. */
 function mound(low, C, n, R, heads, r, leaves) {
