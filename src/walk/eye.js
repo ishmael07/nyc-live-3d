@@ -34,6 +34,8 @@ export function createWell() {
     },
     /** The ground under the lens where the sidewalk lies over the stairs, else null. */
     floor(x, y) { if (!f || z > LID + 1.3) return null; local(f, x, y, p); return p[0] >= f.end && abs(p[1]) < f.half + KERBW ? S - depth(f, p[0]) : null; },
+    /** How high the lens has to be at (x, y) to see over the sign at the far end of the opening (it is a solid board, live/entrances.js) what is at the height A of the player at (X, Y). */
+    over(X, Y, A, x, y, g) { const f = W.on || g; if (!f || A > RAIL + 0.4) return -9; local(f, X, Y, p); local(f, x, y, q); const e = f.L / 2, d = q[0] - e; if (p[0] > e - 0.3 || d < -0.45) return -9; const t = d > 0 ? (e - p[0]) / (q[0] - p[0]) : 1; if (abs(p[1] + (q[1] - p[1]) * t) > f.half + 0.25) return -9; return (A < RAIL ? A + (RAIL + 0.1 - A) / t : RAIL + 0.1) + min(0, d) * 2.4; },
     /** How high the lens may be at (x, y) so that it sees the player at (X, Y, Z) under the edge, and under the sign over the way in. */
     lid(X, Y, Z, x, y) {
       if (!f) return 1e9; let o = 1e9; local(f, X, Y, p); local(f, x, y, q); const du = q[0] - p[0], lo = LID - 0.16; if (edge < 1 && z < LID + 1.3 && p[0] < f.end + 0.3 && q[0] > f.end - 0.6) { const t = q[0] > f.end ? clamp((f.end - p[0]) / (du || 1), 0.2, 1) : 1; o = (Z > lo ? Z - (Z - lo) / t : lo) + 2 * max(0, f.end - q[0]); } else if (p[0] >= f.end + 0.3) o = lo;
@@ -84,7 +86,7 @@ export function createEye() {
       } else { slip[0] = aside; slip[1] = 0; }
       const x = bx + s * slip[0], y = by - c * slip[0];
       // roofs below and things that hang above: over the one, under the other
-      let base = (well.floor(x, y) ?? world.height(x, y, o.z)) + 0.26, over = -9; const lid = well.lid(X, Y, Z, x, y); let under = min(ceil - 0.18, lid); const aim = ground + AIM, soon = o.yaw + spin * 0.1, xs = x + (c - cos(soon)) * far, ys = y + (s - sin(soon)) * far; for (const b of boxes) {
+      let base = (well.floor(x, y) ?? world.height(x, y, o.z)) + 0.26, over = -9; const lid = well.lid(X, Y, Z, x, y); if (lid > 1e8) over = well.over(X, Y, ground + AIM, x, y, world.soon?.(o.x, o.y)); let under = min(ceil - 0.18, lid); const aim = ground + AIM, soon = o.yaw + spin * 0.1, xs = x + (c - cos(soon)) * far, ys = y + (s - sin(soon)) * far; for (const b of boxes) {
         const t = b.top; if (t - ground > LOW) continue; const q = min(beside(b, x, y), beside(b, xs, ys)), /* also where the lens will be in a moment, when the view turns fast */ v = abs(b.v || 0), fast = v > 1 || pace > 3.2; if (q < 1.1 + v * 0.3) over = max(over, t + (b.plate ? 0.24 : fast ? OVER * min(1, (t - ground) / 1.4) : ROOF) - (fast ? 1.2 : 1.8) * max(0, q - v * 0.22)); if (beside(b, x, y) < 0.1) base = max(base, t + 0.17);
         if (!b.plate && through(b, 0.1, X, Y, x, y, cut) && cut[1] > 0.1) over = max(over, aim + (t + 0.1 - aim) / max(cut[0], 0.24));
       }
