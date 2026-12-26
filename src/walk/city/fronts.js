@@ -29,17 +29,18 @@ export function corners(walls) {
 const MADE = new WeakMap(), once = (A, key, f) => { let m = MADE.get(A); if (!m) MADE.set(A, (m = new Map())); let q = m.get(key); if (!q) m.set(key, (q = f())); return q; };
 /** Windows as tall as the storey lets them, a band of stone over each row of them instead of a stone over each one. No two makes of window share all their numbers: the flat walls find the measures again by them (relief.js). */
 const BROW = { RWB: { w: 0.88, h: 1.9, sill: 0.94, reveal: 0.12 }, NGQ: { w: 0.96, h: 1.98, sill: 0.96, reveal: 0.18 }, TNL: { w: 0.92, h: 1.88, sill: 0.98, reveal: 0.12 } };
-const brow = (type) => (A) => ({ ...A, win: BROW[type], lintel: undefined, brow: true, band: { every: 1, h: 0.27, out: 0.05 } });
+const TALL = 0.3; // in high storeys the windows are higher, so that the band still lies close over them
+const brow = (type, more = 0) => (A) => ({ ...A, win: { ...BROW[type], h: BROW[type].h + more }, lintel: undefined, brow: true, band: { every: 1, h: 0.27, out: 0.05 } });
 /** Flats with a brick parapet under a stone coping where the older ones have a cornice of sheet metal. */
 const crested = (A) => ({ ...A, win: { ...A.win, h: 1.82 }, cornice: undefined, above: 0, parapet: 0.95, crest: true });
 /** Brick down to the sidewalk: no base of stone. */
 const plain = (A) => ({ ...A, base: undefined, baseF: undefined });
 /** Every set of measures that is made here, for whoever has to know a house again by its windows: f(type, A) gives [name, measures]. */
-export const makes = (type, A) => [...(BROW[type] ? [['brow', once(A, 'brow', () => brow(type)(A))]] : []), ...(type === 'TNL' ? [['crest', once(A, 'crest', () => crested(A))]] : [])];
+export const makes = (type, A) => [...(BROW[type] ? [['brow', once(A, 'brow', () => brow(type)(A))], ['tall', once(A, 'tall', () => brow(type, TALL)(A))]] : []), ...(type === 'TNL' ? [['crest', once(A, 'crest', () => crested(A))]] : [])];
 /** Measures of one house as its row has them. b: the record or what layout() is told about a wall; seed: number of the building; A: the measures of its type and form. */
 export function frontOf(type, b, seed, A) {
   if (!A || A.curtain) return A; const early = (b.year || 1900) < 1916; let Q = A;
-  if (type === 'TNL' && b.form === 20) Q = makes(type, Q)[1][1]; else if (BROW[type] && A.win && early && shared(b, seed, 1) < (type === 'RWB' ? 0.7 : type === 'NGQ' ? 0.3 : 0.35)) Q = once(Q, 'brow', () => brow(type)(A));
+  if (type === 'TNL' && b.form === 20) Q = makes(type, Q).at(-1)[1]; else if (BROW[type] && A.win && early && shared(b, seed, 1) < (type === 'RWB' ? 0.7 : type === 'NGQ' ? 0.3 : 0.35)) Q = makes(type, Q)[b.H - (b.rise || 0) > (b.floors || 1) * 3.45 ? 1 : 0][1];
   if (/^(RWB|NGQ)$/.test(type) && early && shared(b, seed, 6) < 0.8) Q = once(Q, 'cellar', () => ({ ...Q, cellar: true, base: undefined })); // the storey under the parlour floor is of brownstone, whatever stands above it
   if (early && /^(RWB|NGQ|TNL)$/.test(type) && shared(b, seed, 5) < 0.33) Q = once(Q, 'round', () => ({ ...Q, round: true })); // round heads on the top floor
   if (/^(PWA|TNL)$/.test(type) && !b.two && shared(b, seed, 2) < 0.5) Q = once(Q, 'plain', () => plain(Q)); return Q;
