@@ -105,8 +105,8 @@ const address = (no) => (no >= 100000 ? `${floor((no - 100000) / 100)}-${String(
 /** Small windows high in the gables and on the dormers. */
 function attics(h, add) {
   if (!SMALL.test(h.type)) return; const E = ends(h), put = (at, n, y, w, hh) => { const W = { ax: at[0], ay: at[1], tx: -n[1], ty: n[0], L: 1, i: 90 }; add({ p: 'attic', x: 0, y, z: 0.005, w, h: hh, d: 0.05, c: 'sash', f: 0, s: (h.bin % 97) / 97 }, null, W); };
-  for (const g of E.gables) { if (g.rise < 1.5 || g.half < 1.7) continue; const x = g.at[0] + g.n[0] * 0.5, y = g.at[1] + g.n[1] * 0.5; if (inside(h.rings[0], x, y)) continue; const hh = min(1.05, g.rise * 0.42); put(g.at, g.n, g.eave + g.rise * 0.2, min(0.75, g.half * 0.3), hh); }
-  for (const d of E.dormers) put([d.at[0] + d.n[0] * 0.004, d.at[1] + d.n[1] * 0.004], d.n, d.z + 0.2, 0.82, min(1.45, d.top - d.z - 0.75) - 0.18);
+  for (const g of E.gables) { if (g.rise < 1.5 || g.half < 1.7) continue; const x = g.at[0] + g.n[0] * 0.5, y = g.at[1] + g.n[1] * 0.5; if (inside(h.rings[0], x, y)) continue; const hh = min(1.05, g.rise * 0.42); if (g.pair) { for (const s of [-1, 1]) put([g.at[0] - g.n[1] * s * 0.62, g.at[1] + g.n[0] * s * 0.62], g.n, g.eave + 0.35, 0.86, min(1.3, g.rise * 0.42)); continue; } put(g.at, g.n, g.eave + g.rise * 0.2, min(0.75, g.half * 0.3), hh); }
+  for (const d of E.dormers) if (d.wide) for (const s of [-1, 1]) put([d.at[0] + d.n[0] * 0.004 - d.n[1] * s * d.wide * 0.45, d.at[1] + d.n[1] * 0.004 + d.n[0] * s * d.wide * 0.45], d.n, d.z + 0.1, d.wide * 0.72, min(1.3, (d.top - d.z) * 0.62) - 0.22); else put([d.at[0] + d.n[0] * 0.004, d.at[1] + d.n[1] * 0.004], d.n, d.z + 0.2, 0.82, min(1.45, d.top - d.z - 0.75) - 0.18);
 }
 /** Now and then a bare wall above a lower neighbour still carries the lettering of a firm that is long gone. */
 function paintedWall(h) {

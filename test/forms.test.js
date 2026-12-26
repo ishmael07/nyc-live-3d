@@ -1,12 +1,13 @@
 // The kinds of houses within a type (`form` of the record): made by hand in fixtures/forms.mjs, so that nothing has to be baked first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FORM, BITS, shapeOf } from '../src/walk/city/forms.js';
+import { FORM, BITS, shapeOf, ahead } from '../src/walk/city/forms.js';
 import { DIM, TYPES } from '../src/walk/city/grammar.js';
 import { KIND, KID } from '../src/walk/city/parts.js';
 import { HOUSE } from '../src/walk/city/parts-house.js';
 import { FRONT } from '../src/walk/city/parts-front.js';
 import { SHOP } from '../src/walk/city/parts-shop.js';
+import { plan, dress } from '../src/walk/city/walls.js';
 import { buildChunk, TONES } from '../src/walk/city/chunk.js';
 import { SPEC, every, row, slope } from './fixtures/forms.mjs';
 
@@ -27,4 +28,17 @@ test('two walls by the record: brick or stone up to the height it names, the oth
       assert.ok(Math.abs(zone(o, i) - 2.9) < 0.02, `${name} ${zone(o, i)}`); assert.equal((o.bld[i * 24 + 14] >>> 28) & 1, bricks); assert.equal(o.bld[i * 24] >>> 24, q.bld[i * 24] >>> 24, 'the wall above stays what it is'); if (!bricks) assert.equal(o.bld[i * 24 + 7] >>> 24, TONES.tones[two].layer);
     });
   }
+});
+const SMALLS = Object.keys(SPEC).filter((k) => /FRM|BRH|INF|RWB/.test(SPEC[k].t)), planned = (l) => l.map((b) => plan(b, 0, 0, 46)), main = (h) => h.walls.find((w) => w.main);
+test('a row agrees: one kin has one roof, one porch, one strip of slate; another kin may have others', () => {
+  const kinds = new Map(); for (const name of SMALLS) for (let kin = 1; kin < 41; kin++) { const H = planned(row(name, { kin, n: 4 })), say = (h) => JSON.stringify([h.wish?.porch && [h.wish.porch.sort, h.wish.porch.depth, h.wish.porch.gable, h.wish.porch.craft], !!h.b.look?.crown, !!h.b.look?.pent, !!h.b.look?.bay, !!h.b.look?.balcony, h.A.win, h.A.fence, h.st.n]); for (const h of H) assert.equal(say(h), say(H[0]), `${name}, kin ${kin}`); if (!kinds.has(name)) kinds.set(name, new Set()); kinds.get(name).add(say(H[0])); }
+  for (const k of ['PWB', 'SUN', 'GAB', 'SIT', 'TUD', 'CAPE', 'FSQ']) assert.ok(kinds.get(k).size > 2, `${k}: all rows alike`);
+});
+test('two houses of a pair or a row have their doors side by side', () => { for (const name of ['PWB', 'SIT', 'TUD', 'GAB']) { const H = planned(row(name)), at = (h) => { const w = main(h), d = dress(h, w).doorAt; return w.ax + w.tx * d.x; }; if (SPEC[name].gap && !SPEC[name].pairs) { const s = H.map((h) => dress(h, main(h)).doorAt.x > main(h).L / 2); assert.ok(s.every((v) => v === s[0]), name); } else assert.ok([1, 2].some((i) => Math.abs(at(H[i]) - at(H[i - 1])) < 3.4), name); } });
+test('door and windows stand on every front, whatever the row has drawn; the porch covers the front and nothing sticks out of the wall it belongs to', () => {
+  for (const name of SMALLS) for (let kin = 1; kin < 31; kin++) for (const b of row(name, { kin, n: 2 })) { const h = plan(b, 0, 0, 46), w = main(h), o = dress(h, w), tag = `${name}, kin ${kin}`, p = o.porch, door = o.parts.filter((q) => /^door[12]$/.test(q.p)); assert.ok(door.length === 1 || name === 'SPLIT', `${tag}: ${door.length} doors`); assert.ok(o.parts.filter((q) => /^(win|attic)/.test(q.p)).length > 0, `${tag}: windows`); for (const q of o.holes) assert.ok(q[0] > -0.01 && q[2] < w.L + 0.01 && q[2] > q[0] && q[3] > q[1], tag); for (const a of o.holes) for (const c of o.holes) if (a !== c) assert.ok(a[0] >= c[2] || c[0] >= a[2] || a[1] >= c[3] || c[1] >= a[3], `${tag}: two openings in one place`); if (p && /room|vest/.test(p.sort)) assert.ok(Math.abs(door[0].z - p.D) < 0.01 && door[0].x > p.x0 && door[0].x < p.x1 && !o.holes.some((q) => q[1] < p.yF - 0.1 && q[3] > b.rise + 0.1 && q[2] > p.x0 && q[0] < p.x1), `${tag}: the door is in the porch room`); }
+});
+test('the roof ends where the city says it does, and nobody builds two storeys where there is room for one', () => { for (const name of SMALLS) for (const b of row(name)) { const h = plan(b, 0, 0, 46); assert.ok(h.st.n < 2 || (h.top - h.st.up) / h.st.n > 2.29, `${name}: ${h.st.n} storeys in ${h.top - h.st.up} m`); const w = h.b.solid?.wings[0]; if (!w) continue; const [x0, y0, x1, y1] = w.box; let z = 0; for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) z = Math.max(z, Math.min(...w.planes.map((q) => q[0] * (x0 + ((x1 - x0) * i) / 40) + q[1] * (y0 + ((y1 - y0) * j) / 40) + q[2]))); assert.ok(Math.abs(z - b.ridge) < 0.3, `${name}: ridge ${z}, city ${b.ridge}`); } });
+test('from afar the narrow window stands where it stands near by', () => {
+  for (const name of ['PWB', 'TUD', 'SIT', 'GAB']) for (const kin of [1, 2, 3, 4]) for (const num of [100, 102]) for (const b of row(name, { kin, num, n: 2 })) { const h = plan(b, 0, 0, 46), w = main(h), o = dress(h, w), R = h.A.rhythm; if (!R || R.length !== 2 || o.unit < w.L - 0.1) continue; const sh = ahead(h.A, o, w.L), first = o.first, unit = o.unit + sh; for (const c of o.cols) { const i = Math.round((((c.x + sh) % unit) - first) / o.pitch); assert.equal(i % 2 ? 'narrow' : 'wide', R[c.i % 2] < 1 ? 'narrow' : 'wide', `${name} ${kin}`); } }
 });

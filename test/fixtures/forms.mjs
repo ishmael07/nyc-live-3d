@@ -26,6 +26,8 @@ export const SPEC = {
   FSQ: { t: 'FRM', W: 8.5, D: 11.2, ridge: 9.4, floors: 3, y: 1912, n: 2, gap: 3.4, roof: ['hip', 33], rise: 0.8, wall: 27, bits: 4 },
   GAB: { t: 'FRM', W: 5.6, D: 14.1, ridge: 9, floors: 3, y: 1915, n: 4, gap: 1.5, roof: ['gable', 40], rise: 0.8, wall: 29, bits: 4 },
   COL: { t: 'FRM', W: 8, D: 10.5, ridge: 8.8, floors: 2, y: 1938, n: 2, gap: 3, roof: ['long', 33], rise: 0.6, wall: 27, two: 1, split: 3 },
+  HIGH: { t: 'INF', W: 8.6, D: 13.5, ridge: 7.9, floors: 2, y: 1968, n: 2, gap: 3, roof: ['long', 18], rise: 0.35, wall: 27, two: 1, split: 2.8, bits: 1 },
+  SPLIT: { t: 'INF', W: 11.5, D: 8.6, ridge: 7.4, floors: 2, y: 1958, n: 2, gap: 4, roof: ['long', 22], rise: 0.4, wall: 27, two: 1, split: 2.8, bits: 1 },
   TEN: { t: 'TNL', W: 15, D: 26, ridge: 13.6, floors: 4, y: 1926, n: 3, gap: 0, roof: ['flat'], rise: 0.4, wall: 4 },
   CARR: { t: 'GAR', W: 7.6, D: 24, ridge: 8.6, floors: 2, y: 1893, n: 3, gap: 0, roof: ['flat'], wall: 1, use: 4 },
   BANK: { t: 'CIV', W: 18, D: 28, ridge: 13, floors: 2, y: 1912, n: 1, gap: 0, roof: ['flat'], wall: 13, use: 1 },
