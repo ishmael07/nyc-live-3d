@@ -56,6 +56,7 @@ export function createPeople({ streets, flights = [], me, quality, view, traffic
       if (car.P) { const d = Math.max(dt, 1e-3), v = Math.min(40, ((V.x - car.x) * Math.cos(V.h) + (V.y - car.y) * Math.sin(V.h)) / d), a0 = car.v; car.v += (v - car.v) * damp(5, dt); car.a += (clamp((car.v - a0) / d, -4, 4) - car.a) * damp(6, dt); car.b += (clamp(car.v * (wrap(V.h - car.h) / d), -4, 4) - car.b) * damp(5, dt); } car.P = V; car.x = V.x; car.y = V.y; car.h = V.h;
       const h = me.heading - V.h, c = Math.cos(h), s = Math.sin(h); body.x = S.u; body.y = S.v; body.z = 0; body.heading = h; body.ground = flat; body.slide = [-(car.a * c + car.b * s), -(-car.a * s + car.b * c)];
     } else { body.x = me.x; body.y = me.y; body.z = me.z; body.heading = me.heading; body.ground = street; body.slide = null; }
+    me.gait = V || me.seat ? null : own.move; /* the camera goes with these steps */
     own.move.update(dt, body, moves.image.data, OWN * ROW); dirty(OWN); self.phone = phone; if (!own.body) return; const f = own.body, o = f.o;
     // in first person one sees oneself only when looking down; the shadow stays
     const only = me.first && !me.selfie; if (!only || me.pitch < -0.32) own.bare = true; else if (me.pitch > -0.26) own.bare = false; o.material = own.bare ? f.m.mat : UNSEEN; o.visible = !me.camNear || me.selfie; f.m.U.uNoHead.value = only ? 1 : 0; M.makeRotationZ(me.heading).setPosition(me.x, me.y, me.z); for (const q of [f, f.more]) if (q) { q.o.setMatrixAt(0, M); q.o.instanceMatrix.needsUpdate = true; }
