@@ -1,0 +1,41 @@
+// What the things of the street weigh, where their weight sits, what they are made of and how they sound. One row for every model that can come loose (names as in things/rules.js and LISTS of props.js); sizes are those of the models, metres.
+// A test compares each row with its model (test/phys-street.test.js). Masses: the makers' sheets of common goods, rounded.
+import { shape } from './world.js';
+
+const quad = (x, y, z) => [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]];
+const B = (x0, y0, z0, x1, y1, z1, more = {}) => ({ box: [x0, y0, z0, x1, y1, z1], ...more }), R = (z0, r0, z1, r1, more = {}) => ({ box: [-Math.max(r0, r1) * 0.9, -Math.max(r0, r1) * 0.9, z0, Math.max(r0, r1) * 0.9, Math.max(r0, r1) * 0.9, z1], rings: [[0, 0, z0, r0], [0, 0, z1, r1]], ...more });
+/** A full bag: soft and round, all weight at the bottom. */
+const bag = (h, r) => ({ box: [-r * 0.8, -r * 0.8, 0, r * 0.8, r * 0.8, h * 0.8], rings: [[0, 0, 0.1, r - 0.1], [0, 0, h - 0.16, r * 0.62 - 0.08]], r: 0.1, mid: [0, 0, h * 0.36] });
+const row = (form, m, o = {}) => ({ form, m, mu: 0.55, e: 0.12, roll: 0.004, drag: 0, snd: 'drop', ...o });
+// bolt: how fast a car has to be to tear it off (m/s), break: what that costs the car (kg m/s); block: people walk round it, r: how wide it is for them; soft: no bounce; spill: what falls out when it goes over
+const NEWS = row(B(-0.2, -0.22, 0, 0.24, 0.23, 1.18, { mid: [0.02, 0, 0.5] }), 45, { mu: 0.5, snd: 'metal', bolt: 1.6, break: 150, block: 0.25 }), BAG = { mu: 0.8, e: 0, roll: 0.05, snd: 'bag', block: 0.2 }, BOX = { mu: 0.5, e: 0.05, snd: 'drop' }, BOARD = row(B(-0.12, -0.3, 0, 0.12, 0.3, 1, { points: [...quad(0.23, 0.3, 0), [0, -0.3, 1], [0, 0.3, 1]], mid: [0, 0, 0.42] }), 9, { snd: 'clatter', block: 0.22 }), TABLE = (h) => row(B(-0.49, -1, 0, 0.88, 1, 0.78, { points: [...quad(0.45, 0.95, 0), ...quad(0.45, 0.95, 0.76), [0.2, 0, h]], mid: [0.1, 0, 0.4] }), 34, { snd: 'clatter', block: 0.6, bolt: 1.2, break: 34 });
+export const KINDS = {
+  cone: row(B(-0.12, -0.12, 0, 0.12, 0.12, 0.7, { points: quad(0.18, 0.18, 0.01), rings: [[0, 0, 0.7, 0.03], [0, 0, 0.35, 0.1]], mid: [0, 0, 0.17] }), 3.2, { mu: 0.7, e: 0.15, roll: 0.009, snd: 'cone' }),
+  drum: row(R(0, 0.34, 0.95, 0.27, { mid: [0, 0, 0.22] }), 16, { mu: 0.6, e: 0.15, roll: 0.012, snd: 'cone', block: 0.3 }),
+  basket: row(R(0, 0.25, 0.9, 0.31, { mid: [0, 0, 0.36] }), 16, { mu: 0.5, roll: 0.008, snd: 'clatter', block: 0.3, spill: 5 }),
+  bin0: row(B(-0.35, -0.28, 0, 0.32, 0.28, 1, { mid: [0, 0, 0.4] }), 18, { snd: 'cone', block: 0.3, spill: 3 }), bin1: row(R(0, 0.22, 0.72, 0.27, { mid: [0, 0, 0.28] }), 7, { roll: 0.008, snd: 'clatter', block: 0.25, spill: 3 }), bin2: row(R(0, 0.22, 0.72, 0.27, { mid: [0, 0, 0.28] }), 7, { roll: 0.008, snd: 'cone', block: 0.25, spill: 3 }),
+  bag0: row(bag(0.54, 0.26), 11, BAG), bag1: row(bag(0.42, 0.26), 8, BAG), bag2: row(bag(0.52, 0.25), 9, BAG), bag3: row(bag(0.36, 0.21), 5, BAG),
+  box0: row(B(-0.18, -0.25, 0, 0.18, 0.25, 0.34), 3, BOX), box1: row(B(-0.16, -0.21, 0, 0.16, 0.21, 0.24), 1.8, BOX), box2: row(B(-0.2, -0.3, 0, 0.2, 0.3, 0.2), 2.4, BOX), crate: row(B(-0.18, -0.18, 0, 0.18, 0.18, 0.28), 2, { mu: 0.4, e: 0.2, snd: 'clatter' }),
+  bundle: row(B(-0.13, -0.57, 0, 0.11, 0.57, 0.79), 9, { ...BOX, block: 0.2 }), mattress: row(B(-0.1, -0.94, 0, 0.1, 0.94, 0.97, { points: [...quad(0.1, 0.92, 0), ...quad(0.1, 0.92, 0.97)] }), 22, { ...BAG, e: 0, block: 0.25 }),
+  chair: row(B(-0.2, -0.22, 0, 0.22, 0.22, 0.95, { points: [...quad(0.22, 0.23, 0), ...quad(0.2, 0.23, 0.46), [-0.26, -0.22, 1.05], [-0.26, 0.22, 1.05]], mid: [0, 0, 0.42] }), 4.5, { snd: 'clatter', block: 0.24 }),
+  umbrella: row(B(-0.4, -0.35, 0, 0.12, 0.35, 0.6, { rings: [[-0.2, 0, 0.3, 0.42]], mid: [-0.2, 0, 0.32] }), 0.5, { mu: 0.4, drag: 0.35, roll: 0.02, snd: 'cloth' }),
+  board0: BOARD, board1: BOARD, board2: BOARD, table0: TABLE(1.6), table1: TABLE(1.3), table2: TABLE(1.6),
+  barricade: row(B(-0.1, -0.6, 0.1, 0.1, 0.6, 1.3, { points: [...quad(0.27, 0.58, 0), [0, -0.6, 1.3], [0, 0.6, 1.3]], mid: [0, 0, 0.5] }), 18, { snd: 'clatter', block: 0.3 }), horse: row(B(-0.08, -1.2, 0.55, 0.08, 1.2, 0.98, { points: [...quad(0.31, 1.05, 0), [0, -1.2, 0.98], [0, 1.2, 0.98]], mid: [0, 0, 0.6] }), 20, { snd: 'clatter', block: 0.35 }),
+  fence: row(B(-0.05, -1.18, 0.05, 0.05, 1.18, 1.1, { points: [...quad(0.28, 0.75, 0), [0, -1.18, 0.1], [0, 1.18, 0.1], [0, -1.18, 1.1], [0, 1.18, 1.1]], mid: [0, 0, 0.5] }), 20, { snd: 'metal', block: 0.35 }),
+  news0: NEWS, news1: NEWS, news2: NEWS, news3: NEWS, news4: NEWS, news5: NEWS,
+  planter0: row(B(-0.38, -0.38, 0, 0.38, 0.38, 0.6, { mid: [0, 0, 0.26] }), 120, { mu: 0.65, snd: 'thud', bolt: 1.5, break: 180, block: 0.42 }), planter1: row(B(-0.26, -0.22, 0, 0.26, 0.26, 0.55, { points: [...quad(0.24, 0.22, 0), ...quad(0.24, 0.22, 0.55), [0, 0, 1.5]], mid: [0, 0, 0.24] }), 60, { mu: 0.65, snd: 'thud', bolt: 1.2, break: 80, block: 0.3 }),
+  goods: row(B(-0.23, -0.6, 0, 0.23, 0.5, 1, { mid: [0, 0, 0.42] }), 60, { snd: 'drop', bolt: 1.2, break: 70, block: 0.35 }), truck: row(B(-0.16, -0.25, 0, 0.4, 0.25, 1.15, { mid: [0.12, 0, 0.45] }), 35, { snd: 'clatter', bolt: 1, break: 40, block: 0.28 }), pallet: row(B(-0.5, -0.62, 0, 0.5, 0.62, 1.25), 400, { mu: 0.6, snd: 'thud', bolt: 3, break: 900, block: 0.6 }),
+  meter: row(B(-0.07, -0.07, 0, 0.07, 0.07, 1.68, { points: quad(0.05, 0.05, 0), rings: [[0, 0, 1.4, 0.13], [0, 0, 1.7, 0.1]], mid: [0, 0, 1.05] }), 34, { mu: 0.45, e: 0.18, roll: 0.006, snd: 'post', bolt: 3, break: 400, block: 0.14 }), stop: row(B(-0.03, -0.28, 0, 0.03, 0.28, 2.9, { points: [[0, -0.03, 0], [0, 0.03, 0], [0, -0.36, 2.2], [0, 0.36, 2.2], [0, -0.36, 2.9], [0, 0.36, 2.9]], mid: [0, 0, 1.7] }), 22, { mu: 0.45, e: 0.18, snd: 'post', bolt: 2.6, break: 300, block: 0.1 }),
+  hydrant: row(R(0, 0.17, 0.86, 0.13, { points: [[0.21, 0, 0.5], [0, -0.21, 0.5], [0, 0.21, 0.5]], mid: [0, 0, 0.36] }), 150, { mu: 0.55, roll: 0.02, snd: 'metal', bolt: 5.5, break: 1500, block: 0.2, jet: true }),
+  mail: row(B(-0.28, -0.25, 0, 0.25, 0.25, 1.28, { mid: [0, 0, 0.6] }), 90, { snd: 'metal', bolt: 4, break: 700, block: 0.32 }), relay: row(B(-0.25, -0.25, 0, 0.25, 0.25, 1.3, { mid: [0, 0, 0.6] }), 95, { snd: 'metal', bolt: 4, break: 700, block: 0.32 }),
+  better: row(B(-0.33, -0.31, 0, 0.31, 0.31, 0.95, { mid: [0, 0, 0.42] }), 55, { snd: 'metal', bolt: 2.5, break: 220, block: 0.36 }), belly: row(B(-0.36, -0.3, 0, 0.31, 0.3, 1.26, { mid: [0, 0, 0.55] }), 135, { snd: 'metal', bolt: 4, break: 600, block: 0.38 }), bench: row(B(-0.25, -1.05, 0, 0.2, 1.05, 0.8, { mid: [0, 0, 0.4] }), 80, { snd: 'metal', bolt: 4.5, break: 700, block: 0.5 }), benchlow: row(B(-0.22, -1.05, 0, 0.22, 1.05, 0.58, { mid: [0, 0, 0.3] }), 75, { snd: 'metal', bolt: 4.5, break: 700, block: 0.5 }),
+};
+/** Small things of our own that lie about and have no model in the city's file: what falls out of a basket. */
+export const SMALL = {
+  can: { ...row({ box: [-0.032, -0.032, 0, 0.032, 0.032, 0.122], rings: [[0, 0, 0.004, 0.031], [0, 0, 0.118, 0.031]] }, 0.05, { mu: 0.4, e: 0.3, roll: 0.0012, snd: 'can' }) }, cup: { ...row({ box: [-0.04, -0.04, 0, 0.04, 0.04, 0.13], rings: [[0, 0, 0.004, 0.03], [0, 0, 0.13, 0.044]] }, 0.05, { mu: 0.5, e: 0.15, roll: 0.0022, drag: 0.12, snd: 'paper' }) },
+  bottle: { ...row({ box: [-0.033, -0.033, 0, 0.033, 0.033, 0.21], rings: [[0, 0, 0.004, 0.034], [0, 0, 0.13, 0.034], [0, 0, 0.21, 0.014]], mid: [0, 0, 0.085] }, 0.06, { mu: 0.4, e: 0.25, roll: 0.0016, drag: 0.06, snd: 'paper' }) }, ball: { ...row({ ball: 0.12 }, 0.6, { mu: 0.7, e: 0.72, roll: 0.0035, drag: 0.012, snd: 'bounce' }) },
+};
+/** What a foot can move, and what only a car tears off at v m/s. */
+export const FREE = Object.keys(KINDS).filter((n) => !KINDS[n].bolt), upTo = (v) => { const k = Math.min(12, Math.floor(v * 2)); return (steps[k] ||= Object.keys(KINDS).filter((n) => !(KINDS[n].bolt > k / 2))); }, steps = [];
+/** The shape of one copy: k its size, kz upwards. */
+export function formed(q, k = 1, kz = k) { const f = q.form; if (f.ball) return shape(f); const s = (p) => [p[0] * k, p[1] * k, p[2] * kz], b = f.box; return shape({ ...f, box: [...s(b), ...s(b.slice(3))], points: f.points?.map(s) || null, rings: f.rings?.map((r) => [...s(r), r[3] * k]) || null, mid: f.mid ? s(f.mid) : null }); }
