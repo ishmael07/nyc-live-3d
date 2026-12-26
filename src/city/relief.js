@@ -2,6 +2,7 @@
 // Only with the hills on. Far out the map is flat: there a hill is a few points high and would only shake the picture.
 import { hills } from '../height.js';
 import { toLocal, OX, OY, MERC_PER_M } from '../geo.js';
+import { W } from '../walk/shade.js';
 import { createHills, hill, HILL, seeing } from '../walk/hills.js';
 const { abs } = Math;
 export const FROM = 12.6, TOP = 14, SEA = -4; // from this zoom on; the finest squares; how deep the bed lies under the water, so that the two never flicker
@@ -32,7 +33,7 @@ export function createRelief({ map, maplibregl, sc, low, base, walking = () => f
     /** Before each picture of the map. eye: where the camera of a ride is, in the flat city; null: the map's own. */
     update(ctx) {
       const walk = walking(), z = map.getZoom(), ride = !walk && sc.override, under = !!sc.override?.clear, want = !walk && !under && (ride || z > FROM - (R.on ? 0.2 : 0)); if (want !== R.on) { R.on = want; queueMicrotask(() => { try { map.setTerrain(R.on ? { source: 'relief', exaggeration: 1 } : null); } catch (e) { console.warn('relief', e); } }); } if (walk) { held = false; return; }
-      const c = map.getCenter(), [x, y] = ride ? [ctx.eye.x, ctx.eye.y] : toLocal(c.lng, c.lat); land.look(x, y); hills.eye(x, y); HILL.uHr.value[1].z = 0; HILL.uHe.value.set(x, y, ride ? hills.h(x, y) : 0, map.terrain && !under ? 1 : 0); if (!held || ++beat % 12 === 0) { held = true; sc.scene.traverse(wear); }
+      const c = map.getCenter(), [x, y] = ride ? [ctx.eye.x, ctx.eye.y] : toLocal(c.lng, c.lat); land.look(x, y); hills.eye(x, y); HILL.uHr.value[1].z = 0; W.uEyeW.value.copy(ctx.eye); /* vehicles count from the eye */ HILL.uHe.value.set(x, y, ride ? hills.h(x, y) : 0, map.terrain && !under ? 1 : 0); if (!held || ++beat % 12 === 0) { held = true; sc.scene.traverse(wear); }
     },
     /** Round the drawing itself: what is in the picture is asked with the hills. */
     around(draw) { if (walking()) return draw(); seeing(true); try { return draw(); } finally { seeing(false); } },

@@ -15,3 +15,7 @@ test('a square of the map holds the heights of the walk', async (t) => {
   const t0 = performance.now(), h = heightsOf(Z, X, Y, n), ms = performance.now() - t0, d = terrarium(h); let wet = 0, top = -99; for (let k = 0; k < h.length; k += 7) { assert.ok(Math.abs(back(d, k) - h[k]) < 0.004); const px = ((X + ((k % n) + 0.5) / n) / 2 ** Z - OX) / MERC_PER_M, py = (OY - (Y + (Math.floor(k / n) + 0.5) / n) / 2 ** Z) / MERC_PER_M; if (h[k] === SEA) { wet++; assert.ok(hills.wet(px, py)); } else assert.ok(Math.abs(h[k] - hills.true(px, py)) < 1e-4); top = Math.max(top, h[k]); }
   t.diagnostic(`${ms.toFixed(0)} ms, highest ${top.toFixed(1)} m, water ${((wet * 7 * 100) / h.length).toFixed(0)} %`); assert.ok(top > 25 && wet > 100);
 });
+test('programs that know the eye only on foot get it on the map too: the vehicles there', async () => {
+  const { onHills } = await import('../src/walk/hills.js'), { vehicleMaterial, classUniforms, sharedUniforms } = await import('../src/vehicles/material.js'), was = hills.on; hills.on = true; const m = vehicleMaterial(classUniforms(sharedUniforms(), { box: [1, 0, 1, 1], seatA: '#fff', seatB: '#fff' }), 'near'), s = { vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {} }; assert.ok(onHills(s)); hills.on = was;
+  assert.match(s.vertexShader, /#ifndef WALK\n#define uEyeW uHEye\nuniform vec3 uHEye;\n#endif/); assert.ok(s.uniforms.uHEye);
+});
