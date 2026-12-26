@@ -85,6 +85,7 @@ export const melt = (x, y) => (eyed ? max(0, min(1, (hypot(x - ex, y - ey) - MEL
 const two = [0, 0];
 const drop = () => { if (tiles.size <= KEEP) return; for (const k of tiles.keys()) { if (tiles.size <= KEEP) break; tiles.delete(k); asked.delete(k); } last = -1; };
 const forget = (m, k, p) => { p.catch(() => { if (m.get(k) === p) m.delete(k); }); return p; };
+const indoors = (r, x, y) => { const u = x - r.x, v = y - r.y; return Math.abs(u * r.tx + v * r.ty) < r.hw && Math.abs(v * r.tx - u * r.ty) < r.hd; };
 const open = (name) => (files[name] ||= openTiles(base + name));
 
 export const hills = {
@@ -116,11 +117,13 @@ export const hills = {
   tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
   feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > KEEP) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
   eye(x, y) { if (x === undefined) eyed = false; else { eyed = true; ex = x; ey = y; } },
-  h(x, y) { if (!hills.on) return 0; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : f; },
+  /** A room one stands in, or null: { x, y the middle, tx, ty its direction, hw, hd half its size, h its height }. In there the ground is level, here and in the shader. */
+  room: null,
+  h(x, y) { if (!hills.on) return 0; if (hills.room && indoors(hills.room, x, y)) return hills.room.h; const w = melt(x, y); if (w >= 1) return coarse(x, y); const f = fine(x, y); return f !== f ? coarse(x, y) : w > 0 ? f + (coarse(x, y) - f) * w : f; },
   /** The fine ground wherever the eye is: for heights that are worked out once and kept. */
   true(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : f; },
   grade(x, y, out = [0, 0]) {
-    if (!hills.on) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
+    if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
   /** Forgets everything (tests, a closed walk). */
   clear() { none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },

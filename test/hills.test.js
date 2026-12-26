@@ -45,3 +45,9 @@ test('what stands on a hill beside the flat picture is not thrown out of it', as
   let a = 0, b = 0, lost = 0; const F = new THREE.Frustum(), P = new THREE.Vector3(), Q = new THREE.Vector4(), r = dice(3), M = new THREE.Matrix4(); for (let k = 0; k < 4000; k++) { cam.lookAt(x + Math.cos(k), y + Math.sin(k), 1.7 + (r() - 0.5) * 0.6); cam.updateMatrixWorld(); F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const d = 20 + 700 * r(), g = r() * 6.28, sx = x + Math.cos(g) * d, sy = y + Math.sin(g) * d, s = new THREE.Sphere(new THREE.Vector3(sx, sy, 1), 1.5); P.set(sx, sy, 1 + liftAt(sx, sy)); Q.set(P.x, P.y, P.z, 1).applyMatrix4(M); const really = Q.w > 0 && Math.abs(Q.x) < Q.w && Math.abs(Q.y) < Q.w; const flat = F.intersectsSphere(s); seeing(true); const hilly = F.intersectsSphere(s); seeing(false); if (really) { a++; if (!hilly) lost++; if (!flat) b++; } }
   assert.equal(lost, 0); assert.ok(a > 300 && b > 0, `${a} seen, ${b} of them the flat test would have lost`);
 });
+
+test('a room behind a door is level, in the shader and for the feet, and the hill comes back when one leaves', async () => {
+  const { createHills, HILL } = await import('../src/walk/hills.js'); const was = hills.on; hills.on = true; const L = createHills({ base: 'http://localhost/', on: true }), d = { ox: 100, oy: 50, tx: 0.6, ty: 0.8, lift: 12.5 };
+  L.room(d, 6, 10); const at = (u, v) => [d.ox + d.tx * u - d.ty * v, d.oy + d.ty * u + d.tx * v]; for (const [u, v] of [[0.1, 0.1], [5.9, 9.9], [3, 5]]) assert.equal(hills.h(...at(u, v)), 12.5); for (const [u, v] of [[3, -0.3], [3, 10.4], [-0.4, 5], [6.4, 5]]) assert.notEqual(hills.h(...at(u, v)), 12.5); assert.deepEqual(hills.grade(...at(3, 5)), [0, 0]); assert.equal(HILL.uHr.value[1].z, 1);
+  L.room(null); assert.equal(hills.room, null); assert.equal(HILL.uHr.value[1].z, 0); assert.notEqual(hills.h(...at(3, 5)), 12.5); hills.on = was;
+});

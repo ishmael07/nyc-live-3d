@@ -135,9 +135,11 @@ export function createHills({ base, on }) {
       if (!hills.on) return; look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
       e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
     },
+    /** A room behind a door: d its frame (play/rooms/doors.js), W wide, D deep. d.lift: the ground before its door; without one the level of the house it lies in. null: he is out again. */
+    room(d, W = 0, D = 0, level = null) { if (!hills.on) return; if (!d) { hills.room = null; HILL.uHr.value[1].z = 0; return; } const v = D / 2 + 0.02, a = d.area /* a roof: the whole house */, x = a ? a.x : d.ox + (d.tx * W) / 2 - d.ty * v, y = a ? a.y : d.oy + (d.ty * W) / 2 + d.tx * v, h = d.lift ?? level ?? hills.true(x, y), tx = a ? 1 : d.tx, ty = a ? 0 : d.ty, hw = a ? a.hx : W / 2 + 0.05, hd = a ? a.hy : D / 2; hills.room = { x, y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(x, y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
     /** He moves in the flat city; who flies or walks on a deck keeps his height over the sea. */
     carry(me, x, y) { if (hills.on && (!me.grounded || abs(me.z) > 0.5)) me.z += hills.h(x, y) - hills.h(me.x, me.y); },
-    dispose() { near?.dispose(); HILL.uHf.value?.dispose(); },
+    dispose() { hills.room = null; HILL.uHr.value[1].z = 0; near?.dispose(); HILL.uHf.value?.dispose(); },
   };
 }
 
