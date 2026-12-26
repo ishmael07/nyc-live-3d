@@ -20,7 +20,7 @@ export const offline = () => globalThis.navigator?.onLine === false;
 export function createArrival({ me, streets, solids, icons, app, root, view = null, title = null, near = null, touch = () => false, flights = [], out = null }) {
   const open = createOpen({ streets, solids, icons, flights }), veil = document.createElement('div'); veil.className = 'wk-veil'; veil.setAttribute('style', 'opacity:0;visibility:hidden'); veil.innerHTML = '<div><b></b><span></span><i><u></u></i><p></p><button type="button" hidden>Back to the map</button></div>'; root.prepend(veil); const gate = veil.querySelector?.('button') || null; if (gate?.addEventListener) { gate.addEventListener('click', () => { gate.hidden = true; out?.(); }); for (const e of ['pointerdown', 'mousedown', 'touchstart']) gate.addEventListener(e, (q) => q.stopPropagation(), { passive: true }); }
   const [name, area, bar, tip] = ['b', 'span', 'u', 'p'].map((q) => veil.querySelector?.(q) || {}); let known = 0, way = 0;
-  let L = null, look = true, fresh = false, wait = 0, moving = false, told = -1e9, off = 0, calm = 0;
+  let L = null, look = true, asked = null, fresh = false, wait = 0, moving = false, told = -1e9, off = 0, calm = 0;
   const cover = (on) => { clearTimeout(off); if (gate) gate.hidden = true; if (!on && !veil.classList.contains('on')) veil.style.transitionDuration = '.35s'; veil.style.transition = on ? 'none' : 'opacity .35s'; veil.style.opacity = on ? 1 : 0; if (on) veil.style.visibility = 'visible'; else off = setTimeout(() => { veil.style.visibility = 'hidden'; veil.classList.remove('on'); }, 400); };
   /** The card with the name of the place, for whoever has to wait. part: 0 to 1, never goes back. */
   function card(ms, part) {
@@ -49,6 +49,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
     /** Every frame on the street. */
     frame(dt) {
       if (L) { const t = performance.now(), took = t - (L.last ?? t); if (L.drew && took > 100) L.rest = t + Math.min(took, 1500); L.last = t; L.drew = !this.blind; }
+      if (L || moving) asked = null; if (asked) { const o = away() ? null : asked(1); if (o === undefined) return; asked = null; if (o === null) look = true; else if (!o) move(place(me.x, me.y, { how: 'walk', stay: true }), null, true); return; }
       if (moving || (wait -= dt) > 0 || (!L && (icons?.aloft || me.z < -0.3 /* on the way down some stairs, or in an underpass */))) return; const now = performance.now(); wait = L ? 0.08 : 0.4;
       if (L) {
         if (Math.hypot(me.x - L.x, me.y - L.y) > AFAR) { L.x = me.x; L.y = me.y; L.heading = me.heading; L.to = null; L.up = undefined; L.stay = true; } /* the street is made round the player: where he is no longer it never comes */
@@ -60,6 +61,7 @@ export function createArrival({ me, streets, solids, icons, app, root, view = nu
         const up = L.up, turn = gone ? null : L.stay && !to ? heading : aim(p, to ? Math.atan2(to[1] - p[1], to[0] - p[0]) : heading); L = null; fresh = !open.known(x, y, 30); if (me.z < -0.3) { look = true; cover(false); return; } /* he comes up the stairs of the subway and is still on them */ if (Math.hypot(p[0] - me.x, p[1] - me.y) > 0.3 || turn != null) view?.snap?.(true); /* what was drawn under the cover was seen from elsewhere */ move(p, turn); if (up != null && !gone) me.pitch = up; look = true; cover(false); return;
       }
       if (away()) { look = true; return; } const all = fresh && open.known(me.x, me.y, 30); if (open.changed(me.x, me.y) || all) look = true; if (!look || !streets.known(me.x, me.y, 20)) return; look = false; const inside = fresh; if (all) fresh = false; // new walls: still free? And until the first time that everything stands: is this the inside of a house after all?
+      if (!inside || !open.taken(me.x, me.y)) { asked = open.look(me); return; } /* it takes some pictures: walls come up all the time while one walks, and nearly always one is still free */
       move(place(me.x, me.y, { how: 'walk', stay: true, inside }), null, true);
     },
     dispose() { clearTimeout(off); veil.remove(); },

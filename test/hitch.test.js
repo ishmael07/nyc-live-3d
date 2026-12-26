@@ -110,6 +110,13 @@ test('the picture of the lawn keeps what it knows when one walks on, and has the
   wall = true; sq[0] = { ox: 2 }; for (let i = 0; i < 80; i++) G.update(at(46, 22)); const F = make(); F.update(at(...of(G).slice(0, 2))); assert.deepEqual(of(G), of(F));
 });
 
+test('whether one can still walk away from here is worked out over some pictures, with the same answer as at once', async () => {
+  const { createOpen } = await import('../src/walk/nav/open.js'), { H, GN } = await import('../src/walk/build.js'), n1 = GN + 1, sdf = new Int16Array(n1 * n1); for (let j = 0; j < n1; j++) for (let i = 0; i < n1; i++) sdf[j * n1 + i] = Math.max(-60, Math.min(90, (Math.abs(j * H - 60) - 6) * 10)); const b = { ox: 0, oy: 0, sdf, walls: [], posts: [] }, S = { around: (x, y, r, o) => { o.length = 0; o.push(b); return o; }, collide() {}, known: () => true }, O = createOpen({ streets: S }), me = { x: 60, y: 70 };
+  const ask = (ms = 0) => { const f = O.look(me); let n = 0, r; do { r = f(ms); n++; me.x += 0.01; } while (r === undefined); return [r, n]; }; let [r, n] = ask(); assert.equal(r, true); assert.ok(n > 5, `${n} pictures`); assert.deepEqual(O.find(me.x, me.y, { how: 'walk', stay: true }), [me.x, me.y]);
+  const [x, y] = [me.x, me.y]; b.walls = [x - 2, y - 2, x + 2, y - 2, x + 2, y - 2, x + 2, y + 2, x + 2, y + 2, x - 2, y + 2, x - 2, y + 2, x - 2, y - 2]; assert.equal(ask()[0], false, 'walls all round'); const p = O.find(me.x, me.y, { how: 'walk', stay: true }); assert.ok(Math.hypot(p[0] - x, p[1] - y) > 1.9, 'and he is let out');
+  b.walls = []; const f = O.look(me); f(0); O.find(1, 1); assert.equal(f(0), false, 'another question came between');
+});
+
 test('the picture of the shores is unpacked beside the page, byte for byte as the page did it', async () => {
   const { shorePictures } = await import('../src/walk/shorebits.js'), pic = (n) => ({ n, at: (k) => Uint8ClampedArray.from({ length: k * k * 4 }, (_, i) => (i * 7) % 251) }), o = shorePictures(pic(8), pic(4)), d = pic(8).at(8), g = pic(4).at(4); assert.equal(o.n, 8); assert.equal(o.gn, 4); assert.equal(o.water.length, 64); assert.equal(o.green.length, 32); assert.equal(o.coarse.length, 512 * 512); for (let i = 0; i < 64; i++) assert.equal(o.water[i], d[i * 4]); for (let i = 0; i < 16; i++) { assert.equal(o.green[i * 2], g[i * 4]); assert.equal(o.green[i * 2 + 1], g[i * 4 + 1]); }
   const text = ['far', 'water'].map((f) => fs.readFileSync(new URL(`../src/walk/${f}.js`, import.meta.url), 'utf8')); for (const t of text) assert.ok(!/TextureLoader|water\.png/.test(t));

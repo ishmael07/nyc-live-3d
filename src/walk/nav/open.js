@@ -31,21 +31,24 @@ export function createOpen({ streets, solids, icons, flights = [] }) {
     let n = 0; const take = (q) => { if (room[q] > far && !(room[q] & 256)) { room[q] |= 256; queue[n++] = q; } }; for (let q = 0; q < M; q++) if (kind[q] && kind[q] < OPEN) take(q);
     if (n) for (let h = 0; h < n; h++) { const q = queue[h], i = q % N; if (i) take(q - 1); if (i < N - 1) take(q + 1); if (q >= N) take(q - N); if (q < M - N) take(q + N); } return n > 0;
   }
-  /** Draws the ground round x, y with cells of c metres and numbers the parts of it that hang together. */
-  function draw(x, y, c, n, arrive) {
+  function flood(id, F, M) { // four thousand cells at a time
+    let { h, n, road, edge } = F; const take = (p) => { if (kind[p] && !part[p]) { part[p] = id; queue[n++] = p; } };
+    for (let e = h + 4096; h < n && h < e; h++) { const q = queue[h], i = q % N; if (kind[q] === ROAD) road++; if (i > 0) take(q - 1); else edge = true; if (i < N - 1) take(q + 1); else edge = true; if (q >= N) take(q - N); else edge = true; if (q < M - N) take(q + N); else edge = true; } F.h = h; F.n = n; F.road = road; F.edge = edge;
+  }
+  /** Draws the ground round x, y with cells of c metres and numbers the parts of it that hang together. In pieces for look(), at once for draw(). */
+  let run = 0; const draw = (...a) => { run++; const g = drawing(...a); for (;;) { const o = g.next(); if (o.done) return o.value; } };
+  function* drawing(x, y, c, n, arrive) {
     const most0 = PASS[1][1] ** 2; kind ||= new Uint8Array(most0); part ||= new Uint16Array(most0); room ||= new Uint16Array(most0); queue ||= new Int32Array(most0); C = c; N = n; X = x - (N * C) / 2; Y = y - (N * C) / 2; const R = (N * C) / 2; kind.fill(SHUT); part.fill(0);
-    for (const b of streets.around(x, y, R, blocks)) if (b) ground(b);
-    for (const b of blocks) if (b) { const L = b.walls; for (let k = 0; k < L.length; k += 4) line(L[k], L[k + 1], L[k + 2], L[k + 3]); }
-    if (solids) for (const h of solids.around(x, y, R, houses)) { const B = h.walls; for (let k = 0; k < B.length; k += 5) { const a = Math.cos(B[k + 2]), s = Math.sin(B[k + 2]), l = B[k + 3] / 2, u = h.x + B[k] + s * 0.15, v = h.y + B[k + 1] - a * 0.15; line(u - a * l, v - s * l, u + a * l, v + s * l); } const Q = h.near?.boxes; if (Q) for (let k = 0; k < Q.length; k += 5) block({ x: h.x + Q[k], y: h.y + Q[k + 1], h: Q[k + 2], l: Q[k + 3], w: Q[k + 4] }); }
-    if (icons) for (const m of icons.around(x, y, R, models)) { const S = m.body.seg; for (let k = 0; k < S.length; k += 4) line(S[k], S[k + 1], S[k + 2], S[k + 3]); }
+    const S = streets.around(x, y, R, []); for (const b of S) if (b) { ground(b); yield; }
+    for (const b of S) if (b) { const L = b.walls; for (let k = 0; k < L.length; k += 4) { line(L[k], L[k + 1], L[k + 2], L[k + 3]); if (k % 128 === 124) yield; } yield; }
+    if (solids) for (const h of solids.around(x, y, R, [])) { yield; const B = h.walls; for (let k = 0; k < B.length; k += 5) { const a = Math.cos(B[k + 2]), s = Math.sin(B[k + 2]), l = B[k + 3] / 2, u = h.x + B[k] + s * 0.15, v = h.y + B[k + 1] - a * 0.15; line(u - a * l, v - s * l, u + a * l, v + s * l); } const Q = h.near?.boxes; if (Q) for (let k = 0; k < Q.length; k += 5) block({ x: h.x + Q[k], y: h.y + Q[k + 1], h: Q[k + 2], l: Q[k + 3], w: Q[k + 4] }); }
+    if (icons) for (const m of icons.around(x, y, R, [])) { const S = m.body.seg; for (let k = 0; k < S.length; k += 4) { line(S[k], S[k + 1], S[k + 2], S[k + 3]); if (k % 128 === 124) yield; } }
     for (const f of flights) if (Math.abs(f.x - x) < R + 6 && Math.abs(f.y - y) < R + 6) block({ x: f.x, y: f.y, h: f.h, l: f.L, w: f.W });
-    if (arrive) streetsHere = open2(N * N); for (const b of blocks) if (b) { const P = b.posts; for (let k = 0; k < P.length; k += 3) disc(P[k], P[k + 1], P[k + 2] + BODY); }
-    blocks.length = houses.length = models.length = 0; box.n = 0; box.road.length = box.size.length = box.edge.length = 1;
-    const M = N * N, take = (p, id, n) => { if (!kind[p] || part[p]) return n; part[p] = id; queue[n] = p; return n + 1; };
-    for (let q0 = 0; q0 < M && box.n < 65000; q0++) { // flood, four neighbours
-      if (!kind[q0] || part[q0]) continue; const id = ++box.n; let n = take(q0, id, 0), road = 0, edge = false;
-      for (let h = 0; h < n; h++) { const q = queue[h], i = q % N; if (kind[q] === ROAD) road++; if (i > 0) n = take(q - 1, id, n); else edge = true; if (i < N - 1) n = take(q + 1, id, n); else edge = true; if (q >= N) n = take(q - N, id, n); else edge = true; if (q < M - N) n = take(q + N, id, n); else edge = true; }
-      box.road.push(road * C * C); box.size.push(n * C * C); box.edge.push(edge);
+    if (arrive) streetsHere = open2(N * N); for (const b of S) if (b) { const P = b.posts; for (let k = 0; k < P.length; k += 3) disc(P[k], P[k + 1], P[k + 2] + BODY); }
+    yield; box.n = 0; box.road.length = box.size.length = box.edge.length = 1;
+    const M = N * N, F = { h: 0, n: 0, road: 0, edge: false }; let turn = 0; for (let q0 = 0; box.n < 65000; q0++) { // flood, four neighbours
+      while (q0 < M && (!kind[q0] || part[q0])) q0++; if (q0 >= M) break; const id = ++box.n; part[q0] = id; queue[0] = q0; F.h = 0; F.n = 1; F.road = 0; F.edge = false; do { flood(id, F, M); if (F.h < F.n || ++turn % 64 === 0) yield; } while (F.h < F.n);
+      box.road.push(F.road * C * C); box.size.push(F.n * C * C); box.edge.push(F.edge);
     }
     // which parts lead out into the city: those with a good piece of street in them. In a park, on an island: the largest one
     let most = 0, big = 0; for (let k = 1; k <= box.n; k++) { most = Math.max(most, box.road[k]); big = Math.max(big, box.size[k]); }
@@ -60,13 +63,18 @@ export function createOpen({ streets, solids, icons, flights = [] }) {
       if (!rough) { rough = new Uint8Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) if (taken(X + (i * 4 + 2) * C, Y + (j * 4 + 2) * C)) rough[j * W + i] = 1; } // a big hall, Grand Central: leave all of it out at once
     } return null;
   }
+  /** p is pushed out of walls. → 2: it lies on ground that leads out into the city, 1: on some that goes on beyond the picture, 0: neither. */
+  function under(p) { streets.collide(p, 0.32); solids?.collide(p, 0.32); icons?.collide(p, 0.32); const i = cellX(p[0]), j = cellY(p[1]); let on = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (j + a) * N + i + b; if (kind[q] && Math.hypot(X + (i + b + 0.5) * C - p[0], Y + (j + a + 0.5) * C - p[1]) < 0.64) on = max(on, box.good[part[q]] ? 2 : box.edge[part[q]] ? 1 : 0); } return on; }
+  const large = (x, y) => { const n = icons?.around(x, y, 45, models).length; models.length = 0; return !!n; }; // a famous building can be larger than the small picture, with roadways inside: the ramps round Grand Central
   const api = {
+    /** The same question for somebody who walks on meanwhile: does the ground at `me` still lead out? → a function to be called once a picture with the milliseconds it may take: undefined while it is not known yet, true: yes, false: ask find(). */
+    look(me) { const [c, n] = PASS[+large(me.x, me.y)], no = ++run, g = drawing(me.x, me.y, c, n, false); return (ms) => { if (no !== run) return false; const end = performance.now() + ms; do if (g.next().done) { const p = [me.x, me.y], on = under(p); return on === 2 || (on === 1 && c > 0.5); } while (performance.now() < end); }; },
     /** The nearest place to x, y from which one can walk away. how: 'walk' looks for a sidewalk, 'here' takes the closest. stay: keep the place itself if one can stand there; inside: not if that is within a house. Returns [x, y], the same place when it is good, or null when there is none within 140 m. */
     find(x, y, { how = 'here', stay = how === 'here', inside = false } = {}) {
-      const big = !!icons?.around(x, y, 45, models).length; models.length = 0; // a famous building can be larger than the small picture, with roadways inside: the ramps round Grand Central
+      const big = large(x, y);
       for (const [c, n] of big ? PASS.slice(1) : PASS) {
         let some = draw(x, y, c, n, !stay); if (stay && !(inside && taken(x, y))) { // the piece of ground one stands on already. Where a wall is touched, the walker's own collisions say on which side of it that is
-          const p = [x, y]; streets.collide(p, 0.32); solids?.collide(p, 0.32); icons?.collide(p, 0.32); const i = cellX(p[0]), j = cellY(p[1]); let on = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (j + a) * N + i + b; if (kind[q] && Math.hypot(X + (i + b + 0.5) * C - p[0], Y + (j + a + 0.5) * C - p[1]) < 0.64) on = max(on, box.good[part[q]] ? 2 : box.edge[part[q]] ? 1 : 0); }
+          const p = [x, y], on = under(p);
           if (on === 2 || (on && c > 0.5)) return Math.hypot(p[0] - x, p[1] - y) < 0.05 ? [x, y] : p; if (on) continue; // it goes on beyond the picture (a big park with walls round it): look farther before saying that it is closed
         }
         if (stay && some) some = draw(x, y, c, n, true); const p = some && best(x, y, how); if (p) return p;
