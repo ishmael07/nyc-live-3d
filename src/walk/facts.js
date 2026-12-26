@@ -4,6 +4,7 @@ import { sampler, along, lanesOf, KERB, TN, H } from './build.js';
 import { SIZE, CS, CH } from './tile.js';
 import { K, INK, LAY } from './ground/kinds.js';
 import { KIT } from './courts.js';
+import { POLY } from './survey.js';
 import { year } from '../year.js';
 const { hypot, abs, min, max, sin, cos, atan2, round, floor, ceil, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => max(a, min(b, x)), turn = (a) => { a %= TAU; return a > PI ? a - TAU : a < -PI ? a + TAU : a; };
 /** Bits of a crossing, see scripts/facts/controls.py. */
@@ -37,6 +38,11 @@ export const between = (e) => !!(e.len < 32 && e.a.plan && e.b.plan && hypot(e.a
 /** How the crossing at a place of the tile is painted: 0 two lines, 1 bars, 2 both, -1 not noted. */
 export function painted(t, x, y) { const m = t.facts?.m || []; let b = -1, bd = 7; for (let i = 0; i + 2 < m.length; i += 3) { const dx = m[i] / 10 - x, dy = m[i + 1] / 10 - y; if (dx < bd && dx > -bd && dy < bd && dy > -bd) { const d = hypot(dx, dy); if (d < bd) { bd = d; b = m[i + 2]; } } } return b; }
 const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > y !== P[j + 1] > y && x < ((P[j] - P[i]) * (y - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) o = !o; return o; };
+/** Has the city made this piece of a street into a plaza? Then no car drives or stands there. p: its points, metres in the tile. The plazas come from the list of the city and from its survey; a street that only touches one, or shares its breadth with one, stays open. */
+export function shut(t, sv, p) {
+  const L = (t.plazas ||= [...(t.facts?.p || []).map((r) => r.map((v) => v / 10)), ...(sv ? sv.polys.filter((g) => g.kind === POLY.plaza).map((g) => g.rings[0].p) : [])]); if (!L.length) return false; let n = 0, k = 0, run = 0, most = 0;
+  for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = hypot(dx, dy), m = max(1, round(l / 3)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; n += l / m; if (L.some((P) => inside(P, x, y))) { k += l / m; run += l / m; if (run > most) most = run; } else run = 0; } } return most > 60 || (k > 18 && k > n * 0.6);
+}
 /** The ground under the courts is asphalt, not the lawn of the park round them, and that of the city's plazas is paved. Changes the fields of a tile before anything is put on them. */
 export function pads(t, F) {
   const q = t.facts; if (!q) return; const each = (x0, y0, x1, y1, fn) => { for (let j = max(0, ceil(y0 / H)); j <= min(TN - 1, y1 / H); j++) for (let i = max(0, ceil(x0 / H)); i <= min(TN - 1, x1 / H); i++) fn(i * H, j * H, j * TN + i); };

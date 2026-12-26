@@ -1,6 +1,6 @@
 // Turns one decoded map tile into streets you can stand on: kerbs, raised sidewalks, road paint, crosswalks, street furniture spots
 // and the junctions that traffic and signals use. Pure functions, run in a worker (streets.worker.js) and in the tests.
-import { judge, painted } from './facts.js';
+import { judge, painted, shut } from './facts.js';
 import { SIZE, CH, CS, N } from './tile.js';
 import { furnish, rocksOf, rockMesh } from './parkland.js';
 import { INK as PAINT, GLYPH } from './ground/kinds.js';
@@ -107,7 +107,7 @@ export function mendRamps(sv) {
   return sv;
 }
 export function tileField(t, sv = null) {
-  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0)); // motorway viaducts and the great bridges stay out of the way of the streets below
+  const M = TN * TN, streets = t.roads.filter(isStreet).filter((r) => !(r.s === 'b' && (r.l || 1) > 0 && RANK[r.c] >= 5) && !raised(r, t.x0, t.y0) && !(RANK[r.c] < 4 && r.s !== 'b' && shut(t, sv, r.pts))); // motorway viaducts and the great bridges stay out of the way of the streets below
   const o = sv && outline(mendRamps(sv)), real = o && kerbField(o, sv, TN, H, BAND), S0 = real && sampler(real), old = new Uint8Array(CH * CH), covered = (r) => { // how much of a street lies on surveyed road
     let n = 0, k = 0; const p = r.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], m = Math.max(1, Math.round(Math.hypot(dx, dy) / 8)); for (let q = 0; q < m; q++) { const x = p[i] + (dx * (q + 0.5)) / m, y = p[i + 1] + (dy * (q + 0.5)) / m; if (x < 0 || y < 0 || x > SIZE || y > SIZE) continue; n++; if (S0(x, y) < 1.5) k++; } } return n ? k / n : 1; };
   const bare = real ? streets.filter((r) => { const c = covered(r); return c < 0.35 && !(r.s === 'b' && c > 0.08); }) : streets;
@@ -145,7 +145,7 @@ export function junctions(t, streets, at = null, sv = null) {
   for (const r of streets) {
     const p = r.pts; let from = 0;
     for (let k = 2; k < p.length; k += 2) if (k === p.length - 2 || use.get(key(p[k], p[k + 1])) > 2) {
-      const pts = p.slice(from, k + 2), a = node(pts[0], pts[1]), b = node(pts[pts.length - 2], pts[pts.length - 1]); from = k; if (a === b) continue;
+      const pts = p.slice(from, k + 2); if (RANK[r.c] < 4 && r.s !== 'b' && shut(t, sv, pts)) { from = k; continue; } /* a plaza of today */ const a = node(pts[0], pts[1]), b = node(pts[pts.length - 2], pts[pts.length - 1]); from = k; if (a === b) continue;
       const s = new Float64Array(pts.length / 2); for (let i = 1; i < s.length; i++) s[i] = s[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
       const e = { id: edges.length, a, b, pts, s, len: s[s.length - 1], w: r.w, c: r.c, rank: RANK[r.c], one: !!r.one, ln: r.ln || 2, name: r.name || '', link: !!r.link, bridge: r.s === 'b' }; edges.push(e); a.out.push({ e, end: 0 }); b.out.push({ e, end: 1 });
     }
