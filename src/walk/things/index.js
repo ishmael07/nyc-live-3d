@@ -1,5 +1,5 @@
 // The street things: models and pictures made by scripts/things, thousands of copies in three draw calls. Places come from props.js and the rules in rules.js.
-// To take one off the street, because somebody kicked, hit or picked it up: ask props.take(x, y, kind), which also takes away the round obstacle it was; take() here is the picture alone.
+// To take one off the street, because somebody kicked, hit or picked it up: ask props.take(x, y, kind), which also takes away the round obstacle it was (not what the thing leaned on, and that of a heap only with its last bag); take() here is the picture alone.
 //   const t = props.take(me.x, me.y, ['bag0', 'bag1', 'bag2', 'bag3'], 1.2); // the nearest within 1.2 m by its model (LISTS in props.js, rules.js), a name, several, or null for any; null when nothing is there
 //   t.name, t.kind (radius, levels), t.x, t.y, t.z, t.matrix (16 numbers, column by column), t.look (8: r, g, b, seed, wear, dust, glow, flag): what a body needs to look exactly the same where it stood
 //   t.giveBack()          it stands there again, wherever the body has got to;  props.giveBack() all of them
@@ -65,8 +65,8 @@ export function createThings({ quality, group, renderer = null, load = null }) {
     .then(([m, f]) => { start(m, f); return true; }, (err) => { state = 'none'; console.warn('street things: the models did not come', err); return false; });
   return {
     pool, sorts, ready, get state() { return state; }, get meshes() { return meshes; }, get list() { return eyeList; }, get share() { return share; }, kindOf, /** The small picture of dirt that repeats. */ get grime() { return grime; },
-    /** Copies of these models whose foot is within r metres, as they really stand (turned and leaning): for what signs.js sticks on posts. */
-    standing(names, x, y, r) { const o = []; for (const s of sorts) if (names.includes(s.name)) for (const L of s.rows.values()) for (const q of L) if (Math.abs(q[0] - x) < r && Math.abs(q[1] - y) < r) { const c = copyOf(s, q); if (!marks.size || !c.kind || !marks.has(`${c.kind.name}|${Math.fround(c.x)}|${Math.fround(c.y)}`)) o.push([s.name, c]); } return o; },
+    /** Copies of these lists (names; null: all) whose foot is within r metres, as they really stand (turned and leaning), without what was taken: for what signs.js sticks on posts. */
+    standing(names, x, y, r) { const o = []; for (const s of sorts) if (!names || names.includes(s.name)) for (const L of s.rows.values()) for (const q of L) if (Math.abs(q[0] - x) < r && Math.abs(q[1] - y) < r) { const c = copyOf(s, q); if (!marks.size || !c.kind || !marks.has(`${c.kind.name}|${Math.fround(c.x)}|${Math.fround(c.y)}`)) o.push([s.name, c]); } return o; },
     /** Takes the nearest copy off the street, see the top of this file. kind: name of a model, several, or nothing for any; r: how far its foot may be from (x, y) in metres. → { name, kind, x, y, z, matrix, look, giveBack() } | null. Lamps of signals (live) and old shapes cannot be taken. */
     take(x, y, kind = null, r = 0.6) {
       const M = pool.mats.image.data, want = kind && [].concat(kind); let best = -1, d = r; for (const s of sorts) for (const b of s.blocks.values()) { if (Math.hypot(b.x - x, b.y - y) > b.r + r + 1) continue; for (const i of b.ids) { const k = pool.kind[i]; if (!k || pool.gone[i] || (want && !want.includes(k.name))) continue; const e = Math.hypot(M[i * 16 + 12] - x, M[i * 16 + 13] - y); if (e < d) { d = e; best = i; } } } if (best < 0) return null;

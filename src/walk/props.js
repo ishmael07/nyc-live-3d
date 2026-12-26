@@ -27,13 +27,34 @@ export const LISTS = {
 };
 const short = (s) => s.replace(/^(East|West|North|South) /, (m) => `${m[0]} `).replace(/(\d+)(st|nd|rd|th)\b/, '$1').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Av').replace(/ Place$/, ' Pl').replace(/ Road$/, ' Rd').replace(/ Boulevard$/, ' Blvd').replace(/ Square$/, ' Sq').replace(/ Parkway$/, ' Pkwy').replace(/ Drive$/, ' Dr').replace(/ Lane$/, ' La').replace(/^Avenue of the Americas$/, '6 Av').replace(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) Av/, (m, a) => `${{ First: 1, Second: 2, Third: 3, Fourth: 4, Fifth: 5, Sixth: 6, Seventh: 7, Eighth: 8, Ninth: 9, Tenth: 10, Eleventh: 11, Twelfth: 12 }[a]} Av`);
 export { short as shortStreet };
-/** The round obstacles of what was taken. An obstacle that is out of the way lies at x = 1e7 (as in play/wheels.js); one that its own list has given up has no radius either and never comes back. A pushed row makes people/ground.js sort the block again. */
-export function makeWay(streets, T, room = 0.35) {
-  const moved = new Map(); // handle -> [[block, number, x]]
-  const clear = (c, only = null) => { for (const [t, L] of moved) { if (only && t !== only) continue; for (let i = 0; i < c.posts.length; i += 3) if (c.posts[i] < 1e6 && Math.hypot(c.posts[i] - t.x, c.posts[i + 1] - t.y) < room) { L.push([c, i, c.posts[i]]); c.posts[i] = 1e7; } } };
+/** Long things have an obstacle at each end: how far those lie from the foot, across the heading. */
+const ENDS = { parkbench: [-0.8, 0.8], halal: [-0.8, 0.8], fence: [-0.75, 0.75], firstand: [-2.8, -1.4, 1.4, 2.8] }, FLAT = /^(litter|leaves|plate|banner|guard|sprinkler|railing)/; // FLAT: nothing of them is in the way, nor of what hangs higher than a metre
+const feet = (name, x, y, h) => [[x, y], ...(ENDS[name] || []).map((o) => [x - Math.sin(h) * o, y + Math.cos(h) * o])];
+/** The round obstacles of what was taken. One goes when it lies at the foot of a thing that was taken by take(), and stays while it also belongs to something that still stands: the tree over the leaves, the pole the bicycle leans on, the other
+ *  bags of a heap (they share one). It is worked out anew from what is taken now, whenever something is taken, given back or laid anew. An obstacle that is out of the way lies at x = 1e7 (as in play/wheels.js); one that its own list has given up
+ *  has no radius either and never comes back. A pushed row makes people/ground.js sort the block again. */
+export function makeWay(streets, T, room = 0.35, own = 0.12) {
+  const mine = new Set(), away = new WeakMap(), dist = (F, x, y) => { let d = 1e9; for (const f of F) d = Math.min(d, Math.hypot(f[0] - x, f[1] - y)); return d; }; // away: block -> Map(number of an obstacle -> its x)
+  const near = (r) => (r < 0.6 ? Math.max(r, room) : room); // the bags of a heap lie anywhere on its obstacles; a big one (a stand, a rock) is only that of what stands in its middle
+  const fixed = (c, x, y) => { const at = (A, n) => { if (A) for (let i = 0; i < A.length; i += n) if (Math.abs(A[i] - x) < 0.02 && Math.abs(A[i + 1] - y) < 0.02) return true; return false; }; return at(c.wood, 4) || at(c.trees, 3) || !!c.poles?.some((p) => Math.abs(p.x - x) < 0.02 && Math.abs(p.y - y) < 0.02); };
+  /** Does the obstacle i of block c, which belongs at (x, y), go with what was taken? */
+  function goes(c, i, x, y, gone) {
+    if (fixed(c, x, y)) return false; for (const [name, k] of T.standing(null, x, y, 4)) { if (k.z > 1 || FLAT.test(k.kind?.name || name)) continue; const F = feet(k.kind?.name || name, k.x, k.y, k.h), d = dist(F, x, y); if (d < own) return false; if (d > near(c.posts[i + 2])) continue;
+      let has = false; for (let j = 0; j < c.posts.length && !has; j += 3) has = j !== i && c.posts[j + 2] > 0 && dist(F, gone?.get(j) ?? c.posts[j], c.posts[j + 1]) < own; if (!has) return false; } return true; // it has none of its own: this one is shared
+  }
+  /** Puts the obstacles of a block right; only those near t, if it is given. */
+  function clear(c, t = null) {
+    const P = c.posts; let gone = away.get(c), back = false; if (!mine.size && !gone?.size) return; const G = [...mine].filter((q) => !(q.z > 1) && !FLAT.test(q.name)).map((q) => q.feet);
+    for (let i = 0; i < P.length; i += 3) {
+      if (t && Math.abs(P[i + 1] - t.y) > 4) continue; if (!(P[i + 2] > 0)) { gone?.delete(i); continue; } const was = gone?.get(i); if (P[i] > 1e6 && was === undefined) continue; const x = P[i] > 1e6 ? was : P[i], y = P[i + 1]; if (t && Math.abs(x - t.x) > 4) continue;
+      if (G.some((F) => dist(F, x, y) < near(P[i + 2])) && goes(c, i, x, y, gone)) { if (!gone) away.set(c, (gone = new Map())); gone.set(i, x); P[i] = 1e7; } else if (was !== undefined) { gone.delete(i); if (P[i] > 1e6) { P[i] = x; back = true; } }
+    }
+    if (back) P.push(1e7, 0, 0);
+  }
+  const all = (t) => { for (const c of streets.chunks.values()) if (c.posts) clear(c, t); };
   const take = (x, y, kind = null, r = 0.6) => {
-    const t = T.take(x, y, kind, r); if (!t) return null; moved.set(t, []); for (const c of streets.chunks.values()) if (c.posts) clear(c, t);
-    const back = t.giveBack; t.giveBack = () => { if (!back()) return false; const L = moved.get(t), seen = new Set(); moved.delete(t); for (const [c, i, x0] of L) if (c.posts[i + 2] > 0 && c.posts[i] > 1e6) { c.posts[i] = x0; seen.add(c); } for (const c of seen) c.posts.push(1e7, 0, 0); return true; }; return t;
+    const t = T.take(x, y, kind, r); if (!t) return null; t.feet = feet(t.name, t.x, t.y, Math.atan2(t.matrix[1], t.matrix[0])); mine.add(t); all(t);
+    const back = t.giveBack; t.giveBack = () => { if (!back()) return false; mine.delete(t); all(t); return true; }; return t;
   };
   return { clear, take, giveBack: () => T.giveBack() };
 }
