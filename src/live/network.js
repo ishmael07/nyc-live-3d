@@ -3,13 +3,22 @@ import { hills } from '../height.js';
 import { LIFT } from '../city/spans.js'; // on foot trains cross the great bridges as high as the real ones
 /* Stations in the open that platforms.json does not have and that differ from two tracks with a platform on either side: tracks, platforms between them, platforms beside them (from the lie of the tracks in OpenStreetMap). */
 const OPEN = {}; for (const [p, l] of [[[3, 2, 0], '208 213 409 608 F35'], [[2, 1, 0], '257 401 718 R09 L28 M04 M06 S09 S20 S29 S30 F39'], [[2, 0, 2], '201 251 252 254 255 J20 J22 M09'], [[3, 0, 2], 'M16'], [[4, 0, 2], 'D29 D30 D38 N08'], [[4, 2, 0], 'D31 D35 D40']]) for (const id of l.split(' ')) OPEN[id] = p;
+/* The source lays every underground station thirteen metres down. Where two lines really lie one above the other, and trains drove through each other here, they get their second level. At a stop: West 4 St, the Sixth Avenue line (B D F M) runs under the Eighth Avenue one (A C E); the 7 under Midtown runs far below the shuttle and the lines of the avenues.
+   Between stops: under Lexington Avenue the express tracks (4 5) lie below the local ones (6) from above Grand Central to 125 St, under Eastern Parkway below those of the 2 and 3 from Atlantic Avenue to Franklin Avenue. */
+const DEEP = { D20: -7, 723: -9, 724: -9, 725: -9 }, UNDERPASS = { DOWN: -6.5, RUN: new Set(['631>629', '629>626', '626>621', '235>239']) };
+/** An edge with its second level put in: level along the platforms, a slope of not more than one in twenty-five between them. */
+function sink(k, f) {
+  const [a, b] = k.split('>'), za = DEEP[a] || 0, zb = DEEP[b] || 0, run = UNDERPASS.RUN.has(`${a}>${b}`) || UNDERPASS.RUN.has(`${b}>${a}`) ? UNDERPASS.DOWN : 0; if (!za && !zb && !run) return f;
+  const n = f.length / 3, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(f[i * 3] - f[i * 3 - 3], f[i * 3 + 1] - f[i * 3 - 2])); const L = S[n - 1], flat = Math.min(100, L / 4), ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }, slope = (z) => Math.min(L / 2 - flat, Math.max(60, Math.abs(z) * 37)), mid = run || (za && zb ? (za + zb) / 2 : 0);
+  const at = (s) => (s < L / 2 ? za + (mid - za) * ease((s - flat) / slope(mid - za)) : zb + (mid - zb) * ease((L - s - flat) / slope(mid - zb))), o = []; for (let i = 0; i < n; i++) { const m = i ? Math.max(1, Math.ceil((S[i] - S[i - 1]) / 20)) : 1; for (let j = i ? 1 : m; j <= m; j++) { const u = j / m, q = (h) => (i ? f[i * 3 - 3 + h] + (f[i * 3 + h] - f[i * 3 - 3 + h]) * u : f[h]), z = q(2), s = i ? S[i - 1] + (S[i] - S[i - 1]) * u : 0; o.push(q(0), q(1), z + at(s) * Math.max(0, Math.min(1, (-z - 3) / 6))); } } return o;
+}
 export class Network {
   constructor(json) {
     this.routes = json.routes; this.stops = json.stops; this.patterns = json.patterns;
-    for (const id in this.stops) this.stops[id].id = id;
+    for (const id in this.stops) { const s = this.stops[id]; s.id = id; if (DEEP[id] && !s.sunk) { s.z += DEEP[id]; s.sunk = true; } }
     this.edges = new Map(); this.next = { N: new Map(), S: new Map() };
     for (const k in json.edges) {
-      const [rt, x, f, one = 0] = json.edges[k]; /* one: both directions lie here on one place, 1 on one track (middle express track, single track), 2 one above the other */
+      const [rt, x, f0, one = 0] = json.edges[k], f = sink(k, f0); /* one: both directions lie here on one place, 1 on one track (middle express track, single track), 2 one above the other */
       const n = f.length / 3, d = new Float32Array(n);
       for (let i = 1; i < n; i++) d[i] = d[i - 1] + Math.hypot(f[i * 3] - f[i * 3 - 3], f[i * 3 + 1] - f[i * 3 - 2]);
       this.edges.set(k, { rt, x, f, d, one, len: d[n - 1] });
