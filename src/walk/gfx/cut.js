@@ -21,8 +21,15 @@ const wrap = (i) => ((i % N) + N) % N;
 function touched(i0, j0, i1, j1) { // cells of the endless grid -> one to four rectangles of the picture
   if (i1 < i0) return; const W = Math.min(N, i1 - i0 + 1), H = Math.min(N, j1 - j0 + 1), a = wrap(i0), b = wrap(j0);
   for (const [x, w] of a + W > N ? [[a, N - a], [0, a + W - N]] : [[a, W]]) for (const [y, h] of b + H > N ? [[b, N - b], [0, b + H - N]] : [[b, H]]) dirty.push([x, y, w, h]);
-  if (dirty.length > 24) { let x0 = N, y0 = N, x1 = 0, y1 = 0; for (const [x, y, w, h] of dirty) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); } dirty.length = 0; dirty.push([x0, y0, x1 - x0, y1 - y0]); }
+  if (dirty.length > 24) squares();
 }
+// Many places at once: the squares of the picture they lie in, side by side ones together. One frame round all of them would be the whole picture (4 MB) as soon as two lie on both sides of its edge.
+const SQ = 16, sq = new Uint8Array(SQ * SQ);
+function squares() {
+  const S = N / SQ; for (const [x, y, w, h] of dirty) for (let j = Math.floor(y / S); j * S < y + h; j++) for (let i = Math.floor(x / S); i * S < x + w; i++) sq[j * SQ + i] = 1; dirty.length = 0; rects.length = 0;
+  for (let j = 0; j < SQ; j++) for (let i = 0; i < SQ; i++) if (sq[j * SQ + i]) { let e = i; while (e < SQ && sq[j * SQ + e]) sq[j * SQ + e++] = 0; rects.push([i * S, j * S, (e - i) * S, S]); i = e; } for (const r of rects) dirty.push(r);
+}
+const rects = [];
 // a cell counts when its middle or one of its four quarter points lies in the outline; the cell of the inner point always does (slivers)
 const tone = (k) => { data[k] = count[k] ? 255 : area[k] && !safe[k] ? 110 : 0; };
 // Lists that are used again for every piece: thousands of cells in arrays that grow cost ten times as much, in the middle of a walk.
