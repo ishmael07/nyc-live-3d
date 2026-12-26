@@ -128,3 +128,12 @@ test('a great bridge is finished in short pieces while somebody comes near, and 
   const g = m.tower, P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index.array, yes = () => true, [f, k] = run(flooding(P, N, I, yes, yes)); assert.ok(k > 16, `${k} pieces`); assert.deepEqual(f, bakeFlood(P, N, I, yes, yes));
   const text = fs.readFileSync(new URL('../src/walk/icons/bridges.js', import.meta.url), 'utf8'); assert.ok(!/\bslice\(bridgeDown/.test(text)); assert.equal(text.match(/M\.done\(\)/g).length, 1, 'only model() finishes at one go');
 });
+
+test('the stairs of a subway station come in three pictures: sign, advertisement, steps; who turns away leaves nothing behind', async () => {
+  const doc = globalThis.document, any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'measureText' ? () => ({ width: 10 }) : any), apply: () => any, set: () => true }); globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => any }) };
+  try {
+    const { createStairs } = await import('../src/walk/stairs.js'), { flight } = await import('../src/walk/ground/pits.js'), f = flight([10, 0, 0, 0, 'A', 5, 1.6]); assert.ok(f);
+    const S = createStairs({ list: [{ ...f, ad: 1 }], net: { stops: { A: { n: 'Here', r: [] } }, route: () => ({ n: 'A', c: '#000' }) }, data: { look: {}, ids: ['A'] }, ads: () => ({ width: 8, height: 8, addEventListener() {} }) }); const n = []; for (let i = 0; i < 4; i++) { S.update(0, 0); n.push(S.group.children.length); } assert.deepEqual(n, [0, 0, 1, 1]);
+    S.reset(); S.update(0, 0); S.reset(); assert.equal(S.group.children.length, 0);
+  } finally { globalThis.document = doc; }
+});
