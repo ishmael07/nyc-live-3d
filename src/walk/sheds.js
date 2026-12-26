@@ -4,6 +4,7 @@ import { tag } from './tags.js';
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { shade } from './shade.js';
+import { roofed } from './ground/roofs.js';
 
 const Z0 = 0.15, STEEL = [0x7e8588, 0.42, 0.7], DECK = 2.92, WALL = 1.07;
 export const UNDER = Z0 + DECK - 0.1; // the lower side of the planks, metres over the road
@@ -99,6 +100,7 @@ export function createSheds({ streets, lamps, quality, things = null }) {
     for (let i = 0; i < c.sheds.length; i += 4) { const s = c.sheds.slice(i, i + 4), [ax, ay, bx, by] = s, P = plan(ax, ay, bx, by, (x, y) => streets.kerb(x, y)); if (!P) continue; o.L.push({ s, P, top: heightOf(c.fronts, s) }); for (const [x, y] of P.posts) c.posts.push(x, y, 0.07); for (let q = 0; q < P.n; q += 2) { const t = ((q + 1) * P.L) / P.n; light.push([ax + P.ux * t + P.nx * P.depth * 0.5, ay + P.uy * t + P.ny * P.depth * 0.5, 7, 2.6, 2.2, 1.6, 0, 0]); } }
     if (!o.L.length) return; made.set(key, o); count += o.L.length; raise(o); c.under = o.L.map(({ s, P }) => [s[0], s[1], P.ux, P.uy, P.nx, P.ny, P.L, P.depth]); streets.roofed = (streets.roofed || 0) + 1; /* the snow stays off what lies below (snowfield.js) */ if (light.length) lamps?.add(`shed${key}`, light);
   });
+  streets.on.add.push((c) => roofed(streets, c)); /* and out of the far ground */
   streets.on.drop.push((c) => { const key = `${c.i},${c.j}`, o = made.get(key); if (!o) return; made.delete(key); count -= o.L.length; S?.drop(key); for (const m of o.M) if (m) { m.removeFromParent(); m.geometry.dispose(); } lamps?.drop(`shed${key}`); });
   return { group, get count() { return count; }, get triangles() { let t = 0; for (const o of made.values()) for (const m of o.M) t += m ? m.geometry.index.count / 3 : 0; return t; },
     update(ctx) { if (!old) return; const { x, y } = ctx.player; for (const o of made.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - o.x) - 60), Math.max(0, Math.abs(y - o.y) - 60)); o.M.forEach((m, i) => { if (m) m.visible = d < FAR[i]; }); } },
