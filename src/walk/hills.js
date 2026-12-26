@@ -91,6 +91,8 @@ const SEATS = [[/attribute vec4 pA, pC/, 'stand (modelMatrix*vec4(pA.xy,0.,1.)).
 export const BARE = 'gr=max(0.,m.b)', BANK = 'gr=max(max(0.,m.b),1.5*step(mix(.40,.31,smoothstep(3.,4.5,m.r))+(nz(P*.33)-.5)*.04+(nz(P*4.1)-.5)*.012+(nz(P*19.)-.5)*.007,max(length(vHillG),smoothstep(2.6,3.4,m.r)*1.35*abs(dot(vHillG,normalize(vec2(mix(m1.r-m0.r,m3.r-m2.r,mf.y),mix(m2.r-m0.r,m3.r-m1.r,mf.x))+1e-5)))))*step(1.3,m.r+(nz(P*1.3+7.)-.5)*.5))'; // at once and not by and by: half grass is a front garden to that shader, and gets a kerb of stone
 // no street climbs 40 %: where the map has one on such a slope it is the street of a bridge over it, and what lies there is earth
 export const PAVED = 'road=vKind<.5||(piece&&!onW);', SLOPE = 'road=vKind<.5||(piece&&!onW); if(road&&length(vHillG)>.4+(nz(P*2.1)-.5)*.05){ if(piece) discard; road=false; kd=max(kd,5.); gr=1.5; pz=tr=0.; }';
+// a quay as high as its bank: green and black only as high over the water as the tide comes, and the grain of the stone not drawn out
+export const WALLS = [['vec4 u=sf(vec2(P.x+P.y,vWpos.z),0.,.23); float qh=vWpos.z+1.45,', 'float qh=vWpos.z+vHill; vec4 u=sf(vec2(P.x+P.y,qh),0.,.23); float'], ['smoothstep(-2.2,-.6,vWpos.z)); gR=mix(.42,.9,qe)', 'smoothstep(-.75,.85,qh)); gR=mix(.42,.9,qe)']];
 /** Both texts of a program on the hills, or the same when it has nothing to do with them. */
 export function onHills(s, word = '') {
   let v = lifted(s.vertexShader), f = s.fragmentShader; const own = !!v;
@@ -109,7 +111,7 @@ export function onHills(s, word = '') {
  hd.z+=vHill; vec4 he=viewMatrix*vec4(hd,0.); mvPosition+=he; gl_Position+=projectionMatrix*he; vHill=hd.z; vHillG=hs>0.?hillG(hq.xy)*uHe.w:vec2(0.); }`);
     if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <lights_physical_fragment>', '{ vec3 hn=inverseTransformDirection(normal,viewMatrix); normal=normalize((viewMatrix*vec4(hn.xy-vHillG*hn.z,hn.z,0.)).xyz); }\n#include <lights_physical_fragment>'); // ground on a slope looks up at right angles to it: that is what makes a hill lighter on one side
   }
-  if (!v) return false; if (f.includes(BARE)) f = f.replace(BARE, BANK).replace(PAVED, SLOPE); f = looking(f); // a number that goes to the fragments costs one of the few places there: only where it is read
+  if (!v) return false; if (f.includes(BARE)) f = WALLS.reduce((t, [a, b]) => t.replace(a, b), f.replace(BARE, BANK).replace(PAVED, SLOPE)); f = looking(f); // a number that goes to the fragments costs one of the few places there: only where it is read
   const need = (n, t) => (new RegExp(`\\b${n}\\b`).test(f) ? `varying ${t} ${n};\n` : ''), A = need('vHill', 'float'), G = need('vHillG', 'vec2'); s.vertexShader = front(v, `${GLSL_HILL}${A || 'float vHill;\n'}${G || (own ? '' : 'vec2 vHillG;\n')}`); s.fragmentShader = front(f, A + G); if (/\buEyeW\b/.test(v) && /#ifdef WALK\b(?:(?!#endif)[^])*uniform\s+vec3[^;]*\buEyeW\b/.test(v)) { s.vertexShader = front(s.vertexShader, '#ifndef WALK\n#define uEyeW uHEye\nuniform vec3 uHEye;\n#endif\n'); s.uniforms.uHEye = W.uEyeW; } /* it has the eye only on foot; on the map it is needed too */ else if (/\buEyeW\b/.test(v) && !/uniform\s+vec3[^;]*\buEyeW\b/.test(v)) { s.vertexShader = front(s.vertexShader, 'uniform vec3 uEyeW;\n'); s.uniforms.uEyeW = W.uEyeW; } Object.assign(s.uniforms, HILL); return true;
 }
 const done = new WeakSet();
