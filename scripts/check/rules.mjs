@@ -26,7 +26,7 @@ export function watch(W) {
   function men(dt) {
     for (const k of ['P1', 'P2', 'P3', 'P6', 'H1']) L[k].begin(); const M = walkers.list, G = walkers.ground; for (let i = 0; i < M.length; i++) {
       const p = M[i]; if (p.gone > 0.9) continue; sum.men++; const key = idOf(p), stairs = p.leg?.kind === 'stairs', of = () => ({ who: p.style, leg: p.leg?.kind, ...at(p), a: p }); if (!stairs && deep(p.x, p.y)) L.P1.hit(key, dt, 0, of); if (!p.cross && !p.folk && !stairs) { const k = streets.kerb(p.x, p.y); if (k < -0.35 && !G.lane(p.x, p.y)) L.P3.hit(key, dt, -k, of); }
-      if (streets.dry(p.x, p.y) < -0.6 && streets.get(p.x, p.y)?.ox) L.P6.hit(key, dt, 0, of); if (!stairs && p.d < 25) { const d = abs(p.z - streets.height(p.x, p.y)); if (d > 0.08) L.H1.hit(key, dt, d, of); }
+      if (streets.dry(p.x, p.y) < -0.6 && streets.get(p.x, p.y)?.ox) L.P6.hit(key, dt, 0, of); if (!stairs && p.d < 25) { let d = abs(p.z - streets.height(p.x, p.y)); if (d > 0.08) { const r = streets.levels?.at?.(p.x, p.y, p.z); if (r && r.z > 0 && r.z < 1.3) d = min(d, abs(p.z - r.z)); } /* on the foot of a ramp: the roadway of the ramp is the ground */ if (d > 0.08) L.H1.hit(key, dt, d, of); }
       for (let j = i + 1; j < M.length; j++) { const o = M[j]; if (o.gone > 0.9 || abs(o.x - p.x) > 0.3 || abs(o.y - p.y) > 0.3 || abs(o.z - p.z) > 1) continue; const d = hypot(o.x - p.x, o.y - p.y); if (d < 0.28 && o.lead !== p && p.lead !== o && !(p.lead && p.lead === o.lead)) L.P2.hit(key * 1e6 + idOf(o), dt, 0.28 - d, of); }
     }
     for (const k of ['P1', 'P2', 'P3', 'P6', 'H1']) L[k].end(); L.B1.begin(); for (const b of traffic.buses) if (deep(b.x, b.y)) L.B1.hit(idOf(b), dt, 0, () => ({ who: nameOf(b), ...at(b), a: b })); L.B1.end();
