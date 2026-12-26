@@ -4,7 +4,7 @@
 // Usage: node scripts/16_levels_apart.mjs [check]
 import fs from 'node:fs'; import zlib from 'node:zlib';
 import '../test/lib/hook.mjs';
-const { parse, createNet } = await import('../src/walk/levels/net.js'), F = new URL('../public/data/walk/levels.bin', import.meta.url), { max, min, hypot, round, abs } = Math;
+const { parse, createNet } = await import('../src/walk/levels/net.js'), { decks } = await import('../src/city/spans.js'), { central } = await import('../src/walk/levels/central.js'), F = new URL('../public/data/walk/levels.bin', import.meta.url), { max, min, hypot, round, abs } = Math;
 const raw = zlib.gunzipSync(fs.readFileSync(F)), d = new Uint8Array(raw), V = new DataView(d.buffer), E = await parse(d.buffer.slice(0)); E.forEach((e, i) => { e.i = i; }); const net = await createNet(E), check = process.argv[2] === 'check';
 /** the opposite roadway to the left of a place: metres between the two lines, or 0 */
 function twin(e, k, t) {
@@ -13,12 +13,16 @@ function twin(e, k, t) {
 }
 const T = E.map((e) => (e.one && !e.ghost && e.len > 4 ? Array.from(e.x, (_, k) => twin(e, min(k, e.f.length - 1), k === e.f.length ? 1 : 0)) : null)); let km = 0, n = 0;
 E.forEach((e, i) => { const t = T[i]; if (!t || !t.some(Boolean)) return; let on = 0; for (let k = 0; k < e.f.length; k++) if (t[k] && t[k + 1]) on += e.s[k + 1] - e.s[k]; if (on) { n++; km += on / 1000; } }); console.log(`${n} roadways with ${km.toFixed(1)} km on top of the other direction`);
-if (check) process.exit(km > 4 ? 1 : 0);
+if (check) process.exit(km > 3 ? 1 : 0);
 // how wide each will be, and how far each of its points moves to the right
 const W = E.map((e, i) => { const t = T[i]; if (!t || !e.lanes) return e.w; const D = t.filter(Boolean).map((q) => q.d).sort((a, b) => a - b); if (D.length < t.length * 0.6) return e.w; return min(e.w, max(e.lanes * 2.75 + 0.7, (e.w + D[D.length >> 1]) / 2)); });
 const S = E.map((e, i) => { const t = T[i]; if (!t || !t.some(Boolean)) return null; const s = Float32Array.from(t, (q) => (q ? min(3.6, max(0, (W[i] - q.d) / 2 + 0.12)) : 0)); for (let r = 0; r < 2; r++) { for (let k = 1; k < s.length; k++) s[k] = max(s[k], s[k - 1] - (e.s[k] - e.s[k - 1]) / 22); for (let k = s.length - 2; k >= 0; k--) s[k] = max(s[k], s[k + 1] - (e.s[k + 1] - e.s[k]) / 22); } return s; });
 const right = (e, k) => { const a = max(0, k - 1), b = min(e.x.length - 1, k + 1), dx = e.x[b] - e.x[a], dy = e.y[b] - e.y[a], l = hypot(dx, dy) || 1; return [dy / l, -dx / l]; };
-const nodes = new Map(), key = (e, k) => `${round(e.x[k] * 20)},${round(e.y[k] * 20)},${round(e.z[k] * 25)}`; E.forEach((e, i) => { for (const k of [0, e.x.length - 1]) { const q = key(e, k), N = nodes.get(q) || nodes.set(q, { x: 0, y: 0, n: 0 }).get(q); if (!S[i] || S[i][k] < 0.05) continue; const [a, b] = right(e, k), w = e.hw ? 4 : 1; N.x += a * S[i][k] * w; N.y += b * S[i][k] * w; N.n += w; } }); for (const N of nodes.values()) if (N.n) { N.x /= N.n; N.y /= N.n; }
+const nodes = new Map(), key = (e, k) => `${round(e.x[k] * 20)},${round(e.y[k] * 20)}`; E.forEach((e, i) => { for (const k of [0, e.x.length - 1]) { const q = key(e, k), N = nodes.get(q) || nodes.set(q, { x: 0, y: 0, n: 0, X: e.x[k], Y: e.y[k], z: e.z[k], on: 0, over: false }).get(q); N.on++; N.over ||= !!e.over; if (!S[i] || S[i][k] < 0.05) continue; const [a, b] = right(e, k), w = e.hw ? 4 : 1; N.x += a * S[i][k] * w; N.y += b * S[i][k] * w; N.n += w; } }); 
+// a joint with something outside this file stays where it is: the deck of a great bridge (src/city/spans.js, central.js) and the street a ramp ends on; ends that lie side by side move as one
+const outer = [...decks().filter((r) => !r.walk).map((r) => r.pts), ...central().map((e) => Array.from(e.x, (x, k) => [x, e.y[k], e.z[k]]).flat())].flatMap((P) => [[P[0], P[1]], [P[P.length - 3], P[P.length - 2]]]), all = [...nodes.values()];
+for (const N of all) { if (N.n) { N.x /= N.n; N.y /= N.n; } if (N.over || (N.on === 1 && abs(N.z) < 0.3) || outer.some(([x, y]) => hypot(x - N.X, y - N.Y) < 0.6)) { N.x = N.y = 0; N.pin = true; } }
+for (const N of all) for (const M of all) if (M !== N && abs(M.X - N.X) < 0.5 && abs(M.Y - N.Y) < 0.5 && abs(M.z - N.z) < 1.2) { if (N.pin) { M.x = M.y = 0; M.pin = true; } else if (!M.pin && hypot(M.x, M.y) < hypot(N.x, N.y)) { M.x = N.x; M.y = N.y; } }
 let p = 8 + V.getUint32(4, true), moved = 0, slim = 0, far = 0; const h = p;
 E.forEach((e, i) => {
   const at = p, m = e.x.length, A = nodes.get(key(e, 0)), B = nodes.get(key(e, m - 1)), X = new Float64Array(e.x), Y = new Float64Array(e.y); p += 20 + m * 2 + (m - 1) * 4 + (m - 1) + d[at + 19] * 3; if ((p - h) & 1) p++;
