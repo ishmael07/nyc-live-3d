@@ -11,12 +11,17 @@ import { PACK, CROWNSNOW } from './pack.js';
 
 const G = 16, one = (f) => { const t = new THREE.DataTexture(new Uint8Array(f === THREE.RedFormat ? [0] : [0, 0]), 1, 1, f); t.needsUpdate = true; return t; };
 /** What the plate knows; the small panorama for mirrors (gfx/cube.js) uses it as well. */
-export const FAR = { uShore: { value: one(THREE.RedFormat) }, uGreen: { value: one(THREE.RGFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLawn: SEASON.uLawn /* the green of the day, as on the ground */ };
-export const GLSL_FAR = /* glsl */ `uniform sampler2D uShore, uGreen; uniform vec4 uShoreB, uLawn;
+export const FAR = { uShore: { value: one(THREE.RedFormat) }, uGreen: { value: one(THREE.RGFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLawn: SEASON.uLawn /* the green of the day, as on the ground */, uWoods: { value: new THREE.Vector3(0.052, 0.070, 0.026) } /* woods from above on that day: woodsOf() */ };
+/** The colour of a wood from far off on a day of the year: the crowns as they are then (wear.js crowns: [green, how full], [autumn, how many]), and through what is bare the brown floor. Glides from day to day. */
+export const woodsOf = ([green, turned]) => { const k = turned[3], f = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, green[3]))); return [[0.098, 0.88], [0.078, 0.82], [0.052, 0.74]].map(([floor, dim], i) => floor * (1 - f) + (green[i] * (1 - k) + turned[i] * 0.72 * k) * dim * f); };
+/** How bare the city is, 0 in June .. .62 in January, for the frost on the lawns: glides as well. */
+export const winterOf = (green, turned) => 0.62 * (1 - green[3]) + 0.3 * green[3] * turned[3];
+export const GLSL_FAR = /* glsl */ `uniform sampler2D uShore, uGreen; uniform vec4 uShoreB, uLawn; uniform vec3 uWoods;
 vec2 farAt(vec2 p){ return vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; }
 float farWater(vec2 p){ vec2 t=farAt(p); return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; } // metres from the shore, above 0 in the water
 // mean colour of the ground from far off: roadways, sidewalks and yards together, or lawns and woods; w = how open to the sun
-vec4 farTone(vec2 p, float winter){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021), b=vno(p*.006+9.); vec3 town=mix(vec3(.120,.118,.113),vec3(.176,.171,.160),a*.6+b*.4), lawn=mix(mix(uLawn.rgb,vec3(.120,.108,.070),clamp(uLawn.w*(.35+.5*b)+.05,0.,1.)),vec3(.100,.083,.062),.10)*(.82+.3*a), wood=mix(vec3(.052,.070,.026),vec3(.098,.078,.052),winter);
+vec4 farTone(vec2 p){ vec2 g=texture2D(uGreen,farAt(p)).rg; float a=vno(p*.021), b=vno(p*.006+9.); vec3 town=mix(vec3(.120,.118,.113),vec3(.176,.171,.160),a*.6+b*.4), lawn=mix(mix(uLawn.rgb,vec3(.120,.108,.070),clamp(uLawn.w*(.35+.5*b)+.05,0.,1.)),vec3(.100,.083,.062),.10)*(.82+.3*a), wood=uWoods*(.88+.24*a);
+  float near=1.-smoothstep(90.,420.,distance(p,uEyeW.xy)); if(near>0.){ float s=vno(p*.31)*.5+vno(p*.9+7.)*.3+vno(p*2.7+3.)*.2; lawn=mix(lawn,mix(lawn*(.66+.68*s),vec3(.105,.086,.060),.30*smoothstep(.60,.80,s)),near); wood*=mix(1.,.55+.9*s,near); town*=mix(1.,.86+.28*s,near); } /* where the streets have not come yet it is no flat sheet of paint: thick and thin grass, bare earth */
   vec3 c=mix(town,mix(lawn,wood,smoothstep(.45,.95,g.g)),smoothstep(.12,.7,g.r)); float white=uSnow*mix(.42,.9,g.r); return vec4(mix(c*(1.-.38*uWet*(1.-g.r*.5)),vec3(.76,.79,.84),white),mix(.4,1.,g.r)); }`;
 
 let asked = null;
@@ -105,7 +110,7 @@ const BANK_VS = /* glsl */ `attribute vec4 position4, aP; attribute vec4 aS; var
 void main(){ float d=distance(aP.xy,uBk.xy), tree=step(1.5,position4.w), at=mix(uBk.z,uBk.z*.84,tree), k=(1.-step(.5,cutAt(aP.xy)))*smoothstep(at,at*1.12,d)*(1.-smoothstep(uBk.w*.88,uBk.w,d)), a=aS.y; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); vPart=position4.w; vR=fract(aP.x*.137+aP.y*.311); vT=aS.z;
   float pitch=(1.-tree)*step(aS.x,13.)*step(aP.w,8.)*step(.3,vR), low=mix(1.,.70,pitch), z=tree>.5?position4.z*aS.x:(position4.z<.5?0.:position4.z<1.5?low:1.)*(aS.x-.35); vec3 n=normal; if(vPart>.5&&vPart<1.5) n=normalize(vec3(0.,normal.y*(1.-low)*aS.x,aP.w)); vNn=vec3(R*n.xy,n.z);
   vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; /*hill:stand aP.xy*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
-const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT; uniform float uWinter;
+const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT;
 uniform vec4 uCrown, uTurn, uPack; /* the green of the crowns and how full they are; the colour of autumn and how many have it */ void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
   if(vPart>1.5){ float own=fract(vR*9.7), hue=fract(vR*23.1); vec3 turned=uTurn.rgb*mix(vec3(1.25,.62,.55),vec3(1.,1.15,.9),hue); c=mix(mix(vec3(.078,.069,.062),vec3(.118,.103,.090),vR),mix(uCrown.rgb*(.8+.45*vR),turned,smoothstep(own-.12,own+.12,uTurn.w*1.24-.12)),own<.08?1.:smoothstep(hue*.5,hue*.5+.5,uCrown.w)); if(own<.08) c=vec3(.030,.046,.026); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }
   else if(vPart>.5) c=mix(vec3(.095,.088,.082),vec3(.200,.180,.160),fract(vR*7.3));
@@ -119,8 +124,8 @@ uniform vec4 uCrown, uTurn, uPack; /* the green of the crowns and how full they 
 /** cells: from readBank. Drawn only when wide water is near or the eye is high; the squares in view are copied over when the look has turned or the player has moved. */
 /** What the crowns beyond the water wear; trees.js sets it by the day. */
 export const CROWNS = { uCrown: { value: new THREE.Vector4(0.060, 0.098, 0.030, 1) }, uTurn: { value: new THREE.Vector4(0.24, 0.13, 0.03, 0) } };
-export function createBank({ low, cells, bare }) {
-  const FROM = low ? 950 : 1500, REACH = low ? 2300 : 4600, U = { ...W, ...CUT, ...CROWNS, uPack: PACK.uPack, uWinter: bare, uBk: { value: new THREE.Vector4(0, 0, FROM, REACH) } }, mat = new THREE.ShaderMaterial({ name: 'other bank', uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: BANK_VS, fragmentShader: OUT2 + HEAD + BANK_FS, side: THREE.DoubleSide }), group = new THREE.Group(), near = [], order = (a, b) => a.d - b.d;
+export function createBank({ low, cells }) {
+  const FROM = low ? 950 : 1500, REACH = low ? 2300 : 4600, U = { ...W, ...CUT, ...CROWNS, uPack: PACK.uPack, uBk: { value: new THREE.Vector4(0, 0, FROM, REACH) } }, mat = new THREE.ShaderMaterial({ name: 'other bank', uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: BANK_VS, fragmentShader: OUT2 + HEAD + BANK_FS, side: THREE.DoubleSide }), group = new THREE.Group(), near = [], order = (a, b) => a.d - b.d;
   const sets = (low ? [700, 900] : [3600, 5200]).map((most, k) => { const g = bankShape(k), P = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), Q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); P.setUsage(THREE.DynamicDrawUsage); Q.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', P); g.setAttribute('aS', Q); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; group.add(m); return { most, g, P, Q, m }; }); let sx = 1e9, sy = 0, sa = 9, wide = 0;
   return {
     group, stats: () => ({ houses: sets[0].g.instanceCount, trees: sets[1].g.instanceCount, triangles: sets.reduce((n, s) => n + (s.m.visible ? (s.g.index.count / 3) * s.g.instanceCount : 0), 0) }),
@@ -143,12 +148,12 @@ export function farNet(low) {
     for (let k = 0; k + 1 < n; k++) for (const [a, b] of [[k, k + 1], [k * n + n - 1, (k + 1) * n + n - 1], [(n - 1) * n + k + 1, (n - 1) * n + k], [(k + 1) * n, k * n]]) { const q = p.length / 3; for (const [v, z] of [[a, 0], [b, 0], [b, -24], [a, -24]]) p.push(p[(v0 + v) * 3], p[(v0 + v) * 3 + 1], z); idx.push(q, q + 1, q + 2, q, q + 2, q + 3); } hole = r;
   } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.userData.step = 192; return g;
 }
-export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
-  const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() }, uWinter: bare }; mask.unpackAlignment = 1; mask.needsUpdate = true;
+export function createFar({ low, streets, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
+  const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() } }; mask.unpackAlignment = 1; mask.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:base*/gl_Position=projectionMatrix*viewMatrix*q; }',
-    fragmentShader: OUT2 + HEAD + GLSL_FAR + /* glsl */ `uniform sampler2D uMask; uniform vec4 uGrid; uniform float uWinter;
+    fragmentShader: OUT2 + HEAD + GLSL_FAR + /* glsl */ `uniform sampler2D uMask; uniform vec4 uGrid;
     void main(){ ivec2 k=ivec2(floor((vWpos.xy-uGrid.xy)/${CS.toFixed(6)})); if(max(abs(k.x),abs(k.y))<${G / 2}&&texelFetch(uMask,(k+ivec2(uGrid.zw))&${G - 1},0).r>.5) discard; // a piece of street stands here
-      if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy,uWinter); vec3 n=vec3(0.,0.,1.), amb=volE(vWpos,n)*mix(1.,1.7,(c.w-.4)*1.67)+lampE(vWpos,n), dir=uSunE*max(uSunV.z,0.)*c.w*sunVis(vWpos,n); // between houses most of the street lies in the shade
+      if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); vec3 n=vec3(0.,0.,1.), amb=volE(vWpos,n)*mix(1.,1.7,(c.w-.4)*1.67)+lampE(vWpos,n), dir=uSunE*max(uSunV.z,0.)*c.w*sunVis(vWpos,n); // between houses most of the street lies in the shade
       vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c.rgb*(amb+dir)*.31831,clamp(dot(amb,lu)/max(dot(amb+dir,lu),1e-4),0.,1.));
       #ifdef TWO
         gB=vec4(octN(n),.96,.04);
@@ -156,12 +161,12 @@ export function createFar({ low, streets, bare, base = `${import.meta.env?.BASE_
     }` });
   if (hills.on) { const put = (k, a, b) => { if (!mat[k].includes(a)) throw new Error(`far: ${a}`); mat[k] = mat[k].replace(a, b); }; mat.side = THREE.DoubleSide; // slopes to the sun are brighter; a lake up in the hills is not the river that lies far below
     put('vertexShader', 'varying vec3 vWpos;', 'varying vec3 vWpos, vLand;'); put('vertexShader', '/*hill', '\n#ifdef HILL_AT\n vec2 e=vec2(clamp(distance(q.xy,uEyeW.xy)*.02,8.,60.),0.); vLand=vec3(hillR(q.xy+e)-hillR(q.xy-e),hillR(q.xy+e.yx)-hillR(q.xy-e.yx),hillR(q.xy)); vLand.xy/=2.*e.x;\n#endif\n /*hill');
-    put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy,uWinter); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy,uWinter); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
+    put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
   const mesh = new THREE.Mesh(hills.on ? farNet(low) : new THREE.RingGeometry(0.01, 12000, 40, 1), mat), grid = mesh.geometry.userData.step || 0; mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
   const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
   let sky = null; const roofs = (wait) => fetch(`${base}skyline.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; sky = createSkyline({ low, cells: readSkyline(b) }); mesh.add(sky.group); }).catch(() => { if (!dead) setTimeout(roofs, wait, Math.min(60000, wait * 1.6)); }); roofs(5000);
-  let bank = null; const shores = (wait) => fetch(`${base}bank.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; bank = createBank({ low, cells: readBank(b), bare }); mesh.add(bank.group); }).catch(() => { if (!dead) setTimeout(shores, wait, Math.min(60000, wait * 1.6)); }); shores(6000);
+  let bank = null; const shores = (wait) => fetch(`${base}bank.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { if (dead) return; bank = createBank({ low, cells: readBank(b) }); mesh.add(bank.group); }).catch(() => { if (!dead) setTimeout(shores, wait, Math.min(60000, wait * 1.6)); }); shores(6000);
   return {
     mesh, get ready() { return !!know; }, get skyline() { return sky; }, get bank() { return bank; },
     /** Trees beyond the loaded streets, or null while the map is still coming. */

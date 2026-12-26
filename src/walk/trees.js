@@ -7,7 +7,7 @@ import { SPECIES as ALL, SIZE, thin } from './treegen.js';
 import { MAT, GLSL_MAT } from './mat/index.js';
 import { shade, W } from './shade.js';
 import { Kit, Herd, kitMaterial } from './kit.js';
-import { createFar, CROWNS } from './far.js';
+import { createFar, CROWNS, FAR as LAND, winterOf, woodsOf } from './far.js';
 import { createWork } from './work.js';
 import { PAGE, SPAN } from './ground/cells.js';
 import { WIND, GLSL_WIND } from './gfx/wind.js';
@@ -170,7 +170,7 @@ ${low ? '' : `
   const bed = new Herd((() => { const k = new Kit(), n = low ? 8 : 12; k.set(0x44372a, 0.99, 0, 0.002); const c = k.vert(0, 0, 0.012, 0, 0, 1), id = []; k.set(0x5c4c39, 0.99, 0, 1); for (let i = 0; i < n; i++) { const a = (i / n) * 2 * PI; id.push(k.vert(cos(a), sin(a), 0.002, 0, 0, 1)); } for (let i = 0; i < n; i++) k.i.push(c, id[i], id[(i + 1) % n]); return k.done(); })(), pitM, group, { cast: false });
   streets.on.add.push((c) => { const rows = [[], [], []], g = [0, 0]; for (let i = 0; i < c.wood.length; i += 4) { const x = c.wood[i], y = c.wood[i + 1], k = streets.kerb(x, y, g); if (k < 0.45 || k > 2.6) continue; const a = Math.atan2(-g[1], -g[0]), r = rnd(x, y, 4); const wide = (d) => !streets.blocked(x - g[0] * (k - d), y - g[1] * (k - d)); /* a fence only where people still get past it */ rows[r < 0.55 ? 0 : r < 0.84 || !wide(2.3) || !wide(3) ? 1 : 2].push([x - cos(a) * (0.92 - k > 0 ? 0.92 - k : 0), y - sin(a) * (0.92 - k > 0 ? 0.92 - k : 0), Z + 0.004, a - PI / 2, 1]); } for (const [x, y, , a] of rows[2]) for (const u of [-0.7, -0.24, 0.24, 0.7]) { c.tops[c.posts.length / 3] = 0.5; c.posts.push(x + cos(a) * u, y + sin(a) * u, 0.72); } /* round the low iron fence one has to walk */ rows.forEach((q, i) => pits[i].add(`${c.i},${c.j}`, q)); beds.add(`${c.i},${c.j}`, rows.flat()); });
   const beds = createBeds({ material: pitM, group, low }); streets.on.drop.push((c) => { for (const h of pits) h.drop(`${c.i},${c.j}`); beds.drop(`${c.i},${c.j}`); });
-  const far = createFar({ low, streets, bare: streets.G.uWinter }); group.add(far.mesh); let ring = null, rx = 1e9, ry = 0, stamp = null, ver = -1, due = Infinity; const FARK = [11, 4, 9, 1, 7, 10, 14, 26]; // species of the trees beyond the streets that are loaded
+  const far = createFar({ low, streets }); group.add(far.mesh); let ring = null, rx = 1e9, ry = 0, stamp = null, ver = -1, due = Infinity; const FARK = [11, 4, 9, 1, 7, 10, 14, 26]; // species of the trees beyond the streets that are loaded
   const NAMES = Object.keys(ALL), quick = new Array(NAMES.length * 32).fill(null), wished = new Int32Array(NAMES.length * 32).fill(-1), stands = new Array(NAMES.length * 32).fill(null), quickAt = (no, v, side, mode) => no * 32 + v * 8 + side * 4 + mode; // the same pictures by number: a wood asks ten thousand times
   const pic = (no, v, side, mode) => { const i = quickAt(no, v, side, mode), q = quick[i]; if (q && !q.gone) { q.used = atlas.turn; return q; } if (wished[i] === atlas.turn) return stands[i]; wished[i] = atlas.turn; return (stands[i] = seek(no, v, side, mode)); };
   const seek = (no, v, side, mode) => { const name = NAMES[no], key = `${name}|${v}|${side}|${mode}`; let c = atlas.cells.get(key); if (c) { quick[quickAt(no, v, side, mode)] = c; c.used = atlas.turn; return c; } if (!atlas.todo.includes(key)) atlas.todo.push(key); if (early) return null; for (const [a, b] of VIEWS) if ((c = atlas.cells.get(`${name}|${a}|${b}|${mode}`))) { c.used = atlas.turn; return c; } return null; }; // until its picture is there a tree shows another one of its kind
@@ -227,14 +227,14 @@ ${low ? '' : `
       h = L.mesh[j] = new THREE.InstancedMesh(g, j ? (j === 1 ? P.cut : P.veil) : K.bark, max1); h.userData = { max: max1, still: true /* it sways, but goes nowhere: gfx/motion.js would doubt the past of whole crowns while one of them melts */ }; h.frustumCulled = false; h.castShadow = L.lod < 2 || low; h.receiveShadow = L.lod < 2; if (j) { h.customDepthMaterial = P.deep; h.renderOrder = j === 2 ? 24 - L.lod : 0; h.onBeforeRender = seen; } group.add(h); }
     if (j === 2) r.turn(); h.count = r.n; h.visible = true; for (const [a, s, w] of [[h.instanceMatrix, r.m, 16], [h.geometry.attributes.sea, r.s, 4], ...(j ? [[h.geometry.attributes.tin, r.t, 3]] : [])]) { a.array.set(s.subarray(0, r.n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, r.n * w); a.needsUpdate = true; }
   }
-  let asOf = 0; const tell = () => streets.setSeason?.({ bare: 0.62, autumn: 0.3 }[word] || 0), crown = () => { const [a, b] = crowns(day); CROWNS.uCrown.value.set(...a); CROWNS.uTurn.value.set(...b); }; crown();
+  let asOf = 0; const crown = () => { const [a, b] = crowns(day); streets.setSeason?.(winterOf(a, b)); LAND.uWoods.value.set(...woodsOf([a, b])); CROWNS.uCrown.value.set(...a); CROWNS.uTurn.value.set(...b); }; crown();
   const api = {
     group, count: [0, 0, 0, 0], uPx, /** What stands in the pits: beds.js */ beds, /** Is the picture still dark (the visitor has only just come here)? Then trees change without a melt: walk/index.js */ dark: null, get season() { return word; }, /** Shapes and pictures that were asked for and are not here yet. */ get due() { return asked.size - landed + come.length + atlas.todo.length; }, get busy() { return waiting || atlas.todo.length > 0; }, /** how many trees are between two levels just now */ get melting() { let k = 0; for (const e of was.values()) if (e.t) k++; return k; },
     /** Called with the renderer before the picture is drawn. */
     prepare(renderer) { for (let k = portion(took, 4); k-- && atlas.todo.length && !come.length;) snap(renderer); },
     update(ctx) {
       { const t = performance.now(); took = t - last; last = t; for (let k = portion(took); k--;) land(); } for (const h of pits) h.flush(); beds.update(year.state); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; far.update(ctx);
-      const now = today(); if (abs(now - day) > (++asOf % 12 ? 1e9 : 0.24)) { day = now; dressed = new WeakMap(); waiting = true; const was1 = word; word = season(day); if (word !== was1) tell(); crown(); } // another day: everybody gets dressed again
+      const now = today(); if (abs(now - day) > (++asOf % 12 ? 1e9 : 0.24)) { day = now; dressed = new WeakMap(); waiting = true; word = season(day); crown(); } // another day: everybody gets dressed again
       if (stamp && !waiting && ver === streets.version && W.uTime.value < due && hypot(x - stamp[0], y - stamp[1]) < 4) return; ver = streets.version; place(x, y); stamp = [x, y];
     },
     dispose() { work.terminate(); for (const K of kinds.values()) { K.near?.map.dispose(); K.wide?.map.dispose(); for (const L of K.levels.values()) { L.wood?.dispose(); L.fine.dispose(); } } atlas.rt?.dispose(); atlas.tmp?.dispose(); far.dispose(); },

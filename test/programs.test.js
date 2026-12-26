@@ -33,3 +33,7 @@ test('what a program asks for it is given: the lawns on the walls of the highway
 test('the land beyond the loaded streets has the green of the day too: no bright strip behind a lawn in March', async () => {
   const { FAR, GLSL_FAR } = await import('../src/walk/far.js'), { SEASON } = await import('../src/walk/ground/season.js'); assert.equal(FAR.uLawn, SEASON.uLawn); assert.match(GLSL_FAR, /lawn=mix\(mix\(uLawn\.rgb/);
 });
+test('the woods far off go with the day, never in steps', async () => {
+  const { woodsOf, winterOf } = await import('../src/walk/far.js'), { crowns } = await import('../src/walk/wear.js'); let last = woodsOf(crowns(364.9)), was = winterOf(...crowns(364.9)), far = 0, jump = 0, day = 0; for (let d = 0.1; d < 365; d += 0.25) { const c = woodsOf(crowns(d)), w = winterOf(...crowns(d)), e = Math.max(...c.map((v, i) => Math.abs(v - last[i]))); if (e > far) { far = e; day = d; } jump = Math.max(jump, Math.abs(w - was)); last = c; was = w; }
+  assert.ok(far < 0.004, `${far} within six hours of day ${day}`); assert.ok(jump < 0.03, `${jump}`); const [jun, oct, jan] = [170, 305, 20].map((d) => woodsOf(crowns(d))); assert.ok(jun[1] > jun[0] * 1.2, 'green in June'); assert.ok(oct[0] > oct[1] * 1.15, 'warm in the last days of October'); assert.ok(jan[0] > jan[1] && jan[1] > jan[2] && jan[0] < 0.12, 'brown in January'); assert.ok(winterOf(...crowns(20)) > 0.55 && winterOf(...crowns(196)) < 0.01);
+});
