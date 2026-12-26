@@ -115,7 +115,7 @@ export function createTraffic({ streets, quality, buses }) {
     else {
       const L = lanes.get(laneKey(c.k, c.e, c.d, c.lane)), i = L.indexOf(c), st = stopAt(e, c.d), left = st - c.u - half, node = g.nodes[c.d > 0 ? e.b : e.a], grp = c.d > 0 ? e.gb : e.ga;
       if (i + 1 < L.length) { const f = L[i + 1], d = f.u - c.u - f.len / 2 - half, dead = f.stay > 0 || (f.bus && f.v < 0.5); see(dead && d > 4 ? d - 3.6 : d, f.v); if (c.lc < 0 && left > 8 && d > 1.2 && (dead ? d < 24 : f.v < c.fast * 4 && d < 16 && left > 50 && rnd() < dt * 0.25)) { if (!aside(c, L, i, 1) && !aside(c, L, i, -1) && dead) sig = c.lane < wayOf(e, c.d).length - 1 ? 1 : -1; } }
-      if (c.lc >= 0 && c.lc < 0.82) { const Q = lanes.get(laneKey(c.k, c.e, c.d, c.was)); if (Q) for (const f of Q) if (f !== c && f.u > c.u) { see(Math.max(0.6, f.u - c.u - f.len / 2 - half), Math.max(f.v, 1.6)); break; } } // still partly in the old lane
+      if (c.lc >= 0 && c.lc < 0.82) { const Q = lanes.get(laneKey(c.k, c.e, c.d, c.was)); if (Q) for (const f of Q) if (f !== c && f.u > c.u) { see(Math.max(f.stay > 0 || (f.bus && f.v < 0.5) ? c.room + 1.5 : 0.6, f.u - c.u - f.len / 2 - half), Math.max(f.v, 1.6)); break; } } // still partly in the old lane
       if (left > -1.5 && c.next) {
         if (node.signal && !c.rush && !e.inner) { const p = phase(node.x, node.y, now), s = light(grp, p); if (s === 2 || (s === 1 && left > (c.v * c.v) / 7)) see(left - (isCab(c.t) && untilGreen(grp, p) < 2.6 ? -0.5 : 0.4), 0); } /* a cab rolls forward before the green comes */
         else if (node.cross && grp === 1) { if (c.stopped < 1.1) { see(left - 0.3, 0); if (i === L.length - 1 && left < c.room + c.lazy + 0.6 && c.v < 0.4) c.stopped += dt; } }
