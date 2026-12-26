@@ -50,7 +50,7 @@ float hillLift(float h){ return uHe.w*(h-uHe.z); }
 `;
 
 // ------------------------------------------------------------------ the gate
-const LOOK = [[/\b(uEyeW|uEye)\s*-\s*(vWpos|vW)\b(?!\.)/g, '($1-$2-vec3(0.,0.,vHill))'], [/\b(vWpos|vW)\s*-\s*(uEyeW|uEye)\b(?!\.)/g, '($1-$2+vec3(0.,0.,vHill))'], [/distance\(\s*(uEyeW|uEye)\s*,\s*(vWpos|vW)\s*\)/g, 'length($1-$2-vec3(0.,0.,vHill))'], [/distance\(\s*(vWpos|vW)\s*,\s*(uEyeW|uEye)\s*\)/g, 'length($2-$1-vec3(0.,0.,vHill))']];
+const LOOK = [[/\b(uEyeW|uEye)\s*-\s*(vWpos|vW)\b(?!\.)/g, '($1-$2-vec3(0.,0.,vHill))'], [/\b(vWpos|vW)\s*-\s*(uEyeW|uEye)\b(?!\.)/g, '($1-$2+vec3(0.,0.,vHill))'], [/distance\(\s*(uEyeW|uEye)\s*,\s*(vWpos|vW)\s*\)/g, 'length($1-$2-vec3(0.,0.,vHill))'], [/distance\(\s*(vWpos|vW)\s*,\s*(uEyeW|uEye)\s*\)/g, 'length($2-$1-vec3(0.,0.,vHill))'], [/uVP\*vec4\(w,1\.\)/g /* is this window in the picture? gfx/streaks.js */, 'uVP*vec4(w+vec3(0.,0.,vHill),1.)']];
 /** The line from a point to the eye: the place of a point (vWpos) stays flat, for the shadows and the light, so the lift comes back in where one looks along it. */
 export const looking = (f) => LOOK.reduce((a, [re, to]) => a.replace(re, to), f);
 const split = (s) => { const o = []; let d = 0, a = ''; for (const c of s.trim()) { if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (/\s/.test(c) && !d) { if (a) o.push(a); a = ''; } else a += c; } if (a) o.push(a); return o; };
@@ -121,7 +121,7 @@ export function hill(m) {
 
 /** The passes that work out a place from the depth of the picture and ask the flat fields about it (rays in the haze, light that comes back): the ground is taken off again. */
 export function hillPass(m) {
-  if (!hills.on || !m?.fragmentShader) return m; const f = m.fragmentShader, g = f.replace('w=uEyeW+D*z, P=', 'w=flatAt(uEyeW+D*z), P=').replace('g=seen(w);', 'g=seen(flatAt(w));');
+  if (!hills.on || !m?.fragmentShader) return m; const f = m.fragmentShader, g = f.replace('w=uEyeW+D*z, P=', 'w=flatAt(uEyeW+D*z), P=').replace('g=seen(w);', 'g=seen(flatAt(w));').replace('envAt(uEye+D*z,', 'envAt(flatAt(uEye+D*z),').replace('tubeAt(uEye+D*z,', 'tubeAt(flatAt(uEye+D*z),');
   if (g !== f) { m.fragmentShader = `${GLSL_HILL}vec3 flatAt(vec3 w){ return w-vec3(0.,0.,hillLift(hillAt(w.xy))); }\n${g}`; Object.assign(m.uniforms, HILL); } return m;
 }
 
@@ -132,7 +132,7 @@ let alive = null; // one for the map and the walk
 /** The window with the walls: four numbers for each point of the finer grid (climb/earth.js) round the player. Cells are worked out a few at a time, the nearest first; a square that is not there yet comes later. */
 function wallWindow(low) {
   const n = low ? 256 : 384, C = n / PART, a = new Int16Array(n * n * 4), t = new THREE.DataTexture(a, n, n, THREE.RGBAIntegerFormat, THREE.ShortType), half = (C / 2 - 1) * CELL; t.internalFormat = 'RGBA16I'; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; HILL.uHl.value = t;
-  const held = new Float64Array(C * C).fill(-1); let ci = 1e9, cj = 0, todo = [], wait = 0, full = false; const wipe = (s, q) => { for (let v = 0; v < PART; v++) a.fill(0, ((q * PART + v) * n + s * PART) * 4, ((q * PART + v) * n + s * PART + PART) * 4); }, mod = (v) => ((v % C) + C) % C;
+  const held = new Float64Array(C * C).fill(-1); let ci = 1e9, cj = 0, todo = [], wait = 0, full = false, cab = false; const wipe = (s, q) => { for (let v = 0; v < PART; v++) a.fill(0, ((q * PART + v) * n + s * PART) * 4, ((q * PART + v) * n + s * PART + PART) * 4); }, mod = (v) => ((v % C) + C) % C;
   function cell(i, j) { // true when it is settled what lies there
     const s = mod(i), q = mod(j), k = q * C + s, id = i * 4194304 + j; if (held[k] === id) return 1; const X = floor(i / CELLS), Y = floor(j / CELLS), E = square(X, Y); if (held[k] !== -1) { if (held[k] >= 0 && held[k] % 1 === 0) { wipe(s, q); t.needsUpdate = true; } held[k] = -1; } if (!E) return 0; const b = E.born ? block(E, i - X * CELLS, j - Y * CELLS) : -1; if (b < 0) { held[k] = -2; return 1; }
     for (let v = 0; v < PART; v++) a.set(E.a.subarray((b * PART + v) * PART * 4, (b * PART + v + 1) * PART * 4), ((q * PART + v) * n + s * PART) * 4); held[k] = id; t.needsUpdate = true; return 2; }
@@ -168,11 +168,13 @@ export function createHills({ base, on, shared = false, low = false }) {
     /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
      *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. well: the stairs to the subway in whose opening he stands: there the lens is in the hill, and may be. */
     follow(me, cam, dt, { ride = false, under = false, well = null } = {}) {
-      if (!hills.on) return; look(me.x, me.y); afoot().look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += hills.drop(lx, ly, me.x, me.y), last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
+      if (!hills.on) return; look(me.x, me.y); afoot().look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || cab || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += hills.drop(lx, ly, me.x, me.y), last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
       e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; if (well) { const p = cam.position; local(well, p.x, p.y, WELL); if (abs(WELL[1]) < well.half + KERBW && WELL[0] > well.a && (WELL[0] < well.end || p.z < TOP - SLAB)) return; } const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
     },
     /** A room behind a door: d its frame (play/rooms/doors.js), W wide, D deep. d.lift: the ground before its door; without one the level of the house it lies in. null: he is out again. */
     room(d, W = 0, D = 0, level = null) { if (!hills.on) return; if (!d) { hills.room = null; HILL.uHr.value[1].z = 0; return; } const v = D / 2 + 0.02, a = d.area /* a roof: the whole house */, x = a ? a.x : d.ox + (d.tx * W) / 2 - d.ty * v, y = a ? a.y : d.oy + (d.ty * W) / 2 + d.tx * v, h = d.lift ?? level ?? hills.true(x, y), tx = a ? 1 : d.tx, ty = a ? 0 : d.ty, hw = a ? a.hx : W / 2 + 0.05, hd = a ? a.hy : D / 2; hills.room = { x, y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(x, y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
+    /** The train or bus he rides in, above the ground, or null: its floor is level from end to end and rides at the height of its middle, however the street lies under its wheels. P: x, y, h, room (vehicles). Right before follow(). */
+    cabin(P) { if (!hills.on || (!P && !cab)) return; cab = !!P; if (!P) { hills.room = null; HILL.uHr.value[1].z = 0; return; } hills.room = null; const h = hills.h(P.x, P.y), r = P.room, tx = Math.cos(P.h), ty = Math.sin(P.h), hw = (r.len ? r.len / 2 : max(-r.x0, r.x1)) + 0.3, hd = r.hw + 0.3; hills.room = { x: P.x, y: P.y, tx, ty, hw, hd, h }; HILL.uHr.value[0].set(P.x, P.y, tx, ty); HILL.uHr.value[1].set(hw, hd, 1, h); },
     /** He moves in the flat city; who flies or walks on a deck keeps his height over the sea. */
     carry(me, x, y) { if (hills.on && (!me.grounded || abs(me.z) > 0.5)) me.z += hills.h(x, y) - hills.h(me.x, me.y); },
     dispose() { api.map(); alive = null; hills.room = null; HILL.uHr.value[1].z = 0; near?.dispose(); HILL.uHf.value?.dispose(); },

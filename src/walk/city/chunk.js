@@ -1,4 +1,5 @@
 // One chunk of the city, from records to buffers for the graphics card. Runs in the worker; pure, so the tests run it too.
+import { FOUNTAINS } from '../basins.js';
 import raw from '../../../public/data/walk/tones.json' with { type: 'json' };
 import { parseTones, rgb } from '../mat/tones.js';
 import famous from '../../city/icons.json' with { type: 'json' };
@@ -20,7 +21,7 @@ import { stand } from './slope.js';
 import { year } from '../../year.js';
 export { neat, trade };
 const { max, min, round, floor, sqrt, hypot, atan2, abs } = Math;
-const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin)); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
+export const OWN = new Set(famous.list.filter((e) => e.mode !== 'old').map((e) => e.bin).concat(FOUNTAINS.map((f) => f.bin || -1))); // models added after the tiles were last built (8_solids.py marks them there): no plain house on their place
 export const TONES = parseTones(raw), WORDS = 24; // 32-bit words of state per building: six texels
 const KINDS = { none: 1, brick: 1, stone: 2, paint: 3, paintbrick: 4, siding: 5, metal: 6, glass: 7 }, tone = (i) => TONES.tones[i] || TONES.tones[1], b8 = (v) => max(0, min(255, round(v)));
 export const pack = (c, k = 1, w = 0) => (b8(sqrt(max(0, c[0] * k * (1 + w))) * 255) | (b8(sqrt(max(0, c[1] * k)) * 255) << 8) | (b8(sqrt(max(0, c[2] * k * (1 - w))) * 255) << 16)) >>> 0;

@@ -10,7 +10,8 @@ test('a clean pair with a step of noise is no finding of any kind', () => {
   const a = base(), b = noise(a), c = noise(a), d = plain(); assert.equal(X.unequal(a, b, 1), 0); assert.equal(X.pop(a, b, W, H).score, 0); assert.equal(X.holes(d, W, H).length, 0); assert.equal(X.dots(b, W, H).length, 0); assert.equal(X.grain(b, W, H).length, 0);
   assert.equal(X.dead(a, d, W, H).length, 0); assert.equal(X.shimmer(a, b, c, W, H).length, 0); assert.equal(X.ties(a, b, d, W, H).length, 0);
 });
-test('a thing that pops up is found with its place', () => { const q = X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H); assert.ok(q.score > 1, `score ${q.score}`); assert.deepEqual([q.tiles[0].x, q.tiles[0].y], [4, 2]); });
+test('the share of the picture that has lost its past', () => { const m = new Float32Array(40); assert.equal(X.doubt(m), 0); m[3] = 0.35; m[7] = 0.6; assert.equal(X.doubt(m), 0.2); });
+test('a thing that pops up is found with its place', () => { const q = X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H); assert.ok(q.score > 1, `score ${q.score}`); assert.deepEqual([q.tiles[0].x, q.tiles[0].y], [4, 2]); assert.equal(X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H, { far: () => 3, past: 4 }).score, 0, 'he has gone past it'); assert.equal(X.pop(base(), box(base(), 64, 32, 20, 20, 230), W, H, { far: () => 5, past: 4 }).score, q.score); });
 test('a crack in the ground is a hole, a wire before the sky is none', () => {
   const d = plain(12); for (let x = 40; x < 60; x++) d[50 * W + x] = 900; const L = X.holes(d, W, H); assert.equal(L.length, 1); assert.equal(L[0].n, 20); const s = plain(1e5); for (let x = 0; x < W; x++) s[30 * W + x] = 15; assert.equal(X.holes(s, W, H).length, 0, 'sky round a wire');
   const e = plain(12); for (let y = 0; y < 48; y++) for (let x = 0; x < W; x++) e[y * W + x] = 1e5; assert.equal(X.holes(e, W, H).length, 0, 'the edge of a roof');
@@ -32,4 +33,8 @@ test('steps and flashes of the whole picture', () => {
 test('what is accepted is named with its reason, and every place of the hunt has what it needs', () => {
   const ok = X.accepted(fs.readFileSync(new URL('../scripts/hunt/known.txt', import.meta.url), 'utf8') + '\nPOP mott trees # test'); const q = { kind: 'POP', place: 'mott', hour: 10, q: 'high', what: 'trees at 52 m', score: 4 }; assert.ok(ok(q)); assert.ok(!ok({ ...q, place: 'dumbo' })); const P = JSON.parse(fs.readFileSync(new URL('../scripts/hunt/places.json', import.meta.url), 'utf8')); assert.ok(P.length >= 20);
   for (const p of P) { assert.ok(p.id && p.why && p.hour >= 0 && p.hour < 24, p.id); for (const [a, b] of [p.at, p.look]) assert.ok(a > -74.3 && a < -73.6 && b > 40.45 && b < 40.95, p.id); }
+});
+test('a cut is told, one place that melts into another is not', () => {
+  const a = base(), b = noise(base(110), 60), at = (k) => a.map((v, i) => (i % 4 < 3 ? Math.round(v + (b[i] - v) * k) : 255)), film = (K) => X.cut(K.map(at), W, H); const melt = Array.from({ length: 14 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * Math.min(i, 10)) / 10));
+  assert.equal(film(melt).cut, false); assert.ok(film(melt).step > 0.1, 'though every picture of it changes most of the tiles'); assert.deepEqual([film([0, 0, 0, 1, 1, 1]).cut, film([0, 0, 0, 1, 1, 1]).at], [true, 3]); assert.equal(film([0, 0.1, 0.2, 0.7, 0.8, 0.9, 1]).at, 3); assert.ok(film([0, 0.1, 0.2, 0.7, 0.8, 0.9, 1]).cut); assert.equal(X.cut([a, noise(a), noise(a)], W, H).cut, false);
 });

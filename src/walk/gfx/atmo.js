@@ -80,7 +80,7 @@ float skyU(vec2 h){ return atan(h.y,h.x+(h.x==0.&&h.y==0.?1e-5:0.))*.15915494+.5
 vec3 skyAt(vec3 d){ return textureLod(tSky,vec2(skyU(d.xy),(sign(d.z)*sqrt(abs(d.z))*.5+.5)*(47./48.)+.5/48.),0.).rgb; }
 `;
 /** The same function for the finished picture of the sky with its clouds (sky.js, uniform tSeen), so that it can take the place of the table. */
-export const GLSL_SEEN = /* glsl */ `vec3 skyAt(vec3 d){ d.z=max(d.z,.004); vec2 q=d.xy/(abs(d.x)+abs(d.y)+d.z); return textureLod(tSky,vec2(q.x+q.y,q.x-q.y)*.5+.5,0.).rgb; }
+export const GLSL_SEEN = /* glsl */ `vec3 skyAt(vec3 d){ d.z=max(d.z,.004); vec2 q=d.xy/(abs(d.x)+abs(d.y)+d.z); return litSky(textureLod(tSky,vec2(q.x+q.y,q.x-q.y)*.5+.5,0.).rgb,d); }
 `;
 /** How the eye takes the colour out of the light around it. Where hardly any light was measured (walled in, or not worked out yet) it changes nothing, and it never goes far. */
 export function balance(e, k, out) {

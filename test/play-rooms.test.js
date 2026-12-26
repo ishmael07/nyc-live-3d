@@ -21,6 +21,11 @@ import { FLATS } from '../src/walk/play/rooms/houses.js';
 const front = (Wd, seed = 0.5) => { const m = Math.max(2, Math.round(Wd / 1.9)), q = Wd / m, dr = Wd < 5 ? Math.floor(seed * (m - 1)) : m >> 1; return { bays: Array.from({ length: m }, (_, i) => [i * q, (i + 1) * q, i === dr]), door: (dr + 0.5) * q }; };
 const shop = (layout, Wd, D, o = {}) => ({ layout, W: Wd, D, H: 3.6, h: 3.05, P: 0.032, sill: 0.32, T: 0, niche: 0.76, seed: 0.5, low: true, rain: 0, ...front(Wd, o.seed), ...o });
 
+test('the hall of an office tower has the light that is painted behind its glass from afar', () => {
+  const py = readFileSync('scripts/shops/goods.py', 'utf8').match(/WARM, NEUTRAL, COOL = '#(\w+)'/)[1], lin = (i) => { const c = parseInt(py.slice(i, i + 2), 16) / 255; return ((c + 0.055) / 1.055) ** 2.4; }, L = HOUSES.lobby.style({ office: true, seed: 0.4 }).light;
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(L[i] - lin(i * 2)) < 0.06, `${'red green blue'.split(' ')[i]}: ${L[i]} in the hall, ${lin(i * 2).toFixed(2)} in the picture: the whole front changes its colour when one comes near`);
+});
+
 test('every trade has a layout, wares with prices, a menu and something to say', () => {
   for (const k of KINDS) { if (!canEnter(k)) continue; const [l] = TRADE[k]; assert.ok(STYLE[l] || HOUSES[l], `${k}: ${l}`); } assert.equal(tradeOf('restaurant', 'Joe’s Pizza'), 'pizza'); for (const [k, n, t] of [['deli', 'Corner Pharmacy', 'pharmacy'], ['restaurant', 'Big Burger', 'fast'], ['deli', 'Sunny Grocery', 'deli'], ['books', 'The Coffee Table Books', 'books'], ['fast', 'Snail Bar', 'fast']]) assert.equal(tradeOf(k, n, 0.6), t, n); assert.ok(TRADE[tradeOf('fast', '', 0.2)]);
   for (const k of Object.keys(TRADE)) { const L = wares(k, 0.37); assert.deepEqual(L, wares(k, 0.37)); for (const w of L) { assert.ok(Number.isInteger(w.price) && w.price >= 0 && w.price < 40000, `${k} ${w.name}`); assert.ok(w.name.length < 40); } assert.equal(menu(k, 0.3).length, 3); assert.ok(greet(TRADE[k][0], 0.4)); assert.ok(sheetOf(k, 'Name', ['8 am', '9 pm'], 0.2).menu); }

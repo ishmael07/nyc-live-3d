@@ -67,7 +67,7 @@ void main(){ vec3 N=normalize(vNn), V=normalize(uEyeW-vWpos), c=vC.rgb, emi=vec3
   if(vC.a>.5&&vC.a<1.5){ float u=abs(N.x)>.7?vP.y:vP.x, f=abs(fract(u/1.55)-.5)*1.55, bar=smoothstep(.70-px,.70+px+.01,f)*(1.-smoothstep(.5,1.4,px)); float r=fract(sin(floor(u/1.55)*12.99+floor(vP.z/2.9)*78.2)*43758.5); rough=.08; F=.06+.94*pow(1.-max(dot(N,V),0.),5.); c=mix(vec3(.030,.036,.038),vec3(.30),bar); emi=uDark*vec3(1.,.80,.52)*(.45+.45*r)*(1.-bar); F*=1.-bar; }
   if(vC.a>1.5) emi=c*(.05+uDark*26.);
   vec3 amb=volE(vWpos,N)+lampE(vWpos,N)*.5, dir=uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N), R=reflect(-V,N), H=normalize(V+uSunV), lu=vec3(.3,.6,.1); R.z=abs(R.z); float a2=rough*rough*rough*rough+1e-3, nh=max(dot(N,H),0.), dn=nh*nh*(a2-1.)+1.;
-  vec3 ind=c*amb*.3183+textureLod(uEnvC,R,rough*5.).rgb*F, sun=dir*(c*.3183+min(a2/(3.14159*dn*dn)*.25,12.)*.04); gl_FragColor=vec4(ind+sun+emi,clamp(dot(ind,lu)/max(dot(ind+sun+emi,lu),1e-4),0.,1.));
+  vec3 ind=c*amb*.3183+litAll(textureLod(uEnvC,R,rough*5.).rgb,R)*F, sun=dir*(c*.3183+min(a2/(3.14159*dn*dn)*.25,12.)*.04); gl_FragColor=vec4(ind+sun+emi,clamp(dot(ind,lu)/max(dot(ind+sun+emi,lu),1e-4),0.,1.));
   #ifdef TWO
     gB=vec4(octN(N),rough,0.);
   #endif

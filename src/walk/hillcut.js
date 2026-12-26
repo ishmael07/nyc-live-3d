@@ -79,3 +79,5 @@ const GROUND = [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc
 /** Both for the ground of a block, with its cuts, and for what is spilt on it. */
 export function groundAt(mesh, E, bx, by) { const [g, m, n, f] = mesh.cuts, k = mesh.kind, o = atWalls(mesh, GROUND, E, bx, by, { ends: [f, g, m, n], whole: (v) => k[v] >= K.litter || k[v] === K.rock, plain: (v) => k[v] === K.road || k[v] === K.walk }), e = o.ends; delete o.ends; return { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] }; }
 export function overAt(over, E, bx, by) { const o = atWalls(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], E, bx, by); delete o.ends; return o; }
+/** The water of ponds and pools: one row of cells after the other, each as long as the water is wide there. What lies in one triangle of the heights becomes one piece: a lake has thousands of rows. */
+export function waterCells(pond) { const o = cutCells(pond, [['pos', 3, 'mix']], CELL, { plain: () => true }); delete o.ends; return o; }

@@ -132,7 +132,7 @@ void lay(vec3 c, vec3 n, vec3 N, float r, float m, float ao, float glow){ lay(c,
 // ---- glass
 // how much a pane mirrors when one looks straight at it: plain glass 4 %, the coated glass of towers far more
 float gF0=.04;
-vec3 across(vec3 w, vec3 R, vec3 N){ return mirrored(w,R,N,float(vC.x&65535u)/50.,uNight,uMade); }
+vec3 across(vec3 w, vec3 R, vec3 N){ return mirrored(w,R,N,float(vC.x&65535u)/50.,uNight,uMade*barred(R,uEyeW-w,distance(uEyeW,w))); }
 vec3 mir(vec3 R, vec3 N, float k){ return across(vWpos,R,N)*k; } // what a pane shows of the street. once() writes it out at the end, for all panes of a program together
 vec3 gE=vec3(0.); // the light of the street on this wall: every main() asks for it in one place where there may be glass. volE at every window is written out at every window
 float gOff=0., gCool=0.; // an office behind the pane, and the tone of its lamps

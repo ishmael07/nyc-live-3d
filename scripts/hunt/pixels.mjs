@@ -14,7 +14,8 @@ export function tiles(a, b, w, h, size = TILE) {
   return out;
 }
 /** Something came, went or changed its shape between two pictures from the same camera. score: the difference summed over what jumps, in ten-thousandths of a picture that turns from black to white. */
-export function pop(a, b, w, h, { mean = 6, share = 0.08 } = {}) { const L = tiles(a, b, w, h).filter((t) => t.mean > mean && t.share > share).sort((p, q) => q.mean - p.mean), k = (TILE * TILE) / (w * h); return { score: L.reduce((s, t) => s + t.mean / 255, 0) * k * 1e4, tiles: L }; }
+/** far(x, y): metres to what the first picture shows there. What the player has already gone past he no longer sees, and the finest shadows have gone on with him: nearer than past is left out. */
+export function pop(a, b, w, h, { mean = 6, share = 0.08, far = null, past = 0 } = {}) { const L = tiles(a, b, w, h).filter((t) => t.mean > mean && t.share > share && !(far && far(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2) < past)).sort((p, q) => q.mean - p.mean), k = (TILE * TILE) / (w * h); return { score: L.reduce((s, t) => s + t.mean / 255, 0) * k * 1e4, tiles: L }; }
 
 /** Groups of marked points that touch each other, also over a corner. */
 export function clusters(mask, w, h) {
@@ -31,6 +32,13 @@ export function dots(p, w, h, { over = 60, even = 26 } = {}) {
   const out = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = (y * w + x) * 4, l = luma(p, i); let lo = 999, hi = -1; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) if (u || v) { const q = luma(p, i + (v * w + u) * 4); if (q < lo) lo = q; if (q > hi) hi = q; } if (hi - lo < even && (l > hi + over || l < lo - over)) out.push({ x, y, by: l > hi ? l - hi : l - lo }); }
   return out;
 }
+/** Does a film cut? pics: from before something was changed to its end. One picture that changes more than a tenth of the tiles AND brings more than a third of the whole difference is a cut; one that melts into quite another place changes every tile a little all the time. → { step: share of the tiles, part: of the whole, at } of the worst picture */
+export function cut(pics, w, h) {
+  const all = (a, b) => tiles(a, b, w, h).reduce((s, t) => s + t.mean, 0), whole = Math.max(...pics.slice(1).map((p) => all(pics[0], p)), 1e-6); let worst = { step: 0, part: 0, at: 0, cut: false };
+  for (let i = 1; i < pics.length; i++) { const L = tiles(pics[i - 1], pics[i], w, h), step = L.filter((t) => t.mean > 12).length / L.length, part = L.reduce((s, t) => s + t.mean, 0) / whole, c = step > 0.1 && part > 1 / 3; if (c > worst.cut || (c === worst.cut && step > worst.step)) worst = { step, part, at: i, cut: c }; } return worst;
+}
+/** Share of the picture whose past is not believed (the fourth number in the picture of movement). With everybody who moves out of the way it has to be next to nothing: otherwise something that stands still has been taken for something that moves, and turns into dots. */
+export function doubt(m) { let n = 0; for (let i = 3; i < m.length; i += 4) if (m[i] > 0) n++; return n / (m.length / 4); }
 /** Grain that stays: points that stand against both neighbours in a row and in a column, turn by turn, by more than over, in tiles that hold no other drawing. What dithering leaves on cloth. Per tile: the share of such points. */
 export function grain(p, w, h, { over = 5, share = 0.3 } = {}) {
   const out = []; for (let y0 = 0; y0 + TILE <= h; y0 += TILE) for (let x0 = 0; x0 + TILE <= w; x0 += TILE) { let n = 0, all = 0, s = 0, v = 0; for (let y = max(1, y0); y < min(h - 1, y0 + TILE); y++) for (let x = max(1, x0); x < min(w - 1, x0 + TILE); x++) { const i = (y * w + x) * 4, l = luma(p, i), a = luma(p, i - 4) - l, b = luma(p, i + 4) - l, c = luma(p, i - w * 4) - l, d = luma(p, i + w * 4) - l; all++; s += l; v += l * l; if (min(abs(a), abs(b), abs(c), abs(d)) > over && a * b > 0 && c * d > 0 && a * c > 0) n++; } const m = s / all; if (n / all > share * 0.5 && sqrt(max(0, v / all - m * m)) < 26) out.push({ x: x0 / TILE, y: y0 / TILE, share: n / all }); }
