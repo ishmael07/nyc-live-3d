@@ -14,6 +14,8 @@ import { sunPosition } from '../env.js';
 const { max, min, exp, sqrt, sin } = Math, clamp = (x, a = 0, b = 1) => max(a, min(b, x)), S = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const PACK = { uPack: { value: new THREE.Vector4() }, uPlow: { value: new THREE.Vector4(999, 0, 0, 0) } };
 export const GLSL_PACK = 'uniform vec4 uPack, uPlow;\n';
+/** How much snow is still up in the twigs, in a shader with uSnow and uPack: it holds while it falls and for half a day; then wind and sun shake it down. After a day and a half the crowns are bare over white ground. */
+export const CROWNSNOW = '(uSnow*(1.-smoothstep(.12,.42,uPack.z)))';
 const DEG = [0.19, 0.125]; // mm of water that melts in an hour for each degree above zero: open ground in the sun, in the shade (4.5 and 3 mm a day; towns measure 3 to 8, and asphalt 1.7 to 6.5)
 /** swe: mm of water in the snow, depth: m; both for sun and shade. */
 export const bare = () => ({ swe: [0, 0], depth: [0, 0], fell: 0, bankA: 0, age: 200, dirt: 0, since: 999, water: 0, ice: 0, salt: 0, T: 10 });
