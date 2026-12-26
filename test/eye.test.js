@@ -80,3 +80,7 @@ test('coming past the end of a wall, the lens has begun to move before the wall 
     if (process.env.SHOW) console.log(name, v, most.toFixed(2)); if (most > 0.42) bad.push(`${name}, ${v} m/s: ${most.toFixed(2)} m in one picture`); }
   assert.deepEqual(bad, []);
 });
+test('in a train that speeds up the camera stays where it is: only his own steps count, not the way of the car he stands in', () => {
+  const E = createEye(); let X = 0, v = 0, least = 9, was = null; const lim = (a, b, lo, hi) => (b > hi ? max(0, min(1, (hi - a) / (b - a))) : b < lo ? max(0, min(1, (lo - a) / (b - a))) : 1), world = { room: 1.9, top: 2.15, height: () => 0, clear: (ax, ay, bx, by) => min(lim(ax - X, bx - X, -9, 9), lim(ay, by, -1.3, 1.3)), things: () => null };
+  for (let i = 0; i < 40 * 60; i++) { const t = i * DT; v = t < 4 ? 0 : min(15, v + 1.1 * DT); X += v * DT; const R = E.update(DT, world, { x: X + 4.5, y: 0, z: 0, h: 1.55, lagX: 0, lagY: 0, vx: 0, vy: 0, yaw: PI, pitch: -0.1, D: 1.9 }), d = hypot(R.x - X - 4.5, R.y); if (t > 3) { was ??= d; least = min(least, d); } } assert.ok(was > 1.2 && least > was - 0.15, `from ${was.toFixed(2)} to ${least.toFixed(2)} m behind him`);
+});

@@ -8,7 +8,7 @@ const TAU = Math.PI * 2, wrap = (a) => ((a % TAU) + TAU * 1.5) % TAU - Math.PI, 
 export const WALK = 1.75, RUN = 5.4;
 const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-const T2 = [0, 0], tight = (world, x, y) => { T2[0] = x; T2[1] = y; world.collide(T2, 0.25); return Math.hypot(T2[0] - x, T2[1] - y) > 0.01; }; // does something stand deeper in him than an arm gives way?
+const T2 = [0, 0], tight = (world, x, y) => { T2[0] = x; T2[1] = y; world.solid ? world.solid(T2, 0.25) : world.collide(T2, 0.25); return Math.hypot(T2[0] - x, T2[1] - y) > 0.01; }; // does something stand deeper in him than an arm gives way?
 export function createPlayer({ cam }) {
   const p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, mode: 'idle', grounded: true, yaw: 0, pitch: -0.12, first: false, dist: 4.15, turn: 0, seat: null, lookAt: null, air: 0, landT: 9, step: 0, moved: 0, selfie: false, low: 0 /* metres the head is lower than usual: crouching, swimming (play/move/foot.js) */, gait: null /* the movement engine of the figure (people/index.js): its steps move the head */, wx: 0, wy: 0, incline: 0 /* the slope of the hill he walks on, up is positive */ };
   const q = [0, 0], pivot = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), want = new THREE.Vector3(); const behind = createEye(), view = {}, knock = new Knock(); let pz = null, fov = 50, still = 0, bob = 0, shake = 0, lagX = 0, lagY = 0, jog = false, tilt = 0, wind = 0, grade = 0, crouch = 0, hard = 0; // the camera trails a moving body a little and catches up when it stops
@@ -48,7 +48,7 @@ export function createPlayer({ cam }) {
       else if (p.first) { const h = (p.seat ? 1.22 : 1.64) - p.low, side = BOB[1] * bob; eye.set(p.x + c * 0.1 - s * side + kx, p.y + s * 0.1 + c * side + ky, pz + h + kz); cam.position.copy(eye); cam.lookAt(eye.x + dir.x, eye.y + dir.y, eye.z + dir.z); if (bob > 0.01) cam.rotateZ(-BOB[2] * bob); }
       else {
         const D = (world.room || p.dist) * (run ? 1.1 : 1), own = p.seat ? 0 : 0.12, kl = damp(4.2, dt); lagX = lerp(lagX, clamp(p.vx * own, -0.5, 0.5), kl); lagY = lerp(lagY, clamp(p.vy * own, -0.5, 0.5), kl);
-        view.x = p.x + kx; view.y = p.y + ky; view.z = pz + knock.z * moves() + BOB[0] * bob * 0.4; view.h = (p.seat ? 1.28 : 1.55) - p.low; view.lagX = lagX; view.lagY = lagY; view.yaw = yaw; view.pitch = pit; view.D = D; const e = behind.update(dt, world, view); eye.set(e.x, e.y, e.z); cam.position.copy(eye); cam.lookAt(e.x + e.dx, e.y + e.dy, e.z + e.dz);
+        view.x = p.x + kx; view.y = p.y + ky; view.z = pz + knock.z * moves() + BOB[0] * bob * 0.4; view.h = (p.seat ? 1.28 : 1.55) - p.low; view.lagX = lagX; view.lagY = lagY; view.vx = p.seat ? 0 : p.vx; view.vy = p.seat ? 0 : p.vy; view.yaw = yaw; view.pitch = pit; view.D = D; const e = behind.update(dt, world, view); eye.set(e.x, e.y, e.z); cam.position.copy(eye); cam.lookAt(e.x + e.dx, e.y + e.dy, e.z + e.dz);
       }
       if (shake > 0 && moves()) { const [x, z] = tremble(t, shake * moves()); cam.position.x += x * s; cam.position.y -= x * c; cam.position.z += z; }
       cam.fov = fov; cam.aspect = aspect; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); p.camNear = !p.first && !p.selfie && behind.R.gap < 0.6;
