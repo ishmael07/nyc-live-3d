@@ -23,8 +23,9 @@ class Car:
         """The paint of the bent body inside a box (x0, y0, z0, x1, y1, z1[, the way it has to look: x, y, z]) becomes something else: a field of CELLS. y without its sign."""
         c.paints.append((box, M)); return c
     # ------------------------------------------------ where old and new meet
-    def seam(c, line, hold=None, near=.03, zip_=()):
-        """line: [(name, x, y, z), …] a little below the gap of the bonnet, the belt, round the rear quarter, to the foot of the rear window; hold: (x from, x to) where the sheet has to continue the bent body without a step."""
+    def seam(c, line, hold=None, near=.03, zip_=(), flush=None):
+        """line: [(name, x, y, z), …] a little below the gap of the bonnet, the belt, round the rear quarter, to the foot of the rear window; hold: (x from, x to) where the sheet has to continue the bent body without a step; flush: (x from, x to) where the bent body ends at the sheet, whatever stood out further (the lip of a boot lid)."""
+        c.flush = flush
         s = c.s; P, at = curve([(p[0] if isinstance(p[0], str) else '', *p[-3:]) for p in line], .02); uz = s.flat(P)[0]; uz[0, 0] = 0; uz[-1, 0] = s.S; L = LineString(uz); hold = hold or (-9, 9); h = [(a, b) for a, b in ([hold] if not isinstance(hold[0], tuple) else hold)]; skin = c.top.cut(np.isin(c.top.M, ['paint']))
         s.through(P[~np.any([(P[:, 0] >= a) & (P[:, 0] <= b) for a, b in h], axis=0)], .5); c.hold = h
         for a, b in h:
@@ -40,6 +41,8 @@ class Car:
             d = np.stack([near(q.P[:, k]) for k in range(3)], 1); L = np.linalg.norm(q.P - np.roll(q.P, -1, 1), axis=2).max(1); m = (d.min(1) < zip_) & (d.max(1) > -.05) & (L > .03) & (q.M == 'paint')
             if not m.any(): break
             q = q.cut(~m) + _quarter(q.cut(m))
+        if c.flush:
+            m = (q.P[..., 0].max(1) > c.flush[0]) & (q.P[..., 0].min(1) < c.flush[1]) & (q.M == 'paint'); a, x = q.cut(~m), q.cut(m); uz, h = s.flat(np.c_[x.P.reshape(-1, 3)[:, 0], np.abs(x.P.reshape(-1, 3)[:, 1]), x.P.reshape(-1, 3)[:, 2]]); top = np.interp(uz[:, 0], c.uz[:, 0], c.uz[:, 1]); x.k['d'] = (s._h.ev(uz[:, 0], np.minimum(uz[:, 1], top)) - h).reshape(-1, 3); y = x.cut((x.d >= 0).all(1)); x = x.cut((x.d < 0).any(1) & (x.d > 0).any(1)); x = _clip(x, 'd'); L = [y, x] if len(x) else [y]; [e.k.pop('d', None) for e in L]; q = join([a, *L])
         d, uz, h = f(q.P.reshape(-1, 3)); d = d.reshape(-1, 3); h = h.reshape(-1, 3); inner = np.isin(q.M, ['rail', 'fin']) | (q.M == 'glass') & (d.max(1) > 0); q.k['d'] = np.where(inner[:, None], 1., d); a = q.cut((q.d >= 0).all(1)); x = q.cut((q.d < 0).any(1) & (q.d > 0).any(1)); x = _clip(x, 'd'); q = join([a, x]) if len(x) else a
         P = q.P.reshape(-1, 3); m = np.flatnonzero((q.d.reshape(-1) < zip_) & np.repeat(q.M == 'paint', 3)); sd = np.where(P[m][:, 1:2] < 0, -1, 1) * [0, 1, 0] + [1, 0, 1]; uz, h = s.flat(P[m] * sd); T, N = s.at(uz); T, N = T * sd, N * sd; g = np.linalg.norm(T - P[m], axis=1); w = 1 - np.clip(q.d.reshape(-1)[m] / zip_, 0, 1); w = w * w * (3 - 2 * w) * np.any([(P[m][:, 0] > a) & (P[m][:, 0] < b) for a, b in c.zip], axis=0); n0 = q.N.reshape(-1, 3)[m]; ok = (g < reach) & ((n0 * N).sum(1) > .55); w = w * ok; P[m] += (T - P[m]) * w[:, None]; q.k['P'] = P.reshape(q.P.shape); n = q.N.reshape(-1, 3).copy(); n[m] = norm(n0 + (N - n0) * w[:, None]); q.k['N'] = n.reshape(q.N.shape); q.k.pop('d'); print(f'  seam: {ok.mean():.0%} of the edge laid into the sheet, {np.median(g[ok]) * 1000 if ok.any() else 0:.1f} mm in the middle, {np.quantile(g[ok], .95) * 1000 if ok.any() else 0:.1f} at most'); return q
     # ------------------------------------------------ what is drawn into the sheet
@@ -99,7 +102,7 @@ class Car:
     def doors(c, **d):
         """d: {number of the left door (1 front, 3 back): dict(at=hinge, below=[(x, z), …] from the belt down and back up to the belt)}: the gap in the sheet, joined to the frame of the window above from bases.py."""
         for n, h in d.items():
-            k = int(n.strip('_')); up = c.B(np.array([[x, .75, z] for x, z in c.b.doors[k]['above']]))[:, [0, 2]]; c.hang[k] = dict(at=h['at'], poly=[tuple(p) for p in up] + [tuple(p) for p in h['below']], y=h.get('y', .5))
+            k = int(n.strip('_')); up = c.B(np.array([[x, .75, z] for x, z in c.b.doors[k]['above']]))[:, [0, 2]]; c.hang[k] = dict(at=h['at'], poly=[tuple(p) for p in up] + [tuple(p[-2:]) for p in h['below']], y=h.get('y', .5))
     def finish(c, wheel, wheel_rear=None, bottom=None, **maps):
         """All together: -> triangles, those that burn. maps: 'trim', 'rail', 'fin' … -> what they are here."""
         s = c.s; s.skin(c.low); top = c.trim_top()
