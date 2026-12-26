@@ -9,7 +9,7 @@ Source: the bare ground of New York from the lidar flight of 2010 (NYC Open Data
 Round the city: Terrain Tiles (USGS 3DEP). The city's lists (roads, sidewalks, houses, centre lines, spot heights, grades) as fetched by 6_city_data.py.
 
   python3 scripts/17_height.py --work <folder outside the repository, 3 GB free> [--nyc .cache/nyc] [--levels public/data/walk/levels.bin] [step ...]
-Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. feet alone is enough after the houses were baked anew.
+Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
 """
 import argparse, collections, gzip, io, json, math, os, re, struct, sys, time, urllib.parse, urllib.request, zlib
 import numpy as np
@@ -204,6 +204,8 @@ def vector(d, want):
             yield name, pr, q.get(3), out
 def ringarea(r): x, y = r[:, 0], r[:, 1]; return .5 * float(np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
 OWN = re.compile(r'(BROOKLYN|MANHATTAN|WILLIAMSBURG|QUEENSBORO|ED KOCH|GEORGE WASHINGTON|\bGW|VERRAZZANO|WHITESTONE|THROGS NECK|KENNEDY|RFK|TRIBOROUGH|KOSCIUSZKO|HAMILTON|HENRY HUDSON|BAYONNE|GOETHALS|OUTERBRIDGE|MARINE P\w*) .*\bBR(G|DG|IDGE)?\b|\bEXPY|\bEXPWY|(FDR|BELT|HENRY HUDSON|SHORE|CROSS ISLAND|GRAND CENTRAL|HUTCHINSON\w*( RIVER)?|MOSHOLU|JACKIE ROBINSON|BRONX RIVER|SAW MILL\w*( RIVER)?) (PKWY|DR)$')      # bridges and highways with decks of their own (src/city/spans.js, scripts/16_levels.py)
+def grades():
+    if not os.path.exists(W + 'grades.npy'): np.save(W + 'grades.npy', np.array([(float(r['bin']), *loc(np.array([[float(r['longitude']), float(r['latitude'])]]))[0], float(r['z_grade']) * FT, float(r['z_floor']) * FT, r.get('subgrade') == 'Y') for r in rows('grade') if r.get('bin') and r.get('longitude') and float(r.get('z_grade') or 0) and float(r.get('z_floor') or 0) and 'Successfully' in r.get('notes1', '')]))
 def shapes():
     if not os.path.exists(W + 'roads.npz'): pack('roads', (p for r in rows('roadbed') if r.get('sub_code') != '350020' for p in polygons(r.get('the_geom'))))
     if not os.path.exists(W + 'walks.npz'): pack('walks', (p for r in rows('sidewalk') for p in polygons(r.get('the_geom'))))
@@ -225,7 +227,7 @@ def shapes():
                 if poly: (wet if name == 'water' else pier).append(poly); k += [pr.get('k')] if name == 'water' else []
         pack('water', wet, dict(k=np.array([{'salt': 0, 'fresh': 1}.get(q, 2) for q in k], np.uint8))); pack('piers', pier)
     if not os.path.exists(W + 'spots.npy'): np.save(W + 'spots.npy', np.array([(*loc(np.array([r['the_geom']['coordinates'][:2]]))[0], float(r['elevation']) * FT) for r in rows('height') if r.get('the_geom') and float(r.get('elevation') or 0)]))
-    if not os.path.exists(W + 'grades.npy'): np.save(W + 'grades.npy', np.array([(float(r['bin']), *loc(np.array([[float(r['longitude']), float(r['latitude'])]]))[0], float(r['z_grade']) * FT, float(r['z_floor']) * FT, r.get('subgrade') == 'Y') for r in rows('grade') if r.get('bin') and r.get('longitude') and float(r.get('z_grade') or 0) and float(r.get('z_floor') or 0) and 'Successfully' in r.get('notes1', '')]))
+    grades()
     if not os.path.exists(W + 'ways.json'):
         out = []
         for r in rows('centerline'):
@@ -756,8 +758,24 @@ def tiles_():
     save('height.pmtiles', T, 'Heights of the ground in metres over NAVD88, for src/height.js')
 
 # ------------------------------------------------------------------ feet: where the houses stand
+def unfolded(lo, hi, n):
+    v = np.frombuffer(lo, np.uint8, n * n).astype(np.int64) | np.frombuffer(hi, np.uint8, n * n).astype(np.int64) << 8; r = (v >> 1 ^ -(v & 1)).reshape(n, n); return np.cumsum(np.cumsum(r, 0), 1).astype(np.int16)      # the guess from three neighbours is undone by two running sums
+def reread():
+    """the same squares out of the files that are shipped"""
+    global _far
+    P = Pieces(MAP + 'height.pmtiles'); d = gzip.decompress(open(MAP + 'height-far.bin', 'rb').read()); m = FN * FN; _far = unfolded(d[32:], d[32 + m:], FN) * STEP
+    def tile(x, y):
+        d = P.get(x, y); p = 0; B = []
+        for _ in range(3):
+            r = s = 0
+            while True:
+                c = d[p]; p += 1; r |= (c & 127) << s; s += 7
+                if c < 128: break
+            B.append(d[p:p + r]); p += r
+        return unfolded(B[1], B[2], F // 2 + 3)
+    return {t for t in tiles() if P.get(*t)}, tile
 def feet():
-    S, tile = shipped(); f = [Pieces(MAP + k) for k in ('solids-m.pmtiles', 'solids-x.pmtiles')]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
+    S, tile = shipped() if os.path.exists(W + 'ground.i2') else reread(); grades(); f = [Pieces(MAP + k) for k in ('solids-m.pmtiles', 'solids-x.pmtiles')]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
     def grid_of(x, y):
         if (x, y) not in near_: near_[x, y] = tile(x, y) if (x, y) in S else None
         if len(near_) > 300: near_.popitem(False)
