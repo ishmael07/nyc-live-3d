@@ -185,7 +185,7 @@ export class Path {
     const w = d[i + 1] - d[i] || 1, u = (s - d[i]) / w, a = i * 3;
     out[0] = f[a] + (f[a + 3] - f[a]) * u; out[1] = f[a + 1] + (f[a + 4] - f[a + 1]) * u;
     const uz = u < 0 ? 0 : u > 1 ? 1 : u;
-    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on && !LIFT.at(out) && this.net.high && out[2] > 1.2) out[2] = (f[a + 2] + hills.h(f[a], f[a + 1])) * (1 - uz) + (f[a + 5] + hills.h(f[a + 3], f[a + 4])) * uz - hills.h(out[0], out[1]); /* on the hills straight from point to point, whatever the ground does below */
+    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on && !LIFT.at(out) && this.net.high && out[2] > 1.2) out[2] = (f[a + 2] + hills.h(f[a], f[a + 1]) - hills.earth(f[a], f[a + 1])) * (1 - uz) + (f[a + 5] + hills.h(f[a + 3], f[a + 4]) - hills.earth(f[a + 3], f[a + 4])) * uz - hills.h(out[0], out[1]); /* on the hills straight from point to point, whatever the ground does below */
     return out;
   }
 }

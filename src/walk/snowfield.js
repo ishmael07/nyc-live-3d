@@ -7,6 +7,7 @@
 //   snow.under(x, y, out)             what lies there: { snow metres, pressed 0..1, wet, slush, ice, salt 0..1 }, without a new object
 //
 // The marks are kept in tiles of 3.2 metres, in memory and in a stack of small pictures; only tiles with marks have one, so a way through a park is still there after a walk round the block. New snow fills them.
+import { hills } from '../height.js';
 import * as THREE from 'three';
 import { GN, H } from './build.js';
 import { CS, chunkAt, chunkOrigin } from './tile.js';
@@ -65,7 +66,7 @@ float kdAt; float topAt(vec2 w, out vec4 S, out float h){ vec2 g=(w-uK0.xy)/${H.
   vec2 mk=vec2(.50196,0.); float near=1.-smoothstep(2.3,3.2,max(abs(place.x),abs(place.y))); if(near>0.) mk=mix(mk,markAt(wp),near); float pr=(.50196-mk.x)*1.99, dn=pr>0.?pr*uSink*max(hh,0.):pr*.30*min(max(hh,0.),.10); vSn=vec3(t0-tx,t0-ty,e_); vSt=S0; vPl=vec4(hh*(1.-rim)-rim*.02,wp-uAt.xy+uAt.zw,max(hh,0.)); vec3 objectNormal=normalize(vSn);`)
         .replace('#include <begin_vertex>', 'vec3 transformed=vec3(wp-uAt.xy,t0-dn-rim*max(hh,0.)*.8+.004);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEADV}\nvarying vec4 vSt; varying vec3 vSn; varying vec4 vPl; vec3 snN; float snR;`)
-        .replace('#include <map_fragment>', `{ vec2 P=vPl.yz, w=P-uAt.zw+uAt.xy; float px=max(length(dFdx(P)),length(dFdy(P))), f2=1.-smoothstep(.05,.16,px), f3=1.-smoothstep(.012,.05,px), f4=1.-smoothstep(.004,.014,px); vec3 q1=nzd(P*4.3+2.), q2=nzd(P*13.+8.), q3=nzd(P*47.+3.); float n1=nz(P*1.35+11.), n2=mix(.5,q1.x,f2), n3=mix(.5,q2.x,f3), n4=mix(.5,q3.x,f4), rough=vSt.y+vSt.x*.8;
+        .replace('#include <map_fragment>', `{ vec2 P=vPl.yz, w=P-uAt.zw+uAt.xy;${hills.on ? ' vec2 gx_=dFdx(P), gy_=dFdy(P); float hx_=dFdx(vHill), hy_=dFdy(vHill); if(length(vec2(hx_*gy_.y-hy_*gx_.y,hy_*gx_.x-hx_*gy_.x))>1.4*abs(gx_.x*gy_.y-gx_.y*gy_.x)) discard; /* no sheet of snow hangs from the edge of a wall to its foot */' : ''} float px=max(length(dFdx(P)),length(dFdy(P))), f2=1.-smoothstep(.05,.16,px), f3=1.-smoothstep(.012,.05,px), f4=1.-smoothstep(.004,.014,px); vec3 q1=nzd(P*4.3+2.), q2=nzd(P*13.+8.), q3=nzd(P*47.+3.); float n1=nz(P*1.35+11.), n2=mix(.5,q1.x,f2), n3=mix(.5,q2.x,f3), n4=mix(.5,q3.x,f4), rough=vSt.y+vSt.x*.8;
           float h=vPl.x+((n3-.5)*.020+(n4-.5)*.006)*(.35+rough); if(h<.003) discard; // it ends where it is thinner than a grain
           vec2 mk=vec2(.50196,0.), mg=vec2(0.); if(px<.05){ const float e=${(TILE / marks.in).toFixed(4)}; mk=markAt(w); mg=vec2(markAt(w+vec2(e,0.)).x-markAt(w-vec2(e,0.)).x,markAt(w+vec2(0.,e)).x-markAt(w-vec2(0.,e)).x)/(2.*e); } float pr=clamp((.50196-mk.x)*1.99,0.,1.), thick=min(vPl.w,.30);
           vec2 sl=vSn.xy/vSn.z*-1.+q1.yz*4.3*f2*(.004+.030*rough+.030*vSt.y)+q2.yz*13.*f3*(.0016+.012*rough+.018*vSt.y+.004*pr)+q3.yz*47.*f4*(.0007+.0030*rough+.0030*vSt.y)+mg*1.99*uSink*thick*smoothstep(.0,.02,thick);

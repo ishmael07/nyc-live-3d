@@ -11,8 +11,9 @@ const context = () => new Proxy({ measureText: () => ({ width: 10 }), createLine
 globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: context, style: {}, addEventListener() {} }), addEventListener() {} }; globalThis.window ||= globalThis; globalThis.addEventListener ||= () => {};
 const files = {}; globalThis.fetch = async (u, o) => { const f = fileURLToPath(String(u).split('?')[0]); files[f] ??= openSync(f); const m = /bytes=(\d+)-(\d+)/.exec(o.headers.range), total = fstatSync(files[f]).size, a = +m[1], b = Math.min(+m[2], total - 1), buf = Buffer.alloc(b - a + 1); readSync(files[f], buf, 0, buf.length, a); return new Response(buf, { status: 206, headers: { 'content-range': `bytes ${a}-${b}/${total}` } }); };
 let handler = null, loaded = null; const asked = new Map(); globalThis.self = { set onmessage(f) { handler = f; }, get onmessage() { return handler; }, postMessage(d) { const w = asked.get(d.id); if (w) { asked.delete(d.id); queueMicrotask(() => w.onmessage?.({ data: d })); } } };
-globalThis.Worker = class { postMessage(m) { loaded ||= import('../../src/walk/streets.worker.js'); loaded.then(() => { if (m.id != null) asked.set(m.id, this); handler({ data: m.base ? { base: m.base, pits: m.pits } : m }); }); } terminate() {} };
+globalThis.Worker = class { postMessage(m) { loaded ||= import('../../src/walk/streets.worker.js'); loaded.then(() => { if (m.id != null) asked.set(m.id, this); handler({ data: m.base ? { base: m.base, pits: m.pits, hills: m.hills } : m }); }); } terminate() {} };
 
+if (process.env.HILLS) await import('../lib/onhills.mjs'); // on the real hills
 const looks = JSON.parse(readFileSync(new URL('public/data/stations.json', root))), { flight } = await import('../../src/walk/ground/pits.js');
 /** The stairs down to the subway, all of them. */
 export const flights = looks.entrances.map(([x, y, h, k, i, l, w]) => flight([x, y, h, k, looks.ids[i], l, w])).filter(Boolean);

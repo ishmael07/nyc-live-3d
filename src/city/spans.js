@@ -36,7 +36,7 @@ const QB = {
   key: 'queensboro', a: [1760.27, 2102.01], b: [2499.97, 1677.77], L: 853, side: [143, 140], from: -374, to: 1795, half: 15, stops: [0, 361, 552, 853], ends: [-143, 993],
   deck: curve([[-374, 0.16], [-340, 3], [-262, 11.9], [-143, 26.5], [-60, 34], [0, 36.8], [180, 38.4], [361, 38.4], [853, 38.4], [993, 34], [1200, 25.5], [1469, 14], [1577, 9.6], [1664, 6], [1760, 1.9], [1795, 0.16]]),
   /** How far the upper roadway lies above the lower one. */
-  up: curve([[-374, 0], [-262, 0], [-170, 6.4], [1040, 6.4], [1260, 0], [1795, 0]]), path: 0, anchor: [],
+  up: curve([[-374, 0], [-350, 0], [-150, 6.4], [1040, 6.4], [1260, 0], [1795, 0]]), path: 0, anchor: [],
   /** The paths outside the trusses: cyclists on the north side, walkers on the south side. */
   walks: [[-374, 1795, 10.1, 14.5], [-374, 1795, -14.5, -10.1]],
 };
@@ -102,7 +102,7 @@ export const raised = (r, x0 = 0, y0 = 0) => { const up = r.s === 'b' && (r.l ||
 export const LANES = {
   manhattan: { ends: ['Canal Street', 'Flatbush Avenue'], w: [['lower', 0, 10.4, 3, -1], ['south upper', -10.4, 7.6, 2, 1, { up: 1 }], ['north upper', 10.4, 7.6, 2, -1, { up: 1 }]] },
   brooklyn: { ends: ['Park Row', 'Adams Street'], w: [['to Brooklyn', -8.05, 8.7, 3, 1], ['to Manhattan', 9.4, 6.2, 2, -1], ['bicycles', 4.85, 2.5, 0, 0, { bike: true }]] }, // the inner lane towards Manhattan belongs to cyclists since 2021
-  queensboro: { ends: ['Second Avenue', 'Queens Plaza'], w: [['lower to Queens', -4.2, 7.6, 2, 1], ['lower to Manhattan', 4.2, 7.6, 2, -1], ['upper to Queens', -4.2, 7.4, 2, 1, { up: 1, t: [-262, 1260] }], ['upper to Manhattan', 4.2, 7.4, 2, -1, { up: 1, t: [-262, 1260] }]] },
+  queensboro: { ends: ['Second Avenue', 'Queens Plaza'], w: [['lower to Queens', -4.2, 7.6, 2, 1], ['lower to Manhattan', 4.2, 7.6, 2, -1], ['upper to Queens', -4.2, 7.4, 2, 1, { up: 1, t: [-350, 1260] }], ['upper to Manhattan', 4.2, 7.4, 2, -1, { up: 1, t: [-350, 1260] }]] },
   williamsburg: { ends: ['Delancey Street', 'Broadway'], w: [['inner to Brooklyn', -6.8, 5.6, 2, 1], ['outer to Brooklyn', -14.3, 6.6, 2, 1], ['inner to Manhattan', 6.8, 5.6, 2, -1], ['outer to Manhattan', 14.3, 6.6, 2, -1]] },
 };
 let ribbons = null;

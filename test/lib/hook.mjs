@@ -10,3 +10,4 @@ globalThis.fetch = async (url, o = {}) => {
   const size = statSync(p).size, m = /bytes=(\d+)-(\d+)/.exec(o.headers?.range || ''), type = /json$/.test(p.pathname) ? 'application/json' : 'application/octet-stream'; if (!m) return new Response(readFileSync(p), { status: 200, headers: { 'content-type': type } });
   let fd = fds.get(p.href); if (!fd) fds.set(p.href, (fd = openSync(p, 'r'))); const a = +m[1], n = Math.min(size - a, +m[2] - a + 1), b = Buffer.alloc(n); readSync(fd, b, 0, n, a); return new Response(b, { status: 206, headers: { 'content-type': type, 'content-range': `bytes ${a}-${a + n - 1}/${size}` } });
 };
+if (process.env.HILLS) await import('./onhills.mjs'); // on the real hills

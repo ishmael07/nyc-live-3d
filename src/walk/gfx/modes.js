@@ -7,6 +7,7 @@
 // The words are below. A new shader without one makes test/modes.test.js fail; src/walk/hills.js reads them while the walk runs, with the numbers that may stand behind the word: /*hill:stand o.xy*/. A way out of the picture (gl_Position=vec4(2.,2.,2.,1.)) needs none.
 export const MODES = {
   drape: 'the height at each corner: ground, paint, litter, grass, puddles, light and way on the ground',
+  base: 'the bare grid at each corner, without the steps of retaining walls: meshes whose z was counted from hills.true, and the ground, which brings the steps along',
   stand: 'the height at the foot of the copy: lamps, trees, signs, things, openings of stairs, cars',
   legs: 'the height at each corner near the ground and at the foot from the hips up: people, benches, sheds, shelters, fences',
   level: 'a height of its own: houses, rooms, the elevated, bridges, tunnels, stations, water, trains',

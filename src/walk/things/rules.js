@@ -1,6 +1,7 @@
 // Where the things stand that no list of the city knows: rubbish on the kerb, bins before small houses, litter in the gutter, guards round the trees, cabinets at the signals, cones, tables, boards before shops.
 // Every place follows from the street itself, so the same corner looks the same each time one comes by. No three.js, no page: plain numbers in, rows out (test/things.test.js).
 // A row: [x, y, z, heading, size, r, g, b, size upwards, { kind, lean, way, ... }]; +x of every thing looks at the roadway.
+import { hills } from '../../height.js';
 const { sin, cos, hypot, atan2, floor, min, max, abs, round, PI } = Math, Z = 0.15, TAU = PI * 2;
 export const hash = (x, y, k = 0) => { const v = sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453; return v - floor(v); };
 /** How much room things of the city's lists take, metres round them. */
@@ -72,6 +73,8 @@ export function* rubbing(c, W, F, { hour = 12, day = 1 } = {}) {
 export const rubbish = (...a) => run(rubbing(...a));
 
 /** Things that always stand there. → { rows, day: rows that are there from eight to eight (or `open`), with the room they take, posts: [x, y, radius, height] of the others } */
+/** Nobody puts a bin or a flower pot on a bank beside steps or on the edge of a wall: more than 25 cm over 80. */
+export const steep = (x, y, d = 0.4) => hills.on && (abs(hills.land(x + d, y) - hills.land(x - d, y)) > 0.25 || abs(hills.land(x, y + d) - hills.land(x, y - d)) > 0.25);
 export function* dressing(c, W, F, { low = false, banners = false, taken = null } = {}) { // taken(x, y, room, yard): a stoop or a stand of the shop is in the way; yard: a front yard is not
   const rows = [], day = [], posts = [], P = c.props, put = (list, x, y, h, kind, more, r = 0, top = 1) => { list.push(at(x, y, h, more?.z ?? Z, more?.k ?? 1, { kind, ...more, ...(r && list === day ? { room: r, top } : {}) })); if (r && list !== day) posts.push([x, y, r, top]); }, beside = (x, y, h, u, w = 0) => [x - sin(h) * u + cos(h) * w, y + cos(h) * u + sin(h) * w];
   // a cabinet for the signals of a crossing, bolted to the sidewalk a step from one of its poles; on others it hangs on the pole
@@ -96,7 +99,7 @@ export function* dressing(c, W, F, { low = false, banners = false, taken = null 
   // before the houses
   let tables = 0, nth = 0; for (const f of G) {
     if (nth++ % 6 === 0) yield;
-    const r = hash(f.ax, f.ay, 61), q = hash(f.ay, f.ax, 62), wall = (u, w) => [f.ax + f.tx * u + f.nx * w, f.ay + f.ty * u + f.ny * w], face = atan2(f.ny, f.nx), ok = (x, y, m = 0.4, yard = false) => W.kerb(x, y) > 1.2 && F.free(x, y, m) && !taken?.(x, y, m, yard);
+    const r = hash(f.ax, f.ay, 61), q = hash(f.ay, f.ax, 62), wall = (u, w) => [f.ax + f.tx * u + f.nx * w, f.ay + f.ty * u + f.ny * w], face = atan2(f.ny, f.nx), ok = (x, y, m = 0.4, yard = false) => W.kerb(x, y) > 1.2 && F.free(x, y, m) && !taken?.(x, y, m, yard) && !steep(x, y);
     if (!f.shop && f.top < 13 && f.l < 13) { const n = 2 + floor(q * 2.4), u0 = r < 0.5 ? 0.6 : f.l - 0.6 - (n - 1) * 0.62; for (let k = 0; k < n; k++) { const [x, y] = wall(u0 + k * 0.62, 0.5); if (!ok(x, y, 0.1, true)) continue; put(rows, x, y, face + (hash(x, y) - 0.5) * 0.3, ['bin0', 'bin1', 'bin2', 'bin0'][(k + floor(r * 7)) % 4], { lean: 0.5 }, 0.3, 1.05); } }
     if (f.shop) {
       if (r < 0.2 && f.deep > 3) { const [x, y] = wall(f.l * (0.25 + q * 0.5), q < 0.5 ? 0.85 : max(1, f.deep - 0.8)); if (ok(x, y, 0.45)) { put(day, x, y, face + PI / 2 + (q - 0.5) * 0.4, `board${floor(q * 31) % 3}`, null, 0.32, 1.05); F.add(x, y, 0.6); } }

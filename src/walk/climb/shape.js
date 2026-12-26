@@ -29,11 +29,10 @@ export function stairs(M, D, ground, near, low) {
 }
 const GLOW = [1.7, 1.5, 1.2]; // as the lanterns in the parks
 /** A retaining wall as the city drew it: p = [x, y, left, right, ...] in the world, the ground 2.5 m to both sides. -> pieces [{ ax, ay, bx, by, l, za, zb (top), fa, fb (foot), d (difference) }] */
-const b_ = (v) => max(v.l, v.r); // the ground behind it, as it was measured
 export function planWall(p, ground, most = 9) {
   const o = [], n = p.length / 4, k = 0.32 + 0.55 * dice(p[0], p[1]), V = []; for (let i = 0; i < n; i++) { const [x, y, l, r] = [p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3]], here = ground(x, y), hi = max(l, r, here), lo = min(l, r, here); V.push({ x, y, l, r, hi: min(hi, lo + most), lo, d: l - r }); }
   for (let i = 0; i < n; i++) { const a = V[max(0, i - 1)], b = V[i], c = V[min(n - 1, i + 1)]; b.top = max(b.hi, (a.hi + b.hi + c.hi) / 3) + k; }
-  for (let i = 0; i + 1 < n; i++) { const a = V[i], b = V[i + 1], l = hypot(b.x - a.x, b.y - a.y); if (l < 0.3 || max(abs(a.d), abs(b.d)) < 0.7) continue; o.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, l, za: a.top, zb: b.top, fa: a.lo - 0.7, fb: b.lo - 0.7, d: (a.d + b.d) / 2, ha: min(b_(a), a.hi), hb: min(b_(b), b.hi) }); } return o;
+  for (let i = 0; i + 1 < n; i++) { const a = V[i], b = V[i + 1], l = hypot(b.x - a.x, b.y - a.y); if (l < 0.3 || max(abs(a.d), abs(b.d)) < 0.7) continue; o.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, l, za: a.top, zb: b.top, fa: a.lo - 0.7, fb: b.lo - 0.7, d: (a.d + b.d) / 2, ha: min(max(a.l, a.r), a.hi), hb: min(max(b.l, b.r), b.hi), la: min(a.l, a.lo + most), lb: min(b.l, b.lo + most), ra: min(a.r, a.lo + most), rb: min(b.r, b.lo + most) }); } return o;
 }
 export const WIDE = 3.4; // from here on a flight has a rail in the middle too
 export const T = 0.24; // half as thick as a wall

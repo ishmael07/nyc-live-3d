@@ -9,7 +9,7 @@ Source: the bare ground of New York from the lidar flight of 2010 (NYC Open Data
 Round the city: Terrain Tiles (USGS 3DEP). The city's lists (roads, sidewalks, houses, centre lines, spot heights, grades) as fetched by 6_city_data.py.
 
   python3 scripts/17_height.py --work <folder outside the repository, 3 GB free> [--nyc .cache/nyc] [--levels public/data/walk/levels.bin] [step ...]
-Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
+Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. level puts the courts level (17_height_level.mjs) and runs after tiles. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
 """
 import argparse, collections, gzip, io, json, math, os, re, struct, sys, time, urllib.parse, urllib.request, zlib
 import numpy as np
@@ -764,16 +764,16 @@ def reread():
     """the same squares out of the files that are shipped"""
     global _far
     P = Pieces(MAP + 'height.pmtiles'); d = gzip.decompress(open(MAP + 'height-far.bin', 'rb').read()); m = FN * FN; _far = unfolded(d[32:], d[32 + m:], FN) * STEP
-    def tile(x, y):
-        d = P.get(x, y); p = 0; B = []
-        for _ in range(3):
-            r = s = 0
-            while True:
-                c = d[p]; p += 1; r |= (c & 127) << s; s += 7
-                if c < 128: break
-            B.append(d[p:p + r]); p += r
-        return unfolded(B[1], B[2], F // 2 + 3)
-    return {t for t in tiles() if P.get(*t)}, tile
+    return {t for t in tiles() if P.get(*t)}, lambda x, y: reread_(P.get(x, y))
+def reread_(d):
+    p = 0; B = []
+    for _ in range(3):
+        r = s = 0
+        while True:
+            c = d[p]; p += 1; r |= (c & 127) << s; s += 7
+            if c < 128: break
+        B.append(d[p:p + r]); p += r
+    return unfolded(B[1], B[2], F // 2 + 3)
 def feet():
     S, tile = shipped() if os.path.exists(W + 'ground.i2') else reread(); grades(); f = [Pieces(MAP + k) for k in ('solids-m.pmtiles', 'solids-x.pmtiles')]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
     def grid_of(x, y):
@@ -806,6 +806,26 @@ def feet():
         T.append((t, gzip.compress(nums([1, n, s]) + nums(base, True, True) + blk(bytes(low)) + blk(bytes(high)) + blk(bytes(fl)) + blk(bytes(int(m) for m in bits)), 9, mtime=0)))
     log('houses', len(tall), 'floors measured', got, 'ground differs round a house by', np.round(np.percentile(tall, [50, 90, 99]), 2)); save('feet.pmtiles', T, 'Ground at the houses of solids-*.pmtiles, for src/height.js')
 
+def level():
+    """the courts of the parks lie level: work/level.json from scripts/17_height_level.mjs, put into the squares as they are shipped. Not one of the steps that run without a name"""
+    P = Pieces(MAP + 'height.pmtiles'); L = json.load(open(W + 'level.json')); T = []; n = 0
+    for t in tiles():
+        d = P.get(*t)
+        if not d: continue
+        c = L.get(f'{t[0]},{t[1]}')
+        if c:
+            p = 0; at = [0]
+            for _ in range(3):
+                r = s = 0
+                while True:
+                    b = d[p]; p += 1; r |= (b & 127) << s; s += 7
+                    if b < 128: break
+                p += r; at.append(p)
+            h = reread_(d); c = np.array(c).reshape(-1, 2); n += len(c); h.reshape(-1)[c[:, 0]] = c[:, 1]; lo, hi = folded(h); d = d[:at[1]] + blk(lo) + blk(hi) + d[at[3]:]
+        T.append((t, gzip.compress(d, 9, mtime=0)))
+    log('points', n); save('height.pmtiles', T, 'Heights of the ground in metres over NAVD88, for src/height.js')
+
 STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, ends=ends, far=far, tiles=tiles_, feet=feet)
+MORE = dict(level=level)
 if __name__ == '__main__':
-    for k in A.step or STEPS: log('---', k); STEPS[k]()
+    for k in A.step or STEPS: log('---', k); (STEPS.get(k) or MORE[k])()

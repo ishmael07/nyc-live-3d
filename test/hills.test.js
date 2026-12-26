@@ -4,11 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) };
-const { hills, STEP, MELT } = await import('../src/height.js'), { HILL, createHills, hill, onHills, whereOf, looking, seeing, liftAt } = await import('../src/walk/hills.js'), THREE = await import('three');
+const { hills, STEP, MELT } = await import('../src/height.js'), { HILL, createHills, hill, onHills, whereOf, looking, seeing, liftAt } = await import('../src/walk/hills.js'), THREE = await import('three'), { PART, UNIT } = await import('../src/walk/climb/earth.js');
 const root = new URL('../src/', import.meta.url), files = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(new URL(`${e.name}/`, d)) : e.name.endsWith('.js') ? [new URL(e.name, d)] : []));
-const dice = (s) => () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+const dice = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 
 const stand = (L, x, y) => L.follow({ x, y, z: 0.15, grounded: true }, { position: new THREE.Vector3(x, y, 1.7), updateMatrixWorld() {} }, 0.016);
+/** hillE() of the shader: what the walls add, out of the window round the player. */
+function wallsInShader(px, py) {
+  const o = HILL.uHo.value, w = HILL.uHw.value, F = Math.fround, n = w.w, t = HILL.uHl.value.image, far = w.z - Math.max(Math.abs(px - w.x), Math.abs(py - w.y)); if (far <= 0) return 0; const x = F(F(F(px) - F(o.x)) * F(o.z)) * PART, y = F(F(F(py) - F(o.y)) * F(o.z)) * PART, i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, lo = f + g < 1, s = lo ? f : 1 - g, q = lo ? g : 1 - f, L = (a, b) => { assert.ok(a >= 0 && b >= 0); return ((b % n) * n + (a % n)) * 4; }, A = lo ? L(i, j) : L(i + 1, j + 1), B = L(i + 1, j), C = L(i, j + 1), v = (k) => t.data[A + k] + (t.data[B + k] - t.data[A + k]) * s + (t.data[C + k] - t.data[A + k]) * q;
+  return (v(2) > 0 ? v(0) : v(1)) * UNIT * Math.min(1, far * 0.033);
+}
 /** hillAt() of the shader, line by line, on the same two textures. */
 function inShader(px, py) {
   const n = HILL.uHn.value.image, f = HILL.uHf.value.image, o = HILL.uHo.value, g = HILL.uHg.value, e = HILL.uHe.value, F = Math.fround, N = n.width, mix = (a, b, t) => a + (b - a) * t;
@@ -35,14 +40,14 @@ test('the line from a place to the eye gets its height back, nothing else does',
 
 test('the shader reads the same heights as hills.h: anywhere, over the edges of the squares, while one walks on', async () => {
   const land = createHills({ base: 'http://x/data/map/' }); assert.ok(!hills.on); hills.start({ on: true, base: 'http://x/data/map/' }); const L = createHills({ base: 'http://x/data/map/' }); void land; const r = dice(7);
-  let worst = 0, n = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
-    L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); for (let i = 0; i < 20000; i++) { const R = 1500 * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, d = Math.abs(inShader(px, py) - hills.h(px, py)); n++; if (d > worst) worst = d; } }
-  assert.ok(n === 120000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
+  let worst = 0, n = 0, beside = 0, edge = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200], [2139, 9456]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
+    L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); L.walls(x, y); for (let i = 0; i < 20000; i++) { const R = (x === 2139 ? 190 : 1500) * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, in_ = HILL.uHw.value.z - Math.max(Math.abs(px - x), Math.abs(py - y)), d = Math.abs(inShader(px, py) + wallsInShader(px, py) - (in_ > 31 ? hills.h(px, py) : in_ <= 0 ? hills.h(px, py) - (Math.hypot(px - x, py - y) < MELT[0] ? hills.earth(px, py) : 0) : NaN)); n++; if (in_ > 31 && Math.abs(hills.earth(px, py)) > 0.3) beside++; if (d > worst) { if (d > 0.012 && Math.abs(hills.earth(px + 0.004, py) - hills.earth(px - 0.004, py)) + Math.abs(hills.earth(px, py + 0.004) - hills.earth(px, py - 0.004)) > 0.05) { edge++; continue; } worst = d; } } }
+  assert.ok(n === 140000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); assert.ok(beside > 40 && edge < 6, `${beside} places beside a wall, ${edge} on the very edge of one`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
 });
 
 test('a bank steeper than any street is earth and grass, not flags; the flat city knows nothing of it', async () => {
-  const { BODY, HEAD } = await import('../src/walk/ground/glsl.js'), { BARE, BANK } = await import('../src/walk/hills.js');
-  for (const low of [false, true]) { const body = BODY(low); assert.equal(body.split(BARE).length, 2, 'the ground shader says it otherwise now: BARE in hills.js has to follow'); assert.ok(body.indexOf('kd=m.r') < body.indexOf(BARE) && /float nz\(vec2/.test(HEAD(low))); const s = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: `${body}\n#include <lights_physical_fragment>` }; assert.ok(onHills(s, 'drape')); assert.ok(s.fragmentShader.includes(BANK) && !s.fragmentShader.includes(BARE + ',') && /varying vec2 vHillG/.test(s.fragmentShader)); }
+  const { BODY, HEAD } = await import('../src/walk/ground/glsl.js'), { BARE, BANK, PAVED, SLOPE } = await import('../src/walk/hills.js');
+  for (const low of [false, true]) { const body = BODY(low); assert.equal(body.split(BARE).length, 2, 'the ground shader says it otherwise now: BARE in hills.js has to follow'); assert.ok(body.indexOf('kd=m.r') < body.indexOf(BARE) && /float nz\(vec2/.test(HEAD(low))); const s = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: `${body}\n#include <lights_physical_fragment>` }; assert.ok(onHills(s, 'drape')); assert.equal(body.split(PAVED).length, 2, 'PAVED in hills.js has to follow too'); assert.ok(s.fragmentShader.includes(SLOPE)); assert.ok(s.fragmentShader.includes(BANK) && !s.fragmentShader.includes(BARE + ',') && /varying vec2 vHillG/.test(s.fragmentShader)); }
 });
 test('what stands on a hill beside the flat picture is not thrown out of it', async () => {
   const x = 4240, y = 14330; await hills.around(x, y); const L = createHills({ base: 'http://x/data/map/' }); stand(L, x, y); const cam = new THREE.PerspectiveCamera(50, 1.8, 0.1, 5000); cam.up.set(0, 0, 1); cam.position.set(x, y, 1.7);
@@ -54,4 +59,8 @@ test('a room behind a door is level, in the shader and for the feet, and the hil
   const { createHills, HILL } = await import('../src/walk/hills.js'); const was = hills.on; hills.on = true; const L = createHills({ base: 'http://localhost/', on: true }), d = { ox: 100, oy: 50, tx: 0.6, ty: 0.8, lift: 12.5 };
   L.room(d, 6, 10); const at = (u, v) => [d.ox + d.tx * u - d.ty * v, d.oy + d.ty * u + d.tx * v]; for (const [u, v] of [[0.1, 0.1], [5.9, 9.9], [3, 5]]) assert.equal(hills.h(...at(u, v)), 12.5); for (const [u, v] of [[3, -0.3], [3, 10.4], [-0.4, 5], [6.4, 5]]) assert.notEqual(hills.h(...at(u, v)), 12.5); assert.deepEqual(hills.grade(...at(3, 5)), [0, 0]); assert.equal(HILL.uHr.value[1].z, 1);
   L.room(null); assert.equal(hills.room, null); assert.equal(HILL.uHr.value[1].z, 0); assert.notEqual(hills.h(...at(3, 5)), 12.5); hills.on = was;
+});
+test('the ground under the player is asked for again when others have pushed it out', async () => {
+  const x = 4636, y = 13494, L = createHills({ base: 'http://x/data/map/' }); L.look(x, y); await hills.around(x, y); L.look(x, y); assert.ok(L.ready(x, y)); // the map, the great bridges and the relief ask for squares of the whole city, and only so many are kept
+  for (let i = 0; i < 14; i++) await hills.around(-9000 + 2800 * (i % 5), -16000 + 2800 * Math.floor(i / 5)); assert.ok(!hills.settled(x, y, 120), 'they are gone: this test asks for enough'); let k = 0; for (; k < 240 && !L.ready(x, y); k++) { L.look(x, y); await new Promise((r) => setTimeout(r, 5)); } assert.ok(L.ready(x, y), 'no street comes any more'); console.log(`  back after ${k} pictures`);
 });

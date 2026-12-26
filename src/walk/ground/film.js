@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { W } from '../shade.js';
 import { FILM } from './pieces.js';
+import { hills } from '../../height.js';
 
 export function createFilm(G) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     uniforms: { uSurf: G.uSurf, uEyeW: W.uEyeW, uWet: W.uWet, uSnow: W.uSnow },
-    vertexShader: 'attribute vec2 loc; attribute vec4 tag; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vP=mod(modelMatrix[3].xy,4096.)+position.xy; vL=loc; vT=tag; /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*w; }',
+    vertexShader: (hills.on ? 'attribute float rise; ' : '') + 'attribute vec2 loc; attribute vec4 tag; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vP=mod(modelMatrix[3].xy,4096.)+position.xy; vL=loc; vT=tag; /*hill:base w.xy 1e4 rise*/gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray uSurf; uniform vec3 uEyeW; uniform float uWet, uSnow; varying vec2 vL, vP; varying vec3 vW; flat varying vec4 vT;
       vec4 sf(vec2 p, float k){ return texture(uSurf,vec3(p,k)); }
       void main(){
@@ -20,7 +21,7 @@ export function createFilm(G) {
   });
   return {
     /** One block's worth. */
-    mesh(q, at, ball) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('loc', new THREE.BufferAttribute(q.loc, 2)); g.setAttribute('tag', new THREE.BufferAttribute(q.tag, 4)); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingSphere = ball; const o = new THREE.Mesh(g, m); o.position.copy(at); o.renderOrder = 3; o.userData.still = true; o.visible = false; return o; },
+    mesh(q, at, ball) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('loc', new THREE.BufferAttribute(q.loc, 2)); g.setAttribute('tag', new THREE.BufferAttribute(q.tag, 4)); if (q.rise) g.setAttribute('rise', new THREE.BufferAttribute(q.rise, 1)); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingSphere = ball; const o = new THREE.Mesh(g, m); o.position.copy(at); o.renderOrder = 3; o.userData.still = true; o.visible = false; return o; },
     dispose() { m.dispose(); },
   };
 }

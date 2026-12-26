@@ -46,7 +46,7 @@ function bents(q) { const n = q.x.length, s = [0]; for (let i = 1; i < n; i++) s
 export function lay(e, decks) {
   const p = e.pts, n = p.length / 2; let any = false; const o = [], z = [], Z = []; const on = (x, y, ux, uy) => { for (const d of decks) { if (d.foot || x < d.x0 - 9 || x > d.x1 + 9 || y < d.y0 - 9 || y > d.y1 + 9) continue; for (let k = 0; k + 1 < d.x.length; k++) { const l = d.s[k + 1] - d.s[k] || 1, a = (d.x[k + 1] - d.x[k]) / l, b = (d.y[k + 1] - d.y[k]) / l, t = (x - d.x[k]) * a + (y - d.y[k]) * b; if (t < -0.01 || t > l + 0.01 || abs((y - d.y[k]) * a - (x - d.x[k]) * b) > d.w / 2 + 1 || abs(a * ux + b * uy) < 0.75) continue; return d.Z[k] + ((d.Z[k + 1] - d.Z[k]) * t) / l; } } return NaN; };
   if (!decks.some((d) => { for (let i = 0; i + 1 < n; i++) if (min(p[i * 2], p[i * 2 + 2]) < d.x1 + 9 && max(p[i * 2], p[i * 2 + 2]) > d.x0 - 9 && min(p[i * 2 + 1], p[i * 2 + 3]) < d.y1 + 9 && max(p[i * 2 + 1], p[i * 2 + 3]) > d.y0 - 9) return true; return false; })) return false;
-  for (let i = 0; i + 1 < n; i++) { const x = p[i * 2], y = p[i * 2 + 1], dx = p[i * 2 + 2] - x, dy = p[i * 2 + 3] - y, l = hypot(dx, dy) || 1, m = max(1, Math.ceil(l / 3)); for (let j = 0; j < m + (i === n - 2 ? 1 : 0); j++) { const X = x + (dx * j) / m, Y = y + (dy * j) / m, h = on(X, Y, dx / l, dy / l), g = hills.true(X, Y); o.push(X, Y); Z.push(h === h ? h : g); z.push(h === h && abs(h - g) > 0.02 ? h - g : 0); if (z[z.length - 1]) any = true; } }
+  for (let i = 0; i + 1 < n; i++) { const x = p[i * 2], y = p[i * 2 + 1], dx = p[i * 2 + 2] - x, dy = p[i * 2 + 3] - y, l = hypot(dx, dy) || 1, m = max(1, Math.ceil(l / 3)); for (let j = 0; j < m + (i === n - 2 ? 1 : 0); j++) { const X = x + (dx * j) / m, Y = y + (dy * j) / m, h = on(X, Y, dx / l, dy / l), g = hills.land(X, Y); o.push(X, Y); Z.push(h === h ? h : g); z.push(h === h && abs(h - g) > 0.02 ? h - g : 0); if (z[z.length - 1]) any = true; } }
   if (!any) return false; e.pts = Float32Array.from(o); e.z = Float32Array.from(z); e.Z = Float32Array.from(Z); return true;
 }
 function done(e) { let lo = 1e9, hi = -1e9; for (const z of e.z) { lo = min(lo, z); hi = max(hi, z); } e.lo = lo; e.hi = hi; e.flat = e.f.every((f) => (f & 7) === GROUND); return true; }
@@ -58,7 +58,7 @@ export function settle(p, from, e, a, b) {
   if (!e.Z) return; const n = e.x.length; let k0 = 0, k1 = n - 2; while (k0 < n - 2 && e.s[k0 + 1] < a - 30) k0++; while (k1 > k0 && e.s[k1] > b + 30) k1--;
   for (let i = from * 3; i < p.length; i += 3) {
     const x = p[i], y = p[i + 1]; let d = 1e18, cx = x, cy = y, Z = 0; for (let k = k0; k <= k1; k++) { const dx = e.x[k + 1] - e.x[k], dy = e.y[k + 1] - e.y[k], t = max(0, min(1, ((x - e.x[k]) * dx + (y - e.y[k]) * dy) / (dx * dx + dy * dy || 1))), qx = e.x[k] + dx * t, qy = e.y[k] + dy * t, D = (qx - x) ** 2 + (qy - y) ** 2; if (D < d) { d = D; cx = qx; cy = qy; Z = e.Z[k] + (e.Z[k + 1] - e.Z[k]) * t; } }
-    if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - (hills.wet(x, y) ? 4 : 0.35); continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
+    if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - (hills.wet(x, y) ? 4 : 0.35) + min(0, hills.earth(x, y)); continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
   }
 }
 /** The tracks of the elevated and of the lines in cuts, once, before anything is built along them (src/main.js). f: x, y, height above the ground; F: height over the sea. */
@@ -68,8 +68,8 @@ export async function trueRails(net, base) {
   net.high = true; return net;
 }
 /** The other way: a copy whose z counts from the ground again, for what one bumps into. at(x, y, out): where a corner lies in the city. */
-export function bridgeDown(p, at) { if (!hills.on) return p; const o = Float32Array.from(p), q = [0, 0]; for (let i = 0; i < o.length; i += 3) { at(o[i], o[i + 1], q); o[i + 2] -= hills.true(q[0], q[1]); } return o; }
+export function bridgeDown(p, at) { if (!hills.on) return p; const o = Float32Array.from(p), q = [0, 0]; for (let i = 0; i < o.length; i += 3) { at(o[i], o[i + 1], q); o[i + 2] -= hills.land(q[0], q[1]); } return o; }
 /** A shape drawn along a bridge of the flat city (t along it, o across, z over the street) gets its heights over the sea: what is below the roadway is stretched between the ground and the true roadway, what is above it goes along with it. */
 export function bridgeUp(p, b, place, t0 = 0) {
-  const q = [0, 0]; for (let i = 0; i < p.length; i += 3) { const t = p[i] + t0, z = p[i + 2]; place(b, t, p[i + 1], q); const d = max(0.3, b.deck(t)), T = b.high(t), g = hills.true(q[0], q[1]); p[i + 2] = z >= d ? z - d + T : z > 0 ? g + (z / d) * (T - g) : g + z - 0.5; }
+  const q = [0, 0]; for (let i = 0; i < p.length; i += 3) { const t = p[i] + t0, z = p[i + 2]; place(b, t, p[i + 1], q); const d = max(0.3, b.deck(t)), T = b.high(t), g = hills.true(q[0], q[1]); p[i + 2] = z >= d ? z - d + T : z > 0 ? g + (z / d) * (T - g) : g + z - 0.5 + min(0, hills.earth(q[0], q[1])); }
 }

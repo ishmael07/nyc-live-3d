@@ -1,0 +1,27 @@
+// Loose things on a step street and beside a retaining wall: they lie on the tread they fell on, a ball goes down step by step, nothing is thrown up a wall and nothing sinks behind one.
+import './lib/hook.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PMTiles } from 'pmtiles';
+globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) };
+const { toLocal } = await import('../src/geo.js'), { hills, CELL, CELLS, OFFSET } = await import('../src/height.js'), E = await import('../src/walk/climb/earth.js'), { createClimb } = await import('../src/walk/climb/index.js'), { heightAt, at } = await import('../src/walk/climb/flights.js'), { createGround } = await import('../src/walk/phys/street.js'), { createWorld, shape, DT } = await import('../src/walk/phys/world.js');
+const { floor, abs, hypot } = Math, SIZE = CELL * CELLS, root = new URL('../public/data/map/', import.meta.url), d = fs.openSync(new URL('height.pmtiles', root), 'r'), disk = new PMTiles({ getKey: () => 'h', getBytes: async (o, l) => { const b = Buffer.alloc(l), k = fs.readSync(d, b, 0, l, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + k) }; } });
+hills.start({ on: true, files: { 'height.pmtiles': disk }, far: fs.readFileSync(new URL('height-far.bin', root)) }); E.join();
+const streets = { H: 1, get: () => null, around: () => [], dry: () => 9, height: () => 0.15 }, BOX = shape({ box: [-0.12, -0.12, 0, 0.12, 0.12, 0.2], r: 0.01 }), BALL = shape({ ball: 0.11 });
+const place = async (lng, lat) => { const [x, y] = toLocal(lng, lat); await hills.around(x, y, 1300); const C = createClimb({ low: false, material: () => ({}) }); C.update(x, y); return [x, y, C]; }, run = (w, g, s) => { for (let t = 0; t < s; t += DT) { g.tick(DT); w.step(g); } };
+
+test('on a step street a box lies on its tread, and a ball goes down the steps', async () => {
+  const [x, y, C] = await place(-73.9166, 40.87), D = C.close(x, y).filter((q) => q.n > 12).sort((a, b) => b.n - a.n)[0]; assert.ok(D, 'stairs'); const p = D.parts.find((q) => q.n > 6), T = (p.b - p.a) / p.n, g = createGround({ streets, climb: () => C }), w = createWorld(), L = []; let n = 0;
+  for (let k = 2; k < p.n - 1; k++) { const s = p.a + (k + 0.5) * T, q = at(D, s), z = heightAt(D, s, true); L.push([w.add({ shape: BOX, mass: 3, mu: 0.7, rest: 0, x: q.x, y: q.y, z: z + 0.05 }), q, z]); n++; } run(w, g, 4); for (const [i, q, z] of L) assert.ok(abs(w.P[i * 3 + 2] - BOX.mid[2] - z) < 0.13 && hypot(w.P[i * 3] - q.x, w.P[i * 3 + 1] - q.y) < 0.4, `${(w.P[i * 3 + 2] - BOX.mid[2] - z).toFixed(3)} over its tread, ${hypot(w.P[i * 3] - q.x, w.P[i * 3 + 1] - q.y).toFixed(2)} m away`); assert.ok(n >= 3 && w.awake === 0, `${w.awake} awake`);
+  const W = createWorld(), s = p.b - 1.5 * T, q = at(D, s), z = heightAt(D, s, true), b = W.add({ shape: BALL, mass: 0.4, mu: 0.6, rest: 0.4, roll: 0.0035, x: q.x, y: q.y, z: z + 0.12, vx: -q.ux * 1.5, vy: -q.uy * 1.5 }); let top = 0; for (let t = 0; t < 6; t += DT) { const z0 = W.P[b * 3 + 2]; g.tick(DT); W.step(g); top = Math.max(top, W.P[b * 3 + 2] - z0); } assert.ok(W.P[b * 3 + 2] < z - 0.6, `the ball went down ${(z - W.P[b * 3 + 2]).toFixed(2)} m`); assert.ok(top < 0.05, `never thrown up: ${top.toFixed(3)}`);
+});
+test('beside a retaining wall a thing stays on its side, whatever it is pushed with; over the edge it falls', async () => {
+  const [x, y] = await place(-73.9548, 40.825), g = createGround({ streets }), X = floor((x + OFFSET[0]) / SIZE), Y = floor((y + OFFSET[1]) / SIZE); let n = 0; for (const W of E.wallsOf(X, Y)) for (const q of W) {
+    if (n > 5 || q.l < 6 || abs(q.d) < 3 || hypot(q.ax - x, q.ay - y) > 200) continue; const ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, up = q.la > q.ra ? 1 : -1, mx = (q.ax + q.bx) / 2, my = (q.ay + q.by) / 2, P = (o) => [mx - uy * o * up, my + ux * o * up], lo = P(-1.2), hi = P(1.2); if (hills.land(...hi) - hills.land(...lo) < 2.5) continue; n++;
+    const w = createWorld(), put = (p, v) => w.add({ shape: BOX, mass: 3, mu: 0.6, rest: 0.1, x: p[0], y: p[1], z: hills.land(...p) + 0.16, vx: -uy * up * v, vy: ux * up * v }), a = put(lo, 0), b = put(P(-0.7), 6), c = put(hi, 0), e = put(P(0.4), -4), over = (i) => w.P[i * 3 + 2] - BOX.mid[2] - 0.15 - hills.land(w.P[i * 3], w.P[i * 3 + 1]), side = (i) => ((w.P[i * 3 + 1] - my) * ux - (w.P[i * 3] - mx) * uy) * up; run(w, g, 5);
+    for (const [i, s, what] of [[a, -1, 'below'], [b, -1, 'pushed against it'], [c, 1, 'above'], [e, -1, 'pushed over the edge']]) { assert.ok(side(i) * s > 0, `${what}: ${side(i).toFixed(2)}`); assert.ok(abs(over(i)) < (abs(side(i)) < 0.25 /* it leans on the wall */ ? 0.2 : 0.09), `${what}: ${over(i).toFixed(2)} m over the ground`); } } assert.ok(n > 1, `${n} walls`);
+});
+test('who goes over the edge of a wall is that much higher over the ground than before', async () => {
+  const [x, y] = await place(-73.9548, 40.825); const X = floor((x + OFFSET[0]) / SIZE), Y = floor((y + OFFSET[1]) / SIZE), q = E.wallsOf(X, Y).flat().find((p) => p.l > 6 && p.la - p.ra > 4 && hypot(p.ax - x, p.ay - y) < 200), ux = (q.bx - q.ax) / q.l, uy = (q.by - q.ay) / q.l, P = (o) => [(q.ax + q.bx) / 2 - uy * o, (q.ay + q.by) / 2 + ux * o]; assert.ok(hills.drop(...P(0.05), ...P(-0.05)) < -3); assert.ok(hills.drop(...P(-0.05), ...P(0.05)) > 3); assert.equal(hills.drop(...P(3), ...P(3.05)), 0); assert.equal(hills.drop(...P(3), ...P(3)), 0);
+});
