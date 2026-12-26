@@ -23,7 +23,7 @@ export class Live extends EventTarget {
     this.status = { subway: 'loading', subwayTs: 0, failed: [], bus: 'loading', busTs: 0, busReason: '' };
     this.busTrips = null;
   }
-  now() { return this.clock.now(); } // the city's time, whatever the visitor's clock says: clock.js
+  now() { return this.clock ? this.clock.now() : Date.now() / 1000 + (this.skew || 0); } // the city's time, whatever the visitor's clock says: clock.js
   start() {
     this.pollSubway(); this.pollAlerts(); this.pollBus();
     this._n = 0; this.timers = [setInterval(() => { if (this.close && !navigator.connection?.saveData || ++this._n % 3 !== 1) this.pollSubway(); }, POLL.subway / 1.5), setInterval(() => this.pollAlerts(), POLL.alerts), setInterval(() => this.pollBus(), POLL.bus)];
