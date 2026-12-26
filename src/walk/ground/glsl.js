@@ -3,6 +3,7 @@
 import { GN, H } from '../build.js';
 import { NEAR } from '../surface.js';
 import { SPAN, PAGE } from './cells.js';
+import { NOISE, GLSL_SNOW } from './snow.js';
 
 const N1 = GN + 1, f1 = (v) => v.toFixed(6), CK = [f1(NEAR[0]), f1(NEAR[1])];
 /** Corners: a piece is moved a hair towards the eye, by its level, so that what lies on top wins without a gap between them. Litter shrinks away in the distance instead of vanishing. */
@@ -17,12 +18,9 @@ export const HEAD = (low) => /* glsl */ `
 ${low ? '#define LOW' : ''}
 precision highp sampler2DArray; uniform sampler2DArray uMatA, uMatN, uSurf, uGndA, uGndN; uniform highp sampler2D uNoi; uniform sampler2D uMap, uSide; uniform vec4 uMatK, uGndK, uOrg, uTurf; uniform float uWinter, uFrost;
 flat varying float vKind; flat varying vec4 vT, vE; varying vec2 vP, vL; vec3 gN; float gR, gM=0., gD=0., gH=0., gA=1.; vec2 gX, gY;
-// one look between four loose numbers of a table is a soft noise
-float nz(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(uNoi,fract(i/256.)+(f+.5)/256.,0.).r; }
-// the same with its slope, for relief: value, d/dx, d/dy
-vec3 nzd(vec2 p){ vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f); ivec2 k=ivec2(i); float a=texelFetch(uNoi,k&255,0).r,b=texelFetch(uNoi,(k+ivec2(1,0))&255,0).r,c=texelFetch(uNoi,(k+ivec2(0,1))&255,0).r,d=texelFetch(uNoi,(k+1)&255,0).r,e=a-b-c+d; return vec3(a+(b-a)*u.x+(c-a)*u.y+e*u.x*u.y,6.*f*(1.-f)*(vec2(b-a,c-a)+e*u.yx)); }
-uint uh(uint x){ x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; x^=x>>16; return x; }
-vec4 h4(vec2 p, float k){ ivec2 i=ivec2(floor(p)); uint h=uh(uint(i.x)*73856093u^uh(uint(i.y)*19349663u^uint(int(k))*83492791u)), g=uh(h^0x9e3779b9u); return vec4(h&65535u,h>>16,g&65535u,g>>16)/65535.; }
+${NOISE}
+${GLSL_SNOW}
+uniform vec4 uSkin;
 float sq(float x){ return x*x; } float nl0(float px){ return 1.-smoothstep(.004,.02,px); }
 vec4 sf(vec2 p, float k, float s){ return textureGrad(uSurf,vec3(p*s,k),gX*s,gY*s); } // the pictures of the worker, s = tiles per metre
 // A filter may ask the neighbours in a group of four pixels, and one that took another branch has no answer: then the mean tone of the picture stands in, not an invalid number that the glow would spread
@@ -192,14 +190,17 @@ const WALK = (low) => /* glsl */ `
 const WEATHER = (low) => /* glsl */ `
   float dip=hollow+(vKind<.5||road?smoothstep(.9,.05,-kd+(cb.y-.5)*.3)*.13:-.02)+(ca.w-.5)*.10+(cb.x-.5)*.05+(cb.z-.5)*.02-film0*.02, need=mix(.80,.575,smoothstep(.15,1.,uWet)), pud=smoothstep(.10,.30,uWet)*smoothstep(need-.004-px*.2,need+.012+px*.2,dip)*(vKind<1.5&&vKind>.5?0.:1.)*(1.-gD), damp=smoothstep(need-.09,need-.01,dip);
   float film=smoothstep(.0,.65,uWet)*(1.-gD)*mix(1.,smoothstep(-.25,.35,damp-.55+uWet+(ca.z-.5)*.5),step(uRain,.05)); c*=mix(1.,.44+.10*film0,film); c=mix(c,c*.70+vec3(.004,.0035,.0025),pud); gR=mix(gR,mix(road?.20:.27,.035,pud)+.06*b3*(1.-pud),max(film,pud)); vec2 rip=vec2(0.); if(uRain>.05&&px<.02){ for(int i=0;i<2;i++){ vec2 rp=P*(2.3+float(i)*1.1)+float(i)*7.3, ri=floor(rp); float rt=uTime*1.25+hash2(ri+13.)*9., rf=fract(rt); vec2 ro=vec2(hash2(ri+floor(rt)*3.1),hash2(ri+floor(rt)*5.7+4.))-.5, rd=fract(rp)-.5-ro*.5; float rl=length(rd)+1e-4, rw=rl-rf*.42; rip+=rd/rl*sin(rw*70.)*smoothstep(.07,.0,abs(rw))*(1.-rf)*step(hash2(ri+floor(rt)),.75*uRain); } rip*=film*(.2+.8*pud)*.2*(1.-px*50.); }
-  float sn=0.; if(uSnow>.01){ // fresh snow lies on lawns and roofs; cars turn it to grey slush with dark wheel tracks, feet tread a way along the sidewalk, ploughs leave a bank at the kerb
+  float sn=0.; if(uPack.x+uPack.y+uPlow.y+uPlow.w+uPlow.z>.004){ // the rule is ground/snow.js. Close by a skin with a thickness lies on top (snowfield.js) and here is only what it leaves free: the road, and what the shovels have cleared
     float f3=1.-smoothstep(.06,.2,px), f4=1.-smoothstep(.02,.06,px); vec3 q2=nzd(P*1.35+11.), q3=nzd(P*4.3+2.), q4=nzd(P*13.+8.); vec2 g2=q2.yz*1.35, g3=q3.yz*4.3*f3, g4=q4.yz*13.*f4, gh=vec2(0.);
-    float s1=nz(P*.42+5.), s2=q2.x, s3=mix(.5,q3.x,f3), s4=mix(.5,q4.x,f4), n1=s1*.55+s2*.45, n9=s3*.6+s4*.4; vec3 wc=vec3(.78,.81,.86)*(.93+.10*s2);
-    if(road){ float D=-kd, la=laneU+(s1-.5)*.2, ed=abs(abs(la)-.80)+(n9-.5)*.26+(s2-.5)*.16, track=mix(.35+.5*s2,1.-smoothstep(.15,.40,ed),laneN), lay=smoothstep(.16,.55,uSnow+(n1-.5)*.3), bank=smoothstep(1.35,.35,D+(s2-.5)*.9+(s3-.5)*.35)*smoothstep(.10,.45,uSnow);
-      float sl=lay*(1.-track)*smoothstep(.34,.60,n1*.40+s3*.34+s4*.26+(uSnow-.5)*.30); wc=mix(vec3(.205,.195,.178),vec3(.50,.50,.50),smoothstep(.30,.78,s2*.30+s3*.40+s4*.30)); wc=mix(wc,mix(vec3(.36,.35,.335),vec3(.71,.73,.76),smoothstep(.25,.65,s3*.5+s2*.3+s4*.2)),bank); c=mix(c,c*vec3(.50,.51,.54),lay*(1.-sl)); gR=mix(gR,.24,lay*(1.-sl)*.85); sn=max(sl*.94,bank);
+    float s1=nz(P*.42+5.), s2=q2.x, s3=mix(.5,q3.x,f3), s4=mix(.5,q4.x,f4), n1=s1*.55+s2*.45, d0=mix(uPack.x,uPack.y,.5), skin; { vec2 ds=P-uSkin.xy; ds=abs(ds-4096.*floor(ds/4096.+.5)); skin=uSkin.w*step(max(ds.x,ds.y),uSkin.z*.93); } vec3 wc=vec3(.84,.865,.90); vec4 S=vec4(0.); bool rock=vKind>8.5&&vKind<9.5;
+    float lh=!road||kd>-1.7?snowLie(P,kd,pd,rock?1.:gr,vec4(0.,0.,.5,0.),S):-.03; // salt: a white bloom where the brine has dried; black ice where melt water stood
+    float sal=uPlow.w*(1.-uWet)*(1.-gD)*smoothstep(.30,.75,s1*.35+s2*.35+s3*.3); c=mix(c,vec3(.36,.36,.355),sal*(road?.42:.50)); if(!road&&px<.012){ vec4 sg=h4(P*72.,83.); float gr0=step(1.-.05*uPlow.w,sg.x)*(1.-smoothstep(.2,.34,length(fract(P*72.)-.5-(sg.yz-.5)*.3))); c=mix(c,vec3(.60,.61,.62),gr0*.8*(1.-smoothstep(.006,.012,px))); }
+    float ice=uPlow.z*(1.-gD)*smoothstep(.0,.06,dip-need+.16+(s3-.5)*.04); c*=1.-.35*ice; gR=mix(gR,.07,ice*.9); tilt*=1.-.8*ice;
+    if(road){ // cars turn it to grey slush with two dark tracks in each lane; the plough takes it away one to four hours after the last flake and leaves rags of it between the tracks
+      float la=laneU+(s1-.5)*.2, ed=abs(abs(la)-.80)+(s3*.6+s4*.4-.5)*.26+(s2-.5)*.16, track=mix(.35+.5*s2,1.-smoothstep(.15,.40,ed),laneN), late=smoothstep(1.+2.*s1,1.8+2.*s1,uPlow.x), lay=smoothstep(.006,.05,d0+(n1-.5)*.02)*mix(1.,.55*smoothstep(.45,.75,n1)*smoothstep(.02,.09,d0),late), bank=smoothstep(.0,.03,lh)*S.y*(1.-skin);
+      float sl=lay*(1.-track)*smoothstep(.34,.60,n1*.40+s3*.34+s4*.26+min(d0,.12)*1.6-.05+.20*late*(track-.6)); wc=mix(vec3(.205,.195,.178),vec3(.52,.52,.52),smoothstep(.30,.78,s2*.30+s3*.40+s4*.30)); wc=mix(wc,mix(vec3(.60,.61,.63),vec3(.80,.82,.85),s3),smoothstep(.04,.12,d0)*(1.-late)*(1.-track)*.8); wc=mix(wc,snowTone(S,s2,s3,s4),bank); c=mix(c,c*vec3(.50,.51,.54),lay*(1.-sl)); gR=mix(gR,.24,lay*(1.-sl)*.85); sn=max(sl*.94,bank);
       gh=sl*(g3*.030+g4*.016)+.55*sl*(1.-sl)*(g2*.22+g3*.34+g4*.26)+bank*(g2*.13+g3*.08+g4*.016)+gk*bank*(1.-bank)*.7; }
-    else { float walkw=(1.-gD)*smoothstep(.7,1.2,kd+(s2-.5)*.5)*smoothstep(4.6,3.4,kd+(s1-.5))*step(vKind,4.5), trod=max(walkw,smoothstep(.0,-.35,pd)*smoothstep(.4,.6,gr)), full=smoothstep(.0,.25,uSnow-.62+.55*(s1*.5+s2*.3+n9*.2)), bare=trod*smoothstep(.40,.56,n1*.45+n9*.55+(crowdN-.5)*.35-uSnow*.10); vec2 fq=P*vec2(2.3,3.1)+vec2(s1,s2)*.8, fi2=floor(fq), ff2=fract(fq)-.5; vec4 fh=h4(fi2,47.); float fa=fh.z*6.28, foot=1.-smoothstep(.13,.19,length(vec2(ff2.x*cos(fa)+ff2.y*sin(fa),(ff2.y*cos(fa)-ff2.x*sin(fa))*2.3)+(fh.xy-.5)*.22)); foot*=step(.25,fh.w)*f4*smoothstep(.02,.5,trod);
-      gh=g2*.024+g3*.008+g4*.0025+trod*(1.-bare)*(g3*.012+g4*.006)+ff2*foot*(1.-foot)*2.; wc=mix(wc,mix(vec3(.33,.33,.335),vec3(.60,.61,.63),smoothstep(.3,.7,s3*.5+s4*.3+s2*.2)),trod*.85); wc*=1.-.22*foot; sn=full*(1.-bare*.94); gR=mix(gR,.35,full*bare*.8); c=mix(c,c*.6,full*bare); if(vKind>.5&&vKind<1.5) sn*=smoothstep(.09,.15,vL.y+(s3-.5)*.06); if(vKind>5.5&&vKind<8.5) sn*=.35; if(vKind>8.5&&vKind<9.5) sn*=smoothstep(.55,.85,inverseTransformDirection(normalize(vNormal),viewMatrix).z); }
+    else { sn=smoothstep(.0,.014,lh+(s4-.5)*.012); wc=snowTone(S,s2,s3,s4)*mix(.82,1.,smoothstep(.0,.03,lh)); gh=(g3*.010+g4*.004)*(1.+S.x*2.+S.y*3.)+g2*.02; float wetd=(1.-sn)*S.x*smoothstep(.004,.03,d0)*(1.-.7*sal); c=mix(c,c*.58,wetd); gR=mix(gR,.42,wetd); if(!rock) sn*=1.-skin; if(vKind>.5&&vKind<1.5) sn*=smoothstep(.09,.15,vL.y+(s3-.5)*.06); if(vKind>5.5&&vKind<8.5) sn*=.35; if(rock) sn=smoothstep(.002,.03,d0+(s2-.5)*.02)*smoothstep(.55,.85,inverseTransformDirection(normalize(vNormal),viewMatrix).z); }
     if(px<.02){ vec4 g,gn; gt(P*.45,gX*.45,gY*.45,${PAGE.asphalt}.,g,gn); float k=nl0(px)*(road?1.:.3); wc*=mix(1.,.72+.56*g.g,k); gh-=gn.xy*.40*k; } // crumbs of ice
     sn*=1.-.6*melt; c=mix(c,wc,sn); gR=mix(gR,.82,sn); gM*=1.-sn; tilt=mix(tilt,clamp(-gh,-1.2,1.2),sn); }`;
 

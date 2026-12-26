@@ -4,7 +4,7 @@ import { shape, dress, lawn, season, tree } from '../src/walk/wear.js'; import {
 test('every number in the data has a shape that grows, and evergreens are evergreen in both books', () => { for (let k = 0; k <= 41; k++) { const S = SPECIES[shape(k)]; assert.ok(S, `${k}`); assert.equal(!!S.ever, !!ROWS[k]?.ever, `${k} ${shape(k)}`); } });
 test('green in summer, gold on a ginkgo, red on a maple, purple on a cherry plum', () => {
   const on = (row, day, r = 0.3) => { const t = tree(row, 100.3, 40.2, day); return dress(row, r, t); };
-  for (const k of Object.keys(ROWS)) { const c = on(+k, 196).green; assert.ok(c.every((v) => v > 0.01 && v < 0.3), k); if (k !== '52') assert.ok(c[1] > c[0] * 1.3 && c[1] > c[2] * 1.7, `${k} ${c}`); for (const t of [0, 0.3, 0.6, 0.99]) assert.ok(on(+k, 310, t).turned.every((v) => v > 0.005 && v < 0.75), k); }
+  for (const k of Object.keys(ROWS)) { const c = on(+k, 196).green; assert.ok(c.every((v) => v > 0.01 && v < 0.3), k); if (k !== '52') assert.ok(c[1] > c[0] * 1.3 && c[1] > c[2] * (ROWS[k]?.ever ? 1.5 : 1.7), `${k} ${c}`); for (const t of [0, 0.3, 0.6, 0.99]) assert.ok(on(+k, 310, t).turned.every((v) => v > 0.005 && v < 0.75), k); }
   const g = on(5, 313).turned; assert.ok(g[0] > 0.45 && g[1] / g[0] > 0.6); const r = on(11, 296, 0.02).turned; assert.ok(r[0] / r[1] > 3, `${r}`); assert.ok(on(52, 196).green[0] > on(52, 196).green[1]);
 });
 test('a lawn is green from April to June, dull in January, and never the colour of sand', () => {

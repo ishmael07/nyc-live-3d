@@ -1,0 +1,9 @@
+// Snow on top of things: found by looking at a model from above.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { capOf } from '../src/walk/things/caps.js';
+const box = (w, d, z0, z1, x = 0) => { const g = new THREE.BoxGeometry(w, d, z1 - z0).toNonIndexed(); g.translate(x, 0, (z0 + z1) / 2); return g.attributes.position.array; }, geo = (...L) => { const g = new THREE.BufferGeometry(), a = [].concat(...L.map((l) => [...l])); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setIndex([...Array(a.length / 3).keys()]); return g; }, all = (g) => [[0, g.index.count]];
+test('a box carries a cushion: on top, not beside, thin at the rim', () => { const g = geo(box(0.6, 0.5, 0, 1.2)), c = capOf([g], all(g)), p = c.attributes.position, e = c.attributes.edge; let top = 0; for (let i = 0; i < p.count; i++) { assert.ok(Math.abs(p.getZ(i) - 1.2) < 1e-5); assert.ok(Math.abs(p.getX(i)) <= 0.3001 && Math.abs(p.getY(i)) <= 0.2501); const real = Math.min(0.3 - Math.abs(p.getX(i)), 0.25 - Math.abs(p.getY(i))); assert.ok(Math.abs(e.getX(i) - real) < 0.03, `${e.getX(i)} ${real}`); top = Math.max(top, e.getX(i)); } assert.ok(top > 0.22); });
+test('two heights are two caps, and a steep roof carries none', () => { const g = geo(box(0.4, 0.4, 0, 1), box(0.4, 0.4, 0, 0.5, 0.4)), c = capOf([g], all(g)), p = c.attributes.position, I = c.index.array; for (let i = 0; i < I.length; i += 3) { const z = [0, 1, 2].map((k) => p.getZ(I[i + k])); assert.ok(Math.max(...z) - Math.min(...z) < 1e-4); }
+  const r = new THREE.ConeGeometry(0.2, 1, 24).toNonIndexed(); r.rotateX(Math.PI / 2); r.translate(0, 0, 1); const q = geo(r.attributes.position.array); const cone = capOf([q], all(q)); assert.ok(!cone || cone.index.count < 60); });

@@ -2,7 +2,8 @@
 // Shapes and pictures come from things/ (one picture for all, three draw calls); what has no model there keeps its old shape (things/old.js).
 import * as THREE from 'three';
 import { Kit, Herd, Flock, kitMaterial, GLOW } from './kit.js';
-import { createDrifts } from './drifts.js';
+import { createSnowfield } from './snowfield.js';
+import { createCaps } from './things/caps.js';
 import { ADS, KINDS, adMaterial } from './newsbox.js';
 import { light, ped, phase } from './signals.js';
 import { drawFirBoard, feast, firBoard } from './season.js';
@@ -62,7 +63,7 @@ export function makeWay(streets, T, room = 0.35, own = 0.12) {
 export function createProps({ streets, lamps, quality, renderer = null, own = null, houses = null, load = null }) { // own(x, y): the new houses stand here and bring their own shop light; houses(): city/index.js, once it is there; load: another source of the models (test pages)
   const shops = new Map(); let shopT = 0;
   function shopLight() { for (const [k, q] of shops) { const L = own ? q.all.filter((l) => !own(l[0] - l[6] * 1.5, l[1] - l[7] * 1.5)) : q.all; if (L.length === q.n) continue; q.n = L.length; if (q.n) lamps.add(`${k}s`, L); else lamps.drop(`${k}s`); } }
-  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), drifts = createDrifts({ streets, low, group }), S1 = new Map();
+  const low = quality === 'low', group = new THREE.Group(), mat = kitMaterial(), herds = {}, T = createThings({ quality, group, renderer, load }), snow = createSnowfield({ streets, low, group, inside: own }), caps = createCaps({ things: T, group, low, uNoi: streets.G.uNoi }), S1 = new Map();
   for (const [k, [model, o]] of Object.entries(LISTS)) herds[k] = T.sort(model, o); let lamp = T.live(), ver = -1;
   herds.newsface = { rows: new Map(), drop(k) { this.rows.delete(k); }, flush: () => false }; // which paper is in which box: play/goods/stands.js takes them out there
   T.ready.then(async () => {
@@ -156,11 +157,11 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     walkers.forEach((w, i) => { const [v, left] = ped(w.g, phase(w.n.x, w.n.y, T2)), n = Math.ceil(left), q = v === 1 ? `1${n}${s & 1}` : `${v}`; if (q === w.s) return; w.s = q; for (let p = 0; p < 3; p++) lamp.at(lights.length + i * 3 + p, face(w, p, v, n, v === 1 && s & 1)); });
   }
   return {
-    group, herds, things: T, /** Takes one thing off the street and out of the way; its use is explained at the top of things/index.js. */ take: lifted.take, giveBack: lifted.giveBack, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
+    group, herds, things: T, /** The snow on the ground, and what lies under a foot or a wheel: snowfield.js. */ snow, /** Takes one thing off the street and out of the way; its use is explained at the top of things/index.js. */ take: lifted.take, giveBack: lifted.giveBack, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
     /** For looking at another hour than the real one: at(hour, day of the week); at() goes back. */
     at(hour, day2 = 1) { fixed = hour === undefined ? null : { hour, day: day2 }; clockT = 0; },
     update(ctx) {
-      drifts.update(ctx.dt, ctx.player.x, ctx.player.y); let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
+      snow.update(ctx); caps.update(ctx.player.x, ctx.player.y, snow.on); let moved = ver !== streets.version; for (const h of Object.values(herds)) if (h.flush(ctx.player.x, ctx.player.y, ctx.gaze)) moved = true; T.update(ctx.player.x, ctx.player.y); if (moved) { ver = streets.version; relist(); stamp = -1; }
       if ((shopT -= ctx.dt) < 0) { shopT = 1; shopLight(); } const n = ctx.env.night; GLOW.value = ctx.env.glow; lamps.update(ctx.player.x, ctx.player.y, ctx.env.lamps > 0.004 ? ctx.env.lamps * 1.5 : 0);
       const s = Math.floor(ctx.now / 500); if (s !== stamp) { stamp = s; shine(ctx.now / 1000, s); }
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
@@ -168,6 +169,6 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if (jobs.size) { const t0 = performance.now(); do { const [k, g] = jobs.entries().next().value; if (g.next().done) jobs.delete(k); } while (jobs.size && performance.now() - t0 < BITE); }
       let pn = 0; if (stacks.size) { for (const a of stacks.values()) for (let i = 0; i < a.length && pn < 16; i += 4, pn++) if (puffN !== stacks.size) for (let q = 0; q < PUFF; q++) puffA.array.set([a[i], a[i + 1], 2.45, (q + 0.37 * pn) / PUFF], (pn * PUFF + q) * 4); if (puffN !== stacks.size) { puffN = stacks.size; puffA.needsUpdate = true; } } puffs.visible = pn > 0; puffG.instanceCount = pn * PUFF; puffM.uniforms.uT.value = ctx.t; const e = ctx.env; puffM.uniforms.uC.value.setRGB(0.5, 0.5, 0.52).multiply(e.skyColor).addScalar(0.02 + 0.3 * GLOW.value * 0.4 + e.sunIntensity * 0.12);
     },
-    dispose() { T.dispose(); group.traverse((o) => { o.geometry?.dispose(); }); },
+    dispose() { snow.dispose(); caps.dispose(); T.dispose(); group.traverse((o) => { o.geometry?.dispose(); }); },
   };
 }
