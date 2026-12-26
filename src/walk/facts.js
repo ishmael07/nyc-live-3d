@@ -75,7 +75,7 @@ export function lay(t, F, bins, W, solid, { month = new Date().getMonth(), low =
           const far = max(4, ...n.out.filter((p) => p.group !== o.group).map((p) => p.e.w / 2)), p = corner(o.th + PI, o.e.w / 2 + 0.8, far + 1.2); if (!p || !ok(p[0], p[1])) continue; let at2 = null, bd = 5.5; for (const [b, i] of mine) { const d = hypot(b.signals[i] - p[0], b.signals[i + 1] - p[1]); if (d < bd && b.signals[i + 3] !== o.group) { bd = d; at2 = [b.signals[i], b.signals[i + 1]]; } } const [x, y] = at2 || p, b = bins.get(key(x, y)); if (b) b.signals.push(x, y, o.th, o.group, n.id, 2); }
         // a way in that no far corner had a place for (streets under a highway, wide squares) gets its light before the crossing
         for (const o of n.out) { if (!(o.end === 1 || !o.e.one) || (o.e.len < 32 && (o.end ? o.e.a : o.e.b).signal)) continue; const S2 = [...bins.values()]; if (S2.some((b) => { for (let i = 0; i < b.signals.length; i += 6) if (b.signals[i + 4] === n.id && abs(turn(b.signals[i + 2] - o.th)) < 0.4) return true; return false; })) continue;
-          for (const [th, w, s] of [[o.th, o.e.w / 2 + 0.8, (o.set || 5) + 0.8], [o.th, -o.e.w / 2 - 0.8, (o.set || 5) + 0.8], [o.th, o.e.w / 2 + 0.8, (o.set || 5) + 4]]) { const p = corner(th, w, s); if (!p || !ok(p[0], p[1])) continue; bins.get(key(p[0], p[1]))?.signals.push(p[0], p[1], o.th, o.group, n.id, 0); break; } } }
+          for (const [th, w, s] of [[o.th, o.e.w / 2 + 0.8, (o.set || 5) + 0.8], [o.th, -o.e.w / 2 - 0.8, (o.set || 5) + 0.8], [o.th, o.e.w / 2 + 0.8, (o.set || 5) + 4]]) { const p = corner(th, w, s); if (!p || !ok(p[0], p[1]) || (p[0] - n.x) * cos(th) + (p[1] - n.y) * sin(th) > (o.set || 5) + 4.5) continue; bins.get(key(p[0], p[1]))?.signals.push(p[0], p[1], o.th, o.group, n.id, 0); break; } } }
       else if (n.stops && F.sv) for (const o of n.out) { if (!o.halt || !(o.end === 1 || !o.e.one)) continue; const p = corner(o.th, o.e.w / 2 + 0.7, (o.set || 5) + 3); if (!p || !ok(p[0], p[1]) || plates.some((v) => hypot(v.x - p[0], v.y - p[1]) < 11)) continue; bins.get(key(p[0], p[1]))?.stops.push(p[0], p[1], o.th, 0); }
     }
   }
@@ -101,8 +101,13 @@ export function lay(t, F, bins, W, solid, { month = new Date().getMonth(), low =
   }
   /** A bed in the sidewalk that takes the water of the gutter: along the kerb, with a low rail round it. */
   function garden(x, y, l, w, kind) {
-    const p = toKerb(x, y, 0.35 + w / 2, 7); if (!p) return; const [u, v, h] = p, nx = -cos(h), ny = -sin(h); if (solid(u + nx * (w / 2 + 0.9), v + ny * (w / 2 + 0.9)) || F.sv?.points.some((r) => abs(r.x - u) < 2 && abs(r.y - v) < 2)) return;
-    const a = h + PI / 2; for (const o of [-l / 2, l / 2]) if (abs(at(u + cos(a) * o, v + sin(a) * o) - 0.35 - w / 2) > 0.35) return; const size = l < 3.5 ? 3 : l < 4.9 ? 4 : 6; if (edges.some((e) => e.walks?.some((k) => { along(e, k.s, q3); return hypot(q3[0] - u, q3[1] - v) < e.w / 2 + 3.4 && abs(cos(q3[2]) * (u - q3[0]) + sin(q3[2]) * (v - q3[1])) < size / 2 + 2; }))) return; if (!thing(`bed${size}${kind & 1 ? 'g' : ''}`, u, v, KERB, h, 1)) return; const b = home(u, v); for (let o = -size / 2 + 0.6; o < size / 2; o += 1) b.posts.push(u + cos(a) * o, v + sin(a) * o, 0.6, 0.5);
+    const q0 = toKerb(x, y, 0.35 + w / 2, 7); if (!q0) return; const size = l < 3.5 ? 3 : l < 4.9 ? 4 : 6, stand = []; for (const v of F.sv?.poles || []) if (hypot(v.x - x, v.y - y) < 14) stand.push(v.x, v.y); for (const B of bins.values()) for (const [k, n] of [['lamps', 4], ['stops', 4], ['signals', 6]]) for (let i = 0; i < B[k].length; i += n) if (hypot(B[k][i] - x, B[k][i + 1] - y) < 14) stand.push(B[k][i], B[k][i + 1]);
+    for (const step of [0, 1, -1, 2, -2, 3, -3]) { // beside the poles, not round them
+      const p = step ? toKerb(q0[0] - sin(q0[2]) * step, q0[1] + cos(q0[2]) * step, 0.35 + w / 2, 1) : q0; if (!p) continue; const [u, v, h] = p, nx = -cos(h), ny = -sin(h); if (solid(u + nx * (w / 2 + 0.9), v + ny * (w / 2 + 0.9)) || F.sv?.points.some((r) => abs(r.x - u) < 2 && abs(r.y - v) < 2)) continue;
+      let ok2 = true; for (let i = 0; i < stand.length; i += 2) { const dx = stand[i] - u, dy = stand[i + 1] - v; if (abs(dx * cos(h) + dy * sin(h)) < 0.9 && abs(-dx * sin(h) + dy * cos(h)) < size / 2 + 0.2) ok2 = false; }
+      const a = h + PI / 2; for (const o of [-l / 2, l / 2]) if (abs(at(u + cos(a) * o, v + sin(a) * o) - 0.35 - w / 2) > 0.35) ok2 = false; if (!ok2 || edges.some((e) => e.walks?.some((k) => { along(e, k.s, q3); return hypot(q3[0] - u, q3[1] - v) < e.w / 2 + 3.4 && abs(cos(q3[2]) * (u - q3[0]) + sin(q3[2]) * (v - q3[1])) < size / 2 + 2; }))) continue;
+      if (!thing(`bed${size}${kind & 1 ? 'g' : ''}`, u, v, KERB, h, 1)) return; const b = home(u, v); for (let o = -size / 2 + 0.6; o < size / 2; o += 1) b.posts.push(u + cos(a) * o, v + sin(a) * o, 0.6, 0.5); return;
+    }
   }
   /** Lines of a court on its asphalt, and what stands on it. */
   function court(x, y, th, l, w, sport, ground) {
