@@ -123,7 +123,7 @@ const cv = (w, h) => Object.assign(document.createElement('canvas'), { width: w,
 const floor = Math.floor;
 export function createSigns({ low }) {
   const k = low ? 0.5 : 1, c = cv(SIGNS.W * k, SIGNS.H * k), g = c.getContext('2d'); g.scale(k, k); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = low ? 4 : 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; LOOK.uSign.value = tex; g.fillStyle = '#555'; g.fillRect(0, 0, SIGNS.W, SIGNS.H);
-  const at = (i, fn) => { g.save(); if (i < 10) g.translate((i % 2) * 512, floor(i / 2) * 204); else { const j = i - 10; g.translate(1024 + (j % 4) * 256, floor(j / 4) * 256); } g.beginPath(); g.rect(0, 0, i < 10 ? 512 : 256, i < 10 ? 204 : 256); g.clip(); fn(g); g.restore(); tex.needsUpdate = true; };
+  const first = [], at = (i, fn) => first.push(() => put(i, fn)), put = (i, fn) => { g.save(); if (i < 10) g.translate((i % 2) * 512, floor(i / 2) * 204); else { const j = i - 10; g.translate(1024 + (j % 4) * 256, floor(j / 4) * 256); } g.beginPath(); g.rect(0, 0, i < 10 ? 512 : 256, i < 10 ? 204 : 256); g.clip(); fn(g); g.restore(); tex.needsUpdate = true; };
   const text = (s, x, y, px, col, w = 400, bold = 700) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${bold} ${px}px "Highway Gothic", "Overpass", "Arial Narrow", Arial, sans-serif`; g.fillText(s, x, y, w); };
   // small ones: telephone for emergencies, extinguisher, way out, clearance, speed, no trucks
   at(10, () => { g.fillStyle = '#b8b4a6'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#1d4f9c'; g.fillRect(14, 14, 228, 228); g.fillStyle = '#e9e7e0'; g.fillRect(44, 60, 168, 130); g.fillStyle = '#1d4f9c'; g.fillRect(96, 86, 64, 78); text('EMERGENCY', 128, 36, 27, '#fff', 220); text('PHONE', 128, 216, 32, '#fff', 200); });
@@ -140,11 +140,11 @@ export function createSigns({ low }) {
   // green ones, drawn for whoever comes near
   const slots = Array.from({ length: SIGNS.green }, () => ({ id: '', at: 0 })); let beat = 0;
   return {
-    tex,
+    tex, /** The signs that are always there are still to be drawn, one after the other: letters take the page some milliseconds each. */ first,
     /** Puts a guide sign on the sheet; returns its cell, -1 when all are in use. free: with drop(). */
     green(id, l1, l2, arrow) {
       let i = slots.findIndex((s) => s.id === id); if (i >= 0) { slots[i].at = ++beat; return i; } i = slots.findIndex((s) => !s.id); if (i < 0) return -1; slots[i].id = id; slots[i].at = ++beat;
-      at(i, () => { g.fillStyle = '#0b5c3b'; g.fillRect(0, 0, 512, 204); g.strokeStyle = '#eef2ee'; g.lineWidth = 7; g.beginPath(); g.roundRect(10, 10, 492, 184, 18); g.stroke(); const m = arrow ? 220 : 256, wd = arrow ? 370 : 460; text(l1, m, l2 ? 72 : 102, 62, '#f4f6f2', wd, 600); if (l2) text(l2, m, 142, 50, '#f4f6f2', wd, 600); if (arrow) { g.strokeStyle = '#f4f6f2'; g.lineWidth = 17; g.beginPath(); g.moveTo(424, 150); g.lineTo(474, 62); g.moveTo(436, 76); g.lineTo(476, 58); g.lineTo(482, 104); g.stroke(); } }); return i;
+      put(i, () => { g.fillStyle = '#0b5c3b'; g.fillRect(0, 0, 512, 204); g.strokeStyle = '#eef2ee'; g.lineWidth = 7; g.beginPath(); g.roundRect(10, 10, 492, 184, 18); g.stroke(); const m = arrow ? 220 : 256, wd = arrow ? 370 : 460; text(l1, m, l2 ? 72 : 102, 62, '#f4f6f2', wd, 600); if (l2) text(l2, m, 142, 50, '#f4f6f2', wd, 600); if (arrow) { g.strokeStyle = '#f4f6f2'; g.lineWidth = 17; g.beginPath(); g.moveTo(424, 150); g.lineTo(474, 62); g.moveTo(436, 76); g.lineTo(476, 58); g.lineTo(482, 104); g.stroke(); } }); return i;
     },
     drop(id) { const s = slots.find((q) => q.id === id); if (s) s.id = ''; },
     dispose() { tex.dispose(); if (LOOK.uSign.value === tex) LOOK.uSign.value = null; },

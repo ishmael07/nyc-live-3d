@@ -90,3 +90,8 @@ test('forty houses on both sides of the edge of the mask: only their squares go 
   for (let i = 0; i < 40; i++) { const x = -150 + (i % 8) * 40, y = -90 + Math.floor(i / 8) * 40; setCut(`h${i}`, [[Float32Array.from([x, y, x + 30, y, x + 30, y + 30, x, y + 30])]]); }
   assert.notDeepEqual(card, CUT.uCut.value.image.data); flushCut(r); assert.ok(Buffer.from(card).equals(Buffer.from(CUT.uCut.value.image.data)), 'the card has what the page has'); assert.ok(sent < 0.35e6 && calls < 60, `${sent} bytes in ${calls} pieces`); for (let i = 0; i < 40; i++) setCut(`h${i}`, null); flushCut(r);
 });
+
+test('the light of a wall of screens is painted a few rows at a time, into the same picture', async () => {
+  const { createLamps } = await import('../src/walk/lamps.js'), { NIGHT } = await import('../src/walk/gfx/lamplight.js'), real = performance.now; const paint = (step) => { let t = 1000, asked = 0, most = 0; const L = createLamps({ low: false }); L.add('w', [[-20, 0, 90, 3, 2, 1, 1, 0, 30], [30, 10, 46, 1, 3, 1, -1, 0, 12], [5, 5, 20, 4, 3.8, 3, 0, 0, 0, 8.9, 1, 0]]); performance.now = () => { asked++; return (t += step); }; let n = 0; try { while (n < 4000 && !(NIGHT.uLampM.value.version > 1)) { asked = 0; L.update(0, 0, 1); most = Math.max(most, asked); t += 16; n++; } } finally { performance.now = real; } const d = NIGHT.uLampM.value.image.data.slice(); return { d, n, most }; };
+  const a = paint(0), b = paint(5); assert.equal(a.n, 1); assert.ok(b.n > 10 && b.n < 4000, `${b.n} pictures`); assert.ok(a.d.some((v) => v)); assert.deepEqual(a.d, b.d);
+});
