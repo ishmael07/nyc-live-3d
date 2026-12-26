@@ -1,3 +1,4 @@
+import './quick.js';
 import { createPace } from './pace.js';
 import { CAP, EASE, createRoom, sharpness } from './ultra.js';
 import { createBack } from './back.js';

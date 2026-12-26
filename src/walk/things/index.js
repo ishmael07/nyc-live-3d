@@ -39,7 +39,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   function sync() { // new and changed blocks of rows become copies
     let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.filter(there).map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
   }
-  const same = (a, b, t) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > t) return false; return true; };
+  const same = (a, b, t) => { for (let i = 0; i < 12; i++) /* how it looks and how wide: where the eye is, is asked in metres (as part of the matrix every step of two centimetres counted) */ if (Math.abs(a[i] - b[i]) > t) return false; return true; };
   /** The list of the eye, made anew when the eye has moved, turned or something has come. */
   function forEye(camera) {
     const m = e.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements; eye.setFromMatrixPosition(camera.matrixWorld);
