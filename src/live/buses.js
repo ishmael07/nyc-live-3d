@@ -11,6 +11,8 @@ export class Buses {
     const had = this.shapes.get(id); if (had) { if (had.again && Date.now() > had.again) this.ask(id, had); return had; }
     const e = { list: null, bad: 0, again: 0 }; this.shapes.set(id, e); this.ask(id, e); return e;
   }
+  /** Is this way of its route the same road on from where it is now? Not where it would have to turn round or be put somewhere else. */
+  goesOn(b, s) { const h = this.along(s, b.x, b.y, 60, true); if (h == null) return false; const p = this.at(s, Math.max(0, h - 4), [0, 0]), q = this.at(s, h + 4, [0, 0]), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return ((q[0] - p[0]) * Math.cos(b.h) + (q[1] - p[1]) * Math.sin(b.h)) / l > 0.3; }
   /** The way of a route. One that did not come is asked for again after 20 s, then twice as long each time, to five minutes. */
   ask(id, e) {
     e.again = 0; e.ready = fetch(dataUrl(this.file(id))).then((r) => { if (r.ok) return r.json(); if (r.status === 404) return []; throw new Error(`HTTP ${r.status}`); }).then((v) => {
@@ -29,7 +31,7 @@ export class Buses {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, px: 0, py: 0, seen: false /* was on its street in the step before */, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, mine: false /* the player sits in it: it stops where he rings, however late it is, and never jumps with him */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, px: 0, py: 0, seen: false /* was on its street in the step before */, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
@@ -90,15 +92,15 @@ export class Buses {
       const e = this.loadShape(b.route);
       if (e.list?.length && (b.fresh || !b.sh)) { const s = this.snap(b, e.list); b.sh = s || (b.shown && b.ss && b.sd != null && e.list.includes(b.ss) ? { s: b.ss, at: b.sd + 60 } : null); /* reported beside its street, and somebody is looking: it follows its street on */ b.fresh = false; }
       if (b.sh) {
-        const s = b.sh.s, max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + pace * age * 0.9); let v = b.vis || 0;
+        let s = b.sh.s; if (b.mine && b.sd != null && b.ss && b.ss !== s && !this.goesOn(b, s)) { b.sh = { s: b.ss, at: b.sd + 60 }; s = b.ss; } const max = s.len[s.len.length - 1], d = Math.min(max, b.sh.at + pace * age * 0.9); let v = b.vis || 0;
         if (b.sd != null && b.ss !== s) { const h = this.along(s, b.x, b.y, 60, true); b.sd = h; b.nx = null; } // a different variant of the route: carry on from the same spot
-        if (b.sd == null || Math.abs(d - b.sd) > 700) { b.sd = d; b.nx = null; v = b.speed; b.born = now; }
-        else if (b.dwell > 0) { b.dwell -= dt; b.bell = b.asked = false; v = 0; if (d - b.sd > 160) b.dwell = 0; }
+        if (b.sd == null || (Math.abs(d - b.sd) > 700 && !b.mine)) { b.sd = d; b.nx = null; v = b.speed; b.born = now; }
+        else if (b.dwell > 0) { b.dwell -= dt; b.bell = b.asked = false; v = 0; if (d - b.sd > 160 && !b.mine) b.dwell = 0; }
         else {
           // drive: hold the reported average speed, catch up or ease off, and pull in at the stops on the way unless running late
-          const e = d - b.sd; let to = Math.max(0, Math.min(16, b.speed * 1.25 + e / 7)); if (b.speed < 0.5 && e < 12) to = Math.min(to, Math.max(0, e / 3));
+          const e = d - b.sd; let to = Math.max(0, Math.min(16, b.speed * 1.25 + e / 7)); if (b.speed < 0.5 && e < 12) to = Math.min(to, Math.max(0, e / 3)); if (b.mine) { to = Math.min(to, 11); if (b.asked) to = Math.max(to, 5.5); } /* nobody on board waits for a report */
           const st = this.stopsOn(s); if (b.nx == null || st[b.nx] < b.sd - 2) { let i = 0; while (i < st.length && st[i] < b.sd + 6) i++; b.nx = i; }
-          const gap = st[b.nx] - b.sd; b.bell = b.asked || (gap < 130 && e < 110); if (gap < 90 && e < 110) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
+          const gap = st[b.nx] - b.sd; const on = b.asked && b.mine, end = b.mine && b.sd > max - 1.5; if (end) { b.dwell = 9; to = v = 0; } /* the last stop */ b.bell = b.asked || (gap < 130 && e < 110); if (gap < 90 && (e < 110 || on)) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = on ? 18 /* he who rang has to get to the door */ : 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
           const bd = v > 2.5 || to > 3 ? this.bend(s, b.sd) : 0; if (bd > 0.35) to = Math.min(to, Math.max(3.4, 9.5 - bd * 5)); // slow for the corner
           const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 25) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm)); // and behind another bus
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
