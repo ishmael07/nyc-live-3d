@@ -29,10 +29,11 @@ export function stairs(M, D, ground, near, low) {
 }
 const GLOW = [1.7, 1.5, 1.2]; // as the lanterns in the parks
 /** A retaining wall as the city drew it: p = [x, y, left, right, ...] in the world, the ground 2.5 m to both sides. -> pieces [{ ax, ay, bx, by, l, za, zb (top), fa, fb (foot), d (difference) }] */
+const b_ = (v) => max(v.l, v.r); // the ground behind it, as it was measured
 export function planWall(p, ground, most = 9) {
-  const o = [], n = p.length / 4, k = 0.32 + 0.55 * dice(p[0], p[1]), V = []; for (let i = 0; i < n; i++) { const [x, y, l, r] = [p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3]], here = ground(x, y), hi = max(l, r, here), lo = min(l, r, here); V.push({ x, y, hi: min(hi, lo + most), lo, d: l - r }); }
+  const o = [], n = p.length / 4, k = 0.32 + 0.55 * dice(p[0], p[1]), V = []; for (let i = 0; i < n; i++) { const [x, y, l, r] = [p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3]], here = ground(x, y), hi = max(l, r, here), lo = min(l, r, here); V.push({ x, y, l, r, hi: min(hi, lo + most), lo, d: l - r }); }
   for (let i = 0; i < n; i++) { const a = V[max(0, i - 1)], b = V[i], c = V[min(n - 1, i + 1)]; b.top = max(b.hi, (a.hi + b.hi + c.hi) / 3) + k; }
-  for (let i = 0; i + 1 < n; i++) { const a = V[i], b = V[i + 1], l = hypot(b.x - a.x, b.y - a.y); if (l < 0.3 || max(abs(a.d), abs(b.d)) < 0.7) continue; o.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, l, za: a.top, zb: b.top, fa: a.lo - 0.7, fb: b.lo - 0.7, d: (a.d + b.d) / 2 }); } return o;
+  for (let i = 0; i + 1 < n; i++) { const a = V[i], b = V[i + 1], l = hypot(b.x - a.x, b.y - a.y); if (l < 0.3 || max(abs(a.d), abs(b.d)) < 0.7) continue; o.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, l, za: a.top, zb: b.top, fa: a.lo - 0.7, fb: b.lo - 0.7, d: (a.d + b.d) / 2, ha: min(b_(a), a.hi), hb: min(b_(b), b.hi) }); } return o;
 }
 export const T = 0.24; // half as thick as a wall
 /** Two pieces of a wall that meet at an angle share one slanting joint: how far along it lies for each metre to the left. */
@@ -42,6 +43,15 @@ export function wall(M, L, near) {
     M.kind(conc ? K.CONC : K.STONE, conc ? 6 : 0, 0, 0); face(T); face(-T); const cap = near ? 0.06 : 0, t = T + cap, h = near ? 0.14 : 0; M.kind(conc ? K.CONC : K.STONE, conc ? 8 : 1, 0, 0); // the coping
     M.quad(P(0, -t, w.za + h), P(1, -t, w.zb + h), P(1, t, w.zb + h), P(0, t, w.za + h), [[s, 0], [s + w.l, 0], [s + w.l, 2 * t], [s, 2 * t]], e); if (near) { for (const o of [t, -t]) { const f = o > 0 ? [1, 0] : [0, 1], z = (q) => (q ? w.zb : w.za); M.quad(P(f[0], o, z(f[0])), P(f[1], o, z(f[1])), P(f[1], o, z(f[1]) + h), P(f[0], o, z(f[0]) + h), [[0, 0], [w.l, 0], [w.l, h], [0, h]], e); M.quad(P(f[1], o, z(f[1])), P(f[0], o, z(f[0])), P(f[0], o * 0.7, z(f[0])), P(f[1], o * 0.7, z(f[1])), [[0, 0], [w.l, 0], [w.l, 0.1], [0, 0.1]], e); } }
     for (const [q, on] of [[0, !L[i - 1] || hypot(L[i - 1].bx - w.ax, L[i - 1].by - w.ay) > 0.1], [1, !L[i + 1] || hypot(L[i + 1].ax - w.bx, L[i + 1].ay - w.by) > 0.1]]) if (on) { const z = q ? w.zb : w.za, f = q ? w.fb : w.fa, a = q ? -T : T; M.quad(P(q, a, f), P(q, -a, f), P(q, -a, z + h), P(q, a, z + h), [[0, f], [2 * T, f], [2 * T, z], [0, z]], e); } s += w.l; }
+}
+/** Behind a wall the grid of the ground is a cell late: from the wall to where the ground has come up, earth and grass are laid as they lie there. How high over the sea at t along a piece (0..1), o metres behind the wall; g: the ground there, e: the ground FILL metres behind, where grid and earth meet. null: nothing is missing. */
+export const FILL = 9.6;
+export function fillAt(w, t, o, g, e) { if (o < 0 || o > FILL) return null; const H = w.ha + (w.hb - w.ha) * t, k = max(0, (o - 2.5) / (FILL - 2.5)), z = H + (e - 0.12 - H) * k * (e > H ? 1 : k * (3 - 2 * k)); return g > z - 0.06 ? null : z; }
+const ROWS = [T - 0.02, 1.8, 3.6, 5.4, 7.4, FILL], WAY = [T - 0.02, 4.8, FILL];
+export function fill(M, L, ground, near) {
+  for (let i = 0; i < L.length; i++) { const w = L[i], ux = (w.bx - w.ax) / w.l, uy = (w.by - w.ay) / w.l, sg = w.d > 0 ? 1 : -1, m0 = mitre(L[i - 1], w), m1 = mitre(w, L[i + 1]), n = max(1, Math.round(w.l / (near ? 3 : 7))), R = near ? ROWS : WAY, P = []; let any = false;
+    for (let a = 0; a <= n; a++) { const t = a / n, row = [], bend = max(-0.7, min(0.7, m0 * (1 - t) - m1 * t)), at = (o) => { const q = o * sg, s = w.l * t + q * bend; return [w.ax + ux * s - uy * q, w.ay + uy * s + ux * q]; }, e = ground(...at(FILL)); for (const o of R) { const [x, y] = at(o), g = ground(x, y), h = fillAt(w, t, o, g, e); if (h !== null && h > g + 0.1) any = true; row.push([x, y, h ?? g - 0.12]); } P.push(row); }
+    if (!any) continue; M.kind(K.STONE, 4, 0, 0); for (let a = 0; a < n; a++) for (let b = 0; b + 1 < R.length; b++) { const q = [P[a][b], P[a + 1][b], P[a + 1][b + 1], P[a][b + 1]]; if (sg < 0) q.reverse(); if (q.every((v) => v[2] <= ground(v[0], v[1]) - 0.1)) continue; M.quad(...q, q.map((v) => [v[0], v[1]]), [0, 0, 0, 200]); } }
 }
 /** Rock that comes out where the land is steeper than earth can lie: the schist of the ridges, in ledges that run north-east. A net over the cells of the ground (4.8 m), finer near by; it grows out of the slope and dips under it at its edges.
  *  cells: [i, j, ...] of a lattice with this side; ground(x, y), steep(x, y): slope as a number, free(x, y): 0..1, how much of the rock may show there. */

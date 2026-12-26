@@ -681,13 +681,32 @@ def save(name, T, what):
         for (x, y), d in T: w.write_tile(zxy_to_tileid(Z, x, y), d)
         w.finalize({'tile_type': TileType.UNKNOWN, 'tile_compression': Compression.GZIP, 'min_lon_e7': int(-74.27e7), 'min_lat_e7': int(40.48e7), 'max_lon_e7': int(-73.68e7), 'max_lat_e7': int(40.93e7), 'center_zoom': Z, 'center_lon_e7': int(-73.98e7), 'center_lat_e7': int(40.74e7)}, {'attribution': 'NYC Open Data', 'about': what})
     os.replace(W + name, MAP + name); n = [len(d) for _, d in T]; log(name, len(n), 'squares', round(os.path.getsize(MAP + name) / 1e6, 2), 'MB, mean', int(np.mean(n)), 'largest', max(n))
+def feet_of_walls():
+    """A cell is 4.8 m wide, a wall is not: between a low point and a high one the ground would lie heaped against the wall in mounds. Where no street, path or approach to a bridge runs behind it, the points behind a wall that belong to a cell it goes through take the height of its foot, those before it are no higher than the foot;
+    what is missing behind the wall then is filled by src/walk/climb (shape.js, fill). -> row, column, height at most"""
+    import shapely
+    G = grid('ground.i2', '<i2', SH); gx, gy = corner(TX0, TY1); g2 = 2 * CELL; ways = [w for w in json.load(open(W + 'ways.json')) if w['t'] not in (4, 7, 12, 14) and len(w['p']) > 1]; M = json.load(open(W + 'mend.json')) if os.path.exists(W + 'mend.json') else dict(decks=[], strips=[]); far_ = lambda p: (lambda q, a, b: np.r_[[q[0] + a * 30], q, [q[-1] + b * 30]])(p, *((u / (np.hypot(*u) or 1)) for u in (p[0] - p[1], p[-1] - p[-2]))); D = [(far_(np.array(q['p'])[:, :2]), q['w'] / 2 + 5) for q in M['decks']] + [(np.array(q['p'])[:, :2], q['h'] + 2) for q in M['strips'] if len(q['p']) > 1]
+    T = shapely.STRtree([shapely.LineString(w['p']) for w in ways] + [shapely.LineString(q[0]) for q in D]); B = np.array([max(w['w'] or 0, 3) / 2 + 1.5 if w['t'] == 6 else max(w['w'] or 0, 6) / 2 + 4.5 for w in ways] + [q[1] for q in D]); P = []
+    for q in json.load(open(W + 'walls.json')):
+        for p in lines(q.get('the_geom')):
+            l = shapely.LineString(p).simplify(.12)
+            if l.length < 4: continue
+            l = np.array(shapely.segmentize(l, 1.6).coords); m = (l[1:] + l[:-1]) / 2; d = np.diff(l, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; P.append(np.c_[m, -d[:, 1], d[:, 0]])
+    x, y, nx, ny = np.concatenate(P).T; at_ = lambda o: np.where(np.isnan(r := raw(x + nx * o, y + ny * o)), STEP * sample(G, (x + nx * o - gx) / g2, (y + ny * o - gy) / g2), r); a, b = at_(2.5), at_(-2.5); s_ = np.where(a < b, 1, -1); lo, hi = np.minimum(a, b), np.maximum(a, b); nx, ny = nx * s_, ny * s_      # towards the foot
+    street = np.zeros(len(x), bool)
+    for o in (-1.5, -4, -7):
+        pt = shapely.points(x + nx * o, y + ny * o); i, j = T.query(pt, 'dwithin', 20); street[i[shapely.distance(pt[i], T.geometries.take(j)) < B[j]]] = True
+    k = (hi - lo > .9) & ~street; x, y, nx, ny, lo = (v[k] for v in (x, y, nx, ny, lo)); i, j = np.floor((x - gx) / g2).astype(int), np.floor((y - gy) / g2).astype(int); R, C, V = [], [], []
+    for a in (0, 1):
+        for b in (0, 1): d = (gx + (i + a) * g2 - x) * nx + (gy + (j + b) * g2 - y) * ny; R.append(j + b); C.append(i + a); V.append((lo + np.where(d > 0, np.minimum(.12 + .05 * d, .4), 0)) / STEP)
+    R, C, V = (np.concatenate(v) for v in (R, C, V)); o = np.lexsort((V, C, R)); R, C, V = R[o], C[o], V[o]; f = np.r_[True, (np.diff(R) != 0) | (np.diff(C) != 0)]; log('walls stand clear', int(k.sum() * 1.6 / 1000), 'km, points', int(f.sum())); return R[f], C[f], V[f]
 def shipped():
     """the points as they are shipped: in the last 60 m before a square that nobody has, the ground runs into the far one. The laser's own noise is calmed: a point within 12 cm of the mean round it takes the mean, which makes the file a tenth smaller"""
     from scipy.ndimage import convolve; from scipy import ndimage as nd; K = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
-    H = grid('ground.i2', '<i2', SH); G = F // 2; own = np.zeros((NY + 2, NX + 2), bool); S = wanted()
+    H = grid('ground.i2', '<i2', SH); G = F // 2; own = np.zeros((NY + 2, NX + 2), bool); S = wanted(); FR, FC, FV = feet_of_walls()
     for x, y in S: own[TY1 - y + 1, x - TX0 + 1] = True
     def tile(x, y):
-        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; q = corner(TX0, TY1); v = np.arange(-4, G + 5); C, Q = np.meshgrid(v + i + 2, v + j + 2); w = np.asarray(H[np.clip(v + j + 2, 0, SH[0] - 1)][:, np.clip(v + i + 2, 0, SH[1] - 1)]).astype(float); wet = nd.binary_dilation((w < -2.5 / STEP) | (w < 1 / STEP) & (sea(q[0] + C * CELL * 2, q[1] + Q * CELL * 2) > 12), np.ones((3, 3)), 2)[3:-3, 3:-3]; C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); h = np.where(wet & (h < SEA / STEP), SEA / STEP, h); o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
+        j, i = (TY1 - y) * G - 2, (x - TX0) * G - 2; r = np.arange(j, j + G + 5); c = np.arange(i, i + G + 5); h = np.asarray(H[np.clip(r, 0, SH[0] - 1)][:, np.clip(c, 0, SH[1] - 1)]).astype(float); m = convolve(h, K); h = np.maximum(np.where(np.abs(m - h) < 6, m, h), -3 / STEP)[1:-1, 1:-1]; a_, b_ = np.searchsorted(FR, (j + 1, j + G + 4)); f_ = (FC[a_:b_] >= i + 1) & (FC[a_:b_] < i + G + 4); fr, fc = FR[a_:b_][f_] - j - 1, FC[a_:b_][f_] - i - 1; h[fr, fc] = np.minimum(h[fr, fc], FV[a_:b_][f_]); q = corner(TX0, TY1); v = np.arange(-4, G + 5); C, Q = np.meshgrid(v + i + 2, v + j + 2); w = np.asarray(H[np.clip(v + j + 2, 0, SH[0] - 1)][:, np.clip(v + i + 2, 0, SH[1] - 1)]).astype(float); wet = nd.binary_dilation((w < -2.5 / STEP) | (w < 1 / STEP) & (sea(q[0] + C * CELL * 2, q[1] + Q * CELL * 2) > 12), np.ones((3, 3)), 2)[3:-3, 3:-3]; C, Q = np.meshgrid(np.arange(-1, G + 2), np.arange(-1, G + 2)); h = np.where(wet & (h < SEA / STEP), SEA / STEP, h); o = own[TY1 - y:TY1 - y + 3, x - TX0:x - TX0 + 3]
         if not o.all():
             d = np.full(h.shape, 99.)
             for a in range(3):
