@@ -40,11 +40,11 @@ export function createWarm({ now = () => performance.now() } = {}) {
     },
     release() { for (const o of out) { o.layers.mask = o.userData.warm; delete o.userData.warm; } out.length = 0; },
     begin(r) { can(r); held.length = list.length = 0; },
-    /** Programs this graphics card could not build, by name: each is asked once, when it is done. Whatever wears one of them is not in the picture. */
-    broken(r) { const gl = r.getContext(); for (const p of r.info.programs || []) if (!asked1.has(p) && p.isReady()) { asked1.add(p); if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) failed.push(p.name || p.type || 'program'); } return failed; },
+    /** Programs this graphics card could not build, by name: each is asked once, when it is done, and for two milliseconds at most: the answer has to come from the driver (due: there are more to ask). Whatever wears one of them is not in the picture. */
+    broken(r) { const gl = r.getContext(), t = now(); api.due = false; for (const p of r.info.programs || []) if (!asked1.has(p) && p.isReady()) { if (now() - t > 2) { api.due = true; break; } asked1.add(p); if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) failed.push(p.name || p.type || 'program'); } return failed; },
     get ready() { if (able === false || !core) return able === false; if (waiting.size) settle(); return core.every((e) => e.ok); },
     /** How much of what was asked for is there, 0 to 1. */
-    get share() { return asked ? 1 - waiting.size / asked : 0; }, get asked() { return asked; }, left: 0,
+    get share() { return asked ? 1 - waiting.size / asked : 0; }, get asked() { return asked; }, left: 0, due: false,
   };
   return api;
 }
