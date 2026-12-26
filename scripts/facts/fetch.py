@@ -28,15 +28,17 @@ SETS = {
     'doors': (CITY, 'uf93-f8nk', dict(select='the_geom,bin,house_number,full_street_name'), 50000),
     'entrances': (STATE, 'i9wp-a4ja', dict(select='stop_name,gtfs_stop_id,daytime_routes,entrance_type,entry_allowed,exit_allowed,entrance_latitude,entrance_longitude'), 5000),
 }
-def get(url, tries=6):
+def get(url, tries=9):
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept-Encoding': 'gzip', 'User-Agent': 'open-data-download/1'}), timeout=170) as f: d = f.read()
-            return gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
+            d = gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
+            if '.json?' in url: json.loads(d)  # a server under load breaks off in the middle of an answer: asked again
+            return d
         except urllib.error.HTTPError as e:
             if e.code == 400: raise SystemExit(f'{url[:160]}\n{e.read()[:400]}')
-            print('   again:', e.code, flush=True); time.sleep(3 * 2 ** k)
-        except Exception as e: print('   again:', str(e)[:120], flush=True); time.sleep(3 * 2 ** k)
+            print('   again:', e.code, flush=True); time.sleep(min(120, 3 * 2 ** k))
+        except Exception as e: print('   again:', str(e)[:120], flush=True); time.sleep(min(120, 3 * 2 ** k))
     raise SystemExit(f'gave up on {url[:160]}')
 def fetch(name):
     host, ident, q, page = SETS[name]; done = f'{OUT}/{name}.json.gz'; old = float(os.environ.get('MAXAGE', 1e9)) * 86400

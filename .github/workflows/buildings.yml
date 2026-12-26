@@ -23,8 +23,11 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -q numpy scipy shapely pmtiles pyproj 'laspy[lazrs]'
       - uses: actions/cache@v4
-        with: { path: .cache, key: 'city-records-${{ inputs.where }}-${{ github.run_id }}', restore-keys: 'city-records-${{ inputs.where }}-' }
+        with: { path: .cache, key: 'city-records-${{ inputs.where }}-${{ github.run_id }}', restore-keys: "city-records-${{ inputs.where }}-\ncity-records-lists-" }
       - run: python scripts/6_city_data.py && python scripts/solids/fetch.py && python scripts/facts/fetch.py newer
+      - uses: actions/cache/save@v4  # the lists are the same for every borough: kept at once, also for the next run after a failure
+        if: ${{ !cancelled() }}
+        with: { path: .cache, key: 'city-records-lists-${{ github.run_id }}-${{ github.run_attempt }}' }
       - name: Measure the roofs
         id: roofs
         if: ${{ !startsWith(inputs.where, 'outside') }}

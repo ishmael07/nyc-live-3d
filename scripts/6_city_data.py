@@ -42,14 +42,16 @@ SETS = {
     'height': ('9uxf-ng6q', 'the_geom,feat_code,elevation', 'feat_code=3000', 50000),
     'trees': ('hn5i-inap', 'objectid,dbh,tpstructure,tpcondition,genusspecies,location', None, 50000),
 }
-def get(url, tries=6):
+def get(url, tries=9):
     for k in range(tries):
         try:
             r = urllib.request.Request(url, headers={'Accept-Encoding': 'gzip', 'User-Agent': 'open-data-download/1'})
             with urllib.request.urlopen(r, timeout=180) as f: d = f.read()
-            return gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
+            d = gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
+            if '.json?' in url: json.loads(d)  # a server under load breaks off in the middle of an answer: asked again
+            return d
         except Exception as e:
-            print('   again:', str(e)[:120], flush=True); time.sleep(3 * 2 ** k)
+            print('   again:', str(e)[:120], flush=True); time.sleep(min(120, 3 * 2 ** k))
     raise SystemExit(f'gave up on {url[:120]}')
 def fetch(name):
     ident, cols, where, page = SETS[name]; done = f'{OUT}/{name}.jsonl.gz'; tmp = f'{OUT}/{name}.pages'

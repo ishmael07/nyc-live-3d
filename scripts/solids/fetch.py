@@ -8,12 +8,14 @@ SETS = {   # name: (dataset, columns, filter)
     'lots': ('64uk-42ks', 'bbl,proxcode,lotarea,lottype,ext', None),
     'housing': ('64uk-42ks', 'bbl', "ownername like '%HOUSING AUTH%'"),      # which lots belong to the housing authority; owners' names are not kept
 }
-def get(url, tries=6):
+def get(url, tries=9):
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept-Encoding': 'gzip', 'User-Agent': 'open-data-download/1'}), timeout=240) as f: d = f.read()
-            return gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
-        except Exception as e: log('   again:', str(e)[:120]); time.sleep(3 * 2 ** k)
+            d = gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d
+            if '.json?' in url: json.loads(d)  # a server under load breaks off in the middle of an answer: asked again
+            return d
+        except Exception as e: log('   again:', str(e)[:120]); time.sleep(min(120, 3 * 2 ** k))
     raise SystemExit(f'gave up on {url[:100]}')
 def fetch(name, page=50000):
     ident, cols, where = SETS[name]; done = f'{OWN}{name}.jsonl.gz'
