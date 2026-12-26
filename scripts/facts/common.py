@@ -6,7 +6,7 @@ from .fetch import OUT as FACTS, read
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); NYC = os.environ.get('NYC', f'{ROOT}/.cache/nyc') + '/'   # the large downloads of 6_city_data.py
 R = 40075016.68557849; LNG0, LAT0 = -73.98, 40.74; MPM = 1 / (R * math.cos(math.radians(LAT0))); mx = lambda lng: (180 + np.asarray(lng, float)) / 360
 my = lambda lat: (180 - 180 / math.pi * np.log(np.tan(math.pi / 4 + np.asarray(lat, float) * math.pi / 360))) / 360
-OX, OY = float(mx(LNG0)), float(my(LAT0)); Z, N = 15, 2 ** 15; SIZE = 1 / N / MPM
+OX, OY = float(mx(LNG0)), float(my(LAT0)); Z, N = 15, 2 ** 15; SIZE = 1 / N / MPM; DATUM = (.12, -.92)   # as in solids/common.py: the outlines of the houses are published that far off
 def loc(c): c = np.asarray(c, float).reshape(-1, 2); return np.column_stack([(mx(c[:, 0]) - OX) / MPM, -(my(c[:, 1]) - OY) / MPM])
 def tile(x, y): return math.floor((OX + x * MPM) * N), math.floor((OY - y * MPM) * N)
 def corner(tx, ty): return (tx / N - OX) / MPM, -((ty + 1) / N - OY) / MPM

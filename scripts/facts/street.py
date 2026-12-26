@@ -1,8 +1,8 @@
 """The street as it is now: speed humps, raised crossings, calmed turns, plazas made of road, tables outside, gardens that drink the rain, and how each crossing is painted."""
-import collections, math
+import collections, math, os, pickle, re
 import numpy as np, shapely
 from scipy.spatial import cKDTree
-from .common import crossings, loc, num, ov, read, rows, shape, street
+from .common import DATUM, FACTS, crossings, loc, num, ov, read, rows, shape, street
 deg = lambda a: round(math.degrees(a)) % 360
 def humps(log=print):
     """x, y, direction of the street, kind: 0 hump, 1 raised crossing. The city names the block and how many; they lie evenly along it, away from the corners."""
@@ -39,20 +39,33 @@ def lines():
         if r.get('the_geom') and r.get('rw_type') in ('1', '10', '13'):
             for part in r['the_geom']['coordinates']: by[street(r.get('stname_label') or r.get('full_street_name'))].append(shapely.LineString(loc([p[:2] for p in part])))
     return by
+def fronts(L):
+    """outlines of the houses with these numbers (BIN), from the footprints of 6_city_data.py"""
+    f = f'{FACTS}/dining-houses.pkl'; need = {r['bin'] for r in L if r.get('bin')}
+    if os.path.exists(f):
+        H = pickle.load(open(f, 'rb'))
+        if need <= set(H): return H
+    H = dict.fromkeys(need)
+    for r in rows('footprints'):
+        if r.get('bin') in need and r.get('the_geom'): g = shape(r['the_geom']); H[r['bin']] = g if H[r['bin']] is None else shapely.union(H[r['bin']], g)
+    pickle.dump(H, open(f, 'wb'), 4); return H
 def dining(log=print):
-    """x, y of the house, direction of its street, kind: 0 on the sidewalk, 1 in the parking lane (from April to November)."""
-    by = lines(); every = [g for v in by.values() for g in v]; tree = shapely.STRtree(every); T = {}; out, seen, miss = [], set(), 0; L = [r for r in read('dining') if num(r.get('latitude')) > 40]; q = loc([(num(r['longitude']), num(r['latitude'])) for r in L])
+    """x, y on the front of the house, direction of its street, kind: 0 on the sidewalk, 1 in the parking lane (from April to November). The points of the list lie on the middle line of the street: they only say how far along
+    it the restaurant is; which side, and where the wall stands, says the outline of the house with its BIN. A row without a house is left out."""
+    by = lines(); T = {}; out, seen, miss = [], set(), 0; L = [r for r in read('dining') if num(r.get('latitude')) > 40]; q = loc([(num(r['longitude']), num(r['latitude'])) for r in L]); H = fronts(L)
     for r, p in zip(L, q):
-        kind = int(r['license_type'] == 'Roadway'); key = (r.get('bin') or r.get('street'), kind, r.get('assumed_name_s'))
+        kind = int(r['license_type'] == 'Roadway'); key = (r.get('bin') or r.get('street'), kind, r.get('assumed_name_s')); h = H.get(r.get('bin'))
         if key in seen: continue
-        seen.add(key); s = street((r.get('street') or '').split(' ', 1)[-1]); pt = shapely.Point(p); g = None
+        seen.add(key); s = street(re.sub(r'^[\d-]+[A-Z]?\s+(?:1/2\s+)?', '', (r.get('street') or '').upper())); pt = shapely.Point(p); g = None
         if s in by:
             if s not in T: T[s] = shapely.STRtree(by[s])
-            i = T[s].nearest(pt); g = by[s][i] if by[s][i].distance(pt) < 60 else None
-        if g is None: g = every[tree.nearest(pt)]
-        if g.distance(pt) > 60: miss += 1; continue
-        s = g.project(pt); a, b = g.interpolate(max(0, s - 2)), g.interpolate(min(g.length, s + 2)); out.append((*p, deg(math.atan2(b.y - a.y, b.x - a.x)), kind))
-    log(f'{len(out)} places with tables outside, {sum(o[3] for o in out)} of them in the parking lane, {miss} too far from a street'); return out
+            i = T[s].nearest(pt); g = by[s][i] if by[s][i].distance(pt) < 40 else None
+        if g is None or h is None or h.distance(pt) > 60: miss += 1; continue
+        s = g.project(pt); m = g.interpolate(s); a, b = g.interpolate(max(0, s - 2)), g.interpolate(min(g.length, s + 2)); t = np.array([b.x - a.x, b.y - a.y]) / max(.01, math.hypot(b.x - a.x, b.y - a.y)); m = np.array([m.x, m.y]); c = np.array(h.centroid.coords[0]) - m; n = np.array([-t[1], t[0]]); n = n if n @ c > 0 else -n
+        U = (shapely.get_coordinates(h) - m) @ t; lo, hi = U.min(), U.max(); lo, hi = (lo + 3, hi - 3) if hi - lo > 6 else ((lo + hi) / 2,) * 2; u = min(hi, max(lo, 0)); e = shapely.LineString([m + t * u, m + t * u + n * 45]).intersection(h)   # straight across the street, as far along it as the house allows
+        if e.is_empty: miss += 1; continue
+        e = shapely.get_coordinates(e); e = e[np.argmin((e - m) @ n)] + DATUM; out.append((*e, deg(math.atan2(t[1], t[0])), kind))
+    log(f'{len(out)} places with tables outside, {sum(o[3] for o in out)} of them in the parking lane, {miss} without a house or a street'); return out
 def gardens(log=print):
     """x, y, length and width in decimetres, kind: 0 planted, 1 grass; + 2 with a tree. Those under plain concrete cannot be seen."""
     out, seen = [], set(); L = [r for r in read('gardens') if r.get('row_onsite') == 'ROW' and 'Concrete Top' not in (r.get('asset_type') or '') and r.get('the_geom') and (r.get('status_gro') or '').startswith('Construct')]; q = loc([r['the_geom']['coordinates'][:2] for r in L])
