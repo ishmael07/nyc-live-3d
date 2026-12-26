@@ -1,5 +1,6 @@
 // Blades of grass around your feet, where the ground is lawn, and under trees what they let fall. One field that wraps around the walker; a small picture of the lawns near by says what stands.
 import * as THREE from 'three';
+import { openAt } from './ground/holes.js';
 import { W, HEAD, OUT2 } from './shade.js';
 import { GN } from './build.js';
 import { MAT } from './mat/index.js';
@@ -72,7 +73,7 @@ export function createGrass({ low, streets, bare }) {
     update(ctx) {
       const { player: p, env, weather } = ctx; if (++told % 15 === 0 && Math.abs(today() - day) > 0.24) { day = today(); tell(day); sx = 1e9; } if (air && ctx.dt) air.update(ctx, this.tracks?.());
       if (p.z > 3.5) { if (mesh.visible) { mesh.visible = fall.visible = false; streets.G.uTurf.value.z = 0; sx = 1e9; } return; } U.uMe.value.set(p.x, p.y); if (G.uFrost && env) { const h = env.altDeg ?? 30, c = weather?.wet || 0; G.uFrost.value = bare.value > 0.3 && h < 11 ? Math.min(1, (11 - h) / 8) * (1 - Math.min(1, c * 3)) * Math.max(0, Math.min(1, Math.cos(env.az) * 2)) : 0; } /* from a roof or a platform nobody sees a blade */ /* frost grows from midnight on and is gone by noon: the sun itself says so, env.sunDir may be the moon */ streets.G.uTurf.value.set(p.x, p.y, mesh.visible ? 1 : 0, R); const v = streets.loading; if (Math.hypot(p.x - sx, p.y - sy) < 2.5 && (v === ver || ++n % 10)) return; sx = p.x; sy = p.y; ver = v; let any = false; const step = (FAR * 2 + 6) / N;
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const t = streets.turf(sx + (i + 0.5 - N / 2) * step, sy + (j + 0.5 - N / 2) * step); const X = sx + (i + 0.5 - N / 2) * step, Y = sy + (j + 0.5 - N / 2) * step, q = (j * N + i) * 4; data[q] = Math.max(0, Math.min(255, 128 + t * 128)); data[q + 1] = t > -0.6 ? woods(X, Y) : 0; const k = t > 0.1 ? 1 : streets.kerb ? streets.kerb(X, Y) : 1; data[q + 3] = k > 1.2 && t < -0.6 && (streets.blocked?.(X, Y) || streets.levels?.hole?.(X, Y)) ? 0 : (0.55 + Math.max(-1.6, Math.min(1.8, k)) * 0.25) * 255; any ||= t > -0.6; } under(sx, sy, step); // 128 = the edge; the second number: how much it is woods
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const X = sx + (i + 0.5 - N / 2) * step, Y = sy + (j + 0.5 - N / 2) * step, q = (j * N + i) * 4, gone = openAt(streets, X, Y, 0.3) || streets.wet?.(X, Y), t = gone ? -1 : streets.turf(X, Y); data[q] = Math.max(0, Math.min(255, 128 + t * 128)); data[q + 1] = t > -0.6 ? woods(X, Y) : 0; const k = t > 0.1 ? 1 : streets.kerb ? streets.kerb(X, Y) : 1; data[q + 3] = gone || k > 1.2 && t < -0.6 && (streets.blocked?.(X, Y) || streets.levels?.hole?.(X, Y)) ? 0 : (0.55 + Math.max(-1.6, Math.min(1.8, k)) * 0.25) * 255; any ||= t > -0.6; } under(sx, sy, step); // 128 = the edge; the second number: how much it is woods
       mask.needsUpdate = true; U.uAt.value.x = UL.uAt.value.x = sx; U.uAt.value.y = UL.uAt.value.y = sy; mesh.visible = any; fall.visible = true;
     },
     dispose() { g.dispose(); lg.dispose(); mat.dispose(); leaf.dispose(); mask.dispose(); crowns.dispose(); air?.dispose(); },
