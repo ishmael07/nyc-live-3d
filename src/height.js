@@ -14,6 +14,9 @@ const { floor, hypot, max, min } = Math, Z = 15, N = 2 ** Z, SIZE = 1 / N / MERC
 export const CELLS = 192, RING = CELLS + 3, CELL = SIZE / CELLS, STEP = 0.02, MELT = [1000, 1100]; // cells per side of a street tile; its points with one more all round; metres; metres per whole number in the files
 const AX = OX / MERC_PER_M, AY = (1 - OY) / MERC_PER_M, KEEP = 40; // the world's south-west corner; squares kept (76 KB each)
 
+/** From the world's metres to those of its grid, whose squares are the street tiles counted from the south-west. */
+export const OFFSET = [AX, AY];
+
 // ------------------------------------------------------------------ files
 const reader = (d) => {
   let p = 0; const vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r += (b & 127) * 2 ** s; s += 7; } while (b & 128); return r; };
@@ -55,7 +58,7 @@ export function readFeet(bytes) {
 }
 
 // ------------------------------------------------------------------ the ground
-const tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
+const none = new Set(), tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
 let base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0;
 /** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
 const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
@@ -92,7 +95,7 @@ export const hills = {
   plain: () => ({ base, on: hills.on }),
   load(tx, ty) {
     if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
-    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? readTile(r.data) : null; if (t && asked.has(k)) hills.set(tx, ty, t); return t; }); asked.set(k, p); return forget(asked, k, p);
+    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? readTile(r.data) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) none.add(k); return t; }); asked.set(k, p); return forget(asked, k, p);
   },
   far() {
     if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;
@@ -103,6 +106,10 @@ export const hills = {
   },
   set(tx, ty, t) { const k = key(tx, ty); tiles.delete(k); if (t) tiles.set(k, t); last = -1; drop(); },
   has: (tx, ty) => tiles.has(key(tx, ty)),
+  /** For the window of the shader: a square by its number from the south-west; the far picture; is everything that was asked for within r metres there (a square without a file counts)? */
+  square: (X, Y) => tiles.get(key(X, N - 1 - Y)) || null, get region() { return far; },
+  settled(x, y, r = 100) { for (let i = floor((x + AX - r) / SIZE); i <= floor((x + AX + r) / SIZE); i++) for (let j = floor((y + AY - r) / SIZE); j <= floor((y + AY + r) / SIZE); j++) if (!none.has(key(i, N - 1 - j)) && !tiles.has(key(i, N - 1 - j))) return false; return true; },
+  wide: (x, y) => coarse(x, y),
   /** The square as it was read: for the texture of the shader and for the walls and stairs in it. */
   tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
   feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > KEEP) feet.delete(feet.keys().next().value); return forget(feet, k, p); },
@@ -114,5 +121,5 @@ export const hills = {
     if (!hills.on) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
   /** Forgets everything (tests, a closed walk). */
-  clear() { tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
+  clear() { none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
 };

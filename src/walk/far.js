@@ -58,7 +58,7 @@ function shape(kind, low) {
 }
 const SKYLINE_VS = /* glsl */ `attribute vec4 position4, aP; attribute vec2 aS; varying vec3 vWpos, vNn; varying float vPart, vR, vH; uniform vec4 uSk; ${GLSL_CUT}
 void main(){ float d=distance(aP.xy,uSk.xy), k=(1.-step(.5,cutAt(aP.xy)))*step(45.,d)*(1.-smoothstep(uSk.z*.9,uSk.z,d)), a=aS.y*6.2832, w=max(aP.w,d*uSk.w*step(1.5,position4.w)*step(position4.w,2.5)*step(aP.w,.35)); mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); vPart=position4.w; vR=aS.y; vH=position4.z*aS.x;
-  vNn=vec3(R*normal.xy,normal.z); vWpos=vec3(aP.xy+R*(position4.xy*w)*k,aP.z+position4.z*aS.x*k); /*hill:level*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
+  vNn=vec3(R*normal.xy,normal.z); vWpos=vec3(aP.xy+R*(position4.xy*w)*k,aP.z+position4.z*aS.x*k); /*hill:stand aP.xy*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
 const SKYLINE_FS = /* glsl */ `varying vec3 vNn; varying float vPart, vR, vH;
 void main(){ vec3 V=normalize(uEyeW-vWpos), n=normalize(vNn); if(vPart>1.5&&vPart<2.5&&dot(n,V)<0.) n=-n; float dist=distance(uEyeW,vWpos), px=dist*.0011; vec3 c=vPart<.5?mix(vec3(.150,.112,.082),vec3(.235,.215,.190),vR)*mix(1.,.62+.38*smoothstep(.02,.10,abs(fract(vH*1.6)-.5)),1.-smoothstep(.08,.4,px)):vPart<1.5?vec3(.115,.110,.105):vPart<2.5?vec3(.085,.075,.068):vPart<3.5?mix(vec3(.30,.215,.165),vec3(.40,.38,.34),step(.45,vR))*(.8+.35*fract(vR*7.)):vec3(.17,.165,.155);
   c=mix(c,vec3(.76,.79,.84),uSnow*.85*smoothstep(.4,.8,n.z)); c*=1.-.3*uWet; vec3 amb=volE(vWpos,n)+lampE(vWpos,n)*.5, dir=uSunE*max(dot(n,uSunV),0.)*sunVis(vWpos,n), lu=vec3(.3,.6,.1); gl_FragColor=vec4(c*(amb+dir)*.31831,clamp(dot(amb,lu)/max(dot(amb+dir,lu),1e-4),0.,1.));
@@ -101,7 +101,7 @@ function bankShape(kind) {
 const BANK_VS = /* glsl */ `attribute vec4 position4, aP; attribute vec4 aS; varying vec3 vWpos, vNn, vL; varying float vPart, vR, vT; uniform vec4 uBk; ${GLSL_CUT}
 void main(){ float d=distance(aP.xy,uBk.xy), tree=step(1.5,position4.w), at=mix(uBk.z,uBk.z*.84,tree), k=(1.-step(.5,cutAt(aP.xy)))*smoothstep(at,at*1.12,d)*(1.-smoothstep(uBk.w*.88,uBk.w,d)), a=aS.y; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); vPart=position4.w; vR=fract(aP.x*.137+aP.y*.311); vT=aS.z;
   float pitch=(1.-tree)*step(aS.x,13.)*step(aP.w,8.)*step(.3,vR), low=mix(1.,.70,pitch), z=tree>.5?position4.z*aS.x:(position4.z<.5?0.:position4.z<1.5?low:1.)*(aS.x-.35); vec3 n=normal; if(vPart>.5&&vPart<1.5) n=normalize(vec3(0.,normal.y*(1.-low)*aS.x,aP.w)); vNn=vec3(R*n.xy,n.z);
-  vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; /*hill:stand*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
+  vec2 q=position4.xy*(tree>.5?vec2(aP.zw)*(.85+.3*fract(vR*13.+position4.x*3.1)):aP.zw-.3); vL=vec3(abs(normal.x)>.5?q.y:q.x,z,aS.x); vWpos=vec3(aP.xy+R*q,z*k-.05*step(k,.001)); if(k<.001) vWpos.xy=aP.xy; /*hill:stand aP.xy*/gl_Position=projectionMatrix*viewMatrix*vec4(vWpos,1.); }`;
 const BANK_FS = /* glsl */ `varying vec3 vNn, vL; varying float vPart, vR, vT; uniform float uWinter;
 void main(){ vec3 n=normalize(vNn); float dist=distance(uEyeW,vWpos), px=dist*.0011, glow=0.; vec3 c;
   if(vPart>1.5){ c=mix(mix(vec3(.048,.070,.022),vec3(.075,.094,.030),vR),mix(vec3(.078,.069,.062),vec3(.118,.103,.090),vR),uWinter*step(.12,fract(vR*9.7))); c*=.55+.6*smoothstep(0.,.9,vL.y/vL.z); }

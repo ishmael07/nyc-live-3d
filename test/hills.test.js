@@ -1,0 +1,47 @@
+// The hills in the picture (src/walk/hills.js): the sum in the shader against hills.h, how the words before gl_Position are read, and that nothing at all changes while the hills are off.
+import './lib/hook.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) };
+const { hills, STEP, MELT } = await import('../src/height.js'), { HILL, createHills, hill, onHills, whereOf, looking, seeing, liftAt } = await import('../src/walk/hills.js'), THREE = await import('three');
+const root = new URL('../src/', import.meta.url), files = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(new URL(`${e.name}/`, d)) : e.name.endsWith('.js') ? [new URL(e.name, d)] : []));
+const dice = (s) => () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+const stand = (L, x, y) => L.follow({ x, y, z: 0.15, grounded: true }, { position: new THREE.Vector3(x, y, 1.7), updateMatrixWorld() {} }, 0.016);
+/** hillAt() of the shader, line by line, on the same two textures. */
+function inShader(px, py) {
+  const n = HILL.uHn.value.image, f = HILL.uHf.value.image, o = HILL.uHo.value, g = HILL.uHg.value, e = HILL.uHe.value, F = Math.fround, N = n.width, mix = (a, b, t) => a + (b - a) * t;
+  const T = (i, j) => { assert.ok(i >= 0 && j >= 0, 'the window is counted from its own corner'); return n.data[(j % N) * N + (i % N)]; }, m = Math.min(1, Math.max(0, (Math.hypot(F(px) - F(e.x), F(py) - F(e.y)) - MELT[0]) / (MELT[1] - MELT[0]))); let h = 0;
+  if (m < 1) { const x = F(F(F(px) - F(o.x)) * F(o.z)), y = F(F(F(py) - F(o.y)) * F(o.z)), i = Math.floor(x), j = Math.floor(y); h = mix(mix(T(i, j), T(i + 1, j), x - i), mix(T(i, j + 1), T(i + 1, j + 1), x - i), y - j); }
+  if (m > 0) { const c = (v) => Math.min(g.w - 1.0001, Math.max(0, v)), x = c(F(F(F(px) - F(g.x)) * F(g.z))), y = c(F(F(F(py) - F(g.y)) * F(g.z))), i = Math.floor(x), j = Math.floor(y), S = (a, b) => f.data[b * f.width + a]; h = mix(h, mix(mix(S(i, j), S(i + 1, j), x - i), mix(S(i, j + 1), S(i + 1, j + 1), x - i), y - j), m); }
+  return h * STEP;
+}
+
+test('off: no text, no key and no number changes', () => {
+  assert.equal(hills.on, false); const m = new THREE.MeshStandardMaterial(), k = m.customProgramCacheKey(), v = m.version; hill(m); assert.equal(m.customProgramCacheKey(), k); assert.equal(m.version, v); assert.ok(!Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')); seeing(true); assert.equal(THREE.Frustum.prototype.intersectsSphere.length, 1); seeing(false); assert.equal(liftAt(0, 0), 0);
+});
+
+test('every program that brings a corner to the eye says where that corner stands', () => {
+  let n = 0; for (const f of files(root)) { if (/walk\/hills\.js|gfx\/modes\.js/.test(f.pathname)) continue; const v = readFileSync(f, 'utf8'); for (const m of v.matchAll(/\/\*hill:(\w+)([^*]*)\*\/\s*gl_Position\s*=/g)) { if (m[1] === 'none') continue; let i = m.index + m[0].length, d = 0, j = i; for (; j < v.length && (d || v[j] !== ';'); j++) d += v[j] === '(' ? 1 : v[j] === ')' ? -1 : 0; const w = whereOf(v.slice(i, j), v.slice(Math.max(0, v.lastIndexOf('void main', m.index)), m.index)); assert.ok(w || m[2].trim() || /city\/water\.js|city\/photo\.js/.test(f.pathname), `${f.pathname.split('/src/')[1]}: ${v.slice(m.index, j).slice(0, 90)}`); n++; } }
+  assert.ok(n > 40, `${n}`);
+});
+
+test('the line from a place to the eye gets its height back, nothing else does', () => {
+  assert.equal(looking('vec3 V=normalize(uEyeW-vWpos);'), 'vec3 V=normalize((uEyeW-vWpos-vec3(0.,0.,vHill)));'); assert.equal(looking('float d=distance(uEyeW,vWpos);'), 'float d=length(uEyeW-vWpos-vec3(0.,0.,vHill));'); assert.equal(looking('length(uEyeW.xy-vWpos.xy)'), 'length(uEyeW.xy-vWpos.xy)');
+  const s = { vertexShader: 'varying vec3 vWpos; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; /*hill:drape*/gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 vWpos; void main(){ gl_FragColor=vec4(1.); }', uniforms: {} }; assert.ok(onHills(s)); assert.ok(!/varying float vHill/.test(s.vertexShader + s.fragmentShader), 'a number that nobody reads takes no place'); assert.match(s.vertexShader, /vHill=hillLift\(hillAt\(\(\(\(w\.xyz\)\)\.xy\)\)\)/);
+  const w = { vertexShader: 'void main(){ /*hill:none*/gl_Position=vec4(position,1.); }', fragmentShader: '', uniforms: {} }; assert.equal(onHills(w), false);
+});
+
+test('the shader reads the same heights as hills.h: anywhere, over the edges of the squares, while one walks on', async () => {
+  const land = createHills({ base: 'http://x/data/map/' }); assert.ok(!hills.on); hills.start({ on: true, base: 'http://x/data/map/' }); const L = createHills({ base: 'http://x/data/map/' }); void land; const r = dice(7);
+  let worst = 0, n = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
+    L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); for (let i = 0; i < 20000; i++) { const R = 1500 * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, d = Math.abs(inShader(px, py) - hills.h(px, py)); n++; if (d > worst) worst = d; } }
+  assert.ok(n === 120000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
+});
+
+test('what stands on a hill beside the flat picture is not thrown out of it', async () => {
+  const x = 4240, y = 14330; await hills.around(x, y); const L = createHills({ base: 'http://x/data/map/' }); stand(L, x, y); const cam = new THREE.PerspectiveCamera(50, 1.8, 0.1, 5000); cam.up.set(0, 0, 1); cam.position.set(x, y, 1.7);
+  let a = 0, b = 0, lost = 0; const F = new THREE.Frustum(), P = new THREE.Vector3(), Q = new THREE.Vector4(), r = dice(3), M = new THREE.Matrix4(); for (let k = 0; k < 4000; k++) { cam.lookAt(x + Math.cos(k), y + Math.sin(k), 1.7 + (r() - 0.5) * 0.6); cam.updateMatrixWorld(); F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const d = 20 + 700 * r(), g = r() * 6.28, sx = x + Math.cos(g) * d, sy = y + Math.sin(g) * d, s = new THREE.Sphere(new THREE.Vector3(sx, sy, 1), 1.5); P.set(sx, sy, 1 + liftAt(sx, sy)); Q.set(P.x, P.y, P.z, 1).applyMatrix4(M); const really = Q.w > 0 && Math.abs(Q.x) < Q.w && Math.abs(Q.y) < Q.w; const flat = F.intersectsSphere(s); seeing(true); const hilly = F.intersectsSphere(s); seeing(false); if (really) { a++; if (!hilly) lost++; if (!flat) b++; } }
+  assert.equal(lost, 0); assert.ok(a > 300 && b > 0, `${a} seen, ${b} of them the flat test would have lost`);
+});

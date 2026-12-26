@@ -50,7 +50,12 @@ const VERT = /* glsl */ `precision highp float; precision highp int; precision h
 uniform usampler2D uBld; uniform sampler2D uLvl; varying vec3 vWpos;${VARY}
 void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vS=texelFetch(uBld,o+ivec2(6,0),0); vI=ivec4(slot,flags,row,seed); }
 float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
-void put(vec3 p){ vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; /*hill:level*/gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
+void put(vec3 p){
+#ifdef HILL_AT
+  // the house stands level at the height of its door. Where the ground beside it is lower, the wall goes on down to it; where it is higher, the ground lies against the wall
+  uvec4 hw=texelFetch(uBld,ivec2((vI.z&7)*8+7,vI.z>>3),0); vec2 hx=(modelMatrix*vec4(p,1.)).xy; float hg=hillAt(hx), hb=hw.w>0u?uintBitsToFloat(hw.x):hg; if(p.z<-.15&&p.z>-1.){ float d=min(hg-hb,0.)-.4; p.z+=d; vP.y+=d-(vP.y<0.?0.:.2); }
+#endif
+  vec4 w=modelMatrix*vec4(p,1.); vWpos=w.xyz; /*hill:level hb*/gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }
 void gone(){ gl_Position=vec4(0.,0.,2.,1.); }
 `;
 const FAR_VS = VERT + WARY + /* glsl */ `attribute vec4 aNor, aWin; attribute vec2 aUV, aBld, aWay;
@@ -373,7 +378,7 @@ export function createMaterials({ low }) {
     rows(n) { for (const [i, f] of free.entries()) if (f[1] >= n) { const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(i, 1); return at; } return -1; },
     give(at, n) { if (n) { free.push([at, n]); free.sort((a, b) => a[0] - b[0]); for (let i = free.length - 1; i > 0; i--) if (free[i - 1][0] + free[i - 1][1] === free[i][0]) { free[i - 1][1] += free[i][1]; free.splice(i, 1); } lvl.fill(0, at, at + n); lv.needsUpdate = true; } },
     /** Words of a chunk (24 per house) into its rows. bins: the numbers of the houses, for those that are known by name. */
-    write(at, src, bins = null) { const n = src.length / 24; for (let i = 0; i < n; i++) { words.set(src.subarray(i * 24, i * 24 + 24), (at + i) * 32); relief(words, (at + i) * 32, bins ? KNOWN[bins[i]] : null); } const a = at >> 3, b = (at + n - 1) >> 3; for (let y = a; y <= b; y++) bld.addUpdateRange(y * 256, 256); bld.needsUpdate = true; },
+    write(at, src, bins = null, foot = null) { const n = src.length / 24; for (let i = 0; i < n; i++) { words.set(src.subarray(i * 24, i * 24 + 24), (at + i) * 32); if (foot) words.set(foot.subarray(i * 4, i * 4 + 4), (at + i) * 32 + 28); /* where it stands on the hill: height of the ground at its door, of its lowest corner, of its floor (floats), known? */ relief(words, (at + i) * 32, bins ? KNOWN[bins[i]] : null); } const a = at >> 3, b = (at + n - 1) >> 3; for (let y = a; y <= b; y++) bld.addUpdateRange(y * 256, 256); bld.needsUpdate = true; },
     touch() { lv.needsUpdate = true; }, bytes: words.byteLength + lvl.byteLength,
     dispose() { bld.dispose(); lv.dispose(); for (const m of [api.far, api.near, ...api.part, api.sign, api.farDark, api.nearDark, ...api.partDark]) m.dispose(); },
   }; return api;

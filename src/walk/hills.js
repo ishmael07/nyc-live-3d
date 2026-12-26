@@ -1,0 +1,152 @@
+// The hills in the picture. Everything that counts, collides and gives light goes on in a flat city, where z is the height above the ground at that place (src/height.js). Only here, at the end of the vertex
+// stage, a corner is lifted by the height of the land it stands on. So no shadow map, light volume, wheel or shoe knows of the hills, and what touches in the flat city touches on the slope.
+//
+// How a thing stands is said by one word before the place where its corners go to the eye, with the numbers it needs (src/walk/gfx/modes.js):
+// Without numbers whereOf() reads them out of the sum itself: the place that is handed to viewMatrix is the corner, and the foot is the point a picture turns about, the instance or the thing's own place.
+//   /*hill:drape w.xy*/gl_Position=...;         the ground under each corner          w.xy: the corner in the world, metres
+//   /*hill:stand o.xy*/gl_Position=...;         the ground at the foot                o.xy: the foot
+//   /*hill:legs w.xyz o.xy*/gl_Position=...;    near the ground as drape, from the hips up as stand
+//   /*hill:tilt o.xyz*/gl_Position=...;         as stand, and it leans with the slope: what stands on wheels
+//   /*hill:level H*/gl_Position=...;            H: a height of its own, metres over the sea
+// A material of three.js says it in userData.hill: 'stand', 'stand EXPR', 'drape', 'legs', 'tilt' (turns with the slope like a car on its wheels), 'level EXPR'. Without a word a herd (instances, batches) stands and a single mesh is draped.
+// A program may also hold lines of its own between #ifdef HILL_AT and #endif: they are read only here. While hills.on is false nothing of this happens: every program is the same text as before, to the letter.
+import * as THREE from 'three';
+import { W } from './shade.js';
+import { hills, CELL, CELLS, STEP, RING, MELT, OFFSET } from '../height.js';
+
+const { floor, max, min, abs, hypot, exp } = Math, B = 4, N = CELLS * B; // the window: 4 x 4 street tiles of 192 points, each at a place of its own, so that walking on changes only the tiles at its edge
+/** x, y: where the player stands (the far ground begins 1 km from there); z: the height over the sea that counts as 0 in the picture; w: 0 under ground, where there are no hills. */
+export const HILL = { uHn: { value: null }, uHf: { value: null }, uHo: { value: new THREE.Vector4() }, uHg: { value: new THREE.Vector4(0, 0, 1, 2) }, uHe: { value: new THREE.Vector4(0, 0, 0, 0) }, uHr: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
+export const GLSL_HILL = /* glsl */ `
+#ifndef HILL_AT
+#define HILL_AT
+uniform highp isampler2D uHn, uHf; uniform highp vec4 uHo, uHg, uHe, uHr[2];
+int hillT(ivec2 i){ return texelFetch(uHn,i-(i/${N})*${N},0).r; }
+/* height of the ground over the sea: the same sum as hills.h */
+float hillAt(vec2 p){ vec2 r=p-uHr[0].xy; if(uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<uHr[1].x&&abs(dot(r,vec2(-uHr[0].w,uHr[0].z)))<uHr[1].y) return uHr[1].w;
+  float m=clamp((distance(p,uHe.xy)-${MELT[0]}.)*${(1 / (MELT[1] - MELT[0])).toFixed(6)},0.,1.), h=0.;
+  if(m<1.){ vec2 g=(p-uHo.xy)*uHo.z; ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); h=mix(mix(float(hillT(i)),float(hillT(i+ivec2(1,0))),f.x),mix(float(hillT(i+ivec2(0,1))),float(hillT(i+ivec2(1,1))),f.x),f.y); }
+  if(m>0.){ vec2 g=clamp((p-uHg.xy)*uHg.z,vec2(0.),vec2(uHg.w-1.0001)); ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); float c=mix(mix(float(texelFetch(uHf,i,0).r),float(texelFetch(uHf,i+ivec2(1,0),0).r),f.x),mix(float(texelFetch(uHf,i+ivec2(0,1),0).r),float(texelFetch(uHf,i+ivec2(1,1),0).r),f.x),f.y); h=mix(h,c,m); }
+  return h*${STEP}; }
+/* its slope, smooth, near the eye only */
+vec2 hillG(vec2 p){ vec2 r=p-uHr[0].xy; if(distance(p,uHe.xy)>${MELT[0]}.||uHr[1].z>0.&&abs(dot(r,uHr[0].zw))<uHr[1].x&&abs(dot(r,vec2(-uHr[0].w,uHr[0].z)))<uHr[1].y) return vec2(0.);
+  vec2 g=(p-uHo.xy)*uHo.z; ivec2 i=ivec2(floor(g)); vec2 f=g-vec2(i); float a=float(hillT(i)), b=float(hillT(i+ivec2(1,0))), c=float(hillT(i+ivec2(0,1))), d=float(hillT(i+ivec2(1,1)));
+  float gx=mix(mix(b-float(hillT(i+ivec2(-1,0))),float(hillT(i+ivec2(2,0)))-a,f.x),mix(d-float(hillT(i+ivec2(-1,1))),float(hillT(i+ivec2(2,1)))-c,f.x),f.y);
+  float gy=mix(mix(c-float(hillT(i+ivec2(0,-1))),d-float(hillT(i+ivec2(1,-1))),f.x),mix(float(hillT(i+ivec2(0,2)))-a,float(hillT(i+ivec2(1,2)))-b,f.x),f.y); return vec2(gx,gy)*uHo.w; }
+float hillLift(float h){ return uHe.w*(h-uHe.z); }
+#endif
+`;
+
+// ------------------------------------------------------------------ the gate
+const LOOK = [[/\b(uEyeW|uEye)\s*-\s*(vWpos|vW)\b(?!\.)/g, '($1-$2-vec3(0.,0.,vHill))'], [/\b(vWpos|vW)\s*-\s*(uEyeW|uEye)\b(?!\.)/g, '($1-$2+vec3(0.,0.,vHill))'], [/distance\(\s*(uEyeW|uEye)\s*,\s*(vWpos|vW)\s*\)/g, 'length($1-$2-vec3(0.,0.,vHill))'], [/distance\(\s*(vWpos|vW)\s*,\s*(uEyeW|uEye)\s*\)/g, 'length($2-$1-vec3(0.,0.,vHill))']];
+/** The line from a point to the eye: the place of a point (vWpos) stays flat, for the shadows and the light, so the lift comes back in where one looks along it. */
+export const looking = (f) => LOOK.reduce((a, [re, to]) => a.replace(re, to), f);
+const split = (s) => { const o = []; let d = 0, a = ''; for (const c of s.trim()) { if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (/\s/.test(c) && !d) { if (a) o.push(a); a = ''; } else a += c; } if (a) o.push(a); return o; };
+/** What a word adds, in GLSL: metres. p, o: the corner and the foot in the world, when the word names none. */
+export function liftOf(mode, args, p = 'vWpos.xyz', o = 'modelMatrix[3].xy') {
+  const a = split(args); if (mode === 'drape') return `hillLift(hillAt((${a[0] || `(${p}).xy`})))`; if (mode === 'stand' ) return `hillLift(hillAt((${a[0] || o})))`; if (mode === 'tilt') return `hillLift(hillAt((${a.length ? a.join('') : o}).xy))`;
+  if (mode === 'legs') { const q = a[0] || p; return `hillLift(mix(hillAt((${q}).xy),hillAt((${a[1] || o})),smoothstep(.12,.95,(${q}).z)))`; }
+  if (mode === 'level') return a[0] ? `hillLift(${a.join('')})` : `hillLift(hillAt(${o}))`; return '';
+}
+/** Where a corner and the foot of its thing are in the world, read out of the sum that brings it before the eye: [corner, foot], GLSL. v: the text up to that sum. */
+export function whereOf(sum, v) {
+  const own = 'modelMatrix[3].xy', inst = '(modelMatrix*instanceMatrix[3]).xy', arg = (s, i) => { let d = 0, a = i; for (let j = i; j < s.length; j++) { const c = s[j]; if (c === '(') d++; else if (c === ')') { if (!d) return s.slice(a, j); d--; } else if (c === ',' && !d) return s.slice(a, j); } return null; };
+  const read = (s) => { let m; // the matrices before the place tell which frame it is in
+    if ((m = /uVP\s*\*\s*(?:vec4\(|(\w+))/.exec(s))) { const q = m[1] ? `${m[1]}.xyz` : arg(s, m.index + m[0].length); return q && [`(${q}+uEyeW)`, null, 'uVP']; }
+    if ((m = /modelViewMatrix\s*\*\s*instanceMatrix\s*\*\s*(?:vec4\(|(\w+))/.exec(s))) { const q = m[1] || `vec4(${arg(s, m.index + m[0].length)},1.)`; return [`(modelMatrix*instanceMatrix*${q}).xyz`, inst]; }
+    if ((m = /modelViewMatrix\s*\*\s*(?:vec4\(|(\w+))/.exec(s))) { const q = m[1] || `vec4(${arg(s, m.index + m[0].length)},1.)`; return [`(modelMatrix*${q}).xyz`, m[1] && /instanceMatrix/.test(v) ? inst : own]; }
+    if ((m = /viewMatrix\s*\*\s*(?:modelMatrix\s*\*\s*vec4\(|vec4\(|(\w+))/.exec(s))) { const mod = /modelMatrix/.test(m[0]), q = m[1] ? `${m[1]}.xyz` : arg(s, m.index + m[0].length), k = m[1] && [...v.matchAll(new RegExp(`\\b${m[1]}\\s*=([^;]*)`, 'g'))].pop()?.[1]; return q && [mod ? `(modelMatrix*vec4(${q},1.)).xyz` : `(${q})`, /instanceMatrix/.test(k || '') || (k && /\bm\b/.test(k) && /m\s*=\s*modelMatrix\s*\*\s*instanceMatrix/.test(v)) ? inst : own]; }
+    return null; };
+  const at = read(sum); if (at) return at; const c = /projectionMatrix\s*\*\s*(?:vec4\((\w+),1\.\)|(\w+))/.exec(sum), l = c && !c[1] && [...v.matchAll(new RegExp(`\\b${c[2]}\\s*=([^;]*)`, 'g'))].map((q) => q[1]); if (c && (c[1] || l.some((q) => /modelMatrix/.test(q) && !/iew/.test(q)))) return [c[1] ? `(${c[1]})` : `(${c[2]}.xyz)`, own]; /* the map's camera has the view inside its projection */ const m = /projectionMatrix\s*\*\s*\(?\s*(?:vec4\()?(\w+)/.exec(sum); if (!m) return null; // a picture that turns to the eye: its middle went to the eye before
+  for (const q of [...v.matchAll(new RegExp(`\\b${m[1]}\\s*=([^;]*)`, 'g'))].reverse()) { const p = read(q[1]); if (p) return [p[0], `(${p[0]}).xy`, p[2]]; } return null;
+}
+/** A thing on wheels: round its foot it leans as the street does. Not on a deck, whose slope is not that of the ground below. */
+const leaning = (w, foot, via) => `{ vec3 hf=${foot}, hq=${w[0]}; vec2 hg=hillG(hf.xy)*uHe.w*(1.-smoothstep(.6,1.4,hf.z)); if(gl_Position.xyz!=vec3(2.)) gl_Position+=${via || 'projectionMatrix*viewMatrix'}*vec4(-hg*(hq.z-hf.z),dot(hg,hq.xy-hf.xy),0.); } `;
+const MARK = /\/\*hill:(\w+)([^*]*)\*\/\s*gl_Position\s*=/g;
+/** A vertex shader that writes its own gl_Position: the lift goes in right after it. Corners that were thrown out of the picture stay there. */
+export function lifted(v) {
+  let out = '', at = 0, any = false, m; MARK.lastIndex = 0; while ((m = MARK.exec(v))) {
+    const [, mode, args] = m; if (mode === 'none') continue; /* no place in the city */ let i = MARK.lastIndex, d = 0; for (; i < v.length && (d || v[i] !== ';'); i++) if (v[i] === '(') d++; else if (v[i] === ')') d--; const w = whereOf(v.slice(MARK.lastIndex, i), v.slice(0, m.index)) || [], a = args.trim(), via = w[2]; any = true; if (!a && !w[0]) throw new Error(`hills: no place in ${v.slice(m.index, i).slice(0, 120)}`);
+    out += `${v.slice(at, m.index)}${v.slice(m.index, i + 1)} ${mode === 'tilt' ? leaning(w, a, via) : ''}{ vHill=${liftOf(mode, a, w[0], w[1] || (w[0] ? `(${w[0]}).xy` : undefined))}; if(gl_Position.xyz!=vec3(2.)) gl_Position+=${via ? `${via.trim()}[2]` : 'projectionMatrix*viewMatrix[2]'}*vHill; }`; at = i + 1;
+  } return any ? out + v.slice(at) : null;
+}
+/** Puts text before the program itself: behind #version, #extension and what three.js wants first. */
+const front = (s, t) => (/^\s*precision\b/.test(s) ? s.replace(/^\s*(precision[^;]*;\s*)+/, (q) => `${q}\n${t}`) : `${t}${s}`);
+// herds that know their places themselves, not by a matrix: the number that holds the foot
+const SEATS = [[/attribute vec4 pA, pC/, 'stand (modelMatrix*vec4(pA.xy,0.,1.)).xy'], [/attribute vec4 sA, sB/, 'stand (modelMatrix*vec4(sA.xy,0.,1.)).xy'], [/attribute vec4 cell, seat, tone/, 'stand (modelMatrix*vec4(seat.xy,0.,1.)).xy'], [/attribute vec4 (aBone, aWeight, aTan, )?aAnim, aBody/, 'legs']];
+/** Both texts of a program on the hills, or the same when it has nothing to do with them. */
+export function onHills(s, word = '') {
+  let v = lifted(s.vertexShader), f = s.fragmentShader; const own = !!v;
+  if (!v && s.vertexShader.includes('#include <project_vertex>')) {
+    word ||= SEATS.find((q) => q[0].test(s.vertexShader))?.[1] || ''; const [mode = '', ...rest] = word.split(' '), args = rest.join(' '), herd = '(\n#if defined(USE_BATCHING)||defined(USE_INSTANCING)\n 1\n#else\n 0\n#endif\n)'; let how;
+    if (!mode) how = `\n#if defined(USE_BATCHING)||defined(USE_INSTANCING)\n vHill=${liftOf('stand', '', 'hq.xyz', 'ho.xy')};\n#else\n vHill=${liftOf('drape', '', 'hq.xyz')}; hs=1.;\n#endif\n`; else how = ` vHill=${liftOf(mode, args, 'hq.xyz', 'ho.xy')};${mode === 'drape' ? ' hs=1.;' : ''}${mode === 'tilt' ? ` { vec2 hg=hillG(ho.xy)*uHe.w*(1.-smoothstep(.6,1.4,ho.z)); hd=vec3(-hg*(hq.z-ho.z),dot(hg,hq.xy-ho.xy)); vec3 hn=inverseTransformDirection(vNormal,viewMatrix); vNormal=normalize((viewMatrix*vec4(hn.xy-hg*hn.z,hn.z+dot(hg,hn.xy),0.)).xyz); }` : ''}`;
+    v = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+{ vec4 hq=vec4(transformed,1.), ho=vec4(0.,0.,0.,1.); vec3 hd=vec3(0.); float hs=0.;
+#ifdef USE_BATCHING
+ hq=batchingMatrix*hq; ho=batchingMatrix*ho;
+#endif
+#ifdef USE_INSTANCING
+ hq=instanceMatrix*hq; ho=instanceMatrix*ho;
+#endif
+ hq=modelMatrix*hq; ho=modelMatrix*ho;${how}
+ hd.z+=vHill; vec4 he=viewMatrix*vec4(hd,0.); mvPosition+=he; gl_Position+=projectionMatrix*he; vHill=hd.z; vHillG=hs>0.?hillG(hq.xy)*uHe.w:vec2(0.); }`);
+    if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <lights_physical_fragment>', '{ vec3 hn=inverseTransformDirection(normal,viewMatrix); normal=normalize((viewMatrix*vec4(hn.xy-vHillG*hn.z,hn.z,0.)).xyz); }\n#include <lights_physical_fragment>'); // ground on a slope looks up at right angles to it: that is what makes a hill lighter on one side
+  }
+  if (!v) return false; f = looking(f); // a number that goes to the fragments costs one of the few places there: only where it is read
+  const need = (n, t) => (new RegExp(`\\b${n}\\b`).test(f) ? `varying ${t} ${n};\n` : ''), A = need('vHill', 'float'), G = need('vHillG', 'vec2'); s.vertexShader = front(v, `${GLSL_HILL}${A || 'float vHill;\n'}${G || (own ? '' : 'vec2 vHillG;\n')}`); s.fragmentShader = front(f, A + G); if (/\buEyeW\b/.test(v) && !/uniform\s+vec3[^;]*\buEyeW\b/.test(v)) { s.vertexShader = front(s.vertexShader, 'uniform vec3 uEyeW;\n'); s.uniforms.uEyeW = W.uEyeW; } Object.assign(s.uniforms, HILL); return true;
+}
+const done = new WeakSet();
+/** Lets one material stand on the hills. After everybody else has had his turn with it: whatever they wrote is read here. */
+export function hill(m) {
+  if (!hills.on || !m || done.has(m)) return m; done.add(m); const own = Object.prototype.hasOwnProperty, prev = own.call(m, 'onBeforeCompile') ? m.onBeforeCompile : null, key = own.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : null, word = m.userData?.hill || '';
+  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); onHills(s, m.userData?.hill || ''); }; m.customProgramCacheKey = () => `hill ${word}|${key ? key.call(m) : prev ? prev.toString() : ''}`; m.needsUpdate = true; return m;
+}
+
+/** The passes that work out a place from the depth of the picture and ask the flat fields about it (rays in the haze, light that comes back): the ground is taken off again. */
+export function hillPass(m) {
+  if (!hills.on || !m?.fragmentShader) return m; const f = m.fragmentShader, g = f.replace('w=uEyeW+D*z, P=', 'w=flatAt(uEyeW+D*z), P=').replace('g=seen(w);', 'g=seen(flatAt(w));');
+  if (g !== f) { m.fragmentShader = `${GLSL_HILL}vec3 flatAt(vec3 w){ return w-vec3(0.,0.,hillLift(hillAt(w.xy))); }\n${g}`; Object.assign(m.uniforms, HILL); } return m;
+}
+
+// ------------------------------------------------------------------ the numbers of the moment
+const texture = (a, n) => { const t = new THREE.DataTexture(a, n, n, THREE.RedIntegerFormat, THREE.ShortType); t.internalFormat = 'R16I'; t.unpackAlignment = 2; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+/** The window of heights round the eye, and the height that is 0 in the picture. */
+export function createHills({ base, on }) {
+  hills.start({ base, on }); const cells = hills.on ? new Int16Array(N * N) : null, slots = new Array(B * B).fill(''), near = hills.on ? texture(cells, N) : null, SIZE = CELL * CELLS; let far = null, ax = 1e9, ay = 0, last = null, lx = 0, ly = 0; if (near) HILL.uHn.value = near; if (near) HILL.uHf.value = texture(new Int16Array(4), 2);
+  /** One street tile into its place. A tile that does not exist (open water) gets the far heights. */
+  function put(X, Y, t) {
+    const sx = ((X % B) + B) % B, sy = ((Y % B) + B) % B, x0 = sx * CELLS, y0 = sy * CELLS; if (t) for (let j = 0; j < CELLS; j++) cells.set(t.h.subarray((j + 1) * RING + 1, (j + 1) * RING + 1 + CELLS), (y0 + j) * N + x0);
+    else { const ox = X * SIZE - OFFSET[0], oy = Y * SIZE - OFFSET[1]; for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) cells[(y0 + j) * N + x0 + i] = Math.round(hills.wide(ox + i * CELL, oy + j * CELL) / STEP); } near.needsUpdate = true;
+  }
+  const R = MELT[1] + 30, lo = (v) => floor((v - R) / SIZE), hi = (v) => floor((v + R) / SIZE);
+  function look(x, y) {
+    if (!hills.on) return; if (abs(x - ax) + abs(y - ay) > 40) { ax = x; ay = y; hills.around(x, y).catch(() => { ax = 1e9; }); }
+    const f = hills.region; if (f && f !== far) { far = f; HILL.uHf.value.dispose(); HILL.uHf.value = texture(f.h, f.n); HILL.uHg.value.set(f.x, f.y, 1 / f.cell, f.n); slots.fill(''); }
+    if (!far) return; const X = x + OFFSET[0], Y = y + OFFSET[1], X0 = B * floor((floor(X / SIZE) - 2) / B), Y0 = B * floor((floor(Y / SIZE) - 2) / B); HILL.uHo.value.set(X0 * SIZE - OFFSET[0], Y0 * SIZE - OFFSET[1], 1 / CELL, STEP / (2 * CELL));
+    for (let i = lo(X); i <= hi(X); i++) for (let j = lo(Y); j <= hi(Y); j++) { const t = hills.square(i, j), k = (((j % B) + B) % B) * B + (((i % B) + B) % B), id = `${i},${j},${t ? 1 : 0}`; if (slots[k] === id) continue; slots[k] = id; put(i, j, t); }
+  }
+  return {
+    look,
+    /** Is the ground known for r metres round a place? */
+    ready: (x, y, r = 120) => !hills.on || (!!hills.region && hills.settled(x, y, r)),
+    /** Before the picture, after whoever holds the camera has placed it over a flat city: which height is 0 (the ground under the player, eased just as player.js eases his height, so that the sum is even on a deck over a bank),
+     *  and the lens stays out of the slope behind him. ride: he sits in something that is drawn rigid around the eye. under: in a station, where there are no hills. */
+    follow(me, cam, dt, { ride = false, under = false } = {}) {
+      if (!hills.on) return; look(me.x, me.y); hills.eye(me.x, me.y); const h = hills.h(me.x, me.y), e = HILL.uHe.value; if (last === null || ride || under || hypot(me.x - lx, me.y - ly) > 6) last = h; else last += (h - last) * (1 - exp(-(me.grounded ? 14 : 30) * dt)); lx = me.x; ly = me.y;
+      e.set(me.x, me.y, last, under ? 0 : 1); if (under) return; const g = hills.h(cam.position.x, cam.position.y) - last + (ride ? 0.2 : 0.38); if (cam.position.z < g && me.z > -1 && cam.position.z > g - 4) { cam.position.z = g; cam.updateMatrixWorld(true); }
+    },
+    /** He moves in the flat city; who flies or walks on a deck keeps his height over the sea. */
+    carry(me, x, y) { if (hills.on && (!me.grounded || abs(me.z) > 0.5)) me.z += hills.h(x, y) - hills.h(me.x, me.y); },
+    dispose() { near?.dispose(); HILL.uHf.value?.dispose(); },
+  };
+}
+
+// ------------------------------------------------------------------ what is in the picture
+let was = null; const C = new THREE.Vector3();
+/** While `on`, whoever asks a camera's frustum asks about the hills: the ball round a thing is lifted by the ground under it, and grows by the slope. three.js itself asks through here. */
+export function seeing(on) {
+  if (!hills.on || !HILL.uHe.value.w) on = false; if (on && !was) { was = THREE.Frustum.prototype.intersectsSphere; THREE.Frustum.prototype.intersectsSphere = function (s) { if (!(s.radius < 1e6)) return true; C.copy(s.center); const e = HILL.uHe.value, r = s.radius; C.z += hills.h(C.x, C.y) - e.z; const P = this.planes, R = r * 1.25 + 0.5; for (let i = 0; i < 6; i++) if (P[i].distanceToPoint(C) < -R) return false; return true; }; }
+  else if (!on && was) { THREE.Frustum.prototype.intersectsSphere = was; was = null; }
+}
+/** By how much a thing at x, y stands higher in the picture than in the flat city. */
+export const liftAt = (x, y) => { const e = HILL.uHe.value; return e.w ? hills.h(x, y) - e.z : 0; };

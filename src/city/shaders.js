@@ -37,7 +37,10 @@ void main(){
   foot=step(.5,uCutK.z); cut=own.x>-32700.?cutAt(own*modelMatrix[0][0]+modelMatrix[3].xy):mark<-1.5?0.:mark<-.5?foot:mark>1.5?1.-foot:0.; // -32767: a great bridge, which has a model of its own on foot, near and far; -32764 and -32763: seen on foot only
   if(foot>.5&&mark>-.5&&mark<3.5&&(mod(mark,2.)<.5||w.z>.01)) w.z+=own.y*.1; vW=w.xyz; /* bridges hang high on foot: see landmarks.js */ vTop=position4.w*modelMatrix[2][2];
   vU=wall*.01; vN=nor.xyz/127.; vH=floor(nor.xy/8.); vC=look.rgb/255.; vC*=vC; float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; vSeed=nor.w; vStyle=look.a-128.*small;
-  /*hill:level*/gl_Position=projectionMatrix*w;
+#ifdef HILL_AT
+  float hb=mark<4.5?hillAt(w.xy):hillAt(own*modelMatrix[0][0]+modelMatrix[3].xy); if(w.z<.3&&mark>4.5) w.z+=min(0.,hillAt(w.xy)-hb)-.4; // level at the height of its middle, the walls go down to the ground
+#endif
+  /*hill:level hb*/gl_Position=projectionMatrix*w;
   if(cut>mix(.8,.3,small)) gl_Position=vec4(2.,2.,2.,1.); // the new layer draws this building: every corner to one point outside the picture
 }`;
 
