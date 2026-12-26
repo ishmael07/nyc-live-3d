@@ -184,3 +184,9 @@ test('on a street that rises or falls the soles lie on it: they do not hang over
     for (let n = 0; n < 60 * 14; n++) { speed(s, v, 5, 1 / 60); s.x += s.speed / 60; s.z = G(s.x); m.update(1 / 60, s, row); if (n < 90) continue; const P = SOLE().map(([b, x, y]) => { const p = spot(row, b, [x, y, 0], 0, build); return s.z + p[2] - G(s.x + p[0]); }); m.feet.forEach((f, i) => { if (!f.on) return; const lo = Math.min(...P.slice(i * 3, i * 3 + 3)); gaps.push(lo); deep = Math.min(deep, lo); }); }
     gaps.sort((a, b) => a - b); const mid = gaps[gaps.length >> 1], most = gaps[Math.floor(gaps.length * 0.95)]; assert.ok(Math.abs(mid) < 0.003 && most < 0.008, `${g * 100} % at ${v} m/s: ${(mid * 1000).toFixed(1)} mm over the street, now and then ${(most * 1000).toFixed(1)}`); assert.ok(deep > -0.008, `${g * 100} %: ${(deep * -1000).toFixed(1)} mm in the street`); }
 }));
+test('whoever starts in the middle of a step, or is stopped and set going again, has his feet under him and not at the zero of the map', () => {
+  const X = -335, Y = -1202; for (const z of [0.15, 6.2]) for (const v of [0.6, 1.3, 3.4]) for (const again of [false, true]) for (let ph = 0; ph < 1; ph += 0.05) {
+    const m = createMotion({ h: 1, seed: 1 }), out = new Float32Array(ROW), s = { x: X, y: Y, z, heading: 0.7, speed: v, vz: 0, mode: '', style: 'walk', ground: () => z, near: 1 }, step = (dt) => { s.x += Math.cos(s.heading) * s.speed * dt; s.y += Math.sin(s.heading) * s.speed * dt; m.update(dt, s, out, 0); };
+    if (again) { for (let i = 0; i < 20; i++) step(1 / 30); m.reset(); s.x += 40; } m.phase = ph; for (let i = 0; i < 40; i++) { step(1 / 30); if (again && i === 6) s.speed = 0; if (again && i === 22) s.speed = v; for (const f of m.feet) assert.ok(Math.hypot(f.x - s.x, f.y - s.y) < 1.3 && Math.abs(f.z - z) < 0.5, `phase ${ph.toFixed(2)}, ${v} m/s, picture ${i}${again ? ', started again' : ''}: a foot is ${Math.hypot(f.x - s.x, f.y - s.y).toFixed(1)} m away`); }
+  }
+});
