@@ -18,3 +18,6 @@ test('who has gone makes room for others, and whoever stands in front of the len
   const o = world(), b = createBreath({ low: true, ...o, temp: () => -2 }), run = (a, e) => { for (let t = a; t < e; t += 0.1) { for (const p of o.people.walkers.list) if (!p.left) p.at = t; b.update({ t, dt: 0.1, env: { night: 1 } }, false); } }; run(0, 6); const first = b.slots.map((s) => s.p); assert.ok(first.includes(o.people.walkers.list[0])); o.people.walkers.list[0].left = true; o.people.walkers.list[1].gone = 1; run(6, 14);
   assert.ok(!b.slots.some((s) => s.p === o.people.walkers.list[0]), 'his place is free'); const i = b.slots.findIndex((s) => s.p === o.people.walkers.list[1]); assert.ok(i > 0 && b.group.children[0].geometry.attributes.go.getZ(i) === 0); b.dispose();
 });
+test('a breath is thin: the face behind it is seen, even where all its balls lie one over the other in the sun', () => {
+  const o = world(), b = createBreath({ low: false, ...o, temp: () => -3 }), [, a, k] = b.group.children[0].material.vertexShader.match(/\*\((\.\d+)-(\.\d+)\*j\)\*smoothstep/).map(Number); let through = 1; for (let j = 0; j < 4; j++) through *= 1 - (a - k * j); assert.ok(through > 0.4, `${through}`); assert.ok(through < 0.65, 'and it is seen'); b.dispose();
+});
