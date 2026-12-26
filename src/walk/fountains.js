@@ -6,6 +6,8 @@ import { litSteam } from './gfx/steam.js';
 import { W } from './shade.js';
 import { Mason, material, surface, sculpt, carver } from './icons/kit.js';
 import { FOUNTAINS } from './basins.js';
+import { setCut } from './gfx/cut.js';
+import { hills } from '../height.js';
 
 const { PI, sqrt, sin, cos, hypot, min, max } = Math, TAU = PI * 2, KERB = 0.15, SUNK = -0.28, NEAR = 170, SEG = 13;
 export { FOUNTAINS };
@@ -79,12 +81,17 @@ function raised(M, f, dry) {
 /** The monument of 1892 on Columbus Circle: 76 feet of grey granite with ships' bows of bronze on the shaft and a figure of marble that looks south. */
 function column(M, G) {
   const n = M.near, B = surface('fo bronze', { kind: 'paint', c: '#4b5147', metal: 0.55, rough: 0.5 }), W1 = surface('fo marble', { tone: 14, kind: 'stone', c: '#cfcac0', block: [0, 0], jw: 0, relief: 0.2, rough: 0.7, soot: 0.3 }), sq = (h) => [-h, -h, h, -h, h, h, -h, h]; M.push(0, 0, 0, -2.08).use(G);
-  for (let i = 0; i < 4; i++) { const h = 3.7 - i * 0.42; M.box(-h, -h, i * 0.34, h, h, i * 0.34 + 0.34, 'b'); }
+  for (let i = 0; i < 4; i++) { const h = 3.7 - i * 0.42; M.box(-h, -h, i ? i * 0.34 : -0.7, h, h, i * 0.34 + 0.34, 'b'); }
   M.sweep(sq(1.75), [[0, 1.36], [0.35, 1.36], [0.35, 1.7], [0.1, 1.95], [0, 2.1], [0, 6.2], [0.12, 6.35], [0.4, 6.6], [0.42, 6.85], [0.1, 7.1]], { closed: true }).cap(sq(1.75), 7.1).box(-1.25, -1.25, 7.1, 1.25, 1.25, 8.1, 'b');
   M.turn(n ? [[1.2, 8.1], [1.2, 8.35], [1.02, 8.5], [0.98, 8.75], [0.86, 8.85], [0.76, 16.6], [0.86, 16.7], [0.8, 16.85], [1.08, 17.35], [1.15, 17.5]] : [[1.1, 8.1], [0.88, 8.8], [0.76, 16.6], [1.15, 17.5]], n ? 20 : 8, {}).box(-1.2, -1.2, 17.5, 1.2, 1.2, 17.85, 'b').turn([[0.8, 17.85], [0.72, 18.7], [0.8, 18.75], [0, 18.75]], n ? 14 : 6, {});
   M.use(B); for (const z of [10.6, 12.9, 15.2]) for (const s of [1, -1]) { M.push(0, 0, z, s > 0 ? 0 : PI); if (n) M.tri([1.75, 0, 0.42], [0.7, 0.42, 0.3], [0.7, -0.42, 0.3]).tri([1.75, 0, 0.42], [0.7, 0, -0.42], [0.7, 0.42, 0.3]).tri([1.75, 0, 0.42], [0.7, -0.42, 0.3], [0.7, 0, -0.42]); else M.box(0.6, -0.2, -0.2, 1.5, 0.2, 0.3, 'b'); M.pop(); }
   M.use(W1); if (!n) { M.turn([[0.55, 18.75], [0.42, 21], [0.5, 22.2], [0, 23.1]], 6).pop(); return; }
   M.push(0, 0, 18.75).figure(sculpt([['rod', 0.05, 0.25, 0.05, 0.02, 0.2, 2.1, 0.26, 0.3], ['rod', 0.3, -0.28, 0.05, 0.08, -0.2, 2.1, 0.24, 0.3], ['rod', -0.3, 0, 0.2, -0.12, 0, 3.0, 0.34, 0.4], ['egg', 0.02, 0, 2.6, 0.36, 0.44, 0.62], ['egg', 0, 0, 3.15, 0.3, 0.56, 0.24], ['rod', 0.02, 0, 3.2, 0.05, 0, 3.6, 0.17, 0.16], ['egg', 0.08, 0, 3.86, 0.25, 0.21, 0.3], ['egg', 0.02, 0, 4.12, 0.28, 0.3, 0.1], ['rod', 0, 0.55, 3.1, 0.12, 0.72, 2.4, 0.15, 0.13], ['rod', 0.12, 0.72, 2.4, 0.42, 0.5, 2.15, 0.13, 0.1], ['rod', 0, -0.55, 3.1, 0.1, -0.68, 2.35, 0.15, 0.13], ['rod', 0.1, -0.68, 2.35, 0.36, -0.62, 1.8, 0.12, 0.1]], { n: M.low ? 16 : 24, k: 0.12 })).pop().pop();
+}
+
+/** Columbus Circle is wide and lies on a slope: on the hills its walls follow the ground they stand on (the monument in the middle stands 0.6 m higher), or they would hang over the water. P: x, y, z of every corner, from the middle. */
+export function bed(P, f) {
+  const [X, Y] = f.at, mid = hills.true(X, Y); for (let i = 0; i < P.length; i += 3) { const d = hypot(P[i], P[i + 1]); if (d < f.inner - 1) continue; const k = (d > (f.inner + f.r) / 2 ? max(d, f.r + 0.2) : min(d, f.inner)) / d; P[i + 2] += hills.true(X + P[i] * k, Y + P[i + 1] * k) - mid; } return P;
 }
 
 /** Where the falling water makes foam: [how far it reaches, how far round the middle, middle of a ring of its own], metres. */
@@ -98,16 +105,20 @@ const VERT = `attribute vec4 seat, way; uniform float uTime, uPool; uniform vec3
   FOAMF = `uniform vec3 uC, uFoam, uGlow; uniform vec2 uRing; uniform float uTime; varying vec2 vU; float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
     void main(){ float r=length(vU)*uFoam.z; vec2 d=vU/max(length(vU),1e-3), p=vU*uFoam.z-d*uTime*.35; float n=vn(p*3.)*.4+vn(p*9.+uTime)*.35+vn(p*23.-uTime*1.7)*.25, k=max(1.-smoothstep(.2,1.,r/uRing.x),.0)+.7*exp(-pow((r-uRing.y)*2.6,2.)), a=smoothstep(.62-.5*k,1.-.42*k,n)*min(1.,k*1.6); if(a<.01) discard; gl_FragColor=vec4(uC,a*.8); gl_FragColor.rgb=gl_FragColor.rgb*1.35+uGlow; }`;
 
+/** The outline within which the plain blocks of the old city go. */
+export const foldOf = (f) => Float32Array.from({ length: 24 }, (_, i) => f.at[i & 1] + f.fold * (i & 1 ? sin : cos)(((i >> 1) / 12) * TAU));
 export function createFountains({ low = false } = {}) {
+  for (const f of FOUNTAINS) if (f.fold) setCut(`fountain ${f.name}`, [[foldOf(f)]]); // at Columbus Circle: a plain block as high as the monument
   const group = new THREE.Group(), list = FOUNTAINS.map((f) => ({ f, mesh: null, dry: null, jobs: null, kind: -1 })), jobs = [];
   const g = new THREE.InstancedBufferGeometry(), P = [], I = []; for (let i = 0; i <= SEG; i++) { P.push(-1, i / SEG, 0, 1, i / SEG, 0); if (i) I.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const store = new THREE.InstancedInterleavedBuffer(new Float32Array(8 * MOST), 8); g.setAttribute('seat', new THREE.InterleavedBufferAttribute(store, 4, 0)); g.setAttribute('way', new THREE.InterleavedBufferAttribute(store, 4, 4)); g.instanceCount = 0;
   const m = litSteam(new THREE.ShaderMaterial({ name: 'fountains', side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uTime: W.uTime, uPool: { value: SUNK }, uEye: { value: new THREE.Vector3() }, uBlow: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } }, vertexShader: VERT, fragmentShader: FRAG })), water = new THREE.Mesh(g, m); water.frustumCulled = false; water.renderOrder = 21; water.visible = false; group.add(water); const fm = litSteam(new THREE.ShaderMaterial({ name: 'fountain foam', transparent: true, depthWrite: false, uniforms: { uTime: W.uTime, uPool: m.uniforms.uPool, uC: m.uniforms.uC, uGlow: m.uniforms.uGlow, uFoam: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector2(2, -9) } }, vertexShader: FOAMV, fragmentShader: FOAMF })), foam = new THREE.Mesh(new THREE.CircleGeometry(1, 24), fm); foam.frustumCulled = false; foam.renderOrder = 20; foam.visible = false; group.add(foam); let on = null, wait = 0;
   const free = (e) => { if (e.mesh) { e.mesh.removeFromParent(); e.mesh.geometry.dispose(); e.mesh = null; } e.jobs = null; e.kind = -1; };
   /** One level of the stone: what has to be carved first a few milliseconds a frame, as with the famous buildings. */
   function build(e, kind, dry) {
+    if (e.f.arcs && hills.on && !hills.settled(...e.f.at, 40)) return false;
     const near = kind === 0, M = new Mason({ near, low }); if (near && !e.jobs) { carver.jobs = e.jobs = []; try { stoneOf(M, e.f, dry); } finally { carver.jobs = null; } e.keys = e.jobs.map((q) => q[0]); if (e.jobs.length) return false; }
     if (near && e.jobs.length) { const t = performance.now(); while (e.jobs.length && performance.now() - t < 3) if (carver.step(e.jobs[0])) e.jobs.shift(); return false; }
-    const N = new Mason({ near, low }); stoneOf(N, e.f, dry); if (near) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; } const q = new THREE.Mesh(N.done(), material({ low })); q.position.set(e.f.at[0], e.f.at[1], KERB); q.castShadow = q.receiveShadow = true; q.userData.cast = 0b0011; q.name = `fountain ${e.f.name}`; const old = e.mesh; e.mesh = q; e.kind = kind; e.dry = dry; group.add(q); if (old) { old.removeFromParent(); old.geometry.dispose(); } return true;
+    const N = new Mason({ near, low }); stoneOf(N, e.f, dry); if (near) { for (const q of e.keys) carver.done.delete(q); e.jobs = null; } const g1 = N.done(); if (e.f.arcs && hills.on) { bed(g1.attributes.position.array, e.f); g1.computeBoundingSphere(); g1.computeBoundingBox(); } const q = new THREE.Mesh(g1, material({ low })); q.position.set(e.f.at[0], e.f.at[1], KERB); q.castShadow = q.receiveShadow = true; q.userData.cast = 0b0011; q.name = `fountain ${e.f.name}`; const old = e.mesh; e.mesh = q; e.kind = kind; e.dry = dry; group.add(q); if (old) { old.removeFromParent(); old.geometry.dispose(); } return true;
   }
   return {
     group, mat: m, list, get jets() { return g.instanceCount; },

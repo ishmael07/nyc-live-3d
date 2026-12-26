@@ -1,4 +1,5 @@
 // Fountains: when they run, where their water lands, how big their stone is.
+import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -6,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dayOf } from '../src/year.js';
 
 registerHooks({ load(url, ctx, next) { return url.endsWith('.json') ? { format: 'module', shortCircuit: true, source: `export default ${readFileSync(new URL(url), 'utf8')}` } : next(url, ctx); } }); // Vite reads .json as a module, node does not
-const { FOUNTAINS, MOST, jetsOf, flight, runs, running, stoneOf } = await import('../src/walk/fountains.js'), { basins, inBasin } = await import('../src/walk/basins.js'), { Mason } = await import('../src/walk/icons/kit.js');
+const { FOUNTAINS, MOST, jetsOf, flight, runs, running, stoneOf, bed, foldOf } = await import('../src/walk/fountains.js'), { basins, inBasin } = await import('../src/walk/basins.js'), { Mason } = await import('../src/walk/icons/kit.js');
 
 test('the fountains run from April to October and stand still in the cold', () => {
   for (const [m, d, on] of [[0, 25, false], [2, 20, false], [3, 18, true], [6, 15, true], [9, 30, true], [10, 5, false], [11, 26, false]]) assert.equal(runs(dayOf(m, d)), on, `${m + 1}/${d}`); { const by = (n) => FOUNTAINS.find((f) => f.name === n); assert.ok(running(by('Bryant Park'), 20, 1), 'runs through snow and ice'); assert.ok(!running(by('City Hall Park'), 20, 0) && running(by('City Hall Park'), 200, 0) && !running(by('City Hall Park'), 110, 0.6)); }
@@ -32,4 +33,10 @@ test('the stone of Columbus Circle and City Hall Park lies on the shore of the w
   const { PMTiles } = await import('pmtiles'), { decodeTile, tileAt } = await import('../src/walk/tile.js'), b = readFileSync(new URL('../public/data/map/basemap.pmtiles', import.meta.url)), P = new PMTiles({ getKey: () => 'x', getBytes: async (o, l) => ({ data: b.buffer.slice(b.byteOffset + o, b.byteOffset + o + l) }) });
   for (const [n, N] of [['Columbus Circle', 3], ['City Hall Park', 1]]) { const f = FOUNTAINS.find((q) => q.name === n), [tx, ty] = tileAt(...f.at), t = decodeTile((await P.getZxy(15, tx, ty)).data, tx, ty), L = t.water.map((w) => w.rings[0]).filter((r) => Math.hypot(r[0] + t.x0 - f.at[0], r[1] + t.y0 - f.at[1]) < 40); assert.equal(L.length, N, n);
     for (const r of L) for (let i = 0; i < r.length; i += 2) { const x = r[i] + t.x0 - f.at[0], y = r[i + 1] + t.y0 - f.at[1]; let off; if (f.arcs) { const d = Math.hypot(x, y), a = Math.atan2(y, x), e = Math.min(...f.arcs.flat().map((q) => Math.abs(Math.atan2(Math.sin(a - q), Math.cos(a - q))))) * d; off = Math.min(Math.abs(d - f.r), Math.abs(d - f.inner), e); } else { const c = Math.cos(f.side), s = Math.sin(f.side), u = Math.abs(x * c + y * s), v = Math.abs(y * c - x * s), m = Math.max(u, v), k = Math.min(u, v); off = Math.min(Math.abs(m - f.half), Math.abs(Math.hypot(m - (f.r - f.bay), k) - f.bay), Math.abs(k - f.bay)); } assert.ok(off < 0.75, `${n}: ${off.toFixed(2)} m at ${x.toFixed(1)}, ${y.toFixed(1)}`); } }
+});
+test('Columbus Circle on the hills: its walls stand on the ground they run over, the monument on its own, and the plain block of the old city is folded away', async () => {
+  globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) }; const { hills } = await import('../src/height.js'), f = FOUNTAINS.find((q) => q.arcs);
+  hills.start({ on: true, base: 'http://x/data/map/' }); await hills.around(...f.at); assert.ok(hills.settled(...f.at, 40)); const mid = hills.true(...f.at);
+  try { for (const near of [true, false]) { const M = new Mason({ near, low: false }); stoneOf(M, f, false); const P = M.done().attributes.position.array, was = P.slice(); bed(P, f); let off = 0, bare = 0; for (let i = 0; i < P.length; i += 3) { const d = Math.hypot(P[i], P[i + 1]); if (d < 9) { assert.equal(P[i + 2], was[i + 2]); continue; } const g = hills.true(f.at[0] + P[i], f.at[1] + P[i + 1]) - mid; off = Math.max(off, Math.abs(P[i + 2] - was[i + 2] - g)); bare = Math.max(bare, Math.abs(g)); } assert.ok(off < 0.12, `${off.toFixed(2)} m over the ground`); assert.ok(bare > 0.5, 'without it the test would see nothing'); } } finally { hills.start({ on: false }); }
+  const R = foldOf(f); for (const [x, y] of [[0, 0], [6, 3], [-5, -5]]) { let on = false; for (let a = 0, n = 12, b = 11; a < n; b = a++) if (R[a * 2 + 1] > f.at[1] + y !== R[b * 2 + 1] > f.at[1] + y && f.at[0] + x < ((R[b * 2] - R[a * 2]) * (f.at[1] + y - R[a * 2 + 1])) / (R[b * 2 + 1] - R[a * 2 + 1]) + R[a * 2]) on = !on; assert.ok(on, `${x}, ${y}`); }
 });
