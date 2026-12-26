@@ -2,12 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { city } from './fixtures/street.mjs';
-import { airOf, comfort, fits, level, nearest, off, suits } from '../src/walk/people/clothes.js';
+import { airOf, comfort, fits, frosty, level, nearest, off, suits } from '../src/walk/people/clothes.js';
 import { EVERYBODY, YOU, crowd, dressed, part, rota } from '../src/walk/people/cast.js';
 import { LOOKS } from '../src/walk/people/looks.js';
 import { onDuty } from '../src/walk/play/law/uniform.js';
 import { is } from '../src/walk/play/jobs/looks.js';
 import { COATS } from '../src/walk/people/company.js';
+import { mitts, outfitTexture, PARTS } from '../src/walk/people/skin.js';
+import { topOf, wrapOf } from '../src/walk/play/goods/wear.js';
 
 const { createPeople } = await import('../src/walk/people/index.js'), THICK = ['coat', 'parka', 'puffer'], day = (T, o = {}) => ({ T, wet: 0, sun: 1, ...o }), rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647), warmly = (l) => THICK.includes(l.top) || l.gloves || l.scarf || l.hat === 'beanie';
 test('each look knows the air it is made for', () => {
@@ -28,6 +30,12 @@ test('you yourself: a coat in the cold, none in the heat, always your own face, 
   for (const y of YOU) { const look = (d) => LOOKS.find((l) => l.file === dressed(y, d).body), cold = look('cold'), hot = look('hot'); assert.ok(THICK.includes(cold.top) || cold.top === 'jacket', `${y.name}: ${cold.id} in the cold`); assert.ok(['tee', 'shirt'].includes(hot.top) && !warmly(hot), `${y.name}: ${hot.id} in the heat`); for (const d of ['cold', 'mild', 'hot']) { const D = dressed(y, d); assert.equal(D.base, y.body.base); assert.equal(D.build, y.body.build); assert.equal(LOOKS.find((l) => l.file === D.head).base, y.body.base, `${y.name} keeps his face`); }
     const bought = { ...y, look: { ...y.look, top: 'coat' }, cols: Object.assign([...y.cols], { 2: ['#123456'], bag: y.cols.bag }) }; assert.equal(LOOKS.find((l) => l.file === dressed(bought, 'hot').body).top, 'coat'); }
 });
+test('frost: a cap where there is no hat, gloves where the hands are bare, something round the neck, and none of it on a mild day', () => {
+  assert.ok(frosty(false, -5) && !frosty(false, 3) && frosty(true, 3) && !frosty(true, 5)); const of = (f) => LOOKS.find((l) => l.file === f);
+  for (const y of YOU) { const D = dressed(y, 'cold', true), l = of(D.body); assert.ok(D.cap && D.hat, `${y.name}: something on the head`); assert.ok(l.gloves || l.mean.glove || D.mitts, `${y.name}: gloves`); assert.ok(l.scarf || ['parka', 'puffer'].includes(l.top) || D.wrap, `${y.name}: the neck`); const M = dressed(y, 'cold'), H = dressed(y, 'hot'); for (const q of [M, H]) assert.ok(!q.cap && !q.wrap && !q.mitts); }
+  const hat = { ...YOU[0], look: { ...YOU[0].look, hat: 'cap' } }; assert.equal(dressed(hat, 'cold', true).cap, null, 'your own hat stays on'); const tex = outfitTexture([{ mitts: mitts([0.1, 0.2, 0.3], 4, 2) }, {}]).image.data, G = PARTS.indexOf('glove') * 4, row = PARTS.length * 4; assert.deepEqual([...tex.slice(G, G + 4)].map((v) => +v.toFixed(3)), [0.1, 0.2, 0.3, 254]); assert.equal(tex[row + G + 3], 1);
+});
+test('a cap and a scarf are bodies without holes in their numbers, and lie where the head and the neck are', () => { for (const [g, lo, hi] of [[topOf('beanie', '#222222'), 1.64, 1.83], [wrapOf('#444444'), 1.26, 1.56]]) { const p = g.attributes.position.array; let a = 9, b = -9; for (let i = 0; i < p.length; i += 3) { assert.ok(Number.isFinite(p[i] + p[i + 1] + p[i + 2])); a = Math.min(a, p[i + 2]); b = Math.max(b, p[i + 2]); } assert.ok(a > lo && b < hi, `${a} to ${b}`); } });
 test('dogs have coats of dogs: nothing glows orange', () => { for (const h of COATS) { const c = [h >> 16, (h >> 8) & 255, h & 255], hi = Math.max(...c), lo = Math.min(...c); assert.ok((hi - lo) / Math.max(hi, 60) < 0.56, h.toString(16)); assert.ok(hi - lo < 64, h.toString(16)); } });
 
 const W = await city(-74.0107, 40.7069), view = { weather: { temp: 0, rain: 0, snow: 0, cloud: 0 }, melt() {} }, idle = () => {};

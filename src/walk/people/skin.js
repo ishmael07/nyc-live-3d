@@ -13,13 +13,18 @@ export const CLOTH = { skin: [0, 1 / 0.026, 0.5, 0, 0.8], cotton: [1, 1 / 0.016,
 
 const plain = (t, near = true) => { t.minFilter = t.magFilter = near ? THREE.NearestFilter : THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
 export const boneTexture = (rows, data = new Float32Array(WIDTH * rows * 4)) => plain(new THREE.DataTexture(data, WIDTH, rows, THREE.RGBAFormat, THREE.FloatType));
+const GLOVE = PARTS.indexOf('glove');
+/** For whoever has bare hands on his picture: gloves of a colour (linear) that are on while it is colder than T degrees. kind: 1 knitted, 2 leather. A number in the place of the glove that is read in the shader, see hands there. */
+export const mitts = ([r, g, b], T, kind = 1) => [r, g, b, 100 * kind + 50 + T];
+/** How cold the hands have it, Celsius: people/index.js moves it on in steps, so that nobody's gloves come and go with every tenth of a degree. */
+export const CHILL = { value: 12 };
 /** One row per outfit: what the colours of each part are multiplied with (linear), then in the fourth number of the first texel a number of its own for this person. rows: [{ part: [r, g, b] }] */
 export function outfitTexture(rows) {
-  const d = new Float32Array(COLS * Math.max(1, rows.length) * 4).fill(1); rows.forEach((r, i) => PARTS.forEach((p, j) => { const c = r[p]; if (c) d.set(c.slice(0, 3), (i * COLS + j) * 4); })); rows.forEach((r, i) => { d[i * COLS * 4 + 3] = r.seed ?? (i * 0.137 + 0.31) % 1; });
+  const d = new Float32Array(COLS * Math.max(1, rows.length) * 4).fill(1); rows.forEach((r, i) => PARTS.forEach((p, j) => { const c = r[p]; if (c) d.set(c.slice(0, 3), (i * COLS + j) * 4); })); rows.forEach((r, i) => { d[i * COLS * 4 + 3] = r.seed ?? (i * 0.137 + 0.31) % 1; if (r.mitts) d.set(r.mitts, (i * COLS + GLOVE) * 4); });
   return plain(new THREE.DataTexture(d, COLS, Math.max(1, rows.length), THREE.RGBAFormat, THREE.FloatType));
 }
 const MOVE = /* glsl */ `
-attribute vec4 aBone, aWeight, aTan, aAnim, aBody; attribute vec2 aPart; // aAnim: row a, row b, blend, outfit. aBody: height, width, what is in the hand, how far faded out. aPart: number of the part, thin places (skin) or how light it is there (cloth: the lining of a coat shares its picture with the outside)
+uniform float uChill; attribute vec4 aBone, aWeight, aTan, aAnim, aBody; attribute vec2 aPart; // aAnim: row a, row b, blend, outfit. aBody: height, width, what is in the hand, how far faded out. aPart: number of the part, thin places (skin) or how light it is there (cloth: the lining of a coat shares its picture with the outside)
 uniform highp sampler2D uBones, uCols; uniform float uTime; uniform vec4 uHead; vec3 gDn=vec3(0.); float gShut=0.;
 vec4 row(int x,float r){ return texelFetch(uBones,ivec2(x,int(r+.5)),0); }
 #ifdef LEAN
@@ -29,6 +34,8 @@ vec4 row(int x,float r){ return texelFetch(uBones,ivec2(x,int(r+.5)),0); }
 #endif
 void add(float b,float w,float r,inout vec4 X,inout vec4 Y,inout vec4 Z){ if(w<.002) return; int i=bone(b)*3; X+=row(i,r)*w; Y+=row(i+1,r)*w; Z+=row(i+2,r)*w; }
 void pose(out vec4 X,out vec4 Y,out vec4 Z){ X=Y=Z=vec4(0.); vec4 w=aWeight/255.; float f=aAnim.z, k=1.-f; add(aBone.x,w.x*k,aAnim.x,X,Y,Z); add(aBone.y,w.y*k,aAnim.x,X,Y,Z); add(aBone.z,w.z*k,aAnim.x,X,Y,Z); add(aBone.w,w.w*k,aAnim.x,X,Y,Z); if(f>.004){ add(aBone.x,w.x*f,aAnim.y,X,Y,Z); add(aBone.y,w.y*f,aAnim.y,X,Y,Z); add(aBone.z,w.z*f,aAnim.y,X,Y,Z); add(aBone.w,w.w*f,aAnim.y,X,Y,Z); } }
+/** How much a point belongs to a hand. */ float inHand(float b){ return step(6.5,b)*step(b,7.5)+step(9.5,b)*step(b,10.5)+step(21.5,b); }
+float hands(){ vec4 w=aWeight/255.; return clamp(w.x*inHand(aBone.x)+w.y*inHand(aBone.y)+w.z*inHand(aBone.z)+w.w*inHand(aBone.w),0.,1.); }
 vec3 put(vec4 X,vec4 Y,vec4 Z,vec3 p){ vec4 q=vec4(p,1.); return vec3(dot(X,q),dot(Y,q),dot(Z,q)); }
 vec3 turn(vec4 X,vec4 Y,vec4 Z,vec3 n){ return vec3(dot(X.xyz,n),dot(Y.xyz,n),dot(Z.xyz,n)); }
 vec3 bodySize(vec3 p){ return p*vec3(aBody.y,aBody.y,1.)*aBody.x; }
@@ -51,7 +58,7 @@ vec3 blown(vec3 n, float z, float part, float s){
   float way=uWindR.z/1248., k=hem*max(0.,dot(n.xy,l))*min(.17,.0065*v*v/(1.+.03*v*v)); k*=.62+.28*sin(6.2832*(430.*way+s)-z*7.)+.16*sin(6.2832*(710.*way+s*3.)+z*11.); return vec3(l*k,k*.28); }`;
 const PAINT = /* glsl */ `
 varying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH; // vP: place in the bind pose, thin. vT: along u (view) and which side the third axis is; eyes: the head's x axis. vE: eyes: the head's z axis. vI: number of its own, gone, part, thing in hand. vLook: lids, eyes. vC, vH: tint of the part, of the hair
-uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2], uTone[16]; uniform float uNoHead, uStrong[16];
+uniform sampler2D uMap, uNor, uMask; uniform highp sampler2DArray uWeave; uniform vec4 uSize, uLid, uLip, uKind[16]; uniform vec3 uIris, uHair, uEye[2], uTone[16]; uniform float uNoHead, uStrong[16], uChill;
 float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 /** Hair: light and dark from the picture, the colour mostly its own: a packed picture makes red and green specks in dark hair. */
 vec3 hairCol(vec3 c){ float l=dot(c,vec3(.3,.6,.1)); c=mix(c,uHair*l/max(dot(uHair,vec3(.3,.6,.1)),1e-3),.75); return mix(c,vec3(l),.3*smoothstep(1.5,2.4,c.r/max(c.g,1e-4))); } // the pictures of brown hair are redder than brown hair is
@@ -84,7 +91,13 @@ vec3 paint(){
     #endif
     a=clamp((a-.45)/max(fwidth(a)*1.4,.10)+.5,0.,1.); if(a<ignW(gl_FragCoord.xy)*.96+.02) discard; gThin=1.; if(p==4){ gRough=.7; gSpec=.3; return c*.35; } gHair=1.; gOcc=.86; gT=vec3(n*.6,1.); return (p==15?c*vC:hairCol(c)*vH)*(1.+(gSt.x-.5)*.8); }
   gOcc=t.a; if(p==5){ float f=vP.w; gOcc=.02+.62*f*f*f; gRough=.24; gSpec=.7*f*f; gT=vec3(n,1.); return c*mix(vec3(.60,.26,.22),vec3(1.),f*f); } /* the mouth: teeth behind the lips in soft shade, dark and red further back */
-  if(p<2){ gHair=p==1?1.:vU.x*uSize.x<1024.&&vP.z>1.3?smoothstep(.34,.62,m.r):0.; gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); vec4 k=uKind[0];
+  if(p==0&&vP.z<1.25&&abs(vT.w)>1.12){ // a glove: its own colour and weave, no nails, no veins
+    bool lea=vH.r>1.5; vec3 dye=lea?vH-2.:vH; vec4 k=lea?vec4(6.,23.8,.5,.02):vec4(4.,22.7,.93,.45); gT=vec3(n*.32,1.); gRough=k.z; gSheen=k.w; gSpec=lea?1.:.55; gOcc=t.a; c=dye*(.86+.28*smoothstep(.1,.45,dot(c,vec3(.3,.6,.1))));
+    #ifdef NEARBY
+      { vec4 w=texture(uWeave,vec3(q/(uSize.z*1.7)*k.y,k.x)); gT.xy+=(w.rg*2.-1.)*.85; c*=1.+(w.b-.5)*1.3; gOcc*=.75+.25*w.a; }
+    #endif
+    return c; }
+  if(p<2){ gHair=p==1?1.:vU.x*uSize.x<1024.&&vP.z>1.3?smoothstep(.34,.62,m.r):0.; gSkin=1.-gHair; c=mix(c*vC,hairCol(c)*vH,gHair); gT=vec3(n*mix(1.15,1.,gHair),1.); if(uChill<6.&&gSkin>.01&&vP.z>1.4){ /* the frost bites: the tip of the nose, the cheeks and the ears get red */ vec3 d=vP.xyz-(uEye[0]+uEye[1])*.5; float y=abs(d.y); vec3 a=vec3(d.x-.034,y,d.z+.040),b=vec3(d.x-.006,y-.042,d.z+.044); float k=max(exp(-dot(a,a)*3400.),max(.55*exp(-dot(b,b)*2400.),.6*smoothstep(.062,.076,y)*smoothstep(.05,.02,abs(d.z+.012)))); c*=mix(vec3(1.),vec3(1.12,.80,.79),k*gSkin*smoothstep(6.,-5.,uChill)); } vec4 k=uKind[0];
     #ifdef NEARBY
       if(gSkin>.01&&px<.0011){ vec2 hq=vU.x*uSize.x<1024.?q/1700.:q/(uSize.z*1.7); vec4 w=texture(uWeave,vec3(hq*k.y,k.x)); float on=gSkin*smoothstep(.0011,.00035,px); gT.xy+=(w.rg*2.-1.)*.85*on; c*=1.+(w.b-.5)*.55*on; gRough+=(1.-w.a)*.16*on; }
     #endif
@@ -100,7 +113,7 @@ vec3 paint(){
 const SUN = 'sunVis(vWpos,inverseTransformDirection(geometryNormal,viewMatrix))';
 /** u: uniforms of this body (see body.js: pictures, eyes, cloth); level: 'fine' with single hairs, pores and the weave | 'mid' the face still moves | 'lean'. Returns { mat, depth, U } */
 export function bodyMaterial(bones, outfits, u, level = 'fine') {
-  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define NEARBY\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
+  const U = { uBones: { value: bones }, uCols: { value: outfits }, uNoHead: { value: 0 }, uHat: { value: new THREE.Vector4(0, 0, 0, 0) }, uHatR: { value: new THREE.Vector3(1, 1, 1) }, uTime: W.uTime, uChill: CHILL, ...u }, mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), D = { fine: '#define NEARBY\n#define FACE\n', mid: '#define FACE\n' }[level] || '#define LEAN\n';
   /*hill:legs*/ mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, WIND);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${D}uniform vec3 uEyeW;\n${MOVE}\n${level === 'lean' ? '' : GLSL_WIND + BLOWN}\nvarying vec4 vP, vT; varying vec3 vE; varying vec2 vU; flat varying vec4 vI; flat varying vec3 vLook, vC, vH;`)
@@ -109,10 +122,10 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
           pRest=face(position,c0.a);
         #endif
         vec3 nRest=normalize(normal+gDn), objectNormal=normalize(turn(pX,pY,pZ,nRest));`)
-      .replace('#include <begin_vertex>', `vec3 transformed=bodySize(put(pX,pY,pZ,press(pRest)));${level === 'lean' ? '' : '\n transformed+=blown(objectNormal,position.z,aPart.x,c0.a);'}`)
+      .replace('#include <begin_vertex>', `vec3 transformed=bodySize(put(pX,pY,pZ,press(pRest))); vec4 mitt=vec4(0.); float inMitt=0.; if(aPart.x<.5&&position.z<1.25){ mitt=texelFetch(uCols,ivec2(14,oRow),0); if(mitt.a>20.&&mod(mitt.a,100.)-50.>uChill){ inMitt=hands(); transformed+=objectNormal*.0032*smoothstep(.35,.95,inMitt); } else mitt.a=0.; }${level === 'lean' ? '' : '\n transformed+=blown(objectNormal,position.z,aPart.x,c0.a);'}`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
-        { int part=int(aPart.x+.5); vU=uv; vP=vec4(position,aPart.y/255.); vI=vec4(c0.a,aBody.w,aPart.x,aBody.z); vC=part==0||part==5?c0.rgb:texelFetch(uCols,ivec2(part,oRow),0).rgb; vH=texelFetch(uCols,ivec2(1,oRow),0).rgb; vec4 md=row(${MOOD},aAnim.x); vLook=vec3(gShut,md.yz); mat3 V3=mat3(viewMatrix)*mat3(instanceMatrix);
-          if(part==3){ vT=vec4(V3*turn(pX,pY,pZ,vec3(1.,0.,0.)),1.); vE=V3*turn(pX,pY,pZ,vec3(0.,0.,1.)); } else { vT=vec4(V3*turn(pX,pY,pZ,aTan.xyz),aTan.w); vE=vec3(0.); } }`);
+        { int part=int(aPart.x+.5); vU=uv; vP=vec4(position,aPart.y/255.); vI=vec4(c0.a,aBody.w,aPart.x,aBody.z); vC=part==0||part==5?c0.rgb:texelFetch(uCols,ivec2(part,oRow),0).rgb; vH=texelFetch(uCols,ivec2(1,oRow),0).rgb; vec4 md=row(${MOOD},aAnim.x); vLook=vec3(gShut,md.yz); if(mitt.a>20.) vH=mitt.rgb+(mitt.a>200.?2.:0.); mat3 V3=mat3(viewMatrix)*mat3(instanceMatrix);
+          if(part==3){ vT=vec4(V3*turn(pX,pY,pZ,vec3(1.,0.,0.)),1.); vE=V3*turn(pX,pY,pZ,vec3(0.,0.,1.)); } else { vT=vec4(V3*turn(pX,pY,pZ,aTan.xyz),aTan.w*(1.+inMitt)); vE=vec3(0.); } }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${D}//PAINT`).replace('#include <color_fragment>', 'diffuseColor.rgb=paint();').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', `
         { vec3 T=normalize(vT.xyz+1e-6),Nn=normal; if(gEye>.5){ vec3 Z=normalize(vE),Y=cross(Z,T); normal=normalize(T*gBall.x+Y*gBall.y+Z*gBall.z); } else { T=normalize(T-Nn*dot(T,Nn)); vec3 Bt=cross(Nn,T)*sign(vT.w); normal=normalize(T*gT.x+Bt*gT.y+Nn*gT.z); vec3 ve=normalize(vViewPosition); float nv=dot(normal,ve); if(nv<.10) normal=normalize(normal+ve*(.10-nv)); }
@@ -128,7 +141,7 @@ export function bodyMaterial(bones, outfits, u, level = 'fine') {
             if(gSkin>.01){ // light enters the skin, spreads and comes out red: soft borders of shadow, glowing ears and nostrils
               float nl=mix(dot(normal,L),dot(nonPerturbedNormal,L),.25); vec3 wr=vec3(.064,.050,.042), soft=clamp((vec3(nl)+wr)/(1.+wr),0.,1.); soft=mix(soft,soft*soft*(3.-2.*soft),.25); vec3 v3=vec3(vis)+vec3(.016,-.001,-.005)*(4.*vis*(1.-vis)); dd0=uSunE*v3*soft*BRDF_Lambert(diffuseColor.rgb)*mix(1.,ao,.35);
               dd0+=smoothstep(.45,.95,vP.w)*sunC*pow(clamp(dot(-V,L)*.6+.4,0.,1.),2.)*vec3(.031,.0095,.0055)*(.3+diffuseColor.rgb); ds0=reflectedLight.directSpecular*.8;
-              float upz=inverseTransformDirection(normal,viewMatrix).z,hang=mix(.70,1.06,smoothstep(-.85,.55,upz)); vec3 E=reflectedLight.indirectDiffuse; E=mix(E,vec3(dot(E,vec3(.25,.65,.10))),.10); id0=E*pow(vec3(ao),vec3(.72,.94,1.))*hang; is0=reflectedLight.indirectSpecular*1.1*ao*ao*hang; }
+              float upz=inverseTransformDirection(normal,viewMatrix).z,hang=mix(.70,1.06,smoothstep(-.85,.55,upz)); vec3 E=reflectedLight.indirectDiffuse; E=mix(E,vec3(dot(E,vec3(.25,.65,.10))),.10); id0=E*pow(vec3(ao),vec3(.86,.96,1.))*hang; is0=reflectedLight.indirectSpecular*1.1*ao*ao*hang; }
             if(gHair>.01){ // two lights along each strand: a white one from its skin, a second one in its own colour from inside
               vec3 N2=normal,T0=normalize(vT.xyz-N2*dot(vT.xyz,N2)),B0=cross(N2,T0)*sign(vT.w); float th=.5*atan(gS.y,gS.x); vec3 T=T0*cos(th)+B0*sin(th), hc=diffuseColor.rgb, H=normalize(L+V), warm=mix(vec3(.75),hc/max(max(hc.r,max(hc.g,hc.b)),1e-3),.6); float s0=clamp(length(gS)*1.6,.25,1.),sh=(gSt.y-.5)*.34,gl=.35+1.3*gSt.x;
               vec3 T1=normalize(T+N2*(.09+sh)),T2=normalize(T-N2*(.17-sh)); float a1=dot(T1,H),a2=dot(T2,H),s1=pow(max(1.-a1*a1,0.),90.),s2=pow(max(1.-a2*a2,0.),18.),NL=dot(N2,L),TL=dot(T,L),lit=clamp(NL*.8+.35,0.,1.),edge=1.-clamp(dot(N2,V),0.,1.),back=pow(clamp(dot(-V,L),0.,1.),5.);

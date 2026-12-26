@@ -18,5 +18,7 @@ export const fits = (l, air, slack = 2.5) => abs(off(l, air.T)) <= slack && !(l.
 export function nearest(L, some, air, slack = 1.5) { let best = 1e9; const d = some.map((i) => abs(off(L[i], air.T)) + (L[i].hood === 2 && !(air.wet > 0.2) ? 3 : 0)); for (const v of d) best = min(best, v); return some.filter((_, k) => d[k] <= best + slack); }
 /** How you dress yourself: 'cold', 'mild' or 'hot'. was: how you are dressed now; it takes a degree more to change than to choose. */
 export function level(was, T) { const k = 1.2, a = was === 'cold' ? 11 + k : was ? 11 - k : 11, b = was === 'hot' ? 19 - k : was ? 19 + k : 19; return T < a ? 'cold' : T > b ? 'hot' : 'mild'; }
+/** Hat, gloves and a scarf come out for you when it freezes; was: whether you have them on. */
+export const frosty = (was, T) => T < (was ? 4 : 2);
 /** The air as the weather has it now (view.weather, how dark it is). */
 export function airOf(w, night = 0, out = {}) { out.T = w?.temp ?? 12; out.wet = max(min(1, (w?.rain || 0) * 1.6), min(1, (w?.snow || 0) * 1.2)); out.sun = max(0, 1 - 1.25 * (w?.cloud || 0)) * max(0, 1 - 3 * night) * (1 - min(1, 2 * (w?.fog || 0))); return out; }

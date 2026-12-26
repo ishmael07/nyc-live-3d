@@ -3,7 +3,7 @@
 // start, stop and bend, arms and head follow a moment later, standing people turn by stepping. The whole pose is kept as turns (T); leaning, looking, breathing are small angles on top of them (P).
 import * as R from './rig.js';
 import * as C from './capture.js';
-import { ARMS as STYLE, OVER, lay } from './moves.js';
+import { ARMS as STYLE, OVER, lay, warm } from './moves.js';
 import { createFace } from './face.js';
 import { hills } from '../../height.js';
 
@@ -21,7 +21,7 @@ class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 
 const spring = (k, c) => new Spring(k, c);
 /** One foot. x, y, z, yaw: where it is in the city. on: it carries weight and does not move. */
 const foot = (side) => ({ side, leg: side > 0 ? B.thighL : B.thighR, g: side > 0 ? FEET : FEET + 6, on: false, x: 0, y: 0, z: 0, yaw: 0, dyaw: 0, step: 0, px: 0, py: 0, T: 0.3, sx: 0, sy: 0, sz: 0, syaw: 0, tx: 0, ty: 0, tz: 0, u: 0, over: 0, ex: 0, ey: 0, ea: 0, low: 0, hz: 0, u0: 0.1, us: 0, sh: 0, len: 0, el: 0, ef: 0, l0: 0, f0: 0, l1: 0, f1: 0, landed: false, wx: 0, wy: 0, high: 0, f: 0, toe: 0, lift: 0, aim: 0, dx: 0, dy: 0, dq: 0, lx: 0, ly: 0, dn: false, up: 0, ga: 0, gb: 0, ta: 0, tb: 0, felt: false, far: 0, own: false, air: 1 });
-const PX = R.pose(), T2 = R.turns(), A2 = R.pose();
+const Q3 = R.pose(), PX = R.pose(), T2 = R.turns(), A2 = R.pose();
 
 /**
  * build: 'm' or 'f', whose joints (see rig.js). walk: his way of walking (WALKS in capture.js; left out: chosen by age and seed). h, wide: size of the body (1 = 1.78 m). seed: makes two people differ. age: 0 young .. 1 old. load: 0 .. 1 something heavy on the back.
@@ -59,7 +59,8 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
     [2.8, (P, k, u) => { const w = sin(u * TAU); P[B.chest * 3 + 1] -= k * 0.09; P[B.spine * 3 + 1] -= k * 0.05; P[B.armL * 3] -= k * (0.10 + 0.05 * w); P[B.armR * 3] += k * (0.10 + 0.05 * w); P[B.armL * 3 + 1] += k * 0.2; P[B.armR * 3 + 1] += k * 0.2; P[B.neck * 3 + 1] += k * 0.05; P[L3] += (0.6 - P[L3]) * k; P[R3] += (0.6 - P[R3]) * k; }], // straightens up, shoulders back
     [2.2, (P, k, u) => { const w = sin(u * TAU * 3) * (u < 0.7 ? 1 : 0); R.blend(P, B.armR, 34, -62, 30, k); R.blend(P, B.foreR, 0, -128, 30, k); R.blend(P, B.handR, 0, -14 + 9 * w, 0, k); P[B.neck * 3 + 1] += k * 0.1; P[B.head * 3 + 1] += k * 0.08; P[R3] += (0.25 - P[R3]) * k; }], // through the hair
     [6.5, (P, k) => { R.blend(P, B.armL, 10, -30, -34, k); R.blend(P, B.foreL, 0, -98, -62, k); R.blend(P, B.armR, -10, -26, 34, k); R.blend(P, B.foreR, 0, -92, 58, k); P[L3] += (0.4 - P[L3]) * k; P[R3] += (0.4 - P[R3]) * k; P[B.chest * 3 + 1] += k * 0.03; }], // arms folded
-  ];
+    [4.4, (P, k, u) => { Q3.set(P); warm(Q3, u); for (let i = 0; i < P.length; i++) P[i] += (Q3[i] - P[i]) * k; }], // breathes into the hands
+  ], USUAL_ = 8, FROST = [4, 1, 8, 7, 4, 1, 8]; // the last one is only for the frost
   const acting = (X) => ACTS[act][1](X, ease(actK), clamp(actU / ACTS[act][0], 0, 1)), arming = (X) => OVER[now](X, t, W[WALK] + W[RUN], ph, arm[now].out ? 1 : arm[now].u);
   const nothing = () => 0;
 
@@ -137,7 +138,7 @@ export function createMotion({ h = 1, wide = 1, seed = 0, sway = 1, age = 0, loa
       if (!jump) { if (wasAir) { landing = clamp(-fall, 0, 9); sink.kick(-landing * 0.72); } wasAir = false; } else { wasAir = true; fall = min(0, s.vz || 0); }
       const drop = sink.pull(s.mode === 'crouch' ? -0.13 : 0, dt), squat = clamp(-drop / 0.3, 0, 1.2) * (1 - kSit); if (squat > 0.01) { P[B.pelvis * 3 + 1] += 0.42 * squat; P[B.spine * 3 + 1] += 0.3 * squat; P[B.chest * 3 + 1] += 0.16 * squat; P[B.neck * 3 + 1] -= 0.4 * squat; P[HX] -= 0.07 * squat; const k = 1 - W[RUN], b = s.mode === 'crouch' ? -0.7 : 0.55; P[B.armL * 3 + 1] -= b * squat * k; P[B.armR * 3 + 1] -= b * squat * k; P[B.armL * 3] += 0.2 * squat * k; P[B.armR * 3] -= 0.2 * squat * k; }
       // ---- waiting
-      idle = !moving && !jump && !sit && !s.busy && !s.first && !STYLE[s.style] ? idle + dt : 0; if (act < 0 && idle > (rest.c ? 22 : 5) + (sin(t * 3.7 + seed) + 1) * 3) { act = Math.floor(dice() * (ACTS.length - 0.001)); if (rest.c) act = act % 2 ? 1 : 7; actU = 0; } if (act >= 0) { const T0 = ACTS[act][0]; actU = idle ? actU + dt : max(actU, T0); const on = actU < T0; actK += ((on ? 1 : 0) - actK) * damp(on ? 4 : 8, dt); lay(acting, T, P, 1); if (!on && actK < 0.02) { act = -1; actK = 0; idle = min(idle, 1); } }
+      idle = !moving && !jump && !sit && !s.busy && !s.first && !STYLE[s.style] ? idle + dt : 0; if (act < 0 && idle > (s.cold ? 3 : rest.c ? 22 : 5) + (sin(t * 3.7 + seed) + 1) * 3) { act = Math.floor(dice() * (USUAL_ - 0.001)); if (s.cold) act = FROST[act % FROST.length]; else if (rest.c) act = act % 2 ? 1 : 7; actU = 0; } if (act >= 0) { const T0 = ACTS[act][0]; actU = idle ? actU + dt : max(actU, T0); const on = actU < T0; actK += ((on ? 1 : 0) - actK) * damp(on ? 4 : 8, dt); lay(acting, T, P, 1); if (!on && actK < 0.02) { act = -1; actK = 0; idle = min(idle, 1); } }
       // ---- what the hands are busy with
       { const want_ = STYLE[s.style]; if (want_ && !arm[want_]) arm[want_] = { u: fresh ? 1 : 0, w: 0, w0: 0, out: 0, p: null, stale: true }; for (const k in arm) { // each comes by itself and goes from where it was when it was let go
         const a = arm[k], on = k === want_, L = C.LAYERS[k]; if (!on && a.w < 0.002) { a.u = a.w = a.w0 = a.out = 0; a.stale = true; continue; } const share = on ? 1 - whole * W[STAND] - sits * W[SIT] : 1; // a recording that shows it whole has it already
