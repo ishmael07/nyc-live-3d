@@ -11,3 +11,10 @@ export function terraces(t, F) {
   for (const q of TERRACES) { const x = q.at[0] - t.x0, y = q.at[1] - t.y0, a = Math.max(0, Math.ceil((x - q.r) / H)), b = Math.min(TN - 1, Math.floor((x + q.r) / H)), c = Math.max(0, Math.ceil((y - q.r) / H)), d = Math.min(TN - 1, Math.floor((y + q.r) / H));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * TN + i; if (F.plaza[k] > 0 && F.road[k] > 1.5 && Math.hypot(i * H - x, j * H - y) < q.r) F.plaza[k] = Math.min(1, F.plaza[k]) * q.floor; } }
 }
+/** The round basins of fountains.js (its test compares them): middle and half width. */
+export const BASINS = [[-1471.9, -1021.6, 11.66], [-654.8, 289.3, 7.11], [-2838.3, -3897.5, 6.75], [773.1, 3821, 14.12]];
+/** Their edge is a circle, as the stone round them is. The field of the water knows corners of a metre only, and between those and the stone grass looked out of the basin. */
+export function basins(t, F) {
+  for (const [X, Y, r] of BASINS) { const x = X - t.x0, y = Y - t.y0, R = r + 2, a = Math.max(0, Math.ceil((x - R) / H)), b = Math.min(TN - 1, Math.floor((x + R) / H)), c = Math.max(0, Math.ceil((y - R) / H)), d = Math.min(TN - 1, Math.floor((y + R) / H));
+    for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * TN + i, e = Math.hypot(i * H - x, j * H - y); if (e > R) continue; F.green[k] = 0; F.plaza[k] = Math.max(1, F.plaza[k]); F.wet[k] = Math.max(0, Math.min(1, 0.5 - (e - r + 0.1) / H)); F.hasWater = true; } }
+}
