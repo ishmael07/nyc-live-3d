@@ -26,5 +26,5 @@ hunt() {
     echo "[$((SECONDS-T1)) s] $id"
   done 3< /tmp/hunt.$$; rm -f /tmp/hunt.$$; errs
 }
-step() { T=110 ev "const H=globalThis.__h, __hour=(h)=>{ w.relight=()=>{ __envm.updateEnv(new Date(Date.UTC(2026,11,24,5,0)+h*36e5)); w.__rl(); }; w.relight(); }; $1" | cut -c1-700; }   # one thing the page does, with the hunter as H
+step() { T=${ST:-150} ev "const H=globalThis.__h, __hour=(h)=>{ w.relight=()=>{ __envm.updateEnv(new Date(Date.UTC(2026,11,24,5,0)+h*36e5)); w.__rl(); }; w.relight(); }; $1" | cut -c1-700; }   # one thing the page does, with the hunter as H
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
