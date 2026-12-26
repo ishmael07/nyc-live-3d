@@ -33,7 +33,11 @@ export function createWeather({ view, low, dates = year, clock = daytime, report
     `varying vec2 q; varying float a; varying vec3 vC; ${SEEN} void main(){ if (hid()) discard; float k = ${snow ? 'smoothstep(1., .3, length(vec2(q.x, q.y*2.-1.)))*.95' : '(1.-abs(q.x))*(1.-abs(q.y*2.-1.))*.8'}; gl_FragColor = vec4(min(vC, vec3(1.)), a*k); }`, snow ? (wide > 1 ? NS / 2 : NS) : ND, 20);
   const splash = low ? null : mesh(`attribute vec4 seed; uniform vec3 uEye; uniform float uT, uK; uniform highp sampler2D tDepth; varying vec2 q; varying float a, f; ${COVER}
       void main(){ float life = .16 + .1*seed.w, n = uT/life + seed.z*9., k = floor(n); f = n - k; vec2 h = fract(vec2(sin(k*12.9898 + seed.x*78.233), sin(k*39.346 + seed.y*11.135))*43758.5453), B = vec2(18.); vec3 p = vec3(mod(h*B - uEye.xy + B*.5, B) - B*.5 + uEye.xy, .15);
-        q = position.xy; a = 0.; for (int i = 0; i < 2; i++) { p.z = i == 0 ? .15 : .01; vec4 c = projectionMatrix*viewMatrix*vec4(p, 1.); vec3 s = c.xyz/c.w*.5 + .5; if (c.w > .3 && s.x > 0. && s.x < 1. && s.y > 0. && s.y < 1.) { float g = textureLod(tDepth, s.xy, 0.).r; float t = length(p - uEye), z = projectionMatrix[3][2]/(g*2. - 1. + projectionMatrix[2][2]); if (abs(z - c.w) < .08 + t*.014) { a = uK*smoothstep(9., 5., t); break; } } }
+        q = position.xy; a = 0.; for (int i = 0; i < 2; i++) { p.z = i == 0 ? .15 : .01; vec4 c = projectionMatrix*viewMatrix*vec4(p, 1.);
+#ifdef HILL_AT
+ c += projectionMatrix*viewMatrix[2]*hillLift(hillAt(p.xy));
+#endif
+ vec3 s = c.xyz/c.w*.5 + .5; if (c.w > .3 && s.x > 0. && s.x < 1. && s.y > 0. && s.y < 1.) { float g = textureLod(tDepth, s.xy, 0.).r; float t = length(p - uEye), z = projectionMatrix[3][2]/(g*2. - 1. + projectionMatrix[2][2]); if (abs(z - c.w) < .08 + t*.014) { a = uK*smoothstep(9., 5., t); break; } } }
         if (a > .01) a *= open(p + vec3(0.,0.,.1)); vec3 r = normalize(cross(p - uEye, vec3(0.,0.,1.))); float w = (.010 + .030*f)*(.7 + .6*seed.w); p += r*position.x*w + vec3(0.,0.,1.)*position.y*w*1.1*(1. - .5*f); /*hill:drape*/gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); if (a < .01) gl_Position = vec4(2.,2.,2.,1.); }`,
     `uniform vec3 uCol; varying vec2 q; varying float a, f; void main(){ vec2 p = vec2(q.x, q.y*1.05); float r = length(p), k = smoothstep(.22,.0,abs(r-.72))*step(.02,q.y); gl_FragColor = vec4(uCol, a*k*(1.-f)*.55); }`, 700, 21);
   // The cone of light under the lamps further off: its own flakes and drops, for the loose ones above only fill the air a few steps around you.
