@@ -6,7 +6,7 @@ import { SHEET } from './shape.js';
 
 export const BOXES = 8; // so many cars and people near the player throw shade and light in a tube
 const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
-void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; /*hill:level*/gl_Position=projectionMatrix*viewMatrix*w; }`;
+void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; /*hill:drape w.xy*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 const COMMON = /* glsl */ `varying vec3 vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK; uniform sampler2D uSign; uniform float uLow;
 // the last three: concrete, a parapet, a wall, a floor. Old concrete in a city throws back a fifth to a third of the light; with more a wall in the winter sun burnt out to cream beside its own shade
 vec3 tint(float a){ return a<.5?vec3(.265,.275,.300):a<1.5?vec3(.135,.175,.155):a<2.5?vec3(.165,.200,.180):a<3.5?vec3(.150,.185,.170):a<4.5?vec3(.200,.215,.205):a<5.5?vec3(.115,.070,.050):a<6.5?vec3(.270,.263,.252):a<7.5?vec3(.195,.190,.182):vec3(.190,.185,.177); }

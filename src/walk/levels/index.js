@@ -2,18 +2,20 @@
 import * as THREE from 'three';
 import { decompressSync } from 'fflate';
 import { address } from '../assets/index.js';
-import { decks } from '../../city/spans.js';
+import { decks, along, BRIDGES, CROSSINGS } from '../../city/spans.js';
 import { W } from '../shade.js';
 import { RM } from '../play/rooms/light.js';
 import { parse, whole, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
-import { Bag, build, portal, arch, stations, feetOf, K, LINING, cell } from './shape.js';
+import { Bag, build, portal, arch, stations, feetOf, shelf, K, LINING, cell } from './shape.js'; import { trueHeights, applyRoad, applySpan, applyHouse, settle } from './true.js';
 import { materials, createSigns, LOOK, BOXES } from './look.js';
 import { graphOf } from './graph.js';
-import { createTurn } from './jersey.js'; import { central } from './central.js';
+import { createTurn } from './jersey.js'; import { central, spot } from './central.js'; import { hills } from '../../height.js';
 const { min, max, abs, hypot, floor, sin, cos } = Math, CELL = 128, LONG = 64;
 async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try { return await new Response(new Response(z).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { const d = decompressSync(new Uint8Array(z)); return d.buffer.slice(d.byteOffset, d.byteOffset + d.length); } }
 /** Four tries, each with an end, like for the pieces of the map (city/source.js): what is missing here is missing for the whole visit, and no street is built before. */
 export async function load(url, wait = 250) { for (let k = 0; ; k++) { const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 12000 + 6000 * k); try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`levels.bin: ${r.status}`); return await r.arrayBuffer(); } catch (e) { if (k >= 3) throw e; } finally { clearTimeout(late); } await new Promise((r) => setTimeout(r, wait * 2.2 ** k)); } }
+/** On the hills every road that does not lie on the ground gets its true height (true.js). */
+export async function truly(E) { const D = await trueHeights(); if (!D) return E; const door = spot(0, -24); await hills.around(...door, 400).catch(() => 0); const at = hills.true(...door), B = new Map([...BRIDGES, ...CROSSINGS].map((b) => [b.key, b])); for (const e of E) { if (e.bridge) applySpan(e, B.get(e.bridge), along); else if (e.hall) applyHouse(e, at); else if (D.roads.has(e.i)) { shelf(e); applyRoad(e, D.roads.get(e.i)); } } return E; }
 /** Lets the picture go on while a long job runs: takes 3 ms at a time. */
 function calm() { let t = performance.now(); return async () => { if (performance.now() - t < 3) return; await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }; }
 
@@ -47,7 +49,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   };
   api.ready = (async () => {
     try {
-      const pause = calm(), E = whole(await parse(await unzip(await load(address('walk/levels.bin'))), pause), decks(), central()), signs = E.signs; await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
+      const pause = calm(), E = whole(await parse(await unzip(await load(address('walk/levels.bin'))), pause), decks(), central()), signs = E.signs; await truly(E); await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs;
       const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [], tolls: [] })); c.parts.push(e, a, b); return c; };
       for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
       for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }
@@ -59,10 +61,11 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   // ---------------------------------------------------------------- near and far pieces
   const mesh = (bag, mat, c, name) => { if (!bag.c) return null; const d = bag.done(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('kind', new THREE.BufferAttribute(d.kind, 4)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('ext', new THREE.BufferAttribute(d.ext, 4)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); for (let i = 0; i < d.pos.length; i += 3) { d.pos[i] -= c.x; d.pos[i + 1] -= c.y; } g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.position.set(c.x, c.y, 0); m.name = name; m.visible = false; m.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.userData.still = true; group.add(m); return m; };
   function wipe(c, k) { const m = c[k]; if (!m) return; for (const n of ['road', 'deep']) if (m[n]) { m[n].removeFromParent(); m[n].geometry.dispose(); } for (const id of m.green || []) S.drop(id); lamps?.drop?.(`levels ${c.q} ${k}`); c[k] = null; }
+  const fit = (e, a, b, r0, d0) => { if (!e.Z) return; settle(job.bags.road.p, r0, e, a, b); settle(job.bags.deep.p, d0, e, a, b); };
   /** Works on one cell for some milliseconds; true when it is done. */
   function work(ms) {
-    const t0 = performance.now(), { c, near } = job; while (job.i < c.parts.length) { const e = c.parts[job.i], a = c.parts[job.i + 1], b = c.parts[job.i + 2]; job.i += 3; build(job.bags, e, a, b, near, low); if (e.far) fronts(e, a, b, near); if (performance.now() - t0 > ms) return false; }
-    if (near) for (const [e, s, name, ref] of c.signs) gantry(job.bags.road, e, s, name, ref); if (near) for (const [e, s] of c.tolls) toll(job.bags.road, e, s); const m = { road: mesh(job.bags.road, M.open, c, `raised ${c.q}`), deep: mesh(job.bags.deep, M.deep, c, `tunnel ${c.q}`), green: job.green }; if (m.road) { m.road.castShadow = m.road.receiveShadow = true; m.road.userData.cast = 0b1111; } wipe(c, near ? 'near' : 'far'); c[near ? 'near' : 'far'] = m; if (near && job.lights.length && lamps) lamps.add(`levels ${c.q} near`, job.lights); return true;
+    const t0 = performance.now(), { c, near } = job; while (job.i < c.parts.length) { const e = c.parts[job.i], a = c.parts[job.i + 1], b = c.parts[job.i + 2]; job.i += 3; const r0 = job.bags.road.c, d0 = job.bags.deep.c; build(job.bags, e, a, b, near, low); if (e.far) fronts(e, a, b, near); fit(e, a, b, r0, d0); if (performance.now() - t0 > ms) return false; }
+    if (near) for (const [e, s, name, ref] of c.signs) { const r0 = job.bags.road.c; gantry(job.bags.road, e, s, name, ref); fit(e, s, s, r0, 1e9); } if (near) for (const [e, s] of c.tolls) { const r0 = job.bags.road.c; toll(job.bags.road, e, s); fit(e, s, s, r0, 1e9); } const m = { road: mesh(job.bags.road, M.open, c, `raised ${c.q}`), deep: mesh(job.bags.deep, M.deep, c, `tunnel ${c.q}`), green: job.green }; if (m.road) { m.road.castShadow = m.road.receiveShadow = true; m.road.userData.cast = 0b1111; } wipe(c, near ? 'near' : 'far'); c[near ? 'near' : 'far'] = m; if (near && job.lights.length && lamps) lamps.add(`levels ${c.q} near`, job.lights); return true;
   }
   /** The stone fronts at the ends of a tunnel that lie in this piece, and the lamps on the parapets of a viaduct. */
   function fronts(e, a, b) { for (let k = 0; k < e.x.length; k++) { const s = e.s[k]; if (s < a - 0.01 || s > b + 0.01 || (s >= b - 0.01 && b < e.len - 0.01) || e.far[k] > 0.01) continue; const l = k > 0 && (e.f[k - 1] & 7) === TUBE, r = k < e.f.length && (e.f[k] & 7) === TUBE; if (l === r || (e.z[k] > -2.4 && !e.house)) continue; const T = stations(e, max(0, s - 0.5), min(e.len, s + 0.5), 1), q = T.reduce((p, v) => (abs(v.s - s) < abs(p.s - s) ? v : p)); const end = l ? 1 : -1; if (e.house) { arch(job.bags.road, e, { ...q, far: 200 }, end); continue; } portal(job.bags.road, e, { ...q, far: 200 }, end, [beyond(e, q, end, 1), beyond(e, q, end, -1)]); plates(job.bags.road, e, q, l ? 1 : -1); } }
@@ -94,7 +97,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   }
   function frame(dt) {
     const x = me.x, y = me.y, z = me.z; beat++; if (hypot(x - scanX, y - scanY) > 14 || (!want.length && !job && beat % 90 === 0)) { scanX = x; scanY = y; scan(x, y); }
-    if (!job && want.length) { const [, c, near] = want.shift(); job = { c, near, i: 0, bags: { road: new Bag(), deep: new Bag() }, green: [], lights: [] }; job.bags.road.lights = job.lights; } if (job && work(low ? 2.5 : 3)) job = null;
+    if (!job && want.length && hills.on && !hills.settled(want[0][1].x, want[0][1].y, CELL)) want.push(want.shift()); /* the ground there first */ else if (!job && want.length) { const [, c, near] = want.shift(); job = { c, near, i: 0, bags: { road: new Bag(), deep: new Bag() }, green: [], lights: [] }; job.bags.road.lights = job.lights; } if (job && work(low ? 2.5 : 3)) job = null;
     const r = net.at(x, y, z), under = r && r.kind === TUBE && (r.z < -2 || r.e.house) ? r : null, far = under ? mouth(r.e, r.k, r.s) : 0; inTube = under ? r.e : null; api.dark = under ? min(1, far / 85) : 0; const mouthward = under ? 0.34 + 0.66 * min(1, far / 45) : 0.11; /* the eye: seen from the sunlit street a tunnel is a dark hole with a row of lamps, inside it grows bright within a second or two */ eye += (mouthward - eye) * (beat < 3 || abs(mouthward - eye) > 0.8 ? 1 : min(1, dt * 1.5)); { const n = W.uDark.value; LOOK.uPower.value = 0.62 * eye * (1 - n) + 0.34 * n; } const e = inTube, T = LINING[e?.tag || 0]; LOOK.uRow.value.set(T.step, T.long, T.in, 0);
     const down = z < -1.2; for (const c of cells.values()) { if (!c.near && !c.far) continue; const n = !!c.near && c.d < NEAR + (c.near.shown ? 12 : 0), F = c.far, N = c.near; if (N) { N.shown = n; if (N.road) N.road.visible = n && !api.deep; if (N.deep) N.deep.visible = n && (down || mouthNear(c, x, y)); } if (F) { const v = !n && c.d < FAR; if (F.road) F.road.visible = v && !api.deep; if (F.deep) F.deep.visible = v && (down ? c.d < 420 : c.d < 150); } }
     if (under) boxes(x, y, z); box(under, x, y); turn.update(dt, under);

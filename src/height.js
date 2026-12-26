@@ -110,6 +110,8 @@ export const hills = {
   square: (X, Y) => tiles.get(key(X, N - 1 - Y)) || null, get region() { return far; },
   settled(x, y, r = 100) { for (let i = floor((x + AX - r) / SIZE); i <= floor((x + AX + r) / SIZE); i++) for (let j = floor((y + AY - r) / SIZE); j <= floor((y + AY + r) / SIZE); j++) if (!none.has(key(i, N - 1 - j)) && !tiles.has(key(i, N - 1 - j))) return false; return true; },
   wide: (x, y) => coarse(x, y),
+  /** The fine ground, NaN where it is not there yet. */
+  near: (x, y) => (hills.on ? fine(x, y) : NaN),
   /** The square as it was read: for the texture of the shader and for the walls and stairs in it. */
   tile: (tx, ty) => tiles.get(key(tx, ty)) || null,
   feet(tx, ty) { if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = feet.get(k); if (p) return p; p = open('feet.pmtiles').getZxy(Z, tx, ty).then((r) => (r ? readFeet(r.data) : null)); feet.set(k, p); while (feet.size > KEEP) feet.delete(feet.keys().next().value); return forget(feet, k, p); },

@@ -1,0 +1,52 @@
+// The true heights of what does not lie on the ground: raised roads, cuts, tunnels, the great bridges, the elevated. From public/data/map/decks.bin (scripts/18_decks.*), only read while the hills are on.
+// Every line keeps two numbers at each point. Z: its height over the sea, straight from point to point. z: the height above the ground there, as the flat city counts, for whoever only wants to know "raised or not".
+// The height above the ground at any place is Z less the ground of that place (above()): so a deck stays level while the ground below it rises and falls.
+import { gunzipSync } from 'fflate';
+import { hills } from '../../height.js';
+import { dataUrl } from '../../city/source.js';
+import { BRIDGES, CROSSINGS } from '../../city/spans.js';
+import { GROUND } from './net.js';
+const { max, min, abs, hypot } = Math;
+/** The file as it comes out of the sum: { roads: number -> line, rails: name -> line, bridges: key -> { t, Z, z } }. A line: k (corner it lies behind), t (how far to the next, 0..1), Z, z, f. */
+export function readDecks(u) {
+  let p = 0; const v = () => { let r = 0, s = 1, b; do { b = u[p++]; r += (b & 127) * s; s *= 128; } while (b > 127); return r; }, zig = (n) => { const a = new Float32Array(n); let s = 0; for (let i = 0; i < n; i++) { const q = v(); s += q & 1 ? -(q + 1) / 2 : q / 2; a[i] = s / 50; } return a; }, text = () => { const n = v(), s = new TextDecoder().decode(u.subarray(p, p + n)); p += n; return s; };
+  if (v() !== 0x4b || v() !== 1) throw new Error('No heights of roads in this file'); const out = { roads: new Map(), rails: new Map(), bridges: new Map() }; let m = v();
+  while (m--) {
+    const kind = v(), id = kind ? text() : v(), n = v(); if (kind === 2) { out.bridges.set(id, { t: zig(n), Z: zig(n), z: zig(n) }); continue; }
+    const corners = v(), k = new Uint16Array(n); let s = 0; for (let i = 0; i < n; i++) k[i] = s += v(); const t = new Float32Array(n); for (let i = 0; i < n; i++) t[i] = u[p++] / 255; const Z = zig(n), z = zig(n), f = kind ? null : u.slice(p, (p += n)); (kind ? out.rails : out.roads).set(id, { corners, k, t, Z, z, f });
+  }
+  return out;
+}
+let asked = null;
+/** Once for everybody; null while the city is flat. */
+export function trueHeights(base = null) {
+  if (!hills.on) return Promise.resolve(null); if (!asked) { const p = (asked = (async () => { const r = await fetch(dataUrl(new URL('decks.bin', base || hills.plain().base).href)); if (!r.ok) throw new Error(`decks.bin: ${r.status}`); let u = new Uint8Array(await r.arrayBuffer()); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); const D = readDecks(u); spans(D); return D; })()); p.catch(() => { asked = null; }); } return asked;
+}
+/** For the tests. */
+export function give(bytes) { const D = readDecks(bytes); spans(D); asked = Promise.resolve(D); return D; }
+/** The great bridges: b.over(t) = height of the lower roadway over the sea, b.clear(t): over the ground or the water below its middle. */
+function spans(D) { for (const b of [...BRIDGES, ...CROSSINGS]) { const q = D.bridges.get(b.key); if (!q) continue; const read = (V) => { let at = 0; return (t) => { const T = q.t, n = T.length; if (t <= T[0]) return V[0]; if (t >= T[n - 1]) return V[n - 1]; while (at > 0 && T[at] > t) at--; while (at < n - 2 && T[at + 1] < t) at++; return V[at] + ((V[at + 1] - V[at]) * (t - T[at])) / (T[at + 1] - T[at]); }; }; b.over = read(q.Z); b.clear = read(q.z); } }
+/** How high over the ground at x, y something lies that is Z metres over the sea. far: what to say where the ground is not known yet. */
+export const above = (Z, x, y, far) => { const g = hills.near(x, y); return g === g ? Z - g : far; };
+/** A road of the flat city gets its true heights: more points, the same line, the same length. */
+export function applyRoad(e, q) {
+  const n = q.k.length, X = new Float32Array(n), Y = new Float32Array(n), S = new Float32Array(n), side = new Uint8Array(max(1, n - 1)); if (q.corners !== e.x.length) return false;
+  for (let i = 0; i < n; i++) { const k = q.k[i], t = q.t[i], b = min(e.x.length - 1, k + 1); X[i] = e.x[k] + (e.x[b] - e.x[k]) * t; Y[i] = e.y[k] + (e.y[b] - e.y[k]) * t; S[i] = e.s[k] + (e.s[b] - e.s[k]) * t; if (i < n - 1) side[i] = (e.f[min(k, e.f.length - 1)] & ~7) | (q.f[i] & 7); }
+  Object.assign(e, { x: X, y: Y, s: S, z: q.z, Z: q.Z, f: side }); return done(e);
+}
+/** Roads that lie on a house or lead up to one (Park Avenue round the terminal): level at the height of its door, at their ends on the street. at: the ground at that door. */
+export function applyHouse(e, at) { const n = e.x.length, Z = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { const h = hills.true(e.x[i], e.y[i]), t = max(0, min(1, e.z[i] / 4)), w = t * t * (3 - 2 * t); z[i] = e.z[i] + (at - h) * w; Z[i] = z[i] + h; } e.z = z; e.Z = Z; return done(e); }
+/** A carriageway of a great bridge: as far over the sea as the bridge, and as far over its lower roadway as before. */
+export function applySpan(e, b, along) { if (!b?.over) return false; const n = e.x.length, Z = new Float32Array(n), o = [0, 0]; for (let i = 0; i < n; i++) { along(b, e.x[i], e.y[i], o); const up = e.z[i] - b.deck(o[0]); Z[i] = b.over(o[0]) + up; e.z[i] = b.clear(o[0]) + up; } e.Z = Z; return done(e); }
+function done(e) { let lo = 1e9, hi = -1e9; for (const z of e.z) { lo = min(lo, z); hi = max(hi, z); } e.lo = lo; e.hi = hi; e.flat = e.f.every((f) => (f & 7) === GROUND); return true; }
+/** A track: [x, y, z, ...] with the true heights, F: the same with the height over the sea. */
+export function applyRail(f, q) { const n = q.k.length, m = f.length / 3, o = new Array(n * 3), F = new Float32Array(n); if (m !== q.corners) return null; for (let i = 0; i < n; i++) { const a = q.k[i] * 3, b = min(m - 1, q.k[i] + 1) * 3, t = q.t[i]; o[i * 3] = f[a] + (f[b] - f[a]) * t; o[i * 3 + 1] = f[a + 1] + (f[b + 1] - f[a + 1]) * t; o[i * 3 + 2] = q.z[i]; F[i] = q.Z[i]; } return { f: o, F }; }
+/** Corners that hang on a deck were built as if the ground under them were level with that under the middle of the road: here each gets the ground of its own place back, those on the ground none of it, those between a part.
+ *  p: numbers of a mesh, x y z each; from: the first corner; e: the road, a..b: which part of it. */
+export function settle(p, from, e, a, b) {
+  if (!e.Z) return; const n = e.x.length; let k0 = 0, k1 = n - 2; while (k0 < n - 2 && e.s[k0 + 1] < a - 30) k0++; while (k1 > k0 && e.s[k1] > b + 30) k1--;
+  for (let i = from * 3; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1]; let d = 1e18, cx = x, cy = y, Z = 0; for (let k = k0; k <= k1; k++) { const dx = e.x[k + 1] - e.x[k], dy = e.y[k + 1] - e.y[k], t = max(0, min(1, ((x - e.x[k]) * dx + (y - e.y[k]) * dy) / (dx * dx + dy * dy || 1))), qx = e.x[k] + dx * t, qy = e.y[k] + dy * t, D = (qx - x) ** 2 + (qy - y) ** 2; if (D < d) { d = D; cx = qx; cy = qy; Z = e.Z[k] + (e.Z[k + 1] - e.Z[k]) * t; } }
+    if (d > 1600) continue; const hc = hills.true(cx, cy), hv = hills.true(x, y), r = Z - hc, z = p[i + 2]; if (abs(r) > 0.1 && abs(z) < 0.02) { p[i + 2] = z - 0.35; continue; } /* what stands on the ground goes a little into it: between two corners the ground may dip */ const w = abs(r) < 0.6 ? 1 : r > 0 ? min(1, max(0, z / max(0.05, r - 1.6 > 0.4 ? r - 1.6 : r - 0.05))) : z >= 0 ? 0 : min(1, z / (r < -7 ? r + 5.5 : r + 0.05)); if (w > 0) p[i + 2] = z + (hc - hv) * w;
+  }
+}

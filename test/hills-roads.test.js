@@ -1,0 +1,58 @@
+// The raised roads, cuts, tunnels and great bridges on the hills: true heights, no step where two pieces meet, room below, level decks, feet on the ground.
+import './lib/hook.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { PMTiles } from 'pmtiles';
+import { OX, OY, MERC_PER_M } from '../src/geo.js';
+import { hills } from '../src/height.js';
+import { parse, whole, createNet, link, GROUND, PIERS, FILL, CUT, ROOF, TUBE, GHOST, DEEP } from '../src/walk/levels/net.js';
+import { Bag, build, feetOf } from '../src/walk/levels/shape.js';
+import { graphOf, rise } from '../src/walk/levels/graph.js';
+import { central, spot } from '../src/walk/levels/central.js';
+import { give, settle } from '../src/walk/levels/true.js';
+import { decks, BRIDGES, CROSSINGS } from '../src/city/spans.js';
+
+const { truly } = await import('../src/walk/levels/index.js');
+const { abs, hypot, max, min } = Math, at = (p) => new URL(`../public/data/${p}`, import.meta.url), S = 1 / 32768 / MERC_PER_M;
+class Disk { constructor(f) { this.f = fs.openSync(f, 'r'); this.n = f.href; } getKey() { return this.n; } async getBytes(o, n) { const b = Buffer.alloc(n), k = fs.readSync(this.f, b, 0, n, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + k) }; } }
+hills.start({ on: true, files: { 'height.pmtiles': new PMTiles(new Disk(at('map/height.pmtiles'))) }, far: fs.readFileSync(at('map/height-far.bin')) });
+const sq = (x, y) => [Math.floor((x + OX / MERC_PER_M) / S), 32767 - Math.floor((y + (1 - OY) / MERC_PER_M) / S)], land = async (x, y) => { const [a, b] = sq(x, y); for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) await hills.load(a + i, b + j); };
+const D = give(gunzipSync(fs.readFileSync(at('map/decks.bin')))), RAW = await parse(gunzipSync(fs.readFileSync(at('walk/levels.bin')))), E = await truly(whole(RAW, decks(), central())); await link(E); const net = await createNet(E);
+
+test('every raised road has its height over the sea', () => {
+  let n = 0; for (const e of E) { if (e.flat && !e.Z) continue; assert.ok(e.Z, `${e.name} ${e.i}`); assert.equal(e.Z.length, e.x.length); assert.ok(e.Z.every(Number.isFinite)); n++; } assert.ok(n > 4000); assert.ok(D.rails.size > 400);
+});
+test('where two pieces meet there is no step', () => {
+  let n = 0; const bad = []; for (const e of E) { if (e.bridge || !e.Z) continue; const m = e.x.length - 1; for (const [q, k] of e.next || []) { if (!q.Z || q.bridge) continue; const j = k ? q.x.length - 1 : 0, tube = (e.f[m - 1] & 7) >= TUBE || (q.f[k ? j - 1 : 0] & 7) >= TUBE; n++; const d = abs(q.Z[j] - e.Z[m]); if (d > (tube ? 0.7 : 0.06)) bad.push(`${e.name || e.ref} ${e.i} ${d.toFixed(2)} at ${e.x[m] | 0},${e.y[m] | 0}`); } } assert.ok(n > 4000); assert.ok(bad.length < 6, `${bad.length} of ${n}: ${bad.slice(0, 10).join('; ')}`);
+});
+test('no road is steeper than a truck climbs, but for some short ramps', () => {
+  let long = 0, steep = 0; const L = []; for (const e of E) { if (!e.Z || e.ghost || e.hall) continue; for (let k = 0; k < e.f.length; k++) { const l = e.s[k + 1] - e.s[k], g = abs(e.Z[k + 1] - e.Z[k]) / l; long += l; if (g > 0.13) { steep += l; if (l > 3) L.push([g, `${e.name || 'ramp'} ${e.i} ${(g * 100) | 0} % ${l | 0} m at ${e.x[k] | 0},${e.y[k] | 0}`]); } } } L.sort((a, b) => b[0] - a[0]); assert.ok(steep / long < 0.004, `${((steep / long) * 100).toFixed(2)} % of the way: ${L.slice(0, 12).map((q) => q[1]).join('; ')}`);
+});
+/** [x, y] of places with their ground: over the Cross Bronx cut, the Gowanus, the BQE at Brooklyn Heights, the FDR, the Major Deegan. */
+const SPOTS = [['Cross Bronx', 6850, 11200], ['Gowanus', -1700, -8000], ['Brooklyn.Queens', -1480, -4800], ['FDR', 900, -1500], ['Major Deegan', 4300, 9000], ['Henry Hudson', 2900, 12400], ['Long Island Exp', 5000, 200], ['Bruckner', 6200, 7200]];
+const close = (name, x, y) => { const r = new RegExp(name); let b = null, d = 1e9; for (const e of E) if (r.test(e.name) && !e.flat && !e.ghost && e.Z) for (let k = 0; k < e.x.length; k++) { const q = hypot(e.x[k] - x, e.y[k] - y); if (q < d && abs(e.z[k]) > 3) { d = q; b = [e, k]; } } return b; };
+test('decks are straight and level across, their piers and walls reach the ground', async () => {
+  for (const [name, x, y] of SPOTS) {
+    const [e0, k0] = close(name, x, y); await land(e0.x[k0], e0.y[k0]); const near = E.filter((e) => e.Z && !e.flat && !e.ghost && !e.bridge && hypot(max(e.x0 - e0.x[k0], 0, e0.x[k0] - e.x1), max(e.y0 - e0.y[k0], 0, e0.y[k0] - e.y1)) < 200).slice(0, 14); let n = 0, road = 0;
+    for (const e of near) { const a = 0, b = min(e.len, 200), B = { road: new Bag(), deep: new Bag() }; build(B, e, a, b, true, false); for (const M of [B.road, B.deep]) { settle(M.p, 0, e, a, b);
+      for (let i = 0; i < M.c; i++) { const X = M.p[i * 3], Y = M.p[i * 3 + 1], z = M.p[i * 3 + 2] + hills.true(X, Y); assert.ok(Number.isFinite(z)); if (M.k[i * 4] !== 0) continue; /* the roadway */ const s = M.u[i * 2]; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < s - 1e-3) k++; const Z = e.Z[k] + ((e.Z[k + 1] - e.Z[k]) * (s - e.s[k])) / (e.s[k + 1] - e.s[k]); if (abs(Z - hills.true(e.x[k], e.y[k])) < 1.5 || (e.f[k] & 7) === GROUND) continue; road = max(road, abs(z - Z)); n++; } } }
+    assert.ok(n > 4, `${name}: ${n}`); assert.ok(road < 0.45, `${name}: the roadway lies ${road.toFixed(2)} m off`);
+  }
+});
+test('a car on a deck feels the deck, not the ground below it', async () => {
+  const o = [0, 0], G = await graphOf(net); for (const [name, x, y] of SPOTS) {
+    const [e, k] = close(name, x, y); await land(e.x[k], e.y[k]); let last = null, jump = 0, off = 0, n = 0; for (let s = max(0, e.s[k] - 60); s < min(e.len, e.s[k] + 60); s += 0.5) {
+      let j = 0; while (j < e.f.length - 1 && e.s[j + 1] <= s) j++; const t = (s - e.s[j]) / (e.s[j + 1] - e.s[j]), X = e.x[j] + (e.x[j + 1] - e.x[j]) * t, Y = e.y[j] + (e.y[j + 1] - e.y[j]) * t, Z = e.Z[j] + (e.Z[j + 1] - e.Z[j]) * t, r = net.at(X, Y, Z - hills.true(X, Y), e.i); if (!r) continue; const z = r.z + hills.true(X, Y); n++; off = max(off, abs(z - Z)); if (last !== null) jump = max(jump, abs(z - last - (r.climb || 0) * 0.5)); last = z;
+      const g = G.edges.find((q) => q && q.i === e.i) || G.edges[e.i]; if (g?.Z && g.len && abs(g.len - e.len) < 0.1) { rise(g, s, o); assert.ok(abs(o[0] + hills.true(X, Y) - Z) < 0.06, `${name}: the traffic at ${s}: ${o[0] + hills.true(X, Y)} for ${Z}`); }
+    } assert.ok(n > 12, `${name} ${n}`); assert.ok(off < 0.3, `${name}: ${off.toFixed(2)} m off`); assert.ok(jump < 0.08, `${name}: a jump of ${jump.toFixed(2)} m`);
+  }
+});
+test('Park Avenue is level round the terminal', async () => {
+  const H = E.filter((e) => e.hall); assert.ok(H.length >= 5); const [x, y] = spot(0, -24); await land(x, y); const L = []; for (const e of H) for (let k = 0; k < e.x.length; k++) if (e.Z[k] > e.Z.at(-1) - 99 && hypot(e.x[k] - x, e.y[k] - y) < 90 && hypot(e.x[k] - x, e.y[k] - y) < 90) L.push(e.Z[k]); assert.ok(L.length > 10); assert.ok(max(...L) - min(...L) < 1.3, `${min(...L)} to ${max(...L)}`);
+});
+test('the great bridges stand at their height over the sea', () => {
+  const Z = (k, t) => [...BRIDGES, ...CROSSINGS].find((b) => b.key === k).over(t); const top = (k) => { let m = 0; for (let t = -900; t < 900; t += 10) m = max(m, Z(k, t)); return m; };
+  for (const [k, lo, hi] of [['brooklyn', 38, 47], ['manhattan', 39, 48]]) assert.ok(top(k) > lo && top(k) < hi, `${k}: ${top(k).toFixed(1)} m`);
+});
