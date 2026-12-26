@@ -49,7 +49,7 @@ export function createForecast({ time, pace = () => 1, year = null, report = nul
         if (w === 'snow' && G === 'auto' && P.depth[1] < 0.05) { P.swe = [6, 6]; P.depth = [0.06, 0.06]; P.age = 1; P.since = 0; P.fell = 0.04; P.water = max(P.water, 0.25); P.salt = 0.5; } if (w === 'rain') P.water = max(P.water, 0.6);
       } else go(auto(w) ? hours : dt / 60, w, G, t);
       if (told) { told = false; if (auto(w) && !ago && (G === 'auto' || G === 'none')) ago = past(t, real, snowy(t)); }
-      if (ago) { for (let i = 0; i < 40; i++) if (ago.next().done) { const a = ago; ago = null; if (abs(t - a.t) > 2 * HOUR) ago = past(t, real, snowy(t)); else { P = a.P; if (G === 'none') clear(P); } break; } }
+      if (ago) { for (let i = 0; i < 60; i++) if (ago.next().done) { const a = ago; ago = null; if (abs(t - a.t) > 2 * HOUR) ago = past(t, real, snowy(t)); else { P = a.P; if (G === 'none') clear(P); } break; } }
       Object.assign(N, { cloud: clamp(q.cloud), rain: pour(q.rain), snow: flurry(q.snow), fog: clamp(q.fog), ice: q.ice, front: q.front, mean: q.wind, gust: q.gust, from: q.from, T: q.T, damp: q.damp, haze: q.haze || 0, thunder: N.anger > 0.02, word: w }); if (N.rain < 0.02) N.rain = 0; if (N.snow < 0.02) N.snow = 0;
       N.wet = clamp(max(P.water / 0.5, N.rain * 3)); if (N.fog > 0.5) N.wet = max(N.wet, 0.3 * N.fog); N.white = clamp((0.6 * P.depth[0] + 0.4 * P.depth[1]) / 0.03); if (N.snow > 0.05 && N.white > 0.2) N.wet = max(N.wet, 0.3); // slush
       N.sun = P.depth[0]; N.shade = P.depth[1]; N.age = ageOf(P); N.dirt = P.dirt; N.since = min(999, P.since); N.bank = bankOf(P); N.black = P.ice; N.salt = P.salt; N.water = P.water;
