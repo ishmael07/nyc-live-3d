@@ -2,6 +2,7 @@
 import { openTiles } from '../city/source.js';
 import { tileToLocal, MERC_PER_M, OX, OY } from '../geo.js';
 import { Z, SIZE, CH, CS, decodeTile, chunkTile, chunkOrigin } from './tile.js';
+import { onCells, overCells } from './hillcut.js';
 import { tileField, dress, chunkMesh, chunkTexture, sampler, solidMask, lanesOf, paveFronts, GN, TN, H } from './build.js';
 import { readSurvey } from './survey.js';
 import { surfaces } from './surface.js';
@@ -16,7 +17,7 @@ import { KERBS } from './ground/where.js';
 import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
 import { year } from '../year.js';
 
-let base = '', low = false, pits = []; /* the stairs of the subway in the whole city */ const files = new Map(), tiles = new Map(), homes = new Map();
+let base = '', low = false, hilly = false, pits = []; /* the stairs of the subway in the whole city */ const files = new Map(), tiles = new Map(), homes = new Map();
 const file = (f) => { let t = files.get(f); if (!t) files.set(f, (t = openTiles(base + f))); return t; };
 const keep = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };
 const once = (m, k, n, fn) => { let v = m.get(k); if (v) { m.delete(k); m.set(k, v); return v; } v = fn(); m.set(k, v); v.catch(() => m.delete(k)); keep(m, n); return v; };
@@ -104,6 +105,7 @@ async function chunk(i, j, open = null) {
     const holes = [...holesOf(stairs, ox, oy), ...trenches(open?.cuts || [], ox, oy)], [g, m, n, f] = mesh.cuts, o = pierce(mesh, [['pos', 3, 'mix'], ['nor', 4, 'mix'], ['kind', 1, 'keep'], ['loc', 2, 'mix'], ['tag', 4, 'keep'], ['ext', 4, 'keep']], holes, [f, g, m, n], (k) => mesh.kind[k] >= 128), e = o.ends; delete o.ends; mesh = { ...o, cuts: [e[1], e[2], e[3], e[0], e[1] - e[0]] };
     if (over) { over = pierce(over, [['pos', 3, 'mix'], ['loc', 2, 'mix'], ['tag', 4, 'keep']], holes); delete over.ends; if (!over.idx.length) over = null; }
   }
+  if (hilly) { mesh = onCells(mesh); if (over) over = overCells(over); } // on the hills the ground is cut along the triangles of the heights
   const out = { i, j, tile: `${tx}/${ty}`, ox, oy, mesh, over, tex, sdf, side, ramps, wood, poles, sheds, survey: !!T.F.sv, walls: new Float32Array(walls), tall: tall < 0 ? walls.length : tall, loose, big, fronts: new Float32Array(fronts), trees: new Float32Array(trees), solid, wet, brim, rails, pond, props, cross, signs, ang };
   const tr = [...['pos', 'nor', 'kind', 'loc', 'tag', 'ext', 'idx'].map((k) => mesh[k].buffer), tex.buffer, sdf.buffer, side.buffer, ramps.buffer, wood.buffer, sheds.buffer, out.walls.buffer, out.fronts.buffer, out.trees.buffer, solid.buffer, cross.buffer, ...Object.values(props).map((p) => p.buffer)]; if (over) tr.push(over.pos.buffer, over.loc.buffer, over.tag.buffer, over.idx.buffer);
   return [out, tr];
@@ -116,6 +118,6 @@ async function graph(tx, ty) {
   return { trees, tile: `${tx}/${ty}`, nodes, edges, labels: t.labels.filter((l) => l.k === 'poi' && l.pts).map((l) => ({ n: l.name, r: l.r, x: l.pts[0] + t.x0, y: l.pts[1] + t.y0 })) };
 }
 self.onmessage = async ({ data: m }) => {
-  if (m.base) { base = m.base; low = !!m.low; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
+  if (m.base) { base = m.base; low = !!m.low; hilly = !!m.hills; pits = (m.pits || []).map(flight).filter(Boolean); if (m.surfaces) { const s = surfaces(low ? 256 : 512); self.postMessage({ surfaces: s }, [s.buffer]); } return; }
   year.take(m.year); try { if (m.graph) { const [tx, ty] = m.graph; self.postMessage({ id: m.id, graph: await graph(tx, ty) }); } else { const [out, tr] = await chunk(m.i, m.j, m.open); self.postMessage({ id: m.id, chunk: out }, tr); } } catch (e) { self.postMessage({ id: m.id, error: String(e?.stack || e) }); }
 };
