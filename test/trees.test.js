@@ -28,3 +28,8 @@ test('leaves are drawn as numbers: every leaf has one number all over, any numbe
     const H = [0, 0, 0, 0]; let n = 0, light = 0; for (let i = W * 2 * W * 4; i < W * 2 * W * 8; i += 4) if (t.data[i + 3] > 128) { H[Math.min(3, Math.floor(back(t.data[i + 1]) * 4))]++; light += back(t.data[i]); n++; } if (!S.ever) assert.ok(Math.max(...H) < n * 0.45 && Math.min(...H) > n * 0.08, `${name} ${H}`); assert.ok(light / n > 0.5 && light / n < 1.05, `${name} ${light / n}`); }
 });
 test('the leaves on the cards of the further levels have the size of leaves, not of plates', () => { for (const [, S] of big) for (let lod = 1; lod < 3; lod++) { const T = buildTree(S, 3, lod); let wide = 0, n = 0; for (let i = 0; i < T.fine.w.length; i++) if (!T.fine.w[i]) { const q = i * 3; if (i + 1 < T.fine.w.length && !T.fine.w[i + 1]) { wide = Math.hypot(T.fine.p[q] - T.fine.p[q + 3], T.fine.p[q + 1] - T.fine.p[q + 4], T.fine.p[q + 2] - T.fine.p[q + 5]); n += wide; i += 3; } } const mean = n / T.cards, drawn = S.card * (S.ever ? 1.7 : 2.05); assert.ok(mean / drawn < 1.6 && mean / drawn > 0.5, `${mean} ${drawn}`); } });
+
+test('the straw round a trunk is no yellower than dry grass', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8');
+  const m = /so=mix\(so,vec3\(([.\d]+),([.\d]+),([.\d]+)\)\*\(\.55\+\.9\*dot\(g\.rgb/.exec(src); assert.ok(m, 'the turf gives brightness only'); assert.ok(m[1] / m[3] < 1.8);
+});
