@@ -47,3 +47,10 @@ test('an hour on the street: things are kicked every few seconds, 14 to 60 lie a
 test('the same start gives the same end, to the last digit, and no rubbish is left for the collector', () => {
   const go = () => { const w = createWorld(); junk(w, seeds(5), 20); run(w, land(0.02, 0.4), 6); return [...w.P, ...w.Q]; }; assert.deepEqual(go(), go()); const w = createWorld(), env = land(); junk(w, seeds(3), 30); run(w, env, 3); if (globalThis.gc) { gc(); const a = process.memoryUsage().heapUsed; for (let i = 0; i < 2000; i++) { w.quiet.fill(0); w.step(env); } gc(); assert.ok(process.memoryUsage().heapUsed - a < 60e3); }
 });
+test('a railing 1.2 m high: what comes over it flies on, what comes lower bounces off, what lands on it falls to one side and rests on the ground', () => {
+  const env = land(0, null, { walls: () => ({ n: 1, a: [2, -20, 2, 20], t: [1.2] }) }), names = ['can', 'ball', 'box', 'cone', 'bag'], all = [[CAN, 0.05], [BALL, 0.4], [box(0.4, 0.3, 0.3), 3], [CONE, 3.2], [BAG, 11]];
+  all.forEach(([sh, mass], k) => {
+    for (const [z, v, vz] of [[1.9, 6, 1], [0.2, 6, 0.5], [0.3, 14, 0]]) { const w = createWorld(), i = w.add({ shape: sh, mass, x: 0, y: 0, z, vx: v, vz, rest: 0.2 }), p = i * 3; let far = -9; run(w, env, 6, () => { far = max(far, w.P[p]); }); assert.ok(z > 1.3 ? far > 2.5 : far < 2.03, `${names[k]} from ${z} m at ${v} m/s: comes to ${far.toFixed(2)}`); }
+    for (let n = 0; n < 6; n++) { const w = createWorld(), i = w.add({ shape: sh, mass, x: 2 + (n - 2.5) * 0.04, y: n, z: 1.5, q: any(seeds(n + k * 9)), rest: 0.2, roll: 0.002 }), p = i * 3; let most = 0; run(w, env, 10, (t) => { if (t > 0.1) most = max(most, hypot(w.V[p], w.V[p + 1], w.V[p + 2])); }); assert.ok(w.P[p + 2] < 1.6 && most < 6.5, `${names[k]} ${n}: lies at ${w.P[p + 2].toFixed(2)}, was thrown with ${most.toFixed(1)} m/s`); }
+  });
+});
