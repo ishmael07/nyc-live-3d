@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { BODIES, TYPES, WHEEL, YELLOW, dims, looks } from '../src/walk/cars.js';
 import { TABLE, lampsOf, modelOf } from '../src/walk/cars/kinds.js';
-import { createFleet } from '../src/walk/cars/fleet.js';
+import { Row, createFleet } from '../src/walk/cars/fleet.js';
 import { unpack } from '../src/walk/assets/format.js';
 import { geometryOf } from '../src/walk/assets/index.js';
 import { layout, fittings } from '../src/walk/play/car/cabin.js';
@@ -77,4 +77,8 @@ test('only the kinds of cars that come near are fetched at the start, far ones w
   const one = (t, x) => ({ x, y: 0, z: 0, h: 0, t, no: 7, col: YELLOW, roll: 0, brake: 0, on: 1, hire: 1, look: 0, steer: 0, dip: 0, lean: 0, sig: 0 }), near = one(2, 40), far = one(6, 160), run = async (n, dt = 0.016) => { for (let i = 0; i < n; i++) { F.begin(cam, dt); F.put(near, false); F.put(far, false); F.end(); await new Promise((r) => setTimeout(r, 0)); } }, A = modelOf(2, 7), B = modelOf(6, 7);
   assert.notEqual(A, B); await run(30); assert.ok(asked.includes(`walk/cars/${A}.s.ktx2`)); assert.ok(!asked.includes(`walk/cars/${A}.ktx2`), 'nobody sees the difference at 40 m'); assert.ok(F.ready(A)); assert.ok(!asked.some((f) => f.startsWith(`walk/cars/${B}.`)), 'nobody asks for what is 160 m away');
   near.x = 12; await run(20); assert.ok(asked.includes(`walk/cars/${A}.ktx2`)); assert.deepEqual(gone, [`walk/cars/${A}.s.ktx2`]); far.x = 80; await run(20); assert.ok(F.ready(B), 'it is there long before it is close'); F.dispose();
+});
+test('a row of cars that is taken away gives back the buffers of its places and colours too', () => {
+  const lod = new THREE.BoxGeometry(); lod.userData.parts = {}; const r = new Row(3, lod, [[new THREE.MeshBasicMaterial(), null, {}], [new THREE.MeshBasicMaterial(), null, {}]]); let geo = 0, own = 0; for (const m of r.meshes) { m.geometry.addEventListener('dispose', () => geo++); m.addEventListener('dispose', () => own++); }
+  r.dispose(); assert.equal(geo, 2); assert.equal(own, 2, 'only this event makes three delete instanceMatrix and instanceColor');
 });

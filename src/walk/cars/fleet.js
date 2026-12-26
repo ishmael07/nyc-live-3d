@@ -33,7 +33,7 @@ export class Row {
     return true;
   }
   flush() { const a = this.at, n = this.n; for (const m of this.meshes) { m.count = n; m.visible = n > 0; } send(this.matrix, a[0], a[1]); send(this.color, a[2], a[3]); for (const k in this.extra) send(this.extra[k], a[4], a[5]); a[0] = a[2] = a[4] = 1e9; a[1] = a[3] = a[5] = -1; for (let i = n; i < this.cap && this.own[i]; i++) this.own[i] = null; this.n = 0; }
-  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); } }
+  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); /* gives the buffers of the places and colours back, which belong to no geometry */ } }
 }
 /** The body as the sun sees it: a finger's width inside the one we see, or it would throw shadows on its own doors. */
 function hollow(lod, by) {
