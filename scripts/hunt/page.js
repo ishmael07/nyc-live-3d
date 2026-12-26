@@ -16,7 +16,7 @@ export function hunter(app, { place = '?', hour = '?', q = 'high' } = {}) {
     free() { Math.random = wasm.random; performance.now = wasm.now; Date.now = wasm.date; v.debug = null; w.step = 0; },
     /** One picture, straight away. frame and t fixed, no shift unless asked for: two of them are the same to the last point. */
     draw({ frame = 1000, t = 100, near = 0, shift = false, past = false, cam = null } = {}) {
-      if (!last) throw new Error('nothing has been drawn yet: run() first'); if (cam) api.look(cam); v.debug = { frame, t, near, plain: !past }; const taa = v.off.taa; v.off.taa = !shift && !past; if (!past) v.snap(); paint([r, last[1], last[2], last[3], last[4], t]); v.off.taa = taa; app.map.painter.context.setDirty(); return api.read();
+      if (!last) throw new Error('nothing has been drawn yet: run() first'); if (cam) api.look(cam); v.debug = { frame, t, near, plain: !past }; const taa = v.off.taa; v.off.taa = !shift && !past; for (let k = past ? 1 : 0; k < 3; k++) { if (!past) v.snap(); paint([r, last[1], last[2], last[3], last[4], t]); if (past) break; } /* shadows and what the eye is set to need two pictures to arrive at the new clock */ v.off.taa = taa; app.map.painter.context.setDirty(); return api.read();
     },
     read() { const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, p = new Uint8Array(W * H * 4); r.setRenderTarget(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.getError(); return { p, w: W, h: H }; },
     /** What a target of the picture holds, as numbers. */
