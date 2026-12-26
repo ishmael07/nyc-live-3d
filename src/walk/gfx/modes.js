@@ -20,5 +20,5 @@ export const EXCEPT = {
 };
 /** Every write of gl_Position and every patch in a source text: [{ line, mode: the word or '', text }]. For the test, and to list what there is. */
 export function modesIn(src) {
-  const out = [], re = /(\/\*hill:(\w*)\*\/\s*)?((?:[\w$.\]]+\.)?onBeforeCompile\s*=(?![=>])|gl_Position\s*=(?!=))/g; let m; while ((m = re.exec(src))) { if (/^gl_Position\s*=\s*vec4\(\s*(2\.|0\.\s*,\s*0\.\s*,\s*2\.)[^;?]*\)\s*;/.test(src.slice(m.index + (m[1]?.length || 0)))) continue; out.push({ line: src.slice(0, m.index).split('\n').length, mode: m[2] || '', text: src.slice(m.index, m.index + 60).replace(/\n/g, ' ') }); } return out;
+  const out = [], re = /(\/\*hill:(\w*)[^*]*\*\/\s*)?((?:[\w$.\]]+\.)?onBeforeCompile\s*=(?![=>])|gl_Position\s*=(?!=))/g; let m; while ((m = re.exec(src))) { if (/^gl_Position\s*=\s*vec4\(\s*(2\.|0\.\s*,\s*0\.\s*,\s*2\.)[^;?]*\)\s*;/.test(src.slice(m.index + (m[1]?.length || 0)))) continue; out.push({ line: src.slice(0, m.index).split('\n').length, mode: m[2] || '', text: src.slice(m.index, m.index + 60).replace(/\n/g, ' ') }); } return out;
 }

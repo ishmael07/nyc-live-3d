@@ -20,7 +20,7 @@ export function createSpray({ low, W, tide }) {
     float h1(float n){ return fract(sin(n)*43758.547); }
     void main(){ float s=seat.w, one=floor(s), b=fract(s), T=2.6+1.9*h1(one*1.71), c=uTime/T+h1(one*3.3), no=floor(c), age=fract(c)*T-b*.22, on=step(h1(one*7.7+no*1.37),seat.z), big=.55+.75*h1(one+no*5.1)*min(uBlow.z,1.4), up=(4.6+2.9*h1(b*91.+one))*big, k=age/1.15, r1=h1(b*57.+one)*2.-1., r2=h1(b*23.+no);
       vec3 p=vec3(seat.xy+way.xy*(.15+.5*r2)+vec2(-way.y,way.x)*r1*way.z,${tide.toFixed(2)}+.25+max(age,0.)*up-4.4*age*age); p.xy+=(vec2(-way.y,way.x)*r1*.9+way.xy*.35)*max(age,0.)+uBlow.xy*uBlow.z*.9*age*age; float size=(.22+.75*k)*(.7+.5*r2)*big; vec4 v=viewMatrix*vec4(p,1.); v.xy+=position.xy*size; vU=position.xy; vA=vec3(k,b*17.+no,on*step(0.,age)*step(k,1.)*smoothstep(.3,1.5,-v.z));
-      if(vA.z<=0.) v.z=9.; /*hill:stand*/gl_Position=projectionMatrix*v; }`,
+      if(vA.z<=0.) v.z=9.; /*hill:stand seat.xy*/gl_Position=projectionMatrix*v; }`,
   fragmentShader: `uniform vec3 uC; varying vec2 vU; varying vec3 vA; float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
     void main(){ float r=length(vU), e=1.-r; if(e<=0.) discard; vec2 p=vU*vec2(2.6,1.7)+vA.y*7.3; float n=vn(p)*.38+vn(p*3.1)*.32+vn(p*9.)*.30, a=smoothstep(.30+.38*vA.x,.62+.30*vA.x,n+e*.45-.12)*smoothstep(0.,.35,e)*(1.-vA.x*vA.x); gl_FragColor=vec4(uC,a*vA.z*.8); }` }));
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 21; mesh.visible = false; const all = new Map(), best = []; let wait = 0;
