@@ -5,7 +5,7 @@
   {"id":"times-sq","join":1,"at":[-73.9857,40.7575],"look":[-73.9863,40.756],"hour":21,"why":"screens, glow, lamps"},
   {"id":"grand-c","at":[-73.978,40.751],"look":[-73.9772,40.7527],"hour":15,"why":"raised road over a street"},
   {"id":"slope-7av","at":[-73.978,40.6725],"look":[-73.9745,40.671],"hour":15,"why":"stoops, trees, slope"},
-  {"id":"washhts","join":1,"at":[-73.938,40.8515],"look":[-73.933,40.849],"hour":17,"why":"hill, blue hour"},
+  {"id":"washhts","join":1,"at":[-73.9395,40.8495],"look":[-73.9365,40.8482],"hour":17,"why":"hill, blue hour"},
   {"id":"gwb","at":[-73.943,40.849],"look":[-73.952,40.8517],"hour":12,"why":"cables, 1 to 2 km of depth"},
   {"id":"verraz","at":[-74.033,40.612],"look":[-74.045,40.6066],"hour":12,"why":"cables, water, far depth"},
   {"id":"hellgate","at":[-73.9245,40.779],"look":[-73.9225,40.7825],"hour":14,"why":"arch over a park"},
