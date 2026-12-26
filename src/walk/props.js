@@ -46,7 +46,7 @@ export function makeWay(streets, T, room = 0.35, own = 0.12) {
   function clear(c, t = null) {
     const P = c.posts; let gone = away.get(c), back = false; if (!mine.size && !gone?.size) return; const G = [...mine].filter((q) => !(q.z > 1) && !FLAT.test(q.name)).map((q) => q.feet);
     for (let i = 0; i < P.length; i += 3) {
-      if (t && Math.abs(P[i + 1] - t.y) > 4) continue; if (!(P[i + 2] > 0)) { gone?.delete(i); continue; } const was = gone?.get(i); if (P[i] > 1e6 && was === undefined) continue; const x = P[i] > 1e6 ? was : P[i], y = P[i + 1]; if (t && Math.abs(x - t.x) > 4) continue;
+      if (c.free?.has(i) || (t && Math.abs(P[i + 1] - t.y) > 4)) continue; /* free: where a loose thing lies now (phys/index.js) */ if (!(P[i + 2] > 0)) { gone?.delete(i); continue; } const was = gone?.get(i); if (P[i] > 1e6 && was === undefined) continue; const x = P[i] > 1e6 ? was : P[i], y = P[i + 1]; if (t && Math.abs(x - t.x) > 4) continue;
       if (G.some((F) => dist(F, x, y) < near(P[i + 2])) && goes(c, i, x, y, gone)) { if (!gone) away.set(c, (gone = new Map())); gone.set(i, x); P[i] = 1e7; } else if (was !== undefined) { gone.delete(i); if (P[i] > 1e6) { P[i] = x; back = true; } }
     }
     if (back) P.push(1e7, 0, 0);
