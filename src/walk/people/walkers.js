@@ -128,7 +128,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
   }
   /** Somebody new who stands at x, y and has nowhere to go yet. */
   function begin(x, y) {
-    const w = fresh(x, y); w.x = x; w.y = y; w.z = streets.height(x, y); if (w.style === 'text' && w.luck > 0.76) w.style = 'call'; w.top = (w.style === 'text' ? 1.0 : 1.16) + rnd() * 0.42; w.way ||= w.top > 1.42 ? 'brisk' : w.top < 1.24 ? 'calm' : w.luck < 0.3 ? 'cool' : 'easy'; w.v = 1.1; w.speed = 1.1; w.vo = w.vx = w.vy = w.age = w.stuck = w.push = w.tries = w.hit = w.over = w.mad = w.due = w.d = w.gone = 0; w.lead = w.sub = null; w.slot = 0; w.halt = w.cross = w.leave = w.hid = false; w.with = null; w.corner = null; return w;
+    const w = fresh(x, y); w.x = x; w.y = y; w.z = streets.levels?.top?.(x, y) || streets.height(x, y); if (w.style === 'text' && w.luck > 0.76) w.style = 'call'; w.top = (w.style === 'text' ? 1.0 : 1.16) + rnd() * 0.42; w.way ||= w.top > 1.42 ? 'brisk' : w.top < 1.24 ? 'calm' : w.luck < 0.3 ? 'cool' : 'easy'; w.v = 1.1; w.speed = 1.1; w.vo = w.vx = w.vy = w.age = w.stuck = w.push = w.tries = w.hit = w.over = w.mad = w.due = w.d = w.gone = 0; w.lead = w.sub = null; w.slot = 0; w.halt = w.cross = w.leave = w.hid = false; w.with = null; w.corner = null; return w;
   }
   // ---------------------------------------------------------------- the stairs of the subway
   const wells = [], DOWN = 0.64, UP = 0.54; // the flights close enough to look into; metres along per second on the steps
@@ -224,7 +224,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
   /** The sidewalk is cut by a drive into a yard: straight over it, if there is sidewalk again within a few metres. */
   function drive(w, c, s) { for (let d = 3; d < 16; d++) if (ground.kerb(w.x + c * d, w.y + s * d) > 0.5) { w.over = d / 1.1; return; } }
   /** Height of the sidewalk or the road; the ramps at the corners matter only close by. */
-  const streets_ = (w) => { const L = w.leg; if (L?.kind === 'stairs' && (L.up || L.i)) { const u = local(L.f, w.x, w.y, g2)[0]; if (u > L.f.a) return TOP - depth(L.f, u); } if (w.d < 25) return streets.height(w.x, w.y); const d = ground.kerb(w.x, w.y); return d > 0.1 ? 0.15 : d < -0.1 ? 0 : 0.15 * (d + 0.1) * 5; };
+  const streets_ = (w) => { const L = w.leg; if (L?.kind === 'stairs' && (L.up || L.i)) { const u = local(L.f, w.x, w.y, g2)[0]; if (u > L.f.a) return TOP - depth(L.f, u); } const t = streets.levels?.top?.(w.x, w.y) || 0; if (t > 0.05 && t < w.z + 1.3) return t + 0.15; /* a street that crosses over another one */ if (w.d < 25) return streets.height(w.x, w.y); const d = ground.kerb(w.x, w.y); return d > 0.1 ? 0.15 : d < -0.1 ? 0 : 0.15 * (d + 0.1) * 5; };
   /** No car comes: where there is no signal one looks first. */
   const free = (w) => { const C = traffic?.cars; if (C) for (const c of C) { if (c.v < 1) continue; const dx = w.x - c.x, dy = w.y - c.y, h = cos(c.h), k = sin(c.h), f = dx * h + dy * k; if (f > 0 && f < 6 + c.v * 3.2 && abs(-dx * k + dy * h) < 14) return false; } return true; };
   /** On the roadway: nobody walks into the side of a car that stands on the crosswalk, or in front of one that cannot stop. q is changed. */
