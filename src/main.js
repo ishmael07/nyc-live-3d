@@ -33,7 +33,7 @@ import { buildSearch } from './ui/search.js';
 import { createPanel, isSBS, esc } from './ui/panel.js';
 import { createDip } from './ui/dip.js';
 import { year } from './year.js';
-import { everyPicture } from './every.js';
+import { createClock } from './walk/steady.js'; import { everyPicture } from './every.js';
 
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
 const params = new URLSearchParams(location.search);
@@ -125,14 +125,14 @@ async function boot() {
   const vehicles = createVehicles({ map, env, quality });
   const atlas = buildAtlas(net, bus), markers = createMarkers(atlas);
   let ug = false, brq = null, showBuses = localStorage.getItem('buses') !== '0', lastT = 0, focus = null;
-  let frameNow = 0, sound = null;
+  let frameNow = 0, tick = 0 /* the time of this picture on the clock of the screen: even, whenever the loop gets its turn */, sound = null; const even = createClock();
   const TL = [], BL = [], tmp = [0, 0, 0], tmp2 = [0, 0, 0], hits = [];
   const v4 = new THREE.Vector4();
   const seenAt = [0, 0, 0], project = (P, x, y, z) => { v4.set(x, y, z, 1).applyMatrix4(P); if (v4.w <= 0) return null; seenAt[0] = v4.x / v4.w; seenAt[1] = v4.y / v4.w; seenAt[2] = v4.w; return seenAt; }; let turn = 0; // always the same three numbers: use them before the next call
   const actors = {
     group: new THREE.Group(),
     update(ctx) {
-      const now = frameNow || live.now(), t = performance.now(), dt = Math.min(1, (t - lastT) / 1000 || 0); lastT = t;
+      const now = frameNow || live.now(), t = tick || performance.now(), dt = Math.min(1, (t - lastT) / 1000 || 0); lastT = t;
       const { zoom } = ctx, P = ctx.camera.projectionMatrix, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
       TL.length = BL.length = hits.length = 0; markers.begin(w, h);
       const riding = ride.active || !!walk?.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
@@ -317,7 +317,7 @@ async function boot() {
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries
   everyPicture(map, () => !document.hidden && !graphics.lost && !!(app.following || ride.active || walk?.active)); // the loop alone gets every second tick where nobody else asks: below ground
-  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); frameNow = live.now(); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; map.triggerRepaint(); } })(0);
+  let lf = 0; (function loop(t) { requestAnimationFrame(loop); if (document.hidden || graphics.lost) return; back.level(walk?.active && walk.phone.on ? 2 : walk?.active || wanted ? 1 : 0); live.close = !!(app.following || ride.active || walk?.active); tick = t; frameNow = even(live.now(), t); pace(t); ride.frame(frameNow); walk?.frame(frameNow, t); camera(t); const z = map.getZoom(); if (t - lf > (app.following || ride.active || walk?.active || z > 15.3 ? 0 : z > 13 ? 30 : 90)) { lf = t; if (walk?.active || ride.active) map.redraw(); /* drawn at once, in the same tick: a request of its own may come before this loop, and then every picture shows what the hand did one picture ago */ else map.triggerRepaint(); } })(0);
 
   // sound: off until asked for; browsers only allow it after a tap, so a remembered choice starts with the first one
   sound = createSound({ net, live, bus, app, ride, fleetOf, lenOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; }, busModel: (b) => busModel((b._m ||= busModelFor(b.id, b.route)).id), stopById, base: BASE, few: quality === 'low' }); app.sound = sound;
