@@ -18,3 +18,8 @@ test('at a real quay (under the Brooklyn Bridge): what falls into the river befo
   for (let k = 0; k < 30 / DT; k++) { if (k % 2 === 0) E.tick(2 * DT, w); if (k % 96 === 0) for (const i of L) { w.wake?.(i); w.V[i * 3] = at[2] * 2.5; w.V[i * 3 + 1] = at[3] * 2.5; } w.step(E); }
   for (const i of L) assert.ok(S.dry(w.P[i * 3], w.P[i * 3 + 1]) < 0.3, `${i} is over the water: ${S.dry(w.P[i * 3], w.P[i * 3 + 1])}, height ${w.P[i * 3 + 2].toFixed(2)}`); for (const i of L.slice(0, 2)) assert.ok(Math.abs(w.P[i * 3 + 2] - TIDE) < 0.35, `floats at ${w.P[i * 3 + 2].toFixed(2)}`); assert.ok(w.P[L[2] * 3 + 2] < -4, `the cone is at ${w.P[L[2] * 3 + 2].toFixed(2)}`); assert.equal(w.lost, 0);
 });
+
+test('a drop of the jet shows its face: its corners run the same way round as before it was turned, or the graphics card leaves it out', async () => {
+  const { createJet } = await import('../src/walk/phys/jet.js'), THREE = await import('three'), J = createJet({ group: new THREE.Group(), low: true, env: null, wind: { at() {} } }), m = J.mesh.material, sh = m.vertexShader.match(/e\.xy\+=dir\*position\.y\*across\*l\+vec2\((-?)dir\.y,(-?)dir\.x\)\*position\.x\*across/); assert.ok(sh, 'the line that lays the corners');
+  const a = J.mesh.geometry.index.array, P = J.mesh.geometry.attributes.position; for (let k = 0; k < 12; k++) { const dx = Math.cos(k * 0.55), dy = Math.sin(k * 0.55), ax = (sh[1] ? -1 : 1) * dy, ay = (sh[2] ? -1 : 1) * dx, q = [0, 1, 2].map((i) => [dx * P.getY(a[i]) + ax * P.getX(a[i]), dy * P.getY(a[i]) + ay * P.getX(a[i])]); const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]); assert.ok(m.side === THREE.DoubleSide || area > 0, `turned by ${(k * 0.55).toFixed(2)}: ${area.toFixed(2)}`); }
+});
