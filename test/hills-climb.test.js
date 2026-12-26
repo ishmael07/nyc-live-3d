@@ -84,3 +84,8 @@ test('on a step street the hand takes the nearer rail, up and down, and lets go 
     assert.ok(n > 300 && on > n * (D.w > WIDE && abs(o) < 0.5 ? 0.45 : 0.75) /* the rail in the middle ends at every landing */, `${way} ${o.toFixed(1)}: the hand is on it in ${on} of ${n} pictures`); assert.ok(off < 0.08, `${off.toFixed(2)} m beside the rail`); assert.ok(far < 0.2, `${far.toFixed(2)} m over or under it`); }
   K.reset(); assert.equal(me.hand, null);
 });
+test('before the street is there no rock lies where it may come, and once it is there the rock comes out beside it', async () => {
+  const x = 4300, y = 11300; await hills.around(x, y, 900); let here = false; const road = (X) => abs(X - x) < 25, C = createClimb({ low: false, material: () => ({}), open: (X) => (here ? (road(X) ? 0 : 1) : null) }), turn = (n) => { for (let i = 0; i < n; i++) C.update(x + (i % 2) * 0.01, y); };
+  const rock = () => { let all = 0, on = 0; for (const m of C.group.children) { const P = m.geometry?.attributes.position.array, K = m.geometry?.attributes.kind.array; if (!P || !m.visible) continue; for (let i = 0; i < P.length; i += 3) if (K[(i / 3) * 4 + 1] === 3 && hypot(P[i] + m.position.x - x, P[i + 1] + m.position.y - y) < 160 && P[i + 2] > 0.15) { all++; if (road(P[i] + m.position.x)) on++; } } return [all, on]; };
+  turn(5000); const early = rock(); assert.equal(early[1], 0, `${early[1]} points of rock on ground nobody knows`); here = true; turn(5000); const late = rock(); assert.ok(late[0] > 300, `${late[0]} points of rock beside the street`); assert.equal(late[1], 0, `${late[1]} on it`);
+});

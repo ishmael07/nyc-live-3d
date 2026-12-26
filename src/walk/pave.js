@@ -39,7 +39,7 @@ export function paving(net, X, Y, n, h, x0 = 0, y0 = 0, own = null) {
     for (let k = 0, s = 0, run = 0, L = 0; k + 3 < m; k += 2, s++, run += L) {
       const ax = p[k] - X, ay = p[k + 1] - Y, dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1]; L = Math.hypot(dx, dy); if (L < 0.1) continue; const ux = dx / L, uy = dy / L, i0 = on(Math.ceil((Math.min(ax, ax + dx) - R) / h)), i1 = on(Math.floor((Math.max(ax, ax + dx) + R) / h)), j0 = on(Math.ceil((Math.min(ay, ay + dy) - R) / h)), j1 = on(Math.floor((Math.max(ay, ay + dy) + R) / h)), th = ((B[s] % Math.PI) + Math.PI) % Math.PI, a = Math.round((th / Math.PI) * 256) & 255, turn = Math.cos((a * Math.PI) / 256) * ux + Math.sin((a * Math.PI) / 256) * uy < 0 ? -1 : 1;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = i * h - ax, y = j * h - ay, u = x * ux + y * uy, v = Math.abs(y * ux - x * uy), out = u < 0 ? -u : u > L ? u - L : 0, q = j * n + i, d = Math.hypot(out, v) - e.w / 2;
+        const x = i * h - ax, y = j * h - ay, u = x * ux + y * uy, v = Math.abs(y * ux - x * uy), out = u < 0 ? -u : u > L ? u - L : 0, q = j * n + i, d = Math.sqrt(out * out + v * v) - e.w / 2;
         const key = d > 0 ? d : -e.w; if (key < best[q]) { best[q] = key; side[q * 4] = a; if (own) { own.e[q] = no + 1; own.s[q] = run + Math.max(0, Math.min(L, u)); own.o[q] = y * ux - x * uy; own.t[q] = turn; } } // the nearest street gives the paving its direction, on the roadway the widest
         const f = out && ((u < 0 && k === 0) || (u > L && k + 5 > m)) ? Math.max(v - e.w / 2, out - ends[u < 0 ? 0 : 1]) : d; if (f > 9) continue; const z = Math.exp(big - Math.max(0, f) * 2.6); sum[q] += z; val[q] += z * w; if (z > top[q]) { top[q] = z; side[q * 4 + 3] = g; }
       }

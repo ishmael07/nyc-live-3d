@@ -4,6 +4,8 @@ import { miles, mins, tell as words } from './format.js';
 import { Follow, Clock, here, say, lanesFor, changed, choose, saidAgo, iconOf } from './follow.js';
 import { Pace, fare, cabWait, hourOf, partOf, LIGHT } from './eta.js';
 import { createMemory } from './memory.js';
+import { legsLeft } from './climb.js';
+import { pace as uphill } from '../feel.js';
 export const WALKC = '#b07cff', DONEC = '#7d8693';
 export { miles, mins };
 const { hypot, max, min } = Math, GUESS = { walk: 1.4, bike: 3.9, car: 3.2 };
@@ -15,7 +17,7 @@ export function createNav({ net, live, store, doors, me, place }) {
   const trips = () => { const l = live.upcoming?.length > 60 ? live.upcoming : null; if (l) return l; const now = live.now(); if (!guess || now - guess.at > 1200) guess = { at: now, l: patternTrips(net, now) }; return guess.l; };
   const line = (l) => { const o = []; for (let i = 1; i < l.stops.length; i++) { const h = net.hop(l.stops[i - 1], l.stops[i], l.dir); if (!h) { const s = net.stops[l.stops[i]]; if (s) o.push(s.x, s.y); continue; } for (const e of h) for (let k = 0; k < e.f.length; k += 3) o.push(e.f[k], e.f[k + 1]); } return o; };
   /** How long a walk takes this player: his own pace and the lights on the way. */
-  const afoot = (r) => r.len / pace.v + (r.lights ? r.lights.length * LIGHT : 0), eff = () => 1 / (1 / pace.v + 0.045);
+  const afoot = (r) => legsLeft(r) / pace.v + (r.lights ? r.lights.length * LIGHT : 0), eff = () => 1 / (1 / pace.v + 0.045);
   const straight = (a, b) => { const len = hypot(a[0] - b[0], a[1] - b[1]); return { pts: [...a, ...b], at: [0, len], len, bare: true, steps: [{ kind: 'start', name: '', at: 0, x: a[0], y: a[1] }, { kind: 'arrive', name: '', at: len, x: b[0], y: b[1] }] }; };
   const walkLeg = async (l) => { // a station has several entrances: the shortest way really is measured along the streets, not guessed
     const d = l.enter || l.exit, end = l.enter ? l.from : l.to; let r = null; if (d) { const near = doors.filter((q) => q.id === d.id).map((q) => [q === d ? -1 : hypot(q.x - end[0], q.y - end[1]), q]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((q) => q[1]);
@@ -112,7 +114,7 @@ export function createNav({ net, live, store, doors, me, place }) {
   }
   async function replan() { if (busy || !trip) return; busy = 1; const T = trip; try { if (T.by === 'bike' || T.by === 'drive') { busy = 0; return again(); } const o = await options(T.to); if (trip === T && o[0]) { const by = T.mode; start(o.find((q) => q.mode === by) || o[0]); tell('New route'); } } catch { /* keep the old plan */ } busy = 0; }
   /** Learns the pace: every step on foot counts, with a goal or without one. */
-  function pacing(dt) { const v = ride(), p = place(); if (v || p.kind !== 'street' || indoors() || me.mode === 'down') { spot = null; return; } if (!spot) { spot = [me.x, me.y]; spotT = 0; return; } spotT += dt; if (spotT < 1) return; pace.add(hypot(me.x - spot[0], me.y - spot[1]), spotT); spot[0] = me.x; spot[1] = me.y; spotT = 0; }
+  function pacing(dt) { const v = ride(), p = place(); if (v || p.kind !== 'street' || indoors() || me.mode === 'down') { spot = null; return; } if (!spot) { spot = [me.x, me.y]; spotT = 0; return; } spotT += dt; if (spotT < 1) return; pace.add(hypot(me.x - spot[0], me.y - spot[1]) / uphill(me.incline || 0), spotT); spot[0] = me.x; spot[1] = me.y; spotT = 0; }
   let drawn = { key: '', trip: null, list: [] }, road = null, roadT = 0, asking = false, saveT = 20, over25 = 0; const lost = () => { road = null; };
   /** While driving: the street, its limit, and whether one goes against it. */
   function streetWatch(dt) { const v = ride(); if (v?.kind === 'car') mine = v; if (!motor(v) || !store.where || place().kind !== 'street') { lost(); api.road = null; return; } if ((roadT -= dt) < 0 && !asking) { roadT = 0.6; asking = true; store.where([v.x, v.y], v.h, v.z ?? null).then((r) => { asking = false; road = r; if (r) { r.v = v.v; over25 = r.wrong && Math.abs(v.v || 0) > 1.5 ? over25 + 1 : 0; r.against = over25 > 1; } api.road = r; }, () => { asking = false; }); } }

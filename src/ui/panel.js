@@ -27,7 +27,7 @@ export function createPanel(app) {
   const complex = (id) => (net.complexes[net.stops[id].c] || [id]).filter((i) => net.stops[i].r.length);
   const running = (ids) => { const s = new Set(); for (const i of ids) for (const r of net.stops[i].r) s.add(r); return [...s].sort((a, b) => net.route(a).o - net.route(b).o); };
   const alertsHTML = (list) => list.map((a) => `<div class="alert"><b>${esc(a.type || 'Service notice')}</b>${a.description ? `<details><summary>${esc(a.header)}</summary>${esc(a.description)}</details>` : esc(a.header)}</div>`).join('');
-  const sched = () => (live.status.subway === 'schedule' ? '<div class="note">Showing the regular timetable. The live MTA feed can’t be reached right now.</div>' : '');
+  const sched = () => (live.status.subway === 'schedule' ? '<div class="note">Showing the regular timetable. The live MTA feed can’t be reached right now.</div>' : live.status.subway === 'error' ? '<div class="note">Trains can’t be shown right now: neither the live feed nor the timetable answers. Trying again by itself.</div>' : '');
 
   function near(x, y, max, n) {
     const by = new Map();

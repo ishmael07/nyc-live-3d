@@ -1,8 +1,7 @@
 // The pictures on the screens of Times Square. Every name and every thing on them is made up: built and lit in scripts/posters/scenes.py, lettered and packed by scripts/posters/sheet.py.
 // The sheet has 16 x 8 cells; its alpha holds the lettering, so that the words can stand still while the picture behind them moves.
 import * as THREE from 'three';
-import { dataUrl } from '../city/source.js';
-import { lean, loadPicture } from './assets/index.js';
+import { lean, loadPicture, pictures } from './assets/index.js';
 const COLS = 16, ROWS = 8, BANDS = 4;
 /** [cells wide, cells high, the colour that stands for it, name, colour of its words, how it moves (1 slowly nearer or farther, 2 water, 3 cloth, 4 lights that flicker, 5 a drive by), its cell]. Printed by sheet.py. */
 export const POSTERS = [
@@ -70,8 +69,7 @@ export const RECTS = [...POSTERS.map(([w, h, , , , , x, y]) => [x / COLS, y / RO
 async function fetchPosters({ renderer, low }) {
   const base = new URL('./', document.baseURI).href, set = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 4 : 8; t.needsUpdate = true; return t; };
   for (let n = 0; n < 3; n++) try {
-    const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js'), mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (/^(blob|data):/.test(u) ? u : dataUrl(u))); const ld = new KTX2Loader(mgr).setTranscoderPath(`${base}data/walk/basis/`).setWorkerLimit(1).detectSupport(renderer);
-    try { return set(lean(await ld.loadAsync(`${base}data/walk/posters.${low ? 'low' : 'high'}.ktx2`), () => loadPicture(renderer, `walk/posters.${low ? 'low' : 'high'}.ktx2`))); } finally { ld.dispose(); }
+    return set(lean(await pictures(renderer).loadAsync(`${base}data/walk/posters.${low ? 'low' : 'high'}.ktx2`), () => loadPicture(renderer, `walk/posters.${low ? 'low' : 'high'}.ktx2`)));
   } catch (e) { console.info('The pictures of the big screens are missing:', e?.message || e); await new Promise((r) => setTimeout(r, 4000 * (n + 1))); }
   const c = document.createElement('canvas'), k = 128; c.width = COLS * k; c.height = ROWS * k; const g = c.getContext('2d'); g.fillStyle = '#0a0a0e'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; for (const [w, h, col, name, ink, , x, y] of POSTERS) { g.fillStyle = col; g.fillRect(x * k, y * k, w * k, h * k); g.fillStyle = ink; g.font = `800 ${w * 20}px Arial`; g.fillText(name, (x + w / 2) * k, (y + h / 2) * k, w * k * 0.9); }
   const t = new THREE.CanvasTexture(c); t.flipY = false; return set(t);

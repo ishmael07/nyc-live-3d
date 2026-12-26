@@ -7,9 +7,11 @@ import { decompressSync } from 'fflate';
 /* global __DATA__ */
 const DATA = typeof __DATA__ === 'undefined' ? { v: '', map: {} } : __DATA__; // filled in by vite.config.js: contents and size of each file
 /** Address of a file under data/ that changes when its contents do, so it can be kept for good. */
-export const dataUrl = (url) => (DATA.v ? `${url}?v=${DATA.v}` : url);
+export const dataUrl = (url) => (DATA.v ? `${url}?v=${versionOf(url)}` : url);
+/** The timetables are built anew every week: whatever did not change keeps its address, so nobody fetches all the cars and people again. DATA.of: a version for each file or folder. */
+function versionOf(url) { const [, a, b] = /(?:^|\/)data\/([^/?]+)(?:\/([^/?]+))?/.exec(url) || [], of = DATA.of || {}; return of[`${a}/${b}`] || of[a] || DATA.v; }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(`map-${DATA.v}`).catch(() => null));
+const STORE = 'map-pieces'; let store; const openStore = () => (store ||= typeof caches === 'undefined' || !DATA.v ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
 
 // A file on the server that has changed means that the site has been published again. src/update.js listens on the page; a worker has to call over to it.
 const LINE = 'nyc-live-3d', page = typeof document !== 'undefined'; let line = null; const phone = () => { try { line ||= new BroadcastChannel(LINE); } catch { /* none here */ } return line; };
@@ -21,13 +23,16 @@ export class RangeSource {
   getKey() { return this.url; }
   async getBytes(offset, length, signal) {
     const c = await openStore(), key = `${this.full}${this.info ? '&' : '?'}r=${offset}-${length}`;
-    if (c) { const hit = await c.match(key).catch(() => null); if (hit) { const data = await hit.arrayBuffer(); if (data.byteLength) return { data }; } }
-    for (let k = 0; ; k++) {
+    const kept = async () => { const hit = c && (await c.match(key).catch(() => null)), data = hit && (await hit.arrayBuffer()); return data?.byteLength ? { data } : null; };
+    const get = async (put) => { for (let k = 0; ; k++) {
       signal?.throwIfAborted();
       try {
-        const data = await this.load(offset, length, signal, k); if (c) c.put(key, new Response(data.slice(0))).catch(() => {}); return { data };
+        const data = await this.load(offset, length, signal, k); if (c) put(c.put(key, new Response(data.slice(0))).catch(() => {})); return { data };
       } catch (e) { if (signal?.aborted || k >= 4) throw e; await pause(250 * 2.2 ** k * (0.7 + Math.random() * 0.6)); }
-    }
+    } };
+    const had = await kept(); if (had) return had; const locks = c && globalThis.navigator?.locks; if (!locks) return get(() => {});
+    // The page and its workers often want the same piece at the same moment: one of them fetches it, the others wait until it is kept.
+    return new Promise((ok, no) => { locks.request(key, signal ? { signal } : {}, async () => { let saved = null; try { ok((await kept()) || (await get((p) => { saved = p; }))); } catch (e) { no(e); } await saved; }).catch(no); });
   }
   async load(offset, length, signal, k) {
     const ctl = new AbortController(), stop = () => ctl.abort(), late = setTimeout(stop, 12000 + 6000 * k); signal?.addEventListener('abort', stop, { once: true });
@@ -52,7 +57,7 @@ export class Forgetful extends SharedPromiseCache {
 }
 export const openTiles = (url) => new PMTiles(new RangeSource(url), new Forgetful(), inflate);
 /** Forgets the pieces of earlier versions of the map. */
-export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== `map-${DATA.v}`) await caches.delete(k); };
+export const tidy = async () => { if (typeof caches === 'undefined' || !DATA.v) return; for (const k of await caches.keys()) if (/^map-/.test(k) && k !== STORE) await caches.delete(k); const c = await openStore(), good = new Map(Object.entries(DATA.map).map(([f, i]) => [f, i.v])); for (const r of (await c?.keys()) || []) { const u = new URL(r.url); if (good.get(u.pathname.split('/').pop()) !== u.searchParams.get('v')) await c.delete(r); } };
 
 /** Handler for maplibregl.addProtocol('pmtiles', ...) */
 export function tileProtocol() {

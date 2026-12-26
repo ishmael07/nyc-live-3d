@@ -74,3 +74,9 @@ test('whoever goes down to the subway by himself is left alone when late walls c
   // back on the sidewalk the rule holds again
   const house = T.geo.toLocal(-73.9857, 40.7484); await town.load(...house); A.begin({ x: house[0], y: house[1], heading: 0, stay: true }); me.x = house[0]; me.y = house[1]; me.z = 0.15; me.moved = 0; for (let i = 0; A.waiting && i < 4000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(2); } assert.ok(me.moved > 0 && !open.taken(me.x, me.y), 'out of the house');
 });
+test('who has gone down some steps of the subway stairs is left alone there', async () => {
+  const me = { x: 0, y: 0, z: 0.15, heading: 0, pitch: 0, place(x, y, z) { Object.assign(this, { x, y, z }); this.moved = true; } }, A = createArrival({ me, streets: S, solids: town.solids, icons: town.icons, flights: T.flights, app: { dip: (f) => f(), toast() {} }, root: { prepend() {} } }), P = T.geo.toLocal(-73.9845, 40.7550);
+  const f = T.flights.map((q) => [Math.hypot(q.x - P[0], q.y - P[1]), q]).sort((a, b) => a[0] - b[0])[0][1]; await town.load(f.x, f.y); me.place(f.x + 6, f.y + 6, 0.15); A.begin({ x: f.x + 6, y: f.y + 6, heading: 0 }); for (let i = 0; A.waiting && i < 12000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(3); } assert.ok(!A.waiting);
+  me.place(f.x, f.y, -1.6); me.moved = false; A.begin({ x: f.x, y: f.y, heading: 0 }); for (let i = 0; A.waiting && i < 12000; i++) { town.tick(me.x, me.y); A.frame(0.1); await pause(3); } assert.ok(!A.waiting && !me.moved, 'who comes up out of the station begins on the stairs');
+  const look = async (z) => { Object.assign(me, { x: f.x, y: f.y, z, moved: false }); for (let i = 0; i < 30 && !me.moved; i++) { town.tick(me.x, me.y); A.frame(0.5); await pause(2); } return me.moved; }; assert.equal(await look(-1.6), false, 'taken out of the stairwell'); assert.equal(await look(0.15), true, 'on the sidewalk over the stairs nobody can stand');
+});

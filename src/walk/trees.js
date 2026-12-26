@@ -56,7 +56,7 @@ export function createTrees({ streets, quality }) {
   const ROUND = (v, sun) => `{ float cs=clamp(dot(${v},${sun}),-1.,1.), ph=acos(cs), lam=max(.0,.215*((3.1416-ph)*cs+sin(ph))); vec3 pp=${v}-${sun}*cs; float pl=length(pp); pp=pl>.02?pp/pl:normalize(cross(${sun},vec3(.31,.52,.79))); rn=${sun}*lam+pp*sqrt(1.-lam*lam); }`;
   // ---- off the frame loop
   const work = createWork(() => new Worker(new URL('./trees.worker.js', import.meta.url), { type: 'module' })), asked = new Set(), ask = (key, m) => { if (!asked.has(key)) { asked.add(key); work.postMessage({ key, ...m }); } }, come = []; let waiting = false;
-  work.onmessage = ({ data: m }) => { come.push(m); waiting = true; };
+  work.onmessage = ({ data: m }) => { come.push(m); waiting = true; landed++; }; let landed = 0;
   const attr = (g, k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(a, n)), solid = (q) => { const g = new THREE.BufferGeometry(); attr(g, 'position', q.p, 3); attr(g, 'normal', q.n, 3); attr(g, 'uv', q.u, 2); if (q.w) { attr(g, 'rib', q.w, 1); attr(g, 'tint', q.t, 1); } g.setIndex(new THREE.BufferAttribute(q.i, 1)); return g; };
   const NEAR = low ? 256 : 512, WIDE = low ? 128 : 256, BIG = 2.05; // points of the pictures of twigs: for the nearest level and, with boughs instead of twigs, for the next two
   function land() { // one new thing per frame
@@ -220,7 +220,7 @@ ${low ? '' : `
   }
   let asOf = 0; const tell = () => streets.setSeason?.({ bare: 0.62, autumn: 0.3 }[word] || 0), crown = () => { const [a, b] = crowns(day); CROWNS.uCrown.value.set(...a); CROWNS.uTurn.value.set(...b); }; crown();
   const api = {
-    group, count: [0, 0, 0, 0], uPx, get season() { return word; }, get busy() { return waiting || atlas.todo.length > 0; }, /** how many trees are between two levels just now */ get melting() { let k = 0; for (const e of was.values()) if (e.t) k++; return k; },
+    group, count: [0, 0, 0, 0], uPx, get season() { return word; }, /** Shapes and pictures that were asked for and are not here yet. */ get due() { return asked.size - landed + come.length + atlas.todo.length; }, get busy() { return waiting || atlas.todo.length > 0; }, /** how many trees are between two levels just now */ get melting() { let k = 0; for (const e of was.values()) if (e.t) k++; return k; },
     /** Called with the renderer before the picture is drawn. */
     prepare(renderer) { if (atlas.todo.length && !come.length) snap(renderer); },
     update(ctx) {

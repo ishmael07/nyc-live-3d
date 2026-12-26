@@ -1,5 +1,6 @@
 // One MapLibre custom layer hosting a single three.js scene in the local metre frame (see geo.js, Z is up).
 // Modules register with addModule({ group, update(ctx) }) ; ctx is described below.
+import { noted } from './asked.js';
 import * as THREE from 'three';
 import { MERC_PER_M, OX, OY } from './geo.js';
 
@@ -17,7 +18,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     id, type: 'custom', renderingMode: '3d',
     onAdd(m, gl) {
       map = m;
-      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false; // asking every program for its log holds the page up; gfx/warm.js looks once whether they were built
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: noted(gl), antialias: true }); if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false; // asking every program for its log holds the page up; gfx/warm.js looks once whether they were built
       renderer.autoClear = false;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
     },

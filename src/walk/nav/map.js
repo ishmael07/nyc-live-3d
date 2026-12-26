@@ -3,6 +3,9 @@ import { OX, OY, MERC_PER_M, tileToLocal } from '../../geo.js';
 import { paintTile } from './paint.js';
 import { createWork } from '../work.js';
 import { shorten } from './format.js';
+import { onLegs } from './climb.js';
+import { hills } from '../../height.js';
+const felt = (way) => (hills.on ? onLegs(way, hills.wide) : way); // the far picture of the ground: one file that is there anyway
 export function createMapStore({ base, low }) {
   const w = createWork(() => new Worker(new URL('./nav.worker.js', import.meta.url), { type: 'module' })), wait = new Map(), tiles = new Map(); let n = 0, clock = 0; w.postMessage({ base });
   w.onmessage = ({ data: d }) => { const p = wait.get(d.id); if (!p) return; wait.delete(d.id); d.error ? p[1](new Error(d.error)) : p[0](d); };
@@ -16,7 +19,7 @@ export function createMapStore({ base, low }) {
     if (held > ROOM) { const old = [...tiles].filter((q) => q[1].bmp && q[1].used < clock - 60).sort((a, b) => a[1].used - b[1].used); for (const [q, o] of old) { if (held < ROOM * 0.85) break; o.bmp.close?.(); held -= o.bytes; tiles.delete(q); } }
     return null;
   }
-  const api = { version: 0, tile, fine, route: (from, to) => ask({ do: 'route', from, to }).then((d) => d.r), drive: (from, to, h, bike = !!h?.bike) => ask({ do: 'drive', from, to, h, bike }).then((d) => d.r), /** Several ways to choose from. o: { h, z, at: ms, most } */ ways: (by, from, to, o = {}) => ask({ do: 'ways', by, from, to, ...o }).then((d) => d.r), /** What is useful nearby: { food, pharmacy, park }, each { name, x, y, d } or null. */ near: (at) => ask({ do: 'near', at }).then((d) => d.r), /** The street under the wheels: { name, one, wrong, cls, kind, limit, edge } or null. */ where: (at, h, z) => ask({ do: 'where', at, h, z }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), /** Without raised roads and tunnels: they could not be loaded. */ flat() { w.postMessage({ flat: true }); }, dispose() { w.terminate(); } }; return api;
+  const api = { version: 0, tile, fine, route: (from, to) => ask({ do: 'route', from, to }).then((d) => felt(d.r)), drive: (from, to, h, bike = !!h?.bike) => ask({ do: 'drive', from, to, h, bike }).then((d) => d.r), /** Several ways to choose from. o: { h, z, at: ms, most } */ ways: (by, from, to, o = {}) => ask({ do: 'ways', by, from, to, ...o }).then((d) => { if (by === 'walk') d.r?.forEach(felt); return d.r; }), /** What is useful nearby: { food, pharmacy, park }, each { name, x, y, d } or null. */ near: (at) => ask({ do: 'near', at }).then((d) => d.r), /** The street under the wheels: { name, one, wrong, cls, kind, limit, edge } or null. */ where: (at, h, z) => ask({ do: 'where', at, h, z }).then((d) => d.r), spot: (at) => ask({ do: 'spot', at }).then((d) => d.r), /** Without raised roads and tunnels: they could not be loaded. */ flat() { w.postMessage({ flat: true }); }, dispose() { w.terminate(); } }; return api;
 }
 /** view: centre x, y in metres, mpp metres per CSS pixel, rot: map turned so that this heading is up; cx, cy: where the centre goes on screen. */
 export function view(v) {

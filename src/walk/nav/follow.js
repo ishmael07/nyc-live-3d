@@ -1,6 +1,7 @@
 // Following a way, on foot, on a bike or in a car: where on it one is, which turn comes next, how long it still takes, what the voice says and when.
 import { tell, sign, miles, voiceOf, shorten } from './format.js';
 import { Countdown, Truth, LIGHT } from './eta.js';
+import { legsLeft } from './climb.js';
 /** What the directions know of the game around them: set once by the screen (hud.js). voice: spoken directions are on. */
 export const here = { app: null, streets: null, voice: false, chosen: null, mem: null, guide: null, bye: null };
 /** A way picked on the phone, for whoever starts the drive: it is used when the goal and the start still fit. */
@@ -46,7 +47,7 @@ export class Follow {
   /** Seconds the plan gives from the start to a place. */
   planned(s = this.s) { const w = this.way, T = w.tt; if (!T) return (w.time || 0) * (s / (w.len || 1)); let a = 0, b = T.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (w.at[m] <= s) a = m; else b = m - 1; } const l = w.at[a + 1] - w.at[a]; return T[a] + (T[a + 1] - T[a]) * (l > 0 ? Math.min(1, Math.max(0, (s - w.at[a]) / l)) : 0); }
   /** Seconds left. pace: metres per second on foot; k: how much longer than planned it has taken lately. */
-  rest(pace, k = 1) { const w = this.way; if (this.by === 'walk') { let n = 0; for (const a of w.lights || []) if (a > this.s + 3) n++; return Math.max(0, w.len - this.s) / pace + (pace > 3 ? 3 : LIGHT) * n; } return Math.max(0, this.planned(w.len) - this.planned()) * k; }
+  rest(pace, k = 1) { const w = this.way; if (this.by === 'walk') { let n = 0; for (const a of w.lights || []) if (a > this.s + 3) n++; return legsLeft(w, this.s) / pace + (pace > 3 ? 3 : LIGHT) * n; } return Math.max(0, this.planned(w.len) - this.planned()) * k; }
   /** The step that comes, and the one after it. */
   next() {
     const S = this.way.steps, car = this.by === 'car', pass = car ? 5 : 6; let i = S.findIndex((q) => q.kind !== 'start' && q.at > this.s + pass && !(q.kind === 'ahead' && !q.what && (q.stay || q.at - this.s < (car ? 400 : 60)))); if (i < 0) i = S.length - 1; const n = S[i]; let j = i + 1; while (j < S.length - 1 && S[j].kind === 'ahead' && !S[j].what) j++; const m = S[j] || null; return [n, m && m.at - n.at < (car ? 420 : this.by === 'bike' ? 220 : 110) ? m : null];

@@ -130,3 +130,12 @@ body.walking #panel,body.walking #tools,body.walking #view,body.walking #credits
 @media (max-width:599.900px){#walk.nav-on .wk-hud.touch .pl-top{top:max(calc(138px + var(--safe-t)),calc(26px + var(--nav-h,70px) + var(--safe-t)))}#walk.nav-on .wk-hud.touch:has(.pl-goal:not([hidden])) .pl-top{top:calc(112px + var(--nav-h,70px) + var(--safe-t))}}
 .nv-goal{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;will-change:transform}.nv-goal[hidden]{display:none}.nv-goal i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#b07cff;box-shadow:0 0 0 2.500px #fff,0 1px 8px #000a}.nv-goal b{position:absolute;left:0;bottom:14px;transform:translateX(-50%);white-space:nowrap;font-size:14px;font-weight:700;text-shadow:0 0 3px #000,0 1px 5px #000c;font-variant-numeric:tabular-nums}
 .phone .nv-goal,.pl-busy .nv-goal{visibility:hidden}
+/* round 6: rows of the settings with a note always put it under the row; the phone lying down shows its clock; nothing looks out from behind the phone */
+.set .col small{flex-basis:100%}
+.ph-back{width:44px;height:44px}
+.phone .wk-hud.touch :is(.wk-act,.wk-keys){visibility:hidden}
+/* what people say stands in the free part beside the phone, never half behind it */
+.phone .wk-hud .pl-say,.phone .wk-hud.touch .pl-say{left:calc(50% - 191px);max-width:calc(100vw - 440px)}
+@media (max-width:760px){.phone .wk-hud .pl-say,.phone .wk-hud.touch .pl-say{visibility:hidden}}
+@media (max-height:620px) and (min-width:600px){.phone .wk-hud:has(~ .wk-phone[data-app=maps]) .pl-say{visibility:hidden}}
+@media (pointer:coarse){.set .seg button{height:44px}}
