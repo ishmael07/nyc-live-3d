@@ -1,3 +1,4 @@
+import './quick.js';
 import { createPace } from './pace.js';
 import { CAP, createRoom, nameOf, sharpness } from './ultra.js'; import { pictureFor, power as powerOf } from './power.js'; import { RUNGS, createGovernor } from './walk/gfx/govern.js'; import { createRate } from './walk/rate.js';
 import { createBack } from './back.js';

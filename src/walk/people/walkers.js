@@ -166,10 +166,15 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
   }
   /** Somebody new, dressed like nobody close by: of a few people the one whose double is farthest away, clothes first, then the face. */
   const up = (l) => l.hood === 2, wet = () => { let n = 0, h = 0; for (const o of list) { n++; if (o.hood) h++; } return h < n * 0.24; }; // in the rain about every fourth has the hood up
-  const LATER = 'top way v gone d due mad over hit tries push stuck age vy vx vo sub lead slot hid leave cross halt with corner k leg lat dir dry asked pit behind edge road tin node wait side2 pal back said words hasten hy hx'.split(' '); /* what they get later is there from the start: thirty different makes of object threw the compiled code away again and again */
+  /** What they get later is there from the start, and each by its name: thirty different makes of object threw the compiled code away again and again; and set in a loop over a list of names (w[k]) the engine kept every one of them as a dictionary, where each look at a number is a search and each number written is a new object. NaN: a number that is not known yet. */
+  const ready = (w) => {
+    w.top = w.v = w.d = w.due = w.mad = w.over = w.hit = w.tries = w.push = w.stuck = w.age = w.vx = w.vy = w.vo = w.slot = w.dir = w.hx = w.hy = w.hasten = 0; w.lat = w.back = w.wait = w.said = w.side2 = NaN; w.gone ??= 0; w.asked = w.luck;
+    w.leave = w.cross = w.halt = w.hid = w.behind = w.edge = w.road = w.tin = w.dead = false; w.way ??= undefined; w.dry = w.words = w.pit = w.k = w.node = undefined; w.lead = w.sub = w.with = w.corner = w.leg = w.pal = null;
+    w.eye ??= undefined; w.seen = w.on = -9; w.q = w.q0 = w.next = w.base0 = w.jolt = undefined; w.mix = w.rf = w.ra = w.rb = w.twist = w.turns = 0; w.var = NaN; w.change = false; w.live = w.shock = w.folk = null; /* what the drawing of people (index.js, moves.js, motion.js) and the talk (play/folk) keep in him: came by and by, in thirty orders */ return w;
+  };
   function fresh(x, y) {
     let best = null, bv = -1; for (let k = 0; k < 7; k++) { const w = sky.rain > 0.25 && !(sky.T > 17) && k < 2 && wet() ? make(rnd(), up) : make(); let v = 30; for (let j = 0; j < 2; j++) for (const o of j ? api.still : list) { if (o.base ? o.base !== w.base : o.look !== w.look) continue; const d = max(abs(o.x - x), abs(o.y - y)); if (o.set === w.set) v = min(v, d); else if (d < 16) v = min(v, 9 + d); } if (v > bv) { bv = v; best = w; } if (v >= 25) break; }
-    best.luck = rnd(); best.open = best.ex = best.ey = best.ux = best.uy = 0; best.pace = 1; for (const k of LATER) if (!(k in best)) best[k] = undefined; return best;
+    best.luck = rnd(); best.open = best.ex = best.ey = best.ux = best.uy = 0; best.pace = 1; return ready(best);
   }
   /** Friends, couples, colleagues: whoever comes along walks beside or just behind the first. */
   function mate(w, i) {
@@ -215,7 +220,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
     if (halt) want = 0; let v = want, side = 0, px = 0, py = 0, behind = false; const cs = cos(dir), sn = sin(dir), X = w.x, Y = w.y, ci = Math.floor(X / 3.4), cj = Math.floor(Y / 3.4);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let n = HEAD[((ci + a) & 63) | (((cj + b) & 63) << 6)]; n >= 0; n = NEXT[n]) {
       const o = WHO[n]; if (o === w) continue; const dx = o.x - X, dy = o.y - Y, d2 = dx * dx + dy * dy; if (d2 > 12 || abs(o.z - w.z) > 1) continue; const pal = o === lead || o.lead === w || (lead && o.lead === lead);
-      const near = pal ? (o.kind ? 0.2 : 0.46) : BODY; if (d2 < near * near) { const d = sqrt(d2) || 0.01, f = ((near - d) / d) * (o.lat == null && o !== me ? 1 : 0.55); px -= dx * f; py -= dy * f; } if (pal) continue; const f = dx * cs + dy * sn; if (f < -0.35 || f > 3.4) continue; const l = -dx * sn + dy * cs, al = abs(l); if (o.halt && wait && f > 0.05 && f < 0.85 && al < 0.42) behind = true; if (al > (o === me ? 1 : 0.85)) continue; const k = 1 - max(0, f) / 3.4;
+      const near = pal ? (o.kind ? 0.2 : 0.46) : BODY; if (d2 < near * near) { const d = sqrt(d2) || 0.01, f = ((near - d) / d) * (!(o.lat === o.lat && o.lat != null) && o !== me ? 1 : 0.55); px -= dx * f; py -= dy * f; } if (pal) continue; const f = dx * cs + dy * sn; if (f < -0.35 || f > 3.4) continue; const l = -dx * sn + dy * cs, al = abs(l); if (o.halt && wait && f > 0.05 && f < 0.85 && al < 0.42) behind = true; if (al > (o === me ? 1 : 0.85)) continue; const k = 1 - max(0, f) / 3.4;
       if ((o.speed || 0) > 0.2 && CX[n] * cs + CY[n] * sn > 0.3 && f > 0.2) { if (al < 0.5 && f < 1.5) v = min(v, max(0, (f - 0.6) * 1.5)); side += (l >= 0 ? -1 : 1) * k * 0.35; } else { side += (l > 0.05 ? -1 : 1) * k * (o === me && me.speed > 2.4 ? 2.4 : 1.1); if (f < 0.8 && f > 0 && al < 0.4) v = min(v, 0.35); }
     }
     w.behind = behind; if (!halt) { const p = w.d < 45 ? ground.post(X, Y, cs, sn) : 0; if (p) side += clamp(p * 3.2, -1, 1); if (w.pit && L.kind !== 'stairs') { q[0] = X; q[1] = Y; const o = past(q, cs, sn); side += o * 1.2; if (abs(o) > 0.2 && L.kind === 'street' && !lead) w.lat = clamp(w.lat + Math.sign(o) * L.side * 1.4 * dt, 0.6, 9); /* and his line moves over with him, or he stands before the railing, pulled both ways */ } } else side = 0;

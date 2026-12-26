@@ -38,6 +38,6 @@ export function createMarkers(atlas) {
       iPos.setXYZ(i, x, y, z); iA.setXYZW(i, atlas.index.get(key) ?? 0, size, mode === 'dot' ? 1 : 0, heading);
       let k = cache.get(color); if (!k) { c.set(color); cache.set(color, (k = [c.r, c.g, c.b])); } iCol.setXYZ(i, k[0], k[1], k[2]);
     },
-    end() { geo.instanceCount = n; for (const a of [iPos, iA, iCol]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } },
+    end() { geo.instanceCount = n; if (n) /* a range of nothing means all of it to the graphics card: on foot, without a single label, 234 KB went up in every picture */ for (const a of [iPos, iA, iCol]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } },
   };
 }
