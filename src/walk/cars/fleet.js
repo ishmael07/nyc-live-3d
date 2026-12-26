@@ -87,7 +87,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture, forg
       files.loadModel(`walk/cars/${name}.in.mdl`).then(({ lods }) => { R.more = lods[0]; /* the one car somebody sits in: in full on a phone too, the file is here anyway */ }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
     },
     /** Only the shadow of a car that somebody else draws. */
-    shade(o) { const M = models.get(o.hero?.real || modelOf(o.t, o.no)); if (M?.ready) { M.last = M.close = time; M.sun[0].put(o, 1, false); } }, get renderer() { return renderer; }, set renderer(r) { renderer = r; },
+    shade(o) { const M = models.get(o.hero?.real || modelOf(o.t, o.no)); if (M?.ready) { M.last = M.close = time; M.pull += 1; /* the car one drives is never the one that has to go */ M.sun[0].put(o, 1, false); } }, get renderer() { return renderer; }, set renderer(r) { renderer = r; },
     /** Start of a frame: where the eye is and how long its lens. */
     begin(cam, step) { frame++; dt = step; time += step; const p = cam.position; ex = p.x; ey = p.y; ez = p.z; lens = cam.fov ? Math.tan((cam.fov * Math.PI) / 360) / 0.4663 : 1; used.fill(0); more.fill(0); for (const M of models.values()) { M.near = 1e9; M.pull = 0; } faces(); },
     /** Draws a car if its model is there. false: somebody else has to. */
