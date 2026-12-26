@@ -59,7 +59,7 @@ export function createTraffic({ streets, quality, buses }) {
   /** Would my way through the junction meet that of somebody who is already on it? Then I wait at the line. */
   function clash(c) {
     let drawn = false; const n = c.next; for (const o of cars) {
-      const T = o.turn; if (!T?.P || o === c) continue; const dx = o.x - c.x, dy = o.y - c.y; if (dx > 45 || dx < -45 || dy > 45 || dy < -45) continue; if (o.k === c.k && ((o.e === c.e && o.d === c.d) || (o.next.e === n.e && o.next.d === n.d && o.next.lane === n.lane))) continue; // these simply follow one another
+      const T = o.turn; if (!T?.P || o === c) continue; const dx = o.x - c.x, dy = o.y - c.y; if (dx > 45 || dx < -45 || dy > 45 || dy < -45) continue; if (o.k === c.k && ((o.e === c.e && o.d === c.d) || (o.next.e === c.e && o.next.d === c.d) || (o.next.e === n.e && o.next.d === n.d && o.next.lane === n.lane))) continue; // these simply follow one another, also on a piece of street shorter than a car
       if (!drawn) { drawn = true; route(c, mine); } const from = Math.max(0, Math.floor(((T.s - o.len / 2 - 0.5) / T.L) * (WAY - 1))); for (let i = from; i < WAY; i++) { const x = T.P[i * 2], y = T.P[i * 2 + 1]; for (let j = 0; j < WAY; j++) { const u = x - mine[j * 2], v = y - mine[j * 2 + 1]; if (u * u + v * v < 5.8) return true; } }
     }
     for (const b of nearBus) { // a bus on the junction too, with the way it covers in the next seconds
