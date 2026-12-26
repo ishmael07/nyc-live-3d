@@ -5,14 +5,14 @@ import { gunzipSync } from 'fflate';
 import { hills } from '../../height.js';
 import { dataUrl } from '../../city/source.js';
 import { BRIDGES, CROSSINGS } from '../../city/spans.js';
-import { GROUND } from './net.js';
+import { GROUND, PIERS, edge } from './net.js';
 const { max, min, abs, hypot } = Math;
-/** The file as it comes out of the sum: { roads: number -> line, rails: name -> line, bridges: key -> { t, Z, z } }. A line: k (corner it lies behind), t (how far to the next, 0..1), Z, z, f. */
+/** The file as it comes out of the sum: { roads: number -> line, rails: name -> line, bridges: key -> { t, Z, z }, streets: decks of streets that cross over something and that only the hills know }. A line: k (corner it lies behind), t (how far to the next, 0..1), Z, z, f. */
 export function readDecks(u) {
   let p = 0; const v = () => { let r = 0, s = 1, b; do { b = u[p++]; r += (b & 127) * s; s *= 128; } while (b > 127); return r; }, zig = (n) => { const a = new Float32Array(n); let s = 0; for (let i = 0; i < n; i++) { const q = v(); s += q & 1 ? -(q + 1) / 2 : q / 2; a[i] = s / 50; } return a; }, text = () => { const n = v(), s = new TextDecoder().decode(u.subarray(p, p + n)); p += n; return s; };
-  if (v() !== 0x4b || v() !== 1) throw new Error('No heights of roads in this file'); const out = { roads: new Map(), rails: new Map(), bridges: new Map() }; let m = v();
+  if (v() !== 0x4b || v() !== 1) throw new Error('No heights of roads in this file'); const out = { roads: new Map(), rails: new Map(), bridges: new Map(), streets: [] }; let m = v();
   while (m--) {
-    const kind = v(), id = kind ? text() : v(), n = v(); if (kind === 2) { out.bridges.set(id, { t: zig(n), Z: zig(n), z: zig(n) }); continue; }
+    const kind = v(), id = kind ? text() : v(), n = v(); if (kind === 2) { out.bridges.set(id, { t: zig(n), Z: zig(n), z: zig(n) }); continue; } if (kind === 3) { const w = v() / 10, foot = !!v(); out.streets.push({ name: id, w, foot, x: zig(n), y: zig(n), Z: zig(n), z: zig(n) }); continue; }
     const corners = v(), k = new Uint16Array(n); let s = 0; for (let i = 0; i < n; i++) k[i] = s += v(); const t = new Float32Array(n); for (let i = 0; i < n; i++) t[i] = u[p++] / 255; const Z = zig(n), z = zig(n), f = kind ? null : u.slice(p, (p += n)); (kind ? out.rails : out.roads).set(id, { corners, k, t, Z, z, f });
   }
   return out;
@@ -38,6 +38,17 @@ export function applyRoad(e, q) {
 export function applyHouse(e, at) { const n = e.x.length, Z = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { const h = hills.true(e.x[i], e.y[i]), t = max(0, min(1, e.z[i] / 4)), w = t * t * (3 - 2 * t); z[i] = e.z[i] + (at - h) * w; Z[i] = z[i] + h; } e.z = z; e.Z = Z; return done(e); }
 /** A carriageway of a great bridge: as far over the sea as the bridge, and as far over its lower roadway as before. */
 export function applySpan(e, b, along) { if (!b?.high) return false; const n = e.x.length, Z = new Float32Array(n), o = [0, 0]; for (let i = 0; i < n; i++) { along(b, e.x[i], e.y[i], o); const up = e.z[i] - b.deck(o[0]); Z[i] = b.high(o[0]) + up; e.z[i] = b.air(o[0]) + up; } e.Z = Z; return done(e); }
+/** The decks of streets over streets, creeks and railways: roads like the others, with sidewalks and a railing instead of barriers. */
+export const streetsOver = (D, from) => D.streets.map((q, i) => edge({ name: q.name, ref: '', one: false, link: false, hw: false, ghost: false, lanes: q.foot ? 1 : max(1, Math.round((q.w - (q.w > 9 ? 4.8 : 1)) / 3.4)), w: q.w, l: 1, tag: 0, mph: 30, x: q.x.slice(), y: q.y.slice(), z: q.z.slice(), Z: q.Z, f: new Uint8Array(q.x.length - 1).fill(PIERS), bents: bents(q), feet: [], bridge: null, street: true, foot: q.foot }, from + i));
+/** Piers under a long one: no more than 18 m apart, where it stands high enough. */
+function bents(q) { const n = q.x.length, s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + hypot(q.x[i] - q.x[i - 1], q.y[i] - q.y[i - 1])); const l = s[n - 1], m = Math.floor(l / 18), o = []; if (l > 34) for (let k = 1; k < m; k++) o.push(Math.round((l * 10 * k) / m)); return o; }
+/** The cars of the map go over it: the line of a street (streets.worker.js) gets more points and their heights where it runs along such a deck. Returns whether it does. */
+export function lay(e, decks) {
+  const p = e.pts, n = p.length / 2; let any = false; const o = [], z = [], Z = []; const on = (x, y, ux, uy) => { for (const d of decks) { if (d.foot || x < d.x0 - 9 || x > d.x1 + 9 || y < d.y0 - 9 || y > d.y1 + 9) continue; for (let k = 0; k + 1 < d.x.length; k++) { const l = d.s[k + 1] - d.s[k] || 1, a = (d.x[k + 1] - d.x[k]) / l, b = (d.y[k + 1] - d.y[k]) / l, t = (x - d.x[k]) * a + (y - d.y[k]) * b; if (t < -0.01 || t > l + 0.01 || abs((y - d.y[k]) * a - (x - d.x[k]) * b) > d.w / 2 + 1 || abs(a * ux + b * uy) < 0.75) continue; return d.Z[k] + ((d.Z[k + 1] - d.Z[k]) * t) / l; } } return NaN; };
+  if (!decks.some((d) => { for (let i = 0; i + 1 < n; i++) if (min(p[i * 2], p[i * 2 + 2]) < d.x1 + 9 && max(p[i * 2], p[i * 2 + 2]) > d.x0 - 9 && min(p[i * 2 + 1], p[i * 2 + 3]) < d.y1 + 9 && max(p[i * 2 + 1], p[i * 2 + 3]) > d.y0 - 9) return true; return false; })) return false;
+  for (let i = 0; i + 1 < n; i++) { const x = p[i * 2], y = p[i * 2 + 1], dx = p[i * 2 + 2] - x, dy = p[i * 2 + 3] - y, l = hypot(dx, dy) || 1, m = max(1, Math.ceil(l / 3)); for (let j = 0; j < m + (i === n - 2 ? 1 : 0); j++) { const X = x + (dx * j) / m, Y = y + (dy * j) / m, h = on(X, Y, dx / l, dy / l), g = hills.true(X, Y); o.push(X, Y); Z.push(h === h ? h : g); z.push(h === h && abs(h - g) > 0.02 ? h - g : 0); if (z[z.length - 1]) any = true; } }
+  if (!any) return false; e.pts = Float32Array.from(o); e.z = Float32Array.from(z); e.Z = Float32Array.from(Z); return true;
+}
 function done(e) { let lo = 1e9, hi = -1e9; for (const z of e.z) { lo = min(lo, z); hi = max(hi, z); } e.lo = lo; e.hi = hi; e.flat = e.f.every((f) => (f & 7) === GROUND); return true; }
 /** A track: [x, y, z, ...] with the true heights, F: the same with the height over the sea. */
 export function applyRail(f, q) { const n = q.k.length, m = f.length / 3, o = new Array(n * 3), F = new Float32Array(n); if (m !== q.corners) return null; for (let i = 0; i < n; i++) { const a = q.k[i] * 3, b = min(m - 1, q.k[i] + 1) * 3, t = q.t[i]; o[i * 3] = f[a] + (f[b] - f[a]) * t; o[i * 3 + 1] = f[a + 1] + (f[b + 1] - f[a + 1]) * t; o[i * 3 + 2] = q.z[i]; F[i] = q.Z[i]; } return { f: o, F }; }

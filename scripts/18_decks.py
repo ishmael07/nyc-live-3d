@@ -155,6 +155,10 @@ def thin(s, V, must, most, tol):
             j += 1
         keep.append(j); i = j
     return np.array(keep)
+over_ = np.zeros(n, bool)      # a bank of earth where a street runs through below: there it is a bridge
+if os.path.exists(W + 'mend.json'):
+    import shapely
+    t_ = [shapely.LineString(np.array(q['p'])[:, :2]).buffer(q['h'] + 4, cap_style='flat') for q in json.load(open(W + 'mend.json'))['strips'] if q['g']]; i_, _ = shapely.STRtree(t_).query(shapely.points(x, y), 'intersects'); over_[i_] = True
 body, count, kept = [], {'road': 0, 'rail': 0, 'bridge': 0}, 0; changed = np.zeros((7, 7), int); shallow = []
 for i, l in enumerate(L):
     a, b = first[i], first[i + 1]; s = np.r_[0, np.cumsum(np.hypot(np.diff(x[a:b]), np.diff(y[a:b])))]; T_, H_ = Z[a:b].copy(), h[a:b]
@@ -162,11 +166,17 @@ for i, l in enumerate(L):
     K_ = np.array(l['k'])
     corner = np.r_[True, K_[1:] != K_[:-1]]; corner[-1] = True; R_ = T_ - H_
     if l['kind'] == 'road':
-        f = np.array(l['f']); solid_ = np.isin(f, (TUBE, GHOST)); near = np.r_[solid_[0], solid_[:-1]] | solid_; R_ = np.where(near & (R_ < -3), R_, ease(R_)); T_ = H_ + R_; m = (R_ + np.r_[R_[1:], R_[-1]]) / 2; still = (R_ == 0) & (np.r_[R_[1:], 0] == 0)
+        f = np.array(l['f']); solid_ = np.isin(f, (TUBE, GHOST)); near = np.r_[solid_[0], solid_[:-1]] | solid_; R_ = np.where(near & (R_ < -3), R_, ease(R_)); T_ = H_ + R_; m = (R_ + np.r_[R_[1:], R_[-1]]) / 2; f = np.where((f == FILL) & over_[a:b] & (m > 2.5), PIERS, f); still = (R_ == 0) & (np.r_[R_[1:], 0] == 0)
         nf = np.where(solid_, f, np.where(still, GROUND, np.where(m > 0, np.where((m > 1.8) & (f != FILL) | (m > 6.5), PIERS, FILL), np.where((f == ROOF) & (m < -3.8), ROOF, CUT)))); shallow += [(l['name'], round(x[a + q]), round(y[a + q]), round(m[q], 1)) for q in np.flatnonzero((f == ROOF) & (nf != ROOF) & (m < -.5))]; np.add.at(changed, (f, nf), 1)
         turn = np.r_[False, nf[1:] != nf[:-1]]; k = thin(s, [T_, R_], corner | turn, 24, .05); F = nf[k]
     else: F = None; k = thin(s, [T_, R_], corner, 18, .04)
     c = K_[k]; t = np.round((s[k] - s[np.searchsorted(K_, c)]) / np.maximum(1e-6, (np.r_[s[np.searchsorted(K_, np.arange(K_[-1] + 1))], s[-1]])[np.minimum(c + 1, K_[-1])] - s[np.searchsorted(K_, c)]) * 255).astype(int); t = np.where(c == K_[-1], 0, np.minimum(t, 255)); key = l['id'].encode() if l['kind'] == 'rail' else b''
     body.append((vs([1, len(key)]) + key if key else vs([0, l['id']])) + vs([len(k), K_[-1] + 1]) + vs(np.diff(np.r_[0, c])) + bytes(t.astype(np.uint8)) + vs(zig(diff(T_[k]))) + vs(zig(diff(R_[k]))) + (bytes(F.astype(np.uint8)) if F is not None else b'')); count[l['kind']] += 1; kept += len(k)
+# streets over streets, creeks and railways that no road of the levels file knows: opened and laid by 17_height.py mend
+G_ = H.grid('ground.i2', '<i2', H.SH); gx, gy = H.corner(H.TX0, H.TY1); count['street'] = 0
+for q in json.load(open(W + 'mend.json'))['decks'] if os.path.exists(W + 'mend.json') else []:
+    p = np.array(q['p'], float); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; w = np.ones(5) / 5; T_ = p[:, 2].copy(); T_[2:-2] = np.convolve(T_, w, 'valid') if len(T_) > 6 else T_[2:-2]
+    e = [p[0, :2] + (p[0, :2] - p[1, :2]) / max(.1, s[1]) * 3, p[-1, :2] + (p[-1, :2] - p[-2, :2]) / max(.1, s[-1] - s[-2]) * 3]; p = np.r_[[[*e[0], 0]], p, [[*e[1], 0]]]; g_ = H.STEP * H.sample(G_, (p[:, 0] - gx) / (2 * H.CELL), (p[:, 1] - gy) / (2 * H.CELL)); T_ = np.r_[g_[0], T_, g_[-1]]; s = np.r_[0, s + 3, s[-1] + 6]      # it begins and ends 3 m behind the edge, level with the street
+    k = thin(s, [T_, p[:, 0], p[:, 1]], np.zeros(len(s), bool), 14, .06); name = q['n'].title().encode(); body.append(vs([3, len(name)]) + name + vs([len(k), round(q['w'] * 10), q['foot']]) + b''.join(vs(zig(diff(v[k]))) for v in (p[:, 0], p[:, 1], T_, T_ - g_))); count['street'] += 1; kept += len(k)
 raw_ = vs([0x4b, 1, len(body)]) + b''.join(body); out = gzip.compress(raw_, 9, mtime=0); open(A.out + '.t', 'wb').write(out); os.replace(A.out + '.t', A.out)
 print('written', count, 'points', kept, 'bytes', len(raw_), len(out)); print('kinds, from the flat city (rows) to the true one (columns)'); print(changed); print('a street over a cut that is no longer deep enough:', len(shallow), shallow[::max(1, len(shallow) // 25)])

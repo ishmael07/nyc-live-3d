@@ -429,6 +429,7 @@ def sample(z, u, v):
 class City:
     def __init__(s):
         lakes(); s.wall = walls(); s.road, s.walk, s.wet, s.pier, s.lake = (Shapes(k) for k in ('roads', 'walks', 'water', 'piers', 'lakes')); s.gaps = json.load(open(W + 'patches.json'))['patches']
+        more = json.load(open(W + 'mend.json')) if os.path.exists(W + 'mend.json') else dict(strips=[], wall=[]); s.gaps += more['strips']; s.cliff = [np.array(q) for q in more['wall']]
         for g in s.gaps: g['p'] = np.array(g['p'])
         s.gb = np.array([[*g['p'][:, :2].min(0) - g['h'], *g['p'][:, :2].max(0) + g['h']] for g in s.gaps]); s.rib = np.array(json.load(open(W + 'ribbons.json')) or np.zeros((0, 6)))
         q, e7 = [], []      # the direction of the street every few metres; step streets apart, nobody drives a mean along them
@@ -461,7 +462,8 @@ def pits(z, st, may):
         if deep[w][m].max() > 8 and (m & st[w]).sum() < 4 and np.median(wall[w][rim]) > 4: out[w] |= nd.binary_dilation(m, np.ones((3, 3)), 2) & may[w] & ~st[w]
     return out
 EDGE = 64
-SITES = [[(-74.0142, 40.7138), (-74.0098, 40.7121), (-74.0121, 40.7086), (-74.0152, 40.7098)]]      # built over since the flight: the World Trade Center and the block south of it
+SITES = [[(-74.0142, 40.7138), (-74.0098, 40.7121), (-74.0121, 40.7086), (-74.0152, 40.7098)],      # built over since the flight: the World Trade Center and the block south of it
+         [(-73.97795, 40.75205), (-73.97655, 40.75185), (-73.97575, 40.75345), (-73.97580, 40.75400), (-73.97685, 40.75415)]]      # Grand Central: the terminal and the roadways round it stand on the ground of the streets beside them, not on their own terrace
 UPPER = (40.8436, 40.93, -73.885, -73.84)      # the Bronx River above the dam at E 180 St: the map calls it tidal and the lidar grid holds half a metre below the sea for it, but it runs at 5 to 20 m
 def block(C, tx, ty, full=False):
     from scipy import ndimage as nd
@@ -491,7 +493,9 @@ def block(C, tx, ty, full=False):
     odd |= pits(z, st, ~fixed & ~tide & ~salt & ~upper & ~band)
     for q in SITES:
         if near(g := loc(q), x0, y0, m): odd |= (paint([[g]], x0, y0, n) > 0) & ~fixed & ~tide
-    link = cuts([r for h in pick(C.wall) for r in h], x0, y0, n); roof = nd.binary_erosion(walk, np.ones((3, 3))); big = nd.binary_dilation(house & ~roof) & ~road & ~fixed & ~roof;      # a park or plaza on the roof of a garage is the ground there
+    shore = [q for q in C.cliff if near(q, x0, y0, m)]
+    for q in shore: strip(z, face := np.zeros((n, n), bool), x0, y0, n, q, 21); odd |= face & ~fixed & ~tide      # Brooklyn Heights: Furman Street goes on level to the foot of the wall, the gardens to its top
+    link = cuts([r for h in pick(C.wall) for r in h] + shore, x0, y0, n); roof = nd.binary_erosion(walk, np.ones((3, 3))); big = nd.binary_dilation(house & ~roof) & ~road & ~fixed & ~roof;      # a park or plaza on the roof of a garage is the ground there
     hole = big | odd | upper & ~fixed | tide | band & ~fixed | pier & (z < 1.2) & ~fixed
     lab, k = nd.label(~hole & ~st & ~fixed); hole |= (np.bincount(lab.ravel()) < 16)[lab] & (lab > 0)      # yards of a few cells between houses know nothing better than the street
     z = fill(z, hole, link)
@@ -524,6 +528,90 @@ def ground():
         z = block(C, tx, ty)[E:-E, E:-E]; j, i = (TY1 - ty) * G, (tx - TX0) * G; H[j:j + G, i:i + G] = np.round(z / STEP); done[ty - TY0, tx - TX0] = 1; k += 1
         if k % 10 == 0: H.flush(); log(k, 'of', len(o or T))
     H.flush(); log('ground', k)
+
+# ------------------------------------------------------------------ mend: after the first pass. Where a street ran through below another one the ground was that of the upper street: it is opened there and the upper one gets a deck. Where a street still falls like a cliff (a deck that was
+# left standing or taken away, two walls that meet) it gets the slope a street can have, half of it cut, half of it filled, over the whole net at once
+STEEP = .15
+def mend():
+    if os.path.exists(W + 'mend.json'): return
+    import heapq, shapely
+    O = json.load(open(W + 'open.json')); H = grid('ground.i2', '<i2', SH); gx, gy = corner(TX0, TY1); g2 = 2 * CELL
+    def h(x, y): u = np.clip((np.asarray(x) - gx) / g2, 0, SH[1] - 1.001); v = np.clip((np.asarray(y) - gy) / g2, 0, SH[0] - 1.001); i, j = u.astype(int), v.astype(int); a, b = u - i, v - j; return STEP * ((H[j, i] * (1 - a) + H[j, i + 1] * a) * (1 - b) + (H[j + 1, i] * (1 - a) + H[j + 1, i + 1] * a) * b)
+    ways = json.load(open(W + 'ways.json')); G = [shapely.LineString(w['p']) for w in ways]; T = shapely.STRtree(G); rail = [(q[0], q[1], shapely.LineString(np.array(q[2:]).reshape(-1, 2))) for q in O['raised']]; TR = shapely.STRtree([q[2] for q in rail]); strips, decks = [], []
+    def way(ln, u, e=2.): a, b = ln.interpolate(max(0, u - e)).coords[0], ln.interpolate(min(ln.length, u + e)).coords[0]; d = np.array(b) - a; return d / (np.hypot(*d) or 1)
+    def aside(ln, u, tree, L, m): q = ln.interpolate(u); d = way(ln, u); return any(abs(way(L(i), L(i).project(q)) @ d) > .8 for i in tree.query(q, 'dwithin', m))
+    foot = re.compile(r'PATH|GREENWAY|\bPED|PROMENADE|FOOTBRIDGE|HIGH BRG|OPAS|UPAS|WALK|TRAIL|LINK|CONNECTOR$')
+    # streets that run below
+    low = [q for q in O['gaps'] if q['kind'] == 2 and q['have'] < .6]; trench = []
+    for q in low:
+        p = np.array(q['p']); ln = shapely.LineString(p[:, :2]); at = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; half = q['h'] - 1.5 if not foot.search(q['name']) else 2.8; strips.append(dict(n=q['name'], h=round(half, 1), p=q['p'], g=1)); trench.append((ln, half, at, p)); over = []
+        for i in T.query(ln, 'crosses'):
+            w = ways[i]
+            if w['t'] in (4, 7, 12, 14) or w['n'] == q['name']: continue
+            for c in shapely.get_parts(ln.intersection(G[i])):
+                c = c.representative_point(); u = ln.project(c); v = G[i].project(c); d = way(G[i], v); e = way(ln, u); s = abs(d[0] * e[1] - d[1] * e[0])
+                if s < .5 or float(h(c.x, c.y)) - np.interp(u, at, p[:, 2]) < 2.2 or aside(G[i], v, TR, lambda k: rail[k][2], 6): continue
+                over.append([u, (max(w['w'], 3.5 if w['t'] == 6 else 7) / 2 + (0 if w['t'] == 6 else 2.4)) / s, d, w['n'], w['t']])
+        over.sort(key=lambda o: o[0] - o[1]); group = []
+        for o in over:
+            if group and o[0] - o[1] < group[-1][1] + 7: group[-1][1] = max(group[-1][1], o[0] + o[1]); group[-1][2].append(o)
+            else: group.append([o[0] - o[1], o[0] + o[1], [o]])
+        for a, b, L in group:
+            m = max(L, key=lambda o: o[1]); d, e = m[2], way(ln, (a + b) / 2); s = abs(d[0] * e[1] - d[1] * e[0]); c = np.array(ln.interpolate((a + b) / 2).coords[0]); r = (half + 6) / s; t = np.linspace(-r, r, max(3, int(2 * r / 3) + 1)); x, y = c[0] + d[0] * t, c[1] + d[1] * t; z = h(x, y); z = np.interp(t, [-r, r], [z[0], z[-1]]) + max(0, float(np.median((z - np.interp(t, [-r, r], [z[0], z[-1]]))[1:-1]))) * np.clip((r - np.abs(t)) / 4, 0, 1); decks.append(dict(n=m[3], w=round((b - a) * s, 1), foot=int(all(o[4] == 6 for o in L)), p=np.round(np.c_[x, y, z], 2).tolist()))
+    # streets that cross over
+    done = []
+    for q in sorted((q for q in O['gaps'] if q['kind'] == 1), key=lambda q: -q['h']):
+        p = np.array(q['p']); ln = shapely.LineString(p[:, :2]); f = bool(foot.search(q['name'])) or q['h'] < 5; w = 4. if f else 2 * q['h'] - 4
+        if q['name'] in ('PARK AVE VIADUCT', 'HIGH LINE'): continue      # drawn by hand; cut off
+        if q['have'] >= .6 or f and any(ln.interpolate(.5, normalized=True).distance(o) < b for o, b in done): done.append((ln, q['h'] + 3)); continue
+        done.append((ln, q['h'] + 3)); decks.append(dict(n=q['name'], w=round(w, 1), foot=int(f), p=q['p']))
+    # the net of the streets, a point every 4 m
+    up = [shapely.LineString(np.array(q['p'])[:, :2]) for q in O['gaps'] if q['kind'] == 1 or q['have'] >= .6]; TU = shapely.STRtree(up); TT = shapely.STRtree([t[0] for t in trench]); node = {}; xy, zz, nb, lines = [], [], [], []
+    for i, w in enumerate(ways):
+        if w['t'] not in (1, 10, 13) or max(w['a'], w['b']) > 13 or min(w['a'], w['b']) < 13: continue
+        ln = G[i]; n = max(1, int(ln.length / 4)); u = np.linspace(0, ln.length, n + 1); q = shapely.line_interpolate_point(ln, u); x, y = shapely.get_x(q), shapely.get_y(q); z = h(x, y); d = ln.length / n; mine = None
+        if len(TU.query(ln, 'dwithin', 5)) or len(TT.query(ln, 'dwithin', 16)) or len(TR.query(ln, 'dwithin', 8)):
+            mine = np.ones(n + 1, bool)
+            for k in range(n + 1):
+                pt = q[k]
+                if aside(ln, u[k], TU, lambda a: up[a], 5) or any(rail[a][1] in (1, 2) and abs(way(rail[a][2], rail[a][2].project(pt)) @ way(ln, u[k])) > .8 and rail[a][2].distance(pt) < rail[a][0] / 2 + 1 for a in TR.query(pt, 'dwithin', 12)): mine[k] = False; continue
+                for a in TT.query(pt, 'dwithin', 16):
+                    l, half, at, p = trench[a]; v = l.project(pt); c = np.interp(v, at, p[:, 2])
+                    if ways[i]['n'] and l.distance(pt) < 3 and abs(way(l, v) @ way(ln, u[k])) > .8: z[k] = c
+                    elif l.distance(pt) < half + 5 and z[k] - c > 2.2: mine[k] = False
+        ids = []
+        for k in range(n + 1):
+            key = (round(x[k] * 2), round(y[k] * 2)) if k in (0, n) else None
+            if mine is not None and not mine[k]: ids.append(-1); continue
+            if key is None or key not in node:
+                if key: node[key] = len(xy)
+                ids.append(len(xy)); xy.append((x[k], y[k])); zz.append(z[k]); nb.append([])
+            else: ids.append(node[key])
+            if len(ids) > 1 and ids[-2] >= 0 and ids[-2] != ids[-1]: nb[ids[-1]].append((ids[-2], d)); nb[ids[-2]].append((ids[-1], d))
+        lines.append((i, ids))
+    zz = np.array(zz); out = []
+    for sg in (1, -1):      # the lowest and the highest skin of that slope
+        v = (zz * sg).tolist(); heap = [(v[a], a) for a in range(len(v)) if any(v[b] > v[a] + STEEP * d for b, d in nb[a])]; heapq.heapify(heap)
+        while heap:
+            c, a = heapq.heappop(heap)
+            if c > v[a]: continue
+            for b, d in nb[a]:
+                if v[b] > c + STEEP * d + 1e-6: v[b] = c + STEEP * d; heapq.heappush(heap, (v[b], b))
+        out.append(np.array(v) * sg)
+    new = (out[0] + out[1]) / 2; big = np.abs(new - zz) > .1; k0 = len(strips)
+    for i, ids in lines:
+        k = 0
+        while k < len(ids):
+            if ids[k] < 0 or not big[ids[k]]: k += 1; continue
+            a = k
+            while k + 1 < len(ids) and ids[k + 1] >= 0 and big[ids[k + 1]]: k += 1
+            a0, b0 = max(0, a - 1) if ids[max(0, a - 1)] >= 0 else a, min(len(ids) - 1, k + 1) if ids[min(len(ids) - 1, k + 1)] >= 0 else k
+            if b0 > a0: strips.append(dict(n=ways[i]['n'], h=round(max(ways[i]['w'], 6) / 2 + 4, 1), g=0, p=[[round(float(xy[j][0]), 2), round(float(xy[j][1]), 2), round(float(new[j]), 2)] for j in ids[a0:b0 + 1]]))
+            k += 1
+    hit = {(int((x + s_ * 90 + OX / MPM) // SIZE), N - 1 - int((y + t_ * 90 + (1 - OY) / MPM) // SIZE)) for g in strips for x, y, _ in g['p'] for s_ in (-1, 0, 1) for t_ in (-1, 0, 1)} | {(int((x + s_ * 90 + OX / MPM) // SIZE), N - 1 - int((y + t_ * 90 + (1 - OY) / MPM) // SIZE)) for l in O['wall'] + [loc(q).tolist() for q in SITES] for x, y in l for s_ in (-1, 0, 1) for t_ in (-1, 0, 1)}
+    wall = []      # the ground rises one cell behind the wall that is drawn, so that it nowhere shows before it
+    for l in O['wall']: l = np.array(l); d = np.gradient(l, axis=0); d /= np.hypot(*d.T)[:, None]; wall.append(np.round(l + np.c_[d[:, 1], -d[:, 0]] * 3.5, 2).tolist())
+    keep('mend.json', json.dumps(dict(strips=strips, decks=decks, wall=wall, squares=sorted(hit))).encode()); log('streets opened', len(low), 'decks', len(decks), 'cliffs', len(strips) - k0, 'most', round(float(np.abs(new - zz).max()), 1), 'm, squares', len(hit)); print(' '.join(f'{a}/{b}' for a, b in sorted(hit)), file=open(W + 'mend.txt', 'w'))
 
 # ------------------------------------------------------------------ far: the whole region at 48.2 m, for the ground beyond 1.1 km and wherever no square is
 def sea(x, y):
@@ -657,6 +745,6 @@ def feet():
         T.append((t, gzip.compress(nums([1, n, s]) + nums(base, True, True) + blk(bytes(low)) + blk(bytes(high)) + blk(bytes(fl)) + blk(bytes(int(m) for m in bits)), 9, mtime=0)))
     log('houses', len(tall), 'floors measured', got, 'ground differs round a house by', np.round(np.percentile(tall, [50, 90, 99]), 2)); save('feet.pmtiles', T, 'Ground at the houses of solids-*.pmtiles, for src/height.js')
 
-STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, far=far, tiles=tiles_, feet=feet)
+STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, far=far, tiles=tiles_, feet=feet)
 if __name__ == '__main__':
     for k in A.step or STEPS: log('---', k); STEPS[k]()
