@@ -26,8 +26,8 @@ export function jetsOf(f, few = false) {
     for (let i = 0; i < 26; i += k) { const a = rnd() * TAU, e = rnd(), h = f.top * (1 - 0.62 * e - 0.1 * rnd()), t = flight(up(h), 0.2), d = (0.2 + 1.5 * e) / t; put(cos(a) * 0.12, sin(a) * 0.12, POOL + 0.2, cos(a) * d, sin(a) * d, up(h), 0.07 + 0.06 * rnd()); }
     const n = few ? 10 : 20, R = f.r * 0.42; for (let i = 0; i < n; i++) { const a = (i / n) * TAU, h = f.top * 0.34, v = up(h), d = (R - 1.5) / flight(v, 0.1); put(cos(a) * R, sin(a) * R, POOL + 0.1, -cos(a) * d, -sin(a) * d, v, 0.045); }
   } else if (f.jets === 'low') for (let i = 0; i < 18; i += k) { const a = rnd() * TAU, e = rnd(), h = f.top * (1 - 0.6 * e), t = flight(up(h), 0.1); put(cos(a) * 0.3 * e, sin(a) * 0.3 * e, POOL + 0.1, (cos(a) * 0.7 * e) / t, (sin(a) * 0.7 * e) / t, up(h), 0.09); }
-  else { // over the rim of the upper bowl a thin curtain, and four spouts below it
-    const n = few ? 18 : 40; for (let i = 0; i < n; i++) { const a = ((i + 0.3 * rnd()) / n) * TAU, d = 0.35 + 0.12 * rnd(); put(cos(a) * 3.02, sin(a) * 3.02, 2.98, cos(a) * d, sin(a) * d, 0.02, 0.05 + 0.12 * rnd() ** 2); }
+  else { // over the rim of the upper bowl a thin curtain that has torn: veils and threads, close together here and a gap there, never the bars of a cage
+    const n = few ? 24 : 56; for (let i = 0; i < n; i++) { const a = ((i + 2.4 * rnd() + 1.3 * sin(i * 1.7)) / n) * TAU, d = 0.3 + 0.2 * rnd(); put(cos(a) * 3.02, sin(a) * 3.02, 2.98, cos(a) * d, sin(a) * d, 0.02, 0.03 + 0.24 * rnd() ** 2.2); }
   }
   return o;
 }
