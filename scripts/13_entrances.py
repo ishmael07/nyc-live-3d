@@ -99,5 +99,10 @@ for i in I:
     elif way(-1) > .45: m['both ends blocked'] += 1
     new[i] = [x, y, h, k, st, L, W]; placed.append(b.buffer(.15))
 print(dict(m))
+# ---- four stairs that nobody could go down, or only on one side, because a house or the next stairs were in the way: set by hand (test/stairs-free, test/stairs-walls). Station, where they were -> where they are, and which way they lead
+HAND = [('A28', -1076.3, 1431.4, -1077, 1430.7, 2.7), ('R21', -1028, -1048.5, -1028.8, -1049.1, 2.61), ('G29', 2407.5, -3145, 2407.4, -3145.4, .06), ('236', 377, -6583.7, 377, -6583.7, 2.66)]
+for sid, x0, y0, x, y, h in HAND:
+    for e in new:
+        if data['ids'][e[4]] == sid and math.hypot(e[0] - x0, e[1] - y0) < .3: e[:3] = [x, y, h]
 if '--dry' not in sys.argv:
     data['entrances'] = [[round(x, 1), round(y, 1), round(h % (2 * math.pi), 2), k, st, round(L, 1), round(W, 1)] if not d else e for d, e in zip(done, new) for x, y, h, k, st, L, W in [e]]; json.dump(data, open(OUT, 'w'), separators=(',', ':'))
