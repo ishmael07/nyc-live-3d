@@ -3,7 +3,7 @@
 import { MODELS, sortOf, unlike } from './models.js';
 
 /** most: how many at once. spare: of these, places that only those who work (vans, trucks, police) may take. keep: seconds a model stays at least. swap: seconds between two exchanges. gone: seconds unseen before it may go. */
-export const PLACES = { high: { most: 12, spare: 3, keep: 40, swap: 9, gone: 4 }, low: { most: 7, spare: 3, keep: 60, swap: 18, gone: 5 } };
+export const PLACES = { high: { most: 12, spare: 3, keep: 45, swap: 14, gone: 4 }, low: { most: 7, spare: 3, keep: 60, swap: 18, gone: 5 } };
 /** M (one for each model, made by the fleet): { name, near: square of the distance of the nearest car that wants to be it, pull: how much it is asked for, the more cars and the nearer the more, slot: has a place, since, last: when it was last drawn as itself, close: when one of its cars was last near by, seen or not, leaves: is on its way out }. */
 export function createSlots({ low, reach, let: go }) {
   const P = PLACES[low ? 'low' : 'high'], works = (M) => MODELS[M.name]?.cls === 'work'; const pull = (M) => (M.pull || 1e-9 / (1 + M.near)) * (MODELS[M.name]?.rare ? 20 : 1); let swapped = -1e9, leaving = null;
@@ -19,7 +19,7 @@ export function createSlots({ low, reach, let: go }) {
       api.count = n; if (time - swapped < P.swap) return;
       let want = null; for (const M of models) if (!M.slot && M.near < reach && time >= M.wait && (!want || pull(M) > pull(want))) want = M; if (leaving && (!leaving.slot || !want || stays(leaving))) { leaving.leaves = false; leaving = null; } if (!want) return;
       // Somebody has to go: the one that is asked for least, and only for one that is asked for more. From now on no car takes its shape any more; those that wear it keep it until they are out of sight, and only then it is thrown away.
-      if (!leaving) { for (const M of models) if (M.slot && M.ready && !stays(M) && time - M.since > P.keep && (works(want) || !works(M)) && pull(M) * 1.5 < pull(want) && (!leaving || pull(M) < pull(leaving))) leaving = M; if (!leaving) return; leaving.leaves = true; }
+      if (!leaving) { for (const M of models) if (M.slot && M.ready && !stays(M) && time - M.since > P.keep && (works(want) || !works(M)) && pull(M) * 2 < pull(want) && (!leaving || pull(M) < pull(leaving))) leaving = M; if (!leaving) return; leaving.leaves = true; }
       if (time - leaving.last < P.gone || time - leaving.close < P.gone) return; swapped = time; go(leaving); leaving = null; // its place is dealt out in the next picture
     },
     /** The nearest likeness among those that can be drawn. fits(M): may it stand in here? */
