@@ -63,6 +63,8 @@ uniform vec2 uXin;    // interior from..to
 uniform vec4 uHoles[16]; uniform int uHoleN; // openings in the side walls: x0 x1 z0 z1, for sunlight on the floor
 uniform vec3 uSeatA, uSeatB, uSign; uniform float uLed, uSideLed, uBus, uLen, uXoff, uBelly, uDoorTop; uniform int uFace;
 uniform sampler2DArray uBullets, uText; uniform sampler2D uNoise, uAds;
+// a line of text smaller than its own dots: the mean over the area of the pixel, eight looks, instead of the one dot that happens to be hit
+float textArea(vec2 q, vec2 dx, vec2 dy, float layer) { float s = 0.0; for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) s += textureGrad(uText, vec3(q + dx * (float(i) * 0.25 - 0.375) + dy * (float(j) * 0.5 - 0.25), layer), dx * 0.25, dy * 0.5).r; return s * 0.125; }
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306 + 0.682171) + 0.012522878); }
 float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
@@ -270,7 +272,8 @@ void main() {
   else if (m == ${H.LINER}) { ro = 0.38; dirtK = 0.0; float sx = fract(vL.x / 1.105) - 0.5; groove = line(sx * 1.105, 0.0025) * 0.6; }
   else if (m == ${H.PARTITION}) { ro = 0.4; dirtK = 0.0; vec2 g = fract(uv * 28.0) - 0.5; float w = fwidth(uv.x * 28.0); col *= 1.0 - 0.75 * mix(1.0 - smoothstep(0.26, 0.34, length(g)), 0.28, smoothstep(0.3, 0.8, w)); metal = 0.7; }
   else if (m == ${H.POLE}) { metal = 1.0; ro = room ? 0.33 + 0.10 * nzA.g : 0.14; dirtK = 0.0; }
-  else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = room ? TUBE * 7.0 * mix(0.34, 1.0, Night) * (0.94 + 0.08 * h1(floor((vL.x - uXin.x) / 1.5) + step(0.0, vL.y) * 31.0 + mod(vD.z, 97.0))) : vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0; }
+  else if (m == ${H.LAMPIN}) { col = vec3(0.8); emit = room ? TUBE * 7.0 * mix(0.34, 1.0, Night) * (0.94 + 0.08 * h1(floor((vL.x - uXin.x) / 1.5) + step(0.0, vL.y) * 31.0 + mod(vD.z, 97.0))) : vec3(1.0, 0.965, 0.90) * mix(0.75, 1.35, Night); dirtK = 0.0;
+    if (room && hs.y > 1.5) { float e = min(uv.x, 1.0 - uv.x), w = max(fwidth(uv.x), 0.004); emit *= (0.11 + 0.27 * exp(-pow((uv.y - 0.42) / 0.26, 2.0)) * smoothstep(0.0, 0.10, e)) * (1.0 - 0.75 * smoothstep(w + 0.004, 0.003, abs(uv.x - 0.5))); ro = 0.35; } } // the milky covers over the doors: the tube shows through, the two halves meet in the middle
   else if (m == ${H.ADS}) { // car cards in their metal rail, read from the seats across
     vec2 gx = dFdx(uv), gy = dFdy(uv); if (room && hs.x != 0.0) { // upright posters, the map, small labels: the number of the picture is given, hs.y > 0 = read as it lies, else mirrored with the side
       float sd = hs.y > 0.5 ? 1.0 : vL.y < 0.0 ? -1.0 : 1.0; vec2 a = vec2(sd < 0.0 ? 1.0 - uv.x : uv.x, 1.0 - uv.y), o, sc; if (hs.x > 0.0) { float hx = floor(hs.x + 0.5), no = hx > 50.0 ? 2.0 + floor(h1(hx * 3.1 + floor(mod(vD.z, 97.0) + 0.5)) * 4.999) : hx - 1.0; if (no > 4.5 && hx > 50.0) no = 6.0; o = vec2(no * 0.125, 0.6666667); sc = vec2(0.125, 0.3333333); } else { o = vec2(0.875, 0.6666667 + (-hs.x - 1.0) * 0.0208333); sc = vec2(0.125, 0.0208333); }
@@ -323,14 +326,15 @@ void main() {
   else if (m == ${M.SIDESIGN}) {
     float bw = hs.y * 2.0, xx = uv.x + hs.x; col = vec3(0.004); ro = 0.10; dirtK = 0.0; vec3 e = vec3(0.0); float a = 0.0, dt = 1.0; bool led = uSideLed > 0.5;
     if (xx < bw) { vec2 q = vec2(xx / bw, uv.y / bw + 0.5), qq = q; if (led) { vec2 g = fract(q * 24.0) - 0.5; dt = mix(1.0 - smoothstep(0.3, 0.46, length(g)), 0.52, smoothstep(0.25, 0.8, fwidth(q.x * 24.0))); qq = (floor(q * 24.0) + 0.5) / 24.0; } vec4 b = texture(uBullets, vec3((qq - 0.5) * 1.15 + 0.5, vD.x)); if (max(abs(q.x - 0.5), abs(q.y - 0.5)) > 0.43) b.a = 0.0; e = b.rgb; a = smoothstep(0.35, 0.65, b.a); if (led && uSign.b < 0.5) { a *= step(0.34, distance(b.rgb, vC.rgb)); e = uSign; } }
-    else { vec2 q = vec2((xx - bw) / (hs.x * 2.0 - bw), (uv.y / bw) * 1.35 + 0.5); vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = led ? (floor(q * N) + 0.5) / N : q; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vD.y), 0.0).r;
-      if (led) dt = mix(1.0 - smoothstep(0.32, 0.5, length(g)), 0.55, smoothstep(0.3, 0.8, w)); else t = smoothstep(0.42, 0.62, t); e = led ? uSign : vec3(0.85); a = t; }
+    else { vec2 q = vec2((xx - bw) / (hs.x * 2.0 - bw), (uv.y / bw) * 1.35 + 0.5); vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = led ? (floor(q * N) + 0.5) / N : q; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vD.y), 0.0).r; float wide = max(w, fwidth(q.x * 256.0)), sm = led ? smoothstep(0.3, 0.8, wide) : smoothstep(0.7, 1.1, wide); vec2 qx = dFdx(q), qy = dFdy(q); if (!led) t = smoothstep(0.42, 0.62, t);
+      if (sm > 0.0 && q.y > 0.0 && q.y < 1.0) t = mix(t, smoothstep(0.08, 0.95, textArea(q, qx, qy, vD.y)), sm);
+      if (led) dt = mix(1.0 - smoothstep(0.32, 0.5, length(g)), 0.55, smoothstep(0.3, 0.8, w)); e = led ? uSign : vec3(0.85); a = t; }
     if (vCol.r > 0.5) { e = vec3(1.0, 0.055, 0.02) * 1.5; led = true; } /* the sign inside: red */
     if (uSideLed > 1.5) dt = 0.6;
     if (led) { col += 0.010 * dt; emit = e * a * dt * 1.9; } else { col = mix(vec3(0.010), e, a); emit = e * a * mix(0.10, 0.55, Night); ro = 0.4; }
   }
   else if (m == ${M.DEST}) {
-    vec2 q = uv / hs * 0.5 + 0.5; q.y = (q.y - 0.5) * 1.12 + 0.5; vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = (floor(q * N) + 0.5) / N; float t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, vCol.g > 0.5 ? vG.z : vCol.r > 0.25 ? vD.x : vD.y), 0.0).r;
+    vec2 q = uv / hs * 0.5 + 0.5; q.y = (q.y - 0.5) * 1.12 + 0.5; vec2 N = vec2(256.0, 24.0), g = fract(q * N) - 0.5; float w = fwidth(q.y * 24.0); vec2 qq = (floor(q * N) + 0.5) / N; float line = vCol.g > 0.5 ? vG.z : vCol.r > 0.25 ? vD.x : vD.y, sm = smoothstep(0.3, 0.8, max(w, fwidth(q.x * 256.0))), t = q.y < 0.0 || q.y > 1.0 ? 0.0 : textureLod(uText, vec3(qq, line), 0.0).r; vec2 qx = dFdx(q), qy = dFdy(q); if (sm > 0.0 && q.y > 0.0 && q.y < 1.0) t = mix(t, smoothstep(0.08, 0.95, textArea(q, qx, qy, line)), sm);
     if (vCol.g > 0.5 && mod(floor(vG.w + 0.5), 2.0) > 0.5) { vec2 a = (qq - vec2(0.5, 0.5)) * vec2(1.28, 0.92) + vec2(0.46, 0.5); t = a.x < 0.0 || a.x > 1.0 ? 0.0 : textureLod(uAds, vec2(0.875, 0.9166667) + vec2(a.x, 1.0 - a.y) * vec2(0.125, 0.0208333), 0.0).r; } /* somebody has rung */
     if (uBus < 0.5) t *= ends;
     vec2 ga = g * vec2(hs.x / 256.0 / (hs.y / 24.0), 1.0); float dt = mix(1.0 - smoothstep(0.28, 0.44, length(ga)), 0.5, smoothstep(0.3, 0.8, w)); col = vec3(0.004) + 0.008 * dt; emit = (uBus > 0.5 ? vCol.g > 0.5 ? vec3(1.0, 0.10, 0.03) : vec3(1.0, 0.47, 0.03) : uSign) * t * dt * 2.6; ro = 0.08; dirtK = 0.0;
