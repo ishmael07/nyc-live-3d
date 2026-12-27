@@ -51,6 +51,8 @@ export function roofs(M, h, ox, oy) {
 /** The part of a polygon where a x + b y + c >= 0. */
 const cut = (poly, a, b, c) => { const o = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], u = a * p[0] + b * p[1] + c, v = a * q[0] + b * q[1] + c; if (u >= -1e-6) o.push(p); if ((u > 1e-6 && v < -1e-6) || (u < -1e-6 && v > 1e-6)) { const t = u / (u - v); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return o; };
 /** Sloped roof: the footprint, cut where the next slope takes over, and the wall under a gable. */
+/** How high the end of a roof begins: where the wall below it stops short of the eaves, right there. The vault of the Kingsbridge Armory stood open under its gable. */
+function footing(h, x, y, z) { for (const w of h.walls) { const s = (x - w.ax) * w.tx + (y - w.ay) * w.ty; if (abs((x - w.ax) * w.ty - (y - w.ay) * w.tx) < 0.5 && s > 0 && s < w.L) for (const [a, c, top] of w.strips) if (s >= a && s <= c && top < z) return top - 0.1; } return z; }
 function wing(M, h, w, foot, P) {
   const [x0, y0, x1, y1] = w.box; if (!w.planes.length || x1 - x0 < 0.5 || y1 - y0 < 0.5) return; let yard = 0; if (h.rings.length > 1) for (let i = 0; i < 49; i++) { const g = P(x0 + ((x1 - x0) * ((i % 7) + 0.5)) / 7, y0 + ((y1 - y0) * ((i / 7 | 0) + 0.5)) / 7); if (h.rings.slice(1).some((q) => inside(q, g[0], g[1]))) yard++; } if (yard > 6) return;
   const base = cut(cut(cut(cut(foot, 1, 0, -x0), -1, 0, x1), 0, 1, -y0), 0, -1, y1), base0 = levelOf(h.lev, w.eave), E = min(w.eave, base0 + 1), at = (p, x, y) => p[0] * x + p[1] * y + p[2]; if (base.length < 3) return;
@@ -62,7 +64,7 @@ function wing(M, h, w, foot, P) {
     let poly = cut(base, p[0], p[1], p[2] - E); w.planes.forEach((q, j) => { if (j !== i && poly.length > 2) poly = cut(poly, q[0] - p[0], q[1] - p[1], q[2] - p[2]); }); if (poly.length < 3) return;
     const up = poly.map(([x, y]) => { const g = P(x, y); return [g[0], g[1], at(p, x, y)]; }); if (up.some((q) => !(q[2] < base0 + 14))) return; const t = earcut(poly.flat()); if (!t.length) return;
     for (let k = 0; k < t.length; k += 3) { const [a, b, c] = [poly[t[k]], poly[t[k + 1]], poly[t[k + 2]]]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [t[k], t[k + 2]] = [t[k + 2], t[k]]; } if (!hang) M.poly(up, SLOT.roof, h.row, 0, t);
-    for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], u = up[k], v = up[(k + 1) % poly.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, z = at(p, mx, my); if (max(u[2], v[2]) < E + 0.05 || hypot(a[0] - b[0], a[1] - b[1]) < 0.05 || w.planes.some((q, j) => j !== i && abs(at(q, mx, my) - z) < 0.02)) continue; M.wall(u[0], u[1], v[0], v[1], min(E, base0) - 0.1, u[2], SLOT.wall, h.row, FAR.keep | FAR.blank, null, 0, 0, v[2]); }
+    for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], u = up[k], v = up[(k + 1) % poly.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, z = at(p, mx, my); if (max(u[2], v[2]) < E + 0.05 || hypot(a[0] - b[0], a[1] - b[1]) < 0.05 || w.planes.some((q, j) => j !== i && abs(at(q, mx, my) - z) < 0.02)) continue; M.wall(u[0], u[1], v[0], v[1], footing(h, (u[0] + v[0]) / 2, (u[1] + v[1]) / 2, min(E, base0) - 0.1), u[2], SLOT.wall, h.row, FAR.keep | FAR.blank, null, 0, 0, v[2]); }
   });
 }
 const ring12 = (P, r, n = 12) => Array.from({ length: n }, (_, k) => P(cos((k / n) * 2 * PI) * r, sin((k / n) * 2 * PI) * r));
