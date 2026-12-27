@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sharpOf } from '../src/walk/play/folk/lens.js';
 import { LUT, SHAPE, REACH, shaped, light, curve, printOf, develop, fill, eyeOf, createFilm, EVEN, EYE, LAST } from '../src/walk/gfx/film.js';
 
 const SHOTS = JSON.parse(readFileSync(new URL('./fixtures/film.json', import.meta.url))), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lg = (r, g, b) => clamp(Math.log2(0.25 * r + 0.6 * g + 0.15 * b + 1e-5), -12, 8);
@@ -55,6 +56,19 @@ test('jeans in the shade are a muted blue, grass under a lamp is no neon, a brig
   for (const k of [0.1, 0.2, 0.4]) { const q = night(k, 0.6, 0.8, 0.25); assert.ok(sat(q) < 0.68 && q[1] > q[2], `grass ${q.map((v) => (v * 255).toFixed(0))}`); }
   for (const k of [1, 1.5, 2]) { const q = night(k, 1, 0.03, 0.02); assert.ok(q[0] > 0.85 && Math.max(q[1], q[2]) < 0.4, `red ${q.map((v) => (v * 255).toFixed(0))}`); }
 });
+test('every hour has a look of its own, and nobody notices a filter: shade a little deeper and cooler, lights warmer; white, middle grey and skin stay', () => {
+  const o = [0, 0, 0], lab = (c) => { const [r, g, b] = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)), l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]; }, seen = {};
+  for (const [name, s, least, most] of [['noon', {}, 1, 2.4], ['low sun', { golden: 1 }, 2, 4], ['cloud', { cloud: 1 }, 0.6, 1.8], ['night', { night: 1 }, 1.6, 3.4]]) {
+    const p = printOf(s), f = curve(p.a, p.d, p.mid, p.top), g = (...c) => develop(...c, p, f, o).slice(), k = (v) => lab(g(v, v, v)), split = (k(0.5)[2] - k(0.04)[2]) * 100; assert.ok(split > least && split < most, `${name}: lights are warmer than shade by ${split.toFixed(2)}`); seen[name] = split;
+    const white = g(8, 8, 8); assert.ok(Math.max(...white) - Math.min(...white) < 0.012, `${name}: white is white`); const deep = g(0.003, 0.003, 0.003)[1] * 255; assert.ok(deep > 4 && deep < 10, `${name}: the darkest is ${deep.toFixed(1)}, not a hole`); for (const v of [0.02, 0.05, 0.1]) assert.ok(Math.hypot(k(v)[1], k(v)[2]) < 0.02, `${name}: grey in the shade is still grey`);
+    for (const c of [[0.3, 0.17, 0.11], [0.15, 0.08, 0.052]]) { const q = lab(g(...c)), r = lab(develop(...c, { ...p, sha: 0, shb: 0, lia: 0, lib: 0, deep: 0 }, f, o)), turn = Math.abs(Math.atan2(q[2], q[1]) - Math.atan2(r[2], r[1])) * 57.3; assert.ok(turn < 4, `${name}: skin turned by ${turn.toFixed(1)} degrees`); }
+    const sat = (c) => 1 - Math.min(...c) / Math.max(...c), brick = g(0.16, 0.085, 0.065); assert.ok(sat(brick) > 0.4 && sat(brick) < 0.6, `${name}: brick ${sat(brick).toFixed(2)}`);
+  } assert.ok(seen['low sun'] > seen.noon + 0.5 && seen.night > seen.cloud + 0.8, JSON.stringify(seen));
+});
+test('snow by day is white, not grey, where the sky is open; in a narrow street the fronts do not burn', () => {
+  const o = [0, 0, 0], bare = eyeOf({}).goal, park = eyeOf({ white: 1, sky: 1 }).goal, street = eyeOf({ white: 1, sky: 0.45 }).goal; assert.ok(park - bare > 0.18 && park - bare < 0.26 && street - bare < 0.04, `${bare} ${park} ${street}`); assert.equal(eyeOf({ sky: 1 }).goal, bare, 'without snow nothing changes'); assert.ok(eyeOf({ white: 1, sky: 1, night: 1 }).goal < 0.25, 'nor at night');
+  const p = printOf({ cloud: 0.95, white: 1 }), f = curve(p.a, p.d, p.mid, p.top), g = (v) => develop(v, v, v, p, f, o)[1] * 255; assert.ok(g(1) > 220 && g(1) < 236, `snow ${g(1).toFixed(0)}`); assert.ok(g(0.07) < 62 && g(0.18) > 108, `a dark coat before it ${g(0.07).toFixed(0)}`); assert.ok(g(1.6) > 233 && g(1.6) < 248, `the sky over it ${g(1.6).toFixed(0)}`);
+});
 test('at dusk the lamps already burn while the sky says it is dark: the eye may close as far as their light asks for', () => {
   let last = 1; for (const night of [0, 0.1, 0.3, 0.5, 0.7, 0.82, 0.95, 1]) { const a = eyeOf({ night, open: night ? 6 / Math.max(0.12, 0.6 * (1 - night) ** 3) : 3 }), low = a.open / 2 ** a.room; assert.ok(a.goal <= last + 1e-9, `never brighter for less light: ${night}`); last = a.goal; if (night > 0.6) assert.ok(low < 2.2, `at ${night} the eye cannot close below ${low.toFixed(2)}`); assert.ok(a.hi >= 8 - 1e-9 && a.lo <= 0.3); }
   const n = picture({ ...SHOTS.night, night: 0.82, open: 50 }); assert.ok(n.mean > 0.2 && n.mean < 0.38, `a lamplit street a quarter of an hour after sunset: ${n.mean.toFixed(3)}`);
@@ -66,3 +80,9 @@ test('the table and the plain numbers agree, and a new hour is worked out bit by
   const F = createFilm(), v0 = F.tex.version, was = F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)]; F.set({ night: 0.004 }); assert.ok(!F.busy, 'a breath of change is not worth it'); let k = 0; do { F.set({ night: 1 }); k++; } while (F.busy && k < 99); assert.ok(k > 8 && k <= LUT, `${k} frames`); assert.equal(F.tex.version, v0 + 1); assert.notEqual(F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)], was); F.set({ night: 0 }, true); assert.ok(!F.busy && F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)] === was, 'and at once for the first picture of a place'); F.dispose();
 });
 test('the shaders of the film keep what others read from them', () => { assert.ok(/gl_FragColor=vec4\(exp2\(now\?want/.test(EYE), 'first number: the opening'); assert.ok(EVEN.includes('.45') && LAST.includes('texture(tF,')); for (const s of [EVEN, EYE, LAST]) { let d = 0; for (const c of s) { if (c === '{') d++; if (c === '}') d--; assert.ok(d >= 0); } assert.equal(d, 0); } });
+
+test('depth of field comes softly while somebody asks for it, goes by itself, never on low nor while the card is busy, and a sharp head does not spread into the street', () => {
+  const view = { rest: 0, blur: 0, focus: 0 }, S = sharpOf(view, false); assert.equal(sharpOf(view, false), S, 'one for all who ask'); for (let i = 0; i < 60; i++) { S.ask(1.9, 0.55); S.step(1 / 60); } assert.ok(view.blur > 0.5 && Math.abs(view.focus - 1.9) < 0.01); let last = view.blur; for (let i = 0; i < 90; i++) { S.step(1 / 60); assert.ok(view.blur <= last && last - view.blur < 0.09); last = view.blur; } assert.equal(view.blur, 0);
+  S.step(1 / 60, true); assert.ok(view.blur > 0 && view.focus === 0.8, 'one\'s own face in the phone'); view.rest = 1; for (let i = 0; i < 90; i++) { S.ask(2, 0.5); S.step(1 / 60); } assert.equal(view.blur, 0); const weak = { rest: 0, blur: 0 }, W = sharpOf(weak, true); W.ask(2, 0.5); W.step(1 / 60); assert.equal(weak.blur, 0);
+  const loop = LAST.slice(LAST.indexOf('if(uD.y>0.)'), LAST.indexOf('if(uD.w>0.)')); assert.ok(loop.split('tDepth').length === 3, 'every look asks how sharp it is there'); assert.ok(/float side\(vec2 o\)/.test(LAST) && loop.split('soft(side(').length === 3, 'next to something sharp a pixel stays as it is: the smoothed outline of a head is not cut into steps');
+});

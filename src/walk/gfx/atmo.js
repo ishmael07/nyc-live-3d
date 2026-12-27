@@ -46,7 +46,7 @@ export const glowAt = (alt) => Math.min(1, (unitOf(alt) * 150) / 1.6);
 export const SKY_W = 128, SKY_H = 2 * H0; // across: the whole round, from the west over south, east and north; up: signed root of the sine of the height
 const elOf = (j) => { const q = (2 * j) / (SKY_H - 1) - 1; return Math.sign(q) * q * q; }, turn = (i) => ((i + 0.5) / SKY_W) * 2 * PI - PI, wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 const FILM = [1.12, 1.04, 0.42]; // the west after sunset, too bright for the picture: it goes through gold and not through pink
-const UP = [0.0060, 0.0079, 0.0146], TOWN = [0.054, 0.0435, 0.0365], LID = [1.16, 1, 0.80]; // the city at night: straight up, over the roofs, and what its lamps paint on closed clouds (the white lamps of today, no longer the orange of 2010)
+const UP = [0.0060, 0.0079, 0.0146], TOWN = [0.054, 0.0435, 0.0365], LID = [1.25, 0.99, 0.71]; // the city at night: straight up, over the roofs, and what its lamps, windows and signs paint on closed clouds: a warm grey (the white lamps of today, no longer the orange of 2010)
 /**
  * Everything the renderer needs for one moment. alt: height of the sun in degrees, cloud 0..1. o: az: where the sun stands over the ground (radians counter-clockwise from east; without it the table is made about the sun and skyAt() takes its direction from the caller);
  * moon: { alt, az, lux }; town: { az, k }: where the brightest part of the city lies and how much more it glows than the rest; white: snow on the ground.
@@ -82,14 +82,14 @@ vec3 skyAt(vec3 d){ return textureLod(tSky,vec2(skyU(d.xy),(sign(d.z)*sqrt(abs(d
 /** The same function for the finished picture of the sky with its clouds (sky.js, uniform tSeen), so that it can take the place of the table. */
 export const GLSL_SEEN = /* glsl */ `vec3 skyAt(vec3 d){ d.z=max(d.z,.004); vec2 q=d.xy/(abs(d.x)+abs(d.y)+d.z); return litSky(textureLod(tSky,vec2(q.x+q.y,q.x-q.y)*.5+.5,0.).rgb,d); }
 `;
-/** How the eye takes the colour out of the light around it. Where hardly any light was measured (walled in, or not worked out yet) it changes nothing, and it never goes far. */
+/** How the eye takes the colour out of the light around it. Where hardly any light was measured (walled in, or not worked out yet) it changes nothing, and it never goes far. From blue to yellow it goes k of the way; a pink cast, which red brick and blue sky make together and no lamp or sky has by itself, it takes out almost whole, as every camera does. */
 export function balance(e, k, out) {
-  const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const q = (v) => Math.max(0.75, Math.min(1.4, (e[1] / v) ** k)); return out.set(q(e[0]), 1, q(e[2]));
+  const g = e ? Math.min(e[0], e[1], e[2]) : 0; if (!k || !(g > 1e-4)) return out.set(1, 1, 1); const x = Math.log(e[0] / e[1]), z = Math.log(e[2] / e[1]), pink = Math.max(0, (x + z) / 2 - 0.1 * (z - x)) * (1 - k) * 0.9, q = (v) => Math.max(0.75, Math.min(1.4, Math.exp(-v * k - pink))); return out.set(q(x), 1, q(z));
 }
 const LAMPS = [1.17, 1, 0.74]; // a street with nothing but lamps
-/** The white of the picture. By day nearer to the sun than to the light around the eye, so that sunny stone is only a little warm and the shade clearly blue, as cameras keep it;
+/** The white of the picture. By day nearer to the sun than to the light around the eye, so that sunny stone is only a little warm and the shade a little blue, as cameras keep it, at any height of the sun (with less of it a whole street turned steel blue on an autumn afternoon);
  *  by night the lamps, but only half of the way: photos of the city at night keep a warm cast (saturation .39 to .48), with the lamps taken for white a street looks like a black and white picture. */
 export function whiteOf(eye, sun, night, out, low = 0, town = LAMPS) { // low: 1 when the sun stands low, whose warm light nobody wants corrected away; town: the colour of the lights around
-  const e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + 0.02 * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.12 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.7 * day * (1 - 0.45 * low), out); if (!e) return out;
+  const part = eye ? Math.min(0.02, (5 * lum(eye) ** 2) / Math.max(lum(sun), 1e-6)) : 0 /* the sunny walls one sees count a little, and at the bottom of a deep, dark street hardly at all: there they were more than all the light of the place, and its shade turned steel blue */, e = eye && Math.min(...eye) > 1e-4 ? eye.map((v, i) => v + part * sun[i]) : null, day = 1 - night, s = Math.min(...sun) > 0.05 ? 0.12 * day * (1 - 0.8 * low) : 0, q = (v, k) => Math.max(0.8, Math.min(1.35, v ** k)); balance(e, 0.7 * day * (1 - 0.06 * low), out); if (!e) return out;
   return out.set(out.x * q(sun[1] / sun[0], s) * q(town[1] / Math.min(town[0], LAMPS[0] * town[1]), 0.48 * night), 1, out.z * q(sun[1] / sun[2], s) * q(town[1] / Math.max(town[2], LAMPS[2] * town[1]), 0.48 * night)); // where all lamps are warmer than those of an avenue, in a park or a street of homes, one sees that they are
 }
