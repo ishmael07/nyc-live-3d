@@ -134,7 +134,7 @@ export const KNOWN = {
 };
 /** Houses of stone whose storeys and windows are not those of their kind: dim are the measures (metres, as in DIM) that differ. Each gets a type of its own, made from the usual one. */
 export const CAST = {};
-for (const [bin, k] of Object.entries(KNOWN)) if (k.dim) { k.type ||= 'CIV'; if (!Array.isArray(k.c)) k.c = [0, -10, 10].map((d) => '#' + [1, 3, 5].map((i) => (parseInt(k.c.slice(i, i + 2), 16) + d).toString(16).padStart(2, '0')).join('')); k.cc ||= k.c[0]; const name = `${k.type}_${bin}`, A = { ...DIM[k.type], arch: 0 }; CAST[name] = k.type; if (!DIM[name]) { Object.defineProperty(DIM, name, { value: { ...A, ...k.dim, win: { ...A.win, ...k.dim.win } } }); TYPES.push(name); } k.type = name; }
+for (const [bin, k] of Object.entries(KNOWN)) if (k.dim) { k.type ||= 'CIV'; if (!Array.isArray(k.c)) k.c = [0, -10, 10].map((d) => '#' + [1, 3, 5].map((i) => (parseInt(k.c.slice(i, i + 2), 16) + d).toString(16).padStart(2, '0')).join('')); if (k.corn === undefined) k.cc ||= k.c[0]; const name = `${k.type}_${bin}`, A = { ...DIM[k.type], arch: 0 }; CAST[name] = k.type; if (!DIM[name]) { Object.defineProperty(DIM, name, { value: { ...A, ...k.dim, win: { ...A.win, ...k.dim.win } } }); TYPES.push(name); } k.type = name; }
 const spin = (x, y, c, s) => [x * c + y * s, y * c - x * s];
 /** Levels made from the outline: each is the outline drawn in to a share of its size, or pieces of that kind. */
 function built(b, steps) {

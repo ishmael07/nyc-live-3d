@@ -35,7 +35,7 @@ test('glass fronts by their years, one copy for equal houses, and nothing else c
 });
 test('a house with measures of its own keeps them to itself, and a wall drawn inwards makes room for the columns only there', () => {
   const own = Object.entries(KNOWN).filter(([, k]) => k.dim); assert.ok(own.length > 15); const names = new Set(own.map(([, k]) => k.type)); assert.equal(names.size, own.length);
-  for (const [bin, k] of own) { const D = DIM[k.type]; assert.ok(D && TYPES.includes(k.type), bin); assert.ok(D.t > 3 && D.t < 13 && D.win.h < D.t && D.win.w < D.bay && D.win.w <= 5.1 && D.win.h <= 5.1, bin); assert.ok(k.c.length === 3 && [...k.c, k.cc].every((c) => /^#[0-9a-f]{6}$/.test(c)), `${bin}: ${k.c} ${k.cc}`); }
+  for (const [bin, k] of own) { const D = DIM[k.type]; assert.ok(D && TYPES.includes(k.type), bin); assert.ok(D.t > 3 && D.t < 13 && D.win.h < D.t && D.win.w < D.bay && D.win.w <= 5.1 && D.win.h <= 5.1, bin); assert.ok(k.c.length === 3 && [...k.c, k.cc || k.c[0]].every((c) => /^#[0-9a-f]{6}$/.test(c)), `${bin}: ${k.c} ${k.cc}`); }
   const area = (r) => { let a = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return Math.abs(a / 2); };
   let n = 0; for (const [bin, k] of Object.entries(KNOWN)) if (k.inset) { const b = block(+bin), A = area(b.rings[0]), P = 44 * 40, most = k.inset.reduce((a, [, d, all]) => a + d * 44 * (all ? 2 : 1), 0); assert.ok(finite(b.rings[0]) && A <= P + 1e-6 && A > P - most * 2 - 1, `${bin}: ${A} of ${P}`); assert.equal(b.rings[0].length, 8, bin); n++; } assert.ok(n > 2);
 });
