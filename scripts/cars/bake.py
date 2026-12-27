@@ -5,8 +5,8 @@
 CARLA_OUT: the converted packages, CARS_TMP: a folder for the compiled ray caster (needs gcc) with meshoptimizer in npm/node_modules, KTX: the ktx tool. models.py says what each car is made of."""
 import sys, os, json, time, subprocess, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../assets'))
-from scipy.ndimage import map_coordinates, distance_transform_edt, binary_closing; from mesh import *; from models import CAR; import model, skin, people; from skin import STRIP, SKIN
-DEST = os.path.join(HERE, '../../public/data/walk/cars'); PART = dict(paint=0, out=1, inside=2, tyre=3, rim=4, glass=5, lens=6, lamp=7, plate_front=8, plate_rear=9, roof=10, second=11, mirror=12, under=13, skin=SKIN, beacon=15, person=16)
+from scipy.ndimage import map_coordinates, distance_transform_edt, binary_closing; from mesh import *; from models import CAR; from makes import Entries, NAMES; import model, skin, people; from skin import STRIP, SKIN
+CAR = Entries(CAR); DEST = os.path.join(HERE, '../../public/data/walk/cars'); PART = dict(paint=0, out=1, inside=2, tyre=3, rim=4, glass=5, lens=6, lamp=7, plate_front=8, plate_rear=9, roof=10, second=11, mirror=12, under=13, skin=SKIN, beacon=15, person=16)
 LAMP = dict(low=0, tail=1, brake=2, left=3, right=4, reverse=5, fog=6)  # what makes a lamp burn
 
 def eyes(lo, hi, n=260):
@@ -217,7 +217,7 @@ def gather(name, c):
         for d, (h, _, _) in ours.items(): m = door == d; a = -1.1 * (1 if h[1] > 0 else -1); r = P2[m][..., :2] - h[:2]; P2[m] = np.concatenate([np.stack([r[..., 0] * np.cos(a) - r[..., 1] * np.sin(a), r[..., 0] * np.sin(a) + r[..., 1] * np.cos(a)], -1) + h[:2], P2[m][..., 2:]], -1)
         if ours: E = eyes(lo, hi, 160)[:80]; E[:, 2] = np.clip(E[:, 2], 1.0, 2.2); deep |= near(Bvh(P2, glass).seen(E, 30000, lo, hi) > 0)
         deep |= np.isin(np.arange(n), helm[0]); deep &= ~keep; part[deep & det & ~vis] = PART['inside']; w[helm[0]] = 5
-    lamp = np.where(lens & (C[:, 0] < 0), LAMP['tail'], 0); q.put(part=part, door=door, wheel=w, lamp=lamp, vis=vis, off=False, deep=deep); q = q.cut(keep | deep); print(f'  {n} triangles, {len(q)} seen, {inside.sum()} inside, {int(deep.sum())} more for the driver, wheel R {R:.3f}, doors {[int((door == d).sum()) for d in ours]}, lens {int(lens.sum())}')
+    lamp = np.where(lens & (C[:, 0] < 0), LAMP['tail'], 0); deep = deep & ~np.isin(w, (1, 2)); q.put(part=part, door=door, wheel=w, lamp=lamp, vis=vis, off=False, deep=deep); q = q.cut(keep | deep); print(f'  {n} triangles, {len(q)} seen, {inside.sum()} inside, {int(deep.sum())} more for the driver, wheel R {R:.3f}, doors {[int((door == d).sum()) for d in ours]}, lens {int(lens.sum())}')
     def add(s, **k): nonlocal q; s.put(M='own', tex=0, door=0, wheel=0, lamp=0, vis=True, off=False, deep=False, **k); q = q + s
     if lit is not None: k = lit.k['lamp'].astype(int) if 'lamp' in lit.k else lamp_kind(lit); lit.k['P'] = lit.P + lit.N * c.get('lift', .012); lit.put(part=np.where(lit.M == c.get('beacon'), PART['beacon'], PART['lamp']), tex=0, door=0, wheel=0, vis=True, off=False, deep=False); lit.k['lamp'] = np.where(lit.M == c.get('beacon'), tones(lit), k); keep = np.ones(len(lit), bool); [keep.__iand__(~((lit.P > np.array(b[:3])).all((1, 2)) & (lit.P < np.array(b[3:6])).all((1, 2)))) for b in c.get('unlit', [])]; q = q + lit.cut(keep)
     by_ = np.array(c.get('scale', (1, 1, 1)), float); warp = c.get('warp'); shape = lambda P: warp(np.asarray(P, float) * by_) if warp else np.asarray(P, float) * by_
@@ -451,21 +451,27 @@ def farther(name, most=300, k=9):
     b = arr(L[3]); j3 = np.asarray(L[3]['index']).reshape(-1, 3); k3 = b[3][j3]; rest = (k3[:, 0, 2] == 0) & (k3[:, 0, 0] != SKIN) & ~((k3[:, 0, 0] == PART['under']) & (k3[:, 0, 1] == 89)); rows.append(np.concatenate([a[j3[rest]] for a in b], 2)); rows = np.concatenate(rows); _, u, inv = np.unique(np.round(rows.reshape(-1, 12), 5), axis=0, return_index=True, return_inverse=True); G = rows.reshape(-1, 12)[u]; n = int(glass.sum())
     out = [model.lod(*(lambda a: (a[0], np.asarray(l['index']).reshape(-1, 3)))(arr(l)), normal=arr(l)[1], uv=arr(l)[2], parts=l['parts'], kit=(arr(l)[3], 'u8')) for l in L[:3]] + [model.lod(G[:, :3], inv.reshape(-1, 3), normal=G[:, 3:6], uv=np.clip(G[:, 6:8], 0, 1), parts=[('pane', 0, n), ('solid', n, len(rows) - n)], kit=(np.round(G[:, 8:12]), 'u8'))]
     print(f'{name}: last level {len(j3)} -> {len(rows)} triangles, {e["e"] * 1000 if isinstance(e, dict) else e * 1000:.0f} mm,', model.write(f'{DEST}/{name}.mdl', out, I) // 1024, 'KB')
+ROWS = os.path.join(HERE, 'rows')
+def row(n):
+    """What a finished car says about itself."""
+    f = f'{DEST}/{n}.mdl'; i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i.pop('bowls', None); i['size'][1] = CAR[n].get('wide', i['size'][1]); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}
+    if i.get('helm'): i['shelf'] = shelf(f, i)
+    return i
 def table():
     """What all finished cars say about themselves, for the program: it has to know sizes and places before a model is loaded."""
-    T = {}
-    for n in CAR:
-        f = f'{DEST}/{n}.mdl'
-        if os.path.exists(f): i = model.read(f)[0]; i.pop('name', None); i.pop('creases', None); i.pop('bowls', None); i['size'][1] = CAR[n].get('wide', i['size'][1]); i['lamps'] = {k: v for k, v in i.get('lamps', {}).items() if k in ('low', 'tail', 'brake')}; T[n] = i
-        if os.path.exists(f) and i.get('helm'): i['shelf'] = shelf(f, i)
+    T = {n: row(n) for n in [*CAR] if n not in NAMES and os.path.exists(f'{DEST}/{n}.mdl')}
+    for n in NAMES:  # each car of makes/ has written its own row
+        if os.path.exists(f'{ROWS}/{n}.json'): T[n] = json.load(open(f'{ROWS}/{n}.json'))
     open(os.path.join(HERE, '../../src/walk/cars/table.js'), 'w').write('// Written by scripts/cars/bake.py: sizes and places of every model in metres, x ahead of the middle of the car, y to its left, z above the road. Not to be changed by hand.\nexport default {\n' + ''.join(f'  {n}: {json.dumps(i, separators=(", ", ": "))},\n' for n, i in T.items()) + '};\n')
 if __name__ == '__main__':
-    for n in (CAR if sys.argv[1:] == ['all'] else sys.argv[1:]):
+    for n in ([*CAR, *NAMES] if sys.argv[1:] == ['all'] else sys.argv[1:]):
         if n.startswith('glass:'): reglaze(n[6:])
         elif n.startswith('far:'): farther(n[4:])
         elif n.startswith('dark:'): creases(n[5:])
         elif n.startswith('bowls:'): bowls(n[6:], *CAR[n[6:]]['bowls'])
         elif n.startswith('enc:'): encode(n[4:])
-        elif n != 'table': bake(n)
+        elif n != 'table':
+            bake(n)
+            if n in NAMES: os.makedirs(ROWS, exist_ok=True); json.dump(row(n), open(f'{ROWS}/{n}.json', 'w'), separators=(', ', ': '))
     if sys.argv[-1] in ('all', 'table'): table()
     import resource; print(f'  {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB at most')
