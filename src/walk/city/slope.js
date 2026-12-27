@@ -4,7 +4,7 @@ const { max, min, abs, round, ceil } = Math;
 export const FOOT = 0.45; // so far a kerb, a cheek or a plinth goes on below the ground at its middle
 
 /** ground(x, y): height over the sea at a place of the chunk. */
-export function stand(h, ground) { const base = h.b.foot?.base; if (base === undefined || !ground) return; for (const w of h.walls) w.g = (x, z = 0.4) => { const v = ground(w.ax + w.tx * x + w.ty * z, w.ay + w.ty * x - w.tx * z) - base; return v === v ? max(-9, min(9, v)) : 0; }; }
+export function stand(h, ground) { const base = h.b.foot?.base; if (base === undefined || !ground) return; for (const w of h.walls) w.g = (x, z = 0.4) => { const v = ground(w.ax + w.tx * x + w.ty * z, w.ay + w.ty * x - w.tx * z) - base; return v === v ? max(-9, min(9, v)) : 0; }; h.under = (x, y) => { const v = ground(x, y) - base; return v === v ? max(-9, min(9, v)) : 0; }; /* the same for any place of the chunk */ }
 
 const GOODS = /^(crate|bucket|fir|aframe|hatch|bollard)$/, STAYS = /^(canopy|string|wreath|goose|blade|bracket|awning|awningBox)$/;
 /** The layout of a wall (grammar.js) with the foot of each opening put on the ground before it. The head of the opening stays, for the floor above is level; the opening itself gives way by a seventh at most, what is left over becomes a step. A garage door may get lower than a door for people. */

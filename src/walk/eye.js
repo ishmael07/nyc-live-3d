@@ -5,6 +5,7 @@ import { CS } from './tile.js';
 import { cross } from './icons/slice.js';
 import { plan } from './sheds.js';
 import { TOP as S, SLAB, KERBW, depth, foot, local } from './ground/pits.js';
+import { hills } from '../height.js';
 
 const { min, max, abs, hypot, cos, sin, sign } = Math, clamp = (x, a, b) => max(a, min(b, x)), soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const LOW = 2.1; // what is lower than this is looked over; higher things are walls
@@ -115,7 +116,7 @@ export function createSight({ streets, solids, icons, traffic }) {
       for (let k = 0, i = 0; k < P.length; k += 3, i++) { const R = P[k + 2], top = c.tops[i] ?? 4; if (hypot(P[k] - x, P[k + 1] - y) > r) continue; if (R > 0.75 || top < LOW) still.push({ x: P[k], y: P[k + 1], h: 0, l: R * 2, w: R * 2, top, v: 0 }); else out.posts.push(P[k], P[k + 1], R, top); }
       for (const q of deck(c)) if (beside(q, x, y) < r) out.hang.push(q);
     }
-    if (solids) { for (const c of solids.around(x, y, r, houses)) { const B = c.walls; for (let k = 0; k < B.length; k += 5) { const h = B[k + 3] / 2, tx = cos(B[k + 2]), ty = sin(B[k + 2]), u = c.x + B[k] + ty * 0.15, v = c.y + B[k + 1] - tx * 0.15; wall(u - tx * h, v - ty * h, u + tx * h, v + ty * h, x, y, r); } } for (const b of solids.near(x, y)) still.push({ ...b, top: 1.5, v: 0 }); }
+    if (solids) { for (const c of solids.around(x, y, r, houses)) { const B = c.walls; for (let k = 0; k < B.length; k += 5) { const h = B[k + 3] / 2, tx = cos(B[k + 2]), ty = sin(B[k + 2]), u = c.x + B[k] + ty * 0.15, v = c.y + B[k + 1] - tx * 0.15; wall(u - tx * h, v - ty * h, u + tx * h, v + ty * h, x, y, r); } } for (const b of solids.near(x, y)) still.push({ ...b, top: 1.5, v: 0 }); const g = hills.on ? hills.land(x, y) : 0; for (const b of solids.blocks?.(x, y, r) || []) { const lo = b.lo - g, hi = b.hi - g; if (b.post) out.posts.push(b.x, b.y, b.l / 2, hi); else if (lo > 2) { if (lo < 9) out.hang.push({ x: b.x, y: b.y, h: b.h, l: b.l, w: b.w, lo, hi }); } else if (hi > 0.3) still.push({ x: b.x, y: b.y, h: b.h, l: b.l, w: b.w, top: hi, v: 0 }); } /* the platforms, blocks and columns before the famous houses: city/holds.js */ }
     if (icons) for (const m of icons.around(x, y, r, models)) { const { seg, grid } = m.view; for (let i = Math.floor((x - r) / 6); i <= Math.floor((x + r) / 6); i++) for (let j = Math.floor((y - r) / 6); j <= Math.floor((y + r) / 6); j++) for (const k of grid.get(`${i},${j}`) || []) wall(seg[k], seg[k + 1], seg[k + 2], seg[k + 3], x, y, r); }
     blocks.length = houses.length = models.length = 0;
   }
