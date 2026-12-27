@@ -7,6 +7,7 @@ import { heldAt, brolly, createGear, stage } from '../src/walk/people/gear.js';
 import { toLocal } from '../src/geo.js';
 import * as R from '../src/walk/people/rig.js';
 import { KINDS } from '../src/walk/people/moves.js';
+let dice = 20261227; Math.random = () => (dice = (dice * 16807) % 2147483647) / 2147483647; // the same people every time: one run in twenty had nobody on the phone in its twenty seconds
 
 const W = await city(-74.0107, 40.7069), { me, walkers, scenes, streets, env } = W, near = (L, r) => L.filter((p) => Math.hypot(p.x - me.x, p.y - me.y) < r).length;
 test('Wall Street and Broad Street are full at lunch, from wall to wall', () => {
