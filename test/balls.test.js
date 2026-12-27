@@ -17,3 +17,10 @@ test('smoke of tyres: one draw call, and never more of it than one picture is la
   }
 });
 test('a pool of balls takes no more than it has', () => { const B = createBalls({ n: 5, low: true }); for (let i = 0; i < 9; i++) B.put(i, 0, 0, 1, 1, 0, 1, 0); B.done(); assert.equal(B.mesh.geometry.instanceCount, 5); B.done(); assert.equal(B.mesh.visible, false); });
+test('cars: spray behind wheels only on a wet road and above 20 km/h, vapour only in the cold and never from an electric car', async () => {
+  const { createRoadAir, thrown, vapour } = await import('../src/walk/gfx/roadair.js'); assert.equal(thrown(5, 1), 0); assert.equal(thrown(14, 0.2), 0); assert.ok(thrown(12, 1) > thrown(7, 1)); assert.equal(vapour(12), 0); assert.ok(vapour(-4) > vapour(4));
+  const cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.2, 100), run = (low, weather, cars) => { const R = createRoadAir({ low, traffic: { cars, extra: [], buses: [] }, view: { weather } }); let most = 0; for (let i = 0; i < 150; i++) { for (const c of cars) { c.x += Math.cos(c.h) * c.v / 30; c.y += Math.sin(c.h) * c.v / 30; } R.update({ t: i / 30, dt: 1 / 30, eye: { x: 0, y: 0, z: 1.6 }, camera: cam }, false); if (R.group.visible) most = Math.max(most, R.group.geometry.instanceCount); } return [most, R]; };
+  const at = (v, o = {}) => ({ x: v ? -20 : 8, y: 3, z: 0, h: 0, v, len: 4.7, w: 1.85, t: 2, no: 4, ...o }), wet = { wet: 1, white: 0, temp: 15 }, cold = { wet: 0, white: 0, temp: -2 };
+  assert.ok(run(false, wet, [at(12)])[0] > 6); assert.equal(run(false, wet, [at(3)])[0], 0); assert.equal(run(false, { ...wet, wet: 0 }, [at(12)])[0], 0); assert.ok(run(false, cold, [at(0)])[0] > 6); assert.equal(run(false, { ...cold, temp: 14 }, [at(0)])[0], 0); assert.equal(run(false, cold, [at(0, { z: -5 })])[0], 0, 'none from a tunnel');
+  const many = Array.from({ length: 40 }, (_, i) => at(12, { x: -30 + i, y: i % 4 })); assert.ok(run(false, wet, many)[0] <= 120); assert.ok(run(true, wet, many)[0] <= 30);
+});
