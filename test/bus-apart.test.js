@@ -19,3 +19,8 @@ const CASES = {
   'two of the M15 (not tuned on)': [['M15', 0, 3000, 5, 0], ['M15', 0, 3060, 1, 0]], 'the end of the Q58 (not tuned on)': [['Q58', 0, 2, 0, 0], ['Q58', 0, 6, 1, 0], ['Q58', 0, 300, 2, 15]],
 };
 for (const [name, list] of Object.entries(CASES)) test(`buses keep apart: ${name}`, async () => { const r = await run(list); if (process.env.SHOW) console.log(name, r); assert.ok(r.bad <= 1, `${r.bad} s in each other: ${r.who}`); assert.ok(r.seen > 20, 'they are to be seen'); });
+test('a bus that the street holds back stands still, it does not creep into who is before it', async () => { // 0.06 m/s before: 23 seconds behind a waiting car at Grand Army Plaza were a metre and a half
+  const B = new Buses(J, '/'); B.stopsOf = (id) => near.get(id); const e = B.loadShape('B41'); await e.ready; const s = e.list[0], p = B.at(s, 5000, [0, 0]), q = B.at(s, 5006, [0, 0]), c = toLngLat(...p); let now = 1000; B.apply([{ id: 'x', lat: c[1], lng: c[0], ts: now, bearing: (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI, trip: { routeId: 'B41' } }], now, now); const b = B.list[0]; b.speed = 6;
+  for (let i = 0; i < 40; i++) B.step(b, (now += 0.05), 0.05, true); let a = b.sd; for (let i = 0; i < 400; i++) { B.step(b, (now += 0.05), 0.05, true); b.vis = Math.min(b.vis, 0); b.cap = 0; if (i === 60) a = b.sd; } /* as traffic.js does it */ assert.ok(b.sd - a < 0.05, `${(b.sd - a).toFixed(2)} m in 17 s`);
+  for (let i = 0; i < 200; i++) B.step(b, (now += 0.05), 0.05, true); assert.ok(b.sd - a > 5, 'and drives on when the way is free');
+});
