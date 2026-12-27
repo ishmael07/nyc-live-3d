@@ -13,6 +13,7 @@ import { year } from '../year.js';
 import { wind } from './gfx/wind.js';
 import { createSpray } from './gfx/spray.js';
 import { loadShore } from './shore.js';
+import { PLANE, GLSL_PLANE } from './gfx/planar.js';
 
 export const TIDE = -1.45;
 const SHORE = 'uniform sampler2D uShore; uniform vec4 uShoreB; float shoreAt(vec2 p){ vec2 t=vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; }\n';
@@ -30,6 +31,13 @@ const BOATS = 4;
 const FRAG = /* glsl */ `
 uniform sampler2D tSky, uTile[TILES]; uniform vec3 uTileO[TILES]; uniform vec2 uTileR[TILES]; uniform vec4 uTileW; varying vec2 vRel; uniform float uNear, uIce; uniform vec3 uWind; uniform vec4 uBoat[4], uBoatV[4];
 #ifndef FEW
+#ifdef POND
+#define FAR1 11
+#define LONG1 160.
+${GLSL_PLANE}#else
+#define FAR1 12
+#define LONG1 2500.
+#endif
 uniform sampler2D tPast, tLin; uniform mat4 uPast; uniform float uPastOn;
 #endif
 ${GLSL_SKY}
@@ -41,12 +49,16 @@ ${SHORE}${GLSL_SWELL}
 ${DEC}
 // the water itself does not count: seen flat, one point of the picture holds many metres of it. So whatever is found has to stand higher than the water
 bool dry(vec3 w, float at, float d){ return mix(uEyeW.z,w.z,d/at)>-1.25+distance(w,uEyeW)*.003; }
-float reach(vec3 P, vec3 R){ // every pixel takes the same steps: steps of its own made one meet a pier and the next one miss it, which stood on the water as dots
-  float l=1.05, last=0., g=1.75; vec4 q; vec2 c; for(int i=0;i<15;i++){ q=uPast*vec4(P+R*l,1.); c=q.xy/q.w*.5+.5; if(q.w<.1||c.x<0.||c.x>1.||c.y>1.||c.y<0.) return 0.; float d=textureLod(tLin,c,0.).r, e=q.w-d;
-    if(e>0.&&d<9e4&&e<(l-last)*1.3+d*.04+2.&&dry(P+R*l,q.w,d)){ float a=last, b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; q=uPast*vec4(P+R*m,1.); if(q.w>textureLod(tLin,q.xy/q.w*.5+.5,0.).r) b=m; else a=m; } return b; }
+float reach(vec3 P, vec3 R, float z0){ // every pixel takes the same steps: steps of its own made one meet a pier and the next one miss it, which stood on the water as dots
+  float l=1.05, last=0., g=1.75; vec4 q; vec2 c; for(int i=0;i<FAR1;i++){ q=uPast*vec4(P+R*l,1.); c=q.xy/q.w*.5+.5; if(q.w<.1||c.x<0.||c.x>1.||c.y>1.||c.y<0.) return 0.; float d=textureLod(tLin,c,0.).r, e=q.w-d;
+    if(e>0.&&d<9e4&&d>z0&&e<(l-last)*1.3+d*.04+2.&&dry(P+R*l,q.w,d)){ float a=last, b=l; for(int k=0;k<4;k++){ float m=(a+b)*.5; q=uPast*vec4(P+R*m,1.); if(q.w>textureLod(tLin,q.xy/q.w*.5+.5,0.).r) b=m; else a=m; } return b; }
     last=l; l*=g; } return 0.; }
 // what the picture shows at a place that far away; a: how sure. Something much nearer that hides it, or the sky beyond it, does not count
 vec4 seen(vec3 w){ vec4 q=uPast*vec4(w,1.); if(q.w<.1) return vec4(0.); vec2 c=q.xy/q.w*.5+.5, m=smoothstep(vec2(0.),vec2(.10,.05),min(c,1.-c)); float s=m.x*m.y; if(s<=0.) return vec4(0.); float d=textureLod(tLin,c,0.).r; if(d>9e4||d<q.w*.6-3.||!dry(w,q.w,d)) return vec4(0.); return vec4(min(dec(textureLod(tPast,c,0.).rgb),vec3(60.)),s); }
+// What stands in that direction, however far: the shore, its trees and houses as the picture shows them there. A ray that finds nothing on its way ends here and not in the sky: one point took the bright sky and the next one a tree, and the far lake stood full of white grains.
+// z0: how deep in the picture the water lies here: whatever is nearer (the walker, a rail, a trunk on this bank) hides the shore behind it, and one looks past it on the side where it ends sooner. a: how sure; un: how little the picture can say (beside it, above it, or hidden)
+vec4 away(vec3 P, vec3 R, float z0, out float un){ un=1.; vec3 w=P+R*LONG1; vec4 q=uPast*vec4(w,1.); if(q.w<.1) return vec4(0.); vec2 c=q.xy/q.w*.5+.5; float over=max(c.y-.985,0.), side=smoothstep(0.,.06,min(c.x,1.-c.x)), s=side*(1.-smoothstep(.02,.30,over)); un=1.-side; if(s<=0.||c.y<0.) return vec4(0.); c.y=min(c.y,.985); float d=textureLod(tLin,c,0.).r;
+  if(d<=z0){ float x=c.x, o=.018; for(int k=0;k<6&&d<=z0;k++){ c.x=x+o; if(c.x>.99||c.x<.01) c.x=x-o; d=textureLod(tLin,c,0.).r; o=o>0.?-o:.022-o*1.35; } if(d<=z0){ un=1.; return vec4(0.); } } if(d>9e4) return vec4(0.); un=1.-s; if(!dry(w,q.w,d)) return vec4(0.); return vec4(min(dec(textureLod(tPast,c,0.).rgb),vec3(60.)),s); }
 // the middle of slice u of a bell curve
 float bell(float u){ float a=min(u,1.-u), r=sqrt(-2.*log(max(a,1e-4))), t=r-(2.30753+.27061*r)/(1.+.99229*r+.04481*r*r); return u<.5?-t:t; }
 #endif
@@ -54,10 +66,14 @@ float bell(float u){ float a=min(u,1.-u), r=sqrt(-2.*log(max(a,1e-4))), t=r-(2.3
 vec3 quay(float h, vec2 p, float px){ float u=dot(p,vec2(.7,.71)), k=hash2(floor(p/61.)), f=1.-smoothstep(.1,.5,px); vec3 c=k<.45?vec3(.20,.19,.17):k<.75?vec3(.27,.255,.23):vec3(.105,.085,.066); c*=.8+.35*wn(vec2(u*.35,h*1.3)).x; if(k>=.75) c*=mix(.7,.45+.55*smoothstep(.08,.2,abs(fract(u/.42)-.5)),f); else c*=1.-.35*f*step(abs(fract(u/6.1)-.5),.012);
   float w=wn(vec2(u*.21,3.)).x*.25; c=mix(vec3(.028,.036,.018),c,smoothstep(.42,.72,h-w)); return mix(c*.55,c,smoothstep(.0,.9,h)); } // green and black as high as the tide comes
 void main(){
-  vec3 to=uEyeW-vWpos; float dist=length(to); vec3 V=to/dist; float s=shoreAt(vWpos.xy), px=sqrt(length(dFdx(vWpos.xy))*length(dFdy(vWpos.xy)));
+  vec3 to=uEyeW-vWpos; float dist=length(to); vec3 V=to/dist; float s=
 #ifdef POND
-  s=0.;
+  0.,
 #else
+  shoreAt(vWpos.xy),
+#endif
+  px=sqrt(length(dFdx(vWpos.xy))*length(dFdy(vWpos.xy)));
+#ifndef POND
   float in0=mix(-40.,0.,smoothstep(uNear*.6,uNear,dist)); if(s<in0){ // where the ground mesh is loaded, it cuts the edge itself
     vec2 fl=normalize(-V.xy); float e=6., sl=(shoreAt(vWpos.xy-fl*e)-s)/e, back=-s/max(sl,.08), h=back*V.z/max(length(V.xy),1e-3); if(sl<.02||h>1.42||in0<-2.) discard;
     vec3 n=vec3(-fl,.15), c=quay(h,vWpos.xy-fl*back,px), E2=volE(vWpos+vec3(-fl*back,1.),vec3(0.,0.,1.))*.62+uSunE*max(dot(normalize(n),uSunV),0.)*.7+lampE(vWpos,vec3(0.,0.,1.))*.4; gl_FragColor=vec4(c*E2*.3183,.6);
@@ -112,11 +128,22 @@ void main(){
   float rough=clamp(sqrt(sqrt(sg2*2.)),.05,.62); vec3 up=vec3(0.,0.,1.), m;
 #ifndef FEW
   // The facets one pixel holds, sorted by how much they lean towards the eye: one ray for each slice of them, so that lamps, towers and the sky are drawn out into long smooth streaks. Those that lean away hide behind the others when one looks flat over the water, and that is why far water mirrors not the horizon but the sky well above it
-  { m=vec3(0.); F=0.; float even=smoothstep(40.,220.,dist) /* far out the waves move on by more than a pixel a frame and nothing smooths the grain: there it stood as a regular pattern of dots, so every pixel takes the same slices */, j0=mix(ignW(gl_FragCoord.xy),.5,even), j1=mix(ignW(gl_FragCoord.yx+31.),.5,even*.7), W0=1e-4, L0=0., L1=0.; vec2 vd=V.xy/max(length(V.xy),1e-3), vs=vec2(-vd.y,vd.x); vec3 P=vWpos+vec3(0.,0.,.05);
-    if(uPastOn>.5){ for(int k=0;k<2;k++){ vec3 r=reflect(-V,normalize(vec3(-g+vd*(k==0?-.45:1.)*sg,1.))); r.z=max(abs(r.z),.006); if(r.z>.75) continue; float l=reach(P,normalize(r)); if(k==0) L0=l; else L1=l; if(sg<.012){ L1=L0; break; } } }
+  { m=vec3(0.); F=0.; float even=smoothstep(40.,220.,dist) /* far out the waves move on by more than a pixel a frame and nothing smooths the grain: there it stood as a regular pattern of dots, so every pixel takes the same slices */, j0=mix(ignW(gl_FragCoord.xy),.5,even), j1=mix(ignW(gl_FragCoord.yx+31.),.5,even*.7), W0=1e-4, L0=0., L1=0.; vec2 vd=V.xy/max(length(V.xy),1e-3), vs=vec2(-vd.y,vd.x); vec3 P=vWpos+vec3(0.,0.,.05); float z0=(uPast*vec4(P,1.)).w*.97; float flat1=0.;
+#ifdef POND
+    if(uPlaneK.x>0.&&uPlaneK.y>.5&&abs(dot(P-uEyeW,uPlane.xyz)-uPlane.w)<.35) flat1=uPlaneK.x; // this pond is drawn once more from below: gfx/planar.js
+#endif
+    if(uPastOn>.5&&flat1<1.){ for(int k=0;k<2;k++){ vec3 r=reflect(-V,normalize(vec3(-g+vd*(k==0?-.45:1.)*sg,1.))); r.z=max(abs(r.z),.006); if(r.z>.75) continue; float l=reach(P,normalize(r),z0); if(k==0) L0=l; else L1=l; if(sg<.012){ L1=L0; break; } } }
     float lod=mix(1.2,.6,uDark)+clamp(log2(sg*20.),0.,3.); for(int i=0;i<RAYS;i++){ float a=bell((float(i)+j0)/float(RAYS)), b=bell((fract(float(i)*.618+.31)*float(RAYS-1)+j1)/float(RAYS)); vec3 n=normalize(vec3(-g+(vd*a+vs*b)*sg,1.)); float c0=dot(n,V); if(c0<=.004) continue; vec3 r=reflect(-V,n); if(r.z<.004) r.z=.004+abs(r.z)*.5; r=normalize(r);
       vec3 c=litAll(textureLod(uEnvC,r,lod).rgb,r), sk=skyAt(r); c=mix(c,sk,smoothstep(.30,.75,r.z)); c=mix(c,sk,max(smoothstep(.03,.14,r.z)*smoothstep(260.,900.,dist),uPastOn*smoothstep(50.,260.,dist)*(1.-.4*smoothstep(.3,.05,r.z)*(1.-uDark)))); /* the panorama shows the street round the player: far out the water has other neighbours */ c=min(c,mix(vec3(90.),sk*2.5+.10,uDark*smoothstep(30.,140.,dist))); /* the lamps round the walker do not shine in water far off */
-      float l=i*2<RAYS?(L0>0.?L0:L1):(L1>0.?L1:L0); if(l>0.){ vec4 h=seen(P+r*l); c=mix(c,h.rgb,h.a); } c+=max(c-sk*1.4-.02,0.)*.35*uDark; c*=min(1.,mix(90.,mix(3.2,1.3,smoothstep(80.,600.,dist)),uDark)/max(max(c.r,max(c.g,c.b)),1e-3)); /* held back as a whole: every lamp keeps its colour */
+      float l=i*2<RAYS?(L0>0.?L0:L1):(L1>0.?L1:L0); float known=0.; if(l>0.){ vec4 h=seen(P+r*l); c=mix(c,h.rgb,h.a); known=h.a; } if(uPastOn>.5&&known<1.&&flat1<1.&&r.z<.45){ float un; vec4 h=away(P,r,z0,un); h.a*=1.-known; c=mix(c,h.rgb,h.a);
+#ifdef POND
+        un*=1.-known; if(un>0.){ float a=atan(r.y,r.x), top=.15+.09*vno(vec2(a*9.,3.))+.05*vno(vec2(a*31.,7.)); c=mix(c,volE(P+vec3(0.,0.,3.),vec3(-r.xy,.2))*mix(vec3(.013,.017,.008),vec3(.05,.047,.043),clamp(uSnow+uIce,0.,1.)),un*(1.-smoothstep(top-.05,top+.05,r.z))); } /* where the picture says nothing: around a pond in a park stand trees */
+#endif
+      }
+#ifdef POND
+      if(flat1>0.){ vec4 h=inPlane(P-uEyeW,r,uPlaneK.z); c=mix(c,mix(sk,h.rgb,h.a),flat1); } // what it leaves open is sky
+#endif
+ c+=max(c-sk*1.4-.02,0.)*.35*uDark; c*=min(1.,mix(90.,mix(3.2,1.3,smoothstep(80.,600.,dist)),uDark)/max(max(c.r,max(c.g,c.b)),1e-3)); /* held back as a whole: every lamp keeps its colour */
       float f=.02+.98*pow(1.-min(c0,1.),5.); m+=c*f*c0; F+=f*c0; W0+=c0; } m/=W0; F/=W0; }
 #else
   { F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5)); /* rough water mirrors less at a flat angle (Bruneton 2010) */ vec3 R=reflect(-V,N); R.z=abs(R.z)+2.4*sg*sg/(sg+nv); R=normalize(R); vec3 far=skyAt(R); m=min(litAll(textureLod(uEnvC,R,sqrt(rough)*uEnvP.w).rgb,R),mix(vec3(90.),far*2.5+.10,uDark*smoothstep(30.,140.,dist))); m=mix(m,far,max(smoothstep(.35,.8,R.z)*.6,smoothstep(.03,.14,R.z)*smoothstep(260.,900.,dist))); m+=max(m-far*1.4,0.)*.6*uDark; m*=F; }
@@ -161,15 +188,15 @@ export function wetNear(d, n, b, x, y) { if (!d) return true; const i = Math.flo
 export const overWater = (mean) => Math.min(14, 1.8 + 1.25 * mean);
 
 export function createWater({ low, ultra = false, base, sky, view = null }) {
-  const waves = createWaves({ low, ultra }); if (view) view.waves = waves; const U = { ...W, ...waves.uniforms, uShore: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uNear: { value: 1 }, tSky: sky, uIce: { value: 0 }, uWind: { value: new THREE.Vector3(0.83, -0.56, 4.6) }, uBoat: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, uBoatV: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, tPast: { value: null }, tLin: { value: null }, uPast: { value: new THREE.Matrix4() }, uPastOn: { value: 0 } }, was = new THREE.Matrix4(), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; U.tPast.value = U.tLin.value = blank; let low0 = 0, calm = 4.6; U.uShore.value.needsUpdate = true;
+  const waves = createWaves({ low, ultra }); if (view) view.waves = waves; const U = { ...W, ...PLANE, ...waves.uniforms, uShore: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uShoreB: { value: new THREE.Vector4(0, 0, 1, 1) }, uNear: { value: 1 }, tSky: sky, uIce: { value: 0 }, uWind: { value: new THREE.Vector3(0.83, -0.56, 4.6) }, uBoat: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, uBoatV: { value: Array.from({ length: BOATS }, () => new THREE.Vector4()) }, tPast: { value: null }, tLin: { value: null }, uPast: { value: new THREE.Matrix4() }, uPastOn: { value: 0 } }, was = new THREE.Matrix4(), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; U.tPast.value = U.tLin.value = blank; let low0 = 0, calm = 4.6; U.uShore.value.needsUpdate = true;
   const defines = { BOATS, RAYS: ultra ? 9 : 6, TILES: waves.n }; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
   const text = hills.on ? onHeight(FRAG.replace('h>1.42', 'h>9.')) : FRAG, /* banks are higher on the hills; the land that stands behind them hides what is too much */ mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + text }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT.replace('level 1.45', 'drape q.xy'), fragmentShader: OUT2 + HEAD + text }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; const spray = createSpray({ low, W, tide: TIDE }); group.add(spray.mesh); let dead = false, fleet = null, coarse = null, pools = 0, jets = null; const ready = import('./fountains.js').then((q) => { if (dead) return; jets = q.createFountains({ low }); group.add(jets.group); }).catch(() => {}); // the stone of the fountains needs the kit of the famous buildings: not before the walk stands
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
   const load = (wait = 4000) => { if (!dead) loadShore(`${base}data/map/`).then((o) => { if (dead) return; const m = o.m; U.uShore.value = o.shore; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; coarse = o.coarse; }).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   const api = {
     group, mat, waves, ready, get jets() { return jets; }, /** How high the water stands at a place now: for what floats and swims. */ level: (x, y) => TIDE + swell(x, y, U.uEyeP.value.x, U.uEyeP.value.y), get fleet() { return fleet; },
-    add(c) { spray.add(c); if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); pools++; c.pond = null; },
-    drop(c) { spray.drop(c); if (c.pool) { c.pool.removeFromParent(); c.pool.geometry.dispose(); c.pool = null; pools--; } },
+    add(c) { spray.add(c); if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); (view ? (view.ponds ||= new Set()) : null)?.add(m); pools++; c.pond = null; },
+    drop(c) { spray.drop(c); if (c.pool) { view?.ponds?.delete(c.pool); c.pool.removeFromParent(); c.pool.geometry.dispose(); c.pool = null; pools--; } },
     /** reach: how far around the player the ground mesh stands. */
     update(ctx, reach) {
       mesh.position.set(ctx.player.x, ctx.player.y, TIDE); U.uNear.value = reach; const w = view?.weather, dt = Math.min(0.1, ctx.dt ?? 0.016); calm += (overWater(wind.mean) - calm) * (1 - Math.exp(-dt / 1.6)); U.uWind.value.x = wind.dir[0]; U.uWind.value.y = wind.dir[1]; spray.update(dt, ctx.player.x, ctx.player.y, calm, wind.dir); jets?.update(dt, ctx.player.x, ctx.player.y, ctx.camera.position, year.day, w?.white || 0, wind.mean, wind.dir, W.uDark.value); waves.on = pools > 0 || ctx.camera.position.z > 25 || wetNear(coarse, 512, U.uShoreB.value, ctx.player.x, ctx.player.y); /* where no water is near, its waves need not be drawn */ U.uWind.value.z = calm; waves.set(ctx.player.x, ctx.player.y, calm, U.uWind.value.x, U.uWind.value.y, W.uTime.value); U.uIce.value = pondIce(year.day, w?.white || 0);
