@@ -33,7 +33,7 @@ const GATE = { el: 0.85, main: 0.75, corner: 0.75, village: 0.5, brownstone: 0.4
 /** How bright a colour is, 0 to 1. */
 export const light = (c) => [1, 3, 5].reduce((a, k, i) => a + [0.21, 0.72, 0.07][i] * (parseInt(c.slice(k, k + 2), 16) / 255) ** 2.2, 0);
 /** How many signs of a street are lit, by the city's permits for signs: in Manhattan six of ten, in the other boroughs eight; in the quarters under protection (front/words.js) one of three. A box is made to be lit, a painted board or a word on cloth seldom is. */
-export const litShare = (bin, held, board) => max(0.03, min(0.98, (held ? 0.36 : floor(bin / 1e6) === 1 ? 0.6 : 0.8) + ({ l: 0.1, r: 0, m: 0, p: -0.2, w: -0.25 }[board] ?? 0)));
+export const litShare = (bin, held, board) => max(0.03, min(0.98, (held ? 0.36 : floor(bin / 1e6) === 1 ? 0.6 : 0.86) + ({ l: 0.1, r: 0, m: 0, p: -0.2, w: -0.25 }[board] ?? 0)));
 /** All that the eye sees of a tenant from outside. t: { text, kind, real }, F: { w } its front. */
 export function dressed(t, h, s, hour, seed) {
   const L = LOOK[t.kind] || LOOK.shop, R = rnd(floor(seed * 1e9) + 3), Q = h.b.quarter || 'main', office = OFFICE.test(h.type) || !!(h.b.flags & 0x2000), C = t.text ? chain(t.text) : null; let board = from(R, L.board); const nobody = !t.text && t.kind !== 'empty', f = t.f || 0, chic = Q === 'luxury' || Q === 'soho';
