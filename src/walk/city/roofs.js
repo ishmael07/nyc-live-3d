@@ -45,7 +45,7 @@ export function roofs(M, h, ox, oy) {
     S.objects.forEach((o, i) => object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out, under, own(b.bin, i)));
   } else plainRoof(M, h, out);
   if (h.b.look) { crest(M, h); out.top = max(out.top, h.top); }
-  if (!h.flat && !S?.wings.length) { const main = h.walls.find((w) => w.main); if (main) aerials(M, h, main, parapetOf(h, main), floor.length > 1); if (floor.length < 2) deck(M, h, rings, S?.objects.map((o) => { const [p, q] = T(o.x, o.y); return [p - ox, q - oy, max(o.w, o.d) / 2]; }) || []); }
+  if (!h.flat && !S?.wings.length) { const main = h.walls.find((w) => w.main); if (main && !h.b.crown) aerials(M, h, main, parapetOf(h, main), floor.length > 1); if (floor.length < 2) deck(M, h, rings, S?.objects.map((o) => { const [p, q] = T(o.x, o.y); return [p - ox, q - oy, max(o.w, o.d) / 2]; }) || []); }
   return out;
 }
 /** The part of a polygon where a x + b y + c >= 0. */
