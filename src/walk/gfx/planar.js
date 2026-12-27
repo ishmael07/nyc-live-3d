@@ -7,6 +7,7 @@ import { W } from '../shade.js';
 import { liftAt } from '../hills.js';
 
 const SIZE = { high: [640, 360, 2], ultra: [960, 540, 1] }; // width, height, at every how many-th picture
+export const MOST = [60, 150]; // things drawn at most for a shop window and for a pond: they cost the page as much as the card
 export const REACH = 8, OVER = 90; // metres: how near a shop front has to be, and a pond
 /** The numbers the shaders ask for. uPlaneM: from a place, measured from the eye, into the picture of the mirror. uPlane: the way the mirror faces, how far from the eye it lies. uPlaneK: how much of it is there, 0 window or 1 pond, how far a thing in it usually stands. */
 export const PLANE = { tPlane: { value: null }, uPlaneM: { value: new THREE.Matrix4() }, uPlane: { value: new THREE.Vector4(0, 0, 1, 1e6) }, uPlaneK: { value: new THREE.Vector4(0, 0, 4, 0) } };
@@ -25,10 +26,17 @@ export function lay(out, n, d, slack = 0.02) {
 /** Which shop front does he stand before? S: [{ x, y, nx, ny }], the place on the front and the way out to the street. The one he looks at most straight and nearest. */
 export function faced(S, x, y, fx, fy) { let best = null, most = 0.25; for (const s of S) { const d = (x - s.x) * s.nx + (y - s.y) * s.ny, side = Math.abs((x - s.x) * s.ny - (y - s.y) * s.nx), at = -(fx * s.nx + fy * s.ny); if (d < 0.2 || d > REACH || side > 9 || at < 0.2) continue; const v = at * (1 - d / (REACH * 1.4)) * (1 - side / 14); if (v > most) { most = v; best = s; } } return best; }
 
+const SIZES = new Map(), BALL = new THREE.Sphere();
+/** Only what can be seen in the mirror stays in the lists, and of that not more than `most` in all: the things that stand largest in it. Lights always stay and do not count. look: what the eye behind the mirror sees, p: where it is. */
+export function few(lists, look, p, most) {
+  let lamps = 0; SIZES.clear(); for (const L of lists) { let k = 0; for (const o of L) { let v = 1; if (o.isLight) { v = 2; lamps++; } else if (o.frustumCulled) { if (!look.intersectsObject(o)) continue; BALL.copy(o.boundingSphere || o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); v = Math.min(1, BALL.radius / Math.max(BALL.center.distanceTo(p), 1e-3)); } SIZES.set(o, v); L[k++] = o; } L.length = k; }
+  if (SIZES.size - lamps > most) { const keep = new Set([...SIZES].sort((a, b) => b[1] - a[1]).slice(0, most + lamps).map((a) => a[0])); for (const L of lists) { let k = 0; for (const o of L) if (keep.has(o)) L[k++] = o; L.length = k; } } const n = SIZES.size - lamps; SIZES.clear(); return n;
+}
+
 export function createPlanar({ walk, view }) {
   const Q = SIZE[view.tier]; if (!Q || !view.parts.m.mirror) return null; const none = new THREE.DataTexture(new Float32Array([0, 0, 0, -1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); none.needsUpdate = true; PLANE.tPlane.value = none; Object.assign(view.parts.m.mirror.uniforms, PLANE);
   const eye = new THREE.PerspectiveCamera(), town = new THREE.Camera(), n = new THREE.Vector3(0, 0, 1), M = new THREE.Matrix4(), T = new THREE.Matrix4(), S = new THREE.Vector3(), ball = new THREE.Sphere(), look = new THREE.Frustum(), was = new THREE.Color(), solid = [], far = []; eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = town.matrixAutoUpdate = town.matrixWorldAutoUpdate = false;
-  let rt = null, d = 0, on = 0, kind = -1, want = -1, wd = 0, tick = 0, drawn = false, idle = 0; const wn = new THREE.Vector3(), stats = { draws: 0, triangles: 0, kind: -1, on: 0 };
+  let rt = null, d = 0, on = 0, kind = -1, want = -1, wd = 0, tick = 0, drawn = false, idle = 0; const wn = new THREE.Vector3(), stats = { things: 0 /* how many there would be to see */, draws: 0, triangles: 0, kind: -1, on: 0 }, BOTH = [solid, far], look2 = new THREE.Frustum();
   /** The plane for this picture: a shop front, then a pond. */
   function pick(cam) {
     const e = cam.matrixWorld.elements, p = cam.position; want = -1; const s = walk.solids?.shops ? faced(walk.solids.shops(p.x, p.y, 14), p.x, p.y, -e[8], -e[9]) : null; if (s) { want = 0; wn.set(s.nx, s.ny, 0); wd = s.x * s.nx + s.y * s.ny; return; }
@@ -46,6 +54,7 @@ export function createPlanar({ walk, view }) {
       if (!rt) rt = new THREE.WebGLRenderTarget(Q[0], Q[1], { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: true });
       eye.fov = cam.fov * (kind === 1 ? 1.12 : 1.04); eye.aspect = cam.aspect; eye.near = 0.1; eye.far = kind === 1 ? 2500 : 90; eye.updateProjectionMatrix(); behind(cam, n, d, eye); lay(eye, n, d); M2.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse); town.projectionMatrix.copy(M2); town.projectionMatrixInverse.copy(M2).invert(); PLANE.uPlaneM.value.multiplyMatrices(M2, T.makeTranslation(p.x, p.y, p.z));
       solid.length = far.length = 0; for (const o of now.flat.solid) if (o.isLight || keeps(o)) solid.push(o); if (kind === 1) for (const o of now.flatC.solid) if (o.isLight || keeps(o)) far.push(o);
+      stats.things = few(BOTH, look2.setFromProjectionMatrix(M2), eye.position, MOST[kind]);
       const at = W.uEyeW.value.clone(), c0 = r.getClearColor(was), a0 = r.getClearAlpha(), i = r.info.render; PLANE.tPlane.value = none; W.uEyeW.value.copy(eye.position); r.setRenderTarget(rt); r.setClearColor(0x000000, -1); r.clear(true, true, false); stats.draws = stats.triangles = 0;
       const pass = (scene, list, cam1) => { if (!list.length) return; const kids = scene.children; scene.children = list; try { r.render(scene, cam1); } finally { scene.children = kids; } stats.draws += i.calls; stats.triangles += i.triangles; now.count(r); }; pass(now.scene, solid, eye); pass(now.citys, far, town);
       W.uEyeW.value.copy(at); r.setClearColor(was, a0); PLANE.tPlane.value = rt.texture; drawn = true;

@@ -3,7 +3,7 @@ import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { behind, lay, faced } from '../src/walk/gfx/planar.js';
+import { behind, lay, faced, few } from '../src/walk/gfx/planar.js';
 import { CUTS } from '../src/walk/gfx/govern.js';
 
 const eyeAt = (p, to) => { const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 300); c.up.set(0, 0, 1); c.position.set(...p); c.lookAt(...to); c.updateMatrixWorld(); return c; };
@@ -27,3 +27,7 @@ test('the front one stands before and looks at, not the one behind the back or f
   assert.equal(faced(S, 0, 0, 1, 0).k, 'near'); assert.equal(faced(S, 0, 0, -1, 0).k, 'back'); assert.equal(faced(S, 0, 0, 0, 1), null); assert.equal(faced([S[3]], 0, 0, 1, 0), null); assert.equal(faced([S[0]], 5, 0, 1, 0), null, 'from inside the shop there is no such mirror');
 });
 test('it rests before anything else does', () => assert.ok(CUTS.planar <= Math.min(...Object.values(CUTS))));
+test('of many things only the largest in the mirror are drawn, what it cannot see is not, and lights stay', () => {
+  const cam = eyeAt([0, 0, 1.7], [10, 0, 1.7]), look = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), box = new THREE.BoxGeometry(1, 1, 1), put = (x, s = 1) => { const m = new THREE.Mesh(box); m.position.set(x, 0, 1.7); m.scale.setScalar(s); m.updateMatrixWorld(); return m; };
+  const near = [5, 6, 7].map((x) => put(x)), small = put(40), tower = put(60, 30), back = put(-5), L = [new THREE.PointLight(), small, back, ...near], F = [tower]; assert.equal(few([L, F], look, cam.position, 4), 5); assert.deepEqual([L.length, F.length], [4, 1]); assert.ok(L[0].isLight && !L.includes(back) && !L.includes(small) && near.every((o) => L.includes(o)));
+});
