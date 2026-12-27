@@ -11,7 +11,7 @@ FN = dict(low=0, tail=1, brake=2, left=3, right=4, reverse=5, fog=6)
 class Car:
     def __init__(c, name, hubs, r, plan, z=(.2, 1.62), stiff=.004, step=.016):
         """hubs: ((x, y, z) of the left front hub, of the left rear hub)"""
-        c.b = base(name); f, b = (np.array(h, float) for h in hubs); m = np.array([1, -1, 1]); c.hubs = dict(Wheel_Front_Left=f, Wheel_Front_Right=f * m, Wheel_Rear_Left=b, Wheel_Rear_Right=b * m); c.f, c.r_, c.R = f, b, r; c.s = Sheet(plan, z, step, stiff); c.B = Bend(); c.top = None; c.extra = []; c.taken = None; c.hang = {}; c.paints = []
+        c.b = base(name); f, b = (np.array(h, float) for h in hubs); m = np.array([1, -1, 1]); c.hubs = dict(Wheel_Front_Left=f, Wheel_Front_Right=f * m, Wheel_Rear_Left=b, Wheel_Rear_Right=b * m); c.f, c.r_, c.R = f, b, r; c.s = Sheet(plan, z, step, stiff); c.B = Bend(); c.top = None; c.extra = []; c.taken = None; c.hang = {}; c.paints = []; c.patches = []
     def bend(c, drop=(), **lines):
         """Bends the old body so that its lines run where they do on this car."""
         for k, line in lines.items(): S, D = pairs(c.b.lines[k], line); c.B.pull(S, D, 'xz' if k == 'middle' else 'xyz'); c.miss = getattr(c, 'miss', []) + [(k, len(S))]
@@ -22,6 +22,24 @@ class Car:
     def repaint(c, box, M):
         """The paint of the bent body inside a box (x0, y0, z0, x1, y1, z1[, the way it has to look: x, y, z]) becomes something else: a field of CELLS. y without its sign."""
         c.paints.append((box, M)); return c
+    def window_line(c, belt=None, head=None, M='chrome', rest='gloss', w=.011, up=.004, side=.006):
+        """The base's 'trim' becomes rest; with belt and head (as they went into bend) a bright strip, w wide, runs round the side windows on top of it, side further in than the line."""
+        q = c.top; q.k['M'] = np.where(q.M == 'trim', rest, q.M).astype(object)
+        if belt is None: return c
+        pts = lambda L: curve([(p[0] if isinstance(p[0], str) else '', *p[-3:]) for p in L], .02)[0]; a = pts(belt); b = pts(head)[::-1]; O = np.r_[a[:-1], b[:-1]]; m = len(O); mid = O.mean(0); T = norm(np.roll(O, -1, 0) - np.roll(O, 1, 0)); T = norm(T + np.roll(T, 1, 0) * .5 + np.roll(T, -1, 0) * .5)
+        P = q.P[(np.abs(q.C[:, 1]) > .45) & (q.C[:, 1] > 0)]; N = norm(np.c_[0 * O[:, 0], 0 * O[:, 0] + 1, np.clip((O[:, 2] - mid[2] + .12) * 1.6, .1, .9)]); I = norm(np.cross(T, N)); I *= np.sign((I * (mid - O)).sum(1).mean())
+        def down(Q):
+            """Q laid onto the body from outside."""
+            o = np.full(len(Q), np.nan); e1, e2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+            for k, (p, d) in enumerate(zip(Q + N * .06, -N)):
+                h = np.cross(d, e2); det = (e1 * h).sum(1); det = np.where(np.abs(det) < 1e-12, np.nan, det); s = p - P[:, 0]; u = (s * h).sum(1) / det; g = np.cross(s, e1); v = g @ d / det; t = (e2 * g).sum(1) / det; ok = (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 0) & (t < .12); o[k] = t[ok].min() if ok.any() else np.nan
+            g = ~np.isnan(o); o = np.interp(np.arange(m), np.flatnonzero(g), o[g], period=m); o = np.min([np.roll(o, k) for k in (-1, 0, 1)], axis=0); o = sum(np.roll(o, k) for k in (-1, 0, 1)) / 3; return Q + N * (.06 - o + up)[:, None]
+        A, B = down(O + I * (side - w / 2)), down(O + I * (side + w / 2)); k = np.arange(m); n = (k + 1) % m
+        for p, x, r, y in ((A - N * .012, -I, A, -I), (A, N, B, N), (B, I, B - N * .012, I)): c.s.put(loose(np.r_[p, r], np.r_[x, y], np.r_[np.c_[k, n, n + m], np.c_[k, n + m, k + m]], M))
+        return c
+    def patch(c, points, M, y=(.3, 2.), view='side'):
+        """The same with an exact edge: a convex area [(x, z), …] seen from the side (or 'back': [(y, z), …], then y stands for x from, to); triangles are cut along it."""
+        c.patches.append((np.array(points, float), M, y, view)); return c
     # ------------------------------------------------ where old and new meet
     def seam(c, line, hold=None, near=.03, zip_=(), flush=None):
         """line: [(name, x, y, z), …] a little below the gap of the bonnet, the belt, round the rear quarter, to the foot of the rear window; hold: (x from, x to) where the sheet has to continue the bent body without a step; flush: (x from, x to) where the bent body ends at the sheet, whatever stood out further (the lip of a boot lid)."""
@@ -36,6 +54,7 @@ class Car:
         q, s = c.top, c.s; low = unary_union([c.low, shapely.box(-.4, -1, .002, c.uz[0, 1]), shapely.box(s.S - .002, -1, s.S + .4, c.uz[-1, 1]), shapely.box(-.4, -1, s.S + .4, s.z[0] + .002)]); shapely.prepare(low); edge = LineString(c.uz)
         def f(P): uz, h = s.flat(np.c_[P[:, 0], np.abs(P[:, 1]), P[:, 2]]); p = shapely.points(uz); d = shapely.distance(edge, p) * np.where(shapely.contains(low, p), -1, 1); return d, uz, h
         near = lambda P: f(P)[0]
+        q = q.cut(~((q.M == 'glass') & (q.C[:, 0] > c.f[0])))  # what is left of the old headlamps
         cab = np.isin(q.M, ['dark']); out = []
         for _ in range(2):  # small triangles near the edge
             d = np.stack([near(q.P[:, k]) for k in range(3)], 1); L = np.linalg.norm(q.P - np.roll(q.P, -1, 1), axis=2).max(1); m = (d.min(1) < zip_) & (d.max(1) > -.05) & (L > .03) & (q.M == 'paint')
@@ -107,6 +126,14 @@ class Car:
         """All together: -> triangles, those that burn. maps: 'trim', 'rail', 'fin' … -> what they are here."""
         s = c.s; s.skin(c.low); top = c.trim_top()
         for b, M in c.paints: C = top.C; b = np.array(b, float); m = (top.M == 'paint') & (np.abs(C) * [0, 1, 0] + C * [1, 0, 1] > b[:3]).all(1) & (np.abs(C) * [0, 1, 0] + C * [1, 0, 1] < b[3:6]).all(1) & ((top.G @ b[6:9] > .3) if len(b) > 6 else True); top.k['M'] = np.where(m, M, top.M)
+        for g, M, (lo, hi), view in c.patches:
+            a, b = (0, 1) if view == 'side' else (1, 0); C = np.abs(top.C[:, b]) if b else top.C[:, 0]; m = (top.M == 'paint') & (C > lo) & (C < hi); rest = [top.cut(~m)]; q = top.cut(m); g = g if shapely.is_ccw(Polygon(g).exterior) else g[::-1]
+            for u, v in zip(g, np.roll(g, -1, 0)):
+                if not len(q): break
+                U = q.P[..., 0] if a == 0 else np.abs(q.P[..., 1]); e = norm(v - u); d = e[0] * (q.P[..., 2] - u[1]) - e[1] * (U - u[0])
+                for s_ in (-1, 1): p = Soup(**{k: x.copy() for k, x in q.k.items()}); p.k['d'] = d * s_; whole = (p.d >= 0).all(1); some = (p.d < 0).any(1) & (p.d > 0).any(1); p = join([p.cut(whole), _clip(p.cut(some), 'd')]) if some.any() else p.cut(whole); p.k.pop('d', None); (rest.append(p) if s_ < 0 else None); q = p if s_ > 0 else q
+            if len(q): q.k['M'] = np.full(len(q), M, object); rest.append(q)
+            top = join(rest)
         rules = dict(paint='paint', glass='glass', dark='dark', trim='chrome', rail='silver', fin='paint'); rules.update(maps); rules.update({n: n for n in CELLS if n not in rules}); L = [named(top, rules)] + s.q + c.extra; q = snap(join(L)); w = put_wheels(wheel, {k: v for k, v in c.hubs.items() if 'Front' in k}) + put_wheels(wheel_rear or wheel, {k: v for k, v in c.hubs.items() if 'Rear' in k}); w.k.pop('still', None); return join([q, w]), join(s.lit) if s.lit else None, c
 def _edge(s, g, i, d0, d1, M, lip=.002, step=.03):
     """The rounded outer edge of a raised piece: from its face i, lip smaller than g, down to d1."""

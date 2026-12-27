@@ -274,7 +274,7 @@ def near_levels(c, q, tiles, levels, more=None):
     for i, (total, w) in enumerate(levels):
         g = []
         for k, n in enumerate(gname):
-            if n in w: g.append([k, w[n] * (c.get('bear', {}).get(n, 1)), (['Prune'] if n in ('out', 'inside', 'lens', 'lamp', 'paint', 'second', 'under') and i else []) + (['Permissive'] if i else []), 0])
+            if n in w: g.append([k, w[n] * (c.get('bear', {}).get(n, 1)), (['Prune'] if n in ('out', 'inside', 'lens', 'lamp', 'paint', 'second', 'under') and i else ['Prune'] if n == 'out' else []) + (['Permissive'] if i or n == 'out' else []), 0])  # near by, too, crumbs of the dark parts smaller than the error may go, and edges where three faces meet may move: hundreds of small closed pieces (a honeycomb grille) can otherwise not become fewer, and the paint pays for them
             elif n in ('plate_front', 'plate_rear', 'roof'): g.append([k, .5, [], groups[k][1] // 3])
         lv.append(dict(total=total, groups=g, most=.6))
     R = thin(P, att, [.35, .35, .35, .5, .5, 1], groups, lv, idx); lods = []
