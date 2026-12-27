@@ -21,6 +21,7 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
 /** How much of the snow stays: roads are cleared and salted, sidewalks shovelled. */
 const SNOW = { water: 0, fresh: 0.25, pool: 0.2, asphalt: 0.08, highway: 0.05, bridgeroad: 0.06, minor: 0.10, service: 0.5, mark: 0.2, yellow: 0.2, runway: 0.15, apron: 0.3, sidewalk: 0.55, path: 0.6, bike: 0.3, plaza: 0.5, rail: 0.35, railbed: 0.8, bridge: 0.3 }, HARD = new Set(['asphalt', 'highway', 'bridgeroad', 'minor', 'service', 'sidewalk', 'path', 'plaza', 'parking', 'apron', 'runway', 'pier', 'court', 'playground', 'campus', 'industrial', 'ground', 'bridge']);
+const CLEARED = new Set(['asphalt', 'highway', 'bridgeroad', 'minor']); // wet and salted: at night they are the darkest thing in a white city, as on foot
 let winter = (() => { const d = year.date, y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })(), white = 0, wet = 0;
 export function setGroundSeason(w) { winter = w === 'summer' ? 0 : w === 'winter' ? 1 : +w; }
 export function setGroundCover(snow, rain) { white = snow; wet = rain; }
@@ -30,7 +31,7 @@ function tint(k, env, a) {
   let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(HARD.has(k) ? c.map((v) => v * (1 - 0.18 * white)) : c, [229, 229, 228], (SNOW[k] ?? 0.9) * white); // cleared asphalt is wet and dark
   c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
-  const lamp = LAMPLIT[k] || 0, n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * (0.19 + 0.16 * lamp) + 11, c[1] * (0.19 + 0.145 * lamp) + 10.5, c[2] * (0.19 + 0.12 * lamp) + 10]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
+  const lamp = LAMPLIT[k] || 0, dark = CLEARED.has(k) ? 1 - 0.42 * white : 1 + 0.14 * white, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(c, n, env.night), a);
 }
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };

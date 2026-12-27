@@ -163,7 +163,7 @@ void main(){
   float ao=mix(.55,1.,smoothstep(-1.,20.,vW.z));
   vec3 light=uSunCol*nl*sh*.3183+amb*(N.z>.5?1.:ao);
 #ifdef HOMES
-  { light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?1.:mix(.32,.55,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
+  { light*=1.-.40*uFogK.w; light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?1.:mix(.22,.44,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
   float lampK=uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.70+.55*vnoise(vW.xy*.075)); vec3 lamp=vec3(1.,.87,.70)*lampK*(.62*exp(-max(vW.z,0.)/6.5)+.06*exp(-max(vW.z,0.)/28.));
 #else
