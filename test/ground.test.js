@@ -111,3 +111,8 @@ test('the districts: dark concrete in Midtown, granite kerbs downtown, plain fla
   for (const z of ['', 'midtown', 'soho', 'fidi', 'tribeca', 'dumbo', 'old']) for (let r = 0; r < 1; r += 0.09) for (let q = 0; q < 1; q += 0.09) { const w = walkOf(z, '5th Avenue', 3, r, q); assert.ok(w >= 0 && w <= WALK.hex && Number.isInteger(w)); assert.ok(kerbOf(z, 2, q) <= KERBS.plain); }
   assert.equal(walkOf('midtown', '5th Avenue', 3, 0.9, 0.2), WALK.dark); assert.equal(kerbOf('dumbo', 1, 0.9), KERBS.granite); assert.ok(crowdOf('midtown', 3, 0, 0) > crowdOf('', 1, 0, 0)); assert.ok(LAY.loose * 16 + 15 < 128);
 });
+test('details reach by the short side of a pixel, the coarse read of the asphalt only where the fine one has gone; phones read no more than before', async () => {
+  const { BODY } = await import('../src/walk/ground/glsl.js'), high = BODY(false), low = BODY(true), reads = (s) => s.match(/texture(Grad|Lod)?\(/g).length;
+  assert.match(high, /pxP=max\(pn,px\*\.25\)/); assert.match(high, /pxF=max\(pn,px\*\.5\)/); assert.match(low, /pxP=px/); assert.match(low, /pxF=px/); // a quarter for pictures, which the card filters, a half for formulas
+  assert.equal(reads(high) - reads(low), 1, 'one read more, and not on phones'); assert.match(high, /if\(cs>\.01\)\{ float q=textureGrad/); assert.doesNotMatch(low, /float cs=/);
+});

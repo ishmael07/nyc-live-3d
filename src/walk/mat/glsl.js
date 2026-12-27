@@ -45,7 +45,7 @@ Surf m_brick(vec2 p, float layer, vec3 c0, vec3 c1, vec3 c2, vec3 mortar, float 
   float big = m_vno(p * vec2(.22, .3), seed + 4.) * .55 + m_vno(p * vec2(.7, .8), seed + 5.) * .3 + m_vno(p * vec2(2.6, 2.1), seed + 6.) * .15, st = m_vno(p * vec2(3.2, .22), seed + 7.) * .6 + m_vno(p * vec2(8.3, .31), seed + 8.) * .4;
   float so = soot * smoothstep(.34, .84, big * .62 + .42 * smoothstep(top * .25, top, p.y) + st * .22 + (h2.w - .5) * .16 * seen); c = mix(c, vec3(.030, .027, .025), so * mix(.32, .48, a.a));  // soot sits brick by brick, joints stay a little lighter
   c = mix(c, vec3(.44, .38, .33), smoothstep(.56, .86, big * .72 + st * .28) * (1. - so) * .13 * (.5 + a.a)); c = mix(c, vec3(.05, .043, .036), smoothstep(.8, 0., p.y + big * .5) * .36);
-  face = a.a; return Surf(c, m_nrm(n.xy), clamp(n.z + so * .05, .05, 1.), n.w); }
+  face = a.a; return Surf(c, m_nrm(n.xy), clamp(n.z + so * .10 + (st - .5) * .16 - .08 * smoothstep(.55, .8, big) * (1. - so), .05, 1.), n.w); } // soot is dull, what the rain washes is smoother
 // p = metres along the wall and up. c0 main, c1 second, c2 third brick colour, mortar, bond 0 running, 1 common (every sixth course headers), 2 flemish; soot 0..1, top = wall height, seed = building.
 Surf brickWall(vec2 p, float layer, vec3 c0, vec3 c1, vec3 c2, vec3 mortar, float bond, float soot, float top, float seed) { float f; return m_brick(p, layer, c0, c1, c2, mortar, bond, soot, top, seed, 1., f); }
 // brick under paint: the relief stays, single bricks hardly differ, the paint fills the joints; on some buildings it comes off, first at the edges of the bricks
@@ -55,23 +55,26 @@ Surf paintBrick(vec2 p, float layer, vec3 col, vec3 under, float bond, float rou
 
 // ashlar or render: blocks bk metres with joints of jw metres; jw = 0 gives plain stucco. rough scales the scan's roughness, relief its normals.
 Surf stoneWall(vec2 p, float layer, vec3 col, vec3 joint, vec2 bk, float jw, float vary, float relief, float rough, float soot, float seed) {
-  float T = 2.; vec2 q = vec2(p.x, -p.y) / T, dx = dFdx(q), dy = dFdy(q), fw = fwidth(p), e2 = vec2(9.), id = vec2(0.), f = vec2(9.); vec4 a, n; float px = max(fw.y, min(fw.x, fw.y * 2.)), j = 0., e = 9.;
+  float T = 2.; vec2 q = vec2(p.x, -p.y) / T, dx = dFdx(q), dy = dFdy(q), fw = fwidth(p), e2 = vec2(9.), id = vec2(0.), f = vec2(9.), lean = vec2(0.); vec4 a, n; float px = max(fw.y, min(fw.x, fw.y * 2.)), j = 0., e = 9.;
   if (jw > 0.) { float row = floor(p.y / bk.y), o = mod(row, 2.) * .5, bi = floor(p.x / bk.x + o); f = vec2((p.x / bk.x + o - bi) * bk.x, p.y - row * bk.y); e2 = min(f, bk - f); id = vec2(bi, row);
-    vec4 h = m_hs4(id, seed + 3.); vec2 fv = vec2(h.x > .5 ? -1. : 1., 1.); m_smp(q * fv + h.yz, dx * fv, dy * fv, layer, a, n); n.x *= fv.x;  // every block takes its own spot of the scan
+    vec4 h = m_hs4(id, seed + 3.); lean = h.wy - .5; vec2 fv = vec2(h.x > .5 ? -1. : 1., 1.); m_smp(q * fv + h.yz, dx * fv, dy * fv, layer, a, n); n.x *= fv.x;  // every block takes its own spot of the scan
     vec2 w2 = vec2(m_vno(p * vec2(31., 47.), seed), m_vno(p * vec2(47., 31.), seed + 1.)) - .5, je = 1. - smoothstep(vec2(jw * .42), vec2(jw * .7) + fw * 1.4, e2 + w2 * (px < .008 ? .0012 + .022 * smoothstep(.60, .85, m_vno(p * vec2(6.1, 7.7), seed + 9.)) : .0012)); j = max(je.x * clamp(jw / fw.x, .08, 1.), je.y * clamp(jw / fw.y, .08, 1.)); }
   else m_free(q, dx, dy, layer, seed, a, n);
   vec3 g = vec3(1.); m_fine(q, dx, dy, layer, 4.3, px, .9, g, n); g *= a.rgb;
   vec3 c = col * (1. + (g - 1.) * relief) * (1. + (m_hsh(id, seed + 1.) - .5) * 2. * vary); float w = (m_hsh(id, seed + 2.) - .5) * vary * .4; c *= vec3(1. + w, 1., 1. - w);
   float big = m_vno(p * vec2(.5, .6), seed + 5.) * .6 + m_vno(p * vec2(2.1, 1.7), seed + 6.) * .4, st = m_vno(p * vec2(4.3, .16), seed + 7.) * .62 + m_vno(p * vec2(13., .3), seed + 8.) * .38;
-  c *= .95 + .10 * big; c = mix(c, vec3(.040, .036, .032), soot * smoothstep(.42, .92, big * .55 + st * .45) * .55 + smoothstep(.6, 0., p.y) * .16); c = mix(c, joint * .7, j);
+  float so = soot * smoothstep(.42, .92, big * .55 + st * .45); c *= .95 + .10 * big; c = mix(c, vec3(.040, .036, .032), so * .55 + smoothstep(.6, 0., p.y) * .16); c = mix(c, joint * .7, j);
   vec2 nn = n.xy * relief, b = (1. - smoothstep(vec2(0.), vec2(jw * 1.4) + fw * .5, e2)) * step(1e-5, jw) * .45 * clamp(vec2(jw * 1.5) / fw, 0., 1.); nn -= sign(bk * .5 - f) * b * (1. - j);  // the arris of each block
-  return Surf(c, m_nrm(nn), clamp(n.z * rough, .08, 1.), n.w * (1. - .5 * j)); }
+  // no wall is flat: it bulges a finger's breadth over half a metre, and no two blocks were set quite alike. Only a low sun along the wall shows it, but then from far away
+  if (uMatK.z < .5 && px < .14) nn += (mat2(.80, .60, -.60, .80) * (vec2(m_vno(p * vec2(2.3, 1.8), seed + 11.), m_vno(p * vec2(6.1, 5.3), seed + 12.)) - .5) * .05 + lean * .026) * (1. - smoothstep(.06, .14, px));
+  return Surf(c, m_nrm(nn), clamp(n.z * rough + (st - .5) * .18 + so * .10 - .10 * smoothstep(.60, .85, big) * (1. - so), .08, 1.), n.w * (1. - .5 * j)); }
 
 // one plain surface: 13 painted steel or iron (rust comes through here and there), 14 wood, grain upright, 15 and 16 bark, 17 grass, 4 smooth paint
 Surf plain(vec2 p, float layer, vec3 col, float relief, float rough) {
   vec2 q = vec2(p.x, -p.y), fw = fwidth(p); bool iron = layer > 12.5 && layer < 13.5; q /= layer > 12.5 && layer < 16.5 ? 1. : 2.; vec2 dx = dFdx(q), dy = dFdy(q); float px = max(fw.x, fw.y); vec4 a, n; if (iron || layer > 16.5 || layer < 5.) m_free(q, dx, dy, layer, 5., a, n); else m_smp(q, dx, dy, layer, a, n);
   vec3 g = a.rgb; m_fine(q, dx, dy, layer, 3.1, px, iron ? .4 : relief, g, n); vec3 c = col * (1. + (g - 1.) * relief); float r = n.z * rough;
-  if (iron) { float d = m_vno(p * vec2(1.7, 1.1), 3.), e = m_rag(p * vec2(13., 9.), 4.), w = d * .5 + e * .5 - .16 * (1. - smoothstep(.42, .72, m_vno(p * .17, 8.))), hz = min(px * 6., .05), k = smoothstep(.775 - hz, .795 + hz, w); c *= .95 + .10 * d; c = mix(c, c * vec3(1.02, .84, .70), smoothstep(.65, .79, w) * .35); c = mix(c, vec3(.13, .055, .026) * (.6 + .8 * e), k * .9); r = mix(rough * (.72 + .4 * n.z), .92, k); n.xy *= 1.4; }
+  if (iron) { float d = m_vno(p * vec2(1.7, 1.1), 3.), e = m_rag(p * vec2(13., 9.), 4.), w = d * .5 + e * .5 - .16 * (1. - smoothstep(.42, .72, m_vno(p * .17, 8.))), hz = min(px * 6., .05), k = smoothstep(.775 - hz, .795 + hz, w); c *= .95 + .10 * d; c = mix(c, c * vec3(1.02, .84, .70), smoothstep(.65, .79, w) * .35); c = mix(c, vec3(.13, .055, .026) * (.6 + .8 * e), k * .9); r = mix(rough * (.72 + .4 * n.z) + (d - .5) * .20, .92, k); n.xy *= 1.4; }
+  else if (layer < 5.) r += (m_vno(p * vec2(2.1, 1.3), 6.) - .5) * .22; // paint, rubbed here and chalky there
   return Surf(c, m_nrm(n.xy * relief), clamp(r, .05, 1.), n.w); }
 
 // clapboard or vinyl siding: boards of four inches, each hanging over the next
@@ -79,7 +82,7 @@ Surf siding(vec2 p, vec3 col, float soot, float seed) {
   const float H = .1016; float y = p.y / H, id = floor(y), f = y - id, fy = fwidth(y), k = clamp(1.3 - fy * 1.6, 0., 1.); vec2 L = vec2(p.x / 3.66 + m_hsh(vec2(id, 1.), seed), 0.); float bi = floor(L.x), e = abs(fract(L.x + .5) - .5) * 3.66; vec4 h = m_hs4(vec2(bi, id), seed + 2.), a, n; float px = length(fwidth(p));
   vec2 q = vec2(p.y, p.x) + h.xy, dx = dFdx(p.yx), dy = dFdy(p.yx); m_smp(q, dx, dy, 14., a, n); n.xy = n.yx; vec3 g = a.rgb; vec3 c = col * (1. + (g.g - 1.) * .16) * (.965 + .07 * h.z);
   float sh = smoothstep(.86 - fy, 1., f) + (1. - smoothstep(.035, .035 + fy + .02, f)) * .75; c *= 1. - .52 * min(1., sh) * k; float bt = (1. - smoothstep(.0012, .0025 + fwidth(p.x), e)) * clamp(.004 / fwidth(p.x), .0, 1.); c *= 1. - .5 * bt;
-  float d = m_vno(p * vec2(2.4, .35), seed + 5.) * .55 + m_vno(p * vec2(.6, .8), seed + 6.) * .45; c = mix(c, vec3(.075, .070, .058), soot * smoothstep(.35, .95, d + .25 * smoothstep(.7, 0., p.y)) * (.35 + .25 * f)); return Surf(c, m_nrm(vec2(n.x * .15, n.y * .15 + .10 * k - .45 * k * (1. - smoothstep(.02, .06 + fy, f)))), .62 + .2 * soot * d, 1. - .35 * min(1., sh) * k); }
+  float d = m_vno(p * vec2(2.4, .35), seed + 5.) * .55 + m_vno(p * vec2(.6, .8), seed + 6.) * .45; c = mix(c, vec3(.075, .070, .058), soot * smoothstep(.35, .95, d + .25 * smoothstep(.7, 0., p.y)) * (.35 + .25 * f)); return Surf(c, m_nrm(vec2(n.x * .15, n.y * .15 + .10 * k - .45 * k * (1. - smoothstep(.02, .06 + fy, f)))), .52 + .2 * d + .2 * soot * d, 1. - .35 * min(1., sh) * k); }
 
 // asphalt shingles, slates and clay tiles: rows of w x h metres, each piece its own tone, lower edges raised
 Surf m_rows(vec2 p, float layer, vec3 col, vec2 bk, float vary, float gap, float lift, float round_, float seed) {
