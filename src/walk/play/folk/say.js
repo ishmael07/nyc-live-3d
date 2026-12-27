@@ -1,5 +1,6 @@
 // Finds the right sentence: what fits who speaks, where, when and what has just happened, and nothing that has been heard within the hour.
 import { BOOK, open } from './lines.js';
+export { borough } from '../../borough.js';
 
 /** A visitor does not talk like somebody who has lived here for thirty years: in these topics he has only his own lines. */
 const HOME = new Set(['how', 'doing', 'subway', 'pizza', 'eat', 'weather', 'opinion', 'hood', 'job', 'advice', 'waynone', 'phone', 'greet']), HOUR = 3600e3, clean = (s) => s.replace(/\*/g, '');
@@ -26,10 +27,6 @@ export function createBook({ now = Date.now, rnd = Math.random, kept = null } = 
   return api;
 }
 
-const at = (L, lat) => { let e = L[0][1]; for (let i = 1; i < L.length; i++) if (lat >= L[i - 1][0]) e = L[i - 1][1] + (L[i][1] - L[i - 1][1]) * Math.min(1, (lat - L[i - 1][0]) / (L[i][0] - L[i - 1][0])); return e; };
-const EAST = [[40.7, -74.0], [40.7065, -73.9985], [40.7095, -73.985], [40.712, -73.9735], [40.72, -73.9695], [40.735, -73.968], [40.75, -73.9615], [40.76, -73.951], [40.772, -73.9385], [40.782, -73.936], [40.79, -73.931], [40.802, -73.928]], HARLEM = [[40.8, -73.928], [40.82, -73.934], [40.835, -73.9345], [40.85, -73.926], [40.865, -73.913], [40.874, -73.91], [40.879, -73.924]], CREEK = [[40.55, -73.94], [40.585, -73.94], [40.59, -73.86], [40.64, -73.86], [40.68, -73.868], [40.69, -73.9], [40.705, -73.916], [40.714, -73.924], [40.735, -73.945], [40.7395, -73.965]];
-/** Which borough: the rivers and the line between Brooklyn and Queens, drawn with a thick pen. */
-export const borough = (lng, lat) => (lat < 40.652 && lng < -74.05 ? 'statenisland' : lat >= 40.8 ? (lat > 40.879 || lng > at(HARLEM, lat) ? 'bronx' : 'manhattan') : lat > 40.699 && lng < at(EAST, lat) ? 'manhattan' : lat > 40.7395 || lng > at(CREEK, lat) ? 'queens' : 'brooklyn');
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 /** Everything that is true now, as words. o: { q: persona, hour, day, month, date, W: weather { cloud, rain, snow, fog, wind, temp (C) }, boro, tags: [more] } */
 export function words(o) {

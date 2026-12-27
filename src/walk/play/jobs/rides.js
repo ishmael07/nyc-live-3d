@@ -1,15 +1,16 @@
 // The vehicle a job is about: somebody puts it at the kerb, looks after it, says how to get back to it. Cars belong to drive.js, bikes to wheels.js, the boat to boat.js.
 import * as THREE from 'three';
 import { dist } from './ground.js';
+import { MODELS } from '../../cars/models.js'; import { carOf } from '../../cars/kinds.js';
 const KIND = { car: /^car$/, cab: /^car$/, bike: /^(bike|moped|scooter)$/, boat: /^boat$/ }, WORD = { car: 'Get in the car', cab: 'Get in the cab', bike: 'Get on the bike', boat: 'Get on the boat' };
 /** Body types as traffic.js counts them; 2, 3 and 7 are cabs. */
-export const TYPE = { sedan: 0, suv: 1, cab: 2, van: 4, truck: 5, big: 6, pickup: 9, mini: 10, hatch: 11, wagon: 12, boxer: 13, old: 14 };
+export const TYPE = { sedan: 0, suv: 1, cab: 2, van: 4, truck: 5, big: 6, pickup: 9, mini: 10, hatch: 11, wagon: 12, boxer: 13, old: 14, coupe: 15, sports: 16 };
 /** Is it still there? The other parts clear away what is far off. */
 export const alive = (t) => !!t && !t.dead && !t.gone && !t.sunk;
 const taxi = (c) => c.t === 2 || c.t === 3 || c.t === 7;
 const PAINT = new Map();
-/** A car of the driving part; it wants the paint as a colour, the jobs write a number. */
-export function spawnCar(play, type, x, y, h, o = {}) { let col = o.col; if (typeof col === 'number') { if (!PAINT.has(col)) PAINT.set(col, new THREE.Color(col)); col = PAINT.get(col); } return play.drive?.spawn?.(TYPE[type] ?? type ?? 0, x, y, h ?? 0, { ...o, col }) || null; }
+/** A car of the driving part; it wants the paint as a colour, the jobs write a number. type: a body, then it is any car of that kind, or the name of a model (cars/models.js). */
+export function spawnCar(play, type, x, y, h, o = {}) { let col = o.col; if (typeof col === 'number') { if (!PAINT.has(col)) PAINT.set(col, new THREE.Color(col)); col = PAINT.get(col); } let t = TYPE[type] ?? type ?? 0, no = o.no; if (MODELS[t]) [t, no] = carOf(t, o.r || 0); return play.drive?.spawn?.(t, x, y, h ?? 0, { ...o, ...(no === undefined ? {} : { no }), col }) || null; }
 export function createRides(play, { ground, boat }) {
   let T = null, by = '', wait = 0, want = null, asked = 0; const old = [];
   const ridden = () => play.vehicle?.bike || play.vehicle, live = () => alive(T) && (by !== 'bike' || !play.wheels?.bikes || play.wheels.bikes.includes(T)), me = play.me;

@@ -1,6 +1,7 @@
 // Cars you drive: take one, sit at the wheel, feel its weight, wreck it, get out. Also the cars that drive by themselves for others (police, races), the way to a goal by car, and the cab that stops when you hold out an arm.
 // The parts: car/physics (how it moves), crash (what meets), sim (both in the real street), camera, hero (the car one sees from near, with an inside), seat (in and out), bot (somebody else at the wheel), guide (the line to a goal), cab, fx.
 import { TYPES } from '../cars.js';
+import { MODELS } from '../cars/models.js'; import { specOf } from '../cars/kinds.js';
 import { phase, light } from '../signals.js';
 import { tileAt } from '../tile.js';
 import { WHEEL } from '../people/moves.js';
@@ -18,7 +19,9 @@ import { createFx } from './car/fx.js';
 import { buzz as thrum } from './buzz.js';
 const { min, max, abs, hypot, cos, sin, sign, atan2, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), pick = (L) => L[Math.floor(Math.random() * L.length)];
 /** What people call it: the button says "Take the cab". */
-export const NAMES = ['sedan', 'SUV', 'cab', 'cab', 'van', 'box truck', 'big SUV', 'cab', 'police car', 'pickup', 'minivan', 'hatchback', 'wagon', 'off-roader', 'old sedan'];
+export const NAMES = ['sedan', 'SUV', 'cab', 'cab', 'van', 'box truck', 'big SUV', 'cab', 'police car', 'pickup', 'minivan', 'hatchback', 'wagon', 'off-roader', 'old sedan', 'coupe', 'sports car'];
+/** The word for this very car: "compact SUV", never its maker. A car that wears the shape of another one is called what it looks like. */
+export const callIt = (c) => { const T = TYPES[c.t], q = !T?.taxi && !T?.police && (MODELS[c.as] || specOf(c.t, c.no)); return q && q.cls !== 'work' ? q.word : NAMES[c.t]; };
 const ROBBED = ['Hey! That is my car!', 'Are you kidding me? In this traffic?', 'My coffee is in there!', 'I just paid it off! Yesterday!', 'Take it. The brakes are shot anyway.', 'Unbelievable. I had eleven payments left.', 'You could have asked!', 'My kid drew on that dashboard!', 'Somebody call somebody!'], CABBIE = ['The meter is running, genius!', 'My cab! Twelve hours I sit in there, and now this!', 'You want a cab, you raise your hand, like a person!'], ANGRY = ['Do you have eyes? Two of them?', 'Look at this bumper! Look at it!', 'Where did you learn to drive, a carousel?', 'Oh, beautiful. Just beautiful.', 'You are paying for that. In cash.', 'I have a dash cam, buddy!', 'It is a rental!'], TAP = ['Hey, watch it!', 'Easy!', 'That is what the brake is for!', 'You break it, you buy it!'];
 const quiet = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)'), DIE = 'The engine is dead. Time for another one.';
 
@@ -54,13 +57,13 @@ export function createDrive(play) {
     let b = null, bd = r; const see = (c) => { const dx = c.x - me.x, dy = c.y - me.y; if (dx * dx + dy * dy > 49 || abs((c.z || 0) - me.z) > 3 /* on another level */ || abs(c.v || 0) > 2.8 || c.gone || c.busy) return; const l = local(c, me.x, me.y, probe), d = hypot(max(0, abs(l[0]) - (c.len || c.l) / 2), max(0, abs(l[1]) - c.w / 2)) + (cos(atan2(dy, dx) - me.heading) < 0 ? 0.7 : 0); if (d < bd) { bd = d; b = c; } };
     for (const c of T().cars) see(c); for (const L of T().parked.values()) for (const c of L) if (!c.off) see(c); for (const c of T().extra) if (!c.off) see(c); if (b) near.d = bd; return b;
   }
-  const label = (c) => (c.owned ? `Get in your ${NAMES[c.t]}` : isLocked(c) ? `Try the ${NAMES[c.t]}` : (T().cars.includes(c) || c.sat) ? `Take the ${NAMES[c.t]}` : `Get in the ${NAMES[c.t]}`);
+  const label = (c) => (c.owned ? `Get in your ${callIt(c)}` : isLocked(c) ? `Try the ${callIt(c)}` : (T().cars.includes(c) || c.sat) ? `Take the ${callIt(c)}` : `Get in the ${callIt(c)}`);
   function offer() { const g = cab.offer(); if (g) return g; if (play.vehicle) return car && !seat.busy && !(ctl.st.touch && padOn) /* there is a button with a door */ && hypot(car.b.vx, car.b.vy) < 1.5 ? { text: 'Get out', d: 3, run: leave } : null; if (seat.on || cab.on || !outside() || me.mode === 'down' || me.mode === 'jump') return null; const c = near(); if (c) hero.warm(c); return c ? { text: label(c), d: 0.6 + near.d, run: () => enter(c) } : ctl.st.touch && me.grounded && me.speed < 0.3 && abs(streets.kerb(me.x, me.y)) < 4 ? { text: 'Hail a cab', d: 5, run: () => cab.hail() } : null; }
 
   // ================================================================ in and out
-  function claim(c) { if (T().extra.includes(c)) return body(c), c; const n = sim.free(c); n.used = false; if (c.locked != null) n.locked = c.locked; else if (!n.driven) n.locked = isLocked(c); return n; }
+  function claim(c) { T().fix?.(c); if (T().extra.includes(c)) return body(c), c; const n = sim.free(c); n.used = false; if (c.locked != null) n.locked = c.locked; else if (!n.driven) n.locked = isLocked(c); return n; }
   function enter(c0) {
-    if (play.vehicle || seat.on || !c0 || me.mode === 'down') return false; const c = claim(c0); if (isLocked(c)) { if (!c.tried) { c.tried = true; play.sound('lock', c); ui.note('Locked. Try again and the window pays for it.', { title: NAMES[c.t][0].toUpperCase() + NAMES[c.t].slice(1) }); return false; } c.locked = false; c.alarm = 13; c.glass = true; play.sound('glass', c); play.emit('crash', { car: c, speed: 1, with: 'glass', x: c.x, y: c.y, who: null }); }
+    if (play.vehicle || seat.on || !c0 || me.mode === 'down') return false; const c = claim(c0); if (isLocked(c)) { if (!c.tried) { c.tried = true; play.sound('lock', c); ui.note('Locked. Try again and the window pays for it.', { title: callIt(c)[0].toUpperCase() + callIt(c).slice(1) }); return false; } c.locked = false; c.alarm = 13; c.glass = true; play.sound('glass', c); play.emit('crash', { car: c, speed: 1, with: 'glass', x: c.x, y: c.y, who: null }); }
     const stolen = !c.owned && !c.used, sat = !!(c.sat || c.driven && !c.used); cab.drop(c); car = c; c.busy = true; c.kept = true; c.asleep = true; c.gone = false; let who = null; for (const b of [...bots]) if (b.car === c) b.stop();
     play.wheels?.foot?.reset(true); /* a hop or a climb that is not over yet would go on after the drive, back where it began */ seat.enter(c, { row: 0, wait: sat ? 0.7 : 0.4,
       door: () => { play.sound('door-car', c); hero.show(c, { keep: true }); hero.door(c, 0, seat.on.by, 1); if (sat) { who = eject(c, seat.on.by); c.sat = false; } },

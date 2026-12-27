@@ -19,6 +19,8 @@ const again = async (f, n = 3) => { for (let i = 0; ; i++) try { return await f(
 export function loadModel(path) {
   if (!got.has(path)) got.set(path, count(again(() => ask(address(path))).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; }))); return got.get(path);
 }
+/** Whoever has thrown a model away says so: else it would stay in memory for whoever asks next. */
+export const forget = (path) => got.delete(path);
 let ktx = null; const none = new Uint8Array(0);
 /** Once the picture is on the card its copy in memory goes (70 MB in Times Square on a phone). Should the card ask for it again, because a phone slept and lost everything, it is fetched once more. */
 export function lean(t, fetchAgain) {

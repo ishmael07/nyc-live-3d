@@ -5,6 +5,12 @@ import * as THREE from 'three';
 import { shade } from '../shade.js';
 import { GLOW } from '../kit.js';
 import { decals, grime } from '../car-decals.js';
+import { REGISTRY } from './mix.js';
+
+// The paint of private cars and of those one calls: how many of a make are grey, black, white … is counted (registry.js), the shades within a group are chosen here. Grey: from silver to graphite.
+const SHADES = [[0xb2b6b8, 0x9a9fa3, 0x84898d, 0x6b7074, 0x55595e, 0x3a3e43, 0x26292e], [0x0b0c0d, 0x101113, 0x15161a], [0xe3e4e3, 0xdcdcd9, 0xd4d6d6], [0x11203f, 0x1c3154, 0x16294a, 0x233c59, 0x5a7288], [0x7c1a1c, 0x55141a, 0x8f1216], [0x2c3b34, 0x3d4a4c, 0x3b4a30], [0x6a5e4f, 0x7d7362, 0x3f2f26], [0xb8501a, 0xd2ab1c, 0x2f8a3c, 0x3d2450]].map((L) => L.map((c) => new THREE.Color(c)));
+/** The paint of a car of that make; r (0..1) decides. hired: one that somebody has called, half of them are black. */
+export function coat(make, r, hired = false) { const L = (hired && REGISTRY.black) || REGISTRY.paint[make] || REGISTRY.paint['*']; let q = r * L.reduce((s, w) => s + w, 0), i = 0; while (i < 7 && q >= L[i]) q -= L[i++]; const S = SHADES[i]; return S[Math.min(S.length - 1, Math.floor((q / (L[i] || 1)) * S.length))]; }
 
 /** Parts, the same numbers as in scripts/cars/bake.py: 0 paint 1 trim 2 inside 3 tyre 4 rim 5 window 6 lamp glass 7 lamp 8 9 plates 10 lamp on the roof of a cab 11 second colour 12 mirror 13 bare plastic and the underside 14 far skin 15 blinking lamps of police and ambulances 16 people. */
 const VARY = /* glsl */ `flat varying vec4 vK, vDr, vFg, vMi; varying vec4 vCp; varying vec3 vCn; varying vec2 vCu;`;

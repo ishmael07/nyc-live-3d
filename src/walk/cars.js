@@ -142,8 +142,8 @@ export { SPEC, body, wheels, kindOf, lump }; // for whoever builds one more kind
 /** Bodies: one drawing each. `far`: the body that stands in for it a long way off. */
 export const BODIES = ['sedan', 'suv', 'van', 'cabover', 'big', 'pickup', 'mini', 'hatch', 'wagon', 'boxer', 'old'].map((spec, i) => ({ spec, geo: spec === 'cabover' ? truck : (f) => make(spec, f), far: { hatch: 1, wagon: 1, boxer: 4, old: 0 }[spec] ?? i, size: [SPEC[spec].xf - SPEC[spec].xb, SPEC[spec].W * 2, max(...SPEC[spec].roof.map((q) => q[1]))] }));
 const T = (name, body, len, w, o) => ({ name, body, len, w, ...o });
-/** Kinds of vehicles in the traffic. Numbers 0-10 are used by name elsewhere: add new ones at the end. */
-export const TYPES = [T('sedan', 0, 4.88, 1.84), T('suv', 1, 4.63, 1.87), T('cab', 1, 4.63, 1.87, { taxi: 1 }), T('cab2', 0, 4.88, 1.84, { taxi: 1 }), T('van', 2, 5.94, 2.04), T('truck', 3, 7, 2.38), T('big', 4, 4.95, 1.93), T('cab3', 6, 5.18, 1.97, { taxi: 1 }), T('police', 4, 4.95, 1.93, { police: 1 }), T('pickup', 5, 5.89, 2.02), T('mini', 6, 5.18, 1.97), T('hatch', 7, 4.08, 1.77), T('wagon', 8, 4.86, 1.87), T('boxer', 9, 4.44, 1.93), T('old', 10, 5.3, 1.95)];
+/** Kinds of vehicles in the traffic. Numbers 0-16 are used by name elsewhere: add new ones at the end (play/law/bodies.js adds the ambulance and the fire engine after them). */
+export const TYPES = [T('sedan', 0, 4.88, 1.84), T('suv', 1, 4.63, 1.87), T('cab', 1, 4.63, 1.87, { taxi: 1 }), T('cab2', 0, 4.88, 1.84, { taxi: 1 }), T('van', 2, 5.94, 2.04), T('truck', 3, 7, 2.38), T('big', 4, 4.95, 1.93), T('cab3', 6, 5.18, 1.97, { taxi: 1 }), T('police', 4, 4.95, 1.93, { police: 1 }), T('pickup', 5, 5.89, 2.02), T('mini', 6, 5.18, 1.97), T('hatch', 7, 4.08, 1.77), T('wagon', 8, 4.86, 1.87), T('boxer', 9, 4.44, 1.93), T('old', 10, 5.3, 1.95), T('coupe', 0, 4.79, 1.92), T('sports', 7, 4.4, 1.88)];
 export const WHEEL = TYPES.map((t) => SPEC[BODIES[t.body].spec].r);
 const sized = new Map();
 /** Size of car number `no` of kind t: { len, w, h, r (radius of a wheel) }: that of its model (cars/kinds.js) or of the computed body. */
