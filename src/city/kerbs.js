@@ -36,7 +36,7 @@ void main(){
   }
   if(uOpacity<.99&&h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.)>uOpacity*1.2) discard;
   float nl=max(dot(N,uSun)*.72+.28,0.), sh=mix(.30,1.,shadowAt(vW+uSun*3.+vec3(0.,0.,1.5),.0015));
-  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
+  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.32+.40*N.z)+vec3(1.,.87,.70)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
@@ -67,7 +67,7 @@ void main(){
 #else
   float sh=.85; // a phone: twigs do not ask whether a house stands before the sun
 #endif
-  vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.8+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
+  vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.45+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
@@ -104,10 +104,11 @@ attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform 
 void main(){
   q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
-  float r=mix(mix(17.,20.,wide),11.,park); vA=uLit.y*mix(mix(.86,.72,wide),.52,park);
+  float r=mix(mix(16.,19.,wide),11.,park)*(position.z>.5?.50:1.); vA=uLit.y*mix(mix(.64,.57,wide),.46,park)*(position.z>.5?1.38:1.); // two rounds, one in the other: as much again falls right below the lamp, where snow and road are bright
 #ifndef HQ
-  r*=.62; vA*=1.15; // a phone: the pools do not lie on top of each other
+  r*=.62; vA*=1.4; // a phone: one round only, and the pools do not lie on top of each other
 #endif
+  if(k>2.5){ r=44.; vA=uLit.y*.36; vC=vec3(.95,.93,1.); } // a wall of screens: screens.js
   vec3 p=o+vec3(position.xy*r,.12);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
 #else
@@ -189,7 +190,8 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     lamp: M(GLOW_VS, GLOW_FS, { transparent: true, side: D2, depthWrite: false, blending: THREE.AdditiveBlending }), post: M(POST_VS, COMMON + POST_FS, { side: D2 }),
   };
   const quad = geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3]), post = geo([-1, 0, 0, 1, 0, 0, 1, 0, 1, -1, 0, 1, 0, -1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7], { normal: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] });
-  const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), flat: bareGeometry(), car: carGeometry(), quad, post };
+  const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), flat: bareGeometry(), car: carGeometry(), quad, post, pool: geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]) }, rounds = hq ? G.pool : G.quad; // a phone paints one round below each lamp, a little brighter
+
   G.flat.setIndex([4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); // a phone: one picture from the side and one from above, of which only one is drawn
   const herd = (src, inst, count, material, parent, order) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); for (const k in inst) g.setAttribute(k, inst[k]); g.instanceCount = count; return add(new THREE.Mesh(g, material), parent, order); };
   const wear = (m, t, s) => { const e = m.matrix.elements; e[0] = e[5] = 1; e[10] = s; e[12] = t.cx; e[13] = t.cy; m.matrixWorldNeedsUpdate = true; };
@@ -199,7 +201,7 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     /** Makes the herds of a tile from what the worker has sent. */
     fill(t) {
       if (t.trees) { const n = t.trees.length / 6, b = new THREE.InstancedInterleavedBuffer(t.trees, 6), a = { inst: new THREE.InterleavedBufferAttribute(b, 3, 0), size: new THREE.InterleavedBufferAttribute(b, 3, 3), coat: new THREE.InstancedBufferAttribute(t.coat, 4, true) }; t.tm = [herd(G.fine, a, n, mat.tree, group, 5), herd(G.mid, a, n, mat.tree, group, 5), herd(G.speck, a, n, mat.tree, group, 5), herd(hq ? G.bare : G.flat, a, n, mat.bare, group, 12)]; if (hq) t.tm.push(herd(G.mid, a, n, mat.shade, shadowScene, 0)); for (const m of t.tm) wear(m, t, 0); api.leaves(t); }
-      if (t.lamps) { const n = t.lamps.length / 3, inst = new THREE.InstancedBufferAttribute(t.lamps, 3); t.lm = [herd(G.quad, { inst }, n, mat.pool, group, -990), herd(G.quad, { inst }, n, mat.lamp, group, 14), herd(G.post, { inst }, n, mat.post, group, 5)]; for (const m of t.lm) wear(m, t, 1); }
+      if (t.lamps) { const n = t.lamps.length / 3, inst = new THREE.InstancedBufferAttribute(t.lamps, 3); t.lm = [herd(rounds, { inst }, n, mat.pool, group, -990), herd(G.quad, { inst }, n, mat.lamp, group, 14), herd(G.post, { inst }, n, mat.post, group, 5)]; for (const m of t.lm) wear(m, t, 1); }
       if (t.cars) { const n = t.cars.length / 4, inst = new THREE.InstancedBufferAttribute(t.cars, 4); t.cm = herd(G.car, { inst }, n, mat.car, group, 5); wear(t.cm, t, 1); }
     },
     /** What the coats of a tile say as a whole: is there a bare tree, is there one with leaves. */
@@ -213,7 +215,7 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     /** s: how high the trees have grown out of the ground, seen: is the tile in the picture, d: metres to it, cast: does it throw shadows. */
     trees(t, s, seen, d, cast) { if (!t.tm) return; if (t.stood !== s) { t.stood = s; for (const m of t.tm) wear(m, t, s); } const v = seen && s > 0; t.level = d < (t.level === 0 ? 700 : 580) * near ? 0 : d < (t.level < 2 ? 1700 : 1450) * near ? 1 : 2; const all = d < (hq ? 420 : 160); /* a bare tree has a round trunk only near by, farther off its picture has one */ t.tm[0].geometry.instanceCount = all ? t.coat.length / 4 : t.crowns; for (let k = 0; k < 3; k++) t.tm[k].visible = v && k === t.level && (t.full || (k < 1 && all)); t.tm[3].visible = v && t.bare && (hq || d < 1400); if (t.tm[4]) t.tm[4].visible = s > 0 && cast && t.full; },
     street(t, seen, d, lit, cars, posts) { if (t.lm) { t.lm[0].visible = t.lm[1].visible = seen && lit && (hq || d < 1300); t.lm[2].visible = seen && posts && d < (hq ? 900 : 450); } if (t.cm) t.cm.visible = seen && cars; },
-    drop(t) { if (t.tm) { free(t.tm.slice(0, 1), G.fine); free([t.tm[1], ...t.tm.slice(4)], G.mid); free([t.tm[2]], G.speck); free([t.tm[3]], hq ? G.bare : G.flat); } if (t.lm) { free(t.lm.slice(0, 2), G.quad); free([t.lm[2]], G.post); } if (t.cm) free([t.cm], G.car); t.tm = t.lm = t.cm = t.trees = t.coat = t.lamps = t.cars = null; },
+    drop(t) { if (t.tm) { free(t.tm.slice(0, 1), G.fine); free([t.tm[1], ...t.tm.slice(4)], G.mid); free([t.tm[2]], G.speck); free([t.tm[3]], hq ? G.bare : G.flat); } if (t.lm) { free([t.lm[0]], rounds); free([t.lm[1]], G.quad); free([t.lm[2]], G.post); } if (t.cm) free([t.cm], G.car); t.tm = t.lm = t.cm = t.trees = t.coat = t.lamps = t.cars = null; },
     dispose() { for (const m of Object.values(mat)) m.dispose(); for (const g of Object.values(G)) g.dispose(); own.uTwigs.value?.dispose(); },
   };
   return api;

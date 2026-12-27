@@ -15,7 +15,7 @@ const P = {
   water: '#48697c', fresh: '#5a7d85', pool: '#5fb6c6', sidewalk: '#cbc6bc', path: '#d6d0c3', bike: '#7fa07a', asphalt: '#77777a', minor: '#7d7d7f', highway: '#87868a', service: '#8c8a88', bridge: '#a8a49c', bridgeroad: '#7a7a7d',
   mark: '#e8e6df', yellow: '#dcb64c', rail: '#5b5650', railbed: '#9b9288', runway: '#6f7073', apron: '#a3a19c',
 };
-const NIGHT = { water: '#0c1a28', fresh: '#101f2a', pool: '#1f6f7f' }, LAMPLIT = { asphalt: 1, minor: 0.8, highway: 1, bridgeroad: 1, service: 0.25, sidewalk: 0.7, mark: 0.9, yellow: 0.9, plaza: 0.6, parking: 0.5, bike: 0.4, path: 0.25, bridge: 0.6, apron: 0.5, runway: 0.3 };
+const NIGHT = { water: '#0c1a28', fresh: '#101f2a', pool: '#1f6f7f' }, LAMPLIT = { asphalt: 1, minor: 0.8, highway: 1, bridgeroad: 1, service: 0.25, sidewalk: 0.5, mark: 0.9, yellow: 0.9, plaza: 0.6, parking: 0.5, bike: 0.4, path: 0.25, bridge: 0.6, apron: 0.5, runway: 0.3 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 // New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter. What lies on the ground: white = snow, wet = rain. city/today.js tells both from the day that the city shows
 const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
