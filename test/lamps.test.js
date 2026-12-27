@@ -92,3 +92,9 @@ test('most street lamps are white diodes, a few still burn orange, single ones a
 test('no two lanterns of a park shine alike', () => {
   const rec = (x) => [x, 40, 13, 3.3, 2.5, 1.4, 0, 0, 0, 3.2, 0, 0], L = fit(Array.from({ length: 60 }, (_, i) => rec(i * 11))), b = L.map((l) => l[3] * 0.34 + l[4] * 0.52 + l[5] * 0.14), m = b.reduce((a, v) => a + v, 0) / 60; assert.ok(Math.max(...b) / Math.min(...b) > 1.6 && Math.max(...b) / Math.min(...b) < 2.1); assert.ok(Math.abs(m / 2.62 - 0.97) < 0.12, 'together as bright as before'); assert.ok(L.every((l) => l[3] > l[4] && l[4] > l[5]), 'all of them warm');
 });
+test('a street of houses with front gardens has street lamps, a drive through a park keeps its lanterns', async () => {
+  await import('./lib/hook.mjs'); const { openTiles } = await import('../src/city/source.js'), T = await import('../src/walk/tile.js'), B = await import('../src/walk/build.js'), S = await import('../src/walk/survey.js'), { toLocal } = await import('../src/geo.js'), [tx, ty] = T.tileAt(...toLocal(-73.809, 40.792));
+  const get = async (k) => new Uint8Array((await openTiles(`http://x/data/map/${k}.pmtiles`).getZxy(15, tx, ty)).data), t = T.decodeTile(await get('basemap'), tx, ty), D = B.tileField(t, S.readSurvey(await get('streets'))), at = B.sampler(D.road), g = [0, 0];
+  const count = (solid) => { const c = [0, 0, 0]; for (const b of B.dress(t, D, solid).values()) for (let i = 3; i < b.lamps.length; i += 4) c[b.lamps[i]]++; return c; }, open = count(() => false), lived = count((x, y) => at(x, y, g) > 10);
+  assert.ok(open[2] > 300, `${open}`); assert.ok(lived[2] < 12 && lived[0] + lived[1] > 300, `${lived}`);
+});
