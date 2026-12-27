@@ -2,6 +2,7 @@
 // Pure functions. The sizes were read off photographs and records; the same seed (building number) always gives the same house.
 import { ROOM, ROOMS, roomBits, doorBits, HERE, WIDE, pack } from './front/rooms.js';
 import { taste, stoopOf, doorway, fittings, services, wires, driveIn, tradeSign } from './front/doors.js';
+import { shapeOf } from './forms.js';
 export const TYPES = ['none', 'FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'TNL', 'LFT', 'LFB', 'LIM', 'SET', 'PWA', 'PWT', 'WBA', 'HSP', 'INT', 'PMO', 'GLS', 'NYB', 'RWB', 'BRH', 'FRM', 'INF', 'GAR', 'TAX', 'CIV', 'CHU', 'SCH'];
 /** Metres. g ground storey, t other storeys, edge first window from the corner, bay window spacing, unit width of one house in a row, above how far the front rises over the roof, sash number of the window part. */
 export const DIM = {
@@ -41,8 +42,8 @@ export const TRADES = ROOMS;
 /** Window of a cast-iron front: glass from column to column. w its width, t height of a storey. */
 export const ironW = (sp) => min(2.4, sp - 0.46), ironWin = (A, w, t) => ({ ...A.win, w, h: min(2.9, t - 1.05), sill: 0.42 });
 /** One rhythm of storeys for the whole building, so that all its walls and setbacks line up. top = its highest roof. */
-export function storeys(type, top, floors, shop, base, ground) {
-  const A = DIM[type]; let n = max(1, round(floors)); const g0 = ground || (shop ? A.shopH || 4 : A.g), k = (top - g0) / A.t; if (!/CHU|GAR|WHS|CIV|SCH/.test(type) && k > (n - 1) * 1.7 + 1.2) n = 1 + round(k); // a record that counts far too few storeys
+export function storeys(type, top, floors, shop, base, ground, A = DIM[type]) {
+  let n = max(1, round(floors)); const g0 = ground || (shop ? A.shopH || 4 : A.g), k = (top - g0) / A.t; if (!/CHU|GAR|WHS|CIV|SCH/.test(type) && k > (n - 1) * 1.7 + 1.2) n = 1 + round(k); // a record that counts far too few storeys
   const up = shop ? 0 : base, fr = A.cornice ? max(0, A.cornice.h * 0.95 - (A.above || 0)) : 0;
   let t = n > 1 ? (top - up - g0 - fr) / (n - 1) : A.t, g = g0; if (n > 1 && (t < A.t * 0.86 || t > A.t * 1.22)) { const c = max(A.t * 0.86, min(A.t * 1.22, t)); g = max(shop ? 3.5 : 2.6, min(g0 * 1.5, g0 + (t - c) * (n - 1))); t = max(2.4, min(5.6, (top - up - g - fr) / (n - 1))); } if (n === 1) g = max(2.4, top - up);
   return { t, g, up, n };
@@ -60,15 +61,15 @@ export const slim = (type) => (/INT|PMO|GLS|SET|LIM|CIV|HSP|PWA|PWT|WBA/.test(ty
 /** What a house keeps free between its shops for its own entrance: a door to the flats, lofts or offices, a wide one in the great houses, in office towers a lobby of one to five panes. */
 const wayOf = (b, A, L) => (!b.main ? 0 : A.curtain ? (L > 40 ? 12 : L > 26 ? 8.8 : L > 19 ? 6 : L > 12.5 ? 3.2 : 0) : A.way === 2 && L > 15 ? 2.6 : A.res || A.way ? 1.45 : 0);
 export function frontsOf(b, L) {
-  const A = DIM[b.type], dock = b.type === 'LFB' && b.main && !b.wrap && L > 15 && ((b.seed * 0.618034) % 1) < 0.5 ? 4.1 : 0; if (dock) { const f = frontsOf({ ...b, type: 'LFT' }, L - dock); return { ...f, dock: L - dock }; } // a loft for goods has its freight entrance at the end
+  const A = b.A || DIM[b.type], dock = b.type === 'LFB' && b.main && !b.wrap && L > 15 && ((b.seed * 0.618034) % 1) < 0.5 ? 4.1 : 0; if (dock) { const f = frontsOf({ ...b, type: 'LFT', A: null }, L - dock); return { ...f, dock: L - dock }; } // a loft for goods has its freight entrance at the end
   const room = wayOf(b, A, L), flats = room > 0, most = b.wrap ? Math.max(3.4, min(5.6, L * 0.42)) : b.shopMax || (b.known ? 14 : 0), want = b.wrap ? 1 : b.known || (b.shops && b.main ? b.shops : round(L / 6.8)), end = b.wrap === 2 || !most ? L : min(L, 0.36 + room + max(1, want) * most), x0 = b.wrap === 2 ? max(0, L - most) : 0;
   const B = rnd(b.seed * 6151 + (b.own | 0) * 331 + 29), k = max(1, min(want, floor((end - x0 - room) / slim(b.type)))), l = (end - x0 - 0.36 - room) / k, at = !flats ? -1 : A.curtain ? (k + 1) >> 1 : floor(B() * (k + 1)), list = []; let x = x0 + 0.18, door = -1, q = Array.from({ length: k }, () => (k > 1 && l > 3.9 ? 0.8 + 0.4 * B() : 1)); const sum = q.reduce((a, v) => a + v, 0); // no two fronts of a row are of one width
   const free = (x, w, s) => { const p = b.portal; if (p && x < p[1] && x + w > p[0]) { const l = p[0] - x, r = x + w - p[1]; if (l > r) w = l; else { x = p[1]; w = r; } if (w < 1.8) return; } list.push({ x, w, s }); }; // beside an entrance of the subway the front is narrower, or it is not there
   for (let s = 0; s <= k; s++) { if (s === at) { door = x; x += room; } if (s < k) { const w = (q[s] / sum) * l * k; if (w >= 1.8) free(x + 0.07, w - 0.14, s); x += w; } } return { list, door, way: room, x0, x1: end < L ? end : L, cut: end < L || x0 > 0 };
 }
-/** b: { type, L, H roof line, z0 start (0 = the ground), floors, t, g, up, seed, own (seed of this wall), shop, shops, front 'street' | 'round' (a free side with the look of the front, no entrance) | 'rear' (plain, a window in every column) | 'side' (plain, every second column), main (has the entrance), doorEnd, fe, stoop (real), bays, vacant, use, zMax, noShop, shopMax (widest shop, the rest of the ground storey keeps its windows), porch, garage, shut (wishes of a cottage), yard (garage in a back yard), iron (cast-iron front: glass from column to column) } -> plain lists in wall coordinates: x along, y up, z out */
+/** b: { type, L, H roof line, z0 start (0 = the ground), floors, t, g, up, seed, own (seed of this wall), shop, shops, front 'street' | 'round' (a free side with the look of the front, no entrance) | 'rear' (plain, a window in every column) | 'side' (plain, every second column), main (has the entrance), doorEnd, fe, stoop (real), bays, vacant, use, zMax, noShop, shopMax (widest shop, the rest of the ground storey keeps its windows), porch, garage, shut (wishes of a cottage), yard (garage in a back yard), iron (cast-iron front: glass from column to column), A (measures of the house, else those of its form and type) } -> plain lists in wall coordinates: x along, y up, z out */
 export function layout(b) {
-  const A = DIM[b.type], B = rnd(b.seed * 7919 + 17), R = rnd(b.seed * 31 + (b.own | 0) * 977 + 5), out = { holes: [], parts: [], bands: [], runs: [], shops: [], stoops: [], fences: [], lights: [], marks: [] };
+  const A = b.A || shapeOf(b, DIM[b.type]), B = rnd(b.seed * 7919 + 17), R = rnd(b.seed * 31 + (b.own | 0) * 977 + 5), out = { holes: [], parts: [], bands: [], runs: [], shops: [], stoops: [], fences: [], lights: [], marks: [] };
   const put = (p, x, y, z, w, h, d, c, f = 0, s = R()) => out.parts.push({ p, x, y, z, w, h, d, c, f, s });
   const street = !b.front || b.front === 'street', few = b.front === 'side', side = few || b.front === 'rear', { t, g, up } = b, n = b.floors, z0 = b.z0 || 0, L = b.L, zMax = b.zMax ?? 1e9, FY = (i) => up + (i ? g + (i - 1) * t : 0), top = b.H, ab = street ? A.above || 0 : 0, strips = b.strips || [[0, L, top]];
   /** Height of the roof line over a piece of the wall: the lowest of the strips it touches. */

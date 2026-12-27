@@ -99,8 +99,28 @@ def join(F):
         if r.get('rw_type') in ('1', '7', '10', '5') and r.get('the_geom'):
             W.append(json.dumps(r['the_geom'])); A.append(sid(street(r.get('full_street_name') or r.get('stname_label'))))
     g = shapely.transform(shapely.force_2d(shapely.from_geojson(W)), loc); log('centre lines', len(g)); return dict(lot=L, door=E, ways=shapely.to_wkb(g), wayst=np.array(A), districts=list(HI), streets=list(ST))
+# what the assessor's office writes down about a lot: outer wall, style, frame or masonry (survey.py), and the garage of the city's lot list
+WALLS = {'Brick/Masonary': 1, 'Aluminum/Vinyl': 2, 'Composition': 3, 'Combination': 4, 'Stucco': 5, 'Wood': 6, 'Expensive Wood': 6, 'Artificial MS': 7, 'Expensive Mas': 8}
+STYLES = {'Old Style': 1, 'Row': 2, 'Conventional': 3, 'Cape Cod': 4, 'Brownstone': 5, 'Ranch': 6, 'Colonial': 7, 'High Ranch': 8, 'Split-Level': 9, 'Bungalow': 10, 'Town House': 11, 'Tudor': 12}
+FRAMES = {'Frame': 1, 'Wood': 1, 'Brick': 2, 'C Blck + Brick': 2, 'Masonry': 2, 'Stone': 2, 'Cinder Block': 2, 'Reinfor Conc': 3, 'Fireprof Steel': 3, 'Non-Firprof St': 3, 'Fireproof Unsp': 3}
+OFFICE = [('wall', 'i1'), ('style', 'i1'), ('frame', 'i1'), ('yb', 'i2'), ('garage', '?')]
+def office():
+    """lot number -> OFFICE: (sorted numbers, records)"""
+    ext = {ident(r['bbl']) for r in rows('lots', True) if r.get('ext') in ('G', 'EG')}; g = iter(rows('tax', True)); k = {n: i for i, n in enumerate(next(g))}; T = {}
+    for r in g:
+        if r[0].isdigit(): f = lambda n: r[k[n]] or ''; T[int(r[0])] = (WALLS.get(f('EXTERIOR_WALL'), 0), STYLES.get(f('STYLE'), 0), FRAMES.get(f('CONSTRUCTION_TYPE'), 0), max(0, min(2100, int(num(f('YRBUILT'))))), int(r[0]) in ext)
+    for b in ext - set(T): T[b] = (0, 0, 0, 0, True)
+    b = np.fromiter(T, 'i8', len(T)); v = np.array(list(T.values()), OFFICE); o = np.argsort(b); log('lots of the assessor', len(b)); return b[o], v[o]
+def of_lot(O, bbl): q = np.asarray(bbl, 'i8'); i = np.clip(np.searchsorted(O[0], q), 0, len(O[0]) - 1); v = O[1][i]; v[O[0][i] != q] = np.zeros((), OFFICE); return v
+def tanks():
+    """water tanks as the city drew them from the air in 2022: building number -> (x, y, diameter, foot, top above the sea)"""
+    T = collections.defaultdict(list)
+    for r in rows('tanks', True):
+        c = loc(np.array(r['ring'], float)[:, :2]) + DATUM; m = (c.min(0) + c.max(0)) / 2; T[ident(r.get('BIN'))].append((*m.round(2).tolist(), round(float((c.max(0) - c.min(0)).mean()), 2), round(num(r['BASE_ELEVATION']) * FT, 2), round(num(r['TOP_ELEVATION']) * FT, 2)))
+    return dict(T)
+def surveyed(): return kept('join2', office, f'{OWN}tax.jsonl.gz', f'{OWN}lots.jsonl.gz'), kept('tanks2', tanks, f'{OWN}tanks.jsonl.gz')
 def joined(F): s = [f'{IN}{n}.jsonl.gz' for n in ('pluto', 'grade', 'centerline')] + [f'{OWN}lots.jsonl.gz']; return kept('join1', lambda: join(F), *s)
 def listed(): s = [f'{IN}{n}.jsonl.gz' for n in ('landmarks', 'facades', 'shops', 'food', 'tanks', 'cooling')] + [f'{OWN}escapes.jsonl.gz']; return kept('lists1', lists, *s)
 if __name__ == '__main__':
     for k in sys.argv[1:] or SETS: fetch(k)
-    F = footprints(); joined(F); listed(); log('ready')
+    F = footprints(); joined(F); listed(); surveyed(); log('ready')

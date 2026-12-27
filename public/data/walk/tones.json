@@ -48,7 +48,13 @@
   {"id":44,"name":"bronze glass","kind":"glass","layer":4,"c":["#2a2119","#2a2119","#2a2119"],"joint":"#2a2119","refl":0.12,"rough":0.05},
   {"id":45,"name":"roof, silver coat","kind":"paint","layer":11,"c":["#a9abab","#a9abab","#a9abab"],"joint":"#a9abab","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.5,"soot":0.4},
   {"id":46,"name":"roof, white membrane","kind":"paint","layer":11,"c":["#d3d3cd","#d3d3cd","#d3d3cd"],"joint":"#d3d3cd","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.8,"soot":0.4},
-  {"id":47,"name":"roof, black felt","kind":"paint","layer":11,"c":["#3b3a38","#3b3a38","#3b3a38"],"joint":"#3b3a38","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.95,"soot":0}
+  {"id":47,"name":"roof, black felt","kind":"paint","layer":11,"c":["#3b3a38","#3b3a38","#3b3a38"],"joint":"#3b3a38","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.95,"soot":0},
+  {"id":48,"name":"dark grey brick","kind":"brick","layer":2,"c":["#5d5b5b","#504e4f","#6a6867"],"joint":"#8e8a85","bond":0,"soot":0.35},
+  {"id":49,"name":"white metal panel","kind":"metal","layer":4,"c":["#d3d4d1","#d3d4d1","#d3d4d1"],"joint":"#b4b6b5","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.35,"soot":0},
+  {"id":50,"name":"dark metal panel","kind":"metal","layer":4,"c":["#44474a","#44474a","#44474a"],"joint":"#b4b6b5","block":[0,0],"jw":0,"vary":0,"relief":0.4,"rough":0.35,"soot":0},
+  {"id":51,"name":"stucco, white","kind":"stone","layer":3,"c":["#d8d5cc","#d8d5cc","#d8d5cc"],"joint":"#8e867c","block":[0,0],"jw":0,"vary":0,"relief":1,"rough":1,"soot":0.45},
+  {"id":52,"name":"stucco, warm","kind":"stone","layer":3,"c":["#cdb896","#cdb896","#cdb896"],"joint":"#8e867c","block":[0,0],"jw":0,"vary":0,"relief":1,"rough":1,"soot":0.45},
+  {"id":53,"name":"artificial stone, grey and beige","kind":"stone","layer":6,"c":["#a59d90","#a59d90","#a59d90"],"joint":"#615f5b","block":[0.55,0.28],"jw":0.01,"vary":0.16,"relief":1,"rough":1,"soot":0.45}
 ],
 "mix":{
   "FED":[[1,70],[2,10],[35,8],[34,5],[37,4],[39,3]],
@@ -68,11 +74,11 @@
   "INT":[[41,50],[43,30],[44,20]],
   "PMO":[[15,45],[16,25],[44,30]],
   "GLS":[[41,45],[42,55]],
-  "NYB":[[1,38],[10,30],[15,18],[26,14]],
+  "NYB":[[1,24],[10,24],[48,16],[4,8],[15,8],[49,11],[50,9]],
   "RWB":[[5,36],[8,24],[7,20],[3,20]],
   "BRH":[[1,60],[7,40]],
   "FRM":[[27,36],[28,24],[29,28],[30,12]],
-  "INF":[[7,55],[10,45]],
+  "INF":[[7,34],[1,18],[10,16],[17,10],[51,8],[52,6],[29,8]],
   "GAR":[[3,45],[7,30],[16,25]],
   "TAX":[[6,38],[17,30],[1,32]],
   "CIV":[[13,65],[1,35]],

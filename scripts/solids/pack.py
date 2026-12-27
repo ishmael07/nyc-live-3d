@@ -5,9 +5,15 @@ What the numbers mean (z in metres above the building's own ground, which is the
   tiers   what stands on top of it, each `dz` above the one before. Nested: tier k lies inside tier k-1. `link` k+1 = this edge lies on edge k of the outer ring: the facade runs up unbroken
   floors  storeys of the whole building, up to the top of its main mass (H + the sum of dz up to there), not of the lowest level
   door    house number; Queens numbers with a hyphen, 83-28, are 100000 + 8328
-  more    bit 0: the old city has no walls here; bits 1-2: why flag 14 is set; bits 3-4: where the stoop or door stands on the front edge, seen along the edge (0 unknown, 1 first third, 2 middle, 3 last third)"""
+  more    bit 0: the old city has no walls here; bits 1-2: why flag 14 is set; bits 3-4: where the stoop or door stands on the front edge, seen along the edge (0 unknown, 1 first third, 2 middle, 3 last third)
+  kin     seed of the row or series that one builder put up, 1-255; 0 = the house stands alone. What such a row shares is drawn from it, never from the building number
+  form    kind of house within the type: FORM below, the same numbers as in src/walk/city/forms.js
+  two     tone of a second wall material (0 none): it covers the wall from the ground up to `split` decimetres, `wall` is what stands above it
+  bits    1 a garage by the record, 2 it lies under the house, 4 the top one of the `floors` is half a storey under a pitched roof (its windows sit in the gable), 8 a church with a tower, 16 a street with wooden poles
+These five came last: readers of before skip them, and a tile without them reads as 0"""
 from common import *
 KINDS = dict(tank=0, bulkhead=1, chimney=2, unit=3)
+FORM = dict(CAPE=1, BUNG=2, RANCH=3, SIT=4, NEWV=5, FED=6, TUD=7, PWB=8, PWD=9, BOW=10, SUN=11, ENG=12, FRR=13, FSQ=14, GAB=15, COL=16, HIGH=17, SPLIT=18, TEN=20, CARR=21, BANK=22, STAGE=23, MANS=24, NAVE=30, SPIRE=31); GARAGE, UNDER, HALF, TOWER, POLES = 1, 2, 4, 8, 16
 class Solid:
     """a roof model of roofs.py, seen from the building's ground g (NAVD88)"""
     def __init__(s, m, R, g):
@@ -72,7 +78,7 @@ def solid(S):
     o += vi(len(S.objects))
     for x in S.objects: q = into(S.world([(x['x'], x['y'])]))[0]; sw = abs(math.sin(m['ang'] - t)) > .7; w_, d_ = (x['d'], x['w']) if sw else (x['w'], x['d']); o += vi(KINDS[x['kind']]) + zz(round(q[0] * 5)) + zz(round(q[1] * 5)) + vi(max(1, round(w_ * 5))) + vi(max(1, round(d_ * 5))) + vi(max(0, round((x.get('z0', x['top'] - 3) - S.g) * 10))) + vi(max(0, round((x['top'] - S.g) * 10)))
     return H, o
-NAMES = 'head chunks type floors H gz g rise bays use wall trim corn roof year lo hi bin front nr rl dx dy kind low slen solid nn ni names more door'.split()
+NAMES = 'head chunks type floors H gz g rise bays use wall trim corn roof year lo hi bin front nr rl dx dy kind low slen solid nn ni names more door kin form two split bits'.split()
 def encode(B, x0, y0):
     """records (dicts of 8_solids.py) of the tile-sized square with this south-west corner -> payload before gzip, its blocks by name"""
     D = []; cn = [0] * 64
@@ -85,5 +91,5 @@ def encode(B, x0, y0):
         K += b['kind']; low += [round(l * 10) for k, l in zip(b['kind'], b['low']) if k == 2]; ni += [idx.setdefault(n, len(idx)) for n in b['names']]
     L = [d[3] for d in D]; c = lambda k: [b[k] for b in L]; K += [0] * (-len(K) % 4); s = c('solid')
     blocks = [vs([1, len(L), len(X), len(idx)]), vs(n + 1 if n else 0 for n in cn), u8(c('type')), u8(c('floors')), vs(c('H')), zs(delta(c('gz'))), u8(c('g')), u8(c('rise')), u8(c('bays')), u8(c('use')), u8(c('wall')), u8(c('trim')), u8(c('corn')), u8(c('roof')), u8(c('year')), u8(f & 255 for f in c('flags')), u8(f >> 8 for f in c('flags')),
-        b''.join(bytes(b >> k & 255 for b in c('bin')) for k in (0, 8, 16)), vs(c('front')), vs(len(b['rings']) for b in L), vs(rl), zs(delta(X)), zs(delta(Y)), bytes(K[i] | K[i + 1] << 2 | K[i + 2] << 4 | K[i + 3] << 6 for i in range(0, len(K), 4)), vs(low), vs(map(len, s)), b''.join(s), u8(len(b['names']) for b in L), vs(ni), '\n'.join(idx).encode(), u8(c('more')), vs(c('door'))]
+        b''.join(bytes(b >> k & 255 for b in c('bin')) for k in (0, 8, 16)), vs(c('front')), vs(len(b['rings']) for b in L), vs(rl), zs(delta(X)), zs(delta(Y)), bytes(K[i] | K[i + 1] << 2 | K[i + 2] << 4 | K[i + 3] << 6 for i in range(0, len(K), 4)), vs(low), vs(map(len, s)), b''.join(s), u8(len(b['names']) for b in L), vs(ni), '\n'.join(idx).encode(), u8(c('more')), vs(c('door')), *(u8(b.get(k, 0) for b in L) for k in ('kin', 'form', 'two', 'split', 'bits'))]
     return b''.join(vi(len(b)) + b for b in blocks), dict(zip(NAMES, blocks))

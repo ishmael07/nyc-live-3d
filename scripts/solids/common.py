@@ -25,6 +25,11 @@ def kept(name, make, *src):
     v = make(); os.makedirs(OWN, exist_ok=True)
     with open(f + f'.{os.getpid()}', 'wb') as o: pickle.dump(v, o, 4)
     os.replace(f + f'.{os.getpid()}', f); return v
+def put(f, v):
+    """records of a tile, packed: 0.3 GB for the whole city instead of 1.3"""
+    with open(f + '.t', 'wb') as o: o.write(gzip.compress(pickle.dumps(v, 4), 1))
+    os.replace(f + '.t', f)
+def take(f): d = open(f, 'rb').read(); return pickle.loads(gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d)
 def num(v, d=0.):
     try: return float(v)
     except (TypeError, ValueError): return d
@@ -50,14 +55,18 @@ delta = lambda L: [int(b) - int(a) for a, b in zip([0, *L[:-1]], L)]
 u8 = lambda L: bytes(max(0, min(255, int(v))) for v in L)
 
 # ------------------------------------------------------------------ plane geometry
-def area(r): x, y = r[:, 0], r[:, 1]; return .5 * float(np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
+def ahead(r): return np.concatenate([r[1:], r[:1]])      # np.roll(r, -1, 0), five times as fast on a dozen corners
+def area(r): x, y = r[:, 0], r[:, 1]; return .5 * float(np.dot(x, ahead(y)) - np.dot(ahead(x), y))
 def inner(R):
     """a point that surely lies inside: middle of the widest run on 7 scan lines (same rule as the browser's cut mask)"""
-    r = R[0]; y0, y1 = r[:, 1].min(), r[:, 1].max(); best = (0, r[0, 0], r[0, 1])
+    r = R[0]; y0, y1 = r[:, 1].min().item(), r[:, 1].max().item(); best = (0, r[0, 0], r[0, 1]); L = [q.tolist() for q in R]      # plain numbers: most outlines have a dozen corners, too few for numpy to pay
     for k in range(1, 8):
         y = y0 + (y1 - y0) * k / 8 + 1e-4; X = []
-        for q in R:
-            p = np.roll(q, 1, 0); m = (q[:, 1] > y) != (p[:, 1] > y); q, p = q[m], p[m]; X += ((p[:, 0] - q[:, 0]) * (y - q[:, 1]) / (p[:, 1] - q[:, 1]) + q[:, 0]).tolist()
+        for q in L:
+            a = q[-1]
+            for b in q:
+                if (b[1] > y) != (a[1] > y): X.append((a[0] - b[0]) * (y - b[1]) / (a[1] - b[1]) + b[0])
+                a = b
         X.sort()
         for a, b in zip(X[::2], X[1::2]):
             if b - a > best[0]: best = (b - a, (a + b) / 2, y)
