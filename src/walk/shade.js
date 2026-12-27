@@ -81,6 +81,8 @@ vec3 through(vec3 w, vec3 n, vec3 t){ float b=max(-dot(n,uSunV),0.); return t*.3
 // all light on one opaque point, written to the outputs. n in world space, glow = added light
 // what volE has already kept away from a place at the foot of a thing, the occlusion worked out from the picture must not take a second time
 float seen(){ return 1.-.85*smoothstep(0.,.45,gOc); }
+float gFz=0.; // glass says itself how much it mirrors (city/material.js): both sides of a pane, or of two
+
 // Sun: a round half degree of it is mirrored (so glass and chrome flash, however smooth they are), blurred by the grain and by how much the surface turns within one pixel (Kaplanyan and others 2016: no crawling sparks).
 // Rough ground, brick and stone throw more light back to where it came from than a chalk ball does (Oren and Nayar 1994, in the short form of Y. Fujii). What a surface mirrors it does not scatter; light that a rough metal throws from grain to grain is not lost.
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
@@ -92,7 +94,7 @@ void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
   #endif
   vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c,clamp(dot(ind,lu)/max(dot(ind+dir,lu),1e-4),0.,1.)*seen());
   #ifdef TWO
-    gB=vec4(octN(n),rough,mix(.04,1.,metal)*ab.x+ab.y+(ignW(gl_FragCoord.xy+5.)-.5)*.0039); /* eight bits show as rings where a mirror image takes the place of a bright sky: grain hides them */ if(gC.a<.5) gC=vec4(sqrt(clamp(dif,0.,1.)),.48*gCov);
+    gB=vec4(octN(n),rough,max(mix(.04,1.,metal)*ab.x+ab.y,min(gFz,1.))+(ignW(gl_FragCoord.xy+5.)-.5)*.0039); /* eight bits show as rings where a mirror image takes the place of a bright sky: grain hides them */ if(gC.a<.5) gC=vec4(sqrt(clamp(dif,0.,1.)),.48*gCov);
   #endif
 }
 //lit
