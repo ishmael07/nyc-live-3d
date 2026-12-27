@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { row } from './fixtures/forms.mjs';
-const { KNOWN, GRIDS, amend, gridOf, leanAt } = await import('../src/walk/city/skin/known.js');
+const { KNOWN, GRIDS, amend, gridOf, lean, leanAt } = await import('../src/walk/city/skin/known.js');
 const { TOPS, FRONTS, plainTops, arch } = await import('../src/walk/city/skin/tops.js');
 const { buildChunk } = await import('../src/walk/city/chunk.js');
 const { plan } = await import('../src/walk/city/walls.js');
@@ -119,6 +119,14 @@ test('a plate that reaches beyond the end of its wall has true metres on it ever
 test('St. John the Divine: nothing stands before its rose, no window of the plain wall shows beside it, and no spire is higher than its gable', () => {
   const F = KNOWN[1082706].front, all = (k) => F.filter(([q]) => q === k).map(([, o]) => o), C = all('cathedral')[0], L = 18.3, X = L * (C.at - 0.5), G = all('gable')[0]; assert.ok(all('rows')[0].h > C.y + C.rose, 'plain stone up to the parapet');
   for (const o of all('tower')) for (const [x] of o.at) { if ((o.y0 || 0) < C.y + C.rose) assert.ok(Math.abs(x - X) > C.rose + o.r, `a pier at ${x} before the rose`); assert.ok(o.h + o.cap < G.y + G.h - 5, `a spire of ${o.h + o.cap} m`); }
+});
+test('30 Hudson Yards: its east side leans in from the podium to the top in one line, and the prow at its foot is part of it: it stood free, with a gap of up to 20 m', () => {
+  const k = KNOWN[1088961], [, tower, prow] = k.steps[1], at = (p, z) => { const a = []; for (let i = 0; i < p.length; i += 2) a.push(p[i], p[i + 1], z); lean(k, a, 0, p.length / 2, 3, 1); return a.filter((_, i) => i % 3 < 2); }, inside = (r, x, y) => { let q = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) q = !q; return q; };
+  for (const z of [68, 100, 132]) { const T = at(tower, z), P = at(prow, z); assert.ok(inside(T, P[0], P[1]), `the root of the prow lies in the tower at ${z} m`); assert.deepEqual(P.slice(2, 4), prow.slice(2, 4), 'its edge stands upright'); }
+  const east = [68, 186, 304].map((z) => at(tower, z)[2]); assert.ok(Math.abs(east[0] + east[2] - 2 * east[1]) < 0.1 && east[0] - east[2] > 40, `${east}`);
+});
+test('the two slabs of 10 Hudson Yards touch: through a slit of 2 m between them the sky shone from top to bottom', () => {
+  const [, A, B] = KNOWN[1089323].steps[2], line = (x, y) => { let d = 1e9; for (let i = 0, j = A.length - 2; i < A.length; j = i, i += 2) { const ux = A[i] - A[j], uy = A[i + 1] - A[j + 1], t = Math.min(1, Math.max(0, ((x - A[j]) * ux + (y - A[j + 1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(x - A[j] - ux * t, y - A[j + 1] - uy * t)); } return d; }; assert.ok(line(B[0], B[1]) < 0.05 && line(B[2], B[3]) < 0.05, `${line(B[0], B[1])} ${line(B[2], B[3])}`);
 });
 
 test('Two Manhattan West is one plain shaft of glass, 285 m as the city has it: it wore the steps and the three blades of 425 Park Avenue, a mile away', () => {
