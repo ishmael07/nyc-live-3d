@@ -40,7 +40,7 @@ export function roofs(M, h, ox, oy) {
     if (S.wings.length) for (const d of ends(h).dormers) dormer(M, h, d);
     // what lies under a place: the highest level below z, or the top of a box on it
     const under = (o, z) => { const [p, q] = T(o.x, o.y), x = p - ox, y = q - oy; let l = h.H; for (const [k, rs] of floor) if (k > l && k < z && inside(rs[0], x, y) && !rs.slice(1).some((g) => inside(g, x, y))) l = k; for (const g of S.objects) if (g.kind === 1 && g.top > l && g.top < z && abs(g.x - o.x) < g.w / 2 - 0.4 && abs(g.y - o.y) < g.d / 2 - 0.4) l = g.top; return l; };
-    S.objects.forEach((o, i) => object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out, under, own(b.bin, i)));
+    S.objects.forEach((o, i) => { const s = o.kind === 2 ? inward(h, T(o.x, o.y), [ox, oy], hypot(o.w, o.d) / 2) : NOWHERE; object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox + s[0], q - oy + s[1]]; }, out, under, own(b.bin, i)); });
   } else plainRoof(M, h, out);
   if (h.b.look) { crest(M, h); out.top = max(out.top, h.top); }
   if (!h.flat && !S?.wings.length) { const main = h.walls.find((w) => w.main); if (main) aerials(M, h, main, parapetOf(h, main), floor.length > 1); if (floor.length < 2) deck(M, h, rings, S?.objects.map((o) => { const [p, q] = T(o.x, o.y); return [p - ox, q - oy, max(o.w, o.d) / 2]; }) || []); }
@@ -65,6 +65,11 @@ function wing(M, h, w, foot, P) {
 }
 const ring12 = (P, r, n = 12) => Array.from({ length: n }, (_, k) => P(cos((k / n) * 2 * PI) * r, sin((k / n) * 2 * PI) * r));
 const GLASSY = /TNL|TOL|LFT|ITL|NGQ|RWB|TAX|GRK|FED/;
+const NOWHERE = [0, 0];
+/** The survey sees a chimney only roughly: one that would stand in the wall of the street, and come out through its cornice, moves back until 60 cm are left behind it. Returns how far. */
+export function inward(h, at, o, r) {
+  const x = at[0] - o[0], y = at[1] - o[1]; for (const w of h.walls) { if (w.face !== 'street') continue; const nx = w.ty, ny = -w.tx, s = (x - w.ax) * w.tx + (y - w.ay) * w.ty, d = (x - w.ax) * nx + (y - w.ay) * ny; if (s < -r || s > w.L + r || d < -r - 0.6 || d > 2) continue; const k = -r - 0.6 - d; return [nx * k, ny * k]; } return NOWHERE;
+}
 /** One thing from the survey of the roof. The lidar tells place, size and height; what it is follows from those and from the house. id: a number of its own, 0..65535 */
 function object(M, h, o, P, out, under, id) {
   const w = o.w / 2, d = o.d / 2; if (!(o.top > o.z0 + 0.3) || w < 0.15 || d < 0.15 || o.top > h.top + 16) return; const z0 = o.z0 - 0.2, tall = o.top - o.z0, A = o.w * o.d, k = id / 65536; out.top = max(out.top, o.top);

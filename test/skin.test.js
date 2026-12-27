@@ -14,7 +14,7 @@ const { waysOf, dressNear } = await import('../src/walk/city/skin/ways.js');
 const { MADE, KNOWN, amend } = await import('../src/walk/city/skin/known.js');
 const { HOURS, hourOf, shares, strike } = await import('../src/walk/city/skin/hours.js');
 const { tank, own, drum, crate, skylight, tower, fan } = await import('../src/walk/city/skin/rooftop.js');
-const { thin } = await import('../src/walk/city/roofs.js');
+const { thin, inward } = await import('../src/walk/city/roofs.js');
 const { createMaterials } = await import('../src/walk/city/material.js');
 const { env, updateEnv } = await import('../src/env.js');
 
@@ -64,4 +64,14 @@ test('no program holds a material more than a few times: compilers write a funct
     const memo = new Map(), n = (f) => { if (memo.has(f)) return memo.get(f); let s = 0; for (const c of F.get(f).matchAll(/\b(\w+)\s*\(/g)) if (c[1] === 'solid') s++; else if (F.has(c[1]) && c[1] !== f) s += n(c[1]); memo.set(f, s); return s; }; return n('main'); };
   const m = createMaterials({ low: false }); for (const k of ['far', 'near']) { const n = grown(m[k].fragmentShader); assert.ok(n > 0 && n <= 3, `${k} holds all its materials ${n} times`); } for (const p of m.part) assert.ok(grown(p.fragmentShader) <= 3); for (const p of [...m.part, m.sign]) assert.equal(p.fragmentShader.replace(/\/\/[^\n]*/g, '').match(/(?<![\w.])lit\(/g).length, 2, 'the light is written out once, and called once');
   for (const k of ['far', 'near']) { const f = m[k].fragmentShader.replace(/\/\/[^\n]*/g, ''), a = f.indexOf('#define lit note'), b = f.lastIndexOf('#undef lit'); assert.ok(f.includes('#define PLY') && a > 0 && b > a, `${k} notes its surfaces`); assert.equal((f.slice(0, a) + f.slice(b)).match(/(?<![\w.])lit\(/g).length, 2, `${k}: up to three surfaces of a pixel are lit in one place`); assert.equal(f.match(/\bacross\(/g).length, 2, `${k}: one mirror for all panes`); } m.dispose();
+});
+test('a row that was built together has the same ornaments, and each of its houses its own age', () => {
+  const m = createMaterials({ low: true }), at = m.rows(1), lines = new Map(), l = S.v[0].filter((b) => !(b.flags & 0x8000)); let rows = 0, alike = 0, apart = 0, ages = 0;
+  const word = (b, i) => m.U.uBld.value.image.data[at * 32 + i], look = (b) => { const f = buildChunk([b], {}); m.write(at, f.bld, null); return [word(b, 24), word(b, 25), word(b, 10) & 255]; };
+  for (const b of S.v.flat().filter((q) => !(q.flags & 0x8000)).slice(0, 60)) { const a = look({ ...b, kin: 0 }), c = look({ ...b, kin: 77, year: 1905 }), d = look({ ...b, bin: b.bin + 2, H: b.H + 0.01, kin: 77, year: 1905 }), e = look({ ...b, kin: 78, year: 1911 }); if (!a[0] && !c[0]) continue; rows++; if (c[0] === d[0]) alike++; if (c[0] !== e[0]) apart++; if (c[1] !== d[1]) ages++; }
+  assert.ok(rows > 20 && l.length, `${rows}`); assert.equal(alike, rows, 'the same ornaments'); assert.ok(apart > rows * 0.6, `${apart} of ${rows}: another row looks different`); assert.ok(ages > rows * 0.6, `${ages} of ${rows} have an age of their own`); m.dispose();
+});
+test('a chimney never stands in the wall of the street', () => {
+  const h = { walls: [{ face: 'street', ax: 0, ay: 0, tx: 1, ty: 0, L: 8 }, { face: 'side', ax: 8, ay: 0, tx: 0, ty: 1, L: 12 }] }; // the house lies above y = 0, the street below
+  const [x, y] = inward(h, [103, 200.2], [100, 200], 0.5); assert.ok(Math.abs(x) < 1e-9 && Math.abs(y - 0.9) < 1e-9, `${x} ${y}`); assert.deepEqual([...inward(h, [103, 205], [100, 200], 0.5)], [0, 0], 'further back it stays'); assert.deepEqual([...inward(h, [107.8, 206], [100, 200], 0.5)], [0, 0], 'in the wall to the neighbour it stays');
 });
