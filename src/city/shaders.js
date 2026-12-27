@@ -78,21 +78,30 @@ const vec3 MEAN=vec3(.96,.655,.36);
 vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, float fres, float sh, out vec3 emi, out float spec){
   emi=vec3(0.); spec=0.; float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;}
   float bits=floor(vHome.x/32.), dark=mod(bits,2.), siding=mod(floor(bits/2.),2.), work=floor(bits/4.), side=mod(vSide,2.), rear=floor(vSide/2.), front=1.-max(max(side,rear),blank), night=uLit.x;
-  vec4 k0=kind(0), k1=kind(1), k2=kind(2), k3=kind(3), k4=kind(4), k5=kind(5), k6=kind(6), k7=kind(7);
+  vec4 k0=kind(0), k5=kind(5), k7=kind(7);
   float x=vU.x, L=max(vU.y,.1), z=vW.z, px=max(fwidth(x),.004), pz=max(fwidth(z),.004), g=vHome.y, t=max(vHome.z,2.), up=vHome.w, glassy=k5.w;
   float s=z<g?0.:1.+floor((z-g)/t), fl=s<.5?up:g+(s-1.)*t, hs=s<.5?g-up:t, y=z-fl, nb=vRow.w, sp=max(vRow.y,.4), uL=max(vRow.z,.5), un=floor(x/uL), u=x-un*uL, i=clamp(floor((u-vRow.x)/sp+.5),0.,nb-1.), dx=u-vRow.x-i*sp;
-  vec3 alb=vC*(.93+.11*vnoise(vec2(x*.22+vSeed,z*.17)))*(.97+.06*h12(floor(vec2(x*1.7,z*2.3))+vSeed)*step(pz,.5)); float d1=0.;
+  vec3 alb=vC*(.93+.11*vnoise(vec2(x*.22+vSeed,z*.17))); if(pz<=.5) alb*=.97+.06*h12(floor(vec2(x*1.7,z*2.3))+vSeed); else alb*=.97; float d1=0.;
   if(siding>.5){ float q=fract(z/.19), a=clamp(.05/pz,0.,1.); alb*=1.-.22*a*step(q,.2+pz)-.03; } // boards
   float foot=front*step(s+.5,k0.w); alb=mix(alb,vTrim*.94,foot);
   float share=clamp((k7.y+.12*(h12(vec2(vSeed,3.7))-.4))*(work>.5?uShare.y:uShare.x),0.,work>.5?.95:.8);
   // ---- fronts of glass
   if(glassy>.5&&blank<.5){
     float l=max(k5.x,.6), a=x/l, q=fract(a)*l, v=fract(clamp((z-g)/t,-1.,200.)); float bar=mix(strip(q+px*.5,0.,k5.z,px),k5.z/l,smoothstep(.3,.8,px/l)), pan=mix(strip(v*t+pz*.5,0.,k5.y,pz),k5.y/t,smoothstep(.3,.8,pz/t)), gone=step(vTop-1.1,z)*step(1.,pz*0.+1.);
-    vec2 id=vec2(floor(a),s); float h=h12(id+vSeed*vec2(1.3,.7)); vec3 tint=mix(vC,vec3(dot(vC,vec3(.33))),.2); vec3 glass=tint*light*.42+refl*(tint*1.2+.10)*(.55+.5*fres)*(.92+.16*h*step(px,l*.5)); glass*=1.-.30*pan; spec=1.-bar;
+    vec2 id=vec2(floor(a),s); float h=h12(id+vSeed*vec2(1.3,.7)); vec3 tint=mix(vC,vec3(dot(vC,vec3(.33))),.2); vec3 glass=tint*light*.42+(1.-night)*.012*light+refl*(vec3(.24)+tint*.9+.70*fres)*(.88+.24*h*step(px,l*.5)); /* the coated panes of towers throw back a sixth of what stands before them, and all of it at a flat angle (glassWall() of src/walk/city/material.js) */ float shd=.45*mix(step(h,.45)*step(1.-v,.30+1.4*h)/.45,.60,smoothstep(.16,.6,max(px/l,pz/t))); glass=mix(glass,vec3(.21,.205,.19)*light+refl*.12,shd*.85); /* the shades of the offices, half drawn in every second bay: they are what makes these towers grey and not black by day */ glass*=1.-.30*pan; spec=1.-bar;
     float fs=share*(.35+1.3*h12(vec2(s*3.7,vSeed))), on=step(h12(vec2(floor(a/3.),s)*vec2(5.3,2.9)+vSeed),fs), far=smoothstep(.35,1.2,max(px/l,pz/t)); on=mix(on,fs*(.4+1.2*h12(floor(vec2(a,s)/exp2(ceil(log2(max(vec2(px/l,pz/t)*2.4,1.)))))+vSeed)),far); emi=mix(vec3(1.,.80,.55),vec3(.82,.92,1.),.35+.5*h12(vec2(vSeed,9.)))*on*(1.-pan)*(1.-bar)*mix(mix(.10,.36,smoothstep(.1,1.,v))*(.22+1.25*h*h),.20,far)*night; // brighter under the ceiling, where the lamps are
     vec3 c=mix(glass,vCorn*(light+lamp),max(bar*.8,gone)); emi*=1.-gone; return mix(c,vTrim*(light+lamp),foot*step(s,.5)*.5);
   }
   // ---- windows
+  vec4 k1=kind(1), k3=kind(3);
+#ifndef HQ
+  // A phone, from so far that no window is as big as a pixel: the same tone in a tenth of the steps
+  if(px>.75*sp&&pz>.75*t&&(shop<.5||z>g+.3)){ if(k3.w>.5&&front>.5) alb*=mix(.60,1.04,k3.z/sp);
+    float gw=min(k1.x,sp*.86), gh=min(k1.y,t-k1.z-.22), at=min(1.,nb*sp/uL)*gw/sp*(1.-.5*side)*max(gh,0.)/t*(1.-blank)*step(.5,nb)*step(z,vTop-.9)*step(up,z); vec3 c=mix(alb*(light+lamp),vec3(.092,.096,.087)*light+refl*(.15+.55*fres),at); spec=.5*at;
+    if(night>.01){ float per=work>.5?share*(.3+1.4*h12(vec2(s*3.7,vSeed))):share, cl=h12(floor(vec2(x/sp,z/t)/exp2(ceil(log2(max(px/sp,pz/t)*2.4))))*vec2(7.1,3.3)+vSeed); emi=mix(MEAN,vec3(1.,.86,.66),work)*per*(.10+1.75*cl*cl)*(.62+1.2*smoothstep(4000.,20000.,dist))*at*night*.85; }
+    return c; }
+#endif
+  vec4 k2=kind(2), k4=kind(4), k6=kind(6);
   float w=min(k1.x,sp*.86), h=min(k1.y,hs-k1.z-.22), has=step(.5,nb)*(1.-blank)*step(.5,h)*(1.-side*mod(i,2.))*step(fl+k1.z+h,floor(vTop*32.+.5)*.03125+.007-max(.12,front*(k2.x+k2.z)*.8)), farX=smoothstep(.30,.75,px/sp), farY=smoothstep(.30,.75,pz/t); if(z<up) has=0.;
   float a=dx+w*.5, b=y-k1.z, inX=strip(a+px*.5,0.,w,px), inY=strip(b+pz*.5,0.,h,pz), cover=min(1.,nb*sp/uL)*w/sp*mix(1.,.5,side); float win=mix(inX,cover,farX)*mix(inY,h/t,farY)*mix(has,step(.5,nb)*(1.-blank)*step(z,vTop-.9)*step(up,z),max(farX,farY)*.999);
   vec2 id=vec2(i+un*17.,s); float seed=vSeed+floor(N.x*3.+.5)*7.+floor(N.y*3.+.5)*13., h1=h12(id*vec2(1.7,3.1)+seed*1.37), h2=h12(id*vec2(5.3,2.9)+seed*.77), h3=h12(id*vec2(3.9,7.7)+seed*.41), sharp=1.-max(farX,farY);
@@ -163,15 +172,15 @@ void main(){
   float ao=mix(.55,1.,smoothstep(-1.,20.,vW.z));
   vec3 light=uSunCol*nl*sh*.3183+amb*(N.z>.5?1.:ao);
 #ifdef HOMES
-  { light*=1.-uFogK.w*(N.z>.5?.40:.62); light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?1.:mix(.22,.44,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
+  { light*=1.-uFogK.w*(N.z>.5?.40:.84); light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?.94:mix(.07,.34,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
-  float lampK=uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.70+.55*vnoise(vW.xy*.075)); vec3 lamp=vec3(1.,.87,.70)*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.));
+  float lampK=uLit.y>.004?uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.30+1.30*smoothstep(.25,.85,vnoise(vW.xy*.055))):0.; vec3 lamp=vec3(1.,.87,.70)*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.));
 #else
   vec3 lamp=vec3(1.,.87,.70)*night*.3*exp(-max(vW.z,0.)/8.);
 #endif
   vec3 alb=vC, emi=vec3(0.), col; float spec=0.;
   vec3 R=reflect(-V,N); float fres=pow(1.-max(dot(N,V),0.),4.);
-  vec3 skyc=mix(uFog,uSky,smoothstep(0.,.6,R.z))*mix(1.,.55,night); vec3 refl=mix(mix(uGround*.28*(1.-night*.7),skyc*.5,smoothstep(-.3,.04,R.z)),skyc,smoothstep(-.02,.26,R.z));
+  vec3 skyc=mix(uFog,uSky,smoothstep(0.,.6,R.z))*mix(1.,.55,night); vec3 across=.24*(uSunCol*max(uSun.z,0.)*.55+mix(uGround,uSky,.6)*uFogK.z)*.3183; /* street, roofs and the houses on the other side in the light of the hour */ vec3 refl=mix(mix(across,max(across,skyc*.62),smoothstep(-.35,.04,R.z)),skyc,smoothstep(-.02,.26,R.z));
 #ifdef HOMES
   refl+=uLit.x*vec3(.052,.043,.036)*(1.-.65*smoothstep(-.1,.7,R.z)); // the lit city in the glass across the street
 #endif

@@ -13,9 +13,9 @@ if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
   if (m.wear) { const coat = coats(m.wear, m.x0, m.y0, m.day); self.postMessage({ id: m.id, coat }, [coat.buffer]); return; } // another day
   if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
   try {
-    const [t, k] = await Promise.all([file(m.url).getZxy(m.z, m.x, m.y), m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => null) : null]);
-    if (!t && !k) { self.postMessage({ id: m.id, empty: true }); return; }
-    const out = t ? build(new Uint8Array(t.data), m) : { mesh: null }; if (k) Object.assign(out, street(new Uint8Array(k.data), m));
+    const [t, k] = await Promise.all([m.url ? file(m.url).getZxy(m.z, m.x, m.y) : null, m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => false) : null]), late = k === false; // late: the houses are shown without their lamps, cars and trees, and those are asked for again (then without m.url)
+    if (!t && !k) { self.postMessage({ id: m.id, empty: true, late }); return; }
+    const out = t ? build(new Uint8Array(t.data), m) : { mesh: null }; out.late = late; if (k) Object.assign(out, street(new Uint8Array(k.data), m));
     const tr = out.mesh ? buffers(out.mesh) : []; for (const n of ['trees', 'coat', 'lamps', 'cars']) if (out[n]) tr.push(out[n].buffer); if (out.mesh) for (const n of ['at', 'box', 'el', 'els']) tr.push(out.mesh.cells[n].buffer);
     self.postMessage({ id: m.id, ...out }, tr);
   } catch (e) { self.postMessage({ id: m.id, error: String(e) }); }
@@ -25,7 +25,7 @@ if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
 export function build(d, { size, extent, low }) {
   const unit = size / extent, half = size / 2, M = new Mesh(unit, 16384);
   const put = (h) => { for (const r of h.rings) for (let i = 0; i < r.length; i++) r[i] -= half; if (!(h.flags & FLAG.step)) { const own = inner(h.rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit); } addHome(M, h, low); }; // a piece that stands on another belongs to the same house
-  if (extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, low ? 5 : 1.8).forEach(put); } else decode(d, size, extent, put); // the towers one sees for miles: no more triangles than the plain blocks had that stood here before
+  if (extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, low ? 5 : 1.8).forEach(put); } else if (low) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, 1.2, true).forEach(put); /* a phone leaves out the steps and corners below 1.2 m */ } else decode(d, size, extent, put); // the towers one sees for miles: no more triangles than the plain blocks had that stood here before
   return { mesh: M.n ? M.finish(size) : null };
 }
 /** What the crowns of a tile wear on a day, by the same rules as on foot (src/walk/wear.js): colour as the root of its light, and how full they are. trees: x, y, a number of its own, height, radius, species. */

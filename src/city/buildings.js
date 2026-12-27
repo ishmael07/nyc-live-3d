@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { createKerbs } from './kerbs.js';
+import { createScreens } from './screens.js';
 import { N as KINDS, KIND } from './kinds.js';
 import { LEVELS as SIZES } from './record.js';
 import { shares, hourOf } from '../walk/city/skin/hours.js';
@@ -50,10 +51,10 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
     uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
   };
-  const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide;
-  const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
-  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
-  const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
+  const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide, OUT = q.hq ? D2 : THREE.FrontSide; // a phone draws only the walls that look at the viewer (all of them are wound that way: test/map-houses.test.js): half of what it had to paint; what goes with it is the inner side of parapets
+  const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT });
+  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT, transparent: true, depthWrite: false }); // fading in, or see-through
+  const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: OUT, colorWrite: false, transparent: true });
   const shadowMat = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
@@ -69,7 +70,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
 
   // ---------------------------------------------------------------- tiles
   // `list` holds a record for every tile in range (loaded or not); `tiles` finds one by its number.
-  const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true; let trees = true;
+  const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true, carTiles = 0; let trees = true;
   const workerN = q.hq ? Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)) : q.workers, workers = []; const pending = new Map();
   for (let i = 0; i < workerN; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
   workers[workers.length - 1].postMessage({ marks: true });
@@ -77,10 +78,12 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, size: l.size, gone: l.gone, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
     if (!data.coat || data.trees) inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
     if (t.state === 'dead') return;
-    if (data.error) { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
+    if (data.error && t.state !== 'ready') { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
     if (data.coat && !data.mesh && t.state === 'ready') { t.asked = false; if (t.tm) { K.dress(t, data.coat); shadowDirty = treesMoved = true; } return; }
-    for (const n of ['trees', 'coat', 'lamps', 'cars']) t[n] = data[n] || null; if (data.mesh) { t.top = data.mesh.top; t.state = 'uploading'; queueUpload(t, data.mesh); } else finish(t, null);
+    if (data.late) { t.late = performance.now() + 4000; setTimeout(repaint, 4100); } if (t.state === 'ready') { street(t, data); return; } for (const n of ['trees', 'coat', 'lamps', 'cars']) t[n] = data[n] || null; if (data.mesh) { t.top = data.mesh.top; t.state = 'uploading'; queueUpload(t, data.mesh); } else finish(t, null);
   }
+  /** The lamps, cars and trees of a tile whose houses stand already: their file had failed when it was asked. */
+  function street(t, data) { if (data.error || data.late || !(data.trees || data.lamps || data.cars)) return; for (const n of ['trees', 'coat', 'lamps', 'cars']) t[n] = data[n] || null; K.fill(t); if (t.tm) { t.stood = 0; treesMoved = shadowDirty = true; } if (t.cars) carTiles++; }
   const repaint = () => { selStale = true; map.triggerRepaint(); };
 
   // The worker's arrays are copied to the GPU in small slices spread over several frames, so a big tile never costs a frame.
@@ -110,13 +113,13 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(gc, looks ? looks.castList : shadowMat), shadowScene, 0);
       j.m = null;
     }
-    K.fill(t); if (t.tm) { t.stood = 0; treesMoved = true; }
+    K.fill(t); if (t.tm) { t.stood = 0; treesMoved = true; } if (t.cars) carTiles++;
     t.state = 'ready'; t.fade = 0; shadowDirty = true; castVersion++; loaded++;
   }
   const add = (m, parent, order) => { m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; parent.add(m); return m; };
   // matrix written by hand: scale + position, with the fade in the unused bottom row (read by the vertex shaders)
   function place(m, t, sz, fade) { const e = m.matrix.elements; e[0] = e[5] = t.unit; e[10] = sz; e[12] = t.cx; e[13] = t.cy; e[3] = fade; m.matrixWorldNeedsUpdate = true; }
-  const K = createKerbs({ U, defines, group, shadowScene, add, hq: q.hq });
+  const K = createKerbs({ U, defines, group, shadowScene, add, hq: q.hq }), signs = createScreens({ U, defines, add, group, hq: q.hq, pool: K.mat.pool });
   function kill(t) {
     if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
     if (t.obj) { castVersion++; t.obj.geo.dispose(); t.obj.geoC.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
@@ -135,7 +138,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
         if (gap > keep) continue;
         const key = (li * 65536 + x) * 65536 + y; let t = tiles.get(key);
         if (gap > R && !(t && t.near)) continue; // tiles enter at R but only leave at 1.15 R
-        if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, coat: null, lamps: null, cars: null, tm: null, day: 0, asked: false }; tiles.set(key, t); list.push(t); }
+        if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, coat: null, lamps: null, cars: null, tm: null, day: 0, asked: false, late: 0 }; tiles.set(key, t); list.push(t); }
         t.seen = true; const ex = cx - eye.x, ey = cy - eye.y; t.d = Math.min(Math.sqrt((cx - fx) ** 2 + (cy - fy) ** 2), Math.sqrt(ex * ex + ey * ey) * 1.1);
         t.load = (looks && gap < 500) || inView(t, 60 + size * 0.3); if (!t.load) continue; // a margin around the screen is loaded ahead
         if (!inView(t, 60)) t.d = t.d * 1.5 + 300; c.push(t);
@@ -145,7 +148,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     todo.length = 0; const now = performance.now();
     for (let i = list.length - 1; i >= 0; i--) {
       const t = list[i]; t.near = t.seen; t.want = t.seen && t.load && t.rank < q.max[t.li]; if (t.want) t.used = frame;
-      if (t.want && (t.state === 'idle' || (t.state === 'error' && now > t.retry))) todo.push(t); else if (!t.seen && t.state === 'idle') kill(t);
+      if (t.want && (t.state === 'idle' || (t.state === 'error' && now > t.retry))) todo.push(t); else if (t.want && t.late && now > t.late && t.state === 'ready') { t.late = 0; const L = LEVELS[t.li], id = nextId++; pending.set(id, t); inflight++; workers[id % workers.length].postMessage({ id, kerbs: dataUrl + L.kerbs, z: L.z, x: t.x, y: t.y, size: t.size, x0: t.cx, y0: t.cy, day: (t.day = today()) }); } else if (!t.seen && t.state === 'idle') kill(t);
     }
     todo.sort(byNeed); // the skyline level always before the rest, then nearest first
     for (let i = 0; i < todo.length && inflight < workerN * 3; i++) {
@@ -213,8 +216,10 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   let lastSel = 0, selStale = true, ready = false, cutSeen = 0; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };
   function start(ctx) {
     ready = true; gl = ctx.renderer.getContext();
-    // compile every shader up front instead of at the moment it is first seen
-    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, twigMat, ...Object.values(K.mat)]) { const one = m === K.mat.near || m === K.mat.trim ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m); if (m === K.mat.near) one.setColorAt(0, new THREE.Color()); warm.add(one); } // as they are drawn later: a program that cannot be built makes the walk mode think the graphics card is too weak ctx.renderer.compile(warm, ctx.camera);
+    // Every program is built up front instead of at the moment it is first seen, and just as it is drawn later: under the lights of the real scene, those of the shadows into the picture of the shadows. One that is built twice costs its time twice; one that cannot be built makes the walk mode think the graphics card is too weak.
+    const g = new THREE.PlaneGeometry(), r = ctx.renderer, was = r.getRenderTarget(); let top = group; while (top.parent) top = top.parent;
+    const build = (list, scene) => { const warm = new THREE.Scene(); for (const m of list) { const one = m === K.mat.near || m === K.mat.trim ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m); if (m === K.mat.near) one.setColorAt(0, new THREE.Color()); warm.add(one); } r.compile(warm, ctx.camera, scene); };
+    build([solid, glassy, pre, twigMat, signs.mat, ...Object.values(K.mat).filter((m) => m !== K.mat.shade)], top); r.setRenderTarget(rt); build([shadowMat, K.mat.shade], shadowScene); r.setRenderTarget(was);
     if (wantWater && map.getLayer('water-anchor')) { waterLayer = createWater({ env, dataUrl }); waterLayer.eye = [0, 0, 1e4]; setTimeout(addWater, 0); }
   }
   // height scale (tiles rise with the zoom) and alpha of one mesh group
@@ -286,7 +291,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       if (t.lm || t.cm) K.street(t, visible && !looks && t.view && t.fade > 0.3 && opacity > 0.4, t.d, U.uLit.value.y > 0.01 || U.uLit.value.x > 0.01, zoom > 15 && t.d < q.cars, zoom > 15.4);
     }
     for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } const on = zoom > m.far && !(looks && m.gone); show(m.obj, m, visible && on, smooth(m.far, m.far + 0.6, zoom), m.fade, on); }
-    if (nearTrees(e, dt)) busy = true;
+    if (nearTrees(e, dt)) busy = true; signs.update(visible && !looks && opacity > 0.4, zoom, e, ctx.renderer, repaint);
     if (!looks && shadows(ctx, fx, fy, D, dt)) busy = true;
     if (busy || pending.size) map.triggerRepaint();
     const ms = performance.now() - t0; js.n++; js.sum += ms; if (ms > js.max) js.max = ms;
@@ -315,6 +320,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     /** The parked cars within R metres of a place: [distance, x, y, direction, body, paint], see kerbs.js. */
     carPaint: [K.mat.near, K.mat.trim],
     parked(x0, y0, R) { const o = []; for (const t of list) { const a = t.cars; if (!a || Math.abs(t.cx - x0) > t.size / 2 + R || Math.abs(t.cy - y0) > t.size / 2 + R) continue; for (let i = 0; i < a.length; i += 4) { const x = t.cx + a[i], y = t.cy + a[i + 1], d = Math.hypot(x - x0, y - y0); if (d < R) o.push([d, x, y, a[i + 2], a[i + 3] % 8, Math.floor(a[i + 3] / 8)]); } } return o; },
+    /** Grows whenever a tile with parked cars has come: whoever holds a list of them asks again. */
+    get carTiles() { return carTiles; },
     /** parked.js draws the cars in this circle, with wheels. */
     nearCars(x, y, r) { K.U.uCarNear.value.set(x, y, r); },
     /** 'auto': the day that the whole city shows (year.js); a season or a day of the year: only here. */
@@ -327,7 +334,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += Math.min(t.obj.count, t.obj.geo.drawRange.count) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
       const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri), twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
     },
-    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
+    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); signs.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
   };
   return api;
 }

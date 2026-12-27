@@ -31,12 +31,12 @@ function shapes(k) {
 
 const LOOK = [0, 1, 1, 2, 1, 0, 1, 1]; // which of the three each body of kerbs.js is, stretched to its size
 export function createParked({ map, low, buildings }) {
-  const group = new THREE.Group(), MAX = low ? 260 : 800, R = low ? 130 : 240; group.matrixAutoUpdate = false; group.visible = false;
+  const group = new THREE.Group(), MAX = low ? 160 : 800, R = low ? 100 : 240; group.matrixAutoUpdate = false; group.visible = false;
   const [matP, matT] = buildings.carPaint;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g2 = cv.getContext('2d'); g2.filter = 'blur(6px)'; g2.fillStyle = '#000'; g2.fillRect(13, 15, 38, 34);
   const matS = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.75, color: 0 });
   const sets = KINDS.map((k) => shapes(k).map((g, i) => { const m = new THREE.InstancedMesh(g, i ? matT : matP, MAX); m.count = 0; m.frustumCulled = false; group.add(m); return m; })), shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matS, MAX); shade.count = 0; shade.frustumCulled = false; group.add(shade);
-  let cx = 1e9, cy = 1e9, t0 = 0, n = 0, tries = 0, reach = 0; const M = new THREE.Matrix4(), col = new THREE.Color();
+  let cx = 1e9, cy = 1e9, t0 = 0, n = 0, had = -1, reach = 0; const M = new THREE.Matrix4(), col = new THREE.Color();
   function fill(x0, y0) {
     const cars = buildings.parked(x0, y0, R); cars.sort((a, b) => a[0] - b[0]); cars.length = Math.min(cars.length, MAX); const c = [0, 0, 0]; let i = 0;
     for (const [, x, y, a, body, paint] of cars) { const k = LOOK[body], S = BODIES[body], q = KINDS[k], sx = S[0] / (q.body.at(-1)[0] - q.body[0][0]), sy = S[1] / 2 / q.w, sz = S[2] / Math.max(...q.cab.map((p) => p[1]), ...q.body.map((p) => p[1])), cc = Math.cos(a), ss = Math.sin(a); M.set(cc * sx, -ss * sy, 0, x, ss * sx, cc * sy, 0, y, 0, 0, sz, 0.02, 0, 0, 0, 1); const [A, B] = sets[k]; A.setMatrixAt(c[k], M); B.setMatrixAt(c[k], M); A.setColorAt(c[k], col.set(PAINT[paint])); c[k]++; M.set(cc * 5.6, -ss * 2.9, 0, x, ss * 5.6, cc * 2.9, 0, y, 0, 0, 1, 0.05, 0, 0, 0, 1); shade.setMatrixAt(i++, M); }
@@ -46,7 +46,8 @@ export function createParked({ map, low, buildings }) {
     group, get count() { return n; }, visible: true,
     update(ctx) {
       const on = this.visible && !ctx.tunnel && ctx.zoom > 16.1; group.visible = on && n > 0; buildings.nearCars(cx, cy, group.visible ? reach : 0); if (!on) return; const e = map.transform?.center || map.getCenter(), [x, y] = toLocal(e.lng, e.lat), t = performance.now();
-      if (Math.hypot(x - cx, y - cy) > R * 0.28 && t - t0 > 500) { t0 = t; cx = x; cy = y; tries = 0; n = fill(x, y); } else if (tries < 3 && t - t0 > 1500) { t0 = t; tries++; n = fill(x, y); } // again once more of the map has arrived
+      const far = Math.hypot(x - cx, y - cy) > R * 0.28; if (!far && had === buildings.carTiles) return; // whenever another tile with cars has come it is filled again: inside the circle the simple cars are hidden
+      if (t - t0 < (far ? 500 : 150)) { map.triggerRepaint(); return; } t0 = t; had = buildings.carTiles; if (far) { cx = x; cy = y; } n = fill(cx, cy); map.triggerRepaint();
     },
   };
 }

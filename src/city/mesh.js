@@ -48,12 +48,12 @@ export class Mesh {
     this.quad(i, i + 1, i + 2, i + 3);
   }
   // free quad / triangle with its own face normal
-  face(pts, c, style, top = 0) {
+  face(pts, c, style, top = 0, on = null /* a wall with windows: where it starts, its direction, its length */) {
     let nx = 0, ny = 0, nz = 0; for (let k = 0, m = pts.length; k < m; k++) { const p = pts[k], q = pts[(k + 1) % m]; nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]); } // from all corners: where two of them fall together, three are not enough
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     this.room(pts.length, (pts.length - 2) * 3);
     const i = this.n;
-    for (const t of pts) this.v(t[0], t[1], t[2], top || t[2], 0, 0, nx, ny, nz, c, style);
+    for (const t of pts) this.v(t[0], t[1], t[2], top || t[2], on ? Math.max(0, (t[0] - on[0]) * on[2] + (t[1] - on[1]) * on[3]) : 0, on ? on[4] : 0, nx, ny, nz, c, style);
     for (let k = 1; k < pts.length - 1; k++) this.tri(i, i + k, i + k + 1);
   }
   // rings: [[x,y,x,y...] outer ccw, holes cw]
@@ -260,7 +260,7 @@ function pitches(M, h, wall, style, cover, bare) {
     cover(); w.planes.forEach((a, i) => { let p = q; w.planes.forEach((b, j) => { if (i !== j && p.length) p = half(p, b[0] - a[0], b[1] - a[1], b[2] - a[2] - (j < i ? 1e-6 : 0)); }); if (p.length > 2 && Math.abs(area2(p)) > 0.05) M.face(p.map(([x, y]) => [...P(x, y), a[0] * x + a[1] * y + a[2]]), h.roof, style); });
     bare(); const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], low = Math.min(h.top, w.eave); for (let k = 0; k < 4; k++) { // gables: from the eaves up to the roof, with a corner wherever two planes meet above the wall
       const a = c[k], b = c[(k + 1) % 4], at = [0, 1]; w.planes.forEach((p, i) => { for (let j = 0; j < i; j++) { const g = w.planes[j], f = (s) => { const x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s; return (p[0] - g[0]) * x + (p[1] - g[1]) * y + p[2] - g[2]; }, u = f(0), v = f(1); if (u * v < 0) at.push(u / (u - v)); } }); at.sort((s, t) => s - t);
-      const top = at.map((s) => { const x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s; return [...P(x, y), Math.max(low, z(x, y))]; }); if (Math.max(...top.map((t) => t[2])) < low + 0.15) continue; M.face([[...P(...a), low], [...P(...b), low], ...top.filter((t, i) => (i > 0 && i < top.length - 1) || t[2] > low + 0.02).reverse()], h.flags & FLAG.step || k & 1 ? wall : h.wall, h.type ? h.style | BLANK : STYLE.none, h.type ? 600 : 0); // far under the top: no cornice on it. A corner that stands on the wall already is left out: it came twice, the wall had no direction and was drawn black
+      const top = at.map((s) => { const x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s; return [...P(x, y), Math.max(low, z(x, y))]; }); if (Math.max(...top.map((t) => t[2])) < low + 0.15) continue; const tall = h.type && Math.max(...top.map((t) => t[2])) - low > Math.max(6, h.t * 1.5) && low > 6, A = P(...a), B = P(...b), l = Math.hypot(B[0] - A[0], B[1] - A[1]); M.face([[...P(...a), low], [...P(...b), low], ...top.filter((t, i) => (i > 0 && i < top.length - 1) || t[2] > low + 0.02).reverse()], !tall && (h.flags & FLAG.step || k & 1) ? wall : h.wall, h.type ? h.style | (tall ? 0 : BLANK) : STYLE.none, h.type ? 600 : 0, tall && l > 3 ? [...A, (B[0] - A[0]) / l, (B[1] - A[1]) / l, l] : null); // two storeys and more under a slanting top are no gable: a tower has its windows up to there, as in the walk mode // far under the top: no cornice on it. A corner that stands on the wall already is left out: it came twice, the wall had no direction and was drawn black
     } }
 }
 function things(M, h, low, cover, bare) {
