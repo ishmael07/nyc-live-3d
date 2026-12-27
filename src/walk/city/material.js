@@ -315,7 +315,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
 #endif
         if(gl<.5) bar=1.; float lt=bar>.02?(1.-min(dark,1.))*step(a.y,wh.y-rv*ks.y)*step(ks.x>0.?a.x-wh.x:-a.x,-rv*abs(ks.x)):0., sv=max(lt,sk)>0.?sunVis(vWpos,N):0.; gDay=uSunE*(sn*sk*sv*.8*.3183);
         vec3 bc=bar>.02?sq(vB.z)*(gE+uSunE*(max(dot(N,uSunV),0.)*lt*sv))*.3183:vec3(0.);
-        gF0=sash==4||sash>7||shopz?DOUBLE:.04; pane(gl<.5?bc:mix(shopz?farShop(q,m_hsh(vec2(id.x/7.,seed),11.),v,N):dusty(room(a,wh,r,cv,on,v,N),a.y>wh.y*.5&&mr<9.?a-vec2(0.,wh.y*.5):a,r)*(scr?.45:1.)+(scr?.013:0.)*gE,bc,bar),tilt(N,T,B,r,a,0.),N,vec3(1.),scr?.35:1.2); gF0=.04; } }
+        gF0=!shopz&&(sash==4||sash>7)?DOUBLE:.04; pane(gl<.5?bc:mix(shopz?farShop(q,m_hsh(vec2(id.x/7.,seed),11.),v,N):dusty(room(a,wh,r,cv,on,v,N),a.y>wh.y*.5&&mr<9.?a-vec2(0.,wh.y*.5):a,r)*(scr?.45:1.)+(scr?.013:0.)*gE,bc,bar),tilt(N,T,B,r,a,0.),N,vec3(1.),scr?.35:1.2); gF0=.04; } }
     return; }
   vec3 tint=slot==4?vec3(.05,.045,.042):slot==5?vec3(.10,.11,.11):vec3(.34,.35,.35); Surf s; if(slot==9) s=roofing(p,float(vD.y>>24u),sq(vD.y),seed); else s=solid(slot,p,tint); if(slot==10&&(fl&16384)!=0){ float k=m_vno(p*.7,81.), o=m_rag(p*1.3,82.); s.c=vec3(.31,.297,.272)*(.80+.34*k)*(1.-.4*smoothstep(.62,.74,o))*(.94+.12*m_vno(p*23.,83.)); s.r=.92; s.n=normalize(vec3((m_vno(p*31.,84.)-.5)*.16,(m_vno(p*31.+7.,85.)-.5)*.16,1.)); }
   float mt=0.; int kg=slot==6?(fl>>8)&15:0; if(kg==2){ // a roof of glass: panes with wire in them between bars of metal, dull with dust; a lamp on the stairs below
