@@ -238,7 +238,7 @@ def gather(name, c):
         if g is not None: add(plate(g[0], g[1], f), part=PART['plate_front' if f else 'plate_rear']); pl[f] = g
     if 'roof' in c: top = shape((c['roof'][0], 0, c['roof'][1])); add(roof_lamp(top[0], top[2]), part=PART['roof'])
     # mirrors and aerials stand off the body: the far levels treat them apart
-    body = np.isin(q.part.astype(int), [0, 1]) & (q.wheel == 0); y = np.abs(q.P[..., 1]);  so = q.shells(3e-4); hi_, lo_ = np.full(so.max() + 1, -9.), np.full(so.max() + 1, 9.); np.maximum.at(hi_, so, y.max(1)); np.minimum.at(lo_, so, y.min(1)); z = q.C[:, 2]; belt = float(shape((0, .85, c.get('belt', 1.0)))[2]); wb = np.abs(q.P[(q.part.astype(int) == 0) & (z < belt - .25)][..., 1]).max(); q.k['off'] = body & (z > belt - .22) & (((hi_ > wb + .05) & (lo_ > wb - .13))[so] | (y.min(1) > wb + .003))
+    body = np.isin(q.part.astype(int), [0, 1]) & (q.wheel == 0); y = np.abs(q.P[..., 1]);  so = q.shells(3e-4); hi_, lo_ = np.full(so.max() + 1, -9.), np.full(so.max() + 1, 9.); np.maximum.at(hi_, so, y.max(1)); np.minimum.at(lo_, so, y.min(1)); z = q.C[:, 2]; belt = float(shape((0, .85, c.get('belt', 1.0)))[2]); wb = max(np.abs(q.P[(q.part.astype(int) == 0) & (z < belt - .25)][..., 1]).max(), c.get('widest', 0)); q.k['off'] = body & (z > belt - .22) & (((hi_ > wb + .05) & (lo_ > wb - .13))[so] | (y.min(1) > wb + .003))
     # the middle of the body becomes the middle of the car, its tyres stand on the road
     b = q.P[np.isin(q.part.astype(int), [0, 1, 11])].reshape(-1, 3); mid = (b[:, 0].min() + b[:, 0].max()) / 2; ty = q.P[q.wheel > 0].reshape(-1, 3)[:, 2].min() if (q.wheel > 0).any() else 0; by = np.array([-mid, 0, -ty - .004]); q.k['P'] = q.P + by
     if lit is not None: lit.k['P'] = lit.P + by
