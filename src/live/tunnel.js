@@ -23,7 +23,7 @@ export function createTunnel(net, env, looks = {}, routes = {}, plats = {}, arri
   function build(path, dir, s0, s1) {
     const step = 2.5, F = [], a = [0, 0, 0], b = [0, 0, 0]; path.point((s0 + s1) / 2, a); O = [...a];
     const hopAt = (s) => { let i = 0; while (i < path.at.length - 2 && s > path.at[i + 1]) i++; return [path.ids[i], path.ids[i + 1] || path.ids[i]]; };
-    const at = (s) => { path.point(s - 1.5, a); path.point(s + 1.5, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2; return { s, x: x - O[0], y: y - O[1], z: z - O[2], abs: z, rx: (b[1] - a[1]) / L, ry: -(b[0] - a[0]) / L }; };
+    const at = (s) => { path.point(s - 1.5, a); path.point(s + 1.5, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2; return { s, x: x - O[0], y: y - O[1], z: z - O[2], abs: z, o: O, rx: (b[1] - a[1]) / L, ry: -(b[0] - a[0]) / L }; };
     const stop = (s) => { for (let i = 0; i < path.at.length; i++) if (Math.abs(s - path.at[i]) < (path.cs[i]?.half || HALF)) return i; return -1; };
     // one stretch is built at a time; the frames around it are looked at too, so that neighbouring stretches agree
     const gapOf = (s) => { if (!memo.has(s)) { const f = at(s), h = hopAt(s); memo.set(s, h[0] === h[1] ? null : net.oppositeGap(h[0], h[1], dir, f.x + O[0], f.y + O[1], f.rx, f.ry)); } return memo.get(s); };

@@ -30,8 +30,8 @@ export function coming(trains, me) {
 
 // ---- where the rows hang: every stretch that is built leaves its frames here, the last ones stay
 const runs = []; const MAX = 60;
-/** frames: { x, y, z, rx, ry, st }, rows(f): how far to the right of the track each row hangs (999: none), h: how high */
-export function hang(frames, rows, h) { const o = []; for (const f of frames) if (f.st >= 0) o.push([f.x, f.y, f.z + h, f.rx, f.ry, ...rows(f).filter((x) => x < 900).slice(0, 4)]); if (!o.length) return; runs.push(o); if (runs.length > MAX) runs.shift(); }
+/** frames: { x, y, z, rx, ry, st, o: where in the world their zero lies }, rows(f): how far to the right of the track each row hangs (999: none), h: how high */
+export function hang(frames, rows, h) { const o = []; for (const f of frames) if (f.st >= 0) o.push([f.x + (f.o?.[0] || 0), f.y + (f.o?.[1] || 0), f.z + (f.o?.[2] || 0) + h, f.rx, f.ry, ...rows(f).filter((x) => x < 900).slice(0, 4)]); if (!o.length) return; runs.push(o); if (runs.length > MAX) runs.shift(); }
 /** Finds the rows next to the eye. */
 export function nearRows(eye, light = 1) {
   let b = null, w = 55 ** 2; for (let i = runs.length - 1; i >= 0; i--) for (const f of runs[i]) { if (Math.abs(f[2] - 1.7 - eye.z) > 3) continue; const d = (f[0] - eye.x) ** 2 + (f[1] - eye.y) ** 2 + ((f[2] - 1.7 - eye.z) * 6) ** 2; if (d < w - 1e-6) { w = d; b = f; } } TUBES.n = 0; if (!b) return TUBES;

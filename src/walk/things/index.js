@@ -17,6 +17,13 @@ export function kinds(model, scale = 1) {
   model.lods.forEach((g, y) => { const w = g.index.array.BYTES_PER_ELEMENT; for (const [key, [at, n]] of Object.entries(g.userData.parts)) { const c = key.lastIndexOf('.'), k = o[key.slice(0, c)], l = +key.slice(c + 1); if (!k || !n) continue; const v = (k.lv[l] ||= Object.assign([null, null, null], { tris: 0 })); v[y] = [at * w, n]; v.tris += n / 3; } });
   for (const k of Object.values(o)) { k.from = k.lv.findIndex(Boolean); if (k.from < 0) delete o[k.name]; } return o;
 }
+/** A printed cloth is there twice, once for each side, with one picture: on its back the words ran backwards. Here the back gets the picture the other way round, as merchants have it printed. */
+export function readable(g, name = 'banner') {
+  const P = g.attributes.position.array, U = g.attributes.uv.array, I = g.index.array, big = 0.03 /* twice the square metres of a piece: cloth, no tube */; let turned = 0;
+  for (const [key, [at, n]] of Object.entries(g.userData.parts)) { if (key.slice(0, key.lastIndexOf('.')) !== name) continue; const back = new Set(); let u0 = Infinity, u1 = -Infinity;
+    for (let t = at; t < at + n; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]], e = (i, k) => P[i * 3 + k] - P[a * 3 + k], x = e(b, 1) * e(c, 2) - e(b, 2) * e(c, 1), y = e(b, 2) * e(c, 0) - e(b, 0) * e(c, 2), z = e(b, 0) * e(c, 1) - e(b, 1) * e(c, 0); if (Math.hypot(x, y, z) < big) continue; const s = (U[b * 2] - U[a * 2]) * (U[c * 2 + 1] - U[a * 2 + 1]) - (U[b * 2 + 1] - U[a * 2 + 1]) * (U[c * 2] - U[a * 2]); for (const i of [a, b, c]) { u0 = Math.min(u0, U[i * 2]); u1 = Math.max(u1, U[i * 2]); if (s > 0) back.add(i); } }
+    for (const i of back) U[i * 2] = u0 + u1 - U[i * 2]; turned += back.size; } return turned;
+}
 /** One kind of thing on the street, with the same handles as a Flock: add(key, rows), drop(key), rows, flush(). A row: [x, y, z, heading, size, r, g, b, size upwards, { more }]. */
 class Sort {
   constructor(name, o) { this.name = name; this.o = o; this.rows = new Map(); this.blocks = new Map(); this.dirty = new Set(); }
@@ -59,7 +66,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   }
   const main = (camera) => camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1;
   function start(model, files) {
-    K = kinds(model, low ? 0.5 : 1); grime = files.g; meshes = model.lods.map((g, y) => {
+    if (model.lods[0]) readable(model.lods[0]); K = kinds(model, low ? 0.5 : 1); grime = files.g; meshes = model.lods.map((g, y) => {
       const m = new Batch(g, thingMaterial(y, files, pool, !low), pool, y, ORDER[y]); m.name = `things ${LAYERS[y]}`; m.onBeforeRender = (r, s, camera) => m.show(main(camera) ? forEye(camera) : forOther(camera));
       if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } group.add(m); return m;
     }); for (const s of sorts) for (const k of s.rows.keys()) s.dirty.add(k); state = 'here';

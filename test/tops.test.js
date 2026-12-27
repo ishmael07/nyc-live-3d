@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { row } from './fixtures/forms.mjs';
-const { KNOWN, GRIDS, amend, gridOf, leanAt } = await import('../src/walk/city/skin/known.js');
+const { KNOWN, GRIDS, amend, gridOf, lean, leanAt } = await import('../src/walk/city/skin/known.js');
 const { TOPS, FRONTS, plainTops, arch } = await import('../src/walk/city/skin/tops.js');
 const { buildChunk } = await import('../src/walk/city/chunk.js');
 const { plan } = await import('../src/walk/city/walls.js');
@@ -93,4 +93,49 @@ test('no uprights of the glass front stand in the dark hall of a house: near by,
 const { relief } = await import('../src/walk/city/relief.js');
 test('a great house of cut stone is of it on all sides, not of render or brick beside its columns: the Custom House, Farley, Low Library, the Brooklyn Museum', () => {
   for (const bin of [1000042, 1084820, 1084472, 3029667, 2002869, 1001394]) { const f = buildChunk([block(bin)], {}), W = new Uint32Array(32); W.set(new Uint32Array(f.bld.buffer, f.bld.byteOffset, 24)); W[16] = (W[16] & 0xffffff) | (1 << 24); relief(W, 0, KNOWN[bin]); assert.equal(W[1] >>> 24, 5, `${bin}: blocks of stone`); assert.deepEqual([W[16] >>> 24, W[17] >>> 24, W[16] & 0xffffff], [2, 5, W[0] & 0xffffff], `${bin}: the sides`); }
+});
+/** The highest point of a mesh above a place of the plan, looked for among its corners. */
+const near = (M, x, y, r) => { let z = -1; for (let i = 0; i < M.n; i++) if (Math.hypot(M.pos[i * 4] / 50 - x, M.pos[i * 4 + 1] / 50 - y) < r) z = Math.max(z, M.pos[i * 4 + 2] / 50); return z; };
+test('30 and 10 Hudson Yards are cut off aslant: one corner stands far above the others, and the side of the higher one comes in without a step', () => {
+  for (const [bin, H, low] of [[1088961, 387, 40], [1089323, 268, 25]]) { const b = { ...block(bin), ox: 150, oy: 500 }, M = buildChunk([b], {}).mesh, [, o] = KNOWN[bin].top.find(([k]) => k === 'wedge'), Z = o.down.map((_, i) => near(M, o.xy[i * 2] - 150, o.xy[i * 2 + 1] - 500, 9)); assert.ok(Math.abs(Math.max(...Z) - H) < 0.5, `${bin}: ${Z}`); assert.ok(Math.max(...Z) - Math.min(...Z) > low, `${bin}: ${Z}`); assert.equal(o.xy.length, o.down.length * 2); assert.ok(Math.min(...o.down) === 0 && Math.max(...o.down) < o.h); }
+  const b = block(1, 304), k = { taper: [[119, 132, 304, 17.6, 5, 45]] }, t = (119 * Math.PI) / 180, out = (M, z0, z1) => { let m = -1e9; for (let i = 0; i < M.n; i++) { const z = M.pos[i * 4 + 2] / 50; if (z >= z0 && z <= z1) m = Math.max(m, (M.pos[i * 4] * Math.sin(t) + M.pos[i * 4 + 1] * Math.cos(t)) / 50); } return m; }; b.H = 304; const A = buildChunk([b], {}).mesh, B = buildChunk([{ ...b, lean: k }], {}).mesh; assert.ok(out(A, 290, 304) - out(B, 290, 304) > 5, 'narrower at the top'); assert.equal(out(A, 0, 60), out(B, 0, 60), 'as before at the foot'); assert.deepEqual(leanAt(k, 200), [0, 0]);
+});
+test('green copper and gold leaf travel with the number of the sheet metal: the domes of the Ansonia were grey', async () => {
+  const { FarMesh } = await import('../src/walk/city/walls.js'), kinds = (bin) => { const b = block(bin), f = buildChunk([{ ...b, crown: { ...b.crown, front: b.crown.front?.map(([kind, o]) => [kind, { ...o, nth: 0 }]) } }], {}), S = new Set(); for (let i = 0; i < f.mesh.n; i++) if (f.mesh.nor[i * 4 + 3] === 6) S.add((f.mesh.bld[i * 2 + 1] >> 8) & 15); return S; }; assert.ok(kinds(1030544).has(8), 'copper on the Ansonia'); assert.ok(kinds(3029665).has(9), 'gold on the library in Brooklyn'); const M = new FarMesh(); M.corner(1, 2, 3, 0, 0, 1, 6 | 0x900, 0, 0, 0, 0, null); assert.equal(M.nor.a[3], 6); assert.equal(M.bld.a[1] & 0xf00, 0x900);
+  const src = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), far = src.slice(src.indexOf('const FAR_FS'), src.indexOf('const NEAR_FS')); assert.match(far, /own==8\)/); assert.match(far, /own==9\)/); assert.match(far, /int kg=own>7\?0:own/, 'neither is taken for a machine on the roof');
+});
+test('a slim tower on a house that nobody lists has windows up to its top, a chimney or a tank has none: the upper half of the Paramount Building was blank', () => {
+  const b0 = block(1, 55), a = b0.solid.ang, up = (part, dz) => { const r = b0.rings[0], c = Math.cos(a), s = Math.sin(a), q = [0, 2, 4, 6].flatMap((i) => { const x = (r[i] - r[0]) * part, y = (r[i + 1] - r[1]) * part; return [x * c + y * s, y * c - x * s]; }), b = { ...b0, H: 55, floors: 15, solid: { ...b0.solid, tiers: dz.map((z) => ({ dz: z, parapet: 0.9, polys: [[{ pts: Float64Array.from(q), on: [-1, -1, -1, -1] }]] })) } }, { n, t, g, up: u } = plan(b, 0, 0, 46).st; return u + g + (n - 1) * t; };
+  assert.ok(up(0.5, [6, 6, 6, 6, 6, 6, 6, 6]) > 95, `${up(0.5, [6, 6, 6, 6, 6, 6, 6, 6])}`); assert.ok(up(0.15, [60]) < 60, 'a chimney'); assert.ok(up(0.5, [8]) < 60, 'the engine house');
+  const e = block(1080846, 27.2); assert.equal(KNOWN[1080846].cut, 27.2); e.H = 27.2; assert.ok(buildChunk([e], {}).tall < 36, 'no strip of the tower next door on the Art Students League');
+});
+test('the vaults of the terminal at the airport are smooth and thin: four leaves, no facets that jump', () => {
+  const M = buildChunk([block(4596981)], {}).mesh; let n = 0, worst = 1; for (let q = 0; q < M.idx.length; q += 3) { const t = [0, 1, 2].map((k) => M.idx[q + k]); if (t.some((i) => M.nor[i * 4 + 3] !== 1 || M.nor[i * 4 + 2] < 20 || M.nor[i * 4 + 2] > 126)) continue; n++; for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) { const u = [0, 1, 2].map((k) => M.nor[t[i] * 4 + k] / 127), v = [0, 1, 2].map((k) => M.nor[t[j] * 4 + k] / 127); worst = Math.min(worst, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]); } } assert.ok(n > 200, `${n} triangles`); assert.ok(worst > 0.5, `${worst}`);
+});
+test('a plate that reaches beyond the end of its wall has true metres on it everywhere: at the library in Brooklyn and at St. John the Divine a corner of the stone turned into black bars', () => {
+  const u = (M, dx) => { M.uv.a.fill(0); FRONTS.rows(M, { row: 0, holds: [], top: 0, b: {} }, { ax: 0, ay: 0, tx: 1, ty: 0, L: 6, top: 20, g: 0 }, { over: 16, h: 10, out: 0.2, dx }); let least = 1e9, most = -1; for (let i = 0; i < 4; i++) { const x = M.pos.a[i * 4] / 50, v = M.uv.a[i * 2] / 100; least = Math.min(least, v - x); most = Math.max(most, v - x); } return [least, most]; };
+  return import('../src/walk/city/walls.js').then(({ FarMesh }) => { for (const dx of [0, -20, 8]) { const [a, b] = u(new FarMesh(), dx); assert.ok(b - a < 0.03, `${dx}: ${a} to ${b}`); } });
+});
+test('St. John the Divine: nothing stands before its rose, no window of the plain wall shows beside it, and no spire is higher than its gable', () => {
+  const F = KNOWN[1082706].front, all = (k) => F.filter(([q]) => q === k).map(([, o]) => o), C = all('cathedral')[0], L = 18.3, X = L * (C.at - 0.5), G = all('gable')[0]; assert.ok(all('rows')[0].h > C.y + C.rose, 'plain stone up to the parapet');
+  for (const o of all('tower')) for (const [x] of o.at) { if ((o.y0 || 0) < C.y + C.rose) assert.ok(Math.abs(x - X) > C.rose + o.r, `a pier at ${x} before the rose`); assert.ok(o.h + o.cap < G.y + G.h - 5, `a spire of ${o.h + o.cap} m`); }
+});
+test('30 Hudson Yards: its east side leans in from the podium to the top in one line, and the prow at its foot is part of it: it stood free, with a gap of up to 20 m', () => {
+  const k = KNOWN[1088961], [, tower, prow] = k.steps[1], at = (p, z) => { const a = []; for (let i = 0; i < p.length; i += 2) a.push(p[i], p[i + 1], z); lean(k, a, 0, p.length / 2, 3, 1); return a.filter((_, i) => i % 3 < 2); }, inside = (r, x, y) => { let q = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) q = !q; return q; };
+  for (const z of [68, 100, 132]) { const T = at(tower, z), P = at(prow, z); assert.ok(inside(T, P[0], P[1]), `the root of the prow lies in the tower at ${z} m`); assert.deepEqual(P.slice(2, 4), prow.slice(2, 4), 'its edge stands upright'); }
+  const east = [68, 186, 304].map((z) => at(tower, z)[2]); assert.ok(Math.abs(east[0] + east[2] - 2 * east[1]) < 0.1 && east[0] - east[2] > 40, `${east}`);
+});
+test('the two slabs of 10 Hudson Yards touch: through a slit of 2 m between them the sky shone from top to bottom', () => {
+  const [, A, B] = KNOWN[1089323].steps[2], line = (x, y) => { let d = 1e9; for (let i = 0, j = A.length - 2; i < A.length; j = i, i += 2) { const ux = A[i] - A[j], uy = A[i + 1] - A[j + 1], t = Math.min(1, Math.max(0, ((x - A[j]) * ux + (y - A[j + 1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(x - A[j] - ux * t, y - A[j + 1] - uy * t)); } return d; }; assert.ok(line(B[0], B[1]) < 0.05 && line(B[2], B[3]) < 0.05, `${line(B[0], B[1])} ${line(B[2], B[3])}`);
+});
+test('the glass under the vaults of the airline terminal stays under them: at the tips, which turn up, it came out through the concrete', () => {
+  for (const low of [false, true]) { const M = buildChunk([block(4596981)], { low }).mesh, T = [], P = (i) => [0, 1, 2].map((k) => M.pos[i * 4 + k] / 50); let n = 0, worst = -1e9; for (let q = 0; q < M.idx.length; q += 3) { const t = [M.idx[q], M.idx[q + 1], M.idx[q + 2]]; if (t.every((i) => M.nor[i * 4 + 3] === 1 && M.nor[i * 4 + 2] > 20 && M.nor[i * 4 + 2] < 127)) T.push(t.map(P)); }
+    for (let i = 0; i < M.n; i++) { if (M.nor[i * 4 + 3] !== 15) continue; const [x, y, z] = P(i); for (const [a, b, c] of T) { const d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(d) < 1e-3) continue; const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d; if (u < 0.02 || v < 0.02 || u + v > 0.98) continue; n++; worst = Math.max(worst, z - (a[2] + (b[2] - a[2]) * u + (c[2] - a[2]) * v)); } } assert.ok(T.length > 100 && n > 20, `${T.length} ${n}`); assert.ok(worst < 0.03, `${worst} m through the vault`); }
+});
+test('a front that stands far before its wall has its glass near its own face: through the windows of the Museum of Modern Art one saw the sky', () => {
+  return import('../src/walk/city/walls.js').then(({ FarMesh }) => { for (const [out, most] of [[2.4, 0.6], [1.4, 0.6], [0.42, 0.42]]) { const M = new FarMesh(); FRONTS.rows(M, { row: 0, holds: [], top: 0, b: {} }, { ax: 0, ay: 9, tx: 1, ty: 0, L: 20, top: 20, g: 0 }, { h: 10, out, rows: [[1, 4, 2, 3, 0]] }); let n = 0; for (let i = 0; i < M.n; i++) if (M.nor.a[i * 4 + 3] === 6) { n++; const d = 9 - M.pos.a[i * 4 + 1] / 50; assert.ok(d < out && out - d < most, `glass at ${d} of ${out}`); } assert.equal(n, 8); } });
+});
+
+test('Two Manhattan West is one plain shaft of glass, 285 m as the city has it: it wore the steps and the three blades of 425 Park Avenue, a mile away', () => {
+  assert.equal(KNOWN[1089694].H, 285); assert.ok(!KNOWN[1089694].steps && !KNOWN[1089694].top); assert.ok(KNOWN[1036505] && !KNOWN[1036505].steps, '425 Park keeps the steps of its survey');
 });

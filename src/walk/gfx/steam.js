@@ -41,7 +41,7 @@ export const BALLF = `uniform sampler2D tBall; uniform highp sampler2D tFar; var
 // x: how much light the lobe gets, y: how much one sees of it
 vec2 ballOf(){ vec3 t=texture2D(tBall,vU).rgb; float a=vF.x*smoothstep(vF.y,vF.y+.42,t.r); if(a<.004) discard;
 #ifdef ROOM
- a*=clamp((texelFetch(tFar,ivec2(gl_FragCoord.xy)>>1,0).r-vF.z)/vF.w,0.,1.); if(a<.004) discard;
+ a*=clamp((texelFetch(tFar,min(ivec2(gl_FragCoord.xy)>>1,textureSize(tFar,0)-1),0).r-1./gl_FragCoord.w)/vF.w,0.,1.); /* its own distance as the picture has it: on a hill the card stands higher than its corners were worked out */ if(a<.004) discard;
 #else
  a*=clamp(vF.w*3.,0.,1.);
 #endif
@@ -52,7 +52,7 @@ export const withRoom = (mesh) => { mesh.onBeforeRender = () => { FARZ.tFar.valu
 export function createBalls({ n, low, order = 8 }) {
   const g = new THREE.InstancedBufferGeometry(), A = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('seat', A); g.setAttribute('look', B); g.instanceCount = 0;
   const m = litSteam(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, defines: low ? {} : { ROOM: 1 }, uniforms: { ...ballUniforms(), uC: { value: new THREE.Color() } }, vertexShader: `attribute vec4 seat, look; varying float vK; ${BALLV}
-    void main(){ vec3 p=seat.xyz; vec4 v=viewMatrix*vec4(p,1.); float a=look.w*6.2831853; gTurn=vec2(cos(a),sin(a)); v.xy+=mat2(gTurn.x,gTurn.y,-gTurn.y,gTurn.x)*position.xy*seat.w; vU=ballAt(position.xy,look.w*37.); vK=look.z; vF=vec4(look.x*smoothstep(.5,2.4,-v.z),look.y,-v.z,${low ? 'ballW(p,v).z+.05' : '.12+seat.w*.7'});
+    void main(){ vec3 p=seat.xyz; vec4 v=viewMatrix*vec4(p,1.); float a=look.w*6.2831853; gTurn=vec2(cos(a),sin(a)); v.xy+=mat2(gTurn.x,gTurn.y,-gTurn.y,gTurn.x)*position.xy*seat.w; vU=ballAt(position.xy,look.w*37.); vK=look.z; vF=vec4(look.x*smoothstep(.5,2.4,-v.z),look.y,-v.z,${low ? '(p.z<-1.?1.:ballW(p,v).z+.05)' /* in a road tunnel the ground lies deeper than 0 */ : '.12+seat.w*.7'});
       /*hill:stand seat.xy*/gl_Position=projectionMatrix*v; }`, fragmentShader: `uniform vec3 uC; varying float vK; ${BALLF} void main(){ vec2 b=ballOf(); gl_FragColor=vec4(uC,b.y); gl_FragColor.rgb*=b.x*vK; }` }));
   const mesh = withRoom(new THREE.Mesh(g, m)); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.visible = false; let k = 0;
   return { mesh, get most() { return n; }, put(x, y, z, r, a, from, c, own) { if (k >= n) return; A.array.set([x, y, z, r], k * 4); B.array.set([a, from, c, own], k * 4); k++; }, done() { g.instanceCount = k; mesh.visible = k > 0; if (k) { for (const q of [A, B]) { q.clearUpdateRanges(); q.addUpdateRange(0, k * 4); q.needsUpdate = true; } } k = 0; }, dispose() { g.dispose(); m.dispose(); } };

@@ -38,8 +38,9 @@ export class Row {
   dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); /* gives the buffers of the places and colours back, which belong to no geometry */ } }
 }
 /** The body as the sun sees it: a finger's width inside the one we see, or it would throw shadows on its own doors. */
-function hollow(lod, by) {
-  const g = new THREE.BufferGeometry(), p = lod.attributes.position, n = lod.attributes.normal, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { a[i * 3] = p.getX(i) - n.getX(i) * by; a[i * 3 + 1] = p.getY(i) - n.getY(i) * by; a[i * 3 + 2] = p.getZ(i) - n.getZ(i) * by; }
+export function hollow(lod, by) {
+  const g = new THREE.BufferGeometry(), p = lod.attributes.position, n = lod.attributes.normal, a = new Float32Array(p.count * 3), at = new Map(), key = (i) => ((Math.round(p.getX(i) * 500) + 8192) * 16384 + Math.round(p.getY(i) * 500) + 8192) * 16384 + Math.round(p.getZ(i) * 500) + 8192 /* one number for a place to 2 mm, cars up to 16 m either way: words took five times as long */; for (let i = 0; i < p.count; i++) { const k = key(i), q = at.get(k) || [0, 0, 0]; q[0] += n.getX(i); q[1] += n.getY(i); q[2] += n.getZ(i); at.set(k, q); }
+  for (let i = 0; i < p.count; i++) { const q = at.get(key(i)), l = by / Math.max(Math.hypot(...q), 0.3); a[i * 3] = p.getX(i) - q[0] * l; a[i * 3 + 1] = p.getY(i) - q[1] * l; a[i * 3 + 2] = p.getZ(i) - q[2] * l; } // corners that several faces share go the same way: each along its own face, the body tore open at every crease, and the sun drew bright scratches on the road under the car
   g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('aAnim', new THREE.BufferAttribute(new Float32Array(1), 1)); /* tells the map seen from above that this moves */ const I = lod.index.array, K = lod.attributes.kit, P = {}, L = []; // what only a cab has on its roof throws none: most cars of the same model carry nothing
   for (const [k, [a, b]] of Object.entries(lod.userData.parts).sort((p, q) => p[1][0] - q[1][0])) { const s = L.length; for (let i = a; i < a + b; i += 3) if (K.getX(I[i]) !== 10) L.push(I[i], I[i + 1], I[i + 2]); P[k] = [s, L.length - s]; }
   g.setIndex(L); g.userData.parts = P; g.boundingSphere = lod.boundingSphere; g.boundingBox = lod.boundingBox; return g;
