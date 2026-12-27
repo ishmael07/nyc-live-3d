@@ -4,14 +4,14 @@ import TABLE from './table.js';
 /** kind → [model, share]. The shares count among the models that are in table.js; one with a share next to nothing only stands in where the others are missing. */
 export const LINES = {
   0: [['mkz', 0.42], ['tesla', 0.24], ['prius', 0.18], ['charger', 0.16]], // private sedans
-  1: [['suv', 0.36], ['wagon', 0.24], ['crv', 0.4]], // compact crossovers
+  1: [['suv', 0.3], ['wagon', 0.2], ['crv', 0.34], ['explorer', 0.16]], // compact crossovers
   2: [['suv', 1]], // the yellow cab of today
   3: [['mkz', 0.5], ['prius', 0.34], ['crown', 0.16]], // yellow sedans, the old kind among them
   4: [['van', 1]], 5: [['truck', 1]], // deliveries
-  6: [['patrol', 1]], // the big black ones
+  6: [['tahoe', 0.46], ['explorer', 0.2], ['rangerover', 0.18], ['patrol', 0.16]], // the big ones, most of them black
   7: [['suv', 1]], // yellow, with a high roof
   8: [['cop', 1]],
-  9: [['pickup', 1], ['patrol', 1e-6]],
+  9: [['f150', 0.52], ['pickup', 0.33], ['cybertruck', 0.15], ['patrol', 1e-6]],
   10: [['wagon', 0.5], ['suv', 0.5]],
   11: [['mini', 1], ['suv', 1e-6]],
   12: [['wagon', 0.45], ['suv', 0.3], ['crv', 0.25]], // low crossovers
@@ -20,7 +20,7 @@ export const LINES = {
   15: [['medic', 1]],
 };
 /** Far away, where a car is a few dozen pixels, one model stands in for its likes: that saves draws. */
-export const LIKE = { tesla: 'mkz', prius: 'mkz', charger: 'mkz', impala: 'crown', wagon: 'suv', crv: 'suv', jeep: 'patrol', pickup: 'patrol' };
+export const LIKE = { tesla: 'mkz', prius: 'mkz', charger: 'mkz', impala: 'crown', wagon: 'suv', crv: 'suv', jeep: 'patrol', pickup: 'patrol', tahoe: 'patrol', explorer: 'suv', rangerover: 'patrol' };
 const spin = (no, k) => (((no * k + 0.137) % 1) + 1) % 1, memo = new Map(), glow = new Map();
 /** Name of the model for car number `no` of kind `t`, or null: then the computed body is all there is. */
 export function modelOf(t, no = 0) {
@@ -33,4 +33,6 @@ export const rowOf = (t, no) => TABLE[modelOf(t, no)] || null;
 export function lampsOf(t, no) {
   const n = modelOf(t, no); let g = glow.get(n); if (g === undefined) { const a = TABLE[n]?.lamps, b = a?.low, c = a?.tail || a?.brake; glow.set(n, (g = b && c ? [b[0] + 0.05, b[1], b[2], c[0] - 0.05, c[1], c[2]] : null)); } return g;
 }
+/** Not painted at all: the angular pickup is bare steel; one in five is wrapped in a colour. */
+export const isSteel = (t, no) => modelOf(t, no) === 'cybertruck' && Math.floor(no) % 5 > 0;
 export { TABLE };

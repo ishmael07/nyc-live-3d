@@ -85,6 +85,9 @@ class Face(Sheet):
         if i is None: q = [('q%d' % i, *p[1:]) for i, p in enumerate(q[-2:] + q + q[:3])]; C, at = curve(q, step); return C[at['q2']:at['q%d' % (len(q) - 3)]]
         C = curve(q[i:] + q[:i + 1], step)[0]; return C[:-1]
     def solve(s): return s
+    def sym(s, g):  # as in Sheet, but the second number may be larger than 9 here
+        if s.kind == 'side' or g.is_empty or g.bounds[0] >= 1e-3: return g
+        g = shapely.intersection(g, shapely.box(-1e-4, -9, 99, 99)); return unary_union([g, shapely.affinity.scale(g, -1, 1, origin=(0, 0))]).buffer(1e-5, join_style='mitre')
     def under(s): return shapely.box(-1e-9, -9, 99, 99)
 class Own(Car):
     def __init__(c, hubs, r, plan, house, z=(.2, 1.7), stiff=.004, step=.016):
