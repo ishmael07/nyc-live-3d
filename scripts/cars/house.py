@@ -72,7 +72,7 @@ class Face(Sheet):
         if s.kind == 'side': x, z = u - 10, v; y = h.Y(x, z); P = h.cast(np.stack([x, y, z], 1), (0, 1., 0), -.5, .01)
         elif s.kind == 'front': x = h.Xf(u, v); P = h.cast(np.stack([x, u, v], 1), (1., 0, 0), -.9, .01)
         elif s.kind == 'rear': x = h.Xr(u, v); P = h.cast(np.stack([x, u, v], 1), (-1., 0, 0), -.6, .01)
-        elif s.kind == 'roof': z = h.Z(v - 10, u); P = h.cast(np.stack([v - 10, u, z], 1), (0, 0, 1.), -.6, .01)
+        elif s.kind == 'roof': z = h.Z(v - 10, u); P = np.stack([v - 10, u, z], 1); P = h.cast(P, (0, 0, 1.), np.where(h.F(P - [0, 0, .035]) < 0, -.035, -.6), .01)  # near the spoiler a plumb line meets the rear window first: that is not the roof
         else: return np.stack([v - 10, u, h.H(v - 10, u)], 1)
         return h.warp(P) if warp and h.warp else P
     def at(s, uv, d=0.):
