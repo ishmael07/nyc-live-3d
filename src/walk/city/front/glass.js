@@ -82,7 +82,7 @@ void shopPane(vec3 body, vec2 q, vec2 l, float w, float to, int rm, float on, fl
     if(uRain>.05&&uUnder<.5){ vec2 g=l*vec2(34.,30.); g.y+=.3*m_vno(vec2(g.x*.4,uTime*.0),98.); vec4 c=m_hs4(floor(g),99.); vec2 f=fract(g)-.5-(c.xy-.5)*.55; float z=.10+.24*c.z, i=length(f*vec2(1.,.8)); if(c.w<uRain*.55&&i<z){ vec2 m=f/z; body=mix(body*1.15+E*.01,body*.6,smoothstep(-.6,.8,m.y)); vec3 T=vec3(-N.y,N.x,0.); n=normalize(n+(T*m.x+vec3(0.,0.,1.)*m.y)*.55); } }
 #endif
   }
-  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=mix(2.*F/(1.+F),4.*F/(1.+3.*F),step(.4,fract(r*7.31))); /* six shops in ten have two panes with air between them, which throw back .14 from the front, the others the one of old, .077 */ vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); float in1=smoothstep(.10,-.10,dot(R,g_wall)); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+mir(R,N,F*(1.-in1))+E*(F*in1*mix(.025,.075,smoothstep(.05,-.25,R.z))); lit(c*1e-3,n,.05,0.,0.,1e3); }
+  float nv=clamp(dot(n,V),.02,1.), F=.04+.96*pow(1.-nv,5.); F=2.*F/(1.+F); vec3 R=reflect(-V,n); if(dot(R,N)<.02) R=normalize(R+N*(.03-dot(R,N))); float in1=smoothstep(.10,-.10,dot(R,g_wall)); vec3 c=body*vec3(.90,.925,.91)*(1.-F)+mir(R,N,F*(1.-in1))+E*(F*in1*mix(.025,.075,smoothstep(.05,-.25,R.z))); lit(c*1e-3,n,.05,0.,0.,1e3); }
 /** Slot 13: glass of a shop bay, slot 20: the side panes of a door that stands back. fl: flags (front/rooms.js), p: place on the wall, sd: a number of the shop. */
 void shopGlass(int slot, int fl, vec2 p, float sd, vec3 V, vec3 N, vec3 T, vec3 B){
   int rm=((fl>>8)&15)|((fl&2)<<3); float on=mix(1.,max(.09,float((fl>>20)&1)),uNight), W=float((fl>>12)&255)*.1, dist=distance(uEyeW,vWpos); vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)), E=gE;
