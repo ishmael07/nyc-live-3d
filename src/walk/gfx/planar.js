@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { liftAt } from '../hills.js';
 
-const SIZE = { high: [640, 360, 2], ultra: [960, 540, 1] }; // width, height, at every how many-th picture
-export const MOST = [60, 150]; // things drawn at most for a shop window and for a pond: they cost the page as much as the card
+const SIZE = { high: [640, 360, 2], ultra: [960, 540, 1] }; // width, height, at every how many-th picture (a pond half as often: its shore stands still)
+export const MOST = [60, 60], TRIS = [Infinity, 150000]; // things and triangles drawn at most for a shop window and for a pond. At the Lake in the park everything in sight was 124 things and 515,000 triangles, nearly as much as the picture itself
 export const REACH = 8, OVER = 90; // metres: how near a shop front has to be, and a pond
 /** The numbers the shaders ask for. uPlaneM: from a place, measured from the eye, into the picture of the mirror. uPlane: the way the mirror faces, how far from the eye it lies. uPlaneK: how much of it is there, 0 window or 1 pond, how far a thing in it usually stands. */
 export const PLANE = { tPlane: { value: null }, uPlaneM: { value: new THREE.Matrix4() }, uPlane: { value: new THREE.Vector4(0, 0, 1, 1e6) }, uPlaneK: { value: new THREE.Vector4(0, 0, 4, 0) } };
@@ -27,10 +27,11 @@ export function lay(out, n, d, slack = 0.02) {
 export function faced(S, x, y, fx, fy) { let best = null, most = 0.25; for (const s of S) { const d = (x - s.x) * s.nx + (y - s.y) * s.ny, side = Math.abs((x - s.x) * s.ny - (y - s.y) * s.nx), at = -(fx * s.nx + fy * s.ny); if (d < 0.2 || d > REACH || side > 9 || at < 0.2) continue; const v = at * (1 - d / (REACH * 1.4)) * (1 - side / 14); if (v > most) { most = v; best = s; } } return best; }
 
 const SIZES = new Map(), BALL = new THREE.Sphere();
-/** Only what can be seen in the mirror stays in the lists, and of that not more than `most` in all: the things that stand largest in it. Lights always stay and do not count. look: what the eye behind the mirror sees, p: where it is. */
-export function few(lists, look, p, most) {
+/** Only what can be seen in the mirror stays in the lists, and of that not more than `most` in all: the things that stand largest in it. Lights always stay and do not count. With a limit for triangles the cheap ones go first and one that does not fit is left out: the far shore on its cards stays, the full leaves of the next tree do not. look: what the eye behind the mirror sees, p: where it is. */
+const cost = (o) => { const g = o.geometry; if (!g) return 0; const n = g.index ? g.index.count : g.attributes.position?.count || 0, d = g.drawRange.count; return (Math.min(n, d) / 3) * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e5) : 1); };
+export function few(lists, look, p, most, tris = Infinity) {
   let lamps = 0; SIZES.clear(); for (const L of lists) { let k = 0; for (const o of L) { let v = 1; if (o.isLight) { v = 2; lamps++; } else if (o.frustumCulled) { if (!look.intersectsObject(o)) continue; BALL.copy(o.boundingSphere || o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); v = Math.min(1, BALL.radius / Math.max(BALL.center.distanceTo(p), 1e-3)); } SIZES.set(o, v); L[k++] = o; } L.length = k; }
-  if (SIZES.size - lamps > most) { const keep = new Set([...SIZES].sort((a, b) => b[1] - a[1]).slice(0, most + lamps).map((a) => a[0])); for (const L of lists) { let k = 0; for (const o of L) if (keep.has(o)) L[k++] = o; L.length = k; } } const n = SIZES.size - lamps; SIZES.clear(); return n;
+  if (SIZES.size - lamps > most || tris < Infinity) { const worth = ([o, v]) => (v > 1 ? 9 : tris < Infinity ? v / (1 + cost(o) / 3e4) : v), keep = new Set(); let room = most + lamps, left = tris; for (const [o] of [...SIZES].sort((a, b) => worth(b) - worth(a))) { if (!room) break; const c = tris < Infinity && !o.isLight ? cost(o) : 0; if (c > left) continue; left -= c; room--; keep.add(o); } for (const L of lists) { let k = 0; for (const o of L) if (keep.has(o)) L[k++] = o; L.length = k; } } const n = SIZES.size - lamps; SIZES.clear(); return n;
 }
 
 export function createPlanar({ walk, view }) {
@@ -50,11 +51,11 @@ export function createPlanar({ walk, view }) {
       // another mirror: the old one goes first
       const same = want === kind && (want < 0 || (wn.dot(n) > 0.999 && Math.abs(wd - d) < 0.05)); if (!same) { on = kind < 0 || now.fresh ? 0 : Math.max(0, on - 0.1); if (!on) { kind = want; n.copy(wn); d = wd; drawn = false; } } else if (kind >= 0) { if (kind === 1) d = wd; on = Math.min(1, on + 0.1); }
       stats.kind = kind; stats.on = on; K.set(kind < 0 ? 0 : on * now.soft, Math.max(kind, 0), kind === 1 ? 70 : Math.max(1, Math.min(REACH, n.dot(cam.position) - d)), 0); if (K.x <= 0) { stats.draws = stats.triangles = 0; if (rt && ++idle > 1800) { rt.dispose(); rt = null; PLANE.tPlane.value = none; drawn = false; } return; } idle = 0;
-      const p = cam.position; PLANE.uPlane.value.set(n.x, n.y, n.z, d - n.dot(p)); if (drawn && now.frame % Q[2]) { PLANE.uPlaneM.value.multiplyMatrices(M2, T.makeTranslation(p.x, p.y, p.z)); return; }
+      const p = cam.position; PLANE.uPlane.value.set(n.x, n.y, n.z, d - n.dot(p)); if (drawn && now.frame % (kind === 1 ? Q[2] * 2 : Q[2])) { PLANE.uPlaneM.value.multiplyMatrices(M2, T.makeTranslation(p.x, p.y, p.z)); return; }
       if (!rt) rt = new THREE.WebGLRenderTarget(Q[0], Q[1], { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: true });
       eye.fov = cam.fov * (kind === 1 ? 1.12 : 1.04); eye.aspect = cam.aspect; eye.near = 0.1; eye.far = kind === 1 ? 2500 : 90; eye.updateProjectionMatrix(); behind(cam, n, d, eye); lay(eye, n, d); M2.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse); town.projectionMatrix.copy(M2); town.projectionMatrixInverse.copy(M2).invert(); PLANE.uPlaneM.value.multiplyMatrices(M2, T.makeTranslation(p.x, p.y, p.z));
       solid.length = far.length = 0; for (const o of now.flat.solid) if (o.isLight || keeps(o)) solid.push(o); if (kind === 1) for (const o of now.flatC.solid) if (o.isLight || keeps(o)) far.push(o);
-      stats.things = few(BOTH, look2.setFromProjectionMatrix(M2), eye.position, MOST[kind]);
+      stats.things = few(BOTH, look2.setFromProjectionMatrix(M2), eye.position, MOST[kind], TRIS[kind]);
       const at = W.uEyeW.value.clone(), c0 = r.getClearColor(was), a0 = r.getClearAlpha(), i = r.info.render; PLANE.tPlane.value = none; W.uEyeW.value.copy(eye.position); r.setRenderTarget(rt); r.setClearColor(0x000000, -1); r.clear(true, true, false); stats.draws = stats.triangles = 0;
       const pass = (scene, list, cam1) => { if (!list.length) return; const kids = scene.children; scene.children = list; try { r.render(scene, cam1); } finally { scene.children = kids; } stats.draws += i.calls; stats.triangles += i.triangles; now.count(r); }; pass(now.scene, solid, eye); pass(now.citys, far, town);
       W.uEyeW.value.copy(at); r.setClearColor(was, a0); PLANE.tPlane.value = rt.texture; drawn = true;

@@ -135,13 +135,13 @@ void main(){
     if(uPastOn>.5&&flat1<1.){ for(int k=0;k<2;k++){ vec3 r=reflect(-V,normalize(vec3(-g+vd*(k==0?-.45:1.)*sg,1.))); r.z=max(abs(r.z),.006); if(r.z>.75) continue; float l=reach(P,normalize(r),z0); if(k==0) L0=l; else L1=l; if(sg<.012){ L1=L0; break; } } }
     float lod=mix(1.2,.6,uDark)+clamp(log2(sg*20.),0.,3.); for(int i=0;i<RAYS;i++){ float a=bell((float(i)+j0)/float(RAYS)), b=bell((fract(float(i)*.618+.31)*float(RAYS-1)+j1)/float(RAYS)); vec3 n=normalize(vec3(-g+(vd*a+vs*b)*sg,1.)); float c0=dot(n,V); if(c0<=.004) continue; vec3 r=reflect(-V,n); if(r.z<.004) r.z=.004+abs(r.z)*.5; r=normalize(r);
       vec3 c=litAll(textureLod(uEnvC,r,lod).rgb,r), sk=skyAt(r); c=mix(c,sk,smoothstep(.30,.75,r.z)); c=mix(c,sk,max(smoothstep(.03,.14,r.z)*smoothstep(260.,900.,dist),uPastOn*smoothstep(50.,260.,dist)*(1.-.4*smoothstep(.3,.05,r.z)*(1.-uDark)))); /* the panorama shows the street round the player: far out the water has other neighbours */ c=min(c,mix(vec3(90.),sk*2.5+.10,uDark*smoothstep(30.,140.,dist))); /* the lamps round the walker do not shine in water far off */
-      float l=i*2<RAYS?(L0>0.?L0:L1):(L1>0.?L1:L0); float known=0.; if(l>0.){ vec4 h=seen(P+r*l); c=mix(c,h.rgb,h.a); known=h.a; } if(uPastOn>.5&&known<1.&&flat1<1.&&r.z<.45){ float un; vec4 h=away(P,r,z0,un); h.a*=1.-known; c=mix(c,h.rgb,h.a);
+      float l=i*2<RAYS?(L0>0.?L0:L1):(L1>0.?L1:L0); float known=0.; vec4 aw=vec4(0.); if(l>0.){ vec4 h=seen(P+r*l); c=mix(c,h.rgb,h.a); known=h.a; } if(uPastOn>.5&&known<1.&&r.z<.45){ float un; vec4 h=away(P,r,z0,un); aw=h; h.a*=1.-known; c=mix(c,h.rgb,h.a);
 #ifdef POND
         un*=1.-known; if(un>0.){ float a=atan(r.y,r.x), top=.15+.09*vno(vec2(a*9.,3.))+.05*vno(vec2(a*31.,7.)); c=mix(c,volE(P+vec3(0.,0.,3.),vec3(-r.xy,.2))*mix(vec3(.013,.017,.008),vec3(.05,.047,.043),clamp(uSnow+uIce,0.,1.)),un*(1.-smoothstep(top-.05,top+.05,r.z))); } /* where the picture says nothing: around a pond in a park stand trees */
 #endif
       }
 #ifdef POND
-      if(flat1>0.){ vec4 h=inPlane(P-uEyeW,r,uPlaneK.z); c=mix(c,mix(sk,h.rgb,h.a),flat1); } // what it leaves open is sky
+      if(flat1>0.){ vec4 h=inPlane(P-uEyeW,r,uPlaneK.z); c=mix(c,mix(mix(sk,aw.rgb,aw.a),h.rgb,h.a),flat1); } // what it leaves open is the tree that was too dear to draw twice, as the last picture shows it in that direction, or sky
 #endif
  c+=max(c-sk*1.4-.02,0.)*.35*uDark; c*=min(1.,mix(90.,mix(3.2,1.3,smoothstep(80.,600.,dist)),uDark)/max(max(c.r,max(c.g,c.b)),1e-3)); /* held back as a whole: every lamp keeps its colour */
       float f=.02+.98*pow(1.-min(c0,1.),5.); m+=c*f*c0; F+=f*c0; W0+=c0; } m/=W0; F/=W0; }
