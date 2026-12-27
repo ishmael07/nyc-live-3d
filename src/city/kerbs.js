@@ -56,7 +56,12 @@ varying vec3 vW; varying vec2 vUv; varying vec4 vCoat; varying float vA, vS; uni
 void main(){
   float t=texture2D(uTwigs,vUv).r, a=clamp(t*(1.-.45*smoothstep(60.,400.,distance(uEye,vW))),0.,.62)*vA*uOpacity; if(a<.02) discard; float dist=distance(uEye,vW);
   vec3 alb=mix(vec3(.060,.049,.040),vec3(.105,.090,.075),vS); alb=mix(alb,vec3(.74,.74,.74),uCover.x*.62); alb=mix(alb,alb*.6,uCover.y);
-  float sh=mix(.35,1.,shadowAt(vW+uSun*4.,.0015)); vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.8+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
+#ifdef HQ
+  float sh=mix(.35,1.,shadowAt(vW+uSun*4.,.0015));
+#else
+  float sh=.85; // a phone: twigs do not ask whether a house stands before the sun
+#endif
+  vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.8+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
@@ -200,8 +205,8 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     /** Another day: new coats from the worker. */
     dress(t, coat) { t.coat.set(coat); api.leaves(t); },
     /** s: how high the trees have grown out of the ground, seen: is the tile in the picture, d: metres to it, cast: does it throw shadows. */
-    trees(t, s, seen, d, cast) { if (!t.tm) return; if (t.stood !== s) { t.stood = s; for (const m of t.tm) wear(m, t, s); } const v = seen && s > 0; t.level = d < (t.level === 0 ? 700 : 580) * near ? 0 : d < (t.level < 2 ? 1700 : 1450) * near ? 1 : 2; const all = d < (hq ? 420 : 160); /* a bare tree has a round trunk only near by, farther off its picture has one */ t.tm[0].geometry.instanceCount = all ? t.coat.length / 4 : t.crowns; for (let k = 0; k < 3; k++) t.tm[k].visible = v && k === t.level && (t.full || (k < 1 && all)); t.tm[3].visible = v && t.bare; if (t.tm[4]) t.tm[4].visible = s > 0 && cast && t.full; },
-    street(t, seen, d, lit, cars, posts) { if (t.lm) { t.lm[0].visible = t.lm[1].visible = seen && lit && (hq || d < 1500); t.lm[2].visible = seen && posts && d < 900; } if (t.cm) t.cm.visible = seen && cars; },
+    trees(t, s, seen, d, cast) { if (!t.tm) return; if (t.stood !== s) { t.stood = s; for (const m of t.tm) wear(m, t, s); } const v = seen && s > 0; t.level = d < (t.level === 0 ? 700 : 580) * near ? 0 : d < (t.level < 2 ? 1700 : 1450) * near ? 1 : 2; const all = d < (hq ? 420 : 160); /* a bare tree has a round trunk only near by, farther off its picture has one */ t.tm[0].geometry.instanceCount = all ? t.coat.length / 4 : t.crowns; for (let k = 0; k < 3; k++) t.tm[k].visible = v && k === t.level && (t.full || (k < 1 && all)); t.tm[3].visible = v && t.bare && (hq || d < 1400); if (t.tm[4]) t.tm[4].visible = s > 0 && cast && t.full; },
+    street(t, seen, d, lit, cars, posts) { if (t.lm) { t.lm[0].visible = t.lm[1].visible = seen && lit && (hq || d < 1300); t.lm[2].visible = seen && posts && d < (hq ? 900 : 450); } if (t.cm) t.cm.visible = seen && cars; },
     drop(t) { if (t.tm) { free(t.tm.slice(0, 1), G.fine); free([t.tm[1], ...t.tm.slice(4)], G.mid); free([t.tm[2]], G.speck); free([t.tm[3]], hq ? G.bare : G.flat); } if (t.lm) { free(t.lm.slice(0, 2), G.quad); free([t.lm[2]], G.post); } if (t.cm) free([t.cm], G.car); t.tm = t.lm = t.cm = t.trees = t.coat = t.lamps = t.cars = null; },
     dispose() { for (const m of Object.values(mat)) m.dispose(); for (const g of Object.values(G)) g.dispose(); own.uTwigs.value?.dispose(); },
   };

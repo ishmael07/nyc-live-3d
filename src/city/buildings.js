@@ -23,7 +23,7 @@ const LEVELS = [
 ].map((l, i) => ({ ...l, z: SIZES[i].z, extent: SIZES[i].extent, file: 'houses.pmtiles' }));
 const Q = {
   high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 3000, maxTrees: 16, cars: 1700, fine: 1300, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
-  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [900, 1900, 1.5]], max: [24, 10, 12], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
+  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [750, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
