@@ -30,6 +30,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const byDist = (a, b) => (a.want ? a.d * 0.85 : a.d) - (b.want ? b.d * 0.85 : b.d), byNeed = (a, b) => a.li - b.li || a.d - b.d, byAge = (a, b) => a.used - b.used;
+/** White streets light the walls from below: so much more light comes back from the ground when snow lies all over (0.75 of it instead of 0.2, as in src/walk/gfx/volume.js; about half of the ground lies in the sun), and it is no longer brown. */
+export const SNOWLIT = [0.56, 0.57, 0.60]; const tone = new THREE.Color();
 const FADE = 0.45, SHADOW_FADE = 0.35, OPACITY_MS = 350, SLICE = 1 << 18; // seconds, seconds, ms, bytes
 
 export function createBuildings({ map, env, quality = 'high', season = 'auto', water = true, dataUrl = base() }) {
@@ -265,7 +267,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (opacity !== opTo) { const k = Math.min(1, (t0 - opAt) / OPACITY_MS); opacity = k >= 1 ? opTo : opFrom + (opTo - opFrom) * k * k * (3 - 2 * k); busy = true; }
     U.uOpacity.value = opacity;
     if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
-    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
+    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); { const day = 1 - env.night, c = U.uSunCol.value, l = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; c.lerp(tone.setRGB(l, l, l), 0.6 * day * (1 - env.golden)); /* the white of the picture lies near the sun, as on foot (whiteOf() in src/walk/gfx/atmo.js): grey stone at noon is grey, not tan */ U.uGround.value.copy(env.groundColor).lerp(tone.setRGB(...SNOWLIT), U.uCover.value.x * day); } U.uFog.value.copy(env.fogColor);
     if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity, env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night); // on foot the weather sets how far one sees
     ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
     light(zoom);
