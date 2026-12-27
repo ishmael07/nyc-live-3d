@@ -35,6 +35,7 @@ import { createPanel, isSBS, esc } from './ui/panel.js';
 import { createDip } from './ui/dip.js';
 import { year } from './year.js';
 import { ask, everyPicture, quiet } from './every.js';
+import { createNear } from './near/index.js';
 import { createClock } from './walk/steady.js';
 
 const BASE = new URL('./', location.href.split('#')[0].split('?')[0]).href;
@@ -50,7 +51,7 @@ const quality = params.get('q') || chosen || pictureFor({ kind: power.kind, phon
 let toastT; function toast(m, ms = 4200) { const t = $('toast'); t.textContent = m; t.hidden = false; t.onclick = null; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
 async function boot() {
-  let walk = null, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
+  let walk = null, near = null /* the world of the walk under the camera of the map: near/index.js */, wanted = false; // the on-foot mode, loaded when first used; wanted: false again once something else was chosen while it was still on its way
   const stay = createStay({ where: () => (walk?.active ? { at: [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1], light: lighting.mode, sky: walk.weather.held } : null) });
   addEventListener('pagehide', stay.leave); addEventListener('pageshow', (e) => { if (e.persisted) stay.returned(); });
   const lighting = { get mode() { return daytime.light; } }; { const v = stay.kept?.light || params.get('light'); if (v) daytime.show(v); } daytime.on(() => relight()); // the clock of the light: walk/daytime.js
@@ -203,7 +204,7 @@ async function boot() {
     walk?.relight();
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views. Nobody on foot sees through the street.
-  const cityVisible = () => { const t = below(), r = !!real?.shown, see = ug && !walk?.active; struct.setUnderground(see); buildings.setOpacity(see ? 0.14 : 1); buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active; };
+  const cityVisible = () => { const t = below(), r = !!real?.shown, see = ug && !walk?.active; struct.setUnderground(see); buildings.setOpacity(see ? 0.14 : 1); buildings.setVisible(!t && !r); struct.group.visible = !t && (!r || !!ride?.active); entrances.setVisible(!t && !r); parked.visible = !t && !r && !walk?.active && !near?.on; };
   const tunnel = createTunnel(net, env, looks.look, looks.routes, plats, (id, d, now) => live.arrivals([id], 60).filter((x) => !x.last && x.t > now - 15 && net.platformOf(id, x.trip.dir, x.trip.stops[x.away + 1]?.id, x.trip.stops[x.away - 1]?.id) === d).slice(0, 2).map((x) => ({ r: x.trip.route, m: Math.max(0, Math.floor((x.t - now + 15) / 60)), to: net.stops[x.dest]?.n || '' })));
   const hud = $('ride'); let hidden = [];
   ride = createRide({ map, sc, net, tunnel, clock: () => live.now(), trainOf: (id) => live.trains.get(id), lengthOf: (t) => { const f = fleetOf(t); return f.cars * CAR_CLASSES[f.cls].len; },
@@ -227,6 +228,8 @@ async function boot() {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && ride.active) { e.stopImmediatePropagation(); dip(() => ride.stop()); } }, true);
   sc.addModule({ group: tunnel.group });
   [buildings, struct, entrances, parked, actors, vehicles, markers].forEach((m) => sc.addModule(m.group ? m : { ...m, group: m.group }));
+  const linesOf = linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, o: f.properties.o, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), flatShapes = new WeakMap();
+  near = createNear({ map, sc, live, markers, quality, rung: () => [gov.lines, gov.cut], param: params.get('near'), load: () => loadWalk(), may: () => !ride.active && !real?.shown && !ug && !below() && !document.hidden, lines: linesOf, shown: () => ({ line: lineColor, bus: brq }), shapes: (id) => (bus.loadShape(id).list || []).map((s) => { let p = flatShapes.get(s); if (!p) flatShapes.set(s, (p = s.ll.flatMap((c) => toLocal(c[0], c[1])))); return p; }) }); sc.addModule(near); // last: everything that moves has its place
 
   // ------------------------------------------------------------------ map layers
   const W = ['interpolate', ['exponential', 1.35], ['zoom'], 9, 1.3, 11, 2.2, 13, 3.6, 15, 5, 17, 7, 20, 14];
@@ -316,7 +319,7 @@ async function boot() {
   const chance = createRoom({ store: localStorage, gauge: (n) => walk?.view.gauge(n), then: () => { const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight; return Math.min(CAP.ultra, w * h * sharpness('ultra', devicePixelRatio, w, h) ** 2); }, name: () => walk?.view.card || '', ask: () => { toast('This computer has room for a finer picture. Tap here for the picture "Best".', 12000); $('toast').onclick = () => setGraphics('ultra'); } });
   // on foot the picture follows the card (walk/gfx/govern.js); only when an even 30 is out of reach with the lightest one is the next lighter setting offered, and never taken by itself in the middle of the street
   const fixed = params.get('pace') === '0', gov = createGovernor({ rungs: RUNGS[quality], start: power.start, top: power.top, told() { if (quality === 'low') return; if (quality === 'ultra') chance.never(); const less = quality === 'ultra' ? 'high' : 'low'; toast(`Running slowly? Tap here for the picture "${nameOf(less)}".`, 12000); $('toast').onclick = () => setGraphics(less); } });
-  let onFoot = false, begun = false, rate = null; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), busy: () => map.isMoving() });
+  let onFoot = false, begun = false, rate = null; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: map.getPixelRatio(), setRatio: (v) => map.setPixelRatio(v), busy: () => map.isMoving() || !!near?.on });
   /** Once for every turn of the screen. → draw a picture in this one? */
   const pace = (t) => {
     const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); gov.hold(1500); rate?.on(w); } if (fixed) return true; if (!w) { pacer.frame(t); return true; }
@@ -381,11 +384,12 @@ async function boot() {
   // ------------------------------------------------------------------ on foot
   let walkLoading = null;
   function noWalk() { if (wanted && !walk?.active) $('toast').hidden = true; wanted = false; }
+  /** The walk, made but not entered; also for looking at it from above (near/index.js). */
+  const loadWalk = () => (walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) daytime.show(v); return lighting.mode; }, lines: linesOf, graphics: setGraphics, onExit: () => { wanted = false; panel.snap(1); panel.render(); }, gaveUp: () => { wanted = false; } })).then((w) => { const enter = w.enter; w.enter = (to) => { if (wanted || w.active) enter(to); }; return (walk = w); }).catch((e) => { walkLoading = null; throw e; }));
   const startWalk = (at) => {
     if (real?.shown) { $('v-real').checked = false; $('v-real').onchange({ target: $('v-real') }); } if (ride.active) ride.stop(); openView(false); app.following = null;
-    wanted = true; toast('Getting ready to walk', 60000);
-    walkLoading ||= import('./walk/index.js').then((m) => m.createWalk({ ...app, map, sc, env, quality, base: BASE, buildings, entrances, struct, vehicles, tunnel, relight, cityVisible, dip, toast, looks, fleetOf, trainDraw, busModelFor, busModel, bulletSVG, drawBullet, clock: () => live.now(), sound: () => sound, setSound: (v) => setSound(v), lightNow: () => lightDate().getTime(), lightMode: (v) => { if (v) daytime.show(v); return lighting.mode; }, lines: linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), graphics: setGraphics, onExit: () => { wanted = false; panel.snap(1); panel.render(); }, gaveUp: () => { wanted = false; } })).then((w) => { const enter = w.enter; w.enter = (to) => { if (wanted || w.active) enter(to); }; return (walk = w); });
-    return walkLoading.then(() => { if (walk.active) $('toast').hidden = true; if (!wanted || walk.active) return walk; const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at && !at[3]) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; wanted = false; toast(navigator.onLine === false ? 'No connection. Walking needs the internet.' : 'Walking could not start on this device'); });
+    wanted = true; if (!near.on) toast('Getting ready to walk', 60000);
+    return loadWalk().then(() => { if (walk.active) $('toast').hidden = true; if (!wanted || walk.active) return walk; const o = app.following && app.object(app.following), c = map.getCenter(), p = at || (o ? (o.pos || [o.x, o.y]) : toLocal(c.lng, c.lat)); $('toast').hidden = true; const to = { x: p[0], y: p[1], heading: at?.[2] ?? ((90 - map.getBearing()) * Math.PI) / 180 }; if (at && !at[3]) dip(() => walk.enter(to)); else walk.begin(to); return walk; }).catch((e) => { console.error(e); walkLoading = null; wanted = false; toast(navigator.onLine === false ? 'No connection. Walking needs the internet.' : 'Walking could not start on this device'); });
   };
   $('t-walk').onclick = () => startWalk(); app.walk = startWalk;
   if (stay.kept) { const { at, sky } = stay.kept; wanted = true; map.once('idle', () => { if (wanted) startWalk(at).then((w) => sky && w?.weather.set(sky)); }); } else back.sync(); // back to the same corner after the page had to load again
@@ -425,7 +429,7 @@ async function boot() {
   }; tick(); });
   $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 700);
   if (import.meta.env.PROD) { watchVersion(BASE, (go) => { toast('A newer version is ready. Tap here to load it', 20000); $('toast').onclick = go; }); setTimeout(tidy, 8000); }
-  window.__app = { get real() { return real; }, get walk() { return walk; }, startWalk, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
+  window.__app = { near, get real() { return real; }, get walk() { return walk; }, startWalk, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
 }
 boot().catch((e) => { console.error(e); $('bootmsg').textContent = /webgl/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off' : `Could not start: ${e.message}. Reload to try again.`; });
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

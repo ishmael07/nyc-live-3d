@@ -15,6 +15,7 @@ Every New York City subway train and bus, moving on a 3D map of the city, in the
 - **Shops**: 86,600 shops, restaurants and bars stand behind their own fronts with their real names as plain lettering, from Overture Maps Places (CDLA Permissive 2.0; it includes places from Foursquare, Apache 2.0, AllThePlaces, CC0, and Microsoft), NYC Open Data (storefront register, restaurant inspections, licensed premises), New York State (food stores, liquor licences), modified. The register also says how many fronts of a house are empty. A front that no list knows gets a made-up name that fits the street; practices and agents show their trade, not a name. The interiors, the words on the panes and the goods on the sidewalk are made up. `python3 scripts/shops/fetch.py && node scripts/11_shops.mjs` makes the 2 MB file.
 - **Bike share**: 873 stations at their crossings from NYC Open Data (DOT, bike share inspections until March 2020, `scripts/12_docks.py`); where the operator's open feed (GBFS) answers, today's stations and their number of bikes take over. No connection with the operator.
 - **Walk mode** (the walking figure, or the phone's own controls on a touch screen): explore the streets on foot, go down into stations, and board the live trains and buses. It has a minimap, walking and subway directions, and a phone with maps, train times, cabs, camera, weather, time of day and settings. Pedestrians, street traffic and the Times Square adverts are made up; trains and buses are the live ones.
+- **Close to the ground** the map shows the same city as walk mode, with its houses, cars, light and weather; pressing Walk flies down into it. Not on the low picture setting, with little memory, in data-saving mode or where it turns out too slow. `?near=0` switches it off.
 - If the live subway feed can't be reached, the app shows the regular timetable and says so.
 
 ## Run it
@@ -46,6 +47,7 @@ Put the address it prints into `BUS_RELAY` in `src/config.js` and push. With `np
 | `src/vehicles/` | car and bus models, fleet tables with sources |
 | `src/city/` | map style, buildings, water, landmarks |
 | `src/ui/` | panel, search, bullets |
+| `src/near/` | the map close to the ground: the world of the walk under the map's camera |
 | `relay/` | the bus feed relay |
 | `scripts/` | builds everything in `public/data` |
 

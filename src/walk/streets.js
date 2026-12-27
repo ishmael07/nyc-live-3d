@@ -147,6 +147,7 @@ export function createStreets({ quality, base, pits = [], land = null }) {
       for (const [key, c] of chunks) { const [ox, oy] = chunkOrigin(c.i, c.j); if (Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)) > R * 1.25 + 20) drop(key, c); }
       homeTiles = new Set(); for (const dx of [-260, 260]) for (const dy of [-260, 260]) { const [tx, ty] = tileAt(x + dx, y + dy); homeTiles.add(`${tx}/${ty}`); wantTile(tx, ty); } if (tiles.size > 9) for (const key of tiles.keys()) if (!homeTiles.has(key)) { tiles.delete(key); api.version++; }
     },
+    /** Lets go of everything; the next update asks anew. */ forget() { for (const [k, c] of [...chunks]) drop(k, c); ready.length = told.length = 0; lx = 1e9; tidied = -1; },
     setSeason(bare) { G.uWinter.value = bare; },
     dispose() { for (const [k, c] of [...chunks]) drop(k, c); workers.forEach((w) => w.terminate()); painter.terminate(); surf.dispose(); noi.dispose(); film?.dispose(); for (const l of pool) l.ground.dispose(); },
   };
