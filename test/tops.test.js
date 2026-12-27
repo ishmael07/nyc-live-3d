@@ -128,6 +128,9 @@ test('30 Hudson Yards: its east side leans in from the podium to the top in one 
 test('the two slabs of 10 Hudson Yards touch: through a slit of 2 m between them the sky shone from top to bottom', () => {
   const [, A, B] = KNOWN[1089323].steps[2], line = (x, y) => { let d = 1e9; for (let i = 0, j = A.length - 2; i < A.length; j = i, i += 2) { const ux = A[i] - A[j], uy = A[i + 1] - A[j + 1], t = Math.min(1, Math.max(0, ((x - A[j]) * ux + (y - A[j + 1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(x - A[j] - ux * t, y - A[j + 1] - uy * t)); } return d; }; assert.ok(line(B[0], B[1]) < 0.05 && line(B[2], B[3]) < 0.05, `${line(B[0], B[1])} ${line(B[2], B[3])}`);
 });
+test('a front that stands far before its wall has its glass near its own face: through the windows of the Museum of Modern Art one saw the sky', () => {
+  return import('../src/walk/city/walls.js').then(({ FarMesh }) => { for (const [out, most] of [[2.4, 0.6], [1.4, 0.6], [0.42, 0.42]]) { const M = new FarMesh(); FRONTS.rows(M, { row: 0, holds: [], top: 0, b: {} }, { ax: 0, ay: 9, tx: 1, ty: 0, L: 20, top: 20, g: 0 }, { h: 10, out, rows: [[1, 4, 2, 3, 0]] }); let n = 0; for (let i = 0; i < M.n; i++) if (M.nor.a[i * 4 + 3] === 6) { n++; const d = 9 - M.pos.a[i * 4 + 1] / 50; assert.ok(d < out && out - d < most, `glass at ${d} of ${out}`); } assert.equal(n, 8); } });
+});
 
 test('Two Manhattan West is one plain shaft of glass, 285 m as the city has it: it wore the steps and the three blades of 425 Park Avenue, a mile away', () => {
   assert.equal(KNOWN[1089694].H, 285); assert.ok(!KNOWN[1089694].steps && !KNOWN[1089694].top); assert.ok(KNOWN[1036505] && !KNOWN[1036505].steps, '425 Park keeps the steps of its survey');
