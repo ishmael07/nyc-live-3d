@@ -315,10 +315,10 @@ def renew():
     setup(); d = f'{OWN}rec-new/'; os.makedirs(d, exist_ok=True); F = S['F']; A = set()
     for i, c in F.new.items():
         b = F.b[i]; x, y = tile_of(np.array([b['x0'] - 35, b['x1'] + 35]), np.array([b['y1'] + 35, b['y0'] - 35])); A |= {(q, w) for q in range(x[0], x[1] + 1) for w in range(y[0], y[1] + 1)}
-    A = sorted(A & set(F.at)); log(len(A), 'tiles to build'); rec = lambda k: pickle.load(open(next(p for p in (f'{d}{k[0]}_{k[1]}.pkl', f'{OWN}rec/{k[0]}_{k[1]}.pkl') if os.path.exists(p)), 'rb')) if k in F.at else []
+    A = sorted(A & set(F.at)); log(len(A), 'tiles to build'); rec = lambda k: take(next(p for p in (f'{d}{k[0]}_{k[1]}.pkl', f'{OWN}rec/{k[0]}_{k[1]}.pkl') if os.path.exists(p))) if k in F.at else []
     for n, k in enumerate(A):
         if os.path.exists(f'{d}{k[0]}_{k[1]}.pkl'): continue
-        _, v = records(k); pickle.dump(v, open(f'{d}t', 'wb'), 4); os.replace(f'{d}t', f'{d}{k[0]}_{k[1]}.pkl')
+        _, v = records(k); put(f'{d}{k[0]}_{k[1]}.pkl', v)
         if n % 20 == 19: log(n + 1, 'of', len(A))
     big = {}
     def reaching(k):
@@ -340,17 +340,17 @@ def main(a):
             for r in v:
                 if r['area'] > 900:
                     for q in reach(r, k): extra[q].append({**r, 'flags': r['flags'] | 1 << 15})
-            if k in set(keys): pickle.dump(v, open(f'{d}{k[0]}_{k[1]}.pkl', 'wb'), 4)
+            if k in set(keys): put(f'{d}{k[0]}_{k[1]}.pkl', v)
             if i % 20 == 19: log(i + 1, 'of', len(near), 'tiles,', done, 'buildings')
     if os.environ.get('TILES'):
         for k in sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} - set(keys)):
             if not os.path.exists(f'{d}{k[0]}_{k[1]}.pkl'): continue
-            for r in pickle.load(open(f'{d}{k[0]}_{k[1]}.pkl', 'rb')):
+            for r in take(f'{d}{k[0]}_{k[1]}.pkl'):
                 if r['area'] > 900:
                     for q in reach(r, k): extra[q].append({**r, 'flags': r['flags'] | 1 << 15})
     size = collections.Counter(); files = {'m': {}, 'x': {}}; num = collections.Counter()
     for k in keys:
-        rec = pickle.load(open(f'{d}{k[0]}_{k[1]}.pkl', 'rb')); raw, bl = pack.encode(rec + extra[k], *corner(*k)); f = what if what in BORO else 'm' if k in man else 'x'; files.setdefault(f, {})[k] = gzip.compress(raw, 9, mtime=0); num[f] += len(rec)
+        rec = take(f'{d}{k[0]}_{k[1]}.pkl'); raw, bl = pack.encode(rec + extra[k], *corner(*k)); f = what if what in BORO else 'm' if k in man else 'x'; files.setdefault(f, {})[k] = gzip.compress(raw, 9, mtime=0); num[f] += len(rec)
         for q, v in bl.items(): size[q] += len(gzip.compress(v, 6)) - 20
     if what in BORO:                       # a borough with measured roofs gets a file of its own, and its tiles leave solids-x: no file grows past 45 MB
         from pmtiles.reader import all_tiles
@@ -358,7 +358,7 @@ def main(a):
     log('bytes per building by block:', {q: round(v / sum(num.values()), 2) for q, v in size.most_common()})
     for q, o in files.items():
         if o: z = write(q, o); log(f'solids-{q}: {len(o)} tiles, {z / 1e6:.2f} MB, {num[q]} buildings, {z / num[q]:.1f} bytes each, largest tile {max(map(len, o.values())) / 1e3:.0f} KB')
-    if os.environ.get('FIXTURES'): fixtures([r for k in keys if 9646 < k[0] < 9651 and 12313 < k[1] < 12319 for r in pickle.load(open(f'{d}{k[0]}_{k[1]}.pkl', 'rb'))])
+    if os.environ.get('FIXTURES'): fixtures([r for k in keys if 9646 < k[0] < 9651 and 12313 < k[1] < 12319 for r in take(f'{d}{k[0]}_{k[1]}.pkl')])
 def fixtures(rec):
     """the two test boxes as one tile-sized square each (not a real tile address) -> test/fixtures/solids-{v,m}.bin + .json"""
     for n, (x0, y0) in dict(v=(-2050., -1310.), m=(-890., 1315.)).items():

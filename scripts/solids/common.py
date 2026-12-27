@@ -25,6 +25,11 @@ def kept(name, make, *src):
     v = make(); os.makedirs(OWN, exist_ok=True)
     with open(f + f'.{os.getpid()}', 'wb') as o: pickle.dump(v, o, 4)
     os.replace(f + f'.{os.getpid()}', f); return v
+def put(f, v):
+    """records of a tile, packed: 0.3 GB for the whole city instead of 1.3"""
+    with open(f + '.t', 'wb') as o: o.write(gzip.compress(pickle.dumps(v, 4), 1))
+    os.replace(f + '.t', f)
+def take(f): d = open(f, 'rb').read(); return pickle.loads(gzip.decompress(d) if d[:2] == b'\x1f\x8b' else d)
 def num(v, d=0.):
     try: return float(v)
     except (TypeError, ValueError): return d
