@@ -104,9 +104,9 @@ attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform 
 void main(){
   q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
-  float r=mix(mix(17.,20.,wide),11.,park); vA=uLit.y*mix(mix(.58,.50,wide),.42,park);
+  float r=mix(mix(17.,20.,wide),11.,park); vA=uLit.y*mix(mix(.86,.72,wide),.52,park);
 #ifndef HQ
-  r*=.62; vA*=1.3; // a phone: the pools do not lie on top of each other
+  r*=.62; vA*=1.15; // a phone: the pools do not lie on top of each other
 #endif
   vec3 p=o+vec3(position.xy*r,.12);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
