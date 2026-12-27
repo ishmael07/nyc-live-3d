@@ -136,7 +136,7 @@ function built(b, steps) {
 /** Puts right what the record of a well-known house says. */
 export function amend(b) {
   const k = KNOWN[b.bin]; if (!k) return b; if (k.type) b.type = TYPES.indexOf(k.type); for (const f of ['wall', 'trim', 'corn', 'floors', 'bays', 'two', 'split', 'roof']) if (k[f] !== undefined) b[f] = k[f]; if (k.wall !== undefined && k.two === undefined && b.two && b.two === b.wall) b.two = b.split = 0;
-  const S = b.solid; if (k.top || k.front) b.crown = { top: k.top, front: k.front }; if (k.steps) built(b, k.steps); else if (k.H) { const f = k.H / (b.H + (S ? S.tiers.reduce((a, t) => a + t.dz, 0) : 0)); b.H *= f; if (S) { b.solid = { ...S, tiers: S.tiers.map((t) => ({ ...t, dz: t.dz * f })), objects: S.objects.map((o) => ({ ...o, z0: o.z0 * f, top: o.top * f })) }; } }
+  const S = b.solid; b.round = k.round; if (b.H + (S ? S.tiers.reduce((a, t) => a + t.dz, 0) : 0) > 45) b.open = true; /* a tower has windows on all sides above its neighbours */ if (k.top || k.front) b.crown = { top: k.top, front: k.front }; if (k.steps) built(b, k.steps); else if (k.H) { const f = k.H / (b.H + (S ? S.tiers.reduce((a, t) => a + t.dz, 0) : 0)); b.H *= f; if (S) { b.solid = { ...S, tiers: S.tiers.map((t) => ({ ...t, dz: t.dz * f })), objects: S.objects.map((o) => ({ ...o, z0: o.z0 * f, top: o.top * f })) }; } }
   if (k.cut && b.solid) { const { tiers, wings, objects } = b.solid, keep = []; let z = b.H; for (const t of tiers) { if (z >= k.cut - 0.6) break; const dz = Math.min(t.dz, k.cut - z); keep.push({ ...t, dz }); z += dz; } b.H = Math.min(b.H, k.cut); b.solid = { ...b.solid, tiers: keep, wings: wings.filter((w) => w.eave < k.cut - 3), objects: objects.filter((o) => o.top < k.cut + 0.5) }; }
   return b;
 }

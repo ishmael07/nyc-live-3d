@@ -7,7 +7,7 @@ const { KNOWN, GRIDS, amend, gridOf } = await import('../src/walk/city/skin/know
 const { TOPS, FRONTS, plainTops, arch } = await import('../src/walk/city/skin/tops.js');
 const { buildChunk } = await import('../src/walk/city/chunk.js');
 const { plan } = await import('../src/walk/city/walls.js');
-const { DIM, TYPES } = await import('../src/walk/city/grammar.js');
+const { DIM, TYPES, layout } = await import('../src/walk/city/grammar.js');
 
 const finite = (a) => { for (const x of a) if (!Number.isFinite(x)) return false; return true; }, crowned = Object.entries(KNOWN).filter(([, k]) => k.top || k.front);
 /** A block of 44 x 40 m that stands free on a corner of Manhattan, its front turned to 119 degrees, as high as the survey found the house (400 m; what is too much is cut). */
@@ -32,4 +32,13 @@ test('the plain bodies for the city far away reach as high as the crown but for 
 test('glass fronts by their years, one copy for equal houses, and nothing else changed', () => {
   const A = DIM.GLS, of = (year, type = 'GLS') => gridOf({ type: TYPES.indexOf(type), year }, DIM[type]); assert.equal(GRIDS.length, 3); assert.equal(of(0), A); assert.equal(of(1990, 'INT'), DIM.INT); assert.equal(of(1962), of(1984)); assert.equal(new Set([of(1962), of(1995), of(2016)]).size, 3); assert.ok(of(1962).curtain.span > of(1995).curtain.span && of(1995).curtain.span > of(2016).curtain.span); for (const y of [1962, 1995, 2016]) { const c = of(y); assert.equal(c.t, A.t); assert.ok(c.curtain.span < c.t); }
   const a = arch(1, 5, 0, 9), p = arch(1, 5, 0, 9, true); for (const o of [a, p]) { const y = o.filter((_, i) => i & 1), x = o.filter((_, i) => !(i & 1)); assert.ok(Math.abs(Math.max(...y) - 9) < 0.01 && Math.min(...x) >= 1 - 1e-9 && Math.max(...x) <= 5 + 1e-9); }
+});
+/** Metres of upright wall that look along (nx, ny) at one height. */
+const wide = (M, nx, ny, z) => { let s = 0; const P = M.pos, v = (i, k) => P[i * 4 + k] / 50; for (let q = 0; q < M.idx.length; q += 3) { const t = [0, 1, 2].map((k) => M.idx[q + k]); if ((M.nor[t[0] * 4] * nx + M.nor[t[0] * 4 + 1] * ny) / 127 < 0.99) continue; const at = []; for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3], u = v(a, 2) - z, w = v(b, 2) - z; if (u * w < 0) at.push([0, 1].map((e) => v(a, e) + ((v(b, e) - v(a, e)) * u) / (u - w))); } if (at.length === 2) s += Math.hypot(at[0][0] - at[1][0], at[0][1] - at[1][1]); } return s; };
+test('a higher level whose side goes on beyond the wall under it has no hole there (One57 stood open for 190 m)', () => {
+  const b = block(1, 30), r = b.rings[0], mid = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; b.rings = [Float64Array.from([r[0], r[1], ...mid, ...r.slice(2)])]; b.kinds = [3, 2, 3, 3, 3]; b.lows = [0, 12, 0, 0, 0]; const c = Math.cos(b.solid.ang), s = Math.sin(b.solid.ang), pts = Array.from(r).flatMap((_, i) => (i % 2 ? [] : [[(r[i] - r[0]) * c + (r[i + 1] - r[1]) * s, (r[i + 1] - r[1]) * c - (r[i] - r[0]) * s]])).flat();
+  b.solid.tiers = [{ dz: 50, parapet: 0.9, polys: [[{ pts: Float64Array.from(pts), on: [0, 2, 3, 4] }]] }]; const L = Math.hypot(r[2] - r[0], r[3] - r[1]), M = buildChunk([b], {}).mesh, a = wide(M, (r[3] - r[1]) / L, -(r[2] - r[0]) / L, 60.3); assert.ok(Math.abs(a - L) < 0.3, `${a} of ${L} m`);
+});
+test('round-headed windows stand in one row of a civic house, not on every floor, and where known.js wants them', () => {
+  const rows = (o) => new Set(layout({ type: 'CIV', L: 30, H: 60, floors: 12, t: 4.4, g: 5.4, up: 0, seed: 0, main: true, front: 'street', ...o }).parts.filter((p) => p.p === 'arch' && p.w < 1.8).map((p) => Math.round(p.y))).size; let most = 0; for (let i = 0; i < 40; i++) most = Math.max(most, rows({ seed: i })); assert.equal(most, 1); assert.equal(rows({ round: [] }), 0); assert.equal(rows({ round: [1, 3] }), 2);
 });
