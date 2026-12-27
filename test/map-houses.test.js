@@ -35,6 +35,10 @@ test('what a tile costs: bytes, corners, triangles', async () => {
     assert.ok(q.trees.length / 6 > 200 && q.lamps.length / 3 > 150 && q.cars.length / 4 > 300, name); assert.equal(q.coat.length, (q.trees.length / 6) * 4);
   } for (const f of ['houses', 'kerbs']) assert.ok(fs.statSync(new URL(`../public/data/map/${f}.pmtiles`, import.meta.url)).size < 45e6, f);
 });
+test('the skyline costs no more triangles than the plain blocks that stood there before', async () => { // before: 210 and 169 thousand in the tile of Midtown one sees from everywhere, 367 and 170 thousand in the two around it a step nearer
+  const of = async (z, l, L, low) => { let n = 0; for (const [x, y] of L) n += build(new Uint8Array((await H.getZxy(z, x, y)).data), { size: sizeOf(z), extent: LEVELS[l].extent, low }).mesh.cells.at[256] / 3; return n; };
+  assert.ok(await of(12, 0, [[1206, 1539]], false) < 232000); assert.ok(await of(12, 0, [[1206, 1539]], true) < 150000); assert.ok(await of(13, 1, [[2412, 3079], [2412, 3078]], false) < 300000); assert.ok(await of(13, 1, [[2412, 3079], [2412, 3078]], true) < 185000);
+});
 test('lamps and cars stand where the walk mode puts them', async () => {
   const [x, y] = PLACES.fresh, F = {}; for (const f of ['basemap', 'streets', 'facts', 'buildings-low']) F[f] = await file(`${f}.pmtiles`); const old = readOld(await tile(F['buildings-low'], 15, x, y), ...cornerOf(15, x, y), SIZE, 16384); for (const h of old.list) { const r = h.rings[0]; h.x0 = Math.min(...r.filter((_, i) => !(i & 1))); h.x1 = Math.max(...r.filter((_, i) => !(i & 1))); h.y0 = Math.min(...r.filter((_, i) => i & 1)); h.y1 = Math.max(...r.filter((_, i) => i & 1)); }
   const now = streetOf(x, y, { ground: await tile(F.basemap, 15, x, y), survey: await tile(F.streets, 15, x, y), facts: await tile(F.facts, 15, x, y), homes: old.list, seen: old.trees }), was = readKerbs(await tile(K, 15, x, y)); near(was.lamps.length, now.lamps.length, 8); near(was.cars.length, now.cars.length, 30);

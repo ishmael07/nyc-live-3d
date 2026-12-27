@@ -25,7 +25,7 @@ if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
 export function build(d, { size, extent, low }) {
   const unit = size / extent, half = size / 2, M = new Mesh(unit, 16384);
   const put = (h) => { for (const r of h.rings) for (let i = 0; i < r.length; i++) r[i] -= half; if (!(h.flags & FLAG.step)) { const own = inner(h.rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit); } addHome(M, h, low); }; // a piece that stands on another belongs to the same house
-  if (low && extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, 2.6).forEach(put); } else decode(d, size, extent, put); // towers on a phone: only the large steps
+  if (extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, low ? 5 : 1.8).forEach(put); } else decode(d, size, extent, put); // the towers one sees for miles: no more triangles than the plain blocks had that stood here before
   return { mesh: M.n ? M.finish(size) : null };
 }
 /** What the crowns of a tile wear on a day, by the same rules as on foot (src/walk/wear.js): colour as the root of its light, and how full they are. trees: x, y, a number of its own, height, radius, species. */
