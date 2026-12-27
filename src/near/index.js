@@ -53,7 +53,7 @@ export function createNear({ map, sc, load, may, markers, quality, param = null,
       if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set(quality); } } else if (S.at === 'far') E.map(gap, moving); }
       if (S.drawn && beat % 90 === 0 && walk.view.warm.broken(sc.renderer).length && !force) tired = true;
       const ready = S.at === 'load' && !!walk && beat > 6 && walk.above.ready(sc.renderer), flying = !!walk?.above.flying;
-      const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole() }); beat++; let last = false;
+      const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole(M) }); beat++; let last = false;
       for (const q of todo) { if (q === 'load') beat = 0; if (q === 'end') last = true; act[q](); }
       if (S.at === 'load' && walk && beat % (moving ? 6 : 2) === 1 && !todo.includes('drop')) walk.above.step(M, t, live.now()); // behind the map, in every second of its pictures
       if ((S.drawn && walk.above.on) || last) { walk.above.step(M, t, live.now()); ribbons.update(walk.me.x, walk.me.y, dist); if (!last) sc.pipe = draw; }

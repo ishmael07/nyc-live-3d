@@ -37,7 +37,7 @@ export function createAbove({ walk, app, view, bits }) {
     at, get on() { return on; }, get flying() { return !!flight; }, sees, step, dress, undress, pipe: bits.pipe,
     /** Is everything there that one sees first? Asks for the graphics programs in the background until they are. */
     ready(r) { if (!view.ready && beat++ % 6 === 0) view.prepare(r); return view.ready && streets.known(me.x, me.y, 80) && streets.untold < 1 && (!walk.solids || walk.solids.known(me.x, me.y, 80)); },
-    /** Is there ground at the place one looks at now? */ whole: () => streets.known(at.x, at.y, 30) && streets.known(me.x, me.y, 30) && (!walk.solids || walk.solids.known(at.x, at.y, 30)),
+    /** Is there ground at the place one looks at? M0: the matrix of the picture that comes now; else that of the last one. */ whole: (M0) => { if (M0 && on) { lookOf(M0, L); stand(); } return streets.known(at.x, at.y, 30) && streets.known(me.x, me.y, 30) && (!walk.solids || walk.solids.known(at.x, at.y, 30)); },
     /** Nobody looks any more: the player gets his own ways back. */
     let() { hush(false); last = 0; }, get settled() { return view.settled; },
     /** Gives back what was loaded: streets, houses, and the pictures the walk is put together in. */
