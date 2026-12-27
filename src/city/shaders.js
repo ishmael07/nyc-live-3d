@@ -33,21 +33,11 @@ attribute vec4 position4; attribute vec2 wall, own; attribute vec4 nor; attribut
 varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying vec3 vC; flat varying float vSeed; flat varying float vStyle; flat varying float vFade; flat varying vec2 vH;
 invariant gl_Position;
 #ifdef HOMES
-attribute vec4 home; attribute vec2 tint; uniform highp sampler2D uKind;
-flat varying vec4 vHome, vRow; flat varying vec3 vTrim, vCorn; flat varying float vSide;
-vec4 kind(float t, int i){ return texelFetch(uKind,ivec2(i,int(t+.5)),0); }
-vec3 five(float a){ vec3 c=floor(vec3(a/1024.,mod(a/32.,32.),mod(a,32.)))/31.; return c*c; }
-// Windows of a wall as columns() in src/walk/city/grammar.js sets them: first one, spacing, width of one house of a row, how many in each
-void homes(){
-  float ty=mod(home.x,32.); vec2 a=step(32768.,tint), b=tint-a*32768.; vSide=a.x+2.*a.y; vTrim=five(b.x); vCorn=five(b.y); vHome=home; vRow=vec4(1.,2.,1.,1.); if(ty<.5) return;
-  vec4 k=kind(ty,0), g=kind(ty,5); float L=max(wall.y*.01,.1), bays=floor(home.w/16.), up=mod(home.w,16.)*.25; if(g.x>0.) k.xyz=vec3(1.,2.4,0.);
-  float e=min(k.x,L*.32), U=k.z>0.&&L>k.z*1.5&&vSide<.5?floor(L/k.z+.5):1., l=L/U, n=max(1.,floor((l-2.*e)/k.y+.5)+1.); if(bays>0.&&U<1.5&&L/bays>1.15) n=bays; else if(n>1.5&&(l-2.*e)/(n-1.)<k.y*.72) n-=1.;
-  vRow=vec4(n>1.5?e:l*.5,n>1.5?(l-2.*e)/(n-1.):l,l,n); vHome=vec4(home.x,home.y*.05,home.z*.02,up);
-}
+attribute vec4 home; attribute vec2 tint; flat varying vec4 vRaw; flat varying vec2 vTint; // what a wall is made of is worked out for its pixels (homes() below): there are far more corners than pixels, and a phone felt it
 #endif
 void main(){
 #ifdef HOMES
-  homes();
+  vRaw=home; vTint=tint;
 #endif
   vec4 w=vec4(mat3(modelMatrix)*position4.xyz+modelMatrix[3].xyz,1.); vFade=modelMatrix[0][3]; float small=step(128.,look.a), mark=own.x+32766., foot=1., cut=mark<-.5&&mark>-1.5?1.:0.; // seen in the mirror of the walk mode, which leaves out the next line
   foot=step(.5,uCutK.z); cut=own.x>-32700.?cutAt(own*modelMatrix[0][0]+modelMatrix[3].xy):mark<-1.5?0.:mark<-.5?foot:mark>1.5?1.-foot:0.; // -32767: a great bridge, which has a model of its own on foot, near and far; -32764 and -32763: seen on foot only
@@ -71,7 +61,15 @@ varying vec3 vW; varying vec2 vU; varying float vTop; varying vec3 vN; varying v
 uniform float uOpacity; uniform vec4 uAim; uniform sampler2D uWords;
 float box(float f,float a,float b,float w){ return smoothstep(a-w,a+w,f)-smoothstep(b-w,b+w,f); }
 #ifdef HOMES
-flat varying vec4 vHome, vRow; flat varying vec3 vTrim, vCorn; flat varying float vSide; uniform highp sampler2D uKind; uniform vec2 uShare; uniform vec4 uLit, uCover; // uShare: how many homes and offices are lit at this hour, uLit: how strong lit windows look, light of the street lamps, glow of the sky over the city, 0; uCover: snow on what is level, wet, snow in the air, 0
+flat varying vec4 vRaw; flat varying vec2 vTint; vec4 vHome, vRow; vec3 vTrim, vCorn; float vSide; uniform highp sampler2D uKind; uniform vec2 uShare; uniform vec4 uLit, uCover; // uShare: how many homes and offices are lit at this hour, uLit: how strong lit windows look, light of the street lamps, glow of the sky over the city, 0; uCover: snow on what is level, wet, snow in the air, 0
+vec3 five(float a){ vec3 c=floor(vec3(a/1024.,mod(a/32.,32.),mod(a,32.)))/31.; return c*c; }
+// Windows of a wall as columns() in src/walk/city/grammar.js sets them: first one, spacing, width of one house of a row, how many in each
+void homes(){ vec4 home=vRaw; vec2 tint=vTint;
+  float ty=mod(home.x,32.); vec2 a=step(32768.,tint), b=tint-a*32768.; vSide=a.x+2.*a.y; vTrim=five(b.x); vCorn=five(b.y); vHome=home; vRow=vec4(1.,2.,1.,1.); if(ty<.5) return;
+  vec4 k=texelFetch(uKind,ivec2(0,int(ty+.5)),0), g=texelFetch(uKind,ivec2(5,int(ty+.5)),0); float L=max(vU.y,.1), bays=floor(home.w/16.), up=mod(home.w,16.)*.25; if(g.x>0.) k.xyz=vec3(1.,2.4,0.);
+  float e=min(k.x,L*.32), U=k.z>0.&&L>k.z*1.5&&vSide<.5?floor(L/k.z+.5):1., l=L/U, n=max(1.,floor((l-2.*e)/k.y+.5)+1.); if(bays>0.&&U<1.5&&L/bays>1.15) n=bays; else if(n>1.5&&(l-2.*e)/(n-1.)<k.y*.72) n-=1.;
+  vRow=vec4(n>1.5?e:l*.5,n>1.5?(l-2.*e)/(n-1.):l,l,n); vHome=vec4(home.x,home.y*.05,home.z*.02,up);
+}
 vec4 kind(int i){ return texelFetch(uKind,ivec2(i,int(mod(vHome.x,32.)+.5)),0); }
 float strip(float f,float a,float b,float w){ return clamp((min(f,b)-max(f-w,a))/w,0.,1.); } // how much of a pixel w metres wide, which ends at f, lies between a and b
 vec3 bulb(float h, float dim){ vec3 c=h<.30?vec3(1.,.50,.19):h<.60?vec3(1.,.61,.29):h<.80?vec3(1.,.73,.44):h<.95?vec3(1.,.88,.68):vec3(.45,.60,1.); return c*(.55+.75*dim); } // the lamps of lampOf() in src/walk/city/material.js
@@ -150,6 +148,9 @@ vec3 homeRoof(vec3 N, float dist, float shingles){
 }
 #endif
 void main(){
+#ifdef HOMES
+  homes();
+#endif
   if(uAim.w>0.&&vW.z>3.){ // a building between you and the train or bus you follow gives way
     vec3 d=uAim.xyz-uEye; float l=length(d), t=dot(vW-uEye,d)/(l*l), r=l*mix(.22,.045,clamp(t,0.,1.));
     float hole=uAim.w*smoothstep(1.,.72,length(vW-uEye-d*t)/r)*smoothstep(.985,.9,t);
