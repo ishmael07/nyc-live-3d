@@ -59,3 +59,14 @@ test('the M stops on the side of the street where the J goes the other way; ever
   assert.equal(net.platformOf('127', 'N', '128', '126'), 'N'); assert.equal(net.platformOf('127', 'N'), 'N'); const odd = new Set(); for (const k of net.edges.keys()) { const [p, q, d] = k.split('>'); if (net.platformOf(p, d, q) !== d) odd.add(p); if (net.platformOf(q, d, null, p) !== d) odd.add(q); }
   assert.deepEqual([...odd].sort(), ['A42', 'D14', 'M11', 'M12', 'M13', 'M14', 'M16', 'M18']);
 });
+test('a train whose times keep changing comes into every platform at a run, stops there and opens its doors', () => {
+  const N = Object.assign(new Network(J('subway.json')), { layouts: J('platforms.json') }), t0 = 1797890000, D = 1 / 20; let seed = 7, stops = 0, shut = 0, crawl = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [route, dir, ids] of [['D', 'N', ['D22', 'D21', 'D20', 'D17', 'D16', 'D15']], ['1', 'S', ['123', '124', '125', '126', '127', '128']], ['6', 'S', ['621', '622', '623', '624', '625', '626', '627']]]) for (let run = 0; run < 12; run++) {
+    const t = new Train(N, `z${run}`), at = ids.map((_, i) => t0 + 60 + i * 95), seen = new Map(); let door = 0;
+    const say = (now) => { const up = ids.map((id, i) => ({ id, arr: at[i], dep: at[i] + 25 })).filter((s) => s.dep > now - 2); if (up.length > 1) t.update({ route, dir, stops: up, cur: null, assigned: true, source: 'live', ts: now }, now); return up.length > 1; }; say(t0);
+    for (let k = 0; k < 420 / D; k++) { const now = t0 + k * D; if (k && k % (20 / D) === 0) { if (rnd() < 0.6) { const w = (rnd() * 0.9 - 0.2) * 45, i0 = at.findIndex((v) => v > now); if (i0 >= 0) for (let i = i0; i < ids.length; i++) at[i] = Math.max(at[i] + w, now + 3 + (i - i0) * 60); } if (!say(now)) break; }
+      t.step(now); const P = t.path, w = t.where(now), open = w.at && t.speed < 0.15 && Math.abs(P.at[w.i] - t.dist) < 3 && t.times[w.i][1] - now > 4; door += Math.max(-D / 2.2, Math.min(D / 1.8, (open ? 1 : 0) - door)); // as in main.js
+      for (const id of ids.slice(1, -1)) { const i = P.ids.indexOf(id); if (i < 0) continue; const d = P.at[i] - t.dist; let q = seen.get(id); if (!q) seen.set(id, (q = { crawl: 0, open: 0, past: false })); if (d < 150 && d > -1 && t.speed < 3 && t.speed > 0.05) q.crawl += D; if (i === w.i && door > 0.8 && t.speed < 0.1) q.open += D; if (d < -30) q.past = true; } }
+    for (const q of seen.values()) if (q.past) { stops++; if (q.open < 6) shut++; if (q.crawl > 12) crawl++; } }
+  assert.ok(stops > 45, `${stops} stops`); assert.ok(shut <= 1, `${shut} of ${stops} with shut doors`); assert.equal(crawl, 0, `${crawl} of ${stops} crept in`);
+});
