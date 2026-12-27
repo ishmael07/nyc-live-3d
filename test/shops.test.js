@@ -114,3 +114,8 @@ test('a great store takes the whole front of its house, others keep to the usual
   const wide = { rings: [box(20, 20, 40, 25)], type: T('TAX'), floors: 2, H: 9 }, w = (o) => front({ names: [{ text: 'Big Store', kind: 'grocery', x: 0.5, y: 0 }], house: wide, ...o }).s; assert.ok(Math.max(...w({ wide: true }).map((q) => q.w)) > 34); assert.ok(Math.max(...w({}).map((q) => q.w)) < 16);
   const t = { sum: 5, quarter: [0], depth: [1], shops: [[0, { fronts: 2, wide: true, vacant: 0, names: [{ text: '', kind: 'shop', all: false, x: 0, y: 0 }, { text: 'A', kind: 'deli', all: false, x: 1, y: 1, f: UP | LIT }] }]] }; assert.deepEqual([...readNames(writeNames(t)).shops], t.shops);
 });
+test('no private person gets her name on a sign because a list gives her first name as a brand', async () => {
+  const { priv } = await import('../scripts/shops/trade.mjs');
+  for (const [t, k, b] of [['Anna Example', 'hair', 'Anna'], ['Example Paula', 'beauty', 'Example'], ['Peter Sample', 'fashion', ''], ['Maria Sample', 'jewelry', ''], ['Robin Example', 'gallery', '']]) assert.ok(priv(t, k, b, 1), t);
+  for (const [t, k, b, n] of [['Paul Stuart', 'fashion', 'Paul Stuart', 1], ['Kenneth Cole', 'shoes', '', 2], ['Heads Barbershop', 'hair', 'Heads', 1], ['Foot Locker', 'shoes', 'Foot Locker', 1], ["Rosa's Pizza", 'fast', '', 1]]) assert.ok(!priv(t, k, b, n), t);
+});
