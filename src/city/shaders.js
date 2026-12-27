@@ -300,10 +300,10 @@ void main(){
   vW=w+vT*side*r; vSide=side; vS=inst.w; /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.);
 }`;
 export const TWIG_FS = /* glsl */ `
-varying vec3 vW; varying vec3 vT; varying vec3 vV; varying float vSide; varying float vS;
+varying vec3 vW; varying vec3 vT; varying vec3 vV; varying float vSide; varying float vS; uniform vec4 uCover;
 void main(){
   float night=uFogK.w, dist=distance(uEye,vW); vec3 N=normalize(vT*vSide+vV*sqrt(max(0.,1.-vSide*vSide)));
-  vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.)));
+  vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.))); alb=mix(alb,vec3(.74),uCover.x*(.25+.45*max(N.z,0.)));
   float sh=mix(.3,1.,shadowAt(vW+uSun*4.,.0015));
   vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.87,.70)*night*.3*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);

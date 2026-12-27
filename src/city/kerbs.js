@@ -13,7 +13,7 @@ varying vec3 vW; varying vec3 vN; varying vec4 vCoat; varying float vPart, vS, v
 ${FORM}
 void main(){
   float s=modelMatrix[2][2], a=inst.z*6.283, c=cos(a), q=sin(a); vec2 f=form(size.z); vec3 p=position; float h=size.x, z0=h*f.y;
-  vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vN=normal; if(part>.5){ vUp=p.z*.5+.5; p.xy*=size.y*(1.-f.x*p.z)*(1.+.10*sin(a*3.+p.z*4.)); p.z=z0+(h-z0)*vUp; if(coat.a<.06) p*=0.; } else { vUp=0.; p.xy*=.05+h*.016; p.z*=z0+(h-z0)*.45; }
+  vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vN=normal; if(part>.5){ vUp=p.z*.5+.5; p.xy*=size.y*(1.-f.x*p.z)*(1.+.10*sin(a*3.+p.z*4.)); p.z=z0+(h-z0)*vUp; if(coat.a<.16) p*=0.; } else { vUp=0.; p.xy*=.05+h*.016; p.z*=z0+(h-z0)*.45; }
   p.xy=mat2(c,q,-q,c)*p.xy; vN.xy=mat2(c,q,-q,c)*vN.xy; vW=o+p*s*uGrow; vPart=part; vS=inst.z; vCoat=vec4(coat.rgb*coat.rgb,coat.a);
   /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.);
 }`;
@@ -27,7 +27,7 @@ uniform float uOpacity; uniform vec4 uLit, uCover;
 ${LEAVES}
 void main(){
   float dist=distance(uEye,vW); vec3 N=normalize(vN), alb=vCoat.rgb;
-  if(vPart<.5) alb=mix(vec3(.10,.085,.07),vec3(.17,.15,.125),vS);
+  if(vPart<.5) alb=mix(mix(vec3(.10,.085,.07),vec3(.17,.15,.125),vS),vec3(.70),uCover.x*.38);
   else {
     if(gone(vW,vCoat.a*mix(1.,smoothstep(.10,.45,vCoat.a),smoothstep(50.,180.,dist)))) discard; /* a few last leaves are not seen from afar */ vec2 a=vW.xy+vW.z*.7, b=vec2(vW.x-vW.y,vW.z*1.3); float k=1.-smoothstep(70.,260.,dist), g=1.-smoothstep(500.,1500.,dist);
     float n=vnoise(a*.9+vS*9.)*.55+vnoise(b*1.9)*.45, m=k>0.?vnoise(a*4.3)*.6+vnoise(a*11.)*.4:.5; alb*=mix(1.,.52+.96*n,.35+.65*g)*mix(1.,.5+m,k); alb*=.62+.48*vUp; /* the light of the sky comes from above, the inside of a crown is dark */
@@ -93,7 +93,11 @@ attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform 
 void main(){
   q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
-  float r=mix(mix(17.,20.,wide),11.,park); vec3 p=o+vec3(position.xy*r,.12); vA=uLit.y*mix(mix(.58,.50,wide),.42,park);
+  float r=mix(mix(17.,20.,wide),11.,park); vA=uLit.y*mix(mix(.58,.50,wide),.42,park);
+#ifndef HQ
+  r*=.62; vA*=1.3; // a phone: the pools do not lie on top of each other
+#endif
+  vec3 p=o+vec3(position.xy*r,.12);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
 #else
   vec3 p=o+vec3(0.,0.,mix(mix(8.2,9.4,wide),4.2,park)*uGrowL); float d=distance(p,uEye); vec3 V=(uEye-p)/d, x=normalize(cross(vec3(0.,0.,1.),V)), y=cross(V,x); float r=max(.55,d*.0021); vA=uLit.x*min(1.,900./d+.18); p+=(x*position.x+y*position.y)*r;
@@ -174,7 +178,8 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     lamp: M(GLOW_VS, GLOW_FS, { transparent: true, side: D2, depthWrite: false, blending: THREE.AdditiveBlending }), post: M(POST_VS, COMMON + POST_FS, { side: D2 }),
   };
   const quad = geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3]), post = geo([-1, 0, 0, 1, 0, 0, 1, 0, 1, -1, 0, 1, 0, -1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7], { normal: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] });
-  const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), car: carGeometry(), quad, post };
+  const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), flat: bareGeometry(), car: carGeometry(), quad, post };
+  G.flat.setIndex([4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); // a phone: one picture from the side and one from above
   const herd = (src, inst, count, material, parent, order) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); for (const k in inst) g.setAttribute(k, inst[k]); g.instanceCount = count; return add(new THREE.Mesh(g, material), parent, order); };
   const wear = (m, t, s) => { const e = m.matrix.elements; e[0] = e[5] = 1; e[10] = s; e[12] = t.cx; e[13] = t.cy; m.matrixWorldNeedsUpdate = true; };
   const free = (L, keep) => { for (const m of L) { for (const k in keep.attributes) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); } };
@@ -182,13 +187,13 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     mat, U: own,
     /** Makes the herds of a tile from what the worker has sent. */
     fill(t) {
-      if (t.trees) { const n = t.trees.length / 6, b = new THREE.InstancedInterleavedBuffer(t.trees, 6), a = { inst: new THREE.InterleavedBufferAttribute(b, 3, 0), size: new THREE.InterleavedBufferAttribute(b, 3, 3), coat: new THREE.InstancedBufferAttribute(t.coat, 4, true) }; t.tm = [herd(G.fine, a, n, mat.tree, group, 5), herd(G.mid, a, n, mat.tree, group, 5), herd(G.speck, a, n, mat.tree, group, 5), herd(G.bare, a, n, mat.bare, group, 12)]; if (hq) t.tm.push(herd(G.mid, a, n, mat.shade, shadowScene, 0)); for (const m of t.tm) wear(m, t, 0); api.leaves(t); }
+      if (t.trees) { const n = t.trees.length / 6, b = new THREE.InstancedInterleavedBuffer(t.trees, 6), a = { inst: new THREE.InterleavedBufferAttribute(b, 3, 0), size: new THREE.InterleavedBufferAttribute(b, 3, 3), coat: new THREE.InstancedBufferAttribute(t.coat, 4, true) }; t.tm = [herd(G.fine, a, n, mat.tree, group, 5), herd(G.mid, a, n, mat.tree, group, 5), herd(G.speck, a, n, mat.tree, group, 5), herd(hq ? G.bare : G.flat, a, n, mat.bare, group, 12)]; if (hq) t.tm.push(herd(G.mid, a, n, mat.shade, shadowScene, 0)); for (const m of t.tm) wear(m, t, 0); api.leaves(t); }
       if (t.lamps) { const n = t.lamps.length / 3, inst = new THREE.InstancedBufferAttribute(t.lamps, 3); t.lm = [herd(G.quad, { inst }, n, mat.pool, group, -990), herd(G.quad, { inst }, n, mat.lamp, group, 14), herd(G.post, { inst }, n, mat.post, group, 5)]; for (const m of t.lm) wear(m, t, 1); }
       if (t.cars) { const n = t.cars.length / 4, inst = new THREE.InstancedBufferAttribute(t.cars, 4); t.cm = herd(G.car, { inst }, n, mat.car, group, 5); wear(t.cm, t, 1); }
     },
     /** What the coats of a tile say as a whole: is there a bare tree, is there one with leaves. */
     leaves(t) {
-      const C = t.coat, T = t.trees, n = C.length / 4; let bare = false, k = 0; for (let i = 0; i < n; i++) { if (C[i * 4 + 3] < 240) bare = true; if (C[i * 4 + 3] <= 15) continue; // those with leaves to the front: only they need a crown
+      const C = t.coat, T = t.trees, n = C.length / 4; let bare = false, k = 0; for (let i = 0; i < n; i++) { if (C[i * 4 + 3] < 240) bare = true; if (C[i * 4 + 3] <= 41) continue; // those with leaves to the front: only they need a crown (a few last leaves are not seen from above; the same limit stands in TREE_VS)
         if (i !== k) { for (let q = 0; q < 6; q++) { const v = T[k * 6 + q]; T[k * 6 + q] = T[i * 6 + q]; T[i * 6 + q] = v; } for (let q = 0; q < 4; q++) { const v = C[k * 4 + q]; C[k * 4 + q] = C[i * 4 + q]; C[i * 4 + q] = v; } } k++; }
       t.bare = bare; t.full = k > 0; t.crowns = k; const a = t.tm[0].geometry.attributes; a.coat.needsUpdate = a.inst.data.needsUpdate = true; for (const m of t.tm) if (m !== t.tm[3]) m.geometry.instanceCount = k;
     },
@@ -197,7 +202,7 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     /** s: how high the trees have grown out of the ground, seen: is the tile in the picture, d: metres to it, cast: does it throw shadows. */
     trees(t, s, seen, d, cast) { if (!t.tm) return; if (t.stood !== s) { t.stood = s; for (const m of t.tm) wear(m, t, s); } const v = seen && s > 0; t.level = d < (t.level === 0 ? 700 : 580) * near ? 0 : d < (t.level < 2 ? 1700 : 1450) * near ? 1 : 2; const all = d < (hq ? 420 : 160); /* a bare tree has a round trunk only near by, farther off its picture has one */ t.tm[0].geometry.instanceCount = all ? t.coat.length / 4 : t.crowns; for (let k = 0; k < 3; k++) t.tm[k].visible = v && k === t.level && (t.full || (k < 1 && all)); t.tm[3].visible = v && t.bare; if (t.tm[4]) t.tm[4].visible = s > 0 && cast && t.full; },
     street(t, seen, d, lit, cars, posts) { if (t.lm) { t.lm[0].visible = t.lm[1].visible = seen && lit && (hq || d < 1500); t.lm[2].visible = seen && posts && d < 900; } if (t.cm) t.cm.visible = seen && cars; },
-    drop(t) { if (t.tm) { free(t.tm.slice(0, 1), G.fine); free([t.tm[1], ...t.tm.slice(4)], G.mid); free([t.tm[2]], G.speck); free([t.tm[3]], G.bare); } if (t.lm) { free(t.lm.slice(0, 2), G.quad); free([t.lm[2]], G.post); } if (t.cm) free([t.cm], G.car); t.tm = t.lm = t.cm = t.trees = t.coat = t.lamps = t.cars = null; },
+    drop(t) { if (t.tm) { free(t.tm.slice(0, 1), G.fine); free([t.tm[1], ...t.tm.slice(4)], G.mid); free([t.tm[2]], G.speck); free([t.tm[3]], hq ? G.bare : G.flat); } if (t.lm) { free(t.lm.slice(0, 2), G.quad); free([t.lm[2]], G.post); } if (t.cm) free([t.cm], G.car); t.tm = t.lm = t.cm = t.trees = t.coat = t.lamps = t.cars = null; },
     dispose() { for (const m of Object.values(mat)) m.dispose(); for (const g of Object.values(G)) g.dispose(); own.uTwigs.value?.dispose(); },
   };
   return api;
