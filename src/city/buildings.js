@@ -51,10 +51,10 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
     uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
   };
-  const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide;
-  const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
-  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
-  const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
+  const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide, OUT = q.hq ? D2 : THREE.FrontSide; // a phone draws only the walls that look at the viewer (all of them are wound that way: test/map-houses.test.js): half of what it had to paint; what goes with it is the inner side of parapets
+  const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT });
+  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT, transparent: true, depthWrite: false }); // fading in, or see-through
+  const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: OUT, colorWrite: false, transparent: true });
   const shadowMat = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
