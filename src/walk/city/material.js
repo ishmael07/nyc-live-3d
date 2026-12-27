@@ -200,7 +200,7 @@ void pane(vec3 body, vec3 n, vec3 N, vec3 tint, float gain){ lit(over(body*tint,
 /** What lies on a pane: dust, more of it towards the lower edge, and on one pane in four the tracks of dried rain. q from its lower left corner, r four numbers of its own. The light of the street and the sun on the blind stand for what falls on it */
 vec3 dusty(vec3 c, vec2 q, vec4 r){
 #ifndef OUT2_OFF
-  float h=fract(r.y*37.7), d=.018+.018*r.x+(.025+.035*h)*exp(max(q.y,0.)*-6.); if(h<.25){ float f=1.-smoothstep(.006,.022,kP); d+=mix(.018,.10*smoothstep(.58,.80,m_vno(vec2(q.x*43.+r.z*90.,q.y*1.1+r.w*50.),69.)),f); } c=c*(1.-d)+vec3(.42,.40,.365)*d*(gE*.3183+gDay*1.25);
+  float h=fract(r.y*37.7), d=.018+.018*r.x+(.025+.035*h)*exp(max(q.y,0.)*-6.); if(h<.25){ float f=1.-smoothstep(.004,.014,kP); d+=mix(.012,.055*smoothstep(.50,.95,m_vno(vec2(q.x*105.+r.z*90.+.8*m_vno(vec2(q.x*9.,q.y*3.),70.),q.y*.8+r.w*50.),69.)),f); } c=c*(1.-d)+vec3(.42,.40,.365)*d*(gE*.3183+gDay*1.25);
 #endif
   return c; }
 const float DOUBLE=.0755; // two panes with air between them throw back .14 of what comes from the front, the single one of an old sash .077: over() makes the two sides of a pane out of one
