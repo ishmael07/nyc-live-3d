@@ -23,7 +23,7 @@ const LEVELS = [
 ].map((l, i) => ({ ...l, z: SIZES[i].z, extent: SIZES[i].extent, file: 'houses.pmtiles' }));
 const Q = {
   high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 3000, maxTrees: 16, cars: 1700, fine: 1300, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
-  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [750, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
+  low: { shadow: 1024, r: [26000, [2200, 5200, 1.7], [600, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -207,7 +207,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   let struck = -1;
   function light(zoom) {
     const k = env.t > 0 ? Math.floor(env.t / 20000) : env.altDeg; if (k !== struck) { struck = k; const [a, b] = shares(hourOf(env)); U.uShare.value.set(a, b); }
-    U.uLit.value.set(Math.max(env.glow, env.night * 0.6), Math.max(env.lamps, env.night * 0.2), 0.05 * env.night, 0); K.U.uGrowL.value = U.uGrow.value;
+    U.uLit.value.set(Math.max(env.glow, env.night * 0.6), Math.max(env.lamps, env.night * 0.2), 0.034 * env.night, 0); K.U.uGrowL.value = U.uGrow.value;
   }
   // ---------------------------------------------------------------- frame (allocates nothing)
   let lastSel = 0, selStale = true, ready = false, cutSeen = 0; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };

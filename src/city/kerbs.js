@@ -47,9 +47,15 @@ uniform float uNearR, uGrow; uniform vec3 uEye;
 ${FORM}
 void main(){
   float s=modelMatrix[2][2], a=inst.z*6.283, c=cos(a), q=sin(a); vec2 f=form(size.z); vec3 p=position, n=normal; float h=size.x, z0=h*f.y; bool flat_=normal.z>.5;
+#ifndef HQ
+  { vec2 e=uEye.xy-inst.xy-modelMatrix[3].xy; e/=max(length(e),.1); c=e.x; q=e.y; if(fract(inst.z*7.)>.5) p.y=-p.y; } // a phone: the picture from the side always faces the eye
+#endif
   p.xy*=size.y*1.06; p.z=flat_?z0+(h-z0)*.42:p.z*h*1.02; p.xy=mat2(c,q,-q,c)*p.xy; n.xy=mat2(c,q,-q,c)*n.xy; vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vW=o+p*s*uGrow; vUv=uv; vCoat=coat; vS=inst.z;
   vec3 V=normalize(uEye-vW); float d=abs(dot(n,V)); vA=(1.-smoothstep(.45,.95,coat.a))*(flat_?smoothstep(.15,.75,V.z):smoothstep(.10,.50,d)*(1.-.45*smoothstep(.6,.95,V.z)));
   /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.); if(vA<.02||distance(o.xy,uEye.xy)<uNearR) gl_Position=vec4(2.,2.,2.,1.); // near the camera real branches are drawn instead
+#ifndef HQ
+  if(flat_==(uEye.z<.72*distance(o,uEye))) gl_Position=vec4(2.,2.,2.,1.);
+#endif
 }`;
 export const BARE_FS = /* glsl */ `
 varying vec3 vW; varying vec2 vUv; varying vec4 vCoat; varying float vA, vS; uniform sampler2D uTwigs; uniform float uOpacity; uniform vec4 uLit, uCover;
@@ -184,7 +190,7 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
   };
   const quad = geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3]), post = geo([-1, 0, 0, 1, 0, 0, 1, 0, 1, -1, 0, 1, 0, -1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7], { normal: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] });
   const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), flat: bareGeometry(), car: carGeometry(), quad, post };
-  G.flat.setIndex([4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); // a phone: one picture from the side and one from above
+  G.flat.setIndex([4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); // a phone: one picture from the side and one from above, of which only one is drawn
   const herd = (src, inst, count, material, parent, order) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); for (const k in inst) g.setAttribute(k, inst[k]); g.instanceCount = count; return add(new THREE.Mesh(g, material), parent, order); };
   const wear = (m, t, s) => { const e = m.matrix.elements; e[0] = e[5] = 1; e[10] = s; e[12] = t.cx; e[13] = t.cy; m.matrixWorldNeedsUpdate = true; };
   const free = (L, keep) => { for (const m of L) { for (const k in keep.attributes) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); } };
