@@ -113,8 +113,8 @@ export function mood(l, time, o = [1, 1, 1]) {
 }
 
 export function createLamps({ low }) {
-  const N = low ? 128 : 256, SPAN = low ? 200 : 300, T = N * N * 4, data = new Float32Array(T * 3), half = new Uint16Array(T).fill(0), all = new Uint16Array(T * 3).fill(0), flat = { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true };
-  const tex = Object.assign(new THREE.DataTexture(half, N, N, THREE.RGBAFormat, THREE.HalfFloatType), flat), map = Object.assign(new THREE.DataTexture(all, N, N * 3, THREE.RGBAFormat, THREE.HalfFloatType), flat), sets = new Map(); W.uLamp.value = tex; NIGHT.uLampM.value = map; NIGHT.uLampN.value = 0.5 / N; let cx = 1e9, cy = 0, dirty = false, job = null; // tex: colour alone, all together, for whoever wants no more (the rain)
+  const N = low ? 128 : 256, SPAN0 = low ? 200 : 300, T = N * N * 4, data = new Float32Array(T * 3), half = new Uint16Array(T).fill(0), all = new Uint16Array(T * 3).fill(0), flat = { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true };
+  const tex = Object.assign(new THREE.DataTexture(half, N, N, THREE.RGBAFormat, THREE.HalfFloatType), flat), map = Object.assign(new THREE.DataTexture(all, N, N * 3, THREE.RGBAFormat, THREE.HalfFloatType), flat), sets = new Map(); W.uLamp.value = tex; NIGHT.uLampM.value = map; NIGHT.uLampN.value = 0.5 / N; let cx = 1e9, cy = 0, dirty = false, job = null, SPAN = SPAN0; // tex: colour alone, all together, for whoever wants no more (the rain)
   // ---- the lights that throw shadows: the best few for where one stands. A new one comes in softly, so that no shadow jumps
   const SLOTS = low ? 1 : 4, slots = Array.from({ length: SLOTS }, () => ({ l: null, k: 0, out: false })), strong = [], panes = []; let strongAt = '', count = 0, pickAt = -1, lx = 1e9, ly = 0, lt = 0;
   const same = (a, b) => a === b || (a[0] === b[0] && a[1] === b[1] && a[2] === b[2]);
@@ -151,6 +151,8 @@ export function createLamps({ low }) {
   }
   const api = {
     square: 0, // 0..1: how far one stands in the light of great screens; the eye closes for them (film.js)
+    /** From high above one sees twice as far as on foot, and no lamp may stand there without its light: the same picture for twice the width. The old one stays until the new one is painted. */
+    get wide() { return SPAN > SPAN0; }, set wide(v) { const s = v ? SPAN0 * 2 : SPAN0; if (s !== SPAN) { SPAN = s; job = null; dirty = true; } },
     slots, fronts, moving, panes, // panes: every shop front that shines, for the streaks on wet ground
     /** lights: [x, y, radius, r, g, b, nx, ny]; with a direction the light only falls in front (a window). A ninth number makes it a wall of light that reaches that far to both sides: it fades much more slowly than a point does.
      *  Then: height of the lamp, and the direction of its road (two numbers), along which the pool is drawn out. Then, for a shop front: half its width, its lower and its upper edge (see frontOf). */

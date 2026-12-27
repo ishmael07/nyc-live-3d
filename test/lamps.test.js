@@ -98,3 +98,11 @@ test('a street of houses with front gardens has street lamps, a drive through a 
   const count = (solid) => { const c = [0, 0, 0]; for (const b of B.dress(t, D, solid).values()) for (let i = 3; i < b.lamps.length; i += 4) c[b.lamps[i]]++; return c; }, open = count(() => false), lived = count((x, y) => at(x, y, g) > 10);
   assert.ok(open[2] > 300, `${open}`); assert.ok(lived[2] < 12 && lived[0] + lived[1] > 300, `${lived}`);
 });
+test('from high above the ground is lit twice as far as on foot, and back on foot it is as it was', () => {
+  const lamp = (x) => [x, 0, 20, 4, 3.8, 3, 0, 0, 0, 8.9, 1, 0], L = createLamps({ low: false }), now = performance.now; let t = 1000; performance.now = () => (t += 0.02); EYES.value.set(-30, 0.006);
+  try {
+    L.add('a', [lamp(5), lamp(240)]); settle(L); const inside = (x) => (x - W.uLampB.value.x) * W.uLampB.value.z < 1; assert.ok(read(L, 5, 1)[1] > 1); assert.equal(inside(240), false);
+    L.wide = true; assert.equal(inside(240), false, 'the old picture stays until the new one is painted'); assert.ok(read(L, 5, 1)[1] > 1); settle(L); assert.ok(inside(240) && read(L, 240, 1)[1] > 1 && read(L, 5, 1)[1] > 1);
+    L.wide = false; settle(L); assert.equal(inside(240), false); assert.ok(read(L, 5, 1)[1] > 1); assert.equal(1 / W.uLampB.value.z, 300);
+  } finally { performance.now = now; EYES.value.set(-90, 0.006); L.dispose(); }
+});
