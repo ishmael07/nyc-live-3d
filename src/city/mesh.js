@@ -5,7 +5,7 @@
 // home Uint8x4: kind of house (kinds.js) and its bits, top of the first storey in 5 cm, height of the others in 2 cm, height of the first floor in 25 cm | windows a storey << 4 (0: as many as the kind has); on a roof the second one is what it is made of; the first is 0 for landmarks and all that has no windows,
 // tint Uint16x2: colour of the trim and of the cornice, 15 bits each; the top bits: a side with every second window, a plain back
 import earcut from 'earcut';
-import { EDGE, FLAG, THING, placer } from './record.js';
+import { EDGE, FLAG, THING, PART, placer, curtain } from './record.js';
 
 export const ZU = 0.02; // metres per z unit
 export const STYLE = { none: 0, row: 1, prewar: 2, glass: 3, slab: 4, ribbon: 5, house: 6, indus: 7, grid: 8, piers: 9, roof: 14, shingle: 15 };
@@ -237,20 +237,27 @@ export function addHome(M, h, low = false) {
   const { rings, top, base, wall, side, roof } = h, old = h.flags & FLAG.old, typed = h.type & 31; M.small = (h.whole ?? top) < 9 ? 128 : 0; M.seed = h.seed - 128;
   const drop = old && !h.shape && !low && top - base > 9 && !(h.flags & FLAG.plain) ? PARAPET : 0, head = [h.type, h.first, h.storey, 0], t0 = five(h.trim), t1 = five(h.corn), slates = h.style === STYLE.house || h.kind === 4 || h.kind === 5 || h.kind === 7 ? STYLE.shingle : STYLE.roof, cover = (k = h.kind) => { M.hm = [0, k, 0, 0]; }, bare = () => { M.hm = NO; };
   if (old && h.shape && h.shape < 7) { M.hm = typed ? head.map((v, i) => (i === 3 ? h.start : v)) : NO; M.tn = [t0, t1]; let e = null; if (h.edges) { e = new Uint8Array((h.edges.length + 3) >> 2); h.edges.forEach((v, i) => { e[i >> 2] |= (v & 3) << ((i & 3) * 2); }); } addBuilding(M, { rings: rings.map((r) => Array.from(r)), base, top, style: h.style, flags: (h.flags & 11) | 8, shape: h.shape, rh: h.ex[0], dir: h.ex[1], wall, roof, bits: e, low }); return bare(); } // cones, vaults and slopes of the old city; it sets M.small again
-  if (!(h.flags & FLAG.step)) M.under = []; const under = old ? [] : M.under.filter((p) => Math.abs(p.top - base) < 0.06), rims = old ? null : { top, S: [] }; if (rims) M.under.push(rims);
+  if (!(h.flags & FLAG.step)) { M.under = []; M.bend = h.bend ? { ...h.bend, x: rings[0][0], y: rings[0][1] } : null; } const from = M.n, under = old ? [] : M.under.filter((p) => Math.abs(p.top - base) < 0.06), rims = old ? null : { top, S: [] }; if (rims) M.under.push(rims);
   let e = 0; for (const r of rings) {
     const n = r.length / 2, len = new Float64Array(n), U = new Float64Array(n), T = new Float64Array(n); for (let i = 0; i < n; i++) { const j = (i + 1) % n; len[i] = T[i] = Math.hypot(r[j * 2] - r[i * 2], r[j * 2 + 1] - r[i * 2 + 1]); }
     if (old) { let u = 0, s = 0; for (let i = 0; i < n; i++) { const p = (i + n - 1) % n, j = (i + 1) % n; if (i && ((r[i * 2] - r[p * 2]) * (r[j * 2] - r[i * 2]) + (r[i * 2 + 1] - r[p * 2 + 1]) * (r[j * 2 + 1] - r[i * 2 + 1])) / (len[p] * len[i] || 1) < 0.88) { for (; s < i; s++) T[s] = u; u = 0; } U[i] = u; u += len[i]; } for (; s < n; s++) T[s] = u; } // short edges of curved walls share one row of windows
     for (let i = 0; i < n; i++, e++) {
       const k = h.edges ? h.edges[e] : 0, c = k & 7; if (c === EDGE.hidden || len[i] < 0.02) continue; const j = (i + 1) % n, front = c === EDGE.front || c === EDGE.shop, blank = c === EDGE.blank, up = top + (old ? 0 : front ? h.par : Math.min(h.par, 0.3)); let foot = base; if (rims) { rims.S.push([r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], up]); for (const p of under) for (const w of p.S) if (flush(r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], w)) foot = Math.max(foot, w[4]); } if (up <= foot + 0.05) continue; // over the parapet of the piece below in the same plane, or the two would flicker
-      M.hm = typed ? [head[0], head[1], head[2], (h.start & 15) | (k & EDGE.main ? h.start & 240 : 0)] : NO; M.tn = [t0 | (c === EDGE.side ? 32768 : 0), t1 | (c === EDGE.rear ? 32768 : 0)];
+      M.hm = typed ? [head[0], head[1], head[2], (h.start & 15) | (k & EDGE.main || curtain(h.type) ? h.start & 240 : 0)] : NO; M.tn = [t0 | (c === EDGE.side ? 32768 : 0), t1 | (c === EDGE.rear ? 32768 : 0)];
       M.wallQuad(r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], foot, up, up, up, U[i], U[i] + len[i], T[i], front || old ? wall : side, h.style | (c === EDGE.shop || (old && h.flags & FLAG.shop && !blank) ? SHOP : 0) | (blank ? BLANK : 0));
     }
   }
   if (h.shape === 7) pitches(M, h, side, slates, cover, () => { M.hm = typed ? head : NO; M.tn = [t0, t1]; }); if (h.shape !== 7 || h.wings.some((w) => w.eave < top - 0.4) || rings[0].length > 8 || h.par > 0) { cover(h.shape === 7 ? 0 : h.kind); M.cap2(rings.map((r) => Array.from(r)), top - drop - (h.shape === 7 ? 0.04 : 0), h.shape === 7 ? [74, 72, 70] : roof, STYLE.roof); }
   if (base > 6 && !(h.flags & FLAG.step)) { bare(); M.cap2(rings.map((r) => Array.from(r)), base, wall, STYLE.none, { nx: 0, ny: 0, nz: -1, z: () => base }); }
-  if (h.things.length) M.detail(() => things(M, h, low, cover, bare)); bare(); if (!(h.flags & FLAG.plain) && !low) M.detail(() => furniture(M, rings, top - drop, h.style, wall, top)); M.hm = NO; M.tn = [0, 0];
+  if (h.crown) for (const near of [0, 1]) { const f = () => { for (const q of h.crown) if (q.small === near) { M.hm = [0, 6, 0, 0]; M.face(q.pts.map((p) => [p[0] + rings[0][0], p[1] + rings[0][1], p[2]]), tinge(q.part, h), STYLE.none); } }; if (near) M.detail(f); else f(); }
+  if (h.things.length) M.detail(() => things(M, h, low, cover, bare)); bare(); if (M.bend) bent(M, from); if (!(h.flags & FLAG.plain) && !low) M.detail(() => furniture(M, rings, top - drop, h.style, wall, top)); M.hm = NO; M.tn = [0, 0];
 }
+const PAINT = { [PART.metal]: [151, 151, 151], [PART.copper]: [121, 150, 137], [PART.gold]: [180, 145, 79], [PART.dark]: [57, 54, 52], [PART.glass]: [62, 70, 78], [PART.wood]: [111, 88, 70] }, tinge = (p, h) => PAINT[p] || (p === PART.wall ? h.wall : p === PART.side ? h.side : p === PART.trim ? h.trim : p === PART.corn ? h.corn : p === PART.roof ? h.roof : h.trim.map((v) => v * 0.9)); // as solid() in src/walk/city/material.js
+/** A house that leans or gets narrower, as leanAt() and thin() in src/walk/city/skin/known.js: its corners from number i on are moved. */
+function bent(M, i) {
+  const { lean, taper, x: x0, y: y0 } = M.bend, P = M.pos, u = M.unit; for (; i < M.n; i++) { const o = i * 4, x = P[o] * u - x0, y = P[o + 1] * u - y0, z = P[o + 2] * ZU; let a = 0, b = 0; for (let k = 0; k < lean.length; k++) { const q = lean[k], r = lean[k + 1]; if (z >= q[0] && (!r || z <= r[0])) { const t = r ? (z - q[0]) / (r[0] - q[0] || 1) : 0; a = q[1] + (r ? (r[1] - q[1]) * t : 0); b = q[2] + (r ? (r[2] - q[2]) * t : 0); break; } }
+    for (const [deg, z0, z1, m, p0, p1, p2] of taper) { if (z < z0 || z > z1 + 1) continue; const s = Math.sin(deg * Math.PI / 180), c = Math.cos(deg * Math.PI / 180), p = x * s + y * c, k = p > p2 ? 0 : -m * Math.min(1, (z - z0) / (z1 - z0)) * Math.min(1, Math.max(0, (p - p0) / (p1 - p0))); a += s * k; b += c * k; }
+    P[o] = Math.round((x + x0 + a) / u); P[o + 1] = Math.round((y + y0 + b) / u); } }
 /** Does the wall from a to b stand in the plane of the wall w, over it? */
 function flush(ax, ay, bx, by, w) { const dx = w[2] - w[0], dy = w[3] - w[1], l = Math.hypot(dx, dy); if (l < 0.3) return false; const d = (x, y) => Math.abs((x - w[0]) * dy - (y - w[1]) * dx) / l; if (d(ax, ay) > 0.3 || d(bx, by) > 0.3) return false; const t = (((ax + bx) / 2 - w[0]) * dx + ((ay + by) / 2 - w[1]) * dy) / l; return t > -0.2 && t < l + 0.2; }
 /** Pitched roofs: over every rectangle the lowest of its planes, the walls below go up to them. */

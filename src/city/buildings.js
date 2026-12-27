@@ -9,7 +9,7 @@ import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { createKerbs } from './kerbs.js';
 import { createScreens } from './screens.js';
-import { N as KINDS, KIND } from './kinds.js';
+import { N as KINDS, KIND, FRONTS } from './kinds.js';
 import { LEVELS as SIZES } from './record.js';
 import { shares, hourOf } from '../walk/city/skin/hours.js';
 import { ZU, CELLS } from './mesh.js';
@@ -361,5 +361,5 @@ function twigGeometry() {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('axis', new THREE.Float32BufferAttribute(axis, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1)); g.setAttribute('rad', new THREE.Float32BufferAttribute(rad, 1)); g.setIndex(idx); return g;
 }
 
-/** The measures of the kinds of houses for the shader: 8 x 28 numbers of four (kinds.js). */
-function kindTexture() { const t = new THREE.DataTexture(Float32Array.from(KIND), 8, KINDS, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; }
+/** The measures of the kinds of houses for the shader: 8 x 28 numbers of four (kinds.js), then the fronts of glass, 16 for each of three kinds, in the sixth column as well. */
+function kindTexture() { const a = new Float32Array((KINDS + 48) * 32); a.set(KIND); for (let i = 0; i < 48; i++) a.set(FRONTS.slice(i * 4, i * 4 + 4), (KINDS + i) * 32 + 20); const t = new THREE.DataTexture(a, 8, KINDS + 48, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; }

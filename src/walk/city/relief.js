@@ -19,7 +19,7 @@ export function calm(c, glass, high) {
 }
 const hex = (s) => { const n = parseInt(s.slice(1), 16); return ((n >> 16) | (n & 0xff00) | ((n & 255) << 16)) >>> 0; }, tint = (W, i, c) => { W[i] = ((W[i] & 0xff000000) | hex(c)) >>> 0; };
 /** The colours that a well-known house has in fact (skin/known.js): walls on all sides, trim, cornice, frames. */
-function known(W, o, k) { if (k.c) for (let i = 0; i < 3; i++) { tint(W, o + i, k.c[i]); tint(W, o + 16 + i, k.c[i]); } if (k.tc) { tint(W, o + 4, k.tc); tint(W, o + 7, k.tc); } if (k.cc) tint(W, o + 5, k.cc); if (k.sash) tint(W, o + 6, k.sash); }
+export function known(W, o, k) { if (k.c) for (let i = 0; i < 3; i++) { tint(W, o + i, k.c[i]); tint(W, o + 16 + i, k.c[i]); } if (k.tc) { tint(W, o + 4, k.tc); tint(W, o + 7, k.tc); } if (k.cc) tint(W, o + 5, k.cc); if (k.sash) tint(W, o + 6, k.sash); }
 /** Fills words 20 to 23 of the house at o: pier width and depth, height of the spandrel, round column, floor where they begin | belt every n floors, its height and depth | cornice height, depth, spacing of the brackets, how far it stands over the roof | colour of the fire escapes, if the worker gives one, and whether they stand close together */
 export function relief(W, o, own = null) {
   const made = own?.type && MADE[own.type] ? own.type : null; if (made) W[o + 14] = ((W[o + 14] & ~(3 << 26)) | (frontOf(made) << 26)) >>> 0; if (own) known(W, o, own);
