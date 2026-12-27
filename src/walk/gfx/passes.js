@@ -61,10 +61,10 @@ void main(){ ivec2 b=ivec2(gl_FragCoord.xy), hi=SZ(tDepth)-1; bool far=((b.x+b.y
   float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w, v=normalize(D), s=vec3(0.); float L=min(length(D)*z,120.), j=ign(gl_FragCoord.xy,uS.z);
   if(v.z<-.001) L=min(L,-uEyeW.z/v.z);
   for(int i=0;i<4;i++){ if(float(i)>=uLn) break; vec4 p=uLs[i], a=uLd[i]; if(uLc[i].w<=0.||a.w>0.||a.z<.5) continue; vec3 o=p.xyz-uEyeW; float t0=dot(o,v), h=max(length(o-v*t0),.35), A=atan(-t0/h), B=atan((L-t0)/h), g=0.; if(B-A<.002) continue;
-    for(int k=0;k<GN;k++){ float t=t0+h*tan(mix(A,B,(float(k)+j)/float(GN))); vec3 w=v*t-o; float dn=-w.z/length(w); if(dn<.06) continue; g+=lampG(w.xy/-w.z,a)*smoothstep(.06,.34,dn)*hg(-dot(normalize(w),v)); } s+=uLc[i].rgb*(uLampB.w*uLc[i].w*p.z*p.z*g*(B-A)/(h*float(GN))); }
+    for(int k=0;k<GN;k++){ float t=t0+h*tan(mix(A,B,(float(k)+j)/float(GN))); vec3 w=v*t-o; float dn=-w.z/length(w); if(dn<.06) continue; g+=lampG(w.xy/-w.z,a)*smoothstep(.18,.62,dn)*hg(-dot(normalize(w),v)); } s+=uLc[i].rgb*(uLampB.w*uLc[i].w*p.z*p.z*g*(B-A)/(h*float(GN))); }
   for(int i=0;i<GC;i++){ if(float(i)>=uFrN.z) break; vec4 a=uCa[i], c=uCb[i]; if(a.w<=0.) continue; vec3 o=a.xyz-uEyeW; float t0=dot(o,v), h=max(length(o-v*t0),.5), A=atan(-t0/h), B=atan((L-t0)/h), g=0.; if(B-A<.002) continue;
     for(int k=0;k<GN;k++){ float t=t0+h*tan(mix(A,B,(float(k)+j)/float(GN))); vec3 w=v*t-o; float X=dot(w.xy,c.xy), r2=dot(w,w); if(X<.15||X>min(c.w+.3,45.)) continue; float Y=c.x*w.y-c.y*w.x, e=0.; vec2 u=vec2(Y,w.z)/(X+.5); e=(.55*exp(-.5*dot(u/vec2(.12,.06),u/vec2(.12,.06)))+.22*exp(-.5*dot((u+vec2(0.,.09))/vec2(.34,.10),(u+vec2(0.,.09))/vec2(.34,.10))))*smoothstep(.07,-.01,u.y); g+=e*hg(-dot(w,v)*inversesqrt(r2))*smoothstep(45.,25.,X); } s+=lampCol(uCd[i].w)*(2.*LAMP_CD*a.w*g*(B-A)/(h*float(GN))); }
-  s*=uAirN.x; s*=6./(6.+max(s.r,max(s.g,s.b)));
+  s*=uAirN.x; s/=1.+max(s.r,max(s.g,s.b)); // as bright as lit pavement at most: the lamp over one's head is no white wall
   if(uAirN.y<1.){ vec4 w=uRe*vec4(q,d*2.-1.,1.); vec2 u=w.xy/w.w*.5+.5; float wz=w.w*z; if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){ vec2 S=vec2(SQ(tH)), f=u*S-.5, c=floor(f); f-=c; vec3 h=vec3(0.); float W=0.; for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), g=mix(1.-f,f,o); vec4 e=texelFetch(tH,clamp(ivec2(c+o),ivec2(0),ivec2(S)-1),0); float r=(g.x*g.y+.01)*(step(abs(e.a-wz),wz*.12+.1)+.0001); h+=e.rgb*r; W+=r; } if(W>.004) s=mix(h/W,s,.12); } }
   gl_FragColor=vec4(s,z); }`;
 /** The corner of JOIN: how far the eye is open, once for the whole picture. */
