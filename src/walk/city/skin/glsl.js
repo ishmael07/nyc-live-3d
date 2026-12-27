@@ -154,7 +154,7 @@ void aged(inout Surf s, vec2 p, Spot o, bool front, int fl, vec2 su){
       float ri=smoothstep(lv-.10,lv,f.r)*on; if(kind==1){ s.c=mix(s.c,sq(vA.x)*vec3(1.34,1.20,1.12)*(.80+.40*f.a),on); s.c*=1.-.35*ri; s.n=normalize(vec3(s.n.xy*(1.+.7*on),s.n.z)); s.ao*=1.-.3*ri; }
       else { vec3 u=kind==5?vec3(.105,.050,.028):(h.x<.4?vec3(.36,.33,.28):h.x<.55?vec3(.24,.27,.23):vec3(.200,.112,.082))*(.8+.4*r.a); s.c=mix(s.c,u,on*.92); s.c*=1.-.3*ri*on; s.r=mix(s.r,.92,on); } }
     if(!phone&&kind==1) s.c*=1.-.55*f.g*step(.5,h.y)*smoothstep(.03,.01,kP); }
-  if(kind==7) rendered(s,p,o,seed,phone);
+  if(kind==7) rendered(s,p,o,seed,phone); if(kind==8){ vec4 g=m_hs4(floor(p/vec2(1.525,1.52))+seed*9.,63.); float v=m_vno(p*vec2(.11,.045)+seed*5.,64.)*.72+g.y*.28; s.c*=.70+.55*g.x; s.c=mix(s.c,vec3(.115,.20,.165)*(.8+.4*g.z),smoothstep(.62,.80,v)*.62*K); s.r=.48; } /* sheets of copper, each of its own brown, some of them on the way to green */
   // hands: names in marker and spray low on walls without a window
   float tg=by(vS.z,2)/255.; if(tg>0.&&p.y<2.7&&p.y>.25&&(fl&2)!=0&&!phone&&kP<.08){ float a=floor(p.x/1.7); vec4 g=m_hs4(vec2(a,seed),57.); vec2 q=vec2(fract(p.x/1.7)*1.7-.35-.3*g.y,p.y-.75-.9*g.z)/vec2(.95,.475); if(g.x<tg&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ float w=max(kP*1.6,.05), k=smoothstep(.5-w,.5+w,field(5.,vec2(4.,8.),floor(g.w*31.99),q,vec2(.95,.475)).r), i=fract(g.w*57.), j=fract(g.w*91.); s.c=mix(s.c,i<.45?vec3(.02):i<.65?vec3(.62):j<.4?vec3(.30,.03,.03):vec3(.05,.10,.28),k*.85*K); s.r=mix(s.r,.5,k); } }
   // ivy that climbs from the yard, round the windows
