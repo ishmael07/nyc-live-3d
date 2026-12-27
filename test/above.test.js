@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RULE, createEffort, createState } from '../src/near/state.js';
-import { allowed, createNear } from '../src/near/index.js';
+import { KEEP, allowed, createNear } from '../src/near/index.js';
 import { between, groundOf, look, lookFrom, lookOf, wear } from '../src/near/lens.js';
 import { band } from '../src/near/lines.js';
 import { createAbove } from '../src/walk/above.js';
@@ -49,7 +49,9 @@ test('too slow: gives up for good; who is slow anyway is not told off for it', (
   const e = createEffort(); let n = 0, r = 0; while (r !== 2 && n < 1000) { r = e.took(90); n++; } assert.equal(r, 2); assert.equal(e.step, 4); assert.ok(n <= 24 * 5); const f = createEffort(); for (let i = 0; i < 300; i++) assert.equal(f.took(20), 0); const g = createEffort(); for (let i = 0; i < 200; i++) g.map(80); for (let i = 0; i < 300; i++) assert.equal(g.took(95), 0); const h = createEffort(); for (let i = 0; i < 100; i++) { h.map(33); h.map(16.7, true); } for (let i = 0; i < 100; i++) assert.equal(h.took(33.3), 0); r = 0; for (let i = 0; i < 60; i++) r = Math.max(r, h.took(33.3, true)); assert.equal(r, 1, 'half as fast as before while one moves the map: that is slower'); assert.equal(createEffort().took(5000), 0);
   const s = createState(); play(s, 0, 4000, () => near); assert.deepEqual(s.tick({ t: 4001, ...near, tired: true }), ['end']); assert.deepEqual(words(play(s, 4010, 20000, () => near)), []); assert.ok(s.off);
 });
-test('weak devices keep the map they have', () => { const o = { quality: 'high' }; assert.ok(allowed(o)); assert.ok(!allowed({ quality: 'low' })); assert.ok(!allowed({ ...o, memory: 2 })); assert.ok(!allowed({ ...o, cores: 2 })); assert.ok(!allowed({ ...o, told: '0' })); assert.ok(!allowed({ ...o, param: '0' })); assert.ok(allowed({ quality: 'low', param: '1' })); });
+test('weak devices keep the map they have', () => { const o = { quality: 'high' }; assert.ok(allowed(o)); assert.ok(!allowed({ quality: 'low' })); assert.ok(!allowed({ ...o, memory: 2 })); assert.ok(!allowed({ ...o, cores: 2 })); assert.ok(!allowed({ ...o, told: '0' })); assert.ok(!allowed({ ...o, param: '0' })); assert.ok(allowed({ quality: 'low', param: '1' })); assert.ok(!allowed({ ...o, save: true }), 'who saves data is sent nothing big unasked'); });
+test('too slow once: not tried again for a week, unless another quality is chosen', () => { const own = globalThis.localStorage, m = new Map(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }); try { assert.equal(KEEP.get('high', 5e9), null); KEEP.set('high', 5e9); assert.equal(KEEP.get('high', 5e9 + 6e8), '0'); assert.equal(KEEP.get('high', 5e9 + 6.1e8), null); assert.equal(KEEP.get('ultra', 5e9 + 1), null); m.set('near', 'not ours'); assert.equal(KEEP.get('high', 5e9), null); } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: own }); } });
+test('far too slow: it is given up in half the pictures', () => { const e = createEffort(); let n = 0; while (e.took(140) !== 2 && n < 1000) n++; assert.ok(n < 24 * 3, `${n} pictures`); });
 
 const cameraAt = (ox = 0, oy = 0) => { const c = new THREE.PerspectiveCamera(37, 1.6, 0.2, 5000); c.up.set(0, 0, 1); c.position.set(1200, -3400, 71); c.lookAt(1240, -3290, 0); c.updateMatrixWorld(true); c.projectionMatrix.elements[8] = -ox; c.projectionMatrix.elements[9] = -oy; return c; };
 const matrixOf = (c) => new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);

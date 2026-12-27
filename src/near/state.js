@@ -31,6 +31,6 @@ export function createState(R = RULE) {
 export function createEffort({ slow = [42, 24], more = 1.2, many = 24, steps = 4 } = {}) {
   let sum = [0, 0], n = [0, 0], step = 0, was = [0, 0]; const reset = () => { sum = [0, 0]; n = [0, 0]; }; return {
     get step() { return step; }, reset, /** The most a picture may take, ms. */ limit: (moving) => (was[+moving] ? Math.max(slow[+moving], was[+moving] * more + 3) : slow[+moving] * 1.2), map(ms, moving = false) { const i = +moving; if (ms < 400) was[i] = was[i] ? was[i] + (ms - was[i]) * 0.06 : ms; },
-    took(ms, moving = false) { const i = +moving; if (ms > 1500) { reset(); return 0; } sum[i] += Math.min(ms, 400); if (++n[i] < many) return 0; const avg = sum[i] / n[i]; if (avg <= this.limit(moving)) { sum[i] = n[i] = 0; return 0; } reset(); if (step < steps) { step++; return 1; } return 2; },
+    took(ms, moving = false) { const i = +moving; if (ms > 1500) { reset(); return 0; } sum[i] += Math.min(ms, 400); if (++n[i] < many) return 0; const avg = sum[i] / n[i]; if (avg <= this.limit(moving)) { sum[i] = n[i] = 0; return 0; } reset(); if (step < steps) { step = Math.min(steps, step + (avg > this.limit(moving) * 1.8 ? 2 : 1)); /* far too slow: not one step after the other */ return 1; } return 2; },
   };
 }

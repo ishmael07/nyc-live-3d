@@ -8,12 +8,13 @@ import { createNames } from './names.js';
 import { createVeil } from './veil.js';
 
 /** The address may say ?near=0 (never) or ?near=1 (also where it is slow: for pictures and tests). */
-export const allowed = ({ quality, memory = 8, cores = 8, param = null, told = null }) => param === '1' || (param !== '0' && quality !== 'low' && memory >= 4 && cores > 2 && told !== '0');
-const KEEP = { get: () => { try { return sessionStorage.getItem('near'); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem('near', v); } catch { /* for this page only */ } } };
+export const allowed = ({ quality, memory = 8, cores = 8, param = null, told = null, save = false /* the visitor saves data: nothing big is fetched unasked */ }) => param === '1' || (param !== '0' && quality !== 'low' && memory >= 4 && cores > 2 && !save && told !== '0');
+const WEEK = 6048e5; /** Too slow here once: remembered for a week, for this quality, so that not every visit begins with slow pictures. */
+export const KEEP = { get: (quality, now = Date.now()) => { try { const k = JSON.parse(localStorage.getItem('near') || 'null'); return k && k.q === quality && now - k.at < WEEK && now >= k.at ? '0' : null; } catch { return null; } }, set: (quality, now = Date.now()) => { try { localStorage.setItem('near', JSON.stringify({ q: quality, at: now })); } catch { /* for this page only */ } } };
 
 /** load(): gives the walk, made but not entered. may(): is nothing else on (a ride, the photographed city, the view below ground)? shown(): { line, bus } what is chosen on the map. */
 export function createNear({ map, sc, load, may, markers, quality, param = null, live, shown = () => ({}), lines = [], shapes = () => [], rung = () => [0.65, 0] /* how finely the walk is drawn on this device: [lines, which extras rest], gfx/govern.js */ }) {
-  const S = createState(param === '1' ? { ...RULE, cover: 9e4, fadeIn: 1 } : RULE), E = createEffort(), veil = createVeil(), names = createNames(), can = allowed({ quality, param, memory: navigator.deviceMemory || 8, cores: navigator.hardwareConcurrency || 8, told: KEEP.get() }), force = param === '1'; let walk = null, asked = false, failed = false, wasT = 0, wasOn = false, beat = 0, foot = false, under = null, ribbons = null, plain = null;
+  const S = createState(param === '1' ? { ...RULE, cover: 9e4, fadeIn: 1 } : RULE), E = createEffort(), veil = createVeil(), names = createNames(), can = allowed({ quality, param, memory: navigator.deviceMemory || 8, cores: navigator.hardwareConcurrency || 8, told: KEEP.get(quality), save: !!navigator.connection?.saveData }), force = param === '1'; let walk = null, asked = false, failed = false, wasT = 0, wasOn = false, beat = 0, foot = false, under = null, ribbons = null, plain = null;
   // While the walk draws the ground, what the map paints below our layer is covered anyway: not painted at all, and all of it is there again in the next picture that needs it. On the hills it is baked into pictures that are kept, and must not come out empty.
   function hide(on) {
     const P = map.painter; if (!P) return; if (on && !plain) { const o = map.getLayersOrder(); under = new Set(o.slice(0, o.indexOf(sc.layer.id)).filter((id) => map.getLayer(id)?.type !== 'symbol')); /* the names of the streets: names.js */ plain = P.renderLayer; const own = Object.prototype.hasOwnProperty.call(P, 'renderLayer'); P.renderLayer = function (p, tm, layer, ...a) { return !map.terrain && under.has(layer?.id) ? undefined : plain.call(this, p, tm, layer, ...a); }; plain.own = own; }
@@ -49,7 +50,7 @@ export function createNear({ map, sc, load, may, markers, quality, param = null,
       const t = performance.now(), M = ctx.camera.projectionMatrix;
       if (walk?.active) { if (!foot) { foot = true; hide(false); S.walk(t); veil.drop(); } return; } if (foot) { foot = false; if (walk.above.on) { S.land(t); hide(true); E.reset(); wasT = 0; } }
       const c = map.getCenter(), [x, y] = toLocal(c.lng, c.lat), e = ctx.eye, moving = map.isMoving(), dist = Math.hypot(e.x - x, e.y - y, e.z - height()), gap = wasT ? t - wasT : 0; wasT = t; let tired = false;
-      if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set('0'); } } else if (S.at === 'far') E.map(gap, moving); }
+      if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set(quality); } } else if (S.at === 'far') E.map(gap, moving); }
       if (S.drawn && beat % 90 === 0 && walk.view.warm.broken(sc.renderer).length && !force) tired = true;
       const ready = S.at === 'load' && !!walk && beat > 6 && walk.above.ready(sc.renderer), flying = !!walk?.above.flying;
       const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole() }); beat++; let last = false;
