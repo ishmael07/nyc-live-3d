@@ -128,8 +128,8 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
         #if defined(RE_IndirectSpecular)
           radiance=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampR(vWpos,reflect(-wv,wn),material.roughness))${thin ? '*.2' : ''};
           #ifdef USE_CLEARCOAT
-            { vec3 cn=inverseTransformDirection(geometryClearcoatNormal,viewMatrix), q=envL(vWpos,reflect(-wv,cn),mix(material.clearcoatRoughness,.34,.7*max(dot(wv,cn),0.))); // seen from the front lacquer mirrors softly, and never the burning sky of another street
-              float most=1.3*max(gVk>0.?dot(vec3(gV[0].x+gV[0].w,gV[1].x+gV[1].w,gV[2].x+gV[2].w),vec3(.3,.6,.1)):0.,dot(irradiance,vec3(.3,.6,.1)))+.2*uSunE.y*uSunV.z+.02, lq=dot(q,vec3(.3,.6,.1)); clearcoatRadiance=q/(1.+max(lq-most*.5,0.)/most); }
+            { vec3 cn=inverseTransformDirection(geometryClearcoatNormal,viewMatrix), q=envL(vWpos,reflect(-wv,cn),mix(material.clearcoatRoughness,max(material.clearcoatRoughness,.11),.7*max(dot(wv,cn),0.))); // seen from the front lacquer mirrors a little softer (its skin is never quite even), but clouds, the edge of the roofs and the line where the road ends stay lines
+              float most=1.3*max(gVk>0.?dot(vec3(gV[0].x+gV[0].w,gV[1].x+gV[1].w,gV[2].x+gV[2].w),vec3(.3,.6,.1)):0.,dot(irradiance,vec3(.3,.6,.1)))+.2*uSunE.y*uSunV.z+.02, lq=dot(q,vec3(.3,.6,.1)); clearcoatRadiance=q/(1.+max(lq-most,0.)/(3.*most)); } // a sky four times as bright as the place shows at half of its light, and never more than three times: the burning sky of another street stays outside
             clearcoatRadiance+=lampR(vWpos,reflect(-wv,inverseTransformDirection(geometryClearcoatNormal,viewMatrix)),material.clearcoatRoughness); // street lamps and shop windows run over the lacquer
           #endif
         #endif

@@ -193,7 +193,7 @@ const TAME = /* glsl */ `{ float here=dot(irradiance,vec3(.3,.6,.1))*.318+1e-4, 
   TAME(radiance,.5)
   irradiance=mix(vec3(dot(irradiance,vec3(.3,.6,.1))),irradiance,.62);
   #ifdef USE_CLEARCOAT
-    TAME(clearcoatRadiance,.6)
+    m=here*7.; TAME(clearcoatRadiance,.8)
   #endif
 }
 #include <lights_fragment_end>`; // lacquer in the shade never shows more than a few times the light that is there, and sunny brick across the way must not turn a white van tan
