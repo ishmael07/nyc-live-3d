@@ -3,7 +3,7 @@
 
 Shape and height from the city's footprints and the 2017 lidar (scripts/solids/roofs.py), kind, storeys, materials, shops, names, fire escapes, stoops, tanks from the city's lists. Run 6_city_data.py, scripts/solids/fetch.py and scripts/solids/survey.py first,
 then roofs.py for the tiles that should get their real roofs; without them a building is a plain box, or keeps the old city's shape when that is the better one (flag 14).
-Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      or: 8_solids.py new   (only what newer.py changes)      or: 8_solids.py bronx|brooklyn|queens|staten   (a file of its own for a borough with measured roofs, taken out of solids-x).   env JOBS (2), OUT (folder), TILES ("9645_12329 9668_12323": only these; what reaches in from next door comes from the records of the last run, .cache/solids/rec). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
+Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      or: 8_solids.py new   (only what newer.py changes)      or: 8_solids.py bronx|brooklyn|queens|staten   (a file of its own for a borough with measured roofs, taken out of solids-x).   env JOBS (2), OUT (folder), PACK (1: bake nothing, only pack all files anew from .cache/solids/rec/; after a run with TILES), TILES ("9645_12329 9668_12323": only these; what reaches in from next door comes from the records of the last run, .cache/solids/rec). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
 import collections, multiprocessing as mp, os, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solids'))
 from common import *
@@ -340,7 +340,7 @@ def renew():
         r = Reader(MmapSource(open(f'{MAP}solids-{f}.pmtiles', 'rb'))); from pmtiles.reader import all_tiles; every = {(x, y): v for (z, x, y), v in all_tiles(r.get_bytes)}; every.update(o); log(f, len(o), 'of', len(every), 'tiles new'); write(f, every)
 def main(a):
     if a and a[0] == 'new': return renew()
-    what = a.pop(0) if a and a[0] in ('m', 'x', 'all', *BORO) else 'all'; box = [float(v) for v in a[:4]] if len(a) > 3 else None; setup(); keys, man = tiles_of(what, box); near = keys if box or os.environ.get('TILES') else sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} & set(S['F'].at)); d = f'{OWN}rec/'; os.makedirs(d, exist_ok=True); log(len(keys), 'tiles'); extra = collections.defaultdict(list); done = 0
+    what = a.pop(0) if a and a[0] in ('m', 'x', 'all', *BORO) else 'all'; box = [float(v) for v in a[:4]] if len(a) > 3 else None; setup(); keys, man = tiles_of(what, box); near = [] if os.environ.get('PACK') else keys if box or os.environ.get('TILES') else sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} & set(S['F'].at)); d = f'{OWN}rec/'; os.makedirs(d, exist_ok=True); log(len(keys), 'tiles'); extra = collections.defaultdict(list); done = 0
     # first the records, one file per tile, so that the whole city never has to fit in memory; then the bytes: a tile's own buildings and what reaches in from next door
     with mp.get_context('fork').Pool(int(os.environ.get('JOBS', 2)), maxtasksperchild=40) as pool:
         for i, (k, v) in enumerate(pool.imap_unordered(safe, near, 1)):
@@ -351,8 +351,8 @@ def main(a):
                     for q in reach(r, k): extra[q].append({**r, 'flags': r['flags'] | 1 << 15})
             if k in set(keys): put(f'{d}{k[0]}_{k[1]}.pkl', v)
             if i % 20 == 19: log(i + 1, 'of', len(near), 'tiles,', done, 'buildings')
-    if os.environ.get('TILES'):
-        for k in sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} - set(keys)):
+    if os.environ.get('TILES') or os.environ.get('PACK'):
+        for k in sorted({(x + i, y + j) for x, y in keys for i in (-1, 0, 1) for j in (-1, 0, 1)} - set(near)):
             if not os.path.exists(f'{d}{k[0]}_{k[1]}.pkl'): continue
             for r in take(f'{d}{k[0]}_{k[1]}.pkl'):
                 if r['area'] > 900:
