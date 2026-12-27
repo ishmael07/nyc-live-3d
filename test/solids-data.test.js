@@ -61,6 +61,6 @@ test('tiles of the city: the list names the file, dense tiles decode', async () 
   const root = new URL('../public/data/map/', import.meta.url), J = JSON.parse(readFileSync(new URL('solids.json', root))); assert.equal(J.version, 1); const size = 40075016.68557849 * Math.cos((40.74 * Math.PI) / 180) / 2 ** 15;
   for (const f of J.files) {
     const b = readFileSync(new URL(f.url, root)), P = new PMTiles({ getKey: () => f.url, getBytes: async (o, l) => ({ data: b.buffer.slice(b.byteOffset + o, b.byteOffset + o + l) }) }, undefined, async (d) => (d.byteLength && new Uint8Array(d)[0] === 31 ? new Uint8Array(gunzipSync(Buffer.from(d))).slice().buffer : d)); assert.ok(b.length < 95e6, 'GitHub refuses files over 100 MB');
-    const [x0, y0, x1, y1] = f.z15; let seen = 0; for (const [x, y] of f.url === 'solids-m.pmtiles' ? [[9648, 12318], [9649, 12315], [9649, 12314]] : [[9649, 12325], [9670, 12322]]) { assert.ok(x >= x0 && x <= x1 && y >= y0 && y <= y1); const d = await P.getZxy(15, x, y); if (!d) continue; seen++; sound(readSolids(new Uint8Array(d.data), size), `${x},${y}`); } assert.ok(seen, f.url);
+    const [x0, y0, x1, y1] = f.z15; let seen = 0; for (const [x, y] of [[9648, 12318], [9649, 12315], [9649, 12314], [9649, 12325], [9640, 12330], [9670, 12322], [9660, 12316]]) { if (!(x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue; const d = await P.getZxy(15, x, y); if (!d) continue; seen++; sound(readSolids(new Uint8Array(d.data), size), `${x},${y}`); } assert.ok(seen, f.url);
   }
 });

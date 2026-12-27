@@ -78,9 +78,9 @@ if (!isMainThread) { // the same file as a worker: see 'a worker knows the same 
     const e = []; for (let i = 0; i < FIX.streets.length; i += 3) { hills.eye(FIX.streets[i] + 5000, FIX.streets[i + 1]); e.push(Math.abs(hills.h(FIX.streets[i], FIX.streets[i + 1]) - FIX.streets[i + 2])); } hills.eye(); up(e); console.log(`# the far ground on streets: median error ${at(e, 0.5).toFixed(2)} m, 95 % ${at(e, 0.95).toFixed(2)}`); assert.ok(at(e, 0.5) < 0.8);
   });
   test('the feet of the houses belong to the houses', async () => {
-    begin(); const M = new PMTiles(new File('solids-m.pmtiles')), X = new PMTiles(new File('solids-x.pmtiles')); let known = 0, all = 0; const off = [];
+    begin(); const L = JSON.parse(readFileSync(new URL('../public/data/map/solids.json', import.meta.url))).files.map((f) => new PMTiles(new File(f.url))); let known = 0, all = 0; const off = [];
     for (const [tx, ty] of [[9652, 12307], [9641, 12328], [9650, 12325], [9656, 12304], [9653, 12303]]) {
-      const r = (await M.getZxy(15, tx, ty)) || (await X.getZxy(15, tx, ty)), { list } = readSolids(new Uint8Array(r.data), SIZE), f = await hills.feet(tx, ty), [x0, y0] = corner(tx, ty); assert.equal(f.n, list.length); assert.equal(f.sum, sumOf(list), 'the houses were baked anew: python3 scripts/17_height.py --work ... feet'); await hills.load(tx, ty);
+      let r = null; for (const f of L) r ||= await f.getZxy(15, tx, ty); const { list } = readSolids(new Uint8Array(r.data), SIZE), f = await hills.feet(tx, ty), [x0, y0] = corner(tx, ty); assert.equal(f.n, list.length); assert.equal(f.sum, sumOf(list), 'the houses were baked anew: python3 scripts/17_height.py --work ... feet'); await hills.load(tx, ty);
       list.forEach((b, i) => { const q = f.of(i), c = b.rings[0]; all++; if (q.floor !== null) known++; assert.ok(q.low <= q.base && q.base <= q.high); const e = b.front, n = c.length / 2; if (e < 0 || e >= n) return; const k = (e + 1) % n, g = [0.5, 0.2, 0.5, 0.8][(b.more >> 3) & 3], x = x0 + c[e * 2] + (c[k * 2] - c[e * 2]) * g, y = y0 + c[e * 2 + 1] + (c[k * 2 + 1] - c[e * 2 + 1]) * g; if (hills.has(...square(x, y))) off.push(Math.abs(hills.h(x, y) - q.base)); });
       assert.equal(f.of(list.length), null);
     }

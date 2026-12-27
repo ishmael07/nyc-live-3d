@@ -160,6 +160,9 @@ def lines(g):
     if not g: return
     for p in g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]:
         if len(p) > 1: yield loc(np.array(p, float)[:, :2])
+def solid_files():
+    """The files the houses lie in: a borough can have one of its own."""
+    return [f['url'] for f in json.load(open(MAP + 'solids.json'))['files']]
 class Pieces:
     """a PMTiles file read tile by tile"""
     def __init__(s, f): from pmtiles.reader import Reader, MmapSource; s.r = Reader(MmapSource(open(f, 'rb')))
@@ -367,7 +370,7 @@ def houses(d):
 _hf = None; _hc = collections.OrderedDict()
 def outlines(tx, ty):
     global _hf
-    if _hf is None: _hf = [Pieces(MAP + f) for f in ('solids-m.pmtiles', 'solids-x.pmtiles')]
+    if _hf is None: _hf = [Pieces(MAP + f) for f in solid_files()]
     if (tx, ty) not in _hc:
         d = next((d for d in (f.get(tx, ty) for f in _hf) if d), None); x0, y0 = corner(tx, ty); _hc[tx, ty] = [[r + (x0, y0) for r in h] for h in houses(d)['rings'] if h] if d else []
         while len(_hc) > 70: _hc.popitem(False)
@@ -522,7 +525,7 @@ SH = (NY * F // 2, NX * F // 2); STEP = .02
 SEA = 1.44      # what is shipped where open water lies: in the flat city the water stands 1.45 m under the street, so swimmers, boats, ladders and the walls of the quays come out right by themselves; the water is drawn at 0. ground.i2 keeps its bed at -3
 def wanted():
     """squares with surveyed streets or houses, and all round them those that the margins need"""
-    f = [Pieces(MAP + k) for k in ('streets.pmtiles', 'solids-m.pmtiles', 'solids-x.pmtiles')]; return {t for t in tiles() if any(p.get(*t) for p in f)}
+    f = [Pieces(MAP + k) for k in ('streets.pmtiles', *solid_files())]; return {t for t in tiles() if any(p.get(*t) for p in f)}
 def only(): return [tuple(map(int, t.split('/'))) for t in A.only.split(',')] if A.only else None
 def ground():
     H = grid('ground.i2', '<i2', SH, True); G = F // 2; E = EDGE // 2; T = wanted(); T |= {(x + a, y + b) for x, y in T for a in (-1, 0, 1) for b in (-1, 0, 1)}; T = [t for t in tiles() if t in T]; done = grid('ground.done', 'u1', (NY, NX), True); C = City(); o = only(); k = 0
@@ -775,7 +778,7 @@ def reread_(d):
         B.append(d[p:p + r]); p += r
     return unfolded(B[1], B[2], F // 2 + 3)
 def feet():
-    S, tile = shipped() if os.path.exists(W + 'ground.i2') else reread(); grades(); f = [Pieces(MAP + k) for k in ('solids-m.pmtiles', 'solids-x.pmtiles')]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
+    S, tile = shipped() if os.path.exists(W + 'ground.i2') else reread(); grades(); f = [Pieces(MAP + k) for k in solid_files()]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
     def grid_of(x, y):
         if (x, y) not in near_: near_[x, y] = tile(x, y) if (x, y) in S else None
         if len(near_) > 300: near_.popitem(False)
