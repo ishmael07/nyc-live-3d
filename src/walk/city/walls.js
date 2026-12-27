@@ -76,6 +76,12 @@ const OVER = { HSP: 1, GLS: 1, INT: 0.85, PMO: 0.8, NYB: 0.8, WBA: 0.85, PWT: 0.
 const faceOf = (type, w, main, over) => { if (w.kind === 3) return 'street'; if (w.kind === 1 || (w.kind === 2 && !over)) return null; if (ROUND.test(type)) return 'round'; return REAR.test(type) || (main && w.kind === 0 && w.tx * main.tx + w.ty * main.ty < -0.7) ? 'rear' : 'side'; };
 const IRON = new Set([18, 19, 31]); // colours of painted cast iron
 const NEAR_TOP = 13; // higher up a wall over a neighbour's roof is always drawn flat
+/** A round tower was measured with fewer corners above than below, so that a step of its wall is left standing low here and there, a slit up to the top through which one sees into it: up with it, as high as what stands on both sides. */
+function mend(walls, H) {
+  const P = walls.flatMap((w) => w.strips.map((s) => ({ w, s, l: s[1] - s[0] }))), n = P.length; if (n < 8) return;
+  for (let i = 0; i < n; i++) { const a = P[i], j0 = i + 1; let l = 0, j = j0; if (a.s[2] < H + 3) continue; while (j < i + 4 && P[j % n].w.ring === a.w.ring && P[j % n].s[2] < a.s[2] - 3 && P[j % n].l < 2 && (l += P[j % n].l) < 2.7) j++; const c = P[j % n]; if (j === j0 || c.w.ring !== a.w.ring || c.s[2] < H + 3 || l >= 2.7) continue;
+    const z = min(a.s[2], c.s[2]), run = Array.from({ length: j - j0 }, (_, q) => P[(j0 + q) % n]); if (run.every((p) => p.s[2] < z - 3) && [...run, c].every((p, q) => { const o = q ? run[q - 1].w : a.w; return o.tx * p.w.tx + o.ty * p.w.ty > 0.6; })) for (const p of run) { p.s[2] = z; p.w.top = max(p.w.top, z); } }
+}
 /** Everything about a house that does not depend on how near it is. Coordinates stay in metres from the tile's corner, moved by (ox, oy). */
 export function plan(b0, ox, oy, zCut) {
   const area = areaOf(b0.rings[0]), type = b0.estate && b0.floors < 2 && TYPES[b0.type] === 'RWB' ? 'TAX' : TYPES[b0.type] && b0.type ? TYPES[b0.type] : SMALL(b0, area), b = pitched(b0, type, area), rings = b.rings.map((r) => { const a = new Float64Array(r.length); for (let i = 0; i < r.length; i += 2) { a[i] = r[i] - ox; a[i + 1] = r[i + 1] - oy; } return a; }), A = frontOf(type, b, b.bin, shapeOf(b, DIM[type])), J = joined(b), R = rnd(b.bin * 131 + 7), S = b.solid, lev = [b.H]; for (const t of S?.tiers || []) lev.push(lev[lev.length - 1] + t.dz); const top = lev[lev.length - 1];
@@ -90,6 +96,7 @@ export function plan(b0, ox, oy, zCut) {
   for (const w of walls) { // pieces of one height
     const cut = [0, w.L]; for (const [a, c] of w.tops) if (c - a > 0.5) cut.push(max(0, a), min(w.L, c)); cut.sort((p, q) => p - q); const st = []; for (let i = 0; i + 1 < cut.length; i++) { if (cut[i + 1] - cut[i] < 0.2) { if (st.length) st[st.length - 1][1] = cut[i + 1]; else cut[i + 1] = cut[i]; continue; } const m = (cut[i] + cut[i + 1]) / 2; let h = b.H; for (const [a, c, z] of w.tops) if (a < m && c > m) h = max(h, z); const l = st[st.length - 1]; if (l && abs(l[2] - h) < 0.05) l[1] = cut[i + 1]; else st.push([cut[i], cut[i + 1], h]); } if (!st.length && w.part) st.push([0, w.L, b.H]); /* a crumb of a bow */ w.strips = st; w.top = max(...st.map((s) => s[2]));
   }
+  if (S?.tiers.length) mend(walls, b.H);
   const fy = (i) => q.up + (i ? q.g + (i - 1) * q.t : 0), front = walls.find((w) => w.main), over = b.open || rnd(b.bin * 59 + 5)() < (OVER[type] ?? OVER[type.slice(0, 3)] ?? 0.07), yard = type === 'GAR' && !!b.yard; let zc = 1e9;
   for (const w of walls) { // where its windows begin: on the first floor that clears the neighbour's roof
     w.face = yard && w.main ? 'street' : faceOf(type, w, front, over); w.from = 0; if (w.kind !== 2 || !w.face) continue; let i = 0; while (i < 200 && (i ? fy(i) : -1) < w.low + 0.7) i++; w.from = fy(i); if (w.L < 3.4 || w.top - w.from < 2.6) { w.face = null; w.from = 0; } else w.real = w.from < NEAR_TOP; } corners(walls); if (top > zCut + q.t * 1.5) { let i = 1; while (fy(i + 1) < zCut) i++; zc = fy(i); }

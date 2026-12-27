@@ -61,3 +61,18 @@ test('openings that known.js cuts into a wall lie inside the real wall: one that
 test('the picture from afar knows the dark of an opening: it took the wall for it, and the recess of Citigroup Center was a blank sheet of metal', () => {
   const src = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), far = src.slice(src.indexOf('const FAR_FS'), src.indexOf('const NEAR_FS')); assert.match(far, /slot==8\) s=Surf\(vec3\(\.0/);
 });
+test('a house with measures of its own keeps them to itself, and a wall drawn inwards makes room for the columns only there', () => {
+  const own = Object.entries(KNOWN).filter(([, k]) => k.dim); assert.ok(own.length > 15); const names = new Set(own.map(([, k]) => k.type)); assert.equal(names.size, own.length);
+  for (const [bin, k] of own) { const D = DIM[k.type]; assert.ok(D && TYPES.includes(k.type), bin); assert.ok(D.t > 3 && D.t < 13 && D.win.h < D.t && D.win.w < D.bay && D.win.w <= 5.1 && D.win.h <= 5.1, bin); assert.ok(k.c.length === 3 && [...k.c, k.cc || k.c[0]].every((c) => /^#[0-9a-f]{6}$/.test(c)), `${bin}: ${k.c} ${k.cc}`); }
+  const area = (r) => { let a = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return Math.abs(a / 2); };
+  let n = 0; for (const [bin, k] of Object.entries(KNOWN)) if (k.inset) { const b = block(+bin), A = area(b.rings[0]), P = 44 * 40, most = k.inset.reduce((a, [, d, all]) => a + d * 44 * (all ? 2 : 1), 0); assert.ok(finite(b.rings[0]) && A <= P + 1e-6 && A > P - most * 2 - 1, `${bin}: ${A} of ${P}`); assert.equal(b.rings[0].length, 8, bin); n++; } assert.ok(n > 2);
+});
+test('a step of a round tower that the survey left low goes up with its neighbours, a real slot between two houses stays', () => {
+  const round = (n, r) => Array.from({ length: n }, (_, i) => [60 + r * Math.cos((i / n) * 2 * Math.PI), 50 + r * Math.sin((i / n) * 2 * Math.PI)]), house = (P, low) => { const b = block(1), n = P.length, on = P.map((_, i) => (low.includes(i) ? -1 : i)); return { ...b, bin: 1, H: 8, crown: null, rings: [Float64Array.from(P.flat())], kinds: P.map(() => 3), lows: P.map(() => 0), solid: { ang: 0, parapet: 0, wings: [], objects: [], tiers: [{ dz: 20, parapet: 0, polys: [[{ pts: Float64Array.from(P.flatMap(([x, y]) => [x - P[0][0], y - P[0][1]])), on }]] }] } }; };
+  const tops = (b) => plan(b, 0, 0, 46).walls.map((w) => w.top); assert.ok(tops(house(round(24, 5), [3, 11])).every((z) => z > 27)); const slot = [[40, 40], [50, 40], [50, 46], [51.5, 46], [51.5, 40], [62, 40], [62, 60], [40, 60]]; assert.ok(tops(house(slot, [2])).some((z) => z < 9));
+});
+test('what the survey put on a wall that is drawn inwards goes back with it: no roof stays over the columns to darken the ground there', () => {
+  const b0 = block(1), r = b0.rings[0], a = b0.solid.ang, c = Math.cos(a), s = Math.sin(a), pts = Float64Array.from(r.length === 8 ? [0, 2, 4, 6].flatMap((i) => { const x = r[i] - r[0], y = r[i + 1] - r[1]; return [x * c + y * s, y * c - x * s]; }) : []);
+  const b = amend({ ...b0, bin: 1084820, H: 8, rings: [r.slice()], solid: { ...b0.solid, tiers: [{ dz: 12, parapet: 0, polys: [[{ pts, on: [0, 1, 2, 3] }]] }] } }), q = b.solid.tiers[0].polys[0][0].pts, f = b.rings[0]; assert.ok(Math.hypot(f[2] - r[2], f[3] - r[3]) > 3 || Math.hypot(f[0] - r[0], f[1] - r[1]) > 3, 'the wall was moved');
+  for (let i = 0; i < 8; i += 2) { const x = r[0] + q[i] * c - q[i + 1] * s, y = r[1] + q[i] * s + q[i + 1] * c; assert.ok(Math.hypot(x - f[i], y - f[i + 1]) < 0.02, `corner ${i / 2}: ${x - f[i]} ${y - f[i + 1]}`); }
+});
