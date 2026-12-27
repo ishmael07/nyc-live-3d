@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import earcut from 'earcut';
 import { hangs } from '../city/spans.js';
 import { hills } from '../height.js';
+import { cut, squares as seen } from '../walk/gfx/split.js';
 const TOP = 8.1, DEPTH = 1.5, CELL = 64;
 /** The lines that stand now, for the pieces the walk mode puts in their place near the walker (src/walk/icons/elevated.js). */
 export const lines = { now: null };
@@ -134,6 +135,17 @@ export function createStructure({ data, net, env }) {
   const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), over(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o }))); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
+  // The map draws of the big meshes only the squares in the picture, not those of the whole city: the same corners with a list sorted by place, as on foot (view.js). Only while the map draws; whoever else looks at these meshes finds them whole.
+  const FR = new THREE.Frustum(), BX = new THREE.Box3(), VP = new THREE.Matrix4(), UP = 130; /* metres: the hills of the city, which the shader may add */ let lean = null;
+  const inside = (x, y, z, hx, hy, hz) => { BX.min.set(x - hx, y - hy, z - hz - 4); BX.max.set(x + hx, y + hy, z + hz + UP); return FR.intersectsBox(BX); };
+  // The posts are a herd: those of the squares in the picture get a list of their own, filled again only when these squares change.
+  const legsOf = { all: null, n: 0, key: '', v: -1, list: null, some: null, mine: 0 }, legs = () => {
+    if (!cm.visible) return; const E = cm.instanceMatrix; if (!legsOf.list) { const at = new Map(); for (let i = 0; i < C.length; i += 2) { const x = Math.floor(C[i] / 256), y = Math.floor(C[i + 1] / 256), k = x * 65536 + y; let q = at.get(k); if (!q) at.set(k, (q = { x: x * 256 + 128, y: y * 256 + 128, i: [] })); q.i.push(i / 2); } legsOf.list = [...at.values()]; }
+    let key = '', n = 0; const now = []; for (let k = 0; k < legsOf.list.length; k++) { const q = legsOf.list[k]; if (inside(q.x, q.y, UP / 2, 129, 129, UP / 2)) { key += k + ' '; n += q.i.length; now.push(q); } }
+    if (key !== legsOf.key || legsOf.v !== E.version || !legsOf.some) { if (!legsOf.some || legsOf.some.count < n) legsOf.some = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(256, Math.ceil(n * 1.5)) * 16), 16); const o = legsOf.some; let w = 0; for (const q of now) for (const i of q.i) { o.array.set(E.array.subarray(i * 16, i * 16 + 16), w); w += 16; } o.clearUpdateRanges(); o.addUpdateRange(0, w); o.needsUpdate = true; Object.assign(legsOf, { key, v: E.version, mine: n }); }
+    legsOf.all = E; legsOf.n = cm.count; cm.instanceMatrix = legsOf.some; cm.count = legsOf.mine;
+  };
+  const parts = (camera) => { lean ||= [deck, plat, roof].map((m) => { const c = cut(m.geometry), geo = new THREE.BufferGeometry(); for (const k in c.geo.attributes) geo.setAttribute(k, c.geo.attributes[k]); geo.setIndex(c.geo.index); return { m, c, geo, mats: [null], g: null, mat: null }; }); FR.setFromProjectionMatrix(VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); legs(); for (const q of lean) { q.g = null; if (!q.m.visible || Array.isArray(q.m.material)) continue; seen(q.c, q.m, q.geo, inside, 8); q.g = q.m.geometry; q.mat = q.mats[0] = q.m.material; q.m.geometry = q.geo; q.m.material = q.mats; } }, whole = () => { if (legsOf.all) { cm.instanceMatrix = legsOf.all; cm.count = legsOf.n; legsOf.all = null; } if (lean) for (const q of lean) if (q.g) { q.m.geometry = q.g; q.m.material = q.mat; q.g = null; } };
   let ug = 0, want = 0, riding = false, way = null; const plainly = () => riding && !way; // a ride on the map keeps the plain slab; on foot the built steel stays while one stands above the street
   // Near the walker the slab, the plain posts and the stations step aside for built ones. `gone` is told every frame; when nobody tells it any more (the map, a ride), everything is back as before.
   // The big meshes are never touched (the walk mode sorts their buffers into squares, once): what is left of them near the walker stands in three small meshes of their own.
@@ -163,7 +175,7 @@ export function createStructure({ data, net, env }) {
   }
   lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift: own, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, early, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
   return {
-    group, plates, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
+    group, plates, /** Right before and right after a picture of the map: scene.js. */ parts, whole, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {
       if (beat > 0 && !--beat) hide(null, []);
       ug += (want - ug) * Math.min(1, dt * 5);

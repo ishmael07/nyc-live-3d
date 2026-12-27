@@ -50,7 +50,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     }
     return { camera, eye, tunnel: !!o?.clear };
   }
-  const api = { override: null, relief: null /* the hills under the map: city/relief.js */, pipe: null /* walk mode draws the scene itself */, get renderer() { return renderer; }, begin, draw(s) { renderer.resetState(); renderer.render(s, camera); }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
+  const api = { override: null, relief: null /* the hills under the map: city/relief.js */, pipe: null /* walk mode draws the scene itself */, get renderer() { return renderer; }, begin, draw(s, r = renderer) { r.resetState(); for (const m of modules) m.parts?.(camera); try { r.render(s, camera); } finally { for (const m of modules) m.whole?.(); } }, layer, scene, camera, addModule(mod) { if (mod.group) scene.add(mod.group); modules.push(mod); return mod; } };
   return api;
 }
 
