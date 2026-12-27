@@ -28,7 +28,7 @@ export function createGround(streets) {
     /** Have such steps come or gone with their houses since the last time? */
     mind() { const F = streets.holds; if (!F || (F.version === told && F.small === small)) return false; const big = F.version !== told; told = F.version; small = F.small; marks = F.list(); if (F.boxes) marks.push(...F.boxes()); for (const r of map.values()) dress(r); if (big) api.version++; return big; },
     /** In a stoop or a front yard? Nobody begins there: he would not get out. */
-    within(x, y, m = 0.3) { const r = find(x, y); if (r?.thin) for (const b of r.thin) { const c = Math.cos(b.h), s = Math.sin(b.h), dx = x - b.x, dy = y - b.y; if (Math.abs(dx * c + dy * s) < b.l / 2 + m && Math.abs(dy * c - dx * s) < b.w / 2 + m) return true; } return false; },
+    within(x, y, m = 0.3) { const r = find(x, y); if (r?.thin) for (const b of r.thin) { const dx = x - b.x, dy = y - b.y, R = (b.l + b.w) / 2 + m; if (dx > R || dx < -R || dy > R || dy < -R) continue; const c = Math.cos(b.h), s = Math.sin(b.h); if (Math.abs(dx * c + dy * s) < b.l / 2 + m && Math.abs(dy * c - dx * s) < b.w / 2 + m) return true; } return false; },
     /** Metres from the kerb, positive on the sidewalk; g gets the way up. Unknown ground counts as sidewalk. */
     kerb(x, y, g) {
       const r = find(x, y); if (!r) { if (g) g[0] = g[1] = 0; return 3; } let u = (x - r.ox) / H, v = (y - r.oy) / H; u = u < 0 ? 0 : u > GN - 0.001 ? GN - 0.001 : u; v = v < 0 ? 0 : v > GN - 0.001 ? GN - 0.001 : v; const i = u | 0, j = v | 0, f = u - i, k = v - j, S = r.c.sdf, q = j * n1 + i, a = S[q] / 10, b = S[q + 1] / 10, d = S[q + n1] / 10, e = S[q + n1 + 1] / 10;
