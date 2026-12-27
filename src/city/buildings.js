@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { createKerbs } from './kerbs.js';
+import { createScreens } from './screens.js';
 import { N as KINDS, KIND } from './kinds.js';
 import { LEVELS as SIZES } from './record.js';
 import { shares, hourOf } from '../walk/city/skin/hours.js';
@@ -118,7 +119,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const add = (m, parent, order) => { m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; parent.add(m); return m; };
   // matrix written by hand: scale + position, with the fade in the unused bottom row (read by the vertex shaders)
   function place(m, t, sz, fade) { const e = m.matrix.elements; e[0] = e[5] = t.unit; e[10] = sz; e[12] = t.cx; e[13] = t.cy; e[3] = fade; m.matrixWorldNeedsUpdate = true; }
-  const K = createKerbs({ U, defines, group, shadowScene, add, hq: q.hq });
+  const K = createKerbs({ U, defines, group, shadowScene, add, hq: q.hq }), signs = createScreens({ U, defines, add, group, hq: q.hq, pool: K.mat.pool });
   function kill(t) {
     if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
     if (t.obj) { castVersion++; t.obj.geo.dispose(); t.obj.geoC.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
@@ -218,7 +219,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     // Every program is built up front instead of at the moment it is first seen, and just as it is drawn later: under the lights of the real scene, those of the shadows into the picture of the shadows. One that is built twice costs its time twice; one that cannot be built makes the walk mode think the graphics card is too weak.
     const g = new THREE.PlaneGeometry(), r = ctx.renderer, was = r.getRenderTarget(); let top = group; while (top.parent) top = top.parent;
     const build = (list, scene) => { const warm = new THREE.Scene(); for (const m of list) { const one = m === K.mat.near || m === K.mat.trim ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m); if (m === K.mat.near) one.setColorAt(0, new THREE.Color()); warm.add(one); } r.compile(warm, ctx.camera, scene); };
-    build([solid, glassy, pre, twigMat, ...Object.values(K.mat).filter((m) => m !== K.mat.shade)], top); r.setRenderTarget(rt); build([shadowMat, K.mat.shade], shadowScene); r.setRenderTarget(was);
+    build([solid, glassy, pre, twigMat, signs.mat, ...Object.values(K.mat).filter((m) => m !== K.mat.shade)], top); r.setRenderTarget(rt); build([shadowMat, K.mat.shade], shadowScene); r.setRenderTarget(was);
     if (wantWater && map.getLayer('water-anchor')) { waterLayer = createWater({ env, dataUrl }); waterLayer.eye = [0, 0, 1e4]; setTimeout(addWater, 0); }
   }
   // height scale (tiles rise with the zoom) and alpha of one mesh group
@@ -290,7 +291,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       if (t.lm || t.cm) K.street(t, visible && !looks && t.view && t.fade > 0.3 && opacity > 0.4, t.d, U.uLit.value.y > 0.01 || U.uLit.value.x > 0.01, zoom > 15 && t.d < q.cars, zoom > 15.4);
     }
     for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } const on = zoom > m.far && !(looks && m.gone); show(m.obj, m, visible && on, smooth(m.far, m.far + 0.6, zoom), m.fade, on); }
-    if (nearTrees(e, dt)) busy = true;
+    if (nearTrees(e, dt)) busy = true; signs.update(visible && !looks && opacity > 0.4, zoom, e, ctx.renderer, repaint);
     if (!looks && shadows(ctx, fx, fy, D, dt)) busy = true;
     if (busy || pending.size) map.triggerRepaint();
     const ms = performance.now() - t0; js.n++; js.sum += ms; if (ms > js.max) js.max = ms;
@@ -333,7 +334,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += Math.min(t.obj.count, t.obj.geo.drawRange.count) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
       const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri), twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
     },
-    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
+    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); signs.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
   };
   return api;
 }
