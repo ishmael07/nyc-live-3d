@@ -124,12 +124,26 @@ vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, floa
   return c;
 }
 // How much of a level place is white: snow lies in patches, thicker and thinner by the same rule as on foot (src/walk/city/material.js); from afar they run into one tone
-float snowAt(vec2 p, float d){ if(uCover.x<.01) return 0.; float k=1.-smoothstep(120.,420.,d), q=mix(.5,vnoise(p*1.9)*.55+(d<160.?vnoise(p*7.):.5)*.45,k), w=mix(.30,0.,k); return smoothstep(-w,.35+w,uCover.x*1.5-q*.75); }
+float snowAt(vec2 p, float d){ if(uCover.x<.01) return 0.;
+#ifdef HQ
+  float k=1.-smoothstep(120.,420.,d), q=mix(.5,vnoise(p*1.9)*.55+(d<160.?vnoise(p*7.):.5)*.45,k), w=mix(.30,0.,k); return smoothstep(-w,.35+w,uCover.x*1.5-q*.75);
+#else
+  return smoothstep(-.30,.65,uCover.x*1.5-.375);
+#endif
+}
+#ifdef HQ
+#define ROUGH .25*vnoise(vW.xy*.6)
+#else
+#define ROUGH .12
+#endif
 // A roof: tar, gravel, silver paint, white, shingles, tiles, copper, slate, plants
 vec3 homeRoof(vec3 N, float dist, float shingles){
-  float k=vHome.y, near=1.-smoothstep(500.,2600.,dist), n=vnoise(vW.xy*.23+vSeed), m=vnoise(vW.xy*1.3+vSeed*.7), f=vnoise(vW.xy*4.1); vec3 c=vC;
+  float k=vHome.y, near=1.-smoothstep(500.,2600.,dist), n=vnoise(vW.xy*.23+vSeed), m=vnoise(vW.xy*1.3+vSeed*.7); vec3 c=vC;
   if(shingles>.5){ float along=dot(vW.xy,vec2(N.y,-N.x))/max(length(N.xy),.05), row=vW.z/(k>4.5&&k<5.5?.30:.17), p=max(fwidth(row),.001), g=1.-smoothstep(.3,.8,p); c*=mix(1.,.80+.34*h12(vec2(floor(row),floor(along*(k>6.5?3.2:1.1)+floor(row)*.5))+vSeed),g*.8); c*=1.-.30*g*step(fract(row),.16); c*=.88+.24*n; return c; }
-  float seam=min(abs(fract((vW.x*.875+vW.y*.484)/1.05)-.5),abs(fract((vW.y*.875-vW.x*.484)/6.4)-.5)*3.)*1.05, sw=max(fwidth(vW.x)+fwidth(vW.y),.02); // sheets of tar paper
+#ifndef HQ
+  return c*(k>1.5&&k<2.5?.86:1.)*(.82+.20*n+.16*m); // a phone: the same tone without the sheets of tar paper
+#endif
+  float f=vnoise(vW.xy*4.1), seam=min(abs(fract((vW.x*.875+vW.y*.484)/1.05)-.5),abs(fract((vW.y*.875-vW.x*.484)/6.4)-.5)*3.)*1.05, sw=max(fwidth(vW.x)+fwidth(vW.y),.02); // sheets of tar paper
   float patch_=smoothstep(.62,.70,n), pond=smoothstep(.55,.85,vnoise(vW.xy*.31+vSeed*2.3));
   if(k<.5) c*=(.80+.42*m)*mix(1.,.72,patch_*near)*(1.+.5*near*(1.-smoothstep(.02,.02+sw,seam))*clamp(.06/sw,0.,1.)); else if(k<1.5) c*=.82+.22*m+.18*f*near; else if(k<2.5) c*=mix(1.,.55+.55*m,.65*near+.2)*(1.-.28*pond); else if(k<3.5) c*=(.90+.12*m)*(1.-.22*pond*near); else if(k<6.5) c*=.86+.26*m; else c*=.7+.6*m;
   return c;
@@ -148,7 +162,7 @@ void main(){
   float ao=mix(.55,1.,smoothstep(-1.,20.,vW.z));
   vec3 light=uSunCol*nl*sh*.3183+amb*(N.z>.5?1.:ao);
 #ifdef HOMES
-  { float side=mod(vSide,2.)*.55+floor(vSide/2.)*.78, near=.72+.5*vnoise(vW.xy*.075); light+=uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)*(N.z>.5?1.:mix(.75,1.,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
+  { light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?1.:mix(.32,.55,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
   float lampK=uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.70+.55*vnoise(vW.xy*.075)); vec3 lamp=vec3(1.,.87,.70)*lampK*(.62*exp(-max(vW.z,0.)/6.5)+.06*exp(-max(vW.z,0.)/28.));
 #else
@@ -161,7 +175,7 @@ void main(){
   refl+=uLit.x*vec3(.052,.043,.036)*(1.-.65*smoothstep(-.1,.7,R.z)); // the lit city in the glass across the street
 #endif
 #ifdef HOMES
-  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=snowAt(vW.xy,dist)*smoothstep(.35,.75,N.z+.25*vnoise(vW.xy*.6)); alb=mix(alb,vec3(.80,.83,.88),white); alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
+  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=snowAt(vW.xy,dist)*smoothstep(.35,.75,N.z+ROUGH); alb=mix(alb,vec3(.83,.82,.82),white); alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
   else if(mod(vHome.x,32.)>.5) col=homeWall(N,V,dist,light,lamp,refl,fres,sh,emi,spec);
   else
 #endif
