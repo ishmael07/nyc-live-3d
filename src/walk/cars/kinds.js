@@ -8,7 +8,7 @@ export const LINES = {
   2: [['suv', 1]], // the yellow cab of today
   3: [['mkz', 0.5], ['prius', 0.34], ['crown', 0.16]], // yellow sedans, the old kind among them
   4: [['van', 1]], 5: [['truck', 1]], // deliveries
-  6: [['patrol', 1]], // the big black ones
+  6: [['patrol', 0.4], ['x5', 0.24]], // the big ones, black more often than not
   7: [['suv', 1]], // yellow, with a high roof
   8: [['cop', 1]],
   9: [['pickup', 1], ['patrol', 1e-6]],
@@ -20,7 +20,7 @@ export const LINES = {
   15: [['medic', 1]],
 };
 /** Far away, where a car is a few dozen pixels, one model stands in for its likes: that saves draws. */
-export const LIKE = { tesla: 'mkz', prius: 'mkz', charger: 'mkz', impala: 'crown', wagon: 'suv', crv: 'suv', jeep: 'patrol', pickup: 'patrol', bmw3: 'mkz' };
+export const LIKE = { tesla: 'mkz', prius: 'mkz', charger: 'mkz', impala: 'crown', wagon: 'suv', crv: 'suv', jeep: 'patrol', pickup: 'patrol', bmw3: 'mkz', x5: 'patrol' };
 const spin = (no, k) => (((no * k + 0.137) % 1) + 1) % 1, memo = new Map(), glow = new Map();
 /** Name of the model for car number `no` of kind `t`, or null: then the computed body is all there is. */
 export function modelOf(t, no = 0) {
