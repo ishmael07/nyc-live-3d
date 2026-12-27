@@ -14,7 +14,7 @@ import { plan } from '../src/walk/city/walls.js';
 import { TYPES } from '../src/walk/city/grammar.js';
 import { QUARTERS, KIND_ID } from '../src/walk/city/trades.js';
 import { sumOf, writeNames, readNames } from '../src/walk/city/names.js';
-import { sign, kindOf, same, key, person, byWords, ADULT, INSIDE, RARE, DEAD, COMPANY, SAYS } from './shops/trade.mjs';
+import { sign, kindOf, same, alike, key, person, byWords, ADULT, INSIDE, RARE, DEAD, COMPANY, SAYS } from './shops/trade.mjs';
 import { permit, filing, UP, LIT, DARK, WORKS } from './shops/permits.mjs';
 import { archive } from './shops/archive.mjs';
 
@@ -82,7 +82,7 @@ say('entries', all.length, 'of them places', n1, 'of chains that are gone', gone
 // ---------------------------------------------------------------- each to its house: by number, by address, else by where it lies
 for (const T of tiles) for (const h of T.house) put(grid, `${floor(h.x / CELL)},${floor(h.y / CELL)}`, h);
 const how = { bin: 0, address: 0, place: 0, lost: 0 }, wait = new Map(); const tileOf = new Map(tiles.map((T) => [`${T.tx}/${T.ty}`, T]));
-const best = (l, e) => { let b = null, d = 1e9; for (const h of l) { const q = hypot(h.x - e.x, h.y - e.y) - (h.shop ? 30 : 0) - Math.sqrt(h.area) * 0.5; if (q < d) { d = q; b = h; } } return [b, d]; };
+const best = (l, e) => { let b = null, d = 1e9; if (Number.isNaN(e.x)) return [l.find((h) => h.shop) || l[0] || null, d]; /* a paper that names the house but not the place */ for (const h of l) { const q = hypot(h.x - e.x, h.y - e.y) - (h.shop ? 30 : 0) - Math.sqrt(h.area) * 0.5; if (q < d) { d = q; b = h; } } return [b, d]; };
 for (const e of all) {
   let l = e.bin && e.bin % 1000000 && byBin.get(e.bin); if (l) { e.house = best(l, e)[0]; how.bin++; } else if (e.a && (l = book.get(`${e.a.no}|${e.a.street}`))) { const [h, d] = best(l.flatMap((b) => byBin.get(b)), e); if (d < 160 || Number.isNaN(e.x)) { e.house = h; how.address++; } }
   if (e.house) { e.house.cand.push(e); continue; } if (Number.isNaN(e.x)) { how.lost++; continue; } const k = tileAt(e.x, e.y).join('/'); if (tileOf.has(k)) put(wait, k, e); else how.lost++;
@@ -128,7 +128,7 @@ for (const T of tiles) {
   const Q = new Uint8Array(T.n), D = depths.subarray(from, from + T.n), S = []; from += T.n; let box = null;
   for (const h of T.house) {
     const q = quarter(h); Q[h.i] = QUARTERS.indexOf(q) | (GRAND.some((l) => off(l, h.x, h.y) < l[2]) ? 128 : 0); if (h.whole) { S.push([h.i, { fronts: 12, vacant: 0, wide: true, names: [{ text: h.whole, kind: h.whole[0] === 'T' ? 'jewelry' : 'luxury', all: true, x: 0.5, y: 0.5 }] }]); continue; } const own = h.sold?.n === 1 && h.sold.a > 30 && !/HSP|SCH|CHU|CIV|GAR|FRM/.test(h.type) ? h.sold.a : 0; if (!h.cand.length && !h.reg && !(own && !h.shop)) continue; const L = [], only = h.cand.filter((e) => !e.text); h.cand = h.cand.filter((e) => e.text).sort((a, b) => b.w - a.w);
-    for (const e of h.cand) { const o = L.find((v) => same(v.text, e.text) || v.plain && e.plain && v.text === e.text); if (o) { o.f |= e.f; if (!o.src.includes(e.src[0]) && !o.plain) { o.w += 0.3; o.src.push(e.src[0]); if (o.src[0] !== 'places' && e.src[0] === 'places') { o.text = e.text; o.kind = e.kind; o.brand = e.brand; o.x = e.x; o.y = e.y; } } else o.w += 0.03; continue; } L.push({ ...e, src: [...e.src] }); }
+    for (const e of h.cand) { const o = L.find((v) => same(v.text, e.text) || alike(v.text, e.text, kin(v.kind, e.kind)) || v.plain && e.plain && v.text === e.text); if (o) { o.f |= e.f; if (!o.src.includes(e.src[0]) && !o.plain) { o.w += 0.3; o.src.push(e.src[0]); if (o.src[0] !== 'places' && e.src[0] === 'places') { o.text = e.text; o.kind = e.kind; o.brand = e.brand; o.x = e.x; o.y = e.y; } } else o.w += 0.03; continue; } L.push({ ...e, src: [...e.src] }); }
     for (const e of only) { const o = L.find((v) => !v.proof && kin(v.kind, e.kind)); if (o) { o.proof = true; o.w += 0.2; e.used = true; } } // somebody of that trade is there: more likely the one that has a name
     for (const e of L) { e.w *= RARE[e.kind] ?? 1; if (e.legal && e.src.length < 2) e.w -= 0.25; }
     const sure = L.filter((e) => e.src.some((s) => SURE.has(s)) && e.w > 0.7 || e.w > 1.02), use = h.shop || !!h.reg || own > 0; // a house without shops in its record gets one only when an inspector has been there or the lists agree
