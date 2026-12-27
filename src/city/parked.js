@@ -31,7 +31,7 @@ function shapes(k) {
 
 const LOOK = [0, 1, 1, 2, 1, 0, 1, 1]; // which of the three each body of kerbs.js is, stretched to its size
 export function createParked({ map, low, buildings }) {
-  const group = new THREE.Group(), MAX = low ? 260 : 800, R = low ? 130 : 240; group.matrixAutoUpdate = false; group.visible = false;
+  const group = new THREE.Group(), MAX = low ? 160 : 800, R = low ? 100 : 240; group.matrixAutoUpdate = false; group.visible = false;
   const [matP, matT] = buildings.carPaint;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g2 = cv.getContext('2d'); g2.filter = 'blur(6px)'; g2.fillStyle = '#000'; g2.fillRect(13, 15, 38, 34);
   const matS = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.75, color: 0 });
