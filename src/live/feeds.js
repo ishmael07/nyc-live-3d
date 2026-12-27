@@ -4,7 +4,7 @@ import { decodeFeed } from './gtfsrt.js';
 import { Train, readSubwayFeed } from './trains.js';
 import { Clock, serverTime } from './clock.js';
 import { Fleet, sameTrain, linesOf } from './fleet.js';
-import { follow } from './apart.js';
+import { follow, near } from './apart.js';
 const AGAIN = [5, 15, 45, 120], KEEP = 90 /* so long a train or bus that is missing from the answers drives on by its last forecast, seconds */;
 
 async function grab(url, ms = 12000) {
@@ -82,7 +82,7 @@ export class Live extends EventTarget {
     for (const t of [...this.trains.values()]) if (!seen.has(t.id)) { t.lost ||= now; const end = t.stops?.[t.stops.length - 1], over = !end || (end.arr || end.dep) < now - 60, stands = t.times && t.where(now).at && !(t.speed > 0.1); if (t === held ? now - t.lost > KEEP && stands : over || now - t.lost > (t.source === this.status.subway || t.source === 'live' && this.status.subway === 'live' ? KEEP : t._d ? 30 : 0)) this.trains.delete(t.id); } // whoever sits in it gets to a platform first
   }
   /** Once per picture: every two seconds each train learns which one is before it on its track. */
-  keepApart(now) { if (Math.abs(now - (this._ap || 0)) < 2) return; this._ap = now; follow(this.trains.values(), now); }
+  keepApart(now) { const q = Math.abs(now - (this._ap || 0)); if (q < 2) { if (q >= 1 && !this._nr) { this._nr = true; near(this.trains.values(), now); } return; } this._ap = now; this._nr = false; follow(this.trains.values(), now); }
   // next departures from a set of parent stations, both directions
   arrivals(ids, limit = 40) {
     const set = new Set(ids), now = this.now(), out = [];

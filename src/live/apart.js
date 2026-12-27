@@ -18,7 +18,24 @@ const pa = [0, 0, 0], pb = [0, 0, 0], ahead = (a, i, b, j) => {
 const heads = (t, o, i, j) => { const gap = halfLong(o) + halfLong(t) + AIR, cap = t.path.at[i] - o.path.at[j] + o._at - gap; if (!t.lead || cap < t.lead.cap) t.lead = { o, op: o.path, j, p: t.path, i, gap, cap }; };
 /** Where a train that has no place yet will stand behind the one before it. */
 const settle = (t, n) => { const l = t.lead; if (t.dist != null || !l || n > 24) return t._at; const A = t.path.at; return (t._at = Math.min(t._at, Math.max(A[0], A[l.i] - l.op.at[l.j] + settle(l.o, n + 1) - l.gap))); };
-const at = new Map(), on = new Map(), into = (M, k, v) => { const l = M.get(k); if (l) l.push(v); else M.set(k, [v]); };
+/** Points on the way of a train every fifteen metres, from its tail to as far as it needs to come to a stand: x y z and its distance from the middle of the train. */
+const STEP = 15, reach = (t) => halfLong(t) + 40 + Math.min(200, (t.speed || 0) * 9), body = (t) => { if (t._bt === beat) return t._body; t._bt = beat; const h = halfLong(t), to = reach(t), n = Math.ceil((h + to) / STEP), B = (t._body ||= []); B.length = 0; for (let i = 0; i <= n; i++) { const s = -h + i * STEP; t.path.point(t._at + s, pa); B.push(pa[0], pa[1], pa[2], s); } return B; };
+/** Where the middle of o lies on the way of t, metres from the middle of t, when the two are on the same rails and go the same way; null: they are not. Stations and names do not count here, only the place: after a junction, before it, and where one line of the map stands for the tracks of two. */
+const beyond = (t, o) => { const A = body(t), B = body(o); for (let i = 0; i + 4 < A.length; i += 4) { const x = A[i], y = A[i + 1], ux = (A[i + 4] - x) / STEP, uy = (A[i + 5] - y) / STEP; for (let j = 0; j + 4 < B.length; j += 4) { const dx = B[j] - x, dy = B[j + 1] - y; if (dx > 9 || dx < -9 || dy > 9 || dy < -9 || Math.abs(B[j + 2] - A[i + 2]) > 3) continue; const l = dx * ux + dy * uy; if (Math.abs(l) > 8 || Math.abs(dx * uy - dy * ux) > 2.2 || (B[j + 4] - B[j]) * ux + (B[j + 5] - B[j + 1]) * uy < STEP * 0.9) continue; return A[i + 3] + l - B[j + 3]; } } return null; };
+/** Those near each other of whom neither knows of the other yet. */
+const touch = (all, now) => {
+  beat++; const L = []; for (const t of all) { t.near = null; if (t.path && t.times) t._at = t.dist ?? t._at ?? t.target(now); } for (const t of all) { if (!t.path || !t.times || (t.dist == null ? t._at <= t.path.at[0] + 1 && t.times[0][1] - now > 30 : t.asleep?.(now))) continue; const m = (t._mid ||= [0, 0, 0, 0, 0, 0]); t.path.point(t._at + 20, pb); t.path.point(t._at, m); m[3] = pb[0] - m[0]; m[4] = pb[1] - m[1]; m[5] = reach(t); L.push(t); } L.sort((a, b) => a._mid[0] - b._mid[0]);
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i], b = L[j], p = a._mid, q = b._mid, dx = q[0] - p[0]; if (dx > 580) break; const dy = Math.abs(q[1] - p[1]), far = Math.max(p[5] + halfLong(b), q[5] + halfLong(a)) + 10; if (dx > far || dy > far || dx * dx + dy * dy > far * far || p[3] * q[3] + p[4] * q[4] < -60 || a.lead?.o === b || b.lead?.o === a || Math.abs(p[2] - q[2]) > 14) continue; const u = beyond(a, b); if (u == null) continue;
+    const t = u > 1 || (u >= -1 && a.id > b.id) ? a : b, o = t === a ? b : a, gap = halfLong(a) + halfLong(b) + AIR, cap = t._at + Math.abs(u) - gap; if (!t.near || cap < t.near.cap) t.near = { o, op: o.path, j: 0, p: t.path, i: 0, gap: t.path.at[0] - o.path.at[0] + o._at - cap, cap };
+  }
+};
+const join = (all) => { for (const t of all) { const l = t.near; if (!l || l.o.path !== l.op || l.p !== t.path) continue; l.cap = l.p.at[0] - l.op.at[0] + l.o._at - l.gap; if (!t.lead || l.cap < t.lead.cap) t.lead = l; } rings(all); };
+/** Nobody waits for himself: of those who wait for each other the foremost goes. */
+const rings = (all) => { for (const t of all) { let o = t.lead?.o, n = 0; while (o && o !== t && n++ < 24) o = o.lead?.o; if (o !== t) continue; let w = t; for (o = t.lead.o; o !== t; o = o.lead.o) if (o.lead.cap - o._at < w.lead.cap - w._at) w = o; w.lead = null; } };
+/** The second half of the work, by the place alone: a second after follow(), so that no picture has to wait for both. */
+export function near(trains, now) { const all = [...trains]; touch(all, now); join(all); }
+let beat = 0; const at = new Map(), on = new Map(), into = (M, k, v) => { const l = M.get(k); if (l) l.push(v); else M.set(k, [v]); };
 /** Gives each train its forerunner: t.lead = { o, j: common stop on the way of o, i: on the way of t, gap }. Call it every one or two seconds. */
 export function follow(trains, now) {
   const all = [...trains]; at.clear(); on.clear();
@@ -37,6 +54,6 @@ export function follow(trains, now) {
   }
   // between two stations also those are behind each other who stop at different tracks of them: from when the first has left until it is in
   for (const l of on.values()) { if (l.length < 2) continue; l.sort((a, b) => a.go - b.go || (a.t.id < b.t.id ? -1 : 1)); for (let k = 1; k < l.length; k++) { const b = l[k]; for (let j = k - 1; j >= 0; j--) { const a = l[j]; if (a.go < 60 || a.t.path.at[a.i] - a.t.path.at[a.i - 1] - a.go < 3) continue; heads(b.t, a.t, b.i, a.i); break; } } }
-  for (const t of all) { let o = t.lead?.o, n = 0; while (o && o !== t && n++ < 24) o = o.lead?.o; if (o !== t) continue; let w = t; for (o = t.lead.o; o !== t; o = o.lead.o) if (o.lead.cap - o._at < w.lead.cap - w._at) w = o; w.lead = null; } // nobody waits for himself: of those who wait for each other the foremost goes
+  if (all.some((t) => t.dist == null && t.path && t.times)) touch(all, now); /* newcomers take their places at once */ join(all);
   for (const t of all) if (t.dist == null && t.lead) settle(t, 0); // those who have just come take their places one behind the other
 }
