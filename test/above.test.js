@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { RULE, createEffort, createState } from '../src/near/state.js';
 import { KEEP, allowed, createNear } from '../src/near/index.js';
 import { between, groundOf, look, lookFrom, lookOf, wear } from '../src/near/lens.js';
-import { band } from '../src/near/lines.js';
+import { band, createLines } from '../src/near/lines.js';
 import { createAbove } from '../src/walk/above.js';
 import { toLocal } from '../src/geo.js';
 import { LIFT } from '../src/city/spans.js';
@@ -66,6 +66,9 @@ test('the flight begins and ends exactly at its ends, never dips below them, and
 });
 test('the lines of the map: only what is near, in one piece, as wide as asked', () => {
   const P = [], I = [], p = []; for (let x = -3000; x <= 3000; x += 100) p.push(x, 5); band(p, 3, 1.5, 0, 0, 400, 0.2, P, I); assert.ok(P.length / 6 >= 8 && P.length / 6 <= 11); assert.equal(I.length, (P.length / 6 - 1) * 6); assert.ok(Math.abs(Math.abs(P[1] - P[4]) - 3) < 1e-9); assert.ok(Math.abs((P[1] + P[4]) / 2 - 3.5) < 1e-9); for (const i of I) assert.ok(i < P.length / 3); const Q = [], J = []; band(p, 3, 0, 0, 9000, 400, 0.2, Q, J); assert.equal(Q.length, 0);
+});
+test('the bands of the lines lie on the snow, not under it', () => {
+  const view = { scene: new THREE.Scene() }, L = createLines({ view, lines: [{ c: '#f60', o: 0, p: [-300, 0, 300, 0], box: [-300, 0, 300, 0] }], shapes: () => [], shown: () => ({}) }), top = () => { view.scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(L.group).min.z; }; L.update(0, 0, 100); assert.ok(Math.abs(top() - 0.2) < 1e-6); for (const snow of [0.08, 0.35]) { L.update(0, 0, 100, snow); assert.ok(top() > 0.15 + snow + 0.03, `${top()} on ${snow} m of snow over the lawn`); } L.update(0, 0, 100, 0); assert.ok(Math.abs(top() - 0.2) < 1e-6);
 });
 
 /** The walk with nothing in it, that writes down what is done to it. */

@@ -16,8 +16,9 @@ export function createLines({ view, lines, shapes, shown }) {
   const add = (P, I, c, a, order) => { if (!I.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, wearOf(c, a)); m.renderOrder = order; m.userData.still = true; m.userData.cast = 0; group.add(m); };
   return {
     group, show(v) { group.visible = v; },
-    update(x, y, d) {
-      const s = shown(), route = s.bus ? shapes(s.bus) : [], key = `${s.line}|${s.bus}|${route.length}`; if (key === at.key && hypot(x - at.x, y - at.y) < 120 && abs(Math.log(d / at.d)) < 0.35) return; Object.assign(at, { x, y, d, key }); clear(); const w = max(0.9, min(3.4, d * 0.0105));
+    /** (x, y): the place looked at, d: how far away the eye is, snow: how deep it lies, metres: the bands lie on top of it. */
+    update(x, y, d, snow = 0) {
+      group.position.z = snow > 0.005 ? snow + 0.04 : 0; const s = shown(), route = s.bus ? shapes(s.bus) : [], key = `${s.line}|${s.bus}|${route.length}`; if (key === at.key && hypot(x - at.x, y - at.y) < 120 && abs(Math.log(d / at.d)) < 0.35) return; Object.assign(at, { x, y, d, key }); clear(); const w = max(0.9, min(3.4, d * 0.0105));
       const by = new Map(); for (const l of lines) { if (l.box[0] > x + REACH || l.box[2] < x - REACH || l.box[1] > y + REACH || l.box[3] < y - REACH) continue; let q = by.get(l.c); if (!q) by.set(l.c, (q = [[], []])); band(l.p, w, (l.o || 0) * w, x, y, REACH, 0.2, q[0], q[1]); }
       for (const [c, [P, I]] of by) add(P, I, c, s.line === true || (s.line && s.line !== c) ? 0.14 : s.line ? 0.9 : 0.55, 30); { const P = [], I = [], P1 = [], I1 = []; for (const p of route) { band(p, w * 1.5, 0, x, y, REACH, 0.21, P1, I1); band(p, w, 0, x, y, REACH, 0.22, P, I); } add(P1, I1, '#ffffff', 0.5, 31); add(P, I, '#1b62c9', 0.7, 32); }
     },

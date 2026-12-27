@@ -60,7 +60,7 @@ export function createNear({ map, sc, load, may, onFoot = () => false, markers, 
       const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, slow, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole(M) }); beat++; let last = false;
       for (const q of todo) { if (q === 'load') beat = 0; if (q === 'end') last = true; act[q](); }
       if (S.at === 'load' && walk && beat % ((moving ? 6 : 2) * E.rare) === 1 && !todo.includes('drop')) walk.above.step(M, t, live.now()); // behind the map, in every second of its pictures, and more rarely where that slows the map down
-      if ((S.drawn && walk.above.on) || last) { walk.above.step(M, t, live.now()); ribbons.update(walk.me.x, walk.me.y, dist); if (!last) put(draw); }
+      if ((S.drawn && walk.above.on) || last) { walk.above.step(M, t, live.now()); { const P = walk.view.weather?.pack; ribbons.update(walk.me.x, walk.me.y, dist, P ? Math.max(P.sun || 0, P.shade || 0) : 0); } if (!last) put(draw); }
       else if (S.at === 'out' && !last) put((r, scene, camera) => { far(scene); const s = S.share(performance.now()); if (s < 1) veil.draw(r, M, s, { x, y, z: height() }, 300, false); else veil.drop(); });
       else if (!todo.includes('begin') && !last) { free(); if (veil.held && S.at !== 'try') veil.drop(); }
       wasOn = S.at === 'near'; ribbons?.show(!!walk?.above.on);
