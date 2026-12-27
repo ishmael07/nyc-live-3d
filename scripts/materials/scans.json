@@ -475,6 +475,54 @@
 "sha256": "fd6af4b0326d5270ff6377caffc5446118b143a7d41b32e51bec971f4ed45238",
 "origin": "",
 "asset": "https://www.cgbookcase.com/textures/"
+},
+"plaster_grey_04__arm_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-3/HEAD/plaster_grey_04/1k/plaster_grey_04_arm_1k.jpg",
+"sha256": "9c4a6d0dc9d019ebc4c2cefea095ae413ebce078189bd641fab2bdac49bfc52c",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plaster_grey_04/plaster_grey_04_arm_1k.jpg",
+"asset": "https://polyhaven.com/a/plaster_grey_04"
+},
+"plaster_grey_04__diff_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-3/HEAD/plaster_grey_04/1k/plaster_grey_04_diff_1k.jpg",
+"sha256": "e78df7d6e762fe767634278e14316564e0d4510031986239458994ec9fc5410d",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plaster_grey_04/plaster_grey_04_diff_1k.jpg",
+"asset": "https://polyhaven.com/a/plaster_grey_04"
+},
+"plaster_grey_04__disp_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-3/HEAD/plaster_grey_04/1k/plaster_grey_04_disp_1k.jpg",
+"sha256": "aa3f6a96116bf470d7ccd57d6839923f37e9f4d0d82e9288766787daa6cd4bd5",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plaster_grey_04/plaster_grey_04_disp_1k.jpg",
+"asset": "https://polyhaven.com/a/plaster_grey_04"
+},
+"plaster_grey_04__nor_gl_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-3/HEAD/plaster_grey_04/1k/plaster_grey_04_nor_gl_1k.jpg",
+"sha256": "9d0eb5299f797c07eb841737eb7164755a2c8a2363540e175a76188a2aa5a2dc",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plaster_grey_04/plaster_grey_04_nor_gl_1k.jpg",
+"asset": "https://polyhaven.com/a/plaster_grey_04"
+},
+"grey_plaster_03__arm_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-2/HEAD/grey_plaster_03/1k/grey_plaster_03_arm_1k.jpg",
+"sha256": "6a474794dc56b1906e993d550338c48864279bcc60ea3be35fd2373b64333ba9",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster_03/grey_plaster_03_arm_1k.jpg",
+"asset": "https://polyhaven.com/a/grey_plaster_03"
+},
+"grey_plaster_03__diff_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-2/HEAD/grey_plaster_03/1k/grey_plaster_03_diff_1k.jpg",
+"sha256": "b0952ccabee3f68a1962684a8bc2fe64101b92e569cfd13cf1d8c11b65f395d9",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster_03/grey_plaster_03_diff_1k.jpg",
+"asset": "https://polyhaven.com/a/grey_plaster_03"
+},
+"grey_plaster_03__disp_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-2/HEAD/grey_plaster_03/1k/grey_plaster_03_disp_1k.jpg",
+"sha256": "7ad525a47cef3ef64eb5570ae12087d4f8e3ff1c9b1ba1557bcc572447512773",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster_03/grey_plaster_03_disp_1k.jpg",
+"asset": "https://polyhaven.com/a/grey_plaster_03"
+},
+"grey_plaster_03__nor_gl_1k.jpg": {
+"url": "https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-concrete-2/HEAD/grey_plaster_03/1k/grey_plaster_03_nor_gl_1k.jpg",
+"sha256": "801b002ad7a8872cc998080f9a0345b68e49708c09570050e09e1e0fb3af161d",
+"origin": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster_03/grey_plaster_03_nor_gl_1k.jpg",
+"asset": "https://polyhaven.com/a/grey_plaster_03"
 }
 }
 }
