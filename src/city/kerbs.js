@@ -36,7 +36,7 @@ void main(){
   }
   if(uOpacity<.99&&h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.)>uOpacity*1.2) discard;
   float nl=max(dot(N,uSun)*.72+.28,0.), sh=mix(.30,1.,shadowAt(vW+uSun*3.+vec3(0.,0.,1.5),.0015));
-  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.80,.46)*(.55+.45*N.z)+vec3(1.,.66,.36)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
+  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
@@ -56,7 +56,7 @@ varying vec3 vW; varying vec2 vUv; varying vec4 vCoat; varying float vA, vS; uni
 void main(){
   float t=texture2D(uTwigs,vUv).r, a=clamp(t*(1.25-.45*smoothstep(60.,400.,distance(uEye,vW))),0.,.85)*vA*uOpacity; if(a<.02) discard; float dist=distance(uEye,vW);
   vec3 alb=mix(vec3(.060,.049,.040),vec3(.105,.090,.075),vS); alb=mix(alb,vec3(.72,.75,.80),uCover.x*.12); alb=mix(alb,alb*.6,uCover.y);
-  float sh=mix(.35,1.,shadowAt(vW+uSun*4.,.0015)); vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.80,.46)*.8+vec3(1.,.66,.36)*uLit.y*.34*exp(-vW.z/8.));
+  float sh=mix(.35,1.,shadowAt(vW+uSun*4.,.0015)); vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.8+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
@@ -66,8 +66,8 @@ export const BODIES = [[4.9, 1.86, 1.45, 0.98, -1.75, 0.94, 0.95, 0.62], [4.62, 
 export const PAINT = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x0b0c0d, 0x101113, 0x15161a, 0x0b0c0d, 0x0b0c0d, 0xd4d6d6, 0xe3e4e3, 0xdcdcd9, 0xe3e4e3, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x55141a, 0x7c1a1c, 0x2c3b34, 0xdcdcd9, 0x0b0c0d, 0xf5ad05, 0x7fb539];
 /** What light does to a car, near and far: it asks for alb, N, R, fres, dist, top (it looks up) and gl (glass). */
 const CAR_LIGHT = /* glsl */ `float nl=max(dot(N,uSun),0.), sh=nl>0.?shadowAt(vW+N*.4,.0008):0.; vec3 sky=mix(uFog,uSky,smoothstep(0.,.6,R.z));
-  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.80,.46)*(.55+.45*N.z)+vec3(1.,.72,.44)*uLit.y*(top?.52:.20);
-  vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+vec3(1.,.72,.44)*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
+  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.52:.20);
+  vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+vec3(1.,.87,.70)*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col*uOpacity,1.);
   #include <colorspace_fragment>
 `;
@@ -91,7 +91,7 @@ ${CAR_LIGHT}}`;
 export const GLOW_VS = /* glsl */ `
 attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform float uGrowL; uniform vec4 uLit; uniform vec3 uEye;
 void main(){
-  q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.70,.40),vec3(1.,.80,.56),wide),vec3(1.,.72,.42),park);
+  q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
   float r=mix(mix(17.,20.,wide),11.,park); vec3 p=o+vec3(position.xy*r,.12); vA=uLit.y*mix(mix(.58,.50,wide),.42,park);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
@@ -110,7 +110,7 @@ export const GLOW_FS = /* glsl */ `varying vec2 q; varying vec3 vC; varying floa
 }`;
 export const POST_VS = /* glsl */ `attribute vec3 inst; attribute float part; varying vec3 vN; varying float vZ; uniform float uGrowL; uniform vec3 uEye; varying vec3 vW;
 void main(){ float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park), h=mix(mix(8.2,9.4,wide),4.2,park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.), p=position; float d=distance(o,uEye), w=max(.09,d*.00055); p.xy*=w; p.z*=h*uGrowL; vN=normal; vZ=position.z; vW=o+p; /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.); }`;
-export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ float dist=distance(uEye,vW); vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*vec3(1.,.72,.44)*.25); gl_FragColor=vec4(mix(col,uFog,haze(dist)),1.);
+export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ float dist=distance(uEye,vW); vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*vec3(1.,.87,.70)*.25); gl_FragColor=vec4(mix(col,uFog,haze(dist)),1.);
   #include <colorspace_fragment>
 }`;
 
@@ -118,8 +118,8 @@ export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; unifor
 /** Two pictures side by side: a bare crown from the side (with its trunk) and from above. White on black; the red of it is how much wood there is. */
 export function twigTexture() {
   const N = 256, c = document.createElement('canvas'); c.width = N * 2; c.height = N; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N * 2, N); g.strokeStyle = '#fff'; g.lineCap = 'round'; let seed = 11; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const inside = (x, y, top) => (top ? Math.hypot(x - N * 1.5, y - N / 2) < N * 0.47 : ((x - N / 2) / (N * 0.47)) ** 2 + ((y - N * 0.40) / (N * 0.385)) ** 2 < 1);
-  const grow = (x, y, a, len, w, lv, top) => { const n = 4; let px = x, py = y; for (let i = 0; i < n; i++) { a += (R() - 0.5) * 0.34; const qx = px + (Math.cos(a) * len) / n, qy = py + (Math.sin(a) * len) / n; if (lv > 0 && !inside(qx, qy, top)) return; g.globalAlpha = lv > 3 ? 0.55 : lv > 2 ? 0.7 : 1; g.lineWidth = Math.max(0.55, w * (1 - (0.4 * i) / n)); g.beginPath(); g.moveTo(px, py); g.lineTo(qx, qy); g.stroke(); px = qx; py = qy; if (lv < 5 && (i > 0 || lv > 0)) { const m = lv < 2 ? 2 : 1; for (let k = 0; k < m; k++) grow(px, py, a + (R() < 0.5 ? -1 : 1) * (0.45 + 0.55 * R()), len * (0.56 + 0.22 * R()), w * 0.56, lv + 1, top); } } if (lv < 5) grow(px, py, a, len * 0.6, w * 0.6, lv + 1, top); };
+  const inside = (x, y, top, m) => (top ? Math.hypot(x - N * 1.5, y - N / 2) < N * 0.47 * m : ((x - N / 2) / (N * 0.47 * m)) ** 2 + ((y - N * 0.40) / (N * 0.385 * m)) ** 2 < 1); // m: every twig ends somewhere else, so that a crown has no edge
+  const grow = (x, y, a, len, w, lv, top) => { const n = 4, m = 0.66 + 0.36 * R(); let px = x, py = y; for (let i = 0; i < n; i++) { a += (R() - 0.5) * 0.34; const qx = px + (Math.cos(a) * len) / n, qy = py + (Math.sin(a) * len) / n; if (lv > 0 && !inside(qx, qy, top, m)) return; g.globalAlpha = lv > 3 ? 0.3 : lv > 2 ? 0.5 : 0.95; g.lineWidth = Math.max(0.55, w * (lv ? 0.65 : 1) * (1 - (0.4 * i) / n)); g.beginPath(); g.moveTo(px, py); g.lineTo(qx, qy); g.stroke(); px = qx; py = qy; if (lv < 5 && (i > 0 || lv > 0)) { const m = lv < 2 ? 2 : 1; for (let k = 0; k < m; k++) grow(px, py, a + (R() < 0.5 ? -1 : 1) * (0.45 + 0.55 * R()), len * (0.56 + 0.22 * R()), w * 0.56, lv + 1, top); } } if (lv < 5) grow(px, py, a, len * 0.6, w * 0.6, lv + 1, top); };
   grow(N / 2, N, -Math.PI / 2, N * 0.46, 6.5, 0, false); for (let i = 0; i < 6; i++) grow(N / 2, N * 0.70 - i * 4, -Math.PI / 2 + (i % 2 ? 1 : -1) * (0.55 + 0.12 * i), N * 0.34, 3.4, 1, false); for (let i = 0; i < 9; i++) grow(N * 1.5, N / 2, (i / 9) * 6.283 + R() * 0.4, N * 0.27, 3, 1, true);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }

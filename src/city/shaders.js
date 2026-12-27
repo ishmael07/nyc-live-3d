@@ -91,7 +91,7 @@ vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, floa
   if(glassy>.5&&blank<.5){
     float l=max(k5.x,.6), a=x/l, q=fract(a)*l, v=fract(clamp((z-g)/t,-1.,200.)); float bar=mix(strip(q+px*.5,0.,k5.z,px),k5.z/l,smoothstep(.3,.8,px/l)), pan=mix(strip(v*t+pz*.5,0.,k5.y,pz),k5.y/t,smoothstep(.3,.8,pz/t)), gone=step(vTop-1.1,z)*step(1.,pz*0.+1.);
     vec2 id=vec2(floor(a),s); float h=h12(id+vSeed*vec2(1.3,.7)); vec3 tint=mix(vC,vec3(dot(vC,vec3(.33))),.2); vec3 glass=tint*light*.42+refl*(tint*1.2+.10)*(.55+.5*fres)*(.92+.16*h*step(px,l*.5)); glass*=1.-.30*pan; spec=1.-bar;
-    float fs=share*(.35+1.3*h12(vec2(s*3.7,vSeed))), on=step(h12(vec2(floor(a/3.),s)*vec2(5.3,2.9)+vSeed),fs), far=smoothstep(.35,1.2,max(px/l,pz/t)); on=mix(on,fs*(.4+1.2*h12(floor(vec2(a,s)/exp2(ceil(log2(max(vec2(px/l,pz/t)*2.4,1.)))))+vSeed)),far); emi=mix(vec3(1.,.80,.55),vec3(.82,.92,1.),.35+.5*h12(vec2(vSeed,9.)))*on*(1.-pan)*(1.-bar)*mix(mix(.16,.62,smoothstep(.1,1.,v))*(.45+.9*h*h),.34,far)*night; // brighter under the ceiling, where the lamps are
+    float fs=share*(.35+1.3*h12(vec2(s*3.7,vSeed))), on=step(h12(vec2(floor(a/3.),s)*vec2(5.3,2.9)+vSeed),fs), far=smoothstep(.35,1.2,max(px/l,pz/t)); on=mix(on,fs*(.4+1.2*h12(floor(vec2(a,s)/exp2(ceil(log2(max(vec2(px/l,pz/t)*2.4,1.)))))+vSeed)),far); emi=mix(vec3(1.,.80,.55),vec3(.82,.92,1.),.35+.5*h12(vec2(vSeed,9.)))*on*(1.-pan)*(1.-bar)*mix(mix(.10,.36,smoothstep(.1,1.,v))*(.22+1.25*h*h),.20,far)*night; // brighter under the ceiling, where the lamps are
     vec3 c=mix(glass,vCorn*(light+lamp),max(bar*.8,gone)); emi*=1.-gone; return mix(c,vTrim*(light+lamp),foot*step(s,.5)*.5);
   }
   // ---- windows
@@ -123,6 +123,8 @@ vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, floa
     spec=gl*.5; }
   return c;
 }
+// How much of a level place is white: snow lies in patches, thicker and thinner by the same rule as on foot (src/walk/city/material.js); from afar they run into one tone
+float snowAt(vec2 p, float d){ if(uCover.x<.01) return 0.; float k=1.-smoothstep(120.,420.,d), q=mix(.5,vnoise(p*1.9)*.55+(d<160.?vnoise(p*7.):.5)*.45,k), w=mix(.30,0.,k); return smoothstep(-w,.35+w,uCover.x*1.5-q*.75); }
 // A roof: tar, gravel, silver paint, white, shingles, tiles, copper, slate, plants
 vec3 homeRoof(vec3 N, float dist, float shingles){
   float k=vHome.y, near=1.-smoothstep(500.,2600.,dist), n=vnoise(vW.xy*.23+vSeed), m=vnoise(vW.xy*1.3+vSeed*.7), f=vnoise(vW.xy*4.1); vec3 c=vC;
@@ -146,11 +148,11 @@ void main(){
   float ao=mix(.55,1.,smoothstep(-1.,20.,vW.z));
   vec3 light=uSunCol*nl*sh*.3183+amb*(N.z>.5?1.:ao);
 #ifdef HOMES
-  { float side=mod(vSide,2.)*.55+floor(vSide/2.)*.78, near=.72+.5*vnoise(vW.xy*.075); light+=uLit.z*vec3(1.,.80,.46)*(.55+.45*N.z)*(N.z>.5?1.:mix(.75,1.,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
+  { float side=mod(vSide,2.)*.55+floor(vSide/2.)*.78, near=.72+.5*vnoise(vW.xy*.075); light+=uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)*(N.z>.5?1.:mix(.75,1.,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
-  float lampK=uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.70+.55*vnoise(vW.xy*.075)); vec3 lamp=vec3(1.,.66,.36)*lampK*(.62*exp(-max(vW.z,0.)/6.5)+.06*exp(-max(vW.z,0.)/28.));
+  float lampK=uLit.y*(1.-(mod(vSide,2.)*.55+floor(vSide/2.)*.75))*(.70+.55*vnoise(vW.xy*.075)); vec3 lamp=vec3(1.,.87,.70)*lampK*(.62*exp(-max(vW.z,0.)/6.5)+.06*exp(-max(vW.z,0.)/28.));
 #else
-  vec3 lamp=vec3(1.,.66,.36)*night*.3*exp(-max(vW.z,0.)/8.);
+  vec3 lamp=vec3(1.,.87,.70)*night*.3*exp(-max(vW.z,0.)/8.);
 #endif
   vec3 alb=vC, emi=vec3(0.), col; float spec=0.;
   vec3 R=reflect(-V,N); float fres=pow(1.-max(dot(N,V),0.),4.);
@@ -159,7 +161,7 @@ void main(){
   refl+=uLit.x*vec3(.052,.043,.036)*(1.-.65*smoothstep(-.1,.7,R.z)); // the lit city in the glass across the street
 #endif
 #ifdef HOMES
-  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=uCover.x*smoothstep(.35,.75,N.z+.25*vnoise(vW.xy*.6)); alb=mix(alb,vec3(.80,.83,.88),white); alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
+  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=snowAt(vW.xy,dist)*smoothstep(.35,.75,N.z+.25*vnoise(vW.xy*.6)); alb=mix(alb,vec3(.80,.83,.88),white); alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
   else if(mod(vHome.x,32.)>.5) col=homeWall(N,V,dist,light,lamp,refl,fres,sh,emi,spec);
   else
 #endif
@@ -264,6 +266,9 @@ void main(){
   float s=(1.-shadowAt(vW,.0004))*uShadowK.w, f=haze(distance(uEye,vW));
   vec2 t=vec2(vW.x-uWaterB.x,uWaterB.y-vW.y)/uWaterB.zw; if(t.x>0.&&t.y>0.&&t.x<1.&&t.y<1.) s*=1.-.72*smoothstep(-6.,22.,(texture2D(uWater,t).r-.502)*510.);   // water hardly shows shadows
   float dn=distance(uEye,vW); if(dn<130.) s=max(0.,s+(vnoise(vW.xy*17.)*.45+vnoise(vW.xy*5.)*.25+vnoise(vW.xy*.7)*.3-.36)*.2*(1.-smoothstep(25.,130.,dn))); // worn pavement under your feet
+#ifdef HQ
+  float far=1.-smoothstep(350.,1500.,dn); if(far>0.) s=clamp(s+far*(.17*vnoise(vW.xy*.09)+.13*vnoise(vW.xy*.47+7.)*(1.-smoothstep(150.,600.,dn))-.10)*(1.-.5*uFogK.w),0.,1.); // no lawn, yard or street is one flat colour: worn spots, patches of asphalt, damp corners
+#endif
   // premultiplied: shadow first, haze on top of it
   vec4 c=vec4(vec3(.05,.07,.12)*s,s); vec4 e=linearToOutputTexel(vec4(uFog,1.));
   gl_FragColor=vec4(c.rgb*(1.-f)+e.rgb*f, c.a*(1.-f)+f);
@@ -286,7 +291,7 @@ void main(){
   float night=uFogK.w, dist=distance(uEye,vW); vec3 N=normalize(vT*vSide+vV*sqrt(max(0.,1.-vSide*vSide)));
   vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.)));
   float sh=mix(.3,1.,shadowAt(vW+uSun*4.,.0015));
-  vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.66,.36)*night*.3*exp(-vW.z/8.));
+  vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.87,.70)*night*.3*exp(-vW.z/8.));
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;

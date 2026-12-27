@@ -30,7 +30,7 @@ function tint(k, env, a) {
   let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(c, [226, 231, 238], (SNOW[k] ?? 0.9) * white);
   c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
-  const lamp = LAMPLIT[k] || 0, n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * (0.2 + 0.2 * lamp) + 11, c[1] * (0.19 + 0.14 * lamp) + 10, c[2] * (0.18 + 0.05 * lamp) + 9]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
+  const lamp = LAMPLIT[k] || 0, n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * (0.19 + 0.16 * lamp) + 11, c[1] * (0.19 + 0.145 * lamp) + 10.5, c[2] * (0.19 + 0.12 * lamp) + 10]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(c, n, env.night), a);
 }
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
@@ -54,7 +54,7 @@ const roadColor = (e) => ['case', HWY, tint('highway', e), MAJOR, tint('asphalt'
 // every environment dependent paint property lives here, so buildStyle and applyEnv cannot drift apart
 const label = (e, a = 1) => css(lerp([255, 255, 255], [226, 230, 240], e.night), a);
 const halo = (e, a = 0.75) => css(lerp([44, 48, 54], [6, 9, 16], e.night), a);
-const glow = (e, a) => css([255, 186, 108], a * e.night);
+const glow = (e, a) => css([255, 222, 184], a * e.night);
 const PAINT = {
   background: (e) => ({ 'background-color': ['interpolate', ['linear'], ['zoom'], 11, tint('suburb', e), 13.5, tint('ground', e)] }),
   land: (e) => ({ 'fill-color': landColor(e) }), pier: (e) => ({ 'fill-color': tint('pier', e) }),
@@ -64,7 +64,7 @@ const PAINT = {
   'far-water': (e) => ({ 'fill-color': tint('water', e) }),
   // synthetic aerial view (every roof, yard and tree), cross-faded with the 3D city; at night dimmed and covered with the lights
   aerial: (e) => ({ 'raster-brightness-min': +(0.62 * white * (1 - 0.82 * e.night)).toFixed(3), 'raster-brightness-max': +(1 - 0.76 * e.night - 0.1 * e.golden * (1 - e.night) - 0.12 * wet * (1 - e.night)).toFixed(3), 'raster-saturation': +Math.max(-1, 0.06 - 0.4 * e.night - (0.34 * winter + 0.5 * white) * (1 - e.night)).toFixed(3), 'raster-contrast': +(0.06 * (1 - e.night)).toFixed(3) }),
-  lights: (e) => ({ 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12.6, +(0.85 * e.night).toFixed(3), 14.9, 0] }),
+  lights: (e) => ({ 'raster-saturation': -0.5, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12.6, +(0.85 * e.night).toFixed(3), 14.9, 0] }),
   tunnel: (e) => ({ 'line-color': tint('minor', e, 0.22) }),
   sidewalk: (e) => ({ 'line-color': tint('sidewalk', e) }), 'sidewalk-path': (e) => ({ 'line-color': tint('sidewalk', e) }), path: (e) => ({ 'line-color': tint('path', e) }), bike: (e) => ({ 'line-color': tint('bike', e) }),
   'road-service': (e) => ({ 'line-color': roadColor(e) }), 'road-kerb': (e) => ({ 'line-color': css(lerp([92, 90, 88], [16, 16, 20], e.night), 0.55) }), road: (e) => ({ 'line-color': roadColor(e) }), 'road-major': (e) => ({ 'line-color': roadColor(e) }),
