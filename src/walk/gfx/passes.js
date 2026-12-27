@@ -7,9 +7,8 @@ import { DEC } from './film.js';
 import { SANE } from './melt.js';
 import { ENVAT, FLASH } from './daylight.js';
 import { TUBE_AT } from './tube.js';
-import * as CLOUDS from './clouds.js';
+import { GLSL_CLOUD_SUN } from './clouds.js';
 import { BEAM, LAMPG } from './lamplight.js';
-const { GLSL_CLOUD_SUN } = CLOUDS, DECK = CLOUDS['GLSL_DECK'] || 'float deckAt(vec3 d, vec2 at, vec3 sun, float k){ return 1.; }'; // the rolls of a closed sky: the weather that hangs before the clouds has the same ones in the same places
 export { EVEN, SOFT, EYE, LAST } from './film.js';
 export const QUAD = 'varying vec2 vUv; void main(){ vUv=uv; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }';
 /** Half size, metres. Always the same corner of the four pixels: near and far in turn would make flat walls look rough. */
@@ -70,7 +69,7 @@ void main(){ ivec2 b=ivec2(gl_FragCoord.xy), hi=SZ(tDepth)-1; bool far=((b.x+b.y
 /** The corner of JOIN: how far the eye is open, once for the whole picture. */
 export const JOINV = 'uniform sampler2D tE; flat varying float vEx; varying vec2 vUv; void main(){ vEx=max(texelFetch(tE,ivec2(0),0).r,1e-3); vUv=uv; /*hill:none*/gl_Position=vec4(position.xy,0.,1.); }';
 /** Puts light, corners, mirror images and haze together. uFog: start, 1/scale of the haze, sky there, mirror on (above 1: how much brighter than on the screen lamps and windows really are, at night; the dull street around them is mirrored as it is, or wet asphalt turns milky). */
-export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP, uFlash; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uDark; uniform vec4 uRay; uniform sampler2D tV, tP, tB, tB1; uniform vec4 uAir, uMist, uHigh, uBeam, uCi; uniform float uGlow; flat varying float vEx; ${IGN} ${OCT} ${GLSL_SKY} ${DECK}
+export const JOIN = /* glsl */ `varying vec2 vUv; uniform sampler2D tC, tDepth, tA, tG, tS, tSky, tE; uniform samplerCube uEnvC; uniform vec4 uK, uS, uFog, uEnvP, uFlash; uniform vec3 uF, uR, uU, uSunV, uEye; uniform float uDark; uniform vec4 uRay; uniform sampler2D tV, tP, tB, tB1; uniform vec4 uAir, uMist, uHigh, uBeam; uniform float uGlow; flat varying float vEx; ${IGN} ${OCT} ${GLSL_SKY}
 // uBeam: the sun as the dust in the air passes it on (all but the angle), how much of it a metre of air takes; uGlow: how much of the light in the air at night (GLOW) is there
 // uRay.w: strength of the mirror images. uAir: how thick the sunlit air is (1/m), how open the sky is above the street, march on; uMist: the even light inside thick weather, its share; uHigh: how the haze changes with height: by how much, from, over how many metres
 float rise(float z){ float u=clamp(z-uHigh.y,0.,uHigh.z); return z+uHigh.x*(u*u*.5/uHigh.z+max(z-uHigh.y-uHigh.z,0.)); }
@@ -89,7 +88,7 @@ ${FLASH}
 uniform vec4 uTu[6], uTuK, uTuC;
 ${TUBE_AT}
 void main(){ vec4 c=texture2D(tC,VP(vUv)); if(odd(c.rgb)) c.rgb=texelFetch(tC,max(ivec2(gl_FragCoord.xy)-1,ivec2(0)),0).rgb; if(odd(c.rgb)) c.rgb=vec3(0.); float leaf=step(1.5,c.a); c.a-=leaf*2.; float d=texture2D(tDepth,VP(vUv)).r; vec2 q=vUv*2.-1.; vec3 D=uF+uR*q.x*uK.z+uU*q.y*uK.w; if(d>=.999999){ vec3 v=normalize(D); if(uAir.z>.5){ vec3 e, m; airOf(v,1.,e,m); c.rgb=max(c.rgb-m*(1.-(uHigh.w<1.?mix(texture2D(tV,VP(vUv)).r,.75,uHigh.w):.75))*(1.-exp(-REACH*uAir.x)),c.rgb*.4); } // before the open sky only what the houses take away from it
-    if(uAir.w>0.){ float L=min(1100./max(v.z,.02),2e4), t=max(0.,(L-uFog.x)*uFog.y), z1=uEye.z+v.z*L; c.rgb=mix(c.rgb,uMist.rgb*deckAt(v,uCi.yz,uSunV,1.),uAir.w*(1.-exp(-(t*sqrt(t)+t*.35)*mix(1.,(rise(z1)-rise(max(uEye.z,0.)))/max(z1-uEye.z,1.),step(.5,z1-uEye.z))))); } /* rain, snow and fog stand in front of the clouds as well */ if(uGlow>0.) c.rgb+=airAt(uK.y).rgb*uGlow; gl_FragColor=vec4(c.rgb,1.); return; }
+    if(uAir.w>0.){ float L=min(1100./max(v.z,.02),2e4), t=max(0.,(L-uFog.x)*uFog.y), z1=uEye.z+v.z*L; c.rgb=mix(c.rgb,uMist.rgb,uAir.w*(1.-exp(-(t*sqrt(t)+t*.35)*mix(1.,(rise(z1)-rise(max(uEye.z,0.)))/max(z1-uEye.z,1.),step(.5,z1-uEye.z))))); } /* rain, snow and fog stand in front of the clouds as well */ if(uGlow>0.) c.rgb+=airAt(uK.y).rgb*uGlow; gl_FragColor=vec4(c.rgb,1.); return; }
   float z=uK.x*uK.y/(uK.y-d*(uK.y-uK.x)); vec3 col=min(c.rgb,vec3(4e3));
 #ifdef AO
   vec2 ac=vec2(1.); { vec2 hs=uS.xy, f=vUv/hs-.5, i=floor(f); f-=i; float ws=1e-4; ac=vec2(0.); for(int k=0;k<4;k++){ vec2 o=vec2(k&1,k>>1), b=mix(1.-f,f,o); vec4 s=texelFetch(tA,clamp(ivec2(i+o),ivec2(0),SZ(tA)-1),0); float w=b.x*b.y*max(1e-3,1.-abs(dz(s)-z)/(.08+z*.03)); ac+=s.rg*w; ws+=w; } ac=mix(vec2(1.),ac/ws,smoothstep(.02,.4,ws)); } // a twig that the small picture missed is taken as free, else it would flicker between its own corners and those of the wall behind
