@@ -1,43 +1,42 @@
-// Fetches, unpacks and meshes building tiles off the main thread. Tile format: see scripts/3_buildings.py.
+// Fetches, unpacks and meshes building tiles off the main thread. Tile format: src/city/record.js; written by scripts/20_map_houses.mjs (houses) and scripts/21_map_kerbs.mjs (lamps, parked cars, trees).
 import { openTiles } from './source.js';
-import { Mesh, addBuilding, inner } from './mesh.js';
+import { Mesh, addHome, inner } from './mesh.js';
+import { decode, readKerbs, FLAG, lighter, LEVELS } from './record.js';
 import { buildLandmarks } from './landmarks.js';
+import { tree, dress } from '../walk/wear.js';
 
 const files = new Map();
 const file = (url) => { let f = files.get(url); if (!f) files.set(url, (f = openTiles(url))); return f; };
-const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer, m.own.buffer, m.idx.buffer];
+const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer, m.own.buffer, m.home.buffer, m.tint.buffer, m.idx.buffer];
 
-self.onmessage = async ({ data: m }) => {
+if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
+  if (m.wear) { const coat = coats(m.wear, m.x0, m.y0, m.day); self.postMessage({ id: m.id, coat }, [coat.buffer]); return; } // another day
   if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
   try {
-    const t = await file(m.url).getZxy(m.z, m.x, m.y);
-    if (!t) { self.postMessage({ id: m.id, empty: true }); return; }
-    const out = build(new Uint8Array(t.data), m);
-    const tr = out.mesh ? buffers(out.mesh) : []; if (out.trees) tr.push(out.trees.buffer); if (out.mesh) for (const k of ['at', 'box', 'el', 'els']) tr.push(out.mesh.cells[k].buffer);
+    const [t, k] = await Promise.all([file(m.url).getZxy(m.z, m.x, m.y), m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => null) : null]);
+    if (!t && !k) { self.postMessage({ id: m.id, empty: true }); return; }
+    const out = t ? build(new Uint8Array(t.data), m) : { mesh: null }; if (k) Object.assign(out, street(new Uint8Array(k.data), m));
+    const tr = out.mesh ? buffers(out.mesh) : []; for (const n of ['trees', 'coat', 'lamps', 'cars']) if (out[n]) tr.push(out[n].buffer); if (out.mesh) for (const n of ['at', 'box', 'el', 'els']) tr.push(out.mesh.cells[n].buffer);
     self.postMessage({ id: m.id, ...out }, tr);
   } catch (e) { self.postMessage({ id: m.id, error: String(e) }); }
 };
 
-function build(d, { size, extent, low }) {
-  let p = 0;
-  const vi = () => { let r = 0, s = 0, b; do { b = d[p++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r >>> 0; };
-  const block = () => { const l = vi(), a = d.subarray(p, p + l); p += l; return a; };
-  const nums = (zig) => { const a = block(), o = []; let i = 0; while (i < a.length) { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); o.push(zig ? (r >>> 1) ^ -(r & 1) : r >>> 0); } return o; };
-  const [n, nt] = nums(), pal = block(), sty = block(), flags = block(), shape = block(), wc = block(), rc = block();
-  const base = nums(), top = nums(), ex = nums(), nr = nums(), rl = nums(), dx = nums(true), dy = nums(true), bits = block(), tx = nums(true), ty = nums(true), ts = block();
-  const unit = size / extent, half = size / 2, M = new Mesh(unit, Math.max(1024, dx.length * 5));
-  const col = (i) => [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]];
-  let k = 0, x = 0, y = 0, ri = 0, ei = 0, bi = 0;
-  for (let i = 0; i < n; i++) {
-    const rings = []; let cnt = 0;
-    for (let r = 0; r < nr[i]; r++) { const L = rl[ri++], a = new Array(L * 2); for (let v = 0; v < L; v++) { x += dx[k]; y += dy[k++]; a[v * 2] = x * unit - half; a[v * 2 + 1] = y * unit - half; } rings.push(a); cnt += L; }
-    let eb = null;
-    if (flags[i] & 2) { eb = new Uint8Array((cnt + 3) >> 2); for (let e = 0; e < cnt; e++, bi++) eb[e >> 2] |= ((bits[bi >> 2] >> ((bi & 3) * 2)) & 3) << ((e & 3) * 2); }
-    let rh = 0, dir = 0; if (shape[i]) { rh = ex[ei++] / 10; dir = ex[ei++]; }
-    M.seed = ((i * 37 + wc[i] * 11 + (x & 63)) & 255) - 128; const own = inner(rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit);
-    addBuilding(M, { rings, base: base[i] / 10, top: top[i] / 10, style: sty[i], flags: flags[i], shape: shape[i], rh, dir, wall: col(wc[i]), roof: col(rc[i]), bits: eb, low });
-  }
-  let trees = null;
-  if (nt) { trees = new Int16Array(nt * 4); let X = 0, Y = 0; const h = extent / 2; for (let i = 0; i < nt; i++) { X += tx[i]; Y += ty[i]; trees[i * 4] = X - h; trees[i * 4 + 1] = Y - h; trees[i * 4 + 2] = ts[i]; trees[i * 4 + 3] = (i * 7919) & 255; } }
-  return { mesh: M.n ? M.finish(size) : null, trees };
+/** The mesh of a tile's houses, around its middle. */
+export function build(d, { size, extent, low }) {
+  const unit = size / extent, half = size / 2, M = new Mesh(unit, 16384);
+  const put = (h) => { for (const r of h.rings) for (let i = 0; i < r.length; i++) r[i] -= half; if (!(h.flags & FLAG.step)) { const own = inner(h.rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit); } addHome(M, h, low); }; // a piece that stands on another belongs to the same house
+  if (extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, low ? 5 : 1.8).forEach(put); } else decode(d, size, extent, put); // the towers one sees for miles: no more triangles than the plain blocks had that stood here before
+  return { mesh: M.n ? M.finish(size) : null };
+}
+/** What the crowns of a tile wear on a day, by the same rules as on foot (src/walk/wear.js): colour as the root of its light, and how full they are. trees: x, y, a number of its own, height, radius, species. */
+export function coats(trees, x0, y0, day) {
+  const o = new Uint8Array((trees.length / 6) * 4), S = []; for (let i = 0, k = 0; i < trees.length; i += 6, k += 4) {
+    const s = tree(trees[i + 5], x0 + trees[i], y0 + trees[i + 1], day, S), d = dress(s[7], trees[i + 2], s), turned = Math.min(1, s[2] + s[3]), full = Math.min(1, Math.max(s[0], s[4] * 0.8)), b = Math.min(0.8, s[4]);
+    for (let c = 0; c < 3; c++) o[k + c] = Math.round(255 * Math.sqrt(Math.max(0, (d.green[c] * (1 - turned) + d.turned[c] * turned) * (1 - b) + d.petal[c] * b))); o[k + 3] = Math.round(255 * full);
+  } return o;
+}
+/** trees: see coats(); lamps: x, y, kind; cars: x, y, direction, shape + 8 x paint. Metres from the middle of the tile. */
+export function street(d, { size, x0 = 0, y0 = 0, day = 1 }) {
+  const q = readKerbs(d), h = size / 2, pack = (L, n, f) => { if (!L.length) return null; const o = new Float32Array(L.length * n); L.forEach((l, i) => o.set(f(l), i * n)); return o; }, trees = pack(q.trees, 6, (t) => [t[0] - h, t[1] - h, Math.abs(Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453) % 1, t[2], t[3], t[4]]);
+  return { trees, coat: trees && coats(trees, x0, y0, day), lamps: pack(q.lamps, 3, (l) => [l[0] - h, l[1] - h, l[2]]), cars: pack(q.cars, 4, (c) => [c[0] - h, c[1] - h, c[2], c[3] + 8 * c[4]]) };
 }

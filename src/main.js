@@ -10,7 +10,7 @@ import { toLocal, toLngLat } from './geo.js';
 import { env, updateEnv } from './env.js';
 import { daytime, lightButtons } from './walk/daytime.js';
 import { createSceneLayer } from './scene.js';
-import { buildStyle, applyEnv, registerProtocol } from './city/style.js';
+import { buildStyle, applyEnv, registerProtocol, setGroundSeason, setGroundCover } from './city/style.js';
 import { dataUrl, tidy } from './city/source.js';
 import { watchVersion } from './update.js';
 import { createBuildings } from './city/buildings.js';
@@ -126,7 +126,7 @@ async function boot() {
   const sc = createSceneLayer({ env });
   const buildings = createBuildings({ map, env, quality, dataUrl: `${BASE}data/map/` });
   const struct = createStructure({ data: structure, net, env }), entrances = createEntrances({ data: looks, net, env, plates: struct.plates, low: quality === 'low' });
-  const parked = createParked({ map, low: quality === 'low', stops: busStops });
+  const parked = createParked({ map, low: quality === 'low', buildings });
   const vehicles = createVehicles({ map, env, quality });
   const atlas = buildAtlas(net, bus), markers = createMarkers(atlas);
   let ug = false, brq = null, showBuses = localStorage.getItem('buses') !== '0', lastT = 0, focus = null;
@@ -197,10 +197,11 @@ async function boot() {
     if (!d || d.route !== b.route) d = b._d = { id: b.id, route: b.route, model: m.id, livery: m.livery, color: bus.route(b.route).c, sbs: isSBS(b.route), dest: busDest(b), x: 0, y: 0, z: 0, heading: 0, headingRear: 0 };
     d.x = b.x; d.y = b.y; d.heading = b.h; d.headingRear = b.hr; d.speed = b.vis ?? b.speed; { const v = d.speed, t = performance.now(), k = Math.min(0.2, (t - (b._pt || t)) / 1000); if (k > 0.004) { const a = Math.max(-2, Math.min(2, (v - (b._pv ?? v)) / k)); b._pv = v; b._pt = t; d.pitch = (d.pitch || 0) + (a * 0.0035 - (d.pitch || 0)) * Math.min(1, k * 3.5); } b._pt ||= t; } d.doors = b.dwell > 1.2 ? 1 : 0; d.bell = b.bell; if (d.nextId !== b.nextStop || d.way !== b.ss) onward(b, d); d.z = real?.shown ? settle(b, 0, real.ground.street(b.x, b.y), Math.min(0.1, (performance.now() - (b._gt || 0)) / 1000)) : 0; b._gt = performance.now(); return d;
   }
+  let today = null; // snow, rain and lawns of the day shown (city/today.js), a moment after the map
   const relight = () => {
     updateEnv(lightDate());
     if (below()) { env.night = 1; env.sunIntensity = 0.5; env.sunColor.set(0xfff1d8); env.sunDir.set(0.2, 0.3, 0.93); env.skyColor.set(0xf2ead8); env.groundColor.set(0x6a645c); env.ambientIntensity = 1.5; env.fogColor.set(0x0a0a0c); }
-    else { if (real?.shown) env.ambientIntensity *= 1.3; applyEnv(map, env); if (real?.shown) map.setPaintProperty('background', 'background-color', '#33363a'); }
+    else { if (real?.shown) env.ambientIntensity *= 1.3; else today?.wear(env); applyEnv(map, env); if (real?.shown) map.setPaintProperty('background', 'background-color', '#33363a'); }
     walk?.relight();
   };
   // our own city steps aside for the photographed one; the elevated tracks come back in the ride views. Nobody on foot sees through the street.
@@ -352,6 +353,7 @@ async function boot() {
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
   $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
+  map.once('idle', () => import('./city/today.js').then((m) => { today = m.createToday({ tell(n) { setGroundSeason(n.straw); setGroundCover(n.white, n.wet); buildings.setCover(n.white, n.wet, n.falling); if (!walk?.active) relight(); map.triggerRepaint(); } }); today.step(true); setInterval(() => { if (!document.hidden && !walk?.active) today.step(); }, 2000); }).catch(() => {}));
   lightButtons($('v-light'), $('v-lit')); import('./walk/daypanel.js').then((m) => m.dayRow($('v-day'), $('v-seas'), { walk: () => walk })).catch(() => {}); // season, date and weather
   setInterval(() => { if (!document.hidden && (daytime.mode === 'cycle' ? !walk?.active : ++minutes % 15 === 0)) relight(); }, 4000); let minutes = 0;
   // ------------------------------------------------------------------ real city and Street View (Google)
@@ -429,7 +431,7 @@ async function boot() {
   }; tick(); });
   $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 700);
   if (import.meta.env.PROD) { watchVersion(BASE, (go) => { toast('A newer version is ready. Tap here to load it', 20000); $('toast').onclick = go; }); setTimeout(tidy, 8000); }
-  window.__app = { near, get real() { return real; }, get walk() { return walk; }, startWalk, ride, map, app, live, env, panel, bus, net, vehicles, sc, hits };
+  window.__app = { near, get real() { return real; }, get walk() { return walk; }, startWalk, ride, map, app, live, env, panel, bus, net, vehicles, buildings, sc, hits };
 }
 boot().catch((e) => { console.error(e); $('bootmsg').textContent = /webgl/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off' : `Could not start: ${e.message}. Reload to try again.`; });
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

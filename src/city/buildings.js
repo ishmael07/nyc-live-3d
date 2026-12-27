@@ -6,7 +6,11 @@ import { liftAt } from '../walk/hills.js';
 import { wordTexture } from './words.js';
 import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
-import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TREE_VS, TREE_FS, TREE_DEPTH_FS, TWIG_VS, TWIG_FS } from './shaders.js';
+import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TWIG_VS, TWIG_FS } from './shaders.js';
+import { createKerbs } from './kerbs.js';
+import { N as KINDS, KIND } from './kinds.js';
+import { LEVELS as SIZES } from './record.js';
+import { shares, hourOf } from '../walk/city/skin/hours.js';
 import { ZU, CELLS } from './mesh.js';
 import { createWater } from './water.js';
 import { CUT, cutVersion, folded } from '../walk/gfx/cut.js';
@@ -15,13 +19,11 @@ import { year } from '../year.js';
 const HIGHEST = 125; // metres: the hills of the city
 const base = () => new URL('data/map/', document.baseURI).href;
 const LEVELS = [
-  { z: 12, extent: 40000, file: 'buildings-tall.pmtiles', from: 10.2, full: 11 },
-  { z: 13, extent: 32768, file: 'buildings-tall.pmtiles', from: 12.2, full: 13 },
-  { z: 15, extent: 16384, file: 'buildings-low.pmtiles', from: 13.9, full: 14.5 },
-];
+  { from: 10.2, full: 11 }, { from: 12.2, full: 13 }, { from: 13.9, full: 14.5, kerbs: 'kerbs.pmtiles' },
+].map((l, i) => ({ ...l, z: SIZES[i].z, extent: SIZES[i].extent, file: 'houses.pmtiles' }));
 const Q = {
-  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 1500, maxTrees: 9, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
-  low: { shadow: 1024, r: [26000, [2600, 6000, 2], [900, 1900, 1.5]], max: [24, 10, 12], cache: 44, trees: 520, maxTrees: 4, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
+  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 3000, maxTrees: 16, cars: 1700, fine: 1300, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
+  low: { shadow: 1024, r: [26000, [2200, 5200, 1.7], [600, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -46,15 +48,13 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
-    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uSeason: { value: new THREE.Vector2() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
+    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
   };
-  const defines = q.hq ? { HQ: 1 } : {}, D2 = THREE.DoubleSide;
-  const solid = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
-  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
+  const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide;
+  const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2 });
+  const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: D2, transparent: true, depthWrite: false }); // fading in, or see-through
   const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, transparent: true });
   const shadowMat = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
-  const treeMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TREE_VS, fragmentShader: COMMON + TREE_FS });
-  const treeShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: '#define CAST\n' + TREE_VS, fragmentShader: TREE_DEPTH_FS, side: D2, colorWrite: false });
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
   U.uWater.value.needsUpdate = true;
@@ -75,16 +75,17 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   workers[workers.length - 1].postMessage({ marks: true });
   function onTile({ data }) {
     if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, size: l.size, gone: l.gone, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
-    inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
+    if (!data.coat || data.trees) inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
     if (t.state === 'dead') return;
     if (data.error) { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
-    t.trees = data.trees || null; if (data.mesh) { t.top = data.mesh.top; t.state = 'uploading'; queueUpload(t, data.mesh); } else finish(t, null);
+    if (data.coat && !data.mesh && t.state === 'ready') { t.asked = false; if (t.tm) { K.dress(t, data.coat); shadowDirty = treesMoved = true; } return; }
+    for (const n of ['trees', 'coat', 'lamps', 'cars']) t[n] = data[n] || null; if (data.mesh) { t.top = data.mesh.top; t.state = 'uploading'; queueUpload(t, data.mesh); } else finish(t, null);
   }
   const repaint = () => { selStale = true; map.triggerRepaint(); };
 
   // The worker's arrays are copied to the GPU in small slices spread over several frames, so a big tile never costs a frame.
   const queue = [];
-  const PARTS = [['position4', 'pos', 4], ['wall', 'wall', 2], ['nor', 'nor', 4], ['look', 'look', 4], ['own', 'own', 2], ['index', 'idx', 1]], LAST = PARTS.length - 1;
+  const PARTS = [['position4', 'pos', 4], ['wall', 'wall', 2], ['nor', 'nor', 4], ['look', 'look', 4], ['own', 'own', 2], ['home', 'home', 4], ['tint', 'tint', 2], ['index', 'idx', 1]], LAST = PARTS.length - 1;
   const queueUpload = (t, m) => queue.push({ t, m, bufs: [], part: 0, off: 0 });
   function upload() {
     if (!queue.length) return false;
@@ -105,29 +106,21 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       PARTS.forEach(([name, key, n], i) => { const a = j.m[key], b = new THREE.GLBufferAttribute(j.bufs[i], glType(a), n, a.BYTES_PER_ELEMENT, a.length / n); if (i === LAST) g.index = b; else g.setAttribute(name, b); });
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
       const gc = new THREE.BufferGeometry(); gc.index = g.index; for (const k in g.attributes) gc.setAttribute(k, g.attributes[k]); gc.boundingSphere = g.boundingSphere; // the same buffers, but with its own list of cells to draw
-      const o = t.obj = { geo: g, geoC: gc, bufs: j.bufs, count: j.m.idx.length, cells: j.m.cells, open: null, cutAt: -1, h: -1, a: -1, body: null, pre: null, cast: null };
+      const o = t.obj = { geo: g, geoC: gc, bufs: j.bufs, count: j.m.idx.length, core: j.m.cells ? j.m.cells.at[CELLS * CELLS] : Infinity, cells: j.m.cells, open: null, cutAt: -1, h: -1, a: -1, body: null, pre: null, cast: null };
       o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(gc, looks ? looks.castList : shadowMat), shadowScene, 0);
       j.m = null;
     }
-    if (t.trees) {
-      const inst = new THREE.InstancedBufferAttribute(t.trees, 4); t.tm = [];
-      for (const src of [treeGeo, treeFar]) {
-        const g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const k of ['position', 'normal', 'part']) g.setAttribute(k, src.attributes[k]); g.setAttribute('inst', inst); g.instanceCount = t.trees.length / 4;
-        t.tm.push(add(new THREE.Mesh(g, treeMat), group, 5)); if (src === treeFar && q.hq) t.tm.push(add(new THREE.Mesh(g, treeShadow), shadowScene, 0));
-      }
-      for (const m of t.tm) place(m, t, 0, 0);
-      treesMoved = true;
-    }
+    K.fill(t); if (t.tm) { t.stood = 0; treesMoved = true; }
     t.state = 'ready'; t.fade = 0; shadowDirty = true; castVersion++; loaded++;
   }
   const add = (m, parent, order) => { m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; m.visible = false; parent.add(m); return m; };
   // matrix written by hand: scale + position, with the fade in the unused bottom row (read by the vertex shaders)
   function place(m, t, sz, fade) { const e = m.matrix.elements; e[0] = e[5] = t.unit; e[10] = sz; e[12] = t.cx; e[13] = t.cy; e[3] = fade; m.matrixWorldNeedsUpdate = true; }
-  const treeGeo = treeGeometry(q.hq), treeFar = treeGeometry(false);
+  const K = createKerbs({ U, defines, group, shadowScene, add, hq: q.hq });
   function kill(t) {
     if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
     if (t.obj) { castVersion++; t.obj.geo.dispose(); t.obj.geoC.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
-    if (t.tm) { for (const m of t.tm) { for (const k of ['position', 'normal', 'part']) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); m.removeFromParent(); } t.tm = t.trees = null; treesMoved = true; }
+    if (t.tm) treesMoved = true; K.drop(t);
   }
 
   const frustum = new THREE.Frustum(), bx = new THREE.Box3(), TOP = [420, 56, 22];
@@ -142,7 +135,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
         if (gap > keep) continue;
         const key = (li * 65536 + x) * 65536 + y; let t = tiles.get(key);
         if (gap > R && !(t && t.near)) continue; // tiles enter at R but only leave at 1.15 R
-        if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, tm: null }; tiles.set(key, t); list.push(t); }
+        if (!t) { t = { key, li, x, y, cx, cy, size, unit: size / L.extent, state: 'idle', near: false, seen: false, want: false, view: false, load: false, d: 0, top: 0, used: 0, rank: 0, fade: 0, retry: 0, grow: 0, fine: true, leafy: false, obj: null, trees: null, coat: null, lamps: null, cars: null, tm: null, day: 0, asked: false }; tiles.set(key, t); list.push(t); }
         t.seen = true; const ex = cx - eye.x, ey = cy - eye.y; t.d = Math.min(Math.sqrt((cx - fx) ** 2 + (cy - fy) ** 2), Math.sqrt(ex * ex + ey * ey) * 1.1);
         t.load = (looks && gap < 500) || inView(t, 60 + size * 0.3); if (!t.load) continue; // a margin around the screen is loaded ahead
         if (!inView(t, 60)) t.d = t.d * 1.5 + 300; c.push(t);
@@ -157,7 +150,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     todo.sort(byNeed); // the skyline level always before the rest, then nearest first
     for (let i = 0; i < todo.length && inflight < workerN * 3; i++) {
       const t = todo[i], L = LEVELS[t.li], id = nextId++; t.state = 'loading'; pending.set(id, t); inflight++;
-      workers[id % workers.length].postMessage({ id, url: dataUrl + L.file, z: L.z, x: t.x, y: t.y, size: t.size, extent: L.extent, low: !q.hq });
+      workers[id % workers.length].postMessage({ id, url: dataUrl + L.file, kerbs: L.kerbs && dataUrl + L.kerbs, z: L.z, x: t.x, y: t.y, size: t.size, extent: L.extent, low: !q.hq, x0: t.cx, y0: t.cy, day: (t.day = today()) });
     }
     if (loaded > q.cache) { old.length = 0; for (let i = 0; i < list.length; i++) { const t = list[i]; if (t.state === 'ready' && !t.want && !t.view) old.push(t); } old.sort(byAge); for (let i = 0; i < old.length && loaded > q.cache; i++) kill(old[i]); }
     return todo.length > 0;
@@ -176,7 +169,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
         for (let i = 0; i < list.length && n <= q.twigs; i++) {
           const t = list[i]; if (!t.trees || !t.tm || Math.abs(t.cx - eye.x) > t.size / 2 + r + 8 || Math.abs(t.cy - eye.y) > t.size / 2 + r + 8) continue;
           const d = t.trees, ox = t.cx - eye.x, oy = t.cy - eye.y;
-          for (let p = 0; p < d.length; p += 4) { const x = ox + d[p] * t.unit, y = oy + d[p + 1] * t.unit; if (x * x + y * y > rr || (d[p + 3] * 0.137) % 1 >= U.uSeason.value.x) continue; if (n >= q.twigs) { n++; break; } a[n * 4] = x + eye.x; a[n * 4 + 1] = y + eye.y; a[n * 4 + 2] = d[p + 2]; a[n * 4 + 3] = d[p + 3]; n++; }
+          for (let p = 0, c = 3; p < d.length; p += 6, c += 4) { const x = ox + d[p], y = oy + d[p + 1]; if (x * x + y * y > rr || t.coat[c] > 76 || d[p + 5] > 39) continue; if (n >= q.twigs) { n++; break; } a[n * 4] = x + eye.x; a[n * 4 + 1] = y + eye.y; a[n * 4 + 2] = d[p + 3] * 9.4; a[n * 4 + 3] = Math.floor(d[p + 2] * 255); n++; }
         }
         if (n <= q.twigs) break; r *= 0.8;
       }
@@ -209,12 +202,19 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     return true;
   }
 
+  const today = () => (season === 'auto' || !season ? Math.floor(year.day * 2) / 2 : typeof season === 'number' ? season : year.at(season));
+  /** The lamps of the moment: who is at home at this hour, how strong windows and street lamps look, how much the city lights its own sky. */
+  let struck = -1;
+  function light(zoom) {
+    const k = env.t > 0 ? Math.floor(env.t / 20000) : env.altDeg; if (k !== struck) { struck = k; const [a, b] = shares(hourOf(env)); U.uShare.value.set(a, b); }
+    U.uLit.value.set(Math.max(env.glow, env.night * 0.6), Math.max(env.lamps, env.night * 0.2), 0.034 * env.night, 0); K.U.uGrowL.value = U.uGrow.value;
+  }
   // ---------------------------------------------------------------- frame (allocates nothing)
   let lastSel = 0, selStale = true, ready = false, cutSeen = 0; const selM = new THREE.Matrix4(), js = { n: 0, sum: 0, max: 0 };
   function start(ctx) {
     ready = true; gl = ctx.renderer.getContext();
     // compile every shader up front instead of at the moment it is first seen
-    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, treeMat, twigMat]) warm.add(new THREE.Mesh(g, m)); ctx.renderer.compile(warm, ctx.camera);
+    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, twigMat, ...Object.values(K.mat)]) { const one = m === K.mat.near || m === K.mat.trim ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m); if (m === K.mat.near) one.setColorAt(0, new THREE.Color()); warm.add(one); } // as they are drawn later: a program that cannot be built makes the walk mode think the graphics card is too weak ctx.renderer.compile(warm, ctx.camera);
     if (wantWater && map.getLayer('water-anchor')) { waterLayer = createWater({ env, dataUrl }); waterLayer.eye = [0, 0, 1e4]; setTimeout(addWater, 0); }
   }
   // height scale (tiles rise with the zoom) and alpha of one mesh group
@@ -222,6 +222,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (looks) { // on foot: no fading, only the cells one can see
       const k = ZU * (s > 0.5 ? 1 : s); if (o.h !== k || o.a !== 1) { o.h = k; o.a = 1; place(o.body, t, k, 1); place(o.pre, t, k, 1); place(o.cast, t, k, 1); } o.pre.visible = o.cast.visible = false; o.on = s > 0.01 && (cast || on); o.body.material = looks.list; o.body.visible = on && s > 0.01 && pick(o, t, o.geo, eyeTest) > 0; return;
     }
+    const c = t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
     const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
     if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
     o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
@@ -233,9 +234,9 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function pick(o, t, g, test, whole) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
     if (o.cutAt !== cutVersion) { // leave out cells whose houses are all drawn by the new layer
-      o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
+      o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS * 2); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
     }
-    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = 0; i < CELLS * CELLS; i++) {
+    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = 0; i < CELLS * CELLS * 2; i++) {
       const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !whole && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
       if (a - end < 900) { const q = G[n - 1]; tri += (a - end + m) / 3; q.count = a + m - q.start; } else { const q = (pool[n] ||= { start: 0, count: 0, materialIndex: 0 }); q.start = a; q.count = m; G[n++] = q; tri += m / 3; } end = a + m;
     }
@@ -262,7 +263,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); U.uGround.value.copy(env.groundColor); U.uFog.value.copy(env.fogColor);
     if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity, env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night); // on foot the weather sets how far one sees
     ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
-    if (frame % 600 === 1) { const S = U.uSeason.value, was = S.x; S.copy(seasonOf(season, ctx.now)); if (S.x !== was) treesMoved = true; }
+    light(zoom);
     U.uGrow.value = smooth(14.6, 15.4, zoom);
 
     if (upload()) busy = true;
@@ -270,17 +271,19 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     const turned = !selM.equals(ctx.camera.projectionMatrix);
     if ((turned || selStale) && visible) { if (t0 - lastSel > 90) { lastSel = t0; selM.copy(ctx.camera.projectionMatrix); selStale = select(zoom, e, fx, fy, D); } busy = true; }
 
-    const treesOn = trees && visible && zoom > 14.6 && opacity > 0.4;
+    const treesOn = trees && !looks && visible && zoom > 14.4 && opacity > 0.4, day = today(); let askedN = 0;
     for (let i = 0; i < list.length; i++) {
       const t = list[i]; if (t.state !== 'ready') continue;
       const L = LEVELS[t.li], goal = t.near && (t.want || !t.load) ? 1 : 0; t.view = inView(t, 60);
       if (t.fade !== goal) { if (!t.view) t.fade = goal; else { t.fade = goal ? Math.min(1, t.fade + dt / FADE) : Math.max(0, t.fade - dt / FADE); busy = true; } } // nobody sees tiles off screen: no fade there
       if (t.obj) show(t.obj, t, visible && t.view && t.fade > 0, smooth(L.from, L.full, zoom), t.fade * t.fade * (3 - 2 * t.fade), t.near && (looks || t.d < sState.r * 1.6));
       if (t.tm) {
-        t.leafy = treesOn && t.near && t.rank < q.maxTrees + (t.leafy ? 2 : 0) && t.d - t.size * 0.7 < q.trees * (t.leafy ? 1.12 : 1); t.fine = t.d < (t.fine ? 700 : 580);
-        const g = t.leafy ? 1 : 0; if (t.grow !== g) { t.grow = !t.view ? g : g ? Math.min(1, t.grow + dt / 0.6) : Math.max(0, t.grow - dt / 0.6); const s = t.grow * t.grow * (3 - 2 * t.grow); for (let k = 0; k < t.tm.length; k++) place(t.tm[k], t, s, 1); if (t.view) busy = true; if (t.grow === g) shadowDirty = true; }
-        const v = t.view && t.grow > 0; t.tm[0].visible = v && t.fine; t.tm[1].visible = v && !t.fine; if (t.tm[2]) t.tm[2].visible = t.grow > 0 && t.d < sState.r * 1.3;
+        t.leafy = treesOn && t.near && t.rank < q.maxTrees + (t.leafy ? 2 : 0) && t.d - t.size * 0.7 < q.trees * (t.leafy ? 1.12 : 1);
+        const g = t.leafy ? 1 : 0; if (t.grow !== g) { t.grow = !t.view ? g : g ? Math.min(1, t.grow + dt / 0.6) : Math.max(0, t.grow - dt / 0.6); if (t.view) busy = true; if (t.grow === g) shadowDirty = true; }
+        K.trees(t, t.grow * t.grow * (3 - 2 * t.grow), t.view, t.d, t.d < sState.r * 1.3);
+        if (t.day !== day && !t.asked && t.leafy && askedN < 2) { t.asked = true; t.day = day; askedN++; const id = nextId++; pending.set(id, t); workers[id % workers.length].postMessage({ id, wear: t.trees, x0: t.cx, y0: t.cy, day }); }
       }
+      if (t.lm || t.cm) K.street(t, visible && !looks && t.view && t.fade > 0.3 && opacity > 0.4, t.d, U.uLit.value.y > 0.01 || U.uLit.value.x > 0.01, zoom > 15 && t.d < q.cars, zoom > 15.4);
     }
     for (let i = 0; i < marks.length; i++) { const m = marks[i]; if (m.state !== 'ready') continue; if (m.fade < 1) { m.fade = Math.min(1, m.fade + dt / FADE); busy = true; } const on = zoom > m.far && !(looks && m.gone); show(m.obj, m, visible && on, smooth(m.far, m.far + 0.6, zoom), m.fade, on); }
     if (nearTrees(e, dt)) busy = true;
@@ -292,7 +295,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     group, update, uniforms: U, shadowScene, cast, mirror, get castVersion() { return castVersion + cutVersion * 1e4; },
     /** On foot: `l` = { solid, cast } holds the materials of the walk mode, which the map must never see; null gives the map its own back. */
     walk(l) {
-      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowMat; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
+      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.geo.setDrawRange(0, Infinity); o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowMat; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
       if (!looks) shadowDirty = true; map.triggerRepaint();
     },
     /** The shadow and haze sheet over the flat map (walk mode has its own ground). */
@@ -309,14 +312,22 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     /** The thing being followed (metres), or nothing: buildings in front of it open up. */
     setAim(p, dt) { const a = U.uAim.value; if (p) { a.x = p[0]; a.y = p[1]; a.z = p[2] + 2 + (hills.on ? liftAt(p[0], p[1]) : 0); } a.w = Math.max(0, Math.min(1, a.w + (p ? dt : -dt) / 0.5)); },
     setVisible(v) { visible = !!v; selStale = true; map.triggerRepaint(); },
-    setSeason(s) { season = s; U.uSeason.value.copy(seasonOf(s, year.now())); treesMoved = shadowDirty = true; map.triggerRepaint(); },
+    /** The parked cars within R metres of a place: [distance, x, y, direction, body, paint], see kerbs.js. */
+    carPaint: [K.mat.near, K.mat.trim],
+    parked(x0, y0, R) { const o = []; for (const t of list) { const a = t.cars; if (!a || Math.abs(t.cx - x0) > t.size / 2 + R || Math.abs(t.cy - y0) > t.size / 2 + R) continue; for (let i = 0; i < a.length; i += 4) { const x = t.cx + a[i], y = t.cy + a[i + 1], d = Math.hypot(x - x0, y - y0); if (d < R) o.push([d, x, y, a[i + 2], a[i + 3] % 8, Math.floor(a[i + 3] / 8)]); } } return o; },
+    /** parked.js draws the cars in this circle, with wheels. */
+    nearCars(x, y, r) { K.U.uCarNear.value.set(x, y, r); },
+    /** 'auto': the day that the whole city shows (year.js); a season or a day of the year: only here. */
+    setSeason(s) { season = s; map.triggerRepaint(); },
+    /** snow on what is level, wet, snow in the air, all 0..1: city/today.js. */
+    setCover(white, wet, falling = 0) { U.uCover.value.set(white, wet, falling, 0); },
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },
     /** js: main-thread milliseconds spent in update() since the last call */
     stats() {
-      let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += t.obj.count / 3; } for (const m of t.tm || []) if (m.visible && m.material === treeMat) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
+      let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += Math.min(t.obj.count, t.obj.geo.drawRange.count) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
       const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri), twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
     },
-    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
+    dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
   };
   return api;
 }
@@ -343,24 +354,5 @@ function twigGeometry() {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('axis', new THREE.Float32BufferAttribute(axis, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1)); g.setAttribute('rad', new THREE.Float32BufferAttribute(rad, 1)); g.setIndex(idx); return g;
 }
 
-// share of bare trees / autumn colours for New York by date
-const SV = new THREE.Vector2();
-function seasonOf(s, now) {
-  if (s === 'summer') return SV.set(0, 0); if (s === 'winter') return SV.set(0.86, 0.86); if (s === 'autumn') return SV.set(0.15, 0.85);
-  const d = new Date(now), y = (d.getMonth() + (d.getDate() - 1) / 31); // 0..12
-  const bare = Math.max(smooth(10.1, 11.3, y), 1 - smooth(3.0, 4.2, y)) * 0.86, aut = smooth(9.2, 10.4, y) * 0.86;
-  return SV.set(bare, Math.max(bare, aut));
-}
-
-function treeGeometry(hq) {
-  const pos = [], nor = [], part = [], idx = [];
-  const ico = new THREE.IcosahedronGeometry(1, hq ? 1 : 0), P = ico.attributes.position, seen = new Map();
-  const add = (x, y, z, nx, ny, nz, p) => { pos.push(x, y, z); nor.push(nx, ny, nz); part.push(p); return pos.length / 3 - 1; };
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`; let v = seen.get(k);
-    if (v === undefined) { const r = 1 + 0.16 * Math.sin(x * 7 + z * 5) * Math.cos(y * 6 - z * 3); v = add(x * r * 3.1, y * r * 3.1, 6.6 + z * r * 3.7, x, y, z, 1); seen.set(k, v); }
-    idx.push(v);
-  }
-  for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, b = a + Math.PI / 2, c = [Math.cos(a), Math.sin(a)], d = [Math.cos(b), Math.sin(b)], w = 0.2, i = add(c[0] * w, c[1] * w, 0, c[0], c[1], 0, 0); add(d[0] * w, d[1] * w, 0, d[0], d[1], 0, 0); add(d[0] * w * 0.7, d[1] * w * 0.7, 4.5, d[0], d[1], 0, 0); add(c[0] * w * 0.7, c[1] * w * 0.7, 4.5, c[0], c[1], 0, 0); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(part, 1)); g.setIndex(idx); return g;
-}
+/** The measures of the kinds of houses for the shader: 8 x 28 numbers of four (kinds.js). */
+function kindTexture() { const t = new THREE.DataTexture(Float32Array.from(KIND), 8, KINDS, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; }
