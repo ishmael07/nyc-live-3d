@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TYPES, BODIES, PAINTS, WHITE, BLACK, YELLOW, GREENCAB, dims, carMaterial, looks } from './cars.js';
 import { createFleet, send } from './cars/fleet.js';
-import { lampsOf, modelOf, carOf } from './cars/kinds.js'; import { columnAt, privateCar, hiredCar } from './cars/mix.js'; import { coat } from './cars/paint.js';
+import { lampsOf, modelOf, carOf, isSteel } from './cars/kinds.js'; import { columnAt, privateCar, hiredCar } from './cars/mix.js'; import { coat } from './cars/paint.js';
 import { createTemper, needed, around, nerve } from './temper.js';
 import { W } from './shade.js';
 import { light, phase, untilGreen } from './signals.js';
@@ -36,7 +36,7 @@ export function createTraffic({ streets, quality, buses }) {
   /** Which car it is: kind, number and paint. r, q, u: throws of 0..1 that decide, so that a parked one is the same for everybody and for ever. */
   function which(L, column, r, q, u, { kerb = false, cars1 = 0, green = 0.04 } = {}) {
     const t = among(L, r); pick.hired = false; if (t !== OWN) { pick.t = t; pick.no = Math.floor(fract(q * 7.31 + r * 5231) * 256); pick.col = paintOf(t, fract(u * 13.7), green); return pick; }
-    const hired = !kerb && fract(u * 31.7) < cars1, [name, make] = hired ? hiredCar(fract(r * 523.1), q) : privateCar(column, fract(r * 523.1), q, { kerb }), [k, no] = carOf(name, fract(u * 97.3 + r * 11.9)); pick.t = k; pick.no = no; pick.hired = hired; pick.col = coat(make, fract(u * 389.1), hired); return pick;
+    const hired = !kerb && fract(u * 31.7) < cars1, [name, make] = hired ? hiredCar(fract(r * 523.1), q) : privateCar(column, fract(r * 523.1), q, { kerb }), [k, no] = carOf(name, fract(u * 97.3 + r * 11.9)); pick.t = k; pick.no = no; pick.hired = hired; pick.col = isSteel(k, no) ? PAINTS[3] : coat(make, fract(u * 389.1), hired); return pick;
   }
   /** Everything about a car that the shader wants to know and that never changes: its lamps and grille, cab, police, the plate of a car for hire (most black sedans and big ones in traffic, more so in the middle of the city: a and b say how many of the black ones and of the others). */
   const look = (t, no, col, r, a = 0.7, b = 0.1) => looks(t, no) + 512 * ((TYPES[t].taxi ? 1 : 0) + (TYPES[t].police ? 2 : 0) + (!TYPES[t].taxi && (t < 2 || t === 6 || t === 10 || t === 12) && r < (col.r + col.g + col.b < 0.03 ? a : b) ? 16 : 0));
@@ -379,7 +379,7 @@ export function createTraffic({ streets, quality, buses }) {
     /** Cars that somebody else moves: the player's, officers', what was left standing. They look like all the others, and the traffic keeps its distance. Whoever adds one sets x, y, z, h, v, roll (radians the wheels have turned), steer, dip, lean, brake 0..1, on (lamps), sig (-1 right, 1 left, 2 both), off (not there), and takes it out of the list again. */
     onHorn: null /* (car, seconds, who, why): a driver honks */, extra: [], mine: null /* the one the player sits in: he is no obstacle to himself */,
     /** A new car for `extra`. t: number in TYPES. */
-    make(t, x, y, h, o = {}) { let no = o.no ?? Math.floor(rnd() * 256); if (o.as && o.as !== modelOf(t, no)) [t, no] = carOf(o.as, fract(no * 0.618), t); /* it looked like another one: whoever takes it gets what he saw */ const T = dims(t, no), col = o.col || (isCab(t) || t === 4 || t === 5 || t === 8 ? paintOf(t, rnd(), 0) : coat('*', rnd())); return { t, x, y, z: 0, h, v: 0, l: T.len, len: T.len, w: T.w, no, col, look: o.look ?? look(t, no, col, rnd()), roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, blink: 0, off: false, r: T.r, lamps: lampsOf(t, no) }; },
+    make(t, x, y, h, o = {}) { let no = o.no ?? Math.floor(rnd() * 256); if (o.as && o.as !== modelOf(t, no)) [t, no] = carOf(o.as, fract(no * 0.618), t); /* it looked like another one: whoever takes it gets what he saw */ const T = dims(t, no), col = o.col || (isCab(t) || t === 4 || t === 5 || t === 8 ? paintOf(t, rnd(), 0) : isSteel(t, no) ? (rnd(), PAINTS[3]) : coat('*', rnd())); return { t, x, y, z: 0, h, v: 0, l: T.len, len: T.len, w: T.w, no, col, look: o.look ?? look(t, no, col, rnd()), roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, blink: 0, off: false, r: T.r, lamps: lampsOf(t, no) }; },
     /** A car of `extra` that has been drawn as another model, because its own was not there, is that other one from now on: somebody is about to get in. */
     fix(c) { if (!c.as || !api.extra.includes(c) || c.hero?.real || c.as === modelOf(c.t, c.no)) return; const [t, no] = carOf(c.as, fract(c.no * 0.618), c.t), B = dims(t, no); Object.assign(c, { t, no, model: undefined, len: B.len, l: B.len, w: B.w, r: B.r, lamps: lampsOf(t, no) }); },
     /** Somebody honks: whoever dozes at the green light before him goes, whoever unloads in his lane is done soon. */

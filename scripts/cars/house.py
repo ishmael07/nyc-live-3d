@@ -72,7 +72,7 @@ class Face(Sheet):
         if s.kind == 'side': x, z = u - 10, v; y = h.Y(x, z); P = h.cast(np.stack([x, y, z], 1), (0, 1., 0), -.5, .01)
         elif s.kind == 'front': x = h.Xf(u, v); P = h.cast(np.stack([x, u, v], 1), (1., 0, 0), -.9, .01)
         elif s.kind == 'rear': x = h.Xr(u, v); P = h.cast(np.stack([x, u, v], 1), (-1., 0, 0), -.6, .01)
-        elif s.kind == 'roof': z = h.Z(v - 10, u); P = h.cast(np.stack([v - 10, u, z], 1), (0, 0, 1.), -.6, .01)
+        elif s.kind == 'roof': z = h.Z(v - 10, u); P = np.stack([v - 10, u, z], 1); P = h.cast(P, (0, 0, 1.), np.where(h.F(P - [0, 0, .035]) < 0, -.035, -.6), .01)  # near the spoiler a plumb line meets the rear window first: that is not the roof
         else: return np.stack([v - 10, u, h.H(v - 10, u)], 1)
         return h.warp(P) if warp and h.warp else P
     def at(s, uv, d=0.):
@@ -85,6 +85,9 @@ class Face(Sheet):
         if i is None: q = [('q%d' % i, *p[1:]) for i, p in enumerate(q[-2:] + q + q[:3])]; C, at = curve(q, step); return C[at['q2']:at['q%d' % (len(q) - 3)]]
         C = curve(q[i:] + q[:i + 1], step)[0]; return C[:-1]
     def solve(s): return s
+    def sym(s, g):  # as in Sheet, but the second number may be larger than 9 here
+        if s.kind == 'side' or g.is_empty or g.bounds[0] >= 1e-3: return g
+        g = shapely.intersection(g, shapely.box(-1e-4, -9, 99, 99)); return unary_union([g, shapely.affinity.scale(g, -1, 1, origin=(0, 0))]).buffer(1e-5, join_style='mitre')
     def under(s): return shapely.box(-1e-9, -9, 99, 99)
 class Own(Car):
     def __init__(c, hubs, r, plan, house, z=(.2, 1.7), stiff=.004, step=.016):

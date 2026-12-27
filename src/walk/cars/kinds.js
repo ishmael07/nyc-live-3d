@@ -24,6 +24,8 @@ export function dealt(L, have = here()) {
 const spin = (no) => (no * 0.7548777 + 0.137) % 1, HAVE = here(), LINES = lines(HAVE), deal = new Map(), of = (t) => { let O = deal.get(t); if (O === undefined) deal.set(t, (O = dealt(LINES[t], HAVE))); return O; }, glow = new Map(), own = new Map();
 /** Name of the model for car number `no` of kind `t`, or null: then the computed body is all there is. */
 export const modelOf = (t, no = 0) => of(t)?.[Math.floor(no) & 255] ?? null;
+/** Not painted at all: the angular pickup is bare steel; one in five is wrapped in a colour. */
+export const isSteel = (t, no) => modelOf(t, no) === 'cybertruck' && Math.floor(no) % 5 > 0;
 /** The numbers a model has among the cars of a kind. */
 export function numbersOf(name, t = MODELS[name].t) { const k = `${t} ${name}`; let L = own.get(k); if (!L) own.set(k, (L = (of(t) || []).flatMap((n, i) => (n === name ? [i] : [])))); return L; }
 const PAIR = [0, 0], CABS = [2, 3, 7];
