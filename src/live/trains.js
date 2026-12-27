@@ -63,6 +63,7 @@ export class Train {
       const j = P.ids.findIndex((x) => old.path.ids.includes(x));
       if (j >= 0) {
         const was = old.dist - old.path.at[old.path.ids.indexOf(P.ids[j])] + P.at[j];
+        for (let i = 0; i < n - 1; i++) { const w = now - (was - P.at[i]) / 15 - 3; if (P.at[i] < was - 5 && T[i][1] > w) T[i] = [Math.min(T[i][0], w - DWELL), w]; } // what lies behind it, it has left, whatever the feed counts back to
         const e = was - this.target(now);
         const seen = this._t != null && Math.abs(now - this._t) < 1.5, far = Math.abs(e) > (seen ? 6000 : 1200); this.err = far ? 0 : e; this.dist = far ? null : was; if (!far) this.late(now); this.err = far ? 0 : was - this.target(now); // under somebody's eyes it makes up for the way, or waits; it does not jump
       } else { this.err = 0; this.dist = null; }
@@ -94,15 +95,20 @@ export class Train {
   // so a new prediction changes its speed gently instead of making it jump. One that nobody has looked at for more than a second is simply put where it belongs.
   step(t) {
     const gap = this._t == null ? 0 : t - this._t, dt = Math.max(0, Math.min(1.2, gap)); if (!gap && this.dist != null) return this.pos; this._t = t;
-    this.err *= Math.exp(-Math.max(0, Math.min(60, gap)) / 14); let d = this.target(t) + this.err; const cap = this.cap(), held = d > cap; if (held) { if (this.dist != null && gap < 1.2) this.hold(d > cap + 5 ? dt * 3 : dt); else { this.dist = this.dist == null ? Math.min(d, Math.max(cap, this.path.at[0])) : this.dist; for (let i = 0; i < 90 && this.target(t) > cap && this.target(t) > this.path.at[0]; i++) this.hold(5); this.err = 0; } d = Math.max(this.path.at[0], Math.min(d, cap)); } const want = Math.max(0, Math.min(27, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4 - this.err / 14));
+    // Ahead of its times it lets them come nearer, slowly. Behind them it runs on at the speed of a real train until it has them again: it does not creep up to the platform.
+    const way = Math.max(0, (this.target(t + 0.2) - this.target(t - 0.2)) / 0.4), g60 = Math.max(0, Math.min(60, gap)), up = this.err < 0 ? Math.max(-this.err / 14, Math.max(1, Math.min(11, 20 - way))) : -this.err / 14; this.err = this.err < 0 ? Math.min(0, this.err + up * g60) : this.err * Math.exp(-g60 / 14);
+    if (this.dist != null && gap < 1.2 && this.err < -4 && (this._l = (this._l || 0) + dt) > 0.5) { this._l = 0; const n = this.times[this.times.length - 1][1]; this.late(t); if (this.times[this.times.length - 1][1] !== n) this.err = Math.min(0, this.dist - this.target(t)); } // it does not leave a stop that it has not reached
+    // One that comes early stands at the platform, not behind it.
+    let d = this.target(t) + this.err, early = false; const cap0 = this.cap(); if (this.err > 0 && this.dist != null) { const T = this.times, { at } = this.path; let k = 0; while (k < at.length - 1 && (T[k][1] <= t || T[k][1] - T[k][0] < 3)) k++; const room = at[k] - this.dist, soon = T[k][0] - t; if (room > -1 && room < 240 && soon > 0 && soon < 75) { const q = Math.min(at[k], this.dist + 3.5 * Math.min(10, Math.sqrt(1.6 * Math.max(0, room)) + 0.3), cap0); if (q > d) { d = q; early = true; } }
+      if (room > -1 && d > at[k]) { d = at[k]; early = true; } if (Math.abs(room) < 0.6 && soon > 0 && soon < 75 && this.speed < 0.1) { T[k][0] = t; this.err = 0; } } const cap = this.cap(), held = d > cap; if (held) { if (this.dist != null && gap < 1.2) this.hold(d > cap + 5 ? dt * 3 : dt); else { this.dist = this.dist == null ? Math.min(d, Math.max(cap, this.path.at[0])) : this.dist; for (let i = 0; i < 90 && this.target(t) > cap && this.target(t) > this.path.at[0]; i++) this.hold(5); this.err = 0; } d = Math.max(this.path.at[0], Math.min(d, cap)); } const want = early ? 0 : Math.max(0, Math.min(27, way + (this.err < 0 ? up : -this.err / 14)));
     if (this.dist != null && gap < 1.2 && Math.abs(d - this.dist) < 6500) {
-      const e = d - this.dist, v = this.speed || 0; let to = Math.max(0, Math.min(27, want + e / 3.5)); // catching up, never faster than about 60 mph
+      const e = d - this.dist, v = this.speed || 0; let to = Math.max(0, Math.min(27, want + e / 3.5)); if (want < 0.05 && e > 0) to = Math.max(to, Math.min(9, Math.sqrt(1.6 * e))); /* the last metres to where it stands: one steady braking */ // catching up, never faster than about 60 mph
       if (cap < Infinity) to = Math.min(to, Math.sqrt(2.2 * Math.max(0, cap - this.dist))); // the red signal behind the train before it
       const at = this.path.at; let k = this._k || 0; if (k >= at.length || at[k] < this.dist - 1 || (k && at[k - 1] > this.dist)) { k = 0; while (k < at.length - 1 && at[k] < this.dist - 1) k++; this._k = k; } const room = at[k] - this.dist; if (room >= 0 && d <= at[k] + 0.5) to = Math.min(to, Math.sqrt(3 * room) + 0.02); // brakes for the platform it has not been cleared to leave
       let nx = v + Math.max(-2.6 * dt, Math.min(1.35 * dt, to - v)); if (nx < 0.02 && want < 0.05) nx = 0; if (e > 0 && want < 0.05) nx = Math.min(nx, Math.sqrt(2 * 1.5 * e) + 0.02); // settles exactly at the stopping point
       this.speed = nx; d = this.dist + nx * dt; // ahead of its times it waits where it is: trains do not back up
     } else this.speed = want;
-    this.dist = d;
+    this.dist = d; if (early) this.err = Math.max(0, d - this.target(t));
     this.path.point(d, this.pos); this.path.point(d + 12, this.ahead);
     this.heading = Math.atan2(this.ahead[1] - this.pos[1], this.ahead[0] - this.pos[0]);
     return this.pos;
