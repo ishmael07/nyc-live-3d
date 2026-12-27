@@ -4,8 +4,8 @@
 //   A slow page is not a slow card: when the main thread takes the time, fewer points would not help, and nothing is taken away.
 //   When even the lowest rung misses every other turn of the screen, or the page itself does, pictures come at every second (third, fourth) turn: an even 30 looks calmer than 60 and 30 in turns. Never slower than 30.
 const { max, min, floor, ceil, abs } = Math;
-/** What rests from which cut on: the nearest shadow map is drawn at every second picture | light that bounces | mirror images of what stands in the picture | shafts of sunlight. */
-export const CUTS = { shadow: 1, bounce: 2, mirror: 3, shafts: 4 };
+/** What rests from which cut on: the nearest shadow map is drawn at every second picture | light that bounces | mirror images of what stands in the picture | shafts of sunlight | the city drawn once more for one flat mirror (gfx/planar.js): the first to go, because it costs the page as much as the card | the dark line where things touch | light in the air under lamps. Each extra of its own has a name here; gfx/view.js lets it come and go softly. */
+export const CUTS = { shadow: 1, bounce: 2, mirror: 3, shafts: 4, planar: 1, near: 3, lamps: 4 };
 export const RUNGS = {
   ultra: [[1, 0], [0.92, 0], [0.85, 0], [0.78, 0], [0.72, 0], [0.66, 0], [0.62, 1], [0.58, 2], [0.54, 3], [0.5, 4]],
   high: [[0.8, 0], [0.72, 0], [0.65, 0], [0.6, 0], [0.57, 1], [0.54, 1], [0.54, 2], [0.5, 2], [0.5, 3], [0.46, 3], [0.46, 4], [0.42, 4], [0.38, 4]],
