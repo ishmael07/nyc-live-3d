@@ -67,14 +67,14 @@ export function createTalk(F) {
     get weight() { return w; }, offer() { if (open || play.vehicle || me.speed > 2.1 || play.t - quit < 0.8) return null; const p = near(1.75, 0.95); if (!p) return null; const q = voice.who(p), d = hypot(p.x - me.x, p.y - me.y); if (!q.talks && !q.met && q.done) return null; return { text: q.known ? `Talk to ${q.name}` : 'Talk', d: d + 1.25, run: () => start(p) }; },
     /** Q: whoever is nearest in front of you. */
     hail() { if (open || play.tied) return; const p = near(3.6, 1.15); if (p) start(p); },
-    update(dt) { if (open) { open.t += dt; const p = open.p, d = hypot(p.x - me.x, p.y - me.y); if (p.dead || d > 6.5 || play.vehicle || me.mode === 'down' || (open.H && open.H.T)) return finish(false); const a = atan2(p.y - me.y, p.x - me.x); if (!me.first) me.heading = wrap(me.heading + max(-5 * dt, min(5 * dt, wrap(a - me.heading)))); if (open.H && d < 0.72 && !p.fixed && !open.H.seated && !open.H.goal) { const k = (0.8 - d) * min(1, dt * 4); p.x += cos(a) * k; p.y += sin(a) * k; } } w = max(0, min(1, w + (open ? dt / 0.7 : -dt / 0.5))); },
+    update(dt) { lens.sharp.step(dt, me.selfie); if (open) { open.t += dt; const p = open.p, d = hypot(p.x - me.x, p.y - me.y); if (p.dead || d > 6.5 || play.vehicle || me.mode === 'down' || (open.H && open.H.T)) return finish(false); const a = atan2(p.y - me.y, p.x - me.x); if (!me.first) me.heading = wrap(me.heading + max(-5 * dt, min(5 * dt, wrap(a - me.heading)))); if (open.H && d < 0.72 && !p.fixed && !open.H.seated && !open.H.goal) { const k = (0.8 - d) * min(1, dt * 4); p.x += cos(a) * k; p.y += sin(a) * k; } } w = max(0, min(1, w + (open ? dt / 0.7 : -dt / 0.5))); },
     /** Beside the shoulder, the other one's face on the third line; it comes and goes softly. In first person only the look turns. */
     camera(dt, world, aspect, t) {
       if (w <= 0 || !L) return false; const p = L.p, a = atan2(p.y - me.y, p.x - me.x); if (me.first) { if (open) { me.yaw = wrap(me.yaw + wrap(a - me.yaw) * (1 - exp(-dt * 5))); me.pitch += (0.02 - me.pitch) * (1 - exp(-dt * 4)); } return false; }
       const k = lens.ease(w); if (open) { me.yaw = wrap(me.yaw + wrap(a - me.yaw) * (1 - exp(-dt * 2.2))); } const tall = aspect < 0.8, back = tall ? 1.5 : 0.98, out = (tall ? 0.34 : 0.56) * side, c = cos(a), s = sin(a), seat = p.folk?.seated ? 0.42 : 0; let x = me.x - c * back + s * out, y = me.y - s * back - c * out, z = me.z + 1.66; const f = clear(me.x, me.y, x, y, z); if (f < 1) { x = me.x + (x - me.x) * max(0.25, f - 0.08); y = me.y + (y - me.y) * max(0.25, f - 0.08); }
       const hx = p.x - s * -0.16 * side * (tall ? 0 : 1), hy = p.y + c * -0.16 * side * (tall ? 0 : 1), hz = p.z + (1.5 - seat) * p.h - (ui.busy ? (tall ? 0.5 : 0.4) : 0.1), aim = (aimed += (hz - aimed) * (abs(hz - aimed) > 1 ? 1 : 1 - exp(-dt * 6))), sway = sin(t * 0.7) * 0.008;
-      lens.mix(k, dt, world, aspect, t, x, y, z + sway, hx, hy, aim, tall ? 56 : 40); return true;
+      lens.mix(k, dt, world, aspect, t, x, y, z + sway, hx, hy, aim, tall ? 56 : 40, 0.55); return true;
     },
-    reset() { const o = open; open = null; w = 0; L = null; self.eyes = null; if (o) { for (const h of o.pals) h.free(); o.H?.free(); if (ui.busy) ui.close(); } },
+    reset() { lens.sharp.stop(); const o = open; open = null; w = 0; L = null; self.eyes = null; if (o) { for (const h of o.pals) h.free(); o.H?.free(); if (ui.busy) ui.close(); } },
   };
 }

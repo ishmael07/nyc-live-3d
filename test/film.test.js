@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sharpOf } from '../src/walk/play/folk/lens.js';
 import { LUT, SHAPE, REACH, shaped, light, curve, printOf, develop, fill, eyeOf, createFilm, EVEN, EYE, LAST } from '../src/walk/gfx/film.js';
 
 const SHOTS = JSON.parse(readFileSync(new URL('./fixtures/film.json', import.meta.url))), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lg = (r, g, b) => clamp(Math.log2(0.25 * r + 0.6 * g + 0.15 * b + 1e-5), -12, 8);
@@ -79,3 +80,9 @@ test('the table and the plain numbers agree, and a new hour is worked out bit by
   const F = createFilm(), v0 = F.tex.version, was = F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)]; F.set({ night: 0.004 }); assert.ok(!F.busy, 'a breath of change is not worth it'); let k = 0; do { F.set({ night: 1 }); k++; } while (F.busy && k < 99); assert.ok(k > 8 && k <= LUT, `${k} frames`); assert.equal(F.tex.version, v0 + 1); assert.notEqual(F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)], was); F.set({ night: 0 }, true); assert.ok(!F.busy && F.tex.image.data[4 * (LUT * LUT * 12 + LUT * 12 + 12)] === was, 'and at once for the first picture of a place'); F.dispose();
 });
 test('the shaders of the film keep what others read from them', () => { assert.ok(/gl_FragColor=vec4\(exp2\(now\?want/.test(EYE), 'first number: the opening'); assert.ok(EVEN.includes('.45') && LAST.includes('texture(tF,')); for (const s of [EVEN, EYE, LAST]) { let d = 0; for (const c of s) { if (c === '{') d++; if (c === '}') d--; assert.ok(d >= 0); } assert.equal(d, 0); } });
+
+test('depth of field comes softly while somebody asks for it, goes by itself, never on low nor while the card is busy, and a sharp head does not spread into the street', () => {
+  const view = { rest: 0, blur: 0, focus: 0 }, S = sharpOf(view, false); assert.equal(sharpOf(view, false), S, 'one for all who ask'); for (let i = 0; i < 60; i++) { S.ask(1.9, 0.55); S.step(1 / 60); } assert.ok(view.blur > 0.5 && Math.abs(view.focus - 1.9) < 0.01); let last = view.blur; for (let i = 0; i < 90; i++) { S.step(1 / 60); assert.ok(view.blur <= last && last - view.blur < 0.09); last = view.blur; } assert.equal(view.blur, 0);
+  S.step(1 / 60, true); assert.ok(view.blur > 0 && view.focus === 0.8, 'one\'s own face in the phone'); view.rest = 1; for (let i = 0; i < 90; i++) { S.ask(2, 0.5); S.step(1 / 60); } assert.equal(view.blur, 0); const weak = { rest: 0, blur: 0 }, W = sharpOf(weak, true); W.ask(2, 0.5); W.step(1 / 60); assert.equal(weak.blur, 0);
+  const loop = LAST.slice(LAST.indexOf('if(uD.y>0.)'), LAST.indexOf('if(uD.w>0.)')); assert.ok(loop.split('tDepth').length === 3, 'every look asks how sharp it is there');
+});
