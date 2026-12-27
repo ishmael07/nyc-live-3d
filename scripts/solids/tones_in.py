@@ -24,6 +24,7 @@ FINE = {1: [(11, 40), (15, 18), (13, 10), (17, 12), (1, 20)], 2: [(11, 34), (13,
 def assessed(o, ty, boro, y, s, own):
     """(wall, tone of the foot) from the assessor's record, or (0, 0). s: the dice of the row, own: of the house - bricks are the builder's, siding and stucco the owner's"""
     w = int(o['wall']); e = min(3, max(1, ERA(y)))
+    if w == 1 and ty == T['RWB'] and boro == 3 and y < 1915 and s < .2: return 13 if s < .12 else 11, 0      # the bow fronts of Brooklyn: one in five is stone
     if w == 1: return (pick(BRICKROW[e], s) if int(o['style']) != 5 and boro in (1, 3) and y >= 1850 else pick([q for q in mix_of(ty, boro, y) if KIND[q[0]] != 'siding' and q[0] != 17], s) if boro in (1, 3) else brick(ty, boro, y, s)) if ty in ROWS else brick(ty, boro, y, s), 0
     if w == 8: return pick(FINE[e], s) if ty in ROWS else pick([(15, 45), (13, 20), (1, 35)], own), 0
     if w == 4: return pick(CREAM if own < .8 and 1919 < y < 1946 and int(o['style']) == 12 else SPLIT, own), brick(ty if ty != T['FRM'] else T['RWB'], boro, y, s)

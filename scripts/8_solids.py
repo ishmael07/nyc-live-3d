@@ -178,7 +178,7 @@ def records(key):
             own_ = touch[i] == 0 and not (a and a[2]); ty = rules.base_type(c, y if l['yb'] != 1931 or known > 1 else 1925, g_n, w, boro, int(l['ur']), bool(l['ha']), int(l['lot']), int(l['nb']), hd, own_, glass)
             if ty == '': ty = 'TAX' if g_n < 3 else 'NGQ' if y and y < 1910 and g_n < 6 else 'BRH' if g_n < 5 else 'LIM' if y and y < 1917 else 'SET' if y and y < 1946 and g_n > 11 else 'PWA' if y and y < 1946 else 'WBA' if y and y < 1976 else 'GLS' if g_n > 11 else 'NYB'
             if ty == 'none' and r['area'] > 60 and Ht[i] > 4.5: ty = 'CIV' if c[:1] in 'QTUZ' else 'GAR'
-            if mend and not lm and boro > 1: ty = rules.small_type(ty, c, y, g_n, mend['prox'], mend['fr'])
+            if mend and not lm and boro > 1: ty = rules.small_type(ty, c, y, g_n, mend['prox'], mend['fr'], mend['style'], boro)
             if lm: ty = rules.report_type(lm, ty, y, g_n, w, boro, 'iron' in f'{lm[2]} {lm[3]}'.lower().replace('iron-spot', '')) or ty
             if c[:1] == 'M' and not lm: ty = parish(ty, c, y, big, w, touch[i], r['area'], Ht[i], boro)
         wing = None; n_ = Ht[i]; form = 0 if fc[i] == 5110 or i in new and boro == 1 else rules.form_of(ty, c, y, (mend and mend['nf']) or nf or g_n, mend['prox'] if mend else 1 if touch[i] == 0 else 2, w, boro, mend['style'] if mend else int(tax['style']), int(tax['wall']) == 4, lm)

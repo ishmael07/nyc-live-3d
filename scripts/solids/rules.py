@@ -141,10 +141,11 @@ def whole(nf, sloped, form, H):
     """storeys as a whole number. The half one of 1.5 or 2.5 counts when it lies under a pitched roof (bit HALF: its windows sit in the gable); under a flat one the height decides"""
     if nf % 1 < .05: return 2 if sloped and form == pack.FORM['CAPE'] and nf < 2 and H > 5.2 else round(nf)
     return math.ceil(nf) if sloped or H / math.ceil(nf) >= 2.75 else max(1, math.floor(nf))
-def small_type(ty, c, y, n, prox, fr):
+def small_type(ty, c, y, n, prox, fr, style=0, boro=0):
     """the assessor knows whether a house is of wood or of brick: that wins over what its class and year make likely"""
     if not fr or not (c[:1] in 'AB' or c in ('C0', 'C1', 'C2', 'C3', 'S0', 'S1', 'S2')) or n > 3.6 or ty not in (*SMALL, *ROWN, 'TOL', 'TNL'): return ty
     if y >= 1975: return ty
+    if style == 5 and boro == 3 and fr == 2 and prox > 1 and y < 1920 and n >= 1.9 and ty in ('RWB', 'TNL'): return OLDROW(y)      # what he calls a brownstone is one, also with two storeys
     if fr == 1: return 'FRM' if c[:1] in 'ABC' and (y < 1946 or prox < 3) else ty
     return ('RWB' if y < 1925 or y < 1932 and c != 'A5' else 'BRH') if ty == 'FRM' else ty
 def form_of(ty, c, y, nf, prox, w, boro, style, two, lm):
