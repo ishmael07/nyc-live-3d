@@ -7,12 +7,12 @@ export const FOOT = 0.45; // so far a kerb, a cheek or a plinth goes on below th
 export function stand(h, ground) { const base = h.b.foot?.base; if (base === undefined || !ground) return; for (const w of h.walls) w.g = (x, z = 0.4) => { const v = ground(w.ax + w.tx * x + w.ty * z, w.ay + w.ty * x - w.tx * z) - base; return v === v ? max(-9, min(9, v)) : 0; }; }
 
 const GOODS = /^(crate|bucket|fir|aframe|hatch|bollard)$/, STAYS = /^(canopy|string|wreath|goose|blade|bracket|awning|awningBox)$/;
-/** The layout of a wall (grammar.js) with the foot of each opening put on the ground before it. The head of the opening stays, for the floor above is level; the opening itself gives way by a seventh at most, what is left over becomes a step. */
+/** The layout of a wall (grammar.js) with the foot of each opening put on the ground before it. The head of the opening stays, for the floor above is level; the opening itself gives way by a seventh at most, what is left over becomes a step. A garage door may get lower than a door for people. */
 export function slope(o, w) {
   if (!w.g || w.from) return o; const S = (o.slopes = []);
   o.holes = o.holes.map((q) => {
     const [x0, y0, x1, H] = q; if (y0 > 0.011 || H < 1.8) return q; const shop = o.shops.find((s) => abs(s.x - x0) < 0.05), at = shop ? shop.door : (x0 + x1) / 2, g = w.g(at); if (abs(g) < 0.05) return q;
-    let z = max(-0.14 * H, min(0.16 * H, max(0, H - 2.3), g)); if (z > -0.3 && z < -0.1) z = z < -0.2 ? -0.3 : -0.1; // -.2 is the mark of a foot that the shader lets down to the ground
+    let z = max(-0.14 * H, min(0.16 * H, max(0, H - (x1 - x0 > 2.2 ? 1.85 : 2.3)), g)); if (z > -0.3 && z < -0.1) z = z < -0.2 ? -0.3 : -0.1; // -.2 is the mark of a foot that the shader lets down to the ground
     S.push([x0, x1, z, H]); if (z - g > 0.05) o.stoops.push({ x: at, w: min(x1 - x0, shop ? 1.5 : x1 - x0 + 0.3), rise: z, platform: 0.5, porch: false, steps: 1, side: 'open', rail: z - g > 0.75 ? 'tube' : '', no: 0.5, most: 1.6 }); return [x0, z, x1, H];
   });
   const of = (x) => S.find((s) => x > s[0] && x < s[1]) || S.find((s) => x > s[0] - 0.12 && x < s[1] + 0.12);
