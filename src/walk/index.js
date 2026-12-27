@@ -10,7 +10,7 @@ import { createPlayer } from './player.js';
 import { createSight } from './eye.js';
 import { createLamps } from './lamps.js'; import { onTheWay } from './assets/index.js';
 import { createGaze } from './kit.js';
-import { createProps } from './props.js';
+import { createProps } from './props.js'; import { createWires } from './things/wires.js';
 import { createFacts } from './facts-set.js';
 import { createSheds } from './sheds.js'; import { createArcade } from './arcade.js';
 import { createCanopies } from './canopies.js';
@@ -84,7 +84,7 @@ export async function createWalk(app) {
       VP.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); sc.override = { matrix: VP, zoom: 18, clear: walk.inside ? [0.012, 0.012, 0.016] : null };
     },
   };
-  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality, renderer: sc.renderer, own: (x, y) => !!walk.solids?.has(x, y), houses: () => walk.solids }); view.scene.add(props.group); parts.push(props); walk.props = props; props.things.hide = view.behind; walk.lamps = lamps; const sheds = createSheds({ streets, lamps, quality, things: props.things }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds; const arcade = createArcade({ streets, quality }); view.scene.add(arcade.group); parts.push({ group: arcade.group, update: () => arcade.update(me.x, me.y), dispose: arcade.dispose }); const roofs = createCanopies({ streets, lamps, base, quality }); view.scene.add(roofs.group); parts.push(roofs); walk.canopies = roofs;
+  const lamps = createLamps({ low }), props = createProps({ streets, lamps, quality, renderer: sc.renderer, own: (x, y) => !!walk.solids?.has(x, y), houses: () => walk.solids }); view.scene.add(props.group); parts.push(props); walk.props = props; props.things.hide = view.behind; walk.lamps = lamps; const wires = createWires({ streets, props, base, quality }); view.scene.add(wires.group); parts.push(wires); walk.wires = wires; const sheds = createSheds({ streets, lamps, quality, things: props.things }); view.scene.add(sheds.group); parts.push(sheds); walk.sheds = sheds; const arcade = createArcade({ streets, quality }); view.scene.add(arcade.group); parts.push({ group: arcade.group, update: () => arcade.update(me.x, me.y), dispose: arcade.dispose }); const roofs = createCanopies({ streets, lamps, base, quality }); view.scene.add(roofs.group); parts.push(roofs); walk.canopies = roofs;
   const plain = new URLSearchParams(location.search).get('solids') === '0'; initCut({ cell: low ? 2 : 1 }); loadMaterials({ renderer: sc.renderer, base: `${base}data/walk/`, quality });
   const gates = portalsOf(app.looks, app.net); // the entrances of the subway that lie in houses
   const solids = plain ? null : createSolids({ quality, base: `${base}data/map/`, renderer: sc.renderer, streets, lamps, env, portals: roomOf(gates) }), icons = plain ? null : createIcons({ quality, solids, streets, renderer: sc.renderer }); walk.solids = solids; walk.icons = icons; if (icons) streets.own = icons.own; if (solids) { view.scene.add(solids.group, icons.group); parts.push({ group: solids.group, update: (c, inside) => { if (!inside) solids.update(me.x, me.y, c.eye, c.dt, c.camera); } }, { group: icons.group, update: (c, inside) => { if (!inside) icons.update(me.x, me.y, c.eye, c.dt); } }); }
@@ -128,7 +128,7 @@ export async function createWalk(app) {
     const n = ++wish, wanted = () => n === wish && on, d = Math.hypot(to.x - me.x, to.y - me.y) * 1.3; let s; try { s = await drop(to); } catch { if (wanted()) app.toast(trouble('The cab')); return; } if (!wanted()) return; if (!s) return app.toast('There is no street there to walk on');
     app.dip(() => { if (!wanted()) return; walk.enter({ ...s, to: s.look || [to.x, to.y] }); app.toast(`${to.name || 'You are here'}. That was $${(to.fare ?? fare(d)).toFixed(2)}.`); if (nav.trip) nav.stop(); });
   }
-  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(() => (walk.play?.vehicle ? null : ins.offer())); walk.ins = ins; const outside = [levels.group, ...(solids ? [solids.group, icons.group] : []), streets.group, stairs.group, portals.group, water.group, grass.group, trees.group, signs.group, sheds.group, arcade.group, roofs.group, props.group, facts.group, traffic.group, boards.group];
+  ins = createInside({ app, me, walk, doors, nav, outdoors }); offers.push(() => (walk.play?.vehicle ? null : ins.offer())); walk.ins = ins; const outside = [levels.group, ...(solids ? [solids.group, icons.group] : []), streets.group, stairs.group, portals.group, water.group, grass.group, trees.group, signs.group, sheds.group, arcade.group, roofs.group, props.group, facts.group, traffic.group, boards.group, wires.group];
   walk.outside = outside; // play/rooms hides them while no window shows the street
   const phone = createPhone({ root: el, app, ctl, me, nav, store, weather, place, cab, shot: () => (snap = true), low });
   walk.phone = phone; // play/rooms: the closet at home and the settings are one
