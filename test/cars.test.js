@@ -39,6 +39,13 @@ test('every kind of car has a real model, always the same one for the same numbe
     const l = lampsOf(t, no); assert.ok(l && l[0] > B.len * 0.3 && l[3] < -B.len * 0.3 && l[1] > 0.35 && l[4] > 0.35 && l[1] < B.w / 2 && l[4] < B.w / 2 + 0.03 && l[2] > 0.4 && l[5] > 0.4, `${n}: lamps at ${l}`);
   } if (['sedan', 'suv', 'cab3', 'wagon'].includes(T.name)) assert.ok(S.size >= 1); if (T.name === 'sedan') assert.ok(S.size >= 3, 'three faces at least'); }
 });
+test('the tread of every tyre looks outwards: from in front of a car nobody sees through its wheels', () => {
+  for (const [n, I] of Object.entries(TABLE)) for (const [i, l] of file(`${n}.mdl`).lods.slice(0, 2).entries()) {
+    const g = geometryOf(l), p = of(g, 'position'), k = of(g, 'kit'), q = g.index, [f, , , , z] = I.hub; let out = 0, into = 0;
+    for (let t = 0; t < q.count; t += 3) { const v = [0, 1, 2].map((j) => q.getX(t + j)); if (Math.round(k.getX(v[0])) % 32 !== 3) continue; const [a, b, c] = v.map((j) => [p.getX(j) - f, p.getY(j), p.getZ(j) - z]), x = (a[0] + b[0] + c[0]) / 3, h = (a[2] + b[2] + c[2]) / 3, r = Math.hypot(x, h); if (r < I.r * 0.93 || r > I.r * 1.1) continue; const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], s = ((u[1] * w[2] - u[2] * w[1]) * x + (u[0] * w[1] - u[1] * w[0]) * h) / r / 2; if (s > 0) out += s; else into -= s; }
+    assert.ok(out > 0.25 && into < out * 0.12, `${n} level ${i}: ${out.toFixed(2)} m² of tread to be seen, ${into.toFixed(2)} inside out`);
+  }
+});
 test('the files of the real models: whole, on their wheels, inside their box, light enough', () => {
   let all = 0; for (const [n, I] of Object.entries(TABLE)) {
     let sum = 0; for (const f of ['.mdl', '.in.mdl', '.ktx2', '.s.ktx2']) { assert.ok(existsSync(at(n + f)), n + f); sum += statSync(at(n + f)).size; } all += sum; assert.ok(sum < 2.9e6, `${n}: ${sum} bytes`);
