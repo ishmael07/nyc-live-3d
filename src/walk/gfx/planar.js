@@ -53,17 +53,18 @@ export function few(from, to, look, p, most, tris, keeps) {
   for (let l = 0; l < 2; l++) { const T = to[l], V = worth[l]; let k = 0; for (let i = 0; i < T.length; i++) if (V[i] >= s) T[k++] = T[i]; T.length = k; } return n;
 }
 
-export function createPlanar({ streets, me, view }) {
+/** away: is the player in a shop, on a train or on a bus? Its floor is no road. */
+export function createPlanar({ streets, me, view, away = () => false }) {
   const S = SIZE[view.tier]; if (!S) return null; const none = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); none.needsUpdate = true; PLANE.tPlane.value = PLANE.tPlaneD.value = none; const [N, TRIS] = MOST[view.tier], H = THREE.HalfFloatType, BYTE = THREE.UnsignedByteType;
-  const eye = new THREE.PerspectiveCamera(), open = new THREE.PerspectiveCamera(), town = new THREE.Camera(), n = new THREE.Vector3(0, 0, 1), M = new THREE.Matrix4(), T = new THREE.Matrix4(), was = new THREE.Color(), at = new THREE.Vector3(), look = new THREE.Frustum(), solid = [], far = [], from = [null, null], to = [solid, far], g = [0, 0], span = [0, 0], stats = { things: 0, draws: 0, triangles: 0, on: 0, drawn: 0 /* how often */ }; for (const c of [eye, open, town]) c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false;
+  const eye = new THREE.PerspectiveCamera(), open = new THREE.PerspectiveCamera(), town = new THREE.Camera(), n = new THREE.Vector3(0, 0, 1), M = new THREE.Matrix4(), T = new THREE.Matrix4(), was = new THREE.Color(), at = new THREE.Vector3(), look = new THREE.Frustum(), solid = [], far = [], from = [null, null], to = [solid, far], g = [0, 0], span = [0, 0], stats = { things: 0, draws: 0, triangles: 0, on: 0, drawn: 0 /* how often */ }; for (const c of [eye, open, town]) c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; eye.userData.other = true; /* street things keep one list for the eye of the picture (things/index.js): this is not that eye */
   let rt = null, d = 0, foot = 0 /* how high the road lies over the ground of the flat city: a deck, a bridge */, ref = 0, flatness = 1, drawn = false, idle = 0, turn = 0;
-  const keeps = (o) => { const m = o.material, a = o.geometry?.attributes; return !!a && m.colorWrite !== false /* only there to throw a shadow */ && !o.isPoints && !o.isLine && !o.isSprite && !(m.uniforms && m.uniforms.uVP) /* it has a camera of its own */ && !a.kind /* the ground */ && !m.defines?.GRASS; };
+  const keeps = (o) => { const m = o.material, a = o.geometry?.attributes; return !!a && m.colorWrite !== false /* only there to throw a shadow */ && !o.isPoints && !o.isLine && !o.isSprite && !o.isBatchedMesh /* street things: they stand low, so the rays find them in the picture, and to ask what the mirror sees of them costs a list of its own */ && !(m.uniforms && m.uniforms.uVP) /* it has a camera of its own */ && !a.kind /* the ground */ && !m.defines?.GRASS; };
   const pass = (r, now, scene, list, cam) => { if (!list.length) return; const kids = scene.children; scene.children = list; try { r.render(scene, cam); } finally { scene.children = kids; } stats.draws += r.info.render.calls; stats.triangles += r.info.render.triangles; now.count(r); };
   return {
     stats, get target() { return rt; }, eye,
     /** Right before the picture itself: see view.js. */
     update(r, now) {
-      const { cam } = now, K = PLANE.uPlaneK.value, p = cam.position, e = cam.matrixWorld.elements; stats.draws = stats.triangles = stats.things = 0; let on = now.inside || view.off.planar ? 0 : now.soft * soft(0.1, 0.3, W.uWet.value) * (1 - soft(0.02, 0.15, W.uSnow.value)); if (on > 0) { // when there is water at all
+      const { cam } = now, K = PLANE.uPlaneK.value, p = cam.position, e = cam.matrixWorld.elements; stats.draws = stats.triangles = stats.things = 0; let on = now.inside || view.off.planar || away() ? 0 : now.soft * soft(0.1, 0.3, W.uWet.value) * (1 - soft(0.02, 0.15, W.uSnow.value)); if (on > 0) { // when there is water at all
         if (me.grounded !== false) foot = me.z - (streets.kerb(me.x, me.y) > 0 ? 0.15 : 0); if (hills.on) { const l = hypot(e[8], e[9]) || 1; flatness = foot > 1 ? 0 : level(hills, me.x, me.y, -e[8] / l, -e[9] / l); hills.grade(me.x, me.y, g); n.set(-g[0], -g[1], 1).normalize(); } const z = foot + (HILL.uHe.value.w ? hills.h(me.x, me.y) - HILL.uHe.value.z : 0); d = n.x * me.x + n.y * me.y + n.z * z;
         const h = n.dot(p) - d; on *= flatness * soft(0.08, 0.2, h) * (1 - soft(12, 20, h)); if (on > 0 && !rows(cam, n, span)) on = 0;
       }
