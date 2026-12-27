@@ -8,7 +8,7 @@ import { N, KIND } from '../src/city/kinds.js';
 import { Worker as Thread } from 'node:worker_threads';
 import { toLocal } from '../src/geo.js';
 import { swallowed } from './lib/comments.mjs';
-const { rows, file, houses, readOld, cornerOf, sizeOf, KINDS } = await import('../scripts/20_map_houses.mjs'), { street: streetOf, carOf } = await import('../scripts/21_map_kerbs.mjs'), { build, street, coats } = await import('../src/city/buildings.worker.js'), SIZE = sizeOf(15), near = (a, b, d, m) => assert.ok(Math.abs(a - b) <= d, `${m || ''} ${a} ${b}`);
+const { rows, file, houses, readOld, cornerOf, sizeOf, KINDS, joined } = await import('../scripts/20_map_houses.mjs'), { street: streetOf, carOf } = await import('../scripts/21_map_kerbs.mjs'), { build, street, coats } = await import('../src/city/buildings.worker.js'), SIZE = sizeOf(15), near = (a, b, d, m) => assert.ok(Math.abs(a - b) <= d, `${m || ''} ${a} ${b}`);
 const PLACES = { fresh: [9667, 12318], sheepshead: [9653, 12332], slope: [9650, 12325], times: [9649, 12314] };
 const H = await file('houses.pmtiles'), K = await file('kerbs.pmtiles'), tile = async (f, z, x, y) => { const d = await f.getZxy(z, x, y); return d && new Uint8Array(d.data); };
 
@@ -18,6 +18,12 @@ test('a house comes back from its bytes as it went in', () => {
   assert.deepEqual(S.map((h) => h.rings[0][0]), [20, 26, 26, 500]); assert.ok(S[2].flags & FLAG.step); const out = []; assert.equal(decode(encode({ houses: S }, SIZE, 6144), SIZE, 6144, (h) => out.push({ ...h, rings: h.rings.map((r) => [...r]), wings: [...h.wings], things: [...h.things] })), 4);
   out.forEach((h, i) => { const q = S[i]; for (const k of ['type', 'style', 'flags', 'shape', 'kind', 'bays', 'seed']) assert.equal(h[k], q[k], k); for (const k of ['g', 't', 'up', 'par', 'base', 'top']) near(h[k], q[k], 0.13, k); assert.deepEqual(h.wall, q.wall); h.side.forEach((v, k) => near(v, q.side[k], 8, 'side')); assert.deepEqual([...h.edges], q.edges); h.rings[0].forEach((v, k) => near(v, q.rings[0][k], 0.08)); });
   near(out[0].things[0].top, 13.8, 0.11); near(out[1].wings[0].planes[0][0], 0.5, 0.02); near(out[1].wings[0].planes[0][2], 7, 0.06); assert.throws(() => decode(Uint8Array.from([2, VERSION + 1, 0]), SIZE, 6144, () => {}));
+});
+test('a tile comes back from the shorter bytes as it was, and slices of one outline are one piece', async () => {
+  const L = [], E = LEVELS[2].extent, take = (to) => (h) => to.push(structuredClone(h)); decode(await tile(H, 15, ...PLACES.slope), SIZE, E, take(L)); const back = []; decode(encode({ houses: L }, SIZE, E), SIZE, E, take(back)); assert.equal(back.length, L.length);
+  back.forEach((h, i) => { const q = L[i]; for (const k of ['type', 'style', 'flags', 'shape', 'kind', 'g', 't', 'up', 'bays', 'seed', 'par', 'base', 'top', 'wall', 'side', 'trim', 'corn', 'roof', 'edges', 'things']) assert.deepEqual(h[k], q[k], `${i} ${k}`); h.rings.forEach((g, j) => assert.deepEqual([...g], [...q.rings[j]])); h.wings.forEach((w, j) => { assert.deepEqual(w.box, q.wings[j].box); near(w.eave, q.wings[j].eave, 1e-9); w.planes.forEach((p, k) => p.forEach((v, n) => near(v, q.wings[j].planes[k][n], 1e-6))); }); });
+  const box = (x, base, top, more = {}) => ({ type: 5, style: 1, flags: FLAG.edges | (base ? FLAG.step : 0), shape: 0, wall: [120, 60, 50], base, top, par: base ? 0.3 : 0.9, rings: [[x, 0, x + 10, 0, x + 10, 10, x, 10]], edges: [EDGE.front, EDGE.front, EDGE.front, EDGE.front], things: [], ...more }); // slices of a metre each become one piece; the next house and a real setback stay
+  const A = joined([box(0, 0, 9), box(0, 9, 10), box(0.2, 10, 11), box(3, 11, 14), box(40, 0, 8)]); assert.deepEqual(A.map((h) => [h.base, h.top]), [[0, 11], [11, 14], [0, 8]]); near(A[0].par, 0.3, 1e-9); const n = joined(L.map((h) => ({ ...h, edges: [...h.edges || []] }))).length; assert.ok(n < L.length, `${n} of ${L.length}`);
 });
 test('lamps, cars and trees come back as well', () => {
   const q = { lamps: [[10, 20, 1], [400.2, 900, 2]], cars: [[5, 6, 1.5, 4, 30], [300, 7, -2, 0, 3]], trees: [[50, 60, 11.5, 4.25, 15]], woods: [[70, 80, 14, 5, 1]] }, r = readKerbs(packKerbs(q)); assert.equal(r.lamps.length, 2); near(r.lamps[1][0], 400.2, 0.11); assert.equal(r.lamps[1][2], 2);
