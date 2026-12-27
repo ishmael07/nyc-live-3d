@@ -112,3 +112,7 @@ test('a slim tower on a house that nobody lists has windows up to its top, a chi
 test('the vaults of the terminal at the airport are smooth and thin: four leaves, no facets that jump', () => {
   const M = buildChunk([block(4596981)], {}).mesh; let n = 0, worst = 1; for (let q = 0; q < M.idx.length; q += 3) { const t = [0, 1, 2].map((k) => M.idx[q + k]); if (t.some((i) => M.nor[i * 4 + 3] !== 1 || M.nor[i * 4 + 2] < 20 || M.nor[i * 4 + 2] > 126)) continue; n++; for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) { const u = [0, 1, 2].map((k) => M.nor[t[i] * 4 + k] / 127), v = [0, 1, 2].map((k) => M.nor[t[j] * 4 + k] / 127); worst = Math.min(worst, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]); } } assert.ok(n > 200, `${n} triangles`); assert.ok(worst > 0.5, `${worst}`);
 });
+test('a plate that reaches beyond the end of its wall has true metres on it everywhere: at the library in Brooklyn and at St. John the Divine a corner of the stone turned into black bars', () => {
+  const u = (M, dx) => { M.uv.a.fill(0); FRONTS.rows(M, { row: 0, holds: [], top: 0, b: {} }, { ax: 0, ay: 0, tx: 1, ty: 0, L: 6, top: 20, g: 0 }, { over: 16, h: 10, out: 0.2, dx }); let least = 1e9, most = -1; for (let i = 0; i < 4; i++) { const x = M.pos.a[i * 4] / 50, v = M.uv.a[i * 2] / 100; least = Math.min(least, v - x); most = Math.max(most, v - x); } return [least, most]; };
+  return import('../src/walk/city/walls.js').then(({ FarMesh }) => { for (const dx of [0, -20, 8]) { const [a, b] = u(new FarMesh(), dx); assert.ok(b - a < 0.03, `${dx}: ${a} to ${b}`); } });
+});
