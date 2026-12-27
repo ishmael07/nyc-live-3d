@@ -31,7 +31,7 @@ export class Buses {
       const id = v.vehicleId || v.id; if (!v.lat || !id || (v.ts && ts - v.ts > 600)) continue;
       seen.add(id); const [x, y] = toLocal(v.lng, v.lat);
       let b = this.map.get(id);
-      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, asked: false /* somebody on board has rung for the next stop */, mine: false /* the player sits in it: it stops where he rings, however late it is, and never jumps with him */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, at0: '', most: 240, s0: null, d0: 0, rest: 0 /* since when it waits at its last stop to start anew */, glide: 0, eyed: 240 /* how many seconds it would wait while somebody looks; 0: nobody sees it (main.js) */, gx: x, gy: y /* where it will start */, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, px: 0, py: 0, seen: false /* was on its street in the step before */, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
+      if (!b) this.map.set(id, /* all fields from the start: objects of one shape are quick to go through */ (b = { id, x, y, fx: x, fy: y, vx: 0, vy: 0, h: 0, hr: 0, ft: v.ts || ts, speed: 0, route: '', tripId: undefined, dir: undefined, nextStop: undefined, occ: undefined, fresh: true, lost: 0, astray: false /* no street under it: not to be drawn for somebody on foot */, crowd: false, asked: false /* somebody on board has rung for the next stop */, mine: false /* the player sits in it: it stops where he rings, however late it is, and never jumps with him */, fh: undefined, init: false, sh: null, ss: null, sd: null, nx: null, vis: undefined, dwell: 0, bell: false, at0: '', most: 240, s0: null, d0: 0, rest: 0 /* since when it waits at its last stop to start anew */, glide: 0, eyed: 240 /* how many seconds it would wait while somebody looks; 0: nobody sees it (main.js) */, gx: x, gy: y /* where it will start */, born: 0, on: false, shown: false, ox: 0, oy: 0, lx: undefined, ly: undefined, ln: undefined, px: 0, py: 0, seen: false /* was on its street in the step before */, tk: 0, _p: null, _q: null, _r: null, _d: undefined, _m: undefined, _pt: 0, _pv: undefined, _gt: 0, _room: undefined, _g: undefined }));
       const t = v.ts || ts; const moved = Math.hypot(x - b.fx, y - b.fy);
       if (t > b.ft && moved > 4) { const dt = t - b.ft; b.speed = Math.min(15, moved / dt); b.vx = ((x - b.fx) / moved) * b.speed; b.vy = ((y - b.fy) / moved) * b.speed; }
       else if (t > b.ft) { b.speed = 0; b.vx = b.vy = 0; }
@@ -74,10 +74,10 @@ export class Buses {
   bend(s, d) { const A = this.at(s, d - 2, (this._a ||= [0, 0])), B = this.at(s, d + 4, (this._b ||= [0, 0])), C = this.at(s, d + 12, (this._c ||= [0, 0])), D = this.at(s, d + 18, (this._d ||= [0, 0])); const a = Math.atan2(B[1] - A[1], B[0] - A[0]), b = Math.atan2(D[1] - C[1], D[0] - C[0]); return Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); }
   // free road up to the next bus in front, in metres
   room(b, now) {
-    if (now - (this._gt || 0) > 0.4 || now < this._gt) { this._gt = now; const g = (this._grid = new Map()); for (const o of this.map.values()) { if (!o.on) continue; const k = Math.floor(o.x / 40) * 4099 + Math.floor(o.y / 40); const l = g.get(k); l ? l.push(o) : g.set(k, [o]); } }
-    let best = 99; const c = Math.cos(b.h), s = Math.sin(b.h), I = Math.floor(b.x / 40), J = Math.floor(b.y / 40);
+    if (now - (this._gt || 0) > 0.4 || now < this._gt) { this._gt = now; const g = (this._grid = new Map()); for (const o of this.map.values()) { if (!o.on) continue; const k = Math.floor(o.x / 75) * 4099 + Math.floor(o.y / 75); const l = g.get(k); l ? l.push(o) : g.set(k, [o]); } }
+    let best = 99; this._back = 0; const c = Math.cos(b.h), s = Math.sin(b.h), I = Math.floor(b.x / 75), J = Math.floor(b.y / 75);
     for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const o of this._grid.get(i * 4099 + j) || []) {
-      if (o === b) continue; const dx = o.x - b.x, dy = o.y - b.y, f = dx * c + dy * s, l = Math.abs(dy * c - dx * s); if (l > 2.3 || Math.cos(o.h - b.h) < 0.7 || f < -0.5 || f > 45 || (f < 0.5 && o.id > b.id)) continue; if (f < best) best = f;
+      if (o === b) continue; const dx = o.x - b.x, dy = o.y - b.y; let f = dx * c + dy * s, l = Math.abs(dy * c - dx * s), same = Math.cos(o.h - b.h) > 0.7; if (o.ss === b.ss && b.ss && Math.abs(o.sd - b.sd) < 75) { const g = o.sd - b.sd; f = g > 0 ? Math.min(g, Math.hypot(dx, dy)) : g; if (!o.rest) { l = 0; same = 1; } } /* on one line the way along it counts, not the straight one: in a bend the one in front stands beside where this one looks, and it was not seen */ if (l > 2.75 || !same) continue; if (f < 0 && f > -14 && o.born < b.born) this._back = Math.max(this._back, 14 + f); /* somebody was there before, and this one has turned up on his bonnet */ if (f < -0.5 || f > (same === 1 ? 75 : 45) || (f < 0.5 && o.id > b.id)) continue; if (f < best) { best = f; this._ahead = o.vis || 0; }
     }
     return best;
   }
@@ -107,9 +107,9 @@ export class Buses {
           const st = this.stopsOn(s); if (b.nx == null || st[b.nx] < b.sd - 2) { let i = 0; while (i < st.length && st[i] < b.sd + 6) i++; b.nx = i; }
           const gap = st[b.nx] - b.sd; const on = b.asked && b.mine, end = b.mine && b.sd > max - 1.5; if (end) { b.dwell = 9; to = v = 0; } /* the last stop */ b.bell = b.asked || (gap < 130 && e < 110); if (gap < 90 && (e < 110 || on)) { to = Math.min(to, Math.sqrt(Math.max(0, 2 * 1.05 * (gap - 0.3)))); if (gap < 1 && v < 0.9) { b.dwell = on ? 18 /* he who rang has to get to the door */ : 7 + ((b.sd * 7) % 9); b.nx++; to = v = 0; } else if (gap > 0.3) to = Math.max(to, 0.6); }
           const bd = v > 2.5 || to > 3 ? this.bend(s, b.sd) : 0; if (bd > 0.35) to = Math.min(to, Math.max(3.4, 9.5 - bd * 5)); // slow for the corner
-          const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 25) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm)); // and behind another bus
+          const rm = this.room(b, now) - (b.ln || 13.5); if (rm < 62) to = Math.min(to, rm < 0.4 ? 0 : Math.sqrt(1.9 * rm) + this._ahead * Math.max(0, Math.min(0.5, (rm - 5) / 40))); // and behind another bus: at 12 m/s that takes 40 m
           v += Math.max(-1.9 * dt, Math.min(1.15 * dt, to - v));
-          if (rm < 0 && now - b.born < 1.6) { b.sd = Math.max(0, b.sd + rm - 1); v = 0; b.shown = false; } // two buses that turn up on the same spot: the one behind takes its place in the queue
+          if (rm < 0 && (now - b.born < 1.6 || b.crowd)) { b.crowd = b.sd + rm - 1 < 0; /* at the first stop of the line there is no room behind: it is not to be seen before the one in front has made room */ b.sd = Math.max(0, b.sd + rm - 1); v = 0; b.shown = false; } else { b.crowd = false; if (rm > 1 && now - b.born < 1.6 && this._back > 0 && this._back < rm) { b.sd = Math.min(max, b.sd + this._back); b.shown = false; } } // two buses that turn up on the same spot: the one behind takes its place in the queue
         }
         b.vis = v; const sd0 = b.sd, go = v * dt; b.sd = Math.min(max, b.sd + go);
         b.ss = s; b.nx ??= this.stopsOn(s).filter((h) => h < b.sd + 6).length;
@@ -120,7 +120,7 @@ export class Buses {
         const q9 = Math.max(Math.exp(-dt / 2.2), 1 - (Math.max(3, 15 - v) * dt) / (Math.hypot(b.ox || 0, b.oy || 0) || 1)) /* with its own speed no faster than a bus */; b.ox = (b.ox || 0) * q9; b.oy = (b.oy || 0) * q9; b.lx = tx; b.ly = ty; b.on = b.shown = true; b.x = tx + b.ox; b.y = ty + b.oy;
       }
     }
-    b.astray = th == null; if (th == null) {
+    b.astray = th == null || b.crowd; if (th == null) {
       b.shown = false; b.on = false; b.vis = b.speed; b.dwell = 0; b.sd = null; tx = b.fx + b.vx * age * 0.7; ty = b.fy + b.vy * age * 0.7; const gone = Math.hypot(tx - b.x, ty - b.y), k = gone > (detailed ? 150 : 900) ? 1 : Math.min(1, dt / 4, detailed ? (14 * dt) / (gone || 1) : 1); // seen from the street no bus is faster than a bus
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; th = b.fh ?? (b.speed ? Math.atan2(b.vy, b.vx) : b.h);
     }
