@@ -7,7 +7,7 @@ import { unpack } from '../src/walk/assets/format.js';
 import { geometryOf } from '../src/walk/assets/index.js';
 import { FADE, List, Pool, levelsAt, look } from '../src/walk/things/batch.js';
 import { copyVertex } from '../src/walk/things/material.js';
-import { createThings, kinds } from '../src/walk/things/index.js';
+import { createThings, kinds, readable } from '../src/walk/things/index.js';
 import { dress, dressing, due, floorOf, frontsOf, heap, learn, room, rubbish } from '../src/walk/things/rules.js';
 import { oldPosts, oldRow, oldShape } from '../src/walk/things/old.js';
 import { hang, tipped } from '../src/walk/things/plates.js';
@@ -209,4 +209,8 @@ test('the parasols of the restaurants open in May and are away in winter, also w
 test('the iron fence round a tree bed is in the way of whoever walks there: he goes round it', () => {
   const wood = new Float32Array(Array.from({ length: 24 }, (_, i) => [6 + i * 3.7, 6.9, 0, 10]).flat()), D = dress(block(3, { wood }), W, floorOf(block(3, { wood }))), G = D.rows.filter((r) => r[9].kind === 'guard'); assert.ok(G.length > 3, `${G.length} fences`);
   for (const [x, y, , h] of G) for (let u = -0.45; u <= 0.45; u += 0.15) for (let v = -1.15; v <= 1.15; v += 0.23) { const a = x + Math.cos(h) * u - Math.sin(h) * v, b = y + Math.sin(h) * u + Math.cos(h) * v; assert.ok(D.posts.some((p) => Math.hypot(p[0] - a, p[1] - b) < p[2]), `${u} ${v} is open`); }
+});
+test('a banner over the sidewalk reads the right way round from both sides', () => {
+  for (const q of ['high', 'low']) { const g = model(q).lods[0], P = g.attributes.position.array, U = g.attributes.uv.array, I = g.index.array, count = () => { const o = [0, 0]; for (const [key, [at, n]] of Object.entries(g.userData.parts)) if (/^banner\./.test(key)) for (let t = at; t < at + n; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]], e = (i, k) => P[i * 3 + k] - P[a * 3 + k]; if (Math.hypot(e(b, 1) * e(c, 2) - e(b, 2) * e(c, 1), e(b, 2) * e(c, 0) - e(b, 0) * e(c, 2), e(b, 0) * e(c, 1) - e(b, 1) * e(c, 0)) < 0.03) continue; o[(U[b * 2] - U[a * 2]) * (U[c * 2 + 1] - U[a * 2 + 1]) - (U[b * 2 + 1] - U[a * 2 + 1]) * (U[c * 2] - U[a * 2]) > 0 ? 1 : 0]++; } return o; };
+    const [a, b] = count(); assert.ok(a > 10 && a === b, `${a} ${b}`); assert.ok(readable(g) > 10); assert.deepEqual(count(), [a + b, 0]); assert.equal(readable(g), 0, 'once is enough'); }
 });
