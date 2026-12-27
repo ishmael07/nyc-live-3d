@@ -9,12 +9,15 @@ import { createVeil } from './veil.js';
 
 /** The address may say ?near=0 (never) or ?near=1 (also where it is slow: for pictures and tests). */
 export const allowed = ({ quality, memory = 8, cores = 8, param = null, told = null, save = false /* the visitor saves data: nothing big is fetched unasked */ }) => param === '1' || (param !== '0' && quality !== 'low' && memory >= 4 && cores > 2 && !save && told !== '0');
-const WEEK = 6048e5; /** Too slow here once: remembered for a week, for this quality, so that not every visit begins with slow pictures. */
-export const KEEP = { get: (quality, now = Date.now()) => { try { const k = JSON.parse(localStorage.getItem('near') || 'null'); return k && k.q === quality && now - k.at < WEEK && now >= k.at ? '0' : null; } catch { return null; } }, set: (quality, now = Date.now()) => { try { localStorage.setItem('near', JSON.stringify({ q: quality, at: now })); } catch { /* for this page only */ } } };
+const DAY = 864e5, WEEK = 7 * DAY; /** Too slow here twice within a week: remembered for a day, for this quality, so that not every visit begins with slow pictures. Once is forgotten with the visit: a laptop on battery or a busy moment is no reason. */
+export const KEEP = { get: (quality, now = Date.now()) => { try { const k = JSON.parse(localStorage.getItem('near') || 'null'); return k && k.q === quality && k.n > 1 && now - k.at < DAY && now >= k.at ? '0' : null; } catch { return null; } }, set: (quality, now = Date.now()) => { let n = 1; try { const k = JSON.parse(localStorage.getItem('near') || 'null'); if (k && k.q === quality && now - k.at < WEEK && now >= k.at) n = (k.n || 1) + 1; } catch { /* the first time */ } try { localStorage.setItem('near', JSON.stringify({ q: quality, at: now, n })); } catch { /* for this page only */ } } };
 
-/** load(): gives the walk, made but not entered. may(): is nothing else on (a ride, the photographed city, the view below ground)? shown(): { line, bus } what is chosen on the map. */
-export function createNear({ map, sc, load, may, markers, quality, param = null, live, shown = () => ({}), lines = [], shapes = () => [], rung = () => [0.65, 0] /* how finely the walk is drawn on this device: [lines, which extras rest], gfx/govern.js */ }) {
-  const S = createState(param === '1' ? { ...RULE, cover: 9e4, fadeIn: 1 } : RULE), E = createEffort(), veil = createVeil(), names = createNames(), can = allowed({ quality, param, memory: navigator.deviceMemory || 8, cores: navigator.hardwareConcurrency || 8, told: KEEP.get(quality), save: !!navigator.connection?.saveData }), force = param === '1'; let walk = null, asked = false, failed = false, wasT = 0, wasOn = false, beat = 0, foot = false, under = null, ribbons = null, plain = null;
+/** load(): gives the walk, made but not entered. onFoot(): is somebody walking, also in a walk that was started without this here? The renderer, the layers of the map and the streets are his then: nothing here touches them. may(): is nothing else on (a ride, the photographed city, the view below ground)? shown(): { line, bus } what is chosen on the map. */
+export function createNear({ map, sc, load, may, onFoot = () => false, markers, quality, param = null, live, shown = () => ({}), lines = [], shapes = () => [], rung = () => [0.65, 0] /* how finely the walk is drawn on this device: [lines, which extras rest], gfx/govern.js */ }) {
+  const S = createState(param === '1' ? { ...RULE, cover: 9e4, fadeIn: 1, patience: Infinity } : RULE), E = createEffort(), veil = createVeil(), names = createNames(), can = allowed({ quality, param, memory: navigator.deviceMemory || 8, cores: navigator.hardwareConcurrency || 8, told: KEEP.get(quality), save: !!navigator.connection?.saveData }), force = param === '1'; let walk = null, asked = false, failed = false, wasT = 0, wasOn = false, beat = 0, foot = false, mine = null, under = null, ribbons = null, plain = null;
+  const walking = () => !!walk?.active || !!onFoot();
+  /** Who draws the city in the place of the map. Only what was put there from here is ever taken away again: the walk puts its own there. */
+  const put = (f) => { mine = sc.pipe = guarded(f); }, free = () => { if (mine && sc.pipe === mine) sc.pipe = null; mine = null; };
   // While the walk draws the ground, what the map paints below our layer is covered anyway: not painted at all, and all of it is there again in the next picture that needs it. On the hills it is baked into pictures that are kept, and must not come out empty.
   function hide(on) {
     const P = map.painter; if (!P) return; if (on && !plain) { const o = map.getLayersOrder(); under = new Set(o.slice(0, o.indexOf(sc.layer.id)).filter((id) => map.getLayer(id)?.type !== 'symbol')); /* the names of the streets: names.js */ plain = P.renderLayer; const own = Object.prototype.hasOwnProperty.call(P, 'renderLayer'); P.renderLayer = function (p, tm, layer, ...a) { return !map.terrain && under.has(layer?.id) ? undefined : plain.call(this, p, tm, layer, ...a); }; plain.own = own; }
@@ -32,33 +35,34 @@ export function createNear({ map, sc, load, may, markers, quality, param = null,
     if (veil.held) { const s = S.at === 'try' ? 0 : S.share(t); if (s < 1) veil.draw(r, M, s, at, at.reach, true); else veil.drop(); } marks(r, camera);
   }
   const act = {
-    load() { if (asked) return; asked = true; load().then((w) => { walk = w; walk.above.may = () => can && !S.off; ribbons = createLines({ view: walk.view, lines, shapes, shown }); }).catch((e) => { failed = true; asked = false; console.warn('near', e); }); },
+    load() { if (asked) return; asked = true; load().then((w) => { walk = w; walk.above.may = () => can && !failed && !S.off && may(); ribbons = createLines({ view: walk.view, lines, shapes, shown }); }).catch((e) => { failed = true; asked = false; console.warn('near', e); }); },
     drop() { walk?.above.let(); },
-    begin() { sc.pipe = (r, scene, camera) => { far(scene); veil.take(r, camera.projectionMatrix); walk.above.dress(); hide(true); sc.pipe = null; }; },
+    begin() { put((r, scene, camera) => { far(scene); veil.take(r, camera.projectionMatrix); walk.above.dress(); hide(true); free(); }); },
     undo() { hide(false); walk.above.undress(); walk.above.let(); veil.drop(); }, show() { E.reset(); wasT = 0; },
-    end() { const r = sc.renderer; sc.pipe = (q, scene, camera) => { city(q, scene, camera); veil.take(q, camera.projectionMatrix); marks(q, camera); hide(false); walk.above.undress(); walk.above.let(); sc.pipe = null; }; return r; },
+    end() { put((q, scene, camera) => { city(q, scene, camera); veil.take(q, camera.projectionMatrix); marks(q, camera); hide(false); walk.above.undress(); walk.above.let(); free(); }); },
     rest() { walk?.above.rest(); names.drop(); },
   };
-  /** Something went wrong: the map as it always was, for the rest of the visit. A mistake up here may never cost anybody the map. */
-  function broken(e) { failed = true; console.error('near', e); sc.pipe = null; hide(false); veil.drop(); try { if (walk && !walk.active) { walk.above.undress(); walk.above.let(); } } catch (q) { console.error('near', q); } markers.group.visible = true; ribbons?.show(false); }
-  const guarded = (f) => (r, scene, camera) => { try { f(r, scene, camera); } catch (e) { broken(e); r.resetState(); far(scene); } };
+  /** Something went wrong: the map as it always was, for the rest of the visit. A mistake up here may never cost anybody the map, and never the walk. No e: the card has given up, and the page will load again (stay.js). */
+  function broken(e) { failed = true; if (e) console.error('near', e); free(); hide(false); veil.drop(); ribbons?.show(false); if (walking()) return; try { if (walk) { walk.above.undress(); walk.above.let(); } } catch (q) { console.error('near', q); } if (e) markers.group.visible = true; }
+  const guarded = (f) => (r, scene, camera) => { const c = r.autoClear; try { f(r, scene, camera); } catch (e) { broken(e); r.autoClear = c; r.resetState(); far(scene); } }; map.on?.('webglcontextlost', () => { if (can && !failed) broken(); });
   return {
     state: S, effort: E, get can() { return can; }, get on() { return !!walk?.above.on; }, get walk() { return walk; }, group: undefined,
     /** Before each picture of the map, as the last of the modules of the scene. */
-    update(ctx) { if (can && !failed) try { this.tick(ctx); if (sc.pipe && !walk?.active) sc.pipe = guarded(sc.pipe); } catch (e) { broken(e); } },
+    update(ctx) { if (can && !failed) try { this.tick(ctx); } catch (e) { broken(e); } },
     tick(ctx) {
       const t = performance.now(), M = ctx.camera.projectionMatrix;
-      if (walk?.active) { if (!foot) { foot = true; hide(false); S.walk(t); veil.drop(); } return; } if (foot) { foot = false; if (walk.above.on) { S.land(t); hide(true); E.reset(); wasT = 0; } }
-      const c = map.getCenter(), [x, y] = toLocal(c.lng, c.lat), e = ctx.eye, moving = map.isMoving(), dist = Math.hypot(e.x - x, e.y - y, e.z - height()), gap = wasT ? t - wasT : 0; wasT = t; let tired = false;
-      if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set(quality); } } else if (S.at === 'far') E.map(gap, moving); }
+      if (walking()) { if (!foot) { foot = true; hide(false); S.walk(t); veil.drop(); ribbons?.show(false); act.load(); /* it is there already: known from now on, so that leaving the street leads up into this here */ } return; }
+      if (foot || (walk?.above.on && !S.drawn) /* come and gone between two pictures */) { foot = false; wasT = 0; if (walk?.above.on) { S.land(t); hide(true); E.reset(); } }
+      const c = map.getCenter(), [x, y] = toLocal(c.lng, c.lat), e = ctx.eye, moving = map.isMoving(), dist = Math.hypot(e.x - x, e.y - y, e.z - height()), gap = wasT ? t - wasT : 0; wasT = t; let tired = false, slow = false;
+      if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set(quality); } } else if (S.at === 'far') E.map(gap, moving); else if (S.at === 'load' && !force) slow = E.behind(gap, moving) === 2; }
       if (S.drawn && beat % 90 === 0 && walk.view.warm.broken(sc.renderer).length && !force) tired = true;
       const ready = S.at === 'load' && !!walk && beat > 6 && walk.above.ready(sc.renderer), flying = !!walk?.above.flying;
-      const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole(M) }); beat++; let last = false;
+      const todo = S.tick({ t, dist: flying ? 0 : dist, moving: moving && !flying, may: may(), ready, slow, drawn: S.at === 'try' && walk.above.settled, tired, gone: S.drawn && walk.above.on && !flying && !walk.above.whole(M) }); beat++; let last = false;
       for (const q of todo) { if (q === 'load') beat = 0; if (q === 'end') last = true; act[q](); }
-      if (S.at === 'load' && walk && beat % (moving ? 6 : 2) === 1 && !todo.includes('drop')) walk.above.step(M, t, live.now()); // behind the map, in every second of its pictures
-      if ((S.drawn && walk.above.on) || last) { walk.above.step(M, t, live.now()); ribbons.update(walk.me.x, walk.me.y, dist); if (!last) sc.pipe = draw; }
-      else if (S.at === 'out' && !last) sc.pipe = (r, scene, camera) => { far(scene); const s = S.share(performance.now()); if (s < 1) veil.draw(r, M, s, { x, y, z: height() }, 300, false); else veil.drop(); };
-      else if (!todo.includes('begin') && !last) { if (sc.pipe) sc.pipe = null; if (veil.held && S.at !== 'try') veil.drop(); }
+      if (S.at === 'load' && walk && beat % ((moving ? 6 : 2) * E.rare) === 1 && !todo.includes('drop')) walk.above.step(M, t, live.now()); // behind the map, in every second of its pictures, and more rarely where that slows the map down
+      if ((S.drawn && walk.above.on) || last) { walk.above.step(M, t, live.now()); ribbons.update(walk.me.x, walk.me.y, dist); if (!last) put(draw); }
+      else if (S.at === 'out' && !last) put((r, scene, camera) => { far(scene); const s = S.share(performance.now()); if (s < 1) veil.draw(r, M, s, { x, y, z: height() }, 300, false); else veil.drop(); });
+      else if (!todo.includes('begin') && !last) { free(); if (veil.held && S.at !== 'try') veil.drop(); }
       wasOn = S.at === 'near'; ribbons?.show(!!walk?.above.on);
     },
   };

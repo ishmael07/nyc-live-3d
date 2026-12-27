@@ -213,7 +213,7 @@ async function boot() {
     onExit() { struct.setRide(false); cityVisible(); for (const [id, v] of hidden) map.setLayoutProperty(id, 'visibility', v); hidden = []; hud.hidden = true; document.body.classList.remove('riding'); panel.snap(1); panel.render(); } });
   const dip = createDip($('fade'));
   app.ride = (o) => { noWalk(); dip(() => enter(o)); }; const enter = (o) => {
-    app.following = null;
+    app.following = null; walk?.above.land(); /* still on the way up from the street: the names are back before they are noted */
     if (!ride.active) { const order = map.getLayersOrder(), from = order.indexOf(sc.layer.id); hidden = order.filter((id, i) => i !== from && (i > from || map.getLayer(id).type === 'symbol' || /^(lines|busroute|stations)/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hidden) map.setLayoutProperty(id, 'visibility', 'none'); }
     struct.setRide(true); ride.start(o); cityVisible(); hud.hidden = false; document.body.classList.add('riding'); hudText();
   };
@@ -230,7 +230,7 @@ async function boot() {
   sc.addModule({ group: tunnel.group });
   [buildings, struct, entrances, parked, actors, vehicles, markers].forEach((m) => sc.addModule(m.group ? m : { ...m, group: m.group }));
   const linesOf = linesGeo.features.map((f) => { const p = f.geometry.coordinates.flatMap((c) => toLocal(c[0], c[1])), xs = p.filter((_, i) => !(i & 1)), ys = p.filter((_, i) => i & 1); return { c: f.properties.c, o: f.properties.o, p, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }), flatShapes = new WeakMap();
-  near = createNear({ map, sc, live, markers, quality, rung: () => [gov.lines, gov.cut], param: params.get('near'), load: () => loadWalk(), may: () => !ride.active && !real?.shown && !ug && !below() && !document.hidden, lines: linesOf, shown: () => ({ line: lineColor, bus: brq }), shapes: (id) => (bus.loadShape(id).list || []).map((s) => { let p = flatShapes.get(s); if (!p) flatShapes.set(s, (p = s.ll.flatMap((c) => toLocal(c[0], c[1])))); return p; }) }); sc.addModule(near); // last: everything that moves has its place
+  near = createNear({ map, sc, live, markers, quality, rung: () => [gov.lines, gov.cut], param: params.get('near'), load: () => loadWalk(), onFoot: () => !!walk?.active, may: () => !ride.active && !real?.shown && !ug && !below() && !document.hidden, lines: linesOf, shown: () => ({ line: lineColor, bus: brq }), shapes: (id) => (bus.loadShape(id).list || []).map((s) => { let p = flatShapes.get(s); if (!p) flatShapes.set(s, (p = s.ll.flatMap((c) => toLocal(c[0], c[1])))); return p; }) }); sc.addModule(near); // last: everything that moves has its place
 
   // ------------------------------------------------------------------ map layers
   const W = ['interpolate', ['exponential', 1.35], ['zoom'], 9, 1.3, 11, 2.2, 13, 3.6, 15, 5, 17, 7, 20, 14];
@@ -359,7 +359,7 @@ async function boot() {
   // ------------------------------------------------------------------ real city and Street View (Google)
   let hiddenBase = [], restT = 0;
   const showReal = (on) => dip(() => {
-    if (!real) return; real.shown = on; document.body.classList.toggle('real', on); $('credits').hidden = !on;
+    if (!real) return; walk?.above.land(); real.shown = on; document.body.classList.toggle('real', on); $('credits').hidden = !on;
     if (on) { const o = map.getLayersOrder(); hiddenBase = o.filter((id) => map.getLayer(id).type !== 'background' && (o.indexOf(id) < o.indexOf('photo') || map.getLayer(id).source === 'city' || /water/.test(id))).map((id) => [id, map.getLayoutProperty(id, 'visibility') || 'visible']); for (const [id] of hiddenBase) map.setLayoutProperty(id, 'visibility', 'none'); }
     else { for (const [id, v] of hiddenBase) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v); hiddenBase = []; map.setLayoutProperty('photo', 'visibility', 'none'); clearTimeout(restT); restT = setTimeout(() => { if (real && !real.shown) { const r = real; real = null; r.dispose(); } }, quality === 'low' ? 60000 : 300000); } // kept for a while: switching back is instant
     cityVisible(); dimLines(lineColor); relight(); if (!on) applyEnv(map, env, true); map.triggerRepaint();
