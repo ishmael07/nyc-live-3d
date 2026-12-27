@@ -54,6 +54,7 @@ test('the picture stays covered until ground, houses, near things and programs a
 test('the bar never lies: it grows with what is there and is full only when all of it is', () => {
   const S = scene(), open = { known: (x, y, r) => S.what.ground && S.what.houses }, at = () => partOf(stock(open, S.streets, 0, 0, { near: () => S.what.near, lit: S.what.lit })); const o = [at()]; for (const [k, v] of [['ground', true], ['wide', true], ['houses', true], ['painted', true], ['near', 1], ['lit', 1]]) { S.what[k] = v; o.push(at()); }
   assert.equal(o[0], 0); for (let i = 1; i < o.length; i++) assert.ok(o[i] >= o[i - 1], o.join(' ')); assert.ok(Math.abs(o.at(-1) - 1) < 1e-9 && o.at(-2) < 0.8); assert.ok(!enough({ ground: 0.95, wide: 1, houses: 1, near: 1, lit: 1 }, 1e9));
+  const most = { ground: 1, foot: true, wide: 1, houses: 1, near: 1, lit: 0.5 }; assert.ok(!enough(most, 29000)); assert.ok(enough(most, 31000)); assert.ok(!enough({ ...most, blank: true }, 31000), 'no picture at all yet: the cover stays'); assert.ok(enough({ ...most, blank: true }, 121000));
 });
 test('where a picture takes long, the loading gets as much time in between while the street is still covered; whoever draws fast draws always', () => {
   const was = performance.now; let now = 1000; performance.now = () => now;
