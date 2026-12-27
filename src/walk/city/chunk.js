@@ -9,7 +9,7 @@ import { roomBits } from './front/rooms.js';
 import { inside } from './lots.js';
 import { plan, rules, farWalls, nearWalls, FarMesh, NearMesh, FAR } from './walls.js';
 import { roofs } from './roofs.js';
-import { tops } from './skin/tops.js'; import { gridOf, lean, leanAt } from './skin/known.js';
+import { tops, halls } from './skin/tops.js'; import { gridOf, lean, leanAt } from './skin/known.js';
 import { SMALL, ends } from './cottage.js';
 import { settle, neat, trade, hourOf, festive } from './tenants.js';
 import { known, clock } from './names.js';
@@ -87,7 +87,8 @@ function nearChunk(houses, out, low, odd, hour, at) {
   for (const h of houses) if (!h.build && h.shop) for (const w of h.walls) if (w.face === 'street') h.b.names.forEach((t) => used.push([(w.ax + w.bx) / 2, (w.ay + w.by) / 2, h.b.tenants ? t : neat(t), ''])); // the real names first: nobody next door may borrow one
   for (const h of houses) if (!h.build) settle(h, rules, used, odd, hour);
   for (const h of houses) {
-    if (h.build) continue; let cur = null; const add = (q, F, w) => {
+    if (h.build) continue; let cur = null; const open = halls(h), add = (q, F, w) => {
+      if (q.p === 'bar' && q.y < open.get(w)) { const y = open.get(w), t = q.y + q.h - y; if (t < 0.5) return; q = { ...q, y, h: t }; }
       const id = KID[q.p]; if (id === undefined) return; const key = `${h.row}|${w.i}|${floor(max(0, q.x) / 14)}|${floor(q.y / 13)}`; let g = groups.get(key); if (!g) groups.set(key, (g = { id: gid++, row: h.row, nx: w.ty, ny: -w.tx, b: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] })); const x = w.ax + w.tx * q.x + w.ty * q.z, y = w.ay + w.ty * q.x - w.tx * q.z, z = q.y; for (const [i, v, r] of [[0, x, q.w], [1, y, q.w], [2, z, q.h]]) { g.b[i] = min(g.b[i], v - r); g.b[i + 3] = max(g.b[i + 3], v + r); }
       const t = q.turn, dx = t ? w.ty * t : w.tx, dy = t ? -w.tx * t : w.ty; const rec = { g: g.id, id, v: [x, y, z, q.s ?? 0.5, dx, dy, q.w, q.h, q.d, q.tint ?? COLOUR(h, q.c), h.row, q.f || 0, q.x, w.L, q.y, 0], q }; if (cur) cur.push(rec); recs.push(rec); };
     const n0 = M.n, r0 = recs.length, O = nearWalls(M, h, add); if (h.b.lean) { lean(h.b.lean, M.pos.a, n0, M.n, 3, 1); for (const r of recs.slice(r0)) { const [x, y] = leanAt(h.b.lean, r.v[2]); r.v[0] += x; r.v[1] += y; } } runs.push(...O.runs); cur = null; attics(h, add); const old = paintedWall(h); if (old) shops.push(old);

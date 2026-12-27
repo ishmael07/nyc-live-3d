@@ -124,6 +124,9 @@ function frames(h, ox, oy) {
 /** The wall that looks to a point of the compass, the longest of those that do; one on the street counts three times one on a square or a yard. nth: 1 = the next best. */
 const facing = (h, deg, nth = 0, any = false, least = 4) => { const a = (deg * PI) / 180, k = (w) => max(0, w.ty * sin(a) - w.tx * cos(a)) ** 6 * w.L * (w.kind === 3 ? 3 : 1), best = h.walls.filter((w) => (any || w.kind === 3 || w.kind === 0) && w.L > least && k(w) > 1.5).sort((p, q) => k(q) - k(p))[nth]; return best || null; };
 /** Where each crown of a house stands: [kind, measures, the levels under it]. */
+const wallsOf = (h, o) => (o.all ? h.walls.filter((w) => w.L > (o.min || 6)) : (o.faces || [o.face]).flatMap((a) => [o.nth ?? 0].flat().map((q) => facing(h, a, q, o.any, o.least))));
+/** Wall -> how high a dark hall lies open in it: up to there it has no uprights of glass and metal near by. They stood in the great arch of 550 Madison like the bars of a cage. */
+export const halls = (h) => new Map((h.b.crown?.front || []).flatMap(([kind, o]) => (kind === 'arcade' && o.back ? wallsOf(h, o).filter(Boolean).map((w) => [w, o.h]) : [])));
 function placed(h, ox, oy) {
   const F = frames(h, ox, oy).sort((a, b) => b.w * b.d - a.w * a.d), S = h.b.solid, out = []; for (const [kind, o] of h.b.crown?.top || []) { let list = F.slice(0, o.each || 1); if (!list.length) continue; const f = { ...list[0], at: (x, y) => [x - ox, y - oy] }; list = [f, ...list.slice(1)]; if (o.at) { const t = ((o.face ?? 0) * PI) / 180, c = cos(t), s = sin(t); list = [{ ...f, w: o.size?.[0] || o.r || f.w, d: o.size?.[1] || o.r || f.d, z: o.from ?? f.z, P: (x, y) => [o.at[0] - ox - x * c - y * s, o.at[1] - oy + x * s - y * c] }]; } // a place of its own: metres of the tile, half sizes along the side that looks to `face` and into the depth
     if (o.wide) { const T = S && turner(h.b), g = o.high && S?.objects.reduce((a, q) => (!a || q.top > a.top ? q : a), null), c = g ? T(g.x, g.y).map((v, i) => v - [ox, oy][i]) : f.P(0, 0), m = f.P(0, 0); list = [{ ...f, w: o.wide, d: o.wide, z: g ? Math.floor(g.top - o.h - o.base) : f.z, P: (x, y) => { const p = f.P(x, y); return [p[0] - m[0] + c[0], p[1] - m[1] + c[1]]; } }]; }
@@ -141,5 +144,5 @@ export function plainTops(h, ox = 0, oy = 0) {
 /** Everything that known.js has put on this house. */
 export function tops(M, h, ox, oy) {
   const { front } = h.b.crown || {}; for (const [kind, o, list] of placed(h, ox, oy)) for (const f of list) h.top = max(h.top, TOPS[kind](M, f, o) || 0);
-  if (front) for (const [kind, o] of front) { const list = o.all ? h.walls.filter((w) => w.L > (o.min || 6)) : (o.faces || [o.face]).flatMap((a) => [o.nth ?? 0].flat().map((q) => facing(h, a, q, o.any, o.least))); for (const w of new Set(list)) if (w) FRONTS[kind](M, h, w, o); }
+  if (front) for (const [kind, o] of front) { const list = wallsOf(h, o); for (const w of new Set(list)) if (w) FRONTS[kind](M, h, w, o); }
 }
