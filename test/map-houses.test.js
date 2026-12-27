@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { encode, decode, neighbours, packKerbs, readKerbs, LEVELS, EDGE, FLAG, THING, VERSION } from '../src/city/record.js';
+import { encode, decode, neighbours, packKerbs, readKerbs, curtain, LEVELS, EDGE, FLAG, THING, VERSION } from '../src/city/record.js';
 import { N, KIND } from '../src/city/kinds.js';
 import { Worker as Thread } from 'node:worker_threads';
 import { toLocal } from '../src/geo.js';
@@ -152,4 +152,11 @@ test('what nobody sees costs nothing: walls between two houses, the back of a po
 });
 test('a phone puts the houses together in two threads, a small one in one, a computer in up to four', async () => {
   const { workersFor } = await import('../src/city/buildings.js'), n = (hq) => [1, 2, 4, 6, 8, 16].map((c) => workersFor({ hq }, c)); assert.deepEqual(n(false), [1, 1, 2, 2, 2, 2]); assert.deepEqual(n(true), [2, 2, 2, 3, 4, 4]); assert.equal(workersFor({ hq: false }), 2); // a browser that does not say
+});
+test('no wall of a glass tower is painted in the dark tint of its panes as if that were stone', async () => { // the caps of towers in Hudson Yards and a side of one at Chelsea stood there black by day and by night
+  const { Mesh, addHome } = await import('../src/city/mesh.js'), read = decode; let glass = 0, black = 0;
+  for (const [z, x, y, l] of [[12, 1206, 1539, 0], [13, 2412, 3079, 1]]) read(await tile(H, z, x, y), sizeOf(z), LEVELS[l].extent, (h) => {
+    if (!curtain(h.type) || h.shape !== 7 || Math.max(...h.wall) > 70 || Math.max(...h.side) < 90) return; const M = new Mesh(0.15, 4096); addHome(M, { ...h, things: [], crown: null }, true);
+    for (let i = 0; i < M.n; i++) if (Math.abs(M.nor[i * 4 + 2]) < 9 && M.look[i * 4] === h.wall[0] && M.look[i * 4 + 1] === h.wall[1]) { if (M.look[i * 4 + 3] & 64) black++; else { glass++; assert.equal(M.home[i * 4 + 3] & 240, h.start & 240, 'the panes of its own front'); } } });
+  assert.ok(glass > 500, `${glass} corners of glass`); assert.equal(black, 0, `${black} corners of black wall`);
 });
