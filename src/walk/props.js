@@ -12,7 +12,8 @@ import { drawFirBoard, feastNow, firBoard } from './season.js';
 import { shade } from './shade.js';
 import { openAt } from './ground/holes.js';
 import { rockPosts } from './parks-set.js';
-import { litSteam } from './gfx/steam.js';
+import { BALLF, BALLV, ballUniforms, litSteam, withRoom } from './gfx/steam.js';
+import { GLSL_WIND, WIND } from './gfx/wind.js';
 import { lightBox } from './lamps.js';
 import { createThings } from './things/index.js';
 import { SEASON } from './ground/season.js';
@@ -82,10 +83,16 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
   const pane = new Kit(); pane.quad([0, -0.5, 0], [0, 0.5, 0], [0, 0.5, 1], [0, -0.5, 1], [0.02, 0.01, 0.98, 0.99]); herds.ads = new Flock([pane.done()], adMaterial(low), group, { far: low ? [60] : [150], cast: [false] });
   const panes = (P, kiosk) => { const o = []; for (let i = 0; i < P.length; i += 4) { const x = P[i], y = P[i + 1], h = P[i + 2] + (kiosk ? Math.PI / 2 : 0), c = Math.cos(h), s = Math.sin(h), n = Math.floor(noise(x, y) * ADS); for (const f of [0, 1]) { const [u, v, a, w, z, t] = kiosk ? [f ? -0.148 : 0.148, 0, f * Math.PI, 0.69, 1.23, 1.5] : [0.02, f ? -1.9985 : -2.1315, (f - 0.5) * Math.PI, 1.04, 0.285, 2.02]; o.push([x + c * u - s * v, y + s * u + c * v, Z + z, h + a, w, (n + f * 7) % ADS, 0, 0, t]); } } return o; };
   // covers in the road, three kinds beside each other on one sheet: the sewer's waffle, the electric one with a ring of holes, a plate with two doors. 1.3 m each, with the newer asphalt or concrete around the frame
-  // steam: soft balls that rise, grow and drift
-  const PUFF = low ? 10 : 22, puffT = canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,.5)'); r.addColorStop(0.5, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
-  const puffG = new THREE.InstancedBufferGeometry(); puffG.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); puffG.setIndex([0, 1, 2, 0, 2, 3]); const puffA = new THREE.InstancedBufferAttribute(new Float32Array(16 * PUFF * 4), 4); puffG.setAttribute('seat', puffA); puffG.instanceCount = 0;
-  const puffM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: puffT }, uT: { value: 0 }, uC: { value: new THREE.Color() } }, vertexShader: 'attribute vec4 seat; uniform float uT; varying vec2 vU; varying float vA; void main(){ float k=fract(uT*.16+seat.w), s=.25+k*1.7; vec3 p=seat.xyz+vec3(sin(seat.w*40.+uT*.7)*.25*k+k*k*1.6,cos(seat.w*31.+uT*.5)*.25*k+k*k*.7,k*4.2); vec4 v=viewMatrix*vec4(p,1.); float a=seat.w*20.+uT*.2; v.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*s; vU=position.xy*.5+.5; vA=smoothstep(0.,.08,k)*(1.-k)*(1.-k)*smoothstep(.4,2.,-v.z); /*hill:stand*/gl_Position=projectionMatrix*v; }', fragmentShader: 'uniform sampler2D t; uniform vec3 uC; varying vec2 vU; varying float vA; void main(){ gl_FragColor=vec4(uC,texture2D(t,vU).a*vA*.85); }' }); litSteam(puffM); const puffs = new THREE.Mesh(puffG, puffM); puffs.frustumCulled = false; puffs.renderOrder = 20; group.add(puffs); const stacks = new Map();
+  // steam: balls of cloud that come out of the chimneys in the road, slow down, grow, go along with the wind and thin out. All of it is worked out on the card from the clock: nothing is written but where the nearest chimneys are.
+  // The air a ball began in goes along with it (gfx/wind.js), so the gust at the place where it is now is the same all its life, and a plume bends as a whole wave. Every fifth ball creeps out at the foot of the chimney.
+  const PUFF = low ? 12 : 26, PLUMES = low ? 5 : 12, plume = Array.from({ length: PLUMES }, () => new THREE.Vector4()), puffG = new THREE.InstancedBufferGeometry(); puffG.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); puffG.setIndex([0, 1, 2, 0, 2, 3]); puffG.instanceCount = 0;
+  const puffM = litSteam(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, defines: low ? {} : { ROOM: 1 }, uniforms: { ...ballUniforms(), ...WIND, uT: { value: 0 }, uCold: { value: 0.5 }, uC: { value: new THREE.Color() }, uPl: { value: plume } }, vertexShader: `uniform float uT, uCold; uniform vec4 uPl[${PLUMES}]; ${BALLV} ${GLSL_WIND}
+    void main(){ vec4 P=uPl[gl_InstanceID/${PUFF}]; int q=gl_InstanceID%${PUFF}; float s0=fract(P.x*.371+P.y*.713), h=fract(float(q)*.618034+s0), c=uT/6.5+(float(q)+.5)/${PUFF}.+s0, k=fract(c), n=floor(c)*7.+float(q)*3.1, low=step(float(q%5),.5); // k: how old it is, 0 to 1; h: whose turn it is to stay away when too much of the picture is steam (P.w)
+      vec2 V=uWindV.xy*uWindV.z; float blow=uWindV.z; V/=1.+.22*blow; vec2 way=V*6.5*(.20*k+.46*k*k); way*=1.+uWindV.w*(gustAt(P.xy+way)-1.)*.8; float up=mix(4.4+3.0*uCold,1.5,low)/(1.+.10*blow)*(1.-pow(1.-k,1.8)), size=mix(.30+(1.25+.55*uCold)*pow(k,.75),.34+1.1*k,low);
+      float a=n*2.4+(fract(n*.37)-.5)*uT*.35; vec2 f=vec2(cos(n*1.7+uT*.45),sin(n*2.3+uT*.38)); vec3 p=vec3(P.xy+way*mix(1.,.55,low)+f*(.10+.55*k)*k+low*vec2(cos(n),sin(n))*(.32+.5*k),mix(P.z,.12,low)+up+.12*sin(n+uT*.8)*k);
+      float on=smoothstep(h-.12,h,P.w*1.12-.12+.12*step(.999,P.w)); vec4 v=viewMatrix*vec4(p,1.); size*=step(.01,on); gTurn=vec2(cos(a),sin(a)); v.xy+=mat2(gTurn.x,gTurn.y,-gTurn.y,gTurn.x)*position.xy*size; vU=ballAt(position.xy,n);
+      vF=vec4(on*smoothstep(0.,.07,k)*pow(1.-k,1.25)*mix(.50,.86,uCold)*mix(1.,.34,low)*smoothstep(.8,3.4,-v.z),.05+.42*k,-v.z,${low ? 'ballW(p,v).z' : '.10+size*.6'}); /*hill:stand P.xy*/gl_Position=projectionMatrix*v; }`,
+  fragmentShader: `uniform vec3 uC; ${BALLF} void main(){ vec2 b=ballOf(); gl_FragColor=vec4(uC,b.y); gl_FragColor.rgb*=b.x; }` })); const puffs = withRoom(new THREE.Mesh(puffG, puffM)); puffs.frustumCulled = false; puffs.renderOrder = 20; group.add(puffs); const stacks = new Map();
 
   const LAMP = [4.1, 3.85, 3.3], rows = (a, st, f) => { const o = []; for (let i = 0; i < a.length; i += st) { const r = f ? f(a, i) : [a[i], a[i + 1], Z, a[i + 2], 1]; if (r) o.push(r); } return o; }, posts = new Map();
   streets.on.add.push((c) => {
@@ -155,7 +162,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if (S1.has(k)) jobs.set(k, dressUp(k, c)); // banners make room for the wreaths, rubbish for the trees
     }
   }
-  const node = (o) => streets.tiles.get(o.tile)?.nodes[o.id], ON = [[0.15, 5.5, 2.4], [6.5, 3.2, 0.25], [7.5, 0.35, 0.22]], HAND = [6.4, 2.5, 0.3], MAN = [4.6, 4.9, 5.3]; let puffN = -1;
+  const node = (o) => streets.tiles.get(o.tile)?.nodes[o.id], ON = [[0.15, 5.5, 2.4], [6.5, 3.2, 0.25], [7.5, 0.35, 0.22]], HAND = [6.4, 2.5, 0.3], MAN = [4.6, 4.9, 5.3]; let puffT = 0, vents = [];
   const lens = (l, v) => { const [x, y, z, th] = l.h; return { kind: 'lens', x: x + Math.cos(th) * 0.096, y: y + Math.sin(th) * 0.096, z: z + 0.36 * (v - 1), h: th, r: ON[v][0], g: ON[v][1], b: ON[v][2] }; };
   /** Face of a walk sign: the walking man, or the hand, which flashes while the seconds run down beside it. p: 0 picture, 1 tens, 2 ones */
   function face(w, p, v, left, dark) {
@@ -171,6 +178,13 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
     lights.forEach((l, i) => { const v = light(l.g, phase(l.n.x, l.n.y, T2)); if (v !== l.s) { l.s = v; lamp.at(i, lens(l, v)); } });
     walkers.forEach((w, i) => { const [v, left] = ped(w.g, phase(w.n.x, w.n.y, T2)), n = Math.ceil(left), q = v === 1 ? `1${n}${s & 1}` : `${v}`; if (q === w.s) return; w.s = q; for (let p = 0; p < 3; p++) lamp.at(lights.length + i * 3 + p, face(w, p, v, n, v === 1 && s & 1)); });
   }
+  /** The chimneys nearest to the eye, and how much of the picture their balls may cover together: SCREENS pictures' worth at most, so that a plume right before the lens costs no more than one across the street. */
+  const SCREENS = low ? 0.33 : 1, FARV = low ? 70 : 130;
+  function steaming({ t, dt, player, eye = player, camera, weather }) {
+    if ((puffT -= dt) < 0) { puffT = 0.5; vents = []; for (const a of stacks.values()) for (let i = 0; i < a.length; i += 4) { const d = Math.hypot(a[i] - eye.x, a[i + 1] - eye.y); if (d < FARV) vents.push([d, a[i], a[i + 1]]); } vents.sort((a, b) => a[0] - b[0]); vents.length = Math.min(PLUMES, vents.length); }
+    puffs.visible = vents.length > 0; puffG.instanceCount = vents.length * PUFF; if (!puffs.visible) return; const U = puffM.uniforms; U.uT.value = t; U.uCold.value = Math.max(0, Math.min(1, (16 - (weather?.temp ?? 10)) / 18));
+    const e = camera?.projectionMatrix.elements, k = e ? e[0] * e[5] * PUFF * 1.2 : 0; let left = SCREENS; for (const [i, [, x, y]] of vents.entries()) { const d = Math.max(2.6, Math.hypot(x - eye.x, y - eye.y, 1.5)), want = k / (d * d), w = Math.min(1, (left * 0.75) / want); left -= want * w; plume[i].set(x, y, 2.15, Math.min(w, Math.max(0, (FARV - vents[i][0]) / 20))); }
+  }
   return {
     group, herds, things: T, /** The snow on the ground, and what lies under a foot or a wheel: snowfield.js. */ snow, /** Takes one thing off the street and out of the way; its use is explained at the top of things/index.js. */ take: lifted.take, giveBack: lifted.giveBack, get signals() { return posts.size; }, /** Blocks the rules are not done with. */ get left() { return jobs.size; },
     /** For looking at another hour than the real one: at(hour, day of the week); at() goes back. */
@@ -182,7 +196,7 @@ export function createProps({ streets, lamps, quality, renderer = null, own = nu
       if ((clockT -= ctx.dt) < 0) { clockT = 20; const was = clock; clock = fixed || when(ctx.now); if (was.hour !== clock.hour || was.day !== clock.day) for (const k of S1.keys()) if (!jobs.has(k)) jobs.set(k, hourly(k)); }
       if (day !== feastNow()) feasting(); if ((askT -= ctx.dt) < 0) { askT = 0.25; ask(ctx.player.x, ctx.player.y); }
       if (jobs.size) { const t0 = performance.now(); do { const [k, g] = jobs.entries().next().value; if (g.next().done) jobs.delete(k); } while (jobs.size && performance.now() - t0 < BITE); }
-      let pn = 0; if (stacks.size) { for (const a of stacks.values()) for (let i = 0; i < a.length && pn < 16; i += 4, pn++) if (puffN !== stacks.size) for (let q = 0; q < PUFF; q++) puffA.array.set([a[i], a[i + 1], 2.45, (q + 0.37 * pn) / PUFF], (pn * PUFF + q) * 4); if (puffN !== stacks.size) { puffN = stacks.size; puffA.needsUpdate = true; } } puffs.visible = pn > 0; puffG.instanceCount = pn * PUFF; puffM.uniforms.uT.value = ctx.t; const e = ctx.env; puffM.uniforms.uC.value.setRGB(0.5, 0.5, 0.52).multiply(e.skyColor).addScalar(0.02 + 0.3 * GLOW.value * 0.4 + e.sunIntensity * 0.12);
+      steaming(ctx);
     },
     dispose() { snow.dispose(); caps.dispose(); tubs.dispose(); T.dispose(); group.traverse((o) => { o.geometry?.dispose(); }); },
   };
