@@ -6,6 +6,7 @@ import { relate } from '../src/walk/city/lots.js';
 import { pitched } from '../src/walk/city/cottage.js';
 import { plan, dress } from '../src/walk/city/walls.js';
 import { trade, buildChunk } from '../src/walk/city/chunk.js';
+import { isPlain } from '../src/walk/city/trades.js';
 
 const T = (t) => TYPES.indexOf(t), box = (x, y, w, d) => Float64Array.of(x, y + d, x, y, x + w, y, x + w, y + d); // sides: west, front (south), east, back
 const house = (o) => ({ bin: 4000001, type: T('FRM'), floors: 2, H: 8, gz: 5, g: 0, rise: 0.5, bays: 0, shops: 0, use: 0, wall: 28, trim: 27, corn: 27, roof: 4, year: 1925, flags: 0, front: 1, rings: [box(20, 20, 7.5, 12)], kinds: [0, 3, 0, 0], lows: [0, 0, 0, 0], names: [], solid: null, more: 0, num: 12, ox: 0, oy: 0, ...o });
@@ -34,10 +35,10 @@ test('a garage behind the house gets a driveway beside it, and the house then ha
   assert.ok(garage.yard && garage.drive > 15, `driveway of ${garage.drive} m`); assert.ok(home.yardGarage || next.yardGarage); assert.deepEqual(home.room.map((v) => Math.round(v)), [6, 5]); assert.equal(plan(home, 0, 0, 46).wish.garage, false);
   const c = buildChunk([home, garage, next], { near: true }); for (const v of c.mesh.pos) assert.ok(Number.isFinite(v));
 });
-test('shops next to each other have other names and sell other things', () => {
-  let same = 0, alike = 0, all = 0; for (let block = 0; block < 40; block++) { const used = []; let last = null; for (let i = 0; i < 12; i++) { const h = { bin: 1000000 + block * 100 + (i >> 1), b: { names: [], num: 200 + i, use: 0 } }, t = trade({ w: 6 }, i & 1, h, used, i * 7, 0); all++; if (used.slice(0, -1).some((u) => u[2] === t.text)) same++; if (last && last.kind === t.kind) alike++; last = t; } }
+test('shops next to each other have other words over the door and sell other things, and nobody gets a made-up name', () => {
+  let same = 0, alike = 0, all = 0; for (let block = 0; block < 40; block++) { const used = []; let last = null; for (let i = 0; i < 12; i++) { const h = { bin: 1000000 + block * 100 + (i >> 1), b: { names: [], num: 200 + i, use: 0 } }, t = trade({ w: 6 }, i & 1, h, used, i * 7, 0, -1, 'shop'); all++; if (t.text && used.slice(0, -1).some((u) => u[2] === t.text)) same++; assert.ok(!t.text || isPlain(t.text), t.text); if (last && last.kind === t.kind) alike++; last = t; } }
   assert.equal(same, 0); assert.ok(alike < all * 0.02, `${alike} of ${all} next to their own kind`);
-  const two = [new Set(), new Set()]; for (let i = 0; i < 4000; i++) two[i & 1].add(trade({ w: 6 }, 0, { bin: 1000 + i, b: { names: [], num: 7, use: i % 5 ? 0 : 3 } }, [], 0, 0, i & 1).text); for (const t of two[0]) assert.ok(!two[1].has(t), `${t} on both sides of the edge of a chunk`); assert.ok(two[0].size > 150 && two[1].size > 150);
+  const two = [new Set(), new Set()]; for (let i = 0; i < 4000; i++) { const h = { bin: 1000 + i, b: { names: [], num: 7, use: i % 5 ? 0 : 3 } }, k = ['nails', 'hair', 'deli', 'restaurant', 'laundry'][i % 5], t = trade({ w: 6 }, 0, h, [], 0, 0, i & 1, k); assert.equal(t.kind, k); two[i & 1].add(t.text); assert.equal(trade({ w: 6 }, 0, h, [], 0, 0, i & 1).text, '', 'a name for a shop nobody knows'); } for (const t of two[0]) assert.ok(!two[1].has(t), `${t} on both sides of the edge of a chunk`); assert.ok(two[0].size > 10 && two[1].size > 10);
   assert.equal(trade({ w: 6 }, 0, { bin: 1, b: { names: ['JOES PIZZA'], num: 5 } }).text, 'Joes Pizza');
 });
 test('nobody walks through a raised porch', () => {
