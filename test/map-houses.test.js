@@ -143,3 +143,9 @@ test('sidewalks and plazas lie in snow as on foot, with what the shovels cleared
   const wet = sum('sidewalk', 0).grey, white = sum('sidewalk', 1).grey, lawn = sum('shovelled', 1), none = sum('shovelled', 0); style.setGroundCover(0, 0);
   assert.ok(white > wet + 15 || white > 200, `${white} in snow, ${wet} without`); assert.ok(lawn.grey < white * 0.75, `shovelled ${lawn.grey}, snow ${white}`); assert.ok(lawn.op > 0.7); assert.equal(none.op, 0);
 });
+test('what nobody sees costs nothing: walls between two houses, the back of a porch, the wall of a storey on the same wall', async () => {
+  const { veiled } = await import('../scripts/20_map_houses.mjs'), { Mesh, addHome } = await import('../src/city/mesh.js'), box = (x, w, top, more) => ({ type: 5, style: 1, flags: FLAG.edges | FLAG.plain, shape: 0, wall: [120, 60, 50], side: [116, 58, 48], trim: [180, 170, 150], corn: [60, 50, 40], roof: [90, 90, 92], kind: 0, first: 0, storey: 0, start: 0, g: 3, t: 3, up: 0, bays: 0, seed: 7, par: 0, base: 0, top, ang: 0, rings: [[x, 0, x + w, 0, x + w, 10, x, 10]], edges: [EDGE.front, EDGE.side, EDGE.rear, EDGE.side], things: [], wings: [], ...more });
+  const row = [box(0, 6, 9), box(6.2, 6, 9), box(12.4, 6, 5)]; assert.equal(veiled(row), 3); assert.deepEqual(row.map((h) => h.edges.map((e) => (e === EDGE.hidden ? 1 : 0)).join('')), ['0100', '0001', '0001']); // the third one is lower: the wall above it stays
+  const walls = (L) => { const M = new Mesh(0.1, 256); M.under = []; for (const h of L) addHome(M, h, false); let n = 0, z = 0; for (let i = 0; i < M.n; i++) { if (M.nor[i * 4 + 2] === 0) n++; z = Math.max(z, M.pos[i * 4 + 2] * 0.02); } return [n / 4, z]; }, up = { base: 9, top: 12, flags: FLAG.edges | FLAG.plain | FLAG.step };
+  assert.deepEqual(walls([box(0, 6, 9), box(0, 6, 9, up)]), [4, 12]); assert.deepEqual(walls([box(0, 6, 9), box(1, 4, 9, up)])[0], 8);
+});
