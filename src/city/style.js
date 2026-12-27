@@ -12,16 +12,16 @@ export function registerProtocol(maplibregl) { if (!registered) { maplibregl.add
 const P = {
   suburb: '#979a86',   ground: '#c3beb3', campus: '#c0beac', industrial: '#b3aea5', park: '#86a064', cemetery: '#90a576', golf: '#8cad62', wood: '#5f7f49', wetland: '#8b986c', scrub: '#7d9159', grass: '#8ea968', garden: '#87a162', sand: '#d9cda8', dirt: '#b3a184', rock: '#a7a196', yard: '#94a273',
   playground: '#a7907f', pitch: '#79a25a', court: '#5c8a80', ballfield: '#8ca663', track: '#a8644f', plaza: '#cdc7bb', parking: '#918f8c', pier: '#b0a593',
-  water: '#48697c', fresh: '#5a7d85', pool: '#5fb6c6', sidewalk: '#cbc6bc', path: '#d6d0c3', bike: '#7fa07a', asphalt: '#77777a', minor: '#7d7d7f', highway: '#87868a', service: '#8c8a88', bridge: '#a8a49c', bridgeroad: '#7a7a7d',
+  water: '#48697c', fresh: '#5a7d85', pool: '#5fb6c6', sidewalk: '#cbc6bc', shovelled: '#a19d95', path: '#d6d0c3', bike: '#7fa07a', asphalt: '#77777a', minor: '#7d7d7f', highway: '#87868a', service: '#8c8a88', bridge: '#a8a49c', bridgeroad: '#7a7a7d',
   mark: '#e8e6df', yellow: '#dcb64c', rail: '#5b5650', railbed: '#9b9288', runway: '#6f7073', apron: '#a3a19c',
 };
-const NIGHT = { water: '#0c1a28', fresh: '#101f2a', pool: '#1f6f7f' }, LAMPLIT = { asphalt: 1, minor: 0.8, highway: 1, bridgeroad: 1, service: 0.25, sidewalk: 0.5, mark: 0.9, yellow: 0.9, plaza: 0.6, parking: 0.5, bike: 0.4, path: 0.25, bridge: 0.6, apron: 0.5, runway: 0.3 };
+const NIGHT = { water: '#0c1a28', fresh: '#101f2a', pool: '#1f6f7f' }, LAMPLIT = { asphalt: 1, minor: 0.8, highway: 1, bridgeroad: 1, service: 0.25, sidewalk: 0.5, shovelled: 0.6, mark: 0.9, yellow: 0.9, plaza: 0.6, parking: 0.5, bike: 0.4, path: 0.25, bridge: 0.6, apron: 0.5, runway: 0.3 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 // New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter. What lies on the ground: white = snow, wet = rain. city/today.js tells both from the day that the city shows
 const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
-/** How much of the snow stays: roads are cleared and salted, sidewalks shovelled. */
-const SNOW = { water: 0, fresh: 0.25, pool: 0.2, asphalt: 0.08, highway: 0.05, bridgeroad: 0.06, minor: 0.10, service: 0.5, mark: 0.2, yellow: 0.2, runway: 0.15, apron: 0.3, sidewalk: 0.55, path: 0.6, bike: 0.3, plaza: 0.5, rail: 0.35, railbed: 0.8, bridge: 0.3 }, HARD = new Set(['asphalt', 'highway', 'bridgeroad', 'minor', 'service', 'sidewalk', 'path', 'plaza', 'parking', 'apron', 'runway', 'pier', 'court', 'playground', 'campus', 'industrial', 'ground', 'bridge']);
-const CLEARED = new Set(['asphalt', 'highway', 'bridgeroad', 'minor']); // wet and salted: at night they are the darkest thing in a white city, as on foot
+/** How much of the snow stays: roads are cleared and salted. On sidewalks and plazas it lies as on foot, white, and what the shovels took away of it is a line of its own (shovelled). */
+const SNOW = { water: 0, fresh: 0.25, pool: 0.2, asphalt: 0.08, highway: 0.05, bridgeroad: 0.06, minor: 0.10, service: 0.5, mark: 0.2, yellow: 0.2, runway: 0.15, apron: 0.3, sidewalk: 0.88, shovelled: 0.12, path: 0.6, bike: 0.3, plaza: 0.88, rail: 0.35, railbed: 0.8, bridge: 0.3 }, HARD = new Set(['asphalt', 'highway', 'bridgeroad', 'minor', 'service', 'sidewalk', 'shovelled', 'path', 'plaza', 'parking', 'apron', 'runway', 'pier', 'court', 'playground', 'campus', 'industrial', 'ground', 'bridge']);
+const CLEARED = new Set(['asphalt', 'highway', 'bridgeroad', 'minor', 'shovelled']); // wet and salted: at night they are the darkest thing in a white city, as on foot
 let winter = (() => { const d = year.date, y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })(), white = 0, wet = 0;
 export function setGroundSeason(w) { winter = w === 'summer' ? 0 : w === 'winter' ? 1 : +w; }
 export function setGroundCover(snow, rain) { white = snow; wet = rain; }
@@ -31,7 +31,7 @@ function tint(k, env, a) {
   let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(HARD.has(k) ? c.map((v) => v * (1 - 0.18 * white)) : c, [229, 229, 228], (SNOW[k] ?? 0.9) * white); // cleared asphalt is wet and dark
   c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
-  const lamp = LAMPLIT[k] || 0, dark = CLEARED.has(k) ? 1 - 0.42 * white : 1 + 0.14 * white, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
+  const lamp = (LAMPLIT[k] || 0) * (k === 'sidewalk' || k === 'plaza' ? 1 + white : 1) /* snow under the lamps: on foot two bright bands along every street */, dark = CLEARED.has(k) ? 1 - 0.42 * white : 1 + 0.14 * white, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(CLEARED.has(k) ? c.map((v) => v * (1 - 0.42 * white)) : c, n, env.night), a);
 }
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
@@ -67,7 +67,7 @@ const PAINT = {
   aerial: (e) => ({ 'raster-brightness-min': +(0.62 * white * (1 - 0.82 * e.night)).toFixed(3), 'raster-brightness-max': +(1 - 0.76 * e.night - 0.1 * e.golden * (1 - e.night) - 0.12 * wet * (1 - e.night)).toFixed(3), 'raster-saturation': +Math.max(-1, 0.06 - 0.4 * e.night - (0.34 * winter + 0.5 * white) * (1 - e.night)).toFixed(3), 'raster-contrast': +(0.06 * (1 - e.night)).toFixed(3) }),
   lights: (e) => ({ 'raster-saturation': -0.5, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12.6, +(0.85 * e.night).toFixed(3), 14.9, 0] }),
   tunnel: (e) => ({ 'line-color': tint('minor', e, 0.22) }),
-  sidewalk: (e) => ({ 'line-color': tint('sidewalk', e) }), 'sidewalk-path': (e) => ({ 'line-color': tint('sidewalk', e) }), path: (e) => ({ 'line-color': tint('path', e) }), bike: (e) => ({ 'line-color': tint('bike', e) }),
+  sidewalk: (e) => ({ 'line-color': tint('sidewalk', e) }), 'sidewalk-path': (e) => ({ 'line-color': tint('sidewalk', e) }), shovelled: (e) => ({ 'line-color': tint('shovelled', e), 'line-opacity': +(0.85 * white).toFixed(3) }), path: (e) => ({ 'line-color': tint('path', e) }), bike: (e) => ({ 'line-color': tint('bike', e) }),
   'road-service': (e) => ({ 'line-color': roadColor(e) }), 'road-kerb': (e) => ({ 'line-color': css(lerp([92, 90, 88], [16, 16, 20], e.night), 0.55) }), road: (e) => ({ 'line-color': roadColor(e) }), 'road-major': (e) => ({ 'line-color': roadColor(e) }),
   railbed: (e) => ({ 'line-color': tint('railbed', e) }), rail: (e) => ({ 'line-color': tint('rail', e) }),
   'bridge-area': (e) => ({ 'fill-color': tint('bridge', e) }), 'bridge-shade': (e) => ({ 'line-color': css([18, 24, 32], 0.34 * (1 - e.night * 0.5)) }), 'bridge-deck': (e) => ({ 'line-color': tint('bridge', e) }), 'bridge-road': (e) => ({ 'line-color': tint('bridgeroad', e) }), 'bridge-rail': (e) => ({ 'line-color': tint('rail', e) }),
@@ -109,6 +109,7 @@ export function buildStyle(env, opts = {}) {
       L('runway-mark', 'line', 'aeroway', { filter: is('k', 'runway'), min: 13, layout: butt, paint: { 'line-width': metres(1.4), 'line-dasharray': [24, 18] } }),
       L('tunnel', 'line', 'road', { filter: all(TUN, MAJOR), min: 13, layout: butt, paint: { 'line-width': metres(W), 'line-dasharray': [1.2, 0.5] } }),
       L('sidewalk', 'line', 'road', { filter: all(STREET, SURF, not(is('link', true))), min: 13.5, layout: round, paint: { 'line-width': metres(['+', W, 8.4]), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 1] } }),
+      L('shovelled', 'line', 'road', { filter: all(STREET, SURF, not(is('link', true))), min: 15.5, layout: butt, paint: { 'line-width': metres(1.5, { 15: 0.4 }), 'line-gap-width': metres(['+', W, 3.6]), 'line-dasharray': [14, 5, 9, 2, 6, 8], 'line-blur': metres(0.35, { 15: 0 }) } }), // the way that the shovels cleared along the houses, each its own piece (src/walk/ground/snow.js); nothing of it where no snow lies
       L('sidewalk-path', 'line', 'path', { filter: is('k', 'sidewalk', 'steps'), min: 15, layout: round, paint: { 'line-width': metres(3.4) } }),
       L('path', 'line', 'path', { filter: is('k', 'path'), min: 14, layout: round, paint: { 'line-width': metres(2.6, { 14: 0.5, 16: 1 }) } }),
       L('bike', 'line', 'path', { filter: is('k', 'bike'), min: 13, layout: round, paint: { 'line-width': metres(3) } }),

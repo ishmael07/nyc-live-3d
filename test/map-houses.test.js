@@ -126,3 +126,8 @@ test('cleared roads between snow are wet and dark by day too, as on foot', async
   const road = (snow) => { style.setGroundCover(snow, 0); const c = JSON.stringify(style.buildStyle(env).layers.find((l) => l.id === 'road').paint['line-color']); return +c.match(/rgba\((\d+)/g).at(-1).slice(5); }, dry = road(0), white = road(1); style.setGroundCover(0, 0);
   assert.ok(white < dry * 0.7 && white > 45, `${white} in snow, ${dry} without`);
 });
+test('sidewalks and plazas lie in snow as on foot, with what the shovels cleared along the houses', async () => { // Times Square and Fresh Meadows in January: white on foot, half grey on the map
+  const { env, updateEnv } = await import('../src/env.js'), style = await import('../src/city/style.js'); updateEnv(new Date('2026-01-25T12:00:00-05:00')); const sum = (id, snow) => { style.setGroundCover(snow, 0); const l = style.buildStyle(env).layers.find((q) => q.id === id), c = JSON.stringify(l.paint['line-color'] ?? l.paint['fill-color']); return { grey: Math.min(...c.match(/rgba\([^)]*\)/g).map((s) => +s.slice(5).split(',')[1])), op: l.paint['line-opacity'] }; };
+  const wet = sum('sidewalk', 0).grey, white = sum('sidewalk', 1).grey, lawn = sum('shovelled', 1), none = sum('shovelled', 0); style.setGroundCover(0, 0);
+  assert.ok(white > wet + 15 || white > 200, `${white} in snow, ${wet} without`); assert.ok(lawn.grey < white * 0.75, `shovelled ${lawn.grey}, snow ${white}`); assert.ok(lawn.op > 0.7); assert.equal(none.op, 0);
+});
