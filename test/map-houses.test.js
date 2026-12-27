@@ -117,3 +117,12 @@ test('no two walls of a tower lie in each other, where they would flicker', asyn
   const G = []; decode(await tile(H, 12, 1206, 1539), sizeOf(12), LEVELS[0].extent, (h) => { if (h.flags & FLAG.step) G.at(-1).push({ base: h.base, top: h.top, r: h.rings[0] }); else G.push([]); }); let twice = 0, all = 0; const mid = (r) => [0, 1].map((k) => r.reduce((s, v, i) => ((i & 1) === k ? s + v : s), 0) / (r.length / 2)), inside = (r, [x, y]) => { let c = false; for (let i = 0, n = r.length, j = n - 2; i < n; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
   for (const g of G) for (let i = 0; i < g.length; i++, all++) for (let j = i + 1; j < g.length; j++) if (g[i].base < g[j].top - 0.1 && g[j].base < g[i].top - 0.1 && inside(g[i].r, mid(g[j].r))) twice++; assert.ok(all > 5000 && twice < all * 0.01, `${twice} of ${all} steps stand in another`);
 });
+test('a garage in a back yard has no lit windows on the map: the shader means the kind the records mean', async () => {
+  const { TYPES } = await import('../src/walk/city/grammar.js'), k = TYPES.indexOf('GAR'), src = fs.readFileSync(new URL('../src/city/shaders.js', import.meta.url), 'utf8');
+  const m = src.match(/float shed=step\(([\d.]+),mod\(vHome\.x,32\.\)\)\*step\(mod\(vHome\.x,32\.\),([\d.]+)\)/); assert.ok(m && +m[1] < k && +m[2] > k && +m[2] - m[1] <= 1, 'which kind is a garage'); assert.match(src, /has\*=1\.-shed/);
+});
+test('cleared roads between snow are wet and dark by day too, as on foot', async () => { // the same picture of 181 St: 110 on the map, 45 on foot
+  const { env, updateEnv } = await import('../src/env.js'), style = await import('../src/city/style.js'); updateEnv(new Date('2026-01-25T12:00:00-05:00'));
+  const road = (snow) => { style.setGroundCover(snow, 0); const c = JSON.stringify(style.buildStyle(env).layers.find((l) => l.id === 'road').paint['line-color']); return +c.match(/rgba\((\d+)/g).at(-1).slice(5); }, dry = road(0), white = road(1); style.setGroundCover(0, 0);
+  assert.ok(white < dry * 0.7 && white > 45, `${white} in snow, ${dry} without`);
+});

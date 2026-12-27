@@ -32,7 +32,7 @@ function tint(k, env, a) {
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(HARD.has(k) ? c.map((v) => v * (1 - 0.18 * white)) : c, [229, 229, 228], (SNOW[k] ?? 0.9) * white); // cleared asphalt is wet and dark
   c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
   const lamp = LAMPLIT[k] || 0, dark = CLEARED.has(k) ? 1 - 0.42 * white : 1 + 0.14 * white, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
-  return css(lerp(c, n, env.night), a);
+  return css(lerp(CLEARED.has(k) ? c.map((v) => v * (1 - 0.42 * white)) : c, n, env.night), a);
 }
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
 
