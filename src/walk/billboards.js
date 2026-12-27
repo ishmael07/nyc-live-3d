@@ -130,7 +130,7 @@ export function createBillboards({ streets, lamps, low, solids = null, renderer 
             vec2 g=fract(q*vQ.xy*26.)-.5; float px=max(fwidth(q.x)*vQ.x,fwidth(q.y)*vQ.y)*26.; c*=mix(1.5*smoothstep(.64,.18,length(g)),1.,smoothstep(.22,.7,px)); vec2 e=min(q,1.-q)*vQ.xy, o=mod(floor(vQ.ww/vec2(1.,2.)),2.); if(o.x>.5) e.x=(1.-q.x)*vQ.x; if(o.y>.5) e.x=o.x>.5?9.:q.x*vQ.x; c*=.82+.18*smoothstep(0.,.3,min(e.x,e.y)); c=max(c,vec3(.004))*mix(1.3,uShine,uDark)*uSet+vec3(.006); }
           else { vec3 m=textureLod(map,uR[a].xy+clamp(u,.1,.9)*uR[a].zw,uLod).rgb*uSet; c=vec3(.012)+vec3(.085,.09,.1)*day*(.55+.45*max(n.z,0.)+.25*max(dot(n.xy,vec2(.4,-.6)),0.)); if(vPart>3.5){ vec2 g=abs(fract(q*vQ.xy/vec2(1.4,2.1))-.5); c*=.5+.9*step(.44,max(g.x,g.y)); } else c+=m*(vPart>1.5?.42:vPart>.5?.045:.0); } // dark metal with ribs behind, and inside the frame the glow of the picture
           float h=max(0.,(vD-uHazeK.x)*uHazeK.y); c=mix(c,uHaze.rgb,1.-exp(-h*sqrt(h)-h*.35)); gl_FragColor=vec4(c,1.); }` });
-    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; group.add(mesh); mesh.onBeforeRender = ask;
+    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.userData.mirror = true; /* gfx/planar.js */ group.add(mesh); mesh.onBeforeRender = ask;
   }
   // asked for as soon as houses with boards are known: whoever looks up at once would see black screens otherwise
   function ask(r) { if (asked || !r) return; asked = true; loadPosters({ renderer: r, low }).then((t) => { tex = U.map.value = t; }); }
