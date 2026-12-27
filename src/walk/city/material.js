@@ -197,6 +197,13 @@ void pane(vec3 body, vec3 n, vec3 N, vec3 tint, float gain){ nN=N; ply(body*tint
 #else
 void pane(vec3 body, vec3 n, vec3 N, vec3 tint, float gain){ lit(over(body*tint,n,N,gF0,gain)*1e-3,n,.05,0.,0.,1e3); }
 #endif
+/** What lies on a pane: dust, more of it towards the lower edge, and on one pane in four the tracks of dried rain. q from its lower left corner, r four numbers of its own. The light of the street and the sun on the blind stand for what falls on it */
+vec3 dusty(vec3 c, vec2 q, vec4 r){
+#ifndef OUT2_OFF
+  float h=fract(r.y*37.7), d=.018+.018*r.x+(.025+.035*h)*exp(max(q.y,0.)*-6.); if(h<.25){ float f=1.-smoothstep(.006,.022,kP); d+=mix(.018,.10*smoothstep(.58,.80,m_vno(vec2(q.x*43.+r.z*90.,q.y*1.1+r.w*50.),69.)),f); } c=c*(1.-d)+vec3(.42,.40,.365)*d*(gE*.3183+gDay*1.25);
+#endif
+  return c; }
+const float DOUBLE=.0755; // two panes with air between them throw back .14 of what comes from the front, the single one of an old sash .077: over() makes the two sides of a pane out of one
 vec3 tilt(vec3 N, vec3 T, vec3 B, vec4 r, vec2 q, float old){ vec2 w=(r.xy-.5)*vec2(.022,.016); if(old>0.) w+=(vec2(m_vno(q*vec2(2.1,1.3)+r.z*50.,3.),m_vno(q*vec2(1.7,1.1)+r.w*50.,4.))-.5)*.02*old; return normalize(N+T*w.x+B*w.y); }
 `;
 const WALL = /* glsl */ `
@@ -213,16 +220,20 @@ void glassWall(vec2 p, vec2 aw, float L, vec3 v, vec3 N, vec3 T, vec3 B, float p
   float top=max(me,max(gl,pn)); if(H>55.&&p.y>H-4.6&&ck!=3){ gl=0.; pn=0.; me=1.; } // the floor of the machines right under the roof: blades instead of panes
   bool wall_=own||(ck==2&&pn>=me); Surf s0=Surf(vec3(0.),vec3(0.,0.,1.),.5,1.); if(me>.004||(ck==2&&pn>.004)){ s0=solid(wall_?0:6,p,sq(vB.z)); if(wall_) s0.c*=mix(grime(p,seed),1.,own?.4:0.); }
   if(me>.004){ nW=me; Surf s=s0; if(own){ s.c*=1.-.35*hol; s.ao*=1.-.4*hol; } else if(wall_) s=Surf(sq(vB.z),vec3(0.,0.,1.),.5,1.); vec3 n=T*s.n.x+B*s.n.y+N*s.n.z+T*sign(v.x)*(dx/(dx+2.*m)); if(hol>.5) n+=q.y<0.||q.y>t-sl?B*sign(gVw.y)*3.:T*sign(gVw.x)*3.; if(top<=me&&gl+pn<.01&&H>55.&&p.y>H-4.6){ float u=fract(p.y/.18), k=clamp(1.3-aw.y/.12,0.,1.); s.c*=mix(.5,.22+.75*u,k); n+=B*.5*k; } lay(s.c,normalize(n),N,s.r,ck==1&&!own?.6:0.,s.ao,0.); }
-  vec4 r=m_hs4(vec2(i,f+1.)+vec2(seed*3.,17.),21.); vec3 n=normalize(N+T*(r.x-.5)*.005+B*(r.y-.5)*.004); float tone=.88+.24*r.z; gF0=coat?.05+by(vD.w,2)/255.*1.5:.07; // factory-made panes hang almost true: each one a hair off, and a little lighter or darker than the next
+  vec4 r=m_hs4(vec2(i,f+1.)+vec2(seed*3.,17.),21.); vec3 n=normalize(N+T*(r.x-.5)*.005+B*(r.y-.5)*.004); float tone=.88+.24*r.z; gF0=coat?max(.05+by(vD.w,2)/255.*1.5,DOUBLE):DOUBLE;
+#ifndef OUT2_OFF
+  if(gl+pn>.004&&max(aw.x,aw.y)<.25) n=normalize(n+(1.-smoothstep(.12,.25,max(aw.x,aw.y)))*(T*(m_vno(q*vec2(.75,.5)+r.xy*90.,57.)-.5)*.007+B*(m_vno(q*vec2(.55,.8)+r.zw*90.,58.)-.5)*.006)); // and none is quite flat: what it shows sways slowly
+#endif
+  // factory-made panes hang almost true: each one a hair off, and a little lighter or darker than the next
   if(pn>.004){ nW=pn; if(ck==2){ Surf s=s0; if(!wall_) s=Surf(sq(vA.x),vec3(0.,0.,1.),.9,1.); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else pane((dusk?vec3(.085,.085,.088):sq(vA.x)*(coat?1.7:.95)+(coat?.030:.008))*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); }
   if(gl>.004){ nW=gl; float on=burn(vec2(i,f+1.),r,seed)*uNight+gOff*.07*(1.-uNight)*step(r.w,.7); // offices have their lamps on by day as well
-    pane(room(vec2(q.x,q.y),vec2(l,t-sl),r,r.x<.25?3:0,on,v,N)*(1.+.8*smoothstep(42.,14.,p.y)),n,N,coat?sq(vA.x)*12.+.35:vec3(.85),tone*1.1); }
+    pane(dusty(room(vec2(q.x,q.y),vec2(l,t-sl),r,r.x<.25?3:0,on,v,N)*(1.+.8*smoothstep(42.,14.,p.y)),q,r),n,N,coat?sq(vA.x)*12.+.35:vec3(.85),tone*1.1); }
   gF0=.04; }
 `;
 const CLAD = /* glsl */ `
 // The foot of a glass house, and what is left between its shops and its first floor: flat panels of dark glass with thin joints, each hung a hair off
 void cladding(vec2 p, vec2 aw, vec3 N, vec3 T, vec3 B, float seed){ vec2 s=vec2(1.5,1.25), i=floor(p/s), d=(.5-abs(fract(p/s)-.5))*s, k=(1.-smoothstep(vec2(.006),vec2(.006)+aw,d))*clamp(.016/aw,0.,1.); float j=max(k.x,k.y); vec4 r=m_hs4(i+vec2(seed*3.,7.),23.);
-  gF0=.07; pane(sq(vA.x)*(.85+.3*r.z)*(1.-.8*j)*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N))*.3183,normalize(N+T*(r.x-.5)*.006+B*(r.y-.5)*.005),N,vec3(1.),1.-.85*j); gF0=.04; }
+  gF0=DOUBLE; pane(sq(vA.x)*(.85+.3*r.z)*(1.-.8*j)*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N))*.3183,normalize(N+T*(r.x-.5)*.006+B*(r.y-.5)*.005),N,vec3(1.),1.-.85*j); gF0=.04; }
 `;
 const FAR_FS = '#define ROOFS\n#define PLY\n' + FRAG + GLSL_TRIM + WARY + GLSL_WALLS + WALL + CLAD + GLSL_ROOF + /* glsl */ `
 // A party wall above a lower neighbour: common brick of many loads, or a coat of cement, tar or paint as high as a house stood there before; its rooms still show as fields of old plaster. low = roof of the neighbour, L = length, t = top of this piece
@@ -304,7 +315,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
 #endif
         if(gl<.5) bar=1.; float lt=bar>.02?(1.-min(dark,1.))*step(a.y,wh.y-rv*ks.y)*step(ks.x>0.?a.x-wh.x:-a.x,-rv*abs(ks.x)):0., sv=max(lt,sk)>0.?sunVis(vWpos,N):0.; gDay=uSunE*(sn*sk*sv*.8*.3183);
         vec3 bc=bar>.02?sq(vB.z)*(gE+uSunE*(max(dot(N,uSunV),0.)*lt*sv))*.3183:vec3(0.);
-        pane(gl<.5?bc:mix(shopz?farShop(q,m_hsh(vec2(id.x/7.,seed),11.),v,N):room(a,wh,r,cv,on,v,N)*(scr?.45:1.)+(scr?.013:0.)*gE,bc,bar),tilt(N,T,B,r,a,0.),N,vec3(1.),scr?.35:1.2); } }
+        gF0=sash==4||sash>7||shopz?DOUBLE:.04; pane(gl<.5?bc:mix(shopz?farShop(q,m_hsh(vec2(id.x/7.,seed),11.),v,N):dusty(room(a,wh,r,cv,on,v,N),a.y>wh.y*.5&&mr<9.?a-vec2(0.,wh.y*.5):a,r)*(scr?.45:1.)+(scr?.013:0.)*gE,bc,bar),tilt(N,T,B,r,a,0.),N,vec3(1.),scr?.35:1.2); gF0=.04; } }
     return; }
   vec3 tint=slot==4?vec3(.05,.045,.042):slot==5?vec3(.10,.11,.11):vec3(.34,.35,.35); Surf s; if(slot==9) s=roofing(p,float(vD.y>>24u),sq(vD.y),seed); else s=solid(slot,p,tint); if(slot==10&&(fl&16384)!=0){ float k=m_vno(p*.7,81.), o=m_rag(p*1.3,82.); s.c=vec3(.31,.297,.272)*(.80+.34*k)*(1.-.4*smoothstep(.62,.74,o))*(.94+.12*m_vno(p*23.,83.)); s.r=.92; s.n=normalize(vec3((m_vno(p*31.,84.)-.5)*.16,(m_vno(p*31.+7.,85.)-.5)*.16,1.)); }
   float mt=0.; int kg=slot==6?(fl>>8)&15:0; if(kg==2){ // a roof of glass: panes with wire in them between bars of metal, dull with dust; a lamp on the stairs below
@@ -345,11 +356,11 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
 #ifndef OUT2_OFF
     float sn=dot(uSunV,N); gDay=vec3(0.); if(cv>0&&uNight<.5&&sn>.06){ vec2 ks=vec2(dot(uSunV,T),dot(uSunV,B))/sn*(by(vC.w,3)/200.+.05); if(q.y<wh.y-ks.y&&(ks.x>0.?q.x<wh.x-ks.x:q.x>-ks.x)) gDay=uSunE*sn*sunVis(vWpos,N)*.8*.3183; } // the head and the jamb of the opening shade the edge of the blind
 #endif
-    vec2 gz=q; float scr=screened(r,foot,ty)&&(fl&(1<<22))==0&&q.y<wh.y*.5?1.:0.; vec3 body=room(q,wh,r,cv,on,v,N);
+    vec2 gz=q; float scr=screened(r,foot,ty)&&(fl&(1<<22))==0&&q.y<wh.y*.5?1.:0.; vec3 body=dusty(room(q,wh,r,cv,on,v,N),q.y>wh.y*.5&&ty!=4&&ty<8?q-vec2(0.,wh.y*.5):q,r); if(ty==4||ty>7) gF0=DOUBLE;
 #ifdef COARSE
     { float bar=(fl&(1<<22))!=0?0.:bars(ty,q,wh,fwidth(q)); if(bar>.02) body=mix(body,tint*(gE+uSunE*max(dot(uSunV,N),0.)*(uNight<.5?sunVis(vWpos,N):0.))*.3183,bar); }
 #endif
-    vec3 n=tilt(N,T,B,r+vec4(q.y>wh.y*.5?.4:0.,q.y>wh.y*.5?.3:0.,0.,0.)-vec4(.2,.15,0.,0.),gz,1.); if(scr>0.){ body*=.5; Surf s=Surf(vec3(.05),N,.8,1.); lit(vec3(.045)+body*.0,N,.75,0.,.8,0.); gl_FragColor.rgb+=body*.9; return; } pane(body,n,N,vec3(.95,1.,.98),1.2); return; }
+    vec3 n=tilt(N,T,B,r+vec4(q.y>wh.y*.5?.4:0.,q.y>wh.y*.5?.3:0.,0.,0.)-vec4(.2,.15,0.,0.),gz,1.); if(scr>0.){ body*=.5; Surf s=Surf(vec3(.05),N,.8,1.); lit(vec3(.045)+body*.0,N,.75,0.,.8,0.); gl_FragColor.rgb+=body*.9; return; } pane(body,n,N,vec3(.95,1.,.98),1.2); gF0=.04; return; }
   float metal=0., ao=1., glow=0.; vec3 em=vec3(0.); Surf s;
   if(slot==2&&(vS.w>>24u&1u)!=0u) s=solid(0,p,vec3(0.));
   else if(slot==2) { s=plain(p,4.,tint,.5,.5); s.c*=.9+.12*m_vno(p*vec2(9.,3.),sd*50.); f_coat(s,p,p.y,sd,max(length(fwidth(p)),1e-4),.35); }
