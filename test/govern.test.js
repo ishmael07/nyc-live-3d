@@ -1,7 +1,8 @@
 // The picture that follows the card, played with cards and pages of all kinds: a screen that turns 60, 120 or 144 times a second, pictures that take so long on the card and so long on the page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUNGS, createGovernor, turnOf, work } from '../src/walk/gfx/govern.js';
+import { readFileSync } from 'node:fs';
+import { CUTS, RUNGS, createGovernor, turnOf, work } from '../src/walk/gfx/govern.js';
 /** card: ms of a picture at rung 2 of high (all of it at 0.65 of the lines); page: ms on the main thread; both numbers or (seconds) => number. timers: does the browser tell what the card does? */
 function play({ rungs = RUNGS.high, start = 2, top = 2, hz = 60, card = 8, page = 4, secs = 30, timers = true, waits = false, told = 1, seed = 3, noise = 0.08 } = {}) {
   let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1, T = 1000 / hz, log = [], said = [], gov = createGovernor({ rungs, start, top, told: (w) => said.push(w) }); let t = 1000, free = 0, shown = 1000; gov.begin(1000); const f = (v, x) => (typeof v === 'function' ? v(x) : v);
@@ -44,3 +45,4 @@ test('a device that needs a third of a second for a picture gets the lightest on
   const said = [], g = createGovernor({ rungs: RUNGS.high, start: 5, top: 2, told: (w) => said.push(w) }); let t = 1000; g.begin(t); for (let i = 0; i < 60; i++) { g.tick((t += 330)); g.did(20); if (i === 20) assert.equal(g.rung, RUNGS.high.length - 1); } assert.deepEqual(said, ['slow']);
   const h = createGovernor({ rungs: RUNGS.high, start: 2, top: 2 }); t = 1000; for (let i = 0; i < 900; i++) { h.tick((t += i % 50 === 9 ? 700 : 16.7)); h.did(5); } assert.equal(h.rung, 2); assert.equal(h.gear, 1);
 });
+test('every extra of the picture has a rest of its own, and all of them rest on the lowest rung of high', () => { const src = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'), soft = /const soft = \{([^}]*)\}/.exec(src)[1].match(/\w+(?=:)/g), last = RUNGS.high.at(-1)[1]; assert.ok(soft.length >= 6); for (const k of soft) assert.ok(CUTS[k] >= 1 && CUTS[k] <= last, `${k}: ${CUTS[k]}`); for (const k of ['planar', 'near', 'lamps']) assert.ok(new RegExp(`soft\\.${k}\\b`).test(src), `${k} is asked for`); });
