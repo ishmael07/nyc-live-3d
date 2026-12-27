@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { clearAhead, best, createBeams, lampsOf, warm, BRAKE, TAIL } from '../src/walk/gfx/beams.js';
 import { NIGHT, whoStands } from '../src/walk/gfx/lamplight.js';
 import { createLamps, frontOf } from '../src/walk/lamps.js';
+import { readFileSync } from 'node:fs';
+import { GLOW } from '../src/walk/gfx/passes.js';
 
 const car = (x, y, h, o = {}) => ({ x, y, h, z: 0, t: 0, v: 8, brake: 0, id: 1, len: 4.9, w: 1.84, ...o }), ROW = [2.33, 0.66, 0.66, -2.44, 0.7, 0.88];
 test('the light of a car ends at the next one in its way, not at one beside it or behind it', () => {
@@ -20,4 +22,8 @@ test('the nearest cars shine on everything, the others on the road; parked ones 
 });
 test('the lamps of a real model come from its table', () => {
   const L = lampsOf({ size: [5, 1.9, 1.5], plates: [[[2.5, 0, 0.5], 0], [[-2.45, 0, 0.6], 0]], boxes: { head: [0.62, 1.0, 0.63, 1.02], tail: [0.42, 0.8, 0.6, 0.92] } }); [2.38, 0.81, 0.825, -2.33, 0.61, 0.76].forEach((v, i) => assert.ok(Math.abs(L[i] - v) < 1e-9, `${i}: ${L[i]}`)); assert.equal(lampsOf({ size: [5, 2, 1] }), null); assert.equal(lampsOf(null), null);
+});
+test('light in the fog hangs at the lamp on a hill as well, and none of it stands in a road tunnel', () => {
+  const G = GLOW.replace(/\/\/[^\n]*/g, ''), view = readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); for (const [p, z] of [['p', 'uLz'], ['a', 'uCz']]) assert.ok(G.includes(`vec3 o=${p}.xyz-uEyeW; o.z+=${z}[i];`), `${z}: how much higher the ground lies there`);
+  assert.ok(!/-uEyeW\.z\/v\.z/.test(G), 'a street that falls away goes on below the ground under the eye'); assert.match(view, /u\.uLz\.value\[i\] = i < W\.uLn\.value \? on \* \(hills\.h\(p\.x, p\.y\) - h0\)/); assert.match(view, /const haze = [^;]*\(1 - eyeDepth\(api\.tube, cam\.position\)\)/);
 });

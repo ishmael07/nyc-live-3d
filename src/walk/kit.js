@@ -1,6 +1,7 @@
 // Small modelling kit: boxes, tubes and turned shapes collected into one geometry. Colour, roughness, metal and glow live in the vertices, so one material does for all.
 import * as THREE from 'three';
 import { shade } from './shade.js';
+import { grime } from './car-decals.js';
 
 const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
 export class Kit {
@@ -31,11 +32,17 @@ export class Kit {
 }
 /** The material for everything made with the kit. `glow` is a shared uniform: how much lamps are on. */
 export const GLOW = { value: 0 };
+/** What stands outdoors is not clean: dust in clouds, streaks that run down, specks; more of it near the ground. Colour and polish change, by one look into the small picture of dirt the cars have (car-decals.js); high and ultra only (TWO), nothing that shines by itself. In the measures of the thing itself, so that it goes with what moves. */
+const DIRT = `
+#ifdef TWO
+ { vec4 dg=texture2D(uDirt,vec2(vKp.x*.61+vKp.y*.47,vKp.z*.43+vKp.y*.11)); float lo=1.-smoothstep(.0,.9,vKp.z), dk=clamp((smoothstep(.40,.74,dg.r)*.55+smoothstep(.38,.72,dg.g)*.55+dg.b*.5)*(.55+.75*lo),0.,1.)*(1.-min(1.,vKit.z*4.)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.62+vec3(.018,.016,.013),dk*.6); roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.78),dk*.75); }
+#endif
+`;
 export function kitMaterial(o = {}) {
-  const { extra, ...rest } = o, m = new THREE.MeshStandardMaterial({ vertexColors: true, ...rest });
-  /*hill:stand*/ m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit; uniform float uGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vKit.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow;'); extra?.(s); };
-  m.customProgramCacheKey = () => `kit${extra || ''}`; return shade(m, { wet: 0.5, up: true });
+  const { extra, thru = 0, dirt = !extra && !o.map, ...rest } = o, m = new THREE.MeshStandardMaterial({ vertexColors: true, ...rest });
+  /*hill:stand*/ m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; if (dirt) s.uniforms.uDirt = { value: grime() }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 kit; varying vec3 vKit;${dirt ? ' varying vec3 vKp;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvKit=kit;${dirt ? ' vKp=position;' : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKit; uniform float uGlow;${dirt ? ' varying vec3 vKp; uniform sampler2D uDirt;' : ''}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vKit.x;').replace('#include <metalnessmap_fragment>', `float metalnessFactor=vKit.y;${dirt ? DIRT : ''}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow;'); extra?.(s); };
+  m.customProgramCacheKey = () => `kit${dirt ? 'dirt' : ''}${extra || ''}`; return shade(m, { wet: 0.5, up: true, thru });
 }
 /** What the camera can see, as a wedge on the ground a little wider than the picture. `v` counts up when the view has turned or moved so far that lists filled from it are out of date; what stands close by is always in, for its shadow. */
 export function createGaze({ near = 34, turn = 0.2, step = 4 } = {}) {

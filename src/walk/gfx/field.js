@@ -55,7 +55,7 @@ function joints(T, a, b, f) {
 // The share of a box: F = 1/(2 pi) * sum over the edges of its outline of (angle of the edge) * (normal of the plane through the edge and the point). Sides turned to the point show their upper edge, sides turned
 // away the lower one, so that a box in the air shows its bottom. If it stands on another box (vC.w: how much of its bottom that one hides), the two together hide what they cover both only once. The whole vector and not only its upward part is kept: it says at once how much an upright face loses.
 const VS = 'attribute vec4 aA, aB, aC; uniform vec3 uAt; varying vec2 vP; flat varying vec4 vA, vB, vC; void main(){ vec2 q=position.xy*(aB.xy+aC.z); vP=q; vA=aA; vB=aB; vC=aC; vec2 w=aA.xy+vec2(aA.z*q.x-aA.w*q.y,aA.w*q.x+aA.z*q.y); /*hill:none*/gl_Position=vec4((w-uAt.xy)*uAt.z,0.,1.); }';
-const FS = /* glsl */ `precision highp float; varying vec2 vP; flat varying vec4 vA, vB, vC;
+const FS = /* glsl */ `precision highp float; uniform vec2 uRim; varying vec2 vP; flat varying vec4 vA, vB, vC;
 float arc(float x, float s2){ float y=abs(x), g=1.570661+y*(-.99217+y*(.711311+y*(-.400932+y*.111266))); return x<0.?3.1415927*inversesqrt(max(s2,1e-12))-g:g; } // angle over sine of two directions, from their cosine (and the square of the sine): a fit, 0.0001 off at most
 vec3 ed(vec3 a, vec3 b){ vec3 c=cross(a,b); return c*arc(dot(a,b),dot(c,c)); }
 float turn(vec2 a, vec2 b){ a=normalize(a); b=normalize(b); float s=a.x*b.y-a.y*b.x; return s*arc(dot(a,b),s*s); }
@@ -64,13 +64,13 @@ void main(){ vec2 h=vB.xy, p=vP, o=max(abs(p)-h,0.)/vC.z; float t=dot(o,o); if(t
   vec3 s0=ed(a0,a1), s1=ed(a1,a2), s2=ed(a2,a3), s3=ed(a3,a0), f=(n.x?ed(b0,b1):s0)+(n.y?ed(b1,b2):s1)+(n.z?ed(b2,b3):s2)+(n.w?ed(b3,b0):s3);
   if(n.x!=n.y) f+=n.x?ed(b1,a1):ed(a1,b1); if(n.y!=n.z) f+=n.y?ed(b2,a2):ed(a2,b2); if(n.z!=n.w) f+=n.z?ed(b3,a3):ed(a3,b3); if(n.w!=n.x) f+=n.w?ed(b0,a0):ed(a0,b0);
   if(vC.w>.01){ float a=any(n)?0.:6.2831853; if(n.x) a+=s0.z-turn(c0,c1); if(n.y) a+=s1.z-turn(c1,c2); if(n.z) a+=s2.z-turn(c2,c3); if(n.w) a+=s3.z-turn(c3,c0); f=(f-vC.w*(s0+s1+s2+s3))/max(.02,1.-vC.w*a*.1591549); } // less its bottom; a: what the box below covers
-  t=1.-t*t; f*=.1591549*vC.x*t*t; float F=clamp(f.z,0.,.985); if(F<=0.) discard; float e=-log(1.-F); f.xy*=e/F; gl_FragColor=vec4(vA.z*f.x-vA.w*f.y,vA.w*f.x+vA.z*f.y,e*vC.y,e); }`;
+  t=1.-t*t; f*=.1591549*vC.x*t*t; float F=clamp(f.z,0.,.985); if(F<=0.) discard; float e=-log(1.-F); if(vB.z<.05){ float k=max(0.,1.-length(max(abs(p)-h,0.))/uRim.y); e+=uRim.x*min(1.,vC.x*1.5)*k*k*smoothstep(.02,.08,vB.w); } f.xy*=e/F; gl_FragColor=vec4(vA.z*f.x-vA.w*f.y,vA.w*f.x+vA.z*f.y,e*vC.y,e); }`;
 
 export const FIELD_MAX = 640; const now = () => performance.now();
 /** paint(material, region [x, y, w, h] in points, mesh or null = whole region): draws into the picture that gfx/blocks.js keeps. */
 export function createField({ low }) {
   const R = low ? [10, 40] : [13, 48], sets = R.map((half, i) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const max = FIELD_MAX, B = ['aA', 'aB', 'aC'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0; const mesh = new THREE.Mesh(g, null); mesh.frustumCulled = false; return { half, g, B, A: B.map((a) => a.array), max, n: 0, x: 0, y: 0, mesh, thin: 0 }; });
-  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: { uAt: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, toneMapped: false }); for (const s of sets) s.mesh.material = mat;
+  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: { uAt: { value: new THREE.Vector3() }, uRim: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, toneMapped: false }); for (const s of sets) s.mesh.material = mat;
   const kinds = BOXES, none = []; let work = null, left = 0;
   /** The boxes of a model (key: its geometry) or of one kind of street thing (key: the kind, o: the mesh that draws them all). They are worked out once, for at most `ms` in a frame; until then it hides nothing. */
   function boxesOf(key, o, list) {
@@ -131,9 +131,9 @@ export function createField({ low }) {
   }
   const HB = [0, 0, 0, 0, 0, 0, 1, 0];
   return {
-    sets, mat, /** milliseconds in a frame for new models */ ms: 1,
+    sets, mat, /** The last hand's breadth around whatever stands on the ground (soles, tyres, bins): how much darker, over how many points of the near picture. A box ends where it ends, a real sole is dirty, bent and pressed on: without this line people seem to float in shade, and a phone has nothing else to draw it with (the others: GTAO in passes.js). */ rim: low ? [1.5, 2.2] : [1.1, 2.4], /** milliseconds in a frame for new models */ ms: 1,
     /** Lists what stands around the picture i whose middle lies near x, y, n = its points along a side. */
-    aim(i, list, x, y, n) { const s = sets[i], p = (2 * s.half) / n; if (!i) { left = this.ms; if (work && ++work.old > 90) work = null; /* its owner is gone */ } s.x = Math.round(x / p) * p; s.y = Math.round(y / p) * p; s.thin = i ? p * 0.55 : 0; gather(s, list); mat.uniforms.uAt.value.set(s.x, s.y, 1 / s.half); mat.uniformsNeedUpdate = true; return s; },
+    aim(i, list, x, y, n) { const s = sets[i], p = (2 * s.half) / n; if (!i) { left = this.ms; if (work && ++work.old > 90) work = null; /* its owner is gone */ } s.x = Math.round(x / p) * p; s.y = Math.round(y / p) * p; s.thin = i ? p * 0.55 : 0; gather(s, list); mat.uniforms.uAt.value.set(s.x, s.y, 1 / s.half); mat.uniforms.uRim.value.set(i ? 0 : this.rim[0], p * this.rim[1]); mat.uniformsNeedUpdate = true; return s; },
     dispose() { for (const s of sets) s.g.dispose(); mat.dispose(); },
   };
 }
