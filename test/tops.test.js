@@ -116,6 +116,10 @@ test('a plate that reaches beyond the end of its wall has true metres on it ever
   const u = (M, dx) => { M.uv.a.fill(0); FRONTS.rows(M, { row: 0, holds: [], top: 0, b: {} }, { ax: 0, ay: 0, tx: 1, ty: 0, L: 6, top: 20, g: 0 }, { over: 16, h: 10, out: 0.2, dx }); let least = 1e9, most = -1; for (let i = 0; i < 4; i++) { const x = M.pos.a[i * 4] / 50, v = M.uv.a[i * 2] / 100; least = Math.min(least, v - x); most = Math.max(most, v - x); } return [least, most]; };
   return import('../src/walk/city/walls.js').then(({ FarMesh }) => { for (const dx of [0, -20, 8]) { const [a, b] = u(new FarMesh(), dx); assert.ok(b - a < 0.03, `${dx}: ${a} to ${b}`); } });
 });
+test('St. John the Divine: nothing stands before its rose, no window of the plain wall shows beside it, and no spire is higher than its gable', () => {
+  const F = KNOWN[1082706].front, all = (k) => F.filter(([q]) => q === k).map(([, o]) => o), C = all('cathedral')[0], L = 18.3, X = L * (C.at - 0.5), G = all('gable')[0]; assert.ok(all('rows')[0].h > C.y + C.rose, 'plain stone up to the parapet');
+  for (const o of all('tower')) for (const [x] of o.at) { if ((o.y0 || 0) < C.y + C.rose) assert.ok(Math.abs(x - X) > C.rose + o.r, `a pier at ${x} before the rose`); assert.ok(o.h + o.cap < G.y + G.h - 5, `a spire of ${o.h + o.cap} m`); }
+});
 
 test('Two Manhattan West is one plain shaft of glass, 285 m as the city has it: it wore the steps and the three blades of 425 Park Avenue, a mile away', () => {
   assert.equal(KNOWN[1089694].H, 285); assert.ok(!KNOWN[1089694].steps && !KNOWN[1089694].top); assert.ok(KNOWN[1036505] && !KNOWN[1036505].steps, '425 Park keeps the steps of its survey');
