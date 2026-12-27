@@ -66,7 +66,7 @@ export const BODIES = [[4.9, 1.86, 1.45, 0.98, -1.75, 0.94, 0.95, 0.62], [4.62, 
 export const PAINT = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x0b0c0d, 0x101113, 0x15161a, 0x0b0c0d, 0x0b0c0d, 0xd4d6d6, 0xe3e4e3, 0xdcdcd9, 0xe3e4e3, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x55141a, 0x7c1a1c, 0x2c3b34, 0xdcdcd9, 0x0b0c0d, 0xf5ad05, 0x7fb539];
 /** What light does to a car, near and far: it asks for alb, N, R, fres, dist, top (it looks up) and gl (glass). */
 const CAR_LIGHT = /* glsl */ `float nl=max(dot(N,uSun),0.), sh=nl>0.?shadowAt(vW+N*.4,.0008):0.; vec3 sky=mix(uFog,uSky,smoothstep(0.,.6,R.z));
-  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.52:.20);
+  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.40:.18);
   vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+vec3(1.,.87,.70)*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
   col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col*uOpacity,1.);
   #include <colorspace_fragment>
@@ -128,7 +128,12 @@ const geo = (P, idx, more = {}) => { const g = new THREE.BufferGeometry(); g.set
 export const CARN_VS = /* glsl */ `
 varying vec3 vW, vN, vC; varying float vGl;
 void main(){
-  vec4 p=modelMatrix*instanceMatrix*vec4(position,1.); mat3 m=mat3(instanceMatrix); vW=p.xyz; vN=m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))); vec3 o=(modelMatrix*instanceMatrix[3]).xyz; vC=vec3(.3); vGl=0.;
+#ifdef USE_INSTANCING
+  mat4 I=instanceMatrix;
+#else
+  mat4 I=mat4(1.);
+#endif
+  vec4 p=modelMatrix*I*vec4(position,1.); mat3 m=mat3(I); vW=p.xyz; vN=m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))); vec3 o=(modelMatrix*I[3]).xyz; vC=vec3(.3); vGl=0.;
 #ifdef TRIM
   vC=color; vGl=step(.025,color.b)*step(color.r,.02);
 #else

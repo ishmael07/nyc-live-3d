@@ -214,7 +214,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function start(ctx) {
     ready = true; gl = ctx.renderer.getContext();
     // compile every shader up front instead of at the moment it is first seen
-    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, twigMat, ...Object.values(K.mat)]) warm.add(new THREE.Mesh(g, m)); ctx.renderer.compile(warm, ctx.camera);
+    const warm = new THREE.Scene(), g = new THREE.PlaneGeometry(); for (const m of [solid, glassy, pre, twigMat, ...Object.values(K.mat)]) { const one = m === K.mat.near || m === K.mat.trim ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m); if (m === K.mat.near) one.setColorAt(0, new THREE.Color()); warm.add(one); } // as they are drawn later: a program that cannot be built makes the walk mode think the graphics card is too weak ctx.renderer.compile(warm, ctx.camera);
     if (wantWater && map.getLayer('water-anchor')) { waterLayer = createWater({ env, dataUrl }); waterLayer.eye = [0, 0, 1e4]; setTimeout(addWater, 0); }
   }
   // height scale (tiles rise with the zoom) and alpha of one mesh group
