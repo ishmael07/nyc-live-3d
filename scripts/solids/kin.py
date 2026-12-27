@@ -26,10 +26,13 @@ def rows_of(F, J, L, tx, ty, O=None, mend=None):
         return i
     for i, j in zip(p[f].tolist(), q[f].tolist()): up[root(i)] = root(j)
     g = {}; [g.setdefault(root(i), []).append(i) for i in set(p[f].tolist()) | set(q[f].tolist())]; h = np.array(h, float); fix = {}
+    odd = lambda v, nf: abs(v / nf - 3.4)      # metres per storey away from what is usual
     for m in g.values():
         if len(m) < 5: continue
         m = np.array(m); v = float(np.median(h[m])); s = float(np.median(lot['nf'][m])); t = np.median(y[m])
-        for i in m[(np.abs(h[m] - v) >= 2) & (lot['ya'][m] < 1950) & (np.abs(lot['nf'][m] - s) < .6) & (y[m] == t) & (np.abs(b['year'][m] - t) <= 3)]: fix[int(i)] = v; h[i] = v
+        for i in m[(np.abs(h[m] - v) >= 2) & (lot['ya'][m] < 1950) & (np.abs(lot['nf'][m] - s) < .6) & (y[m] == t) & (np.abs(b['year'][m] - t) <= 3)]:
+            nf = float(lot['nf'][i])      # only a house, and only where its own height cannot be: 11.7 m for two storeys among sisters of 8.6
+            if 0 < nf <= 3.6 and not 2.7 < h[i] / nf < 4.6 and odd(v, nf) < odd(h[i], nf): fix[int(i)] = v; h[i] = v
     dy, dh, dw = np.abs(y[p] - y[q]), np.abs(h[p] - h[q]), np.abs(w[p] - w[q]); one = c[p] == c[q]; wall = near & ((dy == 0) | (dy <= 3) & one) & (dh <= 1) & (dw <= 1); drive = ~near & home[p] & one & (dy == 0) & (dh <= .6) & (dw <= .6) & (~(free[p] & free[q]) | (y[p] >= 1936)); f = wall | drive
     up = list(range(n))
     def root(i):

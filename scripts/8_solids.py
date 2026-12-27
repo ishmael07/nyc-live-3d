@@ -4,7 +4,7 @@
 Shape and height from the city's footprints and the 2017 lidar (scripts/solids/roofs.py), kind, storeys, materials, shops, names, fire escapes, stoops, tanks from the city's lists. Run 6_city_data.py, scripts/solids/fetch.py and scripts/solids/survey.py first,
 then roofs.py for the tiles that should get their real roofs; without them a building is a plain box, or keeps the old city's shape when that is the better one (flag 14).
 Usage: 8_solids.py [m|x|all] [lng0 lat0 lng1 lat1]      or: 8_solids.py new   (only what newer.py changes)      or: 8_solids.py bronx|brooklyn|queens|staten   (a file of its own for a borough with measured roofs, taken out of solids-x).   env JOBS (2), OUT (folder), TILES ("9645_12329 9668_12323": only these; what reaches in from next door comes from the records of the last run, .cache/solids/rec). Bytes: scripts/solids/pack.py, rules: rules.py and tones_in.py."""
-import collections, multiprocessing as mp, os, sys
+import collections, multiprocessing as mp, os, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solids'))
 from common import *
 from pmtiles.reader import Reader, MmapSource
@@ -16,10 +16,19 @@ ICONS = {int(r['bin']) for r in json.load(open(f'{ROOT}/src/city/icons.json'))['
 
 # ------------------------------------------------------------------ the old city (buildings-low, buildings-tall): what stands there today
 OLD = [(12, 40000, 'buildings-tall.pmtiles'), (13, 32768, 'buildings-tall.pmtiles'), (15, 16384, 'buildings-low.pmtiles')]; _r, _o = {}, {}
+# the files of the map have the houses since 2017 in them now (map_view.py). What stood there before is asked here, so it takes the first version, else new houses are taken for old ones and stand twice or on the lot next door:
+def old_city(d=f'{ROOT}/.cache/old-city/'):
+    for f in ('buildings-low.pmtiles', 'buildings-tall.pmtiles'):
+        if os.path.exists(d + f): continue
+        q = subprocess.run(['git', '-C', ROOT, 'show', f'7be76c9:public/data/map/{f}'], capture_output=True)
+        if q.returncode or len(q.stdout) < 1e6: print('WARNING: the first version of', f, 'is not in this copy of the repository (a shallow one?). The map of today is read in its place: some twenty new houses will stand wrong', flush=True); return MAP
+        os.makedirs(d, exist_ok=True); open(d + f + '.t', 'wb').write(q.stdout); os.replace(d + f + '.t', d + f)
+    return d
+OLD_CITY = old_city()
 def old_tile(l, x, y):
     if (l, x, y) in _o: return _o[l, x, y]
     z, ext, f = OLD[l]
-    if f not in _r: _r[f] = Reader(MmapSource(open(MAP + f, 'rb')))
+    if f not in _r: _r[f] = Reader(MmapSource(open(OLD_CITY + f, 'rb')))
     d = _r[f].get(z, x, y); out = []
     if d:
         d = gzip.decompress(d); p = 0; n2 = 2 ** z; size = 1 / n2 / MPM; X0, Y0 = (x / n2 - OX) / MPM, -((y + 1) / n2 - OY) / MPM
