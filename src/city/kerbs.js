@@ -104,9 +104,9 @@ attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform 
 void main(){
   q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
-  float r=mix(mix(16.,19.,wide),11.,park)*(position.z>.5?.50:1.); vA=uLit.y*mix(mix(.64,.57,wide),.46,park)*(position.z>.5?1.38:1.); // two rounds, one in the other: as much again falls right below the lamp, where snow and road are bright
+  float r=mix(mix(20.,23.,wide),12.,park)*(position.z>.5?.45:1.); vA=uLit.y*mix(mix(.58,.52,wide),.46,park)*(position.z>.5?1.2:1.); // they run into each other along the street, as on foot // two rounds, one in the other: as much again falls right below the lamp, where snow and road are bright
 #ifndef HQ
-  r*=.62; vA*=1.4; // a phone: one round only, and the pools do not lie on top of each other
+  r*=.50; vA*=1.55; // a phone: one round only, and the pools do not lie on top of each other
 #endif
   if(k>2.5){ r=44.; vA=uLit.y*.36; vC=vec3(.95,.93,1.); } // a wall of screens: screens.js
   vec3 p=o+vec3(position.xy*r,.12);
