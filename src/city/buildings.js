@@ -23,8 +23,8 @@ const LEVELS = [
   { from: 10.2, full: 11 }, { from: 12.2, full: 13 }, { from: 13.9, full: 14.5, kerbs: 'kerbs.pmtiles' },
 ].map((l, i) => ({ ...l, z: SIZES[i].z, extent: SIZES[i].extent, file: 'houses.pmtiles' }));
 const Q = {
-  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 3000, maxTrees: 16, cars: 1700, fine: 1300, twigs: 420, upload: 1.6e6, hq: true },
-  low: { shadow: 1024, r: [26000, [2200, 5200, 1.7], [600, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, hq: false },
+  high: { shadow: 2048, r: [40000, [3500, 11000, 3], [1500, 4200, 2.4]], max: [40, 24, 44], cache: 110, trees: 3000, maxTrees: 16, cars: 1700, fine: 1300, twigs: 420, upload: 1.6e6, workers: 2, hq: true },
+  low: { shadow: 1024, r: [26000, [2200, 5200, 1.7], [600, 1400, 1.2]], max: [24, 10, 8], cache: 44, trees: 520, maxTrees: 4, cars: 420, fine: 500, twigs: 110, upload: 0.7e6, workers: 1, hq: false },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -33,9 +33,6 @@ const byDist = (a, b) => (a.want ? a.d * 0.85 : a.d) - (b.want ? b.d * 0.85 : b.
 /** White streets light the walls from below: so much more light comes back from the ground when snow lies all over (0.75 of it instead of 0.2, as in src/walk/gfx/volume.js; about half of the ground lies in the sun), and it is no longer brown. */
 export const SNOWLIT = [0.56, 0.57, 0.60]; const tone = new THREE.Color();
 const FADE = 0.45, SHADOW_FADE = 0.35, OPACITY_MS = 350, SLICE = 1 << 18; // seconds, seconds, ms, bytes
-
-/** How many threads put the houses together. A tile takes about four times as long as in the plain city before: a phone with four cores or more has two of them at it, or the city it opens with would come later than it did. */
-export const workersFor = (q, cores = 4) => (q.hq ? Math.max(2, Math.min(4, cores >> 1)) : cores >= 4 ? 2 : 1);
 
 export function createBuildings({ map, env, quality = 'high', season = 'auto', water = true, dataUrl = base() }) {
   const q = Q[quality] || Q.high;
@@ -76,7 +73,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   // ---------------------------------------------------------------- tiles
   // `list` holds a record for every tile in range (loaded or not); `tiles` finds one by its number.
   const tiles = new Map(), list = [], cand = [[], [], []], todo = [], old = [], marks = []; let nextId = 1, inflight = 0, shadowDirty = true, frame = 0, loaded = 0, treesMoved = true, carTiles = 0; let trees = true;
-  const workerN = workersFor(q, navigator.hardwareConcurrency || 4), workers = []; const pending = new Map();
+  const workerN = q.hq ? Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)) : q.workers, workers = []; const pending = new Map();
   for (let i = 0; i < workerN; i++) { const w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' }); w.onmessage = onTile; workers.push(w); }
   workers[workers.length - 1].postMessage({ marks: true });
   function onTile({ data }) {

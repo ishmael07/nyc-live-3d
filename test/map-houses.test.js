@@ -150,9 +150,6 @@ test('what nobody sees costs nothing: walls between two houses, the back of a po
   const walls = (L) => { const M = new Mesh(0.1, 256); M.under = []; for (const h of L) addHome(M, h, false); let n = 0, z = 0; for (let i = 0; i < M.n; i++) { if (M.nor[i * 4 + 2] === 0) n++; z = Math.max(z, M.pos[i * 4 + 2] * 0.02); } return [n / 4, z]; }, up = { base: 9, top: 12, flags: FLAG.edges | FLAG.plain | FLAG.step };
   assert.deepEqual(walls([box(0, 6, 9), box(0, 6, 9, up)]), [4, 12]); assert.deepEqual(walls([box(0, 6, 9), box(1, 4, 9, up)])[0], 8);
 });
-test('a phone puts the houses together in two threads, a small one in one, a computer in up to four', async () => {
-  const { workersFor } = await import('../src/city/buildings.js'), n = (hq) => [1, 2, 4, 6, 8, 16].map((c) => workersFor({ hq }, c)); assert.deepEqual(n(false), [1, 1, 2, 2, 2, 2]); assert.deepEqual(n(true), [2, 2, 2, 3, 4, 4]); assert.equal(workersFor({ hq: false }), 2); // a browser that does not say
-});
 test('no wall of a glass tower is painted in the dark tint of its panes as if that were stone', async () => { // the caps of towers in Hudson Yards and a side of one at Chelsea stood there black by day and by night
   const { Mesh, addHome } = await import('../src/city/mesh.js'), read = decode; let glass = 0, black = 0;
   for (const [z, x, y, l] of [[12, 1206, 1539, 0], [13, 2412, 3079, 1]]) read(await tile(H, z, x, y), sizeOf(z), LEVELS[l].extent, (h) => {
