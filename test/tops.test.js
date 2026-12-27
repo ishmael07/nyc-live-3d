@@ -2,6 +2,7 @@
 import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { row } from './fixtures/forms.mjs';
 const { KNOWN, GRIDS, amend, gridOf, leanAt } = await import('../src/walk/city/skin/known.js');
 const { TOPS, FRONTS, plainTops, arch } = await import('../src/walk/city/skin/tops.js');
@@ -56,4 +57,7 @@ test('the box of a house holds what hangs on it: the bridge of the Copper would 
 });
 test('openings that known.js cuts into a wall lie inside the real wall: one that reached over the edge tore the front of Citigroup Center', () => {
   const sides = { 1036474: { 209: 46.3, 299: 42.2 }, 1035769: { 119: 61.6 } }; for (const [bin, L] of Object.entries(sides)) for (const [, o] of KNOWN[bin].front) for (const [x, w] of o.gates) assert.ok(L[o.face] * x - w / 2 > 0.1 && L[o.face] * x + w / 2 < L[o.face] - 0.1, `${bin} ${o.face}: ${x}`);
+});
+test('the picture from afar knows the dark of an opening: it took the wall for it, and the recess of Citigroup Center was a blank sheet of metal', () => {
+  const src = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), far = src.slice(src.indexOf('const FAR_FS'), src.indexOf('const NEAR_FS')); assert.match(far, /slot==8\) s=Surf\(vec3\(\.0/);
 });
