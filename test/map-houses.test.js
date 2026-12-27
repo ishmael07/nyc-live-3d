@@ -48,6 +48,10 @@ test('the skyline costs no more triangles than the plain blocks that stood there
   const of = async (z, l, L, low) => { let n = 0; for (const [x, y] of L) n += build(new Uint8Array((await H.getZxy(z, x, y)).data), { size: sizeOf(z), extent: LEVELS[l].extent, low }).mesh.cells.at[256] / 3; return n; };
   assert.ok(await of(12, 0, [[1206, 1539]], false) < 232000); assert.ok(await of(12, 0, [[1206, 1539]], true) < 150000); assert.ok(await of(13, 1, [[2412, 3079], [2412, 3078]], false) < 300000); assert.ok(await of(13, 1, [[2412, 3079], [2412, 3078]], true) < 185000);
 });
+test('a tower whose top slants keeps its windows up to there', async () => { // 11 Times Square: 40 by 60 m, eaves at 80 m, top at 200 m
+  const { Mesh, addHome } = await import('../src/city/mesh.js'), M = new Mesh(0.1, 256); M.under = []; addHome(M, { rings: [[0, 0, 40, 0, 40, 60, 0, 60]], edges: [0, 0, 0, 0], type: 17, style: 3, flags: FLAG.edges | FLAG.plain, shape: 7, wall: [29, 38, 47], side: [29, 38, 47], trim: [90, 90, 90], corn: [90, 90, 90], roof: [90, 90, 90], kind: 0, first: 0, storey: 0, start: 0, g: 5, t: 4, up: 0, bays: 0, seed: 7, par: 0.3, base: 0, top: 200, ang: 0, things: [], wings: [{ box: [0, 0, 40, 60], eave: 80, planes: [[0, 1, 80]] }] }, false);
+  let walls = 0, bare = 0; for (let i = 0; i < M.n; i++) if (M.nor[i * 4 + 2] === 0) { walls++; if ((M.look[i * 4 + 3] & 127) >= 64) bare++; } assert.ok(walls > 16); assert.equal(bare, 0, `${bare} of ${walls} corners of its walls are bare`);
+});
 test('every wall and roof is wound outwards, for a phone does not draw what looks away', async () => {
   for (const [z, l, L] of [[15, 2, Object.values(PLACES)], [13, 1, [[2412, 3079]]], [12, 0, [[1206, 1539]]]]) for (const [x, y] of L) {
     const m = build(await tile(H, z, x, y), { size: sizeOf(z), extent: LEVELS[l].extent, low: true }).mesh, P = m.pos, u = m.unit; let good = 0, bad = 0; for (let i = 0; i < m.ni; i += 3) {
