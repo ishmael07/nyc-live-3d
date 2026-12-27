@@ -35,7 +35,7 @@ vec3 dents(vec2 P){ vec3 o=vec3(0.); for(int i=0;i<3;i++){ float t=float(i)*1.9+
 vec3 snowTone(vec4 S, float n1, float n2, float n3){
   vec3 c=mix(vec3(.84,.865,.90),vec3(.70,.71,.73),uPack.z); c*=1.+(n1-.5)*mix(.03,.10,uPack.z); // fresh: even; coarse after some days
   c=mix(c,mix(vec3(.40,.405,.41),vec3(.62,.63,.65),smoothstep(.3,.7,n2*.6+n3*.4)),S.x*.80); // trodden: grey, whiter where the crust has broken
-  c=mix(c,mix(vec3(.55,.56,.58),vec3(.74,.75,.77),n2*.5+n3*.5),S.y*.6); // broken by plough and shovel: lumps
+  c=mix(c,mix(vec3(.50,.545,.60),vec3(.75,.76,.77),n2*.5+n3*.5),S.y*.6); // broken by plough and shovel: lumps, blue in the depth between them
   float soot=smoothstep(.95,.25,n2*.45+n3*.35+n1*.2+(1.-S.z)*.62-.06); c=mix(c,mix(vec3(.105,.098,.088),vec3(.23,.22,.205),n3),soot*S.z*.92); // sand, salt and soot stay on top as it melts
   return mix(c,c*vec3(.74,.75,.77),S.w); }`;
 
