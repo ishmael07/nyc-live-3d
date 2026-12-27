@@ -24,11 +24,17 @@ test('a wall behind the upper storeys of its neighbour is hidden, one above the 
   const tier = (x0, x1) => ({ ang: 0, parapet: 0, wings: [], objects: [], tiers: [{ dz: 15, parapet: 0, polys: [[{ pts: Float64Array.of(x0, 0, x0, -12, x1, -12, x1, 0), on: [-1, -1, -1, -1] }]] }] }), pair = (x0, x1) => { const a = house({ bin: 1000001, type: T('TNL'), H: 15, floors: 5, kinds: [2, 3, 0, 0], lows: [4, 0, 0, 0] }), b = house({ bin: 1000002, type: T('WBA'), H: 4, floors: 6, rings: [box(9.9, 20, 10, 12)], solid: tier(x0, x1) }); relate([a, b]); return a; };
   assert.deepEqual([pair(0, 10).kinds[0], pair(0, 10).lows[0]], [1, 19]); assert.deepEqual([pair(0, 6).kinds[0], pair(0, 6).lows[0]], [2, 4]);
 });
-test('a cottage gets a pitched roof whose ridge is the height in the record, and keeps its door and windows below it', () => {
-  let roofs = 0, porches = 0, garages = 0; for (let i = 0; i < 300; i++) for (const [H, floors] of [[4.6, 1], [5.4, 1], [6.6, 2], [8, 2]]) {
-    const b = house({ bin: 5000000 + i, H, floors, rise: (i % 5) * 0.25, year: 1905 + (i % 8) * 10, room: [2.5, 3] }), p = pitched(b, 'FRM', 90); if (p !== b) { roofs++; const [x0, y0, x1, y1] = p.solid.wings[0].box; let ridge = 0; for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 20) for (let y = y0; y <= y1 + 0.01; y += (y1 - y0) / 20) ridge = Math.max(ridge, Math.min(...p.solid.wings[0].planes.map((q) => q[0] * x + q[1] * y + q[2]))); assert.ok(Math.abs(ridge - H) < 0.15, `ridge ${ridge} instead of ${H}`); }
+/** Highest point of a pitched roof. */
+const ridgeOf = (p) => { const [x0, y0, x1, y1] = p.solid.wings[0].box; let z = 0; for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 20) for (let y = y0; y <= y1 + 0.01; y += (y1 - y0) / 20) z = Math.max(z, Math.min(...p.solid.wings[0].planes.map((q) => q[0] * x + q[1] * y + q[2]))); return z; };
+test('nobody throws dice for the roof of a house: the record says it; a garage in the yard has its ridge at the height in the record', () => {
+  let porches = 0, garages = 0; for (let i = 0; i < 300; i++) for (const [H, floors] of [[4.6, 1], [5.4, 1], [6.6, 2], [8, 2]]) {
+    const b = house({ bin: 5000000 + i, H, floors, rise: (i % 5) * 0.25, year: 1905 + (i % 8) * 10, room: [2.5, 3] }), p = pitched(b, 'FRM', 90); assert.equal(p.solid, null); assert.equal(p.H, H);
     const h = plan(b, 0, 0, 46), w = h.walls.find((q) => q.main), o = dress(h, w), k = `${b.bin} H ${H} rise ${b.rise}`; assert.ok(o.parts.some((q) => /^door/.test(q.p)), `${k}: no door`); assert.ok(o.parts.some((q) => /^(win|arch)/.test(q.p)), `${k}: no window`); if (h.wish?.porch) porches++; if (h.wish?.garage) garages++; }
-  assert.ok(roofs > 900, `${roofs} roofs`); assert.ok(porches > 400 && porches < 1000, `${porches} porches`); assert.ok(garages > 20, `${garages} garages`);
+  assert.ok(porches > 400 && porches < 1000, `${porches} porches`); assert.ok(garages > 20, `${garages} garages`);
+  let roofs = 0; for (let i = 0; i < 200; i++) { const b = house({ bin: 4200000 + i, type: T('GAR'), yard: true, floors: 1, H: 3.4, rise: 0, rings: [box(28, 40, 3.4, 6)] }), p = pitched(b, 'GAR', 20.4); if (p === b) continue; roofs++; assert.ok(Math.abs(ridgeOf(p) - 3.4) < 0.15); assert.ok(p.H > 1.8); } assert.ok(roofs > 100, `${roofs} roofs`);
+});
+test('no two full storeys in a house that is hardly higher than one: the upper one lies under the roof', () => {
+  for (const [ridge, eave, floors, want] of [[7.2, 3.6, 2, 1], [6.8, 4.4, 2, 1], [9, 6.3, 3, 2], [8.8, 5.6, 2, 2]]) { const k = (ridge - eave) / 3.75, b = house({ H: eave, floors, room: [2, 2], form: 15, solid: { ang: 0, parapet: 0, tiers: [], wings: [{ box: [0, -12, 7.5, 0], eave, planes: [[k, 0, eave], [-k, 0, eave + k * 7.5]] }], objects: [] } }), h = plan(b, 0, 0, 46); assert.equal(h.st.n, want, `${floors} storeys under an eave of ${eave} m`); assert.ok(Math.abs(ridgeOf(h.b) - ridge) < 0.3, `ridge ${ridgeOf(h.b)}`); }
 });
 test('a garage behind the house gets a driveway beside it, and the house then has none of its own', () => {
   const home = house({}), garage = house({ bin: 4000002, type: T('GAR'), floors: 1, H: 3, rise: 0, rings: [box(28.6, 40, 3.4, 6)], kinds: [0, 0, 0, 0] }), next = house({ bin: 4000003, rings: [box(33, 20, 7.5, 12)] }); relate([home, garage, next]);

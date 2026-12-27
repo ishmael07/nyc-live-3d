@@ -4,7 +4,7 @@ import { SLOT } from './parts.js';
 import { FAR, parapetOf, levelOf, winOf } from './walls.js';
 import { layout } from './grammar.js';
 import { turner, inside } from './solids.js';
-import { SMALL, slope, grow, ends, dormer } from './cottage.js';
+import { SMALL, slope, grow, ends, dormer, crest } from './cottage.js';
 import { drum, crate, block, tank, tower, skylight, fan, aerials, deck, own } from './skin/rooftop.js';
 const { max, min, abs, hypot, round, sin, cos, PI, sqrt } = Math;
 
@@ -42,6 +42,7 @@ export function roofs(M, h, ox, oy) {
     const under = (o, z) => { const [p, q] = T(o.x, o.y), x = p - ox, y = q - oy; let l = h.H; for (const [k, rs] of floor) if (k > l && k < z && inside(rs[0], x, y) && !rs.slice(1).some((g) => inside(g, x, y))) l = k; for (const g of S.objects) if (g.kind === 1 && g.top > l && g.top < z && abs(g.x - o.x) < g.w / 2 - 0.4 && abs(g.y - o.y) < g.d / 2 - 0.4) l = g.top; return l; };
     S.objects.forEach((o, i) => object(M, h, o, (x, y) => { const [p, q] = T(o.x + x, o.y + y); return [p - ox, q - oy]; }, out, under, own(b.bin, i)));
   } else plainRoof(M, h, out);
+  if (h.b.look) { crest(M, h); out.top = max(out.top, h.top); }
   if (!h.flat && !S?.wings.length) { const main = h.walls.find((w) => w.main); if (main) aerials(M, h, main, parapetOf(h, main), floor.length > 1); if (floor.length < 2) deck(M, h, rings, S?.objects.map((o) => { const [p, q] = T(o.x, o.y); return [p - ox, q - oy, max(o.w, o.d) / 2]; }) || []); }
   return out;
 }
@@ -83,15 +84,7 @@ function chimney(M, h, P, w, d, z0, z1) { if (M.low) { M.use(1); M.box(P, -w, w,
 function plainRoof(M, h, out) {
   const { type, H, R, rings, b } = h, main = h.walls.find((w) => w.main) || h.walls[0]; if (!main || h.area < 24) return; const t = [main.tx, main.ty], r0 = rings[0], ok = (x, y, m) => [[-m, -m], [m, -m], [m, m], [-m, m]].every(([u, v]) => { const px = x + u * t[0] - v * t[1], py = y + u * t[1] + v * t[0]; return inside(r0, px, py) && !rings.slice(1).some((q) => inside(q, px, py)); });
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < r0.length; i += 2) { x0 = min(x0, r0[i]); x1 = max(x1, r0[i]); y0 = min(y0, r0[i + 1]); y1 = max(y1, r0[i + 1]); } const used = [], spot = (m) => { for (let k = 0; k < 30; k++) { const x = x0 + (x1 - x0) * R(), y = y0 + (y1 - y0) * R(); if (ok(x, y, m + 0.5) && !used.some((u) => hypot(u[0] - x, u[1] - y) < u[2] + m * 1.5)) { used.push([x, y, m * 1.5]); return (u, v) => [x + u * t[0] - v * t[1], y + u * t[1] + v * t[0]]; } } return null; };
-  if (h.flat) return; if (/FRM|BRH/.test(type) && r0.length <= 16 && gable(M, h, main)) return; if (/GAR|TAX|FRM/.test(type)) { if (h.area > 120) for (let i = 0; i < min(5, h.area / 160); i++) { const P = spot(1); if (P) crate(M, P, -0.9, 0.9, -0.7, 0.7, H, H + 1.1, 1, h.row, own(b.bin, 80 + i)); } return; }
+  if (h.flat) return; if (/GAR|TAX|FRM/.test(type)) { if (h.area > 120) for (let i = 0; i < min(5, h.area / 160); i++) { const P = spot(1); if (P) crate(M, P, -0.9, 0.9, -0.7, 0.7, H, H + 1.1, 1, h.row, own(b.bin, 80 + i)); } return; }
   const n = h.st.n; if (n >= 4) { const P = spot(1.6); if (P) { bulkhead(M, h, P, 1.3, 1.9, H, H + 2.7); out.top = max(out.top, H + 2.7); } } if (n >= 6 && n < 45 && R() < 0.75 && h.area > 160) { const P = spot(2.2); if (P) { const l = 2.5 + R() * 3; out.top = max(out.top, tank(M, h.row, P, 1.95, H, H + l + 4.2, own(b.bin, 60))); } }
   if (/FED|GRK|ITL|NGQ|TOL|RWB|TNL/.test(type)) for (let i = 0; i < 2; i++) { const P = spot(0.7); if (P) chimney(M, h, P, 0.55, 0.3, H, H + 1.3 + R() * 0.5); } if (h.area > 200) for (let i = 0, k = min(9, h.area / 130); i < k; i++) { const s = 0.5 + R() * 0.9, P = spot(s); if (P) crate(M, P, -s, s, -s * 0.7, s * 0.7, H, H + 0.6 + s, 1, h.row, own(b.bin, 70 + i)); }
-}
-/** Small wooden and brick houses: a ridge from front to back or along the street. */
-function gable(M, h, main) {
-  const r = h.rings[0], t = [main.tx, main.ty], n = [-main.ty, main.tx], U = [], V = []; for (let i = 0; i < r.length; i += 2) { U.push((r[i] - main.ax) * t[0] + (r[i + 1] - main.ay) * t[1]); V.push((r[i] - main.ax) * n[0] + (r[i + 1] - main.ay) * n[1]); } const u0 = min(...U), u1 = max(...U), v0 = min(...V), v1 = max(...V), W = u1 - u0, D = v1 - v0; if (h.area < W * D * 0.8 || W > 15 || D > 24 || W < 3) return false;
-  const deep = D > W * 1.05, o = 0.35, k = h.type === 'FRM' ? 0.38 + h.R() * 0.14 : 0.3, half = (deep ? W : D) / 2 + o, rise = half * 2 * k, z = h.H - o * 2 * k, P = (u, v) => [main.ax + t[0] * u + n[0] * v, main.ay + t[1] * u + n[1] * v], S = SLOT.roof, Q = (...a) => a.map(([u, v, q]) => [...P(u, v), q]), top = z + rise + 0.05; h.par = 0; h.flat = true;
-  if (deep) { const m = (u0 + u1) / 2; M.poly(Q([u0 - o, v1 + o, z], [u0 - o, v0 - o, z], [m, v0 - o, top], [m, v1 + o, top]), S, h.row); M.poly(Q([u1 + o, v0 - o, z], [u1 + o, v1 + o, z], [m, v1 + o, top], [m, v0 - o, top]), S, h.row); for (const [v, s] of [[v0, 1], [v1, 0]]) { const a = Q([u0, v, h.H - 0.05], [u1, v, h.H - 0.05], [m, v, top - 0.1]); M.poly(s ? a : a.reverse(), SLOT.wall, h.row, FAR.keep | FAR.blank); } for (const v of [v0 - o, v1 + o]) for (const [a, b] of [[u0 - o, m], [m, u1 + o]]) { const za = a === m ? top : z, zb = b === m ? top : z, q = Q([a, v, za - 0.22], [b, v, zb - 0.22], [b, v, zb], [a, v, za]); M.poly(v < v0 ? q : q.reverse(), SLOT.trim, h.row); } }
-  else { const m = (v0 + v1) / 2; M.poly(Q([u0 - o, v0 - o, z], [u1 + o, v0 - o, z], [u1 + o, m, top], [u0 - o, m, top]), S, h.row); M.poly(Q([u1 + o, v1 + o, z], [u0 - o, v1 + o, z], [u0 - o, m, top], [u1 + o, m, top]), S, h.row); for (const [u, s] of [[u1, 1], [u0, 0]]) { const a = Q([u, v0, h.H - 0.05], [u, v1, h.H - 0.05], [u, m, top - 0.1]); M.poly(s ? a : a.reverse(), SLOT.wall, h.row, FAR.keep | FAR.blank); } M.poly(Q([u0 - o, v0 - o, z - 0.2], [u1 + o, v0 - o, z - 0.2], [u1 + o, v0 - o, z], [u0 - o, v0 - o, z]), SLOT.trim, h.row); }
-  return true;
 }
