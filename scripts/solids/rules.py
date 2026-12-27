@@ -129,7 +129,7 @@ def signs(c, y, h, nf, prox, w, fr, style):
     e, p, s = ERA4(y), prox, LOOKS[style]; q = min(11, max(5, int(h))); half = int(nf % 1 > .05); c = c if c in ('A5', 'B1', 'B2', 'B3', 'A1', 'A2') else 'A'; W = 'n' if 0 < w < 6 else 'm' if w < 7.3 else 'w'
     return f'pe{p}{e}', f'ph{p}{q}', f'eh{e}{q}', f's{s}', f'ps{p}{s}', f'f{fr}', f'pf{p}{fr}', f'ef{e}{fr}', f'h{half}', f'pg{p}{half}', f'n{min(3, int(nf + .05))}h{q}', f'c{c}', f'pc{p}{c}', f'w{W}', f'pw{p}{W}', f'x{e}{s}{fr}'
 def leans(*a):
-    """over 0: the roof is pitched. Learnt from 2,157 houses of the four outer boroughs whose roofs were read from the lidar: .84 right in places that were kept out of the learning; the shares by class alone got .66"""
+    """over 0: the roof is pitched. Learnt from 2,105 houses of the four outer boroughs whose roofs were read from the lidar: .86 right in places that were kept out of the learning; the shares by class alone got .66"""
     return PITCH.get('', 0) + sum(PITCH.get(k, 0) for k in signs(*a))
 # which way it goes: shares of (gable to the street, ridge along the street, hip), counted on the 691 pitched ones: (proximity, time, wide)
 WAY = {(1, 0, 0): (80, 12, 8), (1, 0, 1): (55, 40, 5), (1, 1, 0): (66, 22, 12), (1, 1, 1): (42, 38, 20), (1, 2, 0): (40, 8, 52), (1, 2, 1): (50, 6, 44), (1, 3, 0): (22, 8, 70), (1, 3, 1): (30, 14, 56), (2, 0, 0): (50, 10, 40), (2, 1, 0): (36, 17, 47), (2, 2, 0): (9, 7, 84), (2, 3, 0): (32, 14, 54), (3, 1, 0): (30, 70, 0), (3, 3, 0): (0, 86, 14)}
@@ -137,6 +137,10 @@ WAY = {(1, 0, 0): (80, 12, 8), (1, 0, 1): (55, 40, 5), (1, 1, 0): (66, 22, 12), 
 SLOPE = dict(old=(27, 40), conv=(17, 25), row=(14, 21), cape=(38, 45), ranch=(17, 25), col=(20, 36))
 def slope_of(y, style, s): a, z = (14, 21) if y >= 1975 else SLOPE.get(LOOKS[style], (24, 38) if y < 1946 else (17, 26)); return a + (z - a) * s
 SMALL = ('FRM', 'RWB', 'BRH', 'INF')
+def whole(nf, sloped, form, H):
+    """storeys as a whole number. The half one of 1.5 or 2.5 counts when it lies under a pitched roof (bit HALF: its windows sit in the gable); under a flat one the height decides"""
+    if nf % 1 < .05: return 2 if sloped and form == pack.FORM['CAPE'] and nf < 2 and H > 5.2 else round(nf)
+    return math.ceil(nf) if sloped or H / math.ceil(nf) >= 2.75 else max(1, math.floor(nf))
 def small_type(ty, c, y, n, prox, fr):
     """the assessor knows whether a house is of wood or of brick: that wins over what its class and year make likely"""
     if not fr or not (c[:1] in 'AB' or c in ('C0', 'C1', 'C2', 'C3', 'S0', 'S1', 'S2')) or n > 3.6 or ty not in (*SMALL, *ROWN, 'TOL', 'TNL'): return ty

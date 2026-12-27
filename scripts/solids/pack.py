@@ -9,7 +9,7 @@ What the numbers mean (z in metres above the building's own ground, which is the
   kin     seed of the row or series that one builder put up, 1-255; 0 = the house stands alone. What such a row shares is drawn from it, never from the building number
   form    kind of house within the type: FORM below, the same numbers as in src/walk/city/forms.js
   two     tone of a second wall material (0 none): it covers the wall from the ground up to `split` decimetres, `wall` is what stands above it
-  bits    1 a garage by the record, 2 it lies under the house, 4 the top storey is half a storey under the roof, 8 a church with a tower, 16 a street with wooden poles
+  bits    1 a garage by the record, 2 it lies under the house, 4 the top one of the `floors` is half a storey under a pitched roof (its windows sit in the gable), 8 a church with a tower, 16 a street with wooden poles
 These five came last: readers of before skip them, and a tile without them reads as 0"""
 from common import *
 KINDS = dict(tank=0, bulkhead=1, chimney=2, unit=3)
