@@ -1,8 +1,11 @@
 // Mesh builder shared by the tile worker and the hand-made landmarks.
-// Vertex layout (24 bytes): position Int16x4 (x, y, z, top) in tile units, wall Uint16x2 (u, length in cm),
+// Vertex layout (32 bytes): position Int16x4 (x, y, z, top) in tile units, wall Uint16x2 (u, length in cm),
 // normal Int8x4 (nx, ny, nz, seed), look Uint8x4 (r, g, b, style | shop << 5 | blank << 6),
-// own Int16x2: a point that surely lies inside the building's outline, in tile units; -32768 = belongs to no footprint (see src/walk/gfx/cut.js)
+// own Int16x2: a point that surely lies inside the building's outline, in tile units; -32768 = belongs to no footprint (see src/walk/gfx/cut.js),
+// home Uint8x4: kind of house (kinds.js) and its bits, top of the first storey in 5 cm, height of the others in 2 cm, height of the first floor in 25 cm | windows a storey << 4 (0: as many as the kind has); on a roof the second one is what it is made of; the first is 0 for landmarks and all that has no windows,
+// tint Uint16x2: colour of the trim and of the cornice, 15 bits each; the top bits: a side with every second window, a plain back
 import earcut from 'earcut';
+import { EDGE, FLAG, THING, placer } from './record.js';
 
 export const ZU = 0.02; // metres per z unit
 export const STYLE = { none: 0, row: 1, prewar: 2, glass: 3, slab: 4, ribbon: 5, house: 6, indus: 7, grid: 8, piers: 9, roof: 14, shingle: 15 };
@@ -11,14 +14,14 @@ export const SHOP = 32, BLANK = 64;
 export class Mesh {
   constructor(unit, cap = 4096) {
     this.unit = unit; this.n = 0; this.ni = 0; this.cap = cap; this.icap = cap * 2;
-    this.pos = new Int16Array(cap * 4); this.wall = new Uint16Array(cap * 2); this.nor = new Int8Array(cap * 4); this.look = new Uint8Array(cap * 4); this.own = new Int16Array(cap * 2); this.ox = this.oy = -32768;
+    this.pos = new Int16Array(cap * 4); this.wall = new Uint16Array(cap * 2); this.nor = new Int8Array(cap * 4); this.look = new Uint8Array(cap * 4); this.own = new Int16Array(cap * 2); this.home = new Uint8Array(cap * 4); this.tint = new Uint16Array(cap * 2); this.hm = [0, 0, 0, 0]; this.tn = [0, 0]; this.small_ = []; /* runs of triangles that only somebody near can see: from, to */ this.ox = this.oy = -32768;
     this.idx = new Uint32Array(this.icap); this.top = 0; this.seed = 0; this.small = 0; // 128: a house below nine metres
   }
   room(v, i) {
     if (this.n + v > this.cap) {
       while (this.n + v > this.cap) this.cap *= 2;
       const g = (a, C, k) => { const b = new C(this.cap * k); b.set(a); return b; };
-      this.pos = g(this.pos, Int16Array, 4); this.wall = g(this.wall, Uint16Array, 2); this.nor = g(this.nor, Int8Array, 4); this.look = g(this.look, Uint8Array, 4); this.own = g(this.own, Int16Array, 2);
+      this.pos = g(this.pos, Int16Array, 4); this.wall = g(this.wall, Uint16Array, 2); this.nor = g(this.nor, Int8Array, 4); this.look = g(this.look, Uint8Array, 4); this.own = g(this.own, Int16Array, 2); this.home = g(this.home, Uint8Array, 4); this.tint = g(this.tint, Uint16Array, 2);
     }
     if (this.ni + i > this.icap) { while (this.ni + i > this.icap) this.icap *= 2; const b = new Uint32Array(this.icap); b.set(this.idx); this.idx = b; }
   }
@@ -29,7 +32,7 @@ export class Mesh {
     this.wall[i * 2] = Math.min(65535, u * 100); this.wall[i * 2 + 1] = Math.min(65535, len * 100);
     this.nor[a] = nx * 127; this.nor[a + 1] = ny * 127; this.nor[a + 2] = nz * 127; this.nor[a + 3] = this.seed;
     this.look[a] = c[0]; this.look[a + 1] = c[1]; this.look[a + 2] = c[2]; this.look[a + 3] = style | this.small;
-    this.own[i * 2] = this.ox; this.own[i * 2 + 1] = this.oy; if (z > this.top) this.top = z;
+    this.own[i * 2] = this.ox; this.own[i * 2 + 1] = this.oy; const h = this.hm; this.home[a] = h[0]; this.home[a + 1] = h[1]; this.home[a + 2] = h[2]; this.home[a + 3] = h[3]; this.tint[i * 2] = this.tn[0]; this.tint[i * 2 + 1] = this.tn[1]; if (z > this.top) this.top = z;
     return i;
   }
   tri(a, b, c) { this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
@@ -92,13 +95,16 @@ export class Mesh {
   /** `size` in metres: also sorts the triangles into 16 x 16 cells, so that a part of the tile can be drawn alone. */
   finish(size = 0) {
     const cells = size ? this.sort(size) : null;
-    return { cells, n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4), own: this.own.slice(0, this.n * 2),
+    return { cells, n: this.n, ni: this.ni, top: this.top, unit: this.unit, pos: this.pos.slice(0, this.n * 4), wall: this.wall.slice(0, this.n * 2), nor: this.nor.slice(0, this.n * 4), look: this.look.slice(0, this.n * 4), own: this.own.slice(0, this.n * 2), home: this.home.slice(0, this.n * 4), tint: this.tint.slice(0, this.n * 2),
       idx: this.n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni) };
   }
-  /** at: where each cell starts in the index; box: x0, y0, x1, y1, top of what it holds, metres from the tile's middle; el, els: the inner points of its houses. */
+  /** What f builds is seen from near only: it goes to the end of the index, so that a tile far off can leave it out. */
+  detail(f) { const a = this.ni; f(); if (this.ni > a) this.small_.push(a / 3, this.ni / 3); }
+  /** Twice CELLS x CELLS cells, first the houses, then the small things on and before them. at: where each cell starts in the index; box: x0, y0, x1, y1, top of what it holds, metres from the tile's middle; el, els: the inner points of its houses. */
   sort(size) {
-    const G = CELLS, C = G * G, n = this.ni / 3, idx = this.idx, own = this.own, pos = this.pos, u = this.unit, of = new Uint8Array(n), at = new Uint32Array(C + 1), box = new Float32Array(C * 5), out = new Uint32Array(this.ni), g = (v) => Math.max(0, Math.min(G - 1, Math.floor(((v * u) / size + 0.5) * G)));
-    for (let t = 0; t < n; t++) { const a = idx[t * 3], has = own[a * 2] > -32768, c = g(has ? own[a * 2 + 1] : pos[a * 4 + 1]) * G + g(has ? own[a * 2] : pos[a * 4]); of[t] = c; at[c + 1] += 3; }
+    const G = CELLS, C = G * G * 2, n = this.ni / 3, idx = this.idx, own = this.own, pos = this.pos, u = this.unit, of = new Uint16Array(n), at = new Uint32Array(C + 1), box = new Float32Array(C * 5), out = new Uint32Array(this.ni), g = (v) => Math.max(0, Math.min(G - 1, Math.floor(((v * u) / size + 0.5) * G)));
+    for (let r = 0; r < this.small_.length; r += 2) of.fill(G * G, this.small_[r], this.small_[r + 1]);
+    for (let t = 0; t < n; t++) { const a = idx[t * 3], has = own[a * 2] > -32768, c = g(has ? own[a * 2 + 1] : pos[a * 4 + 1]) * G + g(has ? own[a * 2] : pos[a * 4]) + of[t]; of[t] = c; at[c + 1] += 3; }
     for (let c = 0; c < C; c++) { at[c + 1] += at[c]; box.set([1e9, 1e9, -1e9, -1e9, 0], c * 5); } const w = at.slice(0, C), els = [], el = new Uint32Array(C + 1);
     for (let t = 0; t < n; t++) { const c = of[t], b = c * 5; for (let k = 0; k < 3; k++) { const a = idx[t * 3 + k], x = pos[a * 4] * u, y = pos[a * 4 + 1] * u, z = pos[a * 4 + 2] * ZU; out[w[c]++] = a; if (x < box[b]) box[b] = x; if (y < box[b + 1]) box[b + 1] = y; if (x > box[b + 2]) box[b + 2] = x; if (y > box[b + 3]) box[b + 3] = y; if (z > box[b + 4]) box[b + 4] = z; } }
     for (let c = 0; c < C; c++) { let px = 1e9, py = 0; for (let i = at[c]; i < at[c + 1]; i += 3) { const a = out[i] * 2; if (own[a] !== px || own[a + 1] !== py) { px = own[a]; py = own[a + 1]; els.push(px, py); } } el[c + 1] = els.length / 2; }
@@ -220,4 +226,50 @@ function furniture(M, rings, z, style, wall, top) {
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) M.bar([q[0] + i * R * 0.6, q[1] + j * R * 0.6, z], [q[0] + i * R * 0.6, q[1] + j * R * 0.6, z + L], 0.25, [70, 66, 62]);
     M.cone(q[0], q[1], R, R * 0.95, z + L, z + L + H, c, 8); M.cone(q[0], q[1], R * 1.08, 0, z + L + H, z + L + H + 1.3, c.map((v) => v * 0.75), 8);
   } else if (area > 500) for (let k = 0; k < 3; k++) { const q = at((rnd() - 0.5) * s * 0.7, (rnd() - 0.5) * s * 0.6); if (inside(rings, ...q)) M.box(q[0], q[1], 2 + rnd() * 2, 1.6 + rnd(), ang, z, z + 1.2 + rnd(), MET); }
+}
+
+// ------------------------------------------------------------------ the houses of record.js
+const NO = [0, 0, 0, 0], five = (c) => ((c[0] >> 3) << 10) | ((c[1] >> 3) << 5) | (c[2] >> 3), CEDAR = [[118, 94, 70], [96, 78, 62], [84, 74, 64]], STEEL = [146, 149, 150], area2 = (p) => { let a = 0; for (let i = 0, n = p.length, j = n - 1; i < n; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2; };
+/** The part of a flat polygon [[x, y], ...] where a x + b y + c >= 0. */
+function half(p, a, b, c) { const o = []; for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n], u = a * q[0] + b * q[1] + c, v = a * r[0] + b * r[1] + c; if (u >= 0) o.push(q); if (u >= 0 !== v >= 0) { const t = u / (u - v); o.push([q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]); } } return o; }
+/** One house as decode() gives it, metres from the tile's middle: walls that know how their windows stand, a roof of its kind, and what stands on it. low: phones get no small things. */
+export function addHome(M, h, low = false) {
+  const { rings, top, base, wall, side, roof } = h, old = h.flags & FLAG.old, typed = h.type & 31; M.small = (h.whole ?? top) < 9 ? 128 : 0; M.seed = h.seed - 128;
+  const drop = old && !h.shape && !low && top - base > 9 && !(h.flags & FLAG.plain) ? PARAPET : 0, head = [h.type, h.first, h.storey, 0], t0 = five(h.trim), t1 = five(h.corn), slates = h.style === STYLE.house || h.kind === 4 || h.kind === 5 || h.kind === 7 ? STYLE.shingle : STYLE.roof, cover = (k = h.kind) => { M.hm = [0, k, 0, 0]; }, bare = () => { M.hm = NO; };
+  if (old && h.shape && h.shape < 7) { M.hm = typed ? head.map((v, i) => (i === 3 ? h.start : v)) : NO; M.tn = [t0, t1]; let e = null; if (h.edges) { e = new Uint8Array((h.edges.length + 3) >> 2); h.edges.forEach((v, i) => { e[i >> 2] |= (v & 3) << ((i & 3) * 2); }); } addBuilding(M, { rings: rings.map((r) => Array.from(r)), base, top, style: h.style, flags: (h.flags & 11) | 8, shape: h.shape, rh: h.ex[0], dir: h.ex[1], wall, roof, bits: e, low }); return bare(); } // cones, vaults and slopes of the old city; it sets M.small again
+  if (!(h.flags & FLAG.step)) M.under = []; const under = old ? [] : M.under.filter((p) => Math.abs(p.top - base) < 0.06), rims = old ? null : { top, S: [] }; if (rims) M.under.push(rims);
+  let e = 0; for (const r of rings) {
+    const n = r.length / 2, len = new Float64Array(n), U = new Float64Array(n), T = new Float64Array(n); for (let i = 0; i < n; i++) { const j = (i + 1) % n; len[i] = T[i] = Math.hypot(r[j * 2] - r[i * 2], r[j * 2 + 1] - r[i * 2 + 1]); }
+    if (old) { let u = 0, s = 0; for (let i = 0; i < n; i++) { const p = (i + n - 1) % n, j = (i + 1) % n; if (i && ((r[i * 2] - r[p * 2]) * (r[j * 2] - r[i * 2]) + (r[i * 2 + 1] - r[p * 2 + 1]) * (r[j * 2 + 1] - r[i * 2 + 1])) / (len[p] * len[i] || 1) < 0.88) { for (; s < i; s++) T[s] = u; u = 0; } U[i] = u; u += len[i]; } for (; s < n; s++) T[s] = u; } // short edges of curved walls share one row of windows
+    for (let i = 0; i < n; i++, e++) {
+      const k = h.edges ? h.edges[e] : 0, c = k & 7; if (c === EDGE.hidden || len[i] < 0.02) continue; const j = (i + 1) % n, front = c === EDGE.front || c === EDGE.shop, blank = c === EDGE.blank, up = top + (old ? 0 : front ? h.par : Math.min(h.par, 0.3)); let foot = base; if (rims) { rims.S.push([r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], up]); for (const p of under) for (const w of p.S) if (flush(r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], w)) foot = Math.max(foot, w[4]); } if (up <= foot + 0.05) continue; // over the parapet of the piece below in the same plane, or the two would flicker
+      M.hm = typed ? [head[0], head[1], head[2], (h.start & 15) | (k & EDGE.main ? h.start & 240 : 0)] : NO; M.tn = [t0 | (c === EDGE.side ? 32768 : 0), t1 | (c === EDGE.rear ? 32768 : 0)];
+      M.wallQuad(r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], foot, up, up, up, U[i], U[i] + len[i], T[i], front || old ? wall : side, h.style | (c === EDGE.shop || (old && h.flags & FLAG.shop && !blank) ? SHOP : 0) | (blank ? BLANK : 0));
+    }
+  }
+  if (h.shape === 7) pitches(M, h, side, slates, cover, () => { M.hm = typed ? head : NO; M.tn = [t0, t1]; }); if (h.shape !== 7 || h.wings.some((w) => w.eave < top - 0.4) || rings[0].length > 8 || h.par > 0) { cover(h.shape === 7 ? 0 : h.kind); M.cap2(rings.map((r) => Array.from(r)), top - drop - (h.shape === 7 ? 0.04 : 0), h.shape === 7 ? [74, 72, 70] : roof, STYLE.roof); }
+  if (base > 6 && !(h.flags & FLAG.step)) { bare(); M.cap2(rings.map((r) => Array.from(r)), base, wall, STYLE.none, { nx: 0, ny: 0, nz: -1, z: () => base }); }
+  if (h.things.length) M.detail(() => things(M, h, low, cover, bare)); bare(); if (!(h.flags & FLAG.plain) && !low) M.detail(() => furniture(M, rings, top - drop, h.style, wall, top)); M.hm = NO; M.tn = [0, 0];
+}
+/** Does the wall from a to b stand in the plane of the wall w, over it? */
+function flush(ax, ay, bx, by, w) { const dx = w[2] - w[0], dy = w[3] - w[1], l = Math.hypot(dx, dy); if (l < 0.3) return false; const d = (x, y) => Math.abs((x - w[0]) * dy - (y - w[1]) * dx) / l; if (d(ax, ay) > 0.3 || d(bx, by) > 0.3) return false; const t = (((ax + bx) / 2 - w[0]) * dx + ((ay + by) / 2 - w[1]) * dy) / l; return t > -0.2 && t < l + 0.2; }
+/** Pitched roofs: over every rectangle the lowest of its planes, the walls below go up to them. */
+function pitches(M, h, wall, style, cover, bare) {
+  const P = placer(h), over = h.flags & FLAG.shop ? 0 : 0.3; for (const w of h.wings) {
+    const [x0, y0, x1, y1] = w.box, z = (x, y) => Math.min(...w.planes.map((p) => p[0] * x + p[1] * y + p[2])), q = [[x0 - over, y0 - over], [x1 + over, y0 - over], [x1 + over, y1 + over], [x0 - over, y1 + over]];
+    cover(); w.planes.forEach((a, i) => { let p = q; w.planes.forEach((b, j) => { if (i !== j && p.length) p = half(p, b[0] - a[0], b[1] - a[1], b[2] - a[2] - (j < i ? 1e-6 : 0)); }); if (p.length > 2 && Math.abs(area2(p)) > 0.05) M.face(p.map(([x, y]) => [...P(x, y), a[0] * x + a[1] * y + a[2]]), h.roof, style); });
+    bare(); const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], low = Math.min(h.top, w.eave); for (let k = 0; k < 4; k++) { // gables: from the eaves up to the roof, with a corner wherever two planes meet above the wall
+      const a = c[k], b = c[(k + 1) % 4], at = [0, 1]; w.planes.forEach((p, i) => { for (let j = 0; j < i; j++) { const g = w.planes[j], f = (s) => { const x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s; return (p[0] - g[0]) * x + (p[1] - g[1]) * y + p[2] - g[2]; }, u = f(0), v = f(1); if (u * v < 0) at.push(u / (u - v)); } }); at.sort((s, t) => s - t);
+      const top = at.map((s) => { const x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s; return [...P(x, y), Math.max(low, z(x, y))]; }); if (Math.max(...top.map((t) => t[2])) < low + 0.15) continue; M.face([[...P(...a), low], [...P(...b), low], ...top.reverse()], h.flags & FLAG.step || k & 1 ? wall : h.wall, h.type ? h.style | BLANK : STYLE.none, h.type ? 600 : 0); // far under the top: no cornice on it
+    } }
+}
+function things(M, h, low, cover, bare) {
+  const P = placer(h); for (const o of h.things) {
+    const [x, y] = P(o.x, o.y), tall = o.top - o.z0; bare(); if (low && o.kind !== THING.hut && !(o.kind === THING.box && o.w * o.d > 30) && o.kind !== THING.tank) continue;
+    if (o.kind === THING.tank) { const r = Math.max(1.2, (o.w + o.d) / 4), lid = o.top - r * 0.46, foot = Math.max(o.z0, lid - Math.min(4.7, r * 1.75)), c = CEDAR[h.seed % 3]; if (foot > h.top + 0.6) for (const [i, j] of low ? [] : [[-1, -1], [1, -1], [1, 1], [-1, 1]]) M.bar([x + i * r * 0.6, y + j * r * 0.6, h.top], [x + i * r * 0.6, y + j * r * 0.6, foot], 0.24, [62, 58, 55]); M.cone(x, y, r, r * 0.97, foot, lid, c, low ? 6 : 8); M.cone(x, y, r * 1.06, 0, lid, o.top, [104, 100, 94], low ? 6 : 8); }
+    else if (o.kind === THING.porch) { const deep = o.d % 10, a = h.ang + Math.floor(o.d / 10) * Math.PI / 180, nx = Math.sin(a), ny = -Math.cos(a), u = o.w / 2 - 0.12, tx = Math.cos(a), ty = Math.sin(a), f = deep / 2 - 0.12; M.box(x, y, o.w, deep, a, o.z0, o.top, h.trim, STYLE.none, h.roof); for (const s of [-u, u]) M.bar([x + tx * s + nx * f, y + ty * s + ny * f, 0], [x + tx * s + nx * f, y + ty * s + ny * f, o.z0], 0.2, h.trim); M.box(x, y, o.w, deep, a, 0, Math.max(0.2, o.z0 - 2.35), h.side, STYLE.none, [128, 122, 114]); }
+    else if (o.kind === THING.dormer) { const a = h.ang + (o.w * 10 * Math.PI) / 180, w = 1.3, d = 1.9, n = [Math.cos(a), Math.sin(a)], t = [-n[1], n[0]], z1 = Math.max(o.z0 + 0.9, o.top - 0.5), K = (u, v, z) => [x + t[0] * u - n[0] * v, y + t[1] * u - n[1] * v, z], c = h.side; M.face([K(-w / 2, 0, o.z0), K(w / 2, 0, o.z0), K(w / 2, 0, z1), K(0, 0, o.top), K(-w / 2, 0, z1)], c, STYLE.none); M.face([K(-w / 2, -0.03, o.z0 + 0.35).map((v, i) => v), K(w / 2, -0.03, o.z0 + 0.35), K(w / 2, -0.03, z1 - 0.1), K(-w / 2, -0.03, z1 - 0.1)].map((p, i) => [p[0] + t[0] * (i === 0 || i === 3 ? 0.28 : -0.28), p[1] + t[1] * (i === 0 || i === 3 ? 0.28 : -0.28), p[2]]), [70, 78, 88], STYLE.none); for (const s of [-1, 1]) { M.face(s < 0 ? [K(-w / 2, d, o.z0), K(-w / 2, 0, o.z0), K(-w / 2, 0, z1), K(-w / 2, d, z1)] : [K(w / 2, 0, o.z0), K(w / 2, d, o.z0), K(w / 2, d, z1), K(w / 2, 0, z1)], c, STYLE.none); cover(); M.face(s < 0 ? [K(-w / 2 - 0.1, d, z1), K(-w / 2 - 0.1, -0.15, z1), K(0, -0.15, o.top), K(0, d, o.top)] : [K(w / 2 + 0.1, -0.15, z1), K(w / 2 + 0.1, d, z1), K(0, d, o.top), K(0, -0.15, o.top)], h.roof, STYLE.shingle); bare(); } }
+    else if (o.kind === THING.stack) M.box(x, y, o.w, o.d, h.ang, Math.min(o.z0, h.top), o.top, h.side, STYLE.none, [44, 42, 40]);
+    else M.box(x, y, o.w, o.d, h.ang, o.z0, o.top, o.kind === THING.hut ? h.side.map((v) => v * 0.7 + 34) : tall < 3 && o.w * o.d < 40 ? STEEL : h.side.map((v) => v * 0.5 + 66), STYLE.none, o.kind === THING.hut ? h.roof : STEEL);
+  }
 }

@@ -15,18 +15,22 @@ const P = {
   water: '#48697c', fresh: '#5a7d85', pool: '#5fb6c6', sidewalk: '#cbc6bc', path: '#d6d0c3', bike: '#7fa07a', asphalt: '#77777a', minor: '#7d7d7f', highway: '#87868a', service: '#8c8a88', bridge: '#a8a49c', bridgeroad: '#7a7a7d',
   mark: '#e8e6df', yellow: '#dcb64c', rail: '#5b5650', railbed: '#9b9288', runway: '#6f7073', apron: '#a3a19c',
 };
-const NIGHT = { water: '#0a1826', fresh: '#0c1b26', pool: '#1f6f7f', mark: '#7d7c78', yellow: '#7d6530', asphalt: '#26262b', minor: '#232328', highway: '#2c2b30', service: '#222226', bridgeroad: '#29282d' };
+const NIGHT = { water: '#0c1a28', fresh: '#101f2a', pool: '#1f6f7f' }, LAMPLIT = { asphalt: 1, minor: 0.8, highway: 1, bridgeroad: 1, service: 0.25, sidewalk: 0.7, mark: 0.9, yellow: 0.9, plaza: 0.6, parking: 0.5, bike: 0.4, path: 0.25, bridge: 0.6, apron: 0.5, runway: 0.3 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-// New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter (real date unless setGroundSeason is called)
+// New York lawns go straw-coloured in winter; 0 = summer, 1 = deep winter. What lies on the ground: white = snow, wet = rain. city/today.js tells both from the day that the city shows
 const GREEN = new Set(['park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'yard', 'ballfield']);
-let winter = (() => { const d = year.date, y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })();
+/** How much of the snow stays: roads are cleared and salted, sidewalks shovelled. */
+const SNOW = { water: 0, fresh: 0.25, pool: 0.2, asphalt: 0.16, highway: 0.1, bridgeroad: 0.12, minor: 0.34, service: 0.5, mark: 0.2, yellow: 0.2, runway: 0.15, apron: 0.3, sidewalk: 0.55, path: 0.6, bike: 0.3, plaza: 0.5, rail: 0.35, railbed: 0.8, bridge: 0.3 }, HARD = new Set(['asphalt', 'highway', 'bridgeroad', 'minor', 'service', 'sidewalk', 'path', 'plaza', 'parking', 'apron', 'runway', 'pier', 'court', 'playground', 'campus', 'industrial', 'ground', 'bridge']);
+let winter = (() => { const d = year.date, y = d.getMonth() + d.getDate() / 31, s = (a, b) => Math.max(0, Math.min(1, (y - a) / (b - a))); return Math.max(s(10.3, 11.6), 1 - s(2.8, 3.9)); })(), white = 0, wet = 0;
 export function setGroundSeason(w) { winter = w === 'summer' ? 0 : w === 'winter' ? 1 : +w; }
+export function setGroundCover(snow, rain) { white = snow; wet = rain; }
 const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(',')},${+a.toFixed(3)})`;
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function tint(k, env, a) {
   let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
+  if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(c, [226, 231, 238], (SNOW[k] ?? 0.9) * white);
   c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
-  const n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * 0.15 + 7, c[1] * 0.155 + 9, c[2] * 0.19 + 14];
+  const lamp = LAMPLIT[k] || 0, n = NIGHT[k] ? hex(NIGHT[k]) : [c[0] * (0.2 + 0.2 * lamp) + 11, c[1] * (0.19 + 0.14 * lamp) + 10, c[2] * (0.18 + 0.05 * lamp) + 9]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(c, n, env.night), a);
 }
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
@@ -59,7 +63,7 @@ const PAINT = {
   aeroway: (e) => ({ 'fill-color': ['match', ['get', 'k'], 'apron_a', tint('apron', e), tint('runway', e)] }), 'aeroway-line': (e) => ({ 'line-color': tint('runway', e) }),
   'far-water': (e) => ({ 'fill-color': tint('water', e) }),
   // synthetic aerial view (every roof, yard and tree), cross-faded with the 3D city; at night dimmed and covered with the lights
-  aerial: (e) => ({ 'raster-brightness-max': +(1 - 0.83 * e.night - 0.1 * e.golden * (1 - e.night)).toFixed(3), 'raster-saturation': +(0.06 - 0.45 * e.night - 0.3 * winter * (1 - e.night)).toFixed(3), 'raster-contrast': +(0.06 * (1 - e.night)).toFixed(3) }),
+  aerial: (e) => ({ 'raster-brightness-min': +(0.62 * white * (1 - 0.82 * e.night)).toFixed(3), 'raster-brightness-max': +(1 - 0.76 * e.night - 0.1 * e.golden * (1 - e.night) - 0.12 * wet * (1 - e.night)).toFixed(3), 'raster-saturation': +Math.max(-1, 0.06 - 0.4 * e.night - (0.34 * winter + 0.5 * white) * (1 - e.night)).toFixed(3), 'raster-contrast': +(0.06 * (1 - e.night)).toFixed(3) }),
   lights: (e) => ({ 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12.6, +(0.85 * e.night).toFixed(3), 14.9, 0] }),
   tunnel: (e) => ({ 'line-color': tint('minor', e, 0.22) }),
   sidewalk: (e) => ({ 'line-color': tint('sidewalk', e) }), 'sidewalk-path': (e) => ({ 'line-color': tint('sidewalk', e) }), path: (e) => ({ 'line-color': tint('path', e) }), bike: (e) => ({ 'line-color': tint('bike', e) }),
@@ -144,7 +148,7 @@ export function buildStyle(env, opts = {}) {
 let lastKey = '';
 /** Re-tint the map for the current env. Cheap to call often: it does nothing while the light has not visibly changed. */
 export function applyEnv(map, env, force = false) {
-  const key = [env.night, env.golden].map((v) => v.toFixed(2)).join() + env.fogColor.getHexString();
+  const key = [env.night, env.golden, white, wet, winter].map((v) => v.toFixed(2)).join() + env.fogColor.getHexString();
   if (!force && key === lastKey && map.__cityEnv === key) return;
   lastKey = map.__cityEnv = key;
   for (const id in PAINT) { if (!map.getLayer(id)) continue; const p = PAINT[id](env); for (const k in p) map.setPaintProperty(id, k, p[k], { validate: false }); }

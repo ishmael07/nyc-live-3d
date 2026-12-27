@@ -1,11 +1,8 @@
-// Parked cars along the kerbs near the viewer: scenery, not live data. Streets, their widths and one-way flags come from the
-// base map; corners, bus stops and driveways stay free. The same spot always holds the same car.
+// Parked cars near the viewer, with wheels, lamps and windows: scenery, not live data. The very cars that stand there in the walk mode (buildings.js has them with its tiles, see kerbs.js, which draws those farther off): place, direction, body and paint.
 import * as THREE from 'three';
 import { toLocal } from '../geo.js';
+import { PAINT, BODIES } from './kerbs.js';
 
-const h1 = (n) => { const s = Math.sin(n * 91.3458) * 47453.5453; return s - Math.floor(s); };
-const CLASS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street']);
-const PAINT = [0x1b1c1f, 0x1b1c1f, 0x2a2c30, 0xd9dbdc, 0xd9dbdc, 0xe9eaea, 0x8d9195, 0x8d9195, 0x6b7075, 0x1f2f4c, 0x5d1a1c, 0x3b4a3f, 0x7a6a55, 0x27405e];
 // side outlines, metres: body and cabin (x forward, z up), half width
 const KINDS = [
   { w: 0.90, body: [[-2.32, 0.42], [-2.34, 0.78], [-2.22, 0.98], [-1.5, 1.02], [0.98, 0.98], [2.0, 0.82], [2.30, 0.66], [2.32, 0.38]], cab: [[-1.72, 1.0], [-1.05, 1.42], [0.2, 1.44], [1.08, 0.97]], ax: 1.38, r: 0.33 }, // saloon
@@ -32,39 +29,23 @@ function shapes(k) {
   return [geo(paint), geo(trim, C)];
 }
 
-export function createParked({ map, low, stops }) {
+const LOOK = [0, 1, 1, 2, 1, 0, 1, 1]; // which of the three each body of kerbs.js is, stretched to its size
+export function createParked({ map, low, buildings }) {
   const group = new THREE.Group(), MAX = low ? 260 : 800, R = low ? 130 : 240; group.matrixAutoUpdate = false; group.visible = false;
-  const matP = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.25, side: THREE.DoubleSide }), matT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.1, side: THREE.DoubleSide });
+  const [matP, matT] = buildings.carPaint;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g2 = cv.getContext('2d'); g2.filter = 'blur(6px)'; g2.fillStyle = '#000'; g2.fillRect(13, 15, 38, 34);
   const matS = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.75, color: 0 });
   const sets = KINDS.map((k) => shapes(k).map((g, i) => { const m = new THREE.InstancedMesh(g, i ? matT : matP, MAX); m.count = 0; m.frustumCulled = false; group.add(m); return m; })), shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matS, MAX); shade.count = 0; shade.frustumCulled = false; group.add(shade);
-  let cx = 1e9, cy = 1e9, t0 = 0, n = 0, tries = 0; const M = new THREE.Matrix4(), col = new THREE.Color();
-  const stopGrid = new Map(); for (const s of stops) { const k = Math.floor(s[5] / 40) * 4099 + Math.floor(s[6] / 40), l = stopGrid.get(k); l ? l.push(s) : stopGrid.set(k, [s]); }
-  const atStop = (x, y) => { const I = Math.floor(x / 40), J = Math.floor(y / 40); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const s of stopGrid.get(i * 4099 + j) || []) if (Math.hypot(s[5] - x, s[6] - y) < 24) return true; return false; };
+  let cx = 1e9, cy = 1e9, t0 = 0, n = 0, tries = 0, reach = 0; const M = new THREE.Matrix4(), col = new THREE.Color();
   function fill(x0, y0) {
-    const F = map.querySourceFeatures('city', { sourceLayer: 'road' }), used = new Set(), cars = [], ends = new Map(), roads = []; const key = (x, y) => Math.round(x / 3) * 100003 + Math.round(y / 3);
-    for (const f of F) { const p = f.properties; if (!CLASS.has(p.c) || p.s || p.link || p.sub) continue; for (const c of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates) {
-      const q = c.map((v) => toLocal(v[0], v[1])); let near = false; for (const v of q) if (Math.abs(v[0] - x0) < R + 80 && Math.abs(v[1] - y0) < R + 80) { near = true; break; } if (!near) continue; roads.push([q, p]);
-      q.forEach((v, i) => { const k = key(...v); ends.set(k, (ends.get(k) || 0) + (i && i < q.length - 1 ? 2 : 1)); }); } }
-    const cross = []; for (const [q] of roads) for (const v of q) if (ends.get(key(...v)) > 2) cross.push(v); // where streets meet
-    const cg = new Map(); for (const v of cross) { const k = Math.floor(v[0] / 20) * 4099 + Math.floor(v[1] / 20); cg.has(k) || cg.set(k, v); }
-    const corner = (x, y, w) => { const I = Math.floor(x / 20), J = Math.floor(y / 20); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const v = cg.get(i * 4099 + j); if (v && Math.hypot(v[0] - x, v[1] - y) < 11 + w / 2) return true; } return false; };
-    for (const [q, p] of roads) {
-      const w = p.w, sides = p.one ? (w >= 8 ? [1, -1] : w >= 6.4 ? [1] : []) : w >= 9.4 ? [1, -1] : []; if (!sides.length) continue;
-      for (let i = 0; i < q.length - 1; i++) { const ax = q[i][0], ay = q[i][1], L = Math.hypot(q[i + 1][0] - ax, q[i + 1][1] - ay); if (L < 7) continue; const ux = (q[i + 1][0] - ax) / L, uy = (q[i + 1][1] - ay) / L;
-        for (const s of sides) for (let d = 3.2; d < L - 3; d += 6.1) {
-          const x = ax + ux * d + uy * s * (w / 2 - 1.12), y = ay + uy * d - ux * s * (w / 2 - 1.12), D = Math.hypot(x - x0, y - y0); if (D > R) continue; const id = Math.round(x / 2.5) * 7919 + Math.round(y / 2.5), r = h1(id * 0.013); if (r > (p.c === 'residential' ? 0.84 : 0.66)) continue;
-          const u = Math.round(x / 5) * 100003 + Math.round(y / 5); if (used.has(u) || corner(x, y, w) || atStop(x, y)) continue; used.add(u); cars.push([D, x + ux * (h1(id * 0.7) - 0.5) * 0.7 - uy * s * h1(id * 1.9) * 0.18, y + uy * (h1(id * 0.7) - 0.5) * 0.7 + ux * s * h1(id * 1.9) * 0.18, Math.atan2(uy, ux) + (p.one || s > 0 ? 0 : Math.PI) + (h1(id * 2.3) - 0.5) * 0.03, id]);
-        } }
-    }
-    cars.sort((a, b) => a[0] - b[0]); cars.length = Math.min(cars.length, MAX); const c = [0, 0, 0]; let i = 0;
-    for (const [, x, y, a, id] of cars) { const v = h1(id * 3.7), k = v < 0.42 ? 0 : v < 0.93 ? 1 : 2, cc = Math.cos(a), ss = Math.sin(a); M.set(cc, -ss, 0, x, ss, cc, 0, y, 0, 0, 1, 0.02, 0, 0, 0, 1); const [A, B] = sets[k]; A.setMatrixAt(c[k], M); B.setMatrixAt(c[k], M); A.setColorAt(c[k], col.set(k === 2 && h1(id * 5.1) < 0.7 ? 0xe4e5e4 : PAINT[Math.floor(h1(id * 4.3) * PAINT.length)])); c[k]++; M.set(cc * 5.6, -ss * 2.9, 0, x, ss * 5.6, cc * 2.9, 0, y, 0, 0, 1, 0.05, 0, 0, 0, 1); shade.setMatrixAt(i++, M); }
-    sets.forEach(([A, B], k) => { A.count = B.count = c[k]; A.instanceMatrix.needsUpdate = B.instanceMatrix.needsUpdate = true; if (A.instanceColor) A.instanceColor.needsUpdate = true; }); shade.count = i; shade.instanceMatrix.needsUpdate = true; return i;
+    const cars = buildings.parked(x0, y0, R); cars.sort((a, b) => a[0] - b[0]); cars.length = Math.min(cars.length, MAX); const c = [0, 0, 0]; let i = 0;
+    for (const [, x, y, a, body, paint] of cars) { const k = LOOK[body], S = BODIES[body], q = KINDS[k], sx = S[0] / (q.body.at(-1)[0] - q.body[0][0]), sy = S[1] / 2 / q.w, sz = S[2] / Math.max(...q.cab.map((p) => p[1]), ...q.body.map((p) => p[1])), cc = Math.cos(a), ss = Math.sin(a); M.set(cc * sx, -ss * sy, 0, x, ss * sx, cc * sy, 0, y, 0, 0, sz, 0.02, 0, 0, 0, 1); const [A, B] = sets[k]; A.setMatrixAt(c[k], M); B.setMatrixAt(c[k], M); A.setColorAt(c[k], col.set(PAINT[paint])); c[k]++; M.set(cc * 5.6, -ss * 2.9, 0, x, ss * 5.6, cc * 2.9, 0, y, 0, 0, 1, 0.05, 0, 0, 0, 1); shade.setMatrixAt(i++, M); }
+    sets.forEach(([A, B], k) => { A.count = B.count = c[k]; A.instanceMatrix.needsUpdate = B.instanceMatrix.needsUpdate = true; if (A.instanceColor) A.instanceColor.needsUpdate = true; }); shade.count = i; shade.instanceMatrix.needsUpdate = true; reach = cars.length < MAX ? R : cars[cars.length - 1][0]; return i;
   }
   return {
     group, get count() { return n; }, visible: true,
     update(ctx) {
-      const on = this.visible && !ctx.tunnel && ctx.zoom > 16.1; group.visible = on && n > 0; if (!on) return; const e = map.transform?.center || map.getCenter(), [x, y] = toLocal(e.lng, e.lat), t = performance.now();
+      const on = this.visible && !ctx.tunnel && ctx.zoom > 16.1; group.visible = on && n > 0; buildings.nearCars(cx, cy, group.visible ? reach : 0); if (!on) return; const e = map.transform?.center || map.getCenter(), [x, y] = toLocal(e.lng, e.lat), t = performance.now();
       if (Math.hypot(x - cx, y - cy) > R * 0.28 && t - t0 > 500) { t0 = t; cx = x; cy = y; tries = 0; n = fill(x, y); } else if (tries < 3 && t - t0 > 1500) { t0 = t; tries++; n = fill(x, y); } // again once more of the map has arrived
     },
   };
