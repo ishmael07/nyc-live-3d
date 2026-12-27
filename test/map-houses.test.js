@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { encode, decode, neighbours, packKerbs, readKerbs, LEVELS, EDGE, FLAG, THING, VERSION } from '../src/city/record.js';
+import { encode, decode, neighbours, packKerbs, readKerbs, curtain, LEVELS, EDGE, FLAG, THING, VERSION } from '../src/city/record.js';
 import { N, KIND } from '../src/city/kinds.js';
 import { Worker as Thread } from 'node:worker_threads';
 import { toLocal } from '../src/geo.js';
@@ -149,4 +149,11 @@ test('what nobody sees costs nothing: walls between two houses, the back of a po
   const row = [box(0, 6, 9), box(6.2, 6, 9), box(12.4, 6, 5)]; assert.equal(veiled(row), 3); assert.deepEqual(row.map((h) => h.edges.map((e) => (e === EDGE.hidden ? 1 : 0)).join('')), ['0100', '0001', '0001']); // the third one is lower: the wall above it stays
   const walls = (L) => { const M = new Mesh(0.1, 256); M.under = []; for (const h of L) addHome(M, h, false); let n = 0, z = 0; for (let i = 0; i < M.n; i++) { if (M.nor[i * 4 + 2] === 0) n++; z = Math.max(z, M.pos[i * 4 + 2] * 0.02); } return [n / 4, z]; }, up = { base: 9, top: 12, flags: FLAG.edges | FLAG.plain | FLAG.step };
   assert.deepEqual(walls([box(0, 6, 9), box(0, 6, 9, up)]), [4, 12]); assert.deepEqual(walls([box(0, 6, 9), box(1, 4, 9, up)])[0], 8);
+});
+test('no wall of a glass tower is painted in the dark tint of its panes as if that were stone', async () => { // the caps of towers in Hudson Yards and a side of one at Chelsea stood there black by day and by night
+  const { Mesh, addHome } = await import('../src/city/mesh.js'), read = decode; let glass = 0, black = 0;
+  for (const [z, x, y, l] of [[12, 1206, 1539, 0], [13, 2412, 3079, 1]]) read(await tile(H, z, x, y), sizeOf(z), LEVELS[l].extent, (h) => {
+    if (!curtain(h.type) || h.shape !== 7 || Math.max(...h.wall) > 70 || Math.max(...h.side) < 90) return; const M = new Mesh(0.15, 4096); addHome(M, { ...h, things: [], crown: null }, true);
+    for (let i = 0; i < M.n; i++) if (Math.abs(M.nor[i * 4 + 2]) < 9 && M.look[i * 4] === h.wall[0] && M.look[i * 4 + 1] === h.wall[1]) { if (M.look[i * 4 + 3] & 64) black++; else { glass++; assert.equal(M.home[i * 4 + 3] & 240, h.start & 240, 'the panes of its own front'); } } });
+  assert.ok(glass > 500, `${glass} corners of glass`); assert.equal(black, 0, `${black} corners of black wall`);
 });
