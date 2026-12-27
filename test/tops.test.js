@@ -51,3 +51,6 @@ test('the two towers of the Copper bend at a third of their height and stand str
 test('the gable of 550 Madison is open in the middle and closed at its sides', () => {
   const M = buildChunk([block(1035769)], {}).mesh, z = [], c = [55, 45], t = (29 * Math.PI) / 180; for (let i = 0; i < M.n; i++) { const x = M.pos[i * 4] / 50 - c[0], y = M.pos[i * 4 + 1] / 50 - c[1], h = M.pos[i * 4 + 2] / 50; if (h > 186) z.push([Math.abs(x * Math.sin(t) + y * Math.cos(t)), h]); } const top = Math.max(...z.map((p) => p[1])); assert.ok(top > 194 && top < 199, `${top}`); assert.ok(z.filter((p) => p[0] < 1.5).every((p) => p[1] < top - 5), 'the notch'); assert.ok(z.some((p) => p[0] < 6 && p[1] > top - 0.1), 'its two horns');
 });
+test('the box of a house holds what hangs on it: the bridge of the Copper would vanish at the edge of the picture', () => {
+  for (const [bin] of crowned) { const f = buildChunk([block(+bin)], {}), [cx, cy, hx, hy] = f.box, X = box(f.mesh, 0, -9, 999), Y = box(f.mesh, 1, -9, 999); assert.ok(X[0] > cx - hx - 0.1 && X[1] < cx + hx + 0.1 && Y[0] > cy - hy - 0.1 && Y[1] < cy + hy + 0.1, bin); }
+});
