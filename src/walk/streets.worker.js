@@ -17,6 +17,7 @@ import { litter } from './ground/litter.js';
 import { readFacts, lay, between, pads } from './facts.js';
 import { basins, edges, terraces } from './ground/terraces.js';
 import { KERBS } from './ground/where.js';
+import { GREAT, onGreat } from './city/great.js';
 import { flight, pierce, holesOf, trenches, inTrench, sides, onFlight } from './ground/pits.js';
 import { year } from '../year.js';
 
@@ -61,7 +62,7 @@ const field = (tx, ty) => once(tiles, `${tx}/${ty}`, 6, async () => {
   const [d, sd, fd, near2] = await stock(tx, ty).p.finally(() => goods.delete(`${tx}/${ty}`)), sv = sd ? readSurvey(new Uint8Array(sd.data)) : null, t0 = tileToLocal(Z, tx, ty), t = d ? decodeTile(d.data, tx, ty) : { tx, ty, x0: t0.x0, y0: t0.y0 - t0.size, roads: [], paths: [], land: [], water: [], labels: [] };
   if (fd) t.facts = readFacts(new Uint8Array(fd.data)); const F = tileField(t, sv); pads(t, F); terraces(t, F); basins(t, F); edges(F); const houses = near2.list.filter((h) => h.base < 2.4 && h.top > 1.2);
   const mask = solidMask(houses, t.x0, t.y0), solid = (x, y) => { const i = Math.round(x / H), j = Math.round(y / H); return i >= 0 && j >= 0 && i < TN && j < TN && mask[j * TN + i] > 0; }; paveFronts(F, houses, t.x0, t.y0, solid);
-  const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)), taken = stairs.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
+  const stairs = pits.filter((f) => f.x > t.x0 - 9 && f.y > t.y0 - 9 && f.x < t.x0 + SIZE + 9 && f.y < t.y0 + SIZE + 9), great = GREAT.filter((f) => f[0] > t.x0 - 60 && f[1] > t.y0 - 60 && f[0] < t.x0 + SIZE + 60 && f[1] < t.y0 + SIZE + 60), dug = (x, y) => stairs.some((f) => onFlight(f, x + t.x0, y + t.y0, 0.55, 1.6)) || great.some((f) => onGreat(f, x + t.x0, y + t.y0, 0.8)), taken = stairs.length || great.length ? (x, y) => solid(x, y) || dug(x, y) : solid;
   const bins = dress(t, F, taken), wood = forest(t, F, near2.trees, taken), W = works(t, F, bins, { low }), facts = lay(t, F, bins, W, taken, { low }); return { t, F, low: houses, stairs, ...wood, mask, solid, at: sampler(F.road), bins, works: W, facts };
 });
 
@@ -104,7 +105,7 @@ async function chunk(i, j, open = null) {
   if (rails?.length) { // benches that look out over the water, every fifth panel
     const B = []; for (let k = 8; k < rails.length; k += 20) { const a = rails[k + 2], x = rails[k] - Math.sin(a) * 3.4, y = rails[k + 1] + Math.cos(a) * 3.4, u = x - T.t.x0, v = y - T.t.y0; if (T.at(u, v) < 2.5 || T.solid(u, v) || x < ox || y < oy || x >= x1 || y >= y1) continue; let ok = true; for (let q = 0; q < trees.length; q += 3) if (Math.hypot(trees[q] - x, trees[q + 1] - y) < 1.7) ok = false; if (ok) B.push(x, y, a - Math.PI / 2, 0); } props.benches = Float32Array.from([...props.benches, ...B]);
   }
-  const sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } const wood = clear(shift(b ? b.trees : [], 4), 4, 1.2, 11), poles = (b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : []).filter((q) => !taken(q.x, q.y, 0.3, 4) && !stairs.some((f) => onFlight(f, q.x, q.y, 0.2, 1))), ramps = shift(mesh.ramps, 6); delete mesh.ramps;
+  let sheds = new Float32Array(b ? b.sheds : []); for (let k = 0; k < sheds.length; k += 2) { sheds[k] += T.t.x0; sheds[k + 1] += T.t.y0; } sheds = sheds.filter((_, k) => { const i = k & ~3; return !GREAT.some((f) => onGreat(f, (sheds[i] + sheds[i + 2]) / 2, (sheds[i + 1] + sheds[i + 3]) / 2, 1)); }); const wood = clear(shift(b ? b.trees : [], 4), 4, 1.2, 11), poles = (b ? b.poles.map((q) => ({ ...q, x: q.x + T.t.x0, y: q.y + T.t.y0 })) : []).filter((q) => !taken(q.x, q.y, 0.3, 4) && !stairs.some((f) => onFlight(f, q.x, q.y, 0.2, 1))), ramps = shift(mesh.ramps, 6); delete mesh.ramps;
   const cross = new Float32Array(b ? b.cross : []); for (let k = 0; k < cross.length; k += 6) { cross[k] += T.t.x0; cross[k + 1] += T.t.y0; cross[k + 2] += T.t.x0; cross[k + 3] += T.t.y0; }
   const signs = []; if (b) for (let k = 0; k < b.signs.length; k += 6) signs.push([b.signs[k] + T.t.x0, b.signs[k + 1] + T.t.y0, ...b.signs.slice(k + 2, k + 6)]);
   // the ground and all that lies on it, joined

@@ -139,3 +139,9 @@ test('a front that stands far before its wall has its glass near its own face: t
 test('Two Manhattan West is one plain shaft of glass, 285 m as the city has it: it wore the steps and the three blades of 425 Park Avenue, a mile away', () => {
   assert.equal(KNOWN[1089694].H, 285); assert.ok(!KNOWN[1089694].steps && !KNOWN[1089694].top); assert.ok(KNOWN[1036505] && !KNOWN[1036505].steps, '425 Park keeps the steps of its survey');
 });
+
+test('public housing, schools and offices of the city have windows up to the top as well: 28 m of Waterside Plaza and 13 m of the Morgan post office were blank; their lift houses stay so', () => {
+  const b0 = block(1, 55), a = b0.solid.ang, S = 44 * 40, of = (type, H, floors, tiers, more = {}) => { const r = b0.rings[0], c = Math.cos(a), s = Math.sin(a), b = { ...b0, tall: undefined, type: TYPES.indexOf(type), H, floors, ...more, solid: { ...b0.solid, tiers: tiers.map(([dz, part]) => { const q = [0, 2, 4, 6].flatMap((i) => { const x = (r[i] - r[0]) * Math.sqrt(part), y = (r[i + 1] - r[1]) * Math.sqrt(part); return [x * c + y * s, y * c - x * s]; }); return { dz, parapet: 0.9, polys: [[{ pts: Float64Array.from(q), on: [-1, -1, -1, -1] }]] }; }) } }, q = plan(b, 0, 0, 46).st; return { n: q.n, t: q.t, end: q.up + q.g + (q.n - 1) * q.t }; };
+  assert.ok(of('HSP', 46, 18, [[27, 0.4]]).end > 69, 'a slab of flats goes on'); assert.equal(of('HSP', 46, 18, [[14, 110 / S]]).n, 18, 'lifts and tank of 110 square metres'); assert.ok(of('SCH', 38, 9, [[13, 0.6]]).end > 46);
+  const post = of('CIV', 40.6, 10, [[13.1, 0.9]]); assert.equal(post.n, 10, 'ten high storeys, not thirteen'); assert.ok(post.end > 48); assert.equal(of('CIV', 40, 8, [[40, 0.4]], { use: 14 }).n, 8, 'a power station'); assert.equal(of('CIV', 40, 9, [[30, 0.1]]).n, 9, 'a tower of bells');
+});
