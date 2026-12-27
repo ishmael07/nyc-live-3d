@@ -17,7 +17,7 @@ export function createRoadAir({ low, traffic, view }) {
     let due = next.get(c); if (due === undefined || due < t - 1) due = t + Math.random() * 0.3; if (due > t) { next.set(c, due); return; } const cs = cos(c.h), sn = sin(c.h), z = c.z || 0, r = Math.random, fade = clamp((FAR - d) / 6);
     if (k >= 0.03) { const s = r() < 0.5 ? -1 : 1, f = -l * (r() < 0.75 ? 0.36 : -0.24), o = s * (w * 0.5 - 0.12); give(c.x + cs * f - sn * o, c.y + sn * f + cs * o, z + 0.16, cs * v * 0.42 - sn * s * (0.3 + r() * 0.7), sn * v * 0.42 + cs * s * (0.3 + r() * 0.7), 0.5 + r() * 1.1 * k, 0.55 + r() * 0.35, 0.16, 0.55 + 0.6 * k, 0.34 * k * fade, 0.10); due = t + 0.055 / (0.4 + k); }
     else if (c.t !== undefined && modelOf(c.t, c.no) === 'tesla') due = t + 9; // no engine, no vapour
-    else { const s = (c.no || 0) & 1 ? -1 : 1; give(c.x - cs * (l * 0.5 + 0.05) - sn * s * w * 0.3, c.y - sn * (l * 0.5 + 0.05) + cs * s * w * 0.3, z + 0.3, cs * (v * 0.6 - 0.55), sn * (v * 0.6 - 0.55), 0.10 + 0.25 * r(), 1.3 + 0.9 * cold, 0.06, 0.30 + 0.22 * cold, (0.20 + 0.34 * cold) * fade, 0.02); due = t + 0.13 + r() * 0.08; }
+    else { const s = (c.no || 0) & 1 ? -1 : 1; give(c.x - cs * (l * 0.5 + 0.05) - sn * s * w * 0.3, c.y - sn * (l * 0.5 + 0.05) + cs * s * w * 0.3, z + 0.3, cs * (v * 0.6 - 0.55), sn * (v * 0.6 - 0.55), 0.10 + 0.25 * r(), 1.3 + 0.9 * cold, 0.05, 0.46 + 0.30 * cold, (0.09 + 0.16 * cold) * fade, 0.12); due = t + 0.11 + r() * 0.07; }
     next.set(c, due);
   }
   return {
