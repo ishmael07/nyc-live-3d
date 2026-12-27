@@ -64,7 +64,7 @@ void main(){ vec2 h=vB.xy, p=vP, o=max(abs(p)-h,0.)/vC.z; float t=dot(o,o); if(t
   vec3 s0=ed(a0,a1), s1=ed(a1,a2), s2=ed(a2,a3), s3=ed(a3,a0), f=(n.x?ed(b0,b1):s0)+(n.y?ed(b1,b2):s1)+(n.z?ed(b2,b3):s2)+(n.w?ed(b3,b0):s3);
   if(n.x!=n.y) f+=n.x?ed(b1,a1):ed(a1,b1); if(n.y!=n.z) f+=n.y?ed(b2,a2):ed(a2,b2); if(n.z!=n.w) f+=n.z?ed(b3,a3):ed(a3,b3); if(n.w!=n.x) f+=n.w?ed(b0,a0):ed(a0,b0);
   if(vC.w>.01){ float a=any(n)?0.:6.2831853; if(n.x) a+=s0.z-turn(c0,c1); if(n.y) a+=s1.z-turn(c1,c2); if(n.z) a+=s2.z-turn(c2,c3); if(n.w) a+=s3.z-turn(c3,c0); f=(f-vC.w*(s0+s1+s2+s3))/max(.02,1.-vC.w*a*.1591549); } // less its bottom; a: what the box below covers
-  t=1.-t*t; f*=.1591549*vC.x*t*t; float F=clamp(f.z,0.,.985); if(F<=0.) discard; float e=-log(1.-F); if(vB.z<.05){ float r=length(max(abs(p)-h,0.)); e+=uRim.x*vC.x*smoothstep(uRim.y,0.,r)*smoothstep(.02,.08,vB.w); } f.xy*=e/F; gl_FragColor=vec4(vA.z*f.x-vA.w*f.y,vA.w*f.x+vA.z*f.y,e*vC.y,e); }`;
+  t=1.-t*t; f*=.1591549*vC.x*t*t; float F=clamp(f.z,0.,.985); if(F<=0.) discard; float e=-log(1.-F); if(vB.z<.05){ float k=max(0.,1.-length(max(abs(p)-h,0.))/uRim.y); e+=uRim.x*min(1.,vC.x*1.5)*k*k*smoothstep(.02,.08,vB.w); } f.xy*=e/F; gl_FragColor=vec4(vA.z*f.x-vA.w*f.y,vA.w*f.x+vA.z*f.y,e*vC.y,e); }`;
 
 export const FIELD_MAX = 640; const now = () => performance.now();
 /** paint(material, region [x, y, w, h] in points, mesh or null = whole region): draws into the picture that gfx/blocks.js keeps. */
@@ -131,7 +131,7 @@ export function createField({ low }) {
   }
   const HB = [0, 0, 0, 0, 0, 0, 1, 0];
   return {
-    sets, mat, /** The last hand's breadth around whatever stands on the ground (soles, tyres, bins): how much darker, over how many points of the near picture. A box ends where it ends, a real sole is dirty, bent and pressed on: without this line people seem to float in shade, and a phone has nothing else to draw it with (the others: GTAO in passes.js). */ rim: low ? [0.8, 1.7] : [0.4, 1.7], /** milliseconds in a frame for new models */ ms: 1,
+    sets, mat, /** The last hand's breadth around whatever stands on the ground (soles, tyres, bins): how much darker, over how many points of the near picture. A box ends where it ends, a real sole is dirty, bent and pressed on: without this line people seem to float in shade, and a phone has nothing else to draw it with (the others: GTAO in passes.js). */ rim: low ? [1.5, 2.2] : [1.1, 2.4], /** milliseconds in a frame for new models */ ms: 1,
     /** Lists what stands around the picture i whose middle lies near x, y, n = its points along a side. */
     aim(i, list, x, y, n) { const s = sets[i], p = (2 * s.half) / n; if (!i) { left = this.ms; if (work && ++work.old > 90) work = null; /* its owner is gone */ } s.x = Math.round(x / p) * p; s.y = Math.round(y / p) * p; s.thin = i ? p * 0.55 : 0; gather(s, list); mat.uniforms.uAt.value.set(s.x, s.y, 1 / s.half); mat.uniforms.uRim.value.set(i ? 0 : this.rim[0], p * this.rim[1]); mat.uniformsNeedUpdate = true; return s; },
     dispose() { for (const s of sets) s.g.dispose(); mat.dispose(); },
