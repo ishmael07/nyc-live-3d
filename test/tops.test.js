@@ -90,3 +90,7 @@ test('the end wall of a roof begins where the wall below it ends: under the vaul
 test('no uprights of the glass front stand in the dark hall of a house: near by, 550 Madison had bars in its arch, Citigroup in its open foot', () => {
   for (const bin of [1035769, 1036474]) for (const [, o] of KNOWN[bin].front) { const a = (o.face * Math.PI) / 180, I = buildChunk([block(bin)], { near: true }).inst; let low = 0, high = 0; for (let i = 0; i < I.length; i += 16) if (I[i + 5] * Math.sin(a) - I[i + 4] * Math.cos(a) > 0.99) { if (I[i + 2] > 6 && I[i + 2] < o.h - 0.01) low++; else if (I[i + 2] >= o.h - 0.01) high++; } assert.equal(low, 0, `${bin}: ${low} uprights below ${o.h} m on ${o.face}`); assert.ok(high > 5, `${bin}: ${high} above it`); }
 });
+const { relief } = await import('../src/walk/city/relief.js');
+test('a great house of cut stone is of it on all sides, not of render or brick beside its columns: the Custom House, Farley, Low Library, the Brooklyn Museum', () => {
+  for (const bin of [1000042, 1084820, 1084472, 3029667, 2002869, 1001394]) { const f = buildChunk([block(bin)], {}), W = new Uint32Array(32); W.set(new Uint32Array(f.bld.buffer, f.bld.byteOffset, 24)); W[16] = (W[16] & 0xffffff) | (1 << 24); relief(W, 0, KNOWN[bin]); assert.equal(W[1] >>> 24, 5, `${bin}: blocks of stone`); assert.deepEqual([W[16] >>> 24, W[17] >>> 24, W[16] & 0xffffff], [2, 5, W[0] & 0xffffff], `${bin}: the sides`); }
+});
