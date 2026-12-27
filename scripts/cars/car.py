@@ -48,23 +48,48 @@ class Car:
         s.through(P[~np.any([(P[:, 0] >= a) & (P[:, 0] <= b) for a, b in h], axis=0)], .5); c.hold = h
         for a, b in h:
             m = (P[:, 0] >= a) & (P[:, 0] <= b); part = LineString(uz[m]); k = s.tie(skin, part, near); print(f'  seam {a} … {b}: {k:.0%} of the sheet found the body')
-        s.solve(); c.zip = zip_ or h; c.low = shapely.make_valid(Polygon(np.r_[uz, [[s.S, s.z[0]], [0, s.z[0]]]])); c.uz = uz; return c
+        s.solve(); c.zip = zip_ or h; c.lids = getattr(c, 'lids', []); c.low = shapely.make_valid(Polygon(np.r_[uz, [[s.S, s.z[0]], [0, s.z[0]]]])); c.uz = uz; return c
     def trim_top(c, zip_=.07, reach=.03):
         """Cuts the bent body along the seam; its last centimetres are laid into the sheet, so that there is neither a step nor a break in the light."""
         q, s = c.top, c.s; low = unary_union([c.low, shapely.box(-.4, -1, .002, c.uz[0, 1]), shapely.box(s.S - .002, -1, s.S + .4, c.uz[-1, 1]), shapely.box(-.4, -1, s.S + .4, s.z[0] + .002)]); shapely.prepare(low); edge = LineString(c.uz)
         def f(P): uz, h = s.flat(np.c_[P[:, 0], np.abs(P[:, 1]), P[:, 2]]); p = shapely.points(uz); d = shapely.distance(edge, p) * np.where(shapely.contains(low, p), -1, 1); return d, uz, h
         near = lambda P: f(P)[0]
         q = q.cut(~((q.M == 'glass') & (q.C[:, 0] > c.f[0])))  # what is left of the old headlamps
+        plan = Polygon(np.r_[(E := s.at(c.uz)[0])[:, :2], [[E[-1, 0], 0], [E[0, 0], 0]]]).buffer(0)  # a lid (lids.py) may lie lower than the seam beside it: it is cut as one sees it from above
+        def lids(q, d):
+            if 'lid' not in q.k or not (m := q.k['lid'] > 0).any(): return d
+            x = q.P[m]; p = shapely.points(x[..., 0].ravel(), np.abs(x[..., 1]).ravel()); d = d.copy(); r = shapely.distance(edge_, p); d[m] = (r * np.where(shapely.contains(plan, p) | (np.abs(x[..., 1]).ravel() < 1e-6) & (x[..., 0].ravel() < E[0, 0]) & (x[..., 0].ravel() > E[-1, 0]), 1, -1)).reshape(-1, 3); return d
+        edge_ = LineString(E[:, :2])
         cab = np.isin(q.M, ['dark']); out = []
         for _ in range(2):  # small triangles near the edge
-            d = np.stack([near(q.P[:, k]) for k in range(3)], 1); L = np.linalg.norm(q.P - np.roll(q.P, -1, 1), axis=2).max(1); m = (d.min(1) < zip_) & (d.max(1) > -.05) & (L > .03) & (q.M == 'paint')
+            d = lids(q, np.stack([near(q.P[:, k]) for k in range(3)], 1)); L = np.linalg.norm(q.P - np.roll(q.P, -1, 1), axis=2).max(1); m = (d.min(1) < zip_) & (d.max(1) > -.05) & (L > .03) & (q.M == 'paint')
             if not m.any(): break
             q = q.cut(~m) + _quarter(q.cut(m))
         if c.flush:
             m = (q.P[..., 0].max(1) > c.flush[0]) & (q.P[..., 0].min(1) < c.flush[1]) & (q.M == 'paint'); a, x = q.cut(~m), q.cut(m); uz, h = s.flat(np.c_[x.P.reshape(-1, 3)[:, 0], np.abs(x.P.reshape(-1, 3)[:, 1]), x.P.reshape(-1, 3)[:, 2]]); top = np.interp(uz[:, 0], c.uz[:, 0], c.uz[:, 1]); x.k['d'] = (s._h.ev(uz[:, 0], np.minimum(uz[:, 1], top)) - h).reshape(-1, 3); y = x.cut((x.d >= 0).all(1)); x = x.cut((x.d < 0).any(1) & (x.d > 0).any(1)); x = _clip(x, 'd'); L = [y, x] if len(x) else [y]; [e.k.pop('d', None) for e in L]; q = join([a, *L])
-        d, uz, h = f(q.P.reshape(-1, 3)); d = d.reshape(-1, 3); h = h.reshape(-1, 3); inner = np.isin(q.M, ['rail', 'fin']) | (q.M == 'glass') & (d.max(1) > 0); q.k['d'] = np.where(inner[:, None], 1., d); a = q.cut((q.d >= 0).all(1)); x = q.cut((q.d < 0).any(1) & (q.d > 0).any(1)); x = _clip(x, 'd'); q = join([a, x]) if len(x) else a
+        d, uz, h = f(q.P.reshape(-1, 3)); d = lids(q, d.reshape(-1, 3)); h = h.reshape(-1, 3); inner = np.isin(q.M, ['rail', 'fin']) | (q.M == 'glass') & (d.max(1) > 0); q.k['d'] = np.where(inner[:, None], 1., d); a = q.cut((q.d >= 0).all(1)); x = q.cut((q.d < 0).any(1) & (q.d > 0).any(1)); x = _clip(x, 'd'); q = join([a, x]) if len(x) else a
         P = q.P.reshape(-1, 3); m = np.flatnonzero((q.d.reshape(-1) < zip_) & np.repeat(q.M == 'paint', 3)); sd = np.where(P[m][:, 1:2] < 0, -1, 1) * [0, 1, 0] + [1, 0, 1]; uz, h = s.flat(P[m] * sd); T, N = s.at(uz); T, N = T * sd, N * sd; g = np.linalg.norm(T - P[m], axis=1); w = 1 - np.clip(q.d.reshape(-1)[m] / zip_, 0, 1); w = w * w * (3 - 2 * w) * np.any([(P[m][:, 0] > a) & (P[m][:, 0] < b) for a, b in c.zip], axis=0); n0 = q.N.reshape(-1, 3)[m]; ok = (g < reach) & ((n0 * N).sum(1) > .55); w = w * ok; P[m] += (T - P[m]) * w[:, None]; q.k['P'] = P.reshape(q.P.shape); n = q.N.reshape(-1, 3).copy(); n[m] = norm(n0 + (N - n0) * w[:, None]); q.k['N'] = n.reshape(q.N.shape); q.k.pop('d'); print(f'  seam: {ok.mean():.0%} of the edge laid into the sheet, {np.median(g[ok]) * 1000 if ok.any() else 0:.1f} mm in the middle, {np.quantile(g[ok], .95) * 1000 if ok.any() else 0:.1f} at most'); return q
     # ------------------------------------------------ what is drawn into the sheet
+    def _lid_edge(c, q, m, E, line, wide):
+        """A lid is laid down to the seam: near it it runs smoothly into the height that the sheet has there, a hand further in it keeps its own; at the edge it has the light of the sheet."""
+        if not len(m): return
+        from scipy.interpolate import RBFInterpolator, RectBivariateSpline
+        P, N = q.P.reshape(-1, 3).copy(), q.N.reshape(-1, 3).copy(); on = np.repeat(q.k['lid'] > 0, 3); top = on & np.repeat(q.M == 'paint', 3); C = q.C * [1, 0, 1] + np.abs(q.C) * [0, 1, 0]; plan = Polygon(np.r_[E[:, :2], [[E[-1, 0], 0], [E[0, 0], 0]]]).buffer(0)
+        for l, R in c.lids:
+            i = np.repeat(shapely.contains_xy(R.buffer(.002), C[:, 0], C[:, 1]), 3) & on; H = shapely.intersection(R, plan); a, b0, b, d = H.bounds; X, Y = np.meshgrid(np.arange(a, b, .025), np.arange(0, d, .025)); G = np.c_[X.ravel(), Y.ravel()]; p = shapely.points(G); G = G[shapely.contains(H, p) & (shapely.distance(line, p) > .10)]
+            rim = shapely.get_coordinates(shapely.segmentize(R.exterior, .02)); rim = rim[(rim[:, 1] >= 0) & shapely.contains_xy(plan, rim[:, 0], rim[:, 1])]; rim = rim[shapely.distance(line, shapely.points(rim)) > .015]; G = np.r_[G, rim]; e = E[::2]; e = e[shapely.contains_xy(R.buffer(-.004), e[:, 0], e[:, 1])]
+            if len(e) < 5: continue
+            V = np.r_[np.c_[G, l.at(G)[0][:, 2]], e]; off = V[:, 1] > 1e-3; V = np.r_[V, V[off] * [1, -1, 1]]; _, u = np.unique(np.round(V[:, :2] / .004).astype(int), axis=0, return_index=True); V = V[u]; f = RBFInterpolator(V[:, :2], V[:, 2], kernel='thin_plate_spline', degree=1, smoothing=2e-6, neighbors=90)
+            x = np.arange(a - .03, b + .03, .015); y = np.arange(-d - .03, d + .03, .015); XX, YY = np.meshgrid(x, y, indexing='ij'); g = RectBivariateSpline(x, y, f(np.c_[XX.ravel(), YY.ravel()]).reshape(XX.shape), kx=3, ky=3)
+            z1 = l.at(P[i, :2])[0][:, 2]; z2 = g.ev(P[i, 0], P[i, 1]); print(f'  lid: runs into the seam, moved by {np.quantile(np.abs(z2 - z1), .5) * 1000:.1f} mm in the middle, {np.abs(z2 - z1).max() * 1000:.1f} at most'); P[i, 2] += z2 - z1; k = i & top; n = norm(np.c_[-g.ev(P[k, 0], P[k, 1], dx=1), -g.ev(P[k, 0], P[k, 1], dy=1), np.ones(k.sum())]); N[k] = n; l.g = g
+        sd = np.where(P[m][:, 1:2] < 0, -1, 1) * [0, 1, 0] + [1, 0, 1]; x = P[m] * sd; t = shapely.line_locate_point(line, shapely.points(x[:, :2])); foot = shapely.get_coordinates(shapely.line_interpolate_point(line, t)); at = np.r_[0, np.cumsum(np.linalg.norm(np.diff(E[:, :2], axis=0), axis=1))]
+        uz = np.stack([np.interp(t, at, c.uz[:, k]) for k in (0, 1)], 1); T, S = c.s.at(uz); w = 1 - np.clip(np.linalg.norm(x[:, :2] - foot, axis=1) / .03, 0, 1); w = w * w * (3 - 2 * w); own = c.lids_at(foot); dz = T[:, 2] - own; ok = np.isfinite(own) & (np.abs(dz) < .06)
+        P[m, 2] += np.nan_to_num(dz) * w * ok; n = N[m]; N[m] = norm(n + (S * sd - n) * (w * ok * ((n * S * sd).sum(1) > .3))[:, None]); q.k['P'] = P.reshape(q.P.shape); q.k['N'] = N.reshape(q.N.shape)
+    def lids_at(c, xy):
+        """Height of the lid that lies over a place."""
+        z = np.full(len(xy), np.nan)
+        for l, R in c.lids: m = shapely.contains_xy(R, xy[:, 0], xy[:, 1]); z[m] = l.g.ev(*xy[m].T) if hasattr(l, 'g') else l.at(xy[m])[0][:, 2]
+        return z
     def take(c, g):
         """A region belongs to the first one that asks for it. -> what is left of it"""
         g = shapely.make_valid(shapely.simplify(c.s.sym(g), .0004)); r = g if c.taken is None else shapely.difference(g, c.taken); c.taken = g if c.taken is None else unary_union([c.taken, g]); c.s.cut(g); return r.buffer(0)
@@ -74,6 +99,9 @@ class Car:
     def gap(c, view, line, w=.0045, deep=.016, closed=False):
         """The gap between two panels: a line seen from 'front', 'side' or 'back'."""
         p = c.s.path(view, line) if not closed else c.s.area(view, line).exterior; g = c.take(p.buffer(w / 2, cap_style='flat')); c.s.wall(g, 0, deep, 'dark', lip=.0012); c.s.plate(g, deep, 'dark', .03); return p
+    def shut(c, x0, x1, down=.007, w=.0045, deep=.016):
+        """The gap of the bonnet just below the seam, from x0 to x1: for a seam that is laid down there (zip_)."""
+        P = c.s.at(c.uz)[0]; i = np.flatnonzero((P[:, 0] > x0) & (P[:, 0] < x1)); g = c.take(LineString(c.uz[i] - [0, down]).buffer(w / 2, cap_style='flat')); c.s.wall(g, 0, deep, 'dark', lip=.0012); c.s.plate(g, deep, 'dark', .03)
     def opening(c, g, deep=.05, M='dark', lip=.006, edge='paint', back='dark'):
         """A hole with a rounded edge and a dark ground."""
         g = c.take(g); c.s.wall(g, 0, min(.012, deep), edge, lip=lip); g = g.buffer(-lip * .98, join_style='mitre'); c.s.wall(g, min(.012, deep), deep, M); c.s.plate(g, deep, back, .03); return g
