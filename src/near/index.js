@@ -36,11 +36,15 @@ export function createNear({ map, sc, load, may, markers, quality, param = null,
     end() { const r = sc.renderer; sc.pipe = (q, scene, camera) => { const g = markers.group, on = g.visible; g.visible = false; walk.above.pipe(q, scene, camera); g.visible = on; veil.take(q, camera.projectionMatrix); names(q, camera); hide(false); walk.above.undress(); walk.above.let(); whole(walk.view); sc.pipe = null; }; return r; },
     rest() { walk?.above.rest(); },
   };
+  /** Something went wrong: the map as it always was, for the rest of the visit. A mistake up here may never cost anybody the map. */
+  function broken(e) { failed = true; console.error('near', e); sc.pipe = null; hide(false); veil.drop(); try { if (walk && !walk.active) { walk.above.undress(); walk.above.let(); whole(walk.view); } } catch (q) { console.error('near', q); } markers.group.visible = true; ribbons?.show(false); }
+  const guarded = (f) => (r, scene, camera) => { try { f(r, scene, camera); } catch (e) { broken(e); r.resetState(); far(scene); } };
   return {
     state: S, effort: E, get can() { return can; }, get on() { return !!walk?.above.on; }, get walk() { return walk; }, group: undefined,
     /** Before each picture of the map, as the last of the modules of the scene. */
-    update(ctx) {
-      if (!can || failed) return; const t = performance.now(), M = ctx.camera.projectionMatrix;
+    update(ctx) { if (can && !failed) try { this.tick(ctx); if (sc.pipe && !walk?.active) sc.pipe = guarded(sc.pipe); } catch (e) { broken(e); } },
+    tick(ctx) {
+      const t = performance.now(), M = ctx.camera.projectionMatrix;
       if (walk?.active) { if (!foot) { foot = true; hide(false); S.walk(t); veil.drop(); whole(walk.view); } return; } if (foot) { foot = false; if (walk.above.on) { S.land(t); hide(true); E.reset(); wasT = 0; } }
       const c = map.getCenter(), [x, y] = toLocal(c.lng, c.lat), e = ctx.eye, moving = map.isMoving(), dist = Math.hypot(e.x - x, e.y - y, e.z - height()), gap = wasT ? t - wasT : 0; wasT = t; let tired = false;
       if (gap) { if (S.at === 'near' && wasOn && !walk.above.flying) { if (E.took(gap, moving) === 2 && !force) { tired = true; KEEP.set('0'); } } else if (S.at === 'far') E.map(gap, moving); }
