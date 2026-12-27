@@ -21,10 +21,16 @@ VINYL, BOARD, WOOD, CREAM, FAUX, SPLIT = [(27, 46), (28, 27), (29, 27)], [(30, 2
 # town houses that the assessor calls brick or stone, by style and time, as counted on the landmark houses of the same record: row, or none of the two; those he calls brownstones follow the shares of the landmark districts
 BRICKROW = {1: [(1, 55), (2, 13), (11, 17), (12, 5), (34, 5), (35, 5)], 2: [(1, 44), (2, 12), (4, 9), (11, 19), (12, 5), (13, 5), (15, 6)], 3: [(1, 24), (4, 14), (2, 4), (13, 32), (11, 14), (12, 4), (15, 8)]}
 FINE = {1: [(11, 40), (15, 18), (13, 10), (17, 12), (1, 20)], 2: [(11, 34), (13, 20), (15, 12), (1, 24), (4, 10)], 3: [(13, 50), (15, 12), (1, 28), (11, 10)]}
+# rows of Brooklyn the assessor calls brownstones: what the landmark reports see on 5,840 of them (brownstone, limestone, brick), by the years they were built
+SAID = ((1885, (69, 1, 30)), (1895, (62, 13, 25)), (1905, (43, 33, 24)), (1915, (33, 54, 13)))
+def said(m, y):
+    of = lambda w: 0 if w in (11, 12) else 1 if w in (13, 14, 31) else 2; p = next(p for t, p in SAID if y < t); n = [sum(q for w, q in m if of(w) == k) for k in range(3)]
+    m = [(w, q * p[of(w)] / n[of(w)]) for w, q in m]; return m + [(w, p[k]) for k, w in enumerate((11, 13, 1)) if not n[k]]
 def assessed(o, ty, boro, y, s, own):
     """(wall, tone of the foot) from the assessor's record, or (0, 0). s: the dice of the row, own: of the house - bricks are the builder's, siding and stucco the owner's"""
     w = int(o['wall']); e = min(3, max(1, ERA(y)))
     if w == 1 and ty == T['RWB'] and boro == 3 and y < 1915 and s < .2: return 13 if s < .12 else 11, 0      # the bow fronts of Brooklyn: one in five is stone
+    if w == 1 and ty in ROWS and boro == 3 and int(o['style']) == 5 and 1700 < y < 1915: return pick(said([q for q in mix_of(ty, boro, y) if KIND[q[0]] != 'siding' and q[0] != 17], y), s), 0
     if w == 1: return (pick(BRICKROW[e], s) if int(o['style']) != 5 and boro in (1, 3) and y >= 1850 else pick([q for q in mix_of(ty, boro, y) if KIND[q[0]] != 'siding' and q[0] != 17], s) if boro in (1, 3) else brick(ty, boro, y, s)) if ty in ROWS else brick(ty, boro, y, s), 0
     if w == 8: return pick(FINE[e], s) if ty in ROWS else pick([(15, 45), (13, 20), (1, 35)], own), 0
     if w == 4: return pick(CREAM if own < .8 and 1919 < y < 1946 and int(o['style']) == 12 else SPLIT, own), brick(ty if ty != T['FRM'] else T['RWB'], boro, y, s)
