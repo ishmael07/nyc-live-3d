@@ -52,8 +52,8 @@ export const KNOWN = {
   1036061: { wall: 13, trim: 40 }, // Fuller Building
   1036079: { wall: 4, trim: 40, style: { panel: 2 } }, // 745 Fifth
   1084771: { type: 'SET', wall: 13, trim: 13, c: ['#b5ab98', '#aaa08d', '#bfb6a4'] }, // Waldorf Astoria
-  1038549: { type: 'PMObands', wall: 15, trim: 26, c: ['#8a665c', '#825f55', '#936f64'] }, // the Lipstick
-  1036474: { type: 'PMObands', wall: 26, trim: 26, cut: 230, front: [['arcade', { faces: [209, 299], any: true, edge: 0, h: 38, out: 0.6, slot: 'wall', back: 'dark', gates: [[0.21, 19.3, 34.3, 1], [0.79, 19.3, 34.3, 1]] }]], top: [['slant', { h: 49, low: 209 }]], c: ['#b4b8ba', '#abb0b2', '#bcc0c2'] }, // Citigroup Center
+  1038549: { type: 'PMObands', wall: 15, trim: 26, c: ['#6f5247', '#684c42', '#775a4f'] }, // the Lipstick
+  1036474: { type: 'PMObands', wall: 26, trim: 26, cut: 230, front: [[209, 0.216, 19], [299, 0.213, 16.9]].map(([face, x, w]) => ['arcade', { face, any: true, edge: 0, h: 38, out: 0.6, slot: 'wall', back: 'dark', gates: [[x, w, 34.3, 1], [1 - x, w, 34.3, 1]] }]), top: [['slant', { h: 49, low: 209 }]], c: ['#b4b8ba', '#abb0b2', '#bcc0c2'] }, // Citigroup Center
   1024926: { type: 'PMOloft', wall: 14, trim: 14, c: ['#3e7670', '#386c67', '#46827b'], raw: true }, // the old McGraw-Hill Building, 330 W 42
   1023449: { wall: 7, trim: 14, c: ['#925c3c', '#875336', '#9c6645'] }, 1084455: { type: 'PWT', wall: 7, trim: 14, c: ['#9c6a47', '#90603f', '#a87552'] }, // Carnegie Hall and its tower
   1085969: { type: 'GLS', wall: 44, trim: 26, c: ['#17191d', '#14161a', '#1b1e22'] }, // Metropolitan Tower
@@ -78,7 +78,7 @@ export const KNOWN = {
   1041666: { type: 'PMOslab', wall: 40, trim: 40, floors: 15, c: ['#5a544f', '#524c48', '#625c57'] }, // 945 Madison, the old Whitney
   1031607: { wall: 6, trim: 13, cut: 111, top: [['pyramid', { each: 2, h: 8, slot: 'trim', n: 8 }]] }, 1030903: { type: 'PWA', wall: 13, trim: 13, corn: 22, round: [3, 11] }, 1079387: { type: 'PWA', wall: 13, trim: 13 }, // Eldorado, Apthorp
   1033197: { type: 'PWA', wall: 6, trim: 13 }, // Belnord
-  1035479: { type: 'LIM', wall: 13, trim: 13, corn: 13, floors: 5, bays: 3, clean: true, style: { frame: 2, foot: 1, pier: 0 }, steps: [[24.5, [1, 1]]], front: [['colonnade', { face: 29, w: 13, dx: 6, n: 4, y0: 6, y1: 15, r: 0.42, out: 1.2, beam: 1.2, gable: 2.4, sill: 0.6 }]] }, // Cartier: the Plant House with its three bays on Fifth Avenue and the pavilion on 52nd Street; the record holds the Holbrook House beside it as well
+  1035479: { type: 'LIM', wall: 13, trim: 13, corn: 13, floors: 5, bays: 3, clean: true, style: { frame: 2, foot: 1, pier: 0 }, steps: [[24.5, [1, 1]]], front: [['colonnade', { face: 29, w: 13, dx: 6, n: 4, y0: 6, y1: 15, r: 0.42, out: 0.6, beam: 1.2, gable: 2.4, sill: 0.6 }]] }, // Cartier: the Plant House with its three bays on Fifth Avenue and the pavilion on 52nd Street; the record holds the Holbrook House beside it as well
   1040751: { type: 'SET', wall: 3, trim: 13, corn: 22, c: ['#93765a', '#896d52', '#9d8064'], cut: 140, top: [['pyramid', { h: 17, s: 0.86, to: 0.13, n: 4, pins: 7, lamp: 5, tip: 6 }]] }, // Sherry-Netherland
   // Chelsea, the Village, SoHo
   1082708: brown, 1082709: brown, 1082710: brown, 1082711: brown, 1082712: brown, 1082713: brown, 1082714: brown, 1082715: brown, 1082716: brown, 1082717: brown, // London Terrace
