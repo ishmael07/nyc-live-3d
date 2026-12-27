@@ -21,7 +21,7 @@ export function createNear({ map, sc, load, may, markers, quality, param = null,
   }
   const far = (scene) => { if (sc.relief) sc.relief.around(() => sc.draw(scene)); else sc.draw(scene); }, height = () => { const c = map.getCenter(); return map.terrain ? map.queryTerrainElevation?.(c) || 0 : 0; };
   /** As many points as a walk may have, however many the canvas of the map has. */
-  function size(r) { const gl = r.getContext(), k = Math.min(1, Math.sqrt((CAP[quality] || CAP.high) / Math.max(1, gl.drawingBufferWidth * gl.drawingBufferHeight))) * (1 - 0.1 * E.step), v = walk.view; [l, cut] = rung(); v.draw(l * k, Math.max(cut, E.step)); }
+  function size(r) { const gl = r.getContext(), k = Math.min(1, Math.sqrt((CAP[quality] || CAP.high) / Math.max(1, gl.drawingBufferWidth * gl.drawingBufferHeight))) * (1 - 0.1 * E.step), v = walk.view, [l, cut] = rung(); v.draw(l * k, Math.max(cut, E.step)); }
   const marks = (r, camera) => { const g = markers.group; if (!g.visible || walk.above.flying) return; r.resetState(); r.setRenderTarget(null); const c = r.autoClear; r.autoClear = false; r.render(g, camera); r.autoClear = c; r.resetState(); };
   /** The city of the walk with the names of the streets, without the marks. */
   function city(r, scene, camera) { const g = markers.group, on = g.visible, v = walk.view, lay = !map.terrain && !walk.above.flying; if (lay) names.take(r); g.visible = false; size(r); try { walk.above.pipe(r, scene, camera); } finally { g.visible = on; } if (lay) names.draw(r, v.cam, v.rt, v.drawn, true); }
