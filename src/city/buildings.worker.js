@@ -13,9 +13,9 @@ if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
   if (m.wear) { const coat = coats(m.wear, m.x0, m.y0, m.day); self.postMessage({ id: m.id, coat }, [coat.buffer]); return; } // another day
   if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
   try {
-    const [t, k] = await Promise.all([file(m.url).getZxy(m.z, m.x, m.y), m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => null) : null]);
-    if (!t && !k) { self.postMessage({ id: m.id, empty: true }); return; }
-    const out = t ? build(new Uint8Array(t.data), m) : { mesh: null }; if (k) Object.assign(out, street(new Uint8Array(k.data), m));
+    const [t, k] = await Promise.all([m.url ? file(m.url).getZxy(m.z, m.x, m.y) : null, m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => false) : null]), late = k === false; // late: the houses are shown without their lamps, cars and trees, and those are asked for again (then without m.url)
+    if (!t && !k) { self.postMessage({ id: m.id, empty: true, late }); return; }
+    const out = t ? build(new Uint8Array(t.data), m) : { mesh: null }; out.late = late; if (k) Object.assign(out, street(new Uint8Array(k.data), m));
     const tr = out.mesh ? buffers(out.mesh) : []; for (const n of ['trees', 'coat', 'lamps', 'cars']) if (out[n]) tr.push(out[n].buffer); if (out.mesh) for (const n of ['at', 'box', 'el', 'els']) tr.push(out.mesh.cells[n].buffer);
     self.postMessage({ id: m.id, ...out }, tr);
   } catch (e) { self.postMessage({ id: m.id, error: String(e) }); }
