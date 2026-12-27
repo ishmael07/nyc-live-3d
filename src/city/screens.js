@@ -16,7 +16,7 @@ export const SCREEN_FS = /* glsl */ `
 varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI; varying float vPart; uniform sampler2D uSheet; uniform float uSheetK, uOpacity;
 void main(){
   float dist=distance(uEye,vW), night=uFogK.w; vec3 col; if(uOpacity<.99&&h12(floor(gl_FragCoord.xy))>uOpacity*1.1) discard;
-  if(vPart<.5) col=vec3(.030,.032,.036)*(uSunCol*max(dot(normalize(vN),uSun),0.)*.3183+mix(uGround,uSky,vN.z*.5+.5)*uFogK.z*.3183+.10*night)+vC*.03*night;
+  if(vPart<.5||dot(vN.xy,uEye.xy-vW.xy)<0.) col=vec3(.030,.032,.036)*(uSunCol*max(dot(normalize(vN),uSun),0.)*.3183+mix(uGround,uSky,vN.z*.5+.5)*uFogK.z*.3183+.10*night)+vC*.03*night;
   else {
     vec2 u=vec2(mix(vU.x,vU.y,vQ.x),vQ.y), e=min(vQ,1.-vQ)*vK.xy; vec3 c;
     if(vK.z>.5) c=vC*mix(.25,1.6,step(.35,h12(vec2(floor(u.x*vK.x*1.1),vK.x)))*step(.22,vQ.y)*step(vQ.y,.80)); // running news: bright letters on a dark band
@@ -32,7 +32,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-/** A frame without a back: four sides and the screen before them. */
+/** A frame without a back: four sides and the screen before them. Whoever looks from behind sees the dark inside of it, never the picture the wrong way round. */
 function shape() {
   const P = [], N = [], K = [], I = [], quad = (c, n, k) => { const b = P.length / 3; for (const p of c) { P.push(...p); N.push(...n); K.push(k); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   quad([[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]], [0, 1, 0], 1); for (const [n, a, b] of [[[1, 0, 0], [1, -1], [1, 1]], [[-1, 0, 0], [-1, 1], [-1, -1]], [[0, 0, 1], [1, 1], [-1, 1]], [[0, 0, -1], [-1, -1], [1, -1]]]) quad([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], 1, b[1]], [a[0], 1, a[1]]], n, 0);

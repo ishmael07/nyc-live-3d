@@ -16,3 +16,6 @@ test('all of them are one mesh, seen only from where the houses of the map stand
   assert.equal(group.children.length, 1); assert.ok(S.count > 200 && (m.geometry.index.count / 3) * S.count < 3000, 'triangles'); for (const n of ['aP', 'aQ', 'aU', 'aR', 'aC', 'aI']) assert.ok(m.geometry.attributes[n].array.every(Number.isFinite), n);
   S.update(true, 16.5, at(300, 300), null, () => {}); assert.ok(m.visible); S.update(false, 16.5, at(300, 300), null, () => {}); assert.ok(!m.visible, 'on foot the walk mode hangs up its own'); S.update(true, 13, at(300, 300), null, () => {}); assert.ok(!m.visible); S.update(true, 16.5, at(300, 20000), null, () => {}); assert.ok(!m.visible);
 });
+test('from behind a screen is dark: nobody reads its words the wrong way round', async () => {
+  const { SCREEN_VS, SCREEN_FS } = await import('../src/city/screens.js'); assert.match(SCREEN_FS, /if\(vPart<\.5\|\|dot\(vN\.xy,uEye\.xy-vW\.xy\)<0\.\) col=vec3\(\.030/); assert.match(SCREEN_VS, /vN=vec3\(c\*normal\.x\+s\*normal\.y,s\*normal\.x-c\*normal\.y,normal\.z\)/); // vN of the picture itself looks away from its house
+});
