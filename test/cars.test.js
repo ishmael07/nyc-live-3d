@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { BODIES, TYPES, WHEEL, YELLOW, dims, looks } from '../src/walk/cars.js';
 import { TABLE, lampsOf, modelOf } from '../src/walk/cars/kinds.js';
-import { Row, createFleet } from '../src/walk/cars/fleet.js';
+import { Row, createFleet, hollow } from '../src/walk/cars/fleet.js';
 import { unpack } from '../src/walk/assets/format.js';
 import { geometryOf } from '../src/walk/assets/index.js';
 import { layout, fittings } from '../src/walk/play/car/cabin.js';
@@ -88,4 +88,9 @@ test('only the kinds of cars that come near are fetched at the start, far ones w
 test('a row of cars that is taken away gives back the buffers of its places and colours too', () => {
   const lod = new THREE.BoxGeometry(); lod.userData.parts = {}; const r = new Row(3, lod, [[new THREE.MeshBasicMaterial(), null, {}], [new THREE.MeshBasicMaterial(), null, {}]]); let geo = 0, own = 0; for (const m of r.meshes) { m.geometry.addEventListener('dispose', () => geo++); m.addEventListener('dispose', () => own++); }
   r.dispose(); assert.equal(geo, 2); assert.equal(own, 2, 'only this event makes three delete instanceMatrix and instanceColor');
+});
+test('the body that throws the shade of a car stays closed: corners at one place go the same way', () => {
+  for (const n of Object.keys(TABLE).slice(0, 6)) { const g = geometryOf(file(`${n}.mdl`).lods[2]), p = g.attributes.position, q = hollow(g, 0.022).attributes.position, at = new Map(); let far = 0, worst = 0;
+    for (let i = 0; i < p.count; i++) { const k = [0, 1, 2].map((c) => Math.round(p.array[i * 3 + c] * 500)).join(), v = [0, 1, 2].map((c) => q.array[i * 3 + c] - p.array[i * 3 + c]), w = at.get(k); far = Math.max(far, Math.hypot(...v)); if (w) worst = Math.max(worst, Math.hypot(...v.map((x, c) => x - w[c]))); else at.set(k, v); }
+    assert.ok(worst < 0.004, `${n}: torn by ${worst} m`); assert.ok(far > 0.02 && far < 0.05, `${n}: moved by ${far} m`); }
 });
