@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The same new houses in the map from above: puts what newer.py has found, in the shape 8_solids.py has built (rec-new/), into buildings-low.pmtiles and buildings-tall.pmtiles. The format of 3_buildings.py stays, tiles without a change are copied.
-Usage: map_view.py [check]   (check: every tile is read and written again and must come out the same)"""
+Usage: map_view.py [check | tones]   (check: every tile is read and written again and must come out the same; tones: nothing but the walls of the towers, as the walk has them)"""
 import collections, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
@@ -84,6 +84,31 @@ def agree(F, skip, edit, tile, place, unit, old):
         E[1][:] = [b for i, b in enumerate(E[1]) if i not in out]
     pickle.dump(doubt, open(f'{OWN}doubt.pkl', 'wb')); log(len(doubt), 'where the tax record agrees with the map: left')
     log(n, 'houses compared,', far, 'differ,', done, 'now have the height of their record,', many, 'left alone (several pieces)'); log(sorted(big, key=lambda q: -q[0])[:12])
+def painted(old):
+    """a tower keeps its look when one walks up to it: all pieces of a house of 60 m and more in the city that stands far away take the wall of its record, or that of the famous houses (skin/known.js)"""
+    import subprocess
+    TJ = json.load(open(f'{MAP}../walk/tones.json')); T = {t['id']: t for t in TJ['tones']}; R = []; seen = np.zeros(4, int); gone = []
+    js = "import('./src/walk/city/skin/known.js').then((m) => console.log(JSON.stringify(Object.fromEntries(Object.entries(m.KNOWN).map(([b, k]) => [b, [k.type ? m.frontOf(k.type) : -1, k.wall ?? -1, k.c?.[0] || '', !!k.bars]])))))"; K = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True, cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).stdout)
+    for f in sorted(os.listdir(f'{OWN}rec')):
+        for r in take(f'{OWN}rec/{f}'):
+            if r['flags'] >> 15 & 1 or not max(float(r['Ht'] or 0), r['H'] / 10) >= 60: continue
+            ty, w, k = TJ['types'][r['type']], r['wall'], K.get(str(r['bin']), [-1, -1, '', False]); w = k[1] if k[1] >= 0 else w; glass = ty == 'GLS' if k[0] < 0 else k[0] == 3
+            c = GLASS[w] if w in GLASS else T[w]['c'][0]      # seen from far away a pane is the sky in it, not its dark colour
+            if k[2] and not (glass or w in GLASS and not k[3]): c = k[2]
+            R.append((polygon(r['rings']), hexed(c), glass, ty in ('SET', 'LIM'), r['bin']))
+    t = shapely.STRtree([q[0] for q in R]); new = {}
+    for key, d in old.items():
+        z, x, y = key; l = [v[0] for v in LEVELS].index(z); s = 1 / 2 ** z / MPM; o = np.array([(x / 2 ** z - OX) / MPM, -((y + 1) / 2 ** z - OY) / MPM]) + DATUM; B, trees, pal = read(gzip.decompress(d)); n = 0
+        if not B: continue
+        at, of = t.query(shapely.points([inner([w * (s / LEVELS[l][1]) + o for w in b['R']]) for b in B]), predicate='intersects'); mine = dict(zip(at.tolist(), of.tolist()))
+        for i, b in enumerate(B):
+            if i not in mine: continue
+            _, wall, glass, piers, _ = R[mine[i]]; was = b['sty'] == STYLE['glass']; far = math.dist(b['wall'], wall); gone.append(far); seen += (1, was != glass, far > 45, 0)
+            if was == glass and far < 8: continue      # as near as the palette of a tile comes
+            b['wall'] = wall; n += 1
+            if was != glass: b['sty'] = STYLE['glass'] if glass else STYLE['piers'] if piers else STYLE['grid']
+        if n: new[key] = gzip.compress(write(B, trees, pal), 9, mtime=0); seen[3] += n
+    log(len(R), 'towers,', seen[0], 'pieces,', seen[1], 'were glass in one view only,', seen[2], 'more than 45 of 255 apart (middle', round(float(np.median(gone))), '),', seen[3], 'painted'); return new
 def main(a):
     old = {f: {(z, x, y): d for (z, x, y), d in all_tiles(Reader(MmapSource(open(f'{MAP}{f}.pmtiles', 'rb'))).get_bytes)} for f in ('buildings-tall', 'buildings-low')}
     if a[:1] == ['check']:
@@ -92,6 +117,7 @@ def main(a):
             for k, d in D.items():
                 raw = gzip.decompress(d); n += 1; bad += write(*read(raw)) != raw
         return log(n, 'tiles,', bad, 'differ')
+    if a[:1] == ['tones']: n = painted(old['buildings-tall']); old['buildings-tall'].update(n); return save({'buildings-tall': old['buildings-tall']}, {'buildings-tall': len(n)})
     C = pickle.load(open(f'{OWN}newer.pkl', 'rb')); TJ = json.load(open(f'{MAP}../walk/tones.json')); tones = {t['id']: t for t in TJ['tones']}; F = footprints(); recs = {}; edit = {}
     def tile(l, x, y):
         z, _, f = LEVELS[l]; k = (z, x, y)
@@ -124,6 +150,8 @@ def main(a):
     agree(F, {c['bin'] for c in C}, edit, tile, place, unit, old)
     for k, E in edit.items():
         if len(E) > 4: l, B, trees, pal = E[:4]; old[LEVELS[l][2]][k] = gzip.compress(write(B, trees, pal), 9, mtime=0); new[LEVELS[l][2]] += 1
+    old['buildings-tall'].update(painted(old['buildings-tall'])); save(old, new)
+def save(old, new):
     for f, D in old.items():
         p = f'{MAP}{f}.pmtiles'; r = Reader(MmapSource(open(p, 'rb'))); h, meta = r.header(), r.metadata()
         with open(p + '.t', 'wb') as o:

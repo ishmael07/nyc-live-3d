@@ -10,7 +10,7 @@ from common import *
 from pmtiles.reader import Reader, MmapSource
 from pmtiles.writer import Writer
 from pmtiles.tile import zxy_to_tileid, TileType, Compression
-import fetch, kin, newer, pack, rules, tones_in as tn
+import fetch, kin, newer, pack, pieces, rules, tones_in as tn
 from tones_in import T, TYPES, ROWS
 ICONS = {int(r['bin']) for r in json.load(open(f'{ROOT}/src/city/icons.json'))['list']}; NOLIDAR, ROOFS = os.environ.get('NOLIDAR'), os.environ.get('ROOFS', 'roofs'); S = {}
 
@@ -261,7 +261,7 @@ def records(key):
         no = int(d['no']) or (int(l['no']) if q['big'] else 0); m_ = (0 if i in old or i in new else 1) | int(keep[i]) << 1 | place << 3
         out.append(dict(bin=bn, key=(bn, round(float(r['cx']) * 10), round(float(r['cy']) * 10)), rings=R[i], type=t, floors=max(1, q['n']), H=h, gz=round(GZ[i] * 10), g=0, rise=round(rise * 10), bays=0, use=min(15, shops) << 4 | use, wall=wall, trim=trim, corn=corn, roof=rules.roof_kind(t, y, seed(rk if pitched else bn, 6), pitched, f'{lm[3]} {lm[4]}'.lower() if lm else '', q['boro']), year=max(1, min(255, y - 1800)) if y else 0, flags=int(f), front=int(front[i] - e0 + 1) if front[i] >= 0 else 0,
             kind=kind[e].tolist(), low=low[e].tolist(), solid=rec, names=food if use == 3 else [], more=m_, door=no, kin=kin.seed_of(KIN[int(I[i])][0]) if int(I[i]) in KIN and t else 0, form=form, two=two, split=split, bits=bits, why=why[i], Ht=round(Ht[i], 1), city=round(float(r['h']), 1), old=(round(old[i].top, 1), round(old[i].step, 1), round(old[i].vol)) if i in old else None, vol=volume(sol[i], H[i], r['area']), area=float(r['area']), w=float(width[i]), src=src, cls=q['c']))
-    return key, out
+    return key, pieces.whole(out, OLD_CITY)      # what kept the shape of the first map gets it as a body of its own, with windows and doors
 def parish(ty, c, y, big, w, touch, a, H, boro):
     """a lot of a church holds more than the church: the priest's house (M3), convents and halls (M4, M9), the school beside it; and many a small church meets in an old row house or a store"""
     if c == 'M3' or not big and a < 260 and H < 13: return 'NGQ' if y and y < 1910 and boro in (1, 3) else 'RWB' if y < 1932 else 'BRH'
