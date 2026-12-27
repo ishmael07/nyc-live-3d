@@ -61,7 +61,7 @@ export const KNOWN = {
   1023759: { wall: 9, trim: 13, corn: 22 }, // Hampshire House
   1040809: { wall: 4, trim: 13, corn: 22, cut: 146, top: [['mansard', { h: 13, in: 4, dorm: 6 }]] }, // Pierre
   1035389: { wall: 7, trim: 14, style: { panel: 8, band: 2 } }, // Fred F. French Building
-  1016880: { wall: 13, trim: 13 }, 1016741: { wall: 31, trim: 31, cut: 178, top: [['pyramid', { h: 24, to: 0.3, lamp: 7, slot: 'trim' }]], c: ['#cdc8be', '#c3bdb2', '#d5d1c8'] }, // New York Life, the tower of Metropolitan Life
+  1016880: { wall: 13, trim: 13 }, 1016741: { wall: 31, trim: 31, cut: 178, top: [['pyramid', { h: 20, to: 0.3, lamp: 7, slot: 'trim' }]], c: ['#cdc8be', '#c3bdb2', '#d5d1c8'] }, // New York Life, the tower of Metropolitan Life
   1080745: { wall: 2, trim: 14, c: ['#2f2a27', '#292522', '#36302c'], tc: '#9c7a35', cc: '#9c7a35', style: { kind: 0 } }, // American Radiator Building, black and gold
   1013561: { wall: 6, trim: 13 }, 1014387: { c: ['#4b5054', '#454a4e', '#52575b'] }, // Hotel New Yorker, One Penn Plaza
   1036153: { type: 'PMOholes', wall: 26, trim: 26, bars: true, c: ['#a9adae', '#a1a5a6', '#b1b5b6'] }, // Socony-Mobil Building

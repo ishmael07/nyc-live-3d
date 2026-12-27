@@ -104,7 +104,7 @@ def painted(old):
         for i, b in enumerate(B):
             if i not in mine: continue
             _, wall, glass, piers, _ = R[mine[i]]; was = b['sty'] == STYLE['glass']; far = math.dist(b['wall'], wall); gone.append(far); seen += (1, was != glass, far > 45, 0)
-            if was == glass and far < 6: continue
+            if was == glass and far < 8: continue      # as near as the palette of a tile comes
             b['wall'] = wall; n += 1
             if was != glass: b['sty'] = STYLE['glass'] if glass else STYLE['piers'] if piers else STYLE['grid']
         if n: new[key] = gzip.compress(write(B, trees, pal), 9, mtime=0); seen[3] += n

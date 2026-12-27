@@ -73,10 +73,22 @@ function frames(h, ox, oy) {
 }
 /** The wall that looks to a point of the compass, the longest of those that do; one on the street counts three times one on a square or a yard. nth: 1 = the next best. */
 const facing = (h, deg, nth = 0) => { const a = (deg * PI) / 180, k = (w) => max(0, w.ty * sin(a) - w.tx * cos(a)) ** 6 * w.L * (w.kind === 3 ? 3 : 1), best = h.walls.filter((w) => (w.kind === 3 || w.kind === 0) && w.L > 4 && k(w) > 1.5).sort((p, q) => k(q) - k(p))[nth]; return best || null; };
+/** Where each crown of a house stands: [kind, measures, the levels under it]. */
+function placed(h, ox, oy) {
+  const F = frames(h, ox, oy).sort((a, b) => b.w * b.d - a.w * a.d), S = h.b.solid, out = []; for (const [kind, o] of h.b.crown?.top || []) { let list = F.slice(0, o.each || 1); if (!list.length) continue; const f = list[0];
+    if (o.wide) { const T = S && turner(h.b), g = o.high && S?.objects.reduce((a, q) => (!a || q.top > a.top ? q : a), null), c = g ? T(g.x, g.y).map((v, i) => v - [ox, oy][i]) : f.P(0, 0), m = f.P(0, 0); list = [{ ...f, w: o.wide, d: o.wide, z: g ? Math.floor(g.top - o.h - o.base) : f.z, P: (x, y) => { const p = f.P(x, y); return [p[0] - m[0] + c[0], p[1] - m[1] + c[1]]; } }]; }
+    if (o.corners) list = corners(f, 1 - o.corners).map(([x, y]) => ({ ...f, w: f.w * o.corners, d: f.d * o.corners, P: (u, v) => f.P(x + u, y + v) })); out.push([kind, o, list]); } return out;
+}
+/** The crowns as the city far away and the map can draw them: a few plain bodies [{ kind: 'pyramid' | 'dome' | 'block', ring: [x, y, ...] in the house's own metres, z0, z1, slot }]. Masts and columns are left out. */
+export function plainTops(h, ox = 0, oy = 0) {
+  const out = []; for (const [kind, o, list] of placed(h, ox, oy)) for (const f of list) {
+    const box = (s, n = 4) => Array.from({ length: n }, (_, i) => { const t = ((i + 0.5) / n) * 2 * PI - PI, k = n === 4 ? sqrt(2) : 1; return f.P(cos(t) * k * f.w * s, sin(t) * k * f.d * s); }).flat(), add = (k, s, n, z0, z1, slot = o.slot || 'corn') => out.push({ kind: k, ring: box(s, n), z0, z1, slot }), s = o.s ?? 1, z = f.z, b = o.base || 0;
+    if (kind === 'pyramid') { if (b) add('block', s, o.n || 4, z, z + b, 'trim'); add('pyramid', s, o.n || 4, z + b, z + b + o.h / (1 - min(0.4, o.to || 0))); } else if (kind === 'stepped') add('pyramid', s, 4, z, z + o.h, 'trim'); else if (kind === 'copper') add('dome', s, 8, z, z + o.h); else if (kind === 'dome') { if (o.drum) add('block', o.s ?? 0.9, 8, z, z + o.drum, 'trim'); add('dome', o.s ?? 0.9, 8, z + (o.drum || 0), z + (o.drum || 0) + o.h); }
+    else if (kind === 'lantern' || kind === 'twins') { const t = o.s ?? 0.62, h1 = o.h || 12; if (b) add('block', t * 1.5, 8, z, z + b, 'trim'); add('block', t * 0.8, 8, z + b, z + b + h1, 'trim'); add(o.round === false ? 'pyramid' : 'dome', t, 8, z + b + h1, z + b + h1 + (o.cap || 4), o.roof || 'corn'); } else if (kind === 'mansard') add('block', 1 - (o.in ?? o.h * 0.35) / (2 * min(f.w, f.d)), 4, z, z + o.h); else if (kind === 'screen') add('block', s, 4, z, z + o.h, 'metal'); else if (kind === 'slant') add('block', 1, 4, z, z + o.h * (o.low !== undefined ? 0.5 : 0.36), 'metal'); }
+  return out;
+}
 /** Everything that known.js has put on this house. */
 export function tops(M, h, ox, oy) {
-  const { top, front } = h.b.crown || {}; if (top) { const F = frames(h, ox, oy).sort((a, b) => b.w * b.d - a.w * a.d), S = h.b.solid; for (const [kind, o] of top) { let list = F.slice(0, o.each || 1); if (!list.length) continue; const f = list[0];
-    if (o.wide) { const T = S && turner(h.b), g = o.high && S?.objects.reduce((a, q) => (!a || q.top > a.top ? q : a), null), c = g ? T(g.x, g.y).map((v, i) => v - [ox, oy][i]) : f.P(0, 0), m = f.P(0, 0); list = [{ ...f, w: o.wide, d: o.wide, z: g ? Math.floor(g.top - o.h - o.base) : f.z, P: (x, y) => { const p = f.P(x, y); return [p[0] - m[0] + c[0], p[1] - m[1] + c[1]]; } }]; }
-    if (o.corners) list = corners(f, 1 - o.corners).map(([x, y]) => ({ ...f, w: f.w * o.corners, d: f.d * o.corners, P: (u, v) => f.P(x + u, y + v) })); for (const g of list) h.top = max(h.top, TOPS[kind](M, g, o) || 0); } }
+  const { front } = h.b.crown || {}; for (const [kind, o, list] of placed(h, ox, oy)) for (const f of list) h.top = max(h.top, TOPS[kind](M, f, o) || 0);
   if (front) for (const [kind, o] of front) { const list = o.all ? h.walls.filter((w) => w.L > (o.min || 6)) : (o.faces || [o.face]).map((a) => facing(h, a, o.nth)); for (const w of new Set(list)) if (w) FRONTS[kind](M, h, w, o); }
 }
