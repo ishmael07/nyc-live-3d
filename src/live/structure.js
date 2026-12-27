@@ -141,12 +141,13 @@ export function createStructure({ data, net, env }) {
   const MOST = 11900 * 3, FAR = 1100, ROOF = 600; // corners in one small mesh; beyond FAR the lines are lost in the haze between the houses
   let beat = 0, sign = '', cells = null, near = null; const hid = new Set();
   const few = (mat, g) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(MOST), 1)); q.index.count = 0; const m = new THREE.Mesh(q, mat); m.frustumCulled = m.visible = false; group.add(m); return m; };
-  function split() { // the slab in squares, made when first needed
+  function* split() { // the slab in squares: a little in every picture on foot, the rest at once when it is needed
     const p = [], n = [], c = [], I = new Map(), put = (P, N, C) => squares(P, (k, R) => { const b = p.length / 3; for (const q of R) { p.push(...q); n.push(...N); c.push(...C); } const l = I.get(k) || I.set(k, []).get(k); for (let i = 2; i < R.length; i++) l.push(b, b + i - 1, b + i); });
-    const idx = g.index.array, V = (i, k = 'position', u = 1) => Array.from(g.attributes[k].array.subarray(i * 3, i * 3 + 3), (v) => v / u); for (let i = 0; i < idx.length; i += 3) put([V(idx[i]), V(idx[i + 1]), V(idx[i + 2])], V(idx[i], 'normal', 127), V(idx[i], 'color', 255));
-    const q = packed(p, n, c, []); q.setIndex(null); cells = [...I].map(([k, v]) => ({ k, v, x: (parseInt(k) + 0.5) * CELL, y: (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL }));
+    const idx = g.index.array, V = (i, k = 'position', u = 1) => Array.from(g.attributes[k].array.subarray(i * 3, i * 3 + 3), (v) => v / u); for (let i = 0; i < idx.length; i += 3) { if (i % 48 === 0) yield; put([V(idx[i]), V(idx[i + 1]), V(idx[i + 2])], V(idx[i], 'normal', 127), V(idx[i], 'color', 255)); }
+    yield; const q = packed(p, n, c, []); q.setIndex(null); yield; cells = [...I].map(([k, v]) => ({ k, v, x: (parseInt(k) + 0.5) * CELL, y: (+k.slice(k.indexOf(',') + 1) + 0.5) * CELL }));
     near = [q, plat.geometry, roof.geometry].map((g, k) => few(plain[k], g));
   }
+  let work = null; const early = (ms = 0.8) => { if (near) return true; work ||= split(); const end = performance.now() + ms; do if (work.next().done) { work = null; return true; } while (performance.now() < end); return false; };
   /** Fills a small mesh with pieces, the nearest first, as many as fit. */
   function fill(m, L) {
     const I = m.geometry.index; let n = 0; for (const v of L) { if (n + v.length > MOST) break; I.array.set(v, n); n += v.length; } I.array.fill(0, n, Math.max(n, m.n || 0)); m.n = n; I.count = n; I.needsUpdate = true;
@@ -154,13 +155,13 @@ export function createStructure({ data, net, env }) {
   function hide(set, L, x, y) {
     const key = set ? [...set].join(' ') + '|' + L.map((s) => s.key).join(' ') + `|${Math.round(x / 160)},${Math.round(y / 160)}` : ''; if (key === sign) return; sign = key;
     if (set) {
-      if (!near) split(); const by = (A, far = FAR) => A.map((q) => [Math.hypot(q.x - x, q.y - y), q]).filter((q) => q[0] < far).sort((a, b) => a[0] - b[0]).map((q) => q[1]); fill(near[0], by(cells.filter((q) => !set.has(q.k))).map((q) => q.v));
+      early(Infinity); const by = (A, far = FAR) => A.map((q) => [Math.hypot(q.x - x, q.y - y), q]).filter((q) => q[0] < far).sort((a, b) => a[0] - b[0]).map((q) => q[1]); fill(near[0], by(cells.filter((q) => !set.has(q.k))).map((q) => q.v));
       const no = new Set(L), left = [...stations, ...houses].filter((q) => !no.has(q)); [plat, roof].forEach((m, k) => fill(near[k + 1], by(left, k ? ROOF : FAR).map((s) => m.geometry.index.array.subarray(s.from[k], s.to[k]))));
     }
     const E = cm.instanceMatrix, now = new Set(); if (set) for (let i = 0; i < C.length; i += 2) if (set.has(`${Math.floor(C[i] / CELL)},${Math.floor(C[i + 1] / CELL)}`)) now.add(i / 2);
     const size = (i, v) => { E.array[i * 16] = E.array[i * 16 + 5] = v; E.array[i * 16 + 10] = v && tall(C[i * 2], C[i * 2 + 1]); E.addUpdateRange(i * 16, 16); }; E.clearUpdateRanges(); for (const i of hid) if (!now.has(i)) { hid.delete(i); size(i, 1); } for (const i of now) if (!hid.has(i)) { hid.add(i); size(i, 0); } E.needsUpdate = true;
   }
-  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift: own, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
+  lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift: own, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, early, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
   return {
     group, plates, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
     update({ zoom, dt }) {

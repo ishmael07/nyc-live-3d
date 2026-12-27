@@ -6,7 +6,7 @@
 //   near   the world of the walk
 //   out    the map draws again, under a last picture of the walk that fades
 export const RULE = { close: 300 /* metres to the middle of the picture: from here on */, away: 390 /* and until there */, wait: 350 /* ms close before anything is fetched */, still: 260 /* ms without a move before the picture changes */, cover: 420 /* ms a picture of the map may stand still */, again: 900, fadeIn: 750, fadeOut: 350, keep: 45000 /* ms what was loaded stays in memory after one has gone away */ };
-/** see: { t (ms), dist, moving, may (nothing else is on, and the device can), ready (all there), drawn (the picture of the walk is whole), tired } -> what to do now, a list of: load, drop, begin, undo, show, end, rest */
+/** see: { t (ms), dist, moving, may (nothing else is on, and the device can), ready (all there), gone (not there any more), drawn (the picture of the walk is whole), tired } -> what to do now, a list of: load, drop, begin, undo, show, end, rest */
 export function createState(R = RULE) {
   let at = 'far', since = 0, close = null, calm = null, left = null, next = 0, off = false, n = 0 /* pictures of this try */, fails = 0; const go = (s, t) => { at = s; since = t; n = 0; };
   return {
@@ -15,8 +15,9 @@ export function createState(R = RULE) {
     share(t) { return at === 'in' ? Math.min(1, (t - since) / R.fadeIn) : at === 'out' ? Math.min(1, (t - since) / R.fadeOut) : at === 'near' ? 1 : 0; },
     /** The walk begins or ends: it takes over, or gives back a world that is already on the screen. */
     walk(t) { go('far', t); left = null; close = null; }, land(t) { go('near', t); left = null; close = t; },
-    tick({ t, dist, moving = false, may = true, ready = false, drawn = false, tired = false }) {
+    tick({ t, dist, moving = false, may = true, ready = false, drawn = false, tired = false, gone = false /* the place one looks at now is not there yet: somebody jumped, or was faster than the streets */ }) {
       const todo = []; if (tired && !off) off = true; const ok = may && !off, here = ok && dist < (at === 'far' ? R.close : R.away); if (moving) calm = null; else calm ??= t; const quiet = calm !== null && t - calm >= R.still; if (!here) close = null; else close ??= t;
+      if (gone && here && (at === 'try' || at === 'in' || at === 'near')) { go('load', t); next = 0; todo.push('undo'); return todo; }
       if (at === 'far') { if (here && quiet && t - close >= R.wait) /* not in the middle of a move: the first time the walk itself has to be made */ { go('load', t); left = null; next = 0; todo.push('load'); } else if (left !== null && t - left > R.keep) { left = null; todo.push('rest'); } }
       else if (at === 'load') { if (!here) { go('far', t); left = t; todo.push('drop'); } else if (ready && quiet && t >= next) { go('try', t); todo.push('begin'); } }
       else if (at === 'try') { n++; if (!here || moving || (n > 3 && t - since > R.cover)) { if (drawn && here) { go('in', t); todo.push('show'); } else { next = t + R.again * Math.min(8, ++fails) /* programs are built meanwhile; who needs long for them is asked less and less */; go(here ? 'load' : 'far', t); if (!here) left = t; todo.push('undo'); } } else if (drawn) { fails = 0; go('in', t); todo.push('show'); } }

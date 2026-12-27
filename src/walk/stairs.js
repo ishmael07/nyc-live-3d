@@ -162,10 +162,13 @@ export function createStairs({ list, net, data, low = false, ads = null, poster 
   function signOf(f) {
     const w = low ? 384 : 768, h = Math.round(w * 0.8), c = document.createElement('canvas'); c.width = w; c.height = h; drawSigns(c.getContext('2d'), w, h, signText(f, net, data)); const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 8; return t;
   }
+  let half = null; /** Makes one flight in three pictures: its sign, its advertisement, then all of it. They come while it is still far off. null: not finished yet. */
   function make(f) {
-    const m = measure(f), look = data.look?.[f.id], ad = f.ad ? adOf(f) : null, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uDir: { value: new THREE.Vector2(f.c, f.s) }, uHole: { value: new THREE.Vector4(f.a, f.end, f.half, f.first) }, uPit: { value: new THREE.Vector4(m.ft, m.deep, m.top, m.far) }, uRest: { value: new THREE.Vector4(f.turn * TREAD, f.rest, SIDE[0], m.turn) }, uBand: { value: linear(look?.b || '#2f5a4e') }, uGlow: GLOW, uSign: { value: signOf(f) }, uAd: { value: ad?.map || blank }, uPaper: paper, uAdAt: { value: new THREE.Vector4(...(ad?.at || [0, 0, 1, 1])) } } });
-    const q = new THREE.Mesh(build(f, low), mat); q.position.set(f.x, f.y, 0); q.rotation.z = f.h; q.updateMatrix(); q.matrixAutoUpdate = false; q.updateMatrixWorld(true); q.castShadow = true; q.userData.still = true; q.name = 'stairs'; return q;
+    if (half?.f !== f) { lay(); half = { f, sign: signOf(f), ad: undefined }; return null; } if (half.ad === undefined) { half.ad = f.ad ? adOf(f) : null; if (half.ad) return null; }
+    const { sign, ad } = half, m = measure(f), look = data.look?.[f.id], mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uDir: { value: new THREE.Vector2(f.c, f.s) }, uHole: { value: new THREE.Vector4(f.a, f.end, f.half, f.first) }, uPit: { value: new THREE.Vector4(m.ft, m.deep, m.top, m.far) }, uRest: { value: new THREE.Vector4(f.turn * TREAD, f.rest, SIDE[0], m.turn) }, uBand: { value: linear(look?.b || '#2f5a4e') }, uGlow: GLOW, uSign: { value: sign }, uAd: { value: ad?.map || blank }, uPaper: paper, uAdAt: { value: new THREE.Vector4(...(ad?.at || [0, 0, 1, 1])) } } });
+    const q = new THREE.Mesh(build(f, low), mat); q.position.set(f.x, f.y, 0); q.rotation.z = f.h; q.updateMatrix(); q.matrixAutoUpdate = false; q.updateMatrixWorld(true); q.castShadow = true; q.userData.still = true; q.name = 'stairs'; half = null; return q;
   }
+  const lay = () => { half?.sign.dispose(); half?.ad?.map.dispose(); half = null; }; // begun, and not wanted any more
   const adOf = (f) => { const c = ads?.(f); if (!c) return null; const t = new THREE.CanvasTexture(c); t.anisotropy = low ? 2 : 6; return { map: t }; };
   const drop = (f, q) => { const a = q.material.uniforms.uAd.value; if (a !== blank) a.dispose(); q.removeFromParent(); q.geometry.dispose(); q.material.uniforms.uSign.value.dispose(); q.material.dispose(); shown.delete(f); near.delete(key(f)); };
   let version = 0, by = [], byX = 1e9, byY = 1e9; const uv = [0, 0]; // by: the flights within reach of the feet
@@ -185,9 +188,9 @@ export function createStairs({ list, net, data, low = false, ads = null, poster 
     tread(x, y) { const f = at(x, y); return f && S - stepAt(f, uv[0]); }, // the step as it is drawn, for the feet
     update(x, y) {
       const want = around(x, y, REACH).slice(0, MOST); for (const [f, q] of shown) if (Math.hypot(f.x - x, f.y - y) > REACH + 14 || (shown.size > MOST && !want.some((w) => w[1] === f))) { drop(f, q); version++; }
-      for (const [, f] of want) if (!shown.has(f) && net.stops[f.id]) { const q = make(f); shown.set(f, q); near.add(key(f)); group.add(q); version++; break; } // one in a frame
+      for (const [, f] of want) if (!shown.has(f) && net.stops[f.id]) { const q = make(f); if (!q) break; shown.set(f, q); near.add(key(f)); group.add(q); version++; break; } // one in a frame
       if (poster && drawn < PAPERS && shown.size) print();
     },
-    reset() { for (const [f, q] of shown) drop(f, q); version++; },
+    reset() { lay(); for (const [f, q] of shown) drop(f, q); version++; },
   };
 }

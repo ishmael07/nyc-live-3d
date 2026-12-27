@@ -54,6 +54,7 @@ test('the picture stays covered until ground, houses, near things and programs a
 test('the bar never lies: it grows with what is there and is full only when all of it is', () => {
   const S = scene(), open = { known: (x, y, r) => S.what.ground && S.what.houses }, at = () => partOf(stock(open, S.streets, 0, 0, { near: () => S.what.near, lit: S.what.lit })); const o = [at()]; for (const [k, v] of [['ground', true], ['wide', true], ['houses', true], ['painted', true], ['near', 1], ['lit', 1]]) { S.what[k] = v; o.push(at()); }
   assert.equal(o[0], 0); for (let i = 1; i < o.length; i++) assert.ok(o[i] >= o[i - 1], o.join(' ')); assert.ok(Math.abs(o.at(-1) - 1) < 1e-9 && o.at(-2) < 0.8); assert.ok(!enough({ ground: 0.95, wide: 1, houses: 1, near: 1, lit: 1 }, 1e9));
+  const most = { ground: 1, foot: true, wide: 1, houses: 1, near: 1, lit: 0.5 }; assert.ok(!enough(most, 29000)); assert.ok(enough(most, 31000)); assert.ok(!enough({ ...most, blank: true }, 31000), 'no picture at all yet: the cover stays'); assert.ok(enough({ ...most, blank: true }, 121000));
 });
 test('where a picture takes long, the loading gets as much time in between while the street is still covered; whoever draws fast draws always', () => {
   const was = performance.now; let now = 1000; performance.now = () => now;
@@ -78,4 +79,14 @@ test('the cover never hangs: whoever is carried on arrives where he is, one bloc
 });
 test('whoever is put into a station, a train or a bus sits in no car any more', () => {
   const s = readFileSync(new URL('../src/walk/inside.js', import.meta.url), 'utf8'), f = /function leave\(\) \{[^\n]*|const leave = [^\n]*/.exec(s)?.[0]; assert.ok(f, 'leave()'); assert.match(f, /walk\.play\?\.vehicle\) walk\.play\.hooks\.reset\(\)/, 'the car would carry him on, away from the place that is being made round him'); for (const k of ['boardBus', 'hallOf']) assert.ok(s.includes(k)); assert.ok((s.match(/\bleave\(\)/g) || []).length >= 5);
+});
+
+test('nobody is lifted out of a car, the picture does not go dark on a drive, and nobody is put where he was before he drove on', () => {
+  const S = scene(); Object.assign(S.what, { ground: true, wide: true, houses: true, near: 1, lit: 1, painted: true }); let now = 1000; const real = performance.now, dips = []; performance.now = () => now;
+  try {
+    const me = { x: 5, y: 5, z: 0.15, heading: 0, seat: null, place(x, y) { this.x = x; this.y = y; } }, A = createArrival({ me, streets: S.streets, solids: S.solids, near: () => 1, app: { dip: (f) => dips.push(f), toast() {} }, root: { prepend() {} } }), go = (n) => { for (let i = 0; i < n; i++) { now += 100; A.frame(0.1); } };
+    A.open.changed = () => true; A.open.find = (x, y) => [x + 1, y]; // new walls all the time, and always too close to one
+    me.seat = { car: {} }; go(60); assert.equal(dips.length, 0, 'at the wheel the picture stays'); me.seat = null; go(10); assert.equal(dips.length, 1, 'on foot he is set free, once');
+    me.seat = { car: {} }; me.x = 90; dips.pop()(); assert.equal(me.x, 90, 'got in and drove off while it went dark: he stays in the car'); me.seat = null; go(10); assert.equal(dips.length, 1); me.x = 200; dips.pop()(); assert.equal(me.x, 200, 'he is not taken back'); go(10); assert.equal(dips.length, 1); dips.pop()(); assert.equal(me.x, 201, 'and is looked at again where he is');
+  } finally { performance.now = real; }
 });

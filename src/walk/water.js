@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { W, HEAD, OUT2 } from './shade.js';
 import { hills } from '../height.js';
-import { dataUrl as kept } from '../city/source.js';
 import { HILL } from './hills.js';
 import { risen } from './gfx/past.js';
 import { createBoats } from './icons/bridges/boats.js';
@@ -13,6 +12,7 @@ import { createWaves, swell, GLSL_SWELL } from './gfx/waves.js';
 import { year } from '../year.js';
 import { wind } from './gfx/wind.js';
 import { createSpray } from './gfx/spray.js';
+import { loadShore } from './shore.js';
 
 export const TIDE = -1.45;
 const SHORE = 'uniform sampler2D uShore; uniform vec4 uShoreB; float shoreAt(vec2 p){ vec2 t=vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; }\n';
@@ -165,7 +165,7 @@ export function createWater({ low, ultra = false, base, sky, view = null }) {
   const defines = { BOATS, RAYS: ultra ? 9 : 6, TILES: waves.n }; if (low) { defines.OUT2_OFF = 1; defines.FEW = 1; }
   const text = hills.on ? onHeight(FRAG.replace('h>1.42', 'h>9.')) : FRAG, /* banks are higher on the hills; the land that stands behind them hides what is too much */ mat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: VERT, fragmentShader: OUT2 + HEAD + text }), mesh = new THREE.Mesh(sheet(low), mat), group = new THREE.Group(), still = new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, POND: 1 }, vertexShader: VERT.replace('level 1.45', 'drape q.xy'), fragmentShader: OUT2 + HEAD + text }); mesh.frustumCulled = false; mesh.renderOrder = 6; group.add(mesh); mesh.visible = false; const spray = createSpray({ low, W, tide: TIDE }); group.add(spray.mesh); let dead = false, fleet = null, coarse = null, pools = 0, jets = null; const ready = import('./fountains.js').then((q) => { if (dead) return; jets = q.createFountains({ low }); group.add(jets.group); }).catch(() => {}); // the stone of the fountains needs the kit of the famous buildings: not before the walk stands
   // the map of the shores: without it the rivers stay empty, so it is asked for until it is there
-  const load = (wait = 4000) => { if (!dead) fetch(kept(`${base}data/map/water.json`)).then((r) => { if (!r.ok) throw new Error(`water.json: ${r.status}`); return r.json(); }).then((m) => new THREE.TextureLoader().loadAsync(kept(`${base}data/map/water.png`)).then((t) => { if (dead) return t.dispose(); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; U.uShore.value = t; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; try { const c = document.createElement('canvas'), k = 512; c.width = c.height = k; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, k, k); const q = g.getImageData(0, 0, k, k).data; coarse = new Uint8Array(k * k); for (let i = 0; i < k * k; i++) coarse[i] = q[i * 4]; } catch { coarse = null; } })).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
+  const load = (wait = 4000) => { if (!dead) loadShore(`${base}data/map/`).then((o) => { if (dead) return; const m = o.m; U.uShore.value = o.shore; U.uShoreB.value.set(m.x0, m.y1, m.w, m.h); mesh.visible = true; coarse = o.coarse; }).catch(() => setTimeout(load, wait, Math.min(60000, wait * 1.6))); }; load();
   const api = {
     group, mat, waves, ready, get jets() { return jets; }, /** How high the water stands at a place now: for what floats and swims. */ level: (x, y) => TIDE + swell(x, y, U.uEyeP.value.x, U.uEyeP.value.y), get fleet() { return fleet; },
     add(c) { spray.add(c); if (!c.pond) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pond.pos, 3)); g.setIndex(new THREE.BufferAttribute(c.pond.idx, 1)); g.computeBoundingSphere(); const m = (c.pool = new THREE.Mesh(g, still)); m.position.set(c.ox, c.oy, 0); m.renderOrder = 6; group.add(m); pools++; c.pond = null; },
@@ -177,7 +177,7 @@ export function createWater({ low, ultra = false, base, sky, view = null }) {
     },
     /** Boats that draw a wake: [x, y, heading, length, half its width, speed] each, the nearest first. */
     boats(L) { for (let i = 0; i < BOATS; i++) { const b = L[i]; if (!b) { U.uBoat.value[i].w = 0; continue; } U.uBoat.value[i].set(b[0], b[1], b[3], b[5]); U.uBoatV.value[i].set(Math.cos(b[2]), Math.sin(b[2]), b[4], 0); } },
-    dispose() { dead = true; waves.dispose(); spray.dispose(); jets?.dispose(); fleet?.dispose(); mesh.geometry.dispose(); mat.dispose(); still.dispose(); U.uShore.value.dispose(); blank.dispose(); },
+    dispose() { dead = true; waves.dispose(); spray.dispose(); jets?.dispose(); fleet?.dispose(); mesh.geometry.dispose(); mat.dispose(); still.dispose(); blank.dispose(); },
   };
   fleet = createBoats({ low, water: api, tide: TIDE }); group.add(fleet.group); return api;
 }

@@ -38,3 +38,7 @@ test('the crowd far away fills the streets without cars as well', () => { W.run(
 test('who arrives and is turned to the sight sees people there, not behind his back', () => {
   const ahead = () => walkers.list.filter((p) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.y - me.y, p.x - me.x) - me.yaw), Math.cos(Math.atan2(p.y - me.y, p.x - me.x) - me.yaw))) < 1.05).length / walkers.list.length; walkers.reset(); me.yaw = me.heading = 0; W.run(1.5); const a = ahead(); me.yaw = me.heading = Math.PI; W.run(1); const b = ahead(); assert.ok(a > 0.42 && b > 0.42, `${a.toFixed(2)}, turned round ${b.toFixed(2)}`); me.yaw = me.heading = 0;
 });
+test('all walkers are one make of object: what the drawing and the talk keep in them is there from the start', () => {
+  walkers.reset(); W.run(2); const L = walkers.list.filter((p) => !p.folk); assert.ok(L.length > 20); const all = new Set(L.map((p) => { const k = Object.keys(p); return k.slice(0, k.indexOf('folk') + 1).join(); })); assert.equal(all.size, 1);
+  for (const k of ['eye', 'seen', 'on', 'q', 'q0', 'next', 'base0', 'jolt', 'mix', 'rf', 'ra', 'rb', 'twist', 'turns', 'var', 'change', 'live', 'shock', 'folk', 'leg', 'lead', 'pit']) assert.ok(k in L[0], k);
+});

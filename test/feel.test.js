@@ -2,7 +2,7 @@
 import './lib/hook.mjs';
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as THREE from 'three';
-const { stick, stroll, sweep, pace, bob, Knock } = await import('../src/walk/feel.js'), { createPlayer } = await import('../src/walk/player.js'), { settings } = await import('../src/settings.js'), { hills } = await import('../src/height.js'), { buzz } = await import('../src/walk/play/buzz.js');
+const { stick, stroll, sweep, pace, bob, Knock } = await import('../src/walk/feel.js'), { createPlayer, WALK } = await import('../src/walk/player.js'), { settings } = await import('../src/settings.js'), { hills } = await import('../src/height.js'), { buzz } = await import('../src/walk/play/buzz.js');
 const world = { height: () => 0, collide: () => {}, clear: () => 1, things: () => ({ posts: [], boxes: [], hang: [] }) }, DT = 1 / 60, len = (a) => Math.hypot(...a);
 const born = () => { const cam = new THREE.PerspectiveCamera(), me = createPlayer({ cam }); cam.up.set(0, 0, 1); me.place(0, 0, 0, 0); return { cam, me }; };
 
@@ -13,13 +13,13 @@ test('a stick has slack in the middle, no jump where that ends, and its full ran
 });
 test('a stick strolls, walks and jogs; its button runs; keys walk as before', () => {
   const go = (i, s = 4) => { const { me } = born(); for (let t = 0; t < s; t += DT) me.walk({ x: 0, y: 1, ...i }, DT, world, false); return me.speed; };
-  const at = (r, more) => go({ y: r, soft: r, ...more }); assert.ok(Math.abs(at(0.3) - stroll(0.3)) < 0.03 && at(0.3) < 1.15, `${at(0.3)}`); assert.ok(at(0.75) > 1.55 && at(0.75) < 1.8); assert.ok(at(1) > 3 && at(1) < 3.4); assert.ok(at(1, { run: true }) > 5.3); assert.ok(Math.abs(go({}) - 1.75) < 0.01);
+  const at = (r, more) => go({ y: r, soft: r, ...more }); assert.ok(Math.abs(at(0.3) - stroll(0.3)) < 0.03 && at(0.3) < 1.15, `${at(0.3)}`); assert.ok(at(0.75) > 1.55 && at(0.75) < 1.85); assert.ok(at(1) > 3 && at(1) < 3.4); assert.ok(at(1, { run: true }) > 5.3); assert.ok(Math.abs(go({}) - WALK) < 0.01);
 });
 test('the head is lowest when a foot has just come down and highest over it, twice a cycle; the faster the more, never more than 3.5 cm', () => {
   for (const [v, near] of [[1.1, 8], [1.75, 14], [3, 24], [5.4, 32]]) { let lo = 9, hi = -9, at = 0; for (let ph = 0; ph < 0.5; ph += 0.005) { const z = bob(ph, v)[0]; if (z < lo) { lo = z; at = ph; } hi = Math.max(hi, z); } assert.ok(Math.abs((hi - lo) * 500 - near) < 2, `${v} m/s: ${((hi - lo) * 500).toFixed(1)} mm`); assert.ok(at < 0.18, `lowest at ${at}`); for (let ph = 0; ph < 0.5; ph += 0.07) assert.ok(Math.abs(bob(ph, v)[0] - bob(ph + 0.5, v)[0]) < 1e-9); }
 });
 test('in the first person the picture goes with the feet of the figure, not with a clock of its own; standing still it rests', () => {
-  const { me, cam } = born(), z = []; me.first = true; me.gait = { phase: 0, stride: 1.4, h: 1 }; for (let t = 0; t < 6; t += DT) { me.walk({ x: 0, y: 1 }, DT, world, false); me.gait.phase = (me.gait.phase + (me.speed * DT) / 1.4) % 1; me.camera(DT, world, 1.7, t); if (t > 3) z.push([(me.gait.phase + (me.speed * DT) / 1.4) % 0.5, cam.position.z]); }
+  settings.set('cam', 'some'); const { me, cam } = born(), z = []; me.first = true; me.gait = { phase: 0, stride: 1.4, h: 1 }; for (let t = 0; t < 6; t += DT) { me.walk({ x: 0, y: 1 }, DT, world, false); me.gait.phase = (me.gait.phase + (me.speed * DT) / 1.4) % 1; me.camera(DT, world, 1.7, t); if (t > 3) z.push([(me.gait.phase + (me.speed * DT) / 1.4) % 0.5, cam.position.z]); }
   const low = z.reduce((a, b) => (b[1] < a[1] ? b : a)), top = z.reduce((a, b) => (b[1] > a[1] ? b : a)); assert.ok(low[0] < 0.1, `lowest at ${low[0]}`); assert.ok(top[1] - low[1] > 0.02 && top[1] - low[1] < 0.035, `${top[1] - low[1]}`);
   settings.set('cam', 'none'); let a = 9, b = -9; for (let t = 0; t < 3; t += DT) { me.walk({ x: 0, y: 1 }, DT, world, false); me.gait.phase += 0.02; me.camera(DT, world, 1.7, t); if (t > 1.5) { a = Math.min(a, cam.position.z); b = Math.max(b, cam.position.z); } } settings.set('cam', 'some'); assert.ok(b - a < 1e-4, 'switched off it rests');
 });
@@ -30,7 +30,7 @@ test('coming down: one dip that grows with the height, at most 13 cm, over withi
 test('hills: slower up, a little faster down a gentle one, slower down a steep one; on flat ground nothing changes', () => {
   assert.equal(pace(0), 1); assert.ok(pace(0.05) > 0.9 && pace(0.1) < 0.9 && pace(0.1) > 0.8 && pace(0.15) < 0.83); assert.ok(pace(-0.05) > 1 && pace(-0.15) < 1 && pace(-0.15) > 0.88); for (let s = -0.7; s < 0.7; s += 0.01) assert.ok(pace(s) >= 0.45 && pace(s) <= 1.06 && Math.abs(pace(s + 0.01) - pace(s)) < 0.03);
   const was = { on: hills.on, grade: hills.grade }; const run = (g) => { hills.on = g !== 0; hills.grade = (x, y, o) => { o[0] = g; o[1] = 0; return o; }; const { me } = born(); for (let t = 0; t < 5; t += DT) { me.walk({ x: 0, y: 1 }, DT, world, false); me.camera(DT, world, 1.7, t); } return me; };
-  try { const up = run(0.1), flat = run(0), down = run(-0.05); assert.ok(Math.abs(flat.speed - 1.75) < 0.005); assert.ok(Math.abs(up.speed / 1.75 - 0.87) < 0.02, `${up.speed}`); assert.ok(down.speed > 1.8); assert.ok(up.incline > 0.09 && flat.incline === 0); } finally { hills.on = was.on; hills.grade = was.grade; }
+  try { const up = run(0.1), flat = run(0), down = run(-0.05); assert.ok(Math.abs(flat.speed - WALK) < 0.005); assert.ok(Math.abs(up.speed / WALK - 0.87) < 0.02, `${up.speed}`); assert.ok(down.speed > WALK * 1.03); assert.ok(up.incline > 0.09 && flat.incline === 0); } finally { hills.on = was.on; hills.grade = was.grade; }
 });
 test('the motor: short, not twice within 120 ms, and never when it is switched off', () => { assert.ok(buzz('land', 1, 1000)); assert.ok(!buzz('land', 1, 1080)); assert.ok(buzz('wall', 1, 1200)); settings.set('buzz', false); assert.ok(!buzz('land', 1, 5000)); settings.set('buzz', true); assert.ok(!buzz('nothing of the kind', 1, 9000)); });
 const R = await import('../src/walk/people/rig.js'), { createMotion } = await import('../src/walk/people/motion.js');

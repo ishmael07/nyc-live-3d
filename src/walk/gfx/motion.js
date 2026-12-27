@@ -15,7 +15,8 @@ void main(){ mat4 m=mat4(vec4(aM0.x,aM1.x,aM2.x,0.),vec4(aM0.y,aM1.y,aM2.y,0.),v
 const FS = /* glsl */ `flat in vec4 vI0, vI1, vI2, vD0, vD1, vD2; flat in vec3 vLo, vHi; flat in float vW; uniform highp sampler2D tDepth; uniform mat4 uInv, uPrev; uniform vec2 uSize; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uSize)-1; float c=texelFetch(tDepth,p,0).r, n=c; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) n=min(n,texelFetch(tDepth,clamp(p+ivec2(i,j),ivec2(0),m),0).r); if(n>=.999999) discard;
   vec2 s=gl_FragCoord.xy/uSize*2.-1.; vec4 w=uInv*vec4(s,n*2.-1.,1.); w/=w.w; vec3 q=vec3(dot(vI0,w),dot(vI1,w),dot(vI2,w)); if(any(lessThan(q,vLo))||any(greaterThan(q,vHi))) discard;
-  vec4 b=uPrev*vec4(dot(vD0,w),dot(vD1,w),dot(vD2,w),1.); o=vec4(s-b.xy/b.w,(c-n)>.02*(1.-n)?1.:0.,vW); }`;
+  // the last number .05: it goes its own way, not only because the view turns
+  vec4 b=uPrev*vec4(dot(vD0,w),dot(vD1,w),dot(vD2,w),1.), a=uPrev*w; o=vec4(s-b.xy/b.w,(c-n)>.02*(1.-n)?1.:0.,max(vW,length((b.xy/b.w-a.xy/a.w)*uSize)>.5?.05:0.)); }`;
 
 export function createMotion() {
   const g = new THREE.InstancedBufferGeometry(), cube = new THREE.BoxGeometry(1, 1, 1); g.index = cube.index; g.setAttribute('position', cube.attributes.position); g.instanceCount = 0;
@@ -47,7 +48,7 @@ export function createMotion() {
     if (!hit || reset || (on && !bend && still(hit.m, was))) return; let same = w > 0.55; for (let i = 0; i < 16 && !same; i++) if (Math.abs(hit.m[i] - e[i]) > (i > 11 ? 5e-4 : 2e-4)) same = true; if ((!same && !bend) || !seen(hit.m, e)) return; B.fromArray(hit.m); put(geo, bend, w, on);
   }
   const api = {
-    /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
+    may: () => true, /** Is there grass at (x, y)? Its blades stand round the feet and stay where they are. */ lawn: null, /** (x, y) => how much higher than its flat place a thing there is drawn, where the ground has hills */ lift: null,
     /** Start of a frame. board: { cab, carry } in a train or a bus, see view.js. */
     begin(cam, dt, fresh, board = null) { frame++; reset = fresh; ride = board; if (ride) C.copy(ride.cab.m).invert(); step = Math.max(0.6, Math.min(2.9, 32 * dt)); n = 0; focus = 350 / Math.tan(((cam.fov || 62) * Math.PI) / 360); eye.copy(cam.position); cam.getWorldDirection(look); old.clear(); const t = old; old = now; now = t; while (past) { const q = past.all; past.all = pool; pool = past; past = q; } past = chain; chain = null; for (const s of said) for (let i = 0, k = Math.min(BODIES, s.n); i < k; i++) { const b = s.box(i); s.matrix(i, M); if (b) piece(null, { boundingBox: b }, 1, s.id(i), false, 0); } },
     /** Bodies that no mesh knows of, see the top. → ends it */ moves(s) { said.add(s); return () => said.delete(s); },
@@ -67,7 +68,7 @@ export function createMotion() {
     },
     /** Writes over the picture of movement. vp, prev: both cameras. */
     draw(r, target, depth, vp, prev, w, h) {
-      g.instanceCount = n; if (!n) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; D.makeTranslation(eye); u.uVP.value.multiplyMatrices(vp, D); u.uInv.value.copy(u.uVP.value).invert(); u.uPrev.value.multiplyMatrices(prev, D); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
+      const there = api.may(mesh, mat, scene); g.instanceCount = n; if (!n || !there) return 0; for (const k in A) { const a = A[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } const u = mat.uniforms; u.tDepth.value = depth; D.makeTranslation(eye); u.uVP.value.multiplyMatrices(vp, D); u.uInv.value.copy(u.uVP.value).invert(); u.uPrev.value.multiplyMatrices(prev, D); u.uSize.value.set(w, h); r.setRenderTarget(target); r.render(scene, eyeless); return n;
     },
     get count() { return n; }, dispose() { g.dispose(); cube.dispose(); mat.dispose(); },
   };

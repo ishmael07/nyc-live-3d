@@ -39,7 +39,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   function sync() { // new and changed blocks of rows become copies
     let did = false; for (const s of sorts) { if (!s.dirty.size) continue; for (const key of s.dirty) { const old = s.blocks.get(key); if (old) { pool.drop(old); s.blocks.delete(key); } const rows = s.rows.get(key); if (rows?.length) { const list = rows.filter(there).map((r) => copyOf(s, r)).filter((c) => c.kind); if (list.length) { const b = pool.add(null, list); s.blocks.set(key, b); if (marks.size) strike(b.ids); } } } s.dirty.clear(); did = true; } return did;
   }
-  const same = (a, b, t) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > t) return false; return true; };
+  const same = (a, b, t) => { for (let i = 0; i < 12; i++) /* how it looks and how wide: where the eye is, is asked in metres (as part of the matrix every step of two centimetres counted) */ if (Math.abs(a[i] - b[i]) > t) return false; return true; };
   /** The list of the eye, made anew when the eye has moved, turned or something has come. */
   function forEye(camera) {
     const m = e.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements; eye.setFromMatrixPosition(camera.matrixWorld);
@@ -50,10 +50,12 @@ export function createThings({ quality, group, renderer = null, load = null }) {
   /** Other cameras (the mirror picture of the sky and houses): coarse shapes, their own list. */
   function forOther(camera) { let l = cams.get(camera); if (!l) cams.set(camera, (l = new List())); if (l.at === frame && l.v === pool.v) return l; l.at = frame; e.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); eye.setFromMatrixPosition(camera.matrixWorld); return look(pool, l, e.elements, eye, { scale: 0.5, from: 2, fade: false }); }
   /** A map of the sun or of a lamp: only what can throw a shadow there, in the shape that is fine enough for its texels. */
+  const slack = (r, down) => (down ? 3 : r < 20 ? 1 : r < 70 ? 2 : r < 200 ? 5 : 12); // metres by which a map may go on before its list is made anew: the list holds that much more on every side
   function forMap(camera) {
     const m = camera.projectionMatrix.elements, flat = m[3] === 0 && m[7] === 0 && m[11] === 0, r = flat ? 1 / Math.hypot(m[0], m[4], m[8]) : 0, down = flat && m[4] === 0 && m[8] === 0, key = flat ? Math.round(r) + (down ? 1000 : 0) : `l${Math.round(m[12] * 8)},${Math.round(m[13] * 8)}`; let l = sun.get(key);
     if (!l) { if (sun.size > 14) { const [k0, l0] = sun.entries().next().value; l0.dispose(); sun.delete(k0); } sun.set(key, (l = new List())); } if (l.v === pool.v && l.at === frame) return l; l.at = frame;
-    const bits = down ? 16 : !flat ? 1 : r < 20 ? 1 : r < 70 ? 2 : r < 200 ? 4 : 8, mid = eye.set(seen.x, seen.y, seen.z); return look(pool, l, m, mid, { from: r > 0 && r < 20 ? 1 : !flat ? 1 : 2, bits, fade: false, scale: down ? 1 : 1.3 });
+    const S = flat ? slack(r, down) : 0.01, w = l.of ||= new Float64Array(19).fill(NaN); if (l.v === pool.v && Math.hypot(w[16] - seen.x, w[17] - seen.y, w[18] - seen.z) < (flat ? S : 2) && Math.max(Math.abs(w[12] - m[12]), Math.abs(w[13] - m[13])) * (r || 1) < S && w[0] === m[0] && w[1] === m[1] && w[4] === m[4] && w[5] === m[5] && w[8] === m[8] && w[9] === m[9]) return l; w.set(m); w[16] = seen.x; w[17] = seen.y; w[18] = seen.z;
+    const bits = down ? 16 : !flat ? 1 : r < 20 ? 1 : r < 70 ? 2 : r < 200 ? 4 : 8, mid = eye.set(seen.x, seen.y, seen.z); return look(pool, l, m, mid, { from: r > 0 && r < 20 ? 1 : !flat ? 1 : 2, bits, fade: false, scale: down ? 1 : 1.3, sure: S });
   }
   const main = (camera) => camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1;
   function start(model, files) {
@@ -62,7 +64,7 @@ export function createThings({ quality, group, renderer = null, load = null }) {
       if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } group.add(m); return m;
     }); for (const s of sorts) for (const k of s.rows.keys()) s.dirty.add(k); state = 'here';
   }
-  const ready = (load || (async () => { const at = 'walk/things/', [m, a, n, g] = await Promise.all([loadModel(`${at}things.${q}.mdl`), loadPicture(renderer, `${at}a.${q}.ktx2`, { aniso: low ? 2 : 8 }), loadPicture(renderer, `${at}n.${q}.ktx2`, { srgb: false, aniso: low ? 1 : 4 }), loadPicture(renderer, `${at}g.ktx2`, { srgb: false, repeat: true })]); return [m, { a, n, g }]; }))()
+  const ready = (load || (async () => { const at = 'walk/things/', [m, a, n, g] = await Promise.all([loadModel(`${at}things.${q}.mdl`), loadPicture(renderer, `${at}a.${q}.ktx2`, { aniso: low ? 2 : 8, whole: false }), loadPicture(renderer, `${at}n.${q}.ktx2`, { srgb: false, aniso: low ? 1 : 4, whole: false }), loadPicture(renderer, `${at}g.ktx2`, { srgb: false, repeat: true })]); return [m, { a, n, g }]; }))()
     .then(([m, f]) => { start(m, f); return true; }, (err) => { state = 'none'; console.warn('street things: the models did not come', err); return false; });
   /** The numbers of all copies within some metres: asked for many times a second about the same place (phys/index.js). */
   const close = { v: -1, x: 1e9, y: 0, ids: [] }; function round(x, y, r) {

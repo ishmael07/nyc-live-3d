@@ -28,3 +28,9 @@ export function unpack(bytes) {
 }
 /** Everything that can be handed over without a copy. */
 export const buffers = (m) => m.lods.flatMap((l) => [l.index.buffer, ...Object.values(l.at).map((q) => q.a.buffer)]);
+/** The box and the ball round every level, as three.js reckons them: hundreds of thousands of corners, which the page need not go through. */
+export function measure(m) {
+  for (const l of m.lods) { const p = l.at.position; if (!p || p.k !== 3) continue; const a = p.a, u = !p.unit ? 1 : a instanceof Int16Array ? 1 / 32767 : a instanceof Uint16Array ? 1 / 65535 : a instanceof Int8Array ? 1 / 127 : a instanceof Uint8Array ? 1 / 255 : 1, b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) { const v = Math.max(a[i + k] * u, u === 1 ? -Infinity : -1); if (v < b[k]) b[k] = v; if (v > b[k + 3]) b[k + 3] = v; }
+    const x = (b[0] + b[3]) / 2, y = (b[1] + b[4]) / 2, z = (b[2] + b[5]) / 2; let r = 0; for (let i = 0; i < a.length; i += 3) { const dx = a[i] * u - x, dy = a[i + 1] * u - y, dz = a[i + 2] * u - z, d = dx * dx + dy * dy + dz * dz; if (d > r) r = d; } l.box = b; l.ball = [x, y, z, Math.sqrt(r)]; } return m;
+}

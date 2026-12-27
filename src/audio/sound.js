@@ -156,6 +156,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   /** Returns true once it can be heard, false while the device still holds the sound back (the next tap starts it). */
   async function set(v) {
     on = v; if (v) { if (ctx) wake(); try { await (starting ||= build()); } catch (e) { on = false; starting = null; throw e; } if (!on) return false; wake(); const ok = await heard(3000); if (!on) return false; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1.7, ctx.currentTime, 0.1); if (ok) hello(); return ok; }
+    try { globalThis.speechSynthesis?.cancel(); } catch { /* no voices here */ } /* whoever is speaking falls silent in the middle of the word, the directions too */
     if (ctx && ready) { hush(); out.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { if (!on) { for (const x of V.values()) x.end(); V.clear(); ctx.suspend(); } }, 300); }
     return false;
   }

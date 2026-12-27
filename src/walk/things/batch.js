@@ -7,11 +7,15 @@ const { hypot, min, max, ceil, sqrt, cos, sin } = Math, BAND = 0.07, BUCKETS = 6
 export const FADE = 24; // the copy's number takes the lower bits of what the shader gets; then six bits of how much, one bit for the way
 const table = (n, type, format, T) => { const s = max(4, ceil(sqrt(n) / 4) * 4), t = new THREE.DataTexture(new T(s * s * (format === THREE.RGBAFormat ? 4 : 1)), s, s, format, type); t.needsUpdate = true; return t; };
 
+// Of a table that lies on the card already only what is new is sent (all of it is 5 MB, and somewhere a block comes or goes in every other picture). three wants pieces that stay in their row.
+const whole = (t) => { t.userData.whole = true; t.clearUpdateRanges(); t.onUpdate = () => { t.userData.whole = false; }; return t; };
+const wrote = (t, at, n) => { t.needsUpdate = true; if (t.userData.whole) return; const R = t.updateRanges, l = R[R.length - 1], row = t.image.width * 4; if (l && Math.floor(l.start / row) === Math.floor(at / row) && (at === l.start + l.count || at + n === l.start)) { l.start = min(l.start, at); l.count += n; } else if (R.length > 400) whole(t); else t.addUpdateRange(at, n); };
+
 /** Where every copy stands and what is special about it. Blocks of copies come and go with the pieces of the city. */
 export class Pool {
   constructor(n = 2048) { this.max = 0; this.top = 0; this.free = []; this.blocks = new Set(); this.v = 0; this.grow(n); }
   grow(n) {
-    const old = this.max ? this : null, was = old && { at: this.at, kind: this.kind, gone: this.gone, M: this.mats, X: this.more }; this.max = n; this.at = new Float32Array(n * 4); this.kind = new Array(n).fill(null); this.hid = new Uint8Array(n) /* behind a house just now: for the eye only, written anew all the time */; this.gone = new Uint8Array(n) /* taken from the street (things/index.js, take): for every camera, until it is given back */; this.mats = table(n * 4, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.more = table(n * 2, THREE.FloatType, THREE.RGBAFormat, Float32Array); this.v++;
+    const old = this.max ? this : null, was = old && { at: this.at, kind: this.kind, gone: this.gone, M: this.mats, X: this.more }; this.max = n; this.at = new Float32Array(n * 4); this.kind = new Array(n).fill(null); this.hid = new Uint8Array(n) /* behind a house just now: for the eye only, written anew all the time */; this.gone = new Uint8Array(n) /* taken from the street (things/index.js, take): for every camera, until it is given back */; this.mats = whole(table(n * 4, THREE.FloatType, THREE.RGBAFormat, Float32Array)); this.more = whole(table(n * 2, THREE.FloatType, THREE.RGBAFormat, Float32Array)); this.v++;
     if (was) { this.at.set(was.at); this.gone.set(was.gone); was.kind.forEach((k, i) => { this.kind[i] = k; }); this.mats.image.data.set(was.M.image.data); this.more.image.data.set(was.X.image.data); was.M.dispose(); was.X.dispose(); } // four texels in a row stay together at any width that four divides
   }
   slot() { if (this.free.length) return this.free.pop(); if (this.top >= this.max) this.grow(this.max * 2); return this.top++; }
@@ -21,10 +25,10 @@ export class Pool {
     // turn about the upright, then tip about the level line across `way`
     const v = (px, py, pz, j) => { const u = px * a + py * o, w = -px * o + py * a, u2 = u * C + pz * S, z2 = -u * S + pz * C; M[q + j] = u2 * a - w * o; M[q + j + 1] = u2 * o + w * a; M[q + j + 2] = z2; M[q + j + 3] = 0; };
     v(c * k, s * k, 0, 0); v(-s * k, c * k, 0, 4); v(0, 0, sz, 8); M[q + 12] = x; M[q + 13] = y; M[q + 14] = z; M[q + 15] = 1; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 3] = seed; X[e + 4] = wear; X[e + 5] = dust; X[e + 6] = glow; X[e + 7] = flag;
-    const m = kind?.mid || 0; this.at[i * 4] = x + M[q + 8] * m; this.at[i * 4 + 1] = y + M[q + 9] * m; this.at[i * 4 + 2] = z + M[q + 10] * m; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = this.gone[i] = 0; this.mats.needsUpdate = true; this.more.needsUpdate = true; this.v++; return i;
+    const m = kind?.mid || 0; this.at[i * 4] = x + M[q + 8] * m; this.at[i * 4 + 1] = y + M[q + 9] * m; this.at[i * 4 + 2] = z + M[q + 10] * m; this.at[i * 4 + 3] = (kind?.r || 1) * max(k, sz); this.kind[i] = kind; this.hid[i] = this.gone[i] = 0; wrote(this.mats, q, 16); wrote(this.more, e, 8); this.v++; return i;
   }
   /** Only what may change in every frame: colour and light. */
-  tone(i, r, g, b, glow) { const X = this.more.image.data, e = i * 8; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 6] = glow; this.more.needsUpdate = true; }
+  tone(i, r, g, b, glow) { const X = this.more.image.data, e = i * 8; X[e] = r; X[e + 1] = g; X[e + 2] = b; X[e + 6] = glow; wrote(this.more, e, 8); }
   add(kind, copies, reach = 0) {
     const ids = copies.map((c) => this.put(this.slot(), c.kind || kind, c)); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, r = 0, far = reach, cast = 0; for (const i of ids) { const k = this.kind[i], A = this.at, q = i * 4; x0 = min(x0, A[q]); x1 = max(x1, A[q]); y0 = min(y0, A[q + 1]); y1 = max(y1, A[q + 1]); z0 = min(z0, A[q + 2]); z1 = max(z1, A[q + 2]); r = max(r, A[q + 3]); far = max(far, k?.far[2] || 0); cast |= k?.cast || 0; }
     const b = { ids, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, r: hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + r, far, cast }; this.blocks.add(b); return b;

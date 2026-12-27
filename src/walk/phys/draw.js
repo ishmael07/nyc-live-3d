@@ -19,21 +19,25 @@ export function underside(P, I, from, n) {
 function leans(P, ring) { let x = 0, y = 0, z = 0, cx = 0, cy = 0, cz = 0; ring.forEach((q, i) => { const a = q * 3, b = ring[(i + 1) % ring.length] * 3; x += (P[a + 1] - P[b + 1]) * (P[a + 2] + P[b + 2]); y += (P[a + 2] - P[b + 2]) * (P[a] + P[b]); z += (P[a] - P[b]) * (P[a + 1] + P[b + 1]); cx += P[a]; cy += P[a + 1]; cz += P[a + 2]; }); const l = Math.hypot(x, y, z) || 1, n = ring.length; return z / l > 0.9 && ring.every((q) => Math.abs(((P[q * 3] - cx / n) * x + (P[q * 3 + 1] - cy / n) * y + (P[q * 3 + 2] - cz / n) * z) / l) < 0.02); }
 
 /** The solid layer once more with undersides, only of what can come loose: { index, lv: { name: the levels of things/index.js with the new places } } */
-export function closed(g) {
-  const I = g.index.array, P = g.attributes.position.array, w = I.BYTES_PER_ELEMENT, out = [], at = {}; let n = 0; for (const [key, [from, c]] of Object.entries(g.userData.parts)) { if (!c || !KINDS[key.slice(0, key.lastIndexOf('.'))]) continue; const more = underside(P, I, from, c); at[key] = [n * w, c + more.length]; out.push(I.subarray(from, from + c), more); n += c + more.length; }
+export function closed(g) { const w = closing(g); let r; do r = w.next(); while (!r.done); return r.value; }
+/** The same in pieces, one model at a time: all at once it is a tenth of a second, and it used to come in the picture in which the first bin was bumped into. */
+export function* closing(g) {
+  const I = g.index.array, P = g.attributes.position.array, w = I.BYTES_PER_ELEMENT, out = [], at = {}; let n = 0; for (const [key, [from, c]] of Object.entries(g.userData.parts)) { if (!c || !KINDS[key.slice(0, key.lastIndexOf('.'))]) continue; const more = underside(P, I, from, c); at[key] = [n * w, c + more.length]; out.push(I.subarray(from, from + c), more); n += c + more.length; yield; }
   const index = new I.constructor(n); n = 0; for (const a of out) { index.set(a, n); n += a.length; } return { index, at, /** a kind of things/index.js, as it is drawn here */ of(k) { if (!KINDS[k.name]) return null; const o = Object.create(k); o.lv = k.lv.map((l, i) => { if (!l) return l; const q = [at[`${k.name}.${i}`] || null, l[1], l[2]]; q.tris = l.tris; return q; }); return o; } };
 }
 
 const ORDER = [0, 0, 6];
 export function createDraw({ things, group, low, room = 160 }) {
-  const pool = new Pool(room), block = { ids: [], x: 0, y: 0, z: 0, r: 1e4, far: 1e5, cast: 31 }, eyeList = new List(), maps = new Map(), E = new THREE.Matrix4(), eye = new THREE.Vector3(), mid = new THREE.Vector3(); pool.blocks.add(block); let meshes = null, solid = null, frame = 0, dirty = false;
+  const pool = new Pool(room), block = { ids: [], x: 0, y: 0, z: 0, r: 1e4, far: 1e5, cast: 31 }, eyeList = new List(), maps = new Map(), E = new THREE.Matrix4(), eye = new THREE.Vector3(), mid = new THREE.Vector3(); pool.blocks.add(block); let meshes = null, solid = null, work = null, frame = 0, dirty = false;
   const lay = (list, camera, o) => { if (list.at === frame && list.v === pool.v && list.of === camera) return list; list.at = frame; list.of = camera; E.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); return look(pool, list, E.elements, o.eye, o); }, kept = (key) => { let l = maps.get(key); if (!l) { if (maps.size > 20) { const [k, q] = maps.entries().next().value; q.dispose(); maps.delete(k); } maps.set(key, (l = new List())); } return l; };
   const forEye = (camera) => { eye.setFromMatrixPosition(camera.matrixWorld); if (camera.isPerspectiveCamera && !camera.userData.other && camera.aspect !== 1) { mid.copy(eye); return lay(eyeList, camera, { eye, sure: 0.3, fade: !low, back: true }); } return lay(kept(camera), camera, { eye, scale: 0.5, from: 2, fade: false }); };
   const forMap = (camera) => { const m = camera.projectionMatrix.elements, flat = m[3] === 0 && m[7] === 0 && m[11] === 0, r = flat ? 1 / Math.hypot(m[0], m[4], m[8]) : 0, l = kept(flat ? Math.round(r * 4) : `l${Math.round(m[12] * 8)},${Math.round(m[13] * 8)}`); if (l.at === frame && l.v === pool.v) return l; l.at = frame; return look(pool, l, m, mid, { eye: mid, from: r > 0 && r < 20 ? 1 : flat ? 2 : 1, bits: !flat || r < 20 ? 1 : r < 70 ? 2 : r < 200 ? 4 : 8, fade: false, scale: 1.3 }); }; // as in things/index.js
   function start() {
-    const M = things.meshes; if (meshes || M.length < 3) return !!meshes; const a = M[0].material, files = { a: a.map, n: a.normalMap, g: things.grime }; solid = closed(M[0].geometry); solid.kinds = new Map();
+    const M = things.meshes; if (meshes || M.length < 3) return !!meshes; const a = M[0].material, files = { a: a.map, n: a.normalMap, g: things.grime }; work ||= closing(M[0].geometry); for (let q; !solid; ) { q = work.next(); if (q.done) solid = q.value; } work = null; solid.kinds = new Map();
     meshes = M.map((o, y) => { const g = o.geometry.clone === undefined ? o.geometry : share(o.geometry); if (!y) g.setIndex(new THREE.BufferAttribute(solid.index, 1)); const mat = thingMaterial(y, files, pool, !low), m = new Batch(g, mat, pool, y, ORDER[y]); mat.userData.hill = 'stand'; /* the solver has turned it as it lies */ m.name = `loose ${y}`; m.onBeforeRender = (r, s, camera) => m.show(forEye(camera)); if (y < 2) { m.castShadow = true; m.userData.cast = y ? 3 : 31; m.customDepthMaterial = thingShadow(y, files, forMap); } m.visible = false; group.add(m); return m; }); return true;
   }
+  /** Made ready while nothing is loose yet, a millisecond or so in each picture. */
+  const early = () => { const g = things.meshes.length > 2 && things.meshes[0].geometry; if (!g) return; work ||= closing(g); const end = performance.now() + 1; do { const q = work.next(); if (q.done) { solid = q.value; start(); return; } } while (performance.now() < end); };
   /** The numbers are those of the street things; only what three keeps beside them is our own. */
   const share = (g) => { const o = new THREE.BufferGeometry(); o.setIndex(g.index); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.userData = g.userData; return o; };
   return {
@@ -44,7 +48,7 @@ export function createDraw({ things, group, low, room = 160 }) {
     moved(i, k = 1) { const M = pool.mats.image.data, q = i * 16, A = pool.at, a = i * 4, K = pool.kind[i], m = K?.mid || 0; A[a] = M[q + 12] + M[q + 8] * m; A[a + 1] = M[q + 13] + M[q + 9] * m; A[a + 2] = M[q + 14] + M[q + 10] * m; A[a + 3] = (K?.r || 1) * k * 1.05; dirty = true; },
     drop(i) { const n = block.ids.indexOf(i); if (n < 0) return; block.ids.splice(n, 1); pool.kind[i] = null; pool.free.push(i); dirty = true; },
     /** Once a frame, after all have moved. */
-    flush(x, y) { frame++; block.x = x; block.y = y; if (dirty) { dirty = false; pool.v++; pool.mats.needsUpdate = true; } if (meshes) for (const m of meshes) m.visible = block.ids.length > 0; },
+    flush(x, y) { frame++; if (!meshes) early(); block.x = x; block.y = y; if (dirty) { dirty = false; pool.v++; pool.mats.needsUpdate = true; } if (meshes) for (const m of meshes) m.visible = block.ids.length > 0; },
     get count() { return block.ids.length; }, get tris() { return eyeList.tris; }, dispose() { eyeList.dispose(); for (const l of maps.values()) l.dispose(); pool.mats.dispose(); pool.more.dispose(); for (const m of meshes || []) { m.removeFromParent(); m.material.dispose(); m.customDepthMaterial?.dispose(); } },
   };
 }

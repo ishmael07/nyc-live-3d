@@ -115,3 +115,10 @@ test('below the ground: the street stays above, a dancer has his place, riders t
   const p = R.find((q) => !q.folk); F.voice.who(p).talks = true; face(p, 1.2); let n = 0; G.answer = (q) => (n++ < 2 ? q.options[0].value : 'bye'); G.folk.talk(p); await G.run(12); assert.ok(n >= 3); assert.equal(F.talk.open, null); assert.ok(G.folk.struck(p, { vx: 3, vy: 1 })); await G.run(18); assert.ok(!p.folk?.down && Math.abs(p.z + 8) < 0.2);
   G.folk.update = up; W.inside = false; W.ins = { state: null, world: null }; R.length = 0; [me.x, me.y, me.z] = at; await G.run(0.1); assert.equal(F.bodies.own.length + F.bodies.all.size, 0); await G.run(2); assert.equal(G.bad, 0, String(G.badAt));
 });
+test('whoever is hit by a car flies no higher than its roof and is not shot down the street', () => {
+  for (const v of [4, 9, 15, 24]) for (const dt of [1 / 120, 1 / 60, 1 / 30, 0.1]) for (const a of [0, 1.3, 2.9]) {
+    const c = Math.cos(a), s = Math.sin(a), box = { x: -c * 2.7, y: -s * 2.7, h: a, len: 4.8, w: 1.9, v }; let top = 0, far = 0;
+    drop({ dt, box, push: { vx: c * v * 0.45, vy: s * v * 0.45, kx: c * v * 0.6, ky: s * v * 0.6, high: 0.25, up: Math.min(2.6, v * 0.24) }, sec: 5, each: (t) => { box.x += c * v * dt; box.y += s * v * dt; for (let i = 2; i < t.X.length; i += 3) top = Math.max(top, t.X[i]); far = Math.max(far, Math.hypot(t.x, t.y)); } });
+    assert.ok(top < 3.6, `${v} m/s, step ${dt.toFixed(3)}: ${top.toFixed(1)} m high`); assert.ok(far < 8 + v * 5.2, `${v} m/s: ${far.toFixed(0)} m far`);
+  }
+});

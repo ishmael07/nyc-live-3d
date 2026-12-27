@@ -1,0 +1,2 @@
+// Where the models of the famous buildings lie: the page wants their places and outlines, the worker builds them.
+export const FILES = { midtown: () => import('./midtown.js'), downtown: () => import('./downtown.js'), village: () => import('./village.js'), museums: () => import('./museums.js'), timessquare: () => import('./timessquare.js'), liberty: () => import('./liberty.js'), rock: () => import('./rock.js'), plaza: () => import('./plaza.js'), barclays: () => import('./barclays.js'), ballparks: () => import('./ballparks.js'), viaduct: () => import('./viaduct.js') };
