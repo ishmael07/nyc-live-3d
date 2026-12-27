@@ -8,7 +8,6 @@ import { GN, H } from '../build.js';
 import { LAMPG } from './lamplight.js';
 import { VERTEX } from '../ground/glsl.js';
 import { hills } from '../../height.js';
-import { createPlanar } from './planar.js';
 
 /** How much of a light arrives at the eye from a wet spot: the numbers the shader works with, for the tests. alpha: roughness; all in metres, ground at height 0. */
 export function sheen(eye, L, x, y, alpha = 0.1) { const n = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); }, E = n([eye[0] - x, eye[1] - y, eye[2]]), D = [L[0] - x, L[1] - y, L[2]], d2 = D[0] ** 2 + D[1] ** 2 + D[2] ** 2, l = n(D), hx = E[0] + l[0], hy = E[1] + l[1], hz = E[2] + l[2], s = (hx * hx + hy * hy) / (hz * hz * alpha * alpha); return 1 / (1 + s) ** 2 / d2 / Math.max(E[2], 0.03); }
@@ -17,7 +16,6 @@ export function sheen(eye, L, x, y, alpha = 0.1) { const n = (a) => { const l = 
 export function hold(list, S, key, n) { for (const s of S) s.on = false; let q = 0; for (const o of list) { if (q >= n) break; const s = S.find((p) => p[key] === o) || S.find((p) => !p.on && p.w <= 0 && !list.slice(0, n).includes(p[key])); q++; if (!s) continue; if (s[key] !== o) { s[key] = o; s.w = 0; } s.on = true; } }
 
 export function createStreaks({ walk, view, lights, boards, low }) {
-  const planar = low || !view?.parts ? null : createPlanar({ walk, view }); if (planar) view.planar = planar; // the one flat mirror: a shop front or a pond
   const NP = low ? 10 : 26, NB = low ? 4 : 12, group = new THREE.Group(), floors = new Map(), V = (n) => Array.from({ length: n }, () => new THREE.Vector4());
   const own = !!boards.uniforms.uShine; // the screens say how bright they are
   const slots = Array.from({ length: NP }, () => ({ l: null, w: 0, on: false })), pans = Array.from({ length: NB }, () => ({ b: null, w: 0, on: false }));
@@ -56,6 +54,6 @@ export function createStreaks({ walk, view, lights, boards, low }) {
       for (const S of [slots, pans]) for (const s of S) s.w = Math.max(0, Math.min(1, s.w + (s.on && on ? ctx.dt : -ctx.dt) * 3));
       for (const [c, f] of floors) if (!on || streets.chunks.get(`${c.i},${c.j}`) !== c || !c.body) { f.removeFromParent(); floors.delete(c); }
       if (on) for (const c of streets.chunks.values()) { if (!c.body || c.ox == null) continue; let f = floors.get(c); const D = Math.hypot(Math.max(c.ox - P.x, 0, P.x - c.ox - 116), Math.max(c.oy - P.y, 0, P.y - c.oy - 116)); if (!f && D < 105) { f = new THREE.Mesh(c.body.geometry, m); f.position.copy(c.body.position); f.renderOrder = 5; f.userData = { x: c.ox + 58, y: c.oy + 58, side: c.sideMap, lot: c.map }; f.onBeforeRender = before; f.updateMatrixWorld(); group.add(f); floors.set(c, f); } if (f) f.visible = D < 105; }
-    }, dispose() { m.dispose(); planar?.dispose(); if (planar && view.planar === planar) view.planar = null; },
+    }, dispose() { m.dispose(); },
   };
 }
