@@ -7,17 +7,19 @@ export const FOOT = 0.45; // so far a kerb, a cheek or a plinth goes on below th
 export function stand(h, ground) { const base = h.b.foot?.base; if (base === undefined || !ground) return; for (const w of h.walls) w.g = (x, z = 0.4) => { const v = ground(w.ax + w.tx * x + w.ty * z, w.ay + w.ty * x - w.tx * z) - base; return v === v ? max(-9, min(9, v)) : 0; }; h.under = (x, y) => { const v = ground(x, y) - base; return v === v ? max(-9, min(9, v)) : 0; }; /* the same for any place of the chunk */ }
 
 const GOODS = /^(crate|bucket|fir|aframe|hatch|bollard)$/, STAYS = /^(canopy|string|wreath|goose|blade|bracket|awning|awningBox)$/;
-/** The layout of a wall (grammar.js) with the foot of each opening put on the ground before it. The head of the opening stays, for the floor above is level; the opening itself gives way by a seventh at most, what is left over becomes a step. A garage door may get lower than a door for people. */
+/** The layout of a wall (grammar.js) with the foot of each opening put on the ground before it. The head of the opening stays, for the floor above is level; the opening itself gives way by a seventh at most, what is left over becomes a step. A garage door may get lower than a door for people.
+ * Up the hill the ground climbs past the ground storey: a shop there keeps as much of its front as stands clear, down to a door of 1.95 m; where less is left the wall is closed, as such houses are built. The way into the house itself is never closed. */
 export function slope(o, w) {
-  if (!w.g || w.from) return o; const S = (o.slopes = []);
+  if (!w.g || w.from) return o; const S = (o.slopes = []), shut = [];
   o.holes = o.holes.map((q) => {
     const [x0, y0, x1, H] = q; if (y0 > 0.011 || H < 1.8) return q; const shop = o.shops.find((s) => abs(s.x - x0) < 0.05), at = shop ? shop.door : (x0 + x1) / 2, g = w.g(at); if (abs(g) < 0.05) return q;
-    let z = max(-0.14 * H, min(0.16 * H, max(0, H - (x1 - x0 > 2.2 ? 1.85 : 2.3)), g)); if (z > -0.3 && z < -0.1) z = z < -0.2 ? -0.3 : -0.1; // -.2 is the mark of a foot that the shader lets down to the ground
+    let z = max(-0.14 * H, min(max(0, min(0.16 * H, H - (x1 - x0 > 2.2 ? 1.85 : 2.3)), H - 2.21), g)); if (g - z > 0.25) { if (H - g >= 1.95) z = g; else if (!(w.main && o.doorAt && o.doorAt.x > x0 && o.doorAt.x < x1)) { shut.push([x0, x1, H]); S.push([x0, x1, H - 0.02, H, 1]); return null; } } if (z > -0.3 && z < -0.1) z = z < -0.2 ? -0.3 : -0.1; // -.2 is the mark of a foot that the shader lets down to the ground
     S.push([x0, x1, z, H]); if (z - g > 0.05) o.stoops.push({ x: at, w: min(x1 - x0, shop ? 1.5 : x1 - x0 + 0.3), rise: z, platform: 0.5, porch: false, steps: 1, side: 'open', rail: z - g > 0.75 ? 'tube' : '', no: 0.5, most: 1.6 }); return [x0, z, x1, H];
-  });
+  }).filter(Boolean);
+  if (shut.length) { const gone = (x, y) => shut.some((s) => x > s[0] - 0.06 && x < s[1] + 0.06 && y < s[2] + 1.2); o.shops = o.shops.filter((s) => !gone(s.x + s.w / 2, 0)); o.lights = o.lights.filter((l) => !gone(l[0], l[1])); o.marks = o.marks.filter((m) => !gone(m.x, m.y)); o.runs = o.runs.filter((r) => r.kind !== 'fascia' || !gone(r.x + r.w / 2, 0)); o.stoops = o.stoops.filter((s) => !gone(s.x, 0)); if (o.doorAt && gone(o.doorAt.x, o.doorAt.y || 0)) o.doorAt = undefined; for (const p of o.parts) if (!/^(column|post|pillar|pipe|drain)/.test(p.p) && gone(p.x, p.y)) p.y = 1e6; /* it stays in the list, for the shops count their parts by number */ }
   const of = (x) => S.find((s) => x > s[0] && x < s[1]) || S.find((s) => x > s[0] - 0.12 && x < s[1] + 0.12);
   for (const p of o.parts) {
-    if (GOODS.test(p.p)) { p.y += w.g(p.x, (p.z || 0) + 0.3); continue; } if (p.p === 'canopy') { const d = w.g(p.x, max(1, p.d || 1) - 0.2); p.h -= d; continue; } if (STAYS.test(p.p)) continue;
+    if (p.y > 1e5) continue; if (GOODS.test(p.p)) { p.y += w.g(p.x, (p.z || 0) + 0.3); continue; } if (p.p === 'canopy') { const d = w.g(p.x, max(1, p.d || 1) - 0.2); p.h -= d; continue; } if (STAYS.test(p.p)) continue;
     const s = of(p.x); if (s && p.y < s[3] * 0.6) { const k = (s[3] - s[2]) / s[3], y = s[2] + p.y * k, t = p.y + p.h; p.h = (t <= s[3] + 0.03 ? s[2] + t * k : t) - y; p.y = y; } else if (!s && /^(column|post|pillar|pipe|drain)/.test(p.p) && p.y > -0.05 && p.y <= 0.011 && p.h > 0.5) { const d = min(0, w.g(p.x, p.z || 0.1)) - 0.06; p.y += d; p.h -= d; }
   }
   if (o.doorAt && !o.doorAt.y) { const s = of(o.doorAt.x); if (s) { o.doorAt.h = s[3] - s[2]; o.doorAt.y = s[2]; } }
