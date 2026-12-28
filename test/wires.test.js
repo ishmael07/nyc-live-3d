@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import './fixtures/street.mjs';
+import { once } from './lib/cost.mjs';
 const { toLocal } = await import('../src/geo.js'), { createStreets } = await import('../src/walk/streets.js'), { readPoles, createNet, createWires, onWires, settle, Lot, pole, fill, drops } = await import('../src/walk/things/wires.js');
 const root = new URL('../', import.meta.url), raw = readFileSync(new URL('public/data/walk/poles.bin', root)), L = readPoles(new Uint8Array(raw)), net = createNet(L), { hypot, cos, sin, abs } = Math;
 
@@ -31,7 +32,7 @@ for (const [name, q] of there) test(`${name}: every pole stands on a sidewalk, f
   gaps.sort((a, b) => a - b); const mid = gaps[gaps.length >> 1]; assert.ok(gaps.length > q.P.length * 0.5 && mid > 28 && mid < 42, `${gaps.length} spans, the middle one ${mid} m`); assert.ok(real > 15, `${real} true ones`);
 });
 test('one mesh, under 12,000 triangles, and the shapes are sound', () => {
-  for (const [name, q] of there) for (const low of [false, true]) { const M = new Lot(), t0 = performance.now(), r = fill(M, q.P, q.x, q.y, { low }), ms = performance.now() - t0; assert.ok(M.t / 3 < (low ? 5000 : 12000) && M.t > 900 && r.poles <= 110, `${name}: ${r.poles} poles, ${M.t / 3} triangles`); assert.ok(r.shadow / 3 < 2500 && ms < 400);
+  for (const [name, q] of there) for (const low of [false, true]) { const M = new Lot(), [r, ms] = once(() => fill(M, q.P, q.x, q.y, { low })); assert.ok(M.t / 3 < (low ? 5000 : 12000) && M.t > 900 && r.poles <= 110, `${name}: ${r.poles} poles, ${M.t / 3} triangles`); assert.ok(r.shadow / 3 < 2500 && ms < 400);
     for (let i = 0; i < M.t; i += 3) { const [a, b, c] = M.idx.subarray(i, i + 3); if (M.way[a * 4 + 1] > 0) continue; const P = (k) => [0, 1, 2].map((e) => M.pos[k * 3 + e]), A = P(a), B = P(b), D = P(c), u = B.map((v, e) => v - A[e]), v = D.map((w, e) => w - A[e]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = hypot(...n); if (l < 1e-6) continue; const s = [a, b, c].reduce((t, k) => t + (n[0] * M.nor[k * 4] + n[1] * M.nor[k * 4 + 1] + n[2] * M.nor[k * 4 + 2]) / l / 127, 0); assert.ok(s > 1.2, `a side that looks inwards (${s.toFixed(2)})`); }
     for (let i = 0; i < M.n; i++) { for (let e = 0; e < 3; e++) assert.ok(Number.isFinite(M.pos[i * 3 + e])); if (M.way[i * 4 + 1] > 0) assert.ok(M.pos[i * 3 + 2] > 2.9, `a wire ${M.pos[i * 3 + 2].toFixed(1)} m over the ground`); } }
   const M = new Lot(), p = there[0][1].P.find((o) => o.lamp), T = [0, 1, 2].map((l) => { M.clear(0, 0); pole(M, p, l); return M.t / 3; }); assert.ok(T[0] < 260 && T[1] < 90 && T[2] <= 20, T.join()); let seen = 0; there[0][1].W.group.traverse((o) => { if (o.isMesh && o.visible && o.material.visible) seen++; }); assert.equal(seen, 1);

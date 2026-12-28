@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PMTiles } from 'pmtiles';
+import { cost } from './lib/cost.mjs';
 globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), createElementNS: () => ({}) };
 const { hills, readTile } = await import('../src/height.js'), { climbs, planFlights, onto, heightAt, at } = await import('../src/walk/climb/flights.js'), { stairs, wall, planWall } = await import('../src/walk/climb/shape.js'), { Bag } = await import('../src/walk/levels/shape.js'), { createClimb } = await import('../src/walk/climb/index.js'), { OX, OY, MERC_PER_M, toLocal } = await import('../src/geo.js');
 const { abs, floor, hypot, max } = Math, S = 1 / 32768 / MERC_PER_M, file = (p) => new URL(`../public/data/map/${p}`, import.meta.url);
@@ -61,7 +62,7 @@ test('no tree of the list grows out of a flight of steps, those beside it stay',
 test('who else is about stands on the steps and on the earth behind a wall as the player does', async () => {
   const { toLocal } = await import('../src/geo.js'); let n = 0, most = 0; for (const [lng, lat] of [[-73.9166, 40.87], [-73.9548, 40.825]]) { const [x, y] = toLocal(lng, lat); await hills.around(x, y, 1500); const C = createClimb({ low: false, material: () => ({}) }), P = []; C.update(x, y); C.close(x, y);
     for (let a = -44; a <= 44; a += 2) for (let b = -44; b <= 44; b += 2) P.push([x + a, y + b, C.lift(x + a, y + b)]); for (const [u, v, h] of P) { if (h < 0.1) continue; n++; most = max(most, h); assert.ok(Math.abs(C.height(u, v) - h) < 1e-6, `${C.height(u, v)} ${h}`); }
-    C.close(x, y); const t0 = performance.now(); for (let k = 0; k < 20000; k++) C.lift(x + (k % 90) - 45, y + (k % 71) - 35); const us = (performance.now() - t0) / 20; assert.ok(us < 25, `${us} us`); console.log(`# a look for somebody else ${us.toFixed(2)} us`); C.dispose(); }
+    C.close(x, y); const us = cost((p) => { for (let k = p * 100, n = k + 100; k < n; k++) C.lift(x + (k % 90) - 45, y + (k % 71) - 35); }, { parts: 200, rounds: 5 }) / 20; assert.ok(us < 25, `${us} us`); console.log(`# a look for somebody else ${us.toFixed(2)} us`); C.dispose(); }
   assert.ok(n > 30 && most > 0.5, `${n} ${most}`);
 });
 test('no bin stands on the bank beside a flight of steps', async () => {
