@@ -10,6 +10,7 @@ import { band, createLines } from '../src/near/lines.js';
 import { createAbove } from '../src/walk/above.js';
 import { toLocal } from '../src/geo.js';
 import { LIFT } from '../src/city/spans.js';
+import { createParts, pickWalls } from '../src/walk/city/lod.js';
 
 /** Plays ms by ms: say(t) gives what one sees at that moment. Returns everything that was to be done, with its time. */
 function play(s, from, to, say, dt = 16) { const did = []; for (let t = from; t < to; t += dt) for (const q of s.tick({ t, ...say(t) })) did.push([q, t, s.at]); return did; }
@@ -82,6 +83,14 @@ function world() {
 test('looked at from above: the city runs around the place one looks at, and nobody stands there', () => {
   const w = world(), M = matrixOf(cameraAt()); w.above.dress(); assert.ok(w.above.on && w.view.on && LIFT.on); assert.equal(w.app.overlay, false); assert.equal(w.app.trees, false); w.above.step(M, 1000, 5); w.above.step(M, 1033, 5.033); assert.equal(w.part.n, 2); assert.equal(w.trail.n, 0); assert.equal(w.breath.n, 0); assert.ok(!w.breath.group.visible); assert.ok(w.clock.t > 0.03 && w.clock.t < 0.06);
   assert.equal(w.me.z, 3); assert.ok(w.me.first); assert.ok(Math.hypot(w.me.x - 1240, w.me.y + 3290) < 90); assert.ok(w.solids.eye[2] < 5, 'the houses are asked for from the street and not from the sky'); assert.ok(w.view.heart && w.view.heart.position.z < 10); assert.ok(w.above.sees(1240, -3290) && !w.above.sees(1200, -3600)); assert.ok(w.view.cam.position.distanceTo(new THREE.Vector3(1200, -3400, 71)) < 1e-3);
+});
+test('a tower whose foot lies below the picture keeps the walls that look at the lens, and their windows; on foot nothing is asked of a lens', () => {
+  const w = world(), c = cameraAt(), g = {}; let eye = null; w.solids.update = (q) => { eye = q.eye; }; w.above.dress(); w.above.step(matrixOf(c), 1000, 5); groundOf(lookFrom(w.view.cam, look()), g); assert.ok(g.near > 40);
+  const mesh = () => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); q.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1)); q.setDrawRange(0, 0); return new THREE.Mesh(q); };
+  const has = (e, d, turn) => { const m = [mesh(), mesh(), mesh()], X = c.position.x + g.ux * d, Y = c.position.y + g.uy * d; pickWalls({ x: X, y: Y, near: { on: () => true, runs: new Float32Array([0, 3, 0, 0, 0, 5, turn * g.ux, turn * g.uy]), idx: new Uint32Array([1, 2, 3]) } }, m, e, [g.ux, g.uy, 0.2], { x: 0, y: 0, z: 1 }, false); return m[0].geometry.drawRange.count === 3; };
+  for (const k of [0.3, 0.5, 0.7]) { const d = g.near * k; assert.ok(has(eye, d, -1), `the wall ${d | 0} m before the lens, the picture begins at ${g.near | 0} m`); assert.ok(!has(eye, d, 1), 'and not the one behind it'); assert.ok(!has({ x: eye.x, y: eye.y, z: eye.z }, d, -1), 'from the foot alone it was left out'); }
+  const parts = (e, d) => { const group = new THREE.Group(), P = createParts({ mats: { U: { uPiece: {}, uRec: {} }, part: [new THREE.Material(), new THREE.Material()], partDark: [] }, low: false, group }), G = [0, 0, 20, 5, -g.ux, -g.uy, 0, 0]; P.begin([{ x: c.position.x + g.ux * d, y: c.position.y + g.uy * d, row: 0, near: { groups: G, spans: [0, 0, 1], inst: new Float32Array(16) } }], e, { x: 0, y: 0 }, [g.ux, g.uy, 0.2], () => 2, { reach: 300, full: 150, sun: { x: 0, y: 0, z: 1 } }); P.step(); P.show(); return P.count().instances; };
+  assert.ok(parts(eye, g.near * 0.5) > 0, 'with its windows'); assert.equal(parts({ x: eye.x, y: eye.y, z: eye.z }, g.near * 0.5), 0); assert.ok(!('lens' in w.view.cam.position), 'the eye of a player has none');
 });
 test('and away again nothing of it is left: the map has its houses, its trees, its light and its way of lifting tracks', () => {
   const w = world(); w.above.step(matrixOf(cameraAt()), 1000, 5); assert.equal(w.app.overlay, true, 'loading alone changes nothing on the map'); w.above.dress(); w.above.step(matrixOf(cameraAt()), 1016, 5); w.above.undress(); w.above.let(); assert.ok(!w.above.on && !w.view.on && !LIFT.on); assert.equal(w.app.overlay, true); assert.equal(w.app.trees, true); assert.equal(w.app.env.haze, null); assert.equal(w.app.entrances.group.position.z, 0); assert.equal(w.view.heart, null); assert.equal(w.me.first, false); assert.equal(w.me.sees, null);

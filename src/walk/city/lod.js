@@ -54,11 +54,11 @@ export function createParts({ mats, low, group }) {
     begin(chunks, eye, origin, look, level, { hide = null, reach, full, sun }) { for (const h of all) h.k = 0; job = { chunks, eye, ox: origin.x, oy: origin.y, lx: look[0], ly: look[1], lk: look[2] ?? 0.38, level, hide, reach, full, sx: sun.x, sy: sun.y, sun, c: 0, g: 0 }; },
     /** Goes on with the list until the clock shows `end`; true when it is whole. */
     step(end = Infinity) {
-      if (!job) return true; const { chunks, eye, ox, oy, lx, ly, lk, level, hide, reach, full, sx, sy, sun } = job; let turn = 0;
+      if (!job) return true; const { chunks, eye, ox, oy, lx, ly, lk, level, hide, reach, full, sx, sy, sun } = job, bx = eye.lens ? eye.lens.x - eye.x : 0, by = eye.lens ? eye.lens.y - eye.y : 0 /* as in pickWalls */; let turn = 0;
       for (; job.c < chunks.length; job.c++, job.g = 0) { const c = chunks[job.c], N = c.near; if (!N) continue; const dx = c.x - ox, dy = c.y - oy, G = N.groups, S = N.spans, I = N.inst, ex = eye.x - c.x, ey = eye.y - c.y, m = G.length, row = c.row; for (let g = job.g; g < m; g += 8) {
         if ((++turn & 15) === 0 && now() > end) { job.g = g; return false; }
         const was = level(c, G[g + 6]); if (was <= 0) continue; const x = ex - G[g], y = ey - G[g + 1], z = eye.z - G[g + 2], r = G[g + 3], nx = G[g + 4], ny = G[g + 5], d = sqrt(x * x + y * y + z * z); const rich = was > 1; // upper floors of a tall house are far away even at its foot
-        if (x * nx + y * ny < -r * 0.2 - 1.2 && d > r) continue; const flat = sqrt(x * x + y * y); if (flat > 16 + r && -(x * lx + y * ly) < flat * lk - r) continue; if (hide && hide(G[g] + c.x, G[g + 1] + c.y, G[g + 2], nx, ny)) continue;
+        const u = x + bx, v = y + by, flat = sqrt(u * u + v * v); if (u * nx + v * ny < -r * 0.2 - 1.2 && (bx || by ? flat : d) > r) continue; if (flat > 16 + r && -(u * lx + v * ly) < flat * lk - r) continue; if (hide && hide(G[g] + c.x, G[g + 1] + c.y, G[g + 2], nx, ny)) continue;
         const lit = nx * sx + ny * sy > -0.02 ? beside(x, y, z, sun) - r : 1e9, s0 = lit < NEAR0, s1 = low ? lit < 1e8 : lit < NEAR1; // a wall in its own shade throws none that anybody sees
         const e = g + 8 < m ? G[g + 15] : S.length / 3; for (let s = G[g + 7]; s < e; s++) { const k = S[s * 3]; if (!FILL[k] && d - r > reach * last[k]) continue; const from = S[s * 3 + 1], q = S[s * 3 + 2], plain = rich && d - r * 0.6 > full * close[k] ? 1 : 0, L = plain ? 1 : was; for (let lod = 0; lod < 2; lod++) {
           if (lod === 0 ? L <= 1 : L >= 2) continue; const h = herds[k * 2 + lod]; if (!h) continue; put(h, I, from, q, dx, dy, row, plain); if (h.s0 && s0) put(h.s0, I, from, q, dx, dy, row, plain); if (h.s1 && s1) put(h.s1, I, from, q, dx, dy, row, plain);
@@ -74,11 +74,11 @@ export function createParts({ mats, low, group }) {
   };
 }
 /** Picks the near walls of a chunk that face the eye, and of these the ones the sun can reach for the two finest shadow maps. meshes = [drawn, first map, second map]. */
-let WANT = new Int32Array(1536); const AT = [0, 0, 0], SIG = [1, 1, 1];
+let WANT = new Int32Array(1536); const AT = [0, 0, 0], AT0 = [0, 0], SIG = [1, 1, 1];
 export function pickWalls(c, meshes, eye, look, sun, low) {
-  const R = c.near.runs, all = c.near.idx, X = eye.x - c.x, Y = eye.y - c.y, lk = look[2] ?? 0.38; let w = 0; AT[0] = AT[1] = AT[2] = 0; SIG[0] = SIG[1] = SIG[2] = 1; if (WANT.length < R.length / 8 * 3) WANT = new Int32Array(R.length);
+  const R = c.near.runs, all = c.near.idx, X = eye.x - c.x, Y = eye.y - c.y, lk = look[2] ?? 0.38, back = eye.lens ? [eye.lens.x - eye.x, eye.lens.y - eye.y] : AT0 /* seen from above the lens hangs far behind the place the houses are chosen from: what faces it, and what lies beside its picture, is asked of the lens itself */; let w = 0; AT[0] = AT[1] = AT[2] = 0; SIG[0] = SIG[1] = SIG[2] = 1; if (WANT.length < R.length / 8 * 3) WANT = new Int32Array(R.length);
   for (let i = 0; i < R.length; i += 8) {
-    if (!c.near.on(R[i + 2])) continue; const x = X - R[i + 3], y = Y - R[i + 4], h = R[i + 5], nx = R[i + 6], ny = R[i + 7], d = sqrt(x * x + y * y); if (x * nx + y * ny < -1.3 || (d > 18 + h && -(x * look[0] + y * look[1]) < d * lk - h)) continue;
+    if (!c.near.on(R[i + 2])) continue; const x = X - R[i + 3], y = Y - R[i + 4], h = R[i + 5], nx = R[i + 6], ny = R[i + 7], u = x + back[0], v = y + back[1], d = sqrt(u * u + v * v); if (u * nx + v * ny < -1.3 || (d > 18 + h && -(u * look[0] + v * look[1]) < d * lk - h)) continue;
     const l = nx * sun.x + ny * sun.y > -0.02 ? besideLine(-x, -y, -eye.z, 46 - eye.z, sun) - h : 1e9; WANT[w] = i; WANT[w + 1] = l < NEAR0 ? 1 : 0; WANT[w + 2] = l < (low ? 1e8 : NEAR1) ? 1 : 0; for (let k = 0; k < 3; k++) if (k === 0 || WANT[w + k]) SIG[k] = (Math.imul(SIG[k], 31) + i + 7) | 0; w += 3;
   }
   for (let k = 0; k < 3; k++) {
