@@ -8,10 +8,10 @@ import { chunkAt, chunkOrigin, CS } from '../src/walk/tile.js';
 
 const pits = JSON.parse(readFileSync(new URL('../public/data/stations.json', import.meta.url))).entrances;
 /** One worker of the street as the page starts it. */
-function worker(low = true) {
-  const t = new Thread(new URL('./lib/boot.mjs', import.meta.url), { workerData: new URL('../src/walk/streets.worker.js', import.meta.url).href }), got = [], wait = []; t.postMessage({ base: 'http://x/data/map/', low, surfaces: false, pits, hills: false });
-  t.on('message', (m) => { got.push({ m, at: performance.now() }); for (const w of wait.splice(0)) w(); });
-  return { t, got, say: (m) => t.postMessage(m), until: async (f, ms = 60000) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ms) throw new Error('no answer'); await new Promise((r) => { wait.push(r); setTimeout(r, 500); }); } } };
+function worker(low = true, alone = false) {
+  const t = new Thread(new URL('./lib/boot.mjs', import.meta.url), { workerData: { url: new URL('../src/walk/streets.worker.js', import.meta.url).href, told: true, alone } }), got = [], wait = []; t.postMessage({ base: 'http://x/data/map/', low, surfaces: false, pits, hills: false });
+  let pings = 0; const pong = new Map(); t.on('message', ({ m, turn }) => { if (m.pong) { pong.get(m.pong)(m.cpu); pong.delete(m.pong); return; } got.push({ m, turn }); for (const w of wait.splice(0)) w(); });
+  return { t, got, say: (m) => t.postMessage(m), /** Goes on when the worker has nothing left to do; how many milliseconds it has worked so far. */ rest: async () => { let cpu = 0; for (let k = 0; k < 12; k++) cpu = await new Promise((r) => { pong.set(++pings, r); t.postMessage({ ping: pings }); }); return cpu; }, until: async (f, ms = 240000) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ms) throw new Error('no answer'); await new Promise((r) => { wait.push(r); setTimeout(r, 500); }); } } };
 }
 const dist = (i, j, x, y) => { const [ox, oy] = chunkOrigin(i, j); return Math.hypot(Math.max(0, Math.abs(ox + CS / 2 - x) - CS / 2), Math.max(0, Math.abs(oy + CS / 2 - y) - CS / 2)); };
 const ring = (x, y, k) => { const [ci, cj] = chunkAt(x, y), o = []; for (let i = ci - k; i <= ci + k; i++) for (let j = cj - k; j <= cj + k; j++) o.push([i, j]); return o; };
@@ -22,7 +22,7 @@ test('each block of the street is sent as soon as it is made, the nearest first,
     W.say({ at: [x, y, x, y], reach: 210 }); ask(ring(x, y, 1).reverse()); await W.until(() => W.got.length >= 9); // asked in the wrong order on purpose
     const first = W.got.slice(0, 9), D = first.map(({ m }) => dist(...who.get(m.id), x, y)); assert.ok(first.every(({ m }) => m.chunk), 'nine blocks'); assert.equal(D[0], 0, 'the block one stands on comes first');
     for (let k = 1; k < 9; k++) assert.ok(D[k] >= D[k - 1] - 1e-6, `nearest first: ${D.map((d) => d.toFixed(0))}`);
-    const span = first[8].at - first[0].at; assert.ok(first[1].at - first[0].at > span / 40 && span > 60, `one after the other, not all at once at the end: ${first.map((q) => (q.at - first[0].at).toFixed(0))}`);
+    assert.equal(new Set(first.map((q) => q.turn)).size, 9, `one after the other, not all at once at the end: ${first.map((q) => q.turn)}`);
     W.got.length = 0; const [a, b] = toLocal(-73.9855, 40.7552); ask(ring(a, b, 1)); W.say({ at: [u, v, u, v], reach: 210 }); const from = id; ask(ring(u, v, 0)); await W.until(() => W.got.some(({ m }) => m.id > from)); // the visitor is somewhere else by now
     const at = W.got.findIndex(({ m }) => m.id > from); assert.ok(W.got.slice(0, at).filter(({ m }) => m.chunk).length <= 2, `${at} old blocks were made before the new one`);
     await W.until(() => W.got.length >= 10); for (const { m } of W.got) if (m.id <= from) assert.ok(m.chunk || m.past, 'every question gets an answer');
@@ -32,10 +32,10 @@ test('each block of the street is sent as soon as it is made, the nearest first,
 globalThis.document ??= { createElement: () => { const on = new Set(); return { style: {}, setAttribute() {}, remove() {}, querySelector: () => ({ style: {} }), classList: { add: (k) => on.add(k), remove: (k) => on.delete(k), contains: (k) => on.has(k) } }; } };
 const { createArrival, stock, partOf, enough } = await import('../src/walk/nav/arrive.js');
 test('who drives finds the next tile prepared: while there is nothing to do it is made ahead of him', async () => {
-  const W = worker(), [x, y] = toLocal(-73.9855, 40.758), [i, j] = chunkAt(x, y); try {
+  const W = worker(true, true), [x, y] = toLocal(-73.9855, 40.758), [i, j] = chunkAt(x, y); try {
     W.say({ at: [x, y, x, y], reach: 210 }); W.say({ id: 1, i, j, open: null }); await W.until(() => W.got.length); // his own tile
-    W.say({ at: [x, y, x + 170, y], reach: 700 }); await new Promise((r) => setTimeout(r, 9000)); W.say({ at: [x, y, x, y], reach: 5000 }); const time = async (id, dx) => { const [a, b] = chunkAt(x + dx, y), t0 = performance.now(); W.say({ id, i: a, j: b, open: null }); await W.until(() => W.got.some(({ m }) => m.id === id)); assert.ok(W.got.find(({ m }) => m.id === id).m.chunk); return performance.now() - t0; }, ready = await time(2, 1000), not = await time(3, -900);
-    assert.ok(ready < not * 0.6, `the first block of the tile he drives to after ${ready.toFixed(0)} ms, of the one behind him after ${not.toFixed(0)} ms`);
+    W.say({ at: [x, y, x + 170, y], reach: 700 }); await W.rest(); W.say({ at: [x, y, x, y], reach: 5000 }); const time = async (id, dx) => { const [a, b] = chunkAt(x + dx, y), t0 = await W.rest(); W.say({ id, i: a, j: b, open: null }); await W.until(() => W.got.some(({ m }) => m.id === id)); assert.ok(W.got.find(({ m }) => m.id === id).m.chunk); return (await W.rest()) - t0; }, ready = await time(2, 1000), not = await time(3, -900);
+    if (process.env.SHOW) console.log({ ready, not }); assert.ok(ready < not * 0.6, `the first block of the tile he drives to after ${ready.toFixed(0)} ms, of the one behind him after ${not.toFixed(0)} ms`);
   } finally { await W.t.terminate(); }
 });
 

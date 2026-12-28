@@ -102,7 +102,7 @@ void main(){
     else if(glz>.5&&dist<150.){ vec2 bp=vec2(vU.x,vW.z)+rel*2.6; float shelf=step(.12,fract(bp.y*1.6))*vno(vec2(bp.x*5.+vSeed,floor(bp.y*1.6)*7.)); rc=mix(vec3(.5,.42,.33),mix(vec3(.6,.25,.2),vec3(.25,.4,.5),hash2(floor(vec2(bp.x*3.,bp.y*1.6)))),.45)*(.25+.9*shelf); rc=mix(rc,vec3(.3,.27,.24),step(bp.y,.15)); rk=.5; } // goods on shelves
 #endif
     { float t=max(0.,(dist-uHazeK.x)*uHazeK.y); lit*=min(exp(.5*(t*sqrt(t)+.35*t)),6.); } vec3 inside=rc*rk*(day*.30*tint+warm*lit*night*mix(1.,.8,office)*1.5); inside=mix(inside,vec3(.62,.58,.5)*(.8+.4*fract(hw*41.))*((E+sunc*.8)*.24+warm*lit*night*.35),blind);
-    if(dist>=150.) inside=mix(inside,warm*lit*night*mix(.3+.6*fract(hw*3.),.6,max(ks.x,ks.z)),smoothstep(150.,240.,dist));
+    if(dist>=150.) inside=mix(inside,warm*lit*night*mix(.3+.6*fract(hw*3.),.6,max(ks.x,ks.z))*mix(1.,max(1.,uHi.y*1.3),uHi.x),smoothstep(150.,240.,dist));
     vec3 gi=inside*(1.-F)+rf*F*(st==3.?mix(vec3(1.),tint*1.4,.45):vec3(1.)), gd=uSunE*sh*ggx(Gn,V,uSunV,.06)*F*.6, fc=mix(vec3(.46,.45,.42),vec3(.03,.03,.033),step(.45,fract(vSeed*.173)));
     gi=mix(mix(gi,fc*amb*.3183,fr),alb*amb*.5*.3183,rv); gd=mix(mix(gd,fc*sunc*.6*.3183,fr),alb*sunc*.25*.3183,rv); ind=mix(ind,gi,win); dir=mix(dir,gd,win); refl=mix(refl,F*(1.-fr)*(1.-rv),win); gr=mix(gr,.05,win);
   }

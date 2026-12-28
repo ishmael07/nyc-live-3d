@@ -353,7 +353,7 @@ async function boot() {
   $('v-tilt').onclick = (e) => { const v = e.target.dataset.v; if (v) map.easeTo({ pitch: v === '3d' ? 60 : 0, duration: 700 }); };
   $('v-ug').onchange = (e) => { ug = e.target.checked; real?.setSee(ug ? 0.35 : 1); cityVisible(); };
   $('v-bus').checked = showBuses; $('v-bus').onchange = (e) => { showBuses = e.target.checked; localStorage.setItem('buses', showBuses ? '1' : '0'); map.setLayoutProperty('busstops', 'visibility', showBuses ? 'visible' : 'none'); };
-  map.once('idle', () => import('./city/today.js').then((m) => { today = m.createToday({ tell(n) { setGroundSeason(n.straw); setGroundCover(n.white, n.wet); buildings.setCover(n.white, n.wet, n.falling); if (!walk?.active) relight(); map.triggerRepaint(); } }); today.step(true); setInterval(() => { if (!document.hidden && !walk?.active) today.step(); }, 2000); }).catch(() => {}));
+  map.once('idle', () => import('./city/today.js').then((m) => { today = m.createToday({ tell(n) { setGroundSeason(n.straw); setGroundCover(n.white, n.wet, n); buildings.setCover(n.white, n.wet, n.falling); struct.setCover(() => (walk?.active ? 0 : n.white)); if (!walk?.active) relight(); map.triggerRepaint(); } }); today.step(true); setInterval(() => { if (!document.hidden && !walk?.active) today.step(); }, 2000); }).catch(() => {}));
   lightButtons($('v-light'), $('v-lit')); import('./walk/daypanel.js').then((m) => m.dayRow($('v-day'), $('v-seas'), { walk: () => walk })).catch(() => {}); // season, date and weather
   setInterval(() => { if (!document.hidden && (daytime.mode === 'cycle' ? !walk?.active : ++minutes % 15 === 0)) relight(); }, 4000); let minutes = 0;
   // ------------------------------------------------------------------ real city and Street View (Google)

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { W, HEAD, OUT2 } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
 import { SKY, GLSL_MIRROR } from '../gfx/mirror.js';
+import { GLSL_TINT, GLSL_BULB } from '../../city/shaders.js';
 import { relief } from './relief.js';
 import { KNOWN } from './skin/known.js';
 import { SKIN, GLSL_SKIN, GLSL_TRIM, GLSL_WALLS, GLSL_ROOF } from './skin/index.js';
@@ -184,8 +185,10 @@ vec3 room_(vec2 q, vec2 wh, vec4 r, int cover, float on, vec3 v, vec3 N){
     if(!tv&&L.z>-dist){ vec2 e2=q+d.xy*(L.z/d.z)-L.xy; float s=h.z<.56?.17-.28*(e2.y+.1):.17+.5*e2.y, m=step(abs(e2.x),s)*step(abs(e2.y),h.z<.56?.12:.08); gl=m*(1.25+.6*exp(-dot(e2,e2)*60.)); if(h.z<.56&&abs(e2.x)<.012&&e2.y<-.12) a*=.15; } }
   if(gOff>.5) fall*=mix(1.,.55,smoothstep(3.,7.,dist)); // the core of an office floor lies in half darkness
   vec3 day=E*(.13*exp(dist*-.55)+.012), nig=lamp*fall*(t==t3.y&&d.y>0.?1.25+.35*gOff:1.); return a*(day+nig)*.62+lamp*gl; }
+${GLSL_BULB}
 /** The room, and in the cold months the breath of those who live there on the lower corners of some old panes. */
 vec3 room(vec2 q, vec2 wh, vec4 r, int cover, float on, vec3 v, vec3 N){ vec3 c=room_(q,wh,r,cover,on,v,N);
+  if(uHi.x>0.&&on>.1*uNight&&uNight>0.) c+=(gOff>.5?mix(vec3(1.,.78,.50),vec3(.86,.95,1.),gCool):bulb(fract(r.x*7.13),r.z))*on*uHi.y*mix(.38,1.,smoothstep(.05,.9,q.y/wh.y))*(cover>0?.6:1.); // from above the eye meets the dark floor of a room and not its lamps: there it gives the light that the map shows, brighter under the ceiling
 #ifndef OUT2_OFF
   float k=fract(r.z*57.3+r.x*3.1); if(uCold>.01&&k<.20&&gOff<.5&&wh.x<2.8&&kP<.05){ float y=q.y-(q.y>wh.y*.5&&k<.10?wh.y*.5:0.), e=min(q.x,wh.x-q.x), h=.10+1.6*k, w=m_vno(q*vec2(9.,5.)+r.xy*70.,67.); float m=clamp(1.-(y+(w-.5)*.22-.14*smoothstep(.20,0.,e))/h,0.,1.); m*=m*(3.-2.*m)*.62; m*=1.-.55*smoothstep(.66,.74,m_vno(vec2(q.x*64.+r.x*90.,q.y*1.3),68.))*smoothstep(h*.9,h*.3,y); if(m>.01) c=mix(c,gE*.050+vec3(1.,.70,.42)*on*.13,m*uCold); }
 #endif
@@ -211,23 +214,25 @@ const WALL = /* glsl */ `
 float grime(vec2 p, float seed){ float k=by(vA.z,3)/255., n=m_vno(vec2(p.x*1.3+seed*40.,p.y*.07),54.)*.6+m_vno(vec2(p.x*4.1,p.y*.16+seed*9.),55.)*.4; return 1.-k*(.38*smoothstep(.42,.85,n)+.34*smoothstep(.35,.8,m_vno(p*vec2(.11,.09)+seed*7.,56.))); }
 // Panels between the windows of a setback tower: darker brick, dark metal or terracotta. With the windows they make the long dark stripes between the piers
 vec3 spandrel(vec3 c, float seed, vec2 q){ float h=fract(seed*13.7); vec3 d=h<.45?sq(vA.x)*vec3(.46,.43,.41):h<.72?vec3(.105,.105,.10):c*.72; return d*(.86+.2*step(.12,abs(fract(q.x*1.6)-.5))); }
+${GLSL_TINT}
 /** A front of glass and metal, the same near and far. p on the wall, aw = a pixel there, L = length of the wall (0: not known), proud = how far the bars stand out where no real ones are drawn */
 void glassWall(vec2 p, vec2 aw, float L, vec3 v, vec3 N, vec3 T, vec3 B, float proud){
   int ck=int((vD.z>>26u)&3u); bool coat=int(vA.x>>24u)==7; float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002, seed=by(vB.z,3), H=float(vC.x&65535u)/50., l=by(vD.w,0)/40.; if(L>1.) l=L/max(1.,floor(L/l+.5));
-  float sl=by(vD.w,1)/100., f=floor((p.y-y1)/t), i=floor(p.x/l), m=max(float(vE.x&255u)*.005,.02), dx=min(proud*abs(v.x/v.z),l*.85), D=float((vS.w>>26u)&31u)*.05; bool own=(vS.w>>24u&1u)!=0u, dusk=(vS.w>>25u&1u)!=0u; vec2 q=vec2(p.x-i*l,p.y-y1-f*t-sl), far=smoothstep(vec2(.35,.3),vec2(1.2,1.),aw/vec2(l,t));
+  float sl=by(vD.w,1)/100., f=floor((p.y-y1)/t), i=floor(p.x/l), m=max(float(vE.x&255u)*.005,.02), up_=uUnder<.5?uHi.x*(1.-uNight):0., dx=min(proud*abs(v.x/v.z),l*.85)*(1.-.5*up_), D=float((vS.w>>26u)&31u)*.05; bool own=(vS.w>>24u&1u)!=0u, dusk=(vS.w>>25u&1u)!=0u; vec2 q=vec2(p.x-i*l,p.y-y1-f*t-sl), far=smoothstep(vec2(.35,.3),vec2(1.2,1.),aw/vec2(l,t));
   float a=m+(v.x<0.?dx:0.), b=l-m-(v.x>0.?dx:0.), cx=mix(bx(q.x,a,b,aw.x),max(b-a,0.)/l,far.x), gl=cx*mix(bx(q.y,.03,t-sl-.02,aw.y),1.-sl/t,far.y), pn=(ck==2?1.:cx)*mix(bx(q.y,-sl,-.03,aw.y),sl/t,far.y), me=max(1.-gl-pn,0.), hol=0.; if(D>0.){ vec2 e=q-gVw*D; float w=bx(e.x,m,l-m,aw.x)*bx(e.y,.0,t-sl,aw.y); hol=gl*(1.-w); gl-=hol; me+=hol; vec2 k=e+gKs*D; gSh*=mix(1.,bx(k.x,m,l-m,aw.x+.01)*bx(k.y,-9.,t-sl,aw.y+.01),step(hol,.5)); q=e; } // panes that lie deep behind the wall: its cut sides show
   else if(own&&proud+float((vE.x>>8u)&255u)*.005>.1){ float o=float((vE.x>>8u)&255u)*.005*gKs.x; gSh*=o>0.?1.-.92*smoothstep(l-m-o-.02,l-m-o+.02,q.x):1.-.92*smoothstep(m-o+.02,m-o-.02,q.x); }
   float top=max(me,max(gl,pn)); if(H>55.&&p.y>H-4.6&&ck!=3){ gl=0.; pn=0.; me=1.; } // the floor of the machines right under the roof: blades instead of panes
   bool wall_=own||(ck==2&&pn>=me); Surf s0=Surf(vec3(0.),vec3(0.,0.,1.),.5,1.); if(me>.004||(ck==2&&pn>.004)){ s0=solid(wall_?0:6,p,sq(vB.z)); if(wall_) s0.c*=mix(grime(p,seed),1.,own?.4:0.); }
-  if(me>.004){ nW=me; Surf s=s0; if(own){ s.c*=1.-.35*hol; s.ao*=1.-.4*hol; } else if(wall_) s=Surf(sq(vB.z),vec3(0.,0.,1.),.5,1.); vec3 n=T*s.n.x+B*s.n.y+N*s.n.z+T*sign(v.x)*(dx/(dx+2.*m)); if(hol>.5) n+=q.y<0.||q.y>t-sl?B*sign(gVw.y)*3.:T*sign(gVw.x)*3.; if(top<=me&&gl+pn<.01&&H>55.&&p.y>H-4.6){ float u=fract(p.y/.18), k=clamp(1.3-aw.y/.12,0.,1.); s.c*=mix(.5,.22+.75*u,k); n+=B*.5*k; } lay(s.c,normalize(n),N,s.r,ck==1&&!own?.6:0.,s.ao,0.); }
-  vec4 r=m_hs4(vec2(i,f+1.)+vec2(seed*3.,17.),21.); vec3 n=normalize(N+T*(r.x-.5)*.005+B*(r.y-.5)*.004); float tone=.88+.24*r.z; gF0=coat?max(.05+by(vD.w,2)/255.*1.5,DOUBLE):DOUBLE;
+  if(me>.004){ nW=me; Surf s=s0; if(!own&&up_>0.){ float lm=dot(s.c,vec3(.30,.59,.11)); s.c=mix(s.c,vec3(.94,1.,1.07)*min(lm*.55,.16),up_); } /* the bars of a tower seen from the air by day are thin grey lines between dark panes, as on the map, and no cream grid */ if(own){ s.c*=1.-.35*hol; s.ao*=1.-.4*hol; } else if(wall_) s=Surf(sq(vB.z),vec3(0.,0.,1.),.5,1.); vec3 n=T*s.n.x+B*s.n.y+N*s.n.z+T*sign(v.x)*(dx/(dx+2.*m)); if(hol>.5) n+=q.y<0.||q.y>t-sl?B*sign(gVw.y)*3.:T*sign(gVw.x)*3.; if(top<=me&&gl+pn<.01&&H>55.&&p.y>H-4.6){ float u=fract(p.y/.18), k=clamp(1.3-aw.y/.12,0.,1.); s.c*=mix(.5,.22+.75*u,k); n+=B*.5*k; } lay(s.c,normalize(n),N,s.r,ck==1&&!own?.6:0.,s.ao,0.); }
+  vec4 r=m_hs4(vec2(i,f+1.)+vec2(seed*3.,17.),21.); vec3 n=normalize(N+T*(r.x-.5)*.005+B*(r.y-.5)*.004); float tone=.88+.24*r.z; gF0=coat?max(.05+by(vD.w,2)/255.*1.5,DOUBLE):DOUBLE; if(uHi.x>0.&&uUnder<.5){ gF0=mix(gF0,max(gF0,coat?.32:.22),uHi.x*(1.-.55*uNight)); vec3 k=sq(vA.x); gTw=tintOf(hash2(vec2(seed-128.,4.4))); if(coat) gTw=mix(gTw,clamp(k/max(dot(k,vec3(.3,.59,.11)),.01),.55,1.5),.6); gTw=mix(mix(vec3(dot(gTw,vec3(.33))),gTw,.65)*vec3(.80,.85,.95),gTw,uNight); gAbove=uHi.x; } // the towers of the map: coated, each with a tint of its own, under the blue sky that the map mirrors in them
 #ifndef OUT2_OFF
   if(gl+pn>.004&&max(aw.x,aw.y)<.25) n=normalize(n+(1.-smoothstep(.12,.25,max(aw.x,aw.y)))*(T*(m_vno(q*vec2(.75,.5)+r.xy*90.,57.)-.5)*.007+B*(m_vno(q*vec2(.55,.8)+r.zw*90.,58.)-.5)*.006)); // and none is quite flat: what it shows sways slowly
 #endif
   // factory-made panes hang almost true: each one a hair off, and a little lighter or darker than the next
-  if(pn>.004){ nW=pn; if(ck==2){ Surf s=s0; if(!wall_) s=Surf(sq(vA.x),vec3(0.,0.,1.),.9,1.); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else pane((dusk?vec3(.085,.085,.088):sq(vA.x)*(coat?1.7:.95)+(coat?.030:.008))*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); }
+  if(pn>.004){ nW=pn; if(ck==2){ Surf s=s0; if(!wall_) s=Surf(sq(vA.x),vec3(0.,0.,1.),.9,1.); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else { vec3 bd=sq(vA.x)*(coat?1.7:.95); if(coat&&uHi.x>0.&&uUnder<.5) bd=mix(bd,mix(bd,vec3(dot(bd,vec3(.30,.59,.11))),.45)*.72,uHi.x); /* from above, in the sun, the panels between the storeys are no brighter and no greener than on the map: the green tower at Court Square was mint */ pane((dusk?vec3(.085,.085,.088):bd+(coat?.030:.008))*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); } }
   if(gl>.004){ nW=gl; float on=burn(vec2(i,f+1.),r,seed)*uNight+gOff*.07*(1.-uNight)*step(r.w,.7); // offices have their lamps on by day as well
-    pane(dusty(room(vec2(q.x,q.y),vec2(l,t-sl),r,r.x<.25?3:0,on,v,N)*(1.+.8*smoothstep(42.,14.,p.y)),q,r),n,N,coat?sq(vA.x)*12.+.35:vec3(.85),tone*1.1); }
+    vec3 th=coat?sq(vA.x)*12.+.35:vec3(.85); if(coat&&uHi.x>0.&&uUnder<.5) th=mix(th,vec3(dot(th,vec3(.30,.59,.11))),.75*uHi.x*uNight); // at night from above lit offices are white behind green glass too, as on the map
+    pane(dusty(room(vec2(q.x,q.y),vec2(l,t-sl),r,r.x<.25?3:0,on,v,N)*(1.+.8*smoothstep(42.,14.,p.y)),q,r),n,N,th,tone*1.1); }
   gF0=.04; }
 `;
 const CLAD = /* glsl */ `

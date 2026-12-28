@@ -108,7 +108,7 @@ const MOOD3 = [1, 1, 1];
 /** What a column of screens shows at this moment, against its mean: a factor for each colour. l.pics: for each screen its area, its number and the mean colours of its two pictures (billboards.js); they take turns exactly as turn() draws them there. */
 export function mood(l, time, o = [1, 1, 1]) {
   const hs = (a) => { const v = Math.sin(a * 91.7) * 4375.5; return v - Math.floor(v); }; let r = 0, g = 0, b = 0, R = 1e-4, G = 1e-4, B = 1e-4;
-  for (const [area, n, p, q] of l.pics) { const T = time / (9 + 7 * hs(n)) + hs(n * 3.1) * 2, i = Math.floor(T), t = Math.min(1, (T - i) / 0.075), k = t * t * (3 - 2 * t), a = i % 2 === 0 ? k : 1 - k; r += area * (q.r + (p.r - q.r) * a); g += area * (q.g + (p.g - q.g) * a); b += area * (q.b + (p.b - q.b) * a); R += (area * (p.r + q.r)) / 2; G += (area * (p.g + q.g)) / 2; B += (area * (p.b + q.b)) / 2; }
+  for (const [area, n, p, q] of l.pics) { const T = time / (9 + 7 * hs(n)) + hs(n * 3.1) * 2, i = Math.floor(T), t = Math.min(1, (T - i) / 0.075), k = t * t * (3 - 2 * t), a0 = i % 2 === 0 ? k : 1 - k, a = a0 + (1 - a0) * W.uHi.value.x; /* from above all show their first picture */ r += area * (q.r + (p.r - q.r) * a); g += area * (q.g + (p.g - q.g) * a); b += area * (q.b + (p.b - q.b) * a); R += (area * (p.r + q.r)) / 2; G += (area * (p.g + q.g)) / 2; B += (area * (p.b + q.b)) / 2; }
   o[0] = r / R; o[1] = g / G; o[2] = b / B; return o;
 }
 

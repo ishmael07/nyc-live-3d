@@ -1,5 +1,5 @@
 // Roads on more than one level: the numbers in the file, the net made of them, and real cars that drive through every tunnel and over the highways and bridges.
-import './lib/hook.mjs';
+import './lib/hook.mjs'; import { cost } from './lib/cost.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ test('there is room for a truck under every deck', () => {
 });
 test('levels.at is quick and finds the right storey', () => {
   const P = E.filter((e) => !e.flat && !e.ghost && e.len > 40), Q = []; for (let i = 0; i < 20000; i++) { const e = P[(i * 7919) % P.length], p = place(e, 8 + ((i * 37) % (e.len - 16))); if (kindOf(e, p.k) !== GROUND) Q.push(p.x, p.y, p.z); } let hit = 0; for (let i = 0; i < Q.length; i += 3) { const r = net.at(Q[i], Q[i + 1], Q[i + 2]); if (r && abs(r.z - Q[i + 2]) < 1.25) hit++; } assert.ok(hit / (Q.length / 3) > 0.995, `${hit}`);
-  let best = 1e9; for (let r = 0; r < 14; r++) { const t = performance.now(); for (let i = 0; i < Q.length; i += 3) net.at(Q[i], Q[i + 1], Q[i + 2]); best = min(best, (performance.now() - t) / (Q.length / 3)); } assert.ok(best < 0.005, `${(best * 1000).toFixed(2)} microseconds`);
+  const PART = 1500 /* 500 places at a time */, best = cost((k) => { for (let i = k * PART, n = min(Q.length, i + PART); i < n; i += 3) net.at(Q[i], Q[i + 1], Q[i + 2]); }, { parts: Math.ceil(Q.length / PART), rounds: 14 }) / (Q.length / 3); if (process.env.SHOW) console.log(best * 1000, 'us'); assert.ok(best < 0.005, `${(best * 1000).toFixed(2)} microseconds`);
   assert.equal(net.at(-1104, 347, 0.15), null, '23rd Street is a street');
   for (const e of E) if (e.far && !e.ghost) for (let k = 0; k < e.f.length; k++) if ((e.f[k] & 7) === TUBE) { const r = net.at((e.x[k] + e.x[k + 1]) / 2, (e.y[k] + e.y[k + 1]) / 2, (e.z[k] + e.z[k + 1]) / 2); assert.ok(r && !r.e.ghost, `${e.name} ${e.i}: whoever stands in a tube stands in it, not on a line for wheels (its light hangs on that)`); }
 });

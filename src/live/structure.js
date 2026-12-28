@@ -40,9 +40,12 @@ function packed(p, n, c, i) {
   p.length = n.length = c.length = i.length = 0; return g;
 }
 export function createStructure({ data, net, env }) {
+  const V = data.viaducts; if (V) data = { ...data, decks: [...data.decks, ...V.decks], columns: [...data.columns, ...V.columns], tracks: { ...data.tracks, bridge: [...data.tracks.bridge, ...V.bridge] } }; // the High Line (scripts/24_high_line.mjs): of the same steel, for the map and for whoever walks under it
   const group = new THREE.Group(), own = heights(net), real = !!own.high; // on the hills everything here is drawn at its height over the sea
   const lift = real ? Object.assign((x, y) => own.high(x, y) - 8.6, own) : own, over = (m) => { if (real) m.userData.hill = 'level 0.'; return m; };
-  const steel = over(new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true }));
+  // Snow on what is level, for the map from above; the walk mode has its own on the same things (shade.js) and then this rests.
+  const frost = { value: 0 }; let white = () => 0; const cold = (m) => { /*hill:level*/ m.onBeforeCompile = (s) => { s.uniforms.uFrost = frost; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFrost;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFrost=normal.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFrost; uniform float uFrost;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),uFrost*smoothstep(.45,.8,vFrost));'); }; m.customProgramCacheKey = () => 'frost'; return m; };
+  const steel = cold(over(new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true })));
   // decks: polygons extruded downwards
   const pos = [], nor = [], col = [], idx = [];
   const v = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
@@ -132,7 +135,7 @@ export function createStructure({ data, net, env }) {
     if (real) follow(b0, 8.6);
     houses.push({ key: id, id, x: cx, y: cy, dx, dy, w, z0, z1, el: true, from: i0, to: from() });
   }
-  const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), over(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o }))); m.frustumCulled = false; return m; };
+  const solid = (g, o) => { const m = new THREE.Mesh(packed(g.p, g.n, g.c, g.i), cold(over(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...o })))); m.frustumCulled = false; return m; };
   const plat = solid(platG), roof = solid(roofG, { transparent: true });
   group.add(deck, cm, rails, tun, plat, roof);
   // The map draws of the big meshes only the squares in the picture, not those of the whole city: the same corners with a list sorted by place, as on foot (view.js). Only while the map draws; whoever else looks at these meshes finds them whole.
@@ -175,9 +178,9 @@ export function createStructure({ data, net, env }) {
   }
   lines.now = { TOP, DEPTH, CELL, columns: C, decks: data.decks, tracks: data.tracks.bridge, stations, houses, lift: own, get riding() { return plainly(); }, /** What of the line is built around somebody who stands on it; null: not ready yet, undefined: nobody stands there. */ get way() { return riding && way ? way.over : undefined; }, early, gone(set, L, x, y) { if (plainly()) return; beat = 3; hide(set, L, x, y); } };
   return {
-    group, plates, /** Right before and right after a picture of the map: scene.js. */ parts, whole, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; },
+    group, plates, /** Right before and right after a picture of the map: scene.js. */ parts, whole, /** on: the viewer rides or stands above the street. w: the way built around him (tunnel.js), on foot only. */ setRide(v, w = null) { riding = v; way = w; }, setUnderground(on) { want = on ? 1 : 0; }, /** f() → snow, 0..1, and 0 for whoever walks: he sees the lines from below. */ setCover(f) { white = f; },
     update({ zoom, dt }) {
-      if (beat > 0 && !--beat) hide(null, []);
+      if (beat > 0 && !--beat) hide(null, []); frost.value = white();
       ug += (want - ug) * Math.min(1, dt * 5);
       deck.visible = zoom > 13; cm.visible = zoom > 14.3; rails.visible = zoom > 17.2 && !plainly(); rails.children[0].visible = !(beat > 0 && sign); plat.visible = zoom > 14 && !plainly();
       const built = beat > 0 && !!sign;

@@ -10,6 +10,7 @@ import { hills, readTile, readFar, readFeet, unfold, melt, CELLS, RING, CELL, ST
 import { readSolids } from '../src/walk/city/solids.js';
 import { sumOf } from '../src/walk/city/names.js';
 import { OX, OY, MERC_PER_M } from '../src/geo.js';
+import { cost } from './lib/cost.mjs';
 
 const MAP = new URL('../public/data/map/', import.meta.url), here = (f) => fileURLToPath(new URL(f, MAP)), N = 32768, SIZE = 1 / N / MERC_PER_M;
 class File { constructor(f) { this.f = f; this.fd = openSync(here(f), 'r'); } getKey() { return this.f; } async getBytes(o, n) { const b = Buffer.alloc(n), k = readSync(this.fd, b, 0, n, o); return { data: b.buffer.slice(b.byteOffset, b.byteOffset + k) }; } }
@@ -94,8 +95,8 @@ if (!isMainThread) { // the same file as a worker: see 'a worker knows the same 
     hills.clear(); const old = globalThis.fetch; globalThis.fetch = async () => ({ ok: false, status: 503 }); try { hills.start({ on: true }); await assert.rejects(hills.far()); await assert.rejects(hills.far()); assert.equal(hills.h(0, 0), 0); globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => { const b = readFileSync(new URL('height-far.bin', MAP)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } }); assert.ok(await hills.far()); assert.ok(hills.h(0, 0) > 1); } finally { globalThis.fetch = old; }
   });
   test('a height costs less than a microsecond and leaves nothing behind', async () => {
-    begin(); await hills.around(1300, 7700); hills.eye(1300, 7700); const o = [0, 0]; let s = 0; const run = (n) => { for (let i = 0; i < n; i++) { const x = 900 + ((i * 7919) % 8009) / 10, y = 7300 + ((i * 104729) % 7001) / 10; s += hills.h(x, y); } }, slope = (n) => { for (let i = 0; i < n; i++) { hills.grade(900 + ((i * 7919) % 8009) / 10, 7300 + ((i * 104729) % 7001) / 10, o); s += o[0]; } };
-    run(3e5); slope(3e5); let best = 9, two = 9; for (let k = 0; k < 7; k++) { let t = performance.now(); run(3e5); best = Math.min(best, (performance.now() - t) / 300); t = performance.now(); slope(3e5); two = Math.min(two, (performance.now() - t) / 300); }
+    begin(); await hills.around(1300, 7700); hills.eye(1300, 7700); const o = [0, 0]; let s = 0; const run = (k) => { for (let i = k * 3000, n = i + 3000; i < n; i++) { const x = 900 + ((i * 7919) % 8009) / 10, y = 7300 + ((i * 104729) % 7001) / 10; s += hills.h(x, y); } }, slope = (k) => { for (let i = k * 3000, n = i + 3000; i < n; i++) { hills.grade(900 + ((i * 7919) % 8009) / 10, 7300 + ((i * 104729) % 7001) / 10, o); s += o[0]; } };
+    const best = cost(run, { parts: 100, rounds: 8 }) / 300, two = cost(slope, { parts: 100, rounds: 8 }) / 300;
     console.log(`# h ${best.toFixed(3)} us, grade ${two.toFixed(3)} us`); assert.ok(Number.isFinite(s) && best < 1 && two < 1); hills.eye(); hills.clear(); hills.on = false;
   });
   test('files are as small as promised', () => { const mb = ['height.pmtiles', 'height-far.bin', 'feet.pmtiles'].map((f) => statSync(here(f)).size / 1e6); console.log(`# ${mb.map((m) => m.toFixed(2)).join(' + ')} MB`); assert.ok(mb[0] + mb[1] + mb[2] < 25); gunzipSync(readFileSync(here('height-far.bin'))); });
