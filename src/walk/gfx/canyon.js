@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt, follow } from './volume.js';
 import { createWork } from '../work.js';
-import { hills } from '../../height.js';
+import { hills } from '../../height.js'; import { highest } from '../hills.js';
 
 export function createCanyon({ base }) {
   const tex = new THREE.Data3DTexture(new Uint16Array(N * N * DEPTH * 4), N, N, DEPTH); tex.format = THREE.RGBAFormat; tex.type = THREE.HalfFloatType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; W.uVol.value = tex; W.uVolB.value.set(0, 0, 1 / SPAN, 0); W.uVolC.value.set(0, 0, 1 / NSPAN, 0);
@@ -36,7 +36,7 @@ export function createCanyon({ base }) {
     /** Roofs all around any place: slope and distance for each direction (volume.js: horizon). */
     round(x, y, z) { return map ? (R = horizon(map, x, y, z, R?.up, R?.off)) : null; },
     /** Is a box (middle and half size, metres) hidden by the houses around? */
-    behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, hills.on ? z + hills.h(x, y) + (hx + hy) * 0.06 : z, hx, hy, hz); },
+    behind(x, y, z, hx, hy, hz) { return !!H && behind(H, x, y, hills.on ? z + highest(x, y, hx, hy) : z, hx, hy, hz); },
     get ready() { return at.version > 0 && W.uVolB.value.w >= 1; },
     dispose() { w?.terminate(); w = map = H = got = null; tex.dispose(); busy = false; at.x = 1e9; at.version = 0; W.uVolB.value.w = W.uVolC.value.w = W.uGlB.value.w = 0; },
   };
