@@ -1,5 +1,9 @@
 // GLSL shared by buildings, trees and the ground overlay (shadows + haze).
 import { GLSL_CUT } from '../walk/gfx/cut.js';
+/** Which rooms of an office house burn at night, the same as on foot: burns() in src/walk/gfx/lamplight.js, word for word (test/map-look.test.js holds the two together; that file is too long to be loaded with the map). x how bright, y the tone of the lamps from warm to cool. */
+export const GLSL_BURNS = /* glsl */ `float nlh(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+vec2 burns(vec2 id, float seed, float share){ float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), w=3.+floor(nlh(vec2(f,9.1))*6.), g=nlh(vec2(floor((id.x+floor(a*31.))/w)+.5,f)), r=nlh(vec2(id.x*1.7+.3,f)), all=step(a,share*.28), some=(1.-all)*step(g,share*.55);
+  return vec2(all*step(r,.94)*(.7+.3*r)+some*step(r,.86)*(.4+.6*r)+(1.-all-some)*step(r,share*.10)*.5,mix(nlh(vec2(floor(g*71.),f)),.45+.5*nlh(vec2(seed*61.,7.)),max(all,.5))); }`;
 export const COMMON = /* glsl */ `
 uniform vec3 uEye, uSun, uSunCol, uSky, uGround, uFog;
 uniform vec4 uFogK;      // start, 1/scale, ambient intensity, night
@@ -46,7 +50,7 @@ void main(){
 #ifdef HOMES
   if(home.x<.5&&home.y<.5)
 #endif
-  { float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.74)*1.22; } vSeed=nor.w; vStyle=look.a-128.*small;
+  { float g=dot(vC,vec3(.3,.59,.11)); vC=mix(vec3(g),vC,.98)*1.20; } vSeed=nor.w; vStyle=look.a-128.*small;
 #ifdef HILL_AT
   float hb=mark<4.5?hillAt(w.xy):hillAt(own*modelMatrix[0][0]+modelMatrix[3].xy); if(w.z<.3&&mark>4.5) w.z+=min(0.,hillAt(w.xy)-hb)-.4; // level at the height of its middle, the walls go down to the ground
 #endif
@@ -70,10 +74,33 @@ void homes(){ vec4 home=vRaw; vec2 tint=vTint;
   float e=min(k.x,L*.32), U=k.z>0.&&L>k.z*1.5&&vSide<.5?floor(L/k.z+.5):1., l=L/U, n=max(1.,floor((l-2.*e)/k.y+.5)+1.); if(bays>0.&&U<1.5&&L/bays>1.15) n=bays; else if(n>1.5&&(l-2.*e)/(n-1.)<k.y*.72) n-=1.;
   vRow=vec4(n>1.5?e:l*.5,n>1.5?(l-2.*e)/(n-1.):l,l,n); vHome=vec4(home.x,home.y*.05,home.z*.02,up);
 }
+uniform mat4 uGlowA, uGlowB, uGlowC; // the great screens of Times Square, four in each: where, and the colour as one number (screens.js)
+vec3 screenLight(mat4 M, vec3 N){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec4 g=M[i]; vec3 d=g.xyz-vW; float q=dot(d,d); s+=vec3(floor(g.w/4096.),mod(floor(g.w/64.),64.),mod(g.w,64.))*(max(dot(N,d),0.)/sqrt(q)+.15)/(1.+q/420.); } return s/63.; }
 vec4 kind(int i){ return texelFetch(uKind,ivec2(i,int(mod(vHome.x,32.)+.5)),0); }
 float strip(float f,float a,float b,float w){ return clamp((min(f,b)-max(f-w,a))/w,0.,1.); } // how much of a pixel w metres wide, which ends at f, lies between a and b
 vec3 bulb(float h, float dim){ vec3 c=h<.30?vec3(1.,.50,.19):h<.60?vec3(1.,.61,.29):h<.80?vec3(1.,.73,.44):h<.95?vec3(1.,.88,.68):vec3(.45,.60,1.); return c*(.55+.75*dim); } // the lamps of lampOf() in src/walk/city/material.js
 const vec3 MEAN=vec3(.96,.655,.36);
+${GLSL_BURNS}
+// The same for a pixel that is wider than a room: w = pixels in rooms and storeys. First the rooms of a tenant run into one, then a floor, then the house
+vec2 burnt(vec2 id, float seed, float share, vec2 w){ if(w.x<.35&&w.y<.35) return burns(id,seed,share); float f=id.y+floor(seed*97.)*64.+.5, a=nlh(vec2(f,3.7)), k=3.+floor(nlh(vec2(f,9.1))*6.), g=nlh(vec2(floor((id.x+floor(a*31.))/k)+.5,f)), all=step(a,share*.28), some=(1.-all)*step(g,share*.55), A=share*.28;
+  vec2 b=burns(id,seed,share); float v=mix(b.x,all*.79+some*.57+(1.-all-some)*share*.05,smoothstep(.35,1.1,w.x)); v=mix(v,all*.79+(1.-all)*share*.36,smoothstep(1.6,4.5,w.x)); return vec2(mix(v,A*.79+(1.-A)*share*.36,smoothstep(.35,1.1,w.y)),b.y); }
+// What the panes of a tower mirror. The map has no panorama: its sky is a slope from the haze over the roofs to the deep blue overhead, brighter where the sun stands, and the city below is a row of houses across the street and behind it roofs and streets, all in the light of the hour. T: along the wall, tip: how far this pane hangs off the plane
+vec3 outlook(vec3 N, vec3 R, vec2 T, vec2 tip, float night){
+  float up=abs(R.z), k=min(max(vW.z-22.,4.)/max(-R.z,.012),4e3); vec3 sun=uSunCol*.3183, sky=uSky*uFogK.z*.3183, L=sun*max(uSun.z,0.)+sky, deep=uSky*uSky*vec3(.40,.46,.50), air=mix(uFog,mix(vec3(dot(deep,vec3(.3,.59,.11))),deep,.62),smoothstep(.02,.70,up));
+  air+=uSunCol*(1.-night)*.11*pow(max(dot(R.xy,uSun.xy)/max(length(R.xy)*length(uSun.xy),1e-3),0.),5.);
+  vec3 roof=mix(vec3(.21,.195,.18),vec3(.70),uCover.x)*L, road=mix(.05,.10,uCover.x)*L+uLit.y*vec3(.11,.074,.042), low=mix(roof,road,.36);
+#ifdef HQ
+  vec2 g=vW.xy+R.xy*k, q=vec2(dot(g,T)/19.,dot(g,N.xy)/31.), w=fwidth(q); float far=smoothstep(.20,.70,max(w.x,w.y)); q+=tip*k*vec2(.053,.032); if(far<1.){ vec2 o=floor(q), f=abs(q-o-.5), e=smoothstep(vec2(.40)+w,vec2(.36)-w,f); float r=h12(o); low=mix(mix(road,roof*(.55+1.5*r*r),min(e.x+step(.45,h12(o.yx+3.)),1.)*e.y),low,far); } // roofs, and the streets between them
+#endif
+  vec3 c=mix(low,air,smoothstep(-.03,.04,R.z)); c=mix(c,uFog,(1.-exp(-k/6000.))*step(R.z,0.));
+#ifdef HQ
+  float rn=max(dot(R.xy,N.xy),.07), D=mix(24.,58.,step(60.,vTop))/rn, z=vW.z+(R.z+tip.y)*D, s=dot(vW.xy+R.xy*D,T)/17., ws=fwidth(s), wz=max(fwidth(vW.z+R.z*D),.05); s+=tip.x*D/17.; float i=floor(s), h=mix(h12(vec2(i,vSeed)),h12(vec2(i+1.,vSeed)),smoothstep(1.-min(ws*1.5,1.),1.,s-i)), top=mix(9.,20.,step(60.,vTop))*(1.+2.6*h*h), one=smoothstep(wz,-wz,z-top)*(1.-smoothstep(.6,1.6,ws));
+  if(one>0.) c=mix(c,mix(vec3(.17,.105,.08),vec3(.34,.30,.25),fract(h*7.))*(sun*max(dot(-N,uSun),0.)*.8+sky*.55)+uLit.x*vec3(.95,.66,.36)*.13,one);
+#endif
+  return mix(c,air,.42-.20*night); // a coat on the glass scatters some of the sky into it, however steeply one looks down
+}
+// The tint of a tower's glass, one for every house: clear blue, grey, sea green, bronze, nearly black
+vec3 tintOf(float h){ vec3 c=h<.34?vec3(.84,.98,1.10):h<.56?vec3(1.02,1.01,.99):h<.72?vec3(.80,1.04,.93):h<.87?vec3(1.18,.96,.74):vec3(.55,.58,.62); return c*(.80+.38*fract(h*37.)); }
 // A wall as the walk mode draws it, with everything that is still seen from above: the windows are where they are on foot. Gives the light that comes back from it; emi: what shines by itself
 vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, float fres, float sh, out vec3 emi, out float spec){
   emi=vec3(0.); spec=0.; float st=vStyle, blank=0., shop=0.; if(st>=64.){blank=1.;st-=64.;} if(st>=32.){shop=1.;st-=32.;}
@@ -87,9 +114,9 @@ vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, floa
   float share=clamp((k7.y+.12*(h12(vec2(vSeed,3.7))-.4))*(work>.5?uShare.y:uShare.x),0.,work>.5?.95:.8);
   // ---- fronts of glass
   if(glassy>.5&&blank<.5){
-    float l=max(k5.x,.6), a=x/l, q=fract(a)*l, v=fract(clamp((z-g)/t,-1.,200.)); float bw=min(k5.z+.10*abs(dot(V.xy,vec2(-N.y,N.x)))/max(abs(dot(V,N)),.12),l*.4) /* the bars stand out of the glass: from the side they are wider */, bar=mix(strip(q+px*.5,0.,bw,px),bw/l,smoothstep(.3,.8,px/l)), pan=mix(strip(v*t+pz*.5,0.,k5.y,pz),k5.y/t,smoothstep(.3,.8,pz/t)), gone=step(vTop-1.1,z)*step(1.,pz*0.+1.);
-    vec2 id=vec2(floor(a),s); float h=h12(id+vSeed*vec2(1.3,.7)); float coat=dark, own=siding, band=step(1.5,k5.w)*step(k5.w,2.5); vec3 bars_=mix(vCorn+vec3(.17,.155,.13)*(1.-night),vC,own), tint=mix(vec3(.045),mix(vC,vec3(dot(vC,vec3(.33))),.2),coat); /* clear panes take no colour from the stone around them */ float up_=mix(.40,1.,max(1.-night,smoothstep(250.,900.,dist))) /* at night and from close by the panes are as dark as on foot; the skyline keeps its glow */; vec3 glass=tint*light*.42+(1.-night)*.012*light+refl*up_*(vec3(mix(.36,.24,night))+tint*.9+.70*fres)*(.88+.24*h*step(px,l*.5)); /* the coated panes of towers throw back a sixth of what stands before them, and all of it at a flat angle (glassWall() of src/walk/city/material.js) */ vec3 clear_=glass; float shd=.45*mix(step(h,.45)*step(1.-v,.30+1.4*h)/.45,.60,smoothstep(.16,.6,max(px/l,pz/t))); glass=mix(glass,vec3(.40,.39,.365)*light+refl*.12*up_,shd*.85); /* the shades of the offices, half drawn in every second bay: they are what makes these towers grey and not black by day */ glass=mix(glass,band>.5?vC*(light+lamp)*.95:own>.5?vec3(.085)*light+refl*.14:clear_+vC*(light+lamp)*mix(.8,.5,coat),pan); /* what lies between the storeys: the stone of the wall, dark metal between piers of stone, or panes with nothing behind them, a bar over and under each */ if(band<.5) bar=max(bar,mix(strip(v*t+pz*.5,0.,.05,pz)+strip(v*t-k5.y+pz*.5,-.05,0.,pz),.10/t,smoothstep(.3,.8,pz/t))); spec=1.-max(bar,band*pan);
-    float fs=share*(.35+1.3*h12(vec2(s*3.7,vSeed))), on=step(h12(vec2(floor(a/3.),s)*vec2(5.3,2.9)+vSeed),fs), far=smoothstep(.35,1.2,max(px/l,pz/t)); on=mix(on,fs*(.4+1.2*h12(floor(vec2(a,s)/exp2(ceil(log2(max(vec2(px/l,pz/t)*2.4,1.)))))+vSeed)),far); emi=mix(vec3(1.,.80,.55),vec3(.82,.92,1.),.35+.5*h12(vec2(vSeed,9.)))*on*(1.-pan)*(1.-bar)*mix(mix(.10,.36,smoothstep(.1,1.,v))*(.22+1.25*h*h)*mix(.30,1.,smoothstep(250.,900.,dist)),.20,far)*night; // brighter under the ceiling, where the lamps are
+    float l=max(k5.x,.6); l=L/max(1.,floor(L/l+.5)); float a=x/l, q=fract(a)*l, v=fract(clamp((z-g)/t,-1.,200.)); float bw=min(k5.z+.10*abs(dot(V.xy,vec2(-N.y,N.x)))/max(abs(dot(V,N)),.12),l*.4) /* the bars stand out of the glass: from the side they are wider */, bar=mix(strip(q+px*.5,0.,bw,px),bw/l,smoothstep(.3,.8,px/l)), pan=mix(strip(v*t+pz*.5,0.,k5.y,pz),k5.y/t,smoothstep(.3,.8,pz/t)), gone=step(vTop-1.1,z)*step(1.,pz*0.+1.);
+    vec2 id=vec2(floor(a),s); float h=h12(id+vSeed*vec2(1.3,.7)); float coat=dark, own=siding, band=step(1.5,k5.w)*step(k5.w,2.5); vec3 bars_=mix(vCorn+vec3(.17,.155,.13)*(1.-night),vC,own), tint=mix(vec3(.045),mix(vC,vec3(dot(vC,vec3(.33))),.2),coat); /* clear panes take no colour from the stone around them */ float up_=mix(.40,1.,max(1.-night,smoothstep(250.,900.,dist))) /* at night and from close by the panes are as dark as on foot; the skyline keeps its glow */; float calm=1.-smoothstep(.12,.45,max(px/l,pz/t)); vec3 tw=tintOf(h12(vec2(vSeed,4.4))); tw=mix(tw,clamp(vC/max(dot(vC,vec3(.3,.59,.11)),.01),.55,1.5),.6*coat); refl=outlook(N,reflect(-V,N),vec2(-N.y,N.x),(vec2(h,fract(h*57.3))-.5)*.024*calm,night)*mix(.66,1.,smoothstep(-2.,55.,vW.z)); /* the foot stands between dark street fronts */ vec3 glass=tint*light*.42+(1.-night)*.010*light+refl*tw*up_*(mix(.40,.26,night)+.16*coat+.65*fres)*(1.+.22*(h-.5)*calm); /* the coated panes of towers throw back a third of what stands before them, and all of it at a flat angle (glassWall() of src/walk/city/material.js) */ vec3 clear_=glass; if(calm>0.&&night<.5){ float g2=h12(vec2(floor(a/4.),s)+vSeed*1.9); glass=mix(glass,vec3(.40,.39,.365)*light+refl*.12,.20*calm*step(g2,.5)*step(1.-v,.2+1.3*g2)); } /* the shades of an office, drawn to one height in all its bays; from afar nobody sees them */ glass=mix(glass,band>.5?vC*(light+lamp)*.95:own>.5?vec3(.085)*light+refl*.14:clear_*mix(.62,.80,night)+vC*(light+lamp)*mix(.62,.34,coat),pan); /* what lies between the storeys: the stone of the wall, dark metal between piers of stone, or panes with nothing behind them, a bar over and under each */ if(band<.5) bar=max(bar,mix(strip(v*t+pz*.5,0.,.05,pz)+strip(v*t-k5.y+pz*.5,-.05,0.,pz),.10/t,smoothstep(.3,.8,pz/t))); spec=1.-max(bar,band*pan);
+    float sd=(vSeed+128.)/255., t2=nlh(vec2(sd*61.,7.)); vec2 on=work>.5?burnt(vec2(floor(a),s),sd,min(.42*uShare.y,.95),vec2(px/l,pz/t)):vec2(mix(step(h12(id*vec2(5.3,2.9)+vSeed),share)*(.45+.55*h),share*.72,smoothstep(.35,1.1,max(px/l,pz/t))),.12); float far=smoothstep(.35,1.1,pz/t), cl=h12(floor(vec2(a,s)/exp2(ceil(log2(max(vec2(px/l,pz/t)*2.4,1.)))))+vSeed); on.x*=mix(1.,.30+1.4*cl,far); emi=mix(vec3(1.,.71,.39),vec3(.84,.94,1.),work>.5?mix(mix(on.y,t2*t2*.95,.45)*.85,t2*t2,far):.05)*on.x*(1.-pan)*(1.-bar)*mix(mix(.36,.95,smoothstep(.05,.9,v))*mix(.72,1.,smoothstep(250.,900.,dist)),1.08,far)*night; // brighter under the ceiling, where the lamps are
     vec3 c=mix(glass,bars_*(light+lamp)+refl*.30*up_*(1.-own),max(bar,gone)); /* bright metal: seen from above the bars are lighter than the panes, as on foot */ emi*=1.-gone; return mix(c,vTrim*(light+lamp),foot*step(s,.5)*.5);
   }
   // ---- windows
@@ -121,7 +148,7 @@ vec3 homeWall(vec3 N, vec3 V, float dist, vec3 light, vec3 lamp, vec3 refl, floa
   float door=0.; if(k6.x>0.&&front>.5&&s<.5&&shop<.5&&px<.5&&uL<34.){ float dq=k6.z>1.5?u-uL*.5:u-(vRow.x+(nb-1.)*sp), dw=strip(abs(dq)+px*.5,0.,k6.x*.5,px)*strip(y+pz*.5,0.,k6.y,pz); door=dw; vec3 dc=mix(vec3(.10,.045,.025),h12(vec2(seed,1.))<.5?vec3(.03,.045,.04):vec3(.12,.02,.018),step(.5,h12(vec2(seed,2.)))); glass=mix(glass,dc*(light+lamp*1.4),dw); win=mix(win,1.,dw); emi+=vec3(1.,.70,.38)*night*.9*dw*step(k6.y*.80,y); }
   vec3 c=mix(alb*(light+lamp),glass,win); spec*=1.-door;
   // ---- who is at home
-  if(night>.01){ float per=work>.5?share*(.3+1.4*h12(vec2(s*3.7,vSeed))):share, on=step(h2,per), lum=.30+.80*h1*h1; vec3 one=bulb(work>.5?.5+.5*h1:h12(id+seed*3.),h3)*lum; float cl=h12(floor(vec2(x/sp,z/t)/exp2(ceil(log2(max(vec2(px/sp,pz/t)*2.4,1.)))))*vec2(7.1,3.3)+seed); vec3 mean=mix(MEAN,vec3(1.,.86,.66),work)*per*(.10+1.75*cl*cl)*(.62+1.2*smoothstep(4000.,20000.,dist));
+  if(night>.01){ float per=work>.5?share*(.3+1.4*h12(vec2(s*3.7,vSeed))):share, on=step(h2,per), lum=.42+.78*h1*h1; vec3 one=bulb(h12(id+seed*3.),h3)*lum; if(work>.5){ float sd=(vSeed+128.)/255., t2=nlh(vec2(sd*61.,7.)); vec2 b2=burns(vec2(floor((un*uL+vRow.x+i*sp)/3.+.37),floor((fl+k1.z+.5)/t)),sd,min(.42*uShare.y,.95)); on=b2.x; one=mix(vec3(1.,.78,.50),vec3(.86,.95,1.),mix(b2.y,t2*t2*.95,.6))*.95; } /* offices burn by floors and tenants, as on foot */ float cl=h12(floor(vec2(x/sp,z/t)/exp2(ceil(log2(max(vec2(px/sp,pz/t)*2.4,1.)))))*vec2(7.1,3.3)+seed); vec3 mean=mix(MEAN,vec3(1.,.86,.66),work)*per*(.10+1.75*cl*cl)*(.62+1.2*smoothstep(4000.,20000.,dist));
     emi+=mix(one*on*(1.-.45*blind),mean,1.-sharp)*win*(1.-max(fr,rail))*(1.-door)*night*.85; }
   // ---- shops
   float sH=min(k2.w,g+.3); if(shop>.5&&z<sH){ float n=max(1.,floor(L/5.6+.3)), W=L/n, su=x/W, cell=floor(su), q=fract(su)*W, r1=h12(vec2(cell,vSeed)), r2=h12(vec2(cell,vSeed+7.)), r3=h12(vec2(cell,vSeed+13.)), wide=smoothstep(.3,.9,px/W);
@@ -175,7 +202,7 @@ void main(){
 #ifdef HOMES
   { light*=1.-uFogK.w*(N.z>.5?.40:.84); light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?.94:mix(.07,.34,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
-  float lampK=uLit.y>.004?uLit.y*(1.-(mod(vSide,2.)*.78+floor(vSide/2.)*.90)) /* the lamps stand in the street: little of them gets into the yards */*(.30+1.30*smoothstep(.25,.85,vnoise(vW.xy*.055))):0.; vec3 lamp=vec3(1.,.87,.70)*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.));
+  float lampK=uLit.y>.004?uLit.y*(1.-(mod(vSide,2.)*.78+floor(vSide/2.)*.90)) /* the lamps stand in the street: little of them gets into the yards */*(.30+1.30*smoothstep(.25,.85,vnoise(vW.xy*.055))):0.; vec3 lamp=vec3(1.,.87,.70)*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.)); if(uLit.y>.01&&abs(vW.x+480.)<300.&&abs(vW.y-2000.)<460.) lamp+=uLit.y*.62*(screenLight(uGlowA,N)+screenLight(uGlowB,N)+screenLight(uGlowC,N));
 #else
   vec3 lamp=vec3(1.,.87,.70)*night*.3*exp(-max(vW.z,0.)/8.);
 #endif
@@ -192,7 +219,7 @@ void main(){
   refl+=uLit.x*vec3(.052,.043,.036)*(1.-.65*smoothstep(-.1,.7,R.z)); // the lit city in the glass across the street
 #endif
 #ifdef HOMES
-  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=snowAt(vW.xy,dist)*smoothstep(.35,.75,N.z+ROUGH); alb=mix(alb,vec3(.83,.83,.84)*mix(1.40,1.,uFogK.w),white); /* by day as bright as the snow in the streets */ alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
+  if(N.z>.45||st>=14.){ alb=homeRoof(N,dist,step(14.5,st)); float white=snowAt(vW.xy,dist)*smoothstep(.35,.75,N.z+ROUGH); alb=mix(alb,mix(vec3(1.05,1.02,.985),vec3(.83,.83,.84),uFogK.w),white); /* by day as bright as the snow in the streets */ alb*=1.-.28*uCover.y*(1.-white); col=alb*(light+lamp*.30); col+=refl*uCover.y*(1.-white)*(.03+.25*fres); }
   else if(mod(vHome.x,32.)>.5) col=homeWall(N,V,dist,light,lamp,refl,fres,sh,emi,spec);
   else
 #endif
@@ -283,7 +310,7 @@ float glow=1., lit2=step(.3,hs);
   }
   if(st==9.||st==8.||st==2.) emi+=night*vC*vec3(1.,.9,.74)*.55*smoothstep(225.,300.,vTop)*smoothstep(vTop-75.,vTop,vW.z);
   col+=spec*sh*uSunCol*pow(max(dot(R,uSun),0.),90.)*1.1;
-  col*=1.+.12*(1.-night); col+=emi;
+  col*=1.+.12*(1.-night); col+=emi; col=min(col,vec3(.62))+.38*(1.-exp(min(vec3(.62)-col,vec3(0.))*2.63)); // what is very bright runs softly into white and keeps its shape
   col=mix(col,uFog,haze(dist));
   float a=uOpacity*vFade; if(a<.999){ float rim=pow(1.-abs(dot(N,V)),2.); a=mix(clamp(a*(.75+.9*rim+(N.z>.6?.25:0.)),0.,1.),a,smoothstep(.3,1.,a)); }
   gl_FragColor=vec4(col,a);

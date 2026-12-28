@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
 import { COMMON, BUILD_VS, BUILD_FS, DEPTH_FS, GROUND_VS, GROUND_FS, TWIG_VS, TWIG_FS } from './shaders.js';
 import { createKerbs } from './kerbs.js';
-import { createScreens } from './screens.js';
+import { createScreens, glows } from './screens.js';
 import { N as KINDS, KIND, FRONTS } from './kinds.js';
 import { LEVELS as SIZES } from './record.js';
 import { shares, hourOf } from '../walk/city/skin/hours.js';
@@ -51,8 +51,9 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
     uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
-    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, ...CUT,
+    uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, uGlowA: { value: new THREE.Matrix4() }, uGlowB: { value: new THREE.Matrix4() }, uGlowC: { value: new THREE.Matrix4() }, ...CUT,
   };
+  glows(12).forEach((p, i) => { const e = [U.uGlowA, U.uGlowB, U.uGlowC][i >> 2].value.elements, k = (i & 3) * 4; e[k] = p[0]; e[k + 1] = p[1]; e[k + 2] = p[2]; e[k + 3] = p.slice(3).reduce((s, v) => s * 64 + Math.round(Math.min(1, v) * 63), 0); }); // the light of the great screens on the fronts across the street
   const defines = q.hq ? { HQ: 1 } : {}, homes = { ...defines, HOMES: 1 }, D2 = THREE.DoubleSide, OUT = q.hq ? D2 : THREE.FrontSide; // a phone draws only the walls that look at the viewer (all of them are wound that way: test/map-houses.test.js): half of what it had to paint; what goes with it is the inner side of parapets
   const solid = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT });
   const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT, transparent: true, depthWrite: false }); // fading in, or see-through
@@ -267,8 +268,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (opacity !== opTo) { const k = Math.min(1, (t0 - opAt) / OPACITY_MS); opacity = k >= 1 ? opTo : opFrom + (opTo - opFrom) * k * k * (3 - 2 * k); busy = true; }
     U.uOpacity.value = opacity;
     if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
-    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.3 * env.golden * (1 - env.night))); U.uSky.value.copy(env.skyColor); { const day = 1 - env.night, c = U.uSunCol.value, l = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; c.lerp(tone.setRGB(l, l, l), 0.6 * day * (1 - env.golden)); /* the white of the picture lies near the sun, as on foot (whiteOf() in src/walk/gfx/atmo.js): grey stone at noon is grey, not tan */ U.uGround.value.copy(env.groundColor).lerp(tone.setRGB(...SNOWLIT), U.uCover.value.x * day); } U.uFog.value.copy(env.fogColor);
-    if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity, env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity, env.night); // on foot the weather sets how far one sees
+    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.42 * (1 - env.night)) /* sunny concrete stands at three quarters of white, as on foot (light.js) */); U.uSky.value.copy(env.skyColor).lerp(tone.setRGB(0.52, 0.64, 0.88), 0.55 * env.golden * (1 - env.night)); /* under a low sun the shade is blue */ { const day = 1 - env.night, c = U.uSunCol.value, l = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; c.lerp(tone.setRGB(l, l, l), 0.42 * day * (1 - env.golden)); /* the white of the picture lies near the sun, as on foot (whiteOf() in src/walk/gfx/atmo.js): grey stone at noon is grey, not tan */ U.uGround.value.copy(env.groundColor).lerp(tone.setRGB(...SNOWLIT), U.uCover.value.x * day); } U.uFog.value.copy(env.fogColor);
+    if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity * (1 - 0.1 * (1 - env.night)), env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity * (1 - 0.1 * (1 - env.night)), env.night); // on foot the weather sets how far one sees
     ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
     light(zoom);
     U.uGrow.value = smooth(14.6, 15.4, zoom);
