@@ -29,7 +29,7 @@ export function createGround() {
     /** Each picture, after the map has painted its layers. M: what it was painted with, at: { x, y } the middle, me: { x, y } and reach: around whom and how far the streets are loaded, t: ms. */
     step(M, t, moving, at, me, reach, env, weather) {
       if (taken) { taken = false; const first = last < 0; last = t; was.copy(M).multiply(T.makeTranslation(at.x, at.y, 0)); LAID.uPic.value = tex; LAID.uPicM.value.copy(was); const [r, s, p] = toneOf(groundTone(env), weather?.wet || 0, weather?.white || 0); LAID.uPicT.value.set(r, s, p, 0); LAID.uPicK.value.y = at.x; LAID.uPicK.value.z = at.y; if (first) since = t; }
-      LAID.uPicK.value.x = last > 0 ? min(1, (t - since) / 500) : 0; n++; if (moving) settled = false; const due = last < 0 || (moving ? n >= RARE.move : !settled || t - last >= RARE.still); if (want || !due || hills.on || !(farthest(M, me.x, me.y) >= reach)) return; settled = !moving; want = true; n = 0;
+      LAID.uPicK.value.x = last > 0 ? min(1, (t - since) / 500) : 0; n++; if (moving) settled = false; const due = last < 0 || (n >= RARE.move /* also where a picture takes long: a slow computer would paint the ground in every second one */ && (moving || !settled || t - last >= RARE.still)); if (want || !due || hills.on || !(farthest(M, me.x, me.y) >= reach)) return; settled = !moving; want = true; n = 0;
     },
     /** The map paints for itself again, or somebody walks. */
     off() { want = taken = settled = false; last = -1e9; LAID.uPicK.value.x = 0; }, drop() { this.off(); if (raw) { gl.deleteTexture(raw); raw = null; tex = null; LAID.uPic.value = LAID.none; } },

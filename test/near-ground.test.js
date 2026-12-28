@@ -24,3 +24,7 @@ test('roadway and sidewalk of the map come out as bright as those of the walk, b
   for (const e of [env, { night: 0, golden: 1 }, { night: 1, golden: 0 }]) for (const white of [0, 1]) { setGroundCover(white, 0); const [r, s] = groundTone(e), [k, R, p] = toneOf([r, s], 0, white), to = (l) => R * (l / k) ** p; assert.ok(Math.abs(to(r) - (white ? 0.067 : 0.108)) < 1e-4); if (s > r * 1.15) assert.ok(Math.abs(to(s) - (white ? 0.72 : 0.27)) < 0.09, `${JSON.stringify(e)} ${white}: ${to(s)}`); } setGroundCover(0, 0);
 });
 test('the plate beyond the streets reads that picture, only from above', () => { const f = readFileSync(new URL('../src/walk/far.js', import.meta.url), 'utf8'); assert.match(f, /vec4 laid\(vec2 p, vec4 c\)\{ if\(uPicK\.x<=0\.\) return c;/); assert.equal(f.split('c=laid(vWpos.xy,c);').length, 3); assert.match(readFileSync(new URL('../src/near/index.js', import.meta.url), 'utf8'), /else if \(!on && plain\) \{ ground\.off\(\);/); });
+test('a slow computer does not paint the ground of the map more often than in one picture of ten', () => {
+  const land = groundOf(order, 'scene3d', (id) => LAYERS[id]);
+  for (const ms of [3000, 400, 16.7]) { const G = createGround(), { P } = canvas(); for (let i = 0; i < 40; i++) play(G, P, land, 1, eye(60), false, 1e4 + i * ms); assert.ok(G.count >= 1 && G.count <= 5, `${G.count} of 40 pictures of ${ms} ms`); G.drop(); }
+});
