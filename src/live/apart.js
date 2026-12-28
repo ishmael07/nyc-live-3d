@@ -4,6 +4,8 @@ import { pickClass, carClass } from '../vehicles/fleet.js';
 const SEE = 1600 /* metres ahead */, TAIL = 270 /* so long a train that has left still counts at the stop */, AIR = 25 /* metres between two trains */;
 /** Half the length of a train, metres. */
 export const halfLong = (t) => (t._half ||= (() => { const f = (t._fleet ||= pickClass(t.route, t.tripId || t.id)); return (f.cars * carClass(f.cls).len) / 2; })());
+/** Nothing of the train is to be seen from the street. On the hills (path.H) a track in a cut runs level under the streets that cross it, so there both ends must be down as well: else the whole train vanished whenever its middle passed under a street, also around whoever rides in it. */
+export const buried = (t) => t.pos[2] < -3 && (!t.path?.H || t.dist == null || [-1, 1].every((k) => t.path.point(t.dist + k * (halfLong(t) - 2), [0, 0, 0])[2] < -3));
 /** Two stops that lie on the same rails under two names (Queensboro Plaza has one for the 7 and one for the N and W) are one stop here. */
 const same = (net, id) => { const s = net?.stops[id]; if (!s) return id; if (!s.on) { s.on = id; for (const o of net.complexes?.[s.c] || []) { const q = net.stops[o]; if (o < s.on && q.x === s.x && q.y === s.y && q.z === s.z && s.z > 0) s.on = o; } } return s.on; };
 /** The rails a train stands on at each of its stops. Which way it goes is told by the platform, not by its letter: on the Williamsburg Bridge an M to the south and a J to the north are on one track. */
