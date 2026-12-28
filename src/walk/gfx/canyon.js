@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { W } from '../shade.js';
 import { N, LV, PARTS, SPAN, NSPAN, DEPTH, MSTEP, levelOf, read, horizon, behind, sunAt, follow } from './volume.js';
 import { createWork } from '../work.js';
-import { hills } from '../../height.js'; import { highest } from '../hills.js';
+import { hills } from '../../height.js'; import { highest, overSea } from '../hills.js';
 
 export function createCanyon({ base }) {
   const tex = new THREE.Data3DTexture(new Uint16Array(N * N * DEPTH * 4), N, N, DEPTH); tex.format = THREE.RGBAFormat; tex.type = THREE.HalfFloatType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; W.uVol.value = tex; W.uVolB.value.set(0, 0, 1 / SPAN, 0); W.uVolC.value.set(0, 0, 1 / NSPAN, 0);
@@ -32,7 +32,7 @@ export function createCanyon({ base }) {
       if (at.version && B.w < 1) B.w = Math.min(1, B.w + dt * 2); follow(W.uGl.value, W.uSunV.value);
     },
     /** Looks around from the eye, if it has moved. */
-    look(e) { const z = e.z + (hills.on ? hills.h(e.x, e.y) : 0); if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(z - H.z) > 0.7)) H = horizon(sight, e.x, e.y, z, H?.up, H?.off); },
+    look(e) { const z = overSea(e); if (map && (!H || Math.abs(e.x - H.x) + Math.abs(e.y - H.y) + Math.abs(z - H.z) > 0.7)) H = horizon(sight, e.x, e.y, z, H?.up, H?.off); },
     /** Roofs all around any place: slope and distance for each direction (volume.js: horizon). */
     round(x, y, z) { return map ? (R = horizon(map, x, y, z, R?.up, R?.off)) : null; },
     /** Is a box (middle and half size, metres) hidden by the houses around? */

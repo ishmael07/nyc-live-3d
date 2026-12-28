@@ -198,6 +198,8 @@ export const liftAt = (x, y) => { const e = HILL.uHe.value; return e.w ? hills.h
 const spans = new Map(), span = (x, y, hx, hy) => {
   const k = ((round(x * 2) + 262144) * 1048576 + round(y * 2) + 262144) * 2 + (hx > 100 ? 1 : 0); let r = spans.get(k); if (r && (r[2] || Number.isNaN(hills.near(x, y)))) return r; if (spans.size > 30000) spans.clear(); let lo = 1e9, hi = -1e9, all = 1; const n = hx > 100 ? 14 : 3;
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const u = x + hx * ((2 * i) / n - 1), v = y + hy * ((2 * j) / n - 1), h = hills.land(u, v); if (Number.isNaN(hills.near(u, v))) all = 0; if (h < lo) lo = h; if (h > hi) hi = h; } spans.set(k, (r = [lo - 1.5, hi + 1.5, all])); return r; };
+/** How high the lens is over the sea: it counts from the ground under the player, not from that under itself. Looked at from above (above.js) the two lie a hundred metres apart. */
+export const overSea = (p) => p.z + (hills.on ? (HILL.uHe.value.w ? HILL.uHe.value.z : hills.h(p.x, p.y)) : 0);
 /** The highest ground in such a box, over the sea. */
 export const highest = (x, y, hx, hy) => (hx + hy > 12 ? span(x, y, hx, hy)[1] : hills.h(x, y) + (hx + hy) * 0.06);
 export function liftIn(x, y, hx, hy, o) { const e = HILL.uHe.value; if (!e.w) { o[0] = o[1] = 0; return o; } const r = span(x, y, hx, hy); o[0] = r[0] - e.z; o[1] = r[1] - e.z; return o; }

@@ -14,3 +14,6 @@ test('the box of a tile and of a block holds all of its ground', async () => {
 });
 test('kept, and worked out again when the fine ground comes', async () => {
   const [x, y] = toLocal(-73.9104, 40.8405), o = [0, 0], p = [0, 0]; H.HILL.uHe.value.set(x, y, 0, 1); H.liftIn(x, y, 29, 29, o); await hills.around(x, y, 300); H.liftIn(x, y, 29, 29, p); assert.notDeepEqual(o, p); H.HILL.uHe.value.w = 0; });
+// On the way down from the map the lens stood 60 m over a ridge and its height was counted from the valley below it: the houses in the middle of the picture lost their walls.
+test('the lens is as high over the sea as the picture is taken from', async () => {
+  const { createCanyon } = await import('../src/walk/gfx/canyon.js'); assert.match(String(createCanyon), /look\(e\) \{ const z = overSea\(e\)/); const [x, y] = toLocal(-73.9371, 40.8549); await hills.around(x, y, 700); const low = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [x + Math.cos(k * 0.785) * 180, y + Math.sin(k * 0.785) * 180]).sort((a, b) => hills.h(...a) - hills.h(...b))[0]; H.HILL.uHe.value.set(x, y, hills.h(x, y), 1); assert.ok(hills.h(x, y) - hills.h(...low) > 15, 'a hill'); assert.equal(H.overSea({ x: low[0], y: low[1], z: 60 }), hills.h(x, y) + 60); H.HILL.uHe.value.w = 0; });
