@@ -8,7 +8,7 @@ import { Network } from '../src/live/network.js';
 import { createSceneLayer } from '../src/scene.js';
 import { toLocal } from '../src/geo.js';
 
-const J = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url))), S = createStructure({ data: J('structure'), net: new Network(J('subway')), env: { night: 0 } }), [deck, posts, , , plat, roof] = S.group.children, big = [deck, plat, roof], own = big.map((m) => [m.geometry, m.material]);
+const J = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url))), S = createStructure({ data: { ...J('structure'), viaducts: null } /* the places below are numbers of corners of the lines alone: test/high-line.test.js has the rest */, net: new Network(J('subway')), env: { night: 0 } }), [deck, posts, , , plat, roof] = S.group.children, big = [deck, plat, roof], own = big.map((m) => [m.geometry, m.material]);
 /** The camera of the map: everything in the one matrix, `dist` metres from the place, 60 degrees off the vertical. */
 function eye([x, y], dist) { const P = new THREE.PerspectiveCamera(36.87, 16 / 9, dist / 40, dist * 12), c = new THREE.Camera(); P.up.set(0, 0, 1); P.position.set(x, y - dist * Math.sin(Math.PI / 3), dist * 0.5); P.lookAt(x, y, 0); P.updateMatrixWorld(true); c.projectionMatrix.multiplyMatrices(P.projectionMatrix, P.matrixWorldInverse); return c; }
 const drawn = () => big.map((m) => (Array.isArray(m.material) ? m.geometry.groups.reduce((n, g) => n + g.count, 0) / 3 : m.geometry.index.count / 3)), all = drawn();

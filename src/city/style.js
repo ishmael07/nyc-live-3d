@@ -50,6 +50,7 @@ const STREET = is('c', 'primary', 'secondary', 'tertiary', 'residential', 'uncla
 const TUN = is('s', 't'), BR = is('s', 'b'), SURF = not(['has', 's']), TOP = ['>=', ['coalesce', ['get', 'l'], 0], 0];
 const LAND = ['yard', 'park', 'cemetery', 'golf', 'wood', 'wetland', 'scrub', 'grass', 'garden', 'sand', 'dirt', 'rock', 'playground', 'track', 'plaza', 'parking', 'campus', 'industrial', 'pier'];
 const landColor = (e) => ['case', is('s', 'court'), tint('court', e), is('s', 'ballfield'), tint('ballfield', e), ['match', ['get', 'k'], ...LAND.flatMap((k) => [k, tint(k, e)]), 'pitch', tint('pitch', e), tint('ground', e)]];
+const HIGH = all(BR, is('k', 'unknown'), ['within', { type: 'Polygon', coordinates: [[[-74.0063, 40.7517], [-74.0007, 40.7517], [-74.0007, 40.7567], [-74.0063, 40.7567], [-74.0063, 40.7517]]] }]); // the High Line around the yards stands on its posts (live/structure.js): not a second time flat in the street
 const roadColor = (e) => ['case', HWY, tint('highway', e), MAJOR, tint('asphalt', e), SERVICE, tint('service', e), is('c', 'pedestrian'), tint('plaza', e), tint('minor', e)];
 
 // every environment dependent paint property lives here, so buildStyle and applyEnv cannot drift apart
@@ -121,13 +122,13 @@ export function buildStyle(env, opts = {}) {
       L('mark-center', 'line', 'road', { filter: all(['>=', ['coalesce', W, 0], 9.4], not(['has', 'one']), not(HWY), not(is('link', true)), SURF, STREET), min: 16.3, layout: butt, paint: { 'line-width': metres(0.14, { 16: 0.45 }), 'line-offset': metres(0.16, { 16: 0.3 }) } }),
       L('mark-center2', 'line', 'road', { filter: all(['>=', ['coalesce', W, 0], 9.4], not(['has', 'one']), not(HWY), not(is('link', true)), SURF, STREET), min: 17, layout: butt, paint: { 'line-width': metres(0.14, { 16: 0.45 }), 'line-offset': metres(-0.16, { 16: -0.3 }) } }),
       L('crosswalk', 'line', 'path', { filter: is('k', 'crosswalk'), min: 16.3, layout: butt, paint: { 'line-width': metres(2.9), 'line-dasharray': [0.19, 0.23], 'line-opacity': 0.85 } }),
-      L('railbed', 'line', 'rail', { filter: all(not(TUN), TOP), min: 13, layout: butt, paint: { 'line-width': metres(4.4) } }),
+      L('railbed', 'line', 'rail', { filter: all(not(TUN), TOP, not(HIGH)), min: 13, layout: butt, paint: { 'line-width': metres(4.4) } }),
       L('rail', 'line', 'rail', { filter: all(not(TUN), not(BR), TOP), min: 12, layout: butt, paint: { 'line-width': metres(2.4, { 12: 0.4, 15: 1 }), 'line-dasharray': [0.35, 0.3] } }),
       L('bridge-area', 'fill', 'bridge', { min: 13 }),
       L('bridge-shade', 'line', 'road', { filter: BR, min: 13, layout: butt, paint: { 'line-width': metres(['+', W, 7]), 'line-blur': metres(4), 'line-translate': [2, 3], 'line-translate-anchor': 'map' } }),
       L('bridge-deck', 'line', 'road', { filter: BR, min: 11, layout: butt, paint: { 'line-width': metres(['+', W, 2.4], { 11: 1.2, 13: 2 }) } }),
       L('bridge-road', 'line', 'road', { filter: BR, min: 11, layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-width': metres(W, { 11: 0.8, 13: 1.4 }) } }),
-      L('bridge-rail', 'line', 'rail', { filter: BR, min: 12, layout: butt, paint: { 'line-width': metres(2.4, { 12: 0.4, 15: 1 }), 'line-dasharray': [0.35, 0.3] } }),
+      L('bridge-rail', 'line', 'rail', { filter: all(BR, not(HIGH)), min: 12, layout: butt, paint: { 'line-width': metres(2.4, { 12: 0.4, 15: 1 }), 'line-dasharray': [0.35, 0.3] } }),
       L('glow-wide', 'line', 'road', { filter: all(not(SERVICE), not(TUN)), min: 13, layout: round, paint: { 'line-width': metres(['*', W, 2.6], { 9: 2, 13: 4 }), 'line-blur': metres(['*', W, 1.6], { 9: 1.5, 13: 3 }) } }),
       L('glow-core', 'line', 'road', { filter: all(MAJOR, not(TUN)), min: 12.5, layout: round, paint: { 'line-width': metres(['*', W, 0.8], { 9: 0.7, 13: 1.6 }), 'line-blur': metres(['*', W, 0.6], { 9: 0.4, 13: 1 }) } }),
       { id: 'lights', type: 'raster', source: 'lights', maxzoom: 15, layout: { visibility: env.night > 0.02 ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200, ...PAINT.lights(env) } },
