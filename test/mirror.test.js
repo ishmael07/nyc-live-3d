@@ -29,3 +29,8 @@ test('from above the panes of the near view take their light from the same roofs
   const roof = [0.21, 0.195, 0.18], road = 0.05, map = roof.map((v) => v + (road - v) * 0.36); map.forEach((v, i) => assert.ok(Math.abs(v - +q[i + 1]) < 0.015, `${v} and ${q[i + 1]}`)); assert.ok(Math.abs(0.44 + (0.10 - 0.44) * 0.36 - +q[4]) < 0.015, 'and in snow');
   const near = readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), t = /gTw=mix\(mix\([^;]*?\*vec3\(([.\d]+),([.\d]+),([.\d]+)\),gTw,uNight\)/.exec(near); assert.ok(t && +t[1] / +t[3] > 0.92, 'no blue of its own on top of it');
 });
+test('from above a tower without a measured record mirrors as the measured ones beside it, and the bare parts of a tower of glass are panels of glass', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), old = read('../src/walk/gfx/city.js'), own = read('../src/walk/city/material.js');
+  const a = /if\(st==3\.&&uHi\.x>0\.&&uUnder<\.5\)\{([^}]*)\}/.exec(old); assert.ok(a, 'only from above'); for (const q of ['max(F,.32)', 'gAbove=uHi.x', 'vec3(.87,.865,.88)', 'tintOf(']) assert.ok(a[1].includes(q) && own.includes(q.replace('max(F,.32)', 'coat?.32:.22')), q); assert.ok(old.indexOf('gAbove=uHi.x') < old.indexOf('mirrored(vW,R'), 'before the pane is asked what it shows');
+  assert.match(own, /if\(bare&&uHi\.x>\.5&&!shopz&&!gStack&&cov<=0\.&&int\(vA\.x>>24u\)==7\)\{ cladding\(/); assert.match(own, /mix\(smoothstep\(\.55,\.85,m_vno\([^;]*,65\.\)\),\.21,smoothstep\(\.05,\.16,kP\)\)/, 'flakes smaller than a point of the picture are even');
+});

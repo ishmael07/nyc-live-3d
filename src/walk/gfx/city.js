@@ -1,7 +1,7 @@
 // The old city in the light of the walk mode: same houses, but lit by the shared sun, sky and lamps, with rooms behind the glass.
 // The map keeps its own materials (src/city/shaders.js); these exist only while somebody is on foot.
 import * as THREE from 'three';
-import { BUILD_VS } from '../../city/shaders.js';
+import { BUILD_VS, GLSL_TINT } from '../../city/shaders.js';
 import { W, OUT2, HEAD } from '../shade.js';
 import { CUT, GLSL_CUT } from './cut.js';
 import { SKY, GLSL_MIRROR } from './mirror.js';
@@ -25,6 +25,7 @@ vec3 room(vec2 g, vec2 cell, vec3 d, float seed, out float w){
   float k=.55; if(t==s.y){ c=d.y>0.?vec3(.72):vec3(.3,.22,.15); k=d.y>0.?.5:.8; } if(t==s.z){ k=.5; vec2 q=floor(h.xy*vec2(1.1,1.4)+seed*9.); float f=hash2(q); if(h.y<1.5) c=mix(c,vec3(.12,.1,.09)+f*.25,step(.45,f)); }
   w=k*(1./(1.+h.z*h.z*.22))*smoothstep(0.,.25,min(min(h.x,cell.x-h.x)+.15,min(h.y,cell.y-h.y)+.15)); return c; }
 #ifndef CHEAP
+${GLSL_TINT}
 // Lit floors stand together, so a tower never fades to an even glow: blocks of rooms that stay about two pixels high at any distance, on average 1. f = pixel in cells
 float clumps(vec2 id, float seed, vec2 f){ float l=log2(max(max(f.y*2.2,f.x*.55),1.)), s=exp2(floor(l)); vec2 q=id/vec2(4.,1.)/s; float a=nlh(floor(q)+vec2(seed*31.,s)+.5), b=nlh(floor(q*.5)+vec2(seed*31.,s*2.)+.5); a=mix(a,b,fract(l)); return a*a*a*a*4.2+.12; }
 // The lamps of an office house for a pixel that may cover many windows: single ones close by, then groups of rooms, then whole floors as fine lines, at last the glow of the house. k = how far each step has taken over. x how bright, y tone
@@ -53,7 +54,7 @@ void main(){
   else {
     float bay=2.,fh=3.3,x0=.26,x1=.74,y0=.26,y1=.78;
     if(st==2.){bay=2.5;fh=3.5;x0=.24;x1=.76;y0=.24;y1=.75;} else if(st==3.){bay=1.6;fh=3.9;x0=.035;x1=.965;y0=.24;y1=.97;office=1.;} else if(st==4.){bay=3.6;fh=2.9;x0=.17;x1=.83;y0=.3;y1=.8;} else if(st==5.){bay=3.;fh=3.8;x0=.02;x1=.98;y0=.34;y1=.86;office=1.;} else if(st==6.){bay=2.9;fh=2.8;x0=.32;x1=.68;y0=.32;y1=.8;} else if(st==7.){bay=4.2;fh=4.4;x0=.12;x1=.88;y0=.28;y1=.82;office=1.;} else if(st==8.){bay=4.7;fh=4.7;x0=.18;x1=.82;y0=.18;y1=.82;} else if(st==9.){bay=2.6;fh=3.7;x0=.24;x1=.76;y0=.2;y1=.84;office=1.;}
-    if(st==3.&&!works(vW.xy)){ office=0.; fh=3.2; bay=2.4; }
+    if(st==3.&&!works(vW.xy)){ office=0.; fh=3.2; bay=2.4; } if(st==3.) y0=mix(y0,.08,uHi.x); // seen from above it is the glass of the map from floor to floor
     float len=max(vU.y,.01), nb=floor(len/bay+.25), z=max(vW.z,0.); if(st==3.||st==5.) nb=max(1.,floor(len/bay+.5)); glz=shop>.5&&z<4.3?1.:0.;
     if(glz>.5){ fh=4.3; nb=max(1.,floor(len/3.2+.5)); x0=.05; x1=.95; y0=.11; y1=.72; }
     cell=vec2(len/max(nb,1.),fh); float cu=vU.x/cell.x, cv=z/fh; fu=fwidth(cu)*.6; fv=fwidth(cv)*.6; id=vec2(floor(cu),floor(cv)); vec2 f=fract(vec2(cu,cv)); hw=hash2(id*vec2(1.7,3.1)+vec2(vSeed*1.37+vH.x*7.,vH.y*13.+floor(vU.y*3.+.005)));
@@ -85,7 +86,11 @@ void main(){
   if(door>0.){ vec2 d=vec2(g.x-.5*cell.x,max(vW.z,0.)); vec3 dc=mix(vec3(.09,.05,.03),mix(vec3(.05,.07,.06),vec3(.12,.02,.02),step(.7,fract(vSeed*.37))),step(.45,fract(vSeed*.71)))*(1.-.45*step(abs(abs(d.x)-.2),.012)*step(.25,d.y)); float pane=step(1.95,d.y); ind=mix(ind,mix(dc,vec3(.03),pane)*amb*.3183*.8,door); dir=mix(dir,dc*sunc*.3183*(1.-pane),door); emi+=night*vec3(1.,.7,.4)*.5*pane*door; }
   if(win>.001){
     vec3 tint=st==3.?mix(vec3(.55,.62,.63),wc*2.4,.6):vec3(.9,.95,.93); float hp=hash2(id*vec2(5.3,2.9)+vSeed*.77+vH*19.); vec3 T=vec3(-Ng.y,Ng.x,0.);
-    vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); w*=1.-smoothstep(.5,1.4,max(fu,fv)); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.)); // no two panes hang quite true: the mirror image breaks from pane to pane
+    vec2 w=(vec2(hp,fract(hp*57.))-.5)*(st==3.?.012:.03)+(g/cell-.5)*(st==3.?.010:.02)*(hw-.3); w*=1.-smoothstep(.5,1.4,max(fu,fv)); vec3 Gn=normalize(Ng+T*w.x+vec3(0.,0.,1.)*w.y); float nv=max(dot(Gn,V),0.), F=.08+.92*pow(1.-nv,5.); if(st==3.) F=max(F,.22+.5*pow(1.-nv,5.));
+#ifndef CHEAP
+    if(st==3.&&uHi.x>0.&&uUnder<.5){ F=mix(F,max(F,.32),uHi.x*(1.-.55*night)); gTw=tintOf(hash2(vec2(vSeed,4.4))); gTw=mix(mix(vec3(dot(gTw,vec3(.33))),gTw,.55)*vec3(.87,.865,.88),gTw,night); gAbove=uHi.x; tint=mix(tint,vec3(.714),uHi.x); } // as glassWall() in ../city/material.js has it for the measured towers: without it The Torch was glass on the map and dark piers here
+#endif
+    // no two panes hang quite true: the mirror image breaks from pane to pane
     float lit=step(1.-(office>.5?.35:.4),hp)*(1.-glz)+glz*step(.3,hw), rk=.12, share=min((.08+.42*own*own)*uShare.y,.9); vec3 rc=vec3(.5), warm=mix(vec3(1.,.6,.27),vec3(1.,.82,.58),fract(hw*7.)); vec3 ks=smoothstep(vec3(.35,3.,.45),vec3(1.,8.,1.3),vec3(fu,fu,fv)/.6);
 #ifndef CHEAP
     if(office<.5){ float p=(.13+.24*own)*uShare.x; lit=mix(step(1.-p,hp),p*(.45+1.1*nlh(vec2(id.y+.5,vSeed+.5)))*mix(1.,clumps(id,fract(vSeed*.0137),vec2(fu,fv)),ks.z),max(ks.x,ks.z))*(1.-glz)+glz*step(.3,hw); }
