@@ -28,7 +28,7 @@ export const W = { // one set of uniforms for all materials
   uCabW: v4(), // the bus or train one rides in by day, for its windows (daylight.js: aboard)
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
-  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
+  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 }, uHi: { value: new THREE.Vector2() }, uWallE: v3(), // uHi: the city looked at from above as the map (above.js), 0 on foot .. 1 | how strong lit rooms must be there to look as they do on the map. uWallE: the light on a wall that stands free, in the sky and in the light the ground throws back
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 Object.assign(W, NIGHT, TUBE);
@@ -55,7 +55,7 @@ export const HEAD = /* glsl */ `
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
 uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uFlash, uVolB, uVolC, uGl[4], uGlB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform mat4 uCab; uniform vec4 uCabB, uCabW; uniform float uCabX;
-uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
+uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark; uniform vec2 uHi; uniform vec3 uWallE;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
@@ -83,10 +83,11 @@ vec3 through(vec3 w, vec3 n, vec3 t){ float b=max(-dot(n,uSunV),0.); return t*.3
 float seen(){ return 1.-.85*smoothstep(0.,.45,gOc); }
 // Sun: a round half degree of it is mirrored (so glass and chrome flash, however smooth they are), blurred by the grain and by how much the surface turns within one pixel (Kaplanyan and others 2016: no crawling sparks).
 // Rough ground, brick and stone throw more light back to where it came from than a chalk ball does (Oren and Nayar 1994, in the short form of Y. Fujii). What a surface mirrors it does not scatter; light that a rough metal throws from grain to grain is not lost.
+vec3 freeE(vec3 E, vec3 n){ return uHi.x>0.&&uUnder<.5?mix(E,max(E,uWallE),uHi.x*smoothstep(-.6,-.2,n.z)):E; } // houses looked at from above, as on the map: walls in the shade are to be seen, snow on their roofs is white, and half as much of it for the street
 void lit(vec3 alb, vec3 n, float rough, float metal, float ao, float glow){
   vec3 V=normalize(uEyeW-vWpos), H=normalize(V+uSunV), dx=dFdx(n), dy=dFdy(n); float ns=dot(n,uSunV), nl=max(ns,0.), nv=max(dot(n,V),1e-3), nh=max(dot(n,H),0.), vh=max(dot(V,H),0.), rs=max(rough,uVeil), a2=min(rs*rs*rs*rs+min(.5*(dot(dx,dx)+dot(dy,dy)),.18)+6e-6,1.), a=sqrt(a2), dn=nh*nh*(a2-1.)+1., D=a2/(3.14159*dn*dn), G=.5/mix(2.*nl*nv,nl+nv,a);
   vec2 ab=envAB(nv,rough); vec3 f0=mix(vec3(.04),alb,metal), dif=alb*(1.-metal)*(1.-.04*ab.x-ab.y), F=f0+(1.-f0)*pow(max(1.-vh,0.),5.), sun=nl>0.?uSunE*nl*sunVis(vWpos,n):vec3(0.), more=1.+f0*(1./max(ab.x+ab.y,.3)-1.); float sg=.3*rough, st=dot(V,uSunV)-ns*nv, on=(1.+sg*st/(st>0.?max(nl,nv):1.))/(1.+.288*sg);
-  vec3 E=volE(vWpos,n); E+=(lampE(vWpos,n)-gLd)*(1.-.75*gOc); vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y)*more)*ao, dir=sun*(dif*.31831*on+F*more*min(D*G,2e3))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
+  vec3 E=volE(vWpos,n); E=freeE(E,n); E+=(lampE(vWpos,n)-gLd)*(1.-.75*gOc); vec3 ind=(dif*E*.31831+envL(vWpos,reflect(-V,n),rough)*(f0*ab.x+ab.y)*more)*ao, dir=sun*(dif*.31831*on+F*more*min(D*G,2e3))+dif*gLd*.31831*mix(1.,ao,.5), c=ind+dir+alb*glow;
   #ifdef HAZE
     c=mix(c,uHaze.rgb,hazeAt(distance(vWpos,uEyeW)));
   #endif
@@ -123,7 +124,7 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
     if (thru) f = f.replace('#include <lights_fragment_maps>', `reflectedLight.directDiffuse+=through(vWpos,inverseTransformDirection(geometryNormal,viewMatrix),material.diffuseContribution*vec3(${[].concat(thru, thru, thru).slice(0, 3).map((v) => v.toFixed(3))}));\n#include <lights_fragment_maps>`);
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
         #if defined(RE_IndirectDiffuse)
-          irradiance=volE(vWpos,wn); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
+          irradiance=volE(vWpos,wn); irradiance=mix(irradiance,freeE(irradiance,wn),.5); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
         #endif
         #if defined(RE_IndirectSpecular)
           radiance=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampR(vWpos,reflect(-wv,wn),material.roughness))${thin ? '*.2' : ''};

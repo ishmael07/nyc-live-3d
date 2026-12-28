@@ -11,7 +11,7 @@ import { createKerbs } from './kerbs.js';
 import { createScreens, glows } from './screens.js';
 import { N as KINDS, KIND, FRONTS } from './kinds.js';
 import { LEVELS as SIZES } from './record.js';
-import { shares, hourOf } from '../walk/city/skin/hours.js';
+import { shares, hourOf, off } from '../walk/city/skin/hours.js';
 import { ZU, CELLS } from './mesh.js';
 import { createWater } from './water.js';
 import { CUT, cutVersion, folded } from '../walk/gfx/cut.js';
@@ -212,7 +212,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   /** The lamps of the moment: who is at home at this hour, how strong windows and street lamps look, how much the city lights its own sky. */
   let struck = -1;
   function light(zoom) {
-    const k = env.t > 0 ? Math.floor(env.t / 20000) : env.altDeg; if (k !== struck) { struck = k; const [a, b] = shares(hourOf(env)); U.uShare.value.set(a, b); }
+    const k = env.t > 0 ? Math.floor(env.t / 20000) : env.altDeg; if (k !== struck) { struck = k; const [a, b] = shares(hourOf(env)); U.uShare.value.set(a, b * (env.t > 0 ? off(env.t) : 1)); }
     U.uLit.value.set(Math.max(env.glow, env.night * 0.6), Math.max(env.lamps, env.night * 0.2), 0.034 * env.night, 0); K.U.uGrowL.value = U.uGrow.value;
   }
   // ---------------------------------------------------------------- frame (allocates nothing)

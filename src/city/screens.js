@@ -14,14 +14,14 @@ export function glows(n = 18, reach = 30) {
 /** A colour as one number, for the third number of a pool of light in kerbs.js. */
 const packed = (c) => 4 + c.reduce((s, v) => s * 32 + Math.round(Math.max(0, Math.min(1, v)) * 31), 0);
 export const SCREEN_VS = /* glsl */ `
-attribute vec4 aP, aQ, aU, aR; attribute vec3 aC, aI; attribute float part; uniform float uRise; varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI; varying float vPart;
+attribute vec4 aP, aQ, aU, aR; attribute vec3 aC, aI, aW; attribute float part; uniform float uRise; varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI, vT; varying float vPart;
 void main(){
   float c=cos(aP.w), s=sin(aP.w); vec3 p=vec3(position.x*aQ.x*.5,position.y*(aQ.z+.35),position.z*aQ.y*.5); vW=vec3(aP.x+c*p.x+s*p.y,aP.y+s*p.x-c*p.y,(aP.z+p.z)*uRise); vN=vec3(c*normal.x+s*normal.y,s*normal.x-c*normal.y,normal.z);
-  vQ=vec2(position.x,-position.z)*.5+.5; vU=aU; vR=aR; vK=vec4(aQ.xy,aQ.w,0.); vC=aC; vI=aI; vPart=part;
+  vQ=vec2(position.x,-position.z)*.5+.5; vU=aU; vR=aR; vK=vec4(aQ.xy,aQ.w,0.); vC=aC; vI=aI; vT=aW; vPart=part;
   /*hill:stand aP.xy*/gl_Position=projectionMatrix*vec4(vW,1.);
 }`;
 export const SCREEN_FS = /* glsl */ `
-varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI; varying float vPart; uniform sampler2D uSheet; uniform float uSheetK, uOpacity;
+varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI, vT; varying float vPart; uniform sampler2D uSheet; uniform float uSheetK, uOpacity;
 void main(){
   float dist=distance(uEye,vW), night=uFogK.w; vec3 col; if(uOpacity<.99&&h12(floor(gl_FragCoord.xy))>uOpacity*1.1) discard;
   if(vPart<.5||dot(vN.xy,uEye.xy-vW.xy)<0.) col=vec3(.030,.032,.036)*(uSunCol*max(dot(normalize(vN),uSun),0.)*.3183+mix(uGround,uSky,vN.z*.5+.5)*uFogK.z*.3183+.10*night)+vC*.03*night;
@@ -31,7 +31,7 @@ void main(){
     else {
       vec2 a=abs(u-vec2(.5,.62)); float word=step(a.x,.34)*step(a.y,.085)*step(.22,fract(u.x*9.)); c=mix(vC*mix(1.35,.62,u.y)*(.86+.28*step(.5,fract(u.x*1.5+u.y*.7))),vI,word*.8); // no picture yet, or a phone: its main colour, lighter above, and a row of letters
 #ifdef HQ
-      vec2 p=clamp((u-.5)*vU.zw*.93+.5,.004,.996), dx=dFdx(u)*vU.zw*.93*vR.zw, dy=dFdy(u)*vU.zw*.93*vR.zw; if(uSheetK>.01){ vec4 t=textureGrad(uSheet,vR.xy+p*vR.zw,dx,dy); c=mix(c,mix(t.rgb,vI,smoothstep(.3,.7,t.a)),uSheetK); }
+      vec2 p=clamp((u-.5)*vU.zw*.93+.5,.004,.996), dx=dFdx(u)*vU.zw*.93*vR.zw, dy=dFdy(u)*vU.zw*.93*vR.zw; if(uSheetK>.01){ vec3 t=textureGrad(uSheet,vR.xy+p*vR.zw,dx,dy).rgb; vec2 w=(u-vec2(vT.z,.5))*vT.xy+.5, k=vT.xy*vR.zw; if(max(abs(w.x-.5),abs(w.y-.5))<.498) t=mix(t,vI,smoothstep(.3,.7,textureGrad(uSheet,vR.xy+w*vR.zw,dFdx(u)*k,dFdy(u)*k).a)); c=mix(c,t,uSheetK); } // its words stand whole on the longest straight piece, as pic() in src/walk/billboards.js puts them
 #endif
     }
     float px=max(fwidth(vQ.x)*vK.x,.01); c*=smoothstep(-px,px,min(e.x,e.y)-.10); col=max(c,vec3(.006))*mix(1.02,1.30,night)+.015*night;
@@ -48,7 +48,7 @@ function shape() {
 }
 export function createScreens({ U, defines, add, group, hq, pool = null }) {
   const g = shape(), L = DATA.rows, set = (name, n, f) => { const a = new Float32Array(L.length * n); L.forEach((q, i) => a.set(f(q), i * n)); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, n)); }, c = new THREE.Color(), rgb = (s) => { c.set(s); return [c.r, c.g, c.b]; };
-  set('aP', 4, (q) => q.slice(0, 4)); set('aQ', 4, (q) => [q[4], q[5], q[6], q[11] < NEWS ? 0 : 1]); set('aU', 4, (q) => q.slice(7, 11)); set('aR', 4, (q) => PICS[q[11]].slice(2)); set('aC', 3, (q) => rgb(PICS[q[11]][0])); set('aI', 3, (q) => rgb(PICS[q[11]][1])); g.instanceCount = L.length;
+  set('aP', 4, (q) => q.slice(0, 4)); set('aQ', 4, (q) => [q[4], q[5], q[6], q[11] < NEWS ? 0 : 1]); set('aU', 4, (q) => q.slice(7, 11)); set('aR', 4, (q) => PICS[q[11]].slice(2)); set('aC', 3, (q) => rgb(PICS[q[11]][0])); set('aI', 3, (q) => rgb(PICS[q[11]][1])); set('aW', 3, (q) => q.slice(12, 15)); g.instanceCount = L.length;
   const V = Object.assign(Object.create(null), U, { uSheet: { value: null }, uSheetK: { value: 0 }, uRise: { value: 1 } }), mat = new THREE.ShaderMaterial({ uniforms: V, defines, vertexShader: SCREEN_VS, fragmentShader: COMMON + SCREEN_FS, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const m = add(new THREE.Mesh(g, mat), group, 11); let asked = false, glow = null;
   if (hq && pool) { const q = new THREE.InstancedBufferGeometry(), a = []; q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); const G = glows(); for (const p of G) a.push(p[0], p[1], packed(p.slice(3))); q.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(a), 3)); q.instanceCount = G.length; glow = add(new THREE.Mesh(q, pool), group, -989); } // in front of every group of them, in their own colour

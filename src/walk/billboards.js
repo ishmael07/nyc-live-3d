@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { toLocal } from '../geo.js';
 import { W } from './shade.js';
 import { POSTERS, RECTS, loadPosters } from './posters.js';
+import MAPPED from '../city/screens.json' with { type: 'json' };
 const A = toLocal(-73.98690, 40.75540), B = toLocal(-73.98475, 40.75935), REACH = 105, DOWN = 150; // the bow tie, from 42 St to 47 St; down the side streets the signs get smaller and end
 const near = (x, y) => { const dx = B[0] - A[0], dy = B[1] - A[1], t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - A[0] - dx * t, y - A[1] - dy * t); };
 const AX = [(B[0] - A[0]) / Math.hypot(B[0] - A[0], B[1] - A[1]), (B[1] - A[1]) / Math.hypot(B[0] - A[0], B[1] - A[1])], hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return s - Math.floor(s); };
@@ -19,6 +20,14 @@ export function choose(b, all) {
   let best = 0, bs = 1e9; for (let i = 0; i < L.length; i++) { let s = hash(b.seed, i) * 0.02; const p = POSTERS[L[i][0]][3], q = POSTERS[L[i][1]][3]; for (const [k, v, n] of by) if (k === i || n?.includes(p) || n?.includes(q)) s += v; if (s < bs) { bs = s; best = i; } } b.pair = best; b.look = b.seed; b.flip = false;
   // there are more screens than pictures: where a pair comes back, the two keep the same time and show the opposite picture of the pair, so one never sees the same twice side by side
   let votes = 0, dm = 240; for (const o of all) if (o !== b && o.look != null && o.shape === b.shape && o.pair === best) { const d = Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z); if (d > 240) continue; votes += (o.flip ? -1 : 1) / (d * d + 100); if (d < dm) { dm = d; b.look = o.look; } } b.flip = votes > 0; return b;
+}
+
+// The map from above shows one picture of every screen (src/city/screens.json, chosen for the whole square at once). Here the same screen hangs up the same: in whatever order the blocks arrive, and at every visit
+const PLACES = new Map(), cell = (x, y) => `${Math.floor(x / 4)},${Math.floor(y / 4)}`; for (const q of MAPPED.rows) { const k = cell(q[0], q[1]); PLACES.has(k) ? PLACES.get(k).push(q) : PLACES.set(k, [q]); }
+/** Gives a screen the pair, the clock and the turn that the map knows for its place. False: the map has none there. */
+export function asMapped(b) {
+  let best = null, dm = 0.7; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of PLACES.get(cell(b.x + i * 4, b.y + j * 4)) || []) { const d = Math.hypot(q[0] - b.x, q[1] - b.y, q[2] - b.z) + Math.abs(q[4] - b.w) + Math.abs(q[5] - b.H); if (d < dm) { dm = d; best = q; } } if (!best) return false;
+  const pair = PAIRS[b.shape].findIndex((p) => p.includes(best[11])); if (pair < 0) return false; b.pair = pair; b.flip = PAIRS[b.shape][pair][1] === best[11]; b.look = 0.07 + ((b.shape * 37 + pair) * 0.618034) % 1; return true; // two screens with one pair keep the same time: beside each other they never show the same
 }
 
 // ---------------------------------------------------------------- the great screens
@@ -93,10 +102,10 @@ const back = (b) => [b.x - (b.tx * b.w) / 2, b.y - (b.ty * b.w) / 2, b.x + (b.tx
 
 /** White on a screen at night, 1 = 4 cd/m2. The real ones are dimmed to some 400 cd/m2 after dark; the picture shows them at a thirteenth of that, so that their colours stay full, or they would be white patches beside a black street: a camera cannot do what an eye does. Their light on the street is that of 300 cd/m2: 80 lux on the ground of the square in the mean, by the exact sum over all screens, and the street lamps on top. */
 const SHINE = 5.6, GAIN = 23.5, FAR = 80; // FAR: how many metres it reaches
-export const SCREEN = /* glsl */ `uniform sampler2D map; uniform vec4 uR[${RECTS.length}], uC[${RECTS.length}]; uniform float uTime, uSet, uLod; float hs(float a){ return fract(sin(a*91.7)*4375.5); }
+export const SCREEN = /* glsl */ `uniform sampler2D map; uniform vec4 uR[${RECTS.length}], uC[${RECTS.length}]; uniform float uTime, uSet, uLod; uniform vec2 uHi; float hs(float a){ return fract(sin(a*91.7)*4375.5); }
 float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 /** Which two pictures, how far the change from one to the other has come (x new, y old, z 0..1) and how long the new one stands already (0..1). */
-vec4 turn(vec4 s){ float T=uTime/(9.+7.*hs(s.x))+hs(s.x*3.1)*2., i=floor(T); bool k=mod(i,2.)<1.; return vec4(k?s.y:s.z,k?s.z:s.y,smoothstep(0.,.075,fract(T)),fract(T)); }
+vec4 turn(vec4 s){ float T=uTime/(9.+7.*hs(s.x))+hs(s.x*3.1)*2., i=floor(T); bool k=mod(i,2.)<1.; return vec4(k?s.y:s.z,k?s.z:s.y,mix(smoothstep(0.,.075,fract(T)),k?1.:0.,uHi.x),mix(fract(T),1.,uHi.x)); } // from above every screen keeps the first of its two, the one that the map shows
 /** A screen out of focus. s, w, f: what show() writes for it; u: where on it. */
 vec3 blur(vec4 s,vec4 w,vec4 f,vec2 u){ vec4 t=turn(s), a=uR[int(t.x+.5)], b=uR[int(t.y+.5)]; u.x=mix(w.x,w.y,u.x); u=(u-.5)*f.xy*.92+.5; return mix(textureLod(map,b.xy+u*b.zw,uLod).rgb,textureLod(map,a.xy+u*a.zw,uLod).rgb,t.z)*uSet; }`;
 const PIC = /* glsl */ `/** A picture on the move with its words standing still before it. fit: share of the picture the screen shows, and how much smaller the words are; at: where they stand. */
@@ -114,7 +123,7 @@ export function fillScreen(b, k, U, i) { const [s, u, f] = (b.rows ||= rows(b.of
 
 export function createBillboards({ streets, lamps, low, solids = null, renderer = null }) {
   const group = new THREE.Group(), MAX = 720, tiles = new Map(), light = POSTERS.map((p) => new THREE.Color(p[2])), GREAT = great(); let tex = null, mesh = null, dirty = false, stock = [], asked = false;
-  const U = { map: { value: null }, uR: { value: RECTS.map((r) => new THREE.Vector4(...r)) }, uC: { value: RECTS.map((r, i) => { const p = POSTERS[i], c = new THREE.Color(p?.[4] || '#fff'); return new THREE.Vector4(c.r, c.g, c.b, p?.[5] || 0); }) }, uSet: { value: 0 }, uLod: { value: low ? 4 : 5 }, uTime: W.uTime, uDark: W.uDark, uShine: { value: SHINE }, uHaze: W.uHaze, uHazeK: W.uHazeK };
+  const U = { map: { value: null }, uR: { value: RECTS.map((r) => new THREE.Vector4(...r)) }, uC: { value: RECTS.map((r, i) => { const p = POSTERS[i], c = new THREE.Color(p?.[4] || '#fff'); return new THREE.Vector4(c.r, c.g, c.b, p?.[5] || 0); }) }, uSet: { value: 0 }, uLod: { value: low ? 4 : 5 }, uTime: W.uTime, uHi: W.uHi, uDark: W.uDark, uShine: { value: SHINE }, uHaze: W.uHaze, uHazeK: W.uHazeK };
   function begin() { // built the first time somebody comes near
     // a frame as deep as an arm and the screen a hand's breadth inside it. Corners are given as sides (-1, 1) and how far in from the edge they lie.
     const P = [], N = [], Q = [], I = [], quad = (c, n, part) => { const b = P.length / 3; for (const [x, y, z, e] of c) { P.push(x, y, z); N.push(...n); Q.push(e, part); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }; // y: 0 the wall, 1 the front, 2 the screen
@@ -146,7 +155,7 @@ export function createBillboards({ streets, lamps, low, solids = null, renderer 
   function hang(key, F0, ox = 0, oy = 0) {
     const F = []; for (let i = 0; i < F0.length; i += 5) F.push(F0[i] + ox, F0[i + 1] + oy, F0[i + 2] + ox, F0[i + 3] + oy, F0[i + 4]); if (!solids) F.push(...bridge(F)); const { boards, bands } = arrange(F, solids ? GREAT : []);
     if (solids) { const mine = GREAT.filter((b) => { const l = b.twin || b; return l.x >= ox && l.x < ox + 116 && l.y >= oy && l.y < oy + 116; }); boards.unshift(...mine); for (const b of mine) if (b.shape !== NEWS && b.w > 5) bands.push(back(b)); } if (!boards.length) return;
-    const G = new Map(); for (const b of boards) { if (b.shape === NEWS) continue; if (b.twin || b.mate) b.pair = (b.twin || b.mate).pair; else choose(b, stock); stock.push(b); if (b.blade) continue; const [i, j] = PAIRS[b.shape][b.pair], k = `${Math.round(b.x / 2)},${Math.round(b.y / 2)}`, area = b.w * b.H; let g = G.get(k); if (!g) G.set(k, (g = { b, a: 0, r: 0, g: 0, b2: 0, z: 0, w: 0 })); const p = light[i], q = light[j], me = b.twin || b.mate || b; (g.all ||= []).push([area, me.look ?? me.seed, ...(me.flip ? [q, p] : [p, q])]); g.z += b.z * area; g.a += area; g.r += (p.r + q.r) * area; g.g += (p.g + q.g) * area; g.b2 += (p.b + q.b) * area; g.w = Math.max(g.w, b.w); }
+    const G = new Map(); for (const b of boards) { if (b.shape === NEWS) continue; if (b.twin || b.mate) b.pair = (b.twin || b.mate).pair; else if (!asMapped(b)) choose(b, stock); stock.push(b); if (b.blade) continue; const [i, j] = PAIRS[b.shape][b.pair], k = `${Math.round(b.x / 2)},${Math.round(b.y / 2)}`, area = b.w * b.H; let g = G.get(k); if (!g) G.set(k, (g = { b, a: 0, r: 0, g: 0, b2: 0, z: 0, w: 0 })); const p = light[i], q = light[j], me = b.twin || b.mate || b; (g.all ||= []).push([area, me.look ?? me.seed, ...(me.flip ? [q, p] : [p, q])]); g.z += b.z * area; g.a += area; g.r += (p.r + q.r) * area; g.g += (p.g + q.g) * area; g.b2 += (p.b + q.b) * area; g.w = Math.max(g.w, b.w); }
     // every column of screens lights the street as one tall bright wall, in the mean colour of its pictures (a mean of light, see sheet.py)
     const L = []; for (const g of G.values()) { const k = (GAIN * Math.min(2.2, 0.35 + g.a / 240)) / (2 * g.a), c = (v) => v * k; L.push([g.b.x + g.b.nx, g.b.y + g.b.ny, FAR, c(g.r), c(g.g), c(g.b2), g.b.nx, g.b.ny, g.w / 2, g.z / g.a]); L.at(-1).pics = g.all; }
     ask(renderer); tiles.set(key, boards); lamps.add(`b${key}`, L); backs.set(key, bands); dirty = true;
