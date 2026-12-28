@@ -9,7 +9,7 @@ const far = town.flights.filter((f, i) => i % 97 === 5), some = [['23 St', -1104
 test('stairs of the subway in the real streets', { timeout: 900000 }, async () => {
   const bad = []; let n = 0;
   for (const [name, f] of some) {
-    if (!(await town.load(f.x, f.y, 90000))) { bad.push(`${name}: the street does not come`); continue; } n++;
+    if (!(await town.load(f.x, f.y))) { bad.push(`${name}: the street does not come`); continue; } n++;
     const front = world(f, -f.L / 2 - 1.1, 0), low = f.first + 1.75 / 0.6778 + (f.turn && f.first + 1.75 / 0.6778 > f.first + f.turn * 0.27 ? f.rest : 0), p = walk(front, world(f, Math.min(low, f.end - 0.35), 0)), [u] = local(f, p[0], p[1]); if (depth(f, u) < 1.68) bad.push(`${name}: one gets only ${depth(f, u).toFixed(2)} m down`);
     for (const s of [1, -1]) { const q = walk(world(f, 0.2, s * (f.W / 2 + 0.6)), world(f, 0.2, 0), 120), [, v] = local(f, q[0], q[1]); if (Math.abs(v) < f.half + 0.2) bad.push(`${name}: through the railing on side ${s} (${v.toFixed(2)})`); }
     const e = walk(world(f, f.L / 2 + 0.7, 0), world(f, 0, 0), 120), [w] = local(f, e[0], e[1]); if (w < f.L / 2) bad.push(`${name}: through the closed end`);

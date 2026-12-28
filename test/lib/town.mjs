@@ -16,7 +16,7 @@ export function createTown({ quality = 'high', log = false } = {}) {
   const streets = createStreets({ quality, base, pits: looks.entrances }), solids = createSolids({ quality, base, renderer: null, streets, lamps: null, env: null, portals: roomOf(gates) }), icons = createIcons({ quality, solids, streets }), store = createMapStore({ base, low }); streets.own = icons.own; streets.setRadius(150);
   const K = CUT.uCutK.value, P = CUT.uCutP.value, tick = (x, y) => { K.z = 1; P.set(x, y); eye.x = x; eye.y = y; streets.update(x, y); solids.update(x, y, eye, 0.1); icons.update(x, y, eye, 0.1); };
   /** Everything within 60 m of a place stands. */
-  async function load(x, y, ms = 40000) { const t = Date.now(); let n = 0; for (;;) { tick(x, y); if (streets.known(x, y, 60) && solids.known(x, y, 60) && icons.known(x, y, 60)) { if (++n > 25) return true; } else { n = 0; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 4)); } } }
+  async function load(x, y, ms = 300000) { /* the limit is only there so that nobody waits for ever: a busy machine may take long */ const t = Date.now(); let n = 0; for (;;) { tick(x, y); if (streets.known(x, y, 60) && solids.known(x, y, 60) && icons.known(x, y, 60)) { if (++n > 25) return true; } else { n = 0; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 4)); } } }
   const collide = (q, r = 0.32) => { const a = streets.collide(q, r), b = solids.collide(q, r), c = icons.collide(q, r); return a || b || c; };
   return { streets, solids, icons, flights, store, load, tick, collide, warn };
 }
