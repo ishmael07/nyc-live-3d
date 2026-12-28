@@ -57,3 +57,9 @@ test('a tower of glass goes down as glass behind a lower neighbour, as on the ma
     for (const w of W) { got.length = 0; farWalls(M, { ...h, walls: [w], fe: false, feRear: false }); assert.ok(got.some((g) => g[2] < 0 && g[4] !== SLOT.side || h.A.curtain && g[2] < 0 && g[3] > w.from + 1), `house ${h.bin}`); n++; } }
   assert.ok(n > 2, `${n} walls`);
 });
+test('looked at from above, a wall in the shade gets the light of a free wall, and what was shovelled is not black', () => { // on foot both numbers are 0: 1501 Broadway stood at 45 of 255 beside 135 on the map
+  const s = fs.readFileSync(new URL('../src/walk/shade.js', import.meta.url), 'utf8'), g = fs.readFileSync(new URL('../src/walk/ground/glsl.js', import.meta.url), 'utf8'), v = fs.readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8');
+  assert.match(s, /vec3 E=volE\(vWpos,n\); E=freeE\(E,n\);/); assert.match(s, /vec3 freeE\(vec3 E, vec3 n\)\{ return uHi\.x>0\.&&/); assert.match(v, /W\.uWallE\.value\.set/); assert.match(g, /if\(uHi\.x>0\.&&!rock&&vKind<5\.5\)\{ float k=[^}]*uHi\.x/);
+  const day = (o) => eyeOf({ night: 0, white: 1, ...o }), hi = { ...day({ high: 1 }), V: [...day({ high: 1 }).V] }, foot = day({ sky: 0.62 }); assert.ok(hi.V[1] > foot.V[1] * 1.2, 'the eye lifts the shade');
+  const low = (h) => eyeOf({ night: 0, golden: 1, white: 1, high: h }).open / eyeOf({ night: 0, white: 1, high: h }).open; assert.ok(low(1) < 0.7 && low(0) === 1, 'under a low sun the picture from above is not opened to noon: Hudson Yards stood at 129 of 255 beside 105 on the map');
+});
