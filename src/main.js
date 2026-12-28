@@ -16,7 +16,7 @@ import { watchVersion } from './update.js';
 import { createBuildings } from './city/buildings.js';
 import { createVehicles, vehicleScale, createShowcase } from './vehicles/index.js';
 import { pickClass, CAR_CLASSES, busModelFor, busModel } from './vehicles/fleet.js';
-import { Network } from './live/network.js';
+import { Network } from './live/network.js'; import { poise } from './live/motion.js'; import { buried } from './live/apart.js'; import { LIFT } from './city/spans.js';
 import { Live } from './live/feeds.js';
 import { Buses } from './live/buses.js';
 import { Timetable, nyParts } from './live/timetable.js';
@@ -143,10 +143,10 @@ async function boot() {
       const riding = ride.active || !!walk?.active; const rise = ctx.eye.z ** 0.6 * (real?.shown ? 0.6 : 1), reach = 1000 + 80 * rise, busReach = 380 + 45 * rise; const sc3 = zoom >= 13.2, scale = vehicleScale(zoom), mk = zoom < 11 ? 6.5 : zoom < 13 ? 8.5 : zoom < 15 ? 10.5 : 12;
       const EX = ctx.eye.x, EY = ctx.eye.y, tracked = app.following && app.object(app.following); let k = 0; turn = (turn + 1) % 120; // on foot only what is near moves in every picture, the rest of the city takes turns
       live.keepApart(now); for (const tr of live.trains.values()) {
-        if (riding && k++ % 120 !== turn && tr.dist != null && tr !== tracked) { const p = tr.pos, dx = p[0] - EX, dy = p[1] - EY; if (dx * dx + dy * dy > 6.25e6 || (p[2] < -3 && walk?.active && !walk.inside)) continue; }
+        if (riding && k++ % 120 !== turn && tr.dist != null && tr !== tracked) { const p = tr.pos, dx = p[0] - EX, dy = p[1] - EY; if (dx * dx + dy * dy > 6.25e6 || (walk?.active && !walk.inside && buried(tr))) continue; }
         tr.step(now); if (!riding && (focus ? tr.route.replace(/X$/, '') !== focus : brq && zoom < 14)) continue;
         const p = tr.pos; if (riding) { if (Math.hypot(p[0] - EX, p[1] - EY) > 2500) continue; } else { const q = project(P, p[0], p[1], p[2]); if (!q || Math.abs(q[0]) > 1.5 || Math.abs(q[1]) > 1.5) continue; }
-        const under = p[2] < -3; if (walk?.active && tr.asleep(now)) continue; if (under && walk?.active && (!walk.inside || walk.hall)) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
+        const under = walk?.active ? buried(tr) : p[2] < -3; if (walk?.active && tr.asleep(now)) continue; if (under && walk?.active && (!walk.inside || walk.hall)) continue; const far = !riding && zoom > 15.4 && Math.hypot(p[0] - ctx.eye.x, p[1] - ctx.eye.y) > reach; if (far) continue;
         if (sc3) TL.push(trainDraw(tr, scale, now, dt)); if (riding) continue;
         const lift = sc3 ? p[2] + 7 * scale + (under ? 3 : 0) : p[2];
         markers.add('t:' + tr.route, p[0], p[1], lift, tr.heading, mk, net.route(tr.route).c, 'label');
@@ -177,7 +177,7 @@ async function boot() {
     for (let i = 0; i < n; i++) {
       const s = c0 - i * len, c = d.cars[i]; tr.path.point(s + b, tmp); tr.path.point(s - b, tmp2);
       c.x = (tmp[0] + tmp2[0]) / 2; c.y = (tmp[1] + tmp2[1]) / 2; c.z = (tmp[2] + tmp2[2]) / 2; const dx = tmp[0] - tmp2[0], dy = tmp[1] - tmp2[1];
-      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); c.ug = below() ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
+      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); if (net.high && LIFT.on) poise(c, tmp, tmp2); c.ug = below() ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
       const k = Math.min(1, tr.speed / 14) * (ride.active ? 0.5 : 1); if (k > 0.02 && scale < 1.3) { const u = s / 21 + tr.id.length, y = k * (0.022 * Math.sin(u * 6.28) + 0.012 * Math.sin(u * 15.1 + i * 2)); c.x -= (dy / (2 * b)) * y; c.y += (dx / (2 * b)) * y; c.z += k * 0.011 * Math.sin(u * 11.3 + i); c.heading += k * 0.0016 * Math.sin(u * 9.7 + i * 1.7); } // cars rock on their springs
     }
     const G = real?.shown && !below() ? real.ground : null;

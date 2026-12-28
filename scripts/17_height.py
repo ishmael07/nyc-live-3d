@@ -9,7 +9,7 @@ Source: the bare ground of New York from the lidar flight of 2010 (NYC Open Data
 Round the city: Terrain Tiles (USGS 3DEP). The city's lists (roads, sidewalks, houses, centre lines, spot heights, grades) as fetched by 6_city_data.py.
 
   python3 scripts/17_height.py --work <folder outside the repository, 3 GB free> [--nyc .cache/nyc] [--levels public/data/walk/levels.bin] [step ...]
-Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. level puts the courts level (17_height_level.mjs) and the sidewalks (17_height_walks.mjs) and runs after tiles; feet_ then follows with the houses. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
+Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. level puts the courts level (17_height_level.mjs) and the sidewalks (17_height_walks.mjs) and runs after tiles; feet_ then follows with the houses. border mends the ground beyond the city line (it writes level.json, level puts it in); after it come the streets beside trenches, sunken highways and ramps (17_height_cuts.mjs, level, feet_) and the roads that lie on the new ground (18_decks_ground.mjs). feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
 """
 import argparse, collections, gzip, io, json, math, os, re, struct, sys, time, urllib.parse, urllib.request, zlib
 import numpy as np
@@ -830,12 +830,12 @@ def feet_():
     feet(True)
 def level():
     """the courts of the parks lie level: work/level.json from scripts/17_height_level.mjs, put into the squares as they are shipped. Not one of the steps that run without a name"""
-    P = Pieces(MAP + 'height.pmtiles'); L = json.load(open(W + 'level.json')); T = []; n = 0
+    P = Pieces(MAP + 'height.pmtiles'); L = json.load(open(W + 'level.json')); R = json.load(open(W + 'walls.json')) if os.path.exists(W + 'walls.json') else {}; T = []; n = 0      # walls.json: the retaining walls of a square, all of them, from 17_height_cuts.mjs
     for t in tiles():
         d = P.get(*t)
         if not d: continue
-        c = L.get(f'{t[0]},{t[1]}')
-        if c:
+        c = L.get(f'{t[0]},{t[1]}', []); w = R.get(f'{t[0]},{t[1]}')
+        if c or w:
             p = 0; at = [0]
             for _ in range(3):
                 r = s = 0
@@ -843,11 +843,67 @@ def level():
                     b = d[p]; p += 1; r |= (b & 127) << s; s += 7
                     if b < 128: break
                 p += r; at.append(p)
-            h = reread_(d); c = np.array(c).reshape(-1, 2); n += len(c); h.reshape(-1)[c[:, 0]] = c[:, 1]; lo, hi = folded(h); d = d[:at[1]] + blk(lo) + blk(hi) + d[at[3]:]
+            h = reread_(d); c = np.array(c, int).reshape(-1, 2); n += len(c); h.reshape(-1)[c[:, 0]] = c[:, 1]; lo, hi = folded(h); e, f = one(d, at[3]); d = d[:at[1]] + blk(lo) + blk(hi) + (blk(paths([np.array(p).reshape(-1, 4) for p in w], 0, 0, [.05, .05])) + d[f:] if w else d[at[3]:])
         T.append((t, gzip.compress(d, 9, mtime=0)))
     log('points', n); save('height.pmtiles', T, 'Heights of the ground in metres over NAVD88, for src/height.js')
 
+def border():
+    """beyond the city line the heights of the flight end in an edge of 5 to 40 m, now 200 m, now a kilometre behind the line (Mount Vernon, Pelham, Nassau): there the ground is the region's, joined to the city's at the line -> work/level.json for level"""
+    from PIL import Image, ImageDraw; from scipy import ndimage as nd
+    if not os.path.exists(W + 'line.json'): keep('line.json', get('https://data.cityofnewyork.us/resource/gthc-hcne.geojson?$limit=10'))
+    os.makedirs(W + 'raw', exist_ok=True); G = F // 2; C = 2 * CELL; Q = 120; P = Pieces(MAP + 'height.pmtiles'); rings = [[loc(r) for r in p] for f in json.load(open(W + 'line.json'))['features'] for p in f['geometry']['coordinates']]; out = {}; pics = {}; n = 2 ** FZ * 256; most = []
+    def bare(x, y):
+        c = (OX + x * MPM) * n - .5; r = (OY - y * MPM) * n - .5; i, j = np.floor(c).astype(int), np.floor(r).astype(int); u, v = c - i, r - j
+        def px(a, b):
+            z = np.zeros(a.shape)
+            for t in set(zip((a >> 8).ravel().tolist(), (b >> 8).ravel().tolist())):
+                if t not in pics:
+                    f = f'raw/r{t[0]}-{t[1]}.png'
+                    if not os.path.exists(W + f): keep(f, get(f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{FZ}/{t[0]}/{t[1]}.png'))
+                    q = np.asarray(Image.open(W + f).convert('RGB')).astype(np.float32); pics[t] = q[..., 0] * 256 + q[..., 1] + q[..., 2] / 256 - 32768
+                m = (a >> 8 == t[0]) & (b >> 8 == t[1]); z[m] = pics[t][b[m] & 255, a[m] & 255]
+            return z
+        return (px(i, j) * (1 - u) + px(i + 1, j) * u) * (1 - v) + (px(i, j + 1) * (1 - u) + px(i + 1, j + 1) * u) * v
+    H_ = {}
+    def sq(x, y):
+        if (x, y) not in H_: d = P.get(x, y); H_[x, y] = reread_(d) * STEP if d else None
+        return H_[x, y]
+    for tx, ty in tiles():
+        if sq(tx, ty) is None: continue
+        c = corner(tx, ty); lng, lat = lnglat(c[0] + SIZE / 2, c[1] + SIZE / 2)
+        if not (lat > 40.86 and lng > -73.905 or lng > -73.79 and lat > 40.55): continue      # New Jersey never had other heights than the region's
+        m = G + 1 + 2 * Q; I = Image.new('L', (m + 2, m + 2)); D = ImageDraw.Draw(I)
+        for p in rings:
+            for k, r in enumerate(p):
+                q = (r - (c[0] - Q * C - C, c[1] - Q * C - C)) / C
+                if q[:, 0].max() > 0 and q[:, 1].max() > 0 and q[:, 0].min() < m + 2 and q[:, 1].min() < m + 2: D.polygon([tuple(v) for v in q], fill=0 if k else 1)
+        I = np.asarray(I) > 0; mine = (slice(Q, Q + G + 3), slice(Q, Q + G + 3))
+        if I[mine].all(): continue
+        d, (j, i) = nd.distance_transform_edt(~I, return_indices=True) if I.any() else (np.full(I.shape, 1e3), np.zeros((2, *I.shape), int)); d = d[mine]; j, i = j[mine], i[mine]; b, a = np.mgrid[0:G + 3, 0:G + 3]; had = sq(tx, ty); X, Y = c[0] + (a - 1) * C, c[1] + (b - 1) * C; g = bare(X, Y) - KERB; go = (d > 0) & (had > SEA + .06) & (g > 1.6) | (d > 0) & (g > 3); off = np.zeros(had.shape)
+        if I.any():      # how much higher the city's own ground lies at the nearest place on the line, as long as that is its ground and no hole in it
+            u = i + tx * 0 - Q - 1; v = j - Q - 1; z = np.full(had.shape, np.nan)
+            for e in range(-1, 2):
+                for f in range(-1, 2):
+                    if (n_ := sq(tx + e, ty - f)) is None: continue
+                    k = (u >= e * G) & (u < (e + 1) * G) & (v >= f * G) & (v < (f + 1) * G); z[k] = n_[v[k] - f * G + 1, u[k] - e * G + 1]
+            o = z - (bare(c[0] + u * C, c[1] + v * C) - KERB); off = np.where(np.isfinite(o) & (np.abs(o) < 6) & (z > SEA + .06), o, 0); off = nd.gaussian_filter(off, 2)
+        t = np.clip(d / 6, 0, 1); new = had * (1 - t) + (g + off * np.exp(-d * C / 200)) * t; new = np.where(go, np.maximum(new, SEA + .1), had); k = np.flatnonzero(np.abs(new - had).ravel() > .03); most.append(np.abs(new - had).ravel()[k])
+        if len(k): out[f'{tx},{ty}'] = np.c_[k, np.round(new.ravel()[k] / STEP)].astype(int).ravel().tolist()
+    # a point at the edge belongs to up to four squares and is the same in all of them: the first that moved it decides
+    V = {}; there = {t for t in tiles() if P.get(*t)}
+    for k, v in out.items():
+        x, y = map(int, k.split(',')); v = np.array(v).reshape(-1, 2); r, i = v[:, 0] // (G + 3), v[:, 0] % (G + 3); e = (r < 3) | (i < 3) | (r > G - 1) | (i > G - 1)
+        for a, b, z in zip((i[e] - 1 + x * G).tolist(), (r[e] - 1 + (N - 1 - y) * G).tolist(), v[e, 1].tolist()): V.setdefault((a, b), z)
+    O = collections.defaultdict(dict)
+    for (a, b), z in V.items():
+        for x in {(a + e) // G for e in (-2, -1, 0, 1)}:
+            for y in {(b + e) // G for e in (-2, -1, 0, 1)}:
+                i, r = a - x * G + 1, b - y * G + 1
+                if 0 <= i < G + 3 and 0 <= r < G + 3 and (x, N - 1 - y) in there: O[f'{x},{N - 1 - y}'][r * (G + 3) + i] = z
+    for k, v in O.items(): had = dict(zip(out.get(k, [])[::2], out.get(k, [])[1::2])); had.update(v); out[k] = [q for p in had.items() for q in p]
+    q = np.concatenate(most); log(len(out), 'squares,', len(q), 'points beyond the city line, half of them moved by less than', round(float(np.median(q)), 2), 'm,', int((q > 5).sum()), 'by more than five'); keep('level.json', json.dumps(out).encode())
+
 STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, ends=ends, far=far, tiles=tiles_, feet=feet)
-MORE = dict(level=level, feet_=feet_)
+MORE = dict(level=level, feet_=feet_, border=border)
 if __name__ == '__main__':
     for k in A.step or STEPS: log('---', k); (STEPS.get(k) or MORE[k])()

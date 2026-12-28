@@ -152,31 +152,33 @@ export class Path {
   // fast: for each stop true or false when the feed says that the train uses the express or the local track, otherwise undefined
   constructor(net, stops, dir, fast) {
     this.fast = fast || null;
-    this.ids = [stops[0]]; this.at = [0]; const f = []; const d = []; let base = 0; this.hopRt = [];
+    this.ids = [stops[0]]; this.at = [0]; const f = []; const d = []; const H = net.high ? [] : null; let base = 0; this.hopRt = []; // H: on the hills the heights over the sea (walk/levels/true.js)
     for (let i = 1; i < stops.length; i++) {
       const hops = net.hop(stops[i - 1], stops[i], dir);
       if (!hops || !hops.length) { this.broken = i; break; }
       let rt = 0;
       for (const e of hops) {
         const n = e.f.length / 3;
-        for (let j = d.length ? 1 : 0; j < n; j++) { f.push(e.f[j * 3], e.f[j * 3 + 1], e.f[j * 3 + 2]); d.push(base + e.d[j]); }
+        for (let j = d.length ? 1 : 0; j < n; j++) { f.push(e.f[j * 3], e.f[j * 3 + 1], e.f[j * 3 + 2]); d.push(base + e.d[j]); H?.push(e.F ? e.F[j] : NaN); }
         base += e.len; rt += e.rt;
       }
       this.ids.push(stops[i]); this.at.push(base); this.hopRt.push(rt);
     }
-    if (!d.length) { const s = net.stops[stops[0]]; f.push(s.x, s.y, s.z, s.x, s.y + 1, s.z); d.push(0, 1); base = 1; }
-    this.f = f; this.d = d; this.len = base; this._i = 0; this.net = net; this.dir = dir; const up = LIFT.on; LIFT.on = false; this.spread(); LIFT.on = up; // the way itself is kept as the map has it, point() lifts it
+    if (!d.length) { const s = net.stops[stops[0]]; f.push(s.x, s.y, s.z, s.x, s.y + 1, s.z); d.push(0, 1); H?.push(NaN, NaN); base = 1; }
+    this.f = f; this.d = d; this.H = H; this.len = base; this._i = 0; this.net = net; this.dir = dir; const up = LIFT.on; LIFT.on = false; this.spread(); LIFT.on = up; // the way itself is kept as the map has it, point() lifts it
   }
   // In the source data the tracks of an underground station lie side by side whatever its platforms are like.
   // Move this train's track to where it really runs past the platform, easing in and out of each station.
   spread() {
     const { net, ids, at, dir } = this; this.cs = ids.map(() => null); if (!net.layouts) return; let any = false;
     ids.forEach((id, i) => { const c = net.cross(id); if (!c) return; const p = ids[i - 1], n = ids[i + 1], ex = this.fast?.[id] ?? ((n && net.skips(id, n, dir)) || (p && net.skips(p, id, dir))), own = ex ? c.exp : c.loc, g = (n && net.gapAt(id, n, dir, 0)) ?? (p && net.gapAt(p, id, dir, 1)) ?? 4; this.cs[i] = { c, own, side: c[ex ? 'expSide' : 'locSide'], g, sh: c.one ? 0 : c.tr[own] - g / 2, half: halfOf(id) }; any = true; });
-    if (!any) return; const f = [], d = [], q = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], src = this.d.slice(); let k = 0;
+    if (!any) return; const f = [], d = [], H = this.H && [], q = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], src = this.d.slice(); let k = 0;
     for (let s = 0; k < src.length; ) { d.push(s); while (k < src.length && src[k] <= s + 1e-6) k++; if (k >= src.length) break; const w = this.weight(s) !== 0 || this.weight(Math.min(s + 9, this.len)) !== 0; s = w ? Math.min(src[k], s + 9) : src[k]; }
-    for (const s of d) { this.point(s, q); const o = this.weight(s); if (o) { this.point(s - 6, a); this.point(s + 6, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q[0] += ((b[1] - a[1]) / L) * o; q[1] -= ((b[0] - a[0]) / L) * o; } f.push(q[0], q[1], q[2]); }
-    if (d.length > 1) { this.f = f; this.d = d; this._i = 0; }
+    for (const s of d) { this.point(s, q); H?.push(this.sea(s)); const o = this.weight(s); if (o) { this.point(s - 6, a); this.point(s + 6, b); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q[0] += ((b[1] - a[1]) / L) * o; q[1] -= ((b[0] - a[0]) / L) * o; } f.push(q[0], q[1], q[2]); }
+    if (d.length > 1) { this.f = f; this.d = d; this.H = H; this._i = 0; }
   }
+  // height over the sea at distance s, right after point(s); NaN where it is not known
+  sea(s) { const { d, H, _i: i } = this; return H ? H[i] + (H[i + 1] - H[i]) * Math.max(0, Math.min(1, (s - d[i]) / (d[i + 1] - d[i] || 1))) : NaN; }
   near(s) { const { at } = this; let i = 0; while (i < at.length - 1 && s > (at[i] + at[i + 1]) / 2) i++; return i; }
   // how far into the station's own layout we are: 1 along the platform, 0 out in the tunnel
   blend(s, i = this.near(s)) { const c = this.cs[i]; if (!c) return 0; const { at } = this, o = s - at[i], j = o < 0 ? i - 1 : i + 1, T = Math.max(12, Math.min(130, j >= 0 && j < at.length ? Math.abs(at[j] - at[i]) / 2 - c.half - 4 : 130)), u = Math.max(0, Math.min(1, (Math.abs(o) - c.half) / T)); return 1 - u * u * (3 - 2 * u); }
@@ -194,7 +196,7 @@ export class Path {
     const w = d[i + 1] - d[i] || 1, u = (s - d[i]) / w, a = i * 3;
     out[0] = f[a] + (f[a + 3] - f[a]) * u; out[1] = f[a + 1] + (f[a + 4] - f[a + 1]) * u;
     const uz = u < 0 ? 0 : u > 1 ? 1 : u;
-    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on && !LIFT.at(out) && this.net.high && out[2] > 1.2) out[2] = (f[a + 2] + hills.h(f[a], f[a + 1]) - hills.earth(f[a], f[a + 1])) * (1 - uz) + (f[a + 5] + hills.h(f[a + 3], f[a + 4]) - hills.earth(f[a + 3], f[a + 4])) * uz - hills.h(out[0], out[1]); /* on the hills straight from point to point, whatever the ground does below */
+    out[2] = f[a + 2] + (f[a + 5] - f[a + 2]) * uz; if (LIFT.on && !LIFT.at(out) && this.H) { const Z = this.sea(s); if (Z === Z) out[2] = Z - hills.land(out[0], out[1]); else if (out[2] > 1.2) out[2] = (f[a + 2] + hills.h(f[a], f[a + 1]) - hills.earth(f[a], f[a + 1])) * (1 - uz) + (f[a + 5] + hills.h(f[a + 3], f[a + 4]) - hills.earth(f[a + 3], f[a + 4])) * uz - hills.h(out[0], out[1]); } /* on the hills straight from point to point, whatever the ground does below */
     return out;
   }
 }
