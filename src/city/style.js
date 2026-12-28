@@ -36,6 +36,8 @@ function tint(k, env, a) {
   const lamp = (LAMPLIT[k] || 0) * (k === 'sidewalk' || k === 'shovelled' || k === 'plaza' ? 1 + white : 1) /* snow under the lamps: on foot two bright bands along every street */, dark = CLEARED.has(k) ? 1 : 1 + 0.14 * white, air = CLEARED.has(k) ? 1 - 0.42 * white : 1, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11 * air) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5 * air) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10 * air) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(c, n, env.night), a);
 }
+/** How bright the roadways and the sidewalks of the map are painted now, 0 to 1 in linear numbers (near/ground.js). */
+export const groundTone = (env) => ['asphalt', 'sidewalk'].map((k) => { const c = tint(k, env).match(/\d+/g).map((v) => toLin(+v)); return c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; });
 const lin = (c) => { const o = {}; c.getRGB(o, 'srgb'); return [o.r * 255, o.g * 255, o.b * 255]; };
 
 // ------------------------------------------------------------------ expressions

@@ -18,6 +18,12 @@ export const FAR = { uShore: { value: one(THREE.RedFormat) }, uGreen: { value: o
 export const woodsOf = ([green, turned]) => { const k = turned[3], f = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, green[3]))); return [[0.098, 0.88], [0.078, 0.82], [0.052, 0.74]].map(([floor, dim], i) => floor * (1 - f) + (green[i] * (1 - k) + turned[i] * 0.72 * k) * dim * f); };
 /** How bare the city is, 0 in June .. .62 in January, for the frost on the lawns: glides as well. */
 export const winterOf = (green, turned) => 0.62 * (1 - green[3]) + 0.3 * green[3] * turned[3];
+/** Seen from above: the streets of the map in place of the plain tone (near/ground.js). uPicM: from metres beside (K.yz) to the picture, K.x: how much of it, 0 on foot, T: how bright its roadways are, how bright they are to be, the power that leads to the sidewalks. */
+export const LAID = { none: one(THREE.RedFormat), uPic: { value: null }, uPicM: { value: new THREE.Matrix4() }, uPicK: { value: new THREE.Vector4() }, uPicT: { value: new THREE.Vector4(1, 1, 1, 0) } }; LAID.uPic.value = LAID.none;
+const GLSL_LAID = /* glsl */ `uniform sampler2D uPic; uniform mat4 uPicM; uniform vec4 uPicK, uPicT;
+vec4 laid(vec2 p, vec4 c){ if(uPicK.x<=0.) return c; vec4 q=uPicM*vec4(p-uPicK.yz,0.,1.); vec2 u=q.xy/max(q.w,1e-3)*.5+.5, e=min(u,1.-u); float k=uPicK.x*step(0.,q.w)*smoothstep(0.,.05,min(e.x,e.y)); if(k<=0.) return c;
+  vec3 m=pow(texture2D(uPic,u).rgb,vec3(2.2)); float l=max(dot(m,vec3(.3,.6,.1)),1e-4); return mix(c,vec4(mix(vec3(1.),m/l,.85)*min(.8,uPicT.y*pow(l/uPicT.x,uPicT.z)),mix(c.w,1.,.3)),k); }
+`;
 export const GLSL_FAR = /* glsl */ `uniform sampler2D uShore, uGreen; uniform vec4 uShoreB, uLawn; uniform vec3 uWoods;
 vec2 farAt(vec2 p){ return vec2(p.x-uShoreB.x,uShoreB.y-p.y)/uShoreB.zw; }
 float farWater(vec2 p){ vec2 t=farAt(p); return t.x<0.||t.y<0.||t.x>1.||t.y>1.?200.:(texture2D(uShore,t).r-.502)*510.; } // metres from the shore, above 0 in the water
@@ -148,11 +154,11 @@ export function farNet(low) {
   } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.userData.step = 192; return g;
 }
 export function createFar({ low, streets, base = `${import.meta.env?.BASE_URL || '/'}data/map/` }) {
-  const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), U = { ...W, ...FAR, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() } }; mask.unpackAlignment = 1; mask.needsUpdate = true;
+  const there = new Uint8Array(G * G), mask = new THREE.DataTexture(there, G, G, THREE.RedFormat), { none, ...laid } = LAID, U = { ...W, ...FAR, ...laid, uMask: { value: mask }, uGrid: { value: new THREE.Vector4() } }; mask.unpackAlignment = 1; mask.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({ uniforms: U, defines: low ? { OUT2_OFF: 1 } : {}, vertexShader: 'varying vec3 vWpos; void main(){ vec4 q=modelMatrix*vec4(position,1.); vWpos=q.xyz; /*hill:base*/gl_Position=projectionMatrix*viewMatrix*q; }',
-    fragmentShader: OUT2 + HEAD + GLSL_FAR + /* glsl */ `uniform sampler2D uMask; uniform vec4 uGrid;
+    fragmentShader: OUT2 + HEAD + GLSL_FAR + GLSL_LAID + /* glsl */ `uniform sampler2D uMask; uniform vec4 uGrid;
     void main(){ ivec2 k=ivec2(floor((vWpos.xy-uGrid.xy)/${CS.toFixed(6)})); if(max(abs(k.x),abs(k.y))<${G / 2}&&texelFetch(uMask,(k+ivec2(uGrid.zw))&${G - 1},0).r>.5) discard; // a piece of street stands here
-      if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); vec3 n=vec3(0.,0.,1.), amb=volE(vWpos,n)*mix(1.,1.7,(c.w-.4)*1.67)+lampE(vWpos,n), dir=uSunE*max(uSunV.z,0.)*c.w*sunVis(vWpos,n); // between houses most of the street lies in the shade
+      if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); c=laid(vWpos.xy,c); vec3 n=vec3(0.,0.,1.), amb=volE(vWpos,n)*mix(1.,1.7,(c.w-.4)*1.67)+lampE(vWpos,n), dir=uSunE*max(uSunV.z,0.)*c.w*sunVis(vWpos,n); // between houses most of the street lies in the shade
       vec3 lu=vec3(.3,.6,.1); gl_FragColor=vec4(c.rgb*(amb+dir)*.31831,clamp(dot(amb,lu)/max(dot(amb+dir,lu),1e-4),0.,1.));
       #ifdef TWO
         gB=vec4(octN(n),.96,.04);
@@ -160,7 +166,7 @@ export function createFar({ low, streets, base = `${import.meta.env?.BASE_URL ||
     }` });
   if (hills.on) { const put = (k, a, b) => { if (!mat[k].includes(a)) throw new Error(`far: ${a}`); mat[k] = mat[k].replace(a, b); }; mat.side = THREE.DoubleSide; // slopes to the sun are brighter; a lake up in the hills is not the river that lies far below
     put('vertexShader', 'varying vec3 vWpos;', 'varying vec3 vWpos, vLand;'); put('vertexShader', '/*hill', '\n#ifdef HILL_AT\n vec2 e=vec2(clamp(distance(q.xy,uEyeW.xy)*.02,8.,60.),0.); vLand=vec3(hillR(q.xy+e)-hillR(q.xy-e),hillR(q.xy+e.yx)-hillR(q.xy-e.yx),hillR(q.xy)); vLand.xy/=2.*e.x;\n#endif\n /*hill');
-    put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
+    put('fragmentShader', 'void main(){', 'varying vec3 vLand;\n void main(){'); put('fragmentShader', 'if(farWater(vWpos.xy)>=0.) discard; vec4 c=farTone(vWpos.xy); c=laid(vWpos.xy,c); vec3 n=vec3(0.,0.,1.)', 'bool lake=farWater(vWpos.xy)>=0.; if(lake&&vLand.z<3.) discard; vec4 c=lake?vec4(.045,.055,.052,1.):farTone(vWpos.xy); vec3 n=lake?vec3(0.,0.,1.):normalize(vec3(-vLand.xy,1.))'); put('fragmentShader', 'dir=uSunE*max(uSunV.z,0.)*c.w', 'dir=uSunE*max(dot(n,uSunV),0.)*c.w'); }
   const mesh = new THREE.Mesh(hills.on ? farNet(low) : new THREE.RingGeometry(0.01, 12000, 40, 1), mat), grid = mesh.geometry.userData.step || 0; mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.position.z = -0.06; let know = null, dead = false;
   const at = (c) => (((c.j % G) + G) % G) * G + (((c.i % G) + G) % G); streets.on.add.push((c) => { there[at(c)] = 255; mask.needsUpdate = true; }); streets.on.drop.push((c) => { there[at(c)] = 0; mask.needsUpdate = true; });
   const load = (wait) => maps(base).then((m) => { if (dead) return; if (!m) { setTimeout(load, wait, Math.min(60000, wait * 1.6)); return; } know = m; mesh.visible = true; }); load(4000); // a weak connection: ask again
