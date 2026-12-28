@@ -5,7 +5,7 @@
 // home Uint8x4: kind of house (kinds.js) and its bits, top of the first storey in 5 cm, height of the others in 2 cm, height of the first floor in 25 cm | windows a storey << 4 (0: as many as the kind has); on a roof the second one is what it is made of; the first is 0 for landmarks and all that has no windows,
 // tint Uint16x2: colour of the trim and of the cornice, 15 bits each; the top bits: a side with every second window, a plain back
 import earcut from 'earcut';
-import { EDGE, FLAG, THING, PART, placer, curtain } from './record.js';
+import { EDGE, FLAG, THING, LIFTHOUSE, PART, placer, curtain } from './record.js';
 
 export const ZU = 0.02; // metres per z unit
 export const STYLE = { none: 0, row: 1, prewar: 2, glass: 3, slab: 4, ribbon: 5, house: 6, indus: 7, grid: 8, piers: 9, roof: 14, shingle: 15 };
@@ -254,7 +254,7 @@ export function addHome(M, h, low = false) {
   if (h.shape === 7) pitches(M, h, side, slates, cover, () => { M.hm = typed ? [head[0], head[1], head[2], curtain(h.type) ? h.start & 240 : 0] : NO; M.tn = [t0, t1]; }); if (h.shape !== 7 || !covered) { cover(h.shape === 7 ? 0 : h.kind); M.cap2(rings.map((r) => Array.from(r)), top - drop - (h.shape === 7 ? 0.04 : 0), h.shape === 7 ? [74, 72, 70] : roof, STYLE.roof); }
   if (base > 6 && !(h.flags & FLAG.step)) { bare(); M.cap2(rings.map((r) => Array.from(r)), base, wall, STYLE.none, { nx: 0, ny: 0, nz: -1, z: () => base }); }
   if (h.crown) for (const near of [0, 1]) { const f = () => { for (const q of h.crown) if (q.small === near) { M.hm = [0, 6, 0, 0]; M.face(q.pts.map((p) => [p[0] + rings[0][0], p[1] + rings[0][1], p[2]]), tinge(q.part, h), STYLE.none); } }; if (near) M.detail(f); else f(); }
-  const all = h.things, far = all.filter((o) => (o.kind === THING.hut || o.kind === THING.box) && o.top >= 20 && o.w * o.d >= 60); if (far.length) { h.things = far; things(M, h, low, cover, bare); h.things = all.filter((o) => !far.includes(o)); } // a lift house as big as a cottage, on a tall house, is seen for a mile: nothing for near by only
+  const all = h.things, far = all.filter(LIFTHOUSE); if (far.length) { h.things = far; things(M, h, low, cover, bare); h.things = all.filter((o) => !far.includes(o)); } // a lift house as big as a cottage, on a tall house, is seen for a mile: nothing for near by only
   if (h.things.length) M.detail(() => things(M, h, low, cover, bare)); h.things = all; bare(); if (M.bend) bent(M, from); if (old && !(h.flags & FLAG.plain) && !low) /* what the walk mode makes up on the roofs of the record's own houses is in roofs.pmtiles */ M.detail(() => furniture(M, rings, top - drop, h.style, wall, top)); M.hm = NO; M.tn = [0, 0];
 }
 const PAINT = { [PART.metal]: [151, 151, 151], [PART.copper]: [121, 150, 137], [PART.gold]: [180, 145, 79], [PART.dark]: [57, 54, 52], [PART.glass]: [62, 70, 78], [PART.wood]: [111, 88, 70] }, tinge = (p, h) => PAINT[p] || (p === PART.wall ? h.wall : p === PART.side ? h.side : p === PART.trim ? h.trim : p === PART.corn ? h.corn : p === PART.roof ? h.roof : h.trim.map((v) => v * 0.9)); // as solid() in src/walk/city/material.js

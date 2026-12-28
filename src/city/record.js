@@ -10,6 +10,8 @@ export const FLAG = { shop: 1, edges: 2, old: 4, plain: 8, step: 16, same: 32, f
 export const PART = { wall: 0, side: 1, trim: 2, corn: 3, roof: 4, metal: 5, copper: 6, gold: 7, dark: 8, glass: 9, step: 10, wood: 11 };
 export const curtain = (type) => (type & 31) > 14 && (type & 31) < 18; // a front of glass: `bays` says which one of its kind (kinds.js), for all walls and all steps
 export const THING = { tank: 0, hut: 1, stack: 2, box: 3, porch: 4, dormer: 5 };
+/** A lift house as big as a cottage, on a tall house: seen for a mile, and on a phone as well. */
+export const LIFTHOUSE = (o) => (o.kind === THING.hut || o.kind === THING.box) && o.top >= 20 && o.w * o.d >= 60;
 const { round, max, min } = Math, aside = (v) => round(v * 0.965), like = (h) => h.wall.every((v, i) => Math.abs(aside(v) - h.side[i]) < 9), /* the sides are mostly of the same stuff as the front and a little darker */ U8 = (v) => max(0, min(255, round(v))), DM = (v) => round(v * 10), zig = (v) => (v < 0 ? -2 * v - 1 : 2 * v);
 /** Most roofs rise from their eaves, and most slopes have one like themselves on the other side: of a slope is written only by how much it differs from that. a, s: its direction in 2 degrees and its rise in half degrees; numbers in decimetres. */
 const turned = (a) => ((a + 90) % 180 + 180) % 180 - 90, foot = (box, eave, a, s) => { const k = Math.tan(s * Math.PI / 360), x = k * Math.cos(a * Math.PI / 90), y = k * Math.sin(a * Math.PI / 90); return round(eave - min(x * box[0], x * box[2]) - min(y * box[1], y * box[3])); };
@@ -48,7 +50,9 @@ export function lighter(L, wide, all = false) {
   for (let i = 0; i < L.length;) {
     const G = [L[i++]], fine = G[0].flags & FLAG.fine ? min(1.2, wide * 0.45) : wide; while (i < L.length && L[i].flags & FLAG.step) G.push(L[i++]); const B = G.map(box), gone = new Uint8Array(G.length);
     for (let k = G.length - 1; k > 0; k--) { const h = G[k], up = []; for (let j = 1; j < G.length; j++) if (!gone[j] && j !== k && abs(G[j].base - h.top) < 0.3 && over(B[j], B[k])) up.push(j); const a = abs(areaOf(h.rings[0])); if (!up.length ? a * (h.top - h.base) < fine * (all ? 130 : 220) || a < fine * 18 : h.top - h.base < fine * 5 && up.every((j) => stands(G[j], h))) { gone[k] = 1; for (const j of up) G[j].base = min(G[j].base, h.base); } }
-    G.forEach((h, k) => { if (gone[k]) return; slim(h, fine); if (h.things && !all) h.things = h.things.filter((t) => t.kind <= THING.box && t.kind !== THING.stack && (t.kind === THING.tank || t.w * t.d > fine * 45) && t.top - t.z0 > fine * 2.5); out.push(h); });
+    const under = (q, x, y) => { const a = x - q.rings[0][0], b = y - q.rings[0][1], c = Math.cos(q.ang), n = Math.sin(q.ang), u = a * c + b * n, v = b * c - a * n; let z = stands({ rings: [[x, y]] }, q) ? q.top : -1; if (q.wings) for (const { box: w, eave } of q.wings) if (u > w[0] && u < w[2] && v > w[1] && v < w[3]) z = max(z, eave); return z; }; // how high a piece is there, with what is raised on it
+    const foot = (h) => (t) => { if (!LIFTHOUSE(t)) return t; const [x, y] = placer(h)(t.x, t.y); let z = -1; G.forEach((q, j) => { if (!gone[j] && q.base < t.top - 0.5) z = max(z, under(q, x, y)); }); return z >= 0 && z < t.z0 - 0.7 ? { ...t, z0: z } : t; }; // it goes down to the roof that is left under it: none hangs in the air
+    G.forEach((h, k) => { if (gone[k]) return; if (h.things?.length && !all) h.things = h.things.map(foot(h)); slim(h, fine); if (h.things && !all) h.things = h.things.filter((t) => LIFTHOUSE(t) || t.kind <= THING.box && t.kind !== THING.stack && (t.kind === THING.tank || t.w * t.d > fine * 45) && t.top - t.z0 > fine * 2.5); out.push(h); });
   } return out;
 }
 /** The houses one after the other; `each` gets one object that is used again for every house. Returns how many there are. */
