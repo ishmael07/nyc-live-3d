@@ -18,6 +18,7 @@ export const GLSL_MIRROR = /* glsl */ `uniform sampler2D tSky; uniform vec2 uSky
 #define SKO 4
 #endif
 ${GLSL_SKY}
+vec3 gTw=vec3(1.); float gAbove=0.; // the tint of the house whose pane this is, and how far it is looked at from above as in the map (uHi): set by glassWall() in ../city/material.js, 0 on foot
 float gAng=.001; // angle that one pixel sees, set by whoever has glass
 /** How much of a pixel w wide around p lies between a and b. */
 float bx(float p, float a, float b, float w){ return clamp((min(p+w*.5,b)-max(p-w*.5,a))/w,0.,1.); }
@@ -55,9 +56,9 @@ vec3 mirrored0(vec3 w, vec3 R, vec3 N, float H, float night, float made){
   vec4 q=mirrorRow(w,R,N,T,rn,D,clamp(H*.5,12.,62.),H>34.?15.:7.6,H,E,night,5.); vec3 h=w+R*k; if(h.z<3.6){ float s=dot(h,T), px=gAng*(k+distance(uEyeW,w))*min(1./rn,5.), x=fract(s/2.53), r=hash2(vec2(floor(s/7.6),3.)), 
     m=smoothstep(.015,.05+px,x)*smoothstep(.985,.95-px,x)*smoothstep(.4,.55,h.z)*smoothstep(2.9,2.75,h.z)*step(.35,r); q.rgb=mix(q.rgb,vec3(.9,.66,.42)*(.45+.7*vno(vec2(s*.9,h.z*1.3)+r*40.))*(.04+.2*night),m*.85); } // its shops
   c=mix(c,q.rgb,q.a*made*smoothstep(900.,120.,k)); return mix(c,lo.rgb,lo.a*made); }
-vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){ vec3 c=mirrored0(w,R,N,H,night,made);
+vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){ vec3 c=mirrored0(w,R,N,H,night,made), over=vec3(0.); if(gAbove>0.){ float k=gAbove*(.24-.06*night); over=max(skyAt(vec3(R.xy,max(abs(R.z),.05))),0.)*k*gTw*mix(vec3(.86,.97,1.10),vec3(1.),night); c*=(1.-k)*mix(vec3(1.),gTw,gAbove); } // a coat on the glass scatters some of the sky into it, however steeply one looks down: outlook() in src/city/shaders.js
 #ifdef TWO
   gC=vec4(sqrt(c/(1.+max(c.r,max(c.g,c.b)))),1.); // noted for the pass that knows better what stands there (gfx/rays.js)
 #endif
-  return c; }
+  return c+over; }
 `;

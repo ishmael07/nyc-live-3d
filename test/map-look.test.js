@@ -29,3 +29,25 @@ test('the near view opens for the light of the hour, not for what stands below t
   }
   assert.ok(eyeOf({}).say < 0.1, 'on foot the eye looks for itself, as before'); const v = fs.readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.match(v, /now\.high = !inside && api\.heart \? 1 : 0; eyeOf\(now, aim\)/);
 });
+test('at night above the great screens the near view closes its eye: the snow in the street does not burn out', () => {
+  const at = (o) => ({ ...eyeOf({ night: 1, white: 1, ...o }) }), sq = at({ high: 1, square: 1 }), side = at({ high: 1 }), foot = at({ square: 1 });
+  const snow = 5, seen = (o, own) => snow * 2 ** (Math.log2(own) * (1 - o.say) + Math.log2(o.open) * o.say); // 80 lux of the screens on snow are 5 of our units; own: the opening that the eye finds by itself
+  assert.ok(seen(sq, 0.1) < 0.9 && seen(sq, 0.1) > 0.3, `snow at ${seen(sq, 0.1).toFixed(2)} of white`); assert.ok(Math.abs(Math.log2(seen(sq, 0.1) / seen(sq, 0.4))) < 0.5, 'whatever stands in the picture'); assert.equal(side.open, 1.6, 'a street without screens as before'); assert.equal(foot.open, 1.6, 'on foot as before'); assert.ok(foot.say < 0.3);
+  assert.ok(sq.lit * sq.open > 0.7 && Math.abs(sq.lit * sq.open - side.lit * side.open) < 1e-6, 'lit rooms stand equally bright on the picture, however far the eye has closed');
+  const m = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), v = fs.readFileSync(new URL('../src/walk/view.js', import.meta.url), 'utf8'); assert.match(m, /if\(uHi\.x>0\.&&on>[^\n]*uHi\.y/, 'rooms seen from above'); assert.match(v, /const h = !inside && api\.heart && !api\.landing \? 1 : 0, u = W\.uHi\.value/, 'and only from there');
+});
+test('the same rooms burn on the map and in the near view', () => {
+  const f = S.BUILD_FS, m = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), g = fs.readFileSync(new URL('../src/walk/mat/glsl.js', import.meta.url), 'utf8'), bare = (s) => s.replace(/\s+/g, '').replace(/dice1|m_uh/g, 'H');
+  assert.ok(!/float sd=\(vSeed\+128\.\)\/255\./.test(f) && f.split('float sd=vSeed+128.,').length === 3, 'the number of a house counts from 0 to 255 in burns(), as the walk mode gives it'); assert.match(m, /burn\(vec2\(i,f\+1\.\),r,seed\)/); assert.match(m, /seed=by\(vB\.z,3\)/);
+  const four = (t, name) => bare(new RegExp(`vec4 ${name}\\([\\s\\S]*?ivec2 i ?= ?ivec2\\(floor\\(p\\)\\);([\\s\\S]*?)\\}`).exec(t)[1]).replace('uint(int(k))', 'uint(k)'); assert.equal(four(f, 'dice'), four(g, 'm_hs4'), 'the same dice');
+  assert.match(m, /vec2\(i,f\+1\.\)\+vec2\(seed\*3\.,17\.\),21\./); assert.match(f, /dice\(id\+vec2\(sd\*3\.,17\.\),21\)/); assert.match(m, /m_hs4\(vec2\(floor\(s\*1\.25\+\.37\)\+floor\(N\.x\*3\.\+\.5\)\*257\.\+by\(vB\.z,3\)\*7\.,floor\(z\*\.77\+\.31\)\+floor\(N\.y\*3\.\+\.5\)\*131\.\),31\.\)/); assert.match(f, /\*1\.25\+\.37\)\+floor\(N\.x\*3\.\+\.5\)\*257\.\+\(vSeed\+128\.\)\*7\.,floor\(\(fl\+k1\.z\)\*\.77\+\.31\)\+floor\(N\.y\*3\.\+\.5\)\*131\.\),31\)/);
+  assert.ok(S.GLSL_BULB && m.includes('${GLSL_BULB}') && f.includes(S.GLSL_BULB), 'with the same lamps'); assert.match(fs.readFileSync(new URL('../src/city/buildings.js', import.meta.url), 'utf8'), /off\(env\.t\)/, 'and as few of them at the weekend');
+});
+test('seen from above the towers of the near view are the ones of the map: the same tint, and a sky in their panes', () => {
+  const m = fs.readFileSync(new URL('../src/walk/city/material.js', import.meta.url), 'utf8'), g = fs.readFileSync(new URL('../src/walk/gfx/mirror.js', import.meta.url), 'utf8'); assert.ok(S.GLSL_TINT && S.BUILD_FS.includes(S.GLSL_TINT) && m.includes('${GLSL_TINT}')); assert.match(m, /if\(uHi\.x>0\.&&uUnder<\.5\)\{ gF0=/); assert.match(g, /float gAbove=0\.;/); assert.match(g, /if\(gAbove>0\.\)\{[^}]*skyAt/, 'nothing of it is worked out on foot');
+});
+test('a tower that rises from the middle of a wall goes on with its windows', async () => {
+  const { Mesh, addHome } = await import('../src/city/mesh.js'), { FLAG } = await import('../src/city/record.js'), box = (x0, y0, x1, y1) => Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1]), c = [90, 90, 90], one = { type: 5, first: 0, storey: 0, start: 0, style: 1, shape: 0, wall: c, side: c, trim: c, corn: c, roof: c, kind: 0, par: 0.6, base: 0, top: 30, seed: 7, flags: FLAG.plain | FLAG.edges, edges: [0, 0, 0, 0], rings: [box(0, 0, 40, 20)], things: [] };
+  const M = new Mesh(0.15); M.under = []; addHome(M, one); const n = M.n; addHome(M, { ...one, flags: one.flags | FLAG.step, base: 30, top: 60, rings: [box(12, 0, 30, 20)] });
+  const S = []; for (let i = n; i < M.n; i++) if (M.nor[i * 4 + 1] < -100) S.push([M.wall[i * 2], M.wall[i * 2 + 1]]); assert.ok(S.length >= 4); assert.deepEqual([Math.min(...S.map((q) => q[0])), Math.max(...S.map((q) => q[0])), ...new Set(S.map((q) => q[1]))], [1200, 3000, 4000], 'counted from the corner of the wall below, along all of it');
+});
