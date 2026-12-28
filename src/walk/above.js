@@ -26,7 +26,7 @@ export function createAbove({ walk, app, view, bits }) {
     if (flight) { const k = (t - flight.t) / flight.ms; if (k >= 1) arrive(); else l = between(from, L, k, way); } wear(cam, l); land.follow(me, cam, dt); const h = height(); if (h) { cam.position.z = l.p.z - h; cam.updateMatrixWorld(true); }
     hub.quaternion.copy(cam.quaternion); hub.position.set(me.x - G.ux * 40, me.y - G.uy * 40, 6); hub.updateMatrixWorld(true); FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     ctx.dt = near.dt = walk.step || dt; ctx.t = near.t = clock.t; ctx.now = near.now = now * 1000; ctx.gaze.from(cam); near.weather = ctx.weather; near.gaze = ctx.gaze; near.player = me;
-    if (on) entrances.look(me.x, me.y, ctx.gaze, bits.openings); view.close = false; walk.lamps.wide = true; view.square = walk.lamps.square; view.boost = 1; view.heart = on ? hub : null; streets.rush = false; streets.update(me.x, me.y); for (const g of outside) g.visible = true;
+    if (on) entrances.look(me.x, me.y, ctx.gaze, bits.openings); view.close = false; walk.lamps.wide = true; view.square = walk.lamps.square; view.boost = 1; view.heart = on ? hub : null; view.landing = false; streets.rush = false; streets.update(me.x, me.y); for (const g of outside) g.visible = true;
     for (const p of parts) if (!idle.has(p)) p.update(p.group && p.group === walk.solids?.group ? near : ctx, false); if (walk.breath) walk.breath.group.visible = false;
   }
   /** The old city makes room for the new one. */
@@ -47,7 +47,7 @@ export function createAbove({ walk, app, view, bits }) {
     fly(down, t, then = null) { arrive(); lookFrom(view.cam, from); from.p.z += height(); flight = { t, ms: down ? DOWN : RISE, down }; landed = then; },
     land: arrive,
     /** Each picture on foot, after the camera of the player was placed: leads it down there. */
-    lead(cam, t) { if (!flight?.down) return; const k = (t - flight.t) / flight.ms, h = height(); if (k >= 1 || walk.inside) { arrive(); view.heart = null; return; } lookFrom(cam, to); to.p.z += h; wear(cam, between(from, to, k, way)); cam.position.z -= h; cam.updateMatrixWorld(true); hub.quaternion.copy(cam.quaternion); hub.position.set(me.x, me.y, 3); hub.updateMatrixWorld(true); view.heart = hub; },
+    lead(cam, t) { if (!flight?.down) return; const k = (t - flight.t) / flight.ms, h = height(); if (k >= 1 || walk.inside) { arrive(); view.heart = null; return; } lookFrom(cam, to); to.p.z += h; wear(cam, between(from, to, k, way)); cam.position.z -= h; cam.updateMatrixWorld(true); hub.quaternion.copy(cam.quaternion); hub.position.set(me.x, me.y, 3); hub.updateMatrixWorld(true); view.heart = hub; view.landing = true; /* glass, lit rooms, screens and snow are already those of the street while the lens comes down */ },
     /** The world on foot becomes the one looked at (up) or the other way round, without a new picture. */
     hand(toFoot) { if (toFoot) { on = false; walk.lamps.wide = false; hush(false); if (!flight) view.heart = null; } else { room(); view.relight(); } },
   };

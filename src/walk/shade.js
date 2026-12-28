@@ -28,7 +28,7 @@ export const W = { // one set of uniforms for all materials
   uCabW: v4(), // the bus or train one rides in by day, for its windows (daylight.js: aboard)
   uHaze: v4(0.6, 0.7, 0.8, 0), uHazeK: v4(60, 1 / 5200, 0, 0), // colour, start, 1/scale, -, -
   // uSheen: a rainy sky is many times brighter than the street; its mirror image on wet ground is held back so that the ground stays darker than when dry
-  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 },
+  uEyeW: v3(), uTown: v3(0.045, 0.039, 0.032), uWet: { value: 0 }, uSheen: { value: 1 }, uVeil: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uUnder: { value: 0 }, uTime: { value: 0 }, uSunW: v3(0, 0, 1), uDark: { value: 0 }, uHi: { value: new THREE.Vector2() }, uWallE: v3(), // uHi: the city looked at from above as the map (above.js), 0 on foot .. 1 | how strong lit rooms must be there to look as they do on the map. uWallE: the light on a wall that stands free, in the sky and in the light the ground throws back
 };
 W.uUnderG = W.uUnder; Object.assign(W, RM); // RM: the room one is in
 Object.assign(W, NIGHT, TUBE);
@@ -55,7 +55,7 @@ export const HEAD = /* glsl */ `
 const vec2 LFN=vec2(${((LAMP_FAR + LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)},${((2 * LAMP_FAR * LAMP_NEAR) / (LAMP_FAR - LAMP_NEAR)).toFixed(6)});
 uniform highp sampler2DShadow uCsm; uniform highp sampler2D uBlk; uniform vec4 uFld[6]; uniform mat4 uCsmR; uniform vec4 uCsmS[4], uCsmZ, uCsmO, uCov, uFlash, uVolB, uVolC, uGl[4], uGlB, uOpen[3], uEnvP, uLampB, uHaze, uHazeK; uniform highp sampler3D uVol; uniform samplerCube uEnvC; uniform sampler2D uLamp;
 uniform vec4 uLs[4], uLc[4], uLd[4]; uniform mat4 uCab; uniform vec4 uCabB, uCabW; uniform float uCabX;
-uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark;
+uniform vec3 uSunE, uSunV, uEyeW, uSunW, uTown; uniform float uLn, uLt, uWet, uSheen, uVeil, uSnow, uRain, uUnder, uTime, uDark; uniform vec2 uHi; uniform vec3 uWallE;
 varying vec3 vWpos;
 float hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
@@ -123,7 +123,7 @@ export function shade(m, { wet = 0.6, up = false, thru = 0 } = {}) {
     if (thru) f = f.replace('#include <lights_fragment_maps>', `reflectedLight.directDiffuse+=through(vWpos,inverseTransformDirection(geometryNormal,viewMatrix),material.diffuseContribution*vec3(${[].concat(thru, thru, thru).slice(0, 3).map((v) => v.toFixed(3))}));\n#include <lights_fragment_maps>`);
     f = f.replace('#include <lights_fragment_maps>', `{ vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix), wv=normalize(uEyeW-vWpos);
         #if defined(RE_IndirectDiffuse)
-          irradiance=volE(vWpos,wn); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
+          irradiance=volE(vWpos,wn); if(uHi.x>0.&&uUnder<.5) irradiance=mix(irradiance,max(irradiance,uWallE),.65*uHi.x*smoothstep(.6,.3,abs(wn.z))); vec3 ve=irradiance; irradiance=irradiance+lampE(vWpos,wn); irradiance-=.75*gOc*max(irradiance-ve-gLd,0.); // in this order: lampE asks what volE found overhead
         #endif
         #if defined(RE_IndirectSpecular)
           radiance=(envL(vWpos,reflect(-wv,wn),material.roughness)*mix(1.,uSheen,smoothstep(.75,.95,wn.z))+lampR(vWpos,reflect(-wv,wn),material.roughness))${thin ? '*.2' : ''};
