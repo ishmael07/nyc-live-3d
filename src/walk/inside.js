@@ -2,7 +2,7 @@
 // Each is a `world` for the player (height, collide, clear). Platforms are walked in track coordinates: s along the line, l to the right of our track.
 import { pushed } from '../live/gates.js';
 import * as THREE from 'three';
-import { coming } from '../live/tubes.js';
+import { coming } from '../live/tubes.js'; import { tunnelled } from '../live/apart.js';
 import { Path } from '../live/network.js';
 import { carClass, consist } from '../vehicles/fleet.js';
 import { carLayout, lookOf } from '../vehicles/trains.js';
@@ -178,7 +178,7 @@ export function createInside({ app, me, walk, doors, nav, outdoors }) {
       if (S.kind === 'car') { const { tr } = S; tr.step(now); app.trainDraw(tr, 1, now, 0); P = pose(tr, Math.min(S.i, tr._d.cars.length - 1)); const d = tr._d; S.openSide = d.doors > 0.8 && tr.speed < 0.1 ? (d.doorSide === 'L' ? 1 : -1) * (P.flip ? -1 : 1) : 0; if (S.path !== tr.path) S.path = tr.path; S.s = frame(tr.path, P.x, P.y, tr.dist, F).s; }
       else { const { b } = S; if (bus.map.get(b.id) !== b) return go(() => { app.toast('This bus is out of service'); offBus(); }); bus.step(b, now, dt, true); P = busPose(b); }
       S.P = P; const [x, y] = fromCar(P, S.u, S.v), dh = P.h - P0.h; me.x = x; me.y = y; const dz = P.z - P0.z; me.z += dz; if (Math.abs(dh) < 0.5) { me.yaw += dh; me.heading += dh; }
-      if (S.kind === 'car') { const under = P.z < UNDER; if (under !== walk.inside) { struct.setRide(!under, tunnel); setIn(under); } }
+      if (S.kind === 'car') { const under = tunnelled(S.path, S.s, P.z, walk.inside); if (under !== walk.inside) { struct.setRide(!under, tunnel); setIn(under); } }
     },
     /** After the player has moved. */
     after(now) { if (!S && !busy) down(); if (!S || busy) { if (S?.kind === 'car' || S?.kind === 'bus') { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } return; } if (S.kind === 'hall') inHall(); else if (S.kind === 'plat') onPlat(now); else if (S.kind === 'car') inCar(now); else { const q = toCar(S.P, me.x, me.y); S.u = q[0]; S.v = q[1]; } },
