@@ -98,17 +98,18 @@ void main(){
   if(vPart<.5&&!top&&vP.z>.55&&vP.z<.82){ float e=abs(vP.y)/vB.y; if(abs(vP.x)>vB.x*.495&&e>.27) alb=vP.x>0.?vec3(.62,.63,.62):vec3(.26,.012,.012); }
   if(top) alb=mix(alb,vec3(.80,.83,.88),uCover.x*.95);
 ${CAR_LIGHT}}`;
-// The light of the lamps: a pool on the ground, and the lamp itself as one sees it from far off. inst.z: 0 a side street, 1 a wide one, 2 a park
+// The light of the lamps: a pool on the ground, and the lamp itself as one sees it from far off. inst.z: 0 a side street, 1 a wide one, 2 a park; behind the point: how many others stand around it
 export const GLOW_VS = /* glsl */ `
 attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform float uGrowL; uniform vec4 uLit; uniform vec3 uEye;
 void main(){
-  q=position.xy; float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
+  q=position.xy; float k=inst.z, crowd=k<2.5?fract(k+.01)-.01:0., park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
   float r=mix(mix(20.,23.,wide),12.,park)*(position.z>.5?.45:1.); vA=uLit.y*mix(mix(.58,.52,wide),.46,park)*(position.z>.5?1.2:1.); // they run into each other along the street, as on foot // two rounds, one in the other: as much again falls right below the lamp, where snow and road are bright
 #ifndef HQ
   r*=.50; vA*=1.55; // a phone: one round only, and the pools do not lie on top of each other
 #endif
-  if(k>2.5){ r=44.; vA=uLit.y*.36; vC=vec3(.95,.93,1.); } // a wall of screens: screens.js
+  vA/=1.+5.*crowd; // where many stand around a crossing each gives less, or it burns out: thin() below
+  if(k>2.5){ float c=k-4.; r=42.; vA=uLit.y*.85; vC=vec3(floor(c/1024.),mod(floor(c/32.),32.),mod(c,32.))/31.; } // a wall of screens, in its own colour: screens.js
   vec3 p=o+vec3(position.xy*r,.12);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
 #else
@@ -165,6 +166,12 @@ void main(){
   float dist=distance(uEye,vW), gl=step(.5,vGl); vec3 V=(uEye-vW)/dist, N=normalize(vN); if(dot(N,V)<0.) N=-N; bool top=N.z>.5; vec3 alb=vC, R=reflect(-V,N); float fres=pow(1.-max(dot(N,V),0.),4.);
   if(top) alb=mix(alb,vec3(.80,.83,.88),uCover.x*(gl>.5?.6:.95));
   ${CAR_LIGHT}}`;
+/** Writes behind the point of every lamp how much light falls on its place from the others: their pools lie on top of each other, and where six stood around a crossing the ground was white. L: x, y, kind, ... */
+export function thin(L) {
+  const n = L.length / 3, R = 24, at = new Map(), key = (x, y) => Math.floor(x / R) * 4096 + Math.floor(y / R); for (let i = 0; i < n; i++) { const k = key(L[i * 3], L[i * 3 + 1]); if (!at.has(k)) at.set(k, []); at.get(k).push(i); } const sum = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = L[i * 3], y = L[i * 3 + 1]; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const j of at.get(key(x + a * R, y + b * R)) || []) { if (j === i) continue; const d = ((L[j * 3] - x) ** 2 + (L[j * 3 + 1] - y) ** 2) / (R * R); if (d < 1) sum[i] += 1 - d; } }
+  for (let i = 0; i < n; i++) L[i * 3 + 2] = Math.floor(L[i * 3 + 2]) + Math.min(0.44, sum[i] * 0.11); return L;
+}
 /** A crown on a trunk, around the origin one metre wide and high. detail 1: 80 faces, 0: 20, -1: 8 and no trunk. */
 export function treeGeometry(detail) {
   const P = [], N = [], part = [], idx = [], src = detail < 0 ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, detail), A = src.attributes.position, seen = new Map(), add = (x, y, z, nx, ny, nz, p) => { P.push(x, y, z); N.push(nx, ny, nz); part.push(p); return part.length - 1; };
@@ -201,7 +208,7 @@ export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
     /** Makes the herds of a tile from what the worker has sent. */
     fill(t) {
       if (t.trees) { const n = t.trees.length / 6, b = new THREE.InstancedInterleavedBuffer(t.trees, 6), a = { inst: new THREE.InterleavedBufferAttribute(b, 3, 0), size: new THREE.InterleavedBufferAttribute(b, 3, 3), coat: new THREE.InstancedBufferAttribute(t.coat, 4, true) }; t.tm = [herd(G.fine, a, n, mat.tree, group, 5), herd(G.mid, a, n, mat.tree, group, 5), herd(G.speck, a, n, mat.tree, group, 5), herd(hq ? G.bare : G.flat, a, n, mat.bare, group, 12)]; if (hq) t.tm.push(herd(G.mid, a, n, mat.shade, shadowScene, 0)); for (const m of t.tm) wear(m, t, 0); api.leaves(t); }
-      if (t.lamps) { const n = t.lamps.length / 3, inst = new THREE.InstancedBufferAttribute(t.lamps, 3); t.lm = [herd(rounds, { inst }, n, mat.pool, group, -990), herd(G.quad, { inst }, n, mat.lamp, group, 14), herd(G.post, { inst }, n, mat.post, group, 5)]; for (const m of t.lm) wear(m, t, 1); }
+      if (t.lamps) { const n = t.lamps.length / 3, inst = new THREE.InstancedBufferAttribute(thin(t.lamps), 3); t.lm = [herd(rounds, { inst }, n, mat.pool, group, -990), herd(G.quad, { inst }, n, mat.lamp, group, 14), herd(G.post, { inst }, n, mat.post, group, 5)]; for (const m of t.lm) wear(m, t, 1); }
       if (t.cars) { const n = t.cars.length / 4, inst = new THREE.InstancedBufferAttribute(t.cars, 4); t.cm = herd(G.car, { inst }, n, mat.car, group, 5); wear(t.cm, t, 1); }
     },
     /** What the coats of a tile say as a whole: is there a bare tree, is there one with leaves. */
