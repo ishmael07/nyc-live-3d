@@ -30,10 +30,10 @@ export function createAbove({ walk, app, view, bits }) {
     for (const p of parts) if (!idle.has(p)) p.update(p.group && p.group === walk.solids?.group ? near : ctx, false); if (walk.breath) walk.breath.group.visible = false;
   }
   /** The old city makes room for the new one. */
-  function room() { on = true; last = 0; LIFT.on = !!walk.icons; buildings.setOverlay(false); buildings.setTrees(false); entrances.group.position.z = 0.15; app.cityVisible(); }
+  function room() { on = true; last = 0; LIFT.on = !!walk.icons; buildings.setOverlay(false); buildings.setTrees(false); buildings.setAbove?.(true); entrances.group.position.z = 0.15; app.cityVisible(); }
   function dress() { if (on) return; room(); view.enter(); view.snap(); }
   function arrive() { flight = null; const f = landed; landed = null; f?.(); }
-  function undress() { if (!on) return; arrive(); on = false; view.heart = null; view.leave(); clearCut(); LIFT.on = false; app.env.haze = null; buildings.setOverlay(true); buildings.setTrees(true); entrances.group.position.z = 0; entrances.look(0, 0, null); app.relight(); app.cityVisible(); }
+  function undress() { if (!on) return; arrive(); on = false; buildings.setAbove?.(false); view.heart = null; view.leave(); clearCut(); LIFT.on = false; app.env.haze = null; buildings.setOverlay(true); buildings.setTrees(true); entrances.group.position.z = 0; entrances.look(0, 0, null); app.relight(); app.cityVisible(); }
   const api = {
     at, get on() { return on; }, get flying() { return !!flight; }, sees, step, dress, undress, pipe: bits.pipe,
     /** Is everything there that one sees first? Asks for the graphics programs in the background until they are. */
@@ -49,7 +49,7 @@ export function createAbove({ walk, app, view, bits }) {
     /** Each picture on foot, after the camera of the player was placed: leads it down there. */
     lead(cam, t) { if (!flight?.down) return; const k = (t - flight.t) / flight.ms, h = height(); if (k >= 1 || walk.inside) { arrive(); view.heart = null; return; } lookFrom(cam, to); to.p.z += h; wear(cam, between(from, to, k, way)); cam.position.z -= h; cam.updateMatrixWorld(true); hub.quaternion.copy(cam.quaternion); hub.position.set(me.x, me.y, 3); hub.updateMatrixWorld(true); view.heart = hub; view.landing = true; /* glass, lit rooms, screens and snow are already those of the street while the lens comes down */ },
     /** The world on foot becomes the one looked at (up) or the other way round, without a new picture. */
-    hand(toFoot) { if (toFoot) { on = false; walk.lamps.wide = false; hush(false); if (!flight) view.heart = null; } else { room(); view.relight(); } },
+    hand(toFoot) { if (toFoot) { on = false; app.buildings.setAbove?.(false); walk.lamps.wide = false; hush(false); if (!flight) view.heart = null; } else { room(); view.relight(); } },
   };
   return api;
 }
