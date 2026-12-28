@@ -2,6 +2,7 @@
 // Only those near the middle of the view are built. A stairwell is one quad whose shader looks down into the hole.
 import * as THREE from 'three';
 import { toLocal } from '../geo.js';
+import { airIn } from '../air.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flight, AD } from '../walk/ground/pits.js'; // how large each flight really is; on foot, near by, walk/stairs.js draws them with real steps
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif', GREEN = '#1f4a3c', DARK = '#17191b', L = 4.7, W = 1.75, MAXN = 160;
@@ -61,7 +62,7 @@ const GATE = { // looks through the opening in the wall of a house: tiled walls,
     }` };
 
 export function createEntrances({ data, net, env, plates = [], low }) {
-  const group = new THREE.Group(), M = models(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
+  const group = new THREE.Group(), M = models(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }); /*hill:stand*/ mat.onBeforeCompile = airIn; mat.customProgramCacheKey = () => 'far'; // the air of the map, src/air.js
   const top = new THREE.MeshBasicMaterial({ vertexColors: false, color: 0xffffff }), bot = new THREE.MeshBasicMaterial({ color: 0xffffff }), signM = [];
   const pitM = new THREE.ShaderMaterial({ ...PIT, vertexShader: 'uniform vec3 uEye;' + PIT.vertexShader, uniforms: { uEye: { value: new THREE.Vector3() }, night: { value: 0 }, day: { value: new THREE.Color(1, 1, 1) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const I = (g, m, n = MAXN) => { const q = new THREE.InstancedMesh(g, m, n); q.count = 0; q.frustumCulled = q.visible = false; q.userData.still = true; group.add(q); return q; };

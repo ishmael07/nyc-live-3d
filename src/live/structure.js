@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { hangs } from '../city/spans.js';
+import { airIn } from '../air.js';
 import { hills } from '../height.js';
 import { cut, squares as seen } from '../walk/gfx/split.js';
 const TOP = 8.1, DEPTH = 1.5, CELL = 64;
@@ -44,7 +45,8 @@ export function createStructure({ data, net, env }) {
   const group = new THREE.Group(), own = heights(net), real = !!own.high; // on the hills everything here is drawn at its height over the sea
   const lift = real ? Object.assign((x, y) => own.high(x, y) - 8.6, own) : own, over = (m) => { if (real) m.userData.hill = 'level 0.'; return m; };
   // Snow on what is level, for the map from above; the walk mode has its own on the same things (shade.js) and then this rests.
-  const frost = { value: 0 }; let white = () => 0; const cold = (m) => { /*hill:level*/ m.onBeforeCompile = (s) => { s.uniforms.uFrost = frost; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFrost;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFrost=normal.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFrost; uniform float uFrost;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),uFrost*smoothstep(.45,.8,vFrost));'); }; m.customProgramCacheKey = () => 'frost'; return m; };
+  const frost = { value: 0 }; let white = () => 0; const cold = (m) => { /*hill:level*/ m.onBeforeCompile = (s) => { s.uniforms.uFrost = frost; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFrost;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFrost=normal.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFrost; uniform float uFrost;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),uFrost*smoothstep(.45,.8,vFrost));'); airIn(s); }; m.customProgramCacheKey = () => 'frost'; return m; };
+  const far = (m) => { /*hill:level*/ m.onBeforeCompile = airIn; m.customProgramCacheKey = () => 'far'; return m; }; // the air of the map, src/air.js
   const steel = cold(over(new THREE.MeshStandardMaterial({ color: 0x4f6b5c, roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide, vertexColors: true })));
   // decks: polygons extruded downwards
   const pos = [], nor = [], col = [], idx = [];
@@ -64,7 +66,7 @@ export function createStructure({ data, net, env }) {
   const g = packed(pos, nor, col, idx);
   const deck = new THREE.Mesh(g, steel); deck.frustumCulled = false;
   const C = data.columns.filter((_, i, a) => !hangs(a[i & ~1], a[i | 1])), cg = new THREE.BoxGeometry(0.55, 0.55, TOP - 0.6); cg.translate(0, 0, (TOP - 0.6) / 2);
-  const cm = new THREE.InstancedMesh(cg, over(new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 })), C.length / 2), m = new THREE.Matrix4();
+  const cm = new THREE.InstancedMesh(cg, far(over(new THREE.MeshStandardMaterial({ color: 0x3f5a4c, roughness: 0.8, metalness: 0.2 }))), C.length / 2), m = new THREE.Matrix4();
   const foot = (x, y) => (real ? lift.ground(x, y) - 1.2 : 0), tall = (x, y) => 1 + (lift(x, y) - foot(x, y)) / (TOP - 0.6);
   for (let i = 0; i < C.length; i += 2) cm.setMatrixAt(i / 2, m.makeScale(1, 1, tall(C[i], C[i + 1])).setPosition(C[i], C[i + 1], foot(C[i], C[i + 1])));
   cm.frustumCulled = false;
@@ -82,7 +84,7 @@ export function createStructure({ data, net, env }) {
     }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setIndex(ix); return q;
   };
-  const railM = over(new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, color: 0xb9c0c6, side: THREE.DoubleSide })), bedM = over(new THREE.MeshBasicMaterial({ color: 0x6d655c, side: THREE.DoubleSide }));
+  const railM = far(over(new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, color: 0xb9c0c6, side: THREE.DoubleSide }))), bedM = far(over(new THREE.MeshBasicMaterial({ color: 0x6d655c, side: THREE.DoubleSide })));
   const rails = new THREE.Group();
   for (const [k, z] of [['bridge', TOP + 0.22], ['surface', 0.35]]) {
     if (k === 'surface') { const b = new THREE.Mesh(ribbon(data.tracks[k], 0.18, 1.5, [0]), bedM); b.frustumCulled = false; rails.add(b); }

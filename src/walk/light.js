@@ -8,15 +8,11 @@ import { lift } from './gfx/heavens.js';
 import { lookUp } from './lamps.js';
 import { daytime } from './daytime.js';
 import { toLocal } from '../geo.js';
+import { airFor, glowOf } from '../air.js';
+export { airFor };
 
 const RAD = Math.PI / 180, { max, min, cos, sin, abs, exp, sqrt, round, atan2, hypot, PI } = Math, step = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 const MID = toLocal(-73.9835, 40.7562), OUT = 26; // Midtown, the brightest place of the region; seconds between two skies while nothing moves
-const dice = (n) => { const h = Math.imul(n ^ 0x5bd1e995, 2654435761) >>> 0; return ((h ^ (h >>> 13)) % 9973) / 9973; };
-/** The air of the moment. clear: how many times farther one sees than on an average day (a wet July afternoon .55, a winter day after rain 1.7) | mist: 0..1, a thin layer over water, lawns and streets on calm mornings, thickest at sunrise and burnt off two hours later | dust: what shines gold against a low sun. */
-export function airFor(t, alt, az, w, o = {}) {
-  const day = Math.floor((t - 9 * 3600000) / 86400000), summer = 0.5 + 0.5 * cos(((day - 196.5) / 365.25) * 2 * PI), r = dice(day), damp = w.damp === undefined ? min(1, 0.25 + 0.5 * summer + 0.35 * (r - 0.4)) : max(0, min(1.15, 0.12 + 0.034 * max(0, (w.temp ?? 10) - 2) * w.damp ** 0.6 + 0.6 * (w.damp - 0.6) + 0.45 * (w.haze || 0))), east = step(-0.1, 0.25, cos(az)), wet = (w.wet || 0) * (1 - (w.rain || 0)) * (1 - (w.white || 0)); // the day begins at four in the morning
-  o.clear = (1.45 - 0.9 * damp) * (1 + 0.25 * step(0, 0.6, wet)) * (1 - 0.18 * step(20, 2, alt)); o.mist = east * step(-11, -1, alt) * step(13, 3, alt) * step(0.42, 0.75, dice(day * 7 + 3) + 0.25 * damp) * (1 - (w.rain || 0)) * (1 - (w.snow || 0)) * (1 - 0.6 * step(0.5, 0.95, w.cloud || 0)); o.dust = (0.65 + 0.9 * damp) * (1 - 0.6 * step(0, 0.6, wet)); return o;
-}
 /**
  * env: as in env.js; weather: { cloud, white }; sky: walk/sky.js; open(up, down): takes the light of the open sky and of the ground.
  * L (the light the renderer keeps): s: what skyOf() gave last, open: the opening for a sunny street, key: changes with the light, high: the sun (or the moon) as the clouds see it, also below the horizon.
@@ -35,7 +31,7 @@ export function createLight({ env = shared, weather, sky, open, canyon = null, L
   }
   /** The sky of now: two to four milliseconds. */
   function look() {
-    const alt = env.altDeg, m = env.moon, c = weather.cloud; o.az = env.az; o.moon.alt = m.alt / RAD; o.moon.az = m.az; o.moon.lux = m.alt > 0 ? moonLux(o.moon.alt, m.k) : 0; const dx = MID[0] - eye.x, dy = MID[1] - eye.y, d = hypot(dx, dy); o.town.az = atan2(dy, dx); o.town.k = 1.5 * step(600, 3500, d) * exp(-d / 16000); o.white = weather.white;
+    const alt = env.altDeg, m = env.moon, c = weather.cloud; o.az = env.az; o.moon.alt = m.alt / RAD; o.moon.az = m.az; o.moon.lux = m.alt > 0 ? moonLux(o.moon.alt, m.k) : 0; const dx = MID[0] - eye.x, dy = MID[1] - eye.y, d = hypot(dx, dy); o.town.az = atan2(dy, dx); o.town.k = glowOf(d); o.white = weather.white;
     const T = (L.s = skyOf(alt, c, o)), up = max(0, s.z); moonE = T.moon; share = T.share; Object.assign(at, { alt, az: env.az, cloud: c, white: weather.white, t: env.t, tz: o.town.az }); sky.set(T, c, up, weather.white); for (let i = 0; i < 3; i++) G[i] = [0.17, 0.165, 0.16][i] * (T.sun[i] * up + T.E[i]); open(T.E, G);
     L.open = 6 / max(0.12, T.sun[1] * (0.5 * up + 0.3 * sqrt(1 - up * up) * min(1, max(0, alt / 6))) + T.E[1]); // the opening that shows sunny concrete at three quarters of white
     const n = T.w, row = (T.h / 2 + 5) * n * 4; let r = 0, g = 0, b = 0; for (let i = 0; i < n; i += 4) { const q = row + i * 4; r += min(T.data[q], 2); g += min(T.data[q + 1], 2); b += min(T.data[q + 2], 2); } const k = 4 / n; env.fogColor.setRGB(r * k, g * k, b * k);

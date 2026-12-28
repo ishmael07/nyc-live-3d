@@ -2,6 +2,7 @@
 //   const K = createKerbs({ U, defines, add, hq });  K.fill(tile, data)  K.show(tile, ...)  K.drop(tile)
 import * as THREE from 'three';
 import { COMMON } from './shaders.js';
+import { airy, GLSL_FAR } from '../air.js';
 
 // ---------------------------------------------------------------- GLSL
 /** The shapes a crown can have, by species (src/walk/wear.js): how much it narrows to the top (minus: to the foot), and at which part of the height it begins. */
@@ -37,7 +38,7 @@ void main(){
   if(uOpacity<.99&&h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.)>uOpacity*1.2) discard;
   float nl=max(dot(N,uSun)*.72+.28,0.), sh=mix(.30,1.,shadowAt(vW+uSun*3.+vec3(0.,0.,1.5),.0015));
   vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.32+.40*N.z)+vec3(1.,.87,.70)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
-  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
 // A bare tree: two pictures of its branches that cross, and one from above, so that thousands of fine twigs cost six triangles
@@ -60,7 +61,7 @@ void main(){
 export const BARE_FS = /* glsl */ `
 varying vec3 vW; varying vec2 vUv; varying vec4 vCoat; varying float vA, vS; uniform sampler2D uTwigs; uniform float uOpacity; uniform vec4 uLit, uCover;
 void main(){
-  float t=texture2D(uTwigs,vUv).r, a=clamp(t*(1.-.45*smoothstep(60.,400.,distance(uEye,vW))),0.,.62)*vA*uOpacity; if(a<.02) discard; float dist=distance(uEye,vW);
+  float t=texture2D(uTwigs,vUv).r, a=clamp(t*(1.-.45*smoothstep(60.,400.,distance(uEye,vW))),0.,.62)*vA*uOpacity; if(a<.02) discard;
   vec3 alb=mix(vec3(.060,.049,.040),vec3(.105,.090,.075),vS); alb=mix(alb,vec3(.74,.74,.74),uCover.x*.62); alb=mix(alb,alb*.6,uCover.y);
 #ifdef HQ
   float sh=mix(.35,1.,shadowAt(vW+uSun*4.,.0015));
@@ -68,7 +69,7 @@ void main(){
   float sh=.85; // a phone: twigs do not ask whether a house stands before the sun
 #endif
   vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.45+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
-  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,a);
+  gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
 /** The bodies of the fleet, as they can be told apart from above: length, width, height, where the hood ends | where the cabin begins behind, how high its windows start, how much its roof is drawn in at the front and behind (src/walk/cars/table.js). */
@@ -79,7 +80,7 @@ export const PAINT = [0xb2b6b8, 0x9a9fa3, 0x84898d, 0x6b7074, 0x55595e, 0x3a3e43
 const CAR_LIGHT = /* glsl */ `float nl=max(dot(N,uSun),0.), sh=nl>0.?shadowAt(vW+N*.4,.0008):0.; vec3 sky=mix(uFog,uSky,smoothstep(0.,.6,R.z));
   vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.40:.18);
   vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+vec3(1.,.87,.70)*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
-  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col*uOpacity,1.);
+  gl_FragColor=vec4(col*uOpacity,1.);
   #include <colorspace_fragment>
 `;
 export const CAR_VS = /* glsl */ `
@@ -100,7 +101,7 @@ void main(){
 ${CAR_LIGHT}}`;
 // The light of the lamps: a pool on the ground, and the lamp itself as one sees it from far off. inst.z: 0 a side street, 1 a wide one, 2 a park; behind the point: how many others stand around it
 export const GLOW_VS = /* glsl */ `
-attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform float uGrowL; uniform vec4 uLit; uniform vec3 uEye;
+attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform float uGrowL; uniform vec4 uLit; uniform vec3 uEye; ${GLSL_FAR}
 void main(){
   q=position.xy; float k=inst.z, crowd=k<2.5?fract(k+.01)-.01:0., park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
 #ifdef POOL
@@ -113,7 +114,7 @@ void main(){
   vec3 p=o+vec3(position.xy*r,.12);
   /*hill:drape*/gl_Position=projectionMatrix*vec4(p,1.);
 #else
-  vec3 p=o+vec3(0.,0.,mix(mix(8.2,9.4,wide),4.2,park)*uGrowL); float d=distance(p,uEye); vec3 V=(uEye-p)/d, x=normalize(cross(vec3(0.,0.,1.),V)), y=cross(V,x); float r=max(.55,d*.0021); vA=uLit.x*min(1.,900./d+.18); p+=(x*position.x+y*position.y)*r;
+  vec3 p=o+vec3(0.,0.,mix(mix(8.2,9.4,wide),4.2,park)*uGrowL); float d=distance(p,uEye); vec3 V=(uEye-p)/d, x=normalize(cross(vec3(0.,0.,1.),V)), y=cross(V,x); float r=max(.55,d*.0021); vA=uLit.x*min(1.,900./d+.18)*(1.-.75*airTo(p-uEye).a); /* a lamp shines through more air than a wall */ p+=(x*position.x+y*position.y)*r;
   /*hill:stand*/gl_Position=projectionMatrix*vec4(p,1.);
 #endif
   if(vA<.004) gl_Position=vec4(2.,2.,2.,1.);
@@ -127,7 +128,7 @@ export const GLOW_FS = /* glsl */ `varying vec2 q; varying vec3 vC; varying floa
 }`;
 export const POST_VS = /* glsl */ `attribute vec3 inst; attribute float part; varying vec3 vN; varying float vZ; uniform float uGrowL; uniform vec3 uEye; varying vec3 vW;
 void main(){ float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park), h=mix(mix(8.2,9.4,wide),4.2,park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.), p=position; float d=distance(o,uEye), w=max(.09,d*.00055); p.xy*=w; p.z*=h*uGrowL; vN=normal; vZ=position.z; vW=o+p; /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.); }`;
-export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ float dist=distance(uEye,vW); vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*vec3(1.,.87,.70)*.25); gl_FragColor=vec4(mix(col,uFog,haze(dist)),1.);
+export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*vec3(1.,.87,.70)*.25); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
 
@@ -190,11 +191,11 @@ export function carGeometry() {
 export function createKerbs({ U, defines, group, shadowScene, add, hq }) {
   const near = hq ? 1 : 0.45, own = { uTwigs: { value: null }, uGrowL: { value: 1 }, uCarNear: { value: new THREE.Vector3(1e9, 0, 0) }, uBody: { value: BODIES.flatMap((b) => [new THREE.Vector4(...b.slice(0, 4)), new THREE.Vector4(...b.slice(4))]) }, uPaint: { value: PAINT.map((c) => { const k = new THREE.Color(c); return new THREE.Vector3(k.r, k.g, k.b); }) } }, uniforms = { ...U, ...own }, D2 = THREE.DoubleSide; if (typeof document !== 'undefined') own.uTwigs.value = twigTexture();
   const M = (vertexShader, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, defines: { ...defines, ...(o.defines || {}) }, vertexShader, fragmentShader, ...Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'defines')) });
-  const mat = {
-    tree: M(TREE_VS, COMMON + TREE_FS), bare: M(BARE_VS, COMMON + BARE_FS, { transparent: true, depthWrite: false, side: D2 }),
-    shade: M(TREE_VS, TREE_DEPTH_FS, { side: D2, colorWrite: false }), car: M(CAR_VS, COMMON + CAR_FS), near: M(CARN_VS, COMMON + CARN_FS, { side: D2 }), trim: M(CARN_VS, COMMON + CARN_FS, { side: D2, vertexColors: true, defines: { TRIM: 1 } }),
+  const air = (f) => airy(COMMON + f, 'vW-uEye'), mat = {
+    tree: M(TREE_VS, air(TREE_FS)), bare: M(BARE_VS, air(BARE_FS), { transparent: true, depthWrite: false, side: D2 }),
+    shade: M(TREE_VS, TREE_DEPTH_FS, { side: D2, colorWrite: false }), car: M(CAR_VS, air(CAR_FS)), near: M(CARN_VS, air(CARN_FS), { side: D2 }), trim: M(CARN_VS, air(CARN_FS), { side: D2, vertexColors: true, defines: { TRIM: 1 } }),
     pool: M(GLOW_VS, GLOW_FS, { defines: { POOL: 1 }, side: D2, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), // the light falls on what is there: asphalt, stripes, grass
-    lamp: M(GLOW_VS, GLOW_FS, { transparent: true, side: D2, depthWrite: false, blending: THREE.AdditiveBlending }), post: M(POST_VS, COMMON + POST_FS, { side: D2 }),
+    lamp: M(GLOW_VS, GLOW_FS, { transparent: true, side: D2, depthWrite: false, blending: THREE.AdditiveBlending }), post: M(POST_VS, air(POST_FS), { side: D2 }),
   };
   const quad = geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3]), post = geo([-1, 0, 0, 1, 0, 0, 1, 0, 1, -1, 0, 1, 0, -1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7], { normal: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] });
   const G = { fine: treeGeometry(hq ? 1 : 0), mid: treeGeometry(0), speck: treeGeometry(-1), bare: bareGeometry(), flat: bareGeometry(), car: carGeometry(), quad, post, pool: geo([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]) }, rounds = hq ? G.pool : G.quad; // a phone paints one round below each lamp, a little brighter

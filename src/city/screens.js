@@ -2,6 +2,7 @@
 //   const S = createScreens({ U, defines, add, group, hq, pool });  S.update(on, zoom, eye, renderer, repaint)
 import * as THREE from 'three';
 import { COMMON } from './shaders.js';
+import { airy } from '../air.js';
 import DATA from './screens.json' with { type: 'json' };
 
 const AT = [-480, 2000], PICS = DATA.pictures, NEWS = PICS.length - 4; // the middle of the square; the last four are bands of running news
@@ -36,7 +37,7 @@ void main(){
     }
     float px=max(fwidth(vQ.x)*vK.x,.01); c*=smoothstep(-px,px,min(e.x,e.y)-.10); col=max(c,vec3(.006))*mix(1.02,1.30,night)+.015*night;
   }
-  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
 
@@ -49,7 +50,7 @@ function shape() {
 export function createScreens({ U, defines, add, group, hq, pool = null }) {
   const g = shape(), L = DATA.rows, set = (name, n, f) => { const a = new Float32Array(L.length * n); L.forEach((q, i) => a.set(f(q), i * n)); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, n)); }, c = new THREE.Color(), rgb = (s) => { c.set(s); return [c.r, c.g, c.b]; };
   set('aP', 4, (q) => q.slice(0, 4)); set('aQ', 4, (q) => [q[4], q[5], q[6], q[11] < NEWS ? 0 : 1]); set('aU', 4, (q) => q.slice(7, 11)); set('aR', 4, (q) => PICS[q[11]].slice(2)); set('aC', 3, (q) => rgb(PICS[q[11]][0])); set('aI', 3, (q) => rgb(PICS[q[11]][1])); set('aW', 3, (q) => q.slice(12, 15)); g.instanceCount = L.length;
-  const V = Object.assign(Object.create(null), U, { uSheet: { value: null }, uSheetK: { value: 0 }, uRise: { value: 1 } }), mat = new THREE.ShaderMaterial({ uniforms: V, defines, vertexShader: SCREEN_VS, fragmentShader: COMMON + SCREEN_FS, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const V = Object.assign(Object.create(null), U, { uSheet: { value: null }, uSheetK: { value: 0 }, uRise: { value: 1 } }), mat = new THREE.ShaderMaterial({ uniforms: V, defines, vertexShader: SCREEN_VS, fragmentShader: airy(COMMON + SCREEN_FS, 'vW-uEye'), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const m = add(new THREE.Mesh(g, mat), group, 11); let asked = false, glow = null;
   if (hq && pool) { const q = new THREE.InstancedBufferGeometry(), a = []; q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); const G = glows(); for (const p of G) a.push(p[0], p[1], packed(p.slice(3))); q.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(a), 3)); q.instanceCount = G.length; glow = add(new THREE.Mesh(q, pool), group, -989); } // in front of every group of them, in their own colour
   return {

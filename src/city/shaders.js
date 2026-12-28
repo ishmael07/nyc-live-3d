@@ -1,5 +1,6 @@
-// GLSL shared by buildings, trees and the ground overlay (shadows + haze).
+// GLSL shared by buildings, trees and the ground overlay (shadows). The air before them all comes from src/air.js, which lays it over what a shader has finished.
 import { GLSL_CUT } from '../walk/gfx/cut.js';
+import { GLSL_FAR } from '../air.js';
 /** The tint of the glass of a tower, one for every house: on the map, and on the towers of the near view as long as one looks at them from above. */
 export const GLSL_TINT = /* glsl */ `vec3 tintOf(float h){ vec3 c=h<.34?vec3(.84,.98,1.10):h<.56?vec3(1.02,1.01,.99):h<.72?vec3(.80,1.04,.93):h<.87?vec3(1.18,.96,.74):vec3(.55,.58,.62); return c*(.80+.38*fract(h*37.)); }`;
 /** The lamps of the rooms at home, from amber to kitchen white: on the map, and in the near view from above. */
@@ -13,7 +14,7 @@ vec2 burns(vec2 id, float seed, float share){ float f=id.y+floor(seed*97.)*64.+.
   return vec2(all*step(r,.94)*(.7+.3*r)+some*step(r,.86)*(.4+.6*r)+(1.-all-some)*step(r,share*.10)*.5,mix(nlh(vec2(floor(g*71.),f)),.45+.5*nlh(vec2(seed*61.,7.)),max(all,.5))); }`;
 export const COMMON = /* glsl */ `
 uniform vec3 uEye, uSun, uSunCol, uSky, uGround, uFog;
-uniform vec4 uFogK;      // start, 1/scale, ambient intensity, night
+uniform vec4 uFogK;      // -, -, ambient intensity, night
 uniform mat4 uShadowM;
 uniform vec4 uShadowK;   // centre x, centre y, radius, strength
 uniform float uLow;      // how low the sun stands by day, 0..1: what it does not reach is lit by the blue sky alone
@@ -21,7 +22,6 @@ uniform highp sampler2DShadow uShadow, uShadow0;
 uniform mat4 uShadowM0; uniform vec4 uShadowK0; uniform float uShadowMix;
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y); }
-float haze(float d){ float t=max(0.,(d-uFogK.x)*uFogK.y); return 1.-exp(-t*sqrt(t)); }
 float shadowIn(highp sampler2DShadow S, mat4 M, vec4 K, vec3 w, float bias){
   float e=max(abs(w.x-K.x),abs(w.y-K.y))/K.z, open=mix(1.,smoothstep(4.,46.,w.z),uLow); /* beyond the picture of the shadows a low sun reaches the upper floors only */ if(e>1.) return open;
   vec3 s=(M*vec4(w,1.)).xyz*.5+.5; s.z-=bias; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return open;
@@ -254,25 +254,24 @@ void main(){
   if(st==9.||st==8.||st==2.) emi+=night*vC*vec3(1.,.9,.74)*.55*smoothstep(225.,300.,vTop)*smoothstep(vTop-75.,vTop,vW.z);
   col+=spec*sh*uSunCol*pow(max(dot(R,uSun),0.),90.)*1.1;
   col*=1.+.12*(1.-night); col+=emi; col=min(col,vec3(.62))+.38*(1.-exp(min(vec3(.62)-col,vec3(0.))*2.63)); // what is very bright runs softly into white and keeps its shape
-  col=mix(col,uFog,haze(dist));
   float a=uOpacity*vFade; if(a<.999){ float rim=pow(1.-abs(dot(N,V)),2.); a=mix(clamp(a*(.75+.9*rim+(N.z>.6?.25:0.)),0.,1.),a,smoothstep(.3,1.,a)); }
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
 
-export const GROUND_VS = /* glsl */ `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; /*hill:drape*/gl_Position=projectionMatrix*w; }`;
+export const GROUND_VS = /* glsl */ `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; /*hill:drape*/gl_Position=projectionMatrix*w; gl_Position.z=0.; }`; // the far end of the map's picture lies a few miles off when one looks flat over the city: the sheet, which asks no depth, goes on to the horizon
 export const GROUND_FS = /* glsl */ `
-varying vec3 vW; uniform sampler2D uWater; uniform vec4 uWaterB, uCover;
+varying vec3 vW; uniform sampler2D uWater; uniform vec4 uWaterB, uCover; ${GLSL_FAR}
 void main(){
-  float s=(1.-shadowAt(vW,.0004))*uShadowK.w, f=haze(distance(uEye,vW));
+  float s=(1.-shadowAt(vW,.0004))*uShadowK.w; vec4 air=airTo(vW-uEye);
   vec2 t=vec2(vW.x-uWaterB.x,uWaterB.y-vW.y)/uWaterB.zw; if(t.x>0.&&t.y>0.&&t.x<1.&&t.y<1.) s*=1.-.72*smoothstep(-6.,22.,(texture2D(uWater,t).r-.502)*510.);   // water hardly shows shadows
   float dn=distance(uEye,vW); if(dn<130.) s=max(0.,s+(vnoise(vW.xy*17.)*.45+vnoise(vW.xy*5.)*.25+vnoise(vW.xy*.7)*.3-.36)*.2*(1.-smoothstep(25.,130.,dn))); // worn pavement under your feet
 #ifdef HQ
   float far=1.-smoothstep(350.,1500.,dn); if(far>0.) s=clamp(s+far*(.17*vnoise(vW.xy*.09)+.13*vnoise(vW.xy*.47+7.)*(1.-smoothstep(150.,600.,dn))-.10)*(1.-.5*uFogK.w),0.,1.); // no lawn, yard or street is one flat colour: worn spots, patches of asphalt, damp corners
 #endif
-  // premultiplied: shadow first, haze on top of it
-  float white=min(uCover.x*1.5,1.); s*=1.-.26*white; vec4 c=vec4(mix(mix(vec3(.05,.07,.12),vec3(.07,.13,.23),uLow),mix(vec3(.14,.17,.22),vec3(.13,.18,.29),uLow),white)*s,s); /* snow in the shade is light and blue, as near the ground */ vec4 e=linearToOutputTexel(vec4(uFog,1.));
-  gl_FragColor=vec4(c.rgb*(1.-f)+e.rgb*f, c.a*(1.-f)+f);
+  // premultiplied: shadow first, the air on top of it
+  float white=min(uCover.x*1.5,1.); s*=1.-.26*white; vec4 c=vec4(mix(mix(vec3(.05,.07,.12),vec3(.07,.13,.23),uLow),mix(vec3(.14,.17,.22),vec3(.13,.18,.29),uLow),white)*s,s); /* snow in the shade is light and blue, as near the ground */
+  gl_FragColor=vec4(c.rgb*(1.-air.a)+air.rgb*air.a, c.a*(1.-air.a)+air.a);
 }`;
 
 export const TWIG_VS = /* glsl */ `
@@ -293,6 +292,6 @@ void main(){
   vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.))); alb=mix(alb,vec3(.74),uCover.x*(.25+.45*max(N.z,0.)));
   float sh=mix(.3,1.,shadowAt(vW+uSun*4.,.0015));
   vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.87,.70)*night*.3*exp(-vW.z/8.));
-  col=mix(col,uFog,haze(dist)); gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;

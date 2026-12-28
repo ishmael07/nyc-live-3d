@@ -3,6 +3,7 @@
 //   iC: line colour + share underground             iD: bullet layer, text layer, vehicle number, livery / seed
 // WALK = on foot, see hero-material.js
 import * as THREE from 'three';
+import { AIR, airy } from '../air.js';
 import { M, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
 import { ADS_U, POSTER_GLSL } from './ads.js';
@@ -233,7 +234,7 @@ export function sharedUniforms(textTexture, bulletTex) {
   return {
     uVP: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() },
     uSunDir: { value: new THREE.Vector3(0.4, -0.5, 0.75) }, uSun: { value: new THREE.Color(2.4, 2.3, 2.2) }, uSky: { value: new THREE.Color(1, 1.1, 1.3) }, uGround: { value: new THREE.Color(0.35, 0.33, 0.3) },
-    uNight: { value: 0 }, uTime: { value: 0 }, uGhost: { value: 0.86 }, uPlane: { value: 0 }, uText: { value: textTexture }, uBullets: { value: bulletTex },
+    uNight: { value: 0 }, uTime: { value: 0 }, uGhost: { value: 0.86 }, uPlane: { value: 0 }, uText: { value: textTexture }, uBullets: { value: bulletTex }, ...AIR,
   };
 }
 export function setEnv(u, env) {
@@ -249,10 +250,11 @@ export function classUniforms(shared, look) {
   return { ...shared, uBox: { value: new THREE.Vector4(...look.box) }, uSeatA: { value: col3(look.seatA) }, uSeatB: { value: col3(look.seatB) }, uSign: { value: col3(look.sign ?? '#ffffff') },
     uLed: { value: look.led ? 1 : 0 }, uBus: { value: look.bus ? 1 : 0 }, uLen: { value: look.len ?? 12 }, uXoff: { value: look.xoff ?? 0 }, uBaked: { value: null }, uFace: { value: look.face ?? 0 }, uWave: { value: new THREE.Vector4(...(look.wave ?? [0, 0, 1.3, 1.2])) }, uAds: ADS_U };
 }
+const AIRY = airy(FRAG, '-vV'); // the air of the map lies over the finished train; on foot it is laid over the whole picture
 export function vehicleMaterial(uniforms, mode) {
   const ghost = mode === 'ghost', bake = mode === 'bake';
   return new THREE.ShaderMaterial({
-    uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: ghost ? { GHOST: 1 } : bake ? { BAKE: 1 } : {},
+    uniforms, vertexShader: VERT, fragmentShader: AIRY, defines: ghost ? { GHOST: 1 } : bake ? { BAKE: 1 } : {},
     transparent: ghost, depthWrite: true, side: bake ? THREE.DoubleSide : THREE.FrontSide,
   });
 }

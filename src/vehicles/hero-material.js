@@ -4,6 +4,7 @@
 //   iE = trains: doors right, doors left, wheel angle, metres travelled ; buses: doors, front wheels' angle (front part) or bend at the joint (rear part), wheel angle, metres travelled
 //   iF = who sits and stands inside, one bit per place (two times 24), text of the sign inside a bus, bell rung
 import * as THREE from 'three';
+import { airy } from '../air.js';
 import { M, H, KIND, DIGIT0 } from './ids.js';
 import { FRONT_GLSL } from './fronts.js';
 import { requestModel } from './models.js';
@@ -437,8 +438,9 @@ export function heroUniforms(base, h) {
   return { ...base, uDim: { value: new THREE.Vector4(...h.dim) }, uIn: { value: new THREE.Vector4(h.inn[0], h.inn[1], h.inn[2], h.inn[3] ?? h.xin[1]) }, uFolk: { value: folk }, uFolkN: { value: Math.min(48, h.folk?.length ?? 0) }, uXin: { value: new THREE.Vector2(...h.xin) }, uHoles: { value: holes }, uHoleN: { value: Math.min(16, h.holes.length) },
     uBelly: { value: h.belly }, uDoorTop: { value: h.doorTop }, uFace: { value: h.face ?? 0 }, uSideLed: { value: h.sideLed ?? 1 }, uRoom: { value: new THREE.Vector4(...(h.room ?? [0, 0, 0, 0])) }, uWall: { value: new THREE.Vector3(...(h.wall ?? [0.8, 0.8, 0.8])) }, uDoors: { value: new THREE.Vector3(...(h.doors ?? [100, 50, 0])) }, uNoise: { value: noiseTexture() }, uAds: { value: adsTexture() } };
 }
+const AIRY = airy(FRAG, '-vV', true);
 export function heroMaterial(uniforms, glass, lite = false) { // lite = fewer reflection samples, for phones
-  const o = { uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(glass && { GLASS: 1 }), ...(lite && { LITE: 1 }) }, side: THREE.DoubleSide };
+  const o = { uniforms, vertexShader: VERT, fragmentShader: AIRY, defines: { ...(glass && { GLASS: 1 }), ...(lite && { LITE: 1 }) }, side: THREE.DoubleSide };
   if (glass) Object.assign(o, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
   return new THREE.ShaderMaterial(o);
 }
