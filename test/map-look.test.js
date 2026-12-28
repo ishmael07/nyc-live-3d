@@ -12,6 +12,18 @@ test('the panes of a tower mirror a sky and a city, and what is finer than a pix
   const f = S.BUILD_FS; assert.ok(f.includes('refl=outlook(N,reflect(-V,N)') && !/\bshd\b/.test(f), 'no loose dashes in place of a mirror'); const o = /vec3 outlook\([\s\S]*?\n\}/.exec(f)[0], low = o.replace(/#ifdef HQ[\s\S]*?#endif/g, '');
   assert.ok(o.split('fwidth(').length > 3 && !/fwidth|h12\(|vnoise\(/.test(low), 'a weak phone gets the slope of the sky alone'); assert.ok(!/texture|texelFetch/.test(o), 'no picture is read for it'); assert.match(f, /calm=1\.-smoothstep\([^;]+max\(px\/l,pz\/t\)/, 'the panes hang less crooked the smaller they get');
 });
+test('a tower of glass is a body: the side in the sun is brighter than the one in the shade, and shadows lie on it', () => { // it had one tone all round, and before the river one seemed to look through it
+  const f = S.BUILD_FS, g = /vec3 glass=tint\*light[^;]*;/.exec(f)?.[0] || ''; assert.match(g, /\+uSunCol\*max\(dot\(N,uSun\),0\.\)\*sh\*\.3183\*coat\*\(1\.-night\)\*mix\(vec3\(\.14\),vC\*\.34,\.5\)/, 'the sun itself, behind the shadows');
+  const [, share] = /return mix\(c,air,(\.\d+)-/.exec(f); assert.ok(+share <= 0.3, `${share} of every pane is the bare sky, whatever stands before it`); const snow = +/vec3 roof=mix\([^;]*vec3\((\.\d+)\),uCover\.x\)/.exec(f)[1]; assert.ok(snow <= 0.5, 'white roofs in the panes do not look like roofs behind them');
+});
+test('behind glass live people too: their lamps have the colours of all the others, and from afar the house is as bright as from close by', () => {
+  const f = S.BUILD_FS, [, a, b, c, d, far] = /share\)\*\((\.\d+)\+(\.\d+)\*h\*h\)\*\(1\.-(\.\d+)\*step\((\.\d+),fract\(h\*57\.3\)\)\),share\*(\.\d+),/.exec(f).map(Number); let sum = 0; for (let i = 0; i < 1e4; i++) { const h = (i + 0.5) / 1e4; sum += (a + b * h * h) * (1 - c * ((h * 57.3) % 1 >= d)); }
+  assert.ok(Math.abs(sum / 1e4 - far) < 0.02, `${(sum / 1e4).toFixed(3)} against ${far}`); assert.match(f, /:mix\(bulb\(h12\(id\*vec2\(3\.1,5\.7\)\+vSeed\),fract\(h\*31\.7\)\),MEAN,/);
+});
+test('a phone does not reckon what it does not show: no lit rooms by day, no light of the great screens', () => {
+  const f = S.BUILD_FS, cut = (t, hq) => { let on = [true]; return t.split('\n').filter((l) => { const m = /^#(ifdef|ifndef|else|endif)\s*(\w*)/.exec(l.trim()); if (!m) return on.every(Boolean); if (m[1] === 'endif') on.pop(); else if (m[1] === 'else') on.push(!on.pop()); else on.push(m[2] !== 'HQ' || (m[1] === 'ifdef') === hq); return false; }).join('\n'); };
+  assert.ok(cut(f, true).includes('screenLight(uGlowA,N)') && !cut(f, false).includes('screenLight(uGlowA,N)')); assert.match(f, /if\(night>\.01\)\{ float sd=\(vSeed\+128\.\)\/255\., t2=/);
+});
 test('where many lamps stand around a crossing the ground is not burnt white', () => {
   const at = [[0, 0], [14, 0], [0, 14], [14, 14], [-8, 7], [22, 7], [7, -9], [7, 23]], L = K.thin(new Float32Array([...at.flatMap(([x, y], i) => [x, y, i % 2]), 300, 300, 1, 330, 300, 2])), of = (i) => ((L[i * 3 + 2] + 0.01) % 1) - 0.01, KIND = [[20, 0.58], [23, 0.52], [12, 0.46]];
   for (let i = 0; i < 8; i++) assert.equal(Math.floor(L[i * 3 + 2]), i % 2, 'a lamp stays of its kind'); assert.ok(of(8) < 1e-6 && of(9) < 1e-6 && of(0) > 0.1 && Math.max(...[...L].filter((_, i) => i % 3 === 2).map((v) => v % 1)) < 0.45);
