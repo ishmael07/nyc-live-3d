@@ -274,6 +274,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
     float f=floor((p.y-y1)/t)+1., fy=f<.5?up:y1+(f-1.)*t, g=y1-up, cov=0., tr=0., sh=1.; vec2 q=vec2(0.), wh=vec2(1.), id=vec2(0.); f=max(f,0.); int sash=int(vD.z&15u), lint=int((vD.z>>4u)&3u); float rv=by(vC.w,3)/200.; bool shopz=gr>0&&gr<4&&p.y<y1&&!side; float nf=floor(vW.z/256.), nb=vW.z-nf*256.;
     if(slot==15&&!shopz&&p.y>=y1-.01){ glassWall(p,aw,vW.w,v,N,T,B,float((vE.x>>8u)&255u)*.005); return; }
     if(slot==15&&p.y<y1&&(!shopz||p.y>3.75)&&int(vA.x>>24u)==7){ cladding(p,aw,N,T,B,seed); return; }
+    if(side&&uHi.x>.5&&!gStack&&p.y>=y1-.01&&int(vA.x>>24u)==7&&(vD.z>>26u&3u)!=0u){ gE=volE(vWpos,N); glassWall(p,aw,par?0.:vW.w,v,N,T,B,0.); return; } // seen from above the narrow walls of a notch and the one towards the neighbour have the same storeys of panes as the front, as on the map
     float iron=0., face=0., jamb=0., dark=0., bend=0., dent=0., po=float((vE.x>>8u)&255u)*.005; vec3 L=vec3(0.); // seen here: the front of a pier, its side; its shadow; roundness of a column; a spandrel
     if(!shopz&&!gStack&&(fl&2)==0&&gr<5){
       float unit=max(vW.w,.5), u=mod(p.x,unit), i=nb<1.5?0.:clamp(floor((u-vW.x)/max(vW.y,.01)+.5),0.,nb-1.), cx=nb<1.5?unit*.5:vW.x+i*vW.y, bay=nb<1.5?unit:vW.y; wh=vec2(by(vC.w,0),by(vC.w,1))/50.; float sill=by(vC.w,2)/100.; id=vec2(floor(p.x/unit)*nb+i,f); if((vD.z&128u)!=0u) wh.x*=mod(i,2.)>.5?.45:1.; if(side) wh.x=min(wh.x,1.);

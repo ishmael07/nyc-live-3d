@@ -1,0 +1,9 @@
+// The narrow walls between two fronts of a glass tower, seen from above (src/walk/city/material.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+test('from above the narrow walls of a glass tower have its storeys of panes, on foot they stay as they are', () => {
+  const m = read('walk/city/material.js'), line = m.split('\n').find((l) => l.includes('if(side&&uHi.x>.5')); assert.ok(line, 'the rule'); assert.match(line, /if\(side&&uHi\.x>\.5&&!gStack&&p\.y>=y1-\.01&&int\(vA\.x>>24u\)==7&&\(vD\.z>>26u&3u\)!=0u\)\{ gE=volE\(vWpos,N\); glassWall\(p,aw,par\?0\.:vW\.w,v,N,T,B,0\.\); return; \}/); assert.ok(m.indexOf(line) < m.indexOf('cladding(p,aw,N,T,B,seed); return; } /* seen from above'), 'before the bare panels');
+});
