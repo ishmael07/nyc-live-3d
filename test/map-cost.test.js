@@ -22,3 +22,8 @@ test('seen from the north the cells of a tile are drawn from north to south, see
   const src = /function nearFirst\(g, t\) \{.*\}/.exec(city); assert.ok(src, 'nearFirst'); const run = (y) => { const g = { groups: [1, 2, 3] }; new Function('spot', 'g', 't', `${src[0]}; nearFirst(g, t);`)([0, 0, 0, y], g, { cy: 100 }); return g.groups; };
   assert.deepEqual(run(50), [1, 2, 3]); assert.deepEqual(run(150), [3, 2, 1]);
 });
+test('the layers of one file follow each other: each change of file costs a mask of every tile in the picture', async () => {
+  const was = globalThis.document; globalThis.document = { baseURI: 'http://localhost/' }; try {
+    const { buildStyle } = await import('../src/city/style.js'), { env } = await import('../src/env.js'), L = buildStyle(env).layers.filter((l) => l.type === 'fill' || l.type === 'line').map((l) => l.source), turns = L.filter((s, i) => s !== L[i - 1]); assert.deepEqual(turns, ['far', 'city']);
+  } finally { if (was === undefined) delete globalThis.document; else globalThis.document = was; }
+});

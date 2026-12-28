@@ -100,8 +100,8 @@ export function buildStyle(env, opts = {}) {
     layers: [
       { id: 'background', type: 'background', paint: PAINT.background(env) },
       { id: 'aerial', type: 'raster', source: 'aerial', maxzoom: 16.8, paint: { 'raster-fade-duration': 200, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 15, 1, 16.7, 0], ...PAINT.aerial(env) } },
+      { id: 'far-water', type: 'fill', source: 'far', paint: PAINT['far-water'](env) }, // before all that comes from the city's own file: MapLibre draws a mask of every tile each time the file changes from one layer to the next, and between two of its layers that was two fifths of all masks
       L('land', 'fill', 'land', { filter: not(is('k', 'pier')), layout: { 'fill-sort-key': ['coalesce', ['get', 'o'], 0] }, paint: { 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.6, 0, 14.6, 1] } }),
-      { id: 'far-water', type: 'fill', source: 'far', paint: PAINT['far-water'](env) },
       L('water', 'fill', 'water'),
       L('water-edge', 'line', 'water', { min: 12, filter: is('k', 'salt', 'fresh'), paint: { 'line-width': metres(3, { 12: 0.5, 15: 0.8 }), 'line-blur': 1 } }),
       L('stream', 'line', 'waterline', { filter: is('k', 'stream'), min: 13, paint: { 'line-width': metres(4) } }),
