@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decks } from '../src/city/spans.js';
 import { central } from '../src/walk/levels/central.js';
-const { hills } = await import('../src/height.js'), { parse, whole, createNet } = await import('../src/walk/levels/net.js'), { truly } = await import('../src/walk/levels/index.js'), { Bag, build, stations, shelf, promenadeAt, behindWall } = await import('../src/walk/levels/shape.js');
+const { hills } = await import('../src/height.js'), { parse, whole, createNet } = await import('../src/walk/levels/net.js'), { truly, besides } = await import('../src/walk/levels/index.js'), { Bag, build, stations, shelf, promenadeAt, behindWall } = await import('../src/walk/levels/shape.js');
 let b = readFileSync(new URL('../public/data/walk/levels.bin', import.meta.url)); if (b[0] === 31) b = gunzipSync(b); const E = await truly(whole(await parse(new Uint8Array(b).buffer), decks(), central())), up = E.filter((e) => shelf(e) === 'up'), at = (q, o) => [q.x + q.uy * o, q.y - q.ux * o]; await hills.around(-1520, -4850, 1000);
 test('no trench between the slab and the gardens', () => {
   let n = 0; for (const e of up) for (const q of behindWall(stations(e, 0, e.len, 4)).slice(1, -1)) for (let o = 16; o <= 26; o += 1) { const [x, y] = at(q, o), d = hills.true(x, y) - promenadeAt(q); assert.ok(abs(d) < 1.2, `${o.toFixed(0)} m behind the roadway at ${q.x.toFixed(0)}, ${q.y.toFixed(0)}: ${d.toFixed(1)} m`); n++; } assert.ok(n > 1000);
@@ -22,4 +22,8 @@ test('one walks from the gardens to the railing on the level, and not over it; F
 const { max } = Math;
 test('the slab reaches the ground behind it', () => {
   for (const e of up) { const bags = { road: new Bag(), deep: new Bag(), lights: [], shafts: [] }; const T = behindWall(stations(e, 0, e.len, 10)).slice(1, -1); build(bags, e, 0, e.len, true, false); const P = bags.road.p, N = P.length / 3; for (const q of T) { let far = -1e9; for (let i = 0; i < N; i++) { const x = P[i * 3] - q.x, y = P[i * 3 + 1] - q.y; if (abs(x * q.ux + y * q.uy) < 6) far = max(far, x * q.uy - y * q.ux); } assert.ok(far > 15.5 && far < 17, `${far}`); } }
+});
+test('no rock of the bank under it breaks through the slab', async () => {
+  const net = await createNet(E), open = besides(() => 1, () => net), later = besides(() => 1, () => null); assert.equal(besides(() => 1, () => null)(0, 0), 1); for (const e of up) for (const q of behindWall(stations(e, 0, e.len, 10)).slice(1, -1)) { for (let o = -2; o < 18; o += 2) assert.equal(open(...at(q, o)), 0, `${o}`); assert.equal(open(...at(q, 24)), 1); assert.equal(later(...at(q, 10)), null); }
+  const { ledge, LEDGE } = await import('../src/walk/climb/shape.js'), o = [0, 0], h = 3.4; let n = 0; for (const e of up) for (const q of behindWall(stations(e, 0, e.len, 2)).slice(5, -5)) for (let u = 9; u < 16; u++) { const [x, y] = at(q, u), s = Math.hypot(hills.h(x + h, y) - hills.h(x - h, y), hills.h(x, y + h) - hills.h(x, y - h)) / (2 * h); if (s > LEDGE * 0.8) { ledge(x, y, s, open(x, y), o); assert.ok(o[0] < 0.02 && o[1] < 0.01, `${o}`); n++; } } assert.ok(n > 50, `${n}`);
 });
