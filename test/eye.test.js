@@ -91,3 +91,7 @@ test('round the corner of a house with the keys alone, at a walk and at a run: t
     if (process.env.SHOW) console.log(fps, run, off, side, D, most.toFixed(1), through, near.toFixed(2)); if (most > (run ? 22 : 16) || through || near < 0.12) bad.push(`${fps} a second, ${run ? 'run' : 'walk'}, ${off} m from the wall, view ${D} m: ${most.toFixed(1)} m a second, ${through} times through the wall, ${near.toFixed(2)} m from it`); }
   assert.deepEqual(bad, []);
 });
+test('at the foot of the stairs up to the elevated (125 St) the lens does not stand between their sides', async () => {
+  const { createSight } = await import('../src/walk/eye.js'), none = { around: () => [] }, up = [1811.1, 8436, 4.3, 3], sight = createSight({ streets: none, traffic: () => [], ups: [up] }), E = createEye(), a = Math.atan2(156, 76), p = { x: 1811.2, y: 8438.1, z: 0.15, h: 1.4, lagX: 0, lagY: 0, yaw: a, pitch: 0, D: 4.15 }; let R; for (let i = 0; i < 90; i++) R = E.update(DT, { height: () => 0.15, clear: sight.clear, things: sight.things }, p);
+  const b = { x: up[0] + cos(up[2]) * 5.6, y: up[1] + sin(up[2]) * 5.6, h: up[2], l: 11.2, w: 1.95 }; assert.ok(!inBox(b, R.x, R.y, 0.1), `${R.x.toFixed(1)}, ${R.y.toFixed(1)}`); assert.ok(R.gap > 0.6, `${R.gap}`);
+});
