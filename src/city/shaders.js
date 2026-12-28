@@ -1,6 +1,7 @@
 // GLSL shared by buildings, trees and the ground overlay (shadows). The air before them all comes from src/air.js, which lays it over what a shader has finished.
 import { GLSL_CUT } from '../walk/gfx/cut.js';
 import { GLSL_FAR } from '../air.js';
+import { GLSL_LAMP } from './lamp.js';
 /** The tint of the glass of a tower, one for every house: on the map, and on the towers of the near view as long as one looks at them from above. */
 export const GLSL_TINT = /* glsl */ `vec3 tintOf(float h){ vec3 c=h<.34?vec3(.84,.98,1.10):h<.56?vec3(1.02,1.01,.99):h<.72?vec3(.80,1.04,.93):h<.87?vec3(1.18,.96,.74):vec3(.55,.58,.62); return c*(.80+.38*fract(h*37.)); }`;
 /** The lamps of the rooms at home, from amber to kitchen white: on the map, and in the near view from above. */
@@ -220,12 +221,12 @@ void main(){
 #ifdef HOMES
   { light*=1.-uFogK.w*(N.z>.5?.40:.84); light+=uLit.z*vec3(1.,.90,.80)*(N.z>.5?.94:mix(.07,.34,smoothstep(0.,40.,vW.z))); night=uLit.x; // the glow of the city from its own sky
   }
-  float lampK=uLit.y>.004?uLit.y*(1.-(mod(vSide,2.)*.78+floor(vSide/2.)*.90)) /* the lamps stand in the street: little of them gets into the yards */*(.30+1.30*smoothstep(.25,.85,vnoise(vW.xy*.055))):0.; vec3 lamp=vec3(0.); if(lampK>0.) lamp=vec3(1.,.87,.70)*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.));
+  float lampK=uLit.y>.004?uLit.y*(1.-(mod(vSide,2.)*.78+floor(vSide/2.)*.90)) /* the lamps stand in the street: little of them gets into the yards */*(.30+1.30*smoothstep(.25,.85,vnoise(vW.xy*.055))):0.; vec3 lamp=vec3(0.); if(lampK>0.) lamp=${GLSL_LAMP}*lampK*(.40*exp(-max(vW.z,0.)/5.)+.06*exp(-max(vW.z,0.)/28.));
 #ifdef HQ
   if(uLit.y>.01&&abs(vW.x+480.)<300.&&abs(vW.y-2000.)<460.) lamp+=uLit.y*.62*(screenLight(uGlowA,N)+screenLight(uGlowB,N)+screenLight(uGlowC,N)); // twelve lamps for every pixel: not on a phone, which has no coloured pools on the ground either
 #endif
 #else
-  vec3 lamp=vec3(1.,.87,.70)*night*.3*exp(-max(vW.z,0.)/8.);
+  vec3 lamp=${GLSL_LAMP}*night*.3*exp(-max(vW.z,0.)/8.);
 #endif
   vec3 alb=vC, emi=vec3(0.), col; float spec=0.;
   vec3 R=reflect(-V,N); float fres=pow(1.-max(dot(N,V),0.),4.);
@@ -291,7 +292,7 @@ void main(){
   float night=uFogK.w, dist=distance(uEye,vW); vec3 N=normalize(vT*vSide+vV*sqrt(max(0.,1.-vSide*vSide)));
   vec3 alb=mix(vec3(.13,.108,.088),vec3(.2,.17,.14),fract(vS*.31))*(.8+.4*vnoise(vec2(vSide*2.+vS,vW.z*9.))); alb=mix(alb,vec3(.74),uCover.x*(.25+.45*max(N.z,0.)));
   float sh=mix(.3,1.,shadowAt(vW+uSun*4.,.0015));
-  vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+vec3(1.,.87,.70)*night*.3*exp(-vW.z/8.));
+  vec3 col=alb*(uSunCol*max(dot(N,uSun),0.)*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+${GLSL_LAMP}*night*.3*exp(-vW.z/8.));
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;

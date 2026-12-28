@@ -1,6 +1,7 @@
 // MapLibre style for the 2D ground of the city. Colours come from env (see ../env.js): day, golden hour, night.
 import { tileProtocol } from './source.js';
 import { MERC_PER_M } from '../geo.js';
+import { SHOWN } from './lamp.js';
 import { year } from '../year.js';
 
 export const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>, <a href="https://opendata.cityofnewyork.us" target="_blank">NYC Open Data</a>, roofs: <a href="https://coast.noaa.gov/digitalcoast/" target="_blank">NYC lidar 2017, NOAA Digital Coast</a>';
@@ -33,7 +34,7 @@ function tint(k, env, a) {
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(HARD.has(k) ? c.map((v) => v * (1 - 0.18 * white)) : c, [229, 229, 228], (SNOW[k] ?? 0.9) * white); // cleared asphalt is wet and dark
   if (CLEARED.has(k)) { c = c.map((v) => v * (1 - 0.42 * white)); if (lies.bloom) c = over(c, [0.2, 0.2, 0.197], lies.bloom); if (lies.rags) c = over(c, lies.tone, lies.rags * 0.7); /* the rest are the rags themselves, a layer of its own */ } else if (k === 'shovelled' && white) c = over(c.map((v) => v * (1 - 0.24 * white)), lies.path.way, lies.path.share); else if (k === 'rags' && white) c = over(c, lies.tone, 1);
   c = lerp(c, [c[0] * 0.90, c[1] * 0.80, c[2] * 0.80], g); // a sun three degrees high gives level ground little: snow in it 197, 173, 168 of 255 (gfx/atmo.js and film.js)
-  const lamp = (LAMPLIT[k] || 0) * (k === 'sidewalk' || k === 'shovelled' || k === 'plaza' ? 1 + white : 1) /* snow under the lamps: on foot two bright bands along every street */, dark = CLEARED.has(k) ? 1 : 1 + 0.14 * white, air = CLEARED.has(k) ? 1 - 0.42 * white : 1, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11 * air) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5 * air) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10 * air) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
+  const lamp = (LAMPLIT[k] || 0) * (k === 'sidewalk' || k === 'shovelled' || k === 'plaza' ? 1 + white : 1) /* snow under the lamps: on foot two bright bands along every street */, dark = CLEARED.has(k) ? 1 : 1 + 0.14 * white, air = CLEARED.has(k) ? 1 - 0.42 * white : 1, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11 * air) * dark, (c[1] * (0.19 + 0.16 * SHOWN[1] * lamp) + 10.5 * air) * dark, (c[2] * (0.19 + 0.16 * SHOWN[2] * lamp) + 10 * air) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(c, n, env.night), a);
 }
 /** How bright the roadways and the sidewalks of the map are painted now, 0 to 1 in linear numbers (near/ground.js). */
@@ -60,7 +61,7 @@ const roadColor = (e) => ['case', HWY, tint('highway', e), MAJOR, tint('asphalt'
 // every environment dependent paint property lives here, so buildStyle and applyEnv cannot drift apart
 const label = (e, a = 1) => css(lerp([255, 255, 255], [226, 230, 240], e.night), a);
 const halo = (e, a = 0.75) => css(lerp([44, 48, 54], [6, 9, 16], e.night), a);
-const glow = (e, a) => css([255, 222, 184], a * e.night);
+const glow = (e, a) => css(SHOWN.map((v) => v * 255), a * e.night);
 const PAINT = {
   background: (e) => ({ 'background-color': ['interpolate', ['linear'], ['zoom'], 11, tint('suburb', e), 13.5, tint('ground', e)] }),
   land: (e) => ({ 'fill-color': landColor(e) }), pier: (e) => ({ 'fill-color': tint('pier', e) }),

@@ -2,6 +2,7 @@
 //   const K = createKerbs({ U, defines, add, hq });  K.fill(tile, data)  K.show(tile, ...)  K.drop(tile)
 import * as THREE from 'three';
 import { COMMON } from './shaders.js';
+import { GLSL_LAMP, GLSL_WIDE } from './lamp.js';
 import { airy, GLSL_FAR } from '../air.js';
 
 // ---------------------------------------------------------------- GLSL
@@ -37,7 +38,7 @@ void main(){
   }
   if(uOpacity<.99&&h12(floor(vW.xy*2.6)+floor(vW.z*2.6)*17.)>uOpacity*1.2) discard;
   float nl=max(dot(N,uSun)*.72+.28,0.), sh=mix(.30,1.,shadowAt(vW+uSun*3.+vec3(0.,0.,1.5),.0015));
-  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.32+.40*N.z)+vec3(1.,.87,.70)*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
+  vec3 col=alb*(uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.32+.40*N.z)+${GLSL_LAMP}*uLit.y*(.10+.30*max(-N.z,0.))*exp(-vW.z/9.));
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
@@ -68,7 +69,7 @@ void main(){
 #else
   float sh=.85; // a phone: twigs do not ask whether a house stands before the sun
 #endif
-  vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.45+vec3(1.,.87,.70)*uLit.y*.34*exp(-vW.z/8.));
+  vec3 col=alb*(uSunCol*(.34+.22*uSun.z)*sh*.3183+mix(uGround,uSky,.7)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*.45+${GLSL_LAMP}*uLit.y*.34*exp(-vW.z/8.));
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
 }`;
@@ -78,8 +79,8 @@ export const BODIES = [[4.9, 1.86, 1.45, 0.98, -1.75, 0.94, 0.95, 0.62], [4.62, 
 export const PAINT = [0xb2b6b8, 0x9a9fa3, 0x84898d, 0x6b7074, 0x55595e, 0x3a3e43, 0x26292e, 0x15161a, 0xe3e4e3, 0xd4d6d6, 0x11203f, 0x1c3154, 0x16294a, 0x233c59, 0x5a7288, 0x7c1a1c, 0x55141a, 0x8f1216, 0x2c3b34, 0x3d4a4c, 0x3b4a30, 0x6a5e4f, 0x7d7362, 0x3f2f26, 0xb8501a, 0xd2ab1c, 0x2f8a3c, 0x3d2450, 0xdcdcd9, 0x0b0c0d, 0xf5ad05, 0x7fb539];
 /** What light does to a car, near and far: it asks for alb, N, R, fres, dist, top (it looks up) and gl (glass). */
 const CAR_LIGHT = /* glsl */ `float nl=max(dot(N,uSun),0.), sh=nl>0.?shadowAt(vW+N*.4,.0008):0.; vec3 sky=mix(uFog,uSky,smoothstep(0.,.6,R.z));
-  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.40:.18);
-  vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+vec3(1.,.87,.70)*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
+  vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+${GLSL_LAMP}*uLit.y*(top?.40:.18);
+  vec3 col=alb*L+sky*(gl>.5?.22+.6*fres:(top?.07:.05)+.35*fres)*(R.z>0.?1.:.25)+${GLSL_LAMP}*uLit.y*(top?.035:.012); col+=uSunCol*sh*pow(max(dot(R,uSun),0.),60.)*.5*(1.-uCover.x);
   gl_FragColor=vec4(col*uOpacity,1.);
   #include <colorspace_fragment>
 `;
@@ -103,7 +104,7 @@ ${CAR_LIGHT}}`;
 export const GLOW_VS = /* glsl */ `
 attribute vec3 inst; varying vec2 q; varying vec3 vC; varying float vA; uniform float uGrowL; uniform vec4 uLit; uniform vec3 uEye; ${GLSL_FAR}
 void main(){
-  q=position.xy; float k=inst.z, crowd=k<2.5?fract(k+.01)-.01:0., park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(vec3(1.,.87,.70),vec3(1.,.93,.82),wide),vec3(1.,.85,.66),park);
+  q=position.xy; float k=inst.z, crowd=k<2.5?fract(k+.01)-.01:0., park=step(1.5,k), wide=step(.5,k)*(1.-park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.); vC=mix(mix(${GLSL_LAMP},${GLSL_WIDE},wide),vec3(1.,.85,.66),park);
 #ifdef POOL
   float r=mix(mix(20.,23.,wide),12.,park)*(position.z>.5?.45:1.); vA=uLit.y*mix(mix(.58,.52,wide),.46,park)*(position.z>.5?1.2:1.); // they run into each other along the street, as on foot // two rounds, one in the other: as much again falls right below the lamp, where snow and road are bright
 #ifndef HQ
@@ -123,12 +124,12 @@ export const GLOW_FS = /* glsl */ `varying vec2 q; varying vec3 vC; varying floa
 #ifdef POOL
   float k=(1.-r*r); k*=k; gl_FragColor=vec4(vC*k*vA,1.);
 #else
-  float k=smoothstep(.42,.12,r)+.30*(1.-r)*(1.-r); gl_FragColor=vec4(mix(vC,vec3(1.,.93,.82),smoothstep(.4,.1,r))*k*vA,1.);
+  float k=smoothstep(.42,.12,r)+.30*(1.-r)*(1.-r); gl_FragColor=vec4(mix(vC,${GLSL_WIDE},smoothstep(.4,.1,r))*k*vA,1.);
 #endif
 }`;
 export const POST_VS = /* glsl */ `attribute vec3 inst; attribute float part; varying vec3 vN; varying float vZ; uniform float uGrowL; uniform vec3 uEye; varying vec3 vW;
 void main(){ float k=inst.z, park=step(1.5,k), wide=step(.5,k)*(1.-park), h=mix(mix(8.2,9.4,wide),4.2,park); vec3 o=vec3(inst.xy+modelMatrix[3].xy,0.), p=position; float d=distance(o,uEye), w=max(.09,d*.00055); p.xy*=w; p.z*=h*uGrowL; vN=normal; vZ=position.z; vW=o+p; /*hill:stand*/gl_Position=projectionMatrix*vec4(vW,1.); }`;
-export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*vec3(1.,.87,.70)*.25); gl_FragColor=vec4(col,1.);
+export const POST_FS = /* glsl */ `varying vec3 vN, vW; varying float vZ; uniform vec4 uLit; void main(){ vec3 col=vec3(.10,.105,.10)*(uSunCol*max(dot(vN,uSun),0.)*.3183+mix(uGround,uSky,.5)*uFogK.z*.3183+uLit.y*${GLSL_LAMP}*.25); gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
 
