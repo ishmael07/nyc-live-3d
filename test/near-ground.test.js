@@ -19,6 +19,11 @@ test('it is painted anew in one of ten pictures while one moves, every two secon
   play(G, P, land, 400, eye(60), true, 100); assert.ok(G.count >= 36 && G.count <= 42, `${G.count}`); const c = G.count; play(G, P, land, 600, eye(60), false, 7000); assert.ok(G.count - c >= 5 && G.count - c <= 7, `${G.count - c} in ten seconds`); assert.ok(LAID.uPicK.value.x > 0.99);
   G.off(); assert.equal(LAID.uPicK.value.x, 0, 'nothing of it on foot'); const d = G.count; assert.equal(play(G, P, land, 200, eye(0), true, 2e4), 0, 'straight from above'); assert.equal(G.count, d); assert.equal(RARE.move, 10); G.drop(); assert.equal(LAID.uPic.value, LAID.none);
 });
+test('on the hills the plate stays plain: there the ground of the map is baked into pictures that are kept', async () => {
+  const { hills } = await import('../src/height.js'), was = hills.on, land = groundOf(order, 'scene3d', (id) => LAYERS[id]), G = createGround(), { P } = canvas();
+  try { hills.on = true; assert.equal(play(G, P, land, 60, eye(60), true, 0), 0); assert.equal(G.count, 0); assert.equal(LAID.uPicK.value.x, 0); } finally { hills.on = was; }
+  play(G, P, land, 3, eye(60), true, 2000); assert.equal(G.count, 1, 'without hills it comes'); G.drop();
+});
 test('how far one sees', () => { assert.equal(farthest(eye(80), 3000, -2000), Infinity); const d = farthest(eye(0, 230), 3000, -2000); assert.ok(d > 140 && d < 160, `${d}`); });
 test('roadway and sidewalk of the map come out as bright as those of the walk, by day, at golden hour, at night and in snow', () => {
   for (const e of [env, { night: 0, golden: 1 }, { night: 1, golden: 0 }]) for (const white of [0, 1]) { setGroundCover(white, 0); const [r, s] = groundTone(e), [k, R, p] = toneOf([r, s], 0, white), to = (l) => R * (l / k) ** p; assert.ok(Math.abs(to(r) - (white ? 0.067 : 0.108)) < 1e-4); if (s > r * 1.15) assert.ok(Math.abs(to(s) - (white ? 0.72 : 0.27)) < 0.09, `${JSON.stringify(e)} ${white}: ${to(s)}`); } setGroundCover(0, 0);
