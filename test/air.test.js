@@ -18,7 +18,7 @@ const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} is 
 /** The picture of the map D metres from its middle, `pitch` degrees from straight down; at(d, z, s): the share of the air before a point d metres away and z metres high, s: the cosine between the look and the light. */
 function look(D, pitch, alt = 30, w = {}, town = [0, 0]) {
   const eye = D * Math.cos((pitch * Math.PI) / 180), u = A.forMap({ t: NOON, alt, az: -2.4, weather: { ...DRY, ...w }, eye: [0, 0, eye], D, town }), k = u.uAirK.value, h = u.uAirH.value;
-  return { u, eye, at: (d, z = 20, s = 0) => { const t = Math.max(d - k[0], 0) * k[1]; return k[3] * (1 - Math.exp(-(A.thick(t) + t * s ** 3 * k[2]) * (h[0] + h[1] * (z - eye)))); } };
+  return { u, eye, at: (d, z = 20, s = 0) => { const t = Math.max(d - k[0], 0) * k[1]; return 1 - Math.exp(-(A.thick(t) + (t * s ** 3 * k[2]) / (1 + 6 * t)) * (h[0] + h[1] * (z - eye))); } };
 }
 
 test('the walk and the map reckon with the same numbers', () => {
@@ -43,8 +43,8 @@ test('everything the map draws stands in it', () => {
   for (const f of ['shaders', 'kerbs', 'screens']) assert.ok(!/haze\(/.test(read(`city/${f}.js`)), `${f}: the old haze is gone`);
 });
 test('on foot, where JOIN lays it over the picture, no material does it a second time', () => {
-  const f = A.airy('uniform float a;\nvoid main(){ gl_FragColor=vec4(a);\n#include <colorspace_fragment>\n}', 'v'), guard = '#if !defined(WALK) && !defined(OUT2_OFF) && !defined(FINE) && !defined(BAKE)'; assert.equal(f.split(guard).length, 3); assert.ok(f.indexOf(guard) < f.indexOf('uniform vec4 uAirK')); const v = read('walk/view.js'); assert.match(v, /if \(off\) \(mt\.defines \|\|= \{\}\)\.OUT2_OFF = 1/); assert.match(v, /if \(!low\) \(mt\.defines \|\|= \{\}\)\.FINE/);
-  assert.ok(look(300, 70).u.uAirK.value[3] === 1 && A.forMap({ t: NOON, alt: 30, az: 0, weather: DRY, eye: [0, 0, 90], D: 260, on: false }).uAirK.value[3] === 0);
+  const f = A.airy('uniform float a;\nvoid main(){ gl_FragColor=vec4(a);\n#include <colorspace_fragment>\n}', 'v'), guard = '#if !defined(WALK) && !defined(OUT2_OFF) && !defined(FINE) && !defined(BAKE)'; assert.equal(f.split(guard).length, 3); assert.ok(f.indexOf(guard) < f.indexOf('uniform vec4 uAirH')); const v = read('walk/view.js'); assert.match(v, /if \(off\) \(mt\.defines \|\|= \{\}\)\.OUT2_OFF = 1/); assert.match(v, /if \(!low\) \(mt\.defines \|\|= \{\}\)\.FINE/);
+  assert.ok(look(300, 70).u.uAirH.value[0] > 0); assert.deepEqual(A.forMap({ t: NOON, alt: 30, az: 0, weather: DRY, eye: [0, 0, 90], D: 260, on: false }).uAirH.value.slice(0, 2), [0, 0], 'none beside the photographed city');
 });
 test('straight from above there is hardly any, flat over the city what is near stays clear and what is far pales', () => {
   for (const D of [260, 733, 2074, 5866, 23000]) assert.ok(look(D, 0).at(D) < 0.05, `from ${D} m above: ${look(D, 0).at(D)}`);
@@ -55,7 +55,7 @@ test('where the near view takes over it is as thick as there', () => { // the fi
   for (const w of [{}, { rain: 0.5, cloud: 1 }]) { const q = look(300, 66, 30, w), thin = A.airFor(NOON, 30, -2.4, { ...DRY, ...w }), h = A.hazeOf({ ...DRY, ...w }, thin, 0); for (const d of [200, 400, 900, 1600]) { const t = Math.max(0, d - h.from) * h.k, z0 = q.eye, r = (A.rise(20, h.high) - A.rise(z0, h.high)) / (20 - z0); near(q.at(d), 1 - Math.exp(-A.DEEP * A.thick(t) * r), 0.03, `${d} m`); } }
 });
 test('golden towards the sun, thicker in rain, snow and fog, but no city drowns in it', () => {
-  const C = look(300, 70, 3).u.uAirS.value.slice(), blue = look(300, 70, 40).u.uAirC.value.slice(); assert.ok(C[0] > C[2] + 0.2, 'golden'); assert.ok(blue[2] > blue[0] + 0.04, 'bluish by day'); const e = look(300, 70, 3); assert.ok(e.at(600, 20, 1) > e.at(600, 20, 0) + 0.25, 'the sun shines in the dust');
+  const C = look(300, 70, 3).u.uAirS.value.slice(), blue = look(300, 70, 40).u.uAirC.value.slice(); assert.ok(C[0] > C[2] + 0.2, 'golden'); assert.ok(blue[2] > blue[0] + 0.04, 'bluish by day'); const e = look(300, 70, 3); assert.ok(e.at(600, 20, 1) > e.at(600, 20, 0) + 0.2, 'the sun shines in the dust'); for (const D of [1040, 2074]) { const q = look(D, 72, 3).at(4500, 150, 1); assert.ok(q > 0.35 && q < 0.82, `Midtown from Astoria before the evening sun: ${q}`); }
   const dry = look(1400, 60).at(3500); for (const w of [{ rain: 0.7, cloud: 1 }, { snow: 0.8, cloud: 1 }, { fog: 1, cloud: 1 }]) { const q = look(1400, 60, 30, w); assert.ok(q.at(3500) > dry + 0.15); assert.ok(q.at(1400) < 0.6 && q.at(1400, 200) < 0.65, `the middle of the picture: ${q.at(1400)}`); assert.ok(look(1400, 0, 30, w).at(1400) < 0.2); } assert.ok(look(280, 60, 30, { fog: 1, cloud: 1 }).at(280) > 0.8, 'near the ground fog is fog');
 });
 test('at night the glow stands over Midtown', () => {

@@ -24,11 +24,11 @@ export const GLSL_AIR = 'float rise(float z, vec3 H){ float u=clamp(z-H.y,0.,H.z
 export const rise = (z, H) => { const u = max(0, min(H[2], z - H[1])); return z + H[0] * ((u * u * 0.5) / H[2] + max(z - H[1] - H[2], 0)); };
 export const thick = (t) => t * sqrt(t) + t * 0.35;
 
-/** For the materials of the map. uAirK: start, 1/scale, the sun in the dust on such a scale, 1 while there is air | uAirH: how thick it is between the eye and a point: at the height of the eye, per metre above it; the direction of the light in it, east and north | uAirC, uAirS: its colour beside that light and towards it, as on the screen.
+/** For the materials of the map. uAirK: start, 1/scale, the sun in the dust on such a scale: fully lit dust soon shines no brighter, so that a skyline before the low sun stays a skyline | uAirH: how thick it is between the eye and a point: at the height of the eye, per metre above it, both 0 where there is no air; the direction of the light in it, east and north | uAirC, uAirS: its colour beside that light and towards it, as on the screen.
  *  airTo: colour and share of the air before a point, v: from the eye to it. */
-export const GLSL_FAR = `uniform vec4 uAirK, uAirH; uniform vec3 uAirC, uAirS; ${GLSL_AIR.slice(GLSL_AIR.indexOf('float thick'))}
-vec4 airTo(vec3 v){ float d=length(v), t=max(d-uAirK.x,0.)*uAirK.y, s=max(dot(v.xy,uAirH.zw),0.)/d; s*=s*s; return vec4(mix(uAirC,uAirS,s),uAirK.w-uAirK.w*exp(-(thick(t)+t*s*uAirK.z)*(uAirH.x+uAirH.y*v.z))); }`;
-export const AIR = { uAirK: { value: [1e5, 1e-5, 0, 0] }, uAirH: { value: [1, 0, 1, 0] }, uAirC: { value: [0.7, 0.75, 0.8] }, uAirS: { value: [0.7, 0.75, 0.8] }, uAirU: { value: [0.6, 0.7, 0.8] }, uAirT: { value: [0.4, 0.55, 0.75, 2.5] }, uAirE: { value: [0, 0, 0] } }; // uAirU, uAirT: the sky above it, for city/horizon.js, and how soon the light in the air is left behind on the way up; uAirE: the eye, for whoever does not know it
+export const GLSL_FAR = `uniform vec4 uAirH; uniform vec3 uAirK, uAirC, uAirS; ${GLSL_AIR.slice(GLSL_AIR.indexOf('float thick'))}
+vec4 airTo(vec3 v){ float d=length(v), t=max(d-uAirK.x,0.)*uAirK.y, s=max(dot(v.xy,uAirH.zw),0.)/d; s*=s*s; return vec4(mix(uAirC,uAirS,s),1.-exp(-(thick(t)+t*s*uAirK.z/(1.+6.*t))*(uAirH.x+uAirH.y*v.z))); }`;
+export const AIR = { uAirK: { value: [1e5, 1e-5, 0] }, uAirH: { value: [0, 0, 1, 0] }, uAirC: { value: [0.7, 0.75, 0.8] }, uAirS: { value: [0.7, 0.75, 0.8] }, uAirU: { value: [0.6, 0.7, 0.8] }, uAirT: { value: [0.4, 0.55, 0.75, 2.5] }, uAirE: { value: [0, 0, 0] } }; // uAirU, uAirT: the sky above it, for city/horizon.js, and how soon the light in the air is left behind on the way up; uAirE: the eye, for whoever does not know it
 /** Gives a finished shader of the map the air. v: the way from the eye to the point, as its shader knows it; thin: its colour is laid on multiplied by its own share already, like glass. On foot, where JOIN lays the air over everything, the same material goes without: every one that walk/view.js has fitted wears one of these three words. */
 export function airy(frag, v, thin = false) {
   const end = '#include <colorspace_fragment>', at = frag.search(/void\s+main\s*\(/); if (at < 0 || !frag.includes(end)) throw new Error('air: a shader without an end');
@@ -53,10 +53,10 @@ const H = { high: [0, 0, 500] }, L = {};
  *  Near the ground they are those of the walk. The higher one flies, the later the haze begins, as in a photograph from the air: what the picture is about stands clear before what is far. In thick weather the middle of the picture never drowns altogether. */
 export function forMap({ t, alt, az, weather: w, eye, D, town = [0, 0], on = true }, u = AIR) {
   const golden = unit(1 - abs(alt - 3) / 11), thin = airFor(t, alt, az, w, L), h = hazeOf(w, thin, golden, H), K = u.uAirK.value, G = u.uAirH.value, z0 = max(0, eye[2]), up = (z) => rise(min(z, TOP), h.high), dense = (z) => (abs(z - z0) < 1 ? up(z0 + 1) - up(z0) : (up(z) - up(z0)) / (z - z0));
-  K[0] = h.from + 0.75 * max(0, D - 300); K[1] = h.k; K[2] = alt > -2.2 && w.cloud < 0.97 ? (GOLD * h.dust * step(-2.2, 0, alt)) / h.k / DEEP : 0; K[3] = on ? 1 : 0;
+  K[0] = h.from + 0.75 * max(0, D - 300); K[1] = h.k; K[2] = alt > -2.2 && w.cloud < 0.97 ? (GOLD * h.dust * step(-2.2, 0, alt) * min(1, (300 / D) ** 0.7)) / h.k / DEEP : 0;
   const a = dense(0), b = dense(250), flat = 1 - (z0 / max(D, z0, 1)) ** 2, most = ((0.12 + 0.6 * flat) * max(1, (420 / D) ** 5)) / DEEP, mid = thick(max(0, D - K[0]) * h.k) * a; G[1] = ((b - a) / 250) * DEEP; G[0] = a * DEEP + G[1] * z0;
   if (mid > most) { let x = max(0, D - K[0]) * h.k; const aim = most / a; for (let i = 0; i < 8; i++) x = max(1e-4, x - (thick(x) - aim) / (1.5 * sqrt(x) + 0.35)); const s = x / (max(0, D - K[0]) * h.k); K[1] *= s; K[2] /= s; /* the dust is not what the fog is made of: a metre of air keeps its share */ }
   const c = at(alt), night = step(-8, -11, alt), late = step(-11, -14, alt), d = hypot(...town), glow = (min(1.5, glowOf(d)) / 1.5) * late * (1 - h.even), e = h.even; if (late > 0 && d > 1) { G[2] = town[0] / d; G[3] = town[1] / d; } else { G[2] = cos(az); G[3] = sin(az); }
-  u.uAirT.value[3] = lerp(2.5, 9, late);
+  if (!on) G[0] = G[1] = 0; u.uAirT.value[3] = lerp(2.5, 9, late);
   for (let j = 0; j < 3; j++) { u.uAirE.value[j] = eye[j]; const m = c(4, j), side = c(0, j), sun = lerp(lerp(c(1, j), side, night), TOWN[j] / 255, glow); u.uAirC.value[j] = lerp(side, m, e); u.uAirS.value[j] = lerp(sun, m, e); u.uAirU.value[j] = lerp(c(2, j), m, e); u.uAirT.value[j] = lerp(c(3, j), m, e); } return u;
 }
