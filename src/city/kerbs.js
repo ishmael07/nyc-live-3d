@@ -73,8 +73,8 @@ void main(){
 }`;
 /** The bodies of the fleet, as they can be told apart from above: length, width, height, where the hood ends | where the cabin begins behind, how high its windows start, how much its roof is drawn in at the front and behind (src/walk/cars/table.js). */
 export const BODIES = [[4.9, 1.86, 1.45, 0.98, -1.75, 0.94, 0.95, 0.62], [4.62, 1.86, 1.68, 1.1, -2.1, 1.04, 0.78, 0.36], [5.38, 2.05, 1.95, 1.3, -2.5, 1.18, 0.66, 0.3], [5.9, 2, 2.52, 1.95, -2.9, 1.3, 0.75, 0.1], [5.92, 2.06, 1.95, 1.15, -0.75, 1.15, 0.7, 0.2], [3.85, 1.72, 1.42, 0.85, -1.75, 0.9, 0.7, 0.4], [4.6, 1.86, 1.7, 1.1, -2.1, 1.04, 0.78, 0.36], [5.03, 2.0, 1.76, 1.15, -2.2, 1.08, 0.75, 0.35]];
-/** TINT of src/walk/cars.js, then white, black, the yellow of the taxis, the green of the others. */
-export const PAINT = [0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x26292e, 0x55595e, 0x84898d, 0x9a9fa3, 0xb2b6b8, 0x6b7074, 0x0b0c0d, 0x101113, 0x15161a, 0x0b0c0d, 0x0b0c0d, 0xd4d6d6, 0xe3e4e3, 0xdcdcd9, 0xe3e4e3, 0x11203f, 0x233c59, 0x1c3154, 0x5a7288, 0x55141a, 0x7c1a1c, 0x2c3b34, 0xdcdcd9, 0x0b0c0d, 0xf5ad05, 0x7fb539];
+/** Every shade that a car of the walk mode can have (SHADES in src/walk/cars/paint.js): grey, black, white, blue, red, green, brown, the loud ones; then white, black, the yellow of the taxis, the green of the others. scripts/21_map_kerbs.mjs writes their numbers into the file. */
+export const PAINT = [0xb2b6b8, 0x9a9fa3, 0x84898d, 0x6b7074, 0x55595e, 0x3a3e43, 0x26292e, 0x15161a, 0xe3e4e3, 0xd4d6d6, 0x11203f, 0x1c3154, 0x16294a, 0x233c59, 0x5a7288, 0x7c1a1c, 0x55141a, 0x8f1216, 0x2c3b34, 0x3d4a4c, 0x3b4a30, 0x6a5e4f, 0x7d7362, 0x3f2f26, 0xb8501a, 0xd2ab1c, 0x2f8a3c, 0x3d2450, 0xdcdcd9, 0x0b0c0d, 0xf5ad05, 0x7fb539];
 /** What light does to a car, near and far: it asks for alb, N, R, fres, dist, top (it looks up) and gl (glass). */
 const CAR_LIGHT = /* glsl */ `float nl=max(dot(N,uSun),0.), sh=nl>0.?shadowAt(vW+N*.4,.0008):0.; vec3 sky=mix(uFog,uSky,smoothstep(0.,.6,R.z));
   vec3 L=uSunCol*nl*sh*.3183+mix(uGround,uSky,N.z*.5+.5)*uFogK.z*.3183+uLit.z*vec3(1.,.90,.80)*(.55+.45*N.z)+vec3(1.,.87,.70)*uLit.y*(top?.40:.18);

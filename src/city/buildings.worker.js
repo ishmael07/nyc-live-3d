@@ -1,6 +1,6 @@
 // Fetches, unpacks and meshes building tiles off the main thread. Tile format: src/city/record.js; written by scripts/20_map_houses.mjs (houses) and scripts/21_map_kerbs.mjs (lamps, parked cars, trees).
 import { openTiles } from './source.js';
-import { Mesh, addHome, inner } from './mesh.js';
+import { Mesh, addHome, addRoof, inner } from './mesh.js';
 import { decode, readKerbs, FLAG, lighter, LEVELS } from './record.js';
 import { buildLandmarks } from './landmarks.js';
 import { tree, dress } from '../walk/wear.js';
@@ -12,6 +12,7 @@ const buffers = (m) => [m.pos.buffer, m.wall.buffer, m.nor.buffer, m.look.buffer
 if (typeof self !== 'undefined') self.onmessage = async ({ data: m }) => {
   if (m.wear) { const coat = coats(m.wear, m.x0, m.y0, m.day); self.postMessage({ id: m.id, coat }, [coat.buffer]); return; } // another day
   if (m.marks) { const marks = buildLandmarks(); self.postMessage({ marks }, marks.flatMap((l) => buffers(l.mesh))); return; }
+  if (m.roofs) { try { const t = await file(m.roofs).getZxy(m.z, m.x, m.y), mesh = t ? tops(new Uint8Array(t.data), m) : null; self.postMessage({ id: m.id, roof: true, mesh }, mesh ? [...buffers(mesh), ...['at', 'box', 'el', 'els'].map((n) => mesh.cells[n].buffer)] : []); } catch (e) { self.postMessage({ id: m.id, roof: true, error: String(e) }); } return; }
   try {
     const [t, k] = await Promise.all([m.url ? file(m.url).getZxy(m.z, m.x, m.y) : null, m.kerbs ? file(m.kerbs).getZxy(m.z, m.x, m.y).catch(() => false) : null]), late = k === false; // late: the houses are shown without their lamps, cars and trees, and those are asked for again (then without m.url)
     if (!t && !k) { self.postMessage({ id: m.id, empty: true, late }); return; }
@@ -27,6 +28,10 @@ export function build(d, { size, extent, low }) {
   const put = (h) => { for (const r of h.rings) for (let i = 0; i < r.length; i++) r[i] -= half; if (!(h.flags & FLAG.step)) { const own = inner(h.rings); M.ox = Math.round(own[0] / unit); M.oy = Math.round(own[1] / unit); } addHome(M, h, low); }; // a piece that stands on another belongs to the same house
   if (extent !== LEVELS[2].extent) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, low ? 5 : 1.8).forEach(put); } else if (low) { const all = []; decode(d, size, extent, (h) => all.push({ ...h })); lighter(all, Math.min(2.6, Math.max(1.2, 1.2 + (all.length - 2800) / 1600)), true).forEach(put); /* a phone leaves out the steps and corners below 1.2 m, and more of them where the houses stand closest: 2.6 m in the few tiles with 5000 pieces and more (southern Brooklyn, Ozone Park) */ } else decode(d, size, extent, put); // the towers one sees for miles: no more triangles than the plain blocks had that stood here before
   return { mesh: M.n ? M.finish(size) : null };
+}
+/** What stands on the roofs of a tile and is not in houses.pmtiles (scripts/23_map_roofs.mjs). */
+export function tops(d, { size, extent }) {
+  const unit = size / extent, half = size / 2, M = new Mesh(unit, 4096); decode(d, size, extent, (h) => { const r = h.rings[0]; r[0] -= half; r[1] -= half; M.ox = Math.round(r[0] / unit); M.oy = Math.round(r[1] / unit); addRoof(M, h); }); return M.n ? M.finish(size) : null;
 }
 /** What the crowns of a tile wear on a day, by the same rules as on foot (src/walk/wear.js): colour as the root of its light, and how full they are. trees: x, y, a number of its own, height, radius, species. */
 export function coats(trees, x0, y0, day) {

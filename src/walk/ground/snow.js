@@ -47,5 +47,18 @@ export function lie(kd, pd, gr, F, pack = PACK.uPack.value, plow = PACK.uPlow.va
   if (lawn < 1 && kd > -0.2) { const path = S1(0.4, 0.6, gr), at = path > 0.5 ? -pd : kd, done = S1(8, 9.2, plow.x), way = S1(1, 1.2, path ? 9 : at) * (path ? 1 : S1(4.7, 4.5, at)), soft = h * mix(1, 0.5, S1(0.7, 1.3, at)); h = mix(mix(soft, mix(h, 0, way), done), h, lawn); if (F[0] > 0.5) h = 0; }
   if (kd < -0.02) h = 0; const r = Math.max(plow.y * 0.9 * (1 - F[0]) - Math.abs(kd + 0.1) * 0.8, F[1] * Math.min(1.7, plow.y * 5.5)); return Math.max(0, h, kd <= 1.6 ? r : 0);
 }
+/** From high above one sees the mean and not the grain: how the ways that the shovels have cleared look there, linear, and how much of the pavement under them that covers. The street (glsl.js) and the map from above (fromAbove) both ask here. */
+export const ABOVE = { way: [0.55, 0.56, 0.58], share: 0.72 };
+const HASH = (i) => { let h = Math.imul(i ^ (i >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }, SPOTS = Array.from({ length: 160 }, (_, i) => Array.from({ length: 5 }, (_, k) => { if (k > 3) return HASH(i * 41 + 7) * 3.3 - 1.65; const o = i * 41 + k * 6 + 11, u = S1(0, 1, HASH(o + 4)), v = S1(0, 1, HASH(o + 5)); return mix(mix(HASH(o), HASH(o + 1), u), mix(HASH(o + 2), HASH(o + 3), u), v); }));
+/** The streets for the map from above, after the same rule as the ground on foot. N: the ground as forecast.js tells it (sun, shade, since, bank).
+ *  → way 0..1 how many of the houses have shovelled their sidewalk; rags 0..1 how much of the roadway lies under trodden snow, tone its colour (linear), soak 0..1 how much of the rest is dark with melt water; bloom 0..1 how much is pale with dried salt; ridge 0..1 the bank of the ploughs along the kerb. */
+export function fromAbove({ sun = 0, shade = 0, since = 999, bank = 0, salt = 0, wet = 0 }) {
+  const d0 = (sun + shade) / 2, o = { way: 0, rags: 0, tone: [0.5, 0.5, 0.5], soak: 0, bloom: 0.2 * salt * (1 - wet), ridge: S1(0.03, 0.22, bank) }; if (d0 < 0.002) return o; const tone = [0, 0, 0], n = SPOTS.length; let rags = 0, soak = 0, way = 0;
+  for (const [s1, s2, s3, s4, la] of SPOTS) { // the lines of the roadway in glsl.js, one by one
+    const n1 = s1 * 0.55 + s2 * 0.45, ed = Math.abs(Math.abs(la) - 0.8) + (s3 * 0.6 + s4 * 0.4 - 0.5) * 0.26 + (s2 - 0.5) * 0.16, track = mix(0.35 + 0.5 * s2, 1 - S1(0.15, 0.4, ed), 0.8), late = S1(1 + 2 * s1, 1.8 + 2 * s1, since), lay = S1(0.006, 0.05, d0 + (n1 - 0.5) * 0.02) * mix(1, 0.55 * S1(0.45, 0.75, n1) * S1(0.02, 0.09, d0), late);
+    const sl = lay * (1 - track) * S1(0.34, 0.6, n1 * 0.4 + s3 * 0.34 + s4 * 0.26 + Math.min(d0, 0.12) * 1.6 - 0.05 + 0.2 * late * (track - 0.6)), a = S1(0.3, 0.78, s2 * 0.3 + s3 * 0.4 + s4 * 0.3), w = S1(0.04, 0.12, d0) * (1 - late) * (1 - track) * 0.8, G = [0.205, 0.195, 0.178], C = [0.6, 0.61, 0.63], D = [0.8, 0.82, 0.85]; for (let k = 0; k < 3; k++) tone[k] += sl * mix(mix(G[k], 0.52, a), mix(C[k], D[k], s3), w); rags += sl; soak += lay * (1 - sl);
+    way += S1(4 + 10 * HASH(Math.round(la * 1e4)) ** 2, 5.2 + 10 * HASH(Math.round(la * 1e4)) ** 2, since); }
+  o.way = (way / n) * S1(0.006, 0.035, d0); if (rags > 1e-4) for (let k = 0; k < 3; k++) o.tone[k] = tone[k] / rags; o.rags = (rags / n) * 0.94; o.soak = soak / n; return o;
+}
 /** How far a sole or a tyre sinks: snow is pressed until it weighs 450 kg/m3. depth in metres, age 0..1 as PACK has it. */
 export const sink = (depth, age) => depth * (1 - Math.min(1, (90 + 260 * age) / 450));

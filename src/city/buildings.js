@@ -85,6 +85,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   workers[workers.length - 1].postMessage({ marks: true });
   function onTile({ data }) {
     if (data.marks) { for (const l of data.marks) { const m = { state: 'uploading', cx: l.x, cy: l.y, unit: l.mesh.unit, far: l.far, size: l.size, gone: l.gone, fade: 0, obj: null, trees: null }; marks.push(m); queueUpload(m, l.mesh); } map.triggerRepaint(); return; }
+    if (data.roof) { const r = pending.get(data.id); pending.delete(data.id); if (!r || r.state === 'dead') return; map.triggerRepaint(); if (data.error) { r.state = 'error'; r.retry = performance.now() + 8000; setTimeout(repaint, 8100); } else if (data.mesh) { r.top = data.mesh.top; r.state = 'uploading'; queueUpload(r, data.mesh); } else r.state = 'bare'; return; }
     if (!data.coat || data.trees) inflight--; const t = pending.get(data.id); pending.delete(data.id); if (!t) return; map.triggerRepaint();
     if (t.state === 'dead') return;
     if (data.error && t.state !== 'ready') { t.state = 'error'; t.retry = performance.now() + 4000; setTimeout(repaint, 4100); return; }
@@ -132,8 +133,22 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function kill(t) {
     if (t.state === 'ready') loaded--; t.state = 'dead'; tiles.delete(t.key); const i = list.indexOf(t); list[i] = list[list.length - 1]; list.pop();
     if (t.obj) { castVersion++; t.obj.geo.dispose(); t.obj.geoC.dispose(); for (const b of t.obj.bufs) gl.deleteBuffer(b); t.obj.body.removeFromParent(); t.obj.pre.removeFromParent(); t.obj.cast.removeFromParent(); t.obj = null; }
-    if (t.tm) treesMoved = true; K.drop(t);
+    if (t.tm) treesMoved = true; K.drop(t); bald(t);
   }
+  // ---------------------------------------------------------------- what stands on the roofs of the tall houses (roofs.pmtiles)
+  // A mesh of its own beside the z15 tile, from where one can see it: a tile that comes is never held up by it, a phone never asks for it, and on foot it is not there (the walk mode has these things itself, nearer and finer). Of its cells only those in the picture are drawn. far: the large things, near: the others.
+  const ROOF = { far: q.fine, near: 700, zoom: 14.6 }; let above = false;
+  function roof(t, dt, zoom, cast) {
+    const want = q.hq && visible && zoom > ROOF.zoom && (!looks || above) && t.d < ROOF.far; let r = t.roof; if (!r) { if (!want || !t.view || t.fade < 1) return false; r = t.roof = { state: 'idle', cx: t.cx, cy: t.cy, size: t.size, unit: t.unit, top: 0, retry: 0, trees: null, obj: null, fade: 0, near: null, open: 0 }; }
+    if (want && (r.state === 'idle' || (r.state === 'error' && performance.now() > r.retry))) { const id = nextId++; r.state = 'loading'; pending.set(id, r); workers[id % workers.length].postMessage({ id, roofs: dataUrl + 'roofs.pmtiles', z: 15, x: t.x, y: t.y, size: t.size, extent: SIZES[2].extent }); return true; }
+    const o = r.obj; if (!o || r.state !== 'ready') return false; if (!r.near) { const g = new THREE.BufferGeometry(); g.index = o.geo.index; for (const k in o.geo.attributes) g.setAttribute(k, o.geo.attributes[k]); g.boundingSphere = o.geo.boundingSphere; r.near = { geo: g, body: add(new THREE.Mesh(g, clear), group, 10), pre: add(new THREE.Mesh(g, before), group, 9) }; }
+    const step = (v, on) => (!t.view || looks ? +on : on ? Math.min(1, v + dt / FADE) : Math.max(0, v - dt / FADE)), a = step(r.fade, want), b = step(r.open, want && t.d < ROOF.near); const busy = a !== r.fade || b !== r.open; if (!looks && ((a > 0) !== (r.fade > 0) || (b > 0) !== (r.open > 0))) shadowDirty = true; r.fade = a; r.open = b;
+    part(o, r, o.geo, o.body, o.pre, a, 0, CELLS * CELLS); part(o, r, r.near.geo, r.near.body, r.near.pre, b, CELLS * CELLS, CELLS * CELLS * 2); o.cast.visible = !looks && cast && a > 0; if (o.cast.visible) { o.cast.material = shadowMat; o.geoC.setDrawRange(0, b > 0 ? Infinity : o.core); place(o.cast, r, ZU, 1); } return busy;
+  }
+  /** The cells from..to of what stands on the roofs, those in the picture; fade: how far they have come. */
+  function part(o, r, g, body, before_, fade, from, to) { const f = fade * fade * (3 - 2 * fade), a = f * opacity, on = f > 0 && a > 0.004 && pick(o, r, g, eyeTest, false, from, to) > 0; body.visible = on; before_.visible = on && !looks && a < 0.999; if (!on) return; place(body, r, ZU, f); place(before_, r, ZU, f); body.material = looks ? looks.list : a < 0.999 ? clear : firm; before_.material = before; }
+  const firm = [solid], clear = [glassy], before = [pre];
+  function bald(t) { const r = t.roof; if (!r) return; t.roof = null; if (r.state === 'ready') loaded--; r.state = 'dead'; if (r.near) { r.near.geo.dispose(); r.near.body.removeFromParent(); r.near.pre.removeFromParent(); } const o = r.obj; if (!o) return; o.geo.dispose(); o.geoC.dispose(); for (const b of o.bufs) gl.deleteBuffer(b); for (const m of [o.body, o.pre, o.cast]) m.removeFromParent(); r.obj = null; shadowDirty = true; }
 
   const frustum = new THREE.Frustum(), bx = new THREE.Box3(), TOP = [420, 56, 22];
   function inView(t, m) { const h = t.size / 2 + m; const g = hills.on ? HIGHEST : 0; bx.min.set(t.cx - h, t.cy - h, -1 - g); bx.max.set(t.cx + h, t.cy + h, (t.top || TOP[t.li]) + g); return frustum.intersectsBox(bx); }
@@ -238,21 +253,24 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (looks) { // on foot: no fading, only the cells one can see
       const k = ZU * (s > 0.5 ? 1 : s); if (o.h !== k || o.a !== 1) { o.h = k; o.a = 1; place(o.body, t, k, 1); place(o.pre, t, k, 1); place(o.cast, t, k, 1); } o.pre.visible = o.cast.visible = false; o.on = s > 0.01 && (cast || on); o.body.material = looks.list; o.body.visible = on && s > 0.01 && pick(o, t, o.geo, eyeTest) > 0; return;
     }
-    const c = t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
+    const cells = q.hq && t.li < 2 && o.cells && t.d < t.size && zoomed > ROOF.zoom, c = !cells && t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
     const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
     if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
-    o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
+    if (cells) { on = on && pick(o, t, o.geo, eyeTest, false, 0, CELLS * CELLS, nearTest) > 0; o.body.material = a < 0.999 ? clear : firm; o.pre.material = before; } else { o.body.material = a < 0.999 ? glassy : solid; o.pre.material = pre; } // a tile of the tall houses is miles wide, and its middle, which t.d is measured to, mostly far away: there the squares in the picture are drawn, and of those near by the lift houses and tanks too. As a whole tile it left them out nearly everywhere
+    o.body.visible = on; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
   }
   // ---------------------------------------------------------------- on foot: cells instead of whole tiles
   let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
-  const G2 = [0, 0], eyeTest = (x, y, z, hx, hy, hz) => { liftIn(x, y, hx, hy, G2); bx.min.set(x - hx, y - hy, z + G2[0] - hz); bx.max.set(x + hx, y + hy, z + G2[1] + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
+  const G2 = [0, 0], eyeTest = (x, y, z, hx, hy, hz) => { liftIn(x, y, hx, hy, G2); bx.min.set(x - hx, y - hy, z + G2[0] - hz); bx.max.set(x + hx, y + hy, z + G2[1] + hz); return frustum.intersectsBox(bx) && !looks?.behind?.(x, y, z, hx, hy, hz); };
+  const spot = [0, 0, 0, 0]; let zoomed = 0; /** The same for what only somebody near by can see: as far as t.d of a tile, measured to the square. */
+  const nearTest = (x, y, z, hx, hy, hz) => { const [fx, fy, ex, ey] = spot, r = q.fine + (hx + hy) / 2; return Math.min(Math.hypot(x - fx, y - fy), Math.hypot(x - ex, y - ey) * 1.1) < r && eyeTest(x, y, z, hx, hy, hz); };
   /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
-  function pick(o, t, g, test, whole) {
+  function pick(o, t, g, test, whole, from = 0, to = CELLS * CELLS * 2, small = null) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
     if (o.cutAt !== cutVersion) { // leave out cells whose houses are all drawn by the new layer
       o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS * 2); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
     }
-    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = 0; i < CELLS * CELLS * 2; i++) {
+    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; if (small) to += CELLS * CELLS; for (let i = from; i < to; i++) { if (small && i === CELLS * CELLS) test = small;
       const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !whole && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
       if (a - end < 900) { const q = G[n - 1]; tri += (a - end + m) / 3; q.count = a + m - q.start; } else { const q = (pool[n] ||= { start: 0, count: 0, materialIndex: 0 }); q.start = a; q.count = m; G[n++] = q; tri += m / 3; } end = a + m;
     }
@@ -283,7 +301,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     U.uGrow.value = smooth(14.6, 15.4, zoom);
 
     if (upload()) busy = true;
-    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix);
+    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix); spot[0] = fx; spot[1] = fy; spot[2] = e.x; spot[3] = e.y; zoomed = zoom;
     const turned = !selM.equals(ctx.camera.projectionMatrix);
     if ((turned || selStale) && visible) { if (t0 - lastSel > 90) { lastSel = t0; selM.copy(ctx.camera.projectionMatrix); selStale = select(zoom, e, fx, fy, D); } busy = true; }
 
@@ -293,6 +311,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       const L = LEVELS[t.li], goal = t.near && (t.want || !t.load) ? 1 : 0; t.view = inView(t, 60);
       if (t.fade !== goal) { if (!t.view) t.fade = goal; else { t.fade = goal ? Math.min(1, t.fade + dt / FADE) : Math.max(0, t.fade - dt / FADE); busy = true; } } // nobody sees tiles off screen: no fade there
       if (t.obj) show(t.obj, t, visible && t.view && t.fade > 0, smooth(L.from, L.full, zoom), t.fade * t.fade * (3 - 2 * t.fade), t.near && (looks || t.d < sState.r * 1.6));
+      if (t.li === 2 && roof(t, dt, zoom, t.d < sState.r * 1.6)) busy = true;
       if (t.tm) {
         t.leafy = treesOn && t.near && t.rank < q.maxTrees + (t.leafy ? 2 : 0) && t.d - t.size * 0.7 < q.trees * (t.leafy ? 1.12 : 1);
         const g = t.leafy ? 1 : 0; if (t.grow !== g) { t.grow = !t.view ? g : g ? Math.min(1, t.grow + dt / 0.6) : Math.max(0, t.grow - dt / 0.6); if (t.view) busy = true; if (t.grow === g) shadowDirty = true; }
@@ -311,9 +330,11 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     group, update, uniforms: U, shadowScene, cast, mirror, get castVersion() { return castVersion + cutVersion * 1e4; },
     /** On foot: `l` = { solid, cast } holds the materials of the walk mode, which the map must never see; null gives the map its own back. */
     walk(l) {
-      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.geo.setDrawRange(0, Infinity); o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowList; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
+      looks = l; if (!l) above = false; selStale = true; for (const t of list) { const o = t.roof?.obj; if (o) o.cast.visible = false; } for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.geo.setDrawRange(0, Infinity); o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowList; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
       if (!looks) shadowDirty = true; map.triggerRepaint();
     },
+    /** The walk mode looks at the city from above (src/walk/above.js): what stands on the roofs beyond its own houses stays. */
+    setAbove(v) { above = v; map.triggerRepaint(); },
     /** The shadow and haze sheet over the flat map (walk mode has its own ground). */
     setOverlay(v) { overlay = v; },
     /** Walk mode grows its own trees. */
@@ -342,8 +363,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },
     /** js: main-thread milliseconds spent in update() since the last call */
     stats() {
-      let tri = 0, vis = 0; for (const t of list) { if (t.obj?.body.visible) { vis++; tri += Math.min(t.obj.count, t.obj.geo.drawRange.count) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
-      const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri), twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
+      let tri = 0, vis = 0, roofs = 0; for (const t of list) { const r = t.roof; if (r?.state === 'ready') for (const m of [r.obj.body, r.near?.body]) if (m?.visible) for (const g of m.geometry.groups) roofs += g.count / 3; if (t.obj?.body.visible) { vis++; tri += (Array.isArray(t.obj.body.material) ? t.obj.geo.groups.reduce((n, g) => n + Math.min(g.count, t.obj.count), 0) : Math.min(t.obj.count, t.obj.geo.drawRange.count)) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
+      const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri + roofs), roofs, twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
     },
     dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); signs.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
   };
