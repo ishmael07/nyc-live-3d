@@ -1,6 +1,6 @@
 // The shapes of the raised roads and tunnels: from a ribbon to walls, girders, piers, tiles and lamps. Pure numbers, no three.js: the tests build them, too.
 // Everything is a band between two lines of a cross-section: o metres to the left of the middle of the roadway, h metres above its surface.
-import { PIERS, FILL, CUT, ROOF, TUBE, GROUND, DEEP, SLAB, TUNNELS, roomOf, mouth } from './net.js';
+import { PIERS, FILL, CUT, ROOF, TUBE, GROUND, DEEP, SLAB, TUNNELS, roomOf, mouth, edge } from './net.js';
 import { hills } from '../../height.js';
 const { min, max, abs, hypot, round, floor, ceil, atan2, PI } = Math;
 export const K = { ROAD: 0, CONC: 1, STEEL: 2, TILE: 3, CEIL: 4, LAMP: 5, UNDER: 6, SIGN: 7, STONE: 8, RAIL: 9, WALK: 10, SIGNAL: 11 };
@@ -43,7 +43,7 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
-  if (e.ghost || e.bridge || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
+  if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
   while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) (e.street ? street : open)(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
 }
@@ -58,15 +58,25 @@ function poles(M, e, T, sd, t, near) {
 const LED = [4.1, 3.85, 3.3]; // a cobra head of the city, 1 = 4 lux
 /** Brooklyn Heights, 1954: the two roadways of the BQE stick out of a concrete wall one above the other, and the Promenade lies on top. 'up': the upper roadway, 'low': the lower one, '': any other road. */
 export const shelf = (e) => (e.shelf ??= !/^Brooklyn.Queens Exp/.test(e.name) || e.x0 > -1330 || e.y1 < -5160 || e.y0 > -4500 || e.y0 < -5160 ? '' : e.hi > 10 ? 'up' : e.lo > 4.4 && e.hi < 7 && e.len > 200 ? 'low' : '');
-export const PROM = 16.7; /** Over the ground of the flat city, or 20.3 m over the sea. */ const prom = (q) => (hills.on ? 20.3 - hills.true(q.x, q.y) : PROM); const HIGHUP = 9.4, GAP = 7.6; // height of the Promenade; from where on the upper roadway hangs on the wall; between the ribs
+export const PROM = 16.7; /** Over the ground of the flat city, or 20.3 m over the sea. */ const prom = (q) => (hills.on ? promenadeAt(q) - hills.true(q.x, q.y) : PROM); const HIGHUP = 9.4, GAP = 7.6; // height of the Promenade; from where on the upper roadway hangs on the wall; between the ribs
+/** The stations where the Promenade lies over the upper roadway. */
+const hung = (y, z) => (hills.on ? y > -5000 && y < -4642 : z > HIGHUP); /* over the real ground, from Remsen Street on: before that the roadway has no room below the gardens */ export const behindWall = (T) => T.filter((q) => hung(q.y, q.z));
+/** On the hills the Promenade is as high as the gardens behind it (scripts/17_height_promenade.mjs has made them level there), and its slab reaches that far back: from the middle of the roadway. */
+export const YARD = 16, EDGE = [-5000, 18.75, -4961, 18.8, -4935, 18.76, -4920, 19.1, -4905, 19.56, -4860, 20, -4800, 20.36, -4752, 20.8, -4710, 21.14, -4670, 21.32, -4644, 21.2]; // y, metres over the sea
+export function promenadeAt(q) { let i = 2; while (i < EDGE.length - 2 && EDGE[i] < q.y) i += 2; const t = max(0, min(1, (q.y - EDGE[i - 2]) / (EDGE[i] - EDGE[i - 2]))); return EDGE[i - 1] + (EDGE[i + 1] - EDGE[i - 1]) * t + 0.05; }
+/** The line one walks on up there, for the net: a barrier on the side of the harbour, open to the gardens. */
+export function promenades(E, from) {
+  const o = []; for (const e of E) { if (shelf(e) !== 'up') continue; const T = behindWall(stations(e, 0, e.len, 6)), n = T.length, t = e.w / 2 - 2.6, m = (t - YARD) / 2; if (n < 2) continue; const x = Float32Array.from(T, (q) => q.x - q.uy * m), y = Float32Array.from(T, (q) => q.y + q.ux * m), Z = Float32Array.from(T, promenadeAt), z = Z.map((v, i) => { const g = hills.near(x[i], y[i]); return g === g ? v - g : PROM; });
+    o.push({ name: 'Brooklyn Heights Promenade', ref: '', one: false, link: false, hw: false, ghost: false, lanes: 1, w: t + YARD, l: 1, tag: 0, mph: 30, x, y, z, Z, f: new Uint8Array(n - 1).fill(PIERS | (2 << 5)), bents: [], feet: [], bridge: null, foot: true, drawn: true /* terrace() lays its slab */ }); } return o.map((q, i) => edge(q, from + i));
+}
 function terrace(M, e, T, near, my) {
-  const w = e.w / 2, ext = [e.w, 0], up = shelf(e) === 'up', H = up ? T.filter((q) => q.z > HIGHUP) : T; if (H.length < 2) return; const sg = up ? -1 : 1, out = w + 0.46, wall = up ? w + 0.62 : 13.1, U = (d) => (q) => prom(q) - q.z + d;
+  const w = e.w / 2, ext = [e.w, 0], up = shelf(e) === 'up', H = up ? behindWall(T) : T; if (H.length < 2) return; const sg = up ? -1 : 1, out = w + 0.46, wall = up ? w + 0.62 : 13.1, U = (d) => (q) => prom(q) - q.z + d;
   const slab = (o0, o1, h) => { M.kind(K.CONC, 7, 0, 1); band(M, H, [max(o0, o1), h], [min(o0, o1), h], 'o', ext); }, rib = (q, o0, o1, z1, d0, d1) => { M.kind(K.CONC, 7, 2, 1); const m = (o0 + o1) / 2, l = abs(o1 - o0) / 2, at = (o) => [q.x - q.uy * o, q.y + q.ux * o], [x, y] = at(m), root = Math.sign(o0 - o1); M.box(x, y, z1 - d0, z1, 0.28, l, q.ux, q.uy, X(q), 'abcdu'); const [X1, Y1] = at(o0 - root * l * 0.45); M.box(X1, Y1, z1 - d1, z1 - d0, 0.28, l * 0.45, q.ux, q.uy, X(q), 'abcdu'); };
   slab(sg * wall, -sg * out, -0.95); M.kind(K.CONC, 6, 2, 0); profile(M, H, [[out, -0.42], [out, -0.95]], -sg, 'h', ext); if (!up) { M.kind(K.CONC, 7, 0, 0); const A = [out, 0.02], B = [wall, 0.02]; band(M, H, A, B, 'o', ext); }
   if (near) each(e, H, GAP, 2, (q) => rib(q, sg * wall, -sg * (w - 0.6), q.z - 0.95, 0.55, 1.15)); if (!up) return;
   // the wall itself, from the street to the Promenade, then the Promenade: slab, edge, fence, ribs below
   M.kind(K.CONC, 7, 3, 0); profile(M, H, [[wall, (q) => -q.z], [wall, U(-0.8)]], sg, 'z', ext); profile(M, H, [[wall + 3.2, U(0)], [wall + 3.2, U(-1)]], sg, 'z', ext); profile(M, H, [[wall + 0.7, U(-1)], [wall + 0.7, (q) => -q.z]], sg, 'z', ext); M.kind(K.CONC, 7, 0, 1); band(M, H, [-wall - 0.7, U(-1)], [-wall - 3.2, U(-1)], 'o', ext);
-  const tip = w - 2.6; M.kind(K.CONC, 8, 2, 0); band(M, H, [-wall - 3.2, U(0)], [tip, U(0)], 'o', ext); M.kind(K.CONC, 7, 0, 1); band(M, H, [tip, U(-0.8)], [-wall, U(-0.8)], 'o', ext); M.kind(K.CONC, 6, 2, 0); profile(M, H, [[tip, U(0.25)], [tip, U(-0.8)]], 1, 'h', ext); profile(M, H, [[tip - 0.3, U(0)], [tip - 0.3, U(0.25)]], 1, 'h', ext); band(M, H, [tip - 0.3, U(0.25)], [tip, U(0.25)], 'o', ext);
+  const tip = w - 2.6; M.kind(K.CONC, 8, 2, 0); band(M, H, [hills.on ? -YARD : -wall - 3.2, U(0)], [tip, U(0)], 'o', ext); M.kind(K.CONC, 7, 0, 1); band(M, H, [tip, U(-0.8)], [-wall, U(-0.8)], 'o', ext); M.kind(K.CONC, 6, 2, 0); profile(M, H, [[tip, U(0.25)], [tip, U(-0.8)]], 1, 'h', ext); profile(M, H, [[tip - 0.3, U(0)], [tip - 0.3, U(0.25)]], 1, 'h', ext); band(M, H, [tip - 0.3, U(0.25)], [tip, U(0.25)], 'o', ext);
   if (!near) return; each(e, H, GAP, 2, (q) => rib(q, -wall, tip - 0.3, prom(q) - 0.8, 0.45, 0.9)); M.kind(K.RAIL, 0, 0, 0); for (const h of [0.42, 1.28]) for (const s of [-1, 1]) band(M, H, s < 0 ? [tip - 0.17, U(h)] : [tip - 0.13, U(h + 0.05)], s < 0 ? [tip - 0.17, U(h + 0.05)] : [tip - 0.13, U(h)], 'h', ext); each(e, H, 0.6, 0.2, (q) => M.box(q.x - q.uy * (tip - 0.15), q.y + q.ux * (tip - 0.15), prom(q) + 0.25, prom(q) + 1.3, 0.016, 0.016, q.ux, q.uy, X(q), 'abcd'));
 }
 /** How deep a wall goes that ends in the ground: to the street of the flat city, on the hills FOOT into the ground, which settle (true.js) lays under each corner. */
@@ -91,7 +101,7 @@ function open(M, e, T, f, t, near, low) {
   }
   if (t === PIERS && e.Z && !shelf(e)) skirt(M, e, T, w + 0.46, [[L, 1], [R, -1]].filter((q) => !q[0]).map((q) => q[1]), my, ext);
   if (t !== ROOF && (e.hw || e.link || t === PIERS) && (L < 2 || R < 2) && e.len > 40) poles(M, e, T, R === 0 ? -1 : L === 0 ? 1 : L === 1 ? 1 : -1, t, near); // where a ramp joins on the right they stand on the median
-  if (t === PIERS) { if (!shelf(e)) under(M, e, T, f, near, low, my, wl, wr); else { terrace(M, e, T, near, my); if (shelf(e) === 'up') { const D = T.filter((q) => q.z <= HIGHUP + 0.5); if (D.length > 1) under(M, e, D, f, near, low, my, wl, wr); } } }
+  if (t === PIERS) { if (!shelf(e)) under(M, e, T, f, near, low, my, wl, wr); else { terrace(M, e, T, near, my); if (shelf(e) === 'up') { const D = T.filter((q) => (hills.on ? !hung(q.y, 0) : q.z <= HIGHUP + 0.5)); if (D.length > 1) under(M, e, D, f, near, low, my, wl, wr); } } }
   if (t === ROOF) { M.kind(K.UNDER, my.steel, 1, 1); band(M, T, [wl + 0.2, (q) => -q.z - SLAB], [-wr - 0.2, (q) => -q.z - SLAB], 'o', ext); for (const q of [T[0], T[T.length - 1]]) { const end = q === T[0] ? -1 : 1; M.kind(K.CONC, 7, 2, 0); face(M, q, end, -wr - 0.2, wl + 0.2, -q.z - SLAB, -q.z + 0.95, ext); face(M, { ...q, x: q.x - q.ux * end * 0.3, y: q.y - q.uy * end * 0.3 }, -end, -wr - 0.2, wl + 0.2, -q.z, -q.z + 0.95, ext); M.kind(K.CONC, 6, 2, 0); const c = q.z; band(M, end > 0 ? [{ ...q, x: q.x - q.ux * 0.3, y: q.y - q.uy * 0.3 }, q] : [q, { ...q, x: q.x + q.ux * 0.3, y: q.y + q.uy * 0.3 }], [-wr - 0.2, -c + 0.95], [wl + 0.2, -c + 0.95], 'o', ext); if (near) lampRow(M, e, T, -q.z - SLAB - 0.12, w - 1.2, 9); } }
 }
 /** A street that crosses over another one, a creek or a railway: roadway, kerbs and sidewalks as before and behind it, a railing of steel, beams below, a wall of stone at each end. */
@@ -128,7 +138,7 @@ export function pier(M, e, s, feet, near) {
   else { M.kind(K.CONC, 7, 2, 1); M.box(q.x, q.y, top - 0.95, top, 0.62, w - 0.2, q.ux, q.uy, x, 'abcdu'); for (const o of feet === 3 ? [w - 1.3, 1.3 - w] : [0]) { const [X0, Y0] = at(o); M.box(X0, Y0, 0, top - 0.95, 0.5, feet === 3 ? 0.5 : 1.1, q.ux, q.uy, x, 'abcd'); } }
 }
 /** Where the feet of a pier stand, for those who must not walk through them: [x, y, r, ...]. */
-export function feetOf(e, o = []) { let k = 0; const w = e.w / 2, my = kin(e); for (let i = 0; i < e.bents.length; i++) { const s = e.bents[i] / 10; while (k < e.f.length - 1 && e.s[k + 1] < s) k++; if ((e.f[k] & 7) !== PIERS) continue; const l = e.s[k + 1] - e.s[k] || 1, t = (s - e.s[k]) / l, ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t, z = high(e, k, t, x, y); if (z - DEEP < 0.9 || (shelf(e) && z > HIGHUP)) continue; const m = z > 16 || my.pier === 'bent' ? w - 0.9 : w - 1.3; for (const d of e.feet[i] === 3 ? [m, -m] : [0]) o.push(x - uy * d, y + ux * d, z > 16 ? 1.3 : 0.6); } if (shelf(e) === 'up') for (const q of stations(e, 0, e.len, 1.5)) if (q.z > HIGHUP) o.push(q.x + q.uy * (w + 0.97), q.y - q.ux * (w + 0.97), 0.85); /* the wall below the Promenade */ return o; }
+export function feetOf(e, o = []) { let k = 0; const w = e.w / 2, my = kin(e); for (let i = 0; i < e.bents.length; i++) { const s = e.bents[i] / 10; while (k < e.f.length - 1 && e.s[k + 1] < s) k++; if ((e.f[k] & 7) !== PIERS) continue; const l = e.s[k + 1] - e.s[k] || 1, t = (s - e.s[k]) / l, ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t, z = high(e, k, t, x, y); if (z - DEEP < 0.9 || (shelf(e) && (hills.on && shelf(e) === 'up' ? hung(y, z) : z > HIGHUP))) continue; const m = z > 16 || my.pier === 'bent' ? w - 0.9 : w - 1.3; for (const d of e.feet[i] === 3 ? [m, -m] : [0]) o.push(x - uy * d, y + ux * d, z > 16 ? 1.3 : 0.6); } if (shelf(e) === 'up') for (const q of stations(e, 0, e.len, 1.5)) if (hung(q.y, q.z)) o.push(q.x + q.uy * (w + 0.97), q.y - q.ux * (w + 0.97), 0.85); /* the wall below the Promenade */ return o; }
 
 // ---------------------------------------------------------------- tunnels
 /** How each one is lined: pattern of tiles (look.js), side of the catwalk (1 left), lamps: distance along, length, how far in from the wall, how the ceiling is made. */
