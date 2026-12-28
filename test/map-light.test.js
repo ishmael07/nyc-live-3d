@@ -19,3 +19,9 @@ test('under a low sun the shade is blue and the light goes out with the sun', ()
   let last = 9; for (const d of [6, 4, 2, 1, 0, -1, -1.9]) { const k = at(d).sunIntensity; assert.ok(k <= last + 1e-6, `${d}: ${k}`); last = k; } const before = at(-1.95).sunIntensity, after = at(-2.05).sunIntensity; assert.ok(before < 0.4 && Math.abs(before - after) < 0.1, `where the light changes its place it is weak: ${before.toFixed(2)} ${after.toFixed(2)}`);
   assert.ok(Math.abs(at(20).sunIntensity - 2.5) < 1e-6, 'the full day stays'); assert.ok(Math.abs(at(-20).sunIntensity - 0.35) < 0.02, 'and the night');
 });
+
+test('the bars of a glass tower seen from the air by day are thin and grey, on foot as they were', () => {
+  const m = /up_=(uUnder<\.5\?uHi\.x\*\(1\.-uNight\):0\.), dx=min\(proud\*abs\(v\.x\/v\.z\),l\*\.85\)\*\(1\.-(\.\d+)\*up_\)/.exec(MAT); assert.ok(m, 'they stand out less'); assert.ok(+m[2] >= 0.4);
+  const c = /if\(!own&&up_>0\.\)\{[^}]*min\(lm\*(\.\d+),(\.\d+)\),up_\); \}/.exec(MAT); assert.ok(c && +c[1] <= 0.6 && +c[2] <= 0.2, 'and are no brighter than aluminium against the sky');
+  const g = /\*\(1\.-(\.\d+)\*\(1\.-night\)\*\(1\.-uLow\)\)\+uSunCol/.exec(SH); assert.ok(g && +g[1] >= 0.25, 'the panes of the map are darker by day, as they are near');
+});
