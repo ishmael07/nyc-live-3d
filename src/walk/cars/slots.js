@@ -3,7 +3,7 @@
 import { MODELS, sortOf, unlike } from './models.js';
 
 /** most: how many at once. spare: of these, places that only those who work (vans, trucks, police) may take. keep: seconds a model stays at least. swap: seconds between two exchanges. gone: seconds unseen before it may go. */
-export const PLACES = { high: { most: 12, spare: 3, keep: 45, swap: 14, gone: 4 }, low: { most: 7, spare: 3, keep: 60, swap: 18, gone: 5 } };
+export const PLACES = { high: { most: 22, spare: 4, keep: 40, swap: 10, gone: 4 }, low: { most: 13, spare: 3, keep: 50, swap: 14, gone: 5 } };
 /** M (one for each model, made by the fleet): { name, near: square of the distance of the nearest car that wants to be it, pull: how much it is asked for, the more cars and the nearer the more, slot: has a place, since, last: when it was last drawn as itself, close: when one of its cars was last near by, seen or not, leaves: is on its way out }. */
 export function createSlots({ low, reach, let: go }) {
   const P = PLACES[low ? 'low' : 'high'], works = (M) => MODELS[M.name]?.cls === 'work'; const pull = (M) => (M.pull || 1e-9 / (1 + M.near)) * (MODELS[M.name]?.rare ? 20 : 1); let swapped = -1e9, leaving = null;

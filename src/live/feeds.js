@@ -7,7 +7,7 @@ import { Fleet, sameTrain, linesOf } from './fleet.js';
 import { follow, near } from './apart.js';
 const AGAIN = [5, 15, 45, 120], KEEP = 90 /* so long a train or bus that is missing from the answers drives on by its last forecast, seconds */;
 
-const breath = () => new Promise((r) => { if (globalThis.scheduler?.yield) scheduler.yield().then(r); else setTimeout(r, 0); });
+const breath = () => new Promise((r) => { if (globalThis.scheduler?.yield) globalThis.scheduler.yield().then(r); else setTimeout(r, 0); });
 async function grab(url, ms = 12000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try {

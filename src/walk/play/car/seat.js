@@ -9,8 +9,8 @@ export const local = (c, x, y, o = [0, 0]) => { const cs = cos(c.h), sn = sin(c.
 export const beside = (c, row, side) => { const L = layout(c), d = L.doors[min(L.doors.length - 1, row * 2 + (side > 0 ? 0 : 1))], u = d[0] + (d[1] - d[0]) * 0.42; return [u, side * L.out]; };
 /** The hip of whoever sits there. */
 export const sits = (c, row, side) => { const L = layout(c); return row && L.back ? [L.back.x, side * L.back.y, L.back.z] : [L.seat[0], side * L.y, L.hip]; };
-/** How somebody has to sit there. low: how far he leans back and sinks into the seat so that his head fits under the roof (0 .. 1.35); ahead: how far the seat is pushed forward so that his hands reach the wheel, metres. */
-export const fit = (c, row) => { const L = layout(c), hip = row && L.back ? L.back.z : L.hip, low = clamp((1.35 + 0.03 - ((L.room || L.high - 0.07) - hip + 0.42)) / 0.19, 0, 1.35); return { low, ahead: row ? 0 : clamp(L.wheel.x - L.seat[0] - 0.37 + 0.1 * low, 0, 0.24) }; };
+/** How somebody has to sit there. low: how far he leans back and sinks into the seat so that his head fits under the roof (0 .. 1.5); ahead: how far the seat is pushed forward so that his hands reach the wheel, metres. */
+export const fit = (c, row) => { const L = layout(c), hip = row && L.back ? L.back.z : L.hip, low = clamp((1.35 + 0.03 - ((L.room || L.high - 0.07) - hip + 0.42)) / 0.19, 0, 1.5); return { low, ahead: row ? 0 : clamp(L.wheel.x - L.seat[0] - 0.37 + 0.1 * low, 0, 0.24) }; };
 /** The way on foot round the car to a door, as points in its frame. */
 export function round(c, from, to) {
   const a = local(c, ...from), half = (c.len || c.l) / 2 + 0.5, w = c.w / 2; if (a[1] * to[1] > 0 && abs(a[1]) > w * 0.6) return [to]; if (abs(a[0]) > half - 0.25) return [[clamp(a[0], -half, half), to[1]], to]; const y = (a[1] < 0 ? -1 : 1) * (w + 0.45), F = abs(half - a[0]) + abs(half - to[0]), B = abs(half + a[0]) + abs(half + to[0]), u = F < B ? half : -half; return [[u, y], [u, to[1]], to];

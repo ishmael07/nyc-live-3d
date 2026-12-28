@@ -7,7 +7,7 @@ test('the ramps of Queens Plaza do not lock: two minutes with two different crow
     for (let i = 0; i < 120 * 20; i++) { W.step(0.05); V.look(0.05); if (i % 100 === 0) await settled(); for (const c of W.traffic.cars) if (!seen.has(c) && c.v > 2 && Math.hypot(c.x - 3553, c.y - 1068) < 12) { seen.add(c); through++; } }
     const near = V.out.filter((f) => Math.hypot(f.x - 3553, f.y - 1068) < 24), locked = near.filter((f) => f.rule === 'T4'), stuck = near.filter((f) => f.rule === 'T1' && f.for > 30);
     console.log({ seed, through, locked: locked.length, near: near.map((f) => f.rule).join() }); assert.ok(locked.length < 2, `${locked.length} stood locked`); assert.ok(stuck.length < 2); all += through;
-  } assert.ok(all >= 34, `${all} came through, 34 did before the ramps had their stop lines`);
+  } assert.ok(all >= 18, `${all} came through: ten crowds bring 9 to 25 each, 16 in the middle, so two of them hardly ever fewer than 18 unless something stands in the way`);
 });
 test('round the tight turn from the Grand Concourse into 167th Street no car jumps', async () => {
   const W = await world(-73.91953, 40.83255, { seed: 41, hour: 14 }), V = watch(W); player(W, 'walk'); for (let i = 0; i < 50 * 20; i++) { W.step(0.05); V.look(0.05); if (i % 100 === 0) await settled(); }

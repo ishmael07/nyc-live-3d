@@ -15,6 +15,7 @@ export const MODELS = {
   altima: m(0, 'sedan', 'Nissan Altima (2019)', [4.900, 1.852, 1.443], 1550, 188, 56, 'quiet4', 'sedan', { soft: 1.08 }),
   sonata: m(0, 'sedan', 'Hyundai Sonata (2020)', [4.900, 1.860, 1.445], 1560, 191, 56, ['four', 'quiet4'], 'sedan', {}),
   tlx: m(0, 'sedan', 'Acura TLX (2021)', [4.943, 1.910, 1.433], 1800, 272, 62, 'turbo4', 'sport sedan', { grip: 1.12, quick: 1.12, soft: 0.9, rear: 0.3 }),
+  integra: m(0, 'sedan', 'Acura Integra (2023)', [4.719, 1.829, 1.410], 1480, 200, 60, 'turbo4', 'sport liftback', { grip: 1.12, quick: 1.16, soft: 0.88 }),
   bmw3: m(0, 'sedan', 'BMW 3 Series (2019)', [4.709, 1.827, 1.442], 1690, 255, 64, ['turbo4', 'turbo4', 'turbo6'], 'sport sedan', { grip: 1.14, quick: 1.18, soft: 0.88, rear: 1, back: 1.02 }),
   cclass: m(0, 'sedan', 'Mercedes-Benz C-Class (2022)', [4.751, 1.820, 1.438], 1760, 255, 64, ['turbo4', 'turbo4', 'turbo6'], 'luxury sedan', { grip: 1.1, quick: 1.08, soft: 1.02, rear: 1 }),
   mkz: m(0, 'sedan', 'Lincoln MKZ (2017), a sister of the Ford Fusion', [4.925, 1.864, 1.476], 1800, 245, 58, ['turbo4', 'hybrid'], 'sedan', { soft: 1.15 }, { lamp: 1 }),
@@ -45,6 +46,10 @@ export const MODELS = {
   // ---- coupes and sports cars
   mini: m(11, 'coupe', 'Mini Cooper (2014)', [3.821, 1.727, 1.414], 1280, 134, 56, ['four', 'turbo4'], 'hatchback', { grip: 1.1, quick: 1.28, low: 0.5, soft: 0.86, tough: 0.85 }, { odd: 1 }),
   mustang: m(15, 'coupe', 'Ford Mustang GT (2018)', [4.784, 1.916, 1.381], 1760, 460, 69, 'muscle8', 'muscle car', { grip: 1.12, back: 0.96, low: 0.5, quick: 1.12, soft: 0.95, rear: 1, bite: 0.62 }),
+  m4: m(15, 'coupe', 'BMW M4 Coupe (2021)', [4.794, 1.887, 1.393], 1800, 473, 80, 'turbo6', 'sport coupe', { grip: 1.24, back: 1.04, low: 0.47, quick: 1.28, soft: 0.76, rear: 1, bite: 0.74, brake: 1.12 }),
+  corvette: m(16, 'sports', 'Chevrolet Corvette Stingray (2020)', [4.630, 1.934, 1.234], 1600, 490, 86, 'muscle8', 'sports car', { grip: 1.3, back: 1.08, low: 0.42, quick: 1.34, soft: 0.7, rear: 1, bite: 0.9, brake: 1.16, lock: 0.6 }, { rare: 1 }),
+  nsx: m(16, 'sports', 'Acura NSX (2017)', [4.470, 1.940, 1.215], 1800, 573, 85, 'turbo6', 'supercar', { grip: 1.32, back: 1.05, low: 0.41, quick: 1.4, soft: 0.64, rear: 0.65, bite: 0.96, brake: 1.18, lock: 0.6 }, { rare: 1 }),
+  f488: m(16, 'sports', 'Ferrari 488 GTB (2015)', [4.568, 1.952, 1.213], 1550, 661, 91, 'biturbo8', 'supercar', { grip: 1.34, back: 1.08, low: 0.4, quick: 1.44, soft: 0.6, rear: 1, bite: 0.94, brake: 1.2, lock: 0.58 }, { rare: 1 }),
   p911: m(16, 'sports', 'Porsche 911 Carrera (2019)', [4.519, 1.852, 1.298], 1590, 379, 81, 'flat6', 'sports car', { grip: 1.28, back: 1.1, low: 0.44, quick: 1.35, soft: 0.7, rear: 1, bite: 0.82, brake: 1.15, lock: 0.6 }, { rare: 1 }),
   huracan: m(16, 'sports', 'Lamborghini Huracan (2014)', [4.459, 1.924, 1.165], 1560, 602, 90, 'v10', 'supercar', { grip: 1.34, back: 1.06, low: 0.4, quick: 1.42, soft: 0.6, rear: 0.65, bite: 0.98, brake: 1.2, lock: 0.58 }, { rare: 1 }),
   // ---- pickups
