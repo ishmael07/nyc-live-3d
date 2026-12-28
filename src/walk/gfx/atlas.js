@@ -8,8 +8,6 @@ import { createBlocks } from './blocks.js';
 
 const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both sides; how far ahead of the eye the middle of each map lies
 const noop = () => {};
-/** Seen from above one sees farther than the widest map reaches, and what lies beyond stood in the full sun: at golden hour every far house was orange from the street up. While the sun is low that map reaches twice as far (its edges are soft then, points of 1.8 m do not show); never on foot, by day or on a phone. now: how much wider it is by now. */
-export const WIDER = { by: 2, on: 0.22, off: 0.26 /* height of the sun, sine */ }, widerOf = (above, z, now) => (above && z < (now > 1 ? WIDER.off : WIDER.on) ? WIDER.by : 1);
 /** Everything that throws a shadow in this frame: object, in which maps. */
 export const CASTS = [];
 /** The grid of the maps is laid anew with every step of the sun. Around the eye its lines must fall where they fell before, or every edge of a shadow hops by up to half a point: g holds the two axes and where the grid begins, x and y are the new axes, e the eye. */
@@ -94,8 +92,7 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     /** Puts the empty picture on the graphics card, so that no program ever meets a texture of the wrong kind. */
     init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); blocks.clear(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
     /** riding: in a train or a bus. */
-    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */, above = false) {
-      if (!low) { const m = maps[C - 1], q = R[C - 1] * widerOf(above, sunDir.z, m.r / R[C - 1]); if (q !== m.r) { m.r = q; m.frame = -1e9; } }
+    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */) {
       const step = !(held.dot(sunDir) > HOLD); if (step) held.copy(sunDir); lz.copy(held); lx.set(-lz.y, lz.x, 0).normalize(); ly.crossVectors(lz, lx); if (step) relay(grid, lx, ly, eye.position); RM.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); W.uCsmR.value.copy(RM); eye.getWorldDirection(fw); fw.z = 0; fw.normalize(); this.init(r); frameNo = frame;
       const zs = -0.5 / FAR, e = W.uSunE.value, dark = W.uLn.value > 0 && Math.max(e.x, e.y) < 0.3; if (dark !== night) { night = dark; maps[0].frame = -1e9; maps[1].finer = dark ? null : maps[0]; maps[1].frame = -1e9; for (const s of spots) s.frame = -1e9; }
       // the sun moves on all the time: each map keeps the light it was drawn in, and only its middle is worked out anew, so that no frame has to draw them all
