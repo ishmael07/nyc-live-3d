@@ -30,7 +30,7 @@ const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function tint(k, env, a) {
   let c = hex(P[k]); if (winter && GREEN.has(k)) c = lerp(c, k === 'wood' || k === 'scrub' ? [128, 116, 92] : [158, 150, 108], 0.5 * winter); const g = (env.golden || 0) * (1 - env.night);
   if (wet && HARD.has(k)) c = c.map((v) => v * (1 - 0.3 * wet)); if (white) c = lerp(HARD.has(k) ? c.map((v) => v * (1 - 0.18 * white)) : c, [229, 229, 228], (SNOW[k] ?? 0.9) * white); // cleared asphalt is wet and dark
-  c = lerp(c, [c[0] * 1.03, c[1] * 0.87, c[2] * 0.73], g * 0.8);
+  c = lerp(c, [c[0] * 0.90, c[1] * 0.80, c[2] * 0.80], g); // a sun three degrees high gives level ground little: snow in it 197, 173, 168 of 255 (gfx/atmo.js and film.js)
   const lamp = (LAMPLIT[k] || 0) * (k === 'sidewalk' || k === 'plaza' ? 1 + white : 1) /* snow under the lamps: on foot two bright bands along every street */, dark = CLEARED.has(k) ? 1 - 0.42 * white : 1 + 0.14 * white, n = NIGHT[k] ? hex(NIGHT[k]) : [(c[0] * (0.19 + 0.16 * lamp) + 11) * dark, (c[1] * (0.19 + 0.145 * lamp) + 10.5) * dark, (c[2] * (0.19 + 0.12 * lamp) + 10) * dark]; // under the glow of the city no yard is black, and on the streets lies the light of the lamps
   return css(lerp(CLEARED.has(k) ? c.map((v) => v * (1 - 0.42 * white)) : c, n, env.night), a);
 }

@@ -30,9 +30,14 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const byDist = (a, b) => (a.want ? a.d * 0.85 : a.d) - (b.want ? b.d * 0.85 : b.d), byNeed = (a, b) => a.li - b.li || a.d - b.d, byAge = (a, b) => a.used - b.used;
+/** The open sky under a sun three degrees high, as the picture on foot develops it (gfx/atmo.js and film.js: snow in the shade 172, 168, 181 of 255, the sky at 30 degrees 176, 181, 199). */
+export const LOWSKY = [0.86, 0.93, 1.15];
 /** White streets light the walls from below: so much more light comes back from the ground when snow lies all over (0.75 of it instead of 0.2, as in src/walk/gfx/volume.js; about half of the ground lies in the sun), and it is no longer brown. */
 export const SNOWLIT = [0.56, 0.57, 0.60]; const tone = new THREE.Color();
 const FADE = 0.45, SHADOW_FADE = 0.35, OPACITY_MS = 350, SLICE = 1 << 18; // seconds, seconds, ms, bytes
+
+/** Can what stands in a box (its middle and half its size, metres) throw a shadow into the picture of the shadows? L: the axes of the light, lz towards the sun; where its middle lies along them; half its width. */
+export function throwsInto(L, x, y, z, hx, hy, hz) { for (const [a, m] of [[L.lx, L.x], [L.ly, L.y]]) if (Math.abs(a.x * x + a.y * y + a.z * z - m) > L.r + Math.abs(a.x) * hx + Math.abs(a.y) * hy + Math.abs(a.z) * hz) return false; const a = L.lz; return a.x * x + a.y * y + a.z * z + Math.abs(a.x) * hx + Math.abs(a.y) * hy + Math.abs(a.z) * hz > L.z - 1.5 * L.r; }
 
 export function createBuildings({ map, env, quality = 'high', season = 'auto', water = true, dataUrl = base() }) {
   const q = Q[quality] || Q.high;
@@ -50,7 +55,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const U = {
     uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uFogK: { value: new THREE.Vector4(1e5, 1e-5, 1, 0) }, uShadowM: { value: new THREE.Matrix4() }, uShadowK: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow: { value: rt.depthTexture },
-    uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 },
+    uShadowM0: { value: new THREE.Matrix4() }, uShadowK0: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadow0: { value: rtOld.depthTexture }, uShadowMix: { value: 1 }, uLow: { value: 0 },
     uAim: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uWords: { value: wordTexture() }, uGrow: { value: 1 }, uNearR: { value: 0 }, uKind: { value: kindTexture() }, uShare: { value: new THREE.Vector2(1, 1) }, uLit: { value: new THREE.Vector4() }, uCover: { value: new THREE.Vector4() }, uWater: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uWaterB: { value: new THREE.Vector4(0, 0, 1, 1) }, uGlowA: { value: new THREE.Matrix4() }, uGlowB: { value: new THREE.Matrix4() }, uGlowC: { value: new THREE.Matrix4() }, ...CUT,
   };
   glows(12).forEach((p, i) => { const e = [U.uGlowA, U.uGlowB, U.uGlowC][i >> 2].value.elements, k = (i & 3) * 4; e[k] = p[0]; e[k + 1] = p[1]; e[k + 2] = p[2]; e[k + 3] = p.slice(3).reduce((s, v) => s * 64 + Math.round(Math.min(1, v) * 63), 0); }); // the light of the great screens on the fronts across the street
@@ -59,6 +64,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   const glassy = new THREE.ShaderMaterial({ uniforms: U, defines: homes, vertexShader: BUILD_VS, fragmentShader: COMMON + BUILD_FS, side: OUT, transparent: true, depthWrite: false }); // fading in, or see-through
   const pre = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: OUT, colorWrite: false, transparent: true });
   const shadowMat = new THREE.ShaderMaterial({ uniforms: CUT, vertexShader: BUILD_VS, fragmentShader: DEPTH_FS, side: D2, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  const shadowList = [shadowMat]; // a list, so that only the cells that throw something are drawn
   const twigMat = new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TWIG_VS, fragmentShader: COMMON + TWIG_FS, side: D2 });
 
   U.uWater.value.needsUpdate = true;
@@ -113,7 +119,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
       const gc = new THREE.BufferGeometry(); gc.index = g.index; for (const k in g.attributes) gc.setAttribute(k, g.attributes[k]); gc.boundingSphere = g.boundingSphere; // the same buffers, but with its own list of cells to draw
       const o = t.obj = { geo: g, geoC: gc, bufs: j.bufs, count: j.m.idx.length, core: j.m.cells ? j.m.cells.at[CELLS * CELLS] : Infinity, cells: j.m.cells, open: null, cutAt: -1, h: -1, a: -1, body: null, pre: null, cast: null };
-      o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(gc, looks ? looks.castList : shadowMat), shadowScene, 0);
+      o.body = add(new THREE.Mesh(g, glassy), group, 10); o.pre = add(new THREE.Mesh(g, pre), group, 9); o.cast = add(new THREE.Mesh(gc, looks ? looks.castList : shadowList), shadowScene, 0);
       j.m = null;
     }
     K.fill(t); if (t.tm) { t.stood = 0; treesMoved = true; } if (t.cars) carTiles++;
@@ -190,10 +196,10 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   function castMap(g, target) { const prev = g.getRenderTarget(), dr = map.painter?.context?.depthRange?.current || gl.getParameter(gl.DEPTH_RANGE); g.resetState(); gl.depthRange(0, 1); g.setRenderTarget(target); g.clear(true, true, false); g.render(shadowScene, sunCam); g.setRenderTarget(prev); g.resetState(); gl.depthRange(dr[0], dr[1]); } // MapLibre narrows the depth range for 3D layers
   function shadows(ctx, fx, fy, D, dt) {
     const s = sState, day = 1 - env.night, on = visible && ctx.zoom > 12.3, K = U.uShadowK.value, mix = U.uShadowMix;
-    K.w = U.uShadowK0.value.w = on ? (0.08 + 0.5 * day) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
+    K.w = U.uShadowK0.value.w = on ? (0.08 + 0.5 * day * (1 - 0.45 * U.uLow.value) /* what the sun gives the level ground then is little */) * smooth(12.3, 13.2, ctx.zoom) * Math.min(1, opacity * 1.2) : 0;
     if (mix.value < 1) { mix.value = Math.min(1, mix.value + dt / SHADOW_FADE); if (mix.value < 1) return true; }
     if (!on && s.r) return false; // (one pass is always made so that the depth texture exists)
-    const R = clamp(D * 1.25, 420, q.hq ? 7000 : 4500), now = performance.now(), first = !s.r;
+    const R = clamp(D * (1.25 + 0.35 * U.uLow.value), 420, q.hq ? 7000 : 4500), now = performance.now(), first = !s.r;
     const moved = Math.hypot(fx - s.x, fy - s.y) > s.r * 0.2, zoomed = R / s.r > 1.3 || R / s.r < 0.7;
     if (!(moved || zoomed || shadowDirty || s.dir.angleTo(env.sunDir) > 0.008)) return false;
     if (!first && !moved && now - s.t < 700) return true; // tiles arrive in bursts: collect them
@@ -204,10 +210,12 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     view.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); lc.set(s.x, s.y, 0).applyMatrix4(view);
     proj.set(1 / r, 0, 0, -lc.x / r, 0, 1 / r, 0, -lc.y / r, 0, 0, -1 / far, lc.z / far, 0, 0, 0, 1);
     sunCam.projectionMatrix.multiplyMatrices(proj, view); U.uShadowM.value.copy(sunCam.projectionMatrix); K.x = s.x; K.y = s.y; K.z = s.r;
+    LIGHT.x = lc.x; LIGHT.y = lc.y; LIGHT.z = lc.z; LIGHT.r = r; const one = (t, on) => { const o = t.obj; if (o) o.cast.visible = on && o.h > 0 && pick(o, t, o.geoC, lit, true) > 0; }; for (let i = 0; i < list.length; i++) one(list[i], list[i].near && list[i].state === 'ready'); for (let i = 0; i < marks.length; i++) one(marks[i], ctx.zoom > marks[i].far); // a tile of towers is seven kilometres wide: asked how far its middle was, it threw no shadow into most streets close by
     if (first) castMap(ctx.renderer, rtOld); castMap(ctx.renderer, rt);
     return true;
   }
 
+  const LIGHT = { lx, ly, lz, x: 0, y: 0, z: 0, r: 1 }, lit = (x, y, z, hx, hy, hz) => throwsInto(LIGHT, x, y, z, hx, hy, hz);
   const today = () => (season === 'auto' || !season ? Math.floor(year.day * 2) / 2 : typeof season === 'number' ? season : year.at(season));
   /** The lamps of the moment: who is at home at this hour, how strong windows and street lamps look, how much the city lights its own sky. */
   let struck = -1;
@@ -268,7 +276,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (opacity !== opTo) { const k = Math.min(1, (t0 - opAt) / OPACITY_MS); opacity = k >= 1 ? opTo : opFrom + (opTo - opFrom) * k * k * (3 - 2 * k); busy = true; }
     U.uOpacity.value = opacity;
     if (waterLayer) { waterLayer.eye[0] = e.x; waterLayer.eye[1] = e.y; waterLayer.eye[2] = e.z; }
-    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.42 * (1 - env.night)) /* sunny concrete stands at three quarters of white, as on foot (light.js) */); U.uSky.value.copy(env.skyColor).lerp(tone.setRGB(0.52, 0.64, 0.88), 0.55 * env.golden * (1 - env.night)); /* under a low sun the shade is blue */ { const day = 1 - env.night, c = U.uSunCol.value, l = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; c.lerp(tone.setRGB(l, l, l), 0.42 * day * (1 - env.golden)); /* the white of the picture lies near the sun, as on foot (whiteOf() in src/walk/gfx/atmo.js): grey stone at noon is grey, not tan */ U.uGround.value.copy(env.groundColor).lerp(tone.setRGB(...SNOWLIT), U.uCover.value.x * day); } U.uFog.value.copy(env.fogColor);
+    U.uEye.value.copy(e); U.uSun.value.copy(env.sunDir); U.uSunCol.value.copy(env.sunColor).multiplyScalar(env.sunIntensity * (1 + 0.42 * (1 - env.night)) /* sunny concrete stands at three quarters of white, as on foot (light.js) */); { const low = U.uLow.value = env.golden * (1 - env.night), c = U.uSunCol.value; c.r *= 1 + 0.18 * low; c.g *= 1 + 0.08 * low; c.b *= 1 - 0.3 * low; U.uSky.value.copy(env.skyColor).lerp(tone.setRGB(...LOWSKY), low); } /* under a low sun the light is orange and the shade is blue */ { const day = 1 - env.night, c = U.uSunCol.value, l = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; c.lerp(tone.setRGB(l, l, l), 0.42 * day * (1 - env.golden)); /* the white of the picture lies near the sun, as on foot (whiteOf() in src/walk/gfx/atmo.js): grey stone at noon is grey, not tan */ U.uGround.value.copy(env.groundColor).lerp(tone.setRGB(...SNOWLIT), U.uCover.value.x * day); if (U.uLow.value > 0) U.uGround.value.lerp(tone.setRGB(0.40, 0.40, 0.45), 0.6 * U.uLow.value); /* the street lies in the shade then, it throws back the sky */ } U.uFog.value.copy(env.fogColor);
     if (env.haze) U.uFogK.value.set(env.haze[0], env.haze[1], env.ambientIntensity * (1 - 0.1 * (1 - env.night)), env.night); else U.uFogK.value.set(Math.max(900, D * 1.05), 1 / Math.max(7000, D * 5.5), env.ambientIntensity * (1 - 0.1 * (1 - env.night)), env.night); // on foot the weather sets how far one sees
     ground.position.x = fx; ground.position.y = fy; const gs = Math.max(60000, D * 30); ground.scale.set(gs, gs, 1); ground.visible = visible && overlay;
     light(zoom);
@@ -303,7 +311,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     group, update, uniforms: U, shadowScene, cast, mirror, get castVersion() { return castVersion + cutVersion * 1e4; },
     /** On foot: `l` = { solid, cast } holds the materials of the walk mode, which the map must never see; null gives the map its own back. */
     walk(l) {
-      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.geo.setDrawRange(0, Infinity); o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowMat; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
+      looks = l; selStale = true; for (const t of [...list, ...marks]) if (t.obj) { const o = t.obj; o.h = -1; o.geo.groups = []; o.geoC.groups = []; o.geo.setDrawRange(0, Infinity); o.cutAt = -1; o.cast.material = looks ? looks.castList : shadowList; o.body.material = looks ? looks.list : solid; o.cast.visible = false; }
       if (!looks) shadowDirty = true; map.triggerRepaint();
     },
     /** The shadow and haze sheet over the flat map (walk mode has its own ground). */

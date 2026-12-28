@@ -39,9 +39,9 @@ export function heavensAt(date) {
 }
 export function updateEnv(date) {
   heavensAt(date); const deg = env.altDeg, az = Math.PI / 2 - env.az, m = env.moon, up = deg <= -2 && m.alt > 0.14 && m.k > 0.02;
-  if (up) env.sunDir.set(...m.dir); else { const a = deg > -2 ? Math.max(deg, 6) * RAD : 50 * RAD; env.sunDir.set(Math.sin(az) * Math.cos(a), Math.cos(az) * Math.cos(a), Math.sin(a)).normalize(); } // without a moon the map keeps a faint light from above, or the houses would have no shape
+  if (up) env.sunDir.set(...m.dir); else { const a = deg > -2 ? Math.max(deg, 3) * RAD : 50 * RAD; env.sunDir.set(Math.sin(az) * Math.cos(a), Math.cos(az) * Math.cos(a), Math.sin(a)).normalize(); } // without a moon the map keeps a faint light from above, or the houses would have no shape
   env.sunColor.lerpColors(D.sun[0], D.sun[1], env.golden).lerp(N.sun, env.night);
-  env.sunIntensity = 2.5 * (1 - env.night) + 0.35 * env.night;
+  env.sunIntensity = 2.5 * (1 - env.night) * ease(clamp((deg + 2) / 2.8)) + 0.35 * env.night; // the last light goes with the disc of the sun: at 2 degrees below the light that keeps the shapes stands elsewhere, and nobody sees it jump
   env.skyColor.copy(T1.lerpColors(D.sky[0], D.sky[1], env.golden * 0.6)).lerp(N.sky, env.night);
   env.groundColor.copy(D.ground).lerp(N.ground, env.night);
   env.ambientIntensity = 1.35 * (1 - env.night) + 0.9 * env.night;
