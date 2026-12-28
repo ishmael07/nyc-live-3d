@@ -8,7 +8,7 @@ import { PMTiles } from 'pmtiles';
 import { hills } from '../src/height.js';
 import { BRIDGES, CROSSINGS, place, along, aloft, LIFT } from '../src/city/spans.js';
 import { give, trueRails, bridgeUp } from '../src/walk/levels/true.js';
-import { Network } from '../src/live/network.js';
+import { Network, Path } from '../src/live/network.js';
 import { heights } from '../src/live/structure.js';
 const { model: great } = await import('../src/walk/icons/bridges.js'), { model: small } = await import('../src/walk/icons/bridges/index.js');
 
@@ -34,6 +34,15 @@ test('tracks keep their line and their stops, and get true heights', () => {
 test('two tracks that meet in a station meet at one height', () => {
   const ends = new Map(), bad = []; for (const [k, e] of net.edges) { if (!e.F) continue; const [a, b, d] = k.split('>'); for (const [id, i] of [[a, 0], [b, e.F.length - 1]]) { const q = `${id}${d}`; if (e.f[i * 3 + 2] < 2) continue; (ends.get(q) || ends.set(q, []).get(q)).push([e.F[i], k, e.f[i * 3], e.f[i * 3 + 1]]); } }
   for (const [q, L] of ends) for (const l of L) if (hypot(l[2] - L[0][2], l[3] - L[0][3]) < 3 && abs(l[0] - L[0][0]) > 0.3) bad.push(`${q} ${l[1]} ${(l[0] - L[0][0]).toFixed(2)}`); assert.ok(bad.length < 4, `${bad.length}: ${bad.slice(0, 8).join('; ')}`);
+});
+test('no train climbs up to the street over its cut and down again: the tracks in cuts and on banks run even, also where one goes on into the next', () => {
+  const steep = [], step = [], ends = new Map(); let n = 0; for (const [k, e] of net.edges) { if (!e.F) continue; const [a, b, way] = k.split('>'), D = e.d, N = D.length; let i = 0; const at = (s) => { while (i < N - 2 && D[i + 1] < s) i++; return e.F[i] + ((e.F[i + 1] - e.F[i]) * min(1, max(0, (s - D[i]) / (D[i + 1] - D[i] || 1)))); }; let last = at(0); for (let s = 10; s < e.len; s += 10) { const z = at(s); n++; if (abs(z - last) > 1.4) steep.push(`${k} ${e.f[i * 3] | 0},${e.f[i * 3 + 1] | 0} ${((abs(z - last) / 10) * 100) | 0} %`); last = z; } for (const [q, j] of [[a + way, 0], [b + way, N - 1]]) (ends.get(q) || ends.set(q, []).get(q)).push([k, e.F[j], e.f[j * 3], e.f[j * 3 + 1]]); }
+  for (const L of ends.values()) for (const l of L) if (hypot(l[2] - L[0][2], l[3] - L[0][3]) < 1 && abs(l[1] - L[0][1]) > 0.3) step.push(`${l[0]} ${(l[1] - L[0][1]).toFixed(1)} m`); assert.ok(n > 50000, `${n}`); assert.ok(steep.length < 20, `${steep.length} of ${n}: ${steep.slice(0, 6).join('; ')}`); assert.ok(step.length < 4, `${step.length}: ${step.slice(0, 6).join('; ')}`);
+});
+test('the floor of a car does not bob over the streets that cross above its cut', async () => {
+  const { poise } = await import('../src/live/motion.js'), c = {}, A = [0, 0, 0], B = [0, 0, 0], was = LIFT.on, high = net.high; LIFT.on = true; net.high = true; const bad = []; let n = 0;
+  try { for (const [X, Y, R] of [[1550, -12335, 260], [-2585, -11739, 200], [-12200, -19270, 260], [-10800, -17770, 200], [9611, 12250, 120]]) for (const [k, e] of net.edges) { if (!e.F) continue; const [a, b, way] = k.split('>'), P = new Path(net, [a, b], way); let last = null; for (let s = 8; s < P.len - 8; s += 8) { P.point(s, A); if (hypot(A[0] - X, A[1] - Y) > R) { last = null; continue; } await hills.around(A[0], A[1], 60); P.point(s + 6.4, A); P.point(s - 6.4, B); c.x = (A[0] + B[0]) / 2; c.y = (A[1] + B[1]) / 2; poise(c, A, B); const z = c.z + hills.land(c.x, c.y); n++; if (last !== null && abs(z - last) > 1.2) bad.push(`${k} ${c.x | 0},${c.y | 0} ${(z - last).toFixed(1)} m`); last = z; } } } finally { LIFT.on = was; net.high = high; }
+  assert.ok(n > 400, `${n}`); assert.ok(bad.length <= n * 0.01, `${bad.length} of ${n}: ${bad.slice(0, 8).join('; ')}`);
 });
 test('the steel of the elevated lies under its trains', async () => {
   const lift = heights(net); assert.ok(lift.high); let n = 0, worst = 0; const L = []; for (const [k, e] of net.edges) { if (!e.F) continue; for (let i = 0; i < e.F.length; i++) { if (e.f[i * 3 + 2] < 4) continue; const z = lift.high(e.f[i * 3], e.f[i * 3 + 1]), d = abs(z - e.F[i]); n++; if (d > 0.35) L.push([d, k, e.f[i * 3] | 0, e.f[i * 3 + 1] | 0, e.F[i].toFixed(1), z.toFixed(1)]); worst = max(worst, d); } } L.sort((a, b) => b[0] - a[0]); assert.ok(n > 5000); assert.ok(L.length < n * 0.03, `${L.length} of ${n}: ${L.slice(0, 12).map((q) => q.join(' ')).join('; ')}`);

@@ -1,7 +1,13 @@
 // How a train covers the track between two stops: it pulls away, runs up to a cruising speed, slows for curves and brakes into the
 // platform, all within what New York's cars do. The cruising speed is chosen so that the run takes exactly the time the MTA predicts.
 const ACC = 1.05, BRK = 1.15, TOP = 24.5, SIDE = 0.8; // m/s², m/s², m/s (55 mph), sideways acceleration allowed in a curve
-const p = [0, 0, 0], q = [0, 0, 0], r = [0, 0, 0];
+import { hills } from '../height.js';
+const p = [0, 0, 0], q = [0, 0, 0], r = [0, 0, 0], G = [0, 0];
+/** A car on the hills: c between the places a and b of its two trucks (x, y, metres over the ground THERE). Its z counts from the ground under its middle, and the shader leans what stands on the ground with the slope of that ground (hill:tilt, less and less from 0.6 to 1.4 m over it): so both are asked for here, or a car on a level track bobs over every street that crosses above it. hills.land, not hills.h: that one answers with the floor of the car for whoever rides in it. */
+export function poise(c, a, b) {
+  const A = hills.land(a[0], a[1]), B = hills.land(b[0], b[1]), L = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z = (a[2] + A + b[2] + B) / 2 - hills.land(c.x, c.y), t = Math.max(0, Math.min(1, (z - 0.6) / 0.8)); hills.grade(c.x, c.y, G);
+  c.z = z; c.pitch = Math.atan((a[2] + A - b[2] - B) / L - ((G[0] * (a[0] - b[0]) + G[1] * (a[1] - b[1])) / L) * (1 - t * t * (3 - 2 * t)));
+}
 
 // speed each spot on the way from stop i to the next allows
 function limits(path, i) {

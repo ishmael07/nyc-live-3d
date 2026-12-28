@@ -16,7 +16,7 @@ import { watchVersion } from './update.js';
 import { createBuildings } from './city/buildings.js';
 import { createVehicles, vehicleScale, createShowcase } from './vehicles/index.js';
 import { pickClass, CAR_CLASSES, busModelFor, busModel } from './vehicles/fleet.js';
-import { Network } from './live/network.js';
+import { Network } from './live/network.js'; import { poise } from './live/motion.js'; import { LIFT } from './city/spans.js';
 import { Live } from './live/feeds.js';
 import { Buses } from './live/buses.js';
 import { Timetable, nyParts } from './live/timetable.js';
@@ -177,7 +177,7 @@ async function boot() {
     for (let i = 0; i < n; i++) {
       const s = c0 - i * len, c = d.cars[i]; tr.path.point(s + b, tmp); tr.path.point(s - b, tmp2);
       c.x = (tmp[0] + tmp2[0]) / 2; c.y = (tmp[1] + tmp2[1]) / 2; c.z = (tmp[2] + tmp2[2]) / 2; const dx = tmp[0] - tmp2[0], dy = tmp[1] - tmp2[1];
-      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); c.ug = below() ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
+      c.heading = Math.atan2(dy, dx); c.pitch = Math.atan2(tmp[2] - tmp2[2], Math.hypot(dx, dy)); if (net.high && LIFT.on) poise(c, tmp, tmp2); c.ug = below() ? 0 : Math.max(0, Math.min(1, (-1 - c.z) / 5));
       const k = Math.min(1, tr.speed / 14) * (ride.active ? 0.5 : 1); if (k > 0.02 && scale < 1.3) { const u = s / 21 + tr.id.length, y = k * (0.022 * Math.sin(u * 6.28) + 0.012 * Math.sin(u * 15.1 + i * 2)); c.x -= (dy / (2 * b)) * y; c.y += (dx / (2 * b)) * y; c.z += k * 0.011 * Math.sin(u * 11.3 + i); c.heading += k * 0.0016 * Math.sin(u * 9.7 + i * 1.7); } // cars rock on their springs
     }
     const G = real?.shown && !below() ? real.ground : null;
