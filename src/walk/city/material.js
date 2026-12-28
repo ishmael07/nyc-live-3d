@@ -274,7 +274,7 @@ void main(){ fade(); vec3 N,T,B; frame(N,T,B); vec3 V=normalize(uEyeW-vWpos); gA
     float f=floor((p.y-y1)/t)+1., fy=f<.5?up:y1+(f-1.)*t, g=y1-up, cov=0., tr=0., sh=1.; vec2 q=vec2(0.), wh=vec2(1.), id=vec2(0.); f=max(f,0.); int sash=int(vD.z&15u), lint=int((vD.z>>4u)&3u); float rv=by(vC.w,3)/200.; bool shopz=gr>0&&gr<4&&p.y<y1&&!side; float nf=floor(vW.z/256.), nb=vW.z-nf*256.;
     if(slot==15&&!shopz&&p.y>=y1-.01){ glassWall(p,aw,vW.w,v,N,T,B,float((vE.x>>8u)&255u)*.005); return; }
     if(slot==15&&p.y<y1&&(!shopz||p.y>3.75)&&int(vA.x>>24u)==7){ cladding(p,aw,N,T,B,seed); return; }
-    if(side&&uHi.x>.5&&!gStack&&p.y>=y1-.01&&int(vA.x>>24u)==7&&(vD.z>>26u&3u)!=0u){ gE=volE(vWpos,N); glassWall(p,aw,par?0.:vW.w,v,N,T,B,0.); return; } // seen from above the narrow walls of a notch and the one towards the neighbour have the same storeys of panes as the front, as on the map
+    if(side&&uHi.x>.5&&!gStack&&p.y>=y1-.01&&(vD.z>>26u&3u)!=0u){ gE=volE(vWpos,N); glassWall(p,aw,par?0.:vW.w,v,N,T,B,0.); return; } // seen from above the narrow walls of a notch and the one towards the neighbour have the same storeys of panes as the front, as on the map
     float iron=0., face=0., jamb=0., dark=0., bend=0., dent=0., po=float((vE.x>>8u)&255u)*.005; vec3 L=vec3(0.); // seen here: the front of a pier, its side; its shadow; roundness of a column; a spandrel
     if(!shopz&&!gStack&&(fl&2)==0&&gr<5){
       float unit=max(vW.w,.5), u=mod(p.x,unit), i=nb<1.5?0.:clamp(floor((u-vW.x)/max(vW.y,.01)+.5),0.,nb-1.), cx=nb<1.5?unit*.5:vW.x+i*vW.y, bay=nb<1.5?unit:vW.y; wh=vec2(by(vC.w,0),by(vC.w,1))/50.; float sill=by(vC.w,2)/100.; id=vec2(floor(p.x/unit)*nb+i,f); if((vD.z&128u)!=0u) wh.x*=mod(i,2.)>.5?.45:1.; if(side) wh.x=min(wh.x,1.);
@@ -336,6 +336,7 @@ const NEAR_FS = '#define PLY\n' + FRAG + GLSL_TRIM + WARY + GLSL_WALLS + WALL + 
 void main(){ fade(); vec3 N,T,B; frame(N,T,B); int slot=vI.x; vec2 p=vP.xy; skinned(p); vec3 V=normalize(uEyeW-vWpos); gAng=length(fwidth(V));
   if(uRmP.w>1.5&&rmFront(vWpos,false)) discard; // the wall before the windows of one's own flat: play/rooms
   if(slot==15){ gE=volE(vWpos,N); if(p.y>=float(vC.y&65535u)*.002-.01){ glassWall(p,max(fwidth(p),vec2(1e-4)),vY.x,vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)),N,T,B,0.); return; } if(int(vA.x>>24u)==7){ cladding(p,max(fwidth(p),vec2(1e-4)),N,T,B,by(vB.z,3)); return; } slot=0; }
+  if(slot==16&&uHi.x>.5&&(vD.z>>26u&3u)!=0u&&p.x<900.&&p.y>=float(vC.y&65535u)*.002-.01){ gE=volE(vWpos,N); glassWall(p,max(fwidth(p),vec2(1e-4)),vY.x,vec3(dot(V,T),dot(V,B),max(dot(V,N),.05)),N,T,B,0.); return; } // as in FAR_FS: seen from above the narrow walls of a tower of glass are of glass too
   float lip=p.x>900.?1.:0.; p.x-=lip*1000.; float H=float(vC.x&65535u)/50., seed=by(vB.z,3), sn=max(dot(uSunV,N),.05); vec2 ks=vec2(dot(uSunV,T),dot(uSunV,B))/sn; gKs=ks; gVw=clamp(vec2(dot(V,T),dot(V,B))/max(dot(V,N),.05),-7.,7.); Surf s; bool wall=slot==0||slot==16; Spot o=spotOf(p,vW,vI.y);
   if(wall){ s=masonry(slot,p,o,slot==0,ks,0); if(uSkinK.x<1.) s.c*=mix(grime(p,seed),1.,uSkinK.x); aged(s,p,o,slot==0,vI.y,ks); } else s=solid(slot,p,vec3(.33));
   float t=float(vC.y>>16u)/1000., y1=float(vC.y&65535u)*.002;
