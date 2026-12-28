@@ -2,11 +2,15 @@
 // Not in every picture: while one moves in one of ten, else every two seconds, and never where all one sees is loaded.
 import * as THREE from 'three';
 import { hills } from '../height.js';
+import { MERC_PER_M, OX, OY } from '../geo.js';
 import { LAID } from '../walk/far.js';
 import { groundTone } from '../city/style.js';
 
 const { hypot, log, max, min } = Math, NONE = { r: 0, g: 0, b: 0, a: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), I = new THREE.Matrix4(), T = new THREE.Matrix4();
 export const RARE = { move: 10 /* pictures */, still: 2000 /* ms */ };
+const LOCAL = new THREE.Matrix4().set(MERC_PER_M, 0, 0, OX, 0, -MERC_PER_M, 0, OY, 0, 0, MERC_PER_M, 0, 0, 0, 0, 1);
+/** The matrix our own layer will be given in this very picture (scene.js), asked before the map paints its first layer. c: what the painter hands to every layer. Null if it does not say. */
+export const matrixAt = (c) => { const m = c?.projectedCamera?.mercatorMatrix; return m ? new THREE.Matrix4().fromArray(m).multiply(LOCAL) : null; };
 /** Which layers of the map are the ground: all below our own (`from`), up to the first names, without what draws by itself (the water, in the middle of them). end: the layer that comes after the last of them. */
 export function groundOf(order, from, typeOf) { const o = order.slice(0, order.indexOf(from)), n = o.findIndex((id) => typeOf(id) === 'symbol'); const S = new Set((n < 0 ? o : o.slice(0, n)).filter((id) => typeOf(id) !== 'custom')); S.end = n < 0 ? from : o[n]; return S; }
 /** From the colours of the map to those of the walk, by what both have in common: map = how bright roadway and sidewalk are in its picture now, wet and white: 0 to 1. -> [brightness of the map's roadway, of the walk's, the power that leads from the one sidewalk to the other] */
