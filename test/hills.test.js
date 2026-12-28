@@ -24,7 +24,7 @@ function inShader(px, py) {
 }
 
 test('off: no text, no key and no number changes', () => {
-  assert.equal(hills.on, false); const m = new THREE.MeshStandardMaterial(), k = m.customProgramCacheKey(), v = m.version; hill(m); assert.equal(m.customProgramCacheKey(), k); assert.equal(m.version, v); assert.ok(!Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')); seeing(true); assert.equal(THREE.Frustum.prototype.intersectsSphere.length, 1); seeing(false); assert.equal(liftAt(0, 0), 0);
+  const was = hills.on; if (process.env.HILLS) hills.on = false; /* HILLS=1 has them on from the beginning: here the flat city is asked */ assert.equal(hills.on, false); const m = new THREE.MeshStandardMaterial(), k = m.customProgramCacheKey(), v = m.version; hill(m); assert.equal(m.customProgramCacheKey(), k); assert.equal(m.version, v); assert.ok(!Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')); seeing(true); assert.equal(THREE.Frustum.prototype.intersectsSphere.length, 1); seeing(false); assert.equal(liftAt(0, 0), 0); hills.on = was;
 });
 
 test('every program that brings a corner to the eye says where that corner stands', () => {
@@ -39,7 +39,7 @@ test('the line from a place to the eye gets its height back, nothing else does',
 });
 
 test('the shader reads the same heights as hills.h: anywhere, over the edges of the squares, while one walks on', async () => {
-  const land = createHills({ base: 'http://x/data/map/' }); assert.ok(!hills.on); hills.start({ on: true, base: 'http://x/data/map/' }); const L = createHills({ base: 'http://x/data/map/' }); void land; const r = dice(7);
+  if (process.env.HILLS) hills.on = false; const land = createHills({ base: 'http://x/data/map/' }); assert.ok(!hills.on); hills.start({ on: true, base: 'http://x/data/map/' }); const L = createHills({ base: 'http://x/data/map/' }); void land; const r = dice(7);
   let worst = 0, n = 0, beside = 0, edge = 0; for (const [x, y] of [[4240, 14330], [1880, 8020], [-3580, -3560], [4700, 14900], [5600, 14330], [-900, 200], [2139, 9456]]) { // West 215th Street, Broadway at 125th Street, the Battery, on over an edge, far out
     L.look(x, y); await hills.around(x, y); stand(L, x, y); assert.ok(L.ready(x, y)); L.walls(x, y); for (let i = 0; i < 20000; i++) { const R = (x === 2139 ? 190 : 1500) * Math.sqrt(r()), a = r() * 6.2832, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R, in_ = HILL.uHw.value.z - Math.max(Math.abs(px - x), Math.abs(py - y)), d = Math.abs(inShader(px, py) + wallsInShader(px, py) - (in_ > 31 ? hills.h(px, py) : in_ <= 0 ? hills.h(px, py) - (Math.hypot(px - x, py - y) < MELT[0] ? hills.earth(px, py) : 0) : NaN)); n++; if (in_ > 31 && Math.abs(hills.earth(px, py)) > 0.3) beside++; if (d > worst) { if (d > 0.012 && Math.abs(hills.earth(px + 0.004, py) - hills.earth(px - 0.004, py)) + Math.abs(hills.earth(px, py + 0.004) - hills.earth(px, py - 0.004)) > 0.05) { edge++; continue; } worst = d; } } }
   assert.ok(n === 140000 && worst < 0.012, `worst ${worst.toFixed(4)} m`); assert.ok(beside > 40 && edge < 6, `${beside} places beside a wall, ${edge} on the very edge of one`); console.log(`  ${n} places, worst difference ${(worst * 1000).toFixed(2)} mm`);
