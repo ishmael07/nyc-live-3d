@@ -5,6 +5,14 @@ import { COMMON } from './shaders.js';
 import DATA from './screens.json' with { type: 'json' };
 
 const AT = [-480, 2000], PICS = DATA.pictures, NEWS = PICS.length - 4; // the middle of the square; the last four are bands of running news
+/** What the screens throw on the street and on the fronts across from them: neighbours count as one, the strongest first. [x, y (some metres before the screens), height of their middle, r, g, b (linear, 1: as bright as they come)] */
+export function glows(n = 18, reach = 30) {
+  const c = new THREE.Color(), L = DATA.rows.map((q) => { c.set(PICS[q[11]][0]); const f = (q[4] * (q[5] + 0) * (q[11] < NEWS ? 1 : 0.5)), low = Math.max(0.15, Math.min(1, 26 / Math.max(6, q[2] + q[5] / 2))); return { x: q[0] + Math.sin(q[3]) * 9, y: q[1] - Math.cos(q[3]) * 9, z: q[2] + q[5] / 2, f: f * low, c: [c.r, c.g, c.b] }; }).sort((a, b) => b.f - a.f), out = []; // what hangs high lights the street less
+  for (const q of L) { let o = out.find((p) => Math.hypot(p.x - q.x, p.y - q.y) < reach); if (!o) { if (out.length >= n) continue; out.push((o = { x: q.x, y: q.y, z: 0, f: 0, c: [0, 0, 0] })); } o.f += q.f; o.z += q.z * q.f; for (let i = 0; i < 3; i++) o.c[i] += q.c[i] * q.f; }
+  return out.sort((a, b) => b.f - a.f).map((o) => { const m = Math.max(...o.c) || 1, k = Math.min(1, Math.sqrt(o.f / 700)); return [o.x, o.y, Math.min(40, o.z / o.f), ...o.c.map((v) => k * (0.22 + 0.78 * (v / m)))]; });
+}
+/** A colour as one number, for the third number of a pool of light in kerbs.js. */
+const packed = (c) => 4 + c.reduce((s, v) => s * 32 + Math.round(Math.max(0, Math.min(1, v)) * 31), 0);
 export const SCREEN_VS = /* glsl */ `
 attribute vec4 aP, aQ, aU, aR; attribute vec3 aC, aI; attribute float part; uniform float uRise; varying vec3 vW, vN; varying vec2 vQ; flat varying vec4 vU, vR, vK; flat varying vec3 vC, vI; varying float vPart;
 void main(){
@@ -43,7 +51,7 @@ export function createScreens({ U, defines, add, group, hq, pool = null }) {
   set('aP', 4, (q) => q.slice(0, 4)); set('aQ', 4, (q) => [q[4], q[5], q[6], q[11] < NEWS ? 0 : 1]); set('aU', 4, (q) => q.slice(7, 11)); set('aR', 4, (q) => PICS[q[11]].slice(2)); set('aC', 3, (q) => rgb(PICS[q[11]][0])); set('aI', 3, (q) => rgb(PICS[q[11]][1])); g.instanceCount = L.length;
   const V = Object.assign(Object.create(null), U, { uSheet: { value: null }, uSheetK: { value: 0 }, uRise: { value: 1 } }), mat = new THREE.ShaderMaterial({ uniforms: V, defines, vertexShader: SCREEN_VS, fragmentShader: COMMON + SCREEN_FS, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const m = add(new THREE.Mesh(g, mat), group, 11); let asked = false, glow = null;
-  if (hq && pool) { const q = new THREE.InstancedBufferGeometry(), a = []; q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); for (let i = 0; i < 9; i++) a.push(-548 + 19.5 * i, 1840 + 40 * i, 3); q.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(a), 3)); q.instanceCount = 9; glow = add(new THREE.Mesh(q, pool), group, -989); } // along the middle of the square, from 42 St to 47 St
+  if (hq && pool) { const q = new THREE.InstancedBufferGeometry(), a = []; q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); const G = glows(); for (const p of G) a.push(p[0], p[1], packed(p.slice(3))); q.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(a), 3)); q.instanceCount = G.length; glow = add(new THREE.Mesh(q, pool), group, -989); } // in front of every group of them, in their own colour
   return {
     mat, count: L.length,
     /** on: the map shows its houses. The pictures are fetched when somebody is close enough to tell one from the other. */
