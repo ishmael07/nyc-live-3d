@@ -1,4 +1,4 @@
-// The true heights of what does not lie on the ground: raised roads, cuts, tunnels, the great bridges, the elevated. From public/data/map/decks.bin (scripts/18_decks.*), only read while the hills are on.
+// The true heights of what does not lie on the ground: raised roads, cuts, tunnels, the great bridges, the elevated. From public/data/map/decks.bin (scripts/18_decks.*), cut in two for the page (scripts/25_first_pieces.mjs), only read while the hills are on.
 // Every line keeps two numbers at each point. Z: its height over the sea, straight from point to point. z: the height above the ground there, as the flat city counts, for whoever only wants to know "raised or not".
 // The height above the ground at any place is Z less the ground of that place (above()): so a deck stays level while the ground below it rises and falls.
 import { gunzipSync } from 'fflate';
@@ -18,13 +18,16 @@ export function readDecks(u) {
   }
   return out;
 }
-let asked = null;
-/** Once for everybody; null while the city is flat. */
+let asked = null, first = null;
+const file = async (name, base) => { const r = await fetch(dataUrl(new URL(name, base || hills.plain().base).href)); if (!r.ok) throw new Error(`${name}: ${r.status}`); let u = new Uint8Array(await r.arrayBuffer()); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); return readDecks(u); };
+/** The tracks and the great bridges alone, for the map: a third of the bytes (scripts/25_first_pieces.mjs cuts decks.bin in two). Once for everybody; null while the city is flat. */
+export function trueLines(base = null) { if (!hills.on) return Promise.resolve(null); if (!first) { const p = (first = file('decks-lines.bin', base).then((D) => { spans(D); return D; })); p.catch(() => { first = null; }); } return first; }
+/** With the roads, for whoever walks. */
 export function trueHeights(base = null) {
-  if (!hills.on) return Promise.resolve(null); if (!asked) { const p = (asked = (async () => { const r = await fetch(dataUrl(new URL('decks.bin', base || hills.plain().base).href)); if (!r.ok) throw new Error(`decks.bin: ${r.status}`); let u = new Uint8Array(await r.arrayBuffer()); if (u[0] === 31 && u[1] === 139) u = gunzipSync(u); const D = readDecks(u); spans(D); return D; })()); p.catch(() => { asked = null; }); } return asked;
+  if (!hills.on) return Promise.resolve(null); if (!asked) { const p = (asked = Promise.all([trueLines(base), file('decks-roads.bin', base)]).then(([D, R]) => Object.assign(D, { roads: R.roads, streets: R.streets }))); p.catch(() => { asked = null; }); } return asked;
 }
 /** For the tests. */
-export function give(bytes) { const D = readDecks(bytes); spans(D); asked = Promise.resolve(D); return D; }
+export function give(bytes) { const D = readDecks(bytes); spans(D); asked = first = Promise.resolve(D); return D; }
 /** The great bridges: b.high(t) = height of the lower roadway over the sea, b.air(t): over the ground or the water below its middle. */
 function spans(D) { for (const b of [...BRIDGES, ...CROSSINGS]) { const q = D.bridges.get(b.key); if (!q) continue; const read = (V) => { let at = 0; return (t) => { const T = q.t, n = T.length; if (t <= T[0]) return V[0]; if (t >= T[n - 1]) return V[n - 1]; while (at > 0 && T[at] > t) at--; while (at < n - 2 && T[at + 1] < t) at++; return V[at] + ((V[at + 1] - V[at]) * (t - T[at])) / (T[at + 1] - T[at]); }; }; b.high = read(q.Z); b.air = read(q.z); } }
 /** How high over the ground at x, y something lies that is Z metres over the sea. far: what to say where the ground is not known yet. */
@@ -85,7 +88,7 @@ export function evenRails(net) {
 }
 /** The tracks of the elevated and of the lines in cuts, once, before anything is built along them (src/main.js). f: x, y, height above the ground; F: height over the sea. */
 export async function trueRails(net, base) {
-  if (!hills.on || net.high) return net; const D = await trueHeights(base); if (!D) return net;
+  if (!hills.on || net.high) return net; const D = await trueLines(base); if (!D) return net;
   for (const [k, e] of net.edges) { const q = D.rails.get(k); if (!q) continue; const r = applyRail(e.f, q); if (!r) continue; const f = r.f, n = f.length / 3, d = new Float32Array(n); for (let i = 1; i < n; i++) d[i] = d[i - 1] + hypot(f[i * 3] - f[i * 3 - 3], f[i * 3 + 1] - f[i * 3 - 2]); Object.assign(e, { f, F: r.F, d, len: d[n - 1] }); }
   evenRails(net); for (const [k, { f, F }] of net.edges) { if (!F) continue; const [a, b] = k.split('>'); for (const [id, z] of [[a, f[2]], [b, f[f.length - 1]]]) { const s = net.stops[id]; if (s && s.z > -1.2) s.z = z; } }
   net.high = true; return net;

@@ -8,7 +8,7 @@ import { DIM, TYPES, rnd } from './grammar.js';
 import { year } from '../../year.js';
 import { hills } from '../../height.js';
 
-let base = '', sample = '', low = false, files = null, portals = null; const tiles = new Map();
+let base = '', sample = '', low = false, files = null, portals = null, walls = null /* the ground at the retaining walls, only fetched for the hills */; const tiles = new Map();
 /** Which files hold the houses. An answer that is not the list (a server in trouble, the sign-in page of a hotel) is a failure: the next chunk asks again. */
 async function list() { const r = await fetch(kept(`${base}solids.json`), { cache: 'no-cache' }); if (r.status === 404) return []; if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) throw new Error(`The list of houses did not arrive (${r.status})`); const j = await r.json(); return j.files.map((f) => ({ ...f, tiles: openTiles(new URL(f.url, base).href) })); }
 /** Tile -> 64 lists of houses, or null where there are no records. */
@@ -32,8 +32,8 @@ function row(x0, y0) {
 }
 const tile = (tx, ty) => { const k = `${tx}/${ty}`; let p = tiles.get(k); if (p) { tiles.delete(k); tiles.set(k, p); return p; } p = load(tx, ty); p.catch(() => tiles.delete(k)); tiles.set(k, p); if (tiles.size > 12) tiles.delete(tiles.keys().next().value); return p; };
 self.onmessage = async ({ data: m }) => {
-  if (m.base !== undefined) { base = m.base; sample = m.sample || ''; low = m.low; portals = m.portals || null; if (m.hills?.on) hills.start(m.hills); return; } const { id, i, j, near } = m; year.take(m.year);
+  if (m.base !== undefined) { base = m.base; sample = m.sample || ''; low = m.low; portals = m.portals || null; if (m.hills?.on) { hills.start(m.hills); walls = import('../climb/earth.js').then((e) => e.join()).catch(() => 0); } return; } const { id, i, j, near } = m; year.take(m.year);
   try {
-    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j); if (hills.on) await hills.around(X + CS / 2, Y + CS / 2, CS).catch(() => 0); const t = performance.now(), o = buildChunk(l, { near, low, X, Y, portals, ground: hills.on ? (x, y) => hills.true(X + x, Y + y) : null }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
+    const l = sample ? await fixture(i, j) : (await tile(...chunkTile(i, j)))?.[(((j % CH) + CH) % CH) * CH + (((i % CH) + CH) % CH)]; if (!l) return self.postMessage({ id, i, j, near, none: true }); const [X, Y] = chunkOrigin(i, j); if (hills.on) await Promise.all([walls, hills.around(X + CS / 2, Y + CS / 2, CS).catch(() => 0)]); const t = performance.now(), o = buildChunk(l, { near, low, X, Y, portals, ground: hills.on ? (x, y) => hills.land(X + x, Y + y) /* with the retaining walls: that is what is drawn and walked on */ : null }); o.ms = performance.now() - t; self.postMessage({ id, i, j, near, ...o }, [...new Set(buffers(o))]);
   } catch (e) { self.postMessage({ id, i, j, near, error: String(e?.message || e) }); }
 };

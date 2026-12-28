@@ -61,3 +61,12 @@ test('a great bridge meets the street it comes down to, on both its sides', asyn
   const bad = []; let n = 0; for (const b of [...BRIDGES, ...CROSSINGS]) { if (!b.high || (b.half || 10) > 20 || (b.roads && !b.roads.length && !b.names)) continue; for (const t of [b.from, b.to]) { if (abs(b.deck(t)) > 0.6) continue; n++; let off = 0; for (const o of [-0.7, 0, 0.7]) { const q = place(b, t, o * (b.half || 10), [0, 0]) || [0, 0]; await hills.around(q[0], q[1], 60); off = max(off, abs(hills.true(q[0], q[1]) - b.high(t))); } if (off > 1.6) bad.push(`${b.key} ${off.toFixed(1)}`); } }
   assert.ok(n > 40, `${n}`); assert.ok(bad.length < 3, bad.join(', '));
 });
+test('who rides in an open cut stays in the city under each street that crosses it: the world does not turn into a tunnel for a moment and back', async () => {
+  const { tunnelled } = await import('../src/live/apart.js'), O = [0, 0, 0], was = LIFT.on, high = net.high; LIFT.on = true; net.high = true; let under = 0; try {
+    for (const ids of [['D28', 'D31', 'D35'], ['S22', 'S21', 'S20', 'S19', 'S18', 'S17'], ['N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N08']]) {
+      const P = new Path(net, ids, 'S'), Q = new Path(flat, ids, 'S'); let b = false, n = 0, old = false, m = 0, real = 0, f = false; for (let s = 0; s < Q.len; s += 5) { const u = Q.point(s, O)[2] < -1.2; if (u !== f) real++; f = u; } for (let s = 0; s < P.len; s += 5) { P.point(s, O); await hills.around(O[0], O[1], 200); P.point(s, O); const v = tunnelled(P, s, O[2], b), u = O[2] < -1.2; if (u !== old) m++; if (v !== b) n++; if (u && !v) under++; b = v; old = u; }
+      assert.equal(n, real, `${ids[0]}: ${n} times into a tunnel or out of it, ${real} in the flat city; by the height alone ${m}`); assert.ok(m > n + 6, `${m}`); }
+    const T = Object.assign(Object.create(Path.prototype), { d: [0, 1000], f: [0, 0, -13, 1000, 0, -13], H: [NaN, NaN], net, _i: 0 }); assert.equal(tunnelled(T, 500, -13, false), true, 'a real tunnel is one');
+  } finally { LIFT.on = was; net.high = high; }
+  assert.ok(under > 40, `${under}`); assert.equal(tunnelled({ H: null }, 5, -2, false), true); assert.equal(tunnelled({ H: null }, 5, -1, true), false, 'in the flat city the height alone says it');
+});

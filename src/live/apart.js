@@ -59,3 +59,9 @@ export function follow(trains, now) {
   if (all.some((t) => t.dist == null && t.path && t.times)) touch(all, now); /* newcomers take their places at once */ join(all);
   for (const t of all) if (t.dist == null && t.lead) settle(t, 0); // those who have just come take their places one behind the other
 }
+const DOWN = -1.2, LONG = 120, o3 = [0, 0, 0];
+/** Is whoever rides in a car with its floor z metres over the ground, s metres along the way, in a tunnel? In the flat city he is as soon as the street lies over him. On the hills a track in a cut runs level under the streets that cross it, one every eighty metres: under each the city went out and came back. There a tunnel is what stays under the ground for 120 m, and it ends where the track stays over it for as long as a car. */
+export function tunnelled(path, s, z, was = false) {
+  if (!path?.H) return z < DOWN; if (s == null) return was; const deep = (d) => path.point(s + d, o3)[2] < DOWN, run = (k, want, most) => { let d = 0; while (d < most && deep(k * (d + 6)) === want) d += 6; return d; };
+  if (z < DOWN) return run(-1, true, LONG) + run(1, true, LONG) >= (was ? LONG / 3 : LONG); /* a gap in the roof: */ return was && run(-1, false, 24) + run(1, false, 24) < 24;
+}

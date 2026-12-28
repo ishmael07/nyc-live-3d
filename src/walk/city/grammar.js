@@ -5,6 +5,7 @@ import { taste, stoopOf, doorway, fittings, services, wires, driveIn, tradeSign 
 import { shapeOf } from './forms.js';
 import { upright } from './front/uprights.js';
 import { shared } from './fronts.js';
+import { along } from './slope.js';
 export const TYPES = ['none', 'FED', 'GRK', 'ITL', 'NGQ', 'TOL', 'TNL', 'LFT', 'LFB', 'LIM', 'SET', 'PWA', 'PWT', 'WBA', 'HSP', 'INT', 'PMO', 'GLS', 'NYB', 'RWB', 'BRH', 'FRM', 'INF', 'GAR', 'TAX', 'CIV', 'CHU', 'SCH'];
 /** Metres. g ground storey, t other storeys, edge first window from the corner, bay window spacing, unit width of one house in a row, above how far the front rises over the roof, sash number of the window part. */
 export const DIM = {
@@ -159,7 +160,7 @@ export function layout(b) {
       if (wide) { put('portal', x, 0, 0, w, h, surround, 'trim'); out.lights.push([x, h - 0.3, 0.8]); if (own.canopy && A.res) put('canopy', x, 2.62, 0, w + 0.7, 2.62, b.kerb ? min(4.6, b.kerb - 0.5) : 4.1, 'cloth'); } else { put('slab', x, h, 0, 1.3, 0.16, 0.05, 'trim'); put('intercom', x + w / 2 + (tight ? 0.075 : 0.08), 1.35, 0, tight ? 0.11 : 0.13, 0.24, 0.03, 'metal'); } out.doorAt ??= { x, y: 0, w, h, surround }; }
     if (front.dock) { const w = 3.3, x = front.dock + 2.05, h = min(3.5, g - 0.75); out.holes.push([x - w / 2, 0, x + w / 2, h]); put('gate', x, 0, 0, w, h, 0, 'gate', 1); put('slab', x, h, 0, w + 0.5, 0.3, 0.06, 'trim'); driveIn(put, x, w, h, front.dock + 0.2, (j) => E.own(40 + j)); if (E.own(47) < 0.6) out.marks.push({ x, y: h + 0.045, w: 2.6, h: 0.21, text: 'FREIGHT ENTRANCE' }); out.dock = true; }
     front.list.forEach(({ x: xs, w, s }) => {
-      const t = T[s], id = t ? t.id : R(), H = t?.tall ? max(H0, min(4.9, g - 0.85)) : H0, fascia = min(0.95, g - H - 0.22), style = t ? t.style : b.type === 'TAX' || b.type === 'SET' || /INT|PMO|GLS|NYB|WBA/.test(b.type) ? (id < 0.2 ? 0 : 1) : id < 0.52 ? 0 : 1, shut = t ? t.shut : b.vacant && s === 0 ? 2 : 0, m = max(2, round(w / (t?.tall ? 2.3 : style ? 1.9 : 1.32))), q = w / m, dr = w < 5 ? (R() < 0.5 ? 0 : m - 1) : m >> 1;
+      const t = T[s], id = t ? t.id : R(), H = t?.tall ? max(H0, min(4.9, g - 0.85)) : H0, fascia = min(0.95, g - H - 0.22), style = t ? t.style : b.type === 'TAX' || b.type === 'SET' || /INT|PMO|GLS|NYB|WBA/.test(b.type) ? (id < 0.2 ? 0 : 1) : id < 0.52 ? 0 : 1, shut = t ? t.shut : b.vacant && s === 0 ? 2 : 0, m = max(2, round(w / (t?.tall ? 2.3 : style ? 1.9 : 1.32))), q = w / m, dr = along(b.hill, xs, q, m, w < 5 ? (R() < 0.5 ? 0 : m - 1) : m >> 1);
       const S1 = { x: xs, w, h: H, y: H, fascia, style, shut, seed: id, order: s, awning: 0, door: xs + (dr + 0.5) * q, pane: m > 1 ? xs + (dr === 0 ? m - 0.5 : 0.5) * q : 0, pw: q, t }; out.shops.push(S1); out.holes.push([xs, 0, xs + w, H]); posts.push(xs - 0.07, xs + w + 0.07); for (let i = max(1, round(3.4 / q)), j = i; j < m; j += i) if ((m - j) * q > 1.6) posts.push(xs + j * q);
       const fl = FLAG.width * min(WIDE, round(w * 10)) + (shut === 2 ? FLAG.paper : 0) + doorBits(t?.wrap && m > 1 ? null : (dr + 0.5) * q, w); S1.first = out.parts.length;
       const gate = t?.gate || 0; for (let i = 0; i < m && !(gate && gate < 3 && t.foot === 0); i++) { const cx = xs + (i + 0.5) * q; put(i === dr && !(t?.wrap && m > 1) ? (style ? 'shopDoor' : 'shopDoorT') : style ? 'shopGlass' : 'shopGlassT', cx, 0, 0, q, H, cx - xs, 'shop', fl + style, id); }
