@@ -244,8 +244,8 @@ async function boot() {
     map.addLayer({ id: 'lines-case', type: 'line', source: 'lines', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, 0.25], 'line-width': ['interpolate', ['exponential', 1.35], ['zoom'], 9, 2.1, 11, 3.6, 13, 5.6, 15, 7, 17, 9, 20, 16], 'line-offset': mul(['get', 'o']) } }, top);
     map.addLayer({ id: 'lines', type: 'line', source: 'lines', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 1, 16.5, 0.6], 'line-width': W, 'line-offset': mul(['get', 'o']) } }, top);
     map.addSource('busroute', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'busroute-case', type: 'line', source: 'busroute', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 17.8, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 11] } }, top);
-    map.addLayer({ id: 'busroute', type: 'line', source: 'busroute', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1b62c9', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 18.2, 0.3], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 16, 7] } }, top);
+    map.addLayer({ id: 'busroute-case', type: 'line', source: 'busroute', layout: { visibility: 'none', 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 17.8, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 11] } }, top);
+    map.addLayer({ id: 'busroute', type: 'line', source: 'busroute', layout: { visibility: 'none', 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1b62c9', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 18.2, 0.3], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 16, 7] } }, top);
     map.addLayer(sc.layer, top);
     map.addSource('busstops', { type: 'geojson', data: { type: 'FeatureCollection', features: busStops.map((s, i) => ({ type: 'Feature', properties: { i, n: s[1] }, geometry: { type: 'Point', coordinates: [s[2], s[3]] } })) }, tolerance: 0 });
     map.addLayer({ id: 'busstops', type: 'circle', source: 'busstops', minzoom: 15, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 2.4, 18, 6], 'circle-color': '#1b62c9', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.4 } });
@@ -277,7 +277,7 @@ async function boot() {
     map.setPaintProperty('lines-case', 'line-opacity', f(0.85, ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, real?.shown ? 0 : 0.25], 0));
   }
   function focusBusRoute(id) {
-    brq = id; if (id) dimLines(true); const src = map.getSource('busroute'); if (!src) return; if (!id) return src.setData({ type: 'FeatureCollection', features: [] });
+    brq = id; if (id) dimLines(true); const src = map.getSource('busroute'); if (!src) return; for (const l of ['busroute-case', 'busroute']) map.setLayoutProperty(l, 'visibility', id ? 'visible' : 'none'); /* without a route they would still cost a mask of every tile in every picture */ if (!id) return src.setData({ type: 'FeatureCollection', features: [] });
     bus.loadShape(id).ready.then(() => { if (brq === id) src.setData({ type: 'FeatureCollection', features: bus.loadShape(id).list.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: s.ll } })) }); });
   }
 

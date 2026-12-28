@@ -146,7 +146,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     part(o, r, o.geo, o.body, o.pre, a, 0, CELLS * CELLS); part(o, r, r.near.geo, r.near.body, r.near.pre, b, CELLS * CELLS, CELLS * CELLS * 2); o.cast.visible = !looks && cast && a > 0; if (o.cast.visible) { o.cast.material = shadowMat; o.geoC.setDrawRange(0, b > 0 ? Infinity : o.core); place(o.cast, r, ZU, 1); } return busy;
   }
   /** The cells from..to of what stands on the roofs, those in the picture; fade: how far they have come. */
-  function part(o, r, g, body, before_, fade, from, to) { const f = fade * fade * (3 - 2 * fade), a = f * opacity, on = f > 0 && a > 0.004 && pick(o, r, g, eyeTest, false, from, to) > 0; body.visible = on; before_.visible = on && !looks && a < 0.999; if (!on) return; place(body, r, ZU, f); place(before_, r, ZU, f); body.material = looks ? looks.list : a < 0.999 ? clear : firm; before_.material = before; }
+  function part(o, r, g, body, before_, fade, from, to) { const f = fade * fade * (3 - 2 * fade), a = f * opacity, on = f > 0 && a > 0.004 && pick(o, r, g, eyeTest, false, from, to) > 0; nearFirst(g, r); body.visible = on; before_.visible = on && !looks && a < 0.999; if (!on) return; place(body, r, ZU, f); place(before_, r, ZU, f); body.material = looks ? looks.list : a < 0.999 ? clear : firm; before_.material = before; }
   const firm = [solid], clear = [glassy], before = [pre];
   function bald(t) { const r = t.roof; if (!r) return; t.roof = null; if (r.state === 'ready') loaded--; r.state = 'dead'; if (r.near) { r.near.geo.dispose(); r.near.body.removeFromParent(); r.near.pre.removeFromParent(); } const o = r.obj; if (!o) return; o.geo.dispose(); o.geoC.dispose(); for (const b of o.bufs) gl.deleteBuffer(b); for (const m of [o.body, o.pre, o.cast]) m.removeFromParent(); r.obj = null; shadowDirty = true; }
 
@@ -256,7 +256,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     const cells = q.hq && t.li < 2 && o.cells && t.d < t.size && zoomed > ROOF.zoom, c = !cells && t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
     const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
     if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
-    if (cells) { on = on && pick(o, t, o.geo, eyeTest, false, 0, CELLS * CELLS, nearTest) > 0; o.body.material = a < 0.999 ? clear : firm; o.pre.material = before; } else { o.body.material = a < 0.999 ? glassy : solid; o.pre.material = pre; } // a tile of the tall houses is miles wide, and its middle, which t.d is measured to, mostly far away: there the squares in the picture are drawn, and of those near by the lift houses and tanks too. As a whole tile it left them out nearly everywhere
+    if (cells) { on = on && pick(o, t, o.geo, eyeTest, false, 0, CELLS * CELLS, nearTest) > 0; nearFirst(o.geo, t); o.body.material = a < 0.999 ? clear : firm; o.pre.material = before; } else { o.body.material = a < 0.999 ? glassy : solid; o.pre.material = pre; } // a tile of the tall houses is miles wide, and its middle, which t.d is measured to, mostly far away: there the squares in the picture are drawn, and of those near by the lift houses and tanks too. As a whole tile it left them out nearly everywhere
     o.body.visible = on; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
   }
   // ---------------------------------------------------------------- on foot: cells instead of whole tiles
@@ -277,6 +277,8 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     G.length = n; g.groups = G; return tri;
   }
   const none = [];
+  /** The rows of cells run from south to north. Seen from the north they are drawn the other way round: what hides others comes first, and nothing is reckoned for walls that a nearer house covers. */
+  function nearFirst(g, t) { if (spot[3] > t.cy && g.groups.length > 1) g.groups.reverse(); }
   function eachCast(test, mats, whole = false) {
     let n = 0; const one = (t) => { const o = t.obj; if (!o || t.state !== 'ready') return; o.cast.visible = false; if (!o.on) return; const k = pick(o, t, o.geoC, test, whole); if (k) { o.cast.visible = true; o.cast.material = mats; n += k; } };
     for (let i = 0; i < list.length; i++) one(list[i]); for (let i = 0; i < marks.length; i++) one(marks[i]); return n;
