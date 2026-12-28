@@ -126,7 +126,14 @@ test('30 Hudson Yards: its east side leans in from the podium to the top in one 
   const east = [68, 186, 304].map((z) => at(tower, z)[2]); assert.ok(Math.abs(east[0] + east[2] - 2 * east[1]) < 0.1 && east[0] - east[2] > 40, `${east}`);
 });
 test('the two slabs of 10 Hudson Yards touch: through a slit of 2 m between them the sky shone from top to bottom', () => {
-  const [, A, B] = KNOWN[1089323].steps[2], line = (x, y) => { let d = 1e9; for (let i = 0, j = A.length - 2; i < A.length; j = i, i += 2) { const ux = A[i] - A[j], uy = A[i + 1] - A[j + 1], t = Math.min(1, Math.max(0, ((x - A[j]) * ux + (y - A[j + 1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(x - A[j] - ux * t, y - A[j + 1] - uy * t)); } return d; }; assert.ok(line(B[0], B[1]) < 0.05 && line(B[2], B[3]) < 0.05, `${line(B[0], B[1])} ${line(B[2], B[3])}`);
+  const [, A, B] = KNOWN[1089323].steps.at(-1), line = (x, y) => { let d = 1e9; for (let i = 0, j = A.length - 2; i < A.length; j = i, i += 2) { const ux = A[i] - A[j], uy = A[i + 1] - A[j + 1], t = Math.min(1, Math.max(0, ((x - A[j]) * ux + (y - A[j + 1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(x - A[j] - ux * t, y - A[j + 1] - uy * t)); } return d; }; assert.ok(line(B[0], B[1]) < 0.05 && line(B[2], B[3]) < 0.05, `${line(B[0], B[1])} ${line(B[2], B[3])}`);
+});
+test('the west side of 10 Hudson Yards comes in aslant from 150 to 203 m: it had a step of 21 m there that the survey from the air does not know', () => {
+  const k = KNOWN[1089323], S = k.steps, t = (298.2 * Math.PI) / 180, west = (i, z) => { const a = S[i].slice(1).flatMap((p) => { const o = []; for (let j = 0; j < p.length; j += 2) o.push(p[j], p[j + 1], z); return o; }); lean(k, a, 0, a.length / 3, 3, 1); let m = -1e9; for (let j = 0; j < a.length; j += 3) m = Math.max(m, a[j] * Math.sin(t) + a[j + 1] * Math.cos(t)); return m; };
+  for (let i = 2; i < S.length; i++) assert.ok(Math.abs(west(i - 1, S[i - 1][0]) - west(i, S[i - 1][0])) < 1, `a step at ${S[i - 1][0]} m`); assert.ok(west(1, 120) - west(S.length - 1, 230) > 18, 'and narrower at the top all the same');
+});
+test('the corner domes of the Ansonia reach as high as they were measured: 4.3 m wide on either side at 63 m, and still 2.5 m at 67 m', () => {
+  for (const [, o] of KNOWN[1030544].top.filter(([q]) => q === 'dome')) { const z = o.from + o.drum, top = z + o.h; assert.ok(z >= 62 && z <= 63.5 && top >= 68 && top <= 69, `${z} to ${top}`); assert.ok(o.r * Math.cos(Math.asin((67 - z) / o.h)) > 2.5); }
 });
 test('the glass under the vaults of the airline terminal stays under them: at the tips, which turn up, it came out through the concrete', () => {
   for (const low of [false, true]) { const M = buildChunk([block(4596981)], { low }).mesh, T = [], P = (i) => [0, 1, 2].map((k) => M.pos[i * 4 + k] / 50); let n = 0, worst = -1e9; for (let q = 0; q < M.idx.length; q += 3) { const t = [M.idx[q], M.idx[q + 1], M.idx[q + 2]]; if (t.every((i) => M.nor[i * 4 + 3] === 1 && M.nor[i * 4 + 2] > 20 && M.nor[i * 4 + 2] < 127)) T.push(t.map(P)); }
