@@ -33,7 +33,10 @@ test('one text says how thick it is', () => {
 });
 test('the colours of the far air are those of the sky of the walk, as its film shows them', () => {
   const now = hours(); assert.equal(A.HOURS.length, now.length); now.forEach((r, i) => r.forEach((v, j) => near(A.HOURS[i][j], v, 2, `node scripts/26_air.mjs write: ${r[0]} degrees, ${j}:`)));
-  for (const alt of [2, 4, 20, 33, -3.2]) { const q = hourAt(alt), u = look(300, 70, alt).u, side = q.show(q.at(Math.PI / 2, 0.04)), sun = q.show(q.at(0, 0.04)); for (let j = 0; j < 3; j++) { near(u.uAirC.value[j] * 255, side[j], 9, `beside the sun at ${alt}:`); near(u.uAirS.value[j] * 255, sun[j], 12, `towards it at ${alt}:`); } }
+  for (const alt of [2, 4, 20, 33, -3.2]) { const q = hourAt(alt), u = look(60000, 70, alt).u, side = q.show(q.at(Math.PI / 2, 0.04)), sun = q.show(q.at(0, 0.04)); for (let j = 0; j < 3; j++) { near(u.uAirC.value[j] * 255, side[j], 9, `beside the sun at ${alt}:`); near(u.uAirS.value[j] * 255, sun[j], 12, `towards it at ${alt}:`); } }
+});
+test('dim gold is deeper than bright gold, as the film of the near view shows it', () => { // measured at the hand-over in Astoria: 248, 187, 127 of the near view
+  const u = look(300, 70, 3).u; [250, 188, 120].forEach((v, j) => near(u.uAirS.value[j] * 255, v, 4)); const high = look(3000, 70, 3).u; assert.ok(high.uAirS.value[2] * 255 > 160, 'pale from higher up'); const day = look(300, 70, 40).u; [170, 177, 185].forEach((v, j) => near(day.uAirC.value[j] * 255, v, 3));
 });
 test('everything the map draws stands in it', () => {
   const has = (f) => /airTo\(/.test(f.slice(f.search(/void\s+main/))), { AIR } = A, U = { ...AIR }, C = K.createKerbs({ U, defines: {}, group: new THREE.Group(), shadowScene: new THREE.Scene(), add: (m, p) => { p.add(m); return m; }, hq: true });

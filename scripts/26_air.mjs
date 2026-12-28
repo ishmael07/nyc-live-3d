@@ -16,7 +16,9 @@ export function hourAt(alt, cloud = 0) {
   const show = (c) => { const k = e.open * 2 ** ev(log2(0.25 * c[0] + 0.6 * c[1] + 0.15 * c[2] + 1e-5) + log2(e.open) + 2.474), o = [0, 0, 0]; develop(c[0] * wb.x * k, c[1] * wb.y * k, c[2] * wb.z * k, p, f, o); return o.map((v) => round(v * 255)); };
   return { T, at, show };
 }
-export const hours = () => SUNS.map((alt) => { const q = hourAt(alt), g = hourAt(alt, 0.97), m = 0.27; return [alt, ...q.show(q.at(SIDE, 0.04)), ...q.show(q.at(0, 0.04)), ...q.show(q.at(-SIDE, 0.17)), ...q.show(q.at(-SIDE, 0.5)), ...g.show(g.T.E.map((v) => v * m))]; });
+/** The colour that a thin veil of this air, a fifth of the way, seems to have before a dark wall: the film shows dim gold deeper than bright gold. By day it is that of the air itself. */
+const veil = (q, h) => { const wall = q.T.E.map((v) => v * 0.0315), full = q.show(h), a = q.show(wall), b = q.show(wall.map((v, i) => v * 0.8 + h[i] * 0.2)), x = (b[0] - a[0]) / (full[0] - a[0]); return full.map((v, i) => round(max(v * 0.5, min(255, a[i] + (b[i] - a[i]) / x)))); };
+export const hours = () => SUNS.map((alt) => { const q = hourAt(alt), g = hourAt(alt, 0.97), m = 0.27; return [alt, ...q.show(q.at(SIDE, 0.04)), ...q.show(q.at(0, 0.04)), ...q.show(q.at(-SIDE, 0.17)), ...q.show(q.at(-SIDE, 0.5)), ...g.show(g.T.E.map((v) => v * m)), ...veil(q, q.at(SIDE, 0.04)), ...veil(q, q.at(0, 0.04))]; });
 if (process.argv[1]?.endsWith('26_air.mjs')) {
   const text = `export const HOURS = [${hours().map((r) => `[${r.join(', ')}]`).join(', ')}];`; if (process.argv[2] !== 'write') console.log(text); else { const f = new URL('../src/air.js', import.meta.url), s = readFileSync(f, 'utf8'), n = s.match(/export const HOURS = .*;/g); if (n?.length !== 1) throw new Error('HOURS'); writeFileSync(f, s.replace(n[0], text)); }
 }
