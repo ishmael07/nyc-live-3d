@@ -32,5 +32,6 @@ test('from above the panes of the near view take their light from the same roofs
 test('from above a tower without a measured record mirrors as the measured ones beside it, and the bare parts of a tower of glass are panels of glass', () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), old = read('../src/walk/gfx/city.js'), own = read('../src/walk/city/material.js');
   const a = /if\(st==3\.&&uHi\.x>0\.&&uUnder<\.5\)\{([^}]*)\}/.exec(old); assert.ok(a, 'only from above'); for (const q of ['max(F,.32)', 'gAbove=uHi.x', 'vec3(.87,.865,.88)', 'tintOf(']) assert.ok(a[1].includes(q) && own.includes(q.replace('max(F,.32)', 'coat?.32:.22')), q); assert.ok(old.indexOf('gAbove=uHi.x') < old.indexOf('mirrored(vW,R'), 'before the pane is asked what it shows');
+  { const f = /alb=mix\(alb,dot\(alb,vec3\(\.3,\.59,\.11\)\)\*vec3\(([.\d]+),([.\d]+),([.\d]+)\),uHi\.x\)/.exec(old); assert.ok(f, 'the frames too, and only from above'); assert.ok(+f[1] < +f[2] && +f[2] < +f[3] && +f[3] < 1, 'cooler and darker than the wall on foot'); }
   assert.match(own, /if\(bare&&uHi\.x>\.5&&!shopz&&!gStack&&cov<=0\.&&int\(vA\.x>>24u\)==7\)\{ cladding\(/); assert.match(own, /mix\(smoothstep\(\.55,\.85,m_vno\([^;]*,65\.\)\),\.21,smoothstep\(\.05,\.16,kP\)\)/, 'flakes smaller than a point of the picture are even');
 });

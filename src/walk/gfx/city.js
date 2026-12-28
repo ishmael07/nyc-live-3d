@@ -45,6 +45,9 @@ void main(){
   float sh=dot(N,uSunV)>0.?sunVis(vW,N):0.;
 #endif
   vec3 alb=vC; { float l=dot(vC,vec3(.3,.59,.11)), cold=max(vC.g,vC.b)-vC.r; if(vTop>20.&&cold>l*.06) alb=mix(vec3(1.05,1.,.93)*l,vC,st==3.?.35:.12); if(st==3.) alb=blank>.5?mix(alb,vec3(.30,.29,.27),.6):alb*.55+.015; else if(vTop>30.) alb*=min(1.,(.40+.25*l)/max(l,.01)); } // no wall of New York is green or blue: that is the glass in it
+#ifndef CHEAP
+  if(st==3.&&blank<.5) alb=mix(alb,dot(alb,vec3(.3,.59,.11))*vec3(.60,.69,.75),uHi.x); // from above the frames between the panes are the thin cool ones of the map: warm and pale they made broad piers of them
+#endif
   vec3 wc=alb; float own=hash2(vec2(vSeed*1.7,3.));
 #ifdef CHEAP
   alb=mix(dot(vC,vec3(.3,.59,.11))*vec3(1.09,1.,.88),vC,.45); // the map's colours are redder than the houses are: mirrored on cars and wet ground, all of them together would tint a street
