@@ -7,6 +7,7 @@ import { Fleet, sameTrain, linesOf } from './fleet.js';
 import { follow, near } from './apart.js';
 const AGAIN = [5, 15, 45, 120], KEEP = 90 /* so long a train or bus that is missing from the answers drives on by its last forecast, seconds */;
 
+const breath = () => new Promise((r) => { if (globalThis.scheduler?.yield) scheduler.yield().then(r); else setTimeout(r, 0); });
 async function grab(url, ms = 12000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try {
@@ -35,13 +36,12 @@ export class Live extends EventTarget {
   async pollSubway() {
     if (document.hidden || this._subBusy) return; this._subBusy = true;
     const res = await Promise.allSettled(FEEDS.subwayGroups.map((g) => grab(FEEDS.subway + g)));
-    this._subBusy = false;
-    let ts = 0; const failed = [];
-    res.forEach((r, i) => {
+    let ts = 0; const failed = []; try {
+    for (const [i, r] of res.entries()) { // eight lines after each other with a picture between them: all at once held the page up for a tenth of a second, every few seconds
       const g = FEEDS.subwayGroups[i];
-      if (r.status === 'fulfilled' && r.value.ts) { this.groups[g] = { ts: r.value.ts, list: readSubwayFeed(r.value, this.net) }; ts = Math.max(ts, r.value.ts); }
+      if (r.status === 'fulfilled' && r.value.ts) { this.groups[g] = { ts: r.value.ts, list: readSubwayFeed(r.value, this.net) }; ts = Math.max(ts, r.value.ts); await breath(); }
       else failed.push(g);
-    });
+    } } finally { this._subBusy = false; }
     if (ts && this.clock.stamp(ts) && !this._asked) { this._asked = true; const t = await this.timeOf(); if (t) { this.clock.told(t); this.clock.stamp(ts); } }
     const now = this.now();
     // a group that keeps failing is dropped after 3 minutes instead of showing stale trains as live
@@ -51,7 +51,7 @@ export class Live extends EventTarget {
       this.status.subway = 'live'; this.status.subwayTs = Math.max(...fresh.map((g) => g.ts));
       const dead = FEEDS.subwayGroups.filter((g) => !(this.groups[g] && now - this.groups[g].ts < 180)), list = fresh.flatMap((g) => g.list); // a file that has failed for long: its lines run by the timetable, the others stay live
       if (dead.length && now - (this._deadT ??= now) > 60 && await this.timetable()) { const L = new Set(dead.flatMap(linesOf)); for (const u of list) L.delete(u.route); list.push(...this.tt.running(now, 5400, L)); } if (!dead.length) this._deadT = null;
-      this.apply(list, now);
+      const work = this.slices(list, now), mine = this._run = (this._run || 0) + 1; for (let t = performance.now(); !work.next().done;) if (performance.now() - t > 4) { await breath(); if (mine !== this._run) return; /* newer answers are at it already */ t = performance.now(); }
     } else await this.useTimetable();
     this.emit('subway');
   }
@@ -64,12 +64,14 @@ export class Live extends EventTarget {
     this.status.subway = 'schedule'; this.status.subwayTs = now;
     this.apply(this.tt.running(now, 5400), now);
   }
-  apply(list, now) {
-    this._ap = 0; const seen = new Set(), held = this.aboard?.(), fresh = []; this.upcoming = [];
-    for (const u of list) {
+  apply(list, now) { for (const _ of this.slices(list, now)); }
+  /** The same in small pieces: whoever calls may let a picture be drawn between two of them. */
+  *slices(list, now) {
+    const seen = new Set(), fresh = [], upcoming = []; let k = 0;
+    for (const u of list) { if (++k % 12 === 0) yield;
       const first = u.stops[0], end = u.stops[u.stops.length - 1];
       if ((end.arr || end.dep) < now - 60) continue;
-      this.upcoming.push(u);
+      upcoming.push(u);
       const starts = (first.dep || first.arr) - now;
       const atOrigin = !this.net.before(u.route, u.dir, u.stops.map((s) => s.id), 1).length;
       if (!u.assigned || (atOrigin && starts > (u.source === 'live' ? 420 : 60))) continue; // not on the road yet
@@ -77,6 +79,7 @@ export class Live extends EventTarget {
       seen.add(u.id);
       const t = this.trains.get(u.id); if (!t) { fresh.push(u); continue; } if (t.id !== u.id) this.trains.rename(t, u.id); t.lost = 0; t.update(u, now);
     }
+    this._ap = 0; this.upcoming = upcoming; const held = this.aboard?.();
     if (fresh.length) { const lost = new Set(); for (const t of this.trains.values()) if (!seen.has(t.id)) lost.add(t);
       for (const u of fresh) { let t = new Train(this.net, u.id); t.update(u, now); const p = t.path.point(t.target(now), [0, 0, 0]) || t.pos, old = lost.size ? sameTrain(u, p, lost) : null; if (old) { lost.delete(old); this.trains.rename(old, u.id); old.lost = 0; old.update(u, now); } else { t.born = performance.now(); this.trains.set(u.id, t); } } } // the same train under a new number stays the same train
     for (const t of [...this.trains.values()]) if (!seen.has(t.id)) { t.lost ||= now; const end = t.stops?.[t.stops.length - 1], over = !end || (end.arr || end.dep) < now - 60, stands = t.times && t.where(now).at && !(t.speed > 0.1); if (t === held ? now - t.lost > KEEP && stands : over || now - t.lost > (t.source === this.status.subway || t.source === 'live' && this.status.subway === 'live' ? KEEP : t._d ? 30 : 0)) this.trains.delete(t.id); } // whoever sits in it gets to a platform first

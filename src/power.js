@@ -29,16 +29,16 @@ export function measure(doc = document, now = () => performance.now()) {
 }
 const KEY = 'card';
 /** Once for this page. kept: what was measured here before, by the name of the card and for a month. */
-export const power = { kind: 1, name: '', speed: 0, auto: true, start: 3, top: 0, quality: 'high', store: null,
+export const power = { kind: 1, name: '', speed: 0, auto: true, start: 3, top: 0, ease: 0, quality: 'high', store: null,
   look({ store = null, touch = false, memory = 8, doc = globalThis.document, at = Date.now() } = {}) {
     let k = null; this.store = store; try { k = JSON.parse(store?.getItem(KEY) || 'null'); } catch { /* not ours */ } if (!(k && k.v === 1 && at - k.at < 2.6e9)) { const m = measure(doc); k = { v: 1, at, name: m.name, speed: Math.round(m.speed) }; try { store?.setItem(KEY, JSON.stringify(k)); } catch { /* only for this visit */ } }
     this.kept = k; this.name = k.name; this.speed = k.speed; this.kind = SOFT.test(k.name) ? 0 : max(0, min(touch ? 1 : 2, kindOf({ ...k, memory, touch }) + (k.more || 0))); this.t0 = this.sure = this.last = 0; return this;
   },
-  begin(quality) { this.quality = quality; Object.assign(this, beginning(quality, this.kind, this.kept?.rung?.[quality])); return this; },
+  begin(quality) { this.quality = quality; Object.assign(this, beginning(quality, this.kind, this.kept?.rung?.[quality])); this.ease = max(0, min(3, (this.kept?.ease?.[quality] ?? (this.kind < 2 ? 1 : 0)))); return this; /* begins a little emptier and fills up while there is time for it: the other way round one meets the city stuttering */ },
   /** Remembers what the walk has found out, for the next visit: the rung it settled on, and whether this card can do more or less than it seemed. gov: gfx/govern.js, t: ms. Looks every twenty seconds. */
   watch(gov, t) {
     if (!this.kept || t - this.t0 < 20000) return; const first = !this.t0; this.t0 = t; if (first) return; const s = gov.seen, at = gov.rung, aim = Math.max(gov.turn, 16.4), rungs = gov.rungs; let v = 0;
     if (at === gov.top && gov.gear === 1 && s.gpu > 0 && s.gpu < 0.42 * aim && s.cpu < 0.7 * aim && this.kind < 2) v = 1; else if (at === rungs.length - 1 && gov.gear > 1 && gov.why !== 'page' && this.kind > 0) v = -1;
-    this.sure = v && v === this.last ? this.sure + 1 : 0; this.last = v; const k = this.kept, was = JSON.stringify(k); (k.rung ||= {})[this.quality] = at; if (this.sure === 2) { k.more = max(-2, min(2, (k.more || 0) + v)); k.rung = {}; } if (JSON.stringify(k) !== was) try { this.store?.setItem(KEY, JSON.stringify(k)); } catch { /* only for this visit */ }
+    this.sure = v && v === this.last ? this.sure + 1 : 0; this.last = v; const k = this.kept, was = JSON.stringify(k); (k.rung ||= {})[this.quality] = at; (k.ease ||= {})[this.quality] = gov.ease || 0; if (this.sure === 2) { k.more = max(-2, min(2, (k.more || 0) + v)); k.rung = {}; k.ease = {}; } if (JSON.stringify(k) !== was) try { this.store?.setItem(KEY, JSON.stringify(k)); } catch { /* only for this visit */ }
   },
 };

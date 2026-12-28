@@ -1,7 +1,7 @@
 // The map on slower devices, and the size of the canvas on foot. What the walk itself does about slow pictures is in test/govern.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPace } from '../src/pace.js';
+import { createPace, startOf } from '../src/pace.js';
 const run = (p, clock, frames, ms) => { for (let i = 0; i < frames; i++) p.frame((clock.t += ms)); };
 const make = (o = {}) => { const log = { ratio: [] }; return [createPace({ ratio: 2, setRatio: (v) => log.ratio.push(v), ...o }), log, { t: 1000 }]; };
 
@@ -24,3 +24,10 @@ test('the map gets its sharpness back as well once it runs smoothly, and tries l
 });
 test('a very slow device is helped within seconds, however long its pictures take', () => { for (const ms of [120, 400]) { const [p, , c] = make(); let t = 0; while (p.ratio > 1 && t < 30000) { run(p, c, 1, ms); t += ms; } assert.ok(t < (ms > 250 ? 9000 : 6000), `${ms} ms: ${t} ms until it is as light as it gets`); } });
 test('a stutter while the city loads is not a slow device', () => { const [p, , c] = make(); run(p, c, 30, 16.7); run(p, c, 5, 700); run(p, c, 200, 16.7); assert.equal(p.ratio, 2); });
+test('the map begins with as many points as the card can surely do, and as it had settled last time', () => {
+  const o = { ratio: 2, w: 1440, h: 900 }, px = (k) => (startOf({ ...o, kind: k }) ** 2) * o.w * o.h; assert.ok(px(1) <= 2.6e6 && px(1) > 2.2e6, `${px(1)}`); assert.equal(startOf({ ...o, kind: 2 }), 2); assert.equal(startOf({ ...o, kind: 0 }), 1); assert.equal(startOf({ ...o, was: 2 }), 2); assert.equal(startOf({ ...o, was: 9 }), 2); assert.equal(startOf({ ratio: 1, w: 3840, h: 2160 }), 1);
+});
+test('who began carefully gets all of the sharpness within seconds where there is room for it, but not while the map moves', () => {
+  let still = false; const kept = [], [p, log, c] = make({ start: 1.4, moving: () => !still, kept: (v) => kept.push(v) }); assert.equal(p.ratio, 1.4); run(p, c, 900, 12); assert.equal(p.ratio, 1.4); still = true; run(p, c, 90 * 12, 12); assert.equal(p.ratio, 2); assert.equal(kept.at(-1), 2); assert.ok(log.ratio.length <= 3);
+});
+test('a map that is slow while it moves is helped while it moves', () => { const [p, , c] = make({ moving: () => true }); run(p, c, 90 * 8, 45); assert.equal(p.ratio, 1); assert.ok(p.tired); });

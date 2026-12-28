@@ -46,3 +46,7 @@ test('a bus: left out of answers it drives on; its way fails to load and comes l
     B.apply([say(ll[1], ll[0], T0 + 30)], T0 + 30); B.step(b, T0 + 30, 0.1, true); assert.equal(b.astray, false); B.apply([say(l2[1], l2[0], T0 + 60)], T0 + 60); let t = T0 + 60, far = 0; const x0 = b.x, y0 = b.y; for (let k = 0; k < 1800; k++) { t += 0.1; if (k % 300 === 299) B.apply([], t, t); const a = [b.x, b.y]; B.step(b, t, 0.1, true); assert.ok(Math.hypot(b.x - a[0], b.y - a[1]) < 2.6, `no jump: ${Math.hypot(b.x - a[0], b.y - a[1])} at ${k}`); far = Math.max(far, Math.hypot(b.x - x0, b.y - y0)); } assert.equal(B.list.length, 1, 'in view it stays'); assert.ok(far > 150, `and drives on: ${far}`); B.step(b, t, 0.1, false); B.apply([], t, t); assert.equal(B.list.length, 0, 'out of view it goes');
   } finally { globalThis.fetch = old; Date.now = now0; }
 });
+test('new answers are worked in piece by piece, and the city is the same as if it had been done at once', () => {
+  const a = city().live, b = city().live, all = sample(T0, 80).map((u) => trip(u, T0)); a.status.subway = b.status.subway = 'live'; a.apply(all, T0); let n = 0; for (const _ of b.slices(all, T0)) { n++; assert.equal(b.upcoming.length, 0, 'nobody sees half a list of departures'); } assert.ok(n >= Math.floor(all.length / 12) && n > 3, `${n} pieces`);
+  assert.deepEqual([...b.trains.keys()].sort(), [...a.trains.keys()].sort()); assert.equal(b.upcoming.length, a.upcoming.length); for (const [id, t] of a.trains) assert.deepEqual(b.trains.get(id).pos, t.pos);
+});

@@ -6,6 +6,7 @@ import { carPaint, numbers } from './paint.js';
 import { modelOf, TABLE } from './kinds.js';
 import { MODELS, sortOf } from './models.js';
 import { createSlots } from './slots.js';
+import { EASE } from '../ease.js';
 
 const { min, sqrt, fround, cos, sin } = Math, FADE = 0.3; let live = null;
 /** The fleet of the street one walks in, for whoever draws a car on his own (play/car/hero.js); null when there is none. */
@@ -50,7 +51,7 @@ export const NEAR = [90, 55], FULL = 20, QUIET = 90, PAUSE = 6;
 const CLOSE = 45 * 45, any = () => true, lit = (M) => !!MODELS[M.name]?.lamp;
 export function createFleet({ group, low, files = { loadModel, loadPicture, forget } }) {
   // for each level: room for one model, how far it reaches in metres seen through the usual lens, how many cars of all models at most
-  const CAP = low ? [0, 4, 30, 160] : [5, 20, 70, 400], FAR = low ? [0, 9, 34] : [8, 24, 62], MOST = low ? [0, 2, 9] : [2, 6, 17], reach = FAR.slice(), used = [0, 0, 0, 0], more = [0, 0, 0] /* how many would come in if a level reached one step farther */, step1 = (i) => min(FAR[i], reach[i] * 1.01 + 0.02), models = new Map(), unseen = new THREE.MeshBasicMaterial({ visible: false });
+  const CAP = low ? [0, 4, 30, 160] : [5, 20, 70, 400], FAR = low ? [0, 9, 34] : [8, 24, 62], MOST = low ? [0, 2, 9] : [2, 6, 17], reach = FAR.slice(), used = [0, 0, 0, 0], more = [0, 0, 0] /* how many would come in if a level reached one step farther */, step1 = (i) => min(FAR[i] * EASE.reach, reach[i] * 1.01 + 0.02), models = new Map(), unseen = new THREE.MeshBasicMaterial({ visible: false });
   // The programs are built beside the page (gfx/warm.js), and what wears one that is not ready is left out of the picture. So somebody wears them all from the start: no car goes missing when the first of its kind comes round the corner.
   const some = numbers(Object.values(TABLE)[0], null, low), wardrobe = [['near'], ['glass'], ['far'], ['near', true], ['glass', true]].map(([what, doors]) => { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['kit', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const o = new THREE.InstancedMesh(g, carPaint(what, some, { low, doors }), 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.count = 0; o.visible = false; o.frustumCulled = false; o.userData.still = true; group.add(o); return o; });
   let renderer = null, busy = 0, idle = QUIET, frame = 0, lens = 1, ex = 0, ey = 0, ez = 0, dt = 0.016, time = 0;
@@ -103,7 +104,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture, forg
     },
     end() {
       slots.deal([...models.values()], time, time > idle, stays); if (renderer) load(); let one = true; for (const M of models.values()) { if (M.got && !M.ready && one) { build(M); one = false; } if (M.ready) { for (const r of M.rows) r?.flush(); for (const r of M.sun) r.flush(); } }
-      for (let i = 0; i < 3; i++) if (used[i] > MOST[i]) reach[i] *= 0.97; else if (used[i] + more[i] <= MOST[i]) reach[i] = step1(i); // a jam brings more cars near than one can pay for: the levels draw closer. Farther again only if nobody comes in who would be one too many: else cars that stand still changed their level all the time, each time as two sets of dots
+      for (let i = 0; i < 3; i++) if (used[i] > MOST[i] || reach[i] > FAR[i] * EASE.reach) reach[i] *= 0.97; else if (used[i] + more[i] <= MOST[i]) reach[i] = step1(i); // a jam brings more cars near than one can pay for: the levels draw closer. Farther again only if nobody comes in who would be one too many: else cars that stand still changed their level all the time, each time as two sets of dots
     },
     dispose() { if (live === api) live = null; for (const o of wardrobe) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } for (const M of [...models.values()]) letGo(M); unseen.dispose(); },
   };
