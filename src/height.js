@@ -67,7 +67,7 @@ export function readFeet(bytes) {
 
 // ------------------------------------------------------------------ the ground
 const none = new Set(), tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
-let step = null, base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0;
+let step = null, base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0, turn = 0;
 /** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
 const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
 const mix = (a, b, c, d, u, v) => { const p = a + (b - a) * u; return p + (c + (d - c) * u - p) * v; };
@@ -105,7 +105,7 @@ export const hills = {
   plain: () => ({ base, on: hills.on }),
   load(tx, ty) {
     if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
-    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(readTile(r.data)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) none.add(k); return t; }); asked.set(k, p); return forget(asked, k, p);
+    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(readTile(r.data)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) { none.add(k); turn++; } return t; }); asked.set(k, p); return forget(asked, k, p);
   },
   far() {
     if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;
@@ -114,7 +114,8 @@ export const hills = {
   around(x, y, r = MELT[1] + 30) {
     if (!hills.on) return Promise.resolve([]); const jobs = [hills.far()], a = floor((x + AX - r) / SIZE), b = floor((x + AX + r) / SIZE), c = floor((y + AY - r) / SIZE), d = floor((y + AY + r) / SIZE); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) jobs.push(hills.load(i, N - 1 - j)); return Promise.all(jobs);
   },
-  set(tx, ty, t) { const k = key(tx, ty); tiles.delete(k); if (t) tiles.set(k, t); last = -1; drop(); },
+  /** Another number whenever a square has come or gone: what was asked in vain need not be asked again before. */ get turn() { return turn; },
+  set(tx, ty, t) { const k = key(tx, ty); turn++; tiles.delete(k); if (t) tiles.set(k, t); last = -1; drop(); },
   has: (tx, ty) => tiles.has(key(tx, ty)),
   /** For the window of the shader: a square by its number from the south-west; the far picture; is everything that was asked for within r metres there (a square without a file counts)? */
   square: (X, Y) => tiles.get(key(X, N - 1 - Y)) || null, get region() { return far; },
@@ -137,7 +138,7 @@ export const hills = {
   land(x, y) { if (!hills.on) return 0; const f = fine(x, y); return f !== f ? coarse(x, y) : step ? f + step.earth(x, y) : f; },
   earth: (x, y) => (hills.on && step ? step.earth(x, y) : 0), /** The step of a wall close by, for the physics: see edge() in walk/climb/earth.js. */ edge: (x, y, o, n, r) => (hills.on && step?.edge ? step.edge(x, y, o, n, r) : false),
   /** Going from one place to the next: by how much the ground jumped, 0 where it only sloped. Whoever goes over the edge of a wall is that much higher over the ground than before. */
-  drop(x0, y0, x, y) { if (!hills.on || !step || (x === x0 && y === y0)) return 0; const e = step.earth(x, y) - step.earth(x0, y0); return Math.abs(e) > 0.45 + 1.2 * Math.hypot(x - x0, y - y0) ? e : 0; }, join(s) { step = s; }, get joined() { return !!step; }, bare, /** Is it known that a square has no file? */ none: (X, Y) => none.has(key(X, N - 1 - Y)),
+  drop(x0, y0, x, y) { if (!hills.on || !step || (x === x0 && y === y0)) return 0; const e = step.earth(x, y) - step.earth(x0, y0); return Math.abs(e) > 0.45 + 1.2 * Math.hypot(x - x0, y - y0) ? e : 0; }, join(s) { step = s; turn++; }, get joined() { return !!step; }, bare, /** Is it known that a square has no file? */ none: (X, Y) => none.has(key(X, N - 1 - Y)),
   /** Open water? Its squares lie 1.44 m high, so that the water of the flat city, 1.45 m under the street, comes out at the height of the sea (scripts/17_height.py). */
   wet(x, y) { return hills.on && Math.abs(hills.true(x, y) - 1.44) < 0.015; },
   /** The water of the rivers as the walk sees it: how high over the ground at this place. */
@@ -146,5 +147,5 @@ export const hills = {
     if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (step && !w && step.lean(x, y, out)) return out; if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
   /** Forgets everything (tests, a closed walk). */
-  clear() { step?.forget(); none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
+  clear() { turn++; step?.forget(); none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
 };
