@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { BUILD_VS, GLSL_TINT } from '../../city/shaders.js';
 import { W, OUT2, HEAD } from '../shade.js';
 import { CUT, GLSL_CUT } from './cut.js';
-import { GLSL_AFAR } from './afar.js';
 import { SKY, GLSL_MIRROR } from './mirror.js';
 import { CROWN, GLSL_CROWN } from './crowns.js';
 import { HOURS } from '../city/skin/hours.js';
@@ -26,7 +25,7 @@ vec3 room(vec2 g, vec2 cell, vec3 d, float seed, out float w){
   float k=.55; if(t==s.y){ c=d.y>0.?vec3(.72):vec3(.3,.22,.15); k=d.y>0.?.5:.8; } if(t==s.z){ k=.5; vec2 q=floor(h.xy*vec2(1.1,1.4)+seed*9.); float f=hash2(q); if(h.y<1.5) c=mix(c,vec3(.12,.1,.09)+f*.25,step(.45,f)); }
   w=k*(1./(1.+h.z*h.z*.22))*smoothstep(0.,.25,min(min(h.x,cell.x-h.x)+.15,min(h.y,cell.y-h.y)+.15)); return c; }
 #ifndef CHEAP
-${GLSL_AFAR}${GLSL_TINT}
+${GLSL_TINT}
 // Lit floors stand together, so a tower never fades to an even glow: blocks of rooms that stay about two pixels high at any distance, on average 1. f = pixel in cells
 float clumps(vec2 id, float seed, vec2 f){ float l=log2(max(max(f.y*2.2,f.x*.55),1.)), s=exp2(floor(l)); vec2 q=id/vec2(4.,1.)/s; float a=nlh(floor(q)+vec2(seed*31.,s)+.5), b=nlh(floor(q*.5)+vec2(seed*31.,s*2.)+.5); a=mix(a,b,fract(l)); return a*a*a*a*4.2+.12; }
 // The lamps of an office house for a pixel that may cover many windows: single ones close by, then groups of rooms, then whole floors as fine lines, at last the glow of the house. k = how far each step has taken over. x how bright, y tone
@@ -44,7 +43,6 @@ void main(){
   float sh=dot(N,uSunV)>0.?1.:0.; if(sh>0.) for(int i=0;i<int(uCsmZ.z);i++){ vec4 c=uCsmS[i]; vec3 p=(uCsmR*vec4(vW+N*c.w*1.7+uSunV*2.5,1.)).xyz; vec2 q=(p.xy-c.xy)/c.z; if(max(abs(q.x),abs(q.y))>.95) continue; vec3 T=csmT(i); sh=texture(uCsm,vec3(T.xy+(q*.5+.5)*T.z,p.z*uCsmZ.x+uCsmO[i])); break; }
 #else
   float sh=dot(N,uSunV)>0.?sunVis(vW,N):0.;
-  if(sh>0.) sh*=afar(vW,vTop,fract(vSeed*.618)); // where no map of the shadows reaches
 #endif
   vec3 alb=vC; { float l=dot(vC,vec3(.3,.59,.11)), cold=max(vC.g,vC.b)-vC.r; if(vTop>20.&&cold>l*.06) alb=mix(vec3(1.05,1.,.93)*l,vC,st==3.?.35:.12); if(st==3.) alb=blank>.5?mix(alb,vec3(.30,.29,.27),.6):alb*.55+.015; else if(vTop>30.) alb*=min(1.,(.40+.25*l)/max(l,.01)); } // no wall of New York is green or blue: that is the glass in it
 #ifndef CHEAP
