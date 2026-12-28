@@ -245,21 +245,24 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     if (looks) { // on foot: no fading, only the cells one can see
       const k = ZU * (s > 0.5 ? 1 : s); if (o.h !== k || o.a !== 1) { o.h = k; o.a = 1; place(o.body, t, k, 1); place(o.pre, t, k, 1); place(o.cast, t, k, 1); } o.pre.visible = o.cast.visible = false; o.on = s > 0.01 && (cast || on); o.body.material = looks.list; o.body.visible = on && s > 0.01 && pick(o, t, o.geo, eyeTest) > 0; return;
     }
-    const c = t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
+    const cells = q.hq && t.li < 2 && o.cells && t.d < t.size && zoomed > ROOF.zoom, c = !cells && t.d > q.fine * (o.geo.drawRange.count === o.core ? 0.92 : 1) ? o.core : Infinity; if (o.geo.drawRange.count !== c) o.geo.setDrawRange(0, c); // the small things of the houses only near by
     const k = s * ZU, a = alpha * opacity; on = on && s > 0.01 && a > 0.004;
     if (o.h !== k || o.a !== alpha) { o.h = k; o.a = alpha; place(o.body, t, k, alpha); place(o.pre, t, k, alpha); place(o.cast, t, k, alpha); }
-    o.body.visible = on; o.body.material = a < 0.999 ? glassy : solid; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
+    if (cells) { on = on && pick(o, t, o.geo, eyeTest, false, 0, CELLS * CELLS, nearTest) > 0; o.body.material = a < 0.999 ? clear : firm; o.pre.material = before; } else { o.body.material = a < 0.999 ? glassy : solid; o.pre.material = pre; } // a tile of the tall houses is miles wide, and its middle, which t.d is measured to, mostly far away: there the squares in the picture are drawn, and of those near by the lift houses and tanks too. As a whole tile it left them out nearly everywhere
+    o.body.visible = on; o.pre.visible = on && a < 0.999; o.cast.visible = cast && s > 0.01;
   }
   // ---------------------------------------------------------------- on foot: cells instead of whole tiles
   let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
   const G2 = [0, 0], eyeTest = (x, y, z, hx, hy, hz) => { liftIn(x, y, hx, hy, G2); bx.min.set(x - hx, y - hy, z + G2[0] - hz); bx.max.set(x + hx, y + hy, z + G2[1] + hz); return frustum.intersectsBox(bx) && !looks?.behind?.(x, y, z, hx, hy, hz); };
+  const spot = [0, 0, 0, 0]; let zoomed = 0; /** The same for what only somebody near by can see: as far as t.d of a tile, measured to the square. */
+  const nearTest = (x, y, z, hx, hy, hz) => { const [fx, fy, ex, ey] = spot, r = q.fine + (hx + hy) / 2; return Math.min(Math.hypot(x - fx, y - fy), Math.hypot(x - ex, y - ey) * 1.1) < r && eyeTest(x, y, z, hx, hy, hz); };
   /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
-  function pick(o, t, g, test, whole, from = 0, to = CELLS * CELLS * 2) {
+  function pick(o, t, g, test, whole, from = 0, to = CELLS * CELLS * 2, small = null) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }
     if (o.cutAt !== cutVersion) { // leave out cells whose houses are all drawn by the new layer
       o.cutAt = cutVersion; o.open = null; if (CUT.uCutK.value.z > 0 && Math.max(Math.abs(t.cx - CUT.uCutP.value.x), Math.abs(t.cy - CUT.uCutP.value.y)) < t.size / 2 + 900) { o.open = new Uint8Array(CELLS * CELLS * 2); for (let i = 0; i < o.open.length; i++) for (let e = c.el[i]; e < c.el[i + 1]; e++) if (c.els[e * 2] === -32768 || !folded(t.cx + c.els[e * 2] * t.unit, t.cy + c.els[e * 2 + 1] * t.unit)) { o.open[i] = 1; break; } }
     }
-    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; for (let i = from; i < to; i++) {
+    const pool = (g.pool ||= []), G = (g.runs ||= []), B = c.box; let n = 0, tri = 0, end = -1e9; if (small) to += CELLS * CELLS; for (let i = from; i < to; i++) { if (small && i === CELLS * CELLS) test = small;
       const a = c.at[i], m = c.at[i + 1] - a; if (!m || (o.open && !whole && !o.open[i])) continue; const b = i * 5, hx = (B[b + 2] - B[b]) / 2, hy = (B[b + 3] - B[b + 1]) / 2, hz = B[b + 4] / 2 + 1; if (!test(t.cx + B[b] + hx, t.cy + B[b + 1] + hy, hz - 1, hx, hy, hz)) continue;
       if (a - end < 900) { const q = G[n - 1]; tri += (a - end + m) / 3; q.count = a + m - q.start; } else { const q = (pool[n] ||= { start: 0, count: 0, materialIndex: 0 }); q.start = a; q.count = m; G[n++] = q; tri += m / 3; } end = a + m;
     }
@@ -290,7 +293,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     U.uGrow.value = smooth(14.6, 15.4, zoom);
 
     if (upload()) busy = true;
-    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix);
+    frustum.setFromProjectionMatrix(ctx.camera.projectionMatrix); spot[0] = fx; spot[1] = fy; spot[2] = e.x; spot[3] = e.y; zoomed = zoom;
     const turned = !selM.equals(ctx.camera.projectionMatrix);
     if ((turned || selStale) && visible) { if (t0 - lastSel > 90) { lastSel = t0; selM.copy(ctx.camera.projectionMatrix); selStale = select(zoom, e, fx, fy, D); } busy = true; }
 
@@ -352,7 +355,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
     get loading() { return pending.size > 0 || queue.length > 0 || selStale || U.uShadowMix.value < 1 || shadowDirty; },
     /** js: main-thread milliseconds spent in update() since the last call */
     stats() {
-      let tri = 0, vis = 0, roofs = 0; for (const t of list) { const r = t.roof; if (r?.state === 'ready') for (const m of [r.obj.body, r.near?.body]) if (m?.visible) for (const g of m.geometry.groups) roofs += g.count / 3; if (t.obj?.body.visible) { vis++; tri += Math.min(t.obj.count, t.obj.geo.drawRange.count) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
+      let tri = 0, vis = 0, roofs = 0; for (const t of list) { const r = t.roof; if (r?.state === 'ready') for (const m of [r.obj.body, r.near?.body]) if (m?.visible) for (const g of m.geometry.groups) roofs += g.count / 3; if (t.obj?.body.visible) { vis++; tri += (Array.isArray(t.obj.body.material) ? t.obj.geo.groups.reduce((n, g) => n + Math.min(g.count, t.obj.count), 0) : Math.min(t.obj.count, t.obj.geo.drawRange.count)) / 3; } for (const m of [...(t.tm || []), ...(t.lm || []), t.cm]) if (m?.visible && m.parent === group) tri += (m.geometry.instanceCount * m.geometry.index.count) / 3; } if (twigs.visible) tri += (twigGeo.instanceCount * twigGeo.index.count) / 3;
       const r = { tiles: loaded, visible: vis, pending: pending.size + queue.length, triangles: Math.round(tri + roofs), roofs, twigs: twigGeo.instanceCount, js: { frames: js.n, avg: +(js.sum / Math.max(1, js.n)).toFixed(3), max: +js.max.toFixed(2) } }; js.n = js.sum = js.max = 0; return r;
     },
     dispose() { while (list.length) kill(list[0]); workers.forEach((w) => w.terminate()); rt.dispose(); rtOld.dispose(); K.dispose(); signs.dispose(); if (waterLayer && map.getLayer(waterLayer.id)) map.removeLayer(waterLayer.id); group.removeFromParent(); },
