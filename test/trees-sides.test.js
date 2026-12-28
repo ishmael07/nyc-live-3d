@@ -7,3 +7,7 @@ test('walking round a tree its pictures never jump: each side fades into the nex
   assert.deepEqual(share(0), [1, 0, 0, 0]); assert.deepEqual(share(Math.PI / 2), [0, 1, 0, 0]);
 });
 test('a colour goes into one number and comes back', () => { const un = (f) => [Math.floor(f / 65536), Math.floor((f % 65536) / 256), f % 256].map((v) => (v / 255) ** 2); for (const c of [[0.6, 0.45, 0.05], [0.06, 0.1, 0.03], [1, 1, 1], [0, 0, 0]]) { const f = pack(c), d = un(Math.fround(f)); c.forEach((v, i) => assert.ok(Math.abs(v - d[i]) < 0.005)); } });
+test('seen from above a crown comes bough by bough and not as a grid of dots; on foot as it was', async () => {
+  const { readFileSync } = await import('node:fs'), f = readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8'), q = /const BOUGH = \(k\) => `\(uHi\.x>\.5\?clamp\(vno\(position_\*([.\d]+)\+vMx\.x\*31\.\+\$\{k\}\.\)\*1\.3-\.15,0\.,\.999\):ignW\(gl_FragCoord\.xy\+\$\{k\}\.\)\)`;/.exec(f); assert.ok(q);
+  const metres = 1 / 0.3 / +q[1]; assert.ok(metres > 1 && metres < 2.5, `boughs of ${metres.toFixed(1)} m: several points of the picture, and several boughs to a crown`); assert.ok(f.includes("GONE.replace('ignW(gl_FragCoord.xy)', BOUGH(0))") && f.includes('float gm=${BOUGH(17)};')); assert.ok(/GONE = '[^']*ignW\(gl_FragCoord\.xy\)/.test(f), 'what is replaced is there');
+});
