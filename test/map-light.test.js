@@ -25,3 +25,10 @@ test('the bars of a glass tower seen from the air by day are thin and grey, on f
   const c = /if\(!own&&up_>0\.\)\{[^}]*min\(lm\*(\.\d+),(\.\d+)\),up_\); \}/.exec(MAT); assert.ok(c && +c[1] <= 0.6 && +c[2] <= 0.2, 'and are no brighter than aluminium against the sky');
   const g = /\*\(1\.-(\.\d+)\*\(1\.-night\)\*\(1\.-uLow\)\)\+uSunCol/.exec(SH); assert.ok(g && +g[1] >= 0.25, 'the panes of the map are darker by day, as they are near');
 });
+
+test('small lights from high above keep their light wherever they fall between the pixels', () => {
+  const b = /float bsp\(float a\)\{ (.*?) \}/.exec(SH); assert.ok(b, 'lights are spread softly'); const bsp = new Function('a', b[1].replace('float b', 'let b').replace('max(', 'Math.max(').replace(/(\d)\.(?!\d)/g, '$1'));
+  for (let x = 0; x < 1; x += 0.05) { let n = 0; for (let i = -3; i <= 3; i++) n += bsp(Math.abs(i + x - 0.5)); assert.ok(Math.abs(n - 1) < 1e-9, `${x}: ${n}`); } // the same sum at every place: no glitter
+  let mean = 0; for (let i = 0; i < 1e4; i++) { const h = ((i + 0.5) / 1e4) ** 2; mean += 5 * h * h / 1e4; } assert.ok(Math.abs(mean - 1) < 1e-3); assert.match(SH, /h\*=h; l\*=l; return vec2\(5\.\*mix\(h\*h\*/, 'five times the fourth power: few are bright, and one in the mean');
+  assert.match(SH, /log2\(max\(max\(w\.x,w\.y\)\*3\.,1\.\)\)/, 'one never stands closer to the next than three pixels'); assert.ok((SH.match(/=(far>0\.\?|sharp<1\.\?)?sparks\(/g) || []).length === 3, 'fronts of glass, of the light tiles and of brick'); assert.match(SH, /sharp<1\.\?sparks|far>0\.\?sparks/, 'and close by nothing is counted for them');
+});
