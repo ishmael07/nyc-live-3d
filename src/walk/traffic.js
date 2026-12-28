@@ -9,8 +9,9 @@ import { W } from './shade.js';
 import { light, phase, untilGreen } from './signals.js';
 import { heat, core, share, hourOf } from './people/places.js';
 import { rise } from './levels/graph.js'; import { cleaning, lines, createForks } from './laid.js';
-import { tileAt } from './tile.js'; import { held, outside } from './facts.js';
+import { tileAt } from './tile.js'; import { hills } from '../height.js'; import { held, outside } from './facts.js';
 import { iced } from './play/car/tyre.js'; import { overlap } from './play/car/crash.js'; import { want as pedal, foot, gripOf, boxes, draw, rings, createMen } from './drivers.js';
+const STEEP = 0.28; // nobody parks where it is steeper: no street of New York is. The map draws a kerb there too, down the bank to a highway or over the edge of its cut
 
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), hyp = (x, y) => Math.sqrt(x * x + y * y); // several times as quick as Math.hypot
 export function createTraffic({ streets, quality, buses }) {
@@ -48,7 +49,7 @@ export function createTraffic({ streets, quality, buses }) {
   let still = null, sx = 1e9, sy = 0;
   /** Does this parked car leave the lanes free, and the corners? The marks for them come from the kerb, the lanes from the map, and here and there they disagree; then nobody parks. null: the streets here are not known yet. */
   function fits(p) {
-    if (!streets.tiles.get(tileAt(p.x, p.y).join('/'))) return null; const c = Math.cos(p.h), s = Math.sin(p.h); for (const g of streets.tiles.values()) if (g) for (const [, e] of prep(g).big) { const b = e.box2; if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue; const q = e.pts; for (let j = 0; j + 3 < q.length; j += 2) { const ax = q[j], ay = q[j + 1], dx = q[j + 2] - ax, dy = q[j + 3] - ay, l = Math.hypot(dx, dy) || 1, u = ((p.x - ax) * dx + (p.y - ay) * dy) / l; if (u < -p.l / 2 || u > l + p.l / 2) continue; const o = ((p.y - ay) * dx - (p.x - ax) * dy) / l, along = Math.abs(c * dx + s * dy) / l, w = (along * p.w + Math.sqrt(1 - Math.min(1, along * along)) * p.l) / 2; for (const L of e.lanes) if (Math.abs(o - L.o) < w + (L.bus ? 1.32 : 1.06)) return false; const at = e.s[j / 2] + u; if (Math.abs(o) < e.w / 2 + 1.5 && along > 0.8 && ((at < e.stop[0] + p.l / 2 && g.feet2[e.a] > 2) || (at > e.stop[1] - p.l / 2 && g.feet2[e.b] > 2))) return false; } } return true;
+    if (!streets.tiles.get(tileAt(p.x, p.y).join('/'))) return null; const c = Math.cos(p.h), s = Math.sin(p.h); if (hills.on) { if (Number.isNaN(hills.near(p.x, p.y))) return null; const z = (u, v) => hills.land(p.x + c * u - s * v, p.y + s * u + c * v); if (Math.abs(z(1.4, 0) - z(-1.4, 0)) > 2.8 * STEEP || Math.abs(z(0, 0.8) - z(0, -0.8)) > 1.6 * STEEP) return false; } for (const g of streets.tiles.values()) if (g) for (const [, e] of prep(g).big) { const b = e.box2; if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue; const q = e.pts; for (let j = 0; j + 3 < q.length; j += 2) { const ax = q[j], ay = q[j + 1], dx = q[j + 2] - ax, dy = q[j + 3] - ay, l = Math.hypot(dx, dy) || 1, u = ((p.x - ax) * dx + (p.y - ay) * dy) / l; if (u < -p.l / 2 || u > l + p.l / 2) continue; const o = ((p.y - ay) * dx - (p.x - ax) * dy) / l, along = Math.abs(c * dx + s * dy) / l, w = (along * p.w + Math.sqrt(1 - Math.min(1, along * along)) * p.l) / 2; for (const L of e.lanes) if (Math.abs(o - L.o) < w + (L.bus ? 1.32 : 1.06)) return false; const at = e.s[j / 2] + u; if (Math.abs(o) < e.w / 2 + 1.5 && along > 0.8 && ((at < e.stop[0] + p.l / 2 && g.feet2[e.a] > 2) || (at > e.stop[1] - p.l / 2 && g.feet2[e.b] > 2))) return false; } } return true;
   }
 
   // ---------------------------------------------------------------- roads

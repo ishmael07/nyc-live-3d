@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { LIFT } from '../city/spans.js';
 import { clearCut } from './gfx/cut.js';
 import { HILL } from './hills.js';
+import { hills } from '../height.js';
 import { between, groundOf, look, lookFrom, lookOf, wear } from '../near/lens.js';
 
 const { min, max, hypot } = Math, UP = 3, DOWN = 1900, RISE = 1700; // metres; ms down to the street, and up again
@@ -15,7 +16,7 @@ export function createAbove({ walk, app, view, bits }) {
   const sees = (x, y) => { ball.center.set(x, y, 0.8); return FR.intersectsSphere(ball); };
   /** The place everything is loaded and filled around: between the lower edge of the picture and its middle, where things are seen best. */
   function stand() {
-    groundOf(L, G); const x = L.p.x, y = L.p.y, mid = min(G.mid, G.near + 420), d = G.near + min(70, (mid - G.near) * 0.55); at.x = x + G.ux * mid; at.y = y + G.uy * mid; at.reach = max(60, mid - G.near) * 1.3 + 40;
+    groundOf(L, G, hills.on ? hills.h : null); /* not where the line would meet the sea: at 187 St that is 58 m further on, and the houses before it lost the walls that look at the lens */ const x = L.p.x, y = L.p.y, mid = min(G.mid, G.near + 420), d = G.near + min(70, (mid - G.near) * 0.55); at.x = x + G.ux * mid; at.y = y + G.uy * mid; at.reach = max(60, mid - G.near) * 1.3 + 40;
     me.x = x + G.ux * d; me.y = y + G.uy * d; me.z = UP; me.yaw = G.a; me.heading = G.a + 0.002; me.vx = me.vy = me.vz = me.speed = 0; me.mode = 'idle'; me.grounded = true; foot.set(x + G.ux * (G.near - 12), y + G.uy * (G.near - 12), 2);
   }
   function hush(v) { if (v) { if (!kept) kept = { first: me.first, camNear: me.camNear, selfie: me.selfie }; me.first = me.camNear = true; me.selfie = false; me.seat = null; me.sees = sees; } else if (kept) { Object.assign(me, kept, { sees: null }); kept = null; } }

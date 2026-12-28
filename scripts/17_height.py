@@ -9,7 +9,7 @@ Source: the bare ground of New York from the lidar flight of 2010 (NYC Open Data
 Round the city: Terrain Tiles (USGS 3DEP). The city's lists (roads, sidewalks, houses, centre lines, spot heights, grades) as fetched by 6_city_data.py.
 
   python3 scripts/17_height.py --work <folder outside the repository, 3 GB free> [--nyc .cache/nyc] [--levels public/data/walk/levels.bin] [step ...]
-Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. level puts the courts level (17_height_level.mjs) and runs after tiles. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
+Steps, in order: fetch unpack shapes bridges ground far tiles feet. Each leaves its result in the work folder and goes on where it stopped; without a name all run that are not done. level puts the courts level (17_height_level.mjs) and the sidewalks (17_height_walks.mjs) and runs after tiles; feet_ then follows with the houses. feet alone is enough after the houses were baked anew; without the work folder it reads the heights as they are shipped.
 """
 import argparse, collections, gzip, io, json, math, os, re, struct, sys, time, urllib.parse, urllib.request, zlib
 import numpy as np
@@ -777,8 +777,10 @@ def reread_(d):
             if c < 128: break
         B.append(d[p:p + r]); p += r
     return unfolded(B[1], B[2], F // 2 + 3)
-def feet():
-    S, tile = shipped() if os.path.exists(W + 'ground.i2') else reread(); grades(); f = [Pieces(MAP + k) for k in solid_files()]; G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]; T = []; tall = []; got = 0; near_ = collections.OrderedDict()
+def feet(again=False):
+    S, tile = reread() if again or not os.path.exists(W + 'ground.i2') else shipped(); f = [Pieces(MAP + k) for k in solid_files()]; G = np.zeros((0, 6)); had = Pieces(MAP + 'feet.pmtiles') if again else None
+    if not again: grades(); G = np.load(W + 'grades.npy'); G = G[np.argsort(G[:, 0], kind='stable')]
+    T = []; tall = []; got = 0; near_ = collections.OrderedDict()
     def grid_of(x, y):
         if (x, y) not in near_: near_[x, y] = tile(x, y) if (x, y) in S else None
         if len(near_) > 300: near_.popitem(False)
@@ -806,9 +808,26 @@ def feet():
                 m = 1 | (g[5] > 0) << 1; d = g[4] - g[3]      # the surveyor's own two heights, so that a grid of another year does not matter
                 if math.isfinite(d) and -4.95 < d < 7.6 and abs(g[3] - b) < 6: y = round(d * 20) + 100; got += 1
             fl.append(y); bits.append(m)
+        if again:      # what the surveyor said of the floors and cellars stays
+            d = had.get(*t); p = 0; B = []
+            for _ in range(6): q, p = one(d, p); B.append(d[q:p])
+            assert list(numbers(B[0])) == [1, n, s], t; fl, bits = list(B[4]), list(B[5]); got += sum(v < 255 for v in fl)
         T.append((t, gzip.compress(nums([1, n, s]) + nums(base, True, True) + blk(bytes(low)) + blk(bytes(high)) + blk(bytes(fl)) + blk(bytes(int(m) for m in bits)), 9, mtime=0)))
     log('houses', len(tall), 'floors measured', got, 'ground differs round a house by', np.round(np.percentile(tall, [50, 90, 99]), 2)); save('feet.pmtiles', T, 'Ground at the houses of solids-*.pmtiles, for src/height.js')
 
+def one(d, p):
+    r = s = 0
+    while True:
+        b = d[p]; p += 1; r |= (b & 127) << s; s += 7
+        if b < 128: return p, p + r
+def numbers(b):
+    r = s = 0
+    for v in b:
+        r |= (v & 127) << s; s += 7
+        if v < 128: yield r; r = s = 0
+def feet_():
+    """the feet of the houses after level: as feet, but without the city's list of grades: the floors and cellars stay as they were"""
+    feet(True)
 def level():
     """the courts of the parks lie level: work/level.json from scripts/17_height_level.mjs, put into the squares as they are shipped. Not one of the steps that run without a name"""
     P = Pieces(MAP + 'height.pmtiles'); L = json.load(open(W + 'level.json')); T = []; n = 0
@@ -829,6 +848,6 @@ def level():
     log('points', n); save('height.pmtiles', T, 'Heights of the ground in metres over NAVD88, for src/height.js')
 
 STEPS = dict(fetch=fetch, unpack=unpack, shapes=shapes, bridges=bridges, ground=ground, mend=mend, ends=ends, far=far, tiles=tiles_, feet=feet)
-MORE = dict(level=level)
+MORE = dict(level=level, feet_=feet_)
 if __name__ == '__main__':
     for k in A.step or STEPS: log('---', k); (STEPS.get(k) or MORE[k])()

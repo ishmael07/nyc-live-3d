@@ -1,0 +1,8 @@
+// Where the map lets a sidewalk run down a bank (the bus ramps of the ferry terminal on Staten Island, the cut of the highway at 178th Street) people walked and stood about on a slope as steep as a stair without steps.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+process.env.HILLS ||= '1';
+const { city } = await import('./fixtures/street.mjs'), { hills } = await import('../src/height.js'), { createWalkers } = await import('../src/walk/people/walkers.js'), g = [0, 0];
+const crowd = async (lng, lat) => { const W = await city(lng, lat); await hills.around(W.me.x, W.me.y, 1300); let n = 0, t = 1e9, all = 0, hang = 0; const G = createWalkers({ streets: W.streets, me: W.me, traffic: { cars: [], bodies: [], phase: W.traffic.phase, crossing: W.traffic.crossing }, env: W.env, make: () => ({ look: n % 40, base: 'f' + (n % 40), set: n++, r: Math.random(), ph: 0, style: 'walk', move: 'walk', h: 1 }) }); G.clock = 13;
+  for (let i = 0; i < 1500; i++) { G.update({ dt: 1 / 20, now: (t += 50), env: W.env, weather: {} }); if (i % 30) continue; for (const w of G.list) { if (w.dead || w.leg?.kind === 'stairs' || w.pit) continue; all++; hills.grade(w.x, w.y, g); if (Math.hypot(...g) > 0.6) hang++; } } return [hang, all]; };
+for (const [name, lng, lat, least] of [['Saint George', -74.0737, 40.6438, 200], ['178th Street', -73.9333, 40.8473, 1000], ['Lenox Hill', -73.9627, 40.7713, 2000]]) test(`${name}: nobody walks on a bank`, async (c) => { const [hang, all] = await crowd(lng, lat); c.diagnostic(`${hang} of ${all}`); assert.ok(all > least, `only ${all}`); assert.ok(hang < all * 0.002, `${hang} of ${all} on a bank`); });

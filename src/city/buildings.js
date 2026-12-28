@@ -2,7 +2,7 @@
 //   const b = createBuildings({ map, env, quality: 'high' | 'low' });  sceneLayer.addModule(b);
 import { hills } from '../height.js';
 import { dataUrl as kept } from './source.js';
-import { liftAt } from '../walk/hills.js';
+import { liftAt, liftIn } from '../walk/hills.js';
 import { wordTexture } from './words.js';
 import * as THREE from 'three';
 import { OX, OY, MERC_PER_M } from '../geo.js';
@@ -237,7 +237,7 @@ export function createBuildings({ map, env, quality = 'high', season = 'auto', w
   }
   // ---------------------------------------------------------------- on foot: cells instead of whole tiles
   let looks = null, castVersion = 0; const all = [{ start: 0, count: Infinity, materialIndex: 0 }];
-  const eyeTest = (x, y, z, hx, hy, hz) => { const g = liftAt(x, y); bx.min.set(x - hx, y - hy, z + g - hz); bx.max.set(x + hx, y + hy, z + g + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
+  const G2 = [0, 0], eyeTest = (x, y, z, hx, hy, hz) => { liftIn(x, y, hx, hy, G2); bx.min.set(x - hx, y - hy, z + G2[0] - hz); bx.max.set(x + hx, y + hy, z + G2[1] + hz); return frustum.intersectsBox(bx) && !looks.behind?.(x, y, z, hx, hy, hz); };
   /** Notes for one mesh which cells pass the test (middle and half size of a box in metres); returns how many triangles that is. */
   function pick(o, t, g, test, whole) {
     const c = o.cells, H = (t.size || 300) / 2 + 60, top = (t.top || 460) / 2 + 1; if (!test(t.cx, t.cy, top - 1, H, H, top)) { g.groups = none; return 0; } if (!c) { g.groups = all; return o.count / 3; }

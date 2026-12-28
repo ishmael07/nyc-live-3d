@@ -4,6 +4,9 @@ import { noted } from './asked.js';
 import * as THREE from 'three';
 import { MERC_PER_M, OX, OY } from './geo.js';
 
+/** three.js counts the pictures of the corners and of the colour together, but complains as soon as they are more than one stage alone may have (16 on phones and most laptops). With three pictures of the hills for the corners the ground of the walk mode has 17: a warning for every such draw, twelve in each picture. The card allows both stages together at least 32. */
+export function roomy(renderer) { const g = renderer.getContext(), c = renderer.capabilities; c.maxTextures = Math.max(c.maxTextures, g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS) || 0); return renderer; }
+
 export function createSceneLayer({ id = 'scene3d', env }) {
   const scene = new THREE.Scene();
   const camera = new THREE.Camera();
@@ -18,7 +21,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
     id, type: 'custom', renderingMode: '3d',
     onAdd(m, gl) {
       map = m;
-      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: noted(gl), antialias: true }); if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false; // asking every program for its log holds the page up; gfx/warm.js looks once whether they were built
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: noted(gl), antialias: true }); roomy(renderer); if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false; // asking every program for its log holds the page up; gfx/warm.js looks once whether they were built
       renderer.autoClear = false;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
     },

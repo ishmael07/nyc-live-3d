@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CS, chunkOrigin, tileAt } from '../tile.js';
 import { GN, H } from '../build.js';
 import { lost, cutVersion } from '../gfx/cut.js';
+import { hills } from '../../height.js';
 
 const [X0, Y0] = chunkOrigin(0, 0), C = 29, CELL = CS / C, FAT = 0.62, n1 = GN + 1, half = THREE.DataUtils.fromHalfFloat, key = (i, j) => (i & 1023) * 1024 + (j & 1023);
 export function createGround(streets) {
@@ -25,8 +26,11 @@ export function createGround(streets) {
   const cell = (r, x, y) => { if (r.src !== (r.c.allWalls || r.c.walls) || r.cut !== cutVersion || r.posts !== (r.c.posts?.length || 0)) sort(r); return cap(Math.floor((y - r.oy) / CELL)) * C + cap(Math.floor((x - r.ox) / CELL)); };
   /** One value of the map of a square, at the nearest point: 1 metres to the edge of a path (below 0: on it), 2 grass (+) or sand (-), 3 paving (+) or asphalt (-). */
   const value = (r, x, y, ch) => { const i = Math.round((x - r.ox) / H), j = Math.round((y - r.oy) / H); return half(r.c.map.image.data[((j < 0 ? 0 : j > GN ? GN : j) * n1 + (i < 0 ? 0 : i > GN ? GN : i)) * 4 + ch]); };
+  const lean = [0, 0], BANK = 0.5; // the steepest sidewalk of the city rises by three in ten
   const api = {
     version: 0, find, value,
+    /** On the hills: ground so steep that nobody walks there, the bank beside a ramp or a cut that the map calls a sidewalk. */
+    bank(x, y) { if (!hills.on) return false; hills.grade(x, y, lean); return lean[0] * lean[0] + lean[1] * lean[1] > BANK * BANK; },
     /** Have such steps come or gone with their houses since the last time? */
     mind() { const F = streets.holds; if (!F || (F.version === told && F.small === small)) return false; const big = F.version !== told; told = F.version; small = F.small; marks = F.list(); if (F.boxes) marks.push(...F.boxes()); for (const r of map.values()) dress(r); if (big) api.version++; return big; },
     /** In a stoop or a front yard? Nobody begins there: he would not get out. */

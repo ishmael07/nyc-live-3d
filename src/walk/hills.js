@@ -17,7 +17,7 @@ import { local, SLAB, TOP, KERBW } from './ground/pits.js';
 import { hills, CELL, CELLS, STEP, RING, MELT, OFFSET } from '../height.js';
 import { join, square, block, PART, FINE, UNIT } from './climb/earth.js';
 
-const { floor, max, min, abs, hypot, exp } = Math, B = 4, N = CELLS * B; // the window: 4 x 4 street tiles of 192 points, each at a place of its own, so that walking on changes only the tiles at its edge
+const { floor, max, min, abs, hypot, exp, round } = Math, B = 4, N = CELLS * B; // the window: 4 x 4 street tiles of 192 points, each at a place of its own, so that walking on changes only the tiles at its edge
 /** x, y: where the player stands (the far ground begins 1 km from there); z: the height over the sea that counts as 0 in the picture; w: 0 under ground, where there are no hills. */
 export const HILL = { uHn: { value: null }, uHf: { value: null }, uHo: { value: new THREE.Vector4() }, uHg: { value: new THREE.Vector4(0, 0, 1, 2) }, uHe: { value: new THREE.Vector4(0, 0, 0, 0) }, uHl: { value: null }, uHw: { value: new THREE.Vector4(0, 0, 0, 1) } /* the window with the walls: its middle, half its side (0: there is none), points per side */, uHr: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
 export const GLSL_HILL = /* glsl */ `
@@ -194,3 +194,12 @@ export function seeing(on) {
 /** ... and by how much a mesh that is drawn as 'base'. */
 export const liftBare = (x, y) => { const e = HILL.uHe.value; return e.w ? hills.true(x, y) - e.z : 0; };
 export const liftAt = (x, y) => { const e = HILL.uHe.value; return e.w ? hills.h(x, y) - e.z : 0; };
+/** The same for a box, given by its middle and half its sides: [lowest, highest]. A street tile on a hillside reaches 70 m higher than the ground in its middle, a block of houses 30 m. Kept, because the houses ask in every picture; worked out again when the fine ground has come. */
+const spans = new Map(), span = (x, y, hx, hy) => {
+  const k = ((round(x * 2) + 262144) * 1048576 + round(y * 2) + 262144) * 2 + (hx > 100 ? 1 : 0); let r = spans.get(k); if (r && (r[2] || Number.isNaN(hills.near(x, y)))) return r; if (spans.size > 30000) spans.clear(); let lo = 1e9, hi = -1e9, all = 1; const n = hx > 100 ? 14 : 3;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const u = x + hx * ((2 * i) / n - 1), v = y + hy * ((2 * j) / n - 1), h = hills.land(u, v); if (Number.isNaN(hills.near(u, v))) all = 0; if (h < lo) lo = h; if (h > hi) hi = h; } spans.set(k, (r = [lo - 1.5, hi + 1.5, all])); return r; };
+/** How high the lens is over the sea: it counts from the ground under the player, not from that under itself. Looked at from above (above.js) the two lie a hundred metres apart. */
+export const overSea = (p) => p.z + (hills.on ? (HILL.uHe.value.w ? HILL.uHe.value.z : hills.h(p.x, p.y)) : 0);
+/** The highest ground in such a box, over the sea. */
+export const highest = (x, y, hx, hy) => (hx + hy > 12 ? span(x, y, hx, hy)[1] : hills.h(x, y) + (hx + hy) * 0.06);
+export function liftIn(x, y, hx, hy, o) { const e = HILL.uHe.value; if (!e.w) { o[0] = o[1] = 0; return o; } const r = span(x, y, hx, hy); o[0] = r[0] - e.z; o[1] = r[1] - e.z; return o; }

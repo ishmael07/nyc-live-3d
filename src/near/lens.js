@@ -24,8 +24,10 @@ export function between(from, to, k, o = look()) {
   const down = to.p.z < from.p.z, flat = soft(down ? k * 1.22 : (k - 0.18) * 1.22), z = soft(down ? (k - 0.06) / 0.94 : k / 0.94), e = soft(k);
   o.p.set(from.p.x + (to.p.x - from.p.x) * flat, from.p.y + (to.p.y - from.p.y) * flat, from.p.z + (to.p.z - from.p.z) * z); o.q.slerpQuaternions(from.q, to.q, e); for (const n of ['tx', 'ty', 'ox', 'oy']) o[n] = from[n] + (to[n] - from[n]) * e; return o;
 }
-/** The piece of ground (height 0) one sees: near: the middle of the lower edge, mid: the middle of the picture, both as metres ahead of the foot of the camera, h: its height, a: the direction over the ground. */
-export function groundOf(o, res = {}) {
+/** How high the lens is over the ground d metres ahead of its foot. */
+const over = (o, high, d, res) => Math.max(1, o.p.z - high(o.p.x + res.ux * d, o.p.y + res.uy * d));
+/** The piece of ground (height 0) one sees: near: the middle of the lower edge, mid: the middle of the picture, both as metres ahead of the foot of the camera, h: its height, a: the direction over the ground. high(x, y): how high the ground lies on the hills; without it the city is flat. */
+export function groundOf(o, res = {}, high = null) {
   f.set(0, 0, -1).applyQuaternion(o.q); u.set(0, 1, 0).applyQuaternion(o.q); const flat = Math.hypot(f.x, f.y), h = Math.max(1, o.p.z), way = flat > 0.05 ? f : u, l = Math.hypot(way.x, way.y) || 1; res.ux = way.x / l; res.uy = way.y / l; res.a = Math.atan2(res.uy, res.ux); res.h = h;
-  const at = (y) => { t.copy(f).addScaledVector(u, (y - o.oy) * o.ty); return t.z > -0.05 ? h * 20 : (h * (t.x * res.ux + t.y * res.uy)) / -t.z; }; res.near = at(-1); res.mid = at(0); res.dist = Math.hypot(h, res.mid); return res;
+  const at = (y) => { t.copy(f).addScaledVector(u, (y - o.oy) * o.ty); const k = t.z > -0.05 ? 20 : (t.x * res.ux + t.y * res.uy) / -t.z; let d = h * k; if (high) { d = over(o, high, 0, res) * k; for (let i = 0; i < 6; i++) d += (over(o, high, d, res) * k - d) * 0.7; } /* where the line meets the slope, step by step */ return d; }; res.near = at(-1); res.mid = at(0); res.dist = Math.hypot(h, res.mid); return res;
 }
