@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decode, lighter, risen, FLAG, EDGE, LEVELS } from '../src/city/record.js';
+import { decode, lighter, risen, FLAG, EDGE, LEVELS, PLINTH } from '../src/city/record.js';
 import { readSolids, inside } from '../src/walk/city/solids.js';
 import { OWN } from '../src/walk/city/chunk.js';
 import { lowered } from '../src/city/spans.js';
@@ -48,4 +48,11 @@ test('no house stands there twice: a piece of the old city whose inner point lay
 });
 test('a computer draws the file as it is: the towers were made simpler a second time there', async () => {
   const { build } = await import('../src/city/buildings.worker.js'), { Mesh, addHome, inner } = await import('../src/city/mesh.js'), { z, extent } = LEVELS[0], size = sizeOf(z), unit = size / extent, d = await bytes(H, z, 1206, 1539), M = new Mesh(unit, 16384); decode(d, size, extent, (h) => { for (const r of h.rings) for (let i = 0; i < r.length; i++) r[i] -= size / 2; if (!(h.flags & FLAG.step)) { const o = inner(h.rings); M.ox = Math.round(o[0] / unit); M.oy = Math.round(o[1] / unit); } addHome(M, h, false); }); assert.equal(build(d, { size, extent, low: false }).mesh.ni, M.finish(size).ni);
+});
+test('on a phone no block hangs over a lower roof with a gap below, and no wall of a plinth lies on another wall', async () => {
+  const groups = (L) => { const o = []; for (const h of L) { if (!(h.flags & FLAG.step)) o.push([]); o[o.length - 1].push(h); } return o; }, on = (h, x, y) => inside(h.rings[0], x, y) && !h.rings.slice(1).some((r) => inside(r, x, y)), gap = (G, h, x, y) => { let z = 0; for (const q of G) if (q !== h && q.base < h.base - 0.01 && on(q, x, y)) z = Math.max(z, Math.min(risen(q, x, y), h.base)); return h.base - z; };
+  let bad = 0, area = 0, pieces = 0, more = 0, flush = 0; for (const [l, x, y] of [[1, 2412, 3078], [0, 1206, 1540], [1, 2412, 3080], [1, 2412, 3079]]) { const { z, extent } = LEVELS[l], d = await bytes(H, z, x, y), read = () => { const L = []; decode(d, sizeOf(z), extent, (h) => L.push({ ...h })); return L; }, was = groups(read()), G = groups(lighter(read(), 5));
+    G.forEach((g, i) => { for (const h of g) { pieces++; if (h.plinth) { more++; const wall = (r) => Array.from({ length: r.length / 2 }, (_, k) => [r[k * 2], r[k * 2 + 1], r[(k * 2 + 2) % r.length], r[(k * 2 + 3) % r.length]]), own = g[g.indexOf(h) - 1]; assert.equal(own.base, h.top); for (const a of wall(h.rings[0])) for (const b of wall(own.rings[0])) { const L = Math.hypot(b[2] - b[0], b[3] - b[1]), D = (u, v) => Math.abs((u - b[0]) * (b[3] - b[1]) - (v - b[1]) * (b[2] - b[0])) / L, T = (((a[0] + a[2]) / 2 - b[0]) * (b[2] - b[0]) + ((a[1] + a[3]) / 2 - b[1]) * (b[3] - b[1])) / (L * L); if (L > 3 && T > 0 && T < 1 && D(a[0], a[1]) < 0.03 && D(a[2], a[3]) < 0.03) flush++; } continue; }
+      if (g.length < 2 || h.base < PLINTH.gap) continue; const [a, b, c, e] = frame(h.rings[0]); let s = 0; for (let u = a + 0.75; u < c; u += 1.5) for (let v = b + 0.75; v < e; v += 1.5) if (on(h, u, v) && gap(g, h, u, v) > PLINTH.gap && was[i].some((q) => on(q, u, v)) && !was[i].some((q) => q.base > 0.6 && on(q, u, v) && gap(was[i], q, u, v) > 0.6)) s += 2.25; if (s > PLINTH.area * 1.5) { bad++; area += s; } } }); }
+  if (process.env.SHOW) console.log('#', { bad, area, pieces, more, flush }); assert.ok(bad <= 6, `${bad} blocks hang, ${area.toFixed(0)} m2`); assert.ok(more > 20 && more < pieces * 0.05, `${more} plinths for ${pieces} pieces`); assert.ok(flush <= more * 0.05, `${flush} walls of plinths lie on the wall of the block`);
 });
