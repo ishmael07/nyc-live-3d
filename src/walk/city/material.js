@@ -229,7 +229,7 @@ void glassWall(vec2 p, vec2 aw, float L, vec3 v, vec3 N, vec3 T, vec3 B, float p
   if(gl+pn>.004&&max(aw.x,aw.y)<.25) n=normalize(n+(1.-smoothstep(.12,.25,max(aw.x,aw.y)))*(T*(m_vno(q*vec2(.75,.5)+r.xy*90.,57.)-.5)*.007+B*(m_vno(q*vec2(.55,.8)+r.zw*90.,58.)-.5)*.006)); // and none is quite flat: what it shows sways slowly
 #endif
   // factory-made panes hang almost true: each one a hair off, and a little lighter or darker than the next
-  if(pn>.004){ nW=pn; if(ck==2){ Surf s=s0; if(!wall_) s=Surf(sq(vA.x),vec3(0.,0.,1.),.9,1.); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else pane((dusk?vec3(.085,.085,.088):sq(vA.x)*(coat?1.7:.95)+(coat?.030:.008))*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); }
+  if(pn>.004){ nW=pn; if(ck==2){ Surf s=s0; if(!wall_) s=Surf(sq(vA.x),vec3(0.,0.,1.),.9,1.); lay(s.c,normalize(T*s.n.x+B*s.n.y+N*s.n.z),N,s.r,0.,s.ao,0.); } else { vec3 bd=sq(vA.x)*(coat?1.7:.95); if(coat&&uHi.x>0.&&uUnder<.5) bd=mix(bd,mix(bd,vec3(dot(bd,vec3(.30,.59,.11))),.45)*.72,uHi.x); /* from above, in the sun, the panels between the storeys are no brighter and no greener than on the map: the green tower at Court Square was mint */ pane((dusk?vec3(.085,.085,.088):bd+(coat?.030:.008))*(gE+uSunE*max(dot(N,uSunV),0.)*sunVis(vWpos,N)+lampE(vWpos,N))*.3183,n,N,vec3(1.),tone); } }
   if(gl>.004){ nW=gl; float on=burn(vec2(i,f+1.),r,seed)*uNight+gOff*.07*(1.-uNight)*step(r.w,.7); // offices have their lamps on by day as well
     pane(dusty(room(vec2(q.x,q.y),vec2(l,t-sl),r,r.x<.25?3:0,on,v,N)*(1.+.8*smoothstep(42.,14.,p.y)),q,r),n,N,coat?sq(vA.x)*12.+.35:vec3(.85),tone*1.1); }
   gF0=.04; }
