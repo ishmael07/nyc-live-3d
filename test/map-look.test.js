@@ -51,3 +51,9 @@ test('a tower that rises from the middle of a wall goes on with its windows', as
   const M = new Mesh(0.15); M.under = []; addHome(M, one); const n = M.n; addHome(M, { ...one, flags: one.flags | FLAG.step, base: 30, top: 60, rings: [box(12, 0, 30, 20)] });
   const S = []; for (let i = n; i < M.n; i++) if (M.nor[i * 4 + 1] < -100) S.push([M.wall[i * 2], M.wall[i * 2 + 1]]); assert.ok(S.length >= 4); assert.deepEqual([Math.min(...S.map((q) => q[0])), Math.max(...S.map((q) => q[0])), ...new Set(S.map((q) => q[1]))], [1200, 3000, 4000], 'counted from the corner of the wall below, along all of it');
 });
+test('a tower of glass goes down as glass behind a lower neighbour, as on the map', async () => { // 15 William Street: between two roofs of the neighbour stood a wall of speckled stone, 25 m high
+  const { plan, farWalls } = await import('../src/walk/city/walls.js'), { readSolids } = await import('../src/walk/city/solids.js'), { SLOT } = await import('../src/walk/city/front/slots.js'), { gunzipSync } = await import('node:zlib'), j = JSON.parse(fs.readFileSync(new URL('fixtures/solids-m.json', import.meta.url))); let n = 0;
+  for (const b of readSolids(new Uint8Array(gunzipSync(fs.readFileSync(new URL('fixtures/solids-m.bin', import.meta.url)))), j.size).list) { const h = plan(b, 0, 0, 46), W = h.walls.filter((w) => h.A.curtain && w.from && !w.real && w.L > 3.4 && w.strips.every((s) => s[2] - w.from > 3)); if (!W.length) continue; h.row = 0; const got = [], M = { n: 0, wall: (ax, ay, bx, by, z0, z1, slot) => got.push([ax, ay, z0, z1, slot]), bent() {}, poly() {}, box() {}, use() {} };
+    for (const w of W) { got.length = 0; farWalls(M, { ...h, walls: [w], fe: false, feRear: false }); assert.ok(got.some((g) => g[2] < 0 && g[4] !== SLOT.side || h.A.curtain && g[2] < 0 && g[3] > w.from + 1), `house ${h.bin}`); n++; } }
+  assert.ok(n > 2, `${n} walls`);
+});
