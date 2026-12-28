@@ -22,5 +22,5 @@ export function decodeTile(data, tx, ty) {
     }
     return out;
   };
-  return { tx, ty, x0: X0, y0: Y0, roads: read('road'), paths: read('path'), land: read('land'), water: read('water'), labels: read('label') };
+  return { tx, ty, x0: X0, y0: Y0, roads: read('road'), paths: read('path'), land: read('land'), water: read('water'), rails: read('rail'), labels: read('label') };
 }

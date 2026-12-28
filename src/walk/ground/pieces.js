@@ -7,6 +7,7 @@ import { CELLS, PAGE, MARKS } from './cells.js';
 import { K, INK, GLYPH, SPRAY, LAY } from './kinds.js';
 import { character } from './state.js';
 import { zone } from './where.js';
+import { BED, tracksOf } from './tracks.js';
 
 export const BOX = 19, FREE = 20, OVER = 15; // numbers per entry of the three lists, see box(), free() and over()
 export const FILM = { oil: 0, rubber: 1, stain: 2, wet: 3 };
@@ -16,7 +17,7 @@ const dice = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >
 
 const vary = (name, r) => (r < 0.4 && (name === 'electric' || name === 'sewer') ? name + '2' : name); // two castings of each
 /** t, F: tile and its fields, bins: what dress() found (its paint is taken over), trees and so on stay where they are. Returns a map: number of the chunk in the tile -> { box, free, over }. */
-export function works(t, F, bins, { low = false } = {}) {
+export function works(t, F, bins, { low = false, solid = () => false } = {}) {
   const at = sampler(F.road), out = new Map(), { edges, nodes } = F.net, sv = F.sv, q = [0, 0, 0]; let count = 0;
   const bin = (i, j) => { if (i < 0 || j < 0 || i >= CH || j >= CH) return null; const k = j * CH + i; let b = out.get(k); if (!b) out.set(k, (b = { box: [], free: [], over: [], cellar: [] })); return b; }, home = (x, y) => bin(floor(x / CS), floor(y / CS));
   const level = (lay, walk) => lay * 16 + (walk ? 8 : 0) + (count++ & 7); // of two pieces of one order the later one lies on top, by a step too small to see
@@ -27,11 +28,11 @@ export function works(t, F, bins, { low = false } = {}) {
     const c = cos(th), s = sin(th), e = [x, y, c, s, hx, hy, m, kind, level(lay, walk), walk ? KERB + z : z, a, b, seed, base, shape, ...(uv || [0, 0, 0, 0])]; if (shape !== 1) home(x, y)?.box.push(...e); else spread(e);
   };
   // four free corners: left and right at the start, right and left at the end; s0..s1 metres along, w = metres from the middle to the corners, L = length of the whole
-  const free = (p, s0, s1, w, L, kind, lay, zl, zr, a, b, seed, base) => { home((p[0] + p[4]) / 2, (p[1] + p[5]) / 2)?.free.push(...p, s0, s1, w, L, kind, level(lay, false), zl, zr, a, b, seed, base); };
+  const free = (p, s0, s1, w, L, kind, lay, zl, zr, a, b, seed, base, walk = false) => { home((p[0] + p[4]) / 2, (p[1] + p[5]) / 2)?.free.push(...p, s0, s1, w, L, kind, level(lay, walk), zl, zr, a, b, seed, base); };
   const over = (p, s0, s1, v0, v1, type, k, seed) => { if (k > 0.02) home((p[0] + p[4]) / 2, (p[1] + p[5]) / 2)?.over.push(...p, s0, s1, v0, v1, type, k, seed); };
   /** The two sides of a line of points, with bends cut at half the angle. */
   const sides = (pts, w) => pts.map((p, i) => { const a = pts[max(0, i - 1)], b = pts[min(pts.length - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const l = hypot(dx, dy) || 1; dx /= l; dy /= l; const g = typeof w === 'function' ? w(i) : w; return [p[0] - dy * g, p[1] + dx * g, p[0] + dy * g, p[1] - dx * g]; });
-  const ribbon = (pts, w, kind, lay, a, b, seed, base = 0, m = 0.015) => { const S = sides(pts, w + m); let s = 0, L = 0; for (let i = 1; i < pts.length; i++) L += hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); for (let i = 1; i < pts.length; i++) { const d = hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), A = S[i - 1], B = S[i]; free([A[0], A[1], A[2], A[3], B[2], B[3], B[0], B[1]], s, s + d, w + m, L, kind, lay, 0, 0, a, b, seed, base); s += d; } };
+  const ribbon = (pts, w, kind, lay, a, b, seed, base = 0, m = 0.015, walk = false) => { const S = sides(pts, w + m); let s = 0, L = 0; for (let i = 1; i < pts.length; i++) L += hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); for (let i = 1; i < pts.length; i++) { const d = hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), A = S[i - 1], B = S[i]; free([A[0], A[1], A[2], A[3], B[2], B[3], B[0], B[1]], s, s + d, w + m, L, kind, lay, walk ? KERB : 0, walk ? KERB : 0, a, b, seed, base, walk); s += d; } };
   const smear = (pts, w, type, k, seed, v0 = 0, v1 = 1) => { const S = sides(pts, w); let s = 0; const n = pts.length - 1; for (let i = 1; i <= n; i++) { const d = hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), A = S[i - 1], B = S[i]; over([A[0], A[1], A[2], A[3], B[2], B[3], B[0], B[1]], s, s + d, v0, v1, type, k * min(1, i * 0.55, (n - i + 1) * 0.55), seed); s += d; } };
   const cell = (name) => CELLS[name], page = (name) => K.iron + CELLS[name][0] - PAGE.covers, uvOf = (C) => [C[1] / 512, C[2] / 512, C[3] / 512, C[4] / 512];
   const iron = (name, x, y, th, o = {}) => { const C = cell(name), round = C[5] === C[6] && name !== 'phone'; box(x, y, th, C[5] / 2, C[6] / 2, page(name), LAY.iron, o.a ?? 0.5, 0, { m: 0, uv: uvOf(C), shape: round ? 2 : 0, ...o }); };
@@ -121,6 +122,8 @@ export function works(t, F, bins, { low = false } = {}) {
       const uv = ink >= INK.glyph ? uvOf(CELLS[MARKS[ink - INK.glyph]]) : null, hx = L[i + 4] / 2, hy = L[i + 5] / 2, large = max(hx, hy) > 2.5, e = [x, y, c, s, hx, hy, uv ? 0 : 0.022, K.paint + ink, LAY.paint * 16 + (ink === INK.green || ink === INK.red || ink === INK.box ? 0 : 4) + (count++ & 3) /* lines lie on coloured lanes */, 0, L[i + 7], L[i + 8], seed, base, large ? 1 : 0, ...(uv || [0, 0, 0, 0])]; if (large) spread(e); else S.push(...e); }
     b.paint = [];
   }
+  // ---- tracks on the ground: the bed with its sleepers, and over all beds the rails, so that no bed cuts the rails of the next track at a switch
+  const wet = sampler(F.wet); tracksOf(t.rails, (x, y) => at(x, y) > 0.4 && wet(x, y) < 0.3 && !solid(x, y)).forEach((l, i) => { const seed = (i * 37) & 255; ribbon(l, BED, K.track, LAY.ground, 0, 0, seed, 0, 0.1, true); ribbon(l, 0.79, K.rails, LAY.iron, 0, 0, seed, 0, 0, true); });
   return out;
 }
 /**
