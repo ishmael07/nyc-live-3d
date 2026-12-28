@@ -67,7 +67,7 @@ export function readFeet(bytes) {
 
 // ------------------------------------------------------------------ the ground
 const none = new Set(), tiles = new Map(), asked = new Map(), feet = new Map(), key = (tx, ty) => tx * 65536 + ty;
-let step = null, base = '', files = {}, far = null, farAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0, turn = 0;
+let step = null, base = '', files = {}, far = null, farAsked = null, whole = false, wholeAsked = null, last = -1, now = null, eyed = false, ex = 0, ey = 0, turn = 0;
 /** The heights of the square a cell of the world's grid lies in (rows counted from the south), or null. */
 const square = (X, Y) => { const k = key(X, N - 1 - Y); if (k !== last) { last = k; now = tiles.get(k)?.h || null; } return now; };
 const mix = (a, b, c, d, u, v) => { const p = a + (b - a) * u; return p + (c + (d - c) * u - p) * v; };
@@ -100,15 +100,20 @@ const open = (name) => (files[name] ||= openTiles(base + name));
 export const hills = {
   on: typeof document !== 'undefined' && /[?&]hills=(1|check)\b/.test(globalThis.location?.search || ''), // off for players until houses, things and rails stand on it
   /** `files`: for the tests, open PMTiles by file name, and `far`: the bytes of height-far.bin. */
-  start(o = {}) { if (o.base !== undefined) base = new URL(o.base, globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/').href; /* whole, because a worker lives at another address */ if (o.on !== undefined) hills.on = !!o.on; if (o.files) files = { ...files, ...o.files }; if (o.far) far = readFar(o.far); return hills; },
+  start(o = {}) { if (o.base !== undefined) base = new URL(o.base, globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/').href; /* whole, because a worker lives at another address */ if (o.on !== undefined) hills.on = !!o.on; if (o.files) files = { ...files, ...o.files }; if (o.far) { far = readFar(o.far); whole = true; } return hills; },
   /** What a worker needs to give the same answers. */
   plain: () => ({ base, on: hills.on }),
   load(tx, ty) {
     if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
     p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(readTile(r.data)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) { none.add(k); turn++; } return t; }); asked.set(k, p); return forget(asked, k, p);
   },
+  /** The far ground: at first every third point of it (scripts/25_first_pieces.mjs), a seventh of the bytes, for the first picture waits for it. */
   far() {
-    if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;
+    if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-first.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-first: ${r.status}`); const f = readFar(await r.arrayBuffer()); return (far ||= f); })); p.catch(() => { farAsked = null; }); return p;
+  },
+  /** All of it, once the picture stands. Whoever keeps something of it sees by hills.region that it is another. */
+  sharpen() {
+    if (!hills.on || whole) return Promise.resolve(far); if (wholeAsked) return wholeAsked; const p = (wholeAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); far = readFar(await r.arrayBuffer()); whole = true; turn++; return far; })); p.catch(() => { wholeAsked = null; }); return p;
   },
   /** Everything the ground needs round a place. */
   around(x, y, r = MELT[1] + 30) {
@@ -147,5 +152,5 @@ export const hills = {
     if (!hills.on || (hills.room && indoors(hills.room, x, y))) { out[0] = out[1] = 0; return out; } const w = melt(x, y); if (step && !w && step.lean(x, y, out)) return out; if (w >= 1 || !fineSlope(x, y, out)) return coarseSlope(x, y, out); if (w > 0) { coarseSlope(x, y, two); out[0] += (two[0] - out[0]) * w; out[1] += (two[1] - out[1]) * w; } return out;
   },
   /** Forgets everything (tests, a closed walk). */
-  clear() { turn++; step?.forget(); none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = null; last = -1; now = null; eyed = false; },
+  clear() { turn++; step?.forget(); none.clear(); tiles.clear(); asked.clear(); feet.clear(); far = farAsked = wholeAsked = null; whole = false; last = -1; now = null; eyed = false; },
 };

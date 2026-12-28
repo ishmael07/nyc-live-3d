@@ -22,7 +22,7 @@ import { Buses } from './live/buses.js';
 import { Timetable, nyParts } from './live/timetable.js';
 import { createMarkers } from './live/markers.js';
 import { createStructure } from './live/structure.js';
-import { trueRails } from './walk/levels/true.js'; import { hills } from './height.js'; import { hilly, without } from './hillswitch.js'; import { settings } from './settings.js';
+import { trueRails, trueLines } from './walk/levels/true.js'; import { hills } from './height.js'; import { hilly, without } from './hillswitch.js'; import { settings } from './settings.js';
 import { createEntrances } from './live/entrances.js';
 import { createTunnel } from './live/tunnel.js';
 import { createParked } from './city/parked.js';
@@ -60,9 +60,10 @@ async function boot() {
     if (!real?.shown) return daytime.date; const p = nyParts(year.now()); return new Date(year.now() + (13 - (+p.hour + +p.minute / 60)) * 3600000); // Google's photos are taken by day
   };
   updateEnv(lightDate());
+  hills.start({ base: `${BASE}data/map/`, on: hilly(location.search) }); const lines = trueLines(`${BASE}data/map/`).catch(() => 0); if (hills.on) hills.far().catch(() => 0); // on the hills only, on their way while the rest is: the true heights of the tracks
   const [subway, busJson, places, structure, linesGeo, looks, plats] = await Promise.all([J('subway.json'), J('bus.json'), J('places.json'), J('structure.json'), J('lines.geojson'), J('stations.json'), J('platforms.json')]);
   const net = Object.assign(new Network(subway), { layouts: plats }), bus = new Buses(busJson, BASE);
-  hills.start({ base: `${BASE}data/map/`, on: hilly(location.search) }); await trueRails(net, `${BASE}data/map/`).catch(() => 0); // on the hills only: the tracks at their true heights
+  await lines; await trueRails(net, `${BASE}data/map/`).catch(() => 0);
   const busStops = busJson.stops; for (const s of busStops) { const [x, y] = toLocal(s[2], s[3]); s[5] = x; s[6] = y; }
   const routeStops = new Map(); busStops.forEach((s, i) => { for (const r of s[4]) { const id = bus.order[r]; if (!routeStops.has(id)) routeStops.set(id, []); routeStops.get(id).push([s[5], s[6], i]); } }); bus.stopsOf = (id) => routeStops.get(id);
   const stopIx = new Map(busStops.map((s, i) => [s[0], i]));
@@ -419,6 +420,7 @@ async function boot() {
     if (k === 'station' && net.stops[v]) panel.open({ type: 'station', id: v }); else if (k === 'line' && net.routes[v]) panel.open({ type: 'line', id: v });
     else if (k === 'bus' && bus.routes[v]) panel.open({ type: 'busroute', id: v }); else if (k === 'stop' && stopById(v)) panel.open({ type: 'busstop', i: stopById(v).i }); else return false; return true;
   }
+  if (hills.on && quality !== 'low') map.once('idle', () => setTimeout(() => hills.sharpen().catch(() => 0), 4000)); // the far hills to the last point
   if (phone) map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   map.once('style.load', () => { addLayers(); if (!showBuses) map.setLayoutProperty('busstops', 'visibility', 'none'); panel.snap(0); if (!openHash()) panel.open({ type: 'home' }); }); // read the link first: opening home clears it
   addEventListener('hashchange', openHash);

@@ -23,7 +23,7 @@ let known = false;
 export function createRelief({ map, maplibregl, sc, low, base, walking = () => false }) {
   const n = low ? 128 : 256, land = createHills({ base, on: true, shared: true }), R = { on: false, lift: 0 }; let beat = 0, held = false;
   if (!known) { known = true; maplibregl.addProtocol('nyrelief', async ({ url }) => {
-    const [z, x, y] = url.split('/').slice(-3).map(Number), [cx, cy] = [((x + 0.5) / 2 ** z - OX) / MERC_PER_M, (OY - (y + 0.5) / 2 ** z) / MERC_PER_M]; if (!hills.region) await hills.around(cx, cy, 1); const k = 2 ** (15 - z);
+    const [z, x, y] = url.split('/').slice(-3).map(Number), [cx, cy] = [((x + 0.5) / 2 ** z - OX) / MERC_PER_M, (OY - (y + 0.5) / 2 ** z) / MERC_PER_M]; if (z < TOP && !low && map.getZoom() < TOP - 0.3) await hills.sharpen().catch(() => 0); if (!hills.region) await hills.around(cx, cy, 1); const k = 2 ** (15 - z);
     if (z >= TOP) { const L = []; for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) L.push(hills.load(x * k + i, y * k + j).catch(() => null)); await Promise.all(L); } const g = rows(z, x, y, n); let r, t0 = performance.now(); while (!(r = g.next()).done) if (performance.now() - t0 > 4) { await new Promise((f) => setTimeout(f, 0)); t0 = performance.now(); }
     return { data: await createImageBitmap(new ImageData(terrarium(r.value), n, n), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }) };
   }); }
