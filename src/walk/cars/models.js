@@ -4,7 +4,7 @@ import TABLE from './table.js';
 
 /** cls: sedan, small and large (what has a tail gate and stands high), coupe, sports, pickup, work (nobody else looks like it). t: its number in TYPES (../cars.js). size: length, width without mirrors, height of the real car in metres. kg: with a driver. hp, top (m/s).
  *  drive: what differs from the usual car of its kind (play/car/physics.js): grip of the tyres, back: of the rear ones against the front, low: height of the weight, soft: springs, quick: steering, rear: share of the back axle, bite: how hard it can pull from a stand (g), red: highest revolutions.
- *  motor: one or several of audio/motors.js, the number of the car picks. lamp: has the lamp of a cab on its roof (only shown on cabs). rare: a small event, it gets its real shape before others. odd: a face everybody knows, a poor stand-in. */
+ *  motor: one or several of audio/motors.js, the number of the car picks. lamp: has the lamp of a cab on its roof (only shown on cabs). rare: a small event, it gets its real shape before others. odd: a face everybody knows, a poor stand-in. fine: gets its real shape before the ordinary ones. */
 const m = (t, cls, real, size, kg, hp, top, motor, word, drive = {}, o = {}) => ({ t, cls, real, size, kg, hp, top, motor: [].concat(motor), word, drive, ...o });
 const EV = { gears: 1, bite: 0.7, quick: 1.1 }, LUX = { grip: 1.08, quick: 1.05, rear: 0.6 }, TALL = { grip: 0.98, low: 0.68, soft: 1.25, rear: 0.5 };
 export const MODELS = {
@@ -14,8 +14,8 @@ export const MODELS = {
   camry: m(0, 'sedan', 'Toyota Camry (2018)', [4.885, 1.839, 1.445], 1640, 208, 56, ['four', 'hybrid', 'hybrid'], 'sedan', { soft: 1.1 }, { lamp: 1 }),
   altima: m(0, 'sedan', 'Nissan Altima (2019)', [4.900, 1.852, 1.443], 1550, 188, 56, 'quiet4', 'sedan', { soft: 1.08 }),
   sonata: m(0, 'sedan', 'Hyundai Sonata (2020)', [4.900, 1.860, 1.445], 1560, 191, 56, ['four', 'quiet4'], 'sedan', {}),
-  tlx: m(0, 'sedan', 'Acura TLX (2021)', [4.943, 1.910, 1.433], 1800, 272, 62, 'turbo4', 'sport sedan', { grip: 1.12, quick: 1.12, soft: 0.9, rear: 0.3 }),
-  integra: m(0, 'sedan', 'Acura Integra (2023)', [4.719, 1.829, 1.410], 1480, 200, 60, 'turbo4', 'sport liftback', { grip: 1.12, quick: 1.16, soft: 0.88 }),
+  tlx: m(0, 'sedan', 'Acura TLX (2021)', [4.943, 1.910, 1.433], 1800, 272, 62, 'turbo4', 'sport sedan', { grip: 1.12, quick: 1.12, soft: 0.9, rear: 0.3 }, { fine: 1 }),
+  integra: m(0, 'sedan', 'Acura Integra (2023)', [4.719, 1.829, 1.410], 1480, 200, 60, 'turbo4', 'sport liftback', { grip: 1.12, quick: 1.16, soft: 0.88 }, { fine: 1 }),
   bmw3: m(0, 'sedan', 'BMW 3 Series (2019)', [4.709, 1.827, 1.442], 1690, 255, 64, ['turbo4', 'turbo4', 'turbo6'], 'sport sedan', { grip: 1.14, quick: 1.18, soft: 0.88, rear: 1, back: 1.02 }),
   cclass: m(0, 'sedan', 'Mercedes-Benz C-Class (2022)', [4.751, 1.820, 1.438], 1760, 255, 64, ['turbo4', 'turbo4', 'turbo6'], 'luxury sedan', { grip: 1.1, quick: 1.08, soft: 1.02, rear: 1 }),
   mkz: m(0, 'sedan', 'Lincoln MKZ (2017), a sister of the Ford Fusion', [4.925, 1.864, 1.476], 1800, 245, 58, ['turbo4', 'hybrid'], 'sedan', { soft: 1.15 }, { lamp: 1 }),
