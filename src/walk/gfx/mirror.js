@@ -48,7 +48,7 @@ float barred(vec3 R, vec3 V, float d){ return smoothstep(900.,350.,d)*(1.-smooth
 /** What the pane at w, facing N, mirrors along R. H = height of its house: tall houses stand among tall ones. made = how sure it is that houses stand there at all. */
 vec3 mirrored0(vec3 w, vec3 R, vec3 N, float H, float night, float made){
   vec3 c=mirrorSky(w,R); if(uUnder>.5||(made<=0.&&R.z>-.02)) return c; vec3 T=vec3(-N.y,N.x,0.), E=volE(w+N*(H>34.?23.:17.),-N);
-  vec3 low=mix(vec3(.12),vec3(.46,.48,.51),uSnow)*(E+uSunE*max(uSunV.z,0.)*.3)*.3183; c=mix(c,low,smoothstep(-.02,-.16,R.z)); if(made<=0.) return c; float rn=max(dot(R,N),.03); // whoever looks down on a tower sees the street and the roofs in its panes, however far away and however free the view is, never the sky
+  vec3 low=mix(vec3(.12),vec3(.46,.48,.51),uSnow); low=mix(low,mix(vec3(.15,.14,.133),vec3(.32),uSnow),gAbove)*(E+uSunE*max(uSunV.z,0.)*mix(.3,1.,gAbove))*.3183; /* from above it is the roofs and streets of the map, in the whole light of the sun: in the blue of the sky alone every tower was bluer than there */ c=mix(c,low,smoothstep(-.02,-.16,R.z)); if(made<=0.) return c; float rn=max(dot(R,N),.03); // whoever looks down on a tower sees the street and the roofs in its panes, however far away and however free the view is, never the sky
 #ifndef OUT2_OFF
   if(H>22.){ vec4 b=mirrorRow(w,R,N,T,rn,96.,clamp(H*.85,24.,130.),23.,H,E,night,11.); c=mix(c,mix(b.rgb,skyAt(vec3(R.xy,.03)),.10),b.a*made); }
 #endif
@@ -56,7 +56,7 @@ vec3 mirrored0(vec3 w, vec3 R, vec3 N, float H, float night, float made){
   vec4 q=mirrorRow(w,R,N,T,rn,D,clamp(H*.5,12.,62.),H>34.?15.:7.6,H,E,night,5.); vec3 h=w+R*k; if(h.z<3.6){ float s=dot(h,T), px=gAng*(k+distance(uEyeW,w))*min(1./rn,5.), x=fract(s/2.53), r=hash2(vec2(floor(s/7.6),3.)), 
     m=smoothstep(.015,.05+px,x)*smoothstep(.985,.95-px,x)*smoothstep(.4,.55,h.z)*smoothstep(2.9,2.75,h.z)*step(.35,r); q.rgb=mix(q.rgb,vec3(.9,.66,.42)*(.45+.7*vno(vec2(s*.9,h.z*1.3)+r*40.))*(.04+.2*night),m*.85); } // its shops
   c=mix(c,q.rgb,q.a*made*smoothstep(900.,120.,k)); return mix(c,lo.rgb,lo.a*made); }
-vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){ vec3 c=mirrored0(w,R,N,H,night,made), over=vec3(0.); if(gAbove>0.){ float k=gAbove*(.24-.06*night); float q=mix(.55,1.,night); vec3 l=vec3(.3,.59,.11), s=max(skyAt(vec3(R.xy,max(abs(R.z),.05))),0.); over=mix(vec3(dot(s,l)),s,q)*k*gTw; c=mix(c,mix(vec3(dot(c,l)),c,q)*(1.-k)*mix(.85,1.,night)*gTw,gAbove); } // a coat on the glass scatters some of the sky into it, however steeply one looks down: outlook() in src/city/shaders.js
+vec3 mirrored(vec3 w, vec3 R, vec3 N, float H, float night, float made){ vec3 c=mirrored0(w,R,N,H,night,made), over=vec3(0.); if(gAbove>0.){ float k=gAbove*(.24-.06*night); float q=mix(.40,1.,night); vec3 l=vec3(.3,.59,.11), s=max(skyAt(vec3(R.xy,max(abs(R.z),.05))),0.); over=mix(vec3(dot(s,l)),s,q)*k*gTw; c=mix(c,mix(vec3(dot(c,l)),c,q)*(1.-k)*mix(.85,1.,night)*gTw,gAbove); } // a coat on the glass scatters some of the sky into it, however steeply one looks down: outlook() in src/city/shaders.js
 #ifdef TWO
   gC=vec4(sqrt(c/(1.+max(c.r,max(c.g,c.b)))),1.); // noted for the pass that knows better what stands there (gfx/rays.js)
 #endif
