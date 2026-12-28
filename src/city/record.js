@@ -50,8 +50,7 @@ export function lighter(L, wide, all = false) {
   for (let i = 0; i < L.length;) {
     const G = [L[i++]], fine = G[0].flags & FLAG.fine ? min(1.2, wide * 0.45) : wide; while (i < L.length && L[i].flags & FLAG.step) G.push(L[i++]); const B = G.map(box), gone = new Uint8Array(G.length);
     for (let k = G.length - 1; k > 0; k--) { const h = G[k], up = []; for (let j = 1; j < G.length; j++) if (!gone[j] && j !== k && abs(G[j].base - h.top) < 0.3 && over(B[j], B[k])) up.push(j); const a = abs(areaOf(h.rings[0])); if (!up.length ? a * (h.top - h.base) < fine * (all ? 130 : 220) || a < fine * 18 : h.top - h.base < fine * 5 && up.every((j) => stands(G[j], h))) { gone[k] = 1; for (const j of up) G[j].base = min(G[j].base, h.base); } }
-    const under = (q, x, y) => { const a = x - q.rings[0][0], b = y - q.rings[0][1], c = Math.cos(q.ang), n = Math.sin(q.ang), u = a * c + b * n, v = b * c - a * n; let z = stands({ rings: [[x, y]] }, q) ? q.top : -1; if (q.wings) for (const { box: w, eave } of q.wings) if (u > w[0] && u < w[2] && v > w[1] && v < w[3]) z = max(z, eave); return z; }; // how high a piece is there, with what is raised on it
-    const foot = (h) => (t) => { if (!LIFTHOUSE(t)) return t; const [x, y] = placer(h)(t.x, t.y); let z = -1; G.forEach((q, j) => { if (!gone[j] && q.base < t.top - 0.5) z = max(z, under(q, x, y)); }); return z >= 0 && z < t.z0 - 0.7 ? { ...t, z0: z } : t; }; // it goes down to the roof that is left under it: none hangs in the air
+    const foot = (h) => (t) => { if (!LIFTHOUSE(t)) return t; const [x, y] = placer(h)(t.x, t.y); let z = -1; G.forEach((q, j) => { if (!gone[j] && q.base < t.top - 0.5) z = max(z, risen(q, x, y)); }); return z >= 0 && z < t.z0 - 0.7 ? { ...t, z0: z } : t; }; // it goes down to the roof that is left under it: none hangs in the air
     G.forEach((h, k) => { if (gone[k]) return; if (h.things?.length && !all) h.things = h.things.map(foot(h)); slim(h, fine); if (h.things && !all) h.things = h.things.filter((t) => LIFTHOUSE(t) || t.kind <= THING.box && t.kind !== THING.stack && (t.kind === THING.tank || t.w * t.d > fine * 45) && t.top - t.z0 > fine * 2.5); out.push(h); });
   } return out;
 }
@@ -75,6 +74,8 @@ export function decode(d, size, extent, each) {
 const none = [];
 /** From the frame of the things on the roof (turned by `ang` about the first corner of the outline) to the metres of the tile. */
 export const placer = (h) => { const c = Math.cos(h.ang), s = Math.sin(h.ang), x0 = h.rings[0][0], y0 = h.rings[0][1]; return (x, y) => [x0 + x * c - y * s, y0 + x * s + y * c]; };
+/** How high a piece of a house is at a place, with what is raised on it; -1 beside it. */
+export const risen = (h, x, y) => { const r = h.rings[0], a = x - r[0], b = y - r[1], c = Math.cos(h.ang), n = Math.sin(h.ang), u = a * c + b * n, v = b * c - a * n; let on = false, z = -1; for (let i = 0, m = r.length, j = m - 2; i < m; j = i, i += 2) if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) z = h.top; if (h.wings) for (const { box: w, planes: P } of h.wings) if (u > w[0] && u < w[2] && v > w[1] && v < w[3]) z = Math.max(z, Math.min(...P.map((p) => p[0] * u + p[1] * v + p[2]))); return z; };
 
 /** What stands at the kerbs of a z15 tile: lamps [x, y, kind: 0 a side street, 1 a wide one, 2 a park], parked cars [x, y, direction in radians, shape 0..7, paint 0..31], trees [x, y, height, radius of the crown, species] and woods, the same: those of the big parks, which nobody has counted, only to a metre. Metres from the south-west corner. */
 export function packKerbs({ lamps, cars, trees = [], woods = [] }) {
