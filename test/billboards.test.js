@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toLocal } from '../src/geo.js';
 import { POSTERS, RECTS } from '../src/walk/posters.js';
-import { PAIRS, arrange, choose } from '../src/walk/billboards.js';
+import fs from 'node:fs';
+import { PAIRS, SCREEN, arrange, choose } from '../src/walk/billboards.js';
 
 test('the pictures lie side by side in the big one', () => {
   assert.ok(POSTERS.length >= 30, `${POSTERS.length} pictures`); assert.ok(RECTS.every(Boolean)); for (let i = 0; i < RECTS.length; i++) { const [x, y, w, h] = RECTS[i]; assert.ok(x >= 0 && y >= 0 && x + w <= 1 && y + h <= 1); for (let j = 0; j < i; j++) { const [u, v, a, b] = RECTS[j]; assert.ok(x + w <= u + 1e-9 || u + a <= x + 1e-9 || y + h <= v + 1e-9 || v + b <= y + 1e-9, `${i} covers ${j}`); } }
@@ -32,4 +33,9 @@ test('between 43 and 47 St at least 70 % of the fronts on the square carry light
 test('no picture is shown twice at the same time within 25 metres on the square', () => {
   const stock = [], S = square.filter((b) => b.shape !== NEWS); for (const b of S) { const a = b.twin || b.mate; if (a) b.pair = a.pair; else choose(b, stock); stock.push(b); } const M = S.filter((b) => !b.twin && !b.mate); let near = 1e9;
   for (let i = 0; i < M.length; i++) for (let j = 0; j < i; j++) { const a = M[i], b = M[j]; if (a.shape === b.shape && a.pair === b.pair && a.flip === b.flip) near = Math.min(near, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)); } assert.ok(near > 25, `${near.toFixed(0)} m`);
+});
+test('every screen hangs up with the picture that the map from above shows, in whatever order the blocks arrive', async () => {
+  const { asMapped } = await import('../src/walk/billboards.js'), { mood } = await import('../src/walk/lamps.js'), { W } = await import('../src/walk/shade.js'), DATA = JSON.parse(fs.readFileSync(new URL('../src/city/screens.json', import.meta.url))), CH = JSON.parse(fs.readFileSync(new URL('./fixtures/square-fronts.json', import.meta.url))).chunks, G = great(), all = [...G]; for (const F of CH) all.push(...arrange(F, G).boards);
+  let n = 0; const clock = new Map(); all.forEach((b, i) => { if (b.shape === NEWS || b.twin || b.mate) return; n++; assert.ok(asMapped(b), `no place for ${b.x.toFixed(1)}, ${b.y.toFixed(1)}`); assert.equal(PAIRS[b.shape][b.pair][b.flip ? 1 : 0], DATA.rows[i][11]); const k = `${b.shape}|${b.pair}`; clock.has(k) ? assert.equal(clock.get(k), b.look, 'one pair, one clock') : clock.set(k, b.look); }); assert.ok(n > 150, `${n}`); assert.equal(asMapped({ x: 0, y: 0, z: 9, w: 9, H: 9, shape: 0 }), false);
+  assert.match(SCREEN, /mix\(smoothstep\(0\.,\.075,fract\(T\)\),k\?1\.:0\.,uHi\.x\)/); const l = { pics: [[60, 0.31, { r: 1, g: 0.1, b: 0.1 }, { r: 0.1, g: 0.2, b: 1 }]] }; try { W.uHi.value.x = 1; const a = mood(l, 3, [0, 0, 0]); for (let t = 0; t < 60; t += 1.3) assert.deepEqual(mood(l, t, [0, 0, 0]), a, 'nor does its light change'); assert.ok(a[0] > 1.5 && a[2] < 0.5); } finally { W.uHi.value.x = 0; }
 });
