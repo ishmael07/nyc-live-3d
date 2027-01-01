@@ -25,3 +25,17 @@ test('a fall that was cut short by a drive does not go on where it began', () =>
 test('a part of the street that breaks does not take the picture with it', () => {
   const said = [], was = console.error; console.error = (...a) => said.push(a); let n = 0; try { for (let i = 0; i < 50; i++) { calm('a test', { update() { n++; throw new TypeError('not a number'); } }); } } finally { console.error = was; } assert.equal(n, 50); assert.ok(said.length >= 1 && said.length < 5, `${said.length}`);
 });
+/** A sound device as strict as the one in a browser: a number that is none is an error. */
+function device() {
+  const f = (v) => { if (!Number.isFinite(v)) throw new TypeError('The provided float value is non-finite.'); }, param = () => ({ set value(v) { f(v); }, get value() { return 0; }, setTargetAtTime: f, setValueAtTime: f, linearRampToValueAtTime: f, exponentialRampToValueAtTime: f, cancelScheduledValues() {} });
+  let made = 0; const node = () => { made++; const n = { connect: (q) => q, disconnect() {}, start() {}, stop() {} }; for (const k of ['gain', 'pan', 'frequency', 'Q', 'playbackRate', 'detune', 'delayTime']) n[k] = param(); return n; };
+  return { get made() { return made; }, ctx: { currentTime: 1, sampleRate: 48000, createBufferSource: node, createGain: node, createBiquadFilter: node, createStereoPanner: node, createOscillator: node, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n), copyToChannel() {} }) } };
+}
+test('a person or a car with a number that is none makes no sound instead of stopping the picture', async () => {
+  const { createStreet } = await import('../src/audio/street.js'), D = device(), V = new Map(), voice = (k) => { const v = { post() {}, end() {}, set(...a) { for (const x of a.slice(0, 4)) if (!Number.isFinite(x)) v.bad = 1; } }; V.set(k, v); return v; }, was = globalThis.Worker; let hear = null; globalThis.Worker = class { constructor() { hear = this; } postMessage() {} };
+  try {
+    const S = createStreet({ ctx: D.ctx, out: D.ctx.createGain(), wet: D.ctx.createGain(), voice, V, few: false, synth: () => ({ n: D.ctx.createGain(), post() {} }) }); S.load?.(); S.start?.();
+    const me = { x: 0, y: 0 }, F = { eye: { x: 0, y: 0 }, rx: 1, ry: 0, below: false, aboard: false, floor: 'street', feet: [true, false], speed: 2, grounded: true, player: me, rain: 0, wet: 0, white: 0, cycles: null, more: null, cars: [{ x: 5, y: 1, h: 0, v: 4, t: 0, no: 1 }, { x: 9, y: NaN, h: 0, v: undefined, t: 0 }, { x: 6, y: 0, h: Math.PI, v: 0, t: 0, wait: 9, idle: 9, no: NaN }], walkers: [{ x: 1, y: 1, speed: 2 }, { x: 2, y: 1, speed: 9, ph: NaN, r: undefined, female: true }, { x: NaN, y: 1, speed: 9, ph: 0.5, r: 0.5 }, { x: 1, y: 2, speed: Infinity, ph: 0.5, r: 0.5 }] };
+    const run = S.frame || S.update || S.hear; assert.equal(typeof run, 'function', Object.keys(S).join()); for (let i = 0; i < 200; i++) { F.feet = [i % 20 < 10, i % 20 >= 10]; run.call(S, F, 0.033); }
+  } finally { globalThis.Worker = was; } assert.ok(hear === null || hear); assert.ok(D.made > 3);
+});

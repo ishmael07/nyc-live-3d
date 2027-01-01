@@ -98,7 +98,7 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   function voice(key, type, init) {
     const { n, post } = synth(type), lp = bq('lowpass', 16000, 0.5), g = ctx.createGain(), p = ctx.createStereoPanner?.(), s = ctx.createGain(); g.gain.value = 0; s.gain.value = 0;
     n.connect(lp).connect(g); (p ? g.connect(p) : g).connect(veh); g.connect(s).connect(wet); post(init);
-    const v = { key, post, set(gain, pan, cut, send, t) { const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { post({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
+    const v = { key, post, set(gain, pan, cut, send, t) { if (!isFinite(gain + pan + cut + send)) return; const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { post({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
     V.set(key, v); return v;
   }
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
