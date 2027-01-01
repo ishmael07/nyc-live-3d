@@ -28,11 +28,13 @@ export const MODELS = {
   rogue: m(1, 'small', 'Nissan Rogue (2021)', [4.648, 1.839, 1.689], 1640, 201, 53, 'quiet4', 'compact SUV', { soft: 1.2 }),
   forester: m(1, 'small', 'Subaru Forester (2019)', [4.625, 1.815, 1.730], 1620, 182, 53, 'flat4', 'compact SUV', { rear: 0.45, soft: 1.22 }),
   q5: m(1, 'small', 'Audi Q5 (2018)', [4.663, 1.893, 1.659], 1880, 252, 58, 'turbo4', 'luxury crossover', { ...LUX, soft: 1.02 }),
+  rdx: m(1, 'small', 'Acura RDX (2022)', [4.757, 1.900, 1.669], 1830, 272, 58, 'turbo4', 'luxury crossover', { ...LUX, grip: 1.05, soft: 1.0 }),
   suv: m(1, 'small', 'no one car: a compact crossover as from Ford, Hyundai, Mazda, Chevrolet', [4.572, 1.849, 1.693], 1720, 180, 52, ['four', 'quiet4', 'hybrid'], 'compact SUV', {}, { lamp: 1 }),
   wagon: m(12, 'small', 'no one car: a long, low crossover', [4.941, 1.902, 1.573], 1800, 230, 55, ['flat4', 'four', 'six'], 'crossover', { grip: 1.03, low: 0.58, rear: 0.4, soft: 1.08 }),
   jeep: m(13, 'small', 'Jeep Wrangler', [4.223, 1.873, 1.848], 1950, 285, 46, 'six', 'off-roader', { grip: 0.9, back: 0.97, low: 0.78, soft: 1.5, rear: 0.5, tough: 1.5 }, { odd: 1 }),
   // ---- large SUVs
   highlander: m(6, 'large', 'Toyota Highlander (2020)', [4.950, 1.930, 1.730], 2050, 295, 53, ['six', 'hybrid'], 'three-row SUV', { ...TALL, rear: 0.3 }),
+  rx: m(6, 'large', 'Lexus RX 350 (2020)', [4.890, 1.895, 1.720], 2040, 295, 56, ['six', 'hybrid'], 'luxury SUV', { ...TALL, rear: 0.3, soft: 1.24 }),
   mdx: m(6, 'large', 'Acura MDX (2022)', [5.039, 2.000, 1.704], 2100, 290, 57, 'six', 'three-row SUV', { ...TALL, grip: 1.03, soft: 1.12 }),
   explorer: m(6, 'large', 'Ford Explorer (2020)', [5.050, 2.004, 1.775], 2080, 300, 57, 'turbo4', 'three-row SUV', { ...TALL, rear: 0.8 }),
   tahoe: m(6, 'large', 'Chevrolet Tahoe (2021)', [5.351, 2.058, 1.927], 2560, 355, 53, 'eight', 'full-size SUV', { grip: 0.93, low: 0.78, soft: 1.45, quick: 0.9, rear: 0.8, tough: 1.35 }),
@@ -52,6 +54,8 @@ export const MODELS = {
   f488: m(16, 'sports', 'Ferrari 488 GTB (2015)', [4.568, 1.952, 1.213], 1550, 661, 91, 'biturbo8', 'supercar', { grip: 1.34, back: 1.08, low: 0.4, quick: 1.44, soft: 0.6, rear: 1, bite: 0.94, brake: 1.2, lock: 0.58 }, { rare: 1 }),
   p911: m(16, 'sports', 'Porsche 911 Carrera (2019)', [4.519, 1.852, 1.298], 1590, 379, 81, 'flat6', 'sports car', { grip: 1.28, back: 1.1, low: 0.44, quick: 1.35, soft: 0.7, rear: 1, bite: 0.82, brake: 1.15, lock: 0.6 }, { rare: 1 }),
   huracan: m(16, 'sports', 'Lamborghini Huracan (2014)', [4.459, 1.924, 1.165], 1560, 602, 90, 'v10', 'supercar', { grip: 1.34, back: 1.06, low: 0.4, quick: 1.42, soft: 0.6, rear: 0.65, bite: 0.98, brake: 1.2, lock: 0.58 }, { rare: 1 }),
+  m720: m(16, 'sports', 'McLaren 720S (2017)', [4.543, 1.930, 1.196], 1420, 710, 94, 'biturbo8', 'supercar', { grip: 1.36, back: 1.08, low: 0.39, quick: 1.46, soft: 0.58, rear: 1, bite: 0.94, brake: 1.22, lock: 0.58 }, { rare: 1 }),
+  r8: m(16, 'sports', 'Audi R8 Coupe (2019)', [4.429, 1.940, 1.236], 1670, 562, 88, 'v10', 'supercar', { grip: 1.32, back: 1.05, low: 0.41, quick: 1.4, soft: 0.66, rear: 0.65, bite: 0.95, brake: 1.18, lock: 0.6 }, { rare: 1 }),
   // ---- pickups
   f150: m(9, 'pickup', 'Ford F-150 SuperCrew (2021)', [5.885, 2.029, 1.961], 2270, 325, 50, ['turbo6', 'eight'], 'pickup truck', {}),
   pickup: m(9, 'pickup', 'no one car: a full-size pickup with four doors', [5.890, 2.029, 1.980], 2350, 330, 48, 'eight', 'pickup truck', {}),
