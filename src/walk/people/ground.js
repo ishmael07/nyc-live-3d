@@ -27,10 +27,15 @@ export function createGround(streets) {
   /** One value of the map of a square, at the nearest point: 1 metres to the edge of a path (below 0: on it), 2 grass (+) or sand (-), 3 paving (+) or asphalt (-). */
   const value = (r, x, y, ch) => { const i = Math.round((x - r.ox) / H), j = Math.round((y - r.oy) / H); return half(r.c.map.image.data[((j < 0 ? 0 : j > GN ? GN : j) * n1 + (i < 0 ? 0 : i > GN ? GN : i)) * 4 + ch]); };
   const lean = [0, 0], BANK = 0.5; // the steepest sidewalk of the city rises by three in ten
+  const aloft = (x, y) => (streets.levels?.top?.(x, y) || 0) > 0.05; // on a deck or on steps: how the ground lies under them is all the same
   const api = {
     version: 0, find, value,
     /** On the hills: ground so steep that nobody walks there, the bank beside a ramp or a cut that the map calls a sidewalk. */
-    bank(x, y) { if (!hills.on) return false; hills.grade(x, y, lean); return lean[0] * lean[0] + lean[1] * lean[1] > BANK * BANK; },
+    bank(x, y) { if (!hills.on) return false; hills.grade(x, y, lean); return lean[0] * lean[0] + lean[1] * lean[1] > BANK * BANK && !aloft(x, y); },
+    /** Does the way from x, y to u, v lead over the edge of a retaining wall, up or down? The ground is level on both sides of it, so that bank() does not tell. */
+    brink(x, y, u, v) { if (!hills.on) return false; const l = Math.sqrt((u - x) ** 2 + (v - y) ** 2), n = Math.max(1, Math.ceil(l / 0.5)); let h = hills.land(x, y); for (let i = 1; i <= n; i++) { const a = x + ((u - x) * i) / n, b = y + ((v - y) * i) / n, z = hills.land(a, b); if (Math.abs(z - h) > 0.3 + l / n && !aloft(a, b)) return true; h = z; } return false; },
+    /** No step from x, y to u, v: a bank or the edge of a wall. */
+    steep: (x, y, u, v) => api.bank(u, v) || api.brink(x, y, u, v),
     /** Have such steps come or gone with their houses since the last time? */
     mind() { const F = streets.holds; if (!F || (F.version === told && F.small === small)) return false; const big = F.version !== told; told = F.version; small = F.small; marks = F.list(); if (F.boxes) marks.push(...F.boxes()); for (const r of map.values()) dress(r); if (big) api.version++; return big; },
     /** In a stoop or a front yard? Nobody begins there: he would not get out. */
