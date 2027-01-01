@@ -21,7 +21,7 @@ export const keep = (T, s) => { const i = T.seg(s), w = T.wide ? T.wide[i] : 4, 
 /** What the tyres of those who earn their money on the road hold at the least: cabs and police drive on winter tyres. */
 export const WINTER = 0.32;
 export function createBrain(c, plan, env) {
-  const b = body(c), K = b.K, i = { gas: 0, brake: 0, steer: 0, hand: false }, st = { track: plan.path ? new Track(plan.path) : null, s: 0, side: 0, want: null, tick: Math.random() * 0.2, stuck: 0, back: 0, tries: 0, ask: 0, busy: false, off: 0, done: false, wait: 0, gap: 99, lost: 0, horn: 0, first: true }, near = []; b.on = true; c.on = 1;
+  const b = body(c), K = b.K, i = { gas: 0, brake: 0, steer: 0, hand: false, rev: false }, st = { track: plan.path ? new Track(plan.path) : null, s: 0, side: 0, want: null, tick: Math.random() * 0.2, stuck: 0, back: 0, tries: 0, ask: 0, busy: false, off: 0, done: false, wait: 0, gap: 99, lost: 0, horn: 0, first: true }, near = []; b.on = true; c.on = 1;
   const calm = !!plan.calm, half = (c.len || 4.8) / 2, dec0 = calm ? 2.6 : 6.2, lat = calm ? 2.3 : 6.4;
   async function find({ x, y, z }) { if (st.busy || !env.way) return; st.busy = true; try { const w = await env.way([c.x, c.y, c.z || 0], [x, y, z], c.h); if (w && !st.done) { st.track = new Track(w); st.first = true; st.off = 0; } } catch { /* the map does not answer: straight on */ } st.busy = false; }
   /** What stands in the way of the lane `side` metres right of the line: how far it is, and how fast it goes. */
@@ -46,13 +46,13 @@ export function createBrain(c, plan, env) {
   let mu = 1, dec = dec0; // he knows how slippery it is, and brakes sooner
   function think(dt) {
     const climb = env.hill?.(c) || 0; mu = env.slick?.() ?? 1; dec = max(0.35, min(dec0, (mu * K.grip + climb) * 9.81 * (calm ? 0.55 : 0.7))); /* downhill the tyres have the hill to hold as well */
-    const u = c.v, v = hypot(b.vx, b.vy); i.gas = i.brake = 0; i.hand = false; if (st.done) { i.brake = u > 0.3 ? 0.7 : 0; i.hand = true; return i; } if (b.health <= 0) { i.hand = true; return i; }
+    const u = c.v, v = hypot(b.vx, b.vy); i.gas = i.brake = 0; i.hand = i.rev = false; if (st.done) { i.brake = u > 0.3 ? 0.7 : 0; i.hand = true; return i; } if (b.health <= 0) { i.hand = true; return i; }
     // ---- a hunt: straight at it when it is near and in sight, through the streets otherwise
     let direct = null; if (plan.chase) { const q = plan.chase, d = hypot(q.x - c.x, q.y - c.y); st.far = d; st.ask -= dt; const see = d < 9 || (d < 55 && (st.eye ??= 0, (st.eyeT = (st.eyeT || 0) - dt) > 0 ? st.eye : ((st.eyeT = 0.35), (st.eye = (env.clear?.(c.x, c.y, q.x, q.y) ?? 1) > 0.97 && open(q, d))))); if (see) direct = q; else if (st.ask <= 0) { st.ask = 2.5 + Math.random(); find({ x: q.x, y: q.y, z: q.z || 0 }); } }
     // out of sight: along the trail it has left, whatever the signs say. Only who has lost the trail asks the map
     let T = st.track; if (plan.chase) { const q = plan.chase; let L = st.trail; if (!L || L.n > 700) L = st.trail = L ? new Track({ pts: L.pts.slice(700) }) : new Track({ pts: [q.x, q.y, q.x + 0.1, q.y] }); const e = L.pts.length; if (hypot(q.x - L.pts[e - 2], q.y - L.pts[e - 1]) > 2.5) L.add(q.x, q.y); if (!direct) { const n = L.near(c.x, c.y, st.on !== L); if (n.d < 20 && L.len - n.s > 3) T = L; } if (!direct && T !== st.on) { st.on = T; st.first = true; } }
     // ---- in a corner: back, with the wheel the other way
-    if (st.back > 0) { st.back -= dt; if (calm && behind()) { st.back = 0; i.hand = true; return i; } i.brake = calm ? 0.45 : 0.8; i.steer = st.turn; if (u > 0.5) { i.brake = 1; } return i; }
+    if (st.back > 0) { st.back -= dt; if (calm && behind()) { st.back = 0; i.hand = true; return i; } i.rev = true; i.brake = calm ? 0.45 : 0.8; i.steer = st.turn; if (u > 0.5) { i.brake = 1; } return i; }
     let goal = (plan.v || (calm ? 11 : K.top * 0.72)) * (0.55 + 0.45 * min(1, mu * 1.4)), x, y; if (goal > K.top * 0.95) goal = K.top * 0.95; if (dec < 1 && climb < -0.02) goal = min(goal, sqrt(2 * dec * (calm ? 18 : 30))); // a steep street with ice on it: only as fast as he can still stop
     if (direct) { const q = direct, d = max(0.1, hypot(q.x - c.x, q.y - c.y)), qv = q.v || 0, t = min(1.1, d / max(8, v)), lead = plan.ram ? 0 : 0; x = q.x + cos(q.h ?? 0) * qv * t + lead; y = q.y + sin(q.h ?? 0) * qv * t; if (!plan.ram) { const side = (plan.slot || 0) * 2.4, back = q.len ? half + q.len / 2 + 2.6 : 5; x += -cos(q.h ?? c.h) * back * (d > back ? 1 : 0.3) - sin(q.h ?? c.h) * side; y += -sin(q.h ?? c.h) * back * (d > back ? 1 : 0.3) + cos(q.h ?? c.h) * side; goal = min(goal, max(0, qv) + sqrt(max(0, 2 * min(4.5, dec) * (d - back - 0.5)))); } const a = abs(wrap(atan2(y - c.y, x - c.x) - c.h)); goal = min(goal, max(5, 26 - a * 17)); if (a > 1.9 && d < 14) goal = min(goal, 5); st.side = 0; }
     else if (T) {

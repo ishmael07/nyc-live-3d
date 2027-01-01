@@ -38,6 +38,7 @@ export function createFolk(play) {
     scare: (x, y, r, how) => F.react.scare(x, y, r, how),
     /** A sentence this person would say: a topic of folk/lines.js ('angry', 'thanks', 'run' ...). */ line(topic, p) { const q = p ? F.voice.who(p) : null, S = F.here.for(q); return F.book.pick(topic, S.T, S.V, { loose: true }) || ''; },
     /** One line out loud, if nobody else speaks. */ say: (p, topic, o) => F.voice.say(p, topic, o),
+    /** Whatever was left of a fall of the player ends here: he sits in a car or has just got out of one. */ steady() { if (F.self.T) F.self.stop(); },
     /** The player himself goes down and gets up again. */ fall: (vx, vy, why, stay) => F.fight.knockdown(vx, vy, why, stay),
     /** Takes somebody by the hand: see hold() in folk/body.js. */ hold: (p, why) => F.bodies.hold(p, why), get fighting() { return F.fight.on; },
     offer() { if (F.fight.on || play.vehicle || me.mode === 'down') return null; const a = F.life.offer(), b = F.talk.offer(); return a && b ? ((a.d || 0) <= (b.d || 0) ? a : b) : a || b; },

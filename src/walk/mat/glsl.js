@@ -16,7 +16,7 @@ float m_up(float layer) { return (layer > 3.5 && layer < 6.5) || layer > 9.5 ? u
 // one look into the tiles. a.rgb = factor round 1, a.a = mask or height; n.xy = normal, z = roughness, w = occlusion. Neutral while the files are on their way.
 void m_smp(vec2 uv, vec2 dx, vec2 dy, float layer, out vec4 a, out vec4 n) {
   a = vec4(1., 1., 1., .5); n = vec4(0., 0., .85, 1.); float k = m_up(layer); if (k <= 0.) return;
-  vec4 a1 = textureGrad(uMatA, vec3(uv, layer), dx, dy), n1 = textureGrad(uMatN, vec3(uv, layer), dx, dy); a1.rgb *= 2.; n1.xy = n1.xy * 2. - 1.; a = mix(a, a1, k); n = mix(n, n1, k); }
+  dx *= .7; dy *= .7; /* many pictures make one: each may ask for a little more than it can show by itself, or every wall is as soft as a small picture */ vec4 a1 = textureGrad(uMatA, vec3(uv, layer), dx, dy), n1 = textureGrad(uMatN, vec3(uv, layer), dx, dy); a1.rgb *= 2.; n1.xy = n1.xy * 2. - 1.; a = mix(a, a1, k); n = mix(n, n1, k); }
 vec3 m_nrm(vec2 xy) { return normalize(vec3(xy, sqrt(max(.05, 1. - dot(xy, xy))))); }
 // wide surfaces without joints: two looks at different spots, changed over along ragged lines, so that no scar comes back every two metres
 void m_free(vec2 uv, vec2 dx, vec2 dy, float layer, float seed, out vec4 a, out vec4 n) {

@@ -58,7 +58,7 @@ test('shadows, showers and mirrored cars do without their program until it is th
 
 test('whether the programs could be built is asked a few at a time', async () => {
   const { createWarm } = await import('../src/walk/gfx/warm.js'); let clock = 0, n = 0; const programs = Array.from({ length: 20 }, (_, i) => ({ name: `p${i}`, program: i, isReady: () => true })), r = { info: { programs }, getContext: () => ({ LINK_STATUS: 1, getProgramParameter: (p) => { n++; clock += 0.7; return p !== 13; }, isContextLost: () => false }) };
-  const W = createWarm({ now: () => clock }); let turns = 0, bad = null; do { const was = n; bad = W.broken(r); assert.ok(n - was < 5); turns++; } while (W.due); assert.ok(turns > 4); assert.equal(n, 20); assert.deepEqual(bad, ['p13']);
+  const W = createWarm({ now: () => clock }); let turns = 0, bad = null; do { const was = n; bad = W.broken(r); assert.ok(n - was < 5); turns++; } while (W.due); assert.ok(turns > 4); assert.equal(n, 21, 'the doubtful one is asked twice'); assert.deepEqual(bad, ['p13']);
 });
 
 test('the net of highways and tunnels is put together in short pieces, with the same result', async () => {
