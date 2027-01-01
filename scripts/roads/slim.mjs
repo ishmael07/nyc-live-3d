@@ -1,0 +1,17 @@
+// node slim.mjs decks.json: a deck is no wider than the ground before its ends, walls and all, and it runs evenly.
+import fs from 'node:fs'; const { hills,net,E,tileOf,hypot,abs,max,min }=await import('./lib.mjs'); const f=process.argv[2], L=JSON.parse(fs.readFileSync(f)); let n=0; const near3=async(x,y)=>{ const [a,b]=tileOf(x,y); for(const i of [-1,0,1]) for(const j of [-1,0,1]) await hills.load(a+i,b+j); };
+const other=(x,y,Z)=>{ const g=hills.land(x,y); let c=0; net.all(x,y,.3,(q,j,z)=>{ if(!q.ghost&&(q.f[j]&7)!==0&&abs(z+g-Z)<.5) c++; }); return c>1&&Z-g>.6; };
+for(const q of L){ const m=q.x.length-1; let l=q.w/2,r=q.w/2; const lo=q.w*.36; for(const [k,j] of [[0,1],[m,m-1]]){ await near3(q.x[k],q.y[k]); if(other(q.x[k],q.y[k],q.Z[k])) continue; const d=hypot(q.x[k]-q.x[j],q.y[k]-q.y[j])||1, ux=(q.x[k]-q.x[j])/d, uy=(q.y[k]-q.y[j])/d; if(abs(hills.land(q.x[k],q.y[k])-q.Z[k])>.6) continue;
+  for(const sg of [1,-1]){ let o=0; for(;o<q.w/2;o+=.25){ let ok=true; for(const t of [-.3,.2,1.2]){ const s0=t<0?q.Z[k]:q.Z[k]; if(abs(hills.land(q.x[k]+ux*t-uy*o*sg,q.y[k]+uy*t+ux*o*sg)-s0)>.55+.15*max(0,t)) ok=false; } if(!ok) break; } const left=(sg>0)===(k===m), v=max(lo,(o-.2)/.9); if(o<q.w*.45){ if(left) l=min(l,v); else r=min(r,v); } } }
+ if(l+r<q.w-.2){ n++; const s=(l-r)/2, X=q.x.slice(), Y=q.y.slice(); for(let i=0;i<=m;i++){ const a=max(0,i-1),b=min(m,i+1),d=hypot(X[b]-X[a],Y[b]-Y[a])||1; q.x[i]=+(X[i]-(Y[b]-Y[a])/d*s).toFixed(2); q.y[i]=+(Y[i]+(X[b]-X[a])/d*s).toFixed(2); } q.w=+(l+r).toFixed(1); } }
+
+// a deck runs evenly: the waves of a few metres that the ground below left in it go (no deeper than 12 cm, what drives under it needs its height), and no stretch gets steeper by being written in steps of 2 cm
+let soft=0; for(const q of L){ const m=q.x.length-1, r2=(v)=>Math.round(v*50)/50; q.x=q.x.map(r2); q.y=q.y.map(r2); const l=[], s=[0]; for(let i=0;i<m;i++){ l.push(hypot(q.x[i+1]-q.x[i],q.y[i+1]-q.y[i])); s.push(s[i]+l[i]); } const Z0=q.Z.slice(); let Z=q.Z.slice(); const free=s.map((v)=>max(0,min(1,(min(v,s[m]-v)-4)/8)));
+  for(let r=0;r<60;r++){ const N=Z.slice(); for(let i=1;i<m;i++){ const t=l[i-1]/(l[i-1]+l[i]), z=Z[i-1]+(Z[i+1]-Z[i-1])*t; N[i]=max(Z0[i]-.12*free[i],min(Z0[i]+.3*free[i],Z[i]+(z-Z[i])*.5)); } Z=N; }
+  const g0=(Z0,i)=>abs(Z0[i+1]-Z0[i])/l[i], C=(top)=>l.map((v,i)=>{ const g=max(g0(Z,i),g0(Z0,i)>.15?g0(Z0,i):0); return g<=.15?Math.floor(top*v*50-1e-6):Math.ceil(g*v*50); }); const T=Z.map((z)=>z*50), a=Math.round(Z0[0]*50), b=Math.round(Z0[m]*50); let out=null;
+  for(const top of [.13,.135,.15]){ const c=C(top), hi=new Array(m+1), lo=new Array(m+1); hi[m]=lo[m]=b; for(let i=m-1;i>=0;i--){ hi[i]=hi[i+1]+c[i]; lo[i]=lo[i+1]-c[i]; } if(a>hi[0]||a<lo[0]) continue; const Q=[a]; for(let i=1;i<=m;i++) Q.push(max(lo[i],Q[i-1]-c[i-1],min(hi[i],Q[i-1]+c[i-1],Math.round(T[i])))); 
+    // the other way round too, and the middle of both: what is lost on a long ramp is shared out
+    const W=[]; W[m]=b; const h2=[a],l2=[a]; for(let i=0;i<m;i++){ h2.push(h2[i]+c[i]); l2.push(l2[i]-c[i]); } for(let i=m-1;i>=0;i--) W[i]=max(l2[i],W[i+1]-c[i],min(h2[i],W[i+1]+c[i],Math.round(T[i]))); out=Q.map((v,i)=>[v,W[i]]).map(([v,w],i)=>{ return abs(v-T[i])<abs(w-T[i])?v:w; }); for(let i=0;i<m;i++) if(abs(out[i+1]-out[i])>c[i]) { out=Q; break; } break; }
+  if(out){ const w=out.map((v,i)=>abs(v/50-Z0[i])); if(max(...w)<.4) { q.Z=out.map((v)=>v/50); soft++; } } }
+console.log(soft,'decks run evenly');
+fs.writeFileSync(f,JSON.stringify(L)); console.log(n,'of',L.length,'decks are narrower now');

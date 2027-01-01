@@ -1,0 +1,2 @@
+// Which roads of the map are ramps.
+import fs from 'node:fs'; const { maps,decodeTile }=await import('./lib.mjs'); const o={}; for(let tx=9624;tx<9677;tx++) for(let ty=12294;ty<12347;ty++){ const m=await maps.getZxy(15,tx,ty); if(!m) continue; const L=[]; decodeTile(new Uint8Array(m.data),tx,ty).roads.forEach((r,i)=>{ if(r.link) L.push(i); }); if(L.length) o[tx+'/'+ty]=L; } fs.writeFileSync('links.json',JSON.stringify(o));
