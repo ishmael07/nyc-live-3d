@@ -6,7 +6,7 @@ import { phase, light } from '../signals.js';
 import { tileAt } from '../tile.js';
 import { WHEEL } from '../people/moves.js';
 import { settings } from '../../settings.js';
-import { body, slick, locked, wrap } from './car/physics.js';
+import { body, slick, locked, wrap, turnTo } from './car/physics.js';
 import { createSim } from './car/sim.js';
 import { createChase } from './car/camera.js'; import { moves } from '../feel.js';
 import { createHeroes } from './car/hero.js';
@@ -30,7 +30,7 @@ export function createDrive(play) {
   const folks = () => { folkLists.length = 0; const p = walk.people; if (p?.walkers?.list) folkLists.push(p.walkers.list); if (p?.scenes?.list) folkLists.push(p.scenes.list); if (T()?.cycles) folkLists.push(T().cycles); if (play.cast?.list.length) folkLists.push(play.cast.list); return folkLists; };
   settings.register({ key: 'grip', label: 'Slippery roads', kind: 'switch', default: true, group: 'Driving', note: 'Off: your own car always finds some hold in snow and on ice.' });
   const sim = createSim({ streets, solids: walk.solids, icons: walk.icons, folks, weather: () => walk.view?.weather, on: { hit, person: struck }, traffic: walk.traffic });
-  const chase = createChase(), hero = createHeroes({ group: play.group, low }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
+  const chase = createChase(), hero = createHeroes({ group: play.group, low }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false, park: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
   let soonHero = null; // hit hard: drawn from near as soon as its inside is made
   let car = null, wasBack = false, lampKey = null, stuck = 0, leaving = 0, blend = 0, tutor = 0, knockT = 0, scrapeT = 0, scareT = 0, steamT = 0, hornOn = false, padOn = '', gpA = [], later = [], idleHint = 0; const from = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, fov: 60 };
   /** Somebody stands there: is it a wall, a car, the river? The car he comes from does not count. */
@@ -123,8 +123,8 @@ export function createDrive(play) {
     if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); carry(dt); seat.step(dt); return true; }
     const c = car; if (!c) { seat.step(dt); return true; } if (seat.busy) { inp.gas = inp.steer = 0; inp.brake = 1; inp.hand = true; if (hypot(c.b.vx, c.b.vy) > 0.02) sim.move(c, { ...inp, brake: 0.9 }, dt); setHorn(false); seat.step(dt); return true; }
     // ---- keys, stick, thumbs
-    const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1); inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; }
-    if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; const back = c.v < -0.3; inp.brake = back ? 0 : 1; if (back) inp.gas = 0.6; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
+    const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = turnTo(inp.steer, clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1), c.v, dt, digital); inp.park = false; inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; inp.park = true; /* it stops and waits; the brake must not become reverse */ }
+    if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; inp.brake = 1; inp.park = true; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
     if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
