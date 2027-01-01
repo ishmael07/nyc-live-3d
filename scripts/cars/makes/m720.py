@@ -25,9 +25,12 @@ def stalk(c, A, B, r0, r1):
     """A painted arm from the door to the mirror."""
     A, B = np.array(A, float), np.array(B, float); w = norm(B - A); u = norm(np.cross(w, [0, 0, 1.])); v = np.cross(u, w); t = np.linspace(0, 2 * np.pi, 9)[:-1]; R = np.stack([np.cos(t), np.sin(t)], 1); n = R[:, :1] * u + R[:, 1:] * v; P = np.r_[A + n * r0, B + n * r1]; k = np.arange(8); j = (k + 1) % 8
     q = loose(P, np.r_[n, n], np.r_[np.c_[k, j, j + 8], np.c_[k, j + 8, k + 8]], 'paint'); c.extra += [q, mirrored(q)]
+def steady(s):
+    """A ray exactly in the middle of the car can slip through the seam of its two halves and meet the other end of the car: it is laid a hair beside the seam."""
+    rays = s._rays; s._rays = lambda uv: rays(np.c_[np.where(np.abs(uv[:, 0]) < 1e-4, 1e-4, uv[:, 0]), uv[:, 1]])
 def apart(made, by=.0006):
     """The door and the body along the cut of the door stand half a millimetre apart, so that no corner belongs to both: where corners coincide, the thinning of the dark pieces ties the two together, and threads hang between them once the door swings open."""
-    q, lit, car = made
+    q, lit, car = made; X = q.P[..., 0]; far = np.ptp(X, axis=1) > 2.5; m = np.median(X, axis=1)[:, None]; q.P[..., 0] = np.where(far[:, None] & (np.abs(X - m) > 2), m, X)  # a corner whose ray slipped through
     for h in car.hang.values():
         L = shapely.Polygon(h['poly']); ring = L.exterior
         for s in (1, -1):
@@ -52,6 +55,7 @@ def build(e=None):
         c.reflector(S(('*', -1.862, .676), ('*', -1.845, .687), ('*', -1.690, .656), ('*', -1.712, .636)))
     # ---- from the front: the eye sockets, the wide mouth with its two vanes, the splitter
     with c.on('front') as s:
+        steady(s)
         F = lambda *p: s.area('', p); L = lambda *p: s.path('', list(p)); eye = lambda y, z, r: Point(y, z).buffer(r, 12)
         head = F(('*', .481, .457), (.500, .480), (.567, .531), (.650, .581), (.727, .617), (.815, .646), (.865, .637), (.884, .600), (.879, .525), (.853, .450), (.790, .385), (.670, .400), (.530, .435)); pod = F((.866, .615), (.833, .632), (.727, .608), (.668, .577), (.660, .553), (.700, .545), (.752, .552), (.840, .552), (.872, .570)); strip = shapely.intersection(L(('*', .874, .506), (.767, .489), ('*', .622, .463)).buffer(.0095, cap_style='flat'), head.buffer(-.006))
         c.lamp(head, [(strip, 'left', 'white', .008), (eye(.820, .595, .021), 'low', 'bulb', .018), (eye(.755, .583, .017), 'low', 'bulb', .018), (eye(.705, .570, .013), 'low', 'bulb', .018)], deep=.055, ground='gloss', parts=[(shapely.difference(head, head.buffer(-.005)), 'gun', .003), (pod, 'silver', .024)])
@@ -60,6 +64,7 @@ def build(e=None):
         c.clad(half(F(('*', 0, .186), (.30, .182), (.50, .176), (.60, .159), ('*', .692, .151), ('*', .72, .05), ('*', 0, .05))), .010, .004, M='gloss')
     # ---- from above: bonnet with its two slots, windscreen, the glass over the engine and its chimney
     with c.on('roof') as s:
+        steady(s)
         flip = lambda q: [(*p_[:-2], p_[-1], p_[-2]) for p_ in q]  # written as (y, x)
         R = lambda *p: s.area('', flip(p)); gap = lambda *p: c.gap('', flip(p))
         g = half(R(('*', 0, 1.341), (.283, 1.325), (.460, 1.245), (.646, 1.067), ('*', .733, .942), (.685, .746), (.611, .562), ('*', .552, .420), (.428, .421), (.257, .423), ('*', 0, .424))); c.window(g, .020)
@@ -74,6 +79,7 @@ def build(e=None):
         c.strip('', flip([(.655, -.72), (.705, -.60), ('*', .765, -.37)]), .012, 'dark')
     # ---- from behind: light blades under the lip, mesh with two high pipes, the painted beam with its reflectors over the diffuser
     with c.on('rear') as s:
+        steady(s)
         B = lambda *p: s.area('', p); L = lambda *p: s.path('', list(p)); eye = lambda y, z, r: Point(y, z).buffer(r, 20)
         tail = B(('*', .352, .768), (.450, .776), (.560, .783), (.690, .780), ('*', .822, .752), ('*', .850, .738), ('*', .828, .720), (.692, .744), (.560, .748), (.450, .743), ('*', .366, .736)); cut = lambda a, b, d=.004: shapely.intersection(shapely.box(a, .6, b, .9), tail.buffer(-d)); up = shapely.affinity.translate(tail, 0, .020); low = shapely.affinity.translate(tail, 0, -.020)
         c.lamp(tail, [(cut(.352, .445), 'reverse', 'white', .004), (shapely.intersection(cut(.452, .745), up), 'tail', 'red', .004), (shapely.difference(cut(.452, .745), up.buffer(.003)), 'brake', 'red', .008), (cut(.752, .86), 'left', 'red', .006)], deep=.030, ground='gloss')
