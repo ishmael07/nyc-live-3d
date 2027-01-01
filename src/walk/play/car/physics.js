@@ -113,7 +113,7 @@ export function drive(c, i, dt, w) {
   const ax = (u - u0) / dt - v0 * 0, ay = (v - v0) / dt; b.vx = u * cs - v * sn; b.vy = u * sn + v * cs; b.yr = yr; c.h = wrap(c.h + yr * dt); c.x += b.vx * dt; c.y += b.vy * dt; c.v = u; const e = min(1, dt * 14); b.ax += (clamp(ax, -14, 9) - b.ax) * e; b.ay += (clamp(ay, -14, 14) - b.ay) * e;
   b.spin += (clamp(spin * 1.1, 0, 1) - b.spin) * min(1, dt * 12); b.slipF += (sf - b.slipF) * min(1, dt * 16); b.slipR += (sr - b.slipR) * min(1, dt * 16); b.slide = slipAng; b.skid = b.air > 0.05 ? 0 : clamp((max(b.slipF / 5.5, b.slipR / 4.2, b.spin * 0.8, lockup * (au > 4 ? 1 : 0)) - 0.12) * min(1, 0.35 + mean * 0.7), 0, 1);
   c.roll = ((c.roll || 0) + ((K.rear > 0.5 ? (b.ws[2] + b.ws[3]) / 2 : (b.ws[0] + b.ws[1]) / 2) * dt) / rad) % TAU;
-  const target = dead ? 0 : max(K.idle, K.idle + (K.red - K.idle) * clamp(max(r, b.spin * 0.9, au < 3 ? abs(push) * 0.34 : 0), 0, 1)); b.rpm += (target - b.rpm) * min(1, dt * (b.shift > 0 ? 9 : 14)); b.load += ((dead ? 0 : abs(push)) - b.load) * min(1, dt * 10); c.brake = stop > 0.05 || (b.back && stop) ? 1 : max(0, (c.brake || 0) - dt * 9);
+  const target = dead ? 0 : max(K.idle, K.idle + (K.red - K.idle) * clamp(max(r, b.spin * 0.9, au < 3 ? abs(push) * 0.34 : 0), 0, 1)); b.rpm += (target - b.rpm) * min(1, dt * (b.shift > 0 ? 9 : 14)); b.load += ((dead ? 0 : abs(push)) - b.load) * min(1, dt * 10); c.rev = b.back && !dead; c.brake = stop > 0.05 || (b.back && stop) ? 1 : max(0, (c.brake || 0) - dt * 9);
   pose(c, b, dt, jolt, sp); return c;
 }
 /** What the picture needs: the plane through the four wheels (z, nose, tilt), and how the body hangs on it (dip, lean). */

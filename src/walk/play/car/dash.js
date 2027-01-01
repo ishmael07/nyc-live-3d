@@ -9,7 +9,7 @@ export function reading(c, i = {}, e = {}, o = {}) {
   const b = c.b, K = b.K, ev = K.gears === 1, v = abs(c.v || 0), mph = round(v * MPH), dead = b.health <= 0 || !b.on; o.mph = mph; o.top = topOf(K); o.arc = round(along(v * MPH, o.top) * 400) / 400; o.ev = ev;
   const push = (b.back ? i.brake : i.gas) || 0, slow = (b.back ? i.gas : i.brake) || 0; o.rev = dead ? 0 : ev ? round(clamp(push ? b.load * min(1, 0.3 + v / 14) : v > 1 ? -max(0.25 * min(1, v / 6), slow * min(1, v / 10)) : 0, -1, 1) * 50) / 50 : round(clamp(b.rpm / (K.red * 1.08), 0, 1) * 100) / 100; o.hot = !ev && b.rpm > K.red * 0.94;
   o.hand = !!i.hand && !dead; o.gear = dead ? (v > 0.3 ? 'N' : 'P') : b.back ? 'R' : o.hand && v < 0.3 && !push ? 'P' : 'D'; o.step = o.gear === 'D' && !ev ? b.gear : 0;
-  o.left = (c.sig === 1 || c.sig === 2) && !!e.blink; o.right = (c.sig === -1 || c.sig === 2) && !!e.blink; o.lamp = !(c.on > 0) ? 0 : c.high ? 2 : 1; o.sick = b.health <= 0 ? 2 : b.health < 38 ? 1 : 0;
+  o.left = (c.sig === 1 || c.sig === 2) && !!e.blink; o.right = (c.sig === -1 || c.sig === 2) && !!e.blink; o.lamp = !(c.on > 0) ? 0 : c.beam ? 2 : 1; o.sick = b.health <= 0 ? 2 : b.health < 38 ? 1 : 0;
   o.limit = e.limit || 0; o.over = o.limit ? (mph > o.limit + 10 ? 2 : mph > o.limit + 1 ? 1 : 0) : 0; o.mark = o.limit ? round(along(o.limit, o.top) * 400) / 400 : -1; return o;
 }
 const CX = 110, CY = 108, A0 = 150, SPAN = 240, at = (r, k) => { const a = ((A0 + SPAN * k) * Math.PI) / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)].map((x) => x.toFixed(2)); };
