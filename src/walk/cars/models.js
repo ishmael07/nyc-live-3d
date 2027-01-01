@@ -28,7 +28,7 @@ export const MODELS = {
   rogue: m(1, 'small', 'Nissan Rogue (2021)', [4.648, 1.839, 1.689], 1640, 201, 53, 'quiet4', 'compact SUV', { soft: 1.2 }),
   forester: m(1, 'small', 'Subaru Forester (2019)', [4.625, 1.815, 1.730], 1620, 182, 53, 'flat4', 'compact SUV', { rear: 0.45, soft: 1.22 }),
   q5: m(1, 'small', 'Audi Q5 (2018)', [4.663, 1.893, 1.659], 1880, 252, 58, 'turbo4', 'luxury crossover', { ...LUX, soft: 1.02 }),
-  rdx: m(1, 'small', 'Acura RDX (2022)', [4.757, 1.900, 1.669], 1830, 272, 58, 'turbo4', 'luxury crossover', { ...LUX, grip: 1.05, soft: 1.0 }),
+  rdx: m(1, 'small', 'Acura RDX (2022)', [4.757, 1.900, 1.669], 1830, 272, 58, 'turbo4', 'luxury crossover', { ...LUX, grip: 1.05, soft: 1.0 }, { fine: 1 }),
   suv: m(1, 'small', 'no one car: a compact crossover as from Ford, Hyundai, Mazda, Chevrolet', [4.572, 1.849, 1.693], 1720, 180, 52, ['four', 'quiet4', 'hybrid'], 'compact SUV', {}, { lamp: 1 }),
   wagon: m(12, 'small', 'no one car: a long, low crossover', [4.941, 1.902, 1.573], 1800, 230, 55, ['flat4', 'four', 'six'], 'crossover', { grip: 1.03, low: 0.58, rear: 0.4, soft: 1.08 }),
   jeep: m(13, 'small', 'Jeep Wrangler', [4.223, 1.873, 1.848], 1950, 285, 46, 'six', 'off-roader', { grip: 0.9, back: 0.97, low: 0.78, soft: 1.5, rear: 0.5, tough: 1.5 }, { odd: 1 }),
