@@ -11,7 +11,7 @@ const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWp
 void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; /*hill:base w.xy*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 const COMMON = /* glsl */ `varying vec3 vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK; uniform sampler2D uSign; uniform float uLow;
 // the last three: concrete, a parapet, a wall, a floor. Old concrete in a city throws back a fifth to a third of the light; with more a wall in the winter sun burnt out to cream beside its own shade
-vec3 tint(float a){ return a<.5?vec3(.265,.275,.300):a<1.5?vec3(.135,.175,.155):a<2.5?vec3(.165,.200,.180):a<3.5?vec3(.150,.185,.170):a<4.5?vec3(.200,.215,.205):a<5.5?vec3(.115,.070,.050):a<6.5?vec3(.270,.263,.252):a<7.5?vec3(.195,.190,.182):vec3(.190,.185,.177); }
+vec3 tint(float a){ return a<.5?vec3(.265,.275,.300):a<1.5?vec3(.135,.175,.155):a<2.5?vec3(.165,.200,.180):a<3.5?vec3(.150,.185,.170):a<4.5?vec3(.200,.215,.205):a<5.5?vec3(.115,.070,.050):a<6.5?vec3(.270,.263,.252):a<7.5?vec3(.195,.190,.182):a<8.5?vec3(.190,.185,.177):vec3(.58,.42,.04); }
 float bnd(float x,float a,float b,float f){ return clamp((min(x,b)-max(x-f,a))/f,0.,1.); }
 // a stripe of width w round 0, as wide as the pixel allows
 float bar(float d,float w){ float f=max(fwidth(d),1e-4); return clamp((w*.5-abs(d))/f+.5,0.,1.)*min(1.,w/f); }
@@ -33,6 +33,7 @@ void roadway(vec2 p, float w, float lanes, float deck, float flags, out vec3 c, 
   float wear=smoothstep(.20,.62,m_vno(p*vec2(1.1,9.),71.)*.55+m_vno(p*vec2(7.,23.),72.)*.45+.10), paint=0.; vec3 pc3=vec3(.62,.62,.60); bool one=mod(flags,2.)>.5, tube=mod(floor(flags/32.),2.)>.5; float le=w*.5-.28;
   if(lanes>.5){ float li=floor(x+.5); float d=(x-li)*lw; if(li>.5&&li<lanes-.5){ float on=tube?bar(d-.13,.11)+bar(d+.13,.11):!one&&abs(li-lanes*.5)<.6?bar(d-.13,.12)+bar(d+.13,.12):bar(d,.13)*mix(bnd(mod(p.x,12.19),0.,3.05,max(fw.x,.05)),.25,smoothstep(3.,9.,fw.x)); if(!one&&abs(li-lanes*.5)<.6) pc3=vec3(.60,.41,.07); paint=on; }
     bool openL=mod(floor(flags/8.),2.)>.5, openR=mod(floor(flags/16.),2.)>.5; if(!openL){ float k=bar(p.y-le,.13); if(k>0.){ paint=max(paint,k); if(one) pc3=vec3(.60,.41,.07); } } if(!openR){ float k=bar(p.y+le,.13); if(k>0.){ paint=max(paint,k); pc3=vec3(.62,.62,.60); } } }
+  if(flags>63.5&&p.y>=0.){ float u=p.x+(flags>127.5?-p.y:p.y); paint=max(bar(p.y-.14,.20),bar((fract(u/4.2)-.5)*4.2*.7071,.45)*smoothstep(.34,.40,p.y)); pc3=vec3(.62,.62,.60); } // the wedge beside a ramp: a white line along both roads, chevrons between them
   c=mix(c,pc3*(.72+.4*a.g),paint*wear*.92); r=mix(r,.55,paint*wear*.8); float gut=smoothstep(w*.5-.9,w*.5+.05,e); c=mix(c,vec3(.085,.074,.060),gut*(.35+.5*fin)); }
 `;
 const OPEN = /* glsl */ `${COMMON}
