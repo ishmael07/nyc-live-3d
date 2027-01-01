@@ -3,9 +3,9 @@ import { PAINTS, WHITE, BLACK, YELLOW, GREENCAB } from '../cars.js';
 import { carOf, isSteel } from './kinds.js'; import { columnAt, privateCar, hiredCar } from './mix.js'; import { coat } from './paint.js';
 import { core } from '../people/places.js';
 
-// 0 sedan 1 suv 2 cab (suv) 3 cab (sedan) 4 van 5 box truck 6 big suv 7 cab (minivan) 8 police 9 pickup 10 minivan 11 hatchback 12 low crossover 13 boxy off-roader 14 old sedan. Shares as counted on street photos: south of Harlem every third moving car is a yellow cab and many of the others wait for a call,
+// 0 sedan 1 suv 2 cab (suv) 3 cab (sedan) 4 van 5 box truck 6 big suv 7 cab (minivan) 8 police 9 pickup 10 minivan 11 hatchback 12 low crossover 13 boxy off-roader 14 old sedan. South of Harlem every fifth moving car is a yellow cab (on photos every third: here room is left for what people drive themselves),
 // in the other boroughs people drive their own. HERE and THERE move, KERB and HOME are parked. OWN: everybody's own car and those one calls; which ones is a matter of the neighbourhood (cars/mix.js, counted by the State).
-export const OWN = -1, HERE = [[OWN, 0.49], [2, 0.17], [3, 0.10], [7, 0.06], [4, 0.105], [5, 0.055], [8, 0.02]], THERE = [[OWN, 0.78], [4, 0.09], [5, 0.045], [2, 0.035], [3, 0.03], [8, 0.015], [7, 0.005]];
+export const OWN = -1, HERE = [[OWN, 0.62], [2, 0.12], [3, 0.055], [7, 0.045], [4, 0.09], [5, 0.05], [8, 0.02]], THERE = [[OWN, 0.78], [4, 0.09], [5, 0.045], [2, 0.035], [3, 0.03], [8, 0.015], [7, 0.005]];
 const KERB = [[OWN, 0.83], [4, 0.12], [8, 0.02], [7, 0.01], [2, 0.01], [3, 0.01]], HOME = [[OWN, 0.895], [4, 0.06], [7, 0.01], [2, 0.01], [3, 0.01], [8, 0.015]], among = (L, r) => { for (const [t, w] of L) if ((r -= w) < 0) return t; return L[0][0]; };
 export const isCab = (t) => t === 2 || t === 3 || t === 7; export const paintOf = (t, r, green = 0.04, black = 0.28) => (isCab(t) ? (r < green ? GREENCAB : YELLOW) : t === 8 ? WHITE : t === 4 || t === 5 ? (r < 0.7 ? WHITE : PAINTS[Math.floor(r * 97) % PAINTS.length]) : (t === 6 || t === 0 || t === 1) && r < black ? BLACK : PAINTS[Math.floor(r * 997) % PAINTS.length]);
 export const fract = (x) => x - Math.floor(x);

@@ -7,6 +7,7 @@ import { stage } from './gear.js';
 import { bring } from './company.js';
 import { chat } from './face.js';
 import { world, local, depth, foot, onFlight, TOP } from '../ground/pits.js';
+import { EASE } from '../ease.js';
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), { abs, sin, cos, sqrt, atan2, min, max } = Math, hypot = (x, y) => sqrt(x * x + y * y); /* several times as quick as Math.hypot, and it is asked for everybody in every picture */
 const BASE = [0.05, 0.04, 0.075, 0.11, 0.10], FAN = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2], BODY = 0.5; // people per metre of an ordinary sidewalk in the busiest hour, by rank of the street
 /** Seconds until the cars get green if people may set out now, 0 while the hand is up. */
@@ -102,7 +103,7 @@ export function createWalkers({ streets, me, make, traffic, low, env, sight = st
     } }
     for (const r of ground.all()) { if (px < r.ox - R || py < r.oy - R || px > r.ox + 116 + R || py > r.oy + 116 + R || (!r.spots && (fresh += 8) > 50)) continue; const S = ground.spots(r); r.heat ||= heat(r.ox + 58, r.oy + 58); for (const open of [0, 1]) { const A = open ? S.open : S.path; if (!A.length) continue; let n = 0; for (let j = 0; j < A.length; j += 2) if ((A[j] - px) ** 2 + (A[j + 1] - py) ** 2 < R * R) n++; if (n) cand_(1 + open, n * (open ? 0.10 + 1.1 * r.heat[0] : 0.12 + 0.3 * r.heat[0]) * (S.park ? park * (wet ? 0.15 : snow ? 0.4 : 1) * (env?.winter ? 0.7 : 1) : day + (max(day, 0.62) - day) * r.heat[1] * dark) * by).r = r; } }
     total.pick = 0; for (let i = 0; i < nc; i++) { const c = cand[i]; if (first) look(c); const v = (c.kind ? c.r : flank(c.g.edges[c.i], c.sg)).vis ?? 0.5; c.q = c.n * (0.1 + 0.9 * v); total.pick += c.q; }
-    const cap = N * api.density, all = (total.sum * FAR * FAR) / (R * R); total.want = Math.round(cap * (1 - Math.exp(-total.sum / max(1, cap)))); total.reach += (clamp(FAR * sqrt((1.5 * cap) / max(1, all)), FAR * 0.8, FAR) - total.reach) * 0.5; // where there are more than can be drawn they come closer together
+    const cap = N * api.density * EASE.crowd, all = (total.sum * FAR * FAR) / (R * R); total.want = Math.round(cap * (1 - Math.exp(-total.sum / max(1, cap)))); total.reach += (clamp(FAR * sqrt((1.5 * cap) / max(1, all)), FAR * 0.8, FAR) - total.reach) * 0.5; // where there are more than can be drawn they come closer together
   }
   const inCone = (x, y, a = 1.05) => abs(wrap(atan2(y - me.y, x - me.x) - me.yaw)) < a;
   // Most of the crowd is kept where one looks, or is about to look while one turns: two thirds ahead, a quarter to the sides, the rest behind.

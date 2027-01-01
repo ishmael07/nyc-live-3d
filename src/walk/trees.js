@@ -14,6 +14,7 @@ import { letGo } from './gfx/own.js';
 import { WIND, GLSL_WIND } from './gfx/wind.js';
 import { PACK, CROWNSNOW } from './pack.js';
 import { today, crowns, tree as phaseOf, dress, shape, season, hash as rnd } from './wear.js';
+import { EASE } from './ease.js';
 
 const SMALL = new Set([13, 18, 20, 21, 22, 31, 34]); // species that stay low
 const STREET = 64; // added to the species of a tree that stands at the kerb (streets.worker.js)
@@ -231,7 +232,7 @@ ${low ? '' : `
       const G = tb[i], g = to[i] * BN, no = G[g], name = NAMES[no], S = ALL[name], C0 = tc[i], o = to[i] * DN, sz = G[g + 1], wide = G[g + 2], v = G[g + 3], yaw = G[g + 4], veil = !S.ever && C0[o] < VEIL && C0[o + 2] < VEIL, D1 = bush ? BR : veil ? RV : R, C = bush ? BC : CAP, u = bush ? low1 : used;
       if (d < 34 && (bush || tk[i] < STREET)) beds.push([x, y, Z + 0.004, yaw, G[g + 7]]);
       // the level it should have; who has a level keeps it a little longer than others get it, so that nobody goes to and fro
-      let l = 3, E = null; if (d < D1[2] * 1.08 + 1) { const key = Math.round(x * 20) * 4194304 + Math.round(y * 20); E = was.get(key); const cur = E ? (E.t ? E.to : E.l) : 3; l = 0; while (l < 3 && (d > D1[l] * (cur <= l ? 1.07 : 1) || u[l] >= C[l] * (cur === l ? 1.15 : 1))) l++; if (l < 3) u[l]++;
+      let l = 3, E = null; if (d < D1[2] * EASE.reach * 1.08 + 1 || (EASE.step && d < D1[2] * 1.08 + 1)) { const key = Math.round(x * 20) * 4194304 + Math.round(y * 20); E = was.get(key); const cur = E ? (E.t ? E.to : E.l) : 3; l = 0; while (l < 3 && (d > D1[l] * EASE.reach * (cur <= l ? 1.07 : 1) || u[l] >= C[l] * (cur === l ? 1.15 : 1))) l++; if (l < 3) u[l]++;
         if (l < 3 && !level(name, l, l === 2 ? (v === 2 ? 2 : 0) : v)) { l = cur < 3 && level(name, cur, cur === 2 ? (v === 2 ? 2 : 0) : v) ? cur : 3; }
         if (E || l < 3) { if (!E) was.set(key, (E = { l: cold ? l : 3, to: 3, t: 0, seen: true })); E.seen = true; const say = meltOr(E, l, unseen ? 0 : 9, pairs < (time - first < 20 ? PAIRS * 2 : PAIRS), l < 3 || E.l === 3 || card(no, v, S, C0, o)); if (say === 'jump') { E.l = l; E.t = 0; } else if (say === 'melt') { pairs++; E.to = l; E.t = time; due = min(due, time + BLEND); } else if (say === 'wait') due = min(due, time + 0.1); if (!E.t && E.l === 3) was.delete(key); } }
       if (shades && !bush && l > 1 && d < SHADED) shades.put(x, y, S.cr * wide * 0.92, S.h * sz, name === 'conifer' ? 0.1 : 0.3, S.ever ? 1 : max(C0[o], C0[o + 2] * 0.7));

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { W, LAMP_TAN, LAMP_NEAR, LAMP_FAR } from '../shade.js';
 import { squares, strip, coarse } from './split.js';
 import { createBlocks } from './blocks.js';
+import { EASE } from '../ease.js';
 
 const FAR = 1600, HALF = [0.72, 0.72, 0.72, 0.35]; // metres of depth to both sides; how far ahead of the eye the middle of each map lies
 const noop = () => {};
@@ -92,7 +93,7 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     /** Puts the empty picture on the graphics card, so that no program ever meets a texture of the wrong kind. */
     init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); blocks.clear(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
     /** riding: in a train or a bus. */
-    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */) {
+    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */) { if (EASE.slow > 1) lazy = true;
       const step = !(held.dot(sunDir) > HOLD); if (step) held.copy(sunDir); lz.copy(held); lx.set(-lz.y, lz.x, 0).normalize(); ly.crossVectors(lz, lx); if (step) relay(grid, lx, ly, eye.position); RM.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); W.uCsmR.value.copy(RM); eye.getWorldDirection(fw); fw.z = 0; fw.normalize(); this.init(r); frameNo = frame;
       const zs = -0.5 / FAR, e = W.uSunE.value, dark = W.uLn.value > 0 && Math.max(e.x, e.y) < 0.3; if (dark !== night) { night = dark; maps[0].frame = -1e9; maps[1].finer = dark ? null : maps[0]; maps[1].frame = -1e9; for (const s of spots) s.frame = -1e9; }
       // the sun moves on all the time: each map keeps the light it was drawn in, and only its middle is worked out anew, so that no frame has to draw them all
@@ -101,7 +102,7 @@ export function createAtlas({ low, ultra = false, scene, city }) {
       for (let i = 0; i < C; i++) {
         const m = maps[i]; if (night && !i) { W.uCsmS.value[0].z = 1e-5; continue; } // no point ever lies in it
         const n = i === 3 ? N / 2 : N, tx = (2 * m.r) / n; c3.copy(eye.position).addScaledVector(fw, m.r * (low && i === C - 1 ? 0.35 : HALF[i])).applyMatrix4(RM); const cx = grid.ox + Math.round((c3.x - grid.ox) / tx) * tx, cy = grid.oy + Math.round((c3.y - grid.oy) / tx) * tx, age = frame - m.frame, moved = Math.hypot(m.x - cx, m.y - cy), far = i === C - 1, slow = night ? 2 : 1;
-        let due = age < 0 || age > 1e8 || (i === 0 ? !lazy || (frame & 1) === 1 || moved > m.r * 0.05 : i === 1 ? frame % (2 * slow) === 0 || moved > m.r * 0.05 : far ? moved > m.r * 0.06 || (m.city !== cv && age > 20) || age > 240 : frame % (8 * slow) === 1 || moved > m.r * 0.05); if (!due && m.dir.dot(lz) < 0.9999995 && !forced) { due = true; forced = 1; } if (!due) continue;
+        let due = age < 0 || age > 1e8 || (i === 0 ? !lazy || (frame & 1) === 1 || moved > m.r * 0.05 : i === 1 ? frame % (2 * slow * EASE.slow) === 0 || moved > m.r * 0.05 : far ? moved > m.r * 0.06 || (m.city !== cv && age > 20) || age > 240 : frame % (8 * slow * EASE.slow) === 1 || moved > m.r * 0.05); if (!due && m.dir.dot(lz) < 0.9999995 && !forced) { due = true; forced = 1; } if (!due) continue;
         if (!got) { got = true; gather(); } m.x = cx; m.y = cy; m.frame = frame; m.city = cv; m.dir.copy(lz); m.mid.set(cx, cy, c3.z).applyMatrix4(IM.copy(RM).transpose()); const zo = 0.5 - zs * c3.z; W.uCsmO.value.setComponent(i, zo); W.uCsmS.value[i].set(cx, cy, m.r, tx); PM.set(1 / m.r, 0, 0, -cx / m.r, 0, 1 / m.r, 0, -cy / m.r, 0, 0, zs * 2, zo * 2 - 1, 0, 0, 0, 1); cam.projectionMatrix.multiplyMatrices(PM, RM); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
         target.viewport.set((i & 1) * N, (i >> 1) * N, n, n); target.scissor.copy(target.viewport); r.setRenderTarget(target); r.clear(false, true, false); m.tris = m.calls = 0; const add = () => { m.tris += r.info.render.triangles; m.calls += r.info.render.calls; };
         if (city.cast(box(m), i)) { r.render(city.shadowScene, cam); add(); } fill(i, m, riding); if (casts.children.length) { r.render(casts, cam); add(); } this.tris += m.tris; this.calls += m.calls; blocks.map(r, i, { cy, half: m.r, n, ly: ly.z, lz: lz.z, zs, zo });

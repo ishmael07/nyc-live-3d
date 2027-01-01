@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import { clothOf, CLOTH } from './gear.js';
 import { heat } from './places.js';
+import { EASE } from '../ease.js';
 const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
 /** A person of 1.72 m, x forward. uv.x: 0 body, 1 left leg, 2 right leg, 3 left arm, 4 right arm; uv.y: height of the joint it swings on. White takes the colour of the coat. */
 export function figure() {
@@ -32,7 +33,7 @@ export function createCrowd({ streets, me, walkers, low }) {
       for (let s = -1; s < 2; s += 2) { if (!e.flank?.[s > 0 ? 1 : 0] && ++fresh > 12) continue; const F = walkers.flank(e, s); if (!F.n) continue; const n = (F.n * by * e.len * near) / 3, c = (cand[nc] ||= {}); nc++; c.r = null; c.k = k; c.g = g; c.e = e; c.s = s; c.F = F; c.n = n; sum += n; }
     } }
     let asked = 0; for (const r of walkers.ground.all()) { const dx = r.ox + 58 - me.x, dy = r.oy + 58 - me.y, d = Math.hypot(dx, dy); if (d > R + 40 || (!r.spots && (!first || asked++ > 1))) continue; const O = walkers.ground.spots(r).open.length / 2; if (O < 12) continue; r.heat ||= heat(r.ox + 58, r.oy + 58); const n = O * (0.05 + 0.5 * r.heat[0]) * by * (d < 60 || dx * Math.cos(me.yaw) + dy * Math.sin(me.yaw) > d * 0.3 ? 1 : 0.12), c = (cand[nc] ||= {}); nc++; c.r = r; c.n = n; sum += n; } // squares and streets without cars go on in the distance too
-    want = Math.round(MAX * (1 - Math.exp((-0.8 * sum) / MAX)));
+    want = Math.round(MAX * EASE.crowd * (1 - Math.exp((-0.8 * sum) / MAX)));
   }
   /** The squares of a new block are looked through one at a time and in two steps, not two whole ones in the picture of a survey. */
   function look() { for (const r of walkers.ground.all()) { if (r.spots || Math.hypot(r.ox + 58 - me.x, r.oy + 58 - me.y) > R + 40) continue; if (!r.free) { if (walkers.ground.calm(r)) return; continue; } walkers.ground.spots(r); return; } }

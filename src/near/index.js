@@ -7,6 +7,7 @@ import { createLines } from './lines.js';
 import { createNames } from './names.js';
 import { createVeil } from './veil.js';
 import { createGround, groundOf, matrixAt } from './ground.js';
+import { EASE } from '../walk/ease.js';
 
 /** The address may say ?near=0 (never) or ?near=1 (also where it is slow: for pictures and tests). */
 export const allowed = ({ quality, memory = 8, cores = 8, param = null, told = null, save = false /* the visitor saves data: nothing big is fetched unasked */ }) => param === '1' || (param !== '0' && quality !== 'low' && memory >= 4 && cores > 2 && !save && told !== '0');
@@ -14,7 +15,7 @@ const DAY = 864e5, WEEK = 7 * DAY; /** Too slow here twice within a week: rememb
 export const KEEP = { get: (quality, now = Date.now()) => { try { const k = JSON.parse(localStorage.getItem('near') || 'null'); return k && k.q === quality && k.n > 1 && now - k.at < DAY && now >= k.at ? '0' : null; } catch { return null; } }, set: (quality, now = Date.now()) => { let n = 1; try { const k = JSON.parse(localStorage.getItem('near') || 'null'); if (k && k.q === quality && now - k.at < WEEK && now >= k.at) n = (k.n || 1) + 1; } catch { /* the first time */ } try { localStorage.setItem('near', JSON.stringify({ q: quality, at: now, n })); } catch { /* for this page only */ } } };
 
 /** load(): gives the walk, made but not entered. onFoot(): is somebody walking, also in a walk that was started without this here? The renderer, the layers of the map and the streets are his then: nothing here touches them. may(): is nothing else on (a ride, the photographed city, the view below ground)? shown(): { line, bus } what is chosen on the map. */
-export function createNear({ map, sc, load, may, onFoot = () => false, markers, quality, param = null, live, shown = () => ({}), lines = [], shapes = () => [], rung = () => [0.65, 0] /* how finely the walk is drawn on this device: [lines, which extras rest], gfx/govern.js */ }) {
+export function createNear({ map, sc, load, may, onFoot = () => false, markers, quality, param = null, live, shown = () => ({}), lines = [], shapes = () => [], rung = () => [0.65, 0] /* how finely the walk is drawn on this device: [lines, which extras rest], gfx/govern.js */, ease = () => 0 /* how much less there is to draw, the same */ }) {
   const S = createState(param === '1' ? { ...RULE, cover: 9e4, fadeIn: 1, patience: Infinity } : RULE), E = createEffort(), veil = createVeil(), names = createNames(), ground = createGround(), can = allowed({ quality, param, memory: navigator.deviceMemory || 8, cores: navigator.hardwareConcurrency || 8, told: KEEP.get(quality), save: !!navigator.connection?.saveData }), force = param === '1'; let walk = null, asked = false, failed = false, wasT = 0, wasOn = false, beat = 0, foot = false, mine = null, under = null, ribbons = null, plain = null, sure = true;
   const walking = () => !!walk?.active || !!onFoot();
   /** Who draws the city in the place of the map. Only what was put there from here is ever taken away again: the walk puts its own there. */
@@ -26,7 +27,7 @@ export function createNear({ map, sc, load, may, onFoot = () => false, markers, 
   }
   const far = (scene) => { if (sc.relief) sc.relief.around(() => sc.draw(scene)); else sc.draw(scene); }, height = () => { const c = map.getCenter(); return map.terrain ? map.queryTerrainElevation?.(c) || 0 : 0; };
   /** As many points as a walk may have, however many the canvas of the map has. */
-  function size(r) { const gl = r.getContext(), k = Math.min(1, Math.sqrt((CAP[quality] || CAP.high) / Math.max(1, gl.drawingBufferWidth * gl.drawingBufferHeight))) * (1 - 0.1 * E.step), v = walk.view, [l, cut] = rung(); v.draw(l * k, Math.max(cut, E.step)); }
+  function size(r) { const gl = r.getContext(), k = Math.min(1, Math.sqrt((CAP[quality] || CAP.high) / Math.max(1, gl.drawingBufferWidth * gl.drawingBufferHeight))) * (1 - 0.1 * E.step), v = walk.view, [l, cut] = rung(); EASE.set(Math.max(ease(), E.step - 1)); v.draw(l * k, Math.max(cut, E.step)); }
   const marks = (r, camera) => { const g = markers.group; if (!g.visible || walk.above.flying) return; r.resetState(); r.setRenderTarget(null); const c = r.autoClear; r.autoClear = false; r.render(g, camera); r.autoClear = c; r.resetState(); };
   /** The city of the walk with the names of the streets, without the marks. */
   function city(r, scene, camera) { const g = markers.group, on = g.visible, v = walk.view, lay = !map.terrain && !walk.above.flying && (sure || S.at === 'try' /* covered */) /* the names are read from the canvas: not where the ground of the map lies under them */; if (lay) names.take(r); g.visible = false; size(r); try { walk.above.pipe(r, scene, camera); } finally { g.visible = on; } if (lay) names.draw(r, v.cam, v.rt, v.drawn, true); }

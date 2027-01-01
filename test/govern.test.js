@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { CUTS, RUNGS, createGovernor, turnOf, work } from '../src/walk/gfx/govern.js';
 /** card: ms of a picture at rung 2 of high (all of it at 0.65 of the lines); page: ms on the main thread; both numbers or (seconds) => number. timers: does the browser tell what the card does? */
 function play({ rungs = RUNGS.high, start = 2, top = 2, hz = 60, card = 8, page = 4, secs = 30, timers = true, waits = false, told = 1, seed = 3, noise = 0.08 } = {}) {
-  let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1, T = 1000 / hz, log = [], said = [], gov = createGovernor({ rungs, start, top, told: (w) => said.push(w) }); let t = 1000, free = 0, shown = 1000; gov.begin(1000); const f = (v, x) => (typeof v === 'function' ? v(x) : v);
+  let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1, T = 1000 / hz, log = [], said = [], gov = createGovernor({ rungs, start, top, told: (w) => said.push(w) }); let t = 1000, free = 0, shown = 1000; gov.begin(1000); const f = (v, x) => (typeof v === 'function' ? v(x, gov) : v);
   while (t < 1000 + secs * 1000) {
     const x = (t - 1000) / 1000, go = gov.tick(t); let next = t + T; if (go === 1) { const p = f(page, x) * (1 + noise * rnd()), g = f(card, x) * work(rungs[gov.rung]) * (1 + noise * rnd()); gov.did(waits ? p + Math.max(0, free - t) + g : p); const done = Math.max(t + p * 0.6, free) + g; free = done; if (timers) gov.took(g * told); log.push({ t: x, d: t - shown, rung: gov.rung, gear: gov.gear, g, p }); shown = t; const ready = Math.max(t + p, done - T); /* one picture may wait on the card */ while (next < ready - 0.3) next += T; } t = next;
   }
@@ -13,6 +13,13 @@ function play({ rungs = RUNGS.high, start = 2, top = 2, hz = 60, card = 8, page 
   return { log, gov, said, part, even };
 }
 test('each rung is less work than the one above it, by a step nobody sees', () => { for (const L of Object.values(RUNGS)) for (let i = 1; i < L.length; i++) { const q = work(L[i]) / work(L[i - 1]); assert.ok(q < 0.985 && q > 0.74, `${L[i - 1]} > ${L[i]}: ${q.toFixed(2)}`); assert.ok(L[i][1] >= L[i - 1][1]); } });
+test('a page that is too slow gets less to draw, and all of it again once it has time', () => {
+  const slow = play({ page: 30, card: 6, secs: 20 }); assert.equal(slow.gov.ease, 3); assert.ok(slow.gov.rung <= 2, `rung ${slow.gov.rung}: coarser pictures would not help the page`);
+  const cured = play({ page: (x) => (x < 12 ? 30 : 5), card: 6, secs: 130 }); assert.equal(cured.gov.ease, 0);
+  for (const [card, page] of [[8, 4], [14, 9], [6, 10]]) assert.equal(play({ card, page, secs: 40 }).gov.ease, 0, `${card} and ${page} ms: nothing is taken away from who keeps up`);
+});
+test('a card that is too slow even with the coarsest picture gets less to draw', () => { assert.ok(play({ card: 70, secs: 30 }).gov.ease >= 2); });
+test('a page whose time depends on how much there is does not swing to and fro', () => { const seen = [], r = play({ card: 6, secs: 240, page: (x, gov) => { seen.push([x, gov.ease]); return 22 - 5 * gov.ease; } }); let turns = 0; for (let i = 1; i < seen.length; i++) if (seen[i][1] !== seen[i - 1][1]) turns++; assert.ok(r.gov.ease >= 1); assert.ok(turns <= 9, `${turns} changes in four minutes`); assert.ok(r.even(60, 240).ms < 20, 'and it keeps up'); });
 test('the turns of a screen are known from the shortest steps', () => { for (const [d, hz] of [[16.7, 60], [8.4, 120], [6.9, 144], [20, 50], [33, 60], [4.1, 240], [13.2, 75], [0, 60]]) assert.equal(Math.round(1000 / turnOf(d)), hz); });
 for (const timers of [true, false]) {
   const how = timers ? 'the browser tells what the card does' : 'only the time between pictures is known';
