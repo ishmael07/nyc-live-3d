@@ -8,7 +8,7 @@ import { RM } from '../play/rooms/light.js';
 import { parse, whole, createNet, link, mouth, roomOf, GROUND, CUT, ROOF, TUBE, FILL, PIERS, DEEP } from './net.js';
 import { Bag, build, portal, arch, stations, feetOf, shelf, promenades, K, LINING, cell } from './shape.js'; import { trueHeights, applyRoad, applySpan, applyHouse, settle, streetsOver, lay, spanning } from './true.js';
 import { materials, createSigns, LOOK, BOXES } from './look.js';
-import { graphOf } from './graph.js';
+import { graphOf } from './graph.js'; import { joints, even, handOver, clearFeet } from './join.js';
 import { createClimb, room } from '../climb/index.js'; import { createTurn } from './jersey.js'; import { central, spot } from './central.js'; import { hills } from '../../height.js';
 const { min, max, abs, hypot, floor, sin, cos } = Math, CELL = 128, LONG = 64;
 async function unzip(z) { if (new Uint8Array(z, 0, 2)[0] !== 31) return z; try { return await new Response(new Response(z).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { const d = decompressSync(new Uint8Array(z)); return d.buffer.slice(d.byteOffset, d.byteOffset + d.length); } }
@@ -52,7 +52,7 @@ export function createLevels({ quality, me = null, lamps = null, traffic = () =>
   };
   api.ready = (async () => {
     try {
-      const pause = calm(), E = whole(await parse(await unzip(await load(address('walk/levels.bin'))), pause), decks(), central()), signs = E.signs; await truly(E); await link(E, pause); const N = await createNet(E, pause); N.edges.signs = signs; over = E.over && [...E.over, ...E.filter((e) => e.drawn)];
+      const pause = calm(), E = whole(await parse(await unzip(await load(address('walk/levels.bin'))), pause), decks(), central()), signs = E.signs; await truly(E); E.push(...await joints(E, E.length, pause)); await even(E, pause); handOver(E); await link(E, pause); const N = await createNet(E, pause); await clearFeet(E, N, pause); N.edges.signs = signs; over = E.over && [...E.over, ...E.filter((e) => e.drawn)];
       const add = (e, a, b) => { const m = (a + b) / 2; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < m) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (m - e.s[k]) / l, i = floor((e.x[k] + (e.x[k + 1] - e.x[k]) * t) / CELL), j = floor((e.y[k] + (e.y[k + 1] - e.y[k]) * t) / CELL), q = `${i},${j}`; let c = cells.get(q); if (!c) cells.set(q, (c = { q, x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, parts: [], near: null, far: null, d: 1e9, signs: [], tolls: [] })); c.parts.push(e, a, b); return c; };
       for (const e of E) { await pause(); if (e.flat || e.ghost || e.bridge) continue; const n = max(1, Math.round(e.len / LONG)); for (let i = 0; i < n; i++) add(e, (e.len * i) / n, (e.len * (i + 1)) / n); }
       for (const [i, name, ref] of signs) { const e = E[i]; if (!e || e.len < 20) continue; const s = max(4, e.len - 70), c = add(e, s, s); c.parts.length -= 3; c.signs.push([e, s, name, ref]); }
