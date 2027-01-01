@@ -93,7 +93,7 @@ export function createAtlas({ low, ultra = false, scene, city }) {
     /** Puts the empty picture on the graphics card, so that no program ever meets a texture of the wrong kind. */
     init(r) { if (!started) { started = true; r.setRenderTarget(target); target.viewport.set(0, 0, N * 2, N * 2); target.scissorTest = false; r.setRenderTarget(target); r.clear(true, true, false); noColour(r); blocks.clear(r); W.uCsmZ.value.set(-0.5 / FAR, 0.5, C, 0); W.uLt.value = 0; } },
     /** riding: in a train or a bus. */
-    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */) { if (EASE.slow > 1) lazy = true;
+    update(r, eye, sunDir, frame, riding = false, lazy = false /* the nearest map only every second time, in turns with the next */) { if (EASE.step) lazy = true;
       const step = !(held.dot(sunDir) > HOLD); if (step) held.copy(sunDir); lz.copy(held); lx.set(-lz.y, lz.x, 0).normalize(); ly.crossVectors(lz, lx); if (step) relay(grid, lx, ly, eye.position); RM.set(lx.x, lx.y, lx.z, 0, ly.x, ly.y, ly.z, 0, lz.x, lz.y, lz.z, 0, 0, 0, 0, 1); W.uCsmR.value.copy(RM); eye.getWorldDirection(fw); fw.z = 0; fw.normalize(); this.init(r); frameNo = frame;
       const zs = -0.5 / FAR, e = W.uSunE.value, dark = W.uLn.value > 0 && Math.max(e.x, e.y) < 0.3; if (dark !== night) { night = dark; maps[0].frame = -1e9; maps[1].finer = dark ? null : maps[0]; maps[1].frame = -1e9; for (const s of spots) s.frame = -1e9; }
       // the sun moves on all the time: each map keeps the light it was drawn in, and only its middle is worked out anew, so that no frame has to draw them all

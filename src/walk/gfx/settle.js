@@ -6,6 +6,7 @@ const usual = THREE.Object3D.prototype.updateMatrixWorld;
 /** The same as o.updateMatrixWorld(force), for a whole tree. Who has a way of his own (cameras, helpers) keeps it. under: does somebody above him go by place, turn and size? */
 export function settle(o, force = false, under = false, time = (o.settled = (o.settled || 0) + 1)) {
   if (o.updateMatrixWorld !== usual) return o.updateMatrixWorld(force || under);
+  if (o.slept) { o.slept = false; force = true; } // it was hidden: whoever carries it may have moved meanwhile
   if (o.matrixAutoUpdate) {
     const p = o.position, q = o.quaternion, s = o.scale, e = o.matrix.elements, w = (o.stood ||= new Float64Array(14).fill(NaN));
     if (w[0] !== p.x || w[1] !== p.y || w[2] !== p.z || w[3] !== q.x || w[4] !== q.y || w[5] !== q.z || w[6] !== q.w || w[7] !== s.x || w[8] !== s.y || w[9] !== s.z || e[12] !== p.x || e[13] !== p.y || e[14] !== p.z || e[0] !== w[11] || e[1] !== w[12] || e[10] !== w[13] /* somebody turned it, had it worked out and turned it back */ || o.pivot || o.stoodIn !== o.parent || w[10] !== time - 1 /* it was away for a while: who carries it may have gone on without it */) {
@@ -14,7 +15,7 @@ export function settle(o, force = false, under = false, time = (o.settled = (o.s
   }
   else if (under) force = true; // its matrix is written by hand, and not everybody says so: three.js took it from there in every picture, and so does this
   if (o.matrixWorldNeedsUpdate || force) { if (o.matrixWorldAutoUpdate === true) { if (o.parent === null) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); } o.matrixWorldNeedsUpdate = false; force = true; }
-  const l = o.children; for (let i = 0; i < l.length; i++) settle(l[i], force, under || o.matrixAutoUpdate, time);
+  const l = o.children; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c.visible === false && c.children.length && c.updateMatrixWorld === usual) { c.slept = true; continue; } /* nobody sees what hangs on it */ settle(c, force, under || o.matrixAutoUpdate, time); }
 }
 
 /** Which things can be seen is asked once in a picture. three.js walks through the whole tree for every pass, and most of what it meets there are groups and things that belong to another pass. */
