@@ -8,9 +8,9 @@ int bits(uint v, int o, int n){ return int((v>>uint(o))&((1u<<uint(n))-1u)); }
 // how far the place on the wall moves from one pixel to the next: asked once, because steps in the pattern would spoil it
 vec2 kX=vec2(0.), kY=vec2(0.), kW=vec2(1.); float kP=1.; void skinned(vec2 p){ kX=dFdx(p); kY=dFdy(p); kW=abs(kX)+abs(kY)+1e-5; kP=max(kW.x,kW.y); }
 /** A look into picture l at q (metres, up is up) that is size metres wide and high. */
-vec4 skin(vec2 q, vec2 size, float l){ vec2 s=vec2(1.,-1.)/size; return textureGrad(uSkin,vec3(q*s,l),kX*s,kY*s); }
+vec4 skin(vec2 q, vec2 size, float l){ vec2 s=vec2(1.,-1.)/size; return textureGrad(uSkin,vec3(q*s,l),kX*s*.7,kY*s*.7); }
 /** Field i of a picture with n fields: q 0..1 from its lower left corner, size of one field in metres. */
-vec4 field(float l, vec2 n, float i, vec2 q, vec2 size){ vec2 c=vec2(mod(i,n.x),floor(i/n.x+.001)), s=vec2(1.,-1.)/(size*n); q=clamp(q,.008,.992); return textureGrad(uSkin,vec3((c+vec2(q.x,1.-q.y))/n,l),kX*s,kY*s); }
+vec4 field(float l, vec2 n, float i, vec2 q, vec2 size){ vec2 c=vec2(mod(i,n.x),floor(i/n.x+.001)), s=vec2(1.,-1.)/(size*n); q=clamp(q,.008,.992); return textureGrad(uSkin,vec3((c+vec2(q.x,1.-q.y))/n,l),kX*s*.7,kY*s*.7); }
 /** Lays a carved picture on a surface: its slopes, and dirt and shade in its hollows. */
 void carve(inout Surf s, vec4 c, float k){ s.n=normalize(vec3(s.n.xy+(c.rg*2.-1.)*k,max(s.n.z-.25*k,.2))); float a=mix(1.,c.a,k); s.ao*=a; s.c*=.50+.50*a; }
 /** The picture on the stone over a window: the middle keeps its shape, the ends stay at the ends, the plain part between them gives way. x from the middle, y from the foot, wh its size */
@@ -18,7 +18,7 @@ vec4 lintel(float i, float x, float y, vec2 wh){ float k=.325/wh.y, h=wh.x*.5*k,
 `;
 /** Stone and metal that stand out of the wall: black on top, where soot and water lie, streaks on the face, the under side dull. For all houses. */
 export const GLSL_TRIM = /* glsl */ `
-void ledged(inout Surf s, vec2 p, float up, float k){ k*=uSkinK.x; if(k<=0.) return; float pale=smoothstep(.10,.38,dot(s.c,vec3(.3,.59,.11))); vec2 z=vec2(2.6,-3.4)/vec2(8.128,16.256); vec4 r=textureGrad(uSkin,vec3(p*z,0.),kX*z,kY*z);
+void ledged(inout Surf s, vec2 p, float up, float k){ k*=uSkinK.x; if(k<=0.) return; float pale=smoothstep(.10,.38,dot(s.c,vec3(.3,.59,.11))); vec2 z=vec2(2.6,-3.4)/vec2(8.128,16.256); vec4 r=textureGrad(uSkin,vec3(p*z,0.),kX*z*.7,kY*z*.7);
   if(up>.6) s.c*=1.-k*(.20+.34*r.a)*(.45+.55*pale); else if(up<-.5) s.c*=1.-.26*k; else { s.c*=1.-k*min(r.r*1.15,1.)*(.30+.30*pale); s.c=mix(s.c,min(s.c*1.22,vec3(.66)),r.g*pale*.35*k); s.c=mix(s.c,vec3(.15,.066,.028),r.b*.4*k*by(vS.z,0)/255.); } }
 /** Iron in the open: paint that has blistered off, rust from there on, dust and the marks of pigeons on what looks up. nz: how much the piece looks up */
 void rusty(inout Surf s, vec2 p, float nz, float sd){ float k=uSkinK.x*(.25+.75*by(vS.z,0)/255.), n=m_rag(p*vec2(5.,3.6)+sd*30.,73.)*.62+m_vno(p*vec2(1.1,.45)+sd*11.,74.)*.38, lv=.80-.36*k-.06*step(.7,abs(nz)), w=max(kP*4.,.05), on=smoothstep(lv,lv+w,n); s.c=mix(s.c,mix(vec3(.085,.036,.018),vec3(.215,.100,.046),m_vno(p*vec2(21.,16.),75.)),on*.88); s.r=mix(s.r,.92,on); if(nz>.7) s.c=mix(s.c,vec3(.21,.20,.185),.45*smoothstep(.45,.8,m_vno(p*vec2(3.,5.)+sd*7.,76.))*uSkinK.x); }
@@ -40,7 +40,7 @@ float channel(vec2 p, vec2 bk, float w, bool up, inout vec3 n){ float r=floor(p.
 /** A panel under a window: bronze, iron, brick or terracotta, with its picture. q from its middle and its foot, wh its size */
 void panelOf(inout Surf s, vec2 q, vec2 wh){ int i=bits(vS.x,15,5); if(i<1||wh.y<.35) return; float n=max(1.,floor(wh.x/wh.y+.35)), w=wh.x/n, x=q.x+wh.x*.5; carve(s,field(6.,vec2(4.),float(i-1),vec2(fract(x/w),q.y/wh.y),vec2(w,wh.y)),uSkinK.x*.95); }
 /** A running band of ornament, y 0..1 from its foot to its top, h its height. */
-void bandOf(inout Surf s, float x, float y, float h, float k){ int i=bits(vS.x,20,4); if(i<1||y<0.||y>1.) return; vec2 g=vec2(1.,-1.)/(h*8.); carve(s,textureGrad(uSkin,vec3(x*g.x,(float(i)-clamp(y,.03,.97))/8.,7.),kX*g,kY*g),uSkinK.x*k); }
+void bandOf(inout Surf s, float x, float y, float h, float k){ int i=bits(vS.x,20,4); if(i<1||y<0.||y>1.) return; vec2 g=vec2(1.,-1.)/(h*8.); carve(s,textureGrad(uSkin,vec3(x*g.x,(float(i)-clamp(y,.03,.97))/8.,7.),kX*g*.7,kY*g*.7),uSkinK.x*k); }
 /** The frieze between the brackets of a cornice, one field for each gap. */
 void friezeOf(inout Surf s, float x, float y, float h, float rep){ int i=bits(vS.x,24,3); if(i<1||y<0.||y>1.||rep<.3) return; float w=rep*max(1.,floor(h*2.2/rep+.5)); carve(s,field(8.,vec2(2.,8.),float(7+i),vec2(fract(x/w),y),vec2(w,h)),uSkinK.x*.85); }
 /** Kind of surface where one stands: the front has it in its style, a side is bare or painted brick or render. */

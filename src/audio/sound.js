@@ -2,6 +2,7 @@
 import dspSource from './dsp.js?raw';
 import gameSource from './game-dsp.js?raw';
 import { slug } from './slug.js';
+import { tell } from '../calm.js';
 import { createStreet } from './street.js';
 import { dataUrl as kept } from '../city/source.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
@@ -103,8 +104,10 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
   // called with every drawn frame: eye = camera position in metres, bearing in degrees
   // foot: for someone who walks through the city (walk/index.js, ear): what is around them, and the station, train or bus they are in
-  function frame(now, eye, bearing, zoom, look, foot = null) {
-    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = foot ? foot.below : ride.inTunnel, aboard = foot && (foot.train || foot.bus), R = foot ? (aboard || foot.stop || foot.below ? { mode: 'cab', id: foot.train?.id, stop: foot.stop } : null) : ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
+  /** Whatever goes wrong with the sound, the picture goes on. */
+  function frame(...a) { if (on && ready) try { hear(...a); } catch (e) { tell('Sound of the city', e); } }
+  function hear(now, eye, bearing, zoom, look, foot = null) {
+    const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = foot ? foot.below : ride.inTunnel, aboard = foot && (foot.train || foot.bus), R = foot ? (aboard || foot.stop || foot.below ? { mode: 'cab', id: foot.train?.id, stop: foot.stop } : null) : ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
     // Up close you listen from the camera. From higher up you listen from just above the middle of the screen, so the map is never silent.
     if (R || !look) { L.x = eye.x; L.y = eye.y; L.z = eye.z; } else { const D = Math.hypot(eye.x - look[0], eye.y - look[1], eye.z), k = Math.min(1, 48 / D); L.x = look[0] + (eye.x - look[0]) * k; L.y = look[1] + (eye.y - look[1]) * k; L.z = eye.z * k; }
     const quiet = R ? 1 : clamp(1.25 - (15.5 - zoom) * 0.2, 0.35, 1);

@@ -1,6 +1,6 @@
 import './quick.js';
 import { createPace, startOf } from './pace.js'; import { EASE } from './walk/ease.js';
-import { CAP, createRoom, nameOf, sharpness } from './ultra.js'; import { SOFT, pictureFor, power as powerOf } from './power.js'; import { RUNGS, createGovernor } from './walk/gfx/govern.js'; import { createRate } from './walk/rate.js';
+import { CAP, canvasOf, createRoom, drawn, nameOf, sharpness } from './ultra.js'; import { SOFT, pictureFor, power as powerOf } from './power.js'; import { RUNGS, createGovernor } from './walk/gfx/govern.js'; import { createRate } from './walk/rate.js';
 import { createBack } from './back.js';
 import { createStay, watchGraphics } from './stay.js';
 import * as maplibregl from 'maplibre-gl';
@@ -97,7 +97,7 @@ async function boot() {
   let pad = { bottom: 0, left: 0, top: 0, right: 0 }, ride = null;
   const below = () => !!ride?.inTunnel || !!walk?.inside;
   const app = {
-    finest: RUNGS[quality]?.[power.top][0], autoGraphics: auto,
+    finest: RUNGS[quality] && drawn(quality, RUNGS[quality][power.top][0], Math.min(canvasOf(quality, power.kind), innerWidth * innerHeight * sharpness(quality, devicePixelRatio, innerWidth, innerHeight) ** 2), power.kind), autoGraphics: auto,
     net, bus, live, places, busStops, search, vehicles: vehiclesInfo, busDest, stopById, toast, following: null, me: null,
     focusPoint() { return this.me ? { at: this.me, me: true } : { at: map.getCenter().toArray() }; },
     // the panel covers part of the map: keep the subject centred in what is left
@@ -323,12 +323,12 @@ async function boot() {
   // on foot the picture follows the card (walk/gfx/govern.js); only when an even 30 is out of reach with the lightest one is the next lighter setting offered, and never taken by itself in the middle of the street
   const fixed = params.get('pace') === '0', gov = createGovernor({ rungs: RUNGS[quality], start: power.start, top: power.top, ease: power.ease, told() { if (quality === 'low') return; if (quality === 'ultra') chance.never(); const less = quality === 'ultra' ? 'high' : 'low'; toast(`Running slowly? Tap here for the picture "${nameOf(less)}".`, 12000); $('toast').onclick = () => setGraphics(less); } });
   if ((SOFT.test(power.name) || power.name === 'none') && !navigator.webdriver) setTimeout(() => toast('Your browser draws this without the graphics card, so it will be slow. Turn on "hardware acceleration" (or "graphics acceleration") in the browser\'s settings and load the page again.', 16000), 3000);
-  let onFoot = false, begun = false, rate = null; const pacer = createPace({ cap: CAP[quality] || CAP.high, size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: sharpness(quality, devicePixelRatio, innerWidth, innerHeight), start: map.getPixelRatio(), kept: (v) => { try { localStorage.setItem('sharp', JSON.stringify([quality, v, Date.now()])); } catch { /* only for this visit */ } }, setRatio: (v) => { map.setPixelRatio(v); if (map.isMoving()) map.redraw(); /* the canvas is empty after that: a picture at once, nobody sees it blink */ }, moving: () => map.isMoving(), busy: () => !!near?.on });
+  let onFoot = false, begun = false, rate = null; const pacer = createPace({ cap: canvasOf(quality, power.kind), size: () => { const c = map.getContainer(); return [c.clientWidth, c.clientHeight]; }, ratio: sharpness(quality, devicePixelRatio, innerWidth, innerHeight), start: map.getPixelRatio(), kept: (v) => { try { localStorage.setItem('sharp', JSON.stringify([quality, v, Date.now()])); } catch { /* only for this visit */ } }, setRatio: (v) => { map.setPixelRatio(v); if (map.isMoving()) map.redraw(); /* the canvas is empty after that: a picture at once, nobody sees it blink */ }, moving: () => map.isMoving(), busy: () => !!near?.on });
   /** Once for every turn of the screen. → draw a picture in this one? */
   const pace = (t) => {
     const w = !!walk?.active; if (w !== onFoot) { onFoot = w; pacer.fit(w); gov.hold(1500); rate?.on(w); } if (fixed) return true; if (!w) { pacer.frame(t); return true; }
     if (!begun) { begun = true; gov.begin(t); walk.view.gov = gov; } if (walk.arrival.waiting) gov.hold(900); // behind the veil, while the street loads, nothing is judged
-    const go = gov.tick(t) > 0; walk.view.draw(gov.lines, gov.cut); if (quality === 'high') chance.frame(t, w, gov.rung > gov.top || gov.gear > 1); if (auto) power.watch(gov, t); EASE.set(gov.ease); if (go) (rate ||= createRate(document.body)).frame(t, gov, quality); return go || walk.arrival.waiting;
+    const go = gov.tick(t) > 0; { const c = map.getCanvas(); walk.view.draw(drawn(quality, gov.lines, c.width * c.height, power.kind), gov.cut); } if (quality === 'high') chance.frame(t, w, gov.rung > gov.top || gov.gear > 1); if (auto) power.watch(gov, t); EASE.set(gov.ease); if (go) (rate ||= createRate(document.body)).frame(t, gov, quality); return go || walk.arrival.waiting;
   }; addEventListener('resize', () => pacer.fit(onFoot));
   const back = createBack({ close(n) { if (n < 2) walk?.phone.close(); if (n < 1) { noWalk(); walk?.exit(); } }, open(n) { if (n > 1 && walk?.active) walk.phone.open(''); else if (!walk?.active) startWalk(walk ? [walk.me.x, walk.me.y, walk.me.yaw, walk.place.kind === 'street' ? 0 : 1] : null); } });
   // redraw continuously up close, gently when zoomed out: saves phone batteries

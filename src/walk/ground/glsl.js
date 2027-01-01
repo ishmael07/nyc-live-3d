@@ -23,10 +23,10 @@ ${NOISE}
 ${GLSL_SNOW}
 uniform vec4 uSkin;
 float sq(float x){ return x*x; } float nl0(float px){ return 1.-smoothstep(.004,.02,px); }
-vec4 sf(vec2 p, float k, float s){ return textureGrad(uSurf,vec3(p*s,k),gX*s,gY*s); } // the pictures of the worker, s = tiles per metre
+vec4 sf(vec2 p, float k, float s){ return textureGrad(uSurf,vec3(p*s,k),gX*s*.7,gY*s*.7); } // the pictures of the worker, s = tiles per metre
 // A filter may ask the neighbours in a group of four pixels, and one that took another branch has no answer: then the mean tone of the picture stands in, not an invalid number that the glow would spread
-void mt(vec2 p, vec2 dx, vec2 dy, float k, out vec4 a, out vec4 n){ a=textureGrad(uMatA,vec3(p,k),dx,dy); n=textureGrad(uMatN,vec3(p,k),dx,dy); if(isnan(a.r+n.r)){ a=vec4(.5); n=vec4(.5,.5,.8,1.); } a.rgb*=2.; n.xy=n.xy*vec2(2.,-2.)+vec2(-1.,1.); } // scanned tiles: factor round 1, slope along p, roughness, occlusion
-void gt(vec2 p, vec2 dx, vec2 dy, float k, out vec4 a, out vec4 n){ a=textureGrad(uGndA,vec3(p,k),dx,dy); n=textureGrad(uGndN,vec3(p,k),dx,dy); if(isnan(a.r+n.r)){ a=vec4(.55); n=vec4(.5,.5,.8,1.); } n.xy=n.xy*2.-1.; }
+void mt(vec2 p, vec2 dx, vec2 dy, float k, out vec4 a, out vec4 n){ dx*=.7; dy*=.7; a=textureGrad(uMatA,vec3(p,k),dx,dy); n=textureGrad(uMatN,vec3(p,k),dx,dy); if(isnan(a.r+n.r)){ a=vec4(.5); n=vec4(.5,.5,.8,1.); } a.rgb*=2.; n.xy=n.xy*vec2(2.,-2.)+vec2(-1.,1.); } // scanned tiles: factor round 1, slope along p, roughness, occlusion
+void gt(vec2 p, vec2 dx, vec2 dy, float k, out vec4 a, out vec4 n){ dx*=.7; dy*=.7; a=textureGrad(uGndA,vec3(p,k),dx,dy); n=textureGrad(uGndN,vec3(p,k),dx,dy); if(isnan(a.r+n.r)){ a=vec4(.55); n=vec4(.5,.5,.8,1.); } n.xy=n.xy*2.-1.; }
 // a line of half width w at distance d, no thinner than the pixel but paler instead
 float gline(float d, float w, float px){ return clamp((w-abs(d))/max(px,1e-4)+.5,0.,1.)*min(1.,2.*w/max(px,1e-4)); }
 ${LAWN}
