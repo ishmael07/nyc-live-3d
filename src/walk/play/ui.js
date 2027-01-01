@@ -20,7 +20,7 @@ export function createUi({ root, ctl, me, play, app }) {
     ctl.st.grab = (e) => { const c = e.code; if (c === 'Escape') leave(); else if (/^(ArrowDown|KeyS|ArrowRight|KeyD)$/.test(c)) to(at() + 1); else if (/^(ArrowUp|KeyW|ArrowLeft|KeyA)$/.test(c)) to(at() - 1); else if (/^(KeyE|KeyF|Enter|Space)$/.test(c)) { const b = all()[at()]; if (b && !e.repeat) pick(+b.dataset.i); } else if (/^Digit[1-9]$/.test(c)) { const b = box.querySelector(`button[data-i="${+c[5] - 1}"]:not([disabled])`); if (b) pick(+b.dataset.i); } else return false; return true; };
     box.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.i != null) pick(+b.dataset.i); else if (b.dataset.x != null) leave(); };
   }
-  const ui = {
+  const ui = { hud,
     get busy() { return !ask.hidden || !shop.hidden || !sheet.hidden; }, dollars, icon,
     /** A short message on the left: what you got, what somebody wrote. icon: svg string. */
     note(text, { title = '', icon: ic = '', ms = 5200 } = {}) { const d = el('pl-note', `${ic ? `<i>${ic}</i>` : ''}<div>${title ? `<b>${esc(title)}</b>` : ''}<span>${esc(text)}</span></div>`); d.hidden = false; feed.append(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => { d.classList.add('off'); setTimeout(() => d.remove(), 400); }, ms); },
