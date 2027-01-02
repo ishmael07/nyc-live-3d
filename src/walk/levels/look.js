@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { W, HEAD, OUT2, once } from '../shade.js';
 import { MAT, GLSL_MAT } from '../mat/index.js';
-import { SHEET } from './shape.js';
+import { SHEET, guide as guideAt, post as postAt, onSheet } from './shape.js'; import { guide as paintGuide, small as paintSmall, blank, TAB } from './paint.js'; import { shelf } from './guide.js'; import bold from '@fontsource/overpass/files/overpass-latin-700-normal.woff2?url';
 import { LAWN } from '../ground/glsl.js';
 import { SEASON } from '../ground/season.js';
 
@@ -65,7 +65,7 @@ void main(){
   else if(k==8){ vec3 col=vK.y>1.5?vec3(.40,.375,.335):vK.y>.5?vec3(.35,.325,.285):vec3(.245,.235,.215); Surf s=stoneWall(vU,5.,col,col*.4,vec2(1.16,.58),vK.y>1.5?0.:.016,.12,1.1,1.,.6,5.); c=s.c; n=s.n; r=s.r; ao=s.ao; float run=m_vno(vec2(vU.x*1.7,vU.y*.2),51.); c*=1.-(vK.z>8.5?.12:.4)*smoothstep(.5,.9,run); }
   else if(k==9){ c=vec3(.38,.385,.39)*(.75+.4*m_vno(vU*vec2(3.,9.),52.)); r=.48; m=.75; }
   else if(k==5){ c=vec3(.7); glow=vK.w>.5?1.9:4.5*uDark+.25; r=.4; }
-  else if(k==7){ c=sgnTex(vU); r=.35; glow=.45*uDark; }
+  else if(k==7){ c=sgnTex(vU); r=.35; float d=distance(vWpos,uEyeW); glow=uDark*(vK.y>1.5?.07+.5*exp(-d/38.):vK.y>.5?.30+.22*exp(-d/70.):.45); /* lamps under the boards; the small ones throw back the headlights */ }
   if(vK.w>.5&&k!=0&&k!=5) ao*=k==6?.55:.72;
   vec3 wn=normalize(T*n.x+B*n.y+N*n.z); float up=max(wn.z,0.), wet=uWet*.6*step(vK.w,.5); c*=1.-.35*wet; r=mix(r,r*.5,wet); float sn=uSnow*smoothstep(.5,.8,wn.z)*step(vK.w,.5); if(vK.z>8.5&&(k==1||k==8)) sn=uSnow*(1.-smoothstep(.055,.085,vU.y-uSnow*.025*m_vno(vU*vec2(2.3,0.),53.))); /* steps: it lies in the corner of the riser and hangs over the nose */ c=mix(c,vec3(.82,.85,.9),sn); lit(c,wn,r,m,ao,glow); }`;
 /** The tubes. Two rows of lamps run along the edges of the ceiling; what they give to a place follows from where it lies in the cross-section, so that a mile of tunnel costs no light at all. */
@@ -122,9 +122,11 @@ export function materials({ low = false } = {}) {
 // ---------------------------------------------------------------- pictures on signs
 const cv = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), SIGNS = SHEET;
 const floor = Math.floor;
-export function createSigns({ low }) {
-  const k = low ? 0.5 : 1, c = cv(SIGNS.W * k, SIGNS.H * k), g = c.getContext('2d'); g.scale(k, k); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = low ? 4 : 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; LOOK.uSign.value = tex; g.fillStyle = '#555'; g.fillRect(0, 0, SIGNS.W, SIGNS.H);
-  const first = [], at = (i, fn) => first.push(() => put(i, fn)), put = (i, fn) => { g.save(); if (i < 10) g.translate((i % 2) * 512, floor(i / 2) * 204); else { const j = i - 10; g.translate(1024 + (j % 4) * 256, floor(j / 4) * 256); } g.beginPath(); g.rect(0, 0, i < 10 ? 512 : 256, i < 10 ? 204 : 256); g.clip(); fn(g); g.restore(); tex.needsUpdate = true; };
+export function createSigns({ low, renderer = null }) {
+  // The sheet lives on the graphics card only. Each sign is painted by itself on a small canvas and sent by itself: see ../signs.js.
+  const k = low ? 0.5 : 1, c = cv(512 * k, 256 * k), g = c.getContext('2d', { willReadFrequently: true }), one = new THREE.Texture(c), to = new THREE.Vector2(), tex = new THREE.DataTexture(null, SIGNS.W * k, SIGNS.H * k); tex.source.dataReady = false; tex.flipY = true; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = low ? 4 : 8; tex.generateMipmaps = true; tex.mipmapsAutoUpdate = false; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; LOOK.uSign.value = tex; let stale = false, ready = false;
+  const put = ([x, y, w, h], fn) => { c.width = w * k; c.height = h * k; g.setTransform(k, 0, 0, k, 0, 0); fn(g); stale = true; renderer?.copyTextureToTexture(one, tex, null, to.set(x * k, (SIGNS.H - y - h) * k)); }, first = [], at = (i, fn) => first.push(() => put(i < 10 ? [512, 816, 512, 204] : [1024 + ((i - 10) % 4) * 256, floor((i - 10) / 4) * 256, 256, 256], fn));
+  const mips = () => { stale = false; if (!renderer) return; const gl = renderer.getContext(), t = renderer.properties.get(tex).__webglTexture; if (!t) return; renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture(); };
   const text = (s, x, y, px, col, w = 400, bold = 700) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${bold} ${px}px "Highway Gothic", "Overpass", "Arial Narrow", Arial, sans-serif`; g.fillText(s, x, y, w); };
   // small ones: telephone for emergencies, extinguisher, way out, clearance, speed, no trucks
   at(10, () => { g.fillStyle = '#b8b4a6'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#1d4f9c'; g.fillRect(14, 14, 228, 228); g.fillStyle = '#e9e7e0'; g.fillRect(44, 60, 168, 130); g.fillStyle = '#1d4f9c'; g.fillRect(96, 86, 64, 78); text('EMERGENCY', 128, 36, 27, '#fff', 220); text('PHONE', 128, 216, 32, '#fff', 200); });
@@ -138,16 +140,15 @@ export function createSigns({ low }) {
   at(23, () => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#46297a'; g.fillRect(0, 0, 256, 84); text('TOLL', 128, 45, 62, '#fff', 226); text('NO CASH', 128, 128, 50, '#1b1b1f', 226); text('KEEP MOVING', 128, 198, 40, '#1b1b1f', 230); g.strokeStyle = '#1b1b1f'; g.lineWidth = 5; g.strokeRect(6, 6, 244, 244); });
   // letters of bronze on the frieze over the mouths, a strip each
   at(9, () => { g.fillStyle = '#a09a8f'; g.fillRect(0, 0, 512, 204); ['QUEENS MIDTOWN TUNNEL', 'LINCOLN TUNNEL', 'HOLLAND TUNNEL', 'BROOKLYN BATTERY TUNNEL'].forEach((t, i) => { const l = [...t].join('\u200a'); text(l, 256, i * 51 + 27, 46, '#16130e', 496, 800); }); });
-  // green ones, drawn for whoever comes near
-  const slots = Array.from({ length: SIGNS.green }, () => ({ id: '', at: 0 })); let beat = 0;
+  // the signs of the highways, drawn for whoever comes near (guide.js)
+  const G = shelf(SIGNS.guides), P = shelf(SIGNS.posts), todo = [], none = onSheet(guideAt(SIGNS.guides)); first.push(() => put(guideAt(SIGNS.guides), () => { g.fillStyle = '#0a6b43'; g.fillRect(0, 0, 512, 256); g.translate(0, 56); blank(g, 512, 200); }));
+  const letters = typeof FontFace === 'function' && document.fonts ? new FontFace('Overpass', `url(${bold})`, { weight: 700 }).load().then((f) => document.fonts.add(f)).catch(() => {}) : Promise.resolve(); letters.then(() => { ready = true; });
   return {
     tex, /** The signs that are always there are still to be drawn, one after the other: letters take the page some milliseconds each. */ first,
-    /** Puts a guide sign on the sheet; returns its cell, -1 when all are in use. free: with drop(). */
-    green(id, l1, l2, arrow) {
-      let i = slots.findIndex((s) => s.id === id); if (i >= 0) { slots[i].at = ++beat; return i; } i = slots.findIndex((s) => !s.id); if (i < 0) return -1; slots[i].id = id; slots[i].at = ++beat;
-      put(i, () => { g.fillStyle = '#0b5c3b'; g.fillRect(0, 0, 512, 204); g.strokeStyle = '#eef2ee'; g.lineWidth = 7; g.beginPath(); g.roundRect(10, 10, 492, 184, 18); g.stroke(); const m = arrow ? 220 : 256, wd = arrow ? 370 : 460; text(l1, m, l2 ? 72 : 102, 62, '#f4f6f2', wd, 600); if (l2) text(l2, m, 142, 50, '#f4f6f2', wd, 600); if (arrow) { g.strokeStyle = '#f4f6f2'; g.lineWidth = 17; g.beginPath(); g.moveTo(424, 150); g.lineTo(474, 62); g.moveTo(436, 76); g.lineTo(476, 58); g.lineTo(482, 104); g.stroke(); } }); return i;
-    },
-    drop(id) { const s = slots.find((q) => q.id === id); if (s) s.id = ''; },
+    /** A place on the sheet for this sign, w by h metres; painted in one of the next frames. null: all are in use. Without a text: the empty board. Free it with drop(). */
+    spot(text, w, h) { if (!text) return none; const big = text[0] === 'G', r = (big ? G : P).take(text); if (!r) return null; const box = big ? guideAt(r[0]) : postAt(r[0]); if (r[1]) todo.push([text, w, h, box]); return onSheet(box); },
+    drop(text) { (text[0] === 'G' ? G : P).drop(text); },
+    /** One sign a frame. */ paint() { if (ready && todo.length) { const [text, w, h, box] = todo.shift(), big = text[0] === 'G'; put(box, () => { if (big) { g.scale(512 / w, 256 / (TAB + 2.22)); g.translate(0, TAB); const q = 2.22 / h; g.save(); g.beginPath(); g.rect(-1, -TAB - 1, w + 2, TAB + 1); g.clip(); paintGuide(g, text, w, h); g.restore(); g.save(); g.beginPath(); g.rect(-1, 0, w + 2, 9); g.clip(); g.scale(1, q); paintGuide(g, text, w, h); g.restore(); } else { g.scale(box[2] / w, box[3] / h); paintSmall(g, text, w, h); } }); } else if (stale) mips(); return todo.length; },
     dispose() { tex.dispose(); if (LOOK.uSign.value === tex) LOOK.uSign.value = null; },
   };
 }
