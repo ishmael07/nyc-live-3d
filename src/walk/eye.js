@@ -115,6 +115,8 @@ export function createEye() {
 
 // ---------------------------------------------------------------- what stands on the street
 const TOP = new Map([[4.88, 1.52], [4.63, 1.76], [4.95, 1.86], [5.18, 1.82], [5.89, 2], [5.94, 2.57], [7, 3.4], [12.4, 3.2], [4.08, 1.55], [4.86, 1.68], [4.44, 1.95], [5.3, 1.52]]); // a vehicle's roof by its length: src/walk/cars.js and the city bus
+/** The cars on a raised road or in a tunnel as the lens has to know them: their roofs count from the height of that road. into: a list that is filled again each time. */
+export function carsAt(cars, into) { let n = 0; for (const q of cars || []) { if (!(q.w > 0.8)) continue; const b = (into[n++] ||= { x: 0, y: 0, h: 0, l: 0, w: 0, top: 0, v: 0 }), v = q.v || 0, tall = (q.top ??= TOP.get(q.l) ?? 1.8) > LOW && v > 1 ? v : 0; b.x = q.x + cos(q.h) * tall * 0.22; b.y = q.y + sin(q.h) * tall * 0.22; b.h = q.h; b.l = q.l + tall * 0.45; b.w = q.w; b.top = (q.z || 0) + q.top; b.v = v; } into.length = n; return into; }
 /** The same for the street, from the lists the walker bumps into. Walls and posts near the player are looked up again when he has moved or something has arrived. */
 /** ups: the stairs up to the elevated, [x, y, heading, ...] of their lowest step (live/entrances.js): the lens does not stand between their sides. */
 export function createSight({ streets, solids, icons, traffic, ups = [] }) {
