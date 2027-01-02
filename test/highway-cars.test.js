@@ -22,3 +22,9 @@ test('the expressway at Atlantic Avenue: over Furman Street, not through it; ram
 test('the Brooklyn end of the Brooklyn Bridge is no dead end', async () => {
   const r = await watch(-73.988, 40.6995, 60); assert.deepEqual([...r.ends.values()].filter((s) => /Brooklyn Bridge/.test(s)), []); assert.deepEqual([...r.hits.values()], []); assert.ok(r.pace / r.n > 0.6, `${(r.pace / r.n).toFixed(2)}`);
 });
+
+test('where a highway parts, no lane is sent across the one beside it', async () => {
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/walk/traffic.js', import.meta.url), 'utf8'); assert.match(src, /l\.over && l\.bd > best/);
+  const W = await world(-73.9985, 40.693, { seed: 7 }), T = W.traffic, last = new Map(); let n = 0, bad = []; for (let i = 0; i < 40 * 20; i++) { W.step(1 / 20); for (const c of T.cars) { if (c.k !== 'up' || c.turn || !c.next || c.lc >= 0) continue; for (const o of T.cars) if (o.k === 'up' && o.id > c.id && !o.turn && o.next && o.lc < 0 && o.e === c.e && o.d === c.d && o.lane !== c.lane && o.next.e !== c.next.e) { const key = `${c.e} ${c.lane}>${c.next.e} ${o.lane}>${o.next.e}`; if (last.has(key)) continue; n++; last.set(key, 1); const other = `${c.e} ${c.lane}>${o.next.e} ${o.lane}>${c.next.e}`; if (last.has(other)) bad.push(key); } } }
+  assert.ok(n > 2, `${n} partings seen`); assert.deepEqual(bad, []);
+});

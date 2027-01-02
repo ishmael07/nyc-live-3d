@@ -5,7 +5,7 @@ import { readFileSync, openSync, readSync, fstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 registerHooks({
   resolve: (s, c, next) => (s.endsWith('?worker') ? { url: 'data:text/javascript,export default class{postMessage(){}}', shortCircuit: true } : next(s, c)),
-  load: (u, c, next) => (u.endsWith('.json') ? { format: 'module', source: 'export default ' + readFileSync(fileURLToPath(u), 'utf8'), shortCircuit: true } : next(u, c)),
+  load: (u, c, next) => (/\.woff2(\?url)?$/.test(u) ? { format: 'module', source: 'export default ""', shortCircuit: true } : u.endsWith('.json') ? { format: 'module', source: 'export default ' + readFileSync(fileURLToPath(u), 'utf8'), shortCircuit: true } : next(u, c)),
 });
 const root = new URL('../../', import.meta.url), grad = () => ({ addColorStop() {} }), pixels = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
 const context = () => new Proxy({ measureText: () => ({ width: 10 }), createLinearGradient: grad, createRadialGradient: grad, createConicGradient: grad, getImageData: (x, y, w, h) => pixels(w, h), createImageData: pixels }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
