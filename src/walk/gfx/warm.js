@@ -30,6 +30,8 @@ export function createWarm({ now = () => performance.now() } = {}) {
       for (const q of L) { let a = seen.get(q); if (!a) seen.set(q, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0 })); list.push({ o, m: q, e }); all = false; } else if (!e.ok) all = false; }
       if (all) fine.set(o, m); else held.push(o);
     },
+    /** Has this thing been drawn with the dress it wears? Whoever takes the place of something else asks: until then the other one stays. */
+    done: (o) => !able || fine.get(o) === o.material,
     /** A program that is not the thing's own dress: its shadow, a shower over the finished picture, what windows mirror of it. True when it can be drawn without making anybody wait; asked for with the next hold() when nobody has yet. scene: whose lights it knows; linear: false for what goes straight to the screen. */
     extra(o, m, scene, linear = true) {
       if (!able) return true; const k = kind(o); let a = extra.get(m); if (!a) extra.set(m, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0, more: true })); soon.push({ o, m, e, scene, linear }); } return e.ok;

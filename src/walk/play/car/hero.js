@@ -40,7 +40,7 @@ export function bend(P0, P, hits, S, seed = 0) {
 }
 /** The hits a program can show: the hardest ones. */
 export const worst = (hits, n = 8) => (hits.length <= n ? hits : [...hits].sort((a, b) => b.k - a.k).slice(0, n));
-export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
+export function createHeroes({ group, low, max: most = low ? 1 : 3, shown = null /* (mesh) → can the card draw it already? */ }) {
   const bodies = new Map(), insides = new Map(), wheels = new Map(), list = [], trim = kitMaterial({ side: THREE.DoubleSide }), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), A = new THREE.Matrix4(), S1 = new THREE.Matrix4(), H2 = new THREE.Matrix4(), V = new THREE.Vector3(), W1 = new THREE.Vector3(1, 1, 1), qq = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   const body = (b) => { let g = bodies.get(b); if (!g) bodies.set(b, (g = BODIES[b].geo(!low))); return g; }, kept = (map, k, f) => { let g = map.get(k); if (!g) map.set(k, (g = f())); return g; };
   const one = (H, g, id, n = 1) => { const o = new THREE.InstancedMesh(g, trim, n); o.userData.ids = n > 1 ? [`${id}a${H.car.no}`, `${id}b${H.car.no}`] : [`${id}${H.car.no}`]; /* by name, or the smear of fast things takes it for a piece of the street */ o.frustumCulled = false; o.receiveShadow = true; H.own.add(o); return o; };
@@ -49,6 +49,8 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
   function real(c, n) {
     const F = present(), R = F.inside(n), U = Object.assign(numbers(R.I, null, low), { uCarPic: R.pic }), H = { car: c, t: c.t, real: n, room: R, L: layout(c), U, mats: ['near', 'glass'].map((w) => carPaint(w, U, { low, doors: true })), doors: [0, 0, 0, 0].map(() => ({ k: 0, to: 0 })), rows: [], more: null, seat: null, hits: [], own: new THREE.Group(), hurtAt: -1, seen: 0 }; U.uHurtS.value = (c.no % 97) * 0.37; dress(H); group.add(H.own); return H;
   }
+  /** The simple car of the traffic stays in the street until the card has really drawn this one: else there is none at all while its programs are being built, and the driver sits in the air. */
+  function there(H) { if (!shown) return true; let ok = true, n = 0; const ask = (o) => { if (o.material && o.visible) { n++; if (!shown(o)) ok = false; } }; if (H.real) H.rows[0].meshes.forEach(ask); else H.own.traverseVisible(ask); return ok && n > 0; }
   function follow(H, wink, dt, at) { // where it is, what turns, what is broken
     const { car: c, U } = H, b = c.b, L = H.L; if (H.more !== H.room.more) dress(H); E.set(b?.tilt || 0, b?.nose || 0, c.h); qq.setFromEuler(E); M.compose(V.set(c.x, c.y, c.z || 0), qq, W1); for (const r of H.rows) { r.put(c, 1, wink); M.toArray(r.matrix.array); r.at[0] = r.at[1] = 0; r.flush(); }
     U.uTurn.value = clamp((c.steer || 0) * 4.6, -4, 4); U.uCrew.value = H.keep || c.sat === false ? 0 : 1; U.uBack.value.set(c.rev ? 1 : 0, c.beam && c.on ? 1 : 0); const D = U.uDoor.value; for (let i = 0; i < 4; i++) { const d = H.doors[i]; if (d.k !== d.to) d.k += clamp(d.to - d.k, -dt * 3.4, dt * 4.2); D.setComponent(i, (i & 1 ? 1 : -1) * d.k * d.k * (3 - 2 * d.k) * 1.12); }
@@ -70,7 +72,7 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
   const api = {
     list, trim,
     /** This car is drawn here from now on. keep: it is the one the player sits in. */
-    show(c, { keep = false } = {}) { let H = c.hero; if (!H) { while (list.length >= most) { const old = list.filter((q) => !q.keep).sort((a, b) => a.seen - b.seen)[0]; if (!old) { if (!keep) return null; for (const q of list) q.keep = false; continue; } drop(old); } H = build(c, keep || !low); H.seen = performance.now(); list.push(H); c.own = true; c.hero = H; H.hits.push(...(c.hits || [])); H.hurtAt = -1; } if (keep) { for (const q of list) q.keep = false; H.keep = true; furnish(H); } H.seen = performance.now(); return H; },
+    show(c, { keep = false } = {}) { let H = c.hero; if (!H) { while (list.length >= most) { const old = list.filter((q) => !q.keep).sort((a, b) => a.seen - b.seen)[0]; if (!old) { if (!keep) return null; for (const q of list) q.keep = false; continue; } drop(old); } H = build(c, keep || !low); H.seen = performance.now(); list.push(H); c.own = !shown; c.hero = H; H.hits.push(...(c.hits || [])); H.hurtAt = -1; } if (keep) { for (const q of list) q.keep = false; H.keep = true; furnish(H); } H.seen = performance.now(); return H; },
     /** The player stands at the door: makes what the car needs, one part per call, so that getting in costs nothing. */
     warm(c) { const n = drawn(c); if (!c.hero) call(c.t, n); if (n) return present().inside(n).done; const T = TYPES[c.t], no = c.no % 60, k = `${c.t}|${no % 15}`; if (c.hero) return true; if (!bodies.has(T.body)) body(T.body); else if (!wheels.has(c.t)) kept(wheels, c.t, () => helm(c)); else if (!insides.has(k)) kept(insides, k, () => cabin(c, no)); else return true; return false; },
     drop(c) { if (c.hero) drop(c.hero); },
@@ -82,7 +84,7 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3 }) {
     /** wink: the blinker is lit at this moment. at: the player, to forget what is far away. */
     update(at, wink, dt = 0.016) {
       for (let i = list.length - 1; i >= 0; i--) {
-        const H = list[i], c = H.car, b = c.b, d = hypot(c.x - at.x, c.y - at.y); H.own.visible = !c.off && d < 220; if (c.gone || (!H.keep && d > 230)) { drop(H); continue; } if (!H.own.visible) continue; if (!H.real && !H.door && drawn(c)) { const { keep } = H; drop(H); H.keep = false; api.show(c, { keep }); continue; } /* its model has come */ if (H.real) { follow(H, wink, dt, at); continue; }
+        const H = list[i], c = H.car, b = c.b, d = hypot(c.x - at.x, c.y - at.y); H.own.visible = !c.off && d < 220; if (c.gone || (!H.keep && d > 230)) { drop(H); continue; } if (!H.own.visible) continue; if (!c.own && there(H)) c.own = true; if (!H.real && !H.door && drawn(c)) { const { keep } = H; drop(H); H.keep = false; api.show(c, { keep }); continue; } /* its model has come */ if (H.real) { follow(H, wink, dt, at); continue; }
         // ---- where it stands, with the slope under its wheels
         E.set(b?.tilt || 0, b?.nose || 0, c.h); qq.setFromEuler(E); M.compose(V.set(c.x, c.y, c.z || 0), qq, W1); H.shell.setMatrixAt(0, M); H.shell.instanceMatrix.needsUpdate = true;
         const D = H.drive.array, P = H.pose.array, pk = c.look + (c.sig && wink ? 2048 * (c.sig === 2 ? 3 : c.sig > 0 ? 1 : 2) : 0); D[0] = c.roll; D[1] = c.brake; D[2] = c.on; D[3] = (c.hire || 0) + 2 * c.no; P[0] = c.steer; P[1] = c.dip; P[2] = c.lean; P[3] = pk; H.drive.needsUpdate = H.pose.needsUpdate = true;
