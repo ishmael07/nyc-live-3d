@@ -201,7 +201,8 @@ ${low ? '' : `
       done() { m.count = this.n; m.visible = this.n > 0; if (this.n) for (const [a, w] of [[m.instanceMatrix, 16], [look, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * w); a.needsUpdate = true; } } };
   })();
   const beds = createBeds({ material: pitM, group, low }); streets.on.drop.push((c) => { for (const h of pits) h.drop(`${c.i},${c.j}`); beds.drop(`${c.i},${c.j}`); });
-  const far = createFar({ low, streets }); group.add(far.mesh); let ring = null, rx = 1e9, ry = 0, stamp = null, ver = -1, due = Infinity; const FARK = [11, 4, 9, 1, 7, 10, 14, 26]; // species of the trees beyond the streets that are loaded
+  const far = createFar({ low, streets }); group.add(far.mesh); let ring = null, rx = 1e9, ry = 0, stamp = null, ver = -1, due = Infinity, placed = -1e9; const PAUSE = 0.3; // seconds between two sortings of all trees
+  const FARK = [11, 4, 9, 1, 7, 10, 14, 26]; // species of the trees beyond the streets that are loaded
   const NAMES = Object.keys(ALL), quick = new Array(NAMES.length * 32).fill(null), wished = new Int32Array(NAMES.length * 32).fill(-1), stands = new Array(NAMES.length * 32).fill(null), quickAt = (no, v, side, mode) => no * 32 + v * 8 + side * 4 + mode; // the same pictures by number: a wood asks ten thousand times
   const pic = (no, v, side, mode) => { const i = quickAt(no, v, side, mode), q = quick[i]; if (q && !q.gone) { q.used = atlas.turn; return q; } if (wished[i] === atlas.turn) return stands[i]; wished[i] = atlas.turn; return (stands[i] = seek(no, v, side, mode)); };
   const seek = (no, v, side, mode) => { const name = NAMES[no], key = `${name}|${v}|${side}|${mode}`; let c = atlas.cells.get(key); if (c) { quick[quickAt(no, v, side, mode)] = c; c.used = atlas.turn; return c; } if (!atlas.todo.includes(key)) atlas.todo.push(key); if (early) return null; for (const [a, b] of VIEWS) if ((c = atlas.cells.get(`${name}|${a}|${b}|${mode}`))) { c.used = atlas.turn; return c; } return null; }; // until its picture is there a tree shows another one of its kind
@@ -267,7 +268,8 @@ ${low ? '' : `
     update(ctx) {
       { const t = performance.now(); took = t - last; last = t; for (let k = portion(took); k--;) land(); } for (const h of pits) h.flush(); const e = ctx.eye, m = ctx.player, own = e && hypot(e.x - m.x, e.y - m.y) < 12, x = own ? e.x : m.x, y = own ? e.y : m.y; beds.update(year.state, x, y, ctx.gaze); far.update(ctx);
       const now = today(); if (abs(now - day) > (++asOf % 12 ? 1e9 : 0.24)) { day = now; dressed = new WeakMap(); waiting = true; word = season(day); crown(); } // another day: everybody gets dressed again
-      if (stamp && !waiting && ver === streets.version && W.uTime.value < due && hypot(x - stamp[0], y - stamp[1]) < 4) return; ver = streets.version; place(x, y); stamp = [x, y];
+      const t = W.uTime.value, way = stamp ? hypot(x - stamp[0], y - stamp[1]) : 1e9; if (stamp && !waiting && ver === streets.version && t < due && way < 4) return;
+      if (way < 30 && t > placed && t - placed < PAUSE) return; /* in a car something has always just melted or come: all trees sorted anew for it in every picture was a jitter one could feel */ ver = streets.version; placed = t; api.sorted = (api.sorted || 0) + 1; place(x, y); stamp = [x, y];
     },
     dispose() { work.terminate(); for (const K of kinds.values()) { K.near?.map.dispose(); K.wide?.map.dispose(); for (const L of K.levels.values()) { L.wood?.dispose(); L.fine.dispose(); } } atlas.rt?.dispose(); atlas.tmp?.dispose(); for (const m of dyes.values()) m.dispose(); far.dispose(); },
   };

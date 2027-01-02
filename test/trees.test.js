@@ -68,3 +68,6 @@ test('no street tree stands in dots against the sky all winter: one that keeps a
   await import('./lib/hook.mjs'); const { VEIL } = await import('../src/walk/trees.js'), { shape, tree } = await import('../src/walk/wear.js'); let seen = 0;
   for (const day of [345, 360, 1, 26, 45, 70]) for (let kind = 0; kind <= 39; kind++) { if (['conifer', 'laurel', 'shrub'].includes(shape(kind))) continue; for (let i = 0; i < 60; i++) { const o = tree(kind, i * 13.1, i * 7.7, day, []); seen++; if (day !== 345) assert.ok(o[0] < VEIL * 0.7, `species ${kind} on day ${day}: ${o[0]} of its leaves`); } } assert.ok(seen > 5000);
 });
+test('a car at full speed does not have all trees sorted anew for every picture', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/walk/trees.js', import.meta.url), 'utf8'), i = src.indexOf('t - placed < PAUSE'), j = src.indexOf('place(x, y); stamp = [x, y]'); assert.ok(i > 0 && j > i, 'the pause stands before the sorting'); const pause = +/PAUSE = ([\d.]+)/.exec(src)[1], melt = +/1 \/ ([\d.]+)\)\.toFixed\(4\)/.exec(src)[1]; assert.ok(pause >= 0.2 && pause <= melt, `${pause} s: seldom enough, and never later than one melting`);
+});
