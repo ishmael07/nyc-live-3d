@@ -7,7 +7,7 @@ import { LAWN } from '../ground/glsl.js';
 import { SEASON } from '../ground/season.js';
 
 export const BOXES = 8; // so many cars and people near the player throw shade and light in a tube
-const VS = /* glsl */ `attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
+const VS = /* glsl */ `invariant gl_Position; attribute vec4 kind; attribute vec4 ext; varying vec3 vWpos, vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK;
 void main(){ vec4 w=modelMatrix*vec4(position,1.); vWpos=w.xyz; vN=normal; vU=uv; vX=ext; vK=kind; /*hill:base w.xy*/gl_Position=projectionMatrix*viewMatrix*w; }`;
 const COMMON = /* glsl */ `varying vec3 vN; varying vec2 vU; varying vec4 vX; flat varying vec4 vK; uniform sampler2D uSign; uniform float uLow;
 // the last three: concrete, a parapet, a wall, a floor. Old concrete in a city throws back a fifth to a third of the light; with more a wall in the winter sun burnt out to cream beside its own shade
@@ -115,8 +115,9 @@ export const LOOK = { uSign: { value: null }, uLow: { value: 0 }, uCarA: { value
 export function materials({ low = false } = {}) {
   LOOK.uLow.value = low ? 1 : 0; const defs = low ? { OUT2_OFF: 1 } : {}, U = { ...W, ...MAT, ...LOOK, uLawn: SEASON.uLawn /* the green of the day, as on the ground */ };
   const open = new THREE.ShaderMaterial({ name: 'raised roads', defines: { ...defs, HAZE: 1 }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + once(HEAD + GLSL_MAT + OPEN), toneMapped: false });
+  const first = new THREE.ShaderMaterial({ name: 'raised roads, depth', defines: { ...defs }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + 'void main(){ gl_FragColor=vec4(0.);\n#ifdef TWO\n gB=vec4(0.);\n#endif\n}', toneMapped: false, polygonOffset: true, polygonOffsetFactor: .5, polygonOffsetUnits: 2 }); // see gfx/settle.js: first
   const deep = new THREE.ShaderMaterial({ name: 'tunnels', defines: { ...defs, BOXES: low ? 4 : BOXES }, uniforms: U, vertexShader: VS, fragmentShader: OUT2 + (low ? DEEP.replace(/gB=vec4\([^;]*;/g, '') : DEEP), toneMapped: false });
-  return { open, deep };
+  return { open, deep, first };
 }
 
 // ---------------------------------------------------------------- pictures on signs

@@ -1,15 +1,14 @@
 // Wall, roof and ground surfaces made from the 18-layer tile arrays. Metres in, linear colour out; the caller gives the colours, the tiles only relief and wear.
 // Layers: 0 brick factory 1 brick dark 2 brick smooth 3 fine stone 4 smooth paint 5 granite 6 concrete 7 flag broomed 8 flag worn 9 asphalt 10 asphalt old 11 felt 12 gravel 13 steel 14 wood 15 bark plane 16 bark furrowed 17 grass.
 export const GLSL_MAT = /* glsl */ `
-precision highp sampler2DArray; uniform sampler2DArray uMatA, uMatN; uniform vec4 uMatK;
+precision highp sampler2DArray; uniform sampler2DArray uMatA, uMatN; uniform vec4 uMatK; uniform highp sampler2D uNoi;
 struct Surf { vec3 c; vec3 n; float r; float ao; };
 uint m_uh(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 // same on every GPU, unlike sin()
 float m_hsh(vec2 p, float k) { ivec2 i = ivec2(floor(p)); return float(m_uh(uint(i.x) * 73856093u ^ m_uh(uint(i.y) * 19349663u ^ uint(int(k)) * 83492791u)) >> 8) / 16777215.; }
 vec4 m_hs4(vec2 p, float k) { ivec2 i = ivec2(floor(p)); uint h = m_uh(uint(i.x) * 73856093u ^ m_uh(uint(i.y) * 19349663u ^ uint(int(k)) * 83492791u)), g = m_uh(h ^ 0x9e3779b9u); return vec4(h & 65535u, h >> 16, g & 65535u, g >> 16) / 65535.; }
-// soft noise 0..1. All four corners at once with a short hash: walls ask for it a dozen times per pixel
-float m_vno(vec2 p, float k) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); ivec2 c = ivec2(i); uvec2 x = uvec2(c.x, c.x + 1) * 73856093u, y = uvec2(c.y, c.y + 1) * 19349663u; uvec4 h = (uvec4(x, x) + uvec4(y.xx, y.yy)) ^ (uint(int(k)) * 83492791u); h ^= h >> 15; h *= 0x7feb352du; h ^= h >> 14; h *= 0x846ca68bu;
-  vec4 v = vec4(h >> 8) / 16777215.; vec2 w = mix(v.xz, v.yw, f.x); return mix(w.x, w.y, f.y); }
+// soft noise 0..1 out of the table uNoi (mat/noise.js): one look between four loose numbers. Walls and roads ask for it a dozen times and more per pixel, and worked out with a hash at four corners it was a third of what a highway cost. k: which noise
+float m_vno(vec2 p, float k) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); i += floor(k) * vec2(37., 91.); return textureLod(uNoi, fract(i / 256.) + (f + .5) / 256., 0.).r; }
 // fine breaking edges for rust, peeling paint and stains: three steps on turned grids, so that no spot shows square corners
 float m_rag(vec2 p, float k) { return m_vno(mat2(.80, .60, -.60, .80) * p, k) * .5 + m_vno(mat2(.28, .96, -.96, .28) * p * 2.7, k + 1.) * .3 + m_vno(mat2(.96, -.28, .28, .96) * p * 7.1, k + 2.) * .2; }
 float m_up(float layer) { return (layer > 3.5 && layer < 6.5) || layer > 9.5 ? uMatK.y : uMatK.x; }

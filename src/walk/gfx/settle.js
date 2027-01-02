@@ -20,7 +20,10 @@ export function settle(o, force = false, under = false, time = (o.settled = (o.s
 
 /** Which things can be seen is asked once in a picture. three.js walks through the whole tree for every pass, and most of what it meets there are groups and things that belong to another pass. */
 export function createFlat() {
-  const solid = [], clear = []; let all = false;
+  const solid = [], clear = [], early = [], worn = [], laid = new Set(), at = new THREE.Vector3(); let all = false;
+  // What is near hides what is far, and what is hidden need not be painted. three.js goes by material first and by the middle of a thing: a whole block of houses, painted stone by stone, then vanished behind the next one. Here the nearest side of a thing counts (the ground has a renderOrder and comes after all of them).
+  const stand = (o, eye) => { const s = o.isInstancedMesh ? o.boundingSphere : o.geometry?.boundingSphere; let d = 0; if (s && o.frustumCulled) { const e = o.matrixWorld.elements; d = at.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(eye) - s.radius * Math.hypot(e[0], e[1], e[2]); } o.nigh = d < 4 ? 0 : d; };
+  const nearer = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.object.nigh || 0) - (b.object.nigh || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
   const walk = (o, see) => {
     if (o.visible === false) return; see(o); const l = o.children; if (o.isGroup && o.renderOrder) return whole(o, see); // its number counts for all in it
     if (o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) { if (l.length) return whole(o, see); const m = o.layers.mask; if (m & 1) solid.push(o); if (m & 2) clear.push(o); return; }
@@ -30,7 +33,13 @@ export function createFlat() {
     solid, clear,
     /** Calls see(o) for everything visible, as scene.traverseVisible does, and notes what is drawn. */
     gather(scene, see) { solid.length = clear.length = 0; walk(scene, see); all = true; },
+    /** Before the solid pass: lays down how far away the big things are that hide the most (userData.early: the material for it, on houses and raised roads), without a colour: then nothing behind them is painted. ok(o, m): can it be drawn by now? How many were. */
+    first(r, scene, cam, ok) {
+      early.length = worn.length = 0; laid.clear(); if (!all) return 0; for (const o of solid) { const m = o.userData.early; if (m && m.visible && o.layers.mask & 1 && ok(o, m)) { early.push(o); worn.push(o.material); stand(o, cam.position); } } if (!early.length) return 0;
+      const gl = r.getContext(), ink = r.state.buffers.color, kids = scene.children; for (const o of early) o.material = o.userData.early; ink.setMask(true); ink.setLocked(true); gl.colorMask(false, false, false, false); scene.children = early; r.setOpaqueSort(nearer);
+      try { r.render(scene, cam); } finally { scene.children = kids; r.setOpaqueSort(null); gl.colorMask(true, true, true, true); ink.setLocked(false); for (let i = 0; i < early.length; i++) early[i].material = worn[i]; } for (const o of early) laid.add(o); return early.length;
+    },
     /** One pass of that scene, the layers of the camera say which: 0 what is solid, 1 what lets light through. */
-    render(r, scene, cam) { const kids = scene.children, m = cam.layers.mask; if (!all || (m !== 1 && m !== 2)) return r.render(scene, cam); scene.children = m === 1 ? solid : clear; try { r.render(scene, cam); } finally { scene.children = kids; } },
+    render(r, scene, cam) { const kids = scene.children, m = cam.layers.mask; if (!all || (m !== 1 && m !== 2)) return r.render(scene, cam); scene.children = m === 1 ? solid : clear; if (m === 1) { for (const o of solid) { stand(o, cam.position); if (laid.has(o)) o.nigh += 1e6; /* nothing behind it is painted any more: now whatever stands before it comes first */ } r.setOpaqueSort?.(nearer); } try { r.render(scene, cam); } finally { scene.children = kids; if (m === 1) r.setOpaqueSort?.(null); } },
   };
 }

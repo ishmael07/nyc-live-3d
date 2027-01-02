@@ -49,7 +49,7 @@ void main(){ surface(); vec4 sum=vec4(0.); float all=0., top=0.;
 #endif
 }`;
 const VERT = /* glsl */ `precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uBld; uniform sampler2D uLvl; varying vec3 vWpos;${VARY}
+uniform usampler2D uBld; uniform sampler2D uLvl; invariant gl_Position; varying vec3 vWpos;${VARY}
 void house(int row, int slot, int flags, int seed){ ivec2 o=ivec2((row&7)*8,row>>3); vA=texelFetch(uBld,o+ivec2(slot==16?4:0,0),0); vB=texelFetch(uBld,o+ivec2(1,0),0); vC=texelFetch(uBld,o+ivec2(2,0),0); vD=texelFetch(uBld,o+ivec2(3,0),0); vS=texelFetch(uBld,o+ivec2(6,0),0); vI=ivec4(slot,flags,row,seed); }
 float level(int row){ return texelFetch(uLvl,ivec2(row&63,row>>6),0).r*2.; }
 void put(vec3 p){
@@ -96,17 +96,25 @@ void main(){ int rc=int(iP&65535u), vn=int(iP>>16u)*36+int(position.x+.5); ivec2
 #endif
   put(p); }`;
 
+const FADES = /* glsl */ `void fade(){ if(gate(vWpos)) discard; // Park Avenue runs through the house at 46th Street
+#ifdef FADE
+  if(vF.x>0.||vF.y<1.){ float d=ignW(gl_FragCoord.xy); if(d<vF.x||d>=vF.y) discard; }
+#endif
+}
+`;
+/** Only how far away: what is laid down before anything is painted (gfx/settle.js: first). It leaves out the same points as the real ones, and nothing else is asked of it. */
+const FIRST_FS = OUT2 + /* glsl */ `precision highp float; precision highp int; varying vec3 vWpos; uniform vec4 uCsmZ; float ignW(vec2 p){ return fract(52.9829189*fract(dot(p+uCsmZ.w*5.588238,vec2(.06711056,.00583715)))); }` + VARY + /* glsl */ `
+${GATE}${FADES}void main(){ fade(); gl_FragColor=vec4(0.);
+#ifdef TWO
+  gB=vec4(0.);
+#endif
+}`;
 // ---------------------------------------------------------------- what all fragment shaders share
 const FRAG = OUT2 + /* glsl */ `precision highp float; precision highp int; float gSh=1.;` + SUN + PLIES + GLSL_MAT + GLSL_MIRROR + VARY + GLSL_SKIN + /* glsl */ `
 uniform float uNight, uMade, uFeast, uCold; uniform vec2 uShare;
 vec3 sq(uint v){ vec3 c=vec3(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u))/255.; return c*c; }
 float by(uint v, int k){ return float((v>>uint(k*8))&255u); }
-${GATE}void fade(){ if(gate(vWpos)) discard; // Park Avenue runs through the house at 46th Street
-#ifdef FADE
-  if(vF.x>0.||vF.y<1.){ float d=ignW(gl_FragCoord.xy); if(d<vF.x||d>=vF.y) discard; }
-#endif
-}
-void frame(out vec3 N, out vec3 T, out vec3 B){ N=normalize(vN); T=abs(N.z)<.75?normalize(vec3(-N.y,N.x,0.)):vec3(1.,0.,0.); B=cross(N,T); }
+${GATE}${FADES}void frame(out vec3 N, out vec3 T, out vec3 B){ N=normalize(vN); T=abs(N.z)<.75?normalize(vec3(-N.y,N.x,0.)):vec3(1.,0.,0.); B=cross(N,T); }
 // every solid surface: wall, trim, steps, cornice, roof. Called at as few places as possible: whatever it can be is written out at each of them
 bool gStack=false; // a chimney or a wall of the yard: bricks of its own at a house of wood
 Surf solid(int slot, vec2 p, vec3 tint){
@@ -392,14 +400,14 @@ export function once(fs) {
 export function createMaterials({ low }) {
   const ROWS = low ? 4096 : 8192, words = new Uint32Array(ROWS * 32), lvl = new Uint8Array(ROWS), bld = new THREE.DataTexture(words, 64, ROWS / 8, THREE.RGBAIntegerFormat, THREE.UnsignedIntType), lv = new THREE.DataTexture(lvl, 64, ROWS / 64, THREE.RedFormat, THREE.UnsignedByteType); bld.internalFormat = 'RGBA32UI'; for (const t of [bld, lv]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t.unpackAlignment = 1; }
   const U = { ...W, ...WIND, ...MAT, ...SKY, ...SKIN, ...HOURS, uBld: { value: bld }, uPiece: { value: null }, uRec: { value: null }, uLvl: { value: lv }, uNight: { value: 0 }, uMade: { value: 1 }, uFeast: { value: feast() }, uCold: { value: cold() }, ...ROOMU, uSign: { value: null }, uCell: { value: new THREE.Vector2(0.25, 0.03125) } }, free = [[0, ROWS]], defines = low ? { OUT2_OFF: 1, HOUSE: 1 } : { FADE: 1 };
-  const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
+  const make = (vs, fs, o = {}, u = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, defines: { ...defines, ...o.defines }, side: o.side ?? THREE.FrontSide, polygonOffset: !!o.back, polygonOffsetFactor: .5, polygonOffsetUnits: 2 }), dark = (vs, u = {}, side = THREE.DoubleSide) => { const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, ...u }, defines: { DEPTH: 1 }, side }); m.shadowSide = side; return m; };
   const F0 = { uFine: { value: 0 } }, F1 = { uFine: { value: 1 } }, api = {
-    U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), part: [make(PART_VS, once(PART_FS), { side: THREE.DoubleSide }, F1), make(PART_VS, once(PART_FS), { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, once(SIGN_FS)), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
+    U, far: make(FAR_VS, FAR_FS), near: make(NEAR_VS, NEAR_FS, { side: THREE.DoubleSide }), /* a hair behind the real ones, so that no card that rounds differently leaves a hole */ farFirst: make(FAR_VS, FIRST_FS, { back: true }), nearFirst: make(NEAR_VS, FIRST_FS, { side: THREE.DoubleSide, back: true }), part: [make(PART_VS, once(PART_FS), { side: THREE.DoubleSide }, F1), make(PART_VS, once(PART_FS), { side: THREE.DoubleSide, defines: { COARSE: 1 } }, F0)], sign: make(SIGN_VS, once(SIGN_FS)), farDark: dark(FAR_VS), nearDark: dark(NEAR_VS), partDark: [dark(PART_VS, F1), dark(PART_VS, F0)], level: lvl,
     rows(n) { for (const [i, f] of free.entries()) if (f[1] >= n) { const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(i, 1); return at; } return -1; },
     give(at, n) { if (n) { free.push([at, n]); free.sort((a, b) => a[0] - b[0]); for (let i = free.length - 1; i > 0; i--) if (free[i - 1][0] + free[i - 1][1] === free[i][0]) { free[i - 1][1] += free[i][1]; free.splice(i, 1); } lvl.fill(0, at, at + n); lv.needsUpdate = true; } },
     /** Words of a chunk (24 per house) into its rows. bins: the numbers of the houses, for those that are known by name. */
     write(at, src, bins = null, foot = null) { const n = src.length / 24; for (let i = 0; i < n; i++) { words.set(src.subarray(i * 24, i * 24 + 24), (at + i) * 32); if (foot) words.set(foot.subarray(i * 4, i * 4 + 4), (at + i) * 32 + 28); /* where it stands on the hill: height of the ground at its door, of its lowest corner, of its floor (floats), known? */ relief(words, (at + i) * 32, bins ? KNOWN[bins[i]] : null); } const a = at >> 3, b = (at + n - 1) >> 3; for (let y = a; y <= b; y++) bld.addUpdateRange(y * 256, 256); bld.needsUpdate = true; },
     touch() { lv.needsUpdate = true; }, bytes: words.byteLength + lvl.byteLength,
-    dispose() { bld.dispose(); lv.dispose(); for (const m of [api.far, api.near, ...api.part, api.sign, api.farDark, api.nearDark, ...api.partDark]) m.dispose(); },
+    dispose() { bld.dispose(); lv.dispose(); for (const m of [api.far, api.near, api.farFirst, api.nearFirst, ...api.part, api.sign, api.farDark, api.nearDark, ...api.partDark]) m.dispose(); },
   }; return api;
 }

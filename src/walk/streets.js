@@ -32,8 +32,7 @@ export function createStreets({ quality, base, pits = [], land = null }) {
   const ready = [], TEX = low ? 256 : 512, surf = new THREE.DataArrayTexture(new Uint8Array(TEX * TEX * LAYERS * 4).fill(128), TEX, TEX, LAYERS); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.generateMipmaps = true; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.anisotropy = low ? 4 : 8; surf.needsUpdate = true;
 
   // ---------------------------------------------------------------- materials
-  const dots = new Uint8Array(256 * 256 * 4); { let s = 7; for (let i = 0; i < dots.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; dots[i] = s >>> 24; } } const noi = new THREE.DataTexture(dots, 256, 256); noi.wrapS = noi.wrapT = THREE.RepeatWrapping; noi.magFilter = noi.minFilter = THREE.LinearFilter; noi.needsUpdate = true; // loose numbers; one look between four of them is the soft noise that used to cost four hashes
-  const G = { uNoi: { value: noi }, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...PACK, ...HYD, ...AREA, ...SEASON, ...MAT };
+  const G = { uNoi: MAT.uNoi, uSurf: { value: surf }, uTurf: { value: new THREE.Vector4(0, 0, 0, 1) } /* where blades of grass stand: around x, y; on; how far */, uWinter: { value: 0 }, uFrost: { value: 0 }, ...PACK, ...HYD, ...AREA, ...SEASON, ...MAT };
   // Each block has materials of its own (the program is shared): three.js does not send new values between two things of the same material.
   const pool = [], own = () => ({ uMap: { value: null }, uSide: { value: null }, uOrg: { value: new THREE.Vector4() } }), makeGround = (mine) => { const ground = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 }); ground.userData.hill = 'base hq.xy ((kind>2.5&&kind<3.5&&hq.z<-1.)?1.6:1e4) rise'; /* rise: what a retaining wall does to the ground at this corner (hillcut.js) */ /* the foot of a quay lies under the water, however high its wall stands on the hills */
   /*hill:base*/ ground.onBeforeCompile = (s) => {
@@ -149,7 +148,7 @@ export function createStreets({ quality, base, pits = [], land = null }) {
     },
     /** Lets go of everything; the next update asks anew. */ forget() { for (const [k, c] of [...chunks]) drop(k, c); ready.length = told.length = 0; lx = 1e9; tidied = -1; },
     setSeason(bare) { G.uWinter.value = bare; },
-    dispose() { for (const [k, c] of [...chunks]) drop(k, c); workers.forEach((w) => w.terminate()); painter.terminate(); surf.dispose(); noi.dispose(); film?.dispose(); for (const l of pool) l.ground.dispose(); },
+    dispose() { for (const [k, c] of [...chunks]) drop(k, c); workers.forEach((w) => w.terminate()); painter.terminate(); surf.dispose(); film?.dispose(); for (const l of pool) l.ground.dispose(); },
   };
   return api;
 }
