@@ -2,11 +2,14 @@
 // No browser and no three.js in here.
 import { PIERS, FILL, CUT, ROOF, GHOST, edge } from './net.js';
 const { min, max, abs, hypot } = Math;
+/** This line lies on the deck of a bridge, which is drawn already: only the wheels need it, where the side of the bridge is open (gaps in icons/bridges/table.js). */
+const DECK = 'the lane on the deck of the Triborough Bridge that leads to its ramps to Queens, the Bronx and Randalls Island';
 /** Lines: [name, width, [x, y, height] …], one way from the first point to the last. */
 export const LINKS = [
   ['from the Trans-Manhattan Expressway to the Harlem River Drive', 7, [4045, 11842, 16.9], [4054, 11837, 18.1], [4074, 11826, 21], [4080, 11818, 22.2], [4084, 11810, 23.1], [4087, 11801, 24], [4089, 11790, 25], [4091.4, 11779, 25.9], [4094.1, 11771.8, 26.3]],
   ['from the Major Deegan Expressway up to the Cross Bronx', 7, [4566, 11622, 0], [4577, 11625, 0], [4589, 11631, 0], [4600, 11640, 0], [4608, 11650, 0], [4614, 11662, 0], [4618, 11677, 0], [4618, 11691, 0.3], [4615, 11705, 1.9], [4609, 11717, 3.7], [4601, 11729, 5.6], [4596.2, 11733.4, 6.2]],
   ['from the Harlem River Drive to Amsterdam Avenue', 5, [4065, 11852, 2.1], [4059, 11856, 1], [4048, 11861.8, 0.12], [4042, 11865, 0]],
+  [DECK, 7, [4740, 6519.5, 16.6], [4750, 6512, 16.6], [4760, 6504.8, 16.6], [4770, 6497.6, 16.6], [4779.5, 6490.6, 16.6], [4789, 6484.6, 16.6]],
 ];
 /** Where a ramp of the file ends above or below the street, though nothing else begins there: [x, y]. */
 export const FEET = [[16757, -10436], [16762, -10433], [16690, -10189], [4568, 11602]];
@@ -68,6 +71,6 @@ function evenly(E, [X, Y, a, b]) {
 export function links(E) {
   let n = 0; for (const p of MEET) n += meet(E, p); for (const p of DOWN) n += down(E, p); for (const p of OFF) for (const e of E.filter((q) => !q.bridge && !q.ghost && !q.street && q.link && hypot(q.x[0] - p[0], q.y[0] - p[1]) < 1.5)) n += off(E, p, e); n += humps(E); for (const p of DIVE) n += dive(E, p); for (const p of EVENLY) n += evenly(E, p); for (const [x, y] of FEET) for (const e of E) { if (e.bridge || e.ghost || e.street) continue; const m = e.x.length - 1; for (const k of [0, m]) { if (hypot(e.x[k] - x, e.y[k] - y) > 2 || abs(e.z[k]) > 7) continue; const dz = e.z[k], far = min(e.len, max(30, abs(dz) * 16)); for (let j = 0; j <= m; j++) { const v = dz * max(0, 1 - abs(e.s[j] - e.s[k]) / far); e.z[j] -= v; if (e.Z) e.Z[j] -= v; } e.lo = min(...e.z); e.hi = max(...e.z); n++; } }
   for (const [name, w, ...P] of LINKS) { if (name === FLAT && E.some((e) => e.Z)) continue; const col = (i) => Float32Array.from(P, (p) => p[i]), z = col(2), snap = (p, k, x, y) => { let b = 2.5, Z = 0; for (const e of E) if (!e.bridge && !e.ghost) for (const i of [0, e.x.length - 1]) { const d = hypot(e.x[i] - p[0], e.y[i] - p[1]); if (d < b) { b = d; x[k] = e.x[i]; y[k] = e.y[i]; z[k] = e.z[i]; Z = e.Z ? e.Z[i] - e.z[i] : 0; } } return Z; }, x = col(0), y = col(1), l = P.length - 1, a = snap(P[0], 0, x, y), b = snap(P[l], l, x, y), sea = E.some((e) => e.Z);
-    E.push(edge({ name: '', ref: '', about: name, one: true, link: true, hw: true, ghost: false, lanes: 1, w, l: 1, tag: 0, mph: 30, x, y, z, ...(sea ? { Z: z.map((v, i) => v + (a * (l - i) + b * i) / l) } : {}), f: Uint8Array.from({ length: l }, (_, i) => (max(z[i], z[i + 1]) < 0.05 ? 0 : z[i] > 2.4 ? PIERS : FILL)), bents: [], feet: [], bridge: null }, E.length)); n++; }
+    E.push(edge({ name: '', ref: '', about: name, one: true, link: true, hw: true, ghost: false, lanes: 1, w, l: 1, tag: 0, mph: 30, x, y, z, ...(sea ? { Z: z.map((v, i) => v + (a * (l - i) + b * i) / l) } : {}), f: Uint8Array.from({ length: l }, (_, i) => (name === DECK ? GHOST : max(z[i], z[i + 1]) < 0.05 ? 0 : z[i] > 2.4 ? PIERS : FILL)), bents: [], feet: [], bridge: null }, E.length)); n++; }
   return n;
 }
