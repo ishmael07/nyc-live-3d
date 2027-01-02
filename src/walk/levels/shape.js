@@ -22,7 +22,7 @@ export class Bag {
 const high = (e, k, t, x, y) => { const z = e.z[k] + (e.z[k + 1] - e.z[k]) * t; if (!e.Z || (e.f[min(k, e.f.length - 1)] & 7) === GROUND) return z; const g = hills.near(x, y); return g === g ? e.Z[k] + (e.Z[k + 1] - e.Z[k]) * t - g : z; };
 /** Stations along an edge from a to b: place, height, direction. Corners are shared by the pieces on both sides, so that no gap opens on the outside of a bend. */
 export function stations(e, a, b, step) {
-  const S = [a], n = e.x.length; for (let k = 0; k < n; k++) if (e.s[k] > a + 0.05 && e.s[k] < b - 0.05 && !(step > 20 && e.mid?.[k])) S.push(e.s[k]); S.push(b); const T = []; for (let k = 0; k + 1 < S.length; k++) { const m = max(1, ceil((S[k + 1] - S[k]) / step - 0.01)); for (let j = 0; j < m; j++) T.push(S[k] + ((S[k + 1] - S[k]) * j) / m); } T.push(b);
+  const S = [a], n = e.x.length; for (let k = 0; k < n; k++) if (e.s[k] > a + 0.05 && e.s[k] < b - 0.05 && !(step > 20 && e.mid?.[k])) S.push(e.s[k]); if (e.gaps) { for (const g of e.gaps) for (const s of [g[1] - 0.02, g[1], g[2], g[2] + 0.02]) if (s > a + 0.01 && s < b - 0.01) S.push(s); S.sort((p, q) => p - q); } S.push(b); const T = []; for (let k = 0; k + 1 < S.length; k++) { const m = max(1, ceil((S[k + 1] - S[k]) / step - 0.01)); for (let j = 0; j < m; j++) T.push(S[k] + ((S[k + 1] - S[k]) * j) / m); } T.push(b);
   let k = 0; const dir = (j) => { const l = e.s[j + 1] - e.s[j] || 1; return [(e.x[j + 1] - e.x[j]) / l, (e.y[j + 1] - e.y[j]) / l]; };
   return T.map((s) => { while (k < n - 2 && e.s[k + 1] <= s + 1e-3) k++; const l = e.s[k + 1] - e.s[k] || 1, t = min(1, max(0, (s - e.s[k]) / l)); let [ux, uy] = dir(k); const near = 4; if (s - e.s[k] < near && k > 0) { const q = dir(k - 1), w = 0.5 * (1 - (s - e.s[k]) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.s[k + 1] - s < near && k < n - 2) { const q = dir(k + 1), w = 0.5 * (1 - (e.s[k + 1] - s) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.lead && s < 0.01) [ux, uy] = e.lead; if (e.tail && s > e.len - 0.01) [ux, uy] = e.tail; const h = hypot(ux, uy) || 1; const x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t; return { s, x, y, k, z: high(e, k, t, x, y), ux: ux / h, uy: uy / h, f: e.f[k], far: e.far ? mouth(e, k, s) : 200 }; });
 }
@@ -43,13 +43,25 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
-  if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
+  if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; if (e.padTo) wedge(out.road, e, a, b, near || low); const T = stations(e, a, b, near ? 8 : 26); let i = 0;
   while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) (e.street ? street : open)(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
 }
+/** The paved wedge between a ramp and the road it leaves or joins (gore.js), painted with chevrons: three rows of corners, the edge of the ramp, the middle, the edge of the other road. At its wide end a wall across it and a crash cushion before that. */
+function wedge(M, e, a, b, near) {
+  const w = e.w / 2, spot = (k, t) => { const l = e.s[k + 1] - e.s[k] || 1, x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t; return { x, y, z: high(e, k, t, x, y), ux: (e.x[k + 1] - e.x[k]) / l, uy: (e.y[k + 1] - e.y[k]) / l, s: e.s[k] + l * t }; }, T = stations(e, a, b, near ? 8 : 26); // the same places as the deck, so that no slit opens between the two in a bend
+  for (let i = 0; i < T.length - 1; i++) {
+    const k = T[i].k, sg = e.padTo[k]; if (!sg) continue; M.kind(K.ROAD, 0, (e.f[k] & 7) === PIERS ? 1 : 2, e.parts < 0 ? 128 : 64); const row = []; for (const q of [T[i], T[i + 1]]) { const t = min(1, max(0, (q.s - e.s[k]) / (e.s[k + 1] - e.s[k] || 1))), p = e.pad[k * 4] + (e.pad[k * 4 + 1] - e.pad[k * 4]) * t, dz = e.pad[k * 4 + 2] + (e.pad[k * 4 + 3] - e.pad[k * 4 + 2]) * t, ext = [60, 0, atan2(q.uy, q.ux), q.far ?? 200]; for (const [o, v, h] of [[w - 0.02, 0, 0.008], [w + p / 2, p / 2, dz / 2 + 0.008], [w + p, 0, dz + 0.008], [w + p + 0.5, 0.6, dz - 0.03]]) row.push(M.v(q.x - q.uy * o * sg, q.y + q.ux * o * sg, q.z + h, 0, 0, 1, q.s, v, ext)); } // the last one lies under the other road
+    for (const j of [0, 1, 2]) { const [A, B, C, D2] = [row[j], row[4 + j], row[5 + j], row[1 + j]]; if (sg > 0) M.i.push(A, B, C, A, C, D2); else M.i.push(A, C, B, A, D2, C); }
+  }
+  for (const [s, sg, wide, part, long] of e.noses || []) {
+    if (s < a - 0.01 || s >= b - 0.01) continue; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < s - 0.05) k++; const q = spot(k, min(1, max(0, (s - e.s[k]) / (e.s[k + 1] - e.s[k] || 1)))), m = (w + wide / 2) * sg, x = q.x - q.uy * m, y = q.y + q.ux * m, ext = X(q), top = (e.f[k] & 7) === CUT ? max(0.86, -q.z + 0.92) : 0.86, at = (d) => [x - q.ux * part * d, y - q.uy * part * d];
+    M.kind(K.CONC, 6, 2, 0); M.box(...at(-0.22), q.z - 0.12 - Math.abs(e.padTo[k] ? e.pad[k * 4 + 3] : e.pad[max(0, k - 1) * 4 + 3]), q.z + top, 0.22, wide / 2 + 0.3, q.ux, q.uy, ext, 'abcdt'); if (!near || long < 1.2) continue; /* where a ramp joins nobody comes from the front */ M.kind(K.RAIL, 0, 0, 0); const N = Math.max(1, Math.floor((long - 0.3) / 1.04)); for (let i = 0; i < N; i++) M.box(...at(0.6 + i * 1.04), q.z + 0.12, q.z + 0.84 - i * 0.03, 0.47, 0.4 - i * 0.03, q.ux, q.uy, ext, 'abcdt'); M.kind(K.CONC, 9, 9, 0); M.box(...at(0.2 + N * 1.04), q.z + 0.1, q.z + 0.92, 0.07, 0.36, q.ux, q.uy, ext, 'abcdt');
+  }
+}
 /** Street lamps on the parapets: a pole every 46 m, an arm over the road, a flat head. M.lights, when there is one, takes the light for the ground (lamps.js). */
 function poles(M, e, T, sd, t, near) {
-  const w = e.w / 2 + 0.3, arm = min(2.6, e.w * 0.3); each(e, T, 46, 21, (q) => {
+  const w = e.w / 2 + 0.3, arm = min(2.6, e.w * 0.3); each(e, T, 46, 21, (q) => { if (e.gaps?.some((g) => g[0] === sd && q.s > g[1] - 0.6 && q.s < g[2] + 0.6)) return; // not in the lanes of the road above
     const base = t === CUT ? max(0.8, -q.z + 0.9) : 0.8, up = base + (t === CUT ? 7.6 : 9.2), ox = -q.uy * sd, oy = q.ux * sd, x = q.x + ox * w, y = q.y + oy * w, hx = q.x + ox * (w - arm), hy = q.y + oy * (w - arm), ext = X(q);
     M.kind(K.RAIL, 0, 0, 0); if (near) M.box(x, y, q.z + base - 0.05, q.z + base + 0.22, 0.17, 0.17, q.ux, q.uy, ext, 'abcdt'); M.box(x, y, q.z + base, q.z + up, near ? 0.055 : 0.08, near ? 0.055 : 0.08, q.ux, q.uy, ext, 'abcdt'); M.box((x + hx) / 2, (y + hy) / 2, q.z + up - 0.07, q.z + up + 0.03, 0.04, arm / 2, q.ux, q.uy, ext, 'abcdtu'); M.box(hx, hy, q.z + up - 0.04, q.z + up + 0.09, 0.17, 0.36, q.ux, q.uy, ext, 'abcdt');
     M.kind(K.LAMP, 0, 0, 0); M.box(hx, hy, q.z + up - 0.05, q.z + up, 0.13, 0.28, q.ux, q.uy, ext, 'u'); if (near) M.lights?.push([hx, hy, 20, LED[0], LED[1], LED[2], 0, 0, 0, up, -ox, -oy]);
@@ -95,8 +107,8 @@ function open(M, e, T, f, t, near, low) {
       if (t === PIERS) { M.kind(K.CONC, 6, 2, 0); profile(M, T, [[w + 0.46, 0.86], [w + 0.46, -0.42]], sg, 'h', ext); profile(M, T, [[w + 0.46, -0.42], [w - 0.5, -0.5]], sg, 'w', ext); } else { M.kind(my.wall, my.wall === 1 ? 7 : 0, 3, 0); profile(M, T, [[w + 0.46, 0.86], [w + 0.46, base(e)]], sg, 'z', ext); }
       if (near && my.rail) rails(M, e, T, sg * (w + 0.36), 0.86);
     } else { // a cut: its wall, a parapet above the street, and the outer side of that
-      const up = t === ROOF ? (q) => max(0.05, -q.z - SLAB) : (q) => max(0.02, -q.z + 0.92), foot = near ? [[w, 0], [w + 0.02, 0.5], [w + 0.14, 0.72]] : [[w, 0]]; if (near) { M.kind(K.CONC, 6, 1, 0); profile(M, T, foot, sg, 'h', ext); }
-      M.kind(my.wall, my.wall === 1 ? 7 : 0, 3, t === ROOF ? 1 : 0); profile(M, T, [[near ? w + 0.14 : w, (q) => min(near ? 0.72 : 0, up(q))], [w + 0.14, up]], sg, 'h', ext); if (t !== ROOF) { M.kind(K.CONC, 6, 2, 0); profile(M, T, [[w + 0.14, up], [w + 0.14 + 0.3, up], [w + 0.14 + 0.3, (q) => max(0, -q.z)]], sg, 'z', ext); }
+      const up = t === ROOF ? (q) => max(0.05, -q.z - SLAB) : (q) => { if (e.gaps) for (const g of e.gaps) if (g[0] === sg && q.s > g[1] - 0.005 && q.s < g[2] + 0.005) return -q.z + g[3] - 0.15; return max(0.02, -q.z + 0.92); }, foot = near ? [[w, 0], [w + 0.02, 0.5], [w + 0.14, 0.72]] : [[w, 0]]; if (near) { M.kind(K.CONC, 6, 1, 0); profile(M, T, foot, sg, 'h', ext); }
+      M.kind(my.wall, my.wall === 1 ? 7 : 0, 3, t === ROOF ? 1 : 0); profile(M, T, [[near ? w + 0.14 : w, (q) => min(near ? 0.72 : 0, up(q))], [w + 0.14, up]], sg, 'h', ext); if (t !== ROOF) { M.kind(K.CONC, 6, 2, 0); profile(M, T, [[w + 0.14, up], [w + 0.14 + 0.3, up], [w + 0.14 + 0.3, (q) => min(up(q), max(0, -q.z))]], sg, 'z', ext); }
     }
   }
   if (t === PIERS && e.Z && !shelf(e)) skirt(M, e, T, w + 0.46, [[L, 1], [R, -1]].filter((q) => !q[0]).map((q) => q[1]), my, ext);
