@@ -26,6 +26,17 @@ export function unpack(bytes) {
     return { n: l.n, m: l.m, parts: l.parts, index, wide, at };
   }) };
 }
+/** Triangles of a car that hang on a door with one corner and on the body with the next: an opening door would draw them out into long strips across the street. Each goes to where most of it is; the corners that would pull at it are doubled. kit[0] = part + 32 * door. */
+export function hinge(m) {
+  for (const l of m.lods) {
+    const K = l.at.kit; if (!K) continue; const a = K.a, k = K.k, I = l.index, add = [], door = (v) => a[v * k] >> 5, known = new Map();
+    for (let t = 0; t < I.length; t += 3) { const x = door(I[t]), y = door(I[t + 1]), z = door(I[t + 2]); if (x === y && y === z) continue; const d = x === y || x === z ? x : y === z ? y : 0;
+      for (let j = t; j < t + 3; j++) { const v = I[j]; if (door(v) === d) continue; const key = v * 8 + d; let n = known.get(key); if (n === undefined) { n = l.n + add.length; if (!l.wide && n > 65534) continue; known.set(key, n); add.push([v, (a[v * k] & 31) + 32 * d]); } I[j] = n; } }
+    if (!add.length) continue;
+    for (const q of Object.values(l.at)) { const o = q.a, w = new o.constructor(o.length + add.length * q.k); w.set(o); add.forEach(([v], i) => w.copyWithin(o.length + i * q.k, v * q.k, (v + 1) * q.k)); q.a = w; }
+    add.forEach(([, d], i) => { K.a[(l.n + i) * k] = d; }); l.n += add.length;
+  } return m;
+}
 /** Everything that can be handed over without a copy. */
 export const buffers = (m) => m.lods.flatMap((l) => [l.index.buffer, ...Object.values(l.at).map((q) => q.a.buffer)]);
 /** The box and the ball round every level, as three.js reckons them: hundreds of thousands of corners, which the page need not go through. */
