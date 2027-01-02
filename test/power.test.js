@@ -30,3 +30,6 @@ test('the names of the pictures; nobody but the loop gets a picture out of a map
   assert.equal(nameOf('high'), 'Balanced'); let n = 0, rest = false; const map = { triggerRepaint() { n++; } }; quiet(map, () => rest); map.triggerRepaint(); rest = true; map.triggerRepaint(); assert.equal(n, 1); ask(map); assert.equal(n, 2);
   assert.match(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /quiet\(map, resting\)/);
 });
+test('at the wheel a computer that is short of breath gets one step more relief, and keeps it at a red light; one that keeps up gets none', async () => {
+  const { createRoad, MOST } = await import('../src/walk/ease.js'), r = createRoad(), car = { v: 0 }; assert.equal(r(1, null, 0), 1); assert.equal(r(1, car, 0), 1, 'parked'); car.v = 12; assert.equal(r(1, car, 1000), 2); assert.equal(r(0, car, 1100), 0); assert.equal(r(MOST, car, 1200), MOST); car.v = 0; assert.equal(r(1, car, 9000), 2, 'a red light'); assert.equal(r(1, car, 12000), 1); car.v = -9; assert.equal(r(1, car, 13000), 2); assert.equal(r(1, null, 13100), 1, 'got out');
+});

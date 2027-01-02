@@ -9,3 +9,5 @@ const STEPS = [
 /** crowd: people and cars: share of those that would be there; reach: of the distances up to which things are drawn finely; slow: how many times as rarely the wider shadow maps are drawn again. */
 export const EASE = { step: 0, ...STEPS[0], set(n) { n = Math.max(0, Math.min(STEPS.length - 1, n | 0)); if (n !== this.step) { this.step = n; Object.assign(this, STEPS[n]); } return this; } };
 export const MOST = STEPS.length - 1;
+/** At the wheel an even picture counts for more than a full sidewalk: a computer that already has to do with less (n > 0) gets one step more relief while the car rolls, and for ten seconds after, so that no red light fills the street and empties it again. car: { v: m/s } or null, t: ms. */
+export function createRoad() { let until = -1; return (n, car, t) => { if (!car) until = -1; else if (Math.abs(car.v) > 6) until = t + 10000; return n > 0 && t < until ? Math.min(MOST, n + 1) : n; }; }
