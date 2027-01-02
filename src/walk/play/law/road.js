@@ -1,19 +1,22 @@
 // Cars that drive by themselves along the real street graph: the way there, corners taken at a speed one can believe, room made around whoever stands in the way, and staying on the tail of somebody.
 // The car runs along a line laid through lanes and junctions and only moves sideways on it, so it can never end up in a wall, however wild the chase.
 import { light, phase } from '../../signals.js';
-const TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const CELL = 60, TAU = Math.PI * 2, wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function createRoads({ streets, traffic, rnd = Math.random, now = () => Date.now() / 1000, seen = null }) {
   const R = traffic.roads, index = new WeakMap(), P = [0, 0, 0]; let tiles = '', bots = [], asked = 0;
   const usable = (e) => e.rank <= 4 && e.lanes.length > 0 && e.len >= 3;
   /** What a tile's graph offers besides what the traffic needs: which streets touch a corner, and the box around each street. */
   function look(g) {
     let I = index.get(g); if (I) return I; R.prep(g); const touch = g.nodes.map(() => []), box = []; g.edges.forEach((e, i) => { if (!usable(e)) return; touch[e.a].push([i, 1]); touch[e.b].push([i, -1]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let k = 0; k < e.pts.length; k += 2) { x0 = Math.min(x0, e.pts[k]); x1 = Math.max(x1, e.pts[k]); y0 = Math.min(y0, e.pts[k + 1]); y1 = Math.max(y1, e.pts[k + 1]); } box.push([i, x0, y0, x1, y1]); });
-    index.set(g, (I = { touch, box, link: new Map() })); return I;
+    const grid = new Map(); box.forEach(([, x0, y0, x1, y1], n) => { for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let b = Math.floor(y0 / CELL); b <= Math.floor(y1 / CELL); b++) { const q = a * 65536 + b, l = grid.get(q); if (l) l.push(n); else grid.set(q, [n]); } });
+    index.set(g, (I = { touch, box, grid, link: new Map() })); return I;
   }
+  /** The streets whose box lies within r of a place, in the order of the graph. To go through all of them at every dead end held a picture up for a tenth of a second when a police car looked for its way. */
+  function some(I, x, y, r) { const N = new Set(); for (let a = Math.floor((x - r) / CELL); a <= Math.floor((x + r) / CELL); a++) for (let b = Math.floor((y - r) / CELL); b <= Math.floor((y + r) / CELL); b++) { const l = I.grid.get(a * 65536 + b); if (l) for (const n of l) N.add(n); } return [...N].sort((a, b) => a - b); }
   const HIGH = 2.6, squares = []; /* the map squares, and the raised roads and tunnels as one more when somebody asks with a height */ const all = (z) => { squares.length = 0; for (const q of streets.tiles) squares.push(q); const u = z == null ? null : R.get('up'); if (u) squares.push(['up', u]); return squares; };
   /** The nearest street to a place, the best one of every map square: { k, g, i, e, d: direction that fits the heading, u, o: metres left of the drawn line, dist }. */
   function near(x, y, h = null, r = 30, z = null) {
-    const out = []; for (const [k, g] of all(z)) { if (!g || (z != null && k !== 'up' && Math.abs(z) > HIGH)) continue; const I = look(g); let b = null, bd = r; for (const [i, x0, y0, x1, y1] of I.box) {
+    const out = []; for (const [k, g] of all(z)) { if (!g || (z != null && k !== 'up' && Math.abs(z) > HIGH)) continue; const I = look(g); let b = null, bd = r; for (const n of some(I, x, y, r)) { const [i, x0, y0, x1, y1] = I.box[n];
       if (x < x0 - bd || x > x1 + bd || y < y0 - bd || y > y1 + bd) continue; const e = g.edges[i], q = e.pts; for (let j = 0; j + 3 < q.length; j += 2) { if (z != null && e.z && Math.abs((e.z[j / 2] + e.z[j / 2 + 1]) / 2 - z) > HIGH) continue; const ax = q[j], ay = q[j + 1], dx = q[j + 2] - ax, dy = q[j + 3] - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1), D = Math.hypot(x - ax - dx * t, y - ay - dy * t), l = Math.sqrt(l2), c = h == null ? 1 : (dx * Math.cos(h) + dy * Math.sin(h)) / l, m = D + (h == null ? 0 : (1 - Math.abs(c)) * 9);
         if (m < bd) { bd = m; const s = e.s[j / 2] + t * l, d = c >= 0 ? 1 : -1; b = { k, g, i, e, d, u: d > 0 ? s : e.len - s, o: ((y - ay) * dx - (x - ax) * dy) / l, dist: D, m }; } } } if (b) out.push(b); }
     return out.sort((a, b) => a.m - b.m);

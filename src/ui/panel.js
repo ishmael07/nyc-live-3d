@@ -173,7 +173,8 @@ export function createPanel(app) {
   });
   el.q.addEventListener('focus', () => snap(2)); el.clear.addEventListener('click', () => { el.q.value = ''; el.q.dispatchEvent(new Event('input')); el.q.focus(); });
   addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement !== el.q) { e.preventDefault(); el.q.focus(); } if (e.key === 'Escape') { if (el.q.value) el.clear.click(); else el.head.querySelector('[data-act=back]')?.click(); } });
-  setInterval(() => { status(); if (!document.hidden) render(); }, 1000);
-  for (const k of ['subway', 'bus', 'bustrips', 'alerts']) live.addEventListener(k, () => { render(); status(); });
+  const covered = () => document.hidden || document.body.classList.contains('walking') || document.body.classList.contains('riding'); // on foot and in a train nobody sees the panel. It was written anew every second all the same, 20 to 40 ms each time: a picture or two lost, every second
+  let stale = false; const again = () => { if (covered()) { stale = true; return; } stale = false; status(); render(); }; setInterval(again, 1000); new MutationObserver(() => { if (stale && !covered()) again(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  for (const k of ['subway', 'bus', 'bustrips', 'alerts']) live.addEventListener(k, again);
   return { open, render, status, snap, get view() { return view; } };
 }

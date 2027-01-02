@@ -50,3 +50,14 @@ test('new answers are worked in piece by piece, and the city is the same as if i
   const a = city().live, b = city().live, all = sample(T0, 80).map((u) => trip(u, T0)); a.status.subway = b.status.subway = 'live'; a.apply(all, T0); let n = 0; for (const _ of b.slices(all, T0)) { n++; assert.equal(b.upcoming.length, 0, 'nobody sees half a list of departures'); } assert.ok(n >= Math.floor(all.length / 12) && n > 3, `${n} pieces`);
   assert.deepEqual([...b.trains.keys()].sort(), [...a.trains.keys()].sort()); assert.equal(b.upcoming.length, a.upcoming.length); for (const [id, t] of a.trains) assert.deepEqual(b.trains.get(id).pos, t.pos);
 });
+
+test('what the MTA answers goes to the page in small heaps, complete and in order', async () => {
+  const { heaps, HEAP } = await import('../src/live/feeds.worker.js'), f = { ts: 77, trips: Array.from({ length: 95 }, (_, i) => ({ id: i })), vehicles: Array.from({ length: 1201 }, (_, i) => ({ id: i })), alerts: [] }, got = { trips: [], vehicles: [], alerts: [] }; let last = null;
+  for (const h of heaps(f)) { last = h; if (h.list) { assert.ok(h.list.length <= HEAP[h.k]); got[h.k].push(...h.list); } }
+  assert.deepEqual([last.ts, last.done], [77, true]); assert.deepEqual(got.trips, f.trips); assert.deepEqual(got.vehicles, f.vehicles); assert.equal(got.alerts.length, 0);
+});
+test('a new answer with trains gives every stop its own list of arrivals again', () => {
+  const c = city(), L = c.live, now = L.now(), ids = Object.keys(L.net.stops).filter((k) => L.net.stops[k].r.length).slice(0, 3), trip = (id, t) => ({ id, route: 'A', dir: 'N', stops: ids.map((k, i) => ({ id: k, arr: now + t + i * 60, dep: 0 })) });
+  L.upcoming = [trip('b', 200), trip('a', 100)]; assert.deepEqual(L.arrivals([ids[0]]).map((a) => a.trip.id), ['a', 'b']); assert.equal(L.arrivals([ids[1], ids[2]]).length, 4);
+  L.upcoming = [trip('c', 50)]; assert.deepEqual(L.arrivals([ids[0]]).map((a) => a.trip.id), ['c']);
+});

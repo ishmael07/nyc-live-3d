@@ -7,8 +7,19 @@ import { Fleet, sameTrain, linesOf } from './fleet.js';
 import { follow, near } from './apart.js';
 const AGAIN = [5, 15, 45, 120], KEEP = 90 /* so long a train or bus that is missing from the answers drives on by its last forecast, seconds */;
 
-const breath = () => new Promise((r) => { if (globalThis.scheduler?.yield) globalThis.scheduler.yield().then(r); else setTimeout(r, 0); });
+/** Goes on after the next picture is drawn. scheduler.yield was no pause at all: what waits there comes before the next picture, and ten slices of 4 ms were one of 40. */
+export const breath = () => new Promise((r) => { if (typeof requestAnimationFrame !== 'function' || globalThis.document?.hidden) return void setTimeout(r, 0); let late = setTimeout(r, 120); requestAnimationFrame(() => { clearTimeout(late); late = setTimeout(r, 0); }); });
+// ---- the files are fetched and taken apart by a worker; where there is none (tests, a script that did not load) the page does it itself
+let crew, asked = 0; const wait = new Map();
+function worker() {
+  if (crew !== undefined) return crew; if (typeof Worker === 'undefined' || typeof document === 'undefined') return (crew = null);
+  const lose = () => { crew?.terminate?.(); crew = null; for (const q of wait.values()) q.no(Object.assign(new Error('no worker'), { lost: true })); wait.clear(); };
+  try { crew = new Worker(new URL('./feeds.worker.js', import.meta.url), { type: 'module' }); crew.onerror = lose; } catch { return (crew = null); }
+  crew.onmessage = ({ data: d }) => { const q = wait.get(d.id); if (!q) return; if (d.list) return void (q.f[d.k] = q.f[d.k].length ? q.f[d.k].concat(d.list) : d.list); wait.delete(d.id); if (d.done) { q.f.ts = d.ts; q.ok(q.f); } else q.no(Object.assign(new Error(d.error), { status: d.status })); };
+  return crew;
+}
 async function grab(url, ms = 12000) {
+  const w = worker(); if (w) { const id = ++asked; let t; try { return await new Promise((ok, no) => { wait.set(id, { ok, no, f: { ts: 0, trips: [], vehicles: [], alerts: [] } }); t = setTimeout(() => { wait.delete(id); no(new Error('too late')); }, ms + 5000); w.postMessage({ id, url: new URL(url, location.href).href, ms }); }); } catch (e) { if (!e.lost) throw e; } finally { clearTimeout(t); } }
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try {
     const r = await fetch(url, { signal: c.signal, cache: 'no-store' });
@@ -90,12 +101,12 @@ export class Live extends EventTarget {
   // next departures from a set of parent stations, both directions
   arrivals(ids, limit = 40) {
     const set = new Set(ids), now = this.now(), out = [];
-    for (const u of this.upcoming) for (let i = 0; i < u.stops.length; i++) {
-      const s = u.stops[i]; if (!set.has(s.id)) continue;
+    if (this._byOf !== this.upcoming) { this._byOf = this.upcoming; const by = (this._by = new Map()); for (const u of this.upcoming) for (let i = 0; i < u.stops.length; i++) { const k = u.stops[i].id, l = by.get(k); if (l) l.push(u, i); else by.set(k, [u, i]); } } // who stops where, sorted out once per answer: every sign and every row of the panel asks for it
+    for (const id of set) { const l = this._by.get(id); if (l) for (let q = 0; q < l.length; q += 2) { const u = l[q], i = l[q + 1], s = u.stops[i];
       const t = s.dep || s.arr, a = s.arr || s.dep;
       if (t < now - 15 || i === u.stops.length - 1 && u.stops.length > 1) { if (t < now - 15) continue; }
       out.push({ trip: u, stop: s.id, t: a, dep: t, track: s.track, last: i === u.stops.length - 1, dest: u.stops[u.stops.length - 1].id, away: i });
-    }
+    } }
     return out.sort((a, b) => a.t - b.t).slice(0, limit);
   }
   async pollAlerts() {
@@ -124,7 +135,7 @@ export class Live extends EventTarget {
     if (this._btBusy || (this.busTrips && Date.now() - this.busTrips.at < POLL.busTrips)) return; this._btBusy = true;
     try {
       const f = await grab(FEEDS.busTrips, 30000); const byStop = new Map(), byTrip = new Map();
-      for (const t of f.trips) {
+      let at0 = performance.now(); for (const t of f.trips) { if (performance.now() - at0 > 4) { await breath(); at0 = performance.now(); }
         byTrip.set(t.trip?.tripId, t);
         for (const s of t.stops) { const at = s.arr || s.dep; if (at) { if (!byStop.has(s.stop)) byStop.set(s.stop, []); byStop.get(s.stop).push({ at, t }); } }
       }
