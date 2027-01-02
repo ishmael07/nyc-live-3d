@@ -21,7 +21,7 @@ float scrape(vec2 u, float k){ float f=clamp(1.6-fwidth(u.y)*40.,0.,1.), a=smoot
 /** The roadway: p = metres along and to the left. x: colour, n: relief in the frame of the road, r: roughness. deck 1: slabs on girders with joints, 3: in a tube. */
 void roadway(vec2 p, float w, float lanes, float deck, float flags, out vec3 c, out vec3 n, out float r){
   vec2 q=vWpos.xy*.5, dx=dFdx(q), dy=dFdy(q); vec4 a,m; m_free(q,dx,dy,9.,3.,a,m); vec2 fw=fwidth(p); float big=m_vno(p*vec2(.045,.35),4.), mid=m_vno(p*vec2(.4,1.7),5.), fin=m_vno(p*vec2(2.1,6.3),6.);
-  vec3 g=vec3(1.); m_fine(q,dx,dy,9.,3.7,max(fw.x,fw.y),.8,g,m); c=mix(vec3(.088,.087,.086),vec3(.128,.126,.122),big*.7+mid*.3)*a.rgb*g; r=m.z; n=vec3(m.xy*clamp(1.25-max(fw.x,fw.y)*7.,0.,1.),1.);
+  vec3 g=vec3(1.); m_fine(q,dx,dy,9.,3.7,max(fw.x,fw.y),.8,g,m); c=mix(vec3(.058,.058,.059),vec3(.092,.091,.090),big*.7+mid*.3)*a.rgb*g; r=m.z; n=vec3(m.xy*clamp(1.25-max(fw.x,fw.y)*7.,0.,1.),1.);
   float lw=(w-.7)/max(lanes,1.), x=(p.y+w*.5-.35)/lw, in_=fract(x), e=abs(p.y);
   float tr=exp(-pow((abs(in_-.5)*lw-.82)/.30,2.)); c*=1.-.17*tr*(.6+.8*mid); float oil=exp(-pow((in_-.5)*lw/.34,2.)); c*=1.-.24*oil*smoothstep(.25,.75,fin*.5+big*.5); r=mix(r,.62,oil*.35+tr*.12); // the tyres polish two bands, what drips stays between them
   // patches and sealed cracks
