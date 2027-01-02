@@ -54,3 +54,8 @@ test('the keys by their own clock: a tap between two pictures of a slow computer
     key('keydown', 'ArrowLeft', 1600); on.blur(); assert.equal(read(1700), 0, 'another window has the keys');
   } finally { performance.now = clock; for (const k in was) if (was[k] === undefined) delete globalThis[k]; else globalThis[k] = was[k]; }
 });
+test('S stops the car and then takes it backwards, and W takes it forwards again; the gear goes in once and stays in', () => {
+  for (const n of ['camry', 'huracan', 'tesla', 'truck', 'crown']) for (const mph of [0, 20, 45]) { const c = car(n, mph), H = createHands(); let turns = 0, was = false; const run = (s, w) => { for (let t = 0; t < s; t += STEP) { drive(c, H.step(c, { ...KEYS, ...w }, STEP), STEP, W); if (c.b.back !== was) { was = c.b.back; turns++; } } };
+    run(mph ? 7 : 2, { brake: 1 }); assert.ok(c.b.back && c.b.vx < -1, `${n} from ${mph}: ${c.b.vx.toFixed(2)} m/s`); assert.equal(turns, 1, `${n} from ${mph}`); run(3.5, { gas: 1 }); assert.ok(!c.b.back && c.b.vx > 1, `${n} forwards: ${c.b.vx.toFixed(2)}`); assert.equal(turns, 2); run(6, { brake: 1 }); run(2, {}); assert.ok(!c.b.back || c.b.vx < 0); }
+  const c = car('camry'), H = createHands(); for (let t = 0; t < 2; t += STEP) drive(c, H.step(c, { ...KEYS, brake: 0.7, feet: false }, STEP), STEP, W); assert.ok(c.b.vx < -0.8, 'with a trigger too');
+});

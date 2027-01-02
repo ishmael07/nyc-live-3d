@@ -67,7 +67,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture, forg
   function faces() { for (const s in far) if (!far[s]?.ready) { far[s] = null; for (const M of models.values()) if (M.ready && M.sort === s && (!far[s] || plain(M) < plain(far[s]))) far[s] = M; } }
   function load() {
     if (busy > (low ? 0 : 1)) return; let best = null; for (const M of models.values()) if (M.slot && !M.ready && !M.asked && time > M.wait && (!best || M.near < best.near)) best = M; if (!best) return sharpen(); best.asked = true; busy++; idle = Math.max(idle, time + PAUSE); const f = `walk/cars/${best.name}`, small = low || best.near > FULL * FULL;
-    Promise.all([files.loadModel(`${f}.mdl`), files.loadPicture(renderer, `${f}${small ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8, whole: false })]).then(([m, t]) => { if (best.gone || live !== api) return t.dispose(); best.got = m; best.pic.value = t; best.full = !small; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = best.slot = false; best.wait = time + 60; }).finally(() => { busy--; });
+    Promise.all([files.loadModel(`${f}.mdl`, best.I.doors), files.loadPicture(renderer, `${f}${small ? '.s' : ''}.ktx2`, { srgb: false, aniso: low ? 2 : 8, whole: false })]).then(([m, t]) => { if (best.gone || live !== api) return t.dispose(); best.got = m; best.pic.value = t; best.full = !small; }, (e) => { console.warn('cars:', best.name, e?.message || e); best.asked = best.slot = false; best.wait = time + 60; }).finally(() => { busy--; });
   }
   /** The full picture for the nearest model that has only the small one: it takes its place without a step, as the coarse levels of both are the same. */
   function sharpen() {
@@ -86,7 +86,7 @@ export function createFleet({ group, low, files = { loadModel, loadPicture, forg
     /** What the car one sits in is drawn with: { I: its row in table.js, pic: { value } the picture, a finer one may take its place, lod: the model of the street, more: all that a driver sees of the inside, null while it is on its way (then the street's own has to do), done: nothing more will come }. null as long as there is nothing. */
     inside(name) {
       const M = models.get(name); if (!M?.ready) return null; let R = M.room; if (R) return R; R = M.room = { I: M.I, pic: M.pic, lod: (M.rows[0] || M.rows[1]).lod, more: null, done: false };
-      files.loadModel(`walk/cars/${name}.in.mdl`).then(({ lods }) => { R.more = lods[0]; /* the one car somebody sits in: in full on a phone too, the file is here anyway */ }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
+      files.loadModel(`walk/cars/${name}.in.mdl`, M.I.doors).then(({ lods }) => { R.more = lods[0]; /* the one car somebody sits in: in full on a phone too, the file is here anyway */ }, (e) => console.warn('cars:', name, e?.message || e)).finally(() => { R.done = true; }); return R;
     },
     /** Only the shadow of a car that somebody else draws. */
     shade(o) { const M = models.get(o.hero?.real || modelOf(o.t, o.no)); if (M?.ready) { M.last = M.close = time; M.pull += 1; /* the car one drives is never the one that has to go */ M.sun[0].put(o, 1, false); } }, get renderer() { return renderer; }, set renderer(r) { renderer = r; },
