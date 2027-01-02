@@ -17,3 +17,9 @@ test('a raised carriageway is open only towards one that goes the same way at th
   for (const e of E) for (const [sg, a, b, h] of e.gaps || []) { if (Math.abs(h) > 0.3) continue; /* that road has walls of its own there */ let k = 0; const s = (a + b) / 2; while (k < e.f.length - 1 && e.s[k + 1] < s) k++; const l = e.s[k + 1] - e.s[k], ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, o = (e.w / 2 + 0.3) * sg, u = s - e.s[k], q = [e.x[k] + ux * u - uy * o, e.y[k] + uy * u + ux * o], was = [...q]; tried++; net.bar(q, 0.9); if (Math.abs((q[0] - was[0]) * -uy + (q[1] - was[1]) * ux) > 0.5) across++; }
   t.diagnostic(`${across} of ${tried} push a car aside`); assert.ok(tried > 5 && across === 0, `${across} of ${tried}`);
 });
+
+test('no lip between two points of a ramp, and no dip where the file measured the deck beside it', async () => {
+  const { world } = await import('../scripts/check/world.mjs'), { toLngLat } = await import('../src/geo.js'), L = async (x, y) => (await world(...toLngLat(x, y), { quality: 'low', buses: 0 })).streets.levels;
+  const lip = await L(-1622.8, -5239); let z = lip.at(-1622.9, -5250, 3.5).z; for (let y = -5249.5; y < -5225; y += 0.5) { const n = lip.at(-1622.8, y, z).z; assert.ok(Math.abs(n - z) < 0.06, `a step of ${(n - z).toFixed(2)} m at ${y}`); z = n; }
+  const e = lip.edges.find((q) => q.link && !q.bridge && Math.hypot(q.x[0] + 4391, q.y[0] + 14393) < 1.5); for (let k = 1; k < e.z.length; k++) if (e.s[k] < 200) assert.ok(e.z[k] <= e.z[k - 1] + 0.02, `the ramp at the Verrazzano Bridge climbs again at ${e.s[k].toFixed(0)} m`);
+});

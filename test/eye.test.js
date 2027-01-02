@@ -95,3 +95,9 @@ test('at the foot of the stairs up to the elevated (125 St) the lens does not st
   const { createSight } = await import('../src/walk/eye.js'), none = { around: () => [] }, up = [1811.1, 8436, 4.3, 3], sight = createSight({ streets: none, traffic: () => [], ups: [up] }), E = createEye(), a = Math.atan2(156, 76), p = { x: 1811.2, y: 8438.1, z: 0.15, h: 1.4, lagX: 0, lagY: 0, yaw: a, pitch: 0, D: 4.15 }; let R; for (let i = 0; i < 90; i++) R = E.update(DT, { height: () => 0.15, clear: sight.clear, things: sight.things }, p);
   const b = { x: up[0] + cos(up[2]) * 5.6, y: up[1] + sin(up[2]) * 5.6, h: up[2], l: 11.2, w: 1.95 }; assert.ok(!inBox(b, R.x, R.y, 0.1), `${R.x.toFixed(1)}, ${R.y.toFixed(1)}`); assert.ok(R.gap > 0.6, `${R.gap}`);
 });
+
+test('on a raised road the lens keeps out of the car that has stopped behind him', async () => {
+  const { createEye, carsAt } = await import('../src/walk/eye.js'), e = createEye(), suv = { x: -3.9, y: 0, z: 6.5, h: 0, l: 4.95, w: 1.95, v: 0 }, T = { posts: [], boxes: [], hang: [] };
+  const world = { clear: () => 1, height: () => 6.5, things: () => { carsAt([suv, { x: 0, y: 0, w: 0.5, l: 1 }], T.boxes); return T; } }, o = { x: 0, y: 0, z: 6.5, h: 1.55, lagX: 0, lagY: 0, yaw: 0, pitch: 0, D: 3.2 }; for (let i = 0; i < 240; i++) e.update(1 / 60, world, o);
+  assert.equal(T.boxes.length, 1); assert.ok(T.boxes[0].top > 8 && T.boxes[0].top < 9, 'its roof counts from the height of the road'); const inside = Math.abs(e.R.x - suv.x) < suv.l / 2 && Math.abs(e.R.y - suv.y) < suv.w / 2 && e.R.z < 6.5 + 1.8; assert.ok(!inside, `the lens stands in the car: ${e.R.x.toFixed(2)},${e.R.y.toFixed(2)},${e.R.z.toFixed(2)}`);
+});
