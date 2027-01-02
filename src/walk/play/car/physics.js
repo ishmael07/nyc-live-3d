@@ -61,8 +61,6 @@ const tq = (r) => 0.62 + 0.38 * sin(min(1, max(0.06, r)) * PI * 0.72); // torque
 const TOPS = [0, 0.19, 0.33, 0.49, 0.67, 0.84, 1.04], TOPS4 = [0, 0.3, 0.55, 0.82, 1.06], TOPS1 = [0, 1.06]; // where each gear runs out, share of the top speed
 const HILL = [0, 0], PAUSE = 0.7;
 
-/** The hands on the wheel. Keys only know all or nothing: on a fast road the wheel goes over slowly, at a walk at once, and it comes back quicker than it went. was, want: -1 .. 1, v: m/s. keys: false for a stick or a thumb, which say themselves how far. */
-export function turnTo(was, want, v, dt, keys = true) { const q = clamp((abs(v) - 3) / 24, 0, 1), home = want * was <= 0 || abs(want) < abs(was), rate = (keys ? 6.5 - 4.8 * sqrt(q) : 14 - 7 * q) * (home ? 1.7 : 1) * dt; return was + clamp(want - was, -rate, rate); }
 /** One sixtieth of a second (or less). i: { gas 0..1, brake 0..1, steer -1 (left) .. 1 (right), hand, rev: a driver who means to go back at once, park: the brake is never the way back } ; w: what the street is like. slick 0.1..1: how well the road holds; grip(x, y, z): the same for the place under one wheel, with what it stands on;
  *  ground(x, y, z) -> 'road' | 'walk' | 'grass'; height(x, y, z); slope(c): how steeply a raised road climbs ahead of the car; hill(c, out): how steeply the ground climbs ahead and to the left. */
 export function drive(c, i, dt, w) {

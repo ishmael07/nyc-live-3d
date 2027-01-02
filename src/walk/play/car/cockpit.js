@@ -186,10 +186,14 @@ const TOUCH = /* glsl */ `
 `, ROOM = /* glsl */ `
  { float in_=vCu.y; reflectedLight.indirectDiffuse*=in_*2.6; reflectedLight.indirectDiffuse+=diffuseColor.rgb*(1.-metalnessFactor)*uGlow*(.25+in_)*vec3(.045,.052,.066)*smoothstep(-.9,.5,vCk.x); reflectedLight.indirectSpecular*=cSt==9.?1.:in_*in_*.55+.02; reflectedLight.directDiffuse*=.72; reflectedLight.directSpecular*=.35; if(cSt==2.||cSt==7.||cSt==3.) reflectedLight.indirectSpecular*=.5; }
 `;
+/** Writes the grain and the light of the cabin into the program of a plain material (also for test pages without the light of the city). */
+export function cabinProgram(s, glow) {
+  s.uniforms.uGlow = glow; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit, vCk; varying vec2 vCu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit; vCk=position; vCu=uv;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit, vCk; varying vec2 vCu; uniform float uGlow;').replace('#include <roughnessmap_fragment>', `float roughnessFactor=vKit.x;\n${TOUCH}`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <normal_fragment_maps>', BUMP).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow*.30;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${ROOM}`);
+}
 /** One program for all of the cabin. */
 export function cabinMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.userData.hill = 'tilt'; /*hill:tilt*/ m.onBeforeCompile = (s) => { s.uniforms.uGlow = GLOW; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kit; varying vec3 vKit, vCk; varying vec2 vCu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit=kit; vCk=position; vCu=uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKit, vCk; varying vec2 vCu; uniform float uGlow;').replace('#include <roughnessmap_fragment>', `float roughnessFactor=vKit.x;\n${TOUCH}`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.y;').replace('#include <normal_fragment_maps>', BUMP).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vColor.rgb*vKit.z*uGlow*.30;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${ROOM}`); };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.userData.hill = 'tilt'; /*hill:tilt*/ m.onBeforeCompile = (s) => cabinProgram(s, GLOW);
   m.customProgramCacheKey = () => 'cockpit'; return shade(m, { wet: 0, up: false });
 }
 /** Glass with a picture that shines behind it. */

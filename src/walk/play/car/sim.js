@@ -35,6 +35,7 @@ export function createSim({ streets, traffic, solids = null, icons = null, folks
   function move(c, i, dt, o = {}) {
     const b = body(c), v = hypot(b.vx, b.vy), n = max(1, Math.round(dt / STEP), ceil((v * dt) / 0.25)), h = dt / n; road(weather?.() || null); least = o.least || 0; c.z ??= 0; cz = c.z; stay = c.lv ?? -1; deck = c.lv === undefined ? 0 : c.lv >= 0 ? 1 : -1; const half = (c.len || c.l) / 2; boxesAt(c.x, c.y); around(c, half + 9 + v * dt); c.rub = 0;
     for (let s = 0; s < n; s++) {
+      i.each?.(c, h); /* the hands move at the pace of the car, not of the pictures (hands.js) */
       drive(c, i, h, W); cz = c.z; const w = walls(c, touch); if (w) { c.rub = max(c.rub, w.rub); if (w.speed > 0.7) { const d = hurt(c, w, b.K.tough); mark(c, d.side, w, w.speed); tell(c, null, 'wall', w, d.side, d.lost); } else if (w.rub > 2) { const d = hurt(c, w, b.K.tough); mark(c, d.side, w, 0); } }
       for (let q = 0; q < near.length; q++) {
         let t = near[q]; const dx = t.x - c.x, dy = t.y - c.y; if (dx * dx + dy * dy > 90 || !overlap(c, t)) continue; if (!t.fixed && !t.b && !traffic.extra.includes(t)) near[q] = t = free(t); const fixed = !!t.fixed, k = cars(c, t, fixed); if (!k) continue; pushed(t); c.rub = max(c.rub, k.rub * 0.8); if (k.speed <= 0.4) continue;

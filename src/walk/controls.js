@@ -6,8 +6,11 @@ export function createControls(root) {
   const MAP = { KeyE: 'use', KeyF: 'use', Enter: 'use', Space: 'jump', KeyV: 'view', KeyN: 'sound', KeyC: 'view', KeyM: 'map', KeyP: 'phone', KeyT: 'phone', KeyH: 'hail', Escape: 'back', KeyR: 'radio', KeyB: 'bag', KeyG: 'drop', KeyL: 'lights', KeyX: 'shove', KeyQ: 'talk', KeyJ: 'jobs', Comma: 'sigl', Period: 'sigr' }, HELD = { jump: ['Space'], hail: ['KeyH'], run: ['ShiftLeft', 'ShiftRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], back: ['KeyC'] }, thumbs = new Set();
   /** Does this key belong to what has the focus? Everything typed does; a switch or slider only needs the arrows, Space and Enter; a button Enter, and in the phone Space too. */
   const theirs = (e) => { const t = e.target, n = t?.tagName || ''; if (n === 'INPUT' && /^(checkbox|range)$/.test(t.type)) return !/^(Key[WASDMPT]|Escape|Shift)/.test(e.code); if (/^(INPUT|TEXTAREA|SELECT)$/.test(n)) return true; return (e.code === 'Enter' && !!t?.closest?.('button,a')) || (e.code === 'Space' && !!t?.closest?.('button,a') && !!t.closest('.wk-phone')); };
-  const kd = (e) => { if (!on || theirs(e) || e.metaKey || e.ctrlKey || e.altKey) return; if (st.grab?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; } /* a talk or a shop has the keys */ if (/^(Key[WASDEFVCMPTHRNBGLXQJ]|Digit|Arrow|Space|Shift|Escape|Enter)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } if (!e.repeat) { keys.add(e.code); if (MAP[e.code]) tap(MAP[e.code]); } };
-  const ku = (e) => { keys.delete(e.code); }, blur = () => { keys.clear(); thumbs.clear(); stick = look = null; st.mx = st.my = gx = gy = sx = sy = 0; sift.reset(); };
+  /** How long the keys one drives with were really down since the picture before, by the clock of the keys themselves: on a slow computer a short tap falls between two pictures, and a long one would count as a whole one. */
+  const DRIVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']), down = new Map(), spent = new Map(), shares = new Map(); let asked = 0; const lift = (k, t) => { const a = down.get(k); if (a === undefined) return; down.delete(k); spent.set(k, (spent.get(k) || 0) + Math.max(4, (t || performance.now()) - Math.max(a, asked))); };
+  const sharing = () => { const t = performance.now(), d = Math.max(1, t - asked); for (const k of DRIVE) { const a = down.get(k), ms = (spent.get(k) || 0) + (a === undefined ? 0 : Math.max(0, t - Math.max(a, asked))); shares.set(k, Math.min(1, ms / d)); } spent.clear(); asked = t; };
+  const kd = (e) => { if (!on || theirs(e) || e.metaKey || e.ctrlKey || e.altKey) return; if (st.grab?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; } /* a talk or a shop has the keys */ if (/^(Key[WASDEFVCMPTHRNBGLXQJ]|Digit|Arrow|Space|Shift|Escape|Enter)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } if (!e.repeat) { keys.add(e.code); if (DRIVE.has(e.code)) { const t = e.timeStamp || performance.now(); if (!down.has(e.code)) down.set(e.code, t); } if (MAP[e.code]) tap(MAP[e.code]); } };
+  const ku = (e) => { keys.delete(e.code); lift(e.code, e.timeStamp); }, blur = () => { keys.clear(); down.clear(); spent.clear(); thumbs.clear(); stick = look = null; st.mx = st.my = gx = gy = sx = sy = 0; sift.reset(); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('blur', blur);
   const pad = document.createElement('div'); pad.className = 'wk-stick'; pad.innerHTML = '<i></i>'; pad.hidden = true; root.append(pad); const nub = pad.firstChild;
   root.addEventListener('pointerdown', (e) => {
@@ -36,7 +39,7 @@ export function createControls(root) {
   return {
     st, press, set(v) { on = v; blur(); press.clear(); if (!v && document.pointerLockElement === root) document.exitPointerLock?.(); }, free() { if (document.pointerLockElement === root) document.exitPointerLock?.(); },
     /** What the player asks for in this frame: move x (right), y (ahead), run, look dx, dy. */
-    read(out, dt) { fade(dt);
+    read(out, dt) { fade(dt); sharing();
       let x = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), y = (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0), run = has('ShiftLeft', 'ShiftRight'), soft = 0; if (!x && !y && stick) { thumb(st.mx, st.my, A); x = A[0]; y = A[1]; soft = Math.hypot(x, y); run = !!autorun; }
       if (gx || gy) { const k = 1 - Math.exp(-dt / GLIDE); st.dx += gx * GLIDE * k; st.dy += gy * GLIDE * k; gx *= 1 - k; gy *= 1 - k; if (Math.abs(gx) + Math.abs(gy) < 0.02) gx = gy = 0; }
       const g = joined(); if (g) { thumb(g.axes[0] || 0, g.axes[1] || 0, A); if (A[0] || A[1]) { x = A[0]; y = -A[1]; soft = Math.hypot(x, y); if (g.buttons[10]?.pressed) sprint = true; if (soft < 0.6) sprint = false; run ||= sprint; } else sprint = false; /* pressing the stick once runs on until it is let go */ thumb(g.axes[2] || 0, g.axes[3] || 0, A); const r = Math.hypot(A[0], A[1]); rim = r > 0.95 ? rim + dt : 0; const w = r ? (sweep(r, rim) / r) * settings.get('thumb') : 0, k = 1 - Math.exp(-dt / 0.03); sx += (A[0] * w - sx) * k; sy += (A[1] * w * 0.69 - sy) * k; if (!r && Math.abs(sx) + Math.abs(sy) < 1e-3) sx = sy = 0; st.dx += sx * dt; st.dy += sy * dt; PAD.forEach((n, i) => { const d = !!g.buttons[i]?.pressed; if (d && !gp[i] && n) tap(n); gp[i] = d; }); }
@@ -44,6 +47,8 @@ export function createControls(root) {
     },
     take(n) { return press.delete(n); }, tap,
     /** Is it down right now? run, jump, hail, up, down, left, right, back, or the name of a button for the thumb (play/ui.js pads). */
+    /** The same as held() for up, down, left and right, as a share of the time since the picture before: 0 .. 1. */
+    part(n) { if (thumbs.has(n)) return 1; let v = 0; for (const k of HELD[n] || []) v = Math.max(v, shares.get(k) || 0); return v; },
     held(n) { return thumbs.has(n) || (HELD[n] ? has(...HELD[n]) : false); }, hold(n, v) { if (v) thumbs.add(n); else thumbs.delete(n); }, lock() { if (on && !st.touch && !document.pointerLockElement) grab(); },
   };
 }

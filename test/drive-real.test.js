@@ -2,7 +2,7 @@
 import './lib/hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, body, drive, made, slick, turnTo, STEP } from '../src/walk/play/car/physics.js';
+import { KINDS, body, drive, made, slick, STEP } from '../src/walk/play/car/physics.js';
 import { MODELS } from '../src/walk/cars/models.js';
 import { carOf } from '../src/walk/cars/kinds.js';
 
@@ -32,8 +32,4 @@ test('the brake is the way back only for who asks for it: let go and pressed aga
 test('off the gas the engine holds back, gears change one after the other with a short dip', () => {
   const c = car('camry', 50); for (let k = 0; k < 120; k++) drive(c, {}, STEP, DRY); const lost = 50 * MPH - c.v; assert.ok(lost > 1 && lost < 2.6, `${lost.toFixed(2)} m/s in two seconds`); const e = car('tesla', 30); for (let k = 0; k < 120; k++) drive(e, {}, STEP, DRY); assert.ok(30 * MPH - e.v > 2.8, 'an electric one brakes with its motor');
   const a = car('camry'); let g = 1, dips = 0, was = 0; for (let k = 0; k < 600; k++) { const v = a.v; drive(a, { gas: 1 }, STEP, DRY); const n = a.b.gear; assert.ok(n - g <= 1 && n >= g); if (n > g) dips++; g = n; if (k > 30) { assert.ok(a.v > v - 1e-6, 'never slower on full gas'); } was = a.v; } assert.ok(dips >= 2 && was > 26);
-});
-test('keys turn the wheel at once at a walk and calmly on a fast road', () => {
-  const go = (v) => { let s = 0, t = 0; while (s > -0.99 && t < 200) { s = turnTo(s, -1, v, STEP); t++; } return t / 60; }; assert.ok(go(2) < 0.2); assert.ok(go(27) > 0.45 && go(27) < 0.8); let s = -1, t = 0; while (s < 0) { s = turnTo(s, 0, 27, STEP); t++; } assert.ok(t / 60 < go(27), 'back quicker than it went'); assert.equal(turnTo(0.4, 0.4, 20, STEP), 0.4);
-  const c = car('camry', 60); let q = 0; for (let k = 0; k < 9; k++) { q = turnTo(q, -1, c.v, STEP); drive(c, { gas: 0.3, steer: q }, STEP, DRY); } const ay = Math.abs(c.b.yr * c.v) / G; for (let k = 0; k < 90; k++) { q = turnTo(q, 0, c.v, STEP); drive(c, { gas: 0.3, steer: q }, STEP, DRY); } assert.ok(ay < 0.5, `a tap at sixty: ${ay.toFixed(2)} g`); assert.ok(c.h > 0.01 && c.h < 0.16, `turns it by ${c.h.toFixed(3)}`); assert.ok(Math.abs(c.b.yr) < 0.02, 'and then it goes straight on');
 });
