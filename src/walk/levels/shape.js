@@ -43,9 +43,21 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
-  if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; const T = stations(e, a, b, near ? 8 : 26); let i = 0;
+  if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; if (e.padTo) wedge(out.road, e, a, b, near || low); const T = stations(e, a, b, near ? 8 : 26); let i = 0;
   while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) (e.street ? street : open)(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
+}
+/** The paved wedge between a ramp and the road it leaves or joins (gore.js), painted with chevrons: three rows of corners, the edge of the ramp, the middle, the edge of the other road. At its wide end a wall across it and a crash cushion before that. */
+function wedge(M, e, a, b, near) {
+  const w = e.w / 2, spot = (k, t) => { const l = e.s[k + 1] - e.s[k] || 1, x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t; return { x, y, z: high(e, k, t, x, y), ux: (e.x[k + 1] - e.x[k]) / l, uy: (e.y[k + 1] - e.y[k]) / l, s: e.s[k] + l * t }; }, T = stations(e, a, b, near ? 8 : 26); // the same places as the deck, so that no slit opens between the two in a bend
+  for (let i = 0; i < T.length - 1; i++) {
+    const k = T[i].k, sg = e.padTo[k]; if (!sg) continue; M.kind(K.ROAD, 0, (e.f[k] & 7) === PIERS ? 1 : 2, e.parts < 0 ? 128 : 64); const row = []; for (const q of [T[i], T[i + 1]]) { const t = min(1, max(0, (q.s - e.s[k]) / (e.s[k + 1] - e.s[k] || 1))), p = e.pad[k * 4] + (e.pad[k * 4 + 1] - e.pad[k * 4]) * t, dz = e.pad[k * 4 + 2] + (e.pad[k * 4 + 3] - e.pad[k * 4 + 2]) * t, ext = [60, 0, atan2(q.uy, q.ux), q.far ?? 200]; for (const [o, v, h] of [[w - 0.02, 0, 0.008], [w + p / 2, p / 2, dz / 2 + 0.008], [w + p, 0, dz + 0.008], [w + p + 0.5, 0.6, dz - 0.03]]) row.push(M.v(q.x - q.uy * o * sg, q.y + q.ux * o * sg, q.z + h, 0, 0, 1, q.s, v, ext)); } // the last one lies under the other road
+    for (const j of [0, 1, 2]) { const [A, B, C, D2] = [row[j], row[4 + j], row[5 + j], row[1 + j]]; if (sg > 0) M.i.push(A, B, C, A, C, D2); else M.i.push(A, C, B, A, D2, C); }
+  }
+  for (const [s, sg, wide, part, long] of e.noses || []) {
+    if (s < a - 0.01 || s >= b - 0.01) continue; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < s - 0.05) k++; const q = spot(k, min(1, max(0, (s - e.s[k]) / (e.s[k + 1] - e.s[k] || 1)))), m = (w + wide / 2) * sg, x = q.x - q.uy * m, y = q.y + q.ux * m, ext = X(q), top = (e.f[k] & 7) === CUT ? max(0.86, -q.z + 0.92) : 0.86, at = (d) => [x - q.ux * part * d, y - q.uy * part * d];
+    M.kind(K.CONC, 6, 2, 0); M.box(...at(-0.22), q.z - 0.12 - Math.abs(e.padTo[k] ? e.pad[k * 4 + 3] : e.pad[max(0, k - 1) * 4 + 3]), q.z + top, 0.22, wide / 2 + 0.3, q.ux, q.uy, ext, 'abcdt'); if (!near || long < 1.2) continue; /* where a ramp joins nobody comes from the front */ M.kind(K.RAIL, 0, 0, 0); const N = Math.max(1, Math.floor((long - 0.3) / 1.04)); for (let i = 0; i < N; i++) M.box(...at(0.6 + i * 1.04), q.z + 0.12, q.z + 0.84 - i * 0.03, 0.47, 0.4 - i * 0.03, q.ux, q.uy, ext, 'abcdt'); M.kind(K.CONC, 9, 9, 0); M.box(...at(0.2 + N * 1.04), q.z + 0.1, q.z + 0.92, 0.07, 0.36, q.ux, q.uy, ext, 'abcdt');
+  }
 }
 /** Street lamps on the parapets: a pole every 46 m, an arm over the road, a flat head. M.lights, when there is one, takes the light for the ground (lamps.js). */
 function poles(M, e, T, sd, t, near) {

@@ -1,0 +1,40 @@
+// Where a ramp leaves a highway or joins it, the two part at a small angle, and the wedge between them (the gore) belonged to nobody: one saw grass and water through it, and the walls of both began where they still stood in each other.
+// The ramp paves the wedge now, as far as the other road, up to a nose three metres wide: a wall across it with a crash cushion before it, and only from there on does each have its own barrier. No browser and no three.js in here.
+import { PIERS, CUT, CUSHION } from './net.js';
+const { min, max, abs, hypot } = Math;
+export const WIDE = 2.9; export { CUSHION }; // metres between the two at the nose
+const open = (e) => e.hw && !e.ghost && !e.street && !e.drawn && !e.hall && !e.bridge && !e.flat, solid = (e, k) => { const t = e.f[k] & 7; return t >= PIERS && t <= CUT; };
+/** New corners at these places along an edge. */
+function cut(e, at) {
+  const S = [...at].filter((s) => s > 0.3 && s < e.len - 0.3).sort((a, b) => a - b), add = []; let k = 0; for (const s of S) { while (k < e.f.length - 1 && e.s[k + 1] < s) k++; if (s - e.s[k] < 0.3 || e.s[k + 1] - s < 0.3 || (add.length && s - add[add.length - 1][1] < 0.3)) continue; add.push([k, s]); } if (!add.length) return;
+  const n = e.x.length + add.length, N = (A, T = Float32Array) => A && new T(n), o = { x: N(e.x), y: N(e.y), z: N(e.z), s: N(e.s) }; if (e.Z) o.Z = N(e.Z); const f = new Uint8Array(n - 1), span = e.span ? new Uint8Array(n - 1) : null, mid = new Uint8Array(n); let j = 0, a = 0;
+  for (let i = 0; i < e.x.length; i++) { for (const q in o) o[q][j] = e[q][i]; mid[j] = e.mid?.[i] || 0; if (i < e.f.length) { f[j] = e.f[i]; if (span) span[j] = e.span[i]; } j++; for (; a < add.length && add[a][0] === i; a++, j++) { const t = (add[a][1] - e.s[i]) / (e.s[i + 1] - e.s[i]); for (const q in o) o[q][j] = e[q][i] + (e[q][i + 1] - e[q][i]) * t; f[j] = e.f[i]; if (span) span[j] = e.span[i]; } }
+  Object.assign(e, o, { f, mid }); if (span) e.span = span;
+}
+/** Would the cushion stand in the lanes of a third road? */
+function blocked(e, [s, g, , , , long], sg, near) {
+  for (const d of [0, long / 2, long]) { const u = s - d; let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < u) k++; const l = e.s[k + 1] - e.s[k] || 1, t = (u - e.s[k]) / l, ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, o = (e.w / 2 + g / 2) * sg, x = e.x[k] + ux * l * t - uy * o, y = e.y[k] + uy * l * t + ux * o, z = e.z[k] + (e.z[k + 1] - e.z[k]) * t;
+    for (const q of near) { if (x < q.x0 - q.w || x > q.x1 + q.w || y < q.y0 - q.w || y > q.y1 + q.w) continue; for (let j = 0; j < q.f.length; j++) { const m = q.s[j + 1] - q.s[j] || 1, vx = (q.x[j + 1] - q.x[j]) / m, vy = (q.y[j + 1] - q.y[j]) / m, X = x - q.x[j], Y = y - q.y[j], on = X * vx + Y * vy; if (on < 0 || on > m || abs(Y * vx - X * vy) > q.w / 2 + (d ? -0.3 : 0)) continue; if (abs(q.z[j] + ((q.z[j + 1] - q.z[j]) * on) / m - z) < 1.3) return true; } } } return false;
+}
+/** Paves every wedge. Gives each ramp `pad` ([width at the start, at the end, how much higher the other road lies there, at the end] for every piece), `padTo` (1: to its left, -1: to its right) and `noses` ([s, side, width, 1: the roads part in the direction of the traffic or -1: they meet, how long the cushion is: as far as there is room for it between the two]). */
+export async function gores(E, pause = null) {
+  const jobs = [], marks = new Map(), mark = (e, s) => { let m = marks.get(e); if (!m) marks.set(e, (m = new Set())); m.add(s); }; let c = 0; const all = E.filter(open);
+  for (const e of all) { if (!e.link) continue; if (pause && !(++c & 31)) await pause(); const near = all.filter((q) => q !== e && q.x0 < e.x1 + 12 && q.x1 > e.x0 - 12 && q.y0 < e.y1 + 12 && q.y1 > e.y0 - 12); if (!near.length) continue; const main = near.filter((q) => !(q.link && (q.w < e.w || (q.w === e.w && q.i > e.i))));
+    for (const end of [0, 1]) for (const sg of [1, -1]) {
+      const run = []; let met = false, tip = null, nose = null, k = end ? e.f.length - 1 : 0; const far = min(260, e.len - 0.6);
+      for (let u = 0.3; u < far; u += 2) {
+        const s = end ? e.len - u : u; while (k > 0 && e.s[k] > s) k--; while (k < e.f.length - 1 && e.s[k + 1] < s) k++; if (!solid(e, k)) { if (run.length) break; if (u > 60) break; continue; }
+        const l = e.s[k + 1] - e.s[k] || 1, t = (s - e.s[k]) / l, ux = (e.x[k + 1] - e.x[k]) / l, uy = (e.y[k + 1] - e.y[k]) / l, o = (e.w / 2) * sg, x = e.x[k] + ux * l * t - uy * o, y = e.y[k] + uy * l * t + ux * o, z = e.z[k] + (e.z[k + 1] - e.z[k]) * t; let g = 1e9, to = null, toS = 0, dz = 0, turn = 1;
+        for (const q of main) { if (x < q.x0 - q.w || x > q.x1 + q.w || y < q.y0 - q.w || y > q.y1 + q.w) continue; for (let j = 0; j < q.f.length; j++) { if (!solid(q, j)) continue; const d = q.s[j + 1] - q.s[j] || 1, vx = (q.x[j + 1] - q.x[j]) / d, vy = (q.y[j + 1] - q.y[j]) / d, way = vx * ux + vy * uy; if ((e.one && q.one ? way : abs(way)) < 0.78) continue; const X = x - q.x[j], Y = y - q.y[j], on = X * vx + Y * vy; if (on < -0.3 || on > d + 0.3) continue; const off = Y * vx - X * vy /* to the left of its middle */, side = -off * (way > 0 ? 1 : -1) * sg /* > 0: it lies on this side of the ramp */, gap = side - q.w / 2; if (gap > WIDE + 1.2 || side < -q.w / 2 || gap >= g) continue; const h = q.z[j] + ((q.z[j + 1] - q.z[j]) * max(0, min(d, on))) / d - z; if (abs(h) > 0.12 + 0.08 * max(0, gap)) continue; /* roads at different heights keep a barrier between them */ g = gap; to = q; toS = q.s[j] + on; dz = h; turn = way > 0 ? 1 : -1; } }
+        if (!to) { if (run.length) break; if (u > 60) break; continue; } if (g < 0.35) met = true; if (!met) break; if (g < 0.02) { if (run.length > 3) break; run.length = 0; tip = [s, 0, dz, to, toS, 0, turn]; continue; } const p = [s, min(g, WIDE), dz, to, toS, 0, turn]; if (tip && !run.length && abs(tip[0] - s) < 2.1) run.push(tip); /* paved from the place where the two still touch */ run.push(p); if (g >= WIDE) { nose = p; break; }
+      }
+      if (run.length < 2) continue; if (!nose && run[run.length - 1][1] > 0.95) nose = run[run.length - 1]; /* they part in height before they part in width */ if (nose && nose[1] < WIDE && (nose[0] < 3 || nose[0] > e.len - 3)) { gores.cut = (gores.cut || 0) + 1; nose = null; } /* the ramp goes on as another piece */ if (nose && !end) { const p = run.find((q) => q[1] > 1.05) || nose; nose[5] = max(0, min(CUSHION, nose[0] - p[0])); if (blocked(e, nose, sg, near.filter((q) => q !== nose[3]))) nose = null; } jobs.push({ e, sg, run, nose, end }); run.forEach((p, i) => { if (!(i & 1) || p === nose) mark(e, p[0]); }); mark(e, run[run.length - 1][0]); if (nose) mark(nose[3], nose[4]); mark(run[0][3], run[0][4]);
+    } }
+  for (const [e, m] of marks) cut(e, m);
+  for (const { e, sg, run, nose, end } of jobs) {
+    const n = e.f.length, P = (e.pad ||= new Float32Array(n * 4)), to = (e.padTo ||= new Int8Array(n)), R = run.slice().sort((a, b) => a[0] - b[0]), s0 = R[0][0], s1 = R[R.length - 1][0], val = (s, j) => { let i = 0; while (i < R.length - 2 && R[i + 1][0] < s) i++; const a = R[i], b = R[i + 1], t = max(0, min(1, (s - a[0]) / (b[0] - a[0] || 1))); return a[j] + (b[j] - a[j]) * t; };
+    for (let k = 0; k < n; k++) { const m = (e.s[k] + e.s[k + 1]) / 2; if (m < s0 || m > s1 || to[k]) continue; to[k] = sg; P[k * 4] = val(e.s[k], 1); P[k * 4 + 1] = val(e.s[k + 1], 1); P[k * 4 + 2] = val(e.s[k], 2); P[k * 4 + 3] = val(e.s[k + 1], 2); const at = sg > 0 ? 3 : 5; e.f[k] = (e.f[k] & ~(3 << at)) | (2 << at); }
+    for (let i = 0; i + 1 < run.length; i++) { const [, , , q, a, , turn] = run[i], [, , , q2, b] = run[i + 1]; if (q !== q2) continue; const at = sg * turn > 0 ? 5 : 3, lo = min(a, b), hi = max(a, b); for (let k = 0; k < q.f.length; k++) if (min(hi, q.s[k + 1]) - max(lo, q.s[k]) > 0.5 * min(hi - lo, q.s[k + 1] - q.s[k])) q.f[k] = (q.f[k] & ~(3 << at)) | (2 << at); } // no barrier of the other road along the wedge either
+    const part = (end ? -1 : 1); /* a ramp that begins beside the other road leaves it */ if (nose) (e.noses ||= []).push([nose[0], sg, nose[1], part, nose[5] || 0]); e.parts = part;
+  } return jobs;
+}
