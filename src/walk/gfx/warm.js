@@ -21,24 +21,26 @@ export function createWarm({ now = () => performance.now() } = {}) {
     r.outputColorSpace = was; r.toneMapping = tone;
   }
   const settle = () => { for (const e of waiting) if (e.p.isReady() || now() - e.t > LATE) { e.ok = true; if (e.more) api.news = true; waiting.delete(e); } };
+  /** A thing can be taken away while it waits for its turn (a bigger row of trees takes the place of a smaller one): its corners are gone then, and a program asked for with what is left is another one that no card can build. Whoever wears the material next asks again. */
+  const whole = (o) => !!o.geometry?.attributes?.position, left = (L) => { for (let i = L.length - 1; i >= 0; i--) { const q = L[i]; if (q.whole && !whole(q.o)) { L.splice(i, 1); if (q.a.get(q.k) === q.e) q.a.delete(q.k); } } };
   const api = {
     /** The programs that make the picture itself. Nothing can be shown before they are there. passes: [mesh that wears it, material, straight to the screen?] */
     passes(r, scene, cam, mesh, mats, last) { if (core || !can(r)) return; core = []; const was = mesh.material; for (const m of mats) { const e = { p: null, ok: false, t: 0 }; core.push(e); mesh.material = m; ask(r, scene, cam, [{ o: mesh, m, e }], m !== last); } mesh.material = was; },
     /** Every thing of a scene, before a picture: is its program there? */
     see(o) {
       const m = o.material; if (!able || !m || fine.get(o) === m) return; const k = kind(o); let all = true; const L = Array.isArray(m) ? m : ((one[0] = m), one);
-      for (const q of L) { let a = seen.get(q); if (!a) seen.set(q, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0 })); list.push({ o, m: q, e }); all = false; } else if (!e.ok) all = false; }
+      for (const q of L) { let a = seen.get(q); if (!a) seen.set(q, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0 })); list.push({ o, m: q, e, a, k, whole: whole(o) }); all = false; } else if (!e.ok) all = false; }
       if (all) fine.set(o, m); else held.push(o);
     },
     /** Has this thing been drawn with the dress it wears? Whoever takes the place of something else asks: until then the other one stays. */
     done: (o) => !able || fine.get(o) === o.material,
     /** A program that is not the thing's own dress: its shadow, a shower over the finished picture, what windows mirror of it. True when it can be drawn without making anybody wait; asked for with the next hold() when nobody has yet. scene: whose lights it knows; linear: false for what goes straight to the screen. */
     extra(o, m, scene, linear = true) {
-      if (!able) return true; const k = kind(o); let a = extra.get(m); if (!a) extra.set(m, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0, more: true })); soon.push({ o, m, e, scene, linear }); } return e.ok;
+      if (!able) return true; const k = kind(o); let a = extra.get(m); if (!a) extra.set(m, (a = new Map())); let e = a.get(k); if (!e) { a.set(k, (e = { p: null, ok: false, t: 0, more: true })); soon.push({ o, m, e, scene, linear, a, k, whole: whole(o) }); } return e.ok;
     }, /** The same for whoever makes a material of his own and will need it later (a rare thing, a pass of another file): its program is built with the first ones. o: a mesh of the kind that will wear it. */ name(o, m, scene, linear = true) { if (able === null) named.push([o, m, scene, linear]); else api.extra(o, m, scene, linear); }, /** Some of these have come: shadows that were left out can be drawn now. */ news: false,
     /** After all of a scene were seen: asks for what is new, for about ms and the rest in the next pictures, and takes out of this picture what is not ready. */
     hold(r, scene, cam, ms = MS) {
-      if (!can(r)) return 0; const end = now() + ms; for (const q of list.splice(0)) { q.scene = scene; later.push(q); } for (let i = 0; i < later.length; ) { if (later[i].scene !== scene) { i++; continue; } const L = later.splice(i, FEW), rest = L.filter((q) => q.scene !== scene); ask(r, scene, cam, L.filter((q) => q.scene === scene)); later.splice(i, 0, ...rest); if (now() >= end) break; } while (soon.length) { const q = soon[0], L = []; for (let i = 0; i < soon.length; ) if (soon[i].scene === q.scene && soon[i].linear === q.linear) L.push(...soon.splice(i, 1)); else i++; if (!q.linear) r.setRenderTarget(null); ask(r, q.scene, cam, L, q.linear); } if (waiting.size) settle(); let n = 0;
+      if (!can(r)) return 0; const end = now() + ms; for (const q of list.splice(0)) { q.scene = scene; later.push(q); } left(later); left(soon); for (let i = 0; i < later.length; ) { if (later[i].scene !== scene) { i++; continue; } const L = later.splice(i, FEW), rest = L.filter((q) => q.scene !== scene); ask(r, scene, cam, L.filter((q) => q.scene === scene)); later.splice(i, 0, ...rest); if (now() >= end) break; } while (soon.length) { const q = soon[0], L = []; for (let i = 0; i < soon.length; ) if (soon[i].scene === q.scene && soon[i].linear === q.linear) L.push(...soon.splice(i, 1)); else i++; if (!q.linear) r.setRenderTarget(null); ask(r, q.scene, cam, L, q.linear); } if (waiting.size) settle(); let n = 0;
       for (const o of held) { const m = o.material, k = kind(o); if ((Array.isArray(m) ? m : [m]).every((q) => seen.get(q)?.get(k)?.ok)) continue; o.userData.warm = o.layers.mask; o.layers.mask = 0; out.push(o); n++; } held.length = 0; return (api.left = n);
     },
     release() { for (const o of out) { o.layers.mask = o.userData.warm; delete o.userData.warm; } out.length = 0; },

@@ -41,3 +41,8 @@ test('the car one gets into takes the place of the simple one only once the card
   const { createHeroes } = await import('../src/walk/play/car/hero.js'), { TYPES } = await import('../src/walk/cars/models.js').catch(() => ({})); let ready = false; const H = createHeroes({ group: new THREE.Group(), low: false, shown: () => ready }), c = { t: 0, no: 3, x: 0, y: 0, z: 0, h: 0, v: 0, l: 4.8, len: 4.8, w: 1.85, col: new THREE.Color(0.3, 0.3, 0.3), look: 0, roll: 0, steer: 0, dip: 0, lean: 0, brake: 0, on: 0, hire: 0, sig: 0, r: 0.33, hits: [] }; void TYPES;
   H.show(c, { keep: true }); const at = { x: 0, y: 0 }; H.update(at, false, 0.016); assert.ok(c.hero); assert.equal(c.own, false, 'both would be missing'); ready = true; H.update(at, false, 0.016); assert.equal(c.own, true);
 });
+test('a thing taken away while it waits for its turn is not asked for: what is left of it makes a program no card can build', () => {
+  const w = createWarm(), r = fake(), s = new THREE.Scene(), m = mat(), full = () => { const q = mesh(m); q.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return q; }, a = full(), b = full();
+  s.add(a); w.begin(r); w.see(a); s.remove(a); a.geometry.deleteAttribute('position'); w.hold(r, s, null); w.release(); assert.equal(r.all.length, 0, 'asked for with nothing on');
+  s.add(b); assert.equal(picture(w, r, s).length, 0); assert.equal(r.all.length, 1, 'the next one asks again'); r.finish(); assert.deepEqual(picture(w, r, s), [b]);
+});
