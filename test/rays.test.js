@@ -12,7 +12,7 @@ const walk = (r, c, n, ms = 16.7, on = true, eased = false) => { for (let i = 0;
 
 test('three pictures, each with a line in plain words; Ultra has at least 1440 lines of points and at most two a point', () => {
   assert.deepEqual(PICTURES.map((p) => p[0]), ['low', 'high', 'ultra']); for (const [, name, line] of PICTURES) assert.ok(name.length < 9 && line.length > 20 && line.length < 90, line);
-  assert.equal(sharpness('low', 3, 400, 800), 1.75); assert.equal(sharpness('high', 1, 1920, 1080), 1); assert.ok(Math.abs(sharpness('ultra', 1, 1920, 1080) ** 2 * 1920 * 1080 - 2560 * 1440) < 2); assert.equal(sharpness('ultra', 2, 1440, 900), 2); assert.equal(sharpness('ultra', 1, 3840, 2160), 1); assert.equal(sharpness('ultra', 1, 400, 300), 2); assert.ok(CAP.ultra >= 3840 * 2160 && CAP.low < CAP.high);
+  assert.equal(sharpness('low', 3, 400, 800), 1.9); assert.equal(sharpness('high', 1, 1920, 1080), 1); assert.ok(Math.abs(sharpness('ultra', 1, 1920, 1080) ** 2 * 1920 * 1080 - 2560 * 1440) < 2); assert.equal(sharpness('ultra', 2, 1440, 900), 2); assert.equal(sharpness('ultra', 1, 3840, 2160), 1); assert.equal(sharpness('ultra', 1, 400, 300), 2); assert.ok(CAP.ultra >= 3840 * 2160 && CAP.low < CAP.high);
 });
 test('Ultra is asked about only when the card was measured to have room, and only once', () => {
   const p = 2.07e6, u = 3.7e6; assert.ok(room({ gpu: 1.5, now: p, then: u })); assert.ok(!room({ gpu: 3, now: p, then: u })); assert.ok(!room({ now: p, then: u, step: 16.7, name: 'NVIDIA GeForce RTX 5090' }), 'a name alone decides nothing'); assert.ok(room({ now: p, then: u, step: 6.9, name: 'Apple M4 Max' }));

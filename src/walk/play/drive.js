@@ -6,7 +6,7 @@ import { phase, light } from '../signals.js';
 import { tileAt } from '../tile.js';
 import { WHEEL } from '../people/moves.js';
 import { settings } from '../../settings.js';
-import { body, slick, locked, wrap } from './car/physics.js';
+import { body, slick, locked, wrap, turnTo } from './car/physics.js';
 import { createSim } from './car/sim.js';
 import { createChase } from './car/camera.js'; import { moves } from '../feel.js';
 import { createHeroes } from './car/hero.js';
@@ -15,7 +15,7 @@ import { layout } from './car/cabin.js';
 import { Track, createBrain, lights, past, WINTER } from './car/bot.js';
 import { createGuide } from './car/guide.js';
 import { createCab, isCab } from './car/cab.js';
-import { createFx } from './car/fx.js';
+import { createFx } from './car/fx.js'; import { createDash } from './car/dash.js';
 import { buzz as thrum } from './buzz.js';
 const { min, max, abs, hypot, cos, sin, sign, atan2, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), pick = (L) => L[Math.floor(Math.random() * L.length)];
 /** What people call it: the button says "Take the cab". */
@@ -30,7 +30,8 @@ export function createDrive(play) {
   const folks = () => { folkLists.length = 0; const p = walk.people; if (p?.walkers?.list) folkLists.push(p.walkers.list); if (p?.scenes?.list) folkLists.push(p.scenes.list); if (T()?.cycles) folkLists.push(T().cycles); if (play.cast?.list.length) folkLists.push(play.cast.list); return folkLists; };
   settings.register({ key: 'grip', label: 'Slippery roads', kind: 'switch', default: true, group: 'Driving', note: 'Off: your own car always finds some hold in snow and on ice.' });
   const sim = createSim({ streets, solids: walk.solids, icons: walk.icons, folks, weather: () => walk.view?.weather, on: { hit, person: struck }, traffic: walk.traffic });
-  const chase = createChase(), hero = createHeroes({ group: play.group, low }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
+  const chase = createChase(), hero = createHeroes({ group: play.group, low, shown: (o) => walk.view?.warm?.done?.(o) ?? true }), fx = createFx({ group: play.group, low }), probe = [0, 0], bots = new Set(), inp = { gas: 0, brake: 0, steer: 0, hand: false, park: false }, look = { dx: 0, dy: 0, zoom: 0, back: false }, out = { near: true, people: true, now: 0 };
+  const dash = ui.hud ? createDash(ui.hud) : null, seen = { limit: 0, blink: false }, blinks = () => ((play.now || 0) / 1000 * 1.45) % 1 < 0.52; // the instruments on the screen; the lamps of all cars blink in one beat
   let soonHero = null; // hit hard: drawn from near as soon as its inside is made
   let car = null, wasBack = false, lampKey = null, stuck = 0, leaving = 0, blend = 0, tutor = 0, knockT = 0, scrapeT = 0, scareT = 0, steamT = 0, hornOn = false, padOn = '', gpA = [], later = [], idleHint = 0; const from = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, fov: 60 };
   /** Somebody stands there: is it a wall, a car, the river? The car he comes from does not count. */
@@ -76,7 +77,7 @@ export function createDrive(play) {
   const aimOf = () => { const q = walk.view.cam, e = q.matrixWorld.elements; return { x: q.position.x, y: q.position.y, z: q.position.z, tx: q.position.x - e[8] * 6, ty: q.position.y - e[9] * 6, tz: q.position.z - e[10] * 6 }; };
   function leave() { if (cab.inside) { cab.out(); return true; } if (!car || seat.busy) return false; if (hypot(car.b.vx, car.b.vy) > 1.6) { leaving = 3; return false; } leaving = 0; car.b.vx = car.b.vy = car.b.yr = 0; car.v = 0; if (!seat.leave()) { ui.note('No room to open a door here.'); return false; } car.busy = true; setHorn(false); me.act = null; hold(walk.view.cam); return true; }
   function hold(q) { Object.assign(from, { x: q.position.x, y: q.position.y, z: q.position.z, qx: q.quaternion.x, qy: q.quaternion.y, qz: q.quaternion.z, qw: q.quaternion.w, fov: q.fov }); }
-  function gotOut(c) { play.sound('door-car', c, 0.8); c.busy = false; c.b.on = false; c.on = c.lights ? 1 : 0; c.sig = 0; c.brake = 0; c.loose = true; c.kept = !!c.owned; c.asleep = false; c.still = 0; sim.loose.add(c); play.vehicle = null; T().mine = null; car = null; play.wheels?.foot?.reset(true); me.yaw = chase.k.yaw; me.pitch = -0.12; blend = 1; ui.gauge(null); pads(null); play.emit('car-out', { car: c }); }
+  function gotOut(c) { play.folk?.steady?.(); play.sound('door-car', c, 0.8); c.busy = false; c.b.on = false; c.on = c.lights ? 1 : 0; c.sig = 0; c.brake = 0; c.loose = true; c.kept = !!c.owned; c.asleep = false; c.still = 0; sim.loose.add(c); play.vehicle = null; T().mine = null; car = null; play.wheels?.foot?.reset(true); me.yaw = chase.k.yaw; me.pitch = -0.12; blend = 1; ui.gauge(null); dash?.hide(); pads(null); play.emit('car-out', { car: c }); }
   /** The driver stands in the street all of a sudden, and has something to say. */
   function eject(c, side, words = null, angry = false) {
     if (!play.cast) return null; const d = beside(c, 0, 1), a = place(c, d[0] - 0.5, side > 0 ? d[1] + 0.55 : d[1] + 0.1, [0, 0]), p = play.cast.add({ x: a[0], y: a[1], z: walk.levels?.at(a[0], a[1], c.z || 0)?.z ?? streets.height(a[0], a[1]), heading: c.h + PI / 2, move: 'talk', seed: (c.no * 0.6180339 + 0.21) % 1, name: '' }); p.driver = c; const line = words || play.folk?.line?.('robbed', p) || pick(isCab(c.t) && Math.random() < 0.6 ? CABBIE : ROBBED);
@@ -123,23 +124,26 @@ export function createDrive(play) {
     if (cab.inside || play.vehicle?.kind === 'cab') { ctl.take('lights'); carry(dt); seat.step(dt); return true; }
     const c = car; if (!c) { seat.step(dt); return true; } if (seat.busy) { inp.gas = inp.steer = 0; inp.brake = 1; inp.hand = true; if (hypot(c.b.vx, c.b.vy) > 0.02) sim.move(c, { ...inp, brake: 0.9 }, dt); setHorn(false); seat.step(dt); return true; }
     // ---- keys, stick, thumbs
-    const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1); inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; }
-    if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; const back = c.v < -0.3; inp.brake = back ? 0 : 1; if (back) inp.gas = 0.6; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
-    if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; c.lights = !(c.lights ?? night()); play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
+    const touch = ctl.st.touch, g = pad(); inp.gas = max(i.gas || 0, ctl.held('up') ? 1 : 0); inp.brake = max(i.brake || 0, ctl.held('down') ? 1 : 0); const x = i.x, digital = ctl.held('left') || ctl.held('right'); inp.steer = turnTo(inp.steer, clamp(digital ? sign(x) : sign(x) * abs(x) ** 1.35 * (touch ? 1.12 : 1), -1, 1), c.v, dt, digital); inp.park = false; inp.hand = ctl.held('jump') || ctl.held('hand') || g.hand; if (play.phoneDrive || walk.phone?.on) { inp.steer *= touch ? 0 : 1; } if (play.busy) { inp.gas = inp.steer = 0; inp.brake = 0.5; inp.park = true; /* it stops and waits; the brake must not become reverse */ }
+    if (ctl.take('use')) { if (hypot(c.b.vx, c.b.vy) < 1.5) leave(); else leaving = 3; } if (seat.busy) { seat.step(dt); return true; } if (leaving > 0) { leaving -= dt; if (inp.gas > 0.3) leaving = 0; else { inp.gas = 0; inp.brake = 1; inp.park = true; if (hypot(c.b.vx, c.b.vy) < 1.4) { inp.brake = inp.gas = 0; inp.hand = true; leave(); } } }
+    if (g.behind) look.back = true; if (ctl.take('lights') || held.lamp) { held.lamp = false; const lit = c.lights ?? night(); if (!lit || c.beam) { c.lights = !lit; c.beam = false; } else { c.lights = true; c.beam = true; } /* off, low beam, high beam, off */ play.sound('switch', c, 0.5); } setHorn(!!(ctl.held('hail') || g.horn) && !play.busy);
     // ---- the ground ahead has to be there
     const v = hypot(c.b.vx, c.b.vy); if (v > 7 && !streets.get(c.x + c.b.vx * 1.3, c.y + c.b.vy * 1.3)) { inp.gas = 0; const f = 1 - min(0.5, dt * 1.6); c.b.vx *= f; c.b.vy *= f; }
     out.now = play.now || 0; out.least = settings.get('grip') ? 0 : 0.5; sim.move(c, inp, dt, out); out.least = 0; after(c, dt, v); seat.step(dt); return true;
   }
+  /** The lever at the wheel: , left, . right, X all four. It jumps back when the wheel comes back out of the bend. 1 left, -1 right, 2 all. */
+  function byHand(c) { for (const [k, s] of LEVER) if (ctl.take(k)) { c.lever = c.lever === s ? 0 : s; c.bent = false; play.sound('switch', c, 0.35); } const s = c.lever || 0; if (s && s !== 2) { if (inp.steer * s < -0.3) c.bent = true; else if (c.bent && abs(inp.steer) < 0.1) c.lever = 0; } return c.lever || 0; }
+  const LEVER = [['sigl', 1], ['sigr', -1], ['shove', 2]];
   const night = () => (play.app.env?.night ?? walk.view?.env?.night ?? 0) > 0.25 || (walk.view?.weather?.rain || 0) > 0.3, held = { hand: false, horn: false };
   function pad() { const g = [...(navigator.getGamepads?.() || [])].find((q) => q); held.hand = !!g?.buttons[0]?.pressed || !!g?.buttons[5]?.pressed; held.horn = !!g?.buttons[3]?.pressed || !!g?.buttons[10]?.pressed; held.behind = !!g?.buttons[4]?.pressed; const side = !!g?.buttons[15]?.pressed; if (side && !held.side) held.lamp = true; held.side = side; return held; }
   function setHorn(on) { if (on === hornOn) return; hornOn = on; const c = car || play.vehicle; if (!c) return; c.horn = on; play.emit('horn', { car: c, on }); if (on) { play.sound('horn', c); play.folk?.scare?.(c.x + cos(c.h) * 7, c.y + sin(c.h) * 7, 9, 'horn'); for (const o of T().cars) { const l = local(c, o.x, o.y, probe); if (l[0] > 1 && l[0] < 16 && abs(l[1]) < 2.4 && o.stay > 0.6) o.stay = 0.6; } } }
   /** What follows from having moved: lamps, tyres, steam, fear, a way out of a corner. */
   function after(c, dt, v0) {
-    const b = c.b, v = hypot(b.vx, b.vy), lit = c.lights ?? night(); c.on = lit && !(c.lost?.[0] && c.lost?.[1]) ? 1 : lit ? 0.6 : 0; const n = guide.now; c.sig = c.alarm > 0 ? 2 : n && guide.track && n.d < 55 && /left/.test(n.icon) ? 1 : n && guide.track && n.d < 55 && /right|back/.test(n.icon) ? -1 : abs(inp.steer) > 0.7 && v < 7 && v > 0.6 && (c.turnT = (c.turnT || 0) + dt) > 0.7 ? -sign(inp.steer) : (abs(inp.steer) < 0.3 && (c.turnT = 0), 0);
+    const b = c.b, v = hypot(b.vx, b.vy), lit = c.lights ?? night(); c.on = lit && !(c.lost?.[0] && c.lost?.[1]) ? 1 : lit ? 0.6 : 0; const n = guide.now; c.beam = !!c.beam && lit; c.sig = c.alarm > 0 ? 2 : byHand(c) || n && guide.track && n.d < 55 && /left/.test(n.icon) ? 1 : n && guide.track && n.d < 55 && /right|back/.test(n.icon) ? -1 : abs(inp.steer) > 0.7 && v < 7 && v > 0.6 && (c.turnT = (c.turnT || 0) + dt) > 0.7 ? -sign(inp.steer) : (abs(inp.steer) < 0.3 && (c.turnT = 0), 0);
     if (b.skid > 0.12 || b.ground === 'grass' && v > 5) trail(c, dt); if (c.rub > 2 && (scrapeT -= dt) < 0) { scrapeT = 0.3; play.sound('scrape', c, min(1, c.rub / 14)); chase.jolt(1.8); } if (c.rub > 4 && Math.random() < dt * 24) { const s = place(c, (Math.random() - 0.5) * 3, c.w / 2 * (Math.random() < 0.5 ? 1 : -1), probe); fx.spark(s[0], s[1], (c.z || 0) + 0.5, 0, 0, c.rub, 2); } if (b.hop > 0.35 && !c.bumped) { c.bumped = true; play.sound('thud', c, min(1, b.hop)); buzz(40, 0.35); } else if (b.hop < 0.1) c.bumped = false;
-    if (v > 7.5 && (scareT -= dt) < 0) { scareT = 0.45; play.folk?.scare?.(c.x + cos(c.h) * (4 + v * 0.55), c.y + sin(c.h) * (4 + v * 0.55), b.ground === 'road' ? 3.4 : 7, 'car'); }
+    if (v > 7.5 && b.ground !== 'road' && (scareT -= dt) < 0) { scareT = 0.45; play.folk?.scare?.(c.x + cos(c.h) * (4 + v * 0.55), c.y + sin(c.h) * (4 + v * 0.55), 7, 'car'); } /* on the roadway each looks after himself: folk/react.js */
     if (b.on && (inp.gas > 0.5 || b.back && inp.brake > 0.5) && v < 0.35 && b.health > 0) { stuck += dt; if (stuck > 2.4) { stuck = 0; if (sim.rescue(c)) { chase.jolt(3); } } } else stuck = 0;
-    nag(c, dt); if (tutor && (tutor += dt) > 14) { tutor = 0; if (!ctl.st.touch) ui.note('H horn, L lights, V camera, C looks back. E stops and gets out. M sets a goal.', { title: 'Driving', ms: 9000 }); }
+    nag(c, dt); if (tutor && (tutor += dt) > 14) { tutor = 0; if (!ctl.st.touch) ui.note('H horn, L lights and high beam, comma and period signal, X hazard lights, V camera, C looks back. E stops and gets out. M sets a goal.', { title: 'Driving', ms: 9000 }); }
   }
   /** Whoever stands in the way of a New Yorker hears about it. At a red light nobody minds. */
   let nagT = 3; const NAG = ['Move it!', 'Any day now!', 'It does not get greener!', 'You parked there or what?', 'Some of us have jobs!', 'Hello? Gas is on the right!'];
@@ -163,7 +167,7 @@ export function createDrive(play) {
   const world = () => play.world || walk.outdoors || { height: streets.height, clear: streets.clear };
   function camera(dt, w, aspect) {
     const cam = walk.view.cam, c = play.vehicle; if (seat.on?.st === 'out') { hold(cam); blend = 1; return true; } /* it waits until he stands beside the car, and only then goes to him: halfway out he has no seat any more, and it must not jump there and back */ if (c && me.seat && (c === car || c.kind === 'cab')) {
-      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches, much: moves() }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : L.eye; R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
+      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches, much: moves() }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : hero.eyeOf(c); R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
       cam.position.set(R.x, R.y, R.z); cam.up.set(0, 0, 1); cam.lookAt(R.tx, R.ty, R.tz); if (first && R.roll) cam.rotateZ(R.roll); cam.fov = R.fov; cam.aspect = aspect; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); me.camNear = false; me.yaw = look.back ? c.h : chase.k.yaw + chase.k.ox; me.pitch = first ? -0.34 : -0.12; look.dx = look.dy = look.zoom = 0; return true;
     }
     if (blend > 0) { me.camera(dt, w, aspect, play.t || 0); blend = max(0, blend - dt / 0.75); const q = blend * blend * (3 - 2 * blend); cam.position.set(cam.position.x + (from.x - cam.position.x) * q, cam.position.y + (from.y - cam.position.y) * q, cam.position.z + (from.z - cam.position.z) * q); FQ.set(from.qx, from.qy, from.qz, from.qw); cam.quaternion.slerp(FQ, q); cam.fov += (from.fov - cam.fov) * q; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return true; }
@@ -175,6 +179,8 @@ export function createDrive(play) {
   /** Hands on the wheel. */
   function hands(c) { const L = layout(c), w = L.wheel; WHEEL.x = w.x - L.seat[0]; WHEEL.z = w.z - L.hip + 0.42; WHEEL.r = w.r; WHEEL.tilt = w.tilt; WHEEL.turn = clamp((c.steer || 0) * 4.6, -4, 4); }
 
+  { const q = (c) => document.querySelector(c), now = { map: null, station: '', song: '', clock: '', street: '', dark: false }; /* what the screen in the dashboard shows: the small map of the page, the radio, the time; asked for twice a second while one looks at it */
+    hero.info = () => { const r = play.sounds?.radio, st = r?.on && r.STATIONS?.find((x) => x.id === r.on), it = st && r.now; if (!now.map?.isConnected) now.map = q('.wk-map'); now.station = st ? `${st.name} ${st.freq}` : ''; now.song = it?.title ? `${it.title}${it.band ? ', ' + it.band : ''}` : st ? st.what : ''; now.clock = q('.wk-time')?.textContent || ''; now.street = q('.wk-where b')?.textContent || ''; return now; }; }
   const api = {
     get car() { return play.vehicle?.kind === 'car' && !seat.busy ? car : null; }, get inside() { return !!me.seat && !!play.vehicle; }, guideNow: () => guide.now, sim, hero, cab, chase, fx, seat, NAMES, input: inp,
     /** A car of one's own making: type: number in TYPES or its name. */
@@ -189,14 +195,14 @@ export function createDrive(play) {
     pick(p) { if (!p) return false; if (cab.inside) return cab.pick(p); if (!car) return false; guide.set({ x: p.x, y: p.y, name: p.name }).then((ok) => { if (ok === false && guide.to) ui.note('No way there by car. The line shows the direction.'); }); if (walk.nav?.trip) walk.nav.stop?.(); return true; },
     move, camera, offer,
     back() { if (cab.on && cab.back()) return true; if (seat.busy) return true; if (car) { leave(); return true; } return false; },
-    prepare() { hero.update(me, ((play.now || 0) / 1000 * 1.45) % 1 < 0.52, ear.dt || 0.016); fx.update(ear.dt || 0.016, walk.view.cam); },
+    prepare() { hero.update(me, blinks(), ear.dt || 0.016); fx.update(ear.dt || 0.016, walk.view.cam); },
     update(dt, inside) {
       if (soonHero && (soonHero.gone || hero.warm(soonHero))) { if (!soonHero.gone) hero.show(soonHero); soonHero = null; }
       ear.dt = dt; for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) { const f = later.splice(i, 1)[0].f; try { f(); } catch (e) { console.warn('drive', e); } } if (inside) return;
       if (car?.gone) { seat.free(walk.levels?.at(me.x, me.y, me.z || 0)?.z ?? streets.height(me.x, me.y)); play.vehicle = null; T().mine = null; car = null; me.act = null; } runBots(dt); sim.update(dt, me); cab.update(dt); sick(dt); if (walk.nav?.trip && car && !guide.to) { const t = walk.nav.trip.to; walk.nav.stop?.(); guide.set({ x: t.x, y: t.y, name: t.name }); } guide.update(dt);
-      const c = car && play.vehicle === car && !seat.busy ? car : null; if (c) { hands(c); me.act = 'wheel'; ui.gauge(c.v, c.note || (c.b.health <= 0 ? 'Engine dead' : c.b.back ? 'R' : c.b.health < 38 ? 'Overheating' : '')); pads('drive'); } else if (cab.inside && cab.state?.st === 'ride') { ui.gauge(play.vehicle?.v || 0, `$${((cab.state.cost || 0) * clamp(1 - guide.left / (cab.state.len || 1), 0, 1) / 100 + 3).toFixed(2)}`); pads('ride'); } else if (padOn || cab.inside) { pads(null); ui.gauge(null); } else if (seat.busy) pads(null);
+      const c = car && play.vehicle === car && !seat.busy ? car : null; if (c) { hands(c); me.act = 'wheel'; if (dash) { seen.limit = walk.nav?.road?.limit || 0; seen.blink = blinks(); dash.show(c, inp, seen); } else ui.gauge(c.v, c.b.back ? 'R' : ''); pads('drive'); } else if (cab.inside && cab.state?.st === 'ride') { ui.gauge(play.vehicle?.v || 0, `$${((cab.state.cost || 0) * clamp(1 - guide.left / (cab.state.len || 1), 0, 1) / 100 + 3).toFixed(2)}`); pads('ride'); } else if (padOn || cab.inside) { pads(null); ui.gauge(null); } else if (seat.busy) pads(null); if (!c) dash?.hide();
     },
-    reset() { soonHero = null; for (const B of [...bots]) B.stop(); cab.reset(); setHorn(false); if (seat.on || me.seat?.car) seat.free(); if (play.vehicle && (play.vehicle === car || play.vehicle.kind === 'cab')) play.vehicle = null; car = null; me.act = null; later.length = 0; blend = 0; ui.gauge(null); pads(null); guide.set(null); hero.clear(); fx.clear(); if (T()) { T().mine = null; sim.clear(); } },
+    reset() { soonHero = null; for (const B of [...bots]) B.stop(); cab.reset(); setHorn(false); if (seat.on || me.seat?.car) seat.free(); if (play.vehicle && (play.vehicle === car || play.vehicle.kind === 'cab')) play.vehicle = null; car = null; me.act = null; later.length = 0; blend = 0; ui.gauge(null); dash?.hide(true); pads(null); guide.set(null); hero.clear(); fx.clear(); if (T()) { T().mine = null; sim.clear(); } },
   };
   return api;
 }

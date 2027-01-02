@@ -1,6 +1,7 @@
 // One MapLibre custom layer hosting a single three.js scene in the local metre frame (see geo.js, Z is up).
 // Modules register with addModule({ group, update(ctx) }) ; ctx is described below.
 import { noted } from './asked.js';
+import { calm } from './calm.js';
 import * as THREE from 'three';
 import { MERC_PER_M, OX, OY } from './geo.js';
 
@@ -34,7 +35,7 @@ export function createSceneLayer({ id = 'scene3d', env }) {
       sun.color.copy(env.sunColor); sun.intensity = env.sunIntensity;
       hemi.color.copy(env.skyColor); hemi.groundColor.copy(env.groundColor); hemi.intensity = env.ambientIntensity;
       const ctx = { map, zoom: api.override ? api.override.zoom : map.getZoom(), tunnel, dt, now: Date.now(), env, eye, camera, renderer };
-      api.relief?.update(ctx); for (const mod of modules) mod.update?.(ctx);
+      api.relief?.update(ctx); for (const mod of modules) if (mod.update) calm('a part of the picture', mod, ctx); /* one part that fails must not take the whole picture away: it would be black */
       if (api.pipe) api.pipe(renderer, scene, camera, ctx); else if (api.relief) api.relief.around(() => api.draw(scene)); else api.draw(scene);
     },
   };

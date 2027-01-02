@@ -2,6 +2,7 @@
 import dspSource from './dsp.js?raw';
 import gameSource from './game-dsp.js?raw';
 import { slug } from './slug.js';
+import { tell } from '../calm.js';
 import { createStreet } from './street.js';
 import { dataUrl as kept } from '../city/source.js';
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
@@ -97,14 +98,16 @@ export function createSound({ net, live, bus, app, ride, fleetOf, lenOf, busMode
   function voice(key, type, init) {
     const { n, post } = synth(type), lp = bq('lowpass', 16000, 0.5), g = ctx.createGain(), p = ctx.createStereoPanner?.(), s = ctx.createGain(); g.gain.value = 0; s.gain.value = 0;
     n.connect(lp).connect(g); (p ? g.connect(p) : g).connect(veh); g.connect(s).connect(wet); post(init);
-    const v = { key, post, set(gain, pan, cut, send, t) { const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { post({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
+    const v = { key, post, set(gain, pan, cut, send, t) { if (!isFinite(gain + pan + cut + send)) return; const c = ctx.currentTime; g.gain.setTargetAtTime(gain, c, 0.07); p?.pan.setTargetAtTime(pan, c, 0.07); lp.frequency.setTargetAtTime(cut, c, 0.09); s.gain.setTargetAtTime(send, c, 0.2); }, end() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => { post({ ev: 'end' }); n.disconnect(); lp.disconnect(); g.disconnect(); p?.disconnect(); s.disconnect(); }, 700); } };
     V.set(key, v); return v;
   }
   let lastT = 0; const L = { x: 0, y: 0, z: 0 };
   // called with every drawn frame: eye = camera position in metres, bearing in degrees
   // foot: for someone who walks through the city (walk/index.js, ear): what is around them, and the station, train or bus they are in
-  function frame(now, eye, bearing, zoom, look, foot = null) {
-    if (!on || !ready) return; const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = foot ? foot.below : ride.inTunnel, aboard = foot && (foot.train || foot.bus), R = foot ? (aboard || foot.stop || foot.below ? { mode: 'cab', id: foot.train?.id, stop: foot.stop } : null) : ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
+  /** Whatever goes wrong with the sound, the picture goes on. */
+  function frame(...a) { if (on && ready) try { hear(...a); } catch (e) { tell('Sound of the city', e); } }
+  function hear(now, eye, bearing, zoom, look, foot = null) {
+    const c = ctx.currentTime, dt = c - lastT; if (dt < 0.03 && dt >= 0) return; lastT = c; const tunnel = foot ? foot.below : ride.inTunnel, aboard = foot && (foot.train || foot.bus), R = foot ? (aboard || foot.stop || foot.below ? { mode: 'cab', id: foot.train?.id, stop: foot.stop } : null) : ride.active; const br = (bearing * Math.PI) / 180, rx = Math.cos(br), ry = -Math.sin(br);
     // Up close you listen from the camera. From higher up you listen from just above the middle of the screen, so the map is never silent.
     if (R || !look) { L.x = eye.x; L.y = eye.y; L.z = eye.z; } else { const D = Math.hypot(eye.x - look[0], eye.y - look[1], eye.z), k = Math.min(1, 48 / D); L.x = look[0] + (eye.x - look[0]) * k; L.y = look[1] + (eye.y - look[1]) * k; L.z = eye.z * k; }
     const quiet = R ? 1 : clamp(1.25 - (15.5 - zoom) * 0.2, 0.35, 1);
