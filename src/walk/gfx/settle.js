@@ -22,7 +22,7 @@ export function settle(o, force = false, under = false, time = (o.settled = (o.s
 export function createFlat() {
   const solid = [], clear = [], early = [], worn = [], laid = new Set(), at = new THREE.Vector3(); let all = false;
   // What is near hides what is far, and what is hidden need not be painted. three.js goes by material first and by the middle of a thing: a whole block of houses, painted stone by stone, then vanished behind the next one. Here the nearest side of a thing counts (the ground has a renderOrder and comes after all of them).
-  const stand = (o, eye) => { const s = o.isInstancedMesh ? o.boundingSphere : o.geometry?.boundingSphere; let d = 0; if (s && o.frustumCulled) { const e = o.matrixWorld.elements; d = at.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(eye) - s.radius * Math.hypot(e[0], e[1], e[2]); } o.nigh = d < 4 ? 0 : d; };
+  const stand = (o, eye) => { const s = o.isInstancedMesh ? o.boundingSphere : o.geometry?.boundingSphere; let d = 0; if (s && o.frustumCulled) { const e = o.matrixWorld.elements; d = at.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(eye) - s.radius * Math.hypot(e[0], e[1], e[2]); } o.nigh = d < 4 ? 0 : Math.ceil(Math.log2(d / 4)); }; // in steps, each twice as far: within a step one material after the other, for changing them costs the page time too
   const nearer = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.object.nigh || 0) - (b.object.nigh || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
   const walk = (o, see) => {
     if (o.visible === false) return; see(o); const l = o.children; if (o.isGroup && o.renderOrder) return whole(o, see); // its number counts for all in it
@@ -40,6 +40,6 @@ export function createFlat() {
       try { r.render(scene, cam); } finally { scene.children = kids; r.setOpaqueSort(null); gl.colorMask(true, true, true, true); ink.setLocked(false); for (let i = 0; i < early.length; i++) early[i].material = worn[i]; } for (const o of early) laid.add(o); return early.length;
     },
     /** One pass of that scene, the layers of the camera say which: 0 what is solid, 1 what lets light through. */
-    render(r, scene, cam) { const kids = scene.children, m = cam.layers.mask; if (!all || (m !== 1 && m !== 2)) return r.render(scene, cam); scene.children = m === 1 ? solid : clear; if (m === 1) { for (const o of solid) { stand(o, cam.position); if (laid.has(o)) o.nigh += 1e6; /* nothing behind it is painted any more: now whatever stands before it comes first */ } r.setOpaqueSort?.(nearer); } try { r.render(scene, cam); } finally { scene.children = kids; if (m === 1) r.setOpaqueSort?.(null); } },
+    render(r, scene, cam) { const kids = scene.children, m = cam.layers.mask; if (!all || (m !== 1 && m !== 2)) return r.render(scene, cam); scene.children = m === 1 ? solid : clear; if (m === 1) { for (const o of solid) { if (laid.has(o)) o.nigh = 99; else stand(o, cam.position); /* nothing behind it is painted any more: now whatever stands before it comes first */ } r.setOpaqueSort?.(nearer); } try { r.render(scene, cam); } finally { scene.children = kids; if (m === 1) r.setOpaqueSort?.(null); } },
   };
 }
