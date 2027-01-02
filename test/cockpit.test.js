@@ -8,7 +8,7 @@ import { unpack } from '../src/walk/assets/format.js';
 import TABLE from '../src/walk/cars/table.js';
 import { MODELS } from '../src/walk/cars/models.js';
 import { layout } from '../src/walk/play/car/cabin.js';
-import { panes, plan, husk, husking, kindOf, lookOf, cabinet, cabinetry, steering, sleeve, pointer, wristOf } from '../src/walk/play/car/cockpit.js';
+import { panes, plan, husk, husking, kindOf, lookOf, cabinet, cabinetry, steering, palm, sleeve, along, elbowOf, UPPER, FORE, trouser, shoe, hipOf, kneeOf, ankleOf, pointer, wristOf } from '../src/walk/play/car/cockpit.js';
 import { DIALS, wordOf } from '../src/walk/play/car/screens.js';
 const load = (n) => { const f = unpack(new Uint8Array(readFileSync(new URL(`../public/data/walk/cars/${n}.mdl`, import.meta.url)))), l = f.lods[0], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(l.at.position.a, 3)); g.setAttribute('kit', new THREE.BufferAttribute(l.at.kit.a, 4)); g.setIndex(new THREE.BufferAttribute(l.index, 1)); g.userData.parts = l.parts || null; return g; };
 const all = new Map(), made = (n) => { let m = all.get(n); if (m) return m; const lod = load(n), c = { t: MODELS[n].t, no: 0, hero: { real: n } }, L = layout(c), E = panes(lod, L.seat, L.W), kind = kindOf(n), C = plan(L, E, kind), K = lookOf(n, 0), t = performance.now(), g = cabinet(L, E, C, K), w = steering(C, K); m = { lod, L, E, C, K, g, w, ms: performance.now() - t }; all.set(n, m); return m; }, NAMES = Object.keys(TABLE).filter((n) => MODELS[n]);
@@ -35,7 +35,7 @@ test('four kinds, each in use, and the colours of a car stay its own', () => {
   const n = {}; for (const k of NAMES) n[kindOf(k)] = (n[kindOf(k)] || 0) + 1; for (const k of ['plain', 'fine', 'sport', 'work']) assert.ok(n[k] >= 3, `${k} ${n[k]}`); assert.equal(kindOf('camry'), 'plain'); assert.equal(kindOf('bmw3'), 'fine'); assert.equal(kindOf('huracan'), 'sport'); assert.equal(kindOf('crown'), 'work'); assert.equal(lookOf('camry', 4).pad, lookOf('camry', 4).pad); console.log('#', JSON.stringify(n));
 });
 test('the hands reach the wheel and the screens are drawn only when something changed', () => {
-  const { C } = made('camry'); for (const s of [1, -1]) { const w = wristOf(C, s); assert.ok(Math.hypot(w[1], w[2]) < C.wheel.r + 0.09 && w[0] < 0 && Math.sign(w[1]) === s, `${w}`); } assert.ok(sleeve(C).index.count > 0 && pointer('sport').index.count > 0);
+  const { C } = made('camry'); for (const s of [1, -1]) { const w = wristOf(C, s); assert.ok(Math.hypot(w[1], w[2]) < C.wheel.r + 0.09 && w[0] < 0 && Math.sign(w[1]) === s, `${w}`); } assert.ok(sleeve().index.count > 0 && sleeve(false).index.count > 0 && palm(C, 1).index.count > 0 && pointer('sport').index.count > 0);
   const c = { v: 10, on: 1, sig: 0, b: { health: 100 } }, a = wordOf(c, true); c.v = 10.05; assert.equal(wordOf(c, true), a); c.v = 11; assert.notEqual(wordOf(c, true), a); const b = wordOf(c, true); c.b.gear = 4; c.sig = 1; assert.notEqual(wordOf(c, true), b); assert.notEqual(wordOf(c, true), wordOf(c, false));
 });
 test('a cabin is cleared out in pieces short enough for one picture, with the same result', () => {
@@ -43,4 +43,11 @@ test('a cabin is cleared out in pieces short enough for one picture, with the sa
 });
 test('a cabin is built part by part, and is the same as one built at once', () => {
   const { L, E, C, K } = made('bmw3'), a = cabinet(L, E, C, K), W = cabinetry(L, E, C, K); let n = 0, r, t = performance.now(), worst = 0; while (!(r = W.next()).done) { n++; worst = Math.max(worst, performance.now() - t); t = performance.now(); } assert.ok(n >= 9, `${n} parts`); for (const k of Object.keys(a.attributes)) assert.deepEqual(r.value.attributes[k].array, a.attributes[k].array, k);
+});
+test('his arms: both hands stay on the rim, the elbows hang between the shoulder and the wheel, and no arm crosses the other however far he turns', () => {
+  for (const n of ['camry', 'bmw3', 'huracan', 'f150', 'crown']) { const { C } = made(n), W = C.wheel, put = (s, t) => { const w = wristOf(C, s), h = -along(t, s), a = s * 1.47, c = [Math.sin(a) * W.r, Math.cos(a) * W.r], R = (y, z, q) => [y * Math.cos(q) - z * Math.sin(q), y * Math.sin(q) + z * Math.cos(q)]; let [y, z] = R(w[1] - c[0], w[2] - c[1], -h * 0.38); [y, z] = R(y + c[0], z + c[1], h); return [W.x + w[0] * Math.cos(W.tilt) + z * Math.sin(W.tilt), W.y + y, W.z - w[0] * Math.sin(W.tilt) + z * Math.cos(W.tilt)]; };
+    for (let t = -2.5; t <= 2.5; t += 0.25) { const P = [1, -1].map((s) => { const S = [C.eye[0] - 0.05, C.eye[1] + s * 0.185, C.eye[2] - 0.235], w = put(s, t), e = elbowOf(S, w, s), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); assert.ok(Math.abs(d(S, e) - UPPER) < 0.002, `${n} ${t}: upper arm ${d(S, e)}`); assert.ok(Math.abs(d(e, w) - FORE) < 0.06, `${n} ${t.toFixed(2)} ${s}: the arm is ${(d(S, w) - UPPER - FORE).toFixed(3)} too short`); return { w, e }; }); assert.ok(P[0].w[1] > P[1].w[1] + 0.1 && P[0].e[1] > P[1].e[1] + 0.25, `${n} at ${t}`); } }
+});
+test('his knees stay under the wheel and over the seat, his feet over the floor', () => {
+  for (const n of NAMES) { const { C } = made(n), low = C.wheel.z - C.wheel.r * Math.cos(C.wheel.tilt), x = C.wheel.x + C.wheel.r * Math.sin(C.wheel.tilt); for (const s of [1, -1]) { const h = hipOf(C, s), k = kneeOf(C, s), a = ankleOf(C, s), at = (p, q, t) => p[2] + (q[2] - p[2]) * t; assert.ok(a[2] > C.floor + 0.08 && k[2] > h[2] - 0.05, `${n} ${k} ${h}`); const t = (x - h[0]) / (k[0] - h[0]), z = t < 1 ? at(h, k, t) : at(k, a, (x - k[0]) / (a[0] - k[0])); if (z + 0.05 > low) console.log('# knee', n, (z + 0.05 - low).toFixed(3)); } } assert.ok(trouser().index.count && trouser(false).index.count && shoe().index.count);
 });

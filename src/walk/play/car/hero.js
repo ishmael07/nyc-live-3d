@@ -7,7 +7,7 @@ import { present, drawn, Row } from '../../cars/fleet.js';
 import { carPaint, numbers } from '../../cars/paint.js';
 import { layout, cabin, helm, dials, needle, fittings, name as call } from './cabin.js';
 import { sits, place } from './seat.js'; import { glide } from './hands.js';
-import { panes, husking, plan, kindOf, lookOf, cabinet, cabinetry, steering, sleeve, pointer, pane, wristOf, cabinMaterial, screenMaterial } from './cockpit.js';
+import { panes, husking, plan, kindOf, lookOf, cabinet, cabinetry, steering, palm, sleeve, along, elbowOf, trouser, shoe, hipOf, kneeOf, ankleOf, pointer, pane, wristOf, cabinMaterial, screenMaterial } from './cockpit.js';
 import { createScreens, DIALS, GLASS as PANE } from './screens.js';
 const { min, max, abs, hypot, cos, sin, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), fract = (x) => x - Math.floor(x);
 /** Can the paint of the cars be opened for this? The words that are replaced have to be in the shader; when somebody changes them, the car keeps its dark glass and that is all. */
@@ -45,7 +45,7 @@ export const worst = (hits, n = 8) => (hits.length <= n ? hits : [...hits].sort(
 export function createHeroes({ group, low, max: most = low ? 1 : 3, shown = null /* (mesh) → can the card draw it already? */ }) {
   const bodies = new Map(), insides = new Map(), wheels = new Map(), list = [], trim = kitMaterial({ side: THREE.DoubleSide }), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), A = new THREE.Matrix4(), S1 = new THREE.Matrix4(), H2 = new THREE.Matrix4(), V = new THREE.Vector3(), W1 = new THREE.Vector3(1, 1, 1), qq = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'ZYX');
   const body = (b) => { let g = bodies.get(b); if (!g) bodies.set(b, (g = BODIES[b].geo(!low))); return g; }, kept = (map, k, f) => { let g = map.get(k); if (!g) map.set(k, (g = f())); return g; };
-  let glass = null, inner = null; const NONE = {}, api0 = { info: () => NONE };
+  let glass = null, inner = null, me1 = {}; const NONE = {}, api0 = { info: () => NONE };
   const one = (H, g, id, n = 1, mat = trim) => { const o = new THREE.InstancedMesh(g, mat, n); o.userData.ids = n > 1 ? [`${id}a${H.car.no}`, `${id}b${H.car.no}`] : [`${id}${H.car.no}`]; /* by name, or the smear of fast things takes it for a piece of the street */ o.frustumCulled = false; o.receiveShadow = true; H.own.add(o); return o; };
   /** The pieces of a cabin, one with each call, while somebody stands at the door; true when all are there. */
   function prepare(R, c, n, L, whole = false) {
@@ -56,18 +56,25 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3, shown = null
   function sitIn(H) {
 const c = H.car, R = H.room; while (!prepare(R, c, H.real, H.L, true)); if (R.none) return (H.cock = { none: true }); glass ||= createScreens({ low }); inner ||= { body: cabinMaterial(), dials: screenMaterial(glass.dials), panel: screenMaterial(glass.panel) };
     const { E, C, husk: shut } = R, name = H.real, K = lookOf(name, c.no), key = `${name}|${K.n}`, D = C.dial, Q = C.screen, fine = K.kind === 'fine', gl = PANE[K.kind], off = new THREE.Matrix4().makeRotationY(fine ? D.tilt * 0.6 : D.tilt).setPosition(D.x - (fine ? 0.031 : 0.0005), D.y, D.z + (fine ? 0.006 : 0)), X = (H.cock = { C, K, off, shut, in: false, dark: K.kind === 'sport' || K.roof < 0x600000 ? 0.94 : 0.55, kind: K.kind, ratio: Q.w / Q.h, turn: 0, spin: 0, list: [] }), add = (g, id, n, mat) => { const o = one(H, g, id, n, mat); o.userData.n = n; o.count = 0; X.list.push(o); return o; };
-    X.body = add(kept(insides, `cab|${key}`, () => cabinet(H.L, E, C, K)), 'cab', 1, inner.body); X.wheel = add(kept(wheels, `grip|${key}`, () => steering(C, K)), 'grip', 1, inner.body); X.arms = add(kept(wheels, 'arms', () => sleeve(C)), 'arm', 2, inner.body); X.pins = add(kept(wheels, `hand|${K.kind === 'sport'}`, () => pointer(K.kind)), 'hand', DIALS[K.kind].length, inner.body);
+    X.body = add(kept(insides, `cab|${key}`, () => cabinet(H.L, E, C, K)), 'cab', 1, inner.body); X.wheel = add(kept(wheels, `grip|${key}`, () => steering(C, K)), 'grip', 1, inner.body); X.hands = [1, -1].map((s) => add(kept(wheels, `palm|${s}|${K.kind}|${C.wheel.r}`, () => palm(C, s)), `palm${s > 0 ? 'l' : 'r'}`, 1, inner.body)); X.arms = ['fore', 'upper'].map((k, i) => add(kept(wheels, k, () => sleeve(!i)), k, 2, inner.body)); X.legs = ['thigh', 'shin', 'shoe'].map((k, i) => add(kept(wheels, k, () => (i < 2 ? trouser(!i) : shoe())), k, 2, inner.body)); dye(X); X.pins = add(kept(wheels, `hand|${K.kind === 'sport'}`, () => pointer(K.kind)), 'hand', DIALS[K.kind].length, inner.body);
     X.dials = add(kept(wheels, `dial|${key}`, () => { const g = pane(0, 0, 0, gl[0], gl[1], 0); g.applyMatrix4(off); return g; }), 'dial', 1, inner.dials); X.panel = add(kept(wheels, `panel|${key}`, () => pane(Q.x, Q.y, Q.z, Q.w, Q.h, Q.tilt, Q.yaw)), 'panel', 1, inner.panel); if (H.L.T.taxi || H.L.T.police) { const g = kept(insides, `fit|${key}|${c.t}`, () => fittings(c, { x: C.xd - 0.11, z: C.top + 0.006 })); if (g) X.fit = add(g, 'fit', 1); }
   }
   /** S1: where the body is. */
   function cockpit(H, dt, wink) {
-    const { car: c, cock: X } = H, { C } = X, W = C.wheel, b = c.b; for (const o of [X.body, X.dials, X.panel, X.fit]) if (o) { o.setMatrixAt(0, S1); o.instanceMatrix.needsUpdate = true; } const t = 1.7 * Math.tanh(((c.steer || 0) * 4.6) / 1.7); glide(X, 'turn', 'spin', t, 0.15, dt);
+    const { car: c, cock: X } = H, { C } = X, W = C.wheel, b = c.b; for (const o of [X.body, X.dials, X.panel, X.fit]) if (o) { o.setMatrixAt(0, S1); o.instanceMatrix.needsUpdate = true; } const t = 2.5 * Math.tanh(((c.steer || 0) * 5.2) / 2.5); glide(X, 'turn', 'spin', t, 0.15, dt);
     Q.makeRotationX(-X.turn); H2.makeRotationY(W.tilt).multiply(Q).setPosition(W.x, W.y, W.z); A.copy(H2); H2.premultiply(S1); X.wheel.setMatrixAt(0, H2); X.wheel.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, w = wristOf(C, s, WR); V.set(w[0], w[1], w[2]).applyMatrix4(A); const ex = C.eye[0] + 0.06, ey = W.y + s * 0.285, ez = C.eye[2] - 0.5; D0.set(ex - V.x, ey - V.y, ez - V.z); const l = D0.length(); D0.multiplyScalar(1 / l); D1.set(-D0.y, D0.x, 0).normalize(); D2.crossVectors(D0, D1); Q.makeBasis(D0.multiplyScalar(l), D1, D2).setPosition(V.x, V.y, V.z).premultiply(S1); X.arms.setMatrixAt(i, Q); } X.arms.instanceMatrix.needsUpdate = true;
+    // his arms: the hands go along with the rim as far as an arm likes to go, then let it slide; the elbow is where the bones put it
+    if (me1.dress !== X.worn) dye(X); for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, h = along(X.turn, s), a = s * 1.47, cy = sin(a) * W.r, cz = cos(a) * W.r; H2.makeRotationY(W.tilt).multiply(Q.makeRotationX(-h)).multiply(Q.makeTranslation(0, cy, cz)).multiply(Q.makeRotationX(h * 0.38)).multiply(Q.makeTranslation(0, -cy, -cz)); H2.premultiply(Q.makeTranslation(W.x, W.y, W.z));
+      const w = wristOf(C, s, WR); V.set(w[0], w[1], w[2]).applyMatrix4(H2); w[0] = V.x; w[1] = V.y; w[2] = V.z; H2.premultiply(S1); X.hands[i].setMatrixAt(0, H2); X.hands[i].instanceMatrix.needsUpdate = true; SH[0] = C.eye[0] - 0.05; SH[1] = C.eye[1] + s * 0.185; SH[2] = C.eye[2] - 0.235; const e = elbowOf(SH, w, s, EL); limb(X.arms[0], i, w, e); limb(X.arms[1], i, e, SH); }
+    for (const o of X.arms) o.instanceMatrix.needsUpdate = true; X.way ||= [1, -1].map((s) => [hipOf(C, s), kneeOf(C, s), ankleOf(C, s)]); X.way.forEach(([h, k, a], i) => { limb(X.legs[0], i, k, h); limb(X.legs[1], i, a, k); X.legs[2].setMatrixAt(i, Q.makeRotationY(i ? -0.35 : -0.15).setPosition(a[0], a[1], a[2]).premultiply(S1)); }); for (const o of X.legs) o.instanceMatrix.needsUpdate = true; me1.cabin = true;
     const on = b && b.health > 0 && b.on, L = DIALS[X.kind], r = H.turn ||= [-0.75 * PI, -0.75 * PI]; for (let i = 0; i < L.length; i++) { const q = L[i], to = q[3] ? min(1, abs(c.v) / 53.6) : on ? min(1, max(0.1, b.rpm || 0)) : 0; r[i] += ((to - 0.5) * 1.5 * PI - r[i]) * min(1, dt * 11); const k = q[2] / 0.0412; Q.makeRotationX(r[i]).scale(V.set(1, k, k)).setPosition(-0.0015, q[0], q[1]).premultiply(X.off).premultiply(S1); X.pins.setMatrixAt(i, Q); } X.pins.instanceMatrix.needsUpdate = true;
     glass.update(dt, X.kind, c, wink, api0.info, X.ratio);
   }
-  const WR = [0, 0, 0], D0 = new THREE.Vector3(), D1 = new THREE.Vector3(), D2 = new THREE.Vector3();
+  const WR = [0, 0, 0], EL = [0, 0, 0], SH = [0, 0, 0], DYE = new THREE.Color(), D0 = new THREE.Vector3(), D1 = new THREE.Vector3(), D2 = new THREE.Vector3();
+  /** One piece of an arm from a to b. */
+  function limb(o, i, a, b) { D0.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); D1.set(-D0.y, D0.x, 0).normalize(); D2.crossVectors(D0, D1); o.setMatrixAt(i, Q.makeBasis(D0, D1, D2).setPosition(a[0], a[1], a[2]).premultiply(S1)); }
+  /** His skin and the colour of what he has on (me.dress, see people/index.js). */
+  function dye(X) { const d = (X.worn = me1.dress) || {}; for (const o of X.hands) { o.setColorAt(0, DYE.set(d.skin || '#c99a80')); o.instanceColor.needsUpdate = true; } for (const o of X.arms) { for (let i = 0; i < 2; i++) o.setColorAt(i, DYE.set(d.top || '#3a3f47')); o.instanceColor.needsUpdate = true; } for (const o of X.legs) { for (let i = 0; i < 2; i++) o.setColorAt(i, DYE.set(o === X.legs[2] ? '#2a2724' : d.legs || '#33404f')); o.instanceColor.needsUpdate = true; } }
   /** A real one. */
   function dress(H) { const R = H.room, ids = [`hero${H.car.no}`]; for (const r of H.rows) r.dispose(); H.more = R.more; H.rows = [new Row(1, R.lod, [[H.mats[0], R.more ? 'shell' : 'solid', { ids }], [H.mats[1], 'glass', { still: true }]])]; H.rows[0].meshes[1].renderOrder = 5; if (R.more) H.rows.push(new Row(1, R.more, [[H.mats[0], null, { ids }]])); for (const r of H.rows) H.own.add(...r.meshes); }
   function real(c, n) {
@@ -112,7 +119,7 @@ const c = H.car, R = H.room; while (!prepare(R, c, H.real, H.L, true)); if (R.no
     /** The eye of its driver in the frame of the car. */
     eyeOf(c) { const X = c.hero?.cock; return X && !X.none ? X.C.eye : layout(c).eye; },
     /** wink: the blinker is lit at this moment. at: the player, to forget what is far away. */
-    update(at, wink, dt = 0.016) {
+    update(at, wink, dt = 0.016) { me1 = at; at.cabin = false;
       for (let i = list.length - 1; i >= 0; i--) {
         const H = list[i], c = H.car, b = c.b, d = hypot(c.x - at.x, c.y - at.y); H.own.visible = !c.off && d < 220; if (c.gone || (!H.keep && d > 230)) { drop(H); continue; } if (!H.own.visible) continue; if (!c.own && there(H)) c.own = true; if (!H.real && !H.door && drawn(c)) { const { keep } = H; drop(H); H.keep = false; api.show(c, { keep }); continue; } /* its model has come */ if (H.real) { follow(H, wink, dt, at); continue; }
         // ---- where it stands, with the slope under its wheels
