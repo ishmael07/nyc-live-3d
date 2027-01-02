@@ -180,7 +180,7 @@ export function createDrive(play) {
   function hands(c) { const L = layout(c), w = L.wheel; WHEEL.x = w.x - L.seat[0]; WHEEL.z = w.z - L.hip + 0.42; WHEEL.r = w.r; WHEEL.tilt = w.tilt; WHEEL.turn = clamp((c.steer || 0) * 4.6, -4, 4); }
 
   { const q = (c) => document.querySelector(c), now = { map: null, station: '', song: '', clock: '', street: '', dark: false }; /* what the screen in the dashboard shows: the small map of the page, the radio, the time; asked for twice a second while one looks at it */
-    hero.info = () => { const r = play.sounds?.radio, st = r?.on && r.STATIONS?.find((x) => x.id === r.on), it = st && r.now; if (!now.map?.isConnected) now.map = q('.wk-map'); now.station = st ? `${st.name} ${st.freq}` : ''; now.song = it?.title ? `${it.title}${it.band ? ', ' + it.band : ''}` : st ? st.what : ''; now.clock = q('.wk-time')?.textContent || ''; now.street = q('.wk-where b')?.textContent || ''; return now; }; }
+    hero.info = () => { const r = play.sounds?.radio, st = r?.on && r.station, it = st && r.now; if (!now.map?.isConnected) now.map = q('.wk-map'); now.station = st ? `${st.name} ${st.freq}` : ''; now.song = it?.title ? `${it.title}${it.band ? ', ' + it.band : ''}` : st ? st.what : ''; now.clock = q('.wk-time')?.textContent || ''; now.street = q('.wk-where b')?.textContent || ''; return now; }; }
   const api = {
     get car() { return play.vehicle?.kind === 'car' && !seat.busy ? car : null; }, get inside() { return !!me.seat && !!play.vehicle; }, guideNow: () => guide.now, sim, hero, cab, chase, fx, seat, NAMES, input: inp,
     /** A car of one's own making: type: number in TYPES or its name. */
