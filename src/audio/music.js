@@ -11,8 +11,8 @@ export function songOf(file) { const s = String(file || '').replace(/\.[a-z0-9]{
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 let spotify = null; // their part of the page, once it is there
 
-/** changed(): a song, its name or whether it plays is another. choose(id): the dial shall stand on this one, '' off. */
-export function createMusic({ walk, changed = () => {}, choose = () => {}, note = () => {}, doc = globalThis.document, store = globalThis.localStorage } = {}) {
+/** wake(): somebody wants to hear something while the sound of the page is off. changed(): a song, its name or whether it plays is another. choose(id): the dial shall stand on this one, '' off. */
+export function createMusic({ walk, changed = () => {}, choose = () => {}, note = () => {}, wake = () => {}, doc = globalThis.document, store = globalThis.localStorage } = {}) {
   let mem = {}; try { mem = JSON.parse(store.getItem(KEY)) || {}; } catch { /* a private window */ } const save = () => { try { store.setItem(KEY, JSON.stringify(mem)); } catch { /* fine */ } };
   const list = [...(mem.list || []).filter((q) => q && uriOf(q.uri)), ...FIRST]; let on = '', held = false;
   // ---- Spotify
@@ -53,9 +53,9 @@ export function createMusic({ walk, changed = () => {}, choose = () => {}, note 
     sound(G, [h, l, v], duck = 1) { if (on !== 'mine') return; wire(G); if (!own.g) return; const t = G.ctx.currentTime; own.hp.frequency.setTargetAtTime(h, t, 0.12); own.lp.frequency.setTargetAtTime(l, t, 0.12); own.g.gain.setTargetAtTime(v * 0.9, t, 0.12); own.duck.gain.setTargetAtTime(duck, t, 0.2); },
     /** Their window lies over the place kept for it in the phone, and out of the way otherwise; the keys belong to the city again as soon as the phone is away. */
     place() { const b = sp.box; if (!b) return; const s = sp.slot?.isConnected && walk.phone?.on ? sp.slot.getBoundingClientRect() : null, key = s ? `${Math.round(s.left)},${Math.round(s.top)},${Math.round(s.width)},${Math.round(s.height)}` : ''; if (key !== b.at) { b.at = key; b.classList.toggle('on', !!s); if (s) Object.assign(b.style, { left: `${s.left}px`, top: `${s.top}px`, width: `${s.width}px`, height: `${s.height}px` }); else b.style.cssText = ''; } if (!s && doc.activeElement && b.contains(doc.activeElement)) { doc.activeElement.blur(); (walk.el || doc.body).focus?.({ preventScroll: true }); } },
-    async add(text) { const uri = uriOf(text); if (!uri) return ''; let q = list.find((x) => x.uri === uri); if (!q) { q = { uri, name: kindOf(uri), own: true }; list.unshift(q); title(uri).then((n) => { if (n) { q.name = n; keep(); changed(); } }); } keep(); mem.uri = uri; put(uri); choose('spotify'); return uri; },
+    async add(text) { const uri = uriOf(text); if (!uri) return ''; let q = list.find((x) => x.uri === uri); if (!q) { q = { uri, name: kindOf(uri), own: true }; list.unshift(q); title(uri).then((n) => { if (n) { q.name = n; keep(); changed(); } }); } keep(); mem.uri = uri; wake(); put(uri); choose('spotify'); return uri; },
     drop(uri) { const i = list.findIndex((q) => q.uri === uri && q.own); if (i >= 0) { list.splice(i, 1); keep(); changed(); } },
-    play(uri) { put(uri); choose('spotify'); }, song(i) { song(i); choose('mine'); }, files, step, load, title, get spot() { return sp; },
+    play(uri) { wake(); put(uri); choose('spotify'); }, song(i) { wake(); song(i); choose('mine'); }, files, step, load, title, get spot() { return sp; },
     dispose() { api.stop(); if (own.url) URL.revokeObjectURL(own.url); own.url = ''; sp.ctl?.destroy?.(); sp.ctl = null; sp.box?.remove(); sp.box = null; sp.state = ''; sp.playing = false; },
   };
   const keep = () => { mem.list = list.filter((q) => q.own).slice(0, 40).map(({ uri, name, own: o }) => ({ uri, name, own: o })); save(); };
@@ -65,7 +65,7 @@ export function createMusic({ walk, changed = () => {}, choose = () => {}, note 
     const q = (s) => scr.querySelector(s), body = q('.ph-body'), say = q('.mu-say'); sp.slot = q('.mu-slot'); load(); let was = '', msg = '';
     const draw = () => { api.place(); const told = msg || (sp.state === 'away' ? 'Spotify cannot be reached from here. Your own songs work.' : 'Signed in to Spotify in this browser you hear whole songs, otherwise short previews.'); if (say.textContent !== told) say.textContent = told; sp.slot.classList.toggle('away', sp.state === 'away'); const A = list.map((x) => `<div><button data-u="${x.uri}" aria-pressed="${on === 'spotify' && sp.uri === x.uri}"><i></i><b>${esc(x.name)}</b><span>${on === 'spotify' && sp.uri === x.uri && sp.song ? esc(sp.song) : kindOf(x.uri)}</span></button>${x.own ? `<button data-x="${x.uri}" aria-label="Remove ${esc(x.name)}">✕</button>` : ''}</div>`).join(''), B = own.L.map((s, i) => `<button data-i="${i}" aria-pressed="${on === 'mine' && own.i === i}"><b>${esc(s.title)}</b><span>${esc(s.band)}</span></button>`).join('') + (on ? '<button data-off><b>Turn it off</b><span></span></button>' : ''); if (A + B !== was) { was = A + B; q('.mu-list').innerHTML = A; q('.mu-own').innerHTML = B; } };
     q('form').onsubmit = (e) => { e.preventDefault(); const f = q('form input'); if (!uriOf(f.value)) { msg = 'That is not a Spotify link. In Spotify: Share, then Copy link.'; draw(); return; } msg = ''; api.add(f.value); f.value = ''; f.blur(); draw(); };
-    q('.mu-pick input').onchange = (e) => { if (files(e.target.files)) { song(0, false); choose('mine'); } e.target.value = ''; draw(); };
+    q('.mu-pick input').onchange = (e) => { if (files(e.target.files)) { wake(); song(0, false); choose('mine'); } e.target.value = ''; draw(); };
     body.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.u) { msg = ''; api.play(b.dataset.u); } else if (b.dataset.x) api.drop(b.dataset.x); else if (b.dataset.i) api.song(+b.dataset.i); else if ('off' in b.dataset) off(); else return; draw(); };
     draw(); return { tick: draw, draw: () => api.place(), off() { sp.slot = null; api.place(); } };
   } });
