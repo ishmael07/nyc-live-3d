@@ -14,3 +14,6 @@ test('on the street nobody falls into the road below', async () => {
 test('over and under: the car is not thrown', async (t) => {
   const { pilot } = await import('./lib/pilot.mjs'); for (const [name, a, b, far] of [['along Coney Island Avenue', [1672, -17140], [1690, -17420]], ['along University Avenue', [4870, 11740], [4800, 11510]], ['down to the Cross Bronx below University Avenue', [3300, 12250], [5600, 11760]]]) { const r = await pilot(toLngLat(...a), toLngLat(...b)); if (!r) { t.diagnostic(`${name}: no way`); continue; } const say = r.faults.map((f) => `${f.what} ${f.size} at ${f.x},${f.y} z ${f.z} (${f.road})`).join('; '); t.diagnostic(`${name}: ${r.len} m, ${r.low} to ${r.high} m; ${say || 'nothing'}`); assert.ok(r.done, name); assert.ok(!r.faults.some((f) => f.what === 'thrown' || f.what === 'stuck'), say); }
 });
+test('a deck has a parapet only where it ends', async () => {
+  const { goesOn } = await import('../src/walk/levels/shape.js'), { ROOF } = await import('../src/walk/levels/net.js'); let n = 0; for (const e of E) { if (e.ghost) continue; for (let k = 0; k < e.f.length; k++) if ((e.f[k] & 7) === ROOF && e.s[k + 1] - e.s[k] > 1) { const m = (e.s[k] + e.s[k + 1]) / 2; assert.ok(goesOn(e, m, 1) && goesOn(e, m, -1)); if (k && (e.f[k - 1] & 7) !== ROOF) { assert.ok(!goesOn(e, e.s[k], -1)); n++; } } } assert.ok(n > 15, `${n}`);
+});
