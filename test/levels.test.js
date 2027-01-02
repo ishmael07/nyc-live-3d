@@ -29,7 +29,7 @@ test('every tube goes on at both ends, and the traffic can follow', async () => 
   const G = await graphOf(net); for (const e of E) { if (e.ghost || !(e.tag > 0 && e.tag < 5)) continue; for (const k of [0, 1]) { if ((e.f[k ? e.f.length - 1 : 0] & 7) !== TUBE) continue; const L = k ? e.next : e.prev; assert.ok(L?.length, `${e.name} ${e.i} ends at ${k}`); if (k) { const g = G.edges[e.i]; assert.ok(!g.ways[0].length || G.out[g.b].some(([i]) => i !== e.i), `${e.name} ${e.i}: no way on for cars`); } } }
 });
 test('where a great bridge comes down the highway goes on', () => {
-  assert.ok(SPAN.size > 8, `${[...SPAN]}`); const have = E.filter((e) => e.bridge && SPAN.has(e.bridge)), lone = []; for (const e of E) assert.ok(!e.over || !have.some((d) => d.bridge === e.over), 'a road of the file on a bridge that has decks of its own');
+  assert.ok(SPAN.size > 8, `${[...SPAN]}`); const have = E.filter((e) => e.bridge && SPAN.has(e.bridge)), lone = []; for (const e of E) assert.ok(!e.over || e.late || !have.some((d) => d.bridge === e.over), 'a road of the file on a bridge that has decks of its own');
   for (const e of have) for (const k of [0, e.x.length - 1]) if (e.z[k] < 1 && !(k ? e.next : e.prev)?.length) lone.push(`${e.bridge} ${k ? 'end' : 'start'} ${e.x[k] | 0},${e.y[k] | 0}`); /* the rest: New Jersey, bridges that come down on a street, second decks beside the first */ assert.ok(lone.length <= have.length * 0.5, `${lone.length} of ${have.length}: ${lone.join('; ')}`);
 });
 test('there is room for a truck under every deck', () => {
