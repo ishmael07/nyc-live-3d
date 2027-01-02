@@ -26,9 +26,12 @@ export function stations(e, a, b, step) {
   let k = 0; const dir = (j) => { const l = e.s[j + 1] - e.s[j] || 1; return [(e.x[j + 1] - e.x[j]) / l, (e.y[j + 1] - e.y[j]) / l]; };
   return T.map((s) => { while (k < n - 2 && e.s[k + 1] <= s + 1e-3) k++; const l = e.s[k + 1] - e.s[k] || 1, t = min(1, max(0, (s - e.s[k]) / l)); let [ux, uy] = dir(k); const near = 4; if (s - e.s[k] < near && k > 0) { const q = dir(k - 1), w = 0.5 * (1 - (s - e.s[k]) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.s[k + 1] - s < near && k < n - 2) { const q = dir(k + 1), w = 0.5 * (1 - (e.s[k + 1] - s) / near); ux += (q[0] - ux) * w; uy += (q[1] - uy) * w; } if (e.lead && s < 0.01) [ux, uy] = e.lead; if (e.tail && s > e.len - 0.01) [ux, uy] = e.tail; const h = hypot(ux, uy) || 1; const x = e.x[k] + (e.x[k + 1] - e.x[k]) * t, y = e.y[k] + (e.y[k + 1] - e.y[k]) * t; return { s, x, y, k, z: high(e, k, t, x, y), ux: ux / h, uy: uy / h, f: e.f[k], far: e.far ? mouth(e, k, s) : 200 }; });
 }
-/** Where a picture lies on the sheet of signs: [u0, v0, u1, v1]. 0..8 green signs, 9 the names over the four great tunnels, then the small ones (look.js draws them). */
-export const SHEET = { W: 2048, H: 1024, green: 9 };
+/** Where a picture lies on the sheet of signs: [u0, v0, u1, v1]. 9 the names over the four great tunnels, 10 and up the small ones that are always there (look.js draws them); the rest belongs to guide() and post(). */
+export const SHEET = { W: 2048, H: 1792, guides: 11, posts: 22 };
 export function cell(i) { const { W: w, H: h } = SHEET; if (i < 10) { const x = (i % 2) * 512, y = floor(i / 2) * 204; return [x / w, 1 - (y + 204) / h, (x + 512) / w, 1 - y / h]; } const j = i - 10, x = 1024 + (j % 4) * 256, y = floor(j / 4) * 256; return [x / w, 1 - (y + 256) / h, (x + 256) / w, 1 - y / h]; }
+/** The same for what comes and goes with the player: a board over the road (0 to 10, 11 is the empty one that stands for all from afar), a small sign on a post (0 to 21). [x, y, w, h] in points, from above. */
+export const guide = (i) => [(i % 4) * 512, 1024 + floor(i / 4) * 256, 512, 256], post = (i) => (i < 20 ? [(i % 5) * 204, floor(i / 5) * 204, 204, 204] : [(i - 20) * 204, 816, 204, 204]);
+export const onSheet = ([x, y, w, h]) => [(x + 0.5) / SHEET.W, 1 - (y + h - 0.5) / SHEET.H, (x + w - 0.5) / SHEET.W, 1 - (y + 0.5) / SHEET.H];
 const V = (v, t) => (typeof v === 'function' ? v(t) : v);
 /** One band along the stations between the lines A = [o, h] and B; seen from the side to which "along, then A to B" turns right-handed: to the left = from above, upwards = from the right. at: which number goes into v: 'o', 'h', 'z' (above the street) or 'w' (length of the band). */
 export function band(M, T, A, B, at = 'h', ext = [0, 0, 0], flip = false) {
