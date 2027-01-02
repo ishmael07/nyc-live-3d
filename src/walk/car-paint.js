@@ -105,7 +105,7 @@ void grille(inout vec3 c,vec3 p,vec3 n,vec3 V,float a,float px){
 
 /** The sign of a firm on a van or a truck, or what somebody sprayed there, and the dirt of the road up its sides. */
 vec3 firm(vec3 c,vec3 p,vec3 n,float dirty,vec4 gr,float s1,bool tr){ float i=mod(vCs.x,7.); vec2 q=vec2((p.x+(tr?1.1:.95))/(tr?3.8:2.7)+.5,(p.z-(tr?2.45:1.88))/(tr?.95:.68)+.5); if(p.y>0.) q.x=1.-q.x; if(abs(n.y)>.7&&i<4.&&in1(q)){ vec4 s=cellPx(vec4(0.,512.,512.,128.),i,2.,q); c=mix(c,s.rgb,s.a*.92); }
-  float tg=mod(vCs.x,tr?5.:9.); q=vec2((p.x+1.0)/(tr?3.4:2.5)+.5+s1*.3-.15,(p.z-(tr?1.75:1.5))/(tr?1.45:1.05)+.5); if(p.y>0.) q.x=1.-q.x; if(abs(n.x)>.7) q=vec2(p.y/2.2*-sign(n.x)+.5,(p.z-1.9)/1.1+.5); if(tg<2.&&in1(q)&&(abs(n.y)>.7||n.x<-.7)){ vec4 s=cellPx(vec4(0.,768.,512.,256.),tg,2.,q); c=mix(c,s.rgb,s.a*.88); }
+  float tg=mod(vCs.x,tr?5.:9.); q=vec2((p.x+1.0)/(tr?3.4:2.5)+.5+s1*.3-.15,(p.z-(tr?1.75:1.5))/(tr?1.45:1.05)+.5); if(p.y>0.) q.x=1.-q.x; if(abs(n.x)>.7) q=vec2(p.y/2.2*sign(n.x)+.5,(p.z-1.9)/1.1+.5); if(tg<2.&&in1(q)&&(abs(n.y)>.7||n.x<-.7)){ vec4 s=cellPx(vec4(0.,768.,512.,256.),tg,2.,q); c=mix(c,s.rgb,s.a*.88); }
   float dn=smoothstep(3.3,1.0,p.z); return tr?mix(c,vec3(.13,.122,.112),dirty*(.18*gr.r+.30*gr.g*smoothstep(3.38,2.6,p.z)+.45*dn*dn*gr.r+.10)):c; }
 vec3 paintCar(vec3 paint){
   vec3 p=vCp,n=normalize(vCn),c=paint; float a=abs(p.y),sy=p.y<0.?-1.:1.,part=floor(vKit.z+.5),px=clamp(max(length(dFdx(p)),length(dFdy(p))),2e-4,.2); gPx=px; gSharp=smoothstep(.016,.004,px); vec4 sd=fract(vCs.x*vec4(.6180340,.7548777,.5698403,.4142136)+vec4(.13,.37,.71,.29));

@@ -111,7 +111,7 @@ void medic(inout vec3 c,vec3 p,vec3 n){
 void firm(inout vec3 c,vec3 p,vec3 n){
   float W=uFirm.y-uFirm.x, H=uFirm.w-uFirm.z, i=mod(vMi.x,7.), tg=mod(vMi.x,W>3.?5.:9.); if(W<=0.) return; vec2 m=vec2(uFirm.x+uFirm.y,uFirm.z+uFirm.w)*.5, q; vec4 s;
   if(i<4.&&abs(n.y)>.7){ float w=min(W*.92,H*2.9); q=vec2((p.x-m.x)/w+.5,(p.z-m.y-H*.10)/(w*.25)+.5); if(p.y>0.) q.x=1.-q.x; if(in1(q)){ s=cellPx(vec4(0.,512.,512.,128.),i,2.,q); c=mix(c,s.rgb,s.a*.92); } }
-  if(tg<2.){ float w=min(W,H*2.); q=vec2((p.x-m.x)/w+.35+sd.z*.3,(p.z-uFirm.z)/(w*.46)+.04); if(p.y>0.) q.x=1.-q.x; bool back=n.x<-.7; if(back) q=vec2(p.y/2.1+.5,(p.z-uFirm.z)/1.05+.1); if(in1(q)&&(back||abs(n.y)>.7)){ s=cellPx(vec4(0.,768.,512.,256.),tg,2.,q); c=mix(c,s.rgb,s.a*.88); } } }
+  if(tg<2.){ float w=min(W,H*2.); q=vec2((p.x-m.x)/w+.35+sd.z*.3,(p.z-uFirm.z)/(w*.46)+.04); if(p.y>0.) q.x=1.-q.x; bool back=n.x<-.7; if(back) q=vec2(.5-p.y/2.1,(p.z-uFirm.z)/1.05+.1); if(in1(q)&&(back||abs(n.y)>.7)){ s=cellPx(vec4(0.,768.,512.,256.),tg,2.,q); c=mix(c,s.rgb,s.a*.88); } } }
 /** Somebody in the car: 0 skin 1 hair 2 shirt 3 trousers 4 shoes; vCu.x is the light and shade of the picture this came from. */
 vec3 person(float k){ float who=floor(k/8.+.01), z=k-who*8., h=fract(vMi.y*7.31+who*.37), q=fract(h*13.7), r=fract(h*57.3), s=fract(h*29.1), l=clamp(vCu.x*2.,.2,1.8); vec3 c; gR=.85; bool cop=vFg.y>.5;
   if(z<.5){ float t=floor(r*6.); c=t<1.?vec3(.50,.29,.20):t<2.?vec3(.36,.20,.125):t<3.?vec3(.23,.12,.072):t<4.?vec3(.105,.052,.033):t<5.?vec3(.58,.37,.27):vec3(.30,.17,.105); gR=.55; l=sqrt(l); }
