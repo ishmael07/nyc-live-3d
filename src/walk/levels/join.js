@@ -6,10 +6,11 @@ const { min, max, abs, hypot } = Math;
 function tip(e, k) { const m = e.x.length - 1, i = k ? m : 0, s = k ? -1 : 1; let j = i + s; while (j > 0 && j < m && hypot(e.x[j] - e.x[i], e.y[j] - e.y[i]) < 2.5) j += s; const l = hypot(e.x[i] - e.x[j], e.y[i] - e.y[j]) || 1; return { x: e.x[i], y: e.y[i], z: e.z[i], Z: e.Z ? e.Z[i] : null, ux: (e.x[i] - e.x[j]) / l, uy: (e.y[i] - e.y[j]) / l, g: (e.z[i] - e.z[j]) / l, G: e.Z ? (e.Z[i] - e.Z[j]) / l : 0, f: e.f[k ? m - 1 : 0] & 7 }; }
 /** A place s metres along: [x, y, z, ux, uy, slope, Z, its slope]. */
 function spot(e, s) { let k = 0; while (k < e.f.length - 1 && e.s[k + 1] < s) k++; const l = e.s[k + 1] - e.s[k] || 1, t = max(0, min(1, (s - e.s[k]) / l)), to = (a) => a[k] + (a[k + 1] - a[k]) * t; return [to(e.x), to(e.y), to(e.z), (e.x[k + 1] - e.x[k]) / l, (e.y[k + 1] - e.y[k]) / l, (e.z[k + 1] - e.z[k]) / l, e.Z ? to(e.Z) : null, e.Z ? (e.Z[k + 1] - e.Z[k]) / l : 0]; }
-/** The ends that hang in the air (or lie below the ground) with no road behind them: [edge, which end]. */
+/** The ends that hang in the air (or lie below the ground) with no road behind them: [edge, which end]. Two branches that both begin there are no road behind each other. */
 export function loose(E, high = 0.25) {
-  const key = (x, y) => Math.round(x * 20) * 4194304 + Math.round(y * 20), at = new Map(), o = []; for (const e of E) if (!e.bridge && !e.ghost) for (const k of [0, e.x.length - 1]) { const q = key(e.x[k], e.y[k]); at.set(q, (at.get(q) || 0) + 1); }
-  for (const e of E) { if (e.ghost || e.street || e.drawn || e.bridge || e.hall) continue; for (const k of [0, 1]) { const i = k ? e.x.length - 1 : 0; if (at.get(key(e.x[i], e.y[i])) < 2 && abs(e.z[i]) > high) o.push([e, k]); } } return o;
+  const key = (x, y) => Math.round(x * 20) * 4194304 + Math.round(y * 20), at = new Map(), o = [], into = (e, k) => { const i = k ? e.x.length - 1 : 0, j = k ? i - 1 : 1, l = hypot(e.x[j] - e.x[i], e.y[j] - e.y[i]) || 1; return [(e.x[j] - e.x[i]) / l, (e.y[j] - e.y[i]) / l]; };
+  for (const e of E) if (!e.bridge && !e.ghost) for (const k of [0, 1]) { const i = k ? e.x.length - 1 : 0, q = key(e.x[i], e.y[i]); (at.get(q) || at.set(q, []).get(q)).push([e, k]); }
+  for (const e of E) { if (e.ghost || e.street || e.drawn || e.bridge || e.hall) continue; for (const k of [0, 1]) { const i = k ? e.x.length - 1 : 0; if (abs(e.z[i]) <= high) continue; const L = at.get(key(e.x[i], e.y[i])), a = L.length > 1 ? into(e, k) : null; if (!L.some(([q, m]) => { if (q === e && m === k) return false; if (q.one && e.one && m === k) return false; const b = into(q, m); return a[0] * b[0] + a[1] * b[1] < 0.5; })) o.push([e, k]); } } return o;
 }
 /** The short pieces that are missing, numbered from `from`. `pause`: see net.js. */
 export async function joints(E, from, pause = null) {

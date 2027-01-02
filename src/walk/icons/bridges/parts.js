@@ -67,7 +67,7 @@ export function traveller(M, t, half, z) {
 export const height = (b, up) => (up ? (t) => b.deck(t) + b.up(t) : b.deck);
 const levels = (b, t0, t1) => (b.drop && b.up((t0 + t1) / 2) > 0.4 ? [0, 1] : [b.drop ? 1 : 0]); // where both decks have come together only the main one is drawn
 export function roadway(M, b, t0, t1, { thick = 0.3, floor = true, solid = false } = {}) {
-  const S = tones(b), n = M.near, fine = n && !M.low, gap = (e) => b.gaps?.some((g) => g[2] === e && g[0] < t1 && g[1] > t0); // where another roadway comes in from the side
+  const S = tones(b), n = M.near, fine = n && !M.low, gap = (e) => b.gaps?.some((g) => g[2] === e && g[0] < t1 && g[1] > t0); // where another roadway comes in from the side (1, -1) or runs across the middle (0)
   for (const up of levels(b, t0, t1)) {
     const z = height(b, up), a = z(t0), c = z(t1), Rd = b.roads.filter((r) => (b.drop ? !!r[5]?.up === !!up : true)), Ph = b.paths.filter(() => !b.drop || !!b.pathUp === !!up || (up && b.up((t0 + t1) / 2) < 0.4)), flat = (sid, o0, o1, dz = 0, ao = 1) => M.use(sid, ao).run(t0, t1, o0, o1, [a + dz - thick, a + dz], [c + dz - thick, c + dz], 'blr01');
     const sl = b.drop && !up ? [[min(...Rd.map((r) => r[1] - r[2] / 2)) - 0.9, max(...Rd.map((r) => r[1] + r[2] / 2), ...Ph.map((p) => p[1])) + 0.9]] : b.slabs;
@@ -77,7 +77,7 @@ export function roadway(M, b, t0, t1, { thick = 0.3, floor = true, solid = false
       for (const [g0, g1] of gaps) flat(S.path, g0, g1, 0, 0.9); if (floor && !solid) M.use(S.soffit, 0.55).run(t0, t1, s0, s1, [a - thick, a], [c - thick, c], 't01'); else if (!solid) M.use(S.conc).run(t0, t1, s0, s1, [a - thick, a], [c - thick, c], 'tb01');
       const wall = (q) => barrier(M, t0, t1, a, c, q);
       // barriers: one where two roadways meet, one along every outer edge of a roadway
-      for (let i = 0; i < on.length; i++) { if (i && on[i][0] - on[i - 1][1] < 3) wall((on[i][0] + on[i - 1][1]) / 2); else { if (i || !gap(-1)) wall(on[i][0] - 0.25); if (i) wall(on[i - 1][1] + 0.25); } } if (on.length && !gap(1)) wall(on[on.length - 1][1] + 0.25);
+      for (let i = 0; i < on.length; i++) { if (i && on[i][0] - on[i - 1][1] < 3) { if (!gap(0)) wall((on[i][0] + on[i - 1][1]) / 2); } else { if (i || !gap(-1)) wall(on[i][0] - 0.25); if (i) wall(on[i - 1][1] + 0.25); } } if (on.length && !gap(1)) wall(on[on.length - 1][1] + 0.25);
       if (n) { M.use(S.pole); for (const e of on.length ? [gap(-1) ? null : on[0][0] - 0.25, gap(1) ? null : on[on.length - 1][1] + 0.25] : []) if (e != null) M.strut([t0, e, a + 1.12], [t1, e, c + 1.12], 0.09, 0.09); if (fine) { for (const e of on) for (const [q, k] of [[e[0], 1], [e[1], -1]]) M.use(S.drain).quad([t0 + 1, min(q, q + k * 0.36), a + 0.012], [t0 + 1.9, min(q, q + k * 0.36), a + 0.012 + ((c - a) * 0.9) / (t1 - t0)], [t0 + 1.9, max(q, q + k * 0.36), a + 0.012 + ((c - a) * 0.9) / (t1 - t0)], [t0 + 1, max(q, q + k * 0.36), a + 0.012]); } }
       for (const [p0, p1] of ways) { if (p1 > s1 + 0.1 || p0 < s0 - 0.1 || gap(p0 > 0 ? 1 : -1)) continue; if (n) { M.use(S.fence).veil(t0, t1, abs(p0) > abs(p1) ? p0 : p1, [a + 0.05, a + 2.45], [c + 0.05, c + 2.45]); M.use(S.rail).veil(t0, t1, abs(p0) > abs(p1) ? p1 : p0, [a + 0.05, a + 1.2], [c + 0.05, c + 1.2]); } }
     }

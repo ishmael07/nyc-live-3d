@@ -6,6 +6,8 @@ import { speed, partOf, FASTEST, RIDING } from './eta.js';
 const U = SIZE / 4096, HASH = 80;
 // metres per second one gets on in town, lights and all
 const PACE = { motorway: 17, trunk: 14, primary: 10.5, secondary: 9.5, tertiary: 8.5, residential: 7, unclassified: 6.5, living_street: 3.5, service: 2.6, unknown: 2.2 }, BEST = 17;
+/** Short links of the map that cannot be driven here, because the decks they join lie many metres apart: the crossovers between the two levels of the Verrazzano Bridge, and one from the Hamilton Bridge up to Amsterdam Avenue. [x, y] of a corner of each and metres from it. */
+const SHUT = [[-6774, -15358, 2], [-6739, -15365, 2], [4059, 11856, 2]], shut = (r, x, y) => r.link && SHUT.some((q) => { for (let i = 0; i < r.pts.length; i += 2) if (Math.hypot(r.pts[i] + x - q[0], r.pts[i + 1] + y - q[1]) < q[2]) return true; return false; });
 const SIGNED = { 'Brooklyn–Battery Tunnel': 'Hugh L. Carey Tunnel', 'Brooklyn-Battery Tunnel': 'Hugh L. Carey Tunnel' }; // as the green signs have called it since 2012
 const CLS = Object.keys(PACE), RAMP = 1, HIGH = 2, BRIDGE = 4, TUNNEL = 8, fast = (c) => c === 'motorway' || c === 'trunk'; // what is known of a piece of street besides its class
 const WHEELS = { bike: 1.12, cycleway: 1.12, path: 0.75, pedestrian: 0.7, track: 0.8, tertiary: 1.02, residential: 1, unclassified: 1, secondary: 0.95, primary: 0.9, living_street: 0.8, service: 0.6, trunk: 0.8 }; // how fast a bike gets on compared with its average, and with that where it likes to go
@@ -19,7 +21,7 @@ const level = (r) => drivable(r) && r.s !== 't' && !(r.s === 'b' && (r.l || 1) >
 
 export class Roads {
   /** bike: the net for bikes; all: every road with a class, also those that cannot be driven here; flat: only what lies on the ground. */
-  constructor({ bike = false, all = false, flat = false } = {}) { this.bike = bike; this.takes = bike ? cycles : all ? (r) => r.c in PACE && !r.sub : flat ? level : drivable; this.x = []; this.y = []; this.head = []; this.to = []; this.nxt = []; this.len = []; this.pace = []; this.name = []; this.open = []; this.half = []; this.cls = []; this.kind = []; this.lev = []; this.lanes = []; this.part = []; this.names = ['']; this.ids = new Map([['', 0]]); this.keys = new Map(); this.grid = new Map(); this.tiles = new Set(); this.ends = new Map(); }
+  constructor({ bike = false, all = false, flat = false } = {}) { this.bike = bike; this.takes = bike ? cycles : all ? (r) => r.c in PACE && !r.sub : flat ? level : drivable; this.x = []; this.y = []; this.head = []; this.to = []; this.nxt = []; this.len = []; this.pace = []; this.name = []; this.open = []; this.half = []; this.cls = []; this.kind = []; this.lev = []; this.lanes = []; this.part = []; this.names = ['']; this.ids = new Map([['', 0]]); this.keys = new Map(); this.grid = new Map(); this.tiles = new Set(); this.ends = new Map(); this.floor = new Map(); this.late = []; }
   node(x, y, key) { if (key != null) { const o = this.keys.get(key); if (o !== undefined) return o; this.keys.set(key, this.x.length); } this.x.push(x); this.y.push(y); this.head.push(-1); return this.x.length - 1; }
   /** Both directions lie next to each other, e and e ^ 1; `one`: only from a to b. more: { cls, kind, lev, lanes: in one direction, part: of town }. */
   link(a, b, pace, name, one, half = 4, { cls = 0, kind = 0, lev = 0, lanes = 1, part = 3 } = {}) {
@@ -27,22 +29,27 @@ export class Roads {
     if (len < 0.01) return; const n = Math.ceil(len / (HASH / 2)), e = this.to.length - 2; let last = ''; for (let i = 0; i <= n; i++) { const k = `${Math.floor((this.x[a] + ((this.x[b] - this.x[a]) * i) / n) / HASH)},${Math.floor((this.y[a] + ((this.y[b] - this.y[a]) * i) / n) / HASH)}`; if (k === last) continue; last = k; const c = this.grid.get(k); if (c) c.push(e); else this.grid.set(k, [e]); }
   }
   add(t) {
-    const id = t.tx * N + t.ty; if (this.tiles.has(id)) return; this.tiles.add(id); const part = partOf(t.x0 + SIZE / 2, t.y0 + SIZE / 2), edge = [0, 1, 2, 3].some((q) => partOf(t.x0 + (q & 1) * SIZE, t.y0 + (q >> 1) * SIZE) !== part);
+    const id = t.tx * N + t.ty; if (this.tiles.has(id)) return; this.tiles.add(id); const from = this.x.length, part = partOf(t.x0 + SIZE / 2, t.y0 + SIZE / 2), edge = [0, 1, 2, 3].some((q) => partOf(t.x0 + (q & 1) * SIZE, t.y0 + (q >> 1) * SIZE) !== part);
     for (const r of this.bike ? [...t.roads, ...t.paths] : t.roads) {
-      if (!this.takes(r)) continue; const pace = this.bike ? RIDING * WHEELS[r.k || r.c] : PACE[r.c] * (r.link ? 0.7 : 1); let name = 0; if (r.name) { const own = SIGNED[r.name]; if (own) r.name = own; name = this.ids.get(r.name); if (name === undefined) { this.ids.set(r.name, (name = this.names.length)); this.names.push(r.name); } }
+      if (!this.takes(r) || shut(r, t.x0, t.y0)) continue; const pace = this.bike ? RIDING * WHEELS[r.k || r.c] : PACE[r.c] * (r.link ? 0.7 : 1); let name = 0; if (r.name) { const own = SIGNED[r.name]; if (own) r.name = own; name = this.ids.get(r.name); if (name === undefined) { this.ids.set(r.name, (name = this.names.length)); this.names.push(r.name); } }
       const p = r.pts, ln = r.ln || 1, more = { cls: Math.max(0, CLS.indexOf(r.c)), kind: (r.link ? RAMP : 0) | (fast(r.c) ? HIGH : 0) | (r.s === 'b' ? BRIDGE : r.s === 't' ? TUNNEL : 0), lev: r.l || (r.s === 'b' ? 1 : r.s === 't' ? -1 : 0), lanes: r.one ? ln : Math.max(1, Math.round(ln / 2)), part: edge ? partOf(t.x0 + p[0], t.y0 + p[1]) : part };
       let last = -1; for (let i = 0; i + 3 < p.length; i += 2) {
         const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], dx = bx - ax, dy = by - ay; let u = 0, v = 1; for (const [d, o] of [[dx, ax], [dy, ay]]) { if (!d) { if (o < 0 || o > SIZE) u = 2; continue; } const a = -o / d, b = (SIZE - o) / d; u = Math.max(u, Math.min(a, b)); v = Math.min(v, Math.max(a, b)); }
-        if (u >= v) { last = -1; continue; } const at = (k, x, y) => (k === 0 || k === 1 ? this.node(t.x0 + x, t.y0 + y, id * 4 + ',' + Math.round(x / U) + ',' + Math.round(y / U)) : this.border(t.x0 + ax + dx * k, t.y0 + ay + dy * k)), a = u === 0 && last >= 0 ? last : at(u, ax, ay), b = at(v, bx, by);
-        if (a !== b) this.link(a, b, pace, name, !!r.one, (r.w || 8) / 2, more); last = v === 1 ? b : -1; for (const [n, x, y] of [[a, u ? -1 : ax, u ? -1 : ay], [b, v < 1 ? -1 : bx, v < 1 ? -1 : by]]) if (x === 0 || y === 0 || x === SIZE || y === SIZE) this.tie(n);
+        if (u >= v) { last = -1; continue; } const at = (k, x, y) => (k === 0 || k === 1 ? this.node(t.x0 + x, t.y0 + y, id * 4 + ',' + Math.round(x / U) + ',' + Math.round(y / U)) : this.border(t.x0 + ax + dx * k, t.y0 + ay + dy * k, more.lev)), a = u === 0 && last >= 0 ? last : at(u, ax, ay), b = at(v, bx, by);
+        if (a !== b) this.link(a, b, pace, name, !!r.one, (r.w || 8) / 2, more); last = v === 1 ? b : -1; for (const [n, x, y] of [[a, u ? -1 : ax, u ? -1 : ay], [b, v < 1 ? -1 : bx, v < 1 ? -1 : by]]) if (x === 0 || y === 0 || x === SIZE || y === SIZE) this.tie(n, more.lev);
       }
     }
+    this.rest(from);
   }
-  border(x, y) { const n = this.node(x, y); this.tie(n); return n; }
-  tie(n) {
-    const x = this.x[n], y = this.y[n], i = Math.floor(x / 2), j = Math.floor(y / 2); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const m of this.ends.get(`${a},${b}`) || []) if (m !== n && Math.hypot(this.x[m] - x, this.y[m] - y) < 1.1) this.link(n, m, 9, 0, false);
-    const k = `${i},${j}`, c = this.ends.get(k); if (!c) this.ends.set(k, [n]); else if (!c.includes(n)) c.push(n);
+  border(x, y, lev) { const n = this.node(x, y); this.tie(n, lev); return n; }
+  /** The same place on both sides of a map square's edge. Only on one level: a street that passes under a highway just there is no way up to it. */
+  tie(n, lev = 0) {
+    const l = this.floor.get(n); if (!l) this.floor.set(n, [lev]); else if (!l.includes(lev)) l.push(lev); let met = false; for (const m of this.beside(n)) if (this.floor.get(m).includes(lev)) { this.link(n, m, 9, 0, false); met = true; } if (!met) this.late.push(n);
+    const k = `${Math.floor(this.x[n] / 2)},${Math.floor(this.y[n] / 2)}`, c = this.ends.get(k); if (!c) this.ends.set(k, [n]); else if (!c.includes(n)) c.push(n);
   }
+  beside(n) { const x = this.x[n], y = this.y[n], i = Math.floor(x / 2), j = Math.floor(y / 2), out = []; for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const m of this.ends.get(`${a},${b}`) || []) if (m !== n && Math.hypot(this.x[m] - x, this.y[m] - y) < 1.1) out.push(m); return out; }
+  /** A bridge that begins exactly on the edge: neither side has anything of its own level across from it, so they belong together. */
+  rest(from) { const own = (n) => this.beside(n).some((m) => this.floor.get(m).some((l) => this.floor.get(n).includes(l))); for (const n of this.late) if (!own(n)) for (const m of this.beside(n)) if (m < from && !own(m)) this.link(n, m, 9, 0, false); this.late.length = 0; }
   /** The nearest place on a street: { e, x, y, t, d }, e the piece in the direction it may be driven. h: where the car points, if that matters: then a street along it wins over one across. z: how high it is, so that a car on a viaduct is not found in the street below. */
   snap(x, y, reach = 700, h = null, z = null, ok = null) {
     let best = null; const i = Math.floor(x / HASH), j = Math.floor(y / HASH); for (let r = 0; r <= Math.ceil(reach / HASH); r++) { if (best && best.s < (r - 1) * HASH) break;

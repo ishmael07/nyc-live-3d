@@ -1,6 +1,6 @@
 // The shapes of the raised roads and tunnels: from a ribbon to walls, girders, piers, tiles and lamps. Pure numbers, no three.js: the tests build them, too.
 // Everything is a band between two lines of a cross-section: o metres to the left of the middle of the roadway, h metres above its surface.
-import { PIERS, FILL, CUT, ROOF, TUBE, GROUND, DEEP, SLAB, TUNNELS, roomOf, mouth, edge } from './net.js';
+import { PIERS, FILL, CUT, ROOF, TUBE, GROUND, GHOST, DEEP, SLAB, TUNNELS, roomOf, mouth, edge } from './net.js';
 import { hills } from '../../height.js';
 const { min, max, abs, hypot, round, floor, ceil, atan2, PI } = Math;
 export const K = { ROAD: 0, CONC: 1, STEEL: 2, TILE: 3, CEIL: 4, LAMP: 5, UNDER: 6, SIGN: 7, STONE: 8, RAIL: 9, WALK: 10, SIGNAL: 11 };
@@ -47,7 +47,7 @@ const sgn = (o, s) => (s > 0 ? o : typeof o === 'function' ? (t) => -o(t) : -o);
 /** Everything of one edge between two marks along it. near: with girders, rails and lamps; else only what one sees from afar. M: { road, deep } two bags, what lies under the street goes into the second. */
 export function build(out, e, a, b, near, low) {
   if (e.ghost || e.bridge || e.drawn || b - a < 0.02) return; if (e.padTo) wedge(out.road, e, a, b, near || low); const T = stations(e, a, b, near ? 8 : 26); let i = 0;
-  while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t) (e.street ? street : open)(out.road, e, run, f, t, near, low); i = j; }
+  while (i < T.length - 1) { let j = i + 1; while (j < T.length - 1 && T[j].f === T[i].f) j++; const f = T[i].f, t = f & 7, run = T.slice(i, j + 1); if (t === TUBE) tube(out.deep, e, run, f, near, low); else if (t && t !== GHOST) (e.street ? street : open)(out.road, e, run, f, t, near, low); i = j; }
   if (near || low) for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], near); } else for (let k = 0; k < e.bents.length; k++) { const s = e.bents[k] / 10; if (s >= a && s < b) pier(out.road, e, s, e.feet[k], false); }
 }
 /** The paved wedge between a ramp and the road it leaves or joins (gore.js), painted with chevrons: three rows of corners, the edge of the ramp, the middle, the edge of the other road. At its wide end a wall across it and a crash cushion before that. */
