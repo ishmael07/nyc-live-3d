@@ -26,10 +26,19 @@ export function unpack(bytes) {
     return { n: l.n, m: l.m, parts: l.parts, index, wide, at };
   }) };
 }
-/** Triangles of a car that hang on a door with one corner and on the body with the next: an opening door would draw them out into long strips across the street. Each goes to where most of it is; the corners that would pull at it are doubled. kit[0] = part + 32 * door. */
-export function hinge(m) {
+/** Pieces of a seat or of the dashboard that were taken for a part of the door beside them: they would swing out into the street with it. What lies far inside the sheet of the door and does not reach out to it stays in the car. */
+function stays(l, doors) {
+  const { a, k } = l.at.kit, P = l.at.position.a, I = l.index, root = new Map(), find = (x) => { let r = x; while (root.get(r) !== r) r = root.get(r); while (root.get(x) !== r) { const n = root.get(x); root.set(x, r); x = n; } return r; }, of = (v) => a[v * k] >> 5, id = (v) => `${of(v)} ${Math.round(P[v * 3] * 250)} ${Math.round(P[v * 3 + 1] * 250)} ${Math.round(P[v * 3 + 2] * 250)}`;
+  const V = new Map(), box = new Map(), tall = {};
+  for (let t = 0; t < I.length; t += 3) { const d = of(I[t]); if (!d || d !== of(I[t + 1]) || d !== of(I[t + 2])) continue; const q = [0, 1, 2].map((j) => { const v = I[t + j]; let n = V.get(v); if (n === undefined) V.set(v, (n = id(v))); if (!root.has(n)) root.set(n, n); return n; }); root.set(find(q[1]), find(q[0])); root.set(find(q[2]), find(q[0])); }
+  for (const [v, n] of V) { const r = find(n), y = Math.abs(P[v * 3 + 1]), z = P[v * 3 + 2], b = box.get(r) || box.set(r, { d: of(v), lo: 9, hi: 0, z0: 9, z1: -9 }).get(r), h = (tall[b.d] ||= [9, -9]); b.lo = Math.min(b.lo, y); b.hi = Math.max(b.hi, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); h[0] = Math.min(h[0], z); h[1] = Math.max(h[1], z); }
+  for (const b of box.values()) { const skin = Math.abs(doors[b.d]?.[0][1] || 0), h = tall[b.d]; b.in = (b.hi < skin - 0.25 || (b.lo < skin - 0.38 && b.hi < skin - 0.1)) && (b.z0 + b.z1) / 2 < (h[0] + h[1]) / 2 + 0.2 /* the frame round the glass leans in too, but it is the door's */; }
+  for (const [v, n] of V) if (box.get(find(n)).in) a[v * k] &= 31; return box;
+}
+/** Triangles of a car that hang on a door with one corner and on the body with the next: an opening door would draw them out into long strips across the street. Each goes to where most of it is; the corners that would pull at it are doubled. kit[0] = part + 32 * door; doors: where they hang, as in cars/table.js. */
+export function hinge(m, doors = m.info?.doors) {
   for (const l of m.lods) {
-    const K = l.at.kit; if (!K) continue; const a = K.a, k = K.k, I = l.index, add = [], door = (v) => a[v * k] >> 5, known = new Map();
+    const K = l.at.kit; if (!K) continue; if (doors) stays(l, doors); const a = K.a, k = K.k, I = l.index, add = [], door = (v) => a[v * k] >> 5, known = new Map();
     for (let t = 0; t < I.length; t += 3) { const x = door(I[t]), y = door(I[t + 1]), z = door(I[t + 2]); if (x === y && y === z) continue; const d = x === y || x === z ? x : y === z ? y : 0;
       for (let j = t; j < t + 3; j++) { const v = I[j]; if (door(v) === d) continue; const key = v * 8 + d; let n = known.get(key); if (n === undefined) { n = l.n + add.length; if (!l.wide && n > 65534) continue; known.set(key, n); add.push([v, (a[v * k] & 31) + 32 * d]); } I[j] = n; } }
     if (!add.length) continue;

@@ -11,13 +11,13 @@ export function geometryOf(l) {
   g.userData.parts = Object.fromEntries(l.parts.map(([p, i, n]) => [p, [i * 3, n * 3]])); if (l.ball) { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...l.ball), l.ball[3]); g.boundingBox = new THREE.Box3(new THREE.Vector3(...l.box), new THREE.Vector3(...l.box.slice(3))); } else { g.computeBoundingSphere(); g.computeBoundingBox(); } return g;
 }
 let work = null, no = 0; const wait = new Map(), got = new Map(), pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const ask = (url) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./model.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url }); });
+const ask = (url, doors) => new Promise((ok, bad) => { if (!work) { work = createWork(() => new Worker(new URL('./model.worker.js', import.meta.url), { type: 'module' })); work.onmessage = ({ data: { id, m, no: e } }) => { const w = wait.get(id); wait.delete(id); if (m) w?.[0](m); else w?.[1](new Error(e)); }; } wait.set(++no, [ok, bad]); work.postMessage({ id: no, url, doors }); });
 let open = 0; /** How many models and pictures are on their way just now. */ export const onTheWay = () => open;
 const count = (p) => { open++; const end = () => { open--; }; p.then(end, end); return p; };
 const again = async (f, n = 3) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i >= n - 1) throw e; await pause(1500 * 2.5 ** i); } };
-/** → { info, lods: [BufferGeometry with userData.parts = { name: [first index, how many] }] }. The same promise for everybody who asks for it. */
-export function loadModel(path) {
-  if (!got.has(path)) got.set(path, count(again(() => ask(address(path))).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; }))); return got.get(path);
+/** → { info, lods: [BufferGeometry with userData.parts = { name: [first index, how many] }] }. The same promise for everybody who asks for it. doors: of a car, see hinge() in format.js. */
+export function loadModel(path, doors) {
+  if (!got.has(path)) got.set(path, count(again(() => ask(address(path), doors)).then((m) => ({ info: m.info, lods: m.lods.map(geometryOf) }), (e) => { got.delete(path); throw e; }))); return got.get(path);
 }
 /** Whoever has thrown a model away says so: else it would stay in memory for whoever asks next. */
 export const forget = (path) => got.delete(path);
