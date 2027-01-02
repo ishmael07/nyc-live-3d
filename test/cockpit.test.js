@@ -8,7 +8,7 @@ import { unpack } from '../src/walk/assets/format.js';
 import TABLE from '../src/walk/cars/table.js';
 import { MODELS } from '../src/walk/cars/models.js';
 import { layout } from '../src/walk/play/car/cabin.js';
-import { panes, plan, husk, kindOf, lookOf, cabinet, steering, sleeve, pointer, wristOf } from '../src/walk/play/car/cockpit.js';
+import { panes, plan, husk, husking, kindOf, lookOf, cabinet, cabinetry, steering, sleeve, pointer, wristOf } from '../src/walk/play/car/cockpit.js';
 import { DIALS, wordOf } from '../src/walk/play/car/screens.js';
 const load = (n) => { const f = unpack(new Uint8Array(readFileSync(new URL(`../public/data/walk/cars/${n}.mdl`, import.meta.url)))), l = f.lods[0], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(l.at.position.a, 3)); g.setAttribute('kit', new THREE.BufferAttribute(l.at.kit.a, 4)); g.setIndex(new THREE.BufferAttribute(l.index, 1)); g.userData.parts = l.parts || null; return g; };
 const all = new Map(), made = (n) => { let m = all.get(n); if (m) return m; const lod = load(n), c = { t: MODELS[n].t, no: 0, hero: { real: n } }, L = layout(c), E = panes(lod, L.seat, L.W), kind = kindOf(n), C = plan(L, E, kind), K = lookOf(n, 0), t = performance.now(), g = cabinet(L, E, C, K), w = steering(C, K); m = { lod, L, E, C, K, g, w, ms: performance.now() - t }; all.set(n, m); return m; }, NAMES = Object.keys(TABLE).filter((n) => MODELS[n]);
@@ -37,4 +37,10 @@ test('four kinds, each in use, and the colours of a car stay its own', () => {
 test('the hands reach the wheel and the screens are drawn only when something changed', () => {
   const { C } = made('camry'); for (const s of [1, -1]) { const w = wristOf(C, s); assert.ok(Math.hypot(w[1], w[2]) < C.wheel.r + 0.09 && w[0] < 0 && Math.sign(w[1]) === s, `${w}`); } assert.ok(sleeve(C).index.count > 0 && pointer('sport').index.count > 0);
   const c = { v: 10, on: 1, sig: 0, b: { health: 100 } }, a = wordOf(c, true); c.v = 10.05; assert.equal(wordOf(c, true), a); c.v = 11; assert.notEqual(wordOf(c, true), a); const b = wordOf(c, true); c.b.gear = 4; c.sig = 1; assert.notEqual(wordOf(c, true), b); assert.notEqual(wordOf(c, true), wordOf(c, false));
+});
+test('a cabin is cleared out in pieces short enough for one picture, with the same result', () => {
+  const { lod, L, E, C } = made('bmw3'); lod.userData.parts ||= { shell: [0, lod.index.count] }; const a = husk(lod, E, L, C.floor), W = husking(lod, E, L, C.floor); let n = 0, r; while (!(r = W.next()).done) n++; assert.ok(n > 40, `${n} pieces`); assert.deepEqual([r.value.start, r.value.all, r.value.out, r.value.glass], [a.start, a.all, a.out, a.glass]); assert.deepEqual(r.value.index.array, a.index.array);
+});
+test('a cabin is built part by part, and is the same as one built at once', () => {
+  const { L, E, C, K } = made('bmw3'), a = cabinet(L, E, C, K), W = cabinetry(L, E, C, K); let n = 0, r, t = performance.now(), worst = 0; while (!(r = W.next()).done) { n++; worst = Math.max(worst, performance.now() - t); t = performance.now(); } assert.ok(n >= 9, `${n} parts`); for (const k of Object.keys(a.attributes)) assert.deepEqual(r.value.attributes[k].array, a.attributes[k].array, k);
 });

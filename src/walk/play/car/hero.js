@@ -7,7 +7,7 @@ import { present, drawn, Row } from '../../cars/fleet.js';
 import { carPaint, numbers } from '../../cars/paint.js';
 import { layout, cabin, helm, dials, needle, fittings, name as call } from './cabin.js';
 import { sits, place } from './seat.js';
-import { panes, husk, plan, kindOf, lookOf, cabinet, steering, sleeve, pointer, pane, wristOf, cabinMaterial, screenMaterial } from './cockpit.js';
+import { panes, husking, plan, kindOf, lookOf, cabinet, cabinetry, steering, sleeve, pointer, pane, wristOf, cabinMaterial, screenMaterial } from './cockpit.js';
 import { createScreens, DIALS, GLASS as PANE } from './screens.js';
 const { min, max, abs, hypot, cos, sin, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), fract = (x) => x - Math.floor(x);
 /** Can the paint of the cars be opened for this? The words that are replaced have to be in the shader; when somebody changes them, the car keeps its dark glass and that is all. */
@@ -48,13 +48,13 @@ export function createHeroes({ group, low, max: most = low ? 1 : 3, shown = null
   let glass = null, inner = null; const NONE = {}, api0 = { info: () => NONE };
   const one = (H, g, id, n = 1, mat = trim) => { const o = new THREE.InstancedMesh(g, mat, n); o.userData.ids = n > 1 ? [`${id}a${H.car.no}`, `${id}b${H.car.no}`] : [`${id}${H.car.no}`]; /* by name, or the smear of fast things takes it for a piece of the street */ o.frustumCulled = false; o.receiveShadow = true; H.own.add(o); return o; };
   /** The pieces of a cabin, one with each call, while somebody stands at the door; true when all are there. */
-  function prepare(R, c, n, L) {
-    if (R.none) return true; const E = R.E; if (!E) { const e = (R.E = panes(R.lod, L.seat, L.W)); R.none = !e.W.length || !e.S[1].length; return false; } const K = lookOf(n, c.no), key = `${n}|${K.n}`; if (!R.C) R.C = plan(L, E, K.kind); if (!R.husk) { R.husk = husk(R.lod, E, L, R.C.floor); return false; }
-    if (!insides.has(`cab|${key}`)) { kept(insides, `cab|${key}`, () => cabinet(L, E, R.C, K)); return false; } if (!wheels.has(`grip|${key}`)) { kept(wheels, `grip|${key}`, () => steering(R.C, K)); return false; } return true;
+  function prepare(R, c, n, L, whole = false) {
+    if (R.none) return true; const E = R.E; if (!E) { const e = (R.E = panes(R.lod, L.seat, L.W)); R.none = !e.W.length || !e.S[1].length; return false; } const K = lookOf(n, c.no), key = `${n}|${K.n}`; if (!R.C) R.C = plan(L, E, K.kind); if (!R.husk) { const W = R.peel ||= husking(R.lod, E, L, R.C.floor), t = performance.now(); do { const r = W.next(); if (r.done) { R.husk = r.value; R.peel = null; } } while (!R.husk && (whole || performance.now() - t < 2)); return false; }
+    if (!insides.has(`cab|${key}`)) { const t = performance.now(); if (R.made?.key !== key) R.made = { key, W: cabinetry(L, E, R.C, K) }; for (;;) { const r = R.made.W.next(); if (r.done) { insides.set(`cab|${key}`, r.value); R.made = null; break; } if (!whole && performance.now() - t > 2) break; } return false; } if (!wheels.has(`grip|${key}`)) { kept(wheels, `grip|${key}`, () => steering(R.C, K)); return false; } return true;
   }
   /** What its driver sees: made for him when he sits down, kept for the next car of the same model and colours. Null while the model is not complete. */
   function sitIn(H) {
-const c = H.car, R = H.room; while (!prepare(R, c, H.real, H.L)); if (R.none) return (H.cock = { none: true }); glass ||= createScreens({ low }); inner ||= { body: cabinMaterial(), dials: screenMaterial(glass.dials), panel: screenMaterial(glass.panel) };
+const c = H.car, R = H.room; while (!prepare(R, c, H.real, H.L, true)); if (R.none) return (H.cock = { none: true }); glass ||= createScreens({ low }); inner ||= { body: cabinMaterial(), dials: screenMaterial(glass.dials), panel: screenMaterial(glass.panel) };
     const { E, C, husk: shut } = R, name = H.real, K = lookOf(name, c.no), key = `${name}|${K.n}`, D = C.dial, Q = C.screen, fine = K.kind === 'fine', gl = PANE[K.kind], off = new THREE.Matrix4().makeRotationY(fine ? D.tilt * 0.6 : D.tilt).setPosition(D.x - (fine ? 0.031 : 0.0005), D.y, D.z + (fine ? 0.006 : 0)), X = (H.cock = { C, K, off, shut, in: false, dark: K.kind === 'sport' || K.roof < 0x600000 ? 0.94 : 0.55, kind: K.kind, ratio: Q.w / Q.h, turn: 0, list: [] }), add = (g, id, n, mat) => { const o = one(H, g, id, n, mat); o.userData.n = n; o.count = 0; X.list.push(o); return o; };
     X.body = add(kept(insides, `cab|${key}`, () => cabinet(H.L, E, C, K)), 'cab', 1, inner.body); X.wheel = add(kept(wheels, `grip|${key}`, () => steering(C, K)), 'grip', 1, inner.body); X.arms = add(kept(wheels, 'arms', () => sleeve(C)), 'arm', 2, inner.body); X.pins = add(kept(wheels, `hand|${K.kind === 'sport'}`, () => pointer(K.kind)), 'hand', DIALS[K.kind].length, inner.body);
     X.dials = add(kept(wheels, `dial|${key}`, () => { const g = pane(0, 0, 0, gl[0], gl[1], 0); g.applyMatrix4(off); return g; }), 'dial', 1, inner.dials); X.panel = add(kept(wheels, `panel|${key}`, () => pane(Q.x, Q.y, Q.z, Q.w, Q.h, Q.tilt, Q.yaw)), 'panel', 1, inner.panel); if (H.L.T.taxi || H.L.T.police) { const g = kept(insides, `fit|${key}|${c.t}`, () => fittings(c, { x: C.xd - 0.11, z: C.top + 0.006 })); if (g) X.fit = add(g, 'fit', 1); }
