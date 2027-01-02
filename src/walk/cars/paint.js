@@ -20,7 +20,7 @@ ${VARY}
 mat2 turn2(float a){ return mat2(cos(a),sin(a),-sin(a),cos(a)); }
 #ifdef DOORS
 /** Only the car of the player and the badly hit ones: uDoor = how far each door is open, uHelm = middle and tilt of the steering wheel, uTurn = how far it is turned, uHit = where it was hit (x, y, how hard, seed) and uPush which way the sheet went, uCrew: 0 nobody at the wheel. */
-uniform vec3 uHinge[4]; uniform vec4 uDoor, uHelm, uHit[8], uPush[8]; uniform float uTurn, uHits, uCrew; uniform vec2 uBack;
+uniform vec3 uHinge[4]; uniform vec4 uDoor, uHelm, uHit[8], uPush[8]; uniform float uTurn, uHits, uCrew; uniform vec3 uBack;
 vec3 dent(vec3 p){ vec3 o=vec3(0.); for(int i=0;i<8;i++){ if(float(i)>=uHits) break; vec4 h=uHit[i], s=uPush[i]; float R=.55+.75*h.z, dx=p.x-h.x, dy=p.y-h.y, d2=(dx*dx+dy*dy)/(R*R); if(d2>1.||p.z>1.32) continue;
   float fold=.62+.38*sin(p.x*9.1+p.z*13.7+h.w)*cos(p.y*10.3-p.z*7.9+h.w*2.), f=(1.-d2)*(1.-d2)*(p.z<.95?1.:max(0.,(1.32-p.z)/.37))*(.05+.3*h.z)*fold; o+=vec3(s.xy*f,(abs(s.x)>.6&&p.z>.6?.22:-.05)*f); } return o; }
 #endif`;
@@ -124,7 +124,7 @@ vec3 plateOf(float part){ float i=vFg.x>.5?28.+mod(vMi.x,4.):mod(vFg.w,2.)>.5?24
 float heart(vec3 p){ vec4 b=uCarLm[0]; vec2 q=(vec2(abs(p.y),p.z)-vec2(b.x+b.y,b.z+b.w)*.5)/max(vec2(.05),vec2(b.y-b.x,b.w-b.z)*.5); return mix(1.5,.32,smoothstep(.1,1.05,length(q))); }
 const vec3 WHITE_L=vec3(1.,.95,.88), RED_L=vec3(1.,.020,.010), AMBER_L=vec3(5.5,1.7,.07);
 #ifdef DOORS
-uniform vec4 uHurt, uLamp4; uniform float uHurtS; uniform vec2 uBack;
+uniform vec4 uHurt, uLamp4; uniform float uHurtS; uniform vec3 uBack;
 float hn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 a=i.xy+i.z*37., b=a+37.; return mix(mix(mix(hs(a),hs(a+vec2(1.,0.)),f.x),mix(hs(a+vec2(0.,1.)),hs(a+vec2(1.,1.)),f.x),f.y),mix(mix(hs(b),hs(b+vec2(1.,0.)),f.x),mix(hs(b+vec2(0.,1.)),hs(b+vec2(1.,1.)),f.x),f.y),f.z); }
 /** How badly a place was hit: uHurt = front, left, back, right, 0..1. */
 float hitAt(vec3 p){ float W=uCarSize.y*.5, L=uCarSize.x*.5; vec4 z=vec4(smoothstep(L-.95,L-.05,p.x),smoothstep(W-.22,W-.03,p.y),smoothstep(.85-L,.05-L,p.x),smoothstep(W-.22,W-.03,-p.y))*uHurt; return max(max(z.x,z.z),max(z.y,z.w)); }
@@ -164,7 +164,7 @@ vec3 carSkin(vec3 paint){
       if(part==3.){ float g=dot(c,vec3(.3333)); c=mix(vec3(g),c,.25)/(1.+g/.06); } c=dust(c,part==3.?.20:.36); gR=mix(gR,.8,gFilm*.6); gM*=1.-gFilm*.5; } }
   #ifdef DOORS
     if(part!=2.&&part!=16.&&vK.z<.5) c=hurt(c,p,part);
-    if(!gl_FrontFacing&&part!=2.&&part!=16.){ float up=smoothstep(.69,.73,p.z/uCarSize.z); /* the back of the sheet metal: black below, under the roof and on the pillars the light cloth of the lining */ c=mix(vec3(.045),vec3(.40,.39,.37)*(.93+.14*hs(floor(p.xy*vec2(420.,420.))+floor(p.z*420.))),up); gR=.85+.1*up; gM=0.; gCoat=0.; gFilm=0.; gE=vec3(0.); gN=-gN; gIn=1.; gSh=1.; }
+    if(!gl_FrontFacing&&part!=2.&&part!=16.){ float up=smoothstep(.69,.73,p.z/uCarSize.z); /* the back of the sheet metal: black below, under the roof and on the pillars the light cloth of the lining */ c=mix(vec3(.045),vec3(.40,.39,.37)*(1.-uBack.z)*(.93+.14*hs(floor(p.xy*vec2(420.,420.))+floor(p.z*420.))),up); gR=.85+.1*up; gM=0.; gCoat=0.; gFilm=0.; gE=vec3(0.); gN=-gN; gIn=1.; gSh=1.; }
   #endif
   if(gIn<.5){ if(lac<.5){ c*=1.-.32*uWet; gR=mix(gR,gR*.5,uWet); }
     #ifdef NEAR
@@ -227,7 +227,7 @@ const v4 = (a, b = 0, c = 0, d = 0) => new THREE.Vector4(a, b, c, d);
 export function numbers(I, pic, low) {
   const L = I.boxes || {}, off = [9, 9, 9, 9], b = (k) => ({ value: v4(...(L[k] || off)) });
   return { uCarPic: { value: pic }, uDecal: { value: decals(low) }, uGrime: { value: grime() }, uGlow: GLOW, uCarHub: { value: v4(I.hub[0], I.hub[1], (I.hub[2] + I.hub[3]) / 2, I.hub[4]) }, uCarSize: { value: v4(I.size[0], I.size[1], I.size[2], I.r) }, uCarKind: { value: v4(I.privacy ?? 0, I.day ?? 1, I.amber ?? 0, I.sill ?? 0.2) },
-    uSign: { value: (I.sign || [off, off, off]).map((q) => v4(...q)) }, uCarLm: { value: ['head', 'tail', 'turnF', 'turnR'].map((k) => b(k).value) }, uDash: { value: v4(...(I.dash || off)) }, uFirm: { value: v4(...((I.firm && I.side) || [0, 0, 0, 0])) }, uMedic: { value: v4(...((I.medic && I.side) || [0, 0, 0, 0])) }, uHinge: { value: [1, 2, 3, 4].map((d) => new THREE.Vector3(...(I.doors?.[d]?.[0] || [0, 0, 0]))) }, uDoor: { value: v4(0) }, uHelm: { value: v4(...(I.helm ? [I.helm[0], I.helm[1], I.helm[2], I.helm[4]] : [0, 0, 0, 0])) }, uTurn: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => v4(0)) }, uPush: { value: Array.from({ length: 8 }, () => v4(0)) }, uHits: { value: 0 }, uCrew: { value: 1 }, uBack: { value: new THREE.Vector2() } /* it backs up, its high beam is on */, uHurt: { value: v4(0) }, uLamp4: { value: v4(0) }, uHurtS: { value: 0 } };
+    uSign: { value: (I.sign || [off, off, off]).map((q) => v4(...q)) }, uCarLm: { value: ['head', 'tail', 'turnF', 'turnR'].map((k) => b(k).value) }, uDash: { value: v4(...(I.dash || off)) }, uFirm: { value: v4(...((I.firm && I.side) || [0, 0, 0, 0])) }, uMedic: { value: v4(...((I.medic && I.side) || [0, 0, 0, 0])) }, uHinge: { value: [1, 2, 3, 4].map((d) => new THREE.Vector3(...(I.doors?.[d]?.[0] || [0, 0, 0]))) }, uDoor: { value: v4(0) }, uHelm: { value: v4(...(I.helm ? [I.helm[0], I.helm[1], I.helm[2], I.helm[4]] : [0, 0, 0, 0])) }, uTurn: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => v4(0)) }, uPush: { value: Array.from({ length: 8 }, () => v4(0)) }, uHits: { value: 0 }, uCrew: { value: 1 }, uBack: { value: new THREE.Vector3() } /* it backs up, its high beam is on, how much darker the lining is while one sits inside */, uHurt: { value: v4(0) }, uLamp4: { value: v4(0) }, uHurtS: { value: 0 } };
 }
 /** what: 'near' (levels 0 and 1), 'far' (the skins), 'glass'. U: numbers(…), shared by all materials of a model. doors: the car of the player, whose doors open. */
 export function carPaint(what, U, { low = false, doors = false, soft = !low } = {}) {

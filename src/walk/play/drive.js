@@ -167,7 +167,7 @@ export function createDrive(play) {
   const world = () => play.world || walk.outdoors || { height: streets.height, clear: streets.clear };
   function camera(dt, w, aspect) {
     const cam = walk.view.cam, c = play.vehicle; if (seat.on?.st === 'out') { hold(cam); blend = 1; return true; } /* it waits until he stands beside the car, and only then goes to him: halfway out he has no seat any more, and it must not jump there and back */ if (c && me.seat && (c === car || c.kind === 'cab')) {
-      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches, much: moves() }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : L.eye; R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
+      const L = layout(c); c.high = L.high; const o = { aspect, calm: quiet?.matches, much: moves() }, first = me.first && seat.on?.st === 'sit'; let R; if (first) { const s = seat.on.row ? [sits(c, 1, seat.on.side)[0] - 0.02, sits(c, 1, seat.on.side)[1], sits(c, 1, 1)[2] + 0.7] : hero.eyeOf(c); R = chase.seat(dt, c, s, look, o); } else R = chase.update(dt, c, w || world(), look, o);
       cam.position.set(R.x, R.y, R.z); cam.up.set(0, 0, 1); cam.lookAt(R.tx, R.ty, R.tz); if (first && R.roll) cam.rotateZ(R.roll); cam.fov = R.fov; cam.aspect = aspect; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); me.camNear = false; me.yaw = look.back ? c.h : chase.k.yaw + chase.k.ox; me.pitch = first ? -0.34 : -0.12; look.dx = look.dy = look.zoom = 0; return true;
     }
     if (blend > 0) { me.camera(dt, w, aspect, play.t || 0); blend = max(0, blend - dt / 0.75); const q = blend * blend * (3 - 2 * blend); cam.position.set(cam.position.x + (from.x - cam.position.x) * q, cam.position.y + (from.y - cam.position.y) * q, cam.position.z + (from.z - cam.position.z) * q); FQ.set(from.qx, from.qy, from.qz, from.qw); cam.quaternion.slerp(FQ, q); cam.fov += (from.fov - cam.fov) * q; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return true; }
@@ -179,6 +179,8 @@ export function createDrive(play) {
   /** Hands on the wheel. */
   function hands(c) { const L = layout(c), w = L.wheel; WHEEL.x = w.x - L.seat[0]; WHEEL.z = w.z - L.hip + 0.42; WHEEL.r = w.r; WHEEL.tilt = w.tilt; WHEEL.turn = clamp((c.steer || 0) * 4.6, -4, 4); }
 
+  { const q = (c) => document.querySelector(c), now = { map: null, station: '', song: '', clock: '', street: '', dark: false }; /* what the screen in the dashboard shows: the small map of the page, the radio, the time; asked for twice a second while one looks at it */
+    hero.info = () => { const r = play.sounds?.radio, st = r?.on && r.STATIONS?.find((x) => x.id === r.on), it = st && r.now; if (!now.map?.isConnected) now.map = q('.wk-map'); now.station = st ? `${st.name} ${st.freq}` : ''; now.song = it?.title ? `${it.title}${it.band ? ', ' + it.band : ''}` : st ? st.what : ''; now.clock = q('.wk-time')?.textContent || ''; now.street = q('.wk-where b')?.textContent || ''; return now; }; }
   const api = {
     get car() { return play.vehicle?.kind === 'car' && !seat.busy ? car : null; }, get inside() { return !!me.seat && !!play.vehicle; }, guideNow: () => guide.now, sim, hero, cab, chase, fx, seat, NAMES, input: inp,
     /** A car of one's own making: type: number in TYPES or its name. */
