@@ -7,7 +7,7 @@ const U = SIZE / 4096, HASH = 80;
 // metres per second one gets on in town, lights and all
 const PACE = { motorway: 17, trunk: 14, primary: 10.5, secondary: 9.5, tertiary: 8.5, residential: 7, unclassified: 6.5, living_street: 3.5, service: 2.6, unknown: 2.2 }, BEST = 17;
 /** Short links of the map that cannot be driven here, because the decks they join lie many metres apart: the crossovers between the two levels of the Verrazzano Bridge, and one from the Hamilton Bridge up to Amsterdam Avenue. [x, y] of a corner of each and metres from it. */
-const SHUT = [[-6774, -15358, 2], [-6739, -15365, 2], [4059, 11856, 2]], shut = (r, x, y) => r.link && SHUT.some((q) => { for (let i = 0; i < r.pts.length; i += 2) if (Math.hypot(r.pts[i] + x - q[0], r.pts[i + 1] + y - q[1]) < q[2]) return true; return false; });
+const SHUT = [[-6774, -15358, 2], [-6739, -15365, 2]], shut = (r, x, y) => r.link && SHUT.some((q) => { for (let i = 0; i < r.pts.length; i += 2) if (Math.hypot(r.pts[i] + x - q[0], r.pts[i + 1] + y - q[1]) < q[2]) return true; return false; });
 const SIGNED = { 'Brooklyn–Battery Tunnel': 'Hugh L. Carey Tunnel', 'Brooklyn-Battery Tunnel': 'Hugh L. Carey Tunnel' }; // as the green signs have called it since 2012
 const CLS = Object.keys(PACE), RAMP = 1, HIGH = 2, BRIDGE = 4, TUNNEL = 8, fast = (c) => c === 'motorway' || c === 'trunk'; // what is known of a piece of street besides its class
 const WHEELS = { bike: 1.12, cycleway: 1.12, path: 0.75, pedestrian: 0.7, track: 0.8, tertiary: 1.02, residential: 1, unclassified: 1, secondary: 0.95, primary: 0.9, living_street: 0.8, service: 0.6, trunk: 0.8 }; // how fast a bike gets on compared with its average, and with that where it likes to go
