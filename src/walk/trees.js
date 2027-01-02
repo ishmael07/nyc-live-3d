@@ -247,7 +247,7 @@ ${low ? '' : `
       }
     }
     for (const [k, e] of was) if (!e.seen) was.delete(k); cold = false;
-    if (far.ready && hypot(x0 - rx, y0 - ry) > 60) { rx = x0; ry = y0; ring = far.trees(x0, y0, D, FAR[1], FAR[2]).sort((a, b) => a[4] - b[4]); ring.day = -1; }
+    if (far.ready && hypot(x0 - rx, y0 - ry) > 60) { rx = x0; ry = y0; ring = far.trees(x0, y0, D, FAR[1], FAR[2]).sort((a, b) => a[4] - b[4]); { const up = streets.levels?.pierced?.(ring); if (up?.size) ring = ring.filter((q, i) => !up.has(i * 5)); } ring.day = -1; }
     if (ring) { if (ring.day !== day) { ring.day = day; ring.forEach(([x, y, r], i) => clothe(ringD, i * DN, FARK[(r * 997) & 7], x, y)); } for (let i = 0; i < ring.length; i++) { const [x, y, r, big] = ring[i], o = i * DN, kind = FARK[(r * 997) & 7], name = shape(kind), no = NAMES.indexOf(name), S = ALL[name], v = r < 0.5 || low ? 2 : 1, veil = !S.ever && ringD[o] < VEIL, A0 = !S.ever && ringD[o] < 0.985 ? pic(no, v, 0, 0) : null, B0 = ringD[o] > 0.004 ? pic(no, v, 0, 1) : null, c = B0 || A0; if (!c || (!S.ever && ringD[o] < 0.985 && !A0)) continue; const h = (0.95 + 0.4 * r) * big * 12; (veil ? thinDeck : fullDeck).put(x, y, (c.X / c.top) * h * 1.15, h, A0, B0, (r * 57) % 1 < 0.5, (r * 31) % 1, 2, ringD, o, 0, 0.6); } }
     for (const K of kinds.values()) for (const L of K.levels.values()) for (let j = 0; j < 3; j++) hand(L, j);
     bed.drop('all'); bed.add('all', beds); bed.flush(); const deckN = thinDeck.n + fullDeck.n; thinDeck.done(); fullDeck.done(); shades?.done?.(); api.count = [...used, deckN];
