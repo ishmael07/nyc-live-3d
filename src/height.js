@@ -35,6 +35,13 @@ export function readTile(bytes) {
   const q = reader(plainBytes(bytes)), [version, n] = q.nums(); if (version !== 1 || n !== RING) throw new Error(`height: version ${version}`);
   const h = unfold(q.block(), q.block(), n), rest = [q.block(), q.block(), q.block()]; return { h, lines: () => readLines(rest) };
 }
+/** Where the measured earth is not the street. At Joralemon Street the bank of the Brooklyn–Queens Expressway lies seven metres high across the line that the map has for Furman Street, as high as the expressway itself: the cars of both drove through one another. Beside it the street lies as it really is, and as low it goes on below: [x, y, height] along its middle, so many metres to the left and to the right of it (left: to the east, as seen going south). */
+const MEND = [{ p: [-1570, -5007, 4, -1579, -5032, 4.2, -1587, -5054, 4.3, -1595, -5076, 4.4, -1603, -5098, 4.5, -1610, -5119, 4.5], left: 13, right: 10 },
+  /* and the foot of the same bank in the northern lanes of Atlantic Avenue, under the bridge */ { p: [-1640, -5374.5, 5, -1623, -5381, 5.4, -1611, -5393, 6.2, -1599, -5401, 6.5], left: 12, right: 4 }];
+export function mend(t, tx, ty) {
+  const X = tx * CELLS, Y = (N - 1 - ty) * CELLS; for (const { p, left, right } of MEND) { const n = p.length / 3, x0 = X * CELL - AX, y0 = Y * CELL - AY; if (p[0] < x0 - 200 || p[0] > x0 + SIZE + 200 || p[1] < y0 - 200 || p[1] > y0 + SIZE + 200) continue;
+    for (let j = -1; j <= CELLS + 1; j++) for (let i = -1; i <= CELLS + 1; i++) { const x = x0 + i * CELL, y = y0 + j * CELL; for (let k = 0; k + 1 < n; k++) { const ax = p[k * 3], ay = p[k * 3 + 1], dx = p[k * 3 + 3] - ax, dy = p[k * 3 + 4] - ay, l = hypot(dx, dy), u = ((x - ax) * dx + (y - ay) * dy) / l, o = ((y - ay) * dx - (x - ax) * dy) / l; if (u < 0 || u > l || o > left || o < -right) continue; const z = p[k * 3 + 2] + ((p[k * 3 + 5] - p[k * 3 + 2]) * u) / l + 0.05 * max(0, o), q = (j + 1) * RING + i + 1; t.h[q] = min(t.h[q], Math.round(z / STEP)); } } } return t;
+}
 /** Where two by two cells are flat to EASE steps (6 cm), they are made quite flat, for everybody: the mesh of the ground then needs one large piece there instead of four (walk/hillcut.js). An edge is asked for its own three points alone, so that neighbours, also those of the next square, come to the same answer. t.wide: 1 for each pair of cells that is one piece. */
 const EASE = 3, HALF = CELLS / 2; export function ease(t) {
   const h = t.h, wide = (t.wide = new Uint8Array(HALF * HALF)), at = (i, j) => (j + 1) * RING + i + 1; for (let j = 0; j <= CELLS; j += 2) for (let i = 0; i <= CELLS; i += 2) h[at(i, j)] = 2 * Math.round(h[at(i, j)] / 2);
@@ -105,7 +112,7 @@ export const hills = {
   plain: () => ({ base, on: hills.on }),
   load(tx, ty) {
     if (!hills.on) return Promise.resolve(null); const k = key(tx, ty); let p = asked.get(k); if (p) { const t = tiles.get(k); if (t) { tiles.delete(k); tiles.set(k, t); } return p; }
-    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(readTile(r.data)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) { none.add(k); turn++; } return t; }); asked.set(k, p); return forget(asked, k, p);
+    p = open('height.pmtiles').getZxy(Z, tx, ty).then((r) => { const t = r ? ease(mend(readTile(r.data), tx, ty)) : null; if (t && asked.has(k)) hills.set(tx, ty, t); if (!t) { none.add(k); turn++; } return t; }); asked.set(k, p); return forget(asked, k, p);
   },
   far() {
     if (!hills.on || far) return Promise.resolve(far); if (farAsked) return farAsked; const p = (farAsked = fetch(dataUrl(`${base}height-far.bin`)).then(async (r) => { if (!r.ok) throw new Error(`height-far: ${r.status}`); return (far = readFar(await r.arrayBuffer())); })); p.catch(() => { farAsked = null; }); return p;

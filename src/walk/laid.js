@@ -44,7 +44,7 @@ export function* cleaning(g, at, reach) {
 export function createForks({ at, busy }) {
   const done = new Set(); let asked = null, i = 0; return (u) => {
     if (asked !== u.big) { asked = u.big; i = 0; } const L = u.big; let work = 0; for (; i < L.length; i++) { if (work > 20000) return false; const [a, e] = L[i], A = e.src; work += L.length; for (let j = i + 1; j < L.length; j++) {
-      const [b, f] = L[j], B = f.src; if (A.x0 > B.x1 + 6 || A.x1 < B.x0 - 6 || A.y0 > B.y1 + 6 || A.y1 < B.y0 - 6) continue; const k = a * 16384 + b; if (done.has(k)) continue; if (busy(a) || busy(b)) continue; done.add(k); work += (e.len / STEP) * f.s.length; const R = over(e, f, at); if (R) for (const r of Object.values(R)) if (r.hits.length) share(r, 20);
+      const [b, f] = L[j], B = f.src; if (A.x0 > B.x1 + 6 || A.x1 < B.x0 - 6 || A.y0 > B.y1 + 6 || A.y1 < B.y0 - 6) continue; const k = a * 16384 + b; if (done.has(k)) continue; if (busy(a) || busy(b)) continue; done.add(k); work += (e.len / STEP) * f.s.length; const R = over(e, f, at, undefined, true); if (R) for (const r of Object.values(R)) if (r.hits.length) share(r, r.anti ? STEP : 20); /* those who come towards each other too: where the two roadways of the expressway begin to climb over each other at Joralemon Street, the left lane of the one lay in that of the other, and both stood nose to nose for ever */
     } } return true;
   };
 }
