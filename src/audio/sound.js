@@ -6,6 +6,8 @@ import { tell } from '../calm.js';
 import { createStreet } from './street.js';
 import { busCarries, trainCarries } from './place.js';
 import { dataUrl as kept } from '../city/source.js';
+import { comeBack } from './spotify-back.js';
+comeBack({ finish: (got) => import('./spotify.js').then(async (m) => { const a = m.createAccount(), r = await a.finish(got); a.dispose(); return r; }) }); // somebody returns from the login at Spotify: before anything else reads the address
 const NEW = new Set(['R142', 'R142A', 'R143', 'R160', 'R179', 'R188', 'R211A', 'R211S', 'R211T']); // cars with recorded announcements
 const driveOf = (c) => (c === 'R142' ? 'onix' : /^R160/.test(c) ? 'r160' : /^R211/.test(c) ? 'r211' : isNew(c) ? 'mitrac' : 'dc');
 const isNew = (c) => NEW.has(c) || /^(R142|R143|R160|R179|R188|R211)/.test(c);
